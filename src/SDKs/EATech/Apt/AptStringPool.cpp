@@ -218,58 +218,21 @@ void StringPool::ReleaseString(AptString* pString)
 // declared extern here (this TU's ClearTemporaryPool empties it, and the built EATech
 // AptString.cpp's Create/Destroy pop/push it). Defining it here too was a LNK2005 dup.
 // ---------------------------------------------------------------------------
-extern AptString* gpStringPoolFreeList;   // off_8324E4FC (defined in AptGlobals.cpp)
+// ARTIST 0x8324E4FC and 0x8324E8E8. The temporary list owns its own lock.
+AptString* StringPool::spFirstFree = 0;
+EA::Thread::AtomicUint32 StringPool::sTemporaryLock;
 
-// The string-pool FREE-LIST spin lock (X360 unk_8324E8E8 / PS3
-// AptMutexStringPoolFirstFree) -- a separate lock from the bucket-table lock above.
-// The console brackets the free-list teardown with the lwarx/stwcx. interrupt-
-// masked test-and-set idiom; the interlocked TAS below is that idiom's direct
-// host equivalent (the XB1 x64 build spins _Interlocked* on its lock words the
-// same way).
-namespace
-{
-    volatile long gStringPoolFreeListLock = 0;
-    inline void StringPoolFreeListLock_Acquire()
-    {
-        while (_InterlockedExchange(&gStringPoolFreeListLock, 1) != 0) {}
-    }
-    inline void StringPoolFreeListLock_Release()
-    {
-        _InterlockedExchange(&gStringPoolFreeListLock, 0);
-    }
-}
-
-// ---------------------------------------------------------------------------
-// ClearTemporaryPool @0x82AD8E20 -- release every pooled (recycled) temporary
-// string node back to the heap, emptying the free list. The GC teardown's final
-// step (AptGC::CleanUnreachable / CleanAll / AptCommonShutdown).
-//
-// X360 walk (under the pool lock): for each node off the free-list head, save its
-// mpNext (+0xC), call the node's vtable +0x28 (an empty STUB -- no-op), then call
-// the head's scalar-deleting-destructor (vtable +0x38, arg 1 == `delete this`),
-// advance head = saved mpNext, repeat until the list is empty. The STUB call is a
-// no-op; `delete pNode` IS the scalar-deleting-destructor (~AptString() then the
-// AptString operator delete -> gpNonGCPoolManager->Deallocate).
-// ---------------------------------------------------------------------------
 void StringPool::ClearTemporaryPool()
 {
-    StringPoolFreeListLock_Acquire();
-
-    AptString* pNode = gpStringPoolFreeList;
-    if (pNode)
+    while (!sTemporaryLock.SetValueConditional(1, 0)) {}
+    while (spFirstFree)
     {
-        do
-        {
-            AptString* const pNext = pNode->GetNext();   // v8 = result[3] (mpNext @ +0xC)
-            // X360 vtable +0x28 == STUB (no-op); omitted.
-            delete pNode;                                // X360 vtable +0x38(,1): scalar deleting dtor
-            gpStringPoolFreeList = pNext;                // head = saved mpNext
-            pNode = pNext;
-        }
-        while (pNode);
+        AptString* const pNext = spFirstFree->GetNext();
+        spFirstFree->DestroyGCPointers();
+        delete spFirstFree;
+        spFirstFree = pNext;
     }
-
-    StringPoolFreeListLock_Release();
+    sTemporaryLock.SetValue(0);
 }
 
 // ---------------------------------------------------------------------------

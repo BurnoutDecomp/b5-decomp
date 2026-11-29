@@ -19,6 +19,7 @@
 // EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS external-API exception).
 // ===========================================================================
 
+#include "eathread/eathread_atomic.h"
 #include "SDKs/EATech/include/Apt/AptString/EAString.h"   // EAStringC saConstant
 
 class AptString;   // the pooled node (SDKs/EATech/include/Apt/AptValue/AptString.h)
@@ -105,4 +106,10 @@ public:
     // direction releases every dictionary string through this. Body in
     // AptStringPool.cpp.
     static void ReleaseString(class AptString* pString);
+
+private:
+    friend class AptString;
+    static EA::Thread::AtomicUint32 sTemporaryLock;
+    static AptString* spFirstFree;
+
 };

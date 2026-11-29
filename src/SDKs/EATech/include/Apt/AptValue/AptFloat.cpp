@@ -10,47 +10,55 @@
 #endif
 
 #include "SDKs/EATech/include/Apt/AptValue/AptFloat.h"
-#include <xtl.h>   // _InterlockedExchange (the free-list spin lock)
-#include <new>        // placement new
+#include "eathread/eathread_atomic.h"   // _InterlockedExchange (the free-list spin lock)
+#include "SDKs/EATech/include/Apt/AptValue/AptGCReleaseVector.h"
 
 AptFloat* AptFloat::spFirstFree = 0;
 
 namespace
 {
-    volatile long gAptFloatFreeListLock = 0;
+    EA::Thread::AtomicUint32 gAptFloatFreeListLock;
 }
 
-// @ 0x82AE7C08 -- pop a recycled value, else pool-allocate, then construct with fValue.
-// (The inline release-at-end re-mark on the reuse path is the base ctor's GC-thread
-// arm -- see AptInteger.cpp; the placement-new ctor reproduces it.)
+// Reuse a pooled value without reconstructing its GC registration.
 AptFloat* AptFloat::Create(const float fValue)
 {
-    AptFloat* lpValue = spFirstFree;
-    if (lpValue != 0)
+    if (spFirstFree)
     {
-        spFirstFree = lpValue->mpNextFree;
-        return ::new (lpValue) AptFloat(fValue);
+        while (!gAptFloatFreeListLock.SetValueConditional(1, 0)) {}
+        AptFloat* pValue = spFirstFree;
+        if (pValue)
+        {
+            pValue->SetReleaseAtEnd();
+            gpValuesToRelease->PushValue(pValue);
+            spFirstFree = pValue->mpNextFree;
+            pValue->mfValue = fValue;
+            gAptFloatFreeListLock.SetValue(0);
+            return pValue;
+        }
+        gAptFloatFreeListLock.SetValue(0);
     }
 
-    void* lpMem = (gpNonGCPoolManager != 0) ? gpNonGCPoolManager->Allocate(sizeof(AptFloat)) : 0;
-    if (lpMem == 0)
-        return 0;
-    return ::new (lpMem) AptFloat(fValue);
+    return new AptFloat(fValue);
 }
 
 void AptFloat::Destroy()
 {
-    mpNextFree  = spFirstFree;
+    while (!gAptFloatFreeListLock.SetValueConditional(1, 0)) {}
+    mpNextFree = spFirstFree;
     spFirstFree = this;
+    gAptFloatFreeListLock.SetValue(0);
 }
 
 void AptFloat::ClearPool()
 {
-    while (spFirstFree != 0)
+    while (!gAptFloatFreeListLock.SetValueConditional(1, 0)) {}
+    while (spFirstFree)
     {
-        AptFloat* lpNext = spFirstFree->mpNextFree;
-        if (gpNonGCPoolManager != 0)
-            gpNonGCPoolManager->Deallocate(spFirstFree, sizeof(AptFloat));
-        spFirstFree = lpNext;
+        AptFloat* const pNext = spFirstFree->mpNextFree;
+        spFirstFree->DestroyGCPointers();
+        delete spFirstFree;
+        spFirstFree = pNext;
     }
+    gAptFloatFreeListLock.SetValue(0);
 }

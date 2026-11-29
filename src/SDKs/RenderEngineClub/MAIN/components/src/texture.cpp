@@ -147,36 +147,74 @@ Texture::Type Texture::GetType() const
 u32 Texture::GetWidth() const
 {
     const Texture* texture = this;
+    u32 width = 0;
     switch (texture->GetType())
     {
-    case TYPE_1D: return texture->Format.Size.OneD.Width + 1;
-    case TYPE_2D: case TYPE_ARRAY: case TYPE_CUBE: return texture->Format.Size.TwoD.Width + 1;
-    case TYPE_3D: return texture->Format.Size.ThreeD.Width + 1;
-    default: return 0;
+    case TYPE_1D:
+        width = texture->Format.Size.OneD.Width + 1;
+        break;
+    case TYPE_2D:
+        width = texture->Format.Size.TwoD.Width + 1;
+        break;
+    case TYPE_ARRAY:
+        width = texture->Format.Size.TwoD.Width + 1;
+        break;
+    case TYPE_CUBE:
+        width = texture->Format.Size.TwoD.Width + 1;
+        break;
+    case TYPE_3D:
+        width = texture->Format.Size.ThreeD.Width + 1;
+        break;
     }
+    return width;
 }
 
 u32 Texture::GetHeight() const
 {
     const Texture* texture = this;
+    u32 height = 0;
     switch (texture->GetType())
     {
-    case TYPE_1D: return 1;
-    case TYPE_2D: case TYPE_ARRAY: case TYPE_CUBE: return texture->Format.Size.TwoD.Height + 1;
-    case TYPE_3D: return texture->Format.Size.ThreeD.Height + 1;
-    default: return 0;
+    case TYPE_1D:
+        height = 1;
+        break;
+    case TYPE_2D:
+        height = texture->Format.Size.TwoD.Height + 1;
+        break;
+    case TYPE_ARRAY:
+        height = texture->Format.Size.TwoD.Height + 1;
+        break;
+    case TYPE_CUBE:
+        height = texture->Format.Size.TwoD.Height + 1;
+        break;
+    case TYPE_3D:
+        height = texture->Format.Size.ThreeD.Height + 1;
+        break;
     }
+    return height;
 }
 
 u32 Texture::GetDepth() const
 {
     const Texture* texture = this;
+    u32 depth = 0;
     switch (texture->GetType())
     {
-    case TYPE_1D: case TYPE_2D: case TYPE_ARRAY: case TYPE_CUBE: return 1;
-    case TYPE_3D: return texture->Format.Size.ThreeD.Depth + 1;
-    default: return 0;
+    case TYPE_1D:
+    case TYPE_2D:
+        depth = 1;
+        break;
+    case TYPE_ARRAY:
+        depth = 1;
+        break;
+    case TYPE_CUBE:
+        depth = 1;
+        break;
+    case TYPE_3D:
+        depth = texture->Format.Size.ThreeD.Depth + 1;
+        break;
     }
+    return depth;
 }
 
 PixelFormat Texture::GetFormat() const

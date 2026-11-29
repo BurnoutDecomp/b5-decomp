@@ -32,6 +32,7 @@
 // EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS external-API exception).
 // ===========================================================================
 
+#include "eathread/eathread_atomic.h"
 #include <cstddef>   // size_t
 #include <xtl.h>
 
@@ -81,17 +82,17 @@ struct AptGlobal : public AptObject
 extern AptValueWithHash* gpAptNativeGlobals;
 extern AptValueWithHash* gpAptGlobalFallback;
 
-extern volatile LONG gAptGlobalExtensionLock;
+extern EA::Thread::AtomicUint32 gAptGlobalExtensionLock;
 
 // The ARTIST entry points inline the XDK reservation operations around the hash.
 __forceinline void AptLockNativeGlobals()
 {
-    while (_InterlockedCompareExchange(&gAptGlobalExtensionLock, 1, 0) != 0)
+    while (!gAptGlobalExtensionLock.SetValueConditional(1, 0))
     {
     }
 }
 
 __forceinline void AptUnlockNativeGlobals()
 {
-    _InterlockedExchange(&gAptGlobalExtensionLock, 0);
+    gAptGlobalExtensionLock.SetValue(0);
 }

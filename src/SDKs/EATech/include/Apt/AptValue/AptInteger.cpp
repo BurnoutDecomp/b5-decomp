@@ -4,55 +4,55 @@
 // ===========================================================================
 
 #include "SDKs/EATech/include/Apt/AptValue/AptInteger.h"
-#include <xtl.h>   // _InterlockedExchange (the free-list spin lock)
-#include <new>        // placement new
+#include "eathread/eathread_atomic.h"   // _InterlockedExchange (the free-list spin lock)
+#include "SDKs/EATech/include/Apt/AptValue/AptGCReleaseVector.h"
 
 AptInteger* AptInteger::spFirstFree = 0;
 
 namespace
 {
-    volatile long gAptIntegerFreeListLock = 0;
+    EA::Thread::AtomicUint32 gAptIntegerFreeListLock;
 }
 
-// @ 0x82AE7D48 -- recycle a freed AptInteger from the free-list, else pool-allocate one,
-// then (re)construct in place with nValue. The release-at-end re-mark + deferred-vector
-// re-registration the X360 shows inline on the reuse path is the AptValue base ctor's
-// GC-thread arm (sub_82AE3000, inlined) -- reproduced by the placement-new ctor, whose
-// defer queue is gated on the off_8324E51C vector (see AptValue.cpp).
+// Reuse a pooled value without reconstructing its GC registration.
 AptInteger* AptInteger::Create(const int nValue)
 {
-    AptInteger* lpValue = spFirstFree;
-    if (lpValue != 0)
+    if (spFirstFree)
     {
-        spFirstFree = lpValue->mpNextFree;     // pop the recycled value
-        return ::new (lpValue) AptInteger(nValue);
+        while (!gAptIntegerFreeListLock.SetValueConditional(1, 0)) {}
+        AptInteger* pValue = spFirstFree;
+        if (pValue)
+        {
+            pValue->SetReleaseAtEnd();
+            gpValuesToRelease->PushValue(pValue);
+            spFirstFree = pValue->mpNextFree;
+            pValue->mnValue = nValue;
+            gAptIntegerFreeListLock.SetValue(0);
+            return pValue;
+        }
+        gAptIntegerFreeListLock.SetValue(0);
     }
 
-    // Free-list empty -> allocate from the non-GC pool (X360: DOGMA_PoolManager::Allocate
-    // of sizeof(AptInteger); 12 on PPC). gpNonGCPoolManager is wired by
-    // AptAllocatorInitialize (AptInit.cpp); the null guard keeps a pre-boot call inert.
-    void* lpMem = (gpNonGCPoolManager != 0) ? gpNonGCPoolManager->Allocate(sizeof(AptInteger)) : 0;
-    if (lpMem == 0)
-        return 0;
-    return ::new (lpMem) AptInteger(nValue);
+    return new AptInteger(nValue);
 }
 
-// @ 0x82AD77C0 -- recycle: push onto the free-list (not freed; ClearPool does the real
-// release), under the free-list lock.
 void AptInteger::Destroy()
 {
-    mpNextFree  = spFirstFree;
+    while (!gAptIntegerFreeListLock.SetValueConditional(1, 0)) {}
+    mpNextFree = spFirstFree;
     spFirstFree = this;
+    gAptIntegerFreeListLock.SetValue(0);
 }
 
-// Release every recycled value back to the pool (called at Apt shutdown / pool clear).
 void AptInteger::ClearPool()
 {
-    while (spFirstFree != 0)
+    while (!gAptIntegerFreeListLock.SetValueConditional(1, 0)) {}
+    while (spFirstFree)
     {
-        AptInteger* lpNext = spFirstFree->mpNextFree;
-        if (gpNonGCPoolManager != 0)
-            gpNonGCPoolManager->Deallocate(spFirstFree, sizeof(AptInteger));
-        spFirstFree = lpNext;
+        AptInteger* const pNext = spFirstFree->mpNextFree;
+        spFirstFree->DestroyGCPointers();
+        delete spFirstFree;
+        spFirstFree = pNext;
     }
+    gAptIntegerFreeListLock.SetValue(0);
 }

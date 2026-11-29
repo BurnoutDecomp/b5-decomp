@@ -489,25 +489,6 @@ AptValue* AptString::sMethod_split(AptString* pThis, int nArgCount)
 // unk_8324E8E8 -- a separate lock from the GC flag lock in AptValue.cpp).
 // ===========================================================================
 
-// The AptString recycle free-list head (X360 off_8324E4FC). Null until a node is
-// ever freed; nodes are chained through AptString::mpNext (the +0xC link).
-// Defined in AptGlobals.cpp; the StringPool that also manages it (Teardown /
-// ClearTemporaryPool) is homed in AptStringPool.cpp.
-extern AptString* gpStringPoolFreeList;   // off_8324E4FC
-
-namespace
-{
-    volatile long gNonGCPoolFreeListLock = 0;
-    inline void NonGCPoolFreeListLock_Acquire()
-    {
-        while (_InterlockedExchange(&gNonGCPoolFreeListLock, 1) != 0) {}
-    }
-    inline void NonGCPoolFreeListLock_Release()
-    {
-        _InterlockedExchange(&gNonGCPoolFreeListLock, 0);
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Create @0x82AEDC18 -- hand back an AptString holding szValue.
 //
@@ -525,7 +506,7 @@ AptString* AptString::Create(const char* szValue)
 {
     // Fast path duplicated by the X360: if the free list is empty there is no
     // lock/pop work to do -- go straight to a fresh pool allocation.
-    if (gpStringPoolFreeList == 0)
+    if (StringPool::spFirstFree == 0)
     {
         // X360: DOGMA_PoolManager::Allocate(off_8324D808, 16) directly;
         // off_8324D808 IS gpNonGCPoolManager (wired to the shared DOGMA pool by
@@ -537,15 +518,15 @@ AptString* AptString::Create(const char* szValue)
         return ::new (pMem) AptString(szValue);
     }
 
-    NonGCPoolFreeListLock_Acquire();
+    while (!StringPool::sTemporaryLock.SetValueConditional(1, 0)) {}
 
-    AptString* pNode = gpStringPoolFreeList;
+    AptString* pNode = StringPool::spFirstFree;
     if (pNode == 0)
     {
         // The list emptied between the unlocked test and the lock: fall back to a
         // fresh pool allocation (the X360 re-checks under the lock and jumps to
         // the same allocate-and-construct tail).
-        NonGCPoolFreeListLock_Release();
+        StringPool::sTemporaryLock.SetValue(0);
         void* pMem = gpNonGCPoolManager->Allocate(sizeof(AptString));
         if (pMem == 0)
             return 0;
@@ -574,7 +555,7 @@ AptString* AptString::Create(const char* szValue)
         pNode->str = EAStringC();
 
     // Unlink the head (head = node->mpNext).
-    gpStringPoolFreeList = pNode->mpNext;
+    StringPool::spFirstFree = pNode->mpNext;
 
     if (szValue && szValue[0] != '\0')
     {
@@ -584,7 +565,7 @@ AptString* AptString::Create(const char* szValue)
         pNode->str = strInit;
     }
 
-    NonGCPoolFreeListLock_Release();
+    StringPool::sTemporaryLock.SetValue(0);
     return pNode;
 }
 
@@ -599,21 +580,16 @@ AptString* AptString::Create(const char* szValue)
 // ---------------------------------------------------------------------------
 void AptString::Destroy()
 {
-    NonGCPoolFreeListLock_Acquire();
+    while (!StringPool::sTemporaryLock.SetValueConditional(1, 0)) {}
 
     // Push onto the free list head.
-    mpNext = gpStringPoolFreeList;
-    gpStringPoolFreeList = this;
+    mpNext = StringPool::spFirstFree;
+    StringPool::spFirstFree = this;
 
-    // X360: if (str.m_pData->m_uMaxSize > 0x21) { release the buffer; reset to the
-    // empty sentinel }. GetInternalMaxSize() reads that same m_uMaxSize field; the
-    // X360's private DecreaseInternalRefCount + raw m_pData swap IS the assignment
-    // of an empty value (buffer release + empty-sentinel reset), spelled through
-    // the public operator= -- observably identical.
     if (str.GetInternalMaxSize() > 0x21u)
-        str = EAStringC();
+        str.Clear();
 
-    NonGCPoolFreeListLock_Release();
+    StringPool::sTemporaryLock.SetValue(0);
 }
 
 // ===========================================================================

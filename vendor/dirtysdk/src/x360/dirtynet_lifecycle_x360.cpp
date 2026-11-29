@@ -1,4 +1,9 @@
 // Native DirtySDK 5.5.3 X360 socket lifecycle and receive worker.
+// The merged ARTIST SocketOpen return and idle loop use native size optimization.
+#if defined(_XBOX) && defined(_MSC_VER)
+#pragma optimize("s", on)
+#endif
+
 #include "dirtynet_x360_internal.h"
 #include "dirtymem.h"
 #include "dirtylib.h"
@@ -17,8 +22,8 @@ void DirtyLSPDestroy(DirtyLSPRefT*);
 SocketStateX360* gSocketStateX360 = 0;
 static const s32 SOCKET_MEM_ID = 0x64736f63;
 
-// ARTIST82B2B5F0: invoke timed callbacks and reclaim deferred closes.
-static void SocketIdle(void* context)
+// ARTIST 82B2B5F0. DecFIGS dirtynetps3.c:464 identifies the idle callback.
+static void _SocketIdle(void* context)
 {
     SocketStateX360* state = static_cast<SocketStateX360*>(context);
     u32 tick = NetTick();
@@ -34,9 +39,9 @@ static void SocketIdle(void* context)
             socket->callbackTick = tick;
         }
     }
-    while (state->killed)
+    SocketT* socket;
+    while ((socket = state->killed) != 0)
     {
-        SocketT* socket = state->killed;
         state->killed = socket->killedNext;
         DirtyMemFree(socket, SOCKET_MEM_ID, state->memGroup);
     }
@@ -154,16 +159,22 @@ static DWORD WINAPI SocketRecvThread(void*)
     return 0;
 }
 
-// ARTIST82B2B4C8: unlink under the global lock, wake the waiter, then
-// defer destruction until the idle pass has stopped using the old list.
-static s32 SocketCloseNative(SocketT* socket, s32 closeSocket)
+// ARTIST 82B2B4C8. The native close selector is the second argument;
+// DecFIGS dirtynetps3.c:403 corroborates the socket-list cursor.
+static s32 _SocketClose(SocketT* socket, u32 closeSocket)
 {
     SocketStateX360* state = gSocketStateX360;
+    bool found = false;
     NetCritEnter(0);
-    SocketT** link = &state->sockets;
-    while (*link && *link != socket) link = &(*link)->next;
-    bool found = *link != 0;
-    if (found) *link = socket->next;
+    for (SocketT** link = &state->sockets; *link; link = &(*link)->next)
+    {
+        if (*link == socket)
+        {
+            found = true;
+            *link = socket->next;
+            break;
+        }
+    }
     NetCritLeave(0);
     if (!found)
     {
@@ -173,13 +184,14 @@ static s32 SocketCloseNative(SocketT* socket, s32 closeSocket)
     NetIdleDone();
     NetCritEnter(0);
     WSASetEvent(state->recvEvent);
-    NetCritEnter(&state->recvEventCrit);
+    NetCritT* eventCrit = &state->recvEventCrit;
+    NetCritEnter(eventCrit);
     NetCritKill(&socket->recvCrit);
     WSACloseEvent(socket->overlapped.hEvent);
     socket->overlapped.hEvent = 0;
-    NetCritLeave(&state->recvEventCrit);
+    NetCritLeave(eventCrit);
     NetCritLeave(0);
-    if (closeSocket == 1 && socket->socket != INVALID_SOCKET)
+    if (closeSocket == 1 && static_cast<s32>(socket->socket) != static_cast<s32>(INVALID_SOCKET))
     {
         shutdown(socket->socket, 2);
         closesocket(socket->socket);
@@ -198,8 +210,9 @@ static s32 SocketCloseNative(SocketT* socket, s32 closeSocket)
 extern "C" SocketT* SocketOpen(s32 family, s32 type, s32 protocol)
 {
     SocketStateX360* state = gSocketStateX360;
+    u_long enabled = 1;
     SOCKET nativeSocket = socket(family, type, protocol);
-    if (nativeSocket == INVALID_SOCKET)
+    if (static_cast<s32>(nativeSocket) == static_cast<s32>(INVALID_SOCKET))
     {
         NetPrintfCode("dirtynetwin: error %d creating socket\n", WSAGetLastError());
         return 0;
@@ -207,11 +220,14 @@ extern "C" SocketT* SocketOpen(s32 family, s32 type, s32 protocol)
     SocketT* entry = static_cast<SocketT*>(DirtyMemAlloc(sizeof(*entry), SOCKET_MEM_ID, state->memGroup));
     memset(entry, 0, sizeof(*entry));
     entry->socket = nativeSocket;
-    u_long enabled = 1;
     ioctlsocket(nativeSocket, FIONBIO, &enabled);
     if (type == SOCK_DGRAM && protocol != 254)
         setsockopt(nativeSocket, SOL_SOCKET, SO_BROADCAST, reinterpret_cast<const char*>(&enabled), 4);
-    entry->family = family; entry->type = type; entry->protocol = protocol;
+    entry->family = family;
+    entry->type = type;
+    entry->protocol = protocol;
+    // ARTIST 82B2BCC4 through 82B2BCD4 clears the native overlapped record.
+    memset(&entry->overlapped, 0, sizeof(entry->overlapped));
     entry->overlapped.hEvent = WSACreateEvent();
     NetCritInit(&entry->recvCrit, "recvthread");
     NetCritEnter(0);
@@ -223,7 +239,7 @@ extern "C" SocketT* SocketOpen(s32 family, s32 type, s32 protocol)
 
 extern "C" s32 SocketClose(SocketT* socket)
 {
-    return SocketCloseNative(socket, 1);
+    return _SocketClose(socket, 1);
 }
 
 extern "C" s32 SocketCreate(s32 priority)
@@ -244,7 +260,7 @@ extern "C" s32 SocketCreate(s32 priority)
     gSocketStateX360 = state;
     state->memGroup = group;
     NetLibCreate(priority);
-    NetIdleAdd(SocketIdle, state);
+    NetIdleAdd(_SocketIdle, state);
     WSADATA data;
     memset(&data, 0, sizeof(data));
     WSAStartup(0x202, &data);
@@ -273,14 +289,14 @@ extern "C" s32 SocketDestroy(s32 flags)
         return NetPrintfCode("dirtynetpc: SocketDestroy() called while module is not active\n");
     }
     NetPrintfCode("dirtynetpc: shutting down\n");
-    NetIdleDel(SocketIdle, state);
+    NetIdleDel(_SocketIdle, state);
     NetIdleDone();
     DirtyLSPDestroy(state->lsp);
     state->recvRun = 0;
     WSASetEvent(state->recvEvent);
     while (state->recvActive > 0) Sleep(1);
-    while (state->sockets) SocketCloseNative(state->sockets, 1);
-    SocketIdle(state);
+    while (state->sockets) _SocketClose(state->sockets, 1);
+    _SocketIdle(state);
     NetCritKill(&state->recvEventCrit);
     CloseHandle(state->recvEvent);
     DirtyMemFree(state, SOCKET_MEM_ID, state->memGroup);

@@ -1,7 +1,5 @@
 #include "SDKs/EATech/include/Apt/AptRenderingContext.h"
 
-#include "SDKs/EATech/Apt/DogmaAllocator.h"   // DOGMA_PoolManager (block free)
-
 #include <cstring>   // memcpy
 
 // ===========================================================================
@@ -17,14 +15,6 @@
 //  singletons gAptIdentityMatrix (flt_8324E2B0) / gAptNullCXForm (off_82F73388)
 //  reproduce the X360's pointer-identity short-circuits.
 // ===========================================================================
-
-// ---------------------------------------------------------------------------
-// Shared Apt fixed-size pool (X360 off_8324D808). The whole AptRenderingContext
-// block (1096 bytes on the X360) is allocated from / freed back to this pool;
-// it is the same DOGMA pool the other Apt display-list nodes use (declared under
-// this name by AptPseudoCIH.h; the single underlying object is shared).
-// ---------------------------------------------------------------------------
-extern DOGMA_PoolManager* gpAptPseudoDataPool;   // X360 off_8324D808
 
 // ---- AptRenderingContext @ 0x82AEB808 ------------------------------------
 // Reset to the rendering identity: identity 2D vertex matrix, opaque-white
@@ -56,27 +46,6 @@ AptRenderingContext::AptRenderingContext()
     // pointers and zeroes its channels -- the AptCXForm default ctor does both,
     // and the array members are default-constructed before this body runs, so no
     // explicit per-slot loop is needed for semantic parity.
-}
-
-// ---- `scalar deleting destructor' @ 0x82AE30F8 ---------------------------
-// The X360 thunk first restores the base AptColorHelper vtable on the current
-// colour transform's two helpers and on all 16 colour-stack slots' helpers (the
-// trivial helper destructors -- the channels are plain floats, so no member work
-// remains), then, when bit0 of the hidden flags arg is set, frees the 1096-byte
-// block back to the shared Apt DOGMA pool. The per-helper vtable restores ARE the
-// compiler-emitted member-destructor sequence for the AptCXForm members, which
-// the implicit ~AptRenderingContext reproduces; only the conditional block free
-// remains as explicit code here. Returns `this` (X360 fastcall).
-void* AptRenderingContext::ScalarDeletingDestructor(char flags)
-{
-    // (Implicit member destruction of mCurrentColourTransform + mColourStack[]
-    //  restores each helper's base vtable, matching the X360 store loops.)
-
-    if (flags & 1)   // clrlwi. r9, r4, 31; beq -> skip
-    {
-        gpAptPseudoDataPool->Deallocate(this, sizeof(AptRenderingContext));  // Deallocate(off_8324D808, this, 0x448)
-    }
-    return this;
 }
 
 // ---- multMatrix @ 0x82ADA550 ---------------------------------------------

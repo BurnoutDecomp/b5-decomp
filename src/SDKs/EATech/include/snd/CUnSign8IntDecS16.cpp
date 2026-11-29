@@ -10,6 +10,11 @@
 // Cited by X360 address only -- no reference-source provenance.
 // ============================================================================
 
+// ARTIST uses the compact XDK lowering for these PCM decoder loops.
+#if defined(_XBOX) && defined(_MSC_VER)
+#pragma optimize("s", on)
+#endif
+
 #include "SDKs/EATech/include/snd/SampleDecoder.h"
 
 namespace Snd
@@ -34,21 +39,14 @@ namespace Snd
 
         for (s32 liSample = 0; liSample < aiCount; ++liSample)
         {
-            if (miNumChannels > 0)
+            for (s16 liChannel = 0; liChannel < miNumChannels; ++liChannel)
             {
-                s16 liChannel = 0;
-                do
-                {
-                    const u8* lpSource = mpSource;
-                    s16* lpDest = apDest[liChannel] + liSample;
-                    ++liChannel;
-                    mpLastDest = lpDest;
+                const u8* lpSource = mpSource;
+                mpLastDest = apDest[liChannel] + liSample;
 
-                    *lpDest = static_cast<s16>((static_cast<s32>(*lpSource) - 128) << 8);
+                *mpLastDest = static_cast<s16>((static_cast<s32>(*lpSource) - 128) << 8);
 
-                    mpSource += 1;
-                }
-                while (liChannel < miNumChannels);
+                mpSource += 1;
             }
         }
 

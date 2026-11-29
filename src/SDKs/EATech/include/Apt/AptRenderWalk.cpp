@@ -119,18 +119,7 @@ namespace
     // ctx, 0, 0, mask, 1)); it stays 0 down the normal-draw path (masks flip it locally).
     inline AptMaskRenderOperation NormalOp() { return static_cast<AptMaskRenderOperation>(0); }
 
-    // The single render context the walk threads (X360 dword_8324E2AC). One instance, brought
-    // up lazily -- the console allocates one at render init; here it is owned + reset each walk
-    // is unnecessary (its stacks self-balance across a matched Push/Pop walk).
-    AptRenderingContext* gpAptRenderContext = 0;
-    AptRenderingContext  gAptRenderContextStorage;
 
-    AptRenderingContext* GetRenderContext()
-    {
-        if (gpAptRenderContext == 0)
-            gpAptRenderContext = new (&gAptRenderContextStorage) AptRenderingContext();
-        return gpAptRenderContext;
-    }
 }
 
 // Forward decls (mutually recursive walk).
@@ -495,7 +484,7 @@ static void AptDecoupleTreeTraversal(AptRenderItem* pItem, int nTick, AptRenderi
 //     newest renderable revision for the tick), and if present kick
 //     AptDecoupleTreeTraversal(root, tick, ctx, 0, 0, layerMask, 1);
 //   * pop the clip stack (--word_8324E390).
-// The console reads the render context from dword_8324E2AC (this TU's GetRenderContext).
+// The console reads the render context from dword_8324E2AC (gpAptRenderingContext).
 // ---------------------------------------------------------------------------
 static void AptRenderInternal(int nElapsedMs, int nLayerMask)
 {
@@ -548,7 +537,7 @@ static void AptRenderInternal(int nElapsedMs, int nLayerMask)
         AptRenderItem* lpRoot = lpMgr->Render_GetRoot(nTick);
 
         if (lpRoot != 0)
-            AptDecoupleTreeTraversal(lpRoot, nTick, GetRenderContext(), NormalOp(), 0, nLayerMask, 1);
+            AptDecoupleTreeTraversal(lpRoot, nTick, gpAptRenderingContext, NormalOp(), 0, nLayerMask, 1);
     }
 
     AptMath::ClipStackPop();

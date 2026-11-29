@@ -87,11 +87,15 @@ public:
     // stack slots default-constructed (helper vptrs + zeroed channels).
     AptRenderingContext();
 
-    // `scalar deleting destructor' @ 0x82AE30F8 -- restores the base
-    // AptColorHelper vtable on every colour-transform helper (the trivial helper
-    // destruct) and, when the delete flag is set, frees the block back to the
-    // shared Apt DOGMA pool. Returns `this` in the X360 fastcall convention.
-    void* ScalarDeletingDestructor(char flags);
+    static void* operator new(size_t size)
+    {
+        return gpNonGCPoolManager->Allocate(size);
+    }
+
+    static void operator delete(void* memory, size_t size)
+    {
+        gpNonGCPoolManager->Deallocate(memory, size);
+    }
 
     // appendVertexMatrix @ 0x82ADA658 -- concat pMatrix onto the current vertex
     // matrix (skipped when pMatrix is the identity singleton) and forward the
@@ -150,3 +154,6 @@ private:
     AptCXForm* mpColourStackTop;                        // [+0x1C4]
     AptCXForm  mColourStack[KU_STACK_DEPTH];            // [+0x1C8]
 };
+
+// ARTIST 0x8324E2AC. Shared context owned by the Apt value runtime.
+extern AptRenderingContext* gpAptRenderingContext;

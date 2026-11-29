@@ -142,6 +142,14 @@ public:
     // returns int (the export's i32 result), not bool.
     int     IsVectorFull() const { return (mnCapacity >= mnTop) ? 1 : 0; }
 
+    void PushValue(AptValue* pValue)
+    {
+        if (mnCapacity >= mnTop)
+            pValue->ClearReleaseAtEnd();
+        else
+            mppItems[mnCapacity++] = pValue;
+    }
+
     // ReleaseValues @0x82ADCF60 -- drain the deferred-release vector.
     void ReleaseValues();
 

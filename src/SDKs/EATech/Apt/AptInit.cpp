@@ -115,7 +115,7 @@ namespace
     // ---- the render / sim "initialized" latches ----------------------------
     int gbAptRenderInitDone = 0;   // dword_8324E510
     int gbAptUpdateInitDone = 0;   // dword_8324E50C
-    volatile LONG gAptThreadIdLock = 0;   // unk_8324E724
+    EA::Thread::AtomicUint32 gAptThreadIdLock;   // unk_8324E724
 
     // (the deferred-release vector: the ONE off_8324E51C global gpValuesToRelease
     //  lives in AptGlobals.cpp -- declared below, OUTSIDE this anonymous namespace.)
@@ -268,19 +268,19 @@ void* AptAllocatorInitialize(int nGcMain, int nGcOvf, int nDogmaMain, int nDogma
 void AptSetRenderThreadID()
 {
     // X360 unk_8324E724 reservation lock protects both recorded thread ids.
-    while (_InterlockedCompareExchange(&gAptThreadIdLock, 1, 0) != 0) {}
+    while (!gAptThreadIdLock.SetValueConditional(1, 0)) {}
     EA::Thread::ThreadId id = EA::Thread::GetThreadId();
     gAptRenderThreadId = id;                    // dword_8324E504 = result
-    _InterlockedExchange(&gAptThreadIdLock, 0);
+    gAptThreadIdLock.SetValue(0);
 }
 
 void AptSetSimulationThreadID()
 {
     // ARTIST 0x82AD8F90 calls the zero-argument GetThreadId and stores dword_8324E500.
-    while (_InterlockedCompareExchange(&gAptThreadIdLock, 1, 0) != 0) {}
+    while (!gAptThreadIdLock.SetValueConditional(1, 0)) {}
     EA::Thread::ThreadId id = EA::Thread::GetThreadId();
     gAptSimThreadId = id;
-    _InterlockedExchange(&gAptThreadIdLock, 0);
+    gAptThreadIdLock.SetValue(0);
 }
 
 // ARTIST 0x82AE91F0. Initialize the shared animation and string data, then
@@ -324,7 +324,6 @@ void AptCommonInitialize(const AptInitParmsT* pConfig)
 // ===========================================================================
 extern AptValue* gpUndefinedValue;            // off_8324D814 (defined in AptGlobals.cpp)
 extern AptCIH*   gpAptEmptyCIH;               // dword_8324D700 (defined in AptGlobals.cpp)
-extern void*     gpAptRenderingContext;       // dword_8324E2AC (defined in AptGlobals.cpp)
 extern AptValue* gpAptExternObject;           // off_8324E2CC  ("")
 extern AptValue* gpAptKeyObject;              // off_8324E2A8  ("")
 // (gpAptGlobalFallback off_8324E380 is declared by AptGlobal.h, included above)
@@ -372,13 +371,8 @@ int AptValueInitialize()
         gpAptEmptyCIH->mInstanceName = EAStringC("EmptyCIH");
     }
 
-    // dword_8324E2AC -- the shared AptRenderingContext (console Allocate(off_8324D808,
-    // 1096) + placement ctor; x64 uses sizeof over the same pool).
-    if (gpAptRenderingContext == 0)
-    {
-        void* lpBlock = gpAptPseudoDataPool->Allocate(sizeof(AptRenderingContext));
-        gpAptRenderingContext = lpBlock ? new (lpBlock) AptRenderingContext() : 0;
-    }
+    if (!gpAptRenderingContext)
+        gpAptRenderingContext = new AptRenderingContext();
 
     // off_8324E2CC -- the extern-interface singleton (console Allocate(8) + placement;
     // the class's pooled operator new reproduces it).
@@ -841,7 +835,7 @@ int AptUpdateInitialize(unsigned int* a1, char a2)
 }
 
 // ARTIST unk_8324E71C: shared native-global extension-object lock.
-volatile LONG gAptGlobalExtensionLock = 0;
+EA::Thread::AtomicUint32 gAptGlobalExtensionLock;
 
 // AptValueShutdown @82AF2BE0: destroy GC references before releasing each pinned
 // singleton. The extension object is protected by the original reservation lock.
@@ -872,8 +866,7 @@ void AptValueShutdown(int /*bQuiet*/)
     gpAptStringObject->Release();
     gpAptStringObject = 0;
 
-    if (gpAptRenderingContext)
-        static_cast<AptRenderingContext*>(gpAptRenderingContext)->ScalarDeletingDestructor(1);
+    delete gpAptRenderingContext;
 
     gpAptFnSetInterval->DestroyGCPointers();
     gpAptFnSetInterval->Release();

@@ -48,6 +48,7 @@
 
 // --- pointer-only targets: forward declarations (exact struct/class tags) ---
 class  AptValue;
+class  AptRenderingContext;
 class  AptString;
 struct AptTarget;
 struct AptCIH;
@@ -72,7 +73,7 @@ AptValue* gpAptFunctionPrototypeRoot  = 0;   // dword_8324E4EC
 AptValue* gpAptKeyObject              = 0;   // off_8324E2A8 (Key)
 AptValue* gpAptStringObject           = 0;   // off_8324D82C (String)
 AptValue* gpAptExternObject           = 0;   // off_8324E2CC (extern)
-void*     gpAptRenderingContext       = 0;   // dword_8324E2AC (the shared AptRenderingContext; opaque view)
+AptRenderingContext* gpAptRenderingContext = 0;   // ARTIST 0x8324E2AC
 AptValue* gpObjRegistrationFunc       = 0;   // the Object-registration native fn
 // The AS global-function singletons AptCIH::objectMemberLookup returns for the
 // setInterval/clearInterval/isNaN/unescape/escape/Boolean member names. Created
@@ -126,7 +127,6 @@ AptValue* gpAptNativeFn_8324E494 = 0;
 // (gpAptRegisterBase retired 2026-07-01: off_8324E3D0 is
 //  AptScriptFunctionBase::spRegBlockCurrentFrameBase -- the one canonical global.)
 AptValue**      gppAptNativeArgStack        = 0;   // off_8324E768
-AptString*      gpStringPoolFreeList        = 0;   // off_8324E4FC (string-pool free list head)
 // The ONE deferred-release vector pointer (console symbol gValuesToRelease @
 // off_8324E51C; pool-allocated + family-(B)-constructed by AptCommonInitialize).
 // UNIFIED 2026-08-07 -- replaces the former trio {gpAptDeferredReleaseVector,

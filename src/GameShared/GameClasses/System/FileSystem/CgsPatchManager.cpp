@@ -183,36 +183,42 @@ namespace CgsFileSystem
         return false;
     }
 
-    // @0x828DCF40.
+    // ARTIST 0x828DCF40 strips the logical mount prefix, converts the
+    // separators, then formats the drive and suffix through separate buffers.
     void PatchManager::GetPhysicalPath(char* lpcDest, u32 luDestSize, const char* lpcLogical)
     {
-        // Normalise into a working buffer: the asm copies from lpcLogical+7 (skipping the fixed
-        // mount prefix; addi r29,r5,7) with the 256-byte length assert, then turns every forward
-        // slash into a back-slash.
         char lacWork[256];
+        char lacPhysical[256];
         CgsCore::StrCpy(lacWork, sizeof(lacWork), lpcLogical + 7);
 
-        for (char* lpc = lacWork; *lpc; ++lpc)
+        if (lacWork[0])
         {
-            if (*lpc == '/')
-                *lpc = '\\';
+            char* lpc = lacWork;
+            do
+            {
+                if (*lpc == '/')
+                    *lpc = '\\';
+                ++lpc;
+            } while (*lpc);
         }
 
-        // If the path contains a back-slash, the leading segment is a drive name: split it off and
-        // emit "<drive>:\<rest>". Otherwise the whole string is the drive: emit "<path>:".
-        char* lpFirstSlash = std::strchr(lacWork, '\\');
-        if (lpFirstSlash)
+        bool lbFoundSeparator = false;
+        for (u32 luIndex = 0; lacWork[luIndex] != '\0'; ++luIndex)
         {
-            *lpFirstSlash = '\0';
-            const char* lpcRest = lpFirstSlash + 1;
-            char lacPhysical[256];
-            CgsCore::SPrintf(lacPhysical, sizeof(lacPhysical), "%s:\\%s", lacWork, lpcRest);
+            if (lacWork[luIndex] == '\\')
+            {
+                lacWork[luIndex] = '\0';
+                CgsCore::SPrintf(lacPhysical, sizeof(lacPhysical),
+                                 "%s:\\%s", lacWork, lacWork + luIndex + 1);
+                lbFoundSeparator = true;
+                break;
+            }
+        }
+
+        if (lbFoundSeparator)
             CgsCore::StrCpy(lpcDest, luDestSize, lacPhysical);
-        }
         else
-        {
             CgsCore::SPrintf(lpcDest, luDestSize, "%s:", lacWork);
-        }
     }
 }
 
