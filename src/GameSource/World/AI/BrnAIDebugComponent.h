@@ -99,7 +99,7 @@ private:
     static const rw::RGBA KU_AGGRESSIVE_COLOUR;               // :216
     static const rw::RGBA KU_TRAFFIC_LINE_COLOUR;             // :217
     static const rw::RGBA KU_BRAKING_COLOUR;                  // :218
-    static const s32      KI_NUM_SECTIONS_DISPLAYED = 2;      // :219 (DWARF const_value 2)
+    static const s32      KI_NUM_SECTIONS_DISPLAYED;          // :219
     static const f32      KF_ROUTE_NODE_SIZE;                 // :220
     static const f32      KF_CAR_YOFFSET;                     // :221
     static const f32      KF_ROUTE_YOFFSET;                   // :222

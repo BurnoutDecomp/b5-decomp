@@ -62,7 +62,7 @@ namespace BrnAI
     const rw::RGBA AIDebugComponent::KU_AGGRESSIVE_COLOUR(255, 0, 0, 255);                    // :50
     const rw::RGBA AIDebugComponent::KU_TRAFFIC_LINE_COLOUR(0, 255, 255, 255);                // :51
     const rw::RGBA AIDebugComponent::KU_BRAKING_COLOUR(0, 0, 0, 255);                         // :52
-    const s32      AIDebugComponent::KI_NUM_SECTIONS_DISPLAYED;                               // :53  0x820C4350
+    const s32      AIDebugComponent::KI_NUM_SECTIONS_DISPLAYED = 2;                           // :53  0x820C4350
     const f32      AIDebugComponent::KF_ROUTE_NODE_SIZE = 2.0f;                               // :54  0x820C4354
     const f32      AIDebugComponent::KF_CAR_YOFFSET = -2.0f;                                  // :55  0x820C4358
     const f32      AIDebugComponent::KF_ROUTE_YOFFSET = 2.0f;                                 // :56  0x820C435C

@@ -602,7 +602,7 @@ AptValue* AptActionInterpreter::_doCloneSprite(AptCIH* pScope, AptValue* pTarget
 // call-context stack -- restoring the saved mpCurrentFunction / mnConstantPoolCount /
 // mConstantPool.mppEntries. The console's raw vtable offsets (+0x44..+0x5C) are called BY NAME
 // through the AptScriptFunctionBase interface, and the per-call window members are
-// the named mnConstantPoolCount / mConstantPool.mppEntries / mpCIHStack members.
+// the named mnConstantPoolCount / mConstantPool.mppEntries / thisStack.mppItems members.
 // Returns the call result value (already on the appropriate stack), or `undefined`.
 // AptActionInterpreter::ExecuteScriptFunction is a member (declared in the header);
 // definition below.
@@ -755,8 +755,8 @@ AptValue* AptActionInterpreter::ExecuteScriptFunction(AptValue* pScope, AptValue
         if (!bReduced)
         {
             // Push the scope onto the CIH/target stack + AddRef it; hold the function too (0x82AE3D74).
-            pInterp->mpCIHStack[pInterp->mnCIHStackTop] = static_cast<AptCIH*>(pScope);
-            ++pInterp->mnCIHStackTop;
+            pInterp->thisStack.mppItems[pInterp->thisStack.mnTop] = static_cast<AptCIH*>(pScope);
+            ++pInterp->thisStack.mnTop;
             pScope->AddRef();                                                            // vtbl[0]
             pFunc->AddRef();                                                             // vtbl[0]
 
@@ -810,8 +810,8 @@ AptValue* AptActionInterpreter::ExecuteScriptFunction(AptValue* pScope, AptValue
             // Restore the frame/register window, release the function, pop the scope (0x82AE3F50).
             pFunc->CleanupAfterExecution(&savedState);                                 // vtbl 0x5C
             pFunc->Release();                                                          // vtbl[1] (the AddRef above)
-            --pInterp->mnCIHStackTop;                                                  // console AptValue::_pop over +0x24
-            pInterp->mpCIHStack[pInterp->mnCIHStackTop]->Release();                    // Release the pushed scope
+            --pInterp->thisStack.mnTop;                                                  // console AptValue::_pop over +0x24
+            pInterp->thisStack.mppItems[pInterp->thisStack.mnTop]->Release();                    // Release the pushed scope
 
             pResult = (pInterp->mOperandStack.mnTop > 0) ? pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 1]
                                                 : gpUndefinedValue;

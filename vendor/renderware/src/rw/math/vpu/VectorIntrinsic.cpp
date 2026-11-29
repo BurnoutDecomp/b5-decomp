@@ -1,0 +1,38 @@
+#include "SDKs/EATech/include/rw/math/vpu/vector_intrinsic.h"
+
+namespace rw { namespace math { namespace vpu { namespace detail {
+
+    // ARTIST 0x82181500 through 0x8218153F holds the four unit registers.
+    const VectorIntrinsic gIVector = { 1.0f, 0.0f, 0.0f, 0.0f };
+    const VectorIntrinsic gJVector = { 0.0f, 1.0f, 0.0f, 0.0f };
+    const VectorIntrinsic gKVector = { 0.0f, 0.0f, 1.0f, 0.0f };
+    const VectorIntrinsic gLVector = { 0.0f, 0.0f, 0.0f, 1.0f };
+
+    namespace
+    {
+        template <unsigned Dest, unsigned Source>
+        VectorIntrinsic CreateStoreMask()
+        {
+            // Each word supplies four successive bytes to vperm. Bytes 0
+            // through 15 name the first register and 16 through 31 the second.
+            const unsigned replacement = 0x10111213u + Source * 0x04040404u;
+            const VectorIntrinsicUnion mask = {{
+                Dest == 0 ? replacement : 0x00010203u,
+                Dest == 1 ? replacement : 0x04050607u,
+                Dest == 2 ? replacement : 0x08090A0Bu,
+                Dest == 3 ? replacement : 0x0C0D0E0Fu
+            }};
+            return mask.vector;
+        }
+    }
+
+    // ARTIST 0x82C74120 fills the table at 0x8327F140 in destination-major
+    // order. The runtime setters index it as 4 * destination + source.
+    const VectorIntrinsic gSwizzleStoreConstants[16] = {
+        CreateStoreMask<0, 0>(), CreateStoreMask<0, 1>(), CreateStoreMask<0, 2>(), CreateStoreMask<0, 3>(),
+        CreateStoreMask<1, 0>(), CreateStoreMask<1, 1>(), CreateStoreMask<1, 2>(), CreateStoreMask<1, 3>(),
+        CreateStoreMask<2, 0>(), CreateStoreMask<2, 1>(), CreateStoreMask<2, 2>(), CreateStoreMask<2, 3>(),
+        CreateStoreMask<3, 0>(), CreateStoreMask<3, 1>(), CreateStoreMask<3, 2>(), CreateStoreMask<3, 3>()
+    };
+
+}}}}

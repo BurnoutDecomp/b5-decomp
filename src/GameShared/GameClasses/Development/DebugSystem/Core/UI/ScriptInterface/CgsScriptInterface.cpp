@@ -403,7 +403,9 @@ namespace CgsDev
             return true;
         }
 
-        bool ScriptInterface::ExecuteScriptComponent(const char* lpcCommand, const char** lppcParameters, s32 liParameterCount)
+        // ARTIST 0x828334BC calls this member from ExecuteScriptCommand even in the
+        // Development unity. Preserve that call without disabling inlining in its body.
+        __declspec(noinline) bool ScriptInterface::ExecuteScriptComponent(const char* lpcCommand, const char** lppcParameters, s32 liParameterCount)
         {
             (void)lppcParameters;
             (void)liParameterCount;

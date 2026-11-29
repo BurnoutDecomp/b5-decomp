@@ -155,16 +155,27 @@ const char* FSCOMMAND = "FSCommand:";
 // ---------------------------------------------------------------------------
 AptActionInterpreter::~AptActionInterpreter()
 {
-    if (mpCallStackE)
-        gpAptOperandStackPool->Deallocate(mpCallStackE, sizeof(AptValue*) * mnCallStackE_Capacity);
-    if (mpCIHStack)
-        gpAptOperandStackPool->Deallocate(mpCIHStack, sizeof(AptValue*) * mnCIHStackCapacity);
-    if (mpCallStackC)
-        gpAptOperandStackPool->Deallocate(mpCallStackC, sizeof(AptValue*) * mnCallStackC_Capacity);
-    if (mpCallStackB)
-        gpAptOperandStackPool->Deallocate(mpCallStackB, sizeof(AptValue*) * mnCallStackB_Capacity);
+    if (createdObjectsStack.mppItems)
+        gpAptOperandStackPool->Deallocate(createdObjectsStack.mppItems, sizeof(AptValue*) * createdObjectsStack.mnCapacity);
+    if (thisStack.mppItems)
+        gpAptOperandStackPool->Deallocate(thisStack.mppItems, sizeof(AptValue*) * thisStack.mnCapacity);
+    if (setTargetStack.mppItems)
+        gpAptOperandStackPool->Deallocate(setTargetStack.mppItems, sizeof(AptValue*) * setTargetStack.mnCapacity);
+    if (withStack.mppItems)
+        gpAptOperandStackPool->Deallocate(withStack.mppItems, sizeof(AptValue*) * withStack.mnCapacity);
     if (mOperandStack.mppItems)
         gpAptOperandStackPool->Deallocate(mOperandStack.mppItems, sizeof(AptValue*) * mOperandStack.mnCapacity);
+}
+
+// ARTIST 0x82AE3A90. Each scoped stack and the operand stack own their storage.
+void AptActionInterpreter::shutdown()
+{
+    mOperandStack.Shutdown();
+    withStack.shutdown();
+    setTargetStack.shutdown();
+    thisStack.shutdown();
+    createdObjectsStack.shutdown();
+    AptScriptFunctionBase::ShutdownStaticData();
 }
 
 // ---------------------------------------------------------------------------

@@ -556,22 +556,22 @@ void AptActionInterpreter::initialize(const AptInitParmsT& rParms)
     mOperandStack.mppItems = static_cast<AptValue**>(gpAptOperandStackPool->Allocate(sizeof(AptValue*) * nStackSize));
 
     const int32_t nCallStackBSize = rParms.iCallStackDepth;
-    mnCallStackB_Capacity = nCallStackBSize;
-    mpCallStackB = static_cast<void**>(gpAptOperandStackPool->Allocate(sizeof(void*) * nCallStackBSize));
+    withStack.mnCapacity = nCallStackBSize;
+    withStack.mppItems = static_cast<AptValue**>(gpAptOperandStackPool->Allocate(sizeof(AptValue*) * nCallStackBSize));
 
     const int32_t nCallStackCSize = rParms.iCallStackDepth;
-    mnCallStackC_Capacity = nCallStackCSize;
-    mpCallStackC = static_cast<void**>(gpAptOperandStackPool->Allocate(sizeof(void*) * nCallStackCSize));
+    setTargetStack.mnCapacity = nCallStackCSize;
+    setTargetStack.mppItems = static_cast<AptValue**>(gpAptOperandStackPool->Allocate(sizeof(AptValue*) * nCallStackCSize));
 
     const int32_t nCIHStackSize = rParms.iCallStackDepth;
-    mnCIHStackCapacity = nCIHStackSize;
-    mpCIHStack = static_cast<AptCIH**>(gpAptOperandStackPool->Allocate(sizeof(AptCIH*) * nCIHStackSize));
+    thisStack.mnCapacity = nCIHStackSize;
+    thisStack.mppItems = static_cast<AptValue**>(gpAptOperandStackPool->Allocate(sizeof(AptValue*) * nCIHStackSize));
 
     const int32_t nCallStackESize = rParms.iCallStackDepth;
-    mnCallStackE_Capacity = nCallStackESize;
-    mpCallStackE = static_cast<void**>(gpAptOperandStackPool->Allocate(sizeof(void*) * nCallStackESize));
+    createdObjectsStack.mnCapacity = nCallStackESize;
+    createdObjectsStack.mppItems = static_cast<AptValue**>(gpAptOperandStackPool->Allocate(sizeof(AptValue*) * nCallStackESize));
 
-    field_69 = 0;
+    bShutDown = false;
     mnStackBase = 0;
     mbSkipTraceBytecodes = rParms.mbSkipTraceBytecodes;
     AptScriptFunctionBase::InitializeStaticData(rParms);
@@ -717,11 +717,11 @@ void AptActionInterpreter::_FunctionAptActionCallMethod(AptActionInterpreter* pI
             // slot (AptPrototype::mpSuperConstructor; x64 +0x38,
             // GetSuperConstructor @0x140839C70).
             pMethod = static_cast<AptPrototype*>(pMethodName)->GetSuperConstructor();
-            const int nReg = pInterp->mnCallStackE_Count;          // console a1[12] (+0x30 == stack #5/E count)
+            const int nReg = pInterp->createdObjectsStack.mnTop;          // console a1[12] (+0x30 == stack #5/E count)
             if (nReg)
             {
-                // the stack-#5 top entry (console *(4*reg + a1[14] - 4); a1[14] = +0x38 == mpCallStackE)
-                pSavedFrame = reinterpret_cast<AptValue*>(pInterp->mpCallStackE[nReg - 1]);  // v13
+                // the stack-#5 top entry (console *(4*reg + a1[14] - 4); a1[14] = +0x38 == createdObjectsStack.mppItems)
+                pSavedFrame = pInterp->createdObjectsStack.mppItems[nReg - 1];  // v13
                 // keep it only when it is a defined string-object (tag 19 == AptVFT_Object)
                 if (!(pSavedFrame->getVtblIndex() == AptVFT_Object && pSavedFrame->getIsDefined()))
                     pSavedFrame = 0;
@@ -748,11 +748,11 @@ void AptActionInterpreter::_FunctionAptActionCallMethod(AptActionInterpreter* pI
     AptValue* const pCharHandle = reinterpret_cast<AptValue*>(pContext->mpCIH);   // console v18 = *(a2+4)
     AptValue* const pMethodNameSaved = pMethodName;            // v19 (r14): released at the end
     // console *(4*a1[9]++ + a1[11]) -- a1[9] IS the CIH/target stack (+0x24 ==
-    // mnCIHStackTop), PAIRED with the AptApt_PopCallStackC pop at the end. (The old
-    // recon pushed onto mpCallStackC here -- a DIFFERENT stack -- so the end pop
+    // thisStack.mnTop), PAIRED with the AptApt_PopCallStackC pop at the end. (The old
+    // recon pushed onto setTargetStack.mppItems here -- a DIFFERENT stack -- so the end pop
     // stole runStream's own pushed CIH entry and double-released it: the dangling
     // queued-CIH AV. x64 FIX 2026-07-05.)
-    pInterp->mpCIHStack[pInterp->mnCIHStackTop++] = reinterpret_cast<AptCIH*>(pCharHandle);
+    pInterp->thisStack.mppItems[pInterp->thisStack.mnTop++] = pCharHandle;
     pCharHandle->AddRef();                                     // console (**v18)(v18)
 
     // ---- resolve the method value when the object guard did not set one ----
@@ -898,13 +898,12 @@ void AptActionInterpreter::_FunctionAptActionCallMethod(AptActionInterpreter* pI
         bool      bBindThis = true;          // console v40 (r29) = 1
         AptValue* pBoundThis = pMethodName;  // console v41 (r30) = v7
 
-        if (pInterp->mnCallStackB_Count)     // console a1[3] (+0x0C == stack B count)
+        if (pInterp->withStack.mnTop)     // console a1[3] (+0x0C == stack B count)
         {
             // walk the current activation's __proto__ chain looking for v7; if it
             // is already in scope, no fresh bind is needed.
             const int nNameType = (static_cast<int>(pMethodName->getVtblIndex()) << 25) >> 25;   // v43
-            AptValue* const pTopFrame = reinterpret_cast<AptValue*>(
-                pInterp->mpCallStackB[pInterp->mnCallStackB_Count - 1]);   // console *(a1[5] + 4*a1[3] - 4)
+            AptValue* const pTopFrame = pInterp->withStack.mppItems[pInterp->withStack.mnTop - 1];   // console *(a1[5] + 4*a1[3] - 4)
             const bool bClassMatch =
                 (nNameType == 12 && pMethodName->getIsDefined())   // CharacterInstHandle
              || nNameType == 37;                                   // CIHNone
@@ -947,10 +946,10 @@ void AptActionInterpreter::_FunctionAptActionCallMethod(AptActionInterpreter* pI
             if (pBoundThis->getVtblIndex() == AptVFT_Object && pBoundThis->getIsDefined())
                 static_cast<AptObject*>(pBoundThis)->SetIsInMainInst(true);
             // console *(4*a1[3]++ + a1[5]) -- a1[3] is call-frame stack B (+0x0C ==
-            // mnCallStackB_Count), PAIRED with the AptApt_PopCIHStack pop below. (The
+            // withStack.mnTop), PAIRED with the AptApt_PopCIHStack pop below. (The
             // old recon pushed onto the CIH/target stack -- the same cross-stack
             // mismatch as the char-handle push. x64 FIX 2026-07-05.)
-            pInterp->mpCallStackB[pInterp->mnCallStackB_Count++] = pBoundThis;
+            pInterp->withStack.mppItems[pInterp->withStack.mnTop++] = pBoundThis;
             pBoundThis->AddRef();                        // console (**v41)(v41)
         }
     }
@@ -1004,8 +1003,7 @@ void AptActionInterpreter::_FunctionAptActionCallMethod(AptActionInterpreter* pI
     {
         // re-target a destroyed-clip placeholder through the call-frame register top.
         if (pMethodName == gpAptDestroyedClipValue)   // console dword_8324D818
-            pMethodName = reinterpret_cast<AptValue*>(
-                pInterp->mpCIHStack[pInterp->mnCIHStackTop - 2]);   // console *(4*(a1[9]-2)+a1[11]) (the CIH/target stack)
+            pMethodName = pInterp->thisStack.mppItems[pInterp->thisStack.mnTop - 2];   // console *(4*(a1[9]-2)+a1[11]) (the CIH/target stack)
 
         if (pMethodName == pContext->mpScopeVariable)   // console *(a2+16) -- the
         {   // stream's resolved `super` value (see the note at the walk above)
@@ -1045,14 +1043,11 @@ void AptActionInterpreter::_FunctionAptActionCallMethod(AptActionInterpreter* pI
     // register stack (console a1+3 / AptValue_::pop).
     if (bPushedFrame)
     {
-        AptValue* const pBound = reinterpret_cast<AptValue*>(
-            pInterp->mpCallStackB[pInterp->mnCallStackB_Count - 1]);   // console v64 = *(4*a1[3]+a1[5]-4) (stack B top)
+        AptValue* const pBound = pInterp->withStack.mppItems[pInterp->withStack.mnTop - 1];   // console v64 = *(4*a1[3]+a1[5]-4) (stack B top)
         if (pBound->getVtblIndex() == AptVFT_Object && pBound->getIsDefined())
             static_cast<AptObject*>(pBound)->SetIsInMainInst(false);
-        // console AptValue_::pop(a1 + 3): the call-frame-register {count,cap,array} triple punned
-        // as an AptValueVector -> the real pop() (Release top, --count). Unguarded like the console
-        // (bPushedFrame above guarantees a live, non-null top).
-        reinterpret_cast<AptValueVector*>(&pInterp->mnCallStackB_Count)->pop();
+        // The frame push above guarantees a live, non-null top.
+        pInterp->withStack.pop();
     }
 
     if (bReleaseAfter)
@@ -1071,10 +1066,8 @@ void AptActionInterpreter::_FunctionAptActionCallMethod(AptActionInterpreter* pI
         }
     }
 
-    // console AptValue_::pop(a1 + 9): the CIH/target {count,cap,array} triple punned as an
-    // AptValueVector -> the real pop() (Release top, --count). Unguarded like the console (the
-    // matching CIH push earlier in this handler guarantees a live, non-null top).
-    reinterpret_cast<AptValueVector*>(&pInterp->mnCIHStackTop)->pop();
+    // Release the saved this context pushed at entry.
+    pInterp->thisStack.pop();
     pMethodNameSaved->Release();     // console (*(*v19+4))(v19)
     pCountValue->Release();          // console (*(*v5+4))(v5)
 
@@ -1500,23 +1493,20 @@ AptValue* AptActionInterpreter::_createObject(AptValue* pScope, AptValue* pTarge
     {
         // Protect the new object on two GC-root stacks (the CIH/target stack and call
         // stack #5) across the constructor run, run the constructor body, then unwind.
-        AptValue** const pCIHStack = reinterpret_cast<AptValue**>(mpCIHStack);
-        pCIHStack[mnCIHStackTop++] = pNew;                     // console *(4*a1[9]++ + a1[11]) = v11
+        AptValue** const pCIHStack = thisStack.mppItems;
+        pCIHStack[thisStack.mnTop++] = pNew;                     // console *(4*a1[9]++ + a1[11]) = v11
         pNew->AddRef();                                        // console (**v11)(v11)
 
-        AptValue** const pRootStackE = reinterpret_cast<AptValue**>(mpCallStackE);
-        pRootStackE[mnCallStackE_Count++] = pNew;             // console *(4*a1[12]++ + a1[14]) = v11
+        AptValue** const pRootStackE = createdObjectsStack.mppItems;
+        pRootStackE[createdObjectsStack.mnTop++] = pNew;             // console *(4*a1[12]++ + a1[14]) = v11
         pNew->AddRef();                                        // console (**v11)(v11)
 
         callFunction(pNew, pClass, nArgs, 0, 0);              // run the constructor body
 
-        // pop call stack #5 (release), the operand stack (release), then the CIH stack.
-        // Each interpreter stack is an AptValueVector-shaped {count,cap,array} triple; the
-        // console pops via AptValueVector::pop(a1 + wordOffset). Reproduced as the punned call
-        // (behaviour-identical -- these were already unguarded Release+decrement).
-        reinterpret_cast<AptValueVector*>(&mnCallStackE_Count)->pop();   // console AptValue_::pop(a1 + 12)
+        // Release the constructor roots and its operand value in ARTIST order.
+        createdObjectsStack.pop();   // console AptValue_::pop(a1 + 12)
         stackPop();                                                      // console AptValue_::pop(a1)  (operand stack; guarded stackPop @0x7F3248)
-        reinterpret_cast<AptValueVector*>(&mnCIHStackTop)->pop();        // console AptValue_::pop(a1 + 9)
+        thisStack.pop();        // console AptValue_::pop(a1 + 9)
     }
 
     pNew->SetIsInMainInst(false);

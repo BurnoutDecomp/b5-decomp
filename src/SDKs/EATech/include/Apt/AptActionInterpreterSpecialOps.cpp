@@ -99,8 +99,7 @@ void AptActionInterpreter::_FunctionAptActionPushThisVariable(AptActionInterpret
 void AptActionInterpreter::_FunctionAptActionPushGlobalVariable(AptActionInterpreter* pInterp,
                                                                 LocalContextT* /*pContext*/)
 {
-    pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop++] = gpAptGlobalFallback;
-    gpAptGlobalFallback->AddRef();
+    pInterp->stackPush(gpAptGlobalFallback);
 }
 
 // ---------------------------------------------------------------------------

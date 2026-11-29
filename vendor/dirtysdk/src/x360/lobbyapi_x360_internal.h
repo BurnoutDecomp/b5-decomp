@@ -359,6 +359,9 @@ CGS_STATIC_ASSERT(offsetof(LobbyApiRefT, strServerName) == 0x2084,
 extern "C"
 {
 #endif
+    DispListRef* LobbyApiListGetDisp(LobbyApiRefT* pLobbyApi, s32 iListType);
+    HasherRef* LobbyApiListGetHash(LobbyApiRefT* pLobbyApi, s32 iListType);
+    void* HasherEnum(HasherRef* pHash, void** pKey);
     LobbyApiUserT* LobbyApiGetUserInfo(LobbyApiRefT* pLobbyApi, const char* pUserName);
     void LobbyApiExtractUserRecord(LobbyApiUserT* pUser, const char* pData);
 #ifdef __cplusplus

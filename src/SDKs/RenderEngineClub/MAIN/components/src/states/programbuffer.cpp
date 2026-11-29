@@ -85,14 +85,15 @@ namespace renderengine
         else
             lParts = lpParams->mMicrocodeParts;
 
-        ProgramBufferData* lpData = static_cast<ProgramBufferData*>(lpResource->m_baseResources[0]);
-        void* lpPhysical = lpResource->m_baseResources[2];
+        ProgramBufferData* lpData = static_cast<ProgramBufferData*>(lpResource->GetMemoryResource());
+        void* lpPhysical = lpResource->GetPhysicalMemoryResource();
         std::memset(lpData, 0, sizeof(*lpData));
         lpData->miShaderType = lpParams->miShaderType;
         lpData->muMicrocodeSize = lParts.cbCachedPartSize;
+        const u32 luPhysicalSize = lParts.cbPhysicalPartSize;
         lpData->mpPhysicalPart.muSlot = reinterpret_cast<u32>(lpPhysical);
         lpData->mu16Pad6 = 0;
-        lpData->muPhysicalSize = lParts.cbPhysicalPartSize;
+        lpData->muPhysicalSize = luPhysicalSize;
         std::memcpy(lpPhysical, lParts.pPhysicalPart, lParts.cbPhysicalPartSize);
 
         if (lpParams->miShaderType == 0)

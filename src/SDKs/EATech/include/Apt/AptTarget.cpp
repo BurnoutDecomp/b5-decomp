@@ -17,6 +17,7 @@
 // ===========================================================================
 
 #include "SDKs/EATech/include/Apt/AptTarget.h"
+#include "SDKs/EATech/include/Apt/AptActionInterpreter.h"
 
 #include "SDKs/EATech/include/Apt/AptLoader.h"               // mpLoader (AptLoader*)
 #include "SDKs/EATech/include/Apt/AptLinker.h"               // mpLinker (AptLinker*) + ScalarDeletingDestructor
@@ -64,7 +65,6 @@ extern EA::Thread::ThreadLocalStorage gAptTargetTls;   // unk_8324E814
 // forces it to 1 across the sub-object teardown, then restores it, and uses its
 // pre-shutdown value to decide whether the render-root anchor can be freed inline
 // (this thread owns it) or must be deferred. Defined in AptGlobals.cpp.
-extern unsigned char gbAptInShutdown;   // byte_8324E7C9
 
 // dword_8324E504 -- the render/main thread id (a pointer-sized id;
 // EA::Thread::ThreadId == void*). Compared against GetThreadId() to decide if the
@@ -74,6 +74,7 @@ extern EA::Thread::ThreadId gAptRenderThreadId;   // dword_8324E504
 // dword_8324E7D8 -- the global render-manager deferred-teardown queue. When
 // Shutdown runs off the render thread it hands the render-root anchor here for
 // the render thread to free later. Defined in AptGlobals.cpp.
+extern AptActionInterpreter gAptActionInterpreter;
 extern AptRenderManagerQueue gAptRenderManagerQueue;   // dword_8324E7D8
 
 // AptUpdateZombieVector (XB1 sub_140830A40) -- walk the per-target zombie vector,
@@ -320,8 +321,8 @@ void AptTarget::Shutdown()
     gAptTargetTls.SetValue(this);
 
     // ---- force the in-shutdown guard (restored after the sub-object teardown) ----
-    unsigned char bWasInShutdown = gbAptInShutdown; // v4 = byte_8324E7C9
-    gbAptInShutdown = 1;
+    const bool bWasInShutdown = gAptActionInterpreter.bShutDown; // v4 = byte_8324E7C9
+    gAptActionInterpreter.bShutDown = true;
 
     // ---- predestroy the animation director (release its owned state) ----
     if (mpAnimationTarget)
@@ -354,7 +355,7 @@ void AptTarget::Shutdown()
     }
 
     // ---- restore the guard, null the three owned-sub-object slots ----
-    gbAptInShutdown = bWasInShutdown;               // byte_8324E7C9 = v4
+    gAptActionInterpreter.bShutDown = bWasInShutdown;               // byte_8324E7C9 = v4
 
     AptRenderTreeManager::_AptRenderItemRootList** ppAnchor = mppRenderRootAnchor;  // v8 = *(this + 0x2C)
     mpAnimationTarget = 0;                     // *(this + 0x18) = 0

@@ -236,7 +236,7 @@ namespace CgsGui
     // trailing bytes) and the AptCreateTargetInstance config block (v7[8]), then in ORDER:
     //   1. AptAllocatorInitialize(0x10000, 0x4000, 0x10000, 0x4000)
     //   2. updated = AptUpdateInitialize(v8, 0)
-    //   3. AptRenderInitialize(updated)
+    //   3. AptRenderInitialize()
     //   4. *(this+8) = AptCreateTargetInstance(v7)          [the AptAux target cache]
     //   5. AptChangeTargetInstance(that target)
     //   6. ext-object phase: AptExtObject::operator new(16); ctor(6); *p = off_820E0A20;
@@ -266,10 +266,9 @@ namespace CgsGui
         AptAllocatorInitialize(0x10000, 0x4000, 0x10000, 0x4000);
 
         // 2. updated = AptUpdateInitialize(v8, 0).
-        int liUpdated = AptUpdateInitialize(lauUpdateCfg, 0);
+        AptUpdateInitialize(lauUpdateCfg, 0);
 
-        // 3. AptRenderInitialize(updated).  (the arg is carried through but unread.)
-        AptRenderInitialize(liUpdated);
+        AptRenderInitialize();
 
         // 4. *(this+8) = AptCreateTargetInstance(v7); 5. AptChangeTargetInstance(target).
         mpAptTargetInstance = AptCreateTargetInstance(lauCreateCfg);

@@ -7,7 +7,7 @@ namespace CgsFileSystem
     {
     public:
         void Construct(const char* lpcPath);
-        virtual int Connect();
+        virtual int Init();
         virtual int Open(const char*, u32, Handle::DeviceHandle*);
         virtual int Close(Handle::DeviceHandle);
         virtual int Read(Handle::DeviceHandle, void*, u32, u32*);

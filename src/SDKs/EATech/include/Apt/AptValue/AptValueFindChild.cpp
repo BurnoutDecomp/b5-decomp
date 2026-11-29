@@ -167,11 +167,10 @@ namespace
     }
 
     // The top entry of the interpreter CIH/target stack (console
-    // mpCIHStack[mnCIHStackTop - 1]); the current AS "this" target.
+    // thisStack.mppItems[thisStack.mnTop - 1]); the current AS "this" target.
     inline AptValue* CurrentTargetCIH()
     {
-        return reinterpret_cast<AptValue*>(
-            gAptActionInterpreter.mpCIHStack[gAptActionInterpreter.mnCIHStackTop - 1]);
+        return gAptActionInterpreter.thisStack.mppItems[gAptActionInterpreter.thisStack.mnTop - 1];
     }
 }
 
@@ -196,10 +195,9 @@ AptValue* AptResolveSpecialName(int nObjectTypeId, AptValue* pScope,
 
         // Else: if the top call-frame (stack #2) value is defined, see whether the
         // scope-target is reachable from it (its proto chain), or from pScope's.
-        if (gAptActionInterpreter.mnCallStackB_Count > 0)
+        if (gAptActionInterpreter.withStack.mnTop > 0)
         {
-            AptValue* pFrame = reinterpret_cast<AptValue*>(
-                gAptActionInterpreter.mpCallStackB[gAptActionInterpreter.mnCallStackB_Count - 1]);
+            AptValue* pFrame = gAptActionInterpreter.withStack.mppItems[gAptActionInterpreter.withStack.mnTop - 1];
             if (pFrame->getIsDefined())
             {
                 if (pTopTarget == pFrame)
@@ -290,8 +288,8 @@ AptValue* AptResolveSpecialName(int nObjectTypeId, AptValue* pScope,
         {
             // ARTIST 0x82B01668: use the frame stack and the persistent class
             // flag on an Object. A CIH uses its own constructor state.
-            const int nFrameCount = gAptActionInterpreter.mnCallStackB_Count;
-            if (nFrameCount <= 0 || gAptActionInterpreter.mpCallStackB[nFrameCount - 1] != pTopTarget)
+            const int nFrameCount = gAptActionInterpreter.withStack.mnTop;
+            if (nFrameCount <= 0 || gAptActionInterpreter.withStack.mppItems[nFrameCount - 1] != pTopTarget)
                 return pProto;
             if (bTargetIsCIH)
             {

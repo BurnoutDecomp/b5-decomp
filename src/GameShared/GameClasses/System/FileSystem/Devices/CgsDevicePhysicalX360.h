@@ -71,7 +71,7 @@ namespace CgsFileSystem
         void Construct(s32 liDriveIndex);
 
         // ---- worker-dispatched ops (Device base vtable order) ----
-        int Connect() ;                                                                  // Init @0x828DE998 (debug trace)
+        int Init() ;                                                                  // Init @0x828DE998 (debug trace)
         int Open(const char* lpcPath, u32 luMode, Handle::DeviceHandle* lppOutHandle) ; // @0x828F9728
         int Close(Handle::DeviceHandle lpHandle) ;                                      // @0x828F9D90
         int Read(Handle::DeviceHandle lpHandle, void* lpBuffer, u32 luSize,

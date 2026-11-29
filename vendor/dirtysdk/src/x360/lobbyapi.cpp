@@ -21,7 +21,6 @@
 extern "C"
 {
     void HasherEnumInit(HasherRef* pHash);
-    DispListT* HasherEnum(HasherRef* pHash, s32 iValue);
     HasherRef* HasherCreate(s32 iInitial, s32 iHashLength);
     void HasherDestroy(HasherRef* pHash);
     DispListT* HasherFlush(HasherRef* pHash);
@@ -97,26 +96,6 @@ static void _LobbyApiPingCallback(void* pPingRef, u32 uResult, void* pUserData);
 static void _LobbyApiConnectCallback(LobbyApiRefT* pLobbyApi, LobbyApiMsgT* pMsg,
                                      void* pUserData);
 
-extern "C" DispListRef* LobbyApiListGetDisp(LobbyApiRefT* pLobbyApi, s32 iListType)
-{
-    LobbyListRefT* pListRef = pLobbyApi->pListRef;
-    if (pListRef != NULL)
-    {
-        return pListRef->Lists[iListType].pDisp;
-    }
-    return NULL;
-}
-
-extern "C" HasherRef* LobbyApiListGetHash(LobbyApiRefT* pLobbyApi, s32 iListType)
-{
-    LobbyListRefT* pListRef = pLobbyApi->pListRef;
-    if (pListRef != NULL)
-    {
-        return pListRef->Lists[iListType].pHash;
-    }
-    return NULL;
-}
-
 extern "C" DispListT* LobbyApiListFindByName(LobbyApiRefT* pLobbyApi, s32 iListType,
                                               const char* pName)
 {
@@ -143,7 +122,7 @@ extern "C" DispListT* LobbyApiListFindByName(LobbyApiRefT* pLobbyApi, s32 iListT
     }
 
     HasherEnumInit(pHash);
-    for (DispListT* pItem = HasherEnum(pHash, 0); pItem != NULL; pItem = HasherEnum(pHash, 0))
+    for (DispListT* pItem = static_cast<DispListT*>(HasherEnum(pHash, NULL)); pItem != NULL; pItem = static_cast<DispListT*>(HasherEnum(pHash, NULL)))
     {
         const LobbyApiRoomRecordPrefixT* pRoom =
             (const LobbyApiRoomRecordPrefixT*)DispListGet(pListRef->Lists[0].pDisp, pItem);
@@ -1109,20 +1088,20 @@ done:
     return iCallbackID;
 }
 
+// DecFIGS lobbyapi.c:2222 and the original signed selector dispatch.
 extern "C" s32 LobbyApiControl(LobbyApiRefT* pLobbyApi, s32 iKind, s32 iValue)
 {
-    if ((u32)iKind == 0x646f626a) // dobj
+    s32 iReturn = 0;
+    if (iKind == 0x646f626a) // dobj
     {
-        pLobbyApi->bEnableDispElemCb = (u32)iValue;
-        return 0;
+        pLobbyApi->bEnableDispElemCb = static_cast<u32>(iValue);
     }
-    if ((u32)iKind == 0x7274696d) // rtim
+    if (iKind == 0x7274696d) // rtim
     {
-        const s32 iOldValue = (s32)pLobbyApi->uTrnsTimeout;
-        pLobbyApi->uTrnsTimeout = (u32)iValue;
-        return iOldValue;
+        iReturn = static_cast<s32>(pLobbyApi->uTrnsTimeout);
+        pLobbyApi->uTrnsTimeout = static_cast<u32>(iValue);
     }
-    return 0;
+    return iReturn;
 }
 
 extern "C" LobbyApiUserSetT* LobbyApiGetUserSetInfoByIdent(LobbyApiRefT* pLobbyApi,
@@ -1135,29 +1114,35 @@ extern "C" LobbyApiUserSetT* LobbyApiGetUserSetInfoByIdent(LobbyApiRefT* pLobbyA
     return NULL;
 }
 
+// DecFIGS lobbyapi.c:2178 and the original signed selector dispatch.
 extern "C" const void* LobbyApiInfo(LobbyApiRefT* pLobbyApi, s32 iSelect)
 {
-    if ((u32)iSelect == 0x61757464) // autd
+    const void* pData = NULL;
+    if (iSelect == 0x61757464) // autd
     {
-        return pLobbyApi->strAuthResult;
+        pData = pLobbyApi->strAuthResult;
     }
-    if ((u32)iSelect == 0x636f6e66) // conf
+    if (iSelect == 0x636f6e66) // conf
     {
-        return pLobbyApi->strConfig;
+        pData = pLobbyApi->strConfig;
     }
-    if ((u32)iSelect == 0x6c697374) // list
+    if (iSelect == 0x6c697374) // list
     {
-        return pLobbyApi->pListRef;
+        pData = pLobbyApi->pListRef;
     }
-    if ((u32)iSelect == 0x6c6b6579) // lkey
+    if (iSelect == 0x6c6b6579) // lkey
     {
-        return pLobbyApi->strLKey[0] != 0 ? pLobbyApi->strLKey : NULL;
+        pData = pLobbyApi->strLKey;
+        if (pLobbyApi->strLKey[0] == 0)
+        {
+            pData = NULL;
+        }
     }
-    if ((u32)iSelect == 0x70657264) // perd
+    if (iSelect == 0x70657264) // perd
     {
-        return pLobbyApi->strPersResult;
+        pData = pLobbyApi->strPersResult;
     }
-    return NULL;
+    return pData;
 }
 
 extern "C" s32 LobbyApiCancelCB(LobbyApiRefT* pLobbyApi, s32 iCallbackID)
@@ -1657,39 +1642,34 @@ extern "C" s32 LobbyApiStatus(LobbyApiRefT* pLobbyApi, s32 iSelect, void* pBuf, 
     return -1;
 }
 
+// DecFIGS lobbyapi.c:2446. List lookups stay in their lobbyapilist.c owner.
 extern "C" LobbyApiUserT* LobbyApiGetUserInfo(LobbyApiRefT* pLobbyApi, const char* pUserName)
 {
+    LobbyApiUserT* pUser;
+    DispListRef* pDispList;
+    DispListT* pDispItem;
+    HasherRef* pHash;
+
     if ((pUserName == NULL) || (LobbyNameCmp(pUserName, pLobbyApi->user.name) == 0))
     {
         return &pLobbyApi->user;
     }
-
-    HasherRef* pHash = LobbyApiListGetHash(pLobbyApi, 1);
+    pHash = LobbyApiListGetHash(pLobbyApi, 1);
     if (pHash == NULL)
     {
         return NULL;
     }
-
-    DispListRef* pDisp = LobbyApiListGetDisp(pLobbyApi, 1);
+    pDispList = LobbyApiListGetDisp(pLobbyApi, 1);
     HasherEnumInit(pHash);
-    DispListT* pItem = HasherEnum(pHash, 0);
-    if (pItem == NULL)
+    for (pDispItem = static_cast<DispListT*>(HasherEnum(pHash, NULL)); pDispItem != NULL; pDispItem = static_cast<DispListT*>(HasherEnum(pHash, NULL)))
     {
-        return NULL;
-    }
-
-    LobbyApiUserT* pUser;
-    do
-    {
-        pUser = (LobbyApiUserT*)DispListGet(pDisp, pItem);
+        pUser = static_cast<LobbyApiUserT*>(DispListGet(pDispList, pDispItem));
         if (LobbyNameCmp(pUserName, pUser->name) == 0)
         {
-            return pUser;
+            break;
         }
-        pItem = HasherEnum(pHash, 0);
     }
-    while (pItem != NULL);
-    return NULL;
+    return (pDispItem != NULL) ? pUser : NULL;
 }
 
 extern "C" void LobbyApiColor(LobbyApiColorT* pColor, s32 iColor)

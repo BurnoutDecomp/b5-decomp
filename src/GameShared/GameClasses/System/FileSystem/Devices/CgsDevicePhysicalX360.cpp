@@ -34,9 +34,9 @@ namespace CgsFileSystem
         CGS_STATIC_ASSERT(sizeof(DevicePhysicalX360) == 4400, "ARTIST physical device stride");
     }
 
-    // Init @0x828DE998, mapped to the worker-start Connect() hook: when the message filter's bit 0
+    // Init @0x828DE998 logs the connection when the message filter's bit 0
     // is set, print a one-line init trace; always return 0.
-    int DevicePhysicalX360::Connect()
+    int DevicePhysicalX360::Init()
     {
         if (CgsDev::Message::gxMessageFilterFlags & 1)
             *CgsDev::Log::gpDebugPrint << "Physical X360 device initialized\n";

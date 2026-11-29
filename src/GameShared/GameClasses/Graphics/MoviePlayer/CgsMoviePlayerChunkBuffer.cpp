@@ -43,17 +43,6 @@ namespace CgsGraphics
         return mpcBuffer + mauChunkOffsets[luIndex] + sizeof(EacChunkDef);
     }
 
-    // MoviePlayerCoreAllocator::'vector deleting destructor' @ 0x827DBAC0. The X360
-    // emits the MSVC deleting-destructor thunk: re-install this allocator's vtable
-    // (off_8200F5B4), run the destructor, and -- when the low bit of the flag arg is set
-    // -- operator delete the object. Modelled as the destructor body; MSVC re-derives the
-    // deleting thunk from this concrete virtual destructor. (The destructor has no further
-    // field teardown in the asm beyond the vtable store; Destruct() owns the allocation
-    // accounting.)
-    MoviePlayerCoreAllocator::~MoviePlayerCoreAllocator()
-    {
-    }
-
     // The plain allocation: every movie-player block comes out of the RenderWare allocator as a
     // single main-memory lane at 16-byte alignment (the other lanes keep the identity {0, 1}).
     // Logged under message filter bit 0; counts the outstanding blocks.

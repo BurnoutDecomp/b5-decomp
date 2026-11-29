@@ -5,7 +5,7 @@ namespace CgsFileSystem
 {
     void RemapDevice::Construct(const char* lpcPath)
     { CgsCore::StrCpy(macRemapPath, sizeof(macRemapPath), lpcPath); }
-    int RemapDevice::Connect()
+    int RemapDevice::Init()
     {
         if (CgsDev::Message::gxMessageFilterFlags & 1)
             *CgsDev::Log::gpDebugPrint << "Remap device initialized\n";

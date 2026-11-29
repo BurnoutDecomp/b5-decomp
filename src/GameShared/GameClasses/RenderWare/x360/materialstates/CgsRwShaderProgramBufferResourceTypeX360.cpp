@@ -104,10 +104,10 @@ namespace CgsResource
             return;
 
         renderengine::ProgramBufferData* lpData = static_cast<renderengine::ProgramBufferData*>(lpResource);
-        renderengine::ProgramVariableDescriptor* lpVariable = lpData->GetVariableDescriptors();
         const u32 luDelta = CgsResource::GetLoadBase(lrDest) - CgsResource::GetLoadBase(lrSource);
+        renderengine::ProgramVariableDescriptor* lpVariable = lpData->GetVariableDescriptors();
         for (u32 luIndex = 0; luIndex < lpData->mu16NumVariables; ++luIndex, ++lpVariable)
-            lpVariable->mpcName.muSlot = luDelta + lpVariable->mpcName.muSlot;
+            lpVariable->mpcName.muSlot += luDelta;
 
         if (lpData->miShaderType == 0)
         {

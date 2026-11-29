@@ -275,24 +275,21 @@ namespace CgsNetwork
 
     // The game is over: forget the start frame so frame-since-start queries go invalid.
     // The time step is not read on the invalid path.
-    void NetworkManager::OnGameFinish(CgsSystem::Time lFinishTime, u16 lu16CurrentFrame)
+    void NetworkManager::OnGameFinish(CgsSystem::Time& lFinishTime, u16 lu16CurrentFrame)
     {
         mTimeManager.SetStartFrame(TimeManager::E_START_FRAME_INVALID, 0, 0.0f);
     }
 
     // The round starts: bookmark the start frame against the agreed start time (none when the
     // handshake produced no valid time), then let the player manager start its round.
-    void NetworkManager::OnRoundStart(CgsSystem::Time lStartTime, f32 lfTimeStep, u16 lu16CurrentFrame)
+    void NetworkManager::OnRoundStart(CgsSystem::Time& lStartTime, f32 lfTimeStep, u16 lu16CurrentFrame)
     {
-        const StartTime* lpStartTime = mStartTimeManager.GetStartTime();
-        mTimeManager.SetStartFrame(TimeManager::E_START_FRAME_PAST,
-                                   lpStartTime ? &lpStartTime->mStartTime : 0,
-                                   lfTimeStep);
+        mTimeManager.SetStartFrame(TimeManager::E_START_FRAME_PAST, mStartTimeManager.GetStartTime(), lfTimeStep);
         mPlayerManager.OnRoundStart();
     }
 
     // The round is over: forget the start frame, as at the end of a game.
-    void NetworkManager::OnRoundFinish(CgsSystem::Time lFinishTime, u16 lu16CurrentFrame)
+    void NetworkManager::OnRoundFinish(CgsSystem::Time& lFinishTime, u16 lu16CurrentFrame)
     {
         mTimeManager.SetStartFrame(TimeManager::E_START_FRAME_INVALID, 0, 0.0f);
     }

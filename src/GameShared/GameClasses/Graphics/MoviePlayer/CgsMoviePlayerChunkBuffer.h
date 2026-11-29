@@ -69,7 +69,6 @@ namespace CgsGraphics
     struct MoviePlayerCoreAllocator : public EA::Allocator::ICoreAllocator
     {
         MoviePlayerCoreAllocator() {}
-        ~MoviePlayerCoreAllocator() ;
 
         void Construct(rw::IResourceAllocator* lpAllocator)
         {

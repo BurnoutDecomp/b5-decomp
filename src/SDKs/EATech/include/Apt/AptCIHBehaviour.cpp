@@ -67,7 +67,6 @@ extern int gAptNullInputId;
 extern AptValue* gpUndefinedValue;
 
 // The shutdown flag (byte_8324E7C9) gating the unload-event tail.
-extern unsigned char gbAptInShutdown;
 
 // The process-wide AS action interpreter (off_8324E760; defined in AptGlobals.cpp).
 extern AptActionInterpreter gAptActionInterpreter;
@@ -1479,8 +1478,8 @@ int AptQueueClipEventsRunMatched(AptCIH* pNode, int nEventMask, unsigned int nFr
                     AptValue** lpSavedHeap = AptScriptFunctionBase::PushStaticData();
 
                     // Push the node onto the interpreter's CIH/target stack, pin both.
-                    gAptActionInterpreter.mpCIHStack[gAptActionInterpreter.mnCIHStackTop] = pNode;
-                    ++gAptActionInterpreter.mnCIHStackTop;
+                    gAptActionInterpreter.thisStack.mppItems[gAptActionInterpreter.thisStack.mnTop] = pNode;
+                    ++gAptActionInterpreter.thisStack.mnTop;
                     pNode->AddRef();
                     pBlock->AddRef();
 
@@ -1489,9 +1488,7 @@ int AptQueueClipEventsRunMatched(AptCIH* pNode, int nEventMask, unsigned int nFr
 
                     pBlock->Release();
                     // Pop the CIH stack (Release the pinned node) -- the {count,cap,array}
-                    // triple punned as an AptValueVector, calling the real pop() (behaviour-
-                    // identical: the push above is unguarded + pNode non-null).
-                    reinterpret_cast<AptValueVector*>(&gAptActionInterpreter.mnCIHStackTop)->pop();
+                    gAptActionInterpreter.thisStack.pop();
 
                     gAptActionInterpreter.CleanupAfterExecution(lpSavedHeap);
                 }
@@ -1871,7 +1868,7 @@ void AptCIH::ClearCIH(bool bClearGCRoots)
     // and -- when an AS-defined onUnload handler resolves (findChild
     // &saConstant[69], a defined function value, vtbl 34..36) -- calls it
     // immediately through the interpreter.
-    if (!gbAptInShutdown)
+    if (!gAptActionInterpreter.bShutDown)
     {
         AptCharacterInst* const pInstU = mpCharacterInst;
         const uint32_t nTagU = (pInstU != 0) ? pInstU->GetTypeTag() : 0u;
@@ -1914,7 +1911,7 @@ void AptCIH::ClearCIH(bool bClearGCRoots)
     // field); not an animation node (charInst tag 9, x64 low-6-bit tag); or the
     // root level-0 animation itself.
     bool bBecameZombie = false;
-    if (!gbAptInShutdown
+    if (!gAptActionInterpreter.bShutDown
         && GetZombieCount() > 0
         && (mpCharacterInst->mnType) == 9
         && this != AptGetAnimationAtLevel(0))

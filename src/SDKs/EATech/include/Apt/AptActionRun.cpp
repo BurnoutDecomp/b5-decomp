@@ -53,11 +53,11 @@ const unsigned char* AptActionInterpreter::runStream(
     // and restores the entry depth -- observably identical to the console's push/pop
     // when the nested handlers stay balanced, and it self-heals when an
     // un-homed nested path drifts the top; see the exit pop.)
-    const int nSavedCIHTop = mnCIHStackTop;
+    const int nSavedCIHTop = thisStack.mnTop;
     if (bTopLevel)
     {
-        mpCIHStack[mnCIHStackTop] = pCIH;
-        ++mnCIHStackTop;
+        thisStack.mppItems[thisStack.mnTop] = pCIH;
+        ++thisStack.mnTop;
         pCIH->AddRef();
     }
 
@@ -152,7 +152,7 @@ const unsigned char* AptActionInterpreter::runStream(
     if (bTopLevel)
     {
         pCIH->Release();
-        mnCIHStackTop = nSavedCIHTop;
+        thisStack.mnTop = nSavedCIHTop;
     }
 
     // The console exit flush (@0x82ADD440 tail): drain the GC deferred-release

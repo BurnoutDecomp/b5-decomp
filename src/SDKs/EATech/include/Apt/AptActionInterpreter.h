@@ -28,6 +28,7 @@
 
 #include "types.hpp"
 #include "SDKs/EATech/include/Apt/AptValue/AptValueVector.h"
+#include "SDKs/EATech/include/Apt/AptValue/AptValuePtrStack.h"
 #include "SDKs/EATech/include/Apt/AptValue/AptValue.h"   // AptValue::AddRef/Release
 #include "SDKs/EATech/include/Apt/AptScriptFunctionBase.h"  // mpCurrentFunction + SavedExecutionState
 
@@ -203,13 +204,7 @@ public:
     // AptActionInterpreterStackOps.cpp.
     void initialize(const AptInitParmsT& rParms);
 
-    // shutdown @0x82AE15A0 -- the interpreter teardown AptUpdateShutdown calls. The X360
-    // linker COMDAT-folded it into AptValueVector::shutdown (byte-identical body): the
-    // interpreter's leading operand-stack vector (mOperandStack.mnTop/mOperandStack.mnCapacity/mOperandStack.mppItems @
-    // +0/+4/+8 == the AptValueVector {mnTop,mnCapacity,mppItems} shape) IS that vector, so
-    // shutdown frees the operand-stack array and zeros the three fields. Additive
-    // declaration mirroring initialize; body reconstructed store-for-store (in AptInit.cpp,
-    // beside its sole caller) from the folded AptValueVector::shutdown @0x82AE15A0.
+    // ARTIST 0x82AE3A90. Release interpreter stacks and static script-function data.
     void shutdown();
 
     // ~AptActionInterpreter @0x82AE3918 -- free each of the five {count,capacity,
@@ -625,36 +620,11 @@ public:
     static void _FunctionAptActionEquals2              (AptActionInterpreter* pInterp, LocalContextT* pContext);
     static void _FunctionAptActionStrictEquals         (AptActionInterpreter* pInterp, LocalContextT* pContext);
 
-    // ---- state ------------------------------------------------------------
-    // Full layout mapped from initialize() @0x7F29D4: the interpreter owns five
-    // parallel {count, capacity, array} stacks (the operand stack sized by
-    // AptInitParmsT::iStackSize, the other four by iCallStackDepth) plus per-run
-    // bookkeeping. Console offsets (32-bit) are noted in comments; this struct is
-    // reconstructed x64-native (8-byte pointers) so the offsets differ -- access is
-    // by member name, which is what the handlers/runStream do.
-    //
-    // The operand stack (#1) and the CIH/target stack (#4, which runStream pushes
-    // the running CIH onto) are confirmed; the other three call-depth-sized stacks
-    // (#2/#3/#5 -- the AVM1 call/return, with-scope and try stacks, in some order)
-    // are named generically pending confirmation.
-
-    AptValueVector mOperandStack;    // ARTIST +0x00, count/capacity/items
-
-    int        mnCallStackB_Count;    // [c:0x0C] call-depth stack #2 (role TBD)
-    int        mnCallStackB_Capacity; // [c:0x10] iCallStackDepth
-    void**     mpCallStackB;          // [c:0x14]
-
-    int        mnCallStackC_Count;    // [c:0x18] call-depth stack #3 (role TBD)
-    int        mnCallStackC_Capacity; // [c:0x1C]
-    void**     mpCallStackC;          // [c:0x20]
-
-    int        mnCIHStackTop;         // [c:0x24] CIH/target stack count
-    int        mnCIHStackCapacity;    // [c:0x28]
-    AptCIH**   mpCIHStack;            // [c:0x2C] CIH/target stack array
-
-    int        mnCallStackE_Count;    // [c:0x30] call-depth stack #5 (role TBD)
-    int        mnCallStackE_Capacity; // [c:0x34]
-    void**     mpCallStackE;          // [c:0x38]
+    AptValueVector mOperandStack;                       // ARTIST +0x00
+    AptValuePtrStack<AptValue> withStack;                // ARTIST +0x0C
+    AptValuePtrStack<AptValue> setTargetStack;           // ARTIST +0x18
+    AptValuePtrStack<AptValue> thisStack;                // ARTIST +0x24
+    AptValuePtrStack<AptValue> createdObjectsStack;      // ARTIST +0x30
 
     AptScriptFunctionBase* mpCurrentFunction;  // [c:0x3C] the script function currently executing
                                   // (callFunction sets it; DefineLocal + the scope chain read it)
@@ -673,13 +643,17 @@ public:
                                   // checks it after each op and unwinds. x64: a pointer.
     int        mnStackBase;       // [c:0x64] x64 +0xA0: operand-stack base this run unwinds to
     uint8_t    mbSkipTraceBytecodes; // [c:0x68] x64 +0xA4
-    uint8_t    field_69;          // [c:0x69] x64 +0xA5
+    bool       bShutDown;         // ARTIST +0x69
 
     // Layout pinned against the x64 XB1 export (never called; member body gives
     // complete-class offsetof context).
     static void _AssertLayout()
     {
         CGS_STATIC_ASSERT((offsetof(AptActionInterpreter, mOperandStack) == 0x00), "ARTIST operand stack");
-        CGS_STATIC_ASSERT((offsetof(AptActionInterpreter, mnCallStackB_Count) == 0x0C), "ARTIST call stack");
+        CGS_STATIC_ASSERT((offsetof(AptActionInterpreter, withStack) == 0x0C), "ARTIST with stack");
+        CGS_STATIC_ASSERT((offsetof(AptActionInterpreter, setTargetStack) == 0x18), "ARTIST target stack");
+        CGS_STATIC_ASSERT((offsetof(AptActionInterpreter, thisStack) == 0x24), "ARTIST this stack");
+        CGS_STATIC_ASSERT((offsetof(AptActionInterpreter, createdObjectsStack) == 0x30), "ARTIST created objects stack");
+        CGS_STATIC_ASSERT((offsetof(AptActionInterpreter, bShutDown) == 0x69), "ARTIST shutdown flag");
     }
 };

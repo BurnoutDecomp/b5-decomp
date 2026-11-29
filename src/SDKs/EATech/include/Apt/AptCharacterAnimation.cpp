@@ -9,8 +9,6 @@
 #include "eathread/eathread.h"
 #include "eathread/eathread_mutex.h"
 extern EA::Thread::ThreadId gAptSimThreadId;
-extern int gAptDeferredReleaseCount;
-extern void* gAptDeferredReleaseQueue;
 #include "SDKs/EATech/include/Apt/AptCharacterAnimationInst.h" // native embedded movie accessor
 // ===========================================================================
 // EATech Apt -- AptCharacterAnimation accessors.   DECOMPILED from the PS3
@@ -479,9 +477,9 @@ void AptCharacterAnimation::Unresolve(intptr_t nBase)
             {
                 if (gAptSimThreadId == EA::Thread::GetThreadId())
                 {
-                    AptUnresolveMutex().Lock();
-                    static_cast<void**>(gAptDeferredReleaseQueue)[gAptDeferredReleaseCount++] = image->mTexture;
-                    AptUnresolveMutex().Unlock();
+                    gAptUnresolveMutex.Lock();
+                    gAptDeferredReleaseQueue[gAptDeferredReleaseCount++] = image->mTexture;
+                    gAptUnresolveMutex.Unlock();
                 }
                 else gAptFuncs.pfnFreeTexture(image->mTexture);
             }

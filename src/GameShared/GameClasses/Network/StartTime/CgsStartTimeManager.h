@@ -121,7 +121,16 @@ namespace CgsNetwork
         void Destruct();
 
         bool HasStartTimePassed() const { return meStatus == E_STARTED; }
-        const StartTime* GetStartTime() const { return mbStartTimeIsValid ? &mStartTime : 0; }
+        // CgsStartTimeManager.h:93; the round hook reads the clock inside the start-time record.
+        const CgsSystem::Time* GetStartTime() const
+        {
+            const CgsSystem::Time* lpStartTime = 0;
+            if (mbStartTimeIsValid)
+            {
+                lpStartTime = &mStartTime.mStartTime;
+            }
+            return lpStartTime;
+        }
 
         void OnHostMigration(const CgsSystem::TimerStatus* lpTimerStatus,
                              NetworkPlayerID lOldHostID, NetworkPlayerID lNewHostID);

@@ -83,10 +83,6 @@ public:
     // Shutdown @ 0x82AE14F0 -- free the backing array and clear the vector.
     void Shutdown();
 
-    // shutdown @ 0x82AE15A0 -- identical body to Shutdown (a second symbol the
-    // X360 interpreter calls; AptActionInterpreter::shutdown reaches this one).
-    void shutdown();
-
     // -----------------------------------------------------------------------
     // NOTE (layout collision -- two X360 classes share this one home + storage)
     //

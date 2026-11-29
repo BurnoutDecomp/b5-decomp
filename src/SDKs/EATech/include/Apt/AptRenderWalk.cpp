@@ -72,8 +72,6 @@ extern int gnCurrRenderTickConsumed;   // dword_8324E524
 // The VM deferred-release queue the render pass drains first (font units unresolved off the
 // VM thread park here; see AptCharacterAnimation.cpp's unresolve notes). Single-threaded PC
 // unresolves release directly, so the drain is normally empty -- kept for the faithful shape.
-extern int   gAptDeferredReleaseCount;               // dword_8324E508
-extern void* gAptDeferredReleaseQueue;               // off_8324E2C8
 
 // The render-thread current-target TLS mirror (unk_8324E814; the same object AptUpdate.cpp
 // stores through -- defined in AptGlobals.cpp).
@@ -513,15 +511,14 @@ static void AptRenderInternal(int nElapsedMs, int nLayerMask)
     // single-threaded PC unresolve releases directly, so the queue is normally empty.
     if (gAptDeferredReleaseCount != 0)
     {
-        AptUnresolveMutex().Lock();
-        void** lppQueue = static_cast<void**>(gAptDeferredReleaseQueue);
-        for (int liIndex = 0; liIndex < gAptDeferredReleaseCount; ++liIndex)
+        gAptUnresolveMutex.Lock();
+        for (unsigned int liIndex = 0; liIndex < gAptDeferredReleaseCount; ++liIndex)
         {
-            gAptFuncs.pfnFreeTexture(lppQueue[liIndex]);
-            lppQueue[liIndex] = 0;
+            gAptFuncs.pfnFreeTexture(gAptDeferredReleaseQueue[liIndex]);
+            gAptDeferredReleaseQueue[liIndex] = 0;
         }
         gAptDeferredReleaseCount = 0;
-        AptUnresolveMutex().Unlock();
+        gAptUnresolveMutex.Unlock();
     }
 
     // Flush the render-manager teardown queue only when it holds deferred cells (the X360

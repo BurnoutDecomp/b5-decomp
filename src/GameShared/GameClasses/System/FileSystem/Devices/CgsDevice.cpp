@@ -21,7 +21,7 @@ namespace CgsFileSystem
     // A device that does not support an op inherits these (assert + generic -2 failure). The
     // X360 base supplied this same default-body shape (e.g. GetFileSize @0x828DDE50,
     // CgsDevice.cpp:91); concrete devices override the ops they implement.
-    int Device::Connect()
+    int Device::Init()
     {
         return 0;   // worker-start / op8 hook: base no-op (a device with no connect step)
     }

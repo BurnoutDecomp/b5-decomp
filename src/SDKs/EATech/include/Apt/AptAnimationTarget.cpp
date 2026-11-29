@@ -479,8 +479,8 @@ extern u8  gAptAStickRight[];    // unk_8324E2D8 (player stride 16 bytes)
 // action streams + function calls through the global AptActionInterpreter (X360
 // &dword_8324E760, DEFINED in AptGlobals.cpp; class homed in
 // AptActionInterpreter.cpp). Its operand stack lives at +0x00 (mOperandStack.mnTop/
-// mOperandStack.mnCapacity/mOperandStack.mppItems) and its CIH/target stack at +0x24 (mnCIHStackTop/
-// mnCIHStackCapacity/mpCIHStack) -- both AptValueVector-shaped {count,capacity,
+// mOperandStack.mnCapacity/mOperandStack.mppItems) and its CIH/target stack at +0x24 (thisStack.mnTop/
+// thisStack.mnCapacity/thisStack.mppItems) -- both AptValueVector-shaped {count,capacity,
 // array} triples, which the X360 pops via AptValueVector::pop(). The "current
 // event id" scratch field the drains stamp before a run is at +0x48 (mnInput ==
 // dword_8324E7A8; B4 'input').
@@ -1684,9 +1684,9 @@ int AptAnimationTarget::RunActions()
             AptValue* lpContext = lpSlot->function.mpContext;                         // *(v3+8)
             if (lpContext != 0)   // FLAG hardening: null context -> skip (see above)
             {
-            gAptActionInterpreter.mpCIHStack[gAptActionInterpreter.mnCIHStackTop] =
-                reinterpret_cast<AptCIH*>(lpContext);
-            ++gAptActionInterpreter.mnCIHStackTop;
+            gAptActionInterpreter.thisStack.mppItems[gAptActionInterpreter.thisStack.mnTop] =
+                lpContext;
+            ++gAptActionInterpreter.thisStack.mnTop;
             lpContext->AddRef();  // (**v13)(v13) vtbl[0] AddRef
 
             // Push a fresh register-block window, then call the closure (the console
@@ -1709,13 +1709,13 @@ int AptAnimationTarget::RunActions()
             // its array pointer from a garbage offset on x64, releasing bogus values
             // and corrupting the interpreter stacks -- which then garbaged the queue
             // walk (the RunActions+0xa4 wild-node AV). Named-member pops instead.
-            if (gAptActionInterpreter.mnCIHStackTop > 0)
+            if (gAptActionInterpreter.thisStack.mnTop > 0)
             {
-                AptCIH* const lpTopCIH =
-                    gAptActionInterpreter.mpCIHStack[gAptActionInterpreter.mnCIHStackTop - 1];
+                AptValue* const lpTopCIH =
+                    gAptActionInterpreter.thisStack.mppItems[gAptActionInterpreter.thisStack.mnTop - 1];
                 if (lpTopCIH)
                     lpTopCIH->Release();
-                --gAptActionInterpreter.mnCIHStackTop;
+                --gAptActionInterpreter.thisStack.mnTop;
             }
             if (gAptActionInterpreter.mOperandStack.mnTop > 0)
                 gAptActionInterpreter.stackPop();               // AptValue_::Pop (Release + drop)

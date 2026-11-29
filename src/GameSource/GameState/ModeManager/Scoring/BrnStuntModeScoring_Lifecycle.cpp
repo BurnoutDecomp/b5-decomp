@@ -97,6 +97,17 @@ void StuntModeScoring::Construct(AchievementManager* lpAchievementManager)
     mpAchievementManager = lpAchievementManager;
 }
 
+// ARTIST vtable 0x820CEF50 + 0x08 selects the success leaf at 0x82C296C8.
+bool StuntModeScoring::Release()
+{
+    return true;
+}
+
+// ARTIST vtable 0x820CEF50 + 0x0C selects the empty leaf at 0x8284CB38.
+void StuntModeScoring::Destruct()
+{
+}
+
 // ----------------------------------------------------------------------------
 // Activate  --  X360 0x82312FA0
 // ----------------------------------------------------------------------------

@@ -40,9 +40,14 @@ bool IndexBuffer::Lock(u32 flags, Locked& locked)
     if (Address)
     {
         DWORD sdkFlags = 0;
-        if ((flags & LOCK_READ) && !(flags & LOCK_WRITE))
+        if (flags & LOCK_READ)
         {
-            if (XMemGetPageSize(reinterpret_cast<void*>(Address)) <= 4096)
+            if (flags & LOCK_WRITE)
+            {
+                if (flags & LOCK_NOOVERWRITE)
+                    sdkFlags = D3DLOCK_NOOVERWRITE;
+            }
+            else if (XMemGetPageSize(reinterpret_cast<void*>(Address)) <= 4096)
                 sdkFlags = D3DLOCK_READONLY;
         }
         else if ((flags & LOCK_WRITE) && (flags & LOCK_NOOVERWRITE))

@@ -24,6 +24,7 @@
 #endif
 
 #include "SDKs/EATech/include/Apt/AptValue/AptValueVector.h"
+#include "SDKs/EATech/include/Apt/AptValue/AptValuePtrStack.h"
 
 #include <cstring>   // memmove (RemoveAt tail shift)
 
@@ -110,23 +111,23 @@ void AptValueVector::Shutdown()
     mppItems = 0;
 }
 
-// ---------------------------------------------------------------------------
-// shutdown @ 0x82AE15A0
-//
-// Byte-for-byte identical to Shutdown @ 0x82AE14F0 (same free + clear, same
-// store order). The X360 emits it as a second symbol reached via
-// AptActionInterpreter::shutdown; reproduced as its own method.
-// ---------------------------------------------------------------------------
-void AptValueVector::shutdown()
+// ARTIST 0x82AE15A0. Release a scoped interpreter stack's backing slots.
+template<>
+void AptValuePtrStack<AptValue>::shutdown()
 {
     if (mppItems)
-    {
-        gpAptOperandStackPool->Deallocate(mppItems, sizeof(AptValue*) * mnCapacity);
-    }
+        gpNonGCPoolManager->Deallocate(mppItems, sizeof(AptValue*) * mnCapacity);
 
     mnCapacity = 0;
     mnTop = 0;
     mppItems = 0;
+}
+
+template<>
+void AptValuePtrStack<AptValue>::pop()
+{
+    mppItems[mnTop - 1]->Release();
+    --mnTop;
 }
 
 // ---------------------------------------------------------------------------

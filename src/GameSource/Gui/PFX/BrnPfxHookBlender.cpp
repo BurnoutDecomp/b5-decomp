@@ -131,6 +131,27 @@ namespace BrnGui
         return mData;
     }
 
+    // Export the generic accessors used by EffectsArbitrator in its separate TU.
+    template const BrnEffects::BloomData& PfxContainer<BrnEffects::BloomData>::GetData() const;
+    template f32 PfxContainer<BrnEffects::BloomData>::GetWeight() const;
+    template f32 PfxContainer<BrnEffects::BloomData>::GetCount() const;
+
+    template const BrnEffects::VignetteData& PfxContainer<BrnEffects::VignetteData>::GetData() const;
+    template f32 PfxContainer<BrnEffects::VignetteData>::GetWeight() const;
+    template f32 PfxContainer<BrnEffects::VignetteData>::GetCount() const;
+
+    template const BrnEffects::BlurData& PfxContainer<BrnEffects::BlurData>::GetData() const;
+    template f32 PfxContainer<BrnEffects::BlurData>::GetWeight() const;
+    template f32 PfxContainer<BrnEffects::BlurData>::GetCount() const;
+
+    template const BrnEffects::DepthOfFieldData& PfxContainer<BrnEffects::DepthOfFieldData>::GetData() const;
+    template f32 PfxContainer<BrnEffects::DepthOfFieldData>::GetWeight() const;
+    template f32 PfxContainer<BrnEffects::DepthOfFieldData>::GetCount() const;
+
+    template const BrnEffects::TintData2d& PfxContainer<BrnEffects::TintData2d>::GetData() const;
+    template f32 PfxContainer<BrnEffects::TintData2d>::GetWeight() const;
+    template f32 PfxContainer<BrnEffects::TintData2d>::GetCount() const;
+
     // ====================================================================================
     // PFXNodeFader
     // ====================================================================================

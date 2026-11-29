@@ -32,6 +32,7 @@
 // that symbol). Layout-bearing value types include their real headers.
 // ===========================================================================
 
+#include "eathread/eathread_mutex.h"
 #include "SDKs/EATech/include/Apt/AptString/StringPool.h"
 #include "types.hpp"
 
@@ -356,7 +357,6 @@ bool gbAptCustomControlRenderEnabled  = false;   // byte_82F733F6
 // The BackgroundColour once-per-load latch (the SDK's gbBackgroundColorSet):
 // set by the doFrameControls tag-5 arm, reset by AptLoadAnimation @0x82B07AF4.
 unsigned char gbAptBackgroundColourSet = 0;   // byte_8324D807
-unsigned char gbAptInShutdown        = 0;   // byte_8324E7C9
 unsigned char gbAptRecorderGate      = 0;   // byte_82F733F7
 
 // ===========================================================================
@@ -370,7 +370,7 @@ const unsigned char* gpAptSavedInputStream     = 0;
 const unsigned char* gpAptSavedInputCursor     = 0;
 int                  gnAptSavedInputStreamSize = 0;
 unsigned int         gnAptSavedInputFrame      = 0;
-int gAptDeferredReleaseCount    = 0;   // dword_8324E508
+unsigned int gAptDeferredReleaseCount = 0;  // ARTIST 0x8324E508
 intptr_t gAptEmptyTextRenderDataZID  = 0;   // pointer-width (matches the widened mZID)
 int gAptInputRecorderEnabled    = 0;   // dword_8324E518
 int gAptLookupPoolSize          = 0;   // dword_82F733EC
@@ -408,7 +408,9 @@ AptTarget* gpCurrentAptTarget     = 0;   // off_8324E574
 
 // (gAptActionInterpreterVM retired 2026-07-01: dword_8324E760 IS the gAptActionInterpreter
 //  object above -- the null void* "view" was a placeholder from before the VM was live.)
-void* gAptDeferredReleaseQueue = 0;   // off_8324E2C8
+void** gAptDeferredReleaseQueue = 0;  // ARTIST 0x8324E2C8
+unsigned int gAptDeferredReleaseCapacity = 1024;  // ARTIST 0x82F73004
+EA::Thread::Mutex gAptUnresolveMutex;  // ARTIST 0x8324E728
 void* gAptRenderThreadId       = 0;   // dword_8324E504 (EA::Thread::ThreadId == void*)
 
 // The current-target TLS mirror the update/render/unresolve passes publish into and

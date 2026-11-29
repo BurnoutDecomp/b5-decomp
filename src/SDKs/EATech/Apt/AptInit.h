@@ -50,12 +50,8 @@ void AptCommonInitialize(const AptInitParmsT* pConfig);
 // ASSetPropFlags). Returns the last AptValueVector::ReleaseValues result (X360 r3).
 int AptValueInitialize();
 
-// AptRenderInitialize @0x82AEDE90 -- bring up the Apt render side: lazy-run
-// AptCommonInitialize, allocate the 128-deep render clip stack (AptMath::ClipStackInit),
-// record the render-thread id, then allocate the render-item pointer pool
-// (off_8324E2C8 = pool->Allocate(4 * 1024)). `a1` is unused (the X360 signature
-// carries the AptUpdateInitialize result in r3 but never reads it). Returns the pool.
-void* AptRenderInitialize(int a1);
+// ARTIST 0x82AEDE90. Initialize Apt rendering and its deferred-release queue.
+void AptRenderInitialize();
 
 // AptUpdateInitialize @0x82B02D08 -- bring up the Apt sim/update side: record the
 // sim-thread id, copy the AptUpdateParams into the config block, lazy-run
@@ -66,10 +62,11 @@ void* AptRenderInitialize(int a1);
 // EA::Thread::Mutex::Unlock result (X360 r3).
 int AptUpdateInitialize(unsigned int* a1, char a2);
 
-// The deferred-release drain mutex: AptRenderShutdown and the render
-// pass lock it around the render-item / deferred-release pool drain. Body in AptInit.cpp.
+// The render and resource threads share this deferred-release queue.
 namespace EA { namespace Thread { class Mutex; } }
-EA::Thread::Mutex& AptUnresolveMutex();
+extern EA::Thread::Mutex gAptUnresolveMutex;
+extern void** gAptDeferredReleaseQueue;
+extern unsigned int gAptDeferredReleaseCount;
 
 // AptUpdateTarget @0x82B0DE80 / AptUpdate @0x82B0DB68 -- the per-frame drivers are
 // declared in AptTarget.h and homed in AptUpdate.cpp (the context swap + the frame

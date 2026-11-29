@@ -198,9 +198,9 @@ namespace CgsNetwork
         void               OnEnterGame();
         void               OnLeaveGame();
         void               OnGameStart(CgsSystem::Time lStartTime, u16 lu16CurrentFrame);
-        void               OnGameFinish(CgsSystem::Time lFinishTime, u16 lu16CurrentFrame);
-        void               OnRoundStart(CgsSystem::Time lStartTime, f32 lfTimeStep, u16 lu16CurrentFrame);
-        void               OnRoundFinish(CgsSystem::Time lFinishTime, u16 lu16CurrentFrame);
+        void               OnGameFinish(CgsSystem::Time& lFinishTime, u16 lu16CurrentFrame);
+        void               OnRoundStart(CgsSystem::Time& lStartTime, f32 lfTimeStep, u16 lu16CurrentFrame);
+        void               OnRoundFinish(CgsSystem::Time& lFinishTime, u16 lu16CurrentFrame);
 
         VersionDisplay     mVersionDisplay;                            // +0x0000
         NetworkAdapterX360 mNetworkAdapter;                            // +0x001C

@@ -364,7 +364,7 @@ namespace CgsFileSystem
 
         // Worker-start device hook (X360: (***(slot+12))(*(slot+12)) == mpDevice->vtable[0]).
         if (lpSlot->mpDevice)
-            lpSlot->mpDevice->Connect();
+            lpSlot->mpDevice->Init();
 
         for (;;)
         {
@@ -467,7 +467,7 @@ namespace CgsFileSystem
                 break;
             }
             case E_OP_DISCONNECT:
-                lpDevice->Connect();   // X360 op8 -> vtable[0] (no completion callback)
+                lpDevice->Init();   // X360 op8 -> vtable[0] (no completion callback)
                 break;
             case E_OP_SHUTDOWN:
                 lpDevice->Shutdown();

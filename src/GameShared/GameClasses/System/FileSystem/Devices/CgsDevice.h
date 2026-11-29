@@ -12,7 +12,7 @@
 //     op2 OPEN  -> Open                   op3 CLOSE -> Close
 //     op4 GETFILESIZE -> GetFileSize      op5 OPENEX -> OpenEx
 //     op6 SEEK  -> Seek                   op7 -> Op7
-//     op8 -> Connect (also called once at worker start)   op9 -> Shutdown (worker exits)
+//     op8 -> Init (also called once at worker start)   op9 -> Shutdown (worker exits)
 //
 // The X360 dispatched by raw vtable byte-offset (4-byte PPC slots); that is physically
 // impossible on PC (8-byte x64 vtable slots), so the worker here dispatches by NAMED virtual
@@ -40,7 +40,7 @@ namespace CgsFileSystem
 
         // ---- the worker-dispatched async op interface (X360 vtable order) -------------
         // Base defaults are "Not implemented" (assert + -2); concrete devices override.
-        virtual int Connect();                                                       // op8 + worker start
+        virtual int Init();                                                       // op8 + worker start
         virtual int Open(const char* lpcPath, u32 luMode, Handle::DeviceHandle* lppOutHandle); // op2
         virtual int Close(Handle::DeviceHandle lpHandle);                            // op3
         virtual int Read(Handle::DeviceHandle lpHandle, void* lpBuffer, u32 luSize,

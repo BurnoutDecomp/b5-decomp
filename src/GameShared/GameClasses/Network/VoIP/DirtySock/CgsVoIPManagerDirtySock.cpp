@@ -118,12 +118,14 @@ namespace CgsNetwork
                 CGS_ARTIST_FILE, 1041 /* ARTIST 0x828938DC */);
 
             VoipSpeaker(mpVoiceRef, lu32ConnectionMask);
-            // ARTIST 0x828938F4 loads mpVoiceRef ahead of the headset test (score 97.9; a ternary
-            // or two calls both score lower).
+
+            // ARTIST 0x828938F0..0x82893908 reads both inputs after VoipSpeaker.
+            const bool lbHasHeadset = mbLocalPlayerHasHeadset;
+            VoipRefT* lpVoiceRef = mpVoiceRef;
             u32 lu32MicMask = 0;
-            if (mbLocalPlayerHasHeadset)
+            if (lbHasHeadset)
                 lu32MicMask = lu32ConnectionMask;
-            VoipMicrophone(mpVoiceRef, lu32MicMask);
+            VoipMicrophone(lpVoiceRef, lu32MicMask);
         }
     }
 
@@ -292,7 +294,10 @@ namespace CgsNetwork
             mbLocalPlayerHasHeadset = lbHasHeadset;
 
             const u32 luMask = GetConnectionMask();
-            VoipMicrophone(mpVoiceRef, mbLocalPlayerHasHeadset ? luMask : 0);
+            // ARTIST 0x82899220..0x82899230 reads both inputs after GetConnectionMask.
+            const bool lbHasHeadsetNow = mbLocalPlayerHasHeadset;
+            VoipRefT* lpVoiceRef = mpVoiceRef;
+            VoipMicrophone(lpVoiceRef, lbHasHeadsetNow ? luMask : 0);
         }
     }
 

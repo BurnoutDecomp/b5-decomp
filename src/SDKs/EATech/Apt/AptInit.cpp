@@ -117,9 +117,6 @@ namespace
     int gbAptUpdateInitDone = 0;   // dword_8324E50C
     volatile LONG gAptThreadIdLock = 0;   // unk_8324E724
 
-    // ---- the render-item pointer pool (off_8324E2C8) -----------------------
-    void* gpAptRenderItemPool = 0;   // off_8324E2C8
-
     // (the deferred-release vector: the ONE off_8324E51C global gpValuesToRelease
     //  lives in AptGlobals.cpp -- declared below, OUTSIDE this anonymous namespace.)
 
@@ -129,11 +126,7 @@ namespace
     // ---- config-derived flag byte (byte_8324E393) --------------------------
     unsigned char gbAptUpdateFlag393 = 0;   // byte_8324E393
 
-    EA::Thread::Mutex& AptUpdateRenderMutex()
-    {
-        static EA::Thread::Mutex s_mutex;   // unk_8324E7E0
-        return s_mutex;
-    }
+    EA::Thread::Mutex gAptUpdateRenderMutex;
 
     // The DOGMA sized-free hook slot's signature is (void*, unsigned) while
     // DOGMA_FreeSized takes size_t; a thin adapter forwards it (x64: unsigned !=
@@ -143,18 +136,6 @@ namespace
         DOGMA_FreeSized(pBlock, static_cast<size_t>(nBytes));
     }
 } // namespace
-
-// ---- the deferred-release drain mutex --------------------------------------
-// A SECOND vendor EA::Thread::Mutex, distinct from the update/render mutex above;
-// AptRenderShutdown and the render pass (AptRenderWalk.cpp) take it to drain the
-// render-item / deferred-release pool. Same function-local-static shape as
-// AptUpdateRenderMutex (init-order safe); the console's Lock passes the
-// kTimeoutNone constant, the vendor Lock() default.
-EA::Thread::Mutex& AptUnresolveMutex()
-{
-    static EA::Thread::Mutex s_mutex;
-    return s_mutex;
-}
 
 // The shared fixed-size pool handle (off_8324D808). Defined in AptGlobals.cpp.
 extern DOGMA_PoolManager* gpAptPseudoDataPool;   // off_8324D808
@@ -207,7 +188,7 @@ void AptCommonShutdown();
 
 // The render-item / deferred-release pool count (dword_8324E508, homed in
 // AptGlobals.cpp); the shutdown drain hands each pooled slot to gAptFuncs.pfnFreeTexture.
-extern int  gAptDeferredReleaseCount;       // dword_8324E508 (AptGlobals.cpp)
+extern unsigned int gAptDeferredReleaseCapacity;  // ARTIST 0x82F73004
 
 // ===========================================================================
 // AptAllocatorInitialize @0x82ADD118 -- construct the Apt value pools + wire the
@@ -615,11 +596,6 @@ int AptValueInitialize()
 // redundant extern is harmless and keeps the shutdown bodies self-contained.)
 extern EA::Thread::ThreadLocalStorage gAptTargetTls;   // unk_8324E814
 
-// byte_8324E7C9 -- the "in a shutdown / on the owning thread" guard AptTarget.cpp owns;
-// AptUpdateShutdown forces it to 1 before the animation-director predestroy. Defined in
-// AptGlobals.cpp; declared extern here.
-extern unsigned char gbAptInShutdown;   // byte_8324E7C9
-
 // AptUpdateZombieVector @0x82B0.. (homed in AptGC.cpp) -- reap the per-target zombie
 // vector, retiring the entries flagged this pass. Canonical void* return.
 extern void* AptUpdateZombieVector(char bClear);
@@ -680,91 +656,46 @@ void AptCommonShutdown()
 }
 
 // ===========================================================================
-// AptRenderInitialize @0x82AEDE90 -- bring up the Apt render side.
-//
-// X360: Mutex::Lock(unk_8324E7E0, unk_82143270); if (!dword_8324E6E0)
-// AptCommonInitialize(&unk_82F733B8); v0 = AptMath::ClipStackInit(128);
-// dword_8324E510 = 1; AptSetRenderThreadID(v0); Mutex::Unlock(unk_8324E7E0);
-// off_8324E2C8 = DOGMA_PoolManager::Allocate(off_8324D808, 4 * dword_82F73004).
-//
-// dword_82F73004 == 1024 (read-only .data constant, verified from the XEX image).
-// ClipStackInit returns the top clip-entry pointer; AptSetRenderThreadID's arg is
-// that pointer (the console passes r3 straight through; on the vendor GetThreadId()
-// the arg is unused -> the current-thread id is recorded either way).
-// ===========================================================================
-static const unsigned int gnAptRenderItemPoolCount = 1024u;   // dword_82F73004
-
-void* AptRenderInitialize(int /*a1*/)
+// ARTIST 0x82AEDE90. Start the render side and allocate the shared release queue.
+void AptRenderInitialize()
 {
-    AptUpdateRenderMutex().Lock();
-
+    gAptUpdateRenderMutex.Lock();
     if (!gbAptCommonInitDone)
         AptCommonInitialize(&gAptCommonConfig);
 
     AptMath::ClipStackInit(128);
-    gbAptRenderInitDone = 1;                          // dword_8324E510 = 1
+    gbAptRenderInitDone = 1;
     AptSetRenderThreadID();
+    gAptUpdateRenderMutex.Unlock();
 
-    AptUpdateRenderMutex().Unlock();
-
-    // off_8324E2C8 = pool->Allocate(4 * 1024) -- the render-item pointer pool.
-    gpAptRenderItemPool = gpAptPseudoDataPool->Allocate(sizeof(void*) * gnAptRenderItemPoolCount);
-    return gpAptRenderItemPool;
+    gAptDeferredReleaseQueue = static_cast<void**>(
+        gpNonGCPoolManager->Allocate(sizeof(void*) * gAptDeferredReleaseCapacity));
 }
 
-// ===========================================================================
-// AptRenderShutdown @0x82B0C2F0 -- tear down the Apt render side (counterpart of
-// AptRenderInitialize): clear the render latch, free the clip stack, run the
-// common teardown when the sim side is already down, then drain + free the
-// render-item pointer pool.
-//
-// X360: dword_8324E510 = 0; v0 = AptMath::ClipStackShutdown(); if (!dword_8324E50C)
-// AptCommonShutdown(v0); if (dword_8324E508) { Mutex::Lock(unk_8324E728);
-// for (i.. dword_8324E508) { dword_8324E870(pool[i]); pool[i] = 0; }
-// dword_8324E508 = 0; Mutex::Unlock(unk_8324E728); } result =
-// DOGMA_PoolManager::Deallocate(off_8324D808, off_8324E2C8, 4 * dword_82F73004);
-// off_8324E2C8 = 0; dword_8324E508 = 0.
-//
-// x64 (the pervasive width rule): the pool holds pointer-width slots
-// (AptRenderInitialize allocated sizeof(void*) * count), so the drain strides by
-// void* and the Deallocate size mirrors that Allocate size -- the console's literal
-// `4 * count` byte math is the 32-bit-pointer form of the same walk.
-// ===========================================================================
-int AptRenderShutdown()
+// ARTIST 0x82B0C2F0. Drain and free the same queue used by the render pass.
+void AptRenderShutdown()
 {
-    gbAptRenderInitDone = 0;                 // dword_8324E510 = 0
-
-    AptMath::ClipStackShutdown();            // free the render clip stack (X360 r3 -> v0)
-    if (!gbAptUpdateInitDone)                // dword_8324E50C: skip the common teardown while the sim side is up
+    gbAptRenderInitDone = 0;
+    AptMath::ClipStackShutdown();
+    if (!gbAptUpdateInitDone)
         AptCommonShutdown();
 
-    if (gAptDeferredReleaseCount)            // dword_8324E508
+    if (gAptDeferredReleaseCount != 0)
     {
-        AptUnresolveMutex().Lock();
-
-        unsigned int liFreed = 0;            // v1
-        if (gAptDeferredReleaseCount)        // re-read under the lock
+        gAptUnresolveMutex.Lock();
+        for (unsigned int i = 0; i < gAptDeferredReleaseCount; ++i)
         {
-            void** const lppItems = static_cast<void**>(gpAptRenderItemPool);   // off_8324E2C8
-            do
-            {
-                gAptFuncs.pfnFreeTexture(lppItems[liFreed]);
-                lppItems[liFreed] = 0;          // *(off_8324E2C8 + v2) = 0
-                ++liFreed;
-            }
-            while (liFreed < static_cast<unsigned int>(gAptDeferredReleaseCount));
+            gAptFuncs.pfnFreeTexture(gAptDeferredReleaseQueue[i]);
+            gAptDeferredReleaseQueue[i] = 0;
         }
-
-        gAptDeferredReleaseCount = 0;        // dword_8324E508 = 0
-        AptUnresolveMutex().Unlock();
+        gAptDeferredReleaseCount = 0;
+        gAptUnresolveMutex.Unlock();
     }
 
-    // off_8324E2C8 = pool->Deallocate(4 * 1024) -- release the render-item pointer pool.
-    bool lbResult = gpAptPseudoDataPool->Deallocate(gpAptRenderItemPool,
-                                                    sizeof(void*) * gnAptRenderItemPoolCount);
-    gpAptRenderItemPool      = 0;      // off_8324E2C8 = 0
-    gAptDeferredReleaseCount = 0;            // dword_8324E508 = 0
-    return lbResult;
+    gpNonGCPoolManager->Deallocate(gAptDeferredReleaseQueue,
+                                   sizeof(void*) * gAptDeferredReleaseCapacity);
+    gAptDeferredReleaseQueue = 0;
+    gAptDeferredReleaseCount = 0;
 }
 
 // ===========================================================================
@@ -789,7 +720,7 @@ extern AptValueVector* gpAptZombieVector;
 
 int AptUpdateInitialize(unsigned int* a1, char a2)
 {
-    AptUpdateRenderMutex().Lock();
+    gAptUpdateRenderMutex.Lock();
 
     AptSetSimulationThreadID();
 
@@ -905,28 +836,8 @@ int AptUpdateInitialize(unsigned int* a1, char a2)
 
     gbAptUpdateInitDone = 1;   // dword_8324E50C = 1
 
-    AptUpdateRenderMutex().Unlock();
+    gAptUpdateRenderMutex.Unlock();
     return 0;   // the console returns the Mutex::Unlock result; 0 on the vendor path
-}
-
-// ===========================================================================
-// AptActionInterpreter::shutdown @0x82AE15A0 -- the folded interpreter teardown (see
-// the additive AptActionInterpreter.h declaration). The X360 linker COMDAT-folded it
-// into AptValueVector::shutdown @0x82AE15A0 (byte-identical body); the interpreter's
-// leading operand-stack vector (mOperandStack.mnTop/mOperandStack.mnCapacity/mOperandStack.mppItems == the AptValueVector
-// {mnTop,mnCapacity,mppItems} at +0/+4/+8) IS that vector, so the call frees the
-// operand-stack array and zeros the three fields, in the console's store order (items
-// free, capacity, top, items). Reconstructed store-for-store from AptValueVector::
-// shutdown (AptValueVector.cpp @0x82AE15A0), on the interpreter's OWN members by name
-// (no offset cast). Homed here beside its sole caller, AptUpdateShutdown.
-// ===========================================================================
-void AptActionInterpreter::shutdown()
-{
-    if (mOperandStack.mppItems != 0)
-        gpAptOperandStackPool->Deallocate(mOperandStack.mppItems, sizeof(AptValue*) * mOperandStack.mnCapacity);
-    mOperandStack.mnCapacity = 0;
-    mOperandStack.mnTop      = 0;
-    mOperandStack.mppItems         = 0;
 }
 
 // ARTIST unk_8324E71C: shared native-global extension-object lock.
@@ -1005,7 +916,7 @@ void AptValueShutdown(int /*bQuiet*/)
 // ===========================================================================
 void AptUpdateShutdown(int bQuiet)
 {
-    gbAptInShutdown     = 1;   // byte_8324E7C9 = 1
+    gAptActionInterpreter.bShutDown = true;
     gbAptUpdateInitDone = 0;   // dword_8324E50C = 0
 
     // Clean each value type's lazily-built AS native-function table (the console threads

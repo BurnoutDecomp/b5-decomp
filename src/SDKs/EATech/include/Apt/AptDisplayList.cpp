@@ -1430,27 +1430,25 @@ int AptCIH::AssociateInstToClass()
 
     // 4. run the class constructor on the node (GC-root protected).
     AptValue** const lppSavedRegs = AptScriptFunctionBase::PushStaticData();
-    gAptActionInterpreter.mpCallStackB[gAptActionInterpreter.mnCallStackB_Count++] = pNode;
+    gAptActionInterpreter.withStack.mppItems[gAptActionInterpreter.withStack.mnTop++] = pNode;
     pNode->AddRef();
-    gAptActionInterpreter.mpCallStackE[gAptActionInterpreter.mnCallStackE_Count++] = pNode;
+    gAptActionInterpreter.createdObjectsStack.mppItems[gAptActionInterpreter.createdObjectsStack.mnTop++] = pNode;
     pNode->AddRef();
     pNode->mFlagsA |= 0x08000000u;    // ARTIST sets IsInCtor before the class call.
     gAptActionInterpreter.callFunction(static_cast<AptValue*>(pNode), pClass, 0, 0, 0);
     pNode->mFlagsA &= ~0x08000000u;
 
-    if (gAptActionInterpreter.mnCallStackE_Count > 0)
+    if (gAptActionInterpreter.createdObjectsStack.mnTop > 0)
     {
-        AptValue* const pTopE = reinterpret_cast<AptValue*>(
-            gAptActionInterpreter.mpCallStackE[gAptActionInterpreter.mnCallStackE_Count - 1]);
+        AptValue* const pTopE = gAptActionInterpreter.createdObjectsStack.mppItems[gAptActionInterpreter.createdObjectsStack.mnTop - 1];
         if (pTopE) pTopE->Release();
-        --gAptActionInterpreter.mnCallStackE_Count;
+        --gAptActionInterpreter.createdObjectsStack.mnTop;
     }
-    if (gAptActionInterpreter.mnCallStackB_Count > 0)
+    if (gAptActionInterpreter.withStack.mnTop > 0)
     {
-        AptValue* const pTopB = reinterpret_cast<AptValue*>(
-            gAptActionInterpreter.mpCallStackB[gAptActionInterpreter.mnCallStackB_Count - 1]);
+        AptValue* const pTopB = gAptActionInterpreter.withStack.mppItems[gAptActionInterpreter.withStack.mnTop - 1];
         if (pTopB) pTopB->Release();
-        --gAptActionInterpreter.mnCallStackB_Count;
+        --gAptActionInterpreter.withStack.mnTop;
     }
     if (gAptActionInterpreter.mOperandStack.mnTop > 0)
         gAptActionInterpreter.stackPop();   // the constructor's result
