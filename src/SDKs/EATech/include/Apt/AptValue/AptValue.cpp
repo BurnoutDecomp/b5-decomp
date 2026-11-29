@@ -442,7 +442,8 @@ extern AptValue* gpUndefinedValue;
 extern AptValue* gpAptExternObject;
 
 // ARTIST 0x82AE3170. Release the value singletons and their static pools.
-void AptValueShutdownRemaining()
+// ARTIST's lifecycle callers retain this SDK entry point in the bulk build.
+__declspec(noinline) void AptValueShutdownRemaining()
 {
     gpUndefinedValue->ForceDelete();
     AptBoolean::Shutdown();

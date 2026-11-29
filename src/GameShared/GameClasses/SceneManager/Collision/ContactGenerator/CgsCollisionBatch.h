@@ -53,8 +53,8 @@ namespace CgsCollision
         const void* GetBuffer() const { return macBuffer; }
     };
 
-    // DWARF CgsCollisionBatch.h:63.
-    struct CollisionBatch
+    // CgsCollisionBatch.h:63. ARTIST's 0x480 stride rounds the payload to 128 bytes.
+    struct CGS_ALIGN(128) CollisionBatch
     {
         // Construct the batch's embedded job in its empty (null-named) state. EA::Jobs::Job has
         // no default ctor (only Job(const char*)), so this is required to make the batch (and the
@@ -84,5 +84,6 @@ namespace CgsCollision
         EA::Jobs::Job                  mJob;             // +0x000  h:189
         CollisionJobDescriptionStorage mJobDescription;  // +0x350  h:190 (job-data slot)
     };
+    CGS_STATIC_ASSERT(sizeof(CollisionBatch) == 0x480, "ARTIST collision batch stride");
 }
 }

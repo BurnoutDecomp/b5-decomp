@@ -295,9 +295,9 @@ namespace Thread
     u32 ThreadSleep(const u32* lpuMilliseconds)
     {
         const u32 luMilliseconds = *lpuMilliseconds;
-        if (luMilliseconds)
-            return SleepEx(luMilliseconds, TRUE);
-        return SwitchToThread();
+        if (luMilliseconds == kTimeoutImmediate)
+            return SwitchToThread();
+        return SleepEx(luMilliseconds, TRUE);
     }
 
     // ARTIST82B42628: biased 32-bit millisecond clock used by absolute deadlines.
@@ -444,31 +444,23 @@ namespace Thread
     // 0x82B42EF8
     Thread::Status Thread::GetStatus(intptr_t* pThreadReturnValue)
     {
-        MemoryBarrier(); // lwsync
-
-        EAThreadDynamicData* const lpData = mThreadData.mpData;
-        if (!lpData)
-            return kStatusNone;
-
-        if (lpData->mhThread)
+        MemoryBarrier();
+        if (mThreadData.mpData)
         {
-            DWORD ldwExitCode = 0;
-            if (GetExitCodeThread(lpData->mhThread, &ldwExitCode))
+            DWORD ldwExitCode;
+            if (mThreadData.mpData->mhThread && GetExitCodeThread(mThreadData.mpData->mhThread, &ldwExitCode))
             {
-                if (ldwExitCode == STILL_ACTIVE) // 259
+                if (ldwExitCode == STILL_ACTIVE)
                     return kStatusRunning;
-
-                // Thread has exited: close & forget the handle.
-                CloseHandle(lpData->mhThread);
-                lpData->mhThread = 0;
+                CloseHandle(mThreadData.mpData->mhThread);
+                mThreadData.mpData->mhThread = 0;
             }
+            if (pThreadReturnValue)
+                *pThreadReturnValue = mThreadData.mpData->mnReturnValue;
+            mThreadData.mpData->mnStatus = kStatusEnded;
+            return kStatusEnded;
         }
-
-        if (pThreadReturnValue)
-            *pThreadReturnValue = lpData->mnReturnValue;
-
-        lpData->mnStatus = kStatusEnded;
-        return kStatusEnded;
+        return kStatusNone;
     }
 
     // 0x82B42FB8

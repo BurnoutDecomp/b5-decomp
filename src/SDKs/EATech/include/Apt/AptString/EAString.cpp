@@ -56,7 +56,8 @@ void EAStringC::IncreaseInternalRefCount()
             reinterpret_cast<volatile long*>(&m_pData->m_uRefCount), 0x10000);
 }
 
-void EAStringC::DecreaseInternalRefCount(StringDataC* const pData)
+// ARTIST's callers retain the string-data release entry point in the bulk build.
+__declspec(noinline) void EAStringC::DecreaseInternalRefCount(StringDataC* const pData)
 {
     if (pData == reinterpret_cast<StringDataC*>(&s_EmptyInternalData))
         return;

@@ -175,14 +175,13 @@ CollisionResultList BaseCollisionGenerator::GetResultList(u16 luIndex) const
 EA::Jobs::Job* BaseCollisionGenerator::AllocateJob()
 {
     const size_t lnSavedAlignment = mCollisionResultsAllocator.GetAlignment();
-    mCollisionResultsAllocator.SetAlignment(128);
+    CgsMemory::LinearMalloc& lrAllocator = mCollisionResultsAllocator;
+    lrAllocator.SetAlignment(128);
 
-    EA::Jobs::Job* lpJob = 0;
-    void* lpvJobMemory = mCollisionResultsAllocator.Malloc(sizeof(EA::Jobs::Job));
-    if (lpvJobMemory)
-        lpJob = new (lpvJobMemory) EA::Jobs::Job(0);
+    void* lpvJobMemory = lrAllocator.Malloc(sizeof(EA::Jobs::Job));
+    EA::Jobs::Job* lpJob = lpvJobMemory ? new (lpvJobMemory) EA::Jobs::Job(0) : 0;
 
-    mCollisionResultsAllocator.SetAlignment(lnSavedAlignment);
+    lrAllocator.SetAlignment(lnSavedAlignment);
     return lpJob;
 }
 

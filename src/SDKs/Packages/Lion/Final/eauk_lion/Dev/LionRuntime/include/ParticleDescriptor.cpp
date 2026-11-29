@@ -278,33 +278,30 @@ f32 cParticleDescriptor::GetDurationMax() const
 // ----------------------------------------------------------------------------
 void cParticleDescriptor::GetSerialiseSize(cLionSerialiser& aSer) const
 {
-    if (this == 0)
-        return;
-
-    aSer.mDataSize += 96;
-
-    if (mpName)
+    if (this != 0)
     {
-        // The asm's `while (*v4++) ; mStringSize += v4 - mpName` == strlen + 1.
-        const char* lpcName = mpName.Get();
-        u32 luLength = 0;
-        while (lpcName[luLength] != 0)
-            ++luLength;
-        aSer.mStringSize += luLength + 1;
+        aSer.DataSizeUpdate(sizeof(cParticleDescriptor));
+        aSer.StringSizeUpdate(mpName.Get());
+
+        const cParticleBehaviour* lpBeh = mpBehaviours.Get();
+        while (lpBeh != 0)
+        {
+            lpBeh->GetSerialiseSize(aSer);
+            lpBeh = lpBeh->mpNext.Get();
+        }
+
+        if (mpBehaviourTemp)
+            mpBehaviourTemp->GetSerialiseSize(aSer);
+        if (mpMaterial)
+            mpMaterial->GetSerialiseSize(aSer);
+
+        const cParticleDescriptor* lpChild = mpChild.Get();
+        while (lpChild != 0)
+        {
+            lpChild->GetSerialiseSize(aSer);
+            lpChild = lpChild->mpNext.Get();
+        }
     }
-
-    for (const cParticleBehaviour* lpBeh = mpBehaviours.Get(); lpBeh != 0;
-         lpBeh = lpBeh->mpNext.Get())
-        lpBeh->GetSerialiseSize(aSer);
-
-    if (mpBehaviourTemp)
-        mpBehaviourTemp->GetSerialiseSize(aSer);
-    if (mpMaterial)
-        mpMaterial->GetSerialiseSize(aSer);
-
-    for (const cParticleDescriptor* lpChild = mpChild.Get(); lpChild != 0;
-         lpChild = lpChild->mpNext.Get())
-        lpChild->GetSerialiseSize(aSer);
 }
 
 // ----------------------------------------------------------------------------

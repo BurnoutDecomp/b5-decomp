@@ -83,6 +83,9 @@ public:
     // up to 16 bytes (sizing pass, before Alloc).
     void  DataSizeUpdate(u32 aSize);
 
+    // Reserve a present string including its NUL terminator.
+    void  StringSizeUpdate(const char* apString);
+
     static const u32 KU_MAX_REMAP_ENTRIES = 2048;
 
     char* mpStringBase;

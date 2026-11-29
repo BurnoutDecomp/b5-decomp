@@ -20,11 +20,8 @@
 //   * X360 byte layout (this=r3): maCollisionBatches @ +0x80 (stride 1152), then
 //     mapCollisionResultLists[200] (@+0x12080, 4-byte console ptrs), mCollisionResultsAllocator
 //     @ +0x123A0, mu16NumUsedResultLists @ +0x123BC, mu16NumUsedBatches @ +0x123BE,
-//     mabUsedBatches[64] @ +0x123C0. Per the project rule the PC compile does NOT reproduce
-//     byte offsets (pointers widen to 8 bytes) -- this is semantic-parity-by-named-member.
-//     The ~0x80 of members between the 1-byte IOBuffer base and maCollisionBatches are not
-//     named in the DWARF and are not touched by any reconstructed method here, so they are
-//     honestly omitted rather than invented.
+//     mabUsedBatches[64] @ +0x123C0. The first batch starts at its 128-byte alignment.
+//     The derived result-memory arena starts at +0x12400.
 
 #include "types.hpp"
 #include <cstddef>
@@ -607,6 +604,7 @@ namespace CgsCollision
     // exactly 2171904 bytes == 0x12400 (base span) + 0x200000 (this arena) -- the two sources agree.
     // Prepare (DWARF :386) is the no-arg override that feeds the arena to the base's two-arg
     // Prepare; declare-only until its own TU lands (X360 body not yet identified).
+    CGS_STATIC_ASSERT(sizeof(BaseCollisionGenerator) == 0x12400, "ARTIST generator base size");
     struct CollisionGenerator : public BaseCollisionGenerator
     {
         // ⭐ BODIED 2026-08-06 (big-five #2 wave): the "X360 body not yet identified" note is
@@ -620,5 +618,6 @@ namespace CgsCollision
         static const s32 KI_RESULTS_MEMORY_SIZE = 2097152;         // DWARF :390
         u8 mau8CollisionResultsMemory[KI_RESULTS_MEMORY_SIZE];     // DWARF :391
     };
+    CGS_STATIC_ASSERT(sizeof(CollisionGenerator) == 0x212400, "ARTIST generator size");
 }
 }

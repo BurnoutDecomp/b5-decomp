@@ -37,30 +37,17 @@ namespace CgsContainers
             };
         }
 
-        unsigned int CalculateHash(char* a1, int a2)
+        u32 CalculateHash(void* lpData, u32 lnSize)
         {
-            u32 result = 4095; // 0xFFF
-            u32 luRemaining = static_cast<u32>(a2);
-            const char* lpcInput = a1;
-            while (luRemaining != 0)
+            u32 lnHash = 0xFFFu;
+            u32 i;
+            char* lpcCurrentChar = static_cast<char*>(lpData);
+            for (i = 0; i < lnSize; ++i, ++lpcCurrentChar)
             {
-                const s8 val = static_cast<s8>(*lpcInput++); // extsb: char is signed
-                --luRemaining;
-                
-                // First step: process low nibble
-                const u32 idx1 = (static_cast<u32>(val) ^ result) & 0xFu;
-                const u32 t1 = kHash12Table[idx1];
-                
-                // Second step: process high nibble
-                const s8 high_nibble = static_cast<s8>(val >> 4); // arithmetic shift
-                const u32 t1_xor = t1 ^ (result >> 4);
-                const u32 idx2 = (static_cast<u32>(high_nibble) ^ t1_xor) & 0xFu;
-                const u32 t2 = kHash12Table[idx2];
-                
-                result = t2 ^ (t1_xor >> 4);
+                lnHash = (lnHash >> 4) ^ kHash12Table[(lnHash ^ *lpcCurrentChar) & 0xFu];
+                lnHash = (lnHash >> 4) ^ kHash12Table[(lnHash ^ static_cast<char>(*lpcCurrentChar >> 4)) & 0xFu];
             }
-
-            return result;
+            return lnHash;
         }
     }
 }

@@ -102,21 +102,22 @@ void cParticleMaterial::Build()
 // ----------------------------------------------------------------------------
 void cParticleMaterial::Delocate(U32 aEndianTwiddleFlag)
 {
-    const bool lbTwiddle = (aEndianTwiddleFlag != 0);
+    if (this == 0)   // ARTIST 0x82909A88: an absent material has no storage to delocate.
+        return;
 
     mpTextureName.Delocate(this);
     mpMeshName.Delocate(this);
     mpLayerGroupName.Delocate(this);
     mpNormalMapName.Delocate(this);
 
-    if (lbTwiddle)
+    if (aEndianTwiddleFlag)
         gLionParticleParserMatTokenTable.EndianTwiddle(this);
 
     for (u32 luIndex = 0; luIndex < 5; ++luIndex)
     {
         mpMeshNames[luIndex].Delocate(this);
 
-        if (lbTwiddle)
+        if (aEndianTwiddleFlag)
         {
             // Big->little byte reversal of the now-offset pointer word in place.
             u8* lp = reinterpret_cast<u8*>(mpMeshNames[luIndex].RawAddress());

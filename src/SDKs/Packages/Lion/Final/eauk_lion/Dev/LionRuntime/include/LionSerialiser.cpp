@@ -107,6 +107,13 @@ void cLionSerialiser::DataSizeUpdate(u32 aSize)
     mDataSize += (aSize + 15u) & 0xFFFFFFF0u;
 }
 
+// DecFIGS LionSerialiser.cpp:37; ARTIST 0x8290D130..0x8290D168 inlines this update.
+void cLionSerialiser::StringSizeUpdate(const char* apString)
+{
+    if (apString != 0)
+        mStringSize = mStringSize + static_cast<u32>(::strlen(apString)) + 1;
+}
+
 // ----------------------------------------------------------------------------
 // cLionSerialiser::DataStore  @ 0x8290ADD0
 // Copy aSize bytes of apData into the data area at the current offset, advance the

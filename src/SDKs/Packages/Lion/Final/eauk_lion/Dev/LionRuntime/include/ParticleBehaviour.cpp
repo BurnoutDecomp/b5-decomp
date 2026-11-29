@@ -19,6 +19,7 @@
 
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/ParticleBehaviour.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT at ARTIST locations
+#include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/ParticleWaveForm.h"
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionSerialiser.h"
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionTokeniser.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
@@ -588,23 +589,21 @@ void cParticleBehaviour::Relocate()
 // wave-form (X/Y/Z/Alpha/RGB). The running total lives in the serialiser member
 // reached at +0x14 on X360 (mDataSize).
 //
-// asm note: `*(a2 + 20)` is the serialiser's mDataSize accumulator. The const-ref
-// signature is honoured at the call site; the accumulator is mutated, matching the
-// X360 (the parameter is non-const data through the +0x14 store).
+// DecFIGS D2007C also names the shared data sizing and waveform operations.
 // ----------------------------------------------------------------------------
 void cParticleBehaviour::GetSerialiseSize(cLionSerialiser& aSer) const
 {
-    aSer.mDataSize += 1216;
-    if (mpWaveFormX)
-        aSer.mDataSize += 64;
-    if (mpWaveFormY)
-        aSer.mDataSize += 64;
-    if (mpWaveFormZ)
-        aSer.mDataSize += 64;
-    if (mpWaveFormAlpha)
-        aSer.mDataSize += 64;
-    if (mpWaveFormRGB)
-        aSer.mDataSize += 64;
+    if (this != 0)
+    {
+        aSer.DataSizeUpdate(sizeof(cParticleBehaviour));
+
+        // Each waveform owns its optional-slot check and aligned reserve.
+        mpWaveFormX->GetSerialiseSize(aSer);
+        mpWaveFormY->GetSerialiseSize(aSer);
+        mpWaveFormZ->GetSerialiseSize(aSer);
+        mpWaveFormAlpha->GetSerialiseSize(aSer);
+        mpWaveFormRGB->GetSerialiseSize(aSer);
+    }
 }
 
 // ----------------------------------------------------------------------------

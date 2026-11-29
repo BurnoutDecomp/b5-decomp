@@ -34,7 +34,7 @@ namespace CgsContainers
     // Return types differ between the two homes (CgsHash16.cpp returns int, CgsHash12.cpp
     // returns unsigned int); both are the same 32-bit CRC accumulator.
     namespace CgsHash16 { int CalculateHash(char* a1, int a2); }
-    namespace CgsHash12 { unsigned int CalculateHash(char* a1, int a2); }
+    namespace CgsHash12 { u32 CalculateHash(void* lpData, u32 lnSize); }
 }
 
 namespace CgsResource
@@ -233,9 +233,9 @@ namespace CgsResource
         lpTechnique->mu16MaterialStateHash = static_cast<u16>(CgsContainers::CgsHash16::CalculateHash(
             reinterpret_cast<char*>(&luHashSource), 4));
         lpTechnique->mu16VertexShaderHash = static_cast<u16>(CgsContainers::CgsHash12::CalculateHash(
-            reinterpret_cast<char*>(&luVtxSource), 4));
+            &luVtxSource, sizeof(luVtxSource)));
         lpTechnique->mu16PixelShaderHash = static_cast<u16>(CgsContainers::CgsHash12::CalculateHash(
-            reinterpret_cast<char*>(&luPixSource), 4));
+            &luPixSource, sizeof(luPixSource)));
 
         // X360 tail: `lwz r11,0(r31); lwz r11,0x94(r11); lbz r11,0(r11); extsb; addis +1;
         // addi -0x30; sth r11,0x10(r31)` -- load the shader technique's NAME pointer

@@ -26,7 +26,17 @@
 
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/ParticleWaveForm.h"
 
+#include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionSerialiser.h"
+
 #include <cmath>
+
+void cParticleWaveForm::GetSerialiseSize(cLionSerialiser& arSer) const
+{
+    // DecFIGS ParticleWaveForm.cpp:382. ARTIST 0x8290CCE4..0x8290CCF4
+    // reserves one aligned waveform record only when the optional slot is present.
+    if (this != 0)
+        arSer.DataSizeUpdate(sizeof(cParticleWaveForm));
+}
 
 // ParticleWaveForm.h:174 singleton storage definition.
 cParticleWaveFormTable cParticleWaveFormTable::mSingleton;
