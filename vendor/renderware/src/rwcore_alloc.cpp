@@ -293,6 +293,10 @@ namespace rw
         return m_heapResource;
     }
 
+    // ARTIST copies each 40-byte descriptor with memcpy.
+#if defined(_XBOX) && defined(_MSC_VER)
+#pragma optimize("s", on)
+#endif
     // The per-pool sizes the allocator was initialised over (returned by value).
     ResourceDescriptor LinearResourceAllocator::GetCapacity() const
     {
@@ -304,6 +308,9 @@ namespace rw
     {
         return m_currentUsage;
     }
+#if defined(_XBOX) && defined(_MSC_VER)
+#pragma optimize("", on)
+#endif
 
 namespace core
 {
@@ -365,10 +372,7 @@ namespace core
         return lRequired;
     }
 
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
-#endif
-    // ARTIST 0x82BC0E00 has no receiver: resource lane zero is the placement address.
+    // ARTIST 0x82BC0E00 tail-calls the constructor on the main-memory lane.
     GeneralResourceAllocator* GeneralResourceAllocator::Initialize(
         const Resource& lrResource, const ResourceDescriptor& lrCapacity)
     {
@@ -377,6 +381,9 @@ namespace core
             ? new (lpStorage) GeneralResourceAllocator(lrResource, lrCapacity) : 0;
     }
 
+#if defined(_XBOX) && defined(_MSC_VER)
+#pragma optimize("", on)
+#endif
     // The virtual carve (X360 GeneralResourceAllocator::DoAllocate @0x82BC0C08):
     // Allocate main lanes first, then lane two. Failure in either phase rolls back
     // all partial allocations through DoFree and returns an empty resource.

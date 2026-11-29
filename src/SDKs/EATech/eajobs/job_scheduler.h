@@ -60,6 +60,9 @@ namespace Jobs
         // their events + dependencies, runs their start events, then kicks the backend.
         void AddJobs(Job* lpaJobs, int liCount);
 
+        // DecFIGS job_scheduler.h:52, inlined at ARTIST 0x82BCA3F0-0x82BCA410.
+        JobInstanceHandle AddNotReady(const EntryPoint& rEntryPoint, const Param* pParams);
+
         // job_scheduler.h -- submit lpRootJob together with its transitively reachable
         // dependency/dependent graph as one batch. X360 0x82BCB540: a breadth-first
         // closure walk (24-slot stack list doubling as the visited set via Job::mSeen)
@@ -88,9 +91,6 @@ namespace Jobs
         void   SetJobThreadSleepTimeoutMS(JobEnvironment leEnvironment, size_t luTimeoutMS);
 
     private:
-        // Job::INTERNAL_AddNotReady 0x82BCA400 reads mSchedulers[environment] itself.
-        friend struct Job;
-
         // Non-copyable (DWARF declares the copy ctor / operator= private).
         JobScheduler(const JobScheduler&);
         JobScheduler& operator=(const JobScheduler&);

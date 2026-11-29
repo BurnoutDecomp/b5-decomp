@@ -167,6 +167,9 @@ namespace Jobs
         // its final outstanding barrier makes the instance ready.
         Event AddBarrier();
 
+        // DecFIGS job_instance_handle.h:40, ARTIST 0x82BCB398/400/46C.
+        void AddEvent(const Event& rEvent, Event::When eWhen);
+
         // @ 0x82BCA470 -- wait until complete, or until the callback/watchdog
         // cancels. DWARF pins void return and pointer context. Job::WaitOn's
         // tail branch preserves r4/r5/r6; game callers supply null/null/-1.

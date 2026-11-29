@@ -142,6 +142,11 @@ namespace Jobs
         return lHandle;
     }
 
+    JobInstanceHandle JobScheduler::AddNotReady(const EntryPoint& rEntryPoint, const Param* pParams)
+    {
+        return mSchedulers[rEntryPoint.GetEnvironment()]->AddNotReady(&rEntryPoint, pParams);
+    }
+
     // @ 0x82BCB498 -- submit liCount contiguous jobs. The X360 walks the array three
     // times (the 848-byte == sizeof(Job) stride) when liCount > 0:
     //   pass 1: register each job as not-ready (Job::INTERNAL_AddNotReady), keyed by

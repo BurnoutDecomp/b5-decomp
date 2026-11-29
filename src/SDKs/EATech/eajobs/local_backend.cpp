@@ -239,48 +239,21 @@ namespace LocalBackend
         }
     }
 
-    // @ 0x82BCBE70 -- MSVC `vector deleting destructor' thunk for JobInstance.
-    //
-    // Reconstructed as a free function: the per-object vector-deleting destructor is
-    // a compiler-internal thunk with no portable C++ spelling, so the X360 binary
-    // materialises it as this standalone routine (same treatment as
-    // JobThread_ScalarDeletingDestructor in job_thread.cpp).
-    //
-    // cFlags bit1 (& 2) -> array variant (an array cookie holding the element count
-    // sits 16 bytes before the first element); bit0 (& 1) -> also free the storage
-    // via the process-wide Jobs allocator's Free virtual (off_8327F280, slot +0xC).
-    JobInstance* JobInstance_VectorDeletingDestructor(JobInstance* pThis, char cFlags)
+    // ARTIST 0x82BCBD6C..0x82BCBD94 and 0x82BCBED4..0x82BCBEE4.
+    void* JobInstance::operator new[](size_t size) throw()
     {
-        if ((cFlags & 2) != 0)
-        {
-            // Array form: the element count lives in the cookie 16 bytes ahead of the
-            // array; destruct each element back-to-front (the X360's 0x290 stride).
-            void* lpCookie = reinterpret_cast<u8*>(pThis) - 16;
-            const u32 luCount = *reinterpret_cast<const u32*>(lpCookie);
+        return EA::Jobs::GetAllocator()->Alloc(size, "EA::Jobs::LocalBackend::JobInstance", 1, 16, 0);
+    }
 
-            JobInstance* lpElement = pThis + luCount;
-            for (s32 liIndex = static_cast<s32>(luCount) - 1; liIndex >= 0; --liIndex)
-            {
-                --lpElement;
-                lpElement->~JobInstance();
-            }
+    void JobInstance::operator delete(void* p)
+    {
+        if (p)
+            EA::Jobs::GetAllocator()->Free(p, 0);
+    }
 
-            if ((cFlags & 1) != 0 && lpCookie != 0)
-            {
-                EA::Jobs::Allocator* lpAllocator = EA::Jobs::GetAllocator();
-                lpAllocator->Free(lpCookie, 0);
-            }
-            return reinterpret_cast<JobInstance*>(lpCookie);
-        }
-
-        // Scalar form: destruct the single object, optionally free it.
-        pThis->~JobInstance();
-        if ((cFlags & 1) != 0 && pThis != 0)
-        {
-            EA::Jobs::Allocator* lpAllocator = EA::Jobs::GetAllocator();
-            lpAllocator->Free(pThis, 0);
-        }
-        return pThis;
+    void JobInstance::operator delete[](void* p)
+    {
+        JobInstance::operator delete(p);
     }
 
     // ========================================================================
@@ -341,28 +314,7 @@ namespace LocalBackend
 
         EA::Jobs::Allocator* lpAllocator = EA::Jobs::GetAllocator();
 
-        // Allocate + construct the JobInstance table (uMaxJobs slots, 0x290 stride). The
-        // X360 saturates the byte count to 0xFFFFFFFF on overflow (the > 0x63E706 and
-        // > 0xFFFFFFEF guards) and asks the allocator for size+16, align 16.
-        const size_t luInstanceRequest = sizeof(JobInstance)*static_cast<size_t>(uMaxJobs)+16;
-
-        void* lpInstanceBlock = lpAllocator->Alloc(
-            luInstanceRequest, "EA::Jobs::LocalBackend::JobInstance", 1, 16, 0);
-        if (lpInstanceBlock)
-        {
-            // The array cookie (element count) sits in the first 16 bytes; the elements
-            // start 16 bytes in.
-            *static_cast<u32*>(lpInstanceBlock) = uMaxJobs;
-            JobInstance* lpInstances =
-                reinterpret_cast<JobInstance*>(static_cast<u8*>(lpInstanceBlock) + 16);
-            for (u32 luSlot = 0; luSlot < uMaxJobs; ++luSlot)
-                new (&lpInstances[luSlot]) JobInstance();
-            mpJobInstances = lpInstances;
-        }
-        else
-        {
-            mpJobInstances = 0;
-        }
+        mpJobInstances = new JobInstance[uMaxJobs];
 
         // Allocate the parallel priority queue (uMaxJobs u64 words, align 128) and set
         // every slot to -1 ("never used / reclaimed").
@@ -401,9 +353,7 @@ namespace LocalBackend
         // Final forced garbage-collection pass.
         TryToRunJobInstanceGarbageCollector(1);
 
-        // Free the instance table (array vector-deleting dtor, flags 3 == array + free).
-        if (mpJobInstances)
-            JobInstance_VectorDeletingDestructor(mpJobInstances, 3);
+        delete[] mpJobInstances;
 
         // Free the priority queue (the allocator is read at the call, 0x82BCBFC8).
         if (mpPriorityQueue)

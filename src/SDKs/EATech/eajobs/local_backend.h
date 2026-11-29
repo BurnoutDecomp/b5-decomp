@@ -74,6 +74,10 @@ namespace LocalBackend
         // null mNext/mSize). Does NOT touch the (conditionally-built) semaphore.
         ~JobInstance();
 
+        static void* operator new[](size_t size) throw();
+        static void operator delete(void* p);
+        static void operator delete[](void* p);
+
         // @ 0x82BCAA18 -- copy the entry point, full submission timestamp and four
         // arguments, mark live, build the optional semaphore, reset phase lists.
         void Initialize(const EntryPoint* pParameters, const Param* pArguments);
@@ -179,12 +183,6 @@ namespace LocalBackend
     CGS_STATIC_ASSERT((offsetof(JobInstance, mSemaphoreStorage) == 0x274), "ARTIST completion semaphore");
     CGS_STATIC_ASSERT((offsetof(JobInstance, mEventListLock) == 0x284), "ARTIST event lock");
     CGS_STATIC_ASSERT((sizeof(JobInstance) == 0x290), "ARTIST job instance stride");
-
-    // @ 0x82BCBE70 -- MSVC `vector deleting destructor' thunk for JobInstance,
-    // materialised as a free function (the thunk has no portable C++ spelling).
-    // cFlags bit1 == array variant (cookie at this-16 holds the element count);
-    // cFlags bit0 == also free the storage via the Jobs allocator's Free virtual.
-    JobInstance* JobInstance_VectorDeletingDestructor(JobInstance* pThis, char cFlags);
 
     // ========================================================================
     // EA::Jobs::LocalBackend::LocalBackend -- the local (single-process) scheduler

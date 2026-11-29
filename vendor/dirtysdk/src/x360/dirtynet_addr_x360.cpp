@@ -53,15 +53,25 @@ extern "C" u32 SocketInTextGetAddr(const char* text)
     return SocketReadAddress(&address);
 }
 
+// ARTIST 82B2D3C8 uses signed division for decimal digits.
+// DecFIGS dirtynet.c:149 confirms the signed octet temporary.
+#if defined(_XBOX) && defined(_MSC_VER)
+#pragma optimize("s", on)
+#endif
 extern "C" char* SockaddrInGetAddrText(const sockaddr* address, char* text, s32 length)
 {
-    if (length <= 0) return 0;
-    if (length < 16) { *text = 0; return 0; }
-    const u8* bytes = reinterpret_cast<const u8*>(address) + 4;
     char* out = text;
-    for (s32 i = 0; i < 4; ++i)
+    if (length <= 0)
+        return 0;
+    if (length < 16)
     {
-        u32 value = bytes[i];
+        *text = 0;
+        return 0;
+    }
+
+    for (s32 i = 2; i < 6; ++i)
+    {
+        s32 value = static_cast<u8>(address->sa_data[i]);
         if (value > 99)
         {
             *out++ = static_cast<char>('0' + value / 100);
@@ -75,18 +85,31 @@ extern "C" char* SockaddrInGetAddrText(const sockaddr* address, char* text, s32 
             value %= 10;
         }
         *out++ = static_cast<char>('0' + value);
-        if (i < 3) *out++ = '.';
+        if (i < 5)
+            *out++ = '.';
     }
     *out = 0;
     return text;
 }
+#if defined(_XBOX) && defined(_MSC_VER)
+#pragma optimize("s", off)
+#endif
 
 extern "C" const char* SocketInAddrGetText(u32 address)
 {
     static char text[20]; // ARTIST 8324EBC4
-    sockaddr_in sock;
-    SocketWriteAddress(&sock, address);
-    SockaddrInGetAddrText(reinterpret_cast<sockaddr*>(&sock), text, sizeof(text));
+    sockaddr sock;
+    // DecFIGS dirtynet.c:336 uses a 32-bit unsigned cursor for the four octets.
+    u32 value = address;
+    u8* octets = reinterpret_cast<u8*>(sock.sa_data);
+    octets[5] = static_cast<u8>(value);
+    value >>= 8;
+    octets[4] = static_cast<u8>(value);
+    value >>= 8;
+    octets[3] = static_cast<u8>(value);
+    value >>= 8;
+    octets[2] = static_cast<u8>(value);
+    SockaddrInGetAddrText(&sock, text, sizeof(text));
     return text;
 }
 
@@ -126,16 +149,22 @@ extern "C" u32 SocketGetLocalAddr()
                reinterpret_cast<const sockaddr*>(&destination), sizeof(destination));
     return SocketReadAddress(&host);
 }
-// ARTIST82B2D2D8 export hole: compare the six IPv4 bytes after the family.
+#if defined(_XBOX) && defined(_MSC_VER)
+#pragma optimize("s", on)
+#endif
+// ARTIST 82B2D2D8. Match the platform address payload after its family.
 extern "C" s32 SockaddrCompare(const sockaddr* a, const sockaddr* b)
 {
-    if (a->sa_family != b->sa_family) return s32(a->sa_family) - s32(b->sa_family);
-    const u8* pa = reinterpret_cast<const u8*>(a) + 2;
-    const u8* pb = reinterpret_cast<const u8*>(b) + 2;
-    const s32 length = a->sa_family == AF_INET ? 6 : 14;
-    for (s32 i = 0; i < length; ++i) if (pa[i] != pb[i]) return s32(pa[i]) - s32(pb[i]);
-    return 0;
+    s32 length = sizeof(a->sa_data);
+    if (a->sa_family != b->sa_family)
+        return static_cast<s32>(a->sa_family) - static_cast<s32>(b->sa_family);
+    if (a->sa_family == AF_INET)
+        length = 6;
+    return memcmp(a->sa_data, b->sa_data, length);
 }
+#if defined(_XBOX) && defined(_MSC_VER)
+#pragma optimize("s", off)
+#endif
 // ARTIST82B2D5D8: native compact address:local-port:peer-port parser.
 extern "C" s32 SockaddrInParse2(u32* address, s32* localPort, s32* peerPort, const char* text)
 {

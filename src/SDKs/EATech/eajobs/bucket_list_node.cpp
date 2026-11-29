@@ -79,14 +79,6 @@ namespace Detail
         }
     }
 
-    // ListSize @ 0x82BCA030 / 0x82BCA0A0: this node's count plus the chain's, by recursion
-    // (ARTIST calls itself on mNext, then adds mSize).
-    template <typename T, int N>
-    u32 BucketListNode<T, N>::ListSize() const
-    {
-        return mSize + (mNext ? mNext->ListSize() : 0);
-    }
-
     // Add @ 0x82BCADD0. Walk to the tail node that still has room (mSize < N),
     // allocating + zero-initialising a fresh overflow node off the full tail when
     // needed, then store the element into the next free slot and bump mSize.

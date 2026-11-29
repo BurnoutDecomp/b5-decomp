@@ -67,6 +67,11 @@ namespace Jobs
         return mSchedulerBackend != 0 && (mIndex != 0 || mSubmissionId != 0);
     }
 
+    void JobInstanceHandle::AddEvent(const Event& rEvent, Event::When eWhen)
+    {
+        mSchedulerBackend->AddEvent(*this, rEvent, eWhen);
+    }
+
     // @ 0x82BC9A50
     Event JobInstanceHandle::AddBarrier()
     {

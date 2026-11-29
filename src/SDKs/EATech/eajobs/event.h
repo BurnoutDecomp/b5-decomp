@@ -108,7 +108,8 @@ namespace Detail
         ~BucketListNode();
 
         void Clear();
-        u32  ListSize() const;
+        // ARTIST 0x82BCA348/390 expands the first node and calls ListSize for overflow.
+        u32 ListSize() const { return mSize + (mNext ? mNext->ListSize() : 0); }
 
         // Append by value. Walks the chain to the node with free space (or that
         // owns no full successor), allocating + zero-initialising a fresh overflow

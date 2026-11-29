@@ -4,7 +4,7 @@
 #pragma optimize("s", on)
 #endif
 #include "SDKs/EATech/eajobs/job.h" // EA::Jobs::Job (+ Dependency), BucketListNode, Event
-#include "SDKs/EATech/eajobs/job_scheduler.h" // JobScheduler::mSchedulers (INTERNAL_AddNotReady)
+#include "SDKs/EATech/eajobs/job_scheduler.h" // JobScheduler::AddNotReady
 
 #include <cstring> // std::memcpy (Clear's 44-byte EntryPoint default block)
 
@@ -150,10 +150,7 @@ namespace Jobs
     // @ 0x82BCA390 -- how many dependents across the bucket chain.
     int Job::GetNumDependents() const
     {
-        u32 luOverflow = 0;
-        if (mDependents.mNext)
-            luOverflow = mDependents.mNext->ListSize();
-        return static_cast<int>(mDependents.mSize + luOverflow);
+        return static_cast<int>(mDependents.ListSize());
     }
 
     // @ 0x82BCA2E8 -- has the submitted instance completed (or is there no instance)?
@@ -194,18 +191,7 @@ namespace Jobs
     // backend slot just selected for it, and seed mStartEvent's barrier.
     void Job::INTERNAL_AddNotReady(JobScheduler& rScheduler)
     {
-        // The backend is chosen by the job's environment word: the X360 indexes
-        // (4 * mEntryPoint.mEnvironment) into the backend array, then dispatches that
-        // backend's vtable slot +0x28 (AddNotReady) with an out-handle stack
-        // temp, the entry point and the param block.
-        JobEnvironment leEnvironment = mEntryPoint.GetEnvironment();
-        Detail::SchedulerBackend* lpBackend = rScheduler.mSchedulers[leEnvironment];
-
-        JobInstanceHandle lNewHandle = lpBackend->AddNotReady(&mEntryPoint, mParams);
-
-        // Store the 16-byte handle into mJobInstanceHandle (the two `std` stores into
-        // this+0x40 / this+0x48).
-        mJobInstanceHandle = lNewHandle;
+        mJobInstanceHandle = rScheduler.AddNotReady(mEntryPoint, mParams);
 
         // Build a barrier handle against this instance and copy it (four words) into
         // mStartEvent (+0x340). The X360 AddBarrier(&temp, &mJobInstanceHandle) makes a
@@ -217,17 +203,9 @@ namespace Jobs
     // begin/end event into the backend so the submitted instance fires them.
     void Job::INTERNAL_SubmitEventsAndDeps(JobScheduler& /*rScheduler*/)
     {
-        // ---- Dependencies -------------------------------------------------------
-        // total = mDependencies.mSize + (mDependencies.mNext ? mNext->ListSize() : 0);
-        // walk the dependency chain only if total != 0 (do NOT double-add mSize).
-        u32 luOverflow = 0;
-        if (mDependencies.mNext)
-            luOverflow = mDependencies.mNext->ListSize();
-        u32 luTotalDeps = mDependencies.mSize + luOverflow;
-
-        if (luTotalDeps != 0)
+        if (mDependencies.ListSize() != 0)
         {
-            const Detail::BucketListNode<Dependency, 10>* lpNode = &mDependencies;
+            Detail::BucketListNode<Dependency, 10>* lpNode = &mDependencies;
             int liIndex = -1;
             for (;;)
             {
@@ -253,7 +231,7 @@ namespace Jobs
                 if (!lbHaveSlot)
                     break;
 
-                const Dependency& lrDependency = lpNode->mBucket[liIndex];
+                Dependency& lrDependency = lpNode->mBucket[liIndex];
 
                 // A dependency edge fires UNCONDITIONALLY once dep.mJob is non-null:
                 // barrier THIS job's handle against the dependency job's instance, then
@@ -262,13 +240,7 @@ namespace Jobs
                 {
                     Event lBarrier=mJobInstanceHandle.AddBarrier();
 
-                    const Job* lpDepJob = lrDependency.mJob;
-                    Detail::SchedulerBackend* lpBackend =
-                        lpDepJob->mJobInstanceHandle.mSchedulerBackend;
-                    lpBackend->AddEvent(
-                        lpDepJob->mJobInstanceHandle,
-                        lBarrier,
-                        lrDependency.mTrigger);
+                    lrDependency.mJob->mJobInstanceHandle.AddEvent(lBarrier, lrDependency.mTrigger);
                 }
 
                 // The dependency may ALSO carry a direct job-instance handle (mJob == 0
@@ -277,12 +249,7 @@ namespace Jobs
                 {
                     Event lBarrier=mJobInstanceHandle.AddBarrier();
 
-                    Detail::SchedulerBackend* lpBackend =
-                        lrDependency.mJobInstanceHandle.mSchedulerBackend;
-                    lpBackend->AddEvent(
-                        lrDependency.mJobInstanceHandle,
-                        lBarrier,
-                        lrDependency.mTrigger);
+                    lrDependency.mJobInstanceHandle.AddEvent(lBarrier, lrDependency.mTrigger);
                 }
             }
         }
@@ -317,12 +284,7 @@ namespace Jobs
                 if (!lbHaveSlot)
                     break;
 
-                Detail::SchedulerBackend* lpBackend =
-                    mJobInstanceHandle.mSchedulerBackend;
-                lpBackend->AddEvent(
-                    mJobInstanceHandle,
-                    lpNode->mBucket[liIndex],
-                    static_cast<Event::When>(liPhase));
+                mJobInstanceHandle.AddEvent(lpNode->mBucket[liIndex], static_cast<Event::When>(liPhase));
             }
         }
     }

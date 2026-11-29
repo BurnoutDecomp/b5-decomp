@@ -382,10 +382,16 @@ struct DemuxBlock
 {
     u8 muOutputCount;
     u8 muPadding;
-    u16 muPreviousSelection;
+    s16 miPreviousSelection;
     s32 miSelection;
-    s32 miInput;
-    s32 maOutputs[1];
+    s32 maValues[2];  // Input value at zero, then one-based outputs.
+};
+
+struct CountedInputs
+{
+    u8 muInputCount;
+    u8 maPadding[3];
+    s32 maInputs[1];
 };
 
 struct ScaleBlock
@@ -604,21 +610,28 @@ s32 UpdateDelayTrigger(void* apData)
     return 0;
 }
 
+#if defined(_XBOX) && defined(_MSC_VER)
+#pragma optimize("s", on)
+#endif
 s32 UpdateStateGenerator(void* apData)
 {
     StateGeneratorBlock* lpBlock = static_cast<StateGeneratorBlock*>(apData);
-    s32* lpTriggers = reinterpret_cast<s32*>(
-        reinterpret_cast<u8*>(lpBlock) + lpBlock->muTriggerOffset);
-    for (u32 luIndex = 0; luIndex < lpBlock->muCount; ++luIndex)
+    const s32* lpTrigger = reinterpret_cast<const s32*>(
+        reinterpret_cast<const u8*>(lpBlock) + lpBlock->muTriggerOffset);
+    for (s32 liIndex = 0; liIndex < lpBlock->muCount; ++liIndex, ++lpTrigger)
     {
-        if (lpTriggers[luIndex])
+        if (*lpTrigger)
         {
-            lpBlock->miCurrent = lpBlock->maStates[luIndex];
+            lpBlock->miCurrent = lpBlock->maStates[liIndex];
             break;
         }
     }
     return lpBlock->miCurrent;
 }
+
+#if defined(_XBOX) && defined(_MSC_VER)
+#pragma optimize("", on)
+#endif
 
 s32 UpdateMerge(void* apData)
 {
@@ -762,54 +775,74 @@ s32 UpdateDelayLine(void* apData)
     return lpBlock->maSamples[lpBlock->muReadIndex++];
 }
 
+#if defined(_XBOX) && defined(_MSC_VER)
+#pragma optimize("s", on)
+#endif
 s32 UpdateMux(void* apData)
 {
-    const u8* lpBlock = static_cast<const u8*>(apData);
-    const s32* lpWords = reinterpret_cast<const s32*>(lpBlock + 4);
-    const s32 liSelection = lpWords[0];
-    if (liSelection <= 0 || liSelection > lpBlock[0])
-        return 0;
-    return lpWords[liSelection];
+    const CountedInputs& lrBlock = *static_cast<const CountedInputs*>(apData);
+    const s32 liSelection = lrBlock.maInputs[0];
+    if (liSelection > 0 && liSelection <= lrBlock.muInputCount)
+        return lrBlock.maInputs[liSelection];
+    return 0;
 }
 
 s32 UpdateDemux(void* apData)
 {
-    DemuxBlock* lpBlock = static_cast<DemuxBlock*>(apData);
-    if (lpBlock->muPreviousSelection > 0 &&
-        lpBlock->muPreviousSelection <= lpBlock->muOutputCount)
-        lpBlock->maOutputs[lpBlock->muPreviousSelection - 1] = 0;
-    const s32 liSelection = lpBlock->miSelection;
-    if (liSelection > 0 && liSelection <= lpBlock->muOutputCount)
+    DemuxBlock& lrBlock = *static_cast<DemuxBlock*>(apData);
+    lrBlock.maValues[lrBlock.miPreviousSelection] = 0;
+    const s32 liSelection = lrBlock.miSelection;
+    if (liSelection > 0 && liSelection <= lrBlock.muOutputCount)
     {
-        lpBlock->maOutputs[liSelection - 1] = lpBlock->miInput;
-        lpBlock->muPreviousSelection = static_cast<u16>(liSelection);
+        lrBlock.maValues[liSelection] = lrBlock.maValues[0];
+        lrBlock.miPreviousSelection = static_cast<s16>(lrBlock.miSelection);
     }
-    return lpBlock->maOutputs[0];
+    return lrBlock.maValues[1];
 }
 
 s32 UpdateMinimum(void* apData)
 {
-    const u8* lpBlock = static_cast<const u8*>(apData);
-    const s32* lpValues = reinterpret_cast<const s32*>(lpBlock + 4);
-    if (!lpBlock[0])
-        return 0;
-    s32 liResult = lpValues[0];
-    for (u8 luIndex = 1; luIndex < lpBlock[0]; ++luIndex)
-        liResult = (std::min)(liResult, lpValues[luIndex]);
-    return liResult;
+    const CountedInputs& lrBlock = *static_cast<const CountedInputs*>(apData);
+    s32 liCount = lrBlock.muInputCount;
+    s32 liValue = lrBlock.maInputs[0];
+    if (liCount > 1)
+    {
+        const s32* lpInput = lrBlock.maInputs + 1;
+        --liCount;
+        do
+        {
+            const s32 liInput = *lpInput;
+            if (liInput < liValue)
+                liValue = liInput;
+            ++lpInput;
+        } while (--liCount);
+    }
+    return liValue;
 }
 
 s32 UpdateMaximum(void* apData)
 {
-    const u8* lpBlock = static_cast<const u8*>(apData);
-    const s32* lpValues = reinterpret_cast<const s32*>(lpBlock + 4);
-    if (!lpBlock[0])
-        return 0;
-    s32 liResult = lpValues[0];
-    for (u8 luIndex = 1; luIndex < lpBlock[0]; ++luIndex)
-        liResult = (std::max)(liResult, lpValues[luIndex]);
-    return liResult;
+    const CountedInputs& lrBlock = *static_cast<const CountedInputs*>(apData);
+    s32 liCount = lrBlock.muInputCount;
+    s32 liValue = lrBlock.maInputs[0];
+    if (liCount > 1)
+    {
+        const s32* lpInput = lrBlock.maInputs + 1;
+        --liCount;
+        do
+        {
+            const s32 liInput = *lpInput;
+            if (liInput > liValue)
+                liValue = liInput;
+            ++lpInput;
+        } while (--liCount);
+    }
+    return liValue;
 }
+
+#if defined(_XBOX) && defined(_MSC_VER)
+#pragma optimize("", on)
+#endif
 
 s32 UpdateScale(void* apData)
 {
@@ -843,17 +876,30 @@ s32 UpdateMultiply(void* apData)
     return lpValues[0] * lpValues[1];
 }
 
+#if defined(_XBOX) && defined(_MSC_VER)
+#pragma optimize("s", on)
+#endif
 s32 UpdateDivide(void* apData)
 {
     const s32* lpValues = static_cast<const s32*>(apData);
-    return lpValues[1] ? lpValues[0] / lpValues[1] : 0;
+    const s32 liDivisor = lpValues[1];
+    if (liDivisor)
+        return lpValues[0] / liDivisor;
+    return 0;
 }
 
 s32 UpdateModulo(void* apData)
 {
     const s32* lpValues = static_cast<const s32*>(apData);
-    return lpValues[1] ? lpValues[0] % lpValues[1] : 0;
+    const s32 liDivisor = lpValues[1];
+    if (liDivisor)
+        return lpValues[0] % liDivisor;
+    return 0;
 }
+
+#if defined(_XBOX) && defined(_MSC_VER)
+#pragma optimize("", on)
+#endif
 
 struct AemsPlayerInput
 {
@@ -1156,25 +1202,41 @@ s32 UpdateAddMaximum(void* apData)
 s32 UpdateSubtractMinimum(void* apData)
 {
     const s32* lpValues = static_cast<const s32*>(apData);
-    return (std::max)(lpValues[0], lpValues[1] - lpValues[2]);
+    const s32 liValue = lpValues[1] - lpValues[2];
+    const s32 liMinimum = lpValues[0];
+    if (liValue >= liMinimum)
+        return liValue;
+    return liMinimum;
 }
 
 s32 UpdateMultiplyMaximum(void* apData)
 {
     const s32* lpValues = static_cast<const s32*>(apData);
-    return (std::min)(lpValues[0], lpValues[1] * lpValues[2]);
+    const s32 liValue = lpValues[1] * lpValues[2];
+    const s32 liMaximum = lpValues[0];
+    if (liValue <= liMaximum)
+        return liValue;
+    return liMaximum;
 }
 
 s32 UpdateMinimum2(void* apData)
 {
     const s32* lpValues = static_cast<const s32*>(apData);
-    return (std::min)(lpValues[0], lpValues[1]);
+    const s32 liFirst = lpValues[0];
+    const s32 liSecond = lpValues[1];
+    if (liFirst >= liSecond)
+        return liSecond;
+    return liFirst;
 }
 
 s32 UpdateMaximum2(void* apData)
 {
     const s32* lpValues = static_cast<const s32*>(apData);
-    return (std::max)(lpValues[0], lpValues[1]);
+    const s32 liFirst = lpValues[0];
+    const s32 liSecond = lpValues[1];
+    if (liFirst <= liSecond)
+        return liSecond;
+    return liFirst;
 }
 
 s32 UpdateScale2(void* apData)

@@ -46,10 +46,6 @@ extern const unsigned char*    gpAptSavedInputStream;   // non-null while saved 
 // declared here by name rather than dragging in the whole linker header.
 void AptRegisterGlobalReferences();
 
-// [aptlife] instrumentation only -- the DOGMA base's own live-allocation counter
-// (mnItemsAllocated, console *(pool+0x28)). Homed in AptValueGCPoolManager.cpp.
-extern int AptValueGCPool_GetAllocatedCount(void* pPool);
-
 // ---------------------------------------------------------------------------
 // sReferenceRegistrationCb @0x82AD9C80 -- mark-walk callback.
 // ---------------------------------------------------------------------------
@@ -65,58 +61,33 @@ void* AptGC::sReferenceRegistrationCb(const AptValue* /*pOwner*/, void* pSlot,
     return pValue;
 }
 
-// ---------------------------------------------------------------------------
-// CleanAll @0x82AE4A40 -- tear down every live Apt value at shutdown.
-// ---------------------------------------------------------------------------
-// The pool-pointer null test below is a PC pre-init guard, NOT console behaviour:
-// @0x82AE4A58 / @0x82AE4AC0 the console loads off_8324D834 straight into r3 with no
-// test, because on the console the slot is live from AptAllocatorInitialize
-// @0x82ADD118 until AptAllocatorShutdown @0x82AE9298 destroys the pool -- and this
-// teardown runs strictly between the two (AptUpdateShutdown @0x82B0C170 calls it).
-// The PC pool is likewise heap-built by AptAllocatorInitialize and never destroyed
-// (AptAllocatorShutdown is un-homed), so the pointer is non-null on every live path
-// and the guard changes nothing there; it only covers the window before the Apt
-// bring-up ran -- the same guard every GC-value operator new/delete in this tree
-// carries, and the one this function already applies to gpValuesToRelease. Each
-// walk re-reads the global per step, matching the asm's per-iteration slot reload.
+// ARTIST 0x82AE4A40. Drain the deferred list, detach references, then delete
+// the live nodes before releasing recycled pool entries.
 void AptGC::CleanAll()
 {
-    // 1. Flush anything queued for deferred release.
-    if (gpValuesToRelease != 0)
-        gpValuesToRelease->ReleaseValues();
+    gpValuesToRelease->ReleaseValues();
 
-    // 2. Pre-destroy every live value (drop its GC pointers) with refcount-driven
-    //    deletion suspended, so the graph stays walkable while it is dismantled.
-    const bool bWasSuspended = AptValue::sbSuspendRefcountDeletions;
+    AptValue* pValue = gpGCPoolManager->GetFirstAptValue();
+    const bool wasSuspended = AptValue::sbSuspendRefcountDeletions;
     AptValue::sbSuspendRefcountDeletions = true;
-    if (gpGCPoolManager != 0)
+    while (pValue)
     {
-        for (AptValue* pValue = gpGCPoolManager->GetFirstAptValue(); pValue;
-             pValue = gpGCPoolManager->GetNextAptValue(pValue))
-        {
-            pValue->PreDestroy();          // vtbl +0x24
-            pValue->DestroyGCPointers();   // vtbl +0x28
-        }
+        pValue->PreDestroy();
+        pValue->DestroyGCPointers();
+        pValue = gpGCPoolManager->GetNextAptValue(pValue);
     }
-    AptValue::sbSuspendRefcountDeletions = bWasSuspended;
+    AptValue::sbSuspendRefcountDeletions = wasSuspended;
 
-    // 3. Flush again (PreDestroy may have queued more), then delete every value
-    //    (fetching the next link before deleting the current one).
-    if (gpValuesToRelease != 0)
-        gpValuesToRelease->ReleaseValues();
-    if (gpGCPoolManager != 0)
+    gpValuesToRelease->ReleaseValues();
+    pValue = gpGCPoolManager->GetFirstAptValue();
+    while (pValue)
     {
-        for (AptValue* pValue = gpGCPoolManager->GetFirstAptValue(); pValue; )
-        {
-            AptValue* pNext = gpGCPoolManager->GetNextAptValue(pValue);
-            pValue->DeleteThis();   // vtbl +0x20
-            pValue = pNext;
-        }
+        AptValue* const pNext = gpGCPoolManager->GetNextAptValue(pValue);
+        pValue->DeleteThis();
+        pValue = pNext;
     }
 
-    // 4. Final flush, then clear the value free-lists / temporary string pool.
-    if (gpValuesToRelease != 0)
-        gpValuesToRelease->ReleaseValues();
+    gpValuesToRelease->ReleaseValues();
     AptInteger::ClearPool();
     AptFloat::ClearPool();
     StringPool::ClearTemporaryPool();
@@ -275,79 +246,54 @@ void AptPartialGarbageCollection()
 // ---------------------------------------------------------------------------
 void AptGC::CleanUnreachable()
 {
-    // 1. Flush anything already queued for deferred release.
-    if (gpValuesToRelease != 0)
-        gpValuesToRelease->ReleaseValues();
+    gpValuesToRelease->ReleaseValues();
 
-    if (gpGCPoolManager == 0)
-        return;
-
-    // 2. Mark every value reachable from a GC root.
-    uint32_t luRoots = 0u;   // [aptlife] instrumentation only (see the witness below)
-    AptValue::ReferenceRegistrationCb pPrevCb = AptValue::sReferenceRegistrationCb;
+    AptValue* pValue = gpGCPoolManager->GetFirstAptValue();
+    const AptValue::ReferenceRegistrationCb previous = AptValue::sReferenceRegistrationCb;
     AptValue::sReferenceRegistrationCb = &AptGC::sReferenceRegistrationCb;
-    for (AptValue* pValue = gpGCPoolManager->GetFirstAptValue(); pValue != 0;
-         pValue = gpGCPoolManager->GetNextAptValue(pValue))
+    while (pValue)
     {
-        if (pValue->getGCRoot() == 0u || pValue->getGCMark())
-            continue;                   // not a root, or already reached by the walk
-        ++luRoots;
-        pValue->setGCMark(true);
-        pValue->RegisterReferences();   // vtbl +0x34 -- recurses via the callback
+        if (pValue->getGCRoot() != 0 && !pValue->getGCMark())
+        {
+            pValue->setGCMark(true);
+            pValue->RegisterReferences();
+        }
+        pValue = gpGCPoolManager->GetNextAptValue(pValue);
     }
     AptRegisterGlobalReferences();
-    AptValue::sReferenceRegistrationCb = pPrevCb;
+    AptValue::sReferenceRegistrationCb = previous;
 
-    // 3. Pre-destroy the unreachable ones with refcount-driven deletion suspended,
-    //    so tearing one down cannot free another mid-walk.
-    const bool bWasSuspended = AptValue::sbSuspendRefcountDeletions;
+    pValue = gpGCPoolManager->GetFirstAptValue();
+    const bool wasSuspended = AptValue::sbSuspendRefcountDeletions;
     AptValue::sbSuspendRefcountDeletions = true;
-    for (AptValue* pValue = gpGCPoolManager->GetFirstAptValue(); pValue != 0;
-         pValue = gpGCPoolManager->GetNextAptValue(pValue))
+    while (pValue)
     {
-        if (pValue->getGCMark())
-            continue;                       // reachable -- keep
-        pValue->PreDestroy();               // vtbl +0x24 (AptCIH's fires the unload hook)
-        pValue->DestroyGCPointers();        // vtbl +0x28
-    }
-    AptValue::sbSuspendRefcountDeletions = bWasSuspended;
-
-    // 4. Delete the unreachable ones (next link fetched before the delete) and clear
-    //    the mark on everything that survives.
-    uint32_t luVisited = 0u;
-    uint32_t luDeleted = 0u;
-    uint32_t luMarked  = 0u;   // [aptlife] instrumentation only
-    for (AptValue* pValue = gpGCPoolManager->GetFirstAptValue(); pValue != 0; )
-    {
-        AptValue* const pNext = gpGCPoolManager->GetNextAptValue(pValue);
-        ++luVisited;
         if (!pValue->getGCMark())
         {
-            ++luDeleted;
-            pValue->DeleteThis();           // vtbl +0x20
+            pValue->PreDestroy();
+            pValue->DestroyGCPointers();
+        }
+        pValue = gpGCPoolManager->GetNextAptValue(pValue);
+    }
+    AptValue::sbSuspendRefcountDeletions = wasSuspended;
+
+    pValue = gpGCPoolManager->GetFirstAptValue();
+    while (pValue)
+    {
+        if (!pValue->getGCMark())
+        {
+            AptValue* const pNext = gpGCPoolManager->GetNextAptValue(pValue);
+            pValue->DeleteThis();
+            pValue = pNext;
         }
         else
         {
-            ++luMarked;
             pValue->setGCMark(false);
+            pValue = gpGCPoolManager->GetNextAptValue(pValue);
         }
-        pValue = pNext;
     }
 
-    // [aptlife] opt-in witness (BRN_APT_LIFE=1). NOT X360. The one thing a sweep must
-    // be able to answer is "did you run, and did you reclaim anything" -- without it,
-    // an inert sweep and a sweep with nothing to do are indistinguishable in the log.
-    // ⭐ 2026-08-28: the "did it run" question is now ANSWERED (yes, once its producer was
-    // homed -- see AptLinker::FireLinkNotifyCallbacks), and the NEXT question is why a
-    // running sweep reclaims almost nothing. `roots` and `marked` separate the three
-    // candidate causes: roots ~= values means the ROOT TEST is wrong (everything looks
-    // pinned); marked >> roots means the reference WALK over-reaches; both small with
-    // deleted small is a contradiction that would point at the pool walk itself.
-    // EVERY pass prints (the rate limit hid exactly the passes that mattered).
-
-    // 5. Final flush, then the value free-lists / temporary string pool.
-    if (gpValuesToRelease != 0)
-        gpValuesToRelease->ReleaseValues();
+    gpValuesToRelease->ReleaseValues();
     AptInteger::ClearPool();
     AptFloat::ClearPool();
     StringPool::ClearTemporaryPool();
