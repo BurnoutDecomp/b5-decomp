@@ -1,5 +1,7 @@
 #pragma once
 
+#include <algorithm>
+
 // ===========================================================================
 // CgsSceneManager::IntervalList  (+ ObjectToIntervalMap)
 //   Home: GameShared/GameClasses/SceneManager/ContactGen/CgsIntervalList.{h,cpp}
@@ -72,25 +74,28 @@ namespace CgsSceneManager
         void Destruct();
         bool Prepare(Interval* lpaIntervalsMem, ObjectToIntervalMap* lpaObjectToIntervalMapMem, u32 luMaxNumIntervals);
         void Release();
-        void Clear();
+        // ARTIST 0x828B57DC..0x828B5804 unbinds the three list fields.
+        void Clear()
+        {
+            mpaIntervals = NULL;
+            mpaObjectToIntervalMap = NULL;
+            muNumIntervals = 0;
+        }
 
         void AddObject(u16 luObjectIndex, const Interval& lrMin, const Interval& lrMax);
         void AddObject(u16 luObjectIndex, Vector3 lMin, Vector3 lMax);
         void RemoveObject(u16 luObjectIndex);
         void UpdateObject(u16 luObjectIndex, Vector3 lMin, Vector3 lMax);
 
-        // CgsIntervalList.h:121 (DWARF). Re-sort the endpoint array on mfXInterval, append the
-        // terminating sentinel and rebuild the object->slot map. Body in CgsIntervalList.cpp.
-        //
-        // The X360 build has no out-of-line Sort symbol -- SceneSweeper::SortLists @0x828D5980
-        // carries it inlined, three times: `std::_Sort<Interval*,int>(mpaIntervals,
-        // mpaIntervals + muNumIntervals, muNumIntervals)` then `bl IntervalList::
-        // AddSentinelInterval` then `bl IntervalList::RepairMappings`, all on the same list
-        // pointer. Those last two are NOT SceneSweeper's to call -- AddSentinelInterval is
-        // PRIVATE to IntervalList (DWARF CgsIntervalList.h:191) and SceneSweeper is not a
-        // friend -- so the trio can only have been the body of this method, inlined. That
-        // access rule is what pins the split; the asm alone would allow either reading.
-        void Sort();
+        // CgsIntervalList.h:121. Sort the endpoints, restore the sentinel,
+        // and rebuild the object-to-interval map.
+        // ARTIST inlines this body at all three SceneSweeper::SortLists call sites.
+        __forceinline void Sort()
+        {
+            std::sort(mpaIntervals, mpaIntervals + muNumIntervals);
+            AddSentinelInterval();
+            RepairMappings();
+        }
 
         // CgsIntervalList.h:126 (DWARF). @0x828C1328. Single-list sweep: walk the sorted
         // endpoints once, closing max-role endpoints off lpDynamicStack and testing each

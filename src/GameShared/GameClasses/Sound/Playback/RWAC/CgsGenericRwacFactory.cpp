@@ -685,10 +685,8 @@ void GenericRwacFactory::DoUpdate(f32 /*af32DeltaTime*/)
             break;
         case E_RWAC_COMMAND_PLUGIN_GET_ATTRIBUTE:
             CGS_ASSERT(luWordCount == 4, "Get-attribute command word count");
-            rw::audio::core::PlugIn::GetAttribute(
-                reinterpret_cast<rw::audio::core::PlugIn*>(lauWords[1]),
-                static_cast<int>(lauWords[2]),
-                reinterpret_cast<f32*>(lauWords[3]));
+            reinterpret_cast<const rw::audio::core::PlugIn*>(lauWords[1])->GetAttribute(
+                static_cast<int>(lauWords[2]), reinterpret_cast<f32*>(lauWords[3]));
             break;
         default:
             CGS_FAIL("Invalid Command");

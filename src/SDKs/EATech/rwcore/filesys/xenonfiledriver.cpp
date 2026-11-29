@@ -85,7 +85,8 @@ namespace rw { namespace core { namespace filesys {
     void XenonFileDeviceDriver::Close(void* lpFile)
     {
         CloseHandle(static_cast<File*>(lpFile)->mpHandle);
-        Manager::Free(lpFile);
+        // ARTIST 0x82BBDA68 releases the driver record through the allocator.
+        gpFileSysAllocator->Free(lpFile, 0);
     }
 
     // ARTIST82BBDAB8: failure is routed through the Manager's actual callback;

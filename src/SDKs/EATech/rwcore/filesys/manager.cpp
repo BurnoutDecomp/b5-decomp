@@ -67,6 +67,12 @@ namespace rw
                 return gpFileSysAllocator->Alloc(luSize, KAC_ALLOC_TAG, 0, 4, 0);
             }
 
+            // ARTIST 0x82BBD678. Native async completion calls this owner.
+            void Manager::Free(void* lpBlock)
+            {
+                gpFileSysAllocator->Free(lpBlock, 0);
+            }
+
             // -----------------------------------------------------------------------------
             // Manager::GetInstance @0x82BBD630
             //   return off_8327F078;

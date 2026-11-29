@@ -406,7 +406,8 @@ namespace rw
                             & ~static_cast<uintptr_t>(0xF));
                     }
                     lpChunk->mpNext = 0;
-                    Manager::Free(lpChunk);
+                    // ARTIST 0x82BC06D0 releases each retired chunk through the allocator.
+                    gpFileSysAllocator->Free(lpChunk, 0);
                     lpChunk = mChunks.GetHead();
                 }
 

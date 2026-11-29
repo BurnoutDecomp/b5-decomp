@@ -80,10 +80,14 @@ int PlugIn::Event(PlugIn *self, int aiEventId, void *apParam)
 // PlugIn::GetAttribute @0x82B6A8C8
 // Reads attribute `index` (8-byte stride) from the resolved attribute table.
 // -------------------------------------------------------------------------------------
-PlugIn *PlugIn::GetAttribute(PlugIn *self, int index, f32 *outValue)
+void PlugIn::GetAttribute(int index, f32 *outValue) const
 {
-    *outValue = self->mpAttribute[index].f32; // *(8*a2 + *(self+0xC))
-    return self;
+    *outValue = mpAttribute[index].f32;
+}
+
+void PlugIn::GetAttribute(int index, f64 *outValue) const
+{
+    *outValue = mpAttribute[index].f64;
 }
 
 // -------------------------------------------------------------------------------------

@@ -203,15 +203,14 @@ namespace CgsContainers
                     CGS_ARTIST_LINEAR_HASH_TABLE_FILE, 358);
 
             mpEntries[luIndex].miKey = miInvalidKey;
-            Key luPos = luIndex + 1;
             if (luFirstEmpty > luIndex)
             {
-                for (; luPos < luFirstEmpty; ++luPos)
+                for (Key luPos = luIndex + 1; luPos < luFirstEmpty; ++luPos)
                     ReAddIndex(luPos);
             }
             else
             {
-                for (; luPos < miLength; ++luPos)
+                for (Key luPos = luIndex + 1; luPos < miLength; ++luPos)
                     ReAddIndex(luPos);
                 for (Key luWrap = 0; luWrap < luFirstEmpty; ++luWrap)
                     ReAddIndex(luWrap);

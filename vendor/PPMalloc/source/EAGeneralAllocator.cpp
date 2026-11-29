@@ -30,8 +30,9 @@ namespace {
         {
             pMutex->mnLockCount = 0;
             RtlInitializeCriticalSection(&pMutex->mCriticalSection);
+            return pMutex;
         }
-        return pMutex;
+        return 0;
     }
     int MutexLock(void* pStorage) // 82B4D7A0
     {

@@ -542,8 +542,7 @@ namespace Playback
             return;
 
         f32 lfCurrentRequest = 0.0f;
-        rw::audio::core::PlugIn::GetAttribute(mpSndPlayer, 0,
-                                               &lfCurrentRequest);
+        mpSndPlayer->GetAttribute(0, &lfCurrentRequest);
         f64 ldPosition = 0.0;
         f64 ldLength = mSampleLength;
         if (lfCurrentRequest >= mRequestHandle)

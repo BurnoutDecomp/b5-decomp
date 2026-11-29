@@ -119,7 +119,8 @@ public:
     static PlugIn *CreateInstance(PlugIn *self, Voice *voice, PlugInDescRunTime *pDesc,
                                   struct PlugInConfig *apConfig, char flag);
     static int Event(PlugIn *self, int aiEventId, void *apParam);
-    static PlugIn *GetAttribute(PlugIn *self, int index, f32 *outValue);
+    void GetAttribute(int index, f32 *outValue) const;
+    void GetAttribute(int index, f64 *outValue) const;
     static PlugIn *SetAttribute(PlugIn *self, int index, f32 value);
     static int SetAttributeHandler(Command *cmd);
 

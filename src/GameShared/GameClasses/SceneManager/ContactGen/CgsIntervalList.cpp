@@ -48,30 +48,6 @@ namespace CgsSceneManager
         return true;
     }
 
-    // CgsIntervalList.h:96 -- IntervalList::Clear()
-    //
-    // No out-of-line X360 symbol; recovered from the copy inlined THREE times at the head of
-    // SceneSweeper::Clear @0x828B57A0 (0x828B57DC-0x828B5804), once per list:
-    //     stw r30(=0), 0(list)   ; mpaIntervals           = NULL
-    //     stw r30,     4(list)   ; mpaObjectToIntervalMap = NULL
-    //     stw r30,     8(list)   ; muNumIntervals         = 0
-    // Note what is NOT stored: muMaxNumIntervals at +0xC survives, and SceneSweeper::Prepare
-    // re-binds all three fields immediately afterwards via IntervalList::Prepare.
-    //
-    // FLAG: the DWARF declares BOTH `Clear()` (:96) and `ResetList()` (:143) and the X360
-    // export set has an out-of-line body for NEITHER, so which of the two names owns this
-    // three-field unbind is not directly attested. It is assigned to Clear() because the
-    // caller is SceneSweeper::Clear and because the semantics ("drop the backing storage
-    // too") match Clear rather than a list "reset". ResetList() is therefore left DECLARED
-    // AND BODYLESS -- it has no console caller anywhere in the sweeper family; do not invent
-    // one for it.
-    void IntervalList::Clear()
-    {
-        mpaIntervals           = NULL;
-        mpaObjectToIntervalMap = NULL;
-        muNumIntervals         = 0;
-    }
-
     // CgsIntervalList.cpp:156 @ 0x828B46E8
     //
     // Adds one swept object: consumes TWO interval slots (a min-endpoint interval and a
@@ -139,19 +115,17 @@ namespace CgsSceneManager
     // slot still names this object, then resets the object's map entry to the empty sentinel.
     void IntervalList::RemoveObject(u16 luObjectIndex)
     {
-        ObjectToIntervalMap& lrMap = mpaObjectToIntervalMap[luObjectIndex];
-
-        u16 luRemoveInterval = lrMap.GetIntervalIndex(KI_MIN_INDEX);
+        u16 luRemoveInterval = mpaObjectToIntervalMap[luObjectIndex].GetIntervalIndex(KI_MIN_INDEX);
         CGS_ASSERT_AT(mpaIntervals[luRemoveInterval].mu16ObjectIndex == luObjectIndex,
-                   "mpaIntervals[luRemoveInterval].GetObjectIndex() == luObjectIndex", KAC_ARTIST_ASSERT_FILE, 289);
+                   "mpaIntervals[luRemoveInterval].GetObjectIndex() == luObjectIndex", "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\ContactGen/CgsIntervalList.cpp", 289);
         RemoveInterval(luRemoveInterval);
 
-        luRemoveInterval = lrMap.GetIntervalIndex(KI_MAX_INDEX);
+        luRemoveInterval = mpaObjectToIntervalMap[luObjectIndex].GetIntervalIndex(KI_MAX_INDEX);
         CGS_ASSERT_AT(mpaIntervals[luRemoveInterval].mu16ObjectIndex == luObjectIndex,
-                   "mpaIntervals[luRemoveInterval].GetObjectIndex() == luObjectIndex", KAC_ARTIST_ASSERT_FILE, 294);
+                   "mpaIntervals[luRemoveInterval].GetObjectIndex() == luObjectIndex", "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\ContactGen/CgsIntervalList.cpp", 294);
         RemoveInterval(luRemoveInterval);
 
-        lrMap.Construct();
+        mpaObjectToIntervalMap[luObjectIndex].Construct();
     }
 
     // CgsIntervalList.cpp:316 @ 0x828AB258
@@ -253,38 +227,6 @@ namespace CgsSceneManager
         lrInterval.mu16Flags           = 1;
     }
 
-    // ================================================================================
-    // CgsIntervalList.h:121 -- IntervalList::Sort()
-    //
-    // No out-of-line X360 symbol: SceneSweeper::SortLists @0x828D5980 carries this inlined
-    // three times (once per list), each copy spelled
-    //     lwz  r11, 8(list)          ; muNumIntervals
-    //     lwz  r3,  0(list)          ; mpaIntervals                          -> _Sort arg 1
-    //     r11*3<<3 == muNumIntervals*24 ; r4 = mpaIntervals + muNumIntervals -> _Sort arg 2
-    //     divw r5, (r4-r3), 24       ; == muNumIntervals                     -> _Sort arg 3
-    //     bl   std::_Sort<CgsSceneManager::Interval *,int>
-    //     bl   CgsSceneManager::IntervalList::AddSentinelInterval
-    //     bl   CgsSceneManager::IntervalList::RepairMappings
-    // (0x828D599C-0x828D59CC, 0x828D59F0-0x828D5A20, 0x828D5A44-0x828D5A74).
-    //
-    // `std::_Sort<It, Diff>` IS the MSVC introsort core of std::sort: the third argument is
-    // the recursion "ideal" depth budget, which std::sort seeds with the range length -- so
-    // the host-side spelling of the whole three-argument call is simply `std::sort(first,
-    // last)`. The instantiation carries NO predicate type parameter, so the ordering is
-    // Interval's own operator< (recovered and documented in CgsInterval.h: strict less-than
-    // on mfXInterval alone, measured in _Insertion_sort1 @0x828CD388 and
-    // _Unguarded_partition @0x828CCA30).
-    //
-    // The sentinel is appended AFTER the sort (it must be the last element and it carries
-    // +KF_SENTINEL_INTERVAL as its X, so sorting would place it there anyway) and WITHOUT
-    // bumping muNumIntervals -- so the sweep walks muNumIntervals live endpoints and the
-    // sentinel sits one past the end as the guard the unguarded partition/scan relies on.
-    void IntervalList::Sort()
-    {
-        std::sort(mpaIntervals, mpaIntervals + muNumIntervals);
-        AddSentinelInterval();
-        RepairMappings();
-    }
 
     // ================================================================================
     // CgsIntervalList.cpp:189 @ 0x828C1328 -- IntervalList::SweepIntervals

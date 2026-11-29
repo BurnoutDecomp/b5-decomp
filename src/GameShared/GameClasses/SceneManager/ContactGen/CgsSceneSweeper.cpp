@@ -196,11 +196,12 @@ namespace CgsSceneManager
 
         // The culling table's packed bit words. muWordCount == 0 skips the loop, which is why
         // the console tests it separately from the NULL check.
-        if (mpCullingTable != NULL)
+        rw::BitTable::Storage* const lpCullingTable = mpCullingTable;
+        if (lpCullingTable != NULL)
         {
-            for (u32 luWord = 0; luWord < mpCullingTable->muWordCount; ++luWord)
+            for (u32 luWord = 0; luWord < lpCullingTable->muWordCount; ++luWord)
             {
-                mpCullingTable->maBits[luWord] = 0;
+                lpCullingTable->maBits[luWord] = 0;
             }
         }
 

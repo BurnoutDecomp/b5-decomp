@@ -182,10 +182,7 @@ namespace rw
                 static void* Allocate(u32 luSize);
 
                 // @0x82BBD678 -- free a block through the global filesys allocator.
-                static void Free(void* lpBlock)
-                {
-                    gpFileSysAllocator->Free(lpBlock, 0);
-                }
+                static void Free(void* lpBlock);
 
                 // @0x82BBD630 -- return the global Manager singleton (off_8327F078).
                 const EA::Thread::ThreadParameters& GetThreadParameters() const

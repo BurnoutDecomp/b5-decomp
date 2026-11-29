@@ -37,17 +37,6 @@
 namespace Snd9
 {
 
-// Input-value fixed-point scales (X360 rodata constants).
-//   flt_820AA8F4: pitch-multiplier input scale (0.00024414062 == 1/4096).
-static const f32 KF_PITCH_SCALE = 0.00024414062f;
-//   flt_820AA8F8: level (vol/dry/wet) input scale (0.000030518509 == 1/32767, s16 norm).
-static const f32 KF_LEVEL_SCALE = 0.000030518509f;
-//   Seconds -> milliseconds for the GetOutputs time values (rodata double 1000.0).
-static const double KD_MILLISECONDS_PER_SECOND = 1000.0;
-//   flt_820AD9B0: azimuth-unit scale applied to each (legacyAzimuth + delta) & 0xFFFF
-//   before it is handed to the Pan2D stage (0.0054931641 == 180/32768).
-static const f32 KF_AZIMUTH_SCALE = 0.0054931641f;
-
 // ----------------------------------------------------------------------------
 // Snd9::AemsStandardSamplePlayer::AemsStandardSamplePlayer @ 0x82B71C70
 // ----------------------------------------------------------------------------
@@ -96,11 +85,11 @@ void AemsStandardSamplePlayer::Release()
     // Release the per-channel panner voices only when more than one is present.
     if (muNumVoices > 1u)
     {
-        for (u32 luVoice = 0; luVoice < muNumVoices; ++luVoice)
+        for (int liVoice = 0; liVoice < muNumVoices; ++liVoice)
         {
-            if (mpPannerVoice[luVoice])
+            if (mpPannerVoice[liVoice])
             {
-                rw::audio::core::Voice::Release(mpPannerVoice[luVoice]);
+                rw::audio::core::Voice::Release(mpPannerVoice[liVoice]);
             }
         }
     }
@@ -144,11 +133,11 @@ void AemsStandardSamplePlayer::SetInput(InputSelector aeSelector, int aiValue)
     {
     case PLAYER_INPUT_PITCHMULT: // 0 -> resample stage, 1/4096 scale (unconditional)
         rw::audio::core::PlugIn::SetAttribute(
-            mpResample, 0, static_cast<f32>(aiValue) * KF_PITCH_SCALE);
+            mpResample, 0, static_cast<f32>(aiValue) * (1.0f / 4096.0f));
         break;
 
     case PLAYER_INPUT_VOL: // 2 -> master volume; re-drive gain (dry) and send (wet)
-        mfVol = static_cast<f32>(aiValue) * KF_LEVEL_SCALE;
+        mfVol = static_cast<f32>(aiValue) * (1.0f / 32767.0f);
         if (mpGain)
         {
             rw::audio::core::PlugIn::SetAttribute(mpGain, 0, mfDryLevel * mfVol);
@@ -160,7 +149,7 @@ void AemsStandardSamplePlayer::SetInput(InputSelector aeSelector, int aiValue)
         break;
 
     case PLAYER_INPUT_FXWET0: // 5 -> wet level; re-drive the send stage
-        mfWetLevel = static_cast<f32>(aiValue) * KF_LEVEL_SCALE;
+        mfWetLevel = static_cast<f32>(aiValue) * (1.0f / 32767.0f);
         if (mpSendWet)
         {
             rw::audio::core::PlugIn::SetAttribute(mpSendWet, 0, mfVol * mfWetLevel);
@@ -182,7 +171,7 @@ void AemsStandardSamplePlayer::SetInput(InputSelector aeSelector, int aiValue)
         break;
 
     case PLAYER_INPUT_DRYLEVEL: // 8 -> dry level; re-drive the gain stage
-        mfDryLevel = static_cast<f32>(aiValue) * KF_LEVEL_SCALE;
+        mfDryLevel = static_cast<f32>(aiValue) * (1.0f / 32767.0f);
         if (mpGain)
         {
             rw::audio::core::PlugIn::SetAttribute(mpGain, 0, mfVol * mfDryLevel);
@@ -207,14 +196,18 @@ void AemsStandardSamplePlayer::SetAzimuth(int aiAzimuth, int* apLegacyAzimuths)
     const int* lpAzimuth = reinterpret_cast<const int*>(
         reinterpret_cast<char*>(apLegacyAzimuths) + 24 * muVoiceBaseIndex - 24);
 
-    for (u32 luVoice = 0; luVoice < muNumVoices; ++luVoice)
+    int liVoices = muNumVoices;
+    if (liVoices > 0)
     {
-        // (legacyAzimuth + delta) masked to 16 bits, scaled to the Pan2D azimuth unit.
-        const u32 luAzimuth =
-            static_cast<u32>(*lpAzimuth + aiAzimuth) & 0xFFFFu;
-        rw::audio::core::PlugIn::SetAttribute(
-            mpPan2D[luVoice], 0, static_cast<f32>(luAzimuth) * KF_AZIMUTH_SCALE);
-        ++lpAzimuth;
+        rw::audio::core::PlugIn* const* lppPan = mpPan2D;
+        do
+        {
+            const int liAzimuth = (*lpAzimuth + aiAzimuth) & 0xFFFF;
+            rw::audio::core::PlugIn::SetAttribute(
+                *lppPan, 0, static_cast<f32>(liAzimuth) * (180.0f / 32768.0f));
+            ++lpAzimuth;
+            ++lppPan;
+        } while (--liVoices);
     }
 }
 
@@ -243,9 +236,9 @@ void AemsStandardSamplePlayer::GetOutputs(int aiNumOutputs, int* apValues)
     }
     if (muNumVoices > 1u)
     {
-        for (u32 luVoice = 0; luVoice < muNumVoices; ++luVoice)
+        for (int liVoice = 0; liVoice < muNumVoices; ++liVoice)
         {
-            if (mpPannerVoice[luVoice]->mucState == 2)
+            if (mpPannerVoice[liVoice]->mucState == 2)
             {
                 return;
             }
@@ -255,24 +248,22 @@ void AemsStandardSamplePlayer::GetOutputs(int aiNumOutputs, int* apValues)
     apValues[0] = 1;
 
     f32 lfCurrentRequest;
-    rw::audio::core::PlugIn::GetAttribute(mpSndPlayer, 0, &lfCurrentRequest);
+    mpSndPlayer->GetAttribute(0, &lfCurrentRequest);
 
-    double ldRemaining;
     if (lfCurrentRequest < mfStartThreshold)
     {
         apValues[2] = 0;
-        ldRemaining = mdSampleLength;
+        apValues[1] = static_cast<int>(mdSampleLength * 1000.0);
     }
     else
     {
-        const rw::audio::core::SndPlayer1* lpSndPlayer =
-            static_cast<const rw::audio::core::SndPlayer1*>(mpSndPlayer);
-        const double ldPosition = lpSndPlayer->GetSamplePositionAttribute();
-        lpSndPlayer->GetSampleLengthAttribute();
-        apValues[2] = static_cast<int>(ldPosition * KD_MILLISECONDS_PER_SECOND);
-        ldRemaining = mdSampleLength - ldPosition;
+        double ldPosition;
+        double ldSampleLength;
+        mpSndPlayer->GetAttribute(rw::audio::core::SndPlayer1::ATTRIBUTE_GETSAMPLEPOSITION, &ldPosition);
+        mpSndPlayer->GetAttribute(rw::audio::core::SndPlayer1::ATTRIBUTE_GETSAMPLELENGTH, &ldSampleLength);
+        apValues[2] = static_cast<int>(ldPosition * 1000.0);
+        apValues[1] = static_cast<int>((mdSampleLength - ldPosition) * 1000.0);
     }
-    apValues[1] = static_cast<int>(ldRemaining * KD_MILLISECONDS_PER_SECOND);
 }
 
 } // namespace Snd9

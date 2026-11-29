@@ -41,9 +41,10 @@ namespace CgsSceneManager
 {
     u32 IntervalStack::Push(const Interval& lrInterval)
     {
-        CGS_ASSERT(muLen < muMaxLen, "muLen < muMaxLen");
+        CGS_ASSERT_AT(muLen < muMaxLen, "muLen < muMaxLen", "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\contactgen\\CgsIntervalStack.h", 118);
 
         const u32 luIndex = muLen;
+        IntervalStackEntry& lrEntry = mpIntervalData[luIndex];
 
         // Parallel object-index store (STH, 16-bit) into mpuIndexData[muLen].
         mpuIndexData[luIndex] = lrInterval.mu16ObjectIndex;
@@ -53,7 +54,7 @@ namespace CgsSceneManager
                              lrInterval.mfZMinInterval,
                              lrInterval.mfMinusYMaxInterval,
                              lrInterval.mfYMinInterval);
-        mpIntervalData[luIndex].mvZYMaxMin = lvLane;
+        lrEntry.mvZYMaxMin = lvLane;
 
         ++muLen;
         return muLen;
