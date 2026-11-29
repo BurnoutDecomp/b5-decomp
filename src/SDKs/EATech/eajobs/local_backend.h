@@ -281,7 +281,7 @@ namespace LocalBackend
         // @ 0x82BCBA80 (vtable +0x3C) SleepOn: BLOCKING wait on the slot hInstance names.
         // Takes a live-reference on the slot, re-checks completion, and if still pending
         // waits on (then re-posts) its semaphore.
-        virtual int SleepOn(JobInstanceHandle hInstance);
+        virtual void SleepOn(JobInstanceHandle hInstance);
 
         // -- JobThread worker entry points (LocalBackend vtable +0x50 / +0x54) --
 

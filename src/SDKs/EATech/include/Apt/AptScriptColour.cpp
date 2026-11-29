@@ -129,7 +129,7 @@ void AptScriptColour::RegisterReferences()
     mHash.RegisterReferences(this);
 
     if (mpTarget)
-        AptValue::sReferenceRegistrationCb(this, &mpTarget, "CIH", 1);
+        AptValue::sReferenceRegistrationCb(this, mpTarget, "CIH", 1);
 }
 
 // ---------------------------------------------------------------------------

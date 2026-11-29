@@ -338,11 +338,11 @@ void AptScriptFunctionBase::RegisterReferences()
 {
     GetNativeHashVirtual()->RegisterReferences(this);
     if (mpCreatorScope)
-        AptValue::sReferenceRegistrationCb(this, reinterpret_cast<AptValue**>(&mpCreatorScope), "ParentScope", 0);
+        AptValue::sReferenceRegistrationCb(this, reinterpret_cast<AptValue*&>(mpCreatorScope), "ParentScope", 0);
     if (mpCIH)
-        AptValue::sReferenceRegistrationCb(this, &mpCIH, "CIH", 0);
+        AptValue::sReferenceRegistrationCb(this, mpCIH, "CIH", 0);
     if (mpParentAnim)
-        AptValue::sReferenceRegistrationCb(this, &mpParentAnim, "ParentAnim", 0);
+        AptValue::sReferenceRegistrationCb(this, mpParentAnim, "ParentAnim", 0);
 }
 
 // DestroyGCPointers @0x82AF1508 -- release the scope pointers (dropping the owning

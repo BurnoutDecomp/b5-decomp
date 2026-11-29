@@ -924,7 +924,7 @@ void AptAnimationTarget::RegisterReferences()
 
     if (mpInputMask != 0)
     {
-        lpCb(0, &mpInputMask, "AptAnimationTarget::mpInputMask", 1);
+        lpCb(0, mpInputMask, "AptAnimationTarget::mpInputMask", 1);
     }
 
     AptValue** lpNewInsts = static_cast<AptValue**>(spNewInsts);   // off_8324E544
@@ -932,7 +932,7 @@ void AptAnimationTarget::RegisterReferences()
     {
         if (lpNewInsts[liIndex] != 0)
         {
-            lpCb(0, &lpNewInsts[liIndex], "AptAnimationTarget::mapNewInsts", 1);
+            lpCb(0, lpNewInsts[liIndex], "AptAnimationTarget::mapNewInsts", 1);
             lpNewInsts = static_cast<AptValue**>(spNewInsts);      // reload (cb may move)
         }
     }
@@ -942,7 +942,7 @@ void AptAnimationTarget::RegisterReferences()
     {
         if (mListenerSet.mppSlots[liSlot] != 0)
         {
-            lpCb(0, &mListenerSet.mppSlots[liSlot],
+            lpCb(0, mListenerSet.mppSlots[liSlot],
                  "AptAnimationTarget::mListenerSet.aElements", 0);
         }
     }
@@ -952,7 +952,7 @@ void AptAnimationTarget::RegisterReferences()
     {
         if (mInputSet.mppSlots[liSlot] != 0)
         {
-            lpCb(0, &mInputSet.mppSlots[liSlot],
+            lpCb(0, mInputSet.mppSlots[liSlot],
                  "AptAnimationTarget::inputSet.aElements", 0);
         }
     }
@@ -972,9 +972,9 @@ void AptAnimationTarget::RegisterReferences()
         {
             continue;
         }
-        lpCb(0, &lrTimer.mpCBFunction,
+        lpCb(0, lrTimer.mpCBFunction,
              "AptAnimationTarget::maIntervalTimers[i].pCBFunction", 0);
-        lpCb(0, &lrTimer.mpContext,
+        lpCb(0, lrTimer.mpContext,
              "AptAnimationTarget::maIntervalTimers[i].pContext", 0);
 
         const s32 liParamCount = lrTimer.mParams.mnTop;
@@ -984,7 +984,7 @@ void AptAnimationTarget::RegisterReferences()
             // mppItems[count-1-i] (it registers the local's address, not the live
             // slot's -- the param values are re-fetched fresh each pass).
             AptValue* lpParam = lrTimer.mParams.mppItems[liParamCount - liParam - 1];
-            lpCb(0, &lpParam,
+            lpCb(0, lpParam,
                  "AptAnimationTarget::maIntervalTimers[i].pParams", 0);
         }
     }
@@ -996,7 +996,7 @@ void AptAnimationTarget::RegisterReferences()
         AptValue* lpValue = lpRem[liIndex];
         if (lpValue != 0)
         {
-            lpCb(0, &lpValue, "apDelayedReleaseList[i]", 0);
+            lpCb(0, lpValue, "apDelayedReleaseList[i]", 0);
             lpRem = static_cast<AptValue**>(spDelayedReleaseList);
         }
     }
@@ -1009,14 +1009,13 @@ void AptAnimationTarget::RegisterReferences()
 //   the param values are remapped, scrub any param slot that still points at a value
 //   being replaced back to the None sentinel.
 // ---------------------------------------------------------------------------
-void* AptAnimationTarget::RemoveCIHReferences()
+void AptAnimationTarget::RemoveCIHReferences()
 {
     AptValue::ReferenceRegistrationCb lpCb = AptValue::sReferenceRegistrationCb;
-    void* lpResult = this;
 
     if (mpInputMask != 0)
     {
-        lpResult = lpCb(0, &mpInputMask, "AptAnimationTarget::mpInputMask", 1);
+        lpCb(0, mpInputMask, "AptAnimationTarget::mpInputMask", 1);
     }
 
     AptValue** lpNewInsts = static_cast<AptValue**>(spNewInsts);
@@ -1024,7 +1023,7 @@ void* AptAnimationTarget::RemoveCIHReferences()
     {
         if (lpNewInsts[liIndex] != 0)
         {
-            lpResult = lpCb(0, &lpNewInsts[liIndex], "mapNewInsts Element", 0);
+            lpCb(0, lpNewInsts[liIndex], "mapNewInsts Element", 0);
             lpNewInsts = static_cast<AptValue**>(spNewInsts);
         }
     }
@@ -1033,7 +1032,7 @@ void* AptAnimationTarget::RemoveCIHReferences()
     {
         if (mListenerSet.mppSlots[liSlot] != 0)
         {
-            lpResult = lpCb(0, &mListenerSet.mppSlots[liSlot], "mListenerSet Element", 0);
+            lpCb(0, mListenerSet.mppSlots[liSlot], "mListenerSet Element", 0);
         }
     }
 
@@ -1041,7 +1040,7 @@ void* AptAnimationTarget::RemoveCIHReferences()
     {
         if (mInputSet.mppSlots[liSlot] != 0)
         {
-            lpResult = lpCb(0, &mInputSet.mppSlots[liSlot], "inputSet Element", 0);
+            lpCb(0, mInputSet.mppSlots[liSlot], "inputSet Element", 0);
         }
     }
 
@@ -1072,7 +1071,7 @@ void* AptAnimationTarget::RemoveCIHReferences()
             if (lpParam != 0)
             {
                 AptValue* lpLocal = lpParam;
-                lpResult = lpCb(0, &lpLocal, "IntervalTimerParam", 0);
+                lpCb(0, lpLocal, "IntervalTimerParam", 0);
                 lpParam = lpLocal;
             }
             // If the cb produced a different value, the live slot is repointed to the
@@ -1087,7 +1086,6 @@ void* AptAnimationTarget::RemoveCIHReferences()
         }
     }
 
-    return lpResult;
 }
 
 // ---------------------------------------------------------------------------

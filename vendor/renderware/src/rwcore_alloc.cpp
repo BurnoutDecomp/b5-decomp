@@ -231,13 +231,19 @@ namespace rw
         return new (lpStorage) LinearResourceAllocator(lHeapResource, lrCapacity);
     }
 
+#if defined(_XBOX) && defined(_MSC_VER)
+#pragma optimize("s", on)
+#endif
     // ARTIST 0x82BBCC70 receives already-adjusted heap bases.
     LinearResourceAllocator::LinearResourceAllocator(
         const Resource& lrResource, const ResourceDescriptor& lrCapacity)
-        : m_heapResource(lrResource), m_heapCapacity(lrCapacity), m_numAllocations(0)
+        : m_heapResource(lrResource), m_heapCapacity(lrCapacity), m_currentUsage(MemoryResourceDescriptor(0, 1)),
+          m_paddingUsed(MemoryResourceDescriptor(0, 1)), m_numAllocations(0)
     {
-        // Both descriptor members default to five identity entries {0, 1}.
     }
+#if defined(_XBOX) && defined(_MSC_VER)
+#pragma optimize("", on)
+#endif
 
     // ARTIST 0x82BBCF50, with five-lane padding differences from 0x82B63FF8 and
     // descriptor accumulation from 0x8268D9F8. Align absolute cursors, validate the

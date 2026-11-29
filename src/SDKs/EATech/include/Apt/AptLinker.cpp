@@ -903,20 +903,17 @@ void AptRegisterGlobalReferences()
 // ReplaceReferences swaps into AptValue::sReferenceRegistrationCb
 // (dword_8324E4E8). Every RegisterReferences pass then routes each held slot
 // here: a slot still holding gpRefernceValue is repointed at the replacement (or
-// a sentinel) with the refcounts / zombie counts balanced. Signature matches
-// AptValue::ReferenceRegistrationCb; the return value is the slot's value (every
-// caller discards it, exactly like AptGC::sReferenceRegistrationCb).
+// a sentinel) with the refcounts / zombie counts balanced. The callback edits the registered slot in place.
 // ---------------------------------------------------------------------
-static void* ReferenceReplaceCb(const AptValue* pOwner, void* pSlot,
+static void ReferenceReplaceCb(const AptValue* pOwner, AptValue*& slot,
                                 const char* /*pDebugName*/, int nFlag)
 {
-    AptValue** const lppSlot = static_cast<AptValue**>(pSlot);
-    AptValue*  const lpOld   = *lppSlot;
+    AptValue* const lpOld = slot;
 
     // Only a slot still holding the value under replacement is touched; the
     // flag-2 registration class (the display-list-item weak form) never is.
     if (lpOld != gpRefernceValue || nFlag == 2)
-        return lpOld;
+        return;
 
     const AptVirtualFunctionTable_Indices leOldType = lpOld->getVtblIndex();
     const bool lbOldIsCIH = (leOldType == AptVFT_CharacterInstHandle
@@ -946,11 +943,11 @@ static void* ReferenceReplaceCb(const AptValue* pOwner, void* pSlot,
             {
                 if (lpOwnerFn->GetParentAnim() == lpOld)                 // v5[9] == v6
                     static_cast<AptCIH*>(lpOld)->DecZombieCount();
-                *lppSlot = gpAptEmptyCIH;                                // dword_8324D700
+                slot = gpAptEmptyCIH;                                // dword_8324D700
             }
             else
             {
-                *lppSlot = (nFlag == 1)
+                slot = (nFlag == 1)
                     ? static_cast<AptValue*>(gpAptEmptyCIH)
                     : gpUndefinedValue;                                  // off_8324D814
             }
@@ -970,18 +967,18 @@ static void* ReferenceReplaceCb(const AptValue* pOwner, void* pSlot,
                 // (console (v6[3] & 0x60000000) == 0x20000000 == CIHState 1).
                 if (lpOwnerFn->GetParentAnim() != lpOld
                     || static_cast<AptCIH*>(lpOld)->GetCIHState() == 1u)
-                    return lpOld;                                        // untouched exit
+                    return;                                        // untouched exit
 
                 static_cast<AptCIH*>(lpOld)->DecZombieCount();           // dec + reap-at-0
 
                 if (lbNewIsCIH)
                 {
-                    *lppSlot = lpNew;
+                    slot = lpNew;
                     lpNew->AddRef();                                     // vtbl[0]
                 }
                 else
                 {
-                    *lppSlot = gpAptEmptyCIH;                            // stand-in
+                    slot = gpAptEmptyCIH;                            // stand-in
                 }
             }
             else
@@ -989,13 +986,13 @@ static void* ReferenceReplaceCb(const AptValue* pOwner, void* pSlot,
                 // Plain CIH slot: flag 1 accepts only a live CIH-family value.
                 if (nFlag != 1 || lbNewIsCIH)
                 {
-                    *lppSlot = lpNew;                                    // LABEL_51
+                    slot = lpNew;                                    // LABEL_51
                     lpNew->AddRef();
                     --pnRefCount;                                        // one reference retargeted
                 }
                 else
                 {
-                    *lppSlot = gpAptEmptyCIH;
+                    slot = gpAptEmptyCIH;
                 }
             }
         }
@@ -1005,19 +1002,18 @@ static void* ReferenceReplaceCb(const AptValue* pOwner, void* pSlot,
         // Non-CIH value: straight swap (or drop to the undefined sentinel).
         if (lpNew != 0)
         {
-            *lppSlot = lpNew;
+            slot = lpNew;
             lpNew->AddRef();
         }
         else
         {
-            *lppSlot = gpUndefinedValue;                                 // LABEL_53
+            slot = gpUndefinedValue;                                 // LABEL_53
         }
     }
 
     // Every path that repointed the slot releases the old reference (LABEL_57).
-    if (*lppSlot != lpOld)
+    if (slot != lpOld)
         lpOld->Release();                                                // vtbl[1]
-    return *lppSlot;
 }
 
 // ---------------------------------------------------------------------

@@ -899,7 +899,9 @@ namespace vpu
         SLerpDetail::QueryRotation(lRelative, lAxis, lfAngle);
 
         Matrix44Affine lResult;
-        if (SLerpDetail::Greater(0.03490658476948738f, lfAngle))   // flt_82001764 (0x3D0EFA35), vcmpgtfp.
+        // ARTIST 0x82216A8C..0x82216AA4 compares the angle against a broadcast threshold.
+        const VecFloat smallAngle(0.03490658476948738f);
+        if (VecFloat(lfAngle) < smallAngle)
         {
             const Vector3 lX = lrFrom.xAxis + SLerpDetail::Scale(lrTo.xAxis - lrFrom.xAxis, lfAmount);
             const Vector3 lY = lrFrom.yAxis + SLerpDetail::Scale(lrTo.yAxis - lrFrom.yAxis, lfAmount);

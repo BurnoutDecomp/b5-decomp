@@ -171,7 +171,7 @@ void AptArray::RegisterReferences()
     mHash.RegisterReferences(this);
     for (int i = 0; i < mnLength; ++i)
         if (mpArray[i])
-            AptValue::sReferenceRegistrationCb(this, &mpArray[i], "Element", 0);
+            AptValue::sReferenceRegistrationCb(this, mpArray[i], "Element", 0);
 }
 
 #if defined(_XBOX) && defined(_MSC_VER)

@@ -133,7 +133,8 @@ namespace Jobs
             virtual bool IsDone(JobInstanceHandle) const = 0;            //30
             virtual int AddEvent(JobInstanceHandle,const Event&,Event::When) = 0; //34
             virtual Event AddBarrier(JobInstanceHandle) = 0;                    //38
-            virtual int SleepOn(JobInstanceHandle) = 0;                         //3C
+            // ARTIST 0x82BCBA80 reaches its epilogue without returning a result.
+            virtual void SleepOn(JobInstanceHandle) = 0;                        //3C
             virtual int GetAllowSleepOn(JobInstanceHandle) const = 0;           //40
             virtual void SetProfilingCallback(ProfilerCallback*);              //44
             virtual void SetProfilingContext(void*);                            //48

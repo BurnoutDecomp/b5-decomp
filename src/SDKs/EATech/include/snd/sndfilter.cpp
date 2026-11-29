@@ -1,3 +1,9 @@
+// The ARTIST XA and MicroTalk filters use the same size-oriented code
+// generation as the adjacent Snd mixer.
+#if defined(_XBOX) && defined(_MSC_VER)
+#pragma optimize("s", on)
+#endif
+
 #include "SDKs/EATech/include/snd/sndfilter.h"
 
 #include "SDKs/EATech/include/snd/CEAXABLKDecf.h"
@@ -275,16 +281,6 @@ namespace Mix
             Snd::gpfnSndFree(lpDecoder);
     }
 
-    static void FeedXa(Snd::CEAXABLKDecf* apDecoder, const u8* apSource, s32 aiCount)
-    {
-        if (apSource && apDecoder->miRemaining == 0)
-        {
-            apDecoder->miRemaining = aiCount;
-            apDecoder->miCapacity = 4 * aiCount;
-            apDecoder->mBlock.mpSource = apSource;
-        }
-    }
-
     // ARTIST 0x82B81178.
     static s32 ProcessXa(FilterState* apState, s32 aiCount, f32*, f32* apDest, s32)
     {
@@ -401,7 +397,7 @@ namespace Mix
                     break;
                 }
                 lrFilter.miCursor = 0;
-                FeedXa(lrFilter.mpDecoder, lrFilter.mpSource, lrFilter.miFrameCount);
+                lrFilter.mpDecoder->Feed(lrFilter.mpSource, 4 * lrFilter.miFrameCount, lrFilter.miFrameCount);
             }
         }
         return liProduced;
@@ -512,11 +508,11 @@ extern "C" void SFILTER_unpackxafinit(FilterState* apState, VoiceStartParams* ap
     lrFilter.mHeader.mpProcess = ProcessXa;
     lrFilter.mHeader.mpRestore = RestoreXa<XaFilter>;
     lrFilter.mpSource = apParams->mpSource;
-    lrFilter.muCursor = 0;
     lrFilter.miSampleCount = apParams->muSampleCount;
-    lrFilter.mpDecoder = NewXaDecoder();
+    lrFilter.muCursor = 0;
+    lrFilter.mpDecoder = new Snd::CEAXABLKDecf;
     apParams->mpPosition = ReadCursor<XaFilter>;  // ARTIST 0x82AD5F20
-    FeedXa(lrFilter.mpDecoder, lrFilter.mpSource, lrFilter.miSampleCount);
+    lrFilter.mpDecoder->Feed(lrFilter.mpSource, 4 * lrFilter.miSampleCount, lrFilter.miSampleCount);
 }
 
 // ARTIST 0x82B81388.
@@ -525,25 +521,25 @@ extern "C" void SFILTER_unpackxalfinit(FilterState* apState, VoiceStartParams* a
     LoopXaFilter& lrFilter = *reinterpret_cast<LoopXaFilter*>(apState);
     lrFilter.mHeader.mpProcess = ProcessLoopXa;
     lrFilter.mHeader.mpRestore = RestoreXa<LoopXaFilter>;
-    lrFilter.muCursor = 0;
     lrFilter.mpLoopSource = apParams->mpLoopSource;
+    lrFilter.muCursor = 0;
     lrFilter.miDecodeMode = apParams->miDecodeMode;
     lrFilter.miLoopStart = apParams->muLoopStart;
     lrFilter.miLoopEnd = apParams->muLoopEnd;
-    lrFilter.mpDecoder = NewXaDecoder();
+    lrFilter.mpDecoder = new Snd::CEAXABLKDecf;
     apParams->mpPosition = ReadCursor<LoopXaFilter>;
-    if (lrFilter.miDecodeMode > 1)
+    if (lrFilter.miDecodeMode <= 1)
     {
-        FeedXa(lrFilter.mpDecoder, apParams->mpSource, lrFilter.miLoopStart);
+        lrFilter.mpFallbackSource = apParams->mpSource;
+        lrFilter.muFallbackSampleCount = apParams->muSampleCount;
+        lrFilter.mauFallbackCursor[0] = 0;
+        lrFilter.mauFallbackCursor[1] = 0;
+        lrFilter.muFallbackLoopStart = apParams->muLoopStart;
+        lrFilter.muFallbackLoopEnd = apParams->muLoopEnd;
     }
     else
     {
-        lrFilter.mpFallbackSource = apParams->mpSource;
-        lrFilter.mauFallbackCursor[0] = 0;
-        lrFilter.mauFallbackCursor[1] = 0;
-        lrFilter.muFallbackSampleCount = apParams->muSampleCount;
-        lrFilter.muFallbackLoopStart = apParams->muLoopStart;
-        lrFilter.muFallbackLoopEnd = apParams->muLoopEnd;
+        lrFilter.mpDecoder->Feed(apParams->mpSource, 4 * lrFilter.miLoopStart, lrFilter.miLoopStart);
     }
 }
 
@@ -573,7 +569,7 @@ extern "C" void SFILTER_unpackxapfinit(FilterState* apState, VoiceStartParams* a
     lrFilter.miCursor = 0;
     lrFilter.miDecoded = 0;
     lrFilter.miFrameCount = apParams->muSampleCount;
-    lrFilter.mpDecoder = NewXaDecoder();
+    lrFilter.mpDecoder = new Snd::CEAXABLKDecf;
 }
 
 // ARTIST 0x82B858C0.

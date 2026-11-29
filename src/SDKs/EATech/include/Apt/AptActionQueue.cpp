@@ -217,16 +217,16 @@ void AptActionQueueC::RegisterReferences()
         if (lpSlot->mnType == AptAnimationPoolData::E_ACTION_TYPE_ACTION)
         {
             AptValue::sReferenceRegistrationCb(
-                0, &lpSlot->action.mpCIH,
+                0, reinterpret_cast<AptValue*&>(lpSlot->action.mpCIH),
                 "AptAnimationPoolData::action.pCIH", 1);
         }
         else if (lpSlot->mnType == AptAnimationPoolData::E_ACTION_TYPE_FUNCTION)
         {
             AptValue::sReferenceRegistrationCb(
-                0, &lpSlot->function.mpContext,
+                0, reinterpret_cast<AptValue*&>(lpSlot->function.mpContext),
                 "AptAnimationPoolData::function.pContext", 1);
             AptValue::sReferenceRegistrationCb(
-                0, &lpSlot->function.mpFuncDef,
+                0, lpSlot->function.mpFuncDef,
                 "AptAnimationPoolData::function.pFuncDef", 0);
         }
     }

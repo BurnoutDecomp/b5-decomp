@@ -46,19 +46,14 @@ extern const unsigned char*    gpAptSavedInputStream;   // non-null while saved 
 // declared here by name rather than dragging in the whole linker header.
 void AptRegisterGlobalReferences();
 
-// ---------------------------------------------------------------------------
-// sReferenceRegistrationCb @0x82AD9C80 -- mark-walk callback.
-// ---------------------------------------------------------------------------
-void* AptGC::sReferenceRegistrationCb(const AptValue* /*pOwner*/, void* pSlot,
-                                      const char* /*pDebugName*/, int /*bFlag*/)
+// ARTIST 0x82AD9C80. Mark a referenced value and visit its held slots.
+void AptGC::sReferenceRegistrationCb(const AptValue*, AptValue*& value, const char*, int32_t)
 {
-    AptValue* pValue = *static_cast<AptValue**>(pSlot);
-    if (!pValue->getGCMark())
+    if (!value->getGCMark())
     {
-        pValue->setGCMark(true);
-        pValue->RegisterReferences();   // recurse: visit the value's own held refs
+        value->setGCMark(true);
+        value->RegisterReferences();
     }
-    return pValue;
 }
 
 // ARTIST 0x82AE4A40. Drain the deferred list, detach references, then delete

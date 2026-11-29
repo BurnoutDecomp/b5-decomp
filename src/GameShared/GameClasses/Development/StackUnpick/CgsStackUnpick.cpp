@@ -7,17 +7,23 @@
 
 namespace CgsDev
 {
-    namespace
+    // DecFIGS CgsStackUnpick.cpp:206 and :231 name the base's clear/count methods.
+    // ARTIST 0x82819118 inlines both across native capture and rebasing.
+    void StackUnpickBase::Clear()
     {
-        void ClearStack(StackUnpickBase& lrStack)
+        miNumStackAddresses = 0;
+        for (s32 liIndex = 0; liIndex < KI_MAX_STACK_ADDRESSES; ++liIndex)
         {
-            lrStack.miNumStackAddresses = 0;
-            for (s32 liIndex = 0; liIndex < StackUnpickBase::KI_MAX_STACK_ADDRESSES; ++liIndex)
-            {
-                lrStack.maAdjustedStack[liIndex] = 0;
-                lrStack.maStack[liIndex] = 0;
-            }
+            maAdjustedStack[liIndex] = 0;
+            maStack[liIndex] = 0;
         }
+    }
+
+    void StackUnpickBase::CalcStackSize()
+    {
+        miNumStackAddresses = 0;
+        while (miNumStackAddresses < KI_MAX_STACK_ADDRESSES && maStack[miNumStackAddresses])
+            ++miNumStackAddresses;
     }
 
     uintptr_t StackUnpickBase::GetStackAddress(s32 liIndex) const
@@ -49,26 +55,25 @@ namespace CgsDev
         }
     }
 
+    // ARTIST 0x828191CC loads the initialized map base at 0x82F31FEC.
+    uintptr_t guCallstackMapBase = 0x00400000u;
+
     // ARTIST82819118: actual XDK capture, count, rebasing and first-frame removal.
     // The original returns true even when capture/rebasing clears the stack.
     bool StackUnpickX360::Prepare()
     {
-        ClearStack(*this);
+        Clear();
         const HRESULT lResult = DmCaptureStackBackTrace(KI_MAX_STACK_ADDRESSES,
             reinterpret_cast<PVOID*>(maStack));
-        miNumStackAddresses = 0;
         if (FAILED(lResult))
         {
-            ClearStack(*this);
+            Clear();
             return true;
         }
-        while (miNumStackAddresses < KI_MAX_STACK_ADDRESSES && maStack[miNumStackAddresses])
-            ++miNumStackAddresses;
-        // ARTIST data82F31FEC is00400000; the calibrated reference scan finds
-        // only this reader, while explicit map-file rebasing supplies its own base.
-        if (!ComputeAdjustedStack(0x00400000u))
+        CalcStackSize();
+        if (!ComputeAdjustedStack(guCallstackMapBase))
         {
-            ClearStack(*this);
+            Clear();
             return true;
         }
         RemoveFirstItemInStack();
@@ -79,12 +84,15 @@ namespace CgsDev
     // replace the walk with a host module handle or synthesize stack addresses.
     bool StackUnpickX360::ComputeAdjustedStack(uintptr_t luBaseAddress)
     {
+        // ARTIST initializes the module cursor and fallback base before copying the stack.
+        PDM_WALK_MODULES lpWalk = 0;
+        uintptr_t luModuleBase = 0x82000000u;
         std::memcpy(maAdjustedStack, maStack, sizeof(maStack));
         DM_XBE lXbe;
         std::memset(&lXbe, 0, sizeof(lXbe));
         if (FAILED(DmGetXbeInfo(0, &lXbe)))
         {
-            ClearStack(*this);
+            Clear();
             return true;
         }
         const char* lpcName = std::strrchr(lXbe.LaunchPath, '\\');
@@ -92,9 +100,7 @@ namespace CgsDev
             lpcName = lXbe.LaunchPath;
         if (*lpcName == '\\')
             ++lpcName;
-        PDM_WALK_MODULES lpWalk = 0;
         DMN_MODLOAD lModule;
-        uintptr_t luModuleBase = 0x82000000u;
         HRESULT lResult = DmWalkLoadedModules(&lpWalk, &lModule);
         while (lResult == XBDM_NOERR)
         {

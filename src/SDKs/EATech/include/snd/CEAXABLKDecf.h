@@ -2,6 +2,7 @@
 #define SDKS_EATECH_SND_CEAXABLKDECF_H
 
 #include "types.hpp"
+#include "SDKs/EATech/include/snd/sndmix.h"
 
 // ============================================================================
 // SDKs/EATech/include/snd/CEAXABLKDecf.h
@@ -41,6 +42,29 @@ namespace Snd
     class CEAXABLKDecf
     {
     public:
+        static void* operator new(size_t auSize)
+        {
+            return gpfnSndAlloc(auSize);
+        }
+
+        CEAXABLKDecf()
+        {
+            miCapacity = 0;
+            miRemaining = 0;
+            miBufferedCount = 0;
+            mBlock.mfHist0 = 0.0f;
+            mBlock.mfHist1 = 0.0f;
+        }
+
+        void Feed(const u8* apSource, s32 aiCapacity, s32 aiCount)
+        {
+            if (!apSource || miRemaining != 0)
+                return;
+            miRemaining = aiCount;
+            miCapacity = aiCapacity;
+            mBlock.mpSource = apSource;
+        }
+
         s32 Decode(f32* const* appDest, s32 aiCount);
 
         u8 mauUnknown00[4];

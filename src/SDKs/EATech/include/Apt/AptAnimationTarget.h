@@ -255,7 +255,7 @@ struct AptAnimationTarget
     // RemoveCIHReferences @0x82ADEEA0 -- the ReplaceReferences callback: re-register
     // (remap) every held AptValue* and scrub the interval-timer param slots that
     // point at the value being replaced.
-    void* RemoveCIHReferences();
+    void RemoveCIHReferences();
 
     // PreDestroy @0x82AFE420 -- shutdown teardown: release every armed interval
     // timer's callback/context values + drain their param stacks, release every

@@ -125,8 +125,26 @@ struct Resource : public BaseResources<KU_RESOURCE_LANE_COUNT> {
 };
 RW_SIZE_ASSERT(rw::Resource, 40);
 
+// DecFIGS baseresource.h:296 and Xenon ARTIST 0x82BBCC70.
+template <uint32_t Lane>
+struct BaseResourceDescriptorType : BaseResourceDescriptor
+{
+    BaseResourceDescriptorType(uint32_t luSize, uint32_t luAlignment)
+        : BaseResourceDescriptor(luSize, luAlignment)
+    {
+    }
+};
+
+typedef BaseResourceDescriptorType<0> MemoryResourceDescriptor;
+
 struct ResourceDescriptor : public BaseResourceDescriptors<KU_RESOURCE_LANE_COUNT> {
     ResourceDescriptor() {}
+
+    // DecFIGS resourcetarget.h:95 initializes the memory lane from this typed descriptor.
+    explicit ResourceDescriptor(const MemoryResourceDescriptor& lrMemoryDescriptor)
+    {
+        m_baseResourceDescriptors[0] = lrMemoryDescriptor;
+    }
 
     // DecFIGS resourcetarget.h:105 and ARTIST 0x8266ABD8 / 0x8266AC50.
     ResourceDescriptor(uint32_t luSize, uint32_t luAlignment)

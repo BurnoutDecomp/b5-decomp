@@ -433,15 +433,9 @@ public:
     // AptResolveSpecialName special-name dispatch) in AptValue/AptValueFindChild.cpp.
     AptValue* findChild(const EAStringC* pName, AptValue* pTarget);
 
-    // ---- GC mark callback ------------------------------------------------
-    // The Apt garbage collector installs a reference-registration callback the GC
-    // value types invoke from RegisterReferences (once per held AptValue ref:
-    // cb(owner, &slot, debugName, 0)). The callback body is AptGC::
-    // sReferenceRegistrationCb (AptGC.cpp @0x82AD9C80). FLAG (parked): its
-    // installer -- the partial-GC mark/sweep tier (XB1 sub_140832E70) -- is
-    // un-homed, so the slot stays null and the mark walk is inert until it lands.
-    typedef void* (*ReferenceRegistrationCb)(const AptValue* pOwner, void* pSlot,
-                                             const char* pDebugName, int);
+    // The mark and replacement walks visit the same mutable reference slot.
+    typedef void (*ReferenceRegistrationCb)(const AptValue* pOwner, AptValue*& value,
+                                            const char* pDebugName, int32_t bFlag);
     static ReferenceRegistrationCb sReferenceRegistrationCb;
 
     // ---- GC-required pure virtuals -------------

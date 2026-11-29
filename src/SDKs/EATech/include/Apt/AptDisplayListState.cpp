@@ -172,7 +172,7 @@ void AptDisplayListState::RegisterReferences(const AptValue* pOwner) const
     if (!AptValue::sReferenceRegistrationCb)
         return;
     for (AptCIH* p = mpFirst; p; p = p->GetDisplayListNext())
-        AptValue::sReferenceRegistrationCb(pOwner, &p, "AptDisplayListState::DisplayListItem", 2);
+        AptValue::sReferenceRegistrationCb(pOwner, reinterpret_cast<AptValue*&>(p), "AptDisplayListState::DisplayListItem", 2);
 }
 
 // The global current-update tick (X360 dword_8324E520), defined in AptGlobals.cpp

@@ -148,7 +148,7 @@ void AptPrototype::RegisterReferences()
 {
     mHash.RegisterReferences(this);
     if (mpSuperConstructor)
-        AptValue::sReferenceRegistrationCb(this, &mpSuperConstructor, "SuperConstructor", 0);
+        AptValue::sReferenceRegistrationCb(this, mpSuperConstructor, "SuperConstructor", 0);
 }
 
 // ---------------------------------------------------------------------------

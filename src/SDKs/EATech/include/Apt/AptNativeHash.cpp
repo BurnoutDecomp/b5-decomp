@@ -477,16 +477,16 @@ void AptNativeHash::UpdateObjectMethods(const AptValue* pContext,
 void AptNativeHash::RegisterReferences(const AptValue* pOwner)
 {
     if (mp__Proto__)
-        AptValue::sReferenceRegistrationCb(pOwner, &mp__Proto__, StringPool::saConstant[0].GetBuffer(), 0);
+        AptValue::sReferenceRegistrationCb(pOwner, mp__Proto__, StringPool::saConstant[0].GetBuffer(), 0);
     if (mpPrototype)
-        AptValue::sReferenceRegistrationCb(pOwner, &mpPrototype, StringPool::saConstant[StringPool::KU_NAME_PROTOTYPE].GetBuffer(), 0);
+        AptValue::sReferenceRegistrationCb(pOwner, mpPrototype, StringPool::saConstant[StringPool::KU_NAME_PROTOTYPE].GetBuffer(), 0);
 
     if (!mpTable)
         return;
     for (int i = 0; i < mnCapacity; ++i)
     {
         if (mpTable[i].mpValue)
-            AptValue::sReferenceRegistrationCb(pOwner, &mpTable[i].mpValue, mpTable[i].mKey.GetBuffer(), 0);
+            AptValue::sReferenceRegistrationCb(pOwner, mpTable[i].mpValue, mpTable[i].mKey.GetBuffer(), 0);
     }
 }
 

@@ -20,6 +20,9 @@ namespace CgsDev
         // X360 captures 25 frames (DmCaptureStackBackTrace(25, ...)).
         static const s32 KI_MAX_STACK_ADDRESSES = 25;
 
+        void Clear();
+        void CalcStackSize();
+
         s32       GetNumStackAddresses() const { return miNumStackAddresses; }
 
         // 0x82819080 - the adjusted (map-space) address of frame liIndex, or 0 if out of range.

@@ -32,12 +32,9 @@
 class AptGC
 {
 public:
-    // sReferenceRegistrationCb @0x82AD9C80 -- the GC mark-walk callback. Reads the
-    // AptValue* in pSlot and, if unmarked, marks it and recurses through its
-    // RegisterReferences(). Only pSlot is used (the X360 asm ignores pOwner /
-    // pDebugName / bFlag). Returns the slot's value (every caller discards it).
-    static void* sReferenceRegistrationCb(const AptValue* pOwner, void* pSlot,
-                                          const char* pDebugName, int bFlag);
+    // ARTIST 0x82AD9C80. Mark the value held by a reference slot.
+    static void sReferenceRegistrationCb(const AptValue* pOwner, AptValue*& value,
+                                         const char* pDebugName, int32_t bFlag);
 
     // CleanAll @0x82AE4A40 -- the full Apt value-pool teardown (see the header).
     static void CleanAll();

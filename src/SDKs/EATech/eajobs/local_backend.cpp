@@ -539,57 +539,40 @@ namespace LocalBackend
     // `(*(*this + 48))(this)` in the asm is THIS object's vtable +0x30 == IsDone.
     int LocalBackend::GetAllowSleepOn(JobInstanceHandle hInstance) const
     {
-        const u64 uSubmissionId = hInstance.mSubmissionId;
-        u32 luIndex = hInstance.mIndex;
-
-        // Already complete -> not sleepable (asm: bctrl through vtable +0x30).
-        if (IsDone(hInstance))
-            return 0;
-
-        u64 luEntry = mpPriorityQueue[luIndex];
-        JobInstance* lpInstance =
-            (uSubmissionId == (luEntry & 0x7FFFFFFFFFFFull))
-                ? &mpJobInstances[luIndex]
-                : 0;
-        if (!lpInstance)
-            return 0;
-
-        // The JobInstance mAllowSleepOn byte at +0x29 (mParameters+0x25). Read by name
-        // through mParameters to honour the no-raw-offset rule.
-        return lpInstance->mParameters.mAllowSleepOn;
+        if (!IsDone(hInstance))
+        {
+            const u64 uSubmissionId = hInstance.mSubmissionId;
+            const u16 uIndex = hInstance.mIndex;
+            const u64 uEntry = mpPriorityQueue[uIndex];
+            const JobInstance* pInstance =
+                (uSubmissionId == (uEntry & 0x7FFFFFFFFFFFull)) ? &mpJobInstances[uIndex] : 0;
+            if (pInstance)
+                return pInstance->mParameters.GetAllowSleepOn();
+        }
+        return 0;
     }
 
     // @ 0x82BCBA80 (vtable +0x3C) -- SleepOn.
-    int LocalBackend::SleepOn(JobInstanceHandle hInstance)
+    void LocalBackend::SleepOn(JobInstanceHandle hInstance)
     {
-        int liResult = IsDone(hInstance);
-        if (liResult)
-            return liResult;
-
-        const u64 uSubmissionId = hInstance.mSubmissionId;
-        u32 luIndex = hInstance.mIndex;
-        u64 luEntry = mpPriorityQueue[luIndex];
-        JobInstance* lpInstance =
-            (uSubmissionId == (luEntry & 0x7FFFFFFFFFFFull))
-                ? &mpJobInstances[luIndex]
-                : 0;
-        if (!lpInstance)
-            return liResult;
-
-        // Take a live-reference on the slot while we wait on it.
-        bool lbRef = lpInstance->RefCount()->Increment();
-        if (lbRef)
+        if (!IsDone(hInstance))
         {
-            // Re-check completion; only block if still pending.
-            liResult = IsDone(hInstance);
-            if (!liResult)
+            const u64 uSubmissionId = hInstance.mSubmissionId;
+            const u16 uIndex = hInstance.mIndex;
+            const u64 uEntry = mpPriorityQueue[uIndex];
+            JobInstance* pInstance =
+                (uSubmissionId == (uEntry & 0x7FFFFFFFFFFFull)) ? &mpJobInstances[uIndex] : 0;
+            if (pInstance)
             {
-                lpInstance->SleepOn();
-                liResult = 0;
+                Detail::ReferenceCount* pReferenceCount = pInstance->RefCount();
+                // ARTIST 0x82BCBAF4..0x82BCBB38 holds the reference through the wait.
+                const bool acquired = pReferenceCount->Increment();
+                if (acquired && !IsDone(hInstance))
+                    pInstance->SleepOn();
+                if (acquired)
+                    pReferenceCount->Decrement();
             }
-            lpInstance->RefCount()->Decrement();
         }
-        return liResult;
     }
 
     // @ 0x82BCC490 (vtable +0x50) -- RunSingleJob / RunSingleJob.

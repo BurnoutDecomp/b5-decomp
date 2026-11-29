@@ -149,7 +149,7 @@ void AptCIH::RegisterReferences()
         pCharProps = mpCharacterInst->mpProperties;
 
     if (mpDisplayListParent)
-        AptValue::sReferenceRegistrationCb(this, &mpDisplayListParent, "Parent", 1);
+        AptValue::sReferenceRegistrationCb(this, reinterpret_cast<AptValue*&>(mpDisplayListParent), "Parent", 1);
     if (pCharProps)
         pCharProps->RegisterReferences(this);
 
