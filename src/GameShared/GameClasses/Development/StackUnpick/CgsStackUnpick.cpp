@@ -29,7 +29,9 @@ namespace CgsDev
                 CGS_ASSERT_LOCATION("..\\..\\..\\GameShared\\GameClasses\\Development/StackUnpick/CgsStackUnpick.cpp", 74));
             CgsDev::Assert::EndAssert();
         }
-        return liIndex < miNumStackAddresses ? maAdjustedStack[liIndex] : 0;
+        if (liIndex >= miNumStackAddresses)
+            return 0;
+        return maAdjustedStack[liIndex];
     }
 
     void StackUnpickBase::RemoveFirstItemInStack()
@@ -49,7 +51,7 @@ namespace CgsDev
 
     // ARTIST82819118: actual XDK capture, count, rebasing and first-frame removal.
     // The original returns true even when capture/rebasing clears the stack.
-    bool StackUnpick::Prepare()
+    bool StackUnpickX360::Prepare()
     {
         ClearStack(*this);
         const HRESULT lResult = DmCaptureStackBackTrace(KI_MAX_STACK_ADDRESSES,
@@ -75,7 +77,7 @@ namespace CgsDev
 
     // ARTIST828173D8: use the native executable path and module walk. Do not
     // replace the walk with a host module handle or synthesize stack addresses.
-    bool StackUnpick::ComputeAdjustedStack(uintptr_t luBaseAddress)
+    bool StackUnpickX360::ComputeAdjustedStack(uintptr_t luBaseAddress)
     {
         std::memcpy(maAdjustedStack, maStack, sizeof(maStack));
         DM_XBE lXbe;

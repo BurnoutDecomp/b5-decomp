@@ -332,7 +332,7 @@ namespace Allocator
         unsigned int GetChunkSizeFromDataSize(unsigned int nDataSize);
         unsigned int GetChunkSizeFromDataSizeChecked(unsigned int nDataSize);
         unsigned int GetMMapChunkSizeFromDataSize(unsigned int nDataSize);
-        Chunk* GetMMapChunkFromMMapListChunk(const Chunk* pMMapListChunk);
+        static Chunk* GetMMapChunk(const Chunk* pMMapListChunk);
         int    GetChunkIsInternal(const Chunk* pChunk);
         void   SetChunkIsInternal(Chunk* pChunk);
         void   ClearChunkIsInternal(Chunk* pChunk);

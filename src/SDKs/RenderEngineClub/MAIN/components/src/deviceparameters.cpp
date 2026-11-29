@@ -19,25 +19,25 @@ namespace renderengine
         lrPresent.EnableAutoDepthStencil = FALSE;
         lrPresent.BackBufferWidth = lrParameters.backBufferWidth;
         lrPresent.BackBufferHeight = lrParameters.backBufferHeight;
-        lrPresent.BackBufferCount = 1;
         lrPresent.BackBufferFormat = static_cast<D3DFORMAT>(lrParameters.backBufferFormat);
+        lrPresent.BackBufferCount = 1;
         lrPresent.AutoDepthStencilFormat = static_cast<D3DFORMAT>(lrParameters.depthStencilFormat);
         lrPresent.MultiSampleType = lrParameters.multiSampleType;
         lrPresent.FullScreen_RefreshRateInHz = lrParameters.refreshRate;
         lrPresent.Flags = lrParameters.flags;
+        const u32 intervals = lrParameters.numVsyncs;
         lrPresent.DisableAutoBackBuffer = TRUE;
         lrPresent.DisableAutoFrontBuffer = TRUE;
-        lrPresent.PresentationInterval = lrParameters.numVsyncs;
+        lrPresent.PresentationInterval = intervals;
         lrPresent.FrontBufferFormat = static_cast<D3DFORMAT>(lrParameters.frontBufferFormat);
-        lrPresent.RingBufferParameters.Flags = 0;
         lrPresent.FrontBufferColorSpace = lrParameters.frontBufferColorSpace;
-        lrPresent.RingBufferParameters.pPrimary = 0;
+        lrPresent.RingBufferParameters.Flags = 0;
         lrPresent.RingBufferParameters.PrimarySize = lrParameters.primaryRingBufferSize;
-        lrPresent.RingBufferParameters.pSecondary = 0;
+        lrPresent.RingBufferParameters.pPrimary = 0;
         lrPresent.RingBufferParameters.SecondarySize = lrParameters.secondaryRingBufferSize;
+        lrPresent.RingBufferParameters.pSecondary = 0;
         lrPresent.RingBufferParameters.SegmentCount = lrParameters.ringBufferSegmentCount;
-        memcpy(&lrPresent.VideoScalerParameters, &lrParameters.videoScalerParameters,
-            sizeof(lrPresent.VideoScalerParameters));
+        lrPresent.VideoScalerParameters = lrParameters.videoScalerParameters;
     }
 
     // ARTIST82B616B0: XDK formats accepted for each native surface.
@@ -94,6 +94,8 @@ namespace renderengine
 
     // ARTIST 82B61540..82B616A8. Unknown modes deliberately preserve the
     // previous dimensions/refresh, and the bool's three padding bytes survive.
+    // ARTIST clears XVIDEO_MODE inline before XGetVideoMode.
+#pragma intrinsic(memset)
     void Device::Parameters::Initialize(u32 videoMode)
     {
         backBufferFormat = static_cast<PixelFormat>(D3DFMT_A8R8G8B8);
@@ -114,37 +116,50 @@ namespace renderengine
         {
         case 0:
         case 2:
-            backBufferWidth = frontBufferWidth = 640;
-            backBufferHeight = frontBufferHeight = 480;
+            backBufferWidth = 640;
+            backBufferHeight = 480;
+            frontBufferWidth = backBufferWidth;
+            frontBufferHeight = backBufferHeight;
             refreshRate = 60;
             break;
         case 1:
-            backBufferWidth = frontBufferWidth = 640;
-            backBufferHeight = frontBufferHeight = 576;
+            backBufferWidth = 640;
+            backBufferHeight = 576;
+            frontBufferWidth = backBufferWidth;
+            frontBufferHeight = backBufferHeight;
             refreshRate = 50;
             break;
         case 3:
-            backBufferWidth = frontBufferWidth = 720;
-            backBufferHeight = frontBufferHeight = 480;
+            backBufferWidth = 720;
+            backBufferHeight = 480;
+            frontBufferWidth = backBufferWidth;
+            frontBufferHeight = backBufferHeight;
             refreshRate = 60;
             break;
         case 4:
-            backBufferWidth = frontBufferWidth = 1280;
-            backBufferHeight = frontBufferHeight = 720;
+            backBufferWidth = 1280;
+            backBufferHeight = 720;
+            frontBufferWidth = backBufferWidth;
+            frontBufferHeight = backBufferHeight;
             refreshRate = 60;
             break;
         case 5:
-            backBufferWidth = frontBufferWidth = 1920;
-            backBufferHeight = frontBufferHeight = 1080;
+            backBufferWidth = 1920;
+            backBufferHeight = 1080;
+            frontBufferWidth = backBufferWidth;
+            frontBufferHeight = backBufferHeight;
             refreshRate = 60;
             break;
         case 6:
             {
                 XVIDEO_MODE lVideoMode;
+                memset(&lVideoMode, 0, sizeof(lVideoMode));
                 CGS_STATIC_ASSERT((sizeof(XVIDEO_MODE) == 48), "ARTIST native video mode");
                 XGetVideoMode(&lVideoMode);
-                backBufferWidth = frontBufferWidth = lVideoMode.dwDisplayWidth;
-                backBufferHeight = frontBufferHeight = lVideoMode.dwDisplayHeight;
+                backBufferWidth = lVideoMode.dwDisplayWidth;
+                backBufferHeight = lVideoMode.dwDisplayHeight;
+                frontBufferWidth = backBufferWidth;
+                frontBufferHeight = backBufferHeight;
                 refreshRate = 60;
             }
             break;

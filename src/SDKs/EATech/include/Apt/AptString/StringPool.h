@@ -85,7 +85,7 @@ public:
     // RemoveFromPool @0x82AD8C98 -- drop one GC-root reference to a pooled AptString;
     // permanently-pinned (root == MAX_GCROOT) values are untouched, and when the last
     // root goes away the node is unlinked from its bucket chain and Release()'d.
-    static AptString* RemoveFromPool(AptString* pValue);
+    static void RemoveFromPool(AptString* pValue);
 
     // ClearTemporaryPool @0x82AD8E20 -- release every temporary string node back
     // to its pool (the GC teardown's final step).
@@ -111,5 +111,7 @@ private:
     friend class AptString;
     static EA::Thread::AtomicUint32 sTemporaryLock;
     static AptString* spFirstFree;
+    static AptString** spPool;
+    static int32_t spPoolSize;
 
 };

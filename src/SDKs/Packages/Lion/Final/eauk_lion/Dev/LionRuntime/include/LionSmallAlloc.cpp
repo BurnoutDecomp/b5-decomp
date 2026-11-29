@@ -76,12 +76,11 @@ void DeInit()
 
 sLSAPage* PageCreate(u32 aPageSize)
 {
-    EA::TagValuePair lName(KU_TAG_NAME, static_cast<const void*>(KPC_SMALLALLOC_PAGE));
-    EA::TagValuePair lFile(KU_TAG_FILE, static_cast<const void*>(KPC_SMALLALLOC_FILE));
-    EA::TagValuePair lLine(KU_TAG_LINE, static_cast<s32>(417));
-
     sLSAPage* lpPage = static_cast<sLSAPage*>(
-        mpAllocator->Alloc(aPageSize, lLine + lFile + lName));
+        mpAllocator->Alloc(aPageSize,
+        EA::TagValuePair(KU_TAG_NAME, static_cast<const void*>(KPC_SMALLALLOC_PAGE)) +
+        EA::TagValuePair(KU_TAG_FILE, static_cast<const void*>(KPC_SMALLALLOC_FILE)) +
+        EA::TagValuePair(KU_TAG_LINE, static_cast<s32>(417))));
     if (!lpPage)
     {
         return lpPage;

@@ -27,8 +27,18 @@
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/ParticleWaveForm.h"
 
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionSerialiser.h"
+#include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionParticleParser.h"
+#include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionTokeniser.h"
 
 #include <cmath>
+
+// DecFIGS ParticleWaveForm.cpp:355. ARTIST 0x8290CA08..0x8290CA24
+// inlines the flag and optional-record tests before twiddling the waveform.
+void cParticleWaveForm::Delocate(u32 auEndianTwiddleFlag)
+{
+    if (auEndianTwiddleFlag && this != 0)
+        gLionParticleParserWaveTokenTable.EndianTwiddle(this);
+}
 
 void cParticleWaveForm::GetSerialiseSize(cLionSerialiser& arSer) const
 {

@@ -189,19 +189,31 @@ namespace rw
 
     // ARTIST 0x82BBCD90 reserves the 0x94-byte placement object in lane zero.
     // Alignment zero/one preserves that size; other alignments round it upward.
+    // ARTIST uses size optimization for the descriptor builders: a 40-byte
+    // memcpy and a compact loop to initialize the five lanes.
+#if defined(_XBOX) && defined(_MSC_VER)
+#pragma optimize("s", on)
+#endif
     ResourceDescriptor LinearResourceAllocator::GetResourceDescriptor(const ResourceDescriptor& lrCapacity)
     {
         ResourceDescriptor lRequired(lrCapacity);
         const uint32_t luAlignment = lrCapacity.m_baseResourceDescriptors[0].m_alignment;
-        const uint32_t luAlignmentMask = luAlignment - 1u;
-        const uint32_t luReserve = luAlignment > 1u
-            ? (sizeof(LinearResourceAllocator) + luAlignmentMask) & ~luAlignmentMask
-            : sizeof(LinearResourceAllocator);
+        uint32_t luReserve;
+        if (luAlignment <= 1u)
+            luReserve = sizeof(LinearResourceAllocator);
+        else
+        {
+            const uint32_t luAlignmentMask = luAlignment - 1u;
+            luReserve = (sizeof(LinearResourceAllocator) + luAlignmentMask) & ~luAlignmentMask;
+        }
         const ResourceDescriptor lStorage(luReserve, luAlignment);
         lRequired += lStorage;
         return lRequired;
     }
 
+#if defined(_XBOX) && defined(_MSC_VER)
+#pragma optimize("", on)
+#endif
     // ARTIST 0x82BBCE30 adjusts only lane zero; r5 retains the original capacity.
     LinearResourceAllocator* LinearResourceAllocator::Initialize(
         const Resource& lrResource, const ResourceDescriptor& lrCapacity)
@@ -338,18 +350,24 @@ namespace core
     {
     }
 
-    // ARTIST 0x82BC0E28. Add the aligned allocator-object reserve to lane zero.
+    // ARTIST 0x82BC0E28 uses the same size optimization for the general reserve.
+#if defined(_XBOX) && defined(_MSC_VER)
+#pragma optimize("s", on)
+#endif
     ::rw::ResourceDescriptor GeneralResourceAllocator::GetResourceDescriptor(const ::rw::ResourceDescriptor& lrCapacity)
     {
         ::rw::ResourceDescriptor lRequired(lrCapacity);
-        ::rw::ResourceDescriptor lOverhead;
         const uint32_t luAlignment = lrCapacity.m_baseResourceDescriptors[0].m_alignment;
-        const uint32_t luReserve = (sizeof(GeneralResourceAllocator) + luAlignment - 1u) & ~(luAlignment - 1u);
-        lOverhead.m_baseResourceDescriptors[0] = ::rw::BaseResourceDescriptor(luReserve, luAlignment);
+        const uint32_t luAlignmentMask = luAlignment - 1u;
+        const uint32_t luReserve = (sizeof(GeneralResourceAllocator) + luAlignmentMask) & ~luAlignmentMask;
+        const ::rw::ResourceDescriptor lOverhead(luReserve, luAlignment);
         lRequired += lOverhead;
         return lRequired;
     }
 
+#if defined(_XBOX) && defined(_MSC_VER)
+#pragma optimize("", on)
+#endif
     // ARTIST 0x82BC0E00 has no receiver: resource lane zero is the placement address.
     GeneralResourceAllocator* GeneralResourceAllocator::Initialize(
         const Resource& lrResource, const ResourceDescriptor& lrCapacity)

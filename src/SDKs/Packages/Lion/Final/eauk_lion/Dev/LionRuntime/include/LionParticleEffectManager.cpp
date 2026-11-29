@@ -28,8 +28,9 @@ namespace
 {
 // The X360 build tags the behaviour allocation with a (line, file, name) TagValuePair
 // chain -- LINE(6)->FILE(5)->NAME(1), head = LINE, matching the sibling pool managers.
-// The file hint is __FILE__ (ARTIST: "d:\p4\b5_main\burnout\main\code\sdks\packages\lion\final\eauk_lion\dev\lionruntime\include/LionParticleEffectManager.cpp",
-// Lion_Unity's include form).
+// ARTIST 0x829088B8 / 0x829088C8 references the original file tag.
+const char* const KPC_BEHAVIOUR_ALLOC_FILE =
+    "d:\\p4\\b5_main\\burnout\\main\\code\\sdks\\packages\\lion\\final\\eauk_lion\\dev\\lionruntime\\include/LionParticleEffectManager.cpp";
 const char* const KPC_TAG_NAME_BEHAVIOUR = "Lion::ParticleEffect::cParticleBehaviour::";
 
 // Source line the X360 build stamps onto the behaviour allocation (tag-6 value 0x170).
@@ -45,11 +46,11 @@ const u32 KU_DESC_FLAG_SKIP_AUTO_EMITTER = 0x8000;
 // cLionParticleEffectManager::CreateBehaviour @ 0x829088A8
 cParticleBehaviour* cLionParticleEffectManager::CreateBehaviour()
 {
-    EA::TagValuePair lLine(KU_TAG_LINE, KI_LINE_BEHAVIOUR);
-    EA::TagValuePair lFile(KU_TAG_FILE, static_cast<const void*>(__FILE__));
-    EA::TagValuePair lName(KU_TAG_NAME, static_cast<const void*>(KPC_TAG_NAME_BEHAVIOUR));
     return static_cast<cParticleBehaviour*>(
-        mpAllocator->Alloc(sizeof(cParticleBehaviour), lLine + lFile + lName));
+        mpAllocator->Alloc(sizeof(cParticleBehaviour),
+        EA::TagValuePair(KU_TAG_NAME, static_cast<const void*>(KPC_TAG_NAME_BEHAVIOUR)) +
+        EA::TagValuePair(KU_TAG_FILE, static_cast<const void*>(KPC_BEHAVIOUR_ALLOC_FILE)) +
+        EA::TagValuePair(KU_TAG_LINE, KI_LINE_BEHAVIOUR)));
 }
 
 // cLionParticleEffectManager::Free(cParticleBehaviour*) -- DWARF LionParticleEffectManager.h:74.

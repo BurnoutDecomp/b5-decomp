@@ -51,26 +51,19 @@ void cLionSerialiser::Init()
 // ----------------------------------------------------------------------------
 void cLionSerialiser::Alloc()
 {
+    EA::Allocator::ITaggedAllocator* lpAlloc = gpLionSerialiserAllocator;
     const u32 luSize = (mStringSize + mDataSize + 15u) & 0xFFFFFFF0u;
 
-    if (gpLionSerialiserAllocator && luSize)
+    if (lpAlloc && luSize)
     {
-        // Tagged-Alloc tag list, built store-for-store from the asm: a LINE(6) -> FILE(5) ->
-        // NAME(1) chain whose HEAD is the line tag, exactly as LionSmallAlloc::PageCreate and
-        // cLionParticleEffectManager::CreateBehaviour build theirs. (This used to be written
-        // against this header's own private fork of TagValuePair, which had an `mpValue` link
-        // instead of the real `mNext` and put Alloc in a different vtable slot -- see the ODR
-        // note in LionSerialiser.h.)
-        EA::TagValuePair lName(KU_TAG_NAME, static_cast<const void*>(KPC_SERIALISER_TAG_NAME));
-        EA::TagValuePair lFile(KU_TAG_FILE, static_cast<const void*>(KPC_SERIALISER_FILE));
-        EA::TagValuePair lLine(KU_TAG_LINE, static_cast<s32>(KI_LINE_ALLOC));
-
-        u8* lpData = static_cast<u8*>(
-            gpLionSerialiserAllocator->Alloc(luSize, lLine + lFile + lName));
-        mpDataBase = lpData;
-        if (lpData)
+        // ARTIST 0x829089A4..0x829089F8 builds the line, file and name tag chain.
+        mpDataBase = static_cast<u8*>(lpAlloc->Alloc(luSize,
+            EA::TagValuePair(KU_TAG_NAME, static_cast<const void*>(KPC_SERIALISER_TAG_NAME)) +
+            EA::TagValuePair(KU_TAG_FILE, static_cast<const void*>(KPC_SERIALISER_FILE)) +
+            EA::TagValuePair(KU_TAG_LINE, KI_LINE_ALLOC)));
+        if (mpDataBase)
         {
-            mpStringBase = reinterpret_cast<char*>(lpData + mDataSize);
+            mpStringBase = reinterpret_cast<char*>(mpDataBase + mDataSize);
             return;
         }
     }

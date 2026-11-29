@@ -10,6 +10,11 @@ extern "C" u32 ds_timeinsecs(void)
     return (u32)time(NULL);
 }
 
+// ARTIST 82B304A0 and 82B30608 use compact divisions and a shared search epilogue.
+#if defined(_XBOX) && defined(_MSC_VER)
+#pragma optimize("s", on)
+#endif
+
 extern "C" struct tm* ds_secstotime(struct tm* tm, u32 elap)
 {
     s32 year;
@@ -28,8 +33,9 @@ extern "C" struct tm* ds_secstotime(struct tm* tm, u32 elap)
     days = (s32)(elap / 86400);
     secs = (s32)(elap % 86400);
     tm->tm_sec = secs % 60;
-    tm->tm_hour = (secs / 60) / 60;
-    tm->tm_min = (secs / 60) % 60;
+    secs /= 60;
+    tm->tm_hour = secs / 60;
+    tm->tm_min = secs % 60;
 
     // whole years; jump ahead by a lower bound of the years left, then correct
     for (year = 1970; ; year = next)

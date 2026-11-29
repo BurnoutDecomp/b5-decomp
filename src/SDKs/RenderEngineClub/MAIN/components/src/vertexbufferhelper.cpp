@@ -3,14 +3,25 @@
 
 namespace renderengine
 {
-// ARTIST 82B63E08.
+// ARTIST 82B63E08 uses a record-form countdown.
+#pragma optimize("s", on)
 u32 VertexBufferHelper::CalculateStride(const VertexFormat* formats, u32 count)
 {
     u32 stride = 0;
-    while (count--)
-        stride += VertexFormatGetStride(*formats++);
+    if (count != 0)
+    {
+        const VertexFormat* current = formats;
+        u32 remaining = count;
+        do
+        {
+            stride += VertexFormatGetStride(*current++);
+        }
+        while (--remaining != 0);
+    }
     return stride;
 }
+
+#pragma optimize("s", off)
 
 // Native PfxHelper constructor82408348 recalculates before each operation.
 rw::ResourceDescriptor VertexBufferHelper::GetResourceDescriptor(Parameters& parameters)

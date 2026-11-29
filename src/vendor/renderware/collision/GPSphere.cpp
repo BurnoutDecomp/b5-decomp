@@ -73,14 +73,15 @@ namespace
 //   stw      r11, 0(r5)        ; feature.region   = 0
 //   blr
 //
-// Store order preserved (numedges, then pt, then region). X360 register image
+// ARTIST loads the point before storing the edge count, point and region. X360 register image
 // matches the sibling GPCapsule/GPTriangle callbacks: r3 = this, r4 = abCcw,
 // r5 = &arFeature, the query direction in v1.
 // ===========================================================================
 void GPSphere::GetMaximumFeature(RwBool /*abCcw*/, math::vpu::Vector3 /*arDir*/, Feature& arFeature) const
 {
+    const math::vpu::Vector3 lCentre = mPos;
+    arFeature.pt = lCentre;
     arFeature.numedges = 0;
-    arFeature.pt = mPos;
     arFeature.region = 0;
 }
 

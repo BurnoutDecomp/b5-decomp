@@ -44,7 +44,7 @@ namespace MapFile
                 CGS_ASSERT_LOCATION("..\\..\\..\\GameShared\\GameClasses\\Development/MapFile/CgsMapFile.h", 144));
             CgsDev::Assert::EndAssert();
         }
-        static_cast<StackUnpick*>(mpCallstack)->ComputeAdjustedStack(lpHeader[2]);
+        static_cast<StackUnpickX360*>(mpCallstack)->ComputeAdjustedStack(lpHeader[2]);
         const u32 luRecordsOffset = lpHeader[1];
         if (luRecordsOffset != luHeaderRead)
             std::fread(maReadBuffer, 1, luRecordsOffset - luHeaderRead, pFileHandle);

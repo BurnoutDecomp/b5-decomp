@@ -55,21 +55,19 @@ void cParticleBucketManager::AppInit(EA::Allocator::ITaggedAllocator* apAllocato
     mBucketCount       = auBucketCount;
 
     // The bucket array (stride == sizeof(cParticleBucket); X360 mulli by 0xE70).
-    EA::TagValuePair lBucketsLine(KU_TAG_LINE, KI_LINE_BUCKETS);
-    EA::TagValuePair lBucketsFile(KU_TAG_FILE, static_cast<const void*>(__FILE__));
-    EA::TagValuePair lBucketsName(KU_TAG_NAME, static_cast<const void*>(KPC_TAG_NAME_BUCKETS));
     mpBuckets = static_cast<cParticleBucket*>(mpAllocator->Alloc(
         static_cast<size_t>(mBucketCount) * sizeof(cParticleBucket),
-        lBucketsLine + lBucketsFile + lBucketsName));
+        EA::TagValuePair(KU_TAG_NAME, static_cast<const void*>(KPC_TAG_NAME_BUCKETS)) +
+        EA::TagValuePair(KU_TAG_FILE, static_cast<const void*>(__FILE__)) +
+        EA::TagValuePair(KU_TAG_LINE, KI_LINE_BUCKETS)));
 
     // The shared side-data pool (sized for mMatrixBucketCount matrix buckets == 1024B each;
     // VectorBucketAlloc re-carves it as 4x that many 256B vector buckets).
-    EA::TagValuePair lMatricesLine(KU_TAG_LINE, KI_LINE_MATRICES);
-    EA::TagValuePair lMatricesFile(KU_TAG_FILE, static_cast<const void*>(__FILE__));
-    EA::TagValuePair lMatricesName(KU_TAG_NAME, static_cast<const void*>(KPC_TAG_NAME_MATRICES));
     mpMatrices = static_cast<cMatrix*>(mpAllocator->Alloc(
         static_cast<size_t>(mMatrixBucketCount) * KU_MATRIX_BUCKET_STRIDE,
-        lMatricesLine + lMatricesFile + lMatricesName));
+        EA::TagValuePair(KU_TAG_NAME, static_cast<const void*>(KPC_TAG_NAME_MATRICES)) +
+        EA::TagValuePair(KU_TAG_FILE, static_cast<const void*>(__FILE__)) +
+        EA::TagValuePair(KU_TAG_LINE, KI_LINE_MATRICES)));
 
     mpFree = 0;
     mpUsed = 0;
@@ -99,12 +97,11 @@ void cParticleBucketManager::AppInit(EA::Allocator::ITaggedAllocator* apAllocato
     mVectorBucketCount = 4u * mMatrixBucketCount;
     mVectorChunkCount  = (mVectorBucketCount + 31u) >> 5;
 
-    EA::TagValuePair lBitsLine(KU_TAG_LINE, KI_LINE_VECBITS);
-    EA::TagValuePair lBitsFile(KU_TAG_FILE, static_cast<const void*>(__FILE__));
-    EA::TagValuePair lBitsName(KU_TAG_NAME, static_cast<const void*>(KPC_TAG_NAME_VECBITS));
     mpVectorBucketActiveBits = static_cast<u32*>(mpAllocator->Alloc(
         static_cast<size_t>(mVectorChunkCount) * sizeof(u32),
-        lBitsLine + lBitsFile + lBitsName));
+        EA::TagValuePair(KU_TAG_NAME, static_cast<const void*>(KPC_TAG_NAME_VECBITS)) +
+        EA::TagValuePair(KU_TAG_FILE, static_cast<const void*>(__FILE__)) +
+        EA::TagValuePair(KU_TAG_LINE, KI_LINE_VECBITS)));
 
     for (u32 lIndex = 0; lIndex < mVectorChunkCount; ++lIndex)
     {

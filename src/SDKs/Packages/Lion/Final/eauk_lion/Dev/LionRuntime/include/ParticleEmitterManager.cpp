@@ -54,12 +54,11 @@ void cParticleEmitterManager::AppInit(EA::Allocator::ITaggedAllocator* apAllocat
     mEmitterCount = aEmitterCount;
 
     // Allocate the emitter array (X360 mulli by 0x2D0 == sizeof(cParticleEmitter)).
-    EA::TagValuePair lLine(KU_TAG_LINE, KI_LINE_EMITTERS);
-    EA::TagValuePair lFile(KU_TAG_FILE, static_cast<const void*>(__FILE__));
-    EA::TagValuePair lName(KU_TAG_NAME, static_cast<const void*>(KPC_TAG_NAME_EMITTER));
     mpEmitters = static_cast<cParticleEmitter*>(mpAllocator->Alloc(
         static_cast<size_t>(aEmitterCount) * sizeof(cParticleEmitter),
-        lLine + lFile + lName));
+        EA::TagValuePair(KU_TAG_NAME, static_cast<const void*>(KPC_TAG_NAME_EMITTER)) +
+        EA::TagValuePair(KU_TAG_FILE, static_cast<const void*>(__FILE__)) +
+        EA::TagValuePair(KU_TAG_LINE, KI_LINE_EMITTERS)));
 
     mpUsed = 0;
     mpFree = mpEmitters;

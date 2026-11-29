@@ -28,20 +28,18 @@ void cLionBlockAlloc::Init(EA::Allocator::ITaggedAllocator* apAllocator, u32 aIt
     mAllocCount    = 0;
 
     // Bitmap: one 32-bit word per 32 items.
-    EA::TagValuePair lBitsName(KU_TAG_NAME, static_cast<const void*>(KPC_BLOCKALLOC_BITS));
-    EA::TagValuePair lBitsFile(KU_TAG_FILE, static_cast<const void*>(KPC_BLOCKALLOC_FILE));
-    EA::TagValuePair lBitsLine(KU_TAG_LINE, static_cast<s32>(35));
     mpBits = static_cast<u32*>(mpAllocator->Alloc(
         4u * static_cast<u32>(mBitBlockCount),
-        lBitsLine + lBitsFile + lBitsName));
+        EA::TagValuePair(KU_TAG_NAME, static_cast<const void*>(KPC_BLOCKALLOC_BITS)) +
+        EA::TagValuePair(KU_TAG_FILE, static_cast<const void*>(KPC_BLOCKALLOC_FILE)) +
+        EA::TagValuePair(KU_TAG_LINE, static_cast<s32>(35))));
 
     // Item storage: mItemCount * mItemSize bytes.
-    EA::TagValuePair lDataName(KU_TAG_NAME, static_cast<const void*>(KPC_BLOCKALLOC_DATA));
-    EA::TagValuePair lDataFile(KU_TAG_FILE, static_cast<const void*>(KPC_BLOCKALLOC_FILE));
-    EA::TagValuePair lDataLine(KU_TAG_LINE, static_cast<s32>(39));
     mpData = static_cast<u8*>(mpAllocator->Alloc(
         static_cast<size_t>(mItemCount) * static_cast<size_t>(mItemSize),
-        lDataLine + lDataFile + lDataName));
+        EA::TagValuePair(KU_TAG_NAME, static_cast<const void*>(KPC_BLOCKALLOC_DATA)) +
+        EA::TagValuePair(KU_TAG_FILE, static_cast<const void*>(KPC_BLOCKALLOC_FILE)) +
+        EA::TagValuePair(KU_TAG_LINE, static_cast<s32>(39))));
 
     for (s32 lIndex = 0; lIndex < mBitBlockCount; ++lIndex)
     {

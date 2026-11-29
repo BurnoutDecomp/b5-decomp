@@ -147,7 +147,7 @@ private:
     void         FirstAllocation();                       // @0x82AE5190
     void         Expand();                                // @0x82AEED80
     AptHashItem* HashFindKey(const EAStringC& key) const; // @0x82ADA188
-    void         HashSet(const EAStringC& key, AptValue* pValue); // shared core
+    void         HashSet(const AptNativeString* pKey, AptValue* pValue);
     void         SetAt(int32_t nIndex, AptValue* pValue);        // @0x82AD9EE8
     void         OverwriteAt(int32_t nIndex, AptValue* pValue);  // shared core
     AptValue*    GetAt(int32_t nIndex) const;             // shared core

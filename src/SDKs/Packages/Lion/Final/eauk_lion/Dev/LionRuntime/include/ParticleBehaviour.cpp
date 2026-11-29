@@ -25,14 +25,6 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 
 // ----------------------------------------------------------------------------
-// The two Lion token tables the Delocate/endian path walks:
-//   off_82F36A40 -- the cParticleWaveForm member token table (per wave-form).
-//   off_82F36A38 -- the cParticleBehaviour member token table (the node itself).
-// HOMED 2026-09-03: both are now real data in LionParticleParser.cpp, transcribed
-// from the X360 .rdata, under the names the DecFIGS DWARF gives them
-// (LionParticleParser.cpp:132-141). They used to be `extern` under INVENTED names
-// with no definition anywhere in the tree, so this TU could never link.
-// ----------------------------------------------------------------------------
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionParticleParser.h"
 
 // ----------------------------------------------------------------------------
@@ -506,31 +498,20 @@ void cParticleBehaviour::Build()
 // cParticleBehaviour::Delocate  @ 0x8290C9E0
 //
 // Prepares the behaviour for serialisation to a different-endian target. When the
-// endian-twiddle flag (aEndianTwiddleFlag) is set, each present wave-form's member
-// fields are byte-swapped through the Lion wave-form token table; the wave-form
-// and mpNext pointers are then converted from absolute pointers to base-relative
-// offsets (delocated); finally, when twiddling, the six pointer-words themselves
-// (mpWaveFormX..mpNext) are byte-swapped in place and the behaviour's own member
-// fields are twiddled through the behaviour token table.
-//
-// asm note: the in-place pointer-word byte-swaps at 0x2C8..0x2DC and the behaviour
-// twiddle run after the pointer->offset conversion; the behaviour-token twiddle is
-// emitted by the EndianTwiddle(&off_82F36A38, this) call. Reconstructed by name.
+// endian-twiddle flag is set, each present waveform delocates through its own
+// token table before the links are converted to offsets. The behaviour token
+// table then twiddles the behaviour fields and the six offsets are repacked.
 // ----------------------------------------------------------------------------
 void cParticleBehaviour::Delocate(u32 aEndianTwiddleFlag)
 {
-    const bool lbTwiddle = (aEndianTwiddleFlag != 0);
+    if (this == 0)
+        return;
 
-    if (lbTwiddle && mpWaveFormX)
-        gLionParticleParserWaveTokenTable.EndianTwiddle(mpWaveFormX.Get());
-    if (lbTwiddle && mpWaveFormY)
-        gLionParticleParserWaveTokenTable.EndianTwiddle(mpWaveFormY.Get());
-    if (lbTwiddle && mpWaveFormZ)
-        gLionParticleParserWaveTokenTable.EndianTwiddle(mpWaveFormZ.Get());
-    if (lbTwiddle && mpWaveFormAlpha)
-        gLionParticleParserWaveTokenTable.EndianTwiddle(mpWaveFormAlpha.Get());
-    if (lbTwiddle && mpWaveFormRGB)
-        gLionParticleParserWaveTokenTable.EndianTwiddle(mpWaveFormRGB.Get());
+    mpWaveFormX->Delocate(aEndianTwiddleFlag);
+    mpWaveFormY->Delocate(aEndianTwiddleFlag);
+    mpWaveFormZ->Delocate(aEndianTwiddleFlag);
+    mpWaveFormAlpha->Delocate(aEndianTwiddleFlag);
+    mpWaveFormRGB->Delocate(aEndianTwiddleFlag);
 
     // Convert each present link to a base-relative byte offset from `this`.
     mpWaveFormX.Delocate(this);
@@ -540,23 +521,41 @@ void cParticleBehaviour::Delocate(u32 aEndianTwiddleFlag)
     mpWaveFormRGB.Delocate(this);
     mpNext.Delocate(this);
 
-    if (lbTwiddle)
+    if (aEndianTwiddleFlag)
     {
-        // Twiddle the behaviour's own member image, then byte-swap the six now-
-        // offset pointer words in place (big->little, byte-reversed).
         gLionParticleParserBehTokenTable.EndianTwiddle(this);
 
-        u8* lp = reinterpret_cast<u8*>(mpWaveFormX.RawAddress());
-        for (u32 luWord = 0; luWord < 6; ++luWord)
+        // DecFIGS ParticleBehaviour.cpp:832..837 records six separate byte-pointer
+        // scopes. ARTIST 0x8290CB28..0x8290CC2C packs each offset high byte first.
         {
-            const u8 b0 = lp[0];
-            const u8 b1 = lp[1];
-            const u8 b2 = lp[2];
-            const u8 b3 = lp[3];
-            const u32 luSwapped =
-                ((((((static_cast<u32>(b0) << 8) | b1) << 8) | b2) << 8) | b3);
-            *reinterpret_cast<u32*>(lp) = luSwapped;
-            lp += 4;
+            u8* lpBY = reinterpret_cast<u8*>(mpWaveFormX.RawAddress());
+            *reinterpret_cast<u32*>(lpBY) =
+                (((((static_cast<u32>(lpBY[0]) << 8) | lpBY[1]) << 8) | lpBY[2]) << 8) | lpBY[3];
+        }
+        {
+            u8* lpBY = reinterpret_cast<u8*>(mpWaveFormY.RawAddress());
+            *reinterpret_cast<u32*>(lpBY) =
+                (((((static_cast<u32>(lpBY[0]) << 8) | lpBY[1]) << 8) | lpBY[2]) << 8) | lpBY[3];
+        }
+        {
+            u8* lpBY = reinterpret_cast<u8*>(mpWaveFormZ.RawAddress());
+            *reinterpret_cast<u32*>(lpBY) =
+                (((((static_cast<u32>(lpBY[0]) << 8) | lpBY[1]) << 8) | lpBY[2]) << 8) | lpBY[3];
+        }
+        {
+            u8* lpBY = reinterpret_cast<u8*>(mpWaveFormAlpha.RawAddress());
+            *reinterpret_cast<u32*>(lpBY) =
+                (((((static_cast<u32>(lpBY[0]) << 8) | lpBY[1]) << 8) | lpBY[2]) << 8) | lpBY[3];
+        }
+        {
+            u8* lpBY = reinterpret_cast<u8*>(mpWaveFormRGB.RawAddress());
+            *reinterpret_cast<u32*>(lpBY) =
+                (((((static_cast<u32>(lpBY[0]) << 8) | lpBY[1]) << 8) | lpBY[2]) << 8) | lpBY[3];
+        }
+        {
+            u8* lpBY = reinterpret_cast<u8*>(mpNext.RawAddress());
+            *reinterpret_cast<u32*>(lpBY) =
+                (((((static_cast<u32>(lpBY[0]) << 8) | lpBY[1]) << 8) | lpBY[2]) << 8) | lpBY[3];
         }
     }
 }

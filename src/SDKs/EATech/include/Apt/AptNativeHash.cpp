@@ -151,90 +151,107 @@ AptHashItem* AptNativeHash::HashFindKey(const EAStringC& key) const
     return 0;
 }
 
-// HashSet (shared core) -- insert/replace key->value, growing on a full window.
-void AptNativeHash::HashSet(const EAStringC& key, AptValue* pValue)
+// ARTIST 0x82AEEE48. Insert or replace inside the bounded probe window.
+void AptNativeHash::HashSet(const AptNativeString* pKey, AptValue* pValue)
 {
-    int cap  = mnCapacity;
-    int home = key.GetHashValue() & (cap - 1);
-    AptHashItem* homeItem = &mpTable[home];
+    int first, last;
+    int firstFit = -1;
+    uint32_t home = pKey->m_pData->m_uHash & (mnCapacity - 1);
 
-    while (homeItem->mKey.m_pData != 0)             // home occupied or tombstoned
+    if (!mpTable[home].mKey.IsValid())
     {
-        int reuse = home;
-        if (!homeItem->mKey.IsEmpty())                    // home holds a real key
-        {
-            if (homeItem->mKey.EqualNoCaseHash(key)) { SetAt(home, pValue); return; }
-            cap   = mnCapacity;
-            reuse = -1;
-        }
-
-        int lo = home - 8;
-        int hi;
-        if (home - 8 < 0)
-        {
-            lo = 0;
-            hi = (cap <= 16) ? (cap - 1) : 16;
-        }
-        else
-        {
-            hi = home + 8;
-            if (home + 8 > cap - 1)
-            {
-                hi = cap - 1;
-                lo = (cap - 17 < 0) ? 0 : (cap - 17);
-            }
-        }
-
-        for (int idx = home + 1; idx <= hi; ++idx)
-        {
-            AptHashItem* item = &mpTable[idx];
-            if (item->mKey.m_pData == 0)            // empty -> occupy fresh
-            {
-                item->mKey.m_pData = key.m_pData;
-                item->mKey.IncreaseInternalRefCount();
-                OverwriteAt(idx, pValue);
-                return;
-            }
-            if (item->mKey.IsEmpty())                     // tombstone -> reuse candidate
-            {
-                if (reuse == -1) reuse = idx;
-            }
-            else if (item->mKey.EqualNoCaseHash(key)) { SetAt(idx, pValue); return; }
-        }
-        for (int idx = home - 1; idx >= lo; --idx)
-        {
-            AptHashItem* item = &mpTable[idx];
-            if (item->mKey.m_pData == 0)
-            {
-                item->mKey.m_pData = key.m_pData;
-                item->mKey.IncreaseInternalRefCount();
-                OverwriteAt(idx, pValue);
-                return;
-            }
-            if (item->mKey.IsEmpty())
-            {
-                if (reuse == -1) reuse = idx;
-            }
-            else if (item->mKey.EqualNoCaseHash(key)) { SetAt(idx, pValue); return; }
-        }
-
-        if (reuse != -1)                                  // reuse a tombstone slot
-        {
-            mpTable[reuse].mKey = key;                    // operator=: drop tombstone, take ref
-            OverwriteAt(reuse, pValue);
-            return;
-        }
-
-        Expand();                                         // grow + rehash, then retry
-        cap      = mnCapacity;
-        home     = key.GetHashValue() & (cap - 1);
-        homeItem = &mpTable[home];
+        mpTable[home].mKey.Validate(*pKey);
+        OverwriteAt(home, pValue);
+        return;
     }
 
-    // home unused -> occupy fresh
-    homeItem->mKey.m_pData = key.m_pData;
-    homeItem->mKey.IncreaseInternalRefCount();
-    OverwriteAt(home, pValue);
+    if (mpTable[home].mKey.IsEmpty())
+    {
+        firstFit = home;
+    }
+    else if (mpTable[home].mKey.EqualNoCaseHash(*pKey))
+    {
+        SetAt(home, pValue);
+        return;
+    }
+
+    const int probeCount = 8;
+    first = home - probeCount;
+    if (first < 0)
+    {
+        first = 0;
+        last = 2 * probeCount;
+        if (last >= mnCapacity)
+            last = mnCapacity - 1;
+    }
+    else
+    {
+        last = home + probeCount;
+        if (last > mnCapacity - 1)
+        {
+            last = mnCapacity - 1;
+            first = last - 2 * probeCount;
+            if (first < 0)
+                first = 0;
+        }
+    }
+
+    int remaining, bucket;
+    bucket = home;
+    remaining = last - home;
+    while (remaining--)
+    {
+        ++bucket;
+        if (!mpTable[bucket].mKey.IsValid())
+        {
+            mpTable[bucket].mKey.Validate(*pKey);
+            OverwriteAt(bucket, pValue);
+            return;
+        }
+        if (mpTable[bucket].mKey.IsEmpty())
+        {
+            if (firstFit == -1)
+                firstFit = bucket;
+        }
+        else if (mpTable[bucket].mKey.EqualNoCaseHash(*pKey))
+        {
+            SetAt(bucket, pValue);
+            return;
+        }
+    }
+
+    bucket = home;
+    remaining = home - first;
+    while (remaining--)
+    {
+        --bucket;
+        if (!mpTable[bucket].mKey.IsValid())
+        {
+            mpTable[bucket].mKey.Validate(*pKey);
+            OverwriteAt(bucket, pValue);
+            return;
+        }
+        if (mpTable[bucket].mKey.IsEmpty())
+        {
+            if (firstFit == -1)
+                firstFit = bucket;
+        }
+        else if (mpTable[bucket].mKey.EqualNoCaseHash(*pKey))
+        {
+            SetAt(bucket, pValue);
+            return;
+        }
+    }
+
+    if (firstFit == -1)
+    {
+        Expand();
+        HashSet(pKey, pValue);
+        return;
+    }
+
+    mpTable[firstFit].mKey = *pKey;
+    OverwriteAt(firstFit, pValue);
 }
 
 // Expand @0x82AEED80 -- build a fresh table at double capacity, rehash every live
@@ -253,7 +270,7 @@ void AptNativeHash::Expand()
         if (!pKey->IsValid() || pKey->IsEmpty())
             continue;
         AptValue* pValue = mpTable[i].mpValue;
-        bigger.HashSet(*pKey, pValue);
+        bigger.HashSet(pKey, pValue);
     }
 
     AptHashItem* pOldTable = mpTable;
@@ -274,27 +291,42 @@ void AptNativeHash::Set(const EAStringC& key, AptValue* pValue)
         Unset(key);
         return;
     }
-    if (key.IsEmpty())                                    // empty-string key ignored
+    if (key.IsEmpty())
         return;
 
-    const uint16_t h = key.UpdateHashValue();            // compute the cached hash if needed
-    if (h == 1689 && key.EqualNoCase(StringPool::saConstant[StringPool::KU_NAME_PROTOTYPE]))      { SetPrototype(pValue);  return; }
-    if (h == 27581 && key.EqualNoCase(StringPool::saConstant[0])) { Set__Proto__(pValue); return; }
+    if (!key.GetHashValue())
+        key.CalculateHashValue();
+    const uint32_t hash = key.GetHashValue();
+    if (hash == 1689)
+    {
+        if (key.EqualNoCase(StringPool::saConstant[StringPool::KU_NAME_PROTOTYPE]))
+        {
+            SetPrototype(pValue);
+            return;
+        }
+    }
+    else if (hash == 27581)
+    {
+        if (key.EqualNoCase(StringPool::saConstant[0]))
+        {
+            Set__Proto__(pValue);
+            return;
+        }
+    }
 
     if (!mpTable)
         FirstAllocation();
-    HashSet(key, pValue);
+    HashSet(&key, pValue);
 }
 
-// Unset @0x82AEB528 -- remove key: drop it from the table (tombstone the slot,
-// release its value/key) if present, otherwise clear the matching proto fast-slot.
 void AptNativeHash::Unset(const EAStringC& key)
 {
-    if (key.IsEmpty())                                    // empty-string key ignored
+    if (key.IsEmpty())
         return;
 
-    const uint16_t h = key.UpdateHashValue();
-
+    if (!key.GetHashValue())
+        key.CalculateHashValue();
+    const uint32_t hash = key.GetHashValue();
     if (mpTable)
     {
         AptHashItem* item = HashFindKey(key);
@@ -302,36 +334,49 @@ void AptNativeHash::Unset(const EAStringC& key)
         {
             EAStringC::DecreaseInternalRefCount(item->mKey.m_pData);
             AptValue* pValue = item->mpValue;
-            item->mKey.m_pData = reinterpret_cast<EAStringC::DebugDataC*>(EAStringC::s_EmptyInternalData);   // tombstone
-            if (pValue)
-                pValue->Release();
+            item->mKey.m_pData = reinterpret_cast<EAStringC::DebugDataC*>(EAStringC::s_EmptyInternalData);
+            pValue->Release();
             item->mpValue = 0;
             return;
         }
     }
 
-    if (h == 1689 && key.EqualNoCase(StringPool::saConstant[StringPool::KU_NAME_PROTOTYPE]))
-        UnsetPrototype();
-    else if (h == 27581 && key.EqualNoCase(StringPool::saConstant[0]))
-        Unset__Proto__();
+    if (hash == 1689)
+    {
+        if (key.EqualNoCase(StringPool::saConstant[StringPool::KU_NAME_PROTOTYPE]))
+            UnsetPrototype();
+    }
+    else if (hash == 27581)
+    {
+        if (key.EqualNoCase(StringPool::saConstant[0]))
+            Unset__Proto__();
+    }
 }
 
-// Lookup (shared core) -- table first, then the proto fast-slots.
 AptValue* AptNativeHash::Lookup(const EAStringC& key) const
 {
-    const uint16_t h = key.UpdateHashValue();
+    if (!key.GetHashValue())
+        key.CalculateHashValue();
+    const uint32_t hash = key.GetHashValue();
     if (mpTable)
     {
         AptHashItem* item = HashFindKey(key);
         if (item)
             return item->mpValue;
     }
-    if (h == 1689)
-        return key.EqualNoCase(StringPool::saConstant[StringPool::KU_NAME_PROTOTYPE]) ? mpPrototype : 0;
-    if (h == 27581)
-        return key.EqualNoCase(StringPool::saConstant[0]) ? mp__Proto__ : 0;
+    if (hash == 1689)
+    {
+        if (key.EqualNoCase(StringPool::saConstant[StringPool::KU_NAME_PROTOTYPE]))
+            return mpPrototype;
+    }
+    else if (hash == 27581)
+    {
+        if (key.EqualNoCase(StringPool::saConstant[0]))
+            return mp__Proto__;
+    }
     return 0;
 }
+
 
 // ---- proto / __proto__ fast-slots ----------------------------------------
 AptValue* AptNativeHash::Get__Proto__() const { return mp__Proto__; }

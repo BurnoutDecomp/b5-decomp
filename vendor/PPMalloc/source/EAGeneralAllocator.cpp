@@ -273,6 +273,11 @@ GeneralAllocator::Chunk* GeneralAllocator::GetInitialTopChunk() const
 }
 GeneralAllocator::Chunk* GeneralAllocator::GetUnsortedBin() const { return GetInitialTopChunk(); }
 unsigned int GeneralAllocator::GetChunkSize(const Chunk* pChunk) { return pChunk->mnSize & 0x7ffffff8; }
+GeneralAllocator::Chunk* GeneralAllocator::GetMMapChunk(const Chunk* pMMapListChunk) // ARTIST 82B4D730
+{
+    return reinterpret_cast<Chunk*>(reinterpret_cast<size_t>(pMMapListChunk) - pMMapListChunk->mnPriorSize);
+}
+
 int GeneralAllocator::GetChunkIsMMapped(const Chunk* pChunk)
 {
     return pChunk->mnSize & 2;
@@ -779,7 +784,7 @@ bool GeneralAllocator::Shutdown() // 82B500F8
         while (mHeadMMapChunk.mpNextChunk != &mHeadMMapChunk)
         {
             Chunk* pList = mHeadMMapChunk.mpNextChunk;
-            FreeInternal(GetDataPtrFromChunkPtr(GetChunkAtOffset(pList, -static_cast<int>(pList->mnPriorSize))));
+            FreeInternal(GetDataPtrFromChunkPtr(GetMMapChunk(pList)));
         }
         while (mHeadCoreBlock.mpNextCoreBlock != &mHeadCoreBlock)
         {
@@ -1428,7 +1433,7 @@ int GeneralAllocator::CheckMMappedChunk(const Chunk* pChunk) // 82B4E720
     int nErrors = CheckChunk(pChunk);
     nErrors += (~pChunk->mnSize >> 1) & 1;
     const Chunk* pList = mHeadMMapChunk.mpNextChunk;
-    while (pList != &mHeadMMapChunk && GetChunkAtOffset(pList, -static_cast<int>(pList->mnPriorSize)) != pChunk)
+    while (pList != &mHeadMMapChunk && GetMMapChunk(pList) != pChunk)
         pList = pList->mpNextChunk;
     nErrors += pList == &mHeadMMapChunk;
     return nErrors;
@@ -1521,7 +1526,7 @@ int GeneralAllocator::CheckState(HeapValidationLevel nLevel) // 82B4E7D8
             }
             for (const Chunk* pList = mHeadMMapChunk.mpNextChunk; pList != &mHeadMMapChunk; pList = pList->mpNextChunk)
             {
-                const Chunk* pChunk = GetChunkAtOffset(pList, -static_cast<int>(pList->mnPriorSize));
+                const Chunk* pChunk = GetMMapChunk(pList);
                 nProblems += ((~pChunk->mnSize >> 1) & 1) + ((~pList->mnSize >> 1) & 1);
             }
         }
@@ -1531,7 +1536,7 @@ int GeneralAllocator::CheckState(HeapValidationLevel nLevel) // 82B4E7D8
     if (nLevel >= kHeapValidationLevelFull)
     {
         for (const Chunk* pList = mHeadMMapChunk.mpNextChunk; pList != &mHeadMMapChunk; pList = pList->mpNextChunk)
-            nErrors += CheckMMappedChunk(GetChunkAtOffset(pList, -static_cast<int>(pList->mnPriorSize)));
+            nErrors += CheckMMappedChunk(GetMMapChunk(pList));
         for (const CoreBlock* pCore = mHeadCoreBlock.mpNextCoreBlock; pCore != &mHeadCoreBlock; pCore = pCore->mpNextCoreBlock)
         {
             const Chunk* pFence = reinterpret_cast<const Chunk*>(reinterpret_cast<const char*>(pCore) + pCore->mnSize - 16);
@@ -1669,7 +1674,7 @@ void* GeneralAllocator::TakeSnapshot(int nFlags, bool bMakeCopy, void* pStorage,
                     {
                         if (nPass && nCount < nCapacity)
                         {
-                            const Chunk* pChunk = GetChunkAtOffset(pList, -static_cast<int>(pList->mnPriorSize));
+                            const Chunk* pChunk = GetMMapChunk(pList);
                             // ARTIST 82B51470 subtracts the list prior-size a second
                             // time for this report's core field; retain that value.
                             const void* pCore = GetChunkAtOffset(pChunk, -static_cast<int>(pList->mnPriorSize));
@@ -1748,7 +1753,7 @@ const GeneralAllocator::BlockInfo* GeneralAllocator::ReportNext(const void* pCon
             {
                 Chunk* pList = pSnapshot->mpCurrentMChunk;
                 Chunk* pNext = pList->mpNextChunk;
-                pChunk = GetChunkAtOffset(pList, -static_cast<int>(pList->mnPriorSize));
+                pChunk = GetMMapChunk(pList);
                 pSnapshot->mpCurrentMChunk = pNext;
                 if ((nFlags & 16) || !(pChunk->mnSize & 4)) break;
                 if (pNext == &mHeadMMapChunk) return 0;

@@ -14,7 +14,7 @@ namespace Assert
 {
     struct AssertData
     {
-        StackUnpick mStack;
+        StackUnpickX360 mStack;
         MapFile::Reader* mpMapReader;
         char macAssertMessage[KI_MESSAGEBUFFERSIZE];
         const char* mpcFile;

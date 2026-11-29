@@ -112,51 +112,30 @@ static EAStringC::StaticStringHelperT sStringPoolData[StringPool::KU_CONSTANT_CO
 };
 EAStringC StringPool::saConstant[StringPool::KU_CONSTANT_COUNT];
 
-// The string-pool bucket array + count (off_8324E4F4 / dword_8324E4F8). Owned here.
-// The bucket array is a flat AptString*[nCount] hash table: each slot is the head of
-// a singly-linked chain threaded through AptString::mpNext (the +0xC link).
+// ARTIST 0x8324E4F4 and 0x8324E4F8. The intern table owns its chains.
+AptString** StringPool::spPool = 0;
+int32_t StringPool::spPoolSize = 0;
+
 namespace
 {
-    void*        gpAptStringPoolBuckets = 0;   // off_8324E4F4
-    unsigned int gnAptStringPoolCount   = 0;         // dword_8324E4F8
-
-    inline AptString** AptStringPoolBuckets()
-    {
-        return reinterpret_cast<AptString**>(gpAptStringPoolBuckets);
-    }
-}
-
-// The string-pool TABLE lock (X360 unk_8324E7D4 == XB1 dword_14147A5A0): ONE lock
-// guards the bucket table on every rung (GetFromPool/FindOrCreate, RemoveFromPool/
-// ReleaseString, Teardown); the free-list lock (unk_8324E8E8) below is separate.
-// The console brackets the mutations with the lwarx/stwcx. interrupt-masked
-// test-and-set idiom; the XB1 x64 build spins _InterlockedCompareExchange /
-// _InterlockedExchange on the same word (sub_140838AE0 / sub_14083F2A0) -- the
-// interlocked TAS below is that exact idiom.
-namespace
-{
-    volatile long gStringPoolTableLock = 0;
-    inline void StringPoolTableLock_Acquire()
-    {
-        while (_InterlockedCompareExchange(&gStringPoolTableLock, 1, 0) != 0) {}
-    }
-    inline void StringPoolTableLock_Release()
-    {
-        _InterlockedExchange(&gStringPoolTableLock, 0);
-    }
+    EA::Thread::AtomicUint32 gStringPoolTableLock;  // ARTIST 0x8324E7D4
 }
 
 // ARTIST @0x82AE3630: publish the static names, then allocate the bucket table.
 void StringPool::Initialize(int nBucketCount)
 {
-    StringPoolTableLock_Acquire();
-    for (int i = 0; i < StringPool::KU_CONSTANT_COUNT; ++i)
+    while (!gStringPoolTableLock.SetValueConditional(1, 0)) {}
+    for (int32_t i = 0; i < KU_CONSTANT_COUNT; ++i)
+    {
+        if (!saConstant[i].IsValid())
+            saConstant[i].Validate();
         saConstant[i] = sStringPoolData[i];
+    }
 
-    gpAptStringPoolBuckets = gpNonGCPoolManager->Allocate(sizeof(void*) * static_cast<unsigned>(nBucketCount));
-    std::memset(gpAptStringPoolBuckets, 0, sizeof(void*) * static_cast<unsigned>(nBucketCount));
-    gnAptStringPoolCount = static_cast<unsigned int>(nBucketCount);
-    StringPoolTableLock_Release();
+    spPool = static_cast<AptString**>(gpNonGCPoolManager->Allocate(sizeof(AptString*) * nBucketCount));
+    std::memset(spPool, 0, sizeof(AptString*) * nBucketCount);
+    spPoolSize = nBucketCount;
+    gStringPoolTableLock.SetValue(0);
 }
 
 // ---------------------------------------------------------------------------
@@ -212,12 +191,6 @@ void StringPool::ReleaseString(AptString* pString)
     RemoveFromPool(pString);
 }
 
-// ---------------------------------------------------------------------------
-// The AptString recycle free-list head (X360 off_8324E4FC / PS3 StringPool::
-// spFirstFree). Its single DEFINITION lives in AptGlobals.cpp (the globals home);
-// declared extern here (this TU's ClearTemporaryPool empties it, and the built EATech
-// AptString.cpp's Create/Destroy pop/push it). Defining it here too was a LNK2005 dup.
-// ---------------------------------------------------------------------------
 // ARTIST 0x8324E4FC and 0x8324E8E8. The temporary list owns its own lock.
 AptString* StringPool::spFirstFree = 0;
 EA::Thread::AtomicUint32 StringPool::sTemporaryLock;
@@ -249,48 +222,32 @@ void StringPool::ClearTemporaryPool()
 // ---------------------------------------------------------------------------
 AptString* StringPool::GetFromPool(const char* pName)
 {
-    StringPoolTableLock_Acquire();
-
-    const unsigned int uHash  = EAStringC::CalculateHashValue(pName);   // u16 (masked)
-    const unsigned int uIndex = uHash % gnAptStringPoolCount;
-    AptString** const  paBuckets = AptStringPoolBuckets();
-
-    // Probe the bucket chain: hash short-circuit, then a full string compare.
-    AptString* pNode = paBuckets[uIndex];
+    while (!gStringPoolTableLock.SetValueConditional(1, 0)) {}
+    const uint16_t hash = EAStringC::CalculateHashValue(pName);
+    const uint16_t bucket = hash % spPoolSize;
+    AptString* pNode = spPool[bucket];
     while (pNode != 0)
     {
-        if (pNode->GetInternalString()->GetHashValue() == uHash
-            && std::strcmp(pNode->GetInternalString()->GetBuffer(), pName) == 0)
-            break;
+        EAStringC* pKey = pNode->GetInternalString();
+        if (pKey->GetHashValue() == hash && pKey->Equal(pName))
+        {
+            if (pNode->getGCRoot() != AptValue::MAX_GCROOT)
+                pNode->incGCRoot();
+            gStringPoolTableLock.SetValue(0);
+            return pNode;
+        }
+
         pNode = pNode->mpNext;
     }
 
-    if (pNode == 0)
-    {
-        // Miss: build a fresh pooled node holding pName. Create("") hands back an
-        // empty node; assign a temp EAStringC built from pName into its embedded
-        // string, then cache that string's hash (the X360 recomputes + stores it).
-        pNode = AptString::Create("");
-        {
-            EAStringC strKey(pName);
-            *pNode->GetInternalString() = strKey;
-        }
-        pNode->GetInternalString()->CalculateHashValue();
-
-        // Prepend to the bucket chain.
-        pNode->mpNext      = paBuckets[uIndex];
-        paBuckets[uIndex]  = pNode;
-
-        pNode->AddRef();      // X360 vtable slot 0
-        pNode->incGCRoot();   // pin against the collector
-    }
-    else if (pNode->getGCRoot() != AptValue::MAX_GCROOT)
-    {
-        // Hit: take another GC root (unless already permanently pinned).
-        pNode->incGCRoot();
-    }
-
-    StringPoolTableLock_Release();
+    pNode = AptString::Create("");
+    pNode->str = pName;
+    pNode->str.CalculateHashValue();
+    pNode->mpNext = spPool[bucket];
+    spPool[bucket] = pNode;
+    pNode->AddRef();
+    pNode->incGCRoot();
+    gStringPoolTableLock.SetValue(0);
     return pNode;
 }
 
@@ -302,43 +259,41 @@ AptString* StringPool::GetFromPool(const char* pName)
 // count was exactly 1 (so it has now reached 0) the node is unlinked from its bucket
 // chain and Release()'d (X360 vtable slot +4). Any higher root count just decrements.
 // ---------------------------------------------------------------------------
-AptString* StringPool::RemoveFromPool(AptString* pValue)
+void StringPool::RemoveFromPool(AptString* pValue)
 {
-    StringPoolTableLock_Acquire();
+    while (!gStringPoolTableLock.SetValueConditional(1, 0)) {}
 
-    const unsigned int uOrigRoot = pValue->getGCRoot();
-    if (uOrigRoot == AptValue::MAX_GCROOT)
+    const uint32_t oldRoot = pValue->getGCRoot();
+    if (oldRoot == AptValue::MAX_GCROOT)
     {
-        // Permanently pinned: never pooled-removed.
-        StringPoolTableLock_Release();
-        return pValue;
+        gStringPoolTableLock.SetValue(0);
+        return;
     }
 
     pValue->decGCRoot();
-    if (uOrigRoot == 1)
+    if (oldRoot != 1)
     {
-        // Last root gone: unlink from the bucket chain, then Release the node.
-        const unsigned int uHash   = pValue->GetInternalString()->GetHashValue();
-        const unsigned int uIndex  = uHash % gnAptStringPoolCount;
-        AptString** const  paBuckets = AptStringPoolBuckets();
-
-        if (paBuckets[uIndex] == pValue)
-        {
-            paBuckets[uIndex] = pValue->mpNext;
-        }
-        else
-        {
-            AptString* pCur = paBuckets[uIndex];
-            while (pCur->mpNext != pValue)
-                pCur = pCur->mpNext;
-            pCur->mpNext = pValue->mpNext;
-        }
-
-        pValue->Release();   // X360 vtable slot +4
+        gStringPoolTableLock.SetValue(0);
+        return;
     }
 
-    StringPoolTableLock_Release();
-    return pValue;
+    const uint16_t hash = pValue->GetInternalString()->GetHashValue();
+    const uint16_t bucket = hash % spPoolSize;
+    AptString* pCurrent = spPool[bucket];
+    if (pCurrent == pValue)
+    {
+        spPool[bucket] = pValue->mpNext;
+        pValue->Release();
+        gStringPoolTableLock.SetValue(0);
+        return;
+    }
+
+    while (pCurrent->mpNext != pValue)
+        pCurrent = pCurrent->mpNext;
+
+    pCurrent->mpNext = pValue->mpNext;
+    pValue->Release();
+    gStringPoolTableLock.SetValue(0);
 }
 
 // ---------------------------------------------------------------------------
@@ -353,32 +308,26 @@ AptString* StringPool::RemoveFromPool(AptString* pValue)
 // ---------------------------------------------------------------------------
 void StringPool::Teardown()
 {
-    StringPoolTableLock_Acquire();
+    while (!gStringPoolTableLock.SetValueConditional(1, 0)) {}
 
-    AptString** const  paBuckets = AptStringPoolBuckets();
-    const unsigned int nCount    = gnAptStringPoolCount;
-
-    for (unsigned int i = 0; i < nCount; ++i)
+    for (int32_t i = 0; i < spPoolSize; ++i)
     {
-        bool bReleasedAny = false;
-        for (AptString* pNode = paBuckets[i]; pNode != 0; )
+        bool removed = false;
+        AptString* pNode = spPool[i];
+        while (pNode != 0)
         {
             AptString* const pNext = pNode->mpNext;
-            pNode->Release();   // X360 vtable slot +4
+            pNode->Release();
             pNode = pNext;
-            bReleasedAny = true;
+            removed = true;
         }
-        if (bReleasedAny)
-            if (gpValuesToRelease != 0)
-                gpValuesToRelease->ReleaseValues();
+        if (removed)
+            gpValuesToRelease->ReleaseValues();
     }
 
-    gpNonGCPoolManager->Deallocate(gpAptStringPoolBuckets, sizeof(void*) * nCount);
-    gnAptStringPoolCount = 0;
-
-    // Reset the static names without releasing their non-pool-owned records.
-    for (int i = 0; i < StringPool::KU_CONSTANT_COUNT; ++i)
+    gpNonGCPoolManager->Deallocate(spPool, sizeof(AptString*) * spPoolSize);
+    spPoolSize = 0;
+    for (int32_t i = 0; i < KU_CONSTANT_COUNT; ++i)
         saConstant[i].ClearConstantValue();
-
-    StringPoolTableLock_Release();
+    gStringPoolTableLock.SetValue(0);
 }

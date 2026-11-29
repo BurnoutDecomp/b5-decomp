@@ -273,6 +273,11 @@ void EAStringC::Invalidate()
     m_pData = 0;
 }
 
+void EAStringC::Validate()
+{
+    m_pData = reinterpret_cast<DebugDataC*>(&s_EmptyInternalData);
+}
+
 void EAStringC::Validate(const EAStringC& strText)
 {
     m_pData = strText.m_pData;

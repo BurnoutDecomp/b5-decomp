@@ -484,21 +484,26 @@ namespace Thread
     // 0x82B43000
     void Thread::SetName(const char* pName)
     {
-        EAThreadDynamicData* const lpData = mThreadData.mpData;
-        if (lpData && pName)
+        if (mThreadData.mpData && pName)
         {
-            strncpy(lpData->mName, pName, 32);
-            lpData->mName[31] = 0; // stb 0 @ +0x43 (mName[31])
+            strncpy(mThreadData.mpData->mName, pName, 32);
+            mThreadData.mpData->mName[31] = 0;
 
-            if (lpData->mhThread)
+            if (mThreadData.mpData->mhThread)
             {
-                // Raise the Visual Studio SetThreadName debugger exception.
                 ULONG_PTR lArguments[4];
-                lArguments[0] = 0x1000;                                       // dwType
-                lArguments[1] = reinterpret_cast<ULONG_PTR>(lpData->mName);    // szName
-                lArguments[2] = static_cast<ULONG_PTR>(lpData->mnThreadId);   // dwThreadID (asm reads +0x04, the OS thread id)
-                lArguments[3] = 0;                                            // dwFlags
-                RaiseException(0x406D1388u, 0, 4, lArguments);
+                lArguments[0] = 0x1000;
+                lArguments[1] = reinterpret_cast<ULONG_PTR>(mThreadData.mpData->mName);
+                lArguments[2] = static_cast<ULONG_PTR>(mThreadData.mpData->mnThreadId);
+                lArguments[3] = 0;
+                // ARTIST 0x82B430B8 resumes after the debugger naming exception.
+                __try
+                {
+                    RaiseException(0x406D1388u, 0, 4, lArguments);
+                }
+                __except (EXCEPTION_CONTINUE_EXECUTION)
+                {
+                }
             }
         }
     }

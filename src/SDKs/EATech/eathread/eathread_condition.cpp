@@ -1,14 +1,17 @@
 #include "SDKs/EATech/eathread/eathread_condition.h"
 
+EAConditionData::EAConditionData()
+    : mnWaitersBlocked(0), mnWaitersToUnblock(0), mnWaitersGone(0)
+    , mSemaphoreBlockQueue(0, false), mSemaphoreBlockLock(0, false), mUnblockLock(0, false)
+{
+}
+
 namespace EA
 {
 namespace Thread
 {
-    // ARTIST82B43BB8, with EAConditionData initialization inlined.
+    // ARTIST 0x82B43BB8 invokes EAConditionData before Init.
     Condition::Condition(const ConditionParameters* pConditionParameters, bool bInitialize)
-        : mnWaitersBlocked(0), mnWaitersToUnblock(0), mnWaitersGone(0)
-        , mSemaphoreBlockQueue(0, false), mSemaphoreBlockLock(0, false)
-        , mUnblockLock(0, false)
     {
         ConditionParameters lDefault;
         if (!pConditionParameters && bInitialize)
@@ -31,37 +34,37 @@ namespace Thread
         SemaphoreParameters lQueueParams(0, bIntraProcess, pName);
         SemaphoreParameters lLockParams(1, bIntraProcess, pName);
         MutexParameters lMutexParams(bIntraProcess, pName);
-        if (!mSemaphoreBlockQueue.Init(&lQueueParams))
+        if (!mConditionData.mSemaphoreBlockQueue.Init(&lQueueParams))
             return false;
-        if (!mSemaphoreBlockLock.Init(&lLockParams))
+        if (!mConditionData.mSemaphoreBlockLock.Init(&lLockParams))
             return false;
-        return mUnblockLock.Init(&lMutexParams);
+        return mConditionData.mUnblockLock.Init(&lMutexParams);
     }
 
     // ARTIST82B43388. Unlock returns its saved recursion count; a negative
     // count exits immediately after registering the waiter, as in the binary.
     int Condition::Wait(Mutex* pMutex, const u32* pTimeoutAbsolute)
     {
-        _InterlockedIncrement(reinterpret_cast<volatile long*>(&mnWaitersBlocked));
+        mConditionData.mnWaitersBlocked.Increment();
         const int nUnlock = pMutex->Unlock();
         if (nUnlock < 0)
             return nUnlock;
 
-        const int nWaitResult = mSemaphoreBlockQueue.Wait(pTimeoutAbsolute);
-        mUnblockLock.Lock();
-        const s32 nToUnblock = mnWaitersToUnblock;
+        const int nWaitResult = mConditionData.mSemaphoreBlockQueue.Wait(pTimeoutAbsolute);
+        mConditionData.mUnblockLock.Lock();
+        const s32 nToUnblock = mConditionData.mnWaitersToUnblock;
         if (nToUnblock)
-            mnWaitersToUnblock = nToUnblock - 1;
-        else if (++mnWaitersGone == 0x3FFFFFFF)
+            mConditionData.mnWaitersToUnblock = nToUnblock - 1;
+        else if (++mConditionData.mnWaitersGone == 0x3FFFFFFF)
         {
-            mSemaphoreBlockLock.Wait(&kTimeoutNone);
-            _InterlockedExchangeAdd(reinterpret_cast<volatile long*>(&mnWaitersBlocked), -mnWaitersGone);
-            mSemaphoreBlockLock.Post(1);
-            mnWaitersGone = 0;
+            mConditionData.mSemaphoreBlockLock.Wait(&kTimeoutNone);
+            mConditionData.mnWaitersBlocked.Add(-mConditionData.mnWaitersGone);
+            mConditionData.mSemaphoreBlockLock.Post(1);
+            mConditionData.mnWaitersGone = 0;
         }
-        mUnblockLock.Unlock();
+        mConditionData.mUnblockLock.Unlock();
         if (nToUnblock == 1)
-            mSemaphoreBlockLock.Post(1);
+            mConditionData.mSemaphoreBlockLock.Post(1);
         if (pMutex->Lock() == Mutex::kResultError)
             return kResultError;
         return nWaitResult;
@@ -70,58 +73,58 @@ namespace Thread
     // ARTIST82B434D0: the semaphore gate's -1 result alone aborts a signal.
     int Condition::Signal(bool bBroadcast)
     {
-        if (mUnblockLock.Lock() < 0)
+        if (mConditionData.mUnblockLock.Lock() < 0)
             return 0;
         int nPostCount;
-        if (mnWaitersToUnblock)
+        if (mConditionData.mnWaitersToUnblock)
         {
-            if (!mnWaitersBlocked)
+            if (!mConditionData.mnWaitersBlocked)
             {
-                mUnblockLock.Unlock();
+                mConditionData.mUnblockLock.Unlock();
                 return 1;
             }
             if (bBroadcast)
             {
-                nPostCount = _InterlockedExchange(reinterpret_cast<volatile long*>(&mnWaitersBlocked), 0);
-                mnWaitersToUnblock += nPostCount;
+                nPostCount = mConditionData.mnWaitersBlocked.SetValue(0);
+                mConditionData.mnWaitersToUnblock += nPostCount;
             }
             else
             {
                 nPostCount = 1;
-                ++mnWaitersToUnblock;
-                _InterlockedDecrement(reinterpret_cast<volatile long*>(&mnWaitersBlocked));
+                ++mConditionData.mnWaitersToUnblock;
+                mConditionData.mnWaitersBlocked.Decrement();
             }
         }
         else
         {
-            if (mnWaitersBlocked <= mnWaitersGone)
+            if (mConditionData.mnWaitersBlocked <= mConditionData.mnWaitersGone)
             {
-                mUnblockLock.Unlock();
+                mConditionData.mUnblockLock.Unlock();
                 return 1;
             }
-            if (mSemaphoreBlockLock.Wait(&kTimeoutNone) == -1)
+            if (mConditionData.mSemaphoreBlockLock.Wait(&kTimeoutNone) == -1)
             {
-                mUnblockLock.Unlock();
+                mConditionData.mUnblockLock.Unlock();
                 return 0;
             }
-            if (mnWaitersGone)
+            if (mConditionData.mnWaitersGone)
             {
-                _InterlockedExchangeAdd(reinterpret_cast<volatile long*>(&mnWaitersBlocked), -mnWaitersGone);
-                mnWaitersGone = 0;
+                mConditionData.mnWaitersBlocked.Add(-mConditionData.mnWaitersGone);
+                mConditionData.mnWaitersGone = 0;
             }
             if (bBroadcast)
             {
-                nPostCount = _InterlockedExchange(reinterpret_cast<volatile long*>(&mnWaitersBlocked), 0);
-                mnWaitersToUnblock = nPostCount;
+                nPostCount = mConditionData.mnWaitersBlocked.SetValue(0);
+                mConditionData.mnWaitersToUnblock = nPostCount;
             }
             else
             {
-                nPostCount = mnWaitersToUnblock = 1;
-                _InterlockedDecrement(reinterpret_cast<volatile long*>(&mnWaitersBlocked));
+                nPostCount = mConditionData.mnWaitersToUnblock = 1;
+                mConditionData.mnWaitersBlocked.Decrement();
             }
         }
-        mUnblockLock.Unlock();
-        mSemaphoreBlockQueue.Post(nPostCount);
+        mConditionData.mUnblockLock.Unlock();
+        mConditionData.mSemaphoreBlockQueue.Post(nPostCount);
         return 1;
     }
 }

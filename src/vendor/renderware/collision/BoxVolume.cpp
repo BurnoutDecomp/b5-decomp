@@ -520,15 +520,17 @@ RwBool SphereVolume::CreateGPInstance(GPInstance& arInstance, const Matrix44Affi
     {
         centre = mTransform.wAxis;
     }
+    const u32 luFlags = muFlags;
+    const GPInstance::VolumeMethods& lrMethods = g_aGPVolumeMethods[GPInstance::SPHERE];
+    arInstance.mPos = centre;
     arInstance.mVolumeTag = static_cast<u32>(reinterpret_cast<uintptr_t>(this));
-    arInstance.mPos.mV = centre.mV;
     arInstance.mNumFaceNormals = 0;
     arInstance.mNumEdgeDirections = 0;
     arInstance.mVolumeType = GPInstance::SPHERE;
     arInstance.mUserTag = 0;
     arInstance.mFatness = mfRadius;
-    arInstance.mFlags = muFlags;
-    arInstance.mMethods = g_aGPVolumeMethods[GPInstance::SPHERE];
+    arInstance.mFlags = luFlags;
+    arInstance.mMethods = lrMethods;
     return 1;
 }
 

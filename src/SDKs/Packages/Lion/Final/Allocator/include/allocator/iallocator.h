@@ -68,17 +68,12 @@ struct TagValuePair
         mValue.mPointer = apValue;
     }
 
-    // Append arRhs at the END of this chain and return the head (*this). A bare
-    // this->mNext=&arRhs drops the middle node on a 3-operand fold: (a+b)+c would
-    // re-target a->c, losing b. The X360 builds a 3-node LINE->FILE->NAME chain
-    // (head=LINE), so a+b+c must yield a->b->c with a as the head passed to Alloc.
+    // Prepend the right-hand tag. ARTIST 0x829089D0..0x829089F8 terminates
+    // NAME, then links FILE to NAME and LINE to FILE for NAME + FILE + LINE.
     const TagValuePair& operator+(const TagValuePair& arRhs) const
     {
-        TagValuePair* lpTail = const_cast<TagValuePair*>(this);
-        while (lpTail->mNext)
-            lpTail = const_cast<TagValuePair*>(lpTail->mNext);
-        lpTail->mNext = &arRhs;
-        return *this;
+        const_cast<TagValuePair&>(arRhs).mNext = this;
+        return arRhs;
     }
 };
 

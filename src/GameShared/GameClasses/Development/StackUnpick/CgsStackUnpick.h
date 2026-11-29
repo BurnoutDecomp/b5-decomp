@@ -3,7 +3,7 @@
 #include "types.hpp"
 #include "types.hpp"   // uintptr_t (64-bit addresses on the x64 PC build)
 
-// CgsDev::StackUnpick - the captured call-stack the assert/exception systems carry and the map-file
+// CgsDev::StackUnpickX360 - the captured call-stack the assert/exception systems carry and the map-file
 // reader resolves. Decompiled from the X360 build: StackUnpickBase owns the storage + the accessor the
 // reader reads (GetStackAddress, 0x82819080) + RemoveFirstItemInStack (0x82817360); StackUnpickX360
 // adds Prepare (0x82819118) + ComputeAdjustedStack (0x828173D8). The record holds the running count, an
@@ -33,8 +33,8 @@ namespace CgsDev
         uintptr_t maStack[KI_MAX_STACK_ADDRESSES];           // raw captured return addresses
     };
 
-    // Native umbrella spelling of the actual StackUnpickX360 capture/rebase class.
-    struct StackUnpick : public StackUnpickBase
+    // ARTIST names this owner StackUnpickX360 at both capture and rebasing entries.
+    struct StackUnpickX360 : public StackUnpickBase
     {
         // 0x82819118 - capture the calling thread's stack, count the frames, rebase them, drop frame 0.
         bool Prepare();
