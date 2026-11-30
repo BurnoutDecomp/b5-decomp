@@ -258,16 +258,17 @@ extern AptValue* gpUndefinedValue;   // off_8324D814
 // slot table. DECOMPILED FAITHFULLY from the X360 ARTIST.XEX:
 //   *(a1+2) = a2 (mnCapacity); if (a2) { mppSlots = Allocate(4*a2); mnCount = 0; memset(slots,0); }
 //   else { mnCount = 0; mppSlots = 0; }
-// x64 native-8 stride (settled; Phase-0 widening rule): mppSlots is a POINTER array the runtime indexes as AptValue**;
-// the console allocates 4*capacity (4-byte pointers), x64 needs sizeof(void*)*capacity so the
-// indexed slot writes (_addToSetCaches' AptListenerSlotList::add) stay in bounds.
-void AptAnimationTargetSetConstruct(AptAnimationTargetSet* pSet, u16 nCapacity)
+// The pointer array has one entry for each slot. ARTIST uses a four-byte
+// stride. Allocate using the pointer width used by the typed slot table
+// so the following slot writes stay within the allocation.
+template <class T>
+void AptAnimationTargetSetConstruct(AptValueSet<T>* pSet, u16 nCapacity)
 {
     pSet->mnCapacity = nCapacity;
     if (nCapacity != 0)
     {
-        pSet->mppSlots = static_cast<AptValue**>(
-            gpAptPseudoDataPool->Allocate(sizeof(void*) * nCapacity));   // native-8 stride
+        pSet->mppSlots = static_cast<T*>(
+            gpAptPseudoDataPool->Allocate(sizeof(void*) * nCapacity));
         pSet->mnCount = 0;
         memset(pSet->mppSlots, 0, sizeof(void*) * nCapacity);
     }
@@ -284,7 +285,8 @@ void AptAnimationTargetSetConstruct(AptAnimationTargetSet* pSet, u16 nCapacity)
 // mnCount live entries have been dropped -- then Deallocate the slot array
 // (console 4*capacity; native-8 sizeof(void*)*capacity) back to the pseudo pool.
 // ---------------------------------------------------------------------------
-void AptAnimationTargetSetDestruct(AptAnimationTargetSet* pSet)
+template <class T>
+void AptAnimationTargetSetDestruct(AptValueSet<T>* pSet)
 {
     u16 nLive = pSet->mnCount;                     // lhz 0(r31)
     const u16 nCapacity = pSet->mnCapacity;        // lhz 2(r31)
@@ -292,7 +294,7 @@ void AptAnimationTargetSetDestruct(AptAnimationTargetSet* pSet)
     {
         for (u16 i = 0; i < nCapacity; ++i)        // the slot scan (loc_82AE1698)
         {
-            AptValue* const pSlot = pSet->mppSlots[i];
+            T pSlot = pSet->mppSlots[i];
             if (pSlot == 0)
                 continue;
             pSlot->Release();                      // vtbl[1]
@@ -305,42 +307,39 @@ void AptAnimationTargetSetDestruct(AptAnimationTargetSet* pSet)
                                         sizeof(void*) * pSet->mnCapacity);   // native-8 stride (console 4*cap)
 }
 
-void AptAnimationTargetSetDestruct2(AptAnimationTargetSet* pSet)
+void AptAnimationTargetSetDestruct2(AptAnimationInputSet* pSet)
 {
     AptAnimationTargetSetDestruct(pSet);   // sub_82AE1780 == sub_82AE1670 (ICF twins)
 }
 
 // ---------------------------------------------------------------------------
-// AptAnimationTargetSet::add -- the shared set add: count = count+1, probe forward from
-// slots[count] for the first free slot (wrapping at capacity), store the value and AddRef
-// it. The modulo probe is the committed sibling idiom (AptCIHMembers.cpp AddNodeToInputSet):
-// the same slot choice while count+1 < capacity, and in bounds where the console's raw
-// slots[capacity] read runs past the table.
-// ---------------------------------------------------------------------------
-void AptAnimationTargetSet::add(AptValue* pValue)
+// ARTIST 0x82ADBCE0 starts at the incremented live count and probes with wraparound.
+// Commit the live count once a free slot has been found, before AddRef.
+template <class T>
+void AptValueSet<T>::add(T pValue)
 {
     const u32 luCap = mnCapacity;
-    if (luCap == 0)
-        return;                                            // un-built set: nothing to add into
+    if (mppSlots == 0 || mnCount >= luCap)
+        return;
 
-    const u16 nHead = static_cast<u16>(mnCount + 1u);
-    mnCount = nHead;                                       // stored before the probe
-    u32 luNext = static_cast<u32>(nHead) % luCap;
-    u32 luScanned = 0u;
+    const u16 nCount = static_cast<u16>(mnCount + 1u);
+    u32 luNext = static_cast<u32>(nCount) % luCap;
+    u32 luScanned = 0;
     while (luScanned < luCap && mppSlots[luNext] != 0)
     {
-        luNext = (luNext + 1u) % luCap;                    // wrap at capacity
+        luNext = (luNext + 1u) % luCap;
         ++luScanned;
     }
     if (mppSlots[luNext] == 0)
     {
+        mnCount = nCount;
         mppSlots[luNext] = pValue;
-        pValue->AddRef();                                  // vtbl[0] tail-call
+        pValue->AddRef();
     }
 }
 
 // ---------------------------------------------------------------------------
-// AptAnimationTargetSet::remove -- the shared set remove: empty (count 0) -> false;
+// AptValueSet::remove -- the shared set remove: empty (count 0) -> false;
 // linear-scan the slots (bound = capacity) for pValue; on a hit decrement the count,
 // Release the slot's value and null the slot. True iff one was removed.
 // ---------------------------------------------------------------------------
@@ -348,28 +347,44 @@ void AptAnimationTargetSet::add(AptValue* pValue)
 #pragma optimize("s", on)
 #endif
 
-int AptAnimationTargetSet::remove(AptValue* pValue)
+template <class T>
+static inline int RemoveValueFromSet(AptValueSet<T>* pSet, T pValue)
 {
-    if (mnCount == 0)
+    if (pSet->mnCount == 0)
         return 0;
 
     int i;
-    for (i = 0; i < mnCapacity && mppSlots[i] != pValue; ++i)
+    for (i = 0; i < pSet->mnCapacity && pSet->mppSlots[i] != pValue; ++i)
     {
     }
-    if (i < mnCapacity)
+    if (i < pSet->mnCapacity)
     {
-        --mnCount;
-        mppSlots[i]->Release();
-        mppSlots[i] = 0;
+        --pSet->mnCount;
+        pSet->mppSlots[i]->Release();
+        pSet->mppSlots[i] = 0;
         return 1;
     }
     return 0;
 }
 
+template <>
+int AptValueSet<AptValue*>::remove(AptValue* pValue)
+{
+    return RemoveValueFromSet(this, pValue);
+}
+
+template <>
+int AptValueSet<AptCIH*>::remove(AptCIH* pValue)
+{
+    return RemoveValueFromSet(this, pValue);
+}
+
 #if defined(_XBOX) && defined(_MSC_VER)
 #pragma optimize("", on)
 #endif
+
+template void AptValueSet<AptValue*>::add(AptValue*);
+template void AptValueSet<AptCIH*>::add(AptCIH*);
 
 // ---------------------------------------------------------------------------
 // AptAnimationTarget::AddToRemList -- queue a
@@ -952,7 +967,7 @@ void AptAnimationTarget::RegisterReferences()
     {
         if (mInputSet.mppSlots[liSlot] != 0)
         {
-            lpCb(0, mInputSet.mppSlots[liSlot],
+            lpCb(0, reinterpret_cast<AptValue*&>(mInputSet.mppSlots[liSlot]),
                  "AptAnimationTarget::inputSet.aElements", 0);
         }
     }
@@ -1040,7 +1055,7 @@ void AptAnimationTarget::RemoveCIHReferences()
     {
         if (mInputSet.mppSlots[liSlot] != 0)
         {
-            lpCb(0, mInputSet.mppSlots[liSlot], "inputSet Element", 0);
+            lpCb(0, reinterpret_cast<AptValue*&>(mInputSet.mppSlots[liSlot]), "inputSet Element", 0);
         }
     }
 

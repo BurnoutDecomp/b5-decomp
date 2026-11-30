@@ -70,13 +70,18 @@ namespace CgsResource
             CgsModule::IOBuffer::Construct();
             mResourceQueue.Construct();
         }
-        void InputBuffer::Destruct() { mResourceQueue.Clear(); }
+        void InputBuffer::Destruct()
+        {
+            CgsModule::IOBuffer::Destruct();
+            mResourceQueue.Destruct();
+        }
 
         // -------- InputBuffer::GetResourceQueue() const @ 0x828E1190 (THIS TU) --------
         // Read-lock gate, then return the embedded request queue (X360 this+4).
         const ResourceRequestQueue<16384>* InputBuffer::GetResourceQueue() const
         {
-            CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
+            CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n",
+                                 "..\\..\\..\\GameShared\\GameClasses\\System/Resource/CgsResourceModuleIO.h", 80);
             return &mResourceQueue;
         }
 

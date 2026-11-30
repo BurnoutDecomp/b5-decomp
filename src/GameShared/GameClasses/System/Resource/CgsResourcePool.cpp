@@ -1150,15 +1150,15 @@ namespace CgsResource
     void Pool::BeginDefragmentation(ScratchPool* lpScratchPool, RelocateRequest* lpRequests,
                                     RelocateSource* lpSources, u32 luNum, s32 liMemType)
     {
-        CGS_ASSERT_AT(mbIsValid, "Pool is not valid\n", CGS_ARTIST_POOL_FILE, 1986);
-        CGS_ASSERT_AT(mbAllowDefragmentation, "This pool does not have defragmentation enabled\n", CGS_ARTIST_POOL_FILE, 1987);
+        CGS_ASSERT_STREAM_AT(mbIsValid, "Pool is not valid\n", CGS_ARTIST_POOL_FILE, 1986);
+        CGS_ASSERT_STREAM_AT(mbAllowDefragmentation, "This pool does not have defragmentation enabled\n", CGS_ARTIST_POOL_FILE, 1987);
 
+        meDefragStage        = DEFRAGSTAGE_WAIT_FOR_INITIAL_DEATHS;
         mpCurrentScratchPool = lpScratchPool;
         mpCurrentRelocator   = 0;          // this is the staging-pool route, not the relocator one
         miDefragFrame        = 0;
         miDefragMemType      = liMemType;
         mpRelocateRequests   = lpRequests;
-        meDefragStage        = DEFRAGSTAGE_WAIT_FOR_INITIAL_DEATHS;
         mpRelocateSources    = lpSources;
         muNextRelocation     = 0;
         muNumRelocations     = luNum;
@@ -1177,8 +1177,8 @@ namespace CgsResource
                                              RelocateRequest* lpRequests, RelocateSource* lpSources,
                                              u32 luNum, s32 liMemType)
     {
-        CGS_ASSERT_AT(mbIsValid, "Pool is not valid\n", CGS_ARTIST_POOL_FILE, 2027);
-        CGS_ASSERT_AT(mbAllowDefragmentation, "This pool does not have defragmentation enabled\n", CGS_ARTIST_POOL_FILE, 2028);
+        CGS_ASSERT_STREAM_AT(mbIsValid, "Pool is not valid\n", CGS_ARTIST_POOL_FILE, 2027);
+        CGS_ASSERT_STREAM_AT(mbAllowDefragmentation, "This pool does not have defragmentation enabled\n", CGS_ARTIST_POOL_FILE, 2028);
 
         mpCurrentRelocator = lpRelocator;
         miDefragFrame      = 0;
@@ -1193,20 +1193,21 @@ namespace CgsResource
 
         char* lpcHeapBase = maHeaps[liMemType].GetBaseAddress();
 
-        // The memory-space tag stamped on every op: main memory is 0, both graphics pools are 3.
-        const u32 luMemorySpace = (liMemType != 0) ? 3u : 0u;
+        // The relocator uses memory space 0 for main memory and 3 for graphics memory.
+        u32 luMemorySpace = 0;
+        if (liMemType != 0)
+            luMemorySpace = 3;
 
-        const s32 liNumRelocations = static_cast<s32>(muNumRelocations);
-        for (s32 liRelocation = 0; liRelocation < liNumRelocations; ++liRelocation)
+        for (s32 liRelocation = 0; liRelocation < static_cast<s32>(muNumRelocations); ++liRelocation)
         {
             CgsMemory::RelocateOp& lrOp = lpParams->mpOps[liRelocation];
             lrOp.mpDest        = lpcHeapBase + lpRequests[liRelocation].muDestOffset;
             lrOp.mpSource      = lpcHeapBase + lpSources[liRelocation].muSourceOffset;
-            lrOp.muMemorySpace = luMemorySpace;
             lrOp.muSize        = lpSources[liRelocation].muSize;
+            lrOp.muMemorySpace = luMemorySpace;
         }
 
-        lpParams->miNumOps = liNumRelocations;
+        lpParams->miNumOps = muNumRelocations;
 
         mpCurrentRelocator->Execute(lpParams);
     }

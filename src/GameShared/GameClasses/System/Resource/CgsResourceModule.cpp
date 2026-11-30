@@ -682,60 +682,119 @@ namespace CgsResource
         CGS_STATIC_ASSERT(sizeof(ResourceModule) == 0x58280, "ARTIST CheckClassSizes823BEBF0 resource module span");
     }
 
-    namespace
-    {
-        // Keep the switch separate from the iterator for native emulator testing.
-        __declspec(noinline) void DispatchResourceRequest(ResourceModule& lrModule,
-            s32 liTag, const CgsModule::Event* lpEvent, s32 liSize,
-            CgsMemory::MemoryIO::InputBuffer* lpMemIn,
-            BundleLoaderIO::InputBuffer_Update* lpLoaderIn,
-            PoolIO::InputBuffer::PoolInputQueue* lpPoolQueue)
-        {
-            switch (liTag)
-            {
-            case 0: lpPoolQueue->AddEvent(lpEvent, 0, liSize); break;
-            case 1: break;
-            case 2: lpLoaderIn->GetLoadBundleRequestQueue()->AddEvent(
-                        *reinterpret_cast<const Events::LoadBundleRequest*>(lpEvent)); break;
-            case 3: lpLoaderIn->GetUnloadBundleRequestQueue()->AddEvent(
-                        *reinterpret_cast<const Events::UnloadBundleRequest*>(lpEvent)); break;
-            case 4: case 5: lpPoolQueue->AddEvent(lpEvent, liTag, liSize); break;
-            case 6: lpPoolQueue->AddEvent(lpEvent, 8, liSize); break;
-            case 7: lpPoolQueue->AddEvent(lpEvent, 11, liSize); break;
-            case 8: lpPoolQueue->AddEvent(lpEvent, 12, liSize); break;
-            case 9: case 10: case 11: case 12: case 13: case 14: case 15:
-                lpMemIn->GetMemoryRequestQueue()->AddEvent(lpEvent, 1, liSize); break;
-            case 16: lrModule.AddOpenReadStreamRequest(reinterpret_cast<const Events::OpenReadStreamRequest*>(lpEvent)); break;
-            case 17: lrModule.AddOpenWriteStreamRequest(reinterpret_cast<const Events::OpenWriteStreamRequest*>(lpEvent)); break;
-            case 18: lrModule.AddCloseReadStreamRequest(reinterpret_cast<const Events::CloseReadStreamRequest*>(lpEvent)); break;
-            case 19: lrModule.AddCloseWriteStreamRequest(reinterpret_cast<const Events::CloseWriteStreamRequest*>(lpEvent)); break;
-            case 20: lrModule.AddOpenFileRequest(reinterpret_cast<const Events::OpenFileRequest*>(lpEvent)); break;
-            case 21: lrModule.AddCloseFileRequest(reinterpret_cast<const Events::CloseFileRequest*>(lpEvent)); break;
-            case 22: lrModule.AddRegisterMemFileRequest(reinterpret_cast<const Events::RegisterMemFileRequest*>(lpEvent)); break;
-            case 23: lrModule.AddUnregisterMemFileRequest(reinterpret_cast<const Events::UnregisterMemFileRequest*>(lpEvent)); break;
-            case 25: lrModule.AddAddPatchRequest(reinterpret_cast<const Events::AddPatchRequest*>(lpEvent)); break;
-            default: CGS_FAIL("Invalid event id\n"); break;
-            }
-        }
-    }
-
     // ARTIST82907268: native event sizes are carried by the queue. Pool and
     // memory tags below are the original switch values, not resource tags.
     void ResourceModule::ProcessResourceRequests(const ResourceIO::InputBuffer* lpResIn,
         CgsMemory::MemoryIO::InputBuffer* lpMemIn,
         BundleLoaderIO::InputBuffer_Update* lpLoaderIn, PoolIO::InputBuffer* lpPoolIn)
     {
-        const ResourceIO::ResourceRequestQueue<16384>* lpQueue = static_cast<const ResourceIO::InputBuffer*>(lpResIn)->GetResourceQueue();
-        PoolIO::InputBuffer::PoolInputQueue* lpPoolQueue = lpPoolIn->GetPoolInputQueue();
-        const CgsModule::Event* lpEvent = 0;
-        s32 liSize = 0;
-        s32 liTag = lpQueue->GetFirstEvent(&lpEvent, &liSize);
+        const CgsModule::Event* lpEvent;
+        s32 liSize;
+        s32 liTag = lpResIn->GetResourceQueue()->GetFirstEvent(&lpEvent, &liSize);
         while (lpEvent)
         {
-            DispatchResourceRequest(*this, liTag, lpEvent, liSize, lpMemIn, lpLoaderIn, lpPoolQueue);
-            const CgsModule::Event* lpNext = 0;
-            liTag = lpQueue->GetNextEvent(lpEvent, &lpNext, &liSize);
-            lpEvent = lpNext;
+            switch (liTag)
+            {
+            case ResourceIO::EVENT_CREATEPOOL:
+            {
+                PoolIO::InputBuffer::PoolInputQueue* lpQueue = lpPoolIn->GetPoolInputQueue();
+                lpQueue->AddEvent(lpEvent, 0, sizeof(Events::CreatePoolRequest));
+                break;
+            }
+            case ResourceIO::EVENT_DELETEPOOL:
+                break;
+            case ResourceIO::EVENT_LOADBUNDLE:
+            {
+                BundleLoaderIO::InputBuffer_Update::LoadBundleRequestQueue* lpQueue = lpLoaderIn->GetLoadBundleRequestQueue();
+                lpQueue->AddEvent(*reinterpret_cast<const Events::LoadBundleRequest*>(lpEvent));
+                break;
+            }
+            case ResourceIO::EVENT_UNLOADBUNDLE:
+            {
+                BundleLoaderIO::InputBuffer_Update::UnloadBundleRequestQueue* lpQueue = lpLoaderIn->GetUnloadBundleRequestQueue();
+                lpQueue->AddEvent(*reinterpret_cast<const Events::UnloadBundleRequest*>(lpEvent));
+                break;
+            }
+            case ResourceIO::EVENT_ACQUIRERESOURCE:
+            {
+                PoolIO::InputBuffer::PoolInputQueue* lpQueue = lpPoolIn->GetPoolInputQueue();
+                lpQueue->AddEvent(lpEvent, 4, sizeof(Events::AcquireResourceRequest));
+                break;
+            }
+            case ResourceIO::EVENT_ACQUIRERESOURCELIST:
+            {
+                PoolIO::InputBuffer::PoolInputQueue* lpQueue = lpPoolIn->GetPoolInputQueue();
+                lpQueue->AddEvent(lpEvent, 5, sizeof(Events::AcquireResourceListRequest));
+                break;
+            }
+            case ResourceIO::EVENT_UNACQUIRERESOURCE:
+            {
+                PoolIO::InputBuffer::PoolInputQueue* lpQueue = lpPoolIn->GetPoolInputQueue();
+                lpQueue->AddEvent(lpEvent, 8, sizeof(Events::UnacquireResourceRequest));
+                break;
+            }
+            case ResourceIO::EVENT_INVALIDATEPOOL:
+            {
+                PoolIO::InputBuffer::PoolInputQueue* lpQueue = lpPoolIn->GetPoolInputQueue();
+                lpQueue->AddEvent(lpEvent, 11, sizeof(Events::InvalidatePoolRequest));
+                break;
+            }
+            case ResourceIO::EVENT_VALIDATEPOOL:
+            {
+                PoolIO::InputBuffer::PoolInputQueue* lpQueue = lpPoolIn->GetPoolInputQueue();
+                lpQueue->AddEvent(lpEvent, 12, sizeof(Events::ValidatePoolRequest));
+                break;
+            }
+            case ResourceIO::EVENT_CREATEBANK:
+                lpMemIn->GetMemoryRequestQueue()->AddEvent(lpEvent, 1, sizeof(CgsMemory::MemoryIO::CreateBankRequest));
+                break;
+            case ResourceIO::EVENT_DESTROYBANK:
+                lpMemIn->GetMemoryRequestQueue()->AddEvent(lpEvent, 1, sizeof(CgsMemory::MemoryIO::DestroyBankRequest));
+                break;
+            case ResourceIO::EVENT_CREATEALLOCATOR:
+                lpMemIn->GetMemoryRequestQueue()->AddEvent(lpEvent, 1, sizeof(CgsMemory::MemoryIO::CreateAllocatorRequest));
+                break;
+            case ResourceIO::EVENT_DESTROYALLOCATOR:
+                lpMemIn->GetMemoryRequestQueue()->AddEvent(lpEvent, 1, sizeof(CgsMemory::MemoryIO::DestroyAllocatorRequest));
+                break;
+            case ResourceIO::EVENT_CREATERESOURCE:
+            case ResourceIO::EVENT_CREATERWLINEARALLOCATOR:
+            case ResourceIO::EVENT_CREATERWGENERALALLOCATOR:
+                lpMemIn->GetMemoryRequestQueue()->AddEvent(lpEvent, 1, sizeof(CgsMemory::MemoryIO::CreateResourceRequest));
+                break;
+            case ResourceIO::EVENT_OPENREADSTREAM:
+                AddOpenReadStreamRequest(reinterpret_cast<const Events::OpenReadStreamRequest*>(lpEvent));
+                break;
+            case ResourceIO::EVENT_OPENWRITESTREAM:
+                AddOpenWriteStreamRequest(reinterpret_cast<const Events::OpenWriteStreamRequest*>(lpEvent));
+                break;
+            case ResourceIO::EVENT_CLOSEREADSTREAM:
+                AddCloseReadStreamRequest(reinterpret_cast<const Events::CloseReadStreamRequest*>(lpEvent));
+                break;
+            case ResourceIO::EVENT_CLOSEWRITESTREAM:
+                AddCloseWriteStreamRequest(reinterpret_cast<const Events::CloseWriteStreamRequest*>(lpEvent));
+                break;
+            case ResourceIO::EVENT_OPENFILE:
+                AddOpenFileRequest(reinterpret_cast<const Events::OpenFileRequest*>(lpEvent));
+                break;
+            case ResourceIO::EVENT_CLOSEFILE:
+                AddCloseFileRequest(reinterpret_cast<const Events::CloseFileRequest*>(lpEvent));
+                break;
+            case ResourceIO::EVENT_REGISTERMEMFILE:
+                AddRegisterMemFileRequest(reinterpret_cast<const Events::RegisterMemFileRequest*>(lpEvent));
+                break;
+            case ResourceIO::EVENT_UNREGISTERMEMFILE:
+                AddUnregisterMemFileRequest(reinterpret_cast<const Events::UnregisterMemFileRequest*>(lpEvent));
+                break;
+            case 25:
+                AddAddPatchRequest(reinterpret_cast<const Events::AddPatchRequest*>(lpEvent));
+                break;
+            default:
+                CGS_FAIL_AT("Invalid event id\n", CGS_ARTIST_FILE, 805);
+                break;
+            }
+
+            liTag = lpResIn->GetResourceQueue()->GetNextEvent(lpEvent, &lpEvent, &liSize);
         }
     }
 

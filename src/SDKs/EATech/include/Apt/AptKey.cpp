@@ -360,7 +360,7 @@ AptValue* AptKey::sMethod_addListener(AptValue*, int nArgCount)
             if (static_cast<AptCIH*>(pListener)->mFlagsA & 0x60000000u)
                 return gpUndefinedValue;
         }
-        AptAnimationTargetSet* pSet = gpAptTarget->GetAnimationTarget()->GetListenerSet();
+        AptAnimationListenerSet* pSet = gpAptTarget->GetAnimationTarget()->GetListenerSet();
         if (!pSet->has(pListener))
             pSet->add(pListener);
     }
@@ -450,7 +450,7 @@ AptValue* AptKey::sMethod_removeListener(AptValue*, int nArgCount)
     AptValue* pListener = gAptActionInterpreter.stackAt(0);
     if (pListener->getIsDefined())
     {
-        AptAnimationTargetSet* pSet = gpAptTarget->GetAnimationTarget()->GetListenerSet();
+        AptAnimationListenerSet* pSet = gpAptTarget->GetAnimationTarget()->GetListenerSet();
         if (pSet->has(pListener))
         {
             pSet->remove(pListener);

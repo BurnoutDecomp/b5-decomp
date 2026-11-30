@@ -172,25 +172,16 @@ s32 EventInterpreterModule::FindObserverInEventObserverList(EventObserver* lpEve
 // ---------------------------------------------------------------------------------------
 bool EventInterpreterModule::IsPriorityEvent(s32 liEvent, ObjectEventObserver** lppOwnerObserver)
 {
-    s32 liIndex = 0;
-
-    const s32 liCount = mnNumberPriorityEventObservers;
-    if (liCount <= 0)
+    for (s32 liIndex = 0; liIndex < mnNumberPriorityEventObservers; ++liIndex)
     {
-        return false;
-    }
-
-    while (!maPriorityEventObservers[liIndex].IsRegisteredForEvent(liEvent))
-    {
-        ++liIndex;
-        if (liIndex >= liCount)
+        if (maPriorityEventObservers[liIndex].IsRegisteredForEvent(liEvent))
         {
-            return false;
+            FindObserverInEventObserverList(maPriorityEventObservers[liIndex].mpObserver, lppOwnerObserver);
+            return true;
         }
     }
 
-    FindObserverInEventObserverList(maPriorityEventObservers[liIndex].mpObserver, lppOwnerObserver);
-    return true;
+    return false;
 }
 
 // ---------------------------------------------------------------------------------------
@@ -233,8 +224,7 @@ void EventInterpreterModule::SetBlocking(const ObjectEventObserver* lpObjectEven
 {
     CGS_ASSERT_AT(lpObjectEventObserver != 0, "lpObjectEventObserver != NULL", CGS_ARTIST_FILE, 1065);
 
-    const s32 liCount = mnNumberPriorityEventObservers;
-    for (s32 liIndex = 0; liIndex < liCount; ++liIndex)
+    for (s32 liIndex = 0; liIndex < mnNumberPriorityEventObservers; ++liIndex)
     {
         if (maPriorityEventObservers[liIndex].mpObserver == lpObjectEventObserver->mpObserver)
         {
@@ -253,24 +243,17 @@ bool EventInterpreterModule::StopPriorityEventBlocking(EventObserver* lpEventObs
     CGS_ASSERT_AT(lpEventObserver != 0, "lpEventObserver != NULL", CGS_ARTIST_FILE, 997);
 
     const s32 liCount = mnNumberPriorityEventObservers;
-    if (liCount <= 0)
+    for (s32 liIndex = 0; liIndex < liCount; ++liIndex)
     {
-        return false;
-    }
-
-    s32 liIndex = 0;
-    while (maPriorityEventObservers[liIndex].mpObserver != lpEventObserver ||
-           !maPriorityEventObservers[liIndex].mbBlocking)
-    {
-        ++liIndex;
-        if (liIndex >= liCount)
+        if (maPriorityEventObservers[liIndex].mpObserver == lpEventObserver &&
+            maPriorityEventObservers[liIndex].mbBlocking)
         {
-            return false;
+            maPriorityEventObservers[liIndex].mbBlocking = false;
+            return true;
         }
     }
 
-    maPriorityEventObservers[liIndex].mbBlocking = false;
-    return true;
+    return false;
 }
 
 // ---------------------------------------------------------------------------------------

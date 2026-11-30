@@ -142,7 +142,7 @@ namespace CgsResource
         void UnitTest();
 
         u32   GetHeapAlignment() const;
-        char* GetBaseAddress() const;
+        char* GetBaseAddress() const { return mpcAddress; }
         s32   GetTotalSize() const;
         bool  Contains(const void* lpPtr) const;
         s32   GetMaxNodes() const;

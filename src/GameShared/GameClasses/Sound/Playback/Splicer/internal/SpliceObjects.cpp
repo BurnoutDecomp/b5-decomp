@@ -87,9 +87,7 @@ void SpliceSample::StartVoice()
     mpVoicePluginPair = gpSpliceManager->AllocateMonoVoicePluginPair( this );
     if ( !mpVoicePluginPair )
     {
-        rw::audio::core::System* lpSystem =
-            CgsSound::Playback::GetDefaultRwacSystem();
-        CgsSound::Playback::RwacLock lLock( lpSystem );
+        rw::audio::core::System::GetInstance()->Lock();
         mpVoicePluginPair = &mDynamicVoicePluginPair;
         gpSpliceManager->CreateMonoVoice( &mDynamicVoicePluginPair );
         if ( !mpVoicePluginPair->mpVoice )
@@ -100,6 +98,7 @@ void SpliceSample::StartVoice()
                 lpfnAssert( "Failed to dynamically create mono voice" );
         }
         mbUsingDynamicVoice = true;
+        rw::audio::core::System::GetInstance()->Unlock();
     }
 
     if ( !mpVoicePluginPair )
@@ -108,8 +107,8 @@ void SpliceSample::StartVoice()
             gpSpliceManager->GetAssertCallbackFunction();
         if ( lpfnAssert )
             lpfnAssert( "No plugin pair" );
-        return;
     }
+
     mpSendPlugIn = mpVoicePluginPair->mppPlugIn[3];
     mpResamplePlugIn = mpVoicePluginPair->mppPlugIn[1];
     mpPanningPlugIn = mpVoicePluginPair->mppPlugIn[2];
@@ -131,26 +130,20 @@ u32 SpliceSample::GetCpuTicks()
 // ============================================================================
 bool SpliceSample::IsPlaying()
 {
-    if ( mpVoicePluginPair == 0 )
-    {
-        // No voice yet: only the pending trigger keeps it alive.
-        if ( mtTimeToTrigger < 0.0f )
-            return false;
-        if ( mtTimeToTrigger > 0.0f )
-            return true;
+    if (mpVoicePluginPair == 0 && mtTimeToTrigger < 0.0f)
         return false;
-    }
 
-    // A voice pair exists: a pending trigger still counts as playing.
-    if ( mtTimeToTrigger > 0.0f )
+    if (mpVoicePluginPair == 0 && mtTimeToTrigger > 0.0f)
         return true;
 
-    rw::audio::core::Voice* lpVoice = mpVoicePluginPair->mpVoice;
-    if ( lpVoice == 0 )
-        return false;
+    if (mpVoicePluginPair != 0 && mtTimeToTrigger > 0.0f)
+        return true;
 
-    // Playing while the voice has not reached the expelled state (mucState == 2).
-    return lpVoice->mucState != 2;
+    bool isplaying = false;
+    if (mpVoicePluginPair && mpVoicePluginPair->mpVoice)
+        isplaying = mpVoicePluginPair->mpVoice->mucState != 2;
+
+    return isplaying;
 }
 
 // ============================================================================
@@ -188,44 +181,44 @@ void SpliceSample::GetEnvelopeVolume( f32& volumeenvelope )
 // and a pitch offset (mfBasePitch + rand*mfPitchRandom). Only the incoming pitch (afPitch)
 // scales mLastPitch; the other passed values are applied later in Update.
 // ============================================================================
-void SpliceSample::Play( f32 /*afVol*/, f32 afPitch, f32 /*afAzimuth*/, f32 /*afSpread*/ )
+void SpliceSample::Play(f32, f32 lPitch, f32, f32)
 {
-    SPLICE_SampleRef* lpData = mpData;
-
-    // rand() normalised to [-1, 1] (rand/16384 - 1).
-    f32 lfNormRand = (f32)rand() * 0.000061037019f - 1.0f;
-
+    const f32 RandomResult = static_cast<f32>(rand()) * (2.0f / RAND_MAX) - 1.0f;
+    const SPLICE_SampleRef* lpData = GetData();
+    const f32 MaxRandomFactor = 1.0f - lpData->mfVolRandom;
     mLocVol = 1.0f;
 
-    f32 lfVolRandom = lpData->mfVolRandom;
-    f32 lfVol;
-    if ( lfNormRand <= 0.0f )
+    if (RandomResult > 0.0f)
     {
-        lfVol = lfNormRand * ( 1.0f - lfVolRandom ) + 1.0f;
-    }
-    else if ( IsApproxZero( lfVolRandom ) )
-    {
-        lfVol = 4.0f;
+        // ARTIST derives the boost from the rounded complement used by the attenuation branch.
+        const f32 RandomFactor = 1.0f - MaxRandomFactor;
+        if (rw::math::fpu::IsZero(lpData->mfVolRandom))
+        {
+            mLocVol = 4.0f;
+        }
+        else
+        {
+            const f32 BoostFActor = 1.0f / RandomFactor - 1.0f;
+            mLocVol += BoostFActor * RandomResult;
+        }
     }
     else
     {
-        lfVol = ( 1.0f / lfVolRandom - 1.0f ) * lfNormRand + 1.0f;
+        mLocVol -= (RandomResult * -1.0f) * MaxRandomFactor;
     }
-    mLocVol = lfVol;
 
-    // Pitch: base + rand[0,1)*random, then the last-applied pitch scaled by the caller pitch.
-    f32 lfPitch = ( (f32)rand() * 0.000030518509f ) * lpData->mfPitchRandom + lpData->mfBasePitch;
-    mLocPitch  = lfPitch;
-    mLastPitch = lfPitch * afPitch;
+    mLocPitch = (static_cast<f32>(rand()) / RAND_MAX) * lpData->mfPitchRandom + lpData->mfBasePitch;
+    mLastPitch = mLocPitch * lPitch;
 
-    if ( IsApproxZero( lpData->mfTriggerDelay ) )
+    const f32 triggerDelay = GetData()->mfTriggerDelay;
+    if (rw::math::fpu::IsZero(triggerDelay))
     {
         StartVoice();
-        mtTimeToTrigger = -1.0f;   // -1 == already triggered
+        mtTimeToTrigger = -1.0f;
     }
     else
     {
-        mtTimeToTrigger = lpData->mfTriggerDelay;
+        mtTimeToTrigger = triggerDelay;
     }
 }
 

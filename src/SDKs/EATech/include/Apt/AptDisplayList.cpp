@@ -590,44 +590,9 @@ void AptDisplayList::_addToSetCaches(AptCIH* pNode, uint8_t bRunLoad)
     // the per-frame load/unload pass can find it -- added once (idempotent).
     if (bHasLoadUnload)
     {
-        AptAnimationTargetSet* const pSetCache = &gpAptTarget->GetAnimationTarget()->mInputSet;
-        bool bAlreadyPresent = false;
-        for (uint32_t s = 0; s < pSetCache->mnCapacity; ++s)
-        {
-            if (reinterpret_cast<AptCIH*>(pSetCache->mppSlots[s]) == pNode)
-            {
-                bAlreadyPresent = true;
-                break;
-            }
-        }
-        if (!bAlreadyPresent)
-        {
-            // Add the node to the set cache's first free slot (then AddRef it, the just-
-            // placed hook). NOTE: this must operate on the AptAnimationTargetSet layout
-            // ({mnCount@0 u16, mnCapacity@2 u16, mppSlots@4}), NOT via AptListenerSlotList
-            // -- those are DIFFERENT reconstructed layouts (AptListenerSlotList puts
-            // muCapacity@+8 / mppSlots@+0x10), so reinterpreting the set as an
-            // AptListenerSlotList made add() read the capacity/slot pointer from the wrong
-            // offsets and write out of bounds (heap corruption). The scan is the same
-            // forward-from-head wrap the fixed-slot add does, on the set's own fields.
-            const uint32_t luCap = pSetCache->mnCapacity;
-            if (luCap != 0)
-            {
-                uint32_t luNext = (static_cast<uint32_t>(pSetCache->mnCount) + 1u) % luCap;
-                uint32_t luScanned = 0u;
-                while (luScanned < luCap && pSetCache->mppSlots[luNext] != 0)
-                {
-                    luNext = (luNext + 1u) % luCap;
-                    ++luScanned;
-                }
-                if (pSetCache->mppSlots[luNext] == 0)   // found a free slot
-                {
-                    pSetCache->mnCount = static_cast<uint16_t>(luNext);
-                    pSetCache->mppSlots[luNext] = static_cast<AptValue*>(pNode);
-                    pNode->AddRef();   // vtable[0] (the just-placed hook)
-                }
-            }
-        }
+        AptAnimationInputSet* const pSetCache = gpAptTarget->GetAnimationTarget()->GetInputSet();
+        if (pSetCache->mppSlots != 0 && !pSetCache->has(pNode))
+            pSetCache->add(pNode);
     }
 
     // On the placing frame, queue this node's load + init clip events.

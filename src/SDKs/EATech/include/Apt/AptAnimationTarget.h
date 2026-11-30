@@ -46,32 +46,24 @@
 #include "SDKs/EATech/include/Apt/AptDisplayList.h"     // mDisplayList (inline, +0x20)
 #include "SDKs/EATech/include/Apt/AptIntervalTimer.h"   // mpIntervalTimers element type
 
-class AptValue;           // GC value (slots / input-event objects held as AptValue*)
+class AptValue;
+struct AptCIH;
 class AptActionQueueC;    // +0x0C -- the deferred-action queue (AptActionQueue.h; held by ptr)
 struct AptActionBlock;
 struct AptInitParmsT;
 
-// ---------------------------------------------------------------------------
-// AptAnimationTargetSet -- one of the two inline 8-byte (console) "set" sub-objects
-// the ctor builds from params[2]/params[3] (sub_82AE16xx / sub_82AE17xx). Each is a
-// small fixed table of AptValue* listeners/inputs: a live count, a slot capacity and
-// the slot array. Proven from the count16/count16/slots access pattern the
-// register/process passes use (lhz +0/+2, lwz +4). GetListenerSet/GetInputSet hand
-// back the address of one of these. The ctor/dtor helper bodies that fill the
-// table (sub_82AE16xx/17xx) are HOMED in AptAnimationTarget.cpp -- NAMED members.
-// ---------------------------------------------------------------------------
-struct AptAnimationTargetSet
+// ARTIST listener/input slots share the same 8-byte layout and use different element types.
+// The two remove instances are at 0x82ADBC28 and 0x82ADBD50, respectively.
+template <class T>
+struct AptValueSet
 {
-    u16        mnCount;     // +0x00  live entries used this frame
-    u16        mnCapacity;  // +0x02  slot count
-    AptValue** mppSlots;    // +0x04  slot array (4*mnCapacity on console)
+    u16 mnCount;
+    u16 mnCapacity;
+    T* mppSlots;
 
-    // add -- store pValue in the first free slot probing forward from count+1 (wrapping
-    // at capacity) and AddRef it; the count is advanced first.
-    void add(AptValue* pValue);
-    // remove -- find pValue, drop the count, Release it and null its slot. True iff found.
-    int remove(AptValue* pValue);
-    bool has(AptValue* pValue) const
+    void add(T pValue);
+    int remove(T pValue);
+    bool has(T pValue) const
     {
         for (int i = 0; i < mnCapacity; ++i)
         {
@@ -81,6 +73,12 @@ struct AptAnimationTargetSet
         return false;
     }
 };
+
+template <> int AptValueSet<AptValue*>::remove(AptValue* pValue);
+template <> int AptValueSet<AptCIH*>::remove(AptCIH* pValue);
+
+typedef AptValueSet<AptValue*> AptAnimationListenerSet;
+typedef AptValueSet<AptCIH*> AptAnimationInputSet;
 
 // ---------------------------------------------------------------------------
 // AptAnimationTargetParams -- the small sizing struct AptTarget::ctor hands the
@@ -110,8 +108,8 @@ struct AptAnimationTarget
     u32                   mnNumIntervalTimers;  // +0x04  (= params[0])
     u32                   mnQueuedInputsCap;    // +0x08  (= params[1]; AddInput cap)
     AptActionQueueC*      mpActionQueue;        // +0x0C
-    AptAnimationTargetSet mListenerSet;         // +0x10  (built from params[2])
-    AptAnimationTargetSet mInputSet;            // +0x18  (built from params[3])
+    AptAnimationListenerSet mListenerSet;   // +0x10  (built from params[2])
+    AptAnimationInputSet    mInputSet;      // +0x18  (built from params[3])
     AptDisplayList        mDisplayList;         // +0x20  (inline root display list)
     AptIntervalTimer*     mpIntervalTimers;     // +0x24  (array of mnNumIntervalTimers)
     u32                   mnQueuedInputsCount;  // +0x28  (AddInput fill counter)
@@ -148,8 +146,8 @@ struct AptAnimationTarget
 
     // ---- instance accessors (X360 ARTIST one-liners; offsets above) ------------
     AptDisplayList* GetDisplayList()              { return &mDisplayList; }            // @0x82AD5F18
-    AptAnimationTargetSet* GetListenerSet()              { return &mListenerSet; }            // @0x82AD5F08
-    void*           GetInputSet()                 { return &mInputSet; }               // @0x82AD5F10
+    AptAnimationListenerSet* GetListenerSet() { return &mListenerSet; } // @0x82AD5F08
+    AptAnimationInputSet*    GetInputSet()    { return &mInputSet; }    // @0x82AD5F10
     void*           GetDragPos()                  { return &mConstrain[0]; }           // @0x82AD5F38 (the +0x40 slot)
     void*           GetDragMC()                   { return mpDragMC; }                 // @0x82AD5F30
     void            SetDragMC(void* pClip)        { mpDragMC = pClip; }                // @0x82AD5F28

@@ -54,7 +54,7 @@
 #include "SDKs/EATech/include/Apt/AptNativeHash.h"                 // Set/Unset + the event-handler mask
 #include "SDKs/EATech/include/Apt/AptTextFormat.h"                 // TextFormat record (the textColor write-through)
 #include "SDKs/EATech/include/Apt/AptTarget.h"                     // gpAptTarget (the director's input set)
-#include "SDKs/EATech/include/Apt/AptAnimationTarget.h"            // mInputSet (AptAnimationTargetSet)
+#include "SDKs/EATech/include/Apt/AptAnimationTarget.h"            // typed input set
 #include "SDKs/EATech/include/Apt/AptActionInterpreter.h"          // getName/getName2/setVariable
 #include "SDKs/EATech/include/Apt/AptRenderingContext.h"           // multMatrix (the _xmouse/_ymouse world walk)
 #include "SDKs/EATech/include/Apt/AptStd/AptMatrix.h"             // AptMatrix
@@ -120,48 +120,22 @@ static AptValue* LookupMethodSingleton(AptNativeFunction*& pSlot,
 
 
 // ---------------------------------------------------------------------------
-// The director input-set registration for the mouse/key event-handler members
-// (the console __::add / sub_82ADBD50 pair over gpAptTarget's animation
-// director mInputSet -- the same AptAnimationTargetSet wrap-scan add the
-// clip-event set-cache uses in AptDisplayList.cpp, and the same find + clear +
-// Release remove ClearCIH's drain performs).
+// Register the node in the director input set while it has an input handler.
+// ARTIST checks membership before calling the shared add at 0x82B0AAFC
+// or the typed remove at 0x82B0ABD4.
 // ---------------------------------------------------------------------------
 static void AddNodeToInputSet(AptCIH* pNode)
 {
-    AptAnimationTargetSet* const pSet = &gpAptTarget->GetAnimationTarget()->mInputSet;
-
-    const uint32_t luCap = pSet->mnCapacity;
-    if (luCap == 0)
-        return;
-
-    uint32_t luNext = (static_cast<uint32_t>(pSet->mnCount) + 1u) % luCap;
-    uint32_t luScanned = 0u;
-    while (luScanned < luCap && pSet->mppSlots[luNext] != 0)
-    {
-        luNext = (luNext + 1u) % luCap;
-        ++luScanned;
-    }
-    if (pSet->mppSlots[luNext] == 0)   // found a free slot
-    {
-        pSet->mnCount = static_cast<uint16_t>(luNext);
-        pSet->mppSlots[luNext] = static_cast<AptValue*>(pNode);
-        pNode->AddRef();
-    }
+    AptAnimationInputSet* const pSet = gpAptTarget->GetAnimationTarget()->GetInputSet();
+    if (pSet->mppSlots != 0 && !pSet->has(pNode))
+        pSet->add(pNode);
 }
 
-static void RemoveNodeFromInputSet(AptCIH* pNode)   // console sub_82ADBD50
+static void RemoveNodeFromInputSet(AptCIH* pNode)
 {
-    AptAnimationTargetSet* const pSet = &gpAptTarget->GetAnimationTarget()->mInputSet;
-    for (uint32_t i = 0; i < pSet->mnCapacity; ++i)
-    {
-        if (pSet->mppSlots != 0 &&
-            reinterpret_cast<AptCIH*>(pSet->mppSlots[i]) == pNode)
-        {
-            pSet->mppSlots[i] = 0;
-            pNode->Release();
-            break;
-        }
-    }
+    AptAnimationInputSet* const pSet = gpAptTarget->GetAnimationTarget()->GetInputSet();
+    if (pSet->mppSlots != 0 && pSet->has(pNode))
+        pSet->remove(pNode);
 }
 
 // ===========================================================================

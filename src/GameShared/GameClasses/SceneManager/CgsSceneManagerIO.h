@@ -256,40 +256,6 @@ namespace SceneManagerIO
         InputBuffer_Query::InTriangleCollisionSphereTestQueue      mTriangleCollisionSphereTestQueue;       // :686  console +24624
     };
 
-    // ------------------------------------------------------------------------
-    // The coarse (frustum/sphere/volume) query RESULT record, as it is written into
-    // OutputBuffer::mSceneQueryResultsQueue.
-    //
-    // Producer: SceneManagerModule::ProcessFrustumTestJobResults @0x828C7838 --
-    //   Event* e = queue.AllocateEvent(0, 4 * (numResults + 3));
-    //   e[0] = the query id;  e[1] = numResults;  e[2] = numResults;
-    //   e[3..] = one EntityId per result (the octree hands back pool INDICES; the
-    //            producer resolves each through the entity manager first).
-    // Consumer: WorldModule::FilterFrustumTestResults @0x827BDA60 -- reads the count
-    //   at +4 and walks the ids from +12 in 4-byte steps, and the dispatch producer
-    //   reads the leading SceneQueryId to assert the batches arrive in query order.
-    // Record TYPE ID is 0 (the X360 passes `li r4, 0` to AllocateEvent).
-    //
-    // The two counts are written from the same register; the second is the count of
-    // ids ATTEMPTED vs WRITTEN in the coarse buffer's batch header sense (they are
-    // equal on every path the producer can take -- it asserts that in the octree
-    // drain), so both are recorded rather than collapsed.
-    // ------------------------------------------------------------------------
-    struct OutCoarseQueryResult : public CgsModule::Event
-    {
-        static const s32 KI_EVENT_TYPE = 0;
-
-        SceneQueryId mQueryId;              // +0x00
-        s32          miNumResults;          // +0x04
-        s32          miNumResultsAttempted; // +0x08
-        // EntityId maEntityIds[miNumResults] follows at +0x0C.
-
-        CgsSceneManager::EntityId*       GetEntityIds()
-        { return reinterpret_cast<CgsSceneManager::EntityId*>(this + 1); }
-        const CgsSceneManager::EntityId* GetEntityIds() const
-        { return reinterpret_cast<const CgsSceneManager::EntityId*>(this + 1); }
-    };
-
     // ========================================================================
     // SceneManagerIO::OutputBuffer -- the scene manager's whole output payload.
     //

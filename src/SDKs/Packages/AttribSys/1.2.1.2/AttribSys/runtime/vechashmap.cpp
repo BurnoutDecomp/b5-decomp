@@ -92,37 +92,31 @@ unsigned int VecHashMap_Attrib_Class_TablePolicy_0_16::FindIndex(u64 luKey) cons
     if (muNumEntries == 0)
         return muTableSize;
 
-    const unsigned int luSize = muTableSize;
-    Node* const lpTable = mpTable;
-    unsigned int luProbes = 0;
-
-    unsigned int luIndex = static_cast<unsigned int>(luKey % luSize);
-    const unsigned int luMax = lpTable[luIndex].muMax;
+    const u32 luCapacity = muTableSize;
+    const Node* const lpTable = mpTable;
+    u32 luProbes = 0;
+    u32 luIndex = static_cast<u32>(luKey) % luCapacity;
+    const u32 luMax = lpTable[luIndex].MaxSearch();
     if (luMax != 0)
     {
         do
         {
-            Node* lpNode = &lpTable[luIndex];
-            const u64 luNodeKey =
-                (lpNode->mpPtr == reinterpret_cast<Attrib::Class*>(lpNode)) ? 0 : lpNode->mKey;
-            if (luNodeKey == luKey)
+            const Node& lrNode = lpTable[luIndex];
+            if (lrNode.Key() == luKey)
                 break;
 
-            CGS_ASSERT(lpNode->mpPtr != reinterpret_cast<Attrib::Class*>(lpNode),
-                       "Invalid node found during search; table invariant is broken");
-
+            // ARTIST reloads the sentinel when checking the probe invariant.
+            Attrib::Class* const volatile& lrpBucket = lrNode.mpPtr;
+            CGS_ASSERT_AT(lrpBucket != static_cast<const void*>(&lrNode),
+                "Invalid node found during search; table invariant is broken",
+                CGS_ARTIST_VECHASHMAP_FILE, 263);
+            luIndex = (luIndex + 1) % muTableSize;
             ++luProbes;
-            luIndex = (luIndex + 1) % luSize;
         }
         while (luProbes < luMax);
     }
 
-    Node* lpNode = &lpTable[luIndex];
-    const u64 luNodeKey =
-        (lpNode->mpPtr == reinterpret_cast<Attrib::Class*>(lpNode)) ? 0 : lpNode->mKey;
-    if (luNodeKey != luKey)
-        return muTableSize;
-    return luIndex;
+    return lpTable[luIndex].Key() == luKey ? luIndex : muTableSize;
 }
 
 // @ 0x828064D0 -- Find(key): resolve the slot with FindIndex, then return the stored
@@ -476,29 +470,31 @@ u32 CollectionHashMap::FindIndex(u64 luKey) const
     if (mNumEntries == 0)
         return mTableSize;
 
-    u32 luIndex = static_cast<u32>(luKey) % mTableSize;
-    const u32 luMax = mTable[luIndex].mMax;
-
+    const u32 luCapacity = mTableSize;
+    const Node* const lpTable = mTable;
+    u32 luProbes = 0;
+    u32 luIndex = static_cast<u32>(luKey) % luCapacity;
+    const u32 luMax = lpTable[luIndex].MaxSearch();
     if (luMax != 0)
     {
-        u32 luCollisions = 0;
         do
         {
-            Node& lrNode = mTable[luIndex];
+            const Node& lrNode = lpTable[luIndex];
             if (lrNode.Key() == luKey)
                 break;
-            CGS_ASSERT(lrNode.IsValid(), "Invalid node found during search; table invariant is broken");
-            ++luCollisions;
+
+            // ARTIST reloads the sentinel when checking the probe invariant.
+            Collection* const volatile& lrpBucket = lrNode.mPtr;
+            CGS_ASSERT_AT(lrpBucket != static_cast<const void*>(&lrNode),
+                "Invalid node found during search; table invariant is broken",
+                CGS_ARTIST_VECHASHMAP_FILE, 263);
             luIndex = (luIndex + 1) % mTableSize;
+            ++luProbes;
         }
-        while (luCollisions < luMax);
+        while (luProbes < luMax);
     }
 
-    u32 luResult = luIndex;
-    if (mTable[luIndex].Key() != luKey)
-        luResult = mTableSize;
-
-    return luResult;
+    return lpTable[luIndex].Key() == luKey ? luIndex : mTableSize;
 }
 
 // @ 0x82806570 -- open-addressing insert with linear probing.

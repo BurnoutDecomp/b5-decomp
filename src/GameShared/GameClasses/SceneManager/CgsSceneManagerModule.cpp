@@ -1433,7 +1433,8 @@ void SceneManagerModule::ProcessFrustumTestJobResults(CgsModule::IOBufferStack* 
     CGS_ASSERT_AT(lpSceneOutputBuffer != NULL, "lpSceneOutputBuffer != NULL", KAC_CGS_SCENE_MANAGER_MODULE_ASSERT_FILE, 1481);
     (void)lpInputBufferStack;
 
-    ScopedPerfMon lCoarse(siProcessCoarseQueriesPerfMon);
+    if (siProcessCoarseQueriesPerfMon > -1)
+        CgsDev::PerfMonCpu::StartMonitor(siProcessCoarseQueriesPerfMon);
 
     // The X360 opens with the W+R helper sub_823B6FE0(sceneOut, sceneIn): the scene
     // OUTPUT is write-locked (the results ring is about to be filled) and the scene INPUT
@@ -1445,14 +1446,14 @@ void SceneManagerModule::ProcessFrustumTestJobResults(CgsModule::IOBufferStack* 
     // out and re-emits them into the scene output event queue.
     SpatialPartitionIO::OutputBuffer* lpResultBuffer = 0;
     lpOutStack->CreateIOBuffer(&lpResultBuffer, "SpacialPartition");
-    reinterpret_cast<CgsModule::IOBuffer*>(lpSceneOutputBuffer)->LockForWrite();
-    reinterpret_cast<CgsModule::IOBuffer*>(lpSceneInputBuffer)->LockForRead();
+    CgsModule::LockBuffersForIO(lpSceneOutputBuffer, lpSceneInputBuffer);
 
-    reinterpret_cast<CgsModule::IOBuffer*>(lpResultBuffer)->LockForWrite();
+    lpResultBuffer->LockForWrite();
 
     CoarseQueryResultBuffer<16384>* lpResults = lpResultBuffer->GetCoarseResultBuffer();
     LooseOctree* lpOctree =
         static_cast<LooseOctree*>(mSpatialPartitionManager.GetSpatialPartition());
+    u32 luNumResults = 0;
     lpOctree->WaitForFrustumTestJobResults(lpResults);
 
     // One scene-output event per coarse-result BATCH, stamped with that query's id (the
@@ -1463,47 +1464,42 @@ void SceneManagerModule::ProcessFrustumTestJobResults(CgsModule::IOBufferStack* 
     // manager on the way out).
     {
         u32 luOffset      = 0;
-        u32 luNumResults  = 0;
-        const u32 luNumBatches = lpResults->GetNumBatches();
-
-        for (u32 luBatch = 0; luBatch < luNumBatches; ++luBatch)
+        for (u32 luBatch = 0; luBatch < lpResults->GetNumBatches(); ++luBatch)
         {
             const SceneQueryId lQueryId = maFrustumTestJobQueryIds[luBatch];
 
             const u16* lpu16Results =
                 lpResults->GetBatchByOffset(luOffset, &luOffset, &luNumResults);
             CGS_ASSERT_AT(lpu16Results != NULL, "lpu16Results != NULL", KAC_CGS_SCENE_MANAGER_MODULE_ASSERT_FILE, 1513);
-            SceneManagerIO::OutCoarseQueryResult* lpEvent =
-                static_cast<SceneManagerIO::OutCoarseQueryResult*>(
-                    lpSceneOutputBuffer->GetResultsQueue()->AllocateEvent(
-                        SceneManagerIO::OutCoarseQueryResult::KI_EVENT_TYPE,
-                        static_cast<s32>(4 * (luNumResults + 3))));
-            lpEvent->mQueryId              = lQueryId;
-            lpEvent->miNumResults          = static_cast<s32>(luNumResults);
-            lpEvent->miNumResultsAttempted = static_cast<s32>(luNumResults);
-
-            EntityId* lpIds = lpEvent->GetEntityIds();
-            for (u32 luResult = 0; luResult < luNumResults; ++luResult)
+            SceneManagerIO::OutputBuffer::OutSmSceneQueryResultsQueue* lpQueue =
+                lpSceneOutputBuffer->GetResultsQueue();
+            const s32 liNumResults = static_cast<s32>(luNumResults);
+            EntityId* lpIds = lpQueue->AllocateCoarseResult(lQueryId, liNumResults, liNumResults);
+            if (liNumResults > 0)
             {
-                const u16 lu16Index = lpu16Results[luResult];
-                CGS_ASSERT(lu16Index < KI_MAX_NUM_ENTITIES, "lu16Index < KI_MAX_NUM_ENTITIES");
+                for (u32 luResult = 0; luResult < luNumResults; ++luResult)
+                {
+                    const EntityId lId = mEntityManager.GetEntityIdByIndex(lpu16Results[luResult]);
+                    CGS_ASSERT_AT(lId != K_INVALID_ENTITY_ID, "lID != K_INVALID_ENTITY_ID",
+                                  KAC_CGS_SCENE_MANAGER_MODULE_ASSERT_FILE, 1530);
 
-                const EntityId lId = mEntityManager.GetEntityIdByIndex(lu16Index);
-                CGS_ASSERT(lId != K_INVALID_ENTITY_ID, "lID != K_INVALID_ENTITY_ID");
-
-                lpIds[luResult] = lId;
+                    lpIds[luResult] = lId;
+                }
             }
         }
     }
 
-    reinterpret_cast<CgsModule::IOBuffer*>(lpResultBuffer)->UnlockForWrite();
+    lpResultBuffer->UnlockForWrite();
 
-    CGS_ASSERT(lpSceneOutputBuffer != NULL, "lpInputBuffer");
-    CGS_ASSERT(lpSceneInputBuffer != NULL, "lpOutputBuffer0");
-    reinterpret_cast<CgsModule::IOBuffer*>(lpSceneInputBuffer)->UnlockForRead();
-    reinterpret_cast<CgsModule::IOBuffer*>(lpSceneOutputBuffer)->UnlockForWrite();
+    const char* lpcModuleUtilsFile = "..\\..\\..\\GameShared\\GameClasses\\Module/CgsModuleUtils.h";
+    CGS_ASSERT_AT(lpSceneOutputBuffer, "lpInputBuffer", lpcModuleUtilsFile, 272);
+    CGS_ASSERT_AT(lpSceneInputBuffer, "lpOutputBuffer0", lpcModuleUtilsFile, 273);
+    lpSceneInputBuffer->UnlockForRead();
+    lpSceneOutputBuffer->UnlockForWrite();
 
     lpOutStack->DestroyIOBuffer(&lpResultBuffer);
+    if (siProcessCoarseQueriesPerfMon > -1)
+        CgsDev::PerfMonCpu::StopMonitor(siProcessCoarseQueriesPerfMon);
 }
 
 // ===========================================================================

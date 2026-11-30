@@ -1814,33 +1814,17 @@ int AptClearCIHDrainQueuesAndZombie(AptCIH* pNode, bool /*bClearGCRoots*/)
         (gpAptTarget != 0) ? gpAptTarget->mpAnimationTarget : 0;
     if (pDir != 0)
     {
-        // sub_82ADBD50(&director->mInputSet, node): find + clear + Release.
-        for (uint32_t i = 0; i < pDir->mInputSet.mnCapacity; ++i)
-        {
-            if (pDir->mInputSet.mppSlots != 0 &&
-                reinterpret_cast<AptCIH*>(pDir->mInputSet.mppSlots[i]) == pNode)
-            {
-                pDir->mInputSet.mppSlots[i] = 0;
-                pNode->Release();
-                break;
-            }
-        }
+        AptAnimationInputSet* const pInputSet = pDir->GetInputSet();
+        if (pInputSet->mppSlots != 0)
+            pInputSet->remove(pNode);
         // The press / roll-over event slots reset to the undefined singleton.
         if (reinterpret_cast<AptCIH*>(pDir->mpOnPressObject) == pNode)
             pDir->mpOnPressObject = gpUndefinedValue;
         if (reinterpret_cast<AptCIH*>(pDir->mpOnRollOverObject) == pNode)
             pDir->mpOnRollOverObject = gpUndefinedValue;
-        // __::remove(&director->mListenerSet, node): same slot scrub (the
-        // listener adds do not AddRef -- the console remove releases nothing).
-        for (uint32_t i = 0; i < pDir->mListenerSet.mnCapacity; ++i)
-        {
-            if (pDir->mListenerSet.mppSlots != 0 &&
-                reinterpret_cast<AptCIH*>(pDir->mListenerSet.mppSlots[i]) == pNode)
-            {
-                pDir->mListenerSet.mppSlots[i] = 0;
-                break;
-            }
-        }
+        AptAnimationListenerSet* const pListenerSet = pDir->GetListenerSet();
+        if (pListenerSet->mppSlots != 0)
+            pListenerSet->remove(pNode);
     }
 
     // The shared new-instances table: Release + null every slot holding the node.

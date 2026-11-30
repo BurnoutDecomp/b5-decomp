@@ -1691,9 +1691,6 @@ namespace CgsResource
 
 
     u32 Heap::GetHeapAlignment() const { return muHeapAlignment; }
-
-
-    char* Heap::GetBaseAddress() const { return mpcAddress; }
 }
 
 #undef CGS_ARTIST_RESOURCE_HEAP_FILE

@@ -30,9 +30,9 @@
 //       0x8284E480 / 0x8284E528 : `addi r3, this, 4`      == this+4      == &mGuiOutEvents
 //       0x8284E5D0              : `addi r3, this, 0x4814` == this+18452  == &mGuiOutResource
 //       0x8284E720 / 0x8284E7C8 : `addi r3, this, 0x5824` == this+22564  == &mGuiOutView
-//   - The X360-baked d:\p4 CgsEventInterpreterModuleIO.h file/line cites (h:146/162/178/210/226)
-//     are discarded per project policy; CGS_ASSERT carries the stringized condition +
-//     __FILE__/__LINE__.
+//   - The original header diagnostics use lines 146, 162, 178, 194, 210 and 226.
+//     Matching mode uses the ARTIST path and line through CGS_ASSERT_STREAM_AT.
+//     Normal builds use the compiler's native file and line.
 //
 // The original first queue contains 18432 payload bytes. Both the getter
 // return addresses and CreateIOBuffer's 0x15834 allocation attest that capacity.
@@ -101,7 +101,9 @@ namespace EventInterpreterModuleIO
     // ARTIST raw bytes 0x8284E678: write-lock handle to the resource queue.
     OutputBuffer::GuiEventQueueSmall* OutputBuffer::GetResourceEventQueue()
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
+            "Not locked for writing\n",
+            CGS_ARTIST_FILE, 194);
         return &mGuiOutResource;
     }
 

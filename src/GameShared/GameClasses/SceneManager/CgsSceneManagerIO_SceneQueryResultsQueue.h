@@ -51,10 +51,30 @@ namespace CgsSceneManager
 {
 namespace SceneManagerIO
 {
+    // ARTIST result payload header. The stored EntityIds follow its three words.
+    struct OutCoarseQueryResult : public CgsModule::Event
+    {
+        static const s32 KI_EVENT_TYPE = 0;
+
+        SceneQueryId mQueryId;              // +0x00
+        s32          miNumResults;          // +0x04
+        s32          miNumResultsAttempted; // +0x08
+        // EntityId maEntityIds[miNumResults] follows at +0x0C.
+
+        CgsSceneManager::EntityId*       GetEntityIds()
+        { return reinterpret_cast<CgsSceneManager::EntityId*>(this + 1); }
+        const CgsSceneManager::EntityId* GetEntityIds() const
+        { return reinterpret_cast<const CgsSceneManager::EntityId*>(this + 1); }
+    };
+
     template <s32 SizeBytes>
     class OutSceneQueryResultsQueue : public CgsModule::VariableEventQueue<SizeBytes, 16>
     {
     public:
+        // DecFIGS CgsSceneManagerModuleIO.h:431. Reserve the typed result header and
+        // space for the stored IDs the caller fills.
+        EntityId* AllocateCoarseResult(SceneQueryId lQueryId, s32 liNumResults, s32 liNumResultsAttempted);
+
         // @ X360 0x828D1E90 (SizeBytes == 32768). a2/a3 are accepted (the X360 signature
         // spills them) but have no observable effect in this function body.
         bool AddTriangleCollisionLineTestNearestResult(SceneQueryId     lQueryId,
@@ -84,6 +104,19 @@ namespace SceneManagerIO
                                                                  const CgsGeometric::PolySoupLineNearestResult* lpaResults,
                                                                  s32                                            liNumResults);
     };
+
+    template <s32 SizeBytes>
+    EntityId* OutSceneQueryResultsQueue<SizeBytes>::AllocateCoarseResult(
+        SceneQueryId lQueryId, s32 liNumResults, s32 liNumResultsAttempted)
+    {
+        OutCoarseQueryResult* lpResult = static_cast<OutCoarseQueryResult*>(this->AllocateEvent(
+            OutCoarseQueryResult::KI_EVENT_TYPE,
+            sizeof(OutCoarseQueryResult) + liNumResults * sizeof(EntityId)));
+        lpResult->mQueryId = lQueryId;
+        lpResult->miNumResults = liNumResults;
+        lpResult->miNumResultsAttempted = liNumResultsAttempted;
+        return lpResult->GetEntityIds();
+    }
 
     template <s32 SizeBytes>
     bool OutSceneQueryResultsQueue<SizeBytes>::AddTriangleCollisionLineTestNearestResult(

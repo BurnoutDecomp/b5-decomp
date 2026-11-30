@@ -447,42 +447,17 @@ u32 ShaderConstantsCPU::FixUp(u8* lpBaseData)
 // ShaderConstantsExternal::HasShaderConstant strcmp loop.
 bool ShaderConstantsCPU::GetValue(const char* lpName, Vector4& lrOutValue) const
 {
-    const u32 luNum = muNumConstantsInstances;
-    if (luNum == 0)
+    bool lbFound = false;
+    for (u32 luIndex = 0; luIndex < muNumConstantsInstances; ++luIndex)
     {
-        return false;
-    }
-
-    u32 luIndex = 0;
-    for (const char* const* lppName = mppacNames; ; ++lppName)
-    {
-        const char* lpCandidate = *lppName;
-        const char* lpQuery = lpName;
-
-        int liDiff;
-        do
-        {
-            liDiff = static_cast<u8>(*lpQuery) - static_cast<u8>(*lpCandidate);
-            if (*lpQuery == 0)
-            {
-                break;
-            }
-            ++lpQuery;
-            ++lpCandidate;
-        }
-        while (liDiff == 0);
-
-        if (liDiff == 0)
+        if (strcmp(lpName, mppacNames[luIndex]) == 0)
         {
             lrOutValue = *reinterpret_cast<const Vector4*>(mppaConstantsInstanceData[luIndex]);
-            return true;
-        }
-
-        if (++luIndex >= luNum)
-        {
-            return false;
+            lbFound = true;
+            break;
         }
     }
+    return lbFound;
 }
 
 // CgsShaderConstants.cpp / X360 @ 0x827E9970 (DWARF: CgsShaderConstants.h:1038)

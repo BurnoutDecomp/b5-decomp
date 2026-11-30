@@ -15,11 +15,7 @@ namespace CgsGraphics
 // over the sorted keys. Reconstructed from the DecFIGS DWARF
 // (CgsShaderConstantHashTable.{h,cpp}) and the X360 pseudocode.
 //
-// The members below are the DWARF (host-width) shape kept for semantic parity by
-// NAME. The SERIALISED form -- the only form the engine ever sees, since the
-// table is a 12-byte window inside a streamed ShaderTechnique image -- is three
-// u32 slots at +0/+4/+8; every method here walks that view instead of these
-// members. See the .cpp banner.
+// The native resource stores three 32-bit fields for keys, names and count.
 struct ShaderConstantHashTable
 {
 public:

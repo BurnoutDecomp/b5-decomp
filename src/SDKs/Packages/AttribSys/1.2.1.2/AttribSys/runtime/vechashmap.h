@@ -212,6 +212,7 @@ namespace Attrib
             bool IsValid() const { return !IsEmpty(); }
             Collection* Get() const { return IsValid() ? mPtr : NULL; }
             u64 Key() const { return IsValid() ? mKey : 0; }
+            u32 MaxSearch() const { return mMax; }
         };
 
         // X360 0x828088D0 -- public add: InternalAdd, then grow-and-rebuild if the worst
