@@ -653,7 +653,7 @@ void RaceCarEntityModuleDebugComponent::RenderTrafficRelated(CgsDev::Debug2DImme
     // group/material word; same unpacking as the module's own reader of this field).
     const u32 luPackedTag = lpRaceCarState->mAboveGroundTestResult.mCollisionTag.muValue;
     CollisionTag lCollisionTag;
-    lCollisionTag.Construct(static_cast<u16>(luPackedTag >> 16), static_cast<u16>(luPackedTag));
+    lCollisionTag.Construct(static_cast<u16>(luPackedTag), static_cast<u16>(luPackedTag >> 16));
 
     f32 lfPlayerAngle = static_cast<f32>(atan2(
         static_cast<f64>(lpRaceCarState->mTransform.zAxis.GetZ().GetFloat()),

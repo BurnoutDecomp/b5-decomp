@@ -22,7 +22,6 @@ namespace Attrib
     // @ 0x82804270 -- the AttribSys library's generic deallocation hook. Decrement the
     // shared live-byte census by lnSize, refresh the high-water mark, then (only when
     // both block and size are non-zero) hand the block back to the AttribSys package
-    // allocator. Delegates to HashMapTablePolicy::FreeWithCensusIf so the census statics
-    // are defined exactly once.
-    void* Free(void* lpBlock, size_t lnSize, const char* lpcTag);
+    // allocator.
+    void Free(void* lpBlock, size_t lnSize, const char* lpcTag);
 }

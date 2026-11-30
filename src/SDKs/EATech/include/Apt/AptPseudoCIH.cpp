@@ -56,8 +56,8 @@ AptPseudoCIH_t::AptPseudoCIH_t(AptCharacterInfo_t* lpSource,
                                s32                 liDepth,
                                void*               lpData)
 {
-    mnDepth   = liDepth;     // *(this+8) = a4
     mpSource  = lpSource;    // *this     = a2
+    mnDepth   = liDepth;     // *(this+8) = a4
 
     if (lpSource && lpSource->GetTypeTag() == AptCharacterInfo_t::KU_TypePlaceableDisplayObject)
     {

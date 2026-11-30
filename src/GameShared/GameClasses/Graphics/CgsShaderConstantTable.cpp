@@ -113,58 +113,44 @@ void ShaderConstantTable::SetShaderConstantArrayData(u32 luIndex, const rw::math
         lpDest[luEntry].mV = lpaValues[luEntry].mV;
 }
 
-// The Matrix44* overload @ 0x827BAE60 (attested need: the shadow/frustum wave's cascade
-// constant feed). Same slot bookkeeping as the Vector4* overload; the X360 loop copies
-// 64 bytes (four quad-words == one Matrix44) per entry, mu8NumEntries entries, contiguous
-// -- reproduced as a 4-qw-per-entry bulk copy. (No destination assert on the X360 here,
-// unlike the Vector4* sibling -- matched.)
+// ARTIST 0x827BAE60 copies the declared array of full matrices into the dispatch bin.
 void ShaderConstantTable::SetShaderConstantArrayData(u32 luIndex, const rw::math::vpu::Matrix44* lpaValues)
 {
-    CGS_ASSERT(luIndex < mu8NumUsedConstants, "luIndex < mu8NumUsedConstants");
+    CGS_ASSERT_AT(luIndex < mu8NumUsedConstants, "luIndex < mu8NumUsedConstants",
+                  KAC_ARTIST_ASSERT_FILE, 526);
 
     Vector4* lpDest = UpdateShaderChangeTableAndGetConstantDestination(luIndex);
-
-    const u32 luNumEntries = maConstants[luIndex].GetNumEntries();
-    if (luNumEntries > 0)
+    Matrix44* lpDestMatrix = reinterpret_cast<Matrix44*>(lpDest);
+    for (u32 luIndexInArray = 0; luIndexInArray < maConstants[luIndex].GetNumEntries(); ++luIndexInArray)
     {
-        FastNonOverlappedVectorMemcpy(
-            lpDest, reinterpret_cast<const rw::math::vpu::Vector4*>(lpaValues), luNumEntries * 4u);
+        lpDestMatrix[luIndexInArray] = lpaValues[luIndexInArray];
     }
 }
 
-// The Matrix44Affine* overload @ 0x827FB918 -- the array twin of
-// SetShaderConstantData(u32, Matrix44Affine). Model::SetupShaderConstantsForInstancing
-// is its only caller in the XEX (it uploads the five per-instance world matrices as
-// constant 6, "InstancingMatrixArray").
-//
-// Same slot bookkeeping as the siblings; the difference is the W LANES. The X360 loop
-// (@0x827FB958..0x827FB998) copies four quad-words per entry and rewrites each row's w
-// with a vrlimi128: rows 0..2 take it from a zeroed vector (`vspltisw v0, 0`) and row 3
-// from `vcfsx(vspltisw 1, 0)` == 1.0f -- i.e. the affine 3-row matrix is widened into a
-// full 4x4 exactly as the scalar Matrix44Affine setter does, per entry.
-//
-// The entry count comes from maConstants[luIndex].mu8NumEntries (the asm's `12*index +
-// table + 3` byte), so the loop runs the DECLARED array length regardless of how many
-// entries the caller filled -- which is why SetupShaderConstantsForInstancing zero-fills
-// its unused tail before calling.
+// The shader consumes four float4 rows. Preserve the affine matrix's XYZ lanes
+// and supply the implicit fourth column (0, 0, 0, 1).
+inline void ShaderConstantTable::SetMatrixFromAffine(
+    Matrix44& lrDest, const rw::math::vpu::Matrix44Affine& lrAffine)
+{
+    const rw::math::vpu::VectorIntrinsic lvZero = __vspltisw(0);
+    const rw::math::vpu::VectorIntrinsic lvOne = __vcfsx(__vspltisw(1), 0);
+    lrDest.xAxis.mV = __vrlimi(lrAffine.xAxis.mV, lvZero, 1, 0);
+    lrDest.yAxis.mV = __vrlimi(lrAffine.yAxis.mV, lvZero, 1, 0);
+    lrDest.zAxis.mV = __vrlimi(lrAffine.zAxis.mV, lvZero, 1, 0);
+    lrDest.wAxis.mV = __vrlimi(lrAffine.wAxis.mV, lvOne, 1, 0);
+}
+
+// ARTIST 0x827FB918 converts each entry in the declared affine matrix array.
 void ShaderConstantTable::SetShaderConstantArrayData(u32 luIndex, const rw::math::vpu::Matrix44Affine* lpaValues)
 {
-    CGS_ASSERT(luIndex < mu8NumUsedConstants, "luIndex < mu8NumUsedConstants");
+    CGS_ASSERT_AT(luIndex < mu8NumUsedConstants, "luIndex < mu8NumUsedConstants",
+                  "..\\..\\..\\GameShared\\GameClasses\\Graphics\\CgsShaderConstants.h", 508);
 
     Vector4* lpDest = UpdateShaderChangeTableAndGetConstantDestination(luIndex);
-
-    const u32 luNumEntries = maConstants[luIndex].GetNumEntries();
-    for (u32 luEntry = 0; luEntry < luNumEntries; ++luEntry)
+    Matrix44* lpDestMatrix = reinterpret_cast<Matrix44*>(lpDest);
+    for (u32 luIndexInArray = 0; luIndexInArray < maConstants[luIndex].GetNumEntries(); ++luIndexInArray)
     {
-        const rw::math::vpu::Matrix44Affine& lrSrc = lpaValues[luEntry];
-        Vector4* lpRows = lpDest + luEntry * 4u;
-
-        const rw::math::vpu::VectorIntrinsic lZero = __vspltisw(0);
-        const rw::math::vpu::VectorIntrinsic lOne = __vcfsx(__vspltisw(1), 0);
-        lpRows[0].mV = __vrlimi(lrSrc.xAxis.mV, lZero, 1, 0);
-        lpRows[1].mV = __vrlimi(lrSrc.yAxis.mV, lZero, 1, 0);
-        lpRows[2].mV = __vrlimi(lrSrc.zAxis.mV, lZero, 1, 0);
-        lpRows[3].mV = __vrlimi(lrSrc.wAxis.mV, lOne, 1, 0);
+        SetMatrixFromAffine(lpDestMatrix[luIndexInArray], lpaValues[luIndexInArray]);
     }
 }
 
@@ -320,12 +306,7 @@ void ShaderConstantTable::SetShaderConstantData(u32 luIndex, Matrix44Affine lVal
 
     Vector4* lpDest = UpdateShaderChangeTableAndGetConstantDestination(luIndex);
 
-    const __vector4 lZero = __vspltisw(0);
-    const __vector4 lOne = __vcfsx(__vspltisw(1), 0);
-    lpDest[0].mV = __vrlimi(lValue.xAxis.mV, lZero, 1, 0);
-    lpDest[1].mV = __vrlimi(lValue.yAxis.mV, lZero, 1, 0);
-    lpDest[2].mV = __vrlimi(lValue.zAxis.mV, lZero, 1, 0);
-    lpDest[3].mV = __vrlimi(lValue.wAxis.mV, lOne, 1, 0);
+    SetMatrixFromAffine(*reinterpret_cast<Matrix44*>(lpDest), lValue);
 }
 
 // ARTIST 827E8E50. Clear both stage shadows for each used constant.

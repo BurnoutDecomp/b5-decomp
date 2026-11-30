@@ -697,7 +697,7 @@ namespace Vehicle
                 CGS_ASSERT(gbReadSurfaceProperties,
                            "Trying to read surface 'is water' property before surface properties have been loaded");   // :9368
 
-                const u16 lu16Tag      = static_cast<u16>(lRoadContact.mCollisionTag.muValue & 0xFFFFu);   // lhz +0x26 (low halfword)
+                const u16 lu16Tag      = lRoadContact.mCollisionTag.GetMaterialTag();   // lhz +0x26 (low halfword)
                 const s32 liSurfaceId  = static_cast<s32>((lu16Tag & BrnWorld::KU_COLLISION_MASK_SURFACE_ID) >> 4);   // srwi 4 ; clrlwi 26
                 CGS_ASSERT(liSurfaceId < KI_NUM_USED_SURFACES,
                            "static_cast<int32_t>( luSurfaceId ) < KI_NUM_USED_SURFACES");          // :9374

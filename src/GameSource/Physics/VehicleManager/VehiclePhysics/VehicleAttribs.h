@@ -103,6 +103,10 @@ namespace Vehicle
             Vector4        mvPitchDampingOnTakeOff_YawDampingOnTakeOff_RollDampingOnTakeOff_RollLimitOnTakeOff; // +0xC0
             Vector4        mvFrontSurfaceGripFactor_RearSurfaceGripFactor_SurfaceRoughnessFactor_SurfaceLinearDragFactor; // +0xD0
 
+            // DecFIGS VehicleAttribs.h:258 gives the original by-value coefficient accessor.
+            VecFloat GetSurfaceRoughnessFactor() const
+            { return mvFrontSurfaceGripFactor_RearSurfaceGripFactor_SurfaceRoughnessFactor_SurfaceLinearDragFactor.Z(); }
+
             void SetMass(VecFloat lValue) { mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.SetX(lValue); }
 
             // DecFIGS VehicleAttribs.h:234/238/242/246 declares these as VecFloat returns,

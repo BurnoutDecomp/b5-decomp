@@ -77,6 +77,7 @@ namespace CgsModule   { struct IOBufferStack; }
 namespace CgsResource { namespace Events { struct AcquireResourceResponse; } }
 namespace BrnResource { namespace GameDataIO { class AllocatorList; } }
 namespace BrnGame     { struct DispatchThreadInputBuffer; }
+namespace BrnWorld    { struct CollisionTag; }
 namespace BrnDirector { namespace Camera { class Camera; } }
 namespace BrnPhysics  { namespace Vehicle { struct RaceCarState; } }
 namespace BrnPhysics  { namespace Deformation { struct DeformationOutputInterface; } }
@@ -292,7 +293,7 @@ namespace BrnEffects
                             Vector3 lWSContactNormal,
                             const BrnPhysics::Vehicle::RaceCarState* lpRaceCarState,
                             f32 lfGroundPositionY,
-                            const CollisionTag& lCollisionTag);
+                            const BrnWorld::CollisionTag& lCollisionTag);
 
         // One of the KU_MAX_JUNKYARD_VFX junkyard effect handles (maJunkyardEffectHandles[]).
         u32 GetJunkyardEffectHandle(u32 luIndex) const;

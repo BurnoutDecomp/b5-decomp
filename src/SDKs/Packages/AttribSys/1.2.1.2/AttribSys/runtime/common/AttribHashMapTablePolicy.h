@@ -67,6 +67,7 @@ namespace Attrib
             u32 muCurrentMemory;
         };
         static Census smCensus;
+        friend void Free(void* lpBlock, size_t lnSize, const char* lpcTag);
         friend void AllocationAccounting(size_t lnBytes, bool lbAdd);
     };
 }

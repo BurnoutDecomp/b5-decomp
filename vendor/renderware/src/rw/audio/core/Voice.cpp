@@ -18,7 +18,6 @@
 #include "rw/audio/core/AiffWriter.h"
 #include "rw/audio/core/Gain.h"
 #include "rw/audio/core/Rechannel.h"
-#include "rw/audio/core/Resample.h"
 #include "rw/audio/core/Route.h"
 #include "rw/audio/core/Send.h"
 #include "rw/audio/core/plugins/HighPassButterworth.h"
@@ -77,9 +76,6 @@ static bool ReleaseComposedStage(PlugIn *apStage, const PlugInDescRunTime *apDes
         return true;
     case 0x52636830u: // 'Rch0'
         Rechannel::ScalarDeletingDestructor(reinterpret_cast<Rechannel*>(apStage), 0);
-        return true;
-    case 0x52737030u: // 'Rsp0'
-        Resample::VectorDeletingDestructor(reinterpret_cast<Resample*>(apStage), 0);
         return true;
     case 0x48504230u: // 'HPB0'
         HighPassButterworth::VectorDeletingDestructor(

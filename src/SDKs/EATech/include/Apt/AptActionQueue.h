@@ -151,7 +151,7 @@ public:
 
     // @ 0x82AD9758 -- address of the logical slot `nIndex` positions ahead of the
     // front, wrapping around the ring (handles a negative wrapped index).
-    AptAnimationPoolData* GetDequeLocation(s32 nIndex);
+    AptAnimationPoolData* GetDequeLocation(s32 nIndex) const;
 
     // @ 0x82AD5E68 -- the slot one position before `pSlot`, wrapping to the last
     // slot when stepping below mpBegin.

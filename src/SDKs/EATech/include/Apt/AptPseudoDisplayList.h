@@ -21,7 +21,7 @@
 // LAYOUT (8 bytes; ctor stores *this = head node, this[1] = owner):
 //   +0x00  mpHead   AptPseudoCIH_t*  a zeroed 20-byte sentinel/head node, pool-
 //                                     allocated by the ctor (all 5 dwords zeroed)
-//   +0x04  mpOwner  void*            the owning context (ctor arg a2)
+//   +0x04  mpOwner  AptCIH*          the owning node (ctor arg a2)
 //
 // The list links live INSIDE each AptPseudoCIH_t node (AptPseudoCIH.h):
 //   node +0x0C  mpNext     forward link
@@ -47,6 +47,8 @@
 // underlying pool object backs every Apt family.
 // ---------------------------------------------------------------------------
 
+struct AptCIH;
+
 class AptPseudoDisplayList
 {
 public:
@@ -54,7 +56,7 @@ public:
     // ctor @ 0x82AE5B10 -- pool-allocate a zeroed 20-byte head node and store the
     // owner. X360: mpHead = Allocate(pool, 20) (all 5 dwords zeroed on success,
     // or null), this[1] = a2. Returns *this in the fastcall convention.
-    AptPseudoDisplayList(void* lpOwner);
+    explicit AptPseudoDisplayList(AptCIH* lpOwner);
 
     // dtor @ 0x82AECBF0 -- ClearList() the chained nodes, then destroy + free the
     // head node itself (its three leading dwords are cleared by ~AptPseudoCIH_t
@@ -82,5 +84,5 @@ public:
     void FindInst(s32 liDepth, AptPseudoCIH_t** ppPred, AptPseudoCIH_t** ppExisting);
 
     AptPseudoCIH_t* mpHead;    // +0x00 zeroed sentinel/head node
-    void*           mpOwner;   // +0x04 owning context (ctor arg)
+    AptCIH*         mpOwner;   // +0x04 owning node (ctor arg)
 };

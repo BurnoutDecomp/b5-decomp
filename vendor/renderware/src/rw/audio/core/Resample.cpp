@@ -1,31 +1,17 @@
-// =====================================================================================
-// rw::audio::core::Resample bodies -- the sample-rate-conversion audio plug-in.
-//
-// EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is
-// authoritative for every store/branch. The vendor resample.h (references/LegacySrc/.../
-// rwaudiocore/2.11.00/include/rw/audio/core/plugins/resample.h) supplies the authoritative
-// member/constant names and matches the layout member-for-member.
-//   CreateInstance         @0x82BA37F0 -- store-for-store
-//   GetOutputSamples       @0x82B9A8D0 -- branch-for-branch
-//   GetPlugInDescRunTime   @0x82B9A850 -- returns the registered "Resample" descriptor
-//   GetSize                @0x82B9F3D8 -- 24 * numChannels + header (host header, see below)
-//   LinearInterpolate      @0x82B9A918 -- store-for-store (phase E; RAW-decoded from the
-//                                         XEX at file_off 0xB9D918 -- the IDA export has no
-//                                         dossier for it, so the 190 instructions were
-//                                         disassembled directly and walked lane by lane)
-//   PreProcess             @0x82B9AC10 -- store-for-store / branch-for-branch
-//   Process                @0x82B9F3E8 -- branch-for-branch (phase E callback wave)
-//   SetResampleIncrement   @0x82B9A860 -- store-for-store
-//   `vector deleting destructor' @0x82BA1C68 -- reinstalls base vtable, conditional free
-// See Resample.h for the byte-exact layout.
-// =====================================================================================
+// RenderWare sample-rate conversion for the Xenon audio mixer.
+// Legacy rwaudiocore 2.11.00 declares the Resample owner and its callback types.
+// ARTIST supplies the history layout, fixed-point arithmetic and mixer dispatch.
 
 #include "rw/audio/core/Resample.h"
 #include "rw/audio/core/PlugIn.h"   // PlugInDescRunTime (the real descriptor record) + System
 #include "rw/audio/core/Mixer.h"    // the process context + StackAllocator (the scratch carve)
 
-#include <cstring>  // std::memset / std::memcpy (the X360 XMemSet / _blkmov)
-#include "types.hpp"  // uintptr_t
+#include "rw/audio/core/Voice.h"
+
+#include <cstddef>
+#include <cstring>
+#include <new>
+#include <xtl.h>
 
 #if defined(_XBOX) && defined(_MSC_VER)
 // Size optimization reproduces ARTIST GetOutputSamples and GetSize at
@@ -40,24 +26,8 @@ namespace audio
 namespace core
 {
 
-// off_8217F504 -- the Resample v-table installed at construction. off_820AA810 -- the base
-// PlugIn v-table the deleting destructor reinstalls before any free. These are opaque data
-// symbols in the XEX (no exported contents); modelled as honest placeholder storage so the
-// bodies below link without fabricating their contents.
-static void *const KRS_ResampleVTable = 0;    // off_8217F504
-static void *const KRS_BasePlugInVTable = 0;  // off_820AA810
-
-// flt_821565B0 -- the fraction scale LinearInterpolate multiplies the 16-bit phase by.
-// ⭐ IT IS NOT 1/65536. The XEX word at file_off 0x1595B0 is 37 7F FC 9C == 1.5258e-05f,
-// the shortest decimal literal near 1/65536 (which would be 0x37800000 == 1.52587890625e-05).
-// The original source therefore wrote a ROUNDED DECIMAL constant, and the interpolation
-// phase is very slightly compressed as a result (by a factor of 0.9999483). The exact bit
-// pattern is reproduced here rather than the mathematically "correct" reciprocal, because
-// the console's output is what parity is measured against.
-static const f32 KF_PHASE_SCALE = 1.5258e-05f;      // flt_821565B0 (0x377FFC9C)
-
-// The dispatch thunk for the record's PreProcess/Process slots is unnecessary -- both PC
-// bodies are already the dispatched static shape.
+// The exact phase-scale literal at 0x821565B0 is 0x377FFC9C.
+static const f32 KF_PHASE_SCALE = 1.5258e-05f;
 
 // ARTIST 0x82F8F8BC: accept any input channel count and keep it on output.
 ChannelMapPair Resample::sChannelMaps[] = {
@@ -79,7 +49,7 @@ PlugInDescRunTime Resample::sPlugInDescRunTime = {
     reinterpret_cast<void *>(&Resample::Process),         // @0x82B9F3E8
     sChannelMaps, sParameterDescRunTime, 0, 0,
     0,
-    0x52737030u,       // 'Rsp0'
+    GUID,
     2, 0, 1, 0, 0, 0,
     0
 };
@@ -88,68 +58,36 @@ PlugInDescRunTime Resample::sPlugInDescRunTime = {
 // GetPlugInDescRunTime @0x82B9A850 -- return the address of the registered descriptor
 // record (its label is the string "Resample").
 // -------------------------------------------------------------------------------------
-char **Resample::GetPlugInDescRunTime()
+PlugInDescRunTime *Resample::GetPlugInDescRunTime()
 {
-    return reinterpret_cast<char **>(&sPlugInDescRunTime); // &off_82F8F8E0
+    return &sPlugInDescRunTime;
 }
 
-// -------------------------------------------------------------------------------------
-// GetSize @0x82B9F3D8 -- the per-instance allocation size: the fixed header plus a
-// 24-byte-per-channel history buffer. The channel count is the low byte of the stage
-// config field at +0x08 shared by the voice's sizing and construction passes.
-//
-// X360-LITERAL TRAP: the console's `80` is ITS OWN sizeof(Resample); the host header is
-// larger (widened base-view pointers), so the host must add its own aligned header size --
-// the SAME expression CreateInstance uses to place the buffer, so the allocation and the
-// placement can never disagree.
-// -------------------------------------------------------------------------------------
 u32 Resample::GetSize(PlugInConfig *pPlugInConfig)
 {
-    return KU_RESAMPLE_HISTORY_BYTES_PER_CHANNEL * pPlugInConfig->outputChannels
-         + ResampleHistoryOffset();
+    return MAX_RESAMPLE_HISTORY * sizeof(f32) * pPlugInConfig->outputChannels + sizeof(Resample);
 }
 
-// -------------------------------------------------------------------------------------
-// CreateInstance @0x82BA37F0 -- placement-init a Resample over `self`.
-//   if (self) self->mBase.mpVTable = off_8217F504;
-//   self->mBase.mpAttributes(+0x0C) = &self->mfPitch(+0x28);
-//   zero the 24*numChannels history buffer at the first 8-aligned offset past the header;
-//   record that offset at +0x44; seed the rate/ratio/accumulator/latency fields.
-//   return 1;
-// -------------------------------------------------------------------------------------
-bool Resample::CreateInstance(PlugIn* instance, void* /*context*/)
+bool Resample::CreateInstance(PlugIn *plugIn, void *)
 {
-    Resample* self = reinterpret_cast<Resample*>(instance);
-    if (self)
-        self->mBase.mpVTable = KRS_ResampleVTable; // off_8217F504
+    CGS_STATIC_ASSERT(sizeof(Resample) == 0x50, "ARTIST resampler header size");
+    CGS_STATIC_ASSERT(offsetof(Resample, mHistoryBufferOffset) == 0x44, "ARTIST history offset field");
+    Resample *self = static_cast<Resample *>(plugIn);
+    new (self) Resample;
 
-    // Point the base attribute-table slot at the live pitch attribute (self+0x28) so the
-    // base SetAttribute writes land on ATTRIBUTE_SETPITCH.
-    self->mBase.mpAttributes = &self->mAttribute[0];
+    self->mpAttribute = self->mAttribute;
+    const uintptr_t base = reinterpret_cast<uintptr_t>(self);
+    const uintptr_t history = (base + sizeof(Resample) + 7u) & ~static_cast<uintptr_t>(7u);
+    self->mHistoryBufferOffset = static_cast<u16>(history - base);
+    XMemSet(self->GetHistoryBuffer(), 0, MAX_RESAMPLE_HISTORY * sizeof(f32) * self->mOutputChannels);
 
-    // History buffer: 24 bytes per channel, placed at the first 8-aligned address past the
-    // fixed header.
-    //
-    // HOST FIX (phase E 2026-08-28): the console forms this as `((this + 0x57) & ~7) - this`
-    // == 0x50, which is align_up(ITS OWN sizeof, 8). Transliterating the 0x57 literal was a
-    // latent host bug -- the widened base view makes sizeof(Resample) exceed 0x50, so the
-    // history buffer would have been placed INSIDE the object and the interpolation kernel
-    // would have scribbled the instance's own members (the same failure mode as the phase-D
-    // probe crash). ResampleHistoryOffset() is the host's align_up(sizeof(Resample), 8), and
-    // GetSize allocates against the very same expression.
-    const u32 historyBytes =
-        KU_RESAMPLE_HISTORY_BYTES_PER_CHANNEL * self->mBase.mbChannelCount;
-    const u32 bufferOffset = ResampleHistoryOffset();
-    self->mHistoryBufferOffset = static_cast<u16>(bufferOffset);
-    std::memset(reinterpret_cast<char *>(self) + bufferOffset, 0, historyBytes);
-
-    self->mPreviousSampleRate = 48000.0f;  // flt_820AA808 @ +0x38
-    self->mIncr16_16 = 0;                  // @ +0x3C
-    self->mAcc16_16 = 0;                   // @ +0x40
-    self->mCurrentHistorySamples = 0;      // @ +0x48
-    self->mAttribute[ATTRIBUTE_SETPITCH].f32 = 1.0f; // flt_82001C98 @ +0x28
-    self->mRequestedResampleRatio = -1.0f; // flt_820037C8 @ +0x34
-    self->mTargetHistorySamples = 2;       // @ +0x49 (the 2 interpolation taps)
+    self->mPreviousSampleRate = 48000.0f;
+    self->mIncr16_16 = 0;
+    self->mAcc16_16 = 0;
+    self->mCurrentHistorySamples = 0;
+    self->mAttribute[ATTRIBUTE_SETPITCH].f32 = 1.0f;
+    self->mRequestedResampleRatio = -1.0f;
+    self->mTargetHistorySamples = 2;
     return true;
 }
 
@@ -163,17 +101,18 @@ bool Resample::CreateInstance(PlugIn* instance, void* /*context*/)
 void Resample::SetResampleIncrement(f32 ratio)
 {
     f32 scaled = ratio * 65536.0f;                                   // flt_8217F368
-    if (scaled >= 0.0f)         // ARTIST 0x82B9A884: the round-up arm falls through
+    if (!(scaled < 0.0f))
         scaled += 0.5f;
     else
         scaled -= 0.5f;
     int increment = static_cast<int>(scaled);                        // fctiwz (truncate)
 
-    // 0x40000 == KU_RESAMPLE_UNITY * KU_MAX_RESAMPLE_RATIO (4x in 16.16).
-    if (increment > (KU_RESAMPLE_UNITY * KU_MAX_RESAMPLE_RATIO))
+    // 0x40000 == RESAMPLE_UNITY * MAX_RESAMPLE_RATIO (4x in 16.16).
+    const int maxIncrement = RESAMPLE_UNITY * MAX_RESAMPLE_RATIO;
+    if (increment > maxIncrement)
     {
-        increment = KU_RESAMPLE_UNITY * KU_MAX_RESAMPLE_RATIO;
-        mActualResampleRatio = static_cast<f32>(KU_MAX_RESAMPLE_RATIO); // flt_82004EF4 @ +0x30
+        increment = maxIncrement;
+        mActualResampleRatio = static_cast<f32>(MAX_RESAMPLE_RATIO); // flt_82004EF4 @ +0x30
     }
     else
     {
@@ -192,8 +131,7 @@ void Resample::SetResampleIncrement(f32 ratio)
 int Resample::PreProcess(PlugIn *pPlugIn, Mixer *ctx, bool /*discontinuity*/,
                          int outputSamples)
 {
-    // The existing layout places the PlugIn view at offset zero.
-    Resample *self = reinterpret_cast<Resample *>(pPlugIn);
+    Resample *self = static_cast<Resample *>(pPlugIn);
     const f32 outputRate = ctx->mpFormat->mfSampleRate;             // *(ctx+0x30018)->+0x0C
     const f32 ratio = (self->mPreviousSampleRate / outputRate)
                     * self->mAttribute[ATTRIBUTE_SETPITCH].f32;
@@ -226,7 +164,7 @@ u32 Resample::GetOutputSamples(u32 totalInputSamples)
 
     const u32 increment = mIncr16_16;
     if (increment == 0)
-        return KU_MAX_OUTPUTSIZE;   // 0x2000 -- the vendor MAX_OUTPUTSIZE
+        return MAX_OUTPUTSIZE;   // 0x2000 -- the vendor MAX_OUTPUTSIZE
 
     const u32 fraction = mAcc16_16;
     // asm `twllei increment, 0` is the compiler's div-by-zero trap; already guarded above.
@@ -238,18 +176,13 @@ u32 Resample::GetOutputSamples(u32 totalInputSamples)
 // decrypted XEX (file_off 0xB9D918); the IDA export has no dossier for this address, so all
 // 190 instructions were disassembled and walked directly.
 //
-// The console body is 8x unrolled: it derives eight independent phases from the entering
-// accumulator (frac + j*inc for j in 0..7), runs the 8-sample block while at least eight
-// outputs remain, then a 1-at-a-time tail. Both loops are the identical lerp, so the host
-// expresses the kernel ONCE -- the unrolling is a scheduling detail with no observable
-// effect, and reproducing it here would only obscure the arithmetic. What IS observable and
-// IS reproduced: the exact 16.16 phase arithmetic (u32 wrap included), the tap pair, the
-// scale constant's exact bit pattern, and both out-parameter writes.
+// ARTIST filters eight outputs per block before its scalar tail. The scalar loop
+// preserves the phase carry, tap weights and out-parameter updates.
 //
 // Register contract at Process's call site (0x82B9F51C..0x82B9F54C), matching the vendor
 // signature: r3=this, r4=frames, r5=pSrc, r6=pDst, r7=pAccWhole, r8=pAccFrac, r9=inc.
 // -------------------------------------------------------------------------------------
-void Resample::LinearInterpolate(u32 frames, const f32 *pSrc, f32 *pDst,
+void Resample::LinearInterpolate(u32 frames, f32 *__restrict pSrc, f32 *__restrict pDst,
                                  u32 *pAccWhole, u32 *pAccFrac, u32 inc)
 {
     // `lwz r10, 0(pAccWhole)` -- the running count of whole input samples consumed.
@@ -298,109 +231,63 @@ void Resample::LinearInterpolate(u32 frames, const f32 *pSrc, f32 *pDst,
 // destination, copies the unconsumed tail back to history, publishes the produced count,
 // swaps, republishes the output rate, and releases the scratch.
 // -------------------------------------------------------------------------------------
-int Resample::Process(Resample *self, AudioProcessContext *ctx, bool /*discontinuity*/)
+BufferStatus Resample::Process(PlugIn *plugIn, Mixer *mixer, bool)
 {
-    // ---- the format handshake (exact compare; a NaN incoming rate takes this path) ------
-    if (!(self->mPreviousSampleRate == ctx->mfSampleRate))
+    Resample *self = static_cast<Resample *>(plugIn);
+    f32 &sampleRate = mixer->mfSampleRate;
+    if (sampleRate != self->mPreviousSampleRate)
     {
-        self->mPreviousSampleRate = ctx->mfSampleRate;          // stfs +0x38
-        ctx->mfSampleRate = ctx->mpFormat->mfSampleRate;        // republish the OUTPUT rate
-        return 1;
+        self->mPreviousSampleRate = sampleRate;
+        sampleRate = mixer->mpFormat->mfSampleRate;
+        return BUFFERSTATUS_AVAILABLE;
     }
 
-    const u32 luInputFrames = ctx->mNumSamples;                 // lwz ctx+0x30020
-    const u8  lu8History = self->mCurrentHistorySamples;        // lbz +0x48
-    const u32 luTotalInput = luInputFrames + lu8History;
+    u32 &frameSamples = mixer->mNumSamples;
+    SampleBuffer *&sourceSlot = mixer->mpSrcBuffer;
+    SampleBuffer *&destinationSlot = mixer->mpDstBuffer;
+    StackAllocator *allocator = static_cast<StackAllocator *>(self->mpSystemUseGetSystemAccessor->mpObjectTable);
+    u8 *savedTop = allocator->mpTop;
+    const u32 inputs = frameSamples;
+    const u32 totalInput = inputs + self->mCurrentHistorySamples;
+    const u32 scratchSize = (sizeof(f32) * (inputs + MAX_RESAMPLE_HISTORY) + 127u) & ~127u;
+    allocator->mpTop = savedTop - scratchSize;
+    f32 *scratch = reinterpret_cast<f32 *>(allocator->mpTop);
 
-    // ---- carve the interpolation scratch from the System stack allocator ----------------
-    // The console reserves ((4*inputFrames + 0x18) rounded up to 128) bytes by LOWERING the
-    // allocator's top pointer, and restores the saved top on the way out. The 0x18 headroom
-    // is MAX_RESAMPLE_HISTORY floats -- the prefix this frame may prepend.
-    // `lwz r11,4(self)` -> the System, then `lwz r11,0(r11)` -> its StackAllocator (the
-    // console's System::mpObjectTable slot 0), then `lwz r18,0xC(r11)` -> the live top.
-    System *lpSystem = static_cast<System *>(self->mBase.mpSystem);
-    StackAllocator *lpAllocator = *reinterpret_cast<StackAllocator **>(lpSystem);
-    u8 *lpSavedTop = lpAllocator->mpTop;
-    const u32 luReservation =
-        (4u * luInputFrames + 0x18u + 0x7Fu) & ~static_cast<u32>(0x7Fu);
-    u8 *lpScratchBytes = lpSavedTop - luReservation;
-    f32 *lpScratch = reinterpret_cast<f32 *>(lpScratchBytes);
-    lpAllocator->mpTop = lpScratchBytes;
+    f32 *history = self->GetHistoryBuffer();
+    SampleBuffer *source = sourceSlot;
+    SampleBuffer *destination = destinationSlot;
+    u32 outputs = self->GetOutputSamples(totalInput);
+    if (outputs > self->mOutputSamplesRequested)
+        outputs = self->mOutputSamplesRequested;
 
-    // How many output samples the available input yields, capped at what PreProcess asked
-    // for (the clamp is downward only).
-    u32 luOutputFrames = self->GetOutputSamples(luTotalInput);
-    if (luOutputFrames > self->mOutputSamplesRequested)
-        luOutputFrames = self->mOutputSamplesRequested;
-
-    SampleBuffer *lpSrc = ctx->mpSrcBuffer;
-    SampleBuffer *lpDst = ctx->mpDstBuffer;
-    f32 *lpHistory = self->GetHistoryBuffer();
-
-    u32 luResidual = 0;
-    u32 luAccumulator = self->mAcc16_16 << 16;   // the kernel's packed fraction form
-
-    for (u32 luChannel = 0; luChannel < self->mBase.mbChannelCount; ++luChannel)
+    u32 fraction = 0;
+    u32 residual = 0;
+    for (u32 channel = 0; channel < self->mOutputChannels; ++channel)
     {
-        // Each channel's history cursor advances by MAX_RESAMPLE_HISTORY floats (0x18).
-        f32 *lpChannelHistory = lpHistory + KU_MAX_RESAMPLE_HISTORY * luChannel;
+        const u8 carried = self->mCurrentHistorySamples;
+        if (carried)
+            std::memcpy(scratch, history, sizeof(f32) * carried);
 
-        // The carried-over samples go in FRONT of this frame's input, so the kernel sees one
-        // continuous stream across the frame boundary.
-        const u32 luHistoryThisChannel = self->mCurrentHistorySamples;
-        if (luHistoryThisChannel != 0)
-        {
-            std::memcpy(lpScratch, lpChannelHistory,
-                        sizeof(f32) * luHistoryThisChannel);          // _blkmov
-        }
-        std::memcpy(lpScratch + luHistoryThisChannel,
-                    lpSrc->mpSamples + lpSrc->muStride * luChannel,
-                    sizeof(f32) * luInputFrames);                     // XMemCpy
+        f32 *input = source->LockChannel(channel);
+        f32 *output = destination->LockChannel(channel);
+        XMemCpy(scratch + carried, input, sizeof(f32) * inputs);
 
-        f32 *lpDstChannel = lpDst->mpSamples + lpDst->muStride * luChannel;
-
-        // Every channel restarts from the SAME entering accumulator; the kernel's two
-        // out-params are re-read per channel so the last channel's values are the ones the
-        // instance keeps (all channels consume identically, so they agree).
-        u32 luWholeConsumed = 0;
-        luAccumulator = self->mAcc16_16 << 16;
-        self->LinearInterpolate(luOutputFrames, lpScratch, lpDstChannel,
-                                &luWholeConsumed, &luAccumulator, self->mIncr16_16);
-
-        // Whatever the kernel did not consume becomes this channel's history for next frame.
-        luResidual = luTotalInput - luWholeConsumed;
-        if (luResidual != 0)
-        {
-            std::memcpy(lpChannelHistory, lpScratch + luWholeConsumed,
-                        sizeof(f32) * luResidual);                    // _blkmov
-        }
+        u32 whole = 0;
+        fraction = self->mAcc16_16 << 16;
+        self->LinearInterpolate(outputs, scratch, output, &whole, &fraction, self->mIncr16_16);
+        residual = totalInput - whole;
+        if (residual)
+            std::memcpy(history, scratch + whole, sizeof(f32) * residual);
+        history += MAX_RESAMPLE_HISTORY;
     }
 
-    self->mCurrentHistorySamples = static_cast<u8>(luResidual);  // stb +0x48
-    self->mAcc16_16 = luAccumulator >> 16;                        // stw +0x40
-
-    ctx->mNumSamples = luOutputFrames;                            // stw ctx+0x30020
-    SampleBuffer *lpTemp = ctx->mpSrcBuffer;                      // the ping-pong
-    ctx->mpSrcBuffer = ctx->mpDstBuffer;
-    ctx->mpDstBuffer = lpTemp;
-    ctx->mfSampleRate = ctx->mpFormat->mfSampleRate;              // now at the output rate
-
-    lpAllocator->mpTop = lpSavedTop;                              // release the scratch
-    return 1;                                                     // BUFFERSTATUS_AVAILABLE
-}
-
-// -------------------------------------------------------------------------------------
-// `vector deleting destructor' @0x82BA1C68
-//   self->mBase.mpVTable = off_820AA810; // reinstall the base PlugIn vtable
-//   if (flags & 1) operator delete(self);
-//   return self;
-// -------------------------------------------------------------------------------------
-void *Resample::VectorDeletingDestructor(Resample *self, char flags)
-{
-    self->mBase.mpVTable = KRS_BasePlugInVTable; // off_820AA810
-    if ((flags & 1) != 0)
-        ::operator delete(self);
-    return self;
+    self->mCurrentHistorySamples = static_cast<u8>(residual);
+    self->mAcc16_16 = fraction >> 16;
+    frameSamples = outputs;
+    mixer->SwapBuffers();
+    sampleRate = mixer->mpFormat->mfSampleRate;
+    static_cast<StackAllocator *>(self->mpSystemUseGetSystemAccessor->mpObjectTable)->mpTop = savedTop;
+    return BUFFERSTATUS_AVAILABLE;
 }
 
 } // namespace core

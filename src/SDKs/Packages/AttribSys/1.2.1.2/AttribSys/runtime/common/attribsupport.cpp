@@ -44,9 +44,13 @@ void AllocationAccounting(size_t lnBytes, bool lbAdd)
         ? HashMapTablePolicy::smCensus.muCurrentMemory + lnBytes
         : HashMapTablePolicy::smCensus.muCurrentMemory - lnBytes;
     const u32 luPeak = HashMapTablePolicy::smCensus.muPeakMemory;
-    HashMapTablePolicy::smCensus.muCurrentMemory = luCurrent;
     if (luCurrent > luPeak)
+    {
+        HashMapTablePolicy::smCensus.muCurrentMemory = luCurrent;
         HashMapTablePolicy::smCensus.muPeakMemory = luCurrent;
+    }
+    else
+        HashMapTablePolicy::smCensus.muCurrentMemory = luCurrent;
 }
 
 // ===========================================================================

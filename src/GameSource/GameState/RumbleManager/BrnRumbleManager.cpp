@@ -381,8 +381,7 @@ namespace BrnGameState
             const BrnPhysics::Vehicle::Wheel::RoadContact& lrRoadContact = lpRaceCarState->maWheels[leWheelIndex].mRoadContact;
             if (lrRoadContact.mbLineTestIsValid && lrRoadContact.mbIsOnGround)
             {
-                const u8 lu8SurfaceId = static_cast<u8>(
-                    (static_cast<u16>(lrRoadContact.mCollisionTag.muValue) >> KU_SURFACE_ID_SHIFT) & KU_SURFACE_ID_MASK);
+                const u8 lu8SurfaceId = lrRoadContact.mCollisionTag.GetSurfaceId();
 
                 void* lpSurfaceRef = mSurfaceList.Surfaces(lu8SurfaceId);
                 if (lpSurfaceRef == 0)

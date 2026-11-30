@@ -8481,7 +8481,7 @@ void RaceCarEntityModule::UpdateRaceCarCollisionTagging(
     {
         const u32 luPackedTag = lpRaceCarState->mAboveGroundTestResult.mCollisionTag.muValue;
         BrnWorld::CollisionTag lTag;
-        lTag.Construct(static_cast<u16>(luPackedTag >> 16), static_cast<u16>(luPackedTag));
+        lTag.Construct(static_cast<u16>(luPackedTag), static_cast<u16>(luPackedTag >> 16));
         f32 lfHeading = std::atan2(lpRaceCarState->mTransform.zAxis.GetZ().GetFloat(),
                                     lpRaceCarState->mTransform.zAxis.GetX().GetFloat());
         if (lfHeading < 0.0f) lfHeading += 6.2831855f;

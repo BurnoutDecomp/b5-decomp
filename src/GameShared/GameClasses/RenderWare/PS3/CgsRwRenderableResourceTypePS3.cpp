@@ -15,10 +15,9 @@ namespace CgsResource
     void RwRenderableResourceType::FixUpRenderableMesh(RenderableMesh* lpMesh,
                                                        const rw::Resource& lrResource) const
     {
-        const uintptr_t luPointerBase = reinterpret_cast<uintptr_t>(lrResource.m_baseResources[0]);
-        const u32 luBufferOffset = reinterpret_cast<u32>(lrResource.m_baseResources[2]);
+        const uintptr_t luPointerBase = reinterpret_cast<uintptr_t>(lrResource.GetMemoryResource());
 
-        for (u32 luI = 0; luI < lpMesh->mu8NumVertexBuffers; ++luI)
+        for (u32 luI = 0; luI < lpMesh->GetNumVertexBuffers(); ++luI)
         {
             const uintptr_t luAddress = reinterpret_cast<uintptr_t>(lpMesh->maBuffers[1 + luI]) + luPointerBase;
             lpMesh->maBuffers[1 + luI] = reinterpret_cast<void*>(luAddress);
@@ -26,18 +25,16 @@ namespace CgsResource
 
         const uintptr_t luIndexAddress = reinterpret_cast<uintptr_t>(lpMesh->maBuffers[0]) + luPointerBase;
         lpMesh->maBuffers[0] = reinterpret_cast<void*>(luIndexAddress);
-        renderengine::IndexBuffer* lpIndexBuffer =
-            static_cast<renderengine::IndexBuffer*>(lpMesh->maBuffers[0]);
-        lpIndexBuffer->Address += luBufferOffset;
+        renderengine::IndexBuffer* lpIndexBuffer = lpMesh->GetIndexBuffer();
+        lpIndexBuffer->Address += reinterpret_cast<u32>(lrResource.GetPhysicalMemoryResource());
         lpIndexBuffer->Xbox2CheckPhysicalMemoryFlags();
 
-        for (u32 luI = 0; luI < lpMesh->mu8NumVertexBuffers; ++luI)
+        for (u32 luI = 0; luI < lpMesh->GetNumVertexBuffers(); ++luI)
         {
-            renderengine::VertexBuffer* lpVertexBuffer =
-                static_cast<renderengine::VertexBuffer*>(lpMesh->maBuffers[1 + luI]);
-            const u32 luOld = lpVertexBuffer->Format.dword[0];
-            lpVertexBuffer->Format.dword[0] =
-                (((luOld & ~3u) + luBufferOffset) & ~3u) | (luOld & 3u);
+            renderengine::VertexBuffer* lpVertexBuffer = lpMesh->GetVertexBuffer(luI);
+            // The XDK vertex base is in dwords. The physical lane is in bytes.
+            const u32 luBufferOffset = reinterpret_cast<u32>(lrResource.GetPhysicalMemoryResource());
+            lpVertexBuffer->Format.BaseAddress += luBufferOffset / sizeof(u32);
             lpVertexBuffer->Xbox2CheckPhysicalMemoryFlags();
         }
     }

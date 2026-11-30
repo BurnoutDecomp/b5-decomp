@@ -6,6 +6,7 @@
 
 #include "SDKs/EATech/include/Apt/AptActionInterpreter.h"
 #include "SDKs/EATech/include/Apt/AptAnimationTarget.h"
+#include "SDKs/EATech/include/Apt/AptDisplayListState.h"
 #include "SDKs/EATech/include/Apt/AptCIH.h"
 #include "SDKs/EATech/include/Apt/AptString/EAString.h"
 #include "SDKs/EATech/include/Apt/AptTarget.h"

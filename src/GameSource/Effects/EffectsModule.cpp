@@ -1642,8 +1642,7 @@ void EffectsModule::HandleWheels(CarState& lrCarState, RaceCarParticleEffectHelp
             lfNormalDrift = rw::math::vpu::Dot(lvDelta, lrWheel.mRoadContact.mNormal);
             if (!(std::fabs(lfNormalDrift) > KF_TRAIL_NORMAL_DRIFT_MAX))
             {
-                luSurfaceId =
-                    (lrWheel.mRoadContact.mCollisionTag.muValue >> KU_SURFACE_ID_SHIFT) & KU_SURFACE_ID_MASK;
+                luSurfaceId = lrWheel.mRoadContact.mCollisionTag.GetSurfaceId();
                 void* lpSurfaceRef = mSurfaceList.Surfaces(luSurfaceId);
                 // [skid probe] the ONE thing the gate line could not tell apart: whether the
                 // surface resolved at all. The console's own fallback is
@@ -2918,10 +2917,9 @@ void EffectsModule::FireJumpSparks(f32 lfCurrentTimeStep,
                                    Vector3 lWSContactNormal,
                                    const RaceCarState* lpRaceCarState,
                                    f32 lfGroundPositionY,
-                                   const CollisionTag& lCollisionTag)
+                                   const BrnWorld::CollisionTag& lCollisionTag)
 {
-    const u8 lSurfaceID = static_cast<u8>(
-        (static_cast<u16>(lCollisionTag.muValue) >> KU_SURFACE_ID_SHIFT) & KU_SURFACE_ID_MASK);
+    const u8 lSurfaceID = lCollisionTag.GetSurfaceId();
     void* lpSurfaceRef = mSurfaceList.Surfaces(lSurfaceID);
     if (!lpSurfaceRef)
         lpSurfaceRef = Attrib::DefaultDataArea(KU_SURFACE_REFSPEC_SIZE);

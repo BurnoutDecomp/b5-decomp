@@ -52,8 +52,23 @@ namespace EventInterpreterModuleIO
         typedef CgsGui::GuiEventQueueBase<4096, 16> GuiEventQueueSmall;
         typedef CgsGui::GuiEventQueueBase<65536, 16> GuiEventQueueLarge;
 
-        void Construct();
-        void Destruct();
+        void Construct()
+        {
+            CgsModule::IOBuffer::Construct();
+            mGuiOutEvents.Construct();
+            mGuiOutResource.CgsModule::VariableEventQueue<4096, 16>::Construct();
+            mGuiOutView.CgsModule::VariableEventQueue<65536, 16>::Construct();
+            mGuiOutEvents.Clear();
+            mGuiOutResource.CgsModule::VariableEventQueue<4096, 16>::Clear();
+            mGuiOutView.CgsModule::VariableEventQueue<65536, 16>::Clear();
+        }
+        void Destruct()
+        {
+            mGuiOutEvents.Destruct();
+            mGuiOutResource.CgsModule::VariableEventQueue<4096, 16>::Destruct();
+            mGuiOutView.CgsModule::VariableEventQueue<65536, 16>::Destruct();
+            CgsModule::IOBuffer::Destruct();
+        }
 
         const GuiEventQueue* GetOutEventQueue() const;
         GuiEventQueue*       GetOutEventQueue();

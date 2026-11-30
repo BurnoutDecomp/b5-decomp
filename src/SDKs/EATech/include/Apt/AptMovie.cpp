@@ -240,7 +240,7 @@ void AptMovie::DoTemporaryFrameControls(AptPseudoDisplayList* list, int frameNum
 {
     (void)a4; (void)a5;
     if (frameNumber < 0) return;
-    AptCIH* owner = static_cast<AptCIH*>(list->mpOwner);
+    AptCIH* owner = list->mpOwner;
     for (int32_t i = 0; i < mpFrames[frameNumber].mnCommandCount; ++i)
     {
         AptTimelineCommand* command = static_cast<AptTimelineCommand*>(mpFrames[frameNumber].mpCommands[i]);

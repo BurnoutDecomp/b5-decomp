@@ -41,27 +41,6 @@ namespace CgsGui
 {
 namespace EventInterpreterModuleIO
 {
-    // Inlined at ARTIST 0x8285A284..0x8285A2C4.
-    void OutputBuffer::Construct()
-    {
-        CgsModule::IOBuffer::Construct();
-        mGuiOutEvents.Construct();
-        mGuiOutResource.CgsModule::VariableEventQueue<4096, 16>::Construct();
-        mGuiOutView.CgsModule::VariableEventQueue<65536, 16>::Construct();
-        mGuiOutEvents.Clear();
-        mGuiOutResource.CgsModule::VariableEventQueue<4096, 16>::Clear();
-        mGuiOutView.CgsModule::VariableEventQueue<65536, 16>::Clear();
-    }
-
-    // Inlined at ARTIST 0x8285A380..0x8285A3A0.
-    void OutputBuffer::Destruct()
-    {
-        mGuiOutEvents.Destruct();
-        mGuiOutResource.CgsModule::VariableEventQueue<4096, 16>::Destruct();
-        mGuiOutView.CgsModule::VariableEventQueue<65536, 16>::Destruct();
-        CgsModule::IOBuffer::Destruct();
-    }
-
     void OutputBuffer::_AssertLayout()
     {
         CGS_STATIC_ASSERT((offsetof(OutputBuffer, mGuiOutEvents) == 0x0004), "mGuiOutEvents @0x0004");

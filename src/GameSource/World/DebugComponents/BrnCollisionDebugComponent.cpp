@@ -223,10 +223,10 @@ void CollisionDebugComponent::DrawCollisionPolyCallback(
     }
 
     // ARTIST 0x822EE884/0x822EE8A4 stores the high half at material +2 and
-    // the low half at group +0; Construct takes group before material.
+    // the low half at group +0.
     CollisionTag lCollisionTag;
-    lCollisionTag.Construct(static_cast<u16>(luCollisionTag),
-                            static_cast<u16>(luCollisionTag >> 16));
+    lCollisionTag.Construct(static_cast<u16>(luCollisionTag >> 16),
+                            static_cast<u16>(luCollisionTag));
     const u32 luColour = GetPolyColour(lCollisionTag, liPolyIndex);
 
     Vector3 lPolyCentre;

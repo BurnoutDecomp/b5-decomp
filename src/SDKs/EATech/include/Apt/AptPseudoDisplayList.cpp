@@ -17,27 +17,16 @@
 
 #include "SDKs/EATech/include/Apt/AptPseudoDisplayList.h"
 
-#include <cstring>   // std::memset (the head node's 5 zeroing dword stores)
-
 // ---------------------------------------------------------------------------
 // ctor @ 0x82AE5B10
 //
 // asm: v4 = Allocate(off_8324D808, 20); if (v4) { zero v4[0..4] } else v5 = 0;
 //      *a1 = v5; a1[1] = a2.
-// The head node is a bare zeroed 20-byte block (NOT a constructed AptPseudoCIH_t
-// snapshot -- the ctor only stores 0 into its five dwords), so it is allocated
-// raw and zeroed by hand to match the store sequence.
+// The empty sentinel is a pseudo node with no source or companion data.
 // ---------------------------------------------------------------------------
-AptPseudoDisplayList::AptPseudoDisplayList(void* lpOwner)
+AptPseudoDisplayList::AptPseudoDisplayList(AptCIH* lpOwner)
 {
-    void* lpRaw = gpAptPseudoDataPool->Allocate(sizeof(AptPseudoCIH_t));   // 20 bytes
-    AptPseudoCIH_t* lpHead = static_cast<AptPseudoCIH_t*>(lpRaw);
-    if (lpHead)
-    {
-        // X360: *v4=0; v4[2]=0; v4[1]=0; v4[3]=0; v4[4]=0  (all five dwords).
-        std::memset(lpHead, 0, sizeof(AptPseudoCIH_t));
-    }
-    mpHead  = lpHead;
+    mpHead = new AptPseudoCIH_t(0, 0, 0, 0);
     mpOwner = lpOwner;
 }
 

@@ -40,6 +40,8 @@
 // .cpp is the home for the three scalar predicates plus the three VMX128 functions (the latter
 // lowered to faithful scalar / canonical rw::math::vpu math) whose X360 addresses the ledger lists.
 
+#define CGS_ARTIST_SURFACE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/VehiclePhysics/VehiclePhysics.cpp"
+
 namespace BrnPhysics
 {
 namespace Vehicle
@@ -138,6 +140,9 @@ namespace Vehicle
             }
         }
     }
+
+    // ARTIST 82C5A498 initializes this vector from the scalar 0.2f at 82004744.
+    const VecFloat KVF_SURFACE_ROUGHNESS_SCALE(0.2f);
 
     // DecFIGS VehiclePhysics.cpp:103; Breaker unk_82FB9EC0, initialised by the
     // unmarked thunk at 0x82C5C3C0 from flt_8200473C (0.4f).
@@ -303,22 +308,12 @@ namespace Vehicle
     //   The debug "properties loaded" and surface-id-bound asserts are retained below.
     // ---------------------------------------------------------------------------------------
 
-    // luSurfaceId = (tag.muValue >> 4) & 0x3F. 0x825D5148-50: `lhz r11,0x596(r27) ; srwi r11,r11,4 ;
-    // clrlwi r31,r11,26` -- a HALFWORD load at tag+2 (the low 16 bits of the big-endian muValue),
-    // then >>4 &0x3F, i.e. bits 4-9 of muValue -- NOT the byte+2 >>4 framing this used to assume
-    // (which produced >>12). Matches UpdateInWaterBehaviour's (muValue >> 4) & 0x3F for the same
-    // extraction (0x825B81E4 region), so the two stay consistent.
-    static inline s32 SurfaceIdFromTag(CollisionTag lTag)
-    {
-        return static_cast<s32>((lTag.muValue >> 4) & 0x3Fu);
-    }
-
     // @0x825D51B8  GetSurfaceGrip: result = 1 - (1 - gripTable[id]) * blend  (a lerp toward 1.0).
     VecFloat VehiclePhysics::GetSurfaceGrip(EVehicleDrivenWheel leWheel) const
     {
         CGS_ASSERT(gbReadSurfaceProperties,
                    "Trying to read surface grip before properties have been loaded");
-        const s32 liSurfaceId = SurfaceIdFromTag(GetWheel(leWheel).GetRoadContact().mCollisionTag);
+        const s32 liSurfaceId = GetWheel(leWheel).GetRoadContact().mCollisionTag.GetSurfaceId();
         CGS_ASSERT(liSurfaceId < KI_NUM_USED_SURFACES,
                    "static_cast<int32_t>( luSurfaceId ) < KI_NUM_USED_SURFACES");
         const f32 lfGrip = KAVF_SURFACE_GRIP[liSurfaceId].mV.x;
@@ -335,17 +330,12 @@ namespace Vehicle
     // @0x825D5328  GetSurfaceRoughness = roughTable[id] * globalRoughScale * blend.z.
     VecFloat VehiclePhysics::GetSurfaceRoughness(EVehicleDrivenWheel leWheel) const
     {
-        CGS_ASSERT(gbReadSurfaceProperties,
-                   "Trying to read surface roughness before properties have been loaded");
-        const s32 liSurfaceId = SurfaceIdFromTag(GetWheel(leWheel).GetRoadContact().mCollisionTag);
-        CGS_ASSERT(liSurfaceId < KI_NUM_USED_SURFACES,
-                   "static_cast<int32_t>( luSurfaceId ) < KI_NUM_USED_SURFACES");
-        const f32 lfRoughness = KAVF_SURFACE_ROUGHNESS[liSurfaceId].mV.x;
-        // unk_82FB9220 <- flt_82004744 = 0.2f (static-init splat @0x82C5A498).
-        static const f32 KF_GLOBAL_ROUGHNESS_SCALE = 0.2f;                   // unk_82FB9220
-
-        const f32 lfResult = lfRoughness * KF_GLOBAL_ROUGHNESS_SCALE * mpAttribs->mBaseAttribs.mvFrontSurfaceGripFactor_RearSurfaceGripFactor_SurfaceRoughnessFactor_SurfaceLinearDragFactor.mV.z;
-        { const VecFloat lResult(lfResult); return lResult; }
+        CGS_ASSERT_STREAM_AT(gbReadSurfaceProperties,
+            "Trying to read surface roughness before properties have been loaded", CGS_ARTIST_SURFACE_FILE, 7355);
+        const s32 liSurfaceId = GetWheel(leWheel).GetRoadContact().mCollisionTag.GetSurfaceId();
+        CGS_ASSERT_AT(liSurfaceId < KI_NUM_USED_SURFACES,
+            "static_cast<int32_t>( luSurfaceId ) < KI_NUM_USED_SURFACES", CGS_ARTIST_SURFACE_FILE, 7360);
+        return (KVF_SURFACE_ROUGHNESS_SCALE * KAVF_SURFACE_ROUGHNESS[liSurfaceId]) * mpAttribs->mBaseAttribs.GetSurfaceRoughnessFactor();
     }
 
     // @0x825D50A8  GetSurfaceLinearDrag = dragTable[id] * blend.w  (single representative contact).
@@ -8783,3 +8773,5 @@ namespace Vehicle
     }
 }
 }
+
+#undef CGS_ARTIST_SURFACE_FILE

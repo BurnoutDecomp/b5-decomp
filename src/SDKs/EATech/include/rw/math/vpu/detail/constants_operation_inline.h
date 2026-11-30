@@ -17,6 +17,12 @@ namespace vpu
     {
         return VecFloat(__vspltisw(0));
     }
+
+    // LegacySrc constants_operation_inline.h:60 and ARTIST 825D6CE8/825D6CFC.
+    inline VecFloat GetVecFloat_Half()
+    {
+        return VecFloat(__vcfsx(__vspltisw(1), 1));
+    }
 }
 }
 }

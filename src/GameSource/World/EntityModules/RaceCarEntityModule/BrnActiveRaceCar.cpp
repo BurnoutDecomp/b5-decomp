@@ -2393,7 +2393,7 @@ void ActiveRaceCar::UpdateResetTransform()
         const BrnPhysics::Vehicle::Wheel::RoadContact& lrContact =
             mPhysicsState.maWheels[liWheel].mRoadContact;
 
-        if( !lrContact.mbIsOnGround || !TagIsDrivable( lrContact.mCollisionTag ) )
+        if( !lrContact.mbIsOnGround || !lrContact.mCollisionTag.IsDrivable() )
         {
             lbAllWheelsOnDrivableRoad = false;
             break;

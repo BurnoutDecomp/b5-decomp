@@ -221,8 +221,7 @@ void WheelControl::UpdateWheelStatus(f32)
         const bool lbOnGround = lrWheel.mRoadContact.mbIsOnGround &&
             std::fabs(lrWheel.mfSuspensionHeight - -1.0f) >= 0.05f;
         mWheelStatus[liStatus].mIsOnGround.Update(lbOnGround);
-        mWheelStatus[liStatus].mSurfaceType.Update(static_cast<u8>(
-            (lrWheel.mRoadContact.mCollisionTag.muValue >> 4) & 0x3Fu));
+        mWheelStatus[liStatus].mSurfaceType.Update(lrWheel.mRoadContact.mCollisionTag.GetSurfaceId());
         if (lbOnGround)
             ++liGroundedWheels;
         if (lrWheel.mbAttached)

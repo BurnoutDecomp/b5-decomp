@@ -90,6 +90,11 @@ struct AptPseudoCIH_t
     // clears its first three dwords and frees it back to the pool.
     ~AptPseudoCIH_t();
 
+    static void* operator new(size_t luSize)
+    {
+        return gpAptPseudoDataPool->Allocate(luSize);
+    }
+
     // The ARTIST node-delete paths return the sized block to its DOGMA pool.
     static void operator delete(void* lpNode, size_t luSize)
     {

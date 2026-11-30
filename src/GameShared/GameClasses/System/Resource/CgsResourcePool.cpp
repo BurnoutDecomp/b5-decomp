@@ -863,47 +863,77 @@ namespace CgsResource
     void Pool::FixUpAndResolveResourceList(const ID* lpIDs, s32 liNumIDs, s32 liFirstIndex,
                                          s32 liCount, bool lbFinalFixup, bool lbFixUpDependencies)
     {
-        CGS_ASSERT(mbIsValid, "Pool is not valid\n");
+        CGS_ASSERT_STREAM_AT(mbIsValid, "Pool is not valid\n", CGS_ARTIST_POOL_FILE, 1806);
+        if (_miPoolFixupPerfMon > -1)
+            CgsDev::PerfMonCpu::StartMonitor(_miPoolFixupPerfMon);
+
+        s32 liResourceIndex;
+        Pool* lpOwner;
         bool lbUnresolved = false;
-        for (s32 li = liFirstIndex; li < liFirstIndex + liCount; ++li)
+        if (lbFixUpDependencies)
         {
-            Pool* lpOwner = this;
-            s32 liIndex;
-            Entry* lpEntry = lbFixUpDependencies
-                ? FindResourceWithDependencies(lpIDs[li], &lpOwner, false, 1, &liIndex)
-                : FindResource(lpIDs[li], false, 1, &liIndex);
-            if (lpEntry != 0)
+            for (s32 li = liFirstIndex; li < liFirstIndex + liCount; ++li)
             {
-                lpOwner->FixUpEntry(lpEntry);
-                if (!lpOwner->ResolveImportsForEntry(liIndex))
-                    lbUnresolved = true;
+                Entry* lpEntry = FindResourceWithDependencies(lpIDs[li], &lpOwner, false, 1, &liResourceIndex);
+                if (lpEntry)
+                {
+                    lpOwner->FixUpEntry(lpEntry);
+                    lbUnresolved = !lpOwner->ResolveImportsForEntry(liResourceIndex) || lbUnresolved;
+                }
             }
         }
-        CGS_ASSERT(!lbUnresolved, "Some resources were not found");
+        else
+        {
+            for (s32 li = liFirstIndex; li < liFirstIndex + liCount; ++li)
+            {
+                Entry* lpEntry = FindResource(lpIDs[li], false, 1, &liResourceIndex);
+                if (lpEntry)
+                {
+                    FixUpEntry(lpEntry);
+                    lbUnresolved = !ResolveImportsForEntry(liResourceIndex) || lbUnresolved;
+                }
+            }
+        }
+        CGS_ASSERT_STREAM_AT(!lbUnresolved, "Some resources were not found", CGS_ARTIST_POOL_FILE, 1863);
 
         if (lbFinalFixup)
         {
-            for (s32 li = 0; li < liNumIDs; ++li)
+            if (lbFixUpDependencies)
             {
-                Pool* lpOwner = this;
-                s32 liIndex;
-                Entry* lpEntry = lbFixUpDependencies
-                    ? FindResourceWithDependencies(lpIDs[li], &lpOwner, false, 1, &liIndex)
-                    : FindResource(lpIDs[li], false, 1, &liIndex);
-                if (lpEntry != 0)
+                for (s32 li = 0; li < liNumIDs; ++li)
                 {
-                    lpOwner->SetEntryStatus(liIndex, 2);
-                    lpOwner->PostFixUpEntry(lpEntry);
-                    if (!lpEntry->mpResourceType->DebugValidate(lpEntry->mPtr.mResourceMemory.m_baseResources[0]))
+                    Entry* lpEntry = FindResourceWithDependencies(lpIDs[li], &lpOwner, false, 1, &liResourceIndex);
+                    if (lpEntry)
                     {
-                        char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                        CgsDev::StrStream lMessage(lacMessage, sizeof(lacMessage));
-                        lMessage << "Failed to validate resource " << lpEntry->mID << "\n";
-                        CGS_FAIL(lacMessage);
+                        lpOwner->SetEntryStatus(liResourceIndex, 2);
+                        lpOwner->PostFixUpEntry(lpEntry);
+                        CGS_ASSERT_STREAM_AT(
+                            lpEntry->mpResourceType->DebugValidate(
+                                lpEntry->mPtr.mResourceMemory.m_baseResources[E_MEMTYPE_MAINMEMORY]),
+                            "Failed to validate resource " << lpEntry->mID << "\n", CGS_ARTIST_POOL_FILE, 1922);
+                    }
+                }
+            }
+            else
+            {
+                for (s32 li = 0; li < liNumIDs; ++li)
+                {
+                    Entry* lpEntry = FindResource(lpIDs[li], false, 1, &liResourceIndex);
+                    if (lpEntry)
+                    {
+                        SetEntryStatus(liResourceIndex, 2);
+                        PostFixUpEntry(lpEntry);
+                        CGS_ASSERT_STREAM_AT(
+                            lpEntry->mpResourceType->DebugValidate(
+                                lpEntry->mPtr.mResourceMemory.m_baseResources[E_MEMTYPE_MAINMEMORY]),
+                            "Failed to validate resource " << lpEntry->mID << "\n", CGS_ARTIST_POOL_FILE, 1956);
                     }
                 }
             }
         }
+
+        if (_miPoolFixupPerfMon > -1)
+            CgsDev::PerfMonCpu::StopMonitor(_miPoolFixupPerfMon);
     }
 
     // ---- batch allocation / heap flattening (the defragmenter's pool-side surface) --------

@@ -236,15 +236,16 @@ void AptActionQueueC::RegisterReferences()
 // Address of the logical slot nIndex positions ahead of the front, wrapping
 // around the ring. (X360: idx = (frontIndex + nIndex) % mnCapacity, normalised
 // to [0, mnCapacity); the divide-guard trap instructions are no-ops here.)
-AptAnimationPoolData* AptActionQueueC::GetDequeLocation(s32 nIndex)
+AptAnimationPoolData* AptActionQueueC::GetDequeLocation(s32 nIndex) const
 {
-    const s32 liFrontIndex = static_cast<s32>(mpFront - mpBegin);
-    s32 liIndex = (liFrontIndex + nIndex) % static_cast<s32>(mnCapacity);
-    if (liIndex < 0)
-    {
-        liIndex += static_cast<s32>(mnCapacity);
-    }
-    return mpBegin + liIndex;
+    s32 liOffset = mpFront - mpBegin;
+    liOffset += nIndex;
+    liOffset %= static_cast<s32>(mnCapacity);
+    if (liOffset >= 0)
+        return &mpBegin[liOffset];
+
+    liOffset += static_cast<s32>(mnCapacity);
+    return &mpBegin[liOffset];
 }
 
 // ---- IsLastItemOrBeyond @ 0x82AD5E20 -------------------------------------

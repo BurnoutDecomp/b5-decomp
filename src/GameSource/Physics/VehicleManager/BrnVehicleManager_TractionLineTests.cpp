@@ -237,19 +237,7 @@ namespace
                 //     lhz r11, 0x156(wheel) ; srwi r11, r11, 4 ; clrlwi r10, r11, 26
                 // 0x156 is the SECOND halfword of mRoadContact.mCollisionTag, i.e. the material
                 // tag, and >>4 & 0x3F is exactly BrnWorld::KU_COLLISION_MASK_SURFACE_ID (0x3F0).
-                // FLAG -- A REAL TYPE FORK, not a shortcut here. Wheel::RoadContact::
-                // mCollisionTag is the ONE-FIELD PLACEHOLDER `::CollisionTag { u32 muValue; }` from
-                // BrnCommonTypes.h:29, NOT BrnWorld::CollisionTag {u16 mu16GroupTag; u16
-                // mu16MaterialTag;} (BrnCollisionTag.h:48) which owns GetSurfaceId and the mask
-                // constants. Same 4 bytes, different shape, and the placeholder is what every
-                // RoadContact in the tree carries. The mask is applied to the u32 directly, which
-                // is equivalent because the surface-id field lives inside the material halfword
-                // (the console's own `lwzx r5` hands this harvest the whole 32-bit tag anyway).
-                // Retiring the fork means re-typing RoadContact::mCollisionTag across the vehicle
-                // headers -- its own change, flagged here rather than smuggled in.
-                const u32 luStoredTag = lrCar.GetWheel(leWheel).mRoadContact.mCollisionTag.muValue;
-                const s32 liSurfaceId =
-                    static_cast<s32>((luStoredTag & BrnWorld::KU_COLLISION_MASK_SURFACE_ID) >> 4);
+                const s32 liSurfaceId = lrCar.GetWheel(leWheel).mRoadContact.mCollisionTag.GetSurfaceId();
                 CGS_ASSERT(liSurfaceId < KI_NUM_USED_SURFACES,
                            "static_cast<int32_t>( lu8SurfaceId ) < KI_NUM_USED_SURFACES");
             }

@@ -17,6 +17,7 @@
 // ===========================================================================
 
 #include "SDKs/EATech/include/Apt/AptCIH.h"
+#include "SDKs/EATech/include/Apt/AptPseudoCIH.h"
 
 struct AptCharacter;
 class AptValue;
@@ -25,6 +26,16 @@ class  EAStringC;
 struct AptDisplayListState
 {
     AptCIH* mpFirst;   // head of the depth-sorted CIH list
+
+    void* operator new(size_t nSize)
+    {
+        return gpAptPseudoDataPool->Allocate(nSize);
+    }
+
+    void operator delete(void* pState, size_t nSize)
+    {
+        gpAptPseudoDataPool->Deallocate(pState, nSize);
+    }
 
     AptDisplayListState() : mpFirst(0) {}   // @0x7E3E7C
 

@@ -50,12 +50,12 @@ namespace BrnWorld
         friend class CollisionDebugComponent;
 
         void Construct();                              // :110 (own slice)
-        // Inlined two-halfword store, DWARF :115; preserve group/material order
-        // when decoding the physics interface's packed host integer.
-        void Construct(u16 lu16Group, u16 lu16Material)
+        // LegacySrc BrnCollisionTag.h uses material then group. ARTIST 825D6CDC and
+        // 825D6CE0 store the material at +2 and the group at +0.
+        void Construct(u16 lu16Material, u16 lu16Group)
         {
-            mu16GroupTag = lu16Group;
             mu16MaterialTag = lu16Material;
+            mu16GroupTag = lu16Group;
         }
 
         u32 GetRawData() const;                        // :121 (own slice)

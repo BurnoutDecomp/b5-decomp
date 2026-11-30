@@ -305,8 +305,7 @@ void WheelStateMachine::Update(CarState& lCarState,
     // Resolve the contact surface's visual-FX attributes: index the module's surfacelist
     // by the road-contact surface id, wrap the resolved element in a surface instance,
     // then follow the visualfxsurface REF embedded in that surface's layout (16 bytes in).
-    const u32 luSurfaceID =
-        (lWheel.mRoadContact.mCollisionTag.muValue >> KU_SURFACE_ID_SHIFT) & KU_SURFACE_ID_MASK;
+    const u32 luSurfaceID = lWheel.mRoadContact.mCollisionTag.GetSurfaceId();
 
     Attrib::Gen::surfacelist& lSurfaceList = lEffectHelper.GetEffectsModule()->SurfaceList();
     void* lpSurfaceRef = lSurfaceList.Surfaces(luSurfaceID);

@@ -21,15 +21,23 @@ namespace Attrib
         return NULL;
     }
 
-    // @ 0x82804270 -- the AttribSys library's generic deallocation hook. Decrement the
-    // shared live-byte census (dword_83011BFC == HashMapTablePolicy::smCurrentMemory) by
-    // lnSize, refresh the high-water mark (dword_83011BF8 == smPeakMemory) against the
-    // post-decrement total, then -- only when both the block and the size are non-zero --
-    // hand the block back to the AttribSys package allocator. This is byte-for-byte the
-    // census-and-free sequence of HashMapTablePolicy::FreeWithCensusIf, so it is delegated
-    // there to keep the census statics defined exactly once.
-    void* Free(void* lpBlock, size_t lnSize, const char* lpcTag)
+    // ARTIST calls the checked package-allocator accessor out of line here.
+#pragma auto_inline(off)
+    void Free(void* lpBlock, size_t lnSize, const char* lpcTag)
     {
-        return Attrib::HashMapTablePolicy::FreeWithCensusIf(lpBlock, lnSize, lpcTag);
+        const u32 luPreviousCurrent = HashMapTablePolicy::smCensus.muCurrentMemory;
+        const u32 luPreviousPeak = HashMapTablePolicy::smCensus.muPeakMemory;
+        const u32 luNewCurrent = luPreviousCurrent - static_cast<u32>(lnSize);
+        if (luNewCurrent > luPreviousPeak)
+        {
+            HashMapTablePolicy::smCensus.muCurrentMemory = luNewCurrent;
+            HashMapTablePolicy::smCensus.muPeakMemory = luNewCurrent;
+        }
+        else
+            HashMapTablePolicy::smCensus.muCurrentMemory = luNewCurrent;
+
+        if (lpBlock != NULL && lnSize != 0)
+            CgsAttribSys::AttribSysMemoryManager::GetAttribSysAllocator()->Free(lpBlock, static_cast<s32>(lnSize), lpcTag);
     }
+#pragma auto_inline(on)
 }

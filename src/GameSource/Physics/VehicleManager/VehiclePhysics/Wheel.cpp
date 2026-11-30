@@ -1,6 +1,8 @@
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/Wheel.h"
 #include "GameSource/AttribSys/Generated/classes/physicsvehiclebaseattribs.h"   // the base-attribs wrapper (Prepare{Front,Rear}Tire's source record)
-#include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT (Wheel::Prepare's lpTireAttribs gate, Wheel.cpp:478)
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "SDKs/EATech/include/rw/math/vpu/constants.h"
+#include "SDKs/EATech/include/rw/math/vpu/detail/scalar_operation_inline.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"   // gpDebugPrint ([wheellock] probe only)
 
 #include <cmath>    // std::fabs, std::sqrt
@@ -10,9 +12,10 @@
 // the per-wheel lifecycle (Clear/Reset/SetPosition/SetRoadContact/Prepare/SwitchAttribs/
 // UpdateVelocity), the tire grip-curve evaluator (TireGripCurve::GetCoefficient), and the eight
 // TireAttribs::Prepare*Tire scatter routines. Reconstructed from the X360 ARTIST pseudocode+asm
-// (addresses on each function) against the verified findings doc (docs/RaceCarPhysics_findings.md
-// section 6) and the DecFIGS DWARF member layout. The heavy CgsDev::Assert finite-value machinery
-// is ELIDED (debug-build guards, no effect on output) per the project assert convention.
+// (addresses on each function) against DecFIGS member layout and declarations.
+
+#define CGS_ARTIST_WHEEL_HEADER "..\\..\\..\\GameSource\\Physics/VehicleManager/VehiclePhysics/Wheel.h"
+#define CGS_ARTIST_WHEEL_SOURCE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/VehiclePhysics/Wheel.cpp"
 
 namespace BrnPhysics
 {
@@ -117,11 +120,11 @@ namespace Vehicle
     // ===========================================================================================
     //  Wheel::SetPosition   @0x825BDA10
     // ===========================================================================================
-    // Validate the new position is finite (the per-lane vcmpeqfp self-compare assert -- elided as a
-    // debug-build guard) then commit it to mPosition (+0x80).
+    // Check the three position lanes for NaN before writing mPosition (+0x80).
     void Wheel::SetPosition(Vector3 lNewPos)
     {
-        // CgsDev::Assert( RwMathVPU::IsValid( lNewPos ) ) -- elided (debug-only finite check).
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lNewPos), "RwMathVPU::IsValid( lNewPos )",
+            CGS_ARTIST_WHEEL_HEADER, 417);
         mPosition = lNewPos;                         // stvx128 v127(arg) -> this+0x80
     }
 
@@ -138,10 +141,13 @@ namespace Vehicle
     //   if (lbIsOnGround) mbHasTraction = (normal.Y() > 0.5) ; else mbHasTraction = 0   (this+0xD6=214)
     void Wheel::SetRoadContact(bool lbIsOnGround, bool lbIsCloseToGround,
                                Vector3 lPosition, Vector3 lNormal,
-                               u16 lu16TagHi, u16 lu16TagLo, f32 lfLineDistanceToRoad)
+                               u16 lu16MaterialId, u16 lu16GroupId, f32 lfDistanceToRoad)
     {
-        // CgsDev::Assert( lPosition.Y() == lPosition.Y() ) -- elided (debug-only NaN check).
-        mRoadContact.mfLineDistanceToRoad   = lfLineDistanceToRoad;   // +0x20
+        CGS_ASSERT_AT(lPosition.Y() == lPosition.Y(), "lPosition.Y() == lPosition.Y()",
+            CGS_ARTIST_WHEEL_SOURCE, 409);
+        CGS_ASSERT_AT(lfDistanceToRoad == lfDistanceToRoad, "lfDistanceToRoad == lfDistanceToRoad",
+            CGS_ARTIST_WHEEL_SOURCE, 410);
+        mRoadContact.mfLineDistanceToRoad   = lfDistanceToRoad;   // +0x20
         mRoadContact.mbIsOnGround           = lbIsOnGround;           // +0x28
         mRoadContact.mbIsCloseToGround      = lbIsCloseToGround;      // +0x2A
         mRoadContact.mbLineTestIsValid      = true;                   // +0x2B = 1
@@ -149,19 +155,12 @@ namespace Vehicle
         mRoadContact.mPosition = lPosition;                          // stvx128 -> +0x00
         mRoadContact.mNormal   = lNormal;                            // stvx128 -> +0x10
 
-        // The CollisionTag word is written as its two halfwords (+0x24 / +0x26). The asm stores
-        // `*(this+18)=a5 ; *(this+19)=a4` (halfword indices 18/19 = byte offsets 0x24/0x26), and
-        // a4 is bound to lu16TagHi / a5 to lu16TagLo (GP-arg order), so the HIGH halfword (0x24)
-        // is lu16TagLo and the LOW halfword (0x26) is lu16TagHi -- reassembled accordingly.
-        mRoadContact.mCollisionTag.muValue =
-            (static_cast<u32>(lu16TagLo) << 16) | static_cast<u32>(lu16TagHi);
+        mRoadContact.mCollisionTag.Construct(lu16MaterialId, lu16GroupId);
 
         // Traction: only when on the ground AND the contact normal points up enough (Y > 0.5). A
         // steep wall (low normal.Y) breaks traction. 0.5 is the asm's vcfsx(1, scale 1) immediate.
-        if (lbIsOnGround)
-            mbHasTraction = (lNormal.mV.y > 0.5f);
-        else
-            mbHasTraction = false;
+        mbHasTraction = lbIsOnGround && rw::math::vpu::CompGreaterThan(
+            mRoadContact.mNormal.Y(), rw::math::vpu::GetVecFloat_Half()).GetBool();
     }
 
     // ===========================================================================================
@@ -765,3 +764,6 @@ namespace Vehicle
     #undef BP_TIRE_SRC_F
 }
 }
+
+#undef CGS_ARTIST_WHEEL_SOURCE
+#undef CGS_ARTIST_WHEEL_HEADER

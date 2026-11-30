@@ -19,7 +19,7 @@
 #include "SDKs/EATech/include/Apt/AptCharacterInst.h"            // GetTypeTag / mpProperties
 #include "SDKs/EATech/include/Apt/AptCharacterSpriteInstBase.h"  // mDisplayList (sprite-base child list)
 #include "SDKs/EATech/include/Apt/AptCharacterAnimationInst.h"   // GetAnimationInst downcast
-#include "SDKs/EATech/include/Apt/AptDisplayList.h"              // mpHead / AptDisplayListNode::mpFirst / AsState
+#include "SDKs/EATech/include/Apt/AptDisplayList.h"              // mpHead / AptDisplayListState::mpFirst / AsState
 #include "SDKs/EATech/include/Apt/AptDisplayListState.h"         // insert / AddToDelayReleaseList
 #include "SDKs/EATech/include/Apt/AptRenderItem.h"               // GetRenderItem / CopyRenderDataFrom
 #include "SDKs/EATech/include/Apt/AptNativeHash.h"               // mnEventHandlerMask / mp__Proto__ / DestroyGCPointers
@@ -93,7 +93,7 @@ AptCIH* AptCIH::GetFirstChild() const
     const AptCharacterSpriteInstBase* pSpriteInst =
         static_cast<const AptCharacterSpriteInstBase*>(mpCharacterInst);
 
-    const AptDisplayListNode* pHead = pSpriteInst->mDisplayList.mpHead;
+    const AptDisplayListState* pHead = pSpriteInst->mDisplayList.mpHead;
     if (!pHead)
         return 0;   // head node not yet pool-allocated (empty list)
 

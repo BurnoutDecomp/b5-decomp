@@ -10,9 +10,8 @@
 // references/DecFIGS/dwarfdump/GameSource/Physics/VehicleManager/VehiclePhysics/Wheel.h; the
 // absolute per-wheel stride is 0xE0 (offsets ASM-confirmed against the bodied funcs of this group).
 //
-// The pre-existing RoadContact + GetRoadContact() are UNTOUCHED (no reorder/retype/redefine);
-// everything else is ADDITIVE. mRoadContact remains the leading member so the RoadContact-only
-// consumers that already exist keep their offsets.
+// RoadContact occupies the leading 0x30 bytes of the wheel. The collision tag keeps
+// its group and material halfwords at +0x24 and +0x26.
 //
 // ROAD-NOISE DESTINATION (Breaker UpdateRoadNoise @0x825F6AE0..0x825F6B84): the update loads
 // mRoadContact.mNormal at wheel+0x10 and mRoadContact.mPosition at wheel+0x00, computes
@@ -20,7 +19,8 @@
 // corresponding header inline `SetRoadContactPosition(Vector3)` (Wheel.h:351). Road noise is thus
 // a stochastic displacement of the contact point, not a separate accumulator or a force-register
 // lane. The full Wheel layout remains the DWARF/asm-confirmed 0xE0 bytes.
-#include "BrnCommonTypes.h"   // Vector3, Vector3Plus, Vector4, VecFloat, CollisionTag
+#include "BrnCommonTypes.h"   // Vector3, Vector3Plus, Vector4, VecFloat
+#include "SharedClasses/World/BrnCollisionTag.h"
 #include "types.hpp"          // f32, s8, u8, u16
 
 // Forward decl: the generated AttribSys base-attribs wrapper (full type in
@@ -62,7 +62,7 @@ namespace Vehicle
             Vector3      mPosition;
             Vector3      mNormal;
             f32          mfLineDistanceToRoad;
-            CollisionTag mCollisionTag;
+            BrnWorld::CollisionTag mCollisionTag;
             bool         mbIsOnGround;
             bool         mbWasOnGroundLastUpdate;
             bool         mbIsCloseToGround;
@@ -182,7 +182,7 @@ namespace Vehicle
         // from the contact normal's up component vs a 0.5 threshold. Bodied in Wheel.cpp.
         void SetRoadContact(bool lbIsOnGround, bool lbIsCloseToGround,
                             Vector3 lPosition, Vector3 lNormal,
-                            u16 lu16TagHi, u16 lu16TagLo, f32 lfLineDistanceToRoad);
+                            u16 lu16MaterialId, u16 lu16GroupId, f32 lfDistanceToRoad);
 
         // @0x825FEBE8: prepare the wheel from a streamed position + per-wheel scalars + tire attribs
         // (Clear, set mpTireAttribs, scatter the scalars into their SIMD lanes, then SetPosition).

@@ -16,15 +16,11 @@
 //     AptDisplayList::removeObject       @ 0x82AFD0B0  (drop one node)
 //     AptDisplayList::removeClonedObject @ 0x82AFD198  (drop a clone by depth)
 //
-// THE HEAD-NODE / STATE EQUIVALENCE.  AptDisplayList owns a single pointer
-// (mpHead) to a small pool-allocated head node whose only field is an AptCIH*
-// (the first listed scene node). That is exactly the layout of AptDisplayListState
-// (a lone AptCIH* head, with the prev/next/parent list links living in the AptCIHs
-// themselves). The X360 list-mutation paths confirm it: removeObject passes
-// `*mpHead` (the head node) straight into AptDisplayListState::AddToDelayReleaseList
-// as the `this`. So AsState() reinterprets the head node as the state object and
-// the removal ops delegate to it -- a typed reinterpretation between two
-// layout-identical 1-pointer SDK head structures, NOT an offset poke.
+// AptDisplayList owns a pool-allocated AptDisplayListState. Its mpFirst field
+// points to the first live AptCIH, and each AptCIH owns the list links.
+// ARTIST constructs the state in the shared DOGMA pool and passes it directly
+// to the list mutation methods. The owning list checks for allocation failure
+// before clearing or deleting its state.
 //
 // The heavy behavioural surface (tick/GeneralisedProcess/GetBoundingRect/
 // placeObject/instantiateCharacter/mergeState/AddToDisplayList/
@@ -95,13 +91,7 @@ extern void AptFlushDeferredReleases();
 // ---------------------------------------------------------------------------
 AptDisplayList::AptDisplayList()
 {
-    AptDisplayListNode* pHead = 0;
-    if (void* pMem = gpAptPseudoDataPool->Allocate(sizeof(AptDisplayListNode)))   // 4 bytes
-    {
-        pHead = static_cast<AptDisplayListNode*>(pMem);
-        pHead->mpFirst = 0;
-    }
-    mpHead = pHead;
+    mpHead = new AptDisplayListState();
 }
 
 // ---------------------------------------------------------------------------
@@ -114,7 +104,7 @@ AptDisplayList::~AptDisplayList()
 {
     clear(false);
     if (mpHead)
-        gpAptPseudoDataPool->Deallocate(mpHead, sizeof(AptDisplayListNode));   // 4 bytes
+        delete mpHead;
 }
 
 // ---------------------------------------------------------------------------
@@ -131,7 +121,7 @@ void AptDisplayList::PreDestroy()
 
     clear(false);
     if (mpHead)
-        gpAptPseudoDataPool->Deallocate(mpHead, sizeof(AptDisplayListNode));   // 4 bytes
+        delete mpHead;
     mpHead = 0;
 }
 
@@ -175,15 +165,6 @@ void AptDisplayList::clear(bool bClearGCRoots)
         pNode->Release();         // drop the pin (destroys the node at refcount 0)
         pNode = pNext;
     }
-}
-
-// ---------------------------------------------------------------------------
-// The head node IS an AptDisplayListState (both: a lone AptCIH* head). @asm: the
-// removal paths pass `*mpHead` straight in as the state `this`.
-// ---------------------------------------------------------------------------
-AptDisplayListState* AptDisplayList::AsState() const
-{
-    return reinterpret_cast<AptDisplayListState*>(mpHead);
 }
 
 // ---------------------------------------------------------------------------

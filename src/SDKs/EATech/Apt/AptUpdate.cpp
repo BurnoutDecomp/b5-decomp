@@ -25,6 +25,7 @@
 
 #include "SDKs/EATech/include/Apt/AptTarget.h"                    // AptTarget + gpAptTarget + the target API
 #include "SDKs/EATech/include/Apt/AptAnimationTarget.h"           // TickIntervalTimers / RunActions / ProcessInputs + mDisplayList
+#include "SDKs/EATech/include/Apt/AptDisplayListState.h"
 #include "SDKs/EATech/include/Apt/AptCharacterAnimationInst.h"    // the root animation inst (mnAccumulatedUpdateMs @+0x24)
 #include "SDKs/EATech/include/Apt/AptRenderItem.h"                // mpCharacter
 #include "SDKs/EATech/include/Apt/AptCharacter.h"                 // the movie root character

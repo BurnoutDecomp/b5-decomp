@@ -39,13 +39,6 @@ struct AptCXForm;       // placeObject's supplied colour transform
 class  AptValue;        // placeObject's AS class object
 class  EAStringC;       // placement instance names
 
-// The 4-byte pool-allocated head/sentinel node: its single dword is the first
-// listed entry (the AptCIH chain is then linked through the CIH display-list links).
-struct AptDisplayListNode
-{
-    AptCIH* mpFirst;   // +0x00 first listed scene node (null when empty)
-};
-
 // ---------------------------------------------------------------------------
 // The .apt frame-placement command threaded into the placement entry points
 // (AddToDisplayList / ReplaceDisplyListItem / mergeState / placeObject). It is a
@@ -64,7 +57,7 @@ typedef AptPseudoData_t AptFramePlacementProps;
 
 struct AptDisplayList
 {
-    AptDisplayListNode* mpHead;   // +0x00 pool-allocated head node (4 bytes)
+    AptDisplayListState* mpHead;   // +0x00 pool-allocated head node (4 bytes)
 
     // ctor @0x82AE4850 -- pool-allocate a zeroed 4-byte head node (or null on
     // allocation failure) and store it. Body in AptDisplayList.cpp (its own TU).
@@ -84,12 +77,7 @@ struct AptDisplayList
     void clear(bool bClearGCRoots);
 
     // ---- removal (teardown core; bodies in AptDisplayList.cpp) -------------
-    // The head node's single AptCIH* head IS layout-identical to an
-    // AptDisplayListState (both are a lone AptCIH* head + the CIH-resident list
-    // links), so the list-mutation ops delegate to AptDisplayListState by
-    // reinterpreting mpHead. AsState() centralises that typed reinterpretation
-    // (NOT a raw-offset hack -- both are 1-pointer SDK head structures).
-    AptDisplayListState* AsState() const;
+    AptDisplayListState* AsState() const { return mpHead; }
 
     // removeObject @0x82AFD0B0 -- if pItem is a real placed node, drop its entry
     // from the owning AS object's property hash (when it has a non-empty instance
