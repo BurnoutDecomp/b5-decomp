@@ -664,28 +664,19 @@ namespace CgsGraphics
     //
     void Camera::UpdatePerspectiveProjectionMatrix()
     {
-        const f32 lfNear = maProjectionScalars[7];   // a1[87]
-        const f32 lfFar  = maProjectionScalars[8];   // a1[88]
-        const f32 lfNearTimesFar = lfNear * lfFar;   // v10
+        const f32 lfFar = maProjectionScalars[8];
+        const f32 lfNear = maProjectionScalars[7];
+        const f32 lfNearTimesFar = lfNear * lfFar;
 
-        {
-            const Vector4 lAggregateValue ( maProjectionScalars[1], 0.0f, 0.0f, 0.0f );
-            mProjection.xAxis = lAggregateValue;
-        }  // v15
-        {
-            const Vector4 lAggregateValue ( 0.0f, maProjectionScalars[4], 0.0f, 0.0f );
-            mProjection.yAxis = lAggregateValue;
-        }  // v14
-        {
-            const Vector4 lAggregateValue ( 0.0f, 0.0f,
-                                     (lfNear + lfFar) / (lfFar - lfNear), 1.0f );
-            mProjection.zAxis = lAggregateValue;
-        } // v17
-        {
-            const Vector4 lAggregateValue ( 0.0f, 0.0f,
-                                     (-2.0f * lfNearTimesFar) / (lfFar - lfNear), 0.0f );
-            mProjection.wAxis = lAggregateValue;
-        } // v16
+        const f32 lfZProjScale = (lfNear + lfFar) / (lfFar - lfNear);
+        const f32 lfWProjScale = (-2.0f * lfNearTimesFar) / (lfFar - lfNear);
+
+        const Matrix44 lProjection(
+            Vector4(maProjectionScalars[1], 0.0f, 0.0f, 0.0f),
+            Vector4(0.0f, maProjectionScalars[4], 0.0f, 0.0f),
+            Vector4(0.0f, 0.0f, lfZProjScale, 1.0f),
+            Vector4(0.0f, 0.0f, lfWProjScale, 0.0f));
+        mProjection = lProjection;
 
         UpdateViewProjectionMatrix();
     }
@@ -706,26 +697,19 @@ namespace CgsGraphics
     // ------------------------------------------------------------------------
     void Camera::UpdateOrthogonalProjectionMatrix(f32 lfOrthoScale)
     {
-        const f32 lfNear = maProjectionScalars[7];   // f13
-        const f32 lfFar  = maProjectionScalars[8];   // f10
-        const f32 lfInvScale = 1.0f / lfOrthoScale;  // f11
+        const f32 lfNear = maProjectionScalars[7];
+        const f32 lfFar = maProjectionScalars[8];
+        const f32 lfInvScale = 1.0f / lfOrthoScale;
 
-        {
-            const Vector4 lAggregateValue ( lfInvScale, 0.0f, 0.0f, 0.0f );
-            mProjection.xAxis = lAggregateValue;
-        }
-        {
-            const Vector4 lAggregateValue ( 0.0f, lfInvScale, 0.0f, 0.0f );
-            mProjection.yAxis = lAggregateValue;
-        }
-        {
-            const Vector4 lAggregateValue ( 0.0f, 0.0f, 1.0f / (lfFar - lfNear), 0.0f );
-            mProjection.zAxis = lAggregateValue;
-        }
-        {
-            const Vector4 lAggregateValue ( 0.0f, 0.0f, lfNear / (lfNear - lfFar), 1.0f );
-            mProjection.wAxis = lAggregateValue;
-        }
+        const f32 lfZProjScale = 1.0f / (lfFar - lfNear);
+        const f32 lfWProjScale = lfNear / (lfNear - lfFar);
+
+        const Matrix44 lProjection(
+            Vector4(lfInvScale, 0.0f, 0.0f, 0.0f),
+            Vector4(0.0f, lfInvScale, 0.0f, 0.0f),
+            Vector4(0.0f, 0.0f, lfZProjScale, 0.0f),
+            Vector4(0.0f, 0.0f, lfWProjScale, 1.0f));
+        mProjection = lProjection;
 
         UpdateViewProjectionMatrix();
     }
@@ -833,28 +817,19 @@ namespace CgsGraphics
     // ------------------------------------------------------------------------
     void Camera::SetPerspectiveProjectionMatrixRightHanded()
     {
-        const f32 lfNear = maProjectionScalars[7];   // a1[87]
-        const f32 lfFar  = maProjectionScalars[8];   // a1[88]
-        const f32 lfNearTimesFar = lfNear * lfFar;   // v10
+        const f32 lfFar = maProjectionScalars[8];
+        const f32 lfNear = maProjectionScalars[7];
+        const f32 lfNearTimesFar = lfNear * lfFar;
 
-        {
-            const Vector4 lAggregateValue ( maProjectionScalars[1], 0.0f, 0.0f, 0.0f );
-            mProjection.xAxis = lAggregateValue;
-        }
-        {
-            const Vector4 lAggregateValue ( 0.0f, maProjectionScalars[4], 0.0f, 0.0f );
-            mProjection.yAxis = lAggregateValue;
-        }
-        {
-            const Vector4 lAggregateValue ( 0.0f, 0.0f,
-                                     (lfNear + lfFar) / (lfNear - lfFar), -1.0f );
-            mProjection.zAxis = lAggregateValue;
-        }
-        {
-            const Vector4 lAggregateValue ( 0.0f, 0.0f,
-                                     (lfNearTimesFar * 2.0f) / (lfNear - lfFar), 0.0f );
-            mProjection.wAxis = lAggregateValue;
-        }
+        const f32 lfZProjScale = (lfNear + lfFar) / (lfNear - lfFar);
+        const f32 lfWProjScale = (lfNearTimesFar * 2.0f) / (lfNear - lfFar);
+
+        const Matrix44 lProjection(
+            Vector4(maProjectionScalars[1], 0.0f, 0.0f, 0.0f),
+            Vector4(0.0f, maProjectionScalars[4], 0.0f, 0.0f),
+            Vector4(0.0f, 0.0f, lfZProjScale, -1.0f),
+            Vector4(0.0f, 0.0f, lfWProjScale, 0.0f));
+        mProjection = lProjection;
 
         UpdateViewProjectionMatrix();
     }

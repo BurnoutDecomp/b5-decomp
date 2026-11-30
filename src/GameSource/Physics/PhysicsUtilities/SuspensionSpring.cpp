@@ -1,122 +1,94 @@
 #include "GameSource/Physics/PhysicsUtilities/Spring1D.h"
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
+#include "SDKs/EATech/include/rw/math/vpu/constants.h"
+#include "SDKs/EATech/include/rw/math/vpu/detail/scalar_operation_inline.h"
 
-// BrnPhysics::SuspensionSpring -- the eight state Set* methods.
-//
-// Every console body is the same shape: the scalar argument arrives in v1, is broadcast across a
-// VMX register (vmr128) and lane-inserted (vrlimi128) into exactly one lane of one of the three
-// packed Vector4 members, after a NaN guard. The guard is `vcmpeqfp128. v0,v127,v127`; for IEEE
-// floats `x == x` is true for every value EXCEPT NaN, so the assert fires only when the caller
-// passes a NaN. The original asserts live in PhysicsUtilities/Spring1D.h with bespoke "Setting
-// invalid <field>: <value>, please tell Graham D" messages; CGS_ASSERT supplies file/line itself,
-// so the messages here are short descriptive equivalents.
-//
-// The target lane for each setter is pinned by the asm (store base offset + vrlimi mask, mask bit
-// 8->lane0/.x, 4->.y, 2->.z, 1->.w) and matches the packed lane name in the member identifier.
+#define CGS_ARTIST_SUSPENSION_FILE "..\\..\\..\\GameSource\\Physics/PhysicsUtilities/Spring1D.h"
 
 namespace BrnPhysics
 {
-    // @0x8259F318 -- base+0, mask 8 -> .x
-    void SuspensionSpring::SetStiffness(f32 lfStiffness)
+    void SuspensionSpring::SetStiffness(VecFloat lvStiffness)
     {
-        CGS_ASSERT(lfStiffness == lfStiffness, "SuspensionSpring: setting invalid (NaN) stiffness");
-        mvStiffness_Damping_Mass_Position.SetX(lfStiffness);
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lvStiffness),
+            "Setting invalid stiffness: " << lvStiffness.GetFloat() << ", please tell Graham D",
+            CGS_ARTIST_SUSPENSION_FILE, 91);
+        mvStiffness_Damping_Mass_Position.SetX(lvStiffness);
     }
 
-    // @0x8259F410 -- base+0, mask 4 -> .y
-    void SuspensionSpring::SetDamping(f32 lfDamping)
+    void SuspensionSpring::SetDamping(VecFloat lvDamping)
     {
-        CGS_ASSERT(lfDamping == lfDamping, "SuspensionSpring: setting invalid (NaN) damping");
-        mvStiffness_Damping_Mass_Position.SetY(lfDamping);
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lvDamping),
+            "Setting invalid damping: " << lvDamping.GetFloat() << ", please tell Graham D",
+            CGS_ARTIST_SUSPENSION_FILE, 99);
+        mvStiffness_Damping_Mass_Position.SetY(lvDamping);
     }
 
-    // @0x8259F508 -- base+0, mask 2 -> .z
-    void SuspensionSpring::SetMass(f32 lfMass)
+    void SuspensionSpring::SetMass(VecFloat lvMass)
     {
-        CGS_ASSERT(lfMass == lfMass, "SuspensionSpring: setting invalid (NaN) mass");
-        mvStiffness_Damping_Mass_Position.SetZ(lfMass);
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lvMass),
+            "Setting invalid mass: " << lvMass.GetFloat() << ", please tell Graham D",
+            CGS_ARTIST_SUSPENSION_FILE, 107);
+        mvStiffness_Damping_Mass_Position.SetZ(lvMass);
     }
 
-    // @0x8259F600 -- base+0, mask 1 -> .w
-    void SuspensionSpring::SetPosition(f32 lfPosition)
+    void SuspensionSpring::SetPosition(VecFloat lvPosition)
     {
-        CGS_ASSERT(lfPosition == lfPosition, "SuspensionSpring: setting invalid (NaN) position");
-        mvStiffness_Damping_Mass_Position.SetW(lfPosition);
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lvPosition),
+            "Setting invalid position: " << lvPosition.GetFloat() << ", please tell Graham D",
+            CGS_ARTIST_SUSPENSION_FILE, 115);
+        mvStiffness_Damping_Mass_Position.SetW(lvPosition);
     }
 
-    // @0x825BF8C8 -- base+16, mask 8 -> .x
-    void SuspensionSpring::SetVelocity(f32 lfVelocity)
+    void SuspensionSpring::SetVelocity(VecFloat lvVelocity)
     {
-        CGS_ASSERT(lfVelocity == lfVelocity, "SuspensionSpring: setting invalid (NaN) velocity");
-        mvVelocity_Acceleration_DampingForce_SpringForce.SetX(lfVelocity);
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lvVelocity),
+            "Setting invalid velocity: " << lvVelocity.GetFloat() << ", please tell Graham D",
+            CGS_ARTIST_SUSPENSION_FILE, 123);
+        mvVelocity_Acceleration_DampingForce_SpringForce.SetX(lvVelocity);
     }
 
-    // @0x825BF9C0 -- base+16, mask 4 -> .y
-    void SuspensionSpring::SetAcceleration(f32 lfAcceleration)
+    void SuspensionSpring::SetAcceleration(VecFloat lvAcceleration)
     {
-        CGS_ASSERT(lfAcceleration == lfAcceleration, "SuspensionSpring: setting invalid (NaN) acceleration");
-        mvVelocity_Acceleration_DampingForce_SpringForce.SetY(lfAcceleration);
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lvAcceleration),
+            "Setting invalid acceleration: " << lvAcceleration.GetFloat() << ", please tell Graham D",
+            CGS_ARTIST_SUSPENSION_FILE, 169);
+        mvVelocity_Acceleration_DampingForce_SpringForce.SetY(lvAcceleration);
     }
 
-    // @0x825BFAB8 -- base+16, mask 2 -> .z
-    //
-    // ⭐ THE NINTH SETTER, ADDED 2026-08-11 (suspension-springs wave). It was declared-only, and
-    // UpdateSuspensionSprings @0x825F7AF0 calls it -- so it was an LNK2019 waiting for the first
-    // caller. 0x825BFAB8 is a genuine hole in the IDA export set (its four siblings all have a
-    // .json; it does not) -- [[ida-export-set-has-holes]] again.
-    //
-    // ⛔ THE LANE IS NOT INFERRED FROM THE MEMBER NAME. It is read out of the X360 image and
-    // calibrated against the three siblings whose masks are already committed. All four bodies are
-    // 62 words and differ in exactly 10 of them; word 56 (+0xE0) is the vrlimi128:
-    //     SetVelocity     @0x825BF8C8  1808ff13  mask 8 -> .x
-    //     SetAcceleration @0x825BF9C0  1804ff13  mask 4 -> .y
-    //     SetDampingForce @0x825BFAB8  1802ff13  mask 2 -> .z   <- this one
-    //     SetSpringForce  @0x825BFBB0  1801ff13  mask 1 -> .w
-    // The store base word is byte-identical across all four (base+0x10). Corroborated by word 49,
-    // `li r5,<__LINE__>`: 123 / 169 / 177 / 185 -- strictly ascending, so the console header
-    // declares them in exactly this order, which is the order Spring1D.h already carries.
-    void SuspensionSpring::SetDampingForce(f32 lfDampingForce)
+    void SuspensionSpring::SetDampingForce(VecFloat lvDampingForce)
     {
-        CGS_ASSERT(lfDampingForce == lfDampingForce, "SuspensionSpring: setting invalid (NaN) damping force");
-        mvVelocity_Acceleration_DampingForce_SpringForce.SetZ(lfDampingForce);
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lvDampingForce),
+            "Setting invalid damping force: " << lvDampingForce.GetFloat() << ", please tell Graham D",
+            CGS_ARTIST_SUSPENSION_FILE, 177);
+        mvVelocity_Acceleration_DampingForce_SpringForce.SetZ(lvDampingForce);
     }
 
-    // @0x825BFBB0 -- base+16, mask 1 -> .w
-    void SuspensionSpring::SetSpringForce(f32 lfSpringForce)
+    void SuspensionSpring::SetSpringForce(VecFloat lvSpringForce)
     {
-        CGS_ASSERT(lfSpringForce == lfSpringForce, "SuspensionSpring: setting invalid (NaN) force");
-        mvVelocity_Acceleration_DampingForce_SpringForce.SetW(lfSpringForce);
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lvSpringForce),
+            "Setting invalid force: " << lvSpringForce.GetFloat() << ", please tell Graham D",
+            CGS_ARTIST_SUSPENSION_FILE, 185);
+        mvVelocity_Acceleration_DampingForce_SpringForce.SetW(lvSpringForce);
     }
 
-    // @0x825BFCA8 -- base+32, mask 8 -> .x
-    void SuspensionSpring::SetExternalForce(f32 lfExternalForce)
+    void SuspensionSpring::SetExternalForce(VecFloat lvExternalForce)
     {
-        CGS_ASSERT(lfExternalForce == lfExternalForce, "SuspensionSpring: setting invalid (NaN) external force");
-        mvExternalForce.SetX(lfExternalForce);
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lvExternalForce),
+            "Setting invalid external force: " << lvExternalForce.GetFloat() << ", please tell Graham D",
+            CGS_ARTIST_SUSPENSION_FILE, 193);
+        mvExternalForce.SetX(lvExternalForce);
     }
 
-    // @0x825A7A28 (35 instrs) -- seed stiffness/damping/mass, zero the position, and clear the two
-    // trailing registers wholesale.
-    //
-    // The three VecFloat arguments arrive in v1/v2/v3 and the body immediately parks v2 and v3
-    // (`vmr128 v127,v2` / `vmr128 v126,v3`) so it can reuse v1 as the single-argument register for
-    // each setter -- so the parameter ORDER is asm-literal: v1 -> SetStiffness, v2 -> SetDamping,
-    // v3 -> SetMass. Each setter inserts lane 0, so passing `.x` is store-for-store equivalent to
-    // the console's broadcast register.
-    //
-    // The last two stores are FULL 16-byte `stvx128 v127(==0)` at base+0x10 and base+0x20, i.e. all
-    // four lanes of mvVelocity_Acceleration_DampingForce_SpringForce and all four of mvExternalForce
-    // -- not the single-lane setters. Written as whole-register clears, which is what the asm does.
-    //
-    // Its two callers are VehiclePhysics::SetupSuspension @0x825CF718 and VehiclePhysics::Construct
-    // @0x8262DBD0 (the latter passes 0/0/0 -- SetupSuspension installs the real values later).
+    // ARTIST 0x825A7A28 forwards the three VecFloat parameters in v1/v2/v3
+    // before setting position and clearing the trailing registers.
     void SuspensionSpring::Prepare(VecFloat lvStiffness, VecFloat lvDamping, VecFloat lvMass)
     {
-        SetStiffness(lvStiffness.GetFloat());                    // 0x825A7A54
-        SetDamping(lvDamping.GetFloat());                        // 0x825A7A60  (v1 <- v127 == v2)
-        SetMass(lvMass.GetFloat());                              // 0x825A7A6C  (v1 <- v126 == v3)
-        SetPosition(0.0f);                                      // 0x825A7A7C  (vspltisw128 v127,0)
+        SetStiffness(lvStiffness);                       // 0x825A7A54
+        SetDamping(lvDamping);                         // 0x825A7A60  (v1 <- v127 == v2)
+        SetMass(lvMass);                            // 0x825A7A6C  (v1 <- v126 == v3)
+        SetPosition(rw::math::vpu::GetVecFloat_Zero());                                      // 0x825A7A7C  (vspltisw128 v127,0)
         mvVelocity_Acceleration_DampingForce_SpringForce.SetZero();   // 0x825A7A88  stvx128 base+0x10
         mvExternalForce.SetZero();                                    // 0x825A7A8C  stvx128 base+0x20
     }
@@ -127,8 +99,10 @@ namespace BrnPhysics
     // driven wheel, stepping the 0x30 stride of VehiclePhysics::maSprings).
     void SuspensionSpring::Reset()
     {
-        SetPosition(0.0f);                                      // 0x825A2E54  (vspltisw128 v127,0)
+        SetPosition(rw::math::vpu::GetVecFloat_Zero());                                      // 0x825A2E54  (vspltisw128 v127,0)
         mvVelocity_Acceleration_DampingForce_SpringForce.SetZero();   // 0x825A2E60  stvx128 base+0x10
         mvExternalForce.SetZero();                                    // 0x825A2E64  stvx128 base+0x20
     }
 }
+
+#undef CGS_ARTIST_SUSPENSION_FILE

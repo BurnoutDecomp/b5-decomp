@@ -97,6 +97,8 @@ public:
         Attrib::Class* mpPtr; // +0x08  mapped Class* / self-pointer when free
         u32            muMax; // +0x0C  cached probe-run length for this home bucket
 
+        Node() : mKey(0), mpPtr(reinterpret_cast<Attrib::Class*>(this)), muMax(0) {}
+
         // A bucket is valid (live) iff its ptr does NOT point at itself.
         bool IsValid() const
         {
@@ -197,6 +199,8 @@ namespace Attrib
             u64         mKey;   // +0x00 -- bucket key (std/ld, 8 bytes)
             Collection* mPtr;   // +0x08 -- collection; == &self when the bucket is empty
             u32         mMax;   // +0x0C -- longest probe run that homes on this bucket
+
+            Node() : mKey(0), mPtr(reinterpret_cast<Collection*>(this)), mMax(0) {}
 
             // A bucket is empty iff its ptr points at itself (the X360 self-sentinel).
             bool IsEmpty() const

@@ -91,13 +91,8 @@ namespace BrnPhysics
     // SEQUENCE + names are verbatim from the DecFIGS DWARF (Spring1D.h:147-149); the public/
     // protected method set + signatures are the DWARF declarations (Spring1D.h:42-191).
     //
-    // The eight Set* state-setters are bodied in SuspensionSpring.cpp. Each console body broadcasts
-    // the scalar across a VMX register and `vrlimi128`-inserts it into exactly one lane, guarded by
-    // a `vcmpeqfp128. v0,v127,v127` NaN check (x==x is false only for NaN) that fires an assert on
-    // an invalid (NaN) input. The lane each setter writes is pinned by the asm's store base offset
-    // + vrlimi mask and matches the packed lane name in the member identifier. The rest of the API
-    // (Construct/Destruct/Prepare/Reset/Integrate/ApplyForce + getters) is declared-only and owned
-    // by a future TU.
+    // The nine state setters receive a native VecFloat by value and update one packed lane.
+    // The X360 bodies check the vector scalar for NaN before the lane insert.
     struct SuspensionSpring
     {
         // The suspension model's owner. VERIFIED, not assumed: every X360 caller of every
@@ -132,15 +127,15 @@ namespace BrnPhysics
         VecFloat GetVelocity() const;
 
         // @0x8259F318: base+0, vrlimi mask 8 -> lane 0 (.x) of the stiffness/damping/mass/position vec.
-        void SetStiffness(f32 lfStiffness);
+        void SetStiffness(VecFloat lvStiffness);
         // @0x8259F410: base+0, vrlimi mask 4 -> lane 1 (.y).
-        void SetDamping(f32 lfDamping);
+        void SetDamping(VecFloat lvDamping);
         // @0x8259F508: base+0, vrlimi mask 2 -> lane 2 (.z).
-        void SetMass(f32 lfMass);
+        void SetMass(VecFloat lvMass);
         // @0x8259F600: base+0, vrlimi mask 1 -> lane 3 (.w).
-        void SetPosition(f32 lfPosition);
+        void SetPosition(VecFloat lvPosition);
         // @0x825BF8C8: base+16, vrlimi mask 8 -> lane 0 (.x) of the velocity/accel/dampingF/springF vec.
-        void SetVelocity(f32 lfVelocity);
+        void SetVelocity(VecFloat lvVelocity);
 
         VecFloat GetAcceleration() const;
 
@@ -150,17 +145,13 @@ namespace BrnPhysics
         VecFloat GetExternalForce() const;
 
         // @0x825BF9C0: base+16, vrlimi mask 4 -> lane 1 (.y).
-        void SetAcceleration(f32 lfAcceleration);
-        // @0x825BFAB8: base+16, vrlimi mask 2 -> lane 2 (.z). ⭐ BODIED 2026-08-11 (the
-        // suspension-springs wave) -- it stopped being "declared-only" the moment
-        // UpdateSuspensionSprings, its ONLY caller in the image, got a body. 0x825BFAB8 is missing
-        // from the IDA export set, so the lane was read out of the image bytes and calibrated
-        // against the three siblings in this register; see the SuspensionSpring.cpp banner.
-        void SetDampingForce(f32 lfDampingForce);
+        void SetAcceleration(VecFloat lvAcceleration);
+        // @0x825BFAB8: base+16, vrlimi mask 2 -> lane 2 (.z).
+        void SetDampingForce(VecFloat lvDampingForce);
         // @0x825BFBB0: base+16, vrlimi mask 1 -> lane 3 (.w).
-        void SetSpringForce(f32 lfSpringForce);
+        void SetSpringForce(VecFloat lvSpringForce);
         // @0x825BFCA8: base+32, vrlimi mask 8 -> lane 0 (.x) of the external-force vec.
-        void SetExternalForce(f32 lfExternalForce);
+        void SetExternalForce(VecFloat lvExternalForce);
 
         // ACCESS NOTE -- CORRECTED (2026-08-02). The previous note here claimed "the three registers
         // are PUBLIC ... `protected` here would only force a fabricated accessor". That claim was

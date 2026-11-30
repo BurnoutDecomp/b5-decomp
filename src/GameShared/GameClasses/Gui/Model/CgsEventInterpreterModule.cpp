@@ -50,9 +50,9 @@ EventInterpreterModule::EventInterpreterPrepareStage operator++(
 {
     const EventInterpreterModule::EventInterpreterPrepareStage leOldStage = lrStage;
     lrStage = static_cast<EventInterpreterModule::EventInterpreterPrepareStage>(leOldStage + 1);
-    CGS_ASSERT_AT(lrStage <= EventInterpreterModule::E_PREPARE_DONE,
+    CGS_ASSERT_AT(static_cast<s32>(lrStage) <= EventInterpreterModule::E_PREPARE_DONE,
         "leEnumIndex <= EventInterpreterModule::E_PREPARE_DONE",
-            "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\gui\\model\\CgsEventInterpreterModule.h", 303 /* ARTIST 0x828470FC */);
+        CGS_ARTIST_CGSEVENT_INTERPRETER_H, 303);
 
     return leOldStage;
 }
@@ -62,44 +62,33 @@ EventInterpreterModule::EventInterpreterReleaseStage operator++(
 {
     const EventInterpreterModule::EventInterpreterReleaseStage leOldStage = lrStage;
     lrStage = static_cast<EventInterpreterModule::EventInterpreterReleaseStage>(leOldStage + 1);
-    CGS_ASSERT_AT(lrStage <= EventInterpreterModule::E_RELEASE_DONE,
-               "leEnumIndex <= EventInterpreterModule::E_RELEASE_DONE", CGS_ARTIST_FILE, 154);
+    CGS_ASSERT_AT(static_cast<s32>(lrStage) <= EventInterpreterModule::E_RELEASE_DONE,
+               "leEnumIndex <= EventInterpreterModule::E_RELEASE_DONE", CGS_ARTIST_CGSEVENT_INTERPRETER_H, 304);
     return leOldStage;
 }
 
 // ---------------------------------------------------------------------------------------
 // Prepare  @ 0x82847A48
-// Step the prepare-stage state machine: from START kick the stage forward (operator++), run
-// the base ModuleSingleBuffered::Prepare, then bump the stage again to MANAGER; at MANAGER
-// fall straight through to the tail; reject any out-of-range stage. On (re-)completion clear
-// the release stage so a later Release() starts clean.
+// The START case opens the manager stage. Resume the base Prepare in MANAGER until it
+// succeeds, then mark the stage DONE and reset the release stage.
 // ---------------------------------------------------------------------------------------
 bool EventInterpreterModule::Prepare()
 {
-    if (mePrepareStage == E_PREPARE_START)
+    switch (mePrepareStage)
     {
-        // START: open the stage, run the base prepare, then advance to MANAGER.
-        mePrepareStage++;                               // START -> MANAGER
+    case E_PREPARE_START:
+        mePrepareStage++;
+        // Continue through the manager stage on the first call.
+    case E_PREPARE_MANAGER:
         if (!CgsModule::ModuleSingleBuffered::Prepare())
         {
             return false;
         }
-        mePrepareStage++;                               // MANAGER -> DONE
-    }
-    else if (mePrepareStage == E_PREPARE_MANAGER)
-    {
-        // MANAGER: re-entry mid-prepare -- run the base prepare and advance to DONE.
-        if (!CgsModule::ModuleSingleBuffered::Prepare())
-        {
-            return false;
-        }
-        mePrepareStage++;                               // MANAGER -> DONE
-    }
-    else if (mePrepareStage > E_PREPARE_DONE)
-    {
-        // Stage past DONE is unrecognised: assert and reject. (DONE itself falls straight
-        // through to the tail with no base-prepare and no stage bump.)
-        CGS_FAIL("Unkown prepare stage");
+        mePrepareStage++;
+    case E_PREPARE_DONE:
+        break;
+    default:
+        CGS_FAIL_AT("Unkown prepare stage", CGS_ARTIST_FILE, 109);
         return false;
     }
 
@@ -113,26 +102,21 @@ bool EventInterpreterModule::Prepare()
 // ---------------------------------------------------------------------------------------
 bool EventInterpreterModule::Release()
 {
-    if (meReleaseStage == E_RELEASE_START)
+    switch (meReleaseStage)
     {
-        meReleaseStage++;                               // START -> MANAGER
+    case E_RELEASE_START:
+        meReleaseStage++;
+        // Continue through the manager stage on the first call.
+    case E_RELEASE_MANAGER:
         if (!CgsModule::ModuleSingleBuffered::Release())
         {
             return false;
         }
-        meReleaseStage++;                               // MANAGER -> DONE
-    }
-    else if (meReleaseStage == E_RELEASE_MANAGER)
-    {
-        if (!CgsModule::ModuleSingleBuffered::Release())
-        {
-            return false;
-        }
-        meReleaseStage++;                               // MANAGER -> DONE
-    }
-    else if (meReleaseStage > E_RELEASE_DONE)
-    {
-        CGS_FAIL("Unkown release stage");
+        meReleaseStage++;
+    case E_RELEASE_DONE:
+        break;
+    default:
+        CGS_FAIL_AT("Unkown release stage", CGS_ARTIST_FILE, 154);
         return false;
     }
 

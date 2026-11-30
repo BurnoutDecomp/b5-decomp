@@ -1,5 +1,7 @@
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/vechashmap.h"
 
+#include <new>
+
 #include "GameShared/GameClasses/System/AttribSys/CgsAttribSysMemoryManager.h"   // GetAttribSysAllocator
 #include "GameShared/GameClasses/System/AttribSys/CgsAttribSysPackageAllocator.h" // AttribSysPackageAllocator
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/AttribHashMapTablePolicy.h" // FreeWithCensusIf
@@ -24,6 +26,8 @@ namespace Attrib
         return CgsAttribSys::AttribSysMemoryManager::GetAttribSysAllocator()->Malloc(lnBytes, 0);
     }
 
+    // RebuildTable calls this policy entry point for an empty table.
+    // CopyFromOldTable expands the checked allocator release directly.
     inline void Class::TablePolicy::Free(void* lpBlock, size_t lnBytes)
     {
         CgsAttribSys::AttribSysMemoryManager::GetAttribSysAllocator()->FreeSized(lpBlock, lnBytes);
@@ -376,34 +380,20 @@ void VecHashMap_Attrib_Class_TablePolicy_0_16::CopyFromOldTable(Node* lpOldTable
                                                                unsigned int luOldSize,
                                                                bool lbFree)
 {
-    // Invalidate every node of the freshly-allocated table.
-    if (muTableSize != 0)
+    for (unsigned int luIndex = 0; luIndex < muTableSize; ++luIndex)
     {
-        unsigned int luIndex = 0;
-        do
-        {
-            Node* lpNode = &mpTable[luIndex];
-            if (lpNode != NULL)
-            {
-                lpNode->mKey  = 0;
-                lpNode->mpPtr = reinterpret_cast<Attrib::Class*>(lpNode); // self => invalid
-                lpNode->muMax = 0;
-            }
-            ++luIndex;
-        }
-        while (luIndex < muTableSize);
+        ::new (&mpTable[luIndex]) Node();
     }
 
     if (lpOldTable != NULL)
     {
-        // Re-insert every live old entry.
         if (luOldSize != 0)
         {
             Node* lpNode = lpOldTable;
             unsigned int luRemaining = luOldSize;
             do
             {
-                if (reinterpret_cast<Attrib::Class*>(lpNode) != lpNode->mpPtr)
+                if (lpNode->IsValid())
                     InternalAdd(lpNode->mKey, lpNode->mpPtr);
                 --luRemaining;
                 ++lpNode;
@@ -412,7 +402,7 @@ void VecHashMap_Attrib_Class_TablePolicy_0_16::CopyFromOldTable(Node* lpOldTable
         }
 
         if (lbFree)
-            Attrib::Class::TablePolicy::Free(lpOldTable, luOldSize * sizeof(Node));
+            CgsAttribSys::AttribSysMemoryManager::GetAttribSysAllocator()->FreeSized(lpOldTable, luOldSize * sizeof(Node));
     }
 }
 
@@ -720,43 +710,29 @@ void CollectionHashMap::RebuildTable(u32 luNewSize)
 // every live entry of the old table; optionally free the old bucket array.
 void CollectionHashMap::CopyFromOldTable(Node* lpOldTable, u32 luOldSize, bool lbFreeOld)
 {
-    // Empty every bucket of the (new) table: key 0, self-pointer sentinel, mMax 0.
-    if (mTableSize != 0)
+    for (unsigned int luIndex = 0; luIndex < mTableSize; ++luIndex)
     {
-        u32 luByteOff = 0;
-        for (u32 luIndex = 0; luIndex < mTableSize; ++luIndex)
-        {
-            Node* lpNode = reinterpret_cast<Node*>(reinterpret_cast<u8*>(mTable) + luByteOff);
-            if (lpNode != NULL)
-            {
-                lpNode->mKey = 0;
-                lpNode->mPtr = reinterpret_cast<Collection*>(lpNode); // self == empty
-                lpNode->mMax = 0;
-            }
-            luByteOff += static_cast<u32>(sizeof(Node));   // X360 literal 16; widened node
-        }
+        ::new (&mTable[luIndex]) Node();
     }
 
     if (lpOldTable != NULL)
     {
-        // Re-home every live entry from the old table.
         if (luOldSize != 0)
         {
-            Node* lpOld = lpOldTable;
-            u32   luRemaining = luOldSize;
+            Node* lpNode = lpOldTable;
+            unsigned int luRemaining = luOldSize;
             do
             {
-                Collection* lpEntry = lpOld->mPtr;
-                if (reinterpret_cast<const void*>(lpEntry) != reinterpret_cast<const void*>(lpOld))
-                    InternalAdd(lpOld->mKey, lpEntry);
+                if (lpNode->IsValid())
+                    InternalAdd(lpNode->mKey, lpNode->mPtr);
                 --luRemaining;
-                lpOld = lpOld + 1;   // X360 literal +16 stride; widened node
+                ++lpNode;
             }
             while (luRemaining != 0);
         }
 
         if (lbFreeOld)
-            Class::TablePolicy::Free(lpOldTable, luOldSize * sizeof(Node));
+            CgsAttribSys::AttribSysMemoryManager::GetAttribSysAllocator()->FreeSized(lpOldTable, luOldSize * sizeof(Node));
     }
 }
 

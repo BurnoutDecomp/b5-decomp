@@ -159,7 +159,7 @@ static void _UpdateRecord(LobbyApiPlayT* pDest, const LobbyApiPlayT* pSource)
 }
 
 // Is persona pCheckPers a player of pPlay (exact compare)?
-static bool _GameManagerPersInPlayRecord(const LobbyApiPlayT* pPlay, const char* pCheckPers)
+static s32 _GameManagerPersInPlayRecord(const LobbyApiPlayT* pPlay, const char* pCheckPers)
 {
     s32 iPlayer;
     for (iPlayer = 0; iPlayer < pPlay->iCount; ++iPlayer)

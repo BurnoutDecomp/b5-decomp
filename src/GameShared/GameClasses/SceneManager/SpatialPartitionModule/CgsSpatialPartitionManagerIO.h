@@ -158,6 +158,8 @@ namespace SpatialPartitionIO
             CgsModule::IOBuffer::Construct();
             mQueryResultQueue.Construct();
             mCoarseResultBuffer.Construct();
+            mQueryResultQueue.Clear();
+            mCoarseResultBuffer.Clear();
         }
         // BODIED 2026-08-15 (IO-buffer zero-fill removal audit): CgsIOBufferStack.h's
         // DestroyIOBuffer<T> is the console's mirror now and calls T::Destruct, so this could no
