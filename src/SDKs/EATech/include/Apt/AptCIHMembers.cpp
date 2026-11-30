@@ -82,9 +82,6 @@ extern int32_t gAptMouseY;                            // dword_8324E538
 extern const AptMatrix gAptIdentityMatrix;            // flt_8324E2B0
 extern const int32_t gAptMemberIndexToEventBit[];     // dword_82143BA8 (event id-200 -> handler bit)
 
-// The world-bounds helper shared with getBounds/hitTest (sub_82AE2C58,
-// AptCIHBehaviour.cpp).
-extern void GetBoundingRectClamped(const AptCIH* pThis, float* pOutRect);
 
 // The AS global-function singletons (storage HOMED in AptGlobals.cpp; created by
 // sub_82AF6B68's still-deferred un-named builtin-table slice -- that deferral is
@@ -328,9 +325,9 @@ AptValue* AptCIH::objectMemberLookup(AptValue* const pThis,
                     pNode->EnsureStringAllocated(pNode->mpDisplayListParent);
                 if ((pText->mFlagsAndBorderColor & 0x3Cu) == 0x0Cu || pText->GetWordWrap())
                 {
-                    float afRect[4];
-                    GetBoundingRectClamped(pNode, afRect);
-                    const float fHeight = afRect[3] - afRect[1];
+                    AptRect rect;
+                    pNode->GetBoundingRect(&rect);
+                    const float fHeight = rect.fBottom - rect.fTop;
                     return AptFloat::Create((fHeight >= 0.0f) ? fHeight : 0.0f);
                 }
                 return AptFloat::Create(pTextInst->mTextHeight + 4.0f);
@@ -342,9 +339,9 @@ AptValue* AptCIH::objectMemberLookup(AptValue* const pThis,
                     pNode->EnsureStringAllocated(pNode->mpDisplayListParent);
                 if ((pText->mFlagsAndBorderColor & 0x3Cu) == 0x0Cu || pText->GetWordWrap())
                 {
-                    float afRect[4];
-                    GetBoundingRectClamped(pNode, afRect);
-                    const float fWidth = afRect[2] - afRect[0];
+                    AptRect rect;
+                    pNode->GetBoundingRect(&rect);
+                    const float fWidth = rect.fRight - rect.fLeft;
                     return AptFloat::Create((fWidth >= 0.0f) ? fWidth : 0.0f);
                 }
                 return AptFloat::Create(pTextInst->mTextWidth + 4.0f);
@@ -382,7 +379,7 @@ AptValue* AptCIH::objectMemberLookup(AptValue* const pThis,
                 if (nBoxAlign != 3 && nBoxAlign != 0 && (pText->mStateFlags & 4u) != 0)
                     pNode->EnsureStringAllocated(pNode->mpDisplayListParent);
             }
-            float fValue = pNode->GetProceduralProperty((pSprEntry->muMemberIndex == 1) ? 0u : 1u);
+            float fValue = pNode->GetProceduralProperty((pSprEntry->muMemberIndex == 1) ? AptProceduralProperty_X : AptProceduralProperty_Y);
             if (pInst->GetTypeTag() == 2)
             {
                 const AptRenderItemDynamicText* const pText =
@@ -397,15 +394,15 @@ AptValue* AptCIH::objectMemberLookup(AptValue* const pThis,
             return AptFloat::Create(fValue);
         }
 
-        case 3:   return AptFloat::Create(pNode->GetProceduralProperty(2u));   // "_xscale"  @0x82B0E59C
-        case 4:   return AptFloat::Create(pNode->GetProceduralProperty(3u));   // "_yscale"  @0x82B0E5A4
-        case 7:   return AptFloat::Create(pNode->GetProceduralProperty(7u));   // "_alpha"   @0x82B0E4B0
-        case 9:   return AptFloat::Create(pNode->GetProceduralProperty(4u));   // "_width"   @0x82B0E58C
-        case 10:  return AptFloat::Create(pNode->GetProceduralProperty(5u));   // "_height"  @0x82B0E594
-        case 11:  return AptFloat::Create(pNode->GetProceduralProperty(6u));   // "_rotation"@0x82B0E5AC
+        case 3:   return AptFloat::Create(pNode->GetProceduralProperty(AptProceduralProperty_XScale));   // "_xscale"  @0x82B0E59C
+        case 4:   return AptFloat::Create(pNode->GetProceduralProperty(AptProceduralProperty_YScale));   // "_yscale"  @0x82B0E5A4
+        case 7:   return AptFloat::Create(pNode->GetProceduralProperty(AptProceduralProperty_Alpha));   // "_alpha"   @0x82B0E4B0
+        case 9:   return AptFloat::Create(pNode->GetProceduralProperty(AptProceduralProperty_Width));   // "_width"   @0x82B0E58C
+        case 10:  return AptFloat::Create(pNode->GetProceduralProperty(AptProceduralProperty_Height));   // "_height"  @0x82B0E594
+        case 11:  return AptFloat::Create(pNode->GetProceduralProperty(AptProceduralProperty_Rotation));   // "_rotation"@0x82B0E5AC
 
         case 8:   // "_visible" @0x82B0E4C0 -- the procedural read against the true/false pair
-            return AptBoolean::Create(pNode->GetProceduralProperty(11u) == 1.0f);
+            return AptBoolean::Create(pNode->GetProceduralProperty(AptProceduralProperty_Visible) == 1.0f);
 
         case 5:   // "_currentframe" @0x82B0E4E8 -- the live play-head, 1-based
             return AptFloat::Create(static_cast<float>(

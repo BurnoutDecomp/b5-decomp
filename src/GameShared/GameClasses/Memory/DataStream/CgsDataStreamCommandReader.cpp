@@ -91,29 +91,34 @@ namespace CgsMemory
             *lpuOutIndex = luIndex;
         return 0;
     }
-    // ARTIST 0x82867A00: reserve one contiguous batch before copying records.
+    // ARTIST 82867A00 reserves a contiguous batch before copying it. The
+    // inlined status update masks the packed user count to four bits at 82867A2C.
     DataStreamCommandReader::EReadCommandStatus DataStreamCommandReader::ReadCommands(void* lpDest, s32 liMaxCommands,
                                                s32* lpiReadCount, s32* lpiFirstIndex)
     {
-        DataStreamCommandPoster* lpPoster = mpPoster;
-        u32 luIndex, luCount;
-        for (;;)
+        u32 luIndex;
+        u32 luCount;
+        bool lbSet;
+        do
         {
-            const u64 luCurrent = lpPoster->mEncodedStatus.GetValue();
-            luIndex = static_cast<u32>(luCurrent & DataStreamCommandPoster::KU_NEXT_COMMAND_MASK);
-            const u32 luPosted = static_cast<u32>(lpPoster->miNumCommands);
+            const u64 luCurrent = mpPoster->mEncodedStatus.GetValue();
+            u8 lucNumUsers;
+            DataStreamCommandPoster::DecodeStatus(luCurrent, &lucNumUsers, &luIndex);
+            lucNumUsers &= DataStreamCommandPoster::KU_NUM_USERS_MAX;
+            const u32 luPosted = static_cast<u32>(mpPoster->miNumCommands);
             if (luIndex >= luPosted)
                 return E_READ_FINISHED;
+
             luCount = luPosted - luIndex;
             if (luCount > static_cast<u32>(liMaxCommands))
                 luCount = static_cast<u32>(liMaxCommands);
-            const u64 luNext = (luCurrent & DataStreamCommandPoster::KU_NUM_USERS_MASK) |
-                               (static_cast<u64>(luIndex + luCount) & DataStreamCommandPoster::KU_NEXT_COMMAND_MASK);
-            if (lpPoster->mEncodedStatus.SetValueConditional(luNext, luCurrent))
-                break;
-        }
-        const u32 luSize = static_cast<u32>(lpPoster->miCommandSize);
-        CgsCore::MemCpy(lpDest, lpPoster->mpcCommandBuffer + luSize * luIndex, luSize * luCount);
+
+            const u64 luNext = DataStreamCommandPoster::EncodeStatus(lucNumUsers, luIndex + luCount);
+            lbSet = mpPoster->mEncodedStatus.SetValueConditional(luNext, luCurrent);
+        } while (!lbSet);
+
+        const s32 liCommandSize = mpPoster->miCommandSize;
+        CgsCore::MemCpy(lpDest, mpPoster->mpcCommandBuffer + liCommandSize * luIndex, liCommandSize * luCount);
         *lpiReadCount = static_cast<s32>(luCount);
         if (lpiFirstIndex)
             *lpiFirstIndex = static_cast<s32>(luIndex);

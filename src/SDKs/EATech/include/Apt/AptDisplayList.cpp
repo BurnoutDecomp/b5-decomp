@@ -257,9 +257,9 @@ void AptDisplayList::removeClonedObject(AptCIH* pSource)
 // next-sibling link); for every node that is defined, owns a non-"level" character
 // instance, and is not acting as a clip mask (its render item's clip depth still
 // has its high bit set == the default unclipped sentinel), recurse into the node's
-// AptCIH::GetBoundingRect to expand pAccumulator. Returns pAccumulator.
+// AptCIH::GetBoundingRect to expand pAccumulator.
 // ---------------------------------------------------------------------------
-AptRect* AptDisplayList::GetBoundingRect(int nMode, const AptMatrix* pTransform, AptRect* pAccumulator)
+void AptDisplayList::GetBoundingRect(AptRenderingContext* pContext, const AptMatrix* pTransform, AptRect* pAccumulator) const
 {
     for (AptCIH* pNode = mpHead ? mpHead->mpFirst : 0; pNode; pNode = pNode->GetDisplayListNext())
     {
@@ -289,10 +289,9 @@ AptRect* AptDisplayList::GetBoundingRect(int nMode, const AptMatrix* pTransform,
         if (pCharInst != 0 && pCharInst->GetTypeTag() != 15 &&
             static_cast<uint16_t>(pCharInst->GetRenderItem()->GetClipDepth()) >= 0x8000u)
         {
-            pNode->GetBoundingRect(nMode, pTransform, pAccumulator);
+            pNode->GetBoundingRect(pContext, pTransform, pAccumulator);
         }
     }
-    return pAccumulator;
 }
 
 // ---------------------------------------------------------------------------

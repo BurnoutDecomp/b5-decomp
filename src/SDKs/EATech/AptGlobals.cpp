@@ -191,7 +191,6 @@ AptRenderManagerQueue gAptRenderManagerQueue = { 0, 0 };// dword_8324E7D8
 // NOTE: namespace-scope `const` objects have INTERNAL linkage in C++ by default;
 // every const definition below is marked `extern` so it has EXTERNAL linkage and
 // actually resolves the other TUs' `extern const ...` references.
-AptMatrix              gIdentityMatrix    = { 1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f };
 extern const AptMatrix gAptIdentityMatrix = { 1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f };   // flt_8324E2B0
 
 // CXForm identity builder: scale channels = 255.0, translate channels = 0.0.
@@ -209,7 +208,6 @@ static AptCXForm AptMakeIdentityCXForm()
     // translate stays 0.0 from the ctor (the additive identity)
     return cx;
 }
-AptCXForm              gIdentityCXForm = AptMakeIdentityCXForm();
 extern const AptCXForm gAptNullCXForm  = AptMakeIdentityCXForm();   // off_82F73388
 
 // ===========================================================================
@@ -362,7 +360,6 @@ unsigned char gbAptRecorderGate      = 0;   // byte_82F733F7
 // ===========================================================================
 // 14. int / uint scalars.  0 (counters / ids / mode / tick start at zero).
 // ===========================================================================
-int gAptBoundingRectMode       = 0;
 // The saved-input playback stream (AptUpdate's replay driver): the stream base (non-null
 // while a recorded session replays), the read cursor, the stream byte size, and the replay
 // frame counter the record stamps are compared against.

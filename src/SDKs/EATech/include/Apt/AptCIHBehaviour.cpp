@@ -393,7 +393,7 @@ AptCIH* AptCIH::ReplaceZombieChild(AptCIH* pNewChild, AptCIH* pZombie)
 
 // GetPositionMatrixConst @0x82ADC2F0 -- the node's position transform (identity
 // when unset). Inlined chain mpCharacterInst->mpRenderItem->mpPositionMatrix with
-// the null->gIdentityMatrix fallback == AptRenderItem::GetPositionMatrixConst().
+// the identity-matrix fallback == AptRenderItem::GetPositionMatrixConst().
 const AptMatrix* AptCIH::GetPositionMatrixConst() const
 {
     return GetCharacterInst()->GetRenderItem()->GetPositionMatrixConst();
@@ -604,32 +604,23 @@ void AptCIH::SetMask(AptCIH* pMaskSlave)
 // Behavioural batch 4 -- procedural-property reader + visibility.
 // ===========================================================================
 
-// The X360 static-local bounding-rect helper (sub_82AE2C58): seed the rect, expand
-// it via AptCIH::GetBoundingRect (@0x82AE2B30, HOMED below in this TU), then zero
-// the rect if nothing expanded.
-// The bounding-rect mode threaded through GetBoundingRect (X360 dword_8324E2AC) is
-// plumbed through the recursion but never read by the bounds math; storage HOMED in
-// AptGlobals.cpp, declared here so the clamp helper passes it faithfully.
-extern int gAptBoundingRectMode;
-
-// GetBoundingRectClamped -- sub_82AE2C58: seed the rect to the empty (+/-FLT_MAX)
-// sentinel, accumulate this node's world bounds (identity transform = local space),
-// then zero the rect if nothing expanded it. (afRect[0..3] == AptRect left/top/right/
-// bottom -- the X360 GetBoundingRect path fills exactly that 16-byte rect.)
-// non-static: the X360 sub_82AE2C58 is one shared helper called by GetProceduralProperty
-// (_width/_height) AND the getBounds/hitTest native methods (AptCIHNativeFunctionHelper.cpp).
-void GetBoundingRectClamped(const AptCIH* pThis, float* afRect)   // float* (not float[4]): MSVC mangles the array param as float*const, breaking the cross-TU extern
+// ARTIST 0x82AE2C58 expands from an empty rectangle under the identity transform.
+void AptCIH::GetBoundingRect(AptRect* pRect) const
 {
-    AptRect* pRect = reinterpret_cast<AptRect*>(afRect);
-    pRect->fLeft = FLT_MAX;  pRect->fTop    = FLT_MAX;
-    pRect->fRight = -FLT_MAX; pRect->fBottom = -FLT_MAX;
+    pRect->fLeft = FLT_MAX;
+    pRect->fTop = FLT_MAX;
+    pRect->fRight = -FLT_MAX;
+    pRect->fBottom = -FLT_MAX;
 
-    const_cast<AptCIH*>(pThis)->GetBoundingRect(gAptBoundingRectMode, &gAptIdentityMatrix, pRect);
+    GetBoundingRect(gpAptRenderingContext, &gAptIdentityMatrix, pRect);
 
-    if (pRect->fLeft == FLT_MAX && pRect->fTop == FLT_MAX &&
-        pRect->fRight == -FLT_MAX && pRect->fBottom == -FLT_MAX)
+    if (pRect->fBottom == -FLT_MAX && pRect->fTop == FLT_MAX &&
+        pRect->fLeft == FLT_MAX && pRect->fRight == -FLT_MAX)
     {
-        pRect->fLeft = 0.0f; pRect->fTop = 0.0f; pRect->fRight = 0.0f; pRect->fBottom = 0.0f;
+        pRect->fTop = 0.0f;
+        pRect->fBottom = 0.0f;
+        pRect->fRight = 0.0f;
+        pRect->fLeft = 0.0f;
     }
 }
 
@@ -640,7 +631,7 @@ void GetBoundingRectClamped(const AptCIH* pThis, float* afRect)   // float* (not
 // 1 _y / 2 _xscale / 3 _yscale / 4 _width / 5 _height / 6 _rotation / 7 _alpha /
 // 8-10 colour-translate R/G/B / 11 _visible, the same order SetProceduralProperty's
 // word_82145258 jump table encodes. Each arm's behaviour is proven from the asm.
-float AptCIH::GetProceduralProperty(uint32_t nPropertyIndex) const
+float AptCIH::GetProceduralProperty(AptProceduralProperty eProperty) const
 {
     const AptMatrix* pPos = GetPositionMatrixConst();
     const AptCXForm* pCx  = GetColorMatrixConst();
@@ -650,23 +641,23 @@ float AptCIH::GetProceduralProperty(uint32_t nPropertyIndex) const
     // / 0x82AE2E8C. (The FLT_MIN stand-in "exact bits unread" park is retired.)
     const float kSkewEpsilon = 9.99999975e-05f;
 
-    switch (nPropertyIndex)
+    switch (eProperty)
     {
-    case 4:   // _width -- bounding-rect extent on X
+    case AptProceduralProperty_Width:   // _width -- bounding-rect extent on X
     {
-        float afRect[4];
-        GetBoundingRectClamped(this, afRect);
-        const float fWidth = afRect[2] - afRect[0];
+        AptRect rect;
+        GetBoundingRect(&rect);
+        const float fWidth = rect.fRight - rect.fLeft;
         return (fWidth >= 0.0f) ? fWidth : 0.0f;
     }
-    case 5:   // _height -- bounding-rect extent on Y
+    case AptProceduralProperty_Height:   // _height -- bounding-rect extent on Y
     {
-        float afRect[4];
-        GetBoundingRectClamped(this, afRect);
-        const float fHeight = afRect[3] - afRect[1];
+        AptRect rect;
+        GetBoundingRect(&rect);
+        const float fHeight = rect.fBottom - rect.fTop;
         return (fHeight >= 0.0f) ? fHeight : 0.0f;
     }
-    case 6:   // _rotation (degrees) -- cached authored angle (mpAssetString dual-use) or derived
+    case AptProceduralProperty_Rotation:   // _rotation (degrees) -- cached authored angle (mpAssetString dual-use) or derived
         if (mpAssetString != 0)
             return *reinterpret_cast<const float*>(mpAssetString);
         if (!(fabsf(pPos->b) >= kSkewEpsilon) && !(fabsf(pPos->c) >= kSkewEpsilon))
@@ -675,32 +666,32 @@ float AptCIH::GetProceduralProperty(uint32_t nPropertyIndex) const
             const float fAngleDeg = acosf(GetCosAngle(pPos)) * 57.29578f;
             return (pPos->b >= 0.0f) ? fAngleDeg : -fAngleDeg;
         }
-    case 2:   // _xscale (percent)
+    case AptProceduralProperty_XScale:   // _xscale (percent)
         if (!(fabsf(pPos->b) >= kSkewEpsilon) && !(fabsf(pPos->c) >= kSkewEpsilon))
             return pPos->a * 100.0f;
         return sqrtf(pPos->a * pPos->a + pPos->b * pPos->b) * 100.0f;
-    case 3:   // _yscale (percent)
+    case AptProceduralProperty_YScale:   // _yscale (percent)
         if (!(fabsf(pPos->b) >= kSkewEpsilon) && !(fabsf(pPos->c) >= kSkewEpsilon))
             return pPos->d * 100.0f;
         return sqrtf(pPos->c * pPos->c + pPos->d * pPos->d) * 100.0f;
-    case 0:   // _x -- translation X
+    case AptProceduralProperty_X:   // _x -- translation X
         return pPos->tx;
-    case 1:   // _y -- translation Y
+    case AptProceduralProperty_Y:   // _y -- translation Y
         return pPos->ty;
-    case 7:   // _alpha -- colour scale alpha (stored 0..255) as percent
+    case AptProceduralProperty_Alpha:   // _alpha -- colour scale alpha (stored 0..255) as percent
         // flt_82145600 == 0x3EC8C8C9 == 0.392156869f (100/255), ATTESTED from the
         // 0x82145240 rodata dump @+0x3C0. (The old 0.3921569f literal rounds to
         // 0x3EC8C8CA -- one ulp ABOVE the console constant.) The scale-alpha field is
         // 0..255, not 0..1; cross-checked vs SetProceduralProperty's inverse store.
         return pCx->scale.GetValuef(AptColorHelper::Alpha) * 0.392156869f;
-    case 8:   // colour translate Red (additive)
+    case AptProceduralProperty_TR:   // colour translate Red (additive)
         return pCx->translate.GetValuef(AptColorHelper::Red);
-    case 9:   // colour translate Green
+    case AptProceduralProperty_TG:   // colour translate Green
         return pCx->translate.GetValuef(AptColorHelper::Green);
-    case 10:  // colour translate Blue
+    case AptProceduralProperty_TB:  // colour translate Blue
         return pCx->translate.GetValuef(AptColorHelper::Blue);
-    case 11:  // _visible (confirmed by IsVisible) -- render item isVisible -> 0.0/1.0
-        return GetCharacterInst()->GetRenderItem()->GetIsVisible() ? 1.0f : 0.0f;
+    case AptProceduralProperty_Visible:  // _visible (confirmed by IsVisible) -- render item isVisible -> 0.0/1.0
+        return static_cast<float>(mpCharacterInst->GetIsVisible());
     default:
         return -1.0f;
     }
@@ -713,7 +704,7 @@ bool AptCIH::IsVisible() const
 {
     for (const AptCIH* pNode = this; pNode != 0; pNode = pNode->mpDisplayListParent)
     {
-        if (pNode->GetProceduralProperty(11) == 0.0f)
+        if (pNode->GetProceduralProperty(AptProceduralProperty_Visible) == 0.0f)
             return false;
     }
     return true;
@@ -781,9 +772,9 @@ void AptCIH::SetIsMask(bool bIsMask, const AptMatrix* pMaskMatrix)
 // display list; a leaf shape/static-text expands by the character's authored
 // AptRect (AptCharacterShape::mBounds @+0x10); a dynamic-text expands by its render
 // item's baked bounds; a morph (and the null-character "level") contributes nothing.
-// nMode is plumbed through the recursion (unread by the bounds math). Returns pAccumulator.
+// The rendering context is passed through to children.
 // ---------------------------------------------------------------------------
-AptRect* AptCIH::GetBoundingRect(int nMode, const AptMatrix* pParentTransform, AptRect* pAccumulator)
+void AptCIH::GetBoundingRect(AptRenderingContext* pContext, const AptMatrix* pParentTransform, AptRect* pAccumulator) const
 {
     AptCharacterInst* pCharInst = mpCharacterInst;
     if (pCharInst != 0 && pCharInst->GetTypeTag() != 15)   // 15 == the null-char "level" node
@@ -797,7 +788,7 @@ AptRect* AptCIH::GetBoundingRect(int nMode, const AptMatrix* pParentTransform, A
         if (nType == 5 || nType == 9)   // movie-clip / animation -> recurse into the child display list
         {
             AptCharacterSpriteInstBase* pSprite = static_cast<AptCharacterSpriteInstBase*>(pCharInst);
-            pSprite->mDisplayList.GetBoundingRect(nMode, &scratch, pAccumulator);
+            pSprite->mDisplayList.GetBoundingRect(pContext, &scratch, pAccumulator);
         }
         else
         {
@@ -816,7 +807,6 @@ AptRect* AptCIH::GetBoundingRect(int nMode, const AptMatrix* pParentTransform, A
                 AptRenderingContext::expandBoundingRect(pLeafBounds, &scratch, pAccumulator);
         }
     }
-    return pAccumulator;
 }
 
 // ---------------------------------------------------------------------------
@@ -1044,9 +1034,9 @@ void AptCIH::SetProceduralProperty(uint32_t nSelector, float fValue, bool bASCha
         if (f31 == KF_AptProcZero)
             f31 = KF_AptProcScaleFloor;
 
-        float afRect[4];
-        GetBoundingRectClamped(this, afRect);
-        const float fWidth = afRect[2] - afRect[0];
+        AptRect rect;
+        GetBoundingRect(&rect);
+        const float fWidth = rect.fRight - rect.fLeft;
         if (fWidth == KF_AptProcZero)
             return;
 
@@ -1065,7 +1055,7 @@ void AptCIH::SetProceduralProperty(uint32_t nSelector, float fValue, bool bASCha
         else
         {
             // Rotated: scale the first column by f31 / current width.
-            const float fCurWidth = GetProceduralProperty(4u);
+            const float fCurWidth = GetProceduralProperty(AptProceduralProperty_Width);
             if (fCurWidth == KF_AptProcZero)
                 return;
             float fScale = f31 / fCurWidth;
@@ -1084,9 +1074,9 @@ void AptCIH::SetProceduralProperty(uint32_t nSelector, float fValue, bool bASCha
         if (f31 == KF_AptProcZero)
             f31 = KF_AptProcScaleFloor;
 
-        float afRect[4];
-        GetBoundingRectClamped(this, afRect);
-        const float fHeight = afRect[3] - afRect[1];
+        AptRect rect;
+        GetBoundingRect(&rect);
+        const float fHeight = rect.fBottom - rect.fTop;
         if (fHeight == KF_AptProcZero)
             return;
 
@@ -1103,7 +1093,7 @@ void AptCIH::SetProceduralProperty(uint32_t nSelector, float fValue, bool bASCha
         }
         else
         {
-            const float fCurHeight = GetProceduralProperty(5u);
+            const float fCurHeight = GetProceduralProperty(AptProceduralProperty_Height);
             if (fCurHeight == KF_AptProcZero)
                 return;
             float fScale = f31 / fCurHeight;

@@ -7,9 +7,10 @@
 // =====================================================================================
 // rw::core::filesys::Handle -- constructor, destructor + scalar deleting destructor.
 //
-// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No
-// reference source and no DecFIGS DWARF hints exist for these TUs.
+// Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. DecFIGS device.h and
+// manager.h corroborate Open and the search-path table declarations.
 //
+//   rw::core::filesys::Handle::Handle                  @0x82BBF898
 //   rw::core::filesys::Handle::~Handle                 @0x82BBD6A0
 //   rw::core::filesys::Handle::`scalar deleting destructor' @0x82BBDFA8
 //
@@ -60,7 +61,6 @@ namespace rw
                     lpcPath += 2;
 
                 Handle* lpLinkedHandle = 0;
-                Device* lpOpenDevice = lpDevice;
 
                 if (lpDevice == gpFileSysManager->mpDefaultDevice)
                 {
@@ -68,12 +68,14 @@ namespace rw
                     {
                         const SearchPathEntry& lrEntry = gpFileSysManager->mpSearchPathTable[luIndex];
                         const char* lpcLocation = lrEntry.mpcPath;
-                        lpOpenDevice = lrEntry.mpDevice;
+                        // ARTIST 0x82BBF940 updates the same device used for the open
+                        // and committed to the handle on success at 0x82BBFA28.
+                        lpDevice = lrEntry.mpDevice;
                         if (!lpcLocation)
                             break;
 
-                        if (!lpOpenDevice->mbThreadRunning)
-                            lpOpenDevice->Start();
+                        if (!lpDevice->mbThreadRunning)
+                            lpDevice->Start();
 
                         char lacPath[256];
                         if (lpcPath[0] == '\\' || lpcPath[0] == '/')
@@ -81,7 +83,7 @@ namespace rw
                         else
                             ::sprintf(lacPath, "%s/%s", lpcLocation, lpcPath);
 
-                        mpFile = lpOpenDevice->GetDriver()->Open(lacPath, luFlags, &lpLinkedHandle);
+                        mpFile = lpDevice->GetDriver()->Open(lacPath, luFlags, &lpLinkedHandle);
                         if (mpFile)
                             break;
                     }
@@ -93,8 +95,8 @@ namespace rw
 
                 if (mpFile)
                 {
-                    mpDevice = lpOpenDevice;
-                    mpDriver = lpOpenDevice->GetDriver();
+                    mpDevice = lpDevice;
+                    mpDriver = lpDevice->GetDriver();
                     mu64Size = mpDriver->GetSize(mpFile);
                     mpOwnerHandle = this;
                     if (lpLinkedHandle)

@@ -515,13 +515,6 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_loadVariables(AptValue* pContext, 
     return gpUndefinedValue;
 }
 
-// ---------------------------------------------------------------------------
-// The shared world-bounds helper (X360 sub_82AE2C58, HOMED in AptCIHBehaviour.cpp
-// as GetBoundingRectClamped) -- compute a scene node's world-space AABB into
-// pOutRect (left,top,right,bottom); the AS hitTest / getBounds keep the exact
-// (node, &rect) call shape.
-// ---------------------------------------------------------------------------
-extern void GetBoundingRectClamped(const AptCIH* pThis, float* pOutRect);   // sub_82AE2C58 (AptCIHBehaviour.cpp) -- the shared world-bounds helper; the AS clip AptValue* IS an AptCIH*
 
    // (*dword_8324E8A4)
 
@@ -545,14 +538,14 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_hitTest(AptValue* pContext, int nA
         nResult = 0;
         if (pTarget->isCIH(true))
         {
-            float fThis[4];     // this node's world AABB (left,top,right,bottom)
-            float fTarget[4];   // the target's world AABB
-            GetBoundingRectClamped(static_cast<AptCIH*>(pContext), fThis);
-            GetBoundingRectClamped(static_cast<AptCIH*>(pTarget), fTarget);
+            AptRect thisRect;
+            AptRect targetRect;
+            static_cast<const AptCIH*>(pContext)->GetBoundingRect(&thisRect);
+            static_cast<const AptCIH*>(pTarget)->GetBoundingRect(&targetRect);
             // box overlap: target.left <= this.right && target.right >= this.left
             //           && target.bottom >= this.top && target.top <= this.bottom
-            if (fTarget[0] <= fThis[2] && fTarget[2] >= fThis[0]
-                && fTarget[3] >= fThis[1] && fTarget[1] <= fThis[3])
+            if (targetRect.fLeft <= thisRect.fRight && targetRect.fRight >= thisRect.fLeft
+                && targetRect.fBottom >= thisRect.fTop && targetRect.fTop <= thisRect.fBottom)
             {
                 nResult = 1;
             }
@@ -573,10 +566,10 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_hitTest(AptValue* pContext, int nA
         }
         else
         {
-            float fThis[4];   // this node's world AABB
-            GetBoundingRectClamped(static_cast<AptCIH*>(pContext), fThis);
+            AptRect thisRect;
+            static_cast<const AptCIH*>(pContext)->GetBoundingRect(&thisRect);
             nResult = 1;
-            if (fX < fThis[0] || fX > fThis[2] || fY < fThis[1] || fY > fThis[3])
+            if (fX < thisRect.fLeft || fX > thisRect.fRight || fY < thisRect.fTop || fY > thisRect.fBottom)
                 nResult = 0;
         }
     }
@@ -688,18 +681,18 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_getBounds(AptValue* pContext, int 
 
     // The receiver's world AABB (left, top, right, bottom), shifted into the
     // coordinate-space node's local frame.
-    float fRect[4];   // [0]=left [1]=top [2]=right [3]=bottom
-    GetBoundingRectClamped(static_cast<AptCIH*>(pContext), fRect);
-    fRect[2] -= pPos->tx;   // right  - tx
-    fRect[0] -= pPos->tx;   // left   - tx
-    fRect[1] -= pPos->ty;   // top    - ty
-    fRect[3] -= pPos->ty;   // bottom - ty
+    AptRect rect;
+    static_cast<const AptCIH*>(pContext)->GetBoundingRect(&rect);
+    rect.fRight -= pPos->tx;   // right  - tx
+    rect.fLeft -= pPos->tx;   // left   - tx
+    rect.fTop -= pPos->ty;   // top    - ty
+    rect.fBottom -= pPos->ty;   // bottom - ty
 
     // The four AS edge members (X360 unk_8324E6CC/6D0/6D8/6DC), in the asm's order.
-    pResult->Set(EAStringC("xMax"), AptFloat::Create(fRect[2]));   // right
-    pResult->Set(EAStringC("xMin"), AptFloat::Create(fRect[0]));   // left
-    pResult->Set(EAStringC("yMax"), AptFloat::Create(fRect[3]));   // bottom
-    pResult->Set(EAStringC("yMin"), AptFloat::Create(fRect[1]));   // top
+    pResult->Set(EAStringC("xMax"), AptFloat::Create(rect.fRight));   // right
+    pResult->Set(EAStringC("xMin"), AptFloat::Create(rect.fLeft));   // left
+    pResult->Set(EAStringC("yMax"), AptFloat::Create(rect.fBottom));   // bottom
+    pResult->Set(EAStringC("yMin"), AptFloat::Create(rect.fTop));   // top
     return pResult;
 }
 

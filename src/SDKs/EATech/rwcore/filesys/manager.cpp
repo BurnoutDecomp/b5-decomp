@@ -91,7 +91,6 @@ namespace rw
             // path capacity / scratch size from the config (config[0] / config[1]).
             // -----------------------------------------------------------------------------
             Manager::Manager(const Options& lrOptions)
-                // mDeviceList emptied in the body (a1[0..2] = 0).
                 // mThreadParameters default-constructed here (a1+3); priority bumped below.
                 : miMaxReadSize(-1)            // a1[9] = -1
                 , mpDefaultDevice(0)     // a1[10] = 0
@@ -103,10 +102,6 @@ namespace rw
                 , mbSortByPosition(0)          // a1[16] = 0
                 , mpErrorHandler(0)              // a1[17] = 0
             {
-                mDeviceList.mpHead  = 0;   // *a1 = 0
-                mDeviceList.mpTail  = 0;   // a1[1] = 0
-                mDeviceList.muCount = 0;         // a1[2] = 0
-
                 // a1[5] += 2 -- bump the embedded ThreadParameters' priority by 2.
                 mThreadParameters.mnPriority = mThreadParameters.mnPriority + 2;
             }

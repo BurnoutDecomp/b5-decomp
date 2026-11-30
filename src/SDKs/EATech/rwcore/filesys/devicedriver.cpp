@@ -1,5 +1,7 @@
 #include "SDKs/EATech/rwcore/filesys/device.h"  // rw::core::filesys::DeviceDriver (shared home)
 
+#include <cstring>  // strcpy
+
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   rw::core::filesys::DeviceDriver::DeviceDriver @ 0x82BBD548
 //
@@ -11,7 +13,7 @@
 // constructor.
 //
 // The compiler-generated `vector deleting destructor` (0x82661060) is intentionally
-// omitted — it is a thunk (vtable install + conditional operator delete), not source.
+// omitted â€” it is a thunk (vtable install + conditional operator delete), not source.
 
 namespace rw
 {
@@ -21,15 +23,9 @@ namespace rw
         {
             DeviceDriver::DeviceDriver(const char* pName)
             {
-                char* lpDest = mDeviceName;
-                const char* lpSrc = pName;
-                char lcCh;
-                do
-                {
-                    lcCh = *lpSrc;
-                    *lpDest++ = lcCh;
-                    ++lpSrc;
-                } while (lcCh);
+                // ARTIST 0x82BBD560 uses the same XDK strcpy expansion as
+                // the absolute path copy in Handle::Handle at 0x82BBF99C.
+                ::strcpy(mDeviceName, pName);
             }
         }
     }

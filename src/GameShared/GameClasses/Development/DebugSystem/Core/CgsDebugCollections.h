@@ -272,10 +272,10 @@ namespace CgsDev
             // X360 0x828282B0: splice lpItem in directly after lpItemReference.
             void AddAfter(T* lpItemReference, T* lpItem)
             {
-                CGS_ASSERT(lpItem, "lpItem");
-                CGS_ASSERT(lpItemReference, "lpItemReference");
-                CGS_ASSERT(mpList, "mpList");
-                CGS_ASSERT(IsAdded(lpItemReference), "IsAdded(lpItemReference)");
+                CGS_ASSERT_AT(lpItem, "lpItem", CGS_ARTIST_DEBUG_COLLECTIONS_H_FILE, 372);
+                CGS_ASSERT_AT(lpItemReference, "lpItemReference", CGS_ARTIST_DEBUG_COLLECTIONS_H_FILE, 373);
+                CGS_ASSERT_AT(mpList, "mpList", CGS_ARTIST_DEBUG_COLLECTIONS_H_FILE, 374);
+                CGS_ASSERT_AT(IsAdded(lpItemReference), "IsAdded(lpItemReference)", CGS_ARTIST_DEBUG_COLLECTIONS_H_FILE, 375);
 
                 if (IsAdded(lpItem))
                     Remove(lpItem);
@@ -284,24 +284,25 @@ namespace CgsDev
                 lpItemReference->mpDebugLinkedListNext = lpItem;
             }
 
-            // Unlink lpItem (reconstructed over the same attested link layout).
+            // ARTIST 0x82821090 and 0x828212B0 validate the item and its predecessor.
             void Remove(T* lpItem)
             {
-                if (mpList == lpItem)
+                CGS_ASSERT_AT(lpItem, "lpItem", CGS_ARTIST_DEBUG_COLLECTIONS_H_FILE, 392);
+                CGS_ASSERT_AT(IsAdded(lpItem), "IsAdded( lpItem )", CGS_ARTIST_DEBUG_COLLECTIONS_H_FILE, 393);
+
+                T* lpTemp = mpList;
+                if (lpTemp == lpItem)
                 {
                     mpList = lpItem->mpDebugLinkedListNext;
                     lpItem->mpDebugLinkedListNext = 0;
                     return;
                 }
-                for (T* lpNode = mpList; lpNode; lpNode = lpNode->mpDebugLinkedListNext)
-                {
-                    if (lpNode->mpDebugLinkedListNext == lpItem)
-                    {
-                        lpNode->mpDebugLinkedListNext = lpItem->mpDebugLinkedListNext;
-                        lpItem->mpDebugLinkedListNext = 0;
-                        return;
-                    }
-                }
+
+                while (lpTemp && lpTemp->mpDebugLinkedListNext != lpItem)
+                    lpTemp = lpTemp->mpDebugLinkedListNext;
+                CGS_ASSERT_AT(lpTemp, "lpTemp", CGS_ARTIST_DEBUG_COLLECTIONS_H_FILE, 409);
+                lpTemp->mpDebugLinkedListNext = lpItem->mpDebugLinkedListNext;
+                lpItem->mpDebugLinkedListNext = 0;
             }
 
             void Replace(T* lpOld, T* lpNew)

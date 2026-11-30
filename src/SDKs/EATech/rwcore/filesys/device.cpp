@@ -55,10 +55,6 @@ namespace rw
                 , mpDriver(lpDriver)           // *(a1+320) = a2
                 , mu64ReadBudget(0)            // *(a1+328) = 0
             {
-                // *(a1+8) = *(a1+12) = *(a1+16) = 0 -- empty op list.
-                mOpList.mpHead  = 0;
-                mOpList.mpTail  = 0;
-                mOpList.muCount = 0;
             }
 
             // -----------------------------------------------------------------------------

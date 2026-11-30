@@ -29,7 +29,7 @@
 
 #include "SDKs/EATech/include/Apt/AptCIH.h"               // mpTarget -> char inst
 #include "SDKs/EATech/include/Apt/AptCharacterInst.h"     // mpRenderItem / GetRenderItemWritable
-#include "SDKs/EATech/include/Apt/AptRenderItem.h"        // mpColorMatrix / GetColorMatrixWritable / gIdentityCXForm
+#include "SDKs/EATech/include/Apt/AptRenderItem.h"        // mpColorMatrix / GetColorMatrixWritable
 #include "SDKs/EATech/include/Apt/AptStd/AptCXForm.h"     // AptColorHelper channels
 #include "SDKs/EATech/include/Apt/AptRenderingContext.h"  // gAptNullCXForm
 #include "SDKs/EATech/include/Apt/AptNativeFunction.h"    // the cached native methods
@@ -323,7 +323,7 @@ AptValue* AptScriptColour::sMethod_getTransform(AptScriptColour* pThis, int nArg
     // The colour matrix (null -> identity).
     const AptCXForm* pColorMatrix = pCharInst->mpRenderItem->mpColorMatrix;
     if (!pColorMatrix)
-        pColorMatrix = &gIdentityCXForm;
+        pColorMatrix = &gAptNullCXForm;
 
     // Multiplicative "scale" percents: ra / ga / ba / aa.
     pResult->Set("ra", AptInteger::Create(static_cast<int>(pColorMatrix->scale.GetValuef(AptColorHelper::Red))));

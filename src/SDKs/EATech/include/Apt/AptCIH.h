@@ -31,6 +31,22 @@
 #include "SDKs/EATech/include/Apt/AptString/EAString.h"     // mInstanceName
 #include "SDKs/EATech/include/Apt/AptCharacterSpriteInstBase.h"
 
+enum AptProceduralProperty
+{
+    AptProceduralProperty_X,
+    AptProceduralProperty_Y,
+    AptProceduralProperty_XScale,
+    AptProceduralProperty_YScale,
+    AptProceduralProperty_Width,
+    AptProceduralProperty_Height,
+    AptProceduralProperty_Rotation,
+    AptProceduralProperty_Alpha,
+    AptProceduralProperty_TR,
+    AptProceduralProperty_TG,
+    AptProceduralProperty_TB,
+    AptProceduralProperty_Visible
+};
+
 struct AptCharacter;
 struct AptCharacterInst;
 struct AptCharacterAnimationInst;
@@ -38,6 +54,7 @@ struct AptRenderItem;
 struct AptMatrix;
 struct AptCXForm;
 struct AptRect;
+class AptRenderingContext;
 struct AptNativeHash;
 
 // ARTIST embeds the timeline after the 16-byte AptCharacter header.
@@ -369,7 +386,7 @@ struct AptCIH : public AptValueGC
     // matches the SetProceduralProperty jump table above exactly (0 _x .. 11
     // _visible); _width/_height go through GetBoundingRect (HOMED in
     // AptCIHBehaviour.cpp).
-    float GetProceduralProperty(uint32_t nPropertyIndex) const;   // @0x82AE2D10
+    float GetProceduralProperty(AptProceduralProperty eProperty) const;   // @0x82AE2D10
 
     // IsVisible @0x82AE2F30 -- true iff this node AND every display-list ancestor is
     // visible (walks mpDisplayListParent, testing GetProceduralProperty(_visible)).
@@ -380,11 +397,13 @@ struct AptCIH : public AptValueGC
     // generalized-process dirty state.
     void SetIsMask(bool bIsMask, const AptMatrix* pMaskMatrix);   // @0x82AECE58
 
+    void GetBoundingRect(AptRect* pRect) const;   // ARTIST 0x82AE2C58
+
     // GetBoundingRect @0x82AE2B30 -- accumulate this node's world-space bounds into
     // pAccumulator under pParentTransform: concat this node's position matrix, then
     // (sprite-base) recurse into its child display list, or (leaf shape/static-text/
-    // dynamic-text) expand by the character/render-item bounds. Returns pAccumulator.
-    AptRect* GetBoundingRect(int nMode, const AptMatrix* pParentTransform, AptRect* pAccumulator);   // @0x82AE2B30
+    // dynamic-text) expand by the character/render-item bounds.
+    void GetBoundingRect(AptRenderingContext* pContext, const AptMatrix* pParentTransform, AptRect* pAccumulator) const;   // @0x82AE2B30
 
     // ProcessMaskMatricies @0x82AEDAE0 -- when this node's render item is flagged as a
     // mask: clamp its colour-scale alpha up to the minimum mask alpha (51), then rebuild

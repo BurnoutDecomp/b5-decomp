@@ -30,6 +30,7 @@
 #include "types.hpp"
 
 struct AptCIH;
+class AptRenderingContext;
 struct AptDisplayListState;
 struct AptNativeHash;   // AddToDisplayList registers the placed node in the parent's property hash
 struct AptRenderItem;   // instantiateCharacter returns the placed node's writable render item
@@ -105,7 +106,7 @@ struct AptDisplayList
     // placed (defined, non-level, unclipped) node in this list into pAccumulator
     // under pTransform, by recursing into each node's AptCIH::GetBoundingRect.
     // Returns pAccumulator. Body in AptDisplayList.cpp.
-    struct AptRect* GetBoundingRect(int nMode, const struct AptMatrix* pTransform, struct AptRect* pAccumulator);
+    void GetBoundingRect(AptRenderingContext* pContext, const struct AptMatrix* pTransform, struct AptRect* pAccumulator) const;
 
     // ---- per-frame walks (bodies in AptDisplayList.cpp) --------------------
     // tick @0x82AD9BB8 -- advance every eligible placed node one frame: a node

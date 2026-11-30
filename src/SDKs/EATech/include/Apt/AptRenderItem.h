@@ -44,8 +44,6 @@ enum AptMaskRenderOperation ;   // values in CgsAptCallbackRender.h (Subtract=-1
 // The shared identity transforms returned when an item has no own matrix (DEFINED
 // in AptGlobals.cpp) and the global render-item teardown latch (DEFINED in
 // AptRenderItem.cpp, X360 byte_8324E56C).
-extern AptMatrix gIdentityMatrix;
-extern AptCXForm gIdentityCXForm;
 extern bool      gbRenderItemShuttingDown;
 
 struct AptRenderItem

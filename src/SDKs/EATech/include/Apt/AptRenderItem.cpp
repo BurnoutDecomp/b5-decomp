@@ -328,12 +328,12 @@ AptRenderItem::~AptRenderItem()
 // ---- transforms -----------------------------------------------------------
 const AptMatrix* AptRenderItem::GetPositionMatrixConst() const
 {
-    return mpPositionMatrix ? mpPositionMatrix : &gIdentityMatrix;
+    return mpPositionMatrix ? mpPositionMatrix : &gAptIdentityMatrix;
 }
 
 const AptCXForm* AptRenderItem::GetColorMatrixConst() const
 {
-    return mpColorMatrix ? mpColorMatrix : &gIdentityCXForm;
+    return mpColorMatrix ? mpColorMatrix : &gAptNullCXForm;
 }
 
 const AptMatrix* AptRenderItem::GetMaskPositionMatrixConst() const { return mpMaskPositionMatrix; }
@@ -363,7 +363,8 @@ AptCXForm* AptRenderItem::GetColorMatrixWritable()
 {
     if (mpColorMatrix)
         return mpColorMatrix;
-    mpColorMatrix = new AptCXForm(&gIdentityCXForm);   // X360 off_82F73388
+    // ARTIST 0x82AE52CC passes the shared transform to the SDK's pointer copy constructor.
+    mpColorMatrix = new AptCXForm(const_cast<AptCXForm*>(&gAptNullCXForm));
     return mpColorMatrix;
 }
 #if defined(_XBOX) && defined(_MSC_VER)
@@ -1029,10 +1030,6 @@ void AptRenderItem::SetIsMask(bool bIsMask, const AptMatrix* pMaskMatrix)
 // and no writer exists in the export set, so bit2 is clear for the whole run: the
 // opti fast path is DEAD on the shipped ARTIST build, and the standard push/append
 // path below IS the shipped behaviour (not a de-opt). Gate constant pinned below.
-// (Identity-singleton note: the item's null-matrix sentinels here are
-// gIdentityMatrix/gIdentityCXForm, distinct from the context's gAptIdentityMatrix/
-// gAptNullCXForm -- the concat still yields the correct result, just without the
-// pointer-identity short-circuit; the two singleton sets should be unified.)
 // ---------------------------------------------------------------------------
 
 // dword_82F73008 -- the Apt render opti-flags config word, pinned at its shipped
@@ -1057,7 +1054,7 @@ void PopMatrices(AptRenderingContext* pCtx, const AptRenderItem* /*pItem*/)
 // PushMatricesAbsolute (PS3 External @0x7F28B8) -- the absolute (world-space) push
 // variant. Like PushMatrices it pushes + appends the item's colour transform and
 // saves the current vertex matrix, but then RESETS the current vertex matrix to the
-// world-space identity (setVertexMatrix(&gIdentityMatrix)) and appends the item's
+// world-space identity (setVertexMatrix(&gAptIdentityMatrix)) and appends the item's
 // MASK position matrix (GetMaskPositionMatrixConst, console *(a2+4)) -- so the item
 // draws at an absolute screen transform independent of its parents' matrices. Used
 // by PushRenderDataAbsolute (sprite/button/etc.).
@@ -1071,7 +1068,7 @@ void PushMatricesAbsolute(AptRenderingContext* pCtx, const AptRenderItem* pItem)
     pCtx->pushColourTransform();
     pCtx->appendColourTransform(const_cast<AptCXForm*>(pItem->GetColorMatrixConst()));
     pCtx->pushVertexMatrix();
-    pCtx->setVertexMatrix(&gIdentityMatrix);
+    pCtx->setVertexMatrix(&gAptIdentityMatrix);
     pCtx->appendVertexMatrix(const_cast<AptMatrix*>(pItem->GetMaskPositionMatrixConst()));
 }
 

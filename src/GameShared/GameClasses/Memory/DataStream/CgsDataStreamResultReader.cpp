@@ -1,6 +1,6 @@
 #include "GameShared/GameClasses/Memory/DataStream/CgsDataStreamResultReader.h"
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\memory\\DataStream/CgsDataStreamResultReader.cpp"
-#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"  // CGS_ASSERT
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"  // CgsDev::StrStream (End's users-connected assert)
 
 #include <xtl.h>  // native lwsync
@@ -8,56 +8,42 @@
 
 namespace CgsMemory
 {
-    // X360 0x8286A0D0.
-    // Validates that both buffers are 128-byte aligned and 128-byte-multiple in
-    // size (and that the result stride is a 128-byte multiple), stores the buffer
-    // pointers/sizes, derives miMaxResults = resultBufferSize / resultSize, clears
-    // the packed status word and the read cursor/count, and leaves !mbStreaming.
+    // ARTIST 8286A120..12C and 8286A180..18C use signed 32-bit remainders for
+    // the result and data buffer pointer checks.
     void DataStreamResultReader::Construct(void* lpResultBuffer, s32 liResultBufferSize,
                                            s32 liResultSize, void* lpDataBuffer,
                                            s32 liDataBufferSize)
     {
-        // Asm order: result-buffer ptr (guarded by resultSize!=0), data-buffer ptr,
-        // result-buffer size, data-buffer size, result size. Each fires when the
-        // value is NOT 128-aligned / NOT a 128 multiple; assert condition is the
-        // negation (== 0).
         if (liResultSize != 0)
         {
-            CGS_ASSERT_AT((reinterpret_cast<uintptr_t>(lpResultBuffer) % 128) == 0,
+            CGS_ASSERT_STREAM_AT((reinterpret_cast<intptr_t>(lpResultBuffer) % 128) == 0,
                        "Result buffer MUST be on a 128 byte boundary\n", CGS_ARTIST_FILE, 46);
         }
-        CGS_ASSERT_AT((reinterpret_cast<uintptr_t>(lpDataBuffer) % 128) == 0,
+        CGS_ASSERT_STREAM_AT((reinterpret_cast<intptr_t>(lpDataBuffer) % 128) == 0,
                    "Data buffer MUST be on a 128 byte boundary\n", CGS_ARTIST_FILE, 47);
-        CGS_ASSERT_AT((liResultBufferSize % 128) == 0,
+        CGS_ASSERT_STREAM_AT((liResultBufferSize % 128) == 0,
                    "Result buffer MUST be a multiple of 128 bytes\n", CGS_ARTIST_FILE, 48);
-        CGS_ASSERT_AT((liDataBufferSize % 128) == 0,
+        CGS_ASSERT_STREAM_AT((liDataBufferSize % 128) == 0,
                    "Data buffer MUST be a multiple of 128 bytes\n", CGS_ARTIST_FILE, 49);
-        CGS_ASSERT_AT((liResultSize % 128) == 0,
+        CGS_ASSERT_STREAM_AT((liResultSize % 128) == 0,
                    "Result size MUST be a multiple of 128 bytes\n", CGS_ARTIST_FILE, 50);
 
-        mbStreaming = false;                    // *(this+32) = 0
-
+        mbStreaming = false;
         mEncodedStatus.SetValue(0);
 
-        miNextResult      = 0;                  // this[9]
-        miNumResultsAtEnd = 0;                  // this[10]
+        miNextResult = 0;
+        miNumResultsAtEnd = 0;
 
-        mpcResultBuffer    = static_cast<char*>(lpResultBuffer); // this[2]
-        miResultBufferSize = liResultBufferSize;                 // this[3]
-        miResultSize       = liResultSize;                       // this[4]
-        mpcDataBuffer      = static_cast<char*>(lpDataBuffer);   // this[6]
-        miDataBufferSize   = liDataBufferSize;                   // this[7]
-
-        if (liResultSize <= 0)
-        {
-            // Sentinel max when the stride is non-positive (avoids the divide).
-            // -1879048193 == 0x8FFFFFFF.
-            miMaxResults = -1879048193;                          // this[5]
-        }
+        mpcResultBuffer = static_cast<char*>(lpResultBuffer);
+        miResultBufferSize = liResultBufferSize;
+        miResultSize = liResultSize;
+        if (liResultSize > 0)
+            miMaxResults = liResultBufferSize / liResultSize;
         else
-        {
-            miMaxResults = liResultBufferSize / liResultSize;    // this[5]
-        }
+            miMaxResults = -1879048193;  // ARTIST 8286A394..0x8286A3A4: 0x8FFFFFFF.
+
+        mpcDataBuffer = static_cast<char*>(lpDataBuffer);
+        miDataBufferSize = liDataBufferSize;
     }
 
     // X360 0x828681D8.
@@ -102,24 +88,20 @@ namespace CgsMemory
     // reader's ReadResult pass observes the latched state.
     void DataStreamResultReader::End()
     {
-        CGS_ASSERT_AT(mbStreaming, "Not streaming\n", CGS_ARTIST_FILE, 137);
+        CGS_ASSERT_STREAM_AT(mbStreaming, "Not streaming\n", CGS_ARTIST_FILE, 137);
 
-        const u64 luStatus     = mEncodedStatus.GetValue();
-        const u32 luNumResults = static_cast<u32>(luStatus & KU_NUM_RESULTS_MASK);
-        const u32 luNumUsers   = static_cast<u32>((luStatus >> KU_NUM_USERS_BIT) & KU_NUM_USERS_MAX);
-        if (luNumUsers != 0)
-        {
-            char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStrStream(lacMessage, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStrStream << "Attempted to end stream while " << static_cast<s32>(luNumUsers) << " users connected\n";
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lacMessage,
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 143));
-            CgsDev::Assert::EndAssert();
-        }
+        const u64 luStatus = mEncodedStatus.GetValue();
+        u8 lucNumUsers;
+        u32 luNumResults;
+        u32 luDataBufferUsed;
+        DecodeStatus(luStatus, &lucNumUsers, &luNumResults, &luDataBufferUsed);
+        lucNumUsers &= KU_NUM_USERS_MAX;
+        CGS_ASSERT_STREAM_AT(lucNumUsers == 0,
+                             "Attempted to end stream while " << static_cast<s32>(lucNumUsers) << " users connected\n",
+                            CGS_ARTIST_FILE, 143);
 
-        miNumResultsAtEnd = static_cast<s32>(luNumResults);   // *(this+40)
-        mbStreaming       = false;                            // *(this+32) = 0
+        miNumResultsAtEnd = static_cast<s32>(luNumResults);
+        mbStreaming = false;
         __lwsync();
     }
 }

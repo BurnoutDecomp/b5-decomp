@@ -23,6 +23,10 @@ namespace rw
                     T*  mpTail;    // +0x04
                     u32 muCount;   // +0x08
 
+                    // DecFIGS list.h declares the empty-list constructor. ARTIST inlines
+                    // the three clear stores in Device 0x82BBE1A8 and Manager 0x82BBE434.
+                    ListSingle() : mpHead(0), mpTail(0), muCount(0) {}
+
                     // Link lpNode at the tail. The empty-list arm comes first (rwcore
                     // list_inlines.h; ARTIST Manager::RegisterDevice 0x82BBE388 falls
                     // through to `mpHead = lpNode`).
