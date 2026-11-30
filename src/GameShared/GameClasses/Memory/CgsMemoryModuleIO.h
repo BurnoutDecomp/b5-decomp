@@ -2,6 +2,7 @@
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "types.hpp"
+#include <cstring>
 
 #include "GameShared/GameClasses/Module/CgsIOBuffer.h"            // CgsModule::IOBuffer base + lock-state queries
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"  // CgsModule::Event, VariableEventQueue<BUFSIZE,ALIGN>
@@ -154,15 +155,34 @@ namespace MemoryIO
         {
             MemoryRequest::Construct(lpUser, liEventId, leType);
         }
-    private:
+    protected:
         char                   macBankName[32];
+    private:
         s32                    mnBankId;
         s32                    mnParentBankId;
+    protected:
         rw::ResourceDescriptor mDescriptor;
     };
 
     struct CreateResourceRequest : public DescriptorBankRequest
-    { void Construct(CgsModule::BaseEventReceiverQueue* u, s32 id) { DescriptorBankRequest::Construct(u, id, E_EVENT_TYPE_CREATE_RESOURCE); } };
+    {
+        CreateResourceRequest()
+        {
+            mDescriptor.m_baseResourceDescriptors[0] = rw::MemoryResourceDescriptor(0, 1);
+        }
+
+        void Construct(CgsModule::BaseEventReceiverQueue* lpUser, s32 liEventId)
+        {
+            DescriptorBankRequest::Construct(lpUser, liEventId, E_EVENT_TYPE_CREATE_RESOURCE);
+            std::memset(&mDescriptor, 0, sizeof(mDescriptor));
+        }
+
+        void SetBankName(const char* lpcName)
+        {
+            std::strncpy(macBankName, lpcName, sizeof(macBankName));
+            macBankName[sizeof(macBankName) - 1] = 0;
+        }
+    };
     struct CreateLinearAllocatorRequest : public DescriptorBankRequest
     { void Construct(CgsModule::BaseEventReceiverQueue* u, s32 id) { DescriptorBankRequest::Construct(u, id, E_EVENT_TYPE_CREATE_RW_LINEAR_ALLOCATOR); } };
     struct CreateGeneralAllocatorRequest : public DescriptorBankRequest

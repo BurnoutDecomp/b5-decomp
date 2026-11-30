@@ -3,6 +3,7 @@
 // Layout from the DecFIGS DWARF (CgsMaterialAssembly.h:54).
 
 #include "GameShared/GameClasses/Graphics/CgsMaterialAssembly.h"
+#include "SDKs/RenderEngineClub/MAIN/components/src/states/texturestate.h"
 #include "GameShared/GameClasses/Graphics/Dispatch/CgsTextureScopeTable.h"
 #include "GameShared/GameClasses/Graphics/Dispatch/CgsMaterialAnimation.h"
 #include <cstdlib>
@@ -10,20 +11,21 @@
 
 namespace CgsGraphics
 {
-    // ARTIST 827E6790 initializes TextureState::Parameters.mpTexture to null,
-    // then calls 82AD5078 for each non-null sampler state. That direct target
-    // is positively only blr; it leaves the local Parameters untouched. Keep
-    // the resulting null-query behavior without reading the state as a getter.
+    // ARTIST 0x827E6790 queries the shared texture-state parameter record.
     bool MaterialAssembly::UsesTexture(const renderengine::Texture* lpTexture) const
     {
+        renderengine::TextureState::Parameters lParameters;
         for (s8 liSamplerIndex = 0;
-             static_cast<s32>(liSamplerIndex) < static_cast<s32>(mi8NumInternalSamplers)
-                                                + static_cast<s32>(mi8NumExternalSamplers);
-             liSamplerIndex = static_cast<s8>(static_cast<u8>(liSamplerIndex) + 1u))
+             liSamplerIndex < mi8NumInternalSamplers + mi8NumExternalSamplers;
+             ++liSamplerIndex)
         {
-            const renderengine::TextureState* lpState = mpaSamplers.Get()[liSamplerIndex].state.Get();
-            if (lpState != 0 && lpTexture == 0)
-                return true;
+            const renderengine::TextureState* lpState = mpaSamplers.Get()[liSamplerIndex].state;
+            if (lpState != 0)
+            {
+                lpState->GetParameters(lParameters);
+                if (lParameters.mpTexture == lpTexture)
+                    return true;
+            }
         }
         return false;
     }

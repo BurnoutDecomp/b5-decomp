@@ -622,20 +622,18 @@ namespace CgsResource
                                                  PoolIO::OutputBuffer* lpPoolOutput)
     {
         mPendingCreateRequests.Push(lpRequest);
-        if (lpPoolOutput == 0)
-            FirePoolCreateAssert("lpOutputBuffer", 1183);
+        CGS_ASSERT_AT(lpPoolOutput != 0, "lpOutputBuffer", CGS_ARTIST_POOL_MODULE_FILE, 1183);
 
-        rw::ResourceDescriptor lDescriptor;
+        CgsMemory::MemoryIO::CreateResourceRequest lRequest;
+        rw::ResourceDescriptor lDescriptor(0, 1);
         GetRequiredResourceDescriptor(lpRequest, &lDescriptor);
-        // Value initialization preserves the original strncpy32 zero-padded bank-name tail.
-        CgsMemory::MemoryIO::CreateResourceRequest lRequest = CgsMemory::MemoryIO::CreateResourceRequest();
         lRequest.Construct(&mReceiverQueue, lpRequest->miPoolId);
-        lRequest.SetBankName(lpRequest->mpcName);
         lRequest.SetBankId(lpRequest->miBankId);
         lRequest.SetParentBankId(lpRequest->miParentBankId);
+        lRequest.SetBankName(lpRequest->mpcName);
         lRequest.SetDescriptor(&lDescriptor);
-        lpPoolOutput->GetPoolResourceRequestQueue()->AddEvent(
-            &lRequest, 10, static_cast<s32>(sizeof(lRequest)));
+        PoolIO::OutputBuffer::PoolOutputQueue* lpQueue = lpPoolOutput->GetPoolResourceRequestQueue();
+        lpQueue->AddEvent(&lRequest, 10, sizeof(lRequest));
     }
 
     // ARTIST 0x82905000. The original conversion has no bank-id store. The current

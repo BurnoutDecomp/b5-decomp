@@ -426,7 +426,7 @@ namespace CgsResource
     //   EMERGENCY(3): escalate to the emergency defrag pass (mEmergencyFragState.Begin) -> EMERGENCYFRAG.
     //   default:    assert "Intellifrag state returned invalid result code".
     // ----------------------------------------------------------------------------------------------
-    void PoolModule::UpdateIntelliFrag(void* /*lpOutputBuffer*/)
+    void PoolModule::UpdateIntelliFrag(PoolIO::OutputBuffer* /*lpOutputBuffer*/)
     {
         const u32 luResult = mIntelliFragState.Update();
         switch (luResult)
@@ -435,7 +435,7 @@ namespace CgsResource
             mProcessState = E_UPDATESTATE_ALLOCATING_LIST;   // X360 a1[26316] = 1
             break;
         case IntelliFragPoolModuleState::E_RESULT_ERROR:
-            CGS_FAIL("Error during intellifrag\n");   // :676
+            CGS_FAIL_STREAM_AT("Error during intellifrag\n", CGS_ARTIST_CGSPOOLMODULE_FILE, 676);
             break;
         case IntelliFragPoolModuleState::E_RESULT_PEND:
             break;
@@ -445,27 +445,27 @@ namespace CgsResource
             // instead of the scratch pool. The X360 fills an EmergencyFragParams from the intellifrag
             // working set + this module's defrag buffers + the embedded Relocator/RelocationParams.
             EmergencyFragParams lParams;
-            lParams.mpPool                      = mAllocateState.GetPool();
-            lParams.mpAllocListSet              = mAllocateState.GetAllocSet();
-            lParams.mpAddressedAllocRequests    = mpAddressedAllocRequests;
-            lParams.mpRelocateRequests          = mpRelocateRequests;
-            lParams.mpDistributionEntries       = mpDistributionEntries;
-            lParams.mpLinearHeapNodes           = mpLinearHeapNodes;
-            lParams.mpRelocateSources           = mpRelocateSources;
-            lParams.muMaxAddressedAllocRequests = KI_MAX_ALLOCATION_REQUESTS;   // 4096
-            lParams.muMaxRelocateRequests       = KU_MAX_POOL_ENTRIES;          // 36863
-            lParams.muMaxDistributionRequests   = KU_MAX_POOL_ENTRIES;          // 36863
-            lParams.muMaxLinearHeapNodes        = KU_MAX_LINEAR_HEAP_LENGTH;    // 0xFFFF
-            lParams.muMaxRelocateSources        = KU_MAX_POOL_ENTRIES;          // 36863
-            lParams.mpRelocator        = &mRelocator;
+            lParams.mpAddressedAllocRequests = mpAddressedAllocRequests;
+            lParams.mpAllocListSet = mAllocateState.GetAllocSet();
+            lParams.mpDistributionEntries = mpDistributionEntries;
+            lParams.mpLinearHeapNodes = mpLinearHeapNodes;
+            lParams.mpPool = mAllocateState.GetPool();
+            lParams.mpRelocator = &mRelocator;
+            lParams.mpRelocateRequests = mpRelocateRequests;
             lParams.mpRelocationParams = &mRelocationParams;
+            lParams.mpRelocateSources = mpRelocateSources;
+            lParams.muMaxAddressedAllocRequests = KI_MAX_ALLOCATION_REQUESTS;
+            lParams.muMaxDistributionRequests = KU_MAX_POOL_ENTRIES;
+            lParams.muMaxLinearHeapNodes = KU_MAX_LINEAR_HEAP_LENGTH;
+            lParams.muMaxRelocateRequests = KU_MAX_POOL_ENTRIES;
+            lParams.muMaxRelocateSources = KU_MAX_POOL_ENTRIES;
 
             mEmergencyFragState.Begin(&lParams);
             mProcessState = E_UPDATESTATE_EMERGENCYFRAG;   // X360 a1[26316] = 6
             break;
         }
         default:
-            CGS_FAIL_AT("Intellifrag state returned invalid result code\n", CGS_ARTIST_CGSPOOLMODULE_FILE, 714);   // :714
+            CGS_FAIL_STREAM_AT("Intellifrag state returned invalid result code\n", CGS_ARTIST_CGSPOOLMODULE_FILE, 714);
             break;
         }
     }

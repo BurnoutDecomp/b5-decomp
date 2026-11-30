@@ -277,11 +277,11 @@ void Registry::Dump()
     if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
         *CgsDev::Log::gpDebugPrint << "Dumping Registry (" << static_cast<void*>(this) << ")\n";
 
+    const Entity** lppFirstEntity = GetFirstEntity();
     bool lbFixedDown = false;
-    const Entity* const* lppEntity = GetFirstEntity();
     for (u32 luI = 0; luI < mu32EntityCapacity; ++luI)
     {
-        const Entity* lpEntity = lppEntity[luI];
+        const Entity* lpEntity = lppFirstEntity[luI];
         if (lpEntity == 0)
             continue;
 
@@ -294,9 +294,8 @@ void Registry::Dump()
 
         if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
         {
-            const Name lName     = lpEntity->mName;
-            const Name lTypeName = lpEntity->mTypeName;
-            *CgsDev::Log::gpDebugPrint << "  " << luI << ": Name " << lName << " Type " << lTypeName << "\n";
+            *CgsDev::Log::gpDebugPrint << "  " << luI << ": Name " << lpEntity->GetName()
+                                       << " Type " << lpEntity->GetTypeName() << "\n";
         }
     }
 
@@ -306,14 +305,14 @@ void Registry::Dump()
                                    << " entries\n";
     }
 
-    const size_t luDataStartOffset = static_cast<size_t>(
-        reinterpret_cast<const u8*>(GetDataStart()) - reinterpret_cast<const u8*>(this));
+    // In the fixed-down form, mpu8Data is relative to the header and slot table.
     if (lbFixedDown)
     {
         if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
         {
             *CgsDev::Log::gpDebugPrint
-                << "Used " << static_cast<u32>(reinterpret_cast<uintptr_t>(mpu8Data) - luDataStartOffset)
+                << "Used " << static_cast<u32>(reinterpret_cast<uintptr_t>(mpu8Data)
+                    - mu32EntityCapacity * sizeof(*GetFirstEntity()) - offsetof(Registry, mapEntity))
                 << " of " << static_cast<u32>(muDataSize)
                 << " bytes available space; Registry is fixed down\n";
         }

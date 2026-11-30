@@ -291,8 +291,7 @@ namespace CgsDev
 
     void DebugComponentPerfMonCpu::DebugCallbackDumpLogFile(void* lpUserData)
     {
-        char acLogFileName[] = "d:\\PM_Log";
-        static_cast<DebugComponentPerfMonCpu*>(lpUserData)->LogBufferDump(acLogFileName);
+        static_cast<DebugComponentPerfMonCpu*>(lpUserData)->LogBufferDump("d:\\PM_Log");
     }
 
     // ARTIST 0x82826CB0. One frame record is a u16 monitor count followed by one 10-bit
@@ -302,13 +301,14 @@ namespace CgsDev
         if (!mpLogBuffer)
             return;
 
-        const s32 liCount = PerfMonCpu::GetMonitorCount();
-        *mpau16LogBufferWritePtr++ = static_cast<u16>(liCount);
-        for (s32 liIndex = 0; liIndex < liCount; ++liIndex)
+        *mpau16LogBufferWritePtr = static_cast<u16>(PerfMonCpu::GetMonitorCount());
+        ++mpau16LogBufferWritePtr;
+        for (s32 liIndex = 0; liIndex < PerfMonCpu::GetMonitorCount(); ++liIndex)
         {
             PerfMonCpuMonitorData lData;
             PerfMonCpu::GetMonitorData(liIndex, &lData);
-            *mpau16LogBufferWritePtr++ = static_cast<u16>(lData.mfCurrentValue * 1024.0f);
+            *mpau16LogBufferWritePtr = static_cast<u16>(lData.mfCurrentValue * 1024.0f);
+            ++mpau16LogBufferWritePtr;
         }
 
         if (reinterpret_cast<u8*>(mpau16LogBufferWritePtr) >= static_cast<u8*>(mpLogBufferEnd))

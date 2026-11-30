@@ -14,13 +14,14 @@ namespace CgsDev
         // X360 0x8229FB20. The StrStreamBase char* sink writes directly with printf.
         void LogChannelOutput::Append(const char* lpcText)
         {
-            if (miChannel == -1)
+            const s32 liChannel = miChannel;
+            if (liChannel != -1)
             {
-                printf("%s", lpcText);
+                printf("CHANNEL %d: %s", liChannel, lpcText);
             }
             else
             {
-                printf("CHANNEL %d: %s", miChannel, lpcText);
+                printf("%s", lpcText);
             }
         }
     }

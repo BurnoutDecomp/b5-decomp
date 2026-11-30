@@ -1,6 +1,7 @@
 #pragma once
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "BrnCommonTypes.h"                                          // Vector3
 #include "GameShared/GameClasses/Geometric/Primitives/CgsSphere.h"  // CgsGeometric::Sphere
 
@@ -196,6 +197,15 @@ namespace CgsSceneManager
 
         // @ 0x828BA3B0 -- allocate the entity's pool record then splice it into the graph.
         void AddEntity(u16 lu16Id, u32 lxTypeFlags, Vector3 lPosition, float32_t lfRadius);
+
+        // DecFIGS CgsSpatialPartition.h:481. Inlined at 0x828BAF54 in the update queue.
+        void RemoveEntity(u16 lu16Index)
+        {
+            RemoveEntityFromGraph(lu16Index);
+            CGS_ASSERT_AT(lu16Index < KI_MAX_NUM_ENTITIES, "lu16Index < KI_MAX_NUM_ENTITIES",
+                          "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\"
+                          "SpatialPartitionModule/SpatialPartitions/CgsSpatialPartition.cpp", 147);
+        }
 
         // @ 0x828AA038 -- recover a link's pool index from its address.
         u16 CalcEntityIndex(const SpatialPartitionEntityLink& lrEntity) const;

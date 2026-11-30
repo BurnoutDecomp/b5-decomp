@@ -31,8 +31,10 @@ namespace CgsCollision
         //   li   r10,0xB; stb r10,0xFF(r3); muJobType = 11
         //   lfs  f0,flt_82001CC0(=0.0f); stfs f0,0xF4(r3) ; mfRadius = 0.0f
         //   li   r26,0; stw r26,0xF8(r3)  ; mpDebugStream = 0 (DWARF mpDebugStream)
-        CollisionJobDescription::Prepare(E_COLLISIONJOB_PRIMITIVE_LIST_WITH_TRIANGLE_LIST, lpResultsList,
-                                         0.0f, 0);
+        muJobType     = E_COLLISIONJOB_PRIMITIVE_LIST_WITH_TRIANGLE_LIST;
+        mfRadius      = 0.0f;
+        mpResultsList = lpResultsList;
+        mpDebugStream = 0;
 
         // Copy the pair list (3 dwords @0,4,8) and the triangle list (2 dwords @0xC,0x10
         // via `addi r11,r3,0xC`), then the flag (stb r7,0x14):
@@ -50,10 +52,8 @@ namespace CgsCollision
         CGS_ASSERT_AT(lbStreamAligned, "Data stream not aligned to 16 bytes", CGS_ARTIST_FILE, 85);
 
         // `v7 = (size + 15) & 0xFFF0; if ( v7 != 16 * (v7 >> 4) )` — round the pair-list
-        // byte size (lhz 4(r31)) up to a multiple of 16 and assert that result is itself
-        // a multiple of 16. (Tautological by construction; the X360 streamed the rounded
-        // size into the message — "Primitive list size is not a multiple of 16 (actual
-        // size is <n>)" — collapsed here to the static message.)
+        // byte size (lhz 4(r31)) up with GetDataSize, then preserve ARTIST's native
+        // multiple-of-16 check and its streamed size diagnostic.
         CGS_ASSERT_STREAM_AT(static_cast<s32>(lpPairList->GetDataSize()) % 16 == 0,
             "Primitive list size is not a multiple of 16 (actual size is "
             << static_cast<s32>(lpPairList->GetDataSize()) << ")", CGS_ARTIST_FILE, 86);

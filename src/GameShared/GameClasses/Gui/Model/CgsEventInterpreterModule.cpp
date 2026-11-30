@@ -149,42 +149,35 @@ bool EventInterpreterModule::Release()
 s32 EventInterpreterModule::FindObserverInEventObserverList(EventObserver* lpEventObserver,
                                                             ObjectEventObserver** lppFoundObserver)
 {
-    s32  liIndex = 0;
+    s32 liIndex = 0;
     bool lbFound = false;
     *lppFoundObserver = 0;
 
     const s32 liCount = mnNumberEventObservers;
     if (liCount > 0)
     {
-        ObjectEventObserver* lpSlot = &maEventObservers[0];
-        while (true)
+        ObjectEventObserver* lpSlot = maEventObservers;
+        do
         {
-            if (lpSlot->mpObserver == lpEventObserver)
+            EventObserver* lpObserver = lpSlot->mpObserver;
+            if (lpObserver == lpEventObserver)
             {
                 lbFound = true;
                 *lppFoundObserver = &maEventObservers[liIndex];
                 break;
             }
-            if (lpSlot->mpObserver == 0)
+            if (lpObserver == 0)
             {
-                CGS_FAIL_AT(
-                    "Should not reach a null value while searching the event observer list: ", CGS_ARTIST_FILE, 636);
+                CGS_FAIL_AT("Should not reach a null value while searching the event observer list: ",
+                            CGS_ARTIST_FILE, 636);
                 break;
             }
             ++liIndex;
             ++lpSlot;
-            if (liIndex >= liCount)
-            {
-                break;
-            }
-        }
+        } while (liIndex < liCount);
     }
 
-    if (!lbFound)
-    {
-        return -1;
-    }
-    return liIndex;
+    return lbFound ? liIndex : -1;
 }
 
 // ---------------------------------------------------------------------------------------
@@ -302,11 +295,11 @@ bool EventInterpreterModule::StopPriorityEventBlocking(EventObserver* lpEventObs
 // ---------------------------------------------------------------------------------------
 void EventInterpreterModule::PreUpdateObservers()
 {
-    const s32 liCount = mnNumberEventObservers;
-    for (s32 liIndex = 0; liIndex < liCount; ++liIndex)
+    for (s32 liIndex = 0; liIndex < mnNumberEventObservers; ++liIndex)
     {
         ObjectEventObserver& lrSlot = maEventObservers[liIndex];
-        CGS_ASSERT(lrSlot.mpObserver != 0, "Invalid Observer within an ObjectEventObserver");
+        CGS_ASSERT_STREAM_AT(lrSlot.mpObserver != 0, "Invalid Observer within an ObjectEventObserver",
+                             CGS_ARTIST_FILE, 302);
         lrSlot.mpObserver->PreWorldUpdate();
     }
 }
@@ -317,11 +310,11 @@ void EventInterpreterModule::PreUpdateObservers()
 // ---------------------------------------------------------------------------------------
 void EventInterpreterModule::UpdateObservers()
 {
-    const s32 liCount = mnNumberEventObservers;
-    for (s32 liIndex = 0; liIndex < liCount; ++liIndex)
+    for (s32 liIndex = 0; liIndex < mnNumberEventObservers; ++liIndex)
     {
         ObjectEventObserver& lrSlot = maEventObservers[liIndex];
-        CGS_ASSERT(lrSlot.mpObserver != 0, "Invalid Observer within an ObjectEventObserver");
+        CGS_ASSERT_STREAM_AT(lrSlot.mpObserver != 0, "Invalid Observer within an ObjectEventObserver",
+                             CGS_ARTIST_FILE, 276);
         lrSlot.mpObserver->Update();
     }
 }
@@ -768,7 +761,8 @@ void EventInterpreterModule::Update(InputBuffer* lpInput, OutputBuffer* lpOutput
 {
     lpInput->LockForRead();
     lpOutput->LockForWrite();
-    lpInput->GetEventQueue()->Append(mInternalEventQueue);
+    GuiEventInputQueue* lpInputQueue = lpInput->GetEventQueue();
+    lpInputQueue->Append(mInternalEventQueue);
     mInternalEventQueue.Clear();
     ProcessInEvents(lpInput->GetEventQueue());
     lpInput->UnlockForRead();
@@ -781,23 +775,35 @@ void EventInterpreterModule::Update(InputBuffer* lpInput, OutputBuffer* lpOutput
 s32 EventInterpreterModule::FindPriorityObserverInEventObserverList(
     EventObserver* lpEventObserver, PriorityObjectEventObserver** lppFoundObserver)
 {
+    s32 liIndex = 0;
+    bool lbFound = false;
     *lppFoundObserver = 0;
-    for (s32 liIndex = 0; liIndex < mnNumberPriorityEventObservers; ++liIndex)
+
+    const s32 liCount = mnNumberPriorityEventObservers;
+    if (liCount > 0)
     {
-        PriorityObjectEventObserver* lpSlot = &maPriorityEventObservers[liIndex];
-        if (lpSlot->mpObserver == lpEventObserver)
+        PriorityObjectEventObserver* lpSlot = maPriorityEventObservers;
+        do
         {
-            *lppFoundObserver = lpSlot;
-            return liIndex;
-        }
-        if (lpSlot->mpObserver == 0)
-        {
-            CGS_FAIL(
-                "Should not reach a null value while searching the event observer list: ");
-            break;
-        }
+            EventObserver* lpObserver = lpSlot->mpObserver;
+            if (lpObserver == lpEventObserver)
+            {
+                lbFound = true;
+                *lppFoundObserver = &maPriorityEventObservers[liIndex];
+                break;
+            }
+            if (lpObserver == 0)
+            {
+                CGS_FAIL_AT("Should not reach a null value while searching the event observer list: ",
+                            CGS_ARTIST_FILE, 677);
+                break;
+            }
+            ++liIndex;
+            ++lpSlot;
+        } while (liIndex < liCount);
     }
-    return -1;
+
+    return lbFound ? liIndex : -1;
 }
 
 // ARTIST82858128 export hole. An absent priority slot returns false; a present
@@ -805,7 +811,7 @@ s32 EventInterpreterModule::FindPriorityObserverInEventObserverList(
 bool EventInterpreterModule::UnregisterPriorityEvent(EventObserver* lpEventObserver,
     s32 liEventType)
 {
-    CGS_ASSERT(lpEventObserver != 0, "lpEventObserver != NULL");
+    CGS_ASSERT_AT(lpEventObserver != 0, "lpEventObserver != NULL", CGS_ARTIST_FILE, 552);
     PriorityObjectEventObserver* lpPriorityObserver = 0;
     FindPriorityObserverInEventObserverList(lpEventObserver, &lpPriorityObserver);
     if (lpPriorityObserver == 0)

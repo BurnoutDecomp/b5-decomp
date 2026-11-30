@@ -65,4 +65,9 @@ namespace renderengine
         lpState->mpRaster = lrParams.mpTexture;
         return lpState;
     }
+    // The X360 accessor is folded into the single-return body at 0x82AD5078.
+    void TextureState::GetParameters(Parameters&) const
+    {
+    }
+
 }

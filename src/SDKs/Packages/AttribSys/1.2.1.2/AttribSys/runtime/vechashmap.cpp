@@ -19,28 +19,14 @@
 
 namespace Attrib
 {
-    // ---- statics ------------------------------------------------------------
-    // The per-TU freed-byte census the inlined TablePolicy::Free bumps on release
-    // (X360 dword_83011BA4). Zero-initialised at load; defined here exactly once.
-    u32 gTablePolicyFreedBytes = 0;
-
-    // @ 0x82802848 -- Attrib::Class::TablePolicy::Free: release a hash-map bucket array
-    // back to the AttribSys package allocator. Asserts the AttribSys memory manager has been
-    // Prepare'd (sbHasLinearAllocator, CgsAttribSysMemoryManager.h:211 -- provided by
-    // GetAttribSysAllocator()), then runs the committed AttribSysPackageAllocator::Free(void*,
-    // size_t) (which asserts mbHasAllocator and frees the block straight through the adopted
-    // heap via HeapMalloc::Free(block); the size arg is ignored by the heap), and bumps the
-    // file's freed-byte census gTablePolicyFreedBytes (== X360 dword_83011BA4) by the block
-    // size. The single census static is shared with the committed CopyFromOldTable free path,
-    // so no separate miFreeTotal counter is introduced.
-    void* TableFreeFunc(void* lpBlock, size_t liSize)
+    __forceinline void* Class::TablePolicy::Alloc(size_t lnBytes)
     {
-        CgsAttribSys::AttribSysPackageAllocator* lpAllocator =
-            CgsAttribSys::AttribSysMemoryManager::GetAttribSysAllocator();
-        lpAllocator->Free(lpBlock, liSize);
+        return CgsAttribSys::AttribSysMemoryManager::GetAttribSysAllocator()->Malloc(lnBytes, 0);
+    }
 
-        gTablePolicyFreedBytes += static_cast<u32>(liSize);
-        return lpBlock;
+    inline void Class::TablePolicy::Free(void* lpBlock, size_t lnBytes)
+    {
+        CgsAttribSys::AttribSysMemoryManager::GetAttribSysAllocator()->FreeSized(lpBlock, lnBytes);
     }
 
     // @ 0x8280C510 -- Attrib::Collection scalar deleting destructor (MSVC's ??_G thunk,
@@ -425,13 +411,8 @@ void VecHashMap_Attrib_Class_TablePolicy_0_16::CopyFromOldTable(Node* lpOldTable
             while (luRemaining != 0);
         }
 
-        // Release the old bucket array.
         if (lbFree)
-        {
-            CgsAttribSys::AttribSysPackageAllocator* lpAllocator =
-                CgsAttribSys::AttribSysMemoryManager::GetAttribSysAllocator();
-            lpAllocator->Free(lpOldTable, luOldSize * sizeof(Node));
-        }
+            Attrib::Class::TablePolicy::Free(lpOldTable, luOldSize * sizeof(Node));
     }
 }
 
@@ -447,13 +428,13 @@ void VecHashMap_Attrib_Class_TablePolicy_0_16::RebuildTable(unsigned int luNewCo
     {
         if (muFixedAlloc == 0 && muNumEntries == 0 && mpTable != NULL)
         {
-            Attrib::TableFreeFunc(mpTable, muTableSize * sizeof(Node));
+            Attrib::Class::TablePolicy::Free(mpTable, muTableSize * sizeof(Node));
             mpTable = NULL;
         }
         return;
     }
 
-    u16 luSize = static_cast<u16>(luNewCount - 1);
+    u32 luSize = luNewCount - 1;
     do
     {
         ++luSize;
@@ -461,18 +442,9 @@ void VecHashMap_Attrib_Class_TablePolicy_0_16::RebuildTable(unsigned int luNewCo
         muNumEntries     = 0;
         muWorstCollision = 0;
         Node* lpOldTable = mpTable;
-        muTableSize      = luSize;
+        muTableSize      = static_cast<u16>(luSize);
 
-        CgsAttribSys::AttribSysPackageAllocator* lpAllocator =
-            CgsAttribSys::AttribSysMemoryManager::GetAttribSysAllocator();
-        // TablePolicy::Alloc byte size: the X360 emits ((u16)luSize << 4) -- with the
-        // 16-byte X360 node the & 0xFFFF0 clamp never changes the value. The x64 node
-        // widens to sizeof(Node) == 24, so the byte size is the plain product; keeping
-        // the X360 low-nibble mask here TRUNCATED odd-count tables by 8 bytes and the
-        // invalidation pass then stomped the next heap block's header (the schema-
-        // registration boot hang, 2026-07-27).
-        mpTable = static_cast<Node*>(
-            lpAllocator->Malloc(luSize * sizeof(Node), 0));
+        mpTable = static_cast<Node*>(Attrib::Class::TablePolicy::Alloc(muTableSize * sizeof(Node)));
 
         CopyFromOldTable(lpOldTable, luOldSize, true);
     }
@@ -721,36 +693,25 @@ void CollectionHashMap::RebuildTable(u32 luNewSize)
         // Release path: only free when the table is neither fixed nor holding entries.
         if (mFixedAlloc == 0 && mNumEntries == 0 && mTable != NULL)
         {
-            TableFreeFunc(mTable, sizeof(Node) * mTableSize);
+            Class::TablePolicy::Free(mTable, sizeof(Node) * mTableSize);
             mTable = NULL;
         }
         return;
     }
 
-    u16 luSize = static_cast<u16>(luNewSize);
+    u32 luSize = luNewSize - 1;
     do
     {
-        const u16   luOldSize  = mTableSize;
-        Node* const lpOldTable = mTable;
-
-        mNumEntries     = 0;
+        ++luSize;
+        const unsigned int luOldSize = mTableSize;
+        mNumEntries = 0;
         mWorstCollision = 0;
-        mTableSize      = luSize;
+        Node* const lpOldTable = mTable;
+        mTableSize = static_cast<u16>(luSize);
 
-        // TablePolicy::Alloc: the X360 emits ((u16)luSize << 4) & 0xFFFF0 -- the literal
-        // 16-byte node stride (the mask never changes the value there). The x64 node
-        // widens to sizeof(Node), so the byte size is the plain product (the low-nibble
-        // mask would truncate odd-count tables and overrun the heap block -- the same
-        // defect that hung the schema-registration boot in the class-map twin above).
-        CGS_ASSERT(CgsAttribSys::AttribSysMemoryManager::HasMemoryBuffer(), "sbHasLinearAllocator");
-        CgsAttribSys::AttribSysPackageAllocator* lpAllocator =
-            CgsAttribSys::AttribSysMemoryManager::GetAttribSysAllocator();
-        const size_t lnBytes = sizeof(Node) * luSize;
-        mTable = static_cast<Node*>(lpAllocator->Malloc(lnBytes, 0));
+        mTable = static_cast<Node*>(Class::TablePolicy::Alloc(mTableSize * sizeof(Node)));
 
         CopyFromOldTable(lpOldTable, luOldSize, true);
-
-        ++luSize;
     }
     while (mWorstCollision > KU_WORST_COLLISION_LIMIT);
 }
@@ -795,18 +756,7 @@ void CollectionHashMap::CopyFromOldTable(Node* lpOldTable, u32 luOldSize, bool l
         }
 
         if (lbFreeOld)
-        {
-            // Inlined TablePolicy::Free: hand the old array back to the AttribSys package
-            // allocator's heap (X360 reads sAttribSysAllocator.mpHeapAllocator directly and
-            // calls CgsMemory::HeapMalloc::Free(heap, oldTable); the sbHasLinearAllocator /
-            // mbHasAllocator asserts are the same GetAttribSysAllocator() guards), then bump
-            // the freed-byte census.
-            CGS_ASSERT(CgsAttribSys::AttribSysMemoryManager::HasMemoryBuffer(), "sbHasLinearAllocator");
-            CgsAttribSys::AttribSysPackageAllocator* lpAllocator =
-                CgsAttribSys::AttribSysMemoryManager::GetAttribSysAllocator();
-            lpAllocator->Free(lpOldTable, sizeof(Node) * luOldSize);
-            gTablePolicyFreedBytes += static_cast<u32>(sizeof(Node)) * luOldSize;
-        }
+            Class::TablePolicy::Free(lpOldTable, luOldSize * sizeof(Node));
     }
 }
 
@@ -838,7 +788,7 @@ void CollectionHashMap::Clear()
     if (mFixedAlloc == 0)
     {
         if (mTable != NULL)
-            TableFreeFunc(mTable, sizeof(Node) * mTableSize);
+            Class::TablePolicy::Free(mTable, sizeof(Node) * mTableSize);
         mTable     = NULL;
         mTableSize = 0;
     }

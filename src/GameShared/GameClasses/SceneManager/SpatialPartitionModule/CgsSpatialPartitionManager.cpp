@@ -192,26 +192,27 @@ bool SpatialPartitionManager::Release()
 //   1 RemoveEntity         -> RemoveEntityFromGraph (vtable), then bounds-assert the id
 //   2 SetEntityPosition    -> SetEntityPosition (vtable)
 //   3 SetEntityRadius      -> SetEntityRadius (vtable)
-// The record payloads are read by their X360 byte offsets. Each record's leading 16-byte
-// lane is a Vector3 (position); the trailing scalars are id/flags/radius.
+// The typed event layouts provide the position lane, entity index, flags, and radius.
 // ===========================================================================
 void SpatialPartitionManager::ProcessUpdateQueue(const SpatialPartitionIO::InputBuffer_Update* lpInputBuffer)
 {
     CGS_ASSERT_AT(lpInputBuffer != NULL, "lpInputBuffer != NULL", CGS_ARTIST_CGSSPATIALPARTITIONMANAGER_FILE, 285);
 
     SpatialPartition* lpPartition = mpSpatialPartition;
-    if (lpPartition == NULL)
-    {
-        return;
-    }
-
-    const CgsModule::Event* lpEvent = NULL;
+    const CgsModule::Event* lpEvent;
     s32 liSize = 0;
     s32 liId = lpInputBuffer->GetSpatialPartitionUpdateQueue()->GetFirstEvent(&lpEvent, &liSize);
     while (liId >= 0)
     {
         switch (liId)
         {
+            case SpatialPartitionIO::E_SPATIAL_PARTITION_UPDATE_SET_ENTITY_POSITION:
+            {
+                const SpatialPartitionIO::InEventSetEntityPosition& lrEvent =
+                    *static_cast<const SpatialPartitionIO::InEventSetEntityPosition*>(lpEvent);
+                lpPartition->SetEntityPosition(lrEvent.mu16EntityId, lrEvent.mPosition);
+                break;
+            }
             case SpatialPartitionIO::E_SPATIAL_PARTITION_UPDATE_ADD_ENTITY:
             {
                 const SpatialPartitionIO::InEventAddEntity& lrEvent =
@@ -224,16 +225,7 @@ void SpatialPartitionManager::ProcessUpdateQueue(const SpatialPartitionIO::Input
             {
                 const SpatialPartitionIO::InEventRemoveEntity& lrEvent =
                     *static_cast<const SpatialPartitionIO::InEventRemoveEntity*>(lpEvent);
-                lpPartition->RemoveEntityFromGraph(lrEvent.mu16EntityId);
-                CGS_ASSERT(lrEvent.mu16EntityId < SpatialPartition::KI_MAX_NUM_ENTITIES,
-                           "lu16Index < KI_MAX_NUM_ENTITIES");
-                break;
-            }
-            case SpatialPartitionIO::E_SPATIAL_PARTITION_UPDATE_SET_ENTITY_POSITION:
-            {
-                const SpatialPartitionIO::InEventSetEntityPosition& lrEvent =
-                    *static_cast<const SpatialPartitionIO::InEventSetEntityPosition*>(lpEvent);
-                lpPartition->SetEntityPosition(lrEvent.mu16EntityId, lrEvent.mPosition);
+                lpPartition->RemoveEntity(lrEvent.mu16EntityId);
                 break;
             }
             case SpatialPartitionIO::E_SPATIAL_PARTITION_UPDATE_SET_ENTITY_RADIUS:
@@ -258,22 +250,17 @@ void SpatialPartitionManager::ProcessUpdateQueue(const SpatialPartitionIO::Input
 //   IOBuffer::LockForRead(lpInputBuffer);
 //   ProcessUpdateQueue(lpInputBuffer);
 //   mpSpatialPartition->Update();          // vtable slot 10 (asm `(**(a1+16) + 40)`)
-//   IOBuffer::UnlockForRead(lpInputBuffer);
+//   IOBuffer::UnlockForRead(lpInputBuffer).
+//
+// SceneManagerModule passes the same input buffer it has just write-locked and unlocked.
+// The staged scene Prepare provides the live partition before the caller can update it.
 // ===========================================================================
 void SpatialPartitionManager::UpdateScene(SpatialPartitionIO::InputBuffer_Update* lpInputBuffer)
 {
     CGS_ASSERT_AT(lpInputBuffer != NULL, "lpInputBuffer != NULL", CGS_ARTIST_CGSSPATIALPARTITIONMANAGER_FILE, 256);
-    if (lpInputBuffer == NULL)
-    {
-        return;
-    }
-
     lpInputBuffer->LockForRead();
     ProcessUpdateQueue(lpInputBuffer);
-    if (mpSpatialPartition != NULL)
-    {
-        mpSpatialPartition->Update();
-    }
+    mpSpatialPartition->Update();
     lpInputBuffer->UnlockForRead();
 }
 }

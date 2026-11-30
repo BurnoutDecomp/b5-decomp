@@ -38,6 +38,7 @@ struct Entity
     // the Name BY VALUE (`Name GetName() const`): DumpToTty 0x826A2FE0 copies it into a stack
     // temporary and streams that through operator<<(StrStreamBase&, const Name&).
     Name GetName() const { return mName; }
+    Name GetTypeName() const { return mTypeName; }
 
     // CgsDataStructures.h:178/187/198 (DWARF). The serialization member-pointer
     // fixup helpers, static templates on Entity. A serialized entity stores every

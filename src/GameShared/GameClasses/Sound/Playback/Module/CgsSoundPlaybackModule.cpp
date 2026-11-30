@@ -350,7 +350,7 @@ bool Module::Release()
         // fall through
     case 2:
         // The AEMS handle releases through the sample-player factory interface.
-        mhRwacFactory    = Handle<Factory>();
+        mhRwacFactory    = Handle<GenericRwacFactory>();
         mhAemsFactory    = Handle<AemsFactory>();
         mhSplicerFactory = Handle<Factory>();
         meReleaseStage++;
@@ -430,19 +430,9 @@ Environment& Module::GetEnvironment()
 // ---------------------------------------------------------------------------
 void Module::DumpRegistries()
 {
-    Environment* lpEnvironment = mhEnvironment.GetObject();
-    CGS_ASSERT(lpEnvironment, "mpObject");
-    Registry* lpRegistry = lpEnvironment->GetRegistry();
-    CGS_ASSERT(lpRegistry, "mpRegistry");
-    lpRegistry->Dump();
-
-    Factory* lpRwacFactory = mhRwacFactory.GetObject();
-    CGS_ASSERT(lpRwacFactory, "mpObject");
-    GetRwacFactoryRegistry(lpRwacFactory)->Dump();
-
-    AemsFactory* lpAemsFactory = mhAemsFactory.GetObject();
-    CGS_ASSERT(lpAemsFactory, "mpObject");
-    lpAemsFactory->GetRegistry().Dump();
+    GetEnvironment().GetRegistry().Dump();
+    mhRwacFactory->GetRegistry().Dump();
+    mhAemsFactory->GetRegistry().Dump();
 }
 
 // ---------------------------------------------------------------------------
@@ -512,7 +502,7 @@ void Module::AddRegistry(Registry& arRegistry, u32 au32RegistryId)
     {
     case 1:
     {
-        Registry* lpRegistry = GetEnvironment().GetRegistry();
+        Registry* lpRegistry = &GetEnvironment().GetRegistry();
         CGS_ASSERT(lpRegistry != 0, "mpRegistry");
         *lpRegistry += arRegistry;
         break;
@@ -603,7 +593,7 @@ Handle<Voice> Module::CreateVoice(u32 lu32Ident, u32 lu32FactoryName, u32 lu32Vo
     {
         Name lVoiceSpecName(lu32VoiceSpecName);
         const VoiceSpec* lpVoiceSpec =
-            GetEnvironment().GetRegistry()->GetEntity<VoiceSpec>(lVoiceSpecName);
+            GetEnvironment().GetRegistry().GetEntity<VoiceSpec>(lVoiceSpecName);
         if (lpVoiceSpec)
         {
             Handle<Voice> lhVoice;
@@ -648,7 +638,7 @@ Handle<Content> Module::CreateContent(u32 lu32Ident, u32 lu32ContentClassName,
     {
         Name lContentSpecName(lu32ContentSpecName);
         const ContentSpec* lpContentSpec =
-            GetEnvironment().GetRegistry()->GetEntity<ContentSpec>(lContentSpecName);
+            GetEnvironment().GetRegistry().GetEntity<ContentSpec>(lContentSpecName);
         if (lpContentSpec)
         {
             Handle<Content> lhContent;

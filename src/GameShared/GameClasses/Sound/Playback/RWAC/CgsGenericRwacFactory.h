@@ -113,9 +113,12 @@ public:
     GenericRwacFactory(Environment& arEnvironment, const GenericRwacFactorySpec& akrSpec);
     virtual ~GenericRwacFactory();
 
-    // The nested registry (console +0x401C), by name -- the GetRwacFactoryRegistry
-    // accessor (CgsSoundPlaybackModule.h:99) reads it off the generic Factory*.
-    Registry* GetRegistry() { return mpRegistry; }
+    Registry& GetRegistry()
+    {
+        CGS_ASSERT_AT(mpRegistry, "mpRegistry",
+                      "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/Rwac/CgsGenericRwacFactory.h", 926);
+        return *mpRegistry;
+    }
     rw::audio::core::System* GetSystem() const { return mpSystem; }
     RwacCommandQueue& GetCommandQueue() { return mCommandQueue; }
 

@@ -2,6 +2,8 @@
 
 #include "GameShared/GameClasses/System/Resource/PoolModuleStates/CgsIntelliFragPoolModuleState.h"
 #include "GameShared/GameClasses/System/Resource/CgsResourcePool.h"  // Pool::BeginDefragmentation / GetHeapAlignment, AllocListSet
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
+#include "GameShared/GameClasses/Development/MessageSystem/CgsMessage.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"                   // CGS_ASSERT
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"           // gpDebugPrint / gxMessageFilterFlags
 #define CGS_ARTIST_CGSINTELLIFRAGPOOLMODULESTATE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\resource\\PoolModuleStates/CgsIntelliFragPoolModuleState.cpp"
@@ -146,48 +148,44 @@ namespace CgsResource
     {
         switch (meState)
         {
-        case E_STATE_IDLE:
-            return E_RESULT_SUCCESS;
+        default:
+            CGS_FAIL_STREAM_AT("Defrag state is invalid\n", CGS_ARTIST_CGSINTELLIFRAGPOOLMODULESTATE_FILE, 152);
+            return E_RESULT_ERROR;
 
-        case E_STATE_START_DEFRAGMENTING:               // meState == 1
-            if (GetPool()->GetNumEntriesInPurgatory() != 0)
-            {
-                return E_RESULT_PEND;
-            }
-            // Pool has finished its current relocation batch: find the first memtype whose batch-alloc
-            // still needs defragmenting.
-            for (s32 liMemType = 0; liMemType < 3; ++liMemType)
-            {
-                if (GetAllocationResult(liMemType) == E_BATCHALLOCRESULT_FAIL_NEED_DEFRAG)  // ==1
-                {
-                    meState = E_STATE_DEFRAGMENTING_HEAP;
-                    if (BeginDefragment(liMemType))
-                    {
-                        return E_RESULT_PEND;
-                    }
-                    meState = E_STATE_IDLE;
-                    if (CgsDev::Message::gxMessageFilterFlags & 1)
-                    {
-                        *CgsDev::Log::gpDebugPrint << "Intellifrag moving too much data - returning emergency\n";
-                    }
-                    return E_RESULT_EMERGENCY;
-                }
-            }
-            meState = E_STATE_IDLE;
-            return E_RESULT_SUCCESS;
-
-        case E_STATE_DEFRAGMENTING_HEAP:                // meState == 2
-            if (!GetPool()->IsDefragmenting())    // ARTIST 828FF89C: frame counter == -1
+        case E_STATE_DEFRAGMENTING_HEAP:
+            if (!GetPool()->IsDefragmenting())
             {
                 meState = E_STATE_START_DEFRAGMENTING;
                 DoFinalAllocations();
             }
             return E_RESULT_PEND;
 
-        default:
-            // meState >= 3 -- an impossible step value.
-            CGS_FAIL("Defrag state is invalid\n");
-            return E_RESULT_ERROR;
+        case E_STATE_START_DEFRAGMENTING:
+            if (GetPool()->GetNumEntriesInPurgatory() != 0)
+                return E_RESULT_PEND;
+
+            for (s32 liHeap = 0; liHeap < static_cast<s32>(BasePool::KI_NUM_TYPES); ++liHeap)
+            {
+                for (s32 liIndex = 0; liIndex < 2; ++liIndex)
+                {
+                    if (GetAllocationResult(liHeap) == E_BATCHALLOCRESULT_FAIL_NEED_DEFRAG)
+                    {
+                        meState = E_STATE_DEFRAGMENTING_HEAP;
+                        if (BeginDefragment(liHeap))
+                            return E_RESULT_PEND;
+
+                        meState = E_STATE_IDLE;
+                        if (CgsDev::Message::gxMessageFilterFlags & CgsDev::Message::KX_FILTER_GLOBAL)
+                            *CgsDev::Log::gpDebugPrint << "Intellifrag moving too much data - returning emergency\n";
+                        return E_RESULT_EMERGENCY;
+                    }
+                }
+            }
+            meState = E_STATE_IDLE;
+            // Fall through.
+
+        case E_STATE_IDLE:
+            return E_RESULT_SUCCESS;
         }
     }
 }

@@ -10,6 +10,7 @@
 #include "GameShared/GameClasses/Sound/Playback/CgsEnvironment.h"  // the REAL Environment (+ Registry/Voice/Content via its includes)
 #include "GameShared/GameClasses/Sound/Playback/CgsFactory.h"      // the REAL Factory (CreateVoice<T>/CreateContent)
 #include "GameShared/GameClasses/Sound/Playback/CgsSubmixVoice.h"  // SubmixVoice (ConnectVoice's real Connect target)
+#include "GameShared/GameClasses/Sound/Playback/RWAC/CgsGenericRwacFactory.h"
 #include "GameShared/GameClasses/Sound/Playback/AEMS/CgsAemsFactory.h"       // Module::AemsFactoryHandle (DWARF typedef CgsAemsFactory.h:399)
 #include "GameShared/GameClasses/Sound/Playback/Splicer/CgsSplicerFactory.h" // SplicerFactory::GenericRwacFactoryHandle / Module::SplicerFactoryHandle (CgsSplicerFactory.h:139)
 #include "GameShared/GameClasses/Module/CgsModuleSingleBuffered.h" // the REAL ModuleSingleBuffered base (phase B1)
@@ -93,7 +94,6 @@ namespace Playback
 {
 
 class AemsFactory;
-Registry* GetRwacFactoryRegistry(Factory* lpRwacFactory);  // X360 +0x401C
 
 // CgsCommon.h. K_INIT_SND9_SUBMIX_IDENT -- the reserved slot name that flags the
 // init-submix path in Module::C. The asm compares the requested slot name against
@@ -419,7 +419,7 @@ private:
     Io::InputBuffer*     mpInputBuffer;     // X360 +0x2250 (DWARF h:359)
     Io::OutputBuffer*    mpOutputBuffer;    // X360 +0x2254 (DWARF h:360)
     Handle<Environment>  mhEnvironment;     // X360 +0x2258 (DWARF h:362)
-    Handle<Factory>      mhRwacFactory;     // X360 +0x225C (DWARF h:367, Handle<GenericRwacFactory>)
+    Handle<GenericRwacFactory> mhRwacFactory; // X360 +0x225C (DWARF h:367)
     Handle<AemsFactory>  mhAemsFactory;     // X360 +0x2260 (IAems primary pointer)
     Handle<Factory>      mhSplicerFactory;  // X360 +0x2264 (DWARF h:374, Handle<SplicerFactory>)
     EA::Thread::Mutex    mStreamMutex;      // X360 +0x2268 (DWARF h:379)

@@ -177,7 +177,7 @@ namespace physics
         // The body's LOCAL inverse-inertia diagonal -- the console reaches it through the
         // Inertia block whose pointer is packed in the mUp.w lane (`lwz +0x5C`). Now a plain
         // member read; ExternalPhysicsBody::ReadPropertiesFromRenderware's one caller works.
-        const rw::math::vpu::Vector3& GetLocalInvInertiaDiagonal() const
+        rw::math::vpu::Vector3 GetLocalInvInertiaDiagonal() const
         { return mInertia->GetInverseInertia(); }
 
         // DWARF rigidbody.h:137 / :185. ⭐ ADDITIVE GROW 2026-08-06 (the game-side spy wave):

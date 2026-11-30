@@ -24,6 +24,8 @@ namespace renderengine
         static rw::ResourceDescriptor GetResourceDescriptor(const Parameters& lrParams);
         static TextureState* Initialize(const rw::Resource& lrResource, const Parameters& lrParams);
 
+        void GetParameters(Parameters& lrParameters) const;
+
         Texture* mpRaster;
     };
 

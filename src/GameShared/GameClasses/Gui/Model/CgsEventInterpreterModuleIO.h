@@ -32,7 +32,7 @@ namespace EventInterpreterModuleIO
         // X360 0x8285B720: write-lock (bit 3); bulk-appends a source GUI event queue into
         // mGuiEvents (VariableEventQueue<32768,16>::Append<32768,16>). Returns the Append
         // result (int/bool). Bodied in CgsEventInterpreterModuleIO.cpp.
-        int AddGuiEvents(const GuiEventInputQueue& lrEventQueue);
+        void AddGuiEvents(const GuiEventInputQueue& lrEventQueue);
 
         void AddGuiEvent(const CgsModule::Event* lpEvent, s32 liEventId, s32 liEventSize);
 

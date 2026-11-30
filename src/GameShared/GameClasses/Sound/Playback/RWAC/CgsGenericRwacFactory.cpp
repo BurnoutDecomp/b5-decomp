@@ -725,13 +725,6 @@ bool GenericRwacFactory::DoCreateContent(const ContentSpec& lContentSpec,
     return lhContentOut;
 }
 
-// The per-factory registry accessor (CgsSoundPlaybackModule.h:99 -- the console
-// reads GenericRwacFactory+0x401C).
-Registry* GetRwacFactoryRegistry(Factory* lpRwacFactory)
-{
-    return static_cast<GenericRwacFactory*>(lpRwacFactory)->GetRegistry();
-}
-
 const Name GenericRwacFactory::SK_NAME("~GenericRwacFactory::SK_NAME~");
 
 } // namespace Playback

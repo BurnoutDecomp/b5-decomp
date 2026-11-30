@@ -68,16 +68,6 @@ namespace Attrib
         return luCapacity;
     }
 
-    // TablePolicy::Free -- releases a bucket array previously handed out by the policy's
-    // Allocate. IDA names the free-standing thunk Attrib::TableFreeFunc; body lives in its
-    // own TU (routes through the AttribSys package allocator + hash-map byte census).
-    void* TableFreeFunc(void* lpBlock, size_t liSize);
-
-    // The per-TU freed-byte census the inlined TablePolicy::Free bumps on release
-    // (X360 dword_83011BA4). Homed in vechashmap.cpp so it is defined exactly once; the
-    // freeOld path of CollectionHashMap::CopyFromOldTable adds 16 * oldSize to it.
-    extern u32 gTablePolicyFreedBytes;
-
     // The compiler-synthesised scalar deleting destructor of Attrib::Collection
     // (X360 Attrib::Collection::_scalar_deleting_destructor_): runs ~Collection then hands
     // the object back to the collection allocator. Own ledger TU; trap stub in this TU.
@@ -306,6 +296,8 @@ namespace Attrib
     public:
         struct TablePolicy
         {
+            static void* Alloc(size_t lnBytes);
+            static void Free(void* lpBlock, size_t lnBytes);
             static unsigned int GrowRequest(unsigned int luEntries, bool lbCollisionOverrun);
         };
 

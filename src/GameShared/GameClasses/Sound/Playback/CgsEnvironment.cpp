@@ -170,13 +170,13 @@ u32 Environment::AddContent(Environment& arEnvironment, Content* apContent)
 //  Content::DoDispose links it.)
 
 // @ 0x82680EA0. Return the owned entity registry (asserted present).
-Registry* Environment::GetRegistry()
+Registry& Environment::GetRegistry()
 {
     CGS_ASSERT_AT(mpRegistry,
         "mpRegistry",
             "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsEnvironment.h", 661 /* ARTIST 0x82680EC8 */);
 
-    return mpRegistry;
+    return *mpRegistry;
 }
 
 // Return handles directly into the caller's result slot. The explicit reference

@@ -2307,8 +2307,9 @@ namespace CgsPhysics
             }
 
             Inertia* const lpInertia = mBodyData.GetInertia(liBodyIndex);   // called @0x8289D0C0
-            CGS_ASSERT(lpInertia != NULL, "lpInertia");                     // .cpp:1716
-            CGS_ASSERT(lrEvent.mu32Flags != 0, "You didn't send any flags!\n");   // .cpp:1718 -- fire-and-continue
+            CGS_ASSERT_AT(lpInertia != NULL, "lpInertia", KAC_ARTIST_ASSERT_SOURCE, 1716);
+            CGS_ASSERT_STREAM_AT(lrEvent.mu32Flags != 0, "You didn't send any flags!\n",
+                KAC_ARTIST_ASSERT_SOURCE, 1718);
 
             if (lrEvent.mu32Flags == 0x3F)
             {
@@ -2316,31 +2317,32 @@ namespace CgsPhysics
                 continue;                        // `b loc_828A4C98`
             }
 
+            const Inertia* const lpInputInertia = lrEvent.mInertia.GetObjectPointer();
             // The per-bit path re-reads mu32Flags before every test, as the asm does
             // (`lwz 0x40(r28)` six times). Console test order preserved: 1, 2, 4, 8, 0x10, 0x20.
             if ((lrEvent.mu32Flags & 0x01) != 0)
             {
-                lpInertia->SetAngularDrag(lrEvent.mInertia.GetObjectPointer()->GetAngularDrag());           // e+0x34 -> +0x24
+                lpInertia->SetAngularDrag(lpInputInertia->GetAngularDrag());           // e+0x34 -> +0x24
             }
             if ((lrEvent.mu32Flags & 0x02) != 0)
             {
-                lpInertia->SetInverseInertia(lrEvent.mInertia.GetObjectPointer()->GetInverseInertia());     // e+0x10 -> +0x00 (+ mSpherical, see inertia.h)
+                lpInertia->SetInverseInertia(lpInputInertia->GetInverseInertia());     // e+0x10 -> +0x00 (+ mSpherical, see inertia.h)
             }
             if ((lrEvent.mu32Flags & 0x04) != 0)
             {
-                lpInertia->SetInverseMass(lrEvent.mInertia.GetObjectPointer()->GetInverseMass());           // e+0x20 -> +0x10
+                lpInertia->SetInverseMass(lpInputInertia->GetInverseMass());           // e+0x20 -> +0x10
             }
             if ((lrEvent.mu32Flags & 0x08) != 0)
             {
-                lpInertia->SetLinearDrag(lrEvent.mInertia.GetObjectPointer()->GetLinearDrag());             // e+0x30 -> +0x20
+                lpInertia->SetLinearDrag(lpInputInertia->GetLinearDrag());             // e+0x30 -> +0x20
             }
             if ((lrEvent.mu32Flags & 0x10) != 0)
             {
-                lpInertia->SetMaxAngularVelocity(lrEvent.mInertia.GetObjectPointer()->GetMaxAngularVelocity()); // e+0x2C -> +0x1C
+                lpInertia->SetMaxAngularVelocity(lpInputInertia->GetMaxAngularVelocity()); // e+0x2C -> +0x1C
             }
             if ((lrEvent.mu32Flags & 0x20) != 0)
             {
-                lpInertia->SetMaxLinearVelocity(lrEvent.mInertia.GetObjectPointer()->GetMaxLinearVelocity());   // e+0x28 -> +0x18
+                lpInertia->SetMaxLinearVelocity(lpInputInertia->GetMaxLinearVelocity());   // e+0x28 -> +0x18
             }
         }
     }

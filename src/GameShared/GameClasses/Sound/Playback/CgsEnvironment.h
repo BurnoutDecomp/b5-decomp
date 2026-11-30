@@ -143,7 +143,7 @@ namespace Playback
                 677 /* ARTIST 0x82680F20 */);
             return mpAllocator;
         }
-        Registry*               GetRegistry();    // @0x82680EA0
+        Registry&               GetRegistry();    // @0x82680EA0
 
         // Host accessor for the CpuMonitors sub-object (console env+0x08): the
         // Playback::Module::Prepare @0x826E90C0 stage-3 monitor registrations
