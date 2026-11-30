@@ -119,7 +119,7 @@ public:
     void Release();                                                // @0x82B6CC08
 
 private:
-    void CalcChannelPointers(ChannelPointers *pOut, s32 channel, s32 offset) const; // @0x82B68090
+    void CalcChannelPointers(ChannelPointers &out, s32 channel, s32 offset); // @0x82B68090
     s32  ReadData(const ChannelPointers *pPtrs, f32 *pDest, s32 backOffset, s32 count) const;  // @0x82B6CC78
     void WriteData(const ChannelPointers *pPtrs, const f32 *pSrc, s32 backOffset, s32 count) const; // @0x82B6CD30
     f32 *LoadTaps(const ChannelPointers *pPtrs, TapRecord *pTaps, s32 tapCount) const;          // @0x82B6CDD8

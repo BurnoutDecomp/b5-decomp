@@ -973,7 +973,7 @@ void AptAnimationTarget::RegisterReferences()
     }
 
     // Root display list (mark each listed CIH) + the deferred-action queue.
-    if (mDisplayList.mpHead != 0)
+    if (mDisplayList.mpHead != 0 && AptValue::sReferenceRegistrationCb != 0)
     {
         mDisplayList.AsState()->RegisterReferences(0);   // (*(a1+32), 0)
     }

@@ -116,10 +116,10 @@ bool GainFader::CreateInstance(PlugIn* instance, void* /*context*/)
 // -------------------------------------------------------------------------------------
 void GainFader::EventEvent(int aiEventId, void *apParam)
 {
+    // The native event entry reads the owning System before testing the event ID.
+    System *lpSystem = mpSystemUseGetSystemAccessor;
     if (aiEventId != EVENT_STARTFADE)
-        return;                                   // bnelr
-
-    System *lpSystem = mpSystemUseGetSystemAccessor;             // lwz 4(self)
+        return;
     const u32 luCursor = lpSystem->muDeferredRingCursor;         // lwz +0x10B8
     StartFadeCommand *lpCommand =
         reinterpret_cast<StartFadeCommand *>(lpSystem->mpDeferredRingBase + luCursor);

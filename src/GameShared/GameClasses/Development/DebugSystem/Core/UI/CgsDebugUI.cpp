@@ -19,6 +19,7 @@
 #include "GameShared/GameClasses/Development/DebugSystem/Core/UI/Menu/CgsMenuWindow.h"             // MenuWindow
 #include "GameShared/GameClasses/Development/DebugSystem/Core/UI/Variables/CgsVariable.h"          // VariableMetadata
 #define CGS_ARTIST_CGSDEBUGUI_FILE "..\\..\\..\\GameShared\\GameClasses\\Development/DebugSystem/Core/UI/CgsDebugUI.cpp"
+#define CGS_ARTIST_CGSDEBUGUI_HEADER "..\\..\\..\\GameShared\\GameClasses\\Development/DebugSystem/Core/UI/CgsDebugUI.h"
 // CgsDev::DebugUI::DebugUI - the manager accessors every DebugComponent / manager reaches through
 // GetUI(). The X360 reads them as fixed sub-objects of the UI singleton (MenuManager@+228,
 // VariableManager@+272, FunctionManager@+332); here they are the named by-value members. The rest of
@@ -378,7 +379,7 @@ namespace CgsDev
         // window/menu/log ComputeSize-style measure path reaches the font metrics through here.
         Debug2DImmediateRender* const DebugUI::Get2DRenderer() const
         {
-            CGS_ASSERT(mp2dRender != NULL, "mp2dRender != NULL");
+            CGS_ASSERT_AT(mp2dRender != NULL, "mp2dRender != NULL", CGS_ARTIST_CGSDEBUGUI_HEADER, 246);
             return mp2dRender;
         }
 
@@ -433,3 +434,5 @@ namespace CgsDev
         template DebugUI::VariableMetadata* DebugStaticPool<DebugUI::VariableMetadata>::Allocate();
     }
 }
+
+#undef CGS_ARTIST_CGSDEBUGUI_HEADER

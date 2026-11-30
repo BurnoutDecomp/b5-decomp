@@ -108,6 +108,15 @@ namespace CgsSceneManager
             CoarseQueryResultBuffer<16384>* mpResultBufferOut;
         };
 
+        // DecFIGS CgsSpatialPartition.h:143-148 and ARTIST 0x828BCE68.
+        struct SphereTestRecursiveFuncParams
+        {
+            Vector3                         mPosition;
+            VecFloat                        mfRadius;
+            u32                             mx32EntityTypeFlags;
+            CoarseQueryResultBuffer<16384>* mpResultBufferOut;
+        };
+
         // The recursive volume walk's per-query parameter block -- DWARF CgsSpatialPartition.h:171-176.
         // LooseOctree::VolumeTest @0x828CA910 builds it on its stack (volume +0x00, flags +0x04, buffer
         // +0x08, transform +0x0C) and VolumeTestRecursive @0x828BDE28 hands the octree's volume query the
@@ -228,6 +237,15 @@ namespace CgsSceneManager
         CgsGeometric::Sphere       maEntityBoundingSpheres[KI_MAX_NUM_ENTITIES];   // X360 +0x13900
         SpatialPartitionEntityInfo  maEntityInfo[KI_MAX_NUM_ENTITIES];               // X360 +0x3AA00
     };
+
+    CGS_STATIC_ASSERT(sizeof(SpatialPartition::SphereTestRecursiveFuncParams) == 0x30,
+                      "Native sphere query parameter size");
+    CGS_STATIC_ASSERT(offsetof(SpatialPartition::SphereTestRecursiveFuncParams, mfRadius) == 0x10,
+                      "Native sphere radius offset");
+    CGS_STATIC_ASSERT(offsetof(SpatialPartition::SphereTestRecursiveFuncParams, mx32EntityTypeFlags) == 0x20,
+                      "Native sphere query flag offset");
+    CGS_STATIC_ASSERT(offsetof(SpatialPartition::SphereTestRecursiveFuncParams, mpResultBufferOut) == 0x24,
+                      "Native sphere result buffer offset");
 
     // The line walk's parameter block keeps the console offsets its readers use (LineTestOptimized
     // @0x828CA5F8 stores sp+0x70 + offset; LineTestRecursive @0x828BCF50 loads +0x00 / +0x20 / +0x30

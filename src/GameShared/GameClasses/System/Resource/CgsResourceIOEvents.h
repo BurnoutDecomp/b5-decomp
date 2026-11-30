@@ -435,6 +435,17 @@ namespace Events
         bool mbFinalFixup;
         bool mbFixUpDependencies;
 
+        void Construct(s32 liEventId, s32 liPoolId, ID lListId, s32 liFirstIndex,
+                       s32 liCount, bool lbFinalFixup, bool lbFixUpDependencies)
+        {
+            PoolEvent::Construct(0, liEventId, liPoolId);
+            mListId = lListId;
+            miFirstIndex = liFirstIndex;
+            miCount = liCount;
+            mbFinalFixup = lbFinalFixup;
+            mbFixUpDependencies = lbFixUpDependencies;
+        }
+
         ID GetListId() const { return mListId; }
         void SetListId(ID lId) { mListId = lId; }
         s32 GetFirstIndex() const { return miFirstIndex; }

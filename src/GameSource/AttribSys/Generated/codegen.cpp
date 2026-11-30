@@ -2,7 +2,9 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribarray.h"       // TypeDesc, ITypeHandler
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribinstance.h"    // RefSpec
-#include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/attribsysallochooks.h"      // Attrib::Alloc
+#include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/attribsysallochooks.h"      // AllocationAccounting
+#include "GameShared/GameClasses/System/AttribSys/CgsAttribSysMemoryManager.h"
+#include "GameShared/GameClasses/System/AttribSys/CgsAttribSysPackageAllocator.h"
 #include <new>
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
@@ -42,13 +44,12 @@ namespace Attrib
     class Attrib_RefSpec_TypeHandler : public ITypeHandler
     {
     public:
-        virtual ~Attrib_RefSpec_TypeHandler() {}                                   // @0x821F0308
         virtual void* Retain(void* lpObj) { return lpObj; }                        // @0x821F02F8
         virtual void* Clone(void* lpObj)                                           // @0x821F0510
         {
-            // Attrib::Alloc(24) (the accounting + linear-allocator assert are inlined there),
-            // then the RefSpec copy constructor in place.
-            void* lpBlock = Attrib::Alloc(sizeof(RefSpec));
+            // The RefSpec allocation accounts for the bytes before requesting package storage.
+            Attrib::AllocationAccounting(sizeof(RefSpec), true);
+            void* lpBlock = CgsAttribSys::AttribSysMemoryManager::GetAttribSysAllocator()->Malloc(sizeof(RefSpec), 0);
             return lpBlock != NULL ? new (lpBlock) RefSpec(*static_cast<const RefSpec*>(lpObj)) : NULL;
         }
         virtual void  Clean(void* lpObj)   { static_cast<RefSpec*>(lpObj)->Clean(); }   // @0x821F0300

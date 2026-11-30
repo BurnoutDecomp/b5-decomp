@@ -125,54 +125,61 @@ AptCIH* AptDisplayListState::remove(AptCIH* pItem)
     return removeItem(pItem);
 }
 
-// findInst @0x7EE8A0 -- by name, then by depth.
+// ARTIST 0x82AD99F0 checks the AptValue defined bit for the name search,
+// then falls back to the signed depth search when no name matches.
 void AptDisplayListState::findInst(int nDepth, const EAStringC* pName,
-                                   AptCIH** ppOutPrev, AptCIH** ppOutMatch) const
+                                   AptCIH** ppOutPrev, AptCIH** ppOutMatch)
 {
-    AptCIH* pCur = mpFirst;
+    AptCIH* pCur = GetFirstItem();
+    AptCIH* pPrev = 0;
+
     if (!pCur)
     {
-        *ppOutMatch = 0;
-        *ppOutPrev  = 0;
+        *ppOutMatch = pCur;
+        *ppOutPrev = pPrev;
         return;
     }
 
     if (pName)
     {
-        AptCIH* pPrev = 0;
-        for (AptCIH* p = mpFirst; p; pPrev = p, p = p->GetDisplayListNext())
+        while (pCur)
         {
-            // The console skips nodes flagged "pending remove" (mFlagsA inRemList
-            // bit 5 -- GetInRemList); the name match is on the node's instance name.
-            if (!p->GetInRemList() && p->GetInstanceName() == *pName)
+            if (!pCur->getIsDefined() && *pName == pCur->GetInstanceName())
             {
-                *ppOutMatch = p;
-                *ppOutPrev  = pPrev;
+                *ppOutMatch = pCur;
+                *ppOutPrev = pPrev;
                 return;
             }
+            pPrev = pCur;
+            pCur = pCur->GetDisplayListNext();
         }
-        // not found by name -> fall through to the depth search
     }
 
-    // Depth search: walk to the first node whose depth is >= nDepth.
-    AptCIH* pPrev = 0;
-    AptCIH* p = mpFirst;
-    while (p && p->GetDepth() < nDepth)
+    pCur = GetFirstItem();
+    pPrev = 0;
+    while (pCur && pCur->GetDepth() < nDepth)
     {
-        pPrev = p;
-        p = p->GetDisplayListNext();
+        pPrev = pCur;
+        pCur = pCur->GetDisplayListNext();
     }
-    *ppOutMatch = (p && p->GetDepth() == nDepth) ? p : 0;
-    *ppOutPrev  = pPrev;
+    if (pCur && pCur->GetDepth() == nDepth)
+        *ppOutMatch = pCur;
+    else
+        *ppOutMatch = 0;
+    *ppOutPrev = pPrev;
 }
 
-// RegisterReferences @0x7E68FC -- GC mark each listed node.
-void AptDisplayListState::RegisterReferences(const AptValue* pOwner) const
+// ARTIST 0x82AD9AD0 saves the next node before registering the current slot.
+void AptDisplayListState::RegisterReferences(const AptValue* pOwner)
 {
-    if (!AptValue::sReferenceRegistrationCb)
-        return;
-    for (AptCIH* p = mpFirst; p; p = p->GetDisplayListNext())
-        AptValue::sReferenceRegistrationCb(pOwner, reinterpret_cast<AptValue*&>(p), "AptDisplayListState::DisplayListItem", 2);
+    AptCIH* pNode = mpFirst;
+    while (pNode)
+    {
+        AptCIH* pNext = pNode->GetDisplayListNext();
+        AptValue::sReferenceRegistrationCb(pOwner, reinterpret_cast<AptValue*&>(pNode),
+                                           "AptDisplayListState::DisplayListItem", 2);
+        pNode = pNext;
+    }
 }
 
 // The global current-update tick (X360 dword_8324E520), defined in AptGlobals.cpp

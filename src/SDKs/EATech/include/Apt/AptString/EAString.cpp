@@ -549,12 +549,38 @@ bool EAStringC::UTF8_IsValid(const int32_t iCharacter)
 // string's size to its byte length.  X360 0x82AD8978.
 void EAStringC::UTF8_SetOneCharacter(const int32_t iCharacter)
 {
-    char* const buf = GetInternalBuffer();
-    const int32_t nBytes = UTF8_GetCharacterSize(iCharacter);
-    UTF8_SetCharacter(buf, iCharacter);
-    buf[nBytes]        = 0;
-    m_pData->m_uSize   = static_cast<uint16_t>(nBytes);
-    m_pData->m_uHash   = 0;
+    char* pBuffer = GetInternalBuffer();
+    if (iCharacter < 0x80)
+    {
+        pBuffer[0] = static_cast<char>(iCharacter);
+        pBuffer[1] = '\0';
+        SetInternalSize(1);
+    }
+    else if (iCharacter < 0x800)
+    {
+        pBuffer[0] = static_cast<char>((iCharacter >> 6) | 0xC0);
+        pBuffer[1] = static_cast<char>((iCharacter & 0x3F) | 0x80);
+        pBuffer[2] = '\0';
+        SetInternalSize(2);
+    }
+    else if (iCharacter < 0x10000)
+    {
+        pBuffer[0] = static_cast<char>((iCharacter >> 12) | 0xE0);
+        pBuffer[1] = static_cast<char>(((iCharacter >> 6) & 0x3F) | 0x80);
+        pBuffer[2] = static_cast<char>((iCharacter & 0x3F) | 0x80);
+        pBuffer[3] = '\0';
+        SetInternalSize(3);
+    }
+    else
+    {
+        pBuffer[0] = static_cast<char>((iCharacter >> 18) | 0xF0);
+        pBuffer[1] = static_cast<char>(((iCharacter >> 12) & 0x3F) | 0x80);
+        pBuffer[2] = static_cast<char>(((iCharacter >> 6) & 0x3F) | 0x80);
+        pBuffer[3] = static_cast<char>((iCharacter & 0x3F) | 0x80);
+        pBuffer[4] = '\0';
+        SetInternalSize(4);
+    }
+    InvalidateHashValue();
 }
 
 // ---------------------------------------------------------------------------
@@ -633,14 +659,16 @@ EAStringC EAStringC::Mid(const int32_t iFirst, const int32_t iCount) const
 // ---------------------------------------------------------------------------
 int32_t EAStringC::Find(const char* const pStrText, const int32_t iStart) const
 {
-    if (static_cast<int32_t>(m_pData->m_uSize) > iStart)
-    {
-        const char* const base = GetInternalBuffer();
-        const int32_t      from = (iStart >= 0) ? iStart : 0;
-        const char* const hit  = strstr(base + from, pStrText);
-        if (hit)
-            return static_cast<int32_t>(hit - base);
-    }
+    if (iStart >= static_cast<int32_t>(GetLength()))
+        return -1;
+
+    int32_t iPos = iStart;
+    if (iPos < 0)
+        iPos = 0;
+
+    const char* pFound = strstr(GetBuffer() + iPos, pStrText);
+    if (pFound)
+        return static_cast<int32_t>(pFound - GetBuffer());
     return -1;
 }
 
@@ -742,17 +770,19 @@ EAStringC& EAStringC::Append(const char* const pStrText, const uint32_t uSize)
 // ---------------------------------------------------------------------------
 EAStringC& EAStringC::TrimRight(const char* const pStrText)
 {
-    const uint32_t uSize = m_pData->m_uSize;
+    const uint32_t uSize = GetLength();
+    const char* pBuffer = GetBuffer() + uSize - 1;
     uint32_t uTrim = 0;
-    const char* p = GetInternalBuffer() + uSize - 1;
-    while (uTrim < uSize)
+    for (; uTrim < uSize; ++uTrim)
     {
-        if (!strchr(pStrText, static_cast<unsigned char>(*p)))
+        char cChar = *pBuffer--;
+        if (!strchr(pStrText, cChar))
             break;
-        --p;
-        ++uTrim;
     }
-    *this = Left(static_cast<int32_t>(uSize - uTrim));
+
+    EAStringC strText;
+    strText = Left(uSize - uTrim);
+    *this = strText;
     return *this;
 }
 

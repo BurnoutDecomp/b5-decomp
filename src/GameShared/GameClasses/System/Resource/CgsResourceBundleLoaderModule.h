@@ -82,12 +82,12 @@ public:
     bool MoveToNextResource();
     void ProcessBundleHeader();
     void ProcessBundleEntryList(void* lpOutputBuffer);
-    void SendPartialFixupRequest(void* lpOutputBuffer);
+    void SendPartialFixupRequest(BundleLoaderIO::OutputBuffer* lpOutputBuffer);
     bool StreamHeaderFunc();
     bool StreamDebugDataFunc();
     bool StreamEntryListFunc(void* lpOutputBuffer);
     bool StreamDataFunc(BundleLoaderIO::OutputBuffer* lpOutput);
-    bool StreamDoneFunc(void* lpOutputBuffer);
+    bool StreamDoneFunc(BundleLoaderIO::OutputBuffer* lpOutputBuffer);
     bool StreamClose(void* lpOutputBuffer);
     bool StreamCompressedDataAsJobFunc(void* lpOutputBuffer);
     bool StreamIdleFunc(void* lpOutputBuffer);

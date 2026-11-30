@@ -1,3 +1,5 @@
+// ARTIST 0x828A7E0C retains the relative header path for the inlined material lookup.
+#define CGS_ARTIST_CGSMATERIALASSEMBLY_FILE "..\\..\\..\\GameShared\\GameClasses\\Graphics/CgsMaterialAssembly.h"
 #include "GameShared/GameClasses/RenderWare/cross/CgsRwRenderableResourceType.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "rw/rwcore_structs.h"   // rw::Resource complete for the bodies
@@ -129,41 +131,25 @@ namespace CgsResource
     bool RwRenderableResourceType::DebugValidate(const void* lpResource) const
     {
         const Renderable* lpRenderable = static_cast<const Renderable*>(lpResource);
-
-        // FLAG: ARTIST `lhz r11,0x12(r29)` — byte offset 18, 16-bit zero-extended count.
-        const u32 luNumMeshes = lpRenderable->mu16NumMeshes;                 // lhz 0x12(a2)
-        if (luNumMeshes == 0)
-            return true;                                                     // LABEL_7: result = 1
-
-        // FLAG: ARTIST `lwz r11,0x14(r29)` — X360 byte 20 mesh-ptr array base; widened
-        // blob: u64-entry table @+0x18 (mppMeshes).
-        RenderableMesh* const* lppMeshes = lpRenderable->mppMeshes;          // lwz 0x14(a2)
-
-        for (u32 luI = 0; luI < luNumMeshes; ++luI)                          // v2 < *(a2+18); v3 += 4
+        for (u32 luMeshId = 0; luMeshId < lpRenderable->mu16NumMeshes; ++luMeshId)
         {
-            const RenderableMesh* lpMesh = lppMeshes[luI];                   // *(*(a2+20)+v3)
-            const CgsGraphics::MaterialAssembly* lpAssembly = lpMesh->mpMaterialAssembly; // ARTIST lwz 0x20
-            if (lpAssembly)
+            const RenderableMesh* lpRenderableMesh = lpRenderable->mppMeshes[luMeshId];
+            const CgsGraphics::MaterialAssembly* lpMaterialAssembly = lpRenderableMesh->mpMaterialAssembly;
+            if (lpMaterialAssembly)
             {
-                // FLAG: ARTIST `lbz r11,8(r31)` — byte load at X360 assembly+8 = the
-                // mu8NumMaterials technique count (natural x64 home @+0x0C; by NAME).
-                if (lpAssembly->mu8NumMaterials == 0)                        // lbz 8(v4)
+                if (lpMaterialAssembly->GetLength() == 0)
                 {
-                    CGS_FAIL_AT("Mesh material assembly is empty", KAC_ARTIST_ASSERT_FILE, 1273);                 // line 1273
-                    return false;                                                         // result = 0
+                    CGS_FAIL_AT("Mesh material assembly is empty", KAC_ARTIST_ASSERT_FILE, 1273);
+                    return false;
                 }
-                // X360 assembly[0] = the technique-table pointer (mappMaterials); its first
-                // entry must be a non-NULL MaterialTechnique*.
-                if (lpAssembly->mappMaterials[0u] == 0)                 // if (!**v4)
+                if (!lpMaterialAssembly->GetMaterial(0))
                 {
-                    // X360 breaks out of the loop here, then fires the NULL-material
-                    // assert; flattened to the in-loop assert + return (same result).
-                    CGS_FAIL_AT("Material assembly contains a NULL material", KAC_ARTIST_ASSERT_FILE, 1278);      // line 1278
-                    return false;                                                         // result = 0
+                    CGS_FAIL_AT("Material assembly contains a NULL material", KAC_ARTIST_ASSERT_FILE, 1278);
+                    return false;
                 }
             }
         }
-        return true;                                                         // all meshes valid
+        return true;
     }
 
     // @0x828A96F0 -- size the fixed per-renderable overhead: the mesh table, the object-scope

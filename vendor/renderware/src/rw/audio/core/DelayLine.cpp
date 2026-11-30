@@ -178,15 +178,13 @@ void DelayLine::Reset(s32 readPosition)
 // the loop-end trims the guard tail; the cursor is the wrapped write position + guard.
 // -------------------------------------------------------------------------------------
 // ARTIST calls this helper out of line from both marshalling routines and Resize.
-__declspec(noinline) void DelayLine::CalcChannelPointers(ChannelPointers *pOut, s32 channel, s32 offset) const
+__declspec(noinline) void DelayLine::CalcChannelPointers(ChannelPointers &out, s32 channel, s32 offset)
 {
-    f32 *const pStart = mpBuffer + static_cast<usize>(channel) * miCapacity; // +0x00
-    pOut->mpStart = pStart;
-    pOut->mpEnd = pStart + miCapacity;                                        // +0x04
-    pOut->mpLoopEnd = pOut->mpEnd - miGuardSamples;                           // +0x08
-    // Wrapped write cursor: ((writePhase + offset) mod capacity) + guard samples in.
+    out.mpStart = mpBuffer + channel * miCapacity;
+    out.mpEnd = out.mpStart + miCapacity;
+    out.mpLoopEnd = out.mpEnd - miGuardSamples;
     const s32 wrapped = (miWritePhase + offset) % miCapacity;
-    pOut->mpCursor = pStart + (wrapped + miGuardSamples);                     // +0x0C
+    out.mpCursor = out.mpStart + (wrapped + miGuardSamples);
 }
 
 // -------------------------------------------------------------------------------------
@@ -336,7 +334,7 @@ s32 DelayLine::MarshalDelayData(s32 channel, s32 count, s32 offset, TapContext *
     ChannelPointers ptrs;
     TapRecord taps[2];
 
-    CalcChannelPointers(&ptrs, channel, offset);
+    CalcChannelPointers(ptrs, channel, offset);
 
     s32 tapCount = 1;
     taps[0].mpOut = 0;
@@ -368,7 +366,7 @@ s32 DelayLine::MarshalDelayData(s32 channel, s32 count, s32 offset, TapContext *
 void DelayLine::UnmarshalDelayData(s32 channel, s32 count, TapContext *pCtx)
 {
     ChannelPointers ptrs;
-    CalcChannelPointers(&ptrs, channel, 0);
+    CalcChannelPointers(ptrs, channel, 0);
     WriteData(&ptrs, pCtx->pDelayZero - count, 0, count);
 }
 
@@ -498,7 +496,7 @@ bool DelayLine::Resize(s32 maxDelaySamples)
         for (s32 channel = 0; channel < miChannelCount; ++channel)
         {
             ChannelPointers old;
-            CalcChannelPointers(&old, channel, 0);
+            CalcChannelPointers(old, channel, 0);
 
             const s32 clean = miCleanCursor; // +0x24
             const f32 *pSrc = old.mpCursor - clean;

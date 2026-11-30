@@ -1524,42 +1524,42 @@ bool BundleLoaderModule::StreamCompressedDataAsJobFunc(void* lpOutputBuffer)
     }
     return false;
 }
-bool BundleLoaderModule::StreamDoneFunc(void* lpOutputBuffer) // 828FB178
+bool BundleLoaderModule::StreamDoneFunc(BundleLoaderIO::OutputBuffer* lpOutput) // 828FB178
 {
-    if (mAllocationResponse.mbFailed) {
-        meStreamStage = STREAMSTAGE_LOADDONE;
-        return false;
+    if (!mAllocationResponse.mbFailed)
+    {
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        Events::FixUpAndResolveResourceListRequest lRequest;
+        lRequest.Construct(0, mAllocationResponse.miPoolId, mAllocationResponse.mListId,
+                           miNextFixUpRequestIndex, mAllocationResponse.miNumEntries - miNextFixUpRequestIndex, true,
+                           mAllocationRequest.mbLiveUpdateReplace);
+        CGS_ASSERT_AT(lpOutput, "lpOutput", CGS_ARTIST_BUNDLE_LOADER_FILE, 1544);
+        BundleLoaderIO::OutputBuffer::PoolSendQueue* lpQueue = lpOutput->GetPool();
+        lpQueue->AddEvent(
+            reinterpret_cast<const CgsModule::Event*>(&lRequest), 18, sizeof(lRequest));
+        return true;
     }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-    CGS_ASSERT_AT(lpOutputBuffer, "lpOutput", CGS_ARTIST_BUNDLE_LOADER_FILE, 1544);
-    Events::FixUpAndResolveResourceListRequest lRequest = Events::FixUpAndResolveResourceListRequest();
-    lRequest.miPoolId = mAllocationResponse.miPoolId;
-    lRequest.mListId = mAllocationResponse.mListId;
-    lRequest.miFirstIndex = miNextFixUpRequestIndex;
-    lRequest.miCount = mAllocationResponse.miNumEntries - miNextFixUpRequestIndex;
-    lRequest.mbFinalFixup = true;
-    lRequest.mbFixUpDependencies = mAllocationRequest.mbLiveUpdateReplace;
-    static_cast<BundleLoaderIO::OutputBuffer*>(lpOutputBuffer)->GetPoolSendQueue()->AddEvent(
-        reinterpret_cast<const CgsModule::Event*>(&lRequest), 18, sizeof(lRequest));
-    return true;
+    meStreamStage = STREAMSTAGE_LOADDONE;
+    return false;
 }
 bool BundleLoaderModule::StreamClose(void* lpOutputBuffer) // 828FB260
 {
@@ -1783,13 +1783,19 @@ bool BundleLoaderModule::CheckForUnloads(BundleLoaderIO::OutputBuffer* lpOutput)
     }
     return true;
 }
-void BundleLoaderModule::SendPartialFixupRequest(void* lpOutputBuffer) // 828FBFC0
+void BundleLoaderModule::SendPartialFixupRequest(BundleLoaderIO::OutputBuffer* lpOutputBuffer) // 828FBFC0
 {
-    if (mAllocationResponse.mbFailed || miMaxPartialFixups <= 0)
+    if (mAllocationResponse.mbFailed)
         return;
-    const s32 liReady = miCurrentMemoryType > 0 ? mAllocationResponse.miNumEntries : miCurrentResource;
-    const s32 liAvailable = liReady - miNextFixUpRequestIndex;
-    const s32 liCount = liAvailable < miMaxPartialFixups ? liAvailable : miMaxPartialFixups;
+    s32 liCount = miMaxPartialFixups;
+    if (liCount <= 0)
+        return;
+
+    const s32 liLastIndex =
+        miCurrentMemoryType > 0 ? mAllocationResponse.miNumEntries - 1 : miCurrentResource - 1;
+    const s32 liAvailable = liLastIndex - miNextFixUpRequestIndex + 1;
+    if (liCount >= liAvailable)
+        liCount = liAvailable;
     if (liCount <= 0)
         return;
 
@@ -1968,19 +1974,13 @@ void BundleLoaderModule::SendPartialFixupRequest(void* lpOutputBuffer) // 828FBF
 
 
 
-
-
-
-
+    Events::FixUpAndResolveResourceListRequest lRequest;
+    lRequest.Construct(0, mAllocationResponse.miPoolId, mAllocationResponse.mListId,
+                       miNextFixUpRequestIndex, liCount, false,
+                       mAllocationRequest.mbLiveUpdateReplace);
     CGS_ASSERT_AT(lpOutputBuffer, "lpOutputBuffer", CGS_ARTIST_BUNDLE_LOADER_FILE, 1969);
-    Events::FixUpAndResolveResourceListRequest lRequest = Events::FixUpAndResolveResourceListRequest();
-    lRequest.miPoolId = mAllocationResponse.miPoolId;
-    lRequest.mListId = mAllocationResponse.mListId;
-    lRequest.miFirstIndex = miNextFixUpRequestIndex;
-    lRequest.miCount = liCount;
-    lRequest.mbFinalFixup = false;
-    lRequest.mbFixUpDependencies = mAllocationRequest.mbLiveUpdateReplace;
-    static_cast<BundleLoaderIO::OutputBuffer*>(lpOutputBuffer)->GetPoolSendQueue()->AddEvent(
+    BundleLoaderIO::OutputBuffer::PoolSendQueue* lpQueue = lpOutputBuffer->GetPool();
+    lpQueue->AddEvent(
         reinterpret_cast<const CgsModule::Event*>(&lRequest), 18, sizeof(lRequest));
     miNextFixUpRequestIndex += liCount;
 }

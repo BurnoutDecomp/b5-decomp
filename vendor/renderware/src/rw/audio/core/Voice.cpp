@@ -16,7 +16,6 @@
 #include "rw/audio/core/Voice.h"
 
 #include "rw/audio/core/AiffWriter.h"
-#include "rw/audio/core/Gain.h"
 #include "rw/audio/core/Rechannel.h"
 #include "rw/audio/core/Route.h"
 #include "rw/audio/core/Send.h"
@@ -71,9 +70,6 @@ static bool ReleaseComposedStage(PlugIn *apStage, const PlugInDescRunTime *apDes
 
     // These stages' vt[0] is the shared trivial hook; vt[3] only restores the
     // base token when flags==0.  Invoke the recovered deleting-destructor body.
-    case 0x47616930u: // 'Gai0'
-        Gain::VectorDeletingDestructor(reinterpret_cast<Gain*>(apStage), 0);
-        return true;
     case 0x52636830u: // 'Rch0'
         Rechannel::ScalarDeletingDestructor(reinterpret_cast<Rechannel*>(apStage), 0);
         return true;

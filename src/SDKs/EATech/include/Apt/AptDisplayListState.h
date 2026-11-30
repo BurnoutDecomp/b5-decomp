@@ -61,10 +61,10 @@ struct AptDisplayListState
 
     // Locate by name (then by depth): outPrev = the insert-after node, outMatch =
     // the node at that name/depth (or null). @0x7EE8A0
-    void findInst(int nDepth, const EAStringC* pName, AptCIH** ppOutPrev, AptCIH** ppOutMatch) const;
+    void findInst(int nDepth, const EAStringC* pName, AptCIH** ppOutPrev, AptCIH** ppOutMatch);
 
     // GC mark each listed CIH. @0x7E68FC
-    void RegisterReferences(const AptValue* pOwner) const;
+    void RegisterReferences(const AptValue* pOwner);
 
     // AddToDelayReleaseList @0x82AFD... (X360-attested behavioural follow-on; body
     // in its own TU) -- unlink pItem from the live list and queue it on the

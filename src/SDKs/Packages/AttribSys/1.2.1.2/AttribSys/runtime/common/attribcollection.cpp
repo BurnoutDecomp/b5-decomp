@@ -207,46 +207,48 @@ Attrib::Node* Attrib::Collection::GetNode(u64 luKey, const Collection*& lrpConta
 // instance-resolved pointer against the owner's data area.
 void* Attrib::Collection::GetData(u64 luKey, unsigned int luIndex) const
 {
-    const Collection* lpOwner = NULL;
+    const Collection* lpOwner;
     Attrib::Node* lpNode = GetNode(luKey, lpOwner);
-    if (lpNode == NULL)
-        return NULL;
-
-    const u8 lu8Flags = lpNode->muFlags;
-    if ((lu8Flags & 0x2u) != 0)
+    if (lpNode != NULL)
     {
-        Array* lpArray;
-        if ((lu8Flags & 0x10u) != 0)
+        const u8 lu8Flags = lpNode->muFlags;
+        if ((lu8Flags & 0x2u) != 0)
         {
-            // Laid out: Array header at the owner's data area + node offset.
-            lpArray = reinterpret_cast<Array*>(
-                reinterpret_cast<u8*>(lpOwner->mpData) + lpNode->muValue);
+            Array* lpArray;
+            if ((lu8Flags & 0x10u) != 0)
+            {
+                // Laid out: Array header at the owner's data area + node offset.
+                lpArray = reinterpret_cast<Array*>(
+                    reinterpret_cast<u8*>(lpOwner->mpData) + lpNode->muValue);
+            }
+            else if ((lu8Flags & 0x20u) != 0)
+            {
+                // Inherited: Array header in the owning class's inherited data area
+                // (classPrivate + 0x34), reached by the recovered offsets.
+                // The class's inherited data area (X360 classPrivate+0x34 ==
+                // mStaticData), by name.
+                const ClassPrivate* lpOwnerPrivate =
+                    lpOwner->mpClass->GetPrivates();
+                u8* lpDataBase = static_cast<u8*>(lpOwnerPrivate->mStaticData);
+                lpArray = reinterpret_cast<Array*>(lpDataBase + lpNode->muValue);
+            }
+            else
+            {
+                // Plain: the node's value word is the (X360 32-bit) Array pointer image.
+                lpArray = reinterpret_cast<Array*>(lpNode->mpValue);   // full-width payload
+            }
+            return lpArray->GetData(luIndex);
         }
-        else if ((lu8Flags & 0x20u) != 0)
-        {
-            // Inherited: Array header in the owning class's inherited data area
-            // (classPrivate + 0x34), reached by the recovered offsets.
-            // The class's inherited data area (X360 classPrivate+0x34 ==
-            // mStaticData), by name.
-            const ClassPrivate* lpOwnerPrivate =
-                lpOwner->mpClass->GetPrivates();
-            u8* lpDataBase = static_cast<u8*>(lpOwnerPrivate->mStaticData);
-            lpArray = reinterpret_cast<Array*>(lpDataBase + lpNode->muValue);
-        }
-        else
-        {
-            // Plain: the node's value word is the (X360 32-bit) Array pointer image.
-            lpArray = reinterpret_cast<Array*>(lpNode->mpValue);   // full-width payload
-        }
-        return lpArray->GetData(luIndex);
-    }
 
-    CGS_ASSERT(luIndex == 0, "Cannot get non-array data from a non-zero index.");
-    // X360 `lwz r5,var_20(r1); lwz r4,0x1C(r5); bl Node::GetPointer` -- the container
-    // collection rides in r5 as GetPointer's third argument (its 0x20/inherited branch
-    // dereferences it). The one-argument spelling this used to call was a fork; retired
-    // 2026-07-31 when the real GetPointer @0x828045B0 landed.
-    return lpNode->GetPointer(lpOwner->mpData, lpOwner);
+        CGS_ASSERT_AT(luIndex == 0, "Cannot get non-array data from a non-zero index.",
+            "..\\..\\..\\SDKs\\Packages\\AttribSys\\1.2.1.2\\AttribSys/runtime/common/attribcollection.cpp", 211);
+        // X360 `lwz r5,var_20(r1); lwz r4,0x1C(r5); bl Node::GetPointer` -- the container
+        // collection rides in r5 as GetPointer's third argument (its 0x20/inherited branch
+        // dereferences it). The one-argument spelling this used to call was a fork; retired
+        // 2026-07-31 when the real GetPointer @0x828045B0 landed.
+        return lpNode->GetPointer(lpOwner->mpData, lpOwner);
+    }
+    return NULL;
 }
 
 // @ 0x82809CC0. Drop type-handler references without freeing attribute storage.

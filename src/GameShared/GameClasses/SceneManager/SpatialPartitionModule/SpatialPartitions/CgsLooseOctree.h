@@ -310,19 +310,7 @@ namespace CgsSceneManager
         // Unregistered like its siblings, so it stays -1 and both PerfMonCpu calls are inert.
         static s32 _miVolumeTestPerfMon;
     private:
-        // The per-query sphere-traversal parameter block, built once by SphereTest and
-        // handed to every SphereTestRecursive level by pointer:
-        //   +0x00 the query centre in a whole lane, +0x10 the radius splatted across the
-        //   lane, +0x20 the entity-type mask, +0x24 the result buffer.
-        struct SphereTestParams
-        {
-            Vector3                         mCentre;
-            f32                             mfRadius;
-            u32                             mx32EntityTypeFlags;
-            CoarseQueryResultBuffer<16384>* mpResultBuffer;
-        };
-
-        void SphereTestRecursive(u16 lu16NodeIndex, SphereTestParams* lpParams);
+        void SphereTestRecursive(u16 lu16NodeIndex, SphereTestRecursiveFuncParams* lpParams);
 
         // The per-query traversal parameter block (X360 stack image; see FrustumTestVp).
         // Exactly one of the two sinks is set: the synchronous entry point collects into

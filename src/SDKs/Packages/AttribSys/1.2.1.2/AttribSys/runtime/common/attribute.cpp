@@ -30,10 +30,10 @@ namespace Attrib
     //   0x10 -> laid out, at lpLayout + muValue;
     //   0x20 -> inherited, in the owning class's static data area + muValue;
     //   else -> muValue is itself the pointer (the X360 32-bit pointer image).
-    void* Node::GetPointer(void* lpLayout, const Collection* lpCollection)
+    void* Node::GetPointer(void* lpLayout, const Collection* lpCollection) const
     {
         if ((muFlags & 0x40u) != 0)
-            return &muValue;
+            return const_cast<u32*>(&muValue);
 
         if ((muFlags & 0x10u) != 0)
             return static_cast<u8*>(lpLayout) + muValue;

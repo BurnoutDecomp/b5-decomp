@@ -1,6 +1,11 @@
 #ifndef CGS_MATERIAL_ASSEMBLY_H
 #define CGS_MATERIAL_ASSEMBLY_H
 
+// The inlined resource validator and the out-of-line accessor carry different ARTIST paths.
+#ifndef CGS_ARTIST_CGSMATERIALASSEMBLY_FILE
+#define CGS_ARTIST_CGSMATERIALASSEMBLY_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\CgsMaterialAssembly.h"
+#endif
+
 #include "types.hpp"
 #include "GameShared/GameClasses/Graphics/CgsSerialisedPtr.h"   // Ptr32<T> (the 32-bit slot)
 
@@ -65,7 +70,7 @@ namespace CgsGraphics
         {
             CGS_ASSERT_AT(luIndex < mu8NumMaterials,
                 "Material technique index out of range.",
-                    "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\CgsMaterialAssembly.h", 174);
+                    CGS_ARTIST_CGSMATERIALASSEMBLY_FILE, 174);
             return mappMaterials[luIndex];
         }
 
@@ -92,5 +97,7 @@ namespace CgsGraphics
     CGS_STATIC_ASSERT((offsetof(MaterialAssembly, mu8NumMaterials) == 0x08),
                   "MaterialAssembly::mu8NumMaterials must be at +0x08");
 }
+
+#undef CGS_ARTIST_CGSMATERIALASSEMBLY_FILE
 
 #endif // CGS_MATERIAL_ASSEMBLY_H

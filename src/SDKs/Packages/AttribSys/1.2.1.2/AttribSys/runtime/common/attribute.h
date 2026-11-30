@@ -77,7 +77,7 @@ namespace Attrib
         // __debugbreak() body in attribute.cpp. It was a FORK, not an overload: both of the
         // X360 call sites (Collection::GetData @0x828050A8, Attribute::Attribute @0x82805B38)
         // stage a collection in r5, and the 0x20 branch dereferences it. Retired.
-        void* GetPointer(void* lpLayout, const Collection* lpCollection);
+        void* GetPointer(void* lpLayout, const Collection* lpCollection) const;
 
         // GetCount(layout, collection) @ 0x82804610 — element count of this node's value.
         // Drives Attribute::GetLength. Unoccupied node (no 0x80 bit) -> 0; non-array -> 1;

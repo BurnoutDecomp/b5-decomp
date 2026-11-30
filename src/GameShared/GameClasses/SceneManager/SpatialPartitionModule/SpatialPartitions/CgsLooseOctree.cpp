@@ -506,15 +506,16 @@ namespace CgsSceneManager
     // lies within the node's horizontal (X and Z) half-base extent.
     bool LooseOctree::EntityInsideNodeBounds(u16 lu16EntityIndex, LooseOctreeNode* lpNode)
     {
-        CGS_ASSERT(lu16EntityIndex < KI_MAX_NUM_ENTITIES, "lu16Index < KI_MAX_NUM_ENTITIES");
+        CGS_ASSERT_AT(lu16EntityIndex < KI_MAX_NUM_ENTITIES, "lu16Index < KI_MAX_NUM_ENTITIES",
+                      "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\"
+                      "SpatialPartitionModule/SpatialPartitions/CgsSpatialPartition.h", 392);
 
-        const CgsGeometric::Sphere& lrSphere = GetEntityBoundingSphere(lu16EntityIndex);
-        const f32 lfHalfBaseSize = lpNode->GetHalfBaseSize();
+        const CgsGeometric::Sphere& lrSphere = maEntityBoundingSpheres[lu16EntityIndex];
+        const Vector3 lDiff = lrSphere.mData.GetVector3() - lpNode->GetPosition();
+        const f32 lfHalfBaseSize = VecFloat(lpNode->mParams0.GetY()).GetFloat();
 
-        const f32 lfDx = lrSphere.mData.mV.x - lpNode->mPosition.mV.x;
-        const f32 lfDz = lrSphere.mData.mV.z - lpNode->mPosition.mV.z;
-
-        if (std::fabs(lfDx) > lfHalfBaseSize || std::fabs(lfDz) > lfHalfBaseSize)
+        if (std::fabs(static_cast<f32>(lDiff.GetX())) > lfHalfBaseSize ||
+            std::fabs(static_cast<f32>(lDiff.GetZ())) > lfHalfBaseSize)
         {
             return false;
         }
@@ -581,19 +582,16 @@ namespace CgsSceneManager
     // node's current [minY, maxY], flag the branch so UpdateRecursive re-derives it.
     void LooseOctree::UpdateNodeYBounds(LooseOctreeNode* lpNode, u16 lu16EntityIndex)
     {
-        CGS_ASSERT(lu16EntityIndex < KI_MAX_NUM_ENTITIES, "lu16Index < KI_MAX_NUM_ENTITIES");
+        CGS_ASSERT_AT(lu16EntityIndex < KI_MAX_NUM_ENTITIES, "lu16Index < KI_MAX_NUM_ENTITIES",
+                      "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\"
+                      "SpatialPartitionModule/SpatialPartitions/CgsSpatialPartition.h", 392);
 
-        const CgsGeometric::Sphere& lrSphere = GetEntityBoundingSphere(lu16EntityIndex);
-        const f32 lfEntityY = lrSphere.mData.mV.y;
-        const f32 lfRadius  = lrSphere.mData.mV.w;
+        const CgsGeometric::Sphere& lrSphere = maEntityBoundingSpheres[lu16EntityIndex];
+        const f32 lfEntityY = Vector3(lrSphere.mData.mV).GetY().GetFloat();
+        const VecFloat lvfMaxY = lpNode->mParams1.GetY();
 
-        if (lfEntityY + lfRadius > lpNode->GetMaxY())
-        {
-            FlagBranchForUpdate(lpNode);
-            return;
-        }
-
-        if (lpNode->GetMinY() > lfEntityY - lfRadius)
+        if (lvfMaxY < VecFloat(lfEntityY + VecFloat(lrSphere.mData.GetPlus()).GetFloat()) ||
+            VecFloat(lfEntityY - VecFloat(lrSphere.mData.GetPlus()).GetFloat()) < VecFloat(lpNode->mParams1.GetX()))
         {
             FlagBranchForUpdate(lpNode);
         }
@@ -1671,18 +1669,19 @@ namespace CgsSceneManager
     bool LooseOctree::SphereTest(u32 lx32EntityTypeFlags, Vector3 lCentre, f32 lfRadius,
                                  CoarseQueryResultBuffer<16384>* lpResultBufferOut)
     {
-        SphereTestParams lParams;
-        lParams.mCentre             = lCentre;
-        lParams.mfRadius            = lfRadius;
+        SphereTestRecursiveFuncParams lParams;
+        lParams.mPosition = lCentre;
+        lParams.mfRadius = lfRadius;
         lParams.mx32EntityTypeFlags = lx32EntityTypeFlags;
-        lParams.mpResultBuffer      = lpResultBufferOut;
+        lParams.mpResultBufferOut = lpResultBufferOut;
 
-        const s32 liMonitor = _miSphereTestPerfMon;
-        CgsDev::PerfMonCpu::StartMonitor(liMonitor);
+        CgsDev::PerfMonCpu::StartMonitor(_miSphereTestPerfMon);
         SphereTestRecursive(0, &lParams);
-        CgsDev::PerfMonCpu::StopMonitor(liMonitor);
+        CgsDev::PerfMonCpu::StopMonitor(_miSphereTestPerfMon);
 
-        return lpResultBufferOut->GetNumResultsAttempted() > 0;
+        if (lParams.mpResultBufferOut->GetNumResultsAttempted() > 0)
+            return true;
+        return false;
     }
 
     // ===========================================================================
@@ -1699,61 +1698,54 @@ namespace CgsSceneManager
     // Unlike the frustum walk there is no trivial-accept arm: a sphere has no cheap
     // "node entirely inside" classification here.
     // ===========================================================================
-    void LooseOctree::SphereTestRecursive(u16 lu16NodeIndex, SphereTestParams* lpParams)
+    void LooseOctree::SphereTestRecursive(u16 lu16NodeIndex, SphereTestRecursiveFuncParams* lpParams)
     {
         const LooseOctreeNode& lrNode = mpNodes[lu16NodeIndex];
+        CoarseQueryResultBuffer<16384>* const lpResultBufferOut = lpParams->mpResultBufferOut;
+        const Vector3 lNodePosition = lrNode.GetPosition();
+        const Vector3 lDiff = lNodePosition - lpParams->mPosition;
+        const Vector3 lHalfDimensions(VecFloat(lrNode.mParams0.GetW()),
+                                      VecFloat(lrNode.mParams1.GetZ()),
+                                      VecFloat(lrNode.mParams0.GetW()));
+        const VecFloat lvfRadius = lpParams->mfRadius;
+        const Vector3 lDimensionsPlusRadius = lHalfDimensions + Vector3(lvfRadius, lvfRadius, lvfRadius);
 
-        const f32 lfHalfSize   = lrNode.GetHalfSize();
-        const f32 lfHalfHeight = lrNode.GetHalfHeight();
-
-        const f32 lfDx = lrNode.mPosition.mV.x - lpParams->mCentre.mV.x;
-        const f32 lfDy = lrNode.mPosition.mV.y - lpParams->mCentre.mV.y;
-        const f32 lfDz = lrNode.mPosition.mV.z - lpParams->mCentre.mV.z;
-
-        if (!(lfHalfSize   + lpParams->mfRadius >= std::fabs(lfDx)) ||
-            !(lfHalfHeight + lpParams->mfRadius >= std::fabs(lfDy)) ||
-            !(lfHalfSize   + lpParams->mfRadius >= std::fabs(lfDz)))
+        if (std::abs(static_cast<f32>(lDiff.GetX())) <= lDimensionsPlusRadius.GetX() &&
+            std::abs(static_cast<f32>(lDiff.GetY())) <= lDimensionsPlusRadius.GetY() &&
+            std::abs(static_cast<f32>(lDiff.GetZ())) <= lDimensionsPlusRadius.GetZ())
         {
-            return;
-        }
-
-        if ((lrNode.mxNodeEntityFlags & lpParams->mx32EntityTypeFlags) != 0 &&
-            lrNode.muNumElements > 0)
-        {
-            u16 lu16Entity = lrNode.muHeadIndex;
-            while (lu16Entity != KU_INVALID_NODE)
+            if ((lrNode.mxNodeEntityFlags & lpParams->mx32EntityTypeFlags) != 0 &&
+                static_cast<s32>(lrNode.muNumElements) > 0)
             {
-                const SpatialPartitionEntityLink& lrLink = GetEntityLink(lu16Entity);
-                if ((lrLink.mx32TypeFlags & lpParams->mx32EntityTypeFlags) != 0)
+                const SpatialPartitionEntityLink* lpListNode = lrNode.mpListElements + lrNode.muHeadIndex;
+                while (lpListNode)
                 {
-                    const Vector3Plus& lrSphere =
-                        GetEntityBoundingSphereConst(lu16Entity).mData;
-
-                    const f32 lfEx = lpParams->mCentre.mV.x - lrSphere.mV.x;
-                    const f32 lfEy = lpParams->mCentre.mV.y - lrSphere.mV.y;
-                    const f32 lfEz = lpParams->mCentre.mV.z - lrSphere.mV.z;
-
-                    const f32 lfSumRadii = lrSphere.mV.w + lpParams->mfRadius;
-
-                    if (lfSumRadii * lfSumRadii >=
-                        lfEx * lfEx + lfEy * lfEy + lfEz * lfEz)
+                    if ((lpListNode->mx32TypeFlags & lpParams->mx32EntityTypeFlags) != 0)
                     {
-                        lpParams->mpResultBuffer->PushResult(lu16Entity);
+                        const u16 lu16EntityIndex = CalcEntityIndex(*lpListNode);
+                        const CgsGeometric::Sphere& lrEntityBoundingSphere =
+                            GetEntityBoundingSphereConst(lu16EntityIndex);
+                        const Vector3 lEntityDiff = lpParams->mPosition - lrEntityBoundingSphere.mData.GetVector3();
+                        const f32 lfTotalRadius =
+                            VecFloat(lrEntityBoundingSphere.mData.GetPlus()) + lpParams->mfRadius;
+                        if (MagnitudeSquared(lEntityDiff) <= lfTotalRadius * lfTotalRadius)
+                            lpResultBufferOut->PushResult(lu16EntityIndex);
                     }
+                    const u16 lu16Next = lpListNode->mu16NextEntity;
+                    if (lu16Next == KU_INVALID_ENTITY_LINK)
+                        break;
+                    lpListNode = lrNode.mpListElements + lu16Next;
                 }
-                lu16Entity = lrLink.mu16NextEntity;
             }
-        }
 
-        if (lrNode.muFirstChildIndex != KU_INVALID_NODE)
-        {
-            for (u32 luChild = 0; luChild < KU_NUM_SUBNODES; ++luChild)
+            if (lrNode.HasChildren())
             {
-                const u16 lu16ChildIndex = static_cast<u16>(lrNode.muFirstChildIndex + luChild);
-                if ((mpNodesEntityInfo[lu16ChildIndex].mxSubTreeEntityFlags &
-                     lpParams->mx32EntityTypeFlags) != 0)
+                const u16 lu16FirstChild = lrNode.GetFirstChildIndex();
+                const LooseOctreeNodeEntityInfo* lpChildren = mpNodesEntityInfo + lu16FirstChild;
+                for (u32 luI = 0; luI < KU_NUM_SUBNODES; ++luI)
                 {
-                    SphereTestRecursive(lu16ChildIndex, lpParams);
+                    if ((lpChildren[luI].mxSubTreeEntityFlags & lpParams->mx32EntityTypeFlags) != 0)
+                        SphereTestRecursive(static_cast<u16>(lu16FirstChild + luI), lpParams);
                 }
             }
         }
@@ -2087,16 +2079,18 @@ namespace CgsSceneManager
                                  CoarseQueryResultBuffer<16384>* lpResultBufferOut)
     {
         SpatialPartition::VolumeTestRecursiveFuncParams lParams;
-        lParams.mpVolume            = lpVolume;
-        lParams.mx32EntityTypeFlags = lx32EntityTypeFlags;
         lParams.mpResultBufferOut   = lpResultBufferOut;
+        lParams.mpVolume            = lpVolume;
         lParams.mpTransform         = lpTransform;
+        lParams.mx32EntityTypeFlags = lx32EntityTypeFlags;
 
         CgsDev::PerfMonCpu::StartMonitor(_miVolumeTestPerfMon);   // lwz r3, dword_82F33F40
         VolumeTestRecursive(0, &lParams);
         CgsDev::PerfMonCpu::StopMonitor(_miVolumeTestPerfMon);    // lwz r3, dword_82F33F40 (re-read)
 
-        return lpResultBufferOut->GetNumResultsAttempted() > 0;
+        if (lParams.mpResultBufferOut->GetNumResultsAttempted() > 0)
+            return true;
+        return false;
     }
 
     namespace
