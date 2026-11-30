@@ -56,20 +56,22 @@ int Array::Destroy(Array* lpArray)
 // the data region at this + dataOffset + 8 + elementSize*index. For reference/pointer
 // arrays (muElementSize == 0) the data region is an array of 4-byte pointer slots at
 // this + dataOffset + 8; the slot itself is dereferenced and its stored pointer returned.
-void* Array::GetData(unsigned int luIndex)
+void* Array::GetData(unsigned int luIndex) const
 {
-    if (luIndex >= this->muNumElements)
-        return NULL;
+    if (luIndex < muNumElements)
+    {
+        const u32 luStride = muElementSize;
+        const u8* lpBase = reinterpret_cast<const u8*>(this);
+        if (luStride == 0)
+        {
+            const u32 luOffset = (static_cast<u32>(muTypeInfo) >> 12) & 0xFFFF8;
+            return *reinterpret_cast<void* const*>(lpBase + luOffset + (luIndex + 2) * sizeof(void*));
+        }
 
-    u8* lpBase = reinterpret_cast<u8*>(this);
-    const u32 luDataOffset = (static_cast<u32>(this->muTypeInfo) >> 12) & 0xFFFF8;
-
-    if (this->muElementSize != 0)
-        return lpBase + luDataOffset + this->muElementSize * luIndex + 8;
-
-    // Pointer array: 4-byte pointer slots starting at +8; load and return the stored
-    // pointer for this slot ((index+2)*4 == 8 + index*4 from base).
-    return *reinterpret_cast<void**>(lpBase + luDataOffset + (luIndex + 2) * 4);
+        const u32 luOffset = (static_cast<u32>(muTypeInfo) >> 12) & 0xFFFF8;
+        return const_cast<u8*>(lpBase + (luOffset + luStride * luIndex) + sizeof(Array));
+    }
+    return 0;
 }
 
 // GetTypeDesc @ 0x828078B8 -- resolve this Array's schema TypeDesc from the process
@@ -81,7 +83,8 @@ void* Array::GetData(unsigned int luIndex)
 // this reaches the singleton through Database::Get() and follows it to its +4 mPrivates
 // slot (private on the host, read by byte offset -- mirrors the committed AttribSys
 // convention of reaching DatabasePrivate members by their recovered offsets).
-const TypeDesc* Array::GetTypeDesc() const
+// The ARTIST Array destructor calls this member out of line at 0x82807964.
+__declspec(noinline) const TypeDesc* Array::GetTypeDesc() const
 {
     const u16 luTypeIndex = static_cast<u16>(this->muTypeInfo & 0x7FFF);
 

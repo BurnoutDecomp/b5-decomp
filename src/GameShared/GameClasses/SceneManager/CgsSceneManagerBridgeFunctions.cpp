@@ -91,10 +91,11 @@
 #include "GameShared/GameClasses/SceneManager/ContactGen/CgsOverlapCullingModuleIO.h"    // OverlapCullingIO::{InputBuffer,OutputBuffer}
 #include "GameShared/GameClasses/SceneManager/ContactGen/CgsOverlapGenerationModuleIO.h" // OverlapGenerationIO::OutputBuffer
 
-#include <stdlib.h>   // getenv -- BRN_PROP_DIAG only, host-side diagnostic (see the [DIAG] block)
-
 namespace CgsSceneManager
 {
+
+static const char KAC_ARTIST_BRIDGE_ASSERT_FILE[] =
+    "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsSceneManagerBridgeFunctions.cpp";
 
 // ---------------------------------------------------------------------------
 // The console's index -> id step, folded inline into all three bodies.
@@ -102,8 +103,7 @@ namespace CgsSceneManager
 // It is EntityManager::GetVolumeInstanceIdByIndex @0x828B9E10 verbatim: the same
 // range assert (baked CgsEntityManager.h:345, "liIndex < KI_MAX_NUM_VOLUME_INSTANCES
 // && liIndex >= 0"), the same const pool operator[] (@0x828B71E8), the same `ld r,0x50`
-// == VolumeInstance::mUserID. Spelled here as the ordinary named call rather than
-// re-inlined, per the project's inlining-reversal rule.
+// == VolumeInstance::mUserID. Both paths use the same typed accessor and range check.
 // ---------------------------------------------------------------------------
 
 // The self-pair reject's comparand: the 32-bit EntityId word embedded in the HIGH dword
@@ -162,10 +162,10 @@ void SceneManagerModule::BridgeOverlapGenerationToOverlapCulling(
     OverlapCullingIO::InputBuffer* lpOverlapCullingInputBuffer,
     const OverlapGenerationIO::OutputBuffer* lpOverlapGenerationOutputBuffer)
 {
-    CGS_ASSERT(lpOverlapCullingInputBuffer != NULL,
-               "lpOverlapCullingInputBuffer != NULL");                              // :2053
-    CGS_ASSERT(lpOverlapGenerationOutputBuffer != NULL,
-               "lpOverlapGenerationOutputBuffer != NULL");                          // :2054
+    CGS_ASSERT_AT(lpOverlapCullingInputBuffer != NULL, "lpOverlapCullingInputBuffer != NULL",
+                  KAC_ARTIST_BRIDGE_ASSERT_FILE, 2053);
+    CGS_ASSERT_AT(lpOverlapGenerationOutputBuffer != NULL, "lpOverlapGenerationOutputBuffer != NULL",
+                  KAC_ARTIST_BRIDGE_ASSERT_FILE, 2054);
 
     const OverlapGenerationIO::OutOverlappingPairQueue* const lpPairsQueue =
         lpOverlapGenerationOutputBuffer->GetOverlappingPairQueue();                 // 0x828B0428
@@ -241,17 +241,20 @@ void SceneManagerModule::BridgeOverlapGenerationToOutputBuffer(
     SceneManagerIO::OutputBuffer* lpSceneOutputBuffer,
     const OverlapGenerationIO::OutputBuffer* lpOverlapGenerationOutputBuffer)
 {
-    CGS_ASSERT(lpSceneOutputBuffer != NULL, "lpSceneOutputBuffer != NULL");         // :2094
-    CGS_ASSERT(lpOverlapGenerationOutputBuffer != NULL,
-               "lpOverlapGenerationOutputBuffer != NULL");                          // :2095
+    CGS_ASSERT_AT(lpSceneOutputBuffer != NULL, "lpSceneOutputBuffer != NULL",
+                  KAC_ARTIST_BRIDGE_ASSERT_FILE, 2094);
+    CGS_ASSERT_AT(lpOverlapGenerationOutputBuffer != NULL, "lpOverlapGenerationOutputBuffer != NULL",
+                  KAC_ARTIST_BRIDGE_ASSERT_FILE, 2095);
 
     const OverlapGenerationIO::OutOverlappingPairQueue* const lpPairsQueue =
         lpOverlapGenerationOutputBuffer->GetOverlappingPairQueue();                 // 0x828B0428
 
     // The console re-asserts both handles AFTER the accessor -- the second pair of
     // tripwires is on the local it just produced, not on the parameters again.
-    CGS_ASSERT(lpSceneOutputBuffer != NULL, "lpSceneOutputBuffer");                 // :2101
-    CGS_ASSERT(lpPairsQueue != NULL, "lpPairsQueue");                               // :2102
+    CGS_ASSERT_AT(lpSceneOutputBuffer != NULL, "lpSceneOutputBuffer",
+                  KAC_ARTIST_BRIDGE_ASSERT_FILE, 2101);
+    CGS_ASSERT_AT(lpPairsQueue != NULL, "lpPairsQueue",
+                  KAC_ARTIST_BRIDGE_ASSERT_FILE, 2102);
 
     const s32 liNumPairs = lpPairsQueue->GetLength();                               // 0x828BA75C
 
@@ -267,16 +270,16 @@ void SceneManagerModule::BridgeOverlapGenerationToOutputBuffer(
         lOutOverlapPair.mfPadding = lPair.mfPadding;                                // 0x828BA844/48
 
         if (lpSceneOutputBuffer->GetOverlapPairsQueue()->GetLength()
-            >= lpSceneOutputBuffer->GetOverlapPairsQueue()->GetMaxLength())
+            < lpSceneOutputBuffer->GetOverlapPairsQueue()->GetMaxLength())
+        {
+            lpSceneOutputBuffer->GetOverlapPairsQueue()->AddEvent(lOutOverlapPair); // 0x828AD390
+        }
+        else
         {
             if (CgsDev::Message::gxMessageFilterFlags & 1)
             {
                 *CgsDev::Log::gpDebugPrint << "WARNING: Too many contacts!\n";
             }
-        }
-        else
-        {
-            lpSceneOutputBuffer->GetOverlapPairsQueue()->AddEvent(lOutOverlapPair); // 0x828AD390
         }
     }
 }
@@ -338,65 +341,50 @@ void SceneManagerModule::BridgeOverlapCullerToOutputBuffer(
     SceneManagerIO::OutputBuffer* lpSceneOutputBuffer,
     const OverlapCullingIO::OutputBuffer* lpOverlapCullingOutputBuffer)
 {
-    CGS_ASSERT(lpSceneOutputBuffer != NULL, "lpSceneOutputBuffer != NULL");         // :2143
-    CGS_ASSERT(lpOverlapCullingOutputBuffer != NULL,
-               "lpOverlapCullingOutputBuffer != NULL");                             // :2144
+    CGS_ASSERT_AT(lpSceneOutputBuffer != NULL, "lpSceneOutputBuffer != NULL",
+                  KAC_ARTIST_BRIDGE_ASSERT_FILE, 2143);
+    CGS_ASSERT_AT(lpOverlapCullingOutputBuffer != NULL, "lpOverlapCullingOutputBuffer != NULL",
+                  KAC_ARTIST_BRIDGE_ASSERT_FILE, 2144);
 
     const OverlapCullingIO::OutputBuffer::OutContactQueue* const lpContactQueue =
         lpOverlapCullingOutputBuffer->GetContactQueue();                            // 0x828B0890
 
-    CGS_ASSERT(lpSceneOutputBuffer != NULL, "lpSceneOutputBuffer");                 // :2150
-    CGS_ASSERT(lpContactQueue != NULL, "lpContactQueue");                           // :2151
+    CGS_ASSERT_AT(lpSceneOutputBuffer != NULL, "lpSceneOutputBuffer",
+                  KAC_ARTIST_BRIDGE_ASSERT_FILE, 2150);
+    CGS_ASSERT_AT(lpContactQueue != NULL, "lpContactQueue",
+                  KAC_ARTIST_BRIDGE_ASSERT_FILE, 2151);
 
     const s32 liNumContacts = lpContactQueue->GetLength();                          // 0x828BA984
 
-    // [DIAG] NOT IN THE X360 BINARY. Opt-in one-shot (set BRN_PROP_DIAG): the first frame
-    // the narrow phase hands this bridge anything at all. A silent log means the culler is
-    // still producing nothing -- a DIFFERENT failure from "the world dropped the contacts",
-    // which WorldBridgePropModule.cpp's own "[Q5-world] first N potential contacts" line
-    // reports. The getenv latch is evaluated once; a per-frame getenv would be a syscall.
-    {
-        static bool       sbLoggedFirstContacts = false;
-    }
-
     for (s32 liContact = 0; liContact < liNumContacts; ++liContact)
     {
-        const Contact& lrContact = lpContactQueue->GetEvent(liContact);             // 0x828AE2D0
+        const Contact lContact = lpContactQueue->GetEvent(liContact);             // 0x828AE2D0
 
         SceneManagerIO::PotentialContact lPotentialContact;
-
-        // mPosition / mImpulse are Contact::mPointOnA / ::mPointOnB (DWARF
-        // CgsSceneManagerTypes.h:104/:105) -- see the LANE-COPY NOTE above.
-        lPotentialContact.mPointOnA.mV = lrContact.mPosition.mV;
-
-        lPotentialContact.mPointOnB.mV = lrContact.mImpulse.mV;
-
-        lPotentialContact.mNormal.mV = lrContact.mNormal.mV;
-
+        lPotentialContact.mNormal.mV = lContact.mNormal.mV;
+        lPotentialContact.mPointOnA.mV = lContact.mPosition.mV;
+        lPotentialContact.muPolyTagA = lContact.muFieldA;
+        lPotentialContact.mPointOnB.mV = lContact.mImpulse.mV;
+        lPotentialContact.muPolyTagB = lContact.muFieldB;
         lPotentialContact.muVolumeInstanceIdA =
-            mEntityManager.GetVolumeInstanceIdByIndex(static_cast<s32>(lrContact.muVolumeInstanceA));
+            mEntityManager.GetVolumeInstanceIdByIndex(static_cast<s32>(lContact.muVolumeInstanceA));
         lPotentialContact.muVolumeInstanceIdB =
-            mEntityManager.GetVolumeInstanceIdByIndex(static_cast<s32>(lrContact.muVolumeInstanceB));
-
-        // muFieldA / muFieldB are Contact::muPolyTagA / ::muPolyTagB (DWARF :109/:110),
-        // sourced from rw::collision::PrimitivePairIntersectResult::tag1 / tag2.
-        lPotentialContact.muPolyTagA = lrContact.muFieldA;
-        lPotentialContact.muPolyTagB = lrContact.muFieldB;
+            mEntityManager.GetVolumeInstanceIdByIndex(static_cast<s32>(lContact.muVolumeInstanceB));
 
         // mu16PrimitiveIndexA / mu16PrimitiveIndexB deliberately left unset -- see the
         // "FAITHFUL, AND A REAL HAZARD" note above.
 
         if (lpSceneOutputBuffer->GetPotentialContactQueue()->GetLength()
-            >= lpSceneOutputBuffer->GetPotentialContactQueue()->GetMaxLength())
+            < lpSceneOutputBuffer->GetPotentialContactQueue()->GetMaxLength())
+        {
+            lpSceneOutputBuffer->GetPotentialContactQueue()->AddEvent(lPotentialContact); // 0x828AD230
+        }
+        else
         {
             if (CgsDev::Message::gxMessageFilterFlags & 1)
             {
                 *CgsDev::Log::gpDebugPrint << "WARNING: Too many contacts!\n";
             }
-        }
-        else
-        {
-            lpSceneOutputBuffer->GetPotentialContactQueue()->AddEvent(lPotentialContact); // 0x828AD230
         }
     }
 }

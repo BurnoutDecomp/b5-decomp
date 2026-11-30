@@ -214,7 +214,15 @@ namespace CgsSceneManager
         }
 
         // @ 0x828B9E10 (DWARF h:154) -- the public id of the volume instance at a pool index.
-        VolumeInstanceId GetVolumeInstanceIdByIndex(s32 liIndex) const;
+        VolumeInstanceId GetVolumeInstanceIdByIndex(s32 liIndex) const
+        {
+            // ARTIST assertion at 0x828B9E40.
+            CGS_ASSERT_AT(liIndex < KI_MAX_NUM_VOLUME_INSTANCES && liIndex >= 0,
+                "liIndex < KI_MAX_NUM_VOLUME_INSTANCES && liIndex >= 0",
+                "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsEntityManager.h", 345);
+
+            return mVolumeInstancePool[liIndex].mUserID;
+        }
 
         // @ 0x828CD658 (DWARF h:165) -- toggle VolumeInstance's COLLIDABLE flag on the
         // instance named by an id (resolves the id to a pool index first).

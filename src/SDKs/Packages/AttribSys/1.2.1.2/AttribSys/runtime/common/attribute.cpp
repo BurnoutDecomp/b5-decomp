@@ -161,13 +161,11 @@ namespace Attrib
     // ⚠️ Note it asks the INSTANCE for the collection, not this cursor's own mpCollection
     // (the container the value was found in). For an inherited attribute those differ --
     // that is exactly what IsInherited above compares. Reproduce it as written.
-    int Attribute::GetLength()
+    unsigned int Attribute::GetLength() const
     {
-        if (!mpNode)
-            return 0;
-        return static_cast<int>(
-            mpNode->GetCount(mpInstance->GetLayoutPointer(),
-                             mpInstance->GetResolvedCollection()));
+        if (mpNode)
+            return mpNode->GetCount(mpInstance->GetLayoutPointer(), mpInstance->GetResolvedCollection());
+        return 0;
     }
 
     // ========================================================================

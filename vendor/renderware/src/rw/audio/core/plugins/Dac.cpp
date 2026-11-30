@@ -41,7 +41,11 @@ CGS_STATIC_ASSERT((offsetof(Dac, mauPacketState) == 0x3100), "ARTIST packet-stat
 
 // The PPC timebase read (System.cpp owns the one definition; local declaration --
 // the Profiler.cpp / CpuLoadBalancer.cpp convention, link-merged).
-u32 GetCpuCycle();
+// Both Xbox 360 builds call the plug-in timing leaf from the audio common object.
+__declspec(noinline) u32 GetCpuCycle()
+{
+    return __mftb32();
+}
 
 // =====================================================================================
 // The Dac static cluster (the console .data/.bss block at 0x8327A580..0x8327EE8F and
@@ -279,7 +283,7 @@ bool Dac::CreateInstance(PlugIn* instance, void* /*context*/)
     sCpuLoadBalancer.mOverheadAverager.mSlotSwitcher = 0;      // dword_8327EE88 = 0
     sCpuLoadBalancer.Init(self->mpSystemUseGetSystemAccessor);
 
-    spProfiler = System::GetProfiler(self->mpSystemUseGetSystemAccessor);
+    spProfiler = self->mpSystemUseGetSystemAccessor->GetProfiler();
     if (!spProfiler)
         return false;
 
@@ -674,7 +678,7 @@ void Dac::XenonThread()
             if (!sThreadRunning)
                 break;
             // 82B6A9C8: Profiler::Start stores GetCpuCycle at +0x1C.
-            spProfiler->muBeginCycle = GetCpuCycle();
+            spProfiler->Start();
             const bool wasStarted = sStarted != 0;
             if (wasStarted)
                 sCpuLoadBalancer.mOverheadCounter.mCpuCycleStart = GetCpuCycle();
@@ -707,12 +711,12 @@ void Dac::XenonThread()
             }
             if (!sStarted)
             {
-                Profiler::End(spProfiler);
+                spProfiler->End();
                 break;
             }
             const u32 now = GetCpuCycle();
             sCpuLoadBalancer.mOverheadCounter.mCpuCycles += now - sCpuLoadBalancer.mOverheadCounter.mCpuCycleStart;
-            Profiler::End(spProfiler);
+            spProfiler->End();
         }
     }
 unlock:

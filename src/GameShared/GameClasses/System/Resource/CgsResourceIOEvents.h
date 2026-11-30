@@ -59,10 +59,8 @@ namespace Events
 
         // Copies a NUL-terminated path into macFileName, asserting the source fits
         // (length < 128, the macFileName buffer size); a null source clears the
-        // buffer. Returns *this so callers can chain. Recovered from
-        // CgsResource::Events::BundleLoaderEvent::SetFileName @ 0x822770F8; the X360
-        // build inlines the CgsStringUtils.h:65 bounded-copy helper at the call site.
-        BundleLoaderEvent& SetFileName(const char* pcFileName);
+        // buffer. ARTIST 0x822770F8 inlines the bounded copy from CgsStringUtils.h:65.
+        void SetFileName(const char* pcFileName);
     };
 
     class LoadBundleRequest : public BundleLoaderEvent
@@ -94,7 +92,7 @@ namespace Events
         s32 miEventId;
         char macFileName[256];
         s32 miPriority;
-        AddPatchRequest* Construct(CgsModule::BaseEventReceiverQueue* lpUser, s32 liEventId,
+        void Construct(CgsModule::BaseEventReceiverQueue* lpUser, s32 liEventId,
                                    const char* lpcFileName, s32 liPriority);
     };
 
@@ -214,9 +212,8 @@ namespace Events
     struct OpenStreamRequest : public FileEvent
     {
         // X360 0x82680278. Copy a NUL-terminated path into macFileName (bounded by the 128-byte
-        // buffer); a null source clears the buffer. Returns this (the X360 SetFileName returns its
-        // incoming `result`).
-        OpenStreamRequest* SetFileName(const char* lpcFileName);   // :993
+        // buffer); a null source clears the buffer.
+        void SetFileName(const char* lpcFileName);   // :993
 
         // The DWARF accessor surface (:975-:1008); trivial field access, inline.
         const char* GetFileName() const        { return macFileName; }            // :975
@@ -384,6 +381,12 @@ namespace Events
     };
     struct UnacquireResourceResponse : public PoolEvent
     {
+        void Construct(CgsModule::BaseEventReceiverQueue* lpUser, s32 liEventId, s32 liPoolId, ID lResourceId)
+        {
+            PoolEvent::Construct(lpUser, liEventId, liPoolId);
+            mResourceId = lResourceId;
+        }
+
         ID mResourceId;
     };
 

@@ -263,8 +263,8 @@ namespace renderengine
         }
         else
         {
-            D3DDevice_ClearF(gpD3DDevice, lrDepthStencil.m_clearFlags, 0, 0,
-                             lrDepthStencil.m_depth, lrDepthStencil.m_stencil);
+            D3DDevice_Clear(gpD3DDevice, 0, 0, lrDepthStencil.m_clearFlags, 0,
+                            lrDepthStencil.m_depth, lrDepthStencil.m_stencil, FALSE);
         }
     }
 
@@ -280,15 +280,16 @@ namespace renderengine
         else
         {
             u32 flags = 0;
-            switch (leTarget)
-            {
-            case RenderTargetState::TARGETID_COLOR0: flags = 1; break;
-            case RenderTargetState::TARGETID_COLOR1: flags = 2; break;
-            case RenderTargetState::TARGETID_COLOR2: flags = 4; break;
-            case RenderTargetState::TARGETID_COLOR3: flags = 8; break;
-            case RenderTargetState::TARGETID_COLOR_ALL: flags = 15; break;
-            default: break;
-            }
+            if (leTarget == RenderTargetState::TARGETID_COLOR_ALL)
+                flags = D3DCLEAR_ALLTARGETS;
+            else if (leTarget == RenderTargetState::TARGETID_COLOR0)
+                flags = D3DCLEAR_TARGET0;
+            else if (leTarget == RenderTargetState::TARGETID_COLOR1)
+                flags = D3DCLEAR_TARGET1;
+            else if (leTarget == RenderTargetState::TARGETID_COLOR2)
+                flags = D3DCLEAR_TARGET2;
+            else if (leTarget == RenderTargetState::TARGETID_COLOR3)
+                flags = D3DCLEAR_TARGET3;
             D3DDevice_ClearF(gpD3DDevice, flags, 0, &lrColor.m_color, 1.0f, 0);
         }
     }
@@ -306,15 +307,16 @@ namespace renderengine
         else
         {
             u32 flags = lrDepthStencil.m_clearFlags;
-            switch (leTarget)
-            {
-            case RenderTargetState::TARGETID_COLOR0: flags |= 1; break;
-            case RenderTargetState::TARGETID_COLOR1: flags |= 2; break;
-            case RenderTargetState::TARGETID_COLOR2: flags |= 4; break;
-            case RenderTargetState::TARGETID_COLOR3: flags |= 8; break;
-            case RenderTargetState::TARGETID_COLOR_ALL: flags |= 15; break;
-            default: break;
-            }
+            if (leTarget == RenderTargetState::TARGETID_COLOR_ALL)
+                flags |= D3DCLEAR_ALLTARGETS;
+            else if (leTarget == RenderTargetState::TARGETID_COLOR0)
+                flags |= D3DCLEAR_TARGET0;
+            else if (leTarget == RenderTargetState::TARGETID_COLOR1)
+                flags |= D3DCLEAR_TARGET1;
+            else if (leTarget == RenderTargetState::TARGETID_COLOR2)
+                flags |= D3DCLEAR_TARGET2;
+            else if (leTarget == RenderTargetState::TARGETID_COLOR3)
+                flags |= D3DCLEAR_TARGET3;
             D3DDevice_ClearF(gpD3DDevice, flags, 0, &lrColor.m_color, lrDepthStencil.m_depth, lrDepthStencil.m_stencil);
         }
     }

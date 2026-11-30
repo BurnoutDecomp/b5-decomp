@@ -20,7 +20,7 @@
 #include "rw/audio/core/Mixer.h"        // StackAllocator (the typed static object table)
 #include "rw/audio/core/Voice.h"        // Voice / VoiceListLink / VoiceActiveNode
 #include "rw/audio/core/TimerManager.h" // rw::audio::core::TimerManager
-#include "rw/audio/core/Profiler.h"     // rw::audio::core::Profiler / KPF_ProfilerVTable
+#include "rw/audio/core/Profiler.h"     // rw::audio::core::Profiler
 #include "rw/audio/core/Decoder.h"
 #include "rw/audio/core/DecoderRegistry.h" // DecoderRegistry (Release frees it via its +0x0C back-pointer)
 #include "rw/audio/core/EaXmaDec.h"        // EaXmaDec::DeallocateResources (nullary; the XMA contexts)
@@ -69,12 +69,7 @@ System *System::spInstance = 0;
 void CsisMutexLock()   { Csis::System::Lock(); }
 void CsisMutexUnlock() { Csis::System::Unlock(); }
 
-// ARTIST82B64558: native timebase, consumed modulo2^32. The original
-// profiling sites call this out of line; retain that sampling boundary.
-__declspec(noinline) u32 GetCpuCycle()
-{
-    return static_cast<u32>(__mftb());
-}
+u32 GetCpuCycle();
 
 // The shared object table the constructor points mpObjectTable at (dword_83271930..0x3C):
 // the static StackAllocator (rwaudio PDB name; TYPED with the phase-D Mixer slice
@@ -84,11 +79,8 @@ __declspec(noinline) u32 GetCpuCycle()
 // u32[4] model under-sized those host reads.
 static StackAllocator skSystemStackAllocator = { 0, 0, 0, 0 };
 
-// The file-scope Profiler singleton GetProfiler lazily seeds and publishes at
-// System::mpProfiler. On the X360 this is the zero-initialised .data block at
-// dword_832718F0 (the whole object is written field-by-field by GetProfiler, never by a
-// constructor), so it is modelled the same way here: static zero-initialised storage.
-static Profiler skProfiler;
+// The SDK keeps the profiler in aligned static storage and constructs it on demand.
+u64 gProfilerMem[sizeof(Profiler) / sizeof(u64)];
 
 // Round a carved-block base up to 8, exactly as the X360 CreateInstance does with its
 // `addi rN, rN, 7 / clrrwi rN, rN, 3` pairs -- but on the host's own pointer width. This
@@ -397,29 +389,35 @@ DecoderRegistry *System::GetDecoderRegistry(System *self)
     return self->mpDecoderRegistry;
 }
 
-// -------------------------------------------------------------------------------------
-// GetProfiler @0x82B6DE08 -- lazily seed the file-scope Profiler singleton (@dword_832718F0)
-// and cache it at mpProfiler (@+0x34). Field order is the asm's store order.
-// -------------------------------------------------------------------------------------
-Profiler *System::GetProfiler(System *self)
+#if defined(_XBOX) && defined(_MSC_VER)
+#pragma optimize("s", on)
+#endif
+inline Profiler *Profiler::CreateInstance(System *system)
 {
-    if (!self->mpProfiler)
-    {
-        skProfiler.mfNextReportTime = 0.0;          // dbl_82001CA8
-        skProfiler.mfAverage = 0.0f;                // flt_82001CC0
-        skProfiler.mpVTable = KPF_ProfilerVTable;   // off_8214B260
-        skProfiler.mpTimeSource = self;             // the profiler's wall clock is mfSystemTime
-        skProfiler.muAccumTicks = 0;
-        skProfiler.muReportBaseCycle = 0;
-        skProfiler.muBeginCycle = 0;
-        skProfiler.muLastEndCycle = 0;
-        skProfiler.muMaxTicks = 0;
-        skProfiler.muHasBaseline = 0;
-        skProfiler.muWrapCount = 0;
-        self->mpProfiler = &skProfiler;
-    }
-    return self->mpProfiler;
+    CGS_STATIC_ASSERT(sizeof(Profiler) == 0x38, "ARTIST profiler storage");
+    Profiler *profiler = new (gProfilerMem) Profiler;
+    profiler->mNextTick = 0.0;
+    profiler->mCurrentCpu = 0.0f;
+    profiler->mpSystem = system;
+    profiler->mCyclesPerSecond = 0;
+    profiler->mStartCycleSecond = 0;
+    profiler->mStartCycle = 0;
+    profiler->mLastCycle = 0;
+    profiler->mPeakCycles = 0;
+    profiler->mFirstVal = 0;
+    profiler->mWrapCount = 0;
+    return profiler;
 }
+
+Profiler *System::GetProfiler()
+{
+    if (!mpProfiler)
+        mpProfiler = Profiler::CreateInstance(this);
+    return mpProfiler;
+}
+#if defined(_XBOX) && defined(_MSC_VER)
+#pragma optimize("", on)
+#endif
 
 // -------------------------------------------------------------------------------------
 // ExecuteCommands @0x82B6F6D0 -- the audio-frame pump. Four phases, in asm order (r31 =
@@ -619,11 +617,10 @@ void System::Release(System *self)
         self->mpAllocator->Free(encoderRegistry, 0);
     }
 
-    // The profiler is torn down through vtable slot 0 of off_8214B260, whose slot 0 is
-    // RECOVERED as Profiler::Release (leaf class -> the static resolution is exact).
+    // Release dispatches through the profiler's original virtual interface.
     Profiler *profiler = self->mpProfiler;
     if (profiler)
-        Profiler::Release(profiler);
+        profiler->Release();
 
     self->mTimerManager.Release();
 

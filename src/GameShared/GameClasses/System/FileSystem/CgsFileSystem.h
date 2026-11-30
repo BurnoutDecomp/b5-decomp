@@ -68,8 +68,21 @@ namespace CgsFileSystem
             mFileSystemFutex.Unlock();
             return lbResult;
         }
-        bool RegisterMemFile(const char* lpcName, void* lpData, u64 luSize);
-        bool UnregisterMemFile(const char* lpcName);
+        // ARTIST inlines the locked wrappers into ResourceModule at 0x828EC600 and 0x828EC660.
+        bool RegisterMemFile(const char* lpName, void* lpData, u64 luSize)
+        {
+            mFileSystemFutex.Lock();
+            const bool lbResult = RegisterMemFileInternal(lpName, lpData, luSize);
+            mFileSystemFutex.Unlock();
+            return lbResult;
+        }
+        bool UnregisterMemFile(const char* lpName)
+        {
+            mFileSystemFutex.Lock();
+            const bool lbResult = UnregisterMemFileInternal(lpName);
+            mFileSystemFutex.Unlock();
+            return lbResult;
+        }
 
         // ---- X360-attested accessors (this TU) ----
         // @0x827DF320 (boot trace). Default-constructs the embedded handles/streams/log; the

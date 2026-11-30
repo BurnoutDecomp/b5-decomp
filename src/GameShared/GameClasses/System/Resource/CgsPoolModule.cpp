@@ -171,11 +171,9 @@ namespace CgsResource
         }
 
         Events::UnacquireResourceResponse lResponse;
-        static_cast<Events::PoolEvent&>(lResponse) = static_cast<const Events::PoolEvent&>(*lpRequest);
-        lResponse.mResourceId = lpRequest->mResourceId;
-        lpOutput->GetPoolOutputQueue()->AddEvent(
-            reinterpret_cast<const CgsModule::Event*>(&lResponse), 9,
-            static_cast<s32>(sizeof(lResponse)));
+        lResponse.Construct(lpRequest->GetUser(), lpRequest->GetEventId(), lpRequest->GetPoolId(), lpRequest->mResourceId);
+        PoolIO::OutputBuffer::PoolOutputQueue* lpQueue = lpOutput->GetPoolOutputQueue();
+        lpQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lResponse), 9, sizeof(lResponse));
     }
 
     // ARTIST 82901748. The list itself becomes available before fixing up its

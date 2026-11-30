@@ -87,7 +87,7 @@ namespace Attrib
         static int Destroy(Array* lpArray);
 
         // GetData @ 0x82804558 -- pointer to element luIndex's value (null if OOR).
-        void* GetData(unsigned int luIndex);
+        void* GetData(unsigned int luIndex) const;
 
         // GetTypeDesc @ 0x828078B8 -- resolve this Array's schema TypeDesc.
         const TypeDesc* GetTypeDesc() const;

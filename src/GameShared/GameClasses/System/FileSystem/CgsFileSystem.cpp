@@ -819,20 +819,6 @@ namespace CgsFileSystem
 
 
 
-    bool FileSystem::RegisterMemFile(const char* lpName, void* lpData, u64 luSize)
-    {
-        mFileSystemFutex.Lock();
-        const bool lbResult = RegisterMemFileInternal(lpName, lpData, luSize);
-        mFileSystemFutex.Unlock();
-        return lbResult;
-    }
-    bool FileSystem::UnregisterMemFile(const char* lpName)
-    {
-        mFileSystemFutex.Lock();
-        const bool lbResult = UnregisterMemFileInternal(lpName);
-        mFileSystemFutex.Unlock();
-        return lbResult;
-    }
 
     FileState FileSystem::GetStatus(u32 luFileId)
     {

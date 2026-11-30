@@ -358,6 +358,10 @@ namespace CgsDev
 
             DebugStreamInputEntry mEntries[KI_ENTRIES_PER_INPUT];
             s32                   miNumEntries;
+            // ReadResult copies the 256-byte page stride set at ARTIST 82820CE8.
+            // Fifteen 16-byte entries and the count occupy the first 244 bytes.
+            u8                    mau8PagePadding[12];
         };
+        CGS_STATIC_ASSERT(sizeof(DebugStreamInput) == 256, "ARTIST debug stream page size");
     }
 }

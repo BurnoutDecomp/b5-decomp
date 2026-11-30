@@ -63,34 +63,36 @@ namespace CgsDev
     void DebugRenderStreamReader::End()
     {
         const s32 KI_NUM_DEBUG_EVENT_IDS = 25;
-
-        DebugManager* lpDebugManager = DebugManager::ThreadSafeAquire();
+        DebugInterface lDebugInterface;
         mInput.End();
 
         Internal::DebugStreamInput lInput;
         while (mInput.ReadResult(&lInput) == CgsMemory::DataStreamResultReader::E_READ_SUCCESS)
         {
-            for (s32 liEntry = 0; liEntry < lInput.miNumEntries; ++liEntry)
+            for (s32 liIndex = 0; liIndex < lInput.miNumEntries; ++liIndex)
             {
-                const Internal::DebugStreamInputEntry& lrEntry = lInput.mEntries[liEntry];
-                if (lrEntry.miEventId >= KI_NUM_DEBUG_EVENT_IDS || lrEntry.miEventId < 0)
+                const Internal::DebugStreamInputEntry& lrEntry = lInput.mEntries[liIndex];
+                if (lrEntry.miEventId < KI_NUM_DEBUG_EVENT_IDS && lrEntry.miEventId >= 0)
                 {
-                    if (CgsDev::Message::gxMessageFilterFlags & 1)
+                    if (lrEntry.mbIs2D)
                     {
-                        *Log::gpDebugPrint << "Warning, invalid event id at index " << liEntry
-                                           << ", id: " << lrEntry.miEventId << "\n";
+                        lDebugInterface.GetRender().m2DQueue.AddEventSafe(
+                            static_cast<const CgsModule::Event*>(lrEntry.mpEventData),
+                            lrEntry.miEventId, lrEntry.miEventSize);
                     }
-                    continue;
+                    else
+                    {
+                        lDebugInterface.GetRender().m3DQueue.AddEventSafe(
+                            static_cast<const CgsModule::Event*>(lrEntry.mpEventData),
+                            lrEntry.miEventId, lrEntry.miEventSize);
+                    }
                 }
-
-                DebugRender& lrRender = DebugInterface(lpDebugManager).GetRender();
-                CgsModule::VariableEventQueue<16384, 16>& lrQueue =
-                    lrEntry.mbIs2D ? lrRender.m2DQueue : lrRender.m3DQueue;
-                lrQueue.AddEventSafe(static_cast<const CgsModule::Event*>(lrEntry.mpEventData),
-                                     lrEntry.miEventId, lrEntry.miEventSize);
+                else if (CgsDev::Message::gxMessageFilterFlags & 1)
+                {
+                    *Log::gpDebugPrint << "Warning, invalid event id at index " << liIndex
+                                       << ", id: " << lrEntry.miEventId << "\n";
+                }
             }
         }
-
-        DebugManager::ThreadSafeRelease(lpDebugManager);
     }
 }

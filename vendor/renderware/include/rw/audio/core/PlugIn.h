@@ -331,7 +331,7 @@ public:
 
     // Lazily construct the file-scope Profiler singleton (vtable install + field seeding,
     // time source = this System) and cache it at mpProfiler (@+0x34). X360 @0x82B6DE08.
-    static Profiler *GetProfiler(System *self);
+    Profiler *GetProfiler();
 
     // Free `mem` back through `allocatorOverride` (or, when null, the System's own
     // ICoreAllocator @+0x14). Grounded in Free @0x82B6BE48: v3 = a3 ? a3 : this->mpAllocator;

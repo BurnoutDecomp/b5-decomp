@@ -348,23 +348,19 @@ char* StringnCopy(char* lpcDst, const char* lpcSrc, u32 luCount)
         return lpcStart;
     }
 
-    bool lbCountExhausted = false;
-    while (true)
+    while (luCount-- != 0)
     {
-        --luCount;
-        if (*lpcSrc == '\0')
+        const char lcChar = *lpcSrc;
+        if (lcChar == '\0')
         {
             break;
         }
-        *lpcDst++ = *lpcSrc++;
-        if (luCount == 0)
-        {
-            lbCountExhausted = true;
-            break;
-        }
+        *lpcDst++ = lcChar;
+        ++lpcSrc;
     }
 
-    if (!lbCountExhausted)
+    // Wraparound means the loop consumed the whole count.
+    if (luCount != static_cast<u32>(-1))
     {
         *lpcDst = '\0';
     }

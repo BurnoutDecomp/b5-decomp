@@ -201,13 +201,11 @@ namespace OverlapCullingIO
             CgsModule::IOBuffer::Destruct();
         }
 
-        // :128. No emitted body in the ARTIST image (nothing reads the culler's contacts
-        // through a const handle -- SceneManagerModule::BridgeOverlapCullerToOutputBuffer
-        // is the only consumer and it is a stub today). FLAG: lock bit inferred from the
-        // family pattern; existence/offset/constness are DWARF-attested.
+        // ARTIST 0x828B0890 checks the read lock and returns the contact queue at +0x10.
         const OutContactQueue* GetContactQueue() const                       // :128
         {
-            CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
+            CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
+                                 "Not locked for reading\n", "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\contactgen\\CgsOverlapCullingModuleIO.h", 128);
             return &mContactQueue;
         }
 
@@ -219,7 +217,8 @@ namespace OverlapCullingIO
         // BaseEventQueue<Contact>::AddEventSafe @0x828B8D08.
         OutContactQueue* GetContactQueue()                                   // :129
         {
-            CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
+            CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
+                                 "Not locked for writing\n", "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\contactgen\\CgsOverlapCullingModuleIO.h", 129);
             return &mContactQueue;
         }
 

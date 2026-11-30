@@ -113,7 +113,7 @@ namespace Attrib
         // Used by the generated Num_<array>() accessors (surfacelist::Num_Surfaces,
         // speechdata::Num_*, languagestreamcollection::Num_Items) which resolve an array
         // attribute into a stack cursor and read its length.
-        int GetLength();
+        unsigned int GetLength() const;
 
         // GetInternalPointer @ 0x82805B88 — resolve the raw pointer to element luIndex of
         // this cursor's value. A non-array node yields its instance-resolved pointer for

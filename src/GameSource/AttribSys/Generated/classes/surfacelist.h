@@ -42,7 +42,7 @@ namespace Gen
 
         // The number of surfaces in this instance's "Surfaces" array attribute. REAL X360
         // function @0x82278C40.
-        int Num_Surfaces();
+        unsigned int Num_Surfaces() const;
 
         // Resolve the surfacelist collection (with default) for this class key and swap
         // this instance onto it, returning the previous collection. REAL X360 function
@@ -79,7 +79,7 @@ namespace Gen
     }
 
     // ARTIST 0x82278C40 resolves the full key before reading the array length.
-    inline int surfacelist::Num_Surfaces()
+    inline unsigned int surfacelist::Num_Surfaces() const
     {
         // ⚠️ WIDENED 2026-07-31. This used to pass the low word alone (`int` -203784417
         // == 0xF3DA7F1F) with a comment saying "the high half is dead". It is not: the

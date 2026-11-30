@@ -117,17 +117,6 @@ const VolumeInstance* EntityManager::GetFirstEntityVolumeInstance(
     return GetVolumeInstance(liFirstVolumeInstance);
 }
 
-// @ 0x828B9E10
-VolumeInstanceId EntityManager::GetVolumeInstanceIdByIndex(s32 liIndex) const
-{
-    // ARTIST assertion at 0x828B9E40.
-    CGS_ASSERT_AT(liIndex < KI_MAX_NUM_VOLUME_INSTANCES && liIndex >= 0,
-        "liIndex < KI_MAX_NUM_VOLUME_INSTANCES && liIndex >= 0",
-        "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsEntityManager.h", 345);
-
-    return mVolumeInstancePool[liIndex].mUserID;
-}
-
 // ===========================================================================
 // EntityManager::GetVolumeInstanceIndexByID @ 0x828CD4B8
 //
