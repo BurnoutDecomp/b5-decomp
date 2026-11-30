@@ -23,13 +23,13 @@
 // ResourcePtr<VehicleListResource>::operator=(...), i.e. the source was
 // `maStaticDataLists[i] = CgsResource::NULLResourcePtr;`. That public assignment is the faithful
 // source-level form and the exact observable operation; reconstructed as such.
-
+#define CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS // ARTIST 0x82210B08 and 0x82678EE0 use the relative ResourcePtr assertion path.
 #include "SharedClasses/DataLists/VehicleList.h"
 #include "SharedClasses/DataLists/VehicleListEntry.h"   // VehicleListEntry (complete)
 #include "GameShared/GameClasses/System/Resource/CgsResourceHandle.h"  // ResourceHandle by value
 #include "GameShared/GameClasses/Core/CgsAssert.h"                     // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsID.h"                         // CgsIDCompress
-
+#undef CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS
 namespace BrnResource
 {
 

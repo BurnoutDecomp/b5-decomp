@@ -178,9 +178,8 @@ void cParticleWaveFormTable::NoiseTableBuild()
 //   mSawToothTable[i] = i / 511.0
 void cParticleWaveFormTable::SawToothTableBuild()
 {
-    f32* lpDst = mSawToothTable;
     for (s32 i = 0; i < KU_TABLE_SIZE; ++i)
-        *lpDst++ = static_cast<f32>(i) * KF_INV_511;
+        mSawToothTable[i] = static_cast<f32>(i) * KF_INV_511;
 }
 
 // cParticleWaveFormTable::SawToothInvTableBuild @ 0x82909FC0
@@ -211,9 +210,8 @@ void cParticleWaveFormTable::SinTableBuild()
 //   mSquareTable[i] = (i < 256) ? 1.0 : 0.0
 void cParticleWaveFormTable::SquareTableBuild()
 {
-    f32* lpDst = mSquareTable;
     for (s32 i = 0; i < KU_TABLE_SIZE; ++i)
-        *lpDst++ = (i < KU_HALF_SIZE) ? 1.0f : 0.0f;
+        mSquareTable[i] = (i < KU_HALF_SIZE) ? 1.0f : 0.0f;
 }
 
 // cParticleWaveFormTable::TriangleTableBuild @ 0x8290A0A8
@@ -235,32 +233,13 @@ void cParticleWaveFormTable::TriangleTableBuild()
     while (++i < KU_TABLE_SIZE);
 }
 
-// cParticleWaveFormTable::Init @ 0x8290E7F0
-//
-// Builds all six tables. The sawtooth (0x800) and square (0x2000) fills are
-// emitted inline in the X360 Init body; the other four are out-of-line calls.
-// Order reproduced: Noise, (inline)SawTooth, SawToothInv, Sin, (inline)Square,
-// Triangle.
+// cParticleWaveFormTable::Init @ 0x8290E7F0. DecFIGS ParticleWaveForm.cpp:158.
 void cParticleWaveFormTable::Init()
 {
-    NoiseTableBuild();                              // bl NoiseTableBuild
-
-    // inline sawtooth fill: mSawToothTable[i] = i * (1/511)   (this+0x800)
-    {
-        f32* lpDst = mSawToothTable;
-        for (s32 i = 0; i < KU_TABLE_SIZE; ++i)
-            *lpDst++ = static_cast<f32>(i) * KF_INV_511;
-    }
-
-    SawToothInvTableBuild();                        // bl SawToothInvTableBuild
-    SinTableBuild();                                // bl SinTableBuild
-
-    // inline square fill: mSquareTable[i] = i<256 ? 1.0 : 0.0  (this+0x2000)
-    {
-        f32* lpDst = mSquareTable;
-        for (s32 i = 0; i < KU_TABLE_SIZE; ++i)
-            *lpDst++ = (i < KU_HALF_SIZE) ? 1.0f : 0.0f;
-    }
-
-    TriangleTableBuild();                           // bl TriangleTableBuild
+    NoiseTableBuild();
+    SawToothTableBuild();
+    SawToothInvTableBuild();
+    SinTableBuild();
+    SquareTableBuild();
+    TriangleTableBuild();
 }

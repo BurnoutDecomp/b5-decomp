@@ -1,3 +1,4 @@
+#define CGS_RESOURCE_PTR_MATCH_ABSOLUTE_ASSERTS // ARTIST 0x8246E398 uses the absolute ResourcePtr assertion path.
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameSource/Gui/Flapt/BrnFlaptFileInstance.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flapt/BrnFlaptFileInstance.cpp"
@@ -5,7 +6,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"    // gpDebugPrint / gxMessageFilterFlags (SetData usage print)
 #include "GameShared/GameClasses/Memory/CgsLinearMalloc.h"    // CgsMemory::LinearMalloc (root clip allocation)
-
+#undef CGS_RESOURCE_PTR_MATCH_ABSOLUTE_ASSERTS
 // BrnFlapt::FlaptFileInstance member functions, reconstructed from
 // BURNOUT_X360_ARTIST.XEX:
 //
@@ -24,7 +25,6 @@
 //      pointer, asserted again by the inlined MovieClipRef constructor)
 // then writes the MovieClipRef: *out = mpRootMovieClipInstance; out[1] = 0.
 // The X360-baked file/line cites are discarded per project convention.
-
 namespace BrnFlapt
 {
 

@@ -1,10 +1,10 @@
+#define CGS_RESOURCE_PTR_MATCH_ABSOLUTE_ASSERTS // ARTIST 0x827C3048 and 0x827C30E8 use the absolute ResourcePtr assertion path.
 #include "GameSource/World/EnvironmentManager/BrnEnvironmentManager.h"
 #include <vectorintrinsics.h>
 #include "GameSource/World/EnvironmentSettings/BrnEnvironmentSettings.h"  // ParseEnvironmentFile
 #include "SharedClasses/World/BrnEnvironmentUtil.h"                       // ComputeKeyLightDirection
 #include "SharedClasses/Graphics/BrnEffectsData.h"                        // BrnEffectsFrame + BrnEffects::{Bloom,Vignette,Tint}Data
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT
-
 #include "GameSource/World/BrnWorldModuleIO.h"               // BrnWorldIO::UpdateOutputBuffer (LockForWrite / GetEffectsEnvironmentInterface)
 #include "SharedClasses/World/BrnEnvironmentTimeLine.h"      // TimeLine + TimeLine::LocationData (group envdata's header)
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"   // CgsDev::Log::WriteToLog -- the [env] bring-up diagnostic
@@ -21,7 +21,7 @@
 #include <cstdio>    // fopen / fscanf / fclose (the console's d:\Season.txt override)
 #include <cstring>   // memset / memcpy / strcmp
 #include <cstdlib>   // strtod (ReadJunkyardLightingData)
-
+#undef CGS_RESOURCE_PTR_MATCH_ABSOLUTE_ASSERTS
 namespace
 {
     // ---- X360 rodata, all dumped from BURNOUT_X360_ARTIST.XEX with headless IDA 9.3 --------

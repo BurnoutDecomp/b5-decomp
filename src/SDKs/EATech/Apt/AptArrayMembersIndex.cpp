@@ -1,5 +1,7 @@
 #include "SDKs/EATech/Apt/AptArrayMembersIndex.h"
 
+#include <cstring>
+
 // gperf perfect-hash lookup for ActionScript Array member names, reconstructed
 // from the console's ArrayMembersIndex::in_word_set. Control flow is the
 // console's exactly:
@@ -75,49 +77,18 @@ ArrayMembersIndex::in_word_set(const char* lpcStr, unsigned int luLen)
         /* 27 */ { "reverse",  8  }
     };
 
-    // Length gate: only words of length [MIN_WORD_LENGTH .. MAX_WORD_LENGTH].
-    if ((luLen - MIN_WORD_LENGTH) > (MAX_WORD_LENGTH - MIN_WORD_LENGTH))   // (len - 3) > 5
+    if (luLen >= MIN_WORD_LENGTH && luLen <= MAX_WORD_LENGTH)
     {
-        return 0;
-    }
+        const unsigned int key =
+            ArrayMembersIndex_asso_values[static_cast<unsigned char>(lpcStr[luLen - 1])] +
+            ArrayMembersIndex_asso_values[static_cast<unsigned char>(lpcStr[0])] + luLen;
 
-    // Hash value: the weights of the last and the first byte, plus the length.
-    const char lcFirst = *lpcStr;
-    const unsigned int luHashVal =
-        ArrayMembersIndex_asso_values[(unsigned char)lpcStr[luLen - 1]] +
-        ArrayMembersIndex_asso_values[(unsigned char)lcFirst] +
-        luLen;
-    if (luHashVal > MAX_HASH_VALUE)
-    {
-        return 0;
-    }
-
-    // Direct wordlist index (no duplicate table in this gperf variant).
-    const Entry* lpEntry = &wordlist[luHashVal];
-    if (lcFirst != *lpEntry->mpcName)                     // first-char fast reject
-    {
-        return 0;
-    }
-
-    // strcmp of the two tails.
-    const unsigned char* lpcKey = (const unsigned char*)lpEntry->mpcName + 1;
-    const unsigned char* lpcCmp = (const unsigned char*)lpcStr + 1;
-    int liDiff;
-    do
-    {
-        liDiff = *lpcCmp - *lpcKey;
-        if (!*lpcCmp)
+        if (key <= MAX_HASH_VALUE)
         {
-            break;
+            const char* keyword = wordlist[key].mpcName;
+            if (*lpcStr == *keyword && std::strcmp(lpcStr + 1, keyword + 1) == 0)
+                return &wordlist[key];
         }
-        ++lpcCmp;
-        ++lpcKey;
     }
-    while (!liDiff);
-
-    if (liDiff)
-    {
-        return 0;
-    }
-    return lpEntry;
+    return 0;
 }

@@ -28,10 +28,10 @@
 #define CGS_ARTIST_CGSBITARRAY_NESTED_INCLUDE
 #define CGS_ARTIST_UNITY_BRNPROPENTITYINSTANCE_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/PropEntityModule/BrnPropEntityInstance.cpp"
 #define CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/PropEntityModule/BrnPropEntityModule.cpp"
+#define CGS_RESOURCE_PTR_MATCH_ABSOLUTE_ASSERTS // ARTIST 0x822CA1E8 uses the absolute ResourcePtr assertion path.
 #include "BrnPropEntityModule.h"
 #include "GameShared/GameClasses/Development/DebugSystem/Interface/CgsDebugInterface.h"
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"
-
 #include "BrnPropEntityModuleIO.h"                       // PropEntityIO::OutputBuffer_Prepare
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"       // CGS_ASSERT
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h" // PerfMonCpu::AddMonitor
@@ -85,7 +85,7 @@
 #include "GameSource/GameState/BrnGameEvents.h"                                  // RecordPropHitEvent
 #include "GameShared/GameClasses/SceneManager/CgsVolumeInstanceId.h"
 #include <math.h>                                                                // fabsf (the vandc sign-mask)
-
+#undef CGS_RESOURCE_PTR_MATCH_ABSOLUTE_ASSERTS
 namespace BrnWorld
 {
     namespace

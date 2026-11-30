@@ -1,3 +1,4 @@
+#define CGS_RESOURCE_PTR_MATCH_ABSOLUTE_ASSERTS // ARTIST 0x822C7708 uses the absolute ResourcePtr assertion path.
 #include "types.hpp"
 #include "GameSource/Effects/ActiveRaceCarData.h"
 #include "GameSource/Effects/EffectsModule.h"                                       // BrnEffects::CarState
@@ -10,7 +11,7 @@
 #include "GameShared/GameClasses/Numeric/CgsRandom.h"                               // CgsNumeric::Random
 #include "GameSource/Effects/Particles/Native/BrnParticleMath.h"
 #include <cfloat>                                                                   // FLT_MAX
-
+#undef CGS_RESOURCE_PTR_MATCH_ABSOLUTE_ASSERTS
 // =============================================================================
 // BrnEffects::BurstAccumulator / BrnEffects::ActiveRaceCarData (X360 ARTIST)
 //   BurstAccumulator::Construct @0x82278530   ::Update @0x8227EC90
@@ -18,7 +19,6 @@
 //   ActiveRaceCarData::Initialise @0x8229D7C8 ::ExtractTags @0x8229B6C0
 //   ActiveRaceCarData::Tick @0x82287ED8
 // =============================================================================
-
 static const char KAC_ARTIST_ASSERT_FILE[] = "..\\..\\..\\GameSource\\Effects/ActiveRaceCarData.h";
 
 namespace BrnEffects

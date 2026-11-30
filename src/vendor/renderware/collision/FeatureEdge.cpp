@@ -93,23 +93,20 @@ FeatureEdge::FeatureEdge(const rw::math::vpu::Vector3& p1, const rw::math::vpu::
 // ---------------------------------------------------------------------------
 u32 FeatureEdge::constrain_point(rw::math::vpu::Vector3& arPoint) const
 {
-    const __vector4 delta = __vsubfp(arPoint.mV, base.mV);
-    const __vector4 projection = __vmsum3fp(delta, dir.mV);
-    const __vector4 zero = __vspltisw(0);
-    unsigned int comparison = 0;
-    __vcmpgtfpR(zero, projection, &comparison);
-    if ((comparison & 0x80u) != 0)
+    // ARTIST 0x82BB7764..0x82BB779C uses the original VecFloat comparison operators.
+    using namespace math::vpu;
+    const VecFloat projection = Dot(arPoint - base, dir);
+    if (projection < KF_START_THRESHOLD)
     {
         arPoint = base;
         return 1;
     }
-    __vcmpgtfpR(projection, length.mV, &comparison);
-    if ((comparison & 0x80u) != 0)
+    if (projection > length)
     {
-        arPoint.mV = __vmaddfp(dir.mV, length.mV, base.mV);
+        arPoint = base + dir * length;
         return 3;
     }
-    arPoint.mV = __vmaddfp(dir.mV, projection, base.mV);
+    arPoint = base + dir * VecFloat(projection);
     return 2;
 }
 

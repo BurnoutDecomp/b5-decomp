@@ -271,22 +271,26 @@ void TriangleVolume::GetPoints(Vector3& arP0, Vector3& arP1, Vector3& arP2, cons
 // ---------------------------------------------------------------------------
 RwBool TriangleVolume::GetBBox(const Matrix44Affine* lpTransform, RwBool /*abTight*/, AABBox& arResult) const
 {
-    __vector4 p0 = mTransform.xAxis.mV;
-    __vector4 p1 = mTransform.yAxis.mV;
-    __vector4 p2 = mTransform.zAxis.mV;
+    using namespace math::vpu;
+    Vector3 p0 = mTransform.xAxis;
+    Vector3 p1, p2;
     if (lpTransform)
     {
-        p0 = math::vpu::TransformPoint(mTransform.xAxis, *lpTransform).mV;
-        p1 = math::vpu::TransformPoint(mTransform.yAxis, *lpTransform).mV;
-        p2 = math::vpu::TransformPoint(mTransform.zAxis, *lpTransform).mV;
+        p0 = TransformPoint(p0, *lpTransform);
+        p1 = TransformPoint(mTransform.yAxis, *lpTransform);
+        p2 = TransformPoint(mTransform.zAxis, *lpTransform);
     }
-    const __vector4 low = __vminfp(p0, __vminfp(p1, p2));
-    const __vector4 high = __vmaxfp(p0, __vmaxfp(p1, p2));
-    arResult.mMin.mV = low;
-    arResult.mMax.mV = high;
-    const __vector4 radius = __vspltw(__lvlx(&mfRadius, 0), 0);
-    arResult.mMin.mV = __vsubfp(low, radius);
-    arResult.mMax.mV = __vaddfp(arResult.mMax.mV, radius);
+    else
+    {
+        p1 = mTransform.yAxis;
+        p2 = mTransform.zAxis;
+    }
+    arResult.mMin = Min(p0, Min(p1, p2));
+    arResult.mMax = Max(p0, Max(p1, p2));
+    // ARTIST 0x82BBA0EC loads the radius after both unexpanded bounds are written.
+    const VecFloat radius(mfRadius);
+    arResult.mMin -= radius;
+    arResult.mMax += radius;
     return 1;
 }
 

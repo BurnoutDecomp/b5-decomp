@@ -1,6 +1,6 @@
 // BrnWorld::EnvironmentSettings::DebugComponent, reconstructed from the
 // BURNOUT_X360_ARTIST.XEX routines in BrnSkyDebugComponent.cpp.
-
+#define CGS_RESOURCE_PTR_MATCH_ABSOLUTE_ASSERTS // ARTIST Dictionary accessor at 0x827C3048 uses the absolute ResourcePtr assertion path.
 #include "GameSource/World/DebugComponents/BrnSkyDebugComponent.h"
 
 #include "GameSource/World/EnvironmentManager/BrnEnvironmentManager.h"
@@ -16,7 +16,7 @@
 
 #include <xtl.h>
 #include <cmath>
-
+#undef CGS_RESOURCE_PTR_MATCH_ABSOLUTE_ASSERTS
 namespace BrnWorld
 {
 namespace EnvironmentSettings

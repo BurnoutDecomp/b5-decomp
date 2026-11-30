@@ -1,6 +1,6 @@
 #include "SDKs/Packages/Apt/2.00.00/source/AptValue/AptString.h"
 
-#include "types.hpp"   // uintptr_t (the wordlist payload is the X360 dword member id)
+#include <cstring>
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX @ 0x82AD7918
 //   (StringMembersIndex::in_word_set -- gperf perfect-hash recognizer for
@@ -21,79 +21,32 @@
 const struct StringMembersIndex::Entry*
 StringMembersIndex::in_word_set(const char* lpcStr, unsigned int luLen)
 {
-    if (luLen - MIN_WORD_LENGTH > MAX_WORD_LENGTH - MIN_WORD_LENGTH)  // (luLen - 5) > 7
-        return 0;
-
-    const unsigned int luKey = hash(lpcStr, luLen);
-    if (luKey > MAX_HASH_VALUE)
-        return 0;
-
-    const int liIndex = lookup[luKey];
-
-    if (liIndex >= 0)
+    if (luLen >= MIN_WORD_LENGTH && luLen <= MAX_WORD_LENGTH)
     {
-        // Single (non-duplicate) keyword slot.
-        const struct Entry* lpEntry = &wordlist[liIndex];
-        const char* lpcName = lpEntry->name;
-        if (lpcStr[0] == lpcName[0])
+        const unsigned int key = hash(lpcStr, luLen);
+        if (key <= MAX_HASH_VALUE)
         {
-            const char* lpcS = lpcStr  + 1;
-            const char* lpcN = lpcName + 1;
-            int liDiff;
-            do
+            const int index = lookup[key];
+            if (index >= 0)
             {
-                liDiff = (unsigned char)*lpcS - (unsigned char)*lpcN;
-                if (*lpcS == '\0')
-                    break;
-                ++lpcS;
-                ++lpcN;
+                const char* keyword = wordlist[index].name;
+                if (*lpcStr == *keyword && std::strcmp(lpcStr + 1, keyword + 1) == 0)
+                    return &wordlist[index];
             }
-            while (liDiff == 0);
-
-            if (liDiff == 0)
-                return lpEntry;
-        }
-        return 0;
-    }
-
-    // liIndex < 0 : either an empty slot or a duplicate list.
-    if (liIndex >= -TOTAL_KEYWORDS)   // (-13..-1) -> no duplicate bucket here
-        return 0;
-
-    // Duplicate list: gperf encodes lookup[hash] == -(TOTAL_KEYWORDS + 1) - offset.
-    const int liOffset = -(TOTAL_KEYWORDS + 1) - liIndex;     // == -14 - liIndex
-    // {base,count} descriptor overlaid on lookup[]. The X360 computes the run
-    // start as `lookup_base + base*8` (asm sets r9 = &lookup, then start = r9 +
-    // base*8); since wordlist immediately precedes lookup in .rdata this equals
-    // wordlist[TOTAL_KEYWORDS + base]. The COUNT is stored NEGATED -- the run-end
-    // pointer is `start - count*8` (asm `subf r6,r10,r11`) -- so the real run
-    // length is -lookup[liOffset + 1].
-    const int liBase  = lookup[liOffset];                     // base (sign-extended)
-    const int liCount = -(int)lookup[liOffset + 1];           // count (stored negated)
-
-    const struct Entry* lpEntry = &wordlist[TOTAL_KEYWORDS + liBase];
-    const struct Entry* lpEnd   = lpEntry + liCount;
-
-    for (; lpEntry < lpEnd; ++lpEntry)
-    {
-        const char* lpcName = lpEntry->name;
-        if (lpcStr[0] == lpcName[0])
-        {
-            const char* lpcS = lpcStr  + 1;
-            const char* lpcN = lpcName + 1;
-            int liDiff;
-            do
+            else if (index < -TOTAL_KEYWORDS)
             {
-                liDiff = (unsigned char)*lpcS - (unsigned char)*lpcN;
-                if (*lpcS == '\0')
-                    break;
-                ++lpcS;
-                ++lpcN;
-            }
-            while (liDiff == 0);
+                const int descriptor = -1 - TOTAL_KEYWORDS - index;
+                const Entry* entry = &wordlist[TOTAL_KEYWORDS + lookup[descriptor]];
+                const Entry* end = entry - lookup[descriptor + 1];
 
-            if (liDiff == 0)
-                return lpEntry;
+                while (entry < end)
+                {
+                    const char* keyword = entry->name;
+                    if (*lpcStr == *keyword && std::strcmp(lpcStr + 1, keyword + 1) == 0)
+                        return entry;
+                    ++entry;
+                }
+            }
         }
     }
     return 0;
@@ -120,7 +73,7 @@ StringMembersIndex::hash(const char* lpcStr, unsigned int luLen)
 //                                         {base,count} dup descriptors)
 //     wordlist[13]     @ off_82F79BA0    (the 13 AptString method keywords; the
 //                                         X360 payload is a 4-byte member id,
-//                                         carried here in the void* mpPayload)
+//                                         stored as nIndex)
 // All 13 keywords were verified to resolve back to their own slot through the
 // reconstructed in_word_set above (the dup-keyed pairs route correctly).
 // ===========================================================================
@@ -153,17 +106,17 @@ const signed char StringMembersIndex::lookup[23] =
 
 const struct StringMembersIndex::Entry StringMembersIndex::wordlist[13] =
 {
-    /*  0 */ { "split",         reinterpret_cast<void*>(static_cast<uintptr_t>(9)) },
-    /*  1 */ { "charAt",        reinterpret_cast<void*>(static_cast<uintptr_t>(2)) },
-    /*  2 */ { "concat",        reinterpret_cast<void*>(static_cast<uintptr_t>(4)) },
-    /*  3 */ { "indexOf",       reinterpret_cast<void*>(static_cast<uintptr_t>(6)) },
-    /*  4 */ { "substring",     reinterpret_cast<void*>(static_cast<uintptr_t>(11)) },
-    /*  5 */ { "charCodeAt",    reinterpret_cast<void*>(static_cast<uintptr_t>(3)) },
-    /*  6 */ { "lastIndexOf",   reinterpret_cast<void*>(static_cast<uintptr_t>(7)) },
-    /*  7 */ { "slice",         reinterpret_cast<void*>(static_cast<uintptr_t>(8)) },
-    /*  8 */ { "length",        reinterpret_cast<void*>(static_cast<uintptr_t>(1)) },
-    /*  9 */ { "substr",        reinterpret_cast<void*>(static_cast<uintptr_t>(10)) },
-    /* 10 */ { "toLowerCase",   reinterpret_cast<void*>(static_cast<uintptr_t>(12)) },
-    /* 11 */ { "toUpperCase",   reinterpret_cast<void*>(static_cast<uintptr_t>(13)) },
-    /* 12 */ { "fromCharCode",  reinterpret_cast<void*>(static_cast<uintptr_t>(5)) },
+    /*  0 */ { "split",         AptString_split },
+    /*  1 */ { "charAt",        AptString_charAt },
+    /*  2 */ { "concat",        AptString_concat },
+    /*  3 */ { "indexOf",       AptString_indexOf },
+    /*  4 */ { "substring",     AptString_substring },
+    /*  5 */ { "charCodeAt",    AptString_charCodeAt },
+    /*  6 */ { "lastIndexOf",   AptString_lastIndexOf },
+    /*  7 */ { "slice",         AptString_slice },
+    /*  8 */ { "length",        AptString_length },
+    /*  9 */ { "substr",        AptString_substr },
+    /* 10 */ { "toLowerCase",   AptString_toLowerCase },
+    /* 11 */ { "toUpperCase",   AptString_toUpperCase },
+    /* 12 */ { "fromCharCode",  AptString_fromCharCode },
 };

@@ -212,8 +212,8 @@ extern "C" ConnApiRefT* ConnApiCreate(s32 gamePort, s32 maxClients,
     ref->uVoipPort = 6000;
     ref->pCallback = callback ? callback : DefaultCallback;
     ref->pUserData = userData;
-    ref->iLinkBufSize = 1024;
     ref->uClientId = 1;
+    ref->iLinkBufSize = 1024;
     ref->uConnFlags = 3;
     ref->iTimeout = 15000;
     ref->iTunnelPort = 1000;

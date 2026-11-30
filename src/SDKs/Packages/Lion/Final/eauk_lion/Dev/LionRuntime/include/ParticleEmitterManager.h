@@ -63,6 +63,7 @@ public:
     // App lifetime: allocate the emitter array through the tagged allocator, Init every
     // emitter, thread the free list, and clear the used list. X360 @0x82913470.
     void AppInit(EA::Allocator::ITaggedAllocator* apAllocator, u32 aEmitterCount);
+    void AppDeInit();
 
     // Reserve a free emitter for apDescriptor and push it onto the used list. Returns the
     // new emitter, or null if apDescriptor is unplayable or the free list is empty.

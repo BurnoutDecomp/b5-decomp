@@ -42,6 +42,7 @@
 #include "../include/Apt/AptNativeFunction.cpp"
 #include "../include/Apt/AptScriptColour.cpp"
 #include "../include/Apt/AptValue/AptRegister.cpp"
+#include "SDKs/Packages/Apt/2.00.00/source/AptValue/AptString.cpp"
 #include "../include/Apt/AptValue/AptString.cpp"
 #include "AptObjectIndex.cpp"
 #include "../include/Apt/AptRenderWalk.cpp"

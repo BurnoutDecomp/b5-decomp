@@ -661,7 +661,7 @@ AptValue* AptString::objectMemberLookup(AptValue* const pContext,
     // substring, toLowerCase, toUpperCase (asm sMethod_* refs @0x82AFCB7C..0x82AFCF70).
     // So uMember 0 == length (payload id 1) and 1..12 == charAt..toUpperCase.
     const unsigned int uMember = static_cast<unsigned int>(
-        reinterpret_cast<uintptr_t>(pEntry->mpPayload)) - 1u;
+        pEntry->nIndex) - 1u;
     if (uMember > 0xCu)   // only 13 valid members (the X360 `> 0xC` reject)
         return 0;
 

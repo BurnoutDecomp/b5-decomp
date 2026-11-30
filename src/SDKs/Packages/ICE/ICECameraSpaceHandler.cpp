@@ -1,5 +1,5 @@
 #include "SDKs/Packages/ICE/ICECameraSpaceHandler.hpp"
-#include "rw/math/vpu/types.h"   // rw::math::vpu::Matrix44Affine / Vector3
+#include "rw/math/vpu/matrix44affine_operation.h"
 #include "GameSource/Director/Camera/Utils/CameraUtils.h"   // Utils::CreateLookAt (the two takedown spaces)
 #include "GameSource/Director/Camera/BrnBehaviourManager.h" // BehaviourHandle<>::GetCamera (gameplay space)
 #include "GameSource/Director/Camera/Camera.h"              // Camera::GetTransform
@@ -35,8 +35,8 @@ namespace ICE
 // BehaviourIceAnim's missing VehicleRef seeds -- BehaviourIceAnim::Update copy-constructs its
 // own handler off that pointer on every frame it runs.
 //
-// The console body is one flat stage: eight four-row matrix copies into the eight members in
-// declaration order, then the back-pointer word at +0x200. Verified argument-by-argument from
+// ARTIST copies eight four-row matrices, visiting the scene frame before the traffic frame.
+// The back-pointer word at +0x200 is written last. Verified argument-by-argument from
 // the register/home-slot spill map (the callee spills r3..r10 into arg_14..arg_4C and reads
 // the two stack arguments at arg_54 / arg_5C):
 //     r4 -> +0x000 mCarToWorld            r8       -> +0x100 mImpactToWorld
@@ -59,8 +59,8 @@ void CameraSpaceHandler::Construct(
 {
     mCarToWorld          = lrCarToWorld;
     mCar2ToWorld         = lrCar2ToWorld;
-    mTrafficLightToWorld = lrTrafficLightToWorld;
     mSceneToWorld        = lrSceneToWorld;
+    mTrafficLightToWorld = lrTrafficLightToWorld;
     mImpactToWorld       = lrImpactToWorld;
     mHeadingToWorld      = lrHeadingToWorld;
     mLooseHeadingToWorld = lrLooseHeadingToWorld;
@@ -243,15 +243,7 @@ const Matrix44Affine CameraSpaceHandler::GetTransformToWorld(eICESpace leSpace) 
 // ---------------------------------------------------------------------------
 Vector3 CameraSpaceHandler::TransformToWorld(Vector3 lvPoint, eICESpace leSpace) const
 {
-    // The reference-space-to-world affine for the requested space (by value).
-    const Matrix44Affine lMatrix = GetTransformToWorld(leSpace);
-
-    const __vector4 lvX = __vspltw(lvPoint.mV, 0);
-    const __vector4 lvY = __vspltw(lvPoint.mV, 1);
-    const __vector4 lvZ = __vspltw(lvPoint.mV, 2);
-    const __vector4 lvFirst = __vmaddfp(lMatrix.xAxis.mV, lvX, lMatrix.wAxis.mV);
-    const __vector4 lvSecond = __vmaddfp(lMatrix.yAxis.mV, lvY, lvFirst);
-    return Vector3(__vmaddfp(lMatrix.zAxis.mV, lvZ, lvSecond));
+    return rw::math::vpu::TransformPoint(lvPoint, GetTransformToWorld(leSpace));
 }
 
 } // namespace ICE

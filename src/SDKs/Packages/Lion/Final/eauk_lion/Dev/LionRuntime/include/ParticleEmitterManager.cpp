@@ -356,3 +356,14 @@ void cParticleEmitterManager::UnRegister(const cParticleDescriptor& arDescriptor
         lpEmit = lpNext;
     }
 }
+
+// DecFIGS 0xD211D4 supplies the emitter storage owner. ARTIST inlines this
+// reset into cParticleSystem::AppDeInit at 0x82911E0C..0x82911E48.
+void cParticleEmitterManager::AppDeInit()
+{
+    mpAllocator->Free(mpEmitters, 0);
+    mpEmitters = 0;
+    mpUsed = 0;
+    mpFree = 0;
+    mEmitterCount = 0;
+}

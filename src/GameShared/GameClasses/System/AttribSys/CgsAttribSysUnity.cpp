@@ -3,7 +3,7 @@
 // Include form from ARTIST's __FILE__ strings (0x820D8BB8: ...gameshared\gameclasses\system\attribsys\CgsAttribSysModule.cpp).
 // Order: ARTIST's emission passes over the range (MSVC emits bottom-up over the call graph, each
 // level in definition order: 44/55 transitions forward);
-
+#define CGS_RESOURCE_PTR_MATCH_ABSOLUTE_ASSERTS // ARTIST 0x828072E0 uses the absolute ResourcePtr assertion path.
 #include "CgsAttribSysModule.cpp"
 #include "CgsAttribSysModuleIO.cpp"
 #include "CgsAttribSysMemoryManager.cpp"
@@ -23,3 +23,4 @@
 #include "CgsAttribSysCollectionKey.cpp"
 #include "CgsAttribSysVaultArray.cpp"
 #include "CgsAttribSysVaultAllocator.cpp"
+#undef CGS_RESOURCE_PTR_MATCH_ABSOLUTE_ASSERTS

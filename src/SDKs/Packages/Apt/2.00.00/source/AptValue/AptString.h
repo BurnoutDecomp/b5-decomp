@@ -31,13 +31,7 @@
 //     MIN_HASH_VALUE  = (lo bound; exact value not in pseudocode)
 //     MAX_HASH_VALUE  = 22      ( v3 > 0x16 => reject )
 //
-// gperf `%struct-type` entry: first field is the keyword string; the remaining
-// field(s) carry the per-member payload AptString::objectMemberLookup consumes
-// (the descriptor / native-function slot). Each entry is 8 bytes on X360
-// (`2 * v4` indexing of `off_82F79BA0`, `v12 += 8` stride) == two 4-byte words,
-// i.e. { const char *name; <one pointer-sized payload> }. The payload type is
-// NOT recoverable from this TU's pseudocode (the recognizer only ever touches
-// .name); modelled here as a void* placeholder -- see notes.
+// ARTIST 0x82AFCAEC reads the signed 32-bit method ID at entry offset +4.
 class StringMembersIndex
 {
 public:
@@ -50,13 +44,27 @@ public:
         MAX_HASH_VALUE  = 22    // 0x16
     };
 
-    // gperf %struct-type element. First field MUST be the keyword (gperf relies
-    // on it). The trailing field is the member payload objectMemberLookup reads
-    // out of the returned entry; its concrete type is unknown from this TU.
+    enum MemberIndex
+    {
+        AptString_length = 1,
+        AptString_charAt = 2,
+        AptString_charCodeAt = 3,
+        AptString_concat = 4,
+        AptString_fromCharCode = 5,
+        AptString_indexOf = 6,
+        AptString_lastIndexOf = 7,
+        AptString_slice = 8,
+        AptString_split = 9,
+        AptString_substr = 10,
+        AptString_substring = 11,
+        AptString_toLowerCase = 12,
+        AptString_toUpperCase = 13
+    };
+
     struct Entry
     {
         const char* name;
-        void*       mpPayload;  // provisional -- see notes (likely AptNativeFunction** / member id)
+        int nIndex;
     };
 
     static const struct Entry* in_word_set(const char* lpcStr, unsigned int luLen);
@@ -64,13 +72,7 @@ public:
 private:
     static inline unsigned int hash(const char* lpcStr, unsigned int luLen);
 
-    // Backing tables (gperf-emitted). Contents are NOT in the dossier/DWARF and
-    // could not be dumped from the binary -- declared here, defined in the .cpp
-    // with placeholder data that MUST be filled from a data dump of the .xex at
-    // these addresses before this TU is byte-faithful:
-    //     asso_values[] @ 0x82F72DF8   (256-entry unsigned char association table)
-    //     lookup[]      @ 0x82F79C08   (signed char hash->index/dup table)
-    //     wordlist[]    @ 0x82F79BA0   (Entry[], the 13 keyword descriptors)
+    // ARTIST association, hash and word tables at 0x82F72DF8, 0x82F79C08 and 0x82F79BA0.
     static const unsigned char asso_values[256];
     static const signed char   lookup[];
     static const struct Entry  wordlist[];

@@ -23,6 +23,9 @@ namespace rw { namespace core { namespace filesys {
     {
         explicit XenonFileDeviceDriver(const char* lpcName) : DeviceDriver(lpcName) {}
         virtual ~XenonFileDeviceDriver() {}
+
+    private:
+        // The X360 SDK MAP identifies private driver overrides and ReplaceSlash.
         virtual void* Open(const char*, unsigned int, Handle**);
         virtual void Close(void*);
         virtual unsigned int Read(void*, void*, unsigned int, DeviceDriver*, void*);
@@ -38,12 +41,7 @@ namespace rw { namespace core { namespace filesys {
         virtual bool FindEnd(void*);
         virtual bool DirectoryCreate(const char*);
         virtual bool DirectoryRemove(const char*);
-    private:
-        struct File
-        {
-            void* mpHandle;
-            u64 muPosition;
-        };
+        char* ReplaceSlash(char* lpDest, const char* lpcSource);
         static void AssertNativeLayout();
     };
 

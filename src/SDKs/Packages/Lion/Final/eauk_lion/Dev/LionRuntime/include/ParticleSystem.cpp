@@ -182,16 +182,11 @@ void cParticleSystem::AppInit(EA::Allocator::ITaggedAllocator* apAllocator,
 //     cLionChunkManager::AppDeInit(&off_83121DC8)
 //     cLionBlockAlloc::DeInit(&unk_8312379C)    the effect manager's own pool
 //
-// ⛔ THE EMITTER-MANAGER TEARDOWN IS NOT REPRODUCED HERE, and it is announced rather than
-// faked: the console inlines cParticleEmitterManager::AppDeInit (four stores plus one Free),
-// but that method has no declaration in this tree and writing the stores from OUTSIDE the
-// class would poke another object's privates -- exactly the offset-hack the project forbids.
-// It lands with the emitter manager's own teardown TU. Nothing on this build calls AppDeInit
-// at all (cLionFX::DeInit is not reconstructed), so nothing regresses in the meantime.
 // ----------------------------------------------------------------------------
 void cParticleSystem::AppDeInit()
 {
     cParticleBucketManager::Instance().AppDeInit();
+    cParticleEmitterManager::Instance().AppDeInit();
 
     gLionLocatorAllocator.DeInit();
     gLionScalerAllocator.DeInit();

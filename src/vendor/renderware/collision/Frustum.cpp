@@ -10,10 +10,8 @@
 //
 //   Frustum::IsBoxInFrustum  @ 0x82BA7FA0
 //
-// The X360 body is hand-vectorised (lvx128 / vmsum3fp128 / fcmpu). Following
-// the project's CgsGeometric::Triangle4 / FeatureEdge precedent it is lowered to
-// portable scalar float maths, preserving the loop structure and comparison
-// exactly. See Frustum.hpp for the plane/corner shape.
+// The native member tests the six owned planes against eight corner rows using
+// the SDK vector dot product. See Frustum.hpp for the plane and corner types.
 // ===========================================================================
 
 namespace rw
@@ -47,30 +45,24 @@ Plane Frustum::GetPlane(u32 luIndex)
 
 int Frustum::IsBoxInFrustum(const Vector3* lapCorners)
 {
-    unsigned int luPlane = 0;
-    while (true)
+    const Plane* plane = m_planes;
+    for (u32 i = 0; i < sizeof(m_planes) / sizeof(m_planes[0]); ++i, ++plane)
     {
-        const Plane& lrPlane = m_planes[luPlane];
-        const Vector3 lNormal = lrPlane.GetNormal();
-        const f32 lfDistance = lrPlane.GetDistance();
-        int liAllCornersOnCulledSide = 1;
-        for (int liCorner = 0; liCorner < 8; ++liCorner)
+        const Vector3 normal = plane->GetNormal();
+        const f32 distance = plane->GetDistance();
+        u32 allCulled = 1;
+        const Vector3* corner = lapCorners;
+        for (u32 count = 8; count != 0; --count, ++corner)
         {
-            const Vector3& lrCorner = lapCorners[liCorner];
-            const f32 lfDot = lNormal.mV.x * lrCorner.GetX().GetFloat() + lNormal.mV.y * lrCorner.GetY().GetFloat()
-                            + lNormal.mV.z * lrCorner.GetZ().GetFloat();
-            // ARTIST fcmpu/blt rejects only w < dot; unordered stays culled.
-            const int liOnCulledSide = !(lfDistance < lfDot) ? 1 : 0;
-            liAllCornersOnCulledSide &= liOnCulledSide;
+            const f32 projection = math::vpu::Dot(normal, *corner).GetFloat();
+            // ARTIST 0x82BA7FD4 treats unordered comparisons as culled.
+            const int inside = distance < projection;
+            allCulled &= (inside == 0);
         }
-
-        if (liAllCornersOnCulledSide)
+        if (allCulled)
             return 0;
-
-        ++luPlane;
-        if (luPlane >= 6)
-            return 1;
     }
+    return 1;
 }
 
 // ---------------------------------------------------------------------------

@@ -111,10 +111,8 @@ namespace
 // The body is three lvx128/vcmpgtfp./mfocrf(CR6) blocks. Every vector select
 // is a WHOLE-REGISTER select driven by the CR6[0] "all four lanes true"
 // record bit (not a per-lane vsel), so it lowers exactly to a branch on an
-// all-lanes strict greater-than. The interval rows are the canonical
-// rw::collision::Interval min/max broadcasts. (Three leaf-frame null
-// back-chain stack writes around the mfocrf blocks have no observable effect
-// and are not modelled.)
+// all-lanes strict greater-than. The typed VecFloat comparisons emit the
+// CR6 spills shown at 0x82BB7838, 0x82BB7860 and 0x82BB788C.
 //
 // result.min = the higher of the two lower-bound rows: interval1's row is
 // kept only when interval1.min > interval2.min in ALL lanes (bne on CR6[0]);
@@ -129,14 +127,11 @@ namespace
 u32 FindIntervalOverlap(Interval* lpResult,
                         const Interval* lpInterval1, const Interval* lpInterval2)
 {
-    unsigned int comparison = 0;
-    __vcmpgtfpR(lpInterval1->min.mV, lpInterval2->min.mV, &comparison);
-    lpResult->min.mV = (comparison & 0x80u) ? lpInterval1->min.mV : lpInterval2->min.mV;
-    __vcmpgtfpR(lpInterval2->max.mV, lpInterval1->max.mV, &comparison);
-    const __vector4 maxValue = (comparison & 0x80u) ? lpInterval1->max.mV : lpInterval2->max.mV;
-    __vcmpgtfpR(maxValue, lpResult->min.mV, &comparison);
-    lpResult->max.mV = maxValue;
-    return (comparison & 0x80u) ? 1u : 0u;
+    lpResult->min = lpInterval1->min > lpInterval2->min
+                        ? lpInterval1->min : lpInterval2->min;
+    lpResult->max = lpInterval2->max > lpInterval1->max
+                        ? lpInterval1->max : lpInterval2->max;
+    return lpResult->max > lpResult->min;
 }
 
 // ===========================================================================

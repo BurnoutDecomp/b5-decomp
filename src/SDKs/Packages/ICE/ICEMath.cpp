@@ -117,12 +117,9 @@ void Angle::SetFromVecFloat(VecFloat lvfRadians)
 
 // Angle(f32 radians) ctor: same path as SetFromVecFloat.
 Angle::Angle(f32 lfRadians)
-    : mu16Angle(0)
 {
-    VecFloat lvfRadians;
-    lvfRadians.mV.x = lfRadians;
-    lvfRadians.mV.y = lvfRadians.mV.z = lvfRadians.mV.w = lfRadians;
-    SetFromVecFloat(lvfRadians);
+    // ARTIST 0x8252D690 broadcasts the input scalar before converting it.
+    SetFromVecFloat(VecFloat(__vspltw(__lvlx(&lfRadians, 0), 0)));
 }
 
 namespace ICEMath
@@ -144,7 +141,9 @@ f32 Round(f32 lfValue)
     {
         lfFloor -= 1.0f;               // convert truncation into a true floor
     }
-    return ((lfValue - lfFloor) >= 0.5f) ? (lfFloor + 1.0f) : lfFloor;
+    if ((lfValue - lfFloor) < 0.5f)
+        return lfFloor;
+    return lfFloor + 1.0f;
 }
 
 // ===========================================================================
@@ -301,12 +300,14 @@ f32 Sqrt(f32 lfValue)
 // ===========================================================================
 void Identity(Matrix4* lpMatrix)
 {
-    static const Vector4 kaIdentity[4] = {
-        Vector4(1.0f, 0.0f, 0.0f, 0.0f), Vector4(0.0f, 1.0f, 0.0f, 0.0f),
-        Vector4(0.0f, 0.0f, 1.0f, 0.0f), Vector4(0.0f, 0.0f, 0.0f, 1.0f)
-    };
-    for (int liRow = 0; liRow < 4; ++liRow)
-        lpMatrix->maRows[liRow] = kaIdentity[liRow];
+    const Vector3 row0(1.0f, 0.0f, 0.0f);
+    const Vector3 row1(0.0f, 1.0f, 0.0f);
+    const Vector3 row2(0.0f, 0.0f, 1.0f);
+    const Vector3 row3(0.0f, 0.0f, 0.0f);
+    lpMatrix->maRows[0].mV = row0.mV;
+    lpMatrix->maRows[1].mV = row1.mV;
+    lpMatrix->maRows[2].mV = row2.mV;
+    lpMatrix->maRows[3].mV = row3.mV;
 }
 
 // ===========================================================================
@@ -382,14 +383,8 @@ namespace Angles
 // ===========================================================================
 Angle DegToAng(f32 lfDegrees)
 {
-    const f32 lfRadians = lfDegrees * (3.1415927f / 180.0f);   // 0.017453292
-
-    Angle leResult;
-    VecFloat lvfRadians;
-    lvfRadians.mV.x = lfRadians;
-    lvfRadians.mV.y = lvfRadians.mV.z = lvfRadians.mV.w = lfRadians;
-    leResult.SetFromVecFloat(lvfRadians);
-    return leResult;
+    const f32 lfRadians = lfDegrees * (3.1415927f / 180.0f);
+    return Angle(lfRadians);
 }
 // ===========================================================================
 // AngToDeg (DWARF ICEMath.hpp:231; a header inline with no ARTIST symbol)
