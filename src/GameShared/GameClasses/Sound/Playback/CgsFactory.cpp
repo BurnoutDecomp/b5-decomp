@@ -25,7 +25,7 @@ Factory::Factory(Name aName, Environment& arEnvironment)
       mName(aName),
       mEnvironment(arEnvironment)
 {
-    bool lbResult = Environment::AddFactory(mEnvironment, this);
+    bool lbResult = mEnvironment.AddFactory(*this);
     CGS_ASSERT_AT(lbResult,
         "lbResult",
             "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsFactory.h", 251 /* ARTIST 0x826AD398 */);
@@ -48,8 +48,8 @@ u32 Factory::CreateContent(const ContentSpec& akrSpec, Handle<Content>& arHandle
 
     // DWARF CgsEnvironment.h: AddContent(Content&) is handed *arHandleOut, so Handle's
     // operator* asserts the out-handle owns the produced Content (CgsHandle.h:305, ARTIST
-    // 0x826AD508..0x826AD534). The tree's static AddContent takes that Content by address.
-    u32 luResult = Environment::AddContent(mEnvironment, &*arHandleOut);
+    // 0x826AD508..0x826AD534).
+    u32 luResult = mEnvironment.AddContent(*arHandleOut);
     if (luResult == static_cast<u32>(-1))
     {
         // AddContent rejected the content: clear the out-handle (X360 assigns a
@@ -110,7 +110,7 @@ u32 Factory::CreateVoice(const VoiceSpec& akrSpec, Handle<T>& arHandleOut, u32 a
 
     CGS_ASSERT(arHandleOut.GetObject() != 0, "mpObject");
 
-    u32 luResult = Environment::AddVoice(mEnvironment, arHandleOut.GetObject());
+    u32 luResult = mEnvironment.AddVoice(*arHandleOut.GetObject());
     if (luResult == static_cast<u32>(-1))
     {
         arHandleOut = Handle<T>(0);

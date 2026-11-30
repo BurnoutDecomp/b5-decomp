@@ -2,8 +2,10 @@
 
 #include "CgsModule.h"
 #include "CgsDataBuffer.h"
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include <eathread/eathread_rwmutex.h>
-
+#define CGS_ARTIST_MODULE_SINGLE_BUFFERED_HEADER "..\\..\\..\\GameShared\\GameClasses\\Module/CgsModuleSingleBuffered.h"
 namespace CgsModule
 {
     class ModuleSingleBuffered : public Module
@@ -76,4 +78,25 @@ namespace CgsModule
         void UnlockOutputForRead();
 
     };
+
+    inline DataStructure* ModuleSingleBuffered::LockInputForRead()
+    {
+        CGS_ASSERT_STREAM_AT(!mbIsNewModule,
+            "This is an old module type - must use old lock/unlock etc etc\n",
+            CGS_ARTIST_MODULE_SINGLE_BUFFERED_HEADER, 232);
+        mInputBuffer.LockForRead();
+        mpInputStructure = mInputBuffer.GetDataStructure();
+        return mpInputStructure;
+    }
+
+    inline void ModuleSingleBuffered::UnlockInputForRead()
+    {
+        CGS_ASSERT_STREAM_AT(!mbIsNewModule,
+            "This is an old module type - must use old lock/unlock etc etc\n",
+            CGS_ARTIST_MODULE_SINGLE_BUFFERED_HEADER, 267);
+        mInputBuffer.UnlockForRead();
+        mpInputStructure = 0;
+    }
+
 }
+#undef CGS_ARTIST_MODULE_SINGLE_BUFFERED_HEADER

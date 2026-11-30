@@ -430,7 +430,7 @@ namespace CgsGraphics
         }
 
         // ----- render block bookkeeping -----
-        bool IsInARenderingBlock();                                                          // @0x5CEEA0
+        bool IsInARenderingBlock() { return mbInRenderBlock; }
         void BeginRendering();                                                               // @0x24DD6C
         void EndRendering();                                                                 // @0x24EF0C
 

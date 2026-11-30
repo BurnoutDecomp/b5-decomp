@@ -516,22 +516,18 @@ namespace CgsResource
     {
         const TextureEntry* lpEntryA = static_cast<const TextureEntry*>(lpA);
         const TextureEntry* lpEntryB = static_cast<const TextureEntry*>(lpB);
-        const u32 luWidthA = lpEntryA->mpTexture->GetWidth();
-        const u32 luWidthB = lpEntryB->mpTexture->GetWidth();
-        if (luWidthA < luWidthB)
+        if (lpEntryA->mpTexture->GetWidth() < lpEntryB->mpTexture->GetWidth())
             return -1;
-        return (luWidthA > luWidthB) ? 1 : 0;
+        return lpEntryA->mpTexture->GetWidth() > lpEntryB->mpTexture->GetWidth();
     }
 
     s32 DebugPoolTextures::SortByHeightCallback(const void* lpA, const void* lpB)
     {
         const TextureEntry* lpEntryA = static_cast<const TextureEntry*>(lpA);
         const TextureEntry* lpEntryB = static_cast<const TextureEntry*>(lpB);
-        const u32 luHeightA = lpEntryA->mpTexture->GetHeight();
-        const u32 luHeightB = lpEntryB->mpTexture->GetHeight();
-        if (luHeightA < luHeightB)
+        if (lpEntryA->mpTexture->GetHeight() < lpEntryB->mpTexture->GetHeight())
             return -1;
-        return (luHeightA > luHeightB) ? 1 : 0;
+        return lpEntryA->mpTexture->GetHeight() > lpEntryB->mpTexture->GetHeight();
     }
 
     s32 DebugPoolTextures::SortByDataSizeCallback(const void* lpA, const void* lpB)
@@ -545,8 +541,8 @@ namespace CgsResource
 
     s32 DebugPoolTextures::SortByModelUsageCallback(const void* lpA, const void* lpB)
     {
-        const u32 luUsageA = static_cast<const TextureEntry*>(lpA)->muModelsThatUseTexture;
-        const u32 luUsageB = static_cast<const TextureEntry*>(lpB)->muModelsThatUseTexture;
+        const u16 luUsageB = static_cast<const TextureEntry*>(lpB)->muModelsThatUseTexture;
+        const u16 luUsageA = static_cast<const TextureEntry*>(lpA)->muModelsThatUseTexture;
         if (luUsageA < luUsageB)
             return -1;
         return (luUsageA > luUsageB) ? 1 : 0;
@@ -554,8 +550,8 @@ namespace CgsResource
 
     s32 DebugPoolTextures::SortByInstanceUsageCallback(const void* lpA, const void* lpB)
     {
-        const u32 luUsageA = static_cast<const TextureEntry*>(lpA)->muInstancesThatUseTexture;
-        const u32 luUsageB = static_cast<const TextureEntry*>(lpB)->muInstancesThatUseTexture;
+        const u16 luUsageB = static_cast<const TextureEntry*>(lpB)->muInstancesThatUseTexture;
+        const u16 luUsageA = static_cast<const TextureEntry*>(lpA)->muInstancesThatUseTexture;
         if (luUsageA < luUsageB)
             return -1;
         return (luUsageA > luUsageB) ? 1 : 0;

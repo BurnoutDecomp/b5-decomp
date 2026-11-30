@@ -353,41 +353,34 @@ namespace CgsResource
     // scratch buffer, and free that same single-lane resource after closing.
     void DebugComponent::DumpStats()
     {
-        rw::ResourceDescriptor lDescriptor;
-        for (u32 luLane = 0; luLane < rw::KU_RESOURCE_LANE_COUNT; ++luLane)
+        rw::IResourceAllocator* lpAllocator = mParams.mpDebugAllocator;
+        const rw::ResourceDescriptor lDescriptor(65536, 16);
+        void* lpBuffer = lpAllocator->DoAllocate(lDescriptor, 0).GetMemoryResource();
+        if (lpBuffer == 0)
         {
-            lDescriptor.m_baseResourceDescriptors[luLane].m_size = 0;
-            lDescriptor.m_baseResourceDescriptors[luLane].m_alignment = 1;
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                *CgsDev::Log::gpDebugPrint << "Failed to allocate buffer for stats dump\n";
+            return;
         }
-        lDescriptor.m_baseResourceDescriptors[0].m_size = 65536;
-        lDescriptor.m_baseResourceDescriptors[0].m_alignment = 16;
-        const rw::Resource lResource = mParams.mpDebugAllocator->DoAllocate(lDescriptor, 0);
-        char* const lpcBuffer = static_cast<char*>(lResource.m_baseResources[0]);
-        if (lpcBuffer != 0)
+
+        char lacFileName[128];
+        CgsCore::SPrintf(lacFileName, sizeof(lacFileName), "d:\\cgsresourcedump_%d.txt", miStatsDumpCount);
         {
-            char lacFileName[192];
-            CgsCore::SPrintf(lacFileName, 128, "d:\\cgsresourcedump_%d.txt", miStatsDumpCount);
+            CgsDev::Log::LogFileBuffered lLog;
+            miStatsDumpCount = static_cast<s32>(static_cast<u32>(miStatsDumpCount) + 1u);
+            lLog.Open(lacFileName, static_cast<char*>(lpBuffer), 65536);
+            lLog << "Pool Stats\n";
+            lLog << "Name\tMainMemSize(B)\tVideoMemSize(B)\tMainMemUsed(B)\tVideoMemUsed(B)\tMainMemFree(B)\tVideoMemFree(B)\n";
+            s32 liPool = 0;
+            do
             {
-                CgsDev::Log::LogFileBuffered lLog;
-                miStatsDumpCount = static_cast<s32>(static_cast<u32>(miStatsDumpCount) + 1u);
-                lLog.Open(lacFileName, lpcBuffer, 65536);
-                lLog << "Pool Stats\n";
-                lLog << "Name\tMainMemSize(B)\tVideoMemSize(B)\tMainMemUsed(B)\tVideoMemUsed(B)\tMainMemFree(B)\tVideoMemFree(B)\n";
-                PoolModule& lrPools = mpResourceModule->GetPoolModule();
-                for (s32 liPool = 0; liPool < PoolModule::KI_MAX_POOLS; ++liPool)
-                {
-                    const Pool& lrPool = lrPools.GetPoolByIndex(liPool);
-                    if (lrPool.GetId() >= 0)
-                        DumpPoolStatistics(lLog, &lrPool);
-                }
-                lLog.Close();
-            }
-            rw::Resource lFreeResource;
-            lFreeResource.m_baseResources[0] = lpcBuffer;
-            mParams.mpDebugAllocator->DoFree(lFreeResource);
+                if (mpResourceModule->GetPoolModule().GetPoolByIndex(liPool).GetId() >= 0)
+                    DumpPoolStatistics(lLog, &mpResourceModule->GetPoolModule().GetPoolByIndex(liPool));
+                ++liPool;
+            } while (liPool < PoolModule::KI_MAX_POOLS);
+            lLog.Close();
         }
-        else if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-            *CgsDev::Log::gpDebugPrint << "Failed to allocate buffer for stats dump\n";
+        mParams.mpDebugAllocator->DoFree(rw::Resource(lpBuffer));
     }
 
     // Clear the three totals, resolve both share-test pool ids to pool slots, and when both pools

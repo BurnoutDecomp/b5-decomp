@@ -506,25 +506,25 @@ u64 Attrib::Collection::NextKey(u64 luKey, bool& lrbInLayoutTable) const
     {
         const unsigned int luIndex = FindIndex(luKey);
         if (ValidIndex(luIndex))
-        {
             luNext = ScanForValidKey<HashMap>(*this, luIndex);
-            if (luNext != 0)
-                return luNext;
-        }
 
-        // Own table exhausted -- continue in the class's shared layout table.
-        lrbInLayoutTable = true;
+        if (luNext == 0)
+        {
+            // Continue in the class layout after the collection table is exhausted.
+            lrbInLayoutTable = true;
+            const ClassPrivate* lpClassPrivate = mpClass->GetPrivates();
+            luNext = ScanForValidKey<HashMap>(lpClassPrivate->mLayoutTable, 0xFFFFFFFFu);
+        }
+    }
+    else
+    {
         const ClassPrivate* lpClassPrivate =
             mpClass->GetPrivates();
-        return ScanForValidKey<HashMap>(lpClassPrivate->mLayoutTable, 0xFFFFFFFFu);
+        const HashMap& lrLayout = lpClassPrivate->mLayoutTable;
+        const unsigned int luIndex = lrLayout.FindIndex(luKey);
+        if (lrLayout.ValidIndex(luIndex))
+            luNext = ScanForValidKey<HashMap>(lrLayout, luIndex);
     }
-
-    const ClassPrivate* lpClassPrivate =
-        mpClass->GetPrivates();
-    const HashMap& lrLayout = lpClassPrivate->mLayoutTable;
-    const unsigned int luIndex = lrLayout.FindIndex(luKey);
-    if (lrLayout.ValidIndex(luIndex))
-        luNext = ScanForValidKey<HashMap>(lrLayout, luIndex);
     return luNext;
 }
 

@@ -406,6 +406,9 @@ public:
     // AptValue/AptValueConvert.cpp.
     EAStringC urlEncodeCustomRender() const;
 
+    // Serialize the enumerable entries of a defined value.
+    EAStringC urlEncode();
+
     // Append this value's string form to pOut (the toString sibling the ToString
     // opcode uses to render into a fresh AptString). Body in
     // AptValue/AptValueConvert.cpp (@0x82AF9668).

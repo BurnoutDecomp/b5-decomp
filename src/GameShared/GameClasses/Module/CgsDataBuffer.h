@@ -29,7 +29,7 @@ namespace CgsModule
         bool Release();
         void Destruct();
         void SetDataStructure(DataStructure* pDataStructure);
-        DataStructure* GetDataStructure() const { return mpDataStructure; }
+        DataStructure* GetDataStructure();
 
         void SetMultiThreaded(bool isMultiThreaded) { mbMultiThreaded = isMultiThreaded; }
 

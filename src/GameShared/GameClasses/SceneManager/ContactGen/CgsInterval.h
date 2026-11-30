@@ -9,6 +9,7 @@
 // bounds packed for the SoA sweep; the trailing u16 object index + flags identify the owner
 // and the min/max sentinel role.
 #include "types.hpp"
+#include "BrnCommonTypes.h"
 #include "GameShared/GameClasses/Module/CgsEventQueue.h"  // CgsModule::EventQueue (OverlapPairQueue)
 
 namespace CgsSceneManager
@@ -44,6 +45,21 @@ namespace CgsSceneManager
     class Interval
     {
     public:
+        // DecFIGS CgsInterval.h declares the endpoint bounds setter. ARTIST
+        // UpdateObject and AddSentinelInterval both inline these five writes.
+        void SetIntervals(f32 lfXMinMaxInterval, const Vector3 lMinIntervals, const Vector3 lMaxIntervals)
+        {
+            mfXInterval = lfXMinMaxInterval;
+            mfYMinInterval = lMinIntervals.GetY();
+            const VecFloat lMinusYMaxInterval = -lMaxIntervals.GetY();
+            mfZMinInterval = lMinIntervals.GetZ();
+            mfMinusYMaxInterval = lMinusYMaxInterval;
+            mfMinusZMaxInterval = -lMaxIntervals.GetZ();
+        }
+
+        void SetObjectIndex(u16 luIndex) { mu16ObjectIndex = luIndex; }
+        void SetMax() { mu16Flags = 1; }
+
         f32 mfXInterval;          // +0x00
         f32 mfZMinInterval;       // +0x04
         f32 mfMinusZMaxInterval;  // +0x08

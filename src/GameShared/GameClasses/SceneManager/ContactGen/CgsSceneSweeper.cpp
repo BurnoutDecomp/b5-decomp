@@ -23,6 +23,8 @@
 // containers\./CgsBitArray.h, e.g. SceneSweeper::ForceNoPadding 0x828B0578): see CgsBitArray.h.
 #define CGS_ARTIST_CGSBITARRAY_NESTED_INCLUDE
 #include "GameShared/GameClasses/SceneManager/ContactGen/CgsSceneSweeper.h"
+#include "vendor/renderware/collision/AABBox.hpp"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"           // CGS_ASSERT
 
 #include <cstddef>   // offsetof
@@ -365,28 +367,13 @@ namespace CgsSceneManager
 {
 namespace
 {
-    // ------------------------------------------------------------------------
-    // rw::collision::AABBox is only FORWARD-DECLARED in CgsSceneSweeper.h, deliberately:
-    // its real home (vendor/renderware/collision/AABBox.hpp) pulls the SDKs/EATech
-    // rw::math::vpu::Vector3 CLASS into a TU that already has the vendor 4-lane POD via
-    // BrnCommonTypes.h, and the two cannot coexist -- MEASURED here, not inherited:
-    // scratchpad/waveQ5/probe_sweep1/p_aabb.cpp includes exactly this header plus
-    // AABBox.hpp and dies with `C2011: "rw::math::vpu::Vector3": struct redefinition`
-    // (SDKs/EATech/include/rw/math/vpu/vector3.h:26 vs
-    // vendor/renderware/include/rw/math/vpu/types.h:24) followed by a >100-error cascade.
-    // That double definition is a PRE-EXISTING FORK owned by neither this cluster nor the
-    // sweeper keystone; it is REPORTED, not worked around (see sweep1.owner.md).
-    //
-    // What this body needs from the box is only its byte image: two 16-byte corner rows,
-    // mMin @+0x00 and mMax @+0x10 (the console reads them as `lvx128 v, r0, box` and
-    // `lvx128 v, r0, box+0x10` -- 0x828B5B3C/0x828B5B48 and again at 0x828B5BD0/0x828B5BD8
-    // and 0x828B5C5C/0x828B5C64). That image is PINNED by the already-mounted layout oracle
-    // GameSource/Physics/PropManager/PropManager_wQ4_03_embed_check.cpp (bat line 1748),
-    // which CAN include AABBox.hpp and static_asserts sizeof==32 / offsetof(mMin)==0 /
-    // offsetof(mMax)==16 -- so a change to AABBox breaks THAT gate rather than this reader.
-    // Same solution, same wording, as the two committed precedents that hit the identical
-    // wall: CgsVolumeManager.cpp:54-77 and PropManager_wQ4_03.cpp:289-301.
-    // ------------------------------------------------------------------------
+    CGS_STATIC_ASSERT(sizeof(rw::collision::AABBox) == 0x20, "Native AABBox size");
+    CGS_STATIC_ASSERT(offsetof(rw::collision::AABBox, mMin) == 0, "Native AABBox lower corner offset");
+    CGS_STATIC_ASSERT(offsetof(rw::collision::AABBox, mMax) == 0x10, "Native AABBox upper corner offset");
+
+    CGS_STATIC_ASSERT(sizeof(VolumeInstanceId) == 8, "Native volume instance identifier size");
+
+    // The local view used by UpdateObject.
     struct CGS_ALIGN(16) AABBoxRows
     {
         Vector3 mMin;   // AABBox +0x00
@@ -450,16 +437,8 @@ namespace
     //   CgsSceneSweeper.cpp:304  "(leBodyState & rw::physics::STATIC_BODY) != 0"
     //   CgsBitArray.h:222        streamed "Index: " << idx << ", Number of bits: " << 5051
     //                            (SetBit's own bounds check)
-    // The four streamed messages are reduced to their literal prefix, the tree's standing
-    // convention for CgsDev StrStream asserts (CgsVolumeManager.cpp, CgsTriangleCacheManager_
-    // Events.cpp), except the CgsBitArray.h:222 one which is spelled the way this same class
-    // already spells it in ForceNoPadding (CgsSceneSweeper.cpp:200).
-    //
-    // ⚠️ lVolumeInstanceId IS CONSUMED ONLY BY THOSE STREAMED MESSAGES on the console -- its
-    // four uses are all `mr r4,r20 ; bl sub_82203EE8` feeding the StrStream (0x828B5AE0,
-    // 0x828B5BAC, 0x828B5C38, 0x828B5CC4). It reaches no list, no map and no member. The
-    // parameter is kept (the DWARF declares it and a future StrStream restoration needs it);
-    // it is genuinely unreferenced in the reduced form, which is not a defect.
+    // ARTIST 0x828B5AE0, 0x828B5BAC, 0x828B5C38 and 0x828B5CC4 pass the
+    // complete 64-bit volume handle to the hexadecimal stream insertion.
     // ------------------------------------------------------------------------
     void SceneSweeper::AddObject(u32 luObjectIndex, const rw::collision::AABBox* lpAABBox,
                                  rw::physics::BodyState leBodyState,
@@ -468,29 +447,29 @@ namespace
         CGS_ASSERT_AT(luObjectIndex < KU_MAX_NUM_OBJECTS,
                    "luObjectIndex < KU_MAX_NUM_OBJECTS", KAC_ARTIST_ASSERT_FILE, 274);                    // :274
 
-        CGS_ASSERT_AT(!mCollidingBodies.IsBitSet(luObjectIndex),
-                   "object being added to the scene sweeper twice ID=", KAC_ARTIST_ASSERT_FILE, 275);     // :275
+        CGS_ASSERT_STREAM_AT(!mCollidingBodies.IsBitSet(luObjectIndex),
+                   "object being added to the scene sweeper twice ID=" << CgsDev::E_PRINTMODE_HEX << static_cast<u64>(lVolumeInstanceId), KAC_ARTIST_ASSERT_FILE, 275);     // :275
 
         CGS_ASSERT_AT(maObjectData[luObjectIndex].mu8BodyState == E_INVALID_BODY,
                    "maObjectData[luObjectIndex].mu8BodyState == E_INVALID_BODY", KAC_ARTIST_ASSERT_FILE, 276);  // :276
 
-        // The world box, read as its two corner rows (see the AABBoxRows note above).
-        const AABBoxRows& lrBox = *reinterpret_cast<const AABBoxRows*>(lpAABBox);
-
-        CGS_ASSERT_AT(lrBox.mMax.GetX().GetFloat() >= lrBox.mMin.GetX().GetFloat(), "Bad AABBox ", KAC_ARTIST_ASSERT_FILE, 278);   // :278  (lane 0)
-        CGS_ASSERT_AT(lrBox.mMax.GetZ().GetFloat() >= lrBox.mMin.GetZ().GetFloat(), "Bad AABBox ", KAC_ARTIST_ASSERT_FILE, 279);   // :279  (lane 2)
-        CGS_ASSERT_AT(lrBox.mMax.GetY().GetFloat() >= lrBox.mMin.GetY().GetFloat(), "Bad AABBox ", KAC_ARTIST_ASSERT_FILE, 280);   // :280  (lane 1)
+        CGS_ASSERT_STREAM_AT(lpAABBox->mMin.GetX() <= lpAABBox->mMax.GetX(),
+            "Bad AABBox " << CgsDev::E_PRINTMODE_HEX << static_cast<u64>(lVolumeInstanceId), KAC_ARTIST_ASSERT_FILE, 278);
+        CGS_ASSERT_STREAM_AT(lpAABBox->mMin.GetZ() <= lpAABBox->mMax.GetZ(),
+            "Bad AABBox " << CgsDev::E_PRINTMODE_HEX << static_cast<u64>(lVolumeInstanceId), KAC_ARTIST_ASSERT_FILE, 279);
+        CGS_ASSERT_STREAM_AT(lpAABBox->mMin.GetY() <= lpAABBox->mMax.GetY(),
+            "Bad AABBox " << CgsDev::E_PRINTMODE_HEX << static_cast<u64>(lVolumeInstanceId), KAC_ARTIST_ASSERT_FILE, 280);
 
         if ((leBodyState & rw::physics::ACTIVE_BODY) != 0)
         {
             mDynamicIntervalList.AddObject(static_cast<u16>(luObjectIndex),
-                                           lrBox.mMin, lrBox.mMax);
+                                           lpAABBox->mMin, lpAABBox->mMax);
             maObjectData[luObjectIndex].mu8BodyState = E_DYNAMIC_BODY;
         }
         else if ((leBodyState & rw::physics::FROZEN_BODY) != 0)
         {
             mInactiveIntervalList.AddObject(static_cast<u16>(luObjectIndex),
-                                            lrBox.mMin, lrBox.mMax);
+                                            lpAABBox->mMin, lpAABBox->mMax);
             maObjectData[luObjectIndex].mu8BodyState = E_INACTIVE_BODY;
 
             // The inactive list is only re-sorted on demand; adding to it dirties it.

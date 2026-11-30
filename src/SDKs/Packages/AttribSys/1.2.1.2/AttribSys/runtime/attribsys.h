@@ -25,6 +25,8 @@ namespace Attrib
 
     // Forward declarations for the heavy query API (owned by attribdatabase.cpp / SDK).
     class Class;
+    class Array;
+    struct Node;
     struct TypeDesc;   // class-key MUST be struct (attribarray.h defines struct TypeDesc; MSVC mangles U/V from the key)
     class ExportManager;
     struct DatabasePrivate;
@@ -71,6 +73,8 @@ namespace Attrib
         // private singleton the same way the X360 reads off_83011BC4->+4 inline.
         friend struct DatabasePrivate;
         friend class HashMap;
+        friend class Array;
+        friend struct Node;
         friend DatabasePrivate* GetDatabasePrivate();
         // DatabaseExportPolicy::Initialize (@0x8280CAC8) installs the freshly
         // built registry as the singleton (off_83011BC4 store).

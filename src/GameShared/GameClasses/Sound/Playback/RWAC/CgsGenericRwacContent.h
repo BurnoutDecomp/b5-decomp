@@ -167,9 +167,10 @@ namespace Playback
                             Content& arContent, u32 au32Param);
         virtual bool DoStop(const Slot& arSlot, PlayerVoice& arVoice,
                             Content& arContent);
+        // The four-argument overload occupies slot 5. Slot 2 uses the base
+        // default in the ARTIST vtable at 0x820B0844.
         virtual bool DoUpdatePlaying(System* apSystem, const Slot& arSlot,
-                                     PlayerVoice& arVoice, Content& arContent,
-                                     f32 af32Dt);
+                                     PlayerVoice& arVoice, Content& arContent);
     };
 
 } // namespace Playback

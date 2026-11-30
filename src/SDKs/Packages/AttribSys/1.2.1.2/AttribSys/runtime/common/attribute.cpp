@@ -93,12 +93,8 @@ namespace Attrib
     // ARTIST clamps the packed schema index before the compiled-type vector lookup.
     const TypeDesc& Node::GetTypeDesc() const
     {
-        DatabasePrivate* lpPrivates = GetDatabasePrivate();
-
-        u16 luIndex = mTypeIndex;
-        if (luIndex >= lpPrivates->mNumCompiledTypes)
-            luIndex = 0;
-        return *lpPrivates->mCompiledTypes[luIndex];
+        const Database* lpDatabase = Database::GetInitializedDatabase();
+        return lpDatabase->GetIndexedTypeDesc(mTypeIndex);
     }
 
     // Bind a cursor to (instance, collection, node). Cache the value pointer eagerly

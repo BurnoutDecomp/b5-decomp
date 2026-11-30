@@ -156,15 +156,14 @@ bool AptError::objectMemberSet(AptValue* const /*pThis*/,
 // sMethod_toString @0x82AFB228
 //
 // The native callback backing AS Error.prototype.toString: build a new AptString
-// holding pContext's url-encoded string form. (Both the urlEncode result and the
+// holding pContext's encoded enumerable properties. (Both the urlEncode result and the
 // buffer-copy temporary are scoped EAStringCs the console releases via
 // DecreaseInternalRefCount.)
 // ---------------------------------------------------------------------------
 AptValue* AptError::sMethod_toString(AptValue* pContext)
 {
     AptString* pResult = AptString::Create("");
-    EAStringC  strUrl  = pContext->urlEncodeCustomRender();   // @0x82AF9410 (committed decl; body is the value-layer follow-on)
-    *pResult->GetInternalString() = EAStringC(strUrl.GetBuffer());
+    *pResult->GetInternalString() = EAStringC(pContext->urlEncode().GetBuffer());
     return pResult;
 }
 

@@ -10,15 +10,7 @@
 //   Environment::StopDac      @ 0x82680FE8   Environment::~Environment @ 0x826E9020
 //   Environment::operator new @ 0x826ACF98   Environment::operator delete @ 0x826BFD60
 //
-// Add*/GetR/GetV read the handle tables (mphFactory/mphVoice/mphContent, each a
-// Handle<T>* -- Handle<T> == { T* }, layout-identical to an Object* array) and
-// open-code the X360's Handle<T>::operator= as Object::Acquire()/Release() pairs on
-// the shared Playback::Object base, preserving the exact acquire/release ordering.
-//
-// This TU does NOT include CgsFactory.h: that header carries a competing minimal
-// `class Environment { static AddFactory/AddContent }` stub (the committed
-// CgsFactory.cpp caller's decl); pulling it here would clash with the real
-// Environment. Factory/Voice/Content are reached only as fwd decls + the Object base.
+// The carved factory, voice, and content tables keep live objects through Handle<T>.
 // ============================================================================
 
 #include "GameShared/GameClasses/Sound/Playback/CgsEnvironment.h"
@@ -40,6 +32,7 @@
 #define NOMINMAX
 #endif
 #define KAC_ARTIST_ASSERT_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsEnvironment.cpp"
+#define KAC_ARTIST_ENVIRONMENT_HEADER "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsEnvironment.h"
 
 namespace CgsSound
 {
@@ -63,107 +56,50 @@ Environment::eAudioMode Environment::GetAudioMode() const
         ? E_AUDIO_MODE_SURROUND : E_AUDIO_MODE_STEREO;
 }
 
-// @ 0x826AD130. Find the first free factory slot and store apFactory into it,
-// acquiring a reference (and releasing any prior occupant). Returns false if the
-// table is empty or full.
-bool Environment::AddFactory(Environment& arEnvironment, Factory* apFactory)
+// @ 0x826AD130. Find the first free factory slot and store its handle,
+// acquiring a reference to the factory. Returns false if all slots
+// are occupied or the table has no slots.
+bool Environment::AddFactory(Factory& arFactory)
 {
-    Environment* lpThis = &arEnvironment;
-    u32 lu32Index = 0;
-
-    u32 lu32Count = lpThis->mu32FactoryCount;
-    if (lu32Count == 0)
+    for (u32 index = 0; index < mu32FactoryCount; ++index)
     {
-        return false;
-    }
-
-    Object** lppSlot = reinterpret_cast<Object**>(lpThis->mphFactory);
-    while (*lppSlot != 0)
-    {
-        ++lu32Index;
-        ++lppSlot;
-        if (lu32Index >= lu32Count)
+        if (!mphFactory[index])
         {
-            return false;
+            mphFactory[index] = Handle<Factory>(&arFactory);
+            return true;
         }
     }
-
-    Object* lpFactory = reinterpret_cast<Object*>(apFactory);
-    if (lpFactory) { lpFactory->Acquire(); }
-    Object** lppSlots = reinterpret_cast<Object**>(lpThis->mphFactory);
-    if (lpFactory) { lpFactory->Acquire(); }
-    if (lppSlots[lu32Index]) { lppSlots[lu32Index]->Release(); }
-    lppSlots[lu32Index] = lpFactory;
-    if (lpFactory) { lpFactory->Release(); }
-    return true;
+    return false;
 }
 
-// @ 0x826AD1E0. Find the first free voice slot and store apVoice into it. Returns
+// @ 0x826AD1E0. Find the first free voice slot and store its handle. Returns
 // the slot index, or (u32)-1 if the table is empty or full.
-u32 Environment::AddVoice(Environment& arEnvironment, Voice* apVoice)
+u32 Environment::AddVoice(Voice& arVoice)
 {
-    Environment* lpThis = &arEnvironment;
-    u32 lu32Index = 0;
-
-    u32 lu32Count = lpThis->mu32VoiceCount;
-    if (lu32Count == 0)
+    for (u32 index = 0; index < mu32VoiceCount; ++index)
     {
-        return static_cast<u32>(-1);
-    }
-
-    Object** lppSlot = reinterpret_cast<Object**>(lpThis->mphVoice);
-    while (*lppSlot != 0)
-    {
-        ++lu32Index;
-        ++lppSlot;
-        if (lu32Index >= lu32Count)
+        if (!mphVoice[index])
         {
-            return static_cast<u32>(-1);
+            mphVoice[index] = Handle<Voice>(&arVoice);
+            return index;
         }
     }
-
-    Object* lpVoice = reinterpret_cast<Object*>(apVoice);
-    if (lpVoice) { lpVoice->Acquire(); }
-    Object** lppSlots = reinterpret_cast<Object**>(lpThis->mphVoice);
-    if (lpVoice) { lpVoice->Acquire(); }
-    if (lppSlots[lu32Index]) { lppSlots[lu32Index]->Release(); }
-    lppSlots[lu32Index] = lpVoice;
-    if (lpVoice) { lpVoice->Release(); }
-    return lu32Index;
+    return static_cast<u32>(-1);
 }
 
-// @ 0x826AD290. Find the first free content slot and store apContent into it.
+// @ 0x826AD290. Find the first free content slot and store its handle.
 // Returns the slot index, or (u32)-1 if the table is empty or full.
-u32 Environment::AddContent(Environment& arEnvironment, Content* apContent)
+u32 Environment::AddContent(Content& arContent)
 {
-    Environment* lpThis = &arEnvironment;
-    u32 lu32Index = 0;
-
-    u32 lu32Count = lpThis->mu32ContentCount;
-    if (lu32Count == 0)
+    for (u32 index = 0; index < mu32ContentCount; ++index)
     {
-        return static_cast<u32>(-1);
-    }
-
-    Object** lppSlot = reinterpret_cast<Object**>(lpThis->mphContent);
-    while (*lppSlot != 0)
-    {
-        ++lu32Index;
-        ++lppSlot;
-        if (lu32Index >= lu32Count)
+        if (!mphContent[index])
         {
-            return static_cast<u32>(-1);
+            mphContent[index] = Handle<Content>(&arContent);
+            return index;
         }
     }
-
-    Object* lpContent = reinterpret_cast<Object*>(apContent);
-    if (lpContent) { lpContent->Acquire(); }
-    Object** lppSlots = reinterpret_cast<Object**>(lpThis->mphContent);
-    if (lpContent) { lpContent->Acquire(); }
-    if (lppSlots[lu32Index]) { lppSlots[lu32Index]->Release(); }
-    lppSlots[lu32Index] = lpContent;
-    if (lpContent) { lpContent->Release(); }
-    return lu32Index;
+    return static_cast<u32>(-1);
 }
 
 // (GetAllocator @0x82680EF8 moved header-inline 2026-08-25 wave 3 -- the mounted
@@ -174,7 +110,7 @@ Registry& Environment::GetRegistry()
 {
     CGS_ASSERT_AT(mpRegistry,
         "mpRegistry",
-            "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsEnvironment.h", 661 /* ARTIST 0x82680EC8 */);
+            KAC_ARTIST_ENVIRONMENT_HEADER, 661 /* ARTIST 0x82680EC8 */);
 
     return *mpRegistry;
 }
@@ -266,23 +202,23 @@ Handle<Voice> Environment::GetRwacVoiceByPlugin(
 // event on the DAC plug-in, then unlock.
 void Environment::StartDac()
 {
-    CGS_ASSERT(mpDacPlugin, "mpDacPlugin");
-    rw::audio::core::System* lpSystem = GetDefaultRwacSystem();
-    CGS_ASSERT(lpSystem, "rw::audio::core::System::GetInstance()");
-    rw::audio::core::RwacSystemLock(lpSystem);
-    rw::audio::core::RwacPlugInEvent(mpDacPlugin, 3, 0);
-    rw::audio::core::RwacSystemUnlock(GetDefaultRwacSystem());
+    CGS_ASSERT_AT(mpDacPlugin, "mpDacPlugin", KAC_ARTIST_ENVIRONMENT_HEADER, 721);
+    CGS_ASSERT_AT(rw::audio::core::System::GetInstance(), "rw::audio::core::System::GetInstance()",
+                  KAC_ARTIST_ENVIRONMENT_HEADER, 722);
+    rw::audio::core::System::GetInstance()->Lock();
+    mpDacPlugin->Event(3, 0);
+    rw::audio::core::System::GetInstance()->Unlock();
 }
 
-// @ 0x82680FE8. Stop the DAC plug-in: lock, fire the stop event, unlock.
+// @ 0x82680FE8. Stop the DAC through the registered plug-in event.
 void Environment::StopDac()
 {
-    CGS_ASSERT(mpDacPlugin, "mpDacPlugin");
-    rw::audio::core::System* lpSystem = GetDefaultRwacSystem();
-    CGS_ASSERT(lpSystem, "rw::audio::core::System::GetInstance()");
-    rw::audio::core::RwacSystemLock(lpSystem);
-    rw::audio::core::RwacPlugInEvent(mpDacPlugin, 4, 0);
-    rw::audio::core::RwacSystemUnlock(GetDefaultRwacSystem());
+    CGS_ASSERT_AT(mpDacPlugin, "mpDacPlugin", KAC_ARTIST_ENVIRONMENT_HEADER, 731);
+    CGS_ASSERT_AT(rw::audio::core::System::GetInstance(), "rw::audio::core::System::GetInstance()",
+                  KAC_ARTIST_ENVIRONMENT_HEADER, 732);
+    rw::audio::core::System::GetInstance()->Lock();
+    mpDacPlugin->Event(4, 0);
+    rw::audio::core::System::GetInstance()->Unlock();
 }
 
 // @ 0x826D7628 (scalar deleting destructor 0x826E9020). DWARF (BrnSoundUnity) locals lu32I
@@ -336,7 +272,7 @@ Environment::~Environment()
 void Environment::operator delete(void* lpMemory, rw::IResourceAllocator* lpAllocator)
 {
     CGS_ASSERT_AT(lpAllocator, "lpAllocator",
-        "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsEnvironment.h",
+        KAC_ARTIST_ENVIRONMENT_HEADER,
         497 /* ARTIST 0x826BFD90 */);
     lpAllocator->FreeMemoryResource(lpMemory);
 }

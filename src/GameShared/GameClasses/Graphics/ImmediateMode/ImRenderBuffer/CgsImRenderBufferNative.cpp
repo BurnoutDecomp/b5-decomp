@@ -65,8 +65,6 @@ void ImRenderBuffer<V>::SetBufferFullRewindToLastEndRender()
         *CgsDev::Log::gpDebugPrint << "Buffer is full, rewinding command to " << muLastEndRenderPos << "\n";
 }
 
-template<class V> bool ImRenderBuffer<V>::IsInARenderingBlock() { return mbInRenderBlock; }
-
 // DecFIGS CgsImRenderBuffer.h:1213 and ARTIST's inlined command writers.
 template<class V>
 void* ImRenderBuffer<V>::AllocateCommand(s32 liCommandType, u32 luCommandSize)
@@ -239,7 +237,6 @@ template<class V> void ImRenderBuffer<V>::SetTransform(const Im2dTransform& tran
 #define INSTANTIATE(TYPE) \
 template bool ImRenderBuffer<TYPE>::Prepare(u32,u32,rw::IResourceAllocator*,bool); \
 template void ImRenderBuffer<TYPE>::SetBufferFullRewindToLastEndRender(); \
-template bool ImRenderBuffer<TYPE>::IsInARenderingBlock(); \
 template void ImRenderBuffer<TYPE>::BeginRendering(); \
 template void ImRenderBuffer<TYPE>::EndRendering(); \
 template TYPE* ImRenderBuffer<TYPE>::AllocVertices(u32); \

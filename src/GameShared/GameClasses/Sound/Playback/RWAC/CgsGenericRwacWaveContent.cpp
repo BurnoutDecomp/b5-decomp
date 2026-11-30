@@ -129,7 +129,7 @@ bool GenericRwacContentSlot::DoStop(const Slot& arSlot, PlayerVoice& arVoice,
 // refreshes the two-float IsRequestDoneParams record for the next tick.
 bool GenericRwacContentSlot::DoUpdatePlaying(
     System* /*apSystem*/, const Slot& arSlot, PlayerVoice& arVoice,
-    Content& /*arContent*/, f32 /*af32Dt*/)
+    Content& /*arContent*/)
 {
     // DWARF cpp:132 lRwacVoice, cpp:140 lCommand, cpp:145 lParameters.
     GenericRwacPlayerVoice& lRwacVoice = static_cast<GenericRwacPlayerVoice&>(arVoice);

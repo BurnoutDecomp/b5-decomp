@@ -278,25 +278,6 @@ bool CgsModule::ModuleSingleBuffered::ReleaseDataStructures(DataStructure* lpInp
     return false;
 }
 
-CgsModule::DataStructure* CgsModule::ModuleSingleBuffered::LockInputForRead()
-{
-    CGS_ASSERT_STREAM_AT(!mbIsNewModule,
-        "This is an old module type - must use old lock/unlock etc etc\n",
-        KAC_CGS_MODULE_SINGLE_BUFFERED_ASSERT_HEADER, 232);
-    mInputBuffer.LockForRead();
-    mpInputStructure = mInputBuffer.GetDataStructure();
-    return mpInputStructure;
-}
-
-void CgsModule::ModuleSingleBuffered::UnlockInputForRead()
-{
-    CGS_ASSERT_STREAM_AT(!mbIsNewModule,
-        "This is an old module type - must use old lock/unlock etc etc\n",
-        KAC_CGS_MODULE_SINGLE_BUFFERED_ASSERT_HEADER, 267);
-    mInputBuffer.UnlockForRead();
-    mpInputStructure = 0;
-}
-
 CgsModule::DataStructure *CgsModule::ModuleSingleBuffered::LockOutputForWrite()
 {
     CGS_ASSERT_STREAM_AT(!mbIsNewModule,

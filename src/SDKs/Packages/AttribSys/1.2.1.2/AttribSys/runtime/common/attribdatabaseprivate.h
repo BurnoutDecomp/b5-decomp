@@ -170,6 +170,13 @@ namespace Attrib
         static void operator delete(void*, void*) {}
     };
 
+    __forceinline const TypeDesc& Database::GetIndexedTypeDesc(u16 luIndex) const
+    {
+        const u32 luActualIndex = luIndex < mPrivates.mNumCompiledTypes ? luIndex : 0;
+        // The native lookup calls the checked mutable vector subscript to read a const TypeDesc.
+        return *const_cast<TypeDescPtrVec&>(mPrivates.mCompiledTypes)[luActualIndex];
+    }
+
     template <> void DatabasePrivate::CollectGarbageBag<Collection>(CollectionList& lrQueue);
     template <> void DatabasePrivate::CollectGarbageBag<Class>(ClassList& lrQueue);
 

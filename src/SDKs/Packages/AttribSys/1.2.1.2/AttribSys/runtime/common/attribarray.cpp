@@ -70,12 +70,7 @@ void* Array::GetData(unsigned int luIndex) const
 __declspec(noinline) const TypeDesc& Array::GetTypeDesc() const
 {
     const u16 luTypeIndex = static_cast<u16>(muTypeInfo & 0x7FFFu);
-    DatabasePrivate* lpPrivates = GetDatabasePrivate();
-
-    u16 luIndex = luTypeIndex;
-    if (luIndex >= lpPrivates->mNumCompiledTypes)
-        luIndex = 0;
-    return *lpPrivates->mCompiledTypes[luIndex];
+    return Database::GetInitializedDatabase()->GetIndexedTypeDesc(luTypeIndex);
 }
 
 // ~Array @ 0x82807948 -- destroy a (reference-type) Array's elements. Value arrays

@@ -7,6 +7,7 @@
 #include "SDKs/EATech/include/Apt/AptValue/AptString.h"
 #include "SDKs/EATech/include/Apt/AptValue/AptStringObject.h"   // the boxed String (the c_string / toString unwrap)
 #include "SDKs/EATech/include/Apt/AptString/EAString.h"
+#include "SDKs/EATech/include/Apt/AptString/StringPool.h"
 #include "SDKs/EATech/include/Apt/AptNativeHash.h"   // AptNativeHash / AptHashItem (urlEncode walk)
 #include "SDKs/EATech/include/Apt/AptNativeFunction.h"   // the wrapped-callback read (toString native-function arm)
 #include "SDKs/EATech/include/Apt/AptActionInterpreter.h"   // gAptActionInterpreter.getName (MC name path)
@@ -428,6 +429,38 @@ void AptValue::Append_ToString(EAStringC* pOut) const
     EAStringC strScratch;       // X360 v8[0] = &unk_82F72FF8 (empty)
     toString(&strScratch);      // X360 AptValue::toString(this, v8)
     *pOut += strScratch;        // X360 EAStringC::operator+=(a2, v8)
+}
+
+// ---------------------------------------------------------------------------
+// ARTIST 0x82AF92C8. The general encoder uses the hash directly and omits
+// the two internal prototype names.
+EAStringC AptValue::urlEncode()
+{
+    EAStringC strOut;
+    if (!getIsDefined())
+        return strOut;
+
+    AptNativeHash* pHash = GetNativeHashVirtual();
+    if (!pHash)
+        return strOut;
+
+    EAStringC strValue;
+    for (AptHashItem* pItem = pHash->GetFirstItem(); pItem; pItem = pHash->GetNextItem(pItem))
+    {
+        if (pItem->mKey.EqualNoCase(*StringPool::GetString(0)) ||
+            pItem->mKey.EqualNoCase(*StringPool::GetString(StringPool::KU_NAME_PROTOTYPE)))
+        {
+            continue;
+        }
+
+        pItem->mpValue->toString(&strValue);
+        strOut += pItem->mKey;
+        strOut += "=";
+        strOut += strValue;
+        strOut += "&";
+    }
+    strOut.EndWithRemove("&");
+    return strOut;
 }
 
 // ---------------------------------------------------------------------------

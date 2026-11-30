@@ -20,12 +20,11 @@
 // bytes, mCpuMonitors 40 bytes -> mpAllocator at +48, exactly the word DoDispose
 // snapshots before destroying itself.
 //
-// NOTE (Object base): Environment derives from the CgsObject.h `Object` (vptr +
-// mu32RefCount, WITH Acquire()/Release()), NOT the CgsContent.h copy -- the wave-11
-// Add*/GetR/GetV bodies open-code the handle-slot ref-count ops as Object::Acquire()
-// / Object::Release() (CgsObject.h:45/49). Content is only referenced as a pointer
-// (static AddContent / GetR's Handle<Content>), so it is forward-declared here to
-// avoid pulling CgsContent.h's competing Object definition into this TU.
+// Object supplies the reference count stored in each factory, voice, or content.
+// The corresponding Handle<T> table owns a reference while a slot is occupied.
+// CgsVoice.h includes the full Content declaration for typed table operations.
+// Factory is forward-declared for the table types and completed in the .cpp.
+//
 
 namespace rw { struct IResourceAllocator; }
 namespace rw { namespace audio { namespace core { class PlugIn; } } }
@@ -50,7 +49,7 @@ namespace Playback
     // `class Voice { static FindNamedSlot }` slice is RETIRED -- the CgsContent.h
     // Object fold removed the clash that forced it, so the REAL Voice home is
     // included (CgsVoice.h also completes Content, which the handle tables and the
-    // static AddContent use).
+    // AddContent use).
 
     // DWARF CgsEnvironment.h:69 -- the per-stage CPU perf-monitor ids the
     // environment update registers. Construct (h:77) is its own ledger function.
@@ -122,14 +121,10 @@ namespace Playback
     }
         static Handle<Environment> Create(const EnvironmentSpec& lrSpec);
 
-        // @0x826AD130 / 1E0 / 290. Insert into the factory/voice/content handle tables.
-        // STATIC 2-arg form (X360 __fastcall a1=Environment&, a2=object*): the asm
-        // NULL-checks the object arg, so it is a pointer. This is the form the committed
-        // CgsFactory.cpp caller uses (Environment::AddFactory(mEnvironment, this) /
-        // AddContent(mEnvironment, arHandleOut.GetObject())) and CgsFactory.h declares.
-        static bool AddFactory(Environment& arEnvironment, Factory* apFactory);   // @0x826AD130
-        static u32  AddVoice  (Environment& arEnvironment, Voice*   apVoice);     // @0x826AD1E0
-        static u32  AddContent(Environment& arEnvironment, Content* apContent);   // @0x826AD290
+        // Original member reference signatures from DecFIGS CgsEnvironment.h:550, 568, and 586.
+        bool AddFactory(Factory& arFactory); // @0x826AD130
+        u32 AddVoice(Voice& arVoice);         // @0x826AD1E0
+        u32 AddContent(Content& arContent);   // @0x826AD290
 
         bool RemoveFactory(Factory& lrFactory);
 

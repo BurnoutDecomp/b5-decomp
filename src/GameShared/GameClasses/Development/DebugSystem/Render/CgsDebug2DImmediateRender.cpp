@@ -8,7 +8,7 @@
 
 #include <stdlib.h>
 #include <vectorintrinsics.h>
-
+#define CGS_ARTIST_DEBUG2D_FILE "..\\..\\..\\GameShared\\GameClasses\\Development/DebugSystem/Render/CgsDebug2DImmediateRender.cpp"
 
 
 // ARTIST 0x82824048, which IDA names "MaybeDrawText", is no global helper: it is the member
@@ -193,27 +193,27 @@ namespace CgsDev
     // X360 Begin: open the render block, set the debug render states, reset the vertex batch.
     void Debug2DImmediateRender::Begin()
     {
-#if defined(_XBOX)
         miIm2dVertsHead = 0;
-        CGS_ASSERT(mpRenderBuffer && !mpRenderBuffer->IsInARenderingBlock(),
-                   "mpRenderBuffer && !mpRenderBuffer->IsInARenderingBlock()");
+        CGS_ASSERT_AT(mpRenderBuffer && !mpRenderBuffer->IsInARenderingBlock(),
+            "mpRenderBuffer && !mpRenderBuffer->IsInARenderingBlock()",
+            CGS_ARTIST_DEBUG2D_FILE, 110);
         if (mpRenderBuffer)
             mpRenderBuffer->BeginRendering();
         SetDebugRenderStates();
         meDrawingMode = E_DRAWING_COUNT;
-#else
-        mpRenderBuffer->BeginRendering();
-        SetDebugRenderStates();
-        miIm2dVertsHead = 0;
-        meDrawingMode   = E_DRAWING_COUNT;
-#endif
     }
 
     // X360 End: flush any batched verts, then close the render block.
     void Debug2DImmediateRender::End()
     {
-        DispatchVertices();
-        mpRenderBuffer->EndRendering();
+        if (miIm2dVertsHead > 0)
+            DispatchVertices();
+        miIm2dVertsHead = 0;
+        CGS_ASSERT_AT(mpRenderBuffer && mpRenderBuffer->IsInARenderingBlock(),
+            "mpRenderBuffer && mpRenderBuffer->IsInARenderingBlock()",
+            CGS_ARTIST_DEBUG2D_FILE, 144);
+        if (mpRenderBuffer && mpRenderBuffer->IsInARenderingBlock())
+            mpRenderBuffer->EndRendering();
     }
 
     // Alpha-blended, no-texture 2D state - matches the loading screen's SetState(nullptr blend) before
@@ -666,3 +666,4 @@ namespace CgsDev
             lpcText, rw::math::vpu::Vector2( lfScale, lfScale));
     }
 }
+#undef CGS_ARTIST_DEBUG2D_FILE

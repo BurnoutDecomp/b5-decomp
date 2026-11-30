@@ -439,27 +439,6 @@ u32 ShaderConstantsCPU::FixUp(u8* lpBaseData)
     return 0;
 }
 
-// CgsShaderConstants.cpp / X360 @ 0x827E98D8 (DWARF: CgsShaderConstants.h:1028)
-// Linear name lookup. Walk mppacNames comparing each candidate against lpName with an inline
-// strcmp (byte compare, stopping at lpName's terminating NUL). On the first exact match, copy
-// that constant's Vector4 (16-byte aligned load/store on X360) out of the per-instance data
-// array into lrOutValue and return true; otherwise return false. Mirrors the committed
-// ShaderConstantsExternal::HasShaderConstant strcmp loop.
-bool ShaderConstantsCPU::GetValue(const char* lpName, Vector4& lrOutValue) const
-{
-    bool lbFound = false;
-    for (u32 luIndex = 0; luIndex < muNumConstantsInstances; ++luIndex)
-    {
-        if (strcmp(lpName, mppacNames[luIndex]) == 0)
-        {
-            lrOutValue = *reinterpret_cast<const Vector4*>(mppaConstantsInstanceData[luIndex]);
-            lbFound = true;
-            break;
-        }
-    }
-    return lbFound;
-}
-
 // CgsShaderConstants.cpp / X360 @ 0x827E9970 (DWARF: CgsShaderConstants.h:1038)
 // Compute the serialised size contribution of this CPU constant block, given the running
 // serialised size luCurrentSize (used to 16-align the header relative to the stream pos):

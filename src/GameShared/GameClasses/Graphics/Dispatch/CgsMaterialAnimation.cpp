@@ -2,6 +2,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
 #include <cmath>
+#include <cstring>
 #include <cstdlib>
 #include <new>
 
@@ -81,16 +82,37 @@ void UVOffsetAnimationShader::Execute(f32 lfTime,
     // Passive witness, once per material per half-second of render time.
 }
 
+// The native animation methods read this name through the shader metadata pointer.
+const char* gpcAnimationDurationName = "AnimDuration";
+
+// ARTIST 0x827E98D8. Copy the first named instance into the caller's vector.
+bool ShaderConstantsCPU::GetValue(const char* lpName, Vector4& lrOutValue) const
+{
+    bool lbFound = false;
+    for (u32 luIndex = 0; luIndex < muNumConstantsInstances; ++luIndex)
+    {
+        if (strcmp(lpName, mppacNames[luIndex]) == 0)
+        {
+            lrOutValue = *reinterpret_cast<const Vector4*>(mppaConstantsInstanceData[luIndex]);
+            lbFound = true;
+            break;
+        }
+    }
+    return lbFound;
+}
+
 // ARTIST 827F0210: fmod is double, then frsp before the single-precision divide.
+
 void SmoothLoopAnimation::OnCalculateOffset(const CgsGraphics::MaterialAssembly* lpMaterial,
                                             f32 lfTime, Vector4& lrOffset) const
 {
     Vector4 lValue;
-    lpMaterial->GetCPUShaderConstants()->GetValue("AnimDuration", lValue);
+    lpMaterial->GetCPUShaderConstants()->GetValue(gpcAnimationDurationName, lValue);
+    const f32 lfDuration = lValue.mV.x;
     const f32 lfRemainder = static_cast<f32>(std::fmod(static_cast<double>(lfTime),
-                                                     static_cast<double>(lValue.mV.x)));
+                                                     static_cast<double>(lfDuration)));
     {
-        const Vector4 lAggregateValue(lfRemainder / lValue.mV.x, 0.0f, 0.0f, 0.0f);
+        const Vector4 lAggregateValue(lfRemainder / lfDuration, 0.0f, 0.0f, 0.0f);
         lrOffset = lAggregateValue;
     }
 }

@@ -160,11 +160,9 @@ struct OutputParameter
 class ISlotImplementation
 {
 public:
-    virtual ~ISlotImplementation() {}
-
     virtual bool DoPlay(const Slot& arSlot, PlayerVoice& arVoice, Content& arContent,
-                        u32 au32Param) = 0;                     // slot 0 (DWARF :101)
-    virtual bool DoStop(const Slot& arSlot, PlayerVoice& arVoice, Content& arContent) = 0; // slot 1 (:110)
+                        u32 au32Param) { return false; }          // slot 0 (DWARF :101)
+    virtual bool DoStop(const Slot& arSlot, PlayerVoice& arVoice, Content& arContent) { return false; } // slot 1 (:110)
     // GinsuSlot's DecFIGS class shape overrides only DoPlay/DoStop.  The base
     // inline therefore keeps a continuously synthesised slot playing unless a
     // concrete implementation (ordinary streamed RWAC/AEMS/splicer) supplies a

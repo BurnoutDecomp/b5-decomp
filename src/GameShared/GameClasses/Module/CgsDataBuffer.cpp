@@ -1,5 +1,10 @@
 #include "CgsDataBuffer.h"
 
+CgsModule::DataStructure* CgsModule::DataBuffer::GetDataStructure()
+{
+    return mpDataStructure;
+}
+
 void CgsModule::DataBuffer::SetDataStructure(DataStructure *pDataStructure)
 {
     mpDataStructure = pDataStructure;

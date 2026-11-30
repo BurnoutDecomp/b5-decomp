@@ -206,11 +206,10 @@ void Slot::Detach(Voice& arVoice)
 // @ 0x82693428.
 bool Slot::Play(PlayerVoice& arVoice, u32 au32Param)
 {
-    CGS_ASSERT(mpImpl, "mpImpl");
+    CGS_ASSERT_AT(mpImpl, "mpImpl", CGS_ARTIST_FILE, 254);
 
     if (!mu8Playing)
     {
-        CGS_ASSERT(mhContent, "mpObject");
         if (mpImpl->DoPlay(*this, arVoice, *mhContent, au32Param))
             mu8Playing = 1;
     }
@@ -220,11 +219,10 @@ bool Slot::Play(PlayerVoice& arVoice, u32 au32Param)
 // @ 0x826934F8.
 bool Slot::Stop(PlayerVoice& arVoice)
 {
-    CGS_ASSERT(mpImpl, "mpImpl");
+    CGS_ASSERT_AT(mpImpl, "mpImpl", CGS_ARTIST_FILE, 268);
 
     if (mu8Playing)
     {
-        CGS_ASSERT(mhContent, "mpObject");
         if (mpImpl->DoStop(*this, arVoice, *mhContent))
             mu8Playing = 0;
     }
@@ -234,11 +232,10 @@ bool Slot::Stop(PlayerVoice& arVoice)
 // @ 0x826935D0.
 void Slot::HandleAttach(Voice& arVoice)
 {
-    CGS_ASSERT(mpImpl, "mpImpl");
+    CGS_ASSERT_AT(mpImpl, "mpImpl", CGS_ARTIST_FILE, 282);
 
     if (mu8Attach != 2)
     {
-        CGS_ASSERT(mhContent, "mpObject");
         mpImpl->DoPostAttach(*this, arVoice, *mhContent);
         mu8Attach = 2;
     }
@@ -247,11 +244,10 @@ void Slot::HandleAttach(Voice& arVoice)
 // @ 0x82693690.
 void Slot::HandleDetach(Voice& arVoice)
 {
-    CGS_ASSERT(mpImpl, "mpImpl");
+    CGS_ASSERT_AT(mpImpl, "mpImpl", CGS_ARTIST_FILE, 304);
 
     if (mu8Attach == 2)
     {
-        CGS_ASSERT(mhContent, "mpObject");
         mpImpl->DoPreDetach(*this, arVoice, *mhContent);
         mu8Attach = 0;
     }
@@ -265,15 +261,12 @@ void Slot::Update(System* apSystem, Voice& arVoice, PlayerVoice* apPlayerVoice,
 {
     if (mu8Attach == 1)
     {
-        CGS_ASSERT(mhContent, "mpObject");
         if (mhContent->GetContentState() == E_CONTENT_STATE_LOADED)
             HandleAttach(arVoice);
     }
 
     if (apPlayerVoice && mu8Playing)
     {
-        CGS_ASSERT(mpImpl, "mpImpl");
-        CGS_ASSERT(mhContent, "mpObject");
         if (!mpImpl->DoUpdatePlaying(apSystem, *this, *apPlayerVoice,
                                      *mhContent, af32DeltaTime))
         {
@@ -283,20 +276,15 @@ void Slot::Update(System* apSystem, Voice& arVoice, PlayerVoice* apPlayerVoice,
     }
 }
 
-// @ 0x826C0810. Detach current content, then return this slot implementation's
-// allocation through Voice -> Factory -> Environment -> IResourceAllocator. The
-// ARTIST code reaches the same objects at +8/+0xC/+0x30 and sends a Resource whose
-// first lane is mpImpl; named access preserves that route across x64 widening.
+// @ 0x826C0810. Detach first, then return the implementation's allocation
+// through the owning environment. The released slot is leaving the voice.
 void Slot::Release(Voice& arVoice)
 {
     Detach(arVoice);
-
-    CGS_ASSERT(mpImpl, "mpImpl");
+    CGS_ASSERT_AT(mpImpl, "mpImpl",
+        "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsVoice.cpp", 75);
     Factory& lrFactory = const_cast<Factory&>(arVoice.GetFactory());
-    rw::Resource lResource;
-    lResource.m_baseResources[0] = mpImpl;
-    lrFactory.GetEnvironment().GetAllocator()->DoFree(lResource);
-    mpImpl = 0;
+    lrFactory.GetEnvironment().Free(mpImpl);
 }
 
 // ============================================================================

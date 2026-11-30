@@ -193,9 +193,13 @@ namespace CgsDev
         miIm3dVertsHead = 0;
         CGS_ASSERT_AT(mpRenderBuffer != 0, "mpRenderBuffer", CGS_ARTIST_FILE, 185);
         CGS_ASSERT_AT(!mpRenderBuffer->IsInARenderingBlock(), "!mpRenderBuffer->IsInARenderingBlock()", CGS_ARTIST_FILE, 186);
-        mpRenderBuffer->BeginRendering();
-        mpRenderBuffer->SetState(sgBlend);
-        mpRenderBuffer->SetState(sgRasterizer);
+        if (mpRenderBuffer)
+            mpRenderBuffer->BeginRendering();
+        if (mpRenderBuffer)
+        {
+            mpRenderBuffer->SetState(sgBlend);
+            mpRenderBuffer->SetState(sgRasterizer);
+        }
         meZTestEnable = E_ZTEST_ON;
         meProjectionMode = E_PROJECTION_COUNT;
         meDrawingMode = E_DRAWING_COUNT;
@@ -207,7 +211,8 @@ namespace CgsDev
         miIm3dVertsHead = 0;
         CGS_ASSERT_AT(mpRenderBuffer != 0, "mpRenderBuffer", CGS_ARTIST_FILE, 221);
         CGS_ASSERT_AT(mpRenderBuffer->IsInARenderingBlock(), "mpRenderBuffer->IsInARenderingBlock()", CGS_ARTIST_FILE, 222);
-        mpRenderBuffer->EndRendering();
+        if (mpRenderBuffer && mpRenderBuffer->IsInARenderingBlock())
+            mpRenderBuffer->EndRendering();
     }
 
     rw::math::vpu::Vector2 Debug3DImmediateRender::GetVirtualScreenSize() const

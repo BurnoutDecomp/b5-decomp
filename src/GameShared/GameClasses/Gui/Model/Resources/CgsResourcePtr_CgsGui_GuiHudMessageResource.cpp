@@ -1,5 +1,25 @@
-#define CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS // ARTIST 0x8267A448 references 0x82007258.
+namespace CgsGui { struct GuiHudMessageResource; }
+namespace CgsResource { template <class Type> struct ResourcePtr; }
+
+namespace
+{
+    // ARTIST 8267A448 uses the relative path. The const accessor at 824FBC90 uses the absolute path.
+    inline bool UseRelativeAssertPath(CgsResource::ResourcePtr<CgsGui::GuiHudMessageResource>*)
+    {
+        return true;
+    }
+
+    inline bool UseRelativeAssertPath(const CgsResource::ResourcePtr<CgsGui::GuiHudMessageResource>*)
+    {
+        return false;
+    }
+}
+
+#define CGS_RESOURCE_PTR_MATCH_ABSOLUTE_ASSERTS
+#define CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS_FOR(Type) UseRelativeAssertPath(this)
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
+#undef CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS_FOR
+#undef CGS_RESOURCE_PTR_MATCH_ABSOLUTE_ASSERTS
 // Per-instantiation TU for CgsResource::ResourcePtr<CgsGui::GuiHudMessageResource>
 // (the "CgsGui::GuiHudMessageResource>" templated-instance ledger id). The body IS the
 // generic non-const accessor inline in CgsResourcePtr.h; this .cpp only forces the
@@ -17,15 +37,13 @@
 //   lwz  r3, 0(r28)          ; return mpResourceMemory DIRECTLY (single deref)
 // This is the generic ResourcePtr<Type>::operator->() non-const: a SINGLE load of
 // offset 0, the "instance" assert at line 544, return the resource pointer. (Contrast
-// the Font sibling @0x823C1C20 which double-derefs; this one does not.) The X360-baked
-// file/line are discarded per project convention -- CGS_ASSERT supplies __FILE__/__LINE__.
+// the Font sibling @0x823C1C20 which double-derefs; this one does not.) The assert
+// preserves the original relative path and line.
 //
 // GuiHudMessageResource stays an INCOMPLETE forward declaration: the accessor only
 // static_casts void* mpResourceMemory to GuiHudMessageResource* and returns it, which
 // needs only an incomplete class type, never a member access or a dereference. (The
 // payload struct's full definition + its FixUp live in CgsGuiHudMessage.cpp.)
-namespace CgsGui { struct GuiHudMessageResource; }
-
 template CgsGui::GuiHudMessageResource*
     CgsResource::ResourcePtr<CgsGui::GuiHudMessageResource>::operator->();
 
@@ -41,7 +59,7 @@ template CgsGui::GuiHudMessageResource*
 //    "Can not instance resource pointer - it has no main memory resource\n">
 //   lwz  r3, 0(r28)    ; return mpResourceMemory DIRECTLY (single deref)
 // The HudMessageController const getters (GetMessageHashFromIndex / GetMessageParamCount /
-// GetMessageParamType / GetNextMessageIdInGroup / ... ) call this const accessor. The X360-baked
-// file/line are discarded per project convention -- CGS_ASSERT supplies __FILE__/__LINE__.
+// GetMessageParamType / GetNextMessageIdInGroup / ... ) call this const accessor. Its assert preserves
+// the original absolute path and line.
 template const CgsGui::GuiHudMessageResource*
     CgsResource::ResourcePtr<CgsGui::GuiHudMessageResource>::operator->() const;

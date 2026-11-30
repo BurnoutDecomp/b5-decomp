@@ -20,12 +20,22 @@
 #include "rw/math/vpu/vector3_operation.h"    // rw::math::vpu::IsValid (Vector3)
 
 #include <algorithm>                          // std::sort (the console's own std::_Sort)
-
+#define CGS_ARTIST_INTERVAL_LIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\ContactGen/CgsIntervalList.cpp"
 static const char KAC_ARTIST_ASSERT_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\ContactGen/CgsIntervalList.cpp";
+    CGS_ARTIST_INTERVAL_LIST_FILE;
 
 namespace CgsSceneManager
 {
+    CGS_STATIC_ASSERT(sizeof(Interval) == 0x18, "Native interval stride");
+    CGS_STATIC_ASSERT(offsetof(Interval, mfXInterval) == 0x00, "Native interval X offset");
+    CGS_STATIC_ASSERT(offsetof(Interval, mfZMinInterval) == 0x04, "Native interval Z minimum offset");
+    CGS_STATIC_ASSERT(offsetof(Interval, mfMinusZMaxInterval) == 0x08, "Native interval negative Z maximum offset");
+    CGS_STATIC_ASSERT(offsetof(Interval, mfYMinInterval) == 0x0C, "Native interval Y minimum offset");
+    CGS_STATIC_ASSERT(offsetof(Interval, mfMinusYMaxInterval) == 0x10, "Native interval negative Y maximum offset");
+    CGS_STATIC_ASSERT(offsetof(Interval, mu16ObjectIndex) == 0x14, "Native interval object index offset");
+    CGS_STATIC_ASSERT(offsetof(Interval, mu16Flags) == 0x16, "Native interval flags offset");
+    CGS_STATIC_ASSERT(sizeof(ObjectToIntervalMap) == 4, "Native interval mapping stride");
+
     // CgsIntervalList.cpp:92 @ 0x828B4658
     //
     // Binds the caller-owned interval + object-map backing storage into the list and resets
@@ -117,12 +127,12 @@ namespace CgsSceneManager
     {
         u16 luRemoveInterval = mpaObjectToIntervalMap[luObjectIndex].GetIntervalIndex(KI_MIN_INDEX);
         CGS_ASSERT_AT(mpaIntervals[luRemoveInterval].mu16ObjectIndex == luObjectIndex,
-                   "mpaIntervals[luRemoveInterval].GetObjectIndex() == luObjectIndex", "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\ContactGen/CgsIntervalList.cpp", 289);
+                   "mpaIntervals[luRemoveInterval].GetObjectIndex() == luObjectIndex", CGS_ARTIST_INTERVAL_LIST_FILE, 289);
         RemoveInterval(luRemoveInterval);
 
         luRemoveInterval = mpaObjectToIntervalMap[luObjectIndex].GetIntervalIndex(KI_MAX_INDEX);
         CGS_ASSERT_AT(mpaIntervals[luRemoveInterval].mu16ObjectIndex == luObjectIndex,
-                   "mpaIntervals[luRemoveInterval].GetObjectIndex() == luObjectIndex", "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\ContactGen/CgsIntervalList.cpp", 294);
+                   "mpaIntervals[luRemoveInterval].GetObjectIndex() == luObjectIndex", CGS_ARTIST_INTERVAL_LIST_FILE, 294);
         RemoveInterval(luRemoveInterval);
 
         mpaObjectToIntervalMap[luObjectIndex].Construct();
@@ -160,33 +170,15 @@ namespace CgsSceneManager
     // vectors (used by the sweeper when a body moves without changing slot ownership). Both
     // slots share the Z-min / Y-min / -Z-max / -Y-max bounds; they differ only in mfXInterval
     // (min-role stores lMin.x, max-role stores lMax.x). Asserts both input vectors are valid.
-    void IntervalList::UpdateObject(u16 luObjectIndex, Vector3 lMin, Vector3 lMax)
+    void IntervalList::UpdateObject(u16 luObjectIndex, const Vector3 lMin, const Vector3 lMax)
     {
         CGS_ASSERT_AT(rw::math::vpu::IsValid(lMin), "rw::math::IsValid( lMin )", KAC_ARTIST_ASSERT_FILE, 360);
         CGS_ASSERT_AT(rw::math::vpu::IsValid(lMax), "rw::math::IsValid( lMax )", KAC_ARTIST_ASSERT_FILE, 361);
 
-        const f32 lfMinX      =  lMin.GetX();
-        const f32 lfMaxX      =  lMax.GetX();
-        const f32 lfZMin      =  lMin.GetZ();
-        const f32 lfYMin      =  lMin.GetY();
-        const f32 lfMinusZMax = -lMax.GetZ();
-        const f32 lfMinusYMax = -lMax.GetY();
-
-        ObjectToIntervalMap& lrMap = mpaObjectToIntervalMap[luObjectIndex];
-
-        Interval& lrMinInterval = mpaIntervals[lrMap.GetIntervalIndex(KI_MIN_INDEX)];
-        lrMinInterval.mfXInterval         = lfMinX;
-        lrMinInterval.mfZMinInterval      = lfZMin;
-        lrMinInterval.mfMinusZMaxInterval = lfMinusZMax;
-        lrMinInterval.mfYMinInterval      = lfYMin;
-        lrMinInterval.mfMinusYMaxInterval = lfMinusYMax;
-
-        Interval& lrMaxInterval = mpaIntervals[lrMap.GetIntervalIndex(KI_MAX_INDEX)];
-        lrMaxInterval.mfXInterval         = lfMaxX;
-        lrMaxInterval.mfZMinInterval      = lfZMin;
-        lrMaxInterval.mfMinusZMaxInterval = lfMinusZMax;
-        lrMaxInterval.mfYMinInterval      = lfYMin;
-        lrMaxInterval.mfMinusYMaxInterval = lfMinusYMax;
+        s32 liIntervalIndex = mpaObjectToIntervalMap[luObjectIndex].GetIntervalIndex(KI_MIN_INDEX);
+        mpaIntervals[liIntervalIndex].SetIntervals(lMin.GetX(), lMin, lMax);
+        liIntervalIndex = mpaObjectToIntervalMap[luObjectIndex].GetIntervalIndex(KI_MAX_INDEX);
+        mpaIntervals[liIntervalIndex].SetIntervals(lMax.GetX(), lMin, lMax);
     }
 
     // CgsIntervalList.cpp:682 @ 0x828AB3E8
@@ -214,17 +206,17 @@ namespace CgsSceneManager
     // endpoint. Sentinel object index is 0xFFFF and its bounds are +/-KF_SENTINEL_INTERVAL.
     void IntervalList::AddSentinelInterval()
     {
+        Vector3 lSentinelMinVector;
+        Vector3 lSentinelMaxVector;
         const u32 luNewObjectMax = muNumIntervals;
-        CGS_ASSERT_AT(luNewObjectMax < muMaxNumIntervals, "luNewObjectMax < muMaxNumIntervals", KAC_ARTIST_ASSERT_FILE, 408);
+        CGS_ASSERT_AT(luNewObjectMax < muMaxNumIntervals, "luNewObjectMax < muMaxNumIntervals", CGS_ARTIST_INTERVAL_LIST_FILE, 408);
 
-        Interval& lrInterval = mpaIntervals[luNewObjectMax];
-        lrInterval.mfXInterval         =  KF_SENTINEL_INTERVAL;
-        lrInterval.mfZMinInterval      = -KF_SENTINEL_INTERVAL;
-        lrInterval.mfMinusZMaxInterval = -KF_SENTINEL_INTERVAL;
-        lrInterval.mfYMinInterval      = -KF_SENTINEL_INTERVAL;
-        lrInterval.mfMinusYMaxInterval = -KF_SENTINEL_INTERVAL;
-        lrInterval.mu16ObjectIndex     = KU_SENTINEL_OBJECT_INDEX;
-        lrInterval.mu16Flags           = 1;
+        lSentinelMinVector.Set(-KF_SENTINEL_INTERVAL, -KF_SENTINEL_INTERVAL, -KF_SENTINEL_INTERVAL);
+        lSentinelMaxVector.Set(KF_SENTINEL_INTERVAL, KF_SENTINEL_INTERVAL, KF_SENTINEL_INTERVAL);
+
+        mpaIntervals[luNewObjectMax].SetObjectIndex(KU_SENTINEL_OBJECT_INDEX);
+        mpaIntervals[luNewObjectMax].SetIntervals(KF_SENTINEL_INTERVAL, lSentinelMinVector, lSentinelMaxVector);
+        mpaIntervals[luNewObjectMax].SetMax();
     }
 
 
@@ -545,3 +537,4 @@ namespace CgsSceneManager
         lrMap.SetIntervalIndex(KI_MAX_INDEX, static_cast<u16>(luNewObjectMax));
     }
 }
+#undef CGS_ARTIST_INTERVAL_LIST_FILE
