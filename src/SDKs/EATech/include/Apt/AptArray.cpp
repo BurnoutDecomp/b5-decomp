@@ -559,17 +559,17 @@ AptValue* AptArray::sMethod_join(AptArray* pThis, int nArgCount)
 // sort-state slots (0x8324E3F8/0x8324E3FC) hold the script compare function + its
 // context while a qsort with a user comparator is in flight.
 // ---------------------------------------------------------------------------
-static AptNativeFunction* gpArrayMethod_concat   = 0;   // off_8324E3E0
-static AptNativeFunction* gpArrayMethod_join     = 0;   // off_8324E3E4
-static AptNativeFunction* gpArrayMethod_pop      = 0;   // off_8324E3E8
-static AptNativeFunction* gpArrayMethod_push     = 0;   // off_8324E3EC
-static AptNativeFunction* gpArrayMethod_shift    = 0;   // off_8324E3F0
-static AptNativeFunction* gpArrayMethod_unshift  = 0;   // off_8324E3F4
-static AptNativeFunction* gpArrayMethod_sort     = 0;   // off_8324E400
-static AptNativeFunction* gpArrayMethod_sortOn   = 0;   // off_8324E404
-static AptNativeFunction* gpArrayMethod_reverse  = 0;   // off_8324E408
-static AptNativeFunction* gpArrayMethod_splice   = 0;   // off_8324E40C
-static AptNativeFunction* gpArrayMethod_slice    = 0;   // off_8324E410
+AptNativeFunction* AptArray::psMethod_concat = 0;   // ARTIST 0x8324E3E0
+AptNativeFunction* AptArray::psMethod_join = 0;   // ARTIST 0x8324E3E4
+AptNativeFunction* AptArray::psMethod_pop = 0;   // ARTIST 0x8324E3E8
+AptNativeFunction* AptArray::psMethod_push = 0;   // ARTIST 0x8324E3EC
+AptNativeFunction* AptArray::psMethod_shift = 0;   // ARTIST 0x8324E3F0
+AptNativeFunction* AptArray::psMethod_unshift = 0;   // ARTIST 0x8324E3F4
+AptNativeFunction* AptArray::psMethod_reverse = 0;   // ARTIST 0x8324E408
+AptNativeFunction* AptArray::psMethod_sort = 0;   // ARTIST 0x8324E400
+AptNativeFunction* AptArray::psMethod_splice = 0;   // ARTIST 0x8324E40C
+AptNativeFunction* AptArray::psMethod_slice = 0;   // ARTIST 0x8324E410
+AptNativeFunction* AptArray::psMethod_sortOn = 0;   // ARTIST 0x8324E404
 
 // Sort-state for a user (script) compare function: the AS function value
 // (dword_8324E3F8) and its bound context (dword_8324E3FC == the function's
@@ -805,17 +805,17 @@ AptValue* AptArray::objectMemberLookup(AptValue* const /*pThis*/,
             return (slotVar);                                                      \
         } while (0)
 
-    if (strcmp(szName, "concat") == 0)  APT_ARRAY_LAZY_METHOD(gpArrayMethod_concat,  AptArray::sMethod_concat);
-    if (strcmp(szName, "join") == 0)    APT_ARRAY_LAZY_METHOD(gpArrayMethod_join,    AptArray::sMethod_join);
-    if (strcmp(szName, "pop") == 0)     APT_ARRAY_LAZY_METHOD(gpArrayMethod_pop,     AptArray::sMethod_pop);
-    if (strcmp(szName, "push") == 0)    APT_ARRAY_LAZY_METHOD(gpArrayMethod_push,    AptArray::sMethod_push);
-    if (strcmp(szName, "shift") == 0)   APT_ARRAY_LAZY_METHOD(gpArrayMethod_shift,   AptArray::sMethod_shift);
-    if (strcmp(szName, "unshift") == 0) APT_ARRAY_LAZY_METHOD(gpArrayMethod_unshift, AptArray::sMethod_unshift);
-    if (strcmp(szName, "reverse") == 0) APT_ARRAY_LAZY_METHOD(gpArrayMethod_reverse, AptArray::sMethod_reverse);
-    if (strcmp(szName, "sort") == 0)    APT_ARRAY_LAZY_METHOD(gpArrayMethod_sort,    AptArray::sMethod_sort);
-    if (strcmp(szName, "splice") == 0)  APT_ARRAY_LAZY_METHOD(gpArrayMethod_splice,  AptArray::sMethod_splice);
-    if (strcmp(szName, "slice") == 0)   APT_ARRAY_LAZY_METHOD(gpArrayMethod_slice,   AptArray::sMethod_slice);
-    if (strcmp(szName, "sortOn") == 0)  APT_ARRAY_LAZY_METHOD(gpArrayMethod_sortOn,  AptArray::sMethod_sortOn);
+    if (strcmp(szName, "concat") == 0)  APT_ARRAY_LAZY_METHOD(psMethod_concat,  AptArray::sMethod_concat);
+    if (strcmp(szName, "join") == 0)    APT_ARRAY_LAZY_METHOD(psMethod_join,    AptArray::sMethod_join);
+    if (strcmp(szName, "pop") == 0)     APT_ARRAY_LAZY_METHOD(psMethod_pop,     AptArray::sMethod_pop);
+    if (strcmp(szName, "push") == 0)    APT_ARRAY_LAZY_METHOD(psMethod_push,    AptArray::sMethod_push);
+    if (strcmp(szName, "shift") == 0)   APT_ARRAY_LAZY_METHOD(psMethod_shift,   AptArray::sMethod_shift);
+    if (strcmp(szName, "unshift") == 0) APT_ARRAY_LAZY_METHOD(psMethod_unshift, AptArray::sMethod_unshift);
+    if (strcmp(szName, "reverse") == 0) APT_ARRAY_LAZY_METHOD(psMethod_reverse, AptArray::sMethod_reverse);
+    if (strcmp(szName, "sort") == 0)    APT_ARRAY_LAZY_METHOD(psMethod_sort,    AptArray::sMethod_sort);
+    if (strcmp(szName, "splice") == 0)  APT_ARRAY_LAZY_METHOD(psMethod_splice,  AptArray::sMethod_splice);
+    if (strcmp(szName, "slice") == 0)   APT_ARRAY_LAZY_METHOD(psMethod_slice,   AptArray::sMethod_slice);
+    if (strcmp(szName, "sortOn") == 0)  APT_ARRAY_LAZY_METHOD(psMethod_sortOn,  AptArray::sMethod_sortOn);
 
     #undef APT_ARRAY_LAZY_METHOD
 
@@ -871,17 +871,17 @@ bool AptArray::objectMemberSet(AptValue* const /*pThis*/,
 // ---------------------------------------------------------------------------
 void AptArray::CleanNativeFunctions()
 {
-    if (gpArrayMethod_concat)  { gpArrayMethod_concat->Release();  gpArrayMethod_concat  = 0; }
-    if (gpArrayMethod_join)    { gpArrayMethod_join->Release();    gpArrayMethod_join    = 0; }
-    if (gpArrayMethod_pop)     { gpArrayMethod_pop->Release();     gpArrayMethod_pop     = 0; }
-    if (gpArrayMethod_push)    { gpArrayMethod_push->Release();    gpArrayMethod_push    = 0; }
-    if (gpArrayMethod_shift)   { gpArrayMethod_shift->Release();   gpArrayMethod_shift   = 0; }
-    if (gpArrayMethod_unshift) { gpArrayMethod_unshift->Release(); gpArrayMethod_unshift = 0; }
-    if (gpArrayMethod_reverse) { gpArrayMethod_reverse->Release(); gpArrayMethod_reverse = 0; }
-    if (gpArrayMethod_sort)    { gpArrayMethod_sort->Release();    gpArrayMethod_sort    = 0; }
-    if (gpArrayMethod_splice)  { gpArrayMethod_splice->Release();  gpArrayMethod_splice  = 0; }
-    if (gpArrayMethod_slice)   { gpArrayMethod_slice->Release();   gpArrayMethod_slice   = 0; }
-    if (gpArrayMethod_sortOn)  { gpArrayMethod_sortOn->Release();  gpArrayMethod_sortOn  = 0; }
+    if (psMethod_concat)  { psMethod_concat->Release();  psMethod_concat  = 0; }
+    if (psMethod_join)    { psMethod_join->Release();    psMethod_join    = 0; }
+    if (psMethod_pop)     { psMethod_pop->Release();     psMethod_pop     = 0; }
+    if (psMethod_push)    { psMethod_push->Release();    psMethod_push    = 0; }
+    if (psMethod_shift)   { psMethod_shift->Release();   psMethod_shift   = 0; }
+    if (psMethod_unshift) { psMethod_unshift->Release(); psMethod_unshift = 0; }
+    if (psMethod_reverse) { psMethod_reverse->Release(); psMethod_reverse = 0; }
+    if (psMethod_sort)    { psMethod_sort->Release();    psMethod_sort    = 0; }
+    if (psMethod_splice)  { psMethod_splice->Release();  psMethod_splice  = 0; }
+    if (psMethod_slice)   { psMethod_slice->Release();   psMethod_slice   = 0; }
+    if (psMethod_sortOn)  { psMethod_sortOn->Release();  psMethod_sortOn  = 0; }
 }
 
 // (The AptValue_AptArrayToString thunk was RETIRED 2026-07-10: AptValue::toString's

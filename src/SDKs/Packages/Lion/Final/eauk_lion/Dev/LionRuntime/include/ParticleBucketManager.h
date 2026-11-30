@@ -67,6 +67,7 @@ public:
 
     // App lifetime: allocate the bucket array + side pool + occupancy bitmap through the
     // tagged allocator, thread the free list, and clear the used list. X360 @0x82912E00.
+    // auBucketCount must be positive. The native caller supplies 256 buckets.
     void AppInit(EA::Allocator::ITaggedAllocator* apAllocator,
                  u32 auBucketCount, u32 auMatrixBucketCount);
 

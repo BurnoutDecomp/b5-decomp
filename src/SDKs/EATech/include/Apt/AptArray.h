@@ -22,6 +22,8 @@
 
 #include "SDKs/EATech/include/Apt/AptObject.h"
 
+class AptNativeFunction;
+
 struct AptArray : public AptObject
 {
     // GC-pool allocation @0x82AE6088 -- AptArray is a garbage-collected value
@@ -108,6 +110,19 @@ struct AptArray : public AptObject
     friend struct AptValue;
 
 private:
+    // Lazily created native objects owned by the array class.
+    static AptNativeFunction* psMethod_concat;
+    static AptNativeFunction* psMethod_join;
+    static AptNativeFunction* psMethod_pop;
+    static AptNativeFunction* psMethod_push;
+    static AptNativeFunction* psMethod_shift;
+    static AptNativeFunction* psMethod_unshift;
+    static AptNativeFunction* psMethod_reverse;
+    static AptNativeFunction* psMethod_sort;
+    static AptNativeFunction* psMethod_splice;
+    static AptNativeFunction* psMethod_slice;
+    static AptNativeFunction* psMethod_sortOn;
+
     void _reserve(int32_t nCount);   // @0x7F01D0 (grow to pow2, min 8)
     // toString @0x82AED040 -- join() backing helper: render the elements (via
     // AptValue::Get_ToString) into pOut, separated by pSeparator.

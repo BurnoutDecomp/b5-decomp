@@ -143,3 +143,16 @@ void cParticleBucket::GetpMatrix(u32 auIndex, cMatrix* apMatrix, const cTime& ar
         apMatrix->SetTrans(lTranslation.x, lTranslation.y, lTranslation.z);
     }
 }
+
+// DecFIGS 0xD32A30 supplies the bucket reset that ARTIST inlines in AppInit.
+void cParticleBucket::Init()
+{
+    mnNextParticlePositionToFill = 0;
+    mpEmitter = 0;
+    mpEmitterNext = 0;
+    mpManagerNext = 0;
+    mpMatrices = 0;
+    mpVectors = 0;
+    mActiveBits = 0;
+    mRandomSeed.Init();
+}

@@ -9,6 +9,7 @@
 #include <cstring>
 #include "rw/rwcore_structs.h"                        // rw::Resource / ResourceDescriptor / IResourceAllocator_vtbl
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\memory\\CgsMemoryModule.cpp"
+#define CGS_ARTIST_MEMORY_MODULE_HEADER "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\memory\\CgsMemoryModule.h"
 // CgsMemory::MemoryModule -- see the header. This pass reconstructs the two pure stage-machine lifecycle
 // bodies (Prepare 0x8286BF18 / Release 0x82866FF0); both are faithful ports of the X360 (single call
 // chains the stages via fall-through, resuming at the current stage if a sub-step is not yet complete).
@@ -22,16 +23,18 @@ namespace CgsMemory
     MemoryBank* MemoryModule::GetBank(u8 lu8BankId)
     {
         CGS_ASSERT_STREAM_AT(lu8BankId < MemoryBank::KU_INVALID_BANK, "Bank index out of range\n",
-            "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\memory\\CgsMemoryModule.h", 377);
+            CGS_ARTIST_MEMORY_MODULE_HEADER, 377);
         return &mpBanks[lu8BankId];
     }
 
-    // Map a bank id to its bank-array index. [inferred: inlined in the X360 -- mpu8IdMap is the bank id ->
-    // index table InitBanks fills with KU_INVALID_BANK(255); CreateBank/DestroyBank test the result == 255.]
-    u8 MemoryModule::GetBankIndexFromId(u32 luBankId) const
+    // ARTIST 82866E84..94 uses signed bank IDs before reading the byte-sized index.
+    u8 MemoryModule::GetBankIndexFromId(s32 liBankId)
     {
-        CGS_ASSERT_AT(luBankId <= muHighestId, "Bank id out of range", CGS_ARTIST_FILE, 780);
-        return mpu8IdMap[luBankId];
+        CGS_ASSERT_STREAM_AT(liBankId >= 0 && liBankId <= static_cast<s32>(muHighestId),
+                             "Id out of range: " << liBankId << "\n",
+                             CGS_ARTIST_MEMORY_MODULE_HEADER,
+                             346);
+        return mpu8IdMap[liBankId];
     }
 
     // @ 0x828670D0 - reset every bank record to "unused" + clear its id-map slot and name buffer.
@@ -143,9 +146,9 @@ namespace CgsMemory
         if (liBankId   < 0 || liBankId   >= static_cast<s32>(muMaxBanks) ||
             liParentId < 0 || liParentId >= static_cast<s32>(muMaxBanks))
             return 1;
-        if (GetBankIndexFromId(static_cast<u32>(liParentId)) == MemoryBank::KU_INVALID_BANK)
+        if (GetBankIndexFromId(liParentId) == MemoryBank::KU_INVALID_BANK)
             return 3;   // parent bank does not exist
-        if (GetBankIndexFromId(static_cast<u32>(liBankId)) != MemoryBank::KU_INVALID_BANK)
+        if (GetBankIndexFromId(liBankId) != MemoryBank::KU_INVALID_BANK)
             return 2;   // a bank with this id already exists
 
         // find a free bank slot
@@ -155,7 +158,7 @@ namespace CgsMemory
                 break;
         CGS_ASSERT(lu8Slot < muMaxBanks, "No free bank slots");
 
-        const u8    lu8ParentIndex = GetBankIndexFromId(static_cast<u32>(liParentId));
+        const u8    lu8ParentIndex = GetBankIndexFromId(liParentId);
         MemoryBank& lrParent       = mpBanks[lu8ParentIndex];
 
         // Build the per-type sub-allocation request. [VERIFY granularity when this first runs: the X360
@@ -314,7 +317,7 @@ namespace CgsMemory
         s32 liType = 0;
         for (; liType < MemoryBank::KI_NUM_TYPES; ++liType)
         {
-            const MemoryBank* lpParent = GetBank(GetBankIndexFromId(static_cast<u32>(lParams.mnParentBankId)));
+            const MemoryBank* lpParent = GetBank(GetBankIndexFromId(lParams.mnParentBankId));
             const u32 luSize = lBackingDescriptor.m_baseResourceDescriptors[liType].m_size;
             const u32 luAlignment = lBackingDescriptor.m_baseResourceDescriptors[liType].m_alignment;
             const u32 luGranule = static_cast<u32>(lpParent->GetBlockSize(liType)) << 10;
@@ -340,7 +343,7 @@ namespace CgsMemory
         if (leResult == MemoryIO::E_RESULT_OK)
         {
             for (s32 li = 0; li < MemoryBank::KI_NUM_TYPES; ++li)
-                lBacking.m_baseResources[li] = GetBank(GetBankIndexFromId(static_cast<u32>(lParams.mnBankId)))->GetData(li);
+                lBacking.m_baseResources[li] = GetBank(GetBankIndexFromId(lParams.mnBankId))->GetData(li);
         }
         lResponse.SetLinearAllocator(rw::LinearResourceAllocator::Initialize(lBacking, lCapacity));
         lpOutput->GetMemoryResponseQueue()->AddEvent(&lResponse, lpRequest->GetEventType(),
@@ -369,7 +372,7 @@ namespace CgsMemory
         s32 liType = 0;
         for (; liType < MemoryBank::KI_NUM_TYPES; ++liType)
         {
-            const MemoryBank* lpParent = GetBank(GetBankIndexFromId(static_cast<u32>(lParams.mnParentBankId)));
+            const MemoryBank* lpParent = GetBank(GetBankIndexFromId(lParams.mnParentBankId));
             const u32 luSize = lBackingDescriptor.m_baseResourceDescriptors[liType].m_size;
             const u32 luAlignment = lBackingDescriptor.m_baseResourceDescriptors[liType].m_alignment;
             const u32 luGranule = static_cast<u32>(lpParent->GetBlockSize(liType)) << 10;
@@ -395,7 +398,7 @@ namespace CgsMemory
         if (leResult == MemoryIO::E_RESULT_OK)
         {
             for (s32 li = 0; li < MemoryBank::KI_NUM_TYPES; ++li)
-                lBacking.m_baseResources[li] = GetBank(GetBankIndexFromId(static_cast<u32>(lParams.mnBankId)))->GetData(li);
+                lBacking.m_baseResources[li] = GetBank(GetBankIndexFromId(lParams.mnBankId))->GetData(li);
         }
         lResponse.SetAllocator(rw::core::GeneralResourceAllocator::Initialize(lBacking, lCapacity));
         lpOutput->GetMemoryResponseQueue()->AddEvent(&lResponse, lpRequest->GetEventType(),
@@ -422,14 +425,14 @@ namespace CgsMemory
             CGS_FAIL_AT("Parent bank id out of range", CGS_ARTIST_FILE, 764);
             leResult = MemoryIO::E_RESULT_BANK_OUT_OF_RANGE;
         }
-        else if (GetBankIndexFromId(static_cast<u32>(liParentId)) == MemoryBank::KU_INVALID_BANK)
+        else if (GetBankIndexFromId(liParentId) == MemoryBank::KU_INVALID_BANK)
         {
             CGS_FAIL_AT("Parent bank does not exist", CGS_ARTIST_FILE, 770);
             leResult = MemoryIO::E_RESULT_BANK_ID_NOT_FOUND;
         }
         else
         {
-            const MemoryBank& lrParent = mpBanks[GetBankIndexFromId(static_cast<u32>(liParentId))];
+            const MemoryBank& lrParent = mpBanks[GetBankIndexFromId(liParentId)];
             // round the requested size up to the parent's block granularity (1KB units -> <<10). [VERIFY]
             const u32 luGranule  = static_cast<u32>(lrParent.GetBlockSize(liType)) << 10;
             const u32 luBankSize = luGranule != 0 ? (((static_cast<u32>(liSize) - 1) / luGranule + 1) * luGranule)
@@ -452,7 +455,7 @@ namespace CgsMemory
             leResult = static_cast<MemoryIO::ResultCodes>(CreateBank(&lParams));
             if (leResult == MemoryIO::E_RESULT_OK)
             {
-                void* lpData = mpBanks[GetBankIndexFromId(static_cast<u32>(liBankId))].GetData(liType);
+                void* lpData = mpBanks[GetBankIndexFromId(liBankId)].GetData(liType);
                 if (lpReq->GetHeapAllocator() != 0)
                 {
                     lpReq->GetHeapAllocator()->Construct(lpData, liSize);
@@ -529,7 +532,7 @@ namespace CgsMemory
         const s32 kiNumTypes = static_cast<s32>(rw::KU_RESOURCE_LANE_COUNT);
         MemoryIO::ResultCodes leResult = MemoryIO::E_RESULT_OK;
 
-        const u32 luParentIdx = GetBankIndexFromId(static_cast<u32>(liParentId));
+        const u32 luParentIdx = GetBankIndexFromId(liParentId);
         if (liParentId < 0 || liParentId >= static_cast<s32>(muMaxBanks))
         {
             CGS_FAIL("Parent bank id out of range");
@@ -587,7 +590,7 @@ namespace CgsMemory
                 leResult = static_cast<MemoryIO::ResultCodes>(CreateBank(&lParams));
                 if (leResult == MemoryIO::E_RESULT_OK)
                 {
-                    MemoryBank& lrNew = mpBanks[GetBankIndexFromId(static_cast<u32>(liBankId))];
+                    MemoryBank& lrNew = mpBanks[GetBankIndexFromId(liBankId)];
                     for (s32 lt = 0; lt < kiNumTypes; ++lt)
                         lResponse.SetResourceData(lt, lrNew.GetData(lt));
                 }
@@ -832,7 +835,7 @@ namespace CgsMemory
             CGS_FAIL_AT("Bank id out of range", CGS_ARTIST_FILE, 1190);
             return 1;
         }
-        const u8    lu8Index  = GetBankIndexFromId(static_cast<u32>(liBankId));
+        const u8    lu8Index  = GetBankIndexFromId(liBankId);
         MemoryBank& lrBank    = mpBanks[lu8Index];
         const u8    lu8Parent = lrBank.GetParent();
         if (lu8Parent == static_cast<u8>(MemoryBank::KU_INVALID_BANK))
@@ -1062,3 +1065,5 @@ namespace CgsMemory
 }
 
 #undef CGS_ARTIST_FILE
+
+#undef CGS_ARTIST_MEMORY_MODULE_HEADER

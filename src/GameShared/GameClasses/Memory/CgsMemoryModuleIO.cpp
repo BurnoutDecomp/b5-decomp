@@ -78,17 +78,16 @@ namespace MemoryIO
         std::strncpy(mParams.macName, "Unnamed", CgsMemory::MemoryBank::KI_NAME_SIZE - 1);
         mParams.macName[CgsMemory::MemoryBank::KI_NAME_SIZE - 1] = 0;
 
-        mParams.mnParentBankId = -1;
-        mParams.mnBankId       = -1;
+        SetBankId(-1);
+        SetParentBankId(-1);
+        mParams.mbIsLeaf = false;
+        SetAllowFragmentation(true);
 
         for (s32 liType = 0; liType < CgsMemory::MemoryBank::KI_NUM_TYPES; ++liType)
         {
-            mParams.mauBankSize[liType]   = 0;
-            mParams.mauBankBlocks[liType] = 0;
+            SetBankSize(liType, 0);
+            SetBlockCount(liType, 0);
         }
-
-        mParams.mbIsLeaf             = false;
-        mParams.mbAllowFragmentation = true;
     }
 
     // The X360 GameDataModule::CreateAllocators table path copies the records and writes its

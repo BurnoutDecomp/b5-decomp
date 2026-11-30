@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "types.hpp"
 
 #include "GameShared/GameClasses/Module/CgsIOBuffer.h"            // CgsModule::IOBuffer base + lock-state queries
@@ -16,6 +17,8 @@
 // Layout + member types recovered from the DecFIGS DWARF (CgsMemoryModuleIO.h:741/863). The
 // embedded queue lands at this+4 on X360 (1-byte IOBuffer base + 3 bytes pad; the queue is
 // 4-byte aligned), matching the `return a1 + 4` in both getter bodies.
+#define CGS_ARTIST_MEMORY_MODULE_IO_HEADER "..\\..\\..\\GameShared\\GameClasses\\Memory/CgsMemoryModuleIO.h"
+
 namespace rw { namespace core { struct GeneralResourceAllocator; } }   // response pointer members
 
 namespace CgsMemory
@@ -85,8 +88,21 @@ namespace MemoryIO
         const CgsMemory::MemoryBank::Params* GetParams() const { return &mParams; }
         void SetBankId(s32 liBankId)                 { mParams.mnBankId = liBankId; }
         void SetParentBankId(s32 liParentBankId)     { mParams.mnParentBankId = liParentBankId; }
-        void SetBankSize(s32 liType, u32 luSize)     { mParams.mauBankSize[liType] = luSize; }
-        void SetBlockCount(s32 liType, u32 luCount)  { mParams.mauBankBlocks[liType] = luCount; }
+        void SetBankSize(s32 liResourceType, u32 luSize)
+        {
+            CGS_ASSERT_AT(liResourceType < CgsMemory::MemoryBank::KI_NUM_TYPES,
+                          "liResourceType < rw::BASERESOURCE_NUMBEROFBASERESOURCETYPES",
+                          CGS_ARTIST_MEMORY_MODULE_IO_HEADER, 950);
+            mParams.mauBankSize[liResourceType] = luSize;
+        }
+
+        void SetBlockCount(s32 liResourceType, u32 luCount)
+        {
+            CGS_ASSERT_AT(liResourceType < CgsMemory::MemoryBank::KI_NUM_TYPES,
+                          "liResourceType < rw::BASERESOURCE_NUMBEROFBASERESOURCETYPES",
+                          CGS_ARTIST_MEMORY_MODULE_IO_HEADER, 959);
+            mParams.mauBankBlocks[liResourceType] = luCount;
+        }
         void SetAllowFragmentation(bool lbAllow)     { mParams.mbAllowFragmentation = lbAllow; }
         void SetParams(const CgsMemory::MemoryBank::Params* lpParams) { mParams = *lpParams; }
         void SetBankName(const char* lpcName)
@@ -366,3 +382,5 @@ namespace MemoryIO
     };
 }
 }
+
+#undef CGS_ARTIST_MEMORY_MODULE_IO_HEADER

@@ -603,19 +603,19 @@ void AptString::Destroy()
 // keeps it alive). A miss (or no name) returns 0.
 // ===========================================================================
 
-// The 12 cached AS String method values (X360 off_8324E4B8 .. off_8324E4E4, one
-// per method), OWNED by this TU (defined just below). Null until first lazily
-// built by objectMemberLookup; Released + nulled by CleanNativeFunctions.
-// Indexed by E_StringMethodCache below (declaration order == the X360 address
-// order of the cache globals).
-enum E_StringMethodCache
-{
-    SMC_charAt = 0, SMC_charCodeAt, SMC_concat,  SMC_fromCharCode,
-    SMC_indexOf,    SMC_lastIndexOf, SMC_slice,  SMC_split,
-    SMC_substr,     SMC_substring,   SMC_toLowerCase, SMC_toUpperCase,
-    SMC_Count
-};
-AptNativeFunction* gapAptStringMethodCache[SMC_Count] = { 0 };
+// The native method objects are shared by all AptString instances.
+AptNativeFunction* AptString::psMethod_charAt = 0;   // ARTIST 0x8324E4B8
+AptNativeFunction* AptString::psMethod_charCodeAt = 0;   // ARTIST 0x8324E4BC
+AptNativeFunction* AptString::psMethod_concat = 0;   // ARTIST 0x8324E4C0
+AptNativeFunction* AptString::psMethod_fromCharCode = 0;   // ARTIST 0x8324E4C4
+AptNativeFunction* AptString::psMethod_indexOf = 0;   // ARTIST 0x8324E4C8
+AptNativeFunction* AptString::psMethod_lastIndexOf = 0;   // ARTIST 0x8324E4CC
+AptNativeFunction* AptString::psMethod_slice = 0;   // ARTIST 0x8324E4D0
+AptNativeFunction* AptString::psMethod_split = 0;   // ARTIST 0x8324E4D4
+AptNativeFunction* AptString::psMethod_substr = 0;   // ARTIST 0x8324E4D8
+AptNativeFunction* AptString::psMethod_substring = 0;   // ARTIST 0x8324E4DC
+AptNativeFunction* AptString::psMethod_toLowerCase = 0;   // ARTIST 0x8324E4E0
+AptNativeFunction* AptString::psMethod_toUpperCase = 0;   // ARTIST 0x8324E4E4
 
 namespace
 {
@@ -623,9 +623,8 @@ namespace
     // String method (operator new -> ctor wrapping the sMethod), GC-root it, take
     // a reference, and return the cache. Already-built caches return immediately
     // without re-referencing (the X360 `if (cache) return cache`).
-    AptValue* GetCachedStringMethod(E_StringMethodCache eSlot, AptExtFunctionPtr pFn)
+    AptValue* GetCachedStringMethod(AptNativeFunction*& rpCache, AptExtFunctionPtr pFn)
     {
-        AptNativeFunction*& rpCache = gapAptStringMethodCache[eSlot];
         if (rpCache != 0)
             return rpCache;
 
@@ -677,18 +676,18 @@ AptValue* AptString::objectMemberLookup(AptValue* const pContext,
         return AptInteger::Create(strValue.UTF8_Size());
     }
 
-    case 1:  return GetCachedStringMethod(SMC_charAt,      reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_charAt));
-    case 2:  return GetCachedStringMethod(SMC_charCodeAt,  reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_charCodeAt));
-    case 3:  return GetCachedStringMethod(SMC_concat,      reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_concat));
-    case 4:  return GetCachedStringMethod(SMC_fromCharCode,reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_fromCharCode));
-    case 5:  return GetCachedStringMethod(SMC_indexOf,     reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_indexOf));
-    case 6:  return GetCachedStringMethod(SMC_lastIndexOf, reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_lastIndexOf));
-    case 7:  return GetCachedStringMethod(SMC_slice,       reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_slice));
-    case 8:  return GetCachedStringMethod(SMC_split,       reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_split));
-    case 9:  return GetCachedStringMethod(SMC_substr,      reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_substr));
-    case 10: return GetCachedStringMethod(SMC_substring,   reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_substring));
-    case 11: return GetCachedStringMethod(SMC_toLowerCase, reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_toLowerCase));
-    case 12: return GetCachedStringMethod(SMC_toUpperCase, reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_toUpperCase));
+    case 1:  return GetCachedStringMethod(psMethod_charAt,      reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_charAt));
+    case 2:  return GetCachedStringMethod(psMethod_charCodeAt,  reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_charCodeAt));
+    case 3:  return GetCachedStringMethod(psMethod_concat,      reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_concat));
+    case 4:  return GetCachedStringMethod(psMethod_fromCharCode,reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_fromCharCode));
+    case 5:  return GetCachedStringMethod(psMethod_indexOf,     reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_indexOf));
+    case 6:  return GetCachedStringMethod(psMethod_lastIndexOf, reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_lastIndexOf));
+    case 7:  return GetCachedStringMethod(psMethod_slice,       reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_slice));
+    case 8:  return GetCachedStringMethod(psMethod_split,       reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_split));
+    case 9:  return GetCachedStringMethod(psMethod_substr,      reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_substr));
+    case 10: return GetCachedStringMethod(psMethod_substring,   reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_substring));
+    case 11: return GetCachedStringMethod(psMethod_toLowerCase, reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_toLowerCase));
+    case 12: return GetCachedStringMethod(psMethod_toUpperCase, reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_toUpperCase));
 
     default:
         return 0;
@@ -702,13 +701,65 @@ AptValue* AptString::objectMemberLookup(AptValue* const pContext,
 // ---------------------------------------------------------------------------
 void AptString::CleanNativeFunctions()
 {
-    for (int i = 0; i < SMC_Count; ++i)
+    if (psMethod_charAt)
     {
-        if (gapAptStringMethodCache[i] != 0)
-        {
-            gapAptStringMethodCache[i]->Release();
-            gapAptStringMethodCache[i] = 0;
-        }
+        psMethod_charAt->Release();
+        psMethod_charAt = 0;
+    }
+    if (psMethod_charCodeAt)
+    {
+        psMethod_charCodeAt->Release();
+        psMethod_charCodeAt = 0;
+    }
+    if (psMethod_concat)
+    {
+        psMethod_concat->Release();
+        psMethod_concat = 0;
+    }
+    if (psMethod_fromCharCode)
+    {
+        psMethod_fromCharCode->Release();
+        psMethod_fromCharCode = 0;
+    }
+    if (psMethod_indexOf)
+    {
+        psMethod_indexOf->Release();
+        psMethod_indexOf = 0;
+    }
+    if (psMethod_lastIndexOf)
+    {
+        psMethod_lastIndexOf->Release();
+        psMethod_lastIndexOf = 0;
+    }
+    if (psMethod_slice)
+    {
+        psMethod_slice->Release();
+        psMethod_slice = 0;
+    }
+    if (psMethod_split)
+    {
+        psMethod_split->Release();
+        psMethod_split = 0;
+    }
+    if (psMethod_substr)
+    {
+        psMethod_substr->Release();
+        psMethod_substr = 0;
+    }
+    if (psMethod_substring)
+    {
+        psMethod_substring->Release();
+        psMethod_substring = 0;
+    }
+    if (psMethod_toLowerCase)
+    {
+        psMethod_toLowerCase->Release();
+        psMethod_toLowerCase = 0;
+    }
+    if (psMethod_toUpperCase)
+    {
+        psMethod_toUpperCase->Release();
+        psMethod_toUpperCase = 0;
     }
 }
 

@@ -236,14 +236,25 @@ namespace postfx
     renderengine::ProgramBufferData* PfxHelper::CreateProgram(s32 type, const void* microcode,
                                                                u32 size, rw::IResourceAllocator* allocator)
     {
-        if (!allocator) allocator = gpPfxHelper->GetAllocator();
-        renderengine::ProgramBufferParameters params = {};
-        params.mpFunction = microcode;
+        // The factory takes compiled microcode. The pre-split pointers and
+        // external constant table are used only by the other parameter path.
+        // ARTIST 0x823FE490 defaults the sizes before selecting an allocator.
+        renderengine::ProgramBufferParameters params;
+        params.mpFunction = 0;
+        params.miShaderType = -1;
+        params.muProgramSize = 0;
+        params.mMicrocodeParts.cbCachedPartSize = 0;
+        params.mMicrocodeParts.cbPhysicalPartSize = 0;
+        params.muConstantTableSize = 0;
+        params.muNumVariables = 0;
+        if (!allocator)
+            allocator = gpPfxHelper->GetAllocator();
         params.miShaderType = type;
+        params.mpFunction = microcode;
         params.muProgramSize = size;
         const rw::ResourceDescriptor descriptor =
             renderengine::ProgramBuffer::GetResourceDescriptor(params);
-        rw::Resource resource = AllocateResource(allocator, descriptor);
+        rw::Resource resource = allocator->Allocate(descriptor, 0);
         return renderengine::ProgramBuffer::Initialize(
             &resource, &params);
     }
@@ -253,29 +264,12 @@ namespace postfx
     // what publishes it.
     void PfxHelper::CreateStates()
     {
-        // Opaque-blend material parameters. The four leading words are the per-channel blend factors
-        // (0x07060706 each, from the asm's lis 0x706 / ori 0x706 build), then the channel-write masks
-        // (0xF x4), the blend op (7), the flag word (0x87 == 135), and a -1 word; the boolean tail and
-        // the remaining state words are zero.
-        renderengine::BlendStateParameters lParams;
-        lParams.maBlendFactor[0] = 0x07060706u;  // 117835526
-        lParams.maBlendFactor[1] = 0x07060706u;
-        lParams.maBlendFactor[2] = 0x07060706u;
-        lParams.maBlendFactor[3] = 0x07060706u;
-        // Set by which params WORD the asm writes (0x82402DC0..0x82402DE8), NOT by the
-        // Hex-Rays v5[] index names: blendstate.h orders word4=muState15 .. word11=muState9.
-        lParams.muState15        = 7;            // word4 = v5[4]
-        lParams.muState4         = 15;           // word5 = v5[5]
-        lParams.muState5         = 15;           // word6 = v5[6]
-        lParams.muState6         = 15;           // word7 = v5[7]
-        lParams.muState7         = 15;           // word8 = v5[8]
-        lParams.muState8         = 135;          // word9 = v5[9] = 0x87
-        lParams.muState17        = 0;            // word10 = v5[10]
-        lParams.muState9         = static_cast<u32>(-1); // word11 = v5[11]
+        // ARTIST 0x82402D98 constructs the default blend parameters in place.
+        const renderengine::BlendState::Parameters lParams;
 
         const rw::ResourceDescriptor lDescriptor =
             renderengine::BlendState::GetResourceDescriptor(lParams);
-        const rw::Resource lResource = m_allocator->DoAllocate(lDescriptor, 0);
+        const rw::Resource lResource = m_allocator->Allocate(lDescriptor, 0);
         m_opaqueBlendState = renderengine::BlendState::Initialize(lResource, lParams);
     }
 

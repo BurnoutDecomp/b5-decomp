@@ -28,10 +28,40 @@
 #include "SDKs/EATech/include/Apt/AptValue/AptValue.h"   // AptValue (callback arg / return)
 
 struct AptCIH;
+class AptNativeFunction;
 
 class AptCIHNativeFunctionHelper
 {
 public:
+    // The native method objects shared by CIH instances.
+    static AptNativeFunction* psMethod_gotoAndPlay;
+    static AptNativeFunction* psMethod_gotoAndStop;
+    static AptNativeFunction* psMethod_prevFrame;
+    static AptNativeFunction* psMethod_nextFrame;
+    static AptNativeFunction* psMethod_stop;
+    static AptNativeFunction* psMethod_play;
+    static AptNativeFunction* psMethod_loadVariables;
+    static AptNativeFunction* psMethod_attachMovie;
+    static AptNativeFunction* psMethod_loadMovie;
+    static AptNativeFunction* psMethod_unloadMovie;
+    static AptNativeFunction* psMethod_duplicateMovieClip;
+    static AptNativeFunction* psMethod_removeMovieClip;
+    static AptNativeFunction* psMethod_createTextField;
+    static AptNativeFunction* psMethod_removeTextField;
+    static AptNativeFunction* psMethod_getDepth;
+    static AptNativeFunction* psMethod_getBounds;
+    static AptNativeFunction* psMethod_hitTest;
+    static AptNativeFunction* psMethod_startDrag;
+    static AptNativeFunction* psMethod_createEmptyMovieClip;
+    static AptNativeFunction* psMethod_getNewTextFormat;
+    static AptNativeFunction* psMethod_getTextFormat;
+    static AptNativeFunction* psMethod_setTextFormat;
+    static AptNativeFunction* psMethod_getBytesTotal;
+    static AptNativeFunction* psMethod_getBytesLoaded;
+    static AptNativeFunction* psMethod_swapDepths;
+    static AptNativeFunction* psMethod_setMask;
+    static AptNativeFunction* psMethod_localToGlobal;
+
     // ---- AS movie-clip native methods (the apt VM CallMethod callbacks) ----
     static AptValue* sMethod_attachMovie(AptValue* pContext, int nArgCount);            // @0x82B0D440
     static AptValue* sMethod_createEmptyMovieClip(AptValue* pContext, int nArgCount);   // @0x82B0BC38

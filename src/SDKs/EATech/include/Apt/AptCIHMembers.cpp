@@ -103,13 +103,7 @@ static AptMovie* GetClipMovieEmbedded(const AptCharacterInst* pInst)
 }
 
 // ---------------------------------------------------------------------------
-// The 27 lazily-created MovieClip method singletons -- the gpAptNativeFn_8324E4xx
-// globals AptGlobals.cpp owns (the console .data slots 0x8324E42C..0x8324E494).
-// Each is built once -- AptNativeFunction over the helper native, GC-rooted +
-// pinned by one AddRef -- and returned on every later lookup, exactly the
-// console's create-once pattern per case.
-// ---------------------------------------------------------------------------
-static AptValue* LookupMethodSingleton(AptValue*& pSlot,
+static AptValue* LookupMethodSingleton(AptNativeFunction*& pSlot,
                                               AptExtFunctionPtr pfnMethod)
 {
     if (pSlot == 0)
@@ -124,30 +118,6 @@ static AptValue* LookupMethodSingleton(AptValue*& pSlot,
     return pSlot;
 }
 
-extern AptValue* gpAptNativeFn_8324E444;   // attachMovie
-extern AptValue* gpAptNativeFn_8324E450;   // duplicateMovieClip
-extern AptValue* gpAptNativeFn_8324E440;   // gotoAndPlay
-extern AptValue* gpAptNativeFn_8324E43C;   // gotoAndStop
-extern AptValue* gpAptNativeFn_8324E448;   // loadMovie
-extern AptValue* gpAptNativeFn_8324E47C;   // loadVariables
-extern AptValue* gpAptNativeFn_8324E484;   // play
-extern AptValue* gpAptNativeFn_8324E480;   // stop
-extern AptValue* gpAptNativeFn_8324E490;   // getBytesTotal
-extern AptValue* gpAptNativeFn_8324E488;   // nextFrame
-extern AptValue* gpAptNativeFn_8324E45C;   // createTextField
-extern AptValue* gpAptNativeFn_8324E460;   // getDepth
-extern AptValue* gpAptNativeFn_8324E478;   // createEmptyMovieClip
-extern AptValue* gpAptNativeFn_8324E46C;   // getBounds
-extern AptValue* gpAptNativeFn_8324E474;   // hitTest
-extern AptValue* gpAptNativeFn_8324E458;   // removeTextField
-extern AptValue* gpAptNativeFn_8324E464;   // swapDepths
-extern AptValue* gpAptNativeFn_8324E468;   // setMask
-extern AptValue* gpAptNativeFn_8324E430;   // getNewTextFormat
-extern AptValue* gpAptNativeFn_8324E434;   // getTextFormat
-extern AptValue* gpAptNativeFn_8324E42C;   // setTextFormat
-extern AptValue* gpAptNativeFn_8324E470;   // startDrag
-extern AptValue* gpAptNativeFn_8324E438;   // localToGlobal
-extern AptValue* gpAptNativeFn_8324E454;   // removeMovieClip
 
 // ---------------------------------------------------------------------------
 // The director input-set registration for the mouse/key event-handler members
@@ -468,53 +438,53 @@ AptValue* AptCIH::objectMemberLookup(AptValue* const pThis,
         case 29:  return gpAptFnBoolean;         // "Boolean"       @0x82B0E544
 
         // ---- the lazily-created MovieClip method singletons -----------------
-        case 100: return LookupMethodSingleton(gpAptNativeFn_8324E444,
+        case 100: return LookupMethodSingleton(AptCIHNativeFunctionHelper::psMethod_attachMovie,
                       reinterpret_cast<AptExtFunctionPtr>(&AptCIHNativeFunctionHelper::sMethod_attachMovie));            // @0x82B0E8F0
-        case 101: return LookupMethodSingleton(gpAptNativeFn_8324E450,
+        case 101: return LookupMethodSingleton(AptCIHNativeFunctionHelper::psMethod_duplicateMovieClip,
                       reinterpret_cast<AptExtFunctionPtr>(&AptCIHNativeFunctionHelper::sMethod_duplicateMovieClip));     // @0x82B0EB74
-        case 103: return LookupMethodSingleton(gpAptNativeFn_8324E440,
+        case 103: return LookupMethodSingleton(AptCIHNativeFunctionHelper::psMethod_gotoAndPlay,
                       reinterpret_cast<AptExtFunctionPtr>(&AptCIHNativeFunctionHelper::sMethod_gotoAndPlay));            // @0x82B0E838
-        case 104: return LookupMethodSingleton(gpAptNativeFn_8324E43C,
+        case 104: return LookupMethodSingleton(AptCIHNativeFunctionHelper::psMethod_gotoAndStop,
                       reinterpret_cast<AptExtFunctionPtr>(&AptCIHNativeFunctionHelper::sMethod_gotoAndStop));            // @0x82B0E894
-        case 105: return LookupMethodSingleton(gpAptNativeFn_8324E448,
+        case 105: return LookupMethodSingleton(AptCIHNativeFunctionHelper::psMethod_loadMovie,
                       reinterpret_cast<AptExtFunctionPtr>(&AptCIHNativeFunctionHelper::sMethod_loadMovie));              // @0x82B0EC2C
-        case 106: return LookupMethodSingleton(gpAptNativeFn_8324E47C,
+        case 106: return LookupMethodSingleton(AptCIHNativeFunctionHelper::psMethod_loadVariables,
                       reinterpret_cast<AptExtFunctionPtr>(&AptCIHNativeFunctionHelper::sMethod_loadVariables));          // @0x82B0E7DC
-        case 107: return LookupMethodSingleton(gpAptNativeFn_8324E484,
+        case 107: return LookupMethodSingleton(AptCIHNativeFunctionHelper::psMethod_play,
                       reinterpret_cast<AptExtFunctionPtr>(&AptCIHNativeFunctionHelper::sMethod_play));                   // @0x82B0E94C
-        case 109: return LookupMethodSingleton(gpAptNativeFn_8324E454,
+        case 109: return LookupMethodSingleton(AptCIHNativeFunctionHelper::psMethod_removeMovieClip,
                       reinterpret_cast<AptExtFunctionPtr>(&AptCIHNativeFunctionHelper::sMethod_removeMovieClip));        // @0x82B0EBD0
-        case 110: return LookupMethodSingleton(gpAptNativeFn_8324E480,
+        case 110: return LookupMethodSingleton(AptCIHNativeFunctionHelper::psMethod_stop,
                       reinterpret_cast<AptExtFunctionPtr>(&AptCIHNativeFunctionHelper::sMethod_stop));                   // @0x82B0E9A8
-        case 112: return LookupMethodSingleton(gpAptNativeFn_8324E490,
+        case 112: return LookupMethodSingleton(AptCIHNativeFunctionHelper::psMethod_getBytesTotal,
                       reinterpret_cast<AptExtFunctionPtr>(&AptCIHNativeFunctionHelper::sMethod_getBytesTotal));          // @0x82B0EABC
-        case 113: return LookupMethodSingleton(gpAptNativeFn_8324E488,
+        case 113: return LookupMethodSingleton(AptCIHNativeFunctionHelper::psMethod_nextFrame,
                       reinterpret_cast<AptExtFunctionPtr>(&AptCIHNativeFunctionHelper::sMethod_nextFrame));              // @0x82B0EA60
-        case 114: return LookupMethodSingleton(gpAptNativeFn_8324E45C,
+        case 114: return LookupMethodSingleton(AptCIHNativeFunctionHelper::psMethod_createTextField,
                       reinterpret_cast<AptExtFunctionPtr>(&AptCIHNativeFunctionHelper::sMethod_createTextField));        // @0x82B0ECE4
-        case 115: return LookupMethodSingleton(gpAptNativeFn_8324E460,
+        case 115: return LookupMethodSingleton(AptCIHNativeFunctionHelper::psMethod_getDepth,
                       reinterpret_cast<AptExtFunctionPtr>(&AptCIHNativeFunctionHelper::sMethod_getDepth));               // @0x82B0ED9C
-        case 116: return LookupMethodSingleton(gpAptNativeFn_8324E478,
+        case 116: return LookupMethodSingleton(AptCIHNativeFunctionHelper::psMethod_createEmptyMovieClip,
                       reinterpret_cast<AptExtFunctionPtr>(&AptCIHNativeFunctionHelper::sMethod_createEmptyMovieClip));   // @0x82B0EE54
-        case 117: return LookupMethodSingleton(gpAptNativeFn_8324E46C,
+        case 117: return LookupMethodSingleton(AptCIHNativeFunctionHelper::psMethod_getBounds,
                       reinterpret_cast<AptExtFunctionPtr>(&AptCIHNativeFunctionHelper::sMethod_getBounds));              // @0x82B0EDF8
-        case 118: return LookupMethodSingleton(gpAptNativeFn_8324E474,
+        case 118: return LookupMethodSingleton(AptCIHNativeFunctionHelper::psMethod_hitTest,
                       reinterpret_cast<AptExtFunctionPtr>(&AptCIHNativeFunctionHelper::sMethod_hitTest));                // @0x82B0E724
-        case 119: return LookupMethodSingleton(gpAptNativeFn_8324E458,
+        case 119: return LookupMethodSingleton(AptCIHNativeFunctionHelper::psMethod_removeTextField,
                       reinterpret_cast<AptExtFunctionPtr>(&AptCIHNativeFunctionHelper::sMethod_removeTextField));        // @0x82B0ED40
-        case 120: return LookupMethodSingleton(gpAptNativeFn_8324E464,
+        case 120: return LookupMethodSingleton(AptCIHNativeFunctionHelper::psMethod_swapDepths,
                       reinterpret_cast<AptExtFunctionPtr>(&AptCIHNativeFunctionHelper::sMethod_swapDepths));             // @0x82B0EEB0
-        case 122: return LookupMethodSingleton(gpAptNativeFn_8324E468,
+        case 122: return LookupMethodSingleton(AptCIHNativeFunctionHelper::psMethod_setMask,
                       reinterpret_cast<AptExtFunctionPtr>(&AptCIHNativeFunctionHelper::sMethod_setMask));                // @0x82B0EF0C
-        case 123: return LookupMethodSingleton(gpAptNativeFn_8324E430,
+        case 123: return LookupMethodSingleton(AptCIHNativeFunctionHelper::psMethod_getNewTextFormat,
                       reinterpret_cast<AptExtFunctionPtr>(&AptCIHNativeFunctionHelper::sMethod_getNewTextFormat));       // @0x82B0F088
-        case 124: return LookupMethodSingleton(gpAptNativeFn_8324E434,
+        case 124: return LookupMethodSingleton(AptCIHNativeFunctionHelper::psMethod_getTextFormat,
                       reinterpret_cast<AptExtFunctionPtr>(&AptCIHNativeFunctionHelper::sMethod_getTextFormat));          // @0x82B0F02C
-        case 125: return LookupMethodSingleton(gpAptNativeFn_8324E42C,
+        case 125: return LookupMethodSingleton(AptCIHNativeFunctionHelper::psMethod_setTextFormat,
                       reinterpret_cast<AptExtFunctionPtr>(&AptCIHNativeFunctionHelper::sMethod_setTextFormat));          // @0x82B0F0E4
-        case 126: return LookupMethodSingleton(gpAptNativeFn_8324E470,
+        case 126: return LookupMethodSingleton(AptCIHNativeFunctionHelper::psMethod_startDrag,
                       reinterpret_cast<AptExtFunctionPtr>(&AptCIHNativeFunctionHelper::sMethod_startDrag));              // @0x82B0E780
-        case 127: return LookupMethodSingleton(gpAptNativeFn_8324E438,
+        case 127: return LookupMethodSingleton(AptCIHNativeFunctionHelper::psMethod_localToGlobal,
                       reinterpret_cast<AptExtFunctionPtr>(&AptCIHNativeFunctionHelper::sMethod_localToGlobal));          // @0x82B0EF68
 
         // FLAG (deferred natives -- creator ARMS now ATTESTED from the full

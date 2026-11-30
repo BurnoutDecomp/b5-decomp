@@ -60,6 +60,34 @@
 #include "SDKs/EATech/include/Apt/AptValue/AptFloat.h"            // AptFloat::Create (getBytesTotal)
 #include "SDKs/EATech/Apt/DogmaAllocator.h"                       // gpAptPseudoDataPool (the TextFormat pool)
 
+AptNativeFunction* AptCIHNativeFunctionHelper::psMethod_gotoAndPlay = 0;   // ARTIST 0x8324E440
+AptNativeFunction* AptCIHNativeFunctionHelper::psMethod_gotoAndStop = 0;   // ARTIST 0x8324E43C
+AptNativeFunction* AptCIHNativeFunctionHelper::psMethod_prevFrame = 0;   // ARTIST 0x8324E48C
+AptNativeFunction* AptCIHNativeFunctionHelper::psMethod_nextFrame = 0;   // ARTIST 0x8324E488
+AptNativeFunction* AptCIHNativeFunctionHelper::psMethod_stop = 0;   // ARTIST 0x8324E480
+AptNativeFunction* AptCIHNativeFunctionHelper::psMethod_play = 0;   // ARTIST 0x8324E484
+AptNativeFunction* AptCIHNativeFunctionHelper::psMethod_loadVariables = 0;   // ARTIST 0x8324E47C
+AptNativeFunction* AptCIHNativeFunctionHelper::psMethod_attachMovie = 0;   // ARTIST 0x8324E444
+AptNativeFunction* AptCIHNativeFunctionHelper::psMethod_loadMovie = 0;   // ARTIST 0x8324E448
+AptNativeFunction* AptCIHNativeFunctionHelper::psMethod_unloadMovie = 0;   // ARTIST 0x8324E44C
+AptNativeFunction* AptCIHNativeFunctionHelper::psMethod_duplicateMovieClip = 0;   // ARTIST 0x8324E450
+AptNativeFunction* AptCIHNativeFunctionHelper::psMethod_removeMovieClip = 0;   // ARTIST 0x8324E454
+AptNativeFunction* AptCIHNativeFunctionHelper::psMethod_createTextField = 0;   // ARTIST 0x8324E45C
+AptNativeFunction* AptCIHNativeFunctionHelper::psMethod_removeTextField = 0;   // ARTIST 0x8324E458
+AptNativeFunction* AptCIHNativeFunctionHelper::psMethod_getDepth = 0;   // ARTIST 0x8324E460
+AptNativeFunction* AptCIHNativeFunctionHelper::psMethod_getBounds = 0;   // ARTIST 0x8324E46C
+AptNativeFunction* AptCIHNativeFunctionHelper::psMethod_hitTest = 0;   // ARTIST 0x8324E474
+AptNativeFunction* AptCIHNativeFunctionHelper::psMethod_startDrag = 0;   // ARTIST 0x8324E470
+AptNativeFunction* AptCIHNativeFunctionHelper::psMethod_createEmptyMovieClip = 0;   // ARTIST 0x8324E478
+AptNativeFunction* AptCIHNativeFunctionHelper::psMethod_getNewTextFormat = 0;   // ARTIST 0x8324E430
+AptNativeFunction* AptCIHNativeFunctionHelper::psMethod_getTextFormat = 0;   // ARTIST 0x8324E434
+AptNativeFunction* AptCIHNativeFunctionHelper::psMethod_setTextFormat = 0;   // ARTIST 0x8324E42C
+AptNativeFunction* AptCIHNativeFunctionHelper::psMethod_getBytesTotal = 0;   // ARTIST 0x8324E490
+AptNativeFunction* AptCIHNativeFunctionHelper::psMethod_getBytesLoaded = 0;   // ARTIST 0x8324E494
+AptNativeFunction* AptCIHNativeFunctionHelper::psMethod_swapDepths = 0;   // ARTIST 0x8324E464
+AptNativeFunction* AptCIHNativeFunctionHelper::psMethod_setMask = 0;   // ARTIST 0x8324E468
+AptNativeFunction* AptCIHNativeFunctionHelper::psMethod_localToGlobal = 0;   // ARTIST 0x8324E438
+
 // ---------------------------------------------------------------------------
 // Behavioural callees of the AS movie-management methods below -- all HOMED:
 //   AptCIH::InsertChild @0x82B09CA0 -- member (declared in AptCIH.h, included above;

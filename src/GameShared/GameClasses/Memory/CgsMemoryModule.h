@@ -98,7 +98,7 @@ namespace CgsMemory
 
         MemoryBank* GetBank(u8 lu8BankId);
         // Map a bank id to its bank-array index via mpu8IdMap (KU_INVALID_BANK/255 = not present).
-        u8 GetBankIndexFromId(u32 luBankId) const;
+        u8 GetBankIndexFromId(s32 liBankId);
 
         // --- bank/block bring-up + allocation (next MemoryModule pass; need the record layouts) ---
         void InitBanks();

@@ -14,6 +14,8 @@
 #endif
 
 #include "SDKs/EATech/include/Apt/AptCIH.h"
+#include "SDKs/EATech/include/Apt/AptNativeFunction.h"
+#include "SDKs/EATech/include/Apt/AptCIHNativeFunctionHelper.h"
 #include "SDKs/EATech/include/Apt/AptCharacterInst.h"            // GetTypeTag / mpProperties
 #include "SDKs/EATech/include/Apt/AptCharacterSpriteInstBase.h"  // mDisplayList (sprite-base child list)
 #include "SDKs/EATech/include/Apt/AptCharacterAnimationInst.h"   // GetAnimationInst downcast
@@ -1199,68 +1201,143 @@ void AptCIH::SetProceduralProperty(uint32_t nSelector, float fValue, bool bASCha
 }
 
 // ---------------------------------------------------------------------------
-// CleanNativeFunctions @0x82AD6FB8 -- shutdown teardown of the process-wide
-// ActionScript native-function singletons. Each non-null slot has its value Released
-// (AptValue vtable slot 1, the deleting destructor path) and is nulled. The X360
-// unrolls the 27 slots in a fixed (non-address) order; reproduced verbatim so the
-// teardown sequence matches. Slot storage is HOMED in AptGlobals.cpp.
-// ---------------------------------------------------------------------------
-// The per-built-in native-function singletons (console off_8324E42C..0x8324E494;
-// storage in AptGlobals.cpp, created lazily by AptCIHMembers.cpp's
-// LookupMethodSingleton). Each is an AptValueGC (AptNativeFunction) torn down
-// through the AptValue Release virtual.
-extern AptValue* gpAptNativeFn_8324E440;
-extern AptValue* gpAptNativeFn_8324E43C;
-extern AptValue* gpAptNativeFn_8324E48C;
-extern AptValue* gpAptNativeFn_8324E488;
-extern AptValue* gpAptNativeFn_8324E480;
-extern AptValue* gpAptNativeFn_8324E484;
-extern AptValue* gpAptNativeFn_8324E47C;
-extern AptValue* gpAptNativeFn_8324E444;
-extern AptValue* gpAptNativeFn_8324E448;
-extern AptValue* gpAptNativeFn_8324E44C;
-extern AptValue* gpAptNativeFn_8324E450;
-extern AptValue* gpAptNativeFn_8324E454;
-extern AptValue* gpAptNativeFn_8324E45C;
-extern AptValue* gpAptNativeFn_8324E458;
-extern AptValue* gpAptNativeFn_8324E460;
-extern AptValue* gpAptNativeFn_8324E46C;
-extern AptValue* gpAptNativeFn_8324E474;
-extern AptValue* gpAptNativeFn_8324E470;
-extern AptValue* gpAptNativeFn_8324E478;
-extern AptValue* gpAptNativeFn_8324E430;
-extern AptValue* gpAptNativeFn_8324E434;
-extern AptValue* gpAptNativeFn_8324E42C;
-extern AptValue* gpAptNativeFn_8324E490;
-extern AptValue* gpAptNativeFn_8324E494;
-extern AptValue* gpAptNativeFn_8324E464;
-extern AptValue* gpAptNativeFn_8324E468;
-extern AptValue* gpAptNativeFn_8324E438;
-
+// ARTIST 0x82AD6FB8 releases the CIH native method objects in this order.
 void AptCIH::CleanNativeFunctions()
 {
-    // Each: if the singleton exists, Release it (vtable slot 1) and clear the slot.
-    // The X360 order is preserved exactly (it is not by address).
-    AptValue** const apSlots[] = {
-        &gpAptNativeFn_8324E440, &gpAptNativeFn_8324E43C, &gpAptNativeFn_8324E48C,
-        &gpAptNativeFn_8324E488, &gpAptNativeFn_8324E480, &gpAptNativeFn_8324E484,
-        &gpAptNativeFn_8324E47C, &gpAptNativeFn_8324E444, &gpAptNativeFn_8324E448,
-        &gpAptNativeFn_8324E44C, &gpAptNativeFn_8324E450, &gpAptNativeFn_8324E454,
-        &gpAptNativeFn_8324E45C, &gpAptNativeFn_8324E458, &gpAptNativeFn_8324E460,
-        &gpAptNativeFn_8324E46C, &gpAptNativeFn_8324E474, &gpAptNativeFn_8324E470,
-        &gpAptNativeFn_8324E478, &gpAptNativeFn_8324E430, &gpAptNativeFn_8324E434,
-        &gpAptNativeFn_8324E42C, &gpAptNativeFn_8324E490, &gpAptNativeFn_8324E494,
-        &gpAptNativeFn_8324E464, &gpAptNativeFn_8324E468, &gpAptNativeFn_8324E438,
-    };
-
-    for (unsigned int i = 0; i < sizeof(apSlots) / sizeof(apSlots[0]); ++i)
+    if (AptCIHNativeFunctionHelper::psMethod_gotoAndPlay)
     {
-        AptValue** ppSlot = apSlots[i];
-        if (*ppSlot)
-        {
-            (*ppSlot)->Release();
-            *ppSlot = 0;
-        }
+        AptCIHNativeFunctionHelper::psMethod_gotoAndPlay->Release();
+        AptCIHNativeFunctionHelper::psMethod_gotoAndPlay = 0;
+    }
+    if (AptCIHNativeFunctionHelper::psMethod_gotoAndStop)
+    {
+        AptCIHNativeFunctionHelper::psMethod_gotoAndStop->Release();
+        AptCIHNativeFunctionHelper::psMethod_gotoAndStop = 0;
+    }
+    if (AptCIHNativeFunctionHelper::psMethod_prevFrame)
+    {
+        AptCIHNativeFunctionHelper::psMethod_prevFrame->Release();
+        AptCIHNativeFunctionHelper::psMethod_prevFrame = 0;
+    }
+    if (AptCIHNativeFunctionHelper::psMethod_nextFrame)
+    {
+        AptCIHNativeFunctionHelper::psMethod_nextFrame->Release();
+        AptCIHNativeFunctionHelper::psMethod_nextFrame = 0;
+    }
+    if (AptCIHNativeFunctionHelper::psMethod_stop)
+    {
+        AptCIHNativeFunctionHelper::psMethod_stop->Release();
+        AptCIHNativeFunctionHelper::psMethod_stop = 0;
+    }
+    if (AptCIHNativeFunctionHelper::psMethod_play)
+    {
+        AptCIHNativeFunctionHelper::psMethod_play->Release();
+        AptCIHNativeFunctionHelper::psMethod_play = 0;
+    }
+    if (AptCIHNativeFunctionHelper::psMethod_loadVariables)
+    {
+        AptCIHNativeFunctionHelper::psMethod_loadVariables->Release();
+        AptCIHNativeFunctionHelper::psMethod_loadVariables = 0;
+    }
+    if (AptCIHNativeFunctionHelper::psMethod_attachMovie)
+    {
+        AptCIHNativeFunctionHelper::psMethod_attachMovie->Release();
+        AptCIHNativeFunctionHelper::psMethod_attachMovie = 0;
+    }
+    if (AptCIHNativeFunctionHelper::psMethod_loadMovie)
+    {
+        AptCIHNativeFunctionHelper::psMethod_loadMovie->Release();
+        AptCIHNativeFunctionHelper::psMethod_loadMovie = 0;
+    }
+    if (AptCIHNativeFunctionHelper::psMethod_unloadMovie)
+    {
+        AptCIHNativeFunctionHelper::psMethod_unloadMovie->Release();
+        AptCIHNativeFunctionHelper::psMethod_unloadMovie = 0;
+    }
+    if (AptCIHNativeFunctionHelper::psMethod_duplicateMovieClip)
+    {
+        AptCIHNativeFunctionHelper::psMethod_duplicateMovieClip->Release();
+        AptCIHNativeFunctionHelper::psMethod_duplicateMovieClip = 0;
+    }
+    if (AptCIHNativeFunctionHelper::psMethod_removeMovieClip)
+    {
+        AptCIHNativeFunctionHelper::psMethod_removeMovieClip->Release();
+        AptCIHNativeFunctionHelper::psMethod_removeMovieClip = 0;
+    }
+    if (AptCIHNativeFunctionHelper::psMethod_createTextField)
+    {
+        AptCIHNativeFunctionHelper::psMethod_createTextField->Release();
+        AptCIHNativeFunctionHelper::psMethod_createTextField = 0;
+    }
+    if (AptCIHNativeFunctionHelper::psMethod_removeTextField)
+    {
+        AptCIHNativeFunctionHelper::psMethod_removeTextField->Release();
+        AptCIHNativeFunctionHelper::psMethod_removeTextField = 0;
+    }
+    if (AptCIHNativeFunctionHelper::psMethod_getDepth)
+    {
+        AptCIHNativeFunctionHelper::psMethod_getDepth->Release();
+        AptCIHNativeFunctionHelper::psMethod_getDepth = 0;
+    }
+    if (AptCIHNativeFunctionHelper::psMethod_getBounds)
+    {
+        AptCIHNativeFunctionHelper::psMethod_getBounds->Release();
+        AptCIHNativeFunctionHelper::psMethod_getBounds = 0;
+    }
+    if (AptCIHNativeFunctionHelper::psMethod_hitTest)
+    {
+        AptCIHNativeFunctionHelper::psMethod_hitTest->Release();
+        AptCIHNativeFunctionHelper::psMethod_hitTest = 0;
+    }
+    if (AptCIHNativeFunctionHelper::psMethod_startDrag)
+    {
+        AptCIHNativeFunctionHelper::psMethod_startDrag->Release();
+        AptCIHNativeFunctionHelper::psMethod_startDrag = 0;
+    }
+    if (AptCIHNativeFunctionHelper::psMethod_createEmptyMovieClip)
+    {
+        AptCIHNativeFunctionHelper::psMethod_createEmptyMovieClip->Release();
+        AptCIHNativeFunctionHelper::psMethod_createEmptyMovieClip = 0;
+    }
+    if (AptCIHNativeFunctionHelper::psMethod_getNewTextFormat)
+    {
+        AptCIHNativeFunctionHelper::psMethod_getNewTextFormat->Release();
+        AptCIHNativeFunctionHelper::psMethod_getNewTextFormat = 0;
+    }
+    if (AptCIHNativeFunctionHelper::psMethod_getTextFormat)
+    {
+        AptCIHNativeFunctionHelper::psMethod_getTextFormat->Release();
+        AptCIHNativeFunctionHelper::psMethod_getTextFormat = 0;
+    }
+    if (AptCIHNativeFunctionHelper::psMethod_setTextFormat)
+    {
+        AptCIHNativeFunctionHelper::psMethod_setTextFormat->Release();
+        AptCIHNativeFunctionHelper::psMethod_setTextFormat = 0;
+    }
+    if (AptCIHNativeFunctionHelper::psMethod_getBytesTotal)
+    {
+        AptCIHNativeFunctionHelper::psMethod_getBytesTotal->Release();
+        AptCIHNativeFunctionHelper::psMethod_getBytesTotal = 0;
+    }
+    if (AptCIHNativeFunctionHelper::psMethod_getBytesLoaded)
+    {
+        AptCIHNativeFunctionHelper::psMethod_getBytesLoaded->Release();
+        AptCIHNativeFunctionHelper::psMethod_getBytesLoaded = 0;
+    }
+    if (AptCIHNativeFunctionHelper::psMethod_swapDepths)
+    {
+        AptCIHNativeFunctionHelper::psMethod_swapDepths->Release();
+        AptCIHNativeFunctionHelper::psMethod_swapDepths = 0;
+    }
+    if (AptCIHNativeFunctionHelper::psMethod_setMask)
+    {
+        AptCIHNativeFunctionHelper::psMethod_setMask->Release();
+        AptCIHNativeFunctionHelper::psMethod_setMask = 0;
+    }
+    if (AptCIHNativeFunctionHelper::psMethod_localToGlobal)
+    {
+        AptCIHNativeFunctionHelper::psMethod_localToGlobal->Release();
+        AptCIHNativeFunctionHelper::psMethod_localToGlobal = 0;
     }
 }
 

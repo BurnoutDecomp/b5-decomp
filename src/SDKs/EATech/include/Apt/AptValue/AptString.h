@@ -31,6 +31,8 @@
 
 class StringPool;   // the recycler that owns the free list (mpNext); homed in AptStringPool.cpp
 
+class AptNativeFunction;
+
 class AptString : public AptValueNoGC
 {
 public:
@@ -95,6 +97,20 @@ protected:
     virtual ~AptString() {}
 
 private:
+    // Lazily created native objects owned by the string class.
+    static AptNativeFunction* psMethod_charAt;
+    static AptNativeFunction* psMethod_charCodeAt;
+    static AptNativeFunction* psMethod_concat;
+    static AptNativeFunction* psMethod_fromCharCode;
+    static AptNativeFunction* psMethod_indexOf;
+    static AptNativeFunction* psMethod_lastIndexOf;
+    static AptNativeFunction* psMethod_slice;
+    static AptNativeFunction* psMethod_split;
+    static AptNativeFunction* psMethod_substr;
+    static AptNativeFunction* psMethod_substring;
+    static AptNativeFunction* psMethod_toLowerCase;
+    static AptNativeFunction* psMethod_toUpperCase;
+
     AptString()
         : AptValueNoGC(AptVFT_StringValue)
         , str()

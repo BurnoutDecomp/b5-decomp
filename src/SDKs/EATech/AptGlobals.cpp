@@ -7,7 +7,7 @@
 // home: each symbol is defined with its FAITHFUL initial value so the game LINKS.
 //
 // FAITHFULNESS POLICY (per symbol group, see the section comments):
-//   - Pointers / pool pointers / singletons / the 27 gpAptNativeFn_* entries:
+//   - Pointers / pool pointers / singletons:
 //     null storage -- the Apt init routines (AptInit / the AS-builtin registry /
 //     the allocator boot) fill them. Null is the faithful pre-init state.
 //   - Function-pointer customization hooks: null (the hooks default OFF).
@@ -85,40 +85,6 @@ AptValue* gpAptFnIsNaN                = 0;   // off_8324D824
 AptValue* gpAptFnUnescape             = 0;   // off_8324E1FC
 AptValue* gpAptFnEscape               = 0;   // off_8324D80C
 AptValue* gpAptFnBoolean              = 0;   // off_8324D74C
-
-// ===========================================================================
-// 2. The 27 gpAptNativeFn_8324E4xx per-built-in native-function singletons.
-//    Owned by the AS-builtin registration boot TU (X360 off_8324E42C..0x8324E494);
-//    each is an AptNativeFunction torn down via the AptValue Release virtual.
-//    Null storage -- the registry installs them.
-// ===========================================================================
-AptValue* gpAptNativeFn_8324E42C = 0;
-AptValue* gpAptNativeFn_8324E430 = 0;
-AptValue* gpAptNativeFn_8324E434 = 0;
-AptValue* gpAptNativeFn_8324E438 = 0;
-AptValue* gpAptNativeFn_8324E43C = 0;
-AptValue* gpAptNativeFn_8324E440 = 0;
-AptValue* gpAptNativeFn_8324E444 = 0;
-AptValue* gpAptNativeFn_8324E448 = 0;
-AptValue* gpAptNativeFn_8324E44C = 0;
-AptValue* gpAptNativeFn_8324E450 = 0;
-AptValue* gpAptNativeFn_8324E454 = 0;
-AptValue* gpAptNativeFn_8324E458 = 0;
-AptValue* gpAptNativeFn_8324E45C = 0;
-AptValue* gpAptNativeFn_8324E460 = 0;
-AptValue* gpAptNativeFn_8324E464 = 0;
-AptValue* gpAptNativeFn_8324E468 = 0;
-AptValue* gpAptNativeFn_8324E46C = 0;
-AptValue* gpAptNativeFn_8324E470 = 0;
-AptValue* gpAptNativeFn_8324E474 = 0;
-AptValue* gpAptNativeFn_8324E478 = 0;
-AptValue* gpAptNativeFn_8324E47C = 0;
-AptValue* gpAptNativeFn_8324E480 = 0;
-AptValue* gpAptNativeFn_8324E484 = 0;
-AptValue* gpAptNativeFn_8324E488 = 0;
-AptValue* gpAptNativeFn_8324E48C = 0;
-AptValue* gpAptNativeFn_8324E490 = 0;
-AptValue* gpAptNativeFn_8324E494 = 0;
 
 // ===========================================================================
 // 3. Operand-stack / register / native-arg state + the deferred-release vector

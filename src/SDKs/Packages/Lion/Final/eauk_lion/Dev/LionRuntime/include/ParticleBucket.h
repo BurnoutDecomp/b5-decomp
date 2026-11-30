@@ -137,6 +137,9 @@ public:
     // 0xE64 and indexes by `slot << 4`.
     cMatrix* GetMatrices()          const { return mpMatrices; }
     cVector* GetVectorArray()       const { return mpVectors; }
+    void SetMatrices(cMatrix* apMatrices) { mpMatrices = apMatrices; }
+    void SetpManagerNext(cParticleBucket* apNext) { mpManagerNext = apNext; }
+    void Init();
 
     // ParticleBucket.h:102 / :131 / :107 -- the occupancy bitmap, one bit per slot. The three
     // simulation kernels open with IsEmpty() (`lwz r11, 0x54(r24)` + branch @0x829120E0), test

@@ -24,6 +24,12 @@ namespace
 // The X360 build tags every Lion allocation with a (line, file, name) TagValuePair chain.
 // The file hint is __FILE__ (ARTIST: "d:\p4\b5_main\burnout\main\code\sdks\packages\lion\final\eauk_lion\dev\lionruntime\include/ParticleBucketManager.cpp",
 // Lion_Unity's include form).
+#if defined(CGS_MATCH_ASSERT_LOCATIONS) && CGS_MATCH_ASSERT_LOCATIONS
+const char* const KPC_BUCKET_ALLOCATION_FILE =
+    "d:\\p4\\b5_main\\burnout\\main\\code\\sdks\\packages\\lion\\final\\eauk_lion\\dev\\lionruntime\\include/ParticleBucketManager.cpp";
+#else
+const char* const KPC_BUCKET_ALLOCATION_FILE = __FILE__;
+#endif
 const char* const KPC_TAG_NAME_BUCKETS  = "Lion::Buckets::";
 const char* const KPC_TAG_NAME_MATRICES = "Lion::Matrices::";
 const char* const KPC_TAG_NAME_VECBITS  = "Lion::VectorBucketActiveBits::";
@@ -58,7 +64,7 @@ void cParticleBucketManager::AppInit(EA::Allocator::ITaggedAllocator* apAllocato
     mpBuckets = static_cast<cParticleBucket*>(mpAllocator->Alloc(
         static_cast<size_t>(mBucketCount) * sizeof(cParticleBucket),
         EA::TagValuePair(KU_TAG_NAME, static_cast<const void*>(KPC_TAG_NAME_BUCKETS)) +
-        EA::TagValuePair(KU_TAG_FILE, static_cast<const void*>(__FILE__)) +
+        EA::TagValuePair(KU_TAG_FILE, static_cast<const void*>(KPC_BUCKET_ALLOCATION_FILE)) +
         EA::TagValuePair(KU_TAG_LINE, KI_LINE_BUCKETS)));
 
     // The shared side-data pool (sized for mMatrixBucketCount matrix buckets == 1024B each;
@@ -66,32 +72,21 @@ void cParticleBucketManager::AppInit(EA::Allocator::ITaggedAllocator* apAllocato
     mpMatrices = static_cast<cMatrix*>(mpAllocator->Alloc(
         static_cast<size_t>(mMatrixBucketCount) * KU_MATRIX_BUCKET_STRIDE,
         EA::TagValuePair(KU_TAG_NAME, static_cast<const void*>(KPC_TAG_NAME_MATRICES)) +
-        EA::TagValuePair(KU_TAG_FILE, static_cast<const void*>(__FILE__)) +
+        EA::TagValuePair(KU_TAG_FILE, static_cast<const void*>(KPC_BUCKET_ALLOCATION_FILE)) +
         EA::TagValuePair(KU_TAG_LINE, KI_LINE_MATRICES)));
 
     mpFree = 0;
     mpUsed = 0;
 
-    // Clear every bucket's manager/emitter links, side-array pointers, live count and
-    // active mask, and seed its RNG.
-    for (u32 lIndex = 0; lIndex < mBucketCount; ++lIndex)
+    for (u32 i = 0; i < mBucketCount; ++i)
     {
-        cParticleBucket& lrBucket = mpBuckets[lIndex];
-        lrBucket.mpManagerNext                = 0;
-        lrBucket.mpEmitter                    = 0;
-        lrBucket.mpEmitterNext                = 0;
-        lrBucket.mpMatrices                   = 0;
-        lrBucket.mpVectors                    = 0;
-        lrBucket.mnNextParticlePositionToFill = 0;
-        lrBucket.mActiveBits                  = 0;
-        lrBucket.mRandomSeed.Init();
+        mpBuckets[i].Init();
+        mpBuckets[i].SetMatrices(0);
     }
 
-    // Thread the free list: each bucket points at the next; the last one stays null.
-    for (u32 lIndex = 0; lIndex + 1 < mBucketCount; ++lIndex)
-    {
-        mpBuckets[lIndex].mpManagerNext = &mpBuckets[lIndex + 1];
-    }
+    // AppInit requires a positive bucket count. ARTIST 0x82912F64 threads count minus one links.
+    for (u32 i = 0; i < mBucketCount - 1; ++i)
+        mpBuckets[i].SetpManagerNext(&mpBuckets[i + 1]);
 
     // Occupancy bitmap: one bit per vector bucket (mVectorBucketCount == 4x matrices).
     mVectorBucketCount = 4u * mMatrixBucketCount;
@@ -100,7 +95,7 @@ void cParticleBucketManager::AppInit(EA::Allocator::ITaggedAllocator* apAllocato
     mpVectorBucketActiveBits = static_cast<u32*>(mpAllocator->Alloc(
         static_cast<size_t>(mVectorChunkCount) * sizeof(u32),
         EA::TagValuePair(KU_TAG_NAME, static_cast<const void*>(KPC_TAG_NAME_VECBITS)) +
-        EA::TagValuePair(KU_TAG_FILE, static_cast<const void*>(__FILE__)) +
+        EA::TagValuePair(KU_TAG_FILE, static_cast<const void*>(KPC_BUCKET_ALLOCATION_FILE)) +
         EA::TagValuePair(KU_TAG_LINE, KI_LINE_VECBITS)));
 
     for (u32 lIndex = 0; lIndex < mVectorChunkCount; ++lIndex)

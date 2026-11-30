@@ -1,4 +1,5 @@
 #include "GameShared/GameClasses/Development/DebugSystem/Core/UI/Variables/CgsVariable.h"
+#include "GameShared/GameClasses/Development/DebugSystem/Core/UI/CgsDebugUI.h"
 
 #include <string.h>  // _stricmp - SetValueFromString matches option names case-insensitively
 
@@ -441,43 +442,25 @@ namespace CgsDev
             OnChange();
         }
 
-        // X360 0x82822FC0 (DecFIGS CgsVariable.cpp:169, local `lpStringList` at :172). NOT
-        // RECONSTRUCTED -- see the report note. The real body is SetValueFromString's mirror: look up
-        // the option table, assert meType == E_TYPE_PTR_INT32 (CgsVariable.cpp:175), scan the table
-        // for the entry whose miValue equals the pointed-at int (0x8282305C-0x82823088), and on a hit
-        // copy that entry's name into the caller's buffer with DebugUI::SafeStringCopy (0x828230A0);
-        // every other exit formats the value with Variant::ConvertToString (0x82823008).
-        //
-        // The blocker is the call at 0x828230A0: it passes r3 = the destination buffer, r4 = the
-        // source string, r5 = the length -- there is no `this`, so DebugUI::SafeStringCopy is a STATIC
-        // member (SafeStringCat is the same, see DebugComponent::MakeFullPath 0x82822350). CgsDebugUI.h
-        // currently declares both as ordinary non-static members, and Variable derives from nothing
-        // (DWARF CgsVariable.h:94), so it has no DebugUI instance to call one through and cannot reach
-        // the function at all. Adding `static` to those two declarations unblocks this body; that
-        // header is outside this agent's file list, so the value path below is left as it was found.
+        // ARTIST 0x82822FC0 uses the registered integer option table, then
+        // falls back to the variant formatter when no named option matches.
         void Variable::GetValueAsString(char* lpcValue, int liLength)
         {
             const StringList* lpStringList = GetStringList();
-            if (lpStringList != 0)
+            if (lpStringList)
             {
                 CGS_ASSERT_AT(mVariant.meType == Variant::E_TYPE_PTR_INT32,
-                           "mVariant.meType == Variant::E_TYPE_PTR_INT32", CGS_ARTIST_CGSVARIABLE_FILE, 175);
-                if (mVariant.meType == Variant::E_TYPE_PTR_INT32)
-                {
-                    while (lpStringList->mpcName != 0)
-                    {
-                        if (lpStringList->miValue == *mVariant.mValue.mpiInt32)
-                        {
-                            if (liLength > 0)
-                            {
-                                strncpy(lpcValue, lpStringList->mpcName, liLength - 1);
-                                lpcValue[liLength - 1] = '\0';
-                            }
-                            return;
-                        }
-                        ++lpStringList;
-                    }
-                }
+                              "mVariant.meType == Variant::E_TYPE_PTR_INT32",
+                              CGS_ARTIST_CGSVARIABLE_FILE, 175);
+
+                while (lpStringList->mpcName && lpStringList->miValue != *mVariant.mValue.mpiInt32)
+                    ++lpStringList;
+
+                if (lpStringList->mpcName)
+                    DebugUI::SafeStringCopy(lpcValue, lpStringList->mpcName, liLength);
+                else
+                    mVariant.ConvertToString(lpcValue, liLength);
+                return;
             }
 
             mVariant.ConvertToString(lpcValue, liLength);
