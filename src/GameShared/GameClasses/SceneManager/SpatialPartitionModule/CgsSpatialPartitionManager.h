@@ -21,6 +21,7 @@
 // ===========================================================================
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "BrnCommonTypes.h"   // Vector3
 
 namespace rw { struct IResourceAllocator; }
@@ -131,18 +132,26 @@ namespace CgsSceneManager
     inline SpatialPartitionManager::ESpatialPartitionPrepareStage
     operator++(SpatialPartitionManager::ESpatialPartitionPrepareStage& lreStage, int)
     {
-        SpatialPartitionManager::ESpatialPartitionPrepareStage lePrev = lreStage;
-        lreStage = static_cast<SpatialPartitionManager::ESpatialPartitionPrepareStage>(
-            static_cast<int>(lreStage) + 1);
-        return lePrev;
+        const SpatialPartitionManager::ESpatialPartitionPrepareStage leOld = lreStage;
+        const s32 liNextStage = static_cast<s32>(leOld) + 1;
+        lreStage = static_cast<SpatialPartitionManager::ESpatialPartitionPrepareStage>(liNextStage);
+        CGS_ASSERT_AT(liNextStage <= SpatialPartitionManager::E_SCENE_GRAPH_PREPARE_DONE,
+                      "leEnumIndex <= SpatialPartitionManager::E_SCENE_GRAPH_PREPARE_DONE",
+                      "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\"
+                      "SpatialPartitionModule/CgsSpatialPartitionManager.h", 228);
+        return leOld;
     }
 
     inline SpatialPartitionManager::ESpatialPartitionReleaseStage
     operator++(SpatialPartitionManager::ESpatialPartitionReleaseStage& lreStage, int)
     {
-        SpatialPartitionManager::ESpatialPartitionReleaseStage lePrev = lreStage;
-        lreStage = static_cast<SpatialPartitionManager::ESpatialPartitionReleaseStage>(
-            static_cast<int>(lreStage) + 1);
-        return lePrev;
+        const SpatialPartitionManager::ESpatialPartitionReleaseStage leOld = lreStage;
+        const s32 liNextStage = static_cast<s32>(leOld) + 1;
+        lreStage = static_cast<SpatialPartitionManager::ESpatialPartitionReleaseStage>(liNextStage);
+        CGS_ASSERT_AT(liNextStage <= SpatialPartitionManager::E_SCENE_GRAPH_RELEASE_DONE,
+                      "leEnumIndex <= SpatialPartitionManager::E_SCENE_GRAPH_RELEASE_DONE",
+                      "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\"
+                      "SpatialPartitionModule/CgsSpatialPartitionManager.h", 229);
+        return leOld;
     }
 }

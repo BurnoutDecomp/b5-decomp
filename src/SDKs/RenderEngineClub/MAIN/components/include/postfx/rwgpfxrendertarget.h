@@ -31,6 +31,7 @@ namespace renderengine
 
 namespace rw
 {
+namespace math { namespace vpu { class Vector4; } }
 namespace graphics
 {
 namespace postfx
@@ -174,6 +175,8 @@ namespace postfx
     class RenderTarget
     {
     public:
+        rw::math::vpu::Vector4 GetHalfPixelOffset() const;
+
         // rwgpfxrendertarget.h:504 (DWARF) - per-target creation mode (flag set).
         enum RenderTargetMode
         {

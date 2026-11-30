@@ -219,6 +219,7 @@ namespace CgsSceneManager
         virtual void Destruct();
         virtual bool Prepare();                                        // @ 0x828CA2D0
         virtual bool Release();
+        virtual void DebugRender(bool lbRenderStructure);
         // Slot 5. Builds the traversal parameter block (centre, radius, entity-type mask,
         // result buffer), brackets SphereTestRecursive from the root with the "Octree
         // SphereTest" CPU monitor, and reports whether the query attempted any result.

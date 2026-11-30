@@ -92,7 +92,7 @@ const PostWorldInputBuffer::PadMappingQueue* PostWorldInputBuffer::GetPadMapping
 // Callers: BrnGameModule::BindInputToPort / BridgeGameStateToController.
 void PostWorldInputBuffer::PostBindRequest(s32 liPlayer, s32 liPort)
 {
-    CGS_ASSERT_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_CGSINPUTMODULEIO_FILE, 326);
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_CGSINPUTMODULEIO_FILE, 326);
     BaseInputEvent lRequest;
     lRequest.miPlayer = liPlayer;
     lRequest.miPort   = liPort;
@@ -103,7 +103,7 @@ void PostWorldInputBuffer::PostBindRequest(s32 liPlayer, s32 liPort)
 // Callers: BrnGameModule::BridgeGameStateToController / DoUpdate_InputPostWorld.
 void PostWorldInputBuffer::PostUnbindRequest(s32 liPlayer)
 {
-    CGS_ASSERT_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_CGSINPUTMODULEIO_FILE, 364);
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_CGSINPUTMODULEIO_FILE, 364);
     BaseInputEvent lRequest;
     lRequest.miPlayer = liPlayer;
     lRequest.miPort   = 0;
@@ -221,9 +221,9 @@ OutputBuffer::PadDisconnectedQueue* OutputBuffer::GetPadDisconnectedQueue()
 // respective lock-direction assert.
 const PadOutputInformation* OutputBuffer::GetPadInfo(s32 iPort) const
 {
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
-    CGS_ASSERT(iPort < 4, "Invalid pad specified\n");
-    CGS_ASSERT(iPort >= 0, "Port must me positive\n");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 1203);
+    CGS_ASSERT_STREAM_AT(iPort < 4, "Invalid pad specified\n", CGS_ARTIST_FILE, 1204);
+    CGS_ASSERT_STREAM_AT(iPort >= 0, "Port must me positive\n", CGS_ARTIST_FILE, 1205);
     return &maPadOutputInformation[iPort];
 }
 
@@ -313,8 +313,8 @@ void PreWorldInputBuffer::Destruct()
 void PreWorldInputBuffer::PostPlayJoltEffectByPlayer(s32 liPlayer, s32 liRumblePriority,
                                                      const JoltEffect& lJoltEffect)
 {
-    CGS_ASSERT_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_CGSINPUTMODULEIO_FILE, 114);
-    CGS_ASSERT_AT(liPlayer >= 0, "Player must be greater than -1\n", CGS_ARTIST_CGSINPUTMODULEIO_FILE, 115);
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_CGSINPUTMODULEIO_FILE, 114);
+    CGS_ASSERT_STREAM_AT(liPlayer >= 0, "Player must be greater than -1\n", CGS_ARTIST_CGSINPUTMODULEIO_FILE, 115);
     PlayJoltEffectEvent lEvent;
     lEvent.miPlayer         = liPlayer;
     lEvent.miPort           = -1;
@@ -329,8 +329,8 @@ void PreWorldInputBuffer::PostPlayRumbleEffectByPlayer(s32 liPlayer, s32 liRumbl
                                                        const JoltEffect& lJoltEffect, s32 liRumbleId,
                                                        f32 lfRumbleVolume)
 {
-    CGS_ASSERT_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_CGSINPUTMODULEIO_FILE, 165);
-    CGS_ASSERT_AT(liPlayer >= 0, "Player must be greater than -1\n", CGS_ARTIST_CGSINPUTMODULEIO_FILE, 166);
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_CGSINPUTMODULEIO_FILE, 165);
+    CGS_ASSERT_STREAM_AT(liPlayer >= 0, "Player must be greater than -1\n", CGS_ARTIST_CGSINPUTMODULEIO_FILE, 166);
     PlayRumbleEffectEvent lEvent;
     lEvent.miPlayer         = liPlayer;
     lEvent.miPort           = -1;
@@ -346,14 +346,14 @@ void PreWorldInputBuffer::PostPlayRumbleEffectByPlayer(s32 liPlayer, s32 liRumbl
 void PreWorldInputBuffer::PostChangeVolumeRumbleEffectByPlayer(s32 liPlayer, const JoltEffect& lJoltEffect,
                                                                s32 liRumbleId, f32 lfRumbleVolume)
 {
-    CGS_ASSERT_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_CGSINPUTMODULEIO_FILE, 214);
-    CGS_ASSERT_AT(liPlayer >= 0, "Player must be greater than -1\n", CGS_ARTIST_CGSINPUTMODULEIO_FILE, 215);
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_CGSINPUTMODULEIO_FILE, 214);
+    CGS_ASSERT_STREAM_AT(liPlayer >= 0, "Player must be greater than -1\n", CGS_ARTIST_CGSINPUTMODULEIO_FILE, 215);
     ChangeVolumeRumbleEffectEvent lEvent;
-    lEvent.miPlayer       = liPlayer;
-    lEvent.miPort         = -1;
-    lEvent.mJoltEffect    = lJoltEffect;
-    lEvent.miRumbleId     = liRumbleId;
     lEvent.mfRumbleVolume = lfRumbleVolume;
+    lEvent.miPlayer = liPlayer;
+    lEvent.miRumbleId = liRumbleId;
+    lEvent.miPort = -1;
+    lEvent.mJoltEffect = lJoltEffect;
     mChangeVolumeRumbleEffectEventQueue.AddEvent(lEvent);
 }
 
@@ -361,8 +361,8 @@ void PreWorldInputBuffer::PostChangeVolumeRumbleEffectByPlayer(s32 liPlayer, con
 // EventQueue<StopRumbleEffectEvent,4>::AddEvent @0x82367D40 on this+808.
 void PreWorldInputBuffer::PostStopRumbleEffectByPlayer(s32 liPlayer, s32 liRumbleId)
 {
-    CGS_ASSERT_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_CGSINPUTMODULEIO_FILE, 259);
-    CGS_ASSERT_AT(liPlayer >= 0, "Player must be greater than -1\n", CGS_ARTIST_CGSINPUTMODULEIO_FILE, 260);
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_CGSINPUTMODULEIO_FILE, 259);
+    CGS_ASSERT_STREAM_AT(liPlayer >= 0, "Player must be greater than -1\n", CGS_ARTIST_CGSINPUTMODULEIO_FILE, 260);
     StopRumbleEffectEvent lEvent;
     lEvent.miPlayer   = liPlayer;
     lEvent.miPort     = -1;
@@ -407,14 +407,12 @@ const CgsSystem::TimerStatusInterface* PreWorldInputBuffer::GetTimerStatusInt() 
 
 // X360 0x82362418 - write-lock accessor copying a TimerStatusInterface into the buffer (this+868).
 // Caller: BrnGameState::RumbleManager::BridgeRumbleToInput. The X360 body copies the source
-// interface's two 24-byte TimerStatus blocks (game then sim) field-by-field into this+868; a
-// block copy reproduces that store-for-store. (TimerStatusInterface user-declares its operator=
-// as a separate, not-yet-recovered TU, so this copies the 48 trivially-copyable bytes directly --
-// the same effect as the X360 inlined field stores, without depending on that other TU's body.)
+// interface's game and simulation TimerStatus blocks through their memberwise assignment.
 void PreWorldInputBuffer::SetTimerStatusInterface(const CgsSystem::TimerStatusInterface& lTimerStatus)
 {
-    CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing\n");
-    std::memcpy(&mTimerStatusInterface, &lTimerStatus, sizeof(CgsSystem::TimerStatusInterface));
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n",
+                         "..\\..\\..\\GameShared\\GameClasses\\System/Input/CgsInputModuleIO.h", 984);
+    mTimerStatusInterface = lTimerStatus;
 }
 
 }

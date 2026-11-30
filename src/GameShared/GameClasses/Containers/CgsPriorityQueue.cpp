@@ -33,23 +33,18 @@ void BasePriorityQueue::RemoveEntry(u32 luEntryIndex)
 {
     u32 luIndex = 0;
     u32 luIter  = 0;
-    if (muNumEntries != 0)
+    for (; luIter < muNumEntries; ++luIter)
     {
-        const u32* lpuIndices = mpuEntryIndices;
-        while (*lpuIndices != luEntryIndex)
+        if (mpuEntryIndices[luIter] == luEntryIndex)
         {
-            ++luIter;
-            ++lpuIndices;
-            if (luIter >= muNumEntries)
-            {
-                goto NotFound;
-            }
+            luIndex = luIter;
+            break;
         }
-        luIndex = luIter;
     }
 
-NotFound:
-    CGS_ASSERT_AT(luIter < muNumEntries, "Entry not found in queue\n", CGS_ARTIST_CGSPRIORITYQUEUE_FILE, 84);
+    CGS_ASSERT_STREAM_AT(luIter < muNumEntries,
+                         "Entry " << luEntryIndex << " not found in queue\n",
+                         CGS_ARTIST_CGSPRIORITYQUEUE_FILE, 84);
 
     for (luIter = luIndex + 1; luIter < muNumEntries; ++luIter)
     {

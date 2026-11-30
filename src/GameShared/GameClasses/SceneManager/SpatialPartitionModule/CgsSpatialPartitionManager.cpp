@@ -9,9 +9,8 @@
 //   ProcessUpdateQueue @ 0x828BAE50  -- drain the inbound update queue into the partition
 //
 // The active partition is stored as a SpatialPartition* (the concrete kind selected in
-// Prepare is a LooseOctree). SpatialPartition's base vtable is intentionally modelled
-// minimal in the shared header, so the virtual dispatches these bodies issue go through the
-// X360 vtable slots directly (see PartitionVFn below) -- faithful to the asm byte offsets.
+// Prepare is a LooseOctree). Its virtual interface follows the native
+// SpatialPartition slot order.
 // ===========================================================================
 
 #include "GameShared/GameClasses/SceneManager/SpatialPartitionModule/CgsSpatialPartitionManager.h"

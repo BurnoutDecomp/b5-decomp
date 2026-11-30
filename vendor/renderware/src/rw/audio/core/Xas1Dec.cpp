@@ -3,7 +3,7 @@
 //
 // EARenderWare "rwaudio" XAS (block-ADPCM) stream decoder plug-in. Reconstructed from
 // BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative for every offset, width and
-// side-effect. No LegacySrc source and no DecFIGS DWARF exist for this TU. See Xas1Dec.h
+// side-effect. The legacy declaration and native SDK map establish the callback and channel routine types. See Xas1Dec.h
 // for the appended layout and Decoder.h for the shared streaming base.
 //   GetDecoderDesc @0x82B91E90
 //   DecodeEvent    @0x82B94308
@@ -33,31 +33,26 @@ namespace core
 //   +0x04 0x82B91EA0 CreateInstanceEvent (shared with XasDec -- identical body)
 //   +0x08 0 (no ReleaseEvent)            +0x0C 0x82B94308 Xas1Dec::DecodeEvent
 //   +0x10 mpNext = 0                     +0x14 muId = 0x58617331 'Xas1'
-static bool Xas1DecCreateThunk(Decoder *decoder)
-{
-    return Xas1Dec::CreateInstanceEvent(static_cast<Xas1Dec *>(decoder));
-}
-
-static s32 Xas1DecDecodeThunk(Decoder *decoder, DecoderBuffer *buffer, s32 /*count*/)
-{
-    return static_cast<Xas1Dec *>(decoder)->DecodeEvent(buffer);
-}
-
 DecoderDesc Xas1Dec::sDecoderDesc = {   // ARTIST 0x82F8A544 (IDA off_82F8A544)
     &Xas1Dec::GetSize,
-    &Xas1DecCreateThunk,
+    &Xas1Dec::CreateInstanceEvent,
     0,
-    &Xas1DecDecodeThunk,
+    &Xas1Dec::DecodeEvent,
     0,
     0x58617331u, // 'Xas1'
     128
 };
 
-bool Xas1Dec::CreateInstanceEvent(Xas1Dec *pDecoder)
+bool Xas1Dec::CreateInstanceEvent(Decoder *decoder)
 {
-    pDecoder->miRemainingSamples = 0;
-    pDecoder->mpEncodedCursor = 0;
+    static_cast<Xas1Dec *>(decoder)->Reset();
     return true;
+}
+
+void Xas1Dec::Reset()
+{
+    mRemainingSamples = 0;
+    mpEncodedSample = 0;
 }
 
 u32 Xas1Dec::GetSize(u32 /*uNumChannels*/, u32 *puAlignment)
@@ -82,7 +77,7 @@ DecoderDesc *Xas1Dec::GetDecoderDesc()
 // Codec decode callback (installed as Decoder::mpDecodeCallback). Produces one 128-sample
 // block across all interleaved channels into `pOutput` and returns the sample count.
 //
-// When the current request is drained (miRemainingSamples <= 0), pull the next request
+// When the current request is drained (mRemainingSamples <= 0), pull the next request
 // descriptor and re-seed the XAS frame cursor: the request's start sample selects the
 // 128-sample block (frame index = startSample / 128), and the encoded cursor lands at
 // the request's data base plus that block's byte span (76 bytes per channel per block).
@@ -90,60 +85,46 @@ DecoderDesc *Xas1Dec::GetDecoderDesc()
 // start; those are shifted out per channel. The first block of a request thus yields
 // (128 - iSkip) samples, every later block yields a full 128.
 // -------------------------------------------------------------------------------------
-s32 Xas1Dec::DecodeEvent(DecoderBuffer *pOutput)
+#if defined(_XBOX) && defined(_MSC_VER)
+// Both Xbox 360 images keep the scalar block loop and the shared return path.
+#pragma optimize("s", on)
+#endif
+s32 Xas1Dec::DecodeEvent(Decoder *decoder, DecoderBuffer *output, s32)
 {
-    s32 iSkip = 0;
-
-    if (miRemainingSamples <= 0)
+    Xas1Dec *self = static_cast<Xas1Dec *>(decoder);
+    s32 skip = 0;
+    if (self->mRemainingSamples <= 0)
     {
-        DecoderRequest *pDesc = GetCurrentRequestDesc();
+        DecoderRequest *request = self->GetCurrentRequestDesc();
+        if (!request->mucContinue)
+            self->Reset();
 
-        // Flag byte at Request+0x10: when clear, reset the streaming state for a fresh
-        // request; when set, keep decoding into the same run.
-        if (!pDesc->mucContinue)
-        {
-            miRemainingSamples = 0;
-            mpEncodedCursor = 0;
-        }
-
-        // Request+0x00 holds the base pointer of this request's encoded XAS data.
-        u8 *pDataBase = const_cast<u8 *>(static_cast<const u8 *>(pDesc->mpFedData));
-
-        mpEncodedCursor = pDataBase;
-
-        s32 iBlockIndex = pDesc->miStartSample / 128;
-        mpEncodedCursor = pDataBase + 76 * mucChannelCount * iBlockIndex;
-
-        iSkip = pDesc->miStartSample - (iBlockIndex << 7);
-        miRemainingSamples = pDesc->miEndSample - pDesc->miStartSample;
+        self->mpEncodedSample = const_cast<u8 *>(static_cast<const u8 *>(request->mpFedData));
+        const s32 group = request->miStartSample / SAMPLES_PER_GROUP;
+        self->mpEncodedSample += self->mucChannelCount * group * BYTES_PER_GROUP;
+        skip = request->miStartSample - group * SAMPLES_PER_GROUP;
+        self->mRemainingSamples = request->miEndSample - request->miStartSample;
     }
 
-    if (mucChannelCount)
+    const u32 channels = self->mucChannelCount;
+    for (u32 channel = 0; channel < channels; ++channel)
     {
-        u32 uChannel = 0;
-        do
-        {
-            f32 *pChannelOut = pOutput->mpData + pOutput->muStride * uChannel;
-
-            DecodeChannel(mpEncodedCursor, pChannelOut);
-            mpEncodedCursor += 76;
-
-            // Drop the iSkip leading samples that precede the request's start.
-            if (iSkip > 0)
-                memmove(pChannelOut, pChannelOut + iSkip,
-                        (128 - iSkip) * sizeof(f32));
-
-            ++uChannel;
-        } while (uChannel < mucChannelCount);
+        f32 *samples = output->mpData + output->muStride * channel;
+        self->DecodeChannel(self->mpEncodedSample, samples);
+        self->mpEncodedSample += BYTES_PER_GROUP;
+        if (skip > 0)
+            std::memmove(samples, samples + skip, (SAMPLES_PER_GROUP - skip) * sizeof(f32));
     }
 
-    s32 iProduced = 128;
-    if (iSkip > 0)
-        iProduced = 128 - iSkip;
-
-    miRemainingSamples -= iProduced;
-    return iProduced;
+    s32 produced = SAMPLES_PER_GROUP;
+    if (skip > 0)
+        produced -= skip;
+    self->mRemainingSamples -= produced;
+    return produced;
 }
+#if defined(_XBOX) && defined(_MSC_VER)
+#pragma optimize("", on)
+#endif
 
 // -------------------------------------------------------------------------------------
 // XAS1 coefficient rodata -- the binary's per-TU DUPLICATE copies of the XAS tables
@@ -189,11 +170,9 @@ static const f32 KF_XAS1_SEED_SCALE = 3.0517578125e-05f;
 // Filter: out[n] = coef0*out[n-1] + coef1*out[n-2] + residual, history read back from
 // the output buffer itself (the asm's stack seed copies are register staging only).
 //
-// The X360 epilogue returns without setting r3 (the _BYTE* return is dead -- the caller
-// DecodeEvent advances its own cursor by 76); the natural next-block cursor is returned
-// here for the same dead slot.
+// DecodeEvent advances the encoded cursor after the channel decode.
 // -------------------------------------------------------------------------------------
-u8 *Xas1Dec::DecodeChannel(u8 *pEncoded, f32 *pOutput)
+void Xas1Dec::DecodeChannel(u8 *pEncoded, f32 *pOutput)
 {
     f32 lafCoef0[4];
     f32 lafCoef1[4];
@@ -242,7 +221,6 @@ u8 *Xas1Dec::DecodeChannel(u8 *pEncoded, f32 *pOutput)
         }
     }
 
-    return pEncoded + 76;
 }
 
 } // namespace core

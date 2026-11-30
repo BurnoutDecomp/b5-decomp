@@ -393,180 +393,180 @@ void BundleLoaderModule::ProcessReceiverQueue(
 // allocation/failure/IO/job lifetime is connected and tested.
 void BundleLoaderModule::ProcessPoolResponses(BundleLoaderIO::OutputBuffer*)
 {
-    // ARTIST828EC148. Partial-fixup replies during DATA are intentionally
-    // ignored; the final reply publishes the bundle's retained handle.
-    const CgsModule::Event* lpEvent = 0;
-    s32 liSize = 0;
-    s32 liTag = mPoolReceiveQueueCache.GetFirstEvent(&lpEvent, &liSize);
-    while (lpEvent) {
-        if (liTag == 17) {
-            mAllocationResponse = *reinterpret_cast<const Events::AllocateResourceListResponse*>(lpEvent);
-            if (MoveToFirstResource()) {
-                if (mCurrentBundle.IsCompressed()) {
+    const CgsModule::Event* lpEvent;
+    s32 liSize;
+    for (s32 liTag = mPoolReceiveQueueCache.GetFirstEvent(&lpEvent, &liSize);
+         lpEvent != 0;
+         liTag = mPoolReceiveQueueCache.GetNextEvent(lpEvent, &lpEvent, &liSize))
+    {
+        switch (liTag)
+        {
+        case 19:
+            if (meStreamStage != STREAMSTAGE_STREAMDATA)
+            {
+                meStreamStage = STREAMSTAGE_LOADDONE;
+                if (!mCurrentLoad.mbIsLiveUpdate)
+                {
+                    const Events::FixUpAndResolveResourceListResponse* lpResponse =
+                        reinterpret_cast<const Events::FixUpAndResolveResourceListResponse*>(lpEvent);
+                    mCurrentLoad.mHandle = lpResponse->GetListHandle();
+                    s32 liSlot;
+                    for (liSlot = 0; liSlot < miMaxLoadedBundles; ++liSlot)
+                    {
+                        if (mpLoadedBundles[liSlot].miPoolId < 0)
+                        {
+                            mpLoadedBundles[liSlot] = mCurrentLoad;
+                            break;
+                        }
+                    }
+                    if (liSlot >= miMaxLoadedBundles)
+                        CGS_FAIL_STREAM_AT("Could not store loaded bundle info - out of bundles. Should have caught this during load\n", CGS_ARTIST_BUNDLE_LOADER_FILE, 553);
+                    ++miNumLoadedBundles;
+                }
+            }
+            break;
+
+        case 17:
+            std::memcpy(&mAllocationResponse, lpEvent, sizeof(mAllocationResponse));
+            if (MoveToFirstResource())
+            {
+                if (mCurrentBundle.IsCompressed())
+                {
                     const u32 luSize = mAllocationResponse.mpEntries[miCurrentResource].GetUncompressedSize(miCurrentMemoryType);
                     void* lpDest = mAllocationResponse.mpResources[miCurrentResource].m_baseResources[miCurrentMemoryType];
                     mDecompressionJobInterface.BeginStream();
                     mDecompressionJobInterface.CreateEntry(lpDest, luSize);
                 }
                 meStreamStage = STREAMSTAGE_STREAMDATA;
-            } else {
+            }
+            else
                 meStreamStage = STREAMSTAGE_CLOSESTREAM;
-            }
-        } else if (liTag == 19 && meStreamStage != STREAMSTAGE_STREAMDATA) {
-            meStreamStage = STREAMSTAGE_LOADDONE;
-            if (!mCurrentLoad.mbIsLiveUpdate) {
-                const Events::FixUpAndResolveResourceListResponse* lpResponse = reinterpret_cast<const Events::FixUpAndResolveResourceListResponse*>(lpEvent);
-                mCurrentLoad.mHandle = lpResponse->mListHandle;
-                s32 liSlot = 0;
-                while (liSlot < miMaxLoadedBundles && mpLoadedBundles[liSlot].miPoolId >= 0)
-                    ++liSlot;
-                if (liSlot < miMaxLoadedBundles)
-                    mpLoadedBundles[liSlot] = mCurrentLoad;
-                else
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-                    CGS_FAIL_STREAM_AT("Could not store loaded bundle info - out of bundles. Should have caught this during load\n", CGS_ARTIST_BUNDLE_LOADER_FILE, 553);
-                ++miNumLoadedBundles;
-            }
+            break;
         }
-        const CgsModule::Event* lpNext = 0;
-        liTag = mPoolReceiveQueueCache.GetNextEvent(lpEvent, &lpNext, &liSize);
-        lpEvent = lpNext;
     }
     mPoolReceiveQueueCache.Clear();
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 void BundleLoaderModule::ProcessBundleHeader() // 828D7A90
 {
-    std::memcpy(&mCurrentBundle, mpcHeaderBuffer, sizeof(mCurrentBundle));
+    mCurrentBundle = *reinterpret_cast<const BundleV2*>(mpcHeaderBuffer);
     if (mpcDebugDataBuffer)
         *mpcDebugDataBuffer = 0;
     // ARTIST 0x828D7AE4 / CgsBundleLoaderModule.cpp:599: the bundle platform is X360 (2).
@@ -611,8 +611,8 @@ void BundleLoaderModule::ProcessBundleHeader() // 828D7A90
     CGS_ASSERT_STREAM_AT(mCurrentBundle.muVersion == BundleV2::KU_VERSION, "Bundle version is out of date\n", CGS_ARTIST_BUNDLE_LOADER_FILE, 607);
 
 
-    CGS_ASSERT_STREAM_AT(mCurrentBundle.muResourceEntriesCount <= static_cast<u32>(miMaxResourcesPerBundle), "Bundle contains more resources than maximum defined in init options\n", CGS_ARTIST_BUNDLE_LOADER_FILE, 610);
-    CGS_ASSERT_STREAM_AT(mCurrentBundle.mauResourceDataOffset[0] <= static_cast<u32>(miBundleHeaderBufferSize), "Bundle header is larger than buffer size provided\n", CGS_ARTIST_BUNDLE_LOADER_FILE, 611);
+    CGS_ASSERT_STREAM_AT(mCurrentBundle.muResourceEntriesCount <= static_cast<u32>(miMaxResourcesPerBundle), "Bundle contains more resources than maximum defined in init options (" << miMaxResourcesPerBundle << ")\n", CGS_ARTIST_BUNDLE_LOADER_FILE, 610);
+    CGS_ASSERT_STREAM_AT(mCurrentBundle.mauResourceDataOffset[0] <= static_cast<u32>(miBundleHeaderBufferSize), "Bundle header is larger than buffer size provided (" << miBundleHeaderBufferSize << ")\n", CGS_ARTIST_BUNDLE_LOADER_FILE, 611);
 }
 void BundleLoaderModule::ProcessBundleEntryList(void* lpOutputBuffer) // 828FAF58
 {

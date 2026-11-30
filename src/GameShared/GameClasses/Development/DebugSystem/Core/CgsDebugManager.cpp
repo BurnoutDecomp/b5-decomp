@@ -227,11 +227,9 @@ namespace CgsDev
 
         CgsCore::SPrintf(lacExecutablePath, 260, "D:\\%s", lpCommandLine);
 
-        char* lpExecutablePathEnd = lacExecutablePath;
-        while (*lpExecutablePathEnd)
-            ++lpExecutablePathEnd;
-        if (lpExecutablePathEnd != lacExecutablePath && lpExecutablePathEnd[-1] == '"')
-            lpExecutablePathEnd[-1] = '\0';
+        // The formatted drive prefix means the path always has a last character.
+        if (lacExecutablePath[std::strlen(lacExecutablePath) - 1] == '"')
+            lacExecutablePath[std::strlen(lacExecutablePath) - 1] = '\0';
 
         HANDLE lhExecutable = ::CreateFileA(lacExecutablePath,
                                              GENERIC_READ,

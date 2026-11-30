@@ -120,13 +120,12 @@ namespace CgsSceneManager
             const Matrix44Affine*           mpTransform;           // +0x0C
         };
 
-        virtual ~SpatialPartition() {}
-
         // ---- the X360 vtable, by slot (SpatialPartitionManager's asm dispatches) ----
         // slot  0  Construct(params, allocator)
         // slot  1  Destruct()
         // slot  2  Prepare()
         // slot  3  Release()
+        // slot  4  DebugRender(renderStructure)
         // slot  5  SphereTest(entityTypeFlags, centre, radius, resultBufferOut)
         // slot  6  LineTest(entityTypeFlags, lineStart, lineEnd, resultBufferOut)
         // slot  7  FrustumTest(entityTypeFlags, frustum, resultBufferOut)
@@ -142,15 +141,14 @@ namespace CgsSceneManager
         virtual void Destruct() = 0;
         virtual bool Prepare() = 0;
         virtual bool Release() = 0;
+        virtual void DebugRender(bool lbRenderStructure) = 0;
         // slot  6  LineTest(entityTypeFlags, lineStart, lineEnd, resultBufferOut)
         //   ADDED 2026-09-02 (scene-query wave 1). X360 vtbl+24, dispatched by
         //   SceneManagerModule::ProcessLineTestNearest @0x828D3970 / ProcessLineTestFastDoubleSided
         //   @0x828D3EA0 (`lwz r11,0x280(this) ; lwz r10,0(r11) ; lwz r11,0x18(r10) ; bctrl` with
         //   r4 = mx32EntityTypeFlags, r5 = the coarse result buffer, v1/v2 = start/end). DWARF
         //   CgsSpatialPartition.h:221: `virtual bool LineTest(EntityTypeFlags, Vector3, Vector3,
-        //   CoarseQueryResultBufferDefault*)`. DebugRender (slot 4) remains unmounted; the
-        //   FrustumTest and VolumeTest declarations occupy the next two source slots. Host vtable
-        //   order is not load-bearing (named virtual calls).
+        //   CoarseQueryResultBufferDefault*)`.
         //
         // slot  5  SphereTest(entityTypeFlags, centre, radius, resultBufferOut)
         //   ADDED 2026-09-11, dispatched by SceneManagerModule::ProcessCoarseSphereTest. The

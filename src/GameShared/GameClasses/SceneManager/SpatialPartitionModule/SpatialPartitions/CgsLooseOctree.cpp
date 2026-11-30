@@ -448,6 +448,11 @@ namespace CgsSceneManager
         return true;
     }
 
+    // ARTIST vtable slot 4 points to the folded return at 0x8284CB38.
+    void LooseOctree::DebugRender(bool)
+    {
+    }
+
     void LooseOctree::Destruct()
     {
     }

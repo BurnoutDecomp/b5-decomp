@@ -10,8 +10,7 @@
 // request ring + source-buffer bookkeeping (see Decoder.h).
 //
 // Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative for every
-// offset, width and side-effect. No LegacySrc source and no DecFIGS DWARF exist for this
-// TU. Sibling to the committed rw::audio::core homes (Decoder, EaLayer3Dec, Unpack0, ...).
+// offset, width and side-effect. The legacy header and native SDK map identify the callback and channel routine. Sibling to the committed rw::audio::core homes (Decoder, EaLayer3Dec, Unpack0, ...).
 // The rwaudio type name / base is confirmed by Decoder.h's own header roster
 // (".. XasDec, Xas1Dec, Layer3Dec .. each supply the +0x14 decode callback").
 //
@@ -19,8 +18,8 @@
 // Decoder.h); Xas1Dec appends two members past the base. Because the compile target is
 // x64 PC the base's pointer members widen, so these X360 offsets describe the console
 // image only and are reached solely by named member:
-//   +0x34  mpEncodedCursor      (u8*  : running pointer into the current XAS frame data)
-//   +0x38  miRemainingSamples   (s32  : samples still owed from the current request)
+//   +0x34  mpEncodedSample      (u8*  : running pointer into the current XAS frame data)
+//   +0x38  mRemainingSamples   (s32  : samples still owed from the current request)
 // =====================================================================================
 
 #include "types.hpp" // s32, u8, f32
@@ -47,9 +46,6 @@ struct DecoderDesc;
 class Xas1Dec : public Decoder
 {
 public:
-    static bool CreateInstanceEvent(Xas1Dec *pDecoder);
-    static u32 GetSize(u32 uNumChannels, u32 *puAlignment);
-
     // @0x82B91E90 -- return the address of this codec's static registration descriptor.
     static DecoderDesc *GetDecoderDesc();
 
@@ -65,19 +61,17 @@ public:
     // Pulls the next request when the current one is drained, decodes every interleaved
     // channel of one 128-sample block into `pOutput`, discards the samples that precede
     // the request's start, and returns the number of samples produced.
-    s32 DecodeEvent(DecoderBuffer *pOutput);
-
-    // @0x82B91EB8 -- FLAGGED / BLOCKED: decode one channel's 128-sample XAS block from
-    // `pEncoded` into `pOutput`. Its body indexes the un-recovered XAS ADPCM coefficient
-    // @0x82B91EB8 -- decode one 76-byte / 128-sample XAS1 channel block (four parallel
-    // 32-sample sub-streams). Bodied in Xas1Dec.cpp (2026-08-25: was declared-only
-    // pending the coefficient rodata, since recovered -- the XasDec.cpp tables'
-    // byte-identical per-TU duplicates at flt_8215A844/flt_8215A864).
-    u8 *DecodeChannel(u8 *pEncoded, f32 *pOutput);
+    static s32 DecodeEvent(Decoder *decoder, DecoderBuffer *output, s32 numSamples);
 
 private:
-    u8  *mpEncodedCursor;      // +0x34
-    s32  miRemainingSamples;   // +0x38
+    enum { SAMPLES_PER_GROUP = 128, BYTES_PER_GROUP = 76 };
+
+    static bool CreateInstanceEvent(Decoder *decoder);
+    static u32 GetSize(u32 numChannels, u32 *alignment);
+    void DecodeChannel(u8 *encoded, f32 *output);
+    void Reset();
+    u8  *mpEncodedSample;      // +0x34
+    s32  mRemainingSamples;   // +0x38
 };
 
 } // namespace core

@@ -293,4 +293,11 @@ RenderTarget* RenderTarget::Initialize(const Parameters& parameters)
     return memory ? new (memory) RenderTarget(parameters) : 0;
 }
 
+// ARTIST 0x823FE668 scales the reciprocal target dimensions as one VPU vector.
+rw::math::vpu::Vector4 RenderTarget::GetHalfPixelOffset() const
+{
+    return rw::math::vpu::Vector4(1.0f / static_cast<f32>(muWidth),
+                                 1.0f / static_cast<f32>(muHeight), 0.0f, 0.0f) * 0.5f;
+}
+
 }}}
