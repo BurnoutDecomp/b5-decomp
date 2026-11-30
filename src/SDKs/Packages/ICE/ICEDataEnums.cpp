@@ -27,16 +27,9 @@ namespace ICE
 //   - muPacked = (u16) of the rounded result.
 void ICEParameter::SetValue(f32 lfValue)
 {
-    // Clamp into [0,1] (the two fsel ops above).
-    f32 lfClamped = lfValue;
-    if (lfClamped < 0.0f)
-    {
-        lfClamped = 0.0f;
-    }
-    if (lfClamped > 1.0f)
-    {
-        lfClamped = 1.0f;
-    }
+    // ARTIST clamps with two ordered floating-point selects.
+    const f32 lfNonnegative = (-lfValue >= 0.0f) ? 0.0f : lfValue;
+    const f32 lfClamped = (1.0f - lfNonnegative >= 0.0f) ? lfNonnegative : 1.0f;
 
     // Scale across the full u16 range and round half up.
     f32 lfScaled = lfClamped * (f32)ICE_PARAMETER_MAX;   // * 65535.0

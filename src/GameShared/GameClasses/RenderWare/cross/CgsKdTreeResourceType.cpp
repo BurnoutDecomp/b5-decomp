@@ -1,6 +1,7 @@
 #include "GameShared/GameClasses/RenderWare/cross/CgsKdTreeResourceType.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "rw/rwcore_structs.h"   // rw::Resource complete
+#include "vendor/renderware/collision/ClusteredMesh.hpp"  // Procedural, KdTree
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   CgsResource::KdTreeResourceType::FixDown                       @ 0x828A9020
@@ -16,14 +17,37 @@
 
 namespace rw { namespace collision
 {
-    class TriangleKDTreeProcedural
+    class TriangleKDTreeProcedural : public Procedural
     {
     public:
         static int   Fixup(void* pTree, void* pParams);
         static void* GetResourceDescriptor(void* pOut, u32 a1, u32 a2, u32 a3, void* pTree, u32 a5, int a6);
+
+        // DecFIGS trianglekdtreeprocedural.h:238 and ARTIST 0x82BB0650.
+        void UpdateThis();
+
+    private:
+        struct Triangle
+        {
+            u32 indices[3];
+            u32 id;
+        };
+
+        u32 m_numVerts;
+        Triangle* m_tris;
+        math::vpu::Vector3* m_verts;
+        KdTree* m_map;
+        u32* m_flags;
     };
     int   TriangleKDTreeProcedural::Fixup(void*, void*) { __debugbreak(); return 0; }
     void* TriangleKDTreeProcedural::GetResourceDescriptor(void*, u32, u32, u32, void*, u32, int) { __debugbreak(); return 0; }
+
+    void TriangleKDTreeProcedural::UpdateThis()
+    {
+        CGS_STATIC_ASSERT((sizeof(TriangleKDTreeProcedural) == 0x50), "ARTIST procedural layout");
+        CGS_STATIC_ASSERT((offsetof(TriangleKDTreeProcedural, m_map) == 0x3C), "ARTIST procedural map");
+        m_AABB = m_map->mBBox;
+    }
 }}
 
 namespace CgsResource

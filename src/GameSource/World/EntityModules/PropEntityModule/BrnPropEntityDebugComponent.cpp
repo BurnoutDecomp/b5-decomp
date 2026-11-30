@@ -33,9 +33,11 @@
 // at MagnitudeSquared > 900 == 30^2 (KF_MAX_DIST_FOR_VOLUME_RENDERING == 30); the stat pass
 // culls at > 400 == 20^2 (KF_MAX_DIST_FOR_STAT_RENDERING == 20).
 
+#define CGS_RESOURCE_PTR_MATCH_ABSOLUTE_ASSERTS // ARTIST 0x822CA148 uses this ResourcePtr header spelling.
 #include "GameSource/World/EntityModules/PropEntityModule/BrnPropEntityDebugComponent.h"
 
 #include "GameSource/World/EntityModules/PropEntityModule/BrnPropEntityModule.h"   // PropEntityModule
+#undef CGS_RESOURCE_PTR_MATCH_ABSOLUTE_ASSERTS
 #include "GameSource/World/EntityModules/PropEntityModule/BrnPropZoneManager.h"     // PropZoneManager (GetProp / GetNumberOf*)
 #include "GameSource/World/EntityModules/PropEntityModule/BrnPropEntityInstance.h"  // PropEntityInstance / EPropState
 #include "SharedClasses/Physics/Props/BrnPropPhysicsDataHeader.h"                   // PropPhysicsDataHeader / PropTypeData

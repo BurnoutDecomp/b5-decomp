@@ -396,16 +396,19 @@ namespace CgsFileSystem
 
         CGS_ASSERT_STREAM_AT(maBlocks[miInputBlock].muFlags == KU_RSBFLAG_EMPTY, "Should never be loading into a none-empty block\n", CGS_ARTIST_FILE, 413);
 
-        ReadStreamBlock& lrBlock = maBlocks[miInputBlock];
-        lrBlock.muFilePos = muInputPosition;
-        lrBlock.miWritten = 0;
-        lrBlock.miRead    = 0;
-        lrBlock.muFlags   = KU_RSBFLAG_LOADING;
+        // ARTIST 0x828F8DDC reloads the volatile ring cursor for each field.
+        maBlocks[miInputBlock].muFilePos = muInputPosition;
+        maBlocks[miInputBlock].miWritten = 0;
+        maBlocks[miInputBlock].miRead = 0;
+        maBlocks[miInputBlock].muFlags = KU_RSBFLAG_LOADING;
 
-        void* lpBlockBuffer = mpBuffer + lrBlock.miStreamPos;
-        GetDeviceManager()->Read(mHandle, muInputPosition, lpBlockBuffer,
+        // ARTIST 0x828F8E2C reads the volatile position before preparing the request.
+        (void)muInputPosition;
+        GetDeviceManager()->Read(mHandle, muInputPosition,
+                                 mpBuffer + maBlocks[miInputBlock].miStreamPos,
                                  static_cast<u32>(miBlockSize),
-                                 &StreamDeviceDiskRead::ReadCallback, &lrBlock, miNextPriority);
+                                 &StreamDeviceDiskRead::ReadCallback,
+                                 &maBlocks[miInputBlock], miNextPriority);
 
         miInputBlock = (miInputBlock + 1) % miNumBlocks;
         ++miBlocksUsed;

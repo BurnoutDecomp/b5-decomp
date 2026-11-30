@@ -295,7 +295,7 @@ class  RaceCarPhysics;               // the checking race car -- RaceCarPhysics.
 // EventQueue<T,N>* PARAMETERS name them here, so the incomplete type suffices and
 // BrnVehicleEvents.h stays out of this header. Class keys checked against their single home
 // (SharedIO/BrnVehicleEvents.h:300 / :409) -- MSVC mangles struct vs class.
-struct RemoveTrafficEvent;
+class RemoveTrafficEvent;
 class CreateArticulatedTrafficEvent;
 class UpdateNetworkTrafficEvent;    // network transform event -- SharedIO/BrnVehicleEvents.h
                                      // (UpdateNetworkTrafficVehicle arg)

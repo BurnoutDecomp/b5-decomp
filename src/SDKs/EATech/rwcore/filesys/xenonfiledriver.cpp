@@ -204,12 +204,13 @@ namespace rw { namespace core { namespace filesys {
         LARGE_INTEGER lZero, lPrevious, lSize;
         lZero.QuadPart = 0;
         lSize.QuadPart = static_cast<LONGLONG>(luSize);
-        if (!SetFilePointerEx(lhFile, lZero, &lPrevious, FILE_CURRENT) ||
-            !SetFilePointerEx(lhFile, lSize, 0, FILE_BEGIN) ||
-            !SetEndOfFile(lhFile) ||
-            !SetFilePointerEx(lhFile, lPrevious, 0, FILE_BEGIN)) return false;
-        lp->SetPos(static_cast<u64>(lPrevious.QuadPart));
-        return true;
+        const BOOL lbResult = SetFilePointerEx(lhFile, lZero, &lPrevious, FILE_CURRENT) &&
+            SetFilePointerEx(lhFile, lSize, 0, FILE_BEGIN) &&
+            SetEndOfFile(lhFile) &&
+            SetFilePointerEx(lhFile, lPrevious, 0, FILE_BEGIN);
+        if (lbResult)
+            lp->SetPos(static_cast<u64>(lPrevious.QuadPart));
+        return lbResult == TRUE;
     }
     u64 XenonFileDeviceDriver::QueryLocation(void* lpFile)
     {

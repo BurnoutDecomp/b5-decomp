@@ -38,6 +38,9 @@ namespace audio
 namespace core
 {
 
+class Mixer;
+class System;
+
 class Fir64
 {
 public:
@@ -65,25 +68,23 @@ public:
     u8  mbPad07;                 // +0x07 -- header padding (PDB: 1 byte trailing padding)
 
     // -------------------------------------------------------------------------------------
-    // Zero the (numPhases * numTaps) f32 scratch buffer. No standalone X360 export exists
-    // (the call name rw::audio::core::Fir64::ClearBuffer is folded into its call sites);
-    // each shape's Process clears the running buffer when the filter turns inactive.
+    // Zero the recorded channel history when a filter turns inactive.
     // -------------------------------------------------------------------------------------
-    static void *ClearBuffer(Fir64 *self); // @0x82B69808
+    void ClearBuffer(); // @0x82B69808
 
     // -------------------------------------------------------------------------------------
-    // Lay out a Fir64 instance over `self`: place an 8-aligned scratch buffer just past the
+    // Lay out a Fir64 instance over storage and place an 8-aligned scratch buffer past the
     // header (recording its relative offset), store the tap/phase dimensions, and zero the
     // buffer. (IDA renders the leading argument unused; the asm register usage --
-    // r4=numPhases, r5=numTaps, r6=self -- is authoritative.)
+    // r3=System, r4=channels, r5=filter order, r6=storage.)
     // -------------------------------------------------------------------------------------
-    static Fir64 *CreateInstance(int unused, int numPhases, int numTaps, Fir64 *self); // @0x82B6D688
+    static Fir64 *CreateInstance(System *system, int channels, u32 filterOrder, uintptr_t storage); // @0x82B6D688
 
     // -------------------------------------------------------------------------------------
     // Bytes needed for a Fir64 of `numPhases` phases and `numTaps` taps:
     //   4*(numTaps*numPhases) + 8   (the scratch buffer plus the 8-byte header).
     // -------------------------------------------------------------------------------------
-    static int GetSize(int numPhases, int numTaps); // @0x82B6D678
+    static u32 GetSize(int channels, u32 filterOrder); // @0x82B6D678
 
     // -------------------------------------------------------------------------------------
     // Window the design coefficients in place with a Hamming window:
@@ -92,7 +93,7 @@ public:
     // numTaps/2 + 1 iteration count.) The first argument is forwarded unused; the asm reads
     // r4 = coeff pointer, r5 = numTaps.
     // -------------------------------------------------------------------------------------
-    static void *HammingWindow(void *unused, f32 *coeffs, int numTaps); // @0x82B69758
+    void HammingWindow(f32 *coeffs, int numTaps); // @0x82B69758
 
     // -------------------------------------------------------------------------------------
     // The polyphase FIR convolution: for each of `count` outputs, accumulate
@@ -102,8 +103,10 @@ public:
     // register usage -- r3=self, r4=pOut, r5=pSamples, r6=pCoeffs, r7=count -- is
     // authoritative.)
     // -------------------------------------------------------------------------------------
-    static Fir64 *MultiplyAccumulate(Fir64 *self, f32 *pOut, const f32 *pSamples,
-                                     const f32 *pCoeffs, int count); // @0x82B69828
+private:
+    void MultiplyAccumulate(f32 *pOut, f32 *pSamples, f32 *pCoeffs, u32 count); // @0x82B69828
+
+public:
 
     // -------------------------------------------------------------------------------------
     // The polyphase block driver: stage the input samples into the per-phase scratch rows,
@@ -112,7 +115,7 @@ public:
     // (IDA renders the register args via the _savefpr/_savegpr prologue; r3=self, r4=ctx,
     // r5=coeffs is authoritative.)
     // -------------------------------------------------------------------------------------
-    static Fir64 *Filter(Fir64 *self, void *ctx, const f32 *coeffs); // @0x82B6D6E0
+    void Filter(Mixer *mixer, f32 *coeffs); // @0x82B6D6E0
 };
 
 } // namespace core

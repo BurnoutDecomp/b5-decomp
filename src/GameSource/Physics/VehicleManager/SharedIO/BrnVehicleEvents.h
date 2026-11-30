@@ -297,8 +297,9 @@ namespace Vehicle
         VolumeInstanceId mVolumeInstanceID;
     };
 
-    struct RemoveTrafficEvent
+    class RemoveTrafficEvent
     {
+    public:
         VolumeInstanceId mVolumeInstanceID;
     };
 

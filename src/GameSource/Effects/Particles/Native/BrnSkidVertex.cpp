@@ -213,61 +213,7 @@ void ImRenderer<V>::Construct(rw::IResourceAllocator* lpAllocator,
     }
 }
 
-// ---------------------------------------------------------------------------------------------------
-// ImRenderer<SkidVertex>::BeginRendering  @ 0x8227C1E8
-// Begin a skid-trail render pass: assert slot 0's vertex+pixel programs are present and that no
-// renderer is currently active, record this renderer as the active one, reset the device shadow cache,
-// then bind slot 0's programs and this renderer's vertex descriptor (each through the module shadow
-// cache, skipping the bind when unchanged). Structurally identical to the sky-dome BeginRendering.
-// ---------------------------------------------------------------------------------------------------
-template <typename V>
-void ImRenderer<V>::BeginRendering()
-{
-    CGS_ASSERT(mapVertexProgramBuffer[0] != 0, "mapVertexProgramBuffer[ 0 ] != NULL");
-    CGS_ASSERT(mapPixelProgramBuffer[0] != 0, "mapPixelProgramBuffer[ 0 ] != NULL");
-    CGS_ASSERT(mgpActiveRenderer == 0, "mgpActiveRenderer == NULL");
-
-    // X360 stores `this + 4` (the ImRendererBase subobject past this renderer's vptr) == `this`.
-    mgpActiveRenderer = static_cast<ImRendererBase*>(this);
-
-    shadow::Device::ResetShadowing();
-
-    renderengine::ProgramBuffer* lpVertexProgram = mapVertexProgramBuffer[0];
-    renderengine::ProgramBuffer* lpPixelProgram  = mapPixelProgramBuffer[0];
-
-    mi8CurrentProgram = 0;
-
-}
-
-// ---------------------------------------------------------------------------------------------------
-// ImRenderer<SkidVertex>::SetProgram  @ 0x827DC2B8
-// Bind program slot li8Program's vertex + pixel programs on the device. The vertex program is
-// shadow-cached (module-static spgLastVertexProgram == dword_8301095C): if unchanged the bind is
-// skipped and false returned; otherwise the vertex program is set, the cache updated, the current slot
-// recorded and the pixel program set, returning true.
-// ---------------------------------------------------------------------------------------------------
-template <typename V>
-bool ImRenderer<V>::SetProgram(s8 li8Program)
-{
-    CGS_ASSERT(mapVertexProgramBuffer[li8Program] != 0,
-               "mapVertexProgramBuffer[ li8Program ] != NULL");
-    CGS_ASSERT(mapPixelProgramBuffer[li8Program] != 0,
-               "mapPixelProgramBuffer[ li8Program ] != NULL");
-
-    renderengine::ProgramBuffer* lpVertexProgram = mapVertexProgramBuffer[li8Program];
-    // The device's own shadow answers "did this bind change anything?" -- Device::
-    // SetVertexProgram @0x82276BA0 IS the compare-and-set against dword_8301095C that this
-    // function used to keep a private copy of. See the note at the top of the TU.
-    const bool lbChanged = shadow::Device::SetVertexProgram(
-        reinterpret_cast<const renderengine::ProgramBufferData*>(lpVertexProgram));
-
-    if (lbChanged)
-    {
-        mi8CurrentProgram = li8Program;
-        return true;
-    }
-    return false;
-}
+#include "GameShared/GameClasses/Graphics/ImmediateMode/CgsImRendererBindPrograms.inl"
 
 // ---------------------------------------------------------------------------------------------------
 // ImRenderer<SkidVertex>::Render  @ 0x8228E068
