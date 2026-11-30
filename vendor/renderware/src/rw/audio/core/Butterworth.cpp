@@ -41,31 +41,25 @@ u32 Butterworth::GetSize(int order)
 
 // -------------------------------------------------------------------------------------
 // CreateInstance @0x82B6C420
-// Lay out `self`: record the channel/row count at +0x28, place work-buffer A at the
-// first 8-aligned address past the 55-byte header window (offset stored at +0x2C), then
-// work-buffer B 8-aligned immediately after A's 20*order bytes (offset at +0x2E), and
-// zero both buffers.
+// ARTIST records the channel count and the offsets of the two history buffers
+// at +0x28, +0x2C and +0x2E. Both buffers start on eight-byte boundaries.
 // -------------------------------------------------------------------------------------
-Butterworth *Butterworth::CreateInstance(int order, Butterworth *self)
+Butterworth* Butterworth::CreateInstance(System* /*system*/, int channels, u32 address)
 {
-    char *base = reinterpret_cast<char *>(self);
-    const u32 rowsBytes = 20u * order;
+    Butterworth* self = reinterpret_cast<Butterworth*>(address);
+    const u32 historyBytes = KU_ROW_BYTES * channels;
+    const u32 inputHistory = (address + sizeof(Butterworth) + 7u) & ~7u;
+    self->mInputHistoryOffset = static_cast<u16>(inputHistory - address);
+    self->mChannels = static_cast<u8>(channels);
 
-    // Buffer A: first 8-aligned address >= self + 55. (The X360 build is 32-bit; the
-    // align-to-8 mask is applied on the pointer's integer value -- uintptr_t keeps the
-    // semantics on the 64-bit gate host without truncating.)
-    char *bufA = reinterpret_cast<char *>(
-        (reinterpret_cast<uintptr_t>(base) + 55u) & ~static_cast<uintptr_t>(7u));
-    self->mInputHistoryOffset = static_cast<u16>(bufA - base);
-    self->mChannels = order & 0xFF;   // asm clrlwi r11,r11,24 masks to the low 8 bits before stw
+    // Filter at 0x82B649E8 walks five float samples per history row.
+    f32* input = reinterpret_cast<f32*>(inputHistory);
+    const u32 outputHistory =
+        (reinterpret_cast<u32>(input + (KU_ROW_BYTES / sizeof(f32)) * channels) + 7u) & ~7u;
+    self->mOutputHistoryOffset = static_cast<u16>(outputHistory - address);
 
-    // Buffer B: 8-aligned address >= bufA + rowsBytes + 7.
-    char *bufB = reinterpret_cast<char *>(
-        (reinterpret_cast<uintptr_t>(bufA) + rowsBytes + 7u) & ~static_cast<uintptr_t>(7u));
-    self->mOutputHistoryOffset = static_cast<u16>(bufB - base);
-
-    XMemSet(bufA, 0, rowsBytes);
-    XMemSet(bufB, 0, rowsBytes);
+    XMemSet(reinterpret_cast<void*>(inputHistory), 0, historyBytes);
+    XMemSet(reinterpret_cast<void*>(outputHistory), 0, historyBytes);
     return self;
 }
 

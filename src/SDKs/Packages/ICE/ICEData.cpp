@@ -1854,18 +1854,18 @@ ICEValue ICETake::GetValue(s32 liChannel, u16 lu16Key) const
 // ---------------------------------------------------------------------------
 void ICETake::SetValue(s32 liChannel, u16 lu16Key, ICEValue lValue)
 {
-    CGS_ASSERT(liChannel < eICE_NUM_ELEMENTS, "liElementNumber < eICE_NUM_ELEMENTS");
+    static const char KAC_ICE_DATA_ARTIST_PATH[] = "..\\..\\..\\SDKs\\Packages\\ICE\\ICEData.cpp";
+    CGS_ASSERT_AT(liChannel < eICE_NUM_ELEMENTS,
+        "liElementNumber < eICE_NUM_ELEMENTS", KAC_ICE_DATA_ARTIST_PATH, 865);
 
     const ICEElementDescription& lrDesc = ICEElementDescriptions[liChannel];
     const ICEChannel& lrChannel = mChannels[lrDesc.miChannelNumber];
 
     // is_key for the first 28 elements (GetNumKeys), interval elements otherwise.
-    const s16 li16Limit = (liChannel >= 28)
-                        ? lrChannel.GetNumIntervals()
-                        : lrChannel.GetNumKeys();
-
-    CGS_ASSERT(lu16Key < (u16)li16Limit,
-               "lu16Index < ( lbIsKey ? lChannel.GetNumKeys() : lChannel.GetNumIntervals())");
+    const bool lbIsKey = liChannel < 28;
+    CGS_ASSERT_AT(lu16Key < (lbIsKey ? lrChannel.GetNumKeys() : lrChannel.GetNumIntervals()),
+        "lu16Index < ( lbIsKey ? lChannel.GetNumKeys() : lChannel.GetNumIntervals())",
+        KAC_ICE_DATA_ARTIST_PATH, 870);
 
     lrDesc.SetValue(mpElementData[liChannel], lu16Key, lValue);
 }
@@ -2406,49 +2406,49 @@ namespace ICE
 {
 
 // ICE::Precision -- number of significant decimal digits to display for a value.
-// The integer magnitude scan (cap at 7, halve the budget once per power of ten
-// down to a floor of 1) bounds how many fractional digits are extracted; the
-// extraction loop pulls one decimal digit at a time until the fractional part hits
-// zero or the digit budget runs out. The internal math runs in f64 so the digit
-// extraction matches the value the caller passes as f32.
+// The integer magnitude scan starts at seven digits and reduces the budget by
+// one per power of ten, to a minimum of one. The extraction loop shifts the
+// fractional part one place per iteration until it reaches zero or runs out
+// of budget. Keep each multiply and subtract in single precision, as on
+// the native processor.
 int Precision(f32 lfValue)
 {
-    const f64 lfDoubleValue = (f64)lfValue;
+    // ARTIST 0x8252C440 and 0x8252C4A8 round each decimal shift to f32.
 
-    // Scan the integer magnitude: the budget caps the fractional digits extracted.
-    f64 lfScaled = lfDoubleValue;
+    // The integer magnitude bounds the fractional digits extracted.
+    f32 lfScaled = lfValue;
     s32 liDigitBudget = 7;
-    while (lfScaled > 1.0)
+    while (lfScaled > 1.0f)
     {
         if (liDigitBudget <= 1)
             break;
-        lfScaled = lfScaled * 0.1;
+        lfScaled = lfScaled * 0.1f;
         --liDigitBudget;
     }
 
     s32 liResult = 1;
 
-    // Fractional part of the input value via truncate-then-floor: (f64)(s32)x
+    // Fractional part of the input value via truncate-then-floor: (f32)(s32)x
     // truncates toward zero; if the truncation rose above the value (negative case)
     // step it down by one to get the true floor.
-    f64 lfFloor = (f64)(s32)lfDoubleValue;
-    if (lfFloor > lfDoubleValue)
-        lfFloor = lfFloor - 1.0;
-    f64 lfFraction = lfDoubleValue - lfFloor;
+    f32 lfFloor = (f32)(s32)lfValue;
+    if (lfFloor > lfValue)
+        lfFloor = lfFloor - 1.0f;
+    f32 lfFraction = lfValue - lfFloor;
 
     if (liDigitBudget > 1)
     {
         do
         {
-            if (lfFraction == 0.0)
+            if (lfFraction == 0.0f)
                 break;
 
-            const f64 lfShifted = lfFraction * 10.0;
+            const f32 lfShifted = lfFraction * 10.0f;
             ++liResult;
 
-            f64 lfDigitFloor = (f64)(s32)lfShifted;
+            f32 lfDigitFloor = (f32)(s32)lfShifted;
             if (lfDigitFloor > lfShifted)
-                lfDigitFloor = lfDigitFloor - 1.0;
+                lfDigitFloor = lfDigitFloor - 1.0f;
 
             lfFraction = lfShifted - lfDigitFloor;
         }

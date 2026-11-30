@@ -149,12 +149,13 @@ bool HighPassButterworth::CreateInstance(PlugIn *pPlugIn, void * /*pConstructorP
     // overwritten before use (a size query the release build kept). Reproduced for parity.
     (void)Butterworth::GetSize(order);
 
-    // Lay out the embedded Butterworth kernel + work buffers over mButterworth and record
-    // its relative offset. (The X360 also passes mBase.mpSystem in r3 to Butterworth::
-    // CreateInstance, which the committed 2-arg CreateInstance does not consume -- dropped.)
-    Butterworth::CreateInstance(order, &self->mButterworth);
-    self->muButterworthOffset = static_cast<u16>(
-        reinterpret_cast<char *>(&self->mButterworth) - reinterpret_cast<char *>(self));
+    // ARTIST 0x82BA2D1C–0x82BA2D30 aligns the kernel carve to eight bytes.
+    const u32 baseAddress = reinterpret_cast<u32>(self);
+    const u32 carveAddress =
+        (baseAddress + offsetof(HighPassButterworth, mButterworth) + 7u) & ~7u;
+    Butterworth::CreateInstance(static_cast<System*>(self->mBase.mpSystem),
+                                order, carveAddress);
+    self->muButterworthOffset = static_cast<u16>(carveAddress - baseAddress);
 
     // Fold this node's decay-tail delta into the owning voice's accumulator
     // (voice+0x28 == Voice::mfFadeStart, by name), then park mDecaySamples at 450

@@ -5,6 +5,7 @@
 #endif
 #include "vendor/renderware/collision/ClusteredMeshQuery.hpp"
 #include "vendor/renderware/collision/VolumeQuery.hpp"
+#include "rw/math/vpu/matrix44affine_operation.h"
 
 #include <cmath>     // sqrt
 #include <cstddef>   // offsetof
@@ -180,7 +181,7 @@ AABBox AA(const ClusteredMesh* lpMesh, u32 auClusterIndex, u32 auUnitOffset)
     const u32 luMode = lpCluster[KU_CLUSTER_COMPRESSION_MODE];
 
     // lfGranularity = splat(*(f32*)(mesh+0x38))  (lvlx + vspltw v,v,0).
-    const f32 lfGranularity = lpMesh->mfVertexCompressionGranularity;
+    const f32 lfGranularity = lpMesh->mClusterParams.mVertexCompressionGranularity;
 
     AABBox lResult;
     f32* lafResultMin = lResult.mMin.mV.v;
@@ -424,26 +425,24 @@ int AddQueryResult(VolumeLineQuery* lpQuery,
                    const u32* lpNumMeshTagBits,
                    const u32* lpNumClusterTagBits)
 {
+    // ARTIST 0x82BB15E8 reads the current input before either volume store.
+    const Volume* lpInputVolume = lpQuery->m_inputVols[lpQuery->m_currInput - 1];
+    lpResult->v = lpInputVolume;
     lpResult->vRef.volume = lpVolume;
-    lpResult->v = lpQuery->m_inputVols[lpQuery->m_currInput - 1];
     lpResult->vRef.tmContents = *lpTransform;
     lpResult->vRef.tm = &lpResult->vRef.tmContents;
     lpResult->normal = normal;
     lpResult->volParam = volParam;
-    lpResult->lineParam = lineParam.mV.x;
-    __vector4 position = __vmaddfp(lpTransform->xAxis.mV, __vspltw(localPosition.mV, 0), lpTransform->wAxis.mV);
-    position = __vmaddfp(lpTransform->yAxis.mV, __vspltw(localPosition.mV, 1), position);
-    position = __vmaddfp(lpTransform->zAxis.mV, __vspltw(localPosition.mV, 2), position);
-    lpResult->position.mV = position;
+    lpResult->lineParam = lineParam.GetFloat();
+    lpResult->position = math::vpu::TransformPoint(localPosition, *lpTransform);
     lpVolume->GetNormal(lpResult->normal, lpTransform);
     const u32 clusterShift = *lpNumMeshTagBits - *lpNumClusterTagBits;
     u32 tag = (*lpClusterId << clusterShift) + (*lpUnitOffset >> 2);
     tag = (tag << lpQuery->m_numTagBits) | lpQuery->m_tag;
     lpResult->vRef.tag = tag;
     lpResult->vRef.numTagBits = *lpNumTagBits;
-    if (lpQuery->m_resCount == lpQuery->m_resMax) return 0;
-    if (lpQuery->m_instVolCount == lpQuery->m_instVolMax) return 0;
-    return 1;
+    return lpQuery->m_resCount != lpQuery->m_resMax
+        && lpQuery->m_instVolCount != lpQuery->m_instVolMax;
 }
 
 } // namespace collision

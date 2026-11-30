@@ -45,7 +45,9 @@ public:
                                      FilterType aeType, f32 afShape); // @0x82B64698
     void                Filter(AudioProcessContext *ctx);                 // @0x82B649E8
     void                ClearBuffer();                                    // @0x82B64980
-    static Butterworth *CreateInstance(int order, Butterworth *self);     // @0x82B6C420
+    // The Xbox 360 audio map declares a System pointer and a 32-bit carve
+    // address. ARTIST callers at 0x82BA2D30 and 0x82BA3020 pass both.
+    static Butterworth* CreateInstance(System* system, int channels, u32 address);
     static u32          GetSize(int order);                               // @0x82B6C408
 
     // FLAG (rwaudio PDB reconcile): names/types from NFS ProStreet 08 X360 PDB

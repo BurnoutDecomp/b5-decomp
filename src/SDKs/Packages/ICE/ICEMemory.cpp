@@ -1,6 +1,7 @@
 #include "SDKs/Packages/ICE/ICEMemory.hpp"
 #include "GameSource/Resource/BrnResourceAllocator.h"   // BrnResource debug allocator (ICE debug-memory block)
 #include "GameShared/GameClasses/Core/CgsAssert.h"      // CGS_ASSERT
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 
 // ICE::ICEMemory -- the ICE memory manager. It IS-A CgsMemory::HeapMalloc (the ICE
 // general heap, at offset 0) and embeds a second HeapMalloc (mEditHeap, at +0x520)
@@ -42,25 +43,13 @@ void ICEMemory::Construct(void* lpBuffer, s32 lnBufferSize)
     // Base CgsMemory::HeapMalloc (offset 0) over the caller block.
     CgsMemory::HeapMalloc::Construct(lpBuffer, lnBufferSize);
 
-    // Describe the debug-memory pool: a single base resource of 1.75 MB at 4-byte
-    // alignment (the remaining base-resource slots stay empty -- alignment 1).
-    rw::ResourceDescriptor lDescriptor;
-    lDescriptor.m_baseResourceDescriptors[0].m_size      = (u32)KI_ICE_DEBUG_MEMORY_SIZE;
-    lDescriptor.m_baseResourceDescriptors[0].m_alignment = (u32)KI_ICE_DEBUG_MEMORY_ALIGNMENT;
-    for (u32 luIndex = 1; luIndex < rw::KU_RESOURCE_LANE_COUNT; ++luIndex)
-    {
-        lDescriptor.m_baseResourceDescriptors[luIndex].m_size      = 0;
-        lDescriptor.m_baseResourceDescriptors[luIndex].m_alignment = 1;
-    }
+    // ARTIST 0x82533484 creates a single memory-lane descriptor.
+    const rw::ResourceDescriptor lDescriptor(KI_ICE_DEBUG_MEMORY_SIZE, KI_ICE_DEBUG_MEMORY_ALIGNMENT);
+    rw::IResourceAllocator* const lpAllocator = BrnResource::GetDebugAllocator();
+    const rw::Resource lResource = lpAllocator->Allocate(lDescriptor, "ICE Debug Memory");
+    void* const lpDebugMemory = lResource.GetMemoryResource();
 
-    CGS_ASSERT(BrnResource::Allocators::mpInternalDebugAllocator != 0,
-               "Allocators::mpInternalDebugAllocator");
-
-    // Allocate the debug pool; the resource's first base pointer is the memory block.
-    rw::Resource lResource = BrnResource::GetDebugAllocator()->Allocate(lDescriptor, "ICE Debug Memory");
-    void* lpDebugMemory = lResource.m_baseResources[0];
-
-    CGS_ASSERT(lpDebugMemory != 0, "lpResourcePtr != NULL");   // ICEMemory.cpp:60
+    CGS_ASSERT_AT(lpDebugMemory != 0, "lpResourcePtr != NULL", "..\\..\\..\\SDKs\\Packages\\ICE\\ICEMemory.cpp", 60);
 
     // Embedded edit heap (mEditHeap, +0x520) over the debug pool.
     mEditHeap.Construct(lpDebugMemory, KI_ICE_DEBUG_MEMORY_SIZE);
@@ -79,7 +68,8 @@ void* ICEMemory::GetMemory(u32 luSize)
     {
         // Diagnostics: report the (base) ICE heap's live allocations, then assert.
         CgsMemory::HeapMalloc::PrintAllocations();
-        CGS_FAIL("\nICE out of memory\n");   // ICEMemory.cpp:94
+        CGS_FAIL_STREAM_AT("\nICE out of memory\n", "..\\..\\..\\SDKs\\Packages\\ICE\\ICEMemory.cpp", 94);
+        return 0;
     }
     return lpMemory;
 }

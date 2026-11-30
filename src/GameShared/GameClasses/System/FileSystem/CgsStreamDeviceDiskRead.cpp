@@ -861,8 +861,8 @@ namespace CgsFileSystem
 
 
     // OnOpen @0x82900740 — consume the device-open completion, retaining the compound
-    // logical-device/device-handle pair on success. Every arm matches ARTIST's state update;
-    // the handler always retires the pending open and re-enters Service.
+    // logical-device/device-handle pair on success. The handler retires the pending
+    // open and re-enters Service.
     void StreamDeviceDiskRead::OnOpen(s32 liResult, Handle lHandle, u64 luSize, void* lpContext)
     {
         (void)luSize;
@@ -870,13 +870,12 @@ namespace CgsFileSystem
 
         StreamLockGuard lGuard(mFutex.mCriticalSection);
 
-
-
-
         CGS_ASSERT_STREAM_AT(meStatus == E_STATUS_OPENING, "Incorrect stream state\n", CGS_ARTIST_FILE, 908);
         CGS_ASSERT_STREAM_AT(miPendingOperationCount > 0, "Received stream event with 0 pending operations\n", CGS_ARTIST_FILE, 909);
 
-        if (liResult == -2)
+        switch (liResult)
+        {
+        case -2:
         {
             if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
                 *CgsDev::Log::gpDebugPrint << "WARNING: Open failed on: "
@@ -887,25 +886,28 @@ namespace CgsFileSystem
             if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
                 *CgsDev::Log::gpDebugPrint << "WARNING: Failed to open file '"
                                            << macFileName << "'";
+            break;
         }
-        else if (liResult == -1)
+        case -1:
         {
             if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
                 *CgsDev::Log::gpDebugPrint << "WARNING: Open cancelled on: "
                                            << macFileName << "\n";
             meStatus = E_STATUS_CLOSED;
+            break;
         }
-        else if (liResult != 0)
+        default:
         {
-            char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lMessage(lacMessage, sizeof(lacMessage));
-            lMessage << "Unhandled response: " << liResult << "\n";
-            FireFormattedAssert(lacMessage);
+            CGS_FAIL_STREAM_AT("Unhandled response: " << liResult << "\n", CGS_ARTIST_FILE, 941);
+            break;
         }
-        else
+        case 0:
         {
             mHandle = lHandle;
             meStatus = E_STATUS_OPEN;
+        }
+
+        break;
         }
 
         --miPendingOperationCount;
@@ -1047,8 +1049,8 @@ namespace CgsFileSystem
 
 
     // OnClose @0x828E9168 — retire the queued close and return the stream to CLOSED on
-    // success/failure, or OPEN when the operation was cancelled. The cache-end side effect in
-    // ARTIST is conditional on a live cache id; the PC path never assigns one.
+    // success or failure, or OPEN after cancellation. ARTIST checks the filesystem
+    // owner when a cache id is present.
     void StreamDeviceDiskRead::OnClose(s32 liResult, Handle lHandle, u64 luSize, void* lpContext)
     {
         (void)lHandle;
@@ -1057,38 +1059,40 @@ namespace CgsFileSystem
 
         StreamLockGuard lGuard(mFutex.mCriticalSection);
 
+        CGS_ASSERT_STREAM_AT(meStatus != E_STATUS_CLOSED, "Incorrect stream state\n", CGS_ARTIST_FILE, 1095);
+        CGS_ASSERT_STREAM_AT(miPendingOperationCount > 0, "Received stream event with 0 pending operations\n", CGS_ARTIST_FILE, 1096);
 
-
-
-        CGS_ASSERT_STREAM(meStatus != E_STATUS_CLOSED, "Incorrect stream state\n");
-        CGS_ASSERT_STREAM(miPendingOperationCount > 0, "Received stream event with 0 pending operations\n");
-
-        if (liResult == -2)
+        switch (liResult)
+        {
+        case -2:
         {
             if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
                 *CgsDev::Log::gpDebugPrint << "WARNING: Close failed on: "
                                            << macFileName << "\n";
             meStatus = E_STATUS_CLOSED;
+            break;
         }
-        else if (liResult == -1)
+        case -1:
         {
             if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
                 *CgsDev::Log::gpDebugPrint << "WARNING: Close cancelled on: "
                                            << macFileName << "\n";
             meStatus = E_STATUS_OPEN;
+            break;
         }
-        else if (liResult != 0)
+        default:
         {
-            char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lMessage(lacMessage, sizeof(lacMessage));
-            lMessage << "Unhandled response: " << liResult << "\n";
-            FireFormattedAssert(lacMessage);
+            CGS_FAIL_STREAM_AT("Unhandled response: " << liResult << "\n", CGS_ARTIST_FILE, 1131);
+            break;
         }
-        else
+        case 0:
         {
             meStatus = E_STATUS_CLOSED;
             if (muCacheId != 0xFFFFFFFFu)
-                CGS_ASSERT(mpFileSystem != 0, "mpFileSystem\n");
+                CGS_ASSERT_AT(mpFileSystem != 0, "mpFileSystem", CGS_ARTIST_FILE, 1107);
+        }
+
+        break;
         }
 
         --miPendingOperationCount;

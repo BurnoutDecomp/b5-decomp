@@ -59,6 +59,8 @@ namespace LocalBackend
         // @ 0x82BC9E78
         virtual ~JobThread();
 
+        static void operator delete(void* pThread);
+
         // @ 0x82BC9FB0 -- the IRunnable body: loop until mbQuit; each pass run the
         // backend's ready jobs for our affinity, and if none ran, sleep on the wake
         // event for the backend's sleep timeout. Returns 0.

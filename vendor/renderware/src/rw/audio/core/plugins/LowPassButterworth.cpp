@@ -128,12 +128,13 @@ bool LowPassButterworth::CreateInstance(PlugIn *pPlugIn, void * /*pConstructorPa
     // the release build kept). Reproduced for parity.
     (void)Butterworth::GetSize(lu8Channels);
 
-    // Lay out the embedded kernel + work buffers and record the relative offset. (The
-    // console also passes mBase.mpSystem in r3, which Butterworth::CreateInstance never
-    // reads -- dropped, as in the high-pass sibling.)
-    Butterworth::CreateInstance(lu8Channels, &self->mButterworth);
-    self->muButterworthOffset = static_cast<u16>(
-        reinterpret_cast<char *>(&self->mButterworth) - reinterpret_cast<char *>(self));
+    // ARTIST 0x82BA300C–0x82BA3020 aligns the kernel carve to eight bytes.
+    const u32 baseAddress = reinterpret_cast<u32>(self);
+    const u32 carveAddress =
+        (baseAddress + offsetof(LowPassButterworth, mButterworth) + 7u) & ~7u;
+    Butterworth::CreateInstance(static_cast<System*>(self->mBase.mpSystem),
+                                lu8Channels, carveAddress);
+    self->muButterworthOffset = static_cast<u16>(carveAddress - baseAddress);
 
     // Fold this node's decay-tail delta into the owning voice's accumulator (voice+0x28),
     // then park mDecaySamples at 450 -- the family's decay-rebase idiom.

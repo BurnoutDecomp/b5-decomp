@@ -104,23 +104,11 @@ namespace LocalBackend
         mbStarted = false;
     }
 
-    // @ 0x82BCABB0 -- the MSVC scalar deleting destructor thunk: run ~JobThread,
-    // then (if the delete bit is set and the pointer is non-null) hand the storage
-    // back to the process-wide Jobs allocator via its Free virtual (vtable slot
-    // +0x0C), called as Free(this, ptr, 0).
-    //
-    // Reconstructed as a free function because the per-object scalar-deleting
-    // destructor is a compiler-internal thunk with no portable C++ spelling; the
-    // X360 binary materialises it as this standalone routine.
-    JobThread* JobThread_ScalarDeletingDestructor(JobThread* pThis, char cFlags)
+    // The X360 scalar deleting destructor frees the worker through the Jobs allocator.
+    void JobThread::operator delete(void* pThread)
     {
-        pThis->~JobThread();
-        if ((cFlags & 1) != 0 && pThis != 0)
-        {
-            EA::Jobs::Allocator* lpAllocator = EA::Jobs::GetAllocator();
-            lpAllocator->Free(pThis, 0);
-        }
-        return pThis;
+        if (pThread)
+            EA::Jobs::GetAllocator()->Free(pThread, 0);
     }
 }
 }

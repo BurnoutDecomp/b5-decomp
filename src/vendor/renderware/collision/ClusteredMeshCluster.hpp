@@ -1,6 +1,7 @@
 #pragma once
 
 #include "types.hpp"
+#include <cstddef>
 
 // ===========================================================================
 // rw::collision::ClusteredMeshCluster -- one cluster of a RenderWare clustered
@@ -21,17 +22,9 @@
 //                                     this+0x10*(muUnitDataStart+1) (header row + the
 //                                     16-byte-strided vertex array).
 //
-// Unit record (at this + a2 + 0x10*(muUnitDataStart+1)):
-//     [0]  byte mFlags  -- low nibble selects the type (vertex count code); bit
-//                          0x20 = an extra vertex index byte present; bit 0x40 =
-//                          a group id follows; bit 0x80 = a surface id follows.
-//     [1]  byte mEdge   -- per-edge cosine code (masked out when nibble != 3).
-//   then the vertex indices, then the optional group id / surface id bytes.
-//
-// CompressionInfo (a3): the two mode bytes that say whether the group/surface
-// ids are stored 8-bit or 16-bit:
-//     +0x06  mGroupIdMode   : u8  (2 == 16-bit)
-//     +0x07  mSurfaceIdMode : u8  (2 == 16-bit)
+// The unit's first byte carries the type in its low nibble. A counted
+// triangle list stores its triangle count in the next byte. Bit 0x20 marks
+// per-vertex edge-angle bytes, 0x40 marks a group ID, and 0x80 a surface ID.
 // ===========================================================================
 
 namespace rw
@@ -39,26 +32,19 @@ namespace rw
 namespace collision
 {
 
-class ClusteredMeshCluster
+// DecFIGS clusteredmeshcluster.h:90-94 and ARTIST 0x828A9D1C/0x828A9D54.
+struct ClusterParams
 {
-public:
-    // The two id-width modes carried alongside a clustered mesh.
-    struct CompressionInfo
-    {
-        u8 maPad[6];        // +0x00  (other compression flags, not read here)
-        u8 mGroupIdMode;    // +0x06  2 == group id stored as 16-bit
-        u8 mSurfaceIdMode;  // +0x07  2 == surface id stored as 16-bit
-    };
+    f32 mVertexCompressionGranularity;
+    u16 mFlags;
+    u8 mGroupIdSize;
+    u8 mSurfaceIdSize;
+};
 
-    // @ 0x828A9C70 -- decode the group id / surface id of the unit at byte
-    // offset liUnitOffset, writing them to *lpGroupId / *lpSurfaceId. The 64-bit
-    // return value mirrors the asm (its HIDWORD is the unit's edge byte when the
-    // nibble == 3, its LODWORD a 0/1 "is-quad" flag); callers in this build use
-    // the two out-params.
-    u64 GetGroupAndSurfaceId(int liUnitOffset,
-                             const CompressionInfo* lpInfo,
-                             u32* lpGroupId,
-                             u32* lpSurfaceId) const;
+struct ClusteredMeshCluster
+{
+    // ARTIST 0x828A9C70 and DecFIGS clusteredmeshcluster.h:157.
+    void GetGroupAndSurfaceId(u32 offset, const ClusterParams& clusterParams, u32& groupID, u32& surfaceID);
 
     // The header, by its declaration's names (clusteredmeshcluster.h).
     u16 muUnitCount;       // +0x00  unitCount
@@ -75,6 +61,10 @@ public:
     // The vertex array (vertexArray, +0x10) and the unit records follow; they are
     // addressed by byte offset from `this`, not by a named member.
 };
+
+CGS_STATIC_ASSERT((sizeof(ClusterParams)==8), "ARTIST cluster parameters");
+CGS_STATIC_ASSERT((offsetof(ClusterParams,mGroupIdSize)==6), "ARTIST group ID width");
+CGS_STATIC_ASSERT((offsetof(ClusterParams,mSurfaceIdSize)==7), "ARTIST surface ID width");
 
 } // namespace collision
 } // namespace rw

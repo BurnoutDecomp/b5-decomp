@@ -3,6 +3,7 @@
 #include "types.hpp"
 
 #include "vendor/renderware/collision/Aggregate.hpp"
+#include "vendor/renderware/collision/ClusteredMeshCluster.hpp"
 #include "vendor/renderware/collision/KdTreeBBoxQuery.hpp"
 
 // ===========================================================================
@@ -31,17 +32,22 @@ struct ClusteredMesh : public Procedural
 {
     KdTree* mpKDTree;
     u32* mpCluster;
-    f32 mfVertexCompressionGranularity;
-    u16 muClusterFlags;
-    u8 muGroupIdSize;
-    u8 muSurfaceIdSize;
+    ClusterParams mClusterParams;
 
     KdTree* GetKDTree() const { return mpKDTree; }
     const u32* GetClusterOffsets() const { return mpCluster; }
+
+    // DecFIGS clusteredmeshbase.h: GetCluster(uint32_t) const returns a mutable cluster reference.
+    ClusteredMeshCluster& GetCluster(u32 clusterIndex) const
+    {
+        u8* bytes = reinterpret_cast<u8*>(const_cast<ClusteredMesh*>(this));
+        return *reinterpret_cast<ClusteredMeshCluster*>(bytes + mpCluster[clusterIndex]);
+    }
 };
 CGS_STATIC_ASSERT((sizeof(Aggregate)==0x30), "Aggregate native base extent");
 CGS_STATIC_ASSERT((offsetof(ClusteredMesh,mpKDTree)==0x30), "ClusteredMesh KDTree");
 CGS_STATIC_ASSERT((offsetof(ClusteredMesh,mpCluster)==0x34), "ClusteredMesh cluster offsets");
+CGS_STATIC_ASSERT((offsetof(ClusteredMesh,mClusterParams)==0x38), "ARTIST cluster parameters offset");
 
 } // namespace collision
 } // namespace rw

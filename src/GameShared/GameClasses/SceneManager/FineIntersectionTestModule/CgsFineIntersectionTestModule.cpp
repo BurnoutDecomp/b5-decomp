@@ -218,7 +218,7 @@ void FineIntersectionTestModule::_AssertLayout()
 
 #include <cmath>     // std::sqrt (the reciprocal-square-root estimate)
 #include "types.hpp"   // uintptr_t (the serialised mesh's pointer words)
-#include <cstring>   // std::memcpy (the vertex words, the cluster parameters)
+#include <cstring>   // std::memcpy (the vertex words)
 
 namespace CgsSceneManager
 {
@@ -479,21 +479,18 @@ namespace
 
     // One clustered-mesh hit, recorded.
     void RecordClusteredMeshHit(const rw::collision::ClusteredMesh*        lpMesh,
-                                const rw::collision::ClusteredMeshCluster* lpCluster,
+                                rw::collision::ClusteredMeshCluster& lrCluster,
                                 u32 luUnitOffset, const Vector3& lrHit,
                                 const Vector3& lrLineStart, const Vector3& lrLineEnd,
                                 s32 liVolumeInstance, u16 lu16EntityIndex,
                                 FineIntersectionTestIO::OutputBuffer::LineTestIntersectionArray* lpIntersections,
                                 const LineTestIntersection*& lrpFirst, s32& lriCount)
     {
-        // GetGroupAndSurfaceId reads the id widths out of an 8-byte copy of the mesh's cluster
-        // parameters (`ld 0x38(mesh) ; std`).
-        rw::collision::ClusteredMeshCluster::CompressionInfo lInfo;
-        CGS_STATIC_ASSERT((sizeof(lInfo) == 8), "the cluster parameters are eight bytes");
-        std::memcpy(&lInfo, &lpMesh->mfVertexCompressionGranularity, sizeof(lInfo));
+        // ARTIST 0x828C8638 and 0x828C8888 copy the cluster parameters before the call.
+        const rw::collision::ClusterParams lParams = lpMesh->mClusterParams;
         u32 luGroupId   = 0;
         u32 luSurfaceId = 0;
-        lpCluster->GetGroupAndSurfaceId(static_cast<int>(luUnitOffset), &lInfo, &luGroupId, &luSurfaceId);
+        lrCluster.GetGroupAndSurfaceId(luUnitOffset, lParams, luGroupId, luSurfaceId);
 
         const Vector3 lStart = lrLineStart;
         const Vector3 lEnd   = lrLineEnd;
@@ -531,9 +528,9 @@ namespace
                                                   KF_CLUSTERED_MESH_LINE_FATNESS);
 
         const u32 luOffsetBits = KU_NARROW_UNIT_OFFSET_BITS
-                               + (lpMesh->muClusterFlags & KU16_CLUSTER_FLAG_WIDE_UNIT_OFFSET);
+                               + (lpMesh->mClusterParams.mFlags & KU16_CLUSTER_FLAG_WIDE_UNIT_OFFSET);
         const u32 luOffsetMask = (1u << luOffsetBits) - 1u;
-        const f32 lfGranularity = lpMesh->mfVertexCompressionGranularity;
+        const f32 lfGranularity = lpMesh->mClusterParams.mVertexCompressionGranularity;
 
         while (LatchNextLeaf(lLineQuery))
         {
@@ -546,9 +543,8 @@ namespace
             u32 luUnitOffset   = luEntry & luOffsetMask;
             for (u32 luUnit = 0; luUnit < luNumUnits; ++luUnit)
             {
-                const rw::collision::ClusteredMeshCluster* lpCluster =
-                    reinterpret_cast<const rw::collision::ClusteredMeshCluster*>(
-                        reinterpret_cast<const u8*>(lpMesh) + lpMesh->GetClusterOffsets()[luClusterIndex]);
+                rw::collision::ClusteredMeshCluster& lrCluster = lpMesh->GetCluster(luClusterIndex);
+                const rw::collision::ClusteredMeshCluster* lpCluster = &lrCluster;
                 const u8* lpUnit = reinterpret_cast<const u8*>(lpCluster)
                                  + 16u * (static_cast<u32>(lpCluster->muUnitDataStart) + 1u) + luUnitOffset;
 
@@ -570,13 +566,13 @@ namespace
                 Vector3 lHit;
                 if (IntersectLineTriangle(lStart, lDelta, lV0, SubVector(lV1, lV0), SubVector(lV2, lV0), lHit))
                 {
-                    RecordClusteredMeshHit(lpMesh, lpCluster, luUnitOffset, lHit, lrLineStart, lrLineEnd,
+                    RecordClusteredMeshHit(lpMesh, lrCluster, luUnitOffset, lHit, lrLineStart, lrLineEnd,
                                            liVolumeInstance, lu16EntityIndex, lpIntersections, lrpFirst, lriCount);
                 }
                 if (luNumTriangles > 1u &&
                     IntersectLineTriangle(lStart, lDelta, lV3, SubVector(lV2, lV3), SubVector(lV1, lV3), lHit))
                 {
-                    RecordClusteredMeshHit(lpMesh, lpCluster, luUnitOffset, lHit, lrLineStart, lrLineEnd,
+                    RecordClusteredMeshHit(lpMesh, lrCluster, luUnitOffset, lHit, lrLineStart, lrLineEnd,
                                            liVolumeInstance, lu16EntityIndex, lpIntersections, lrpFirst, lriCount);
                 }
 
@@ -602,11 +598,11 @@ namespace
                 }
                 if ((lu8Flags & KU8_UNIT_FLAG_GROUP_ID) != 0)
                 {
-                    luUnitSize += lpMesh->muGroupIdSize;
+                    luUnitSize += lpMesh->mClusterParams.mGroupIdSize;
                 }
                 if ((lu8Flags & KU8_UNIT_FLAG_SURFACE_ID) != 0)
                 {
-                    luUnitSize += lpMesh->muSurfaceIdSize;
+                    luUnitSize += lpMesh->mClusterParams.mSurfaceIdSize;
                 }
                 luUnitOffset += luUnitSize;
                 if (luUnitOffset >= lpCluster->muUnitDataSize)
