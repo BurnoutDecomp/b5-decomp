@@ -90,7 +90,7 @@ namespace Attrib
         void* GetData(unsigned int luIndex) const;
 
         // GetTypeDesc @ 0x828078B8 -- resolve this Array's schema TypeDesc.
-        const TypeDesc* GetTypeDesc() const;
+        const TypeDesc& GetTypeDesc() const;
 
         // ~Array @ 0x82807948 -- release reference-type elements via the type handler.
         ~Array();

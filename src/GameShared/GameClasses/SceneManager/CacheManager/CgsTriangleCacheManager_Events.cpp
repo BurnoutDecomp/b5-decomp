@@ -7,7 +7,6 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"                             // CGS_ASSERT
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"                     // [DIAG] gpDebugPrint
 
-#include <math.h>   // sqrtf -- the portable lowering of the X360 vrsqrtefp + 2 Newton-Raphson steps
 #include <stdlib.h> // [DIAG] getenv -- BRN_PROP_DIAG latch only
 
 // ============================================================================
@@ -165,64 +164,25 @@ namespace CgsSceneManager
     }
 
     // ------------------------------------------------------------------------
-    // CgsSceneManager::CacheSlot::UpdateCachedObject @ 0x828BE660 (54 insns)
-    //
-    // Move this slot's cached object to the event's new position/radius and decide
-    // whether the cached triangle set is now stale. The X360 body:
-    //   1. mInnerSpherePositionAndRadius <- {lrEvent.mNewPositionAndRadius.mV.xyz, .w}.
-    //      Emitted as TWO stvx128 to the same address (0x828BE6A8 then 0x828BE6B0):
-    //      the first merges in the OLD inner-sphere w, the second overwrites it with
-    //      the event's radius. That is an inlined SetPosition() immediately followed by
-    //      SetRadius() -- the first store is dead. Written here as the two field
-    //      assignments the source shape implies; the dead intermediate is not reproduced
-    //      (it has no observable effect and no address is published between the stores).
-    //   2. mbIsDirty = false                                   (stb r10, 0x2E(r3))
-    //   3. lfDistance = |lrEvent.mNewPositionAndRadius.mV.xyz - mLastCachedSphere.mData.mV.xyz|
-    //      X360: vsubfp -> vmsum3fp128 (3-lane dot) -> vrsqrtefp + TWO Newton-Raphson
-    //      refinements (the vcfsx v9,v0,0 == 1.0f and vcfsx v8,v0,1 == 0.5f constants),
-    //      then vmulfp128 by the squared length to turn 1/|d| into |d|, with a
-    //      vcmpeqfp/vsel guard that yields 0 when |d|^2 is 0. That whole sequence is the
-    //      standard rw::math::vpu length lowering; expressed here as sqrtf(dot3).
-    //      ⚠️ Faithful, NOT bit-exact: the refined reciprocal-square-root estimate and
-    //      sqrtf can differ in the last ulp. Flagged for review.
-    //   4. if (lfDistance + newRadius > mLastCachedSphere.mData.mV.w) OR the slot holds no
-    //      batches yet, re-seat the cached sphere's CENTRE on the new position (its w,
-    //      the cached radius, is deliberately KEPT -- `vrlimi128 v12, v7, 1, 0` merges
-    //      the OLD w back into the new position vector before the store) and mark dirty.
-    //      The X360 spells the second half as a fall-through: `bne` to the dirty block
-    //      when the distance test passes, else `lwz 0x28` / `cmpwi 0` / `bnelr` -- i.e.
-    //      return early only when the slot already has batches. Same truth table.
-    // ------------------------------------------------------------------------
+    // ARTIST 0x828BE660 and DecFIGS CgsTriangleCacheManager.cpp:69-88.
+    // The inner sphere follows the object. If its bounds escape the cached sphere
+    // or the slot is empty, move the cached centre while retaining the cached radius.
     void CacheSlot::UpdateCachedObject(const TriangleCacheManagerIO::InEventUpdateCachedPosition& lrEvent)
     {
-        const f32 lfNewRadius = lrEvent.mNewPositionAndRadius.mV.w;
+        const VecFloat lvfNewSphereRadius(lrEvent.mNewPositionAndRadius.GetPlus().GetFloat());
+        const Vector3 lNewSphereCentre = lrEvent.mNewPositionAndRadius.GetVector3();
 
-        // Step 1 -- the inner sphere always follows the object exactly.
-        // (VMX: two stvx128 lane merges at +0x10; see the banner note.)
-        mInnerSpherePositionAndRadius.mV.x = lrEvent.mNewPositionAndRadius.mV.x;
-        mInnerSpherePositionAndRadius.mV.y = lrEvent.mNewPositionAndRadius.mV.y;
-        mInnerSpherePositionAndRadius.mV.z = lrEvent.mNewPositionAndRadius.mV.z;
-        mInnerSpherePositionAndRadius.mV.w = lfNewRadius;
+        mInnerSpherePositionAndRadius.SetVector3(lNewSphereCentre);
+        mInnerSpherePositionAndRadius.SetPlus(lvfNewSphereRadius);
 
-        // Step 2.
         mbIsDirty = false;
 
-        // Step 3 -- distance from the object's new centre to the centre the triangles
-        // were last cached around.
-        const f32 lfDeltaX = lrEvent.mNewPositionAndRadius.mV.x - mLastCachedSphere.mData.mV.x;
-        const f32 lfDeltaY = lrEvent.mNewPositionAndRadius.mV.y - mLastCachedSphere.mData.mV.y;
-        const f32 lfDeltaZ = lrEvent.mNewPositionAndRadius.mV.z - mLastCachedSphere.mData.mV.z;
-        const f32 lfDistanceSquared = (lfDeltaX * lfDeltaX) + (lfDeltaY * lfDeltaY) + (lfDeltaZ * lfDeltaZ);
-        const f32 lfDistance = (lfDistanceSquared == 0.0f) ? 0.0f : sqrtf(lfDistanceSquared);
-
-        // Step 4 -- has the object's bound escaped the sphere the triangles cover, or
-        // was it never cached at all?
-        if (((lfDistance + lfNewRadius) > mLastCachedSphere.mData.mV.w) || (miNumCachedTriangleBatches == 0))
+        const Vector3 lDisplVec = lNewSphereCentre - mLastCachedSphere.mData.GetVector3();
+        const VecFloat lDisplMag = rw::math::vpu::Magnitude(lDisplVec);
+        const VecFloat lvfCachedRadius = mLastCachedSphere.mData.GetPlus();
+        if ((lDisplMag + lvfNewSphereRadius > lvfCachedRadius) || (miNumCachedTriangleBatches == 0))
         {
-            // Re-centre on the new position; the cached RADIUS (w) is kept.
-            mLastCachedSphere.mData.mV.x = lrEvent.mNewPositionAndRadius.mV.x;
-            mLastCachedSphere.mData.mV.y = lrEvent.mNewPositionAndRadius.mV.y;
-            mLastCachedSphere.mData.mV.z = lrEvent.mNewPositionAndRadius.mV.z;
+            mLastCachedSphere.mData.SetVector3(lNewSphereCentre);
             mbIsDirty = true;
         }
     }
@@ -483,7 +443,7 @@ namespace CgsSceneManager
 
             if (liCacheSlot < KI_MAX_RADIUS_TRACKED_SLOTS)
             {
-                const f32 lfRadius = lrEvent.mNewPositionAndRadius.mV.w;
+                const f32 lfRadius = lrEvent.mNewPositionAndRadius.GetPlus().GetFloat();
                 if (lfRadius > mvfMaxRadiusSoFar.mV.w)
                 {
                     // Splatted across all four lanes, as the X360 stores it.

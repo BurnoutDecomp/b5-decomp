@@ -12,7 +12,7 @@ namespace eastl
     // ARTIST 0x828091A8 and 0x82809228 allocate 12-byte pointer nodes through Malloc.
     // Keep node geometry constant so the XDK only emits the selected allocation path.
     template <size_t Alignment, size_t Offset>
-    inline void* allocate_memory(CgsAttribSys::AttribSysPackageAllocator&, size_t lnSize)
+    __forceinline void* allocate_memory(CgsAttribSys::AttribSysPackageAllocator&, size_t lnSize)
     {
         CgsAttribSys::AttribSysPackageAllocator* lpAllocator =
             CgsAttribSys::AttribSysMemoryManager::GetEaStlAllocator();
@@ -50,19 +50,4 @@ CGS_STATIC_ASSERT(offsetof(eastl::ListNode<const Class*>, mValue) == 8, "ARTIST 
 CGS_STATIC_ASSERT(sizeof(CollectionList) == 32, "ARTIST collection list size");
 CGS_STATIC_ASSERT(sizeof(ClassList) == 32, "ARTIST class list size");
 
-// eastl::vector control block: mpBegin @ +0, mpEnd @ +4, mpCapacityEnd @ +8 (three 4-byte
-// pointers), attested by the reserve lwz/stw at 0(r31)/4(r31)/8(r31).
-struct AttribVectorBase
-{
-    void** mpBegin;        // +0x00
-    void** mpEnd;          // +0x04
-    void** mpCapacityEnd;  // +0x08
-};
-
-AttribVectorBase* AttribVectorReserve(AttribVectorBase* lpVector,     // reserve    @ 0x8280C258
-                                      unsigned int luCapacity);
-
-// --- cross-TU vector helpers (bodied in their own AttribSys vector TUs; declared-only) ---
-void*             AttribVectorAllocate(AttribVectorBase* lpVector, unsigned int luCount); // DoAllocate @ 0x8280C288
-AttribVectorBase* AttribVectorFree(AttribVectorBase* lpVector, s32 liOldCapacityElems);   // DoFree     @ 0x82805348
 } // namespace Attrib

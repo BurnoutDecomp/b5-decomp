@@ -2,6 +2,7 @@
 #define CGS_ARTIST_FILE "..\\..\\..\\GameShared\\GameClasses\\Gui/Model/CgsModelModuleIO.cpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 
 // CgsGui::ModelIO catch-all member functions, reconstructed from BURNOUT_X360_ARTIST.XEX.
 // The InputBuffer / OutputBuffer ctors-destructors-appenders are homed by the per-class split
@@ -54,8 +55,8 @@ namespace ModelIO
     // events into mResourceRequestQueue (VariableEventQueue<2048,16>::Append<2048,16>).
     void OutputBuffer::SetGuiResourceRequestQueue(const GuiResourceRequestQueue* lpResourceRequestQueue)
     {
-        CGS_ASSERT_AT(IsBufferLockedForWriting(), "Not locked for writing", CGS_ARTIST_FILE, 219);
-        CGS_ASSERT(lpResourceRequestQueue != 0, "lpResourceRequestQueue != NULL");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 218);
+        CGS_ASSERT_AT(lpResourceRequestQueue != 0, "lpResourceRequestQueue != NULL", CGS_ARTIST_FILE, 219);
         mResourceRequestQueue.Append(*lpResourceRequestQueue);
     }
     // ARTIST8284E0A0, inlined/named by Model.Update's resource bridge.

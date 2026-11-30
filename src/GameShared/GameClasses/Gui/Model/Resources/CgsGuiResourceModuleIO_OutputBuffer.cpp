@@ -2,6 +2,7 @@
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 
 #include <cstddef>   // offsetof
 
@@ -93,21 +94,24 @@ namespace GuiResourceModuleIO
     // X360 0x8285AA98: AddEvent type 14; payload size widens on PC with ResourceHandle.
     bool OutputBuffer::AddLoadNotification(const CgsModule::Event* lpEvent)
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n",
+            "..\\..\\..\\GameShared\\GameClasses\\Gui/Model/Resources/CgsGuiResourceModuleIO.h", 346);
         return mLoadNotifications.AddEvent(lpEvent, 14, static_cast<s32>(sizeof(GuiEventLoadNotification)));
     }
 
     // X360 0x8285AB50: AddEvent type 16, size 12.
     bool OutputBuffer::AddUnloadNotification(const CgsModule::Event* lpEvent)
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n",
+            "..\\..\\..\\GameShared\\GameClasses\\Gui/Model/Resources/CgsGuiResourceModuleIO.h", 364);
         return mLoadNotifications.AddEvent(lpEvent, 16, 12);
     }
 
     // X360 0x8285AC08: AddEvent type 15, size 12.
     bool OutputBuffer::AddUnloadRequestNotification(const CgsModule::Event* lpEvent)
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n",
+            "..\\..\\..\\GameShared\\GameClasses\\Gui/Model/Resources/CgsGuiResourceModuleIO.h", 381);
         return mLoadNotifications.AddEvent(lpEvent, 15, 12);
     }
 }

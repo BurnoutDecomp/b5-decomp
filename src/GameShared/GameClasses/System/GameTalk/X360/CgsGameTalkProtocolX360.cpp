@@ -230,24 +230,21 @@ bool GameTalkProtocol::AcceptIncomingConnection()
 // -------------------------------------------------------------------------------------
 bool GameTalkProtocol::Connect()
 {
-    const u32 luState = static_cast<u32>(meConnectionState);
-    if (luState == 0)
+    switch (meConnectionState)
     {
+    case E_CONNECTIONSTATE_OBTAINING_IP:
         AcceptIncomingConnection();
+        break;
+    case E_CONNECTIONSTATE_OBTAINED_IP:
+        break;
+    case E_CONNECTIONSTATE_LISTENING:
+        SetListeningMode(miListenPort);
+        break;
+    default:
+        CGS_FAIL_STREAM_AT("Invalid connection state", CGS_ARTIST_CGSGAMETALKPROTOCOLX360_FILE, 285);
+        break;
     }
-    else if (luState != 1)
-    {
-        if (luState < 3)
-        {
-            SetListeningMode(miListenPort);
-        }
-        else
-        {
-            CGS_FAIL_AT("Invalid connection state", CGS_ARTIST_CGSGAMETALKPROTOCOLX360_FILE, 285);
-        }
-    }
-
-    return meConnectionState == E_CONNECTIONSTATE_OBTAINED_IP; // a1[4101] == 1
+    return meConnectionState == E_CONNECTIONSTATE_OBTAINED_IP;
 }
 
 // -------------------------------------------------------------------------------------

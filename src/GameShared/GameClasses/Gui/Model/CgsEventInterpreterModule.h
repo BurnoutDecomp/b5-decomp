@@ -1,5 +1,8 @@
 #pragma once
 
+// The historical header path is also used by the observer methods emitted out of line.
+#define CGS_ARTIST_CGSEVENT_INTERPRETER_H "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\gui\\model\\CgsEventInterpreterModule.h"
+
 // CgsGui::EventInterpreterModule - the GUI event router. A single-buffered module that
 // owns a fixed pool of observer records (plain + priority) and a set of variable event
 // queues, and shuttles GUI events between producers (the GUI flows/components, via the
@@ -178,25 +181,25 @@ namespace CgsGui
 
             void RegisterForEvent(s32 liEventType)
             {
-                CGS_ASSERT((liEventType > E_GUI_INVALID) &&
-                           (liEventType <= KI_MAX_EVENTS_PER_OBSERVER),
-                           "Cannot register for invalid events");
+                CGS_ASSERT_STREAM_AT((liEventType > E_GUI_INVALID) &&
+                                     (liEventType <= KI_MAX_EVENTS_PER_OBSERVER),
+                                     "Cannot register for invalid events", CGS_ARTIST_CGSEVENT_INTERPRETER_H, 344);
                 mEventListBitArray.SetBit(static_cast<u32>(liEventType));
             }
 
             void UnRegisterForEvent(s32 liEventType)
             {
-                CGS_ASSERT((liEventType > E_GUI_INVALID) &&
-                           (liEventType <= KI_MAX_EVENTS_PER_OBSERVER),
-                           "Cannot register for invalid events");
+                CGS_ASSERT_STREAM_AT((liEventType > E_GUI_INVALID) &&
+                                     (liEventType <= KI_MAX_EVENTS_PER_OBSERVER),
+                                     "Cannot register for invalid events", CGS_ARTIST_CGSEVENT_INTERPRETER_H, 362);
                 mEventListBitArray.UnSetBit(static_cast<u32>(liEventType));
             }
 
             bool IsRegisteredForEvent(s32 liEventType) const
             {
-                CGS_ASSERT((liEventType > E_GUI_INVALID) &&
-                           (liEventType <= KI_MAX_EVENTS_PER_OBSERVER),
-                           "Cannot register for invalid events");
+                CGS_ASSERT_STREAM_AT((liEventType > E_GUI_INVALID) &&
+                                     (liEventType <= KI_MAX_EVENTS_PER_OBSERVER),
+                                     "Cannot register for invalid events", CGS_ARTIST_CGSEVENT_INTERPRETER_H, 380);
                 return mEventListBitArray.IsBitSet(static_cast<u32>(liEventType));
             }
         };
@@ -227,9 +230,9 @@ namespace CgsGui
             // override mask is folded into IsEventBlocked at the call site.
             bool IsRegisteredForEvent(s32 liEventType) const
             {
-                CGS_ASSERT((liEventType > E_GUI_INVALID) &&
-                           (liEventType <= KI_MAX_EVENTS_PER_OBSERVER),
-                           "Cannot register for invalid events");
+                CGS_ASSERT_STREAM_AT((liEventType > E_GUI_INVALID) &&
+                                     (liEventType <= KI_MAX_EVENTS_PER_OBSERVER),
+                                     "Cannot register for invalid events", CGS_ARTIST_CGSEVENT_INTERPRETER_H, 466);
                 return mEventListBitArray.IsBitSet(static_cast<u32>(liEventType));
             }
 

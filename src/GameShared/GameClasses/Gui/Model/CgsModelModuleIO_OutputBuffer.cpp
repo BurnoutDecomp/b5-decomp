@@ -1,7 +1,7 @@
 #include "GameShared/GameClasses/Gui/Model/CgsModelModuleIO.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameShared\\GameClasses\\Gui/Model/CgsModelModuleIO.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
-#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 
 #include <cstddef>   // offsetof
 
@@ -30,17 +30,13 @@
 //       0x823B1590 : `addi r3, this, 0x814`                   == this+2068   == &mGuiOutEvents
 //       0x8284E148 : `addi r3, this, 0x5024`                  == this+20516  == &mViewOutEvents
 //       0x824F7538 : `addis r3,this,1; addi r3,r3,0x5034`     == this+0x15034 == this+86068 == &mLoadNotifications
-//   - Appenders target the same members via VariableEventQueue::Append, return its result:
+//   - Appenders target the same members via VariableEventQueue::Append:
 //       0x8285ACC0 : `addi r3,this,0x814`               -> VariableEventQueue<18432,16>::Append<18432,16>
 //       0x8285AD70 : `addi r3,this,0x5024`              -> VariableEventQueue<65536,16>::Append<65536,16>
 //       0x8285DB70 : `addis r3,this,1; addi r3,r3,0x5034` -> VariableEventQueue<4096,16>::Append<18432,16>
 //     (mLoadNotifications is the small 4096 queue; the appended source is an 18432-byte queue,
 //     hence the <4096,16>::Append<18432,16> instantiation -- the member type & the argument type
-//     pick the exact X360 template.) The X360 returns the bool result in r3 (an int), so each
-//     wrapper returns Append(...) ? 1 : 0, matching the sibling AddGuiEvents recovery.
-//   - The X360-baked d:\p4 CgsModelModuleIO.h/.cpp file/line cites (h:248/282/315, cpp:235,
-//     h:232/265/299) are discarded per project policy; CGS_ASSERT supplies the condition +
-//     __FILE__/__LINE__.
+//     pick the exact X360 template.)
 
 namespace CgsGui
 {
@@ -131,25 +127,28 @@ namespace ModelIO
     }
 
     // X360 0x8285ACC0: bulk-append into mGuiOutEvents (VariableEventQueue<18432,16>::Append<18432,16>).
-    int OutputBuffer::AddGuiOutEvents(const GuiEventQueue& lrSource)
+    void OutputBuffer::AddGuiOutEvents(const GuiEventQueue* lpSourceQueue)
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
-        return mGuiOutEvents.Append(lrSource) ? 1 : 0;
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n",
+            CGS_ARTIST_FILE, 232);
+        mGuiOutEvents.Append(*lpSourceQueue);
     }
 
     // X360 0x8285AD70: bulk-append into mViewOutEvents (VariableEventQueue<65536,16>::Append<65536,16>).
-    int OutputBuffer::AddViewOutEvents(const GuiViewEventQueue& lrSource)
+    void OutputBuffer::AddViewOutEvents(const GuiViewEventQueue* lpSourceQueue)
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
-        return mViewOutEvents.Append(lrSource) ? 1 : 0;
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n",
+            CGS_ARTIST_FILE, 265);
+        mViewOutEvents.Append(*lpSourceQueue);
     }
 
     // X360 0x8285DB70: bulk-append an 18432-byte source into mLoadNotifications
     // (VariableEventQueue<4096,16>::Append<18432,16>).
-    int OutputBuffer::AddLoadNotifications(const GuiEventQueue& lrSource)
+    void OutputBuffer::AddLoadNotifications(const GuiEventQueue* lpSourceQueue)
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
-        return mLoadNotifications.Append(lrSource) ? 1 : 0;
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n",
+            CGS_ARTIST_FILE, 299);
+        mLoadNotifications.Append(*lpSourceQueue);
     }
 }
 }

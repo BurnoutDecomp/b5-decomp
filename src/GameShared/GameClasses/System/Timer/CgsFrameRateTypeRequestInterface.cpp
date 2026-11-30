@@ -1,5 +1,6 @@
 #include "GameShared/GameClasses/System/Timer/CgsFrameRateTypeRequestInterface.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 
 // CgsSystem::FrameRateTypeRequestInterface. Append @0x823A7D10 -- fold another
 // frame-rate-type change request into this one. A genuine conflict (both this and
@@ -37,9 +38,10 @@ namespace CgsSystem
 
     void FrameRateTypeRequestInterface::Append(const FrameRateTypeRequestInterface& lrOther)
     {
-        CGS_ASSERT(
+        CGS_ASSERT_STREAM_AT(
             !(mbIsFrameRateTypeChangeRequested && lrOther.mbIsFrameRateTypeChangeRequested),
-            "Attempting to combine conflicting interfaces - only 1 frame rate change request can be made per frame\n");
+            "Attempting to combine conflicting interfaces - only 1 frame rate change request can be made per frame\n",
+            "..\\..\\..\\GameShared\\GameClasses\\System/Timer/CgsFrameRateTypeRequestInterface.h", 149);
 
         if (lrOther.mbIsFrameRateTypeChangeRequested)
         {

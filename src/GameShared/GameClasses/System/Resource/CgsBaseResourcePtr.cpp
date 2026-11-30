@@ -1,4 +1,6 @@
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
+#include "GameShared/GameClasses/System/Resource/CgsResourceBasePool.h"
+#include "GameShared/GameClasses/System/Resource/CgsResourceType.h"
 
 namespace CgsResource
 {
@@ -26,6 +28,17 @@ namespace CgsResource
     ResourceHandle BaseResourcePtr::GetResourceHandle() const
     {
         return mHandle;
+    }
+
+    CgsDev::StrStreamBase& operator<<(CgsDev::StrStreamBase& lrStream, const Entry& lrEntry)
+    {
+        lrStream << "[";
+        const u32 luTypeId = lrEntry.mpResourceType->GetCachedId();
+        const ResourceHandle lHandle = lrEntry.mPtr.GetResourceHandle();
+        lrStream << "ID: " << lrEntry.mID << ", Address: " << lHandle.GetResource()->GetMemoryResource()
+            << ", TypeID: " << CgsDev::E_PRINTMODE_HEXONCE << luTypeId;
+        lrStream << "]";
+        return lrStream;
     }
 
     // Three-word resource assignment followed by propagation is inlined in

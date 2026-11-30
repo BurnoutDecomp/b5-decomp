@@ -1,6 +1,6 @@
 #include "GameShared/GameClasses/SceneManager/CacheManager/CgsTriangleCacheManager.h"
 
-#include "rw/rwcore_structs.h"                              // rw::IResourceAllocator / Resource / BaseResourceDescriptors
+#include "rw/rwcore_structs.h"                              // rw::IResourceAllocator / Resource / ResourceDescriptor
 #include "GameShared/GameClasses/Core/CgsAssert.h"          // CGS_ASSERT
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"  // gpDebugPrint / gxMessageFilterFlags
 #define CGS_ARTIST_CGSCACHEDTRIANGLELIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CacheManager/CgsCachedTriangleList.cpp"
@@ -53,11 +53,9 @@
 //       0x820F54C4 = "CachedTriangleList"                        (the allocation name)
 //       0x8200F918 = "mpaTriangleCache != NULL"                  (baked line 103)
 //
-// The five-pool descriptor + virtual DoAllocate idiom below is NOT invented for this body: it is
-// store-for-store the same sequence its own caller uses two dozen instructions later for
-// "CachedObjectSlots" (already committed in CgsTriangleCacheManager.cpp), down to the same vtable
-// slot (`lwz r11, 16(vtbl)`), the same sret Resource, and the same {size,align} pair written into
-// pool 0 as one 8-byte `std`.
+// DecFIGS CgsCachedTriangleList.cpp:94-97 identifies the typed RenderWare descriptor and
+// Allocate call. ARTIST 0x828BE5C4..0x828BE62C confirms the five native lanes, descriptor
+// alignment and memory-lane result.
 // =================================================================================================
 
 namespace CgsSceneManager
@@ -89,28 +87,11 @@ namespace CgsSceneManager
                                        << liNumBytes << " bytes\n";
         }
 
-        // 0x828BE5C4..0x828BE614 -- five {size, alignment} pools, all initialised {0, 1} by the
-        // console's own 5-iteration loop, then pool 0 overwritten with {liNumBytes, 16} as a single
-        // 8-byte store. Five entries (not the PC rwcore <4>) is the documented X360/PS3
-        // serialised-descriptor drift; DoAllocate's declared parameter is the narrower <4> alias, so
-        // it is reinterpret_cast down exactly as CgsTriangleCacheManager.cpp already does.
-        rw::BaseResourceDescriptors<5> lTriangleCacheResDesc;
-        lTriangleCacheResDesc.m_baseResourceDescriptors[0].m_size      = liNumBytes;
-        lTriangleCacheResDesc.m_baseResourceDescriptors[0].m_alignment = 0x10;
-        lTriangleCacheResDesc.m_baseResourceDescriptors[1].m_size      = 0;
-        lTriangleCacheResDesc.m_baseResourceDescriptors[1].m_alignment = 1;
-        lTriangleCacheResDesc.m_baseResourceDescriptors[2].m_size      = 0;
-        lTriangleCacheResDesc.m_baseResourceDescriptors[2].m_alignment = 1;
-        lTriangleCacheResDesc.m_baseResourceDescriptors[3].m_size      = 0;
-        lTriangleCacheResDesc.m_baseResourceDescriptors[3].m_alignment = 1;
-        lTriangleCacheResDesc.m_baseResourceDescriptors[4].m_size      = 0;
-        lTriangleCacheResDesc.m_baseResourceDescriptors[4].m_alignment = 1;
-
-        // 0x828BE618..0x828BE62C -- virtual DoAllocate through the allocator vtable's slot 4, sret
-        // Resource, then pool 0's pointer becomes the arena base.
-        rw::Resource lTriangleCacheRes = lpAllocator->DoAllocate(
-            reinterpret_cast<const rw::ResourceDescriptor&>(lTriangleCacheResDesc), "CachedTriangleList");
-        mpaTriangleCache = static_cast<CgsGeometric::Triangle4*>(lTriangleCacheRes.m_baseResources[0]);
+        {
+            const rw::ResourceDescriptor lTrianglesResDesc(liNumBytes, 16);
+            rw::Resource lTrianglesRes = lpAllocator->Allocate(lTrianglesResDesc, "CachedTriangleList");
+            mpaTriangleCache = static_cast<CgsGeometric::Triangle4*>(lTrianglesRes.GetMemoryResource());
+        }
 
         // 0x828BE630..0x828BE64C -- baked CgsCachedTriangleList.cpp:103. The console stores the
         // pointer BEFORE testing it, which is reproduced above.

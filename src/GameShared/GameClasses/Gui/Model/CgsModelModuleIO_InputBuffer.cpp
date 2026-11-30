@@ -92,7 +92,7 @@ namespace ModelIO
     // X360 0x8250C658. Event-type id 39 is the X360 AddEvent literal; payload size widens on PC.
     bool InputBuffer::AddResourceRequests(const GuiEventLoadRequest& lrRequest)
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", "..\\..\\..\\GameShared\\GameClasses\\Gui/Model/CgsModelModuleIO.h", 182);
         return mLoadRequests.AddEvent(static_cast<const CgsModule::Event*>(&lrRequest),
                                       39,
                                       static_cast<s32>(sizeof(GuiEventLoadRequest)));

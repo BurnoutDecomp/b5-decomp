@@ -310,7 +310,7 @@ u32 EaXmaDec::GetSize(u32 uNumChannels, u32 *puAlignment)
 // passes straight through). void to match the base slot (see Decoder.h): the tail-call
 // leaves Service's r3 in place only incidentally, and no reconstructed caller reads it.
 // -------------------------------------------------------------------------------------
-void EaXmaDec::FeedEvent()
+void EaXmaDec::FeedEvent(RequestHandle)
 {
     Service();
 }

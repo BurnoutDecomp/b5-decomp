@@ -182,15 +182,15 @@ namespace
     // Fill the caller's allocation response from this step's working set.
     void LiveUpdatePoolModuleState::GenerateResponse(Events::AllocateResourceListResponse* lpResponse)
     {
-        lpResponse->mpUser    = 0;                              // +0x00  stw 0
-        lpResponse->miEventId = 0;                                    // +0x04  stw 0 (driver re-stamps)
-        lpResponse->miPoolId  = mpPool ? mpPool->GetId() : -1;        // +0x08  (GetId inlined; -1 if no pool)
-        lpResponse->mListId       = mListId;         // +0x10
-        lpResponse->mpEntries     = mpEntries;       // +0x18
-        lpResponse->miNumEntries  = miNumEntries;    // +0x1C
-        lpResponse->mpNeeds       = mpOutNeeds;      // +0x20
-        lpResponse->mpResources   = mpOutResources;  // +0x24
-        lpResponse->mpListEntry   = mpOutListEntry;  // +0x28
+        lpResponse->SetPoolId(mpPool ? mpPool->GetId() : -1);
+        lpResponse->SetUser(0);
+        lpResponse->SetEventId(0);
+        lpResponse->mListId      = mListId;
+        lpResponse->miNumEntries = miNumEntries;
+        lpResponse->mpEntries    = mpEntries;
+        lpResponse->mpNeeds      = mpOutNeeds;
+        lpResponse->mpResources  = mpOutResources;
+        lpResponse->mpListEntry  = mpOutListEntry;
     }
 
     // -------- CheckListDependencies @ 0x828F8108 --------

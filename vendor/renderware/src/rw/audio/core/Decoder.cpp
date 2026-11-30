@@ -85,25 +85,23 @@ Decoder::~Decoder()
 // slot, clear that slot, step the ring cursor (wrapping at mucRequestCount), and reseed
 // the cursor from the next slot's start sample.
 // -------------------------------------------------------------------------------------
-void Decoder::AdvanceDecodeState(s32 iCount)
+#if defined(_XBOX) && defined(_MSC_VER)
+// Both Xbox 360 audio images retain the short exit from the completed-slot check.
+#pragma optimize("s", on)
+#endif
+void Decoder::AdvanceDecodeState(s32 count)
 {
-    DecoderRequest *pQueue = RequestQueue();
+    DecoderRequest *request = RequestAt(mucRequestDecodeIndex);
+    miCurrentSampleOffset += count;
+    if (miCurrentSampleOffset != request->miEndSample)
+        return;
 
-    miCurrentSampleOffset += iCount;
-
-    DecoderRequest *pCurrent = &pQueue[mucRequestDecodeIndex];
-    if (miCurrentSampleOffset == pCurrent->miEndSample)
-    {
-        pCurrent->miEndSample = 0;
-
-        u8 ucNext = static_cast<u8>(mucRequestDecodeIndex + 1);
-        mucRequestDecodeIndex = ucNext;
-        if (ucNext >= mucRequestCount)
-            mucRequestDecodeIndex = 0;
-
-        miCurrentSampleOffset = pQueue[mucRequestDecodeIndex].miStartSample;
-    }
+    request->miEndSample = 0;
+    miCurrentSampleOffset = AdvanceSlot(&mucRequestDecodeIndex)->miStartSample;
 }
+#if defined(_XBOX) && defined(_MSC_VER)
+#pragma optimize("", on)
+#endif
 
 // -------------------------------------------------------------------------------------
 // Decode @0x82B67A50
@@ -216,19 +214,22 @@ s32 Decoder::Decode(DecoderBuffer *pOutput, s32 iNumSamples)
 // cursor put); otherwise advance the read cursor (wrapping at mucRequestCount) and return
 // the (original) request.
 // -------------------------------------------------------------------------------------
+#if defined(_XBOX) && defined(_MSC_VER)
+// The independent audio archive uses the same compact cursor advance.
+#pragma optimize("s", on)
+#endif
 DecoderRequest *Decoder::GetCurrentRequestDesc()
 {
-    DecoderRequest *pRequest = &RequestQueue()[mucRequestReadIndex];
-    if (pRequest->miEndSample == 0)
+    DecoderRequest *request = RequestAt(mucRequestReadIndex);
+    if (!request->miEndSample)
         return 0;
 
-    u8 ucNext = static_cast<u8>(mucRequestReadIndex + 1);
-    mucRequestReadIndex = ucNext;
-    if (ucNext >= mucRequestCount)
-        mucRequestReadIndex = 0;
-
-    return pRequest;
+    AdvanceSlot(&mucRequestReadIndex);
+    return request;
 }
+#if defined(_XBOX) && defined(_MSC_VER)
+#pragma optimize("", on)
+#endif
 
 // -------------------------------------------------------------------------------------
 // Release @0x82691528
@@ -260,45 +261,31 @@ void Decoder::Release()
 // request handle" the players store in their feed descriptors and later pass to
 // GetSamplesRemaining.
 // -------------------------------------------------------------------------------------
-u8 Decoder::Feed(const void *pData, s32 iNumSamples, u8 ucContinue, s32 iStartSample,
-                 const u8 *apSeekData, u8 ucFlag11)
+#if defined(_XBOX) && defined(_MSC_VER)
+// The two Xbox 360 images share the full-slot and completed-feed exit.
+#pragma optimize("s", on)
+#endif
+Decoder::RequestHandle Decoder::Feed(const void *data, s32 numSamples, FeedType feedType, s32 startSample,
+                                     const u8 *seekData, s32 seekVersion)
 {
-    const u8 lucSlot = mucRequestWriteIndex;                  // lbz 0x2F
-    DecoderRequest *lpRequest = reinterpret_cast<DecoderRequest *>(
-        reinterpret_cast<u8 *>(this) + muRequestQueueOffset
-        + sizeof(DecoderRequest) * lucSlot);                  // mulli 0x14 + add
-
-    // A non-zero end sample means the slot still owes the consumer samples.
-    // ⚠️ The refusal returns 0, which is indistinguishable from having filled slot 0 --
-    // the console has no separate status here. Both callers only reach this after their
-    // own GetFeedSlot has confirmed a free slot, so the ambiguity never bites in practice.
-    if (lpRequest->miEndSample != 0)
+    const RequestHandle slot = mucRequestWriteIndex;
+    DecoderRequest *request = RequestAt(slot);
+    if (request->miEndSample)
         return 0;
 
-    lpRequest->mpFedData = pData;            // stw r4 -> +0x00
-    lpRequest->mpSeekData = apSeekData;      // stw r8 -> +0x04 (the seek-table base)
-    lpRequest->miStartSample = iStartSample; // stw r7 -> +0x08
-    lpRequest->miEndSample = iNumSamples;    // stw r5 -> +0x0C (also arms the busy flag)
-    lpRequest->mucFlag11 = ucFlag11;         // stb r9 -> +0x11
-    lpRequest->mucContinue = ucContinue;     // stb r6 -> +0x10
+    request->mpFedData = data;
+    request->mpSeekData = seekData;
+    request->miStartSample = startSample;
+    request->miEndSample = numSamples;
+    request->mucFlag11 = static_cast<u8>(seekVersion);
+    request->mucContinue = static_cast<u8>(feedType);
+    FeedEvent(slot);
 
-    // vt[0] -- the codec's own notification that a chunk arrived (EaXmaDec tail-calls its
-    // Service from here). The console passes the slot index; the committed base override
-    // takes none and the subclasses read the cursor themselves.
-    FeedEvent();
-
-    // If the decode cursor is sitting on the slot just filled, it has nothing staged yet,
-    // so seed the in-chunk offset from this request's start sample.
     if (mucRequestWriteIndex == mucRequestDecodeIndex)
-        miCurrentSampleOffset = lpRequest->miStartSample;
+        miCurrentSampleOffset = request->miStartSample;
 
-    // Post-increment the write cursor, wrapping at the ring modulus.
-    u8 lucNext = static_cast<u8>(mucRequestWriteIndex + 1);
-    mucRequestWriteIndex = lucNext;
-    if (lucNext >= mucRequestCount)
-        mucRequestWriteIndex = 0;
-
-    return lucSlot;
+    AdvanceSlot(&mucRequestWriteIndex);
+    return slot;
 }
 
 } // namespace core

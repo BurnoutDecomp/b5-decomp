@@ -25,6 +25,7 @@
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/vechashmap.h"          // VecHashMap_Attrib_Class_TablePolicy_0_16
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribdatabase.h" // CollectionList and ClassList
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/AttributeKey.h"
+#include "SDKs/EATech/include/EASTL/vector.h"
 
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribarray.h"     // Attrib::TypeDesc (the corrected u64-key row)
 
@@ -50,22 +51,7 @@ namespace Attrib
     // three-pointer control block is the committed AttribVectorBase shape; the
     // grow path is the committed AttribVectorReserve/Allocate/Free helper set.
     // ------------------------------------------------------------------------
-    struct TypeDescPtrVec
-    {
-        const TypeDesc** mpBegin;        // +0
-        const TypeDesc** mpEnd;          // +4
-        const TypeDesc** mpCapacityEnd;  // +8
-        CgsAttribSys::AttribSysPackageAllocator mAllocator; // +12
-
-        unsigned int Size() const { return static_cast<unsigned int>(mpEnd - mpBegin); }
-
-        // push_back (the X360 inlines the vector push at the two ctor sites;
-        // grow via the committed AttribVector helpers) + the ctor's up-front
-        // reserve (AttribSysPackageAllocator>::reser @0x8280C258). Bodies:
-        // attribdatabase.cpp.
-        void PushBack(const TypeDesc* lpDesc);
-        void Reserve(unsigned int luCapacity);
-    };
+    typedef eastl::vector<const TypeDesc*, CgsAttribSys::AttribSysPackageAllocator> TypeDescPtrVec;
 
     // ------------------------------------------------------------------------
     // Attrib::TypeTable (DWARF attribdatabase.cpp:17) -- the keyed type
@@ -188,6 +174,7 @@ namespace Attrib
     template <> void DatabasePrivate::CollectGarbageBag<Class>(ClassList& lrQueue);
 
     CGS_STATIC_ASSERT(sizeof(TypeDescPtrVec) == 36, "ARTIST compiled-type vector size");
+    CGS_STATIC_ASSERT(offsetof(DatabasePrivate, mCompiledTypes) == 0x18, "ARTIST compiled-type vector offset");
     CGS_STATIC_ASSERT(sizeof(TypeTable) == 48, "ARTIST type table size");
     CGS_STATIC_ASSERT(sizeof(DatabasePrivate) == 172, "ARTIST database size");
     CGS_STATIC_ASSERT(offsetof(DatabasePrivate, mGarbageCollections) == 0x6C, "ARTIST collection bag offset");

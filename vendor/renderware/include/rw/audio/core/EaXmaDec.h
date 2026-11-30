@@ -155,8 +155,10 @@ public:
 
     // @0x82B96140 -- decoder "feed more input" callback (slot 0, overriding the Decoder
     // base no-op); a bare tail-call onto the internal Service pump (`b Service`).
-    virtual void FeedEvent();
+private:
+    virtual void FeedEvent(RequestHandle);
 
+public:
     // @0x82B93ED0 (`vector deleting destructor', slot 1) -- the thunk reinstalls the
     // Decoder base vtable (off_8214B1CC, via the inlined trivial ~Decoder) and
     // conditionally frees. Per the Decoder-family convention (Decoder.cpp,

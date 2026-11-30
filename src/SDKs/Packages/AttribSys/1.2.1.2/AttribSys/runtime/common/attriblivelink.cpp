@@ -196,7 +196,7 @@ namespace Attrib
 
     u64 Attribute::GetType() const
     {
-        return mpNode->GetTypeDesc()->mType;
+        return mpNode->GetTypeDesc().mType;
     }
 
     void* TweakableAttribute::GetPointer(unsigned int luIndex) const

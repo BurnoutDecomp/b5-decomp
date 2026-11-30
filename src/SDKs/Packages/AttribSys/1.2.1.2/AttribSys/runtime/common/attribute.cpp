@@ -90,34 +90,15 @@ namespace Attrib
     }
 
     // ========================================================================
-    // Attrib::Node::GetTypeDesc @ 0x828079E8
-    // ========================================================================
-    // Resolve this node's schema TypeDesc from the process attribute database's
-    // BY-INDEX type table. Store-for-store from 0x828079E8..0x82807A5C: read the
-    // database singleton (the inlined 'Attribute database not initialized.' assert +
-    // sThis read that Database::Get emits), follow its mPrivates, clamp mTypeIndex
-    // (`lhz r10,0xC(r30)`, the console offset of mTypeIndex) to 0 when it is at or past
-    // mNumCompiledTypes (`lwz r10,0x14(r9)`), then index mCompiledTypes
-    // (`addi r3,r9,0x18`) through the bounds-checked EASTL vector::operator[] and return
-    // the stored TypeDesc* (`lwz r3,0(r3)`).
-    //
-    // Attrib::Collection::~Collection -- Clear()'s phase-2 (class-layout) teardown -- is
-    // its live caller. Members are reached by name off the committed x64 DatabasePrivate
-    // layout; the sibling Array::GetTypeDesc
-    // @0x828078B8 still walks the same fields by their console byte offsets.
-    const TypeDesc* Node::GetTypeDesc() const
+    // ARTIST clamps the packed schema index before the compiled-type vector lookup.
+    const TypeDesc& Node::GetTypeDesc() const
     {
         DatabasePrivate* lpPrivates = GetDatabasePrivate();
 
-        u32 luIndex = mTypeIndex;
+        u16 luIndex = mTypeIndex;
         if (luIndex >= lpPrivates->mNumCompiledTypes)
             luIndex = 0;
-
-        // The inlined bounds-checked eastl::vector<const TypeDesc*>::operator[]
-        // (@0x82803D48) the X360 bl's.
-        CGS_ASSERT(luIndex < lpPrivates->mCompiledTypes.Size(),
-                   "vector::operator[] -- out of range");
-        return lpPrivates->mCompiledTypes.mpBegin[luIndex];
+        return *lpPrivates->mCompiledTypes[luIndex];
     }
 
     // Bind a cursor to (instance, collection, node). Cache the value pointer eagerly

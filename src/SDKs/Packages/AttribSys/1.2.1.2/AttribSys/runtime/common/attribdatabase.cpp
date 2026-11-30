@@ -13,7 +13,7 @@
 
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/AttribHashMapTablePolicy.h" // shared census-free
 
-#include <cstring>   // memcpy (AttribVectorReserve) / strlen (type-key hashing)
+#include <cstring>   // strlen (type-key hashing)
 #include <new>       // placement new (DatabasePrivate over the Alloc'd block)
 
 namespace Attrib
@@ -69,70 +69,6 @@ template void eastl::ListBase<const Attrib::Class*, CgsAttribSys::AttribSysPacka
 
 namespace Attrib
 {
-
-// @ 0x8280C258 -- eastl::vector<const Attrib::TypeDesc*, AttribSysPackageAllocator>::reserve(n)
-// (DWARF vector.h:126; instantiated for Attrib::TypeDescPtrVec). If n exceeds the current
-// capacity ((mpCapacityEnd - mpBegin) elements), allocate an n-element buffer, copy the live
-// [mpBegin, mpEnd) bytes across, free the old buffer (by its old element capacity), then
-// repoint {mpBegin, mpCapacityEnd, mpEnd}. Otherwise a no-op. Called by
-// Attrib::DatabasePrivate::DatabasePrivate.
-AttribVectorBase* AttribVectorReserve(AttribVectorBase* lpVector, unsigned int luCapacity)
-{
-    // NB the X360 divides the byte spans by the 4-byte element size (srawi ,2);
-    // the elements are pointers, so the x64 build divides by the widened
-    // sizeof(void*) to keep the same element math.
-    AttribVectorBase* lpSelf     = lpVector;
-    void**            lpOldBegin = lpVector->mpBegin;
-
-    const s32 liCurrentCapacityElems =
-        static_cast<s32>(lpVector->mpCapacityEnd - lpVector->mpBegin);
-
-    if (luCapacity > static_cast<unsigned int>(liCurrentCapacityElems))
-    {
-        void** lpOldEnd = lpVector->mpEnd;
-
-        void** lpNewBuffer =
-            static_cast<void**>(AttribVectorAllocate(lpVector, luCapacity));
-
-        memcpy(lpNewBuffer, lpOldBegin,
-               static_cast<size_t>(reinterpret_cast<u8*>(lpOldEnd) -
-                                   reinterpret_cast<u8*>(lpOldBegin)));
-
-        // Free the old buffer by its still-live element capacity (recomputed from
-        // begin/capacityEnd @ 0x8280C29C-0x8280C2B0).
-        const s32 liOldCapacityElems =
-            static_cast<s32>(lpVector->mpCapacityEnd - lpVector->mpBegin);
-        AttribVectorFree(lpSelf, liOldCapacityElems);
-
-        // Live-element count recovered from old begin/end captured (r9/r10) after the
-        // free but before the mpBegin store.
-        void** lpPrevBegin = lpSelf->mpBegin;
-        void** lpPrevEnd   = lpSelf->mpEnd;
-        const s32 liLiveElems = static_cast<s32>(lpPrevEnd - lpPrevBegin);
-
-        lpSelf->mpBegin       = lpNewBuffer;
-        lpSelf->mpCapacityEnd = lpNewBuffer + luCapacity;
-        lpSelf->mpEnd         = lpNewBuffer + liLiveElems;
-    }
-    return lpSelf;
-}
-
-// The cross-TU vector storage pair the reserve path calls (their X360 homes are
-// the eastl::vector template instantiations): DoAllocate @ 0x8280C288 carves
-// luCount pointer slots from the AttribSys package allocator via the generic
-// hook; DoFree @ 0x82805348 hands the old buffer back through the shared
-// census-free (byte counts are element-size-based, widened on x64).
-void* AttribVectorAllocate(AttribVectorBase* /*lpVector*/, unsigned int luCount)
-{
-    return Attrib::Alloc(sizeof(void*) * luCount, NULL);
-}
-
-AttribVectorBase* AttribVectorFree(AttribVectorBase* lpVector, s32 liOldCapacityElems)
-{
-    Attrib::HashMapTablePolicy::FreeWithCensusIf(
-        lpVector->mpBegin, sizeof(void*) * static_cast<size_t>(liOldCapacityElems), NULL);
-    return lpVector;
-}
 
 // =============================================================================
 // Export-policy "should never happen" guards -- reconstructed from BURNOUT_X360_ARTIST.XEX
@@ -565,31 +501,6 @@ ClassTable::ClassTable(unsigned int luReserve)
         Reserve(luReserve);
 }
 
-// TypeDescPtrVec::Reserve -- the ctor's up-front capacity carve (the committed
-// AttribVectorReserve helper over the shared control-block shape).
-void TypeDescPtrVec::Reserve(unsigned int luCapacity)
-{
-    AttribVectorReserve(reinterpret_cast<AttribVectorBase*>(this), luCapacity);
-}
-
-// TypeDescPtrVec::PushBack -- the eastl::vector push the X360 inlines at the two
-// ctor sites: grow through the committed AttribVector helpers when full, then
-// append.
-void TypeDescPtrVec::PushBack(const TypeDesc* lpDesc)
-{
-    if (mpEnd >= mpCapacityEnd)
-    {
-        // Grow via the committed reserve helper (doubling from the current
-        // capacity; the ctor pre-reserves numTypes+1 so this is the safety net).
-        AttribVectorBase* lpBase = reinterpret_cast<AttribVectorBase*>(this);
-        const unsigned int luCapacity =
-            static_cast<unsigned int>(mpCapacityEnd - mpBegin);
-        AttribVectorReserve(lpBase, luCapacity != 0 ? 2u * luCapacity : 4u);
-    }
-    *mpEnd = lpDesc;
-    ++mpEnd;
-}
-
 // TypeTable (the eastl::set<TypeDesc> seam) -- node-stable keyed insert/find
 // with nodes from the AttribSys package allocator; see attribdatabaseprivate.h.
 void TypeTable::Construct()
@@ -659,9 +570,6 @@ Attrib::DatabasePrivate::DatabasePrivate(const DatabaseLoadData& lrLoad)
     : Database(*this)
     , mClasses(lrLoad.mNumClasses)
 {
-    mCompiledTypes.mpBegin = NULL;
-    mCompiledTypes.mpEnd = NULL;
-    mCompiledTypes.mpCapacityEnd = NULL;
     mTypes.Construct();
 
     // The X360 body re-Reserves the class table to the load count (the ctor
@@ -669,7 +577,7 @@ Attrib::DatabasePrivate::DatabasePrivate(const DatabaseLoadData& lrLoad)
     mClasses.Reserve(lrLoad.mNumClasses);
 
     mNumCompiledTypes = lrLoad.mNumTypes + 1;
-    mCompiledTypes.Reserve(mNumCompiledTypes);
+    mCompiledTypes.reserve(mNumCompiledTypes);
 
     // Prime the shared default-data area for the largest schema type payload.
     Attrib::DefaultDataArea(lrLoad.mDefaultDataSize);
@@ -681,7 +589,7 @@ Attrib::DatabasePrivate::DatabasePrivate(const DatabaseLoadData& lrLoad)
     lNullDesc.mSize = 0;
     lNullDesc.mIndex = 0;
     lNullDesc.mHandler = NULL;
-    mCompiledTypes.PushBack(mTypes.Insert(lNullDesc));
+    mCompiledTypes.push_back(mTypes.Insert(lNullDesc));
 
     // One TypeDesc per schema typename (NUL-string walk; sizes parallel).
     const u32* lpSizes = lrLoad.GetTypeSizes();
@@ -692,9 +600,9 @@ Attrib::DatabasePrivate::DatabasePrivate(const DatabaseLoadData& lrLoad)
         lDesc.mType = TypeDesc_NameToType64(lpcName);
         lDesc.mName = lpcName;
         lDesc.mSize = lpSizes[luIndex];
-        lDesc.mIndex = mCompiledTypes.Size();
+        lDesc.mIndex = mCompiledTypes.size();
         lDesc.mHandler = static_cast<ITypeHandler*>(TypeDesc_LookupHandler(lDesc.mType));
-        mCompiledTypes.PushBack(mTypes.Insert(lDesc));
+        mCompiledTypes.push_back(mTypes.Insert(lDesc));
 
         while (*lpcName != '\0')
             ++lpcName;
@@ -711,7 +619,7 @@ const TypeDesc& Database::GetTypeDesc(u64 luType) const
     const DatabasePrivate* lpPrivates = &mPrivates;
     const TypeDesc* lpDesc = lpPrivates->mTypes.Find(luType);
     if (lpDesc == NULL)
-        lpDesc = lpPrivates->mCompiledTypes.mpBegin[0];
+        lpDesc = lpPrivates->mCompiledTypes.data()[0];
     return *lpDesc;
 }
 

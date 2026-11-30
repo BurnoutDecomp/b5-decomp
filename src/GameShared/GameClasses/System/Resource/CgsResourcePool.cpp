@@ -810,44 +810,28 @@ namespace CgsResource
     // resource at the import's byte offset. Returns false (and writes null) if unresolved.
     bool Pool::ResolveImportForEntry(Entry* lpEntry, BundleV2::ImportEntry* lpImport)
     {
-        CGS_ASSERT(lpImport->muOffset < lpEntry->mResourceDescriptor.m_baseResourceDescriptors[0].m_size,
-                   "Import offset out of range\n");   // :1730
+        CGS_ASSERT_STREAM_AT(lpImport->muOffset < lpEntry->mResourceDescriptor.m_baseResourceDescriptors[0].m_size,
+                             "Import offset out of range\n", CGS_ARTIST_POOL_FILE, 1730);
 
-        Pool*  lpOutPool = 0;
-        Entry* lpFound   = FindResourceWithDependencies(lpImport->mResourceId, &lpOutPool, true, 3, 0);
-
-        // SEAM (x64 serialised-pointer width). The console stores a 32-BIT pointer at the
-        // import offset. The ported data uses BOTH widths: the world resources whose
-        // consumers keep the console layout (CgsGraphics::Model, InstanceList, Material,
-        // MaterialTechnique...) hold 4-BYTE slots resolved through the project's low-4 GB
-        // reservation (Ptr32<T> / PointerFromU32 -- see CgsModel.h / CgsInstance.h), while
-        // the deliberately widened graphs (the Renderable mesh table) and the GUI/Apt banks
-        // hold 8-BYTE slots. A blanket 8-byte store overruns every 4-byte slot and clobbers
-        // the NEXT field: CgsGraphics::Model's three renderable imports sit at +0x14/+0x18/
-        // +0x1C, so the third store wiped the first four bytes of mpu8StateRenderableIndices
-        // at +0x20 and collapsed every LOD state onto renderable 0.
-        //
-        // The address itself is the discriminator, and it is exact: a 4-byte slot can only
-        // ever hold a sub-4 GB pointer, so a target ABOVE 4 GB must be in a widened slot and
-        // needs the full store. Below 4 GB the low-half store is right for BOTH widths --
-        // import slots are serialised-null, so a widened slot's high half is already zero.
-        char* lpSlot = static_cast<char*>(lpEntry->mPtr.mResourceMemory.m_baseResources[0]) + lpImport->muOffset;
-
+        Pool* lpContainingPool;
+        Entry* lpFound = FindResourceWithDependencies(lpImport->mResourceId, &lpContainingPool, true, 3, 0);
         if (lpFound != 0)
         {
-            CGS_ASSERT(lpFound->mPtr.mResourceMemory.m_baseResources[0] != 0, "Entry to import is NULL - this is insane!\n");   // :1766
-            void* const     lpTarget  = lpFound->mPtr.mResourceMemory.m_baseResources[0];
-            const uintptr_t luTarget  = reinterpret_cast<uintptr_t>(lpTarget);
-            if ((luTarget >> 32) != 0)
-                *reinterpret_cast<void**>(lpSlot) = lpTarget;                  // widened slot
-            else
-                *reinterpret_cast<u32*>(lpSlot) = static_cast<u32>(luTarget);  // console slot
+            void** lppResolved = reinterpret_cast<void**>(
+                static_cast<char*>(lpEntry->mPtr.mResourceMemory.m_baseResources[0]) + lpImport->muOffset);
+            CGS_ASSERT_STREAM_AT(lpFound->mPtr.mResourceMemory.m_baseResources[0] != 0,
+                                 "Entry to import is NULL - this is insane!\n", CGS_ARTIST_POOL_FILE, 1766);
+            *lppResolved = lpFound->mPtr.mResourceMemory.m_baseResources[0];
             return true;
         }
 
-        // Unresolved: null the slot. Narrow store only -- a widened slot's high half is
-        // already zero and a 4-byte slot must not be overrun.
-        *reinterpret_cast<u32*>(lpSlot) = 0;
+        void** lppResolved = reinterpret_cast<void**>(
+            static_cast<char*>(lpEntry->mPtr.mResourceMemory.m_baseResources[0]) + lpImport->muOffset);
+        *lppResolved = 0;
+        CGS_FAIL_STREAM_AT("Failed to resolve import for resource " << lpEntry->mID
+                           << ", import " << lpImport->mResourceId
+                           << ", resource type " << lpEntry->mpResourceType->GetCachedId()
+                           << ", pool '" << GetName() << "'\n", CGS_ARTIST_POOL_FILE, 1780);
         return false;
     }
 

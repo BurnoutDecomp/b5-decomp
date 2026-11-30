@@ -80,14 +80,14 @@ namespace ModelIO
         GuiNotificationQueue* GetLoadNotificationsNonConst();
 
         // X360 0x8285ACC0: write-lock (bit 3); bulk-appends a source out-event queue into
-        // mGuiOutEvents via VariableEventQueue<18432,16>::Append<18432,16>. Returns the result.
-        int AddGuiOutEvents(const GuiEventQueue& lrSource);
+        // mGuiOutEvents via VariableEventQueue<18432,16>::Append<18432,16>.
+        void AddGuiOutEvents(const GuiEventQueue* lpSourceQueue);
         // X360 0x8285AD70: write-lock (bit 3); bulk-appends a source view-event queue into
-        // mViewOutEvents via VariableEventQueue<65536,16>::Append<65536,16>. Returns the result.
-        int AddViewOutEvents(const GuiViewEventQueue& lrSource);
+        // mViewOutEvents via VariableEventQueue<65536,16>::Append<65536,16>.
+        void AddViewOutEvents(const GuiViewEventQueue* lpSourceQueue);
         // X360 0x8285DB70: write-lock (bit 3); bulk-appends an 18432-byte source queue into
-        // mLoadNotifications via VariableEventQueue<4096,16>::Append<18432,16>. Returns the result.
-        int AddLoadNotifications(const GuiEventQueue& lrSource);
+        // mLoadNotifications via VariableEventQueue<4096,16>::Append<18432,16>.
+        void AddLoadNotifications(const GuiEventQueue* lpSourceQueue);
 
         // Byte-offset pins.
         static void _AssertLayout();

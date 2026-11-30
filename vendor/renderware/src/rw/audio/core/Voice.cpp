@@ -26,7 +26,6 @@
 #include "rw/audio/core/plugins/LowPassButterworth.h"
 #include "rw/audio/core/plugins/Pan2D.h"
 #include "rw/audio/core/plugins/Pan2D1.h"
-#include "rw/audio/core/plugins/Pause.h"
 #include "rw/audio/core/plugins/ReverbModel1.h"
 
 #include <cstddef> // offsetof, size_t
@@ -98,9 +97,6 @@ static bool ReleaseComposedStage(PlugIn *apStage, const PlugInDescRunTime *apDes
         return true;
     case 0x506E3231u: // 'Pn21'
         Pan2D1::ScalarDeletingDestructor(reinterpret_cast<Pan2D1*>(apStage), 0);
-        return true;
-    case 0x50617530u: // 'Pau0'
-        Pause::ScalarDeletingDestructor(reinterpret_cast<Pause*>(apStage), 0);
         return true;
 
     // The six Iir2 shapes have no owned teardown state.  Their ARTIST deleting

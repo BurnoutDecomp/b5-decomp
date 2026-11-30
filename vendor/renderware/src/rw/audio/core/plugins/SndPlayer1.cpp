@@ -1179,7 +1179,7 @@ char *SndPlayer1::SubmitChunk(SndPlayer1 *self, char *block, u32 index,
     feed.chunkSamplesPlayed = 0;
     feed.pRwCoreStream = external.pRwCoreStream;
 
-    const u8 continueStream = (isNewFeedChunk == 0) ? 1u : 0u;
+    const Decoder::FeedType continueStream = isNewFeedChunk == 0 ? Decoder::FEEDTYPE_CONTINUE : Decoder::FEEDTYPE_NEW;
     u8 decoderHandle;
     if (seekActive == 0)
     {
@@ -1192,7 +1192,7 @@ char *SndPlayer1::SubmitChunk(SndPlayer1 *self, char *block, u32 index,
         decoderHandle = request->pDecoder->Feed(
             payload, static_cast<s32>(numSamples), continueStream,
             request->numSamplesToSkipDecoder, external.pSeekData,
-            static_cast<u8>(external.mSeekDataVersion));
+            external.mSeekDataVersion);
     }
     feed.decoderRequestHandle = decoderHandle;
     external.numSamplesFed = static_cast<s32>(

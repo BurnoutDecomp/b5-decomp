@@ -67,7 +67,7 @@ namespace CgsResource
         virtual EDebugResourceCategory GetDebugResourceCategory() const;
 
         bool     GetCachedCanDefrag() const { return mbCachedCanDefrag; }
-        uint32_t GetCachedId() const;
+        uint32_t GetCachedId() const { return muCachedId; }
 
         // Placement-new override that carves a Type out of a RenderWare resource allocator.
         // X360 0x82666180: builds a five-entry resource descriptor whose first entry is

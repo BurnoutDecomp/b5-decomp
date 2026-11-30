@@ -33,6 +33,8 @@
 #include "GameShared/GameClasses/Containers/CgsHashTable.h"      // CgsContainers::HashTable
 #include "GameShared/GameClasses/Gui/CgsEventInterpreterModule.h" // CgsGui::EventInterpreterModule::sMapEntry
 
+#define CGS_ARTIST_HASH_TABLE_HEADER "..\\..\\..\\GameShared\\GameClasses\\Containers/CgsHashTable.h"
+
 namespace CgsContainers
 {
     // Explicit member specializations for the GUI event-override map. Declared before the explicit
@@ -61,10 +63,11 @@ namespace CgsContainers
     void HashTable<int, CgsGui::EventInterpreterModule::sMapEntry, 7u>::Insert(
         HashTable<int, CgsGui::EventInterpreterModule::sMapEntry, 7u>::Element* lpElement)
     {
-        CGS_ASSERT(mbInitialised, "HashTable accessed when uninitialised");
+        CGS_ASSERT_AT(mbInitialised, "HashTable accessed when uninitialised", CGS_ARTIST_HASH_TABLE_HEADER, 229);
 
         const int liKey = lpElement->GetKey();
-        Bin& lrBin = maBins[liKey % 7];
+        // ARTIST uses unsigned reciprocal multiplication for the bin index.
+        Bin& lrBin = maBins[static_cast<u32>(liKey) % 7u];
 
         Node* lpHead = static_cast<Node*>(lrBin.InternalGetHead());
         if (!lpHead)
@@ -87,7 +90,7 @@ namespace CgsContainers
             {
                 break;
             }
-            CGS_ASSERT(liNodeKey != liKey, "2 elements with the same key inserted");
+            CGS_ASSERT_AT(liNodeKey != liKey, "2 elements with the same key inserted", CGS_ARTIST_HASH_TABLE_HEADER, 258);
             lpHead = static_cast<Node*>(lpHead->GetNextNode());
         }
         if (lpHead)
@@ -108,17 +111,18 @@ namespace CgsContainers
     template<>
     void HashTable<int, CgsGui::EventInterpreterModule::sMapEntry, 7u>::Remove(int lKey)
     {
-        CGS_ASSERT(mbInitialised, "HashTable accessed when uninitialised");
+        CGS_ASSERT_AT(mbInitialised, "HashTable accessed when uninitialised", CGS_ARTIST_HASH_TABLE_HEADER, 334);
 
-        Bin* lpBin = 0;
+        Bin* lpBin;
         Node* lpNode = GetInternal(lKey, &lpBin);
-        if (lpNode)
+        if (!lpNode)
         {
-            lpBin->InternalRemoveNode(lpNode);
+            CGS_FAIL_AT("Node not found", CGS_ARTIST_HASH_TABLE_HEADER, 340);
+            return;
         }
-        else
-        {
-            CGS_FAIL("Node not found");
-        }
+
+        lpBin->InternalRemoveNode(lpNode);
     }
 }
+
+#undef CGS_ARTIST_HASH_TABLE_HEADER

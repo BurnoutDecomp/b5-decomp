@@ -8,6 +8,7 @@
 #include "GameShared/GameClasses/Module/CgsEventQueue.h"    // CgsModule::EventQueue<T,N> source for the typed Append<EventT,SRCN>
 
 #include <cstring>   // memcpy / memset / strlen
+#include <new>       // placement construction of the record header
 
 // Variable-size event queue. Unlike the fixed-stride EventQueue<T, N>
 // (CgsEventQueue.h), each event here is a variable-length byte record packed into
@@ -549,18 +550,11 @@ namespace CgsModule
     template <s32 SRCBUF, s32 SRCALIGN>
     bool VariableEventQueue<BUFSIZE, ALIGN>::AppendSafe(const VariableEventQueue<SRCBUF, SRCALIGN>& lrSource)
     {
-        if (!mbIsConstructed)
-        {
-            char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStrStream << "Not Constructed\n";
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), CGS_ASSERT_LOCATION(detail::KAC_VEQ_FILE, 805));
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_STREAM_AT(mbIsConstructed,
+            "Not Constructed\n", detail::KAC_VEQ_FILE, 805);
 
-        const Event* lpEvent = 0;
-        s32 liSize = 0;
+        const Event* lpEvent;
+        s32 liSize;
         s32 liType = lrSource.GetFirstEvent(&lpEvent, &liSize);
         while (lpEvent != 0)
         {
@@ -755,20 +749,13 @@ namespace CgsModule
     template <s32 BUFSIZE, s32 ALIGN>
     void* VariableEventQueue<BUFSIZE, ALIGN>::AllocateEventSafe(s32 liType, s32 liSize)
     {
-        if (!mbIsConstructed)
-        {
-            char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStrStream << "Not Constructed\n";
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), CGS_ASSERT_LOCATION(detail::KAC_VEQ_FILE, 559));
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_STREAM_AT(mbIsConstructed,
+            "Not Constructed\n", detail::KAC_VEQ_FILE, 600);
         s32 liTotalEventSize = liSize + (s32)sizeof(CBufferEntry);
         s32 liPaddingBytes = GetEventPaddingSize(liTotalEventSize);
-        if ((miBufferWritePos + liTotalEventSize + liPaddingBytes) <= BUFSIZE)
+        if ((miBufferWritePos + liPaddingBytes + liTotalEventSize) <= BUFSIZE)
         {
-            CBufferEntry* lpEntry = reinterpret_cast<CBufferEntry*>(&macData[miBufferWritePos]);
+            CBufferEntry* lpEntry = new (&macData[miBufferWritePos]) CBufferEntry;
             lpEntry->miID   = liType;
             lpEntry->miSize = liSize;
             miBufferWritePos += (s32)sizeof(CBufferEntry);

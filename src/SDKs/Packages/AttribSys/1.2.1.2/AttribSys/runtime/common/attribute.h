@@ -89,7 +89,7 @@ namespace Attrib
         // attribute database by its mTypeIndex (clamped to 0 when out of range, then read
         // through the bounds-checked by-index type vector). Body: attribute.cpp (landed
         // 2026-09-03); Collection::Clear's inherited-attribute teardown is its live caller.
-        const TypeDesc* GetTypeDesc() const;
+        const TypeDesc& GetTypeDesc() const;
     };
 
     // Cursor onto one attribute of a live instance. 16 bytes: instance, collection, node,

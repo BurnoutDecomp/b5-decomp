@@ -273,25 +273,22 @@ namespace postfx
         m_opaqueBlendState = renderengine::BlendState::Initialize(lResource, lParams);
     }
 
-    // X360 0x823F8E78. 16-tap (4x4) box blur with bilinear sampling: for each of the 4x4 sample
-    // positions emit (offsetX, offsetY, 0.25, 1.0). offsetX/offsetY step by 2 (bilinear pairs).
+    // ARTIST 0x823F8E78 packs four bilinearly sampled float4 rows.
     void PfxHelper::InitWeights_Blur16WithBilinear(f32* lpBlurWeights, s32 liWidth, s32 liHeight)
     {
-        const f32 lfInvWidth  = 1.0f / static_cast<f32>(liWidth);
+        s32 liIndex = 0;
+        const f32 lfInvWidth = 1.0f / static_cast<f32>(liWidth);
         const f32 lfInvHeight = 1.0f / static_cast<f32>(liHeight);
-
-        f32* lpOut = lpBlurWeights;
         for (s32 liY = 0; liY < 4; liY += 2)
         {
             const f32 lfOffsetY = static_cast<f32>(liY - 1) * lfInvHeight;
             for (s32 liX = 0; liX < 4; liX += 2)
             {
                 const f32 lfOffsetX = static_cast<f32>(liX - 1) * lfInvWidth;
-                lpOut[0] = lfOffsetX;
-                lpOut[1] = lfOffsetY;
-                lpOut[2] = 0.25f;
-                lpOut[3] = 1.0f;
-                lpOut += 4;
+                lpBlurWeights[liIndex++] = lfOffsetX;
+                lpBlurWeights[liIndex++] = lfOffsetY;
+                lpBlurWeights[liIndex++] = 0.25f;
+                lpBlurWeights[liIndex++] = 1.0f;
             }
         }
     }

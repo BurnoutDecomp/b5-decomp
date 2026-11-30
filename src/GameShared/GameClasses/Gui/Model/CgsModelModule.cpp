@@ -275,14 +275,15 @@ namespace CgsGui
     }
 
     // ARTIST8285B148. GUI and View are independent channels; use their actual
-    // reference-taking append APIs, with no pointer reinterpretation.
+    // pointer-taking append APIs.
     void ModelModule::BridgeOutEventInterpreter(ModelIO::OutputBuffer* lpOutput,
         const EventInterpreterModuleIO::OutputBuffer* lpInterpreterOutput)
     {
-        CGS_ASSERT(lpOutput != 0,
-            "Invalid pointer to the output buffer in ModelModule::BridgeOutEventInterpreter");
-        lpOutput->AddGuiOutEvents(*lpInterpreterOutput->GetOutEventQueue());
-        lpOutput->AddViewOutEvents(*lpInterpreterOutput->GetViewEventQueue());
+        CGS_ASSERT_STREAM_AT(lpOutput != 0,
+            "Invalid pointer to the output buffer in ModelModule::BridgeOutEventInterpreter",
+            CGS_ARTIST_CGSMODELMODULE_FILE, 471);
+        lpOutput->AddGuiOutEvents(lpInterpreterOutput->GetOutEventQueue());
+        lpOutput->AddViewOutEvents(lpInterpreterOutput->GetViewEventQueue());
     }
 
     // ARTIST8285E120: resource requests are conditional; notifications always append.
@@ -294,7 +295,7 @@ namespace CgsGui
             "lpResourceOutputBuffer->GetResourceRequestQueue() != NULL", CGS_ARTIST_CGSMODELMODULE_FILE, 493);
         if (lpResourceOutput->GetResourceRequestQueue()->GetLength() > 0)
             lpOutput->SetGuiResourceRequestQueue(lpResourceOutput->GetResourceRequestQueue());
-        lpOutput->AddLoadNotifications(*lpResourceOutput->GetLoadNotifications());
+        lpOutput->AddLoadNotifications(lpResourceOutput->GetLoadNotifications());
     }
 }
 

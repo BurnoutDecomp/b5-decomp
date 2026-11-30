@@ -133,6 +133,16 @@ class Decoder
 {
 public:
     friend class DecoderRegistry;
+
+    typedef u8 RequestHandle;
+
+    enum FeedType
+    {
+        FEEDTYPE_NEW,
+        FEEDTYPE_CONTINUE
+    };
+
+protected:
     // --- virtuals, in X360 vtable-slot order ---------------------------------------
     // The X360 Decoder vtable (off_8214B1CC, .rdata) is two slots:
     //   [0] @+0x00 -> 0x82AD5078, the image's shared empty thunk (a lone `blr`): the
@@ -145,8 +155,13 @@ public:
     // console slot order. The base body is genuinely empty in the binary (bare `blr`),
     // and void -- it neither computes nor returns anything; EaXmaDec overrides it with
     // its Service tail-call.
-    virtual void FeedEvent() {}
+    virtual void FeedEvent(RequestHandle) {}
 
+    // @0x82B92050 -- return the request at the read cursor (advancing it), or null when
+    // that slot is empty.
+    DecoderRequest *GetCurrentRequestDesc();
+
+public:
     virtual ~Decoder();
 
     // @0x82691528 -- run the teardown callback, free the owned block, free `this`.
@@ -155,14 +170,6 @@ public:
     // @0x82B67A50 -- decode up to `iNumSamples` samples into `pOutput`; returns the
     // number actually produced.
     s32 Decode(DecoderBuffer *pOutput, s32 iNumSamples);
-
-    // @0x82B679D8 -- advance the decode cursor by `iCount`, rolling to the next request
-    // slot when the current one is exhausted.
-    void AdvanceDecodeState(s32 iCount);
-
-    // @0x82B92050 -- return the request at the read cursor (advancing it), or null when
-    // that slot is empty.
-    DecoderRequest *GetCurrentRequestDesc();
 
     // Inline in the ARTIST FeedCleanup callers and the X360 audio PDB.
     // The out-of-line copy at 0x826914D0 is used by CgsStreamMod::Process.
@@ -193,8 +200,8 @@ public:
     // call sites in the two SndPlayer1 families' SubmitChunk.)
     // ⚠️ The fifth argument was `u32 uReserved04`. It is the seek-table base pointer (r8),
     // so on x64 that declaration truncated it. See mpSeekData above.
-    u8 Feed(const void *pData, s32 iNumSamples, u8 ucContinue, s32 iStartSample,
-            const u8 *apSeekData, u8 ucFlag11);
+    RequestHandle Feed(const void *data, s32 numSamples, FeedType feedType, s32 startSample,
+                       const u8 *seekData, s32 seekVersion);
 
     u32 GetInstanceSize() const { return muInstanceSize; }
 
@@ -244,6 +251,24 @@ protected:
     u8    mucRequestDecodeIndex;    // +0x31
     u8    mucRequestCount;          // +0x32
     u8    mucUsesSourceBuffer;      // +0x33
+
+private:
+    // @0x82B679D8 -- advance the decode cursor, rolling to the next completed slot.
+    void AdvanceDecodeState(s32 count);
+
+    DecoderRequest *RequestAt(u32 index)
+    {
+        return &RequestQueue()[index];
+    }
+
+    DecoderRequest *AdvanceSlot(RequestHandle *slot)
+    {
+        ++*slot;
+        if (*slot >= mucRequestCount)
+            *slot = 0;
+        return RequestAt(*slot);
+    }
+
 };
 
 } // namespace core

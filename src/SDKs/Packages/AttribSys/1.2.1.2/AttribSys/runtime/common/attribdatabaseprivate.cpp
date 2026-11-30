@@ -58,8 +58,8 @@ namespace Attrib
     template void DatabasePrivate::QueueForDelete<Collection>(const Collection*, CollectionList&);
     template void DatabasePrivate::QueueForDelete<Class>(const Class*, ClassList&);
 
-    // The typed bags clear their own nodes. The remaining registry teardown
-    // at ARTIST 0x8280C948 still needs its class, vector and type-table owners.
+    // The typed bags and the compiled-type vector release their own storage.
+    // The class and type-table teardown at ARTIST 0x8280C948 remains separate.
     DatabasePrivate::~DatabasePrivate()
     {
     }

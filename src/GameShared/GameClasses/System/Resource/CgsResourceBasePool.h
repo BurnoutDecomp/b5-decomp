@@ -46,6 +46,9 @@ namespace CgsResource
     CGS_STATIC_ASSERT(offsetof(Entry, mauHeapIndices) == 0x48, "ARTIST entry heap nodes");
     CGS_STATIC_ASSERT(offsetof(Entry, mpDebugInfo) == 0x50, "ARTIST entry debug info");
 
+    // CgsResourceBasePool.h:112.
+    CgsDev::StrStreamBase& operator<<(CgsDev::StrStreamBase& lrStream, const Entry& lrEntry);
+
     // CgsResourceBasePool.h:90 - data-less base of Pool / ScratchPool.
     struct BasePool
     {

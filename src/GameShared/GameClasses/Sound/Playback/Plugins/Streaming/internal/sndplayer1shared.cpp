@@ -805,7 +805,7 @@ u8* SndPlayer1_CgsStreamMod::SubmitChunk(
     feed.requestIndex = static_cast<u8>(auRequestIndex);
     feed.decoderRequestHandle = GetRequestInternal(auRequestIndex)->pDecoder->Feed(
         apChunk + 8, static_cast<s32>(samples),
-        static_cast<u8>(!abResetDecoder), 0,
+        abResetDecoder ? Decoder::FEEDTYPE_NEW : Decoder::FEEDTYPE_CONTINUE, 0,
         static_cast<const u8*>(0), 0);
     external.numSamplesFed += static_cast<s32>(samples);
     return apChunk + nextOffset;

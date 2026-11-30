@@ -105,9 +105,4 @@ namespace CgsResource
         if (!mbCachedCanDefrag && (CgsDev::Message::gxMessageFilterFlags & CgsDev::Message::KX_FILTER_GLOBAL))
             *CgsDev::Log::gpDebugPrint << "Type found that can't defrag\n";
     }
-
-    uint32_t Type::GetCachedId() const
-    {
-        return muCachedId;
-    }
 }

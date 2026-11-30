@@ -268,7 +268,7 @@ void Attrib::Collection::Clean()
         if (lpContainer != this)
             continue;
         CGS_ASSERT((lpNode->muFlags & 0x80u) != 0, "Invalid node found at valid index.");
-        ITypeHandler* lpHandler = lpNode->GetTypeDesc()->mHandler;
+        ITypeHandler* lpHandler = lpNode->GetTypeDesc().mHandler;
         if (lpHandler != NULL)
         {
             void* lpData = lpNode->GetPointer(mpData, this);
@@ -399,8 +399,8 @@ void Attrib::Collection::Clear()
         u32 luTypeIndex = lpBucket->mTypeIndex;
         if (luTypeIndex >= luNumTypes)
             luTypeIndex = 0;
-        const TypeDesc** lppBegin = lpPrivates->mCompiledTypes.mpBegin;
-        const TypeDesc** lppEnd   = lpPrivates->mCompiledTypes.mpEnd;
+        const TypeDesc** lppBegin = lpPrivates->mCompiledTypes.begin();
+        const TypeDesc** lppEnd   = lpPrivates->mCompiledTypes.end();
         CGS_ASSERT(luTypeIndex < static_cast<u32>(lppEnd - lppBegin),
                    "!\"vector::operator[] -- out of range\"");
         const TypeDesc* lpTypeDesc = lppBegin[luTypeIndex];
@@ -468,7 +468,7 @@ void Attrib::Collection::Clear()
             {
                 const bool lbIsArray         = (lu8Flags & 0x2u) != 0;
                 const bool lbRequiresRelease = (lu8Flags & 0x1u) != 0;
-                const TypeDesc* lpTypeDesc = lpNode->GetTypeDesc();
+                const TypeDesc* lpTypeDesc = &lpNode->GetTypeDesc();
                 FreeNodeData(lbIsArray, lpData, lbRequiresRelease, *lpTypeDesc);
                 ++luCleared;
             }
@@ -645,9 +645,9 @@ Attrib::Collection::Collection(const CollectionLoadData& lrLoad, Vault* lpSource
         u32 luTypeIndex = lpNode->mTypeIndex;
         if (luTypeIndex >= lpDb->mNumCompiledTypes)
             luTypeIndex = 0;
-        CGS_ASSERT(luTypeIndex < lpDb->mCompiledTypes.Size(),
+        CGS_ASSERT(luTypeIndex < lpDb->mCompiledTypes.size(),
                    "vector::operator[] -- out of range");
-        const TypeDesc* lpDesc = lpDb->mCompiledTypes.mpBegin[luTypeIndex];
+        const TypeDesc* lpDesc = lpDb->mCompiledTypes.data()[luTypeIndex];
 
         // The Array header address, by the node's storage class.
         Array* lpArray;

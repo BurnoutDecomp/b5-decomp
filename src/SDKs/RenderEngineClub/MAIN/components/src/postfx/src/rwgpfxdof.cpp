@@ -1,6 +1,9 @@
 #include "types.hpp"
 
+#include <cmath>
 #include <cstring>   // memset
+
+#include "SDKs/EATech/include/rw/math/vpu/scalar.h"
 
 #include "SDKs/RenderEngineClub/MAIN/components/src/postfx/src/rwgpfxdof.h"      // DepthOfField
 #include "SDKs/RenderEngineClub/MAIN/components/src/postfx/src/rwgpfxhelper.h"   // PfxHelper + gpPfxHelper
@@ -111,27 +114,36 @@ namespace postfx
     // X360 0x823F8AE0.
     void DepthOfField::SetState(const State& lState)
     {
+        const f32 lfMinimum = KF_ZERO;
+        const f32 lfMaximum = KF_ONE;
+
         // Standard depth-linearisation constants from the camera projection near/far planes.
         const f32 lfZProjScale  = lState.m_projFarPlane / (lState.m_projFarPlane - lState.m_projNearPlane);
         const f32 lfWProjOffset = -(lState.m_projNearPlane * lfZProjScale);
 
-        // Resolve each focal-plane depth into a [0,1] blend factor. A zero plane is the explicit
-        // divide-by-zero guard the asm's leading fcmpu encodes (-> 0).
-        for (s32 liPlane = 0; liPlane < 4; ++liPlane)
-        {
-            const f32 lfPlane = lState.m_focalPlanes[liPlane];
-            if (lfPlane == KF_ZERO)
-            {
-                m_state.m_focalPlanes[liPlane] = KF_ZERO;
-            }
-            else
-            {
-                f32 lfBlend = (lfPlane * lfZProjScale + lfWProjOffset) / lfPlane;
-                lfBlend = lfBlend < KF_ZERO ? KF_ZERO : lfBlend;   // fsel low clamp
-                lfBlend = lfBlend > KF_ONE  ? KF_ONE  : lfBlend;   // fsel high clamp
-                m_state.m_focalPlanes[liPlane] = lfBlend;
-            }
-        }
+        if (lState.m_focalPlanes[0] != lfMinimum)
+            m_state.m_focalPlanes[0] = rw::math::vpu::Clamp(
+                (lState.m_focalPlanes[0] * lfZProjScale + lfWProjOffset) / lState.m_focalPlanes[0], lfMinimum, lfMaximum);
+        else
+            m_state.m_focalPlanes[0] = lfMinimum;
+
+        if (lState.m_focalPlanes[1] != lfMinimum)
+            m_state.m_focalPlanes[1] = rw::math::vpu::Clamp(
+                (lState.m_focalPlanes[1] * lfZProjScale + lfWProjOffset) / lState.m_focalPlanes[1], lfMinimum, lfMaximum);
+        else
+            m_state.m_focalPlanes[1] = lfMinimum;
+
+        if (lState.m_focalPlanes[2] != lfMinimum)
+            m_state.m_focalPlanes[2] = rw::math::vpu::Clamp(
+                (lState.m_focalPlanes[2] * lfZProjScale + lfWProjOffset) / lState.m_focalPlanes[2], lfMinimum, lfMaximum);
+        else
+            m_state.m_focalPlanes[2] = lfMinimum;
+
+        if (lState.m_focalPlanes[3] != lfMinimum)
+            m_state.m_focalPlanes[3] = rw::math::vpu::Clamp(
+                (lState.m_focalPlanes[3] * lfZProjScale + lfWProjOffset) / lState.m_focalPlanes[3], lfMinimum, lfMaximum);
+        else
+            m_state.m_focalPlanes[3] = lfMinimum;
 
         // The projection / dof / blur parameters carry through unchanged.
         m_state.m_projNearPlane = lState.m_projNearPlane;

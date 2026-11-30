@@ -599,14 +599,15 @@ void EventInterpreterModule::ProcessOutEvents(OutputBuffer* lpOutput, bool lbIsP
 void EventInterpreterModule::PriorityObjectEventObserver::RegisterForEvent(
     s32 liEventType, const s32* lpaEventTypeOverrides, u32& lruOverrideCount)
 {
-    CGS_ASSERT((liEventType > E_GUI_INVALID) && (liEventType <= KI_MAX_EVENTS_PER_OBSERVER),
-               "Cannot register for invalid events");
+    CGS_ASSERT_STREAM_AT((liEventType > E_GUI_INVALID) &&
+                         (liEventType <= KI_MAX_EVENTS_PER_OBSERVER),
+                         "Cannot register for invalid events", CGS_ARTIST_CGSEVENT_INTERPRETER_H, 419);
     mEventListBitArray.SetBit(static_cast<u32>(liEventType));
 
     const sMapEntry lMapEntry(lpaEventTypeOverrides, lruOverrideCount);
 
-    CGS_ASSERT(muHashElementPoolCount < KU_MAX_HASH_ELEMENTS,
-               "muHashElementPoolCount < KU_MAX_HASH_ELEMENTS");
+    CGS_ASSERT_AT(muHashElementPoolCount < KU_MAX_HASH_ELEMENTS,
+                  "muHashElementPoolCount < KU_MAX_HASH_ELEMENTS", CGS_ARTIST_CGSEVENT_INTERPRETER_H, 424);
     maHashElementPool[muHashElementPoolCount].Set(liEventType, lMapEntry);
     mEventOverrideHashTable.Insert(&maHashElementPool[muHashElementPoolCount]);
     ++muHashElementPoolCount;
@@ -619,11 +620,12 @@ void EventInterpreterModule::PriorityObjectEventObserver::RegisterForEvent(
 // ---------------------------------------------------------------------------------------
 void EventInterpreterModule::PriorityObjectEventObserver::UnRegisterForEvent(s32 liEventType)
 {
-    CGS_ASSERT((liEventType > E_GUI_INVALID) && (liEventType <= KI_MAX_EVENTS_PER_OBSERVER),
-               "Cannot register for invalid events");
+    CGS_ASSERT_STREAM_AT((liEventType > E_GUI_INVALID) &&
+                         (liEventType <= KI_MAX_EVENTS_PER_OBSERVER),
+                         "Cannot register for invalid events", CGS_ARTIST_CGSEVENT_INTERPRETER_H, 444);
     mEventListBitArray.UnSetBit(static_cast<u32>(liEventType));
 
-    CGS_ASSERT(muHashElementPoolCount > 0, "muHashElementPoolCount > 0");
+    CGS_ASSERT_AT(muHashElementPoolCount > 0, "muHashElementPoolCount > 0", CGS_ARTIST_CGSEVENT_INTERPRETER_H, 447);
     mEventOverrideHashTable.Remove(liEventType);
     --muHashElementPoolCount;
 }

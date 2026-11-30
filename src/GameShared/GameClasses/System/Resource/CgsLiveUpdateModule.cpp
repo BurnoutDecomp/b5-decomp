@@ -78,20 +78,20 @@ namespace CgsResource
     // ---- Release @ 0x828E6680 --------------------------------------------------
     bool LiveUpdateModule::Release()
     {
-        // The release stage must be either fresh (0) or already-released (1).
-        if (meReleaseStage == 0)
+        switch (static_cast<u32>(meReleaseStage))
         {
-            mReceiverQueue.Clear();
-        }
-        else if (meReleaseStage != 1)
-        {
+        default:
             CGS_FAIL_AT("Invalid stage\n", CGS_ARTIST_CGSLIVEUPDATEMODULE_FILE, 140);
             return false;
+        case 0:
+            meReleaseStage = 0;
+            mReceiverQueue.Clear();
+            // Fall through.
+        case 1:
+            miField273 = 0;
+            meReleaseStage = 1;
+            return true;
         }
-
-        miField273     = 0;
-        meReleaseStage = 1;
-        return true;
     }
 
     // ---- GameTalkMsgHandler @ 0x828DAF60 ---------------------------------------
