@@ -24,6 +24,7 @@
 //     +0x5981C mpVolumeLineQuery   (word 91655)
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerTypes.h"  // CgsSceneManager::LineTestIntersection
 // The module's IO vocabulary -- the four In*/Out* records the Compute* entry points take.
@@ -134,8 +135,12 @@ namespace CgsSceneManager
     operator++(FineIntersectionTestModule::EFineIntersectionTestPrepareStage& leStage, int)
     {
         const FineIntersectionTestModule::EFineIntersectionTestPrepareStage leOld = leStage;
-        leStage = static_cast<FineIntersectionTestModule::EFineIntersectionTestPrepareStage>(
-            static_cast<int>(leStage) + 1);
+        const s32 liNextStage = static_cast<s32>(leOld) + 1;
+        leStage = static_cast<FineIntersectionTestModule::EFineIntersectionTestPrepareStage>(liNextStage);
+        CGS_ASSERT_AT(liNextStage <= FineIntersectionTestModule::E_FINE_INTERSECTION_PREPARE_DONE,
+                      "leEnumIndex <= FineIntersectionTestModule::E_FINE_INTERSECTION_PREPARE_DONE",
+                      "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\"
+                      "FineIntersectionTestModule/CgsFineIntersectionTestModule.h", 137);
         return leOld;
     }
 
@@ -143,8 +148,12 @@ namespace CgsSceneManager
     operator++(FineIntersectionTestModule::EFineIntersectionTestReleaseStage& leStage, int)
     {
         const FineIntersectionTestModule::EFineIntersectionTestReleaseStage leOld = leStage;
-        leStage = static_cast<FineIntersectionTestModule::EFineIntersectionTestReleaseStage>(
-            static_cast<int>(leStage) + 1);
+        const s32 liNextStage = static_cast<s32>(leOld) + 1;
+        leStage = static_cast<FineIntersectionTestModule::EFineIntersectionTestReleaseStage>(liNextStage);
+        CGS_ASSERT_AT(liNextStage <= FineIntersectionTestModule::E_FINE_INTERSECTION_RELEASE_DONE,
+                      "leEnumIndex <= FineIntersectionTestModule::E_FINE_INTERSECTION_RELEASE_DONE",
+                      "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\"
+                      "FineIntersectionTestModule/CgsFineIntersectionTestModule.h", 138);
         return leOld;
     }
 }

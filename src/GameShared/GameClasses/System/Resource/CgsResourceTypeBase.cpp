@@ -1,6 +1,8 @@
 #include "GameShared/GameClasses/System/Resource/CgsResourceType.h"
 #include "rw/rwcore_structs.h"   // rw::Resource, rw::BaseResourceDescriptors<5> (= ResourceDescriptor)
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
 #include "GameShared/GameClasses/Development/MessageSystem/CgsMessage.h"
 
@@ -36,6 +38,8 @@ namespace CgsResource
 
     void Type::FixDown(void* /*lpResource*/, const rw::Resource& /*lrResource*/) const
     {
+        CGS_FAIL_STREAM_AT("This function has been made temporarilly none-pure so we can start writing defragging, but should never get called. You need to write it!\n",
+                           "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\resource\\CgsResourceType.cpp", 216);
     }
 
     void Type::FixUp(void* /*lpResource*/, const rw::Resource& /*lrResource*/) const
@@ -51,9 +55,7 @@ namespace CgsResource
     void Type::ReBase(void* lpResource, rw::Resource& lrSource, rw::Resource& lrDest,
                       ResourceDescriptor& /*lrSize*/, s32 liMemType) const
     {
-        rw::Resource lOffset;
-        for (u32 lu = 0; lu < rw::KU_RESOURCE_LANE_COUNT; ++lu)
-            lOffset.m_baseResources[lu] = 0;
+        rw::Resource lOffset(static_cast<void*>(0));
         const u32 luDelta = reinterpret_cast<u32>(lrDest.m_baseResources[liMemType])
                           - reinterpret_cast<u32>(lrSource.m_baseResources[liMemType]);
         lOffset.m_baseResources[liMemType] = reinterpret_cast<void*>(luDelta);

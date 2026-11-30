@@ -255,10 +255,10 @@ void Attrib::Collection::Clean()
     ClassPrivate* lpClassPrivate = static_cast<ClassPrivate*>(mpClass->GetPrivates());
 
     bool lbInLayoutTable = false;
-    u64 luKey = ScanForValidKey(*this, 0xFFFFFFFFu);
+    u64 luKey = ScanForValidKey<HashMap>(*this, 0xFFFFFFFFu);
     if (luKey == 0)
     {
-        luKey = ScanForValidKey(lpClassPrivate->mLayoutTable, 0xFFFFFFFFu);
+        luKey = ScanForValidKey<HashMap>(lpClassPrivate->mLayoutTable, 0xFFFFFFFFu);
         lbInLayoutTable = true;
     }
     for (; luKey != 0; luKey = NextKey(luKey, lbInLayoutTable))
@@ -489,26 +489,6 @@ void Attrib::Collection::Clear()
 }
 
 // ============================================================================
-// Attrib::ScanForValidKey<Attrib::HashMap> @ 0x82803CC0
-// ============================================================================
-// The key cursor every collection walk is built on: advance past luIndex, skip
-// free buckets, and hand back the key of the first occupied one (tail-calling
-// HashMap::GetKeyAtIndex); 0 when the table has no live bucket left. Callers
-// start a fresh walk with luIndex == 0xFFFFFFFF, which the leading increment
-// wraps to bucket 0 (the X360 `addi r4,r4,1` on the raw uint).
-u64 Attrib::ScanForValidKey(const HashMap& lrMap, unsigned int luIndex)
-{
-    const unsigned int luCapacity = lrMap.muCapacity;
-    ++luIndex;
-    while (luIndex < luCapacity && !lrMap.mpBuckets[luIndex].IsOccupied())
-        ++luIndex;
-
-    if (luIndex < luCapacity && lrMap.mpBuckets[luIndex].IsOccupied())
-        return lrMap.GetKeyAtIndex(luIndex);
-    return 0;
-}
-
-// ============================================================================
 // Attrib::Collection::NextKey @ 0x828050D0
 // ============================================================================
 // Step the two-phase attribute walk. While lrbInLayoutTable is false the cursor
@@ -519,12 +499,13 @@ u64 Attrib::ScanForValidKey(const HashMap& lrMap, unsigned int luIndex)
 // table; 0 ends the walk.
 u64 Attrib::Collection::NextKey(u64 luKey, bool& lrbInLayoutTable) const
 {
+    u64 luNext = 0;
     if (!lrbInLayoutTable)
     {
         const unsigned int luIndex = FindIndex(luKey);
-        if (luIndex < muCapacity && mpBuckets[luIndex].IsOccupied())
+        if (ValidIndex(luIndex))
         {
-            const u64 luNext = ScanForValidKey(*this, luIndex);
+            luNext = ScanForValidKey<HashMap>(*this, luIndex);
             if (luNext != 0)
                 return luNext;
         }
@@ -533,16 +514,16 @@ u64 Attrib::Collection::NextKey(u64 luKey, bool& lrbInLayoutTable) const
         lrbInLayoutTable = true;
         const ClassPrivate* lpClassPrivate =
             mpClass->GetPrivates();
-        return ScanForValidKey(lpClassPrivate->mLayoutTable, 0xFFFFFFFFu);
+        return ScanForValidKey<HashMap>(lpClassPrivate->mLayoutTable, 0xFFFFFFFFu);
     }
 
     const ClassPrivate* lpClassPrivate =
         mpClass->GetPrivates();
     const HashMap& lrLayout = lpClassPrivate->mLayoutTable;
     const unsigned int luIndex = lrLayout.FindIndex(luKey);
-    if (luIndex < lrLayout.muCapacity && lrLayout.mpBuckets[luIndex].IsOccupied())
-        return ScanForValidKey(lrLayout, luIndex);
-    return 0;
+    if (lrLayout.ValidIndex(luIndex))
+        luNext = ScanForValidKey<HashMap>(lrLayout, luIndex);
+    return luNext;
 }
 
 // ============================================================================
@@ -639,14 +620,14 @@ Attrib::Collection::Collection(const CollectionLoadData& lrLoad, Vault* lpSource
     // owns, write the schema type index into the Array header's packed type word
     // (preserving its top bit).
     bool lbInLayoutTable;
-    u64  luKey = ScanForValidKey(*this, 0xFFFFFFFFu);
+    u64  luKey = ScanForValidKey<HashMap>(*this, 0xFFFFFFFFu);
     if (luKey != 0)
     {
         lbInLayoutTable = false;
     }
     else
     {
-        luKey = ScanForValidKey(lpClassPrivate->mLayoutTable, 0xFFFFFFFFu);
+        luKey = ScanForValidKey<HashMap>(lpClassPrivate->mLayoutTable, 0xFFFFFFFFu);
         lbInLayoutTable = true;
     }
 

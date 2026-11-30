@@ -6,12 +6,11 @@
 
 namespace CgsAttribSys
 {
-// Reset the allocator (the X360 inlines these stores into VaultArray::Construct
-// @0x8280AA60 -- no standalone symbol): every slot bit clear, no backing memory.
+// ARTIST 0x8280AA60 constructs and prepares the allocation bitmap.
 void StreamedVaultAllocator::Construct()
 {
-    mUsedStreamedVaults.UnSetAll();
-    mpau8VaultMemory = NULL;
+    mUsedStreamedVaults.Construct();
+    mUsedStreamedVaults.Prepare();
 }
 
 // @ 0x82803C18 -- carve the streamed-vault bin block (24 x 4096 = 98304 bytes) out of the

@@ -17,7 +17,13 @@ namespace CgsSceneManager
     public:
         SceneSweeperDebugComponent() : CgsDev::DebugComponent(SceneConstructorTag()) {}
 
-        void Construct(SceneSweeper* lpSceneSweeper);
+        void Construct(SceneSweeper* lpSceneSweeper)
+        {
+            mpSceneSweeper = lpSceneSweeper;
+            mfDrawDistance = 50.0f;
+            mbRenderDynamicBoxes = false;
+            mbRenderInactiveBoxes = false;
+        }
         void Destruct();
         void RenderWorld(CgsDev::Debug3DImmediateRender* lpDisplay) ;
 

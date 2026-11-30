@@ -27,7 +27,7 @@ namespace CgsMemory
     // address; muPackedOffset is its slot inside the packed staging buffer.
     struct DistributionStreamEntry
     {
-        u8* mpScatteredAddress;  // [0x00] resource address (dest for scatter, src for gather)
+        void* mpScatteredAddress;  // [0x00] resource address (dest for scatter, src for gather)
         u32 muLength;            // [0x04] byte length of the entry
         u32 muPackedOffset;      // [0x08] offset of the entry inside the packed base buffer
         u32 muReserved;          // [0x0C]

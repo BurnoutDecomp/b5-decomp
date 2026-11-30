@@ -5,10 +5,7 @@
 //   SceneSweeper::Prepare()        @ 0x828C2000  (60 insns)
 //   SceneSweeper::Clear()          @ 0x828B57A0  (110 insns)
 //   SceneSweeper::ForceNoPadding() @ 0x828B0578  (71 insns)
-//   SceneSweeper::Construct()      -- no out-of-line X360 symbol; the console carries it
-//                                     inlined in OverlapGenerationModule::Construct
-//                                     @0x828D0460 (de-inlined here per the project's
-//                                     inlining-reversal rule).
+//   SceneSweeper::Construct()      -- inline in OverlapGenerationModule::Construct @0x828D0460
 //
 // 2026-08-18 (wave Q5, cluster B1 keystone). Until today this file held ONE function
 // (ForceNoPadding) and addressed the sweeper through `(u8*)this + 0xDC230` -- a raw
@@ -82,31 +79,6 @@ namespace CgsSceneManager
     s32 SceneSweeper::siUpdate_SortListsPerfMon           = -1;
     s32 SceneSweeper::siUpdate_SweepListsPerfMon          = -1;
     s32 SceneSweeper::siUpdate_BuildCollidingPairsPerfMon = -1;
-
-    // ================================================================================
-    // SceneSweeper::Construct  (DWARF CgsSceneSweeper.h:109)
-    //
-    // No out-of-line X360 symbol. OverlapGenerationModule::Construct @0x828D0460 does the
-    // whole thing on the embedded sweeper (this+560 == the module's mSweeper):
-    //     EventQueue<OverlappingIntervalPair,131072>::Construct(this+584)  ; sweeper +0x18
-    //     *(this+572) = this+560   ; mDebugComponent.mpSceneSweeper       = &sweeper (+0x0C)
-    //     *(this+576) = 50.0f      ; mDebugComponent.mfDrawDistance                  (+0x10)
-    //     *(this+580) = 0          ; mDebugComponent.mbRenderDynamicBoxes            (+0x14)
-    //     *(this+581) = 0          ; mDebugComponent.mbRenderInactiveBoxes           (+0x15)
-    //     CgsDev::DebugComponent::Register(this+560)
-    //     SceneSweeper::Clear(this+560)
-    // The four debug-component stores and the Register() call are NOT reproduced: the
-    // component is the parked opaque slice (header FLAG -- its real type has no compiling
-    // header and its virtuals have no bodies, so touching it here would be an invention
-    // AND a link hole). They are debug-overlay-only side effects; no gameplay path reads
-    // them. Everything else lands.
-    void SceneSweeper::Construct()
-    {
-        mOverlappingPairQueue.Construct();
-        mDebugComponent.Construct(this);
-        mDebugComponent.Register();
-        Clear();
-    }
 
     // ================================================================================
     // SceneSweeper::Prepare  @ 0x828C2000  (CgsSceneSweeper.cpp:113-121)

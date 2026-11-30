@@ -7,16 +7,6 @@
 #define CGS_ARTIST_CGSSCENESWEEPERDEBUGCOMPONENT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\Contactgen/CgsSceneSweeperDebugComponent.cpp"
 namespace CgsSceneManager
 {
-    // Inlined by OverlapGenerationModule::Construct in ARTIST.
-    void SceneSweeperDebugComponent::Construct(SceneSweeper* lpSceneSweeper)
-    {
-        CgsDev::DebugComponent::Construct();
-        mpSceneSweeper = lpSceneSweeper;
-        mfDrawDistance = 50.0f;
-        mbRenderDynamicBoxes = false;
-        mbRenderInactiveBoxes = false;
-    }
-
     void SceneSweeperDebugComponent::Destruct()
     {
         CGS_ASSERT(mpSceneSweeper != 0, "mpSceneSweeper != NULL");

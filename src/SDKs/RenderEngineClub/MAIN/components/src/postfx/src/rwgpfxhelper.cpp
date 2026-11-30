@@ -476,12 +476,7 @@ namespace postfx
         {
             ReleaseObject(lprObject);
 
-            rw::Resource lResource;
-            for (u32 luSlot = 0u; luSlot < rw::KU_RESOURCE_LANE_COUNT; ++luSlot)
-            {
-                lResource.m_baseResources[luSlot] = 0;
-            }
-            lResource.m_baseResources[0] = lprObject;
+            rw::Resource lResource(lprObject);
             m_allocator->DoFree(lResource);
 
             lprObject = 0;

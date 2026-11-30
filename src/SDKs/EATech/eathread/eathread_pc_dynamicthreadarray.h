@@ -16,8 +16,8 @@ struct DynamicThreadArray
     HANDLE           mhDynamicThreadArray[kMaxThreadDynamicArrayCount]; // offset 0, 24 * 4 = 96 bytes on X360
     CRITICAL_SECTION mCriticalSection;                                  // offset 96
 
-    // Declared-only here (defined elsewhere in the X360 build; not in this TU):
-    void Initialize();
+    DynamicThreadArray();
+    ~DynamicThreadArray();
 
     // Reconstructed in this TU:
     void CheckDynamicThreadArray(bool bCloseAll);

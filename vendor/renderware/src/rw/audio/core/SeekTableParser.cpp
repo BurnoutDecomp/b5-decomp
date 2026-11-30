@@ -1,13 +1,3 @@
-// =====================================================================================
-// rw::audio::core::SeekTableParser::ParseChunkSection0 -- the inner 16-byte chunk-section
-// copy step. Reconstructed from BURNOUT_X360_ARTIST.XEX @0x82B6E880; the PowerPC asm is
-// authoritative. No reference source and no DecFIGS DWARF exist for this TU.
-//
-// The asm is 16 paired lbz r11,N(r4) / stb r11,N(r3) for N = 0..0xF, then blr returning
-// r3. It is a flat 16-byte byte-for-byte copy of the source chunk-section block into the
-// destination, returning the destination pointer.
-// =====================================================================================
-
 #include "rw/audio/core/SeekTableParser.h"
 #include "rw/audio/core/PackedTableReader.h"
 
@@ -18,186 +8,204 @@ namespace audio
 namespace core
 {
 
-// ---------------------------------------------------------------------------
-// SeekTableParser::ParseChunkSection0 (copy helper) @ 0x82B6E880
-//
-// The private per-row read step: copy a 16-byte chunk-section record from apSource
-// into apDest byte-for-byte (16 lbz/stb pairs) and return apDest.
-// ---------------------------------------------------------------------------
-ChunkSection0* SeekTableParser::ParseChunkSection0(ChunkSection0* apDest,
-                                                   const ChunkSection0* apSource)
+#if defined(_XBOX) && defined(_MSC_VER)
+// ARTIST and the independent Xbox 360 SDK keep the same compact section walks.
+#pragma optimize("s", on)
+#endif
+bool SeekTableParser::ParseChunkSection0(void *records, s32 targetSample)
 {
-    // 16 byte-for-byte stores (lbz/stb at displacements 0..0xF), return r3 (apDest).
-    for (int li = 0; li < 16; ++li)
-        apDest->mau8Bytes[li] = apSource->mau8Bytes[li];
-    return apDest;
-}
-
-// ---------------------------------------------------------------------------
-// SeekTableParser::ParseChunkSection0 (table walk) @ 0x82B6F328
-//
-// Walk the raw 16-byte chunk-section records at apRecords, resolving the chunk that
-// contains aTargetPos into the state members. Each row is copied out via the copy
-// helper above. Returns false the moment aTargetPos is covered by the accumulated
-// length (the chunk was found), or true if the length-terminator (negative length)
-// is hit first (target beyond the table).
-// ---------------------------------------------------------------------------
-bool SeekTableParser::ParseChunkSection0(u8* apRecords, s32 aTargetPos)
-{
-    const s32 lTargetInChunk = (aTargetPos - mLatency > 0) ? (aTargetPos - mLatency) : 0;
-
-    ChunkSection0 lRow;
-    ParseChunkSection0(&lRow, reinterpret_cast<const ChunkSection0*>(apRecords));
-
-    u8* const lpSeekBase = mpSeekData; // captured before the loop rewrites mpSeekData
-    s32 lAccChunkOffset = 0;
-    s32 lAccSeekOffset  = 0;
-    s32 lPos            = 0;
-    bool lNotFound      = true;
-
-    while (lRow.miLength >= 0)
+    struct ChunkInfo
     {
-        const s32 lFlag = lRow.miFlag;
-        if ((lPos <= lTargetInChunk && lTargetInChunk < lRow.miLength + lPos) || lFlag == 1)
-        {
-            s32 lPlayerSkip = mLatency;
-            mStreamSkip = lPos;
-            mpSeekData  = lpSeekBase + lAccSeekOffset;
-            if (aTargetPos - lPos < lPlayerSkip)
-                lPlayerSkip = aTargetPos - lPos;
-            mPlayerSkip     = lPlayerSkip;
-            mChunkOffset    = lAccChunkOffset;
-            mDecoderSkip    = aTargetPos - lPlayerSkip - lPos;
-            mIsNewFeedChunk = (lFlag == 1) ? 1 : 0;
-        }
+        s32 chunkOffsetDelta;
+        s32 seekOffsetDelta;
+        s32 length;
+        s32 flag;
 
-        lPos += lRow.miLength;
-        if (aTargetPos < lPos)
+        // Both Xbox 360 images call the SDK's unaligned row reader out of line.
+        __declspec(noinline) void Read(void *data)
         {
-            lNotFound = false;
+            const u8 *source = static_cast<const u8 *>(data);
+            u8 *dest = reinterpret_cast<u8 *>(this);
+            dest[0] = source[0];
+            dest[1] = source[1];
+            dest[2] = source[2];
+            dest[3] = source[3];
+            dest[4] = source[4];
+            dest[5] = source[5];
+            dest[6] = source[6];
+            dest[7] = source[7];
+            dest[8] = source[8];
+            dest[9] = source[9];
+            dest[10] = source[10];
+            dest[11] = source[11];
+            dest[12] = source[12];
+            dest[13] = source[13];
+            dest[14] = source[14];
+            dest[15] = source[15];
+        }
+    };
+
+    s32 seekSample = targetSample - mLatency;
+    if (seekSample <= 0)
+        seekSample = 0;
+
+    u8 *cursor = static_cast<u8 *>(records);
+    ChunkInfo row;
+    row.Read(cursor);
+
+    const uintptr_t seekBase = reinterpret_cast<uintptr_t>(mpSeekData);
+    u32 chunkOffset = 0;
+    s32 seekOffset = 0;
+    s32 sample = 0;
+    bool unresolved = true;
+    while (row.length >= 0)
+    {
+        const s32 flag = row.flag;
+        if ((sample <= seekSample && seekSample < row.length + sample) || flag == 1)
+        {
+            s32 playerSkip = mLatency;
+            const s32 inChunk = targetSample - sample;
+            mStreamSkip = sample;
+            mpSeekData = reinterpret_cast<void *>(seekBase + seekOffset);
+            if (inChunk < playerSkip)
+                playerSkip = inChunk;
+            mPlayerSkip = playerSkip;
+            mChunkOffset = chunkOffset;
+            mDecoderSkip = targetSample - playerSkip - sample;
+            mIsNewFeedChunk = flag == 1;
+        }
+        sample += row.length;
+        if (targetSample < sample)
+        {
+            unresolved = false;
             break;
         }
-
-        lAccChunkOffset += lRow.miChunkOffsetDelta;
-        lAccSeekOffset  += lRow.miSeekOffsetDelta;
-
-        apRecords += 16;
-        ParseChunkSection0(&lRow, reinterpret_cast<const ChunkSection0*>(apRecords));
+        chunkOffset += row.chunkOffsetDelta;
+        seekOffset += row.seekOffsetDelta;
+        cursor += sizeof(ChunkInfo);
+        row.Read(cursor);
     }
-    return lNotFound;
+    return unresolved;
 }
 
-// ---------------------------------------------------------------------------
-// SeekTableParser::ParseChunkSection1 @ 0x82B6E908
-//
-// Identical walk to ParseChunkSection0, except the four columns of each row are
-// pulled from a PackedTableReader over the packed column stream at apTableData
-// (the reader's constructor is inlined here in the X360 asm).
-// ---------------------------------------------------------------------------
-bool SeekTableParser::ParseChunkSection1(u8* apTableData, s32 aTargetPos)
+bool SeekTableParser::ParseChunkSection1(void *tableData, s32 targetSample)
 {
-    const s32 lTargetInChunk = (aTargetPos - mLatency > 0) ? (aTargetPos - mLatency) : 0;
-
-    PackedTableReader lReader(apTableData);
-    s32 lRow[4];
-    lReader.UnpackNextRow(lRow); // lRow[0]=chunk-offset delta, [1]=seek delta, [2]=length, [3]=flag
-
-    u8* const lpSeekBase = mpSeekData;
-    s32 lAccChunkOffset = 0;
-    s32 lAccSeekOffset  = 0;
-    s32 lPos            = 0;
-    bool lNotFound      = true;
-
-    while (lRow[2] >= 0)
+    struct ChunkInfo
     {
-        const s32 lFlag = lRow[3];
-        if ((lPos <= lTargetInChunk && lTargetInChunk < lRow[2] + lPos) || lFlag == 1)
+        enum Column
         {
-            s32 lPlayerSkip = mLatency;
-            mStreamSkip = lPos;
-            mpSeekData  = lpSeekBase + lAccSeekOffset;
-            if (aTargetPos - lPos < lPlayerSkip)
-                lPlayerSkip = aTargetPos - lPos;
-            mPlayerSkip     = lPlayerSkip;
-            mChunkOffset    = lAccChunkOffset;
-            mDecoderSkip    = aTargetPos - lPlayerSkip - lPos;
-            mIsNewFeedChunk = (lFlag == 1) ? 1 : 0;
-        }
+            CHUNK_OFFSET,
+            SEEK_OFFSET,
+            LENGTH,
+            FLAG,
+            COLUMN_COUNT
+        };
+        s32 values[COLUMN_COUNT];
 
-        lPos += lRow[2];
-        if (aTargetPos < lPos)
+        void Read(PackedTableReader *reader)
         {
-            lNotFound = false;
+            reader->UnpackNextRow(values);
+        }
+    };
+
+    s32 seekSample = targetSample - mLatency;
+    if (seekSample <= 0)
+        seekSample = 0;
+    PackedTableReader reader(static_cast<u8 *>(tableData));
+    ChunkInfo row;
+    row.Read(&reader);
+
+    const uintptr_t seekBase = reinterpret_cast<uintptr_t>(mpSeekData);
+    u32 chunkOffset = 0;
+    s32 seekOffset = 0;
+    s32 sample = 0;
+    bool unresolved = true;
+
+    while (row.values[ChunkInfo::LENGTH] >= 0)
+    {
+        const s32 flag = row.values[ChunkInfo::FLAG];
+        if ((sample <= seekSample && seekSample < row.values[ChunkInfo::LENGTH] + sample) || flag == 1)
+        {
+            s32 playerSkip = mLatency;
+            const s32 inChunk = targetSample - sample;
+            mStreamSkip = sample;
+            mpSeekData = reinterpret_cast<void *>(seekBase + seekOffset);
+            if (inChunk < playerSkip)
+                playerSkip = inChunk;
+            mPlayerSkip = playerSkip;
+            mChunkOffset = chunkOffset;
+            mDecoderSkip = targetSample - playerSkip - sample;
+            mIsNewFeedChunk = flag == 1;
+        }
+        sample += row.values[ChunkInfo::LENGTH];
+        if (targetSample < sample)
+        {
+            unresolved = false;
             break;
         }
-
-        lAccChunkOffset += lRow[0];
-        lAccSeekOffset  += lRow[1];
-        lReader.UnpackNextRow(lRow);
+        chunkOffset += row.values[ChunkInfo::CHUNK_OFFSET];
+        seekOffset += row.values[ChunkInfo::SEEK_OFFSET];
+        row.Read(&reader);
     }
-    return lNotFound;
+    return unresolved;
 }
 
-// ---------------------------------------------------------------------------
-// SeekTableParser::ParseHeader0 @ 0x82B6F8E0
-//
-// Read the 8-byte header out of apSeekData:
-//   [1]     version byte      -> mSeekDataVersion; (version >> 4) selects the section kind
-//   [2..3]  latency halfword  -> mLatency        (big-endian)
-//   [4..7]  seek-data offset  -> mpSeekData = apSeekData + offset (or null)  (big-endian)
-// then dispatch to the matching chunk-section walk over the table at apSeekData + 8.
-// ---------------------------------------------------------------------------
-bool SeekTableParser::ParseHeader0(u8* apSeekData, s32 aTargetPos)
+bool SeekTableParser::ParseHeader0(void *seekData, s32 targetSample)
 {
-    const u8 lVersionByte = apSeekData[1];
-    mSeekDataVersion = lVersionByte;
-    // (s8)version >> 4, then byte-masked -- matches extsb/srawi/clrlwi in the asm.
-    const s32 lSectionKind = (static_cast<s8>(lVersionByte) >> 4) & 0xFF;
+    u8 *base = static_cast<u8 *>(seekData);
+    u8 *cursor = base + 1;
+    const u8 version = *cursor++;
+    mSeekDataVersion = version;
+    const u32 section = (static_cast<s8>(version) >> 4) & 0xFF;
 
-    // 16-bit big-endian latency at [2..3] (lhz of the assembled bytes).
-    mLatency = (static_cast<s32>(apSeekData[2]) << 8) | static_cast<s32>(apSeekData[3]);
+    u16 latency;
+    u8 *latencyBytes = reinterpret_cast<u8 *>(&latency);
+    latencyBytes[0] = cursor[0];
+    latencyBytes[1] = cursor[1];
+    cursor += sizeof(latency);
+    mLatency = latency;
 
-    // 32-bit big-endian seek-data offset at [4..7] (lwz of the assembled bytes).
-    const u32 lSeekOffset = (static_cast<u32>(apSeekData[4]) << 24)
-                          | (static_cast<u32>(apSeekData[5]) << 16)
-                          | (static_cast<u32>(apSeekData[6]) << 8)
-                          |  static_cast<u32>(apSeekData[7]);
-    mpSeekData = lSeekOffset ? (apSeekData + lSeekOffset) : 0;
+    u32 offset;
+    u8 *offsetBytes = reinterpret_cast<u8 *>(&offset);
+    offsetBytes[0] = cursor[0];
+    offsetBytes[1] = cursor[1];
+    offsetBytes[2] = cursor[2];
+    offsetBytes[3] = cursor[3];
+    cursor += sizeof(offset);
+    mpSeekData = offset ? base + offset : 0;
 
-    u8* const lpSection = apSeekData + 8;
-    if (lSectionKind == 0)
-        return ParseChunkSection0(lpSection, aTargetPos);
-    if (lSectionKind == 1)
-        return ParseChunkSection1(lpSection, aTargetPos);
-    return false;
-}
-
-// ---------------------------------------------------------------------------
-// SeekTableParser::Parse @ 0x82B6FBD8
-//
-// Entry point. A non-zero first blob byte means "no usable seek table" -> not
-// resolved (true); otherwise parse the header. When the result is true (target not
-// resolved within the table) reset the resolved output members (mpSeekData,
-// mStreamSkip, mDecoderSkip, mChunkOffset, mSeekDataVersion); mPlayerSkip, mLatency
-// and mIsNewFeedChunk are deliberately left untouched (as in the asm).
-// ---------------------------------------------------------------------------
-bool SeekTableParser::Parse(u8* apSeekData, s32 aTargetPos)
-{
-    bool lNotResolved;
-    if (apSeekData[0])
-        lNotResolved = true;
-    else
-        lNotResolved = ParseHeader0(apSeekData, aTargetPos);
-
-    if (lNotResolved)
+    switch (section)
     {
-        mpSeekData       = 0;
-        mStreamSkip      = 0;
-        mDecoderSkip     = 0;
-        mChunkOffset     = 0;
+        case 0:
+            return ParseChunkSection0(cursor, targetSample);
+        case 1:
+            return ParseChunkSection1(cursor, targetSample);
+        default:
+            return false;
+    }
+}
+
+void SeekTableParser::Parse(void *seekData, s32 targetSample)
+{
+    bool unresolved;
+    switch (*static_cast<const u8 *>(seekData))
+    {
+        case 0:
+            unresolved = ParseHeader0(seekData, targetSample);
+            break;
+        default:
+            unresolved = true;
+            break;
+    }
+
+    if (unresolved)
+    {
+        mpSeekData = 0;
+        mStreamSkip = 0;
+        mDecoderSkip = 0;
+        mChunkOffset = 0;
         mSeekDataVersion = 0;
     }
-    return lNotResolved;
 }
 
 } // namespace core

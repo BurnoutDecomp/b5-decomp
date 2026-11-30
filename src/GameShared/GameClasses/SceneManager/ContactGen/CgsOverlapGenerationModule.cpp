@@ -44,6 +44,9 @@
 static const char KAC_ARTIST_ASSERT_FILE[] =
     "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\ContactGen/CgsOverlapGenerationModule.cpp";
 
+static const char KAC_ARTIST_ASSERT_HEADER[] =
+    "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\ContactGen/CgsOverlapGenerationModule.h";
+
 namespace CgsSceneManager
 {
 
@@ -56,14 +59,22 @@ namespace CgsSceneManager
 static OverlapGenerationModule::EPrepareStage operator++(OverlapGenerationModule::EPrepareStage& lreStage, int)
 {
     const OverlapGenerationModule::EPrepareStage eOld = lreStage;
-    lreStage = static_cast<OverlapGenerationModule::EPrepareStage>(static_cast<int>(lreStage) + 1);
+    const s32 liNextStage = static_cast<s32>(eOld) + 1;
+    lreStage = static_cast<OverlapGenerationModule::EPrepareStage>(liNextStage);
+    CGS_ASSERT_AT(liNextStage <= OverlapGenerationModule::E_PREPARESTAGE_DONE,
+                  "leEnumIndex <= OverlapGenerationModule::PREPARESTAGE_DONE",
+                  KAC_ARTIST_ASSERT_HEADER, 167);
     return eOld;
 }
 
 static OverlapGenerationModule::EReleaseStage operator++(OverlapGenerationModule::EReleaseStage& lreStage, int)
 {
     const OverlapGenerationModule::EReleaseStage eOld = lreStage;
-    lreStage = static_cast<OverlapGenerationModule::EReleaseStage>(static_cast<int>(lreStage) + 1);
+    const s32 liNextStage = static_cast<s32>(eOld) + 1;
+    lreStage = static_cast<OverlapGenerationModule::EReleaseStage>(liNextStage);
+    CGS_ASSERT_AT(liNextStage <= OverlapGenerationModule::E_RELEASESTAGE_DONE,
+                  "leEnumIndex <= OverlapGenerationModule::RELEASESTAGE_DONE",
+                  KAC_ARTIST_ASSERT_HEADER, 168);
     return eOld;
 }
 

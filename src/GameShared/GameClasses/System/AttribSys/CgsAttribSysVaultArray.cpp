@@ -12,18 +12,12 @@ void VaultArray::Construct(Attrib::IGarbageCollector* lpGarbageCollector)
 {
     CGS_ASSERT_AT(lpGarbageCollector != 0, "lpGarbageCollector != NULL", CGS_ARTIST_CGSATTRIBSYSVAULTARRAY_FILE, 45);
 
-    mpaSlots = 0;
     mpGarbageCollector = lpGarbageCollector;
-    // The X360 build inlines StreamedVaultAllocator::Construct (it is not a
-    // separate symbol); restored here as the logical call. Its body — the
-    // free-list/bit-array initialisation — is the allocator's own TU.
-    mVaultAllocator.Construct();
-    // Publish the allocator into the VaultSlot registry. The X360 build inlines
-    // VaultSlot::SetVaultAllocator to a direct store of the static pointer
-    // (dword_83011B60 = &this->mVaultAllocator); restored here as the logical call.
-    VaultSlot::SetVaultAllocator(&mVaultAllocator);
+    mpaSlots = 0;
     miNumSlots = 0;
     mbPrepared = false;
+    mVaultAllocator.Construct();
+    VaultSlot::SetVaultAllocator(&mVaultAllocator);
 }
 
 // @ 0x82805CB0 -- reserve liMaxNumVaults slots from the AttribSys linear allocator and
@@ -119,11 +113,10 @@ s32 VaultArray::GetFreeSlotIndex(CgsResource::ResourceHandle lVaultResHandle)
     s32 liFirstFree = -1;
     for (s32 liSlot = 0; liSlot < GetNumSlots(); ++liSlot)
     {
-        const VaultSlot& lrSlot = mpaSlots[liSlot];
-        if (!lrSlot.IsOccupied() && liFirstFree < 0)
+        if (!mpaSlots[liSlot].IsOccupied() && liFirstFree < 0)
             liFirstFree = liSlot;
 
-        if (lrSlot.ContainsVaultResource(lVaultResHandle))
+        if (mpaSlots[liSlot].ContainsVaultResource(lVaultResHandle))
             return liSlot;
     }
 

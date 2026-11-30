@@ -75,41 +75,49 @@ Texture* Texture::Initialize(const rw::Resource& resourceRef, const Parameters& 
 {
     const rw::Resource* resource = &resourceRef;
     const Parameters* parameters = &parametersRef;
-    Texture* texture = static_cast<Texture*>(resource->m_baseResources[0]);
+    Texture* texture = static_cast<Texture*>(resource->GetMemoryResource());
     std::memset(texture, 0, sizeof(Texture));
+    const u32 requestedLevels = parameters->muNumLevels;
+    u32 levels = requestedLevels;
     u32 width = parameters->muWidth;
     u32 height = parameters->muHeight;
-    u32 levels = parameters->muNumLevels;
-    if (!levels)
+    if (!requestedLevels)
     {
-        u32 w = width, h = height;
-        levels = 1;
+        u32 h = height;
+        u32 w = width;
+        u32 count = 1;
         while (w > 1 || h > 1)
         {
             if (w >= 2) w >>= 1;
             if (h >= 2) h >>= 1;
-            ++levels;
+            ++count;
         }
+        levels = count;
     }
     if (levels > 1)
     {
         u32 bits = 0;
         for (u32 w = width >> 1; w; w >>= 1) ++bits;
         width = 1u << bits;
-        bits = 0;
-        for (u32 h = height >> 1; h; h >>= 1) ++bits;
-        height = 1u << bits;
+        u32 heightBits = 0;
+        for (u32 h = height >> 1; h; h >>= 1) ++heightBits;
+        height = 1u << heightBits;
     }
     // ARTIST passes both the total size and the mip offset to the header builder.
-    u32 totalSize;
     u32 mipOffset;
+    u32 totalSize;
     Xbox2SetTextureHeader(texture, width, height, parameters->muDepth, levels,
         parameters->meFormat, parameters->meType, &totalSize, &mipOffset);
     if (!(parameters->muFlags & FLAG_DONTALLOCATE))
     {
-        const u32 address = reinterpret_cast<u32>(resource->m_baseResources[2]);
-        texture->Format.BaseAddress = address >> GPU_TEXTURE_ADDRESS_SHIFT;
-        texture->Format.MipAddress = levels > 1 ? (address + mipOffset) >> GPU_TEXTURE_ADDRESS_SHIFT : 0;
+        const u32 address = reinterpret_cast<u32>(resource->GetPhysicalMemoryResource());
+        // XDK fetch words 1 and 5 retain their low format bits.
+        const u32 metadataMask = (1u << GPU_TEXTURE_ADDRESS_SHIFT) - 1;
+        texture->Format.dword[1] = (address & ~metadataMask) | (texture->Format.dword[1] & metadataMask);
+        if (levels > 1)
+            texture->Format.dword[5] = ((address + mipOffset) & ~metadataMask) | (texture->Format.dword[5] & metadataMask);
+        else
+            texture->Format.dword[5] &= metadataMask;
         texture->Xbox2CheckPhysicalMemoryFlags();
     }
     return texture;

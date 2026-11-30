@@ -48,7 +48,14 @@ public:
     // column's value/count/literal state). Reconstructed from the constructor the X360
     // compiler inlined into SeekTableParser::ParseChunkSection1 @0x82B6E908. (The columns
     // hold &mpCursor -- do not copy a live PackedTableReader.)
-    explicit PackedTableReader(u8* apTableData);
+    explicit PackedTableReader(u8* apTableData)
+    {
+        mpCursor = apTableData;
+        maColumns[0].mppCursor = &mpCursor;
+        maColumns[1].mppCursor = &mpCursor;
+        maColumns[2].mppCursor = &mpCursor;
+        maColumns[3].mppCursor = &mpCursor;
+    }
 
     // @ 0x82B6DC68 -- pull the next value from each of the four columns into apRow[0..3]
     // and return the fourth (last) column value.

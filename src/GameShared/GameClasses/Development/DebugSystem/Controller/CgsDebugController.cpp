@@ -108,8 +108,8 @@ namespace CgsDev
 
     void DebugController::ClearKeyboard()
     {
-        meSpecialKeyPress = E_KEY_NONE;
         mcKeyPress = 0;
+        meSpecialKeyPress = E_KEY_NONE;
         mbShiftPressed = false;
         mbAltPressed = false;
         mbCtrlPressed = false;

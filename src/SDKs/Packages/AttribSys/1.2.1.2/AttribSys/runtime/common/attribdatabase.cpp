@@ -314,6 +314,7 @@ void ClassExportPolicy::PrepareToClean(Vault&)
 
     template u64 ScanForValidKey(const CollectionHashMap& lrMap, u32 luIndex);
     template u64 ScanForValidKey(const ClassTable& lrMap, u32 luIndex);
+    template u64 ScanForValidKey(const HashMap& lrMap, u32 luIndex);
 
 // @ 0x8280CB78. Release this vault's registry references; deletion stays deferred.
 void ClassExportPolicy::PrepareToDeinitialize(Vault& lrVault)

@@ -77,7 +77,7 @@ namespace Attrib
     // collection walk is built on: the key of the first OCCUPIED bucket strictly
     // after luIndex, or 0 when the table has none left. (luIndex == 0xFFFFFFFF
     // starts the walk at bucket 0 -- the X360 `addi r4,r4,1` wrap.)
-    u64 ScanForValidKey(const HashMap& lrMap, unsigned int luIndex);
+    template<class Map> u64 ScanForValidKey(const Map& lrMap, unsigned int luIndex);
 
     // Attrib::Collection -- a refcounted attribute table plus the collection metadata
     // (parent/default fallback, sub-collection, owning class, data area). It DERIVES from

@@ -81,31 +81,24 @@ void FineIntersectionTestModule::Destruct()
 // ---------------------------------------------------------------------------
 bool FineIntersectionTestModule::Prepare(EntityManager* lpEntityManager, VolumeManager* lpVolumeManager)
 {
-    if (mePrepareStage != E_FINE_INTERSECTION_PREPARE_START &&
-        mePrepareStage != E_FINE_INTERSECTION_PREPARE_MANAGER)
+    switch (mePrepareStage)
     {
-        if (mePrepareStage >= 3)
-        {
-            CGS_FAIL_AT("Unrecognised release state", KAC_ARTIST_ASSERT_FILE, 122);
-            return false;
-        }
-        // mePrepareStage == E_FINE_INTERSECTION_PREPARE_DONE: restart the handshake.
+    case E_FINE_INTERSECTION_PREPARE_DONE:
         mePrepareStage = E_FINE_INTERSECTION_PREPARE_START;
+        // Fall through and start a new preparation cycle.
+    case E_FINE_INTERSECTION_PREPARE_START:
+        mpEntityManager = lpEntityManager;
+        mpVolumeManager = lpVolumeManager;
+        mePrepareStage++;
+        break;
+    case E_FINE_INTERSECTION_PREPARE_MANAGER:
+        break;
+    default:
+        CGS_FAIL_AT("Unrecognised release state", KAC_ARTIST_ASSERT_FILE, 122);
+        return false;
     }
 
-    if (mePrepareStage == E_FINE_INTERSECTION_PREPARE_START)
-    {
-        mpEntityManager = lpEntityManager;  // word 91653
-        mpVolumeManager = lpVolumeManager;  // word 91652
-        mePrepareStage++;                   // START -> MANAGER
-        CGS_ASSERT(mePrepareStage <= E_FINE_INTERSECTION_PREPARE_DONE,
-                   "leEnumIndex <= FineIntersectionTestModule::E_FINE_INTERSECTION_PREPARE_DONE");
-    }
-
-    mePrepareStage++;                       // MANAGER -> DONE
-    CGS_ASSERT(mePrepareStage <= E_FINE_INTERSECTION_PREPARE_DONE,
-               "leEnumIndex <= FineIntersectionTestModule::E_FINE_INTERSECTION_PREPARE_DONE");
-
+    mePrepareStage++;
     meReleaseStage = E_FINE_INTERSECTION_RELEASE_START;
     return true;
 }
@@ -123,29 +116,22 @@ bool FineIntersectionTestModule::Prepare(EntityManager* lpEntityManager, VolumeM
 // ---------------------------------------------------------------------------
 bool FineIntersectionTestModule::Release()
 {
-    if (meReleaseStage == E_FINE_INTERSECTION_RELEASE_START)
+    switch (meReleaseStage)
     {
-        meReleaseStage++;  // START -> MANAGER
-        CGS_ASSERT(meReleaseStage <= E_FINE_INTERSECTION_RELEASE_DONE,
-                   "leEnumIndex <= FineIntersectionTestModule::E_FINE_INTERSECTION_RELEASE_DONE");
-        // falls into the MANAGER arm
-        meReleaseStage++;  // MANAGER -> DONE
-        CGS_ASSERT(meReleaseStage <= E_FINE_INTERSECTION_RELEASE_DONE,
-                   "leEnumIndex <= FineIntersectionTestModule::E_FINE_INTERSECTION_RELEASE_DONE");
-    }
-    else if (meReleaseStage == E_FINE_INTERSECTION_RELEASE_MANAGER)
-    {
-        meReleaseStage++;  // MANAGER -> DONE
-        CGS_ASSERT(meReleaseStage <= E_FINE_INTERSECTION_RELEASE_DONE,
-                   "leEnumIndex <= FineIntersectionTestModule::E_FINE_INTERSECTION_RELEASE_DONE");
-    }
-    else if (meReleaseStage >= 3)
-    {
-        CGS_FAIL("Unrecognised release state");
+    case E_FINE_INTERSECTION_RELEASE_START:
+        meReleaseStage++;
+        // Fall through to the manager stage.
+    case E_FINE_INTERSECTION_RELEASE_MANAGER:
+        meReleaseStage++;
+        break;
+    case E_FINE_INTERSECTION_RELEASE_DONE:
+        break;
+    default:
+        CGS_FAIL_AT("Unrecognised release state", KAC_ARTIST_ASSERT_FILE, 162);
         return false;
     }
 
-    mePrepareStage = E_FINE_INTERSECTION_PREPARE_START;  // word 91648 <- 0
+    mePrepareStage = E_FINE_INTERSECTION_PREPARE_START;
     return true;
 }
 

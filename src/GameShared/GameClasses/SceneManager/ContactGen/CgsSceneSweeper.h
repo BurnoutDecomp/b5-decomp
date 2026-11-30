@@ -220,7 +220,13 @@ namespace CgsSceneManager
         typedef CgsContainers::BitArray<KU_MAX_NUM_OBJECTS> ObjectBitArray;
 
         // ---- public surface (DWARF :109-171) ------------------------------------------
-        void Construct();                                               // :109
+        void Construct()
+        {
+            mOverlappingPairQueue.Construct();
+            mDebugComponent.Construct(this);
+            mDebugComponent.Register();
+            Clear();
+        }
         void Destruct();                                                // :112
 
         // :117 @0x828C2000. The DWARF spells the second parameter `BitTable *`; the tree's

@@ -48,6 +48,8 @@ namespace core
 class PackedColumnReader
 {
 public:
+    PackedColumnReader() : mppCursor(0), mValue(0), mCount(0), mbLiteral(0) {}
+
     u8** mppCursor;  // +0x00 -- pointer to the input byte cursor pointer
     s32  mValue;     // +0x04 -- running column value (accumulated by ReadSymbol)
     s32  mCount;     // +0x08 -- remaining run length

@@ -53,9 +53,6 @@ namespace Attrib
         // the bucket array to tear it down, and GetNode/GetData/NextKey probe it. Grant the
         // derived collection access to the private table members its bodies read by name.
         friend struct Collection;
-        // Attrib::ScanForValidKey<Attrib::HashMap> @0x82803CC0 -- the bucket-scanning
-        // key cursor (a free template on the X360); it reads the table directly.
-        friend u64 ScanForValidKey(const HashMap& lrMap, unsigned int luIndex);
 
         // One bucket. 16-byte stride (X360 slwi ,4). FREE iff the occupied flag (bit7 of
         // mFlags @ +0xF) is clear; a free bucket reads back key 0.
@@ -134,6 +131,19 @@ namespace Attrib
         int          CountSearchCacheLines(u64 luKey, u8 lu8CacheLineShift) const; // 0x828048C8
         Bucket*      Find(u64 luKey) const;                                 // 0x82804838
         unsigned int FindIndex(u64 luKey) const;                           // 0x82804700
+        bool ValidIndex(unsigned int luIndex) const
+        {
+            return luIndex < muCapacity && mpBuckets[luIndex].IsOccupied();
+        }
+
+        unsigned int GetNextValidIndex(unsigned int luIndex) const
+        {
+            ++luIndex;
+            while (luIndex < muCapacity && !mpBuckets[luIndex].IsOccupied())
+                ++luIndex;
+            return luIndex;
+        }
+
         u64          GetKeyAtIndex(u32 luIndex) const;                     // 0x82802660
         unsigned int PreFlightAdd(u64 luKey, unsigned int luStartIndex, int* lpiSteps); // 0x828027A8
         bool         Release() const;                                       // 0x82802718 (mutates mRefCount)

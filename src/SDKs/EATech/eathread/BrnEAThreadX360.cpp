@@ -27,23 +27,6 @@ namespace
     // X360: &unk_8324FF10 -- the one DynamicThreadArray instance the facade uses.
     EA::Thread::DynamicThreadArray gThreadHandleTable;
 
-    // ARTIST 0x82C73A00/0x82C75A40: initialise the global handle table and
-    // its critical section before threads start, then close live handles at exit.
-    struct DynamicThreadArrayLifetime
-    {
-        DynamicThreadArrayLifetime()
-        {
-            memset(gThreadHandleTable.mhDynamicThreadArray, 0,
-                   sizeof(gThreadHandleTable.mhDynamicThreadArray));
-            InitializeCriticalSection(&gThreadHandleTable.mCriticalSection);
-        }
-        ~DynamicThreadArrayLifetime()
-        {
-            gThreadHandleTable.CheckDynamicThreadArray(true);
-        }
-    };
-    DynamicThreadArrayLifetime gThreadHandleTableLifetime;
-
     // ARTIST 8324F898 holds 24 unconstructed 0x44-byte records. Thread::Begin
     // constructs a record after claiming its corresponding busy flag at 8324FF90.
     CGS_ALIGN(8) u8 gThreadDynamicDataPool[EA::Thread::KI_THREAD_DYNAMIC_DATA_COUNT]
@@ -73,6 +56,19 @@ namespace EA
 {
 namespace Thread
 {
+    // ARTIST 82C73A00 initializes the handle table and its critical section at startup.
+    inline DynamicThreadArray::DynamicThreadArray()
+    {
+        memset(mhDynamicThreadArray, 0, sizeof(mhDynamicThreadArray));
+        InitializeCriticalSection(&mCriticalSection);
+    }
+
+    // ARTIST 82C75A40 closes any handles still registered at exit.
+    inline DynamicThreadArray::~DynamicThreadArray()
+    {
+        CheckDynamicThreadArray(true);
+    }
+
     // ARTIST8324FF04, also declared by the EAThread SDK.
     RunnableClassUserWrapper sGlobalRunnableClassUserWrapper = 0;
 

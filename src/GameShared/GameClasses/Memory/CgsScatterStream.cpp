@@ -5,56 +5,51 @@
 #include "types.hpp"                                    // uintptr_t
 #define CGS_ARTIST_CGSSCATTERSTREAM_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\memory\\CgsScatterStream.cpp"
 #define CGS_ARTIST_CGSSCATTERSTREAM_X360_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\memory\\X360/CgsScatterStreamX360.cpp"
-// CgsMemory::ScatterStream / ScatterStreamBase - see the header. Faithful port; the
-// transfer is XMemCpy -> memcpy. Copies packed -> scattered.
+// Copies packed -> scattered. The native copy uses CgsCore::MemCpy.
+
 namespace CgsMemory
 {
     // @ 0x82867540 - move muBytesToStream bytes from the packed base out to the scattered
     // entry addresses, advancing the (entry, offset) cursor; true when the list is done.
     bool ScatterStreamBase::UpdateStream()
     {
-        CGS_ASSERT_AT((mu32Flags & 1u) != 0, "Stream update called when not active", CGS_ARTIST_CGSSCATTERSTREAM_FILE, 72);
+        CGS_ASSERT_STREAM_AT(IsActive(), "Stream update called when not active\n", CGS_ARTIST_CGSSCATTERSTREAM_FILE, 72);
 
-        u32 luBudget = muBytesToStream;
-        while (luBudget != 0)
+        u32 luAmountToMove;
+        for (u32 luAmountRemaining = muBytesToStream; luAmountRemaining != 0; muStreamPosition += luAmountToMove)
         {
-            CGS_ASSERT_AT(muCurrentEntry < muListLength, "Gone past end of distribution list length", CGS_ARTIST_CGSSCATTERSTREAM_FILE, 82);
-            const DistributionStreamEntry& lrEntry = mpList[muCurrentEntry];
-            CGS_ASSERT_AT(muEntryOffset < lrEntry.muLength, "Gone past end of entry data", CGS_ARTIST_CGSSCATTERSTREAM_FILE, 83);
+            CGS_ASSERT_STREAM_AT(muCurrentEntry < muListLength,
+                                "Gone past end of distribution list length\n", CGS_ARTIST_CGSSCATTERSTREAM_FILE, 82);
+            CGS_ASSERT_STREAM_AT(muEntryOffset < mpList[muCurrentEntry].muLength,
+                                "Gone past end of entry data\n", CGS_ARTIST_CGSSCATTERSTREAM_FILE, 83);
 
-            const u32 luOff       = muEntryOffset;
-            const u32 luPackedPos = lrEntry.muPackedOffset + luOff;       // X360 v12
-            const u32 luRemaining = lrEntry.muLength - luOff;             // X360 v13 (full)
-            u8* const lpDst       = lrEntry.mpScatteredAddress + luOff;   // X360 v15 (memcpy dst)
-            u8* const lpSrc       = mpBaseAddress + luPackedPos;          // X360 v14 (memcpy src)
-            muStreamPosition      = luPackedPos;                          // X360 a1[7] = v12
+            luAmountToMove = mpList[muCurrentEntry].muLength - muEntryOffset;
+            muStreamPosition = mpList[muCurrentEntry].muPackedOffset + muEntryOffset;
+            char* const lpDest = static_cast<char*>(mpList[muCurrentEntry].mpScatteredAddress) + muEntryOffset;
+            u8* const lpSrc = mpBaseAddress + muStreamPosition;
 
-            u32 luMoved;
-            if (luRemaining <= luBudget)        // the whole rest of this entry fits in the budget
+            if (luAmountToMove > luAmountRemaining)
             {
-                CgsCore::MemCpy(lpDst, lpSrc, luRemaining);
-                luMoved = luRemaining;
-                ++muCurrentEntry;
+                luAmountToMove = luAmountRemaining;
+                CgsCore::MemCpy(lpDest, lpSrc, luAmountToMove);
+                muEntryOffset += luAmountToMove;
+            }
+            else
+            {
+                CgsCore::MemCpy(lpDest, lpSrc, luAmountToMove);
                 muEntryOffset = 0;
+                ++muCurrentEntry;
                 if (muCurrentEntry >= muListLength)
                 {
-                    mu32Flags &= ~1u;           // list complete -> deactivate
+                    mu32Flags &= ~1u;
                     return true;
                 }
             }
-            else                                // budget runs out mid-entry
-            {
-                luMoved = luBudget;
-                CgsCore::MemCpy(lpDst, lpSrc, luBudget);
-                muEntryOffset += luBudget;
-            }
-            muStreamPosition += luMoved;         // X360 a1[7] += v13 (loop increment)
-            luBudget -= luMoved;                 // X360 i -= v13
+            luAmountRemaining -= luAmountToMove;
         }
         return false;
     }
 
-    // @ 0x82868680 - the X360 leaf reuses the base clear.
     ScatterStream* ScatterStream::Construct()
     {
         DistributionStream::Construct();

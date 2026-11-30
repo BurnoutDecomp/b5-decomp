@@ -1080,14 +1080,14 @@ void SndPlayer1::SetSeekData(SndPlayer1 *self, u32 index,
     if (targetSample > 0 && seekTable != 0)
     {
         SeekTableParser parser;
-        (void)parser.Parse(const_cast<u8 *>(seekTable), targetSample);
-        request->numSamplesToSkipDecoder = parser.mDecoderSkip;
-        request->numSamplesToSkipStream = parser.mStreamSkip;
-        external.mPlayerSkip = parser.mPlayerSkip;
-        external.mChunkOffset = parser.mChunkOffset;
-        external.pSeekData = parser.mpSeekData;
-        external.mSeekDataVersion = parser.mSeekDataVersion;
-        external.mIsNewFeedChunk = parser.mIsNewFeedChunk;
+        parser.Parse(const_cast<u8 *>(seekTable), targetSample);
+        request->numSamplesToSkipDecoder = parser.GetDecoderSkip();
+        request->numSamplesToSkipStream = parser.GetStreamSkip();
+        external.mPlayerSkip = parser.GetPlayerSkip();
+        external.mChunkOffset = parser.GetChunkOffset();
+        external.pSeekData = static_cast<u8 *>(parser.GetSeekData());
+        external.mSeekDataVersion = parser.GetSeekDataVersion();
+        external.mIsNewFeedChunk = parser.IsNewFeedChunk();
         request->numSamplesToSkipPlayer = 0;
         external.numSamplesFed = request->numSamplesToSkipStream;
     }
