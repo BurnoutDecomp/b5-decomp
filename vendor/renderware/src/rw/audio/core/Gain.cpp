@@ -43,7 +43,7 @@ u32 Gain::GetSize(PlugInConfig *)
 PlugInDescRunTime Gain::sPlugInDescRunTime = {
     "Gain",
     reinterpret_cast<void *>(&Gain::GetSize),                                       // @0x82B97348 (console ICF fold; host unfolded)
-    reinterpret_cast<void *>(&Gain::CreateInstance), // @0x82BA2BD0
+    &Gain::CreateInstance, // @0x82BA2BD0
     0,
     reinterpret_cast<void *>(&Gain::Process),        // @0x82B97600
     0, 0, 0, 0,
@@ -76,8 +76,9 @@ char **Gain::GetPlugInDescRunTime()
 //   self->mAttribute[ATTRIBUTE_SETGAIN].f32(+0x28) = 1.0;
 //   return 1;
 // -------------------------------------------------------------------------------------
-int Gain::CreateInstance(Gain *self)
+bool Gain::CreateInstance(PlugIn* instance, void* /*context*/)
 {
+    Gain* self = reinterpret_cast<Gain*>(instance);
     if (self)
         self->mBase.mpVTable = KGN_GainVTable; // off_8217F3D4
 
@@ -86,7 +87,7 @@ int Gain::CreateInstance(Gain *self)
     // base SetAttribute writes land on mAttribute[ATTRIBUTE_SETGAIN].f32.
     self->mBase.mpAttributes = self->mAttribute;  // @ +0x0C
     self->mAttribute[ATTRIBUTE_SETGAIN].f32 = 1.0f;                        // flt_82001C98 @ +0x28
-    return 1;
+    return true;
 }
 
 // -------------------------------------------------------------------------------------

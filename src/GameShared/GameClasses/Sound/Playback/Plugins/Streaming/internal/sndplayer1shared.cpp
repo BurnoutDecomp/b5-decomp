@@ -395,7 +395,7 @@ void SndPlayer1_CgsStreamMod::UnpackHeader(u32 auRequestIndex, void *apPacked)
 
 namespace rw { namespace audio { namespace core {
 
-int SndPlayer1_CgsStreamMod::CreateInstance(PlugIn* apBase, void* apContext)
+bool SndPlayer1_CgsStreamMod::CreateInstance(PlugIn* apBase, void* apContext)
 {
     SndPlayer1_CgsStreamMod* self =
         ::new (static_cast<void*>(apBase)) SndPlayer1_CgsStreamMod;
@@ -415,7 +415,7 @@ int SndPlayer1_CgsStreamMod::CreateInstance(PlugIn* apBase, void* apContext)
                       static_cast<u32>(count) * sizeof(RequestExternal),
                       "SndPlayer1_CgsStreamMod RequestExternal array", 16, 0));
     if (!self->mpRequestExternal)
-        return 0;
+        return false;
 
     self->mMaxRequests = static_cast<u8>(count);
     for (s32 i = 0; i < count; ++i)
@@ -472,12 +472,12 @@ int SndPlayer1_CgsStreamMod::CreateInstance(PlugIn* apBase, void* apContext)
             &self->mTimerHandle, &RwacTimerClient,
             self, "SndPlayer",
             TIMERSTAGE_BEFOREMIXER, TIMERVISIBILITY_HIDDEN))
-        return 0;
+        return false;
     self->mTimerAdded = 1;
-    return 1;
+    return true;
 }
 
-SndPlayer1_CgsStreamMod::~SndPlayer1_CgsStreamMod()
+void SndPlayer1_CgsStreamMod::ReleaseEvent()
 {
     StreamLostCallback(this);
     if (mTimerAdded == 1)
@@ -497,16 +497,7 @@ SndPlayer1_CgsStreamMod::~SndPlayer1_CgsStreamMod()
     }
 }
 
-int SndPlayer1_CgsStreamMod::VFunc2()
-{
-    return GetPpuTicksEvent();
-}
-
-void SndPlayer1_CgsStreamMod::Destroy(int /*aiFlags*/)
-{
-}
-
-int SndPlayer1_CgsStreamMod::Event(int aiEventId, void* apParameter)
+void SndPlayer1_CgsStreamMod::EventEvent(int aiEventId, void* apParameter)
 {
     System* system = mpSystemUseGetSystemAccessor;
     switch (aiEventId)
@@ -588,12 +579,12 @@ int SndPlayer1_CgsStreamMod::Event(int aiEventId, void* apParameter)
             {
                 params.streamBytesBuffered =
                     static_cast<f32>(external.numBytesFed);
-                return 0;
+                return;
             }
             if (external.playType == 0)
             {
                 params.isFullyBuffered = 1.0f;
-                return 0;
+                return;
             }
         }
         break;
@@ -614,7 +605,6 @@ int SndPlayer1_CgsStreamMod::Event(int aiEventId, void* apParameter)
     default:
         break;
     }
-    return 0;
 }
 
 s32 SndPlayer1_CgsStreamMod::PlayHandler(Command * apCommand)
@@ -1306,7 +1296,7 @@ void SndPlayer1_CgsStreamMod::RwacTimerClient(
 PlugInDescRunTime SndPlayer1_CgsStreamMod::sPlugInDescRunTime = {
     "SndPlayer1_CgsStreamMod",
     reinterpret_cast<void*>(&SndPlayer1_CgsStreamMod::GetSize),
-    reinterpret_cast<void*>(&SndPlayer1_CgsStreamMod::CreateInstance),
+    &SndPlayer1_CgsStreamMod::CreateInstance,
     reinterpret_cast<void*>(&SndPlayer1_CgsStreamMod::PreProcess),
     reinterpret_cast<void*>(&SndPlayer1_CgsStreamMod::Process),
     0, 0, 0, 0,

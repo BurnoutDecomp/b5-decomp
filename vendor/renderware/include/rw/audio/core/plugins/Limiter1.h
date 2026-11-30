@@ -122,7 +122,7 @@ public:
     static int    GetSize();                                         // @0x82B97DA8 -> 168
     static void  *ScalarDeletingDestructor(Limiter1 *self,
                                            char flags);              // @0x82BA18C0
-    static int    CreateInstance(Limiter1 *self);                    // @0x82BA2F28
+    static bool CreateInstance(PlugIn* instance, void* context);                    // @0x82BA2F28
 
     // @0x82B9E3A0 -- the registered Process callback. r5 (the discontinuity flag) is never
     // read; every path returns BUFFERSTATUS_AVAILABLE (1).

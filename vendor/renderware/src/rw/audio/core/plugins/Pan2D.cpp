@@ -36,7 +36,7 @@ static void *const KP2_BasePlugInVTable = 0; // off_820AA810
 static PlugInDescRunTime g_Pan2DDesc = {
     "Pan2D",
     reinterpret_cast<void *>(&Pan2D::GetSize),        // @0x82B982C0
-    reinterpret_cast<void *>(&Pan2D::CreateInstance), // @0x82BA34A0
+    &Pan2D::CreateInstance, // @0x82BA34A0
     0,
     reinterpret_cast<void *>(&Pan2D::Process),        // @0x82B99ED8
     0, 0, 0, 0,
@@ -405,8 +405,10 @@ int Pan2D::Process(Pan2D *self, AudioProcessContext *ctx, char recompute)
 // CreateInstance @0x82BA34A0 -- placement-init a Pan2D over `self`. `pConfig` (optional) is
 // the {front half-angle, rear half-angle} pair (degrees); when null the defaults apply.
 // -------------------------------------------------------------------------------------
-int Pan2D::CreateInstance(Pan2D *self, const f32 *pConfig)
+bool Pan2D::CreateInstance(PlugIn* instance, void* context)
 {
+    Pan2D* self = reinterpret_cast<Pan2D*>(instance);
+    const f32* pConfig = static_cast<const f32*>(context);
     if (self)
         self->mBase.mpVTable = KP2_Pan2DVTable; // off_8217F4A4
 
@@ -437,7 +439,7 @@ int Pan2D::CreateInstance(Pan2D *self, const f32 *pConfig)
     self->mfGain           = 1.0f; // +0x40
 
     self->SpeakerConfig();
-    return 1;
+    return true;
 }
 
 // -------------------------------------------------------------------------------------

@@ -54,7 +54,7 @@ int Route::ConnectByPointerHandler(Command *command)
     SubMix *submix = params->mpSubMix;
     if (submix)
     {
-        route->mSubMixConnector.Connect(route->mBase.mpVoice, submix);
+        route->mSubMixConnector.Connect(route->mpVoice, submix);
         route->mSourceStartChannel = static_cast<u8>(params->mfGain0);
         route->mTargetStartChannel = static_cast<u8>(params->mfGain1);
         route->mNumChannels = static_cast<u8>(params->mfGain2);

@@ -58,7 +58,7 @@ ParameterDescRunTime HighPassButterworth::sParameterDescRunTime[] = {
 PlugInDescRunTime HighPassButterworth::sPlugInDescRunTime = {
     "HighPassButterworth",
     reinterpret_cast<void *>(&HighPassButterworth::GetSize),        // @0x82B9DF88
-    reinterpret_cast<void *>(&HighPassButterworth::CreateInstance), // @0x82BA2CB0
+    &HighPassButterworth::CreateInstance, // @0x82BA2CB0
     0,
     reinterpret_cast<void *>(&HighPassButterworth::Process),        // @0x82B976E0
     sChannelMaps,

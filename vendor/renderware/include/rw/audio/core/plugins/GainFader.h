@@ -122,11 +122,11 @@ public:
     // vt[1] -- the engine event entry (PlugIn::Event dispatches here). Only
     // EVENT_STARTFADE is accepted; every other id returns without touching the ring.
     // (The console body forms no return value; the host returns 0 like Dac's.)
-    virtual int Event(int aiEventId, void *apParam);
+    virtual void EventEvent(int aiEventId, void *apParam);
 
     static char **GetPlugInDescRunTime();                    // @0x82B97368
     static int    GetSize();                                 // @0x82B97360
-    static int    CreateInstance(GainFader *self);           // @0x82BA2C08
+    static bool CreateInstance(PlugIn* instance, void* context);           // @0x82BA2C08
     static int    Process(GainFader *self, AudioProcessContext *ctx,
                           bool discontinuity);               // @0x82B97378
     static int    StartFadeHandler(Command *apCommand);         // @0x82B9DF18

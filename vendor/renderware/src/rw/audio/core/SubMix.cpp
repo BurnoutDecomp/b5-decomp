@@ -50,21 +50,10 @@ enum { KI_BUFFER_ALIGN = 128 };
 // off_82F902E0 -- the "SubMix" runtime descriptor, REAL (its 52 bytes were re-read from
 // the XEX by the decode: 'Sub0', type 4, ONE constructor parameter, 0 attributes,
 // 0 events). Metadata FLAG'd null per the descriptor-wave convention.
-//
-// The create thunk mirrors the Dac precedent: the console's first store is the vtable
-// install, which on the host IS the placement construction of the derived object over the
-// generic stage memory. It must happen before CreateInstance's own stores.
-static int SubMixCreateInstanceThunk(SubMix *self, void *apConstructorParams)
-{
-    ::new (static_cast<void *>(self)) SubMix;   // *a1 = off_8217F554
-    return SubMix::CreateInstance(
-        self, static_cast<const SubMix::ConstructorParams *>(apConstructorParams));
-}
-
 static PlugInDescRunTime g_SubMixDesc = {
     "SubMix",
     reinterpret_cast<void *>(&SubMix::GetSize),              // @0x82B982F0
-    reinterpret_cast<void *>(&SubMixCreateInstanceThunk),    // @0x82BA4680
+    &SubMix::CreateInstance,    // @0x82BA4680
     0,
     reinterpret_cast<void *>(&SubMix::Process),              // @0x82B9C480
     0, 0, 0, 0,
@@ -100,12 +89,10 @@ int SubMix::GetSize()
 // The registry insert is DEFERRED rather than done here because the list is walked by the
 // audio thread; the command ring is the engine's serialisation point.
 // -------------------------------------------------------------------------------------
-int SubMix::CreateInstance(SubMix *self, const ConstructorParams *params)
+bool SubMix::CreateInstance(PlugIn* instance, void* context)
 {
-    // (The console's vtable store and the null-head store happened in the caller's
-    // placement construction; see SubMixCreateInstanceThunk. The console guards ONLY those
-    // two on a null self -- every following access dereferences it -- so null is not a
-    // supported input either way.)
+    SubMix* self = ::new (static_cast<void*>(instance)) SubMix;
+    const ConstructorParams* params = static_cast<const ConstructorParams*>(context);
     self->mSendList.phead = 0;
 
     // Unconditional, and BEFORE the params test.
@@ -139,7 +126,7 @@ int SubMix::CreateInstance(SubMix *self, const ConstructorParams *params)
     // so a failed allocation explicitly leaves mpSubMixBuffer null rather than stale.
     self->mpSubMixBuffer = static_cast<f32 *>(lpBuffer);       // stw +0x24
     if (!lpBuffer)
-        return 0;
+        return false;
 
     std::memset(lpBuffer, 0, luBytes);                         // XMemSet
 
@@ -161,7 +148,7 @@ int SubMix::CreateInstance(SubMix *self, const ConstructorParams *params)
     for (int liChannel = 0; liChannel < KI_MAX_CHANNELS; ++liChannel)
         self->mDeClickValueTotal[liChannel] = 0.0f;            // six word zeros +0x34..+0x48
 
-    return 1;
+    return true;
 }
 
 // -------------------------------------------------------------------------------------
@@ -262,7 +249,7 @@ BufferStatus SubMix::Process(PlugIn *plugIn, Mixer *mixer, bool)
 // re-reads the head each time), unlink this bus from the global registry if it was ever
 // added, and free the accumulation buffer.
 // -------------------------------------------------------------------------------------
-SubMix::~SubMix()
+void SubMix::ReleaseEvent()
 {
     // Drain the inbound connector list without fold-back. The bus
     // is going away, so there is nothing to fold the gains into.

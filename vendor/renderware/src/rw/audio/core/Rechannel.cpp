@@ -38,7 +38,7 @@ static void *const KRC_BasePlugInVTable = 0;  // off_820AA810
 static PlugInDescRunTime g_RechannelDesc = {
     "Rechannel",
     reinterpret_cast<void *>(&Rechannel::GetSize),        // @0x82B982E0
-    reinterpret_cast<void *>(&Rechannel::CreateInstance), // @0x82BA37D0
+    &Rechannel::CreateInstance, // @0x82BA37D0
     reinterpret_cast<void *>(&Rechannel::PreProcess),     // @0x82B97F98
     reinterpret_cast<void *>(&Rechannel::Process),        // @0x82B9A728
     0, 0, 0, 0,
@@ -59,11 +59,12 @@ enum { KI_RECHANNEL_MAX_CHANNELS = 6 };
 //   if (self) self->mBase.mpVTable = off_8217F4F4;
 //   return 1;
 // -------------------------------------------------------------------------------------
-int Rechannel::CreateInstance(Rechannel *self)
+bool Rechannel::CreateInstance(PlugIn* instance, void* /*context*/)
 {
+    Rechannel* self = reinterpret_cast<Rechannel*>(instance);
     if (self)
         self->mBase.mpVTable = KRC_RechannelVTable; // off_8217F4F4
-    return 1;
+    return true;
 }
 
 // -------------------------------------------------------------------------------------

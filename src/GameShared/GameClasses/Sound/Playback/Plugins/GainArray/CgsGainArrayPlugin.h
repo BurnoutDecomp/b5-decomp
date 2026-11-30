@@ -59,7 +59,7 @@ private:
 
 public:
     static int    GetSize();                                  // @0x82689E08
-    static int    CreateInstance(GainArray *self);            // @0x826C3A10
+    static bool CreateInstance(PlugIn* instance, void* context);            // @0x826C3A10
     static int    Process(GainArray *self, rw::audio::core::Mixer *ctx,
                           bool firstPass);                    // @0x8268CDB0
 

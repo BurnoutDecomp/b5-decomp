@@ -82,7 +82,7 @@ struct SendConnectByNameCommand : Command
     char  maName[1];          // +0x0C (X360) -- the NUL-terminated target SubMix name
 };
 
-class Send
+class Send : public PlugIn
 {
 public:
     // ---- bodied in Send.cpp (X360 offsets above are authoritative) ----
@@ -91,7 +91,7 @@ public:
     // attribute slot at mfGain, seed the send level / current gain to 1.0, clear the
     // embedded connector's owning-SubMix/buffer/channel fields, and zero the foldback
     // gain array. X360 @0x82BA3E98. Returns 1.
-    static int CreateInstance(Send* self);
+    static bool CreateInstance(PlugIn* instance, void* context);
 
     // sizeof(Send) == 104. X360 @0x82B98300.
     static int GetSize();
@@ -138,30 +138,28 @@ public:
     // (ConnectByNameHandler, payload[0] = the NUL-terminated name string). The connect
     // event's word 0 is a pointer either way, so the payload is a host-width pointer
     // array. X360 @0x82BA3F00. Returns `self` (the X360 r3 passthrough).
-    static Send *EventEvent(Send *self, int useName, void *const *payload);
+    virtual void EventEvent(int event, void* parameters);
 
     // Release: tail-call to DisconnectImmediate (fold the send's gains back into the
     // SubMix and unlink). X360 @0x82BA3EF8 (b DisconnectImmediate).
-    void ReleaseEvent();
-
-    // Scalar-deleting destructor: reset the vtable to the PlugIn base (off_820AA810) and,
-    // for the deleting variant, operator delete. X360 @0x82BA1D58.
-    static void* ScalarDeletingDestructor(void* self, char flags);
+    virtual void ReleaseEvent();
 
     // NOTE: the embedded SubMixConnector holds host-width pointers, so the absolute X360
     // offsets (mSubMixConnector @+0x30, mDeClickValue @+0x44, ...) do NOT hold on the
     // 64-bit host. Members are pinned BY NAME/ORDER only; the +0xNN comments document the
     // X360 layout the asm walks. No absolute-offset gap arithmetic spans the
     // pointer-bearing subobject.
-    PlugInBaseView  mBase;               // +0x00 .. +0x23 (X360) -- embedded PlugIn base view
-    char            mPad24[0x28 - 0x24]; // +0x24 .. +0x27 (X360)
-    f32             mfGain;              // +0x28 (X360) -- live send-level graph attribute
-    char            mPad2C[0x30 - 0x2C]; // +0x2C .. +0x2F (X360)
+    // LegacySrc send.h: one eight-byte gain attribute at +0x28.
+    enum Attribute
+    {
+        ATTRIBUTE_SETGAIN,
+        ATTRIBUTE_MAX
+    };
+    Attribute_t mAttribute[ATTRIBUTE_MAX];
     SubMixConnector mSubMixConnector;    // +0x30 (X360) -- embedded inbound connector subobject
     f32             mDeClickValue[6];    // +0x44 (X360) -- foldback gain array
-    f32             mfCurrentGain;       // +0x5C (X360) -- ramp start / latched current gain
-    u8              mbNeedReset;         // +0x60 (X360) -- restart-ramp flag
-    char            mPad61[0x68 - 0x61]; // +0x61 .. +0x67 (X360) -- tail pad (sizeof 0x68)
+    f32             mPreviousGain;       // +0x5C (X360) -- ramp start / latched current gain
+    u8              mDiscontinuity;         // +0x60 (X360) -- restart-ramp flag
 };
 
 } // namespace core

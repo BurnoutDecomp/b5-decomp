@@ -11,6 +11,7 @@
 // ===========================================================================
 
 #include "SDKs/EATech/include/Apt/AptArray.h"
+#include "SDKs/EATech/Apt/AptArrayMembersIndex.h"
 #include "SDKs/EATech/include/Apt/AptValue/AptValue.h"
 #include "SDKs/EATech/include/Apt/AptValue/AptString.h"  // sMethod_join boxes the result into an AptString
 #include "SDKs/EATech/include/Apt/AptDefine.h"        // gpNonGCPoolManager / gpGCPoolManager
@@ -552,13 +553,7 @@ AptValue* AptArray::sMethod_join(AptArray* pThis, int nArgCount)
 // ===========================================================================
 
 // ---------------------------------------------------------------------------
-// File-static Apt-array native-method cache + sort state (X360 .rdata block at
-// 0x8324E3E0..0x8324E410, this TU's statics). Each off_8324E3xx is a lazily-built,
-// GC-rooted AptNativeFunction* shared by every array (objectMemberLookup builds it
-// on first lookup; CleanNativeFunctions releases them at shutdown). The two
-// sort-state slots (0x8324E3F8/0x8324E3FC) hold the script compare function + its
-// context while a qsort with a user comparator is in flight.
-// ---------------------------------------------------------------------------
+// Native method objects owned by AptArray and shared by its instances.
 AptNativeFunction* AptArray::psMethod_concat = 0;   // ARTIST 0x8324E3E0
 AptNativeFunction* AptArray::psMethod_join = 0;   // ARTIST 0x8324E3E4
 AptNativeFunction* AptArray::psMethod_pop = 0;   // ARTIST 0x8324E3E8
@@ -770,75 +765,56 @@ AptValue* AptArray::sMethod_sortOn(AptArray* pThis, int nArgCount)
 }
 
 // ---------------------------------------------------------------------------
-// objectMemberLookup @0x82AFDA50 -- resolve an array member.
-//   - a recognised native method name (push/pop/.../slice): lazily build the shared
-//     GC-rooted AptNativeFunction, then return it;
-//   - "length": a fresh boxed AptInteger of the current length;
-//   - a purely numeric name: index into the element vector (else `undefined`);
-//   - anything else: fall through to the own-property hash.
-// (The X360 dispatch is a gperf perfect-hash jump table over ArrayMembersIndex; the
-// method-name -> case mapping is reproduced as the if-ladder below.)
-// ---------------------------------------------------------------------------
-AptValue* AptArray::objectMemberLookup(AptValue* const /*pThis*/,
-                                       const AptNativeString* const pName) const
+// ARTIST 0x82AFDA50 uses the Array member recognizer before numeric and hash lookup.
+#define APT_ARRAY_NATIVE_MEMBER(name)                                                         \
+    do                                                                           \
+    {                                                                            \
+        if (!psMethod_##name)                                                     \
+        {                                                                        \
+            psMethod_##name = new AptNativeFunction(                               \
+                reinterpret_cast<AptExtFunctionPtr>(&AptArray::sMethod_##name));      \
+            psMethod_##name->setGCRoot(1);                                         \
+            psMethod_##name->AddRef();                                             \
+        }                                                                        \
+        return psMethod_##name;                                                   \
+    } while (0)
+
+AptValue* AptArray::objectMemberLookup(AptValue* const pContext,
+                                      const AptNativeString* const pName) const
 {
-    // The console dispatch is a gperf perfect hash (ArrayMembersIndex) whose
-    // asso/wordlist .rdata is not in the code-only exports; the strcmp ladder
-    // below reproduces its name -> method mapping exactly (gperf itself confirms
-    // each candidate with the same strcmp, so accept/reject sets are identical) --
-    // the recognised-name set is transcribed from the lazy-method cache slots
-    // above, and the recognizer TU is behaviourally subsumed.
-    const char* szName = pName->GetBuffer();
-
-    // --- Lazily build + return a recognised array native method. Each is the X360
-    // `if(!cache){ cache = new AptNativeFunction(method); cache->setGCRoot(1);
-    // cache->AddRef(); } return cache;` idiom (the new-returns-null guard restored
-    // to a plain new). The strcmp ladder stands in for the gperf jump table.
-    #define APT_ARRAY_LAZY_METHOD(slotVar, methodFn)                              \
-        do {                                                                       \
-            if (!(slotVar)) {                                                      \
-                (slotVar) = new AptNativeFunction(                                 \
-                    reinterpret_cast<AptExtFunctionPtr>(&methodFn));               \
-                (slotVar)->setGCRoot(1);                                           \
-                (slotVar)->AddRef();                                               \
-            }                                                                      \
-            return (slotVar);                                                      \
-        } while (0)
-
-    if (strcmp(szName, "concat") == 0)  APT_ARRAY_LAZY_METHOD(psMethod_concat,  AptArray::sMethod_concat);
-    if (strcmp(szName, "join") == 0)    APT_ARRAY_LAZY_METHOD(psMethod_join,    AptArray::sMethod_join);
-    if (strcmp(szName, "pop") == 0)     APT_ARRAY_LAZY_METHOD(psMethod_pop,     AptArray::sMethod_pop);
-    if (strcmp(szName, "push") == 0)    APT_ARRAY_LAZY_METHOD(psMethod_push,    AptArray::sMethod_push);
-    if (strcmp(szName, "shift") == 0)   APT_ARRAY_LAZY_METHOD(psMethod_shift,   AptArray::sMethod_shift);
-    if (strcmp(szName, "unshift") == 0) APT_ARRAY_LAZY_METHOD(psMethod_unshift, AptArray::sMethod_unshift);
-    if (strcmp(szName, "reverse") == 0) APT_ARRAY_LAZY_METHOD(psMethod_reverse, AptArray::sMethod_reverse);
-    if (strcmp(szName, "sort") == 0)    APT_ARRAY_LAZY_METHOD(psMethod_sort,    AptArray::sMethod_sort);
-    if (strcmp(szName, "splice") == 0)  APT_ARRAY_LAZY_METHOD(psMethod_splice,  AptArray::sMethod_splice);
-    if (strcmp(szName, "slice") == 0)   APT_ARRAY_LAZY_METHOD(psMethod_slice,   AptArray::sMethod_slice);
-    if (strcmp(szName, "sortOn") == 0)  APT_ARRAY_LAZY_METHOD(psMethod_sortOn,  AptArray::sMethod_sortOn);
-
-    #undef APT_ARRAY_LAZY_METHOD
-
-    // --- "length": a fresh boxed integer of the current length (X360 jump-table
-    // case @loc_82AFDAC8: AptInteger::Create(*(this+40))).
-    if (strcmp(szName, "length") == 0)
-        return AptInteger::Create(mnLength);
-
-    // --- numeric index: strtol the whole name; if it consumed the entire string
-    // (and the name is non-empty), index the element vector.
-    char* pEnd = 0;
-    long  nIndex = strtol(szName, &pEnd, 10);
-    if (pName->GetLength() != 0 && pEnd == szName + pName->GetLength())
+    const ArrayMembersIndex::Entry* pEntry = pContext
+        ? ArrayMembersIndex::in_word_set(pName->GetBuffer(), pName->GetLength())
+        : 0;
+    if (pEntry)
     {
-        AptValue* pElement;
-        if (nIndex < 0 || nIndex >= mnLength || (pElement = mpArray[nIndex]) == 0)
-            pElement = gpUndefinedValue;
-        return pElement;
+        switch (pEntry->miData)
+        {
+        case ArrayMembersIndex::AptArray_length: return AptInteger::Create(mnLength);
+        case ArrayMembersIndex::AptArray_concat: APT_ARRAY_NATIVE_MEMBER(concat);
+        case ArrayMembersIndex::AptArray_toString:
+        case ArrayMembersIndex::AptArray_join: APT_ARRAY_NATIVE_MEMBER(join);
+        case ArrayMembersIndex::AptArray_pop: APT_ARRAY_NATIVE_MEMBER(pop);
+        case ArrayMembersIndex::AptArray_push: APT_ARRAY_NATIVE_MEMBER(push);
+        case ArrayMembersIndex::AptArray_shift: APT_ARRAY_NATIVE_MEMBER(shift);
+        case ArrayMembersIndex::AptArray_unshift: APT_ARRAY_NATIVE_MEMBER(unshift);
+        case ArrayMembersIndex::AptArray_reverse: APT_ARRAY_NATIVE_MEMBER(reverse);
+        case ArrayMembersIndex::AptArray_sort: APT_ARRAY_NATIVE_MEMBER(sort);
+        case ArrayMembersIndex::AptArray_splice: APT_ARRAY_NATIVE_MEMBER(splice);
+        case ArrayMembersIndex::AptArray_slice: APT_ARRAY_NATIVE_MEMBER(slice);
+        case ArrayMembersIndex::AptArray_sortOn: APT_ARRAY_NATIVE_MEMBER(sortOn);
+        }
     }
 
-    // --- own-property fallback (the array's named members).
+    char* pEnd = 0;
+    const int nIndex = strtol(pName->GetBuffer(), &pEnd, 10);
+    const int nLength = pName->GetLength();
+    if (nLength > 0 && pEnd == pName->GetBuffer() + nLength)
+        return static_cast<AptArray*>(pContext)->get(nIndex);
+
     return const_cast<AptArray*>(this)->mHash.Lookup(*pName);
 }
+
+#undef APT_ARRAY_NATIVE_MEMBER
 
 // ---------------------------------------------------------------------------
 // objectMemberSet @0x82AE2A00 -- a numeric member name ("0", "12", ...) stores into

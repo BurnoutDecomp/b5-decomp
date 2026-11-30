@@ -19,24 +19,13 @@
 //   cmpwi r11,2 -> CALLBACK  : lwz mCallback@4; if !=0 tail-call mCallback(mContext@8)
 //   cmpwi r11,1 || r11,3     : *(mWriteLocation@8) = mWriteValue@4   (WRITE / WRITE_PTR)
 //
-// On X360 the decrement is a lwarx/stwcx. reservation pair guarded by a brief
-// interrupt mask (mfmsr/mtmsree). The portable reconstruction expresses the same
-// observable effect: atomically decrement the shared counter and only fire the
-// action when this Run drives it to zero (or when there is no counter at all).
+// ARTIST 82BC98C4..DC inlines the XDK reservation loop. The remaining count
+// is tested as an unsigned word before dispatching the event.
 
 namespace EA
 {
 namespace Jobs
 {
-
-    namespace
-    {
-        // Keep the counter update out of line for the native emulator build.
-        __declspec(noinline) long DecrementEventCounter(u32* lpCounter)
-        {
-            return _InterlockedDecrement(reinterpret_cast<volatile long*>(lpCounter));
-        }
-    }
 
     Event::Event() : mType(EVENT_TYPE_NONE), mDecrementerLocation(0)
     {
@@ -63,8 +52,9 @@ namespace Jobs
         if (mDecrementerLocation)
         {
             // Atomic decrement; fire only when we are the one that reaches zero.
-            const long liRemaining = DecrementEventCounter(mDecrementerLocation);
-            if (liRemaining != 0)
+            const u32 uRemaining = static_cast<u32>(
+                _InterlockedDecrement(reinterpret_cast<volatile long*>(mDecrementerLocation)));
+            if (uRemaining != 0)
                 return;
         }
 

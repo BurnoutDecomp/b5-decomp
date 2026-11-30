@@ -107,7 +107,7 @@ public:
     enum { KU_MAX_RESAMPLE_HISTORY = 2 + KU_MAX_RESAMPLE_RATIO };
     enum { KU_MAX_INPUTSIZE = 8192, KU_MAX_OUTPUTSIZE = 8192 };
 
-    static int          CreateInstance(Resample *self);                     // @0x82BA37F0
+    static bool CreateInstance(PlugIn* instance, void* context);                     // @0x82BA37F0
     static char       **GetPlugInDescRunTime();                             // @0x82B9A850
     static int          PreProcess(PlugIn *pPlugIn, Mixer *pMixer,
                                    bool discontinuity, int outputSamples);              // @0x82B9AC10

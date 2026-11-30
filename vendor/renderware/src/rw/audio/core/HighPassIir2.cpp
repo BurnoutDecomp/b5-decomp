@@ -45,7 +45,7 @@ static int HighPassIir2GetSizeThunk() { return static_cast<int>(sizeof(HighPassI
 static PlugInDescRunTime g_HighPassIir2Desc = {
     "HighPassIir2",
     reinterpret_cast<void *>(&HighPassIir2GetSizeThunk),      // @0x82B97DA8 (console ICF fold; host unfolded)
-    reinterpret_cast<void *>(&HighPassIir2::CreateInstance),  // @0x82BA2E40
+    &HighPassIir2::CreateInstance,  // @0x82BA2E40
     0,
     reinterpret_cast<void *>(&HighPassIir2ProcessThunk),      // @0x82B9E0A0
     0, 0, 0, 0,
@@ -74,8 +74,9 @@ char **HighPassIir2::GetPlugInDescRunTime()
 // (450 - oldDecay) into the owning voice's decay accumulator (the REBASE, not a blind
 // add), and parks mDecaySamples at 450. Returns 1 (r3 set before the epilogue).
 // -------------------------------------------------------------------------------------
-int HighPassIir2::CreateInstance(HighPassIir2 *self)
+bool HighPassIir2::CreateInstance(PlugIn* instance, void* /*context*/)
 {
+    HighPassIir2* self = reinterpret_cast<HighPassIir2*>(instance);
     for (int i = 0; i < KI_IIR2_MAX_CHANNELS; ++i)
         self->mState[i].ClearBuffer();
 
@@ -94,7 +95,7 @@ int HighPassIir2::CreateInstance(HighPassIir2 *self)
         (450.0f - oldDecay) + self->mBase.mpVoice->mfFadeStart;
 
     self->mBase.mDecaySamples = 450.0f;               // stfs flt_8203869C -> 0x18
-    return 1;                                          // li r3,1 (set early, kept)
+    return true;                                          // li r3,1 (set early, kept)
 }
 
 // -------------------------------------------------------------------------------------

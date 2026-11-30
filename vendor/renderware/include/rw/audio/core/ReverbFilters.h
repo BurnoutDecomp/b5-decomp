@@ -14,7 +14,7 @@ f32 CombFilterFunc(s32 count, f32 g1, f32 g2, f32 g3, f32 g4, f32 state,
 class AllPassFilter : public IFilter
 {
 public:
-    static AllPassFilter* AllPassFilter_ctor(AllPassFilter* self);
+    AllPassFilter();
     static void AllPassFilterApplyFunc(IFilter* filter, s32 count, FilterOutputMode mode,
                                       s32 channel, LocationParams* ctx);
     static void AllPassFilterResetFunc(IFilter* filter);

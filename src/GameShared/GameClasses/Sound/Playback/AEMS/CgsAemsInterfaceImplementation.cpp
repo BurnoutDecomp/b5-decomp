@@ -309,9 +309,7 @@ namespace Playback
                 lpPlayer->mafPreviousAzimuths[0] = lfAzimuth;
             }
             void* lapTarget[1] = { lpInternalSubmix };
-            rw::audio::core::Send::EventEvent(
-                reinterpret_cast<rw::audio::core::Send*>(lpDrySend),
-                0, lapTarget);
+            lpDrySend->Event(0, lapTarget);
         }
         else
         {
@@ -351,9 +349,8 @@ namespace Playback
                     lpPlayer->mafPreviousAzimuths[luChannel] = lfAzimuth;
                 }
                 void* lapTarget[1] = { lpInternalSubmix };
-                rw::audio::core::Send::EventEvent(
-                    reinterpret_cast<rw::audio::core::Send*>(lppPannerPlugins[2]),
-                    0, lapTarget);
+                // ARTIST 0x826C2E74 calls PlugIn::Event for the send.
+                lppPannerPlugins[2]->Event(0, lapTarget);
 
                 rw::audio::core::RouteConnectEvent lRoute = {};
                 lRoute.mpSubMix = reinterpret_cast<rw::audio::core::SubMix*>(
@@ -361,9 +358,8 @@ namespace Playback
                 lRoute.mfGain0 = static_cast<f32>(luChannel);
                 lRoute.mfGain1 = 0.0f;
                 lRoute.mfGain2 = 1.0f;
-                rw::audio::core::Route::EventEvent(
-                    reinterpret_cast<rw::audio::core::Route*>(
-                        lppMainPlugins[4 + luChannel]), 0, &lRoute);
+                // ARTIST 0x826C2EB0 dispatches through the route's event slot.
+                lppMainPlugins[4 + luChannel]->Event(0, &lRoute);
             }
             if (luChannels == 6)
             {
@@ -372,9 +368,7 @@ namespace Playback
                 lRoute.mfGain0 = 5.0f;
                 lRoute.mfGain1 = 5.0f;
                 lRoute.mfGain2 = 1.0f;
-                rw::audio::core::Route::EventEvent(
-                    reinterpret_cast<rw::audio::core::Route*>(lppMainPlugins[9]),
-                    0, &lRoute);
+                lppMainPlugins[9]->Event(0, &lRoute);
             }
         }
 
@@ -385,7 +379,7 @@ namespace Playback
         lPlay.pRamData = apParams;
         lPlay.streamPoolGuid = 0;
         lPlay.expelMode = 1.0f;
-        rw::audio::core::PlugIn::Event(lpPlayer->mpSndPlayer, 0, &lPlay);
+        lpPlayer->mpSndPlayer->Event(0, &lPlay);
         lpPlayer->mRequestHandle = lPlay.requestHandle;
 
         return lpPlayer;

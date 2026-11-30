@@ -31,6 +31,23 @@
 class ArrayMembersIndex
 {
 public:
+    enum MemberIndex
+    {
+        AptArray_length = 1,
+        AptArray_concat = 2,
+        AptArray_join = 3,
+        AptArray_pop = 4,
+        AptArray_push = 5,
+        AptArray_shift = 6,
+        AptArray_unshift = 7,
+        AptArray_reverse = 8,
+        AptArray_sort = 9,
+        AptArray_splice = 10,
+        AptArray_slice = 11,
+        AptArray_sortOn = 12,
+        AptArray_toString = 13
+    };
+
     // gperf wordlist entry (the "-t" struct): the keyword and the Array member
     // id the caller dispatches on. 8 bytes per entry on the console.
     struct Entry

@@ -144,9 +144,7 @@ bool GenericRwacVoice::ConnectSend(u32 au32Index, SubmixVoice* apSubmix)
 
     void* lpTarget = apSubmix->GetSubmix();
     void* lapPayload[1] = { lpTarget };
-    rw::audio::core::Send::EventEvent(
-        reinterpret_cast<rw::audio::core::Send*>(GetSendPlugin(au32Index)),
-        0, lapPayload);
+    GetSendPlugin(au32Index)->Event(0, lapPayload);
     return true;
 }
 

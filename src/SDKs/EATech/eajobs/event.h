@@ -105,9 +105,16 @@ namespace Detail
     struct CGS_ALIGN(16) BucketListNode
     {
         BucketListNode();
-        ~BucketListNode();
+        ~BucketListNode() { Clear(); }
+        static void operator delete(void* p);
 
-        void Clear();
+        // ARTIST 82BCB040 destroys the successor before resetting this node.
+        void Clear()
+        {
+            delete mNext;
+            mNext = 0;
+            mSize = 0;
+        }
         // ARTIST 0x82BCA348/390 expands the first node and calls ListSize for overflow.
         u32 ListSize() const { return mSize + (mNext ? mNext->ListSize() : 0); }
 

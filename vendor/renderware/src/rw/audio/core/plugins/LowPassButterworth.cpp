@@ -59,7 +59,7 @@ ParameterDescRunTime LowPassButterworth::sParameterDescRunTime[] = {
 PlugInDescRunTime LowPassButterworth::sPlugInDescRunTime = {
     "LowPassButterworth",
     reinterpret_cast<void *>(&LowPassButterworth::GetSize),        // @0x82B9E4B0
-    reinterpret_cast<void *>(&LowPassButterworth::CreateInstance), // @0x82BA2FA0
+    &LowPassButterworth::CreateInstance, // @0x82BA2FA0
     0,
     reinterpret_cast<void *>(&LowPassButterworth::Process),        // @0x82B97C00
     sChannelMaps,

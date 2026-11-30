@@ -585,8 +585,7 @@ void SpliceSample::Update( rw::audio::core::System* apRwacSystem,
                 || (lpVoice && lpVoice->mucState == 2);
             if ( lbFinished )
             {
-                rw::audio::core::PlugIn::Event(
-                    mpVoicePluginPair->mppPlugIn[0], 1, 0 );
+                mpVoicePluginPair->mppPlugIn[0]->Event(1, 0 );
                 FreeVoice();
             }
             else
@@ -633,14 +632,14 @@ void SpliceSample::Update( rw::audio::core::System* apRwacSystem,
     lPlay.pRamData = gpSpliceManager->GetSampleData(
         static_cast<SPLICE_TYPE>(mpData->mcSpliceType), mpData->muSampleId );
 
-    rw::audio::core::PlugIn::Event( lppPlugIns[0], 0, &lPlay );
+    lppPlugIns[0]->Event(0, &lPlay );
     rw::audio::core::PlugIn::SetAttribute( lppPlugIns[1], 0, 0.0f );
 
     void* lapRoute[1] = { mpSubMix };
     if ( mpPanningPlugIn )
     {
         rw::audio::core::PlugIn::SetAttribute( lppPlugIns[2], 0, 0.0f );
-        rw::audio::core::PlugIn::Event( lppPlugIns[3], 0, lapRoute );
+        lppPlugIns[3]->Event(0, lapRoute );
         rw::audio::core::PlugIn::SetAttribute( lppPlugIns[3], 0, 0.0f );
         mfPreviousAzimuth = lfAzimuth;
         rw::audio::core::PlugIn::SetAttribute(
@@ -648,7 +647,7 @@ void SpliceSample::Update( rw::audio::core::System* apRwacSystem,
     }
     else
     {
-        rw::audio::core::PlugIn::Event( lppPlugIns[2], 0, lapRoute );
+        lppPlugIns[2]->Event(0, lapRoute );
         rw::audio::core::PlugIn::SetAttribute( lppPlugIns[2], 0, 0.0f );
     }
 

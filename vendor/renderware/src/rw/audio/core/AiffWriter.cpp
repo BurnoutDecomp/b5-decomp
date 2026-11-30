@@ -40,17 +40,6 @@ namespace audio
 namespace core
 {
 
-// -------------------------------------------------------------------------------------
-// Opaque data symbols in the XEX (no exported contents); modelled as honest placeholder
-// storage so the bodies below link without fabricating their contents.
-//   off_8217F308 -- the AiffWriter v-table installed by CreateInstance.
-//   off_820AA810 -- the base v-table the scalar deleting destructor reinstalls (shared with
-//                   the Snd9Service / PlugIn family's deleting destructors).
-//   off_82F8C228 -- the registered run-time descriptor record (its +0x00 label is the
-//                   string "AiffWriter").
-// -------------------------------------------------------------------------------------
-static void *const KAIFF_WriterVTable = 0; // off_8217F308
-static void *const KAIFF_BaseVTable   = 0; // off_820AA810
 // off_82F8C228 -- the "AiffWriter" runtime descriptor, REAL (descriptor-record wave
 // 2026-08-28; XEX record recovery + field proof: progress/scratch_dossiers/
 // plugindesc_layout_codex.md). Host callbacks; the four metadata pointers are
@@ -58,7 +47,7 @@ static void *const KAIFF_BaseVTable   = 0; // off_820AA810
 static PlugInDescRunTime g_AiffWriterDesc = {
     "AiffWriter",
     reinterpret_cast<void *>(&AiffWriter::GetSize),        // @0x82B96838
-    reinterpret_cast<void *>(&AiffWriter::CreateInstance), // @0x82B9D488
+    &AiffWriter::CreateInstance, // @0x82B9D488
     0,
     reinterpret_cast<void *>(&AiffWriter::Process),        // @0x82BA2168
     0, 0, 0, 0,
@@ -144,25 +133,23 @@ char **AiffWriter::GetPlugInDescRunTime()
 // CreateInstance @0x82B9D488 -- placement-init an AiffWriter over `self`.
 //   If self is present, install the writer vtable and construct its timer.
 //   self->mpFile = 0;  self->mbDataWritten = 0;  self->mbTimerCreated = 0;
-//   buf = self->mpSystem->Alloc(muBufferChannels<<9, "...mpBuf", 16, 0);
+//   buf = self->mpSystemUseGetSystemAccessor->Alloc(muBufferChannels<<9, "...mpBuf", 16, 0);
 //   self->mpBuf = buf;  return buf != 0;
 // -------------------------------------------------------------------------------------
-int AiffWriter::CreateInstance(AiffWriter *self)
+bool AiffWriter::CreateInstance(PlugIn* instance, void* /*context*/)
 {
-    if (self)
-    {
-        self->mpVTable = KAIFF_WriterVTable;                // off_8217F308 -> +0x00
-        ::new (&self->mTimerHandle) TimerHandle;
-    }
+    // ARTIST 0x82B9D4A4..0x82B9D4B4 installs the derived vtable and
+    // constructs the member timer on the non-null placement path.
+    AiffWriter* self = instance ? ::new (instance) AiffWriter : 0;
 
     // Buffer size = muBufferChannels * 512 bytes (rotlwi r4, r10, 9 == <<9).
-    const u32 uBufferBytes = static_cast<u32>(self->muBufferChannels) << 9;
+    const u32 uBufferBytes = static_cast<u32>(self->mOutputChannels) << 9;
 
     self->mpFile        = 0; // stw 0 -> +0x3C
     self->mbDataWritten = 0;       // stb 0 -> +0x4C
     self->mbTimerCreated = 0;      // stb 0 -> +0x4D
 
-    void *buf = self->mpSystem->Alloc(
+    void *buf = self->mpSystemUseGetSystemAccessor->Alloc(
         uBufferBytes, "rw::audio::core::AiffWriter::mpBuf", 16, 0);
     self->mpBuf = buf; // +0x40
     return buf != 0;
@@ -171,7 +158,7 @@ int AiffWriter::CreateInstance(AiffWriter *self)
 // -------------------------------------------------------------------------------------
 // EventEvent @0x82BA5448 -- append a start / stop record to the System deferred-command
 // ring for the audio thread to dispatch.
-//   sys = self->mpSystem;
+//   sys = self->mpSystemUseGetSystemAccessor;
 //   if (a2) {  // stop: fixed 8-byte record
 //     rec = sys->mpDeferredRingBase + sys->muDeferredRingCursor;
 //     sys->muDeferredRingCursor += 8;
@@ -185,11 +172,12 @@ int AiffWriter::CreateInstance(AiffWriter *self)
 //   }
 //   return self;
 // -------------------------------------------------------------------------------------
-AiffWriter *AiffWriter::EventEvent(AiffWriter *self, int a2, char **pName)
+void AiffWriter::EventEvent(int event, void* parameters)
 {
-    System *sys = self->mpSystem; // v3 = *(result+4)
+    System* sys = mpSystemUseGetSystemAccessor;
+    char** pName = static_cast<char**>(parameters);
 
-    if (a2)
+    if (event)
     {
         // Stop record: header only (handler + writer).
         u32 cursor = sys->muDeferredRingCursor;                 // *(v3+4280)
@@ -198,12 +186,11 @@ AiffWriter *AiffWriter::EventEvent(AiffWriter *self, int a2, char **pName)
         sys->muDeferredRingCursor =
             cursor + static_cast<u32>(sizeof(Command)); // X360: +8 @0x82BA54E4
         rec->handler = &AiffWriter::StopHandler;
-        rec->pObject    = self;
+        rec->pObject    = this;
     }
     else
     {
-        // Start record: header + the NUL-terminated path, rounded up so the next record's
-        // leading handler pointer stays aligned.
+        // ARTIST rounds the start record, including its terminated path, to four bytes.
         const char *name = *pName; // v4 = *a3
 
         u32 nameLen = 0;
@@ -212,10 +199,9 @@ AiffWriter *AiffWriter::EventEvent(AiffWriter *self, int a2, char **pName)
 
         // X360: `(strlen + 16) & ~3` (addi 0x10 @0x82BA5488 / clrrwi 2 @0x82BA548C) == a
         // 12-byte header + NUL, 4-aligned for the console's 4-byte pointers. On the host the
-        // header is offsetof(maPath) and the align is 8. muRecordSize therefore carries the
-        // HOST size, which StartHandler returns unchanged as the ring advance.
+        // StartHandler uses the recorded size to advance the ring.
         const u32 recordSize =
-            (static_cast<u32>(offsetof(AiffCommandRecord, maPath)) + nameLen + 1 + 7) & ~7u;
+            (static_cast<u32>(offsetof(AiffCommandRecord, maPath)) + nameLen + 4) & ~3u;
 
         u32 cursor = sys->muDeferredRingCursor;                 // *(v3+4280)
         AiffCommandRecord *rec =
@@ -223,7 +209,7 @@ AiffWriter *AiffWriter::EventEvent(AiffWriter *self, int a2, char **pName)
         sys->muDeferredRingCursor = cursor + recordSize;
 
         rec->handler  = &AiffWriter::StartHandler;
-        rec->pObject     = self;
+        rec->pObject     = this;
         rec->muRecordSize = recordSize;
 
         // Copy the path (including its NUL terminator) into the record body.
@@ -236,8 +222,6 @@ AiffWriter *AiffWriter::EventEvent(AiffWriter *self, int a2, char **pName)
             *dst++ = c;
         } while (c);
     }
-
-    return self;
 }
 
 // -------------------------------------------------------------------------------------
@@ -299,7 +283,7 @@ int AiffWriter::Process(AiffWriter *self, AudioProcessContext *ctx)
 
     // Reserve a 3072-byte interleave region off the System object table's scratch cursor
     // (word[3]); the value is restored at the tail. (Same idiom as Delay::Process.)
-    System *pSystem = self->mpSystem;
+    System *pSystem = self->mpSystemUseGetSystemAccessor;
     u8 **ppScratchTable = reinterpret_cast<u8 **>(pSystem->mpObjectTable); // **(a1+4)
     u8 *pScratchTop = ppScratchTable[3];                                   // objectTable[3]
     u8 *pScratch = pScratchTop - KI_AIFF_SCRATCH_BYTES;                    // top - 3072
@@ -307,7 +291,7 @@ int AiffWriter::Process(AiffWriter *self, AudioProcessContext *ctx)
 
     AudioChannelBuffer *pSrc = ctx->mpSrcBuffer; // *(a2+0x3000C)
     s16 *pInterleaved = reinterpret_cast<s16 *>(pScratch);
-    const u32 uChannels = self->muChannelCount;
+    const u32 uChannels = self->mInputChannels;
 
     for (u32 c = 0; c < uChannels; ++c)
     {
@@ -376,7 +360,7 @@ int AiffWriter::StartHandler(Command *pCommandRecord)
 
             // Register the pump timer in the System TimerManager (collection 1, visible).
             // AddTimer returns 0 on success; the asm tests only its low byte.
-            if (!self->mpSystem->mTimerManager.AddTimer(
+            if (!self->mpSystemUseGetSystemAccessor->mTimerManager.AddTimer(
                       &self->mTimerHandle,
                       &AiffWriter::RwacTimerClient,
                       self, "AiffWriter", TIMERSTAGE_BEFOREMIXER, TIMERVISIBILITY_HIDDEN))
@@ -408,7 +392,7 @@ int AiffWriter::StopHandler(Command *pCommandRecord)
         std::fseek(file, 0, SEEK_SET);
 
         // Sample-data byte count = 2 bytes/sample * channels * frame count.
-        const u32 dataBytes = 2u * self->muChannelCount * self->muSampleFrameCount; // v3
+        const u32 dataBytes = 2u * self->mInputChannels * self->muSampleFrameCount; // v3
 
         u8 chunkHeader[8];
 
@@ -430,7 +414,7 @@ int AiffWriter::StopHandler(Command *pCommandRecord)
         u8 comm[18];
         // numChannels is a u8 channel count stored into the 16-bit COMM field (the asm's
         // `sth` of a `lbz` byte -> high byte 0); widen before the split to keep it a u16.
-        const u32 uNumChannels = self->muChannelCount;
+        const u32 uNumChannels = self->mInputChannels;
         comm[0] = static_cast<u8>(uNumChannels >> 8); // numChannels (BE u16), high byte
         comm[1] = static_cast<u8>(uNumChannels);
         StoreBE32(&comm[2], self->muSampleFrameCount);        // numSampleFrames (BE u32)
@@ -471,7 +455,7 @@ int AiffWriter::StopHandler(Command *pCommandRecord)
         self->mpFile = 0;                       // *(v1+60) = 0
         if (timerCreated)
         {
-            System::RemoveTimer(self->mpSystem, &self->mTimerHandle);
+            System::RemoveTimer(self->mpSystemUseGetSystemAccessor, &self->mTimerHandle);
             self->mbTimerCreated = 0; // *(v1+77) = 0
         }
     }
@@ -484,15 +468,20 @@ int AiffWriter::StopHandler(Command *pCommandRecord)
 // The audio PDB declares a void release hook. ARTIST passes the stop record
 // directly at 0x82BA5414, so only its writer field is initialized.
 // -------------------------------------------------------------------------------------
-void AiffWriter::ReleaseEvent(AiffWriter *self)
+void AiffWriter::ReleaseEvent()
 {
     Command rec;
-    rec.pObject = self;
+    rec.pObject = this;
 
     StopHandler(&rec);
 
-    if (self->mpBuf)
-        self->mpSystem->Free(self->mpBuf, 0);
+    if (mpBuf)
+        mpSystemUseGetSystemAccessor->Free(mpBuf, 0);
+}
+
+unsigned int AiffWriter::GetPpuTicksEvent() const
+{
+    return mTimerHandle.mCpuTicks;
 }
 
 // -------------------------------------------------------------------------------------
@@ -500,27 +489,12 @@ void AiffWriter::ReleaseEvent(AiffWriter *self)
 void AiffWriter::RwacTimerClient(void *context, f32)
 {
     AiffWriter *self = static_cast<AiffWriter *>(context);
-    const u32 bytes = self->muChannelCount * KI_AIFF_BLOCK_SAMPLES * sizeof(s16);
+    const u32 bytes = self->mInputChannels * KI_AIFF_BLOCK_SAMPLES * sizeof(s16);
     if (!self->mbDataWritten)
         XMemSet(self->mpBuf, 0, bytes);
     std::fwrite(self->mpBuf, 1, bytes, self->mpFile);
     self->mbDataWritten = 0;
     self->muSampleFrameCount += KI_AIFF_BLOCK_SAMPLES;
-}
-
-// `scalar deleting destructor' @0x82B9D428
-//   AiffWriter_DestructTimerHandle(&self->mTimerHandle); // STUB(self+0x24)
-//   self->mpVTable = off_820AA810;   // reinstall the base v-table
-//   if (flags & 1) operator delete(self);
-//   return self;
-// -------------------------------------------------------------------------------------
-void *AiffWriter::ScalarDeletingDestructor(AiffWriter *self, char flags)
-{
-    // ARTIST 82AD5078 is a single blr: the embedded handle destructor has no effect.
-    self->mpVTable = KAIFF_BaseVTable;                   // off_820AA810
-    if ((flags & 1) != 0)
-        ::operator delete(self);
-    return self;
 }
 
 } // namespace core

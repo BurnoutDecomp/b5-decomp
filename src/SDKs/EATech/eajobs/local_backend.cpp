@@ -103,17 +103,10 @@ namespace LocalBackend
         // The semaphore is NOT constructed here (the X360 ctor never touches +0x274).
     }
 
-    // @ 0x82BCB6C8 -- destroy the slot: free both event lists' overflow chains and
-    // null their mNext/mSize. (The X360 walks list[1] then list[0]; C++ member
-    // destruction is reverse-declaration order, which is the same.) The semaphore, if
-    // it was built, is released by Clear before the slot is collected -- the X360
-    // destructor itself does not touch +0x274.
+    // ARTIST 82BCB6C8 relies on reverse-order member destruction for the event lists.
+    // Clear owns the conditional semaphore teardown.
     JobInstance::~JobInstance()
     {
-        // Explicit to mirror the asm's per-node free; the member dtors that follow
-        // see the now-empty nodes and become no-ops.
-        for (int liList = KI_NUM_EVENT_LISTS - 1; liList >= 0; --liList)
-            mEventLists[liList].Clear();
     }
 
     // @ 0x82BCAA18 -- (re)initialise the slot from a submitted job.
@@ -156,17 +149,18 @@ namespace LocalBackend
     {
         PlayEventList(Event::EVENT_WHEN_JOB_BEGIN);
         if (mParameters.mBreakOnEntry) DebugBreak();
-        LARGE_INTEGER begin,end;
-        QueryPerformanceCounter(&begin);
+        // Both ARTIST timer calls use the same stack slot at +0x50.
+        LARGE_INTEGER counter;
+        QueryPerformanceCounter(&counter);
         // ARTIST82BCC324..32C permits event-only jobs with no code entry.
         if (mParameters.mpfnLocalJob)
             mParameters.mpfnLocalJob(Param(mExecution.mArgumentWords[0]), Param(mExecution.mArgumentWords[1]),
                                     Param(mExecution.mArgumentWords[2]), Param(mExecution.mArgumentWords[3]));
-        const u64 threadId = static_cast<u64>(reinterpret_cast<uintptr_t>(EA::Thread::GetThreadId()));
-        mExecution.mProfile.mBegin = static_cast<u64>(begin.QuadPart);
-        mExecution.mProfile.mThreadId = threadId;
-        QueryPerformanceCounter(&end);
-        mExecution.mProfile.mEnd = static_cast<u64>(end.QuadPart);
+        const EA::Thread::ThreadId threadId = EA::Thread::GetThreadId();
+        mExecution.mProfile.mThreadId = reinterpret_cast<uintptr_t>(threadId);
+        mExecution.mProfile.mBegin = static_cast<u64>(counter.QuadPart);
+        QueryPerformanceCounter(&counter);
+        mExecution.mProfile.mEnd = static_cast<u64>(counter.QuadPart);
         PlayEventList(Event::EVENT_WHEN_JOB_END);
     }
 
@@ -186,8 +180,8 @@ namespace LocalBackend
         // Clear the played flags and both event lists.
         mbBeginPlayed = false;        // stb 0,0x288(this)
         mbEndPlayed   = false;        // stb 0,0x289(this)
-        for (int liList = 0; liList < KI_NUM_EVENT_LISTS; ++liList)
-            mEventLists[liList].Clear();
+        mEventLists[Event::EVENT_WHEN_JOB_BEGIN].Clear();
+        mEventLists[Event::EVENT_WHEN_JOB_END].Clear();
     }
 
     // The "infinite" absolute-timeout sentinel SleepOn hands to Semaphore::Wait. The

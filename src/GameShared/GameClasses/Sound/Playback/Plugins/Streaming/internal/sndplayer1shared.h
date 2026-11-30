@@ -195,10 +195,8 @@ public:
         u8   *pLoopStartChunk;         // +0x80
     };
 
-    virtual ~SndPlayer1_CgsStreamMod();
-    virtual int Event(int aiEventId, void *apParameter);
-    virtual int VFunc2();
-    virtual void Destroy(int aiFlags);
+    virtual void ReleaseEvent();
+    virtual void EventEvent(int aiEventId, void *apParameter);
 
     static PlugInDescRunTime* GetPlugInDescRunTime()
     {
@@ -209,14 +207,14 @@ private:
     static PlugInDescRunTime sPlugInDescRunTime;
 
 public:
-    static int CreateInstance(PlugIn *apBase, void *apContext);
+    static bool CreateInstance(PlugIn* instance, void* context);
     static int Process(SndPlayer1_CgsStreamMod *apSelf, Mixer *apMixer,
                        bool abDiscontinuity);
     static void RwacTimerClient(void *apContext, f32 afTimeToNextCall);
 
     // @ 0x8268FE88. Return the plugin timer's tick counter (`*(this+0x50)` ==
     // mTimerHandle.mCpuTicks by name).
-    int GetPpuTicksEvent() const;
+    virtual unsigned int GetPpuTicksEvent() const;
 
     // ---- the self-contained callbacks/helpers (phase E) --------------------------------
     static unsigned int GetSize(PlugInConfig *pPlugInConfig);       // @0x826A4210 (DWARF signature)

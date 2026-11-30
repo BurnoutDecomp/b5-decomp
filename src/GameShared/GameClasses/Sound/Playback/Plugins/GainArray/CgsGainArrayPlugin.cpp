@@ -53,7 +53,7 @@ enum { KI_FRAME_SAMPLES = 256 };                  // MIXER_FRAME_SIZE (r7 at eve
 PlugInDescRunTime GainArray::sPlugInDescRunTime = {
     "GainArray",
     reinterpret_cast<void *>(&GainArray::GetSize),        // @0x82689E08
-    reinterpret_cast<void *>(&GainArray::CreateInstance), // @0x826C3A10
+    &GainArray::CreateInstance, // @0x826C3A10
     0,
     reinterpret_cast<void *>(&GainArray::Process),        // @0x8268CDB0
     0, 0, 0, 0,
@@ -86,8 +86,9 @@ int GainArray::GetSize()
 // voice block held, and Voice::ReleaseImmediate's vt[0] call dispatches through them.
 // Every following access dereferences self, so null is not a supported input.
 // -------------------------------------------------------------------------------------
-int GainArray::CreateInstance(GainArray *self)
+bool GainArray::CreateInstance(PlugIn* instance, void* /*context*/)
 {
+    GainArray* self = reinterpret_cast<GainArray*>(instance);
     if (self)
         ::new (static_cast<void *>(self)) GainArray;
 
@@ -101,7 +102,7 @@ int GainArray::CreateInstance(GainArray *self)
         self->maCurrentGain[liChannel] = KF_UNITY;             // stfs 0(r10), r10 += 4
         self->maTargetGain[liChannel].f32 = KF_UNITY;      // stfs 0(r9),  r9  += 8
     }
-    return 1;
+    return true;
 }
 
 // -------------------------------------------------------------------------------------

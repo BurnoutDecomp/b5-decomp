@@ -48,7 +48,7 @@ namespace core
 class Rechannel
 {
 public:
-    static int    CreateInstance(Rechannel *self);                          // @0x82BA37D0
+    static bool CreateInstance(PlugIn* instance, void* context);                          // @0x82BA37D0
     static char **GetPlugInDescRunTime();                                   // @0x82B9A718
     static int    GetSize();                                                // @0x82B982E0
     static int    PreProcess(Rechannel *self, AudioProcessContext *ctx,

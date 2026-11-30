@@ -46,7 +46,7 @@ static int LowShelfIir2GetSizeThunk() { return static_cast<int>(sizeof(LowShelfI
 static PlugInDescRunTime g_LowShelfIir2Desc = {
     "LowShelfIir2",
     reinterpret_cast<void *>(&LowShelfIir2GetSizeThunk),                                       // @0x82B96A38 (console ICF fold; host unfolded)
-    reinterpret_cast<void *>(&LowShelfIir2::CreateInstance), // @0x82BA3198
+    &LowShelfIir2::CreateInstance, // @0x82BA3198
     0,
     reinterpret_cast<void *>(&LowShelfIir2ProcessThunk),        // @0x82B9E720
     0, 0, 0, 0,
@@ -106,8 +106,9 @@ void LowShelfIir2::CalculateFilterCoefficients(f64 omega, f64 gain)
 // folds (700 - oldAttr) into the owning voice's decay accumulator (mfFadeStart), parks the live
 // attribute at 700. (Initialize<T> reproduced inline; FLAGGED.)
 // -------------------------------------------------------------------------------------
-LowShelfIir2 *LowShelfIir2::CreateInstance(LowShelfIir2 *self)
+bool LowShelfIir2::CreateInstance(PlugIn* instance, void* /*context*/)
 {
+    LowShelfIir2* self = reinterpret_cast<LowShelfIir2*>(instance);
     for (int i = 0; i < KI_IIR2_MAX_CHANNELS; ++i)
         self->mState[i].ClearBuffer();
 
@@ -127,7 +128,7 @@ LowShelfIir2 *LowShelfIir2::CreateInstance(LowShelfIir2 *self)
     self->mBase.mpVoice->mfFadeStart = (700.0f - oldAttr) + self->mBase.mpVoice->mfFadeStart;
 
     self->mBase.mDecaySamples = 700.0f;                   // stfs flt_8205820C -> 0x18
-    return self;
+    return true;
 }
 
 // -------------------------------------------------------------------------------------

@@ -523,21 +523,10 @@ bool GinsuPlayer::GinsuSynthData::GetSamples(int aiStartSample, int aiNumInputSa
 // off_82F2D094 -- the "GinsuPlayer" runtime descriptor, REAL (its 52 bytes were re-read
 // from the XEX: 'Gns0', plugInType 0 == SOURCE stage, 1 constructor parameter,
 // 5 attributes, 2 events). Metadata FLAG'd null per the descriptor-wave convention.
-//
-// The create thunk is the Dac/SubMix precedent: the console's first store is the vtable
-// install, which on the host IS the placement construction of the derived object over the
-// generic stage memory, and must happen before CreateInstance's own stores.
-static int GinsuPlayerCreateInstanceThunk(GinsuPlayer *self, void *apConstructorParams)
-{
-    ::new (static_cast<void *>(self)) GinsuPlayer;   // *a1 = off_820AE168
-    return GinsuPlayer::CreateInstance(
-        self, static_cast<const GinsuPlayer::PlayParams *>(apConstructorParams));
-}
-
 PlugInDescRunTime GinsuPlayer::sPlugInDescRunTime = {
     "GinsuPlayer",
     reinterpret_cast<void *>(&GinsuPlayer::GetSize),             // @0x826A40B8
-    reinterpret_cast<void *>(&GinsuPlayerCreateInstanceThunk),   // @0x826C3418
+    &GinsuPlayer::CreateInstance,   // @0x826C3418
     reinterpret_cast<void *>(&GinsuPlayer::PreProcess),          // @0x8268C1D8
     reinterpret_cast<void *>(&GinsuPlayer::Process),             // @0x8268C1E8
     0, 0, 0, 0,
@@ -583,8 +572,9 @@ u32 GinsuPlayer::GetSize(const PlugInConfig *config)
 // and open at the default 1 kHz / 48 kHz. The constructor params are NOT read here (the
 // blob is bound later, by the play event).
 // -------------------------------------------------------------------------------------
-int GinsuPlayer::CreateInstance(GinsuPlayer *self, const PlayParams * /*params*/)
+bool GinsuPlayer::CreateInstance(PlugIn* instance, void* /*context*/)
 {
+    GinsuPlayer* self = ::new (static_cast<void*>(instance)) GinsuPlayer;
     self->mSynthData.mLastInputSample = KF_ZERO;
     self->mSynthData.mCycleCount = 0;
     self->mSynthData.mMinFrequency = KF_ZERO;
@@ -604,7 +594,7 @@ int GinsuPlayer::CreateInstance(GinsuPlayer *self, const PlayParams * /*params*/
 
     self->mpAttribute = self->mAttribute;                          // stw self+0x28 -> +0x0C
     self->mAttribute[ATTRIBUTE_SETFREQUENCY].f32 = KF_DEFAULT_FREQUENCY;
-    return 1;
+    return true;
 }
 
 // -------------------------------------------------------------------------------------
@@ -624,7 +614,7 @@ int GinsuPlayer::PreProcess(GinsuPlayer *self, Mixer * /*ctx*/, bool /*discontin
 // ⚠️ There is deliberately NO `event == 1` comparison: event 0 is play and EVERY other id
 // dispatches stop. Reproduced as-is.
 // -------------------------------------------------------------------------------------
-int GinsuPlayer::Event(int aiEventId, void *apParam)
+void GinsuPlayer::EventEvent(int aiEventId, void *apParam)
 {
     System *lpSystem = mpSystemUseGetSystemAccessor;
     const u32 luCursor = lpSystem->muDeferredRingCursor;
@@ -650,7 +640,6 @@ int GinsuPlayer::Event(int aiEventId, void *apParam)
         lpCommand->handler = &GinsuPlayer::StopHandler;
         lpCommand->pObject = this;
     }
-    return 0;
 }
 
 // -------------------------------------------------------------------------------------

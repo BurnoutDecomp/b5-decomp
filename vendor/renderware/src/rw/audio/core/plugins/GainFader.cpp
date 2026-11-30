@@ -56,7 +56,7 @@ namespace
 static PlugInDescRunTime g_GainFaderDesc = {
     "GainFader",
     reinterpret_cast<void *>(&GainFader::GetSize),        // @0x82B97360
-    reinterpret_cast<void *>(&GainFader::CreateInstance), // @0x82BA2C08
+    &GainFader::CreateInstance, // @0x82BA2C08
     0,
     reinterpret_cast<void *>(&GainFader::Process),        // @0x82B97378
     0, 0, 0, 0,
@@ -93,8 +93,9 @@ int GainFader::GetSize()
 // memory (default-init writes only the vptr), the GainArray / Dac / SubMix precedent.
 // Every following store dereferences self, so null is not a supported input.
 // -------------------------------------------------------------------------------------
-int GainFader::CreateInstance(GainFader *self)
+bool GainFader::CreateInstance(PlugIn* instance, void* /*context*/)
 {
+    GainFader* self = static_cast<GainFader*>(instance);
     if (self)
         ::new (static_cast<void *>(self)) GainFader;
     self->mLastGain = KF_ONE;                                     // stfs +0x64
@@ -102,7 +103,7 @@ int GainFader::CreateInstance(GainFader *self)
     self->mAttribute[ATTRIBUTE_GETCURRENTGAIN].f32 = KF_ONE;  // stfs +0x28
     self->mUnservicedRequest = 0;                                 // stb  +0x68
     self->mFadeState = FADESTATE_FINISHED;                        // stb  +0x69
-    return 1;
+    return true;
 }
 
 // -------------------------------------------------------------------------------------
@@ -113,10 +114,10 @@ int GainFader::CreateInstance(GainFader *self)
 // with fctiwz on the way into the command record. No capacity/bounds check exists here --
 // faithfully reproduced.
 // -------------------------------------------------------------------------------------
-int GainFader::Event(int aiEventId, void *apParam)
+void GainFader::EventEvent(int aiEventId, void *apParam)
 {
     if (aiEventId != EVENT_STARTFADE)
-        return 0;                                   // bnelr
+        return;                                   // bnelr
 
     System *lpSystem = mpSystemUseGetSystemAccessor;             // lwz 4(self)
     const u32 luCursor = lpSystem->muDeferredRingCursor;         // lwz +0x10B8
@@ -138,7 +139,7 @@ int GainFader::Event(int aiEventId, void *apParam)
     lpCommand->fadeTime = lpParams->fadeTime;                    // lfs/stfs +0x10
     lpCommand->endGain = lpParams->endGain;                      // lfs/stfs +0x14
     lpCommand->fadeType = PpcFctiwz(lpParams->fadeType);         // fctiwz/stfiwx +0x18
-    return 0;                                                     // (console forms none)
+    return;                                                     // (console forms none)
 }
 
 // -------------------------------------------------------------------------------------

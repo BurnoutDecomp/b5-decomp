@@ -55,14 +55,14 @@ public:
     // dispatches here). Event 0 = mode query (writes support + name through apParam);
     // 1/2 = deferred SetMode/SetSampleRate commands; 3/4 = deferred Start/Stop
     // commands -- each enqueued into the System's command ring and replayed by
-    // ExecuteCommands. (The console leaves its r3 passthrough in the return; the
-    // callers all discard it, so the host returns 0.)
-    virtual int Event(int aiEventId, void *apParam);
+    // ExecuteCommands. The event's result, when present, is written into the
+    // supplied parameter record.
+    virtual void EventEvent(int aiEventId, void *apParam);
 
     // vt[0] == ReleaseEvent @0x82B9DAE0 -- teardown: stop the worker flag, (console:
     // XAudio release/event-free/shutdown -- skipped in external-DAC mode), clear the
     // System's rwaudio thread id, StopImmediate, free the Mixer block.
-    virtual ~Dac();
+    virtual void ReleaseEvent();
 
     // @0x82B96CB0 -- the descriptor's allocation stride. Console `li r3, 0x3108` ==
     // the console sizeof(Dac); the host returns the naturally-widened host sizeof
@@ -78,7 +78,7 @@ public:
     // seed the static capability tables (mode 3 == 5.1, six channels, 48 kHz) and the
     // System's frame-period fields, then (console, non-external only) create the
     // XAudio voice + packet ring + worker thread. Returns 1 on success, 0 on failure.
-    static int CreateInstance(Dac *self);
+    static bool CreateInstance(PlugIn* instance, void* context);
 
     // @0x82B97250 -- the descriptor's pProcess body (the DAC voice's terminal stage):
     // XenonDownMix, return 1.

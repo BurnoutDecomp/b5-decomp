@@ -47,7 +47,7 @@ class Gain
 public:
     enum Attribute { ATTRIBUTE_SETGAIN = 0, ATTRIBUTE_MAX = 1 };
 
-    static int    CreateInstance(Gain *self);                             // @0x82BA2BD0
+    static bool CreateInstance(PlugIn* instance, void* context);                             // @0x82BA2BD0
     static char **GetPlugInDescRunTime();                                 // @0x82B97350
     static BufferStatus Process(PlugIn *pPlugIn, Mixer *pMixer,
                                 bool discontinuity); // @0x82B97600

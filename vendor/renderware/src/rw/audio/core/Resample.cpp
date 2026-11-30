@@ -74,7 +74,7 @@ ParameterDescRunTime Resample::sParameterDescRunTime[] = {
 PlugInDescRunTime Resample::sPlugInDescRunTime = {
     "Resample",
     reinterpret_cast<void *>(&Resample::GetSize),         // @0x82B9F3D8
-    reinterpret_cast<void *>(&Resample::CreateInstance),  // @0x82BA37F0
+    &Resample::CreateInstance,  // @0x82BA37F0
     reinterpret_cast<void *>(&Resample::PreProcess),      // @0x82B9AC10
     reinterpret_cast<void *>(&Resample::Process),         // @0x82B9F3E8
     sChannelMaps, sParameterDescRunTime, 0, 0,
@@ -117,8 +117,9 @@ u32 Resample::GetSize(PlugInConfig *pPlugInConfig)
 //   record that offset at +0x44; seed the rate/ratio/accumulator/latency fields.
 //   return 1;
 // -------------------------------------------------------------------------------------
-int Resample::CreateInstance(Resample *self)
+bool Resample::CreateInstance(PlugIn* instance, void* /*context*/)
 {
+    Resample* self = reinterpret_cast<Resample*>(instance);
     if (self)
         self->mBase.mpVTable = KRS_ResampleVTable; // off_8217F504
 
@@ -149,7 +150,7 @@ int Resample::CreateInstance(Resample *self)
     self->mAttribute[ATTRIBUTE_SETPITCH].f32 = 1.0f; // flt_82001C98 @ +0x28
     self->mRequestedResampleRatio = -1.0f; // flt_820037C8 @ +0x34
     self->mTargetHistorySamples = 2;       // @ +0x49 (the 2 interpolation taps)
-    return 1;
+    return true;
 }
 
 // -------------------------------------------------------------------------------------

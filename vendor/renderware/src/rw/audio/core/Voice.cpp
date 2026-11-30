@@ -70,23 +70,6 @@ static bool ReleaseComposedStage(PlugIn *apStage, const PlugInDescRunTime *apDes
 
     switch (apDesc->muId)
     {
-    case 0x41695730u: // 'AiW0' AiffWriter: ReleaseEvent, deleting dtor
-        AiffWriter::ReleaseEvent(reinterpret_cast<AiffWriter*>(apStage));
-        AiffWriter::ScalarDeletingDestructor(reinterpret_cast<AiffWriter*>(apStage), 0);
-        return true;
-    case 0x526F7530u: // 'Rou0' Route
-        reinterpret_cast<Route*>(apStage)->ReleaseEvent();
-        Route::ScalarDeletingDestructor(apStage, 0);
-        return true;
-    case 0x53656E30u: // 'Sen0' Send
-        reinterpret_cast<Send*>(apStage)->ReleaseEvent();
-        Send::ScalarDeletingDestructor(apStage, 0);
-        return true;
-    case 0x524D3130u: // 'RM10' ReverbModel1
-        ReverbModel1::ReleaseEvent(reinterpret_cast<ReverbModel1*>(apStage));
-        ReverbModel1::VectorDeletingDestructor(
-            reinterpret_cast<ReverbModel1*>(apStage), 0);
-        return true;
 
     // These stages' vt[0] is the shared trivial hook; vt[3] only restores the
     // base token when flags==0.  Invoke the recovered deleting-destructor body.
@@ -401,8 +384,8 @@ Voice *Voice::ReleaseImmediate(Voice *self, u8 keepInList)
             PlugInDescRunTime *lpDesc = stage->mpPlugInDescRunTime;
             if (!ReleaseComposedStage(stage, lpDesc))
             {
-                stage->~PlugIn();  // vt[0]
-                stage->Destroy(0); // vt[3]
+                stage->ReleaseEvent();
+                stage->~PlugIn();
             }
         }
     }

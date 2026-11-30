@@ -87,7 +87,7 @@ namespace core
     // (a param-block pointer for events 0..2; 0 for start/stop).
     void RwacPlugInEvent(PlugIn* apPlugIn, int aiEvent, int aiArg)
     {
-        PlugIn::Event(apPlugIn, aiEvent,
+        apPlugIn->Event(aiEvent,
                       reinterpret_cast<void*>(static_cast<intptr_t>(aiArg)));
     }
 } // namespace core
@@ -544,7 +544,7 @@ void GenericRwacFactory::HandlePluginEvent(
     const int liEvent = static_cast<int>(lrEvent.muEvent);
     if (lrEvent.muParameters == 0u)
     {
-        rw::audio::core::PlugIn::Event(lpPlugin, liEvent, 0);
+        lpPlugin->Event(liEvent, 0);
         return;
     }
 
@@ -587,7 +587,7 @@ void GenericRwacFactory::HandlePluginEvent(
         lPlayParams.expelMode = 0.0f;
         lPlayParams.requestHandle = 0.0f;
 
-        rw::audio::core::PlugIn::Event(lpPlugin, liEvent, &lPlayParams);
+        lpPlugin->Event(liEvent, &lPlayParams);
         *lParameters.mpRequestHandle = lPlayParams.requestHandle;
         break;
     }
@@ -597,7 +597,7 @@ void GenericRwacFactory::HandlePluginEvent(
             static_cast<u32>(luParamCount),
             *reinterpret_cast<const RwacCommandPlayerIsRequestDoneParameters*>(
                 lauParamWords));
-        rw::audio::core::PlugIn::Event(lpPlugin, liEvent,
+        lpPlugin->Event(liEvent,
                                        lParameters.mpParams);
         break;
     }
@@ -610,7 +610,7 @@ void GenericRwacFactory::HandlePluginEvent(
         CGS_ASSERT(luParamCount == 2u,
                    "Single-pointer parameter command word count");
         void* lpParameter = reinterpret_cast<void*>(lauParamWords[1]);
-        rw::audio::core::PlugIn::Event(lpPlugin, liEvent, &lpParameter);
+        lpPlugin->Event(liEvent, &lpParameter);
         break;
     }
     default:
@@ -669,7 +669,7 @@ void GenericRwacFactory::DoUpdate(f32 /*af32DeltaTime*/)
             {
                 rw::audio::core::PlugIn* lpDac =
                     (*lpppPlugin)[lpConfig->GetPluginCount() - 1u];
-                rw::audio::core::PlugIn::Event(lpDac, 3, 0);
+                lpDac->Event(3, 0);
                 mEnvironment.SetDacPlugin(lpDac);
             }
             lpConfig->Release();

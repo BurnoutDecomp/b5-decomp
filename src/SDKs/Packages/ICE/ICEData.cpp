@@ -1933,11 +1933,11 @@ s32 ICETake::GetValueInt(s32 liChannel, u16 lu16Key) const
 // ---------------------------------------------------------------------------
 f32 ICETake::GetValueFloat(s32 liChannel) const
 {
-    if (ICEElementDescriptions[liChannel].IsFloat())
-        return mValues[liChannel].GetFloat();
+    const ICEValue& lrValue = mValues[liChannel];
 
-    // Non-float element: convert the stored signed int to float.
-    return (f32)mValues[liChannel].GetSignedInt();
+    if (ICEElementDescriptions[liChannel].IsFloat())
+        return lrValue.GetFloat();
+    return (f32)lrValue.GetSignedInt();
 }
 
 // ---------------------------------------------------------------------------
@@ -1951,20 +1951,20 @@ f32 ICETake::GetValueFloat(s32 liChannel) const
 // ---------------------------------------------------------------------------
 s32 ICETake::GetValueInt(s32 liChannel) const
 {
-    if (!ICEElementDescriptions[liChannel].IsFloat())
-        return mValues[liChannel].GetSignedInt();
+    const ICEValue& lrValue = mValues[liChannel];
 
-    // Float element: round the stored float to the nearest int (truncate toward
-    // zero, bias down to a floor, +1 when the fractional part reaches 0.5).
-    const f32 lfValue = mValues[liChannel].GetFloat();
-    s32 liResult = (s32)lfValue;        // truncate toward zero
-    f32 lfFloor = (f32)liResult;
-    if (lfFloor > lfValue)
-        lfFloor -= 1.0f;
-    if ((lfValue - lfFloor) >= 0.5f)
-        ++liResult;
-
-    return liResult;
+    if (ICEElementDescriptions[liChannel].IsFloat())
+    {
+        const f32 lfValue = lrValue.GetFloat();
+        s32 liResult = (s32)lfValue;        // truncate toward zero
+        f32 lfFloor = (f32)liResult;
+        if (lfFloor > lfValue)
+            lfFloor -= 1.0f;
+        if ((lfValue - lfFloor) >= 0.5f)
+            ++liResult;
+        return liResult;
+    }
+    return lrValue.GetSignedInt();
 }
 
 // ---------------------------------------------------------------------------

@@ -65,14 +65,12 @@ namespace core
 // registered run-time descriptor record (its label is the string "ReverbModel1"). These are
 // opaque data symbols in the XEX (no exported contents); modelled as honest placeholder
 // storage so the bodies below link without fabricating their contents.
-static void *const KRV_ReverbModel1VTable = 0; // off_8217F59C
-static void *const KRV_BasePlugInVTable   = 0; // off_820AA810 (base PlugIn v-table the dtor reinstalls)
 // off_82F8FA14 -- the "ReverbModel1" runtime descriptor, REAL (descriptor-record
 // wave). Metadata FLAG'd null.
 static PlugInDescRunTime KRV_ReverbModel1Desc = {
     "ReverbModel1",
     reinterpret_cast<void *>(&ReverbModel1::GetSize),        // @0x82B9ADA8
-    reinterpret_cast<void *>(&ReverbModel1::CreateInstance), // @0x82BA67F8
+    &ReverbModel1::CreateInstance, // @0x82BA67F8
     0,
     reinterpret_cast<void *>(&ReverbModel1::Process),        // @0x82B9F7D0
     0, 0, 0, 0,
@@ -339,72 +337,20 @@ char **ReverbModel1::GetPlugInDescRunTime()
 // GetPpuTicksEvent @0x82B9E9D8 -- the CPU cycles the last timer callback took (the timer's
 // recorded tick count). lwz r3, 0x14C(r3) == mTimer.mCpuTicks (mTimer @+0x13C, +0x10).
 // -------------------------------------------------------------------------------------
-u32 ReverbModel1::GetPpuTicksEvent(ReverbModel1 *self)
+unsigned int ReverbModel1::GetPpuTicksEvent() const
 {
-    return self->mTimer.mCpuTicks;
+    return mTimer.mCpuTicks;
 }
 
-// -------------------------------------------------------------------------------------
-// ReverbModel1::ReverbModel1 @0x82B9E938 -- install the v-table then default-construct every
-// embedded sub-filter / delay-line / timer, in the asm's order: the 3 all-pass sections, the
-// 3 all-pass delay lines, the timer, the 6 comb sections, the 6 comb delay lines.
-// -------------------------------------------------------------------------------------
-ReverbModel1 *ReverbModel1::ReverbModel1_ctor(ReverbModel1 *self)
+// ARTIST 0x82B9E938 constructs the filter, delay-line and timer members in
+// declaration order. The deleting destructor at 0x82B9EA48 releases the
+// embedded delay-line members through their ordinary destructors.
+ReverbModel1::ReverbModel1()
 {
-    self->mBase.mpVTable = KRV_ReverbModel1VTable; // stw off_8217F59C @ +0x00
-
-    for (int i = 0; i < 3; ++i)
-        AllPassFilter::AllPassFilter_ctor(&self->mAllPass[i]);
-    for (int i = 0; i < 3; ++i)
-        new (&self->mAllPassDelay[i]) DelayLine();
-
-    ::new (&self->mTimer) TimerHandle;
-
-    for (int i = 0; i < 6; ++i)
-        ::new (&self->mComb[i]) CombFilter;
-    for (int i = 0; i < 6; ++i)
-        new (&self->mCombDelay[i]) DelayLine();
-
-    return self;
 }
 
-// -------------------------------------------------------------------------------------
-// ~ReverbModel1 @0x82B9E9E0 -- tear the reverb network down, in the asm's order:
-//   1. destruct the six comb delay lines in reverse (mCombDelay[5]..[0]);
-//   2. ~TimerHandle(&mTimer) -- trivial (POD members), ICF-folded onto the image's shared
-//      empty thunk 0x82AD5078 (a lone `blr`), so the call is reproduced but does nothing;
-//   3. destruct the three all-pass delay lines in reverse (mAllPassDelay[2]..[0]);
-//   4. reinstall the base PlugIn v-table (off_820AA810) at +0x00.
-// The trivial CombFilter / AllPassFilter sub-objects own nothing, so the compiler elided
-// their destructor calls entirely -- none is made here, matching the asm. The X360 return is
-// the last ~DelayLine call's register value, which the sole caller (the vector deleting
-// destructor) discards; `self` is returned for a clean, well-typed result.
-// -------------------------------------------------------------------------------------
-ReverbModel1 *ReverbModel1::Dtor(ReverbModel1 *self)
+ReverbModel1::~ReverbModel1()
 {
-    for (int i = 5; i >= 0; --i)
-        self->mCombDelay[i].~DelayLine();      // bl ~DelayLine (r30: self+0x3E0 down by 0x3C)
-
-    self->mTimer.~TimerHandle();               // bl STUB (0x82AD5078) -- trivial/no-op ~TimerHandle
-
-    for (int i = 2; i >= 0; --i)
-        self->mAllPassDelay[i].~DelayLine();   // bl ~DelayLine (r30: self+0x100 down by 0x3C)
-
-    self->mBase.mpVTable = KRV_BasePlugInVTable; // stw off_820AA810 @ +0x00
-
-    return self;
-}
-
-// -------------------------------------------------------------------------------------
-// `vector deleting destructor' @0x82B9EA48 -- run the destructor, then conditionally free.
-//   Dtor(self); if (flags & 1) operator delete(self); return self;
-// -------------------------------------------------------------------------------------
-void *ReverbModel1::VectorDeletingDestructor(ReverbModel1 *self, char flags)
-{
-    Dtor(self);
-    if ((flags & 1) != 0)
-        ::operator delete(self);
-    return self;
 }
 
 // -------------------------------------------------------------------------------------
@@ -591,19 +537,19 @@ int ReverbModel1::CalculateG1Values(ReverbModel1 *self, f32 *pCombG1, f64 sample
     }
 
     // ---- damping epilogue ---------------------------------------------------------------
-    if (self->mfDamping != self->mfLastDamping)
+    if (self->mAttribute[ATTRIBUTE_SETBRIGHTNESS].f32 != self->mfLastDamping)
     {
         // Floor the damping just above the largest comb gain so the loop stays stable.
         const f32 dampingFloor = pCombG1[5] + KF_DAMPING_EPSILON;
-        if (self->mfDamping < dampingFloor)
-            self->mfDamping = dampingFloor;
+        if (self->mAttribute[ATTRIBUTE_SETBRIGHTNESS].f32 < dampingFloor)
+            self->mAttribute[ATTRIBUTE_SETBRIGHTNESS].f32 = dampingFloor;
 
         for (int i = 0; i < 6; ++i)
         {
             CombFilter::CombFilterResetFunc(&self->mComb[i]);
             self->mCombDelay[i].Resize(self->miCombDelays[i] + 3); // return ignored (asm)
             self->mCombDelay[i].Reset(self->miCombDelays[i] + 1);
-            pCombG1[i] = pCombG1[i] / self->mfDamping; // damping re-read every iteration
+            pCombG1[i] = pCombG1[i] / self->mAttribute[ATTRIBUTE_SETBRIGHTNESS].f32; // damping re-read every iteration
         }
     }
     return 1;
@@ -615,10 +561,10 @@ int ReverbModel1::CalculateG1Values(ReverbModel1 *self, f32 *pCombG1, f64 sample
 // -------------------------------------------------------------------------------------
 int ReverbModel1::CalculateG2Values(f32 *pCombG2)
 {
-    if (mfDecayTime < KF_DECAY_FLOOR)
-        mfDecayTime = KF_DECAY_FLOOR;
+    if (mAttribute[ATTRIBUTE_SETREVERBTIME].f32 < KF_DECAY_FLOOR)
+        mAttribute[ATTRIBUTE_SETREVERBTIME].f32 = KF_DECAY_FLOOR;
 
-    const f32 damp = 1.0f - (KF_DECAY_FLOOR / mfDecayTime); // v5
+    const f32 damp = 1.0f - (KF_DECAY_FLOOR / mAttribute[ATTRIBUTE_SETREVERBTIME].f32); // v5
     for (int i = 0; i < 6; ++i)
         pCombG2[i] = (1.0f - mfCombG1[i]) * damp;
     return 1;
@@ -633,14 +579,14 @@ int ReverbModel1::CalculateG2Values(f32 *pCombG2)
 // -------------------------------------------------------------------------------------
 int ReverbModel1::ConfigureModel(ReverbModel1 *self, System *pSystem)
 {
-    (void)pSystem; // passed (r4 = mBase.mpSystem) but unused by the body
+    (void)pSystem; // passed (r4 = mpSystemUseGetSystemAccessor) but unused by the body
 
     bool recomputedRoom = false; // v2 -- the room size changed (comb geometry rebuilt)
     bool recomputedRate = false; // v3 -- the sample rate changed (delays rebuilt)
 
-    if (self->mfRoomSize != self->mfLastRoomSize)
+    if (self->mAttribute[ATTRIBUTE_SETSPACESIZE].f32 != self->mfLastRoomSize)
     {
-        CalculateCombDistances(self, &self->mfRoomSize, self->mfCombDistances);
+        CalculateCombDistances(self, &self->mAttribute[ATTRIBUTE_SETSPACESIZE].f32, self->mfCombDistances);
         CalculateCombDelays(self, KF_INTERNAL_RATE, self->mfCombDistances, self->miCombDelays);
         CalculateG1Values(self, self->mfCombG1, KF_INTERNAL_RATE);
         self->CalculateG2Values(self->mfCombG2);
@@ -655,7 +601,7 @@ int ReverbModel1::ConfigureModel(ReverbModel1 *self, System *pSystem)
     }
     else
     {
-        if (self->mfDamping != self->mfLastDamping)
+        if (self->mAttribute[ATTRIBUTE_SETBRIGHTNESS].f32 != self->mfLastDamping)
             CalculateG1Values(self, self->mfCombG1, KF_INTERNAL_RATE);
         self->CalculateG2Values(self->mfCombG2);
     }
@@ -686,7 +632,7 @@ int ReverbModel1::ConfigureModel(ReverbModel1 *self, System *pSystem)
     {
         // Size the all-pass network from the reverb mode (1 / 2|4 / other).
         f32 gain0; // v17 -- section-0 gain, shared as the base of the gain array
-        const u8 mode = self->mBase.mbChannelCount;
+        const u8 mode = self->mOutputChannels;
         if (mode == 1)
         {
             self->mbAllPassCount = 1;
@@ -731,9 +677,9 @@ int ReverbModel1::ConfigureModel(ReverbModel1 *self, System *pSystem)
     }
 
     // Latch the applied attribute snapshot and refresh the reverb latency.
-    self->mfLastDecayTime  = self->mfDecayTime;
-    self->mfLastRoomSize   = self->mfRoomSize;
-    self->mfLastDamping    = self->mfDamping;
+    self->mfLastDecayTime  = self->mAttribute[ATTRIBUTE_SETREVERBTIME].f32;
+    self->mfLastRoomSize   = self->mAttribute[ATTRIBUTE_SETSPACESIZE].f32;
+    self->mfLastDamping    = self->mAttribute[ATTRIBUTE_SETBRIGHTNESS].f32;
     self->mfLastSampleRate = KF_INTERNAL_RATE;
     self->UpdateLatencyAndDecay();
     return 1;
@@ -771,8 +717,8 @@ void ReverbModel1::UpdateLatencyAndDecay()
     // (voice+0x28 == Voice::mfFadeStart, by name -- the expel-after-decay deadline;
     // 2026-08-25 wave 4: the former "+0x28 latency word" raw reinterpret is retired),
     // then latch it.
-    mBase.mpVoice->mfFadeStart += (newDecay - mBase.mDecaySamples);
-    mBase.mDecaySamples = newDecay;
+    mpVoice->mfFadeStart += (newDecay - mDecaySamples);
+    mDecaySamples = newDecay;
 }
 
 // -------------------------------------------------------------------------------------
@@ -784,14 +730,14 @@ void ReverbModel1::UpdateLatencyAndDecay()
 void ReverbModel1::RwacTimerClient(void *context, f32)
 {
     ReverbModel1 *self = static_cast<ReverbModel1 *>(context);
-    if (self->mfDecayTime > 0.0f)
+    if (self->mAttribute[ATTRIBUTE_SETREVERBTIME].f32 > 0.0f)
     {
-        if (self->mfDecayTime != self->mfLastDecayTime
-            || self->mfRoomSize != self->mfLastRoomSize
-            || self->mfDamping != self->mfLastDamping
+        if (self->mAttribute[ATTRIBUTE_SETREVERBTIME].f32 != self->mfLastDecayTime
+            || self->mAttribute[ATTRIBUTE_SETSPACESIZE].f32 != self->mfLastRoomSize
+            || self->mAttribute[ATTRIBUTE_SETBRIGHTNESS].f32 != self->mfLastDamping
             || self->mfLastSampleRate != KF_INTERNAL_RATE)
         {
-            ConfigureModel(self, reinterpret_cast<System *>(self->mBase.mpSystem));
+            ConfigureModel(self, self->mpSystemUseGetSystemAccessor);
         }
     }
     else if (self->mfLastDecayTime > 0.0f)
@@ -811,17 +757,16 @@ void ReverbModel1::RwacTimerClient(void *context, f32)
 // back to the allocator, and (if it was registered) remove the reconfigure timer through the
 // shared System singleton. The Xbox 360 audio PDB declares this hook void.
 // -------------------------------------------------------------------------------------
-void ReverbModel1::ReleaseEvent(ReverbModel1 *self)
+void ReverbModel1::ReleaseEvent()
 {
     for (int i = 0; i < 6; ++i)
-        self->mCombDelay[i].Release();
+        mCombDelay[i].Release();
 
-    for (int i = 0; i < self->mbAllPassCount; ++i)
-        self->mAllPassDelay[i].Release();
+    for (int i = 0; i < mbAllPassCount; ++i)
+        mAllPassDelay[i].Release();
 
-    if (self->mbTimerAdded)
-        System::RemoveTimer(System::GetInstance(), &self->mTimer);
-
+    if (mbTimerAdded)
+        System::RemoveTimer(System::GetInstance(), &mTimer);
 }
 
 // -------------------------------------------------------------------------------------
@@ -845,7 +790,7 @@ BufferStatus ReverbModel1::Process(PlugIn *plugIn, Mixer *ctx, bool)
     SampleBuffer *pSrc = ctx->mpSrcBuffer;
     SampleBuffer *pDst = ctx->mpDstBuffer;
 
-    System *system = static_cast<System *>(self->mBase.mpSystem);
+    System *system = self->mpSystemUseGetSystemAccessor;
     StackAllocator *scratch = static_cast<StackAllocator *>(system->mpObjectTable);
     u8 *scratchTop = scratch->mpTop;
     u8 *localBuffer = scratchTop - KI_REVERB_SCRATCH_SAMPLES * sizeof(f32);
@@ -871,10 +816,10 @@ BufferStatus ReverbModel1::Process(PlugIn *plugIn, Mixer *ctx, bool)
         self->mAllPassDelay[i].SetLocalBuffer(pLocalBuffer, KI_REVERB_SCRATCH_SAMPLES);
     }
 
-    if (!(self->mfDecayTime > KF_ZERO))
+    if (!(self->mAttribute[ATTRIBUTE_SETREVERBTIME].f32 > KF_ZERO))
     {
         // Reverb time has fallen to zero: silence every channel of the frame's src buffer.
-        for (u32 channel = 0; channel < self->mBase.mbChannelCount; ++channel)
+        for (u32 channel = 0; channel < self->mOutputChannels; ++channel)
             XMemSet(pSrc->LockChannel(channel), 0, 0x400); // XMemSet
     }
     else
@@ -891,7 +836,7 @@ BufferStatus ReverbModel1::Process(PlugIn *plugIn, Mixer *ctx, bool)
 
         // The comb output feeds the all-pass ladder. Copy each tap's channel zero
         // to the other channels served by that tap.
-        const u8 mode = self->mBase.mbChannelCount;
+        const u8 mode = self->mOutputChannels;
         if (mode == 1)
         {
             self->mAllPassDelay[0].ApplyFilter(256, pOldDst, pOldSrc, IFilter::OVERWRITE);
@@ -928,7 +873,7 @@ BufferStatus ReverbModel1::Process(PlugIn *plugIn, Mixer *ctx, bool)
         ctx->SwapBuffers();
     }
 
-    System *owner = static_cast<System *>(self->mBase.mpSystem);
+    System *owner = self->mpSystemUseGetSystemAccessor;
     static_cast<StackAllocator *>(owner->mpObjectTable)->mpTop = scratchTop;
     return BUFFERSTATUS_AVAILABLE;
 }
@@ -937,7 +882,7 @@ BufferStatus ReverbModel1::Process(PlugIn *plugIn, Mixer *ctx, bool)
 // CreateInstance @0x82BA67F8 -- placement-init a ReverbModel1 over `self`.
 //
 // Initialize<ReverbModel1>(self, 0x28) constructs the plug-in and bases its attribute table
-// at self+0x28 (mfDecayTime). The templated PlugIn::Initialize helper lives in another TU;
+// at self+0x28 (mAttribute[ATTRIBUTE_SETREVERBTIME].f32). The templated PlugIn::Initialize helper lives in another TU;
 // its locally-observable effect (construct + attribute base) is reproduced inline here, as
 // the Gain / Iir2* shapes do. FLAGGED: the real Initialize<T> body (and the base
 // mpSystem/mpVoice wiring it performs from the voice/factory) lives in the PlugIn TU.
@@ -946,15 +891,15 @@ BufferStatus ReverbModel1::Process(PlugIn *plugIn, Mixer *ctx, bool)
 // section's read-length (miMode), computes the shared all-pass mix gain, and registers the
 // per-frame reconfigure timer. Returns 0 if the timer registration fails, else 1.
 // -------------------------------------------------------------------------------------
-int ReverbModel1::CreateInstance(ReverbModel1 *self)
+bool ReverbModel1::CreateInstance(PlugIn* instance, void* /*context*/)
 {
-    ReverbModel1_ctor(self);
-    self->mBase.mpAttributes = &self->mfDecayTime; // attribute table base @ self+0x28
+    ReverbModel1* self = ::new (instance) ReverbModel1;
+    self->mpAttribute = self->mAttribute; // +0x28
 
     self->mbTimerAdded = 0;
 
     // The all-pass section count follows the reverb mode (1 / 2|4 / other).
-    const u8 mode = self->mBase.mbChannelCount;
+    const u8 mode = self->mOutputChannels;
     u8 allPassCount;
     if (mode == 1)
         allPassCount = 1;
@@ -965,11 +910,11 @@ int ReverbModel1::CreateInstance(ReverbModel1 *self)
     self->mbAllPassCount = allPassCount;
 
     // Attribute / cache defaults.
-    self->mfDecayTime      = KF_ZERO;   // reverb off until an attribute drives it
+    self->mAttribute[ATTRIBUTE_SETREVERBTIME].f32      = KF_ZERO;   // reverb off until an attribute drives it
     self->mfLastDecayTime  = KF_ZERO;
     self->mfLastSampleRate = KF_ZERO;
-    self->mfRoomSize       = 15.0f;     // flt_820047C4
-    self->mfDamping        = 1.0f;      // flt_82001C98
+    self->mAttribute[ATTRIBUTE_SETSPACESIZE].f32       = 15.0f;     // flt_820047C4
+    self->mAttribute[ATTRIBUTE_SETBRIGHTNESS].f32        = 1.0f;      // flt_82001C98
     self->mfLastDamping    = 1.0f;
 
     // Size each delay line from its section's read-length descriptor (miMode).
@@ -979,22 +924,22 @@ int ReverbModel1::CreateInstance(ReverbModel1 *self)
         self->mAllPassDelay[i].Init(1, 0, self->mAllPass[i].miReadLength);
 
     // Shared all-pass mix gain = 2 / (mode>4 ? mode-1 : mode).
-    const s32 modeS = self->mBase.mbChannelCount;
+    const s32 modeS = self->mOutputChannels;
     const f32 denom = (modeS > 4) ? static_cast<f32>(modeS - 1) : static_cast<f32>(modeS);
     self->mbAllPassConfigured = 0;
     self->mfAllPassMixGain = 2.0f / denom; // flt_82001D9C == 2.0
 
     // Register the per-frame reconfigure timer on the System's TimerManager (collection 1).
-    System *pSystem = reinterpret_cast<System *>(self->mBase.mpSystem);
+    System *pSystem = self->mpSystemUseGetSystemAccessor;
     if (pSystem->mTimerManager.AddTimer(
             &self->mTimer, &ReverbModel1::RwacTimerClient, self, "ReverbModel1",
             TIMERSTAGE_BEFOREMIXER, TIMERVISIBILITY_HIDDEN))
     {
-        return 0;
+        return false;
     }
 
     self->mbTimerAdded = 1;
-    return 1;
+    return true;
 }
 
 } // namespace core

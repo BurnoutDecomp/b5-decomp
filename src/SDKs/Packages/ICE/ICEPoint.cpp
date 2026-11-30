@@ -16,10 +16,9 @@
 //   f'(t)  = ( 3*Coeff[0]*t^2 + 2*Coeff[1]*t + Coeff[2] ) / duration
 //   f''(t) = ( 6*Coeff[0]*t   + 2*Coeff[1]              ) / duration^2
 //
-// The X360 compiler left algebraically-redundant normalised-time factors of the
-// form duration*(1/duration) (== 1.0) in the instruction stream; they are the
-// un-simplified (t/duration) terms. They are folded to their closed form here
-// (semantic parity preserved) -- flagged inline where folded.
+// ARTIST evaluates each normalised endpoint using the reciprocal duration.
+// Keep those operations and their rounding when clamping the first derivative
+// at the end of the curve and the second derivative at both endpoints.
 // ============================================================================
 
 namespace ICE
@@ -28,17 +27,18 @@ namespace ICE
 // ICE::Cubic1D::ClampDerivative  @0x8252CD30
 //
 // Limit the curve's first derivative at the end of the seek (t == 1) to +/-limit.
-// Pseudocode evaluates f'(1) = (3*Coeff[0] + 2*Coeff[1] + Coeff[2]) / duration
-// (the duration*(1/duration) terms in the asm are == 1.0 and are folded). The
+// ARTIST 0x8252CD5C through 0x8252CD70 evaluates the end derivative with the
+// separately rounded reciprocal duration and normalised endpoint. The
 // asm clamp `fsel f12,f0,f0,f12` with f12 = -f0 computes (deriv>=0 ? deriv : -deriv)
 // == fabs(deriv). When the magnitude exceeds the limit, dValDesired (result[3])
 // is reset so the rescaled target derivative is sign(deriv)*duration*limit -- the
 // asm divides fabs(deriv) by deriv to recover the sign, then * duration * limit.
 void Cubic1D::ClampDerivative(f32 limit)
 {
-    // f'(1) in real time. duration*(1/duration) == 1.0 folded (FLAG: closed form).
+    const f32 lfInverseDuration = 1.0f / duration;
+    const f32 lfT = duration * lfInverseDuration;
     const f32 lfDerivative =
-        (3.0f * Coeff[0] + 2.0f * Coeff[1] + Coeff[2]) / duration;
+        (((Coeff[0] * lfT) * 3.0f + Coeff[1] * 2.0f) * lfT + Coeff[2]) * lfInverseDuration;
 
     const f32 lfMagnitude = (lfDerivative >= 0.0f) ? lfDerivative : -lfDerivative;
 
@@ -55,27 +55,29 @@ void Cubic1D::ClampDerivative(f32 limit)
 // Limit the curve's second derivative at both ends of the seek (t == 0 and t == 1)
 // to +/-limit, then -- if either end was clamped -- re-derive Coeff[0]/Coeff[1]
 // from the clamped accelerations.
-//   f''(0) = 2*Coeff[1]              / duration^2   (the (1/duration)*0.0 term is t=0)
-//   f''(1) = (6*Coeff[0] + 2*Coeff[1]) / duration^2 (duration*(1/duration) == 1.0 folded)
+// ARTIST 0x8252CDC8 through 0x8252CDF4 applies the same reciprocal duration
+// to each endpoint and twice to the evaluated second derivative.
 // The two `fsel` ops are fabs() (operand negated into the false slot). For each
 // end, if |f''| > limit, replace f'' with sign(f'')*limit and mark clamped. When
 // clamped, back-solve: 2*Coeff[1] = duration^2*f''(0) -> Coeff[1] = that * 0.5;
 // 6*Coeff[0] = duration^2*f''(1) - duration^2*f''(0) -> Coeff[0] = that * (1/6).
 void Cubic1D::ClampSecondDerivative(f32 limit)
 {
-    const f32 lfDurationSq = duration * duration;
-
-    // FLAG: closed form -- (1/duration)*0.0*... == 0, so f''(0) = 2*Coeff[1]/dur^2;
-    //       duration*(1/duration) == 1.0 in the f''(1) expression, both folded.
-    //       (The asm forms these as x*(1/dur)*(1/dur) via one reciprocal; the divide
-    //       here differs only at sub-ULP FP-rounding level -- semantic parity.)
-    f32 lfSecondDerivAtStart = (2.0f * Coeff[1]) / lfDurationSq;
-    f32 lfSecondDerivAtEnd   = (6.0f * Coeff[0] + 2.0f * Coeff[1]) / lfDurationSq;
+    const f32 lfInverseDuration = 1.0f / duration;
+    const f32 lfStartTime = lfInverseDuration * 0.0f;
+    const f32 lfEndTime = duration * lfInverseDuration;
+    f32 lfSecondDerivAtStart =
+        (((lfStartTime * Coeff[0]) * 6.0f + Coeff[1] * 2.0f) * lfInverseDuration) * lfInverseDuration;
+    f32 lfSecondDerivAtEnd =
+        (((lfEndTime * Coeff[0]) * 6.0f + Coeff[1] * 2.0f) * lfInverseDuration) * lfInverseDuration;
 
     bool lbClamped = false;
 
     const f32 lfMagStart = (lfSecondDerivAtStart >= 0.0f) ? lfSecondDerivAtStart
                                                           : -lfSecondDerivAtStart;
+    const f32 lfMagEnd = (lfSecondDerivAtEnd >= 0.0f) ? lfSecondDerivAtEnd
+                                                      : -lfSecondDerivAtEnd;
+
     if (lfMagStart > limit)
     {
         lbClamped = true;
@@ -83,8 +85,6 @@ void Cubic1D::ClampSecondDerivative(f32 limit)
         lfSecondDerivAtStart = (lfMagStart / lfSecondDerivAtStart) * limit;
     }
 
-    const f32 lfMagEnd = (lfSecondDerivAtEnd >= 0.0f) ? lfSecondDerivAtEnd
-                                                      : -lfSecondDerivAtEnd;
     if (lfMagEnd > limit)
     {
         lbClamped = true;
@@ -93,7 +93,7 @@ void Cubic1D::ClampSecondDerivative(f32 limit)
 
     if (lbClamped)
     {
-        // Back-solve the quadratic/cubic coefficients from the clamped accelerations.
+        const f32 lfDurationSq = duration * duration;
         const f32 lfTwoCoeff1 = lfDurationSq * lfSecondDerivAtStart;            // 2*Coeff[1]
         const f32 lfSixCoeff0 = lfDurationSq * lfSecondDerivAtEnd - lfTwoCoeff1; // 6*Coeff[0]
         Coeff[1] = lfTwoCoeff1 * 0.5f;          // / 2

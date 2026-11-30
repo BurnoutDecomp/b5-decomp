@@ -46,7 +46,7 @@ static void *const KPP_BasePlugInVTable = 0;   // off_820AA810
 static PlugInDescRunTime g_PauseDesc = {
     "Pause",
     reinterpret_cast<void *>(&Pause::GetSize),         // @0x82B982D0
-    reinterpret_cast<void *>(&Pause::CreateInstance),  // @0x82BA36B8
+    &Pause::CreateInstance,  // @0x82BA36B8
     reinterpret_cast<void *>(&Pause::PreProcess),      // @0x82B9A140
     reinterpret_cast<void *>(&Pause::Process),         // @0x82B9A218
     0, 0, 0, 0,
@@ -84,8 +84,9 @@ char **Pause::GetPlugInDescRunTime()
 //   self->mPauseState = 2;      self->mDiscontinuity = 0;
 //   return 1;
 // -------------------------------------------------------------------------------------
-int Pause::CreateInstance(Pause *self)
+bool Pause::CreateInstance(PlugIn* instance, void* /*context*/)
 {
+    Pause* self = reinterpret_cast<Pause*>(instance);
     if (self)
         self->mBase.mpVTable = KPP_PauseVTable; // off_8217F4C4
 
@@ -98,7 +99,7 @@ int Pause::CreateInstance(Pause *self)
     self->mPauseState = STATE_UNPAUSED; // li r8,2; stb @ +0x37
     self->mGain = KF_ONE;               // flt_82001C98 @ +0x30
     self->mDiscontinuity = 0;           // li r9,0; stb @ +0x38
-    return 1;
+    return true;
 }
 
 // -------------------------------------------------------------------------------------

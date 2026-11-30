@@ -103,7 +103,7 @@ public:
     };
 
     // vt[1] -- EVENT_PLAY queues a bind+start; anything else queues a stop.
-    virtual int Event(int aiEventId, void *apParam);
+    virtual void EventEvent(int aiEventId, void *apParam);
 
     static PlugInDescRunTime* GetPlugInDescRunTime()
     {
@@ -115,8 +115,7 @@ private:
 
 public:
     static u32    GetSize(const PlugInConfig *config);                 // @0x826A40B8
-    static int    CreateInstance(GinsuPlayer *self,
-                                 const PlayParams *params);                // @0x826C3418
+    static bool CreateInstance(PlugIn* instance, void* context);                // @0x826C3418
     static int    PreProcess(GinsuPlayer *self, Mixer *ctx, bool discontinuity,
                              int outputSamplesRequested);                  // @0x8268C1D8
     static int    Process(GinsuPlayer *self, Mixer *ctx, bool isLastInput); // @0x8268C1E8

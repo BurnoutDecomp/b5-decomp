@@ -13,9 +13,9 @@
 
 namespace rw { namespace audio { namespace core {
 
-    int SndPlayer1_CgsStreamMod::GetPpuTicksEvent() const
+    unsigned int SndPlayer1_CgsStreamMod::GetPpuTicksEvent() const
     {
-        return static_cast<int>(mTimerHandle.mCpuTicks);
+        return mTimerHandle.mCpuTicks;
     }
 
 }}}

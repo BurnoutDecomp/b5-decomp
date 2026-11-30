@@ -32,7 +32,8 @@
 // stfs / stb) are reproduced. GROW additively.
 // =====================================================================================
 
-#include "types.hpp" // f32, u32, s32, u8
+#include "types.hpp"
+#include "rw/audio/core/PlugIn.h" // f32, u32, s32, u8
 #include "rw/audio/core/PlugIn.h" // Command
 #include "rw/audio/core/Iir2Filters.h"     // PlugInBaseView / AudioProcessContext
 #include "rw/audio/core/SubMixConnector.h" // rw::audio::core::SubMixConnector, SubMix
@@ -75,7 +76,7 @@ struct RouteConnectCommand : Command
     f32     mfGain2;          // +0x14 (X360) -- connect gain 2
 };
 
-class Route
+class Route : public PlugIn
 {
 public:
     // ---- bodied in Route.cpp (X360 offsets above are authoritative) ----
@@ -83,7 +84,7 @@ public:
     // Placement-construct the Route part: install the derived vtable, clear the embedded
     // connector's owning-SubMix/cursor/flag fields, and zero the foldback gain array.
     // X360 @0x82BA3D40. Returns 1.
-    static int CreateInstance(Route *self);
+    static bool CreateInstance(PlugIn* instance, void* context);
 
     // sizeof(Route) == 84. X360 @0x82B982F8.
     static int GetSize();
@@ -100,11 +101,11 @@ public:
     // Queue a connect command (ConnectByPointerHandler) into the owning System's
     // deferred-command ring. X360 @0x82BA3DC8. pEvent is the 4-word connect event payload
     // (typed host-side -- see RouteConnectEvent). Returns self (the X360 r3 passthrough).
-    static Route *EventEvent(Route *self, int a2, const RouteConnectEvent *pEvent);
+    virtual void EventEvent(int event, void* parameters);
 
     // Release: disconnect the embedded connector (folding its gains back into the
     // SubMix) and clear the foldback gain array. X360 @0x82BA3D88.
-    void ReleaseEvent();
+    virtual void ReleaseEvent();
 
     // Deferred connect handler replayed off the ring (the consumer calls it through
     // int (*)(void *) with the record's own address): disconnect the embedded connector,
@@ -112,10 +113,6 @@ public:
     // connector into that SubMix's connector list and store the three byte gains. Returns
     // the record's byte size -- host sizeof(RouteConnectCommand) (X360: 24). @0x82B9FB38.
     static int ConnectByPointerHandler(Command *cmd);
-
-    // Scalar-deleting destructor: reset the vtable to the PlugIn base (off_820AA810) and,
-    // for the deleting variant, operator delete. X360 @0x82BA1D10.
-    static void* ScalarDeletingDestructor(void* a1, char a2);
 
     // NOTE: the embedded SubMixConnector holds host-width pointers, so the absolute
     // X360 offsets (e.g. mConnector @+0x24, maChannelGain @+0x38) do NOT hold on the
@@ -127,7 +124,6 @@ public:
     // members renamed to the PDB names; the +0x50 byte triple was a single guessed array
     // (mau8Gain[3]) -- the PDB resolves it as three named per-channel bytes. The PlugIn
     // base members belong to PlugIn and are left untouched.
-    PlugInBaseView  mBase;            // +0x00 .. +0x23 (X360)
     SubMixConnector mSubMixConnector; // +0x24 (X360) -- embedded inbound connector subobject
     f32             mDeClickValue[6]; // +0x38 (X360) -- foldback gain array
     u8              mSourceStartChannel; // +0x50 (X360) -- per-channel byte gain (source)

@@ -296,33 +296,7 @@ s32 StringCompare(const char* lpcA, const char* lpcB)
 // (signed-char) byte difference.
 s32 StringNoCaseCompare(const char* lpcA, const char* lpcB)
 {
-    s8 lcA;
-    s8 lcB;
-    do
-    {
-        lcA = static_cast<s8>(*lpcA++);
-        lcB = static_cast<s8>(*lpcB++);
-
-        if (lcA >= 'A' && lcA <= 'Z' && lcB >= 'a' && lcB <= 'z')
-        {
-            lcA = static_cast<s8>(lcA + 32);
-        }
-        else if (lcA >= 'a' && lcA <= 'z' && lcB >= 'A' && lcB <= 'Z')
-        {
-            lcA = static_cast<s8>(lcA - 32);
-        }
-    }
-    while (lcA != 0 && lcB != 0 && lcA == lcB);
-
-    if (lcA > lcB)
-    {
-        return 1;
-    }
-    if (lcA < lcB)
-    {
-        return -1;
-    }
-    return 0;
+#include "rw/core/stdc/detail/string_compare.inl"
 }
 
 // strlen (0x82BC73A0): count characters up to the NUL.

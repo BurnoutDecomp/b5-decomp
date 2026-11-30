@@ -42,41 +42,12 @@ namespace Detail
         std::memset(mBucket, 0, sizeof(mBucket));
     }
 
-    // ~BucketListNode @ 0x82BCAFC0 / 0x82BCB040 (the scalar-deleting-destructor body,
-    // minus the trailing operator-delete that MSVC's deleting-dtor thunk performs).
-    //
-    // X360 asm (N=16 shown; N=10 is identical at offsets 0xA0/0xA4):
-    //   lwz r3,0x100(this)         ; mNext
-    //   if (mNext) recurse(mNext, /*delete*/ 1)
-    //   stw 0,0x100(this)          ; mNext = 0
-    //   stw 0,0x104(this)          ; mSize = 0
-    // i.e. delete the whole overflow chain (each link is heap-allocated by Add) and
-    // null this node's link/count. The owning node itself is either inline (Job /
-    // JobInstance member) or freed by the caller's delete -- not here.
+    // ARTIST 82BCAFC0 / 82BCB040 pair scalar destruction with the Jobs allocator.
     template <typename T, int N>
-    BucketListNode<T, N>::~BucketListNode()
+    void BucketListNode<T, N>::operator delete(void* p)
     {
-        Clear();
-    }
-
-    template <typename T, int N>
-    void BucketListNode<T, N>::Clear()
-    {
-        if (mNext)
-        {
-            EA::Allocator::ICoreAllocator* lpAllocator =
-                EA::Jobs::GetAllocator();
-            // Destroy + free each chained overflow node (the recursion in the asm).
-            BucketListNode* lpNode = mNext;
-            mNext = 0;
-            mSize = 0;
-            lpNode->~BucketListNode();
-            lpAllocator->Free(lpNode, 0);
-        }
-        else
-        {
-            mSize = 0;
-        }
+        if (p)
+            EA::Jobs::GetAllocator()->Free(p, 0);
     }
 
     // Add @ 0x82BCADD0. Walk to the tail node that still has room (mSize < N),

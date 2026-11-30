@@ -43,6 +43,7 @@
 #pragma optimize("s", on)
 #endif
 #include "rw/audio/core/Send.h"
+#include <new>
 #include "rw/audio/core/SubMix.h" // SubMix (the real class; moved out of SubMixConnector.h)
 #include "rw/audio/core/PlugIn.h"      // rw::audio::core::System (deferred-command ring)
 #include "rw/audio/core/MixKernels.h"  // ReChannelGainWrite / ReChannelGainMix / ...RampMix
@@ -68,17 +69,14 @@ namespace core
 // consistency with the Route.cpp / Gain.cpp idiom until PlugInDescRunTime gets a real
 // type home; the sentinels under-model the descriptor, which is safe today because no
 // committed consumer dereferences it yet (see the spec's follow-up note).
-static void* skSendVTableSlot = 0;
-static void* const skpSendVTable = &skSendVTableSlot;             // off_8217F534
 
-static void* const skpSendBaseVTable = gpBasePlugInVTableSentinel;  // off_820AA810 (SHARED sentinel, PlugIn.h -- wave 5)
 
 // off_82F8FF60 -- the "Send" runtime descriptor, REAL (descriptor-record wave).
 // Metadata FLAG'd null.
 static PlugInDescRunTime g_SendDesc = {
     "Send",
     reinterpret_cast<void *>(&Send::GetSize),        // @0x82B98300
-    reinterpret_cast<void *>(&Send::CreateInstance), // @0x82BA3E98
+    &Send::CreateInstance, // @0x82BA3E98
     0,
     reinterpret_cast<void *>(&Send::Process),        // @0x82B9B7A8
     0, 0, 0, 0,
@@ -116,36 +114,37 @@ char** Send::GetPlugInDescRunTime()
 // CreateInstance @0x82BA3E98 -- placement-init a Send over `self`.
 //   if (self) { *self = off_8217F534 ; self->connector.mpSubMixBuffer(+0x38)=0 ;
 //               self->connector.mpSubMix(+0x3C)=0 ; self->connector.mNumSubMixChannels(+0x40)=0 (stb) }
-//   self->mbNeedReset(+0x60) = 0 (stb)
-//   self->mfCurrentGain(+0x5C) = 1.0
-//   self->mBase.mpAttributes(+0x0C) = &self->mfGain(+0x28)
-//   self->mfGain(+0x28) = 1.0
+//   self->mDiscontinuity(+0x60) = 0 (stb)
+//   self->mPreviousGain(+0x5C) = 1.0
+//   self->mBase.mpAttributes(+0x0C) = &self->mAttribute[ATTRIBUTE_SETGAIN].f32(+0x28)
+//   self->mAttribute[ATTRIBUTE_SETGAIN].f32(+0x28) = 1.0
 //   zero 6 dwords at self->mDeClickValue(+0x44)
 //   return 1
 // The +0x60/+0x5C/+0x0C/+0x28 stores + the +0x44 loop run unconditionally (even when
 // self == 0); the only real caller always passes a valid buffer, so the (semantically
 // identical) guarded form is used for the connector stores while the rest run inline.
 // -------------------------------------------------------------------------------------
-int Send::CreateInstance(Send* self)
+bool Send::CreateInstance(PlugIn* instance, void* /*context*/)
 {
+    // ARTIST 0x82BA3E98 installs the derived vtable on the placement path.
+    Send* self = instance ? ::new (instance) Send : 0;
     if (self)
     {
-        self->mBase.mpVTable = skpSendVTable;              // *self = off_8217F534
         self->mSubMixConnector.mpSubMixBuffer = 0;         // stw 0, 0x38
         self->mSubMixConnector.mpSubMix = 0;               // stw 0, 0x3C
         self->mSubMixConnector.mNumSubMixChannels = 0;     // stb 0, 0x40
     }
 
-    self->mbNeedReset = 0;                                 // stb 0, 0x60
-    self->mfCurrentGain = 1.0f;                            // stfs 1.0, 0x5C
+    self->mDiscontinuity = 0;                                 // stb 0, 0x60
+    self->mPreviousGain = 1.0f;                            // stfs 1.0, 0x5C
     // Point the base attribute-table slot at the live send-level attribute so the base
-    // SetAttribute writes land on mfGain.
-    self->mBase.mpAttributes = &self->mfGain;              // stw self+0x28, 0x0C
-    self->mfGain = 1.0f;                                   // stfs 1.0, 0x28
+    // SetAttribute writes land on mAttribute[ATTRIBUTE_SETGAIN].f32.
+    self->mpAttribute = self->mAttribute;              // stw self+0x28, 0x0C
+    self->mAttribute[ATTRIBUTE_SETGAIN].f32 = 1.0f;                                   // stfs 1.0, 0x28
 
     for (int li = 0; li < 6; ++li)
         self->mDeClickValue[li] = 0.0f;                    // stw 0 -> +0x44 + 4*i
-    return 1;
+    return true;
 }
 
 // -------------------------------------------------------------------------------------
@@ -177,7 +176,7 @@ void Send::DisconnectImmediate()
             destination[channel] = &foldback[channel];
         }
 
-        ReChannelGainWrite(destination, source, 1.0f, channels, mBase.mbFlag20, 1);
+        ReChannelGainWrite(destination, source, 1.0f, channels, mInputChannels, 1);
         mSubMixConnector.Disconnect(foldback);
         for (unsigned channel = 0; channel < 6; ++channel)
             mDeClickValue[channel] = 0.0f;
@@ -199,34 +198,34 @@ void Send::ReleaseEvent()
 
 // -------------------------------------------------------------------------------------
 // Process @0x82B9B7A8 -- accumulate the input into the target SubMix's buffer.
-//   if (resetRamp || mbNeedReset) { mfCurrentGain = mfGain ; mbNeedReset = 0 }
-//   n = connector.mNumSubMixChannels(+0x40) ; if (!n) { mbNeedReset = 1 ; return 1 }
+//   if (resetRamp || mDiscontinuity) { mPreviousGain = mAttribute[ATTRIBUTE_SETGAIN].f32 ; mDiscontinuity = 0 }
+//   n = connector.mNumSubMixChannels(+0x40) ; if (!n) { mDiscontinuity = 1 ; return 1 }
 //   in = mInputChannels(+0x20) ; dstBase = connector.mpSubMixBuffer(+0x38) ; src = ctx->mpSrcBuffer
 //   for (c<in) srcPtr[c] = src->mpSamples + src->muStride*c
 //   for (i<n)  dstPtr[i] = dstBase + 256*i                       ; 1024-byte channel stride
-//   if (mfGain == mfCurrentGain) ReChannelGainMix    (dstPtr, srcPtr, mfGain, n, in, 256)
-//   else                         ReChannelGainMixRamp(dstPtr, srcPtr, mfGain, mfCurrentGain, n, in, 256)
-//   mfCurrentGain = mfGain
-//   for (c<in) mDeClickValue[c] = srcPtr[c][255] * mfGain       ; last-sample foldback seed
+//   if (mAttribute[ATTRIBUTE_SETGAIN].f32 == mPreviousGain) ReChannelGainMix    (dstPtr, srcPtr, mAttribute[ATTRIBUTE_SETGAIN].f32, n, in, 256)
+//   else                         ReChannelGainMixRamp(dstPtr, srcPtr, mAttribute[ATTRIBUTE_SETGAIN].f32, mPreviousGain, n, in, 256)
+//   mPreviousGain = mAttribute[ATTRIBUTE_SETGAIN].f32
+//   for (c<in) mDeClickValue[c] = srcPtr[c][255] * mAttribute[ATTRIBUTE_SETGAIN].f32       ; last-sample foldback seed
 //   return 1
 // -------------------------------------------------------------------------------------
 BufferStatus Send::Process(PlugIn* plugIn, Mixer* ctx, bool resetRamp)
 {
     Send* self = reinterpret_cast<Send*>(plugIn);
-    if (resetRamp || self->mbNeedReset)
+    if (resetRamp || self->mDiscontinuity)
     {
-        self->mbNeedReset = 0;                 // stb 0, 0x60
-        self->mfCurrentGain = self->mfGain;    // stfs mfGain, 0x5C
+        self->mDiscontinuity = 0;                 // stb 0, 0x60
+        self->mPreviousGain = self->mAttribute[ATTRIBUTE_SETGAIN].f32;    // stfs mAttribute[ATTRIBUTE_SETGAIN].f32, 0x5C
     }
 
     const u32 luNumSubMixChannels = self->mSubMixConnector.mNumSubMixChannels; // lbz +0x40
     if (!luNumSubMixChannels)
     {
-        self->mbNeedReset = 1;                 // stb 1, 0x60
+        self->mDiscontinuity = 1;                 // stb 1, 0x60
         return BUFFERSTATUS_AVAILABLE;
     }
 
-    const u32 luInputChannels = self->mBase.mbFlag20;              // lbz +0x20 (input channels)
+    const u32 luInputChannels = self->mInputChannels;              // lbz +0x20 (input channels)
     f32* const pSubMixBuffer = static_cast<f32*>(self->mSubMixConnector.mpSubMixBuffer); // lwz +0x38
     AudioChannelBuffer* srcBuffer = ctx->mpSrcBuffer;             // *(ctx+0x3000C)
 
@@ -239,19 +238,19 @@ BufferStatus Send::Process(PlugIn* plugIn, Mixer* ctx, bool resetRamp)
     for (u32 li = 0; li < luNumSubMixChannels; ++li)
         lpDstChannel[li] = pSubMixBuffer + KI_MIXER_FRAME_SIZE * li; // +1024 bytes/channel
 
-    if (self->mfGain != self->mfCurrentGain)
-        ReChannelGainMixRamp(lpDstChannel, lpSrcChannel, self->mfGain, self->mfCurrentGain,
+    if (self->mAttribute[ATTRIBUTE_SETGAIN].f32 != self->mPreviousGain)
+        ReChannelGainMixRamp(lpDstChannel, lpSrcChannel, self->mAttribute[ATTRIBUTE_SETGAIN].f32, self->mPreviousGain,
                              luNumSubMixChannels, luInputChannels, KI_MIXER_FRAME_SIZE);
     else
-        ReChannelGainMix(lpDstChannel, lpSrcChannel, self->mfGain,
+        ReChannelGainMix(lpDstChannel, lpSrcChannel, self->mAttribute[ATTRIBUTE_SETGAIN].f32,
                          luNumSubMixChannels, luInputChannels, KI_MIXER_FRAME_SIZE);
 
-    self->mfCurrentGain = self->mfGain; // stfs mfGain, 0x5C
+    self->mPreviousGain = self->mAttribute[ATTRIBUTE_SETGAIN].f32; // stfs mAttribute[ATTRIBUTE_SETGAIN].f32, 0x5C
 
     if (luInputChannels)
     {
         for (u32 lc = 0; lc < luInputChannels; ++lc)
-            self->mDeClickValue[lc] = lpSrcChannel[lc][255] * self->mfGain; // lfs +0x3FC * mfGain
+            self->mDeClickValue[lc] = lpSrcChannel[lc][255] * self->mAttribute[ATTRIBUTE_SETGAIN].f32; // lfs +0x3FC * mAttribute[ATTRIBUTE_SETGAIN].f32
     }
     return BUFFERSTATUS_AVAILABLE;
 }
@@ -292,7 +291,7 @@ int Send::ConnectByPointerHandler(Command * cmd)
     if (lpSubMix)
     {
         SubMixConnector* lpConn = &lpSend->mSubMixConnector; // conn = send+0x30
-        lpConn->Connect(lpSend->mBase.mpVoice, lpSubMix);
+        lpConn->Connect(lpSend->mpVoice, lpSubMix);
     }
     return static_cast<int>(sizeof(SendConnectByPointerCommand)); // X360: li r3, 0xC @0x82B9FF64
 }
@@ -392,9 +391,10 @@ int Send::ConnectByPointerHandler(Command * cmd)
 // @0x82BA3F20 and the `(len + 16) & ~3` sequence @0x82BA3F74-7C) are the 32-bit sizes and
 // would under-advance the ring once the handler/target pointers widen to 8 bytes.
 // -------------------------------------------------------------------------------------
-Send* Send::EventEvent(Send* self, int useName, void* const* payload)
+void Send::EventEvent(int useName, void* parameters)
 {
-    System* lpSystem = static_cast<System*>(self->mBase.mpSystem); // *(self+4)
+    void* const* payload = static_cast<void* const*>(parameters);
+    System* lpSystem = mpSystemUseGetSystemAccessor;
     char* lpRingBase = lpSystem->mpDeferredRingBase;   // *(sys+0x20)
     u32 luCursor = lpSystem->muDeferredRingCursor;     // *(sys+0x10B8)
 
@@ -407,18 +407,17 @@ Send* Send::EventEvent(Send* self, int useName, void* const* payload)
             ++luLen;
 
         // The record's own byte size: header + name + NUL, rounded up so the NEXT record's
-        // leading handler pointer stays aligned. X360: `(len + 16) & ~3` (@0x82BA3F74 addi
-        // 0x10 / @0x82BA3F7C clrrwi 2) == a 12-byte header + NUL, 4-aligned for the console's
-        // 4-byte pointers; the host header is offsetof(maName) and the align is 8.
+        // ARTIST 0x82BA3F74–0x82BA3F7C rounds the 12-byte header and terminated
+        // name up to the ring's four-byte alignment.
         const u32 luSize =
-            (static_cast<u32>(offsetof(SendConnectByNameCommand, maName)) + luLen + 1 + 7) & ~7u;
+            (static_cast<u32>(offsetof(SendConnectByNameCommand, maName)) + luLen + 4) & ~3u;
 
         SendConnectByNameCommand* lpCmd =
             reinterpret_cast<SendConnectByNameCommand*>(lpRingBase + luCursor);
         lpSystem->muDeferredRingCursor = luCursor + luSize;
 
         lpCmd->handler = &Send::ConnectByNameHandler; // cmd[0]
-        lpCmd->pObject = self;                         // cmd[1]
+        lpCmd->pObject = this;                         // cmd[1]
         lpCmd->muRecordSize = luSize;                   // cmd[2]
 
         char* lpDst = lpCmd->maName; // cmd + 0xC (X360)
@@ -438,24 +437,9 @@ Send* Send::EventEvent(Send* self, int useName, void* const* payload)
             luCursor + static_cast<u32>(sizeof(SendConnectByPointerCommand)); // X360: +0xC
 
         lpCmd->handler = &Send::ConnectByPointerHandler; // cmd[0]
-        lpCmd->pObject = self;                            // cmd[1]
+        lpCmd->pObject = this;                            // cmd[1]
         lpCmd->mpSubMix = static_cast<SubMix*>(payload[0]); // cmd[2] -- connect event word 0
     }
-    return self;
-}
-
-// -------------------------------------------------------------------------------------
-// ScalarDeletingDestructor @0x82BA1D58
-//   *self = off_820AA810   ; revert to the PlugIn base vtable
-//   if (flags & 1) operator delete(self)
-//   return self
-// -------------------------------------------------------------------------------------
-void* Send::ScalarDeletingDestructor(void* self, char flags)
-{
-    *reinterpret_cast<void**>(self) = skpSendBaseVTable; // *self = off_820AA810
-    if (flags & 1)
-        ::operator delete(self);
-    return self;
 }
 
 } // namespace core
@@ -657,7 +641,7 @@ int Send::ConnectByNameHandler(Command * cmd)
         if (std::strcmp(lpCmd->maName, lpSubMix->mName) == 0)
         {
             SubMixConnector* lpConn = &lpSend->mSubMixConnector; // r11 = r30 + 0x30
-            lpConn->Connect(lpSend->mBase.mpVoice, lpSubMix);
+            lpConn->Connect(lpSend->mpVoice, lpSubMix);
             break; // the asm falls straight through to the epilogue: FIRST match only
         }
     }

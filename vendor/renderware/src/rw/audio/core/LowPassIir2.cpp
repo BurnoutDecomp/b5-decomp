@@ -49,7 +49,7 @@ static int LowPassIir2GetSizeThunk() { return static_cast<int>(sizeof(LowPassIir
 static PlugInDescRunTime g_LowPassIir2Desc = {
     "LowPassIir2",
     reinterpret_cast<void *>(&LowPassIir2GetSizeThunk),                                       // @0x82B97DA8 (console ICF fold; host unfolded)
-    reinterpret_cast<void *>(&LowPassIir2::CreateInstance), // @0x82BA3130
+    &LowPassIir2::CreateInstance, // @0x82BA3130
     0,
     reinterpret_cast<void *>(&LowPassIir2ProcessThunk),        // @0x82B9E5C8
     0, 0, 0, 0,
@@ -103,8 +103,9 @@ void LowPassIir2::CalculateFilterCoefficients(f32 omega)
 // effect (clear states, set attribute base) is reproduced inline. FLAGGED: the real
 // Initialize<T> body lives in the PlugIn allocator TU.
 // -------------------------------------------------------------------------------------
-LowPassIir2 *LowPassIir2::CreateInstance(LowPassIir2 *self)
+bool LowPassIir2::CreateInstance(PlugIn* instance, void* /*context*/)
 {
+    LowPassIir2* self = reinterpret_cast<LowPassIir2*>(instance);
     for (int i = 0; i < KI_IIR2_MAX_CHANNELS; ++i)
         self->mState[i].ClearBuffer();
 
@@ -121,7 +122,7 @@ LowPassIir2 *LowPassIir2::CreateInstance(LowPassIir2 *self)
     self->mBase.mpVoice->mfFadeStart = (450.0f - oldAttr) + self->mBase.mpVoice->mfFadeStart;
 
     self->mBase.mDecaySamples = 450.0f;                   // stfs flt_8203869C -> 0x18
-    return self;
+    return true;
 }
 
 // -------------------------------------------------------------------------------------

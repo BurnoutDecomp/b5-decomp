@@ -104,21 +104,16 @@ public:
         float f32;
     };
 
-    // vtable[0] / vtable[1] / vtable[3] are virtual; declared so dispatch compiles.
+    // ARTIST vtable 0x820AA810 and DecFIGS plugin.h:2209–2335.
+    virtual void ReleaseEvent() {}
+    virtual void EventEvent(int, void*) {}
+    virtual unsigned int GetPpuTicksEvent() const { return 0; }
     virtual ~PlugIn() {}
-    // vt[1] -- reached through the static PlugIn::Event below. THREE-ARG (phase-D Dac
-    // slice 2026-08-28): the static entry @0x82B6A8F8 is a pass-through tail-vcall, so
-    // r4/r5 ride untouched into the slot -- Dac::EventEvent @0x82BA27F0 (the Dac's
-    // vt[1]) consumes them as (eventId, paramPtr). The base returns 0 (no plug-in
-    // without an Event override is ever evented on the committed paths).
-    virtual int Event(int /*aiEventId*/, void * /*apParam*/) { return 0; }
-    virtual int VFunc2() { return 0; }     // vt[2] -- unmodelled slot
-    virtual void Destroy(int /*a*/) {}     // vt[3] -- reached through CreateInstance fail path
 
     // ---- bodied in PlugIn.cpp (offsets above are authoritative) ----
     static PlugIn *CreateInstance(PlugIn *self, Voice *voice, PlugInDescRunTime *pDesc,
                                   struct PlugInConfig *apConfig, char flag);
-    static int Event(PlugIn *self, int aiEventId, void *apParam);
+    void Event(int event, void* parameters);
     void GetAttribute(int index, f32 *outValue) const;
     void GetAttribute(int index, f64 *outValue) const;
     static PlugIn *SetAttribute(PlugIn *self, int index, f32 value);
@@ -228,13 +223,12 @@ public:
     // [sizeof=52] names). Console offsets in the comments; host layout is the natural
     // pointer widening -- every consumer reads BY NAME now (the former Voice.cpp /
     // PlugIn.cpp local views over the opaque header are retired with this).
-    // The four callback slots are typed void* -- each plugin's record stores its own
-    // functions and the TWO dispatch sites (Voice::CreateInstance's GetSize call,
-    // PlugIn::CreateInstance's create call) cast to the dispatched signature, exactly
-    // where the console's generic dispatch happens.
+    // DecFIGS plugin.h:1110 declares the create callback's bool contract.
+    // ARTIST 0x82B6A868..0x82B6A874 dispatches descriptor +0x08 with the
+    // stage and its optional constructor parameters, then tests the low byte.
     const char *pName;               // +0x00 (rodata-proven: points at the plug-in name)
     void *pGetSize;                  // +0x04 -- u32(*)(const PlugInConfig*) (Voice::CreateInstance @0x82B6ECA0)
-    void *pCreateInstance;           // +0x08 -- int(*)(PlugIn*, void*) (PlugIn::CreateInstance @0x82B6A868)
+    bool (*CreateInstance)(PlugIn*, void*); // +0x08
     void *pPreProcess;               // +0x0C -- nullable; copied into the stage slot (@0x82B6EE44)
     void *pProcess;                  // +0x10 -- copied into the stage slot (@0x82B6EE28)
     ChannelMapPair *pChannelMaps;               // +0x14

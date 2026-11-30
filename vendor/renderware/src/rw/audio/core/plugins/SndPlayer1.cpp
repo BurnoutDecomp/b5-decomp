@@ -241,8 +241,10 @@ int SndPlayer1::GetSize(const PlugInConfig *apConfig)
 // failure the generic caller runs vt[0] then vt[3] and returns null -- which is why nothing
 // here unwinds its own allocation.
 // -------------------------------------------------------------------------------------
-int SndPlayer1::CreateInstance(SndPlayer1 *self, const ConstructorParams *apParams)
+bool SndPlayer1::CreateInstance(PlugIn* instance, void* context)
 {
+    SndPlayer1* self = ::new (static_cast<void*>(instance)) SndPlayer1;
+    const ConstructorParams* apParams = static_cast<const ConstructorParams*>(context);
     // [phase 1] the request-ring depth, defaulting to one.
     const u32 luMaxRequests = apParams ? TruncateRequestCount(apParams->maxRequests) : 1u;
 
@@ -274,7 +276,7 @@ int SndPlayer1::CreateInstance(SndPlayer1 *self, const ConstructorParams *apPara
                                   static_cast<u32>(luBytes), KSZ_ALLOC_NAME, 16, 0);
     self->mpRequestHandle = static_cast<f32 *>(lpBlock);           // [4] the BASE
     if (!lpBlock)
-        return 0;   // the generic caller's vt[0]/vt[3] path does the teardown
+        return false;   // the generic caller's vt[0]/vt[3] path does the teardown
 
     self->mMaxRequests = static_cast<u8>(luMaxRequests);           // [5] ⚠️ LOW BYTE ONLY
     self->mpRequestExternal = reinterpret_cast<RequestExternal *>(
@@ -321,10 +323,10 @@ int SndPlayer1::CreateInstance(SndPlayer1 *self, const ConstructorParams *apPara
     if (self->mpSystemUseGetSystemAccessor->mTimerManager.AddTimer(
             &self->mTimerClient, &SndPlayer1::RwacTimerClient,
             self, KSZ_TIMER_NAME, TIMERSTAGE_BEFOREMIXER, TIMERVISIBILITY_HIDDEN))
-        return 0;
+        return false;
 
     self->mbTimerAdded = 1;
-    return 1;
+    return true;
 }
 
 // -------------------------------------------------------------------------------------
@@ -493,9 +495,9 @@ bool SndPlayer1::GetFeedSlot(s32 *apiOutSlot)
 // GetPpuTicksEvent @0x82BDD2D0 (vt[2]) -- `lwz r3, 0x50(r3) ; blr`: the timer client's
 // accumulated CPU ticks.
 // -------------------------------------------------------------------------------------
-int SndPlayer1::VFunc2()
+unsigned int SndPlayer1::GetPpuTicksEvent() const
 {
-    return static_cast<int>(mTimerClient.mCpuTicks);
+    return mTimerClient.mCpuTicks;
 }
 
 // =====================================================================================
@@ -521,7 +523,7 @@ int SndPlayer1::VFunc2()
 // does. Do NOT add a null-pool guard the console lacks; that would hide a genuine content
 // divergence behind silently different behaviour.
 // =====================================================================================
-SndPlayer1::~SndPlayer1()
+void SndPlayer1::ReleaseEvent()
 {
     StreamLostCallback(this);
     if (mbTimerAdded == 1)
@@ -556,7 +558,7 @@ f64 SndPlayer1::GetSampleLengthAttribute() const
     return lValue;
 }
 
-int SndPlayer1::Event(int aiEventId, void *apParam)
+void SndPlayer1::EventEvent(int aiEventId, void *apParam)
 {
     System *system = mpSystemUseGetSystemAccessor;
     SndPlayer1PlayParams expanded;
@@ -571,7 +573,7 @@ int SndPlayer1::Event(int aiEventId, void *apParam)
         system->muDeferredRingCursor += static_cast<u32>(sizeof(*command));
         command->handler = &SndPlayer1::StopHandler;
         command->pObject = this;
-        return 0;
+        return;
     }
     case 2:
     {
@@ -590,14 +592,14 @@ int SndPlayer1::Event(int aiEventId, void *apParam)
                    mAttribute[ATTRIBUTE_GETSAMPLELENGTH].f64 == 0.0;
         }
         query->isRequestDone = done ? 1.0f : 0.0f;
-        return 0;
+        return;
     }
     case 3:
     {
         SndPlayer1GetRequestBufferedParams *query =
             static_cast<SndPlayer1GetRequestBufferedParams *>(apParam);
         if (mMaxRequests == 0)
-            return 0;
+            return;
 
         const f32 handle = query->requestHandle;
         for (u32 index = 0; index < mMaxRequests; ++index)
@@ -610,7 +612,7 @@ int SndPlayer1::Event(int aiEventId, void *apParam)
                 {
                     query->streamBytesBuffered = 0.0f;
                     query->isFullyBuffered = 1.0f;
-                    return 0;
+                    return;
                 }
                 if (external.playType == 1 || external.playType == 2)
                 {
@@ -636,16 +638,16 @@ int SndPlayer1::Event(int aiEventId, void *apParam)
                             query->streamBytesBuffered;
                         if (stream->GetRequestState(external.streamerRequestId) != rw::core::filesys::Stream::REQUESTSTATE_COMPLETED &&
                             stream->GetState() != rw::core::filesys::Stream::STATE_STOPPED)
-                            return 0;
+                            return;
                     }
                     query->isFullyBuffered = 1.0f;
-                    return 0;
+                    return;
                 }
             }
             query->streamBytesBuffered = 0.0f;
             query->isFullyBuffered = 0.0f;
         }
-        return 0;
+        return;
     }
     case 4:
     {
@@ -659,7 +661,7 @@ int SndPlayer1::Event(int aiEventId, void *apParam)
         command->pObject = this;
         command->startTime = input->newStartTime;
         command->requestHandle = input->requestHandle;
-        return 0;
+        return;
     }
     case 0:
     {
@@ -681,7 +683,7 @@ int SndPlayer1::Event(int aiEventId, void *apParam)
         play = static_cast<SndPlayer1PlayParams *>(apParam);
         break;
     default:
-        return 0;
+        return;
     }
 
     *mpRequestHandle = *mpRequestHandle + 1.0f;
@@ -719,13 +721,6 @@ int SndPlayer1::Event(int aiEventId, void *apParam)
         command->path[0] = '\0';
     else
         std::memcpy(command->path, play->pStreamFilePath, nameBytes);
-    return 0;
-}
-
-void SndPlayer1::Destroy(int /*aFlags*/)
-{
-    // vt[3] `vector deleting destructor' @0x82B9EAF8 -- the compiler generates the host
-    // equivalent from ~SndPlayer1; this slot exists so the base's dispatch shape holds.
 }
 
 int SndPlayer1::PlayHandler(Command *rawCommand)
@@ -1702,17 +1697,10 @@ void SndPlayer1::RwacTimerClient(void *apContext, f32 /*afTimeToNextCall*/)
     }
 }
 
-static int SndPlayer1CreateInstanceThunk(PlugIn *base, void *context)
-{
-    SndPlayer1 *self = ::new (static_cast<void *>(base)) SndPlayer1;
-    return SndPlayer1::CreateInstance(
-        self, static_cast<const SndPlayer1::ConstructorParams *>(context));
-}
-
 static PlugInDescRunTime g_SndPlayer1Desc = {
     "SndPlayer1",
     reinterpret_cast<void *>(&SndPlayer1::GetSize),
-    reinterpret_cast<void *>(&SndPlayer1CreateInstanceThunk),
+    &SndPlayer1::CreateInstance,
     reinterpret_cast<void *>(&SndPlayer1::PreProcess),
     reinterpret_cast<void *>(&SndPlayer1::Process),
     0, 0, 0, 0,

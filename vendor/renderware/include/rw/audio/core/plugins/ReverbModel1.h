@@ -12,9 +12,9 @@
 // / room-size / damping attributes or the sample rate change.
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX (PowerPC); the asm is
-// authoritative for every member offset and store. There is NO LegacySrc reference source, NO
-// DecFIGS DWARF, and NO ProStreet08 rwaudio PDB entry for this TU, so each offset below is
-// grounded directly in the disassembly of the bodied member functions:
+// authoritative for the layout and stores. LegacySrc reverbmodel1.h declares the
+// PlugIn base and attribute array. The Xbox 360 audio map corroborates the constructor
+// and event declarations below:
 //   GetPlugInDescRunTime  @0x82B9AD98 -> the registered "ReverbModel1" descriptor
 //   GetSize               @0x82B9ADA8 -> 1088 (0x440)
 //   ReleaseEvent          @0x82B9ADB0
@@ -49,7 +49,8 @@
 // returns the X360 constant 1088, not sizeof(ReverbModel1).
 // =====================================================================================
 
-#include "types.hpp" // f32, f64, s32, u8, u32
+#include "types.hpp"
+#include "rw/audio/core/PlugIn.h" // f32, f64, s32, u8, u32
 
 #include "rw/audio/core/Iir2Filters.h"    // PlugInBaseView / AudioProcessContext
 #include "rw/audio/core/ReverbFilters.h"  // AllPassFilter / CombFilter
@@ -74,7 +75,7 @@ class System; // owning rwaudio sub-system (PlugIn.h) -- used only through the .
 // all-pass network caches its gains / delay lengths at +0x41C.. and its live count /
 // configured flags in the trailing bytes.
 // -------------------------------------------------------------------------------------
-class ReverbModel1
+class ReverbModel1 : public PlugIn
 {
     int CalculateG2Values(f32 *pCombG2);
     void UpdateLatencyAndDecay();
@@ -83,12 +84,10 @@ public:
     // ---- factory / v-table surface ----
     static int           GetSize();                                         // @0x82B9ADA8 -> 1088
     static char        **GetPlugInDescRunTime();                            // @0x82B9AD98
-    static u32           GetPpuTicksEvent(ReverbModel1 *self);              // @0x82B9E9D8
-    static ReverbModel1 *ReverbModel1_ctor(ReverbModel1 *self);            // @0x82B9E938
-    static ReverbModel1 *Dtor(ReverbModel1 *self);                         // @0x82B9E9E0 (~ReverbModel1)
-    static void         *VectorDeletingDestructor(ReverbModel1 *self,
-                                                  char flags);              // @0x82B9EA48
-    static int           CreateInstance(ReverbModel1 *self);                // @0x82BA67F8
+    virtual unsigned int GetPpuTicksEvent() const;                         // @0x82B9E9D8
+    ReverbModel1();                                                        // @0x82B9E938
+    virtual ~ReverbModel1();                                               // @0x82B9E9E0
+    static bool CreateInstance(PlugIn* instance, void* context);                // @0x82BA67F8
 
     // ---- reverb network maths / configuration ----
     static int  CalculateCombDistances(ReverbModel1 *self, f32 *pRoomSize,
@@ -100,19 +99,20 @@ public:
                                   f64 sampleRate);                          // @0x82B9AFD0
     static int  ConfigureModel(ReverbModel1 *self, System *pSystem);        // @0x82BA3A10
     static void RwacTimerClient(void *context, f32 time);                  // @0x82BA5720
-    static void ReleaseEvent(ReverbModel1 *self);                         // @0x82B9ADB0
+    virtual void ReleaseEvent();                         // @0x82B9ADB0
     static BufferStatus Process(PlugIn *plugIn, Mixer *ctx, bool discontinuity);     // @0x82B9F7D0
 
     // ---- layout (X360 offsets documentary; access by name/element) ----
-    PlugInBaseView mBase;                 // +0x00 .. +0x23 (mbChannelCount @+0x21 = reverb mode)
-    char       mPad24[0x28 - 0x24];       // +0x24 .. +0x27
-    // ---- input attributes (8-byte-stride attribute table; base = &mfDecayTime) ----
-    f32        mfDecayTime;               // +0x28 -- reverb time (attribute 0)
-    char       mPad2C[0x30 - 0x2C];       // +0x2C
-    f32        mfRoomSize;                // +0x30 -- room size / dimension (attribute 1)
-    char       mPad34[0x38 - 0x34];       // +0x34
-    f32        mfDamping;                 // +0x38 -- HF damping (attribute 2)
-    char       mPad3C[0x40 - 0x3C];       // +0x3C
+    // LegacySrc reverbmodel1.h declares three eight-byte attributes after PlugIn.
+    enum Attribute
+    {
+        ATTRIBUTE_SETREVERBTIME,
+        ATTRIBUTE_SETSPACESIZE,
+        ATTRIBUTE_SETBRIGHTNESS,
+        ATTRIBUTE_MAX
+    };
+    Attribute_t mAttribute[ATTRIBUTE_MAX]; // +0x28
+
     // ---- filter banks ----
     AllPassFilter mAllPass[3];            // +0x40 -- all-pass colouration sections
     DelayLine     mAllPassDelay[3];       // +0x88 -- their delay lines

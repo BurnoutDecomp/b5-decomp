@@ -41,7 +41,7 @@ static int PeakingIir2ProcessThunk(PeakingIir2 *self, AudioProcessContext *ctx)
 static PlugInDescRunTime g_PeakingIir2Desc = {
     "PeakingIir2",
     reinterpret_cast<void *>(&PeakingIir2::GetSize),        // @0x82B982D8
-    reinterpret_cast<void *>(&PeakingIir2::CreateInstance), // @0x82BA3708
+    &PeakingIir2::CreateInstance, // @0x82BA3708
     0,
     reinterpret_cast<void *>(&PeakingIir2ProcessThunk),        // @0x82B9F168
     0, 0, 0, 0,
@@ -110,8 +110,9 @@ void PeakingIir2::CalculateFilterCoefficients(f64 omega, f64 gain, f64 q)
 // cached), folds (1500 - oldAttr) into the voice's decay accumulator (mfFadeStart) and parks
 // the live attribute at 1500. (Initialize<T> reproduced inline; FLAGGED.)
 // -------------------------------------------------------------------------------------
-PeakingIir2 *PeakingIir2::CreateInstance(PeakingIir2 *self)
+bool PeakingIir2::CreateInstance(PlugIn* instance, void* /*context*/)
 {
+    PeakingIir2* self = reinterpret_cast<PeakingIir2*>(instance);
     for (int i = 0; i < KI_IIR2_MAX_CHANNELS; ++i)
         self->mState[i].ClearBuffer();
 
@@ -136,7 +137,7 @@ PeakingIir2 *PeakingIir2::CreateInstance(PeakingIir2 *self)
     self->mBase.mpVoice->mfFadeStart = (1500.0f - oldAttr) + self->mBase.mpVoice->mfFadeStart;
 
     self->mBase.mDecaySamples = 1500.0f;                  // stfs flt_820266C4 -> 0x18
-    return self;
+    return true;
 }
 
 // -------------------------------------------------------------------------------------

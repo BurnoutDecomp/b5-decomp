@@ -238,16 +238,10 @@ f32 *ReOrderRwAudioCoreToWave(f32 *apOut, const SampleBuffer *apBuffer, int aiCh
 // Metadata pointers (console 0x82F8C67C/0x82F8C680/0x82F8C780) FLAG'd null per the
 // descriptor-wave convention (no committed consumer reads them).
 // =====================================================================================
-static int DacCreateInstanceThunk(Dac *self, void * /*apContext*/)
-{
-    ::new (static_cast<void *>(self)) Dac;   // *a1 = off_8217F3C4
-    return Dac::CreateInstance(self);
-}
-
 static PlugInDescRunTime g_DacDesc = {
     "Dac",                                            // 0x8215D080
     reinterpret_cast<void *>(&Dac::GetSize),          // @0x82B96CB0
-    reinterpret_cast<void *>(&DacCreateInstanceThunk),// @0x82BA24A0
+    &Dac::CreateInstance,// @0x82BA24A0
     0,
     reinterpret_cast<void *>(&Dac::Process),          // @0x82B97250
     0, 0, 0, 0,
@@ -276,10 +270,9 @@ int Dac::GetSize()
 // preserved; the XAudio/worker block at the tail is the external-DAC-guarded console
 // device creation (see the file header).
 // =====================================================================================
-int Dac::CreateInstance(Dac *self)
+bool Dac::CreateInstance(PlugIn* instance, void* /*context*/)
 {
-    // (The console's first store -- the Dac vtable install -- happened in the caller's
-    // placement-construction; see DacCreateInstanceThunk.)
+    Dac* self = ::new (static_cast<void*>(instance)) Dac;
     self->mpMixer = 0;                        // stw 0 -> +0x24
     self->mpAttribute = self->maAttributes;   // stw a1+0x28 -> +0x0C (the inline table)
 
@@ -288,7 +281,7 @@ int Dac::CreateInstance(Dac *self)
 
     spProfiler = System::GetProfiler(self->mpSystemUseGetSystemAccessor);
     if (!spProfiler)
-        return 0;
+        return false;
 
     // The Mixer block: console 0x30080 bytes @128 == the host sizeof(Mixer) @128.
     System *lpSystem = self->mpSystemUseGetSystemAccessor;
@@ -299,7 +292,7 @@ int Dac::CreateInstance(Dac *self)
         self->mpMixer = Mixer::Mixer_ctor(static_cast<Mixer *>(lpMixerBlock));
     }
     if (!self->mpMixer)
-        return 0;
+        return false;
 
     self->mpMixer->mpSystem = lpSystem;       // stwx -> mixer+0x30008
 
@@ -382,13 +375,13 @@ int Dac::CreateInstance(Dac *self)
         }
         XAudioSourceVoice_Start(self->mpXAudioVoice, 0);
     }
-    return 1;
+    return true;
 }
 
 // =====================================================================================
 // Event (vt[1]) == EventEvent @0x82BA27F0 -- the engine event entry.
 // =====================================================================================
-int Dac::Event(int aiEventId, void *apParam)
+void Dac::EventEvent(int aiEventId, void *apParam)
 {
     System *lpSystem = mpSystemUseGetSystemAccessor;   // lwz 4(r3)
 
@@ -408,7 +401,7 @@ int Dac::Event(int aiEventId, void *apParam)
             }
         }
         // (The console leaves its r3 passthrough; every caller discards it.)
-        return 0;
+        return;
     }
 
     if (aiEventId == 1 || aiEventId == 2)
@@ -421,7 +414,7 @@ int Dac::Event(int aiEventId, void *apParam)
                                                 : &Dac::SetSampleRateHandler;
         lpCommand->pObject = this;
         lpCommand->mfValue = *static_cast<f32 *>(apParam);   // the copied word
-        return 0;
+        return;
     }
 
     // Every other id (console: 3 == start, else stop): deferred 8-byte command.
@@ -430,7 +423,6 @@ int Dac::Event(int aiEventId, void *apParam)
     lpSystem->muDeferredRingCursor += static_cast<u32>(sizeof(Command));
     lpCommand->pObject = this;
     lpCommand->handler = (aiEventId == 3) ? &Dac::StartHandler : &Dac::StopHandler;
-    return 0;
 }
 
 // =====================================================================================
@@ -630,7 +622,7 @@ int Dac::Mix(Dac *self)
 // =====================================================================================
 // ~Dac (vt[0]) == ReleaseEvent @0x82B9DAE0 -- teardown.
 // =====================================================================================
-Dac::~Dac()
+void Dac::ReleaseEvent()
 {
     sThreadRunning = 0;
     if (!sExternalDacMode)

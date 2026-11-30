@@ -79,7 +79,7 @@ public:
     // Vendor constant: the 0x40 immediate PreProcess arms the ramp with.
     enum { KU_PAUSE_RAMP_SAMPLES = 64 };
 
-    static int CreateInstance(Pause *self);                         // @0x82BA36B8
+    static bool CreateInstance(PlugIn* instance, void* context);                         // @0x82BA36B8
     static char **GetPlugInDescRunTime();                           // @0x82B9A130
     static int GetSize();                                           // @0x82B982D0
     static int PreProcess(Pause *self, int a2, char force, int length); // @0x82B9A140

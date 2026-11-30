@@ -59,7 +59,7 @@ class Pan2D
 public:
     static int    GetSize();                                                 // @0x82B982C0 -> 240
     static char **GetPlugInDescRunTime();                                    // @0x82B984E8
-    static int    CreateInstance(Pan2D *self, const f32 *pConfig);           // @0x82BA34A0
+    static bool CreateInstance(PlugIn* instance, void* context);           // @0x82BA34A0
     static void   ComputeLevels(Pan2D *self);                               // @0x82B999B0
     static int    RampPanOutput(Pan2D *self, AudioChannelBuffer *dstBuffer,
                                 AudioChannelBuffer *srcBuffer,

@@ -153,7 +153,7 @@ class LowPassIir2
 {
 public:
     static char  **GetPlugInDescRunTime();                  // @0x82B97DB0
-    static LowPassIir2 *CreateInstance(LowPassIir2 *self);  // @0x82BA3130
+    static bool CreateInstance(PlugIn* instance, void* context);  // @0x82BA3130
     int  Process(AudioProcessContext *ctx);                 // @0x82B9E5C8
 
     PlugInBaseView mBase;                     // +0x00 .. +0x23
@@ -178,7 +178,7 @@ class HighPassIir2
 {
 public:
     static char **GetPlugInDescRunTime();                   // @0x82B978B0
-    static int    CreateInstance(HighPassIir2 *self);       // @0x82BA2E40
+    static bool CreateInstance(PlugIn* instance, void* context);       // @0x82BA2E40
     int  Process(AudioProcessContext *ctx);                 // @0x82B9E0A0
 
     PlugInBaseView mBase;                     // +0x00 .. +0x23
@@ -203,7 +203,7 @@ class BandPassIir2
 {
 public:
     static char **GetPlugInDescRunTime();                       // @0x82B96A40
-    static BandPassIir2 *CreateInstance(BandPassIir2 *self);    // @0x82BA2398
+    static bool CreateInstance(PlugIn* instance, void* context);    // @0x82BA2398
     void CalculateFilterCoefficients(f64 omegaLo, f64 omegaHi); // @0x82B96A50
     int  Process(AudioProcessContext *ctx);                     // @0x82B9D778
 
@@ -229,7 +229,7 @@ class LowShelfIir2
 {
 public:
     static char **GetPlugInDescRunTime();                            // @0x82B97E70
-    static LowShelfIir2 *CreateInstance(LowShelfIir2 *self);         // @0x82BA3198
+    static bool CreateInstance(PlugIn* instance, void* context);         // @0x82BA3198
     void CalculateFilterCoefficients(f64 omega, f64 gain);           // @0x82B97E80
     int  Process(AudioProcessContext *ctx);                          // @0x82B9E720
 
@@ -254,7 +254,7 @@ class HighShelfIir2
 {
 public:
     static char **GetPlugInDescRunTime();                            // @0x82B97978
-    static HighShelfIir2 *CreateInstance(HighShelfIir2 *self);       // @0x82BA2EA8
+    static bool CreateInstance(PlugIn* instance, void* context);       // @0x82BA2EA8
     void CalculateFilterCoefficients(f64 omega, f64 gain);           // @0x82B97988
     int  Process(AudioProcessContext *ctx);                          // @0x82B9E1F8
 
@@ -282,7 +282,7 @@ class PeakingIir2
 {
 public:
     static char **GetPlugInDescRunTime();                             // @0x82B9A460
-    static PeakingIir2 *CreateInstance(PeakingIir2 *self);            // @0x82BA3708
+    static bool CreateInstance(PlugIn* instance, void* context);            // @0x82BA3708
     static int  GetSize();                                            // @0x82B982D8 -> 200
     void CalculateFilterCoefficients(f64 omega, f64 gain, f64 q);     // @0x82B9A470
     int  Process(AudioProcessContext *ctx);                           // @0x82B9F168

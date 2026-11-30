@@ -81,14 +81,13 @@ public:
     // desynchronise the whole command replay.
 
     // vt[0] == ReleaseEvent @0x82BA0C18 -- drain every inbound connector, unlink from the
-    // global registry, and free the accumulation buffer. (This tree maps the console's
-    // ReleaseEvent slot onto the C++ destructor; see Dac for the same mapping.)
-    virtual ~SubMix();
+    // global registry, and free the accumulation buffer. ARTIST's separate
+    // deleting destructor at 0x82BA1DE8 then restores the base vtable.
+    virtual void ReleaseEvent();
 
     static char **GetPlugInDescRunTime();                       // @0x82B9C370
     static int    GetSize();                                    // @0x82B982F0
-    static int    CreateInstance(SubMix *self,
-                                 const ConstructorParams *params); // @0x82BA4680
+    static bool CreateInstance(PlugIn* instance, void* context); // @0x82BA4680
     static int    CreateInstanceHandler(Command *apCommand);       // @0x82B9C380
     static BufferStatus Process(PlugIn *plugIn, Mixer *mixer, bool discontinuity);                  // @0x82B9C480
 

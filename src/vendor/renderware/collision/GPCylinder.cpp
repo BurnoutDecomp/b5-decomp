@@ -314,8 +314,26 @@ void GPCylinder::GetInterval(rw::math::vpu::Vector3 arDir, Interval& arInterval)
 
 void GPCylinder::GetIntervals(const rw::math::vpu::Vector3* lapDirs, u32 auNumDirs, Interval* lapIntervals) const
 {
+    using namespace math::vpu;
     for (u32 i = 0; i < auNumDirs; ++i)
-        CylinderInterval(*this, lapDirs[i].mV, lapIntervals[i]);
+    {
+        const VecFloat center = Dot(mPos, lapDirs[i]);
+        const VecFloat axisProjection = Dot(mEdgeDirections[0], lapDirs[i]);
+        const VecFloat radius = mDimensions.GetY();
+        const VecFloat halfHeight = mDimensions.GetX();
+        const f32 axial = axisProjection.GetFloat();
+        // ARTIST 0x82BAD9C0..0x82BAD9EC forms the radial square in scalar registers.
+        const f32 square = std::fabs(1.0f - axial * axial);
+        const f32 absoluteAxial = std::fabs(axial);
+        const VecFloat squareVector(square);
+        const __vector4 zero = __vspltisw(0);
+        const __vector4 reciprocal = ReciprocalRootTwice(squareVector.mV);
+        const __vector4 root = __vsel(__vmulfp(squareVector.mV, reciprocal), zero, __vcmpeqfp(zero, squareVector.mV));
+        const VecFloat radial = radius * VecFloat(root);
+        const VecFloat extent = halfHeight * absoluteAxial + radial;
+        lapIntervals[i].min = center.GetFloat() - std::fabs(extent.GetFloat());
+        lapIntervals[i].max = std::fabs(extent.GetFloat()) + center.GetFloat();
+    }
 }
 
 void GPCylinder::GetBBox(AABBox&) const {} // ARTIST ICF 0x82AD5078

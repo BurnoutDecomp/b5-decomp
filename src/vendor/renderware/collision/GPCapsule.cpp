@@ -161,38 +161,38 @@ void GPCapsule::GetMaximumFeature(RwBool /*abCcw*/, math::vpu::Vector3 arDir, Fe
 // ===========================================================================
 void GPCapsule::GetInterval(math::vpu::Vector3 arDir, Interval& arInterval) const
 {
-    const __vector4 projection = __vmsum3fp(mPos.mV, arDir.mV);
-    arInterval.min.mV = projection;
-    arInterval.max.mV = projection;
-    const f32 halfHeight = mDimensions.mV.x;
-    const f32 direction = __vmsum3fp(mEdgeDirections[0].mV, arDir.mV).x;
-    const f32 extent = std::fabs(direction) * halfHeight;
-    const __vector4 value = __vspltw(__lvlx(&extent, 0), 0);
-    arInterval.min.mV = __vsubfp(projection, value);
-    arInterval.max.mV = __vaddfp(projection, value);
+    using namespace math::vpu;
+    const VecFloat projected = Dot(mPos, arDir);
+    arInterval.min = projected;
+    arInterval.max = projected;
+    // ARTIST 0x82BAFB90..0x82BAFBB4 extracts the half-height lane before the axis dot.
+    const f32 halfHeight = VecFloat(mDimensions.GetX()).GetFloat();
+    const f32 axisProjection = Dot(mEdgeDirections[0], arDir).GetFloat();
+    const f32 extent = std::fabs(axisProjection) * halfHeight;
+    arInterval.min -= extent;
+    arInterval.max += extent;
 }
 
 // ===========================================================================
 // rw::collision::GPCapsule::GetIntervals @ 0x82BAFC10
 // Called by the committed FindBestSeparatingDirection through
-// mMethods.mGetIntervals. Per direction this is exactly GetInterval above;
+// mMethods.mGetIntervals. Each direction uses the same projection as GetInterval;
 // the per-element min/max seeding with the raw centre projection is
 // preserved, the Interval padding rows are not written, and the 0x30 output
 // stride is sizeof(Interval) (static-asserted in GPInstance.hpp).
 // ===========================================================================
 void GPCapsule::GetIntervals(const math::vpu::Vector3* lapDirs, u32 auNumDirs, Interval* lapIntervals) const
 {
+    using namespace math::vpu;
     for (u32 i = 0; i < auNumDirs; ++i)
     {
-        const __vector4 projection = __vmsum3fp(mPos.mV, lapDirs[i].mV);
-        lapIntervals[i].min.mV = projection;
-        lapIntervals[i].max.mV = projection;
-        const f32 halfHeight = mDimensions.mV.x;
-        const f32 direction = __vmsum3fp(mEdgeDirections[0].mV, lapDirs[i].mV).x;
-        const f32 extent = std::fabs(direction) * halfHeight;
-        const __vector4 value = __vspltw(__lvlx(&extent, 0), 0);
-        lapIntervals[i].min.mV = __vsubfp(projection, value);
-        lapIntervals[i].max.mV = __vaddfp(projection, value);
+        // ARTIST 0x82BAFC54..0x82BAFC68 seeds both endpoints before reloading the direction.
+        lapIntervals[i].max = lapIntervals[i].min = Dot(mPos, lapDirs[i]);
+        const f32 axisProjection = Dot(mEdgeDirections[0], lapDirs[i]).GetFloat();
+        const f32 halfHeight = VecFloat(mDimensions.GetX()).GetFloat();
+        const f32 extent = std::fabs(axisProjection) * halfHeight;
+        lapIntervals[i].min -= extent;
+        lapIntervals[i].max += extent;
     }
 }
 

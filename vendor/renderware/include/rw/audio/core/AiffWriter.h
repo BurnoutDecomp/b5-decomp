@@ -31,18 +31,9 @@
 //
 // Lowercase rw::audio:: namespaces match the third-party middleware API (per
 // CXX_NAMING_CONVENTIONS: lowercase namespaces are acceptable for matching a
-// third-party/legacy API). The +0x00 vtable word + a leading base header (the same base
-// whose v-table off_820AA810 the deleting destructor reinstalls -- shared with the PlugIn /
-// Snd9Service family) are embedded directly (composition, not inheritance) so the data
-// offsets are not shifted by a compiler-inserted vptr; the same idiom Snd9Service / the Iir2
-// filter shapes use. The +0xNN annotations are the X360 (32-bit-pointer) offsets from the
-// asm and are documentary only -- members carry x64 widths (the PC target), so only the
-// member ORDER is load-bearing and every access is by name.
-//   +0x00  mpVTable            (installed v-table word)
-//   +0x04  mpSystem            (owning rw::audio::core::System)
-//   +0x08  (base header, un-homed here -- opaque)
-//   +0x20  muChannelCount      (u8; channels in the recorded/interleaved block)
-//   +0x21  muBufferChannels    (u8; channel count the mpBuf allocation is sized for)
+// third-party/legacy API). The native base layout comes from PlugIn. LegacySrc
+// aiffwriter.h declares the inheritance and two event overrides, corroborated
+// by the ARTIST table at 0x8217F308.
 //   +0x24  mTimerHandle        (embedded TimerHandle; timer registration)
 //   +0x3C  mpFile              (open output FILE*, 0 when not recording)
 //   +0x40  mpBuf               (interleaved s16 PCM staging allocation)
@@ -56,6 +47,7 @@
 
 #include <cstdio> // std::FILE (mpFile)
 
+#include "rw/audio/core/PlugIn.h"
 #include "rw/audio/core/TimerHandle.h" // rw::audio::core::TimerHandle -- embedded by value (+0x24)
 
 namespace rw
@@ -73,7 +65,7 @@ typedef Mixer AudioProcessContext;       // pointer param only
 // -------------------------------------------------------------------------------------
 // AiffWriter -- see the file header for the byte-exact layout.
 // -------------------------------------------------------------------------------------
-class AiffWriter
+class AiffWriter : public PlugIn
 {
     static void RwacTimerClient(void *context, f32 time);
 
@@ -85,12 +77,12 @@ public:
     // TimerHandle, clear the file/flag fields, and allocate the s16 PCM staging buffer
     // (muBufferChannels * 512 bytes) through the System allocator. Returns 1 if the buffer
     // allocated, 0 otherwise. @0x82B9D488.
-    static int CreateInstance(AiffWriter *self);
+    static bool CreateInstance(PlugIn* instance, void* context);
 
     // Post a start (a2 == 0, `pName` -> the output path) or stop (a2 != 0) record into the
     // System deferred-command ring; the ring later dispatches it to StartHandler /
-    // StopHandler. Returns `self`. @0x82BA5448.
-    static AiffWriter *EventEvent(AiffWriter *self, int a2, char **pName);
+    // StopHandler. @0x82BA5448.
+    virtual void EventEvent(int event, void* parameters);
 
     // Return the address of the registered run-time descriptor record (label "AiffWriter").
     // @0x82B968B0.
@@ -106,7 +98,10 @@ public:
 
     // Finalise a recording: run StopHandler to flush + close, then free the PCM buffer.
     // @0x82BA53F8.
-    static void ReleaseEvent(AiffWriter *self);
+    virtual void ReleaseEvent();
+
+    // ARTIST slot 2 shares the timer tick body at 0x82B96840.
+    virtual unsigned int GetPpuTicksEvent() const;
 
     // Deferred "start recording" ring handler: open the file named in the record, write the
     // 82-byte header placeholder, and register the pump timer. Returns the record's byte
@@ -118,16 +113,6 @@ public:
     // Returns 8 (the record's byte size). @0x82BA1EC0.
     static int StopHandler(Command *pCommandRecord);
 
-    // Compiler `scalar deleting destructor': destruct the embedded TimerHandle sub-object,
-    // reinstall the base v-table, then conditionally free. @0x82B9D428.
-    static void *ScalarDeletingDestructor(AiffWriter *self, char flags);
-
-    void       *mpVTable;             // +0x00  installed v-table word
-    System     *mpSystem;            // +0x04  owning sub-system
-    u8          mPad08[0x20 - 0x08];  // +0x08 .. +0x1F  base header (un-homed; opaque)
-    u8          muChannelCount;      // +0x20  channels in the recorded block
-    u8          muBufferChannels;    // +0x21  channel count the mpBuf allocation is sized for
-    u8          mPad22[0x24 - 0x22];  // +0x22 .. +0x23  alignment pad
     TimerHandle mTimerHandle;        // +0x24  embedded profiling-timer handle
     std::FILE  *mpFile;              // +0x3C  open output file (0 when idle)
     void       *mpBuf;               // +0x40  interleaved s16 PCM staging allocation

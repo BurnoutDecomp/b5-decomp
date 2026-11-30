@@ -47,7 +47,7 @@ static int BandPassIir2GetSizeThunk() { return static_cast<int>(sizeof(BandPassI
 static PlugInDescRunTime g_BandPassIir2Desc = {
     "BandPassIir2",
     reinterpret_cast<void *>(&BandPassIir2GetSizeThunk),                                       // @0x82B96A38 (console ICF fold; host unfolded)
-    reinterpret_cast<void *>(&BandPassIir2::CreateInstance), // @0x82BA2398
+    &BandPassIir2::CreateInstance, // @0x82BA2398
     0,
     reinterpret_cast<void *>(&BandPassIir2ProcessThunk),        // @0x82B9D778
     0, 0, 0, 0,
@@ -102,8 +102,9 @@ void BandPassIir2::CalculateFilterCoefficients(f64 omegaLo, f64 omegaHi)
 // 1000. (Initialize<T> is the templated PlugIn helper from another TU; its observable
 // effect is reproduced inline. FLAGGED.)
 // -------------------------------------------------------------------------------------
-BandPassIir2 *BandPassIir2::CreateInstance(BandPassIir2 *self)
+bool BandPassIir2::CreateInstance(PlugIn* instance, void* /*context*/)
 {
+    BandPassIir2* self = reinterpret_cast<BandPassIir2*>(instance);
     for (int i = 0; i < KI_IIR2_MAX_CHANNELS; ++i)
         self->mState[i].ClearBuffer();
 
@@ -122,7 +123,7 @@ BandPassIir2 *BandPassIir2::CreateInstance(BandPassIir2 *self)
     self->mBase.mpVoice->mfFadeStart = (1000.0f - oldAttr) + self->mBase.mpVoice->mfFadeStart;
 
     self->mBase.mDecaySamples = 1000.0f;                  // stfs flt_82009E10 -> 0x18
-    return self;
+    return true;
 }
 
 // -------------------------------------------------------------------------------------

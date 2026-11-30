@@ -17,13 +17,6 @@ namespace audio
 namespace core
 {
 
-// (The former PlugInFactory local view over the then-opaque descriptor is RETIRED --
-// descriptor-record wave 2026-08-28: the "+8 begin/validate hook" IS the typed
-// PlugInDescRunTime::pCreateInstance slot; the dispatch below casts at the call, the
-// console's own generic-dispatch site. The companion `a4` record IS the
-// PlugInConfig -- see Voice.h's phase-D root-cause note.)
-typedef int (*PlugInCreateInstanceFn)(PlugIn *self, void *context);
-
 // -------------------------------------------------------------------------------------
 // PlugIn::CreateInstance @0x82B6A818
 // Placement-constructs a PlugIn over `self`, wires its links, and runs the factory's
@@ -43,37 +36,22 @@ PlugIn *PlugIn::CreateInstance(PlugIn *self, Voice *voice, PlugInDescRunTime *pD
     self->mOutputChannels =
         apConfig->outputChannels; // lbz 8(a4) -> stb 0x21
 
-    if (!reinterpret_cast<PlugInCreateInstanceFn>(pDesc->pCreateInstance)(
-            self, apConfig->pConstructorParams)) // (*(a3+8))(self, *(a4))
+    if (!pDesc->CreateInstance(self, apConfig->pConstructorParams))
     {
-        // Begin failed: virtually destruct (vt[0]) then Destroy(0) (vt[3]) and bail.
-        self->~PlugIn();                      // (**self)(self)
-        self->Destroy(0);                     // (*(*self+12))(self, 0)
-        return 0;
+        // ARTIST 0x82B6A87C..0x82B6A8A4 calls ReleaseEvent before the
+        // slot-3 virtual destructor with the placement storage left in place.
+        self->ReleaseEvent();
+        self->~PlugIn();
+        self = 0;
     }
     return self;
 }
 
 // -------------------------------------------------------------------------------------
-// PlugIn::Event @0x82B6A8F8 -- tail-call into the per-instance Event virtual (vt[1]).
-// THREE-ARG (phase-D Dac slice): the console entry is `lwz r11,0(r3); lwz r11,4(r11);
-// mtctr; bctr` -- r4/r5 pass through untouched into the slot, and the Dac's vt[1]
-// (Dac::EventEvent @0x82BA27F0) consumes them as (eventId, paramPtr). Callers:
-// Environment::StartDac/StopDac @0x82680F50/@0x82680FE8 (events 3/4, param 0), the
-// splice-voice pair frees, the factory CreateInstance paths.
-// -------------------------------------------------------------------------------------
-int PlugIn::Event(PlugIn *self, int aiEventId, void *apParam)
+// PlugIn::Event @0x82B6A8F8 forwards through native vtable slot 1.
+void PlugIn::Event(int event, void* parameters)
 {
-    // Send is represented by the middleware's explicit console base view rather than a
-    // native C++ subclass. Its descriptor is the stable runtime discriminator; the
-    // stored console-vtable token is data, not a host-callable vtable.
-    if (self->mpPlugInDescRunTime &&
-        self->mpPlugInDescRunTime->muId == 0x53656E30u) // 'Sen0'
-    {
-        return Send::EventEvent(reinterpret_cast<Send*>(self), aiEventId,
-                                static_cast<void *const *>(apParam)) ? 1 : 0;
-    }
-    return self->Event(aiEventId, apParam); // (*(*self+4))(self, r4, r5)
+    EventEvent(event, parameters);
 }
 
 // -------------------------------------------------------------------------------------

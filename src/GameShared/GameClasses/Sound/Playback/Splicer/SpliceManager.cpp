@@ -480,19 +480,19 @@ void SpliceManager::DestroyVoice( VoicePluginPair* apVoicePluginPair )
 // SpliceManager::FreeStereoVoicePlugInPair @ 0x826A3640
 //
 // Return a voice pair to its pool. Reconstructed from the X360: fire the plug-in chain's
-// stop event (RWAC PlugIn::Event(chainHead, 1, 0), where the chain head is *mppPlugIn)
+// stop event (RWAC chainHead->Event(1, 0), where the chain head is *mppPlugIn)
 // and push the pair back onto the corresponding pool's free stack.
 // ============================================================================
 
 void SpliceManager::FreeMonoVoicePlugInPair( VoicePluginPair* apVoicePluginPair )
 {
-    rw::audio::core::PlugIn::Event( *apVoicePluginPair->mppPlugIn, 1, 0 );
+    (*apVoicePluginPair->mppPlugIn)->Event(1, 0 );
     mMonoVoicePool.FreeVoicePluginPair( apVoicePluginPair );
 }
 
 void SpliceManager::FreeStereoVoicePlugInPair( VoicePluginPair* apVoicePluginPair )
 {
-    rw::audio::core::PlugIn::Event( *apVoicePluginPair->mppPlugIn, 1, 0 );
+    (*apVoicePluginPair->mppPlugIn)->Event(1, 0 );
     mStereoVoicePool.FreeVoicePluginPair( apVoicePluginPair );
 }
 

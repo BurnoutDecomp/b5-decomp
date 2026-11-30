@@ -41,15 +41,14 @@ static const f32 KF_DENORMAL_FLUSH = 1.0e-18f;
 // -------------------------------------------------------------------------------------
 // AllPassFilter::AllPassFilter @0x82B6C3D8
 // -------------------------------------------------------------------------------------
-AllPassFilter *AllPassFilter::AllPassFilter_ctor(AllPassFilter *self)
+AllPassFilter::AllPassFilter()
 {
-    self->mfGain1 = 0.0f;  // stfs flt @ +0x10
-    self->mpApplyFunc = 0;      // stw r10 (0) @ +0x00
-    self->mfGain2 = 0.0f;  // stfs flt @ +0x14
-    self->mpResetFunc = 0;      // stw r10 (0) @ +0x04
-    self->miChannels = 1;      // stw r11 (1) @ +0x0C
-    self->miReadLength = 1;         // stw r11 (1) @ +0x08
-    return self;
+    mfGain1 = 0.0f;  // stfs flt @ +0x10
+    mpApplyFunc = 0;      // stw r10 (0) @ +0x00
+    mfGain2 = 0.0f;  // stfs flt @ +0x14
+    mpResetFunc = 0;      // stw r10 (0) @ +0x04
+    miChannels = 1;      // stw r11 (1) @ +0x0C
+    miReadLength = 1;         // stw r11 (1) @ +0x08
 }
 
 // -------------------------------------------------------------------------------------

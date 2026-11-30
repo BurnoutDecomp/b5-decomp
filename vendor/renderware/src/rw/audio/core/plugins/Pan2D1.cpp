@@ -100,7 +100,7 @@ static int Pan2D1ProcessThunk(Pan2D1 *self, AudioProcessContext *ctx, bool bImme
 static PlugInDescRunTime g_Pan2D1Desc = {
     "Pan2D1",
     reinterpret_cast<void *>(&Pan2D1::GetSize),        // @0x82B982C8
-    reinterpret_cast<void *>(&Pan2D1::CreateInstance), // @0x82BA3540
+    &Pan2D1::CreateInstance, // @0x82BA3540
     0,
     reinterpret_cast<void *>(&Pan2D1ProcessThunk),     // @0x82B997C8
     0, 0, 0, 0,
@@ -142,8 +142,10 @@ int Pan2D1::GetSize()
 // seven live attributes and their change-guard caches, and builds the speaker matrices.
 // Returns true unconditionally.
 // ---------------------------------------------------------------------------
-int Pan2D1::CreateInstance(Pan2D1 *self, const ConstructorParams *params)
+bool Pan2D1::CreateInstance(PlugIn* instance, void* context)
 {
+    Pan2D1* self = reinterpret_cast<Pan2D1*>(instance);
+    const ConstructorParams* params = static_cast<const ConstructorParams*>(context);
     if (self)
         self->mBase.mpVTable = KPAN_PAN2D1_VTAB;   // off_8217F4B4 (skipped only for a null
                                                    // self; every following access still
@@ -208,7 +210,7 @@ int Pan2D1::CreateInstance(Pan2D1 *self, const ConstructorParams *params)
     self->mfCached[6] = static_cast<f32>(KF_ZERO); self->mfCentreLevel = static_cast<f32>(KF_ZERO); // +0x78/+0x58
 
     self->SpeakerConfig();   // result discarded
-    return 1;
+    return true;
 }
 
 // ---------------------------------------------------------------------------

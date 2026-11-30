@@ -27,7 +27,16 @@
 #include "SDKs/EATech/rwcore/filesys/device.h"
 
 #include <xtl.h> // MemoryBarrier (the host mapping of the X360 lwsync)
-#include <cstring>   // strchr, strncpy
+#include <cstring>   // strcat, strchr, strcpy, memset, strncpy
+
+namespace
+{
+    // ARTIST inlines the SDK signed-byte case fold at 0x82BBEC5C.
+    __forceinline s32 StringNoCaseCompare(const char* lpcA, const char* lpcB)
+    {
+#include "rw/core/stdc/detail/string_compare.inl"
+    }
+}
 
 namespace rw
 {
@@ -334,48 +343,34 @@ namespace rw
             // -----------------------------------------------------------------------------
             Device* Device::GetInstance(const char* lpcPath, char* lpScratch)
             {
-                const char* lpcSrc = lpcPath;   // v3 (walks the source path)
-                char*       lpDst  = lpScratch; // v2 (the working/scheme buffer)
+                const char* lpcResolvedPath = lpScratch;
 
                 if (lpScratch)
                 {
-                    if (::strchr(lpcPath, ':'))
-                    {
-                        // Path already has a scheme: copy it verbatim into lpScratch.
-                        const char* lpcS = lpcPath;
-                        char lcCh;
-                        do
-                        {
-                            lcCh = *lpcS;
-                            lpScratch[lpcS - lpcPath] = lcCh;
-                            ++lpcS;
-                        }
-                        while (lcCh);
-                    }
-                    else
+                    if (!::strchr(lpcPath, ':'))
                     {
                         // Seed lpScratch with the Manager's current-directory prefix.
-                        char* lpd = lpScratch;
-                        const char* lpc = gpFileSysManager->mpCurrentDir;
+                        char* lpDest = lpScratch;
+                        const char* lpcCurrentDir = gpFileSysManager->mpCurrentDir;
                         char lcCh;
                         do
                         {
-                            lcCh = *lpc++;
-                            *lpd++ = lcCh;
+                            lcCh = *lpcCurrentDir++;
+                            *lpDest++ = lcCh;
                         }
                         while (lcCh);
 
                         char* lpColon = ::strchr(lpScratch, ':');
 
                         // Drop a leading "./" or ".\\" off the source path.
-                        if (*lpcSrc == '.')
+                        if (*lpcPath == '.')
                         {
-                            char lcNext = lpcSrc[1];
+                            char lcNext = lpcPath[1];
                             if (lcNext == '/' || lcNext == '\\')
-                                lpcSrc += 2;
+                                lpcPath += 2;
                         }
 
-                        char lcLead = *lpcSrc;
+                        char lcLead = *lpcPath;
                         if (lcLead == '/' || lcLead == '\\')
                         {
                             // Absolute path: keep only "scheme:" of the prefix.
@@ -383,98 +378,48 @@ namespace rw
                         }
                         else
                         {
-                            // Relative path: append the directory separator string (the X360
-                            // appends the &unk_82181180 literal -- the path separator "/") at
-                            // the end of the seeded prefix.
-                            const char* lpSep = "/";
-                            char* lpEnd = lpScratch;
-                            while (*lpEnd++)
-                                ;
-                            --lpEnd;
-                            char lc;
-                            do
-                            {
-                                lc = *lpSep++;
-                                *lpEnd++ = lc;
-                            }
-                            while (lc);
+                            ::strcat(lpScratch, "/");
                         }
 
-                        // Append the (normalised) source path after the prefix.
-                        char* lpAppend = lpScratch;
-                        while (*lpAppend++)
-                            ;
-                        --lpAppend;
-                        char lc2;
-                        do
-                        {
-                            lc2 = *lpcSrc++;
-                            *lpAppend++ = lc2;
-                        }
-                        while (lc2);
+                        ::strcat(lpScratch, lpcPath);
                     }
-                    lpDst = lpScratch;
+                    else
+                    {
+                        ::strcpy(lpScratch, lpcPath);
+                    }
                 }
                 else
                 {
-                    lpDst = const_cast<char*>(lpcPath);  // v2 = a1
+                    lpcResolvedPath = lpcPath;
                 }
 
-                // Extract the scheme (text up to ':') into a small stack buffer. The X360
-                // pre-zeroes the first 16 bytes (`std v33[0]; std v33[1]`); zero the whole
-                // buffer here so the scheme is NUL-terminated for the compare below.
-                char lacScheme[64];   // _QWORD v33[8]
+                // Keep the ':' in the 16-byte driver name. ARTIST 0x82BBEC0C and
+                // 0x82BBEC10 clear the aligned buffer with two doubleword stores.
+                __declspec(align(8)) char lacScheme[16];
                 ::memset(lacScheme, 0, sizeof(lacScheme));
 
-                Device* lpMatch = 0;   // v24
-                const char* lpColon = ::strchr(lpDst, ':');   // v23
+                const char* lpColon = ::strchr(lpcResolvedPath, ':');
+                Device* lpMatch = 0;
                 if (lpColon)
-                    ::strncpy(lacScheme, lpDst, static_cast<size_t>(lpColon - lpDst) + 1);
+                    ::strncpy(lacScheme, lpcResolvedPath, static_cast<size_t>(lpColon - lpcResolvedPath) + 1);
 
-                if (lacScheme[0] == '\0')
+                if (lacScheme[0] != '\0')
                 {
-                    // No scheme -> the Manager's default device.
-                    lpMatch = gpFileSysManager->mpDefaultDevice;   // *(off_8327F078 + 10) == +0x28
-                    return lpMatch;
-                }
-
-                // Walk the registered-device list, comparing the scheme to each device's
-                // driver name case-insensitively.
-                for (Device* lpDev = gpFileSysManager->mDeviceList.mpHead; lpDev; lpDev = lpDev->mpNext)
-                {
-                    const char* lpcName = (lpDev->mpDriver) ? lpDev->mpDriver->GetName() : 0;  // v26 = v25[80]
-                    if (!lpcName)
-                        continue;
-
-                    const char* lpcA = lpcName;     // device driver name
-                    const char* lpcB = lacScheme;   // parsed scheme
-                    bool lbEqual = false;
-                    for (;;)
+                    for (Device* lpDev = gpFileSysManager->mDeviceList.mpHead; lpDev; lpDev = lpDev->mpNext)
                     {
-                        char lcA = *lpcA;
-                        char lcB = *lpcB++;
-
-                        // Case-fold A toward B's case for the compare (the X360 only folds
-                        // when exactly one side is upper and the other lower).
-                        if (lcA >= 'A' && lcA <= 'Z' && lcB >= 'a' && lcB <= 'z')
-                            lcA = static_cast<char>(lcA + 32);
-                        else if (lcA >= 'a' && lcA <= 'z' && lcB >= 'A' && lcB <= 'Z')
-                            lcA = static_cast<char>(lcA - 32);
-
-                        if (lcA == '\0' || lcB == '\0' || lcA != lcB)
+                        // ARTIST 0x82BBEC58 stops the walk when the driver is absent.
+                        if (!lpDev->mpDriver)
+                            break;
+                        if (StringNoCaseCompare(lpDev->mpDriver->GetName(), lacScheme) == 0)
                         {
-                            if (lcA == lcB)        // both NUL and equal -> full match
-                                lbEqual = true;
+                            lpMatch = lpDev;
                             break;
                         }
-                        ++lpcA;
                     }
-
-                    if (lbEqual)
-                    {
-                        lpMatch = lpDev;
-                        break;
-                    }
+                }
+                else
+                {
+                    lpMatch = gpFileSysManager->mpDefaultDevice;
                 }
 
                 return lpMatch;

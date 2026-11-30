@@ -125,8 +125,7 @@ public:
     // ---- entry points (asm addresses above) --------------------------------------------
     static char **GetPlugInDescRunTime();                       // @0x82B98748
     static int    GetSize();                                    // @0x82B982C8 -> 440
-    static int    CreateInstance(Pan2D1 *self,
-                                 const ConstructorParams *params); // @0x82BA3540
+    static bool CreateInstance(PlugIn* instance, void* context); // @0x82BA3540
     static void  *ScalarDeletingDestructor(Pan2D1 *self,
                                            char flags);         // @0x82BA1B00
 

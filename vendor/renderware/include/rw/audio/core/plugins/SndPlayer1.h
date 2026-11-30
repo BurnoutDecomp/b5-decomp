@@ -210,18 +210,16 @@ public:
         u8    mPad0F;                  // +0x0F (no writer found)
     };
 
-    // ---- the four vtable slots (the committed PlugIn base maps slot 0 to the destructor
-    // and slot 3 to Destroy, and PlugIn::CreateInstance's failure path calls exactly those
-    // two, so the overrides keep that mapping) -------------------------------------------
-    virtual ~SndPlayer1();                              // vt[0] ReleaseEvent @0x82BA4178
-    virtual int  Event(int aiEventId, void *apParam);   // vt[1] EventEvent   @0x82BA5C48
-    virtual int  VFunc2();                              // vt[2] GetPpuTicksEvent @0x82BDD2D0
-    virtual void Destroy(int aFlags);                   // vt[3] deleting dtor @0x82B9EAF8
+    // ARTIST vtable 0x8217F344. The first three slots own the release, event,
+    // and timer queries. The fourth slot is the compiler's deleting destructor.
+    // The release event frees the timer registration and request handle.
+    virtual void ReleaseEvent();
+    virtual void EventEvent(int aiEventId, void *apParam);   // vt[1] EventEvent   @0x82BA5C48
+    virtual unsigned int GetPpuTicksEvent() const;
 
     static char **GetPlugInDescRunTime();                              // @0x82B9BE60
     static int    GetSize(const PlugInConfig *apConfig);           // @0x82BA0220
-    static int    CreateInstance(SndPlayer1 *self,
-                                 const ConstructorParams *apParams);   // @0x82BA6C80
+    static bool CreateInstance(PlugIn* instance, void* context);   // @0x82BA6C80
     static void   GetFileInfo(void* apData, FileInfo* apInfo);         // @0x82B9BE70
     static int    PreProcess(SndPlayer1 *self, AudioProcessContext *ctx,
                              bool discontinuity, int aiRequestedCount);// @0x82B9C2D8

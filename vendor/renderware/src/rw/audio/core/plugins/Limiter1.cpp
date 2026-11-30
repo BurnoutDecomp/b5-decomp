@@ -92,7 +92,7 @@ namespace
 static PlugInDescRunTime g_Limiter1Desc = {
     "Limiter1",
     reinterpret_cast<void *>(&Limiter1::GetSize),         // @0x82B97DA8
-    reinterpret_cast<void *>(&Limiter1::CreateInstance),  // @0x82BA2F28
+    &Limiter1::CreateInstance,  // @0x82BA2F28
     0,
     reinterpret_cast<void *>(&Limiter1::Process),         // @0x82B9E3A0
     0, 0, 0, 0,
@@ -156,8 +156,9 @@ void *Limiter1::ScalarDeletingDestructor(Limiter1 *self, char flags)
 // them into the change-detect block at +0x90, and clears +0x9C / +0xA0. The store order
 // below matches the asm. Returns 1.
 // -------------------------------------------------------------------------------------
-int Limiter1::CreateInstance(Limiter1 *self)
+bool Limiter1::CreateInstance(PlugIn* instance, void* /*context*/)
 {
+    Limiter1* self = reinterpret_cast<Limiter1*>(instance);
     // PlugIn::Initialize<Limiter1>(self, 0x28).
     if (self)
     {
@@ -177,7 +178,7 @@ int Limiter1::CreateInstance(Limiter1 *self)
     self->mLastReleaseTime                              = KF_INIT_RELEASETIME; // stfs @ +0x94
     self->mLastChannelMode                              = KF_ONE;              // stfs @ +0x98
     self->mLastSampleRate                               = KF_ZERO;             // stfs @ +0x9C
-    return 1;
+    return true;
 }
 
 // -------------------------------------------------------------------------------------
