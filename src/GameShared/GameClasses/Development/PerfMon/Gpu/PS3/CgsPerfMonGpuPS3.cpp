@@ -6,13 +6,14 @@
 #include <cstring>
 
 // ARTIST CgsPerfMonGpuX360.cpp. The ledger retains the PS3 pathname.
+#define CGS_ARTIST_GPU_PROFILER_FILE "..\\..\\..\\GameShared\\GameClasses\\Development/PerfMon/Gpu/X360/CgsPerfMonGpuX360.cpp"
+
 namespace CgsDev
 {
     namespace
     {
         const s32 KI_NUMBUFFERS = 5;
         const s32 KI_NUMTIMERS = KI_PERFMONGPUMAXMONITORS + 1;
-        const char KAC_ASSERTFILE[] = "..\\..\\..\\GameShared\\GameClasses\\Development/PerfMon/Gpu/X360/CgsPerfMonGpuX360.cpp";
 
         // ARTIST828259B8 uses33 costs followed by33 start times in each0x210-byte
         // record. These X360 records differ from the DecFIGS RSX query-ID form.
@@ -88,7 +89,7 @@ namespace CgsDev
                 break;
             default:
                 Assert::BeginAssert();
-                Assert::FireAssert("invalid mark type", CGS_ASSERT_LOCATION(KAC_ASSERTFILE, 0xAA));
+                Assert::FireAssert("invalid mark type", CGS_ASSERT_LOCATION(CGS_ARTIST_GPU_PROFILER_FILE, 0xAA));
                 Assert::EndAssert();
                 break;
             }
@@ -111,7 +112,7 @@ namespace CgsDev
         if (!QueryPerformanceFrequency(&lFrequency))
         {
             Assert::BeginAssert();
-            Assert::FireAssert("QueryPerformanceFrequency(&lFrequency)", CGS_ASSERT_LOCATION(KAC_ASSERTFILE, 0xD1));
+            Assert::FireAssert("QueryPerformanceFrequency(&lFrequency)", CGS_ASSERT_LOCATION(CGS_ARTIST_GPU_PROFILER_FILE, 0xD1));
             Assert::EndAssert();
         }
         gfCyclesToPercent = 100.0f / static_cast<f32>(static_cast<u64>(lFrequency.QuadPart));
@@ -121,7 +122,7 @@ namespace CgsDev
     void PerfMonGpu::Swap()
     {
         // ARTIST 0x82825CE8: BeginAssert/EndAssert inlined (CgsDevelopmentUnity defines them).
-        CGS_ASSERT_AT(mbProfilingRunning == false, "mbProfilingRunning == false", KAC_ASSERTFILE, 0xF8);
+        CGS_ASSERT_AT(mbProfilingRunning == false, "mbProfilingRunning == false", CGS_ARTIST_GPU_PROFILER_FILE, 0xF8);
         gValues.miCurrentCPUReadBuffer = (gValues.miCurrentCPUReadBuffer + 1) % KI_NUMBUFFERS;
     }
 
@@ -154,13 +155,13 @@ namespace CgsDev
         if (liMonitorId < 0)
         {
             Assert::BeginAssert();
-            Assert::FireAssert("liMonitorID >= 0", CGS_ASSERT_LOCATION(KAC_ASSERTFILE, 0x151));
+            Assert::FireAssert("liMonitorID >= 0", CGS_ASSERT_LOCATION(CGS_ARTIST_GPU_PROFILER_FILE, 0x151));
             Assert::EndAssert();
         }
         if (liMonitorId >= KI_PERFMONGPUMAXMONITORS)
         {
             Assert::BeginAssert();
-            Assert::FireAssert("liMonitorID < KI_PERFMONGPUMAXMONITORS", CGS_ASSERT_LOCATION(KAC_ASSERTFILE, 0x152));
+            Assert::FireAssert("liMonitorID < KI_PERFMONGPUMAXMONITORS", CGS_ASSERT_LOCATION(CGS_ARTIST_GPU_PROFILER_FILE, 0x152));
             Assert::EndAssert();
         }
         if (mbActiveMonitor)
@@ -169,21 +170,21 @@ namespace CgsDev
             StrStream lStrStream(Assert::gpcMessageBuffer, Assert::giMessageBufferSize);
             lStrStream << "Monitor is already started: ";
             const char* lpcName = maMonitors[miActiveMonitorID].macName;
-            lStrStream << (lpcName ? lpcName : "<NULLSTRING>");
+            lStrStream << lpcName;
             lStrStream << "\n";
-            Assert::FireAssert(Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(KAC_ASSERTFILE, 0x153));
+            Assert::FireAssert(Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_GPU_PROFILER_FILE, 0x153));
             Assert::EndAssert();
         }
         if (gValues.mabUsedThisFrame[liMonitorId])
         {
             Assert::BeginAssert();
-            Assert::FireAssert("gValues.mabUsedThisFrame[liMonitorID] == false", CGS_ASSERT_LOCATION(KAC_ASSERTFILE, 0x154));
+            Assert::FireAssert("gValues.mabUsedThisFrame[liMonitorID] == false", CGS_ASSERT_LOCATION(CGS_ARTIST_GPU_PROFILER_FILE, 0x154));
             Assert::EndAssert();
         }
         if (mbProfilingRunning != true)
         {
             Assert::BeginAssert();
-            Assert::FireAssert("mbProfilingRunning == true", CGS_ASSERT_LOCATION(KAC_ASSERTFILE, 0x155));
+            Assert::FireAssert("mbProfilingRunning == true", CGS_ASSERT_LOCATION(CGS_ARTIST_GPU_PROFILER_FILE, 0x155));
             Assert::EndAssert();
         }
 
@@ -204,13 +205,13 @@ namespace CgsDev
         if (liMonitorId < 0)
         {
             Assert::BeginAssert();
-            Assert::FireAssert("liMonitorID >= 0", CGS_ASSERT_LOCATION(KAC_ASSERTFILE, 0x17E));
+            Assert::FireAssert("liMonitorID >= 0", CGS_ASSERT_LOCATION(CGS_ARTIST_GPU_PROFILER_FILE, 0x17E));
             Assert::EndAssert();
         }
         if (liMonitorId >= KI_PERFMONGPUMAXMONITORS)
         {
             Assert::BeginAssert();
-            Assert::FireAssert("liMonitorID < KI_PERFMONGPUMAXMONITORS", CGS_ASSERT_LOCATION(KAC_ASSERTFILE, 0x17F));
+            Assert::FireAssert("liMonitorID < KI_PERFMONGPUMAXMONITORS", CGS_ASSERT_LOCATION(CGS_ARTIST_GPU_PROFILER_FILE, 0x17F));
             Assert::EndAssert();
         }
         if (mbActiveMonitor != true)
@@ -219,15 +220,15 @@ namespace CgsDev
             StrStream lStrStream(Assert::gpcMessageBuffer, Assert::giMessageBufferSize);
             lStrStream << "Monitor is not started: ";
             const char* lpcName = maMonitors[liMonitorId].macName;
-            lStrStream << (lpcName ? lpcName : "<NULLSTRING>");
+            lStrStream << lpcName;
             lStrStream << "\n";
-            Assert::FireAssert(Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(KAC_ASSERTFILE, 0x180));
+            Assert::FireAssert(Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_GPU_PROFILER_FILE, 0x180));
             Assert::EndAssert();
         }
         if (mbProfilingRunning != true)
         {
             Assert::BeginAssert();
-            Assert::FireAssert("mbProfilingRunning == true", CGS_ASSERT_LOCATION(KAC_ASSERTFILE, 0x181));
+            Assert::FireAssert("mbProfilingRunning == true", CGS_ASSERT_LOCATION(CGS_ARTIST_GPU_PROFILER_FILE, 0x181));
             Assert::EndAssert();
         }
 
@@ -251,7 +252,7 @@ namespace CgsDev
         case E_PMF_50HZ: lfRefreshRate = 50.0f; break;
         default:
             Assert::BeginAssert();
-            Assert::FireAssert("invalid FPS, assuming 60hz", CGS_ASSERT_LOCATION(KAC_ASSERTFILE, 0x1C8));
+            Assert::FireAssert("invalid FPS, assuming 60hz", CGS_ASSERT_LOCATION(CGS_ARTIST_GPU_PROFILER_FILE, 0x1C8));
             Assert::EndAssert();
         case E_PMF_60HZ: lfRefreshRate = 59.94f; break;
         }
@@ -259,3 +260,5 @@ namespace CgsDev
         return lfCost * gfCyclesToPercent * lfRefreshRate;
     }
 }
+
+#undef CGS_ARTIST_GPU_PROFILER_FILE

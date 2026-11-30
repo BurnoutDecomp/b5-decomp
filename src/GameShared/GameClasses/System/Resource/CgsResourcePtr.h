@@ -547,12 +547,32 @@ namespace CgsResource
 
     // ARTIST used two source spellings for this header. A translation unit
     // selects a historical spelling when its original bodies establish it.
+#define CGS_RESOURCE_PTR_RELATIVE_ASSERT_FILE "..\\..\\..\\GameShared\\GameClasses\\System/Resource/CgsResourcePtr.h"
 #if defined(CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS)
-#define CGS_RESOURCE_PTR_ASSERT_FILE "..\\..\\..\\GameShared\\GameClasses\\System/Resource/CgsResourcePtr.h"
+#define CGS_RESOURCE_PTR_ASSERT_FILE CGS_RESOURCE_PTR_RELATIVE_ASSERT_FILE
 #elif defined(CGS_RESOURCE_PTR_MATCH_ABSOLUTE_ASSERTS)
 #define CGS_RESOURCE_PTR_ASSERT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\resource\\CgsResourcePtr.h"
 #else
 #define CGS_RESOURCE_PTR_ASSERT_FILE __FILE__
+#endif
+
+#if defined(CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS_FOR)
+    template <class Actual, class Expected>
+    struct ResourcePtrAssertTypeMatches
+    {
+        static const bool value = false;
+    };
+
+    template <class Type>
+    struct ResourcePtrAssertTypeMatches<Type, Type>
+    {
+        static const bool value = true;
+    };
+
+#define CGS_RESOURCE_PTR_ASSERT_FILE_FOR(Type) \
+    (CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS_FOR(Type) ? CGS_RESOURCE_PTR_RELATIVE_ASSERT_FILE : CGS_RESOURCE_PTR_ASSERT_FILE)
+#else
+#define CGS_RESOURCE_PTR_ASSERT_FILE_FOR(Type) CGS_RESOURCE_PTR_ASSERT_FILE
 #endif
 
     template <class Type>
@@ -560,55 +580,33 @@ namespace CgsResource
     ResourcePtr<Type>::operator->()
     {
 
-
-
-
         CGS_ASSERT_STREAM_AT(mResourceMemory.GetMemoryResource(),
             "Can not instance resource pointer - it has no main memory resource\n",
-            CGS_RESOURCE_PTR_ASSERT_FILE, 544);
+            CGS_RESOURCE_PTR_ASSERT_FILE_FOR(Type), 544);
         return static_cast<Type*>(mResourceMemory.GetMemoryResource());
     }
-
-
-
-
-
 
     template <class Type>
     inline const Type*
     ResourcePtr<Type>::operator->() const
     {
 
-
-
-
         CGS_ASSERT_STREAM_AT(mResourceMemory.GetMemoryResource(),
             "Can not instance resource pointer - it has no main memory resource\n",
-            CGS_RESOURCE_PTR_ASSERT_FILE, 563);
+            CGS_RESOURCE_PTR_ASSERT_FILE_FOR(Type), 563);
         return static_cast<const Type*>(mResourceMemory.GetMemoryResource());
     }
-
-
-
-
 
     template <class Type>
     inline Type*
     ResourcePtr<Type>::GetMemoryResource()
     {
 
-
-
-
         CGS_ASSERT_STREAM_AT(mResourceMemory.GetMemoryResource(),
             "Can not instance resource pointer - it has no main memory resource\n",
-            CGS_RESOURCE_PTR_ASSERT_FILE, 581);
+            CGS_RESOURCE_PTR_ASSERT_FILE_FOR(Type), 581);
         return static_cast<Type*>(mResourceMemory.GetMemoryResource());
     }
-
-
-
-
 
     template <class Type>
     inline const Type*
@@ -620,14 +618,16 @@ namespace CgsResource
 
         CGS_ASSERT_STREAM_AT(mResourceMemory.GetMemoryResource(),
             "Can not instance resource pointer - it has no main memory resource\n",
-            CGS_RESOURCE_PTR_ASSERT_FILE, 599);
+            CGS_RESOURCE_PTR_ASSERT_FILE_FOR(Type), 599);
         return static_cast<const Type*>(mResourceMemory.GetMemoryResource());
     }
 
 
 
 
+#undef CGS_RESOURCE_PTR_ASSERT_FILE_FOR
 #undef CGS_RESOURCE_PTR_ASSERT_FILE
+#undef CGS_RESOURCE_PTR_RELATIVE_ASSERT_FILE
 
     template <class Type>
     inline Type&

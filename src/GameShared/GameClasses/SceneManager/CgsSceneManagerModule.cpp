@@ -2748,7 +2748,7 @@ namespace CgsSceneManager
         lpSpatialPartitionOutputBuffer->LockForWrite();
         lpFineTestOutputBuffer->LockForWrite();
 
-        CgsCollision::CollisionGenerator* lpCollisionGenerator = 0;
+        CgsCollision::CollisionGenerator* lpCollisionGenerator;
         lpInputBufferStack->CreateIOBuffer(&lpCollisionGenerator, "Contact Generator");
         lpCollisionGenerator->Prepare();
 
@@ -3424,8 +3424,8 @@ namespace CgsSceneManager
             {
                 *CgsDev::Log::gpDebugPrint << "Triangle collision sphere test requested\n";
             }
-
-            CGS_FAIL("Triangle sphere tests not supported yet");
+            CGS_FAIL_STREAM_AT("Triangle sphere tests not supported yet\n",
+                               "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsSceneManagerBridgeFunctions.cpp", 2032);
         }
     }
 

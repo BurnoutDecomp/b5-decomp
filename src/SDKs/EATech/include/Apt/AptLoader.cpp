@@ -47,34 +47,42 @@ EA::Thread::Mutex MutexAptLoader;
 
 // ---------------------------------------------------------------------------
 // FileNameCompare @0x7E3E94 -- case-insensitive, slash-normalised ('\' == '/')
-// path equality. Returns 1 if equal, 0 otherwise. (De-tangled from the asm's
-// hand-optimised loop; semantics are identical: equal length + each char equal
-// after lower-casing A-Z and folding backslash to forward slash.)
+// path equality. ARTIST compares the signed lengths in 0x82AD9D28 and normalizes
+// ASCII lowercase and backslashes only when the previous comparison differs.
 // ---------------------------------------------------------------------------
-static inline char FileNameNormChar(char c)
+static bool FileNameCompare(const char* a, const char* b)
 {
-    if (c >= 'A' && c <= 'Z')
-        c = static_cast<char>(c + 32);   // to lower
-    if (c == '\\')
-        c = '/';                          // path separators are equivalent
-    return c;
-}
+    if (!a || !b)
+        return false;
 
-static int FileNameCompare(const char* a1, const char* a2)
-{
-    if (!a1 || !a2)
-        return 0;
-    const size_t len = strlen(a1);
-    if (strlen(a2) != len)
-        return 0;
-    for (size_t i = 0; i < len; ++i)
+    const int length = static_cast<int>(strlen(a));
+    if (length != static_cast<int>(strlen(b)))
+        return false;
+
+    for (int i = 0; i < length; ++i)
     {
-        if (a1[i] == a2[i])
+        if (a[i] == b[i])
             continue;
-        if (FileNameNormChar(a1[i]) != FileNameNormChar(a2[i]))
-            return 0;
+
+        char left = a[i];
+        char right = b[i];
+        if (left >= 'a' && left <= 'z')
+            left += 'A' - 'a';
+        else if (left == '\\')
+            left = '/';
+
+        if (left == right)
+            continue;
+
+        if (right >= 'a' && right <= 'z')
+            right += 'A' - 'a';
+        else if (right == '\\')
+            right = '/';
+
+        if (left != right)
+            return false;
     }
-    return 1;
+    return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -85,24 +93,23 @@ AptFilePtr AptLoader::findFile(const EAStringC& fileName)
     MutexAptLoader.Lock();
 
     AptLoaderNode* node = mpHead;
-    if (!node)
+    if (node)
     {
-        MutexAptLoader.Unlock();
-        return AptFilePtr();
-    }
-
-    while (!FileNameCompare(node->mpFile->mFileName.c_str(), fileName.c_str()))
-    {
-        node = node->mpNext;
-        if (!node)
+        const char* name = fileName.c_str();
+        do
         {
-            MutexAptLoader.Unlock();
-            return AptFilePtr();
+            if (FileNameCompare(node->mpFile->mFileName.c_str(), name) == true)
+            {
+                MutexAptLoader.Unlock();
+                return AptFilePtr(node->mpFile);
+            }
+            node = node->mpNext;
         }
+        while (node);
     }
 
     MutexAptLoader.Unlock();
-    return AptFilePtr(node->mpFile);
+    return AptFilePtr();
 }
 
 // ---------------------------------------------------------------------------

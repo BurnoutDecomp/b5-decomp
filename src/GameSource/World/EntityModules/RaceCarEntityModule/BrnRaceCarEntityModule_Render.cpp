@@ -1,6 +1,11 @@
 // Native race-car rendering: GenerateDispatchLists 0x822E79F8, RenderRaceCar 0x822CF6A0.
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/RaceCarEntityModule/BrnRaceCarEntityModule.cpp"
+namespace BrnPhysics { namespace Deformation { struct StreamedDeformationSpec; } }
+// ARTIST 0x82285DB8 uses this relative ResourcePtr header path.
+#define CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS_FOR(Type) \
+    ResourcePtrAssertTypeMatches<Type, BrnPhysics::Deformation::StreamedDeformationSpec>::value
 #include "GameSource/World/EntityModules/RaceCarEntityModule/BrnRaceCarEntityModule.h"
+#undef CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS_FOR
 #include "GameShared/GameClasses/RenderWare/Math/RwMathVectorTemplates.h"
 #include "GameSource/Replays/Serialisers/BrnReplayRaceCarSerialiserFrame.h"
 #include "GameSource/Graphics/BrnBlobbyShadowManager.h"

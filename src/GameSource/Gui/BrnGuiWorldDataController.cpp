@@ -1,6 +1,13 @@
+namespace BrnProgression { struct ProgressionData; }
+namespace BrnTrigger { struct TriggerData; }
+// ARTIST 0x82325790, 0x82369020 and 0x82211DA0 use this relative ResourcePtr header path.
+#define CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS_FOR(Type) \
+    (ResourcePtrAssertTypeMatches<Type, BrnProgression::ProgressionData>::value || \
+     ResourcePtrAssertTypeMatches<Type, BrnTrigger::TriggerData>::value)
 #include "GameSource/Gui/BrnGuiWorldDataController.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"    // ResourcePtr<T>::operator->
+#undef CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS_FOR
 #include "GameShared/GameClasses/Development/CgsStrStream.h"          // CgsDev::StrStream (not-found diagnostics)
 #include "SharedClasses/Graphics/BrnGlobalColourPalette.h"            // BrnWorld::GlobalColourPalette / PlayerCarColourPalette
 #include "SharedClasses/Progression/BrnProgressionRankData.h"
@@ -480,12 +487,12 @@ s32 WorldDataController::GetRequiredWinsInRank(s32 liRank) const
 }
 
 // X360 0x82428818. Accessor for the loaded progression resource. Asserts the controller has
-// reached the ready state, then returns the resource pointer (ResourcePtr operator-> const).
+// reached the ready state, then returns the resource pointer (ResourcePtr::GetMemoryResource() const).
 const BrnProgression::ProgressionData* WorldDataController::GetProgressionData() const
 {
     CGS_ASSERT_AT(meState >= E_WORLDDATACONTROLLERSTATE_WFPLAYERCARCOLOURS,
         "E_WORLDDATACONTROLLERSTATE_READY <= meState", CGS_ARTIST_FILE, 306 /* ARTIST 0x82428850 */);
-    return mpProgressionData.operator->();
+    return mpProgressionData.GetMemoryResource();
 }
 
 // X360 0x82501270. Linear scan of the loaded trigger data's landmark table for the landmark whose

@@ -155,12 +155,8 @@ namespace CgsResource
     void PoolModule::DoDeletePoolRequest(const CgsMemory::MemoryIO::DestroyBankResponse* lpResponse,
                                          PoolIO::OutputBuffer* /*lpOutput*/)
     {
-        if (lpResponse->GetResult() != CgsMemory::MemoryIO::E_RESULT_OK)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("Destroy Bank Failed", CGS_ASSERT_LOCATION(CGS_ARTIST_CGSPOOLMODULE_FILE, 1309));
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_STREAM_AT(lpResponse->GetResult() == CgsMemory::MemoryIO::E_RESULT_OK,
+                             "Destroy Bank Failed", CGS_ARTIST_CGSPOOLMODULE_FILE, 1309);
     }
 
     // ARTIST 0x828FD278. This is an echo-only response; it does not decrement the pool's refcount.
@@ -293,14 +289,13 @@ namespace CgsResource
         lRequest.Construct(&mReceiverQueue, lpRequest->miPoolId);
 
         const s32 liPoolIndex = GetPoolIndex(lpRequest->miPoolId);
-        CGS_ASSERT_AT(liPoolIndex >= 0, "Attempt to delete pool that doesn't exist!\n", CGS_ARTIST_CGSPOOLMODULE_FILE, 1226);
+        CGS_ASSERT_STREAM_AT(liPoolIndex >= 0, "Attempt to delete pool that doesn't exist!\n", CGS_ARTIST_CGSPOOLMODULE_FILE, 1226);
 
-        Pool& lrPool = maPools[liPoolIndex];
-        lrPool.ResetPool();
-        lRequest.SetBankId(lrPool.GetBankId());
+        maPools[liPoolIndex].ResetPool();
+        lRequest.SetBankId(maPools[liPoolIndex].GetBankId());
 
-        lpOutput->GetPoolResourceRequestQueue()->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lRequest), 13,
-                                                          static_cast<s32>(sizeof(lRequest)));
+        PoolIO::OutputBuffer::PoolResourceRequestQueue* lpQueue = lpOutput->GetPoolResourceRequestQueue();
+        lpQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lRequest), 13, sizeof(lRequest));
     }
 
     // ----------------------------------------------------------------------------------------------
