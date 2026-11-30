@@ -345,6 +345,8 @@ VecFloat FindBestSeparatingDirectionSphSph(Vector3& arBestSepDir,
     return VecFloat(magnitude);
 }
 
+static const u32 KU_CYLINDER_SAT_MAX_CANDIDATES = 16u;
+
 extern u32 FindBestSepDirWithCylinder_FindCandidates(
     Vector3* lapCandidates, const GPCylinder& arGPCylinder, const GPInstance& arGPOther);
 
@@ -357,7 +359,8 @@ VecFloat FindBestSepDirWithCylinder(Vector3& arBestSepDir,
                                const GPCylinder& arGPCylinder, const GPInstance& arGPOther)
 {
 
-    Vector3 laCandidates[17];
+    // ARTIST 0x82BB76F0..0x82BB76F8 reserves sixteen vectors before the saved GPRs.
+    Vector3 laCandidates[KU_CYLINDER_SAT_MAX_CANDIDATES];
 
     const u32 liCandidateResult =
         FindBestSepDirWithCylinder_FindCandidates(laCandidates, arGPCylinder, arGPOther);
@@ -1315,8 +1318,6 @@ namespace
             __vcmpgtfp(__vspltisw(0), Broadcast(dot))));
     }
 }
-
-static const u32 KU_CYLINDER_SAT_MAX_CANDIDATES = 16u;
 
 // ARTIST 0x82BB75B0
 VecFloat FindBestSepDirWithCylinder_Evaluate(

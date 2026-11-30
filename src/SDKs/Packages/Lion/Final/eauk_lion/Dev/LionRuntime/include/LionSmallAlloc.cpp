@@ -81,20 +81,19 @@ sLSAPage* PageCreate(u32 aPageSize)
         EA::TagValuePair(KU_TAG_NAME, static_cast<const void*>(KPC_SMALLALLOC_PAGE)) +
         EA::TagValuePair(KU_TAG_FILE, static_cast<const void*>(KPC_SMALLALLOC_FILE)) +
         EA::TagValuePair(KU_TAG_LINE, static_cast<s32>(417))));
-    if (!lpPage)
+    if (lpPage != 0)
     {
-        return lpPage;
-    }
+        lpPage->Init(aPageSize);
 
-    lpPage->Init(aPageSize);
-
-    // Append to the tail of the page list.
-    sLSAPage** lppSlot = &mpPages;
-    for (sLSAPage* lpCur = mpPages; lpCur; lpCur = lpCur->mpNext)
-    {
-        lppSlot = &lpCur->mpNext;
+        sLSAPage** lppSlot = &mpPages;
+        sLSAPage* lpCur = *lppSlot;
+        while (lpCur != 0)
+        {
+            lppSlot = &lpCur->mpNext;
+            lpCur = *lppSlot;
+        }
+        *lppSlot = lpPage;
     }
-    *lppSlot = lpPage;
 
     return lpPage;
 }
@@ -179,47 +178,32 @@ void sLSAMerge::BinsBuild()
     // Carve full 254-byte free blocks while more than KU_SPLIT_LIMIT bytes remain.
     while (mSize > KU_SPLIT_LIMIT)
     {
-        u8* lpBytes = reinterpret_cast<u8*>(lpBin);
-        if (lpBytes)
-        {
-            lpBytes[0]    = static_cast<u8>(KU_MAX_BLOCK);  // 254
-            lpBytes[0xFD] = static_cast<u8>(KU_MAX_BLOCK);  // trailing byte at +253
-            lpBytes[0]    = static_cast<u8>(lpBytes[0] & ~1u);
-            lpBin->mPrevOff = 0;
-
-            sLSABinItem* lpHead = mpPage->mpFreeBins[KU_MAX_BLOCK];
-            if (lpHead)
-            {
-                lpHead->mPrevOff = static_cast<u16>(lpBytes - mpPage->mpData);
-                lpBin->mNextOff  = static_cast<u16>(reinterpret_cast<u8*>(lpHead) - mpPage->mpData);
-            }
-            else
-            {
-                lpBin->mNextOff = 0;
-            }
-            mpPage->mpFreeBins[KU_MAX_BLOCK] = lpBin;
-        }
+        mpPage->BinItemLink(lpBin, KU_MAX_BLOCK);
 
         lpBin = reinterpret_cast<sLSABinItem*>(reinterpret_cast<u8*>(lpBin) + KU_MAX_BLOCK);
         mSize -= KU_MAX_BLOCK;
     }
 
-    // Remainder: one block, or two halves if still larger than a single bin.
-    u32 lSize = mSize;
-    if (lSize > KU_MAX_BLOCK)
+    // DecFIGS 0xD2AAC8 splits the remainder in this branch and links one bin
+    // in the other. ARTIST folds the last link at 0x8290AFCC.
+    const u32 luRemaining = mSize;
+    if (luRemaining > KU_MAX_BLOCK)
     {
-        u32 lFirst  = lSize >> 1;
-        u32 lSecond = lSize >> 1;
-        if (((lSize >> 1) & 1) != 0)
+        u32 luFirst = luRemaining >> 1;
+        u32 luSecond = luFirst;
+        if ((luFirst & 1) != 0)
         {
-            ++lFirst;
-            --lSecond;
+            ++luFirst;
+            --luSecond;
         }
-        mpPage->BinItemLink(lpBin, lFirst);
-        lSize = lSecond;
-        lpBin = reinterpret_cast<sLSABinItem*>(reinterpret_cast<u8*>(lpBin) + lFirst);
+        mpPage->BinItemLink(lpBin, luFirst);
+        lpBin = reinterpret_cast<sLSABinItem*>(reinterpret_cast<u8*>(lpBin) + luFirst);
+        mpPage->BinItemLink(lpBin, luSecond);
     }
-    mpPage->BinItemLink(lpBin, lSize);
+    else
+    {
+        mpPage->BinItemLink(lpBin, luRemaining);
+    }
 }
 
 }  // namespace LionSmallAlloc

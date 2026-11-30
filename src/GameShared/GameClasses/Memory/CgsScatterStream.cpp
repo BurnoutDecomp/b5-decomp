@@ -1,8 +1,10 @@
 #include "GameShared/GameClasses/Memory/CgsScatterStream.h"
-#include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameShared/GameClasses/Core/X360/CgsCoreX360.h"  // CgsCore::MemCpy
 #include "types.hpp"                                    // uintptr_t
 #define CGS_ARTIST_CGSSCATTERSTREAM_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\memory\\CgsScatterStream.cpp"
+#define CGS_ARTIST_CGSSCATTERSTREAM_X360_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\memory\\X360/CgsScatterStreamX360.cpp"
 // CgsMemory::ScatterStream / ScatterStreamBase - see the header. Faithful port; the
 // transfer is XMemCpy -> memcpy. Copies packed -> scattered.
 namespace CgsMemory
@@ -63,12 +65,15 @@ namespace CgsMemory
     // inactive stream reports "done".
     bool ScatterStream::Update()
     {
-        if ((mu32Flags & 1u) == 0)
-            return true;   // not active -> nothing to do, report complete
-
-        CGS_ASSERT(mpList != 0, "No distribution list");
-        CGS_ASSERT((reinterpret_cast<uintptr_t>(mpList) & 0x7Fu) == 0,
-                   "Distribution list not 128 byte aligned");
-        return UpdateStream();
+        if (IsActive())
+        {
+            CGS_ASSERT_STREAM_AT(mpList != 0, "No distribution list\n", CGS_ARTIST_CGSSCATTERSTREAM_X360_FILE, 73);
+            CGS_ASSERT_STREAM_AT((reinterpret_cast<uintptr_t>(mpList) & 0x7Fu) == 0,
+                                 "Distribution list not 128 byte aligned\n", CGS_ARTIST_CGSSCATTERSTREAM_X360_FILE, 74);
+            return UpdateStream();
+        }
+        return true;
     }
 }
+
+#undef CGS_ARTIST_CGSSCATTERSTREAM_X360_FILE

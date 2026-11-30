@@ -131,7 +131,7 @@ namespace rw
             // A search-path table entry: { path string, resolved device }.
             struct SearchPathEntry
             {
-                const char* mpcPath;  // +0x00
+                char* mpPath;  // +0x00
                 Device*     mpDevice;  // +0x04
             };
 
@@ -172,11 +172,11 @@ namespace rw
 
                 // @0x82BBF0B8 -- allocate the scratch buffer + search-path table, register
                 // the default device and the static device table, set the default search path.
-                int Init();
+                void Init();
 
                 // @0x82BBEEC8 -- (re)build the search-path table from a ';'-separated path
                 // string, resolving each entry to a Device via Device::GetInstance.
-                int SetSearchPath(const char* lpcSearchPath);
+                void SetSearchPath(const char* lpcSearchPath);
 
                 // @0x82BBD640 -- allocate luSize bytes through the global filesys allocator.
                 static void* Allocate(u32 luSize);

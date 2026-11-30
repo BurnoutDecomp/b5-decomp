@@ -60,21 +60,20 @@ namespace CgsResource
         *reinterpret_cast<u32*>(lBase + 0) = static_cast<u32>(lHeader);
         *reinterpret_cast<u32*>(lBase + 4) = luField4;
 
-        int       liCount = static_cast<int>(*reinterpret_cast<u32*>(lHeader + 0));
-        uintptr_t lParams = *reinterpret_cast<u32*>(lHeader + 8) + liDelta;
-        bool      lbEmpty = (*reinterpret_cast<u32*>(lHeader + 0) == 0);
+        const uintptr_t lParams = *reinterpret_cast<u32*>(lHeader + 8) + liDelta;
+        u32 luCount = *reinterpret_cast<u32*>(lHeader + 0);
         *reinterpret_cast<u32*>(lHeader + 8) = static_cast<u32>(lParams);
 
-        if (!lbEmpty)
+        if (luCount)
         {
             uintptr_t lEntry = lParams + 4;
             do
             {
-                --liCount;
+                --luCount;
                 *reinterpret_cast<u32*>(lEntry + 8) += liDelta;
                 *reinterpret_cast<u32*>(lEntry + 0) += liDelta;
                 lEntry += 28;
-            } while (liCount);
+            } while (luCount);
         }
     }
 }

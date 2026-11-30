@@ -8,7 +8,7 @@
 // rw::core::filesys::Manager -- the RenderWare core filesystem manager singleton.
 //
 // Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative. No
-// reference source and no DecFIGS DWARF hints exist for this TU.
+// reference source is available. DecFIGS manager.h corroborates declarations.
 //
 //   rw::core::filesys::Manager::Allocate                @0x82BBD640
 //   rw::core::filesys::Manager::Free                    @0x82BBD678
@@ -32,8 +32,7 @@
 #include "SDKs/EATech/rwcore/filesys/device.h"
 #include "SDKs/EATech/rwcore/filesys/xenonfiledriver.h"   // Manager / Device / Allocator / Options
 
-#include <cstring>   // memset, strchr
-#include "types.hpp"   // intptr_t
+#include <cstring>   // memset, strchr, strcpy, strlen
 #include <new>       // placement new (Manager construction over allocator storage)
 
 namespace rw
@@ -115,67 +114,47 @@ namespace rw
             //   * split on ';', trimming a trailing '/' or '\\' off each segment, and for
             //     each segment store { segment, Device::GetInstance(segment) } into the table,
             //   * finally trim a trailing '/' or '\\' off the last stored segment.
-            // Returns the last Device::GetInstance result (X360 r3).
+            // DecFIGS manager.h:201 and the callers declare a void result.
             // -----------------------------------------------------------------------------
-            int Manager::SetSearchPath(const char* lpcSearchPath)
+            void Manager::SetSearchPath(const char* lpcSearchPath)
             {
                 ::memset(mpScratchBuffer, 0, muScratchSize);
-                ::memset(mpSearchPathTable, 0, 8 * muMaxSearchPaths);
+                ::memset(mpSearchPathTable, 0, sizeof(SearchPathEntry) * muMaxSearchPaths);
 
-                // Copy the source path (NUL-terminated) into the scratch buffer.
-                char* lpDst = mpScratchBuffer;
-                const char* lpSrc = lpcSearchPath;
-                char lcCh;
-                do
-                {
-                    lcCh = *lpSrc++;
-                    *lpDst++ = lcCh;
-                }
-                while (lcCh);
+                ::strcpy(mpScratchBuffer, lpcSearchPath);
 
-                int liResult = 0;            // r3 (last GetInstance result)
-                char* lpSeg = mpScratchBuffer; // v8 -- start of the current segment
-                u32 luIndex = 0;             // v9 -- table entry index
-                char* lpEntryStart = lpSeg;   // v10 -- segment recorded into the table
+                char* lpSeg = mpScratchBuffer;
+                char* lpEntryStart = lpSeg;
+                u32 luIndex = 0;
 
                 if (lpSeg)
                 {
                     do
                     {
-                        char* lpSemi = ::strchr(lpSeg, ';');   // v12
+                        char* lpSemi = ::strchr(lpSeg, ';');
                         lpSeg = lpSemi;
                         if (lpSemi)
                         {
-                            char lcPrev = lpSemi[-1];           // v13
+                            const char lcPrev = lpSemi[-1];
                             *lpSemi = '\0';
                             if (lcPrev == '/' || lcPrev == '\\')
                                 lpSemi[-1] = '\0';
                             lpSeg = lpSemi + 1;
                         }
 
-                        mpSearchPathTable[luIndex].mpcPath = lpEntryStart;  // *(table + v11) = v10
-                        Device* lpDev = Device::GetInstance(lpEntryStart, 0);
-                        liResult = static_cast<int>(reinterpret_cast<intptr_t>(lpDev));
+                        mpSearchPathTable[luIndex].mpPath = lpEntryStart;
+                        mpSearchPathTable[luIndex].mpDevice = Device::GetInstance(lpEntryStart, 0);
                         lpEntryStart = lpSeg;
-                        mpSearchPathTable[luIndex].mpDevice = lpDev;          // *(v14 + 4) = result
                         ++luIndex;
                     }
                     while (lpSeg);
                 }
 
-                // Trim a trailing '/' or '\\' off the last stored segment.
-                const char* lpLast = mpSearchPathTable[luIndex - 1].mpcPath; // *(8*v9 + table - 8)
-                char* lpEnd = const_cast<char*>(lpLast);
-                while (*lpEnd)
-                    ++lpEnd;
-                if (lpEnd != lpLast)
-                {
-                    char lcEnd = lpEnd[-1];                                   // v18
-                    if (lcEnd == '/' || lcEnd == '\\')
-                        lpEnd[-1] = '\0';
-                }
-
-                return liResult;
+                // ARTIST 0x82BBEFB4..0x82BBEFF8 trims the last stored segment after resolving it.
+                char* lpLast = mpSearchPathTable[luIndex - 1].mpPath;
+                char* lpEnd = lpLast + ::strlen(lpLast);
+                if (lpEnd[-1] == '/' || lpEnd[-1] == '\\')
+                    lpEnd[-1] = '\0';
             }
 
             // -----------------------------------------------------------------------------
@@ -184,16 +163,16 @@ namespace rw
             // Allocate the scratch buffer (muScratchSize) and the search-path table
             // (8*muMaxSearchPaths), register the default device descriptor, register each
             // entry in the static device table, then point mpCurrentDir at the default search
-            // path string and apply it. Returns the SetSearchPath result.
+            // path string and apply it. DecFIGS manager.h:368 declares a void result.
             // -----------------------------------------------------------------------------
-            int Manager::Init()
+            void Manager::Init()
             {
                 mpScratchBuffer   = static_cast<char*>(Allocate(muScratchSize));      // a1[11]
                 mpSearchPathTable = static_cast<SearchPathEntry*>(Allocate(sizeof(SearchPathEntry) * muMaxSearchPaths)); // a1[15]
 
                 // a1[10] = RegisterDevice(off_8327F078, &dword_8327F098, 0). The X360 call
                 // target is gpFileSysManager (== this);8327F098 is the null driver.
-                mpDefaultDevice = RegisterDevice(&gNullFileDriver, 0);
+                mpDefaultDevice = GetInstance()->RegisterDevice(&gNullFileDriver, 0);
 
                 DeviceDriver* const* lpEntry = gaBuiltinDeviceDrivers;
                 DeviceDriver* const* lpEnd = gaBuiltinDeviceDrivers + 3;
@@ -204,7 +183,7 @@ namespace rw
                 } while (lpEntry < lpEnd);
 
                 mpCurrentDir = KAC_DEFAULT_SEARCH_PATH;     // a1[12] = &unk_821811B4
-                return SetSearchPath(KAC_DEFAULT_SEARCH_PATH);
+                SetSearchPath(KAC_DEFAULT_SEARCH_PATH);
             }
 
             // -----------------------------------------------------------------------------

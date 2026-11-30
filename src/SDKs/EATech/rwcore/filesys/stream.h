@@ -50,15 +50,8 @@ namespace rw
         namespace filesys
         {
             struct Stream;
+            struct Request;
             struct ChunkNode;
-
-            // The chunk-parse callback a queued request carries. It inspects the freshly
-            // buffered bytes and reports how many belong to the next chunk (via lpuConsumed),
-            // returning non-zero when it recognised one. Args mirror the X360 call verbatim:
-            //   (bufStart, bufLen, requestId, parseContext, handlerA, handlerB, &consumed)
-            typedef s32 (*ChunkParseCallback)(u8* lpBuf, u32 luLen, u32 luRequestId,
-                                              void* lpContext, u32 luHandlerA, u32 luHandlerB,
-                                              u32* lpuConsumed);
 
             // The public chunk descriptor GetChunk returns (the X360 hands back the node's
             // +0x04, i.e. &ChunkNode::mChunk) and ReleaseChunk takes back.
@@ -103,13 +96,13 @@ namespace rw
             };
 
             // A registered chunk-type handler. parsechunks walks the engine's handler list
-            // and offers the buffered bytes to each request's parse callback with the
-            // handler's two opaque words; a match latches the handler's region ordinal.
-            struct ChunkHandler
+            // and passes its filter callback and context to the request parser.
+            // ARTIST 0x82BBF208..0x82BBF20C and DecFIGS stream.h:164, 268.
+            struct FilterStruct
             {
-                ChunkHandler* mpNext;         // +0x00
-                u32           muField04;      // +0x04  parse-callback arg 5
-                u32           muField08;      // +0x08  parse-callback arg 6
+                FilterStruct* mpNext;         // +0x00
+                bool        (*mpfnFilter)(void*, void*); // +0x04
+                void*         mpFilterContext;          // +0x08
                 s32           miRegionIndex;  // +0x0C  1-based region ordinal on a match
             };
 
@@ -125,6 +118,120 @@ namespace rw
                 s32           miKey;           // +0x08  tap id (== Chunk::miKey)
                 s32           miUsage;         // +0x0C  buffered bytes left for this tap
                 ChunkNode*    mpCurrentChunk;  // +0x10  next chunk GetChunk hands out
+            };
+
+            // The shared streaming engine (DecFIGS stream.h:50).
+            struct Stream
+            {
+                // DecFIGS stream.h:61, 72, 113 and 217. ARTIST stores states as words.
+                enum State
+                {
+                    STATE_IDLE = 0,
+                    STATE_RUNNING = 1,
+                    STATE_STOPPED = 2
+                };
+
+                enum RequestState
+                {
+                    REQUESTSTATE_FREE = 0,
+                    REQUESTSTATE_PENDING = 1,
+                    REQUESTSTATE_EXECUTING = 2,
+                    REQUESTSTATE_COMPLETED = 3,
+                    REQUESTSTATE_CANCELLED = 4
+                };
+
+                enum ParseReturnValue
+                {
+                    PARSE_RETURN_MORE_DATA_NEEDED = 0,
+                    PARSE_RETURN_CHUNK = 1,
+                    PARSE_RETURN_CHUNK_END_REQ = 2
+                };
+
+                enum ParseStopReason
+                {
+                    CONTINUE = 0,
+                    NEED_MORE_DATA = 1,
+                    END_CHUNK_FOUND = 2
+                };
+
+                typedef ParseReturnValue (*ParseCallback)(void* lpBuffer, u32 luLength,
+                    s32 liRequestId, void* lpContext, bool (*lpfnFilter)(void*, void*),
+                    void* lpFilterContext, u32* lpuConsumed);
+
+                u32                muReserved00;         // X360 +0x00
+                u32                muFlags;              // X360 +0x04  (bit 0 = borrowed handle)
+                EA::Thread::Mutex  mLock;                // X360 +0x08
+                Request*           mpRequests;           // X360 +0x38  (fixed array; stride 0x140)
+                s32                miRequestCount;       // X360 +0x3C  (DWARF stream.h:245 int requests)
+                detail::ListSingle<FilterStruct> mFilters; // X360 +0x40
+                detail::ListSingle<TapStruct> mTaps;        // X360 +0x4C
+                detail::ListSingle<ChunkNode> mChunks;     // X360 +0x58
+                u8*                mpBufferBase;         // X360 +0x64
+                u8*                mpWritePtr;           // X360 +0x68
+                u8*                mpBufferTop;          // X360 +0x6C
+                volatile State     miState;              // X360 +0x70  (idle, running, stopped)
+                s32                miNormalPriority;     // X360 +0x74
+                s32                miUrgentPriority;     // X360 +0x78
+                s32                miThreshold;          // X360 +0x7C  (low-water mark)
+                bool               mbNeedMore;           // X360 +0x80
+                s32                miBufferUsage;        // X360 +0x84
+                u8*                mpFillPtr;            // X360 +0x88
+                u8*                mpParsePtr;           // X360 +0x8C
+                u8*                mpDataEndPtr;         // X360 +0x90
+                Request*           mpReqHead;            // X360 +0x94
+                Request*           mpReqCurrent;         // X360 +0x98
+                Request*           mpReqTail;            // X360 +0x9C
+                Request*           mpFreeRequest;        // X360 +0xA0
+                ParseCallback      mpfnDefaultParse;     // X360 +0xA4
+                void*              mpDefaultParseContext;// X360 +0xA8
+                char               macOpenPath[256];     // X360 +0xAC .. +0x1AB
+                Handle*            mpHandle;             // X360 +0x1AC
+                s64                mi64ReadPos;          // X360 +0x1B0
+                AsyncOp            mAsyncOp;             // X360 +0x1B8 (0x48 bytes)
+                s64                mi64ChunkBytes;       // X360 +0x200
+                s32                miReadGranularity;    // X360 +0x208
+                u64                mu64FileSize;         // X360 +0x210
+
+                // ---- public API (this == a tap handle) ------------------------------------
+                s32    QueueFile(const char* lpcPath, s64 li64Size,
+                                 ParseCallback lpfnParse, void* lpParseContext);
+                Chunk* GetChunk();
+                void   ReleaseChunk(Chunk* lpChunk);
+                void   CancelRequest(s32 liRequestId);
+                s32    Gettable() const;
+                s32    Gettable(s32 liRequestId) const;
+                RequestState GetRequestState(s32 liRequestId) const;
+                State  GetState() const;
+                bool   IsEndOfStream() const;
+                u64    GetFileSize() const;
+                void   Kill();
+
+                // stream.h:224 -- the engine behind a tap handle (inlined at every ARTIST use,
+                // e.g. QueueFile 0x82BC04AC `lwz r30,4(r3)`).
+                Stream* GetStreamHeaderFromHandle(const Stream* lpHandle) const
+                {
+                    return reinterpret_cast<const TapStruct*>(lpHandle)->mpStream;
+                }
+
+                // ---- private engine helpers (stream.h:225-237, this == the engine) ----------
+                void         decbufferusage(s32 liBytes);
+                Request*     getfreerequest();
+                Request*     locaterequest(s32 liRequestId);
+                void         queuerequest(Request* lpReq);
+                void         freerequest(Request* lpReq);
+                ParseStopReason parsechunks();
+                void         readcallback();
+                void         startnextrequest(s32 liPriority);
+                void         restartstream(s32 liPriority);
+
+                // ---- async-op completion callbacks (the op's context is the engine) --------
+                static void  opencallback(AsyncOp* lpOp);
+                static void  closecallback(AsyncOp* lpOp);
+                static void  filereadcallback(AsyncOp* lpOp);
+
+            private:
+                s32 QueueFile(const char* lpcPath, Handle* lpPreOpenHandle, s64 li64Size,
+                              ParseCallback lpfnParse, void* lpParseContext);
             };
 
             // A queued file request. Requests live in a fixed array (Stream::mpRequests,
@@ -145,7 +252,7 @@ namespace rw
             struct Request
             {
                 s32                miId;             // +0x00  (int: ARTIST cmpw, Gettable 0x82BBD96C)
-                s32                miState;          // +0x04
+                Stream::RequestState miState;          // +0x04
                 Request*           mpPrev;           // +0x08
                 Request*           mpNext;           // +0x0C
                 s32                miRequestType;        // +0x10
@@ -156,94 +263,26 @@ namespace rw
                 s64                mi64Size;         // +0x120
                 u8*                mpBufferPos;      // +0x128
                 u8                 mbAtEnd;          // +0x12C
-                ChunkParseCallback mpfnParse;        // +0x130
+                Stream::ParseCallback mpfnParse;        // +0x130
                 void*              mpParseContext;   // +0x134
                 u32                muBufferedBytes;  // +0x138
-            };
-
-            // The shared streaming engine (DecFIGS stream.h:50).
-            struct Stream
-            {
-                u32                muReserved00;         // X360 +0x00
-                u32                muFlags;              // X360 +0x04  (bit 0 = borrowed handle)
-                EA::Thread::Mutex  mLock;                // X360 +0x08
-                Request*           mpRequests;           // X360 +0x38  (fixed array; stride 0x140)
-                s32                miRequestCount;       // X360 +0x3C  (DWARF stream.h:245 int requests)
-                detail::ListSingle<ChunkHandler> mFilters; // X360 +0x40
-                detail::ListSingle<TapStruct> mTaps;        // X360 +0x4C
-                detail::ListSingle<ChunkNode> mChunks;     // X360 +0x58
-                u8*                mpBufferBase;         // X360 +0x64
-                u8*                mpWritePtr;           // X360 +0x68
-                u8*                mpBufferTop;          // X360 +0x6C
-                volatile s32       miState;              // X360 +0x70  (0 idle,1 running,2 waiting,3/4)
-                s32                miNormalPriority;     // X360 +0x74
-                s32                miUrgentPriority;     // X360 +0x78
-                s32                miThreshold;          // X360 +0x7C  (low-water mark)
-                bool               mbNeedMore;           // X360 +0x80
-                s32                miBufferUsage;        // X360 +0x84
-                u8*                mpFillPtr;            // X360 +0x88
-                u8*                mpParsePtr;           // X360 +0x8C
-                u8*                mpDataEndPtr;         // X360 +0x90
-                Request*           mpReqHead;            // X360 +0x94
-                Request*           mpReqCurrent;         // X360 +0x98
-                Request*           mpReqTail;            // X360 +0x9C
-                Request*           mpFreeRequest;        // X360 +0xA0
-                ChunkParseCallback mpfnDefaultParse;     // X360 +0xA4
-                void*              mpDefaultParseContext;// X360 +0xA8
-                char               macOpenPath[256];     // X360 +0xAC .. +0x1AB
-                Handle*            mpHandle;             // X360 +0x1AC
-                s64                mi64ReadPos;          // X360 +0x1B0
-                AsyncOp            mAsyncOp;             // X360 +0x1B8 (0x48 bytes)
-                s64                mi64ChunkBytes;       // X360 +0x200
-                s32                miReadGranularity;    // X360 +0x208
-                u64                mu64FileSize;         // X360 +0x210
-
-                // ---- public API (this == a tap handle) ------------------------------------
-                s32    QueueFile(const char* lpcPath, Handle* lpPreOpenHandle, s64 li64Size,
-                                 ChunkParseCallback lpfnParse, void* lpParseContext);
-                Chunk* GetChunk();
-                void   ReleaseChunk(Chunk* lpChunk);
-                void   CancelRequest(s32 liRequestId);
-                s32    Gettable() const;
-                s32    Gettable(s32 liRequestId) const;
-                s32    GetRequestState(s32 liRequestId) const;
-                s32    GetState() const;
-                bool   IsEndOfStream() const;
-                u64    GetFileSize() const;
-                void   Kill();
-
-                // stream.h:224 -- the engine behind a tap handle (inlined at every ARTIST use,
-                // e.g. QueueFile 0x82BC04AC `lwz r30,4(r3)`).
-                Stream* GetStreamHeaderFromHandle(const Stream* lpHandle) const
-                {
-                    return reinterpret_cast<const TapStruct*>(lpHandle)->mpStream;
-                }
-
-                // ---- private engine helpers (stream.h:225-237, this == the engine) ----------
-                void         decbufferusage(s32 liBytes);
-                Request*     getfreerequest();
-                Request*     locaterequest(s32 liRequestId);
-                void         queuerequest(Request* lpReq);
-                void         freerequest(Request* lpReq);
-                s32          parsechunks();
-                void         readcallback();
-                void         startnextrequest(s32 liPriority);
-                void         restartstream(s32 liPriority);
-
-                // ---- async-op completion callbacks (the op's context is the engine) --------
-                static void  opencallback(AsyncOp* lpOp);
-                static void  closecallback(AsyncOp* lpOp);
-                static void  filereadcallback(AsyncOp* lpOp);
             };
 
             CGS_STATIC_ASSERT(offsetof(Stream, mpRequests) == 0x38, "ARTIST request table");
             CGS_STATIC_ASSERT(offsetof(Stream, mFilters) == 0x40, "ARTIST chunk filter list");
             CGS_STATIC_ASSERT(offsetof(Stream, mTaps) == 0x4C, "ARTIST buffer tap list");
             CGS_STATIC_ASSERT(offsetof(Stream, mChunks) == 0x58, "ARTIST chunk list");
+            CGS_STATIC_ASSERT(sizeof(Stream::State) == 4, "ARTIST engine state word");
+            CGS_STATIC_ASSERT(sizeof(Stream::RequestState) == 4, "ARTIST request state width");
             CGS_STATIC_ASSERT(offsetof(Stream, miState) == 0x70, "ARTIST stream state");
             CGS_STATIC_ASSERT(offsetof(Stream, mAsyncOp) == 0x1B8, "ARTIST embedded operation");
             CGS_STATIC_ASSERT(offsetof(Stream, mu64FileSize) == 0x210, "ARTIST stream file size");
             CGS_STATIC_ASSERT(sizeof(Request) == 0x140, "ARTIST stream request stride");
+            CGS_STATIC_ASSERT(offsetof(Request, miState) == 4, "ARTIST request state word");
+            CGS_STATIC_ASSERT(offsetof(Request, mpfnParse) == 0x130, "ARTIST request parser");
+            CGS_STATIC_ASSERT(sizeof(FilterStruct) == 0x10, "ARTIST stream filter stride");
+            CGS_STATIC_ASSERT(offsetof(FilterStruct, mpfnFilter) == 4, "ARTIST stream filter callback");
+            CGS_STATIC_ASSERT(offsetof(FilterStruct, mpFilterContext) == 8, "ARTIST stream filter context");
 
         }
     }

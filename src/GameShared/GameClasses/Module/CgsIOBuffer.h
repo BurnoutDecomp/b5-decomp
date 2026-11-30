@@ -46,7 +46,10 @@ namespace CgsModule
     protected:
         bool IsBufferLockedForReading() const { return mxStatusFlags.IsBitSet(eStatusLockedForRead); }
         bool IsBufferLockedForWriting() const { return mxStatusFlags.IsBitSet(eStatusLockedForWrite); }
-        bool IsBufferLocked() const           { return mxStatusFlags.IsBitSet(eStatusLockedForRead | eStatusLockedForWrite); }
+        bool IsBufferLocked() const
+        {
+            return IsBufferLockedForReading() || IsBufferLockedForWriting();
+        }
 
     private:
         // LockForRead/UnlockForRead are const but toggle the read-lock bit -> mutable.

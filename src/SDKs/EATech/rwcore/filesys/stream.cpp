@@ -75,7 +75,7 @@ namespace rw
                     mpReqCurrent = lpNext;
                 }
 
-                lpReq->miState = 0;
+                lpReq->miState = REQUESTSTATE_FREE;
                 lpReq->mpNext = mpFreeRequest;
                 mpFreeRequest = lpReq;
             }
@@ -85,7 +85,7 @@ namespace rw
             // -----------------------------------------------------------------------------
             void Stream::queuerequest(Request* lpReq)
             {
-                lpReq->miState = 1;
+                lpReq->miState = REQUESTSTATE_PENDING;
                 lpReq->mpNext  = 0;
 
                 mLock.Lock();
@@ -126,7 +126,7 @@ namespace rw
                 if (liOldUsage >= liThreshold && (liOldUsage - liBytes) < liThreshold)
                 {
                     mbNeedMore = true;
-                    if (miState == 1)
+                    if (miState == STATE_RUNNING)
                     {
                         AsyncOp* lpOp = &mAsyncOp;
                         const s32 liPriority = miUrgentPriority;
@@ -154,60 +154,60 @@ namespace rw
                 return Manager::Allocate(luSize);
             }
 
-            s32 Stream::parsechunks()
+            Stream::ParseStopReason Stream::parsechunks()
             {
                 // Stop reason (DecFIGS Stream::ParseStopReason): 0 continue, 1 need more data,
                 // 2 end chunk found. Parse result (ParseReturnValue): 0 more data needed,
                 // 1 chunk, 2 chunk ending the request.
                 s32 liTap = 1;
-                s32 liParse = 0;
-                s32 liStop = 0;
+                ParseReturnValue leParse = PARSE_RETURN_MORE_DATA_NEEDED;
+                ParseStopReason leStop = CONTINUE;
                 if (mpParsePtr >= mpDataEndPtr)
-                    liStop = 1;
+                    leStop = NEED_MORE_DATA;
                 Request* lpReq = mpReqCurrent;
 
-                while (liStop == 0 && lpReq->miState != 4)
+                while (leStop == CONTINUE && lpReq->miState != REQUESTSTATE_CANCELLED)
                 {
-                    ChunkHandler* lpH = mFilters.mpHead;
+                    FilterStruct* lpFilter = mFilters.mpHead;
                     u32 luConsumed = 0;
-                    for (; lpH; lpH = lpH->mpNext)
+                    for (; lpFilter; lpFilter = lpFilter->mpNext)
                     {
-                        liParse = lpReq->mpfnParse(
+                        leParse = lpReq->mpfnParse(
                             mpParsePtr,
                             static_cast<u32>(mpDataEndPtr - mpParsePtr),
-                            static_cast<u32>(lpReq->miId),
+                            lpReq->miId,
                             lpReq->mpParseContext,
-                            lpH->muField04,
-                            lpH->muField08,
+                            lpFilter->mpfnFilter,
+                            lpFilter->mpFilterContext,
                             &luConsumed);
-                        if (liParse)
+                        if (leParse != PARSE_RETURN_MORE_DATA_NEEDED)
                         {
-                            liTap = lpH->miRegionIndex;
+                            liTap = lpFilter->miRegionIndex;
                             break;
                         }
                     }
 
-                    if (!liParse)
+                    if (leParse == PARSE_RETURN_MORE_DATA_NEEDED)
                     {
                         // No handler matched: flush the remaining bytes as one final chunk
                         // only when the stream has reached its end.
                         if (!mpReqCurrent->mbAtEnd)
                         {
-                            liStop = 1;
+                            leStop = NEED_MORE_DATA;
                             break;
                         }
                         liTap = 1;
-                        liParse = 2;
+                        leParse = PARSE_RETURN_CHUNK_END_REQ;
                         luConsumed = static_cast<u32>(mpDataEndPtr - mpParsePtr);
                         if (!luConsumed)
-                            return 2;
+                            return END_CHUNK_FOUND;
                     }
 
                     mLock.Lock();
-                    if (lpReq->miState == 4)
+                    if (lpReq->miState == REQUESTSTATE_CANCELLED)
                     {
                         mLock.Unlock();
-                        liStop = 1;
+                        leStop = NEED_MORE_DATA;
                         break;
                     }
 
@@ -234,10 +234,10 @@ namespace rw
                     lpNode->mChunk.miState = 0;
                     mLock.Unlock();
 
-                    if (liParse == 2)
-                        liStop = 2;
+                    if (leParse == PARSE_RETURN_CHUNK_END_REQ)
+                        leStop = END_CHUNK_FOUND;
                 }
-                return liStop;
+                return leStop;
             }
 
             // -----------------------------------------------------------------------------
@@ -268,21 +268,21 @@ namespace rw
                 mi64ReadPos = (mi64ReadPos - li64AlignAdjust) + li64Transferred;
                 mpParsePtr += static_cast<s32>(li64AlignAdjust);
 
-                s32 liResult = parsechunks();
+                ParseStopReason leResult = parsechunks();
 
-                const s32 liState = lpReq->miState;
-                if (liState != 4)
+                const RequestState leState = lpReq->miState;
+                if (leState != REQUESTSTATE_CANCELLED)
                 {
-                    if (liResult != 2 && !lpReq->mbAtEnd)
+                    if (leResult != END_CHUNK_FOUND && !lpReq->mbAtEnd)
                     {
-                        if (liResult == 1)
+                        if (leResult == NEED_MORE_DATA)
                             restartstream(miUrgentPriority - 1);
                         return;
                     }
 
                     mLock.Lock();
-                    if (lpReq->miState != 4)
-                        lpReq->miState = 3;
+                    if (lpReq->miState != REQUESTSTATE_CANCELLED)
+                        lpReq->miState = REQUESTSTATE_COMPLETED;
                     mLock.Unlock();
                 }
                 startnextrequest(miUrgentPriority);
@@ -299,14 +299,14 @@ namespace rw
 
                 Request* lpReq = mpReqCurrent;
                 bool lbIdle = false;
-                if (!lpReq || (lpReq->miState != 1 && !lpReq->mpNext))
+                if (!lpReq || (lpReq->miState != REQUESTSTATE_PENDING && !lpReq->mpNext))
                 {
                     lbIdle = true;
-                    miState = 0;
+                    miState = STATE_IDLE;
                 }
                 else
                 {
-                    if (lpReq->miState != 1)
+                    if (lpReq->miState != REQUESTSTATE_PENDING)
                         mpReqCurrent = lpReq->mpNext;
                     lpReq = mpReqCurrent;
                     const uintptr_t luAligned =
@@ -314,7 +314,7 @@ namespace rw
                         & ~static_cast<uintptr_t>(15);
                     mpParsePtr = reinterpret_cast<u8*>(luAligned);
                     lpReq->mpBufferPos = mpParsePtr;
-                    lpReq->miState = 2;
+                    lpReq->miState = REQUESTSTATE_EXECUTING;
                     lpReq->mbAtEnd = false;
                 }
                 mLock.Unlock();
@@ -417,7 +417,7 @@ namespace rw
                 while (lpFirstReq->mpNext)
                 {
                     Request* lpNextReq = lpFirstReq->mpNext;
-                    if (lpNextReq->miState == 1)
+                    if (lpNextReq->miState == REQUESTSTATE_PENDING)
                         break;
                     if (inbetween(mpFillPtr, mpDataEndPtr, lpNextReq->mpBufferPos - 1))
                         break;
@@ -459,7 +459,7 @@ namespace rw
 
                 if (liSpace < miReadGranularity)
                 {
-                    miState = 2;
+                    miState = STATE_STOPPED;
                     return;
                 }
 
@@ -505,8 +505,8 @@ namespace rw
                 {
                     lpState->mLock.Lock();
                     lpState->macOpenPath[0] = 0;
-                    if (lpState->miState == 1)
-                        lpState->miState = 0;
+                    if (lpState->miState == STATE_RUNNING)
+                        lpState->miState = STATE_IDLE;
                     lpState->freerequest(lpState->mpReqCurrent);
                     lpState->mLock.Unlock();
 
@@ -571,7 +571,7 @@ namespace rw
             // request pool is exhausted).
             // -----------------------------------------------------------------------------
             s32 Stream::QueueFile(const char* lpcPath, Handle* lpPreOpenHandle, s64 li64Size,
-                                  ChunkParseCallback lpfnParse, void* lpParseContext)
+                                  ParseCallback lpfnParse, void* lpParseContext)
             {
                 Stream* lpState = GetStreamHeaderFromHandle(this);
 
@@ -595,12 +595,12 @@ namespace rw
                 lpState->queuerequest(lpReq);
 
                 lpState->mLock.Lock();
-                s32 liEngineState = lpState->miState;
-                if (!liEngineState)
-                    lpState->miState = 1;
+                State leEngineState = lpState->miState;
+                if (!leEngineState)
+                    lpState->miState = STATE_RUNNING;
                 lpState->mLock.Unlock();
 
-                if (!liEngineState)
+                if (!leEngineState)
                 {
                     // Two calls, not one call with a ternary argument: ARTIST sets r3 to the engine before
                     // the greedy-state test and both arms share one tail call (cross-jumped), e.g.
@@ -612,6 +612,15 @@ namespace rw
                 }
 
                 return lpReq->miId;
+            }
+
+            // -----------------------------------------------------------------------------
+            // Stream::QueueFile (path overload), ARTIST 0x82BC09B0 and DecFIGS stream.h:181.
+            // Supplies the optional Handle argument to the private queue entry.
+            s32 Stream::QueueFile(const char* lpcPath, s64 li64Size, ParseCallback lpfnParse,
+                                  void* lpParseContext)
+            {
+                return QueueFile(lpcPath, 0, li64Size, lpfnParse, lpParseContext);
             }
 
             // -----------------------------------------------------------------------------
@@ -667,7 +676,7 @@ namespace rw
                 if (liSlot < miRequestCount)
                 {
                     Request* lpReq = &mpRequests[liSlot];
-                    if (liRequestId == lpReq->miId && lpReq->miState != 0)
+                    if (liRequestId == lpReq->miId && lpReq->miState != REQUESTSTATE_FREE)
                         return lpReq;
                 }
                 return 0;
@@ -691,7 +700,7 @@ namespace rw
                 if (liSlot < lpState->miRequestCount)
                 {
                     Request* lpReq = &lpState->mpRequests[liSlot];
-                    if (liRequestId == lpReq->miId && lpReq->miState != 0)
+                    if (liRequestId == lpReq->miId && lpReq->miState != REQUESTSTATE_FREE)
                         return static_cast<s32>(lpReq->muBufferedBytes);
                 }
                 return 0;
@@ -711,12 +720,12 @@ namespace rw
                 lpChunk->miState = 2;
                 lpState->decbufferusage(liSize);
 
-                s32 liEngineState = lpState->miState;
-                if (liEngineState == 2)
-                    lpState->miState = 1;
+                State leEngineState = lpState->miState;
+                if (leEngineState == STATE_STOPPED)
+                    lpState->miState = STATE_RUNNING;
                 lpState->mLock.Unlock();
 
-                if (liEngineState == 2)
+                if (leEngineState == STATE_STOPPED)
                 {
                     // Two calls, not one call with a ternary argument: ARTIST sets r3 to the engine before
                     // the greedy-state test and both arms share one tail call (cross-jumped), e.g.
@@ -743,52 +752,52 @@ namespace rw
                     Request* lpReq = &lpState->mpRequests[liRequestId & 0xFF];
                     if (liRequestId == lpReq->miId)
                     {
-                        s32 liState = lpReq->miState;
-                        if (liState != 0 && liState != 4)
+                        RequestState leState = lpReq->miState;
+                        if (leState != REQUESTSTATE_FREE && leState != REQUESTSTATE_CANCELLED)
                         {
-                    if (liState == 1)
-                    {
-                        lpState->freerequest(lpReq);
-                    }
-                    else
-                    {
-                        bool lbTouched = false;
-                        lpReq->miState = 4;
-                        for (ChunkNode* lpNode = lpState->mChunks.mpHead; lpNode; lpNode = lpNode->mpNext)
-                        {
-                            if (lpNode->mChunk.miRequestId == lpReq->miId && !lpNode->mChunk.miState)
+                            if (leState == REQUESTSTATE_PENDING)
                             {
-                                s32 liTap = lpNode->mChunk.miKey;
-                                lbTouched = true;
-                                TapStruct* lpTap = lpState->mTaps.mpHead;
-                                for (; --liTap; lpTap = lpTap->mpNext)
-                                    ;
-                                lpTap->miUsage -= static_cast<s32>(lpNode->mChunk.muSize);
-                                lpState->decbufferusage(static_cast<s32>(lpNode->mChunk.muSize));
-                                lpNode->mChunk.miState = 2;
+                                lpState->freerequest(lpReq);
                             }
-                        }
-                        if (lbTouched)
-                        {
-                            for (TapStruct* lpTap = lpState->mTaps.mpHead; lpTap; lpTap = lpTap->mpNext)
+                            else
                             {
-                                if (lpTap->miUsage > 0)
+                                bool lbTouched = false;
+                                lpReq->miState = REQUESTSTATE_CANCELLED;
+                                for (ChunkNode* lpNode = lpState->mChunks.mpHead; lpNode; lpNode = lpNode->mpNext)
                                 {
-                                    if (lpTap->mpCurrentChunk->mChunk.miState)
+                                    if (lpNode->mChunk.miRequestId == lpReq->miId && !lpNode->mChunk.miState)
                                     {
-                                        ChunkNode* lpMatch = lpState->mChunks.mpHead;
-                                        while (lpMatch->mChunk.miKey != lpTap->miKey || lpMatch->mChunk.miState)
-                                            lpMatch = lpMatch->mpNext;
-                                        lpTap->mpCurrentChunk = lpMatch;
+                                        s32 liTap = lpNode->mChunk.miKey;
+                                        lbTouched = true;
+                                        TapStruct* lpTap = lpState->mTaps.mpHead;
+                                        for (; --liTap; lpTap = lpTap->mpNext)
+                                            ;
+                                        lpTap->miUsage -= static_cast<s32>(lpNode->mChunk.muSize);
+                                        lpState->decbufferusage(static_cast<s32>(lpNode->mChunk.muSize));
+                                        lpNode->mChunk.miState = 2;
                                     }
                                 }
-                                else
+                                if (lbTouched)
                                 {
-                                    lpTap->mpCurrentChunk = 0;
+                                    for (TapStruct* lpTap = lpState->mTaps.mpHead; lpTap; lpTap = lpTap->mpNext)
+                                    {
+                                        if (lpTap->miUsage > 0)
+                                        {
+                                            if (lpTap->mpCurrentChunk->mChunk.miState)
+                                            {
+                                                ChunkNode* lpMatch = lpState->mChunks.mpHead;
+                                                while (lpMatch->mChunk.miKey != lpTap->miKey || lpMatch->mChunk.miState)
+                                                    lpMatch = lpMatch->mpNext;
+                                                lpTap->mpCurrentChunk = lpMatch;
+                                            }
+                                        }
+                                        else
+                                        {
+                                            lpTap->mpCurrentChunk = 0;
+                                        }
+                                    }
                                 }
                             }
-                        }
-                    }
                         }
                     }
                 }
@@ -800,23 +809,23 @@ namespace rw
             // Stream::GetRequestState @0x82BBD9D0 -- return the state of request luRequestId,
             // or 0 if the id is out of range / stale / free.
             // -----------------------------------------------------------------------------
-            s32 Stream::GetRequestState(s32 liRequestId) const
+            Stream::RequestState Stream::GetRequestState(s32 liRequestId) const
             {
                 Stream* lpState = GetStreamHeaderFromHandle(this);
                 const s32 liSlot = liRequestId & 0xFF;
                 if (liSlot < lpState->miRequestCount)
                 {
                     Request* lpReq = &lpState->mpRequests[liSlot];
-                    if (liRequestId == lpReq->miId && lpReq->miState != 0)
+                    if (liRequestId == lpReq->miId && lpReq->miState != REQUESTSTATE_FREE)
                         return lpReq->miState;
                 }
-                return 0;
+                return REQUESTSTATE_FREE;
             }
 
             // -----------------------------------------------------------------------------
             // Stream::GetState @0x82BBD990 -- the engine's streaming state word.
             // -----------------------------------------------------------------------------
-            s32 Stream::GetState() const
+            Stream::State Stream::GetState() const
             {
                 return GetStreamHeaderFromHandle(this)->miState;
             }
@@ -854,8 +863,8 @@ namespace rw
                 {
                     while (true)
                     {
-                        s32 liState = lpReq->miState;
-                        if (liState != 1 && liState != 2)
+                        RequestState leState = lpReq->miState;
+                        if (leState != REQUESTSTATE_PENDING && leState != REQUESTSTATE_EXECUTING)
                             break;
                         CancelRequest(lpReq->miId);
                         lpReq = lpState->mpReqTail;
@@ -863,7 +872,7 @@ namespace rw
 
                     while (lpState->mpReqHead != lpState->mpReqCurrent)
                         lpState->freerequest(lpState->mpReqHead);
-                    lpState->mpReqCurrent->miState = 4;
+                    lpState->mpReqCurrent->miState = REQUESTSTATE_CANCELLED;
 
                     for (TapStruct* lpRegion = lpState->mTaps.mpHead; lpRegion; lpRegion = lpRegion->mpNext)
                         lpRegion->miUsage = 0;
@@ -873,8 +882,8 @@ namespace rw
                     lpState->mLock.Lock();
                     for (ChunkNode* lpNode = lpState->mChunks.mpHead; lpNode; lpNode = lpNode->mpNext)
                         lpNode->mChunk.miState = 2;
-                    if (lpState->miState == 2)
-                        lpState->miState = 0;
+                    if (lpState->miState == STATE_STOPPED)
+                        lpState->miState = STATE_IDLE;
                     lpState->mLock.Unlock();
                 }
             }

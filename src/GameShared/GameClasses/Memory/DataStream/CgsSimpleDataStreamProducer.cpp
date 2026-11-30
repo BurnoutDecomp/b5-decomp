@@ -7,7 +7,10 @@
 
 #include "GameShared/GameClasses/Memory/DataStream/CgsSimpleDataStreamProducer.h"
 
-#include "GameShared/GameClasses/Core/CgsAssert.h"  // CGS_ASSERT
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
+
+#define CGS_ARTIST_CGSSIMPLEDATASTREAMPRODUCER_FILE "..\\..\\..\\GameShared\\GameClasses\\Memory/DataStream/CgsSimpleDataStreamProducer.h"
 
 namespace CgsMemory
 {
@@ -49,8 +52,9 @@ namespace CgsMemory
             s32 liMaxResults, s32 liResultSize,
             u32* lpuOutCommandBufferSize, u32* lpuOutResultBufferSize)
     {
-        CGS_ASSERT(liCommandSize % 16 == 0 && liCommandSize > 0,
-                   "Invalid command size: \n");
+        CGS_ASSERT_STREAM_AT(liCommandSize % 16 == 0 && liCommandSize > 0,
+                             "Invalid command size: " << liCommandSize << "\n",
+                             CGS_ARTIST_CGSSIMPLEDATASTREAMPRODUCER_FILE, 182);
 
         const u32 luAlignedResultSize =
             (static_cast<u32>(liResultSize) + 0x7Fu) & ~0x7Fu;
@@ -207,20 +211,19 @@ namespace CgsMemory
     // miAlignedResultSize(0x30)*miResultIndex + mpResultBuffer(0x34).
     const void* SimpleDataStreamResultIterator::GetCurrent()
     {
-        CGS_ASSERT(mpParent != 0, "No parent\n");
-        CGS_ASSERT(!mpParent->mbIsStreaming, "Parent is streaming\n");
+        CGS_ASSERT_STREAM_AT(mpParent != 0, "No parent\n", CGS_ARTIST_CGSSIMPLEDATASTREAMPRODUCER_FILE, 287);
+        CGS_ASSERT_STREAM_AT(!mpParent->mbIsStreaming, "Parent is streaming\n",
+                             CGS_ARTIST_CGSSIMPLEDATASTREAMPRODUCER_FILE, 288);
 
         SimpleDataStreamProducer* const lpParent = mpParent;
         const s32 liNumAddedCommands = lpParent->miNumAddedCommands;
 
-        if (miResultIndex >= liNumAddedCommands)
-        {
-            miResultIndex = liNumAddedCommands;
-            return 0;
-        }
+        if (miResultIndex < liNumAddedCommands)
+            return reinterpret_cast<const char*>(lpParent->mpResultBuffer)
+                 + lpParent->miAlignedResultSize * miResultIndex;
 
-        return reinterpret_cast<const char*>(lpParent->mpResultBuffer)
-             + lpParent->miAlignedResultSize * miResultIndex;
+        miResultIndex = liNumAddedCommands;
+        return 0;
     }
 
     // No out-of-line X360 emission -- the console inlines this. The shape is read off one of the
@@ -235,3 +238,5 @@ namespace CgsMemory
         return GetCurrent();
     }
 }
+
+#undef CGS_ARTIST_CGSSIMPLEDATASTREAMPRODUCER_FILE

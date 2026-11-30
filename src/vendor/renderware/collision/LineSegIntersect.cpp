@@ -4,6 +4,7 @@
 #pragma optimize("s", on)
 #endif
 #include "vendor/renderware/collision/LineSegIntersect.hpp"
+#include "vendor/renderware/collision/TriangleVolume.hpp"
 #include "vendor/renderware/collision/GPInstance.hpp"   // TriangleNearestPointRegion (7-param, GPTriangle.cpp)
 #include "vendor/renderware/collision/CollisionVolume.hpp"    // SphereVolume / BoxVolume (stage (b) kernels)
 #include "vendor/renderware/collision/CapsuleVolume.hpp"      // CapsuleVolume (stage (b) kernel)
@@ -1133,6 +1134,24 @@ s32 TriangleLineSegIntersect(VolumeLineSegIntersectResult* lpResult,
     return hit;
 }
 
+
+// ---------------------------------------------------------------------------
+// TriangleVolume::LineSegIntersect @ 0x82BBB970
+//
+// Fetch the three (optionally transformed) triangle points via GetPoints, then
+// dispatch to TriangleLineSegIntersect with the segment start (v1), the segment
+// delta (aLineEnd - aLineStart) and the fatness. GetPoints is an external
+// call here, as at 0x82BBB9B4, with all three inputs preserved across it.
+// ---------------------------------------------------------------------------
+RwBool TriangleVolume::LineSegIntersect(rw::math::vpu::Vector3 aLineStart, rw::math::vpu::Vector3 aLineEnd,
+                                        const rw::math::vpu::Matrix44Affine* lpTransform,
+                                        VolumeLineSegIntersectResult& lrResult, f32 afFatness) const
+{
+    rw::math::vpu::Vector3 p0, p1, p2;
+    GetPoints(p0, p1, p2, lpTransform);
+    const rw::math::vpu::Vector3 delta = rw::math::vpu::Subtract(aLineEnd, aLineStart);
+    return TriangleLineSegIntersect(&lrResult, aLineStart, delta, p0, p1, p2, afFatness);
+}
 
 // ===========================================================================
 // SphereVolume::LineSegIntersect @ 0x82BA82C8 (136 insns) -- DWARF sphere.h:90

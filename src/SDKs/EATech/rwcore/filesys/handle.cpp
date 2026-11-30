@@ -67,7 +67,7 @@ namespace rw
                     for (u32 luIndex = 0; luIndex < gpFileSysManager->muMaxSearchPaths; ++luIndex)
                     {
                         const SearchPathEntry& lrEntry = gpFileSysManager->mpSearchPathTable[luIndex];
-                        const char* lpcLocation = lrEntry.mpcPath;
+                        const char* lpcLocation = lrEntry.mpPath;
                         // ARTIST 0x82BBF940 updates the same device used for the open
                         // and committed to the handle on success at 0x82BBFA28.
                         lpDevice = lrEntry.mpDevice;

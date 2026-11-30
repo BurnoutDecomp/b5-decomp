@@ -27,7 +27,6 @@
 #include "rw/audio/core/SeekTableParser.h"
 #include "rw/audio/core/StreamPool.h"
 #include "rw/audio/core/Voice.h"
-#include "SDKs/EATech/rwcore/filesys/stream.h"
 
 #include <cassert>
 #include <cstddef> // offsetof (the SampleBuffer/DecoderBuffer aliasing pins)
@@ -635,8 +634,8 @@ int SndPlayer1::Event(int aiEventId, void *apParam)
                         query->streamBytesBuffered =
                             static_cast<f32>(static_cast<f64>(bytes)) +
                             query->streamBytesBuffered;
-                        if (stream->GetRequestState(external.streamerRequestId) != 3 &&
-                            stream->GetState() != 2)
+                        if (stream->GetRequestState(external.streamerRequestId) != rw::core::filesys::Stream::REQUESTSTATE_COMPLETED &&
+                            stream->GetState() != rw::core::filesys::Stream::STATE_STOPPED)
                             return 0;
                     }
                     query->isFullyBuffered = 1.0f;
@@ -805,7 +804,7 @@ int SndPlayer1::PlayHandler(Command *rawCommand)
                                static_cast<u32>(external.mChunkOffset);
             external.streamerRequestId = static_cast<u32>(
                 external.pRwCoreStream->QueueFile(
-                    command->path, 0, offset, &SndPlayer1::ChunkParsed, self));
+                    command->path, offset, &SndPlayer1::SndPlayer1ChunkParser, self));
         }
 
         if (request->loopStart >= 0)
@@ -822,8 +821,8 @@ int SndPlayer1::PlayHandler(Command *rawCommand)
                         static_cast<f64>(static_cast<s64>(external.loopStartStreamOffset)) +
                         external.streamFileOffset;
                     const u32 id = static_cast<u32>(external.pRwCoreStream->QueueFile(
-                        command->path, 0, PpcFctidzBits(offsetValue),
-                        &SndPlayer1::ChunkParsed, self));
+                        command->path, PpcFctidzBits(offsetValue),
+                        &SndPlayer1::SndPlayer1ChunkParser, self));
                     if (external.streamerRequestId == 0)
                         external.streamerRequestId = id;
                 }
@@ -1006,24 +1005,34 @@ void SndPlayer1::FeedCleanup(SndPlayer1 *self)
     while (self->mNextFeedSlotToCleanup != self->mNextFeedSlotToFree);
 }
 
-s32 SndPlayer1::ChunkParsed(u8 *buffer, u32 available, u32 /*requestId*/,
-                            void * /*context*/, u32 /*handlerA*/, u32 /*handlerB*/,
-                            u32 *consumed)
+rw::core::filesys::Stream::ParseReturnValue SndPlayer1::SndPlayer1ChunkParser(
+    void *buffer, u32 available, s32 /*requestId*/, void * /*context*/,
+    bool (* /*filter*/)(void *, void *), void * /*filterContext*/, u32 *consumed)
 {
     if (available < 8)
-        return 0;
-    const u32 raw = ReadBe32(buffer);
-    const u32 isLast = raw >> 31;
-    const u32 size = raw & 0x7FFFFFFFu;
+        return rw::core::filesys::Stream::PARSE_RETURN_MORE_DATA_NEEDED;
+    // ARTIST 0x82BA400C and 0x82BA4050 copy four bytes through an aligned local.
+    u32 size;
+    u8 *bytes = static_cast<u8 *>(buffer);
+    u8 *wordBytes = reinterpret_cast<u8 *>(&size);
+    wordBytes[0] = bytes[0];
+    wordBytes[1] = bytes[1];
+    wordBytes[2] = bytes[2];
+    wordBytes[3] = bytes[3];
+    const u32 isLast = size >> 31;
+    size &= 0x7FFFFFFFu;
     if (size > available)
-        return 0;
+        return rw::core::filesys::Stream::PARSE_RETURN_MORE_DATA_NEEDED;
     *consumed = size;
     if (isLast == 1)
     {
-        WriteBe32(buffer, size);
-        return 2;
+        bytes[0] = wordBytes[0];
+        bytes[1] = wordBytes[1];
+        bytes[2] = wordBytes[2];
+        bytes[3] = wordBytes[3];
+        return rw::core::filesys::Stream::PARSE_RETURN_CHUNK_END_REQ;
     }
-    return 1;
+    return rw::core::filesys::Stream::PARSE_RETURN_CHUNK;
 }
 
 #if defined(_XBOX) && defined(_MSC_VER)
@@ -1202,7 +1211,7 @@ u8 SndPlayer1::StreamNextChunk(SndPlayer1 *self, u32 index,
     RequestInternal *request = self->GetRequestInternal(index);
     RequestExternal &external = self->mpRequestExternal[index];
     if (request->state == REQUESTSTATE_QUEUED && external.streamerRequestId != 0 &&
-        external.pRwCoreStream->GetRequestState(external.streamerRequestId) == 0)
+        external.pRwCoreStream->GetRequestState(external.streamerRequestId) == rw::core::filesys::Stream::REQUESTSTATE_FREE)
     {
         request->numSamples = 0;
         return 0;
@@ -1274,8 +1283,8 @@ u8 SndPlayer1::HandleSampleEnd(SndPlayer1 *self, u32 index, u8 *finished)
             static_cast<f64>(static_cast<s64>(external.loopStartStreamOffset)) +
             external.streamFileOffset;
         (void)external.pRwCoreStream->QueueFile(
-            external.pStreamLoopFileName, 0, PpcFctidzBits(offsetValue),
-            &SndPlayer1::ChunkParsed, self);
+            external.pStreamLoopFileName, PpcFctidzBits(offsetValue),
+            &SndPlayer1::SndPlayer1ChunkParser, self);
         external.numSamplesFed = request->loopStart;
         return StreamNextChunk(self, index, 1, 0) ? 1u : 0u;
     }
@@ -1297,8 +1306,8 @@ u8 SndPlayer1::HandleSampleEnd(SndPlayer1 *self, u32 index, u8 *finished)
         static_cast<f64>(static_cast<s64>(external.loopStartStreamOffset)) +
         external.streamFileOffset;
     (void)external.pRwCoreStream->QueueFile(
-        external.pStreamLoopFileName, 0, PpcFctidzBits(offsetValue),
-        &SndPlayer1::ChunkParsed, self);
+        external.pStreamLoopFileName, PpcFctidzBits(offsetValue),
+        &SndPlayer1::SndPlayer1ChunkParser, self);
     if (request->loopStart < external.gigaSamplesInRam)
         return 1;
 

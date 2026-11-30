@@ -23,7 +23,7 @@ void cLionBlockAlloc::Init(EA::Allocator::ITaggedAllocator* apAllocator, u32 aIt
     mpAllocator    = apAllocator;
     mItemSize      = static_cast<s32>(aItemSize);
     mItemCount     = static_cast<s32>(aItemCount);
-    mBitBlockCount = static_cast<s32>((aItemCount + 31) / 32);
+    mBitBlockCount = (mItemCount + 31) / 32;
     mIndexLast     = 0;
     mAllocCount    = 0;
 
@@ -35,19 +35,14 @@ void cLionBlockAlloc::Init(EA::Allocator::ITaggedAllocator* apAllocator, u32 aIt
         EA::TagValuePair(KU_TAG_LINE, static_cast<s32>(35))));
 
     // Item storage: mItemCount * mItemSize bytes.
+    const s32 lDataBytes = mItemCount * mItemSize;
     mpData = static_cast<u8*>(mpAllocator->Alloc(
-        static_cast<size_t>(mItemCount) * static_cast<size_t>(mItemSize),
+        lDataBytes,
         EA::TagValuePair(KU_TAG_NAME, static_cast<const void*>(KPC_BLOCKALLOC_DATA)) +
         EA::TagValuePair(KU_TAG_FILE, static_cast<const void*>(KPC_BLOCKALLOC_FILE)) +
         EA::TagValuePair(KU_TAG_LINE, static_cast<s32>(39))));
 
-    for (s32 lIndex = 0; lIndex < mBitBlockCount; ++lIndex)
-    {
-        mpBits[lIndex] = 0;
-    }
-
-    mAllocCount = 0;
-    mIndexLast  = 0;
+    Flush();
 }
 
 void cLionBlockAlloc::DeInit()
@@ -114,10 +109,9 @@ void cLionBlockAlloc::DeAlloc(void* apEntry)
 
 void cLionBlockAlloc::Flush()
 {
-    for (s32 lIndex = 0; lIndex < mBitBlockCount; ++lIndex)
-    {
-        mpBits[lIndex] = 0;
-    }
+    u32* lpBits = mpBits;
+    for (s32 i = 0; i < mBitBlockCount; ++i)
+        *lpBits++ = 0;
     mAllocCount = 0;
     mIndexLast  = 0;
 }

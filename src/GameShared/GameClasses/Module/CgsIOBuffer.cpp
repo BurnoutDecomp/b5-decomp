@@ -17,7 +17,7 @@ namespace CgsModule
     // @ CgsIOBuffer.h:65
     void IOBuffer::Destruct()
     {
-        IO_ASSERT(!mxStatusFlags.IsBitSet(eStatusLockedForRead) && !mxStatusFlags.IsBitSet(eStatusLockedForWrite), "!IsBufferLocked()", 157);
+        IO_ASSERT(!IsBufferLocked(), "!IsBufferLocked()", 157);
         mxStatusFlags.Clear();
     }
 
@@ -25,28 +25,16 @@ namespace CgsModule
     void IOBuffer::LockForWrite()
     {
         IO_ASSERT(mxStatusFlags.IsBitSet(eStatusConstructed), "mxStatusFlags.IsBitSet( eStatusConstructed )", 217);
-        if (mxStatusFlags.IsBitSet(eStatusLockedForRead))
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::StrStream stream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-            stream << "Already locked for read, flags: ";
-            stream << CgsDev::E_PRINTMODE_HEXONCE;
-            stream << static_cast<s32>(mxStatusFlags.GetFlags());
-            stream << "\n";
-            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 218));
-            CgsDev::Assert::EndAssert();
-        }
-        if (mxStatusFlags.IsBitSet(eStatusLockedForWrite))
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::StrStream stream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-            stream << "Already locked for write, flags: ";
-            stream << CgsDev::E_PRINTMODE_HEXONCE;
-            stream << static_cast<s32>(mxStatusFlags.GetFlags());
-            stream << "\n";
-            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 219));
-            CgsDev::Assert::EndAssert();
-        }
+        // ARTIST 0x82204AEC and 0x82204B7C use the signed insertion's
+        // returned stream as the receiver for the final newline.
+        CGS_ASSERT_STREAM_AT(!mxStatusFlags.IsBitSet(eStatusLockedForRead),
+                             "Already locked for read, flags: " << CgsDev::E_PRINTMODE_HEXONCE
+                             << static_cast<s32>(mxStatusFlags.GetFlags()) << "\n",
+                             CGS_ARTIST_FILE, 218);
+        CGS_ASSERT_STREAM_AT(!mxStatusFlags.IsBitSet(eStatusLockedForWrite),
+                             "Already locked for write, flags: " << CgsDev::E_PRINTMODE_HEXONCE
+                             << static_cast<s32>(mxStatusFlags.GetFlags()) << "\n",
+                             CGS_ARTIST_FILE, 219);
         mxStatusFlags.SetBit(eStatusLockedForWrite);
     }
 

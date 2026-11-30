@@ -30,19 +30,12 @@
 #include "rw/audio/core/TimerHandle.h"      // TimerHandle (the per-frame timer client)
 #include "rw/audio/core/Voice.h"            // PlugInConfig (GetSize's argument)
 #include "rw/audio/core/StreamPool.h"       // StreamPool::StreamHandle
+#include "SDKs/EATech/rwcore/filesys/stream.h" // Stream::ParseReturnValue
 
 #include <cstddef> // size_t
 
 namespace rw
 {
-namespace core
-{
-namespace filesys
-{
-struct Stream;
-struct Chunk;
-}
-}
 namespace audio
 {
 namespace core
@@ -250,8 +243,6 @@ public:
     static u8   HandleSampleEnd(SndPlayer1 *self, u32 index, u8 *finished);
     static void SetSeekData(SndPlayer1 *self, u32 index,
                             const u8 *seekTable, s32 targetSample);
-    static s32  ChunkParsed(u8 *buffer, u32 available, u32 requestId,
-                            void *context, u32 handlerA, u32 handlerB, u32 *consumed);
 
     // ⭐ THE ONE HOST LAYOUT HELPER. GetSize and CreateInstance MUST both go through it, or
     // the allocation and the placement disagree and the request ring overruns its buffer.
@@ -350,6 +341,9 @@ private:
                           u32 *apuSamples);                            // @0x82B9C148
     bool GetFeedSlot(s32 *apiOutSlot); // @0x82BA0380
     static void StreamLostCallback(void *apContext);
+    static rw::core::filesys::Stream::ParseReturnValue SndPlayer1ChunkParser(
+        void *buffer, u32 available, s32 requestId, void *context,
+        bool (*filter)(void *, void *), void *filterContext, u32 *consumed);
     void RemoveRequest(u32 index);
     void RequestCleanup();
     void UnpackHeader(u32 auRequestIndex, void *apPacked);

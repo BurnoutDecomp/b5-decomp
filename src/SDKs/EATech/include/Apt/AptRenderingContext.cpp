@@ -25,27 +25,29 @@
 // uninitialised by the X360 ctor, so it is not touched here either.
 AptRenderingContext::AptRenderingContext()
 {
-    // Identity 2D affine vertex matrix (a=1, d=1, rest 0).
-    mCurrentVertexMatrix.a  = 1.0f;
-    mCurrentVertexMatrix.b  = 0.0f;
-    mCurrentVertexMatrix.c  = 0.0f;
-    mCurrentVertexMatrix.d  = 1.0f;
+    AptColorHelperScale& rScale = mCurrentColourTransform.scale;
+    AptColorHelperTranslate& rTranslate = mCurrentColourTransform.translate;
+    const f32 kWhite = 255.0f;
+
+    // ARTIST 0x82AEB8A4 sets RGB and alpha before the zero translations.
+    rScale.SetValuef(AptColorHelper::Red, kWhite);
+    rScale.SetValuef(AptColorHelper::Green, kWhite);
+    rScale.SetValuef(AptColorHelper::Blue, kWhite);
+    rScale.SetValuef(AptColorHelper::Alpha, kWhite);
+    rTranslate.SetValuef(AptColorHelper::Red, 0.0f);
+    rTranslate.SetValuef(AptColorHelper::Green, 0.0f);
+    rTranslate.SetValuef(AptColorHelper::Blue, 0.0f);
+    rTranslate.SetValuef(AptColorHelper::Alpha, 0.0f);
+
+    mpVertexMatrixStackTop = mVertexStack;
+    mpColourStackTop = mColourStack;
+
+    mCurrentVertexMatrix.a = 1.0f;
+    mCurrentVertexMatrix.b = 0.0f;
+    mCurrentVertexMatrix.c = 0.0f;
+    mCurrentVertexMatrix.d = 1.0f;
     mCurrentVertexMatrix.tx = 0.0f;
     mCurrentVertexMatrix.ty = 0.0f;
-    mpVertexMatrixStackTop = &mVertexStack[0];
-
-    // Identity colour transform: scale channels = 255 (opaque white), translate
-    // channels = 0. The eight stores after the stack-init loop set these.
-    const f32 lafWhite[4] = { 255.0f, 255.0f, 255.0f, 255.0f };   // flt_82010C20
-    const f32 lafZero[4]  = { 0.0f, 0.0f, 0.0f, 0.0f };           // flt_82001CC0
-    mCurrentColourTransform.scale.CopyFromFloatArray(lafWhite);
-    mCurrentColourTransform.translate.CopyFromFloatArray(lafZero);
-    mpColourStackTop = &mColourStack[0];
-
-    // The X360 ctor's stack-init loop sets each colour-stack slot's helper vtable
-    // pointers and zeroes its channels -- the AptCXForm default ctor does both,
-    // and the array members are default-constructed before this body runs, so no
-    // explicit per-slot loop is needed for semantic parity.
 }
 
 // ---- multMatrix @ 0x82ADA550 ---------------------------------------------
@@ -55,30 +57,23 @@ AptRenderingContext::AptRenderingContext()
 void AptRenderingContext::multMatrix(const AptMatrix* pSrc, const AptMatrix* pAppend,
                                      AptMatrix* pDst)
 {
-    if (pSrc == &gAptIdentityMatrix)
+    if (pSrc != &gAptIdentityMatrix && pAppend != &gAptIdentityMatrix)
     {
-        // Src is identity -> result is just pAppend.
-        memcpy(pDst, pAppend, sizeof(AptMatrix));
-        return;
+        // Both inputs are copied before pDst can alias either input.
+        const AptMatrix src = *pSrc;
+        const AptMatrix append = *pAppend;
+
+        pDst->a  = append.a * src.a + append.b * src.c;
+        pDst->b  = append.a * src.b + append.b * src.d;
+        pDst->c  = append.c * src.a + append.d * src.c;
+        pDst->d  = append.c * src.b + append.d * src.d;
+        pDst->tx = append.tx * src.a + append.ty * src.c + src.tx;
+        pDst->ty = append.tx * src.b + append.ty * src.d + src.ty;
     }
-    if (pAppend == &gAptIdentityMatrix)
+    else
     {
-        // Append is identity -> result is just pSrc.
-        memcpy(pDst, pSrc, sizeof(AptMatrix));
-        return;
+        memcpy(pDst, pSrc == &gAptIdentityMatrix ? pAppend : pSrc, sizeof(AptMatrix));
     }
-
-    // Snapshot both operands (the X360 memcpys Src and pAppend to stack first so
-    // pDst may alias either input safely).
-    const AptMatrix lSrc    = *pSrc;
-    const AptMatrix lAppend = *pAppend;
-
-    pDst->a  = lSrc.c  * lAppend.b  + lSrc.a  * lAppend.a;
-    pDst->b  = lSrc.d  * lAppend.b  + lSrc.b  * lAppend.a;
-    pDst->c  = lSrc.c  * lAppend.d  + lSrc.a  * lAppend.c;
-    pDst->d  = lSrc.d  * lAppend.d  + lSrc.b  * lAppend.c;
-    pDst->tx = lAppend.tx * lSrc.a  + lAppend.ty * lSrc.c + lSrc.tx;
-    pDst->ty = lAppend.tx * lSrc.b  + lAppend.ty * lSrc.d + lSrc.ty;
 }
 
 // ---- appendVertexMatrix @ 0x82ADA658 -------------------------------------
@@ -175,40 +170,16 @@ void AptRenderingContext::appendColourTransform(AptCXForm* pCXForm)
     gAptFuncs.pfnSetColourTransform(&mCurrentColourTransform);   // dword_8324E884(this+0x19C)
 }
 
-// ---- pushColourTransform @ 0x82AEF0F0 ------------------------------------
-// Copy the current colour transform's eight channels (scale[4] then translate[4])
-// into the next free colour-stack slot, then advance the stack-top pointer. The
-// slot's pre-initialised helper vtable pointers are preserved (only the channels
-// are written), so the channel copy is what the X360's two 4-iteration loops do.
+// ARTIST 0x82AEF0F0 saves the current colour transform and advances the stack.
 void AptRenderingContext::pushColourTransform()
 {
-    AptCXForm* lpSlot = mpColourStackTop;
-    ++mpColourStackTop;   // *(this+452) += 40
-
-    for (int liChannel = AptColorHelper::Alpha; liChannel <= AptColorHelper::Blue; ++liChannel)
-    {
-        const AptColorHelper::AptColorValue eChannel =
-            static_cast<AptColorHelper::AptColorValue>(liChannel);
-        lpSlot->scale.SetValuef(eChannel,     mCurrentColourTransform.scale.GetValuef(eChannel));
-        lpSlot->translate.SetValuef(eChannel, mCurrentColourTransform.translate.GetValuef(eChannel));
-    }
+    *mpColourStackTop++ = mCurrentColourTransform;
 }
 
-// ---- popColourTransform @ 0x82AEB8F0 -------------------------------------
-// Decrement the colour stack and copy the popped slot's eight channels back into
-// the current colour transform (scale[4] then translate[4]).
+// ARTIST 0x82AEB8F0 restores the transform from the popped stack entry.
 void AptRenderingContext::popColourTransform()
 {
-    --mpColourStackTop;   // *(this+452) -= 40
-    AptCXForm* lpSlot = mpColourStackTop;
-
-    for (int liChannel = AptColorHelper::Alpha; liChannel <= AptColorHelper::Blue; ++liChannel)
-    {
-        const AptColorHelper::AptColorValue eChannel =
-            static_cast<AptColorHelper::AptColorValue>(liChannel);
-        mCurrentColourTransform.scale.SetValuef(eChannel,     lpSlot->scale.GetValuef(eChannel));
-        mCurrentColourTransform.translate.SetValuef(eChannel, lpSlot->translate.GetValuef(eChannel));
-    }
+    mCurrentColourTransform = *--mpColourStackTop;
 }
 
 // ---------------------------------------------------------------------------

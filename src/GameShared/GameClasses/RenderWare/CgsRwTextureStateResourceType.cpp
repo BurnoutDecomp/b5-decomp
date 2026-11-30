@@ -3,6 +3,7 @@
 #include "rw/rwcore_structs.h"                   // rw::Resource, rw::BaseResourceDescriptors<5>
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/texturestate.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include <cstddef>   // offsetof
 #include "types.hpp"   // uintptr_t
 
@@ -76,15 +77,18 @@ namespace CgsResource
         *lpuOffset = static_cast<u32>(offsetof(renderengine::TextureState, mpRaster));
     }
 
+    static const char KAC_ARTIST_TEXTURE_STATE_RESOURCE[] =
+        "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\renderware\\x360/materialstates/CgsRwTextureStateResourceTypeX360.cpp";
+
+    // ARTIST 0x828A8140 gets a typed texture import slot and streams the failed diagnostic.
     bool RwTextureStateResourceType::DebugValidate(const void* lpResource) const
     {
-        // Faithful to X360 0x828A8140: the raster slot must be a resolved import, i.e. not the
-        // -1 unresolved sentinel (the X360 asserts "Texture state has invalid texture value").
         const renderengine::TextureState* lpState = static_cast<const renderengine::TextureState*>(lpResource);
         const uintptr_t luRaster = reinterpret_cast<uintptr_t>(lpState->mpRaster);
         if (luRaster == static_cast<uintptr_t>(renderengine::TextureState::KU_INVALID_TEXTURE))
         {
-            CGS_FAIL("Texture state has invalid texture value\n");
+            CGS_FAIL_STREAM_AT("Texture state has invalid texture value\n",
+                KAC_ARTIST_TEXTURE_STATE_RESOURCE, 343);
             return false;
         }
         return true;

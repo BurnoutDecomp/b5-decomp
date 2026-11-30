@@ -61,7 +61,7 @@ namespace collision
 // here was an inference and is superseded by this measured value.
 const f32 TriangleVolume::KF_DEGENERATE_EPSILON = 1.1920928955078125e-07f;
 // ARTIST 82C73C70 initializes this volume.h:37 TU-local VecFloat.
-const rw::math::vpu::VecFloat VEC_EPSILON(FLT_EPSILON);   // 0x34000000, 2^-23
+const rw::math::vpu::VecFloat VEC_EPSILON(TriangleVolume::KF_DEGENERATE_EPSILON);   // 0x34000000, 2^-23
 
 // dword_8327EEEC -- RECOVERED (2026-08-04 unblock dump): entry [3] (TRIANGLE)
 // of the per-VolumeType vtable registry at dword_8327EEE0, runtime-written by
@@ -214,13 +214,15 @@ void TriangleVolume::GetNormal(Vector3& arNormal, const Matrix44Affine* lpTransf
         const __vector4 p0 = mTransform.xAxis.mV;
         const __vector4 e2 = __vsubfp(mTransform.zAxis.mV, p0);
         const __vector4 e1 = __vsubfp(mTransform.yAxis.mV, p0);
+        // ARTIST 0x82BB05C8 loads the threshold before clearing the cached-normal flag.
+        const __vector4 minimumSquared = VEC_EPSILON.mV;
         muFlags &= ~2u;
         const __vector4 perm2 = __vpermwi(e2, 0x63);
         const __vector4 perm1 = __vpermwi(e1, 0x63);
         const __vector4 product = __vmulfp(e1, perm2);
         const __vector4 cross = __vpermwi(__vnmsubfp(perm1, e2, product), 0x63);
         const __vector4 square = __vmsum3fp(cross, cross);
-        const __vector4 valid = __vcmpgtfp(square, VEC_EPSILON.mV);
+        const __vector4 valid = __vcmpgtfp(square, minimumSquared);
         const __vector4 one = __vcfsx(__vspltisw(1), 0);
         const __vector4 half = __vcfsx(__vspltisw(1), 1);
         const __vector4 estimate = __vrsqrtefp(square);
@@ -351,34 +353,13 @@ math::vpu::Vector3 TriangleVolume::GetBBoxDiag() const
 // ---------------------------------------------------------------------------
 RwBool TriangleVolume::GetMaximumFeature(RwBool /*abCcw*/, Vector3 /*arDir*/, Feature& arResult) const
 {
-    const Vector3 p0 = mTransform.xAxis;
-    const Vector3 p1 = mTransform.yAxis;
-    const Vector3 p2 = mTransform.zAxis;
-    const FeatureEdge edge0(p0, p1);
-    memcpy(&arResult.edges[0], &edge0, sizeof(edge0));
-    const FeatureEdge edge1(p1, p2);
-    memcpy(&arResult.edges[1], &edge1, sizeof(edge1));
-    const FeatureEdge edge2(p2, p0);
-    memcpy(&arResult.edges[2], &edge2, sizeof(edge2));
+    // ARTIST 0x82BBACE4..0x82BBAD1C stages the three vertex rows before building the edges.
+    const Vector3 points[] = {mTransform.xAxis, mTransform.yAxis, mTransform.zAxis};
+    arResult.edges[0] = FeatureEdge(points[0], points[1]);
+    arResult.edges[1] = FeatureEdge(points[1], points[2]);
+    arResult.edges[2] = FeatureEdge(points[2], points[0]);
     arResult.numedges = 3;
     return 1;
-}
-
-// ---------------------------------------------------------------------------
-// TriangleVolume::LineSegIntersect @ 0x82BBB970
-//
-// Fetch the three (optionally transformed) triangle points via GetPoints, then
-// dispatch to TriangleLineSegIntersect with the segment start (v1), the segment
-// delta (aLineEnd - aLineStart) and the fatness. Returns its hit code.
-// ---------------------------------------------------------------------------
-RwBool TriangleVolume::LineSegIntersect(Vector3 aLineStart, Vector3 aLineEnd,
-                                        const Matrix44Affine* lpTransform,
-                                        VolumeLineSegIntersectResult& lrResult, f32 afFatness) const
-{
-    Vector3 p0, p1, p2;
-    GetPoints(p0, p1, p2, lpTransform);
-    const Vector3 delta(__vsubfp(aLineEnd.mV, aLineStart.mV));
-    return TriangleLineSegIntersect(&lrResult, aLineStart, delta, p0, p1, p2, afFatness);
 }
 
 } // namespace collision
