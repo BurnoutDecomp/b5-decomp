@@ -76,6 +76,12 @@ namespace CgsResource
                                       sizeof(lRequest));
             }
 
+            bool AcquireResource(const Events::AcquireResourceRequest& lRequest)
+            {
+                return this->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lRequest), EVENT_ACQUIRERESOURCE,
+                                      sizeof(lRequest));
+            }
+
             // DWARF CgsResourceRequestQueue.h:274. Inlined by BundleLoaderModule::StreamClose
             // @0x828FB2C4..0x828FB2D8: queue the record under EVENT_CLOSEREADSTREAM with its size.
             bool CloseReadStream(const Events::CloseReadStreamRequest& lRequest)

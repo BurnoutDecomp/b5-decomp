@@ -2471,6 +2471,8 @@ namespace CgsSceneManager
         // Bit 1 of a query's entity-type flags -- the WORLD bit. The coarse broad phase does
         // not hold the world, so both coarse handlers with a producer trip on it.
         const u32 KX_COARSE_QUERY_WORLD_TYPE_BIT = 2;
+        const char KAC_COARSE_BRIDGE_ARTIST_FILE[] =
+            "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsSceneManagerBridgeFunctions.cpp";
 
         // How many result-run seats the coarse VP frustum pass carries across one queue walk
         // (the two 16-byte scratch blocks the dispatcher seeds are four s32 / four pointers).
@@ -3465,27 +3467,49 @@ namespace CgsSceneManager
         SpatialPartitionIO::OutputBuffer*         lpSpatialPartitionOutputBuffer,
         SceneManagerIO::OutputBuffer*             lpSceneOutputBuffer)
     {
-        CGS_ASSERT((static_cast<u32>(lrQuery.mx32EntityTypeFlags) & KX_COARSE_QUERY_WORLD_TYPE_BIT) == 0,
-                   "World volume tests not currently supported\n");
+        CGS_ASSERT_STREAM_AT((static_cast<u32>(lrQuery.mx32EntityTypeFlags) & KX_COARSE_QUERY_WORLD_TYPE_BIT) == 0,
+                             "World volume tests not currently supported\n", KAC_COARSE_BRIDGE_ARTIST_FILE, 698);
 
         const VolRef::Volume* lpVolume = lrQuery.mVolumeBuffer.GetVolume();
-        CGS_ASSERT(lpVolume != 0, "lpVolume != NULL");
+        CGS_ASSERT_AT(lpVolume != NULL, "lpVolume != NULL", KAC_COARSE_BRIDGE_ARTIST_FILE, 703);
 
         lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->BeginResultsBatch();
 
+        CoarseQueryResultBuffer<16384>* lpCoarseResultBuffer =
+            lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer();
         mSpatialPartitionManager.GetSpatialPartition()->VolumeTest(
             static_cast<u32>(lrQuery.mx32EntityTypeFlags), lpVolume, &lrQuery.mTransform,
-            lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer());
+            lpCoarseResultBuffer);
 
+        const SceneQueryId lQueryId = lrQuery.mQueryId;
         const s32  liNumResults   = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsWritten();
         const s32  liNumAttempted = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsAttempted();
         const u16* lpu16Results   = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetResultsBatch();
-        const SceneQueryId lQueryId = lrQuery.mQueryId;
 
         lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->EndResultsBatch();
 
-        EmitCoarseQueryResult(mEntityManager, lpSceneOutputBuffer, lQueryId, liNumResults,
-                              liNumAttempted, lpu16Results);
+        SceneManagerIO::OutCoarseQueryResult lOutEvent;
+        lOutEvent.mQueryId = lQueryId;
+        lOutEvent.miNumResults = liNumResults;
+        lOutEvent.miNumResultsAttempted = liNumAttempted;
+
+        SceneManagerIO::OutputBuffer::OutSmSceneQueryResultsQueue* lpQueue =
+            lpSceneOutputBuffer->GetResultsQueue();
+        SceneManagerIO::OutCoarseQueryResult* lpResult =
+            static_cast<SceneManagerIO::OutCoarseQueryResult*>(
+                lpQueue->AllocateEvent(
+                    SceneManagerIO::OutCoarseQueryResult::KI_EVENT_TYPE,
+                    sizeof(SceneManagerIO::OutCoarseQueryResult) + liNumResults * sizeof(EntityId)));
+
+        *lpResult = lOutEvent;
+
+        EntityId* lpEntityIds = lpResult->GetEntityIds();
+        for (s32 liI = 0; liI < liNumResults; ++liI)
+        {
+            const EntityId lID = mEntityManager.GetEntityIdByIndex(lpu16Results[liI]);
+            CGS_ASSERT_AT(lID != K_INVALID_ENTITY_ID, "lID != K_INVALID_ENTITY_ID", KAC_COARSE_BRIDGE_ARTIST_FILE, 738);
+            lpEntityIds[liI] = lID;
+        }
     }
 
     // =========================================================================================
@@ -3496,24 +3520,46 @@ namespace CgsSceneManager
         const SceneManagerIO::InEventFrustumTest&  lrQuery,
         SceneManagerIO::OutputBuffer*              lpSceneOutputBuffer)
     {
-        CGS_ASSERT((lrQuery.mx32EntityTypeFlags & KX_COARSE_QUERY_WORLD_TYPE_BIT) == 0,
-                   "World volume tests not currently supported\n");
+        CGS_ASSERT_STREAM_AT((lrQuery.mx32EntityTypeFlags & KX_COARSE_QUERY_WORLD_TYPE_BIT) == 0,
+                             "World volume tests not currently supported\n", KAC_COARSE_BRIDGE_ARTIST_FILE, 850);
 
         lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->BeginResultsBatch();
 
+        CoarseQueryResultBuffer<16384>* lpCoarseResultBuffer =
+            lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer();
         mSpatialPartitionManager.GetSpatialPartition()->FrustumTest(
             lrQuery.mx32EntityTypeFlags, lrQuery.mFrustum,
-            lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer());
+            lpCoarseResultBuffer);
 
+        const SceneQueryId lQueryId = lrQuery.mQueryId;
         const s32  liNumResults   = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsWritten();
         const s32  liNumAttempted = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsAttempted();
         const u16* lpu16Results   = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetResultsBatch();
-        const SceneQueryId lQueryId = lrQuery.mQueryId;
 
         lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->EndResultsBatch();
 
-        EmitCoarseQueryResult(mEntityManager, lpSceneOutputBuffer, lQueryId, liNumResults,
-                              liNumAttempted, lpu16Results);
+        SceneManagerIO::OutCoarseQueryResult lOutEvent;
+        lOutEvent.mQueryId = lQueryId;
+        lOutEvent.miNumResults = liNumResults;
+        lOutEvent.miNumResultsAttempted = liNumAttempted;
+
+        SceneManagerIO::OutputBuffer::OutSmSceneQueryResultsQueue* lpQueue =
+            lpSceneOutputBuffer->GetResultsQueue();
+        SceneManagerIO::OutCoarseQueryResult* lpResult =
+            static_cast<SceneManagerIO::OutCoarseQueryResult*>(
+                lpQueue->AllocateEvent(
+                    SceneManagerIO::OutCoarseQueryResult::KI_EVENT_TYPE,
+                    sizeof(SceneManagerIO::OutCoarseQueryResult) + liNumResults * sizeof(EntityId)));
+
+        *lpResult = lOutEvent;
+
+        EntityId* lpEntityIds = lpResult->GetEntityIds();
+        for (s32 liI = 0; liI < liNumResults; ++liI)
+        {
+            const EntityId lID = mEntityManager.GetEntityIdByIndex(lpu16Results[liI]);
+            CGS_ASSERT_AT(lID != K_INVALID_ENTITY_ID, "lID != K_INVALID_ENTITY_ID", KAC_COARSE_BRIDGE_ARTIST_FILE, 884);
+            lpEntityIds[liI] = lID;
+        }
     }
     // =========================================================================================
     // ProcessLineTestFine @ 0x828CDCD0  (CgsSceneManagerBridgeFunctions.cpp:1048..:1134)

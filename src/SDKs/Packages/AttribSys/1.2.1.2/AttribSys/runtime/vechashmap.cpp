@@ -60,6 +60,19 @@ namespace Attrib
     }
 }
 
+// ARTIST inlines the same growth request for full tables and collision overruns.
+inline unsigned int Attrib::Class::TablePolicy::GrowRequest(unsigned int luEntries, bool)
+{
+    const int liEntries = static_cast<int>(luEntries);
+    if (liEntries == 0)
+        return 1;
+
+    const int liExpanded = (20 * liEntries) / 16;
+    return static_cast<unsigned int>(liExpanded + 3) & ~3u;
+}
+
+#define CGS_ARTIST_VECHASHMAP_FILE "..\\..\\..\\SDKs\\Packages\\AttribSys\\1.2.1.2\\attribsys/runtime/vechashmap.h"
+
 // ============================================================================
 // VecHashMap<Attrib::Key, Attrib::Class, Attrib::Class::TablePolicy, false, 16u>
 // ============================================================================
@@ -73,15 +86,10 @@ bool VecHashMap_Attrib_Class_TablePolicy_0_16::Add(u64 luKey, Attrib::Class* lpV
 
     if (muWorstCollision > 16u)
     {
-        CGS_ASSERT(muFixedAlloc == 0, "Attempted to grow table with fixed allocation");
+        CGS_ASSERT_AT(muFixedAlloc == 0, "Attempted to grow table with fixed allocation",
+            CGS_ARTIST_VECHASHMAP_FILE, 204);
 
-        u32 luNewCount;
-        if (muTableSize != 0)
-            luNewCount = ((20u * muTableSize) / 16u + 3u) & 0xFFFFFFFCu;
-        else
-            luNewCount = 1u;
-
-        RebuildTable(luNewCount);
+        RebuildTable(Attrib::Class::TablePolicy::GrowRequest(muTableSize, true));
     }
 
     return lbAdded;
@@ -197,15 +205,10 @@ bool VecHashMap_Attrib_Class_TablePolicy_0_16::InternalAdd(u64 luKey, Attrib::Cl
     // Grow if the table is completely full.
     if (muNumEntries == muTableSize)
     {
-        CGS_ASSERT(muFixedAlloc == 0, "Attempted to add to table with fixed allocation");
+        CGS_ASSERT_AT(muFixedAlloc == 0, "Attempted to add to table with fixed allocation",
+            CGS_ARTIST_VECHASHMAP_FILE, 377);
 
-        u32 luNewCount;
-        if (muTableSize != 0)
-            luNewCount = ((20u * muTableSize) / 16u + 3u) & 0xFFFFFFFCu;
-        else
-            luNewCount = 1u;
-
-        RebuildTable(luNewCount);
+        RebuildTable(Attrib::Class::TablePolicy::GrowRequest(muTableSize, false));
     }
 
     const unsigned int luSize = muTableSize;
@@ -485,12 +488,7 @@ namespace Attrib
 
 // Attrib::Class::TablePolicy::GrowRequest -- the next-larger bucket count
 // ((20 * n) / 16 + 3) & ~3, or 1 when n == 0 (X360 slwi/add/slwi/srawi4/addze/+3/clrrwi2).
-u32 CollectionHashMap::GrowRequest(u32 luCurrentEntries) const
-{
-    if (luCurrentEntries == 0)
-        return 1u;
-    return ((20u * luCurrentEntries) / 16u + 3u) & 0xFFFFFFFCu;
-}
+
 
 // @ 0x828088D0 -- public add: insert, then grow-and-rebuild if the worst probe run
 // now exceeds the 96-collision cap.
@@ -500,8 +498,9 @@ bool CollectionHashMap::Add(u64 luKey, Collection* lpPtr)
 
     if (mWorstCollision > KU_WORST_COLLISION_LIMIT)
     {
-        CGS_ASSERT(!mFixedAlloc, "Attempted to grow table with fixed allocation");
-        RebuildTable(GrowRequest(mTableSize));
+        CGS_ASSERT_AT(!mFixedAlloc, "Attempted to grow table with fixed allocation",
+            CGS_ARTIST_VECHASHMAP_FILE, 204);
+        RebuildTable(Class::TablePolicy::GrowRequest(mTableSize, true));
     }
 
     return lbAdded;
@@ -546,8 +545,9 @@ bool CollectionHashMap::InternalAdd(u64 luKey, Collection* lpPtr)
     // Full table -> grow first. mNumEntries == mTableSize means every bucket is live.
     if (mNumEntries == mTableSize)
     {
-        CGS_ASSERT(!mFixedAlloc, "Attempted to add to table with fixed allocation");
-        RebuildTable(GrowRequest(mTableSize));
+        CGS_ASSERT_AT(!mFixedAlloc, "Attempted to add to table with fixed allocation",
+            CGS_ARTIST_VECHASHMAP_FILE, 377);
+        RebuildTable(Class::TablePolicy::GrowRequest(mTableSize, false));
     }
 
     const u32 luSize = mTableSize;
@@ -956,3 +956,5 @@ CollectionHashMap* Class::GetCollectionTable() const
 }
 
 } // namespace Attrib
+
+#undef CGS_ARTIST_VECHASHMAP_FILE

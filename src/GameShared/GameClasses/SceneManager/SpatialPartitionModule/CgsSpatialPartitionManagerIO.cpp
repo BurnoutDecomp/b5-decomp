@@ -1,6 +1,7 @@
 #include "GameShared/GameClasses/SceneManager/SpatialPartitionModule/CgsSpatialPartitionManagerIO.h"
 
-#include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 
 // CgsSceneManager::SpatialPartitionIO accessor bodies, recovered from the X360 bodies. Each
 // tests one IOBuffer status bit via the inherited query, asserts on failure, then returns the
@@ -18,11 +19,18 @@ namespace CgsSceneManager
 {
 namespace SpatialPartitionIO
 {
+    namespace
+    {
+        const char KAC_SPATIAL_PARTITION_ARTIST_FILE[] =
+            "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\spatialpartitionmodule\\CgsSpatialPartitionManagerIO.h";
+    }
+
     // X360 0x828AFD98: read-lock (bit 4) handle to the embedded spatial-partition update queue.
     const InputBuffer_Update::InSpatialPartitionUpdateQueue*
     InputBuffer_Update::GetSpatialPartitionUpdateQueue() const
     {
-        CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n",
+                             KAC_SPATIAL_PARTITION_ARTIST_FILE, 189);
         return &mSpatialPartitionUpdateQueue;
     }
 
@@ -30,7 +38,8 @@ namespace SpatialPartitionIO
     OutputBuffer::CoarseQueryResultBufferDefault*
     OutputBuffer::GetCoarseResultBuffer()
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing\n");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n",
+                             KAC_SPATIAL_PARTITION_ARTIST_FILE, 222);
         return &mCoarseResultBuffer;
     }
 }

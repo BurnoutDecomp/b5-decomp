@@ -191,7 +191,12 @@ public:
         {
             mReadStream = lrReadStream;
         }
-        void  SetQueuedForClose()                      { mbQueuedForClose = true; } // h:450
+        void SetQueuedForClose()
+        {
+            CGS_ASSERT_AT(!mbQueuedForClose, "!mbQueuedForClose",
+                          "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/Module/CgsSoundPlaybackModule.h", 659);
+            mbQueuedForClose = true;
+        }
 
         // h:387 -- reset to the at-rest record (the Module::Construct seed:
         // {0, E_FREE_BUFFER, 0, 0, 0, 0.0}).
@@ -418,10 +423,7 @@ private:
     Handle<AemsFactory>  mhAemsFactory;     // X360 +0x2260 (IAems primary pointer)
     Handle<Factory>      mhSplicerFactory;  // X360 +0x2264 (DWARF h:374, Handle<SplicerFactory>)
     EA::Thread::Mutex    mStreamMutex;      // X360 +0x2268 (DWARF h:379)
-    CgsModule::VariableEventQueue<1024, 16>
-                         mDeferredResourceRequestQueue; // X360 +0x2298 (DWARF h:380, the
-                                            //  ResourceRequestQueue<1024> typedef; Update drains
-                                            //  it into the output buffer's 4096 queue)
+    CgsResource::ResourceIO::ResourceRequestQueue<1024> mDeferredResourceRequestQueue; // X360 +0x2298 (DWARF h:380)
     StreamBuffer         maStreamBuffers[3]; // X360 +0x26A8 (DWARF h:465, 24B records)
     u32                  muStreamBufferSize; // X360 +0x26F0 (DWARF h:466)
     u32                  muStreamNumBlocks;  // X360 +0x26F4 (DWARF h:467)

@@ -21,6 +21,8 @@
 // one hand-written caller, not the 57 this comment used to estimate.)
 
 #include "types.hpp" // uintptr_t
+#include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/attribsysallochooks.h"
+#include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/AttribHashMapTablePolicy.h"
 
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribinstance.h"     // RefSpec, Collection, Collection_AddRef/Release, AssertOnClassCheck
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribarray.h"        // ITypeHandler
@@ -35,6 +37,17 @@
 
 namespace Attrib
 {
+
+void AllocationAccounting(size_t lnBytes, bool lbAdd)
+{
+    const u32 luCurrent = lbAdd
+        ? HashMapTablePolicy::smCensus.muCurrentMemory + lnBytes
+        : HashMapTablePolicy::smCensus.muCurrentMemory - lnBytes;
+    const u32 luPeak = HashMapTablePolicy::smCensus.muPeakMemory;
+    HashMapTablePolicy::smCensus.muCurrentMemory = luCurrent;
+    if (luCurrent > luPeak)
+        HashMapTablePolicy::smCensus.muPeakMemory = luCurrent;
+}
 
 // ===========================================================================
 // Attrib::FindCollection @ 0x82808378

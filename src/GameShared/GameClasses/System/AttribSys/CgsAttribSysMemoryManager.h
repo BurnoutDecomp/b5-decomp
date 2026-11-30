@@ -44,7 +44,12 @@ public:
 
     // X360 0x821F02A0 -- the AttribSys package allocator. Asserts the manager has
     // been Prepare'd (sbHasLinearAllocator) then returns &sAttribSysAllocator.
-    static AttribSysPackageAllocator* GetAttribSysAllocator();
+    static AttribSysPackageAllocator* GetAttribSysAllocator()
+    {
+        CGS_ASSERT_AT(sbHasLinearAllocator, "sbHasLinearAllocator",
+            "..\\..\\..\\GameShared\\GameClasses\\System/AttribSys/CgsAttribSysMemoryManager.h", 211);
+        return &sAttribSysAllocator;
+    }
 
     static AttribSysPackageAllocator* GetGameTalkAllocator();
     // FAKEMATCH: ARTIST inlines the checked EASTL allocator lookup in the list helpers.

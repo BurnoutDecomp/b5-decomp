@@ -17,20 +17,6 @@ AttribSysPackageAllocator AttribSysMemoryManager::sAttribSysAllocator;
 AttribSysPackageAllocator AttribSysMemoryManager::sGameTalkAllocator;
 AttribSysPackageAllocator AttribSysMemoryManager::sEaStlAllocator;
 
-// @ 0x821F02A0 -- hand the AttribSys package allocator to the EA AttribSys vendor
-// library. Asserts the manager has been Prepare'd (sbHasLinearAllocator) then
-// returns &sAttribSysAllocator. (X360 returns &dword_83011B94, the static
-// sAttribSysAllocator instance; the assert string/file/line match the original
-// CgsAttribSysMemoryManager.h:211 "sbHasLinearAllocator".)
-AttribSysPackageAllocator* AttribSysMemoryManager::GetAttribSysAllocator()
-{
-    CGS_ASSERT_AT(sbHasLinearAllocator, "sbHasLinearAllocator",
-        "..\\..\\..\\GameShared\\GameClasses\\System/AttribSys/CgsAttribSysMemoryManager.h",
-        211 /* ARTIST 0x821F02C4 */);
-
-    return &sAttribSysAllocator;
-}
-
 // The GameTalk package uses the same prepared-state guard.
 AttribSysPackageAllocator* AttribSysMemoryManager::GetGameTalkAllocator()
 {

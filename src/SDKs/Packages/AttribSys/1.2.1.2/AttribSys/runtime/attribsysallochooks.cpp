@@ -10,36 +10,15 @@
 
 namespace Attrib
 {
-    void AllocationAccounting(int /*liSize*/, int /*liDirection*/)
-    {
-    }
-
-    // @ 0x821F0478 -- the AttribSys library's generic allocation hook. Account the
-    // request (AllocationAccounting(size, 1)), short-circuit a zero-byte request to
-    // NULL, then Malloc the bytes from the static AttribSys package allocator with
-    // flags 0. The X360 Mallocs from &dword_83011B94 == AttribSysMemoryManager::
-    // sAttribSysAllocator; GetAttribSysAllocator() runs the same sbHasLinearAllocator
-    // assert (CgsAttribSysMemoryManager.h:211) the asm emits inline and returns that
-    // same instance. The hook takes only the size; the Malloc flags argument is the
-    // literal 0 the asm stores (li r5,0), not a passed-through parameter.
-    void* Alloc(size_t lnSize)
-    {
-        Attrib::AllocationAccounting(static_cast<s32>(lnSize), 1);
-
-        if (lnSize == 0)
-            return NULL;
-
-        CgsAttribSys::AttribSysPackageAllocator* lpAllocator =
-            CgsAttribSys::AttribSysMemoryManager::GetAttribSysAllocator();
-        return lpAllocator->Malloc(lnSize, 0);
-    }
-
-    // The tagged Alloc form (same X360 body; the tag is a diagnostic-only string
-    // the vault/export sites stage -- "Attrib::DataBlocks", "Attrib::AssetIDs",
-    // "Attrib::ExportPolicyPair" -- and the allocator does not consume).
+    // The tagged hook accounts for each request before the package allocation.
+    // ARTIST 0x821F0478 does not forward the diagnostic tag to Malloc.
     void* Alloc(size_t lnSize, const char* /*lpcTag*/)
     {
-        return Alloc(lnSize);
+        Attrib::AllocationAccounting(lnSize, true);
+
+        if (lnSize != 0)
+            return CgsAttribSys::AttribSysMemoryManager::GetAttribSysAllocator()->Malloc(lnSize, 0);
+        return NULL;
     }
 
     // @ 0x82804270 -- the AttribSys library's generic deallocation hook. Decrement the

@@ -913,31 +913,15 @@ s32 Module::FindStreamBuffer(const CgsFileSystem::ReadStream* lpReadStream)
 bool Module::DoServiceContentLoadRequest(u32 lu32Ident, EContentLoadMethod leMethod,
                                          const char* lpcName, void* lpUserData)
 {
-    (void)lu32Ident;   // carried by the request protocol's event id on the console side
+    if (leMethod == E_CONTENT_LOAD_RESOURCE_MODULE)
+    {
+        CGS_ASSERT_AT(lpUserData != 0, "lpUserData", CGS_ARTIST_PLAYBACK_MODULE_CPP, 1171);
 
-    if (leMethod != E_CONTENT_LOAD_RESOURCE_MODULE)
-        return false;
-
-    CGS_ASSERT(lpUserData != 0, "lpUserData");
-
-    const s32 liHash = CgsResource::ID::HashString(
-        reinterpret_cast<const u8*>(lpcName));
-
-    const uintptr_t luUserData = reinterpret_cast<uintptr_t>(lpUserData);
-    CGS_ASSERT(luUserData <= 0xFFFFFFFFull,
-               "content loader user data must live in the low-address arena");
-    if (luUserData > 0xFFFFFFFFull)
-        return false;
-
-    CgsResource::Events::AcquireResourceRequest lRequest;
-    lRequest.mpUser = &mResourceReceiverQueue;
-    lRequest.miEventId = static_cast<s32>(static_cast<u32>(luUserData));
-    lRequest.miPoolId = mi32PoolId;
-    lRequest.mResourceId.SetHash(static_cast<u64>(static_cast<u32>(liHash)));
-
-    CGS_ASSERT(mpOutputBuffer != 0, "mpOutputBuffer");
-    return mpOutputBuffer->GetResourceRequestQueue().AddEvent(
-        reinterpret_cast<const CgsModule::Event*>(&lRequest), 4, sizeof(lRequest));
+        CgsResource::Events::AcquireResourceRequest lRequest;
+        lRequest.Construct(&mResourceReceiverQueue, reinterpret_cast<s32>(lpUserData), mi32PoolId, lpcName);
+        return mpOutputBuffer->GetResourceRequestQueue().AcquireResource(lRequest);
+    }
+    return false;
 }
 
 // ---------------------------------------------------------------------------
@@ -1009,33 +993,24 @@ void Module::DoCloseStream(const CgsFileSystem::ReadStream* lpReadStream)
 {
     mStreamMutex.Lock();
 
-    const s32 liIndex = FindStreamBuffer(lpReadStream);
-    CGS_ASSERT(liIndex != -1, "Can't Find this Stream Index");
+    const s32 lIndex = FindStreamBuffer(lpReadStream);
+    CGS_ASSERT_STREAM_AT(lIndex != -1, "Can't Find this Stream Index", CGS_ARTIST_PLAYBACK_MODULE_CPP, 1262);
 
-    StreamBuffer& lrBuffer = maStreamBuffers[liIndex];
-    if (lrBuffer.GetStatus() == StreamBuffer::E_STREAM_OPEN)
+    if (maStreamBuffers[lIndex].GetStatus() != StreamBuffer::E_STREAM_OPEN)
     {
-        // Post the close request (event type 18) into the deferred queue, then
-        // advance the record to E_WAITING_FOR_CLOSE.
-        CgsResource::Events::CloseReadStreamRequest lRequest;
-        lRequest.Construct(&mResourceReceiverQueue, liIndex, lrBuffer.GetReadStream());
-
-        if (!mDeferredResourceRequestQueue.AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lRequest), 18, sizeof(lRequest)))
-        {
-            CGS_FAIL("mDeferredResourceRequestQueue.CloseReadStream( lRequest )");
-        }
-
-        lrBuffer.SetStatus(StreamBuffer::E_WAITING_FOR_CLOSE);
+        CGS_ASSERT_AT(maStreamBuffers[lIndex].GetStatus() == StreamBuffer::E_USING_BUFFER,
+                      "StreamBuffer::E_USING_BUFFER == mStreamBuffers[ lIndex ].GetStatus()",
+                      CGS_ARTIST_PLAYBACK_MODULE_CPP, 1268);
+        StreamBuffer& lrBuffer = maStreamBuffers[lIndex];
+        lrBuffer.SetQueuedForClose();
     }
     else
     {
-        // Not open yet: it must still be opening -- queue the close for
-        // UpdateStreamBuffers to re-dispatch once the open response lands.
-        CGS_ASSERT(lrBuffer.GetStatus() == StreamBuffer::E_USING_BUFFER,
-                   "StreamBuffer::E_USING_BUFFER == mStreamBuffers[ lIndex ].GetStatus()");
-        CGS_ASSERT(!lrBuffer.GetQueuedForClose(), "!mbQueuedForClose");
-        lrBuffer.SetQueuedForClose();
+        CgsResource::Events::CloseReadStreamRequest lRequest;
+        lRequest.Construct(&mResourceReceiverQueue, lIndex, maStreamBuffers[lIndex].GetReadStream());
+        CGS_ASSERT_AT(mDeferredResourceRequestQueue.CloseReadStream(lRequest),
+                      "mDeferredResourceRequestQueue.CloseReadStream( lRequest )", CGS_ARTIST_PLAYBACK_MODULE_CPP, 1278);
+        maStreamBuffers[lIndex].SetStatus(StreamBuffer::E_WAITING_FOR_CLOSE);
     }
 
     mStreamMutex.Unlock();

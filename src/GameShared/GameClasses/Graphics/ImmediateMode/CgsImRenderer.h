@@ -95,9 +95,10 @@ namespace CgsGraphics
         static const DepthStencilState* ConstructDepthStencilState(
             rw::IResourceAllocator* lpAllocator, bool lbDepthTestEnable, bool lbDepthWriteEnable,
             renderengine::DepthStencilState::Function leFunction);
-        static const SamplerState* ConstructSamplerState(rw::IResourceAllocator* lpAllocator,
-                                                         u32 luArg2, u32 luArg3,
-                                                         u32 luArg4, u32 luArg5);
+        static const SamplerState* ConstructSamplerState(
+            rw::IResourceAllocator* lpAllocator, SamplerState::FilterMode leMinMagFilter,
+            SamplerState::FilterMode leMipFilter, SamplerState::AddressingMode leAddressU,
+            SamplerState::AddressingMode leAddressV);
         static renderengine::Texture* ConstructWhiteTexture(rw::IResourceAllocator* lpAllocator);
         static const renderengine::TextureState* ConstructDefaultTextureState(
             rw::IResourceAllocator* lpAllocator, renderengine::Texture* lpTexture);

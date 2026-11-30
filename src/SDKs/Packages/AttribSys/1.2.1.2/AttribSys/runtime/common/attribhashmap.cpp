@@ -31,7 +31,6 @@
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/attribsys.h"            // Attrib::Database (Node type-index resolve)
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribarray.h"   // Attrib::TypeDesc
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/attribsysallochooks.h"  // Attrib::Alloc (RebuildTable carve)
-#include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/vechashmap.h"           // Attrib::TableFreeFunc (old-array census release)
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribinstance.h"     // Attrib::Collection (Remove: mpClass)
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribclassprivate.h" // Attrib::ClassPrivate (Remove: mStaticData)
 #include <cstdlib>   // _rotl64
@@ -216,11 +215,7 @@ void Attrib::HashMap::RebuildTable(unsigned int luCount)
             }
         }
 
-        // Census-release the old array (the X360 decrements the live-byte
-        // census, refreshes the peak, then frees through the package
-        // allocator's heap and bumps the table-policy freed-byte counter --
-        // the committed TableFreeFunc is exactly that sequence).
-        Attrib::TableFreeFunc(lpOldTable, sizeof(Node) * lu16OldCapacity);
+        Attrib::HashMapTablePolicy::Free(lpOldTable, sizeof(Node) * lu16OldCapacity);
     }
 }
 

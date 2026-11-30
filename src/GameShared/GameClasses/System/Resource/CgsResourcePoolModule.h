@@ -222,8 +222,8 @@ namespace CgsResource
         void SendDeletePoolMemoryRequest(const Events::DeletePoolRequest* lpRequest, PoolIO::OutputBuffer* lpOutput);
 
         // @ 0x828E2F88 -- select the pool and arm ordinary or live-update allocation.
-        bool AllocateResourceList(u64 luId, s32 liPoolId, const void* lpEntries, s32 liNumEntries,
-                                  bool* lpNeeds, void* lpResources, bool lbLiveUpdateReplace, bool lbAllowFailiure);
+        bool AllocateResourceList(ID lId, s32 liPoolId, const BundleV2::ResourceEntry* lpEntries, s32 liNumEntries,
+                                  bool* lpNeeds, SmallResource* lpResources, bool lbLiveUpdateReplace, bool lbAllowFailiure);
 
     private:
         static void AssertNativeTypeLayout()

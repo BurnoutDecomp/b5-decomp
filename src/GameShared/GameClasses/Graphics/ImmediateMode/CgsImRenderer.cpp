@@ -156,34 +156,17 @@ const renderengine::TextureState* ImRendererBase::ConstructDefaultTextureState(
     rw::IResourceAllocator* lpAllocator, renderengine::Texture* lpTexture)
 {
     renderengine::TextureState::Parameters lParameters;
+    lParameters.SetTexture(lpTexture);
+    lParameters.SetMipFilter(SamplerState::FILTERMODE_NEAREST);
+    lParameters.SetMagFilter(SamplerState::FILTERMODE_LINEAR);
+    lParameters.SetMinFilter(SamplerState::FILTERMODE_LINEAR);
+    lParameters.SetAddressU(SamplerState::ADDRESSINGMODE_CLAMP);
+    lParameters.SetAddressV(SamplerState::ADDRESSINGMODE_CLAMP);
+    lParameters.SetAddressW(SamplerState::ADDRESSINGMODE_CLAMP);
 
-    lParameters.muAddressU      = 2;   // v5[0]
-    lParameters.muAddressV      = 2;   // v5[1]
-    lParameters.muAddressW      = 2;   // v5[2]
-    lParameters.muMagFilter     = 1;   // v5[3]
-    lParameters.muMinFilter     = 1;   // v5[4]
-    lParameters.muMipFilter     = 0;   // v5[5]  (memset 12 from v5[5] -> v5[5..7] = 0)
-    lParameters.muMagFilterZ        = 0;   // v5[6]
-    lParameters.muMinFilterZ        = 0;   // v5[7]
-    lParameters.muMinMipLevel = 13;  // v5[8]  (0xD)
-    lParameters.muMaxMipLevel        = 0;   // v5[9]
-    lParameters.muMaxAnisotropy       = 1;   // v5[10]
-    lParameters.mfMipLodBias    = 0.0f;// v5[11] = 0.0
-    lParameters.mfAnisotropyBias       = 0.0f;// v5[12] = 0.0
-    lParameters.miHGradientExpBias       = 0;   // v5[13]  (memset 12 from v5[13] -> v5[13..15] = 0)
-    lParameters.miVGradientExpBias       = 0;   // v5[14]
-    lParameters.muTrilinearThreshold       = 0;   // v5[15]
-    lParameters.mbWhiteBorder = 0;        // v6
-    lParameters.mbSeparateZFilterEnable = 0;        // v7
-    lParameters.mbWhiteBorderW = 0;        // v8
-    lParameters.mbPointBorderEnable = 1;        // v9
-    lParameters.mbUnidentified44 = 1;        // v10
-    lParameters.mpTexture  = lpTexture;// v11 = a2
-
-    const rw::ResourceDescriptor lDescriptor = renderengine::TextureState::GetResourceDescriptor(lParameters);
-    rw::Resource lStateResource = lpAllocator->DoAllocate(lDescriptor, 0);
-
-    return renderengine::TextureState::Initialize(lStateResource, lParameters);
+    const rw::Resource lResource = lpAllocator->Allocate(
+        renderengine::TextureState::GetResourceDescriptor(lParameters), 0);
+    return renderengine::TextureState::Initialize(lResource, lParameters);
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -192,34 +175,19 @@ const renderengine::TextureState* ImRendererBase::ConstructDefaultTextureState(
 // +0x00/+0x04 exactly as ARTIST stores them.
 // ---------------------------------------------------------------------------------------------------
 const SamplerState* ImRendererBase::ConstructSamplerState(
-    rw::IResourceAllocator* lpAllocator, u32 luArg2, u32 luArg3, u32 luArg4, u32 luArg5)
+    rw::IResourceAllocator* lpAllocator, SamplerState::FilterMode leMinMagFilter,
+    SamplerState::FilterMode leMipFilter, SamplerState::AddressingMode leAddressU,
+    SamplerState::AddressingMode leAddressV)
 {
     renderengine::SamplerState::Parameters lParameters;
-
-    lParameters.muAddressU = luArg4;          // +0x00 = a4
-    lParameters.muAddressV = luArg5;          // +0x04 = a5
-    lParameters.muAddressW = 0;               // +0x08
-    lParameters.muMagFilter = luArg2;              // +0x0C = a2
-    lParameters.muMinFilter = luArg2;           // +0x10 = a2
-    lParameters.muMipFilter = luArg3;           // +0x14 = a3
-    lParameters.muMagFilterZ = 0;           // +0x18 = ARTIST v7[6]
-    lParameters.muMinFilterZ = 0;               // +0x1C
-    lParameters.muMinMipLevel = 13;              // +0x20 = ARTIST v7[8]
-    lParameters.muMaxMipLevel = 0;               // +0x24
-    lParameters.muMaxAnisotropy = 1;             // +0x28
-    lParameters.mfMipLodBias = 0;                   // +0x2C
-    lParameters.mfAnisotropyBias = 0;                   // +0x30
-    lParameters.miHGradientExpBias = 0;    // +0x34
-    lParameters.miVGradientExpBias = 0;                   // +0x38
-    lParameters.muTrilinearThreshold = 0;                 // +0x3C
-    lParameters.mbWhiteBorder = 0;                 // +0x40
-    lParameters.mbSeparateZFilterEnable = 0;                 // +0x41
-    lParameters.mbWhiteBorderW = 0;                 // +0x42
-    lParameters.mbPointBorderEnable = 1;             // +0x43
-    lParameters.mbUnidentified44 = 1;                 // +0x44
+    lParameters.SetMipFilter(leMipFilter);
+    lParameters.SetAddressU(leAddressU);
+    lParameters.SetAddressV(leAddressV);
+    lParameters.SetMinFilter(leMinMagFilter);
+    lParameters.SetMagFilter(leMinMagFilter);
 
     const rw::ResourceDescriptor lDescriptor = renderengine::SamplerState::GetResourceDescriptor(lParameters);
-    const rw::Resource lResource = lpAllocator->DoAllocate(lDescriptor, 0);
+    const rw::Resource lResource = lpAllocator->Allocate(lDescriptor, 0);
     return renderengine::SamplerState::Initialize(lResource, lParameters);
 }
 
@@ -311,13 +279,17 @@ void ImRendererBase::ConstructOnceOnly(rw::IResourceAllocator* lpAllocator)
     mgStateLibrary.mpTextureState_Untextured = ConstructDefaultTextureState(
         lpAllocator, mgStateLibrary.mpTexture_White);
     mgStateLibrary.mpSamplerState_Linear_MipNearest_ClampUV = ConstructSamplerState(
-        lpAllocator, 1, 0, 2, 2);
+        lpAllocator, SamplerState::FILTERMODE_LINEAR, SamplerState::FILTERMODE_NEAREST,
+        SamplerState::ADDRESSINGMODE_CLAMP, SamplerState::ADDRESSINGMODE_CLAMP);
     mgStateLibrary.mpSamplerState_Linear_MipNearest_TileUV = ConstructSamplerState(
-        lpAllocator, 1, 0, 0, 0);
+        lpAllocator, SamplerState::FILTERMODE_LINEAR, SamplerState::FILTERMODE_NEAREST,
+        SamplerState::ADDRESSINGMODE_WRAP, SamplerState::ADDRESSINGMODE_WRAP);
     mgStateLibrary.mpSamplerState_Nearest_MipNearest_ClampUV = ConstructSamplerState(
-        lpAllocator, 0, 0, 2, 2);
+        lpAllocator, SamplerState::FILTERMODE_NEAREST, SamplerState::FILTERMODE_NEAREST,
+        SamplerState::ADDRESSINGMODE_CLAMP, SamplerState::ADDRESSINGMODE_CLAMP);
     mgStateLibrary.mpSamplerState_Nearest_MipNearest_TileUV = ConstructSamplerState(
-        lpAllocator, 0, 0, 0, 0);
+        lpAllocator, SamplerState::FILTERMODE_NEAREST, SamplerState::FILTERMODE_NEAREST,
+        SamplerState::ADDRESSINGMODE_WRAP, SamplerState::ADDRESSINGMODE_WRAP);
 }
 
 // ---------------------------------------------------------------------------------------------------

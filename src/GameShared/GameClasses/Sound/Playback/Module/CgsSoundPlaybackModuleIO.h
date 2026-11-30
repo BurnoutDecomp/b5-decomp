@@ -4,7 +4,7 @@
 #include "types.hpp"
 
 #include "GameShared/GameClasses/Module/CgsIOBuffer.h"             // CgsModule::IOBuffer (both bases)
-#include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"   // VariableEventQueue<4096,16> (the request queue)
+#include "GameShared/GameClasses/System/Resource/CgsResourceRequestQueue.h"
 #include "GameShared/GameClasses/Containers/CgsArray.h"            // Array<T,3> (the freed-buffer list)
 #include "GameShared/GameClasses/Sound/IO/CgsMessage.h"            // CgsSound::Io::QueueElement
 
@@ -22,11 +22,6 @@
 //     Array<QueueElement,3> [+4 data / +16 count -- the host Array<T,N>
 //     data-then-count layout matches], the VariableEventQueue<4096,16> [+20]).
 //
-// The DWARF spells the queue typedef through a ResourceRequestQueue<N> template
-// (h:50; the Module's own deferred queue is ResourceRequestQueue<1024>, h:51) --
-// on the host the underlying CgsModule::VariableEventQueue<N,16> is used
-// directly (the X360 asm dispatches those symbols; no distinct
-// ResourceRequestQueue code exists in the image).
 // =============================================================================
 
 namespace CgsSound
@@ -53,7 +48,7 @@ struct InputBuffer : public CgsModule::IOBuffer
 struct OutputBuffer : public CgsModule::IOBuffer
 {
     typedef CgsContainers::Array<CgsSound::Io::QueueElement, 3>  FreedBuffersArray;    // h:52
-    typedef CgsModule::VariableEventQueue<4096, 16> ResourceRequestQueue; // h:50 (ResourceRequestQueue<4096>)
+    typedef CgsResource::ResourceIO::ResourceRequestQueue<4096> ResourceRequestQueue; // h:50
 
     void Construct();   // h:104  (@0x826C5C40 carve site: base + queue Construct/Clear + array Construct/Clear)
     bool Prepare();     // h:108

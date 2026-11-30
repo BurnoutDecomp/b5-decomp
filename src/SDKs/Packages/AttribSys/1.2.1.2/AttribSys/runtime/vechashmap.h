@@ -270,11 +270,6 @@ namespace Attrib
         // X360 0x82806A28 -- table-invariant maintenance after a remove vacates a slot.
         u32 UpdateSearchLength(u32 luHomeSlot, u32 luFreedSlot);
 
-        // Attrib::Class::TablePolicy::GrowRequest -- the next-larger bucket count
-        // ((20 * n) / 16 + 3) & ~3, or 1 when n == 0. Declared here; bodied in
-        // vechashmap.cpp with the TablePolicy sizing helper.
-        u32 GrowRequest(u32 luCurrentEntries) const;
-
         Node* mTable;          // +0x00
         u16   mTableSize;      // +0x04
         u16   mNumEntries;     // +0x06
@@ -309,6 +304,11 @@ namespace Attrib
     class Class
     {
     public:
+        struct TablePolicy
+        {
+            static unsigned int GrowRequest(unsigned int luEntries, bool lbCollisionOverrun);
+        };
+
         // DWARF attribsys.h:594; ARTIST 82802F30 loads the full key.
         u64 GetKey() const { return mKey; }
 

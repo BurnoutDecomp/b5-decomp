@@ -305,15 +305,6 @@ void EntityManager::RemoveEntity(u16 lu16Index)
     mEntityPool.FreeObject(lu16Index);
 }
 
-// The index -> id lookup (see the header): the X360 reads the first word of
-// mEntityPool[index] through a truncated-name accessor.
-EntityId EntityManager::GetEntityIdByIndex(u16 lu16Index) const
-{
-    CGS_ASSERT(static_cast<s32>(lu16Index) < KI_MAX_NUM_ENTITIES,
-               "lu16Index < KI_MAX_NUM_ENTITIES");
-    return mEntityPool[lu16Index].mUserID;
-}
-
 bool EntityManager::IsEntityIndexAllocated(u16 lu16Index) const
 {
     return static_cast<s32>(lu16Index) < KI_MAX_NUM_ENTITIES

@@ -163,7 +163,12 @@ namespace CgsSceneManager
         // @0x828C7838 uses to turn a coarse-query result index back into an EntityId
         // (the X360 truncated accessor `CgsSceneManager::Scen(&mEntityManager, index)`
         // hands back &mEntityPool[index], whose first word is mUserID). DWARF h:144.
-        EntityId GetEntityIdByIndex(u16 lu16Index) const;
+        EntityId GetEntityIdByIndex(u16 lu16Index) const
+        {
+            CGS_ASSERT_AT(lu16Index < KI_MAX_NUM_ENTITIES, "lu16Index < KI_MAX_NUM_ENTITIES",
+                          "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsEntityManager.h", 301);
+            return mEntityPool[lu16Index].mUserID;
+        }
 
         // Slot-liveness probe (the same mEntityPool.IsObjectAllocated the X360 asserts
         // on before touching a slot); named so callers do not reach into the pool.

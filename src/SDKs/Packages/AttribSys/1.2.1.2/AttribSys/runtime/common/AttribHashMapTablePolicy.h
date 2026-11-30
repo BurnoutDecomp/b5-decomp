@@ -29,16 +29,8 @@ namespace Attrib
     class HashMapTablePolicy
     {
     public:
-        // X360 0x82804690 -- return liSize bytes (previously handed out by Allocate)
-        // to the AttribSys package allocator and decrement the live-byte census.
-        // The peak counter is refreshed against the post-decrement total to mirror
-        // the shared census update the X360 emits. lpBlock/liSize are only forwarded
-        // to the allocator when both are non-zero. Returns the freed block pointer
-        // (the X360 returns r3 from the inner free, which is the block; the
-        // Collection/ClassPrivate destructor thunks thread it back as their own
-        // this-return). Modelled as void* so it is host-pointer-width correct (the
-        // X360 r3 is a 32-bit pointer).
-        static void* Free(void* lpBlock, size_t liSize);
+        // Release a bucket allocation and update the live-byte census.
+        static void Free(void* lpBlock, size_t liSize);
 
         // The bare census-and-free sequence the AttribSys deleting destructors
         // inline at their `operator delete` sites (Attrib::Database @ 0x828057A8,
@@ -68,9 +60,13 @@ namespace Attrib
         static void* Allocate(size_t liSize, size_t liAlignment, size_t liOffset, int liFlags);
 
     private:
-        // Live bytes currently held by the hash-map policy (X360 dword_83011BFC).
-        static u32 smCurrentMemory;
-        // High-water mark of smCurrentMemory (X360 dword_83011BF8).
-        static u32 smPeakMemory;
+        // ARTIST code addresses the two counters through a single base at 0x83011BF8.
+        struct Census
+        {
+            u32 muPeakMemory;
+            u32 muCurrentMemory;
+        };
+        static Census smCensus;
+        friend void AllocationAccounting(size_t lnBytes, bool lbAdd);
     };
 }

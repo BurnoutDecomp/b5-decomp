@@ -222,34 +222,24 @@ bool EventInterpreterModule::IsPriorityEvent(s32 liEvent, ObjectEventObserver** 
 // override-entry pool (maHashElementPool[0..muHashElementPoolCount)) and test whether liEvent
 // is set in any entry's override mask. The first match blocks liEvent: write the owning
 // observer pointer through lrpBlockingEventObserver and return true.
-// (The X360 streams a dynamic CgsBitArray range assert for liEvent >= 600; reduced to the
-// static CGS_ASSERT per project convention.)
+// ARTIST reloads the override count at 82852F70 and the observer count at 82852F90.
+// The typed BitArray query supplies the original range assertion.
 // ---------------------------------------------------------------------------------------
 bool EventInterpreterModule::IsEventBlocked(s32 liEvent, EventObserver*& lrpBlockingEventObserver) const
 {
-    const s32 liCount = mnNumberPriorityEventObservers;
-    if (liCount <= 0)
-    {
-        return false;
-    }
-
-    for (s32 liIndex = 0; liIndex < liCount; ++liIndex)
+    for (s32 liIndex = 0; liIndex < mnNumberPriorityEventObservers; ++liIndex)
     {
         const PriorityObjectEventObserver& lrObserver = maPriorityEventObservers[liIndex];
-
-        // Only blocking observers that actually hold override entries can block.
-        if (!lrObserver.mbBlocking || lrObserver.muHashElementPoolCount == 0)
+        if (lrObserver.mbBlocking)
         {
-            continue;
-        }
-
-        for (u32 luEntry = 0; luEntry < lrObserver.muHashElementPoolCount; ++luEntry)
-        {
-            const sMapEntry& lrMapEntry = lrObserver.maHashElementPool[luEntry].GetValue();
-            if (lrMapEntry.mOverriddenEventListBitArray.IsBitSet(static_cast<u32>(liEvent)))
+            for (u32 luEntry = 0; luEntry < lrObserver.muHashElementPoolCount; ++luEntry)
             {
-                lrpBlockingEventObserver = lrObserver.mpObserver;
-                return true;
+                const sMapEntry& lrMapEntry = lrObserver.maHashElementPool[luEntry].GetValue();
+                if (lrMapEntry.mOverriddenEventListBitArray.IsBitSet(static_cast<u32>(liEvent)))
+                {
+                    lrpBlockingEventObserver = lrObserver.mpObserver;
+                    return true;
+                }
             }
         }
     }
@@ -643,15 +633,17 @@ bool EventInterpreterModule::RegisterForEvent(EventObserver* lpEventObserver, s3
 
     if (lpObjectEventObserver == 0)
     {
-        if (mnNumberEventObservers >= KI_MAX_OBSERVERS)
+        if (mnNumberEventObservers < KI_MAX_OBSERVERS)
         {
-            CGS_FAIL("Trying to register too many objects in: ");
+            lpObjectEventObserver = &maEventObservers[mnNumberEventObservers];
+            lpObjectEventObserver->mpObserver = lpEventObserver;
+            ++mnNumberEventObservers;
+        }
+        else
+        {
+            CGS_FAIL_AT("Trying to register too many objects in: ", CGS_ARTIST_FILE, 389);
             return false;
         }
-
-        lpObjectEventObserver = &maEventObservers[mnNumberEventObservers];
-        lpObjectEventObserver->mpObserver = lpEventObserver;
-        ++mnNumberEventObservers;
     }
 
     lpObjectEventObserver->RegisterForEvent(liEventType);
@@ -670,20 +662,21 @@ void EventInterpreterModule::UnRegisterForEvent(EventObserver* lpEventObserver, 
     ObjectEventObserver* lpObjectEventObserver = 0;
     FindObserverInEventObserverList(lpEventObserver, &lpObjectEventObserver);
 
-    if (lpObjectEventObserver == 0)
+    if (lpObjectEventObserver != 0)
+    {
+        lpObjectEventObserver->UnRegisterForEvent(liEventType);
+
+        PriorityObjectEventObserver* lpPriorityObserver = 0;
+        FindPriorityObserverInEventObserverList(lpEventObserver, &lpPriorityObserver);
+        if (lpPriorityObserver != 0 && lpPriorityObserver->IsRegisteredForEvent(liEventType))
+        {
+            lpPriorityObserver->UnRegisterForEvent(liEventType);
+        }
+    }
+    else
     {
         CGS_FAIL_AT(
             "Trying to remove an object as an observer when object is not in observer list: ", CGS_ARTIST_FILE, 441);
-        return;
-    }
-
-    lpObjectEventObserver->UnRegisterForEvent(liEventType);
-
-    PriorityObjectEventObserver* lpPriorityObserver = 0;
-    FindPriorityObserverInEventObserverList(lpEventObserver, &lpPriorityObserver);
-    if (lpPriorityObserver != 0 && lpPriorityObserver->IsRegisteredForEvent(liEventType))
-    {
-        lpPriorityObserver->UnRegisterForEvent(liEventType);
     }
 }
 
@@ -709,15 +702,17 @@ bool EventInterpreterModule::RegisterPriorityEvent(EventObserver* lpEventObserve
     FindPriorityObserverInEventObserverList(lpEventObserver, &lpPriorityObserver);
     if (lpPriorityObserver == 0)
     {
-        if (mnNumberPriorityEventObservers >= KI_MAX_OBSERVERS)
+        if (mnNumberPriorityEventObservers < KI_MAX_OBSERVERS)
         {
-            CGS_FAIL("Trying to register too many objects in: ");
+            lpPriorityObserver = &maPriorityEventObservers[mnNumberPriorityEventObservers];
+            lpPriorityObserver->mpObserver = lpEventObserver;
+            ++mnNumberPriorityEventObservers;
+        }
+        else
+        {
+            CGS_FAIL_AT("Trying to register too many objects in: ", CGS_ARTIST_FILE, 517);
             return false;
         }
-
-        lpPriorityObserver = &maPriorityEventObservers[mnNumberPriorityEventObservers];
-        lpPriorityObserver->mpObserver = lpEventObserver;
-        ++mnNumberPriorityEventObservers;
     }
 
     lpPriorityObserver->RegisterForEvent(liEventType, lpaEventOverrides, luOverrideCount);

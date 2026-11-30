@@ -261,7 +261,7 @@ namespace CgsPhysics
     // flag is what makes the slot re-allocatable. Zeroing the pointer would invent a store.
     bool JointData::RemoveJoint(s32 liIndex)
     {
-        CGS_ASSERT(liIndex < KI_SIZE, "liIndex < knSize");   // .cpp:2696 tripwire (blt skips)
+        CGS_ASSERT_AT(liIndex < KI_SIZE, "liIndex < knSize", KAC_ARTIST_ASSERT_SOURCE, 2696);
         mabUsedSlot[liIndex] = false;
         return true;
     }
@@ -1769,23 +1769,24 @@ namespace CgsPhysics
             const s32 liJointIndex = mJointData.GetIndexFromGameID(lGameId);
             if (liJointIndex == -1)
             {
-                // The flag-gated log line comes FIRST, then the assert, and the two use
-                // DIFFERENT literals: the log one carries a leading newline, the assert one
-                // does not.
+                // ARTIST 0x8289FAA0 logs the ID already used for the lookup.
                 if (CgsDev::Message::gxMessageFilterFlags & 1)
                 {
                     *CgsDev::Log::gpDebugPrint
                         << "\nPhysics: Bad search for a joint ID "
-                        << CgsDev::E_PRINTMODE_HEXONCE << lrEvent.mu64Id << "\n";
+                        << CgsDev::E_PRINTMODE_HEXONCE << lGameId.muId << "\n";
                 }
-                // :1792. Console text preserved; the id the console formats into the assert
-                // BUFFER is dropped, per the group banner.
-                CGS_ASSERT(liJointIndex != -1, "Physics: Bad search for a joint ID ");
+                CgsDev::Assert::BeginAssert();
+                CgsDev::StrStream lStream(CgsDev::Assert::gpcMessageBuffer,
+                    CgsDev::Assert::giMessageBufferSize);
+                // ARTIST 0x8289FAF8 reads the event ID again before formatting the assertion.
+                const u64 luId = lrEvent.mu64Id;
+                lStream << "Physics: Bad search for a joint ID " << CgsDev::E_PRINTMODE_HEXONCE << luId;
+                CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer,
+                    CGS_ASSERT_LOCATION(KAC_ARTIST_ASSERT_SOURCE, 1792));
+                CgsDev::Assert::EndAssert();
                 continue;
             }
-
-            CGS_ASSERT(liJointIndex < JointData::KI_SIZE, "liIndex < knSize");        // h:621
-            CGS_ASSERT(mJointData.IsSlotUsed(liJointIndex), "mabUsedSlot[liIndex]");  // h:622
 
             rw_physics::Joint* const lpJoint = mJointData.GetJoint(liJointIndex);
 

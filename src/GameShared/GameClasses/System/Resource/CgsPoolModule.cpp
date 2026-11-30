@@ -138,7 +138,7 @@ namespace CgsResource
                                                      PoolIO::OutputBuffer* /*lpOutputBuffer*/)
     {
         const Events::AllocateResourceListRequest& lrRequest = *lpRequest;
-        AllocateResourceList(lrRequest.mListId.GetHash(), lrRequest.miPoolId,
+        AllocateResourceList(lrRequest.mListId, lrRequest.miPoolId,
             lrRequest.mpEntries, lrRequest.miNumEntries, lrRequest.mpNeeds,
             lrRequest.mpResources, lrRequest.mbLiveUpdateReplace, lrRequest.mbAllowFailiure);
         miAllocateRequestEventId = lrRequest.miEventId;
@@ -540,36 +540,37 @@ namespace CgsResource
     // AllocateResourceList -- select the target pool and arm ordinary or live-update allocation.
     // The actual allocation is performed by the corresponding update state.
     // ----------------------------------------------------------------------------------------------
-    bool PoolModule::AllocateResourceList(u64 luId, s32 liPoolId, const void* lpEntries, s32 liNumEntries,
-                                          bool* lpNeeds, void* lpResources, bool lbLiveUpdateReplace, bool lbAllowFailiure)
+    bool PoolModule::AllocateResourceList(ID lId, s32 liPoolId, const BundleV2::ResourceEntry* lpEntries,
+                                          s32 liNumEntries, bool* lpNeeds, SmallResource* lpResources,
+                                          bool lbLiveUpdateReplace, bool lbAllowFailiure)
     {
-        // ARTIST 828E2F88 (the old 82900690 citation was incorrect). r4 carries
-        // the whole ID; r5 is the pool ID, and r11 carries allow-failure.
-        CGS_ASSERT(mProcessState == E_UPDATESTATE_IDLE || mProcessState == E_UPDATESTATE_DEALLOCATING_LIST,
-                   "Can only entry allocate list state from idle state\n");
-        ID lId;
-        lId.SetHash(luId);
-        Pool* lpPool = 0;
-        if (!lbLiveUpdateReplace || liPoolId >= 0)
+        CGS_ASSERT_STREAM_AT(mProcessState == E_UPDATESTATE_IDLE || mProcessState == E_UPDATESTATE_DEALLOCATING_LIST,
+                             "Can only entry allocate list state from idle state\n", CGS_ARTIST_CGSPOOLMODULE_FILE, 1696);
+
+        if (!lbLiveUpdateReplace)
         {
             const s32 liPoolIndex = GetPoolIndex(liPoolId);
-            CGS_ASSERT(liPoolIndex >= 0, "Pool not found\n");
+            CGS_ASSERT_STREAM_AT(liPoolIndex >= 0, "Pool " << liPoolId << " not found\n",
+                                 CGS_ARTIST_CGSPOOLMODULE_FILE, 1704);
+            mAllocateState.BeginAllocation(&maPools[liPoolIndex], lId, lpEntries,
+                                           liNumEntries, &mAllocListSet, lpNeeds, lpResources, lbAllowFailiure);
+            mProcessState = E_UPDATESTATE_ALLOCATING_LIST;
+            return true;
+        }
+
+        Pool* lpPool;
+        if (liPoolId >= 0)
+        {
+            const s32 liPoolIndex = GetPoolIndex(liPoolId);
+            CGS_ASSERT_STREAM_AT(liPoolIndex >= 0, "Pool " << liPoolId << " not found\n",
+                                 CGS_ARTIST_CGSPOOLMODULE_FILE, 1728);
             lpPool = &maPools[liPoolIndex];
         }
-        if (lbLiveUpdateReplace)
-        {
-            mLiveUpdateState.BeginAllocation(lpPool, lId,
-                static_cast<const BundleV2::ResourceEntry*>(lpEntries), liNumEntries,
-                lpNeeds, static_cast<SmallResource*>(lpResources));
-            mProcessState = E_UPDATESTATE_LIVEUPDATE;
-        }
         else
-        {
-            mAllocateState.BeginAllocation(lpPool, lId,
-                static_cast<const BundleV2::ResourceEntry*>(lpEntries), liNumEntries,
-                &mAllocListSet, lpNeeds, static_cast<SmallResource*>(lpResources), lbAllowFailiure);
-            mProcessState = E_UPDATESTATE_ALLOCATING_LIST;
-        }
+            lpPool = 0;
+
+        mLiveUpdateState.BeginAllocation(lpPool, lId, lpEntries, liNumEntries, lpNeeds, lpResources);
+        mProcessState = E_UPDATESTATE_LIVEUPDATE;
         return true;
     }
 }

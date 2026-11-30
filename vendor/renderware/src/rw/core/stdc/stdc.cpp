@@ -148,18 +148,13 @@ void MemFill8(void* lpDst, u8 luValue, u32 luSize)
 // lpA's byte is smaller, +1 if larger, 0 if all luSize bytes match.
 s32 MemCompare(const void* lpA, const void* lpB, u32 luSize)
 {
-    if (luSize == 0)
-    {
-        return 0;
-    }
-
     const s8* lpcA = static_cast<const s8*>(lpA);
-    const s8* lpcB = static_cast<const s8*>(lpB);
     u32 luIndex = 0;
-    for (;;)
+    const s8* lpcB = static_cast<const s8*>(lpB);
+    for (; luIndex < luSize; ++luIndex, ++lpcA, ++lpcB)
     {
-        s32 liA = lpcA[luIndex];
-        s32 liB = lpcB[luIndex];
+        const s32 liB = *lpcB;
+        const s32 liA = *lpcA;
         if (liA < liB)
         {
             return -1;
@@ -168,12 +163,8 @@ s32 MemCompare(const void* lpA, const void* lpB, u32 luSize)
         {
             return 1;
         }
-        ++luIndex;
-        if (luIndex >= luSize)
-        {
-            return 0;
-        }
     }
+    return 0;
 }
 
 // memcpy (0x82BC81A0): for >= 64 bytes, head-align the source to 4, then copy 16-byte
@@ -235,16 +226,11 @@ void MemCopy(void* lpDst, const void* lpSrc, u32 luSize)
 char* StringCat(char* lpcDst, const char* lpcSrc)
 {
     char* lpcEnd = lpcDst;
-    while (*lpcEnd != '\0')
-    {
-        ++lpcEnd;
-    }
+    char lcChar = *lpcEnd;
+    while (lcChar != '\0')
+        lcChar = *++lpcEnd;
 
-    while (*lpcSrc != '\0')
-    {
-        *lpcEnd++ = *lpcSrc++;
-    }
-    *lpcEnd = '\0';
+    StringCopy(lpcEnd, lpcSrc);
     return lpcDst;
 }
 
@@ -431,19 +417,21 @@ s32 Snprintf(char* lpcDst, s32 liSize, const char* lpcFormat, ...)
     return liWritten;
 }
 
-// ----------------------------------------------------------------------------
-// ConvertI64ToA -- signed 64-bit integer -> text in liRadix (the header contract
-// records that every call site passes 10).
-//
-// BODIED 2026-08-01 (reset-player-car wave). The SCOPE NOTE at the top still holds
-// for ConvertIToA / ConvertXToA / the printf family; this one entry point is bodied
-// because CgsAttribSys::AttribSysCollectionKey::GetHashKey @0x82805C20 -- the
-// function that turns a VehicleListEntry's asset GUID into the AttribSys key
-// RaceCarEntityModule::SpawnRaceCar publishes -- is its only in-tree caller, and it
-// consumes nothing but the decimal text. FLAG: written to the header's own contract
-// (the same job the CRT's _i64toa does), NOT transcribed from the X360's recursive
-// digit-emit helper. Digit ORDER, the '-' prefix and the returned pointer are the
-// whole observable and all three are unambiguous.
+namespace
+{
+    // ARTIST 0x82BC7470 appends the most-significant decimal digits first.
+    char* AppendDecimalDigits(char* lpCursor, s64 llValue)
+    {
+        if (llValue > 0)
+        {
+            lpCursor = AppendDecimalDigits(lpCursor, llValue / 10);
+            *lpCursor++ = static_cast<char>('0' + llValue % 10);
+        }
+        return lpCursor;
+    }
+}
+
+// ARTIST 0x82BC77F0 uses the recursive writer for decimal digits.
 char* ConvertI64ToA(s64 llValue, char* lpcDst, s32 liRadix)
 {
     if (lpcDst == 0)
@@ -456,17 +444,33 @@ char* ConvertI64ToA(s64 llValue, char* lpcDst, s32 liRadix)
         return lpcDst;
     }
 
+    if (liRadix == 10)
+    {
+        if (llValue == (-9223372036854775807LL - 1))
+        {
+            return StringCopy(lpcDst, "-9223372036854775808");
+        }
+
+        char* lpcOut = lpcDst;
+        if (llValue < 0)
+        {
+            *lpcOut++ = '-';
+            llValue = -llValue;
+        }
+        if (llValue == 0)
+        {
+            *lpcOut++ = '0';
+        }
+        else
+        {
+            lpcOut = AppendDecimalDigits(lpcOut, llValue);
+        }
+        *lpcOut = '\0';
+        return lpcDst;
+    }
+
     char* lpcOut = lpcDst;
-    u64 luMagnitude;
-    if (llValue < 0 && liRadix == 10)
-    {
-        *lpcOut++ = '-';
-        luMagnitude = static_cast<u64>(-(llValue + 1)) + 1u;   // -LLONG_MIN safe
-    }
-    else
-    {
-        luMagnitude = static_cast<u64>(llValue);
-    }
+    u64 luMagnitude = static_cast<u64>(llValue);
 
     // Emit least-significant digit first, then reverse the digit run in place.
     char* lpcDigits = lpcOut;

@@ -8,8 +8,7 @@ namespace Attrib
 // ---- static census ---------------------------------------------------------
 // The two file-scope byte counters the X360 keeps beside the AttribSys database
 // pointer (dword_83011BFC / dword_83011BF8). Zero-initialised at load.
-u32 HashMapTablePolicy::smCurrentMemory = 0;
-u32 HashMapTablePolicy::smPeakMemory    = 0;
+HashMapTablePolicy::Census HashMapTablePolicy::smCensus = { 0, 0 };
 
 // @ 0x82804690 -- hash-map bucket-array release.
 //
@@ -18,25 +17,21 @@ u32 HashMapTablePolicy::smPeakMemory    = 0;
 // sequence for both alloc and free, so the high-water store is left in on the free
 // path), then -- only when both the block and the size are non-zero -- hand the
 // block back to the AttribSys package allocator under the "Attrib::HashMapTable"
-// diagnostic tag. Returns the package allocator's free result.
-void* HashMapTablePolicy::Free(void* lpBlock, size_t liSize)
+// diagnostic tag.
+void HashMapTablePolicy::Free(void* lpBlock, size_t liSize)
 {
-    void* lpResult = lpBlock;
 
-    const u32 luNewCurrent = smCurrentMemory - static_cast<u32>(liSize);
-    smCurrentMemory = luNewCurrent;
-    if (smCurrentMemory > smPeakMemory)
-        smPeakMemory = luNewCurrent;
+    const u32 luPreviousPeak = smCensus.muPeakMemory;
+    const u32 luNewCurrent = smCensus.muCurrentMemory - static_cast<u32>(liSize);
+    smCensus.muCurrentMemory = luNewCurrent;
+    if (luNewCurrent > luPreviousPeak)
+        smCensus.muPeakMemory = luNewCurrent;
 
     if (lpBlock != NULL && liSize != 0)
     {
-        CgsAttribSys::AttribSysPackageAllocator* lpAllocator =
-            CgsAttribSys::AttribSysMemoryManager::GetAttribSysAllocator();
-        lpAllocator->Free(lpBlock, static_cast<s32>(liSize), "Attrib::HashMapTable");
-        lpResult = lpBlock;
+        CgsAttribSys::AttribSysMemoryManager::GetAttribSysAllocator()->Free(
+            lpBlock, static_cast<s32>(liSize), "Attrib::HashMapTable");
     }
-
-    return lpResult;
 }
 
 // The shared census-and-free body the AttribSys object deleting destructors inline.
@@ -48,10 +43,10 @@ void* HashMapTablePolicy::Free(void* lpBlock, size_t liSize)
 // object's should-free branch) and the tag is whatever the site passed (NULL there).
 void* HashMapTablePolicy::FreeWithCensus(void* lpBlock, size_t liSize, const char* lpcTag)
 {
-    const u32 luNewCurrent = smCurrentMemory - static_cast<u32>(liSize);
-    smCurrentMemory = luNewCurrent;
-    if (smCurrentMemory > smPeakMemory)
-        smPeakMemory = luNewCurrent;
+    const u32 luNewCurrent = smCensus.muCurrentMemory - static_cast<u32>(liSize);
+    smCensus.muCurrentMemory = luNewCurrent;
+    if (smCensus.muCurrentMemory > smCensus.muPeakMemory)
+        smCensus.muPeakMemory = luNewCurrent;
 
     CgsAttribSys::AttribSysPackageAllocator* lpAllocator =
         CgsAttribSys::AttribSysMemoryManager::GetAttribSysAllocator();
@@ -67,10 +62,10 @@ void* HashMapTablePolicy::FreeWithCensus(void* lpBlock, size_t liSize, const cha
 // the X360 emits (cmplwi r30,0 / beq) before the operator delete call. Returns lpBlock.
 void* HashMapTablePolicy::FreeWithCensusIf(void* lpBlock, size_t liSize, const char* lpcTag)
 {
-    const u32 luNewCurrent = smCurrentMemory - static_cast<u32>(liSize);
-    smCurrentMemory = luNewCurrent;
-    if (smCurrentMemory > smPeakMemory)
-        smPeakMemory = luNewCurrent;
+    const u32 luNewCurrent = smCensus.muCurrentMemory - static_cast<u32>(liSize);
+    smCensus.muCurrentMemory = luNewCurrent;
+    if (smCensus.muCurrentMemory > smCensus.muPeakMemory)
+        smCensus.muPeakMemory = luNewCurrent;
 
     if (lpBlock != NULL && liSize != 0)
     {

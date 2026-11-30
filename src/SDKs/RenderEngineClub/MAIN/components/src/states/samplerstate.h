@@ -1,6 +1,7 @@
 #pragma once
 
 #include "types.hpp"
+#include <xtl.h>
 #include "rw/rwcore_structs.h"
 
 // Shared declarations for the existing ARTIST sampler producer and its callers.
@@ -37,8 +38,56 @@ namespace renderengine
         u32 muInitialized;
 
 
+        // Native sampler values, passed through to the XDK render-state setters.
+        enum FilterMode
+        {
+            FILTERMODE_NEAREST = D3DTEXF_POINT,
+            FILTERMODE_LINEAR = D3DTEXF_LINEAR,
+            FILTERMODE_NONE = D3DTEXF_NONE,
+            FILTERMODE_FORCEENUMSIZEINT = 0x7FFFFFFF
+        };
+
+        enum AddressingMode
+        {
+            ADDRESSINGMODE_WRAP = D3DTADDRESS_WRAP,
+            ADDRESSINGMODE_CLAMP = D3DTADDRESS_CLAMP,
+            ADDRESSINGMODE_FORCEENUMSIZEINT = 0x7FFFFFFF
+        };
+
         struct Parameters
         {
+            Parameters()
+            {
+                muAddressU = ADDRESSINGMODE_WRAP;
+                muAddressV = ADDRESSINGMODE_WRAP;
+                muAddressW = ADDRESSINGMODE_WRAP;
+                muMagFilter = FILTERMODE_NEAREST;
+                muMinFilter = FILTERMODE_NEAREST;
+                muMipFilter = FILTERMODE_NONE;
+                muMagFilterZ = 0;
+                muMinFilterZ = 0;
+                muMinMipLevel = 13;
+                muMaxMipLevel = 0;
+                muMaxAnisotropy = 1;
+                mfMipLodBias = 0.0f;
+                mfAnisotropyBias = 0.0f;
+                miHGradientExpBias = 0;
+                miVGradientExpBias = 0;
+                muTrilinearThreshold = 0;
+                mbWhiteBorder = 0;
+                mbSeparateZFilterEnable = 0;
+                mbWhiteBorderW = 0;
+                mbPointBorderEnable = 1;
+                mbUnidentified44 = 1;
+            }
+
+            void SetAddressU(AddressingMode leMode) { muAddressU = leMode; }
+            void SetAddressV(AddressingMode leMode) { muAddressV = leMode; }
+            void SetAddressW(AddressingMode leMode) { muAddressW = leMode; }
+            void SetMagFilter(FilterMode leMode) { muMagFilter = leMode; }
+            void SetMinFilter(FilterMode leMode) { muMinFilter = leMode; }
+            void SetMipFilter(FilterMode leMode) { muMipFilter = leMode; }
+
             u32 muAddressU, muAddressV, muAddressW;
             u32 muMagFilter, muMinFilter, muMipFilter, muMagFilterZ, muMinFilterZ;
             u32 muMinMipLevel, muMaxMipLevel, muMaxAnisotropy;

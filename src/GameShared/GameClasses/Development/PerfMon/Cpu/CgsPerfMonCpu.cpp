@@ -50,12 +50,9 @@ namespace CgsDev
         CGS_STATIC_ASSERT(offsetof(PerfMonCpuInstance, miOrigLibPerfTraceId) == 88, "ARTIST monitor trace");
         CGS_STATIC_ASSERT(sizeof(PerfMonCpuMonitorData) == 44, "ARTIST monitor snapshot");
         miMaxMonitorCount = liMaxMonitors;
-        rw::ResourceDescriptor lDescriptor;
-        lDescriptor.m_baseResourceDescriptors[0].m_size = sizeof(PerfMonCpuInstance) * liMaxMonitors;
-        lDescriptor.m_baseResourceDescriptors[0].m_alignment = 16;
-        mpMonitorsArray = static_cast<PerfMonCpuInstance*>(lpAllocator->Allocate(lDescriptor, 0).m_baseResources[0]);
-        if (!mpMonitorsArray)
-            MonitorAssert("mpMonitorsArray", CGS_ASSERT_LOCATION(gpcSource, 71));
+        mpMonitorsArray = static_cast<PerfMonCpuInstance*>(
+            lpAllocator->AllocateMemoryResource(sizeof(PerfMonCpuInstance) * liMaxMonitors, 16, 0));
+        CGS_ASSERT_AT(mpMonitorsArray != 0, "mpMonitorsArray", gpcSource, 71);
         miMonitorCount = 0;
         meGameFrequency = E_PMF_60HZ;
         mbResetAllValues = true;
@@ -76,15 +73,14 @@ namespace CgsDev
     {
         for (s32 liIndex = 0; liIndex < miMonitorCount; ++liIndex)
         {
-            PerfMonCpuInstance& lrInstance = mpMonitorsArray[liIndex];
-            lrInstance.miFrameCounter = 0;
-            lrInstance.mu64StartValue = 0;
-            lrInstance.mu64Value = 0;
-            lrInstance.mfAverageValue = 0.0f;
-            lrInstance.mfMinMaxValue = 0.0f;
-            lrInstance.miNumCalls = 0;
-            lrInstance.mfAverageAccumulator = 0.0f;
-            lrInstance.miMaxCalls = 0;
+            mpMonitorsArray[liIndex].miFrameCounter = 0;
+            mpMonitorsArray[liIndex].mu64Value = 0;
+            mpMonitorsArray[liIndex].mu64StartValue = 0;
+            mpMonitorsArray[liIndex].mfAverageValue = 0.0f;
+            mpMonitorsArray[liIndex].mfMinMaxValue = 0.0f;
+            mpMonitorsArray[liIndex].miNumCalls = 0;
+            mpMonitorsArray[liIndex].mfAverageAccumulator = 0.0f;
+            mpMonitorsArray[liIndex].miMaxCalls = 0;
         }
     }
 
@@ -164,9 +160,11 @@ namespace CgsDev
             PrepareActiveMonitorsForUpdate();
             for (s32 liIndex = 0; liIndex < miMonitorCount; ++liIndex)
             {
-                PerfMonCpuInstance& lrInstance = mpMonitorsArray[liIndex];
-                lrInstance.mfMinMaxValue = lrInstance.mbMinimum ? 100.0f : 0.0f;
-                lrInstance.miMaxCalls = 0;
+                if (mpMonitorsArray[liIndex].mbMinimum)
+                    mpMonitorsArray[liIndex].mfMinMaxValue = 100.0f;
+                else
+                    mpMonitorsArray[liIndex].mfMinMaxValue = 0.0f;
+                mpMonitorsArray[liIndex].miMaxCalls = 0;
             }
             mbResetAllValues = false;
         }
