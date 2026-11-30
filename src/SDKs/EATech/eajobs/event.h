@@ -106,6 +106,7 @@ namespace Detail
     {
         BucketListNode();
         ~BucketListNode() { Clear(); }
+        static void* operator new(size_t size) throw();
         static void operator delete(void* p);
 
         // ARTIST 82BCB040 destroys the successor before resetting this node.
@@ -118,10 +119,7 @@ namespace Detail
         // ARTIST 0x82BCA348/390 expands the first node and calls ListSize for overflow.
         u32 ListSize() const { return mSize + (mNext ? mNext->ListSize() : 0); }
 
-        // Append by value. Walks the chain to the node with free space (or that
-        // owns no full successor), allocating + zero-initialising a fresh overflow
-        // node through the installed Jobs allocator when the tail is full. Stores the
-        // element (member-wise) into the tail node's next free slot and bumps mSize.
+        // Append to the first node with space, allocating an overflow node when needed.
         void Add(const T& rElement);
 
         const T& operator[](int iIndex) const;

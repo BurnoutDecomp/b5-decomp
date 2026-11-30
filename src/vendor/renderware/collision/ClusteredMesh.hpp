@@ -34,6 +34,7 @@ struct ClusteredMesh : public Procedural
     u32* mpCluster;
     ClusterParams mClusterParams;
 
+    u32 GetUnitSize(u32 index, u32 offset) const;
     u32 NumVolumesInUnit(u32 index, u32 offset) const;
 
     KdTree* GetKDTree() const { return mpKDTree; }

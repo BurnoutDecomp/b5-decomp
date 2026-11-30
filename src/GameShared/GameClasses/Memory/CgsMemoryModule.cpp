@@ -267,7 +267,7 @@ namespace CgsMemory
             ProcessDestroyBankRequest(static_cast<const MemoryIO::DestroyBankRequest*>(lpRequest), lpOutput);
             break;
         case MemoryIO::E_EVENT_TYPE_CREATE_ALLOCATOR:            ProcessCreateAllocatorRequest(lpRequest, lpOutput);        break;
-        case MemoryIO::E_EVENT_TYPE_DESTROY_ALLOCATOR:           ProcessDestroyAllocatorRequest(lpRequest, lpOutput);       break;
+        case MemoryIO::E_EVENT_TYPE_DESTROY_ALLOCATOR:           ProcessDestroyAllocatorRequest(static_cast<const MemoryIO::DestroyAllocatorRequest*>(lpRequest), lpOutput);       break;
         default:
             CGS_FAIL_AT("Unkown memory request type", CGS_ARTIST_FILE, 333);
             break;
@@ -512,32 +512,33 @@ namespace CgsMemory
     }
     // @ 0x8286DD40 - tear down an allocator: destroy its (leaf) bank, then shut down the heap or linear
     // allocator that backed it, and reply with the result.
-    void MemoryModule::ProcessDestroyAllocatorRequest(const MemoryIO::MemoryRequest* lpRequest, MemoryIO::OutputBuffer* lpOutput)
+    void MemoryModule::ProcessDestroyAllocatorRequest(const MemoryIO::DestroyAllocatorRequest* lpRequest, MemoryIO::OutputBuffer* lpOutput)
     {
-        const MemoryIO::DestroyAllocatorRequest* lpReq = static_cast<const MemoryIO::DestroyAllocatorRequest*>(lpRequest);
         MemoryIO::DestroyAllocatorResponse lResponse;
         lResponse.Construct(lpRequest->GetUser(), lpRequest->GetEventId());
 
-        MemoryIO::ResultCodes leResult;
-        if (lpReq->GetHeapAllocator() != 0 || lpReq->GetLinearAllocator() != 0)
+        if (lpRequest->GetHeapAllocator() != 0 || lpRequest->GetLinearAllocator() != 0)
         {
-            leResult = static_cast<MemoryIO::ResultCodes>(DestroyBank(lpReq->GetBankId(), true));   // leaf mode
+            const MemoryIO::ResultCodes leResult = static_cast<MemoryIO::ResultCodes>(DestroyBank(lpRequest->GetBankId(), true));
             if (leResult == MemoryIO::E_RESULT_OK)
             {
-                if (lpReq->GetHeapAllocator() != 0)
-                    lpReq->GetHeapAllocator()->Destruct();        // X360: GeneralAllocator::Shutdown(heap's allocator)
+                if (lpRequest->GetHeapAllocator() != 0)
+                    // ARTIST 8286DE24 calls the embedded allocator's SDK shutdown here.
+                    lpRequest->GetHeapAllocator()->GetAllocator()->Shutdown();
+                else if (lpRequest->GetLinearAllocator() != 0)
+                    lpRequest->GetLinearAllocator()->Destruct();
                 else
-                    lpReq->GetLinearAllocator()->Destruct();
+                    CGS_FAIL_AT("Allorcators are NULL", CGS_ARTIST_FILE, 868);
             }
+            lResponse.SetResult(leResult);
         }
         else
         {
-            CGS_FAIL("Allocator not set");
-            leResult = MemoryIO::E_RESULT_ALLOCATOR_NOT_SET;
+            CGS_FAIL_STREAM_AT("Allocator is not set\n", CGS_ARTIST_FILE, 876);
+            lResponse.SetResult(MemoryIO::E_RESULT_ALLOCATOR_NOT_SET);
         }
 
-        lResponse.SetResult(leResult);
-        lpOutput->GetMemoryResponseQueue()->AddEvent(&lResponse, lResponse.GetEventType(),
+        lpOutput->GetMemoryResponseQueue()->AddEvent(&lResponse, lpRequest->GetEventType(),
                                                      static_cast<s32>(sizeof(lResponse)));
     }
     // @ 0x8286CDB8 - create a multi-type resource bank (the backing memory for a resource Pool) and reply

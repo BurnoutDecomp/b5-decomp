@@ -290,15 +290,15 @@ namespace ICE
     // GetValue and written here via SetValue. liElement is the element-description
     // index (the GetValue/SetValue first-arg convention); liChannel bounds the key.
     // ------------------------------------------------------------------------
-    s32 ICETake::CopyKeyElement(s32 liChannel, s32 liDestKey, s32 liElement,
+    void ICETake::CopyKeyElement(s32 liChannel, u16 lu16DestKey, s32 liElement,
                                 const ICETake* lpSrc, u16 lu16SrcKey)
     {
-        CGS_ASSERT((s16)liDestKey <= mChannels[liChannel].GetNumKeys(),
-                   "(dest_key) <= channel.GetNumKeys()");
+        CGS_ASSERT_AT(lu16DestKey <= mChannels[liChannel].GetNumKeys(),
+            "( dest_key) <= channel.GetNumKeys()",
+            "..\\..\\..\\SDKs\\Packages\\ICE\\ICEData.cpp",
+            1655);
 
-        const ICEValue lValue = lpSrc->GetValue(liElement, lu16SrcKey);
-        SetValue(liElement, (u16)liDestKey, lValue);
-        return 1;
+        SetValue(liElement, lu16DestKey, lpSrc->GetValue(liElement, lu16SrcKey));
     }
 
     // ------------------------------------------------------------------------

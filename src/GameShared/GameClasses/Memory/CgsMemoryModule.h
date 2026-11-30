@@ -31,7 +31,7 @@ namespace CgsModule { struct IOBufferStack; }
 // pass. MemoryBank/MemoryBlock stay forward-declared (used only via pointer members until then).
 namespace CgsMemory
 {
-    namespace MemoryIO { class InputBuffer; struct OutputBuffer; struct CreateBankRequest; struct DestroyBankRequest; struct MemoryRequest; struct CreateLinearAllocatorRequest; struct CreateGeneralAllocatorRequest; }
+    namespace MemoryIO { class InputBuffer; struct OutputBuffer; struct CreateBankRequest; struct DestroyBankRequest; struct DestroyAllocatorRequest; struct MemoryRequest; struct CreateLinearAllocatorRequest; struct CreateGeneralAllocatorRequest; }
 
     class MemoryModule : public CgsModule::ModuleSingleBuffered
     {
@@ -131,7 +131,7 @@ namespace CgsMemory
         void ProcessCreateLinearAllocatorRequest(const MemoryIO::CreateLinearAllocatorRequest* lpRequest, MemoryIO::OutputBuffer* lpOutput);
         void ProcessCreateGeneralAllocatorRequest(const MemoryIO::CreateGeneralAllocatorRequest* lpRequest, MemoryIO::OutputBuffer* lpOutput);
         void ProcessCreateAllocatorRequest(const MemoryIO::MemoryRequest* lpRequest, MemoryIO::OutputBuffer* lpOutput);
-        void ProcessDestroyAllocatorRequest(const MemoryIO::MemoryRequest* lpRequest, MemoryIO::OutputBuffer* lpOutput);
+        void ProcessDestroyAllocatorRequest(const MemoryIO::DestroyAllocatorRequest* lpRequest, MemoryIO::OutputBuffer* lpOutput);
         void ProcessCreateResourceRequest(const MemoryIO::MemoryRequest* lpRequest, MemoryIO::OutputBuffer* lpOutput);
 
         // ---- members (DWARF order; x64-laid-out, not the X360 32-bit offsets) ----

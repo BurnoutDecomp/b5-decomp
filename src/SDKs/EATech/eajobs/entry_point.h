@@ -48,12 +48,20 @@ namespace Jobs
             CODE_RECYCLE_DEFAULT = 1
         };
 
-        // ARTIST default settings (Job::Clear82BCA110 and JobInstance ctor).
-        // Native pointers are initialized by member, not a console byte image.
-        EntryPoint() : mPriority(JOB_PRIORITY_DEFAULT), mAffinity(JOB_AFFINITY_ANY),
-            mEnvironment(JOB_ENVIRONMENT_LOCAL), mKernelSwap(SWAP_OFF),
-            mCodeRecycle(CODE_RECYCLE_ON), mBreakOnEntry(false), mAllowSleepOn(false),
-            mpfnLocalJob(0) { for (int li = 0; li < 16; ++li) mName[li] = 0; }
+        // ARTIST 82BCB0E8, 82BCBB78 and 82BCB754 initialize only the first name byte.
+        // The other fields hold the default scheduling parameters and code pointer.
+        EntryPoint()
+        {
+            mName[0] = '\0';
+            mPriority = JOB_PRIORITY_DEFAULT;
+            mAffinity = JOB_AFFINITY_ANY;
+            mCodeRecycle = CODE_RECYCLE_ON;
+            mKernelSwap = SWAP_OFF;
+            mBreakOnEntry = false;
+            mAllowSleepOn = false;
+            mEnvironment = JOB_ENVIRONMENT_LOCAL;
+            mpfnLocalJob = 0;
+        }
 
         // entry_point.h:55 -- point this entry at a job's code. The environment form
         // selects JOB_ENVIRONMENT_LOCAL (a function pointer) or JOB_ENVIRONMENT_SPU_THREADS

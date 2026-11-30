@@ -27,9 +27,9 @@ namespace EA
 namespace Jobs
 {
 
-    Event::Event() : mType(EVENT_TYPE_NONE), mDecrementerLocation(0)
+    // The folded constructor at ARTIST 82B42DC0 initializes the inactive tag.
+    Event::Event() : mType(EVENT_TYPE_NONE)
     {
-        mWritePtrValue=0; mWritePtrLocation=0;
     }
     Event::Event(Type type,u32 value,u32* location,u32* counter)
         : mType(type),mDecrementerLocation(counter)

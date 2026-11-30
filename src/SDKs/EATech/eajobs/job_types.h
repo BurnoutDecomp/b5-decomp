@@ -81,7 +81,8 @@ namespace Jobs
             f32   mfValue;
         };
 
-        Param() : mpValue(0) {}
+        // Job::Clear initializes argument values after the slots are constructed.
+        Param() {}
         Param(void* lpValue) : mpValue(lpValue) {}
         Param(s32 liValue) : miValue(liValue) {}
         Param(u32 luValue) : muValue(luValue) {}

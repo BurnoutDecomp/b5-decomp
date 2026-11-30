@@ -4,6 +4,7 @@
 #include "GameShared/GameClasses/System/Resource/CgsResourcePool.h"        // Pool / AllocListSet / NewResource / Entry / SmallResource
 #include "GameShared/GameClasses/System/Resource/CgsResourcePoolModule.h"  // PoolModule::FindResourceType / KI_MAX_ALLOCATION_REQUESTS
 #include "GameShared/GameClasses/System/Resource/CgsResourceIOEvents.h"
+#include "GameShared/GameClasses/System/Resource/CgsResourcePerformanceUtils.h"
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"                         // CGS_ASSERT
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"                 // gpDebugPrint / gxMessageFilterFlags
 #define CGS_ARTIST_CGSALLOCATEPOOLMODULESTATE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\resource\\PoolModuleStates/CgsAllocatePoolModuleState.cpp"
@@ -69,17 +70,28 @@ namespace CgsResource
         case E_STATE_IDLE:
             return E_RESULT_SUCCESS;
         case E_STATE_CHECK_CREATE_ENTRIES:
+        {
+            PoolPerfMonHelper lAllocListPerfHelper(Pool::_miPoolAllocateResourceListPerfMon);
+            NewResource lNewResource; // DecFIGS line 131, ARTIST initializes its three descriptor lanes.
             mpAllocListSet->ClearCountsAndResults();
             miNeedCount = static_cast<s16>(CheckListDependencies());
+            if (Pool::_miPoolCreateEntriesPerfMon > -1)
+                CgsDev::PerfMonCpu::StartMonitor(Pool::_miPoolCreateEntriesPerfMon);
             if (!CreateResourceList())
             {
                 meState = E_STATE_IDLE;
-                return mbAllowFailiure ? E_RESULT_FAILED_SAFELY : E_RESULT_ERROR;
+                if (mbAllowFailiure)
+                    return E_RESULT_FAILED_SAFELY;
+                return E_RESULT_ERROR;
             }
+            if (Pool::_miPoolCreateEntriesPerfMon > -1)
+                CgsDev::PerfMonCpu::StopMonitor(Pool::_miPoolCreateEntriesPerfMon);
+        }
             // fall through
         case E_STATE_ALLOCATE:
         {
             meState = E_STATE_ALLOCATE;
+            PoolPerfMonHelper lPerfVar(Pool::_miPoolAllocatePerfMon);
             const Pool::ECreateResult leResult = mpPool->ExecuteBatchAllocations(mpAllocListSet, mbWaitingForPurgatory);
             if (leResult != Pool::CREATERESULT_OK && mpPool->GetNumEntriesInPurgatory() > 0)
             {
@@ -93,28 +105,44 @@ namespace CgsResource
             if (leResult == Pool::CREATERESULT_OUTOFMEMORY)
             {
                 UndoEntryCreations();
-                if (CgsDev::Message::gxMessageFilterFlags & 1)
-                    *CgsDev::Log::gpDebugPrint << "Failed to allocate into pool " << mpPool->GetName()
-                        << (mbAllowFailiure ? " - failing safely:\n" : " - error:\n");
-                DebugPrintAllocListSet();
-                return mbAllowFailiure ? E_RESULT_FAILED_SAFELY : E_RESULT_ERROR;
+                if (mbAllowFailiure)
+                {
+                    if (CgsDev::Message::gxMessageFilterFlags & 1)
+                        *CgsDev::Log::gpDebugPrint << "Failed to allocate into pool " << mpPool->GetName()
+                            << " - failing safely:\n";
+                    DebugPrintAllocListSet();
+                    return E_RESULT_FAILED_SAFELY;
+                }
+                else
+                {
+                    if (CgsDev::Message::gxMessageFilterFlags & 1)
+                        *CgsDev::Log::gpDebugPrint << "Failed to allocate into pool " << mpPool->GetName()
+                            << " - error:\n";
+                    DebugPrintAllocListSet();
+                    return E_RESULT_ERROR;
+                }
             }
             if (leResult == Pool::CREATERESULT_NEEDDEFRAGGING)
             {
                 meState = E_STATE_DEFRAG_WAITING;
                 return E_RESULT_DEFRAGMENT;
             }
-            // fall through
         }
+            // fall through
         case E_STATE_MERGE_ALLOCATIONS:
         case E_STATE_DEFRAG_WAITING:
         {
             meState = E_STATE_MERGE_ALLOCATIONS;
+            if (Pool::_miPoolMergeAllocatePerfMon > -1)
+                CgsDev::PerfMonCpu::StartMonitor(Pool::_miPoolMergeAllocatePerfMon);
             mpPool->MergeBatchAllocations(mpAllocListSet, mpEntries, mpOutResources);
+            if (Pool::_miPoolMergeAllocatePerfMon > -1)
+                CgsDev::PerfMonCpu::StopMonitor(Pool::_miPoolMergeAllocatePerfMon);
             Entry* lpList = CreateEntryListResource();
             if (!lpList)
             {
-                CGS_FAIL_AT("Could not create resource to hold entry list with entries\n", CGS_ARTIST_CGSALLOCATEPOOLMODULESTATE_FILE, 238);
+                CGS_FAIL_STREAM_AT("Could not create resource to hold entry list with " << miNumEntries << " entries\n",
+                                   CGS_ARTIST_CGSALLOCATEPOOLMODULESTATE_FILE, 238);
                 meState = E_STATE_IDLE;
                 return E_RESULT_ERROR;
             }
@@ -124,7 +152,7 @@ namespace CgsResource
             return E_RESULT_SUCCESS;
         }
         default:
-            CGS_FAIL_AT("Allocate internal state is invalid\n", CGS_ARTIST_CGSALLOCATEPOOLMODULESTATE_FILE, 256);
+            CGS_FAIL_STREAM_AT("Allocate internal state is invalid\n", CGS_ARTIST_CGSALLOCATEPOOLMODULESTATE_FILE, 256);
             return E_RESULT_ERROR;
         }
     }
@@ -352,7 +380,7 @@ namespace CgsResource
     {
         s32    liIndex;
         Entry* lpResource = mpPool->FindResource(mListId, true, 3, &liIndex);
-        CGS_ASSERT_AT(lpResource != 0, "Could not find entry list resource\n", CGS_ARTIST_CGSALLOCATEPOOLMODULESTATE_FILE, 527);   // :527
+        CGS_ASSERT_STREAM_AT(lpResource, "Could not find entry list resource\n", CGS_ARTIST_CGSALLOCATEPOOLMODULESTATE_FILE, 527);
 
         if (mbCreateEntryListResource)
         {
@@ -386,7 +414,7 @@ namespace CgsResource
             s32   liResourceIndex;
             Entry* lpResource = mpPool->FindResourceWithDependencies(mpEntries[i].mResourceId, &lpContainingPool,
                                                                      true, 3, &liResourceIndex);
-            CGS_ASSERT_AT(lpResource != 0, "Could not find resourc even though it was there last frame\n", CGS_ARTIST_CGSALLOCATEPOOLMODULESTATE_FILE, 573);   // :573
+            CGS_ASSERT_STREAM_AT(lpResource, "Could not find resourc even though it was there last frame\n", CGS_ARTIST_CGSALLOCATEPOOLMODULESTATE_FILE, 573);
 
             mpPool->DecEntryRefCount(liResourceIndex);
         }

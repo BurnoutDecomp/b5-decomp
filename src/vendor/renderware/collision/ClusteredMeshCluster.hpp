@@ -42,6 +42,17 @@ struct ClusterParams
     u8 mSurfaceIdSize;
 };
 
+// LegacySrc rwccore.h:4121 and the GetTriangleCount switch at :4972.
+enum UnitTypeAndFlags
+{
+    UNITTYPE_QUAD = 2,
+    UNITTYPE_TRILIST = 3,
+    UNITTYPE_MASK = 15,
+    UNITFLAG_EDGEANGLE = 0x20,
+    UNITFLAG_GROUPID = 0x40,
+    UNITFLAG_SURFACEID = 0x80
+};
+
 struct CGS_ALIGN(16) ClusteredMeshCluster
 {
     // DecFIGS clusteredmeshcluster.h:132-146 and LegacySrc rwccore.h:4165-4194.
@@ -62,6 +73,7 @@ struct CGS_ALIGN(16) ClusteredMeshCluster
 
     math::vpu::Vector3 GetVertex(u8 vertid, const f32& vertexGranularity);
     u8* UnitData();
+    u32 GetUnitSize(u32 offset, const ClusterParams& clusterParams);
     void Get3Vertices(math::vpu::Vector3* out, u8 v0, u8 v1, u8 v2, const f32& granularity);
     void Get4Vertices(math::vpu::Vector3* out, u8 v0, u8 v1, u8 v2, u8 v3, const f32& granularity);
 
@@ -91,6 +103,11 @@ CGS_STATIC_ASSERT((sizeof(ClusteredMeshCluster::Vertex32)==12), "ARTIST 32-bit v
 CGS_STATIC_ASSERT((sizeof(ClusterParams)==8), "ARTIST cluster parameters");
 CGS_STATIC_ASSERT((offsetof(ClusterParams,mGroupIdSize)==6), "ARTIST group ID width");
 CGS_STATIC_ASSERT((offsetof(ClusterParams,mSurfaceIdSize)==7), "ARTIST surface ID width");
+
+inline u8* ClusteredMeshCluster::UnitData()
+{
+    return reinterpret_cast<u8*>(this) + (static_cast<u32>(muUnitDataStart) + 1) * 16;
+}
 
 } // namespace collision
 } // namespace rw

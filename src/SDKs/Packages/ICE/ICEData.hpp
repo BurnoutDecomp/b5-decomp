@@ -322,7 +322,7 @@ public:
     // Copy one element's value out of a source take/key into this take at a
     // destination key. liChannel bounds the destination key; liElement is the
     // element-description index (passed straight through to GetValue/SetValue).
-    s32  CopyKeyElement(s32 liChannel, s32 liDestKey, s32 liElement,
+    void CopyKeyElement(s32 liChannel, u16 lu16DestKey, s32 liElement,
                         const ICETake* lpSrc, u16 lu16SrcKey);
     // Move an interval-boundary parameter by lfParameter, clamped to keep at least
     // one frame of spacing from each neighbouring boundary, then re-enforce spacing.

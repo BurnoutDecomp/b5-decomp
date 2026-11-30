@@ -54,10 +54,10 @@ namespace Jobs
         mSeen             = false; // stb 0,0(this)
 
         // mParams[4] -> 0 (stw 0 at +0x30/+0x34/+0x38/+0x3C).
-        mParams[0] = Param();
-        mParams[1] = Param();
-        mParams[2] = Param();
-        mParams[3] = Param();
+        mParams[0].mpValue = 0;
+        mParams[1].mpValue = 0;
+        mParams[2].mpValue = 0;
+        mParams[3].mpValue = 0;
 
         // Free + reset the dependency overflow chain (destruct mNext if any), then the
         // dependents chain, then both event lists. The X360 walks each list's overflow
@@ -68,19 +68,11 @@ namespace Jobs
             mEvents[liList].Clear();
     }
 
-    // @ 0x82BCB0C0 -- construct a named, empty job.
-    //
-    // The X360 ctor pre-seeds the EntryPoint defaults inline, zero-inits the instance
-    // handle and both event lists' bucket nodes, runs the 2-iteration event-list
-    // `vector constructor iterator`, then calls Clear() (which memcpy's the canonical
-    // EntryPoint default block back over the pre-seed) and EntryPoint::SetName. Modelled
-    // here by default-constructing the sub-objects (the same zero/empty state), then
-    // Clear() + SetName() -- matching the asm's call order and final state.
+    // ARTIST 82BCB0C0 initializes the typed members before Clear sets the
+    // four argument values and both job flags. SetName publishes the supplied name.
     Job::Job(const char* lpcName)
-        : mSeen(false)
-        , mEntryPoint()
+        : mEntryPoint()
         , mJobInstanceHandle()
-        , mHasJobDependency(false)
         , mDependencies()
         , mDependents()
         , mEvents()

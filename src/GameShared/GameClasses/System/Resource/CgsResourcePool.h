@@ -55,7 +55,16 @@ namespace CgsResource
         AllocRequest*     mapAllocRequests[3];
         AllocResult*      mapAllocResults[3];
 
-        void ClearCountsAndResults();
+        // ARTIST 829026D4: clear the three counts before the three results.
+        void ClearCountsAndResults()
+        {
+            manAllocRequestCounts[0] = 0;
+            manAllocRequestCounts[1] = 0;
+            manAllocRequestCounts[2] = 0;
+            maeAllocRequestResults[0] = E_BATCHALLOCRESULT_SUCCESS;
+            maeAllocRequestResults[1] = E_BATCHALLOCRESULT_SUCCESS;
+            maeAllocRequestResults[2] = E_BATCHALLOCRESULT_SUCCESS;
+        }
     };
 
     // CgsResourcePool.h:106 - the description of a resource about to be created in the pool.
@@ -76,7 +85,7 @@ namespace CgsResource
         friend class DebugPoolTypeList; //ARTIST828EEB28..48 reads the named heap capacities
 
     public:
-    // Shared ARTIST profiling handles; registered by ResourceModule::Construct.
+    // Shared ARTIST profiling handles, including those registered by ResourceModule::Construct.
     static s32 _miPoolModuleStatePerfMon;
     static s32 _miPoolModuleIdle;
     static s32 _miPoolModuleAllocating;
@@ -89,6 +98,9 @@ namespace CgsResource
     static s32 _miPoolDeleteMemoryPerfMon;
     static s32 _miPoolDeleteResourcePerfMon;
     static s32 _miPoolAllocateResourceListPerfMon;
+    static s32 _miPoolAllocatePerfMon;
+    static s32 _miPoolMergeAllocatePerfMon;
+    static s32 _miPoolCreateEntriesPerfMon;
     static s32 _miPoolFixupPerfMon;
     static s32 _miPoolFindByIndexPerfMon;
     static s32 _miPoolFixupResourcePerfMon;
@@ -1003,10 +1015,13 @@ namespace CgsResource
 
 
 
+#define CGS_ARTIST_CGSRESOURCEPOOL_HEADER "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\resource\\CgsResourcePool.h"
+
     inline Pool*
     Pool::GetDependency( int32_t liIndex ) const
     {
-        CGS_ASSERT_STREAM((liIndex >= 0) && (liIndex < miNumDependencies), "Dependency out of range\n");
+        CGS_ASSERT_STREAM_AT((liIndex >= 0) && (liIndex < miNumDependencies), "Dependency out of range\n",
+                             CGS_ARTIST_CGSRESOURCEPOOL_HEADER, 1009);
         return mapDependencies[liIndex];
     }
 
@@ -1083,7 +1098,8 @@ namespace CgsResource
     inline uint16_t
     Pool::GenerateLinearHeap( int32_t liMemType, LinearHeapNode* lpLinearHeap, uint16_t luMaxLength )
     {
-        CGS_ASSERT_STREAM((liMemType >= 0) && (liMemType < E_MEMTYPE_NUMTYPES), "Mem type out of range\n");
+        CGS_ASSERT_STREAM_AT((liMemType >= 0) && (liMemType < E_MEMTYPE_NUMTYPES), "Mem type out of range\n",
+                             CGS_ARTIST_CGSRESOURCEPOOL_HEADER, 1086);
         return maHeaps[liMemType].GenerateLinearHeap( lpLinearHeap, luMaxLength );
     }
 
@@ -1100,7 +1116,8 @@ namespace CgsResource
     inline EBatchAllocResult
     Pool::ExecuteBatchAddressedAllocation( int32_t liMemType, AllocRequestAddressed* lpRequests, AllocResult* lpResults, uint32_t luNumRequests, bool lbFreeOnFailure )
     {
-        CGS_ASSERT_STREAM((liMemType >= 0) && (liMemType < E_MEMTYPE_NUMTYPES), "Mem type out of range\n");
+        CGS_ASSERT_STREAM_AT((liMemType >= 0) && (liMemType < E_MEMTYPE_NUMTYPES), "Mem type out of range\n",
+                             CGS_ARTIST_CGSRESOURCEPOOL_HEADER, 1103);
         return maHeaps[liMemType].ExecuteBatchAddressedAllocation( lpRequests, lpResults, luNumRequests, lbFreeOnFailure );
     }
 
@@ -1176,3 +1193,5 @@ namespace CgsResource
         mbAllowDefragmentation = lbAllowDefragmetation;
     }
 }
+
+#undef CGS_ARTIST_CGSRESOURCEPOOL_HEADER

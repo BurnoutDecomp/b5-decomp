@@ -1,5 +1,5 @@
 #include "GameShared/GameClasses/System/Resource/CgsResourcePool.h"
-#include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"
+#include "GameShared/GameClasses/System/Resource/CgsResourcePerformanceUtils.h"
 #include "GameShared/GameClasses/Memory/CgsLinearMalloc.h"   // overhead / per-pool allocators (InitPool)
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"           // CGS_ASSERT
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"   // gpDebugPrint (the null-type boot gate)
@@ -48,6 +48,10 @@ namespace CgsResource
     s32 Pool::_miPoolDeleteMemoryPerfMon = -1;
     s32 Pool::_miPoolDeleteResourcePerfMon = -1;
     s32 Pool::_miPoolAllocateResourceListPerfMon = -1;
+    // ARTIST 82F34068-82F34070: disabled allocation-phase monitor IDs.
+    s32 Pool::_miPoolAllocatePerfMon = -1;
+    s32 Pool::_miPoolMergeAllocatePerfMon = -1;
+    s32 Pool::_miPoolCreateEntriesPerfMon = -1;
     s32 Pool::_miPoolFixupPerfMon = -1;
     s32 Pool::_miPoolFindByIndexPerfMon = -1;
     s32 Pool::_miPoolFixupResourcePerfMon = -1;
@@ -80,10 +84,6 @@ namespace CgsResource
             static const s32 saiMemoryTypes[] = { 0, 2 };
             return saiMemoryTypes[liMemType];
         }
-
-        // Console debug frame counter at 830EA924; one relocation is driven by
-        // the pool module at a time. Independent of the per-pool death countdown.
-        s32 siDefragDebugFrame = 0;
 
         u32 GetManagementHashLength(u32 luMaxResources)
         {
@@ -1012,16 +1012,6 @@ namespace CgsResource
         return true;
     }
 
-    // ARTIST AllocatePoolModuleState::Update 829026D4-F0 (inlined).
-    void AllocListSet::ClearCountsAndResults()
-    {
-        for (s32 i = 0; i < 3; ++i)
-        {
-            manAllocRequestCounts[i] = 0;
-            maeAllocRequestResults[i] = E_BATCHALLOCRESULT_SUCCESS;
-        }
-    }
-
     // 828D8B88: reserve the free slots in one sweep. CreateEntryInSlot will mark them
     // loading; this step only records their indices and accounts for the reservation.
     const s16* Pool::CreateBatchEntrySlots(s16 liNumEntries)
@@ -1338,28 +1328,6 @@ namespace CgsResource
         return true;
     }
 
-    namespace
-    {
-        class PoolPerfMonHelper
-        {
-        public:
-            explicit PoolPerfMonHelper(s32 liMonitorId) : miMonitorID(liMonitorId)
-            {
-                if (miMonitorID > -1)
-                    CgsDev::PerfMonCpu::StartMonitor(miMonitorID);
-            }
-
-            ~PoolPerfMonHelper()
-            {
-                if (miMonitorID > -1)
-                    CgsDev::PerfMonCpu::StopMonitor(miMonitorID);
-            }
-
-        private:
-            s32 miMonitorID;
-        };
-    }
-
     // ARTIST 828ED998 / 828EDB68. Keep processing the rest of the batch if a
     // resource-specific assertion is continued by the original assert system.
     bool Pool::RebaseResourcesToScratchPool()
@@ -1477,56 +1445,90 @@ namespace CgsResource
     // Deliberate fallthrough lets ready stages advance in the same update.
     void Pool::UpdateDefrag()
     {
-        CGS_ASSERT_AT(mbIsValid, "Pool is not valid\n", CGS_ARTIST_POOL_FILE, 2122);
-        CGS_ASSERT_AT(miNumResourcesInPurgatory == 0,
-                   "Can not defragment while resource in purgatory - defrag trigger should have picked this up\n", CGS_ARTIST_POOL_FILE, 2123);
+        PoolPerfMonHelper lDefragMonitor(_miPoolDefragPerfMon);
+        static s32 siDefragDebugFrame = 0;
+        CGS_ASSERT_STREAM_AT(mbIsValid, "Pool is not valid\n", CGS_ARTIST_POOL_FILE, 2122);
+        CGS_ASSERT_STREAM_AT(miNumResourcesInPurgatory == 0,
+                             "Can not defragment while resource in purgatory - defrag trigger should have picked this up\n",
+                             CGS_ARTIST_POOL_FILE, 2123);
         switch (meDefragStage)
         {
         case DEFRAGSTAGE_WAIT_FOR_INITIAL_DEATHS:
+        {
+            meDefragStage = DEFRAGSTAGE_WAIT_FOR_INITIAL_DEATHS;
+            PoolPerfMonHelper lMonitor(_miPoolDefragWFInitialDeathsPerfMon);
             siDefragDebugFrame = 0;
             if (CgsDev::Message::gxMessageFilterFlags & 1)
                 *CgsDev::Log::gpDebugPrint << "Start defragmenting on defrag frame " << siDefragDebugFrame << "\n";
             mpCurrentScratchPool->Clear();
             AddResourcesToScratchPool();
             mpCurrentScratchPool->BeginDistribution(miDefragMemType);
+        }
             // fall through
         case DEFRAGSTAGE_MAKE_TEMP_COPIES:
+        {
             meDefragStage = DEFRAGSTAGE_MAKE_TEMP_COPIES;
+            PoolPerfMonHelper lMonitor(_miPoolDefragMakeTempPerfMon);
             if (!mpCurrentScratchPool->UpdateGather())
                 break;
             RebaseResourcesToScratchPool();
-            if (miDefragMemType == 0)
+            if (miDefragMemType == E_MEMTYPE_MAINMEMORY)
+            {
+                if (_miPoolDefragResolveTempPerfMon > -1)
+                    CgsDev::PerfMonCpu::StartMonitor(_miPoolDefragResolveTempPerfMon);
                 ResolveAllTempScratchResources();
+                if (_miPoolDefragResolveTempPerfMon > -1)
+                    CgsDev::PerfMonCpu::StopMonitor(_miPoolDefragResolveTempPerfMon);
+            }
             miDefragFrame = -1;
+        }
             // fall through
         case DEFRAGSTAGE_WAIT_FOR_SOURCE_DEATH:
+        {
             meDefragStage = DEFRAGSTAGE_WAIT_FOR_SOURCE_DEATH;
+            PoolPerfMonHelper lMonitor(_miPoolDefragWFSourceDeathsPerfMon);
             if (miDefragFrame <= miRefCountThreshold)
                 break;
+        }
             // fall through
         case DEFRAGSTAGE_MAKE_DEST_COPIES:
+        {
             meDefragStage = DEFRAGSTAGE_MAKE_DEST_COPIES;
+            PoolPerfMonHelper lMonitor(_miPoolDefragMakeDestPerfMon);
             if (!mpCurrentScratchPool->UpdateScatter())
                 break;
             RebaseResourcesFromScratchPool();
-            if (miDefragMemType == 0)
+            if (miDefragMemType == E_MEMTYPE_MAINMEMORY)
+            {
+                if (_miPoolDefragResolveDestPerfMon > -1)
+                    CgsDev::PerfMonCpu::StartMonitor(_miPoolDefragResolveDestPerfMon);
                 ResolveAllDestScratchResources();
+                if (_miPoolDefragResolveDestPerfMon > -1)
+                    CgsDev::PerfMonCpu::StopMonitor(_miPoolDefragResolveDestPerfMon);
+            }
             miDefragFrame = -1;
+        }
             // fall through
         case DEFRAGSTAGE_WAIT_FOR_TEMP_DEATH:
+        {
             meDefragStage = DEFRAGSTAGE_WAIT_FOR_TEMP_DEATH;
+            PoolPerfMonHelper lMonitor(_miPoolDefragWFTempDeathsPerfMon);
             if (miDefragFrame <= miRefCountThreshold)
                 break;
+        }
             // fall through
         case DEFRAGSTAGE_DONE:
+        {
             meDefragStage = DEFRAGSTAGE_DONE;
+            PoolPerfMonHelper lMonitor(_miPoolDefragWFDonePerfMon);
             mpCurrentScratchPool->Clear();
             BeginDefragNextSetOfRelocations();
             if (CgsDev::Message::gxMessageFilterFlags & 1)
                 *CgsDev::Log::gpDebugPrint << "End defragmenting on defrag frame " << siDefragDebugFrame << "\n";
             return;
+        }
         default:
-            CGS_FAIL_AT("Invalid defrag stage\n", CGS_ARTIST_POOL_FILE, 2262);
+            CGS_FAIL_STREAM_AT("Invalid defrag stage\n", CGS_ARTIST_POOL_FILE, 2262);
             break;
         }
         ++siDefragDebugFrame;

@@ -335,17 +335,21 @@ s32 Xas1Enc::Flush(u8 *pOutput, s32 *piBytesWritten, void * /*pSeekData*/, s32 *
         *piAuxOut = 0;
 
     const s32 liBuffered = miBufferedSamples;
-    if (liBuffered > 0 && liBuffered < KI_BLOCK_SAMPLES)
+    // ARTIST validates the saved buffered count and the pending block bound
+    // before copying the last complete frame to the remaining frame slots.
+    if (liBuffered > 0 && miBufferedSamples < KI_BLOCK_SAMPLES)
     {
-        const f32 *lpLast = mafBuffer + (liBuffered - 1) * mNumChannels;
-        f32 *lpFill = mafBuffer + liBuffered * mNumChannels;
-        for (s32 liPad = KI_BLOCK_SAMPLES - liBuffered; liPad != 0; --liPad)
+        f32* lpBuffer = mafBuffer;
+        f32* lpLast = lpBuffer + ((liBuffered - 1) * mNumChannels);
+        f32* lpFill = lpLast + mNumChannels;
+        s32 liPad = KI_BLOCK_SAMPLES - liBuffered;
+        do
         {
-            for (s32 liC = 0; liC < mNumChannels; ++liC)
-                *lpFill++ = lpLast[liC];
-        }
+            for (s32 c = 0; c < mNumChannels; ++c)
+                *lpFill++ = lpLast[c];
+        } while (--liPad);
 
-        EncodeBlock(mafBuffer, pOutput, mNumChannels);
+        EncodeBlock(lpBuffer, pOutput, mNumChannels);
         miBufferedSamples = 0;
         *piBytesWritten = KI_BLOCK_BYTES * mNumChannels;
         return liBuffered;

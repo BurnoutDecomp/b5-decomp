@@ -7,9 +7,6 @@
 #include "SDKs/EATech/eajobs/jobs.h"
 #include "SDKs/EATech/eajobs/job.h" // EA::Jobs::Job::Dependency (BucketListNode payload)
 
-#include <cstring> // std::memset (raw zero-init mirrors the asm dword stores)
-#include <new>
-
 // EA::Jobs::Detail::BucketListNode<T,N> generic, reconstructed once and explicitly
 // instantiated for the (T,N) the X360 .XEX actually emits in this group:
 //   BucketListNode<Event,10> -- Job::mEvents element (mNext@0xA0, mSize@0xA4)
@@ -29,17 +26,16 @@ namespace Jobs
 {
 namespace Detail
 {
+    // Each element runs its own constructor. Only the node link and count start at zero.
     template <typename T, int N>
-    BucketListNode<T, N>::BucketListNode()
-        : mNext(0)
-        , mSize(0)
-        , mPad0(0)
-        , mPad1(0)
+    BucketListNode<T, N>::BucketListNode() : mNext(0), mSize(0)
     {
-        // Add @ 0x82BCADD0 zero-initialises a freshly allocated overflow node's
-        // bucket with raw dword stores before linking it; the in-place ctor mirrors
-        // that (zero the POD bucket directly rather than per-element construction).
-        std::memset(mBucket, 0, sizeof(mBucket));
+    }
+
+    template <typename T, int N>
+    void* BucketListNode<T, N>::operator new(size_t size) throw()
+    {
+        return EA::Jobs::GetAllocator()->Alloc(size, "EA::Jobs::Detail::BucketListNode", 0, 16, 0);
     }
 
     // ARTIST 82BCAFC0 / 82BCB040 pair scalar destruction with the Jobs allocator.
@@ -50,9 +46,7 @@ namespace Detail
             EA::Jobs::GetAllocator()->Free(p, 0);
     }
 
-    // Add @ 0x82BCADD0. Walk to the tail node that still has room (mSize < N),
-    // allocating + zero-initialising a fresh overflow node off the full tail when
-    // needed, then store the element into the next free slot and bump mSize.
+    // ARTIST 82BCADD0 uses the typed allocation and default construction for overflow.
     template <typename T, int N>
     void BucketListNode<T, N>::Add(const T& rElement)
     {
@@ -61,24 +55,7 @@ namespace Detail
         {
             if (!lpNode->mNext)
             {
-                EA::Allocator::ICoreAllocator* lpAllocator =
-                    EA::Jobs::GetAllocator();
-                // Exact X360 request: sizeof(node) bytes, debug tag, flags 0,
-                // 16-byte alignment, alignment offset 0.
-                void* lpRaw = lpAllocator->Alloc(
-                    sizeof(BucketListNode),
-                    "EA::Jobs::Detail::BucketListNode",
-                    0,
-                    16,
-                    0);
-                BucketListNode* lpNew = 0;
-                if (lpRaw)
-                {
-                    // The inlined console constructor zeroes the bucket and links.
-                    // Start the native object's lifetime before assigning elements.
-                    lpNew = new (lpRaw) BucketListNode;
-                }
-                lpNode->mNext = lpNew;
+                lpNode->mNext = new BucketListNode;
             }
         }
 

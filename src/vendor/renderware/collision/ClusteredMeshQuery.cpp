@@ -234,19 +234,6 @@ math::vpu::Vector3 ClusteredMesh::GetVertex(u32 index, u8 vertid) const
     return GetCluster(index).GetVertex(vertid, mClusterParams.mVertexCompressionGranularity);
 }
 
-inline u8* ClusteredMeshCluster::UnitData()
-{
-    return reinterpret_cast<u8*>(this) + (static_cast<u32>(muUnitDataStart) + 1) * 16;
-}
-
-// LegacySrc rwccore.h:4121 and the GetTriangleCount switch at :4972.
-enum UnitTypeAndFlags
-{
-    UNITTYPE_QUAD = 2,
-    UNITTYPE_TRILIST = 3,
-    UNITTYPE_MASK = 15
-};
-
 u32 ClusteredMesh::NumVolumesInUnit(u32 index, u32 offset) const
 {
     const u8* unit = GetCluster(index).UnitData() + offset;

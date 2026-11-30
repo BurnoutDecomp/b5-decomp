@@ -42,8 +42,8 @@ namespace Jobs
     {
         // job.h:135 -- one entry in a Job's dependency bucket list. The Add path
         // (BucketListNode<Job::Dependency,10>::Add @ 0x82BCAC20) copies 32 bytes
-        // per element (4x ld/std) and a freshly allocated node's slots are zeroed
-        // at offsets 0 / 8 / 0x10 / 0x14 -- i.e. mJob, mJobInstanceHandle's
+        // per element (4x ld/std). Default construction writes offsets
+        // 0 / 8 / 0x10 / 0x14, which hold mJob and mJobInstanceHandle's
         // submission id / backend / index. sizeof == 32 (0x20, the slwi r11,r11,5
         // element stride).
         //
@@ -167,7 +167,6 @@ namespace Jobs
     inline Job::Dependency::Dependency()
         : mJob(0)
         , mJobInstanceHandle()
-        , mTrigger(Event::EVENT_WHEN_JOB_BEGIN)
     {
     }
 

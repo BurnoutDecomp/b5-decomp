@@ -245,65 +245,67 @@ namespace CgsFileSystem
         CgsCore::StrCpy(macDefaultPath, sizeof(macDefaultPath), lpcPath);
     }
 
-    // Open @0x828F11B8. Resolve the optional "prefix:" selector (or prepend the configured
-    // default path), retain the selected logical device in the operation, and enqueue it on
-    // the root physical device's worker queue.
+    // ARTIST 0x828F11B8 expands an unqualified path with the default prefix and
+    // submits the resulting open through the root physical device slot.
+    // DecFIGS CgsDeviceManager.cpp:300-353 corroborates the prefix index and Operation.
     void DeviceManager::Open(const char* lpcFileName, u32 luFlags,
                              AsyncCompletionCallback lpfCallback, void* lpContext,
                              s32 liPriority)
     {
-        CGS_ASSERT(lpcFileName != 0, "File name required\n");
-
-        const char* lpcColon = strchr(lpcFileName, ':');
-        if (!lpcColon)
+        s32 liPrefixEnd = -1;
+        for (s32 liIndex = 0; lpcFileName[liIndex] != 0; ++liIndex)
         {
-            char lacFullPath[256];
-            const size_t luDefaultLength = strlen(macDefaultPath);
-            const size_t luNameLength = strlen(lpcFileName);
-            CGS_ASSERT(luDefaultLength + luNameLength < sizeof(lacFullPath) - 1,
-                       "Default path and file name are too long\n");
-            memcpy(lacFullPath, macDefaultPath, luDefaultLength);
-            memcpy(lacFullPath + luDefaultLength, lpcFileName, luNameLength + 1);
-            Open(lacFullPath, luFlags, lpfCallback, lpContext, liPriority);
+            if (lpcFileName[liIndex] == ':')
+            {
+                liPrefixEnd = liIndex;
+                break;
+            }
+        }
+
+        if (liPrefixEnd == -1)
+        {
+            char lacBuffer[256];
+            CgsCore::StrCpy(lacBuffer, sizeof(lacBuffer), macDefaultPath);
+            CgsCore::StrCat(lacBuffer, sizeof(lacBuffer), lpcFileName);
+            Open(lacBuffer, luFlags, lpfCallback, lpContext, liPriority);
             return;
         }
 
         mDeviceListFutex.Lock();
+        char lacBuffer[256];
+        CgsCore::StrCpy(lacBuffer, sizeof(lacBuffer), lpcFileName);
+        const char* lpcPrefix = lacBuffer;
+        const char* lpcPath = lacBuffer + liPrefixEnd + 1;
+        lacBuffer[liPrefixEnd] = 0;
 
-        const size_t luNameLength = strlen(lpcFileName);
-        CGS_ASSERT(luNameLength < 256, "File name is too long\n");
+        Device* lpDevice = FindDevice(lpcPrefix);
+        CGS_ASSERT_STREAM_AT(lpDevice != 0, "Could not find device: " << lpcPrefix << "\n",
+            CGS_DEVICE_MANAGER_ARTIST_FILE, 337);
+        Device* lpPhysicalDevice = lpDevice->GetPhysicalParent();
 
-        char lacFileName[256];
-        memcpy(lacFileName, lpcFileName, luNameLength + 1);
-
-        const size_t luPrefixLength = static_cast<size_t>(lpcColon - lpcFileName);
-        lacFileName[luPrefixLength] = 0;
-        Device* lpDevice = FindDevice(lacFileName);
-        CGS_ASSERT(lpDevice != 0, "Could not find device\n");
-
-        Device* lpPhysicalDevice = lpDevice ? lpDevice->GetPhysicalParent() : 0;
-        s32 liDeviceIndex = 0;
-        while (liDeviceIndex < KI_MAX_PHYSICAL_DEVICES &&
-               maPhysicalDevices[liDeviceIndex].mpDevice != lpPhysicalDevice)
-            ++liDeviceIndex;
-        CGS_ASSERT(liDeviceIndex < KI_MAX_PHYSICAL_DEVICES,
-                   "Could not find physical device\n");
-
-        if (lpDevice && liDeviceIndex < KI_MAX_PHYSICAL_DEVICES)
+        s32 liDeviceIndex;
+        for (liDeviceIndex = 0; liDeviceIndex < KI_MAX_PHYSICAL_DEVICES; ++liDeviceIndex)
         {
-            Operation lOperation = {};
-            lOperation.miType = E_OP_OPEN;
-            strncpy(lOperation.macPath, lacFileName + luPrefixLength + 1,
-                    sizeof(lOperation.macPath) - 1);
-            lOperation.macPath[sizeof(lOperation.macPath) - 1] = 0;
-            lOperation.muFlags = luFlags;
-            lOperation.mHandle = Handle::Make(lpDevice, 0);
-            lOperation.mpfCallback = lpfCallback;
-            lOperation.mpContext = lpContext;
-            lOperation.miPriority = liPriority;
-            maPhysicalDevices[liDeviceIndex].mOperations.AddOperation(&lOperation);
+            if (maPhysicalDevices[liDeviceIndex].mpDevice == lpPhysicalDevice)
+                break;
         }
+        CGS_ASSERT_STREAM_AT(liDeviceIndex < KI_MAX_PHYSICAL_DEVICES, "Could not find physical device\n",
+            CGS_DEVICE_MANAGER_ARTIST_FILE, 351);
 
+        Operation lOperation;
+        CgsCore::StrCpy(lOperation.macPath, sizeof(lOperation.macPath), lpcPath);
+        lOperation.miType = E_OP_OPEN;
+        lOperation.mHandle.mDeviceHandle = 0;
+        lOperation.mHandle.mpDevice = lpDevice;
+        lOperation.miPriority = liPriority;
+        lOperation.mpfCallback = lpfCallback;
+        lOperation.mpContext = lpContext;
+        lOperation.mpReadBuffer = 0;
+        lOperation.mpWriteBuffer = 0;
+        lOperation.muSize = 0;
+        lOperation.mu64Offset = 0;
+        lOperation.muFlags = luFlags;
+        maPhysicalDevices[liDeviceIndex].mOperations.AddOperation(&lOperation);
         mDeviceListFutex.Unlock();
     }
 

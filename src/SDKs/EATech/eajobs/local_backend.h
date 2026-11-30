@@ -42,7 +42,7 @@
 //   +0x050 mEventLists[2]     (Detail::BucketListNode<Event,16>, 272B each: begin/end)
 //   +0x270 mGarbageCollectorLock (u32 reservation word)
 //   +0x274 mSemaphore         (EA::Thread::Semaphore, 16B; constructed only if flag set)
-//   +0x284 mEventListLock     (u32 try-lock word; AutoTryLockEventList CASes it)
+//   +0x284 mEventListLock     (EAThread atomic try-lock word)
 //   +0x288 mbBeginPlayed      (bool)
 //   +0x289 mbEndPlayed        (bool)
 //
@@ -143,7 +143,7 @@ namespace LocalBackend
             u8                           mSemaphoreStorage[sizeof(EA::Thread::Semaphore)]; // +0x274 (0x10)
             u32                          mSemaphoreAlign;
         };
-        u32                              mEventListLock;         // +0x284
+        EA::Thread::AtomicUint32          mEventListLock;         // +0x284
         bool                             mbBeginPlayed;          // +0x288
         bool                             mbEndPlayed;            // +0x289
 

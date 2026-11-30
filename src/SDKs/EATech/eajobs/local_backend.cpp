@@ -53,17 +53,15 @@ namespace LocalBackend
         : mpJobInstance(pJobInstance)
         , mbLocked(false)
     {
-        volatile u32* lpLock = &pJobInstance->mEventListLock;
+        EA::Thread::AtomicUint32& rLock = pJobInstance->mEventListLock;
 
         // Fast bail-out: if the lock already reads non-zero, don't even attempt the
         // reservation (the asm's `lwz r9,0(r11) / bnelr`).
-        if (*lpLock != 0u)
+        if (rLock.GetValue() != 0u)
             return;
 
         // The intrinsic accepts and returns a long. Interpret the old word as the lock's u32.
-        const u32 luObserved = static_cast<u32>(
-            _InterlockedCompareExchange(reinterpret_cast<volatile long*>(lpLock), 1, 0));
-        if (luObserved == 0u)
+        if (rLock.SetValueConditional(1, 0))
             mbLocked = true;
     }
 
@@ -84,23 +82,14 @@ namespace LocalBackend
     // EA::Jobs::LocalBackend::JobInstance
     // =======================================================================
 
-    // @ 0x82BCBB50 -- construct an empty slot.
+    // ARTIST 82BCBB50 releases the event lock after constructing both event lists.
     JobInstance::JobInstance()
-        : mStatus(0)              // stw 0,0(this)
-        // The submission timestamp is written by Initialize; arguments are assigned
-        // there before publication, then Run overlays them with profiling data.
-        // mEventLists[0..1] default-construct (empty BucketListNode<Event,16>):
-        // the X360 `vector constructor iterator` over 16 Events + nulled mNext/mSize.
-        , mGarbageCollectorLock(0) // stw 0,0x270(this)
-        , mEventListLock(0)        // reservation loop stores 0 at +0x284 (lock free)
-        , mbBeginPlayed(false)     // stb 0,0x288(this)
-        , mbEndPlayed(false)       // stb 0,0x289(this)
+        : mStatus(0)
+        , mGarbageCollectorLock(0)
+        , mEventListLock(0)
     {
-        // Job-parameter defaults (the ctor's individual stores into the +0x04 blob).
-        mParameters = EntryPoint();
-        // mParameters.mAllowSleepOn stays 0 -- no semaphore until Initialize asks.
-
-        // The semaphore is NOT constructed here (the X360 ctor never touches +0x274).
+        mbBeginPlayed = false;
+        mbEndPlayed = false;
     }
 
     // ARTIST 82BCB6C8 relies on reverse-order member destruction for the event lists.

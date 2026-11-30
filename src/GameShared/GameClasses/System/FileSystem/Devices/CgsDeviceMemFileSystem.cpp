@@ -176,18 +176,36 @@ namespace CgsFileSystem
         else rw::core::stdc::StringCopy(lacName, lpcName);
         for (char* lp = lacName; *lp; ++lp) if (*lp == '/') *lp = '\\';
         const char* lpName = lacName;
-        while (*lpName) { const char lc = *lpName++; if (lc == '\\') break; }
-        for (u32 lu = 0; lu < KU_MAX_MEM_FILES; ++lu)
+        // ARTIST 0x828DD690 sign-extends each path byte before testing the separator.
+        for (s8 lc = *lpName; lc != 0; lc = *lpName)
         {
-            if (!maMemFiles[lu].mpData ||
-                rw::core::stdc::StringNoCaseCompare(maMemFiles[lu].macName, lpName)) continue;
+            if (lc == '\\')
+            {
+                ++lpName;
+                break;
+            }
+            ++lpName;
+        }
+        u32 luIndex;
+        for (luIndex = 0; luIndex < KU_MAX_MEM_FILES; ++luIndex)
+        {
+            if (maMemFiles[luIndex].mpData &&
+                !rw::core::stdc::StringNoCaseCompare(maMemFiles[luIndex].macName, lpName))
+                break;
+        }
+        if (luIndex != KU_MAX_MEM_FILES)
+        {
             OpenMemFile* lpFile = static_cast<OpenMemFile*>(
                 rw::core::filesys::gpFileSysAllocator->Alloc(sizeof(OpenMemFile), 0, 0, 4, 0));
-            if (!lpFile) return 0;
-            lpFile->muPosition = 0;
-            lpFile->muSize = maMemFiles[lu].muSize;
-            lpFile->mpData = maMemFiles[lu].mpData;
-            return lpFile;
+            if (lpFile)
+            {
+                const u64 luSize = maMemFiles[luIndex].muSize;
+                void* lpData = maMemFiles[luIndex].mpData;
+                lpFile->muPosition = 0;
+                lpFile->muSize = luSize;
+                lpFile->mpData = lpData;
+                return lpFile;
+            }
         }
         return 0;
     }
