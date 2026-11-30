@@ -188,25 +188,21 @@ void VaultSlot::DoUnload()
 // holding the resource (ref-count bump) or the first free one (VaultSlot::DoLoad).
 void VaultArray::RegisterVault(AttribSysIO::RegisterVaultRequest* lpRegisterVaultRequest)
 {
-    CGS_ASSERT(mbPrepared,
-               "Trying to register a vault slot before Prepare() has been called"); // .cpp:168
+    CGS_ASSERT_STREAM_AT(mbPrepared, "Trying to register a vault slot before Prepare() has been called",
+        "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\attribsys\\CgsAttribSysVaultArray.cpp", 168);
 
     const s32 liSlot =
         GetFreeSlotIndex(lpRegisterVaultRequest->mVaultResourceHandle);
     VaultSlot& lrSlot = mpaSlots[liSlot];
-    const s32 liRefCount =
-        lrSlot.RegisterVault(lpRegisterVaultRequest, mpGarbageCollector);
+    lrSlot.RegisterVault(lpRegisterVaultRequest, mpGarbageCollector);
 
     if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
     {
-        CgsDev::StrStreamBase& lrStream = *CgsDev::Log::gpDebugPrint;
-        lrStream << "\n[ATTRIBSYS LOAD]: Increased ref count on slot ";
-        lrStream << liSlot;
-        lrStream << " containing resource ";
-        AppendResourceIdHex(lrStream, lrSlot.GetResourceId());
-        lrStream << " to ";
-        lrStream << liRefCount;
-        lrStream << "\n";
+        const s32 liRefCount = lrSlot.GetRefCount();
+        const CgsResource::ID lResourceId = lrSlot.GetResourceId();
+        *CgsDev::Log::gpDebugPrint << "\n[ATTRIBSYS LOAD]: Increased ref count on slot " << liSlot
+            << " containing resource " << CgsDev::E_PRINTMODE_HEXONCE << lResourceId
+            << " to " << liRefCount << "\n";
     }
 }
 

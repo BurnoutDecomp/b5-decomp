@@ -95,10 +95,10 @@ namespace
 extern "C" void SNDI_precalcaztospkrvol()
 {
     using namespace Snd9;
-    System::Lock(System::GetInstance());
+    System::GetInstance()->Lock();
     gpAzimuthToSpeakerStorage=static_cast<u8*>(System::GetInstance()->Alloc(
         static_cast<u32>(gOptions.mOutput.mucDirectOutputCount)*256u, "Azimuth to Spkr Table",16,0));
-    System::Unlock(System::GetInstance());
+    System::GetInstance()->Unlock();
     const s32 count=gOptions.mOutput.mucDirectOutputCount;
     u8* row=gpAzimuthToSpeakerStorage;
     for (s32 i=0;i<count;++i) { gapAzimuthToSpeaker[i]=row; row+=256; }
@@ -124,7 +124,7 @@ extern "C" void SNDI_precalcaztospkrvol()
 // ARTIST 0x82B7CFF8. The original does not clear the global after freeing.
 extern "C" void SNDI_freespkrtable()
 {
-    System::Lock(System::GetInstance());
+    System::GetInstance()->Lock();
     System::GetInstance()->Free(Snd9::gpAzimuthToSpeakerStorage,0);
-    System::Unlock(System::GetInstance());
+    System::GetInstance()->Unlock();
 }

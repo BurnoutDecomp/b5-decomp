@@ -326,8 +326,12 @@ namespace CgsResource
             sizeof(AllocRequestAddressed) * KI_MAX_ALLOCATION_REQUESTS, __alignof(AllocRequestAddressed)));
         mpRelocateRequests = static_cast<RelocateRequest*>(AllocateWorkingMemory(lpResourceAllocator,
             sizeof(RelocateRequest) * KU_MAX_POOL_ENTRIES, 128));
+        const size_t luLinearHeapAlignment = 128;
+        const size_t luLinearHeapBytes = sizeof(LinearHeapNode) * (KU_MAX_LINEAR_HEAP_LENGTH + 8u);
+        // GenerateLinearHeap zeroes a complete cache line 128 bytes ahead of each batch.
+        const size_t luLinearHeapStorage = (luLinearHeapBytes + luLinearHeapAlignment - 1u) & ~(luLinearHeapAlignment - 1u);
         mpLinearHeapNodes = static_cast<LinearHeapNode*>(AllocateWorkingMemory(lpResourceAllocator,
-            sizeof(LinearHeapNode) * (KU_MAX_LINEAR_HEAP_LENGTH + 8u), 128));
+            luLinearHeapStorage, static_cast<u32>(luLinearHeapAlignment)));
         const size_t luSharedStride = sizeof(DistributionEntry) > sizeof(RelocationEntry)
             ? sizeof(DistributionEntry) : sizeof(RelocationEntry);
         mpDistributionEntries = static_cast<DistributionEntry*>(AllocateWorkingMemory(lpResourceAllocator,

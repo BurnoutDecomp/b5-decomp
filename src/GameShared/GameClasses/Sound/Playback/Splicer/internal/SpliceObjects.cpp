@@ -242,7 +242,7 @@ void SpliceSample::FreeVoice()
     {
         // System::Lock / Unlock on the System singleton, read at each call (ARTIST 0x826A3890 /
         // 0x826A391C; System::spInstance, read through System::GetInstance()).
-        rw::audio::core::System::Lock( rw::audio::core::System::GetInstance() );
+        rw::audio::core::System::GetInstance()->Lock();
         if ( mbUsingDynamicVoice )
         {
             gpSpliceManager->DestroyVoice( mpVoicePluginPair );
@@ -260,7 +260,7 @@ void SpliceSample::FreeVoice()
         mbStartVoice      = false;
         mpSubMix          = 0;
 
-        rw::audio::core::System::Unlock( rw::audio::core::System::GetInstance() );
+        rw::audio::core::System::GetInstance()->Unlock();
     }
 }
 
@@ -290,7 +290,7 @@ void StereoSpliceSample::StartVoice()
     {
         // PS3 0x82A998: System::Lock / Unlock on rw::audio::core::System::spInstance, read at
         // each call (ARTIST 0x826A4004 / 0x826A4054); read through System::GetInstance().
-        rw::audio::core::System::Lock( rw::audio::core::System::GetInstance() );
+        rw::audio::core::System::GetInstance()->Lock();
         mpVoicePluginPair = &mDynamicVoicePluginPair;
         gpSpliceManager->CreateStereoVoice( &mDynamicVoicePluginPair );
 
@@ -302,7 +302,7 @@ void StereoSpliceSample::StartVoice()
         }
 
         mbUsingDynamicVoice = true;
-        rw::audio::core::System::Unlock( rw::audio::core::System::GetInstance() );
+        rw::audio::core::System::GetInstance()->Unlock();
     }
 
     if ( !mpVoicePluginPair )

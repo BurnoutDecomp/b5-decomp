@@ -25,19 +25,19 @@ namespace Snd9 {
 }
 extern "C" s32 SNDPLATFORM_init()
 {
-    System::Lock(System::GetInstance());
+    System::GetInstance()->Lock();
     const u32 bytes=24u*static_cast<u32>(static_cast<u16>(Snd9::giVoiceCount));
     Snd9::Hal::gpChannelPan=static_cast<Snd9::Hal::SpeakerVol*>(
         System::GetInstance()->Alloc(bytes,"Platform voices",16,0));
     std::memset(Snd9::Hal::gpChannelPan,0,bytes);
-    System::Unlock(System::GetInstance());
+    System::GetInstance()->Unlock();
     return 0;
 }
 extern "C" s32 SNDPLATFORM_restore()
 {
-    System::Lock(System::GetInstance());
+    System::GetInstance()->Lock();
     System::GetInstance()->Free(Snd9::Hal::gpChannelPan,0);
-    System::Unlock(System::GetInstance());
+    System::GetInstance()->Unlock();
     return 0;
 }
 extern "C" s32 SNDSYSI_init()
@@ -54,12 +54,12 @@ extern "C" s32 SNDSYSI_init()
                                        0x0702c49cu,0x9e353f7du,0x6fdf3b64u};
     for (s32 i=0;i<6;++i) gauRandomSeeds[i]=kInitialSeeds[i]+gOptions.mOutput.muUnknown00;
     gucInitialized=1;
-    System::Lock(System::GetInstance());
+    System::GetInstance()->Lock();
     SNDSYSI_chanpubinit();
     const u32 bankBytes=static_cast<u32>(gOptions.mOutput.muBankCount)*8u;
     gpBankList=System::GetInstance()->Alloc(bankBytes,"Bank List Array",16,0);
     std::memset(gpBankList,0,bankBytes);
-    System::Unlock(System::GetInstance());
+    System::GetInstance()->Unlock();
     guServiceTick=0; gfSystemScale=1.0f;
     gucStartupFlag6A=0; gucServiceFlag65=0; gucServiceFlag66=0;
     const s32 status=SNDPLATFORM_init();
@@ -89,10 +89,10 @@ extern "C" s32 SNDSYS_restore()
     if (gpfnRestoreB8) gpfnRestoreB8(-1);
     MIX_destroy();
     SNDPLATFORM_restore();
-    System::Lock(System::GetInstance());
+    System::GetInstance()->Lock();
     System::GetInstance()->Free(Hal::gpChannels,0);
     System::GetInstance()->Free(gpBankList,0);
-    System::Unlock(System::GetInstance());
+    System::GetInstance()->Unlock();
     gucInitialized=0;
     return 0;
 }

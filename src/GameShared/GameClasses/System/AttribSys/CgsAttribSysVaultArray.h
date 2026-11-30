@@ -1,6 +1,8 @@
 #pragma once
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameShared/GameClasses/System/AttribSys/CgsAttribSysVaultAllocator.h"
 #include "GameShared/GameClasses/System/Resource/CgsResourceHandle.h"   // ResourceHandle (GetFreeSlotIndex)
 
@@ -47,10 +49,15 @@ public:
     // already holding that resource wins (ref-count bump), else the first free
     // slot; asserts when neither exists ("Ran out of free vault slots") or the
     // array is unprepared. Body in CgsAttribSysVaultArray.cpp.
-    s32 GetFreeSlotIndex(CgsResource::ResourceHandle lVaultResHandle) const;
+    s32 GetFreeSlotIndex(CgsResource::ResourceHandle lVaultResHandle);
 
-    // The live slot count (the X360 reads miNumSlots inline at every walk).
-    s32 GetNumSlots() const { return miNumSlots; }
+    s32 GetNumSlots()
+    {
+        CGS_ASSERT_STREAM_AT(mbPrepared,
+            "Trying to query the number of vault slots before Prepare() has been called",
+            "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\attribsys\\CgsAttribSysVaultArray.h", 115);
+        return miNumSlots;
+    }
 
     // The debug dump reads the private mpaSlots/miNumSlots (@ 0x82803888).
     friend CgsDev::StrStreamBase& operator<<(CgsDev::StrStreamBase& lStream,

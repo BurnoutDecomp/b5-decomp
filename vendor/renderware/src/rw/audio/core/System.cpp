@@ -312,14 +312,14 @@ void System::Free(void *mem, EA::Allocator::ICoreAllocator *allocatorOverride)
 // -------------------------------------------------------------------------------------
 // ExecuteCommandsLock @0x82B6BCA0 / ExecuteCommandsUnlock @0x82B6BCB0 -- the +0x48 mutex.
 // -------------------------------------------------------------------------------------
-int System::ExecuteCommandsLock(System *self)
+void System::ExecuteCommandsLock()
 {
-    return self->mpCommandMutex->Lock();
+    mpCommandMutex->Lock();
 }
 
-int System::ExecuteCommandsUnlock(System *self)
+void System::ExecuteCommandsUnlock()
 {
-    return self->mpCommandMutex->Unlock();
+    mpCommandMutex->Unlock();
 }
 
 // -------------------------------------------------------------------------------------
@@ -328,21 +328,28 @@ int System::ExecuteCommandsUnlock(System *self)
 // PlugIn.h: the PDB prototypes them void()(), and ExecuteCommands' second lock site
 // dispatches them with a stale r3).
 // -------------------------------------------------------------------------------------
-void System::Lock(System *self)
+#if defined(_XBOX) && defined(_MSC_VER)
+// Both Xbox 360 audio images use the shared-exit size form in this scope.
+#pragma optimize("s", on)
+#endif
+void System::Lock()
 {
-    if (self->mpfnLock)
-        self->mpfnLock();
+    if (mpfnLock == 0)
+        mpSystemMutex->Lock();
     else
-        self->mpSystemMutex->Lock();
+        mpfnLock();
 }
 
-void System::Unlock(System *self)
+void System::Unlock()
 {
-    if (self->mpfnUnlock)
-        self->mpfnUnlock();
+    if (mpfnUnlock == 0)
+        mpSystemMutex->Unlock();
     else
-        self->mpSystemMutex->Unlock();
+        mpfnUnlock();
 }
+#if defined(_XBOX) && defined(_MSC_VER)
+#pragma optimize("", on)
+#endif
 
 // -------------------------------------------------------------------------------------
 // IsLocked @0x82B6BD10 -- query the "is locked" hook (@+0x3C); 0 when unset.
@@ -429,10 +436,14 @@ Profiler *System::GetProfiler(System *self)
 // to Lock @0x82B6BCC8 / Unlock @0x82B6BCF0 -- restored to calls here (inlining reversal).
 // The X360 r3 return is the dead unlock-result passthrough, so this is void.
 // -------------------------------------------------------------------------------------
-void System::ExecuteCommands(System *self)
+#if defined(_XBOX) && defined(_MSC_VER)
+// Both Xbox 360 audio images use the shared-exit size form in this scope.
+#pragma optimize("s", on)
+#endif
+void System::ExecuteCommands()
 {
     // ---- A. timer phase 0, under the system lock -------------------------------------
-    Lock(self);
+    Lock();
     u32 luTimerPhase0Start = GetCpuCycle(); // r29
 
     // Walk the ITask list (mpTimerListHead @+0x5C). The asm's `addi r3,r11,-4` is
@@ -440,37 +451,37 @@ void System::ExecuteCommands(System *self)
     // (the X360 vptr width). GetITaskFromNode does it with the host offsetof, so nothing
     // here depends on the literal. The next node is fetched and converted BEFORE the task
     // is dispatched, because a task may unlink itself from inside Execute.
-    ListDNode *lpHeadNode = self->mpTimerListHead;
-    ITask *lpTask = lpHeadNode ? ITask::GetITaskFromNode(lpHeadNode) : 0;
+    ListDNode *lpHeadNode = mpTimerListHead;
+    ITask *lpTask = ITask::GetITaskFromNode(lpHeadNode);
     while (lpTask)
     {
         ListDNode *lpNextNode = lpTask->mListDNode.pnext; // asm: lwz r11, 4(r3)
-        ITask *lpNextTask = lpNextNode ? ITask::GetITaskFromNode(lpNextNode) : 0;
-        lpTask->Execute(self->mfSystemTimerPeriod); // vtable slot 1, f1 = +0x10C0
+        ITask *lpNextTask = ITask::GetITaskFromNode(lpNextNode);
+        lpTask->Execute(mfSystemTimerPeriod); // vtable slot 1, f1 = +0x10C0
         lpTask = lpNextTask;
     }
 
-    TimerManager::ExecuteTimers(&self->mTimerManager, 0);
+    TimerManager::ExecuteTimers(&mTimerManager, 0);
     // Kept live across phases B and C -- it is added into muTimerExecutionCpuTicks at the
     // very end (asm r26, `subf r26,r29,r3` here and `subf r10,r30,r26` at 0x82B6F8A8).
     u32 luTimerPhase0Cost = GetCpuCycle() - luTimerPhase0Start;
-    Unlock(self);
+    Unlock();
 
     // ---- B. voice expulsion, deliberately OUTSIDE the lock (faithful) ----------------
     u32 luExpelStart = GetCpuCycle();
-    self->UpdateExpellingVoices();
-    self->muExpelVoicesCpuTicks = GetCpuCycle() - luExpelStart; // +0x10E0
+    UpdateExpellingVoices();
+    muExpelVoicesCpuTicks = GetCpuCycle() - luExpelStart; // +0x10E0
 
     // ---- C. deferred-command ring replay, under the system lock ----------------------
-    Lock(self);
+    Lock();
     u32 luCommandStart = GetCpuCycle();
 
     // The end of the ring is latched ONCE, from the cursor as it stands now. Records that a
     // handler enqueues DURING the replay are therefore not executed this frame -- and the
     // cursor reset below then discards them. Faithful to the asm (the bound is computed at
     // 0x82B6F7EC, outside the loop); do not "fix" it.
-    char *lpCursor = self->mpDeferredRingBase;                       // +0x20
-    char *lpEnd = lpCursor + self->muDeferredRingCursor;             // +0x10B8
+    char *lpCursor = mpDeferredRingBase;                       // +0x20
+    char *lpEnd = lpCursor + muDeferredRingCursor;             // +0x10B8
     while (lpCursor < lpEnd)
     {
         Command *command = reinterpret_cast<Command *>(lpCursor);
@@ -479,26 +490,29 @@ void System::ExecuteCommands(System *self)
 
     // The cursor is RE-READ (asm 0x82B6F810), not reused from the latch above: a handler may
     // have pushed more records, and the high-water mark must account for them.
-    u32 luCursor = self->muDeferredRingCursor;
-    if (luCursor > self->muDeferredRingHighWater)
-        self->muDeferredRingHighWater = luCursor; // +0x10BC
+    u32 luCursor = muDeferredRingCursor;
+    if (luCursor > muDeferredRingHighWater)
+        muDeferredRingHighWater = luCursor; // +0x10BC
 
-    self->muDeferredRingCursor = 0; // +0x10B8 (stored first, asm 0x82B6F830)
-    ++self->muFrameCounter;         // +0x10E4 (asm 0x82B6F834)
+    muDeferredRingCursor = 0; // +0x10B8 (stored first, asm 0x82B6F830)
+    ++muFrameCounter;         // +0x10E4 (asm 0x82B6F834)
 
-    self->muCommandExecutionCpuTicks = GetCpuCycle() - luCommandStart; // +0x10D4
-    Unlock(self);
+    muCommandExecutionCpuTicks = GetCpuCycle() - luCommandStart; // +0x10D4
+    Unlock();
 
     // ---- D. timer phase 1 + defragment, under the system lock ------------------------
-    Lock(self);
+    Lock();
     u32 luTimerPhase1Start = GetCpuCycle();
-    TimerManager::ExecuteTimers(&self->mTimerManager, 1);
-    self->mTimerManager.Defragment();
+    TimerManager::ExecuteTimers(&mTimerManager, 1);
+    mTimerManager.Defragment();
     // BOTH timer phases are billed to this counter (asm: subf r10,r30,r26; add r10,r3,r10).
-    self->muTimerExecutionCpuTicks =
+    muTimerExecutionCpuTicks =
         GetCpuCycle() + luTimerPhase0Cost - luTimerPhase1Start; // +0x10D8
-    Unlock(self);
+    Unlock();
 }
+#if defined(_XBOX) && defined(_MSC_VER)
+#pragma optimize("", on)
+#endif
 
 // -------------------------------------------------------------------------------------
 // ReleaseHandler @0x82B6EA50 -- deferred teardown: release every active voice, then every
@@ -506,6 +520,10 @@ void System::ExecuteCommands(System *self)
 // r3,8` IS sizeof(Command) on X360; ExecuteCommands advances the ring by
 // this return, so on the host it must be the HOST record size -- the record-stride rule).
 // -------------------------------------------------------------------------------------
+#if defined(_XBOX) && defined(_MSC_VER)
+// Both Xbox 360 audio images use the shared-exit size form in this scope.
+#pragma optimize("s", on)
+#endif
 int System::ReleaseHandler(Command *cmd)
 {
     System *self = static_cast<System *>(cmd->pObject);
@@ -516,15 +534,18 @@ int System::ReleaseHandler(Command *cmd)
     VoiceListLink *link = self->mpExpelledVoiceList;
     while (link)
     {
-        // The link is embedded at Voice::mExpelLink; recover the owning voice (container-of),
-        // advance before releasing (the release unlinks it).
-        Voice *voice = reinterpret_cast<Voice *>(
-            reinterpret_cast<char *>(link) - offsetof(Voice, mExpelLink));
+        // ARTIST 0x82B6EA90..0x82B6EAA4 converts the embedded link with a
+        // null result and reads the next link before releasing the voice.
+        Voice *voice = link ? reinterpret_cast<Voice *>(
+            reinterpret_cast<char *>(link) - offsetof(Voice, mExpelLink)) : 0;
         link = link->mpNext;
         Voice::ReleaseImmediate(voice, 0);
     }
     return static_cast<int>(sizeof(Command));
 }
+#if defined(_XBOX) && defined(_MSC_VER)
+#pragma optimize("", on)
+#endif
 
 // -------------------------------------------------------------------------------------
 // Release @0x82B6F998 -- tear the audio sub-system down. Reconstructed store-for-store
@@ -541,7 +562,7 @@ int System::ReleaseHandler(Command *cmd)
 void System::Release(System *self)
 {
     // ---- 1. queue the deferred teardown record ---------------------------------------
-    Lock(self);
+    self->Lock();
     Command *command = reinterpret_cast<Command *>(
         self->mpDeferredRingBase + self->muDeferredRingCursor);
     // RECORD STRIDE (X360-literal trap): the asm's `addi r11,r11,8` IS the console
@@ -553,7 +574,7 @@ void System::Release(System *self)
     self->muDeferredRingCursor += static_cast<u32>(sizeof(Command));
     command->handler = &ReleaseHandler;
     command->pObject = self;
-    Unlock(self);
+    self->Unlock();
 
     // ---- 2. pump the ring dry --------------------------------------------------------
     // The command mutex is held across the WHOLE loop, the 1 ms sleeps included (faithful:
@@ -561,14 +582,14 @@ void System::Release(System *self)
     self->mpCommandMutex->Lock();
     while (self->muDeferredRingCursor != 0 || self->miRefCount > 0)
     {
-        ExecuteCommands(self);
+        self->ExecuteCommands();
         u32 luSleepMs = 1;
         EA::Thread::ThreadSleep(&luSleepMs);
     }
     self->mpCommandMutex->Unlock();
 
     // ---- 3. teardown, under the system lock ------------------------------------------
-    Lock(self);
+    self->Lock();
 
     // Nullary: the codec's shared XMA contexts live in file-scope statics (the r3 at this
     // call site is the stale unlock result).
@@ -618,7 +639,7 @@ void System::Release(System *self)
     // JUST-FREED System block (the +0x44 hook, else the +0x4C mutex pointer) -- a
     // use-after-free in the shipped binary. The ORDER is faithful to the asm; do not
     // "fix" it by hoisting the unlock above the frees.
-    Unlock(self);
+    self->Unlock();
 }
 
 // -------------------------------------------------------------------------------------

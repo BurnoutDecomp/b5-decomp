@@ -28,11 +28,12 @@ namespace CgsResource
     {
         BaseDefragPoolModuleState::Begin(lpParams);
 
-        CGS_ASSERT_AT(meState == E_STATE_IDLE, "Can not defrag unless in idle state\n", CGS_ARTIST_CGSINTELLIFRAGPOOLMODULESTATE_FILE, 63);
+        CGS_ASSERT_STREAM_AT(meState == E_STATE_IDLE, "Can not defrag unless in idle state\n", CGS_ARTIST_CGSINTELLIFRAGPOOLMODULESTATE_FILE, 63);
 
         meState       = E_STATE_START_DEFRAGMENTING;
-        SetMaxToMove(0x200000);                  // cap one pass at 2MB (the base's miMaxToMove)
-        mpScratchPool = lpParams->mpScratchPool;
+        ScratchPool* lpScratchPool = lpParams->mpScratchPool;
+        SetMaxToMove(0x200000);                  // cap one pass at 2MB
+        mpScratchPool = lpScratchPool;
 
         if (CgsDev::Message::gxMessageFilterFlags & 1)
         {

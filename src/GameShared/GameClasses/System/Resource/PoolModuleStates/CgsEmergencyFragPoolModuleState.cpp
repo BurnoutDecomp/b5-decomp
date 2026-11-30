@@ -97,64 +97,45 @@ namespace CgsResource
                                                  lpRequests, lpSources, luNum, liMemType);
     }
 
-    // -------- Update --------
-    // Poll the emergency-defrag step machine. IDLE -> success. START_DEFRAGMENTING -> tick the
-    // arm-up countdown, then wait while the pool is still defragmenting; once clear, scan the batch
-    // alloc-list results for a memory type that still needs defragmenting and kick BeginDefragment
-    // on it (advancing to DEFRAGMENTING_HEAP). DEFRAGMENTING_HEAP -> once the pool reports its defrag
-    // frame latch idle (-1), re-arm and do the final allocations. Any other state is invalid.
-    //
-    // The console body reads the base-private alloc-result array directly; this reconstruction
-    // reaches it through the attested base accessor GetAllocationResult(memType) (the same array
-    // the IntelliFrag sibling reads), avoiding an unattested GetAllocListSet() accessor. The
-    // console's repeated re-test of the same slot is behaviourally a single per-memtype test and
-    // is expressed as one here.
+    // Wait for the prepare countdown and empty purgatory before starting a heap pass.
     EmergencyFragPoolModuleState::EEmergencyFragResult EmergencyFragPoolModuleState::Update()
     {
-        if (meState == E_STATE_IDLE)
+        switch (meState)
         {
+        case E_STATE_IDLE:
             return E_RESULT_SUCCESS;
-        }
-
-        if (meState == E_STATE_START_DEFRAGMENTING)
-        {
-            if (miCountdown > 0)   // still arming
+        case E_STATE_START_DEFRAGMENTING:
+            if (miCountdown > 0)
             {
                 --miCountdown;
                 return E_RESULT_PEND;
             }
-
-            if (GetPool()->GetNumEntriesInPurgatory() != 0)   // a pass may not start until purgatory is empty
-            {
+            if (GetPool()->GetNumEntriesInPurgatory() != 0)
                 return E_RESULT_PEND;
-            }
-
-            // First memory type whose batch alloc result still flags a defrag need.
             for (s32 liMemType = 0; liMemType < 3; ++liMemType)
             {
-                if (GetAllocationResult(liMemType) == E_BATCHALLOCRESULT_FAIL_NEED_DEFRAG)
+                // ARTIST tests each allocation result twice before advancing the memory type.
+                for (s32 liCheck = 0; liCheck < 2; ++liCheck)
                 {
-                    meState = E_STATE_DEFRAGMENTING_HEAP;
-                    // A refused BeginDefragment escalates; an accepted one just pends.
-                    return BeginDefragment(liMemType) ? E_RESULT_PEND : E_RESULT_EMERGENCY;
+                    if (GetAllocationResult(liMemType) == E_BATCHALLOCRESULT_FAIL_NEED_DEFRAG)
+                    {
+                        meState = E_STATE_DEFRAGMENTING_HEAP;
+                        return BeginDefragment(liMemType) ? E_RESULT_PEND : E_RESULT_EMERGENCY;
+                    }
                 }
             }
-
-            meState = E_STATE_IDLE;   // nothing to defrag
+            meState = E_STATE_IDLE;
             return E_RESULT_SUCCESS;
-        }
-
-        if (meState == E_STATE_DEFRAGMENTING_HEAP)
-        {
-            if (!GetPool()->IsDefragmenting())   // ARTIST 828FFA24: frame counter == -1
+        case E_STATE_DEFRAGMENTING_HEAP:
+            if (!GetPool()->IsDefragmenting())
             {
                 meState = E_STATE_START_DEFRAGMENTING;
                 DoFinalAllocations();
             }
             return E_RESULT_PEND;
+        default:
+            CGS_FAIL_STREAM_AT("Defrag state is invalid\n", CGS_ARTIST_CGSEMERGENCYFRAGPOOLMODULESTATE_FILE, 158);
+            return E_RESULT_ERROR;
         }
-
-        CGS_FAIL("Defrag state is invalid\n");
-        return E_RESULT_ERROR;
     }
 }

@@ -47,7 +47,7 @@ namespace CgsFileSystem
         // ARTIST828F0980 allocates two independent0x4000-byte arrays.
         // Its int-key Add/Find instances use divwu, so path hashes stay unsigned.
         s32* lpKeys = static_cast<s32*>(
-            lpAllocator->AllocateMemoryResource(KU_PATCH_FILE_MAP_SIZE * sizeof(s32), 16, 0));
+            mpAllocator->AllocateMemoryResource(KU_PATCH_FILE_MAP_SIZE * sizeof(s32), 16, 0));
         s32* lpValues = static_cast<s32*>(
             mpAllocator->AllocateMemoryResource(KU_PATCH_FILE_MAP_SIZE * sizeof(s32), 16, 0));
         mPatchFileMap.Initialize(lpKeys, lpValues, KU_PATCH_FILE_MAP_SIZE);

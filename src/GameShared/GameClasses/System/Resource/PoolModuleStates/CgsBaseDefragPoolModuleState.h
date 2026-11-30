@@ -3,6 +3,7 @@
 #include "types.hpp"
 #include "GameShared/GameClasses/System/Resource/CgsResourceHeap.h"   // AllocRequestAddressed / RelocateRequest / RelocateSource / LinearHeapNode / EBatchAllocResult
 #include "GameShared/GameClasses/Memory/CgsDistributionStream.h"
+#include "GameShared/GameClasses/System/Resource/CgsResourcePool.h" // AllocListSet
 
 // CgsResource::BaseDefragPoolModuleState - the shared base for the resource pool's
 // defragmentation module-states (IntelliFrag / EmergencyFrag derive from it). A pool-module
@@ -68,10 +69,10 @@ namespace CgsResource
         // ---- request builders / accessors --------------------------------------------
         u32  AddAddressedAllocRequest(u32 luSize, u32 luOffset, void* lpOwner);  // :181 (parked: _wG_11 partfile)
         u32  AddRelocateRequest(u16 luNode, u32 luDestOffset);                   // :203 (THIS PASS @ 0x828D8010)
-        Pool*           GetPool();                                               // :217 (landed)
+        Pool*           GetPool() { return mpPool; }                                               // :217 (landed)
         PoolModule*     GetPoolModule();                                         // :223 (deferred)
-        EBatchAllocResult GetAllocationResult(s32 liIndex);                      // :229 (landed)
-        void            SetMaxToMove(s32 liMaxToMove);                           // :235 (landed)
+        EBatchAllocResult GetAllocationResult(s32 liIndex) { return mpAllocListSet->maeAllocRequestResults[liIndex]; }                      // :229 (landed)
+        void            SetMaxToMove(s32 liMaxToMove) { miMaxToMove = liMaxToMove; }                           // :235 (landed)
 
     private:
         // ---- the two concrete-strategy hooks -----------------------------------------

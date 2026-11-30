@@ -764,7 +764,7 @@ void DebugComponent::BuildSplicerBankNames()
 void DebugComponent::UpdateSpliceAudition()
 {
     rw::audio::core::System* lpSystem = CgsSound::Playback::GetDefaultRwacSystem();
-    rw::audio::core::System::Lock(lpSystem);
+    lpSystem->Lock();
 
     if (mbSpliceAudition)
     {
@@ -804,7 +804,7 @@ void DebugComponent::UpdateSpliceAudition()
         }
     }
 
-    rw::audio::core::System::Unlock(lpSystem);
+    lpSystem->Unlock();
 }
 }
 }

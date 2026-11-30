@@ -28,12 +28,9 @@ struct VaultSlot
     static StreamedVaultAllocator* spVaultAllocator;
     static void SetVaultAllocator(StreamedVaultAllocator* lpAllocator);
 
-    // Reset this slot to the free state (X360 inlines the four stores into
-    // VaultArray::Prepare's per-slot loop @0x82805CB0: mpVault=0, miRefCount=0,
-    // miStreamedVaultIndex=-1, mResourceId=0 -- plus the per-slot
-    // "lpAllocator != NULL" assert baked at CgsAttribSysVaultSlot.cpp:52, which is
-    // this method's own allocator guard).
-    void Construct(CgsMemory::LinearMalloc* lpAllocator);
+    // VaultArray::Prepare inlines the reset and the per-slot allocator guard.
+    void Construct();
+    void Prepare(CgsMemory::LinearMalloc* lpAllocator);
 
     // @ 0x82802390 -- an occupied slot reports whether it holds a streamed vault;
     // an unoccupied slot asserts it carries no streamed-vault index.

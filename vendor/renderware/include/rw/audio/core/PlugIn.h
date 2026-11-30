@@ -327,7 +327,7 @@ public:
     // phases' CPU cycle costs land in muTimerExecutionCpuTicks / muExpelVoicesCpuTicks /
     // muCommandExecutionCpuTicks. (X360 r3 return = dead unlock-result passthrough --
     // modelled void.) X360 @0x82B6F6D0.
-    static void ExecuteCommands(System *self);
+    void ExecuteCommands();
 
     // Lazily construct the file-scope Profiler singleton (vtable install + field seeding,
     // time source = this System) and cache it at mpProfiler (@+0x34). X360 @0x82B6DE08.
@@ -358,8 +358,8 @@ public:
     // ?Lock@System@core@audio@rw@@ / ?Unlock@System@core@audio@rw@@); declared here (r3=System)
     // because the game AEMS code (Snd9::Aems::BeginRemoveModuleBank / IsModuleBankRemoved)
     // and the RWAC scoped-lock guard bracket their registry walks with them.
-    static void Lock(System *self);
-    static void Unlock(System *self);
+    void Lock();
+    void Unlock();
 
     // ---- additional System-TU bodies (grounded in the System.cpp disassembly) ----
 
@@ -377,8 +377,8 @@ public:
 
     // Take / release the command-execution mutex (@+0x48; distinct from the +0x4C system
     // mutex used by Lock/Unlock). @0x82B6BCA0 / @0x82B6BCB0.
-    static int ExecuteCommandsLock(System *self);
-    static int ExecuteCommandsUnlock(System *self);
+    void ExecuteCommandsLock();
+    void ExecuteCommandsUnlock();
 
     // Query the current-lock hook (@+0x3C); 0 when unset. @0x82B6BD10.
     static int IsLocked(System *self);

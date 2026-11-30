@@ -33,17 +33,22 @@ void VaultArray::Construct(Attrib::IGarbageCollector* lpGarbageCollector)
 // StreamedVaultAllocator, then raises mbPrepared.
 void VaultArray::Prepare(s32 liMaxNumVaults, CgsMemory::LinearMalloc* lpLinearAllocator)
 {
-    CGS_ASSERT(!mbPrepared, "Trying to call Prepare() more than once");   // .cpp:75
-    CGS_ASSERT(liMaxNumVaults > 0, "liNumSlots > 0");                     // .cpp:76
-    CGS_ASSERT(lpLinearAllocator != 0, "lpAllocator != NULL");      // .cpp:77
+    CGS_ASSERT_STREAM_AT(!mbPrepared, "Trying to call Prepare() more than once",
+        CGS_ARTIST_CGSATTRIBSYSVAULTARRAY_FILE, 75);
+    CGS_ASSERT_AT(liMaxNumVaults > 0, "liNumSlots > 0", CGS_ARTIST_CGSATTRIBSYSVAULTARRAY_FILE, 76);
+    CGS_ASSERT_AT(lpLinearAllocator != 0, "lpAllocator != NULL", CGS_ARTIST_CGSATTRIBSYSVAULTARRAY_FILE, 77);
 
     miNumSlots = liMaxNumVaults;
     mpaSlots   = static_cast<VaultSlot*>(
         lpLinearAllocator->Malloc(sizeof(VaultSlot) * static_cast<size_t>(liMaxNumVaults)));
-    CGS_ASSERT(mpaSlots != 0, "mpaSlots != NULL");                  // .cpp:90
+    CGS_ASSERT_AT(mpaSlots != 0, "mpaSlots != NULL", CGS_ARTIST_CGSATTRIBSYSVAULTARRAY_FILE, 90);
 
     for (s32 liSlot = 0; liSlot < miNumSlots; ++liSlot)
-        mpaSlots[liSlot].Construct(lpLinearAllocator);
+    {
+        VaultSlot& lrSlot = mpaSlots[liSlot];
+        lrSlot.Construct();
+        lrSlot.Prepare(lpLinearAllocator);
+    }
 
     mVaultAllocator.Prepare(lpLinearAllocator);
     mbPrepared = true;
@@ -104,33 +109,26 @@ CgsDev::StrStreamBase& operator<<(CgsDev::StrStreamBase& lStream, const VaultArr
 }
 
 // @ 0x828036A8 -- find the slot for the request's vault. Walk the array once:
-// remember the FIRST free slot; if an occupied slot already holds this resource
-// (the X360 compares the id's low 32-bit word -- the slot id word @BE +4), that
-// slot wins immediately (the caller ref-count-bumps it). Otherwise the first
-// free slot; asserts when the array is unprepared or exhausted.
-s32 VaultArray::GetFreeSlotIndex(CgsResource::ResourceHandle lVaultResHandle) const
+// remember the first free slot and return an occupied slot immediately if it
+// holds the same resource. Assert when the array is unprepared or exhausted.
+s32 VaultArray::GetFreeSlotIndex(CgsResource::ResourceHandle lVaultResHandle)
 {
-    CGS_ASSERT_AT(mbPrepared,
-               "Trying to access a vault slot before Prepare() has been called", CGS_ARTIST_CGSATTRIBSYSVAULTARRAY_FILE, 126);   // .cpp:126
+    CGS_ASSERT_STREAM_AT(mbPrepared, "Trying to access a vault slot before Prepare() has been called",
+        CGS_ARTIST_CGSATTRIBSYSVAULTARRAY_FILE, 126);
 
     s32 liFirstFree = -1;
     for (s32 liSlot = 0; liSlot < GetNumSlots(); ++liSlot)
     {
         const VaultSlot& lrSlot = mpaSlots[liSlot];
-        if (lrSlot.GetRefCount() <= 0 && liFirstFree < 0)
+        if (!lrSlot.IsOccupied() && liFirstFree < 0)
             liFirstFree = liSlot;
 
-        // The X360 compares only the low 32-bit halves of the two 64-bit ids
-        // (lwz of the BE +4 words); reproduced as the truncated compare.
-        if (lrSlot.GetRefCount() > 0 &&
-            static_cast<u32>(lrSlot.GetResourceId().GetHash()) ==
-                static_cast<u32>(lVaultResHandle.GetResourceId().GetHash()))
-        {
+        if (lrSlot.ContainsVaultResource(lVaultResHandle))
             return liSlot;
-        }
     }
 
-    CGS_ASSERT_AT(liFirstFree >= 0, "Ran out of free vault slots", CGS_ARTIST_CGSATTRIBSYSVAULTARRAY_FILE, 147);                     // .cpp:147
+    CGS_ASSERT_STREAM_AT(liFirstFree >= 0, "Ran out of free vault slots",
+        CGS_ARTIST_CGSATTRIBSYSVAULTARRAY_FILE, 147);
     return liFirstFree;
 }
 }

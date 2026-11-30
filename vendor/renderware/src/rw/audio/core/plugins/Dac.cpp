@@ -665,7 +665,7 @@ intptr_t Dac::XenonThreadFunc(void *pContext)
 void Dac::XenonThread()
 {
     System *system = mpSystemUseGetSystemAccessor;
-    System::ExecuteCommandsLock(system);
+    system->ExecuteCommandsLock();
     while (sThreadRunning)
     {
         XAudioWaitForSingleObject(mpPacketEvent, static_cast<DWORD>(-1), 0);
@@ -678,7 +678,7 @@ void Dac::XenonThread()
             const bool wasStarted = sStarted != 0;
             if (wasStarted)
                 sCpuLoadBalancer.mOverheadCounter.mCpuCycleStart = GetCpuCycle();
-            System::ExecuteCommands(system);
+            system->ExecuteCommands();
             if (!sThreadRunning)
                 goto unlock;
             if (wasStarted && sStarted)
@@ -716,7 +716,7 @@ void Dac::XenonThread()
         }
     }
 unlock:
-    System::ExecuteCommandsUnlock(system);
+    system->ExecuteCommandsUnlock();
 }
 
 // =====================================================================================

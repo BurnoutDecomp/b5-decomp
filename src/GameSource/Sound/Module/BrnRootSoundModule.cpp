@@ -495,10 +495,10 @@ namespace Module
             mpSystem->mpfnLock     = &RootSoundModule::MutexLockFn;
             mpSystem->mpfnUnlock   = &RootSoundModule::MutexUnlockFn;
             mpSystem->mpfnIsLocked = &RootSoundModule::MutexIsLockedFn;
-            rw::audio::core::System::Lock(mpSystem);
+            mpSystem->Lock();
             mpSystem->mfCpuLoadPercent = 100.0f;   // *(mpSystem+0x10CC), the DAC watermark
             rw::audio::core::System::SetThreadProcessor(mpSystem, 4);
-            rw::audio::core::System::Unlock(mpSystem);
+            mpSystem->Unlock();
 
             // * the stream-file path prefix (X360 dword_82FFBA08).
             rw::audio::core::SndPlayer1_CgsStreamMod::spPathPrefix = "SOUND\\STREAMS\\";
@@ -510,7 +510,7 @@ namespace Module
         {
             mePrepareStage = E_PREPARESTAGE_PLAYBACK_MODULE;
             // REAL since phase B5. X360: carve bank 9 ("Playback") -> gPlaybackTestBedAlloc;
-            // System::Lock(mpSystem); virtual Prepare on the playback module (this+0x4B8,
+            // mpSystem->Lock(); virtual Prepare on the playback module (this+0x4B8,
             // vtable +0x44 = CgsSound::Playback::Module::Prepare 0x826E90C0) with
             // (&gPlaybackTestBedAlloc, the audio-stream LinearMalloc @ AllocatorList +660);
             // Unlock. A false return unwinds to the common exit (still preparing).
@@ -523,10 +523,10 @@ namespace Module
 
             CgsMemory::LinearMalloc* lpStreamMalloc = lpAllocatorList->GetAudioStreamAllocator();
 
-            rw::audio::core::System::Lock(mpSystem);
+            mpSystem->Lock();
             const bool lbPlaybackPrepared = mLogicModule.GetPlaybackModule().Prepare(
                 &gPlaybackTestBedAlloc, lpStreamMalloc);
-            rw::audio::core::System::Unlock(mpSystem);
+            mpSystem->Unlock();
             if (!lbPlaybackPrepared)
                 break;
 
@@ -811,9 +811,9 @@ namespace Module
         gPlaybackTestBedAlloc.SanityCheck();
         rw::audio::core::System* lpRwacSystem = CgsSound::Playback::GetDefaultRwacSystem();
         CGS_ASSERT(lpRwacSystem, "mpSystem");
-        rw::audio::core::System::Lock(lpRwacSystem);
+        lpRwacSystem->Lock();
         gRwacTestBedAlloc.SanityCheck();
-        rw::audio::core::System::Unlock(lpRwacSystem);
+        lpRwacSystem->Unlock();
         if (KI_DEBUG_PRINT_AUDIO_ALLOCATIONS != 0)
         {
             mLogicModule.GetPlaybackModule().DumpRegistries();

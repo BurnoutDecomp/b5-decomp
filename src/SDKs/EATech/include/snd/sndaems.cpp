@@ -1435,12 +1435,12 @@ bool AddAemsTimer()
         return true;
     // The timer record is carved from the audio System's allocator, which the add-bank
     // path only touches inside the System critical section.
-    rw::audio::core::System::Lock(rw::audio::core::System::GetInstance());
+    rw::audio::core::System::GetInstance()->Lock();
     const bool lbFailed = rw::audio::core::System::GetInstance()->mTimerManager.AddTimer(
             &gAemsTimerHandle,
             &AemsTimerCallback, 0, "Aems Modules", rw::audio::core::TIMERSTAGE_BEFORECOMMANDS,
             rw::audio::core::TIMERVISIBILITY_SHOWN);
-    rw::audio::core::System::Unlock(rw::audio::core::System::GetInstance());
+    rw::audio::core::System::GetInstance()->Unlock();
     if (lbFailed)
         return false;
     gbAemsTimerAdded = true;
@@ -1486,7 +1486,7 @@ CGS_STATIC_ASSERT((sizeof(RemoveModuleBankCommand) == 12),
 s32 BeginRemoveModuleBank(s32 aiBankHandle)
 {
     rw::audio::core::System* lpSystem = rw::audio::core::System::GetInstance();
-    rw::audio::core::System::Lock(lpSystem);
+    lpSystem->Lock();
 
     // Locate the registered bank whose handle matches (registry is threaded through
     // each bank's embedded +0x50 link, so recover the owning bank with container-of).
@@ -1550,7 +1550,7 @@ s32 BeginRemoveModuleBank(s32 aiBankHandle)
         liResult = 0;
     }
 
-    rw::audio::core::System::Unlock(lpSystem);
+    lpSystem->Unlock();
     return liResult;
 }
 
@@ -1567,7 +1567,7 @@ bool IsModuleBankRemoved(s32 aiBankHandle)
     }
 
     rw::audio::core::System* lpSystem = rw::audio::core::System::GetInstance();
-    rw::audio::core::System::Lock(lpSystem);
+    lpSystem->Lock();
 
     bool lbRemoved = true;
     for (ModuleBankLink* lpLink = gpModuleBankListHead; lpLink; lpLink = lpLink->mpNext)
@@ -1579,7 +1579,7 @@ bool IsModuleBankRemoved(s32 aiBankHandle)
         }
     }
 
-    rw::audio::core::System::Unlock(lpSystem);
+    lpSystem->Unlock();
     return lbRemoved;
 }
 
@@ -1771,12 +1771,12 @@ extern "C" void SNDAEMSI_CreateModuleInstance(Csis::Class* apClass,
     using namespace Snd9::Aems;
     ModuleRecord* lpModule = static_cast<ModuleRecord*>(apModule);
     rw::audio::core::System* lpSystem = rw::audio::core::System::GetInstance();
-    rw::audio::core::System::Lock(lpSystem);
+    lpSystem->Lock();
 
     if (!lpModule || lpModule->muCurrentInstances >= lpModule->muMaxInstances ||
         !lpModule->mpInstanceTemplate || lpModule->muInstanceSize < 0x18)
     {
-        rw::audio::core::System::Unlock(lpSystem);
+        lpSystem->Unlock();
         return;
     }
 
@@ -1784,7 +1784,7 @@ extern "C" void SNDAEMSI_CreateModuleInstance(Csis::Class* apClass,
         lpModule->muInstanceSize, "AEMS Module Instance", 16, 0));
     if (!lpInstance)
     {
-        rw::audio::core::System::Unlock(lpSystem);
+        lpSystem->Unlock();
         return;
     }
     std::memcpy(lpInstance, lpModule->mpInstanceTemplate, lpModule->muInstanceSize);
@@ -1860,7 +1860,7 @@ extern "C" void SNDAEMSI_CreateModuleInstance(Csis::Class* apClass,
     }
 
     ++lpModule->muCurrentInstances;
-    rw::audio::core::System::Unlock(lpSystem);
+    lpSystem->Unlock();
 }
 
 extern "C" int SNDAEMSI_updatedestroy(void* apSubscriber)

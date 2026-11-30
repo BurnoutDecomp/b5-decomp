@@ -921,14 +921,14 @@ bool SndPlayer1_CgsStreamMod::StartRequest(u32 auIndex)
     System* system = mpSystemUseGetSystemAccessor;
     RequestInternal& request = *GetRequestInternal(auIndex);
     RequestExternal& external = mpRequestExternal[auIndex];
-    System::Lock(system);
+    system->Lock();
     DecoderRegistry* registry = System::GetDecoderRegistry(system);
     DecoderRegistry::DecoderHandle handle = registry->GetDecoderHandle(codecGuids[external.codec]);
     request.pDecoder = registry->DecoderFactory(
         handle, request.numChannels, KU_MAX_DECODERFEEDS, system);
     if (!request.pDecoder)
     {
-        System::Unlock(system);
+        system->Unlock();
         return false;
     }
 
@@ -954,7 +954,7 @@ bool SndPlayer1_CgsStreamMod::StartRequest(u32 auIndex)
         request.pDecoder->Release();
         request.pDecoder = 0;
     }
-    System::Unlock(system);
+    system->Unlock();
     return ok;
 }
 

@@ -123,7 +123,7 @@ namespace Playback
         // System::Lock; System::Unlock follows the decoder registrations (0x826C27FC). No
         // RwacLock guard and no GetDefaultRwacSystem call appear in this body.
         rw::audio::core::System* lpSystem = rw::audio::core::System::GetInstance();
-        rw::audio::core::System::Lock(lpSystem);
+        lpSystem->Lock();
         {
 
             mpPlugInRegistry = rw::audio::core::System::GetPlugInRegistry(lpSystem);
@@ -179,7 +179,7 @@ namespace Playback
             lpDecoderRegistry->RegisterDecoder(rw::audio::core::XasDec::GetDecoderDesc());
             lpDecoderRegistry->RegisterDecoder(rw::audio::core::Xas1Dec::GetDecoderDesc());
         }
-        rw::audio::core::System::Unlock(lpSystem);
+        lpSystem->Unlock();
 
         // Orders 17-25: the three plug-in config records, exact console store
         // values -- {0, SubMix handle, 1ch}, {0, Pan2D handle, 6ch},

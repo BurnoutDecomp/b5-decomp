@@ -206,7 +206,10 @@ namespace
             s32    liResourceIndex;
             Entry* lpResource = mpPool->FindResourceWithDependencies(mpEntries[i].mResourceId, &lpContainingPool,
                                                                      false, 2, &liResourceIndex);
-            mpOutNeeds[i] = (lpResource == 0);
+            if (!lpResource)
+                mpOutNeeds[i] = true;
+            else
+                mpOutNeeds[i] = false;
             ++liCount;
         }
 

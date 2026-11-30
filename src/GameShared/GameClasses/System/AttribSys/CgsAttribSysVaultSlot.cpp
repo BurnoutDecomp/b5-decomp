@@ -22,36 +22,40 @@ void VaultSlot::SetVaultAllocator(StreamedVaultAllocator* lpAllocator)
     spVaultAllocator = lpAllocator;
 }
 
-// Reset this slot to the free state. The X360 inlines the four stores into
-// VaultArray::Prepare's per-slot loop (@0x82805CB0: `*(v11+8)=0; *(v11+12)=0;
-// *(v11+16)=-1; *v11=0` = mpVault/miRefCount/miStreamedVaultIndex/mResourceId),
-// with this method's own allocator guard baked per iteration
-// (CgsAttribSysVaultSlot.cpp:52 "lpAllocator != NULL").
-void VaultSlot::Construct(CgsMemory::LinearMalloc* lpAllocator)
+void VaultSlot::Construct()
 {
-    CGS_ASSERT(lpAllocator != 0, "lpAllocator != NULL");   // .cpp:52
     mpVault              = 0;
     miRefCount           = 0;
     miStreamedVaultIndex = -1;
     mResourceId.SetHash(0);
 }
 
+void VaultSlot::Prepare(CgsMemory::LinearMalloc* lpAllocator)
+{
+    CGS_ASSERT_AT(lpAllocator != 0, "lpAllocator != NULL", CGS_ARTIST_CGSATTRIBSYSVAULTSLOT_FILE, 52);
+}
+
 // @ 0x82802390 -- an occupied slot reports whether it holds a streamed vault. An
 // unoccupied slot must never carry a streamed-vault index.
 bool VaultSlot::ContainsStreamedVault() const
 {
-    if (miRefCount > 0)   // IsOccupied()
-        return miStreamedVaultIndex != -1;
+    if (!IsOccupied())
+    {
+        CGS_ASSERT_AT(miStreamedVaultIndex == -1, "miStreamedVaultIndex == -1", CGS_ARTIST_FILE, 245);
+        return false;
+    }
 
-    CGS_ASSERT(miStreamedVaultIndex == -1, "miStreamedVaultIndex == -1");
-    return false;
+    return miStreamedVaultIndex != -1;
 }
 
 // @ 0x828021F8 -- only an occupied slot can match a resource. The 64-bit resource-id
 // hashes are compared directly (X360 cmpld of the full ID).
 bool VaultSlot::ContainsVaultResource(CgsResource::ResourceHandle lVaultResHandle) const
 {
-    return miRefCount > 0 && mResourceId == lVaultResHandle.GetResourceId();
+    if (!IsOccupied())
+        return false;
+
+    return mResourceId == lVaultResHandle.GetResourceId();
 }
 
 // @ 0x8280E870 -- register interest in the request's vault. Validates the request, then

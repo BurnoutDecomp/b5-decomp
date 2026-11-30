@@ -923,9 +923,9 @@ void SndPlayer1::RemoveRequest(u32 index)
 
     if (external.streamHandle != 0)
     {
-        System::Lock(system);
+        system->Lock();
         external.pStreamPool->ReleaseStream(external.streamHandle);
-        System::Unlock(system);
+        system->Unlock();
     }
     if (external.pStreamLoopFileName != 0)
         system->Free(external.pStreamLoopFileName, 0);
@@ -1115,7 +1115,7 @@ u8 SndPlayer1::StartRequest(SndPlayer1 *self, u32 index)
     RequestInternal *request = self->GetRequestInternal(index);
     RequestExternal &external = self->mpRequestExternal[index];
     System *lockedSystem = self->mpSystemUseGetSystemAccessor;
-    System::Lock(lockedSystem);
+    lockedSystem->Lock();
 
     DecoderRegistry *registry =
         System::GetDecoderRegistry(self->mpSystemUseGetSystemAccessor);
@@ -1126,7 +1126,7 @@ u8 SndPlayer1::StartRequest(SndPlayer1 *self, u32 index)
         self->mpSystemUseGetSystemAccessor);
     if (request->pDecoder == 0)
     {
-        System::Unlock(lockedSystem);
+        lockedSystem->Unlock();
         return 0;
     }
 
@@ -1146,7 +1146,7 @@ u8 SndPlayer1::StartRequest(SndPlayer1 *self, u32 index)
                 request->pDecoder->Release();
                 request->pDecoder = 0;
             }
-            System::Unlock(lockedSystem);
+            lockedSystem->Unlock();
             return 0;
         }
     }
@@ -1160,7 +1160,7 @@ u8 SndPlayer1::StartRequest(SndPlayer1 *self, u32 index)
             external.mIsNewFeedChunk, seekActive);
     }
 
-    System::Unlock(lockedSystem);
+    lockedSystem->Unlock();
     return 1;
 }
 

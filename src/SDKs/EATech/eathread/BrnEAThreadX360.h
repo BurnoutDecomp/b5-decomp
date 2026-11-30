@@ -34,6 +34,7 @@
 // home. This file does NOT modify the committed vendor copies.
 // =====================================================================
 
+#include "SDKs/EATech/eathread/eathread_atomic.h"
 #include "types.hpp"
 #include <cstddef>
 #include <xtl.h>   // native HANDLE and OS declarations
@@ -131,6 +132,10 @@ namespace Thread
     //
     struct EAThreadDynamicData
     {
+        EAThreadDynamicData();
+        void AddRef();
+        void Release();
+
         HANDLE mhThread;                  // +0x00
         u32    mnThreadId;                // +0x04  OS thread id (_beginthreadex writes it via the
                                           //        ThrdAddr=record+4 out-param @0x82B4409C; SetName reads it back @0x82B43068)
@@ -139,7 +144,7 @@ namespace Thread
         void*  mpStartContext[2];         // +0x10, +0x14
         HANDLE mhThreadHandleCopy;        // +0x18
         void*  mpBeginThreadUserWrapper;  // +0x1C
-        s32    mnRefCount;                // +0x20  (lwarx/stwcx. AtomicInt32)
+        EA::Thread::AtomicInt32 mnRefCount; // +0x20
         char   mName[32];                 // +0x24..0x43
     };
 
@@ -159,6 +164,7 @@ namespace Thread
     const s32 KI_THREAD_DYNAMIC_DATA_COUNT = 24;
 
     // 0x82B43CF8
+    // Callers construct the returned storage before accessing the record.
     EAThreadDynamicData* AllocateThreadDynamicData();
     // 0x82B43DD8
     void                 FreeThreadDynamicData(EAThreadDynamicData* pData);

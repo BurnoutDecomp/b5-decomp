@@ -1460,6 +1460,16 @@ void ICETakeData::FixDown(const CgsResource::Resource&)
 
 namespace ICE {
 
+// Reset the channel before the take binds key and parameter data.
+void ICEChannel::Construct()
+{
+    SetNumKeys(0);
+    SetNumIntervals(0);
+    SetKeyData(0);
+    SetParameterData(0);
+    SetCurrentInterval(ICE_INVALID_INTERVAL);
+}
+
 // ---------------------------------------------------------------------------
 // ICETake::Construct(const IResourceManager*)
 //
@@ -1467,40 +1477,30 @@ namespace ICE {
 // playback parameters, reset every runtime channel to "no data", then bind the
 // (still-null) data pointers and seed the parameter to 0.
 //
-// The +0x72C undo-list head is self-linked here (0x8253B374/0x8253B388/0x8253B38C:
-// `addi r9, r31, 0x72C; stw r9, 0(r9); stw r9, 4(r9)`). It is REQUIRED, not
-// cosmetic: FlushUndo/DiscardUndo/PushUndo all terminate on `head->Next == &head`,
-// so an unlinked head walks uninitialised memory the first time NewEditBuffer runs.
-// (An older FLAG here said the member was absent from the frozen header and skipped
-// the self-link; ICEData.hpp has carried mUndoList[2] since the undo round landed,
-// so the store is restored.)
+// ARTIST 0x8253B374 self-links the undo head at +0x72C.
+// The undo routines use that sentinel to stop walking the list.
 //
-// The parameter-seed tail is the PUBLIC SetParameter(f32,bool,bool) -- confirmed:
-// the callee at 0x8253B3EC is sub_82534118, whose caller set is
-// KeyAnimController::Prepare/Update + ICEWrapper::PlayMovie, and the argument
-// mapping is exactly `f1 = 0.0f, r5 = 1, r6 = 0` (the reserved r4 slot belongs to
-// the float). See that body below.
+// The channel loop inlines ICEChannel::Construct, as DecFIGS records.
+// The reset uses the invalid interval sentinel and clears both data pointers.
+// ARTIST then binds null take data and seeds the parameter with SetParameter.
 // ---------------------------------------------------------------------------
 void ICETake::Construct(const IResourceManager* lpResourceManager)
 {
-    mpResourceManager = lpResourceManager;
+    // Self-link the undo-history head (empty list == head points at itself).
+    bNode* lpHead = reinterpret_cast<bNode*>(mUndoList);
+    lpHead->Next = lpHead;
+    lpHead->Prev = lpHead;
+
     mfParameter    = 0.0f;
+    mpResourceManager = lpResourceManager;
     mfSubParameter = 0.0f;
     mbNewSubTakeThisFrame = false;
-
-    // Self-link the undo-history head (empty list == head points at itself).
-    mUndoList[0] = mUndoList;   // Next
-    mUndoList[1] = mUndoList;   // Prev
 
     // Reset all 12 runtime channels: no keys/intervals, no current interval
     // (0xFFFF sentinel), null key/parameter pointers.
     for (s32 liChannel = 0; liChannel < 12; ++liChannel)
     {
-        mChannels[liChannel].SetNumKeys(0);
-        mChannels[liChannel].SetNumIntervals(0);
-        mChannels[liChannel].SetKeyData(0);
-        mChannels[liChannel].SetParameterData(0);
-        mChannels[liChannel].SetCurrentInterval(ICE_INVALID_INTERVAL);
+        mChannels[liChannel].Construct();
     }
 
     // Bind the (null) data pointers, then seed the playback parameter to 0.

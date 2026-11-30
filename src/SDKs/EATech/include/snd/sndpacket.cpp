@@ -82,7 +82,7 @@ CGS_STATIC_ASSERT((offsetof(Submission, mapChannelSamples) == 0xC), "ARTIST subm
 extern "C" s32 SNDPKTPLAY_create(PacketReleased apPacketReleased, FramesReleased apFramesReleased,
                                  void* apContext, Buffer* apBuffer, u32 auBufferBytes)
 {
-    System::Lock(System::GetInstance());
+    System::GetInstance()->Lock();
     const s32 liLimit = gOptions.mOutput.mucPacketCount;
     for (s32 i = 0; i < liLimit; ++i)
     {
@@ -95,10 +95,10 @@ extern "C" s32 SNDPKTPLAY_create(PacketReleased apPacketReleased, FramesReleased
         apBuffer->miCapacity = (auBufferBytes - sizeof(Buffer) - sizeof(Slot)) / sizeof(Slot);
         apBuffer->miVoiceHandle = -1;
         gapBuffers[i] = apBuffer;
-        System::Unlock(System::GetInstance());
+        System::GetInstance()->Unlock();
         return i;
     }
-    System::Unlock(System::GetInstance());
+    System::GetInstance()->Unlock();
     return -9;
 }
 

@@ -44,10 +44,15 @@ namespace
     };
     DynamicThreadArrayLifetime gThreadHandleTableLifetime;
 
-    // X360: the 24-slot static EAThreadDynamicData pool (&unk_8324F898, 68B each)
-    // and its parallel 24-entry busy-flag table (&unk_8324FF90).
-    EA::Thread::EAThreadDynamicData gThreadDynamicDataPool[EA::Thread::KI_THREAD_DYNAMIC_DATA_COUNT];
-    volatile LONG                   gThreadDynamicDataBusy[EA::Thread::KI_THREAD_DYNAMIC_DATA_COUNT];
+    // ARTIST 8324F898 holds 24 unconstructed 0x44-byte records. Thread::Begin
+    // constructs a record after claiming its corresponding busy flag at 8324FF90.
+    CGS_ALIGN(8) u8 gThreadDynamicDataPool[EA::Thread::KI_THREAD_DYNAMIC_DATA_COUNT]
+                                        [sizeof(EA::Thread::EAThreadDynamicData)];
+    CGS_STATIC_ASSERT((sizeof(gThreadDynamicDataPool[0]) % __alignof(EA::Thread::EAThreadDynamicData) == 0),
+                      "ARTIST thread pool slot alignment");
+    CGS_STATIC_ASSERT((__alignof(gThreadDynamicDataPool) >= __alignof(EA::Thread::EAThreadDynamicData)),
+                      "ARTIST thread pool base alignment");
+    volatile LONG gThreadDynamicDataBusy[EA::Thread::KI_THREAD_DYNAMIC_DATA_COUNT];
 
     // X360 module data globals touched by EA::Thread::Thread:
     //   dword_8324FF00 -- the latched global RunnableFunction user-wrapper.
@@ -156,58 +161,54 @@ namespace Thread
         mbSuspended = false;// +0x10  stb r11,0x10
     }
 
-    // 0x82B43CF8
-    // Claims the first free slot in the fixed 24-entry pool (busy flag flipped
-    // 0->1 atomically). If all 24 are taken, heap-allocates a fresh 68-byte
-    // record and zero-inits the same fields the static-slot path leaves zeroed.
-    //
-    // The X360 reservation is a PowerPC lwarx/stwcx. spin claiming the
-    // busy word, plus a second lwarx/stwcx. that zeroes the per-record spinlock
-    // word at +0x20. XDK interlocked intrinsics emit both reservation loops.
+    inline EAThreadDynamicData::EAThreadDynamicData()
+        : mhThread(0)
+        , mnThreadId(0)
+        , mnStatus(0)
+        , mnReturnValue(0)
+        , mpBeginThreadUserWrapper(0)
+        , mnRefCount(0)
+    {
+    }
+
+    inline void EAThreadDynamicData::AddRef()
+    {
+        mnRefCount.Increment();
+    }
+
+    inline void EAThreadDynamicData::Release()
+    {
+        if (mnRefCount.Decrement() == 0)
+            FreeThreadDynamicData(this);
+    }
+
+    // ARTIST 82B43CF8 claims a pool slot or constructs a heap record as a fallback.
     EAThreadDynamicData* AllocateThreadDynamicData()
     {
-        for (s32 liIndex = 0; liIndex < KI_THREAD_DYNAMIC_DATA_COUNT; ++liIndex)
+        for (size_t i = 0; i < KI_THREAD_DYNAMIC_DATA_COUNT; ++i)
         {
-            // lwarx/stwcx.: read busy flag; if free (0), claim it (set 1).
-            const LONG lPrev = InterlockedCompareExchange(&gThreadDynamicDataBusy[liIndex], 1, 0);
-            if (lPrev == 0)
-                return &gThreadDynamicDataPool[liIndex]; // claimed this static slot
+            if (InterlockedCompareExchange(&gThreadDynamicDataBusy[i], 1, 0) == 0)
+                return reinterpret_cast<EAThreadDynamicData*>(gThreadDynamicDataPool[i]);
         }
-
-        // Pool exhausted: allocate a fresh record.
-        EAThreadDynamicData* lpData =
-            static_cast<EAThreadDynamicData*>(operator new(sizeof(EAThreadDynamicData)));
-        if (!lpData)
-            return 0;
-
-        // X360 zeroes exactly +0x00,+0x04,+0x08,+0x0C,+0x1C and the +0x20
-        // refcount word (the last via a lwarx/stwcx. store of 0). Other fields
-        // are filled in by Begin before the thread is started.
-        lpData->mhThread                = 0;  // +0x00
-        lpData->mnThreadId              = 0;  // +0x04
-        lpData->mnStatus                = 0;  // +0x08
-        lpData->mnReturnValue           = 0;  // +0x0C
-        lpData->mpBeginThreadUserWrapper = 0; // +0x1C
-        // +0x20 refcount: X360 zeroes it via lwarx/stwcx.; plain store here.
-        lpData->mnRefCount              = 0;
-        return lpData;
+        return new EAThreadDynamicData;
     }
 
     // 0x82B43DD8
     // If pData points inside the static pool, release its busy slot. Otherwise it
     // was heap-allocated: CloseHandle its HANDLE (if any) and operator-delete it.
     // The static-slot path also CloseHandles a live HANDLE.
-    // Range test first, null only for a heap record (ARTIST 0x82B43DD8; EAThread's own
-    // FreeThreadDynamicData tests the static pool range first too).
+    // ARTIST 82B43DD8 uses the byte range and stride of the raw pool.
     void FreeThreadDynamicData(EAThreadDynamicData* pData)
     {
-        EAThreadDynamicData* const lpPoolBegin = &gThreadDynamicDataPool[0];
-        EAThreadDynamicData* const lpPoolEnd    = &gThreadDynamicDataPool[KI_THREAD_DYNAMIC_DATA_COUNT];
+        const uintptr_t uPoolBegin = reinterpret_cast<uintptr_t>(gThreadDynamicDataPool);
+        const uintptr_t uPoolEnd = uPoolBegin + sizeof(gThreadDynamicDataPool);
+        const uintptr_t uAddress = reinterpret_cast<uintptr_t>(pData);
 
-        if (pData >= lpPoolBegin && pData < lpPoolEnd)
+        if (uAddress >= uPoolBegin && uAddress < uPoolEnd)
         {
-            // Static slot: release the busy flag (X360: lwarx/stwcx. store 0).
-            const ptrdiff_t lIndex = pData - lpPoolBegin;
+            // ARTIST divides the signed byte offset by the native slot stride.
+            const ptrdiff_t lOffset = static_cast<ptrdiff_t>(uAddress - uPoolBegin);
+            const ptrdiff_t lIndex = lOffset / static_cast<ptrdiff_t>(sizeof(EAThreadDynamicData));
             InterlockedExchange(&gThreadDynamicDataBusy[lIndex], 0);
 
             HANDLE lhThread = pData->mhThread;
@@ -220,7 +221,7 @@ namespace Thread
             HANDLE lhThread = pData->mhThread;
             if (lhThread)
                 CloseHandle(lhThread);
-            operator delete(pData);
+            delete pData;
         }
     }
 
@@ -343,8 +344,7 @@ namespace Thread
         lpData->mnStatus = Thread::kStatusEnded;
 
         // Release the begin-side refcount (lwarx/stwcx. decrement); free at zero.
-        if (InterlockedDecrement(reinterpret_cast<volatile LONG*>(&lpData->mnRefCount)) == 0)
-            FreeThreadDynamicData(lpData);
+        lpData->Release();
 
         return static_cast<unsigned>(liReturn);
     }
@@ -364,8 +364,7 @@ namespace Thread
         pData->mnReturnValue = static_cast<s32>(nReturn);
         SetCurrentThreadHandle(0, false);
         pData->mnStatus = Thread::kStatusEnded;
-        if (InterlockedDecrement(reinterpret_cast<volatile LONG*>(&pData->mnRefCount)) == 0)
-            FreeThreadDynamicData(pData);
+        pData->Release();
         return static_cast<unsigned>(nReturn);
     }
 
@@ -381,13 +380,8 @@ namespace Thread
     // 0x82B43E88
     Thread::~Thread()
     {
-        EAThreadDynamicData* const lpData = mThreadData.mpData;
-        if (lpData)
-        {
-            // lwarx/stwcx. decrement of the refcount; free when it hits 0.
-            if (InterlockedDecrement(reinterpret_cast<volatile LONG*>(&lpData->mnRefCount)) == 0)
-                FreeThreadDynamicData(lpData);
-        }
+        if (mThreadData.mpData)
+            mThreadData.mpData->Release();
     }
 
     // ARTIST 82B42DD0. EAThread's own shape: a started thread is waited on; an unstarted one
@@ -532,23 +526,19 @@ namespace Thread
         const ThreadParameters* pParameters, RunnableFunctionUserWrapper pUserWrapper)
     {
         EAThreadDynamicData* const pOld = mThreadData.mpData;
-        if (pOld && InterlockedDecrement(reinterpret_cast<volatile LONG*>(&pOld->mnRefCount)) == 0)
-            FreeThreadDynamicData(pOld);
+        if (pOld)
+            pOld->Release();
 
-        EAThreadDynamicData* const pData = AllocateThreadDynamicData();
-        if (pData)
+        EAThreadDynamicData* const pStorage = AllocateThreadDynamicData();
+        if (!pStorage)
         {
-            pData->mhThread = 0;
-            pData->mnThreadId = 0;
-            pData->mnStatus = 0;
-            pData->mnReturnValue = 0;
-            pData->mpBeginThreadUserWrapper = 0;
-            InterlockedExchange(reinterpret_cast<volatile LONG*>(&pData->mnRefCount), 0);
+            mThreadData.mpData = 0;
+            return 0;
         }
+        EAThreadDynamicData* const pData = new (pStorage) EAThreadDynamicData;
         mThreadData.mpData = pData;
-        // The native body does not suppress the reference operations on allocation failure.
-        InterlockedIncrement(reinterpret_cast<volatile LONG*>(&pData->mnRefCount));
-        InterlockedIncrement(reinterpret_cast<volatile LONG*>(&mThreadData.mpData->mnRefCount));
+        pData->AddRef();
+        mThreadData.mpData->AddRef();
         mThreadData.mpData->mhThread = 0;
         mThreadData.mpData->mpStartContext[0] = reinterpret_cast<void*>(pFunction);
         mThreadData.mpData->mpStartContext[1] = pContext;
@@ -589,10 +579,8 @@ namespace Thread
             ResumeThread(mThreadData.mpData->mhThread);
             return mThreadData.mpData->mhThread;
         }
-        if (InterlockedDecrement(reinterpret_cast<volatile LONG*>(&mThreadData.mpData->mnRefCount)) == 0)
-            FreeThreadDynamicData(mThreadData.mpData);
-        if (InterlockedDecrement(reinterpret_cast<volatile LONG*>(&mThreadData.mpData->mnRefCount)) == 0)
-            FreeThreadDynamicData(mThreadData.mpData);
+        mThreadData.mpData->Release();
+        mThreadData.mpData->Release();
         mThreadData.mpData = 0;
         return 0;
     }
@@ -602,23 +590,19 @@ namespace Thread
         const ThreadParameters* pParameters, RunnableClassUserWrapper pUserWrapper)
     {
         EAThreadDynamicData* const pOld = mThreadData.mpData;
-        if (pOld && InterlockedDecrement(reinterpret_cast<volatile LONG*>(&pOld->mnRefCount)) == 0)
-            FreeThreadDynamicData(pOld);
+        if (pOld)
+            pOld->Release();
 
-        EAThreadDynamicData* const pData = AllocateThreadDynamicData();
-        if (pData)
+        EAThreadDynamicData* const pStorage = AllocateThreadDynamicData();
+        if (!pStorage)
         {
-            pData->mhThread = 0;
-            pData->mnThreadId = 0;
-            pData->mnStatus = 0;
-            pData->mnReturnValue = 0;
-            pData->mpBeginThreadUserWrapper = 0;
-            InterlockedExchange(reinterpret_cast<volatile LONG*>(&pData->mnRefCount), 0);
+            mThreadData.mpData = 0;
+            return 0;
         }
+        EAThreadDynamicData* const pData = new (pStorage) EAThreadDynamicData;
         mThreadData.mpData = pData;
-        // The native body does not suppress the reference operations on allocation failure.
-        InterlockedIncrement(reinterpret_cast<volatile LONG*>(&pData->mnRefCount));
-        InterlockedIncrement(reinterpret_cast<volatile LONG*>(&mThreadData.mpData->mnRefCount));
+        pData->AddRef();
+        mThreadData.mpData->AddRef();
         mThreadData.mpData->mhThread = 0;
         mThreadData.mpData->mpStartContext[0] = pRunnable;
         mThreadData.mpData->mpStartContext[1] = pContext;
@@ -659,10 +643,8 @@ namespace Thread
             ResumeThread(mThreadData.mpData->mhThread);
             return mThreadData.mpData->mhThread;
         }
-        if (InterlockedDecrement(reinterpret_cast<volatile LONG*>(&mThreadData.mpData->mnRefCount)) == 0)
-            FreeThreadDynamicData(mThreadData.mpData);
-        if (InterlockedDecrement(reinterpret_cast<volatile LONG*>(&mThreadData.mpData->mnRefCount)) == 0)
-            FreeThreadDynamicData(mThreadData.mpData);
+        mThreadData.mpData->Release();
+        mThreadData.mpData->Release();
         mThreadData.mpData = 0;
         return 0;
     }

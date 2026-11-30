@@ -157,7 +157,7 @@ extern "C" void MIX_create(const CreateParams* apParams)
     Snd::gpfnSndCopy = CopySamples;
     std::memcpy(&gCreateParams, apParams, sizeof(gCreateParams));
 
-    System::Lock(System::GetInstance());
+    System::GetInstance()->Lock();
     MIX_createFxglobals();
     for (s32 i = 0; i < Snd9::Hal::giNumOutputs; ++i)
         gpiFxMixEnabled[i] = 0;
@@ -196,7 +196,7 @@ extern "C" void MIX_create(const CreateParams* apParams)
             lpGains += Snd9::Hal::giNumOutputs;
         }
     }
-    System::Unlock(System::GetInstance());
+    System::GetInstance()->Unlock();
 
     gapfnFilterInit[0] = SFILTER_unpackfinit;
     gauFilterBytes[0] = 0x28;
@@ -221,7 +221,7 @@ extern "C" void MIX_create(const CreateParams* apParams)
 // ARTIST 0x82B7BAE8. The aligned views are never handed to the allocator.
 extern "C" void MIX_destroy()
 {
-    System::Lock(System::GetInstance());
+    System::GetInstance()->Lock();
     MIX_destroyFxglobals();
     if (Snd9::Hal::gpMixChannels)
     {
@@ -244,5 +244,5 @@ extern "C" void MIX_destroy()
             gapOutputAllocation[i] = 0;
         }
     }
-    System::Unlock(System::GetInstance());
+    System::GetInstance()->Unlock();
 }

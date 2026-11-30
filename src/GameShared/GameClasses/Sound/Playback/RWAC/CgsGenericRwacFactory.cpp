@@ -12,7 +12,7 @@
 //       mpSystem = off_83271928;
 //       CGS_ASSERT(mpSystem != 0, "mpSystem"); // CgsGenericRwacFactory.h:59
 //   }
-//   rw::audio::core::System::Lock(mpSystem);
+//   mpSystem->Lock();
 //
 // Called by GenericRwacFactory::GenericRwacFactory and ::AddRegistry.
 // ============================================================================
@@ -75,11 +75,11 @@ namespace core
     // rw::audio::core::System::Lock/Unlock` sites do.
     void RwacSystemLock(System* apSystem)
     {
-        System::Lock(apSystem);
+        apSystem->Lock();
     }
     void RwacSystemUnlock(System* apSystem)
     {
-        System::Unlock(apSystem);
+        apSystem->Unlock();
     }
     // The 3-arg engine event entry: the console callers (Environment::StartDac /
     // StopDac) `bl rw::audio::core::PlugIn::Event` -- the pass-through tail-vcall into the
@@ -155,7 +155,7 @@ RwacLock::RwacLock(rw::audio::core::System* apSystem)
             CGS_RWAC_FACTORY_H_ASSERT_FILE, 59);
     }
 
-    rw::audio::core::System::Lock(mpSystem);
+    mpSystem->Lock();
 }
 
 // The guard's release -- the console @0x826C17A0 ctor tail reloads the saved

@@ -2,6 +2,7 @@
 #include "GameShared/GameClasses/Memory/CgsLinearMalloc.h"   // overhead allocator
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"           // CGS_ASSERT
 
+#include <ppcintrinsics.h>
 #include <string.h>
 #include "types.hpp"   // uintptr_t (heap-memory alignment check)
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"   // the node-exhaustion boot gate
@@ -1228,23 +1229,73 @@ namespace CgsResource
     {
         CGS_ASSERT_STREAM_AT(lpInputLinearHeap != 0, "No linear heap passed in\n", CGS_ARTIST_RESOURCE_HEAP_FILE, 1235);
 
-        const s32      liNumNodes = mUsedNodes.CountElements();
-        HeapEntryNode* lpNode     = mUsedNodes.GetHead();
-
-        LinearHeapNode* lpOut = lpInputLinearHeap;
-        for (s32 liNode = 0; liNode < liNumNodes; ++liNode, ++lpOut)
+        const s32 liTotalUsedNodes = mUsedNodes.CountElements();
+        LinearHeapNode* lpLinearHeap = lpInputLinearHeap;
+        const s32 liNum4Batches = liTotalUsedNodes >> 2;
+        s32 liNumRemaining = liTotalUsedNodes - liNum4Batches * 4;
+        HeapEntryNode* lpNode = mUsedNodes.GetHead();
+        for (s32 liIndex = 0; liIndex < liNum4Batches; ++liIndex)
         {
-            const HeapEntry* lpEntry = lpNode->GetData();
-            lpOut->mpOwner  = lpEntry->GetOwner();
-            lpOut->muSize   = lpEntry->GetSize();
-            lpOut->muOffset = static_cast<u32>(lpEntry->GetAddress() - mpcAddress);
-            lpOut->muNode   = static_cast<u16>(lpNode - mpNodes);
-            lpOut->muStatus = static_cast<u16>(lpEntry->IsAllocated() ? LinearHeapNode::KU_STATUS_USED
-                                                                     : LinearHeapNode::KU_STATUS_FREE);
-            lpNode = mUsedNodes.GetNext(lpNode);
+            // The pool module provides 128-byte-aligned storage with a padded tail.
+            __dcbz128(128, lpLinearHeap);
+            HeapEntryNode* lpNode0 = lpNode;
+            HeapEntryNode* lpNode1 = mUsedNodes.GetNext(lpNode0);
+            HeapEntryNode* lpNode2 = mUsedNodes.GetNext(lpNode1);
+            HeapEntryNode* lpNode3 = mUsedNodes.GetNext(lpNode2);
+            const HeapEntry* lpEntry0 = lpNode0->GetData();
+            const HeapEntry* lpEntry1 = lpNode1->GetData();
+            const HeapEntry* lpEntry2 = lpNode2->GetData();
+            const HeapEntry* lpEntry3 = lpNode3->GetData();
+
+            lpLinearHeap[0].mpOwner = lpEntry0->GetOwner();
+            lpLinearHeap[0].muSize = lpEntry0->GetSize();
+            lpLinearHeap[0].muOffset = static_cast<u32>(lpEntry0->GetAddress() - mpcAddress);
+            lpLinearHeap[0].muNode = static_cast<u16>(lpNode0 - mpNodes);
+            lpLinearHeap[0].muStatus = static_cast<u16>(lpEntry0->IsAllocated() ? LinearHeapNode::KU_STATUS_USED
+                                                                  : LinearHeapNode::KU_STATUS_FREE);
+
+            lpLinearHeap[1].mpOwner = lpEntry1->GetOwner();
+            lpLinearHeap[1].muSize = lpEntry1->GetSize();
+            lpLinearHeap[1].muOffset = static_cast<u32>(lpEntry1->GetAddress() - mpcAddress);
+            lpLinearHeap[1].muNode = static_cast<u16>(lpNode1 - mpNodes);
+            lpLinearHeap[1].muStatus = static_cast<u16>(lpEntry1->IsAllocated() ? LinearHeapNode::KU_STATUS_USED
+                                                                  : LinearHeapNode::KU_STATUS_FREE);
+
+            lpLinearHeap[2].mpOwner = lpEntry2->GetOwner();
+            lpLinearHeap[2].muSize = lpEntry2->GetSize();
+            lpLinearHeap[2].muOffset = static_cast<u32>(lpEntry2->GetAddress() - mpcAddress);
+            lpLinearHeap[2].muNode = static_cast<u16>(lpNode2 - mpNodes);
+            lpLinearHeap[2].muStatus = static_cast<u16>(lpEntry2->IsAllocated() ? LinearHeapNode::KU_STATUS_USED
+                                                                  : LinearHeapNode::KU_STATUS_FREE);
+
+            lpLinearHeap[3].mpOwner = lpEntry3->GetOwner();
+            lpLinearHeap[3].muSize = lpEntry3->GetSize();
+            lpLinearHeap[3].muOffset = static_cast<u32>(lpEntry3->GetAddress() - mpcAddress);
+            lpLinearHeap[3].muNode = static_cast<u16>(lpNode3 - mpNodes);
+            lpLinearHeap[3].muStatus = static_cast<u16>(lpEntry3->IsAllocated() ? LinearHeapNode::KU_STATUS_USED
+                                                                  : LinearHeapNode::KU_STATUS_FREE);
+
+            lpNode = mUsedNodes.GetNext(lpNode3);
+            lpLinearHeap += 4;
         }
 
-        return static_cast<u16>(liNumNodes);
+        if (liNumRemaining > 0)
+        {
+            u32 luRemaining = static_cast<u32>(liNumRemaining);
+            do
+            {
+                const HeapEntry* lpEntry = lpNode->GetData();
+                lpLinearHeap[0].mpOwner = lpEntry->GetOwner();
+                lpLinearHeap[0].muSize = lpEntry->GetSize();
+                lpLinearHeap[0].muOffset = static_cast<u32>(lpEntry->GetAddress() - mpcAddress);
+                lpLinearHeap[0].muNode = static_cast<u16>(lpNode - mpNodes);
+                lpLinearHeap[0].muStatus = static_cast<u16>(lpEntry->IsAllocated() ? LinearHeapNode::KU_STATUS_USED
+                                                                      : LinearHeapNode::KU_STATUS_FREE);
+                lpNode = mUsedNodes.GetNext(lpNode);
+                ++lpLinearHeap;
+            } while (--luRemaining);
+        }
+        return static_cast<u16>(liTotalUsedNodes);
     }
 
 

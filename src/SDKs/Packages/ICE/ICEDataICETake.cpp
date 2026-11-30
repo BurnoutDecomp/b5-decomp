@@ -63,8 +63,8 @@ namespace ICE
         }
         else
         {
-            *lpfStart = lrChannel.GetIntervalParameter(lu16Interval);
             *lpfEnd   = lrChannel.GetIntervalParameter((u16)(lu16Interval + 1));
+            *lpfStart = lrChannel.GetIntervalParameter(lu16Interval);
         }
     }
 

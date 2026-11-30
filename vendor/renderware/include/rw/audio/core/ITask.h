@@ -39,12 +39,12 @@ public:
     // X360 dispatch site is the only attestation); "Execute" is a reconstruction name.
     virtual void Execute(f32 fSystemTimerPeriod) = 0;
 
-    // Container-of: recover the task from its embedded node (PDB GetITaskFromNode,
-    // inlined by the X360 compiler into the ExecuteCommands walk as the literal -4).
-    static ITask *GetITaskFromNode(ListDNode *pNode)
+    // The native SDK helper preserves null. ARTIST inlines both checks
+    // in ExecuteCommands at 0x82B6F718 and 0x82B6F734.
+    static ITask* GetITaskFromNode(ListDNode* node)
     {
-        return reinterpret_cast<ITask *>(
-            reinterpret_cast<char *>(pNode) - offsetof(ITask, mListDNode));
+        return node ? reinterpret_cast<ITask*>(
+            reinterpret_cast<char*>(node) - offsetof(ITask, mListDNode)) : 0;
     }
 
     ListDNode mListDNode; // +0x04 (X360) -- the System timer-list link (PDB: listDNode)
