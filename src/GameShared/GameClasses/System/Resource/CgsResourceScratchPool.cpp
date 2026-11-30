@@ -131,22 +131,26 @@ namespace CgsResource
     {
         if (muNumEntries >= muMaxEntries)
             return 0;
-        mpEntryIds[muNumEntries] = lpEntry->mID;
-        const rw::BaseResourceDescriptor& lrDescriptor = lpEntry->mResourceDescriptor.m_baseResourceDescriptors[liMemType];
-        CgsMemory::LinearMalloc& lrAllocator = maResourceAllocators[liMemType];
-        lrAllocator.SetAlignment(lrDescriptor.m_alignment);
-        void* lpTemp = lrAllocator.Malloc(lrDescriptor.m_size);
-        if (lpTemp == 0)
-            return 0;
+
         ScratchEntry& lrScratch = mpEntries[muNumEntries];
+        mpEntryIds[muNumEntries] = lpEntry->mID;
+        const u32 luSize = lpEntry->mResourceDescriptor.m_baseResourceDescriptors[liMemType].m_size;
+        const u32 luAlignment = lpEntry->mResourceDescriptor.m_baseResourceDescriptors[liMemType].m_alignment;
+        CgsMemory::LinearMalloc& lrAllocator = maResourceAllocators[liMemType];
+        lrAllocator.SetAlignment(luAlignment);
+        void* lpTempLocation = lrAllocator.Malloc(luSize);
+        if (!lpTempLocation)
+            return 0;
+
         lrScratch.miEntryId = liEntryId;
-        lrScratch.mpSrcLocation = lpEntry->GetResourceMemory().m_baseResources[liMemType];
-        lrScratch.mpTempLocation = lpTemp;
+        void* const lpSourceLocation = lpEntry->GetResourceMemory().m_baseResources[liMemType];
+        lrScratch.mpTempLocation = lpTempLocation;
         lrScratch.mpDestLocation = lpDestLocation;
-        lrScratch.muSize = lrDescriptor.m_size;
-        mImportHashTable.AddEntry(lpEntry->mID, lpTemp, lpDestLocation);
+        lrScratch.muSize = luSize;
+        lrScratch.mpSrcLocation = lpSourceLocation;
+        mImportHashTable.AddEntry(lpEntry->mID, lpTempLocation, lpDestLocation);
         ++muNumEntries;
-        return lpTemp;
+        return lrScratch.mpTempLocation;
     }
 
     // ARTIST 828E3398. Build the gather list first, then arm the stream.
@@ -199,29 +203,25 @@ namespace CgsResource
     void ScratchPool::BuildGatherDistributionList()
     {
         const uintptr_t luBase = reinterpret_cast<uintptr_t>(maResourceAllocators[miCurrentMemType].GetStartAddress());
-        for (u32 lu = 0; lu < muNumEntries; ++lu)
+        for (u32 luIndex = 0; luIndex < muNumEntries; ++luIndex)
         {
-            const ScratchEntry& lrEntry = mpEntries[lu];
-            CgsMemory::DistributionStreamEntry& lrDistribution = mpDistributionEntries[lu];
-            lrDistribution.mpScatteredAddress = static_cast<u8*>(lrEntry.mpSrcLocation);
-            lrDistribution.muLength = lrEntry.muSize;
-            lrDistribution.muPackedOffset = static_cast<u32>(reinterpret_cast<uintptr_t>(lrEntry.mpTempLocation) - luBase);
-            const uintptr_t lauValues[] = {
-                reinterpret_cast<uintptr_t>(lrDistribution.mpScatteredAddress),
-                lrDistribution.muPackedOffset, lrDistribution.muLength
-            };
-            const char* const lapNames[] = { "Source address for entry ", "Dest offset for entry ", "Size for entry " };
-            for (u32 luField = 0; luField < 3; ++luField)
-            {
-                if ((lauValues[luField] & 15u) != 0)
-                {
-                    char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                    CgsDev::StrStream lMessage(lacMessage, sizeof(lacMessage));
-                    lMessage << lapNames[luField] << lu << " is " << static_cast<u64>(lauValues[luField])
-                             << " - not multiple of 16 bytes\n";
-                    CGS_FAIL(lacMessage);
-                }
-            }
+            mpDistributionEntries[luIndex].mpScatteredAddress = static_cast<u8*>(mpEntries[luIndex].mpSrcLocation);
+            mpDistributionEntries[luIndex].muLength = mpEntries[luIndex].muSize;
+            mpDistributionEntries[luIndex].muPackedOffset = static_cast<u32>(reinterpret_cast<uintptr_t>(mpEntries[luIndex].mpTempLocation) - luBase);
+
+            CGS_ASSERT_STREAM_AT((reinterpret_cast<uintptr_t>(mpDistributionEntries[luIndex].mpScatteredAddress) & 15u) == 0,
+                                 "Source address for entry " << luIndex << " is "
+                                     << static_cast<u32>(reinterpret_cast<uintptr_t>(mpDistributionEntries[luIndex].mpScatteredAddress))
+                                     << " - not multiple of 16 bytes\n",
+                                 CGS_ARTIST_SCRATCH_POOL_FILE, 407);
+            CGS_ASSERT_STREAM_AT((mpDistributionEntries[luIndex].muPackedOffset & 15u) == 0,
+                                 "Dest offset for entry " << luIndex << " is "
+                                     << mpDistributionEntries[luIndex].muPackedOffset << " - not multiple of 16 bytes\n",
+                                 CGS_ARTIST_SCRATCH_POOL_FILE, 408);
+            CGS_ASSERT_STREAM_AT((mpDistributionEntries[luIndex].muLength & 15u) == 0,
+                                 "Size for entry " << luIndex << " is "
+                                     << mpDistributionEntries[luIndex].muLength << " - not multiple of 16 bytes\n",
+                                 CGS_ARTIST_SCRATCH_POOL_FILE, 409);
         }
     }
 

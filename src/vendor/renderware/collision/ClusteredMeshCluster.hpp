@@ -10,7 +10,7 @@
 // per-unit group id and surface id). CgsSceneManager's fine line-test reads the
 // group/surface ids of the unit a ray hit.
 //
-// OWNING HOME for the single function the X360 binary defines:
+// The separate ARTIST group/surface ID decoder is at:
 //     rw::collision::ClusteredMeshCluster::GetGroupAndSurfaceId  @ 0x828A9C70
 //
 // The header member names are the declaration's (clusteredmeshcluster.h); the
@@ -29,6 +29,7 @@
 
 namespace rw
 {
+namespace math { namespace vpu { class Vector3; } }
 namespace collision
 {
 
@@ -41,8 +42,29 @@ struct ClusterParams
     u8 mSurfaceIdSize;
 };
 
-struct ClusteredMeshCluster
+struct CGS_ALIGN(16) ClusteredMeshCluster
 {
+    // DecFIGS clusteredmeshcluster.h:132-146 and LegacySrc rwccore.h:4165-4194.
+    enum
+    {
+        VERTICES_UNCOMPRESSED = 0,
+        VERTICES_16BIT_COMPRESSED = 1,
+        VERTICES_32BIT_COMPRESSED = 2
+    };
+    struct Vertex16
+    {
+        u16 x, y, z;
+    };
+    struct Vertex32
+    {
+        s32 x, y, z;
+    };
+
+    math::vpu::Vector3 GetVertex(u8 vertid, const f32& vertexGranularity);
+    u8* UnitData();
+    void Get3Vertices(math::vpu::Vector3* out, u8 v0, u8 v1, u8 v2, const f32& granularity);
+    void Get4Vertices(math::vpu::Vector3* out, u8 v0, u8 v1, u8 v2, u8 v3, const f32& granularity);
+
     // ARTIST 0x828A9C70 and DecFIGS clusteredmeshcluster.h:157.
     void GetGroupAndSurfaceId(u32 offset, const ClusterParams& clusterParams, u32& groupID, u32& surfaceID);
 
@@ -62,6 +84,10 @@ struct ClusteredMeshCluster
     // addressed by byte offset from `this`, not by a named member.
 };
 
+CGS_STATIC_ASSERT((sizeof(ClusteredMeshCluster)==0x10), "ARTIST cluster header");
+CGS_STATIC_ASSERT((__alignof(ClusteredMeshCluster)==0x10), "ARTIST cluster alignment");
+CGS_STATIC_ASSERT((sizeof(ClusteredMeshCluster::Vertex16)==6), "ARTIST 16-bit vertex stride");
+CGS_STATIC_ASSERT((sizeof(ClusteredMeshCluster::Vertex32)==12), "ARTIST 32-bit vertex stride");
 CGS_STATIC_ASSERT((sizeof(ClusterParams)==8), "ARTIST cluster parameters");
 CGS_STATIC_ASSERT((offsetof(ClusterParams,mGroupIdSize)==6), "ARTIST group ID width");
 CGS_STATIC_ASSERT((offsetof(ClusterParams,mSurfaceIdSize)==7), "ARTIST surface ID width");

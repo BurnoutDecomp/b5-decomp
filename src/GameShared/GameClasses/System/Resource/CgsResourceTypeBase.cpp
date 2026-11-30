@@ -101,11 +101,6 @@ namespace CgsResource
         muCachedId        = GetTypeID();
     }
 
-    bool Type::GetCachedCanDefrag() const
-    {
-        return mbCachedCanDefrag;
-    }
-
     uint32_t Type::GetCachedId() const
     {
         return muCachedId;

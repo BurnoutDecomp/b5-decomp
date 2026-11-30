@@ -8,29 +8,16 @@
 #include "vendor/renderware/collision/ClusteredMesh.hpp"      // rw::collision::ClusteredMesh
 
 // ===========================================================================
-// rw::collision clustered-mesh query helpers -- the free functions of the
-// clustered-mesh line/bbox query pass the X360 binary defines in the
-// rw::collision TU:
+// Clustered-mesh query helpers in the ARTIST collision translation unit.
 //
-//     rw::collision::AA              @ 0x82BB17E0  (IDA-truncated demangle;
-//         the clustered-mesh unit bounding-box builder -- sole caller
-//         rw::collision::ClusteredMesh::BBoxOverlapQueryThis)
-//     rw::collision::ComputeEdgeCos  @ 0x82BB13A0  (sole caller
-//         rw::collision::ClusteredMesh::GetUnitVolumes)
-//     rw::collision::AddQueryResult  @ 0x82BB1588  (sole caller
-//         rw::collision::ClusteredMesh::LineIntersectionQueryThis)
-// ===========================================================================
+//   ClusteredMesh::GetUnitBBox: 0x82BB17E0
+//   ComputeEdgeCos: 0x82BB13A0, called by ClusteredMesh::GetUnitVolumes
+//   AddQueryResult: 0x82BB1588, called by ClusteredMesh::LineIntersectionQueryThis
 
 namespace rw
 {
 namespace collision
 {
-
-// @ 0x82BB17E0 -- decompress the 3 (triangle) or 4 (quad, unit-flags nibble
-// == 2) vertices of the unit at auUnitOffset inside cluster auClusterIndex
-// and return their per-lane min/max box (returned via the hidden r3 slot on
-// X360; lane 3 carries the decode artifact the asm min/maxes alongside xyz).
-AABBox AA(const ClusteredMesh* lpMesh, u32 auClusterIndex, u32 auUnitOffset);
 
 // The convex-edge bit ComputeEdgeCos distils from the vcmpgtfp. CR6 "all
 // lanes true" flag (mfocrf r10,2 ; rlwinm -> 0x20 or 0).
@@ -67,7 +54,7 @@ class VolumeLineQuery;
 // pointers and the ninth integer argument (lpNumClusterTagBits) on the stack.
 // Returns 1 while the query can accept more results, else 0 (the caller's
 // keep-going condition).
-// ARTIST passes v1–v4 by value. Vector3/VecFloat spellings follow the
+// ARTIST passes v1â€“v4 by value. Vector3/VecFloat spellings follow the
 // corresponding triangle-query outputs; same-register alternatives remain possible.
 int AddQueryResult(VolumeLineQuery* lpQuery,
                    VolumeLineSegIntersectResult* lpResult,

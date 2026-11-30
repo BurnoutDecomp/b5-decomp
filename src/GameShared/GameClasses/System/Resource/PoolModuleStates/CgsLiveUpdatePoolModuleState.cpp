@@ -130,9 +130,8 @@ namespace
 
             if (CgsDev::Message::gxMessageFilterFlags & 1)
             {
-                *CgsDev::Log::gpDebugPrint << "Live updating Pool [";
-                *CgsDev::Log::gpDebugPrint << mpPool->GetName();
-                *CgsDev::Log::gpDebugPrint << "]\n";
+                const char* lpcPoolName = mpPool->GetName();
+                *CgsDev::Log::gpDebugPrint << "Live updating Pool [" << lpcPoolName << "]\n";
             }
 
             miNeedCount = static_cast<s16>(CheckListDependencies());
@@ -160,20 +159,21 @@ namespace
             }
 
             Entry* lpListEntry = CreateEntryListResource();
-            if (lpListEntry != 0)
+            if (lpListEntry == 0)
             {
-                mpOutListEntry = lpListEntry;
+                CGS_FAIL_STREAM_AT("Could not create resource to hold entry list with " << miNumEntries << " entries\n",
+                                   CGS_ARTIST_CGSLIVEUPDATEPOOLMODULESTATE_FILE, 179);
                 meState = E_STATE_IDLE;
-                return E_RESULT_SUCCESS;
+                return E_RESULT_ERROR;
             }
 
-            CGS_ASSERT(lpListEntry != 0, "Could not create resource to hold entry list with entries\n");   // :179
+            mpOutListEntry = lpListEntry;
             meState = E_STATE_IDLE;
-            return E_RESULT_ERROR;
+            return E_RESULT_SUCCESS;
         }
 
         default:
-            CGS_FAIL("Live update state is invalid\n");   // :193
+            CGS_FAIL_STREAM_AT("Live update state is invalid\n", CGS_ARTIST_CGSLIVEUPDATEPOOLMODULESTATE_FILE, 193);
             return E_RESULT_ERROR;
         }
     }

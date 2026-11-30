@@ -13,7 +13,7 @@
 // Its own header (rather than ClusteredMeshQuery.hpp) so a translation unit that
 // already carries the game's 4-lane Vector3 can name the mesh without the AABBox
 // header that query file pulls in. Everything before +0x30 is the Procedural /
-// Aggregate base, which neither rw::collision::AA nor the scene manager's
+// Aggregate base, which neither GetUnitBBox nor the scene manager's
 // clustered-mesh line walk touches. The mesh is a serialised resource image, so its
 // two pointer members are console-width words that resolve through the project's
 // low-4 GB convention (GetKDTree / GetClusterOffsets).
@@ -34,6 +34,8 @@ struct ClusteredMesh : public Procedural
     u32* mpCluster;
     ClusterParams mClusterParams;
 
+    u32 NumVolumesInUnit(u32 index, u32 offset) const;
+
     KdTree* GetKDTree() const { return mpKDTree; }
     const u32* GetClusterOffsets() const { return mpCluster; }
 
@@ -43,6 +45,9 @@ struct ClusteredMesh : public Procedural
         u8* bytes = reinterpret_cast<u8*>(const_cast<ClusteredMesh*>(this));
         return *reinterpret_cast<ClusteredMeshCluster*>(bytes + mpCluster[clusterIndex]);
     }
+private:
+    AABBox GetUnitBBox(u32 index, u32 offset) const;
+    math::vpu::Vector3 GetVertex(u32 index, u8 vertid) const;
 };
 CGS_STATIC_ASSERT((sizeof(Aggregate)==0x30), "Aggregate native base extent");
 CGS_STATIC_ASSERT((offsetof(ClusteredMesh,mpKDTree)==0x30), "ClusteredMesh KDTree");

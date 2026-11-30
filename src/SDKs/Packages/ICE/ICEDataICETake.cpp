@@ -198,30 +198,30 @@ namespace ICE
             if (luNewSize + muUndoUsedBytes <= ICE_MAX_UNDO_SIZE)
                 break;
 
-            void** lpOldest = (void**)lppHead[1];    // mUndoList[1] = Prev = tail
-            void*  lpNext   = lpOldest[0];
-            void** lpPrev   = (void**)lpOldest[1];
-            lpPrev[0]           = lpNext;
-            ((void**)lpNext)[1] = lpPrev;
-            muUndoUsedBytes -= ((ICETakeData*)lpOldest)->ComputeActualSize();
+            ICETakeData* lpOldest = static_cast<ICETakeData*>(mUndoList[1]);
+            bNode* lpNext = lpOldest->Next;
+            bNode* lpPrev = lpOldest->Prev;
+            lpPrev->Next = lpNext;
+            lpNext->Prev = lpPrev;
+            muUndoUsedBytes -= lpOldest->ComputeActualSize();
             spICEMemory->mEditHeap.Free(lpOldest);
         }
 
         if (luNewSize + muUndoUsedBytes <= ICE_MAX_UNDO_SIZE)
         {
-            void* lpSnapshot = spICEMemory->GetMemory(luNewSize);
+            const ICETakeData* lpData = mpTakeData;
+            const u32 luSnapshotSize = lpData->ComputeActualSize();
+            ICETakeData* lpSnapshot = static_cast<ICETakeData*>(spICEMemory->GetMemory(luSnapshotSize));
             if (lpSnapshot != 0)
             {
-                rw::core::stdc::MemCopy(lpSnapshot, mpTakeData, luNewSize);
+                rw::core::stdc::MemCopy(lpSnapshot, lpData, luSnapshotSize);
 
-                // Link at head: newNode takes the old first node as its Next, becomes
-                // that node's Prev, and head->Next points at it.
-                void** lpNode  = (void**)lpSnapshot;
-                void*  lpFirst = lppHead[0];         // old head->Next
-                lppHead[0]           = lpNode;       // head->Next = newNode
-                ((void**)lpFirst)[1] = lpNode;       // oldFirst->Prev = newNode
-                lpNode[0]            = lpFirst;       // newNode->Next = oldFirst
-                lpNode[1]            = lppHead;       // newNode->Prev = &head
+                bNode* lpFirst = static_cast<bNode*>(lppHead[0]);
+                lppHead[0] = lpSnapshot;
+                lpFirst->Prev = lpSnapshot;
+                lpSnapshot->Next = lpFirst;
+                // The head sentinel has the bNode link layout.
+                lpSnapshot->Prev = reinterpret_cast<bNode*>(lppHead);
                 muUndoUsedBytes += luNewSize;
             }
         }
@@ -237,26 +237,26 @@ namespace ICE
     bool ICETake::PopUndo()
     {
         void** lppHead = mUndoList;
-        if (lppHead[0] == lppHead)
-            return false;
+        if (lppHead[0] != lppHead)
+        {
+            CGS_ASSERT_AT(this->IsEditable(), "this->IsEditable()", "..\\..\\..\\SDKs\\Packages\\ICE\\ICEData.cpp", 765);
+            ICETakeData* lpNode = static_cast<ICETakeData*>(lppHead[0]);
+            ICETakeData* lpData = mpTakeData;
+            bNode* lpNext = lpNode->Next;
+            bNode* lpPrev = lpNode->Prev;
+            lpPrev->Next = lpNext;
+            lpNext->Prev = lpPrev;
 
-        CGS_ASSERT(IsEditable(), "IsEditable()");
+            muUndoUsedBytes -= lpNode->ComputeActualSize();
+            *lpData = *lpNode;             // ICETakeData::operator=
+            spICEMemory->mEditHeap.Free(lpNode);
 
-        void**       lpNode = (void**)lppHead[0];
-        ICETakeData* lpData = mpTakeData;
-        void*        lpNext = lpNode[0];
-        void**       lpPrev = (void**)lpNode[1];
-        lpPrev[0]           = lpNext;
-        ((void**)lpNext)[1] = lpPrev;
-
-        muUndoUsedBytes -= ((ICETakeData*)lpNode)->ComputeActualSize();
-        *lpData = *(ICETakeData*)lpNode;             // ICETakeData::operator=
-        spICEMemory->mEditHeap.Free(lpNode);
-
-        const f32 lfParameter = mfParameter;
-        SetDataPointers(lpData, false);
-        SetParameter(lfParameter, true, false);
-        return true;
+            const f32 lfParameter = mfParameter;
+            SetDataPointers(lpData, false);
+            SetParameter(lfParameter, true, false);
+            return true;
+        }
+        return false;
     }
 
     // ------------------------------------------------------------------------

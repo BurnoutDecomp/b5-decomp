@@ -961,18 +961,20 @@ namespace CgsResource
     // 828FEE68: keep the entry and its intrusive pointer ring during live replacement.
     void Pool::DeleteMemoryForEntry(ID lId)
     {
-        CGS_ASSERT_AT(mbIsValid, "Pool is not valid\n", CGS_ARTIST_POOL_FILE, 3124);
+        CGS_ASSERT_STREAM_AT(mbIsValid, "Pool is not valid\n", CGS_ARTIST_POOL_FILE, 3124);
         s32 liSlot;
         Entry* lpEntry = FindResource(lId, false, 2, &liSlot);
-        CGS_ASSERT_AT(lpEntry != 0, "Failed to find entry to delete memory for\n", CGS_ARTIST_POOL_FILE, 3132);
-        for (s32 t = 0; t < 3; ++t)
+        CGS_ASSERT_STREAM_AT(lpEntry != 0, "Failed to find entry to delete memory for\n", CGS_ARTIST_POOL_FILE, 3132);
+        const SmallResource lEntryResource = lpEntry->GetResourceMemory();
+        void* const* lppMemory = lEntryResource.m_baseResources;
+        Heap* lpHeap = maHeaps;
+        const rw::BaseResourceDescriptor* lpDescriptor = lpEntry->mResourceDescriptor.m_baseResourceDescriptors;
+        for (u32 luLanes = KI_NUM_TYPES; luLanes != 0; --luLanes, ++lpHeap, ++lpDescriptor, ++lppMemory)
         {
-            void* lpMemory = lpEntry->mPtr.mResourceMemory.m_baseResources[t];
-            if (lpMemory)
+            if (void* lpMemory = *lppMemory)
             {
-                const u32 luSize = lpEntry->mResourceDescriptor.m_baseResourceDescriptors[t].m_size;
-                maHeaps[t].Free(lpMemory);
-                std::memset(lpMemory, 0xCD, luSize);
+                lpHeap->Free(lpMemory);
+                std::memset(lpMemory, 0xCD, lpDescriptor->m_size);
             }
         }
     }

@@ -66,7 +66,7 @@ namespace CgsResource
         virtual bool                   DebugValidate(const void* lpResource) const;
         virtual EDebugResourceCategory GetDebugResourceCategory() const;
 
-        bool     GetCachedCanDefrag() const;
+        bool     GetCachedCanDefrag() const { return mbCachedCanDefrag; }
         uint32_t GetCachedId() const;
 
         // Placement-new override that carves a Type out of a RenderWare resource allocator.

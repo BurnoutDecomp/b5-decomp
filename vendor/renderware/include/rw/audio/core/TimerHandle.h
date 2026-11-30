@@ -58,6 +58,7 @@ class TimerHandle
 public:
     // ARTIST 0x82B6BEA8. Registration supplies the callback, context and visibility.
     TimerHandle();
+    ~TimerHandle();
 
     // FLAG (rwaudio PDB reconcile -- IDA Files/ProStreet08Milestone.pdb,
     // rw::audio::core::TimerHandle [sizeof=24]): offsets match the ARTIST ctor; the PDB

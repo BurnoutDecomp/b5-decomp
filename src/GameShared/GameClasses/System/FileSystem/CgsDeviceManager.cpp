@@ -103,74 +103,113 @@ namespace CgsFileSystem
         return 0;
     }
 
-    // AddPhysicalDevice @0x828F9320 — register lpDevice under lpcPrefix (asserting the name is
-    // free and a slot is available), install its error callback, then spawn the worker thread.
-    void DeviceManager::AddPhysicalDevice(Device* lpDevice, const char* lpcPrefix, ErrorCallback lpfErrorCallback)
+    // ARTIST 0x828F9650 inlines the pool activation before publishing the device.
+    // Keep the helper with its sole caller so the native build can inline the critical section.
+    __forceinline void OperationPool::InitializeForDevice()
+    {
+        RtlEnterCriticalSection(&mFutex.mCriticalSection);
+        for (s32 liIndex = 0; liIndex < KI_MAX_OPERATIONS; ++liIndex)
+            mabUsedOperations[liIndex] = false;
+
+        EA::Thread::SemaphoreParameters lParameters;
+        // ARTIST 0x828F9694-0x828F96A0 sets the initial semaphore fields after construction.
+        lParameters.mInitialCount = 0;
+        lParameters.mbIntraProcess = true;
+        lParameters.mName[0] = 0;
+        (void)mOperationCount.Init(&lParameters);
+
+        RtlLeaveCriticalSection(&mFutex.mCriticalSection);
+    }
+
+    // DecFIGS CgsDeviceManager.cpp:145-169 describes the slot and 32-byte worker name.
+    void DeviceManager::AddPhysicalDevice(Device* lpDevice, const char* lpcPrefix,
+                                          ErrorCallback lpfErrorCallback)
     {
         mDeviceListFutex.Lock();
 
-        CGS_ASSERT_AT(FindDevice(lpcPrefix) == 0, "Device name already in use\n", CGS_DEVICE_MANAGER_ARTIST_FILE, 143);
+        CGS_ASSERT_STREAM_AT(FindDevice(lpcPrefix) == 0, "Device name already in use\n",
+                             CGS_DEVICE_MANAGER_ARTIST_FILE, 143);
 
-        s32 liSlot = -1;
-        for (s32 liIndex = 0; liIndex < KI_MAX_PHYSICAL_DEVICES; ++liIndex)
-            if (!maPhysicalDevices[liIndex].mpDevice) { liSlot = liIndex; break; }
-        CGS_ASSERT_AT(liSlot >= 0, "No free physical devices\n", CGS_DEVICE_MANAGER_ARTIST_FILE, 154);
-        if (liSlot < 0) { mDeviceListFutex.Unlock(); return; }
+        s32 liIndex;
+        for (liIndex = 0; liIndex < KI_MAX_PHYSICAL_DEVICES; ++liIndex)
+        {
+            if (!maPhysicalDevices[liIndex].mpDevice)
+                break;
+        }
+        CGS_ASSERT_STREAM_AT(liIndex < KI_MAX_PHYSICAL_DEVICES, "No free physical devices\n",
+                             CGS_DEVICE_MANAGER_ARTIST_FILE, 154);
+        PhysicalDeviceSlot& lrSlot = maPhysicalDevices[liIndex];
+        CgsCore::StrCpy(lrSlot.macPrefix, sizeof(lrSlot.macPrefix), lpcPrefix);
 
-        PhysicalDeviceSlot& lrSlot = maPhysicalDevices[liSlot];
-
-        CGS_ASSERT(strlen(lpcPrefix) <= static_cast<size_t>(KI_MAX_PREFIX_LENGTH), "Device prefix too long\n");
-        strncpy(lrSlot.macPrefix, lpcPrefix, KI_MAX_PREFIX_LENGTH);
-        lrSlot.macPrefix[KI_MAX_PREFIX_LENGTH] = 0;
-
-        // Activate the operation pool before publishing the device or starting its worker.
         lrSlot.mOperations.InitializeForDevice();
-
-        // Install the device + its error callback (X360: *(dev+8)=callback, *(dev+4)=0).
         lrSlot.mpDevice = lpDevice;
-        lpDevice->SetParent(0);
         lpDevice->SetErrorCallback(lpfErrorCallback);
+        lpDevice->SetParent(0);
 
         mDeviceListFutex.Unlock();
 
-        // Spawn the per-device worker, named "CgsFileSystem:<prefix>" (X360 SPrintf + Thread::Begin).
-        char lacThreadName[64];
+        char lacThreadName[32];
         CgsCore::SPrintf(lacThreadName, sizeof(lacThreadName), "CgsFileSystem:%s", lpcPrefix);
         EA::Thread::ThreadParameters lParams;
+        lParams.mbSuspended = false;
+        lParams.mnProcessor = 0;
         lParams.mpName = lacThreadName;
         lParams.mnPriority = 350;
-        lParams.mnProcessor = 0;
-        lParams.mbSuspended = false;
-        lrSlot.mWorkerThread.Begin(PhysicalDeviceThread, &lrSlot, &lParams,
-            EA::Thread::Thread::GetGlobalRunnableFunctionUserWrapper());
+        lrSlot.mWorkerThread.Begin(PhysicalDeviceThread, &lrSlot, &lParams);
     }
 
-    // ARTIST828F0CF8..828F11B4 (raw assembly; export hole).
+    // ARTIST 0x828F0CF8 installs a virtual slot and queues the device operation.
+    // DecFIGS CgsDeviceManager.cpp:198-234 corroborates the slot, parent and Operation locals.
     void DeviceManager::AddVirtualDevice(Device* lpDevice, const char* lpcPrefix,
                                          const char* lpcParent, ErrorCallback lpfErrorCallback)
     {
         mDeviceListFutex.Lock();
-        CGS_ASSERT_AT(FindDevice(lpcPrefix) == 0, "Device name already in use\n", CGS_DEVICE_MANAGER_ARTIST_FILE, 196);
+
+        CGS_ASSERT_STREAM_AT(FindDevice(lpcPrefix) == 0, "Device name already in use\n",
+            CGS_DEVICE_MANAGER_ARTIST_FILE, 196);
         Device* lpParent = FindDevice(lpcParent);
-        CGS_ASSERT_AT(lpParent != 0, "Parent device not found\n", CGS_DEVICE_MANAGER_ARTIST_FILE, 200);
-        s32 liSlot = 0;
-        while (liSlot < KI_MAX_VIRTUAL_DEVICES && maVirtualDevices[liSlot].mpDevice) ++liSlot;
-        CGS_ASSERT_AT(liSlot < KI_MAX_VIRTUAL_DEVICES, "No free virtual devices\n", CGS_DEVICE_MANAGER_ARTIST_FILE, 211);
-        CgsCore::StrCpy(maVirtualDevices[liSlot].macPrefix,
-                       sizeof(maVirtualDevices[liSlot].macPrefix), lpcPrefix);
-        maVirtualDevices[liSlot].mpDevice = lpDevice;
+        CGS_ASSERT_STREAM_AT(lpParent != 0, "Parent device not found\n",
+            CGS_DEVICE_MANAGER_ARTIST_FILE, 200);
+
+        s32 liIndex;
+        for (liIndex = 0; liIndex < KI_MAX_VIRTUAL_DEVICES; ++liIndex)
+        {
+            if (!maVirtualDevices[liIndex].mpDevice)
+                break;
+        }
+        CGS_ASSERT_STREAM_AT(liIndex < KI_MAX_VIRTUAL_DEVICES, "No free virtual devices\n",
+            CGS_DEVICE_MANAGER_ARTIST_FILE, 211);
+
+        VirtualDeviceSlot& lrSlot = maVirtualDevices[liIndex];
+        CgsCore::StrCpy(lrSlot.macPrefix, sizeof(lrSlot.macPrefix), lpcPrefix);
+        lrSlot.mpDevice = lpDevice;
         lpDevice->SetParent(lpParent);
         lpDevice->SetErrorCallback(lpfErrorCallback);
-        Device* lpPhysical = lpDevice->GetPhysicalParent();
-        s32 liPhysical = 0;
-        while (liPhysical < KI_MAX_PHYSICAL_DEVICES &&
-               maPhysicalDevices[liPhysical].mpDevice != lpPhysical) ++liPhysical;
-        CGS_ASSERT_AT(liPhysical < KI_MAX_PHYSICAL_DEVICES, "Physical device not found\n", CGS_DEVICE_MANAGER_ARTIST_FILE, 232);
-        Operation lOperation = Operation();
+
+        Device* lpPhysicalDevice = lpDevice->GetPhysicalParent();
+        s32 liDeviceIndex;
+        for (liDeviceIndex = 0; liDeviceIndex < KI_MAX_PHYSICAL_DEVICES; ++liDeviceIndex)
+        {
+            if (maPhysicalDevices[liDeviceIndex].mpDevice == lpPhysicalDevice)
+                break;
+        }
+        CGS_ASSERT_STREAM_AT(liDeviceIndex < KI_MAX_PHYSICAL_DEVICES, "Could not find physical device\n",
+            CGS_DEVICE_MANAGER_ARTIST_FILE, 232);
+
+        Operation lOperation;
+        lOperation.macPath[0] = 0;
+        lOperation.mHandle.mDeviceHandle = 0;
+        lOperation.mHandle.mpDevice = lpDevice;
+        lOperation.mpfCallback = 0;
+        lOperation.mpContext = 0;
+        lOperation.mpReadBuffer = 0;
+        lOperation.mpWriteBuffer = 0;
+        lOperation.muSize = 0;
+        lOperation.mu64Offset = 0;
+        lOperation.muFlags = 0;
         lOperation.miType = E_OP_DISCONNECT;
-        lOperation.mHandle = Handle::Make(lpDevice, 0);
         lOperation.miPriority = 0x7fffffff;
-        maPhysicalDevices[liPhysical].mOperations.AddOperation(&lOperation);
+        maPhysicalDevices[liDeviceIndex].mOperations.AddOperation(&lOperation);
         mDeviceListFutex.Unlock();
     }
 

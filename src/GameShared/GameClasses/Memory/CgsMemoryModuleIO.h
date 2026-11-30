@@ -139,6 +139,7 @@ namespace MemoryIO
         s32                           GetBankId() const       { return mnBankId; }
         s32                           GetParentBankId() const { return mnParentBankId; }
         const rw::ResourceDescriptor* GetDescriptor() const   { return &mDescriptor; }
+        void GetDescriptor(rw::ResourceDescriptor* lpDescriptor) const { *lpDescriptor = mDescriptor; }
         void SetBankId(s32 liBankId)                          { mnBankId = liBankId; }
         void SetParentBankId(s32 liParentBankId)              { mnParentBankId = liParentBankId; }
         void SetDescriptor(const rw::ResourceDescriptor* lpD) { mDescriptor = *lpD; }

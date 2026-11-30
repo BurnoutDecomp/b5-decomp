@@ -349,10 +349,6 @@ ReverbModel1::ReverbModel1()
 {
 }
 
-ReverbModel1::~ReverbModel1()
-{
-}
-
 // -------------------------------------------------------------------------------------
 // CalculateCombDistances @0x82B9AE30 -- map the room-size attribute (clamped to [2, 83.3])
 // to the six comb reflection distances. The nearest wall is 0.8*room; the farthest is

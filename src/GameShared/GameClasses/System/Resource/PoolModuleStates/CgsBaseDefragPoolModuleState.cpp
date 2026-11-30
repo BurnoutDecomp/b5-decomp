@@ -25,6 +25,8 @@
 
 #define CGS_ARTIST_BASE_DEFRAG_FILE \
     "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\resource\\PoolModuleStates/CgsBaseDefragPoolModuleState.cpp"
+#define CGS_ARTIST_BASE_DEFRAG_HEADER \
+    "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\resource\\poolmodulestates\\CgsBaseDefragPoolModuleState.h"
 
 namespace CgsResource
 {
@@ -154,11 +156,11 @@ namespace CgsResource
     // by element. The u16 node is stored at +0 (sthx) and the u32 dest offset at +4 (stw).
     u32 BaseDefragPoolModuleState::AddRelocateRequest(u16 luNode, u32 luDestOffset)
     {
-        CGS_ASSERT(muRelocationCount < muMaxRelocateRequests, "Out of relocation space\n");  // :205
+        CGS_ASSERT_STREAM_AT(muRelocationCount < muMaxRelocateRequests, "Out of relocation space\n",
+                             CGS_ARTIST_BASE_DEFRAG_HEADER, 205);
 
-        RelocateRequest& lRequest = mpRelocateRequests[muRelocationCount];   // 8 * count + mpRelocateRequests
-        lRequest.muNode       = luNode;        // sthx r27, ... (u16 @ +0)
-        lRequest.muDestOffset = luDestOffset;  // stw  r26, 4   (u32 @ +4)
+        mpRelocateRequests[muRelocationCount].muNode = luNode;
+        mpRelocateRequests[muRelocationCount].muDestOffset = luDestOffset;
 
         u32 luIndex = muRelocationCount;       // result = *(a1+0x40)
         muRelocationCount = luIndex + 1;       // *(a1+0x40) = result + 1
@@ -214,13 +216,12 @@ namespace CgsResource
     // and return the old count. The original diagnostic is at 820F81C0.
     u32 BaseDefragPoolModuleState::AddAddressedAllocRequest(u32 luSize, u32 luOffset, void* lpOwner)
     {
-        CGS_ASSERT(muAddressedAllocCount < muMaxAddressedAllocRequests,
-                   "Out of addressed alloc space\n");
+        CGS_ASSERT_STREAM_AT(muAddressedAllocCount < muMaxAddressedAllocRequests,
+                             "Out of addressed alloc space\n", CGS_ARTIST_BASE_DEFRAG_HEADER, 183);
 
-        AllocRequestAddressed& lRequest = mpAddressedAllocRequests[muAddressedAllocCount];
-        lRequest.muSize   = luSize;
-        lRequest.muOffset = luOffset;
-        lRequest.mpOwner  = lpOwner;
+        mpAddressedAllocRequests[muAddressedAllocCount].muSize = luSize;
+        mpAddressedAllocRequests[muAddressedAllocCount].muOffset = luOffset;
+        mpAddressedAllocRequests[muAddressedAllocCount].mpOwner = lpOwner;
 
         const u32 luIndex = muAddressedAllocCount;
         muAddressedAllocCount = luIndex + 1;
@@ -234,13 +235,13 @@ namespace CgsResource
     // EmergencyFrag.
     bool BaseDefragPoolModuleState::BeginDefragment(s32 liMemType)
     {
-        CGS_ASSERT(mpPool,                   "mpPool");
-        CGS_ASSERT(mpAllocListSet,           "mpAllocListSet");
-        CGS_ASSERT(mpAddressedAllocRequests, "mpAddressedAllocRequests");
-        CGS_ASSERT(mpRelocateRequests,       "mpRelocateRequests");
-        CGS_ASSERT(mpDistributionEntries,    "mpDistributionEntries");
-        CGS_ASSERT(mpLinearHeapNodes,        "mpLinearHeapNodes");
-        CGS_ASSERT(mpRelocateSources,        "mpRelocateSources");
+        CGS_ASSERT_AT(mpPool, "mpPool", CGS_ARTIST_BASE_DEFRAG_FILE, 125);
+        CGS_ASSERT_AT(mpAllocListSet, "mpAllocListSet", CGS_ARTIST_BASE_DEFRAG_FILE, 126);
+        CGS_ASSERT_AT(mpAddressedAllocRequests, "mpAddressedAllocRequests", CGS_ARTIST_BASE_DEFRAG_FILE, 127);
+        CGS_ASSERT_AT(mpRelocateRequests, "mpRelocateRequests", CGS_ARTIST_BASE_DEFRAG_FILE, 128);
+        CGS_ASSERT_AT(mpDistributionEntries, "mpDistributionEntries", CGS_ARTIST_BASE_DEFRAG_FILE, 129);
+        CGS_ASSERT_AT(mpLinearHeapNodes, "mpLinearHeapNodes", CGS_ARTIST_BASE_DEFRAG_FILE, 130);
+        CGS_ASSERT_AT(mpRelocateSources, "mpRelocateSources", CGS_ARTIST_BASE_DEFRAG_FILE, 131);
 
         miCurrentMemType = liMemType;
 
@@ -259,9 +260,9 @@ namespace CgsResource
         }
 
         // Validate the live blocks the plan is allowed to move.
-        for (u32 luNode = 0; luNode < muNumLinearHeapNodes; ++luNode)
+        for (s32 liNode = 0; liNode < muNumLinearHeapNodes; ++liNode)
         {
-            const LinearHeapNode& lNode = mpLinearHeapNodes[luNode];
+            const LinearHeapNode& lNode = mpLinearHeapNodes[liNode];
             if (lNode.muStatus != LinearHeapNode::KU_STATUS_USED)
             {
                 continue;
@@ -271,22 +272,16 @@ namespace CgsResource
             // Pool::AllocateMemoryForResource.
             const s32 liEntryIndex = static_cast<s32>(reinterpret_cast<uintptr_t>(lNode.mpOwner));
             Entry* lpEntry = mpPool->GetResource(liEntryIndex, false, 2);
-            // Both messages here are streamed on the console (the entry index and the node
-            // number are formatted into them); the fixed segments are used verbatim.
-            CGS_ASSERT(lpEntry, "Entry index  for node  not found\n");
-            // FLAG (PC guard): the console dereferences the entry unconditionally after the
-            // assert above. A null entry on a non-fatal assert build would fault here, so the
-            // second check is skipped instead.
-            if (lpEntry != 0)
-            {
-                CGS_ASSERT(lpEntry->mpResourceType != 0 &&
-                           lpEntry->mpResourceType->GetCachedCanDefrag(),
-                           "Entry  can not be defragmented\n");
-            }
+            CGS_ASSERT_STREAM_AT(lpEntry, "Entry index " << liEntryIndex << " for node "
+                                 << liNode << " not found\n",
+                                 CGS_ARTIST_BASE_DEFRAG_FILE, 202);
+            CGS_ASSERT_STREAM_AT(lpEntry->mpResourceType->GetCachedCanDefrag(),
+                                 "Entry " << liEntryIndex << " can not be defragmented\n",
+                                 CGS_ARTIST_BASE_DEFRAG_FILE, 203);
         }
 
-        CGS_ASSERT(mpAllocListSet->manAllocRequestCounts[miCurrentMemType] <= muMaxAddressedAllocRequests,
-                   "Too many allocation requests\n");
+        CGS_ASSERT_STREAM_AT(mpAllocListSet->manAllocRequestCounts[miCurrentMemType] <= muMaxAddressedAllocRequests,
+                             "Too many allocation requests\n", CGS_ARTIST_BASE_DEFRAG_FILE, 209);
 
         // Virtual: the concrete strategy builds the relocate/addressed-alloc plan.
         if (!RunDefragAlgorithm(mpAllocListSet, mpLinearHeapNodes,
@@ -300,26 +295,21 @@ namespace CgsResource
             return false;   // too much data to shift in one pass -- caller escalates
         }
 
-        if (muRelocationCount == 0)
+        const u32 luRelocationCount = muRelocationCount;
+        if (luRelocationCount != 0)
         {
             if (CgsDev::Message::gxMessageFilterFlags & 1)
             {
-                *CgsDev::Log::gpDebugPrint
-                    << "No relocations required so not doing defragment of memory type "
-                    << miCurrentMemType << "\n";
+                *CgsDev::Log::gpDebugPrint << "Begin defragmentation of memory type " << liMemType
+                                           << " with relocation count of " << luRelocationCount << "\n";
             }
-            return true;
+            RunPoolDefragmentation(mpRelocateRequests, mpRelocateSources, muRelocationCount, miCurrentMemType);
         }
-
-        if (CgsDev::Message::gxMessageFilterFlags & 1)
+        else if (CgsDev::Message::gxMessageFilterFlags & 1)
         {
-            *CgsDev::Log::gpDebugPrint << "Begin defragmentation of memory type " << miCurrentMemType
-                                       << " with relocation count of "
-                                       << static_cast<s32>(muRelocationCount) << "\n";
+            *CgsDev::Log::gpDebugPrint << "No relocations required so not doing defragment of memory type "
+                                      << liMemType << "\n";
         }
-
-        // Virtual: the concrete strategy executes the plan (ScratchPool or Relocator).
-        RunPoolDefragmentation(mpRelocateRequests, mpRelocateSources, muRelocationCount, miCurrentMemType);
         return true;
     }
 
@@ -329,27 +319,27 @@ namespace CgsResource
     // the caller's AllocListSet.
     bool BaseDefragPoolModuleState::DoFinalAllocations()
     {
-        AllocListSet& lSet = *mpAllocListSet;
-
-        if (muAddressedAllocCount != 0)
+        if (muAddressedAllocCount > 0)
         {
-            lSet.maeAllocRequestResults[miCurrentMemType] =
+            mpAllocListSet->maeAllocRequestResults[miCurrentMemType] =
                 mpPool->ExecuteBatchAddressedAllocation(miCurrentMemType,
                                                         mpAddressedAllocRequests,
-                                                        lSet.mapAllocResults[miCurrentMemType],
-                                                        lSet.manAllocRequestCounts[miCurrentMemType],
+                                                        mpAllocListSet->mapAllocResults[miCurrentMemType],
+                                                        mpAllocListSet->manAllocRequestCounts[miCurrentMemType],
                                                         false);
+            CGS_ASSERT_STREAM_AT(mpAllocListSet->maeAllocRequestResults[miCurrentMemType] == E_BATCHALLOCRESULT_SUCCESS,
+                                 "Failed to allocate even after defragmentation (MemType=" << miCurrentMemType << ")!\n",
+                                 CGS_ARTIST_BASE_DEFRAG_FILE, 263);
         }
         else
         {
-            lSet.maeAllocRequestResults[miCurrentMemType] =
+            mpAllocListSet->maeAllocRequestResults[miCurrentMemType] =
                 mpPool->ExecuteBatchAllocation(mpAllocListSet, miCurrentMemType);
+            CGS_ASSERT_STREAM_AT(mpAllocListSet->maeAllocRequestResults[miCurrentMemType] == E_BATCHALLOCRESULT_SUCCESS,
+                                 "Failed to allocate even after defragmentation (MemType=" << miCurrentMemType << ")!\n",
+                                 CGS_ARTIST_BASE_DEFRAG_FILE, 273);
         }
-
-        // The console streams the memory type into the message; the fixed prefix is used here.
-        CGS_ASSERT_AT(lSet.maeAllocRequestResults[miCurrentMemType] == E_BATCHALLOCRESULT_SUCCESS,
-                   "Failed to allocate even after defragmentation (MemType=", CGS_ARTIST_BASE_DEFRAG_FILE, 273);
-
         return true;
     }
+
 }

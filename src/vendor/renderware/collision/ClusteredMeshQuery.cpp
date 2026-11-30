@@ -10,264 +10,12 @@
 #include <cmath>     // sqrt
 #include <cstddef>   // offsetof
 
-// ===========================================================================
-// rw::collision clustered-mesh query helpers -- reconstructed from
-// BURNOUT_X360_ARTIST.XEX (dedicated VMX pass; hand-vectorised bodies lowered
-// to portable scalar lane maths per the committed Feature / FeatureEdge /
-// AALineClipper precedent; store order, branch polarity and every
-// caller-visible store preserved).
-//
-//   rw::collision::AA              @ 0x82BB17E0
-//   rw::collision::ComputeEdgeCos  @ 0x82BB13A0
-//   rw::collision::AddQueryResult  @ 0x82BB1588
-// ===========================================================================
+// ARTIST clustered-mesh vertex decode, unit bounds and line-query support.
 
 namespace rw
 {
 namespace collision
 {
-
-// ===========================================================================
-// rw::collision::AA @ 0x82BB17E0
-//
-// Compute the axis-aligned bounding box of ONE clustered-mesh unit (a
-// triangle or a quad), decompressing its 3 / 4 vertices from whichever of the
-// three cluster vertex encodings is in use, and min/max-folding them per
-// lane.
-//
-// Register contract (X360 PPC):
-//     r3 = hidden return slot (32-byte AABBox: min row @+0x00, max row @+0x10)
-//     r4 = the ClusteredMesh   (+0x34 cluster-offset table, +0x38 granularity)
-//     r5 = cluster index       (word-indexes the offset table)
-//     r6 = unit byte offset    (into the cluster's unit-data stream)
-//
-// Cluster addressing (matches the committed ClusteredMeshCluster view):
-//     cluster  = (u8*)mesh + meshClusterOffsetTable[clusterIndex]
-//     unit     = cluster + 16*(muUnitCount + 1) + unitOffset
-//     vertices = cluster + 0x10 (one 16-byte header row precedes them)
-// Unit record: [0] flags byte, low nibble == 2 selects the QUAD path (four
-// vertex-index bytes at [1..4]); any other nibble takes the TRIANGLE path
-// (three index bytes at [1..3]).
-//
-// Vertex encodings (cluster byte +0x0C):
-//     1 = 16-bit compressed: one 16-byte row of 32-bit lane offsets at +0x10,
-//         then 6-byte u16 xyz triplets from +0x1C;
-//         lane = float(offset[lane] + u16word[lane]) * granularity
-//     2 = 32-bit compressed: 12-byte s32 xyz triplets from +0x10;
-//         lane = float(s32word[lane]) * granularity
-//     else = uncompressed: aligned 16-byte float rows, vertex i at
-//         cluster + 16*(i + 1)
-// The cluster-relative byte offsets are raw serialised rw::collision data
-// (external blob layout), accessed by documented offset per the project's
-// serialised-data exception.
-//
-// All four lanes are computed and stored exactly as the asm does: lane 3 (w)
-// of a compressed vertex is a decode artifact (the neighbouring vertex's
-// leading bytes run through the same pipeline) and its min/max lands in the
-// stored rows; it is reproduced, not sanitised.
-//
-// VMX lowering: lvx128 aligned loads; lvlx/lvrx+vor unaligned loads (the 6-
-// and 12-byte strides are not quadword aligned); vspltisb 0 + vmrghh
-// zero-extend of the u16 words; vaddsws lane += 32-bit offset (saturating in
-// the asm; the operands -- a u16 plus a de-quantise bias -- cannot approach
-// the s32 rails, so a plain add is exact); vcfsx int->float; lvlx+vspltw
-// granularity splat; vmulfp128; vminfp/vmaxfp folds in the asm's exact
-// pairing order; two stvx128 result-row stores.
-// ===========================================================================
-
-namespace
-{
-    // Cluster-relative byte offsets the asm addresses with (all X360-attested).
-    const u32 KU_CLUSTER_UNIT_DATA_START   = 0x04; // lhz 4(r10): vertex-block row count
-    const u32 KU_CLUSTER_COMPRESSION_MODE  = 0x0C; // lbz 0xC(r10)
-    const u32 KU_CLUSTER_VERTEX_DATA       = 0x10; // first row after the header
-    const u32 KU_CLUSTER_VERTEX_DATA_16BIT = 0x1C; // u16 triplets (after the offset row)
-
-    // Vertex-compression modes (cmplwi cr6, r9, 1 / 2 dispatch).
-    const u32 KU_VERTICES_16BIT_COMPRESSED = 1;
-    const u32 KU_VERTICES_32BIT_COMPRESSED = 2;
-
-    // Unit-flags low nibble that selects the four-vertex path.
-    const u32 KU_UNIT_TYPE_QUAD = 2;
-
-    // vminfp / vmaxfp -- per-lane float min/max. (The VMX ops quiet-NaN-
-    // propagate either operand; collision vertex data is finite, so the plain
-    // compare-select is exact here.)
-    inline void LaneMin(f32* lpDst, const f32* lpA, const f32* lpB)
-    {
-        for (int liLane = 0; liLane < 4; ++liLane)
-        {
-            lpDst[liLane] = (lpA[liLane] < lpB[liLane]) ? lpA[liLane] : lpB[liLane];
-        }
-    }
-
-    inline void LaneMax(f32* lpDst, const f32* lpA, const f32* lpB)
-    {
-        for (int liLane = 0; liLane < 4; ++liLane)
-        {
-            lpDst[liLane] = (lpA[liLane] > lpB[liLane]) ? lpA[liLane] : lpB[liLane];
-        }
-    }
-
-    // Mode 1 -- 16-bit compressed vertex auIndex.
-    //   v13 = lvx128(cluster+0x10)                  the four 32-bit lane offsets
-    //         (lane 3 is the row's tail word: the first two u16s of the stream)
-    //   data = lvlx/lvrx+vor @ cluster+0x1C+6*index unaligned 16-byte load
-    //   v    = vmrghh(0, data)                      zero-extend u16 words to lanes
-    //   v    = vaddsws(v, v13); vcfsx(v);           bias, int->float
-    //   v    = vmulfp128(v, splat(granularity))
-    void LoadVertex16Bit(f32* lpLanes, const u8* lpCluster, u32 auIndex,
-                         f32 afGranularity)
-    {
-        const s32* lpOffsets =
-            reinterpret_cast<const s32*>(lpCluster + KU_CLUSTER_VERTEX_DATA);
-        const u8* lpVertex = lpCluster + KU_CLUSTER_VERTEX_DATA_16BIT + 6u * auIndex;
-
-        for (int liLane = 0; liLane < 4; ++liLane)
-        {
-            const u16 luWord = *reinterpret_cast<const u16*>(lpVertex + 2 * liLane);
-            // vaddsws (plain add is exact for this data), vcfsx, vmulfp128.
-            lpLanes[liLane] =
-                static_cast<f32>(lpOffsets[liLane] + static_cast<s32>(luWord))
-                * afGranularity;
-        }
-    }
-
-    // Mode 2 -- 32-bit compressed vertex auIndex.
-    //   data = lvlx/lvrx+vor @ cluster+0x10+12*index (lane 3 = next vertex's x)
-    //   v    = vcfsx(data); v = vmulfp128(v, splat(granularity))
-    void LoadVertex32Bit(f32* lpLanes, const u8* lpCluster, u32 auIndex,
-                         f32 afGranularity)
-    {
-        const u8* lpVertex = lpCluster + KU_CLUSTER_VERTEX_DATA + 12u * auIndex;
-
-        for (int liLane = 0; liLane < 4; ++liLane)
-        {
-            const s32 liWord = *reinterpret_cast<const s32*>(lpVertex + 4 * liLane);
-            lpLanes[liLane] = static_cast<f32>(liWord) * afGranularity;
-        }
-    }
-
-    // Default -- uncompressed vertex auIndex: lvx128 @ cluster + 16*(index+1)
-    // (an aligned four-float row; no granularity multiply).
-    void LoadVertexUncompressed(f32* lpLanes, const u8* lpCluster, u32 auIndex)
-    {
-        const f32* lpVertex = reinterpret_cast<const f32*>(
-            lpCluster + 16u * (auIndex + 1u));
-
-        for (int liLane = 0; liLane < 4; ++liLane)
-        {
-            lpLanes[liLane] = lpVertex[liLane];
-        }
-    }
-}
-
-AABBox AA(const ClusteredMesh* lpMesh, u32 auClusterIndex, u32 auUnitOffset)
-{
-    const u8* lpMeshBytes = reinterpret_cast<const u8*>(lpMesh);
-
-    // r10 = mesh + (*(mesh+0x34))[clusterIndex]
-    const u8* lpCluster = lpMeshBytes + lpMesh->GetClusterOffsets()[auClusterIndex];
-
-    // r11 = cluster + 16*(lhz(cluster+4) + 1) + unitOffset -- the unit record
-    // sits past the header row and the muUnitCount 16-byte vertex-block rows.
-    const u16 luUnitDataStart = *reinterpret_cast<const u16*>(
-        lpCluster + KU_CLUSTER_UNIT_DATA_START);
-    const u8* lpUnit = lpCluster
-                     + 16u * (static_cast<u32>(luUnitDataStart) + 1u)
-                     + auUnitOffset;
-
-    // r9 = lbz(cluster+0xC): the vertex-compression mode.
-    const u32 luMode = lpCluster[KU_CLUSTER_COMPRESSION_MODE];
-
-    // lfGranularity = splat(*(f32*)(mesh+0x38))  (lvlx + vspltw v,v,0).
-    const f32 lfGranularity = lpMesh->mClusterParams.mVertexCompressionGranularity;
-
-    AABBox lResult;
-    f32* lafResultMin = lResult.mMin.mV.v;
-    f32* lafResultMax = lResult.mMax.mV.v;
-
-    if ((lpUnit[0] & 0xFu) == KU_UNIT_TYPE_QUAD)
-    {
-        // QUAD: four vertex-index bytes (lbz 1..4(r11), each clrlwi'd to u8).
-        const u32 luIndex0 = lpUnit[1];
-        const u32 luIndex1 = lpUnit[2];
-        const u32 luIndex2 = lpUnit[3];
-        const u32 luIndex3 = lpUnit[4];
-
-        f32 laafVertex[4][4];
-        if (luMode == KU_VERTICES_16BIT_COMPRESSED)
-        {
-            LoadVertex16Bit(laafVertex[0], lpCluster, luIndex0, lfGranularity);
-            LoadVertex16Bit(laafVertex[1], lpCluster, luIndex1, lfGranularity);
-            LoadVertex16Bit(laafVertex[2], lpCluster, luIndex2, lfGranularity);
-            LoadVertex16Bit(laafVertex[3], lpCluster, luIndex3, lfGranularity);
-        }
-        else if (luMode == KU_VERTICES_32BIT_COMPRESSED)
-        {
-            LoadVertex32Bit(laafVertex[0], lpCluster, luIndex0, lfGranularity);
-            LoadVertex32Bit(laafVertex[1], lpCluster, luIndex1, lfGranularity);
-            LoadVertex32Bit(laafVertex[2], lpCluster, luIndex2, lfGranularity);
-            LoadVertex32Bit(laafVertex[3], lpCluster, luIndex3, lfGranularity);
-        }
-        else
-        {
-            LoadVertexUncompressed(laafVertex[0], lpCluster, luIndex0);
-            LoadVertexUncompressed(laafVertex[1], lpCluster, luIndex1);
-            LoadVertexUncompressed(laafVertex[2], lpCluster, luIndex2);
-            LoadVertexUncompressed(laafVertex[3], lpCluster, luIndex3);
-        }
-
-        // Exact asm fold order:
-        //   v9  = vminfp(v0, v1); v12 = vminfp(v2, v3); min = vminfp(v9, v12)
-        //   v13 = vmaxfp(v0, v1); v0  = vmaxfp(v2, v3); max = vmaxfp(v13, v0)
-        f32 lafMin01[4], lafMin23[4], lafMax01[4], lafMax23[4];
-        LaneMin(lafMin01, laafVertex[0], laafVertex[1]);
-        LaneMin(lafMin23, laafVertex[2], laafVertex[3]);
-        LaneMax(lafMax01, laafVertex[0], laafVertex[1]);
-        LaneMax(lafMax23, laafVertex[2], laafVertex[3]);
-        LaneMin(lafResultMin, lafMin01, lafMin23);   // stvx128 v12, 0, r3
-        LaneMax(lafResultMax, lafMax01, lafMax23);   // stvx128 v0, r3, 0x10
-    }
-    else
-    {
-        // TRIANGLE: three vertex-index bytes (lbz 1..3(r11)).
-        const u32 luIndex0 = lpUnit[1];
-        const u32 luIndex1 = lpUnit[2];
-        const u32 luIndex2 = lpUnit[3];
-
-        f32 laafVertex[3][4];
-        if (luMode == KU_VERTICES_16BIT_COMPRESSED)
-        {
-            LoadVertex16Bit(laafVertex[0], lpCluster, luIndex0, lfGranularity);
-            LoadVertex16Bit(laafVertex[1], lpCluster, luIndex1, lfGranularity);
-            LoadVertex16Bit(laafVertex[2], lpCluster, luIndex2, lfGranularity);
-        }
-        else if (luMode == KU_VERTICES_32BIT_COMPRESSED)
-        {
-            LoadVertex32Bit(laafVertex[0], lpCluster, luIndex0, lfGranularity);
-            LoadVertex32Bit(laafVertex[1], lpCluster, luIndex1, lfGranularity);
-            LoadVertex32Bit(laafVertex[2], lpCluster, luIndex2, lfGranularity);
-        }
-        else
-        {
-            LoadVertexUncompressed(laafVertex[0], lpCluster, luIndex0);
-            LoadVertexUncompressed(laafVertex[1], lpCluster, luIndex1);
-            LoadVertexUncompressed(laafVertex[2], lpCluster, luIndex2);
-        }
-
-        // Exact asm fold order:
-        //   v11 = vminfp(v0, v1); min = vminfp(v11, v2)
-        //   v0  = vmaxfp(v0, v1); max = vmaxfp(v0, v2)
-        f32 lafMin01[4], lafMax01[4];
-        LaneMin(lafMin01, laafVertex[0], laafVertex[1]);
-        LaneMax(lafMax01, laafVertex[0], laafVertex[1]);
-        LaneMin(lafResultMin, lafMin01, laafVertex[2]);   // stvx128 v13, 0, r3
-        LaneMax(lafResultMax, lafMax01, laafVertex[2]);   // stvx128 v0, r3, 0x10
-    }
-
-    return lResult;
-}
 
 // ===========================================================================
 // rw::collision::ComputeEdgeCos @ 0x82BB13A0
@@ -443,6 +191,233 @@ int AddQueryResult(VolumeLineQuery* lpQuery,
     lpResult->vRef.numTagBits = *lpNumTagBits;
     return lpQuery->m_resCount != lpQuery->m_resMax
         && lpQuery->m_instVolCount != lpQuery->m_instVolMax;
+}
+
+// LegacySrc rwccore.h:4194 supplies the SIMD decode inlined at ARTIST 0x82BB16D0.
+__forceinline math::vpu::Vector3 ClusteredMeshCluster::GetVertex(u8 vertid, const f32& vertexGranularity)
+{
+    using namespace math::vpu;
+    // The variable-length vertices follow the 16-byte cluster header.
+    if (muCompressionMode == VERTICES_16BIT_COMPRESSED)
+    {
+        const Vertex16* vertData = reinterpret_cast<const Vertex16*>(
+            reinterpret_cast<const u8*>(this) + sizeof(*this) + 2 * sizeof(Vertex16));
+        const VectorIntrinsic zero = __vspltisb(0);
+        const VectorIntrinsic vertOffset = __lvx(this, sizeof(*this));
+        const VectorIntrinsic vertL = __lvlx(&vertData[vertid].x, 0);
+        const VectorIntrinsic vertR = __lvrx(&vertData[vertid].x, 16);
+        VectorIntrinsic vertI = __vor(vertL, vertR);
+        vertI = __vmrghh(zero, vertI);
+        vertI = __vaddsws(vertI, vertOffset);
+        const VectorIntrinsic floatVert = __vcfsx(vertI, 0);
+        const VecFloat vertGran(vertexGranularity);
+        return Vector3(__vmulfp(floatVert, vertGran.mV));
+    }
+    else if (muCompressionMode == VERTICES_32BIT_COMPRESSED)
+    {
+        const Vertex32* vertData = reinterpret_cast<const Vertex32*>(this + 1);
+        const VectorIntrinsic vertL = __lvlx(&vertData[vertid].x, 0);
+        const VectorIntrinsic vertR = __lvrx(&vertData[vertid].x, 16);
+        const VectorIntrinsic vertI = __vor(vertL, vertR);
+        const VectorIntrinsic floatVert = __vcfsx(vertI, 0);
+        const VecFloat vertGran(vertexGranularity);
+        return Vector3(__vmulfp(floatVert, vertGran.mV));
+    }
+    else
+    {
+        return reinterpret_cast<Vector3*>(this)[static_cast<u32>(vertid) + 1];
+    }
+}
+
+math::vpu::Vector3 ClusteredMesh::GetVertex(u32 index, u8 vertid) const
+{
+    return GetCluster(index).GetVertex(vertid, mClusterParams.mVertexCompressionGranularity);
+}
+
+inline u8* ClusteredMeshCluster::UnitData()
+{
+    return reinterpret_cast<u8*>(this) + (static_cast<u32>(muUnitDataStart) + 1) * 16;
+}
+
+// LegacySrc rwccore.h:4121 and the GetTriangleCount switch at :4972.
+enum UnitTypeAndFlags
+{
+    UNITTYPE_QUAD = 2,
+    UNITTYPE_TRILIST = 3,
+    UNITTYPE_MASK = 15
+};
+
+u32 ClusteredMesh::NumVolumesInUnit(u32 index, u32 offset) const
+{
+    const u8* unit = GetCluster(index).UnitData() + offset;
+    switch (unit[0] & UNITTYPE_MASK)
+    {
+    case UNITTYPE_QUAD:
+        return 2;
+    case UNITTYPE_TRILIST:
+        return unit[1];
+    default:
+        return 1;
+    }
+}
+
+// Bulk decode follows LegacySrc rwccore.h:4267 and :4392, with ARTIST's
+// signed saturating bias addition and the native VMX multiply.
+__forceinline void ClusteredMeshCluster::Get3Vertices(math::vpu::Vector3* out, u8 v0, u8 v1, u8 v2, const f32& g)
+{
+    using namespace math::vpu;
+    if (muCompressionMode == VERTICES_16BIT_COMPRESSED)
+    {
+        const Vertex16* vert = reinterpret_cast<const Vertex16*>(
+            reinterpret_cast<const u8*>(this) + sizeof(*this) + 2 * sizeof(Vertex16));
+        const VectorIntrinsic zero = __vspltisb(0);
+        const VectorIntrinsic offset = __lvx(this, 16);
+        const VecFloat scale(g);
+        const VectorIntrinsic l0 = __lvlx(&vert[v0].x, 0);
+        const VectorIntrinsic l1 = __lvlx(&vert[v1].x, 0);
+        const VectorIntrinsic l2 = __lvlx(&vert[v2].x, 0);
+        const VectorIntrinsic r0 = __lvrx(&vert[v0].x, 16);
+        const VectorIntrinsic r1 = __lvrx(&vert[v1].x, 16);
+        const VectorIntrinsic r2 = __lvrx(&vert[v2].x, 16);
+        VectorIntrinsic vInt0 = __vor(l0, r0);
+        VectorIntrinsic vInt1 = __vor(l1, r1);
+        VectorIntrinsic vInt2 = __vor(l2, r2);
+        vInt0 = __vmrghh(zero, vInt0);
+        vInt1 = __vmrghh(zero, vInt1);
+        vInt2 = __vmrghh(zero, vInt2);
+        vInt0 = __vaddsws(vInt0, offset);
+        vInt1 = __vaddsws(vInt1, offset);
+        vInt2 = __vaddsws(vInt2, offset);
+        const VectorIntrinsic floatVertex0 = __vcfsx(vInt0, 0);
+        const VectorIntrinsic floatVertex1 = __vcfsx(vInt1, 0);
+        const VectorIntrinsic floatVertex2 = __vcfsx(vInt2, 0);
+        out[0] = Vector3(__vmulfp(floatVertex0, scale.mV));
+        out[1] = Vector3(__vmulfp(floatVertex1, scale.mV));
+        out[2] = Vector3(__vmulfp(floatVertex2, scale.mV));
+    }
+    else if (muCompressionMode == VERTICES_32BIT_COMPRESSED)
+    {
+        const Vertex32* vert = reinterpret_cast<const Vertex32*>(this + 1);
+        const VecFloat scale(g);
+        const VectorIntrinsic l0 = __lvlx(&vert[v0].x, 0);
+        const VectorIntrinsic l1 = __lvlx(&vert[v1].x, 0);
+        const VectorIntrinsic l2 = __lvlx(&vert[v2].x, 0);
+        const VectorIntrinsic r0 = __lvrx(&vert[v0].x, 16);
+        const VectorIntrinsic r1 = __lvrx(&vert[v1].x, 16);
+        const VectorIntrinsic r2 = __lvrx(&vert[v2].x, 16);
+        VectorIntrinsic vInt0 = __vor(l0, r0);
+        VectorIntrinsic vInt1 = __vor(l1, r1);
+        VectorIntrinsic vInt2 = __vor(l2, r2);
+        const VectorIntrinsic floatVertex0 = __vcfsx(vInt0, 0);
+        const VectorIntrinsic floatVertex1 = __vcfsx(vInt1, 0);
+        const VectorIntrinsic floatVertex2 = __vcfsx(vInt2, 0);
+        out[0] = Vector3(__vmulfp(floatVertex0, scale.mV));
+        out[1] = Vector3(__vmulfp(floatVertex1, scale.mV));
+        out[2] = Vector3(__vmulfp(floatVertex2, scale.mV));
+    }
+    else
+    {
+        out[0] = reinterpret_cast<Vector3*>(this)[static_cast<u32>(v0) + 1];
+        out[1] = reinterpret_cast<Vector3*>(this)[static_cast<u32>(v1) + 1];
+        out[2] = reinterpret_cast<Vector3*>(this)[static_cast<u32>(v2) + 1];
+    }
+}
+
+__forceinline void ClusteredMeshCluster::Get4Vertices(math::vpu::Vector3* out, u8 v0, u8 v1, u8 v2, u8 v3, const f32& g)
+{
+    using namespace math::vpu;
+    if (muCompressionMode == VERTICES_16BIT_COMPRESSED)
+    {
+        const Vertex16* vert = reinterpret_cast<const Vertex16*>(
+            reinterpret_cast<const u8*>(this) + sizeof(*this) + 2 * sizeof(Vertex16));
+        const VectorIntrinsic zero = __vspltisb(0);
+        const VectorIntrinsic offset = __lvx(this, 16);
+        const VecFloat scale(g);
+        const VectorIntrinsic l0 = __lvlx(&vert[v0].x, 0);
+        const VectorIntrinsic l1 = __lvlx(&vert[v1].x, 0);
+        const VectorIntrinsic l2 = __lvlx(&vert[v2].x, 0);
+        const VectorIntrinsic l3 = __lvlx(&vert[v3].x, 0);
+        const VectorIntrinsic r0 = __lvrx(&vert[v0].x, 16);
+        const VectorIntrinsic r1 = __lvrx(&vert[v1].x, 16);
+        const VectorIntrinsic r2 = __lvrx(&vert[v2].x, 16);
+        const VectorIntrinsic r3 = __lvrx(&vert[v3].x, 16);
+        VectorIntrinsic vInt0 = __vor(l0, r0);
+        VectorIntrinsic vInt1 = __vor(l1, r1);
+        VectorIntrinsic vInt2 = __vor(l2, r2);
+        VectorIntrinsic vInt3 = __vor(l3, r3);
+        vInt0 = __vmrghh(zero, vInt0);
+        vInt1 = __vmrghh(zero, vInt1);
+        vInt2 = __vmrghh(zero, vInt2);
+        vInt3 = __vmrghh(zero, vInt3);
+        vInt0 = __vaddsws(vInt0, offset);
+        vInt1 = __vaddsws(vInt1, offset);
+        vInt2 = __vaddsws(vInt2, offset);
+        vInt3 = __vaddsws(vInt3, offset);
+        const VectorIntrinsic floatVertex0 = __vcfsx(vInt0, 0);
+        const VectorIntrinsic floatVertex1 = __vcfsx(vInt1, 0);
+        const VectorIntrinsic floatVertex2 = __vcfsx(vInt2, 0);
+        const VectorIntrinsic floatVertex3 = __vcfsx(vInt3, 0);
+        out[0] = Vector3(__vmulfp(floatVertex0, scale.mV));
+        out[1] = Vector3(__vmulfp(floatVertex1, scale.mV));
+        out[2] = Vector3(__vmulfp(floatVertex2, scale.mV));
+        out[3] = Vector3(__vmulfp(floatVertex3, scale.mV));
+    }
+    else if (muCompressionMode == VERTICES_32BIT_COMPRESSED)
+    {
+        const Vertex32* vert = reinterpret_cast<const Vertex32*>(this + 1);
+        const VecFloat scale(g);
+        const VectorIntrinsic l0 = __lvlx(&vert[v0].x, 0);
+        const VectorIntrinsic l1 = __lvlx(&vert[v1].x, 0);
+        const VectorIntrinsic l2 = __lvlx(&vert[v2].x, 0);
+        const VectorIntrinsic l3 = __lvlx(&vert[v3].x, 0);
+        const VectorIntrinsic r0 = __lvrx(&vert[v0].x, 16);
+        const VectorIntrinsic r1 = __lvrx(&vert[v1].x, 16);
+        const VectorIntrinsic r2 = __lvrx(&vert[v2].x, 16);
+        const VectorIntrinsic r3 = __lvrx(&vert[v3].x, 16);
+        VectorIntrinsic vInt0 = __vor(l0, r0);
+        VectorIntrinsic vInt1 = __vor(l1, r1);
+        VectorIntrinsic vInt2 = __vor(l2, r2);
+        VectorIntrinsic vInt3 = __vor(l3, r3);
+        const VectorIntrinsic floatVertex0 = __vcfsx(vInt0, 0);
+        const VectorIntrinsic floatVertex1 = __vcfsx(vInt1, 0);
+        const VectorIntrinsic floatVertex2 = __vcfsx(vInt2, 0);
+        const VectorIntrinsic floatVertex3 = __vcfsx(vInt3, 0);
+        out[0] = Vector3(__vmulfp(floatVertex0, scale.mV));
+        out[1] = Vector3(__vmulfp(floatVertex1, scale.mV));
+        out[2] = Vector3(__vmulfp(floatVertex2, scale.mV));
+        out[3] = Vector3(__vmulfp(floatVertex3, scale.mV));
+    }
+    else
+    {
+        out[0] = reinterpret_cast<Vector3*>(this)[static_cast<u32>(v0) + 1];
+        out[1] = reinterpret_cast<Vector3*>(this)[static_cast<u32>(v1) + 1];
+        out[2] = reinterpret_cast<Vector3*>(this)[static_cast<u32>(v2) + 1];
+        out[3] = reinterpret_cast<Vector3*>(this)[static_cast<u32>(v3) + 1];
+    }
+}
+
+// ARTIST 0x82BB17E0. DecFIGS clusteredmeshbase.h:233 names the SDK member.
+AABBox ClusteredMesh::GetUnitBBox(u32 index, u32 offset) const
+{
+    using namespace math::vpu;
+    ClusteredMeshCluster& cluster = GetCluster(index);
+    const u8* unit = cluster.UnitData() + offset;
+    AABBox box;
+    if ((unit[0] & UNITTYPE_MASK) == UNITTYPE_QUAD)
+    {
+        Vector3 v[4];
+        cluster.Get4Vertices(v, unit[1], unit[2], unit[3], unit[4], mClusterParams.mVertexCompressionGranularity);
+        box.mMin = Min(Min(v[0], v[1]), Min(v[2], v[3]));
+        box.mMax = Max(Max(v[0], v[1]), Max(v[2], v[3]));
+    }
+    else
+    {
+        Vector3 v[3];
+        cluster.Get3Vertices(v, unit[1], unit[2], unit[3], mClusterParams.mVertexCompressionGranularity);
+        box.mMin = Min(Min(v[0], v[1]), v[2]);
+        box.mMax = Max(Max(v[0], v[1]), v[2]);
+    }
+    return box;
 }
 
 } // namespace collision

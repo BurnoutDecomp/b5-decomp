@@ -81,22 +81,24 @@ namespace Jobs
         mAffinity = leAffinity;
     }
 
-    // SetName @0x82BC9858 (22) -- copy up to 15 characters of lpcName into the inline
-    // 16-byte name buffer and null-terminate; a null source yields an empty string.
+    // ARTIST 82BC9858 copies a bounded name and terminates at the last available byte.
     void EntryPoint::SetName(const char* lpcName)
     {
-        if (lpcName)
+        const char* pSource = lpcName;
+        if (pSource)
         {
-            int liLen = 0;
-            for (; liLen < 16; ++liLen)
+            char* pDest = mName;
+            const int iCapacity = sizeof(mName);
+            int iCopied = 0;
+            for (; iCopied < iCapacity; ++iCopied)
             {
-                if (!lpcName[liLen])
+                if (!*pSource)
                     break;
-                mName[liLen] = lpcName[liLen];
+                *pDest++ = *pSource++;
             }
-            if (liLen >= 16)
-                liLen = 15;
-            mName[liLen] = 0;
+
+            const int iTerminator = iCopied < iCapacity ? iCopied : iCapacity - 1;
+            mName[iTerminator] = '\0';
         }
         else
         {

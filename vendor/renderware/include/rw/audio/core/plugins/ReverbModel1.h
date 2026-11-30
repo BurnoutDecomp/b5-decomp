@@ -86,7 +86,6 @@ public:
     static char        **GetPlugInDescRunTime();                            // @0x82B9AD98
     virtual unsigned int GetPpuTicksEvent() const;                         // @0x82B9E9D8
     ReverbModel1();                                                        // @0x82B9E938
-    virtual ~ReverbModel1();                                               // @0x82B9E9E0
     static bool CreateInstance(PlugIn* instance, void* context);                // @0x82BA67F8
 
     // ---- reverb network maths / configuration ----

@@ -30,20 +30,6 @@ namespace CgsFileSystem
         RtlDeleteCriticalSection(&mFutex.mCriticalSection);
     }
 
-    // ARTIST 0x828F9320, before the slot is published and its worker starts. Init's bool result
-    // is intentionally ignored just as in the native AddPhysicalDevice body.
-    void OperationPool::InitializeForDevice()
-    {
-        RtlEnterCriticalSection(&mFutex.mCriticalSection);
-        for (s32 liIndex = 0; liIndex < KI_MAX_OPERATIONS; ++liIndex)
-            mabUsedOperations[liIndex] = false;
-
-        EA::Thread::SemaphoreParameters lParameters(0, true, 0);
-        (void)mOperationCount.Init(&lParameters);
-
-        RtlLeaveCriticalSection(&mFutex.mCriticalSection);
-    }
-
     // The absolute-deadline argument the X360 hands Semaphore::Wait (unk_820F6FD8). A
     // blocking ReadOperation must wait until an operation is posted, so this is the
     // wait-forever (INFINITE) sentinel the Semaphore::Wait contract documents as -1.

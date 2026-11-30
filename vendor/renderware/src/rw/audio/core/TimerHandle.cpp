@@ -25,6 +25,12 @@ TimerHandle::TimerHandle()
 {
 }
 
+// ARTIST tears down embedded timer handles out of line and folds the
+// empty destructor to 0x82AD5078. The Xbox 360 audio map names the member.
+TimerHandle::~TimerHandle()
+{
+}
+
 } // namespace core
 } // namespace audio
 } // namespace rw

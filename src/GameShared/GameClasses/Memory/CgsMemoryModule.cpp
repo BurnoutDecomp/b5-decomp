@@ -261,8 +261,8 @@ namespace CgsMemory
             ProcessCreateBankRequest(static_cast<const MemoryIO::CreateBankRequest*>(lpRequest), lpOutput);
             break;
         case MemoryIO::E_EVENT_TYPE_CREATE_RESOURCE:             ProcessCreateResourceRequest(lpRequest, lpOutput);         break;
-        case MemoryIO::E_EVENT_TYPE_CREATE_RW_LINEAR_ALLOCATOR:  ProcessCreateLinearAllocatorRequest(lpRequest, lpOutput);  break;
-        case MemoryIO::E_EVENT_TYPE_CREATE_RW_GENERAL_ALLOCATOR: ProcessCreateGeneralAllocatorRequest(lpRequest, lpOutput); break;
+        case MemoryIO::E_EVENT_TYPE_CREATE_RW_LINEAR_ALLOCATOR:  ProcessCreateLinearAllocatorRequest(static_cast<const MemoryIO::CreateLinearAllocatorRequest*>(lpRequest), lpOutput);  break;
+        case MemoryIO::E_EVENT_TYPE_CREATE_RW_GENERAL_ALLOCATOR: ProcessCreateGeneralAllocatorRequest(static_cast<const MemoryIO::CreateGeneralAllocatorRequest*>(lpRequest), lpOutput); break;
         case MemoryIO::E_EVENT_TYPE_DESTROY_BANK:
             ProcessDestroyBankRequest(static_cast<const MemoryIO::DestroyBankRequest*>(lpRequest), lpOutput);
             break;
@@ -299,51 +299,69 @@ namespace CgsMemory
                                                      static_cast<s32>(sizeof(lResponse)));
     }
     // ARTIST 0x8286D130: create the backing bank and construct the requested allocator.
-    void MemoryModule::ProcessCreateLinearAllocatorRequest(const MemoryIO::MemoryRequest* lpRequest, MemoryIO::OutputBuffer* lpOutput)
+    void MemoryModule::ProcessCreateLinearAllocatorRequest(const MemoryIO::CreateLinearAllocatorRequest* lpRequest, MemoryIO::OutputBuffer* lpOutput)
     {
-        const MemoryIO::CreateLinearAllocatorRequest* lpReq = static_cast<const MemoryIO::CreateLinearAllocatorRequest*>(lpRequest);
-        const rw::ResourceDescriptor lCapacity = *lpReq->GetDescriptor();
+        rw::ResourceDescriptor lCapacity;
         rw::ResourceDescriptor lBackingDescriptor;
+        rw::Resource lBacking(static_cast<void*>(0));
+        lpRequest->GetDescriptor(&lCapacity);
         lBackingDescriptor = rw::LinearResourceAllocator::GetResourceDescriptor(lCapacity);
-        rw::Resource lBacking;
-        MemoryBank::Params lParams = {};
-        std::strncpy(lParams.macName, lpReq->GetBankName(), sizeof(lParams.macName));
+
+        MemoryBank::Params lParams;
+        std::memset(&lParams, 0, sizeof(lParams));
+        std::strncpy(lParams.macName, lpRequest->GetBankName(), sizeof(lParams.macName));
         lParams.macName[sizeof(lParams.macName) - 1] = 0;
-        lParams.mnBankId = lpReq->GetBankId();
-        lParams.mnParentBankId = lpReq->GetParentBankId();
+        lParams.mnBankId = lpRequest->GetBankId();
+        lParams.mnParentBankId = lpRequest->GetParentBankId();
         lParams.mbIsLeaf = true;
+
         MemoryIO::CreateLinearAllocatorResponse lResponse;
         lResponse.Construct(lpRequest->GetUser(), lpRequest->GetEventId());
         s32 liType = 0;
         for (; liType < MemoryBank::KI_NUM_TYPES; ++liType)
         {
             const MemoryBank* lpParent = GetBank(GetBankIndexFromId(lParams.mnParentBankId));
-            const u32 luSize = lBackingDescriptor.m_baseResourceDescriptors[liType].m_size;
-            const u32 luAlignment = lBackingDescriptor.m_baseResourceDescriptors[liType].m_alignment;
+            const rw::BaseResourceDescriptor& lrDescriptor = lBackingDescriptor.m_baseResourceDescriptors[liType];
+            const u32 luSize = lrDescriptor.m_size;
             const u32 luGranule = static_cast<u32>(lpParent->GetBlockSize(liType)) << 10;
             if (luSize != 0)
             {
-                if (luGranule < luAlignment) break;
-                const u32 luRounded = (static_cast<u32>(static_cast<s32>(luSize - 1u) /
-                    static_cast<s32>(luGranule)) + 1u) * luGranule;
-                lParams.mauBankSize[liType] = luRounded;
-                CGS_ASSERT(luRounded < 0x4000000, "Allocators larger than or equal to 64mb or not currently supported\n");
-                const s32 liWaste = static_cast<s32>(luRounded - luSize);
+                if (luGranule < lrDescriptor.m_alignment)
+                    break;
+                lParams.mauBankSize[liType] = (static_cast<s32>(luSize - 1u) / static_cast<s32>(luGranule) + 1) * luGranule;
+                CGS_ASSERT_STREAM_AT(lParams.mauBankSize[liType] < 0x4000000,
+                    "Allocators larger than or equal to 64mb or not currently supported\n", CGS_ARTIST_FILE, 536);
+                const s32 liWaste = static_cast<s32>(lParams.mauBankSize[liType] - luSize);
                 if (liWaste >= 1024 && (CgsDev::Message::gxMessageFilterFlags & 1) != 0)
                     *CgsDev::Log::gpDebugPrint << "WARNING : You are waisting " << liWaste
-                        << " bytes when getting a linear allocator of size " << luSize
+                        << " bytes when getting a linear allocator of size " << static_cast<s32>(luSize)
                         << " due to the parent bank size being " << luGranule << "\n";
                 lParams.mauBankBlocks[liType] = 1;
             }
+            else
+            {
+                lParams.mauBankSize[liType] = 0;
+                lParams.mauBankBlocks[liType] = 0;
+            }
         }
-        const MemoryIO::ResultCodes leResult = liType != MemoryBank::KI_NUM_TYPES
-            ? MemoryIO::E_RESULT_INVALID_ALIGNMENT
-            : static_cast<MemoryIO::ResultCodes>(CreateBank(&lParams));
-        lResponse.SetResult(leResult);
-        if (leResult == MemoryIO::E_RESULT_OK)
+
+        if (liType == MemoryBank::KI_NUM_TYPES)
+        {
+            lResponse.SetResult(static_cast<MemoryIO::ResultCodes>(CreateBank(&lParams)));
+        }
+        else
+        {
+            lResponse.SetResult(MemoryIO::E_RESULT_INVALID_ALIGNMENT);
+        }
+        if (lResponse.GetResult() == MemoryIO::E_RESULT_OK)
         {
             for (s32 li = 0; li < MemoryBank::KI_NUM_TYPES; ++li)
-                lBacking.m_baseResources[li] = GetBank(GetBankIndexFromId(lParams.mnBankId))->GetData(li);
+                lBacking.GetBaseResource(li) = GetBank(GetBankIndexFromId(lParams.mnBankId))->GetData(li);
+        }
+        else
+        {
+            for (s32 li = 0; li < MemoryBank::KI_NUM_TYPES; ++li)
+                lBacking.GetBaseResource(li) = 0;
         }
         lResponse.SetLinearAllocator(rw::LinearResourceAllocator::Initialize(lBacking, lCapacity));
         lpOutput->GetMemoryResponseQueue()->AddEvent(&lResponse, lpRequest->GetEventType(),
@@ -351,54 +369,69 @@ namespace CgsMemory
     }
 
     // ARTIST 0x8286D550: create the backing bank and construct the requested allocator.
-    void MemoryModule::ProcessCreateGeneralAllocatorRequest(const MemoryIO::MemoryRequest* lpRequest, MemoryIO::OutputBuffer* lpOutput)
+    void MemoryModule::ProcessCreateGeneralAllocatorRequest(const MemoryIO::CreateGeneralAllocatorRequest* lpRequest, MemoryIO::OutputBuffer* lpOutput)
     {
-        const MemoryIO::CreateGeneralAllocatorRequest* lpReq = static_cast<const MemoryIO::CreateGeneralAllocatorRequest*>(lpRequest);
-        const rw::ResourceDescriptor lCapacity = *lpReq->GetDescriptor();
-        const rw::ResourceDescriptor lBackingBase =
-            rw::core::GeneralResourceAllocator::GetResourceDescriptor(lCapacity);
+        rw::ResourceDescriptor lCapacity;
         rw::ResourceDescriptor lBackingDescriptor;
-        for (s32 li = 0; li < MemoryBank::KI_NUM_TYPES; ++li)
-            lBackingDescriptor.m_baseResourceDescriptors[li] = lBackingBase.m_baseResourceDescriptors[li];
-        rw::Resource lBacking;
-        MemoryBank::Params lParams = {};
-        std::strncpy(lParams.macName, lpReq->GetBankName(), sizeof(lParams.macName));
+        rw::Resource lBacking(static_cast<void*>(0));
+        lpRequest->GetDescriptor(&lCapacity);
+        lBackingDescriptor = rw::core::GeneralResourceAllocator::GetResourceDescriptor(lCapacity);
+
+        MemoryBank::Params lParams;
+        std::memset(&lParams, 0, sizeof(lParams));
+        std::strncpy(lParams.macName, lpRequest->GetBankName(), sizeof(lParams.macName));
         lParams.macName[sizeof(lParams.macName) - 1] = 0;
-        lParams.mnBankId = lpReq->GetBankId();
-        lParams.mnParentBankId = lpReq->GetParentBankId();
+        lParams.mnBankId = lpRequest->GetBankId();
+        lParams.mnParentBankId = lpRequest->GetParentBankId();
         lParams.mbIsLeaf = true;
+
         MemoryIO::CreateGeneralAllocatorResponse lResponse;
         lResponse.Construct(lpRequest->GetUser(), lpRequest->GetEventId());
         s32 liType = 0;
         for (; liType < MemoryBank::KI_NUM_TYPES; ++liType)
         {
             const MemoryBank* lpParent = GetBank(GetBankIndexFromId(lParams.mnParentBankId));
-            const u32 luSize = lBackingDescriptor.m_baseResourceDescriptors[liType].m_size;
-            const u32 luAlignment = lBackingDescriptor.m_baseResourceDescriptors[liType].m_alignment;
+            const rw::BaseResourceDescriptor& lrDescriptor = lBackingDescriptor.m_baseResourceDescriptors[liType];
+            const u32 luSize = lrDescriptor.m_size;
             const u32 luGranule = static_cast<u32>(lpParent->GetBlockSize(liType)) << 10;
             if (luSize != 0)
             {
-                if (luGranule < luAlignment) break;
-                const u32 luRounded = (static_cast<u32>(static_cast<s32>(luSize - 1u) /
-                    static_cast<s32>(luGranule)) + 1u) * luGranule;
-                lParams.mauBankSize[liType] = luRounded;
-                CGS_ASSERT(luRounded < 0x4000000, "Allocators larger than or equal to 64mb or not currently supported\n");
-                const s32 liWaste = static_cast<s32>(luRounded - luSize);
+                if (luGranule < lrDescriptor.m_alignment)
+                    break;
+                lParams.mauBankSize[liType] = (static_cast<s32>(luSize - 1u) / static_cast<s32>(luGranule) + 1) * luGranule;
+                CGS_ASSERT_STREAM_AT(lParams.mauBankSize[liType] < 0x4000000,
+                    "Allocators larger than or equal to 64mb or not currently supported\n", CGS_ARTIST_FILE, 656);
+                const s32 liWaste = static_cast<s32>(lParams.mauBankSize[liType] - luSize);
                 if (liWaste >= 1024 && (CgsDev::Message::gxMessageFilterFlags & 1) != 0)
                     *CgsDev::Log::gpDebugPrint << "WARNING : You are waisting " << liWaste
-                        << " bytes when getting a general allocator of size " << luSize
+                        << " bytes when getting a general allocator of size " << static_cast<s32>(luSize)
                         << " due to the parent bank size being " << luGranule << "\n";
                 lParams.mauBankBlocks[liType] = 1;
             }
+            else
+            {
+                lParams.mauBankSize[liType] = 0;
+                lParams.mauBankBlocks[liType] = 0;
+            }
         }
-        const MemoryIO::ResultCodes leResult = liType != MemoryBank::KI_NUM_TYPES
-            ? MemoryIO::E_RESULT_INVALID_ALIGNMENT
-            : static_cast<MemoryIO::ResultCodes>(CreateBank(&lParams));
-        lResponse.SetResult(leResult);
-        if (leResult == MemoryIO::E_RESULT_OK)
+
+        if (liType == MemoryBank::KI_NUM_TYPES)
+        {
+            lResponse.SetResult(static_cast<MemoryIO::ResultCodes>(CreateBank(&lParams)));
+        }
+        else
+        {
+            lResponse.SetResult(MemoryIO::E_RESULT_INVALID_ALIGNMENT);
+        }
+        if (lResponse.GetResult() == MemoryIO::E_RESULT_OK)
         {
             for (s32 li = 0; li < MemoryBank::KI_NUM_TYPES; ++li)
-                lBacking.m_baseResources[li] = GetBank(GetBankIndexFromId(lParams.mnBankId))->GetData(li);
+                lBacking.GetBaseResource(li) = GetBank(GetBankIndexFromId(lParams.mnBankId))->GetData(li);
+        }
+        else
+        {
+            for (s32 li = 0; li < MemoryBank::KI_NUM_TYPES; ++li)
+                lBacking.GetBaseResource(li) = 0;
         }
         lResponse.SetAllocator(rw::core::GeneralResourceAllocator::Initialize(lBacking, lCapacity));
         lpOutput->GetMemoryResponseQueue()->AddEvent(&lResponse, lpRequest->GetEventType(),
