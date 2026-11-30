@@ -31,6 +31,9 @@
 // containers\./CgsBitArray.h, e.g. PropZoneManager::GetRespawnType 0x822BC4D0): see CgsBitArray.h.
 #define CGS_ARTIST_CGSBITARRAY_NESTED_INCLUDE
 #define CGS_ARTIST_BRNPROPENTITYINSTANCE_H_FILE "..\\..\\..\\GameSource\\World\\EntityModules\\PropEntityModule\\BrnPropEntityInstance.h"
+#define CGS_RESOURCE_PTR_MATCH_ABSOLUTE_ASSERTS // ARTIST 0x822CA148 and 0x822CA0A8.
+#include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
+#undef CGS_RESOURCE_PTR_MATCH_ABSOLUTE_ASSERTS
 #include "GameSource/World/EntityModules/PropEntityModule/BrnPropZoneManager.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\World/EntityModules/PropEntityModule/BrnPropZoneManager.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
@@ -1300,35 +1303,28 @@ namespace BrnWorld
     // Remove every prop and part of the zone from scene/sim/contact-generation, free any
     // animated-rotation slots they held, deallocate the zone's prop/part pool slots, mark
     // the zone unloaded, and unlink the zone's traffic-light restore list node.
-    void PropZoneManager::UnloadZone(u16 lu16ZoneId, const PropPhysicsDataHeader* lpTypes,
+    void PropZoneManager::UnloadZone(u16 lu16ZoneId, const PropPhysicsResourcePtr lTypes,
                                      PropCellManager::RecentlyBrokenPropsArray* lpRecentlyBrokenProps,
-                                     PropEntityIO::OutputBuffer_PreScene* lpOutput,
+                                     PropEntityIO::OutputBuffer_PreScene* lpOutput, bool lbInReplay,
                                      BrnReplays::PropEntitySerialiser* lpSerialiser)
     {
-        CGS_ASSERT(IsZoneLoaded(lu16ZoneId), "IsZoneLoaded(luZoneId)");
+        CGS_ASSERT_AT(IsZoneLoaded(lu16ZoneId), "IsZoneLoaded(luZoneId)",
+                      CGS_ARTIST_UNITY_BRNPROPZONEMANAGER_CPP_FILE, 521);
 
         const s32 liStartIndex   = mauStartIndexOfZone[lu16ZoneId];
         const s32 liNumProps     = mauNumberOfPropsInZone[lu16ZoneId];
         const s32 liEndIndex     = liStartIndex + liNumProps;
 
-        // Tear down the zone's cells first (this also publishes recently-broken props).
-        // The X360 resolves the PropPhysicsResourcePtr to its header before the call
-        // (`bl sub_822CA148` == ResourcePtr::Get) -- this recon already takes the resolved
-        // PropPhysicsDataHeader*, so that hop is not modelled.
-        mCellManager.RemoveCells(static_cast<s16>(lu16ZoneId), lpTypes, lpRecentlyBrokenProps,
-                                 lpOutput, lpSerialiser, static_cast<u16>(liStartIndex));
+        mCellManager.RemoveCells(static_cast<s16>(lu16ZoneId), static_cast<u16>(liStartIndex),
+                                 lTypes.GetMemoryResource(), lpRecentlyBrokenProps, lpOutput,
+                                 lbInReplay, lpSerialiser);
 
         mu16NumberOfLoadedProps = static_cast<u16>(mu16NumberOfLoadedProps - mauNumberOfPropsInZone[lu16ZoneId]);
 
-        const u32 luNumberOfPropTypes = lpTypes->GetNumberOfPropTypes();
         for (s32 liPropIndex = liStartIndex; liPropIndex < liEndIndex; ++liPropIndex)
         {
             PropEntityInstance* lpProp = &maProps[liPropIndex];
-            const u32 luTypeId = lpProp->muTypeId;
-
-            CGS_ASSERT(luTypeId < KU_MAX_PROP_TYPES, "liTypeId < KU_MAX_PROP_TYPES");
-            CGS_ASSERT(luTypeId < luNumberOfPropTypes, "liTypeId < muNumberOfPropTypes");
-            const PropTypeData* lpType = lpTypes->GetType(luTypeId);
+            const PropTypeData* lpType = lTypes->GetType(lpProp->muTypeId);
 
             // The volume-instance handle of this prop (entity index = its pool index).
             PropVolumeInstanceID lVolumeInstanceID;
@@ -1337,7 +1333,8 @@ namespace BrnWorld
             // Pull it out of contact generation if it was added to it.
             if ((lpProp->mu8Flags & KU_ADDED_TO_CONTACT_GEN_BIT) != 0)
             {
-                CGS_ASSERT(lpProp->mu8State < E_STATE_COUNT, "mu8State < E_STATE_COUNT");
+                CGS_ASSERT_AT(lpProp->mu8State < E_STATE_COUNT, "mu8State < E_STATE_COUNT",
+                              CGS_ARTIST_BRNPROPENTITYINSTANCE_H_FILE, 653);
                 InSceneUpdateInterface* lpScene =
                     reinterpret_cast<InSceneUpdateInterface*>(lpOutput->GetSceneInputInterface());
                 // X360 branch on (mu8State >= E_SMASHED): a smashed prop has live parts.
@@ -1354,7 +1351,8 @@ namespace BrnWorld
             // Pull it out of the scene (and sim) if it was added to the scene.
             if ((lpProp->mu8Flags & KU_ADDED_TO_SCENE_BIT) != 0)
             {
-                CGS_ASSERT(lpProp->mu8State < E_STATE_COUNT, "mu8State < E_STATE_COUNT");
+                CGS_ASSERT_AT(lpProp->mu8State < E_STATE_COUNT, "mu8State < E_STATE_COUNT",
+                              CGS_ARTIST_BRNPROPENTITYINSTANCE_H_FILE, 653);
                 InSceneUpdateInterface* lpScene =
                     reinterpret_cast<InSceneUpdateInterface*>(lpOutput->GetSceneInputInterface());
                 if (lpProp->mu8State >= E_SMASHED)
@@ -1365,7 +1363,8 @@ namespace BrnWorld
                 else
                 {
                     RemovePropFromScene(lpProp, lpType, lVolumeInstanceID, lpScene, lpSerialiser);
-                    CGS_ASSERT(lpProp->mu8State < E_STATE_COUNT, "mu8State < E_STATE_COUNT");
+                    CGS_ASSERT_AT(lpProp->mu8State < E_STATE_COUNT, "mu8State < E_STATE_COUNT",
+                              CGS_ARTIST_BRNPROPENTITYINSTANCE_H_FILE, 653);
                     if (lpProp->mu8State == E_PHYSICAL)
                     {
                         RemovePropFromSim(lpProp, lpType, lVolumeInstanceID, lpOutput);
@@ -1377,8 +1376,9 @@ namespace BrnWorld
             const s8 li8RotationParamsIndex = lpProp->mi8RotationParamsIndex;
             if (li8RotationParamsIndex != -1)
             {
-                CGS_ASSERT(mUsedRotationParams.IsBitSet(li8RotationParamsIndex),
-                           "mUsedRotationParams.IsBitSet( lpProp->GetRotationParamsIndex() )");
+                CGS_ASSERT_AT(mUsedRotationParams.IsBitSet(li8RotationParamsIndex),
+                              "mUsedRotationParams.IsBitSet( lpProp->GetRotationParamsIndex() )",
+                              CGS_ARTIST_UNITY_BRNPROPZONEMANAGER_CPP_FILE, 581);
                 mUsedRotationParams.UnSetBit(li8RotationParamsIndex);
             }
         }
@@ -1392,12 +1392,6 @@ namespace BrnWorld
         mauNumberOfPropsInZone[lu16ZoneId] = 0;
         mauNumberOfPartsInZone[lu16ZoneId] = 0;
 
-        // NOTE: the X360 tail also unlinks the passed PropPhysicsResourcePtr from its
-        // resource's intrusive user list (`*(types+12)/(types+16)` prev/next splice). That
-        // is the CgsResource::ResourcePtr smart-pointer's own lifecycle bookkeeping, not
-        // zone-manager logic; this recon takes the already-resolved PropPhysicsDataHeader*
-        // and does not model the ResourcePtr wrapper, so that splice is intentionally not
-        // reproduced here (FLAGGED -- belongs to the ResourcePtr type, recovered by its TU).
     }
 
     // ========================================================================

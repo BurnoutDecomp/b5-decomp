@@ -743,20 +743,24 @@ namespace CgsResource
     void ResourceModule::ProcessBundleLoaderStreamRequests(const BundleLoaderIO::OutputBuffer* lpLoaderOut)
     {
         const BundleLoaderIO::OutputBuffer::StreamRequestQueue* lpQueue = lpLoaderOut->GetStreamRequestQueue();
-        const CgsModule::Event* lpEvent = 0;
-        s32 liSize = 0;
+        const CgsModule::Event* lpEvent;
+        s32 liSize;
         s32 liTag = lpQueue->GetFirstEvent(&lpEvent, &liSize);
         while (lpEvent)
         {
-            if (liTag == 16)
+            switch (liTag)
+            {
+            case ResourceIO::EVENT_OPENREADSTREAM:
                 AddOpenReadStreamRequest(reinterpret_cast<const Events::OpenReadStreamRequest*>(lpEvent));
-            else if (liTag == 18)
+                break;
+            case ResourceIO::EVENT_CLOSEREADSTREAM:
                 AddCloseReadStreamRequest(reinterpret_cast<const Events::CloseReadStreamRequest*>(lpEvent));
-            else
+                break;
+            default:
                 CGS_FAIL_AT("Unexpected request from bundle loader\n", CGS_ARTIST_FILE, 858);
-            const CgsModule::Event* lpNext = 0;
-            liTag = lpQueue->GetNextEvent(lpEvent, &lpNext, &liSize);
-            lpEvent = lpNext;
+                break;
+            }
+            liTag = lpQueue->GetNextEvent(lpEvent, &lpEvent, &liSize);
         }
     }
 
@@ -1068,30 +1072,30 @@ namespace CgsResource
         mPoolModule.DebugReport(lpfCallback, lpUserData);
     }
 
-    // @ 0x829019F0 - forward the pool module's emitted resource-memory requests into the MemoryModule
-    // input queue. Each pool output event tagged 10 (CreatePool) / 13 (DeletePool) becomes a memory
-    // request (queue tag 1). [X360 hardcodes the per-type size 92/16; we use the recorded event size so
-    // the x64-width CreateResourceRequest copies whole.]
+    // ARTIST 0x829019F0 forwards the pool's typed create-resource and destroy-bank requests.
     void ResourceModule::ProcessPoolResourceRequests(CgsMemory::MemoryIO::InputBuffer* lpMemInput,
                                                      PoolIO::OutputBuffer* lpPoolOutput)
     {
-        const PoolIO::OutputBuffer::PoolResourceRequestQueue* lpQ =
+        const PoolIO::OutputBuffer::PoolResourceRequestQueue* lpQueue =
             static_cast<const PoolIO::OutputBuffer&>(*lpPoolOutput).GetPoolResourceRequestQueue();
-        CgsMemory::MemoryIO::InputBuffer::MemoryRequestQueue* lpMemQ = lpMemInput->GetMemoryRequestQueue();
-
-        const CgsModule::Event* lpEvent = 0;
-        s32 liSize = 0;
-        s32 liId = lpQ->GetFirstEvent(&lpEvent, &liSize);
-        while (liId != -1 && lpEvent != 0)
+        const CgsModule::Event* lpEvent;
+        s32 liSize;
+        s32 liTag = lpQueue->GetFirstEvent(&lpEvent, &liSize);
+        while (lpEvent)
         {
-            if (liId == 10 || liId == 13)   // CreatePool / DeletePool memory requests
-                lpMemQ->AddEvent(lpEvent, 1, liSize);
-            else
+            switch (liTag)
+            {
+            case 10:
+                lpMemInput->GetMemoryRequestQueue()->AddEvent(lpEvent, 1, sizeof(CgsMemory::MemoryIO::CreateResourceRequest));
+                break;
+            case 13:
+                lpMemInput->GetMemoryRequestQueue()->AddEvent(lpEvent, 1, sizeof(CgsMemory::MemoryIO::DestroyBankRequest));
+                break;
+            default:
                 CGS_FAIL_AT("Unexpected request from bundle loader\n", CGS_ARTIST_FILE, 913);
-
-            const CgsModule::Event* lpNext = 0;
-            liId = lpQ->GetNextEvent(lpEvent, &lpNext, &liSize);
-            lpEvent = lpNext;
+                break;
+            }
+            liTag = lpQueue->GetNextEvent(lpEvent, &lpEvent, &liSize);
         }
     }
 

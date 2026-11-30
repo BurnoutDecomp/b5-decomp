@@ -55,8 +55,7 @@ namespace rw
             // symbol alias for the single `stw 0` that is Thread's default ctor).
             // -----------------------------------------------------------------------------
             Device::Device(DeviceDriver* lpDriver, unsigned int luFlags)
-                : mpNext(0)              // *a1 = 0
-                , mbThreadRunning(0)           // *(a1+4) = 0
+                : mbThreadRunning(0)           // *(a1+4) = 0
                 , mbStopRequested(0)           // *(a1+5) = 0
                 , mbExternalThread(static_cast<u8>(luFlags & 1))  // *(a1+6) = a3 & 1
                 , mWork(0, true)               // EA::Thread::Condition::Condition(a1+72, 0, 1)
@@ -90,29 +89,6 @@ namespace rw
                 }
 
                 mpDriver = 0;                     // *(a1+320) = 0
-
-                // The conditions, the worker thread and the mutexes are torn down by their
-                // member destructors.
-
-                // Walk the residual op list, clearing each node's link until a null link is
-                // found (the X360 stops on the first node whose mpNext is already null).
-                AsyncOp* lpOp = mOpList.mpHead;
-                if (lpOp)
-                {
-                    for (;;)
-                    {
-                        AsyncOp* lpNext = lpOp->mpNext;
-                        if (!lpNext)
-                            break;
-                        lpOp->mpNext = 0;
-                        lpOp = lpNext;
-                    }
-                }
-
-                mOpList.mpTail   = 0;   // *(a1+12) = 0
-                mOpList.mpHead   = 0;   // *(a1+8)  = 0
-                mOpList.muCount  = 0;         // *(a1+16) = 0
-                mpNext           = 0;   // *a1      = 0
             }
 
             // -----------------------------------------------------------------------------
@@ -392,7 +368,7 @@ namespace rw
 
                 if (lacScheme[0] != '\0')
                 {
-                    for (Device* lpDev = gpFileSysManager->mDeviceList.mpHead; lpDev; lpDev = lpDev->mpNext)
+                    for (Device* lpDev = gpFileSysManager->mDeviceList.mpHead; lpDev; lpDev = static_cast<Device*>(lpDev->mpNext))
                     {
                         // ARTIST 0x82BBEC58 stops the walk when the driver is absent.
                         if (!lpDev->mpDriver)

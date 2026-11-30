@@ -6,7 +6,9 @@
 #include "GameShared/GameClasses/System/GameTalk/CgsGameTalk.h"            // CgsGameTalk::GameTalk::SendMessage
 #include "SDKs/EA/GameTalk/GameTalk.h"                                     // EA::GameTalk::GameTalkMessage
 
-#include <cstring>   // strncpy, strlen
+#include "GameShared/GameClasses/Core/CgsStringUtils.h"
+
+#include <cstring>   // strlen
 #define CGS_ARTIST_CGSLIVEUPDATEMODULE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\resource\\CgsLiveUpdateModule.cpp"
 // ============================================================================
 // CgsResource::LiveUpdateModule -- reconstructed from BURNOUT_X360_ARTIST.XEX.
@@ -115,10 +117,7 @@ namespace CgsResource
         if (std::strlen(lpcFileName) >= 256)
             return;
 
-        // The requested path must fit the 256-byte buffer (the CgsStringUtils.h bounded-copy assert).
-        CGS_ASSERT(std::strlen(lpcFileName) < 256, "String too long");
-
-        std::strncpy(spInstance->macFileName, lpcFileName, 256);
+        CgsCore::StrnCpy(spInstance->macFileName, lpcFileName, sizeof(spInstance->macFileName));
         spInstance->miUpdateState = 1;
     }
 

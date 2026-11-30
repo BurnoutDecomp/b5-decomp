@@ -458,13 +458,13 @@ namespace CgsResource
 
 
 
-
-
-
-
-
-
-
+    // ARTIST 0x82307094..0x823070D4 copies the source handle into a by-value argument.
+    template <class Type>
+    inline
+    ResourcePtr<Type>::ResourcePtr(const ResourcePtr<Type>& lrOther)
+    {
+        CreateFromHandle(&lrOther.mHandle);
+    }
 
     template <class Type>
     inline

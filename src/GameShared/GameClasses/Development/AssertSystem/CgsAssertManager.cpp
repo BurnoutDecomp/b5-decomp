@@ -53,8 +53,11 @@ namespace Assert
     {
         if (!gAssertManager.mbGotAssert)
             gAssertManager.mCurrentAssert.mStack.Prepare();
-        gAssertManager.HandleAssert(lpcExpression ? lpcExpression : "",
-            lpcFile ? lpcFile : "", liLine);
+        if (!lpcExpression)
+            lpcExpression = "";
+        if (!lpcFile)
+            lpcFile = "";
+        gAssertManager.HandleAssert(lpcExpression, lpcFile, liLine);
     }
 
     // ARTIST82817548 / 82817558 (DWARF cpp:174 / :191). Defined here, in CgsDevelopmentUnity, the

@@ -779,18 +779,30 @@ namespace CgsResource
     // rw::Resource view of its per-pool memory) then deserialise it (Type::DeSerialise).
     void Pool::FixUpEntry(Entry* lpEntry)
     {
-        rw::Resource lrwResource = rw::Resource();
+        if (_miPoolFixupResourcePerfMon > -1)
+            CgsDev::PerfMonCpu::StartMonitor(_miPoolFixupResourcePerfMon);
+
+        rw::Resource lrwResource;
         lpEntry->mPtr.mResourceMemory.ConvertToRWResource(lrwResource);
-        lpEntry->mpResourceType->FixUp(lpEntry->mPtr.mResourceMemory.m_baseResources[0], lrwResource);
-        lpEntry->mpResourceType->DeSerialise(lpEntry->mPtr.mResourceMemory.m_baseResources[0]);
+        lpEntry->mpResourceType->FixUp(lrwResource.GetMemoryResource(), lrwResource);
+        lpEntry->mpResourceType->DeSerialise(lrwResource.GetMemoryResource());
+
+        if (_miPoolFixupResourcePerfMon > -1)
+            CgsDev::PerfMonCpu::StopMonitor(_miPoolFixupResourcePerfMon);
     }
 
     // 0x828EB920 - the post-fixup pass (Type::PostFixUp), run after imports are resolved.
     void Pool::PostFixUpEntry(Entry* lpEntry)
     {
-        rw::Resource lrwResource = rw::Resource();
+        if (_miPoolFixupResourcePerfMon > -1)
+            CgsDev::PerfMonCpu::StartMonitor(_miPoolFixupResourcePerfMon);
+
+        rw::Resource lrwResource;
         lpEntry->mPtr.mResourceMemory.ConvertToRWResource(lrwResource);
-        lpEntry->mpResourceType->PostFixUp(lpEntry->mPtr.mResourceMemory.m_baseResources[0], lrwResource);
+        lpEntry->mpResourceType->PostFixUp(lrwResource.GetMemoryResource(), lrwResource);
+
+        if (_miPoolFixupResourcePerfMon > -1)
+            CgsDev::PerfMonCpu::StopMonitor(_miPoolFixupResourcePerfMon);
     }
 
     // 0x828F6068 - resolve one cross-resource import: find the imported resource by id (across

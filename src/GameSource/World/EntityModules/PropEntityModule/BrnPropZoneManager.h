@@ -88,6 +88,7 @@ namespace BrnPhysics { namespace Props {
 // included by the .cpp, which actually calls GetStaticLayout(). Same forward declaration
 // BrnPropCellManager.h uses, so the two agree.
 namespace BrnReplays { class PropEntitySerialiser; }
+namespace CgsResource { template <class Type> struct ResourcePtr; }
 
 namespace BrnWorld
 {
@@ -154,6 +155,7 @@ namespace BrnWorld
     public:
         typedef BrnPhysics::Props::PropZoneData          PropZoneData;
         typedef BrnPhysics::Props::PropPhysicsDataHeader PropPhysicsDataHeader;
+        typedef CgsResource::ResourcePtr<PropPhysicsDataHeader> PropPhysicsResourcePtr;
         typedef BrnPhysics::Props::PropTypeData          PropTypeData;
         typedef CgsSceneManager::SceneManagerIO::InSceneUpdateInterface InSceneUpdateInterface;
 
@@ -233,12 +235,10 @@ namespace BrnWorld
 
         // 0x82303790 -- remove every prop/part of the zone from scene/sim/contact-gen,
         // free its rotation-params slots, and deallocate its prop/part pool slots.
-        // The X360 body takes SIX GPR args (r4..r9); the replay serialiser is the one this
-        // recon adds, because UnloadZone forwards it to PropCellManager::RemoveCells and to
-        // the three scene forwarders below (all of which take it in the shipped build).
-        void UnloadZone(u16 lu16ZoneId, const PropPhysicsDataHeader* lpTypes,
+        // ARTIST 0x82307108 passes a ResourcePtr copy and 0x82303D68 releases it.
+        void UnloadZone(u16 lu16ZoneId, PropPhysicsResourcePtr lTypes,
                         PropCellManager::RecentlyBrokenPropsArray* lpRecentlyBrokenProps,
-                        PropEntityIO::OutputBuffer_PreScene* lpOutput,
+                        PropEntityIO::OutputBuffer_PreScene* lpOutput, bool lbInReplay,
                         BrnReplays::PropEntitySerialiser* lpSerialiser);
 
         // 0x822F0920 -- per-frame physics-result apply for one prop or part instance.

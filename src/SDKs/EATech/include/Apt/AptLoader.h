@@ -26,6 +26,8 @@
 
 #include "SDKs/EATech/include/Apt/AptSharedPtr.h"   // AptSharedPtr<AptFile> / AptFilePtr
 #include "SDKs/EATech/include/Apt/AptFile.h"
+#include "SDKs/EATech/include/Apt/AptSingleListPolicy.h"
+#include "SDKs/EATech/include/Apt/CommonSense/SingleList/SingleList.h"
 
 namespace EA { namespace Thread { class Mutex; } }
 
@@ -33,13 +35,8 @@ namespace EA { namespace Thread { class Mutex; } }
 // system). Defined in AptLoader.cpp.
 extern EA::Thread::Mutex MutexAptLoader;
 
-// A weak node in the loader's loaded-file list: {file, next}. Pool-allocated
-// (console: 8 bytes = 2 x 32-bit).
-struct AptLoaderNode
-{
-    AptFile*       mpFile;
-    AptLoaderNode* mpNext;
-};
+// The weak file list occupies the first pointer word of AptLoader on ARTIST.
+typedef CommonSense::SingleList::SingleList<AptFile*, AptSingleListPolicy> RawFileList;
 
 // ---------------------------------------------------------------------------
 // ~AptFile unregisters itself through the *current* target's loader. GetTarget()
@@ -57,11 +54,7 @@ struct AptLoader;
 
 struct AptLoader
 {
-    // +0: head of the weak loaded-file list. (Other members -- the async request
-    // queue / file vector used by Update/notify/CompleteLoad -- are added as the
-    // completion path is reconstructed; the request-layer functions touch only
-    // this one.)
-    AptLoaderNode* mpHead;
+    RawFileList mFiles;
 
     // @0x80CFF4 -- return the shared file handle for fileName, registering a new
     // (requested) AptFile if one is not already in the list.

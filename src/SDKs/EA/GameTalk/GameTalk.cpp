@@ -246,7 +246,8 @@ namespace GameTalk
     {
         for (s32 liIndex = 0; liIndex < miNumKeys; ++liIndex)
         {
-            if (EA::GameTalk::StrIEqual(mppEntries[liIndex]->mpcKey, lpcKey))
+            KeyContent* const* lppEntries = mppEntries;
+            if (EA::GameTalk::StrIEqual(lppEntries[liIndex]->mpcKey, lpcKey))
                 return static_cast<const char*>(mppEntries[liIndex]->mpContent);
         }
         return 0;

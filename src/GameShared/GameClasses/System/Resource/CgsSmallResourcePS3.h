@@ -81,7 +81,16 @@ namespace CgsResource
         // Takes the X360 SERIALISED 5-slot resource form (PC rwcore narrowed rw::Resource to
         // <4>; the X360 build reads slot 4 -- same documented delta as ResourceDescriptor=<5>).
         void CreateFromRWResource(const rw::BaseResources<5>& lrResource);    // :233
-        void ConvertToRWResource(rw::Resource& lrResource);                 // :246
+        // CgsSmallResourcePS3.h:246. ARTIST writes every RenderWare lane.
+        void ConvertToRWResource(rw::Resource& lrResource)
+        {
+            void* lpPhysicalResource = m_baseResources[1];
+            lrResource.m_baseResources[3] = 0;
+            lrResource.m_baseResources[4] = 0;
+            lrResource.m_baseResources[1] = 0;
+            lrResource.m_baseResources[0] = m_baseResources[0];
+            lrResource.m_baseResources[2] = lpPhysicalResource;
+        }
         // Header-inline (DWARF CgsSmallResourcePS3.h:258/264; ARTIST has no out-of-line
         // copy). The const one returns the lane by value: every ARTIST const ResourcePtr
         // accessor (e.g. operator-> const @0x8246E2F8, line 563) tests that value with a

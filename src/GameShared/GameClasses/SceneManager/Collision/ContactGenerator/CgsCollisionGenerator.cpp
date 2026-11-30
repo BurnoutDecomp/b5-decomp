@@ -102,8 +102,8 @@ bool BaseCollisionGenerator::Prepare(void* lpResultBuffer, s32 liResultBufferSiz
 {
     mu16NumUsedResultLists = 0;
     mu16NumUsedBatches     = 0;
-    for (s32 liBatch = 0; liBatch < KU16_MAX_NUM_BATCHES; ++liBatch)
-        mabUsedBatches[liBatch] = false;
+    // ARTIST 0x828106A4 clears all 64 batch flags as one span.
+    std::memset(mabUsedBatches, 0, sizeof(mabUsedBatches));
 
     mCollisionResultsAllocator.Construct();
     mCollisionResultsAllocator.Create(lpResultBuffer, static_cast<size_t>(liResultBufferSize));

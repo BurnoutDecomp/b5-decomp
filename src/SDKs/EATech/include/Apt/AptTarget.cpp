@@ -139,8 +139,7 @@ AptTarget::AptTarget(const u32* pParams)
     void* pLoaderMem = gpAptPseudoDataPool->Allocate(sizeof(AptLoader));          // Allocate(pool, 4)
     if (pLoaderMem)
     {
-        mpLoader = static_cast<AptLoader*>(pLoaderMem);
-        mpLoader->mpHead = 0;   // *v5 = 0
+        mpLoader = ::new (pLoaderMem) AptLoader;
     }
     else
     {

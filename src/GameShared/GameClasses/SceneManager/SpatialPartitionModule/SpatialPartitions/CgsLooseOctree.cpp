@@ -1298,7 +1298,7 @@ namespace CgsSceneManager
             if (mabFrustumJobActive[luI])
             {
                 maFrustumTestJobs[luI].WaitOn();
-                const FrustumJobQueryInfo& lQueryInfo = maFrustumTestJobData[luI].mQueryInfo;
+                FrustumJobQueryInfo& lQueryInfo = maFrustumTestJobData[luI].mQueryInfo;
 
                 for (u32 luJ = 0; luJ < lQueryInfo.muNumQueries; ++luJ)
                 {
@@ -1316,7 +1316,7 @@ namespace CgsSceneManager
                 }
 
                 mabFrustumJobActive[luI]                          = false;
-                maFrustumTestJobData[luI].mQueryInfo.muNumQueries = 0;
+                lQueryInfo.muNumQueries = 0;
             }
         }
     }

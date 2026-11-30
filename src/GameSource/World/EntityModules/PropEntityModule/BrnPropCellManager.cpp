@@ -229,11 +229,10 @@ namespace BrnWorld
     // @ 0x822FC7A8 (82 insns). Drop every registry entry belonging to li16ZoneId,
     // deactivating it first if it is live. Removal is a swap-with-last, so the loop index
     // steps BACK one slot after an erase to re-test the entry moved into the hole.
-    void PropCellManager::RemoveCells(s16 li16ZoneId, const PropPhysicsDataHeader* lpTypes,
+    void PropCellManager::RemoveCells(s16 li16ZoneId, u16 lu16ZoneStartIndex, const PropPhysicsDataHeader* lpTypes,
                                       RecentlyBrokenPropsArray* lpRecentlyBroken,
-                                      PropEntityIO::OutputBuffer_PreScene* lpOutput,
-                                      BrnReplays::PropEntitySerialiser* lpSerialiser,
-                                      u16 lu16ZoneStartIndex)
+                                      PropEntityIO::OutputBuffer_PreScene* lpOutput, bool /*lbInReplay*/,
+                                      BrnReplays::PropEntitySerialiser* lpSerialiser)
     {
         for (s32 liCellIndex = 0; liCellIndex < miNumLoadedCells; ++liCellIndex)
         {
@@ -254,10 +253,9 @@ namespace BrnWorld
 
             --miNumLoadedCells;
             maCells[liCellIndex] = maCells[miNumLoadedCells];
-            CGS_ASSERT_AT(miNumLoadedCells >= 0, "miNumLoadedCells >= 0", CGS_ARTIST_UNITY_BRNPROPCELLMANAGER_CPP_FILE, 132);
-
             // Re-test the entry that was swapped into this hole.
             --liCellIndex;
+            CGS_ASSERT_AT(miNumLoadedCells >= 0, "miNumLoadedCells >= 0", CGS_ARTIST_UNITY_BRNPROPCELLMANAGER_CPP_FILE, 132);
         }
     }
 

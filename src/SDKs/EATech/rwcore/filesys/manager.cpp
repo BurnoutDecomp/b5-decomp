@@ -220,18 +220,15 @@ namespace rw
             // -----------------------------------------------------------------------------
             Manager::~Manager()
             {
-                gpFileSysAllocator->Free(mpSearchPathTable, 0);  // (*(*alloc+12))(alloc, a1[15], 0)
+                Free(mpSearchPathTable);
                 mpSearchPathTable = 0;                     // a1[15] = 0
-                gpFileSysAllocator->Free(mpScratchBuffer, 0);    // (*(*alloc+12))(alloc, a1[11], 0)
+                Free(mpScratchBuffer);
                 mpScratchBuffer = 0;                       // a1[11] = 0
 
-                while (mDeviceList.mpHead)
-                    UnregisterDevice(mDeviceList.mpHead);
+                while (Device* lpDevice = mDeviceList.GetHead())
+                    UnregisterDevice(lpDevice);
 
-                mpDefaultDevice     = 0;   // a1[10] = 0
-                mDeviceList.mpTail  = 0;   // a1[1]  = 0
-                mDeviceList.mpHead  = 0;   // *a1    = 0
-                mDeviceList.muCount = 0;         // a1[2]  = 0
+                mpDefaultDevice = 0;
             }
 
             // -----------------------------------------------------------------------------

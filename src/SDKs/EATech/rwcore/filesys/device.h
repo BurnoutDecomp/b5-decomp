@@ -246,7 +246,7 @@ namespace rw
             // mutex +0x18, work condition +0x48, worker thread +0xA8, completion mutex
             // +0xB0, completion condition +0xE0, driver +0x140, read budget +0x148). Those
             // Native EAThread objects preserve these offsets.
-            class Device
+            class Device : public detail::ListNodeS
             {
             public:
                 // @0x82BBE170 -- wire up the empty op list, build the two mutexes and two
@@ -307,7 +307,6 @@ namespace rw
                 // ARTIST 0x82BBED28. The X360 SDK MAP declares this worker helper private.
                 AsyncOp* CheckForOptimalReadOp(AsyncOp* lpOp);
 
-                Device*               mpNext;             // +0x000 (Manager device-list link)
                 // Start polls the worker at ARTIST 0x82BBF688. The worker
                 // also reads the stop request at 0x82BBF4F4 after waking.
                 volatile u8           mbThreadRunning;    // +0x004

@@ -1790,59 +1790,30 @@ void ICETake::SetSubTake(const ICETakeData* lpSubTakeData, bool lbForce)
 }
 
 // ---------------------------------------------------------------------------
-// ICETake::GetValue(s32 liChannel, u16 lu16Key) const
+// ICETake::GetValue(s32 liElementNumber, u16 lu16Index) const
 //
-// Read the decoded value of element liChannel (an element index, 0..47) at sample
-// lu16Key. (The parameter is named liChannel to match the frozen declaration, but
-// it indexes the element-description table, not a channel.) When the element's
-// channel has no keys, the element's default value is returned; otherwise the
-// value is decoded from the bound element-data buffer.
+// Read one sample from the packed element buffer. The element description selects
+// its channel and the signed channel count that bounds this key or interval index.
+// A channel with no intervals returns the element description's default value.
 // ---------------------------------------------------------------------------
-ICEValue ICETake::GetValue(s32 liChannel, u16 lu16Key) const
+ICEValue ICETake::GetValue(s32 liElementNumber, u16 lu16Index) const
 {
-    CGS_ASSERT(liChannel < eICE_NUM_ELEMENTS, "liElementNumber < eICE_NUM_ELEMENTS");
+    CGS_ASSERT_AT(liElementNumber < eICE_NUM_ELEMENTS,
+        "liElementNumber < eICE_NUM_ELEMENTS", "..\\..\\..\\SDKs\\Packages\\ICE\\ICEData.cpp", 836);
 
-    const ICEElementDescription& lrDesc = ICEElementDescriptions[liChannel];
-    const ICEChannel& lrChannel = mChannels[lrDesc.miChannelNumber];
-
-    // is_key for the first 28 elements -> bound by GetNumKeys; the rest are
-    // interval elements -> bound by GetNumIntervals.
-    s16 li16Limit = lrChannel.GetNumIntervals();
-    if (li16Limit <= 0)
+    const ICEElementDescription& lrElement = ICEElementDescriptions[liElementNumber];
+    const ICEChannel& lrChannel = mChannels[lrElement.miChannelNumber];
+    const bool lbHasData = lrChannel.GetNumIntervals() > 0;
+    if (lbHasData)
     {
-        // No data in this channel: return the element's default value.
-        return lrDesc.mDefault;
+        const bool lbIsKey = liElementNumber < 28;
+        const s16 li16Limit = lbIsKey ? lrChannel.GetNumKeys() : lrChannel.GetNumIntervals();
+        CGS_ASSERT_AT(lu16Index < li16Limit,
+            "lu16Index < ( is_key ? lChannel.GetNumKeys() : lChannel.GetNumIntervals())",
+            "..\\..\\..\\SDKs\\Packages\\ICE\\ICEData.cpp", 844);
+        return lrElement.GetValue(mpElementData[liElementNumber], lu16Index);
     }
-
-    if (liChannel < 28)
-        li16Limit = lrChannel.GetNumKeys();
-
-    // [DIAG -- BRING-UP SCAFFOLDING, NOT CONSOLE CODE, capped at 20 lines.] The whole-run
-    // assert set is dominated by this one bound (12 of 15 as of 2026-08-02, all through
-    // BehaviourIceAnim::Prepare -> KeyAnimController::Prepare -> SetParameter -> GetSlope).
-    // Print WHICH element, WHICH channel and WHICH index over WHICH limit, so the next wave
-    // can decide between a data-port fault and a transcription fault in the bracket-key
-    // arithmetic without another instrumented build. Remove with the ICE-camera campaign.
-    if (lu16Key >= (u16)li16Limit)
-    {
-        static s32 s_iKeyBoundReports = 0;
-        if (s_iKeyBoundReports < 20 && CgsDev::Log::gpDebugPrint != 0)
-        {
-            ++s_iKeyBoundReports;
-            *CgsDev::Log::gpDebugPrint
-                << "[ice-bounds] element " << liChannel
-                << " channel " << lrDesc.miChannelNumber
-                << " key " << (s32)lu16Key
-                << " limit " << (s32)li16Limit
-                << " (numKeys " << (s32)lrChannel.GetNumKeys()
-                << ", numIntervals " << (s32)lrChannel.GetNumIntervals() << ")\n";
-        }
-    }
-
-    CGS_ASSERT(lu16Key < (u16)li16Limit,
-               "lu16Index < ( is_key ? lChannel.GetNumKeys() : lChannel.GetNumIntervals())");
-
-    return lrDesc.GetValue(mpElementData[liChannel], lu16Key);
+    return lrElement.mDefault;
 }
 
 // ---------------------------------------------------------------------------

@@ -18,13 +18,6 @@
 
 namespace CgsResource
 {
-    // small -> rw (build the rw::Resource view FixUp/PostFixUp/DeSerialise operate on).
-    void SmallResource::ConvertToRWResource(rw::Resource& lrResource)
-    {
-        lrResource.m_baseResources[0] = m_baseResources[0];   // main
-        lrResource.m_baseResources[2] = m_baseResources[1];   // graphics
-    }
-
     // Inlined ARTIST 828ED8C4..828ED8E8.
     // The third small-resource lane is unused on X360; RW slots 0 and 2
     // carry the two populated descriptors, matching ConvertToRWResource.

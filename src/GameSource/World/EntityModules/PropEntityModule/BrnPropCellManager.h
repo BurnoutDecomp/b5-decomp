@@ -153,14 +153,11 @@ namespace BrnWorld
 
         void AddCells(const PropZoneData* lpZoneData, s32 liStartIndex);
 
-        // X360 @0x822FC7A8. The shipped build carries the replay serialiser + the zone's
-        // prop start index alongside the DWARF's 4 logical params, because DeactivateCell
-        // needs them to compute each prop's index-within-zone.
-        void RemoveCells(s16 li16ZoneId, const PropPhysicsDataHeader* lpTypes,
+        // ARTIST receives the start index in r5 and the replay flag in r9.
+        void RemoveCells(s16 li16ZoneId, u16 lu16ZoneStartIndex, const PropPhysicsDataHeader* lpTypes,
                          RecentlyBrokenPropsArray* lpRecentlyBroken,
-                         PropEntityIO::OutputBuffer_PreScene* lpOutput,
-                         BrnReplays::PropEntitySerialiser* lpSerialiser,
-                         u16 lu16ZoneStartIndex);
+                         PropEntityIO::OutputBuffer_PreScene* lpOutput, bool lbInReplay,
+                         BrnReplays::PropEntitySerialiser* lpSerialiser);
 
         // X360 @0x822FC8F0 -- the per-frame cell sweep PropEntityModule::PreSceneUpdate
         // drives: rebuild the target list around the player, then activate/deactivate

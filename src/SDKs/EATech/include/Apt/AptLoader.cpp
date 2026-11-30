@@ -7,7 +7,7 @@
 //   AptLoader::Invalidate  @0x7F2AE4
 //
 // The loader holds a singly-linked list of weak {AptFile*, next} nodes (head at
-// mpHead). Load dedups by file name and, on a miss, registers a new AptFile in
+// mFiles). Load dedups by file name and, on a miss, registers a new AptFile in
 // the "requested" state. The AptSharedPtr handed back owns the file's only
 // counted reference; the node is weak and is unlinked by ~AptFile -> Invalidate
 // when that last reference dies.
@@ -92,20 +92,20 @@ AptFilePtr AptLoader::findFile(const EAStringC& fileName)
 {
     MutexAptLoader.Lock();
 
-    AptLoaderNode* node = mpHead;
-    if (node)
+    RawFileList::Iterator node = mFiles.Begin();
+    if (node != mFiles.End())
     {
         const char* name = fileName.c_str();
         do
         {
-            if (FileNameCompare(node->mpFile->mFileName.c_str(), name) == true)
+            if (FileNameCompare((*node)->mFileName.c_str(), name) == true)
             {
                 MutexAptLoader.Unlock();
-                return AptFilePtr(node->mpFile);
+                return AptFilePtr((*node));
             }
-            node = node->mpNext;
+            ++node;
         }
-        while (node);
+        while (node != mFiles.End());
     }
 
     MutexAptLoader.Unlock();
@@ -166,11 +166,7 @@ AptFilePtr AptLoader::Load(const EAStringC& fileName)
         f->mpDataBlock      = 0;
         AptFilePtr requested(f);
 
-        // Push a weak node onto the list head.
-        AptLoaderNode* n = static_cast<AptLoaderNode*>(gpNonGCPoolManager->Allocate(sizeof(AptLoaderNode)));
-        n->mpFile = f;
-        n->mpNext = mpHead;
-        mpHead    = n;
+        mFiles.PushFront(f);
 
         MutexAptLoader.Unlock();
 
@@ -186,42 +182,26 @@ void AptLoader::Invalidate(AptFile* pFile)
 {
     MutexAptLoader.Lock();
 
-    if (mpHead && mpHead->mpFile == pFile)
+    RawFileList::Iterator previous = mFiles.Begin();
+    if (previous != mFiles.End() && *previous == pFile)
     {
-        AptLoaderNode* next = mpHead->mpNext;
-        gpNonGCPoolManager->Deallocate(mpHead, sizeof(AptLoaderNode));
-        mpHead = next;
-        MutexAptLoader.Unlock();
-        return;
+        mFiles.PopFront();
     }
-
-    if (!mpHead)
+    else
     {
-        MutexAptLoader.Unlock();
-        return;
-    }
-
-    AptLoaderNode* prev = mpHead;
-    AptLoaderNode* node = mpHead->mpNext;
-    if (!node)
-    {
-        MutexAptLoader.Unlock();
-        return;
-    }
-
-    while (node->mpFile != pFile)
-    {
-        prev = node;
-        node = node->mpNext;
-        if (!node)
+        while (previous != mFiles.End())
         {
-            MutexAptLoader.Unlock();
-            return;
+            RawFileList::Iterator next = previous;
+            ++next;
+            if (next != mFiles.End() && *next == pFile)
+            {
+                mFiles.EraseAfter(previous);
+                break;
+            }
+            previous = next;
         }
     }
 
-    prev->mpNext = node->mpNext;
-    gpNonGCPoolManager->Deallocate(node, sizeof(AptLoaderNode));
     MutexAptLoader.Unlock();
 }
 
@@ -357,16 +337,16 @@ void AptLoader::Update()
     bool bAnyAdvanced;
     do
     {
-        AptLoaderNode* node = mpHead;
+        RawFileList::Iterator node = mFiles.Begin();
         bAnyAdvanced = false;
 
-        while (node)
+        while (node != mFiles.End())
         {
-            while (node)
+            while (node != mFiles.End())
             {
                 // Take a counted reference on the node's file for the duration of
                 // the state handling (the node is weak).
-                AptFilePtr file(node->mpFile);
+                AptFilePtr file(*node);
                 AptFile* pFile = file.pData;
 
                 const int32_t nState = pFile->mnState;   // [c:+0x08]
@@ -378,7 +358,7 @@ void AptLoader::Update()
                     pFile->mnState     = 2;             // [c:+0x08] loading
                     // dword_8324E838 -- the async-load-start hook.
                     gAptFuncs.pfnLoadAnimation(pFile->mFileName.c_str(), file);
-                    node = mpHead;                       // restart from the (possibly mutated) head
+                    node = mFiles.Begin();                       // restart from the (possibly mutated) head
                 }
                 else if (nState == 2)
                 {
@@ -410,13 +390,13 @@ void AptLoader::Update()
                 {
                     // Any other (failed) state: unlink the file's node, then drop
                     // our reference.
-                    Invalidate(node->mpFile);
+                    Invalidate(*node);
                     break;
                 }
             }
 
-            if (node)
-                node = node->mpNext;
+            if (node != mFiles.End())
+                ++node;
         }
     }
     while (bAnyAdvanced);
@@ -483,29 +463,13 @@ AptLoader::~AptLoader()
 {
     MutexAptLoader.Lock();
 
-    while (mpHead)
+    while (!mFiles.Empty())
     {
-        AptLoaderNode* node = mpHead;
-        CancelPreloadedAnimation(node->mpFile->mFileName);   // v3+4 = &mpFile->mFileName
-
-        // CancelPreloadedAnimation may have unlinked this node already (via the
-        // file's ~AptFile -> Invalidate). Only erase it ourselves if it is still
-        // the head.
-        if (node == mpHead)
-        {
-            AptLoaderNode* next = mpHead->mpNext;
-            gpNonGCPoolManager->Deallocate(mpHead, sizeof(AptLoaderNode));
-            mpHead = next;
-        }
+        RawFileList::Iterator file = mFiles.Begin();
+        CancelPreloadedAnimation((*file)->mFileName);
+        if (file == mFiles.Begin())
+            mFiles.Erase(file);
     }
 
     MutexAptLoader.Unlock();
-
-    // Drain any remaining nodes (PopFront until empty).
-    while (mpHead)
-    {
-        AptLoaderNode* next = mpHead->mpNext;
-        gpNonGCPoolManager->Deallocate(mpHead, sizeof(AptLoaderNode));
-        mpHead = next;
-    }
 }

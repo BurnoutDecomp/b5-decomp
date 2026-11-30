@@ -18,13 +18,22 @@ namespace rw
             {
                 // DecFIGS list.h:112 and the Xbox 360 SDK map attest Begin and
                 // the pointer-valued dereference and increment operators.
+                // LegacySrc list.h defines the link lifetime. ARTIST 0x82BBE2DC
+                // clears the link after destroying the device's operation list.
+                struct ListNodeS
+                {
+                    ListNodeS() : mpNext(0) {}
+                    ~ListNodeS() { mpNext = 0; }
+                    ListNodeS* mpNext;
+                };
+
                 template <class T>
                 struct ListSingleIterator
                 {
                     explicit ListSingleIterator(T* lpNode) : mpNode(lpNode) {}
 
                     T* operator*() const { return mpNode; }
-                    T* operator++() { return mpNode = mpNode->mpNext; }
+                    T* operator++() { return mpNode = static_cast<T*>(mpNode->mpNext); }
 
                 private:
                     T* mpNode;
@@ -40,6 +49,21 @@ namespace rw
                     // DecFIGS list.h declares the empty-list constructor. ARTIST inlines
                     // the three clear stores in Device 0x82BBE1A8 and Manager 0x82BBE434.
                     ListSingle() : mpHead(0), mpTail(0), muCount(0) {}
+
+                    // Unlink the remaining nodes without freeing their storage.
+                    ~ListSingle()
+                    {
+                        T* lpNode = mpHead;
+                        T* lpNext = mpHead;
+                        while (lpNode && lpNode->mpNext)
+                        {
+                            lpNext = static_cast<T*>(lpNode->mpNext);
+                            lpNode->mpNext = 0;
+                            lpNode = lpNext;
+                        }
+                        mpHead = mpTail = 0;
+                        muCount = 0;
+                    }
 
                     // Link lpNode at the tail. The empty-list arm comes first (rwcore
                     // list_inlines.h; ARTIST Manager::RegisterDevice 0x82BBE388 falls
@@ -83,7 +107,7 @@ namespace rw
                             }
                             else
                             {
-                                mpHead = mpHead->mpNext;
+                                mpHead = static_cast<T*>(mpHead->mpNext);
                             }
 
                             --muCount;
@@ -102,7 +126,7 @@ namespace rw
                         T* lpRetNode = mpHead;
 
                         while (luIndex-- != 0)
-                            lpRetNode = lpRetNode->mpNext;
+                            lpRetNode = static_cast<T*>(lpRetNode->mpNext);
 
                         return lpRetNode;
                     }
@@ -156,7 +180,7 @@ namespace rw
                             }
                             else
                             {
-                                mpHead = lpNode->mpNext;
+                                mpHead = static_cast<T*>(lpNode->mpNext);
                             }
                         }
                         else if (mpHead != 0)
@@ -165,7 +189,7 @@ namespace rw
                                 lpPrev = mpHead;
 
                             while (lpPrev->mpNext != 0 && lpPrev->mpNext != lpNode)
-                                lpPrev = lpPrev->mpNext;
+                                lpPrev = static_cast<T*>(lpPrev->mpNext);
 
                             if (lpPrev->mpNext != 0 && lpPrev->mpNext == lpNode)
                             {

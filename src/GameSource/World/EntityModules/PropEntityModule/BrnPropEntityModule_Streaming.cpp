@@ -352,20 +352,8 @@ namespace BrnWorld
     // r31+0xD3334 == mbInReplay, r31+0xD3180 == mPropEntitySerialiser,
     // r31+0xD337C == mLoadedZones, r31+0xCDD9C == mpPropPhysicsDataHeader's handle.
     //
-    // TWO DELIBERATE DIVERGENCES from the console, both forced by the committed
-    // BrnPropZoneManager.h declaration (another lane's file -- reported, not edited):
-    //  1. The console builds a LOCAL ResourcePtr<PropPhysicsDataHeader> from
-    //     mpPropPhysicsDataHeader's handle (`CreateFromHandle(&local, this+0xCDD9C)`)
-    //     and passes &local as r5, i.e. the manager's parameter is the smart pointer,
-    //     not the raw pointer. The committed signature takes
-    //     `const PropPhysicsDataHeader*`, so the resolved pointer is passed instead.
-    //     Same pointee; what is lost is the temporary's ref-count hold for the duration
-    //     of the call (nothing in the unload path releases the header, so the hold is
-    //     not load-bearing here).
-    //  2. The console passes SEVEN arguments -- r8 is mbInReplay, between lpOutput (r7)
-    //     and the serialiser (r9). The committed signature has no slot for it, so that
-    //     argument is DROPPED. PropZoneManager::UnloadZone's own reconstruction must
-    //     grow the parameter before this is exact.
+    // ARTIST constructs the temporary ResourcePtr from the source handle at 0x823070D4.
+    // UnloadZone takes ownership of that copy and forwards mbInReplay to the cell manager.
     // ========================================================================
     void PropEntityModule::UnloadZone( u16 lu16ZoneId,
                                        PropEntityIO::OutputBuffer_PreScene* lpOutput )
@@ -378,13 +366,14 @@ namespace BrnWorld
         if ( CgsDev::Message::gxMessageFilterFlags & 1 )
         {
             *CgsDev::Log::gpDebugPrint
-                << "PROPS Unloading zone: " << static_cast<u32>( lu16ZoneId ) << "\n";
+                << "PROPS Unloading zone: " << lu16ZoneId << "\n";
         }
 
         mZoneManager.UnloadZone( lu16ZoneId,
-                                 mpPropPhysicsDataHeader.GetMemoryResource(),
+                                 mpPropPhysicsDataHeader,
                                  &maRecentlyBrokenProps,
                                  lpOutput,
+                                 mbInReplay,
                                  &mPropEntitySerialiser );
 
         mLoadedZones.Erase( lu16ZoneId );

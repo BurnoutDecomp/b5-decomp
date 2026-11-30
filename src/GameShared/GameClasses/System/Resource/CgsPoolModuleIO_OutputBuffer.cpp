@@ -26,7 +26,7 @@ namespace PoolIO
     void InputBuffer::Destruct()  { mPoolInputQueue.Clear(); }
     const InputBuffer::PoolInputQueue* InputBuffer::GetPoolInputQueue() const
     {
-        CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 233);
         return &mPoolInputQueue;
     }
     void OutputBuffer::_AssertLayout()
@@ -60,7 +60,7 @@ namespace PoolIO
     // X360 0x828E1B50: read-lock; return this + 8212.
     const OutputBuffer::PoolResourceRequestQueueStorage* OutputBuffer::GetPoolResourceRequestQueue() const
     {
-        CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 263);
         return &mPoolResourceRequestQueue;
     }
 
