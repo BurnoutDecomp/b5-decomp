@@ -13,17 +13,6 @@
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribute.h"
 #include "GameSource/AttribSys/Generated/attrib_findcollection.h"   // Attrib::FindCollectionWithDefault (canonical)
 
-namespace CgsSceneManager
-{
-namespace CgsCollision
-{
-    // Tears down the stack-resident Attrib::Attribute cursor Num_Surfaces builds (IDA
-    // matched the generic 16-byte-object teardown stub to BaseCollisionGenerator::Destruct
-    // — a symbol-collision artifact, not a real collision-code call). Declaration-only.
-    void BaseCollisionGenerator_Destruct(void* lpThis);
-}
-}
-
 namespace Attrib
 {
 namespace Gen
@@ -89,10 +78,7 @@ namespace Gen
             mpAttributeData = DefaultDataArea(0x18u);
     }
 
-    // X360 @0x82278C40: resolve this instance's "Surfaces" attribute into a stack-resident
-    // Attrib::Attribute cursor (16 bytes) via Instance::Get(pOut=&cursor, lpName=this,
-    // liArg=key). Key is the low 32 bits of the 64-bit immediate 0x0ADCE56E_F3DA7F1F; the
-    // high half is dead. Read the cursor's length, tear the cursor down, return length.
+    // ARTIST 0x82278C40 resolves the full key before reading the array length.
     inline int surfacelist::Num_Surfaces()
     {
         // ⚠️ WIDENED 2026-07-31. This used to pass the low word alone (`int` -203784417
@@ -102,12 +88,7 @@ namespace Gen
         // already uses.
         static const u64 KU_SURFACES_KEY = 0x0ADCE56EF3DA7F1Full;
 
-        AttributeValue lCursor; // stack-resident Attrib::Attribute cursor (4 machine words)
-        Attribute* lpAttribute = reinterpret_cast<Attribute*>(
-            Get(&lCursor, reinterpret_cast<int*>(this), KU_SURFACES_KEY));
-        int liLength = lpAttribute->GetLength();
-        CgsSceneManager::CgsCollision::BaseCollisionGenerator_Destruct(&lCursor);
-        return liLength;
+        return Get(KU_SURFACES_KEY).GetLength();
     }
 
     // X360 @0x8227EFC8: CollectionWithDefault = FindCollectionWithDefault(key); then

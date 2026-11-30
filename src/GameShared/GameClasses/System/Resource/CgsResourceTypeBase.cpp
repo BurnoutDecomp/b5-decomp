@@ -1,6 +1,8 @@
 #include "GameShared/GameClasses/System/Resource/CgsResourceType.h"
 #include "rw/rwcore_structs.h"   // rw::Resource, rw::BaseResourceDescriptors<5> (= ResourceDescriptor)
 #include "types.hpp"
+#include "GameShared/GameClasses/Development/Log/CgsLog.h"
+#include "GameShared/GameClasses/Development/MessageSystem/CgsMessage.h"
 
 // Default bodies for the CgsResource::Type polymorphic base. Concrete handlers (RwRaster, Font, ...)
 // override the virtuals they implement; whatever they leave alone falls through to these no-op /
@@ -93,12 +95,13 @@ namespace CgsResource
         return E_DEBUGRESOURCECATEGORY_MISC;
     }
 
-    // 0x82666178-adjacent (inlined on the X360 into RegisterResourceTypes' per-handler
-    // triple): snapshot the virtuals into the cached members the hot paths read.
+    // ARTIST 0x828D9500 caches the virtual values and reports non-defragmentable types.
     void Type::InitCachedValues()
     {
         mbCachedCanDefrag = CanDefrag();
-        muCachedId        = GetTypeID();
+        muCachedId = GetTypeID();
+        if (!mbCachedCanDefrag && (CgsDev::Message::gxMessageFilterFlags & CgsDev::Message::KX_FILTER_GLOBAL))
+            *CgsDev::Log::gpDebugPrint << "Type found that can't defrag\n";
     }
 
     uint32_t Type::GetCachedId() const

@@ -177,23 +177,19 @@ namespace Jobs
         static_cast<LocalBackend::LocalBackend*>(mSchedulers[0])->WakeThreads();
     }
 
-    // @ 0x82BCB540 -- submit a job and its transitively-reachable dependency/dependent
-    // graph as one batch. A fixed 24-slot work list (on the stack) doubles as the
-    // visited set: each newly seen job is marked (mSeen = 1), registered not-ready, and
-    // enqueued; the breadth-first walk pulls each job's dependencies then its dependents,
-    // enqueuing any not-yet-seen neighbour. Once the closure is gathered it submits every
-    // job's events + dependency edges, runs every job's start event (clearing mSeen as it
-    // goes), and finally kicks the local backend (WakeThreads).
-    void JobScheduler::AddTree(Job* lpRoot)
+    // ARTIST 82BCB540 reserves 0x1000 bytes for the dependency walk.
+    // Submit every discovered job before running any start event, then wake
+    // the local backend after all visited flags have been cleared.
+    void JobScheduler::AddTree(Job& rRoot)
     {
-        Job* lapWorkList[24];
+        const size_t kWorkListCapacity = 1024;
+        Job* lapWorkList[kWorkListCapacity];
 
-        int liWritten = 1;
-        lapWorkList[0] = lpRoot;
-        lpRoot->INTERNAL_AddNotReady(*this);
-        lpRoot->mSeen = true;
-
-        int liRead = 0;
+        size_t liRead = 0;
+        size_t liWritten = 1;
+        rRoot.INTERNAL_AddNotReady(*this);
+        lapWorkList[0] = &rRoot;
+        rRoot.mSeen = true;
         do
         {
             Job* lpJob = lapWorkList[liRead];
@@ -228,19 +224,16 @@ namespace Jobs
         }
         while (liRead != liWritten);
 
-        if (liRead > 0)
+        for (size_t liIndex = 0; liIndex < liRead; ++liIndex)
         {
-            for (int liIndex = 0; liIndex < liRead; ++liIndex)
-            {
-                lapWorkList[liIndex]->INTERNAL_SubmitEventsAndDeps(*this);
-            }
+            lapWorkList[liIndex]->INTERNAL_SubmitEventsAndDeps(*this);
+        }
 
-            for (int liIndex = 0; liIndex < liRead; ++liIndex)
-            {
-                Job* lpJob = lapWorkList[liIndex];
-                lpJob->mStartEvent.Run();
-                lpJob->mSeen = false;
-            }
+        for (size_t liIndex = 0; liIndex < liRead; ++liIndex)
+        {
+            Job* lpJob = lapWorkList[liIndex];
+            lpJob->mStartEvent.Run();
+            lpJob->mSeen = false;
         }
 
         static_cast<LocalBackend::LocalBackend*>(mSchedulers[0])->WakeThreads();

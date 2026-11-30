@@ -48,6 +48,9 @@ s32 FFT_Free(DataDescriptor* pAllocation);
 void FFT_ForwardReal(void* pContext, f32* pBuffer);
 void FFT_InverseReal(void* pContext, f32* pBuffer);
 
+struct SampleBuffer;
+class System;
+
 class FastFirEngine
 {
 public:
@@ -62,17 +65,6 @@ public:
         s32 miIfftCount; // +0x08 -- inverse real-FFTs in this pass
     };
 
-    // The rwaudio Process-graph channel node the block driver threads: the channel-0 sample
-    // base at +0x04 and the 16-bit inter-channel stride at +0x0E (asm `lwz r,4(node)` /
-    // `lhz r,0xE(node)`). Same shape Fir64::Filter / RawPuller2 read.
-    struct ChannelNode
-    {
-        char *mpReserved0; // +0x00
-        f32  *mpBase;      // +0x04 -- channel-0 sample base
-        char  mGap08[0x0E - 0x08];
-        u16   mu16Stride;  // +0x0E -- inter-channel stride in samples
-    };
-
     // ---- ctor / dtor / lifecycle ----
     // Clears the running-state and handle slots only; Configure sizes everything else.
     // (ReverbIR1::CreateInstance constructs the engine embedded in the plug-in.)
@@ -82,20 +74,15 @@ public:
     void Reset();                                                // @0x82B6E7C0
 
     // Record the input/output channel counts (@+0x74 / @+0x78); returns 1. @0x82B68150.
-    static int SetChannels(FastFirEngine *self, s32 inputChannels, s32 outputChannels);
+    int SetChannels(s32 inputChannels, s32 outputChannels);
 
-    // Lay out the one contiguous scratch block, size the partitions, allocate the FFT, and
-    // pre-compute the per-pass load distribution. @0x82B6F048. Register-grounded signature:
-    // r4=channels, r5=blockSize, r6=a4, r7=a5, r8=a6, r9=impulseSamples, r10=pImpulse, and a
-    // trailing stack char `primeHistory`. (The X360 caller reserves further stack argument
-    // slots @a8..a26 that the body never reads; they are omitted from this reconstruction.)
-    static int Configure(FastFirEngine *self, s32 channels, s32 blockSize, s32 a4, s32 a5,
-                         s32 a6, s32 impulseSamples, s16 *pImpulse, char primeHistory);
+    // Build the FFT partitions in the one contiguous scratch allocation.
+    int Configure(s32 mixFrameSamples, s32 blockSamples, s32 retainedBlockSamples,
+                  s32 retainedFFTSamples, s32 filterChannels, s32 filterSamples,
+                  s16 *filterData, bool swapData);
 
-    // Run one frame through the engine: stage the input partition, advance this frame's
-    // slice of FFT/MAC/IFFT work, mix the finished output partition, and copy it out.
-    // @0x82B6D068. r3=self, r4=input node, r5=output node.
-    static void *Filter(FastFirEngine *self, ChannelNode *inNode, ChannelNode *outNode);
+    // Process one sample frame through the FFT convolution partitions.
+    void Filter(SampleBuffer *source, SampleBuffer *destination, System *system);
 
     // Fill the miNumPasses LoadRecord table so the per-frame FFT/MAC/IFFT cost is spread
     // evenly across the sub-passes: a greedy walk over the forward FFTs, then the MACs, then
@@ -115,7 +102,7 @@ public:
     // counts (ReverbIR1::ApplyReverbHandler uses it to budget the reverb). The result is
     // the per-pass cost: forward FFTs, inverse FFTs, MACs and the overlap-add, weighted by
     // the per-operation weights held in rodata, divided by blockSize / frameLen passes.
-    static f32 EstimateLoad(FastFirEngine *self, s32 macLen, s32 blockSize, s32 impulseSamples,
+    f32 EstimateLoad(s32 filterSamples, s32 blockSize, s32 samplesRetained,
                             s32 frameLen);
 
     // ---- layout (X360 offsets are documentary; access by name) ----

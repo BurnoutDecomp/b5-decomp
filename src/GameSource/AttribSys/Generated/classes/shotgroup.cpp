@@ -13,20 +13,6 @@
 #include "GameSource/AttribSys/Generated/classes/shotgroup.h"
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribute.h" // Attrib::Attribute cursor
 
-namespace CgsSceneManager
-{
-namespace CgsCollision
-{
-    // Tears down the stack-resident Attrib::Attribute cursor Num_ShotList builds. IDA
-    // resolves the call to CgsSceneManager::CgsCollision::BaseCollisionGenerator::Destruct
-    // @0x8284CB38 -- an ICF fold of every empty/trivial destructor in the image, so the
-    // name is an artifact of identical-code folding and the real callee is ~Attribute.
-    // Declared as the same free-function seam the sibling generated classes
-    // (surfacelist / speechdata / languagestreamcollection) already use.
-    void BaseCollisionGenerator_Destruct(void* lpThis);
-}
-}
-
 namespace Attrib
 {
 namespace Gen
@@ -49,13 +35,7 @@ namespace Gen
 // until 2026-07-31; it is u64 now.
 u32 shotgroup::Num_ShotList() const
 {
-    AttributeValue lCursor; // 16 bytes on the console; the Attrib::Attribute cursor
-    Instance* lpSelf = const_cast<shotgroup*>(this);
-    Attribute* lpAttribute = reinterpret_cast<Attribute*>(
-        lpSelf->Get(&lCursor, reinterpret_cast<int*>(lpSelf), KU_SHOTLIST_ATTRIBUTE_KEY));
-    const int liLength = lpAttribute->GetLength();
-    CgsSceneManager::CgsCollision::BaseCollisionGenerator_Destruct(&lCursor);
-    return static_cast<u32>(liLength);
+    return static_cast<u32>(Get(KU_SHOTLIST_ATTRIBUTE_KEY).GetLength());
 }
 
 }

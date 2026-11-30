@@ -473,7 +473,7 @@ EA::Jobs::Job* BaseCollisionGenerator::RunCollidePrimitiveListWithTriangleListSt
         CgsDev::PerfMonCpu::StopMonitor(_miStartJobsPerfMon);
     }
 
-    CgsSystem::JobManager()->AddTree(lpRootJob);
+    CgsSystem::JobManager()->AddTree(*lpRootJob);
     return lpRootJob;
 }
 

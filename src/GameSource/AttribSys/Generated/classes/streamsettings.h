@@ -28,21 +28,13 @@ namespace Gen
         unsigned int Num_ContentSpecs() const
         {
             static const u64 KU_KEY = 0x5D2793AB142060E8ull;
-            AttributeValue lCursor;
-            streamsettings* lpSelf = const_cast<streamsettings*>(this);
-            Attribute* lpAttribute = reinterpret_cast<Attribute*>(
-                lpSelf->Get(&lCursor, reinterpret_cast<int*>(lpSelf), KU_KEY));
-            return lpAttribute ? static_cast<unsigned int>(lpAttribute->GetLength()) : 0u;
+            return static_cast<unsigned int>(Get(KU_KEY).GetLength());
         }
 
         unsigned int Num_Volumes() const
         {
             static const u64 KU_KEY = 0x8E163B6D7B027C7Eull;
-            AttributeValue lCursor;
-            streamsettings* lpSelf = const_cast<streamsettings*>(this);
-            Attribute* lpAttribute = reinterpret_cast<Attribute*>(
-                lpSelf->Get(&lCursor, reinterpret_cast<int*>(lpSelf), KU_KEY));
-            return lpAttribute ? static_cast<unsigned int>(lpAttribute->GetLength()) : 0u;
+            return static_cast<unsigned int>(Get(KU_KEY).GetLength());
         }
 
         u32 ContentSpecs(unsigned int auIndex) const

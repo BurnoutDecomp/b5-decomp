@@ -18,6 +18,7 @@
 #endif
 
 #include "rw/audio/core/FastFirEngine.h"
+#include "rw/audio/core/Mixer.h"
 #include "rw/audio/core/PlugIn.h" // rw::audio::core::System (the shared allocator @+0x14)
 
 #include <cmath>
@@ -112,10 +113,10 @@ void FastFirEngine::Reset()
 // -------------------------------------------------------------------------------------
 // FastFirEngine::SetChannels @0x82B68150 -- record the input/output channel counts; ret 1.
 // -------------------------------------------------------------------------------------
-int FastFirEngine::SetChannels(FastFirEngine *self, s32 inputChannels, s32 outputChannels)
+int FastFirEngine::SetChannels(s32 inputChannels, s32 outputChannels)
 {
-    self->miInputChannels = inputChannels;   // stw r4 @ +0x74
-    self->miOutputChannels = outputChannels; // stw r5 @ +0x78
+    miInputChannels = inputChannels;   // stw r4 @ +0x74
+    miOutputChannels = outputChannels; // stw r5 @ +0x78
     return 1;
 }
 
@@ -130,34 +131,35 @@ int FastFirEngine::SetChannels(FastFirEngine *self, s32 inputChannels, s32 outpu
 // (blockSize-a4)/blockSize * 100.0 (flt_8214AED0). The dead compiler trap checks (__twllei /
 // __twlgei divide guards) are dropped -- the divisions express them.
 // -------------------------------------------------------------------------------------
-int FastFirEngine::Configure(FastFirEngine *self, s32 channels, s32 blockSize, s32 a4, s32 a5,
-                             s32 a6, s32 impulseSamples, s16 *pImpulse, char primeHistory)
+int FastFirEngine::Configure(s32 mixFrameSamples, s32 blockSize, s32 retainedBlockSamples,
+                             s32 retainedFFTSamples, s32 filterChannels, s32 impulseSamples,
+                             s16 *pImpulse, bool swapData)
 {
-    if (self->mpBuffer)
-        self->Reset();
+    if (mpBuffer)
+        Reset();
 
     // Partition the impulse response into blockSize-sample blocks; a partial tail becomes
     // its own (shorter) block.
     if (impulseSamples % blockSize)
     {
-        self->miField34 = impulseSamples % blockSize;
-        self->miNumBlocks = impulseSamples / blockSize + 1;
+        miField34 = impulseSamples % blockSize;
+        miNumBlocks = impulseSamples / blockSize + 1;
     }
     else
     {
-        self->miField34 = blockSize;
-        self->miNumBlocks = impulseSamples / blockSize;
+        miField34 = blockSize;
+        miNumBlocks = impulseSamples / blockSize;
     }
 
-    self->miFrameLen = channels;   // +0x38 (samples delivered per Filter call)
-    self->miBlockLen = blockSize;  // +0x3C
-    self->miField50 = blockSize;   // +0x50
+    miFrameLen = mixFrameSamples;   // +0x38 (samples delivered per Filter call)
+    miBlockLen = blockSize;  // +0x3C
+    miField50 = blockSize;   // +0x50
 
     const s32 fftClearLen = 2 * blockSize + 2;
-    self->miFftClearLen = fftClearLen; // +0x40
+    miFftClearLen = fftClearLen; // +0x40
 
-    // mfField60 = ((blockSize - a4) / blockSize) * 100  (overlap percentage).
-    self->mfField60 = (static_cast<f32>(blockSize - a4) / static_cast<f32>(blockSize)) * KF_HUNDRED;
+    // mfField60 = ((blockSize - retainedBlockSamples) / blockSize) * 100  (overlap percentage).
+    mfField60 = (static_cast<f32>(blockSize - retainedBlockSamples) / static_cast<f32>(blockSize)) * KF_HUNDRED;
 
     // Transform length rounded up to a multiple of 16.
     s32 v37 = fftClearLen / 16;
@@ -165,24 +167,24 @@ int FastFirEngine::Configure(FastFirEngine *self, s32 channels, s32 blockSize, s
         ++v37;
     const s32 blockFftLen = 16 * v37;
 
-    const s32 outputChannels = self->miOutputChannels; // v38 (a1[30])
-    const s32 inputChannels = self->miInputChannels;   // v40 (a1[29])
+    const s32 outputChannels = miOutputChannels; // v38 (a1[30])
+    const s32 inputChannels = miInputChannels;   // v40 (a1[29])
 
-    self->miField44 = a5;              // +0x44
-    self->miField4C = a5;              // +0x4C
-    self->miBlockStride = blockFftLen; // +0x48
-    self->miBlockFftLen = blockFftLen; // +0x24
-    self->miNumPasses = blockSize / channels; // +0x54
+    miField44 = retainedFFTSamples;              // +0x44
+    miField4C = retainedFFTSamples;              // +0x4C
+    miBlockStride = blockFftLen; // +0x48
+    miBlockFftLen = blockFftLen; // +0x24
+    miNumPasses = blockSize / mixFrameSamples; // +0x54
 
     // Byte spans of the sub-regions inside the single scratch block.
-    const s32 numBlocks = self->miNumBlocks;
-    const s32 numPasses = blockSize / channels;                        // v42
+    const s32 numBlocks = miNumBlocks;
+    const s32 numPasses = blockSize / mixFrameSamples;                        // v42
     const s32 outPartBytes = 8 * outputChannels * blockSize;           // v44
     const s32 inFreqBytes = 4 * inputChannels * blockFftLen;           // v45
     const s32 convBytes = 4 * outputChannels * blockFftLen;            // v46
-    const s32 impFreqBytes = 4 * numBlocks * inputChannels * a5;       // v47
+    const s32 impFreqBytes = 4 * numBlocks * inputChannels * retainedFFTSamples;       // v47
 
-    self->miConvBytes = convBytes; // +0x20
+    miConvBytes = convBytes; // +0x20
 
     const u32 totalBytes = static_cast<u32>(
         2 * (6 * numPasses + inFreqBytes) + convBytes + outPartBytes + impFreqBytes); // v48
@@ -190,46 +192,46 @@ int FastFirEngine::Configure(FastFirEngine *self, s32 channels, s32 blockSize, s
     // Straight to the System allocator's aligned Alloc (flags 1, align 16, offset 0); the
     // console does not go through System::Alloc here.
     void *buffer = System::GetInstance()->mpAllocator->Alloc(totalBytes, "Reverb IR Buffer", 1, 16, 0);
-    self->mpBuffer = buffer;
+    mpBuffer = buffer;
     XMemSet(buffer, 0, totalBytes);
 
     // Carve the sub-region bases (the asm walks a running byte cursor).
     char *cursor = static_cast<char *>(buffer);
-    self->mpInput[0] = reinterpret_cast<f32 *>(cursor);
+    mpInput[0] = reinterpret_cast<f32 *>(cursor);
     cursor += inFreqBytes;
-    self->mpInput[1] = reinterpret_cast<f32 *>(cursor);
+    mpInput[1] = reinterpret_cast<f32 *>(cursor);
     cursor += inFreqBytes;
-    self->mpFreq = reinterpret_cast<f32 *>(cursor);
+    mpFreq = reinterpret_cast<f32 *>(cursor);
     cursor += impFreqBytes;
-    self->mpConv = reinterpret_cast<f32 *>(cursor);
+    mpConv = reinterpret_cast<f32 *>(cursor);
     cursor += convBytes;
-    self->mpOutput[0] = reinterpret_cast<f32 *>(cursor);
+    mpOutput[0] = reinterpret_cast<f32 *>(cursor);
     cursor += outPartBytes / 2;
-    self->mpOutput[1] = reinterpret_cast<f32 *>(cursor);
+    mpOutput[1] = reinterpret_cast<f32 *>(cursor);
     cursor += outPartBytes / 2;
-    self->mpDist = reinterpret_cast<LoadRecord *>(cursor);
+    mpDist = reinterpret_cast<LoadRecord *>(cursor);
 
     // log2 of the (2*blockSize) transform size for the FFT allocation.
     s32 sizeLog2 = 0;
     for (s32 n = 2 * blockSize; n > 1; n /= 2)
         ++sizeLog2;
 
-    if (!self->mFFTInstance.pData)
+    if (!mFFTInstance.pData)
     {
-        FFT_Alloc(sizeLog2, false, &self->mFFTInstance);
-        FFT_Init(self->mFFTInstance.pData);
+        FFT_Alloc(sizeLog2, false, &mFFTInstance);
+        FFT_Init(mFFTInstance.pData);
     }
 
-    self->miField28 = a6;             // +0x28
-    self->mpImpulse = pImpulse;       // +0x10
-    const s32 impStride = a5 + 8;     // v60
-    self->miField58 = impStride;      // +0x58
+    miField28 = filterChannels;             // +0x28
+    mpImpulse = pImpulse;       // +0x10
+    const s32 impStride = retainedFFTSamples + 8;     // v60
+    miField58 = impStride;      // +0x58
 
     // History-prime walk. In the X360 build this loop carries NO memory side effect (the
     // body was folded away by the compiler); reproduced faithfully for parity.
-    if (primeHistory == 1)
+    if (swapData == 1)
     {
-        const s32 guard = self->miNumBlocks * impStride * a6;
+        const s32 guard = miNumBlocks * impStride * filterChannels;
         if (guard > 0)
         {
             s16 *pWalk = pImpulse;
@@ -238,12 +240,12 @@ int FastFirEngine::Configure(FastFirEngine *self, s32 channels, s32 blockSize, s
             {
                 ++count;
                 pWalk += 2;
-            } while (count < self->miField58 * self->miNumBlocks * self->miField28);
+            } while (count < miField58 * miNumBlocks * miField28);
             (void)pWalk;
         }
     }
 
-    LoadDistributionCalc(self, sizeLog2, self->miNumBlocks);
+    LoadDistributionCalc(this, sizeLog2, miNumBlocks);
     return 1;
 }
 
@@ -256,152 +258,150 @@ int FastFirEngine::Configure(FastFirEngine *self, s32 channels, s32 blockSize, s
 //   5. on the last pass: overlap-add the finished output partition, advance the write ring,
 //      flip the double buffers, and reset the running counters;
 //   6. copy the finished output partition out to the output node.
-// r3=self, r4=input node, r5=output node. `result` mirrors the asm's r3 carry-out.
+// The Xbox 360 SDK signature also supplies the owning System. The ARTIST path
+// overwrites its argument register before using it.
 // -------------------------------------------------------------------------------------
-void *FastFirEngine::Filter(FastFirEngine *self, ChannelNode *inNode, ChannelNode *outNode)
+void FastFirEngine::Filter(SampleBuffer *source, SampleBuffer *destination, System *)
 {
-    void *result = self;
-
     // (1) stage input into mpInput[pingB].
-    for (s32 i = 0; i < self->miInputChannels; ++i)
+    for (s32 i = 0; i < miInputChannels; ++i)
     {
-        f32 *pDest = self->mpInput[self->miPingB]
-                   + (self->miFrameLen * self->miCurPass + self->miBlockStride * i);
-        const f32 *pSrc = inNode->mpBase + inNode->mu16Stride * i;
-        result = XMemCpy(pDest, pSrc, static_cast<u32>(4 * self->miFrameLen));
+        f32 *pDest = mpInput[miPingB]
+                   + (miFrameLen * miCurPass + miBlockStride * i);
+        const f32 *pSrc = source->LockChannel(i);
+        XMemCpy(pDest, pSrc, static_cast<u32>(4 * miFrameLen));
     }
 
     // (2) forward FFTs for this pass.
-    if (self->mpDist[self->miCurPass].miFftCount > 0)
+    if (mpDist[miCurPass].miFftCount > 0)
     {
-        s32 block = self->miFftDone;
-        void* fft = self->mFFTInstance.pData;
-        const s32 inSel = (self->miPingB == 0) ? 1 : 0; // mpInput[!pingB]
+        s32 block = miFftDone;
+        void* fft = mFFTInstance.pData;
+        const s32 inSel = (miPingB == 0) ? 1 : 0; // mpInput[!pingB]
         do
         {
-            f32 *pPart = self->mpInput[inSel] + self->miBlockStride * block;
-            XMemSet(pPart + self->miBlockLen, 0,
-                    static_cast<u32>(4 * (self->miFftClearLen - self->miBlockLen)));
+            f32 *pPart = mpInput[inSel] + miBlockStride * block;
+            XMemSet(pPart + miBlockLen, 0,
+                    static_cast<u32>(4 * (miFftClearLen - miBlockLen)));
             FFT_ForwardReal(fft, pPart);
-            result = XMemCpy(self->mpFreq
-                             + (self->miWriteBlock * self->miInputChannels + block) * self->miField4C,
-                             pPart, static_cast<u32>(4 * self->miField44));
+            XMemCpy(mpFreq
+                             + (miWriteBlock * miInputChannels + block) * miField4C,
+                             pPart, static_cast<u32>(4 * miField44));
             ++block;
-        } while (block < self->mpDist[self->miCurPass].miFftCount + self->miFftDone);
-        self->miFftDone += self->mpDist[self->miCurPass].miFftCount;
+        } while (block < mpDist[miCurPass].miFftCount + miFftDone);
+        miFftDone += mpDist[miCurPass].miFftCount;
     }
 
     // (3) complex multiply-accumulates for this pass.
-    if (self->mpDist[self->miCurPass].miMacCount > 0)
+    if (mpDist[miCurPass].miMacCount > 0)
     {
-        for (s32 outCh = 0; outCh < self->miOutputChannels; ++outCh)
+        for (s32 outCh = 0; outCh < miOutputChannels; ++outCh)
         {
-            f32 *pAcc = self->mpConv + self->miBlockFftLen * outCh;
-            if (self->miMacDone == 0)
-                result = XMemSet(pAcc, 0, static_cast<u32>(4 * self->miBlockFftLen));
+            f32 *pAcc = mpConv + miBlockFftLen * outCh;
+            if (miMacDone == 0)
+                XMemSet(pAcc, 0, static_cast<u32>(4 * miBlockFftLen));
 
-            s16 *pImp = self->mpImpulse; // recomputed below (kept across iters when guarded)
-            f32 *pFreq = self->mpFreq;
-            for (s32 tap = self->miMacDone;
-                 tap < self->mpDist[self->miCurPass].miMacCount + self->miMacDone; ++tap)
+            s16 *pImp = mpImpulse; // recomputed below (kept across iters when guarded)
+            f32 *pFreq = mpFreq;
+            for (s32 tap = miMacDone;
+                 tap < mpDist[miCurPass].miMacCount + miMacDone; ++tap)
             {
-                s32 blockIdx = self->miWriteBlock - tap;
+                s32 blockIdx = miWriteBlock - tap;
                 if (blockIdx < 0)
-                    blockIdx += self->miNumBlocks;
+                    blockIdx += miNumBlocks;
 
                 // impulse-partition pointer (only re-derived on the first output channel when
                 // miField28 == 1, else every iteration).
-                if (self->miField28 == 1)
+                if (miField28 == 1)
                 {
                     if (outCh == 0)
-                        pImp = self->mpImpulse + self->miField58 * tap;
+                        pImp = mpImpulse + miField58 * tap;
                 }
                 else
                 {
-                    pImp = self->mpImpulse + (self->miField28 * tap + outCh) * self->miField58;
+                    pImp = mpImpulse + (miField28 * tap + outCh) * miField58;
                 }
 
                 // frequency-partition pointer (same guard on miInputChannels).
-                if (self->miInputChannels == 1)
+                if (miInputChannels == 1)
                 {
                     if (outCh == 0)
-                        pFreq = self->mpFreq + self->miField4C * blockIdx;
+                        pFreq = mpFreq + miField4C * blockIdx;
                 }
                 else
                 {
-                    pFreq = self->mpFreq
-                          + (self->miInputChannels * blockIdx + outCh) * self->miField4C;
+                    pFreq = mpFreq
+                          + (miInputChannels * blockIdx + outCh) * miField4C;
                 }
 
-                MultiplyAccumulateComplex(self, pFreq, pImp, pAcc);
+                MultiplyAccumulateComplex(this, pFreq, pImp, pAcc);
             }
         }
-        self->miMacDone += self->mpDist[self->miCurPass].miMacCount;
+        miMacDone += mpDist[miCurPass].miMacCount;
     }
 
     // (4) inverse FFTs for this pass.
-    if (self->mpDist[self->miCurPass].miIfftCount > 0)
+    if (mpDist[miCurPass].miIfftCount > 0)
     {
-        s32 block = self->miIfftDone;
-        void* fft = self->mFFTInstance.pData;
-        for (; block < self->mpDist[self->miCurPass].miIfftCount + self->miIfftDone; ++block)
-            FFT_InverseReal(fft, self->mpConv + self->miBlockFftLen * block);
-        self->miIfftDone += self->mpDist[self->miCurPass].miIfftCount;
+        s32 block = miIfftDone;
+        void* fft = mFFTInstance.pData;
+        for (; block < mpDist[miCurPass].miIfftCount + miIfftDone; ++block)
+            FFT_InverseReal(fft, mpConv + miBlockFftLen * block);
+        miIfftDone += mpDist[miCurPass].miIfftCount;
     }
 
     // (5) advance / finalize.
-    if (self->miCurPass < self->miNumPasses - 1)
+    if (miCurPass < miNumPasses - 1)
     {
-        self->miCurPass = self->miCurPass + 1;
+        miCurPass = miCurPass + 1;
     }
     else
     {
         // Overlap-add the finished partition into the alternate output buffer and copy this
         // frame's fresh output into the current one.
-        for (s32 outCh = 0; outCh < self->miOutputChannels; ++outCh)
+        for (s32 outCh = 0; outCh < miOutputChannels; ++outCh)
         {
-            f32 *pAlt = self->mpOutput[(self->miPingA == 0) ? 1 : 0]; // mpOutput[!pingA]
-            f32 *pAcc = self->mpConv + self->miBlockFftLen * outCh;
-            f32 *pCur = self->mpOutput[self->miPingA] + self->miBlockLen * outCh;
-            f32 *pTail = pAlt + self->miBlockLen * outCh;
-            for (s32 n = 0; n < self->miBlockLen; ++n)
+            f32 *pAlt = mpOutput[(miPingA == 0) ? 1 : 0]; // mpOutput[!pingA]
+            f32 *pAcc = mpConv + miBlockFftLen * outCh;
+            f32 *pCur = mpOutput[miPingA] + miBlockLen * outCh;
+            f32 *pTail = pAlt + miBlockLen * outCh;
+            for (s32 n = 0; n < miBlockLen; ++n)
             {
                 pTail[n] = pAcc[n] + pTail[n];
-                pCur[n] = pAcc[self->miBlockLen + n];
+                pCur[n] = pAcc[miBlockLen + n];
             }
         }
 
-        self->miWriteBlock = self->miWriteBlock + 1;
-        if (self->miWriteBlock >= self->miNumBlocks)
-            self->miWriteBlock = 0;
+        miWriteBlock = miWriteBlock + 1;
+        if (miWriteBlock >= miNumBlocks)
+            miWriteBlock = 0;
 
-        if (self->miPingA == 0)
+        if (miPingA == 0)
         {
-            self->miPingA = 1;
-            self->miPingB = 1;
+            miPingA = 1;
+            miPingB = 1;
         }
         else
         {
-            self->miPingA = 0;
-            self->miPingB = 0;
+            miPingA = 0;
+            miPingB = 0;
         }
 
-        self->miCurPass = 0;
-        self->miFftDone = 0;
-        self->miMacDone = 0;
-        self->miIfftDone = 0;
+        miCurPass = 0;
+        miFftDone = 0;
+        miMacDone = 0;
+        miIfftDone = 0;
     }
 
     // (6) copy the finished output partition out.
-    for (s32 m = 0; m < self->miOutputChannels; ++m)
+    for (s32 m = 0; m < miOutputChannels; ++m)
     {
-        f32 *pDest = outNode->mpBase + outNode->mu16Stride * m;
-        const f32 *pSrc = self->mpOutput[self->miPingA]
-                        + (self->miFrameLen * self->miCurPass + self->miBlockLen * m);
-        result = XMemCpy(pDest, pSrc, static_cast<u32>(4 * self->miFrameLen));
+        f32 *pDest = destination->LockChannel(m);
+        const f32 *pSrc = mpOutput[miPingA]
+                        + (miFrameLen * miCurPass + miBlockLen * m);
+        XMemCpy(pDest, pSrc, static_cast<u32>(4 * miFrameLen));
     }
 
-    return result;
 }
 
 // -------------------------------------------------------------------------------------
@@ -543,19 +543,19 @@ void FastFirEngine::MultiplyAccumulateComplex(FastFirEngine *self, f32 *pFreq, s
 // in the body. The compiler's divide-by-zero / overflow traps on frameLen are expressed by
 // the division.
 // -------------------------------------------------------------------------------------
-f32 FastFirEngine::EstimateLoad(FastFirEngine *self, s32 macLen, s32 blockSize,
-                                s32 impulseSamples, s32 frameLen)
+f32 FastFirEngine::EstimateLoad(s32 filterSamples, s32 blockSize,
+                                s32 samplesRetained, s32 frameLen)
 {
     const f32 lfN = static_cast<f32>(blockSize);
     const f32 lfNLogN = lfN * static_cast<f32>(std::log(static_cast<f64>(lfN)));
     const f32 lfFftUnit = lfNLogN / static_cast<f32>(std::log(KD_TWO));
     const s32 liPasses = blockSize / frameLen;
 
-    const f32 lfOutCh = static_cast<f32>(self->miOutputChannels);
-    const f32 lfInCh = static_cast<f32>(self->miInputChannels);
+    const f32 lfOutCh = static_cast<f32>(miOutputChannels);
+    const f32 lfInCh = static_cast<f32>(miInputChannels);
 
     const f32 lfInFft = (lfInCh * lfFftUnit) * KF_FFT_COST;
-    const f32 lfMacs = ((static_cast<f32>(impulseSamples) / lfN) * static_cast<f32>(macLen))
+    const f32 lfMacs = ((static_cast<f32>(samplesRetained) / lfN) * static_cast<f32>(filterSamples))
                      * lfOutCh;
 
     f32 lfCost = (lfMacs * KF_MAC_COST + lfInFft);

@@ -119,7 +119,8 @@ namespace OverlapCullingIO
         // BaseEventQueue<OverlappingPair>::GetEvent @0x828AE0D0 (stride 0x10).
         const InOverlappingPairQueue* GetOverlappingPairQueue() const        // :87
         {
-            CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
+            CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
+                                 "Not locked for reading\n", "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\contactgen\\CgsOverlapCullingModuleIO.h", 87);
             return &mOverlappingPairQueue;
         }
 
@@ -135,7 +136,8 @@ namespace OverlapCullingIO
         // == the 3-u32 element, `slwi r11,r30,1 ; add r11,r30,r11 ; slwi r11,r11,2`).
         const InAddInternalVolumeQueue* GetAddInternalVolumeQueue() const    // :88
         {
-            CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
+            CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
+                                 "Not locked for reading\n", "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\contactgen\\CgsOverlapCullingModuleIO.h", 88);
             return &mAddInternalVolumeQueue;
         }
         const InRemoveInternalVolumeQueue* GetRemoveInternalVolumeQueue() const  // :89
@@ -148,7 +150,8 @@ namespace OverlapCullingIO
         // SceneManagerModule::BridgeOverlapGenerationToOverlapCulling @0x828BA538 (round 4).
         InOverlappingPairQueue* GetOverlappingPairQueue()                    // :91
         {
-            CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
+            CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
+                                 "Not locked for writing\n", "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\contactgen\\CgsOverlapCullingModuleIO.h", 91);
             return &mOverlappingPairQueue;
         }
         InAddInternalVolumeQueue* GetAddInternalVolumeQueue()                // :92

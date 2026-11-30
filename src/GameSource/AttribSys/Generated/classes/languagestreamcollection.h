@@ -14,18 +14,6 @@
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribinstance.h"
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribute.h"
 
-namespace CgsSceneManager
-{
-namespace CgsCollision
-{
-    // Tears down the stack-resident Attrib::Attribute cursor Num_Items builds. IDA matched
-    // the generic 16-byte-object teardown stub to BaseCollisionGenerator::Destruct — a
-    // symbol-collision artifact, not a real call into collision code. Declaration-only
-    // under the cl /c gate (body lives in its own TU). Mirrors committed surfacelist.h.
-    void BaseCollisionGenerator_Destruct(void* lpThis);
-}
-}
-
 namespace Attrib
 {
 namespace Gen
@@ -77,14 +65,7 @@ namespace Gen
         // + `insrdi r4,r10,32,0` (SpeechEffect::Notify @0x826E7D64). The low-word-only key MISSED.
         static const u64 KU_ITEMS_KEY = 0x67C4A5578AD89D51ull; // Attrib::Hash::languagestreamcollection::Items
 
-        AttributeValue lScratch; // stack-resident Attrib::Attribute cursor, 4 machine words (attribinstance.h)
-        // Get is non-const; Num_Items is const per DWARF -> const_cast the instance.
-        languagestreamcollection* lpSelf = const_cast<languagestreamcollection*>(this);
-        Attribute* lpCursor = reinterpret_cast<Attribute*>(
-            lpSelf->Get(&lScratch, reinterpret_cast<int*>(lpSelf), KU_ITEMS_KEY));
-        unsigned int luLength = static_cast<unsigned int>(lpCursor->GetLength());
-        CgsSceneManager::CgsCollision::BaseCollisionGenerator_Destruct(&lScratch);
-        return luLength;
+        return static_cast<unsigned int>(Get(KU_ITEMS_KEY).GetLength());
     }
 
     inline const RefSpec& languagestreamcollection::Items(u32 luIndex) const

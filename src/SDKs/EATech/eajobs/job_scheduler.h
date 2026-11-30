@@ -68,7 +68,7 @@ namespace Jobs
         // closure walk (24-slot stack list doubling as the visited set via Job::mSeen)
         // registers every reached job not-ready, submits their events + dependency
         // edges, runs their start events, then kicks the backend.
-        void AddTree(Job* lpRootJob);
+        void AddTree(Job& rRootJob);
 
         // job_scheduler.h:59 -- spawn a worker thread described by lrParameters.
         JobThreadHandle AddThread(const JobThreadParameters& lrParameters);

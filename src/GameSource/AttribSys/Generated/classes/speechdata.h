@@ -10,28 +10,11 @@
 //   Attrib::Gen::speechdata::Num_StuntRunIntrosShort       @ 0x82686FA8
 //   Attrib::Gen::speechdata::OnlineVoiceOvers              @ 0x82686E38
 //
-// Each Num_* accessor resolves the named array attribute into a stack-resident 16-byte
-// Attrib::Attribute cursor via Instance::Get(pOut=&cursor, lpName=this, liArg=key), reads
-// its element count via Attribute::GetLength(), tears the cursor down (the X360 reuses/
-// types the cursor slot as a BaseCollisionGenerator), and returns the length. Per DWARF
-// the Num_* accessors are `unsigned int … () const`; Get is non-const on Instance, so the
-// const bodies const_cast `this`. OnlineVoiceOvers instead indexes the array's data block
-// directly (Attrib::Private header count + 24-byte-stride element). Derives (privately)
-// from Attrib::Instance, matching the committed sibling corpus.
+// The Num_* accessors read the length of an Attribute cursor. OnlineVoiceOvers
+// indexes the private array layout directly using its stored length.
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribinstance.h"
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribute.h"
 #include "GameSource/AttribSys/Generated/attrib_private.h"   // Attrib::Private (canonical)
-
-namespace CgsSceneManager
-{
-namespace CgsCollision
-{
-    // Tears down the stack-resident Attrib::Attribute cursor the Num_* accessors build
-    // (the X360 cursor buffer is reused/typed as a BaseCollisionGenerator at this call
-    // site; the real destructor body lives in its own TU). Declaration-only under cl /c.
-    void BaseCollisionGenerator_Destruct(void* lpThis);
-}
-}
 
 namespace Attrib
 {
@@ -118,22 +101,13 @@ namespace Gen
         return *lpTip;
     }
 
-    // Shared Num_* body: resolve the named array attribute into a stack cursor, read its
-    // length, tear the cursor down, and return the length. The attribute key is staged as
-    // the low 32 bits of a 64-bit immediate; the high half is a dead upper word.
     inline unsigned int speechdata::Num_LicenseUpgradeVoiceOvers() const
     {
         // ⭐ KEY WIDTH PAID 2026-09-15 (SOUND-C): the full 64-bit key is staged by the
         // `ori r4,rN,<lo>` + `insrdi r4,rN,32,0` pair at SpeechEffect::Notify's own call
         // sites (see the per-key address below). The old low-word-only key MISSED.
         static const u64 KU_KEY = 0xDC7D75833216CDCCull; // Attrib::Hash::speechdata::LicenseUpgradeVoiceOvers
-        AttributeValue lCursor; // stack-resident Attrib::Attribute cursor (4 machine words)
-        speechdata* lpSelf = const_cast<speechdata*>(this);
-        Attribute* lpAttribute = reinterpret_cast<Attribute*>(
-            lpSelf->Get(&lCursor, reinterpret_cast<int*>(lpSelf), KU_KEY));
-        unsigned int luLength = static_cast<unsigned int>(lpAttribute->GetLength());
-        CgsSceneManager::CgsCollision::BaseCollisionGenerator_Destruct(&lCursor);
-        return luLength;
+        return static_cast<unsigned int>(Get(KU_KEY).GetLength());
     }
 
     inline unsigned int speechdata::Num_RoadRageIntros() const
@@ -142,13 +116,7 @@ namespace Gen
         // `ori r4,rN,<lo>` + `insrdi r4,rN,32,0` pair at SpeechEffect::Notify's own call
         // sites (see the per-key address below). The old low-word-only key MISSED.
         static const u64 KU_KEY = 0x214BFB693E25C262ull; // Attrib::Hash::speechdata::RoadRageIntros
-        AttributeValue lCursor; // stack-resident Attrib::Attribute cursor (4 machine words)
-        speechdata* lpSelf = const_cast<speechdata*>(this);
-        Attribute* lpAttribute = reinterpret_cast<Attribute*>(
-            lpSelf->Get(&lCursor, reinterpret_cast<int*>(lpSelf), KU_KEY));
-        unsigned int luLength = static_cast<unsigned int>(lpAttribute->GetLength());
-        CgsSceneManager::CgsCollision::BaseCollisionGenerator_Destruct(&lCursor);
-        return luLength;
+        return static_cast<unsigned int>(Get(KU_KEY).GetLength());
     }
 
     inline unsigned int speechdata::Num_StuntRunIntros() const
@@ -157,13 +125,7 @@ namespace Gen
         // `ori r4,rN,<lo>` + `insrdi r4,rN,32,0` pair at SpeechEffect::Notify's own call
         // sites (see the per-key address below). The old low-word-only key MISSED.
         static const u64 KU_KEY = 0x0858BBD8BC65B3FBull; // Attrib::Hash::speechdata::StuntRunIntros
-        AttributeValue lCursor; // stack-resident Attrib::Attribute cursor (4 machine words)
-        speechdata* lpSelf = const_cast<speechdata*>(this);
-        Attribute* lpAttribute = reinterpret_cast<Attribute*>(
-            lpSelf->Get(&lCursor, reinterpret_cast<int*>(lpSelf), KU_KEY));
-        unsigned int luLength = static_cast<unsigned int>(lpAttribute->GetLength());
-        CgsSceneManager::CgsCollision::BaseCollisionGenerator_Destruct(&lCursor);
-        return luLength;
+        return static_cast<unsigned int>(Get(KU_KEY).GetLength());
     }
 
     inline unsigned int speechdata::Num_StuntRunIntrosShort() const
@@ -172,13 +134,7 @@ namespace Gen
         // `ori r4,rN,<lo>` + `insrdi r4,rN,32,0` pair at SpeechEffect::Notify's own call
         // sites (see the per-key address below). The old low-word-only key MISSED.
         static const u64 KU_KEY = 0x5C56AC73FE958E6Bull; // Attrib::Hash::speechdata::StuntRunIntrosShort
-        AttributeValue lCursor; // stack-resident Attrib::Attribute cursor (4 machine words)
-        speechdata* lpSelf = const_cast<speechdata*>(this);
-        Attribute* lpAttribute = reinterpret_cast<Attribute*>(
-            lpSelf->Get(&lCursor, reinterpret_cast<int*>(lpSelf), KU_KEY));
-        unsigned int luLength = static_cast<unsigned int>(lpAttribute->GetLength());
-        CgsSceneManager::CgsCollision::BaseCollisionGenerator_Destruct(&lCursor);
-        return luLength;
+        return static_cast<unsigned int>(Get(KU_KEY).GetLength());
     }
 
     // X360 @0x82686E38: index the "OnlineVoiceOvers" array directly. mpAttributeData (+4)
@@ -197,13 +153,7 @@ namespace Gen
     inline unsigned int speechdata::Num_RoadRageIntrosShort() const
     {
         static const u64 KU_KEY = 0x91D3F2CAF1C8CEBCull; // Notify @0x826E86F4/0x826E8704
-        AttributeValue lCursor;
-        speechdata* lpSelf = const_cast<speechdata*>(this);
-        Attribute* lpAttribute = reinterpret_cast<Attribute*>(
-            lpSelf->Get(&lCursor, reinterpret_cast<int*>(lpSelf), KU_KEY));
-        unsigned int luLength = static_cast<unsigned int>(lpAttribute->GetLength());
-        CgsSceneManager::CgsCollision::BaseCollisionGenerator_Destruct(&lCursor);
-        return luLength;
+        return static_cast<unsigned int>(Get(KU_KEY).GetLength());
     }
 
     // The shared RefSpec-array body Notify open-codes at every one of these call sites:

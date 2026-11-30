@@ -310,17 +310,14 @@ namespace Thread
     // ---- EA::Thread::Thread (this TU) --------------------------------------
 
     // sub_82B43EC8 -- the static thread-entry trampoline _beginthreadex jumps to.
-    // Not part of this dossier's public 7 funcs, but Begin must hand its address
-    // to _beginthreadex, so it is reconstructed here store-for-store from its own
-    // per-addr export. It dispatches the runnable, records the return value/status,
-    // and releases the dynamic-data refcount when the thread exits.
-    //
-    // The native XDK CRT entry takes unsigned(__stdcall*)(void*).
-    static unsigned __stdcall ThreadEntryTrampoline(void* pArg)
+    // ARTIST 82B43EC8 is the CRT entry point used by the function-based Begin.
+    // Save the signed result in the live record, then capture the CRT exit code
+    // before dropping the record reference.
+    static unsigned __stdcall RunnableFunctionInternal(void* pArg)
     {
         EAThreadDynamicData* const lpData = static_cast<EAThreadDynamicData*>(pArg);
 
-        // lwsync: acquire the fields published by Begin before we start.
+        // Acquire the fields that Begin published.
         MemoryBarrier();
 
         RunnableFunction            lpFunction = reinterpret_cast<RunnableFunction>(lpData->mpStartContext[0]);
@@ -332,13 +329,12 @@ namespace Thread
 
         lpData->mnStatus = Thread::kStatusRunning;
 
-        intptr_t liReturn;
         if (lpWrapper)
-            liReturn = lpWrapper(lpFunction, lpContext);
+            lpData->mnReturnValue = lpWrapper(lpFunction, lpContext);
         else
-            liReturn = lpFunction(lpContext);
+            lpData->mnReturnValue = lpFunction(lpContext);
 
-        lpData->mnReturnValue = static_cast<s32>(liReturn);
+        const unsigned int nExitCode = static_cast<unsigned int>(lpData->mnReturnValue);
 
         SetCurrentThreadHandle(0, false);
         lpData->mnStatus = Thread::kStatusEnded;
@@ -346,11 +342,11 @@ namespace Thread
         // Release the begin-side refcount (lwarx/stwcx. decrement); free at zero.
         lpData->Release();
 
-        return static_cast<unsigned>(liReturn);
+        return nExitCode;
     }
 
-    // ARTIST82B44248: wrapper or IRunnable::Run at virtual slot4.
-    static unsigned __stdcall ThreadClassEntryTrampoline(void* pArg)
+    // ARTIST 82B44248 invokes the object wrapper or IRunnable::Run.
+    static unsigned __stdcall RunnableObjectInternal(void* pArg)
     {
         EAThreadDynamicData* const pData = static_cast<EAThreadDynamicData*>(pArg);
         MemoryBarrier();
@@ -360,12 +356,16 @@ namespace Thread
         pData->mnStatus = Thread::kStatusRunning;
         RunnableClassUserWrapper const pWrapper =
             reinterpret_cast<RunnableClassUserWrapper>(pData->mpBeginThreadUserWrapper);
-        const intptr_t nReturn = pWrapper ? pWrapper(pRunnable, pContext) : pRunnable->Run(pContext);
-        pData->mnReturnValue = static_cast<s32>(nReturn);
+        if (pWrapper)
+            pData->mnReturnValue = pWrapper(pRunnable, pContext);
+        else
+            pData->mnReturnValue = pRunnable->Run(pContext);
+
+        const unsigned int nExitCode = static_cast<unsigned int>(pData->mnReturnValue);
         SetCurrentThreadHandle(0, false);
         pData->mnStatus = Thread::kStatusEnded;
         pData->Release();
-        return static_cast<unsigned>(nReturn);
+        return nExitCode;
     }
 
     // 0x82B42DC0 -- single `stw 0,0(this)`: no dynamic-data record attached yet.
@@ -545,7 +545,7 @@ namespace Thread
         mThreadData.mpData->mpBeginThreadUserWrapper = reinterpret_cast<void*>(pUserWrapper);
 
         const unsigned nStackSize = pParameters ? static_cast<unsigned>(pParameters->mnStackSize) : 0;
-        const uintptr_t nHandle = _beginthreadex(0, nStackSize, ThreadEntryTrampoline,
+        const uintptr_t nHandle = _beginthreadex(0, nStackSize, RunnableFunctionInternal,
             mThreadData.mpData, CREATE_SUSPENDED,
             reinterpret_cast<unsigned*>(&mThreadData.mpData->mnThreadId));
         mThreadData.mpData->mhThread = reinterpret_cast<HANDLE>(nHandle);
@@ -609,7 +609,7 @@ namespace Thread
         mThreadData.mpData->mpBeginThreadUserWrapper = reinterpret_cast<void*>(pUserWrapper);
 
         const unsigned nStackSize = pParameters ? static_cast<unsigned>(pParameters->mnStackSize) : 0;
-        const uintptr_t nHandle = _beginthreadex(0, nStackSize, ThreadClassEntryTrampoline,
+        const uintptr_t nHandle = _beginthreadex(0, nStackSize, RunnableObjectInternal,
             mThreadData.mpData, CREATE_SUSPENDED,
             reinterpret_cast<unsigned*>(&mThreadData.mpData->mnThreadId));
         mThreadData.mpData->mhThread = reinterpret_cast<HANDLE>(nHandle);

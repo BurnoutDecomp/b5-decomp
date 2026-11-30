@@ -1,3 +1,4 @@
+#include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribute.h"
 #include "attribinstance.h"
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/vechashmap.h"  // Class::GetKey
 #include "GameShared/GameClasses/Core/CgsAssert.h"
@@ -32,7 +33,7 @@ namespace Attrib
             : 0;
     }
 
-    // Attrib::Instance (and Collection / AttributeValue) are declared in attribinstance.h.
+    // Attrib::Instance and Collection are declared in attribinstance.h.
 
     // Attrib::Instance::Unmodify @ 0x8280D118
     // Drop a "modified" instance back onto its parent/default collection. When the modified
@@ -209,28 +210,9 @@ namespace Attrib
         return Change(RefSpec_GetCollectionWithDefault(lpRefSpec));
     }
 
-    // @0x828081B0 -- resolve luAttributeKey against the instance whose address arrives in
-    // lpName and copy the resulting 16-byte Attrib::Attribute cursor into pOut (the X360
-    // returns the cursor by value through the hidden sret pointer in r3, which is why the
-    // out parameter leads and `this` rides in r4). An instance with no collection yields a
-    // zeroed cursor.
-    void* Instance::Get(AttributeValue* pOut, int* lpName, u64 luAttributeKey)
+    Attribute Instance::Get(u64 luAttributeKey) const
     {
-        Instance* lpInstance = reinterpret_cast<Instance*>(lpName);
-        AttributeValue lScratch;
-        AttributeValue* lpValue;
-        if (lpInstance->mpCollection)
-        {
-            lpValue = reinterpret_cast<AttributeValue*>(
-                Collection_Get(&lScratch, lpInstance->mpCollection, lpInstance, luAttributeKey));
-        }
-        else
-        {
-            std::memset(&lScratch, 0, sizeof(lScratch));
-            lpValue = &lScratch;
-        }
-        *pOut = *lpValue;
-        return pOut;
+        return mpCollection ? mpCollection->Get(*this, luAttributeKey) : Attribute();
     }
 
     // @0x82805880 -- `lwz r3,0(r3); if (!r3) return 0; b Attrib__Collection__GetData`.

@@ -171,7 +171,7 @@ namespace CgsCollision
 
         CgsDev::PerfMonCpu::StartMonitor(_miStartJobsPerfMon);
         EA::Jobs::JobScheduler* lpScheduler = CgsSystem::JobManager();
-        lpScheduler->AddTree(lpRootJob);
+        lpScheduler->AddTree(*lpRootJob);
         CgsDev::PerfMonCpu::StopMonitor(_miStartJobsPerfMon);
 
         // ARTIST loads the writable debug flag at 0x83011F10.
@@ -211,7 +211,7 @@ namespace CgsCollision
             CgsDev::PerfMonCpu::StopMonitor(_miStartJobsPerfMon);
         }
 
-        CgsSystem::JobManager()->AddTree(lpRootJob);
+        CgsSystem::JobManager()->AddTree(*lpRootJob);
         return lpRootJob;
     }
 
@@ -236,7 +236,7 @@ namespace CgsCollision
             mabUsedBatches[luBatchIndex] = true;
         }
 
-        CgsSystem::JobManager()->AddTree(lpRootJob);
+        CgsSystem::JobManager()->AddTree(*lpRootJob);
         return lpRootJob;
     }
 

@@ -13,18 +13,6 @@
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribinstance.h"
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribute.h"
 
-namespace CgsSceneManager
-{
-namespace CgsCollision
-{
-    // Tears down the stack-resident Attrib::Attribute cursor Num_RandomTrafficColours
-    // builds. IDA matched the generic 16-byte-object teardown stub to
-    // BaseCollisionGenerator::Destruct -- a symbol collision, not collision code.
-    // Declaration-only; mirrors committed surfacelist.h / languagestreamcollection.h.
-    void BaseCollisionGenerator_Destruct(void* lpThis);
-}
-}
-
 namespace Attrib
 {
 namespace Gen
@@ -80,18 +68,10 @@ namespace Gen
             mpAttributeData = DefaultDataArea(8u);
     }
 
-    // Inlined at VehicleTypeRuntime::Prepare @0x82761FE0. Get is non-const and this accessor is
-    // const per DWARF, so the instance is const_cast -- the languagestreamcollection precedent.
+    // Inlined at VehicleTypeRuntime::Prepare @0x82761FE0.
     inline unsigned int burnoutcargraphicsasset::Num_RandomTrafficColours() const
     {
-        AttributeValue lScratch;   // stack-resident Attrib::Attribute cursor (attribinstance.h)
-        burnoutcargraphicsasset* lpSelf = const_cast<burnoutcargraphicsasset*>(this);
-        Attribute* lpCursor = reinterpret_cast<Attribute*>(
-            lpSelf->Get(&lScratch, reinterpret_cast<int*>(lpSelf),
-                        KU_RANDOM_TRAFFIC_COLOURS_ATTRIBUTE_KEY));
-        unsigned int luLength = static_cast<unsigned int>(lpCursor->GetLength());
-        CgsSceneManager::CgsCollision::BaseCollisionGenerator_Destruct(&lScratch);
-        return luLength;
+        return static_cast<unsigned int>(Get(KU_RANDOM_TRAFFIC_COLOURS_ATTRIBUTE_KEY).GetLength());
     }
 
     // Inlined at VehicleTypeRuntime::Prepare @0x8276203C.

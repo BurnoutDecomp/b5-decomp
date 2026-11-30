@@ -344,9 +344,7 @@ namespace Attrib
         {
             {
                 Instance lInstance(lpCollection, NULL);
-                AttributeValue lCursor;
-                Attribute& lrAttribute = *reinterpret_cast<Attribute*>(
-                    lInstance.Get(&lCursor, reinterpret_cast<int*>(&lInstance), lrSpec.GetAttribKey()));
+                Attribute lrAttribute = lInstance.Get(lrSpec.GetAttribKey());
                 if (lrAttribute.GetLength() != 0
                     && static_cast<unsigned int>(lrAttribute.GetLength()) > lrSpec.GetIndex()
                     && !lrAttribute.IsInherited())

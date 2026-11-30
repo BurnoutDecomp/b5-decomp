@@ -2,7 +2,7 @@
 #include "GameShared/GameClasses/System/Resource/CgsResourcePoolModule.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
 #include "GameShared/GameClasses/Development/CgsStrStream.h" // original formatted pool assertions
-#include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"
+#include "GameShared/GameClasses/System/Resource/CgsResourcePerformanceUtils.h"
 #include "rw/rwcore_structs.h"                        // rw::IResourceAllocator / Resource (CreatePool test driver)
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"  // [5b TEST] trace
 #include "GameShared/GameClasses/Memory/CgsMemoryModuleIO.h"  // CreateResourceRequest/Response + MemoryIO buffers (async dispatch)
@@ -357,38 +357,66 @@ namespace CgsResource
     PoolModule::EUpdateResult PoolModule::Update(CgsModule::IOBufferStack*, CgsModule::IOBufferStack*,
         const PoolIO::InputBuffer* lpIn, PoolIO::OutputBuffer* lpOut)
     {
+        lpOut->LockForWrite();
+        lpIn->LockForRead();
+        ProcessInputBuffer(lpIn, lpOut);
+        lpIn->UnlockForRead();
+        ProcessReceiverQueue(lpOut);
+        if (Pool::_miPoolModuleStatePerfMon > -1)
+            CgsDev::PerfMonCpu::StartMonitor(Pool::_miPoolModuleStatePerfMon);
 
+        if (mProcessState == E_UPDATESTATE_IDLE)
         {
-            lpOut->LockForWrite();
-            lpIn->LockForRead();
-            ProcessInputBuffer(static_cast<const PoolIO::InputBuffer*>(lpIn), lpOut);
-            lpIn->UnlockForRead();
-            ProcessReceiverQueue(lpOut);
-            if (mProcessState == E_UPDATESTATE_IDLE)
-            {
-                Events::AllocateResourceListRequest lRequest;
-                if (mPendingAllocationRequests.Pop(&lRequest))
-                    DoAllocateResourceListRequest(&lRequest, lpOut);
-            }
+            PoolPerfMonHelper lHelper(Pool::_miPoolModuleIdle);
+            Events::AllocateResourceListRequest lRequest;
+            if (mPendingAllocationRequests.Pop(&lRequest))
+                DoAllocateResourceListRequest(&lRequest, lpOut);
         }
+
+        switch (mProcessState)
         {
-            switch (mProcessState)
-            {
-            case E_UPDATESTATE_ALLOCATING_LIST: UpdateAllocating(lpOut); break;
-            case E_UPDATESTATE_DEALLOCATING_LIST: UpdateDeAllocating(lpOut); break;
-            case E_UPDATESTATE_LIVEUPDATE: UpdateLiveUpdate(lpOut); break;
-            }
-            if (mProcessState == E_UPDATESTATE_INTELLIFRAG)
-                UpdateIntelliFrag(lpOut);
-            if (mProcessState == E_UPDATESTATE_EMERGENCYFRAG)
-                UpdateEmergencyFrag(lpOut);
-            lpOut->UnlockForWrite();
-        }
+        case E_UPDATESTATE_ALLOCATING_LIST:
         {
-            for (s32 li = 0; li < KI_MAX_POOLS; ++li)
-                if (maPools[li].GetId() != -1)
-                    maPools[li].Update();
+            PoolPerfMonHelper lHelper(Pool::_miPoolModuleAllocating);
+            UpdateAllocating(lpOut);
+            break;
         }
+        case E_UPDATESTATE_DEALLOCATING_LIST:
+        {
+            PoolPerfMonHelper lHelper(Pool::_miPoolModuleDeallocating);
+            UpdateDeAllocating(lpOut);
+            break;
+        }
+        case E_UPDATESTATE_LIVEUPDATE:
+        {
+            PoolPerfMonHelper lHelper(Pool::_miPoolModuleLiveupdate);
+            UpdateLiveUpdate(lpOut);
+            break;
+        }
+        }
+        if (mProcessState == E_UPDATESTATE_INTELLIFRAG)
+        {
+            PoolPerfMonHelper lHelper(Pool::_miPoolModuleIntellifrag);
+            UpdateIntelliFrag(lpOut);
+        }
+        if (mProcessState == E_UPDATESTATE_EMERGENCYFRAG)
+        {
+            PoolPerfMonHelper lHelper(Pool::_miPoolModuleEmergencyFrag);
+            UpdateEmergencyFrag(lpOut);
+        }
+        if (Pool::_miPoolModuleStatePerfMon > -1)
+            CgsDev::PerfMonCpu::StopMonitor(Pool::_miPoolModuleStatePerfMon);
+        lpOut->UnlockForWrite();
+
+        if (Pool::_miPoolUpdatePerfMon > -1)
+            CgsDev::PerfMonCpu::StartMonitor(Pool::_miPoolUpdatePerfMon);
+        for (s32 li = 0; li < KI_MAX_POOLS; ++li)
+        {
+            if (maPools[li].GetId() != -1)
+                maPools[li].Update();
+        }
+        if (Pool::_miPoolUpdatePerfMon > -1)
+            CgsDev::PerfMonCpu::StopMonitor(Pool::_miPoolUpdatePerfMon);
         return mProcessState == E_UPDATESTATE_EMERGENCYFRAG ? E_RESULT_REQUIRE_STALL : E_RESULT_OK;
     }
 
@@ -539,55 +567,52 @@ namespace CgsResource
     void PoolModule::ProcessInputBuffer(const PoolIO::InputBuffer* lpInputBuffer,
                                        PoolIO::OutputBuffer* lpOutputBuffer)
     {
-        if (lpInputBuffer == 0)
-            FirePoolCreateAssert("lpBuffer", 1069);
-
-        const PoolIO::InputBuffer::PoolInputQueue* lpQueue = lpInputBuffer->GetPoolInputQueue();
-        const CgsModule::Event* lpEvent = 0;
-        s32 liSize = 0;
-        s32 liId = lpQueue->GetFirstEvent(&lpEvent, &liSize);
-        while (lpEvent != 0)
+        CGS_ASSERT_AT(lpInputBuffer, "lpBuffer", CGS_ARTIST_POOL_MODULE_FILE, 1069);
+        const CgsModule::Event* lpEvent;
+        s32 liSize;
+        s32 liId = lpInputBuffer->GetPoolInputQueue()->GetFirstEvent(&lpEvent, &liSize);
+        while (lpEvent)
         {
-            if (liId == 0)
-                SendCreatePoolMemoryRequest(
-                    reinterpret_cast<const Events::CreatePoolRequest*>(lpEvent), lpOutputBuffer);
-            else if (liId == 2)
-                SendDeletePoolMemoryRequest(
-                    reinterpret_cast<const Events::DeletePoolRequest*>(lpEvent), lpOutputBuffer);
-            else if (liId == 4)
-                DoAcquireResourceRequest(
-                    reinterpret_cast<const Events::AcquireResourceRequest*>(lpEvent), lpOutputBuffer);
-            else if (liId == 5)
-                DoAcquireResourceListRequest(
-                    reinterpret_cast<const Events::AcquireResourceListRequest*>(lpEvent), lpOutputBuffer);
-            else if (liId == 8)
-                DoUnacquireResourceRequest(
-                    reinterpret_cast<const Events::UnacquireResourceRequest*>(lpEvent), lpOutputBuffer);
-            else if (liId == 10)
+            switch (liId)
             {
-                // ARTIST jump-table slot 10 targets the next-event advance directly.
+            case 0:
+                SendCreatePoolMemoryRequest(reinterpret_cast<const Events::CreatePoolRequest*>(lpEvent), lpOutputBuffer);
+                break;
+            case 2:
+                SendDeletePoolMemoryRequest(reinterpret_cast<const Events::DeletePoolRequest*>(lpEvent), lpOutputBuffer);
+                break;
+            case 4:
+                DoAcquireResourceRequest(reinterpret_cast<const Events::AcquireResourceRequest*>(lpEvent), lpOutputBuffer);
+                break;
+            case 5:
+                DoAcquireResourceListRequest(reinterpret_cast<const Events::AcquireResourceListRequest*>(lpEvent), lpOutputBuffer);
+                break;
+            case 8:
+                DoUnacquireResourceRequest(reinterpret_cast<const Events::UnacquireResourceRequest*>(lpEvent), lpOutputBuffer);
+                break;
+            case 16:
+                mPendingAllocationRequests.Push(reinterpret_cast<const Events::AllocateResourceListRequest*>(lpEvent));
+                break;
+            case 18:
+                DoFixUpAndResolveResourceListRequest(reinterpret_cast<const Events::FixUpAndResolveResourceListRequest*>(lpEvent), lpOutputBuffer);
+                break;
+            case 20:
+                DoUnloadResourceListRequest(reinterpret_cast<const Events::UnloadResourceListRequest*>(lpEvent), lpOutputBuffer);
+                break;
+            case 11:
+                DoInvalidatePoolRequest(reinterpret_cast<const Events::InvalidatePoolRequest*>(lpEvent), lpOutputBuffer);
+                break;
+            case 12:
+                DoValidatePoolRequest(reinterpret_cast<const Events::ValidatePoolRequest*>(lpEvent), lpOutputBuffer);
+                break;
+            case 10:
+                // This slot advances to the next event in ARTIST.
+                break;
+            default:
+                CGS_FAIL_AT("Invalid Event Id.\n", CGS_ARTIST_POOL_MODULE_FILE, 1155);
+                break;
             }
-            else if (liId == 11)
-                DoInvalidatePoolRequest(
-                    reinterpret_cast<const Events::InvalidatePoolRequest*>(lpEvent), lpOutputBuffer);
-            else if (liId == 12)
-                DoValidatePoolRequest(
-                    reinterpret_cast<const Events::ValidatePoolRequest*>(lpEvent), lpOutputBuffer);
-            else if (liId == 16)
-                mPendingAllocationRequests.Push(
-                    reinterpret_cast<const Events::AllocateResourceListRequest*>(lpEvent));
-            else if (liId == 18)
-                DoFixUpAndResolveResourceListRequest(
-                    reinterpret_cast<const Events::FixUpAndResolveResourceListRequest*>(lpEvent), lpOutputBuffer);
-            else if (liId == 20)
-                DoUnloadResourceListRequest(
-                    reinterpret_cast<const Events::UnloadResourceListRequest*>(lpEvent), lpOutputBuffer);
-            else
-                FirePoolCreateAssert("Invalid Event Id.\n", 1155);
-
-            const CgsModule::Event* lpNext = 0;
-            liId = lpQueue->GetNextEvent(lpEvent, &lpNext, &liSize);
-            lpEvent = lpNext;
+            liId = lpInputBuffer->GetPoolInputQueue()->GetNextEvent(lpEvent, &lpEvent, &liSize);
         }
     }
 

@@ -36,16 +36,16 @@ namespace Environment
 
 struct StaticPassbyControl : public BrnSound::Logic::BrnEffectControl
 {
-    // DWARF BrnStaticPassbyControl.h:175. One recorded pass-by (32-byte, 16-aligned).
-    struct PassbyRecord
-    {
-        rw::math::vpu::Vector3 mvPosition;  // @ +0x00 (16 bytes, quad-aligned)
-        f32                    mfTimeStamp;  // @ +0x10
-    };
-
     // DWARF BrnStaticPassbyControl.h (PassbyHistory). A fixed 5-slot ring of pass-bys.
     struct PassbyHistory
     {
+        // DWARF BrnStaticPassbyControl.h:175. One recorded pass-by (32-byte, 16-aligned).
+        struct PassbyRecord
+        {
+            rw::math::vpu::Vector3 mvPosition;  // @ +0x00 (16 bytes, quad-aligned)
+            f32                    mfTimeStamp;  // @ +0x10
+        };
+
         CgsContainers::Array<PassbyRecord, 5> mPassbyRecords;  // committed Array<T,N> (DWARF h:184/196)
 
         // @ 0x8269B7D0 -- refuse-if-near-existing then append; true if a new record added.

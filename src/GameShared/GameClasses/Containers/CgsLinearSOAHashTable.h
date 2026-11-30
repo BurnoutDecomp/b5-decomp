@@ -56,7 +56,7 @@ namespace CgsContainers
         // ARTIST 0x828F0A60 calls the separately emitted int-table initializer.
         __declspec(noinline) void Initialize(KeyType* lpKeys, ValueType* lpValues, HashBits luLength)
         {
-            CGS_ASSERT_STREAM_AT(luLength != 0 && ((luLength - 1) & luLength) == 0,
+            CGS_ASSERT_STREAM_AT(luLength > 0 && ((luLength - 1) & luLength) == 0,
                 "Length of hash table must be more than 0 and a power of 2\n",
                 CGS_LINEAR_SOA_ARTIST_FILE, 167);
             miLength = luLength;

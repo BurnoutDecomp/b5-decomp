@@ -4,8 +4,6 @@
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribdatabaseprivate.h" // Attrib::DatabasePrivate (Node::GetTypeDesc indexed-type table)
 
 #include "types.hpp" // uintptr_t
-#include <cstring> // memset
-#include <new>     // placement new (Collection_Get builds the cursor in the caller's buffer)
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX (AttribSys v1.2.1.2).
 //   Attrib::Attribute::Attribute   @ 0x82805AF0
@@ -14,39 +12,13 @@
 //   Attrib::Attribute::GetInternalPointer @ 0x82805B88   (landed 2026-08-04)
 //   Attrib::Node::GetPointer       @ 0x828045B0   (landed 2026-07-31)
 //   Attrib::Node::GetCount         @ 0x82804610   (landed 2026-07-31)
-//   Attrib::Collection::Get        @ 0x82807E30   (landed 2026-07-31, as Collection_Get)
+//   Attrib::Collection::Get        @ 0x82807E30
 //
 // Node::GetPointer and Node::GetCount are the two primitives the whole generated-accessor
 // surface stands on -- every Num_<array>() and every indexed element read bottoms out in
 // one of them. GetPointer was a __debugbreak() trap with a one-argument signature until
 // 2026-07-31; it is neither. Both were recovered from the IDA database rather than the
 // JSON export set (GetPointer @0x828045B0 has no export entry at all, GetCount does).
-
-namespace CgsSceneManager
-{
-namespace CgsCollision
-{
-    // ========================================================================
-    // The Attrib::Attribute cursor teardown -- Attrib::Attribute::~Attribute
-    // ========================================================================
-    // Every generated Num_<array>() accessor builds an Attribute on the stack and ends by
-    // calling this; IDA resolves the call to
-    // CgsSceneManager::CgsCollision::BaseCollisionGenerator::Destruct @0x8284CB38, which is
-    // an IDENTICAL-CODE-FOLDING artifact -- that address is the one shared `blr` every
-    // empty destructor in the image collapsed onto, and the collision generator merely won
-    // the naming race. The real callee is ~Attribute, and it is empty: an Attribute is four
-    // borrowed pointers ({instance, collection, node, data}) and owns none of them.
-    //
-    // Homed here, beside Attribute itself, because this is the only thing the symbol is.
-    // Four generated headers (surfacelist / speechdata / languagestreamcollection /
-    // shotgroup) declare it as this free-function seam; they had no definition to link
-    // against until 2026-07-31, which went unnoticed only because every one of those
-    // accessors was inline and uninstantiated.
-    void BaseCollisionGenerator_Destruct(void* /*lpThis*/)
-    {
-    }
-}
-}
 
 namespace Attrib
 {
@@ -153,7 +125,7 @@ namespace Attrib
     // from the instance's layout block (instance.mpAttributeData, +4) -- and, for an
     // inherited node, from the COLLECTION the value was found in, which is why the X360
     // leaves that collection in r5 across the call (`stw r5,4(r31)` does not clobber it).
-    Attribute::Attribute(const Instance& lrInstance, const Collection* lpCollection, Node* lpNode)
+    __declspec(noinline) Attribute::Attribute(const Instance& lrInstance, const Collection* lpCollection, Node* lpNode)
         : mpInstance(&lrInstance), mpCollection(lpCollection), mpNode(lpNode), mpData(0)
     {
         if (lpNode && (lpNode->muFlags & 0x2u) == 0)
@@ -251,27 +223,15 @@ namespace Attrib
         return lpArray->GetData(luIndex);
     }
 
-    // ========================================================================
-    // Attrib::Collection::Get @ 0x82807E30   (as the Collection_Get seam)
-    // ========================================================================
-    // Resolve luKey through lpCollection's parent/layout chain and hand back a cursor bound
-    // to (lpInstance, the container that actually held the key, the node). A miss yields a
-    // zeroed cursor. The X360 returns the 16-byte Attribute by value through the hidden
-    // sret pointer -- it builds it in a stack local and copies the four words out; building
-    // it straight into the caller's buffer is the same thing without the console's
-    // 4-byte-word copy loop, which does not survive the x64 widening anyway.
-    //
-    // Homed here rather than in attribcollection.cpp because Attribute is only complete in
-    // attribute.h, which includes attribinstance.h -- see the seam's declaration there.
-    void* Collection_Get(void* lpOut, Collection* lpCollection,
-                         const Instance* lpInstance, u64 luKey)
+    // The cursor borrows the instance and schema fields.
+    Attribute::~Attribute()
     {
-        const Collection* lpContainer = 0;
-        Node* lpNode = lpCollection->GetNode(luKey, lpContainer);
-        if (lpNode)
-            new (lpOut) Attribute(*lpInstance, lpContainer, lpNode);
-        else
-            std::memset(lpOut, 0, sizeof(Attribute));
-        return lpOut;
+    }
+
+    Attribute Collection::Get(const Instance& lrInstance, u64 luKey) const
+    {
+        const Collection* lpContainer;
+        Attrib::Node* lpNode = GetNode(luKey, lpContainer);
+        return lpNode ? Attribute(lrInstance, lpContainer, lpNode) : Attribute();
     }
 }

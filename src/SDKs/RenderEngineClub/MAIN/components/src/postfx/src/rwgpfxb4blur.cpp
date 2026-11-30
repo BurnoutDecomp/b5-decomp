@@ -65,7 +65,7 @@ namespace postfx
     void B4Blur::State::SetBlendSharpness(f32 lfSharpness)
     {
         const f32 lfPower = static_cast<f32>(
-            std::pow((static_cast<double>(lfSharpness) + 1.0) * 0.5, 16.0));   // frsp of pow(...)
+            std::pow(static_cast<double>((lfSharpness + 1.0f) * 0.5f), 16.0));   // frsp of pow(...)
         const f32 lfScaled = lfPower * 500.0f;
 
         m_blendSharpMUL = lfScaled + 1.0f;   // +0x48

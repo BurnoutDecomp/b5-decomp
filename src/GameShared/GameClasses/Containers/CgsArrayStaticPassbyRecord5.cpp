@@ -24,7 +24,7 @@
 
 namespace
 {
-typedef BrnSound::Vehicles::Environment::StaticPassbyControl::PassbyRecord
+typedef BrnSound::Vehicles::Environment::StaticPassbyControl::PassbyHistory::PassbyRecord
     PassbyRecord;
 }
 

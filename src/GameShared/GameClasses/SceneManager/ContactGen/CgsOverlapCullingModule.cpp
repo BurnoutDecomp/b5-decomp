@@ -456,27 +456,27 @@ void OverlapCullingModule::SetContactGenerator(void* lpContactGenerator)
 // ---------------------------------------------------------------------------
 void OverlapCullingModule::ProcessAddInternalVolumeQueue(const OverlapCullingIO::InputBuffer* lpInputBuffer)
 {
-    CGS_ASSERT(lpInputBuffer != 0, "lpInputBuffer != NULL");   // :309
-
+    CGS_ASSERT_AT(lpInputBuffer != 0, "lpInputBuffer != NULL", KAC_ARTIST_ASSERT_FILE, 309);   // :309
     const OverlapCullingIO::InAddInternalVolumeQueue* lpQueue =
         lpInputBuffer->GetAddInternalVolumeQueue();
-
     for (s32 liEvent = 0; liEvent < lpQueue->GetLength(); ++liEvent)
     {
-        const OverlapCullingIO::AddInternalCollisionVolume& lrEvent = lpQueue->GetEvent(liEvent);
+        const OverlapCullingIO::AddInternalCollisionVolume lEvent = lpQueue->GetEvent(liEvent);
+        CGS_ASSERT_AT(lEvent.muVolumeInstanceIndex < KU_MAX_NUM_VOLUME_INSTANCES,
+                   "lEvent.muVolumeInstanceIndex < static_cast<uint32_t>( KI_MAX_NUM_VOLUME_INSTANCES )",
+                      KAC_ARTIST_ASSERT_FILE, 321);          // :321
+        CGS_ASSERT_AT(lEvent.muInternalVolumeInstanceIndex < KU_MAX_NUM_VOLUME_INSTANCES,
+                   "lEvent.muInternalVolumeInstanceIndex < static_cast<uint32_t>( KI_MAX_NUM_VOLUME_INSTANCES )",
+                      KAC_ARTIST_ASSERT_FILE, 322);  // :322
+        CGS_ASSERT_AT(lEvent.muEscapeVolumeInstanceIndex < KU_MAX_NUM_VOLUME_INSTANCES,
+                   "lEvent.muEscapeVolumeInstanceIndex < static_cast<uint32_t>( KI_MAX_NUM_VOLUME_INSTANCES )",
+                      KAC_ARTIST_ASSERT_FILE, 323);    // :323
 
-        CGS_ASSERT(lrEvent.muVolumeInstanceIndex < KU_MAX_NUM_VOLUME_INSTANCES,
-                   "lEvent.muVolumeInstanceIndex < static_cast<uint32_t>( KI_MAX_NUM_VOLUME_INSTANCES )");          // :321
-        CGS_ASSERT(lrEvent.muInternalVolumeInstanceIndex < KU_MAX_NUM_VOLUME_INSTANCES,
-                   "lEvent.muInternalVolumeInstanceIndex < static_cast<uint32_t>( KI_MAX_NUM_VOLUME_INSTANCES )");  // :322
-        CGS_ASSERT(lrEvent.muEscapeVolumeInstanceIndex < KU_MAX_NUM_VOLUME_INSTANCES,
-                   "lEvent.muEscapeVolumeInstanceIndex < static_cast<uint32_t>( KI_MAX_NUM_VOLUME_INSTANCES )");    // :323
-
-        mabIsUsingInternalCollision.SetBit(lrEvent.muVolumeInstanceIndex);
-        mauInternalVolumeInstanceIndex[lrEvent.muVolumeInstanceIndex] =
-            lrEvent.muInternalVolumeInstanceIndex;
-        mauEscapeVolumeInstanceIndex[lrEvent.muVolumeInstanceIndex] =
-            lrEvent.muEscapeVolumeInstanceIndex;
+        mabIsUsingInternalCollision.SetBit(lEvent.muVolumeInstanceIndex);
+        mauInternalVolumeInstanceIndex[lEvent.muVolumeInstanceIndex] =
+            lEvent.muInternalVolumeInstanceIndex;
+        mauEscapeVolumeInstanceIndex[lEvent.muVolumeInstanceIndex] =
+            lEvent.muEscapeVolumeInstanceIndex;
     }
 }
 
@@ -510,8 +510,8 @@ void OverlapCullingModule::ProcessAddInternalVolumeQueue(const OverlapCullingIO:
 void OverlapCullingModule::ProcessOverlapsQueue(OverlapCullingIO::OutputBuffer* lpOutputBuffer,
                                                 const OverlapCullingIO::InputBuffer* lpInputBuffer)
 {
-    CGS_ASSERT(lpInputBuffer != 0, "lpInputBuffer != NULL");    // :239
-    CGS_ASSERT(lpOutputBuffer != 0, "lpOutputBuffer != NULL");  // :240
+    CGS_ASSERT_AT(lpInputBuffer != 0, "lpInputBuffer != NULL", KAC_ARTIST_ASSERT_FILE, 239);    // :239
+    CGS_ASSERT_AT(lpOutputBuffer != 0, "lpOutputBuffer != NULL", KAC_ARTIST_ASSERT_FILE, 240);  // :240
 
     // Reset the per-frame pair/contact statistics (the six stwx, in the asm's order).
     muNumPrimPrimPairs    = 0;  // this+0x6C278
@@ -625,8 +625,8 @@ void OverlapCullingModule::ProcessOverlap(OverlappingPair& lrOverlappingPair,
     }
 
     DoPairQuery(lpOutputBuffer,
-                lpVolInstA, lrOverlappingPair.muVolumeInstanceA, lpVolA,
-                lpVolInstB, lrOverlappingPair.muVolumeInstanceB, lpVolB,
+                lpVolInstA, static_cast<u32>(liVolumeInstanceIndexA), lpVolA,
+                lpVolInstB, static_cast<u32>(liVolumeInstanceIndexB), lpVolB,
                 lrOverlappingPair.mfPadding);
 }
 

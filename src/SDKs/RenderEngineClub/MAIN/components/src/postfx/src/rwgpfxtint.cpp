@@ -37,13 +37,17 @@ namespace rw { namespace graphics { namespace postfx {
     // ARTIST 0x823FE7F0.
     renderengine::ProgramBufferData* Tint::InitializePixelProgram(rw::IResourceAllocator* allocator)
     {
-        renderengine::ProgramBufferParameters params = {};
+        renderengine::ProgramBufferParameters params;
+        params.mMicrocodeParts.cbCachedPartSize = 0;
+        params.mMicrocodeParts.cbPhysicalPartSize = 0;
+        params.muConstantTableSize = 0;
+        params.muNumVariables = 0;
         params.mpFunction = kTintPixelProgram;
         params.miShaderType = 1;
         params.muProgramSize = sizeof(kTintPixelProgram);
         const rw::ResourceDescriptor descriptor =
             renderengine::ProgramBuffer::GetResourceDescriptor(params);
-        gTintPixelProgramResource = allocator->DoAllocate(descriptor, 0);
+        gTintPixelProgramResource = allocator->Allocate(descriptor, 0);
         gpTintPixelProgram = renderengine::ProgramBuffer::Initialize(
             &gTintPixelProgramResource, &params);
         return gpTintPixelProgram;

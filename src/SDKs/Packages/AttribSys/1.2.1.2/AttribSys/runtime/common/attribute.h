@@ -97,6 +97,9 @@ namespace Attrib
     class Attribute
     {
     public:
+        Attribute() : mpInstance(0), mpCollection(0), mpNode(0), mpData(0) {}
+        ~Attribute();
+
         // Attribute @ 0x82805AF0 — bind to (instance, collection, node); cache the value
         // pointer unless the node is flagged no-pointer (0x2).
         Attribute(const Instance& lrInstance, const Collection* lpCollection, Node* lpNode);
@@ -130,11 +133,5 @@ namespace Attrib
         void*             mpData;        // +0xC
     };
 
-    // The generated Num_<array>() accessors declare their stack cursor as an opaque
-    // Attrib::AttributeValue (attribinstance.h, which cannot name Attribute) and let
-    // Instance::Get / Collection_Get build an Attribute into it. Keep the two in step.
-    CGS_STATIC_ASSERT((sizeof(AttributeValue) == sizeof(Attribute)),
-                  "Attrib::AttributeValue must be a byte-exact stack home for Attrib::Attribute");
-    CGS_STATIC_ASSERT((__alignof(AttributeValue) >= __alignof(Attribute)),
-                  "Attrib::AttributeValue must be at least as aligned as Attrib::Attribute");
+    CGS_STATIC_ASSERT((sizeof(Attribute) == 0x10), "ARTIST Attribute cursor size");
 }

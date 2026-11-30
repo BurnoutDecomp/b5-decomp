@@ -334,7 +334,7 @@ namespace CgsCollision
         }
 
         CgsDev::PerfMonCpu::StartMonitor(_miStartJobsPerfMon);   // 0x82811668
-        CgsSystem::JobManager()->AddTree(lpParentJob);          // 0x82811678
+        CgsSystem::JobManager()->AddTree(*lpParentJob);          // 0x82811678
         CgsDev::PerfMonCpu::StopMonitor(_miStartJobsPerfMon);    // 0x82811680
 
         return lpParentJob;
@@ -388,7 +388,7 @@ namespace CgsCollision
             CgsDev::PerfMonCpu::StopMonitor(_miStartJobsPerfMon);
         }
 
-        CgsSystem::JobManager()->AddTree(lpParentJob);
+        CgsSystem::JobManager()->AddTree(*lpParentJob);
         return lpParentJob;
     }
 
@@ -440,7 +440,7 @@ namespace CgsCollision
             CgsDev::PerfMonCpu::StopMonitor(_miStartJobsPerfMon);
         }
 
-        CgsSystem::JobManager()->AddTree(lpParentJob);
+        CgsSystem::JobManager()->AddTree(*lpParentJob);
         return lpParentJob;
     }
 }

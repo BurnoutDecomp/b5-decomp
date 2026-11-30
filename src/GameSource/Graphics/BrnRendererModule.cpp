@@ -917,7 +917,7 @@ void BrnRendererModule::ConvertObjectsToMeshes(CgsGraphics::BufferedDispatchFram
         {
             for (u32 job = 1; job < KU_NUM_OBJECT_TO_MESH_DISPATCH_JOBS; ++job)
                 maObjectToMeshJob[job].DependsOn(maObjectToMeshJob[job - 1], EA::Jobs::Event::EVENT_WHEN_JOB_END);
-            scheduler.AddTree(&maObjectToMeshJob[KU_NUM_OBJECT_TO_MESH_DISPATCH_JOBS - 1]);
+            scheduler.AddTree(maObjectToMeshJob[KU_NUM_OBJECT_TO_MESH_DISPATCH_JOBS - 1]);
         }
         for (u32 job = 0; job < KU_NUM_OBJECT_TO_MESH_DISPATCH_JOBS; ++job)
             maObjectToMeshJob[job].WaitOn();
@@ -1052,7 +1052,7 @@ void BrnRendererModule::SortDispatchLists(CgsGraphics::DispatchFrame& meshFrame)
             sceneJobs[i]->DependsOn(*previous, EA::Jobs::Event::EVENT_WHEN_JOB_END);
             previous = sceneJobs[i];
         }
-        scheduler.AddTree(previous);
+        scheduler.AddTree(*previous);
     }
 }
 
