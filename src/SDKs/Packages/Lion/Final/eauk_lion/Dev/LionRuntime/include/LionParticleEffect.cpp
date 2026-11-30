@@ -113,10 +113,10 @@ FP32 cLionParticleEffect::GetDurationMax() const
             break;
 
         const FP32 lDurTmp = lpDes->GetDurationMax();
-        if (lDurTmp >= 0.0f)
-            lDurationMax = fmax2(lDurationMax, lDurTmp);
-        else
+        if (lDurTmp < 0.0f)
             lDurationMax = lDurTmp;
+        else
+            lDurationMax = fmax2(lDurationMax, lDurTmp);
     }
 
     return lDurationMax;

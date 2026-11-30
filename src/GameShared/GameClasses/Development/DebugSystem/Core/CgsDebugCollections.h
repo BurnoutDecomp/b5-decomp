@@ -262,17 +262,10 @@ namespace CgsDev
                 CGS_ASSERT_AT(lpItem, "lpItem", CGS_ARTIST_DEBUG_COLLECTIONS_H_FILE, 338);
                 CGS_ASSERT_AT(!IsAdded(lpItem), "!IsAdded( lpItem )", CGS_ARTIST_DEBUG_COLLECTIONS_H_FILE, 339);
 
-                if (mpList)
-                {
-                    T* lpNode = mpList;
-                    while (lpNode->mpDebugLinkedListNext)
-                        lpNode = lpNode->mpDebugLinkedListNext;
-                    lpNode->mpDebugLinkedListNext = lpItem;
-                }
-                else
-                {
+                if (IsEmpty())
                     mpList = lpItem;
-                }
+                else
+                    GetLast()->mpDebugLinkedListNext = lpItem;
                 lpItem->mpDebugLinkedListNext = 0;
             }
 

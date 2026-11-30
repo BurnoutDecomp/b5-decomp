@@ -128,10 +128,9 @@ namespace CgsDev
         // is absent the result falls through to r31, which `li r31,0` @0x82832808 pins to FALSE.
         bool Variable::IsReadOnly()
         {
-            VariableMetadata* lpReadOnly = FindMetadata(VariableMetadata::E_TYPE_READONLY);
-            if (lpReadOnly != 0)
-                return lpReadOnly->mValue.mbBool;
-
+            const VariableMetadata* lpReadOnly = FindMetadata(VariableMetadata::E_TYPE_READONLY);
+            if (lpReadOnly && lpReadOnly->mValue.mbBool)
+                return true;
             return false;
         }
 

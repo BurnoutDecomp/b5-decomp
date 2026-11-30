@@ -70,8 +70,12 @@ namespace renderengine
 
         const u32 luProgramSize = lParts.cbCachedPartSize + luConstantTableSize + sizeof(ProgramBufferData);
         rw::ResourceDescriptor lDescriptor;
-        lDescriptor.m_baseResourceDescriptors[0] = rw::BaseResourceDescriptor(luProgramSize, 16);
-        lDescriptor.m_baseResourceDescriptors[2] = rw::BaseResourceDescriptor(lParts.cbPhysicalPartSize, D3DSHADER_ALIGNMENT);
+        // ARTIST 0x82B63558-0x82B6357C reuses one descriptor for both memory lanes.
+        rw::BaseResourceDescriptor lLane(luProgramSize, 16);
+        lDescriptor.m_baseResourceDescriptors[0] = lLane;
+        lLane.m_size = lParts.cbPhysicalPartSize;
+        lLane.m_alignment = D3DSHADER_ALIGNMENT;
+        lDescriptor.m_baseResourceDescriptors[2] = lLane;
         return lDescriptor;
     }
 

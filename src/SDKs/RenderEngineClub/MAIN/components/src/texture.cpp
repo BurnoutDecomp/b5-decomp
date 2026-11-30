@@ -217,13 +217,23 @@ u32 Texture::GetDepth() const
     return depth;
 }
 
+// ARTIST 0x82B61000 packs the SDK fetch fields in native D3DFORMAT order.
 PixelFormat Texture::GetFormat() const
 {
-    const Texture* texture = this;
-    const GPUTEXTURE_FETCH_CONSTANT& f = texture->Format;
-    return static_cast<PixelFormat>(MAKED3DFMT2(f.DataFormat, f.Endian, f.Tiled,
-        f.SignX, f.SignY, f.SignZ, f.SignW, f.NumFormat,
-        f.SwizzleX, f.SwizzleY, f.SwizzleZ, f.SwizzleW));
+    const GPUTEXTURE_FETCH_CONSTANT& fetch = Format;
+    u32 format = fetch.SwizzleW;
+    format = (format << 3) | fetch.SwizzleZ;
+    format = (format << 3) | fetch.SwizzleY;
+    format = (format << 3) | fetch.SwizzleX;
+    format = (format << 1) | fetch.NumFormat;
+    format = (format << 2) | fetch.SignW;
+    format = (format << 2) | fetch.SignZ;
+    format = (format << 2) | fetch.SignY;
+    format = (format << 2) | fetch.SignX;
+    format = (format << 1) | fetch.Tiled;
+    format = (format << 2) | fetch.Endian;
+    format = (format << 6) | fetch.DataFormat;
+    return static_cast<PixelFormat>(format);
 }
 
 void Texture::GetParameters(Parameters& parameters) const

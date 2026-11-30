@@ -249,13 +249,18 @@ f32 cParticleDescriptor::GetDurationMax() const
         lfBehaviourMax = (lfBehaviourMax - lfLife) >= 0.0f ? lfBehaviourMax : lfLife;
     }
 
-    f32 lfDuration = mPauseTime + lfBehaviourMax + mPauseTimeVariance
-                   + mEmitterLifeBase + mEmitterLifeVariance;
+    f32 lfDuration = mPauseTime + lfBehaviourMax;
+    lfDuration += mPauseTimeVariance;
+    lfDuration += mEmitterLifeBase;
+    lfDuration += mEmitterLifeVariance;
 
     if (mpChild)
     {
         const f32 lfChild = mpChild->GetDurationMax();
-        lfDuration = (lfChild >= 0.0f) ? (lfChild + lfDuration) : lfChild;
+        if (lfChild < 0.0f)
+            lfDuration = lfChild;
+        else
+            lfDuration = lfChild + lfDuration;
     }
 
     if (mEmitterLifeInfiniteFlag != 0)
