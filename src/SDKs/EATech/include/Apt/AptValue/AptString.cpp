@@ -573,10 +573,8 @@ AptString* AptString::Create(const char* szValue)
 // Destroy @0x82AE8218 -- return this node to the recycle free list.
 //
 // Under the pool lock: push the node onto the free list (node->mpNext = head;
-// head = node). If the node's buffer is over the kept-temp size (its StringDataC
-// m_uMaxSize > MAX_SIZE_KEPT_TEMP_STRING, i.e. > 0x21-1 -- the X360 gate is
-// `m_uMaxSize > 0x21`) release the buffer and reset the string to the empty
-// sentinel, so an over-large allocation is not held by the pool.
+// head = node). Release buffers with capacity above 33 bytes and reset their
+// strings to the shared empty value.
 // ---------------------------------------------------------------------------
 void AptString::Destroy()
 {
@@ -586,7 +584,7 @@ void AptString::Destroy()
     mpNext = StringPool::spFirstFree;
     StringPool::spFirstFree = this;
 
-    if (str.GetInternalMaxSize() > 0x21u)
+    if (str.IsEnoughSize(MAX_SIZE_KEPT_TEMP_STRING + 1))
         str.Clear();
 
     StringPool::sTemporaryLock.SetValue(0);

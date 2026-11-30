@@ -8,6 +8,7 @@
 #include "vendor/renderware/collision/AABBox.hpp"       // AABBox + math::vpu::Vector3 -- moved OUT of
                                                         //   CylinderVolume.hpp on 2026-08-27 so game
                                                         //   TUs can include the header; see its banner
+#include <new>
 #include "rw/rwcore_structs.h"
 #include "vendor/renderware/collision/GPInstance.hpp"   // GPInstance + g_aGPVolumeMethods
 
@@ -172,24 +173,19 @@ namespace
 //   stvx128 unk_82181520, r11(0x20)            ; maFrame[2]
 //   returns the volume pointer.
 // ---------------------------------------------------------------------------
+inline CylinderVolume::CylinderVolume(f32 afRadius, f32 afHalfHeight, f32 afFatness)
+    : Volume(VOLUMETYPECYLINDER)
+{
+    mfRadius = afFatness;
+    mCylinderData.mfInnerRadius = afRadius;
+    mCylinderData.mfHalfHeight = afHalfHeight;
+}
+
 CylinderVolume* CylinderVolume::Initialize(const ::rw::Resource& arResource,
                                            f32 afRadius, f32 afHalfHeight, f32 afFatness)
 {
-    CylinderVolume* lpVolume = static_cast<CylinderVolume*>(arResource.m_baseResources[0]);
-    if (!lpVolume) return 0;
-    lpVolume->mfRadius = 0.0f;
-    lpVolume->muGroupID = 0;
-    lpVolume->muSurfaceID = 0;
-    lpVolume->muFlags = 1;
-    lpVolume->mpVTable = gVolumeVTable[VOLUMETYPECYLINDER];
-    lpVolume->mfRadius = afFatness;
-    lpVolume->mCylinderData.mfInnerRadius = afRadius;
-    lpVolume->mCylinderData.mfHalfHeight = afHalfHeight;
-    lpVolume->mTransform.xAxis = Vector3(1.0f, 0.0f, 0.0f);
-    lpVolume->mTransform.wAxis = Vector3(0.0f, 0.0f, 0.0f);
-    lpVolume->mTransform.yAxis = Vector3(0.0f, 1.0f, 0.0f);
-    lpVolume->mTransform.zAxis = Vector3(0.0f, 0.0f, 1.0f);
-    return lpVolume;
+    void* lpMemory = arResource.GetMemoryResource();
+    return lpMemory ? new (lpMemory) CylinderVolume(afRadius, afHalfHeight, afFatness) : 0;
 }
 
 // ---------------------------------------------------------------------------

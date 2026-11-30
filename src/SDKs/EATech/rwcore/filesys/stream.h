@@ -221,7 +221,6 @@ namespace rw
                 void         freerequest(Request* lpReq);
                 ParseStopReason parsechunks();
                 void         readcallback();
-                void         startnextrequest(s32 liPriority);
                 void         restartstream(s32 liPriority);
 
                 // ---- async-op completion callbacks (the op's context is the engine) --------
@@ -230,6 +229,8 @@ namespace rw
                 static void  filereadcallback(AsyncOp* lpOp);
 
             private:
+                void startnextrequest(s32 liPriority);
+
                 s32 QueueFile(const char* lpcPath, Handle* lpPreOpenHandle, s64 li64Size,
                               ParseCallback lpfnParse, void* lpParseContext);
             };

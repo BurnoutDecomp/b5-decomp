@@ -277,11 +277,6 @@ namespace rw
                 // priority, and re-insert.
                 int ChangeOpPriority(AsyncOp* lpOp, int liPriority);
 
-                // @0x82BBED28 -- given the op the worker just popped, optionally swap in a
-                // later same-stream read op when doing so stays inside the read budget;
-                // returns the op the worker should actually service.
-                AsyncOp* CheckForOptimalReadOp(AsyncOp* lpOp);
-
                 // @0x82BBF3E8 -- the worker-thread body: drain the op list, dispatch each
                 // op's DoIo, fire its completion callback under the completion lock, and
                 // wait on new work until stop is requested. Static (EAThread entry point).
@@ -308,6 +303,9 @@ namespace rw
             private:
                 friend struct detail::ListSingle<Device>;   // links through mpNext
                 friend struct Handle;                       // starts a search-path device
+
+                // ARTIST 0x82BBED28. The X360 SDK MAP declares this worker helper private.
+                AsyncOp* CheckForOptimalReadOp(AsyncOp* lpOp);
 
                 Device*               mpNext;             // +0x000 (Manager device-list link)
                 u8                    mbThreadRunning;    // +0x004

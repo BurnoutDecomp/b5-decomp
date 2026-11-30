@@ -609,21 +609,21 @@ u32 ICEElementDescription::Encode(f32 lfValue) const
 // ---------------------------------------------------------------------------
 f32 ICEElementDescription::Decode(u32 luEncoded) const
 {
-    // The slot index is converted as a signed integer to float.
-    f32 lfSlot = (f32)(s32)luEncoded;
+    // ARTIST 0x8252BCE8 converts the stored slot as a signed 32-bit word.
+    const f32 lfSlot = static_cast<f32>(static_cast<s32>(luEncoded));
+    const f32 lfSlotsLo = mfQuantSlotsLo;
+    const f32 lfOffset = lfSlot - lfSlotsLo;
 
-    f32 lfOffset = lfSlot - mfQuantSlotsLo;
-    f32 lfVal;
-    if (lfOffset >= 0.0f)
+    // Select the scaling interval by the offset from the default slot.
+    if (lfOffset < 0.0f)
     {
-        lfVal = (mfQuantRangeHi * lfOffset) / mfQuantSlotsHi;
-    }
-    else
-    {
-        lfVal = (mfQuantRangeLo * lfOffset) / mfQuantSlotsLo;
+        const f32 lfScaledLo = mfQuantRangeLo * lfOffset;
+        return lfScaledLo / lfSlotsLo + mDefault.GetFloat();
     }
 
-    return lfVal + mDefault.GetFloat();
+    // Zero offset uses the upper interval, as in the original branch.
+    const f32 lfScaledHi = mfQuantRangeHi * lfOffset;
+    return lfScaledHi / mfQuantSlotsHi + mDefault.GetFloat();
 }
 
 // ---------------------------------------------------------------------------
@@ -635,44 +635,44 @@ f32 ICEElementDescription::Decode(u32 luEncoded) const
 // ---------------------------------------------------------------------------
 u32 ICEElementDescription::GetRawInt(u8* lpElementData, s32 liIndex) const
 {
-    s32 liBitSize  = miDataBits;
-    s32 liBitStart = liBitSize * liIndex;
-    s32 liBitEnd   = liBitStart + liBitSize;
+    // ARTIST 0x8252BD60 builds the unshifted mask in a 64-bit register.
+    // Visit the last touched byte first, then move toward higher-significance bytes.
+    const s32 liBitSize = miDataBits;
+    const s32 liBitStart = liBitSize * liIndex;
+    const s32 liBitEnd = liBitStart + liBitSize;
 
-    // Byte span that the bit field touches.
-    s32 liByteStart = liBitStart >> 3;
-    s32 liByteEnd   = (liBitEnd + 7) >> 3;
+    const u64 lu64Mask = (u64(1) << liBitSize) - 1;
+    const s32 liByteEnd = (liBitEnd + 7) >> 3;
+    const s32 liByteStart = liBitStart >> 3;
+    const s32 liByteCount = liByteEnd - liByteStart;
 
-    // Right-shift to drop the trailing bits of the last byte (can be negative if
-    // the field ends past a byte boundary in the iteration accounting below).
-    s32 liShiftRight = 8 * liByteEnd - liBitEnd;
+    s32 liShift = (liByteEnd << 3) - liBitEnd;
+    u8* const lpData = lpElementData + liByteStart;
+    s32 liByte = liByteCount - 1;
+    u32 luValue = 0;
+    u64 lu64Window = lu64Mask << liShift;
 
-    u64 lu64Mask = ((u64)1 << liBitSize) - 1;
-
-    u8* lpDataStart = lpElementData + liByteStart;
-
-    u32 luRet = 0;
-    // Walk the touched bytes most-significant first (big endian): the masked
-    // window starts aligned to the last byte and shifts right one byte each step.
-    u64 luTemp = lu64Mask << liShiftRight;
-    for (s32 liLoop = liByteEnd - liByteStart - 1; liLoop >= 0; --liLoop)
+    if (liByte >= 0)
     {
-        u32 luByte = (u32)lpDataStart[liLoop] & (u32)luTemp;
-        if (liShiftRight > 0)
+        do
         {
-            luByte >>= liShiftRight;
+            u32 luPart = lpData[liByte] & static_cast<u32>(lu64Window);
+            if (liShift > 0)
+            {
+                luPart >>= liShift;
+            }
+            else if (liShift < 0)
+            {
+                luPart <<= -liShift;
+            }
+            --liByte;
+            liShift -= 8;
+            luValue |= luPart;
+            lu64Window >>= 8;
         }
-        else if (liShiftRight < 0)
-        {
-            luByte <<= -liShiftRight;
-        }
-        luRet |= luByte;
-
-        liShiftRight -= 8;
-        luTemp >>= 8;
+        while (liByte >= 0);
     }
-
-    return luRet;
+    return luValue;
 }
 
 // ---------------------------------------------------------------------------
@@ -683,33 +683,33 @@ u32 ICEElementDescription::GetRawInt(u8* lpElementData, s32 liIndex) const
 // ---------------------------------------------------------------------------
 void ICEElementDescription::SetRawInt(u8* lpElementData, s32 liIndex, u32 luValue) const
 {
-    s32 liBitSize  = miDataBits;
-    s32 liBitStart = liBitSize * liIndex;
-    s32 liBitEnd   = liBitStart + liBitSize;
+    // ARTIST 0x8252BE28 aligns the field mask and payload to the last byte.
+    // The complemented mask preserves the bits outside the field as each byte is updated.
+    const s32 liBitSize = miDataBits;
+    const s32 liBitStart = liBitSize * liIndex;
+    const s32 liBitEnd = liBitStart + liBitSize;
 
-    s32 liByteStart = liBitStart >> 3;
-    s32 liByteEnd   = (liBitEnd + 7) >> 3;
+    const u64 lu64Mask = (u64(1) << liBitSize) - 1;
+    const s32 liByteEnd = (liBitEnd + 7) >> 3;
+    const s32 liByteStart = liBitStart >> 3;
+    const s32 liByteCount = liByteEnd - liByteStart;
 
-    // Left-justify the field within the final byte of the span.
-    s32 liShiftLeft = 8 * liByteEnd - liBitEnd;
+    s32 liShift = (liByteEnd << 3) - liBitEnd;
+    u8* const lpData = lpElementData + liByteStart;
+    s32 liByte = liByteCount - 1;
 
-    u64 lu64Mask = (((u64)1 << liBitSize) - 1) << liShiftLeft;  // inverted below per-byte
-    u64 lu64Val  = ((u64)luValue) << liShiftLeft;
+    // Align the payload and the keep mask to the same byte boundary.
+    u64 lu64Keep = ~(lu64Mask << liShift);
+    u64 lu64Window = static_cast<u64>(luValue) << liShift;
 
-    // The asm carries the mask already complemented (not) so the per-byte AND
-    // clears the field bits before OR-ing the value bits in.
-    lu64Mask = ~lu64Mask;
-
-    u8* lpDataStart = lpElementData + liByteStart;
-
-    // Walk the touched bytes most-significant first, clearing then setting each.
-    for (s32 liLoop = liByteEnd - liByteStart - 1; liLoop >= 0; --liLoop)
+    for (; liByte >= 0; --liByte)
     {
-        u8 lu8Cleared = (u8)(lu64Mask & (u64)lpDataStart[liLoop]);
-        lpDataStart[liLoop] = (u8)(lu8Cleared | (u8)lu64Val);
+        // Each write uses the low eight bits of the shifted windows.
+        u8 lu8Cleared = static_cast<u8>(lu64Keep & static_cast<u64>(lpData[liByte]));
+        lpData[liByte] = static_cast<u8>(lu8Cleared | static_cast<u8>(lu64Window));
 
-        lu64Val  >>= 8;
-        lu64Mask >>= 8;
+        lu64Window >>= 8;
+        lu64Keep >>= 8;
     }
 }
 

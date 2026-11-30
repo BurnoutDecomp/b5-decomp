@@ -52,6 +52,25 @@ namespace EA
 {
 namespace Jobs
 {
+    // ARTIST 82BC9CB8..F0 and 82BC9D18..30 access the same eight-byte entry
+    // as a packed qword and as its native big-endian high control word.
+    union PriorityQueueEntry
+    {
+        struct Words
+        {
+            u32 mHighWord;
+            u32 mLowWord;
+        };
+
+        u64 mPacked;
+        Words mWords;
+
+        bool IsFree() const { return (mWords.mHighWord & 0xE0000000u) == 0x60000000u; }
+        bool IsReclaimed() const { return mPacked == static_cast<u64>(-1); }
+    };
+    CGS_STATIC_ASSERT(sizeof(PriorityQueueEntry) == 8, "ARTIST priority-queue entry stride");
+    CGS_STATIC_ASSERT(__alignof(PriorityQueueEntry) == 8, "ARTIST priority-queue entry alignment");
+
 namespace LocalBackend
 {
     // ARTIST Initialize copies a complete EntryPoint (44 bytes on X360).
@@ -196,7 +215,7 @@ namespace LocalBackend
     // vtable off_82182408 at +0x0 on the way out):
     //   +0x000 vtable                       (off_82182500 -- combined LocalBackend vtable)
     //   +0x004 mpJobInstances               (JobInstance*, mNumSlots elements, 0x290 stride)
-    //   +0x008 mpPriorityQueue              (u64*, mNumSlots packed slot words)
+    //   +0x008 mpPriorityQueue              (mNumSlots packed slot entries)
     //   +0x00C mNextSlot                    (s32 round-robin allocation cursor)
     //   +0x010 mNumSlots                    (s32 capacity; ctor arg a2)
     //   +0x014 mThreads[32]                 (JobThread, 0x2C stride; +0x14..+0x594)
@@ -352,7 +371,7 @@ namespace LocalBackend
 
         // +0x000 inherited Detail::SchedulerBackend vtable
         JobInstance*              mpJobInstances;            // +0x004
-        u64*                 mpPriorityQueue;           // +0x008
+        PriorityQueueEntry*       mpPriorityQueue;           // +0x008
         s32                       mNextSlot;                 // +0x00C
         s32                       mNumSlots;                 // +0x010
         JobThread                 mThreads[KI_NUM_THREADS];  // +0x014 (32 * 0x2C)

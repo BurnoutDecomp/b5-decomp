@@ -72,58 +72,6 @@ namespace collision
 
 namespace
 {
-    // --- the three identity basis rows the two constructors seed -------------------
-    // Same three .rdata rows CylinderVolume.cpp:74-77 already spells as file-scope
-    // constants, and for the same reason (AGENTS gotcha 7): the SDK's
-    // rw::math::vpu::detail basis run has no home TU anywhere in this tree, so inventing
-    // a shared `rw::collision::g_vIVector` would be a second definition of a name that
-    // belongs to rw::math::vpu::detail. When that home lands these become references to
-    // it. Values dumped from the shipped image (wave Q5 C1, headless IDA on a private
-    // .i64 copy):
-    //   0x82181500  w::math::vpu::detail::gIVector  3F800000 00000000 00000000 00000000
-    //   0x82181510  unk_82181510                    00000000 3F800000 00000000 00000000
-    //   0x82181520  unk_82181520                    00000000 00000000 3F800000 00000000
-    // (The IDA symbol is TRUNCATED to `w::math::vpu::detail::gIVector` -- gotcha 6.)
-    const Vec4 KV_BASIS_X = { 1.0f, 0.0f, 0.0f, 0.0f };   // gIVector     @0x82181500
-    const Vec4 KV_BASIS_Y = { 0.0f, 1.0f, 0.0f, 0.0f };   // unk_82181510 @0x82181510
-    const Vec4 KV_BASIS_Z = { 0.0f, 0.0f, 1.0f, 0.0f };   // unk_82181520 @0x82181520
-    const Vec4 KV_ZERO    = { 0.0f, 0.0f, 0.0f, 0.0f };   // vspltisw v0, 0
-
-    // flt_82001CC0 == 0.0f -- the "fatness" pre-clear both constructors store at +0x50.
-    // Same .rdata word CylinderVolume.cpp and CapsuleVolume.cpp already identify as 0.0f.
-    const f32 KF_ZERO_FATNESS = 0.0f;
-
-    // Seed the shared rw::collision::Volume part of a freshly-constructed primitive.
-    // This is the base-class constructor the X360 folded into both bodies: the SAME
-    // seven stores appear, in the SAME order, at the head of BoxVolume::BoxVolume
-    // @0x82BAA0F0 and SphereVolume::Initialize @0x82BA84E8 -- an inlined
-    // `Volume::Volume(VolumeType)` (DWARF volume.h:1388). De-inlined here per AGENTS
-    // ("inlining reversal"), NOT invented.
-    //
-    //   stfs flt_82001CC0(0.0f), 0x50(vol)     ; radius / fatness
-    //   stw  0,             0x54(vol)          ; groupID
-    //   stw  0,             0x58(vol)          ; surfaceID
-    //   stw  1,             0x5C(vol)          ; m_flags = VOLUMEFLAG_ISENABLED
-    //   stw  gVolumeVTable[type], 0x40(vol)    ; the per-TYPE descriptor  [see the FLAG]
-    //   stvx gIVector,      0x00(vol)          ; transform.xAxis
-    //   stvx 0,             0x30(vol)          ; transform.wAxis
-    //   stvx unk_82181510,  0x10(vol)          ; transform.yAxis
-    //   stvx unk_82181520,  0x20(vol)          ; transform.zAxis
-    //
-    void ConstructVolume(Volume& arVolume, VolumeType aeType)
-    {
-        arVolume.mfRadius    = KF_ZERO_FATNESS;
-        arVolume.muGroupID   = 0;
-        arVolume.muSurfaceID = 0;
-        arVolume.muFlags     = KU_VOLUMEFLAG_ISENABLED;
-
-        arVolume.mpVTable = gVolumeVTable[aeType];
-        arVolume.mTransform.xAxis = Vector3(1.0f, 0.0f, 0.0f);
-        arVolume.mTransform.wAxis = Vector3(0.0f, 0.0f, 0.0f);
-        arVolume.mTransform.yAxis = Vector3(0.0f, 1.0f, 0.0f);
-        arVolume.mTransform.zAxis = Vector3(0.0f, 0.0f, 1.0f);
-    }
-
     // Rotate a local basis row by the transform's 3x3 (the three vmulfp/vmaddfp chains
     // `m.x*T0 + m.y*T1 + m.z*T2`). Identical shape to CapsuleVolume::GetBBox's axis
     // rotation.
@@ -211,23 +159,20 @@ namespace
 //   lis/addi dword_8327EEE0 ; lwz r11, +0x10   ; gVolumeVTable[4] (BOX)
 //   stvx128 v1, r1, 0x20                       ; spill the by-value Vector3 argument
 //   lfs f0, arg_20 / f13, arg_24 / f12, arg_28 ; ...and re-read it as three scalars
-//   <the nine inlined Volume::Volume stores -- see ConstructVolume>
+//   <the inlined Volume::Volume stores>
 //   stfs f0,  0x44(r3)                         ; boxData.hx
 //   stfs f13, 0x48(r3)                         ; boxData.hy
 //   stfs f12, 0x4C(r3)                         ; boxData.hz
 //   blr                                        ; returns `this` in r3 (the ctor ABI)
 //
-// The half-extent stores come AFTER the transform/flag block in the asm; the order is
-// preserved because ConstructVolume also writes +0x50 (the fatness) and the two blocks
-// must not be interleaved differently from the console if anyone ever diffs them.
+// ARTIST 0x82BAA168..0x82BAA180 stores the half extents before the frame rows.
 // ---------------------------------------------------------------------------
 BoxVolume::BoxVolume(Vector3 arHalfDimensions)
+    : Volume(VOLUMETYPEBOX)
 {
-    ConstructVolume(*this, VOLUMETYPEBOX);
-
-    mBoxData.mfHx = arHalfDimensions.mV.x;
-    mBoxData.mfHy = arHalfDimensions.mV.y;
-    mBoxData.mfHz = arHalfDimensions.mV.z;
+    mBoxData.mfHx = arHalfDimensions.X().GetFloat();
+    mBoxData.mfHy = arHalfDimensions.Y().GetFloat();
+    mBoxData.mfHz = arHalfDimensions.Z().GetFloat();
 }
 
 // ---------------------------------------------------------------------------
@@ -247,13 +192,8 @@ BoxVolume::BoxVolume(Vector3 arHalfDimensions)
 BoxVolume* BoxVolume::Initialize(const ::rw::Resource& arResource,
                                  Vector3               arHalfDimensions)
 {
-    void* lpBlock = arResource.m_baseResources[0];
-    if (lpBlock == 0)
-    {
-        return 0;
-    }
-
-    return new (lpBlock) BoxVolume(arHalfDimensions);
+    void* lpMemory = arResource.GetMemoryResource();
+    return lpMemory ? new (lpMemory) BoxVolume(arHalfDimensions) : 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -351,20 +291,16 @@ Vector3 BoxVolume::GetBBoxDiag() const
 // lives in Volume::radius. The two 0x50 stores are both reproduced -- the pre-clear is a
 // real side effect of the inlined base constructor.
 // ---------------------------------------------------------------------------
+inline SphereVolume::SphereVolume(f32 afRadius)
+    : Volume(VOLUMETYPESPHERE)
+{
+    mfRadius = afRadius;
+}
+
 SphereVolume* SphereVolume::Initialize(const ::rw::Resource& arResource, f32 afRadius)
 {
-    void* lpBlock = arResource.m_baseResources[0];
-    if (lpBlock == 0)
-    {
-        return 0;
-    }
-
-    SphereVolume* lpVolume = static_cast<SphereVolume*>(lpBlock);
-
-    ConstructVolume(*lpVolume, VOLUMETYPESPHERE);
-    lpVolume->mfRadius = afRadius;
-
-    return lpVolume;
+    void* lpMemory = arResource.GetMemoryResource();
+    return lpMemory ? new (lpMemory) SphereVolume(afRadius) : 0;
 }
 
 // ---------------------------------------------------------------------------

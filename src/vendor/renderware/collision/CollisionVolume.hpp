@@ -54,8 +54,6 @@ namespace collision
     struct Interval;
     struct VolumeLineSegIntersectResult;
 
-    const u32 KU_VOLUMEFLAG_ISENABLED = 0x00000001;
-
     // ---------------------------------------------------------------------------
     // rw::collision::BoxVolume -- DWARF box.h:50 (`: public Volume`).
     //
@@ -146,6 +144,10 @@ namespace collision
     {
         SphereVolume() {}
 
+    protected:
+        explicit SphereVolume(f32 afRadius);
+
+    public:
         // @ 0x82BA84E8 -- DWARF sphere.h:12 `SphereVolume* Initialize(const Resource&,
         // float32_t)`. Static, same contract as BoxVolume::Initialize. The X360 folded
         // the constructor into it (there is no separate SphereVolume::SphereVolume

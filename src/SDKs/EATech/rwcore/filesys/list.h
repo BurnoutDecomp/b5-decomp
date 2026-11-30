@@ -16,6 +16,20 @@ namespace rw
         {
             namespace detail
             {
+                // DecFIGS list.h:112 and the Xbox 360 SDK map attest Begin and
+                // the pointer-valued dereference and increment operators.
+                template <class T>
+                struct ListSingleIterator
+                {
+                    explicit ListSingleIterator(T* lpNode) : mpNode(lpNode) {}
+
+                    T* operator*() const { return mpNode; }
+                    T* operator++() { return mpNode = mpNode->mpNext; }
+
+                private:
+                    T* mpNode;
+                };
+
                 template <class T>
                 struct ListSingle
                 {
@@ -97,6 +111,11 @@ namespace rw
                     T* GetHead() const
                     {
                         return mpHead;
+                    }
+
+                    ListSingleIterator<T> Begin()
+                    {
+                        return ListSingleIterator<T>(mpHead);
                     }
 
                     // Insert lpNode after lpAfter (lpAfter == null -> push front), keeping

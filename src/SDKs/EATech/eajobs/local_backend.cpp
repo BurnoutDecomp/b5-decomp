@@ -312,15 +312,15 @@ namespace LocalBackend
 
         // Allocate the parallel priority queue (uMaxJobs u64 words, align 128) and set
         // every slot to -1 ("never used / reclaimed").
-        u32 luQueueBytes = 8u * uMaxJobs;
+        u32 luQueueBytes = sizeof(PriorityQueueEntry) * uMaxJobs;
         if (uMaxJobs > 0x1FFFFFFFu)
             luQueueBytes = 0xFFFFFFFFu;
-        u64* lpQueue = static_cast<u64*>(lpAllocator->Alloc(
+        PriorityQueueEntry* lpQueue = static_cast<PriorityQueueEntry*>(lpAllocator->Alloc(
             luQueueBytes, "EA::Jobs::PriorityQueueEntry", 0, 128, 0));
         if (lpQueue)
         {
             for (u32 luSlot = 0; luSlot < uMaxJobs; ++luSlot)
-                lpQueue[luSlot] = static_cast<u64>(-1);
+                lpQueue[luSlot].mPacked = static_cast<u64>(-1);
             mpPriorityQueue = lpQueue;
         }
         else
@@ -401,7 +401,7 @@ namespace LocalBackend
 
             // Try to claim slot liSlot iff its queue word is still -1.
             volatile __int64* lpEntry =
-                reinterpret_cast<volatile __int64*>(&mpPriorityQueue[liSlot]);
+                reinterpret_cast<volatile __int64*>(&mpPriorityQueue[liSlot].mPacked);
             if (*lpEntry == static_cast<__int64>(-1))
             {
                 // Build the packed word: low 47 bits = submission id; the priority /
@@ -431,7 +431,7 @@ namespace LocalBackend
     {
         const u64 uSubmissionId = hInstance.mSubmissionId;
         u32 luIndex = hInstance.mIndex;
-        u64 luEntry = mpPriorityQueue[luIndex];
+        u64 luEntry = mpPriorityQueue[luIndex].mPacked;
 
         // The slot must still hold this submission (low 47 bits) or it is done.
         if (uSubmissionId != (luEntry & 0x7FFFFFFFFFFFull))
@@ -458,7 +458,7 @@ namespace LocalBackend
         const Event* lpEvent = &rEvent;
         const u64 uSubmissionId = hInstance.mSubmissionId;
         u32 luIndex    = hInstance.mIndex;
-        u64 luEntry    = mpPriorityQueue[luIndex];
+        u64 luEntry    = mpPriorityQueue[luIndex].mPacked;
 
         JobInstance* lpInstance =
             (uSubmissionId == (luEntry & 0x7FFFFFFFFFFFull))
@@ -476,9 +476,9 @@ namespace LocalBackend
         {
             // Spin while the slot is live, still holds our submission, and this phase
             // has NOT yet been played.
-            while ((static_cast<u64>(mpPriorityQueue[luIndex]) & KU_SLOT_STATE_MASK)
+            while ((static_cast<u64>(mpPriorityQueue[luIndex].mPacked) & KU_SLOT_STATE_MASK)
                        != KU_SLOT_STATE_FREE
-                   && (mpPriorityQueue[luIndex] & 0x7FFFFFFFFFFFull) == uSubmissionId
+                   && (mpPriorityQueue[luIndex].mPacked & 0x7FFFFFFFFFFFull) == uSubmissionId
                    && !*lpPlayedFlag)
             {
                 JobInstance::AutoTryLockEventList lGuard(lpInstance);
@@ -486,9 +486,9 @@ namespace LocalBackend
                 {
                     // Re-check under the lock: if it went done/replayed, run the event
                     // immediately; otherwise append it to the phase's event list.
-                    if ((static_cast<u64>(mpPriorityQueue[luIndex]) & KU_SLOT_STATE_MASK)
+                    if ((static_cast<u64>(mpPriorityQueue[luIndex].mPacked) & KU_SLOT_STATE_MASK)
                             == KU_SLOT_STATE_FREE
-                        || (mpPriorityQueue[luIndex] & 0x7FFFFFFFFFFFull) != uSubmissionId
+                        || (mpPriorityQueue[luIndex].mPacked & 0x7FFFFFFFFFFFull) != uSubmissionId
                         || *lpPlayedFlag)
                     {
                         lpEvent->Run();
@@ -513,7 +513,7 @@ namespace LocalBackend
     Event LocalBackend::AddBarrier(JobInstanceHandle hInstance)
     {
         const u32 index=hInstance.mIndex;
-        JobInstance* instance=(hInstance.mSubmissionId==(static_cast<u64>(mpPriorityQueue[index])&0x7FFFFFFFFFFFull))
+        JobInstance* instance=(hInstance.mSubmissionId==(static_cast<u64>(mpPriorityQueue[index].mPacked)&0x7FFFFFFFFFFFull))
             ? &mpJobInstances[index] : 0;
         u32* location=0;u32 value=0;
         GetEnabler(hInstance,location,value);
@@ -521,12 +521,13 @@ namespace LocalBackend
         return Event(Event::EVENT_TYPE_WRITE,value,location,&instance->mStatus);
     }
 
-    void LocalBackend::GetEnabler(JobInstanceHandle hInstance,u32*& pLocation,u32& uValue) const
+    void LocalBackend::GetEnabler(JobInstanceHandle hInstance, u32*& pLocation, u32& uValue) const
     {
-        u64& slot=mpPriorityQueue[hInstance.mIndex];
-        // Native big-endian queue entries expose their first (high) word.
-        pLocation = reinterpret_cast<u32*>(&slot);
-        uValue=static_cast<u32>(static_cast<u64>(slot)>>32)&0x1FFFFFFFu;
+        PriorityQueueEntry& slot = mpPriorityQueue[hInstance.mIndex];
+        PriorityQueueEntry enabled = slot;
+        enabled.mWords.mHighWord &= 0x1FFFFFFFu;
+        uValue = static_cast<u32>(enabled.mPacked >> 32);
+        pLocation = &slot.mWords.mHighWord;
     }
 
     // @ 0x82BCA878 (vtable +0x40), 0 == not sleepable. The leading
@@ -537,7 +538,7 @@ namespace LocalBackend
         {
             const u64 uSubmissionId = hInstance.mSubmissionId;
             const u16 uIndex = hInstance.mIndex;
-            const u64 uEntry = mpPriorityQueue[uIndex];
+            const u64 uEntry = mpPriorityQueue[uIndex].mPacked;
             const JobInstance* pInstance =
                 (uSubmissionId == (uEntry & 0x7FFFFFFFFFFFull)) ? &mpJobInstances[uIndex] : 0;
             if (pInstance)
@@ -553,7 +554,7 @@ namespace LocalBackend
         {
             const u64 uSubmissionId = hInstance.mSubmissionId;
             const u16 uIndex = hInstance.mIndex;
-            const u64 uEntry = mpPriorityQueue[uIndex];
+            const u64 uEntry = mpPriorityQueue[uIndex].mPacked;
             JobInstance* pInstance =
                 (uSubmissionId == (uEntry & 0x7FFFFFFFFFFFull)) ? &mpJobInstances[uIndex] : 0;
             if (pInstance)
@@ -582,10 +583,10 @@ namespace LocalBackend
         u64 luAffinityFill = (~static_cast<u64>(uAffinityMask) & 0x3Full) << 55;
         s32 liBest = -1;
         u64 luBestWord = static_cast<u64>(-1);
-        u64* lpQueue = mpPriorityQueue;
+        PriorityQueueEntry* lpQueue = mpPriorityQueue;
         for (s32 liSlot = 0; liSlot < liCount; ++liSlot)
         {
-            u64 luWord = lpQueue[liSlot] | luAffinityFill;
+            u64 luWord = lpQueue[liSlot].mPacked | luAffinityFill;
             if (luWord < luBestWord)
             {
                 luBestWord = luWord;
@@ -596,7 +597,7 @@ namespace LocalBackend
             return 0;
 
         volatile __int64* lpEntry =
-            reinterpret_cast<volatile __int64*>(&lpQueue[liBest]);
+            reinterpret_cast<volatile __int64*>(&lpQueue[liBest].mPacked);
         u64 luOriginal = static_cast<u64>(*lpEntry);
 
         // Bits 55..60 store the complement of the job's six affinity bits.
@@ -667,17 +668,19 @@ namespace LocalBackend
         }
     }
 
-    // @ 0x82BCA6C0 -- AddThread.
+    // ARTIST 82BCA6C0 returns the first available worker's typed handle.
     JobThreadHandle LocalBackend::AddThread(const JobThreadParameters& rParameters)
     {
-        int index = 0;
-        while (mThreads[index].mbStarted)
+        for (int index = 0; index < KI_NUM_THREADS; ++index)
         {
-            if (++index >= KI_NUM_THREADS)
-                return JobThreadHandle();
+            if (!mThreads[index].mbStarted)
+            {
+                mThreads[index].Start(&rParameters, this);
+                return JobThreadHandle(this, static_cast<u32>(index));
+            }
         }
-        mThreads[index].Start(&rParameters, this);
-        return JobThreadHandle(this, static_cast<u32>(index));
+
+        return JobThreadHandle();
     }
 
     int LocalBackend::GetNumThreads() const
@@ -691,22 +694,21 @@ namespace LocalBackend
 
     int LocalBackend::GetNumJobsInFlight() const
     {
-        int liResult = 0;
-        s32 liCount  = mNumSlots;
-        if (liCount > 0)
+        int count = 0;
+        // ARTIST 82BC9D04 tests the signed slot count before counting down.
+        const s32 numSlots = mNumSlots;
+        if (numSlots > 0)
         {
-            const u64* lpQueue = mpPriorityQueue;
-            for (s32 liSlot = 0; liSlot < liCount; ++liSlot)
+            const PriorityQueueEntry* slot = mpPriorityQueue;
+            u32 remaining = static_cast<u32>(numSlots);
+            do
             {
-                u64 luWord = lpQueue[liSlot];
-                if ((luWord & KU_SLOT_STATE_MASK) != KU_SLOT_STATE_FREE
-                    && luWord != static_cast<u64>(-1))
-                {
-                    ++liResult;
-                }
-            }
+                if (!slot->IsFree() && !slot->IsReclaimed())
+                    ++count;
+                ++slot;
+            } while (--remaining != 0);
         }
-        return liResult;
+        return count;
     }
 
     // ARTIST82BCBA40: the low word selects a worker; wake it after publishing quit.
@@ -815,7 +817,7 @@ namespace LocalBackend
             for (;;)
             {
                 volatile __int64* lpEntry =
-                    reinterpret_cast<volatile __int64*>(&mpPriorityQueue[liSlot]);
+                    reinterpret_cast<volatile __int64*>(&mpPriorityQueue[liSlot].mPacked);
                 u64 luCaptured = static_cast<u64>(*lpEntry);
 
                 // ARTIST82BCB7EC..854: claim only a completed slot,

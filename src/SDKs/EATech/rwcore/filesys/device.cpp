@@ -212,62 +212,49 @@ namespace rw
             // -----------------------------------------------------------------------------
             // Device::CheckForOptimalReadOp @0x82BBED28
             //
-            // Given the op the worker just popped (lpOp), and only when it is a read op and
-            // the Manager has position-sorting enabled: while the running read budget allows,
-            // scan forward for a later same-stream read op whose end stays within the budget
-            // ceiling; if one is found, splice lpOp back onto the list head, unlink the better
-            // candidate, and service that one instead. Updates the running budget either way.
+            // If the popped read is behind the last physical read position, look ahead
+            // among reads of the same priority for the first one beyond that position.
+            // Return the original op to the list head when a replacement is selected.
             // -----------------------------------------------------------------------------
             AsyncOp* Device::CheckForOptimalReadOp(AsyncOp* lpOp)
             {
-                AsyncOp* lpChosen = lpOp;           // v3
-
                 if (lpOp->mbIsReadOp && gpFileSysManager->mbSortByPosition == 1)
                 {
-                    u64 lu64Location = mpDriver->QueryLocation(lpOp->mpFileHandle->mpFile);  // v5
-                    u64 lu64Budget = mu64ReadBudget;                                          // v6
-                    u64 lu64End = lu64Location + lpChosen->mu64Position;                     // v2
-
+                    u64 lu64End = mpDriver->QueryLocation(lpOp->mpFileHandle->mpFile) + lpOp->mu64Position;
+                    const u64 lu64Budget = mu64ReadBudget;
                     if (lu64Budget && lu64End < lu64Budget)
                     {
-                        AsyncOp* lpCur  = mOpList.mpHead;   // v7
-                        AsyncOp* lpPrev = 0;          // v8
-                        u64 lu64CandEnd = 0;                // v9
-                        bool lbFound = false;               // v10
+                        AsyncOp* lpPrev = 0;
+                        u64 lu64CandidateEnd = 0;
+                        bool lbFound = false;
+                        detail::ListSingleIterator<AsyncOp> lIt = mOpList.Begin();
 
-                        while (lpCur && lpCur->mbIsReadOp && lpCur->miPriority == lpChosen->miPriority)
+                        for (; *lIt; ++lIt)
                         {
-                            lu64CandEnd = mpDriver->QueryLocation(lpCur->mpFileHandle->mpFile) + lpCur->mu64Position;
-                            if (mu64ReadBudget < lu64CandEnd)
+                            AsyncOp* lpCur = *lIt;
+                            if (!lpCur->mbIsReadOp || lpCur->miPriority != lpOp->miPriority)
+                                break;
+
+                            lu64CandidateEnd = mpDriver->QueryLocation(lpCur->mpFileHandle->mpFile) + lpCur->mu64Position;
+                            if (mu64ReadBudget < lu64CandidateEnd)
                             {
                                 lbFound = true;
                                 break;
                             }
                             lpPrev = lpCur;
-                            lpCur  = lpCur->mpNext;
                         }
 
                         if (lbFound)
                         {
-                            // Splice lpChosen back onto the head (re-queue it), then unlink
-                            // the chosen candidate lpCur to be serviced now.
-                            lpChosen->mpNext = mOpList.mpHead;   // *v3 = *v11
-                            u32 luCount = mOpList.muCount;       // v12
-                            mOpList.mpHead = lpChosen;           // *v11 = v3
-                            mOpList.muCount = luCount + 1;       // *(a1+16) = v12 + 1
-                            if (!lpChosen->mpNext)
-                                mOpList.mpTail = lpChosen;       // *(a1+12) = v3
-
-                            lpChosen = lpCur;                    // v3 = v7
-                            lu64End  = lu64CandEnd;              // v2 = v9
-                            mOpList.Remove(lpCur, lpPrev);       // AsyncOp_::Remove(a1+8, v7, v8)
+                            mOpList.Push(lpOp);
+                            lpOp = *lIt;
+                            lu64End = lu64CandidateEnd;
+                            mOpList.Remove(lpOp, lpPrev);
                         }
                     }
-
-                    mu64ReadBudget = lu64End;   // *(a1+328) = v2
+                    mu64ReadBudget = lu64End;
                 }
-
-                return lpChosen;
+                return lpOp;
             }
 
             // -----------------------------------------------------------------------------

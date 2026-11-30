@@ -239,7 +239,13 @@ void     EAStringC::InvalidateHashValue() const { m_pData->m_uHash = 0; }
 
 void EAStringC::Reserve(const int32_t iSize) { ReserveSize(static_cast<uint32_t>(iSize)); }
 
-bool EAStringC::IsEnoughSize(const uint32_t uSize) const { return m_pData->m_uMaxSize >= uSize; }
+bool EAStringC::IsEnoughSize(const uint32_t uSize) const
+{
+    if (uSize < GetInternalMaxSize())
+        return true;
+    else
+        return false;
+}
 
 // ---------------------------------------------------------------------------
 // Clear / Duplicate.  PS3 External 0x7F5728 / 0x7F5438.

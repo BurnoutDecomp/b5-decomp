@@ -118,6 +118,10 @@ public:
     // Canonical default ctor (members left uninitialised until Initialize).
     CylinderVolume() {}
 
+protected:
+    CylinderVolume(f32 afRadius, f32 afHalfHeight, f32 afFatness);
+
+public:
     // DecFIGS cmn/rw/collision/cylinder.h:131 `float32_t GetHalfHeight() const` (inline, no ARTIST copy;
     // the by-value return shows where GetMaximumFeature reads it).
     f32 GetHalfHeight() const { return mCylinderData.mfHalfHeight; }

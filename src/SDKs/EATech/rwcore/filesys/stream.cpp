@@ -291,23 +291,44 @@ namespace rw
             // -----------------------------------------------------------------------------
             // Stream::startnextrequest @0x82BC02C0 -- select the next request, align the
             // parse buffer, and either reuse a handle or queue its close/open operation.
-            // ARTIST 0x82BC037C restarts memory-backed requests before file-path dispatch.
+            // ARTIST 0x82BC02F0..0x82BC0324 separates the current and next request.
+            // Mapped requests and reusable handles join the restart at 0x82BC03F4.
             // -----------------------------------------------------------------------------
             void Stream::startnextrequest(s32 liPriority)
             {
+                Request* lpReq = 0;
                 mLock.Lock();
 
-                Request* lpReq = mpReqCurrent;
-                bool lbIdle = false;
-                if (!lpReq || (lpReq->miState != REQUESTSTATE_PENDING && !lpReq->mpNext))
+                Request* lpCurrent = mpReqCurrent;
+                bool lbIdle;
+                if (!lpCurrent)
                 {
                     lbIdle = true;
+                }
+                else if (lpCurrent->miState == REQUESTSTATE_PENDING)
+                {
+                    lbIdle = false;
+                }
+                else
+                {
+                    Request* lpNext = lpCurrent->mpNext;
+                    if (!lpNext)
+                    {
+                        lbIdle = true;
+                    }
+                    else
+                    {
+                        mpReqCurrent = lpNext;
+                        lbIdle = false;
+                    }
+                }
+
+                if (lbIdle)
+                {
                     miState = STATE_IDLE;
                 }
                 else
                 {
-                    if (lpReq->miState != REQUESTSTATE_PENDING)
-                        mpReqCurrent = lpReq->mpNext;
                     lpReq = mpReqCurrent;
                     const uintptr_t luAligned =
                         (reinterpret_cast<uintptr_t>(mpParsePtr) + 15)
@@ -327,40 +348,33 @@ namespace rw
                 {
                     mi64ReadPos = 0;
                     mu64FileSize = lpReq->mi64Size;
-                    restartstream(liPriority);
-                    return;
-                }
-
-                mi64ReadPos = lpReq->mi64Size;
-                if (lpReq->mpPreOpenHandle)
-                {
-                    macOpenPath[0] = 0;
-                    if (!mpHandle || (muFlags & 1u))
-                    {
-                        muFlags |= 1u;
-                        mpHandle = lpReq->mpPreOpenHandle;
-                        mu64FileSize = mpHandle->mu64Size;
-                        restartstream(liPriority);
-                        return;
-                    }
                 }
                 else
                 {
-                    if (::strcmp(lpReq->macPath, macOpenPath) == 0)
+                    mi64ReadPos = lpReq->mi64Size;
+                    if (lpReq->mpPreOpenHandle)
                     {
-                        restartstream(liPriority);
-                        return;
+                        macOpenPath[0] = 0;
+                        if (mpHandle && (muFlags & 1u) != 1)
+                        {
+                            mAsyncOp.Close(mpHandle, &Stream::closecallback, this, liPriority);
+                            return;
+                        }
+                        muFlags |= 1u;
+                        mpHandle = lpReq->mpPreOpenHandle;
+                        mu64FileSize = mpHandle->mu64Size;
                     }
-
-                    ::strcpy(macOpenPath, lpReq->macPath);
-                    if (!mpHandle || (muFlags & 1u))
+                    else if (::strcmp(lpReq->macPath, macOpenPath) != 0)
                     {
-                        mAsyncOp.Open(macOpenPath, 0, &Stream::opencallback, this, liPriority);
+                        ::strcpy(macOpenPath, lpReq->macPath);
+                        if (mpHandle && (muFlags & 1u) != 1)
+                            mAsyncOp.Close(mpHandle, &Stream::closecallback, this, liPriority);
+                        else
+                            mAsyncOp.Open(macOpenPath, 0, &Stream::opencallback, this, liPriority);
                         return;
                     }
                 }
-
-                mAsyncOp.Close(mpHandle, &Stream::closecallback, this, liPriority);
+                restartstream(liPriority);
             }
 
             // -----------------------------------------------------------------------------

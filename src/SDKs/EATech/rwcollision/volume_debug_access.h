@@ -49,6 +49,8 @@ namespace rw
             VOLUMETYPEFORCEENUMSIZEINT = 2147483647
         };
 
+        const u32 KU_VOLUMEFLAG_ISENABLED = 0x00000001;
+
         // The type-specific members overlay the same twelve bytes.
         struct Aggregate;
         struct SphereSpecificData { void* mpNothing; };
@@ -243,6 +245,12 @@ namespace rw
             // word; net effect is a 96-byte payload copy.
             Volume& operator=(const Volume& lrSource);
 
+            Volume() {}
+
+        protected:
+            // DecFIGS volume.h:1388 and LegacySrc rwccore.h:1510.
+            explicit Volume(VolumeType type);
+
         public:
             mutable Matrix44Affine mTransform;
             VTable* mpVTable;
@@ -271,6 +279,19 @@ namespace rw
 
         // ARTIST 82BB03A8 fills the seven-entry descriptor registry.
         extern Volume::VTable* gVolumeVTable[VOLUMETYPENUMINTERNALTYPES];
+
+        inline Volume::Volume(VolumeType type)
+        {
+            mpVTable = gVolumeVTable[type];
+            mfRadius = 0.0f;
+            muGroupID = 0;
+            muSurfaceID = 0;
+            muFlags = KU_VOLUMEFLAG_ISENABLED;
+            // The SDK affine identity uses the three original basis rows and zero translation.
+            mTransform = Matrix44Affine(math::vpu::detail::gIVector, math::vpu::detail::gJVector,
+                                           math::vpu::detail::gKVector, __vspltisw(0));
+        }
+
 
 
     }

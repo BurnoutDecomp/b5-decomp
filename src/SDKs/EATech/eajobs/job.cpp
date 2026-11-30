@@ -90,18 +90,9 @@ namespace Jobs
         mEntryPoint.SetName(lpcName);
     }
 
-    // @ 0x82BCB1A8 -- destroy the job: free the event/dependency/dependent overflow
-    // chains. The X360 destructs mEvents[1..0] (the two 0xB0-stride nodes walked from
-    // +0x340-0xB0), then the dependents chain (+0x1B0), then the dependencies chain
-    // (+0x60), nulling each list's mNext/mSize. C++ reverse-declaration member
-    // destruction visits the same nodes; the explicit Clear() calls mirror the asm's
-    // per-list overflow free so the trailing member dtors are no-ops.
+    // ARTIST 82BCB1A8 destroys the bucket members in reverse declaration order.
     Job::~Job()
     {
-        for (int liList = 1; liList >= 0; --liList) // v3 walks mEvents[1] then mEvents[0]
-            mEvents[liList].Clear();
-        mDependents.Clear();
-        mDependencies.Clear();
     }
 
     // @ 0x82BC9978 -- attach the job's data block (stored into two of mParams).
