@@ -158,3 +158,19 @@ char* cLionSerialiser::StringStore(const char* apcString)
     }
     return lpcStored;
 }
+
+// DecFIGS LionSerialiser.cpp:204. ARTIST 0x8290D2C4..0x8290D2F8
+// compares the slot selected by the remap count throughout the search.
+void* cLionSerialiser::GetRemap(void* apOld)
+{
+    if (mRemapIndex != 0)
+    {
+        u32 i = 0;
+        do
+        {
+            if (apOld == mRemapEntries[mRemapIndex].mpOld)
+                return mRemapEntries[mRemapIndex].mpNew;
+        } while (++i < mRemapIndex);
+    }
+    return 0;
+}

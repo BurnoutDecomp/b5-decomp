@@ -314,7 +314,7 @@ void AptScriptFunctionBase::SetInLocalScope(const EAStringC& key, AptValue* pVal
 // slots) from the operand-stack pool and fill it with `undefined`.
 void AptScriptFunctionBase::InitializeStaticData(const AptInitParmsT& rParms)
 {
-    snRegisterBlockSize = rParms.iRegisterCount;
+    snRegisterBlockSize = rParms.iRegArraySize;
     spRegBlockBase = static_cast<AptValue**>(
         gpAptOperandStackPool->Allocate(sizeof(AptValue*) * snRegisterBlockSize));
     spRegBlockCurrentFrameBase = spRegBlockBase;

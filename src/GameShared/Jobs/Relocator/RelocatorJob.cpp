@@ -18,9 +18,9 @@ void RelocatorJob::Execute(void* lpvJobData, u32 luJobId)
         return;
     }
 
-    for (s32 liOp = 0; liOp < lpData->miNumOps; ++liOp)
+    for (s32 liOp = 0; liOp < lpData->mParams.miNumOps; ++liOp)
     {
-        const CgsMemory::RelocateOp& lrOp = lpData->mpOps[liOp];
+        const CgsMemory::RelocateOp& lrOp = lpData->mParams.mpOps[liOp];
         char* lpcSource = static_cast<char*>(lrOp.mpSource);
         const u32 luSource = static_cast<u32>(reinterpret_cast<uintptr_t>(lpcSource));
         const u32 luDest = static_cast<u32>(reinterpret_cast<uintptr_t>(lrOp.mpDest));
@@ -35,11 +35,11 @@ void RelocatorJob::Execute(void* lpvJobData, u32 luJobId)
             s32 liRemaining = static_cast<s32>(luSize);
             while (liRemaining > 0)
             {
-                s32 liChunk = lpData->miBounceBufferSize;
+                s32 liChunk = lpData->mParams.miBounceBufferSize;
                 if (liRemaining <= liChunk)
                     liChunk = liRemaining;
-                XMemCpy(lpData->mpBounceBuffer, lpcSource, static_cast<u32>(liChunk));
-                XMemCpy(lrOp.mpDest, lpData->mpBounceBuffer, static_cast<u32>(liChunk));
+                XMemCpy(lpData->mParams.mpBounceBuffer, lpcSource, static_cast<u32>(liChunk));
+                XMemCpy(lrOp.mpDest, lpData->mParams.mpBounceBuffer, static_cast<u32>(liChunk));
                 liRemaining -= liChunk;
                 lpcSource += liChunk;
             }

@@ -7,7 +7,7 @@
 //   * cLionFX::Render   @0x82914C50
 //   * cLionFX::Dispatch @0x82912BA8   (EXPORT-SET HOLE -- recovered from the image)
 //   * cLionFX::BinLoad  @0x82914388
-//   * cLionFX::BinSave  @0x82914438   (trap stub; see its note)
+//   * cLionFX::BinSave  @0x82914438
 // plus the three per-emitter sub-object pools the registries carve from.
 //
 // ⭐⭐ HOW Init AND Dispatch WERE FOUND. Neither has a `0x<addr>.json` in
@@ -32,6 +32,7 @@
 
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionFX.h"
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionEffect.h"
+#include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionSerialiser.h"
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionEffectManager.h"
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionParticleEffect.h"
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionParticleEffectManager.h"
@@ -281,23 +282,24 @@ cLionEffectDefinition* cLionFX::BinLoad(void* apData)
 }
 
 // ----------------------------------------------------------------------------
-// cLionFX::BinSave  @ 0x82914438 -- TRAP STUB (see the declaration's note).
-// The console body allocates a cLionSerialiser sized by
-// cLionParticleEffect::GetSerialiseSize, DataStores the 84-byte definition, serialises
-// the effect graph into it, Remaps the copied pointers, Delocates the definition for the
-// target endianness and hands the buffer to the stream callback. Three of those steps
-// have no reconstructed body (cLionParticleEffect::Remap, cLionEffectDefinition::
-// Delocate, cLionSerialiser::StringStore), so writing this one would mean inventing
-// them. It is the SAVE path: the only caller is ParticleDescriptionResourceType::
-// Serialise @0x8267C220, which the PC build never runs.
+// cLionFX::BinSave @ 0x82914438. DecFIGS LionFX.cpp:430 names the original writer.
 // ----------------------------------------------------------------------------
-int cLionFX::BinSave(void* apData, int aiEndianTwiddleFlag, void* apStream)
+void cLionFX::BinSave(cLionEffectDefinition* apDef, u32 auEndianTwiddleFlag,
+                     iLionBinWriter* apWriter)
 {
-    (void)apData;
-    (void)aiEndianTwiddleFlag;
-    (void)apStream;
-    __debugbreak();
-    return 0;
+    if (apDef != 0)
+    {
+        cLionSerialiser lSerialiser;
+        lSerialiser.Init();
+        apDef->GetSerialiseSize(lSerialiser);
+        lSerialiser.Alloc();
+        apDef->Serialise(lSerialiser);
+        apDef->Remap(lSerialiser);
+        reinterpret_cast<cLionEffectDefinition*>(lSerialiser.mpDataBase)->Delocate(auEndianTwiddleFlag);
+        if (apWriter != 0)
+            apWriter->Write(lSerialiser.mpDataBase, lSerialiser.mStringSize + lSerialiser.mDataSize);
+        lSerialiser.DeInit();
+    }
 }
 
 // ================================================================================================

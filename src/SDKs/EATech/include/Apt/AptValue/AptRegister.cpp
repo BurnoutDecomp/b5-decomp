@@ -7,14 +7,12 @@
 // ===========================================================================
 
 #include "SDKs/EATech/include/Apt/AptValue/AptRegister.h"
+#include "SDKs/EATech/Apt/AptInit.h"
+#include "SDKs/EATech/include/Apt/AptActionInterpreter.h"
 
-// The register file (X360 off_8324E4B0 / dword_8324E4B4) + the configured count
-// (X360 dword_82F733E8). Null/zero until Initialize runs; gnAptRegisterCount is
-// published from the config block (word 12) by AptUpdateInitialize (AptInit.cpp
-// @0x82B02D08).
+// The register file and live count at ARTIST 0x8324E4B0 and 0x8324E4B4.
 AptRegister* AptRegister::spRegisters     = 0;
 s32          AptRegister::snRegisterCount = 0;
-s32          gnAptRegisterCount           = 0;
 
 // ---------------------------------------------------------------------------
 // AptRegister::AptRegister @ 0x82AE5F38
@@ -57,7 +55,7 @@ AptRegister::AptRegister()
 // ---------------------------------------------------------------------------
 void AptRegister::Initialize()
 {
-    snRegisterCount = gnAptRegisterCount;
+    snRegisterCount = gAptInitParms.iRegArraySize;
 
     if (spRegisters != 0)
     {

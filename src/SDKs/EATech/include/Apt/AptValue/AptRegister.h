@@ -40,8 +40,7 @@
 // hand-written here.
 //
 // EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS external-API
-// exception); project-owned additions (mnIndex, spRegisters, snRegisterCount,
-// gnAptRegisterCount) follow the convention.
+// exception); mnIndex, spRegisters and snRegisterCount follow the convention.
 // ===========================================================================
 
 #include <cstddef>   // size_t
@@ -50,14 +49,6 @@
 #include "SDKs/EATech/include/Apt/AptValue/AptValue.h"   // AptValueNoGC + AptVFT_Register
 #include "SDKs/EATech/include/Apt/AptSharedPtr.h"        // gpAptSharedPtrPool (off_8324D808)
 #include "SDKs/EATech/Apt/DogmaAllocator.h"              // DOGMA_PoolManager::Allocate/Deallocate
-
-// ---------------------------------------------------------------------------
-// The configured AS register count (X360 dword_82F733E8 == word 12 of the
-// unk_82F733B8 config block). Published by AptUpdateInitialize (AptInit.cpp
-// @0x82B02D08: `gnAptRegisterCount = params[12]`, default 128) before
-// AptValueInitialize runs AptRegister::Initialize. Defined in AptRegister.cpp.
-// ---------------------------------------------------------------------------
-extern s32 gnAptRegisterCount;   // X360 dword_82F733E8
 
 class AptRegister : public AptValueNoGC
 {

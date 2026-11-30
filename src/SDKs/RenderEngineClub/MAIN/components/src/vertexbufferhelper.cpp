@@ -36,12 +36,20 @@ VertexBufferHelper* VertexBufferHelper::Initialize(const rw::Resource& resource,
     return static_cast<VertexBufferHelper*>(VertexBuffer::Initialize(resource, parameters));
 }
 
-// ARTIST 82B63FA8: member receiver in r3; iterator r4; parameters r5; flags r6.
+// ARTIST 0x82B63FC0/0x82B63FC8 converts the vertex range into bytes.
+// Keep the success branch at 0x82B63FD4 in the compact forwarding wrapper.
+#pragma optimize("s", on)
 bool VertexBufferHelper::Lock(BatchIterator& iterator, const Parameters& parameters,
     u32 flags, u32 offset, u32 size)
 {
-    return VertexBuffer::Lock(flags, iterator, parameters.stride * offset, parameters.stride * size);
+    const u32 byteOffset = parameters.stride * offset;
+    const u32 byteCount = parameters.stride * size;
+    const bool locked = VertexBuffer::Lock(flags, iterator, byteOffset, byteCount);
+    if (locked)
+        return true;
+    return locked;
 }
+#pragma optimize("s", off)
 
 // ARTIST 82B63FF0 is a direct tail branch to the genuine SDK unlock.
 void VertexBufferHelper::Unlock(const BatchIterator&, const Parameters&)

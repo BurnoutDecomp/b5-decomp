@@ -401,12 +401,9 @@ inline VolumeLineQuery::VolumeLineQuery(u32 luStackMax, u32 luResults, u32 luIns
 
 VolumeLineQuery* VolumeLineQuery::Initialize(const Resource& lrResource, u32 luStackMax, u32 luResults)
 {
-    void* lpMemory = lrResource.m_baseResources[0];
-    if (!lpMemory)
-    {
-        return 0;
-    }
-    return new (lpMemory) VolumeLineQuery(luStackMax, luResults, luResults);
+    // ARTIST 0x82BB3888 returns null for an absent memory lane.
+    void* lpMemory = lrResource.GetMemoryResource();
+    return lpMemory ? new (lpMemory) VolumeLineQuery(luStackMax, luResults, luResults) : 0;
 }
 // ---- BEGIN VolumeLineQuery line walk (run_fxfollowups_line_test_nearest compiles this region) ----
 // ===========================================================================

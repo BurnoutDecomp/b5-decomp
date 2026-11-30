@@ -2,7 +2,8 @@
 #include "GameShared/GameClasses/System/CgsHardwareInit.h"
 #include "SDKs/EATech/eajobs/job_scheduler.h"
 
-#include "GameShared/GameClasses/Core/CgsAssert.h"                          // CGS_ASSERT
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"   // Start/StopMonitor
 
 #include "SDKs/EATech/eajobs/job_types.h"   // EA::Jobs::Param / JOB_ENVIRONMENT_LOCAL
@@ -17,36 +18,34 @@ void RelocatorEntry(EA::Jobs::Param, EA::Jobs::Param, EA::Jobs::Param, EA::Jobs:
 namespace CgsMemory
 {
     s32 Relocator::_miExecutePerfMon = -1;
-    s32 Relocator::_miGPUCopyPerfMon = -1;
     s32 Relocator::_miUpdatePerfMon = -1;
+    s32 Relocator::_miGPUCopyPerfMon = -1;
 
     // Reset both running latches.
     Relocator* Relocator::Construct()
     {
-        mbRunningExternally = false;
-        mbRunning           = false;
+        mbRunningGPU = false;
+        mbRunningJob = false;
         return this;
     }
 
-    // Latch the caller's op list into the job data block and submit the copy job. An empty
-    // list submits nothing (and leaves the engine idle), so a caller may call unconditionally.
     void Relocator::Execute(RelocationParams* lpParams)
     {
-        CGS_ASSERT(!mbRunningExternally && !mbRunning, "Already running\n");
+        CGS_ASSERT_STREAM_AT(!mbRunningGPU && !mbRunningJob, "Already running\n",
+                             "..\\..\\..\\GameShared\\Jobs\\Relocator/CgsRelocator.cpp", 103);
 
-        CgsDev::PerfMonCpu::StartMonitor(_miExecutePerfMon);
-        CgsDev::PerfMonCpu::StartMonitor(_miGPUCopyPerfMon);
+        if (_miExecutePerfMon >= 0)
+            CgsDev::PerfMonCpu::StartMonitor(_miExecutePerfMon);
+        if (_miGPUCopyPerfMon >= 0)
+            CgsDev::PerfMonCpu::StartMonitor(_miGPUCopyPerfMon);
 
-        // The snapshot: the job reads this block, not the caller's params.
-        mJobData.mpOps              = lpParams->mpOps;
-        mJobData.miNumOps           = lpParams->miNumOps;
-        mJobData.mpTestParams       = 0;
-        mJobData.mpBounceBuffer     = lpParams->mpBounceBuffer;
-        mJobData.miBounceBufferSize = lpParams->miBounceBufferSize;
+        mJobData.mParams = *lpParams;
+        mJobData.mpTestParams = 0;
 
         const s32 liNumOps = lpParams->miNumOps;
 
-        CgsDev::PerfMonCpu::StopMonitor(_miGPUCopyPerfMon);
+        if (_miGPUCopyPerfMon >= 0)
+            CgsDev::PerfMonCpu::StopMonitor(_miGPUCopyPerfMon);
 
         if (liNumOps > 0)
         {
@@ -56,43 +55,44 @@ namespace CgsMemory
             mJob.SetData(&mJobData, sizeof(mJobData));
             mJob.SetName("Relocator");
 
-            mbRunning = true;
+            mbRunningJob = true;
 
-            // ARTIST 82868924..38 submits this job to the shared HardwareInit
-            // scheduler. The canonical PC scheduler is already constructed and
-            // initialized by HardwareInit; do not execute the entry inline.
+            // ARTIST 82868924..38 submits through the HardwareInit scheduler.
             CgsSystem::JobManager()->AddJobs(&mJob, 1);
         }
 
-        CgsDev::PerfMonCpu::StopMonitor(_miExecutePerfMon);
+        if (_miExecutePerfMon >= 0)
+            CgsDev::PerfMonCpu::StopMonitor(_miExecutePerfMon);
     }
 
     // Poll the copy job and report whether the engine has gone idle.
-    bool Relocator::Update(bool lbClearExternalLatch, bool lbBlock)
+    bool Relocator::Update(bool lbDoneGPURefresh, bool lbWaitForMainMemCompletion)
     {
-        CgsDev::PerfMonCpu::StartMonitor(_miUpdatePerfMon);
+        if (_miUpdatePerfMon >= 0)
+            CgsDev::PerfMonCpu::StartMonitor(_miUpdatePerfMon);
 
-        if (lbClearExternalLatch)
+        if (lbDoneGPURefresh)
         {
-            mbRunningExternally = false;
+            mbRunningGPU = false;
         }
 
-        if (mbRunning)
+        if (mbRunningJob)
         {
             if (mJob.IsDone())
             {
-                mbRunning = false;
+                mbRunningJob = false;
             }
-            else if (lbBlock)
+            else if (lbWaitForMainMemCompletion)
             {
                 mJob.WaitOn();
-                mbRunning = false;
+                mbRunningJob = false;
             }
             // Otherwise the job is still going and the latch stays set.
         }
 
-        CgsDev::PerfMonCpu::StopMonitor(_miUpdatePerfMon);
+        if (_miUpdatePerfMon >= 0)
+            CgsDev::PerfMonCpu::StopMonitor(_miUpdatePerfMon);
 
-        return !mbRunningExternally && !mbRunning;
+        return !mbRunningGPU && !mbRunningJob;
     }
 }

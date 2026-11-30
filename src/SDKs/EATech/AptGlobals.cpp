@@ -373,7 +373,6 @@ unsigned int         gnAptSavedInputFrame      = 0;
 unsigned int gAptDeferredReleaseCount = 0;  // ARTIST 0x8324E508
 intptr_t gAptEmptyTextRenderDataZID  = 0;   // pointer-width (matches the widened mZID)
 int gAptInputRecorderEnabled    = 0;   // dword_8324E518
-int gAptLookupPoolSize          = 0;   // dword_82F733EC
 int gAptVMThreadId              = 0;   // dword_8324E500
 int gnAptActionFrameId          = 0;   // dword_8324E514
 // The "null input" context id queueClipEvents stamps on an enterFrame enqueue

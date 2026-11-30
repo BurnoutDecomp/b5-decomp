@@ -135,8 +135,8 @@ namespace BrnParticle
 
     void* ParticleDescriptionResourceType::Serialise(const void* lpResource, const rw::Resource& lrDest) const
     {
-        u32*       lpDst = reinterpret_cast<u32*>(lrDest.m_baseResources[0]);
-        const u32* lpSrc = reinterpret_cast<const u32*>(lpResource);
+        ParticleDescription* lpDst = static_cast<ParticleDescription*>(lrDest.GetMemoryResource());
+        const ParticleDescription* lpSrc = static_cast<const ParticleDescription*>(lpResource);
 
         // The LION writer BinSave appends each saved block through: DWARF
         // ParticleDescriptionResourceType.cpp:347-362 (_compile/BrnSharedClassesUnity.cpp), a
@@ -163,10 +163,10 @@ namespace BrnParticle
         };
 
         u8* lpDestination = reinterpret_cast<u8*>(lpDst) + 16;
-        lpDst[0] = lpSrc[0];
+        lpDst->muNameHash = lpSrc->muNameHash;
         SerialMemoryWriter lWriter(lpDestination);
-        lpDst[1] = reinterpret_cast<u32>(lpDestination);
-        cLionFX::BinSave(reinterpret_cast<void*>(lpSrc[1]), 1, &lWriter);
+        lpDst->SetDefinition(lpDestination);
+        cLionFX::BinSave(lpSrc->GetDefinition(), 1, &lWriter);
         // ARTIST 0x8267C26C re-reads the destination from the resource after the call.
         return lrDest.GetMemoryResource();
     }

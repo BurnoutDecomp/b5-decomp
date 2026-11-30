@@ -3,6 +3,8 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
 
+#include <stdarg.h>
+#include <stdio.h>
 #include <string.h>
 
 // Global legacy helper (all-caps symbol preserved for cross-build identity):
@@ -42,6 +44,16 @@ namespace CgsCore
             "(strlen(lpcSource)+strlen(lpcDest))<luBytes - 1",
             CGS_ARTIST_STRING_UTILS_FILE, 75);
         strcat(lpcDest, lpcSource);
+    }
+
+    // DecFIGS CgsStringUtils.h:85 declares this va_list overload.
+    // ARTIST inlines it at 0x82817764 with the original bounds diagnostic.
+    // XDK leaves this diagnostic path out of line under plain inline.
+    __forceinline void VSprintF(char* lpcDest, u32 luBytes, const char* lpcFormat, va_list lArgs)
+    {
+        const s32 lNumBytesCopied = ::vsnprintf(lpcDest, luBytes, lpcFormat, lArgs);
+        CGS_ASSERT_AT(lNumBytesCopied < static_cast<s32>(luBytes), "lNumBytesCopied<(int32_t)luBytes",
+                      CGS_ARTIST_STRING_UTILS_FILE, 96);
     }
 
 #undef CGS_ARTIST_STRING_UTILS_FILE

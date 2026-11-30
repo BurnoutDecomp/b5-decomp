@@ -382,3 +382,27 @@ u32 cParticleDescriptor::IsChildOf(const cParticleDescriptor& arOther) const
         lpCurrent = lpParent;
     }
 }
+
+// DecFIGS ParticleDescriptor.cpp:862. ARTIST 0x8290D268 resets the current
+// behaviour, visits children, then remaps the parent, child and definition links.
+void cParticleDescriptor::Remap(cLionSerialiser& arSerialiser)
+{
+    if (this != 0)
+    {
+        cParticleBehaviour* lpBeh = mpBehaviours.Get();
+        mpBehaviour = lpBeh;
+        while (lpBeh != 0)
+            lpBeh = lpBeh->mpNext.Get();
+
+        cParticleDescriptor* lpChild = mpChild.Get();
+        while (lpChild != 0)
+        {
+            lpChild->Remap(arSerialiser);
+            lpChild = lpChild->GetNextDescriptor();
+        }
+
+        mpParent = static_cast<cParticleDescriptor*>(arSerialiser.GetRemap(mpParent.Get()));
+        mpChild = static_cast<cParticleDescriptor*>(arSerialiser.GetRemap(mpChild.Get()));
+        mpDef = static_cast<cLionEffectDefinition*>(arSerialiser.GetRemap(mpDef.Get()));
+    }
+}

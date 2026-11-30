@@ -2,14 +2,13 @@
 
 namespace renderengine
 {
-// ARTIST8228D6C0: five real resource lanes; only lane zero owns storage.
+// ARTIST 0x8228D6C0 initializes the five native descriptor lanes and assigns the memory lane.
 rw::ResourceDescriptor CoronaBuffer::GetResourceDescriptor(Parameters& lrParameters)
 {
-    rw::ResourceDescriptor lDescriptor;
-    lDescriptor.m_baseResourceDescriptors[0].m_size =
-        (static_cast<u32>(lrParameters.miNumCoronas) << 6) + 16u;
-    lDescriptor.m_baseResourceDescriptors[0].m_alignment = 16;
-    return lDescriptor;
+    const u32 alignment = __alignof(Corona);
+    const u32 headerSize = (sizeof(CoronaBuffer) + alignment - 1) & ~(alignment - 1);
+    const u32 size = static_cast<u32>(lrParameters.miNumCoronas) * sizeof(Corona) + headerSize;
+    return rw::ResourceDescriptor(size, alignment);
 }
 
 // ARTIST822850D8: the native header is eight bytes and data is aligned to16.

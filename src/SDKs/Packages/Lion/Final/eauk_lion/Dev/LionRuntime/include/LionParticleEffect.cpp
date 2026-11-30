@@ -82,20 +82,18 @@ void cLionParticleEffect::Delocate(U32 aEndianTwiddleFlag)
 
     if (aEndianTwiddleFlag != 0)
     {
-        // Byte-reverse the two serialised head words in place (mHash, then the descriptor
-        // offset just written into the mpDescriptors slot). The X360 assembles each word
-        // from ascending memory bytes packed most-significant-first and stores it back
-        // native-endian -- a byte reversal on a little-endian host.
-        {
-            U8* lpBY = reinterpret_cast<U8*>(&mHash);
-            mHash = (static_cast<U32>(lpBY[0]) << 24) | (static_cast<U32>(lpBY[1]) << 16)
-                  | (static_cast<U32>(lpBY[2]) << 8)  |  static_cast<U32>(lpBY[3]);
-        }
+        // DecFIGS D2747C packs the descriptor offset before the hash. ARTIST
+        // 0x8290EE14..0x8290EE68 interleaves the two big-endian word packs.
         {
             U8* lpBY = reinterpret_cast<U8*>(mpDescriptors.RawAddress());
             const U32 luOffset = (static_cast<U32>(lpBY[0]) << 24) | (static_cast<U32>(lpBY[1]) << 16)
                                | (static_cast<U32>(lpBY[2]) << 8)  |  static_cast<U32>(lpBY[3]);
             mpDescriptors.SetRaw(luOffset);
+        }
+        {
+            U8* lpBY = reinterpret_cast<U8*>(&mHash);
+            mHash = (static_cast<U32>(lpBY[0]) << 24) | (static_cast<U32>(lpBY[1]) << 16)
+                  | (static_cast<U32>(lpBY[2]) << 8)  |  static_cast<U32>(lpBY[3]);
         }
     }
 }
@@ -186,4 +184,18 @@ cLionParticleEffect* cLionParticleEffect::Serialise(cLionSerialiser& aSer) const
         }
     }
     return lpEff;
+}
+
+// DecFIGS LionParticleEffect.cpp:344. ARTIST 0x8290EED8 walks the descriptor chain.
+void cLionParticleEffect::Remap(cLionSerialiser& arSerialiser)
+{
+    if (this != 0)
+    {
+        cParticleDescriptor* lpDes = mpDescriptors.Get();
+        while (lpDes != 0)
+        {
+            lpDes->Remap(arSerialiser);
+            lpDes = lpDes->GetNextDescriptor();
+        }
+    }
 }

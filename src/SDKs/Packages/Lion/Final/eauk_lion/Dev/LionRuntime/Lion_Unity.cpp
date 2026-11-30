@@ -5,6 +5,7 @@
 // level in definition order: 53/61 transitions forward); first member from GCC's _GLOBAL__I_cLionBindings::Init (DecFIGS).
 
 #include "include/ParticleRandomSeed.cpp"
+#include "include/LionEffect.cpp"
 #include "include/LionEffectManager.cpp"
 #include "include/LionBindings.cpp"
 #include "include/LionBlockAlloc.cpp"

@@ -122,6 +122,7 @@ public:
     // own TUs). cLionParticleEffect walks these over its descriptor chain. ----
     void Delocate(u32 aEndianTwiddleFlag);
     void Relocate();
+    void Remap(cLionSerialiser& arSerialiser);
     void GetSerialiseSize(cLionSerialiser& aSer) const;
     cParticleDescriptor* Serialise(cLionSerialiser& aSer) const;
     f32  GetDurationMax() const;

@@ -14,6 +14,8 @@
 // ===========================================================================
 
 #include "SDKs/EATech/include/Apt/AptValue/AptLookup.h"
+#include "SDKs/EATech/Apt/AptInit.h"
+#include "SDKs/EATech/include/Apt/AptActionInterpreter.h"
 
 // The pool array + its live count (X360 off_8324E4A8 / dword_8324E4AC). Null/zero
 // until Initialize builds the pool.
@@ -39,17 +41,12 @@ AptLookup::AptLookup()
 
 // Initialize @0x82AE7E88 -- build the fixed AptLookup pool once.
 //
-// X360: siNumLookups = gAptLookupPoolSize (dword_8324E4AC = dword_82F733EC); if the
-// table is not already built, allocate gAptLookupPoolSize entries from the shared
-// Apt pool (the size-saving array path folded into operator new[] -- the
-// 12*N+4 / +4 header arithmetic + the array count cookie), default-construct each,
-// then assign each entry its array position. The `if (!spLookupTable)` guard makes
-// it idempotent. (The degenerate gAptLookupPoolSize == 0 case routes through the
-// global ::operator new in the X360's array-new-of-zero codegen and constructs
-// nothing; `new AptLookup[0]` reproduces that -- a valid empty array, no entries.)
+// ARTIST reads the count at gAptInitParms + 0x34. The XDK array-new path
+// allocates nonempty arrays through the shared Apt pool and allocates
+// only the count cookie through global operator new[] for an empty array.
 void AptLookup::Initialize()
 {
-    siNumLookups = gAptLookupPoolSize;
+    siNumLookups = gAptInitParms.iLookupArraySize;
 
     if (spLookupTable == 0)
     {

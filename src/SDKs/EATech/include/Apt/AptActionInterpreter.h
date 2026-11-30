@@ -40,15 +40,22 @@ class EAStringC;          // SDKs/EATech/include/Apt/AptString/EAString.h (path/
 // offsets within the complete 68-byte parameter block.
 struct AptInitParmsT
 {
-    uint8_t  mPad00[0x18];
+    int32_t  iButtonSetSize;
+    int32_t  iInputSetSize;
+    int32_t  iListenerSetSize;
+    int32_t  iActionPoolSize;
+    int32_t  iMaxIntervalFunctions;
+    int32_t  iMaxButtonInstances;
     int32_t  iMaxNewMovieClipsPerFrame;
-    uint8_t  mPad1C[4];
+    int32_t  iMaxQueuedInputs;
     int32_t  iStackSize;
     int32_t  iCallStackDepth;
     int32_t  iDeferedVectorSize;
     int32_t  iStringPoolSize;
-    int32_t  iRegisterCount;
-    uint8_t  mPad34[0x40 - 0x34];
+    int32_t  iRegArraySize;       // +0x30, ARTIST 0x82AE806C
+    int32_t  iLookupArraySize;    // +0x34, ARTIST 0x82AE7EA4
+    int32_t  iZombieVectorSize;
+    uint8_t  mPad3C[4];
     uint8_t  mbSkipTraceBytecodes;
 };
 

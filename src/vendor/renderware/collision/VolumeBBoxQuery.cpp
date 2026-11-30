@@ -223,12 +223,9 @@ inline VolumeBBoxQuery::VolumeBBoxQuery(u32 luStackMax, u32 luResults, u32 luIns
 
 VolumeBBoxQuery* VolumeBBoxQuery::Initialize(const Resource& lrResource, u32 luStackMax, u32 luResults)
 {
-    void* lpMemory = lrResource.m_baseResources[0];
-    if (!lpMemory)
-    {
-        return 0;
-    }
-    return new (lpMemory) VolumeBBoxQuery(luStackMax, luResults, luResults);
+    // ARTIST 0x82BBBD90 returns null for an absent memory lane.
+    void* lpMemory = lrResource.GetMemoryResource();
+    return lpMemory ? new (lpMemory) VolumeBBoxQuery(luStackMax, luResults, luResults) : 0;
 }
 // ===========================================================================
 // rw::collision::VolumeBBoxQuery::GetOverlaps @ 0x82BBBDE8

@@ -86,6 +86,8 @@ public:
     // Reserve a present string including its NUL terminator.
     void  StringSizeUpdate(const char* apString);
 
+    void* GetRemap(void* apOld);
+
     static const u32 KU_MAX_REMAP_ENTRIES = 2048;
 
     char* mpStringBase;

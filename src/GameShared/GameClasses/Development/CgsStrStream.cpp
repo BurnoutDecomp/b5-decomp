@@ -1,9 +1,8 @@
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "rw/core/stdc/stdc.h"
-#include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Core/CgsStringUtils.h"
 
 #include <cstdarg>
-#include <cstdio>
 #include <cstring>
 
 // CgsDev::StrStreamBase / StrStream. The scalar overloads format the value with the
@@ -45,16 +44,8 @@ namespace CgsDev
 
         va_list lArgs;
         va_start(lArgs, lpcFormat);
-        const int liWritten = ::vsnprintf(lacBuffer, sizeof(lacBuffer), lpcFormat, lArgs);
+        CgsCore::VSprintF(lacBuffer, sizeof(lacBuffer), lpcFormat, lArgs);
         va_end(lArgs);
-
-        if (liWritten >= static_cast<int>(sizeof(lacBuffer)))
-        {
-            Assert::BeginAssert();
-            Assert::FireAssert("lNumBytesCopied<(int32_t)luBytes",
-                               CGS_ASSERT_LOCATION("..\\..\\..\\GameShared\\GameClasses\\Core/CgsStringUtils.h", 96));
-            Assert::EndAssert();
-        }
         Append(lacBuffer);
     }
 

@@ -60,17 +60,6 @@
 // ---------------------------------------------------------------------------
 extern DOGMA_PoolManager* gpAptSharedPtrPool;   // off_8324D808
 
-// ---------------------------------------------------------------------------
-// The number of AptLookup pool entries to pre-allocate. The X360 reads it as
-// dword_82F733EC (config word 13 of the unk_82F733B8 block; the sibling
-// AptRegister pool reads the adjacent dword_82F733E8 / word 12 the same way).
-// Defined in AptGlobals.cpp. FLAG (parked): AptUpdateInitialize (AptInit.cpp)
-// publishes the register count (word 12) but not yet this slot (default 128) --
-// that one-line publish belongs to the out-of-cluster AptInit TU; 0 meanwhile
-// brings up an empty (inert) lookup pool.
-// ---------------------------------------------------------------------------
-extern int gAptLookupPoolSize;   // dword_82F733EC
-
 class AptLookup : public AptValueNoGC
 {
 public:
@@ -99,7 +88,7 @@ public:
     // This entry's slot index in the pool.
     int GetIndex() const { return mnIndex; }
 
-    // @0x82AE7E88 -- build the fixed AptLookup pool once: allocate gAptLookupPoolSize
+    // @0x82AE7E88 -- build the fixed AptLookup pool once: allocate the configured number of
     // entries, default-construct each, then give each its array position as mnIndex.
     // Idempotent (no-op once the pool exists).
     static void Initialize();

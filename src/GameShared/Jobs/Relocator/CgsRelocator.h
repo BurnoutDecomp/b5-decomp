@@ -11,8 +11,7 @@
 // into its job-data block, submits one job, and the job body performs the copies. Update
 // polls (or blocks on) that job and reports whether the engine is idle again.
 //
-// Layout (struct offsets are the console's; field widths follow the x64 PC target, so the
-// byte offsets are not reproduced verbatim - every member is reached by name):
+// Native Xbox 360 layout:
 //   +0x000 the two running latches
 //   +0x010 mJob         (EA::Jobs::Job, embedded by value)
 //   +0x380 mJobData     (the 128-byte block Job::SetData attaches)
@@ -30,35 +29,29 @@ namespace CgsMemory
         u32   muMemorySpace;  // +0xC  0 = main memory, 3 = graphics memory
     };
 
-    // The per-pass parameter block. Execute copies the first four words of it into the job
-    // data block, so the job reads a snapshot and the caller may refill the params freely.
-    struct RelocationParams
+    // ARTIST 828688A4..B8 copies the 16-byte parameter block in two aligned doublewords.
+    struct CGS_ALIGN(8) RelocationParams
     {
-        RelocateOp* mpOps;               // +0x0  the op array (muNumOps entries)
+        RelocateOp* mpOps;               // +0x0  the op array (miNumOps entries)
         s32         miNumOps;            // +0x4  filled in by the producer just before Execute
         void*       mpBounceBuffer;      // +0x8  staging buffer for overlapping copies
         s32         miBounceBufferSize;  // +0xC  chunk size of the bounce copy
     };
 
-    // The job's data block. The first four words are the params snapshot; mbTestHijacks
-    // selects the job's alternate (data-stream hijack) body and Execute always clears it.
-    struct __declspec(align(128)) RelocatorJobData
+    // The native copy job owns a complete snapshot of the caller's parameters.
+    struct CGS_ALIGN(128) RelocatorJobData
     {
-        RelocateOp* mpOps;               // +0x00
-        s32         miNumOps;            // +0x04
-        void*       mpBounceBuffer;      // +0x08
-        s32         miBounceBufferSize;  // +0x0C
-        RelocationTestParams* mpTestParams; // +0x10
-        u8          mPad_0014[108];      // +0x14  to the 128-byte block Job::SetData attaches
+        RelocationParams mParams;
+        RelocationTestParams* mpTestParams;
     };
 
     class Relocator
     {
     public:
-    // Shared ARTIST profiling handles; registered by ResourceModule::Construct.
-    static s32 _miExecutePerfMon;
-    static s32 _miGPUCopyPerfMon;
-    static s32 _miUpdatePerfMon;
+        // Shared ARTIST profiling handles registered by ResourceModule::Construct.
+        static s32 _miExecutePerfMon;
+        static s32 _miUpdatePerfMon;
+        static s32 _miGPUCopyPerfMon;
 
         // The implicit constructor forwards null to the contained Job in both
         // ARTIST callers: ReplayModule 827E041C..042C and PoolModule
@@ -72,24 +65,24 @@ namespace CgsMemory
         // engine is still marked running.
         void Execute(RelocationParams* lpParams);
 
-        // Poll the copy job. lbClearExternalLatch drops the secondary latch first;
-        // lbBlock waits for the job rather than leaving it running. Returns true once
-        // both latches are clear, i.e. the engine is idle.
-        bool Update(bool lbClearExternalLatch, bool lbBlock);
+        bool Update(bool lbDoneGPURefresh, bool lbWaitForMainMemCompletion);
 
-        // ---- Layout (see the note above) ----------------------------------------------
-        bool          mbRunning;            // +0x000 a job is submitted and not yet reaped
-        bool          mbRunningExternally;  // +0x001 a second busy latch: Construct and Update
-                                            //        clear it and Execute's "already running"
-                                            //        check tests it, but nothing in this build
-                                            //        ever sets it.
-        EA::Jobs::Job mJob;                 // +0x010 the one copy job
-        RelocatorJobData mJobData;          // +0x380 the block attached to that job
     private:
+        bool mbRunningJob;         // +0x000
+        bool mbRunningGPU;         // +0x001
+        EA::Jobs::Job mJob;        // +0x010
+        RelocatorJobData mJobData; // +0x380
+
         static void AssertNativeLayout()
         {
+            CGS_STATIC_ASSERT(sizeof(RelocationParams) == 0x10, "ARTIST relocation parameters");
+            CGS_STATIC_ASSERT(__alignof(RelocationParams) == 8, "ARTIST relocation parameter alignment");
+            CGS_STATIC_ASSERT(offsetof(RelocatorJobData, mParams) == 0, "ARTIST job parameter snapshot");
+            CGS_STATIC_ASSERT(offsetof(RelocatorJobData, mpTestParams) == 0x10, "ARTIST relocation test parameters");
             CGS_STATIC_ASSERT(sizeof(RelocatorJobData) == 128, "ARTIST relocation job data");
             CGS_STATIC_ASSERT(__alignof(RelocatorJobData) == 128, "ARTIST relocation job-data alignment");
+            CGS_STATIC_ASSERT(offsetof(Relocator, mbRunningJob) == 0, "ARTIST relocator job latch");
+            CGS_STATIC_ASSERT(offsetof(Relocator, mbRunningGPU) == 1, "ARTIST relocator GPU latch");
             CGS_STATIC_ASSERT(offsetof(Relocator, mJob) == 0x10, "ARTIST relocation job");
             CGS_STATIC_ASSERT(offsetof(Relocator, mJobData) == 0x380, "ARTIST relocation job-data offset");
             CGS_STATIC_ASSERT(sizeof(Relocator) == 1024, "ARTIST relocator span");

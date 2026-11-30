@@ -59,7 +59,7 @@
 #include "SDKs/EATech/include/Apt/AptCIHNativeFunctionHelper.h" // the MovieClip prototype's native methods
 #include "SDKs/EATech/include/Apt/AptValue/AptBoolean.h"        // AptBoolean::Initialize/Shutdown (befriended)
 #include "SDKs/EATech/include/Apt/AptValue/AptLookup.h"         // AptLookup::Initialize/Shutdown
-#include "SDKs/EATech/include/Apt/AptValue/AptRegister.h"       // AptRegister::Initialize/Shutdown + gnAptRegisterCount
+#include "SDKs/EATech/include/Apt/AptValue/AptRegister.h"       // AptRegister::Initialize/Shutdown
 #include "SDKs/EATech/include/Apt/AptValue/AptInteger.h"        // AptInteger::ClearPool (befriended for AptCommonShutdown)
 #include "SDKs/EATech/include/Apt/AptValue/AptFloat.h"          // AptFloat::ClearPool (befriended for AptCommonShutdown)
 #include "SDKs/EATech/include/Apt/AptCharacterHelper.h"         // AptCharacterHelper::Shutdown (AptValueShutdownRemaining)
@@ -98,7 +98,11 @@
 // ===========================================================================
 
 // ARTIST 0x82F733B8. Shared 68-byte Apt initialization parameters.
-AptInitParmsT gAptCommonConfig = { 0 };
+typedef char AptInitParmsSizeMustBe68Bytes[sizeof(AptInitParmsT) == 0x44 ? 1 : -1];
+AptInitParmsT gAptInitParms = {
+    512, 512, 64, 256, 64, 256, 384, 64,
+    384, 32, 256, 1024, 128, 128, 8, { 0 }, 0
+};
 
 // The simulation thread id (pointer-sized EA::Thread::ThreadId). External: the AptValue
 // ctor compares it against the current thread. The RENDER id is owned by AptGlobals.cpp
@@ -172,16 +176,6 @@ extern DOGMA_PoolManager* gpAptOperandStackPool;   // off_8324D808 (operand-stac
 extern DOGMA_PoolManager* gpAptRenderManagerPool;  // off_8324D808
 extern DOGMA_PoolManager* gpAptSharedPtrPool;      // off_8324D808
 extern DOGMA_PoolManager* gpAptSingleListPool;     // off_8324D808
-
-// ---------------------------------------------------------------------------
-// The Apt TEARDOWN leaves AptRenderShutdown reaches. The un-homed siblings are
-// declared here at the call site (the codebase pattern for not-yet-homed deps).
-// ---------------------------------------------------------------------------
-// AptMath::ClipStackShutdown @0x82AE24E8 -- free the render clip stack (the
-// ClipStackInit inverse). HOMED in AptMath.cpp (targeted export 2026-08-07);
-// declared at the call site because AptMath.h's interpreter-adjacent include
-// set stays out of this TU.
-namespace AptMath { intptr_t ClipStackShutdown(); }
 
 // ARTIST 0x82B0AC08. Tear down the shared Apt runtime.
 void AptCommonShutdown();
@@ -307,11 +301,9 @@ void AptCommonInitialize(const AptInitParmsT* pConfig)
 //      (X360: Allocate(off_8324D808, 8) then AptNone::AptNone(); the pooled operator
 //      new + the befriended protected ctor reproduce that on x64 widths).
 //   2. AptBoolean::Initialize()  (the shared true/false pair; befriended)
-//   3. AptLookup::Initialize()   (the slot-indexed lookup table; reads
-//      gAptLookupPoolSize, published from the config block by AptUpdateInitialize)
-//   4. AptRegister::Initialize() (the AS register-value file; reads gnAptRegisterCount,
-//      published the same way), then off_8324E498/E49C = 0 (the cached default
-//      text/movie character templates reset)
+//   3. AptLookup::Initialize() uses iLookupArraySize for its slot-indexed table.
+//   4. AptRegister::Initialize() uses iRegArraySize for its register file. Then
+//      the cached default character templates at 0x8324E498 and 0x8324E49C reset.
 //   5. gpAptEmptyCIH (dword_8324D700) = a pinned AptCIHNone named "EmptyCIH" (the
 //      absent-CIH placeholder handle; befriended)
 //   6. AptRenderingContext, AptExtern, AptKey (+AddRef), AptGlobal (+AddRef), the
@@ -655,7 +647,7 @@ void AptRenderInitialize()
 {
     gAptUpdateRenderMutex.Lock();
     if (!gbAptCommonInitDone)
-        AptCommonInitialize(&gAptCommonConfig);
+        AptCommonInitialize(&gAptInitParms);
 
     AptMath::ClipStackInit(128);
     gbAptRenderInitDone = 1;
@@ -729,19 +721,7 @@ int AptUpdateInitialize(unsigned int* a1, char a2)
     unsigned int* lpParams = a1 ? a1 : lauDefault;
 
     // memcpy(&unk_82F733B8, params, 68).
-    std::memcpy(&gAptCommonConfig, lpParams, sizeof(gAptCommonConfig));
-
-    // dword_82F733E8 (config +0x30, word 12) -- the AS register count. The console
-    // reads the config slot in place (AptRegister::Initialize / InitializeStaticData
-    // both read +0x30); our reconstruction carries it as the gnAptRegisterCount
-    // global, published here so those readers see the configured value (default 128).
-    gnAptRegisterCount = static_cast<s32>(lpParams[12]);
-
-    // dword_82F733EC (config +0x34, word 13) -- the AptLookup fixed-pool size. Same
-    // treatment: the console reads the config word in place (AptLookup::Initialize
-    // @0x82AE7E88 reads +0x34); published into gAptLookupPoolSize (AptGlobals.cpp)
-    // so the pool build sees the configured count (default 128).
-    gAptLookupPoolSize = static_cast<int>(lpParams[13]);
+    std::memcpy(&gAptInitParms, lpParams, sizeof(gAptInitParms));
 
     if (!gstrTempString.IsValid())
         gstrTempString.ClearConstantValue();
@@ -765,7 +745,7 @@ int AptUpdateInitialize(unsigned int* a1, char a2)
 
     // if (!dword_8324E6E0) AptCommonInitialize(&unk_82F733B8).
     if (!gbAptCommonInitDone)
-        AptCommonInitialize(&gAptCommonConfig);
+        AptCommonInitialize(&gAptInitParms);
 
     if (lpParams[14])
         gpAptZombieVector = new AptValueVector(static_cast<int>(lpParams[14]));
@@ -784,7 +764,7 @@ int AptUpdateInitialize(unsigned int* a1, char a2)
     // AptActionInterpreter::initialize(&dword_8324E760, params). The homed initialize
     // takes the AptInitParmsT record and reads +0x20/+0x24/+0x30/
     // +0x40 -- the SAME layout as the AptUpdateParams (iStackSize == word[8],
-    // iCallStackDepth == word[9], iRegisterCount == word[12], skip-trace == byte[64]).
+    // iCallStackDepth == word[9], iRegArraySize == word[12], skip-trace == byte[64]).
     gAptActionInterpreter.initialize(*reinterpret_cast<const AptInitParmsT*>(lpParams));
 
     // dword_8324D810 -- construct the saved-input checkpoint list EMPTY. The console

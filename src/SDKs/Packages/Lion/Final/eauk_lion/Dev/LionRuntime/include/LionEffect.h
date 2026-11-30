@@ -34,12 +34,6 @@
 // `BinSave`'s attested 84 unrepresentable; the static_assert below is what says so. See
 // LionSerialisedPtr.h for the whole argument. Members are still reached BY NAME.
 //
-// ONLY THE MEMBERS AND THE TWO TRIVIAL ACCESSORS ARE DECLARED HERE. Of this class's
-// DWARF method list, the X360 ledger attests exactly one function --
-// cLionEffectDefinition::Delocate @0x829129B0 -- and that one is not reconstructed in
-// this pass (it is the save path, which nothing on the PC runs). Nothing else is
-// declared, so nothing can silently forward to a body that does not exist.
-//
 // ⭐⭐ 2026-09-03: cLionEffectInstance IS NOW HOMED HERE (second half of this file). It is
 // the record cLionEffectManager::EffectCreate @0x829149E8 carves out of the manager's block
 // pool, and its absence was what made the 0x90 item size in LionEffectManager.cpp a console
@@ -58,6 +52,7 @@ typedef u8    U8;
 typedef float FP32;
 #endif
 
+class cLionSerialiser;
 class cLionParticleEffect;   // LionParticleEffect.h (sibling home)
 struct cLionBindings;        // LionBindings.h (sibling home; pointer-only here)
 
@@ -75,6 +70,11 @@ struct cLionEffectDefinition
     U32 Version() const { return mVersion; }
     U32 Key() const { return m_key; }
     cLionParticleEffect* GetParticles() const { return mpParticles.Get(); }
+
+    void Delocate(u32 auEndianTwiddleFlag);
+    void GetSerialiseSize(cLionSerialiser& arSerialiser) const;
+    cLionEffectDefinition* Serialise(cLionSerialiser& arSerialiser) const;
+    void Remap(cLionSerialiser& arSerialiser);
 
     U32                    mVersion;                     // console +0x00
     U32                    m_key;                        // console +0x04 (LionHash)

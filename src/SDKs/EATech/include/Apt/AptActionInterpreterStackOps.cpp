@@ -521,8 +521,7 @@ extern int AptLabelToFrame(AptCIH* pNode, const EAStringC* pLabel);
 
 // AptScriptFunctionBase::InitializeStaticData @0x82AE26C0 is the real static member
 // (allocates the register block + seeds it undefined); the console passes the whole
-// AptInitParmsT and reads the count at +0x30 (now the recovered iRegisterCount field),
-// so initialize() below passes pParms->iRegisterCount. The parms-shaped shim is retired.
+// AptInitParmsT and reads iRegArraySize at +0x30.
 
 // AptFrameStackFirstLocal -- a FrameStack-typed (tag 14) function name owning >=1
 // local resolves to its first slot's captured value (console *Variable[8] when

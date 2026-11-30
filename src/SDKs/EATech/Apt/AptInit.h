@@ -22,7 +22,7 @@
 
 // ARTIST 0x82F733B8. Shared configuration copied by AptUpdateInitialize.
 struct AptInitParmsT;
-extern AptInitParmsT gAptCommonConfig;
+extern AptInitParmsT gAptInitParms;
 
 // AptAllocatorInitialize @0x82ADD118 -- StaticInitialize the GC value-type sizes, then
 // construct the shared non-GC (DOGMA) pool (off_8324D808) + the GC value pool

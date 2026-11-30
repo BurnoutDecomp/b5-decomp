@@ -37,17 +37,14 @@ namespace renderengine
         const BlendState* const pMaterial = this;
         pParams->mbHasCustomBlendFactors = 0;
         const u32 defaultFactor = KU_DEFAULT_BLEND_FACTOR;
-        const u32* source = pMaterial->maState;
-        u32* destination = pParams->maBlendFactor;
-        int remaining = sizeof(pParams->maBlendFactor) / sizeof(pParams->maBlendFactor[0]);
-        do
+        // ARTIST 0x82B60A80 writes the corresponding channel on the destination.
+        const u32 channelCount = sizeof(parameters.maBlendFactor) / sizeof(parameters.maBlendFactor[0]);
+        for (u32 channel = 0; channel < channelCount; ++channel)
         {
-            *destination++ = *source;
-            if (std::memcmp(source, &defaultFactor, sizeof(defaultFactor)) != 0)
+            pParams->maBlendFactor[channel] = pMaterial->maState[channel];
+            if (std::memcmp(&pMaterial->maState[channel], &defaultFactor, sizeof(defaultFactor)) != 0)
                 pParams->mbHasCustomBlendFactors = 1;
-            ++source;
         }
-        while (--remaining);
 
         pParams->muState4 = pMaterial->maState[4];
         pParams->muState5 = pMaterial->maState[5];
