@@ -88,7 +88,7 @@ namespace
     }
 
     // -------- Update @ 0x829066E0 (IDA export "Up") --------
-    // Run one step of the live-update state machine and return an ELiveUpdateResult. The machine walks
+    // Run one step of the live-update state machine and return an EAllocateResult. The machine walks
     // WAIT -> FREE_SOURCE_ENTRIES -> ALLOCATE -> IDLE, each state falling straight into the next within a
     // single call once its precondition is met (the X360 goto-chains the cases in exactly this order):
     //   WAIT: spin for 10 frames (returning BUSY) to let outstanding work settle, then advance.
@@ -98,17 +98,17 @@ namespace
     //   ALLOCATE: allocate the new resource memory and (re)create the entry-list resource; on success
     //     latch mpOutListEntry and finish.
     // Any allocation failure drops the machine back to IDLE and returns ERROR.
-    u32 LiveUpdatePoolModuleState::Update()
+    LiveUpdatePoolModuleState::EAllocateResult LiveUpdatePoolModuleState::Update()
     {
         switch (meState)
         {
         case E_STATE_IDLE:
-            return E_RESULT_DONE;
+            return E_RESULT_SUCCESS;
 
         case E_STATE_WAIT:
             if (++miElapsedWaitFrames < 10)
             {
-                return E_RESULT_BUSY;
+                return E_RESULT_PEND;
             }
             meState = E_STATE_FREE_SOURCE_ENTRIES;
             // fall through
@@ -124,7 +124,7 @@ namespace
                     // No resident copy of any list resource -> nothing to live-update.
                     memset(mpOutNeeds, 0, miNumEntries);
                     meState = E_STATE_IDLE;
-                    return E_RESULT_DONE;
+                    return E_RESULT_SUCCESS;
                 }
             }
 
@@ -139,7 +139,7 @@ namespace
             if (miNeedCount == 0)
             {
                 meState = E_STATE_IDLE;
-                return E_RESULT_DONE;
+                return E_RESULT_SUCCESS;
             }
 
             if (!DeleteOriginalResources())
@@ -164,7 +164,7 @@ namespace
             {
                 mpOutListEntry = lpListEntry;
                 meState = E_STATE_IDLE;
-                return E_RESULT_DONE;
+                return E_RESULT_SUCCESS;
             }
 
             CGS_ASSERT(lpListEntry != 0, "Could not create resource to hold entry list with entries\n");   // :179
@@ -179,13 +179,9 @@ namespace
     }
 
     // -------- GenerateResponse @ 0x828E4200 --------
-    // Fill the caller's response record from this step's working set. The driver passes a raw response
-    // buffer (posted to the pool output queue by explicit byte size); view it as the typed response event.
-    void LiveUpdatePoolModuleState::GenerateResponse(void* lpOutResponse)
+    // Fill the caller's allocation response from this step's working set.
+    void LiveUpdatePoolModuleState::GenerateResponse(Events::AllocateResourceListResponse* lpResponse)
     {
-        Events::AllocateResourceListResponse* lpResponse =
-            static_cast<Events::AllocateResourceListResponse*>(lpOutResponse);
-
         lpResponse->mpUser    = 0;                              // +0x00  stw 0
         lpResponse->miEventId = 0;                                    // +0x04  stw 0 (driver re-stamps)
         lpResponse->miPoolId  = mpPool ? mpPool->GetId() : -1;        // +0x08  (GetId inlined; -1 if no pool)

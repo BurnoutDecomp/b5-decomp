@@ -2,6 +2,7 @@
 
 #include "GameShared/GameClasses/System/Resource/CgsResourcePoolModule.h" // canonical PoolModule home
 #include "GameShared/GameClasses/Core/CgsAssert.h"                   // CGS_ASSERT
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"           // gpDebugPrint / gxMessageFilterFlags (filtered prints)
 #include "GameShared/GameClasses/System/Resource/CgsPoolModuleIO.h" // PoolIO::OutputBuffer / PoolOutputQueue (event posts)
 #include "GameShared/GameClasses/System/Resource/CgsResourceIOEvents.h" // Events::AllocateResourceListResponse (live-update reply)
@@ -37,10 +38,6 @@
 // ======================================================================================
 namespace CgsResource
 {
-    // The X360 source file path baked into the asserts (CgsPoolModule.cpp).
-    static const char* const KPC_POOLMODULE_SRC =
-        "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\resource\\CgsPoolModule.cpp";
-
     // ----------------------------------------------------------------------------------------------
     // ARTIST 828E2ED0: project the request's scalar sizing fields into the
     // native pool options. The name borrows the request's inline buffer; its
@@ -137,10 +134,10 @@ namespace CgsResource
     //   +0x04 -> miAllocateRequestEventId
     // (Hex-Rays mislabels these offsets; the asm loads are authoritative.)
     // ----------------------------------------------------------------------------------------------
-    void PoolModule::DoAllocateResourceListRequest(const void* lpRequest)
+    void PoolModule::DoAllocateResourceListRequest(const Events::AllocateResourceListRequest* lpRequest,
+                                                     PoolIO::OutputBuffer* /*lpOutputBuffer*/)
     {
-        const Events::AllocateResourceListRequest& lrRequest =
-            *static_cast<const Events::AllocateResourceListRequest*>(lpRequest);
+        const Events::AllocateResourceListRequest& lrRequest = *lpRequest;
         AllocateResourceList(lrRequest.mListId.GetHash(), lrRequest.miPoolId,
             lrRequest.mpEntries, lrRequest.miNumEntries, lrRequest.mpNeeds,
             lrRequest.mpResources, lrRequest.mbLiveUpdateReplace, lrRequest.mbAllowFailiure);
@@ -161,7 +158,7 @@ namespace CgsResource
         if (lpResponse->GetResult() != CgsMemory::MemoryIO::E_RESULT_OK)
         {
             CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("Destroy Bank Failed", CGS_ASSERT_LOCATION(KPC_POOLMODULE_SRC, 1309));
+            CgsDev::Assert::FireAssert("Destroy Bank Failed", CGS_ASSERT_LOCATION(CGS_ARTIST_CGSPOOLMODULE_FILE, 1309));
             CgsDev::Assert::EndAssert();
         }
     }
@@ -173,7 +170,7 @@ namespace CgsResource
         if (lpOutput == 0)
         {
             CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("lpOutputBuffer", CGS_ASSERT_LOCATION(KPC_POOLMODULE_SRC, 1427));
+            CgsDev::Assert::FireAssert("lpOutputBuffer", CGS_ASSERT_LOCATION(CGS_ARTIST_CGSPOOLMODULE_FILE, 1427));
             CgsDev::Assert::EndAssert();
         }
 
@@ -266,20 +263,21 @@ namespace CgsResource
     // ----------------------------------------------------------------------------------------------
     void PoolModule::DoValidatePoolRequest(const Events::ValidatePoolRequest* lpRequest, PoolIO::OutputBuffer* lpOutput)
     {
-        CGS_ASSERT_AT(mProcessState == E_UPDATESTATE_IDLE, "Can only validate when idle\n", CGS_ARTIST_CGSPOOLMODULE_FILE, 1626);
+        CGS_ASSERT_STREAM_AT(mProcessState == E_UPDATESTATE_IDLE, "Can only validate when idle\n",
+                             CGS_ARTIST_CGSPOOLMODULE_FILE, 1626);
 
         const s32 liPoolIndex = GetPoolIndex(lpRequest->miPoolId);
         CGS_ASSERT_AT(liPoolIndex != -1, "liPoolIndex != -1", CGS_ARTIST_CGSPOOLMODULE_FILE, 1634);
 
         const bool lbValidated = maPools[liPoolIndex].Validate();
-        CGS_ASSERT_AT(lbValidated, "Failed to invalidate pool\n", CGS_ARTIST_CGSPOOLMODULE_FILE, 1638);
+        CGS_ASSERT_STREAM_AT(lbValidated, "Failed to invalidate pool\n", CGS_ARTIST_CGSPOOLMODULE_FILE, 1638);
 
         Events::ValidatePoolResponse lResponse;
         lResponse.mpUser    = lpRequest->mpUser;
         lResponse.miEventId = lpRequest->miEventId;
         lResponse.miPoolId  = lpRequest->miPoolId;
-        lpOutput->GetPoolOutputQueue()->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lResponse), 14,
-                                                 static_cast<s32>(sizeof(lResponse)));
+        PoolIO::OutputBuffer::PoolOutputQueue* lpQueue = lpOutput->GetPoolOutputQueue();
+        lpQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lResponse), 14, sizeof(lResponse));
     }
 
     // ----------------------------------------------------------------------------------------------
@@ -393,33 +391,35 @@ namespace CgsResource
     //
     // X360 reads the deallocate state's "have request" byte at +12 and its request block at +16.
     // ----------------------------------------------------------------------------------------------
-    void PoolModule::UpdateDeAllocating(void* /*lpOutputBuffer*/)
+    void PoolModule::UpdateDeAllocating(PoolIO::OutputBuffer* lpOutputBuffer)
     {
-        const u32 luResult = mDeAllocateState.Update();
-        switch (luResult)
+        const DeAllocatePoolModuleState::EDeAllocateResult leResult = mDeAllocateState.Update();
+        switch (leResult)
         {
-        case 0:
+        case DeAllocatePoolModuleState::E_RESULT_SUCCESS:
             mProcessState = E_UPDATESTATE_IDLE;   // X360 *(a1+105264) = 0
             break;
-        case 1:
-            CGS_FAIL("Deallocation state returned error during load\n");   // :622
+        case DeAllocatePoolModuleState::E_RESULT_ERROR:
+            CGS_FAIL_STREAM_AT("Deallocation state returned error during load\n",
+                               CGS_ARTIST_CGSPOOLMODULE_FILE, 622);
             break;
-        case 2:
+        case DeAllocatePoolModuleState::E_RESULT_PEND:
             break;
-        case 3:
+        case DeAllocatePoolModuleState::E_RESULT_GOTO_ALLOCATE:
         {
             mProcessState = E_UPDATESTATE_IDLE;   // X360 *(this+0x19B30) = 0
             // The deallocate state stashed the originating allocate request; forward it (or null when
             // its have-request flag is clear) to the allocate handler. The X360 makes this call
             // UNCONDITIONALLY -- the null case is reached only defensively. (Asm: lbz +0xC -> r4 =
             // (flag ? &state+0x10 : 0); bl DoAllocateResourceListRequest.)
-            DoAllocateResourceListRequest(mDeAllocateState.GetPendingAllocation());
+            DoAllocateResourceListRequest(mDeAllocateState.GetPendingAllocation(), lpOutputBuffer);
             // 828F394C: clear this deallocation state's pending-request latch.
             mDeAllocateState.CancelPendingAllocation();
             break;
         }
         default:
-            CGS_FAIL("DeAllocation state returned invalid result code\n");   // :643
+            CGS_FAIL_STREAM_AT("DeAllocation state returned invalid result code\n",
+                               CGS_ARTIST_CGSPOOLMODULE_FILE, 643);
             break;
         }
     }
@@ -478,7 +478,7 @@ namespace CgsResource
     }
 
     // ARTIST 829015F0: finish the emergency pass or retain its stall request.
-    void PoolModule::UpdateEmergencyFrag(void* /*lpOutputBuffer*/)
+    void PoolModule::UpdateEmergencyFrag(PoolIO::OutputBuffer* /*lpOutputBuffer*/)
     {
         switch (mEmergencyFragState.Update())
         {
@@ -486,15 +486,15 @@ namespace CgsResource
             mProcessState = E_UPDATESTATE_ALLOCATING_LIST;
             break;
         case EmergencyFragPoolModuleState::E_RESULT_ERROR:
-            CGS_FAIL("Error during intellifrag\n");
+            CGS_FAIL_STREAM_AT("Error during intellifrag\n", CGS_ARTIST_CGSPOOLMODULE_FILE, 821);
             break;
         case EmergencyFragPoolModuleState::E_RESULT_PEND:
             break;
         case EmergencyFragPoolModuleState::E_RESULT_EMERGENCY:
-            CGS_FAIL("Emergency defragment failed - time to commit suicide :(\n");
+            CGS_FAIL_STREAM_AT("Emergency defragment failed - time to commit suicide :(\n", CGS_ARTIST_CGSPOOLMODULE_FILE, 833);
             break;
         default:
-            CGS_FAIL_AT("Emergency defragment state returned invalid result code\n", CGS_ARTIST_CGSPOOLMODULE_FILE, 839);
+            CGS_FAIL_STREAM_AT("Emergency defragment state returned invalid result code\n", CGS_ARTIST_CGSPOOLMODULE_FILE, 839);
             break;
         }
     }
@@ -507,12 +507,12 @@ namespace CgsResource
     //   2/3:      nothing (still working).
     //   default:  assert "Live update state returned invalid result code".
     // ----------------------------------------------------------------------------------------------
-    void PoolModule::UpdateLiveUpdate(void* lpOutputBuffer)
+    void PoolModule::UpdateLiveUpdate(PoolIO::OutputBuffer* lpOutputBuffer)
     {
-        const u32 luResult = mLiveUpdateState.Update();
-        switch (luResult)
+        const LiveUpdatePoolModuleState::EAllocateResult leResult = mLiveUpdateState.Update();
+        switch (leResult)
         {
-        case LiveUpdatePoolModuleState::E_RESULT_DONE:
+        case LiveUpdatePoolModuleState::E_RESULT_SUCCESS:
         {
             // The X360 records a 48-byte response: GenerateResponse fills the body (the state owns its
             // layout), then the driver clears the trailing flag byte ([+0x2C]=0) and stamps the request
@@ -523,21 +523,22 @@ namespace CgsResource
             lEvent.mbFailed = false;                        // X360 stb r30(0) into [+0x2C]
             lEvent.miEventId    = miAllocateRequestEventId; // X360 stw *(this+0x19B34) into [+0x04]
 
-            PoolIO::OutputBuffer* lpOut = static_cast<PoolIO::OutputBuffer*>(lpOutputBuffer);
-            lpOut->GetPoolOutputQueue()->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lEvent), 17, sizeof(lEvent));
+            PoolIO::OutputBuffer::PoolOutputQueue* lpQueue = lpOutputBuffer->GetPoolOutputQueue();
+            lpQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lEvent), 17, sizeof(lEvent));
 
             mProcessState = E_UPDATESTATE_IDLE;   // X360 *(this+0x19B30) = 0
             break;
         }
         case LiveUpdatePoolModuleState::E_RESULT_ERROR:
-            CGS_FAIL("Live update state returned error during load - out of memory loading bundle!\n");   // :772
+            CGS_FAIL_STREAM_AT("Live update state returned error during load - out of memory loading bundle!\n",
+                               CGS_ARTIST_CGSPOOLMODULE_FILE, 772);
             break;
-        case LiveUpdatePoolModuleState::E_RESULT_BUSY:
-        case LiveUpdatePoolModuleState::E_RESULT_BUSY2:
+        case LiveUpdatePoolModuleState::E_RESULT_PEND:
+        case LiveUpdatePoolModuleState::E_RESULT_DEFRAGMENT:
             break;
         default:
-            CGS_FAIL("Live update state returned invalid result code\n");   // :791
+            CGS_FAIL_STREAM_AT("Live update state returned invalid result code\n",
+                               CGS_ARTIST_CGSPOOLMODULE_FILE, 791);
             break;
         }
     }

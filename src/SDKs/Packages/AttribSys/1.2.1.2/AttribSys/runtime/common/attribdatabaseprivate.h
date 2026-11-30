@@ -23,7 +23,7 @@
 
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/attribsys.h"          // Attrib::Database base + TypeDesc fwd
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/vechashmap.h"          // VecHashMap_Attrib_Class_TablePolicy_0_16
-#include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribdatabase.h" // AttribListBase (garbage rings)
+#include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribdatabase.h" // CollectionList and ClassList
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/AttributeKey.h"
 
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribarray.h"     // Attrib::TypeDesc (the corrected u64-key row)
@@ -152,11 +152,15 @@ namespace Attrib
         unsigned int   mNumCompiledTypes;    // attribdatabase.cpp:99  (X360 +20)
         TypeDescPtrVec mCompiledTypes;       // attribdatabase.cpp:100 (X360 +24)
         TypeTable      mTypes;               // attribdatabase.cpp:101 (X360 +36)
-        AttribListBase mGarbageCollections;  // attribdatabase.cpp:103 (X360 +108 ring)
-        AttribListBase mGarbageClasses;      // attribdatabase.cpp:104 (X360 +140 ring)
+        CollectionList mGarbageCollections;  // attribdatabase.cpp:103 (X360 +108)
+        ClassList      mGarbageClasses;      // attribdatabase.cpp:104 (X360 +140)
 
         template <typename T>
-        static void QueueForDelete(const T* lpObject, AttribListBase& lrQueue);
+        static void QueueForDelete(const T* lpObject,
+                                   eastl::list<const T*, CgsAttribSys::AttribSysPackageAllocator>& lrQueue);
+
+        template <typename T>
+        static void CollectGarbageBag(eastl::list<const T*, CgsAttribSys::AttribSysPackageAllocator>& lrQueue);
 
         // @ 0x8280C598 -- build the registry from the schema's serialised
         // DatabaseLoadData: reserve the class table, seed the type registry with
@@ -180,7 +184,12 @@ namespace Attrib
         static void operator delete(void*, void*) {}
     };
 
+    template <> void DatabasePrivate::CollectGarbageBag<Collection>(CollectionList& lrQueue);
+    template <> void DatabasePrivate::CollectGarbageBag<Class>(ClassList& lrQueue);
+
     CGS_STATIC_ASSERT(sizeof(TypeDescPtrVec) == 36, "ARTIST compiled-type vector size");
     CGS_STATIC_ASSERT(sizeof(TypeTable) == 48, "ARTIST type table size");
     CGS_STATIC_ASSERT(sizeof(DatabasePrivate) == 172, "ARTIST database size");
+    CGS_STATIC_ASSERT(offsetof(DatabasePrivate, mGarbageCollections) == 0x6C, "ARTIST collection bag offset");
+    CGS_STATIC_ASSERT(offsetof(DatabasePrivate, mGarbageClasses) == 0x8C, "ARTIST class bag offset");
 }

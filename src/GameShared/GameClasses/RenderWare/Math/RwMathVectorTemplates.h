@@ -474,14 +474,13 @@ inline Type Determinant(const Matrix44Template<Type>& lrMatrix)
 } } }
 
 namespace rw { namespace math { namespace fpu {
-// ARTIST 0x8231A570. Preserve the individual branch comparisons, including
-// unordered inputs: the first two reject on >, the final axis returns <=.
+// ARTIST 0x8231A570 and rwmath 1.02.00 fpu/vector3_operation.h:169.
 template<typename Type>
 inline bool IsSimilar(const Vector3Template<Type>& a, const Vector3Template<Type>& b, Type tolerance)
 {
-    if (std::fabs(a.X() - b.X()) > tolerance) return false;
-    if (std::fabs(a.Y() - b.Y()) > tolerance) return false;
-    return std::fabs(a.Z() - b.Z()) <= tolerance;
+    return std::fabs(a.X() - b.X()) <= tolerance
+        && std::fabs(a.Y() - b.Y()) <= tolerance
+        && std::fabs(a.Z() - b.Z()) <= tolerance;
 }
 // ARTIST 0x8231A638.
 template<typename Type>
@@ -490,5 +489,13 @@ inline bool IsZero(const Vector3Template<Type>& v, Type tolerance)
     if (v.X() > tolerance || !(v.X() >= -tolerance)) return false;
     if (v.Y() > tolerance || !(v.Y() >= -tolerance)) return false;
     return !(v.Z() > tolerance) && v.Z() >= -tolerance;
+}
+
+
+// ARTIST 0x8231A638 and rwmath 1.02.00 fpu/vector3_operation.h:376.
+template<>
+inline bool IsZero<float>(const Vector3Template<float>& v, float tolerance)
+{
+    return IsZero(v.X(), tolerance) && IsZero(v.Y(), tolerance) && IsZero(v.Z(), tolerance);
 }
 } } }

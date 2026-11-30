@@ -356,7 +356,7 @@ namespace CgsResource
     // and return false.
     bool Pool::Invalidate(SmallResource* lpResource, Entry::ResourceDescriptor* lpDescriptor)
     {
-        CGS_ASSERT_AT(mbIsValid, "Pool is already invalid\n", CGS_ARTIST_POOL_FILE, 424);
+        CGS_ASSERT_STREAM_AT(mbIsValid, "Pool is already invalid\n", CGS_ARTIST_POOL_FILE, 424);
 
         for (u16 luIndex = 0; luIndex < muMaxResources; ++luIndex)
         {
@@ -1336,37 +1336,59 @@ namespace CgsResource
         return true;
     }
 
+    namespace
+    {
+        class PoolPerfMonHelper
+        {
+        public:
+            explicit PoolPerfMonHelper(s32 liMonitorId) : miMonitorID(liMonitorId)
+            {
+                if (miMonitorID > -1)
+                    CgsDev::PerfMonCpu::StartMonitor(miMonitorID);
+            }
+
+            ~PoolPerfMonHelper()
+            {
+                if (miMonitorID > -1)
+                    CgsDev::PerfMonCpu::StopMonitor(miMonitorID);
+            }
+
+        private:
+            s32 miMonitorID;
+        };
+    }
+
     // ARTIST 828ED998 / 828EDB68. Keep processing the rest of the batch if a
     // resource-specific assertion is continued by the original assert system.
     bool Pool::RebaseResourcesToScratchPool()
     {
-        CGS_ASSERT_AT(mbIsValid, "Pool is not valid\n", CGS_ARTIST_POOL_FILE, 2672);
-        for (u32 lu = 0; lu < mpCurrentScratchPool->GetNumEntries(); ++lu)
+        CGS_ASSERT_STREAM_AT(mbIsValid, "Pool is not valid\n", CGS_ARTIST_POOL_FILE, 2672);
+        PoolPerfMonHelper lHelper(_miPoolDefragMoveToTempPerfMon);
+
+        const u32 luNumEntries = mpCurrentScratchPool->GetNumEntries();
+        for (u32 luCurrentEntry = 0; luCurrentEntry < luNumEntries; ++luCurrentEntry)
         {
-            if (!RebaseResourceToScratchPool(lu))
-            {
-                char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                CgsDev::StrStream lMessage(lacMessage, sizeof(lacMessage));
-                lMessage << "Defragmentation failiure for scratch entry " << lu << "\n";
-                CGS_FAIL_AT(lacMessage, CGS_ARTIST_POOL_FILE, 2689);
-            }
+            CGS_ASSERT_STREAM_AT(RebaseResourceToScratchPool(luCurrentEntry),
+                                 "Defragmentation failiure for scratch entry " << luCurrentEntry << "\n",
+                                 CGS_ARTIST_POOL_FILE, 2689);
         }
+
         return true;
     }
 
     bool Pool::RebaseResourcesFromScratchPool()
     {
-        CGS_ASSERT_AT(mbIsValid, "Pool is not valid\n", CGS_ARTIST_POOL_FILE, 2713);
-        for (u32 lu = 0; lu < mpCurrentScratchPool->GetNumEntries(); ++lu)
+        CGS_ASSERT_STREAM_AT(mbIsValid, "Pool is not valid\n", CGS_ARTIST_POOL_FILE, 2713);
+        PoolPerfMonHelper lHelper(_miPoolDefragMoveToDestPerfMon);
+
+        const u32 luNumEntries = mpCurrentScratchPool->GetNumEntries();
+        for (u32 luCurrentEntry = 0; luCurrentEntry < luNumEntries; ++luCurrentEntry)
         {
-            if (!RebaseResourceFromScratchPool(lu))
-            {
-                char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                CgsDev::StrStream lMessage(lacMessage, sizeof(lacMessage));
-                lMessage << "Defragmentation failure for scratch entry " << lu << "\n";
-                CGS_FAIL_AT(lacMessage, CGS_ARTIST_POOL_FILE, 2730);
-            }
+            CGS_ASSERT_STREAM_AT(RebaseResourceFromScratchPool(luCurrentEntry),
+                                 "Defragmentation failure for scratch entry " << luCurrentEntry << "\n",
+                                 CGS_ARTIST_POOL_FILE, 2730);
         }
+
         return true;
     }
 

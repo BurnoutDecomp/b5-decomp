@@ -364,7 +364,7 @@ namespace CgsResource
             {
                 Events::AllocateResourceListRequest lRequest;
                 if (mPendingAllocationRequests.Pop(&lRequest))
-                    DoAllocateResourceListRequest(&lRequest);
+                    DoAllocateResourceListRequest(&lRequest, lpOut);
             }
         }
         {

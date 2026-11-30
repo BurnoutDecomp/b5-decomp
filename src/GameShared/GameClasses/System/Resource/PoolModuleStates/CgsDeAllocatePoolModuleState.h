@@ -26,14 +26,15 @@ namespace CgsResource
     {
     public:
         // The per-frame poll result the PoolModule acts on.
-        //   E_UPDATE_IDLE (0) - not active (or just finished and reset to idle this frame)
-        //   E_UPDATE_INVALID (1) - the state token was out of range (asserted)
-        //   E_UPDATE_BUSY (2) - still settling; counter decremented, deallocation not yet done
-        enum EUpdateResult
+        //   E_RESULT_SUCCESS (0) - not active (or just finished and reset to idle this frame)
+        //   E_RESULT_ERROR (1) - the state token was out of range (asserted)
+        //   E_RESULT_PEND (2) - still settling; counter decremented, deallocation not yet done
+        enum EDeAllocateResult
         {
-            E_UPDATE_IDLE    = 0,
-            E_UPDATE_INVALID = 1,
-            E_UPDATE_BUSY    = 2
+            E_RESULT_SUCCESS       = 0,
+            E_RESULT_ERROR         = 1,
+            E_RESULT_PEND          = 2,
+            E_RESULT_GOTO_ALLOCATE = 3,
         };
 
         // Internal state token: 0 = idle, 1 = armed/counting. (Values > 1 are invalid.)
@@ -47,7 +48,7 @@ namespace CgsResource
         void Begin(Pool* lpPool, ID lListId); // ARTIST 828F7DC8
 
         // The polled step @ 0x828DA830 (called by PoolModule::UpdateDeAllocating).
-        u32 Update();   // THIS PASS @ 0x828DA830
+        EDeAllocateResult Update();   // THIS PASS @ 0x828DA830
 
         // On completion (Update result 3) PoolModule::UpdateDeAllocating forwards the originating
         // allocate request back to DoAllocateResourceListRequest. The X360 inlines the selection

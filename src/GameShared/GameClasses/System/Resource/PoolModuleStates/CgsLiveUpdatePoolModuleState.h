@@ -26,6 +26,7 @@ namespace CgsResource
     class Pool;
     class PoolModule;
     class Entry;
+    namespace Events { struct AllocateResourceListResponse; }
     struct SmallResource;   // ResourceHandle::Resource (3 base pointers) -- pointer member only
 
     class LiveUpdatePoolModuleState : public BasePoolModuleState
@@ -33,12 +34,12 @@ namespace CgsResource
     public:
         // The per-frame poll result PoolModule::UpdateLiveUpdate dispatches on (0=done, 1=error,
         // 2/3=still working). (DWARF names the same 0..3 values SUCCESS/ERROR/PEND/DEFRAGMENT.)
-        enum ELiveUpdateResult
+        enum EAllocateResult
         {
-            E_RESULT_DONE  = 0,
-            E_RESULT_ERROR = 1,
-            E_RESULT_BUSY  = 2,
-            E_RESULT_BUSY2 = 3,
+            E_RESULT_SUCCESS    = 0,
+            E_RESULT_ERROR      = 1,
+            E_RESULT_PEND       = 2,
+            E_RESULT_DEFRAGMENT = 3,
         };
 
         // The step machine's internal state token (meState @ this+0). DWARF CgsLiveUpdatePoolModuleState.h:58.
@@ -59,14 +60,12 @@ namespace CgsResource
         void BeginAllocation(Pool* lpPool, ID lListId, const BundleV2::ResourceEntry* lpEntries,
                              s32 liNumEntries, bool* lpOutNeeds, SmallResource* lpOutResources);
 
-        // @ 0x829066E0 -- run one live-update step; returns the ELiveUpdateResult above. (IDA names the
+        // @ 0x829066E0 -- run one live-update step; returns the EAllocateResult above. (IDA names the
         // export "Up" -- a truncated "Update".) Body lives in this state's own TU.
-        u32 Update();
+        EAllocateResult Update();
 
-        // @ 0x828E4200 -- fill the caller's 48-byte response record on completion from this step's
-        // working set. Takes void* (the driver passes a raw response buffer); the body views it as an
-        // Events::AllocateResourceListResponse.
-        void GenerateResponse(void* lpOutResponse);
+        // ARTIST 0x828E4200 fills the typed 48-byte allocation response.
+        void GenerateResponse(Events::AllocateResourceListResponse* lpResponse);
 
     private:
         // @ 0x828F8108 -- for every bundle entry, resolve it (following dependency pools) and flag it as

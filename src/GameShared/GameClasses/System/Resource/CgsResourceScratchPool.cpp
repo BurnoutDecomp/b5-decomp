@@ -11,15 +11,15 @@ namespace CgsResource
     namespace
     {
         // ARTIST 828F6BE4..828F6C28: next power of two >= 3 * maxEntries.
-        u32 ScratchHashLength(u32 luMaxEntries)
+        s32 ScratchHashLength(s32 liMaxEntries)
         {
-            u32 luLength = 3u * luMaxEntries - 1u;
+            u64 luLength = 3 * static_cast<s64>(liMaxEntries) - 1;
             luLength |= luLength >> 1;
             luLength |= luLength >> 2;
             luLength |= luLength >> 4;
             luLength |= luLength >> 8;
             luLength |= luLength >> 16;
-            return luLength + 1u;
+            return static_cast<s32>(luLength + 1);
         }
     }
 
@@ -77,21 +77,24 @@ namespace CgsResource
         mpDistributionEntries = static_cast<CgsMemory::DistributionStreamEntry*>(
             mAllocator.Malloc(sizeof(CgsMemory::DistributionStreamEntry) * lpOptions->muMaxEntries));
         mpEntryIds = static_cast<ID*>(mAllocator.Malloc(sizeof(ID) * (lpOptions->muMaxEntries + 1u)));
-        const u32 luHashLength = ScratchHashLength(lpOptions->muMaxEntries);
-        u64* lpKeys = static_cast<u64*>(mAllocator.Malloc(sizeof(u64) * luHashLength));
-        ImportHashTableValue* lpValues = static_cast<ImportHashTableValue*>(
-            mAllocator.Malloc(sizeof(ImportHashTableValue) * luHashLength));
-        mImportHashTable.Initialize(lpKeys, lpValues, static_cast<s32>(luHashLength));
-        CGS_ASSERT_AT(mpEntries != 0 && mpDistributionEntries != 0 && mpEntryIds != 0,
-                   "Failiure to allocate\n", CGS_ARTIST_SCRATCH_POOL_FILE, 187);
+        const s32 liHashLength = ScratchHashLength(lpOptions->muMaxEntries);
+        u64* lpuImportHashKeys = static_cast<u64*>(mAllocator.Malloc(sizeof(u64) * liHashLength));
+        ImportHashTableValue* lpImportHashValues = static_cast<ImportHashTableValue*>(
+            mAllocator.Malloc(sizeof(ImportHashTableValue) * liHashLength));
+        mImportHashTable.Initialize(lpuImportHashKeys, lpImportHashValues, liHashLength);
+        CGS_ASSERT_STREAM_AT(mpEntries != 0 && mpDistributionEntries != 0 && mpEntryIds != 0,
+                             "Failiure to allocate\n", CGS_ARTIST_SCRATCH_POOL_FILE, 187);
         muNumEntries = 0;
         muMaxEntries = lpOptions->muMaxEntries;
         miBankId = lpOptions->miBankId;
 
+        // ARTIST initializes the memory lane to a null address and a default descriptor
+        // before converting the external RW records.
         SmallResource lResource;
-        for (s32 li = 0; li < KI_NUM_TYPES; ++li)
-            lResource.m_baseResources[li] = 0;
-        SmallResourceDescriptor lDescriptor;
+        const SmallResourceDescriptor::SmallMemoryDescriptor lMemoryDescriptor;
+        lResource.GetMemoryResource() = 0;
+        Entry::ResourceDescriptor lDescriptor;
+        lDescriptor.m_baseResourceDescriptors[0] = lMemoryDescriptor;
         lResource.CreateFromRWResource(lpOptions->mResource);
         lDescriptor.CreateFromRWDescriptor(lpOptions->mDescriptor);
         for (s32 li = 0; li < KI_NUM_TYPES; ++li)
@@ -99,8 +102,9 @@ namespace CgsResource
             const u32 luSize = lDescriptor.m_baseResourceDescriptors[li].m_size;
             if (luSize != 0)
             {
-                CGS_ASSERT_AT(lResource.m_baseResources[li] != 0, "Allocator has NULL pointer\n", CGS_ARTIST_SCRATCH_POOL_FILE, 212);
-                maResourceAllocators[li].Create(lResource.m_baseResources[li], luSize);
+                void* const lpResource = lResource.m_baseResources[li];
+                CGS_ASSERT_STREAM_AT(lpResource != 0, "Allocator has NULL pointer\n", CGS_ARTIST_SCRATCH_POOL_FILE, 212);
+                maResourceAllocators[li].Create(lpResource, luSize);
             }
         }
     }

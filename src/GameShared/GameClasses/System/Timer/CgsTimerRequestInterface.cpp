@@ -1,6 +1,7 @@
 #include "GameShared/GameClasses/System/Timer/CgsTimerRequestInterface.h"
 
-#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"          // CGS_ASSERT
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameShared/GameClasses/System/Timer/CgsTimer.h"   // CgsSystem::Timer
 
 // CgsSystem::TimerRequests / TimerRequestInterface -- reconstructed from
@@ -13,6 +14,9 @@
 //   TimerRequests::Append                @0x823A5FB0
 //   TimerRequestInterface::ApplyToTimers @0x828D7468
 
+#define CGS_ARTIST_TIMER_REQUEST_H "..\\..\\..\\GameShared\\GameClasses\\System/Timer/CgsTimerRequestInterface.h"
+#define CGS_ARTIST_TIMER_REQUEST_H_ABSOLUTE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\timer\\CgsTimerRequestInterface.h"
+
 namespace CgsSystem
 {
 
@@ -20,8 +24,8 @@ namespace CgsSystem
 // bit. The guard asserts we haven't already queued a change this frame (bit2 set).
 void TimerRequests::SetTimestepMultiplier(f32 lfMultiplier)
 {
-    CGS_ASSERT(!IsMultiplierRequested(),
-               "Attempt to change slowmo multiple times - we arn't allowing this cos it's dodgy\n");
+    CGS_ASSERT_STREAM_AT((muFlags & KU_FLAG_MULTIPLIER) == 0,
+               "Attempt to change slowmo multiple times - we arn't allowing this cos it's dodgy\n", CGS_ARTIST_TIMER_REQUEST_H, 156);
 
     mfMultiplier = lfMultiplier;
     muFlags |= KU_FLAG_MULTIPLIER;
@@ -30,7 +34,7 @@ void TimerRequests::SetTimestepMultiplier(f32 lfMultiplier)
 // @ 0x828D73C0 -- read back the queued multiplier; asserts one was actually set.
 f32 TimerRequests::GetMultiplier() const
 {
-    CGS_ASSERT_STREAM_AT(IsMultiplierRequested(), "Attempt to get multiplier when it hasn't been set\n", "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\timer\\CgsTimerRequestInterface.h", 182);
+    CGS_ASSERT_STREAM_AT(IsMultiplierRequested(), "Attempt to get multiplier when it hasn't been set\n", CGS_ARTIST_TIMER_REQUEST_H_ABSOLUTE, 182);
 
     return mfMultiplier;
 }
@@ -41,14 +45,14 @@ f32 TimerRequests::GetMultiplier() const
 // overwrites ours (the multiplier store precedes the flag OR, matching the asm).
 void TimerRequests::Append(const TimerRequests& lrOther)
 {
-    CGS_ASSERT(
+    CGS_ASSERT_STREAM_AT(
         !((IsStartRequested() || IsStopRequested()) &&
           (lrOther.IsStartRequested() || lrOther.IsStopRequested())),
-        "Attempting to combine conflicting interfaces - only 1 start/stop request can be made per frame\n");
+        "Attempting to combine conflicting interfaces - only 1 start/stop request can be made per frame\n", CGS_ARTIST_TIMER_REQUEST_H, 194);
 
-    CGS_ASSERT(
+    CGS_ASSERT_STREAM_AT(
         !(IsMultiplierRequested() && lrOther.IsMultiplierRequested()),
-        "Attempting to combine conflicting interfaces - only 1 slowmo request can be made per frame\n");
+        "Attempting to combine conflicting interfaces - only 1 slowmo request can be made per frame\n", CGS_ARTIST_TIMER_REQUEST_H, 199);
 
     mfMultiplier = lrOther.mfMultiplier;
     muFlags |= lrOther.muFlags;
@@ -119,3 +123,6 @@ TimerRequests* TimerRequestInterface::GetSimTimerRequests()
 }
 
 }
+
+#undef CGS_ARTIST_TIMER_REQUEST_H_ABSOLUTE
+#undef CGS_ARTIST_TIMER_REQUEST_H

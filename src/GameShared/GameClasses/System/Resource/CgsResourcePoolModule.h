@@ -193,14 +193,15 @@ namespace CgsResource
         // Polled once per frame from the dispatch path; each drives its embedded step machine and, on
         // completion, posts the resource-list response (event id 17) / escalates to the next defrag pass.
         void UpdateAllocating(void* lpOutputBuffer);     // @ 0x82904860
-        void UpdateDeAllocating(void* lpOutputBuffer);   // @ 0x828F38E8
+        void UpdateDeAllocating(PoolIO::OutputBuffer* lpOutputBuffer);   // @ 0x828F38E8
         void UpdateIntelliFrag(void* lpOutputBuffer);    // @ 0x829013F8
-        void UpdateEmergencyFrag(void* lpOutputBuffer);  // @ 0x829015F0
-        void UpdateLiveUpdate(void* lpOutputBuffer);     // @ 0x82906E70
+        void UpdateEmergencyFrag(PoolIO::OutputBuffer* lpOutputBuffer);  // @ 0x829015F0
+        void UpdateLiveUpdate(PoolIO::OutputBuffer* lpOutputBuffer);     // @ 0x82906E70
 
         // ---- request handlers ----------------------------------------------------------
         // @ 0x828EC590 -- forward an AllocateResourceListRequest to AllocateResourceList.
-        void DoAllocateResourceListRequest(const void* lpRequest);
+        void DoAllocateResourceListRequest(const Events::AllocateResourceListRequest* lpRequest,
+                                           PoolIO::OutputBuffer* lpOutputBuffer);
         void DoFixUpAndResolveResourceListRequest(
             const Events::FixUpAndResolveResourceListRequest* lpRequest, PoolIO::OutputBuffer* lpOutput);
         void DoUnloadResourceListRequest(

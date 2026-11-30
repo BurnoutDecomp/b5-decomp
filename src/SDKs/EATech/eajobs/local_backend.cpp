@@ -570,86 +570,90 @@ namespace LocalBackend
         }
     }
 
-    // @ 0x82BCC490 (vtable +0x50) -- RunSingleJob / RunSingleJob.
+    // ARTIST 82BCC490 (vtable +0x50) searches the typed packed queue.
     bool LocalBackend::RunSingleJob(int iAffinity)
     {
-        u8 uAffinityMask = static_cast<u8>(iAffinity);
-        s32 liCount = mNumSlots;
-        if (liCount <= 0)
-            return 0;
+        PriorityQueueEntry affinityFill;
+        affinityFill.mPacked = 0;
+        affinityFill.mWords.mHighWord = ((~static_cast<u32>(static_cast<u8>(iAffinity))) & 0x3Fu) << 23;
 
-        // Pick the slot with the smallest packed word among the ready entries (the X360
-        // ORs in the affinity-don't-care mask before comparing).
-        u64 luAffinityFill = (~static_cast<u64>(uAffinityMask) & 0x3Full) << 55;
-        s32 liBest = -1;
-        u64 luBestWord = static_cast<u64>(-1);
-        PriorityQueueEntry* lpQueue = mpPriorityQueue;
-        for (s32 liSlot = 0; liSlot < liCount; ++liSlot)
+        u64 uBestWord = static_cast<u64>(-1);
+        s32 iBest = -1;
+        s32 iSlot = 0;
+        const s32 iCount = mNumSlots;
+        if (iCount > 0)
         {
-            u64 luWord = lpQueue[liSlot].mPacked | luAffinityFill;
-            if (luWord < luBestWord)
+            PriorityQueueEntry* const pQueue = mpPriorityQueue;
+            const PriorityQueueEntry* pScan = pQueue;
+            do
             {
-                luBestWord = luWord;
-                liBest     = liSlot;
+                const u64 uWord = pScan->mPacked | affinityFill.mPacked;
+                if (uWord < uBestWord)
+                {
+                    uBestWord = uWord;
+                    iBest = iSlot;
+                }
+                ++iSlot;
+                ++pScan;
+            } while (iSlot < iCount);
+
+            if (iBest >= 0)
+            {
+                volatile __int64* pEntry = reinterpret_cast<volatile __int64*>(&pQueue[iBest].mPacked);
+                // Take one qword snapshot. ARTIST 82BCC514..82BCC540 derives
+                // the ready and running high words from this same queue entry.
+                PriorityQueueEntry original;
+                original.mPacked = static_cast<u64>(*pEntry);
+                PriorityQueueEntry running = original;
+                PriorityQueueEntry ready = original;
+                const u32 uInitialHigh = ready.mWords.mHighWord;
+                const u32 uReadyHigh = uInitialHigh & 0x1FFFFFFFu;
+                const u32 uJobAffinity = (uInitialHigh >> 23) & 0x3Fu;
+                ready.mWords.mHighWord = uReadyHigh;
+                running.mWords.mHighWord = uReadyHigh | 0x20000000u;
+                if (static_cast<u8>(iAffinity & ~uJobAffinity) != 0)
+                {
+                    const __int64 iRunning = running.mPacked;
+                    const bool bClaimed = static_cast<u64>(_InterlockedCompareExchange64(
+                        pEntry, iRunning, ready.mPacked)) == ready.mPacked;
+
+                    if (bClaimed)
+                    {
+                        JobInstance* lpInstance = &mpJobInstances[iBest];
+                        lpInstance->Run();
+
+                        PriorityQueueEntry done = original;
+                        done.mWords.mHighWord = uReadyHigh | 0x60000000u;
+                        const __int64 iDone = done.mPacked;
+                        if (lpInstance->mParameters.mAllowSleepOn)
+                        {
+                            // Sleep-on jobs: hold a reference, publish DONE, post the
+                            // completion permit, then drop the reference.
+                            lpInstance->RefCount()->Increment();
+                            _InterlockedCompareExchange64(pEntry, iDone, iRunning);
+                            if (lpInstance->mParameters.mAllowSleepOn)
+                            lpInstance->Semaphore()->Post(1);
+                            lpInstance->RefCount()->Decrement();
+                        }
+                        else if (*mpEnableProfiling)
+                        {
+                            // Keep the completed record for GC while scheduler profiling is enabled.
+                            _InterlockedCompareExchange64(pEntry, iDone, iRunning);
+                        }
+                        else
+                        {
+                            // Mark the slot free/done (-1 republish via the running word).
+                            _InterlockedCompareExchange64(pEntry, -1, iRunning);
+                        }
+
+                        // Wake the workers so they pick up newly-ready / completed work.
+                        WakeThreads();
+                        return true;
+                    }
+                }
             }
         }
-        if (liBest < 0)
-            return 0;
-
-        volatile __int64* lpEntry =
-            reinterpret_cast<volatile __int64*>(&lpQueue[liBest].mPacked);
-        u64 luOriginal = static_cast<u64>(*lpEntry);
-
-        // Bits 55..60 store the complement of the job's six affinity bits.
-        u32 luJobAffinity = static_cast<u32>(luOriginal >> 55) & 0x3Fu;
-        if ((uAffinityMask & ~luJobAffinity) == 0)
-            return 0;
-
-        // Clear the three state bits and construct the RUNNING word.
-        const u64 luReady = luOriginal & ~KU_SLOT_STATE_MASK;
-        u64 luRunning = luReady | 0x2000000000000000ull;
-
-        // Only a READY word can transition to RUNNING, even if the scan saw NOT_READY.
-        if (_InterlockedCompareExchange64(lpEntry, static_cast<__int64>(luRunning),
-                                          static_cast<__int64>(luReady))
-        != static_cast<__int64>(luReady))
-        {
-            return 0; // lost the race -> nothing ran
-        }
-
-        // Run the job.
-        JobInstance* lpInstance = &mpJobInstances[liBest];
-        lpInstance->Run();
-
-        // The "completed" word: set the 0x60000000 free/done tag.
-        u64 luDone = luReady | KU_SLOT_STATE_FREE;
-
-        if (lpInstance->mParameters.mAllowSleepOn)
-        {
-            // Sleep-on jobs: hold a reference, publish DONE, post the
-            // completion permit, then drop the reference.
-            lpInstance->RefCount()->Increment();
-            _InterlockedCompareExchange64(lpEntry, static_cast<__int64>(luDone),
-                                          static_cast<__int64>(luRunning));
-            if (lpInstance->mParameters.mAllowSleepOn)
-                lpInstance->Semaphore()->Post(1);
-            lpInstance->RefCount()->Decrement();
-        }
-        else if (mpEnableProfiling && *mpEnableProfiling)
-        {
-            // Keep the completed record for GC while scheduler profiling is enabled.
-            _InterlockedCompareExchange64(lpEntry, static_cast<__int64>(luDone),
-                                          static_cast<__int64>(luRunning));
-        }
-        else
-        {
-            // Mark the slot free/done (-1 republish via the running word).
-            _InterlockedCompareExchange64(lpEntry, -1, static_cast<__int64>(luRunning));
-        }
-
-        // Wake the workers so they pick up newly-ready / completed work.
-        WakeThreads();
-        return 1;
+        return false;
     }
 
     // @ 0x82BCBE60 (vtable +0x54) -- GetSleepTimeoutMs.

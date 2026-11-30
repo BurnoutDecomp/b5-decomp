@@ -1,7 +1,7 @@
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribdatabaseprivate.h"
 
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/AttribHashMapTablePolicy.h" // shared AttribSys census-free
-#include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribdatabase.h"           // AttribListNode/Base + node-free seam
+#include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribdatabase.h"           // CollectionList
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribinstance.h"           // Attrib::Collection (~Collection)
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribclassprivate.h"  // ClassPrivate layout refcount
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                                             // CGS_ASSERT
@@ -24,6 +24,9 @@
 // ~DatabasePrivate() plus the class operator delete bodied below.
 namespace Attrib
 {
+    static const char KAC_ARTIST_QUEUE_FILE[] =
+        "..\\..\\..\\SDKs\\Packages\\AttribSys\\1.2.1.2\\AttribSys/runtime/common/attribdatabase.cpp";
+
     namespace
     {
         bool IsReferenced(const Collection& lrObject)
@@ -38,39 +41,25 @@ namespace Attrib
         }
     }
 
-    // Queue an unreferenced object once, at the tail of its garbage list.
+    // DecFIGS CgsAttribSysUnity.cpp identifies find and push_back on the two bags.
     template <typename T>
-    void DatabasePrivate::QueueForDelete(const T* lpObject, AttribListBase& lrQueue)
+    void DatabasePrivate::QueueForDelete(const T* lpObject,
+                                         eastl::list<const T*, CgsAttribSys::AttribSysPackageAllocator>& lrQueue)
     {
-        // FAKEMATCH: Preserve the search key separately from the node's address-taken value.
-        const T* const lpCandidate = lpObject;
-        CGS_ASSERT_AT(lpCandidate && !IsReferenced(*lpCandidate),
+        CGS_ASSERT_AT(lpObject && !IsReferenced(*lpObject),
             "Cannot queue NULL or referenced object for delete.",
-            "..\\..\\..\\SDKs\\Packages\\AttribSys\\1.2.1.2\\AttribSys/runtime/common/attribdatabase.cpp",
+            "..\\\\..\\\\..\\\\SDKs\\\\Packages\\\\AttribSys\\\\1.2.1.2\\\\AttribSys/runtime/common/attribdatabase.cpp",
             76 /* ARTIST 0x8280BEF0, 0x8280BFC4 */);
 
-        AttribListLink* lpNode = lrQueue.mNode.mpNext;
-        while (lpNode != &lrQueue.mNode && static_cast<AttribListNode*>(lpNode)->mpValue != lpCandidate)
-            lpNode = lpNode->mpNext;
-
-        if (lpNode == &lrQueue.mNode)
-        {
-            AttribListNode* lpNewNode = AttribListAllocateNode(&lrQueue, &lpObject);
-            lpNewNode->mpNext = &lrQueue.mNode;
-            lpNewNode->mpPrev = lrQueue.mNode.mpPrev;
-            lrQueue.mNode.mpPrev->mpNext = lpNewNode;
-            lrQueue.mNode.mpPrev = lpNewNode;
-        }
+        if (eastl::find(lrQueue.begin(), lrQueue.end(), lpObject) == lrQueue.end())
+            lrQueue.push_back(lpObject);
     }
 
-    template void DatabasePrivate::QueueForDelete<Collection>(const Collection*, AttribListBase&);
-    template void DatabasePrivate::QueueForDelete<Class>(const Class*, AttribListBase&);
+    template void DatabasePrivate::QueueForDelete<Collection>(const Collection*, CollectionList&);
+    template void DatabasePrivate::QueueForDelete<Class>(const Class*, ClassList&);
 
-    // ~DatabasePrivate @ 0x8280CA5C (inner dtor, called by the deleting thunk). Its real
-    // body -- releasing the class registry / garbage queues this object owns -- lives in
-    // its own AttribSys TU (todo) and is not part of this batch; bodied empty here so the
-    // deleting-destructor thunk this batch reconstructs has a virtual dtor to synthesise
-    // from without fabricating the member cleanup.
+    // The typed bags clear their own nodes. The remaining registry teardown
+    // at ARTIST 0x8280C948 still needs its class, vector and type-table owners.
     DatabasePrivate::~DatabasePrivate()
     {
     }
@@ -87,45 +76,21 @@ namespace Attrib
         HashMapTablePolicy::FreeWithCensusIf(lpBlock, lnBytes, NULL);
     }
 
-    // Attrib::DatabasePrivate::CollectGarbageBag<Attrib::Collection> @ 0x8280E3C0. Drain the
-    // database's deferred-collection garbage list (an intrusive eastl::list ring, AttribListBase):
-    // for each queued node, when the collection it holds is now unreferenced (its shared HashMap
-    // refcount at +0x08 is zero) run its destructor and hand the 40-byte object back to the
-    // AttribSys package allocator through the shared unconditional census-free; then unlink the
-    // node from the ring and free the node itself. Reached from Attrib::Database::CollectGarbage.
-    // Homed here as the DatabasePrivate free-function seam (matching the DatabasePrivate_Queue*
-    // ForDelete convention); the Class twin (@own TU) frees its nodes the same way.
-    AttribListBase* DatabasePrivate_CollectCollectionGarbageBag(AttribListBase* lpGarbageList)
+    template <>
+    void DatabasePrivate::CollectGarbageBag<Collection>(CollectionList& lrQueue)
     {
-        while (lpGarbageList->mNode.mpNext != &lpGarbageList->mNode)
+        while (!lrQueue.empty())
         {
-            AttribListNode*     lpNode       = static_cast<AttribListNode*>(lpGarbageList->mNode.mpNext);
-            Attrib::Collection* lpCollection = reinterpret_cast<Attrib::Collection*>(lpNode->mpValue);
+            Collection* lpCollection = const_cast<Collection*>(lrQueue.front());
+            CGS_ASSERT_AT(lpCollection != NULL, "NULL object found in garbage bag.",
+                          KAC_ARTIST_QUEUE_FILE, 88);
 
-            CGS_ASSERT(lpCollection != NULL, "NULL object found in garbage bag.");
-
-            // X360 reads the collection's shared refcount at +0x08 (HashMap base's muRefCount).
-            // FIXED 2026-09-05: this used to read `*(u16*)(collection + 0x08)` -- the CONSOLE byte
-            // offset, which on x64 (8-byte mpBuckets) is HashMap::muCapacity, so only EMPTY
-            // collections ever reached the destructor and every real one leaked in the bag.
-            // Read it BY NAME. Its prerequisite -- attribhashmap.cpp's Remove / UpdateSearchLength
-            // addressing the buckets by name (Collection::Clear phase 1 is their first live caller
-            // through ~Collection below) -- landed in the same change.
-            const u16 lu16RefCount = lpCollection->GetRefCount();
-            if (lu16RefCount == 0)
+            if (lpCollection->GetRefCount() == 0)
             {
                 lpCollection->~Collection();
-                // Unconditional census-and-free of the 40-byte collection object (already inside
-                // the should-free branch; the object is non-NULL, so no null guard is emitted).
-                // (host size, 2026-09-03: the console literal 40 is the X360 sizeof; the x64 Collection is 48.)
-                HashMapTablePolicy::FreeWithCensus(lpCollection, sizeof(Attrib::Collection), NULL);
+                HashMapTablePolicy::FreeWithCensus(lpCollection, sizeof(Collection), NULL);
             }
-
-            // Unlink the (first) node from the ring and free it.
-            lpNode->mpPrev->mpNext = lpNode->mpNext;
-            lpNode->mpNext->mpPrev = lpNode->mpPrev;
-            AttribListFreeNode(lpGarbageList, lpNode);
+            lrQueue.pop_front();
         }
-        return lpGarbageList;
     }
 }

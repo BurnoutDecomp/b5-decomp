@@ -1,11 +1,6 @@
 #include "RwMathVectorTemplates.h"
 
 namespace rw { namespace math { namespace fpu {
-template <>
-Vector3Template<double>::Vector3Template(double lfX, double lfY, double lfZ)
-    : mX(lfX),
-      mY(lfY),
-      mZ(lfZ)
-{
-}
+// ARTIST 0x821FB918 emits this SDK constructor out of line.
+template Vector3Template<double>::Vector3Template(double, double, double);
 } } }

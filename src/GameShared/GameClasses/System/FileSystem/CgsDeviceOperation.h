@@ -43,6 +43,8 @@ namespace CgsFileSystem
         DeviceHandle GetDeviceHandle() const { return mDeviceHandle; }
 
     private:
+        friend struct DeviceManager;
+
         Device*      mpDevice;
         DeviceHandle mDeviceHandle;
     };

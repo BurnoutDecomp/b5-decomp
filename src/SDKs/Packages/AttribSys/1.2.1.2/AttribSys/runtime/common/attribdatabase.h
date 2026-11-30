@@ -2,42 +2,53 @@
 
 // SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribdatabase.h
 //
-// Minimal control-struct + helper declarations for the reconstructed AttribSys database
-// container helpers (the eastl::list / eastl::vector methods the X360 build emits under
-// truncated symbols). Reconstructed from BURNOUT_X360_ARTIST.XEX + DecFIGS DWARF
-// (EASTL/list.h, EASTL/vector.h, attribdatabase.cpp).
-//
-// These helpers back:
-//   eastl::list<const Attrib::Class*, AttribSysPackageAllocator>::DoClear    @ 0x828054B0
-//   eastl::list<const Attrib::Class*, AttribSysPackageAllocator>::DoFreeNode @ 0x82803FC8
-//   eastl::vector<const Attrib::TypeDesc*, AttribSysPackageAllocator>::reserve @ 0x8280C258
+// AttribSys database container storage and the EASTL package allocator bridge.
+// DecFIGS EASTL/list.h:185 and :259 attest the list's typed owner and layout.
 
 #include "types.hpp"
-#include "GameShared/GameClasses/System/AttribSys/CgsAttribSysPackageAllocator.h"
+#include "GameShared/GameClasses/System/AttribSys/CgsAttribSysMemoryManager.h"
+namespace eastl
+{
+    // ARTIST 0x828091A8 and 0x82809228 allocate 12-byte pointer nodes through Malloc.
+    // Keep node geometry constant so the XDK only emits the selected allocation path.
+    template <size_t Alignment, size_t Offset>
+    inline void* allocate_memory(CgsAttribSys::AttribSysPackageAllocator&, size_t lnSize)
+    {
+        CgsAttribSys::AttribSysPackageAllocator* lpAllocator =
+            CgsAttribSys::AttribSysMemoryManager::GetEaStlAllocator();
+        if (Alignment <= CgsAttribSys::AttribSysPackageAllocator::KI_DEFAULT_ALIGNMENT)
+        {
+            return lpAllocator->Malloc(lnSize, 0);
+        }
+        return lpAllocator->MallocAligned(lnSize, Alignment, Offset, 0);
+    }
+}
+
+#include "SDKs/EATech/include/EASTL/list.h"
+
+namespace eastl
+{
+    // ARTIST 0x82803F18 and 0x82803FC8 inline both allocator guards and
+    // byte accounting in the owning DoFreeNode methods.
+    template <>
+    __forceinline void free_memory(CgsAttribSys::AttribSysPackageAllocator&, void* lpMemory, size_t lnSize)
+    {
+        CgsAttribSys::AttribSysMemoryManager::GetEaStlAllocator()->FreeSized(lpMemory, lnSize);
+    }
+}
 
 namespace Attrib
 {
-// ARTIST 0x8280C65C and 0x8280C6A0 construct each list as an 8-byte sentinel
-// followed by its 24-byte allocator. Only list entries carry a value.
-struct AttribListLink
-{
-    AttribListLink* mpNext;
-    AttribListLink* mpPrev;
-};
+class Class;
+struct Collection;
 
-struct AttribListNode : AttribListLink
-{
-    void* mpValue;
-};
+typedef eastl::list<const Collection*, CgsAttribSys::AttribSysPackageAllocator> CollectionList;
+typedef eastl::list<const Class*, CgsAttribSys::AttribSysPackageAllocator> ClassList;
 
-struct AttribListBase
-{
-    AttribListLink mNode;
-    CgsAttribSys::AttribSysPackageAllocator mAllocator;
-};
-
-CGS_STATIC_ASSERT(sizeof(AttribListNode) == 12, "ARTIST list node size");
-CGS_STATIC_ASSERT(sizeof(AttribListBase) == 32, "ARTIST list base size");
+CGS_STATIC_ASSERT(sizeof(eastl::ListNode<const Class*>) == 12, "ARTIST list node size");
+CGS_STATIC_ASSERT(offsetof(eastl::ListNode<const Class*>, mValue) == 8, "ARTIST list node value offset");
+CGS_STATIC_ASSERT(sizeof(CollectionList) == 32, "ARTIST collection list size");
+CGS_STATIC_ASSERT(sizeof(ClassList) == 32, "ARTIST class list size");
 
 // eastl::vector control block: mpBegin @ +0, mpEnd @ +4, mpCapacityEnd @ +8 (three 4-byte
 // pointers), attested by the reserve lwz/stw at 0(r31)/4(r31)/8(r31).
@@ -48,22 +59,6 @@ struct AttribVectorBase
     void** mpCapacityEnd;  // +0x08
 };
 
-// One list<T*> node's worth of bytes accounted against miFreeTotal per free (attested by
-// miFreeTotal += 12 in DoClear @ 0x82805558 and DoFreeNode @ 0x82804054).
-const s32 KI_ATTRIB_LIST_NODE_SIZE = 12;
-
-// --- container helpers bodied in attribdatabase.cpp -------------------------------------
-void            AttribListClearNodes(AttribListBase* lpList);         // DoClear    @ 0x828054B0
-void            AttribListFreeNode(void* lpUnusedList, void* lpNode); // DoFreeNode @ 0x82803FC8
-
-// The DoInsertValue / allocate-node-with-value counterpart the delete-queue push sites call
-// (eastl::list<const Class*/Collection*, AttribSysPackageAllocator>): allocate a 12-byte node
-// from lpList's AttribSys package allocator, store *lppValue into its mpValue slot, and return
-// it (the caller links it into the ring). X360 sub_82809228 (Class list) / sub_828091A8
-// (Collection list) -- one behaviour, two pointer-type instantiations; declared once here as the
-// shared cross-TU seam (bodied in the list-container TUs), matching AttribListFreeNode above.
-template <typename T>
-AttribListNode* AttribListAllocateNode(AttribListBase* lpList, const T* const* lppValue);
 AttribVectorBase* AttribVectorReserve(AttribVectorBase* lpVector,     // reserve    @ 0x8280C258
                                       unsigned int luCapacity);
 

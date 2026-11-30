@@ -50,63 +50,25 @@ namespace Attrib
 
 // =============================================================================
 // AttribSys database container helpers -- reconstructed from BURNOUT_X360_ARTIST.XEX.
-// These are the eastl::list / eastl::vector<AttribSysPackageAllocator> methods the X360
-// emits under truncated symbols; DWARF (EASTL/list.h, EASTL/vector.h) resolves them.
-//
-// The list helpers share the checked EASTL allocator. The sized free keeps the
-// package's recorded free-byte count in step with the nodes it releases.
-// =============================================================================
+// The registry owns both pointer-list instantiations. ARTIST callers distinguish
+// their node creation, node release, and clear methods by the bag's type.
+template eastl::ListNode<const Attrib::Collection*>*
+eastl::list<const Attrib::Collection*, CgsAttribSys::AttribSysPackageAllocator>::DoCreateNode(
+    const Attrib::Collection* const&);
+template eastl::ListNode<const Attrib::Class*>*
+eastl::list<const Attrib::Class*, CgsAttribSys::AttribSysPackageAllocator>::DoCreateNode(
+    const Attrib::Class* const&);
+template void eastl::ListBase<const Attrib::Collection*, CgsAttribSys::AttribSysPackageAllocator>::DoFreeNode(
+    eastl::ListNode<const Attrib::Collection*>*);
+template void eastl::ListBase<const Attrib::Class*, CgsAttribSys::AttribSysPackageAllocator>::DoFreeNode(
+    eastl::ListNode<const Attrib::Class*>*);
+template void eastl::ListBase<const Attrib::Collection*, CgsAttribSys::AttribSysPackageAllocator>::DoClear();
+template void eastl::ListBase<const Attrib::Class*, CgsAttribSys::AttribSysPackageAllocator>::DoClear();
+
+// The vector helpers retain the shared AttribSys allocator's byte census.
 
 namespace Attrib
 {
-
-// @ 0x828054B0 -- eastl::list<const Attrib::Class*, AttribSysPackageAllocator>::DoClear()
-// (DWARF list.h:290). Walk the ring from the first real node (mNode.mpNext) back to the
-// sentinel (&mNode), freeing each node through the static EASTL AttribSys package
-// allocator. Called by Attrib::DatabasePrivate::~DatabasePrivate.
-void AttribListClearNodes(AttribListBase* lpList)
-{
-    AttribListLink* lpSentinel = &lpList->mNode;
-    for (AttribListLink* lpNode = lpList->mNode.mpNext; lpNode != lpSentinel; )
-    {
-        AttribListLink* lpDoomed = lpNode;
-        lpNode = lpNode->mpNext;
-
-        CgsAttribSys::AttribSysMemoryManager::GetEaStlAllocator()->FreeSized(
-            lpDoomed, KI_ATTRIB_LIST_NODE_SIZE);
-    }
-}
-
-// @ 0x82803FC8 -- eastl::list<const Attrib::Class*, AttribSysPackageAllocator>::DoFreeNode
-// (DWARF list.h:284). Hand one detached node back to the static EASTL AttribSys package
-// allocator. X360 receives (a1 = list this [unused], a2 = node); only the node is forwarded
-// to the same inlined free as DoClear. Unconditional (no null-guard). Called by
-// Attrib::DatabasePrivate::CollectGarbageBag<Attrib::Class>.
-void AttribListFreeNode(void* /*lpUnusedList*/, void* lpNode)
-{
-    CgsAttribSys::AttribSysMemoryManager::GetEaStlAllocator()->FreeSized(
-        lpNode, KI_ATTRIB_LIST_NODE_SIZE);
-}
-
-// @ 0x82809228 / 0x828091A8 -- eastl::list<const Class*/Collection*,
-// AttribSysPackageAllocator>::DoInsertValue's allocate-node half (one behaviour,
-// two pointer-type instantiations): carve one list node from the static EASTL
-// AttribSys package allocator, store the value, and hand it back for the caller
-// to link into the ring (the QueueForDelete push sites). The X360 node is 12
-// bytes; sizeof-based here for the widened x64 node, mirroring the DoClear/
-// DoFreeNode accounting.
-template <typename T>
-AttribListNode* AttribListAllocateNode(AttribListBase* /*lpList*/, const T* const* lppValue)
-{
-    AttribListNode* lpNode = static_cast<AttribListNode*>(
-        CgsAttribSys::AttribSysMemoryManager::GetEaStlAllocator()->Malloc(
-            sizeof(AttribListNode), 0));
-    ::new (&lpNode->mpValue) void*(const_cast<T*>(*lppValue));
-    return lpNode;
-}
-
-template AttribListNode* AttribListAllocateNode<Collection>(AttribListBase*, const Collection* const*);
-template AttribListNode* AttribListAllocateNode<Class>(AttribListBase*, const Class* const*);
 
 // @ 0x8280C258 -- eastl::vector<const Attrib::TypeDesc*, AttribSysPackageAllocator>::reserve(n)
 // (DWARF vector.h:126; instantiated for Attrib::TypeDescPtrVec). If n exceeds the current
@@ -249,46 +211,21 @@ void CollectionExportPolicy::Deinitialize(Vault&, const TypeID&, const ExportID&
 // singleton. Defined in this TU (its X360 home).
 bool gDatabaseSelfDestruct = false;
 
-// Attrib::DatabasePrivate::CollectGarbageBag<Attrib::Collection> @ 0x8280E3C0 (homed in
-// attribdatabaseprivate.cpp) and its Attrib::DatabasePrivate::CollectGarbageBag<Attrib::Class>
-// twin (bodied in the Class garbage-bag TU). Both drain one intrusive eastl::list ring; declared
-// here as cross-TU seams (resolved at link), matching the DatabasePrivate_* seam convention.
-AttribListBase* DatabasePrivate_CollectCollectionGarbageBag(AttribListBase* lpGarbageList);
-AttribListBase* DatabasePrivate_CollectClassGarbageBag(AttribListBase* lpGarbageList);
-
+// ARTIST 0x8280E5E0 counts the two uncached lists and reloads the class
+// bag after collection destruction, which may queue another class.
 void Database::CollectGarbage()
 {
-    // this->mPrivates (X360 this+4). The two deferred-delete rings are the self-referential
-    // eastl::list sentinels the DatabasePrivate ctor installs (X360 +0x6C collections /
-    // +0x8C classes) -- the same rings QueueForDelete<Collection>/<Class> push onto. Named
-    // members now that DatabasePrivate's x64 layout is real (attribdatabaseprivate.h).
-    DatabasePrivate* lpPrivates = const_cast<DatabasePrivate*>(&mPrivates);
-    AttribListBase* lpCollectionGarbage = &lpPrivates->mGarbageCollections;
-    AttribListBase* lpClassGarbage      = &lpPrivates->mGarbageClasses;
-
-    // Drain both bags until neither ring holds a queued node. The X360 walks each ring counting
-    // its length, but only ever tests the count against zero -- i.e. whether the ring is empty.
-    while (lpCollectionGarbage->mNode.mpNext != &lpCollectionGarbage->mNode ||
-           lpClassGarbage->mNode.mpNext != &lpClassGarbage->mNode)
+    while (mPrivates.mGarbageCollections.size() != 0 || mPrivates.mGarbageClasses.size() != 0)
     {
-        DatabasePrivate_CollectCollectionGarbageBag(lpCollectionGarbage);
-        DatabasePrivate_CollectClassGarbageBag(lpClassGarbage);
+        DatabasePrivate::CollectGarbageBag(const_cast<CollectionList&>(mPrivates.mGarbageCollections));
+        DatabasePrivate::CollectGarbageBag(const_cast<ClassList&>(mPrivates.mGarbageClasses));
     }
 
     if (gDatabaseSelfDestruct)
     {
-        // Flagged for teardown: destroy the database singleton now the bags are empty. The X360
-        // inlines the IsInitialized() assert (attribsys.h:649) before the deleting-destructor
-        // virtual call (**sThis)(sThis, 1); the virtual `delete` below reproduces that call.
-        Database* lpDatabase = sThis;
-        if (lpDatabase == NULL)
-        {
-            CGS_FAIL("Attribute database not initialized.");
-            lpDatabase = sThis;
-        }
-        if (lpDatabase != NULL)
-            delete lpDatabase;
-
+        CGS_ASSERT_AT(sThis != NULL, "Attribute database not initialized.",
+            "..\\..\\..\\SDKs\\Packages\\AttribSys\\1.2.1.2\\attribsys/runtime/attribsys.h", 649 /* ARTIST 0x8280E690 */);
+        delete sThis;
         sThis = NULL;
         gDatabaseSelfDestruct = false;
     }
@@ -726,12 +663,6 @@ Attrib::DatabasePrivate::DatabasePrivate(const DatabaseLoadData& lrLoad)
     mCompiledTypes.mpCapacityEnd = NULL;
     mTypes.Construct();
 
-    // Garbage rings: self-linked sentinels.
-    mGarbageCollections.mNode.mpNext = &mGarbageCollections.mNode;
-    mGarbageCollections.mNode.mpPrev = &mGarbageCollections.mNode;
-    mGarbageClasses.mNode.mpNext = &mGarbageClasses.mNode;
-    mGarbageClasses.mNode.mpPrev = &mGarbageClasses.mNode;
-
     // The X360 body re-Reserves the class table to the load count (the ctor
     // seed already built it; Reserve asserts the table is not fixed-alloc).
     mClasses.Reserve(lrLoad.mNumClasses);
@@ -783,32 +714,24 @@ const TypeDesc& Database::GetTypeDesc(u64 luType) const
     return *lpDesc;
 }
 
-// Attrib::DatabasePrivate::CollectGarbageBag<Attrib::Class> @ 0x8280F328 -- the
-// Class twin of the committed Collection bag drain (attribdatabaseprivate.cpp):
-// destroy each queued class whose shared layout-table refcount dropped to zero,
-// return its object to the package allocator, then unlink + free the node.
-AttribListBase* DatabasePrivate_CollectClassGarbageBag(AttribListBase* lpGarbageList)
+// ARTIST Database::CollectGarbage calls the Class bag at 0x8280FA70.
+template <>
+void DatabasePrivate::CollectGarbageBag<Class>(ClassList& lrQueue)
 {
-    while (lpGarbageList->mNode.mpNext != &lpGarbageList->mNode)
+    while (!lrQueue.empty())
     {
-        AttribListNode* lpNode = static_cast<AttribListNode*>(lpGarbageList->mNode.mpNext);
-        ClassPrivate* lpClass = reinterpret_cast<ClassPrivate*>(lpNode->mpValue);
+        const Class* lpOwner = lrQueue.front();
+        CGS_ASSERT_AT(lpOwner != NULL, "NULL object found in garbage bag.",
+                      KAC_ARTIST_DATABASE_FILE, 88);
+        ClassPrivate* lpClass = lpOwner->GetPrivates();
 
-        CGS_ASSERT(lpClass != NULL, "NULL object found in garbage bag.");
-
-        if (lpClass->mLayoutTable.GetRefCount() == 0)
+        if (lpClass->mLayoutTable.GetRefCount() == 0 && lpClass != NULL)
         {
             lpClass->~ClassPrivate();
-            // Unconditional census-and-free of the class object (X360 56 bytes;
-            // sizeof-based for the widened x64 layout).
             HashMapTablePolicy::FreeWithCensus(lpClass, sizeof(ClassPrivate), NULL);
         }
-
-        lpNode->mpPrev->mpNext = lpNode->mpNext;
-        lpNode->mpNext->mpPrev = lpNode->mpPrev;
-        AttribListFreeNode(lpGarbageList, lpNode);
+        lrQueue.pop_front();
     }
-    return lpGarbageList;
 }
 
 } // namespace Attrib

@@ -1237,14 +1237,15 @@ u32 ICETakeData::ComputeActualSize() const
 
     for ( s32 liChannel = 0; liChannel < 12; ++liChannel )
     {
-        const u32 luIntervals = mElementCounts[liChannel].mu16Intervals;
-        CGS_ASSERT(luIntervals < 10000, "num_intervals < 10000");
+        const s32 liIntervals = mElementCounts[liChannel].mu16Intervals;
+        CGS_ASSERT_AT(liIntervals < 10000,
+            "num_intervals < 10000",
+            "..\\..\\..\\SDKs\\Packages\\ICE\\ICEData.cpp",
+            1072);
 
         // max(intervals - 2, 0) indices and max(intervals - 1, 0) parameters.
-        if ( (s32)(luIntervals - 2) > 0 )
-            liTotalIndices += (s32)(luIntervals - 2);
-        if ( (s32)(luIntervals - 1) > 0 )
-            liTotalParameters += (s32)(luIntervals - 1);
+        liTotalIndices += ICEMath::Max(0, liIntervals - 2);
+        liTotalParameters += ICEMath::Max(0, liIntervals - 1);
     }
 
     // Header (100) + index list (u16 each) rounded to even, + parameter list (u16
@@ -1255,16 +1256,15 @@ u32 ICETakeData::ComputeActualSize() const
     for ( s32 liElement = 0; liElement < eICE_NUM_ELEMENTS; ++liElement )
     {
         const ICEElementDescription& lrDesc = ICEElementDescriptions[liElement];
-        const s32 liChannel = lrDesc.miChannelNumber;
-
-        const u32 luCount = (liElement >= 28)
-                          ? mElementCounts[liChannel].mu16Intervals
-                          : mElementCounts[liChannel].mu16Keys;
-
-        luSize += (u32)(((lrDesc.miDataBits * luCount + 31) >> 3) & ~3u);
+        const bool lbIsKey = liElement < 28;
+        const ICE_KEY_INDEX lu16Count = lbIsKey ? mElementCounts[lrDesc.miChannelNumber].mu16Keys
+                                               : mElementCounts[lrDesc.miChannelNumber].mu16Intervals;
+        luSize += ((lrDesc.miDataBits * lu16Count + 31) >> 3) & ~3;
     }
 
-    CGS_ASSERT(luSize < (2 * 1024), "size < (2*1024)");
+    CGS_ASSERT_AT(luSize < (2 * 1024), "size < (2*1024)",
+        "..\\..\\..\\SDKs\\Packages\\ICE\\ICEData.cpp",
+        1093);
     return luSize;
 }
 
@@ -1291,9 +1291,9 @@ u32 ICETakeData::ComputeEditSize()
     {
         const ICEElementDescription& lrDesc = ICEElementDescriptions[liElement];
 
-        // Edit caps: key elements (index < 28) hold ICE_MAX_EDIT_KEYS values,
-        // interval elements (index >= 28) hold ICE_MAX_EDIT_INTERVALS values.
-        const s32 liCount = (liElement >= 28) ? ICE_MAX_EDIT_INTERVALS : ICE_MAX_EDIT_KEYS;
+        // Size each run at its edit capacity.
+        const bool lbIsKey = liElement < 28;
+        const s32 liCount = lbIsKey ? ICE_MAX_EDIT_KEYS : ICE_MAX_EDIT_INTERVALS;
 
         luSize = (u32)((((lrDesc.miDataBits * liCount + 7) >> 3) + luSize + 3) & ~3);
     }

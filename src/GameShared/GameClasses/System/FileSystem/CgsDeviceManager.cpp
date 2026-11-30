@@ -174,20 +174,31 @@ namespace CgsFileSystem
         mDeviceListFutex.Unlock();
     }
 
-    // ARTIST828F2260: shutdown is asynchronous; the worker retires after op9.
+    // ARTIST 0x828F2260 queues one shutdown operation per physical device.
+    // The scoped lock and typed operation are corroborated by DecFIGS CgsDeviceManager.cpp:687.
     void DeviceManager::Shutdown()
     {
-        mDeviceListFutex.Lock();
-        for (s32 li = 0; li < KI_MAX_PHYSICAL_DEVICES; ++li)
+        EA::Thread::AutoFutex lLock(mDeviceListFutex);
+        for (s32 liIndex = 0; liIndex < KI_MAX_PHYSICAL_DEVICES; ++liIndex)
         {
-            if (!maPhysicalDevices[li].mpDevice) continue;
-            Operation lOperation = Operation();
-            lOperation.miType = E_OP_SHUTDOWN;
-            lOperation.mHandle = Handle::Make(maPhysicalDevices[li].mpDevice, 0);
-            lOperation.miPriority = 0x7fffffff;
-            maPhysicalDevices[li].mOperations.AddOperation(&lOperation);
+            if (maPhysicalDevices[liIndex].mpDevice)
+            {
+                Operation lOperation;
+                lOperation.macPath[0] = 0;
+                lOperation.miType = E_OP_SHUTDOWN;
+                lOperation.mHandle.mDeviceHandle = 0;
+                lOperation.mHandle.mpDevice = maPhysicalDevices[liIndex].mpDevice;
+                lOperation.miPriority = 0x7fffffff;
+                lOperation.mpfCallback = 0;
+                lOperation.mpContext = 0;
+                lOperation.mpReadBuffer = 0;
+                lOperation.mpWriteBuffer = 0;
+                lOperation.muSize = 0;
+                lOperation.mu64Offset = 0;
+                lOperation.muFlags = 0;
+                maPhysicalDevices[liIndex].mOperations.AddOperation(&lOperation);
+            }
         }
-        mDeviceListFutex.Unlock();
     }
 
     void DeviceManager::SetDefaultPath(const char* lpcPath)
