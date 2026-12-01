@@ -5,7 +5,7 @@
 // ===========================================================================
 
 #include "SDKs/EATech/include/Apt/AptRenderItemSprite.h"
-#include "SDKs/EATech/include/Apt/AptRenderHooks.h"   // the host render-data notify slots (dword_8324E8CC/D0)
+#include "SDKs/EATech/include/Apt/Apt.h"   // gAptFuncs render flag callbacks
 #include "SDKs/EATech/include/Apt/AptDefine.h"   // gpNonGCPoolManager
 #include "SDKs/EATech/Apt/DogmaAllocator.h"             // DOGMA_PoolManager
 #include <new>                                     // placement new
@@ -51,8 +51,8 @@ void AptRenderItemSprite::Render(AptRenderingContext*, AptMaskRenderOperation, i
 // then bracket the children's render with the transforms.
 void AptRenderItemSprite::PushRenderData(AptRenderingContext* pCtx, AptMaskRenderOperation, int) const
 {
-    if (!mInstanceName.IsEmpty() && gpfnAptCustomControlPushRenderData)
-        gpfnAptCustomControlPushRenderData(mInstanceName.GetBuffer());
+    if (!mInstanceName.IsEmpty() && gAptFuncs.pfnPushRenderFlags)
+        gAptFuncs.pfnPushRenderFlags(mInstanceName.GetBuffer());
     PushMatrices(pCtx, this);
 }
 
@@ -61,16 +61,16 @@ void AptRenderItemSprite::PushRenderData(AptRenderingContext* pCtx, AptMaskRende
 void AptRenderItemSprite::PopRenderData(AptRenderingContext* pCtx, AptMaskRenderOperation, int) const
 {
     PopMatrices(pCtx, this);
-    if (!mInstanceName.IsEmpty() && gpfnAptCustomControlPopRenderData)
-        gpfnAptCustomControlPopRenderData(mInstanceName.GetBuffer());
+    if (!mInstanceName.IsEmpty() && gAptFuncs.pfnPopRenderFlags)
+        gAptFuncs.pfnPopRenderFlags(mInstanceName.GetBuffer());
 }
 
 // PushRenderDataAbsolute @0x7F2958 (X360 @0x82AEF378) -- the push-hook notify, then
 // the absolute (world-space) matrix push.
 void AptRenderItemSprite::PushRenderDataAbsolute(AptRenderingContext* pCtx) const
 {
-    if (!mInstanceName.IsEmpty() && gpfnAptCustomControlPushRenderData)
-        gpfnAptCustomControlPushRenderData(mInstanceName.GetBuffer());
+    if (!mInstanceName.IsEmpty() && gAptFuncs.pfnPushRenderFlags)
+        gAptFuncs.pfnPushRenderFlags(mInstanceName.GetBuffer());
     PushMatricesAbsolute(pCtx, this);
 }
 

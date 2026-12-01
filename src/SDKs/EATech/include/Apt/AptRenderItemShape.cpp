@@ -10,9 +10,6 @@
 
 #include "SDKs/EATech/include/Apt/AptRenderItemShape.h"
 #include "SDKs/EATech/include/Apt/AptCharacter.h"   // AptCharacter::render (geometry draw)
-#include "SDKs/EATech/include/Apt/AptDefine.h"   // gpNonGCPoolManager
-#include "SDKs/EATech/Apt/DogmaAllocator.h"             // DOGMA_PoolManager
-#include <new>                                     // placement new
 
 // ctor @0x80FDF4 -- base render item + the shape render-type flag.
 AptRenderItemShape::AptRenderItemShape(AptCharacter* pCharacter, int nCreatedOnTick)
@@ -34,10 +31,7 @@ AptRenderItemShape::AptRenderItemShape(const AptRenderItemShape* pSource, int nC
 // from this one (null on pool exhaustion).
 AptRenderItem* AptRenderItemShape::Clone(int nCreatedOnTick, bool bCopyExtended)
 {
-    void* p = gpNonGCPoolManager->Allocate(sizeof(AptRenderItemShape));
-    if (!p)
-        return 0;
-    return new (p) AptRenderItemShape(this, nCreatedOnTick, bCopyExtended);
+    return new AptRenderItemShape(this, nCreatedOnTick, bCopyExtended);
 }
 
 // Render @0x8113C0 -- push the item's transforms, draw the shape geometry, pop.

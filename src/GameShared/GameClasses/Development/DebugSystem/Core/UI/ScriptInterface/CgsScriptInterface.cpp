@@ -147,9 +147,10 @@ namespace CgsDev
 
         void ScriptInterface::OutputMessage(const char* lpcMessage)
         {
-            const char* lpcOutput = lpcMessage ? lpcMessage : "<NULLSTRING>";
-            if ((CgsDev::Message::gxMessageFilterFlags & 1) && CgsDev::Log::gpDebugPrint)
-                *CgsDev::Log::gpDebugPrint << lpcOutput << "\n";
+            if (CgsDev::Message::gxMessageFilterFlags & 1)
+                *CgsDev::Log::gpDebugPrint << lpcMessage;
+            if (CgsDev::Message::gxMessageFilterFlags & 1)
+                *CgsDev::Log::gpDebugPrint << "\n";
             GetUI().GetLogWindow().Print(lpcMessage);
         }
 
@@ -445,25 +446,24 @@ namespace CgsDev
                 return;
             }
 
-            if (liParameterCount != 1)
+            if (liParameterCount == 1)
             {
+                Alias* lpAlias = lpThis->FindAlias(lppcParameters[0]);
+                if (!lpAlias)
+                {
+                    lpThis->OutputMessage("Alias not found");
+                    return;
+                }
+
+                char lacValue[256];
+                lpThis->GetAliasString(lpAlias, lacValue, 256);
+
+                char lacMessage[256];
+                CgsCore::SPrintf(lacMessage, 256, "%s: %s", lpAlias->macAlias, lacValue);
+                lpThis->OutputMessage(lacMessage);
+            }
+            else
                 lpThis->CreateAlias(lppcParameters[0], lppcParameters[1]);
-                return;
-            }
-
-            Alias* lpAlias = lpThis->FindAlias(lppcParameters[0]);
-            if (!lpAlias)
-            {
-                lpThis->OutputMessage("Alias not found");
-                return;
-            }
-
-            char lacValue[256];
-            lpThis->GetAliasString(lpAlias, lacValue, 256);
-
-            char lacMessage[264];
-            CgsCore::SPrintf(lacMessage, 256, "%s: %s", lpAlias->macAlias, lacValue);
-            lpThis->OutputMessage(lacMessage);
         }
 
         void ScriptInterface::ScriptCommand_Bind(ScriptInterface* lpThis, const char** lppcParameters, s32 liParameterCount)
@@ -523,19 +523,13 @@ namespace CgsDev
                 return;
             }
 
-            const char* lpcPath = *lppcParameters;
-            Alias* lpAlias = lpThis->FindAlias(lpcPath);
-            if (lpAlias && lpAlias->mpVariable)
+            Variable* lpVariable = lpThis->FindVariable(*lppcParameters, true);
+            if (!lpVariable)
             {
-                lpAlias->mpVariable->Decrement();
+                lpThis->OutputMessage("Variable not found");
                 return;
             }
-
-            Variable* lpVariable = lpThis->GetUI().GetVariableManager().FindVariableFromPath(lpcPath);
-            if (lpVariable)
-                lpVariable->Decrement();
-            else
-                lpThis->OutputMessage("Variable not found");
+            lpVariable->Decrement();
         }
 
         void ScriptInterface::ScriptCommand_Exec(ScriptInterface* lpThis, const char** lppcParameters, s32 liParameterCount)
@@ -597,19 +591,13 @@ namespace CgsDev
                 return;
             }
 
-            const char* lpcPath = *lppcParameters;
-            Alias* lpAlias = lpThis->FindAlias(lpcPath);
-            if (lpAlias && lpAlias->mpVariable)
+            Variable* lpVariable = lpThis->FindVariable(*lppcParameters, true);
+            if (!lpVariable)
             {
-                lpAlias->mpVariable->Increment();
+                lpThis->OutputMessage("Variable not found");
                 return;
             }
-
-            Variable* lpVariable = lpThis->GetUI().GetVariableManager().FindVariableFromPath(lpcPath);
-            if (lpVariable)
-                lpVariable->Increment();
-            else
-                lpThis->OutputMessage("Variable not found");
+            lpVariable->Increment();
         }
 
         void ScriptInterface::ScriptCommand_Print(ScriptInterface* lpThis, const char** lppcParameters, s32 liParameterCount)
@@ -632,12 +620,7 @@ namespace CgsDev
                 return;
             }
 
-            Alias* lpAlias = lpThis->FindAlias(*lppcParameters);
-            Variable* lpVariable;
-            if (lpAlias && lpAlias->mpVariable)
-                lpVariable = lpAlias->mpVariable;
-            else
-                lpVariable = lpThis->GetUI().GetVariableManager().FindVariableFromPath(*lppcParameters);
+            Variable* lpVariable = lpThis->FindVariable(*lppcParameters, true);
 
             if (!lpVariable)
             {

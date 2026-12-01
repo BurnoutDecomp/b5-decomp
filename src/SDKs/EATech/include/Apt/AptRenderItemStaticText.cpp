@@ -14,9 +14,6 @@
 #include "SDKs/EATech/include/Apt/AptCharacterStaticText.h"  // the baked paragraph/glyph layout
 #include "SDKs/EATech/include/Apt/AptCharacter.h"            // AptCharacter::render (per-glyph shape draw)
 #include "SDKs/EATech/include/Apt/AptRenderingContext.h"     // matrix/colour stack + gAptIdentityMatrix
-#include "SDKs/EATech/include/Apt/AptDefine.h"   // gpNonGCPoolManager
-#include "SDKs/EATech/Apt/DogmaAllocator.h"             // DOGMA_PoolManager
-#include <new>                                     // placement new
 
 // ---------------------------------------------------------------------------
 // Serialised .apt font/glyph table resolvers (the static-text glyph-list walk).
@@ -78,10 +75,7 @@ AptRenderItemStaticText::AptRenderItemStaticText(const AptRenderItemStaticText* 
 // from this one (null on pool exhaustion).
 AptRenderItem* AptRenderItemStaticText::Clone(int nCreatedOnTick, bool bCopyExtended)
 {
-    void* p = gpNonGCPoolManager->Allocate(sizeof(AptRenderItemStaticText));
-    if (!p)
-        return 0;
-    return new (p) AptRenderItemStaticText(this, nCreatedOnTick, bCopyExtended);
+    return new AptRenderItemStaticText(this, nCreatedOnTick, bCopyExtended);
 }
 
 // Render @0x82AFEC18 -- draw the baked static-text glyph runs.

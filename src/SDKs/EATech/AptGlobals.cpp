@@ -307,8 +307,6 @@ AptVarNotFoundCb gpAptVarNotFoundCb                                      = 0;
 //  pfnDebugSetScreenGrabPending. AptUpdate + AptAnimationTarget call the table
 //  slots directly.)
 void (*gpfnAptDestroyCustomControl)(intptr_t nZId)                       = 0;   // dword_8324E898
-void (*gpfnAptCustomControlPushRenderData)(const char* pInstanceName)    = 0;   // dword_8324E8CC
-void (*gpfnAptCustomControlPopRenderData)(const char* pInstanceName)     = 0;   // dword_8324E8D0
 void (*gpfnAptDrawTextRenderData)(intptr_t nZId, AptMaskRenderOperation eOp, int nTick) = 0;  // dword_8324E868
 void (*gpfnAptReleaseTextRenderData)(intptr_t nZId, int nOp)             = 0;   // dword_8324E864
 

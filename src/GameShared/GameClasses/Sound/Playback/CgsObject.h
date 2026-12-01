@@ -57,8 +57,9 @@ public:
             DoDispose();
     }
 
-    // CgsObject.h:82. Subsystem dispose hook (overridden by Content & friends).
-    virtual void DoDispose() {}
+    // CgsObject.h:82. Concrete playback objects supply disposal. The second
+    // ARTIST vtable slot at 0x820AA90C binds _purecall on Object itself.
+    virtual void DoDispose() = 0;
 
     // FLAG (additive grow to a committed shared home): const reference-count
     // accessor added for the StateManager::RegisteredContent slot teardown

@@ -31,9 +31,11 @@ namespace Playback
 
 const VoiceSchema& VoiceSpec::GetVoiceSchema() const
 {
-    CGS_ASSERT(mpVoiceSchema != 0, "mpVoiceSchema");
-    CGS_ASSERT((reinterpret_cast<uintptr_t>(mpVoiceSchema) & 1) == 0,
-               "This Data Structure is not resolved. (Name found in a pointer context.)");
+    CGS_ASSERT_AT(mpVoiceSchema, "mpVoiceSchema", CGS_VOICE_SPEC_ARTIST_FILE, 1548);
+    CGS_ASSERT_STREAM_AT((reinterpret_cast<uintptr_t>(mpVoiceSchema) & 1) == 0,
+        "This Data Structure is not resolved. (Name "
+            << Name(reinterpret_cast<uintptr_t>(mpVoiceSchema)) << " found in a pointer context.)",
+        CGS_VOICE_SPEC_ARTIST_FILE, 1549);
     return *mpVoiceSchema;
 }
 

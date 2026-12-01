@@ -34,6 +34,8 @@
 #include <cstddef>   // offsetof (_AssertLayout)
 #include <xtl.h>
 #include "types.hpp"
+#include "SDKs/EATech/Apt/DogmaAllocator.h"
+#include "SDKs/EATech/include/Apt/AptDefine.h"
 
 struct AptCharacter;
 struct AptMatrix;
@@ -91,6 +93,12 @@ struct AptRenderItem
 
     // Pool-backed sized delete (render items live in gpNonGCPoolManager); the
     // virtual deleting destructor supplies the dynamic subtype's size.
+    static void* operator new(size_t size)
+    {
+        return gpNonGCPoolManager->Allocate(size);
+    }
+
+    static void* operator new(size_t, void* pStorage) { return pStorage; }
     static void operator delete(void* p, size_t sz);
 
     AptRenderItem(AptCharacter* pCharacter, int nCreatedOnTick);   // @0x7E47A0

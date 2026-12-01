@@ -16,6 +16,8 @@
 
 namespace Attrib
 {
+    class Array;
+
     // Schema node describing a single attribute (key, type, layout slot). Only the bits
     // the recovered bodies touch are modelled: a flags byte at +0xF whose 0x2 bit marks
     // a node with no instance-resolved pointer and whose 0x10 bit marks a forced-local
@@ -78,6 +80,7 @@ namespace Attrib
         // X360 call sites (Collection::GetData @0x828050A8, Attribute::Attribute @0x82805B38)
         // stage a collection in r5, and the 0x20 branch dereferences it. Retired.
         void* GetPointer(void* lpLayout, const Collection* lpCollection) const;
+        Array* GetArray(void* lpLayout, const Collection* lpCollection) const;
 
         // GetCount(layout, collection) @ 0x82804610 — element count of this node's value.
         // Drives Attribute::GetLength. Unoccupied node (no 0x80 bit) -> 0; non-array -> 1;
@@ -107,7 +110,7 @@ namespace Attrib
         // IsInherited @ 0x82803600 — true when the value comes from the instance's
         // resolved collection rather than the attribute's recorded one (i.e. inherited
         // from a parent/default), accounting for the modified flag.
-        bool IsInherited();
+        bool IsInherited() const;
 
         // GetLength — element count of the array-typed value this cursor was resolved to.
         // Used by the generated Num_<array>() accessors (surfacelist::Num_Surfaces,
@@ -120,7 +123,7 @@ namespace Attrib
         // index 0 (null otherwise); an array node locates its Array header (from the
         // instance layout base for a laid-out node, the inherited class data area for an
         // inherited node, or the node's own pointer word) and indexes it.
-        void* GetInternalPointer(u32 luIndex);
+        void* GetInternalPointer(u32 luIndex) const;
 
         u64 GetType() const; // the node's 64-bit type key (header-inline originally; body in attriblivelink.cpp)
 

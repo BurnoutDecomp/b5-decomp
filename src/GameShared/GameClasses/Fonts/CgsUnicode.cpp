@@ -151,37 +151,35 @@ namespace CgsUnicode
     //   - byte_820DE3C8[lead] gives the trailing-byte count (0..3) or 255 (not a valid lead);
     //   - a valid lead byte must NOT itself be a continuation byte (10xxxxxx) and must be
     //     followed by exactly that many continuation bytes.
-    // (The X360 build emits a debug log line on each failure when the message filter bit is
-    // set; that diagnostic print is debug-only formatting and is not reproduced here -- the
-    // observable result, 0/1, is.)
+    // The enabled debug channel reports an invalid lead byte or trailing byte.
     bool IsValidUtf8Character(const u8* lpUtf8Char)
     {
         const u8 lu8Lead = *lpUtf8Char;
-        if (lu8Lead == 0)
-            return true;
-
-        const u32 luTrailing = lUtf8TrailingBytes(lu8Lead);
-        if (luTrailing == 255)
+        if (lu8Lead != 0)
         {
-            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-                *CgsDev::Log::gpDebugPrint << "Character supplied is not a valid start UTF8 character\n("
-                    << static_cast<s32>(lu8Lead) << ") : ("
-                    << reinterpret_cast<const char*>(lpUtf8Char) << ")\n";
-            return false;
-        }
-
-        if (luTrailing > 3 || (lu8Lead & 0xC0) == 0x80)
-            return false;
-
-        const u8* lpTrailing = lpUtf8Char + 1;
-        for (u8 lu8Index = 1; lu8Index <= luTrailing; ++lu8Index, ++lpTrailing)
-        {
-            if ((*lpTrailing & 0xC0) != 0x80)
+            const u32 luTrailing = lUtf8TrailingBytes(lu8Lead);
+            if (luTrailing == 255)
             {
                 if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-                    *CgsDev::Log::gpDebugPrint << "Invalid UTF8 Char " << static_cast<s32>(*lpTrailing)
-                        << " . Incorrect number of trailing bytes. Most likely cause of this is the string has been copied into a buffer and truncated in the middle of a multi-byte character.";
+                    *CgsDev::Log::gpDebugPrint << "Character supplied is not a valid start UTF8 character\n("
+                        << static_cast<s32>(lu8Lead) << ") : ("
+                        << reinterpret_cast<const char*>(lpUtf8Char) << ")\n";
                 return false;
+            }
+
+            if (luTrailing > 3 || (lu8Lead & 0xC0) == 0x80)
+                return false;
+
+            const u8* lpTrailing = lpUtf8Char + 1;
+            for (u8 lu8Index = 1; lu8Index <= luTrailing; ++lu8Index, ++lpTrailing)
+            {
+                if ((*lpTrailing & 0xC0) != 0x80)
+                {
+                    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                        *CgsDev::Log::gpDebugPrint << "Invalid UTF8 Char " << static_cast<s32>(*lpTrailing)
+                            << " . Incorrect number of trailing bytes. Most likely cause of this is the string has been copied into a buffer and truncated in the middle of the a multi-byte character.";
+                    return false;
+                }
             }
         }
         return true;
@@ -451,16 +449,14 @@ namespace CgsUnicode
         // ARTIST adds the unsigned byte delta before storing the uppercase value.
         const u8 lu8UppercaseDelta = static_cast<u8>('A' - 'a');
         s32 liCopied = 0;
-        CgsUtf8 lu8Byte = *lpUtf8SourceString;
-        while (lu8Byte != 0 && liCopied < lnMaxTargetStringLength - 1)
+        while (*lpUtf8SourceString != 0 && liCopied < lnMaxTargetStringLength - 1)
         {
-            *lpUtf8TargetString = lu8Byte;
-            if (IsSingleByteUtf8(lpUtf8TargetString) && lu8Byte >= 'a' && lu8Byte <= 'z')
-                *lpUtf8TargetString = lu8Byte + lu8UppercaseDelta;
+            *lpUtf8TargetString = *lpUtf8SourceString;
+            if (IsSingleByteUtf8(lpUtf8TargetString) && *lpUtf8TargetString >= 'a' && *lpUtf8TargetString <= 'z')
+                *lpUtf8TargetString += lu8UppercaseDelta;
             ++lpUtf8SourceString;
             ++lpUtf8TargetString;
             ++liCopied;
-            lu8Byte = *lpUtf8SourceString;
         }
         *lpUtf8TargetString = 0;
         return lpUtf8TargetString;

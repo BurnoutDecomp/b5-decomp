@@ -1,6 +1,7 @@
 #include "GameShared/GameClasses/Graphics/Resources/CgsShaderTechniqueResourceType.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
-#include "GameShared/GameClasses/Graphics/CgsShaderTechnique.h"  // signed sampler count
+#include "GameShared/GameClasses/Graphics/CgsShaderTechnique.h"
+#include "GameShared/GameClasses/Graphics/Dispatch/CgsTextureScopeTable.h"
 #include "GameShared/GameClasses/Graphics/CgsShaderConstants.h"          // ShaderConstantsInternal/External::FixUp
 #include "GameShared/GameClasses/Graphics/CgsShaderConstantHashTable.h"  // CgsGraphics::ShaderConstantHashTable::FixUp
 #include "GameShared/GameClasses/System/Resource/CgsResourceLoadBase.h"  // CgsResource::GetLoadBase
@@ -8,7 +9,6 @@
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/programbuffer.h"  // renderengine::ProgramBuffer
 #include <cstring>               // strstr (PostFixUp's profile classification)
 #define CGS_ARTIST_CGSSHADERTECHNIQUERESOURCETYPE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\Resources/CgsShaderTechniqueResourceType.cpp"
-// Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   CgsResource::ShaderTechniqueResourceType::GetTypeID        @ 0x827E9C28
 //   CgsResource::ShaderTechniqueResourceType::GetImportPointer @ 0x827E9D00
 //   CgsResource::ShaderTechniqueResourceType::FixUp            @ 0x827EEB30
@@ -286,68 +286,45 @@ namespace CgsResource
         return luBase + luTotal;
     }
 
-    // --- GetShaderConstantExternalSerialisedResourceDescriptorSize --------------------
-    // Size of one serialised external-constant block. Word +0x00 is the constant count and
-    // word +0x08 the array of NUL-terminated constant-name char*'s (the SerialisedExternal
-    // word view of CgsShaderConstants.cpp). The running total is seeded at 8*count and adds,
-    // per name, its length rounded up to a 4-byte boundary including the terminator; the
-    // returned value adds a further 4*count. Net = 12*count + Sum((strlen(name)+4)&~3).
-    // Raw-offset access is the DOCUMENTED serialised-blob exception.
+    // ARTIST 827E9C98 sizes the external constant records and aligned names.
     uint32_t ShaderTechniqueResourceType::GetShaderConstantExternalSerialisedResourceDescriptorSize(
         const ShaderConstantsExternal* lpBlock) const
     {
-        const u32* const lpaWords = reinterpret_cast<const u32*>(lpBlock);
-        const u32 luNumConstants = lpaWords[0];                       // serialised blob: count @+0x00
-        u32 luTotal = 8u * luNumConstants;
+        const u32 luNumConstants = lpBlock->muNumConstantsInstances;
+        u32 luTotalSize = 8u * luNumConstants;
         if (luNumConstants)
         {
-            const u32* lpaNames =
-                reinterpret_cast<const u32*>(static_cast<uintptr_t>(lpaWords[2]));  // serialised blob: names @+0x08
+            const char* const* lppNames = lpBlock->mppacNames;
             u32 luRemaining = luNumConstants;
             do
             {
-                const char* lpName =
-                    reinterpret_cast<const char*>(static_cast<uintptr_t>(*lpaNames++));
-                const char* lpScan = lpName;
-                while (*lpScan++)
-                    ;
-                const u32 luLen = static_cast<u32>(lpScan - lpName - 1);   // strlen
+                const u32 luLength = static_cast<u32>(std::strlen(*lppNames));
                 --luRemaining;
-                luTotal += (luLen + 4u) & 0xFFFFFFFCu;                     // round up incl. NUL
+                ++lppNames;
+                luTotalSize += (luLength + 4u) & ~3u;
             } while (luRemaining);
         }
-        return 4u * luNumConstants + luTotal;
+        return 4u * luNumConstants + luTotalSize;
     }
 
-    // --- GetShaderSamplersSerialisedResourceDescriptorSize @ 0x827E9C30 ---------------
-    // Size of the serialised sampler table. The sampler COUNT is a signed byte @ blob+144
-    // (X360 lbz+extsb) and the sampler-array pointer is @ blob+140. Each 8-byte sampler entry
-    // begins with a NUL-terminated name char*; the serialised size is 8*count plus, per
-    // sampler, the name length rounded up to a 4-byte boundary including the terminator
-    // ((strlen + 4) & ~3). The loop runs only for a strictly positive count. Raw-offset access
-    // is the DOCUMENTED serialised-blob exception.
+    // ARTIST 827E9C30 sizes the relocated sampler records and each aligned name.
     uint32_t ShaderTechniqueResourceType::GetShaderSamplersSerialisedResourceDescriptorSize(
         CgsGraphics::ShaderTechnique* lpTechnique) const
     {
-        const u8* const lpBlob = reinterpret_cast<const u8*>(lpTechnique);
-        const s32 liCount = static_cast<s32>(*reinterpret_cast<const s8*>(lpBlob + 144)); // signed byte
-        u32 luResult = static_cast<u32>(8 * liCount);
+        const s8 liCount = lpTechnique->miNumSamplers;
+        u32 luTotalSize = liCount * sizeof(CgsGraphics::ShaderSampler);
         if (liCount > 0)
         {
-            const char* const* lppNames = *reinterpret_cast<const char* const* const*>(lpBlob + 140);
-            s32 liI = 0;
+            s8 liIndex = 0;
+            const CgsGraphics::ShaderSampler* lpSamplers = lpTechnique->mpaSamplers;
             do
             {
-                const char* lpName = lppNames[liI];
-                const char* lpScan = lpName;
-                while (*lpScan++)
-                    ;
-                const u32 luLen = static_cast<u32>(lpScan - lpName - 1);   // strlen
-                ++liI;
-                luResult += (luLen + 4u) & 0xFFFFFFFCu;
-            } while (liI < liCount);
+                const u32 luLength = static_cast<u32>(std::strlen(lpSamplers[liIndex].mpacName));
+                ++liIndex;
+                luTotalSize += (luLength + 4u) & ~3u;
+            } while (liIndex < liCount);
         }
-        return luResult;
+        return luTotalSize;
     }
 
     // --- GetSerialisedResourceDescriptor @ 0x827F7A68 ---------------------------------

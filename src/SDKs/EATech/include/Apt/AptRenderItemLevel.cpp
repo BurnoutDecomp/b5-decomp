@@ -4,9 +4,6 @@
 // ===========================================================================
 
 #include "SDKs/EATech/include/Apt/AptRenderItemLevel.h"
-#include "SDKs/EATech/include/Apt/AptDefine.h"   // gpNonGCPoolManager
-#include "SDKs/EATech/Apt/DogmaAllocator.h"             // DOGMA_PoolManager
-#include <new>                                     // placement new
 
 // Factory ctor -- base render item + the level render-type flag.
 AptRenderItemLevel::AptRenderItemLevel(AptCharacter* pCharacter, int nCreatedOnTick)
@@ -26,8 +23,5 @@ AptRenderItemLevel::AptRenderItemLevel(const AptRenderItemLevel* pSource, int nC
 // from this one (null on pool exhaustion).
 AptRenderItem* AptRenderItemLevel::Clone(int nCreatedOnTick, bool bCopyExtended)
 {
-    void* p = gpNonGCPoolManager->Allocate(sizeof(AptRenderItemLevel));
-    if (!p)
-        return 0;
-    return new (p) AptRenderItemLevel(this, nCreatedOnTick, bCopyExtended);
+    return new AptRenderItemLevel(this, nCreatedOnTick, bCopyExtended);
 }

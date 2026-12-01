@@ -45,6 +45,15 @@ namespace CgsGraphics
     CGS_STATIC_ASSERT((sizeof(Sampler) == 20), "ARTIST serialized sampler stride");
     CGS_STATIC_ASSERT((offsetof(Sampler, state) == 16), "ARTIST serialized sampler state");
 
+    // DecFIGS CgsTextureScopeTable.h:110 and ARTIST 827E9C30.
+    struct ShaderSampler
+    {
+        char* mpacName;
+        s16 miChannel;
+    };
+    CGS_STATIC_ASSERT((sizeof(ShaderSampler) == 8), "ARTIST shader sampler stride");
+    CGS_STATIC_ASSERT((offsetof(ShaderSampler, miChannel) == 4), "ARTIST shader sampler channel");
+
     struct TextureScopeTableElement
     {
         void SetTexture(const renderengine::Texture* texture)

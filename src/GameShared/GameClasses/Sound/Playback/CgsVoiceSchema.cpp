@@ -23,8 +23,8 @@
 // ============================================================================
 
 #include "GameShared/GameClasses/Sound/Playback/CgsDataStructures.h"
-#include "GameShared/GameClasses/Core/CgsAssert.h"
-
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#define CGS_ARTIST_VOICE_SCHEMA_HEADER "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsDataStructures.h"
 namespace CgsSound
 {
 namespace Playback
@@ -89,7 +89,7 @@ VoiceSchema::VoiceSchema(u32 au32FeatureSchemaCount)
 //   mu32OutputParamCount += (*lpSlot)->mu32OutputParamCount;      (+= *(new+16))
 //
 // The X360 re-loads `*lpSlot` (0(r30)) before each of the three add-backs, so the
-// add reads the just-stored new pointer; reproduced faithfully via lpSlot.
+// add reads the just-stored new pointer. It also reloads the old pointer while subtracting the totals.
 //
 // The (lpOld & 1) low-bit test is the serialized "unresolved index" tag: an
 // unresolved slot holds a tagged index rather than a live FeatureSchema*, so its
@@ -98,19 +98,18 @@ VoiceSchema::VoiceSchema(u32 au32FeatureSchemaCount)
 // ---------------------------------------------------------------------------
 void VoiceSchema::SetFeatureSchema(u32 au32Index, const FeatureSchema& arSchema)
 {
-    CGS_ASSERT(au32Index < mu32FeatureSchemaCount,
-               "lu32I < mu32FeatureSchemaCount");
+    CGS_ASSERT_AT(au32Index < mu32FeatureSchemaCount, "lu32I < mu32FeatureSchemaCount",
+        CGS_ARTIST_VOICE_SCHEMA_HEADER, 1364);
 
     const FeatureSchema** lppSlot = GetFeatureSchemaAddress(au32Index);  // &v3[a2+6]
-    CGS_ASSERT(lppSlot != 0, "lpSchema");
+    CGS_ASSERT_AT(lppSlot, "lpSchema", CGS_ARTIST_VOICE_SCHEMA_HEADER, 1292);
 
-    const FeatureSchema* lpOld = *lppSlot;                               // v7 = *v6
-    if (lpOld != 0 &&
-        (reinterpret_cast<uintptr_t>(lpOld) & 1) == 0)                   // resolved?
+    const FeatureSchema* lpOld = *lppSlot;
+    if (lpOld != 0 && (reinterpret_cast<uintptr_t>(lpOld) & 1) == 0)
     {
-        mu32SlotCount        -= lpOld->GetSlotSchemaCount();             // -= *(old+12)
-        mu32ParameterCount   -= lpOld->GetParameterSchemaCount();       // -= *(old+8)
-        mu32OutputParamCount -= lpOld->GetOutputParamCount();           // -= *(old+16)
+        mu32SlotCount        -= (*lppSlot)->GetSlotSchemaCount();             // -= *(old+12)
+        mu32ParameterCount   -= (*lppSlot)->GetParameterSchemaCount();       // -= *(old+8)
+        mu32OutputParamCount -= (*lppSlot)->GetOutputParamCount();           // -= *(old+16)
     }
 
     *lppSlot = &arSchema;                                                // stw r29, 0(r30)
@@ -121,3 +120,4 @@ void VoiceSchema::SetFeatureSchema(u32 au32Index, const FeatureSchema& arSchema)
 
 }
 }
+#undef CGS_ARTIST_VOICE_SCHEMA_HEADER

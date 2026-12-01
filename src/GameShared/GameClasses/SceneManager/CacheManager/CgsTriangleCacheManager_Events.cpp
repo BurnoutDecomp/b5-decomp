@@ -9,6 +9,9 @@
 
 #include <stdlib.h> // [DIAG] getenv -- BRN_PROP_DIAG latch only
 
+
+#define CGS_ARTIST_TRIANGLE_CACHE_MANAGER_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CacheManager/CgsTriangleCacheManager.cpp"
+
 // ============================================================================
 // The TriangleCacheManager's per-frame SLOT BOOKKEEPING, reconstructed from
 // BURNOUT_X360_ARTIST.XEX. Four functions, all driven (in this order) by
@@ -187,64 +190,9 @@ namespace CgsSceneManager
         }
     }
 
-    // ------------------------------------------------------------------------
-    // CgsSceneManager::TriangleCacheManager::ProcessRemoveFromCacheEvents @ 0x828B2710 (346)
-    //
-    // Release every slot named by this frame's remove queue. The X360 walks
-    // lrSceneUpdate.mRemoveFromCacheQueue (re-derived in the callee at +0xC77E0 --
-    // `addis r30, r4, 0xC ; addi r30, r30, 0x77E0`) and per event:
-    //   1. bounds-assert the slot index against KU_MAX_CACHED_OBJECTS;
-    //   2. if the slot's used bit is NOT set, run the three dev cross-checks below;
-    //   3. clear mbIsDirty (stb 0x2E) and miOverflow (**sth** 0x2C -- 16-bit),
-    //      ZERO THE WHOLE cached sphere (see the ⭐ VMX decode below),
-    //      then bounds-assert again and clear the used bit (`andc`, 0x828B2C54).
-    //
-    // ⭐ WHY THIS ONE TAKES THE WHOLE INTERFACE while its two siblings take a bare
-    // queue: the not-set branch scans mAddToCacheQueue as well -- the asm loads the ADD
-    // queue's length at +0xC4938 (0x828B2A24) and its base at +0xC4930 (0x828B2A3C) to
-    // report "Trying to add and remove triangle cache slot in same frame". So the extra
-    // reach is the function's own requirement, not a caller inconsistency.
-    //
-    // ⭐⭐ FOUR DIVERGENCES FIXED, wave Q6 round 2 (2026-08-19), all re-derived off the raw
-    // disassembly of 0x828B2710..0x828B2C74 (dump: scratchpad/waveQ6/asm_828B2710.txt). The
-    // previous revision of this body was a plausible *shape* of the console's dev block rather
-    // than its control flow, and one of the four changed what an assert MEANS. (a)-(c) are the
-    // dev block and are described here; (d), the one with a runtime effect, is the whole-sphere
-    // zero and is documented at its own store site further down.
-    //
-    //  (a) 🔴 "Trying to remove unused triangle cache slot" IS UNCONDITIONAL inside the not-set
-    //      block. The console's ADD-queue scan ends at 0x828B2B18 `blt cr6, loc_828B2A40` and
-    //      FALLS THROUGH at 0x828B2B1C straight into the `bl BeginAssert` at 0x828B2B20; the
-    //      empty-add-queue path reaches the same label directly (0x828B2A30 `ble cr6,
-    //      loc_828B2B20`). There is no branch anywhere that can skip it. This TU used to guard it
-    //      with `lbAddedThisFrame || lbRemovedAlready`, which INVERTED the assert's meaning: it
-    //      made "unused slot" the *residual* message ("and neither cross-check matched") when on
-    //      the console it is the *headline* message and the other two are extra detail. That
-    //      inverted reading is what wave Q6 round 1 reasoned from when it concluded the prop ADD
-    //      leg was not seating slots; see the ⭐⭐ block at the top of this file for the
-    //      measurement that settles it the other way.
-    //
-    //  (b) THE SCAN ORDER IS REVERSED. The console scans THIS QUEUE'S EARLIER EVENTS FIRST
-    //      (0x828B2938..0x828B2A14, `bl BaseEventQueue::GetEvent` on r30 == mRemoveFromCacheQueue,
-    //      bounded by the outer loop counter) and fires "Trying to remove triangle cache slot
-    //      twice" (baked source line 0xFF == 255) from inside it; only then does it scan
-    //      mAddToCacheQueue (0x828B2A40..0x828B2B18) and fire "Trying to add and remove triangle
-    //      cache slot in same frame" (baked line 0x105 == 261). The unused-slot assert is baked
-    //      line 0x107 == 263. Restored to that order. (The baked line numbers are the CONSOLE's
-    //      CgsTriangleCacheManager.cpp; this file's CGS_ASSERT carries its own __LINE__.)
-    //
-    //  (c) NEITHER SCAN BREAKS ON A MATCH. Both console loops fire the assert and keep iterating
-    //      (0x828B29FC FireAssert -> 0x828B2A08 increment -> 0x828B2A14 `blt` back; likewise
-    //      0x828B2B04 -> 0x828B2B0C -> 0x828B2B18). So N duplicate entries produce N asserts, not
-    //      one. This TU used to `break`. Restored -- the assert COUNT is a wave signal and must
-    //      not be quietly compressed.
-    //
-    // ⚠️ The three baked messages are reproduced verbatim from the X360 rodata. They are DEV-ONLY
-    // diagnosis of a caller that double-frees or races a slot; the O(n^2) duplicate scans exist to
-    // ADD detail to the unconditional third message, not to choose between the three. The scans
-    // are kept -- they are the shipped behaviour of this build -- but they compute nothing the
-    // release path consumes.
-    // ------------------------------------------------------------------------
+    // CgsTriangleCacheManager.cpp:237 and ARTIST 0x828B2710.
+    // Report all matching earlier removes and same-frame adds before the unused-slot
+    // assertion. The slot release clears the dirty flag, overflow, sphere and used bit.
     void TriangleCacheManager::ProcessRemoveFromCacheEvents(
         const SceneManagerIO::InSceneUpdateInterface& lrSceneUpdate)
     {
@@ -252,207 +200,100 @@ namespace CgsSceneManager
                                     KU_MAX_CACHED_OBJECTS>& lrRemoveQueue =
             lrSceneUpdate.mRemoveFromCacheQueue;
 
-        const s32 liNumRemoveEvents = lrRemoveQueue.GetLength();
-        for (s32 liEvent = 0; liEvent < liNumRemoveEvents; ++liEvent)
+        for (s32 liEventIndex = 0; liEventIndex < lrRemoveQueue.GetLength(); ++liEventIndex)
         {
-            // const overload: the caller holds this buffer under IOBuffer::LockForRead,
-            // and the mutable GetEvent twin trips the write-lock tripwire.
-            const TriangleCacheManagerIO::InEventRemoveFromCache& lrEvent = lrRemoveQueue.GetEvent(liEvent);
-            const s32 liCacheSlot = lrEvent.miCacheSlot;
-
-
-            if (!mUsedCacheSlots.IsBitSet(static_cast<u32>(liCacheSlot)))
+            const TriangleCacheManagerIO::InEventRemoveFromCache& lEvent = lrRemoveQueue.GetEvent(liEventIndex);
+            if (!mUsedCacheSlots.IsBitSet(lEvent.miCacheSlot))
             {
-                // Scan 1 (X360 0x828B2938..0x828B2A14) -- the EARLIER entries of this same remove
-                // queue. Fires per match and keeps scanning; see divergence (b)/(c) above.
-                bool lbRemovedAlready = false;
-                for (s32 liEarlier = 0; liEarlier < liEvent; ++liEarlier)
+                for (s32 liRemoveEventIndex = 0; liRemoveEventIndex < liEventIndex; ++liRemoveEventIndex)
                 {
-                    if (lrRemoveQueue.GetEvent(liEarlier).miCacheSlot == liCacheSlot)
+                    if (lrRemoveQueue.GetEvent(liRemoveEventIndex).miCacheSlot == lEvent.miCacheSlot)
                     {
-                        lbRemovedAlready = true;
-                        CGS_FAIL("Trying to remove triangle cache slot twice");
+                        CGS_FAIL_STREAM_AT("Trying to remove triangle cache slot twice: " << lEvent.miCacheSlot << "\n",
+                                           CGS_ARTIST_TRIANGLE_CACHE_MANAGER_FILE, 255);
                     }
                 }
-
-                // Scan 2 (X360 0x828B2A40..0x828B2B18) -- this frame's ADD queue, reached at
-                // +0xC4930 with its length at +0xC4938. Same per-match, no-break shape.
-                bool lbAddedThisFrame = false;
-                const CgsModule::EventQueue<TriangleCacheManagerIO::InEventAddToCache,
-                                            KU_MAX_CACHED_OBJECTS>& lrAddQueue =
-                    lrSceneUpdate.mAddToCacheQueue;
-                const s32 liNumAddEvents = lrAddQueue.GetLength();
-                for (s32 liAdd = 0; liAdd < liNumAddEvents; ++liAdd)
+                s32 liAddEventIndex = 0;
+                if (lrSceneUpdate.mAddToCacheQueue.GetLength() > 0)
                 {
-                    if (lrAddQueue.GetEvent(liAdd).miCacheSlot == liCacheSlot)
+                    const CgsModule::EventQueue<TriangleCacheManagerIO::InEventAddToCache,
+                                                KU_MAX_CACHED_OBJECTS>& lrAddQueue = lrSceneUpdate.mAddToCacheQueue;
+                    do
                     {
-                        lbAddedThisFrame = true;
-                        CGS_FAIL(
-                                   "Trying to add and remove triangle cache slot in same frame");
-                    }
+                        if (lrAddQueue.GetEvent(liAddEventIndex).miCacheSlot == lEvent.miCacheSlot)
+                        {
+                            CGS_FAIL_STREAM_AT("Trying to add and remove triangle cache slot in the same frame: " << lEvent.miCacheSlot << "\n",
+                                               CGS_ARTIST_TRIANGLE_CACHE_MANAGER_FILE, 261);
+                        }
+                        ++liAddEventIndex;
+                    } while (liAddEventIndex < lrSceneUpdate.mAddToCacheQueue.GetLength());
                 }
-
-                // [DIAG] NOT IN THE X360 BINARY -- fires BEFORE the console's own unconditional
-                // assert so the record survives even when the assert manager stops the world.
-                // Rate-limited to the first 8; the two tallies are what settle "never seated"
-                // (seated=0) versus "already freed" (seated>=1 && freed>=1 == a DOUBLE REMOVE
-                // upstream, which is what the four 2026-08-19 asserts were).
-
-                // X360 0x828B2B20 -- UNCONDITIONAL. The two booleans above are consumed only by
-                // the diag line; they exist because the console computes them, not because this
-                // assert reads them. See divergence (a).
-                (void)lbAddedThisFrame;
-                (void)lbRemovedAlready;
-                CGS_FAIL("Trying to remove unused triangle cache slot");
+                CGS_FAIL_STREAM_AT("Trying to remove unused triangle cache slot: " << lEvent.miCacheSlot << "\n",
+                                   CGS_ARTIST_TRIANGLE_CACHE_MANAGER_FILE, 263);
             }
 
-            CacheSlot& lrSlot = mpaCachedObjectSlots[liCacheSlot];
-            lrSlot.mbIsDirty  = false;
+            CacheSlot& lrSlot = mpaCachedObjectSlots[lEvent.miCacheSlot];
+            lrSlot.mLastCachedSphere.mData.SetVector3(Vector3(__vspltisw(0)));
+            lrSlot.mbIsDirty = false;
             lrSlot.miOverflow = 0;
-            // ⭐ CORRECTED wave Q6 round 2 -- THE WHOLE SPHERE IS ZEROED, not just its radius.
-            // X360 0x828B2BDC..0x828B2C08, decoded lane by lane:
-            //     vmr128    v0, v127          ; v127 == vspltisw128 0 (hoisted at 0x828B2754)
-            //     lvx128    v13, r0, r11      ; the OLD mLastCachedSphere
-            //     vrlimi128 v0, v13, 1, 0     ; v0.w <- old w      (DEAD -- overwritten below)
-            //     vrlimi128 v0, v127, 1, 0    ; v0.w <- 0
-            //     stvx128   v0, r0, r11       ; store {0,0,0,0}
-            // v0's x/y/z lanes never come from v13 at all: they are the zero register's, because
-            // both merges have mask 1 (the w lane only). The previous revision of this line read
-            // "the net effect on the stored vector is the w lane taken from v127" and wrote only
-            // `.w = 0` -- that dropped the base vector and left a released slot's CENTRE stale.
-            // It matters: ProcessAddToCacheEvents re-stamps only the radius (its store is a
-            // read-modify-write that keeps x/y/z), so on the console a recycled slot starts at the
-            // origin, while in the old tree it inherited the previous owner's position and kept it
-            // until something posted an InEventUpdateCachedPosition for it. PropManager::
-            // UpdateTriangleCache posts one per live prop that owns a cache slot, so a prop slot
-            // recovers on its next update -- but a slot whose owner posts nothing (frozen, or no
-            // cache slot of its own) would otherwise keep that stale centre, which is exactly the
-            // input StartUpdateTriangleCaches hands the fill job.
-            lrSlot.mLastCachedSphere.mData.mV.x = 0.0f;
-            lrSlot.mLastCachedSphere.mData.mV.y = 0.0f;
-            lrSlot.mLastCachedSphere.mData.mV.z = 0.0f;
-            lrSlot.mLastCachedSphere.mData.mV.w = 0.0f;
-
-            // CgsBitArray.h:241 -- UnSetBit's OWN bound, a different rodata entry from the
-            // IsBitSet :203 tripwire above: X360 0x828B2C18 `bl BeginAssert` / 0x828B2C1C
-            // `li r5, 0xF1` (== 241) / 0x828B2C24 `lwz r3, var_FC` where var_FC was stored at
-            // 0x828B276C from aLuindexNumbits == "luIndex < NUMBITS" -- a plain baked string,
-            // no stream formatting.
-            mUsedCacheSlots.UnSetBit(static_cast<u32>(liCacheSlot));
-
-            // [DIAG] NOT IN THE X360 BINARY -- one bounds-checked increment, no print.
+            lrSlot.mLastCachedSphere.mData.SetPlus(VecFloat(__vspltisw(0)));
+            mUsedCacheSlots.UnSetBit(lEvent.miCacheSlot);
         }
     }
 
-    // ------------------------------------------------------------------------
-    // CgsSceneManager::TriangleCacheManager::ProcessAddToCacheEvents @ 0x828B2C78 (222)
-    //
-    // Claim a slot for every object that entered the cache this frame. Per event:
-    //   1. bounds-assert the slot index (`cmplwi r29, 0x12A` == 298);
-    //   2. assert the slot is NOT already claimed -- the baked message names the member
-    //      and the field verbatim: "!mUsedCacheSlots.IsBitSet( lEvent.miCacheSlot )";
-    //   3. stamp the slot's cached-sphere RADIUS from the event
-    //      (lvlx at event+4 -> vspltw -> vrlimi128 into the w lane) and zero its batch
-    //      count (`stw r26, 0x28(r11)` with r26 == 0);
-    //   4. set the used bit (`ldx`/`or`/`stdx` off this+8, 0x828B2FCC..0x828B2FD8).
-    // The slot address is `idx*3 << 4` == idx * 48, the committed CacheSlot stride.
-    //
-    // Note the ORDER of the two writes in step 3 matches the X360 (`stw` of the batch
-    // count is emitted between the lvx128 and the stvx128 of the sphere) -- they touch
-    // disjoint fields, so the interleave is scheduling, not semantics.
-    // ------------------------------------------------------------------------
+    // CgsTriangleCacheManager.cpp:288 and ARTIST 0x828B2C78.
+    // The slot claim writes the radius in lane W and resets the batch count.
     void TriangleCacheManager::ProcessAddToCacheEvents(
         const CgsModule::EventQueue<TriangleCacheManagerIO::InEventAddToCache,
                                     KU_MAX_CACHED_OBJECTS>& lrQueue)
     {
-        const s32 liNumEvents = lrQueue.GetLength();
-        for (s32 liEvent = 0; liEvent < liNumEvents; ++liEvent)
+        for (s32 liEventIndex = 0; liEventIndex < lrQueue.GetLength(); ++liEventIndex)
         {
-            const TriangleCacheManagerIO::InEventAddToCache& lrEvent = lrQueue.GetEvent(liEvent);
-            const s32 liCacheSlot = lrEvent.miCacheSlot;
-
-            CGS_ASSERT(!mUsedCacheSlots.IsBitSet(static_cast<u32>(liCacheSlot)),
-                       "!mUsedCacheSlots.IsBitSet( lEvent.miCacheSlot )");
-
-            CacheSlot& lrSlot = mpaCachedObjectSlots[liCacheSlot];
-            // VMX lane merge into w, and ONLY into w: 0x828B2EA0 `lvx128 v13` loads the existing
-            // sphere and 0x828B2EA8 `vrlimi128 v13, v0, 1, 0` inserts the splatted radius into its
-            // w lane before the store, so x/y/z survive the claim. (Contrast the remove leg, whose
-            // merge base is the ZERO register -- that asymmetry is the console's, and it is why
-            // zeroing the sphere on release is load-bearing rather than cosmetic.)
-            lrSlot.mLastCachedSphere.mData.mV.w      = lrEvent.mfCacheSphereRadius;
+            const TriangleCacheManagerIO::InEventAddToCache& lEvent = lrQueue.GetEvent(liEventIndex);
+            CGS_ASSERT_AT(!mUsedCacheSlots.IsBitSet(lEvent.miCacheSlot),
+                "!mUsedCacheSlots.IsBitSet( lEvent.miCacheSlot )", CGS_ARTIST_TRIANGLE_CACHE_MANAGER_FILE, 298);
+            CacheSlot& lrSlot = mpaCachedObjectSlots[lEvent.miCacheSlot];
+            lrSlot.mLastCachedSphere.mData.SetPlus(VecFloat(lEvent.mfCacheSphereRadius));
             lrSlot.miNumCachedTriangleBatches = 0;
-
-            // CgsBitArray.h:222 -- SetBit's OWN bound, again distinct from the :203 IsBitSet
-            // tripwire above: X360 0x828B2FA4 `li r5, 0xDE` (== 222) with the message STREAMED
-            // from r20 == aIndex_0 ("Index: ") + the index + aNumberOfBits (", Number of bits: ")
-            // + 0x12A (298). Reduced to the project's static expression form, as at
-            // CgsOverlapCullingModule.cpp:511 and BrnCameraValidityAccount.cpp:45.
-            mUsedCacheSlots.SetBit(static_cast<u32>(liCacheSlot));
-
-            // [DIAG] NOT IN THE X360 BINARY -- wave Q6 round 2. One-shot for the first slot claimed
-            // OUTSIDE the vehicle/traffic window (0..27), i.e. the first slot a PROP or a PROP PART
-            // ever owns. This is the line that answers round 1's open question directly: if it
-            // prints, the prop triangle-cache ADD leg reaches this manager and seats its bit, and
-            // any later "Trying to remove unused triangle cache slot" is an upstream double remove,
-            // not a lost add. If it never prints across a drive that breaks props, the add leg IS
-            // the hole and the producers in PropManager_wQ2_06.cpp / _wQ2_04.cpp are where to look.
+            mUsedCacheSlots.SetBit(lEvent.miCacheSlot);
         }
     }
 
-    // ------------------------------------------------------------------------
-    // CgsSceneManager::TriangleCacheManager::ProcessUpdateCachedPositionEvents @ 0x828BE898 (279)
-    //
-    // Move every cached object that reported a new position this frame. Per event:
-    //   1. bounds-assert the slot index;
-    //   2. assert the slot IS claimed -- baked message "Bit not set for event index "
-    //      (the X360 then appends the index, "\n lEvent.miCacheSlot = " and
-    //      "\n lEvent.mPositionAndRadius = " through StrStreamBase; this tree's
-    //      CGS_ASSERT carries the leading literal, as elsewhere);
-    //   3. delegate to CacheSlot::UpdateCachedObject -- a real `bl` at 0x828BEC38, NOT
-    //      inlined, so it is called here rather than open-coded;
-    //   4. for slots below KI_MAX_RADIUS_TRACKED_SLOTS only (`cmpwi r11, 8 ; bge`),
-    //      fold the event's radius into mvfMaxRadiusSoFar if it is larger. The X360
-    //      keeps mvfMaxRadiusSoFar SPLATTED across all four lanes (vspltw v0,v0,3 then
-    //      stvx128 of the whole vector), so all four are written, not just w. The
-    //      compare is vcmpgtfp. on the splatted lanes -- a scalar `>` on the w lane is
-    //      the same predicate.
-    // ⚠️ ONE THING IS DELIBERATELY NOT REPRODUCED, and it is a console PRINT, not a store:
-    //    after the splat store the X360 tests `CgsDev::Message::gxMessageFilterFlags & 1`
-    //    (0x828BEC84 `ld` + `clrldi r10,r10,63`) and, when set, streams
-    //    "\nNew largest cache radius: " followed by the new radius through gpDebugPrint
-    //    (0x828BEC94..0x828BECC0). It is behaviourally inert -- it reads only the value just
-    //    stored -- and this tree has no committed gxMessageFilterFlags home, so reproducing it
-    //    would mean inventing the gate. Recorded here as a known, bounded omission rather than
-    //    left unmentioned; the store above IS the whole of the function's effect.
-    // ------------------------------------------------------------------------
+    // CgsTriangleCacheManager.cpp:320 and ARTIST 0x828BE898.
+    // Report invalid cache-slot state, update the slot and track the largest radius
+    // of the slots covered by KI_MAX_RADIUS_TRACKED_SLOTS.
+    CGS_STATIC_ASSERT(sizeof(VecFloat) == 0x10, "Native cached radius broadcast size");
+    CGS_STATIC_ASSERT(offsetof(TriangleCacheManager, mvfMaxRadiusSoFar) == 0x40,
+                      "Native cached maximum radius offset");
+
     void TriangleCacheManager::ProcessUpdateCachedPositionEvents(
         const CgsModule::EventQueue<TriangleCacheManagerIO::InEventUpdateCachedPosition,
                                     KU_MAX_CACHED_OBJECTS>& lrQueue)
     {
-        const s32 liNumEvents = lrQueue.GetLength();
-        for (s32 liEvent = 0; liEvent < liNumEvents; ++liEvent)
+        for (s32 liEventIndex = 0; liEventIndex < lrQueue.GetLength(); ++liEventIndex)
         {
-            const TriangleCacheManagerIO::InEventUpdateCachedPosition& lrEvent = lrQueue.GetEvent(liEvent);
-            const s32 liCacheSlot = lrEvent.miCacheSlot;
+            const TriangleCacheManagerIO::InEventUpdateCachedPosition& lEvent = lrQueue.GetEvent(liEventIndex);
+            CGS_ASSERT_STREAM_AT(mUsedCacheSlots.IsBitSet(lEvent.miCacheSlot),
+                "Bit not set for event index " << liEventIndex
+                << "\n lEvent.miCacheSlot = " << lEvent.miCacheSlot
+                << "\n lEvent.mPositionAndRadius = " << Vector4(lEvent.mNewPositionAndRadius.mV)
+                << "\n", CGS_ARTIST_TRIANGLE_CACHE_MANAGER_FILE, 328);
 
-            CGS_ASSERT(mUsedCacheSlots.IsBitSet(static_cast<u32>(liCacheSlot)),
-                       "Bit not set for event index ");
+            mpaCachedObjectSlots[lEvent.miCacheSlot].UpdateCachedObject(lEvent);
 
-            mpaCachedObjectSlots[liCacheSlot].UpdateCachedObject(lrEvent);
-
-            if (liCacheSlot < KI_MAX_RADIUS_TRACKED_SLOTS)
+            if (lEvent.miCacheSlot < KI_MAX_RADIUS_TRACKED_SLOTS)
             {
-                const f32 lfRadius = lrEvent.mNewPositionAndRadius.GetPlus().GetFloat();
-                if (lfRadius > mvfMaxRadiusSoFar.mV.w)
+                if (lEvent.mNewPositionAndRadius.GetPlus() > mvfMaxRadiusSoFar)
                 {
-                    // Splatted across all four lanes, as the X360 stores it.
-                    mvfMaxRadiusSoFar.mV.x = lfRadius;
-                    mvfMaxRadiusSoFar.mV.y = lfRadius;
-                    mvfMaxRadiusSoFar.mV.z = lfRadius;
-                    mvfMaxRadiusSoFar.mV.w = lfRadius;
+                    mvfMaxRadiusSoFar = lEvent.mNewPositionAndRadius.GetPlus();
+                    if (CgsDev::Message::gxMessageFilterFlags & 1)
+                    {
+                        (*CgsDev::Log::gpDebugPrint) << "\nNew largest cache radius: " << mvfMaxRadiusSoFar.GetFloat();
+                    }
                 }
             }
         }
     }
 }
+
+#undef CGS_ARTIST_TRIANGLE_CACHE_MANAGER_FILE

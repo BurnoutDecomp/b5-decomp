@@ -54,26 +54,15 @@ void* Voice::operator new(size_t auClientSize, Factory& arFactory,
                           const VoiceSpec& arVoiceSpec)
 {
     const u32 luOutputCount = arVoiceSpec.GetOutputParameterCount();
-    const u32 luParameterCount = arVoiceSpec.GetParameterCount();
-    const u32 luInputCount = luParameterCount - luOutputCount;
+    const u32 luInputCount = arVoiceSpec.GetParameterCount() - luOutputCount;
+    const u32 luSendCount = arVoiceSpec.GetSendCount();
+    const u32 luSlotCount = arVoiceSpec.GetSlotCount();
+    CGS_STATIC_ASSERT(sizeof(Slot) == sizeof(InputParameter), "Voice slot and input stride");
+    CGS_STATIC_ASSERT(sizeof(Send) == sizeof(OutputParameter), "Voice send and output stride");
     const size_t luSize = auClientSize
-        + sizeof(Slot) * arVoiceSpec.GetSlotCount()
-        + sizeof(Send) * arVoiceSpec.GetSendCount()
-        + sizeof(InputParameter) * luInputCount
-        + sizeof(OutputParameter) * luOutputCount;
-
-    CgsResource::ResourceDescriptor lDescriptor;
-    lDescriptor.m_baseResourceDescriptors[0].m_size = static_cast<u32>(luSize);
-    lDescriptor.m_baseResourceDescriptors[0].m_alignment = 4;
-    for (u32 luIndex = 1; luIndex < 5; ++luIndex)
-    {
-        lDescriptor.m_baseResourceDescriptors[luIndex].m_size = 0;
-        lDescriptor.m_baseResourceDescriptors[luIndex].m_alignment = 1;
-    }
-
-    rw::Resource lResource = arFactory.GetEnvironment().GetAllocator()->DoAllocate(
-        reinterpret_cast<const rw::ResourceDescriptor&>(lDescriptor), "Voice");
-    return lResource.m_baseResources[0];
+        + sizeof(Slot) * (luSlotCount + luInputCount)
+        + sizeof(Send) * (luSendCount + luOutputCount);
+    return arFactory.GetEnvironment().Allocate(static_cast<u32>(luSize), 4, "Voice");
 }
 
 void Voice::operator delete(void* /*apMemory*/, Factory& /*arFactory*/,
@@ -519,14 +508,17 @@ bool Voice::DoRemove()
     return mu8PlaybackState != E_PLAYBACK_STATE_INVALID;
 }
 
-// @ 0x826D7AB0. Compiler-synthesised `scalar deleting destructor' for Voice, expressed
-// as the plain virtual destructor. ~Voice() member/base teardown is compiler-generated;
-// the X360 custom-allocator tail (operator delete) folds into the host delete-expression
-// at the call site, so no member teardown is emitted here.
+// @ 0x826C0D90. Release each slot and destroy the in-place send and parameter tables.
 Voice::~Voice()
 {
     for (u32 luSlot = 0; luSlot < mu32SlotCount; ++luSlot)
         GetSlot(luSlot).Release(*this);
+    for (u32 luSend = 0; luSend < mu32SendCount; ++luSend)
+        GetSend(luSend).~Send();
+    for (u32 luInput = 0; luInput < mu32InputParameterCount; ++luInput)
+        GetInputParameter(luInput).~InputParameter();
+    for (u32 luOutput = 0; luOutput < mu32OutputParameterCount; ++luOutput)
+        GetOutputParameter(luOutput).~OutputParameter();
 }
 
 // @ 0x826C0D08. Snapshot the factory, run the most-derived non-deleting

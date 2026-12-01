@@ -109,22 +109,17 @@ namespace Attrib
             mpData = lpNode->GetPointer(lrInstance.GetLayoutPointer(), lpCollection);
     }
 
-    // An attribute is inherited when its value is not anchored to the instance's own
-    // resolved collection. A missing node or missing recorded collection counts as
-    // inherited (a default); the 0x10 ("local") node flag forces non-inherited; otherwise
-    // it is inherited iff the instance's currently-resolved collection differs from the
-    // collection this attribute was recorded against. (The X360 body branches on the
-    // instance's modified flag (+0xC bit0) but both branches compute the same comparison,
-    // so the result collapses to a single inequality.)
-    bool Attribute::IsInherited()
+    bool Attribute::IsInherited() const
     {
-        if (!mpNode)
+        if (mpNode == NULL || mpCollection == NULL)
             return true;
-        if (!mpCollection)
-            return true;
+
         if ((mpNode->muFlags & 0x10u) != 0)
             return false;
-        return mpInstance->GetResolvedCollection() != mpCollection;
+
+        if (mpInstance->IsModified())
+            return mpCollection != mpInstance->GetDynamicCollection();
+        return mpCollection != mpInstance->GetResolvedCollection();
     }
 
     // ========================================================================
@@ -159,43 +154,32 @@ namespace Attrib
     // ⚠️ Like GetLength, it asks the INSTANCE for layout + collection
     // (`lwz r9,0(r3); lwz r11,4(r9)` / `lwz r11,0(r9)`), not this cursor's own
     // mpCollection. For an inherited attribute those differ -- reproduce as written.
-    void* Attribute::GetInternalPointer(u32 luIndex)
+    inline Array* Node::GetArray(void* lpLayout, const Collection* lpCollection) const
     {
-        Node* lpNode = mpNode;
-        if (lpNode == NULL)
-            return NULL;
+        // ARTIST reads the array layout flags separately from its caller.
+        const volatile u8& lrFlags = muFlags;
+        const u8 luFlags = lrFlags;
+        if ((luFlags & 0x10u) != 0)
+            return reinterpret_cast<Array*>(static_cast<u8*>(lpLayout) + muValue);
+        if ((luFlags & 0x20u) != 0)
+            return reinterpret_cast<Array*>(
+                static_cast<u8*>(lpCollection->mpClass->GetPrivates()->mStaticData) + muValue);
+        return static_cast<Array*>(mpValue);
+    }
 
-        const u8 lu8Flags = lpNode->muFlags;
-        if ((lu8Flags & 0x2u) == 0)
+    void* Attribute::GetInternalPointer(u32 luIndex) const
+    {
+        const Node* lpNode = mpNode;
+        if (lpNode != NULL)
         {
-            if (luIndex != 0)
-                return NULL;
-            return lpNode->GetPointer(mpInstance->GetLayoutPointer(),
-                                      mpInstance->GetResolvedCollection());
+            if ((lpNode->muFlags & 0x2u) != 0)
+                return lpNode->GetArray(mpInstance->GetLayoutPointer(),
+                    mpInstance->GetResolvedCollection())->GetData(luIndex);
+            if (luIndex == 0)
+                return lpNode->GetPointer(mpInstance->GetLayoutPointer(),
+                    mpInstance->GetResolvedCollection());
         }
-
-        Array* lpArray;
-        if ((lu8Flags & 0x10u) != 0)
-        {
-            // Laid out: instance layout block + node offset.
-            lpArray = reinterpret_cast<Array*>(
-                static_cast<u8*>(mpInstance->GetLayoutPointer()) + lpNode->muValue);
-        }
-        else if ((lu8Flags & 0x20u) != 0)
-        {
-            // Inherited: the resolved collection's class static-data area + node offset
-            // (X360 collection+0x18 -> class, +8 -> privates, +0x34 -> mStaticData).
-            const ClassPrivate* lpPrivate =
-                mpInstance->GetResolvedCollection()->mpClass->GetPrivates();
-            lpArray = reinterpret_cast<Array*>(
-                static_cast<u8*>(lpPrivate->mStaticData) + lpNode->muValue);
-        }
-        else
-        {
-            // Plain: the payload slot IS the Array pointer (full-width on the host).
-            lpArray = reinterpret_cast<Array*>(lpNode->mpValue);
-        }
-        return lpArray->GetData(luIndex);
+        return NULL;
     }
 
     // The cursor borrows the instance and schema fields.

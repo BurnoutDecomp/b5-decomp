@@ -187,7 +187,7 @@ namespace CgsSceneManager
         //   SoupListSpatialMapEPN9CgsMemory24SimpleDataStreamProducerE` types both ends.
         CgsMemory::SimpleDataStreamProducer* mpUpdateTriangleCacheStream;  // +0x30
         EA::Jobs::Job*             mpUpdateTriangleCacheJob;               // +0x34
-        Vector3Plus                mvfMaxRadiusSoFar;                      // +0x40
+        VecFloat                   mvfMaxRadiusSoFar;                      // +0x40
         bool                       mbDEBUGForceAllDirty;                   // +0x50
 
         // This TU's single recovered function.

@@ -2,6 +2,7 @@
 
 #include "types.hpp"
 #include "rw/core/stdc/stdc.h"
+#include "SDKs/EATech/include/rw/math/vpu/vector4.h"
 
 // CgsDev::StrStreamBase - the engine's formatting text stream. Values are streamed in with
 // operator<<; the scalar/format overloads render the value into a temp buffer (printf-style,
@@ -33,6 +34,16 @@ namespace CgsDev
                 Append(lpcText);
             else
                 Append("<NULLSTRING>");
+            return *this;
+        }
+
+        StrStreamBase& operator<<(rw::math::vpu::Vector4::InParam lVec)
+        {
+            const f32 lfX = lVec.X();
+            const f32 lfY = lVec.Y();
+            const f32 lfZ = lVec.Z();
+            const f32 lfW = lVec.W();
+            AppendFormat(KAC_VECTOR4, lfX, lfY, lfZ, lfW);
             return *this;
         }
 

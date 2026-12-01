@@ -50,5 +50,3 @@ extern void (*gpfnAptDrawCustomControl)(const char* pType, const char* pTarget,
                                         AptMaskRenderOperation eOp, int nTick); // dword_8324E88C
 extern void (*gpfnAptDrawCustomControlById)(intptr_t nZId, void* pPayload,
                                             AptMaskRenderOperation eOp, int nTick);   // dword_8324E89C
-extern void (*gpfnAptCustomControlPushRenderData)(const char* pInstanceName);  // dword_8324E8CC
-extern void (*gpfnAptCustomControlPopRenderData)(const char* pInstanceName);   // dword_8324E8D0

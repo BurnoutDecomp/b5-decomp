@@ -196,8 +196,8 @@ void AptRenderItemCustomControl::Render(AptRenderingContext* pCtx, AptMaskRender
 // ---------------------------------------------------------------------------
 void AptRenderItemCustomControl::PopRenderData(AptRenderingContext*, AptMaskRenderOperation, int) const
 {
-    if (!mInstanceName.IsEmpty() && gpfnAptCustomControlPopRenderData)
-        gpfnAptCustomControlPopRenderData(mInstanceName.GetBuffer());
+    if (!mInstanceName.IsEmpty() && gAptFuncs.pfnPopRenderFlags)
+        gAptFuncs.pfnPopRenderFlags(mInstanceName.GetBuffer());
 }
 
 // ---------------------------------------------------------------------------
@@ -207,8 +207,8 @@ void AptRenderItemCustomControl::PopRenderData(AptRenderingContext*, AptMaskRend
 // ---------------------------------------------------------------------------
 void AptRenderItemCustomControl::PushRenderDataAbsolute(AptRenderingContext*) const
 {
-    if (!mInstanceName.IsEmpty() && gpfnAptCustomControlPushRenderData)
-        gpfnAptCustomControlPushRenderData(mInstanceName.GetBuffer());
+    if (!mInstanceName.IsEmpty() && gAptFuncs.pfnPushRenderFlags)
+        gAptFuncs.pfnPushRenderFlags(mInstanceName.GetBuffer());
 }
 
 // ---------------------------------------------------------------------------
@@ -224,6 +224,6 @@ void AptRenderItemCustomControl::PushRenderDataAbsolute(AptRenderingContext*) co
 // ---------------------------------------------------------------------------
 void AptRenderItemCustomControl::PushRenderData(AptRenderingContext*, AptMaskRenderOperation, int) const
 {
-    if (!mInstanceName.IsEmpty() && gpfnAptCustomControlPushRenderData)
-        gpfnAptCustomControlPushRenderData(mInstanceName.GetBuffer());
+    if (!mInstanceName.IsEmpty() && gAptFuncs.pfnPushRenderFlags)
+        gAptFuncs.pfnPushRenderFlags(mInstanceName.GetBuffer());
 }

@@ -45,26 +45,6 @@ namespace CgsResource
             CgsDev::Assert::EndAssert();
         }
 
-        void FireInvalidPoolIdAssert(s32 liPoolId)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::StrStream lStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-            lStream << "Pool id " << liPoolId << " is invalid\n";
-            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer,
-                                       CGS_ASSERT_LOCATION(CGS_ARTIST_POOL_MODULE_FILE, 916));
-            CgsDev::Assert::EndAssert();
-        }
-
-        void FireDuplicatePoolIdAssert(s32 liPoolId)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::StrStream lStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-            lStream << "Pool id " << liPoolId << "is already in use\n";
-            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer,
-                                       CGS_ASSERT_LOCATION(CGS_ARTIST_POOL_MODULE_FILE, 922));
-            CgsDev::Assert::EndAssert();
-        }
-
         void FireMissingDependencyAssert(s32 liDependencyId)
         {
             CgsDev::Assert::BeginAssert();
@@ -116,33 +96,30 @@ namespace CgsResource
     // caller contract. Assertions continue into the same slot search and filtered diagnostic.
     void PoolModule::CreatePool(const Pool::InitOptions* lpOptions)
     {
-        if (lpOptions->miId < 0)
-            FireInvalidPoolIdAssert(lpOptions->miId);
-
+        CGS_ASSERT_STREAM_AT(lpOptions->miId >= 0, "Pool id " << lpOptions->miId << " is invalid\n",
+                             CGS_ARTIST_POOL_MODULE_FILE, 916);
         for (s32 li = 0; li < KI_MAX_POOLS; ++li)
         {
-            if (maPools[li].GetId() == lpOptions->miId)
-                FireDuplicatePoolIdAssert(lpOptions->miId);
+            CGS_ASSERT_STREAM_AT(maPools[li].GetId() != lpOptions->miId,
+                                 "Pool id " << lpOptions->miId << "is already in use\n",
+                                 CGS_ARTIST_POOL_MODULE_FILE, 922);
         }
 
-        bool lbFoundFreePool = false;
-        for (s32 li = 0; li < KI_MAX_POOLS; ++li)
+        s32 liPoolIndex;
+        for (liPoolIndex = 0; liPoolIndex < KI_MAX_POOLS; ++liPoolIndex)
         {
-            if (maPools[li].GetId() == -1)
+            if (maPools[liPoolIndex].GetId() == -1)
             {
-                maPools[li].InitPool(lpOptions);
-                lbFoundFreePool = true;
+                maPools[liPoolIndex].InitPool(lpOptions);
                 break;
             }
         }
-        if (!lbFoundFreePool)
-            FirePoolCreateAssert("Failed to find free pool - increase max pools or get rid of some other ones!\n", 937);
+        CGS_ASSERT_STREAM_AT(liPoolIndex < KI_MAX_POOLS,
+                             "Failed to find free pool - increase max pools or get rid of some other ones!\n",
+                             CGS_ARTIST_POOL_MODULE_FILE, 937);
 
         if ((CgsDev::Message::gxMessageFilterFlags & 1u) != 0)
-        {
-            const char* lpcName = lpOptions->mpcName ? lpOptions->mpcName : "<NULLSTRING>";
-            *CgsDev::Log::gpDebugPrint << "Created pool " << lpcName << "\n";
-        }
+            *CgsDev::Log::gpDebugPrint << "Created pool " << lpOptions->mpcName << "\n";
     }
 
     // @ 0x828E2C60 - resumable prepare stage machine: bring up the base module, then Prepare
