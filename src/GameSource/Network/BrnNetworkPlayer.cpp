@@ -679,9 +679,9 @@ namespace BrnNetwork
         }
 
         BrnNetworkModuleIO::NetworkOutStuntMultiplierEvent lEvent;
-        lEvent.mi64MultiplierData = li64MultiplierData;
-        lEvent.miStuntMultiplier  = liConvertedMultiplier;
         lEvent.mNetworkPlayerID   = lNetworkPlayerID;
+        lEvent.miStuntMultiplier  = liConvertedMultiplier;
+        lEvent.mi64MultiplierData = li64MultiplierData;
 
         CGS_ASSERT_AT(mpNetworkModule != 0,
             "mpNetworkModule",

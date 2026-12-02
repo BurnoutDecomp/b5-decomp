@@ -815,7 +815,7 @@ void CarSelectManager::UpdateRequestCarChangeState(GameStateModuleIO::GameAction
     const CgsID lActiveCarId = mpGameStateModule->GetActivePlayerCarId();   // GameStateModule + 0x456D8
     if (lActiveCarId == mDesiredCarId)
     {
-        mfStateTimer = KF_CARSELECT_DELAY_BEFORE_CHANGE_CAR;   // 1.0
+        mfStateTimer = 1.0f;
         meState      = E_STATE_STARTING_CHANGING_CAR;          // 7
         return;
     }

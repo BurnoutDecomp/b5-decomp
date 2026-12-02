@@ -27,8 +27,9 @@ namespace BrnWorld
     void PropEntityID::SetEntityIndex(u16 luEntityIndex)
     {
         AssertIsProp();
-        CGS_ASSERT(luEntityIndex < (1u << KU_NUM_BITS_FOR_ENTITY_NUM),
-                   "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)");
+        CGS_ASSERT_AT(luEntityIndex < (1u << KU_NUM_BITS_FOR_ENTITY_NUM),
+                   "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)",
+                   "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsEntityId.h", 160);
         mEntityId.muValue = (mEntityId.muValue & ~KU_ENTITY_INDEX_MASK)
                           | (static_cast<u32>(luEntityIndex) << KU_ENTITY_INDEX_BASE);
     }

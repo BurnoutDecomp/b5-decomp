@@ -340,12 +340,12 @@ void RoadRuleComponent::Construct(const char* lpacName, CgsGui::StateInterface* 
     mTargetCrashMC.SetInvalid();
     mbTimeTargetVisible  = false;
     mbCrashTargetVisible = false;
+    meCurrentlyActiveRule = static_cast<BrnGameState::EActiveRoadRule>(0);
+    mePreviousActiveRule  = static_cast<BrnGameState::EActiveRoadRule>(0);
     mRoadRulePlayerNameFormatType =
         static_cast<CgsLanguage::LanguageManager::ParameterFormatType>(9);   // X360 +0x510 := 9 (E_FORMAT_ID_LOOKUP)
     maRoadWorldPosition[0].SetZero();   // X360 stvx zero @+0x1D0
     maRoadWorldPosition[1].SetZero();   // X360 stvx zero @+0x1E0
-    meCurrentlyActiveRule = static_cast<BrnGameState::EActiveRoadRule>(0);
-    mePreviousActiveRule  = static_cast<BrnGameState::EActiveRoadRule>(0);
     mbRoadRulesVisible     = false;   // X360 stb 0 @+0x518
     mbUpcomingRoadsVisible = true;    // X360 stb 1 @+0x519
 }

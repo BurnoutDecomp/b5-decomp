@@ -566,17 +566,14 @@ void ICECameraMover::UpdateOverlay(f32 /*lfTimeStep*/)
     }
 
     const s32 overlay = mpTake->GetValueInt(E_ICE_OVERLAY);
-    if (overlay > 0)
+    if (overlay > 0 && overlay != miOldOverlay)
     {
-        if (overlay != miOldOverlay)
+        mpICECamera->ClearOverlay();
+        if (static_cast<u32>(overlay) <= 2u)
         {
-            mpICECamera->ClearOverlay();
-            if (static_cast<u32>(overlay) <= 2u)
-            {
-                mpICECamera->SetOverlay(overlay);
-                miOldOverlay = overlay;
-                return;
-            }
+            mpICECamera->SetOverlay(overlay);
+            miOldOverlay = overlay;
+            return;
         }
     }
     else if (overlay == 0)

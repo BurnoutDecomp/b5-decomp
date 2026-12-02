@@ -82,15 +82,15 @@ namespace BrnGui
         // colour lanes, RefreshBestData @0x82422734 / @0x8242274C stores the mode word).
         void SetSafeColours(u8 luRed, u8 luGreen, u8 luBlue)
         {
-            mv4SafeColour.SetX(static_cast<f32>(luRed)   * (1.0f / 255.0f));
-            mv4SafeColour.SetY(static_cast<f32>(luGreen) * (1.0f / 255.0f));
-            mv4SafeColour.SetZ(static_cast<f32>(luBlue)  * (1.0f / 255.0f));
+            mv4SafeColour.SetX(static_cast<f32>(luRed)   / 255.0f);
+            mv4SafeColour.SetY(static_cast<f32>(luGreen) / 255.0f);
+            mv4SafeColour.SetZ(static_cast<f32>(luBlue)  / 255.0f);
         }
         void SetDangerColours(u8 luRed, u8 luGreen, u8 luBlue)
         {
-            mv4DangerColour.SetX(static_cast<f32>(luRed)   * (1.0f / 255.0f));
-            mv4DangerColour.SetY(static_cast<f32>(luGreen) * (1.0f / 255.0f));
-            mv4DangerColour.SetZ(static_cast<f32>(luBlue)  * (1.0f / 255.0f));
+            mv4DangerColour.SetX(static_cast<f32>(luRed)   / 255.0f);
+            mv4DangerColour.SetY(static_cast<f32>(luGreen) / 255.0f);
+            mv4DangerColour.SetZ(static_cast<f32>(luBlue)  / 255.0f);
         }
         void SetCountingMode(ETimerMode leNewCountingMode)
         {

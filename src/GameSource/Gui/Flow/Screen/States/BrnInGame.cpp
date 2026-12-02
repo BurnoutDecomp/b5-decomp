@@ -485,6 +485,7 @@ namespace BrnGui
         const EMainMenuOptions leMainMenuOption =
             reinterpret_cast<const GuiEventMainMenuOptionPayload*>(lpEvent)->meMainMenuOption;
 
+        GuiOverlayRequest lOverlayRequest;
         if (CheckPrivileges(leMainMenuOption))
         {
             CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 919);   // cpp:919
@@ -500,9 +501,8 @@ namespace BrnGui
                  leMainMenuOption == E_MAIN_MENU_OPTIONS_RANKED_CREATE) &&
                 mpGuiCache->IsOfflineGameMode())
             {
-                GuiOverlayRequest lExitOfflineOverlayRequest;
-                lExitOfflineOverlayRequest.Construct("CNOnlStrtQn");
-                mpStateInterface->OutputGuiEvent(lExitOfflineOverlayRequest);
+                lOverlayRequest.Construct("CNOnlStrtQn");
+                mpStateInterface->OutputGuiEvent(lOverlayRequest);
                 meSelectedOnlineMainMenuOption = leMainMenuOption;
             }
             else
@@ -512,9 +512,8 @@ namespace BrnGui
         }
         else
         {
-            GuiOverlayRequest lPrivilegeOverlayRequest;
-            lPrivilegeOverlayRequest.Construct("CNOnlPrivErr");
-            mpStateInterface->OutputGuiEvent(lPrivilegeOverlayRequest);
+            lOverlayRequest.Construct("CNOnlPrivErr");
+            mpStateInterface->OutputGuiEvent(lOverlayRequest);
         }
     }
 

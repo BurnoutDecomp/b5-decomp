@@ -279,9 +279,33 @@ struct InterpolateLine
         mfStart = 0.0f;
     }
 
-    void Initialize(f32 lfStart, f32 lfFinish, f32 lfLength, Curve::ECurveType leCurve);
-    void Reset(f32 lfValue);
-    f32  GetValueFloat() const;
+    inline void Initialize(f32 lfStart, f32 lfFinish, f32 lfLength, Curve::ECurveType leCurve)
+    {
+        mfElapsedTime = 0.0f;
+        mfLength = lfLength * 0.001f;
+        if (mfLength <= 0.0f)
+            mfLength = 0.01f;
+        mfStart = lfStart;
+        mfFinish = lfFinish;
+        meCurveTypes = leCurve;
+        mfCurrentValue = lfStart;
+        mbComplete = false;
+    }
+    inline void Reset(f32 lfValue)
+    {
+        mfElapsedTime = 0.0f;
+        mbComplete = false;
+        if (lfValue == 0.0f)
+        {
+            mfCurrentValue = mfStart;
+        }
+        else
+        {
+            mfStart = lfValue;
+            mfCurrentValue = lfValue;
+        }
+    }
+    f32  GetValueFloat() const { return mfCurrentValue; }
     s32  GetValueInt() const { return static_cast<s32>(mfCurrentValue); }
     void Update(f32 lfDeltaTime);
     void Update(f32 lfDeltaTime, f32 lfFinish)

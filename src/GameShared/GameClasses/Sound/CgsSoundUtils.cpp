@@ -119,10 +119,12 @@ static const f32 KF_LAST_ELEMENT_IN_ARRAY = 511.0f;
 // lfs 0(r11)` (0x8268975C..0x82689764, 0x826897A4..0x826897AC) -- table - (lnIndex << 2) in
 // 32-bit address arithmetic, i.e. entry -lnIndex. A NaN converts to 0x80000000 (fctiwz, and
 // x64's cvttss2si alike), whose byte offset wraps to 0: the console reads entry 0.
+static const char KAC_SOUND_UTILS_ASSERT_FILE[] =
+    "..\\..\\..\\GameShared\\GameClasses\\Sound/CgsSoundUtils.cpp";
+
 static f32 ReadSinTable(s32 lnIndex)
 {
-    const u32 luByteOffset = static_cast<u32>(lnIndex) << 2;
-    return gafArraySinTable[(0u - luByteOffset) >> 2];
+    return gafArraySinTable[-lnIndex];
 }
 
 // ARTIST @ 0x82689698 (DWARF CgsSoundUtils.cpp:159). Every caller clamps its fraction to [0, 1]
@@ -168,60 +170,24 @@ f32 Curve::GetOutput(f32 lfFraction, ECurveType leCurve)
     }
 }
 
-// InterpolateLine @ ARTIST 0x826A1E90 and its inlined Initialize/Reset accessors.
-// Lengths supplied to this utility are milliseconds in the authored controls.
-void InterpolateLine::Initialize(f32 lfStart, f32 lfFinish, f32 lfLength,
-                                 Curve::ECurveType leCurve)
-{
-    mfElapsedTime = 0.0f;
-    mfLength = lfLength * 0.001f;
-    if (mfLength <= 0.0f)
-        mfLength = 0.01f;
-    mfStart = lfStart;
-    mfFinish = lfFinish;
-    meCurveTypes = leCurve;
-    mfCurrentValue = lfStart;
-    mbComplete = false;
-}
-
-void InterpolateLine::Reset(f32 lfValue)
-{
-    mfElapsedTime = 0.0f;
-    mbComplete = false;
-    if (lfValue == 0.0f)
-    {
-        mfCurrentValue = mfStart;
-    }
-    else
-    {
-        mfStart = lfValue;
-        mfCurrentValue = lfValue;
-    }
-}
-
-f32 InterpolateLine::GetValueFloat() const
-{
-    return mfCurrentValue;
-}
-
+// InterpolateLine::Update @ ARTIST 0x826A1E90 (Initialize/Reset/GetValueFloat are inline in CgsSoundUtils.h).
 void InterpolateLine::Update(f32 lfDeltaTime)
 {
     if (mbComplete)
         return;
 
-    CGS_ASSERT(mfLength != 0.0f, "mfLength != 0.0f");
+    CGS_ASSERT_AT(mfLength != 0.0f, "mfLength != 0.0f", KAC_SOUND_UTILS_ASSERT_FILE, 525);
     mfElapsedTime += lfDeltaTime;
-    if (mfElapsedTime <= mfLength)
-    {
-        f32 lfFraction = mfElapsedTime / mfLength;
-        lfFraction = (std::max)(0.0f, (std::min)(1.0f, lfFraction));
-        mfCurrentValue = Curve::GetOutput(lfFraction, meCurveTypes) *
-                         (mfFinish - mfStart) + mfStart;
-    }
-    else
+    if (mfElapsedTime > mfLength)
     {
         mfCurrentValue = mfFinish;
         mbComplete = true;
+    }
+    else
+    {
+        const f32 lfFraction = rw::math::fpu::Clamp(mfElapsedTime / mfLength, 0.0f, 1.0f);
+        const f32 lfSpan = mfFinish - mfStart;
+        mfCurrentValue = Curve::GetOutput(lfFraction, meCurveTypes) * lfSpan + mfStart;
     }
 }
 
@@ -304,8 +270,6 @@ f32 Slope::GetValue(f32 lfInput, Curve::ECurveType leCurve) const
 static const f32 KF_STAGE_LENGTH_SCALE = 0.001f;
 // flt_82002138 -- minimum stage length floor applied when the scaled length is <= 0.
 static const f32 KF_MIN_STAGE_LENGTH   = 0.0099999998f;
-static const char KAC_SOUND_UTILS_ASSERT_FILE[] =
-    "..\\..\\..\\GameShared\\GameClasses\\Sound/CgsSoundUtils.cpp";
 #define KAC_SOUND_UTILS_H_ASSERT_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/CgsSoundUtils.h"
 
 // -------------------------------------------------------------------------------------------
@@ -403,7 +367,7 @@ void PathLine<2>::Update(f32 lfDeltaTime)
     }
 
     const s32 lnStage = mnCurrentStage;
-    CGS_ASSERT(maLength[lnStage], "maLength[mnCurrentStage]");
+    CGS_ASSERT_AT(maLength[lnStage] != 0.0f, "maLength[mnCurrentStage]", KAC_SOUND_UTILS_ASSERT_FILE, 404);
 
     mfElapsedTime += lfDeltaTime;
 
@@ -412,11 +376,7 @@ void PathLine<2>::Update(f32 lfDeltaTime)
         // Current stage finished: snap to its finish level.
         mfCurrentValue = maFinish[lnStage];
 
-        if (lnStage >= mnNumStages - 1)
-        {
-            mbComplete = true;
-        }
-        else
+        if (lnStage < mnNumStages - 1)
         {
             const s32 lnNext = lnStage + 1;
             mfElapsedTime -= maLength[lnStage];
@@ -427,6 +387,10 @@ void PathLine<2>::Update(f32 lfDeltaTime)
             {
                 maStart[lnNext] = maFinish[lnNext - 1];
             }
+        }
+        else
+        {
+            mbComplete = true;
         }
     }
     else
