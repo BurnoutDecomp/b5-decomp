@@ -115,7 +115,7 @@ namespace BrnNetwork
     // through *lpCarId. DWARF-declared return type is void.
     void PlayerParamsBase::GetFreeBurnCarID(CgsID* lpCarId)
     {
-        CGS_ASSERT(lpCarId != 0, "lpCarId");
+        CGS_ASSERT_AT(lpCarId != 0, "lpCarId", __FILE__, 358);
 
         // The stored string uses '?' where a space would otherwise sit: copy it through
         // CgsCore::StrnCpy (CgsStringUtils.h:55, ARTIST 0x82541E58).

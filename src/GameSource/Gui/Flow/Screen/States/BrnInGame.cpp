@@ -480,10 +480,8 @@ namespace BrnGui
     void InGame::HandlePerformOnlineMainMenuOption(const CgsModule::Event* lpEvent)
     {
         // DWARF locals cpp:911..913. The join options are tested one by one (ARTIST
-        // 0x824DA3AC..0x824DA3F0: 0, 1, 2, 5..10). STUCK: ARTIST builds both requests in
-        // one stack slot (0x180, frame 0x2C0); these function-scope locals get two (0x3E0).
-        GuiOverlayRequest lPrivilegeOverlayRequest;
-        GuiOverlayRequest lExitOfflineOverlayRequest;
+        // 0x824DA3AC..0x824DA3F0: 0, 1, 2, 5..10). Scoping each request to its own
+        // branch lets MSVC reuse one stack slot (0x180, frame 0x2C0).
         const EMainMenuOptions leMainMenuOption =
             reinterpret_cast<const GuiEventMainMenuOptionPayload*>(lpEvent)->meMainMenuOption;
 
@@ -502,6 +500,7 @@ namespace BrnGui
                  leMainMenuOption == E_MAIN_MENU_OPTIONS_RANKED_CREATE) &&
                 mpGuiCache->IsOfflineGameMode())
             {
+                GuiOverlayRequest lExitOfflineOverlayRequest;
                 lExitOfflineOverlayRequest.Construct("CNOnlStrtQn");
                 mpStateInterface->OutputGuiEvent(lExitOfflineOverlayRequest);
                 meSelectedOnlineMainMenuOption = leMainMenuOption;
@@ -513,6 +512,7 @@ namespace BrnGui
         }
         else
         {
+            GuiOverlayRequest lPrivilegeOverlayRequest;
             lPrivilegeOverlayRequest.Construct("CNOnlPrivErr");
             mpStateInterface->OutputGuiEvent(lPrivilegeOverlayRequest);
         }

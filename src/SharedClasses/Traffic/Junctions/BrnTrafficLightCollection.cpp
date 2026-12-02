@@ -205,9 +205,11 @@ namespace BrnTraffic
     // two separate `lwz 0x18`), so the two subscripts are written out rather than cached.
     ETrafficLightState TrafficLightCollection::GetCoronaState(u32 luCorona) const
     {
-        CGS_ASSERT(luCorona < muNumCoronas, "luCorona < muNumCoronas");
-        CGS_ASSERT(mpaCoronaTypes[luCorona] < E_TRAFFICLIGHTSTATE_COUNT,
-                   "mpaCoronaTypes[luCorona] < E_TRAFFICLIGHTSTATE_COUNT");
+        CGS_ASSERT_AT(luCorona < muNumCoronas, "luCorona < muNumCoronas",
+                      KAC_ARTIST_ASSERT_FILE, 222);
+        CGS_ASSERT_AT(mpaCoronaTypes[luCorona] < E_TRAFFICLIGHTSTATE_COUNT,
+                      "mpaCoronaTypes[luCorona] < E_TRAFFICLIGHTSTATE_COUNT",
+                      KAC_ARTIST_ASSERT_FILE, 223);
 
         return static_cast<ETrafficLightState>(mpaCoronaTypes[luCorona]);
     }

@@ -829,42 +829,37 @@ void CarSelectManager::UpdateRequestCarChangeState(GameStateModuleIO::GameAction
 
     // The wait gate: in livery-select (mbInCarModScreen) only the 0.85 floor applies; otherwise the
     // 1.5 / 0.85 two-stage gate from the X360 (KF_CARSELECT_CHANGE_CAR_TELEPORT_DELAY == 1.5).
-    if (!mbInCarModScreen)
+    if ((!mbInCarModScreen && mfStateTimer >= KF_CARSELECT_CHANGE_CAR_TELEPORT_DELAY) ||
+        (mbInCarModScreen && mfStateTimer >= KF_LIVERYSELECT_DELAY_BEFORE_CHANGE))
     {
-        if (mfStateTimer < KF_CARSELECT_CHANGE_CAR_TELEPORT_DELAY)   // < 1.5
-            return;
+        if (!mbInCarModScreen)
+            meLastSpawnLocationType = (meLastSpawnLocationType == 1) ? 2 : 1;   // X360 (==1)+1
+
+        const BrnTrigger::SpawnLocation* lpSpawnLocation = maSpawnLocations[meLastSpawnLocationType];
+        if (lpSpawnLocation == 0)
+        {
+            CgsDev::Assert::BeginAssert();
+            CgsDev::Assert::FireAssert("lpSpawnLocation", CGS_ASSERT_LOCATION(KAC_CSM_FILE, 643));
+            CgsDev::Assert::EndAssert();
+        }
+
+        // ARTIST 0x82387C44-0x82387C94: full spawn pose and flags at +0x30/+0x31.
+        {
+            GameStateModuleIO::CarSelectionChangedAction lChanged;
+            lChanged.mJunkyardId = mJunkyardId;
+            lChanged.mPosition = lpSpawnLocation->mPosition;
+            lChanged.mDirection = lpSpawnLocation->mDirection;
+            lChanged.mbIsLeft = lpSpawnLocation->GetType() == BrnTrigger::SpawnLocation::E_TYPE_CAR_SELECT_LEFT;
+            lChanged.mbPlayCraneDropAudio = true;
+            lpActionQueue->AddGameAction(lChanged);
+        }
+
+        if (!mbInCarModScreen)
+            mpGameStateModule->RequestStreamingForVehicleSelection(lpActionQueue, mDesiredCarId);
+
+        mfStateTimer = 0.0f;                  // 0.0
+        meState      = E_STATE_STARTING_CHANGING_CAR;   // 7
     }
-    if (mfStateTimer < KF_LIVERYSELECT_DELAY_BEFORE_CHANGE)          // < 0.85
-        return;
-
-    if (!mbInCarModScreen)
-        meLastSpawnLocationType = (meLastSpawnLocationType == 1) ? 2 : 1;   // X360 (==1)+1
-
-    const BrnTrigger::SpawnLocation* lpSpawnLocation = maSpawnLocations[meLastSpawnLocationType];
-    if (lpSpawnLocation == 0)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("lpSpawnLocation", CGS_ASSERT_LOCATION(KAC_CSM_FILE, 643));
-        CgsDev::Assert::EndAssert();
-    }
-
-    // ARTIST 0x82387C44-0x82387C94: full spawn pose and flags at +0x30/+0x31.
-    {
-        GameStateModuleIO::CarSelectionChangedAction lChanged;
-        lChanged.mJunkyardId = mJunkyardId;
-        lChanged.mPosition = lpSpawnLocation->mPosition;
-        lChanged.mDirection = lpSpawnLocation->mDirection;
-        lChanged.mbIsLeft = lpSpawnLocation->GetType() == BrnTrigger::SpawnLocation::E_TYPE_CAR_SELECT_LEFT;
-        lChanged.mbPlayCraneDropAudio = true;
-        lpActionQueue->AddGameAction(lChanged);
-
-    }
-
-    if (!mbInCarModScreen)
-        mpGameStateModule->RequestStreamingForVehicleSelection(lpActionQueue, mDesiredCarId);
-
-    mfStateTimer = 0.0f;                  // 0.0
-    meState      = E_STATE_STARTING_CHANGING_CAR;   // 7
 }
 
 // ============================================================================

@@ -173,7 +173,7 @@ namespace BrnReplays
         bool            mbServiced;                          // X360 +0x578 service settled flag
         volatile bool   mbWaitingToClose;                    // X360 +0x579 close requested
         volatile s32    miBlocksUsed;                        // X360 +0x57C buffered slot count
-        s32             miCurrentPriority;                   // X360 +0x580 current file priority
+        volatile s32    miCurrentPriority;                   // X360 +0x580 current file priority (DWARF volatile stream state; ARTIST 0x82659D40)
         volatile bool   mbAdjustingRange;                    // X360 +0x584 range change pending
         volatile EStreamStatus meStatus;                            // X360 +0x588 lifecycle status
         volatile s32    miPendingOperationCount;             // X360 +0x58C device ops outstanding

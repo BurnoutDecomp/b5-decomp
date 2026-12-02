@@ -535,7 +535,7 @@ void TriggerQueryManager::ClearLandmarkIndexesForGameMode(
 }
 
 // X360 0x823265E8.
-bool TriggerQueryManager::AddLandmarkIndexForGameMode(LandmarkIndex lLandmarkIndex)
+void TriggerQueryManager::AddLandmarkIndexForGameMode(LandmarkIndex lLandmarkIndex)
 {
     if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
     {
@@ -544,12 +544,11 @@ bool TriggerQueryManager::AddLandmarkIndexForGameMode(LandmarkIndex lLandmarkInd
 
     if (mLandmarkIndexArray.Contains(lLandmarkIndex))
     {
-        return true;
+        return;
     }
 
     mbTriggersUpdated = false;                  // X360: byte store 0 at this+1808
     mLandmarkIndexArray.Append(lLandmarkIndex);
-    return true;
 }
 
 // X360 0x82355D78.

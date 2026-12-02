@@ -496,9 +496,6 @@ void Splice::Update( rw::audio::core::System* apRwacSystem, f32 afVol, f32 afPit
 bool Splice::IsPlaying()
 {
     const int liCount = mpData->mucNumSampleRefs;
-    if ( liCount <= 0 )
-        return false;
-
     for ( int li = 0; li < liCount; ++li )
     {
         if ( mSampleRefs[li] && mSampleRefs[li]->IsPlaying() )

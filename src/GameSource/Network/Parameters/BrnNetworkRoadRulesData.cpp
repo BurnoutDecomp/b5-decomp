@@ -103,7 +103,7 @@ void RoadRulesDownloadData::GetRoadRulesDataForDownloadIndex(s32 liDownloadIndex
 void RoadRulesDownloadData::SetDownloadedRoadRulesData(char* lpName, s32 liScoreType, s32 liQuantisedScore)
 {
     // Room precondition.
-    CGS_ASSERT(mData.miNumScores < KI_MAX_DOWNLOAD_DATA, "mData.miNumScores < KI_MAX_DOWNLOAD_DATA");
+    CGS_ASSERT_AT(mData.miNumScores < KI_MAX_DOWNLOAD_DATA, "mData.miNumScores < KI_MAX_DOWNLOAD_DATA", __FILE__, 425);
 
     // The X360 computes the name-slot pointer (16 * miNumScores + base) BEFORE the
     // strlen/assert; the strncpy of the incoming name happens before the score stores.

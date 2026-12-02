@@ -263,10 +263,12 @@ namespace BrnStreetData
     // ------------------------------------------------------------------------
     int32_t ChallengeData::GetScore( ScoreType leScoreType ) const
     {
-        CGS_ASSERT( mValidScores.IsBitSet( static_cast<u32>( leScoreType ) ),
-                    "mValidScores.IsBitSet( leScoreType )" );
-        CGS_ASSERT( leScoreType >= 0 && leScoreType < E_SCORE_TYPE_COUNT,
-                    "leScoreType >=0 && leScoreType < E_SCORE_TYPE_COUNT" );
+        CGS_ASSERT_AT( mValidScores.IsBitSet( static_cast<u32>( leScoreType ) ),
+                       "mValidScores.IsBitSet( leScoreType )",
+                       CGS_ARTIST_BRNCHALLENGEDATA_H_FILE, 390 );
+        CGS_ASSERT_AT( leScoreType >= 0 && leScoreType < E_SCORE_TYPE_COUNT,
+                       "leScoreType >=0 && leScoreType < E_SCORE_TYPE_COUNT",
+                       CGS_ARTIST_BRNCHALLENGEDATA_H_FILE, 592 );
 
         return mScoreList.maScores[ leScoreType ];   // this + 16 + 4 * leScoreType
     }

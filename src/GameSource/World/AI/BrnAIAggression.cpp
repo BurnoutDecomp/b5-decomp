@@ -1785,8 +1785,8 @@ void BrnAI::AIAggression::UpdateAggressionStateSpurtForward()
     // Statement order and SetSpeedMatch from the PS3 body (0x9B54E8: SetSpeedMatch(5), then the
     // stb 0x44, then the stfs 0x48).
     SetSpeedMatch(ESpeedMatch_OvertakeSlowly);       // +0x58 = 5 (stw @0x82770DE4)
-    mbTargetPosValid = false;                        // +0x44 (li r10,0 @0x82770DE0; stb r10,0x44 @0x82770DF4)
     mFixedPassingSpeed = CgsCore::KF_MPH_TO_MPS * 130.0f;   // +0x48 (flt_82F31928 * flt_820C436C, stfs @0x82770E04)
+    mbTargetPosValid = false;                        // +0x44 (li r10,0 @0x82770DE0; stb r10,0x44 @0x82770DF4)
 
     if (StateHasTimedOut())
     {

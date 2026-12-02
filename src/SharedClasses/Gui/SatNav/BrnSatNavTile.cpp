@@ -67,11 +67,6 @@ namespace BrnGui
     // @0x82448068 -- true if any of this tile's world bounding boxes overlaps lRect.
     bool SatNavTile::IsWithinWorldRect(const sRect& lRect) const
     {
-        if (muTextureCount == 0)
-        {
-            return false;
-        }
-
         for (uint32_t luIndex = 0; luIndex < muTextureCount; ++luIndex)
         {
             const sRect& lBB = mBBWorld[luIndex];
@@ -90,11 +85,6 @@ namespace BrnGui
     // @0x824480E0 -- true if any of this directory item's bounding boxes overlaps lRect.
     bool SatNavTileDirectory::sTileItem::IsWithinWorldRect(const SatNavTile::sRect& lRect) const
     {
-        if (muTextureCount == 0)
-        {
-            return false;
-        }
-
         for (uint32_t luIndex = 0; luIndex < muTextureCount; ++luIndex)
         {
             const SatNavTile::sRect& lBB = mBB[luIndex];

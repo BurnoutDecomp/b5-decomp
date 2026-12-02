@@ -1466,7 +1466,8 @@ namespace BrnGui
         CGS_ASSERT_AT(lpEvent != 0, "lpEvent", CGS_ARTIST_FILE, 929);   // cpp:929
         // The second assert's baked file is BrnCarSelectMain.cpp:582 (a copy-paste in the
         // original); it tests the same pointer.
-        CGS_ASSERT(lpEvent != 0, "lpEvent");
+        CGS_ASSERT_AT(lpEvent != 0, "lpEvent",
+            "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnCarSelectMain.cpp", 582);
     }
 
     // ---- HandlePlayerInfoResponse @ 0x824C8758 -------------------------------------

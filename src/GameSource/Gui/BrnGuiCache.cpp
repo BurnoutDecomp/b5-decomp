@@ -4614,11 +4614,9 @@ namespace BrnGui
     void GuiCache::ZoomSatNavOut()
     {
         ++miSatNavZoomLevel;
-        CGS_ASSERT(miSatNavZoomLevel <= 2, "leEnumIndex <= E_SAT_NAV_ZOOM_COUNT");
-        if (miSatNavZoomLevel >= 1)
-        {
-            miSatNavZoomLevel = 1;
-        }
+        CGS_ASSERT_AT(miSatNavZoomLevel <= 2, "leEnumIndex <= E_SAT_NAV_ZOOM_COUNT",
+                      CGS_ARTIST_BRNGUICACHE_FILE, 495);
+        miSatNavZoomLevel = (miSatNavZoomLevel < 1) ? miSatNavZoomLevel : 1;
     }
 
     // GetPreEventInfo is header-inline in BrnGuiCache.h.

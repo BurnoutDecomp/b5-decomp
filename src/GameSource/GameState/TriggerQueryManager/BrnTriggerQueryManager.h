@@ -136,7 +136,7 @@ public:
         CgsModule::EventQueue<BrnWorld::TriggerEntityModuleIO::InRemoveTriggerEvent, 256>& lrRemoveTriggerQueue);
 
     // X360 0x823265E8. Arm one landmark index for the active mode if it is not already present.
-    bool AddLandmarkIndexForGameMode(LandmarkIndex lLandmarkIndex);
+    void AddLandmarkIndexForGameMode(LandmarkIndex lLandmarkIndex);
 
 
     // X360 0x82355D78. Return the trigger id of the traffic-light region the player is currently in.
