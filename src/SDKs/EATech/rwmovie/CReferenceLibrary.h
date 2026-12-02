@@ -51,9 +51,8 @@ public:
     s32 AddFrame(PictureCYUV420* lpFrame);
 
     // Removes the frame at liIndex (-1 = tail) into *lppFrame, recycling the queue node.
-    // Returns CQueue::RemoveElement's result on success; on an out-of-range request leaves
-    // *lppFrame == 0.
-    s32 RemoveFrame(PictureCYUV420** lppFrame, s32 liIndex);
+    // On an out-of-range request leaves *lppFrame == 0.
+    void RemoveFrame(PictureCYUV420** lppFrame, s32 liIndex);
 
 private:
     s32     miCurrentIndex;   // +0x00

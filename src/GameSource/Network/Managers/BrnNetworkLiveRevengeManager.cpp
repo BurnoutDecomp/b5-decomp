@@ -874,7 +874,7 @@ namespace BrnNetwork
             CGS_ARTIST_FILE, 820 /* ARTIST 0x8255FD34 */);
 
         const bool lbLocalPlayerWasPaybackVictim =
-            mpNetworkModule->GetActiveRaceCarIndex(lLocalPlayerNetworkID) == leVictimActiveRaceCarIndex;
+            leVictimActiveRaceCarIndex == mpNetworkModule->GetActiveRaceCarIndex(lLocalPlayerNetworkID);
         const NetworkPlayerID lRivalPlayerID = lbLocalPlayerWasPaybackVictim
             ? mpNetworkModule->GetNetworkPlayerID(leAggressorActiveRaceCarIndex)
             : mpNetworkModule->GetNetworkPlayerID(leVictimActiveRaceCarIndex);

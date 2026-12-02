@@ -542,7 +542,7 @@ namespace BrnGameState
         s32 liChainBonus = 0;
         s32 liBaseValue  = 0;
         s32 liMultiplier = 0;
-        BrnTraffic::VehicleScoreCategory leCategory = BrnTraffic::E_VEHICLESCORE_CAR;
+        BrnTraffic::VehicleScoreCategory leCategory;
         GetVehicleScoreData(leVehicleClass, lVehicleTypeID, &liBaseValue, &liMultiplier, &leCategory);
 
         const RecentCrash* lpRecentCrash = GetRecentCrash(luTrafficEntityIndex);
@@ -555,7 +555,7 @@ namespace BrnGameState
             }
         }
 
-        miBaseScore       += liChainBonus + liBaseValue;
+        miBaseScore       += liBaseValue + liChainBonus;
         miScoreMultiplier += liMultiplier;
         const s32 liCrashedOfClass = maiNumCarsCrashed[leVehicleClass] + 1;
         maiNumCarsCrashed[leVehicleClass] = liCrashedOfClass;

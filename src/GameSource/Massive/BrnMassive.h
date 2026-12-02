@@ -59,7 +59,7 @@ namespace BrnMassive
 
         u32  muCrexID;                  // +0x78 delivered creative id
         s32  miInvElementID;            // +0x7C delivered inventory-element id
-        s32  miIE;                      // +0x80 impression-event index (GetSubscriberWithIE key)
+        u32  miIE;                      // +0x80 impression-event index (GetSubscriberWithIE key)
         u32  muExpectedSize;            // +0x84 replacement texture pixel-data size
         u32  muIdleFrames;              // +0x88 frames since the last download activity
         void* mpTextureData;            // +0x8C replacement texture pixel data

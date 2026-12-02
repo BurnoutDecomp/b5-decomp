@@ -419,7 +419,7 @@ public:
         {
             return 0;
         }
-        return mpProgressionData.operator->();
+        return mpProgressionData.GetMemoryResource();
     }
 
     // X360 0x8237C0D8. Read car lCarId's current colour + palette indices into the two out-params.

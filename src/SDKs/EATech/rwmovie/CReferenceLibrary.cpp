@@ -53,11 +53,9 @@ s32 CReferenceLibrary::AddFrame(PictureCYUV420* lpFrame)
 //
 // Removes the frame at liIndex (-1 = tail) via CQueue::RemoveElement, adjusting the cursor. The
 // out-of-range guard (count != 0 && liIndex <= count-1) is stricter than RemoveElement's own so
-// that a -1 (tail) request on an empty queue is rejected here. On that rejection the X360 leaves
-// the (unused) queue pointer in the return register; the load-bearing result is the nulled
-// out-param, so this path returns 0.
+// that a -1 (tail) request on an empty queue is rejected here, nulling *lppFrame and returning.
 // ---------------------------------------------------------------------------
-s32 CReferenceLibrary::RemoveFrame(PictureCYUV420** lppFrame, s32 liIndex)
+void CReferenceLibrary::RemoveFrame(PictureCYUV420** lppFrame, s32 liIndex)
 {
     const s32 liCount = mpQueue->GetCount();
     if (liCount != 0 && liIndex <= liCount - 1)
@@ -67,11 +65,11 @@ s32 CReferenceLibrary::RemoveFrame(PictureCYUV420** lppFrame, s32 liIndex)
 
         // The X360 tail-calls RemoveElement with the caller's out pointer directly; the queue
         // stores elements as void*, so the frame-pointer slot is passed through untouched.
-        return mpQueue->RemoveElement(reinterpret_cast<void**>(lppFrame), liIndex);
+        mpQueue->RemoveElement(reinterpret_cast<void**>(lppFrame), liIndex);
+        return;
     }
 
     *lppFrame = 0;
-    return 0;
 }
 
 // ---------------------------------------------------------------------------

@@ -98,16 +98,17 @@ int CDecoder::Initialize(u32 uDimensions, s32 iFramerate, s32 iBitrate,
     miBitrate    = iBitrate;
     mpDataSource = pDataSource;
 
-    const int iResult = mDecoderOutput.Initialize(pDevice,
+    const u32 uResult = static_cast<u32>(mDecoderOutput.Initialize(pDevice,
                                                   static_cast<s32>(uDimensions >> 16),
-                                                  static_cast<s32>(uDimensions & 0xFFFF));
-    if (iResult != 0)
-        return iResult;
-
-    mDataCallback.mpContext   = pDataSource;
-    muDecodeCount             = 0;
-    mDataCallback.mpfnGetData = &WMVDecCBGetData_HANDLER;
-    return InitializeCodec();
+                                                  static_cast<s32>(uDimensions & 0xFFFF)));
+    if (uResult == 0)
+    {
+        mDataCallback.mpContext   = pDataSource;
+        muDecodeCount             = 0;
+        mDataCallback.mpfnGetData = &WMVDecCBGetData_HANDLER;
+        return InitializeCodec();
+    }
+    return static_cast<int>(uResult);
 }
 
 // @ 0x82988038

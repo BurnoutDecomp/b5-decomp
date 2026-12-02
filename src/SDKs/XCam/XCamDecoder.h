@@ -55,9 +55,6 @@
 #include "SDKs/XCam/XCamConfig.h"          // WMVDecCBGetData_HANDLER
 #include "SDKs/XCam/XCamDecoderOutput.h"   // CDecoderOutput (+ D3DDevice, SVideoBuffer)
 
-namespace XCAM
-{
-
 // --- Windows Media Video decoder SDK (platform boundary) -------------------
 // Opaque decoder-session handle and the WMVideoDec* entry points the decoder
 // drives. The exact WMV SDK prototypes are not available; each is declared to
@@ -84,6 +81,9 @@ int WMVideoDecSetErrorRecoveryFrameType(WMVDEC* pDecoder, int iFrameType);
 int WMVideoDecPlanarYUVGetOutput(WMVDEC* pDecoder, int iFlags,
                                  void* pYData, void* pUData, void* pVData,
                                  u32 uYPitch, u32 uUPitch, u32 uVPitch);
+
+namespace XCAM
+{
 
 // The codec FourCC handed to WMVideoDecInit (`lis 0x574D ; ori 0x5652`): 'WMVR'.
 static const u32 KU_XCAM_DEC_CODEC_WMVR = 0x574D5652u;

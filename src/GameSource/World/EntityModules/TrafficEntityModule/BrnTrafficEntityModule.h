@@ -772,8 +772,7 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
             }
             else
             {
-                *lpfTimer = *lpfTimer - mfSimTimeStep;   // 0x82707FA8 fsubs
-                *lpfTimer = rw::math::fpu::Max(*lpfTimer, 0.0f);   // 0x82707FB4 fsel f0, f0, f0, 0.0f
+                *lpfTimer = rw::math::fpu::Max(*lpfTimer - mfSimTimeStep, 0.0f);   // 0x82707FB4 fsel f0, f0, f0, 0.0f
             }
         }
         void  UpdateVehicleStuckTimers(void* lpPhysicsInfo, f32 lfReset, f32 lfThreshold); // @ 0x82708D48 (FLAG)

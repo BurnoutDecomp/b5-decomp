@@ -357,7 +357,7 @@ void RaceCar::SetInCurrentGameMode(bool lbInGameMode, bool lbCarSelectAllowed)
 {
     if (lbInGameMode)
     {
-        CGS_ASSERT(IsInWorld(), "!(lbIsInGameMode && !IsInWorld())");
+        CGS_ASSERT_AT(IsInWorld(), "!(lbIsInGameMode && !IsInWorld())", BRN_RACECAR_H_ASSERT_FILE, 713);
     }
 
     mbIsInGameMode               = lbInGameMode;

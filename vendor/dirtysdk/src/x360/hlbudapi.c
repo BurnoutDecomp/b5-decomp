@@ -560,12 +560,12 @@ s32 HLBListGetBuddyCount(HLBApiRefT* pApi)
 
 HLBBudT* HLBListGetBuddyByIndex(HLBApiRefT* pApi, s32 iIndex)
 {
-    if (pApi != 0)
+    if (pApi == 0)
     {
-        XnFriendsGetFriend(pApi->pXnFriends, iIndex);
-        return (HLBBudT*)(DispListIndex(pApi->pDispList, iIndex));
+        return 0;
     }
-    return 0;
+    XnFriendsGetFriend(pApi->pXnFriends, iIndex);
+    return (HLBBudT*)(DispListIndex(pApi->pDispList, iIndex));
 }
 
 HLBBudT* HLBListGetBuddyByName(HLBApiRefT* pApi, const char* pName)

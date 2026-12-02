@@ -1,8 +1,11 @@
 #include "GameSource/World/EntityModules/RaceCarEntityModule/NearMisses/BrnNearMissManager.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT (the not-already-contained tripwire)
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT_AT
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"  // gpDebugPrint (the BRN_TRAFFIC_DIAG witness)
 #include "GameSource/World/EntityModules/RaceCarEntityModule/Boost/BrnBoostManager.h" // BoostManager::OnNearMiss
 #include <cstdlib>                                   // getenv (BRN_TRAFFIC_DIAG)
+
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/RaceCarEntityModule/NearMisses/BrnNearMissManager.cpp"
 
 // -----------------------------------------------------------------------------------------------
 // Chain-event payloads pushed onto the GameStateModuleIO game-event queue (mirrors the sibling
@@ -86,8 +89,8 @@ bool BrnWorld::NearMissManager::HasThereBeenARecentNearMiss() const
 // append to NearMissData<4,7>::AddNear (which the compiler inlines here).
 void BrnWorld::NearMissManager::AddNearRaceCar(u32 luRaceCarId)
 {
-    CGS_ASSERT(!mRaceCarNearMissData.IsContainedInNearArray(luRaceCarId),
-               "!mRaceCarNearMissData.IsContainedInNearArray( luRaceCarId )");
+    CGS_ASSERT_AT(!mRaceCarNearMissData.IsContainedInNearArray(luRaceCarId),
+               "!mRaceCarNearMissData.IsContainedInNearArray( luRaceCarId )", CGS_ARTIST_FILE, 100);
     mRaceCarNearMissData.AddNear(luRaceCarId);
 }
 
@@ -95,8 +98,8 @@ void BrnWorld::NearMissManager::AddNearRaceCar(u32 luRaceCarId)
 // traffic-vehicle near list (NearMissData<4,8> @ +0x0C); the AddNear body is likewise inlined.
 void BrnWorld::NearMissManager::AddNearTraffic(u32 luEntityId)
 {
-    CGS_ASSERT(!mTrafficNearMissData.IsContainedInNearArray(luEntityId),
-               "!mTrafficNearMissData.IsContainedInNearArray( luEntityId )");
+    CGS_ASSERT_AT(!mTrafficNearMissData.IsContainedInNearArray(luEntityId),
+               "!mTrafficNearMissData.IsContainedInNearArray( luEntityId )", CGS_ARTIST_FILE, 149);
     mTrafficNearMissData.AddNear(luEntityId);
 }
 
@@ -160,7 +163,7 @@ void BrnWorld::NearMissManager::Update(f32 lfTimeStep, GameEventQueue* lpEventQu
             NearMissChainCompleteEvent loEvent;
             loEvent.miCount          = miNearMissCount;
             loEvent.mbChainSucceeded = !mbFailedNearMissChain;
-            CGS_ASSERT(lpEventQueue != 0, "lpEventQueue");
+            CGS_ASSERT_AT(lpEventQueue != 0, "lpEventQueue", CGS_ARTIST_FILE, 304);
             lpEventQueue->AddEvent(&loEvent, 66, 8);
 
             // [T9-nm] DIAG. NOT IN THE ORIGINAL BINARY. DELETE-WHEN-STABLE. One-shot: the first

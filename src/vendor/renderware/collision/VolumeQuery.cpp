@@ -381,8 +381,8 @@ namespace
 ResourceDescriptor VolumeLineQuery::GetResourceDescriptor(u32 luVolumes, u32 luResults)
 {
     const u32 luResultSize = sizeof(VolRef) + sizeof(Volume) + sizeof(VolumeLineSegIntersectResult);
-    const u32 luSize = luResultSize * luResults + sizeof(VolRef) * luVolumes + sizeof(VolumeLineQuery) + 0x2880;
-    return ResourceDescriptor(luSize, __alignof(VolumeLineQuery));
+    const u32 luSize = luResultSize * luResults + sizeof(VolRef) * luVolumes + sizeof(VolumeLineQuery);
+    return ResourceDescriptor(luSize + 0x2880, __alignof(VolumeLineQuery));
 }
 
 inline VolumeLineQuery::VolumeLineQuery(u32 luStackMax, u32 luResults, u32 luInstVolMax)

@@ -130,7 +130,7 @@ public:
 
     // @ 0x829877B0 -- release every retained packet and zero the frame table,
     // header nodes and recovery packets, leaving the stream idle.
-    int Reset();
+    void Reset();
 
     // @ 0x82987C30 -- accept one wire packet: advance the reorder list, drop it
     // if it is older than the current window or a duplicate, else route it to the

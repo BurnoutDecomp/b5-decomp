@@ -111,8 +111,8 @@ void CVideoOutputBase::UpdateVertexBuffer()
 {
     // Snapshot and detach the current stream 0 source so the quad's buffer can
     // be locked, then restore it afterwards.
-    u32 uOffsetInBytes = 0;
-    u32 uStride        = 0;
+    u32 uOffsetInBytes;
+    u32 uStride;
     D3DVertexBuffer* pPrevStream = D3DDevice_GetStreamSource(mpDevice, 0, &uOffsetInBytes, &uStride);
     D3DDevice_SetStreamSource(mpDevice, 0, 0, 0, 0, 1);
 

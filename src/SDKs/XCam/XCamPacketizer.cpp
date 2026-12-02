@@ -131,12 +131,12 @@ void CPacketizer::Shutdown()
 u8* CPacketizer::GetBufferForWriting()
 {
     const int iIndex = miWriteBuffer;
-    int iNext = iIndex + 1;
-    if (iNext >= 3)
-        iNext = 0;
+    u32 uNext = static_cast<u32>(iIndex + 1);
+    if (uNext >= 3u)
+        uNext = 0;
 
     // Latch the sequence base of the buffer about to be recycled.
-    miSeqBase = static_cast<int>(reinterpret_cast<u32*>(mpBuffers[iNext])[0]);
+    miSeqBase = static_cast<int>(reinterpret_cast<u32*>(mpBuffers[uNext])[0]);
     return mpBuffers[iIndex] + 0x11;
 }
 

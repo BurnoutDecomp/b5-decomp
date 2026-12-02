@@ -133,7 +133,7 @@ int CDepacketizer::Initialize(int iReserved, int iPayloadSize)
 }
 
 // @ 0x829877B0
-int CDepacketizer::Reset()
+void CDepacketizer::Reset()
 {
     ReleasePacketsFromPacketBuffer(0, 299);
     mpCurrentHeader = 0;
@@ -144,7 +144,6 @@ int CDepacketizer::Reset()
     std::memset(mpFrameSlots, 0, 6000);
     std::memset(mpRecoveryTable[0], 0,
                 static_cast<size_t>((miPayloadSize + 8) * static_cast<int>(muRecoveryCount)));
-    return 0;
 }
 
 // @ 0x82987F18
