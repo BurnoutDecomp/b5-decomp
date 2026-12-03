@@ -73,7 +73,47 @@ namespace Gen
         // ONLY sound way to reach that slot on x64: it is Instance +0x04 on console and +0x08
         // here, so any modelled head over it is an offset poke.
         using Instance::GetLayoutPointer;
+
+        // The serialised 0x38-byte layout (the ctors' DefaultDataArea size). Member names and
+        // types are DWARF's (cameradefaults.h:73-132: RefSpec CarUnlock, the four ImpactShake*
+        // and four SpeedShake* attributes, the two *Type ones Int32, the rest Float); the order
+        // is the generated layout's reverse-alphabetical rule after the RefSpec (boostparamsasset.h
+        // carries the rule's evidence), and every slot is pinned by an ARTIST reader:
+        // BoostShakeController::Update reads +0x18 (lwz, the shake type) / +0x1C / +0x20 / +0x24,
+        // CameraFinaliser::Update 0x82250440 reads +0x28 (lwz, the shake type) / +0x2C (the
+        // scale, 0x822504EC) / +0x34 (the decay, 0x82250524). +0x30 is the one attribute left.
+        struct _LayoutStruct
+        {
+            RefSpec CarUnlock;                    // +0x00
+            s32     SpeedShakeType;               // +0x18
+            f32     SpeedShakeThreshold;          // +0x1C
+            f32     SpeedShakeScale;              // +0x20
+            f32     SpeedShakeMaximumSpeed;       // +0x24
+            s32     ImpactShakeType;              // +0x28
+            f32     ImpactShakeScale;             // +0x2C
+            f32     ImpactShakeMinimumImpulse;    // +0x30
+            f32     ImpactShakeDecayRate;         // +0x34
+        };
+
+        // DWARF cameradefaults.h:82..131: `const _LayoutStruct::Float& <Name>() const`.
+        const f32& ImpactShakeDecayRate() const      { return Layout().ImpactShakeDecayRate; }
+        const f32& ImpactShakeMinimumImpulse() const { return Layout().ImpactShakeMinimumImpulse; }
+        const f32& ImpactShakeScale() const          { return Layout().ImpactShakeScale; }
+        const s32& ImpactShakeType() const           { return Layout().ImpactShakeType; }
+        const f32& SpeedShakeMaximumSpeed() const    { return Layout().SpeedShakeMaximumSpeed; }
+        const f32& SpeedShakeScale() const           { return Layout().SpeedShakeScale; }
+        const f32& SpeedShakeThreshold() const       { return Layout().SpeedShakeThreshold; }
+        const s32& SpeedShakeType() const            { return Layout().SpeedShakeType; }
+
+    private:
+        const _LayoutStruct& Layout() const
+        {
+            return *static_cast<const _LayoutStruct*>(GetLayoutPointer());
+        }
     };
+
+    CGS_STATIC_ASSERT((sizeof(cameradefaults::_LayoutStruct) == 0x38),
+                      "cameradefaults serialised layout must remain 0x38 bytes");
 
     // X360 ctor @0x82208770: Collection = FindCollection(0x095B375E_5F206F31, r4); chain
     // the Instance ctor over it; then give the instance a default data area (0x38 bytes)

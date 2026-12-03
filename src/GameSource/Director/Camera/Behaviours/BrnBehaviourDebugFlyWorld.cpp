@@ -28,19 +28,6 @@
 #include "rw/math/vpu/matrix44affine_operation.h"           // rw::math::vpu::TransformVector
 #include "rw/math/vpu/vector3_operation.h"                  // Vector3 operator+ / MultAdd / Lerp
 
-namespace
-{
-    Vector3 MakeVector3WithLanes(f32 lfX, f32 lfY, f32 lfZ, f32 lfW)
-    {
-        rw::math::vpu::VectorIntrinsic lvValue;
-        lvValue.x = lfX;
-        lvValue.y = lfY;
-        lvValue.z = lfZ;
-        lvValue.w = lfW;
-        return Vector3(lvValue);
-    }
-}
-
 namespace BrnDirector
 {
 namespace Camera
@@ -307,9 +294,9 @@ bool BehaviourDebugFlyWorld::Update(Camera& lrCamera, const BehaviourSharedInfo&
     {
         mbWarpToCar = false;
         const Vector3 lCarPosition = lrInfo.mPlayerInfo.mRaceCarState.mTransform.Pos();
-        mPosition = rw::math::vpu::MultAdd(lOrientation.At(),
-                                           MakeVector3WithLanes(-4.0f, -4.0f, -4.0f, -4.0f),
-                                           lCarPosition);
+        // ARTIST 0x8222C928..0x8222C948: the -4.0 stored as a `const float&` operand ({f,0,0,0},
+        // vspltw 0) and fused into the car position: rwmath's Vector3 * float, then +.
+        mPosition = lOrientation.At() * -4.0f + lCarPosition;
     }
 
     // (6) Attach-to-car request: add the tracked car's implicit velocity, scaled by this frame's
@@ -322,13 +309,11 @@ bool BehaviourDebugFlyWorld::Update(Camera& lrCamera, const BehaviourSharedInfo&
 
         const f32 lfScaleA = lrInfo.mTimestep.Get(BrnDirector::Timestep::E_WORLD);
         const Vector3 lVelocityA = lpTracker->GetImplicitVelocity();
-        mPosition = rw::math::vpu::MultAdd(lVelocityA, mPosition,
-                                           MakeVector3WithLanes(lfScaleA, lfScaleA, lfScaleA, lfScaleA));
+        mPosition = lVelocityA * lfScaleA + mPosition;   // ARTIST 0x8222C970..0x8222C99C, the same form
 
         const f32 lfScaleB = lrInfo.mTimestep.Get(BrnDirector::Timestep::E_WORLD);   // re-read
         const Vector3 lVelocityB = lpTracker->GetImplicitVelocity();     // re-read
-        mCurrentPosition = rw::math::vpu::MultAdd(lVelocityB, mCurrentPosition,
-                                                  MakeVector3WithLanes(lfScaleB, lfScaleB, lfScaleB, lfScaleB));
+        mCurrentPosition = lVelocityB * lfScaleB + mCurrentPosition;
     }
 
     // (7) Look-at-car request: re-derive the rig yaw/pitch/roll from a look-at frame that points

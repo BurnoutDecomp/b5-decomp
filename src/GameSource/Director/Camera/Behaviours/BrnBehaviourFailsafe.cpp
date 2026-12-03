@@ -30,100 +30,8 @@
 #include "SDKs/Packages/ICE/ICECameraSpaceHandler.hpp"             // ICE::CameraSpaceHandler
 #include "SDKs/XboxMath/XMVectorSinCos.h"                          // XboxMath::XMVectorSinCos
 #include "SDKs/XboxMath/XMVectorACos.h"                            // XboxMath::XMVectorACos
+#include "rw/math/vpu/matrix44affine_operation.h"                   // rw::math::vpu::MakeRotationY / MakeRotationZ
 #include <cmath>
-namespace
-{
-    using rw::math::vpu::Vector3;
-
-    bool HasNegativeSign(f32 lfValue)
-    {
-        union FloatBitPattern
-        {
-            f32 mfValue;
-            u32 muBits;
-        } lBits;
-        lBits.mfValue = lfValue;
-        return (lBits.muBits & 0x80000000u) != 0;
-    }
-
-    // Degrees to radians (0x3C8EFA35), the spin's conversion.
-    // KF_DEGS_TO_RADS: rwmath's DEGREES_TO_RADIANS (fpu/constants.h:56; the unity's copy 0x82001744)
-
-    // vmaxfp / vminfp on one broadcast lane: a NaN operand gives a NaN (the first operand's when
-    // both are), and -0 orders below +0. Not the fsel rw::math::fpu forms.
-    f32 VecFloatMax(f32 lfA, f32 lfB)
-    {
-        if (lfA != lfA) return lfA;
-        if (lfB != lfB) return lfB;
-        if (lfA == lfB) return HasNegativeSign(lfA) ? lfB : lfA;
-        return (lfA > lfB) ? lfA : lfB;
-    }
-
-    f32 VecFloatMin(f32 lfA, f32 lfB)
-    {
-        if (lfA != lfA) return lfA;
-        if (lfB != lfB) return lfB;
-        if (lfA == lfB) return HasNegativeSign(lfA) ? lfA : lfB;
-        return (lfA < lfB) ? lfA : lfB;
-    }
-
-    // rw::math::vpu::Matrix44AffineFromYRotationAngle with the XDK sine and cosine: rows
-    // (c,0,-s) / (0,1,0) / (s,0,c) / 0, packed with vperm / vrlimi128 (no arithmetic). The
-    // console's w lanes carry copies; the transforms that read this matrix use x, y and z only.
-    rw::math::vpu::Matrix44Affine RotationY(f32 lfAngleRads)
-    {
-        f32 lfSin;
-        f32 lfCos;
-        XboxMath::XMVectorSinCos(&lfSin, &lfCos, lfAngleRads);
-        rw::math::vpu::Matrix44Affine lResult;
-        {
-            const Vector3 lAggregateValue(lfCos, 0.0f, -lfSin);
-            lResult.xAxis = lAggregateValue;
-        }
-        {
-            const Vector3 lAggregateValue(0.0f, 1.0f, 0.0f);
-            lResult.yAxis = lAggregateValue;
-        }
-        {
-            const Vector3 lAggregateValue(lfSin, 0.0f, lfCos);
-            lResult.zAxis = lAggregateValue;
-        }
-        {
-            const Vector3 lAggregateValue(0.0f, 0.0f, 0.0f);
-            lResult.wAxis = lAggregateValue;
-        }
-        return lResult;
-    }
-
-    // rw::math::vpu::Matrix44AffineFromZRotationAngle, the same way: rows (c,s,0) / (-s,c,0) /
-    // (0,0,1) / 0.
-    rw::math::vpu::Matrix44Affine RotationZ(f32 lfAngleRads)
-    {
-        f32 lfSin;
-        f32 lfCos;
-        XboxMath::XMVectorSinCos(&lfSin, &lfCos, lfAngleRads);
-        rw::math::vpu::Matrix44Affine lResult;
-        {
-            const Vector3 lAggregateValue(lfCos, lfSin, 0.0f);
-            lResult.xAxis = lAggregateValue;
-        }
-        {
-            const Vector3 lAggregateValue(-lfSin, lfCos, 0.0f);
-            lResult.yAxis = lAggregateValue;
-        }
-        {
-            const Vector3 lAggregateValue(0.0f, 0.0f, 1.0f);
-            lResult.zAxis = lAggregateValue;
-        }
-        {
-            const Vector3 lAggregateValue(0.0f, 0.0f, 0.0f);
-            lResult.wAxis = lAggregateValue;
-        }
-        return lResult;
-    }
-
-}
-
 namespace BrnDirector
 {
 namespace Camera
@@ -221,7 +129,10 @@ bool BehaviourFailsafe::Update(Camera& lrCamera, const BehaviourSharedInfo& lrSh
     // The take's dutch.
     const rw::math::vpu::Matrix44Affine lUprightCamera = Utils::CreateLookAt(lTransform.wAxis, lTransform.wAxis + lTransform.zAxis);
     const f32 lfUpDot = Utils::ConsoleVpu::Dot3(lUprightCamera.yAxis, lTransform.yAxis);
-    f32 lfDutch = XboxMath::XMVectorACos(VecFloatMin(1.0f, VecFloatMax(0.0f, lfUpDot)));
+    // ARTIST 0x822297E0/0x822297E4: vmaxfp(zero, dot) then vminfp(one, ..), rwmath's VecFloat Max / Min.
+    f32 lfDutch = XboxMath::XMVectorACos(
+        rw::math::vpu::Min(rw::math::vpu::VecFloat(1.0f),
+                           rw::math::vpu::Max(rw::math::vpu::VecFloat(0.0f), rw::math::vpu::VecFloat(lfUpDot))).GetFloat());
     if (0.0f > lfUpDot)
     {
         lfDutch = -lfDutch;
@@ -239,7 +150,7 @@ bool BehaviourFailsafe::Update(Camera& lrCamera, const BehaviourSharedInfo& lrSh
 
     // The spin.
     mfRotationOffset = Utils::ConsoleVpu::MultiplyAdd(lfTimestep, sfRotationRate, mfRotationOffset);
-    const rw::math::vpu::Matrix44Affine lSpin = RotationY(mfRotationOffset * rw::math::fpu::DEGREES_TO_RADIANS);
+    const rw::math::vpu::Matrix44Affine lSpin = rw::math::vpu::MakeRotationY(mfRotationOffset * rw::math::fpu::DEGREES_TO_RADIANS);
 
     const ::Vector3 lEye = Utils::ConsoleVpu::TransformPoint(
         lLaggedCarToWorld, Utils::ConsoleVpu::TransformPoint(lSpin, lLocalEye));
@@ -247,7 +158,7 @@ bool BehaviourFailsafe::Update(Camera& lrCamera, const BehaviourSharedInfo& lrSh
         lLaggedCarToWorld, Utils::ConsoleVpu::TransformVector(lSpin, lLocalDirection));
     const rw::math::vpu::Matrix44Affine lUprightTransform = Utils::CreateLookAt(lEye, lEye + lDirection);
 
-    lrCamera.SetTransform(Utils::ConsoleVpu::Mult(RotationZ(lfDutch), lUprightTransform));
+    lrCamera.SetTransform(Utils::ConsoleVpu::Mult(rw::math::vpu::MakeRotationZ(lfDutch), lUprightTransform));
     lrCamera.ValidateTransformWithDebugInfo();
 
     return true;

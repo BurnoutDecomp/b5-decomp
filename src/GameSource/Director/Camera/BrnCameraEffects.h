@@ -209,6 +209,10 @@ struct CameraEffects
     // by the PerlinShakeController::Update hint; GetShakeFrequency by symmetry).
     f32 GetShakeAmplitude() const { return mfShakeAmplitude; }
     f32 GetShakeFrequency() const { return mfShakeFrequency; }
+    // DWARF BrnCameraEffects.h:313 / :322 / :325 (CameraFinaliser::Update's inlined callees).
+    void    SetShakeAmplitude(f32 lfAmplitude) { mfShakeAmplitude = lfAmplitude; }
+    u8      GetShakeType() const               { return mu8ShakeType; }
+    void    SetShakeType(u8 lu8ShakeType)      { mu8ShakeType = lu8ShakeType; }
 
     // ---- the time-of-day REQUEST read pair (DWARF BrnCameraEffects.h:148 / :151) --------
     // The DWARF declares four members for this request: SetTimeOfDay(float32_t) (:142),

@@ -28,6 +28,7 @@
 #include "../Director/Arbitrator/States/BrnArbStateOnlineCarSelect.cpp"
 #include "../Director/BrnMainDirector.cpp"  // X360-only member: ARTIST places MainDirector between ArbStateOnlineCarSelect and DirectorModule in every pass (0x82236EB0.., 0x8224FB38..)
 #include "../Director/DirectorModule/BrnDirectorModule.cpp"
+#include "../Director/Camera/BrnCameraFinaliser.cpp"  // holds functions of BrnDirectorModule.cpp (PS3 DWARF home, cpp:2604; x360 tree split)
 #include "../Director/DirectorModule/BrnDirectorModuleIO.cpp"
 #include "../Director/DirectorModule/BrnDirectorModuleIOSceneQuery.cpp"  // holds functions of BrnDirectorModuleIO.cpp (x360 tree split)
 #include "../Director/DirectorModule/BrnDirectorModuleIOInputBuffer.cpp"  // holds functions of BrnDirectorModuleIO.cpp (x360 tree split)
@@ -109,6 +110,7 @@
 #include "../Director/Camera/Behaviours/BrnBehaviourGyroCam.cpp"
 #include "../Director/Camera/Behaviours/BrnBehaviourAftertouchCam.cpp"
 #include "../Director/Camera/Behaviours/BrnBehaviourLooseAttachment.cpp"
+#include "../Director/Camera/Behaviours/BrnBehaviourFailsafe.cpp"
 #include "../Director/Camera/Behaviours/BrnBehaviourIceAnim.cpp"
 #include "../Director/Camera/Behaviours/BrnBehaviourFixedCam.cpp"
 #include "../Director/Camera/Behaviours/BrnBehaviourRoadRunner.cpp"
@@ -117,13 +119,9 @@
 #include "../Director/Camera/Behaviours/BehaviourSpirallingDeathcam.cpp"  // holds functions of brnbehaviourspirallingdeathcam.cpp (x360 tree split)
 #include "../Director/Camera/Behaviours/BrnBehaviourDebugOrbitPlayer.cpp"
 #include "../Director/Shots/ShotControllers/BrnPerlinShakeController.cpp"
-// Left out until their duplicates are resolved: Camera/Behaviours/BrnBehaviourAftertouchCrash.cpp (member 84)
-// and BrnBehaviourFailsafe.cpp (86) repeat the TU-local helpers BrnBehaviourAftertouchCam.cpp defines
-// (MakeVector3WithLanes, HasNegativeSign, IsZeroVmx, VecFloatMax/Min/Clamp, RotationX/Z, RefinedReciprocalSqrt,
-// GuardedRoot) instead of the rwmath vpu calls ARTIST makes, and Failsafe's file-scope anonymous
-// `using rw::math::vpu::Vector3` clashes with BrnCommonTypes.h's global Vector3 in later members.
-// Also left out: Camera/Behaviours/BrnBehaviourDebugFlyWorld.cpp (95) repeats BrnBehaviourGameplayExternal.cpp's
-// TU-local MakeVector3WithLanes lane builder (an imitation of the rwmath splats ARTIST uses).
-// Also left out: Camera/BrnCameraFinaliser.cpp (functions of BrnDirectorModule.cpp, PS3 home; ARTIST's
-// CameraFinaliser::Update 0x82250440 leads that member) repeats BrnKeyAnimShakeController.cpp's TU-local
-// ReadFloat/ReadInt attribute-offset readers (raw-offset stand-ins for the attribute layout).
+#include "../Director/Camera/Behaviours/BrnBehaviourDebugFlyWorld.cpp"
+// Left out until its duplicates are resolved: Camera/Behaviours/BrnBehaviourAftertouchCrash.cpp (member 84)
+// repeats the TU-local helpers BrnBehaviourAftertouchCam.cpp defines (IsZeroVmx, RefinedReciprocalSqrt, GuardedRoot,
+// VecFloatMax/Min/Clamp, RotationX/Z, MakeVector3WithLanes) instead of the rwmath calls ARTIST makes: the vector
+// IsZero (ARTIST 0x822284E8..0x82228518: vandc sign mask, x copied into w, one vcmpgtfp. against the splatted
+// tolerance) is declared but has no Xenon body in rw/math/vpu/detail/vector3_operation_inline.h yet.
