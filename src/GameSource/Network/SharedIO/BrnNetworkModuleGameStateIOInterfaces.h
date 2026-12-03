@@ -147,9 +147,18 @@ namespace BrnNetwork
                                                                   CompletedFburnChallengesQueue;
             typedef GameStateToNetworkInterface::DirtyTrickQueue DirtyTrickQueue;
 
-            // The console inlines it into OutputBuffer::Construct as the five queue Constructs
-            // plus a zero store to miNetworkFrameSinceStart. Body in this TU's .cpp.
-            void Construct();
+            // DWARF h:182, header inline: ARTIST has no out-of-line body; every caller (OutputBuffer::Construct,
+            // BrnNetworkModule::ProcessAfterSimulation 0x8259A8A8) shows the five queue Constructs (in this
+            // order, not member order) and a zero store to miNetworkFrameSinceStart.
+            void Construct()
+            {
+                mDirtyTrickEventQueue.Construct();
+                mRoadRulesDownloadedQueue.Construct();
+                mLocalRoadRulesDownloadedQueue.Construct();
+                mRoadRulesReceivedQueue.Construct();
+                mCompletedChallengesQueue.Construct();
+                miNetworkFrameSinceStart = 0;
+            }
 
             // Out-of-line on the console. Asserts lpCopyFrom, Appends each of the other interface's five
             // queues onto this one's (dirty-trick queue first), then copies the frame counter.

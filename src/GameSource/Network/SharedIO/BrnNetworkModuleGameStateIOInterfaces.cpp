@@ -71,18 +71,6 @@ namespace BrnNetwork
             Clear();
         }
 
-        // No out-of-line console body: OutputBuffer::Construct inlines it as the five queue
-        // Constructs (in this order, not member order) and a zero frame counter.
-        void NetworkToGameStateInterface::Construct()
-        {
-            mDirtyTrickEventQueue.Construct();
-            mRoadRulesDownloadedQueue.Construct();
-            mLocalRoadRulesDownloadedQueue.Construct();
-            mRoadRulesReceivedQueue.Construct();
-            mCompletedChallengesQueue.Construct();
-            miNetworkFrameSinceStart = 0;
-        }
-
         // Merge another interface onto this one: assert the source, append its dirty-trick
         // queue first, then the other four queues in member order (no length reset, so this
         // interface's own events stay in front), then take its frame counter.
