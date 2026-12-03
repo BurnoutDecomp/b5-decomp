@@ -1,10 +1,3 @@
-// XDK size optimization: ARTIST compiled the EA job manager for size (record-form cr0
-// tests), as job_thread.cpp and job_instance_handle.cpp already note;
-// JobInstance::SleepOn 0x82BCAAE8 (`cmplwi r11,0`), LocalBackend::WakeThreads 0x82BCA910 and
-// ~AutoTryLockEventList 0x82BC9C68 match only so.
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
-#endif
 #include "SDKs/EATech/eajobs/local_backend.h"
 
 #include "eathread/eathread_semaphore.h"

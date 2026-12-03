@@ -60,9 +60,17 @@ FLAGS = [
 #   one-line inlines are called, not inlined (GetJobThreadId 0x829158F8 -> ToJobThreadId
 #   0x82915920; GetTestNearest 0x82917088 -> its accessor 0x829170E8). The neighbouring job
 #   entries (TrafficJobEntry) are optimised and inline the same helpers: the setting is this folder's.
+# The /Os entries are the libraries ARTIST compiled for size. Their signature is an integer compare
+# into cr0 (`cmplwi r3,0` where /O2 writes `cmplwi cr6,r3,0`): the XDK at /O2 never emits one (none
+# in the 9,112 game functions recorded exact), at /Os it does. Each entry names the library's ARTIST
+# range and how many of its functions hold such a compare, with the first few sites.
+#   src/SDKs/EATech/eajobs/: /Os. The EA job manager, 0x82BC9830..0x82BCC704: 44 of 88 functions,
+#   e.g. EntryPoint::SetName 0x82BC9870, Event::Run 0x82BC98BC, JobScheduler::Destroy 0x82BC9B08,
+#   ~AutoTryLockEventList 0x82BC9C6C.
 PATH_FLAGS = {
     "vendor/dirtysdk/": ["/GF-"],
     "src/GameShared/Jobs/PolygonSoupTester/": ["/Od", "/Ob0"],
+    "src/SDKs/EATech/eajobs/": ["/Os"],
 }
 
 
