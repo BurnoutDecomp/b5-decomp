@@ -11,6 +11,7 @@
 // Its menu name/path are "Collision draw mode" / "World".
 
 #include "GameShared/GameClasses/Development/DebugSystem/Core/CgsDebugComponent.h"
+#include "rw/core/base/detail/hosttype.h"   // rw::RGBA (the colour the draw-mode getters return)
 
 namespace BrnWorld
 {
@@ -54,10 +55,12 @@ namespace BrnWorld
         virtual void OnActivate() ;
 
     private:
-        static u32 GetPolyColour(CollisionTag lCollisionTag, s32 liPolyIndex);
-        static u32 GetTrafficColour(f32 lfValue);
-        static u32 GetSurfaceRenderColour(u8 luSurfaceId);
-        static u32 GetFlagsRenderColour(CollisionTag lCollisionTag);
+        static rw::RGBA GetPolyColour(CollisionTag lCollisionTag, s32 liPolySoup);
+        // DWARF BrnCollisionDebugComponent.h returns RGBA (a struct, so ARTIST returns it through a hidden
+        // pointer in r3: GetTrafficColour 0x822A8C50, GetFlagsRenderColour 0x822A8D40 `stw r11, 0(r3)`).
+        static rw::RGBA GetTrafficColour(f32 lfAngle);
+        static rw::RGBA GetSurfaceRenderColour(u8 luSurfaceId);
+        static rw::RGBA GetFlagsRenderColour(CollisionTag lCollisionTag);
 
         CgsDev::DebugUI::StringList maDrawModeList[6];
 

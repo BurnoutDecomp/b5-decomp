@@ -13,6 +13,9 @@
 
 namespace BrnWorld
 {
+// DWARF BrnCollisionDebugComponent.cpp:34.
+const u8 KU_COLLISION_ALPHA = 32;
+
 // DWARF BrnCollisionDebugComponent.h class statics (cpp:31..:40; the PS3 build names them
 // BrnWorld::CollisionDebugComponent::sbDrawTags / spWorldEntityModule, 0x128850).
 s32 CollisionDebugComponent::siDrawMode = 0;                 // dword_82FAD30C
@@ -82,21 +85,22 @@ void CollisionDebugComponent::OnActivate()
     RegisterVariable(&sbDrawTags, "Draw tags");
 }
 
-u32 CollisionDebugComponent::GetTrafficColour(f32 lfValue)
+rw::RGBA CollisionDebugComponent::GetTrafficColour(f32 lfAngle)
 {
-    // flt_820176A8 == 4/pi; the eight threshold branches are the ARTIST body at 0x822A8C50.
-    const f32 lfScaled = lfValue * 1.2732395f;
-    if (lfScaled < 1.0f) return 0x200000FFu;
-    if (lfScaled < 2.0f) return 0x20000099u;
-    if (lfScaled < 3.0f) return 0x2000FFFFu;
-    if (lfScaled < 4.0f) return 0x2000FF00u;
-    if (lfScaled < 5.0f) return 0x20009900u;
-    if (lfScaled < 6.0f) return 0x20FFFF00u;
-    if (lfScaled < 7.0f) return 0x20FF0000u;
-    return 0x20FF00FFu;
+    // flt_820176A8 == 4/pi; the eight threshold branches are the ARTIST body at 0x822A8C50 (DWARF
+    // BrnCollisionDebugComponent.cpp:461 lfAngleRatio, eight rw::RGBA constructions).
+    const f32 lfAngleRatio = lfAngle * 1.2732395f;
+    if (lfAngleRatio < 1.0f) return rw::RGBA(255, 0, 0, KU_COLLISION_ALPHA);
+    if (lfAngleRatio < 2.0f) return rw::RGBA(153, 0, 0, KU_COLLISION_ALPHA);
+    if (lfAngleRatio < 3.0f) return rw::RGBA(255, 255, 0, KU_COLLISION_ALPHA);
+    if (lfAngleRatio < 4.0f) return rw::RGBA(0, 255, 0, KU_COLLISION_ALPHA);
+    if (lfAngleRatio < 5.0f) return rw::RGBA(0, 153, 0, KU_COLLISION_ALPHA);
+    if (lfAngleRatio < 6.0f) return rw::RGBA(0, 255, 255, KU_COLLISION_ALPHA);
+    if (lfAngleRatio < 7.0f) return rw::RGBA(0, 0, 255, KU_COLLISION_ALPHA);
+    return rw::RGBA(255, 0, 255, KU_COLLISION_ALPHA);
 }
 
-u32 CollisionDebugComponent::GetSurfaceRenderColour(u8 luSurfaceId)
+rw::RGBA CollisionDebugComponent::GetSurfaceRenderColour(u8 luSurfaceId)
 {
     Attrib::Gen::surface lSurface;
     spWorldEntityModule->GetSurface(luSurfaceId, &lSurface);
@@ -112,90 +116,123 @@ u32 CollisionDebugComponent::GetSurfaceRenderColour(u8 luSurfaceId)
     const u32 luRed = static_cast<u8>(laColour[0] * 255.0f);
     const u32 luGreen = static_cast<u8>(laColour[1] * 255.0f);
     const u32 luBlue = static_cast<u8>(laColour[2] * 255.0f);
-    return (static_cast<u32>(siSurfaceAlpha) << 24) |
-           (luBlue << 16) | (luGreen << 8) | luRed;
+    rw::RGBA lSurfaceColour;
+    lSurfaceColour.m_rgba = (static_cast<u32>(siSurfaceAlpha) << 24) |
+                            (luBlue << 16) | (luGreen << 8) | luRed;
+    return lSurfaceColour;
 }
 
-u32 CollisionDebugComponent::GetFlagsRenderColour(CollisionTag lCollisionTag)
+rw::RGBA CollisionDebugComponent::GetFlagsRenderColour(CollisionTag lCollisionTag)
 {
-    const u16 luMaterialTag = lCollisionTag.GetMaterialTag();
-    const bool lbDrivable = (luMaterialTag & KU_COLLISION_FLAG_DRIVEABLE) != 0;
-    const bool lbFatal = (luMaterialTag & KU_COLLISION_FLAG_FATAL) != 0;
-    const bool lbSuperFatal = (luMaterialTag & KU_COLLISION_FLAG_SUPERFATAL) != 0;
-
-    if (lbDrivable && !lbFatal)
+    // DWARF :558 uint8_t luAlpha; IsDrivable() is the one CollisionTag call it lists, so the fatal flags
+    // are read off the tag directly (CollisionTag befriends this class; ARTIST 0x822A8D44 `lhz r11, 2(tag)`
+    // and a shift-extract for each flag, where IsDrivable's bool goes through cntlzw). Five rw::RGBA
+    // constructions (ARTIST 0x822A8D40..0x822A8E08).
+    const u8 luAlpha = 128;
+    if (lCollisionTag.IsDrivable() && !(lCollisionTag.mu16MaterialTag & KU_COLLISION_FLAG_FATAL))
     {
-        return 0x80FFFFFFu;
+        return rw::RGBA(255, 255, 255, luAlpha);
     }
-    if (!lbDrivable && !lbFatal)
+    if (!lCollisionTag.IsDrivable() && !(lCollisionTag.mu16MaterialTag & KU_COLLISION_FLAG_FATAL))
     {
-        return 0x80000000u;
+        return rw::RGBA(0, 0, 0, luAlpha);
     }
-    if (lbSuperFatal)
+    if (lCollisionTag.mu16MaterialTag & KU_COLLISION_FLAG_SUPERFATAL)
     {
-        return 0xFF00FFFFu;
+        return rw::RGBA(255, 255, 0, 255);
     }
-    if (!lbDrivable && lbFatal)
+    if (!lCollisionTag.IsDrivable() && (lCollisionTag.mu16MaterialTag & KU_COLLISION_FLAG_FATAL))
     {
-        return 0x800000FFu;
+        return rw::RGBA(255, 0, 0, luAlpha);
     }
-    return 0;
+    return rw::RGBA(0, 0, 0, 0);
 }
 
-u32 CollisionDebugComponent::GetPolyColour(CollisionTag lCollisionTag,
-                                            s32 liPolyIndex)
+rw::RGBA CollisionDebugComponent::GetPolyColour(CollisionTag lCollisionTag,
+                                                 s32 liPolySoup)
 {
-    CGS_ASSERT_AT(siDrawMode >= E_DRAWMODE_SURFACES &&
-                   siDrawMode < E_DRAWMODE_COUNT,
+    // DWARF BrnCollisionDebugComponent.cpp:313 RGBA lPolyColour (the returned object: ARTIST zeroes the
+    // hidden return slot first, 0x822D8C70), :314 leDrawMode, :329 luSurfaceId, :353/:354
+    // leTrafficDirection / lfTrafficAngle, :383 luAISectionIndex, :421 lbIsDrivable. Each arm stores its
+    // colour into the slot (a getter's own hidden temp is copied across with lwz / stw).
+    rw::RGBA lPolyColour(0, 0, 0, 0);
+    const EDrawMode leDrawMode = static_cast<EDrawMode>(siDrawMode);
+
+    CGS_ASSERT_AT(leDrawMode >= 0 && leDrawMode < E_DRAWMODE_COUNT,
                "leDrawMode >= 0 && leDrawMode < E_DRAWMODE_COUNT", CGS_ARTIST_UNITY_BRNCOLLISIONDEBUGCOMPONENT_CPP_FILE, 321);
 
-    switch (siDrawMode)
+    switch (leDrawMode)
     {
     case E_DRAWMODE_SURFACES:
     {
-        const u8 luSurfaceId = lCollisionTag.GetSurfaceId();
-        return (luSurfaceId != 0) ? GetSurfaceRenderColour(luSurfaceId) : 0;
+        if (lCollisionTag.GetSurfaceId() != 0)
+        {
+            lPolyColour = GetSurfaceRenderColour(lCollisionTag.GetSurfaceId());
+        }
+        break;
     }
     case E_DRAWMODE_FLAGS:
-        return GetFlagsRenderColour(lCollisionTag);
+        lPolyColour = GetFlagsRenderColour(lCollisionTag);
+        break;
     case E_DRAWMODE_ZONES:
-        return KAU_ZONE_COLOURS[liPolyIndex % 16];
+        lPolyColour.m_rgba = KAU_ZONE_COLOURS[liPolySoup % 16];
+        break;
     case E_DRAWMODE_TRAFFIC:
     {
         f32 lfTrafficAngle = 0.0f;
-        const TrafficDirection leTraffic =
-            lCollisionTag.GetTrafficInfo(&lfTrafficAngle);
-        if (leTraffic == E_TRAFFIC_DIRECTION_UNKNOWN)
+        const TrafficDirection leTrafficDirection = lCollisionTag.GetTrafficInfo(&lfTrafficAngle);
+        switch (leTrafficDirection)
         {
-            return 0x20FFFFFFu;
+        case E_TRAFFIC_DIRECTION_VALID:
+            lPolyColour = GetTrafficColour(lfTrafficAngle);
+            break;
+        case E_TRAFFIC_DIRECTION_UNKNOWN:
+            lPolyColour = rw::RGBA(255, 255, 255, KU_COLLISION_ALPHA);
+            break;
+        default:
+            lPolyColour = rw::RGBA(0, 0, 0, KU_COLLISION_ALPHA);
+            break;
         }
-        if (leTraffic == E_TRAFFIC_DIRECTION_NO_LANES)
-        {
-            return 0x20000000u;
-        }
-        return GetTrafficColour(lfTrafficAngle);
+        break;
     }
     case E_DRAWMODE_AISECTION:
     {
-        const u16 luSectionIndex = lCollisionTag.GetAISectionIndex();
-        if (luSectionIndex == KI_INVALID_SECTION_INDEX)
+        const u16 luAISectionIndex = lCollisionTag.GetAISectionIndex();
+        if (luAISectionIndex != KI_INVALID_SECTION_INDEX)
         {
-            return 0x200000FFu;
+            switch (luAISectionIndex % 4)
+            {
+            case 0: lPolyColour = rw::RGBA(0, 100, 0, KU_COLLISION_ALPHA); break;
+            case 1: lPolyColour = rw::RGBA(0, 150, 0, KU_COLLISION_ALPHA); break;
+            case 2: lPolyColour = rw::RGBA(0, 200, 0, KU_COLLISION_ALPHA); break;
+            default: lPolyColour = rw::RGBA(0, 255, 0, KU_COLLISION_ALPHA); break;
+            }
         }
-        switch (luSectionIndex % 4)
+        else
         {
-        case 0: return 0x20006400u;
-        case 1: return 0x20009600u;
-        case 2: return 0x2000C800u;
-        default: return 0x2000FF00u;
+            lPolyColour = rw::RGBA(255, 0, 0, KU_COLLISION_ALPHA);
         }
+        break;
     }
     case E_DRAWMODE_DRIVABLE:
-        return lCollisionTag.IsDrivable() ? 0x20006400u : 0x20000064u;
+    {
+        const bool lbIsDrivable = lCollisionTag.IsDrivable();
+        if (lbIsDrivable)
+        {
+            lPolyColour = rw::RGBA(0, 100, 0, KU_COLLISION_ALPHA);
+        }
+        else
+        {
+            lPolyColour = rw::RGBA(100, 0, 0, KU_COLLISION_ALPHA);
+        }
+        break;
+    }
     default:
         CGS_FAIL_AT("\nInvalid collision draw mode", CGS_ARTIST_UNITY_BRNCOLLISIONDEBUGCOMPONENT_CPP_FILE, 437);
-        return 0;
+        break;
     }
+
+    return lPolyColour;
 }
 
 // ARTIST 0x822EE728. This callback receives up to four polygon vertices. Each is
@@ -229,7 +266,7 @@ void CollisionDebugComponent::DrawCollisionPolyCallback(
     CollisionTag lCollisionTag;
     lCollisionTag.Construct(static_cast<u16>(luCollisionTag >> 16),
                             static_cast<u16>(luCollisionTag));
-    const u32 luColour = GetPolyColour(lCollisionTag, liPolyIndex);
+    const rw::RGBA lPolyColour = GetPolyColour(lCollisionTag, liPolyIndex);
 
     Vector3 lPolyCentre;
     if (liNumPolyPoints == 4)
@@ -237,7 +274,7 @@ void CollisionDebugComponent::DrawCollisionPolyCallback(
         if (siSurfaceAlpha != 0)
         {
             lpDisplay->DrawSolidQuad(laPoints[0], laPoints[1], laPoints[3],
-                                     laPoints[2], RenderColour(luColour));
+                                     laPoints[2], lPolyColour);
         }
         lpDisplay->DrawQuad(laPoints[0], laPoints[1], laPoints[3], laPoints[2],
                             RenderColour(0xFFFFFFFFu));
@@ -252,7 +289,7 @@ void CollisionDebugComponent::DrawCollisionPolyCallback(
         if (siSurfaceAlpha != 0)
         {
             lpDisplay->DrawSolidTriangle(laPoints[0], laPoints[1], laPoints[2],
-                                         RenderColour(luColour));
+                                         lPolyColour);
         }
         lpDisplay->DrawHollowTriangle(laPoints[0], laPoints[1], laPoints[2],
                                       RenderColour(0xFFFFFFFFu));

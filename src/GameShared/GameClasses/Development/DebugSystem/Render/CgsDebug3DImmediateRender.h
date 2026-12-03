@@ -69,7 +69,9 @@ namespace CgsDev
         void End();
 
         rw::math::vpu::Vector2 GetVirtualScreenSize() const;
-        rw::math::vpu::Vector3 GetCameraPosition() const;
+        // DWARF CgsDebug3DImmediateRender.h:88, header-inline: ARTIST has no out-of-line copy and reads the member
+        // inline (Traffic DebugComponent::ShouldObjectBeCulled 0x8274FF88 `lvx128 v0, r31, r9`).
+        rw::math::vpu::Vector3 GetCameraPosition() const { return mCameraPosition; }
         const rw::math::vpu::Matrix44 GetViewProjectionMatrix() const;
 
         // World-space primitive draws. Recovered

@@ -220,11 +220,6 @@ namespace CgsDev
         return Make2(mfVirtualScreenWidth, mfVirtualScreenHeight, 0.0f, 0.0f);
     }
 
-    rw::math::vpu::Vector3 Debug3DImmediateRender::GetCameraPosition() const
-    {
-        return mCameraPosition;
-    }
-
     const rw::math::vpu::Matrix44 Debug3DImmediateRender::GetViewProjectionMatrix() const
     {
         return mViewProjectionMatrix;

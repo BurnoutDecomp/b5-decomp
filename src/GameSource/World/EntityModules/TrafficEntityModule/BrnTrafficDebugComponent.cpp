@@ -586,13 +586,20 @@ namespace BrnTraffic
     bool DebugComponent::ShouldSectionBeCulled(const Section* lpSection, const Hull* lpHull,
                                                CgsDev::Debug3DImmediateRender* lpDisplay) const
     {
-        CGS_ASSERT(lpSection != 0, "lpSection");
-        CGS_ASSERT(lpHull != 0, "lpHull");
-        CGS_ASSERT(lpDisplay != 0, "lpDisplay");
-        if (ShouldObjectBeCulled(lpHull->mpaRungs[lpSection->muRungOffset].maPoints[0], lpDisplay))
-            return ShouldObjectBeCulled(
-                lpHull->mpaRungs[lpSection->muRungOffset + lpSection->muNumRungs - 1].maPoints[1], lpDisplay);
-        return false;
+        // Assert lines 938..940 of the unity member (ARTIST 0x82750034 / 0x82750058 / 0x8275007C); DWARF
+        // BrnTrafficDebugComponent.cpp:942 lpRung0, :948 lpRung1.
+        CGS_ASSERT_AT(lpSection != 0, "lpSection", KPC_ARTIST_ASSERT_FILE, 938);
+        CGS_ASSERT_AT(lpHull != 0, "lpHull", KPC_ARTIST_ASSERT_FILE, 939);
+        CGS_ASSERT_AT(lpDisplay != 0, "lpDisplay", KPC_ARTIST_ASSERT_FILE, 940);
+        const LaneRung* lpRung0 = &lpHull->mpaRungs[lpSection->muRungOffset];
+        if (!ShouldObjectBeCulled(lpRung0->maPoints[0], lpDisplay))
+        {
+            return false;
+        }
+        const LaneRung* lpRung1 = &lpHull->mpaRungs[lpSection->muRungOffset + lpSection->muNumRungs - 1];
+        // ARTIST 0x827500F8 normalises the second call's bool result (clrlwi / cntlzw / xori), as a compare
+        // against false does; a plain `return` of the call leaves it unnormalised.
+        return ShouldObjectBeCulled(lpRung1->maPoints[1], lpDisplay) != false;
     }
 }
 
@@ -742,16 +749,19 @@ namespace BrnTraffic
 namespace BrnTraffic
 {
 
-// ARTIST 0x8274FF38..0x8274FFF8 (raw image recovery).
-bool DebugComponent::ShouldObjectBeCulled(Vector3 lPosition,
+// ARTIST 0x8274FF38. DWARF BrnTrafficDebugComponent.cpp:913 (assert line 915, the baked unity path 0x820C14E0);
+// the cull test is rwmath's MagnitudeSquared and `operator<(VecFloat, const float&)` (vec_float_operation_inline.h:638
+// is listed as inlined), `bool` through the record-form vcmpgtfp.
+bool DebugComponent::ShouldObjectBeCulled(const Vector3 lPos,
                                          CgsDev::Debug3DImmediateRender* lpDisplay) const
 {
-    CGS_ASSERT(lpDisplay != 0, "lpDisplay");
-    const Vector3 lOffset = lPosition - lpDisplay->GetCameraPosition();
-    const f32 lfCullSquared = mfRenderCullDistance * mfRenderCullDistance;
-    const __vector4 lvOffset = __lvx(&lOffset, 0);
-    const __vector4 lvDistance = __vmsum3fp(lvOffset, lvOffset);
-    return !XMVector4Greater(XMVectorReplicate(lfCullSquared), lvDistance);
+    CGS_ASSERT_AT(lpDisplay != 0, "lpDisplay", KPC_ARTIST_ASSERT_FILE, 915);
+    if (rw::math::vpu::MagnitudeSquared(lPos - lpDisplay->GetCameraPosition())
+        < mfRenderCullDistance * mfRenderCullDistance)
+    {
+        return false;
+    }
+    return true;
 }
 
 // ARTIST 0x82758670. Unlike the following wrappers, this ignores miHullToDrawFor.
