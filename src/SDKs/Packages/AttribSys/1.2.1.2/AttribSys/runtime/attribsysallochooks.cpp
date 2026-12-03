@@ -21,8 +21,6 @@ namespace Attrib
         return NULL;
     }
 
-    // ARTIST calls the checked package-allocator accessor out of line here.
-#pragma auto_inline(off)
     void Free(void* lpBlock, size_t lnSize, const char* lpcTag)
     {
         const u32 luPreviousCurrent = HashMapTablePolicy::smCensus.muCurrentMemory;
@@ -39,5 +37,4 @@ namespace Attrib
         if (lpBlock != NULL && lnSize != 0)
             CgsAttribSys::AttribSysMemoryManager::GetAttribSysAllocator()->Free(lpBlock, static_cast<s32>(lnSize), lpcTag);
     }
-#pragma auto_inline(on)
 }

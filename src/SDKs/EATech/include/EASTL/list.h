@@ -2,6 +2,7 @@
 
 #include <stddef.h>
 #include <new>
+#include "SDKs/EATech/include/EASTL/allocator.h"
 
 namespace eastl
 {
@@ -56,23 +57,15 @@ namespace eastl
         return lFirst;
     }
 
-    template <size_t Alignment, size_t Offset, typename Allocator>
-    void* allocate_memory(Allocator& lrAllocator, size_t lnSize)
-    {
-        return lrAllocator.allocate(lnSize, Alignment, Offset, 0);
-    }
-
-    template <typename Allocator>
-    void free_memory(Allocator& lrAllocator, void* lpMemory, size_t lnSize)
-    {
-        lrAllocator.deallocate(lpMemory, lnSize);
-    }
-
     template <typename T, typename Allocator>
     class ListBase
     {
     protected:
         typedef ListNode<T> node_type;
+
+        // EASTL 0.99.00 list.h:188-189.
+        static const size_t kAlignment = __alignof(T);
+        static const size_t kAlignmentOffset = 0;
 
         explicit ListBase(const Allocator& lrAllocator)
             : mNode(), mAllocator(lrAllocator)
@@ -88,8 +81,7 @@ namespace eastl
 
         node_type* DoAllocateNode()
         {
-            return static_cast<node_type*>(allocate_memory<__alignof(T), offsetof(node_type, mValue)>(
-                mAllocator, sizeof(node_type)));
+            return static_cast<node_type*>(allocate_memory(mAllocator, sizeof(node_type), kAlignment, kAlignmentOffset));
         }
 
         void DoFreeNode(node_type* lpNode);
@@ -103,10 +95,12 @@ namespace eastl
         ListBase& operator=(const ListBase&);
     };
 
+    // Burnout's EASTL 0.99.00 (list.h:651) frees a node through the AttribSys EASTL allocator's
+    // accounting free (the tree's FreeSized).
     template <typename T, typename Allocator>
     void ListBase<T, Allocator>::DoFreeNode(node_type* lpNode)
     {
-        free_memory(mAllocator, lpNode, sizeof(node_type));
+        CgsAttribSys::AttribSysMemoryManager::GetEaStlAllocator()->FreeSized(lpNode, sizeof(node_type));
     }
 
     template <typename T, typename Allocator>
@@ -118,7 +112,7 @@ namespace eastl
             node_type* lpRetired = static_cast<node_type*>(lpNode);
             lpNode = lpNode->mpNext;
             lpRetired->~node_type();
-            free_memory(mAllocator, lpRetired, sizeof(node_type));
+            CgsAttribSys::AttribSysMemoryManager::GetEaStlAllocator()->FreeSized(lpRetired, sizeof(node_type));
         }
     }
 

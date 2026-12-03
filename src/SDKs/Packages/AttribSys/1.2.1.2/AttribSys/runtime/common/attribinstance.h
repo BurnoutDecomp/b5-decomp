@@ -319,9 +319,7 @@ namespace Attrib
         bool              IsModified() const { return (muFlags & 1u) != 0; }
         Collection* GetDynamicCollection() const
         {
-            // ARTIST rechecks the instance state when resolving a dynamic collection.
-            const volatile u32& lrFlags = muFlags;
-            return (lrFlags & 1u) != 0 ? mpCollection : NULL;
+            return (muFlags & 1u) != 0 ? mpCollection : NULL;
         }
 
     protected:

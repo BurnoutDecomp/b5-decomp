@@ -102,7 +102,7 @@ namespace Attrib
     // from the instance's layout block (instance.mpAttributeData, +4) -- and, for an
     // inherited node, from the COLLECTION the value was found in, which is why the X360
     // leaves that collection in r5 across the call (`stw r5,4(r31)` does not clobber it).
-    __declspec(noinline) Attribute::Attribute(const Instance& lrInstance, const Collection* lpCollection, Node* lpNode)
+    Attribute::Attribute(const Instance& lrInstance, const Collection* lpCollection, Node* lpNode)
         : mpInstance(&lrInstance), mpCollection(lpCollection), mpNode(lpNode), mpData(0)
     {
         if (lpNode && (lpNode->muFlags & 0x2u) == 0)
@@ -156,9 +156,7 @@ namespace Attrib
     // mpCollection. For an inherited attribute those differ -- reproduce as written.
     inline Array* Node::GetArray(void* lpLayout, const Collection* lpCollection) const
     {
-        // ARTIST reads the array layout flags separately from its caller.
-        const volatile u8& lrFlags = muFlags;
-        const u8 luFlags = lrFlags;
+        const u8 luFlags = muFlags;
         if ((luFlags & 0x10u) != 0)
             return reinterpret_cast<Array*>(static_cast<u8*>(lpLayout) + muValue);
         if ((luFlags & 0x20u) != 0)

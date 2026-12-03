@@ -15,21 +15,25 @@ namespace eastl
         T* mpCapacityEnd;
         Allocator mAllocator;
 
-        __declspec(noinline) T* DoAllocate(unsigned int luCount)
+        // EASTL 0.99.00 vector.h:84-85.
+        static const size_t kAlignment = __alignof(T);
+        static const size_t kAlignmentOffset = 0;
+
+        T* DoAllocate(unsigned int luCount)
         {
             CGS_ASSERT_AT(luCount < 0x80000000u,
                 "!\"vector::DoAllocate -- improbably large request.\"",
                 "..\\..\\..\\SDKs\\EATech\\include\\EASTL/vector.h", 349);
 
-            if (luCount)
-                return static_cast<T*>(eastl::allocate_memory<__alignof(T), 0>(mAllocator, luCount * sizeof(T)));
-            return 0;
+            return luCount ? static_cast<T*>(allocate_memory(mAllocator, luCount * sizeof(T), kAlignment, kAlignmentOffset)) : 0;
         }
 
-        __declspec(noinline) void DoFree(T* lpMemory, unsigned int luCount)
+        // Burnout's EASTL 0.99.00 (vector.h:340) frees through the AttribSys EASTL allocator's
+        // accounting free (the tree's FreeSized).
+        void DoFree(T* lpMemory, unsigned int luCount)
         {
             if (lpMemory)
-                eastl::free_memory(mAllocator, lpMemory, luCount * sizeof(T));
+                CgsAttribSys::AttribSysMemoryManager::GetEaStlAllocator()->FreeSized(lpMemory, luCount * sizeof(T));
         }
 
     public:
@@ -71,8 +75,7 @@ namespace eastl
 
         unsigned int size() const { return mpBegin ? static_cast<unsigned int>(mpEnd - mpBegin) : 0; }
 
-        // ARTIST Array and Node type lookup call this checked member out of line.
-        __declspec(noinline) T& operator[](unsigned int luIndex)
+        T& operator[](unsigned int luIndex)
         {
             CGS_ASSERT_AT(luIndex < static_cast<unsigned int>(mpEnd - mpBegin),
                 "!\"vector::operator[] -- out of range\"",

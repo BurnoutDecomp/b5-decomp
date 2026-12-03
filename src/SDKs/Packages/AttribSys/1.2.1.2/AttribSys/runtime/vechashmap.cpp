@@ -21,7 +21,7 @@
 
 namespace Attrib
 {
-    __forceinline void* Class::TablePolicy::Alloc(size_t lnBytes)
+    inline void* Class::TablePolicy::Alloc(size_t lnBytes)
     {
         return CgsAttribSys::AttribSysMemoryManager::GetAttribSysAllocator()->Malloc(lnBytes, 0);
     }
@@ -101,13 +101,10 @@ unsigned int VecHashMap_Attrib_Class_TablePolicy_0_16::FindIndex(u64 luKey) cons
     {
         do
         {
-            const Node& lrNode = lpTable[luIndex];
-            if (lrNode.Key() == luKey)
+            if (lpTable[luIndex].Key() == luKey)
                 break;
 
-            // ARTIST reloads the sentinel when checking the probe invariant.
-            Attrib::Class* const volatile& lrpBucket = lrNode.mpPtr;
-            CGS_ASSERT_AT(lrpBucket != static_cast<const void*>(&lrNode),
+            CGS_ASSERT_AT(lpTable[luIndex].IsValid(),
                 "Invalid node found during search; table invariant is broken",
                 CGS_ARTIST_VECHASHMAP_FILE, 263);
             luIndex = (luIndex + 1) % muTableSize;
@@ -479,13 +476,10 @@ u32 CollectionHashMap::FindIndex(u64 luKey) const
     {
         do
         {
-            const Node& lrNode = lpTable[luIndex];
-            if (lrNode.Key() == luKey)
+            if (lpTable[luIndex].Key() == luKey)
                 break;
 
-            // ARTIST reloads the sentinel when checking the probe invariant.
-            Collection* const volatile& lrpBucket = lrNode.mPtr;
-            CGS_ASSERT_AT(lrpBucket != static_cast<const void*>(&lrNode),
+            CGS_ASSERT_AT(lpTable[luIndex].IsValid(),
                 "Invalid node found during search; table invariant is broken",
                 CGS_ARTIST_VECHASHMAP_FILE, 263);
             luIndex = (luIndex + 1) % mTableSize;

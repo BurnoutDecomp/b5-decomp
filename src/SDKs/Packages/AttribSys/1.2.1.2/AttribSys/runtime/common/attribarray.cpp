@@ -65,9 +65,7 @@ void* Array::GetData(unsigned int luIndex) const
     return 0;
 }
 
-// ARTIST resolves the packed type index through the database's checked vector.
-// Array's destructor calls this member out of line at 0x82807964.
-__declspec(noinline) const TypeDesc& Array::GetTypeDesc() const
+const TypeDesc& Array::GetTypeDesc() const
 {
     const u16 luTypeIndex = static_cast<u16>(muTypeInfo & 0x7FFFu);
     return Database::GetInitializedDatabase()->GetIndexedTypeDesc(luTypeIndex);
