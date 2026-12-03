@@ -84,12 +84,6 @@ namespace
 extern "C"
 {
 
-#if defined(_XBOX) && defined(_MSC_VER)
-// The VP6 macroblock unit owns the scan order and probability converters.
-// XDK size mode preserves the scan loop and converter calls at 0x82B59AE0 and 0x82B59DD0.
-#pragma optimize("s", on)
-#endif
-
 // Scan order from the band of each coefficient (bands in order, raster order within a band), and
 // the end-of-block position each scan position implies.
 void BuildScanOrder(PB_INSTANCE* pbi, const unsigned char* ScanBands)
@@ -246,10 +240,6 @@ void ConvertBoolTrees(PB_INSTANCE* pbi)
         }
     }
 }
-
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
-#endif
 
 // Points at the macroblock row being decoded, for the debugger.
 unsigned int* VP6_DecodeMbRow;

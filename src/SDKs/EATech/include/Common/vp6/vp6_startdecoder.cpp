@@ -71,11 +71,6 @@ int VP6_StartDecoder(xPB_INST* pbi, u32 ImageWidth, u32 ImageHeight, bool UseJob
 
 }
 
-#if defined(_XBOX) && defined(_MSC_VER)
-// The interface paths keep the same XDK size mode as the original decoder callbacks.
-#pragma optimize("s", on)
-#endif
-
 namespace
 {
     // The library's EA::Thread::kTimeoutNone: block without a timeout.

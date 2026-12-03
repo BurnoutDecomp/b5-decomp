@@ -1,10 +1,5 @@
 // On2 VP6 decoder: library set-up and playback-instance allocation.
 
-// XDK size optimization matches the instance buffer allocation at 0x82B58758.
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
-#endif
-
 #include "SDKs/EATech/include/Common/vp6/vp6_decoder.h"
 
 #include <cstring>

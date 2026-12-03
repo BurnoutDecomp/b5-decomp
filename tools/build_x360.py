@@ -70,11 +70,15 @@ FLAGS = [
 #   src/SDKs/EATech/eathread/: /Os. EAThread, 0x82B42328..0x82B445BC: 25 of 61 functions, e.g.
 #   DynamicThreadArray::CheckDynamicThreadArray 0x82B42354, GetThreadId 0x82B42580, Mutex::Lock
 #   0x82B42824, Semaphore::~Semaphore 0x82B42974.
+#   src/SDKs/EATech/include/Common/vp6/: /Os. The On2 VP6 decoder, 0x82B57F28..0x82B60730: 26 of 80
+#   functions, e.g. VP6_StartDecoder 0x82B57F88, VP6_DecodeFrameToYUV 0x82B581DC, VP6_StopDecoder
+#   0x82B5852C, VP6_AllocateTmpBuffers 0x82B58780.
 PATH_FLAGS = {
     "vendor/dirtysdk/": ["/GF-"],
     "src/GameShared/Jobs/PolygonSoupTester/": ["/Od", "/Ob0"],
     "src/SDKs/EATech/eajobs/": ["/Os"],
     "src/SDKs/EATech/eathread/": ["/Os"],
+    "src/SDKs/EATech/include/Common/vp6/": ["/Os"],
 }
 
 
