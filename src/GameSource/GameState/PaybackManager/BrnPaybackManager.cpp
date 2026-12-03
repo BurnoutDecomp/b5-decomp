@@ -37,6 +37,15 @@
 
 namespace BrnGameState
 {
+    // DWARF BrnPaybackManager.cpp:28..31. The two floats are data words in ARTIST's unity .rdata
+    // (0x8202AC38 = 10.0, 0x8202AC3C = 1.0, between MugshotManager's block and PaybackDebugComponent's
+    // KA_DIRTY_TRICK_OPTIONS at 0x8202AC40); StartCountdown loads the first, the award wait compares
+    // against the second. The two ints fold into immediates.
+    const s32 KI_PERCENT_CHANCE_OF_NO_DIRTY_TRICK = 5;
+    const s32 KI_NO_AWARD_RATIO = 20;
+    const f32 KF_DIRTY_TRICK_DURATION = 10.0f;
+    const f32 KF_PAYBACK_AWARD_DELAY = 1.0f;
+
     // The GUI/HUD event-type tags the manager posts onto the output queues (X360 immediates). The
     // payload structs are owned by the GUI module; here we post the raw little records the X360
     // copies by byte image (AddEvent memcpys `liSize` bytes), so the tags are modelled as named
@@ -576,7 +585,7 @@ namespace BrnGameState
         BrnPhysics::Vehicle::CrashingRaceCarInterface lCrashingRaceCars;
         lCrashingRaceCars.SetFromVehicleOutputInterface(lpVehicleOutputInterface);
 
-        if (!(mfPaybackAggTimer < 1.0f) && !mbPaybackAwarded)   // fcmpu/blt vs flt_82001C98
+        if (!(mfPaybackAggTimer < KF_PAYBACK_AWARD_DELAY) && !mbPaybackAwarded)   // fcmpu/blt vs flt_82001C98 (the pooled 1.0)
         {
             mbPaybackAwarded = true;
 
@@ -666,7 +675,7 @@ namespace BrnGameState
     void
     PaybackManager::StartCountdown()
     {
-        mfCountdownTimer = 10.0f;   // flt_8202AC38
+        mfCountdownTimer = KF_DIRTY_TRICK_DURATION;   // flt_8202AC38
     }
 
     // -----------------------------------------------------------------------------------

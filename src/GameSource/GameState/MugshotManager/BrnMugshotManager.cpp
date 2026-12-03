@@ -64,7 +64,7 @@ namespace
     const f32 KF_WAIT_PAYBACK_MUGSHOT_DURATION        = 3.0f;
     const f32 KF_CAPTURE_YOUR_MUGSHOT_DURATION        = 2.3f;
     const f32 KF_CAPTURE_YOUR_VICTORY_MUGSHOT_DURATION = 4.8000002f;
-    const f32 KF_SHOW_YOUR_MUGSHOT_DURATION           = 4.0f;
+    const f32 KF_SHOW_YOUR_MUGSHOT_DURATION           = 2.3f;
     const f32 KF_SHOW_THEIR_MUGSHOT_DURATION          = 4.0f;       // (show machine timeout)
     const f32 KF_CAPTURE_THEIR_MUGSHOT_TIMEOUT_DURATION = 10.0f;
     // The two GameAction event types + their 32/16-byte payload sizes (console AddEvent immediates).
@@ -567,14 +567,60 @@ void MugshotManager::HandleCapturingMugshot(GameStateModuleIO::OutputBuffer* lpO
 }
 
 // ---------------------------------------------------------------------------
-// HandleTakingMugshot -- console-inlined (capture FSM, state 3). No out-of-line body was emitted
-// (the Update switch's case-3 handler collapses to nothing observable in the trace milestone).
-// FLAG(still_unbodied): no console binary section for this handler in the dossier -- left as a no-op.
+// HandleTakingMugshot -- (capture FSM, state 3) @0x82383578 (496 B).
+// On the first frame (timer just reset to 0) queue the "take" action; once the show-your-mugshot
+// duration has elapsed and the local player is not crashing, queue the "stop my mugshot" action and
+// return the capture machine to IDLE. The third parameter is not read (ARTIST never touches r6).
 // ---------------------------------------------------------------------------
-void MugshotManager::HandleTakingMugshot(GameStateModuleIO::OutputBuffer* /*lpOutput*/,
-                                         const BrnPhysics::Vehicle::VehicleOutputInterface* /*lpVehicleOutput*/,
+void MugshotManager::HandleTakingMugshot(GameStateModuleIO::OutputBuffer* lpOutput,
+                                         const BrnPhysics::Vehicle::VehicleOutputInterface* lpVehicleOutputInterface,
                                          GameStateModuleIO::EGameModeType /*leGameModeType*/)
 {
+    if (mfMugshotCaptureTimer == 0.0f)
+    {
+        // DWARF cpp:675 lMugshotAction; AddGameAction (BrnGameActions.h:501) inlined. ARTIST stores
+        // the show car at +0x08 and the local player at +0x0C, the response at +0x10 (2 == TAKE).
+        GameStateModuleIO::PaybackMugshotAction lMugshotAction;
+        lMugshotAction.meTakedownAggressorIndex         = meMugshotShowRaceCarIndex;
+        lMugshotAction.meMugshotResponse                = GameStateModuleIO::E_MUGSHOT_RESPONSE_TAKE;
+        lMugshotAction.meTakedownVictimIndex            = mpGameStateModule->GetPlayerActiveRaceCarIndex();
+        lMugshotAction.mRoadRuleBeatenRoadID            = mRoadRuleMugshotBeatenRoadID;
+        lMugshotAction.meImageType                      = meCaptureMugshotType;
+        lMugshotAction.mbIsTakedownAggressorLocalPlayer = false;
+        lMugshotAction.mbMugshotRequiresBroadcast       = (meCaptureMugshotType == GameStateModuleIO::E_IMAGE_TYPE_VICTORY_MUGSHOT);
+
+        CGS_ASSERT_AT(lpOutput != 0, "lpOutput", CGS_ARTIST_FILE, 687);
+        CGS_ASSERT_AT(lpOutput->GetGameActionQueue() != 0, "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 688);
+        lpOutput->GetGameActionQueue()->AddGameAction(lMugshotAction);
+    }
+    else if (mfMugshotCaptureTimer >= KF_SHOW_YOUR_MUGSHOT_DURATION)
+    {
+        // DWARF cpp:694 lCrashingRaceCarInterface; the stop action is built only while the local
+        // player's car is not crashing.
+        BrnPhysics::Vehicle::CrashingRaceCarInterface lCrashingRaceCarInterface;
+        lCrashingRaceCarInterface.SetFromVehicleOutputInterface(lpVehicleOutputInterface);
+        if (!lCrashingRaceCarInterface.IsCrashing(mpGameStateModule->GetPlayerActiveRaceCarIndex()))
+        {
+            // DWARF cpp:701 lMugshotAction (response 4 == STOP_MY_MUGSHOT).
+            GameStateModuleIO::PaybackMugshotAction lMugshotAction;
+            lMugshotAction.meTakedownAggressorIndex         = meMugshotShowRaceCarIndex;
+            lMugshotAction.meMugshotResponse                = GameStateModuleIO::E_MUGSHOT_RESPONSE_STOP_MY_MUGSHOT;
+            lMugshotAction.meTakedownVictimIndex            = mpGameStateModule->GetPlayerActiveRaceCarIndex();
+            lMugshotAction.mRoadRuleBeatenRoadID            = mRoadRuleMugshotBeatenRoadID;
+            lMugshotAction.meImageType                      = meCaptureMugshotType;
+            lMugshotAction.mbIsTakedownAggressorLocalPlayer = false;
+            lMugshotAction.mbMugshotRequiresBroadcast       = (meCaptureMugshotType == GameStateModuleIO::E_IMAGE_TYPE_VICTORY_MUGSHOT);
+
+            CGS_ASSERT_AT(lpOutput != 0, "lpOutput", CGS_ARTIST_FILE, 713);
+            CGS_ASSERT_AT(lpOutput->GetGameActionQueue() != 0, "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 714);
+            lpOutput->GetGameActionQueue()->AddGameAction(lMugshotAction);
+
+            meMugshotCaptureState        = E_MUGSHOT_CAPTURE_STATE_IDLE;
+            mRoadRuleMugshotBeatenRoadID = 0;   // ARTIST std of 0 to +0x40 (0x82383750)
+            mfMugshotCaptureTimer        = -1.0f;
+            meCaptureMugshotType         = GameStateModuleIO::E_IMAGE_TYPE_COUNT;
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -641,7 +687,7 @@ void MugshotManager::HandleShowingTheirMugshot(GameStateModuleIO::OutputBuffer* 
         CGS_ASSERT_AT(lpOutput->GetGameActionQueue() != 0, "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 813);
         lpOutput->GetGameActionQueue()->AddGameAction(lMugshotAction);
     }
-    else if (mfMugshotShowTimer >= KF_SHOW_YOUR_MUGSHOT_DURATION)
+    else if (mfMugshotShowTimer >= KF_SHOW_THEIR_MUGSHOT_DURATION)
     {
         // DWARF cpp:819 lMugshotAction; AddGameAction (BrnGameActions.h:501) inlined. The local
         // player took this mugshot of the captured car (ARTIST stores the player index at +0x08).
