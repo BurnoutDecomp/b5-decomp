@@ -207,7 +207,7 @@ namespace BrnReplays
     // block (diagonal splats vxor'd with the gQuatFromMat_{x,y,z}Signs masks
     // unk_8327F120/F100/F0F0, all-four-candidates + vrsqrtefp + 2 Newton-Raphson + vsel
     // cascade) IS rw::math::vpu::QuaternionFromMatrix33 -- the committed helper recovered from
-    // the ORIGINAL LegacySrc rwmath source (JointFrames.hpp; see the PropSerialiserFrame
+    // the LegacySrc rwmath headers (JointFrames.hpp; see the PropSerialiserFrame
     // wQ2_owner banner for the full instruction-level identification, done once for the
     // identical Write{Prop,Part} inline). Called here exactly as WriteProp does; epsilon 0.0f
     // (lane 0 of unk_8201444C). The sqrt de-optimisation is the SDK's own scalar twin.

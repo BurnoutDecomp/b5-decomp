@@ -237,7 +237,7 @@ namespace BrnReplays
 // here, and the matrix->quaternion re-implementation it justified has been deleted.]
 //   * matrix -> quaternion  ==  rw::math::vpu::QuaternionFromMatrix33
 //     (b5-decomp/src/vendor/renderware/physics/JointFrames.hpp:64, a header inline). That body is
-//     recovered from the LegacySrc rwmath 1.02.00 ORIGINAL SOURCE
+//     recovered from the LegacySrc rwmath 1.02.00 headers
 //     (rw/math/vpu/detail/quaternion_operation_inline.h:282-382 for the VMX form,
 //     fpu/quaternion_operation.h:802-853 for the scalar branch twin) and its own banner already
 //     names the very constants this site uses -- the three gQuatFromMat_{x,y,z}Signs vxor masks

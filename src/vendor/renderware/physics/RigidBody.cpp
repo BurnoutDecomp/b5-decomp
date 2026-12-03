@@ -135,7 +135,7 @@ namespace
 {
     // ---------------------------------------------------------------------------------------
     // THE ORIENTATION TAIL OF DynamicUpdate (X360 0x82BC2C58..0x82BC2D38) is two rwmath inlines,
-    // added 2026-09-24 (H2-D1). Their ORIGINAL SOURCE is rwmath 1.02.00 in the LegacySrc drop
+    // added 2026-09-24 (H2-D1). Their reference is rwmath 1.02.00 in LegacySrc
     // (EARenderWare/stable/external/rwmath/1.02.00/include/rw/math/vpu/detail/):
     //     quaternion_operation_inline.h:152        Quaternion Normalize(Quaternion::InParam)
     //     matrix33_operation_platform_inline.h:30  Matrix33   Matrix33FromQuaternion(Quaternion::InParam)

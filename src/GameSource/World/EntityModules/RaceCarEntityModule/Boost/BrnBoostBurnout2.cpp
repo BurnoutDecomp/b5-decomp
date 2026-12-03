@@ -272,7 +272,7 @@ BoostBurnout2::GetName() const
 // The subtract+clamp pair IS BoostStrategy::RemoveBoost (DWARF
 // BrnBoostStrategy.cpp:168, no standalone X360 symbol -- the compiler inlined
 // it here and at every other call site); reversing that inline restores the
-// original call, exactly as LegacySrc wrote it.
+// direct call, as LegacySrc spells it.
 //
 // NaN polarity: `fcmpu` + `bge` is `bc 4,LT`, so the clamp store is reached
 // only when the LT bit is set. Unordered (NaN) leaves LT clear and TAKES the

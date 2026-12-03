@@ -63,7 +63,7 @@ namespace BrnTraffic
 
         // DWARF :79 / :80 / :81. Not in the ARTIST ledger; the console inlines each at its
         // call site (the junction update reads HullRuntime+0x00 and +0x40 directly). The
-        // mbPrepared asserts come from the LegacySrc original.
+        // mbPrepared asserts follow LegacySrc.
         f32* GetJunctionStateChangeTimes()
         {
             CGS_ASSERT(mbPrepared, "mbPrepared");

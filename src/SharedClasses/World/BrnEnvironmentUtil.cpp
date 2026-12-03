@@ -113,7 +113,7 @@ Vector3 ComputeKeyLightDirection( f32 lfSunAngleRad,
 // mfSkyDrk, SkyHorColour + mfSkyHorPow, SkySunColour + mfSkySunPow, and the Vector3
 // (mfSkyHorBleedScl, mfSkyHorBleedPow, mfSkySunBleedPow).
 //
-// PARAMETER NAMES are the ORIGINAL's, from references/LegacySrc/BrnEntityModuleUnity/SharedClasses/
+// PARAMETER NAMES follow references/LegacySrc/BrnEntityModuleUnity/SharedClasses/
 // World/BrnEnvironmentUtil.h (which declares this exact six-parameter form:
 //   ComputeSkyColour(Vector4::InParam lTopColourDrk, Vector4::InParam lHorColourPow,
 //                    Vector4::InParam lSunColourPow, Vector3::InParam lHorBleedSclPow,

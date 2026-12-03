@@ -7397,7 +7397,7 @@ namespace
 // ----------------------------------------------------------------------------
 // BrnTraffic::Neighbour::ConvertOurParameterToTheirs  @0x82705710 (EXPORT HOLE: named bl
 // sites in UpdateParams_UpdatePlan @0x82737CE8 and UpdateParams_HandleLaneChanges
-// @0x82725880, no per-function JSON). Body from the LegacySrc original
+// @0x82725880, no per-function JSON). Body as in LegacySrc
 // (SharedClasses/Traffic/BrnTrafficSection.h:323), whose three asserts are kept.
 // ----------------------------------------------------------------------------
 f32 Neighbour::ConvertOurParameterToTheirs(f32 lfOurParam) const

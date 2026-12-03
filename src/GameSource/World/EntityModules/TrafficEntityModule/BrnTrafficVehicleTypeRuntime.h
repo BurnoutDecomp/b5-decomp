@@ -34,7 +34,7 @@ namespace BrnTraffic
         // ---- lifecycle -----------------------------------------------------------
         // DWARF :60. X360 @0x827521E8 is an EXPORT HOLE: no per-function JSON exists for that
         // address, though TrafficEntityModule::Construct @0x82740220 calls it by name. The
-        // body below is the LegacySrc original verbatim.
+        // body below follows LegacySrc.
         //
         // FLAG (unverifiable, low risk): the ship added mMass_WheelRadius_Z_W, mAttribKey,
         // maiPaintColours and miNumPaintColours, and the export hole hides whether

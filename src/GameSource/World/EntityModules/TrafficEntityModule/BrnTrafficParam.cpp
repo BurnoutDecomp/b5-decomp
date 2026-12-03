@@ -97,7 +97,7 @@ void Param::Construct()
 // baked FastBitArray StrStream asserts cause. The console's own assert strings cite
 // BrnTrafficParam.cpp, so this is its real home.
 //
-// Divergences from the LegacySrc original, asm-decided: mfSpeedDiff is gone (mfAcceleration and
+// Divergences from LegacySrc, asm-decided: mfSpeedDiff is gone (mfAcceleration and
 // mfLastSpeed take its place), mauNeighbourData seeds KU_UNKNOWN_NEIGHBOUR (0xFFFE) rather than
 // KU_INVALID_NEIGHBOUR, the alive/dying SoA bit-sets replace the old flag bits, and mfFrontDist /
 // mfBackDist are derived from the vehicle type's bbox lanes.
