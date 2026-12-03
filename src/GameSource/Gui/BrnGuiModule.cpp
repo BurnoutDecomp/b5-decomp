@@ -4,6 +4,7 @@
 #include "GameShared/GameClasses/System/Resource/CgsResourceIOEvents.h" // original movie acquire request
 #include "GameSource/Gui/BrnGuiDemangledEventTypes.h" // collision-world event 493
 #include "GameSource/Resource/SharedIO/BrnGameDataEvents.h" // collision-world swap requests/replies
+#include "GameSource/GameState/BrnGameActions.h" // BrnGameState::GameStateModuleIO::EmptyTrafficMemoryPool (DWARF BrnGameActions.h:4004)
 #include "GameSource/Resource/BrnResourceAllocator.h" // console-memory markers
 #include "SDKs/EA/GameTalk/GameTalk.h"
 #include "SharedClasses/Gui/SatNav/BrnMapUtils.h"   // [H3b] MapTransform (the sat-nav view-rect install)
@@ -533,22 +534,6 @@ namespace BrnGui
         }
     }
 
-    void GuiModule::PublishNativeMovieResourceRequest(CgsGui::CgsGuiModuleIO::OutputBuffer* lpGuiOutput)
-    {
-        const CgsResource::ID lResourceId = mMovieManager.PendingVideoDataResourceRequest();
-        if (lResourceId.GetHash() == 0)
-            return;
-
-        CgsResource::Events::AcquireResourceRequest lRequest;
-        lRequest.mpUser = mMovieManager.GetRecieverQueue();
-        lRequest.miEventId = MovieManager::KI_VIDEO_DATA_RESOURCE_EVENT_ID;
-        lRequest.miPoolId = 11;
-        lRequest.mResourceId = lResourceId;
-        lpGuiOutput->LockForWrite();
-        lpGuiOutput->GetGuiResourceRequestQueue()->AddEvent(lRequest, 4);
-        lpGuiOutput->UnlockForWrite();
-    }
-
     void GuiModule::PreWorldUpdate(CgsModule::IOBufferStack* lpInputBufferStack,
                                    CgsModule::IOBufferStack* lpOutputBufferStack,
                                    CgsGui::CgsGuiModuleIO::OutputBuffer* lpGuiOutput,
@@ -566,7 +551,19 @@ namespace BrnGui
         mProfileHost.GetProfileManager().LoadProfileUpgradeData(lpGuiOutput, &mEventReceiverQueue);
         lpGuiOutput->UnlockForWrite();
 
-        PublishNativeMovieResourceRequest(lpGuiOutput);
+        // DWARF BrnGuiModule.cpp:1501 (lPendingVideoDataResourceRequestID) / :1505 (lAquireResourceRequest):
+        // the movie manager's pending video-data resource is acquired in line, as ARTIST 0x8251A4D4..0x8251A538 shows.
+        const CgsResource::ID lPendingVideoDataResourceRequestID = mMovieManager.PendingVideoDataResourceRequest();
+        if (lPendingVideoDataResourceRequestID.GetHash() != 0)
+        {
+            CgsResource::Events::AcquireResourceRequest lAquireResourceRequest;
+            lAquireResourceRequest.Construct(mMovieManager.GetRecieverQueue(),
+                                             MovieManager::KI_VIDEO_DATA_RESOURCE_EVENT_ID, 11,
+                                             lPendingVideoDataResourceRequestID);
+            lpGuiOutput->LockForWrite();
+            lpGuiOutput->GetGuiResourceRequestQueue()->AcquireResource(lAquireResourceRequest);
+            lpGuiOutput->UnlockForWrite();
+        }
         CgsGui::GuiModule::PreWorldUpdate(lpInputBufferStack, lpOutputBufferStack,
                                           lpGuiOutput, lpModelOutputBuffer);
         CgsDev::PerfMonCpu::StopMonitor(GuiPerfmons::miGuiModulePreWorldUpdate);
@@ -844,9 +841,12 @@ namespace BrnGui
                     mbTrafficPoolEmptied = true;
                 else
                 {
-                    const bool lbEmpty = true;
-                    lpOutput->GetGameActionQueue()->AddEvent(
-                        reinterpret_cast<const CgsModule::Event*>(&lbEmpty), 13, sizeof(lbEmpty));
+                    BrnGameState::GameStateModuleIO::EmptyTrafficMemoryPool lEmptyTrafficPoolMessage;   // DWARF BrnGuiModule.cpp:829
+                    lEmptyTrafficPoolMessage.mbEmptyPool = true;
+                    CgsGui::CgsGuiModuleIO::OutputBuffer::GameActionQueueStorage* lpGameActionQueue = lpOutput->GetGameActionQueue();   // :832
+                    lpGameActionQueue->AddEvent(&lEmptyTrafficPoolMessage,
+                                                BrnGameState::GameStateModuleIO::EmptyTrafficMemoryPool::mseType,
+                                                sizeof(lEmptyTrafficPoolMessage));
                     mbTrafficPoolEmptied = false;
                 }
                 meCarPoolStateValidationState = E_CARPOOLSTATEVALIDATIONSTATE_WAITING_FOR_POOL_TO_EMPTY;
@@ -855,16 +855,15 @@ namespace BrnGui
         case E_CARPOOLSTATEVALIDATIONSTATE_WAITING_FOR_POOL_TO_EMPTY:
             if (mbTrafficPoolEmptied)
             {
-                CgsResource::Events::InvalidatePoolRequest lRequest;
-                lRequest.mpUser = &mEventReceiverQueue;
-                lRequest.miEventId = BrnResource::E_POOL_TRAFFIC;
-                lRequest.miPoolId = BrnResource::E_POOL_TRAFFIC;
-                lpOutput->GetGuiResourceRequestQueue()->AddEvent(lRequest, 7);
+                CgsResource::Events::InvalidatePoolRequest lInvalidPoolRequest;
+                lInvalidPoolRequest.Construct(&mEventReceiverQueue, BrnResource::E_POOL_TRAFFIC,
+                                              BrnResource::E_POOL_TRAFFIC);
+                lpOutput->GetGuiResourceRequestQueue()->InvalidatePool(lInvalidPoolRequest);
                 meCarPoolStateValidationState = E_CARPOOLSTATEVALIDATIONSTATE_INVALIDATING_FOR_MOVIE;
             }
             break;
         case E_CARPOOLSTATEVALIDATIONSTATE_INVALIDATING_FOR_MOVIE:
-            if (mEventReceiverQueue.GetLength() > 0)
+            if (mEventReceiverQueue.GetLength() >= 1)
             {
                 CGS_ASSERT_AT(mEventReceiverQueue.GetLength() == 1, "mEventReceiverQueue.GetLength() == 1", CGS_ARTIST_FILE, 934);
                 const CgsModule::Event* lpEvent = 0;
@@ -887,16 +886,15 @@ namespace BrnGui
         case E_CARPOOLSTATEVALIDATIONSTATE_INVALID_FOR_MOVIE:
             if (mMovieManager.PendingCarPoolValidate())
             {
-                CgsResource::Events::ValidatePoolRequest lRequest;
-                lRequest.mpUser = &mEventReceiverQueue;
-                lRequest.miEventId = BrnResource::E_POOL_TRAFFIC;
-                lRequest.miPoolId = BrnResource::E_POOL_TRAFFIC;
-                lpOutput->GetGuiResourceRequestQueue()->AddEvent(lRequest, 8);
+                CgsResource::Events::ValidatePoolRequest lValidPoolRequest;
+                lValidPoolRequest.Construct(&mEventReceiverQueue, BrnResource::E_POOL_TRAFFIC,
+                                            BrnResource::E_POOL_TRAFFIC);
+                lpOutput->GetGuiResourceRequestQueue()->ValidatePool(lValidPoolRequest);
                 meCarPoolStateValidationState = E_CARPOOLSTATEVALIDATIONSTATE_VALIDATING_FOR_MOVIE;
             }
             break;
         case E_CARPOOLSTATEVALIDATIONSTATE_VALIDATING_FOR_MOVIE:
-            if (mEventReceiverQueue.GetLength() <= 0)
+            if (mEventReceiverQueue.GetLength() < 1)
                 break;
             {
                 CGS_ASSERT_AT(mEventReceiverQueue.GetLength() == 1, "mEventReceiverQueue.GetLength() == 1", CGS_ARTIST_FILE, 985);
@@ -912,9 +910,12 @@ namespace BrnGui
                     mbTrafficPoolEmptied = false;
                 else
                 {
-                    const bool lbEmpty = false;
-                    lpOutput->GetGameActionQueue()->AddEvent(
-                        reinterpret_cast<const CgsModule::Event*>(&lbEmpty), 13, sizeof(lbEmpty));
+                    BrnGameState::GameStateModuleIO::EmptyTrafficMemoryPool lEmptyTrafficPoolMessage;   // DWARF BrnGuiModule.cpp:947
+                    lEmptyTrafficPoolMessage.mbEmptyPool = false;
+                    CgsGui::CgsGuiModuleIO::OutputBuffer::GameActionQueueStorage* lpGameActionQueue = lpOutput->GetGameActionQueue();   // :950
+                    lpGameActionQueue->AddEvent(&lEmptyTrafficPoolMessage,
+                                                BrnGameState::GameStateModuleIO::EmptyTrafficMemoryPool::mseType,
+                                                sizeof(lEmptyTrafficPoolMessage));
                     CGS_ASSERT_AT(mbTrafficPoolEmptied, "mbTrafficPoolEmptied", CGS_ARTIST_FILE, 1016);
                 }
                 meCarPoolStateValidationState = E_CARPOOLSTATEVALIDATIONSTATE_WAITING_FOR_POOL_TO_FILL;
@@ -923,14 +924,8 @@ namespace BrnGui
             if (!mbTrafficPoolEmptied)
             {
                 CgsResource::SmallResource lResource;
-                CgsResource::Entry::ResourceDescriptor lDescriptor;
-                for (s32 liType = 0; liType < 3; ++liType)
-                {
-                    lResource.m_baseResources[liType] = 0;
-                    lDescriptor.m_baseResourceDescriptors[liType].m_size = 0;
-                    lDescriptor.m_baseResourceDescriptors[liType].m_alignment = 1;
-                }
-                mMovieManager.SetCarPoolValid(true, lResource, lDescriptor);
+                CgsResource::Entry::ResourceDescriptor lResourceDescriptor;
+                mMovieManager.SetCarPoolValid(true, lResource, lResourceDescriptor);
                 meCarPoolStateValidationState = E_CARPOOLSTATEVALIDATIONSTATE_IDLE;
             }
             break;

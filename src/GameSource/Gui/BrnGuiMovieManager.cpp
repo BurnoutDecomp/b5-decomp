@@ -3,6 +3,7 @@
 #include "GameSource/Gui/BrnGuiMovieManager.h"
 #include "GameSource/Resource/SharedIO/BrnGameDataEvents.h" // collision memory response owner
 #include "GameSource/Resource/BrnGameDataModuleIO.h" // original typed Prepare producer
+#include "GameSource/Resource/SharedIO/BrnGameDataRequestQueueImpl.h" // RequestInterface<N>::LoadBundle body (DWARF BrnGameDataRequestQueue.h:902)
 #include "GameShared/GameClasses/System/Resource/CgsResourceIOEvents.h" // LoadBundleRequest
 #include "GameShared/GameClasses/Development/CgsStrStream.h" // original state diagnostic
 #include "GameShared/GameClasses/System/Resource/CgsResourceTypeIds.h"           // E_RESOURCETYPE_VIDEODATA
@@ -145,15 +146,7 @@ namespace BrnGui
         case E_MOVIEMANAGERSTATE_CONSTRUCTED:
         case E_MOVIEMANAGERSTATE_RELEASED:
         {
-            CgsResource::Events::LoadBundleRequest lRequest;
-            lRequest.mpUser = &mReceiverQueue;
-            lRequest.miEventId = 2;
-            lRequest.SetFileName("VIDEOS\\VIDEOLIST.BUNDLE");
-            lRequest.mbLiveUpdateReplace = false;
-            lRequest.mbAllowFailiure = false;
-            lRequest.mbUseHDCache = false;
-            lRequest.miPoolId = 11;
-            lpGameDataInput->GetRequestInterface()->mRequestQueue.AddEvent(lRequest, 2);
+            lpGameDataInput->GetRequestInterface()->LoadBundle(&mReceiverQueue, 2, 11, "VIDEOS\\VIDEOLIST.BUNDLE", false);
         }
             // Fall through: the same call may consume an already-delivered reply.
         case E_MOVIEMANAGERSTATE_PREPARING_LOADING_BUNDLE:

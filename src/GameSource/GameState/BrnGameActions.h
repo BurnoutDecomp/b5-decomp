@@ -80,6 +80,7 @@ namespace GameStateModuleIO
 enum EGameActionType
 {
     E_ACTION_RESET_PLAYER_CAR           = 0,
+    E_ACTION_EMPTY_TRAFFIC_POOL         = 13,    // DWARF BrnGameActions.h:23; size 1 (GuiModule::UpdateCarPoolValidation 0x825142F0)
     // [takedown wave 2026-09-02] the takedown classifier's posts (BrnTakedownManager.cpp). Every id
     // is the live `li r5,<id>` + `li r6,<size>` pair at the named AddEvent site:
     //   3   size 4  TakedownManager::UpdatePlayerResetStatus @0x82388D80/0x82388D7C  DWARF :13  (+0)
@@ -2004,6 +2005,15 @@ CGS_STATIC_ASSERT((offsetof(CarSelectionResponseAction, mHasBeenDrivenBitArray) 
               offsetof(CarSelectionResponseAction, mWreckedArray) == 0x418 &&
               offsetof(CarSelectionResponseAction, miMaxAvailableCars) == 0x428 &&
               sizeof(CarSelectionResponseAction) == 1072), "posted with size 1072");
+
+// Action 13: DWARF BrnGameActions.h:4004 EmptyTrafficMemoryPool { bool mbEmptyPool; }. GuiModule::
+// UpdateCarPoolValidation posts it with true to have the traffic pool emptied for a movie and with
+// false to let it refill (ARTIST 0x825142F8 / 0x825145DC: `stb` the flag, then AddEvent type 13 size 1).
+struct EmptyTrafficMemoryPool : public GameAction<E_ACTION_EMPTY_TRAFFIC_POOL>
+{
+    bool mbEmptyPool;   // h:4006
+};
+CGS_STATIC_ASSERT((sizeof(EmptyTrafficMemoryPool) == 1), "posted with size 1");
 
 // Action 191: loading starts or stops (ProcessStreamingCompleteEvent and FinishStreaming post
 // false).

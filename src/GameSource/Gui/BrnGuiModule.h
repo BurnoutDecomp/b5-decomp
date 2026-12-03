@@ -128,7 +128,6 @@ namespace BrnGui
         void PrepareNativeSystemNotifications();
         void UpdateNativeSystemNotifications(CgsGui::ModelIO::InputBuffer* lpInput);
         void ReleaseNativeSystemNotifications();
-        void PublishNativeMovieResourceRequest(CgsGui::CgsGuiModuleIO::OutputBuffer* lpOutput);
         void UpdateCollisionWorldValidation(CgsGui::CgsGuiModuleIO::OutputBuffer* lpOutput);
         const CgsModule::Event* ReadCollisionWorldResponse(s32 liExpectedType);
         void UpdateCarPoolValidation(CgsGui::CgsGuiModuleIO::OutputBuffer* lpOutput);

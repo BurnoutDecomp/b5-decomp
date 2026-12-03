@@ -40,16 +40,19 @@ namespace CgsModule
         // UpdateCarPoolValidation 0x825143C4..0x825143E0).
         s32 GetFirstEvent(const Event** lppEventData, s32* lpiSize) const
         {
-            if (miCount <= 0)
+            if (miCount > 0)
+            {
+                const CBufferEntry* lpEntry = reinterpret_cast<const CBufferEntry*>(mpBuffer + miStartOffset);
+                *lppEventData = reinterpret_cast<const Event*>(lpEntry + 1);
+                *lpiSize = lpEntry->miSize;
+                return lpEntry->miID;
+            }
+            else
             {
                 *lppEventData = 0;
                 *lpiSize = 0;
                 return -1;
             }
-            const CBufferEntry* lpEntry = reinterpret_cast<const CBufferEntry*>(mpBuffer + miStartOffset);
-            *lppEventData = reinterpret_cast<const Event*>(lpEntry + 1);
-            *lpiSize = lpEntry->miSize;
-            return lpEntry->miID;
         }
 
         // @ 0x82204690 - given the previous event's payload pointer, return the next event (-1 at end).

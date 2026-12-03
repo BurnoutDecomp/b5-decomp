@@ -44,8 +44,14 @@ namespace CgsResource
         typedef rw::BaseResourceDescriptor SmallGraphicsSystemDescriptor;
         typedef rw::BaseResourceDescriptor SmallGraphicsLocalDescriptor;
 
-        SmallResourceDescriptor() {}   // PC build: allow field-by-field fill (X360 fills raw)
-        SmallResourceDescriptor(const SmallMemoryDescriptor& lrMemoryDescriptor);  // :84
+        // :84. The main-memory descriptor defaults to the identity descriptor {0, 1}: a default-
+        // constructed local copies that temporary into lane 0 (ARTIST 0x82514630..0x82514678 in
+        // GuiModule::UpdateCarPoolValidation: the {0,1} temp at +0x58 is loaded as one doubleword and
+        // stored into the descriptor), and the other two lanes keep BaseResourceDescriptor's own {0, 1}.
+        SmallResourceDescriptor(const SmallMemoryDescriptor& lrMemoryDescriptor = SmallMemoryDescriptor())
+        {
+            m_baseResourceDescriptors[E_MEMTYPE_MAINMEMORY] = lrMemoryDescriptor;
+        }
         SmallResourceDescriptor(u32 luSize, u32 luAlignment);                      // :90
         SmallResourceDescriptor(const ResourceDescriptor& lrDescriptor);          // :96
 
@@ -75,8 +81,13 @@ namespace CgsResource
         typedef void* SmallGraphicsSystemResource;
         typedef void* SmallGraphicsLocalResource;
 
-        SmallResource() {}   // PC build: allow field-by-field fill (X360 fills raw)
-        SmallResource(const SmallMemoryResource& lrMemoryResource);          // :220
+        // :220. The three lanes start at zero (BaseResources<3>) and the main-memory lane takes the
+        // argument, which defaults to a null temporary (the `stw r30, 0x58(r1)` pair at ARTIST
+        // 0x82514634 / 0x82514678 in GuiModule::UpdateCarPoolValidation).
+        SmallResource(const SmallMemoryResource& lrMemoryResource = SmallMemoryResource())
+        {
+            m_baseResources[E_MEMTYPE_MAINMEMORY] = lrMemoryResource;
+        }
         SmallResource(const rw::Resource& lrResource);                       // :226
         // Takes the X360 SERIALISED 5-slot resource form (PC rwcore narrowed rw::Resource to
         // <4>; the X360 build reads slot 4 -- same documented delta as ResourceDescriptor=<5>).

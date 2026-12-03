@@ -69,13 +69,7 @@ namespace GameDataIO
             bool lbUseHDCache)
     {
         CgsResource::Events::LoadBundleRequest lEvent;
-        lEvent.mpUser              = lpReceiverQueue;        // +0x00
-        lEvent.miEventId           = liEventId;             // +0x04
-        lEvent.SetFileName(lpcFileName);                    // macFileName @ +0x0C
-        lEvent.miPoolId            = liPoolId;              // +0x8C
-        lEvent.mbUseHDCache        = lbUseHDCache;          // +0x91
-        lEvent.mbLiveUpdateReplace = false;                 // +0x08
-        lEvent.mbAllowFailiure     = false;                 // +0x90
+        lEvent.Construct(lpReceiverQueue, liEventId, lpcFileName, liPoolId, false, false, lbUseHDCache);   // DWARF CgsResourceIOEvents.h:129
 
         return mRequestQueue.AddEvent(
             reinterpret_cast<const CgsModule::Event*>(&lEvent), 2,

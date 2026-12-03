@@ -12,6 +12,7 @@
 #include "GameSource/Gui/SaveLoad/BrnGuiSaveLoadProfile.h"            // BrnGuiSaveLoad::Profile (stored-segment validate)
 #include "GameSource/GameState/Progression/BrnProfile.h"              // BrnProgression::Profile::Serialise/Deserialise + ProfileUpgradeTable
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                       // BrnGui::GuiOverlayWaitFinishRequest (event 188)
+#include "GameSource/Resource/BrnDLCManager.h"                        // BrnResource::g_DLCFeatureAvailability (PROFILEUPG gate)
 #include "GameSource/Network/Managers/BrnNetworkLiveRevengeManager.h" // BrnNetwork::LiveRevengeProfile::ValidateProfile (stored-segment validate)
 
 #include <cstring>   // std::memcpy / std::strncpy
@@ -225,15 +226,12 @@ namespace
                                lpSaveImageDLC1);
     }
 
-    bool ProfileUpgradeFeatureIsEnabled()
-    {
-        return false;
-    }
-
-    void ProfileUpgradeResource_BindFromEvent(CgsResource::BaseResourcePtr& /*lrResourcePtr*/,
-                                              const CgsModule::Event* /*lpEvent*/)
-    {
-    }
+    // The PROFILEUPG upgrade table is gated on the DLC feature table's slot 24: ARTIST reads
+    // maePackForFeature[24] (+0x7C of the table at 0x82FFA7F0) and tests its pack's bit in the
+    // availability mask at ProfileManager::ReadProfileData 0x824FF2AC, ReportTaskCompleted 0x82513F38 and
+    // LoadProfileUpgradeData 0x825135E8.
+    // PROVISIONAL NAME: no DWARF/PS3/SDK name found for the feature in slot 24; ARTIST 0x825135E8.
+    const s32 KI_DLC_FEATURE_PROFILE_UPGRADE = 24;
 
     // ---- stored-image CgsArray count-word offsets (the ctor's -1 sentinels) ---------
     // The serialised segments are console-format byte images (FixedSizeOpaqueBuffer), so
@@ -520,8 +518,8 @@ bool ProfileManager::AutosaveIsEnabled() const
 // ---------------------------------------------------------------------------
 void ProfileManager::AttachMessageDisplay(ProfileMessageDisplay* lpMessageDisplay)
 {
-    CGS_ASSERT(lpMessageDisplay != 0, "lpMessageDisplay != NULL");
-    CGS_ASSERT(mpMessageDisplay == 0, "AttachMessageDisplay: MessageDisplay already attached");
+    CGS_ASSERT_AT(lpMessageDisplay != 0, "lpMessageDisplay != NULL", CGS_ARTIST_FILE, 523);
+    CGS_ASSERT_AT(mpMessageDisplay == 0, "AttachMessageDisplay: MessageDisplay already attached", CGS_ARTIST_FILE, 524);
 
     mpMessageDisplay = lpMessageDisplay;
 }
@@ -755,7 +753,7 @@ void ProfileManager::SetProgressionProfile(BrnProgression::Profile* lpProgressio
 // ---------------------------------------------------------------------------
 void ProfileManager::SetLiveRevengeProfile(BrnNetwork::LiveRevengeProfile* lpLiveRevengeProfile)
 {
-    CGS_ASSERT(lpLiveRevengeProfile != 0, "lpLiveRevengeProfile != NULL");
+    CGS_ASSERT_AT(lpLiveRevengeProfile != 0, "lpLiveRevengeProfile != NULL", CGS_ARTIST_FILE, 758);
 
     mpLiveRevengeProfile = lpLiveRevengeProfile;
 }
@@ -1252,7 +1250,7 @@ void ProfileManager::ReportTaskCompleted()
                 // Deserialise the stored image into the live progression profile
                 // (with the optional PROFILEUPG table -- disabled on PC, see the leaf).
                 const void* lpUpgradeData = 0;
-                if (ProfileUpgradeFeatureIsEnabled())
+                if (BrnResource::g_DLCFeatureAvailability.IsFeatureAvailable(KI_DLC_FEATURE_PROFILE_UPGRADE))
                 {
                     lpUpgradeData = mProfileUpgradeResourcePtr.GetMemoryResource();
                 }
@@ -1409,7 +1407,7 @@ void ProfileManager::ReadProfileData()
     // The optional PROFILEUPG upgrade table (feature-gated; disabled on PC -- the
     // X360 instances mProfileUpgradeResourcePtr when the gate passes).
     const void* lpUpgradeData = 0;
-    if (ProfileUpgradeFeatureIsEnabled())
+    if (BrnResource::g_DLCFeatureAvailability.IsFeatureAvailable(KI_DLC_FEATURE_PROFILE_UPGRADE))
     {
         lpUpgradeData = mProfileUpgradeResourcePtr.GetMemoryResource();
     }
@@ -1546,25 +1544,22 @@ s32 ProfileManager::CopyImageToBuffer(const CgsGui::ImageFileInfo* lpSourceImage
 s32 ProfileManager::LoadProfileUpgradeData(CgsGui::CgsGuiModuleIO::OutputBuffer* lpOutputBuffer,
                                            CgsModule::BaseEventReceiverQueue* lpResponseQueue)
 {
-    // Feature gate: without the upgrade content the load reports "complete".
-    if (!ProfileUpgradeFeatureIsEnabled())
+    // Feature gate (ARTIST 0x825135E8): without the upgrade content the load reports "complete".
+    if (!BrnResource::g_DLCFeatureAvailability.IsFeatureAvailable(KI_DLC_FEATURE_PROFILE_UPGRADE))
     {
         return 1;
     }
 
+    const CgsModule::Event* lpEvent;
+    s32 liEventSize;
     switch (meProfileUpgradeLoadStage)
     {
         case 0:
         {
-            // Request the PROFILEUPG.BIN bundle load (resource request tag 2).
+            // Request the PROFILEUPG.BIN bundle load into pool 5 (ARTIST 0x82513650..0x82513694).
             CgsResource::Events::LoadBundleRequest lRequest;
-            lRequest.mpUser    = lpResponseQueue;
-            lRequest.miEventId = 1;
-            lRequest.SetFileName("PROFILEUPG.BIN");
-
-            lpOutputBuffer->GetGuiResourceRequestQueue()->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lRequest),
-                KI_RESOURCE_REQUEST_LOAD_BUNDLE, sizeof(lRequest));
+            lRequest.Construct(lpResponseQueue, 1, "PROFILEUPG.BIN", KI_PROFILEUPG_POOL_ID, false, true, false);
+            lpOutputBuffer->GetGuiResourceRequestQueue()->LoadBundle(lRequest);
 
             meProfileUpgradeLoadStage = 1;
             return 0;
@@ -1578,12 +1573,12 @@ s32 ProfileManager::LoadProfileUpgradeData(CgsGui::CgsGuiModuleIO::OutputBuffer*
                 return 0;
             }
 
-            const CgsModule::Event* lpEvent = 0;
-            s32 liSize = 0;
-            for (lpResponseQueue->GetFirstEvent(&lpEvent, &liSize); lpEvent != 0;
-                 lpResponseQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+            for (lpResponseQueue->GetFirstEvent(&lpEvent, &liEventSize); lpEvent != 0;
+                 lpResponseQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
             {
-                CGS_ASSERT(lpEvent != 0, "lpResponse");
+                const CgsResource::Events::LoadBundleResponse* lpResponse =
+                    reinterpret_cast<const CgsResource::Events::LoadBundleResponse*>(lpEvent);
+                CGS_ASSERT_AT(lpResponse != 0, "lpResponse", CGS_ARTIST_FILE, 296);
             }
             lpResponseQueue->Clear();
 
@@ -1593,19 +1588,10 @@ s32 ProfileManager::LoadProfileUpgradeData(CgsGui::CgsGuiModuleIO::OutputBuffer*
 
         case 2:
         {
-            // Request the PROFILEUPG resource acquire (tag 4, pool 5, type-5 id).
+            // Request the PROFILEUPG resource acquire (ARTIST 0x82513744..0x82513780).
             CgsResource::Events::AcquireResourceRequest lRequest;
-            lRequest.mpUser    = lpResponseQueue;
-            lRequest.miEventId = 1;
-            lRequest.miPoolId  = KI_PROFILEUPG_POOL_ID;
-            lRequest.mResourceId.SetHash(
-                static_cast<u64>(static_cast<u32>(CgsResource::ID::HashString(
-                    reinterpret_cast<const u8*>("PROFILEUPG")))) |
-                (static_cast<u64>(KI_PROFILEUPG_POOL_ID) << 32));
-
-            lpOutputBuffer->GetGuiResourceRequestQueue()->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lRequest),
-                KI_RESOURCE_REQUEST_ACQUIRE_RESOURCE, sizeof(lRequest));
+            lRequest.Construct(lpResponseQueue, 1, KI_PROFILEUPG_POOL_ID, "PROFILEUPG");
+            lpOutputBuffer->GetGuiResourceRequestQueue()->AcquireResource(lRequest);
 
             meProfileUpgradeLoadStage = 3;
             return 0;
@@ -1619,13 +1605,18 @@ s32 ProfileManager::LoadProfileUpgradeData(CgsGui::CgsGuiModuleIO::OutputBuffer*
                 return 0;
             }
 
-            const CgsModule::Event* lpEvent = 0;
-            s32 liSize = 0;
-            for (lpResponseQueue->GetFirstEvent(&lpEvent, &liSize); lpEvent != 0;
-                 lpResponseQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+            for (lpResponseQueue->GetFirstEvent(&lpEvent, &liEventSize); lpEvent != 0;
+                 lpResponseQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
             {
-                CGS_ASSERT(lpEvent != 0, "lpAcquire");
-                ProfileUpgradeResource_BindFromEvent(mProfileUpgradeResourcePtr, lpEvent);
+                const CgsResource::Events::AcquireResourceResponse* lpAcquire =
+                    reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent);
+                CGS_ASSERT_AT(lpAcquire != 0, "lpAcquire", CGS_ARTIST_FILE, 335);
+                // The response's {mpResourceMemory, mpSourceEntry} pair at +0x18 is a ResourceHandle
+                // (DWARF CgsResourceIOEvents.h:824 mHandle; the tree's response still spells it inline).
+                CgsResource::ResourceHandle lHandle;
+                lHandle.mpResourceMemory = lpAcquire->mpResourceMemory;
+                lHandle.mpSourceEntry    = lpAcquire->mpSourceEntry;
+                mProfileUpgradeResourcePtr = lHandle;
             }
             lpResponseQueue->Clear();
 
@@ -1637,7 +1628,7 @@ s32 ProfileManager::LoadProfileUpgradeData(CgsGui::CgsGuiModuleIO::OutputBuffer*
             return 1;
 
         default:
-            CGS_FAIL("ProgressionManager::meProfileUpgradeLoadStage in a weird state");
+            CGS_FAIL_AT("ProgressionManager::meProfileUpgradeLoadStage in a weird state", CGS_ARTIST_FILE, 356);
             return 0;
     }
 }

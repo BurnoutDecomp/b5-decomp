@@ -76,6 +76,35 @@ namespace CgsResource
                                       sizeof(lRequest));
             }
 
+            // DWARF h:162 / :169: queue the bundle load / unload record under its own event id with
+            // its size (the GUI resource module and the movie / profile / world-data builders post
+            // their requests through these).
+            bool LoadBundle(const Events::LoadBundleRequest& lRequest)
+            {
+                return this->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lRequest), EVENT_LOADBUNDLE,
+                                      sizeof(lRequest));
+            }
+
+            bool UnloadBundle(const Events::UnloadBundleRequest& lRequest)
+            {
+                return this->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lRequest), EVENT_UNLOADBUNDLE,
+                                      sizeof(lRequest));
+            }
+
+            // DWARF h:197 / :204.
+            bool InvalidatePool(const Events::InvalidatePoolRequest& lRequest)
+            {
+                return this->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lRequest), EVENT_INVALIDATEPOOL,
+                                      sizeof(lRequest));
+            }
+
+            bool ValidatePool(const Events::ValidatePoolRequest& lRequest)
+            {
+                return this->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lRequest), EVENT_VALIDATEPOOL,
+                                      sizeof(lRequest));
+            }
+
+            // DWARF h:176.
             bool AcquireResource(const Events::AcquireResourceRequest& lRequest)
             {
                 return this->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lRequest), EVENT_ACQUIRERESOURCE,
