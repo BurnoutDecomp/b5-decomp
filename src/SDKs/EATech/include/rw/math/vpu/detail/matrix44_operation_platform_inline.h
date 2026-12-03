@@ -38,30 +38,44 @@ namespace vpu
 //  Mult -- FAITHFUL (vspltw broadcast + vmaddfp multiply-accumulate)
 // =====================================================================================
 
-inline Vector4 Mult(Vector4::InParam v, Matrix44::InParam m)
+// DWARF matrix44_operation_platform_inline.h:62 `Vector4 Mult(Vector4, Matrix44)` (locals x, y, z, w and
+// result, VectorIntrinsic, :64): the four lanes of v are broadcast and multiply the matrix rows,
+// the first product a vmulfp (the XDK does not fold vmaddfp(a, b, +0)), the rest vmaddfp.
+// ARTIST: Im3dBase<BasicColouredTexturedVertex>::SetTransform(M, M) 0x827DC478 (vp.row0 * splat(m00),
+// then vmaddfp vp.row1 * splat(m01) + acc ...), four of them inlined by Mult(Matrix44, Matrix44). The SDK declares
+// both overloads `inline __attribute__ ((always_inline))` (LegacySrc rwmath 1.02.00 vpu/detail/
+// matrix44_operation_platform_inline.h), the GCC spelling of a forced inline, as for Mult(Matrix44Affine,
+// Matrix44Affine) in matrix44affine_operation.h.
+__forceinline Vector4 Mult(Vector4::InParam v, Matrix44::InParam m)
 {
-    // x/y/z/w = vspltw(v, X/Y/Z/W): broadcast each component of v.
-    // result = vmaddfp(m.xAxis, x, 0);  += m.yAxis*y; += m.zAxis*z; += m.wAxis*w;
-    // i.e. per output lane k: sum_i m.row_i.lane[k] * v.lane[i].
-    VectorIntrinsic result;
-    for (int k = 0; k < 4; ++k)
-    {
-        result.v[k] =
-              m.xAxis.mV.v[k] * v.mV.v[VectorAxisX]
-            + m.yAxis.mV.v[k] * v.mV.v[VectorAxisY]
-            + m.zAxis.mV.v[k] * v.mV.v[VectorAxisZ]
-            + m.wAxis.mV.v[k] * v.mV.v[VectorAxisW];
-    }
+    const VectorIntrinsic x = __vspltw(v.mV, 0);
+    const VectorIntrinsic y = __vspltw(v.mV, 1);
+    const VectorIntrinsic z = __vspltw(v.mV, 2);
+    const VectorIntrinsic w = __vspltw(v.mV, 3);
+    VectorIntrinsic result = __vmulfp(m.xAxis.mV, x);
+    result = __vmaddfp(m.yAxis.mV, y, result);
+    result = __vmaddfp(m.zAxis.mV, z, result);
+    result = __vmaddfp(m.wAxis.mV, w, result);
     return Vector4(result);
 }
 
-inline Matrix44 Mult(Matrix44::InParam m, Matrix44::InParam b)
+// DWARF matrix44_operation_platform_inline.h:79 `Matrix44 Mult(Matrix44, Matrix44)`: each row of m
+// through Mult(Vector4, Matrix44) (the three `Mult` entries in the DWARF call list of
+// Im3dBase::SetTransform(M, M) are the inlined rows).
+__forceinline Matrix44 Mult(Matrix44::InParam m, Matrix44::InParam b)
 {
     return Matrix44(
         Mult(m.xAxis, b),
         Mult(m.yAxis, b),
         Mult(m.zAxis, b),
         Mult(m.wAxis, b));
+}
+
+// DWARF matrix44_operation_inline.h:26/:95 `Matrix44 operator*(Matrix44, Matrix44)` is Mult(a, b); the SDK declares it
+// always_inline too (LegacySrc rwmath 1.02.00 vpu/matrix44_operation.h:56).
+__forceinline Matrix44 operator*(Matrix44::InParam a, Matrix44::InParam b)
+{
+    return Mult(a, b);
 }
 
 // Transpose -- FAITHFUL. The X360 vmrghw/vmrglw 4x4 word-interleave cascade is the standard

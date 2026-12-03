@@ -94,42 +94,7 @@ void ImRenderer<V>::Construct(rw::IResourceAllocator* lpAllocator,
     }
 }
 
-template <typename V>
-bool ImRenderer<V>::SetProgram(s8 li8Program)
-{
-    CGS_ASSERT_AT(mapVertexProgramBuffer[li8Program] != 0,
-        "mapVertexProgramBuffer[ li8Program ] != NULL", KAC_IM_RENDERER_ASSERT_FILE, 526);
-    CGS_ASSERT_AT(mapPixelProgramBuffer[li8Program] != 0,
-        "mapPixelProgramBuffer[ li8Program ] != NULL", KAC_IM_RENDERER_ASSERT_FILE, 527);
-    if (shadow::Device::SetVertexProgram(
-        reinterpret_cast<const renderengine::ProgramBufferData*>(mapVertexProgramBuffer[li8Program])))
-    {
-        mi8CurrentProgram = li8Program;
-        shadow::Device::SetPixelProgram(
-            reinterpret_cast<const renderengine::ProgramBufferData*>(mapPixelProgramBuffer[li8Program]));
-        return true;
-    }
-    return false;
-}
-
-template <typename V>
-void ImRenderer<V>::BeginRendering()
-{
-    CGS_ASSERT(mapVertexProgramBuffer[0] != 0, "mapVertexProgramBuffer[ 0 ] != NULL");
-    CGS_ASSERT(mapPixelProgramBuffer[0] != 0, "mapPixelProgramBuffer[ 0 ] != NULL");
-    CGS_ASSERT(mgpActiveRenderer == 0, "mgpActiveRenderer == NULL");
-    mgpActiveRenderer = this;
-    shadow::Device::ResetShadowing();
-    const renderengine::ProgramBufferData* const lpVertex =
-        reinterpret_cast<const renderengine::ProgramBufferData*>(mapVertexProgramBuffer[0]);
-    const renderengine::ProgramBufferData* const lpPixel =
-        reinterpret_cast<const renderengine::ProgramBufferData*>(mapPixelProgramBuffer[0]);
-    mi8CurrentProgram = 0;
-    shadow::Device::SetVertexProgram(lpVertex);
-    shadow::Device::SetPixelProgram(lpPixel);
-    shadow::Device::SetVertexDescriptor(
-        reinterpret_cast<const renderengine::VertexDescriptorData*>(mpVertexDescriptor));
-}
+#include "GameShared/GameClasses/Graphics/ImmediateMode/CgsImRendererBindPrograms.inl"
 
 template <typename V>
 void ImRenderer<V>::EndRendering()
@@ -139,18 +104,6 @@ void ImRenderer<V>::EndRendering()
     mgpActiveRenderer = 0;
 }
 
-template <typename V>
-void Im3dBase<V>::SetTransform(Matrix44 lTransform)
-{
-    mCurrentTransform = lTransform;
-    renderengine::FloatShaderStateIterator lIterator;
-    renderengine::Device::BeginShaderStates(maWorldViewProjStateHandle[this->mi8CurrentProgram], lIterator);
-    *lIterator.m_dest++ = lTransform.xAxis;
-    *lIterator.m_dest++ = lTransform.yAxis;
-    *lIterator.m_dest++ = lTransform.zAxis;
-    *lIterator.m_dest = lTransform.wAxis;
-}
-
 template void ImRenderer<PositionOnlyVertex>::Construct(
     rw::IResourceAllocator*, const void* const*, const u32*, const void* const*, const u32*, s8);
 template s8 ImRenderer<PositionOnlyVertex>::AddProgram(
@@ -158,39 +111,5 @@ template s8 ImRenderer<PositionOnlyVertex>::AddProgram(
 template bool ImRenderer<PositionOnlyVertex>::SetProgram(s8);
 template void ImRenderer<PositionOnlyVertex>::BeginRendering();
 template void ImRenderer<PositionOnlyVertex>::EndRendering();
-template void Im3dBase<PositionOnlyVertex>::SetTransform(Matrix44);
-
-void Im3dZOnly::Construct(rw::IResourceAllocator* lpAllocator)
-{
-    static const f32 KAF_IDENTITY[16] =
-    {
-        1.0f, 0.0f, 0.0f, 0.0f,
-        0.0f, 1.0f, 0.0f, 0.0f,
-        0.0f, 0.0f, 1.0f, 0.0f,
-        0.0f, 0.0f, 0.0f, 1.0f,
-    };
-    for (u32 luByte = 0; luByte < sizeof(mCurrentTransform); ++luByte)
-    {
-        reinterpret_cast<u8*>(&mCurrentTransform)[luByte] = reinterpret_cast<const u8*>(KAF_IDENTITY)[luByte];
-    }
-
-    const void* const lapVertexProgramBinary[1] = { gaIm3dZOnlyVertexProgram };
-    const u32 lauVertexProgramSize[1] = { sizeof(gaIm3dZOnlyVertexProgram) };
-    const void* const lapPixelProgramBinary[1] = { gaIm3dZOnlyPixelProgram };
-    const u32 lauPixelProgramSize[1] = { sizeof(gaIm3dZOnlyPixelProgram) };
-    const s8    KI8_PROGRAMS_BUILT        = 1;
-    ImRenderer<PositionOnlyVertex>::Construct(
-        lpAllocator,
-        lapVertexProgramBinary, lauVertexProgramSize,
-        lapPixelProgramBinary,  lauPixelProgramSize,
-        KI8_PROGRAMS_BUILT);
-
-    renderengine::ProgramBufferData* const lpVertexProgram =
-        reinterpret_cast<renderengine::ProgramBufferData*>(mapVertexProgramBuffer[0]);
-    CGS_ASSERT(lpVertexProgram != 0, "mapVertexProgramBuffer[ li8Program ] != NULL");
-    renderengine::ProgramBuffer::GetVariableHandleByName(
-        lpVertexProgram, reinterpret_cast<const u8*>("worldViewProj"),
-        &maWorldViewProjStateHandle[0]);
-}
 
 } // namespace CgsGraphics

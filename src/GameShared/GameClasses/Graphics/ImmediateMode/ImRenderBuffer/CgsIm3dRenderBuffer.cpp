@@ -128,18 +128,33 @@ bool Im3dRenderBuffer::HandleCommand(const ImCommand* c, Im3dBase<BasicColouredT
         CgsDev::Assert::EndAssert();
     }
     Im3d* r = static_cast<Im3d*>(renderer);
-    if (c->muType == 17)
+    // DWARF CgsIm3dRenderBuffer.h:315 / :322 / :328 (locals lpImRenderer and one lpCommand per mask case).
+    // ARTIST 0x827E1DB8 compares the command type with 17, 18, 19 in turn (a switch), the two push
+    // cases share one PushMask call (the two-argument overloads inline into it), PopMask returns true,
+    // and every other type falls to the common 3D handler.
+    switch (c->muType)
     {
-        const ImCommandPushMaskTextureState<BasicColouredTexturedVertex>* p = static_cast<const ImCommandPushMaskTextureState<BasicColouredTexturedVertex>*>(c);
-        r->PushMask(const_cast<renderengine::TextureState*>(p->mpTextureState), 0, p->mpVertices); return true;
+    case 17:
+        {
+            const ImCommandPushMaskTextureState<BasicColouredTexturedVertex>* lpCommand =
+                static_cast<const ImCommandPushMaskTextureState<BasicColouredTexturedVertex>*>(c);
+            r->PushMask(const_cast<renderengine::TextureState*>(lpCommand->mpTextureState), lpCommand->mpVertices);
+        }
+        break;
+    case 18:
+        {
+            const ImCommandPushMaskTexture<BasicColouredTexturedVertex>* lpCommand =
+                static_cast<const ImCommandPushMaskTexture<BasicColouredTexturedVertex>*>(c);
+            r->PushMask(lpCommand->mpTexture, lpCommand->mpVertices);
+        }
+        break;
+    case 19:
+        r->PopMask();
+        break;
+    default:
+        return Im3dRenderBufferBase<BasicColouredTexturedVertex>::HandleCommand(c, renderer);
     }
-    if (c->muType == 18)
-    {
-        const ImCommandPushMaskTexture<BasicColouredTexturedVertex>* p = static_cast<const ImCommandPushMaskTexture<BasicColouredTexturedVertex>*>(c);
-        r->PushMask(0, p->mpTexture, p->mpVertices); return true;
-    }
-    if (c->muType == 19) { r->PopMask(); return true; }
-    return Im3dRenderBufferBase<BasicColouredTexturedVertex>::HandleCommand(c, renderer);
+    return true;
 }
 
 #define INSTANTIATE(V) \

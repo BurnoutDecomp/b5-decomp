@@ -20,11 +20,15 @@ namespace vpu
 
 inline void Vector4::Set(float x, float y, float z, float w)
 {
-    // VectorIntrinsicUnion u; u.scalarFloat[0..3] = x,y,z,w; mV = u.vector;
-    mV.v[0] = x;
-    mV.v[1] = y;
-    mV.v[2] = z;
-    mV.v[3] = w;
+    // DWARF vector4_type_inline.h:28 `Vector4::Set(float, float, float, float)`, local `VectorIntrinsicUnion u`
+    // at :31. ARTIST builds the four floats in a stack union and loads the vector from it: Im3d::
+    // SaveMaskShaderConstants 0x827F19F0..0x827F1A28 stfs x4 -> lvx -> stvx into the layer's vector.
+    detail::VectorIntrinsicUnion u;
+    u.scalarFloat[0] = x;
+    u.scalarFloat[1] = y;
+    u.scalarFloat[2] = z;
+    u.scalarFloat[3] = w;
+    mV = u.vector;
 }
 
 inline void Vector4::Set(VecFloat::InParam x, VecFloat::InParam y, VecFloat::InParam z, VecFloat::InParam w)

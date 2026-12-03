@@ -64,6 +64,24 @@ namespace renderengine
     // ARTIST 822768D0 writes the destination followed by the complete handle.
     struct FloatShaderStateIterator
     {
+        // DWARF device.h:832 / :843 (the PS3 header's FloatShaderStateIterator declares Write for a
+        // Vector4 and a Matrix44; ARTIST's Im3dBase::SetTransform 0x8227B908..0x8227B928 and
+        // Im3d::SetMaskPixelShaderState 0x827ECFC0..0x827ED08C show both inlined). The Matrix44 form
+        // loads m_dest once and stores the four rows at fixed offsets (a per-row `*m_dest++` reloads
+        // m_dest after every vector store). The Vector4 form stores through m_dest and leaves it where it
+        // was: Im3d::PopMask's single write (ARTIST 0x827DD104..0x827DD110) never advances it, and the four-write
+        // site (SetMaskPixelShaderState) steps m_dest itself between writes, as the 2D renderers do.
+        void Write(const rw::math::vpu::Vector4& lValue) { *m_dest = lValue; }
+        void Write(const rw::math::vpu::Matrix44& lValue)
+        {
+            rw::math::vpu::Vector4* const lpDest = m_dest;
+            lpDest[0] = lValue.xAxis;
+            lpDest[1] = lValue.yAxis;
+            lpDest[2] = lValue.zAxis;
+            lpDest[3] = lValue.wAxis;
+            m_dest = lpDest + 4;
+        }
+
         rw::math::vpu::Vector4* m_dest;
         ProgramVariableHandle m_handle;
     };

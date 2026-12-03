@@ -187,37 +187,4 @@ template void ImRenderer<BasicColouredVertex>::BeginRendering();
 template void ImRenderer<BasicColouredVertex>::EndRendering();
 template void ImRenderer<BasicColouredVertex>::Render(renderengine::PrimitiveType, const BasicColouredVertex*, u32);
 
-void Im3dUntex::Construct(rw::IResourceAllocator* lpAllocator)
-{
-    static const f32 KAF_IDENTITY[16] =
-    {
-        1.0f, 0.0f, 0.0f, 0.0f,
-        0.0f, 1.0f, 0.0f, 0.0f,
-        0.0f, 0.0f, 1.0f, 0.0f,
-        0.0f, 0.0f, 0.0f, 1.0f,
-    };
-    for (u32 luByte = 0; luByte < sizeof(mCurrentTransform); ++luByte)
-    {
-        reinterpret_cast<u8*>(&mCurrentTransform)[luByte] = reinterpret_cast<const u8*>(KAF_IDENTITY)[luByte];
-    }
-
-    const void* const lapVertexProgramBinary[1] = { gaIm3dUntexVertexProgram };
-    const u32 lauVertexProgramSize[1] = { sizeof(gaIm3dUntexVertexProgram) };
-    const void* const lapPixelProgramBinary[1] = { gaIm3dUntexPixelProgram };
-    const u32 lauPixelProgramSize[1] = { sizeof(gaIm3dUntexPixelProgram) };
-    const s8    KI8_PROGRAMS_BUILT        = 1;
-    ImRenderer<BasicColouredVertex>::Construct(
-        lpAllocator,
-        lapVertexProgramBinary, lauVertexProgramSize,
-        lapPixelProgramBinary,  lauPixelProgramSize,
-        KI8_PROGRAMS_BUILT);
-
-    renderengine::ProgramBufferData* const lpVertexProgram =
-        reinterpret_cast<renderengine::ProgramBufferData*>(mapVertexProgramBuffer[0]);
-    CGS_ASSERT(lpVertexProgram != 0, "mapVertexProgramBuffer[ li8Program ] != NULL");
-    renderengine::ProgramBuffer::GetVariableHandleByName(
-        lpVertexProgram, reinterpret_cast<const u8*>("worldViewProj"),
-        &maWorldViewProjStateHandle[0]);
-}
-
 } // namespace CgsGraphics

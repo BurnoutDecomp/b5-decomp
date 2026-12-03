@@ -122,65 +122,75 @@ const VolRef::Volume* VolumeStore<tiCapacity>::GetVolume(s32 liVolumeIndex) cons
 // other type trips the "Volume type not supported" assert and falls back to the identity
 // {0, 1}. Entries 1..4 are always {0, 1}. DWARF (CgsVolumeStore.h:350) attests this method
 // NON-const.
+namespace
+{
+    // File-local stand-in for the ResourceDescriptor construction of the six rw::collision
+    // XVolume::GetResourceDescriptor statics the DWARF call list of ReplaceVolume names (Sphere, Capsule,
+    // Triangle, Box, Cylinder, Aggregate; SDK code this tree does not carry). Each returns a descriptor
+    // whose entry 0 is the type's serialised size and alignment (ARTIST 0x828C5AF0: {0x60, 0x10} for all
+    // six) and whose other four entries keep their identity {0, 1}.
+    CgsResource::ResourceDescriptor MakeVolumeDescriptor(u32 luSize, u32 luAlignment)
+    {
+        CgsResource::ResourceDescriptor lDescriptor;
+        lDescriptor.m_baseResourceDescriptors[0] = rw::BaseResourceDescriptor(luSize, luAlignment);
+        return lDescriptor;
+    }
+}
+
 template <s32 tiCapacity>
 CgsResource::ResourceDescriptor
 VolumeStore<tiCapacity>::GetVolumeResourceDescriptor(const VolRef::Volume* lpVolume)
 {
-    // ARTIST 828C5AA8: the descriptor pointer at +0x40 owns the type word.
-    const s32 liRwVolumeType = static_cast<s32>(
-        reinterpret_cast<const rw::collision::Volume*>(lpVolume)->GetType());
+    // DWARF CgsVolumeStore.h:355 (local lVolumeType), the call list of ReplaceVolume (one XVolume::
+    // GetResourceDescriptor per type). ARTIST 0x828C5AA8: the descriptor pointer at +0x40 owns the type
+    // word; the six cases are separate arms (a six-entry jump table, all landing on one {0x60, 0x10}
+    // block that is copied over entry 0 at 0x828C5B6C); any other type trips the tripwire at line 366
+    // and returns the identity descriptor.
+    const rw::collision::VolumeType lVolumeType =
+        reinterpret_cast<const rw::collision::Volume*>(lpVolume)->GetType();
 
-    // Entry0 size/align, selected by the RW collision-volume type.
-    u32 luEntry0Size;
-    u32 luEntry0Align;
-
-    switch (liRwVolumeType)
+    switch (lVolumeType)
     {
-    case 1:   // the six rw::collision primitive volume types
-    case 2:
-    case 3:
-    case 4:
-    case 5:
-    case 6:
-        luEntry0Size  = 0x60u;   // 96 bytes
-        luEntry0Align = 0x10u;   // 16-byte aligned
-        break;
+    case rw::collision::VOLUMETYPESPHERE:
+        return MakeVolumeDescriptor(0x60u, 0x10u);
+    case rw::collision::VOLUMETYPECAPSULE:
+        return MakeVolumeDescriptor(0x60u, 0x10u);
+    case rw::collision::VOLUMETYPETRIANGLE:
+        return MakeVolumeDescriptor(0x60u, 0x10u);
+    case rw::collision::VOLUMETYPEBOX:
+        return MakeVolumeDescriptor(0x60u, 0x10u);
+    case rw::collision::VOLUMETYPECYLINDER:
+        return MakeVolumeDescriptor(0x60u, 0x10u);
+    case rw::collision::VOLUMETYPEAGGREGATE:
+        return MakeVolumeDescriptor(0x60u, 0x10u);
     default:
         CGS_FAIL_AT("Volume type not supported by CgsVolumeManager", CGS_ARTIST_VOLUME_STORE_FILE, 366);
-        luEntry0Size  = 0u;
-        luEntry0Align = 1u;
-        break;
+        return MakeVolumeDescriptor(0u, 1u);
     }
-
-    CgsResource::ResourceDescriptor lDescriptor;
-    rw::BaseResourceDescriptor* lpEntries = lDescriptor.m_baseResourceDescriptors;
-
-    lpEntries[0].m_size = luEntry0Size;  lpEntries[0].m_alignment = luEntry0Align;
-    lpEntries[1].m_size = 0;             lpEntries[1].m_alignment = 1;
-    lpEntries[2].m_size = 0;             lpEntries[2].m_alignment = 1;
-    lpEntries[3].m_size = 0;             lpEntries[3].m_alignment = 1;
-    lpEntries[4].m_size = 0;             lpEntries[4].m_alignment = 1;
-
-    return lDescriptor;
 }
 
-// h:386. The primitive-volume predicate, read out of the copy ReplaceVolume inlined:
-// the RW collision-volume type comes from the double indirection at VolRef::Volume+0x40
-// (lwz r11,0x40; lwz r11,0(r11)) and the block is primitive when (type-1) <= 4, i.e.
-// types 1..5 (SPHERE, CAPSULE, TRIANGLE, BOX, CYLINDER) -- NOT the aggregate type 6.
-// ⚠️ De-inlined into its DWARF-declared home (h:386) as the pure predicate its name
-// states; the console folded it into ReplaceVolume, so which side of that boundary the
-// "Aggregate volumes are not supported" assert stood on is NOT separately attested. Both
-// placements are behaviour-identical (the assert is a non-gating tripwire and the caller
-// returns false either way); it is kept at the call site because the message is about the
-// STORE refusing the volume, not about the test.
+// h:386 (local lVolumeType at :389). The primitive-volume predicate: the RW collision-volume type comes
+// from the double indirection at VolRef::Volume+0x40 (lwz r11,0x40; lwz r11,0(r11)) and the five
+// primitive types (SPHERE, CAPSULE, TRIANGLE, BOX, CYLINDER) answer true, the aggregate and anything
+// else false. ARTIST inlines it into ReplaceVolume (0x828CC224..0x828CC244: the range test of types
+// 1..5 materialised as a bool, then compared with zero).
 template <s32 tiCapacity>
 bool VolumeStore<tiCapacity>::IsPrimitiveVolume(const VolRef::Volume* lpVolume) const
 {
-    const s32 liRwVolumeType = static_cast<s32>(
-        reinterpret_cast<const rw::collision::Volume*>(lpVolume)->GetType());
+    const rw::collision::VolumeType lVolumeType =
+        reinterpret_cast<const rw::collision::Volume*>(lpVolume)->GetType();
 
-    return static_cast<u32>(liRwVolumeType - 1) <= 4u;
+    switch (lVolumeType)
+    {
+    case rw::collision::VOLUMETYPESPHERE:
+    case rw::collision::VOLUMETYPECAPSULE:
+    case rw::collision::VOLUMETYPETRIANGLE:
+    case rw::collision::VOLUMETYPEBOX:
+    case rw::collision::VOLUMETYPECYLINDER:
+        return true;
+    default:
+        return false;
+    }
 }
 
 // h:318 @ 0x828CC1D8 (store-for-store). Overwrite the pooled slot at liVolumeIndex with a
@@ -194,21 +204,21 @@ bool VolumeStore<tiCapacity>::ReplaceVolume(s32 liVolumeIndex, const VolRef::Vol
     CGS_ASSERT_AT(liVolumeIndex >= 0 && liVolumeIndex < tiCapacity,
                   "liVolumeIndex >= 0 && liVolumeIndex < BufferSize", CGS_ARTIST_VOLUME_STORE_FILE, 320);
 
-    if (!IsPrimitiveVolume(lpVolume))
+    // DWARF CgsVolumeStore.h:323 / :324 (locals lDesc, liVolumeSize in the primitive arm; the streamed
+    // refusal in the other). ARTIST 0x828CC244 branches past the primitive arm to the refusal, whose
+    // tripwire carries line 331; the size tripwire of the primitive arm line 325.
+    if (IsPrimitiveVolume(lpVolume))
     {
-        CGS_FAIL_AT("Aggregate volumes are not supported by the scene manager", CGS_ARTIST_VOLUME_STORE_FILE, 325);
-        return false;
+        CgsResource::ResourceDescriptor lDesc = GetVolumeResourceDescriptor(lpVolume);
+        const s32 liVolumeSize = static_cast<s32>(lDesc.m_baseResourceDescriptors[0].m_size);
+        CGS_ASSERT_AT(liVolumeSize <= KI_VOLUME_SLOT_SIZE,
+                      "liVolumeSize <= KI_VOLUME_SLOT_SIZE", CGS_ARTIST_VOLUME_STORE_FILE, 325);
+
+        mVolumePool[liVolumeIndex].SetVolume(lpVolume, liVolumeSize);
+        return true;
     }
-
-    // Size the serialised descriptor for this primitive volume; entry0's size is the number
-    // of bytes to copy into the slot.
-    CgsResource::ResourceDescriptor lDescriptor = GetVolumeResourceDescriptor(lpVolume);
-    const s32 liVolumeSize = static_cast<s32>(lDescriptor.m_baseResourceDescriptors[0].m_size);
-    CGS_ASSERT_AT(liVolumeSize <= KI_VOLUME_SLOT_SIZE,
-                  "liVolumeSize <= KI_VOLUME_SLOT_SIZE", CGS_ARTIST_VOLUME_STORE_FILE, 331);
-
-    mVolumePool[liVolumeIndex].SetVolume(lpVolume, liVolumeSize);
-    return true;
+    CGS_FAIL_AT("Aggregate volumes are not supported by the scene manager", CGS_ARTIST_VOLUME_STORE_FILE, 331);
+    return false;
 }
 
 // Explicit instantiations for the 4608-slot store (the X360 ledger symbols + the

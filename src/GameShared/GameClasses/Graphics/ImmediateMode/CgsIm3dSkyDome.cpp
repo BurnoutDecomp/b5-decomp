@@ -153,18 +153,6 @@ void ImRenderer<V>::EndRendering()
     mgpActiveRenderer = 0;
 }
 
-template <typename V>
-void Im3dBase<V>::SetTransform(Matrix44 lTransform)
-{
-    mCurrentTransform = lTransform;
-    renderengine::FloatShaderStateIterator lIterator;
-    renderengine::Device::BeginShaderStates(maWorldViewProjStateHandle[this->mi8CurrentProgram], lIterator);
-    *lIterator.m_dest++ = lTransform.xAxis;
-    *lIterator.m_dest++ = lTransform.yAxis;
-    *lIterator.m_dest++ = lTransform.zAxis;
-    *lIterator.m_dest = lTransform.wAxis;
-}
-
 template void ImRenderer<BrnGraphics::Im3dSkyDomeVertex>::Construct(
     rw::IResourceAllocator*, const void* const*, const u32*, const void* const*, const u32*, s8);
 template s8 ImRenderer<BrnGraphics::Im3dSkyDomeVertex>::AddProgram(
@@ -172,6 +160,5 @@ template s8 ImRenderer<BrnGraphics::Im3dSkyDomeVertex>::AddProgram(
 template void ImRenderer<BrnGraphics::Im3dSkyDomeVertex>::BeginRendering();
 template bool ImRenderer<BrnGraphics::Im3dSkyDomeVertex>::SetProgram(s8);
 template void ImRenderer<BrnGraphics::Im3dSkyDomeVertex>::EndRendering();
-template void Im3dBase<BrnGraphics::Im3dSkyDomeVertex>::SetTransform(Matrix44);
 
 } // namespace CgsGraphics

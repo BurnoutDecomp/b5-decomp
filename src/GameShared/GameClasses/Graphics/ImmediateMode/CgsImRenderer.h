@@ -7,6 +7,11 @@
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/samplerstate.h"
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+
+// ARTIST bakes this header's path into the inline accessors' asserts (GetPixelProgram :554, GetVertexProgram :570).
+#define CGS_ARTIST_CGSIMRENDERER_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Graphics/ImmediateMode/CgsImRenderer.h"
+
 namespace renderengine
 {
     class BlendState;
@@ -134,6 +139,12 @@ namespace CgsGraphics
 
         virtual bool SetProgram(s8 li8Program);
 
+        // DWARF CgsImRenderer.h:552 / :568. Header-inline: ARTIST expands them at every use (the Im3d*
+        // constructors, e.g. Im3dUntex::Construct 0x827FCC6C..0x827FCC94), the tripwires at ARTIST
+        // lines 554 / 570 (strings 0x82010E04 / 0x82010E30).
+        renderengine::ProgramBuffer* GetPixelProgram(s8 li8Program);
+        renderengine::ProgramBuffer* GetVertexProgram(s8 li8Program);
+
     protected:
         renderengine::Device::DirectDraw::Parameters mDirectDrawParameters;
         renderengine::Device::DirectDraw::BatchIterator mDirectDrawBatchIterator;
@@ -142,4 +153,20 @@ namespace CgsGraphics
         renderengine::ProgramBuffer*     mapPixelProgramBuffer[KI8_MAX_PROGRAMS];
         s8                               mi8CurrentProgram;
     };
+
+    template <typename V>
+    inline renderengine::ProgramBuffer* ImRenderer<V>::GetPixelProgram(s8 li8Program)
+    {
+        CGS_ASSERT_AT(mapPixelProgramBuffer[li8Program] != 0, "mapPixelProgramBuffer[ li8Program ] != NULL",
+                      CGS_ARTIST_CGSIMRENDERER_H_FILE, 554);
+        return mapPixelProgramBuffer[li8Program];
+    }
+
+    template <typename V>
+    inline renderengine::ProgramBuffer* ImRenderer<V>::GetVertexProgram(s8 li8Program)
+    {
+        CGS_ASSERT_AT(mapVertexProgramBuffer[li8Program] != 0, "mapVertexProgramBuffer[ li8Program ] != NULL",
+                      CGS_ARTIST_CGSIMRENDERER_H_FILE, 570);
+        return mapVertexProgramBuffer[li8Program];
+    }
 }
