@@ -2,60 +2,45 @@
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"       // CGS_ASSERT
 #include "rw/math/vpu/vector3_operation.h"               // rw::math::vpu::Dot / operator-
+#include "SDKs/EATech/include/rw/math/vpu/detail/constants_operation_inline.h"   // rw::math::vpu::GetVecFloat_Zero (vspltisw 0)
 
 // BrnPhysics::PotentialContactOrderer -- reconstructed from BURNOUT_X360_ARTIST.XEX.
 
+// ARTIST bakes the HEADER path into this tripwire (PotentialContactOrderer.h:186): GetContact is header-inline.
+#define CGS_ARTIST_POTENTIALCONTACTORDERER_H_FILE "..\\..\\..\\GameSource\\Physics/PhysicsUtilities/PotentialContactOrderer.h"
 namespace BrnPhysics
 {
 
 // X360 0x825C0B30: ordered insert of one candidate contact into maContactEntries,
 // keeping the array sorted by ascending mfImpactTime (earliest impact first). The
-// array holds at most KI_MAX_CONTACTS(5) entries; miNumEntries is clamped and only
-// bumped while below 5. On overflow the last entry is simply dropped by the clamp.
-// NOTE (faithful): only mpContact + mfImpactTime are written on insert; mbValid is
-// not touched here (SortContacts seeds/uses the valid flags).
+// array holds at most KI_MAX_CONTACTS(5) entries; miNumEntries is only bumped while
+// below 5, and on overflow the last entry is dropped by the clamp on the shift's top.
+// DWARF PotentialContactOrderer.h:95 / :101: one loop (liLoop) over the entries, a copy
+// loop (liCopyLoop) nested in its hit arm, the append after the loop; only mpContact +
+// mfImpactTime are written (mbValid is SortContacts').
 void PotentialContactOrderer::AddContact(const PotentialContact* lpContact, f32 lfImpactTime)
 {
-    s32 liInsert = 0;
-
-    if (miNumEntries > 0)
+    for (s32 liLoop = 0; liLoop < miNumEntries; ++liLoop)
     {
-        // Find the insertion slot: advance while the new impact time is no earlier
-        // than the entry already there (a3 >= entry.mfImpactTime).
-        while (lfImpactTime >= maContactEntries[liInsert].mfImpactTime)
+        if (lfImpactTime < maContactEntries[liLoop].mfImpactTime)
         {
-            ++liInsert;
-            if (liInsert >= miNumEntries)
+            // The top of the shift is capped at KI_MAX_CONTACTS-1 (=4).
+            s32 liTop = miNumEntries;
+            if (liTop >= (KI_MAX_CONTACTS - 1))
+                liTop = (KI_MAX_CONTACTS - 1);
+            for (s32 liCopyLoop = liTop; liCopyLoop > liLoop; --liCopyLoop)
             {
-                // Append at the end if there is room.
-                if (miNumEntries < KI_MAX_CONTACTS)
-                {
-                    maContactEntries[miNumEntries].mpContact    = lpContact;
-                    maContactEntries[miNumEntries].mfImpactTime = lfImpactTime;
-                    ++miNumEntries;
-                }
-                return;
+                maContactEntries[liCopyLoop] = maContactEntries[liCopyLoop - 1];
             }
-        }
 
-        // Shift the tail up by one entry to open the insertion slot. The top of the
-        // shift is capped at KI_MAX_CONTACTS-1 (=4) so an overflowing entry is dropped.
-        s32 liTop = miNumEntries;
-        if (liTop >= (KI_MAX_CONTACTS - 1))
-            liTop = (KI_MAX_CONTACTS - 1);
-        for (s32 liEntry = liTop; liEntry > liInsert; --liEntry)
-        {
-            maContactEntries[liEntry] = maContactEntries[liEntry - 1];
+            maContactEntries[liLoop].mfImpactTime = lfImpactTime;
+            maContactEntries[liLoop].mpContact    = lpContact;
+            if (miNumEntries < KI_MAX_CONTACTS)
+                ++miNumEntries;
+            return;
         }
-
-        maContactEntries[liInsert].mfImpactTime = lfImpactTime;
-        maContactEntries[liInsert].mpContact    = lpContact;
-        if (miNumEntries < KI_MAX_CONTACTS)
-            ++miNumEntries;
-        return;
     }
 
-    // Empty orderer: just place the first entry.
     if (miNumEntries < KI_MAX_CONTACTS)
     {
         maContactEntries[miNumEntries].mpContact    = lpContact;
@@ -81,7 +66,7 @@ const PotentialContact* PotentialContactOrderer::GetContact(s32 liIndex)
         }
     }
 
-    CGS_FAIL("Couldn't find contact at specified index\n");
+    CGS_FAIL_AT("Couldn't find contact at specified index\n", CGS_ARTIST_POTENTIALCONTACTORDERER_H_FILE, 186);
     return 0;
 }
 
@@ -90,38 +75,34 @@ const PotentialContact* PotentialContactOrderer::GetContact(s32 liIndex)
 // tested by dot(this.mPointOnB - prior.mPointOnB, prior.mNormal): a negative dot means
 // the later contact point sits on the back side of an earlier contact's normal plane,
 // so it is discarded (mbValid cleared). Returns the number of entries left valid.
+// DWARF PotentialContactOrderer.h:133..:151: liLoop, liNumValidated, lPointOnWorld (loaded
+// before the entry's valid flag is set), liTestLoop, lJoin.
 s32 PotentialContactOrderer::SortContacts()
 {
-    s32 liValidCount = miNumEntries;
+    s32 liNumValidated = miNumEntries;
     maContactEntries[0].mbValid = true;
 
-    if (miNumEntries > 1)
+    for (s32 liLoop = 1; liLoop < miNumEntries; ++liLoop)
     {
-        for (s32 liEntry = 1; liEntry < miNumEntries; ++liEntry)
-        {
-            const PotentialContact* lpContact = maContactEntries[liEntry].mpContact;
-            maContactEntries[liEntry].mbValid = true;
+        const Vector3 lPointOnWorld = maContactEntries[liLoop].mpContact->mPointOnB;
+        maContactEntries[liLoop].mbValid = true;
 
-            for (s32 liPrior = 0; liPrior < liEntry; ++liPrior)
+        for (s32 liTestLoop = 0; liTestLoop < liLoop; ++liTestLoop)
+        {
+            if (maContactEntries[liTestLoop].mbValid)
             {
-                if (maContactEntries[liPrior].mbValid)
+                const Vector3 lJoin = lPointOnWorld - maContactEntries[liTestLoop].mpContact->mPointOnB;
+                if (rw::math::vpu::GetVecFloat_Zero() > rw::math::vpu::Dot(lJoin, maContactEntries[liTestLoop].mpContact->mNormal))
                 {
-                    const PotentialContact* lpPrior = maContactEntries[liPrior].mpContact;
-                    const f32 lfSide = rw::math::vpu::Dot(
-                        lpContact->mPointOnB - lpPrior->mPointOnB,
-                        lpPrior->mNormal);
-                    if (0.0f > lfSide)
-                    {
-                        --liValidCount;
-                        maContactEntries[liEntry].mbValid = false;
-                        break;
-                    }
+                    --liNumValidated;
+                    maContactEntries[liLoop].mbValid = false;
+                    break;
                 }
             }
         }
     }
 
-    return liValidCount;
+    return liNumValidated;
 }
 
 } // namespace BrnPhysics
