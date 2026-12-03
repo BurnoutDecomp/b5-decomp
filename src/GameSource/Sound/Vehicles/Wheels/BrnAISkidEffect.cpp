@@ -43,14 +43,14 @@
 // AEMS_drift, AEMS_size; the sends SendIndexes::AEMS_Skids_Traffic (0x8300865C,
 // thunk 0x82C64064): Send01, ReverbSend.
 // =============================================================================
-
+#define CGS_ARTIST_BRNPHYSICSCONTROL_H_FILE "..\\..\\..\\GameSource\\Sound/Vehicles/Engines/BrnPhysicsControl.h"
 namespace BrnSound
 {
 namespace Vehicles
 {
 extern bool KI_DEBUG_PRINT_CLOSEST_AI_SKIDS; // byte_82FFB813
 extern s32 giClosestAIStateInstance; // dword_82F2CBD8, owned by AIVehicleStateManager
-
+#define CGS_ARTIST_BRNRACECARENTITYMODULEOUTPUTINTERFACE_H_FILE "..\\..\\..\\GameSource\\World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
 namespace Wheels
 {
 
@@ -200,7 +200,7 @@ bool AISkidEffect::Attach()
 void AISkidEffect::UpdateParams( f32 afTimeStep )
 {
     const BrnSound::Vehicles::VehicleData* lpRaw = mpPhysicsControl->GetRawPhysicsData();
-    CGS_ASSERT( lpRaw != 0, "mpVehiclePhysicsData" );
+    CGS_ASSERT_AT( lpRaw != 0, "mpVehiclePhysicsData" , CGS_ARTIST_BRNPHYSICSCONTROL_H_FILE, 475);
     const f32 lfDrift = lpRaw->mfAbsDriftScale * 1024.0f;
 
     const BrnSound::Vehicles::Engines::PhysicsControl::PhysicsData& lrPhysics =
@@ -354,7 +354,7 @@ void AISkidEffect::Notify( const CgsSound::Io::MessageHeader* apkMessage )
     const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpVehicles =
         lpModule->GetBrnInputStructure()->GetVehicleInterface();
     const s32 liPlayer = static_cast<s32>( lpVehicles->GetPlayerActiveRaceCarIndex() );
-    CGS_ASSERT( liPlayer != -1, "Player car index hasn't been set" );
+    CGS_ASSERT_AT( liPlayer != -1, "Player car index hasn't been set" , CGS_ARTIST_BRNRACECARENTITYMODULEOUTPUTINTERFACE_H_FILE, 980);
 
     if ( liPlayer == lpMessage->mData.miRaceCarA )
     {

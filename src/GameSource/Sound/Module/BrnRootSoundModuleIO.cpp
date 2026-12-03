@@ -3,7 +3,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"   // CGS_ASSERT (lock-state guards)
 
 #include <cstring>   // std::memcpy (PreUpdateOutput POD-span copies; models the Xbox block copy)
-
+#define CGS_ARTIST_BRNRACECARENTITYMODULEOUTPUTINTERFACE_H_FILE "..\\..\\..\\GameSource\\World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
 // =============================================================================
 // BrnSound::Module::Io buffer accessors (this group's two TU functions).
 //
@@ -68,8 +68,8 @@ void RootInputBuffer::SetVehicleData(
 
     mVehicleData = *lpVehicleData;
 
-    CGS_ASSERT(mVehicleData.GetPlayerActiveRaceCarIndex() < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-               "mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT");
+    CGS_ASSERT_AT(mVehicleData.GetPlayerActiveRaceCarIndex() < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+               "mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_BRNRACECARENTITYMODULEOUTPUTINTERFACE_H_FILE, 967);
 
     bool lbPlayerCarLive = false;
     if (mVehicleData.GetPlayerActiveRaceCarIndex() != E_ACTIVE_RACE_CAR_INDEX_INVALID)
@@ -77,8 +77,8 @@ void RootInputBuffer::SetVehicleData(
 
     if (lbPlayerCarLive)
     {
-        CGS_ASSERT(mVehicleData.GetPlayerActiveRaceCarIndex() != E_ACTIVE_RACE_CAR_INDEX_INVALID,
-                   "Player car index hasn't been set");
+        CGS_ASSERT_AT(mVehicleData.GetPlayerActiveRaceCarIndex() != E_ACTIVE_RACE_CAR_INDEX_INVALID,
+                   "Player car index hasn't been set", CGS_ARTIST_BRNRACECARENTITYMODULEOUTPUTINTERFACE_H_FILE, 980);
         mePlayerActiveRaceCarIndex = mVehicleData.GetPlayerActiveRaceCarIndex();
     }
     else

@@ -22,7 +22,7 @@
 // over the four rows (the canonical rw::math::vpu::IsValid(Vector3) = x==x && y==y &&
 // z==z). The matrix copy is a memberwise Matrix44Affine assignment (the four-row vector
 // copy), and the id is stored as the full u64.
-
+#define CGS_ARTIST_BRNARTICULATEDJOINT_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\vehiclephysics\\BrnArticulatedJoint.h"
 namespace BrnPhysics
 {
 namespace Vehicle
@@ -143,10 +143,10 @@ namespace Vehicle
     {
         CGS_ASSERT((lCab.muValue >> 24) == KU_ENTITYTYPE_TRAFFIC_VEHICLE,
                    "lCabPhysicsEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE");
-        CGS_ASSERT((lTrailer.muValue >> 24) == KU_ENTITYTYPE_TRAFFIC_VEHICLE,
-                   "lTrailerPhysicsEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE");
-        CGS_ASSERT((((lCab.muValue >> 10) ^ (lTrailer.muValue >> 10)) & 0x3FFF) != 0,
-                   "lCabPhysicsEntityId.GetEntityIndex() != lTrailerPhysicsEntityId.GetEntityIndex()");
+        CGS_ASSERT_AT((lTrailer.muValue >> 24) == KU_ENTITYTYPE_TRAFFIC_VEHICLE,
+                   "lTrailerPhysicsEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNARTICULATEDJOINT_H_FILE, 146);
+        CGS_ASSERT_AT((((lCab.muValue >> 10) ^ (lTrailer.muValue >> 10)) & 0x3FFF) != 0,
+                   "lCabPhysicsEntityId.GetEntityIndex() != lTrailerPhysicsEntityId.GetEntityIndex()", CGS_ARTIST_BRNARTICULATEDJOINT_H_FILE, 147);
 
         const u16 lu16TrailerEntityIndex = static_cast<u16>((lTrailer.muValue >> 10) & 0x3FFF);
 

@@ -2,7 +2,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Sound/Playback/CgsRegistry.h"   // the REAL Playback::Registry (by-name size reads)
 #include "rw/rwcore_structs.h"
-
+#define CGS_ARTIST_CGSREGISTRYRESOURCETYPE_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsRegistryResourceType.h"
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   CgsResource::RegistryResourceType::GetSerialisedResourceDescriptor @ 0x82667DE8
 //     (the shipped body was header-inline: its null assert cites
@@ -39,7 +39,7 @@ namespace CgsResource
         const CgsSound::Playback::Registry* lpRegistry =
             static_cast<const CgsSound::Playback::Registry*>(lpResource);
         // Verbatim assert (the shipped inline cites CgsRegistryResourceType.h:91).
-        CGS_ASSERT(lpRegistry != 0, "lpRegistry");
+        CGS_ASSERT_AT(lpRegistry != 0, "lpRegistry", CGS_ARTIST_CGSREGISTRYRESOURCETYPE_H_FILE, 91);
 
         // ARTIST's expression is 4*(capacity+7) because that build has 32-bit
         // size_t/pointers.  Platform 4 is the native x64 image: the same named

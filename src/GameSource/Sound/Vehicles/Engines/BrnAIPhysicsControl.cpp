@@ -46,7 +46,7 @@
 //   KF_NEARMISS_DISTANCE_TO_TRIGGER   unk_8300A6B0 <- 0x82C62538: 5.0
 //   KB_DEBUG_AI_PASSYS                byte_82FFB86E (dev-only DebugRender text; not carried)
 // =============================================================================
-
+#define CGS_ARTIST_BRNSOUNDLOGICMODULE_H_FILE "..\\..\\..\\GameSource\\Sound/Module/LogicModule/BrnSoundLogicModule.h"
 namespace BrnSound
 {
 namespace Vehicles
@@ -328,7 +328,7 @@ void AIPhysicsControl::UpdateStartLineReving( f32 afTimeStep )
         static_cast<BrnSound::Module::SoundLogicModule*>( GetLogicModule() );
     CGS_ASSERT_AT( lpModule != 0, "lpLogicModule", CGS_ARTIST_BRNAIPHYSICSCONTROL_FILE, 514);
     BrnSound::Module::Io::LogicInputBuffer* lpInput = lpModule->GetBrnInputStructure();
-    CGS_ASSERT( lpInput != 0, "mpBrnLogicInputBuffer" );
+    CGS_ASSERT_AT( lpInput != 0, "mpBrnLogicInputBuffer" , CGS_ARTIST_BRNSOUNDLOGICMODULE_H_FILE, 432);
     const BrnSound::Module::Io::RootInputBuffer::GameModeOutputInterface* lpGameModeInterface =
         lpInput->GetGameModeInterface();
     CGS_ASSERT_AT( lpGameModeInterface != 0, "lpGameModeInterface", CGS_ARTIST_BRNAIPHYSICSCONTROL_FILE, 517);

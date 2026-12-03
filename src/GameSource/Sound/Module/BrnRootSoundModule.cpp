@@ -22,7 +22,7 @@
 // BrnSound::Module::RootSoundModule -- see the header. Reconstructed from BURNOUT_X360_ARTIST.XEX
 // (ctor 0x827E4808, Construct 0x826AF350, Prepare 0x826FABF8), cross-checked against the DecFIGS
 // PS3 build (0x8D0570) whose symbols name every store this TU makes.
-
+#define CGS_ARTIST_CGSGENERICRWACFACTORY_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/Rwac/CgsGenericRwacFactory.h"
 // ---------------------------------------------------------------------------------------------
 // File-scope globals (DWARF BrnRootSoundModule.cpp:50-64; the PS3 Prepare names all four
 // allocators). Each Prepare stage carves one RW general resource out of the game-data
@@ -810,7 +810,7 @@ namespace Module
         gLogicTestBedAlloc.SanityCheck();
         gPlaybackTestBedAlloc.SanityCheck();
         rw::audio::core::System* lpRwacSystem = CgsSound::Playback::GetDefaultRwacSystem();
-        CGS_ASSERT(lpRwacSystem, "mpSystem");
+        CGS_ASSERT_AT(lpRwacSystem, "mpSystem", CGS_ARTIST_CGSGENERICRWACFACTORY_H_FILE, 59);
         lpRwacSystem->Lock();
         gRwacTestBedAlloc.SanityCheck();
         lpRwacSystem->Unlock();

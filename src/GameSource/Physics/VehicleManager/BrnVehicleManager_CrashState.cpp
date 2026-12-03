@@ -73,7 +73,7 @@ namespace BrnPhysics
 namespace Vehicle
 {
     namespace vpu = rw::math::vpu;
-
+#define CGS_ARTIST_BRNDEFORMATIONMANAGER_H_FILE "..\\..\\..\\GameSource\\Physics/DeformationManager/BrnDeformationManager.h"
     namespace
     {
         // ---- image literals ------------------------------------------------------------------
@@ -228,7 +228,7 @@ namespace Vehicle
 
             const s32 liModelIndex =
                 lpDeformationManager->FindModelIndexByEntityID(maRaceCarEntityIDs[liRaceCar]);   // 0x8261A960
-            CGS_ASSERT(liModelIndex != -1, "liModelIndex != -1");                    // BrnDeformationManager.h:878
+            CGS_ASSERT_AT(liModelIndex != -1, "liModelIndex != -1", CGS_ARTIST_BRNDEFORMATIONMANAGER_H_FILE, 878);                    // BrnDeformationManager.h:878
 
             // [GUARD] the console indexes mpaModels[-1] on a failed lookup; on the host that is a
             // wild pointer, so the (asserted) miss is skipped. DELETE-WHEN the assert is fatal.

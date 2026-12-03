@@ -47,7 +47,7 @@
 
 #include <cmath>     // std::sqrt  (the vrsqrtefp + 2 Newton normalise, lowered)
 #include <cstring>   // std::memcpy (Triangle4 lane masks / surface tags are raw words)
-
+#define CGS_ARTIST_BRNVEHICLEMANAGER_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnVehicleManager.cpp"
 // =================================================================================================
 // THE FORCE-NO-SLOW-MO TRIANGLE-CACHE KERNEL  (inlined by the console into DoCrashPrediction at
 // 0x82646450..0x82646B8C -- 463 instructions, the largest single block in this function).
@@ -291,14 +291,14 @@ void VehicleManager::DoCrashPrediction(
     typedef PhysicsModuleIO::PotentialContactInterface::CustomPotentialContactQueue Queue;
 
     // The eight leading asserts, BrnVehicleManager.cpp:2880..:2887, in console order.
-    CGS_ASSERT(lpInputBufferStack != 0,       "lpInputBufferStack != NULL");             // :2880
-    CGS_ASSERT(lpOutputBufferStack != 0,      "lpOutputBufferStack != NULL");            // :2881
-    CGS_ASSERT(lpInputInterface != 0,         "lpInputInterface != NULL");               // :2882
-    CGS_ASSERT(lpVehicleOutputInterface != 0, "lpVehicleOutputInterface != NULL");       // :2883
-    CGS_ASSERT(lpRequestOutputInterface != 0, "lpRequestOutputInterface != NULL");       // :2884
-    CGS_ASSERT(lpManagerOutputInterface != 0, "lpVehicleManagerOutputInterface != NULL");// :2885
-    CGS_ASSERT(lpDeformationInterface != 0,   "lpDeformationInterface != NULL");         // :2886
-    CGS_ASSERT(lpContactInterface != 0,       "lpPotentialContactQueue != NULL");        // :2887
+    CGS_ASSERT_AT(lpInputBufferStack != 0,       "lpInputBufferStack != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_CPP_FILE, 2880);             // :2880
+    CGS_ASSERT_AT(lpOutputBufferStack != 0,      "lpOutputBufferStack != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_CPP_FILE, 2881);            // :2881
+    CGS_ASSERT_AT(lpInputInterface != 0,         "lpInputInterface != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_CPP_FILE, 2882);               // :2882
+    CGS_ASSERT_AT(lpVehicleOutputInterface != 0, "lpVehicleOutputInterface != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_CPP_FILE, 2883);       // :2883
+    CGS_ASSERT_AT(lpRequestOutputInterface != 0, "lpRequestOutputInterface != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_CPP_FILE, 2884);       // :2884
+    CGS_ASSERT_AT(lpManagerOutputInterface != 0, "lpVehicleManagerOutputInterface != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_CPP_FILE, 2885);// :2885
+    CGS_ASSERT_AT(lpDeformationInterface != 0,   "lpDeformationInterface != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_CPP_FILE, 2886);         // :2886
+    CGS_ASSERT_AT(lpContactInterface != 0,       "lpPotentialContactQueue != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_CPP_FILE, 2887);        // :2887
 
     // `stwx r30, r15, r11` x2 @0x82646180/84 -> +172416 / +172420, the car-car prediction cache.
     muCachedCarASlot = 0;

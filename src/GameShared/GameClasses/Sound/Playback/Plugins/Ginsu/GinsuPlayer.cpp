@@ -966,7 +966,7 @@ bool GinsuSlot::DoPlay(const Slot& arSlot, PlayerVoice& arVoice,
 {
     GenericRwacPlayerVoice& lrVoice =
         static_cast<GenericRwacPlayerVoice&>(arVoice);
-    lrVoice.ForceParameterUpdate();
+    lrVoice.SetFlags(lrVoice.GetFlags() | 2u);
 
     void* lpRamData = arContent.GetData(E_CONTENT_STATE_LOADED);
     rw::audio::core::PlugIn* lpPlugin =

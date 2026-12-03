@@ -28,7 +28,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <vectorintrinsics.h>
-
+#define CGS_ARTIST_CGSSTRINGUTILS_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Core/CgsStringUtils.h"
 // =============================================================================
 // BrnSound::Logic::Collision::CollisionStateManager -- out-of-line bodies.
 //
@@ -119,11 +119,11 @@ void CollisionStateManager::Debug_GetMaterialBitfieldNames(
         const u32 luWord = luBit < 32 ? (1u << luBit) : 0;
         const u64 lxWord = static_cast<u64>(static_cast<s64>(static_cast<s32>(luWord)));
         const char* lpcName = Debug_GetMaterialName(lxWord, lePipeline);
-        CGS_ASSERT(std::strlen(lpcName) + std::strlen(lpBuffer) < luBufferLength - 1,
-                   "(strlen(lpcSource)+strlen(lpcDest))<luBytes - 1");
+        CGS_ASSERT_AT(std::strlen(lpcName) + std::strlen(lpBuffer) < luBufferLength - 1,
+                   "(strlen(lpcSource)+strlen(lpcDest))<luBytes - 1", CGS_ARTIST_CGSSTRINGUTILS_H_FILE, 75);
         std::strcat(lpBuffer, lpcName);
-        CGS_ASSERT(std::strlen(lpBuffer) + 1 < luBufferLength - 1,
-                   "(strlen(lpcSource)+strlen(lpcDest))<luBytes - 1");
+        CGS_ASSERT_AT(std::strlen(lpBuffer) + 1 < luBufferLength - 1,
+                   "(strlen(lpcSource)+strlen(lpcDest))<luBytes - 1", CGS_ARTIST_CGSSTRINGUTILS_H_FILE, 75);
         std::strcat(lpBuffer, "|");
     }
 }

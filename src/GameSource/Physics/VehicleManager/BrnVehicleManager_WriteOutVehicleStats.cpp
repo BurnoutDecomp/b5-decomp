@@ -90,7 +90,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
 #include <cstdlib>   // getenv (BRN_STUNT_DIAG -- the [stunt] publish rung)
-
+#define CGS_ARTIST_BRNVEHICLEMANAGER_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnVehicleManager.cpp"
 namespace BrnPhysics
 {
 namespace Vehicle
@@ -144,7 +144,7 @@ bool VehicleManager::IsRaceCarHidden(s32 liRaceCarIndex)
 // -------------------------------------------------------------------------------------------------
 void VehicleManager::WriteOutVehicleStats(VehicleOutputInterface* lpOutputInterface)
 {
-    CGS_ASSERT(lpOutputInterface != 0, "lpOutputInterface != NULL");
+    CGS_ASSERT_AT(lpOutputInterface != 0, "lpOutputInterface != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_CPP_FILE, 7251);
     if (lpOutputInterface == 0)
     {
         return;
@@ -176,7 +176,7 @@ void VehicleManager::WriteOutVehicleStats(VehicleOutputInterface* lpOutputInterf
         if (lbIsLocalPlayer)
         {
             RaceCarState* lpPlayerRaceCarState = lpOutputInterface->GetRaceCarState(liRaceCar);
-            CGS_ASSERT(lpPlayerRaceCarState != 0, "lpPlayerRaceCarState != NULL");
+            CGS_ASSERT_AT(lpPlayerRaceCarState != 0, "lpPlayerRaceCarState != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_CPP_FILE, 7286);
 
             // 0x8263F764..0x8263F774. THE PARK IS RETIRED (stunt lane, 2026-09-06) -- see the
             // banner above. The callee's argument types are now the committed ones, so this is the
@@ -210,8 +210,8 @@ void VehicleManager::WriteOutVehicleStats(VehicleOutputInterface* lpOutputInterf
         // that same self-comparison here because this tree's GetSteeringAngle returns a scalar f32
         // (see the divergence note in BrnVehicleOutputInterface_UpdateRaceCarState.cpp).
         const f32 lfSteeringAngle = lpRaceCar->GetSteeringAngle().GetFloat();
-        CGS_ASSERT(lfSteeringAngle == lfSteeringAngle,
-                   "RwMath::IsValid( maRaceCarVehicles[liRaceCar].GetSteeringAngle() )");
+        CGS_ASSERT_AT(lfSteeringAngle == lfSteeringAngle,
+                   "RwMath::IsValid( maRaceCarVehicles[liRaceCar].GetSteeringAngle() )", CGS_ARTIST_BRNVEHICLEMANAGER_CPP_FILE, 7294);
 
         // The console's four-wheel publish loop @0x8263F7F4, verbatim: one call per wheel, bool
         // false (`li r6, 0` -- the left-wheel mirror ACTIVE; see the gloss in the banner).
@@ -440,8 +440,8 @@ void VehicleManager::ProcessResetEvents(
         maRaceCarDrivers[liRaceCar].ClearControls();
 
         // 0x82617D00 -- `lwz r11,0x720(car) ; lbz r11,0x360(r11)` == mpAttribs->IsValid().
-        CGS_ASSERT(lpRaceCar->GetAttribs() != 0 && lpRaceCar->GetAttribs()->IsValid(),
-                   "Trying to reset a car without valid physics attributes");   // :1691
+        CGS_ASSERT_AT(lpRaceCar->GetAttribs() != 0 && lpRaceCar->GetAttribs()->IsValid(),
+                   "Trying to reset a car without valid physics attributes", CGS_ARTIST_BRNVEHICLEMANAGER_CPP_FILE, 1691);   // :1691
         if (lpRaceCar->GetAttribs() == 0 || !lpRaceCar->GetAttribs()->IsValid())
         {
             continue;

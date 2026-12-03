@@ -29,7 +29,7 @@ namespace Deformation
 	{
 		*lpBoxOut = mVehicleBody.GetVehiclePhysics()->GetDeformableAABB();
 	}
-
+#define CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE "..\\..\\..\\GameSource\\Physics/DeformationManager/DeformationPhysics/BrnStreamedDeformationSpec.h"
 	namespace
 	{
 		// KI_MAX_NUM_WHEEL_POINTS_PER_DEFORMABLE_OBJECT -- the four wheel sensor slots that follow the
@@ -266,7 +266,7 @@ namespace Deformation
         mDriveTimeBBoxLimitMax.mV = vMax;
         for (u32 i = 0; i < luNumSensors; ++i)
         {
-            CGS_ASSERT(i < SpecNumSensors(mpDeformationSpec), "liSensorIndex < mu8NumDeformationSensors");
+            CGS_ASSERT_AT(i < SpecNumSensors(mpDeformationSpec), "liSensorIndex < mu8NumDeformationSensors", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 201);
             const SensorSpec& lSensor = mpDeformationSpec->maDeformationSensorSpecs[i];
             const __vector4 vRadius = XMVectorReplicate(lSensor.mfRadius);
             vMax = __vmaxfp(vMax, __vaddfp(lSensor.mInitialOffset.mV, vRadius));

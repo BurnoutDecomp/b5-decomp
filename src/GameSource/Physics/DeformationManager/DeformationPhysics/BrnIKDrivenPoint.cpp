@@ -2,7 +2,7 @@
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"          // CGS_ASSERT
 #include "rw/math/vpu/vector3_operation.h"                  // Subtract/Dot/Normalize/MagnitudeSquared/IsZero
-
+#define CGS_ARTIST_BRNIKDRIVENPOINT_H_FILE "..\\..\\..\\GameSource\\Physics/DeformationManager/DeformationPhysics/BrnIKDrivenPoint.h"
 // BrnPhysics::Deformation::IKDrivenPoint::Construct @ 0x82615468
 // BrnPhysics::Deformation::IKDrivenPoint::Update    @ 0x825E7608
 //
@@ -90,9 +90,9 @@ void IKDrivenPoint::Construct(const IKDrivenPointSpec* lpSpec, const TagPoint* l
     // construction, so the "tripwire" fired for every well-formed driven point (93 per create,
     // boot-measured 04:56 run). This TU had never executed before the deformation-manager mount;
     // the gate was stale, not dead.
-    CGS_ASSERT(((MagnitudeSquared(lRawDeltaToB) - 1.0f) > KF_UNIT_DELTA_EPSILON) ||
+    CGS_ASSERT_AT(((MagnitudeSquared(lRawDeltaToB) - 1.0f) > KF_UNIT_DELTA_EPSILON) ||
                ((MagnitudeSquared(lRawDeltaToB) - 1.0f) < -KF_UNIT_DELTA_EPSILON),
-               "!IsZero( RwMathVPU::MagnitudeSquared( lvDirectionToB ) - RwMathVPU::GetVecFloat_One() )");
+               "!IsZero( RwMathVPU::MagnitudeSquared( lvDirectionToB ) - RwMathVPU::GetVecFloat_One() )", CGS_ARTIST_BRNIKDRIVENPOINT_H_FILE, 130);
 
     const Vector3 lDirectionToB = Normalize(lRawDeltaToB);
 

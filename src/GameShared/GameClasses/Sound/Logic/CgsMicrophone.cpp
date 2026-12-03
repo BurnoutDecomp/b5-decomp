@@ -16,7 +16,7 @@
 
 #include "GameShared/GameClasses/Sound/Logic/CgsMicrophone.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
-
+#define CGS_ARTIST_CGSMICROPHONE_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Logic/CgsMicrophone.h"
 namespace CgsSound
 {
 namespace Logic
@@ -76,7 +76,7 @@ void MicrophoneSystem::Microphone::SetMicrophoneMatrix(const rw::math::vpu::Matr
                       && rw::math::vpu::IsValid(lrMatrix.yAxis)
                       && rw::math::vpu::IsValid(lrMatrix.zAxis)
                       && rw::math::vpu::IsValid(lrMatrix.wAxis);
-    CGS_ASSERT(lbValid, "rw::math::IsValid( lMicrophoneMatrix )");
+    CGS_ASSERT_AT(lbValid, "rw::math::IsValid( lMicrophoneMatrix )", CGS_ARTIST_CGSMICROPHONE_H_FILE, 146);
 
     // Double-buffer push, NOT Reset: the asm stores the OLD current rows into the
     // previous half (this+0x40..0x7F) before overwriting the current half with the

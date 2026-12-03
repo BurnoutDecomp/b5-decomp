@@ -3,7 +3,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT
 
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnDeformationSensor.h"  // SensorSpec / the .w latch the band reads
-
+#define CGS_ARTIST_BRNIKBODYPART_H_FILE "..\\..\\..\\GameSource\\Physics/DeformationManager/DeformationPhysics/BrnIKBodyPart.h"
 // BrnPhysics::Deformation::IKBodyPart -- the SKINNING + DETACHMENT side of one deformable
 // vehicle panel. Reconstructed store-for-store from BURNOUT_X360_ARTIST.XEX (offset authority).
 // This TU bodies the declare-only methods of the frozen layout header:
@@ -273,9 +273,9 @@ namespace Deformation
         {
             do
             {
-                CGS_ASSERT(liIndex >= 0, "liIndex >= 0");
-                CGS_ASSERT(liIndex < mpSpec->GetNumberOfTagPoints(),
-                           "liIndex < GetNumberOfTagPoints()");
+                CGS_ASSERT_AT(liIndex >= 0, "liIndex >= 0", CGS_ARTIST_BRNIKBODYPART_H_FILE, 264);
+                CGS_ASSERT_AT(liIndex < mpSpec->GetNumberOfTagPoints(),
+                           "liIndex < GetNumberOfTagPoints()", CGS_ARTIST_BRNIKBODYPART_H_FILE, 265);
 
                 const TagPoint& lTagPoint = maTagPoints[liIndex];
                 // sensor+0x10 vector, w lane (vspltw v0,v0,3) -- max-folded across both sensors.
@@ -490,8 +490,8 @@ namespace Deformation
         const s32 liNumTagPoints = GetNumberOfTagPoints();
         for ( s32 li = 0; li < liNumTagPoints; ++li )
         {
-            CGS_ASSERT(li >= 0, "liIndex >= 0");                          // h:264
-            CGS_ASSERT(li < liNumTagPoints, "liIndex < GetNumberOfTagPoints()");   // h:265
+            CGS_ASSERT_AT(li >= 0, "liIndex >= 0", CGS_ARTIST_BRNIKBODYPART_H_FILE, 264);                          // h:264
+            CGS_ASSERT_AT(li < liNumTagPoints, "liIndex < GetNumberOfTagPoints()", CGS_ARTIST_BRNIKBODYPART_H_FILE, 265);   // h:265
 
             const TagPoint* lpTag  = GetTagPoint(li);
             const TagPointSpec* lpSpec = const_cast<TagPoint*>(lpTag)->GetSpec();
@@ -533,8 +533,8 @@ namespace Deformation
         {
             const TagPointSpec* lpCandSpec =
                 const_cast<TagPoint*>(GetTagPoint(liCandidate))->GetSpec();
-            CGS_ASSERT(static_cast<u8>(lpCandSpec->GetJointIndex()) != 255u,
-                       "liLowestDeformedTagIndex == -1 || GetTagPoint( liLowestDeformedTagIndex )->HasJoint()");   // h:409
+            CGS_ASSERT_AT(static_cast<u8>(lpCandSpec->GetJointIndex()) != 255u,
+                       "liLowestDeformedTagIndex == -1 || GetTagPoint( liLowestDeformedTagIndex )->HasJoint()", CGS_ARTIST_BRNIKBODYPART_H_FILE, 409);   // h:409
             CGS_ASSERT(lpCandSpec->GetJointIndex() < GetNumberOfJoints(),
                        "GetTagPoint( liLowestDeformedTagIndex )->GetJointIndex() < GetNumberOfJoints()");          // h:412
         }

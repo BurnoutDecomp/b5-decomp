@@ -271,15 +271,15 @@ namespace CgsPhysics
     // against GetJoint's h:621/622 (which the out-of-line GetJoint @0x8289D168 confirms).
     JointFrames* JointData::GetJointFrames(s32 liIndex)
     {
-        CGS_ASSERT(liIndex < KI_SIZE, "liIndex < knSize");          // h:630 tripwire (blt skips)
-        CGS_ASSERT(mabUsedSlot[liIndex], "mabUsedSlot[liIndex]");   // h:631 tripwire (bne skips)
+        CGS_ASSERT_AT(liIndex < KI_SIZE, "liIndex < knSize", KAC_ARTIST_ASSERT_FILE, 630);          // h:630 tripwire (blt skips)
+        CGS_ASSERT_AT(mabUsedSlot[liIndex], "mabUsedSlot[liIndex]", KAC_ARTIST_ASSERT_FILE, 631);   // h:631 tripwire (bne skips)
         return &maFrames[liIndex];
     }
 
     JointLimits* JointData::GetJointLimits(s32 liIndex)
     {
-        CGS_ASSERT(liIndex < KI_SIZE, "liIndex < knSize");          // h:639 tripwire (blt skips)
-        CGS_ASSERT(mabUsedSlot[liIndex], "mabUsedSlot[liIndex]");   // h:640 tripwire (bne skips)
+        CGS_ASSERT_AT(liIndex < KI_SIZE, "liIndex < knSize", KAC_ARTIST_ASSERT_FILE, 639);          // h:639 tripwire (blt skips)
+        CGS_ASSERT_AT(mabUsedSlot[liIndex], "mabUsedSlot[liIndex]", KAC_ARTIST_ASSERT_FILE, 640);   // h:640 tripwire (bne skips)
         return &maLimits[liIndex];
     }
 
@@ -387,8 +387,8 @@ namespace CgsPhysics
     // 32*liIndex + 0x40 exactly, behind the same two tripwires.
     DriveDynamics* DriveData::GetDriveDynamics(s32 liIndex)
     {
-        CGS_ASSERT(liIndex < KI_SIZE, "liIndex < knSize");          // h:675 tripwire (blt skips)
-        CGS_ASSERT(mabUsedSlot[liIndex], "mabUsedSlot[liIndex]");   // h:676 tripwire (bne skips)
+        CGS_ASSERT_AT(liIndex < KI_SIZE, "liIndex < knSize", KAC_ARTIST_ASSERT_FILE, 675);          // h:675 tripwire (blt skips)
+        CGS_ASSERT_AT(mabUsedSlot[liIndex], "mabUsedSlot[liIndex]", KAC_ARTIST_ASSERT_FILE, 676);   // h:676 tripwire (bne skips)
         return &maDynamics[liIndex];
     }
 

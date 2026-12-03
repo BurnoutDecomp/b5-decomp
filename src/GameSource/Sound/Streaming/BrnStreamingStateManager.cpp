@@ -331,8 +331,8 @@ void StreamingStateManager::RePostStreamRequest( const StreamRequest& request )
 
 void StreamingStateManager::PostStreamRequest(const StreamStopRequest& lStopRequest)
 {
-    CGS_ASSERT(muStopRequestCount < E_MAX_STREAM_REQUESTS,
-               "muStopRequestCount < E_MAX_STREAM_REQUESTS");
+    CGS_ASSERT_AT(muStopRequestCount < E_MAX_STREAM_REQUESTS,
+               "muStopRequestCount < E_MAX_STREAM_REQUESTS", KAC_ARTIST_ASSERT_FILE, 282);
     StreamStopRequest lStamped = lStopRequest;
     lStamped.mfTimeStamp = mfCurrentTime;
     lStamped.mu32UniqueId = muUniqueId++;
@@ -344,8 +344,8 @@ void StreamingStateManager::PostStreamRequest(const StreamStopRequest& lStopRequ
 
 void StreamingStateManager::PostStreamRequestInternal(const StreamStopRequest& arRequest)
 {
-    CGS_ASSERT(muStopRequestCount < E_MAX_STREAM_REQUESTS,
-               "muStopRequestCount < E_MAX_STREAM_REQUESTS");
+    CGS_ASSERT_AT(muStopRequestCount < E_MAX_STREAM_REQUESTS,
+               "muStopRequestCount < E_MAX_STREAM_REQUESTS", KAC_ARTIST_ASSERT_FILE, 328);
     maStopRequests[muStopRequestCount++] = arRequest;
 }
 

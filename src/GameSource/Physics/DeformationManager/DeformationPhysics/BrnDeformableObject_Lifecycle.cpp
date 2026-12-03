@@ -63,7 +63,7 @@
 //   * byte_82F2A345 is the global "deformation parts enabled" debug flag the asm tests; carried as a
 //     file-static extern-style flag (FLAG: real home not in-tree).
 // =====================================================================================================
-
+#define CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE "..\\..\\..\\GameSource\\Physics/DeformationManager/DeformationPhysics/BrnStreamedDeformationSpec.h"
 namespace BrnPhysics
 {
 namespace Deformation
@@ -474,7 +474,7 @@ namespace Deformation
         const u32 luNumGeneric = mpDeformationSpec->mGenericTags.GetNumLocatorPoints();
         for (u32 luIndex = 0; luIndex < luNumGeneric; ++luIndex)
         {
-            CGS_ASSERT(luIndex < mpDeformationSpec->mGenericTags.GetNumLocatorPoints(), "luIndex < muNumLocators");
+            CGS_ASSERT_AT(luIndex < mpDeformationSpec->mGenericTags.GetNumLocatorPoints(), "luIndex < muNumLocators", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 104);
             const LocatorPointSpec* lpLocator = mpDeformationSpec->mGenericTags.GetLocatorSpec(luIndex);
             const ETagPointType leType = lpLocator->meTagPointType;
             CGS_ASSERT_AT(leType < E_TAGPOINT_COUNT, "lpLocator->meTagPointType < E_TAGPOINT_COUNT", CGS_ARTIST_BRNDEFORMABLEOBJECT_LIFECYCLE_FILE, 4152);
@@ -489,7 +489,7 @@ namespace Deformation
         const u32 luNumLight = mpDeformationSpec->mLightTags.GetNumLocatorPoints();
         for (u32 luIndex = 0; luIndex < luNumLight; ++luIndex)
         {
-            CGS_ASSERT(luIndex < mpDeformationSpec->mLightTags.GetNumLocatorPoints(), "luIndex < muNumLocators");
+            CGS_ASSERT_AT(luIndex < mpDeformationSpec->mLightTags.GetNumLocatorPoints(), "luIndex < muNumLocators", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 104);
             const LocatorPointSpec* lpLocator = mpDeformationSpec->mLightTags.GetLocatorSpec(luIndex);
             const ETagPointType leType = lpLocator->meTagPointType;
             CGS_ASSERT_AT(leType < E_TAGPOINT_COUNT, "lpLocator->meTagPointType < E_TAGPOINT_COUNT", CGS_ARTIST_BRNDEFORMABLEOBJECT_LIFECYCLE_FILE, 4164);
@@ -504,7 +504,7 @@ namespace Deformation
         const u32 luNumCamera = mpDeformationSpec->mCameraTags.GetNumLocatorPoints();
         for (u32 luIndex = 0; luIndex < luNumCamera; ++luIndex)
         {
-            CGS_ASSERT(luIndex < mpDeformationSpec->mCameraTags.GetNumLocatorPoints(), "luIndex < muNumLocators");
+            CGS_ASSERT_AT(luIndex < mpDeformationSpec->mCameraTags.GetNumLocatorPoints(), "luIndex < muNumLocators", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 104);
             const LocatorPointSpec* lpLocator = mpDeformationSpec->mCameraTags.GetLocatorSpec(luIndex);
             const ETagPointType leType = lpLocator->meTagPointType;
             CGS_ASSERT_AT(leType < E_TAGPOINT_COUNT, "lpLocator->meTagPointType < E_TAGPOINT_COUNT", CGS_ARTIST_BRNDEFORMABLEOBJECT_LIFECYCLE_FILE, 4176);
@@ -678,8 +678,8 @@ namespace Deformation
         miNumTagPoints = liNumTagPoints;
         for (s32 liTag = 0; liTag < liNumTagPoints; ++liTag)
         {
-            CGS_ASSERT(liTag < liNumTagPoints, "liIndex < miNumberOfTagPoints");
-            CGS_ASSERT(liTag >= 0, "liIndex >= 0");
+            CGS_ASSERT_AT(liTag < liNumTagPoints, "liIndex < miNumberOfTagPoints", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 362);
+            CGS_ASSERT_AT(liTag >= 0, "liIndex >= 0", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 363);
             maTagPoints[liTag].Construct(mpDeformationSpec->GetTagPointSpec(liTag),
                                          &maDeformationSensors[0]);
         }
@@ -690,8 +690,8 @@ namespace Deformation
         miNumDrivenPoints = liNumDrivenPoints;
         for (s32 liDriven = 0; liDriven < liNumDrivenPoints; ++liDriven)
         {
-            CGS_ASSERT(liDriven < liNumDrivenPoints, "liIndex < miNumberOfDrivenPoints");
-            CGS_ASSERT(liDriven >= 0, "liIndex >= 0");
+            CGS_ASSERT_AT(liDriven < liNumDrivenPoints, "liIndex < miNumberOfDrivenPoints", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 370);
+            CGS_ASSERT_AT(liDriven >= 0, "liIndex >= 0", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 371);
             maDrivenPoints[liDriven].Construct(mpDeformationSpec->GetDrivenPointSpec(liDriven),
                                                &maTagPoints[0]);
         }
@@ -721,8 +721,8 @@ namespace Deformation
 
             for (s32 liPart = 0; liPart < liNumIKParts; ++liPart)
             {
-                CGS_ASSERT(liPart < liNumIKParts, "liIndex < miNumberOfIKParts");
-                CGS_ASSERT(liPart >= 0, "liIndex >= 0");
+                CGS_ASSERT_AT(liPart < liNumIKParts, "liIndex < miNumberOfIKParts", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 378);
+                CGS_ASSERT_AT(liPart >= 0, "liIndex >= 0", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 379);
                 maIKParts[liPart].Construct(mpDeformationSpec->GetDrivenPartSpec(liPart),
                                             &maDrivenPoints[0], &maTagPoints[0]);
                 PrepareIKPart(liPart);
@@ -818,8 +818,8 @@ namespace Deformation
         BrnPhysics::Vehicle::VehiclePhysics* lpResetVehiclePhysics = mVehicleBody.GetVehiclePhysics();
         for (s32 liWheel = 0; liWheel < static_cast<s32>(BrnPhysics::Vehicle::eNumDrivenWheels); ++liWheel)
         {
-            CGS_ASSERT(liWheel < static_cast<s32>(BrnPhysics::Vehicle::eNumDrivenWheels),
-                       "liWheel < eNumWheels");                                          // :257
+            CGS_ASSERT_AT(liWheel < static_cast<s32>(BrnPhysics::Vehicle::eNumDrivenWheels),
+                       "liWheel < eNumWheels", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 257);                                          // :257
 
             BrnPhysics::Vehicle::Wheel* lpWheel =
                 lpResetVehiclePhysics->SimpleVehiclePhysics::GetWheel(

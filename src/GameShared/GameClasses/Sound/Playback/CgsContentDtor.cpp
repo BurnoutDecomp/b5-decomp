@@ -16,7 +16,7 @@
 #include "GameShared/GameClasses/Sound/Playback/CgsFactory.h"
 #include "GameShared/GameClasses/Sound/Playback/CgsVoice.h"
 #include "rw/rwcore_structs.h"
-
+#define CGS_ARTIST_CGSCONTENT_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsContent.h"
 namespace CgsSound
 {
 namespace Playback
@@ -33,7 +33,7 @@ namespace Playback
             lDescriptor.m_baseResourceDescriptors[luIndex].m_size = 0;
             lDescriptor.m_baseResourceDescriptors[luIndex].m_alignment = 1;
         }
-
+#define CGS_ARTIST_CGSOBJECT_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsObject.h"
         rw::Resource lResource = arFactory.GetEnvironment().GetAllocator()->DoAllocate(
             reinterpret_cast<const rw::ResourceDescriptor&>(lDescriptor), "Content");
         return lResource.m_baseResources[0];
@@ -50,10 +50,10 @@ namespace Playback
     {
         // CgsContent.h:360. The checked byte is the low seven bits of
         // mu8ContentState (+0x1E), not the adjacent load-count halfword.
-        CGS_ASSERT((mu8ContentState & 0x7Fu) == E_CONTENT_STATE_UNLOADED,
-                   "Destroying content while it's still loaded. This is a Bad thing.");
+        CGS_ASSERT_AT((mu8ContentState & 0x7Fu) == E_CONTENT_STATE_UNLOADED,
+                   "Destroying content while it's still loaded. This is a Bad thing.", CGS_ARTIST_CGSCONTENT_H_FILE, 360);
 
-        CGS_ASSERT(mu32RefCount == 0, "0 == mu32RefCount");
+        CGS_ASSERT_AT(mu32RefCount == 0, "0 == mu32RefCount", CGS_ARTIST_CGSOBJECT_H_FILE, 104);
     }
 
     void Content::OnAttach(Voice& arVoice, Slot& arSlot)

@@ -40,7 +40,7 @@
 //   ctor                                            @ 0x82700EB8 (export-set hole)
 //   sTypeInfo registration                          @ 0x82C61D98 (CRT init bank)
 // =============================================================================
-
+#define CGS_ARTIST_BRNSOUNDLOGICMODULE_H_FILE "..\\..\\..\\GameSource\\Sound/Module/LogicModule/BrnSoundLogicModule.h"
 #define KAC_ARTIST_ASSERT_FILE "..\\..\\..\\GameSource\\Sound/Vehicles/BrnAIVehicleStateManager.h"
 
 namespace BrnSound
@@ -446,7 +446,7 @@ void AIVehicleStateManager::UpdateParams( f32 /*af32DeltaTime*/ )
     BrnSound::Module::SoundLogicModule* lpModule =
         static_cast<BrnSound::Module::SoundLogicModule*>( GetLogicModule() );
     BrnSound::Module::Io::LogicInputBuffer* lpInput = lpModule->GetBrnInputStructure();
-    CGS_ASSERT( lpInput != 0, "mpBrnLogicInputBuffer" );
+    CGS_ASSERT_AT( lpInput != 0, "mpBrnLogicInputBuffer" , CGS_ARTIST_BRNSOUNDLOGICMODULE_H_FILE, 432);
     const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpVehicles =
         lpInput->GetVehicleInterface();
     CGS_ASSERT_AT( lpVehicles != 0, "lpInput", CGS_ARTIST_BRNAIVEHICLESTATEMANAGER_FILE, 397);

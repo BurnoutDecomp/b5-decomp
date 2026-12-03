@@ -4,7 +4,7 @@
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"           // CgsDev::Log::gpDebugPrint, CgsDev::Message::gxMessageFilterFlags
 
 #include <algorithm>   // std::sort (models the X360 std::_Sort<RaceCarContact*,int> introsort call)
-
+#define CGS_ARTIST_BRNCONTACTSPYQUEUE_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/ContactSpies/BrnContactSpyQueue.cpp"
 // BrnPhysics::ContactSpy::ContactSpyQueue<RaceCarContact, 300>::SortAndCreateRunList<8>
 //   @ X360 0x825AEED8   (home: GameSource/Physics/ContactSpies/BrnContactSpyQueue.cpp, DWARF-attested
 //    assert paths d:\...\Physics/ContactSpies/BrnContactSpyQueue.cpp:110/180/240).
@@ -124,7 +124,7 @@ template <typename T, s32 N>
 template <s32 OutMaxLength>
 void ContactSpyQueue<T, N>::SortAndCreateRunList(ContactSpyRunList<OutMaxLength>* lpOutRunList)
 {
-    CGS_ASSERT(lpOutRunList != 0, "lpOutRunList != NULL");   // BrnContactSpyQueue.cpp:110
+    CGS_ASSERT_AT(lpOutRunList != 0, "lpOutRunList != NULL", CGS_ARTIST_BRNCONTACTSPYQUEUE_CPP_FILE, 110);   // BrnContactSpyQueue.cpp:110
 
     if (this->GetLength() == 0)
     {
@@ -181,7 +181,7 @@ void ContactSpyQueue<T, N>::SortAndCreateRunList(ContactSpyRunList<OutMaxLength>
                 EmitContactSpyRun(this, lpOutRunList, lCurrentEntityId,
                                     lTotalFrictionStress, lTotalNormalStress, lTotalContactPoint,
                                     liRunStartIndex, liRunLength, " entity contact spy run list - increase the constants in BrnContactSpyInterface.h\n");
-                CGS_ASSERT(liRunLength > 0, "liRunLength > 0");   // BrnContactSpyQueue.cpp:180
+                CGS_ASSERT_AT(liRunLength > 0, "liRunLength > 0", CGS_ARTIST_BRNCONTACTSPYQUEUE_CPP_FILE, 180);   // BrnContactSpyQueue.cpp:180
 
                 // Start the next run at this boundary contact. FAITHFUL QUIRK: the accumulators are
                 // reset to ZERO and this contact's stresses are NOT added (only its id + start index).
@@ -206,8 +206,8 @@ void ContactSpyQueue<T, N>::SortAndCreateRunList(ContactSpyRunList<OutMaxLength>
                                     liRunStartIndex, liRunLength, " entity contact spy run list");
     }
 
-    CGS_ASSERT(lpOutRunList->GetLength() == this->GetNumUniqueEntities(),
-               "lpOutRunList->GetLength() == liNumUniqueEntities");   // BrnContactSpyQueue.cpp:240
+    CGS_ASSERT_AT(lpOutRunList->GetLength() == this->GetNumUniqueEntities(),
+               "lpOutRunList->GetLength() == liNumUniqueEntities", CGS_ARTIST_BRNCONTACTSPYQUEUE_CPP_FILE, 240);   // BrnContactSpyQueue.cpp:240
 }
 
 // Explicit instantiation -- the race-car contact pass:

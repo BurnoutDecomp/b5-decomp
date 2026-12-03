@@ -15,7 +15,7 @@
 
 
 #include <cmath>    // std::exp / std::log -- the vexptefp / vlogefp angular-decay refinement converges here
-
+#define CGS_ARTIST_CGSRANDOM_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Numeric/CgsRandom.h"
 
 // ============================================================================
 // GameSource/Physics/DeformationManager/DeformationPhysics/BrnDeformableObject_Detach.cpp
@@ -555,7 +555,7 @@ namespace Deformation
 
         IKBodyPart& lrPart = maIKParts[liPart];                  // v36 = 16*v27 + _R29
         const u32 luNumJoints = static_cast<u32>(lrPart.GetNumberOfJoints());   // *(*(v36+25388)+452)
-        CGS_ASSERT(luNumJoints > 0, "luMod > 0");                // CgsRandom modulo guard
+        CGS_ASSERT_AT(luNumJoints > 0, "luMod > 0", CGS_ARTIST_CGSRANDOM_H_FILE, 303);                // CgsRandom modulo guard
 
         // Random joint index in [0, jointCount); locate the matching tag point.
         const u32 luJointDraw = lrRandom.RandomUInt();

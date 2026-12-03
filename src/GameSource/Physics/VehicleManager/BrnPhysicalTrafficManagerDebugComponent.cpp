@@ -18,7 +18,7 @@
 #define CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnPhysicalTrafficManagerDebugComponent.cpp"
 // BrnPhysics::Vehicle::PhysicalTrafficManagerDebugComponent - Construct, the debug menu page, and
 // the ARTIST-attested world-render path for physical traffic.
-
+#define CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\BrnPhysicalTrafficManager.h"
 namespace BrnPhysics
 {
 namespace Vehicle
@@ -462,8 +462,8 @@ namespace Vehicle
              liTraffic >= 0;
              liTraffic = mpTrafficManager->mUsedTrafficVehicles.GetNextNonZeroBit(liTraffic))
         {
-            CGS_ASSERT(liTraffic < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC,
-                       "liVehicle < ku8TotalMaxNumPhysicalTraffic"); // :741
+            CGS_ASSERT_AT(liTraffic < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC,
+                       "liVehicle < ku8TotalMaxNumPhysicalTraffic", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 741); // :741
             const PhysicalTrafficVehicle* const lpTrafficVehicle =
                 mpTrafficManager->GetTrafficVehicle(liTraffic);
             const VehicleDriver* const lpDriver = mpTrafficManager->GetTrafficDriver(liTraffic);

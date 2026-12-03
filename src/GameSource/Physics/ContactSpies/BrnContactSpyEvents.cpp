@@ -1,7 +1,7 @@
 #include "GameSource/Physics/ContactSpies/BrnContactSpyEvents.h"
 #include "GameShared/GameClasses/SceneManager/SharedIO/CgsPotentialContact.h"  // CgsSceneManager::SceneManagerIO::PotentialContact (committed source record)
 #include "GameShared/GameClasses/Core/CgsAssert.h"                            // CgsDev::Assert Begin/Fire/End triad
-
+#define CGS_ARTIST_BRNCONTACTSPYEVENTS_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\contactspies\\BrnContactSpyEvents.h"
 // BrnPhysics::ContactSpy::BaseContact::Construct  @ X360 0x8259F6F8
 //
 // Reconstructed from BURNOUT_X360_ARTIST.XEX. Static factory that stamps a resolved
@@ -26,8 +26,8 @@ namespace ContactSpy
         const Vector3* lpInSpy,
         const CgsSceneManager::SceneManagerIO::PotentialContact* lpInPotentialContact)
     {
-        CGS_ASSERT(lpInSpy != 0, "lpInSpy != NULL");
-        CGS_ASSERT(lpInPotentialContact != 0, "lpInPotentialContact != NULL");
+        CGS_ASSERT_AT(lpInSpy != 0, "lpInSpy != NULL", CGS_ARTIST_BRNCONTACTSPYEVENTS_H_FILE, 239);
+        CGS_ASSERT_AT(lpInPotentialContact != 0, "lpInPotentialContact != NULL", CGS_ARTIST_BRNCONTACTSPYEVENTS_H_FILE, 240);
 
         // Entity words = high dword of each 8-byte VolumeInstanceId (X360 ld;srdi 32;stw).
         lpResult->mEntityIdA.muValue =

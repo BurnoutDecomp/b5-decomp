@@ -24,7 +24,7 @@ namespace CgsSound
 {
 namespace Playback
 {
-
+#define CGS_ARTIST_CGSREGISTRY_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsRegistry.h"
 // =============================================================================
 // Registry::Registry  @ 0x82692C38
 // =============================================================================
@@ -65,8 +65,8 @@ Registry::Registry(const RegistrySpec& lSpec)
     // rw::IsMemAligned/KU32_DEFAULT_ALIGNMENT pair is not yet homed in src; the
     // low-2-bits test below is the faithful X360 predicate for the default
     // (4-byte) alignment it was instantiated with.
-    CGS_ASSERT((reinterpret_cast<uintptr_t>(mpu8Data) & 3u) == 0u,
-               "rw::IsMemAligned(mpu8Data, KU32_DEFAULT_ALIGNMENT)");
+    CGS_ASSERT_AT((reinterpret_cast<uintptr_t>(mpu8Data) & 3u) == 0u,
+               "rw::IsMemAligned(mpu8Data, KU32_DEFAULT_ALIGNMENT)", CGS_ARTIST_CGSREGISTRY_H_FILE, 289);
 
     // assert capacity > 0 and a power of two (CgsRegistry.h:293).
     // X360: fail when `!v10 || ((v10 - 1) & v10) != 0`.

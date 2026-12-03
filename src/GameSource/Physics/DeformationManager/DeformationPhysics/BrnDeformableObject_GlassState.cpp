@@ -80,13 +80,13 @@
 //    spec types; the homed pieces (the vehicle transforms, GetGlassPaneSpec/GetWheelSpec, the event
 //    queue AddEventSafe, WheelPhysicalStates::operator=) are called BY NAME.
 // ============================================================================
-
+#define CGS_ARTIST_BRNDEFORMABLEOBJECT_H_FILE "..\\..\\..\\GameSource\\Physics/DeformationManager/DeformationPhysics/BrnDeformableObject.h"
 namespace BrnPhysics
 {
 namespace Deformation
 {
     namespace vpu = rw::math::vpu;
-
+#define CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE "..\\..\\..\\GameSource\\Physics/DeformationManager/DeformationPhysics/BrnStreamedDeformationSpec.h"
     namespace
     {
         // -------------------------------------------------------------------------------------
@@ -110,11 +110,11 @@ namespace Deformation
         // positive displacement, so glass went straight to cracked/smashed on the first contact.
         static const Vector4 KVF_GLASS_SMASH_THRESHOLD(0.00250000018f, 0.00250000018f, 0.00250000018f, 0.00250000018f); // unk_82FB9BC0 = unk_82FB9650^2
         static const Vector4 KVF_GLASS_CRACK_THRESHOLD(1.00000011e-06f, 1.00000011e-06f, 1.00000011e-06f, 1.00000011e-06f); // unk_82FB9AD0 = unk_82FB9DF0^2
-
+#define CGS_ARTIST_BRNDEFORMATIONOUTPUTINTERFACE_H_FILE "..\\..\\..\\GameSource\\Physics/DeformationManager/SharedIO/BrnDeformationOutputInterface.h"
         // The asm-visible displacement pre-scale: vspltisw v0,2 ; vcfsx v0,v0,0 -> 2.0 ; the
         // threshold vec4 is then vmulfp128'd by (2.0 * 2.0) == 4.0 before the compare.
         static const f32 KF_GLASS_DISPLACEMENT_SCALE = 4.0f;   // asm-visible (= 2.0 * 2.0)
-
+#define CGS_ARTIST_BRNPHYSICALBODYPART_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\deformationmanager\\deformationphysics\\BrnPhysicalBodyPart.h"
         // ⭐ THE REMAP IS TRANSCRIBED (2026-09-06). It was carried as an honest zero for two waves
         // because the CODE, not the numbers, was missing. Decoded operand by operand out of
         // SendGlassUpdateEvents' `if (state == CRACKED)` arm (the vrsqrtefp/vrefp block), reading
@@ -683,13 +683,13 @@ namespace Deformation
             // lpWheel = SimpleVehiclePhysics::GetWheel(i) (console r30 = vehicle + 0x130 + 0xE0*i,
             // `cmplwi r30,0` @0x825C2040 -> "lpWheel" tripwire, line 0x3B8).
             const Vehicle::Wheel* lpWheel = lpVehicle->GetWheel(static_cast<Vehicle::EVehicleDrivenWheel>(liWheel));
-            CGS_ASSERT(lpWheel != 0, "lpWheel");
+            CGS_ASSERT_AT(lpWheel != 0, "lpWheel", CGS_ARTIST_BRNDEFORMABLEOBJECT_H_FILE, 952);
 
-            CGS_ASSERT(liWheel < 4, "liWheel < eNumWheels");
+            CGS_ASSERT_AT(liWheel < 4, "liWheel < eNumWheels", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 257);
 
             const WheelSpec* lpWheelSpec = mpDeformationSpec->GetWheelSpec(liWheel);
-            CGS_ASSERT(lpWheelSpec != 0, "lpWheelSpec");
-            CGS_ASSERT(lpWheelSpec->liTagPointIndex != -1, "lpWheelSpec->liTagPointIndex != -1");
+            CGS_ASSERT_AT(lpWheelSpec != 0, "lpWheelSpec", CGS_ARTIST_BRNDEFORMABLEOBJECT_H_FILE, 955);
+            CGS_ASSERT_AT(lpWheelSpec->liTagPointIndex != -1, "lpWheelSpec->liTagPointIndex != -1", CGS_ARTIST_BRNDEFORMABLEOBJECT_H_FILE, 956);
 
             // Wheel::GetPosition (wheel+0x80: 0x825C20DC `addi r29,r30,0x80`, lvx128 v0 @0x825C20F0
             // and again @0x825C2210). Its finiteness is the "Invalid wheel position: ..., please
@@ -741,7 +741,7 @@ namespace Deformation
 
         for (s32 liWheel = 0; liWheel < 4; ++liWheel)
         {
-            CGS_ASSERT(liWheel < 4, "liWheel < eNumWheels");
+            CGS_ASSERT_AT(liWheel < 4, "liWheel < eNumWheels", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 257);
 
             const WheelSpec* lpWheelSpec = mpDeformationSpec->GetWheelSpec(liWheel);
             CGS_ASSERT_AT(lpWheelSpec != 0, "lpWheelSpec", CGS_ARTIST_BRNDEFORMABLEOBJECT_GLASSSTATE_FILE, 2744);
@@ -984,7 +984,7 @@ namespace Deformation
         const u32 luEntry = lpOutEM->GetNumEntries();
 
         // muNumEntries < KU_MAX_DEFORMATION_MODELS (non-gating tripwire).
-        CGS_ASSERT(luEntry < KU_EM_MAX_ENTRIES, "muNumEntries < KU_MAX_DEFORMATION_MODELS");
+        CGS_ASSERT_AT(luEntry < KU_EM_MAX_ENTRIES, "muNumEntries < KU_MAX_DEFORMATION_MODELS", CGS_ARTIST_BRNDEFORMATIONOUTPUTINTERFACE_H_FILE, 593);
 
         // Volume id: maBaseIDs[n] = the handling-body VolumeInstanceId with the low 32 bits
         // cleared -- asm 0x826091EC `ld r11, 0x6710(this)` (mHandlingBodyID) then 0x826091F4
@@ -1071,7 +1071,7 @@ namespace Deformation
 
                 // The asm re-tests the jointed flag between the two reads (IsJoinedToVehicle(),
                 // BrnPhysicalBodyPart.h:276) -- a non-gating tripwire.
-                CGS_ASSERT(lpPart->IsJoinedToVehicle(), "IsJoinedToVehicle()");
+                CGS_ASSERT_AT(lpPart->IsJoinedToVehicle(), "IsJoinedToVehicle()", CGS_ARTIST_BRNPHYSICALBODYPART_H_FILE, 276);
                 lEvent.mfHingeVelocity = lpPart->GetJointVelocity().GetFloat();          // part+0x170 lane w
 
                 lpOut->mJointedPartStateQueue.AddEventSafe(lEvent);

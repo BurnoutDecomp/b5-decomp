@@ -27,9 +27,9 @@
 // The packed entity-id convention (shared with BrnPhysicalTrafficManager.cpp): an id word
 // packs  owner = (word >> 24) & 0xFF  and  index = (word >> 10) & 0x3FFF.
 // ============================================================================
-
+#define CGS_ARTIST_BRNDEFORMATIONMANAGER_H_FILE "..\\..\\..\\GameSource\\Physics/DeformationManager/BrnDeformationManager.h"
 #include <new>   // placement new (Prepare constructs the 28 models in the allocated pool storage)
-
+#define CGS_ARTIST_BRNCONTACTID_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\ContactSpies/BrnContactId.h"
 #include "rw/rwcore_structs.h"   // rw::IResourceAllocator / Resource / BaseResourceDescriptors (the pool carve)
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"                              // CGS_ASSERT
@@ -1573,20 +1573,20 @@ namespace Deformation
         // VolumeInstanceId entity-word geometry the asm decodes: `(id >> 10) & 0x3FFF`).
         const u32 luOwner = (lGlobalEntityId.muValue >> 24) & 0xFFu;
 
-        CGS_ASSERT(luOwner == KU_OWNER_RACECAR || luOwner == KU_OWNER_TRAFFIC_VEHICLE,
+        CGS_ASSERT_AT(luOwner == KU_OWNER_RACECAR || luOwner == KU_OWNER_TRAFFIC_VEHICLE,
                    "lID.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR || "
-                   "lID.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE");
+                   "lID.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNDEFORMATIONMANAGER_H_FILE, 730);
 
         if (luOwner == KU_OWNER_RACECAR)
         {
             const u32 lu16RaceCarIndex = (lGlobalEntityId.muValue >> 10) & 0x3FFFu;
-            CGS_ASSERT(lu16RaceCarIndex < KU_MAX_NUM_RACE_CARS, "lu16RaceCarIndex < Vehicle::ku8MaxNumRaceCars");
+            CGS_ASSERT_AT(lu16RaceCarIndex < KU_MAX_NUM_RACE_CARS, "lu16RaceCarIndex < Vehicle::ku8MaxNumRaceCars", CGS_ARTIST_BRNDEFORMATIONMANAGER_H_FILE, 736);
             return ma8RaceCarToModelIndex[lu16RaceCarIndex];
         }
 
         const u32 lu16TrafficGlobalIndex = (lGlobalEntityId.muValue >> 10) & 0x3FFFu;
-        CGS_ASSERT(lu16TrafficGlobalIndex < KU_MAX_TOTAL_TRAFFIC,
-                   "lu16TrafficGlobalIndex < BrnTraffic::KU_MAX_TOTAL_TRAFFIC");
+        CGS_ASSERT_AT(lu16TrafficGlobalIndex < KU_MAX_TOTAL_TRAFFIC,
+                   "lu16TrafficGlobalIndex < BrnTraffic::KU_MAX_TOTAL_TRAFFIC", CGS_ARTIST_BRNDEFORMATIONMANAGER_H_FILE, 745);
         return ma8GlobalTrafficToModelIndex[lu16TrafficGlobalIndex];
     }
 
@@ -1771,8 +1771,8 @@ namespace Deformation
             lAddContactEvent.mPointOnB =
                 (lfSeparation < 0.0f) ? lContact.mPointOnA : lContact.mPointOnB;
 
-            CGS_ASSERT(liEventIndex >= 0 && liEventIndex < 65535,
-                       "liEventIndex >= 0 && liEventIndex < 65535");                          // BrnContactId.h:122
+            CGS_ASSERT_AT(liEventIndex >= 0 && liEventIndex < 65535,
+                       "liEventIndex >= 0 && liEventIndex < 65535", CGS_ARTIST_BRNCONTACTID_H_FILE, 122);                          // BrnContactId.h:122
             lAddContactEvent.muTag = static_cast<u32>(
                 BrnPhysics::ContactId((static_cast<u32>(liEventIndex) & 0xFFFFu) | 0x03000000u));
 
@@ -1894,8 +1894,8 @@ namespace Deformation
             lAddContactEvent.mPointOnB = lPointOnB;
             lAddContactEvent.mNormal   = rw::math::vpu::Negate(lNormal);
 
-            CGS_ASSERT(liEventIndex >= 0 && liEventIndex < 65535,
-                       "liEventIndex >= 0 && liEventIndex < 65535");                          // BrnContactId.h:122
+            CGS_ASSERT_AT(liEventIndex >= 0 && liEventIndex < 65535,
+                       "liEventIndex >= 0 && liEventIndex < 65535", CGS_ARTIST_BRNCONTACTID_H_FILE, 122);                          // BrnContactId.h:122
             lAddContactEvent.muTag = static_cast<u32>(
                 BrnPhysics::ContactId((static_cast<u32>(liEventIndex) & 0xFFFFu) | 0x04000000u));
 

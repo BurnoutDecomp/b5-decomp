@@ -29,7 +29,7 @@
 #include <cmath>     // std::sqrt / std::fabs (the vrsqrtefp magnitude refinements + the skin self-check)
 #include "types.hpp"   // uintptr_t (the console's 16-byte alignment assert on the skin record)
 #include <cstdlib>   // getenv/atoi -- [DIAG] BRN_DEFORM_TRACE only, host-side
-
+#define CGS_ARTIST_BRNIKBODYPART_H_FILE "..\\..\\..\\GameSource\\Physics/DeformationManager/DeformationPhysics/BrnIKBodyPart.h"
 // [DIAG] the host-side present counter, for EXACT frame correlation -- the same extern the
 // other correlated instruments use (BrnPhysicalBodyPartPool.cpp:17, BrnActiveRaceCar.cpp:59).
 // BRN_FRAME_DUMP names its BMPs bb_<guPresentCount>.bmp, so the [joint-int] rows below name
@@ -790,7 +790,7 @@ namespace Deformation
         mbFrozen = (lrRigidBody.GetState() & rw::physics::FROZEN_BODY) != 0;
 
         // Tripwire: !IsJoinedToVehicle().
-        CGS_ASSERT(!mbJoinedToVehicle, "!IsJoinedToVehicle()");
+        CGS_ASSERT_AT(!mbJoinedToVehicle, "!IsJoinedToVehicle()", KAC_BRNPHYSICALBODYPART_H, 621);
 
         if ( !mbFrozen )   // if ( !*(this+486) )
         {
@@ -836,8 +836,8 @@ namespace Deformation
         (void)lLocalComPosition;
 
         // mpIKPart->GetActiveJointIndex() != KU8_NO_ACTIVE_JOINT (the *(v7+14)==255 test).
-        CGS_ASSERT(mpIKPart->GetActiveJointIndex() != IKBodyPart::KU8_NO_ACTIVE_JOINT,
-                   "mu8ActiveJointIndex != KU8_NO_ACTIVE_JOINT");
+        CGS_ASSERT_AT(mpIKPart->GetActiveJointIndex() != IKBodyPart::KU8_NO_ACTIVE_JOINT,
+                   "mu8ActiveJointIndex != KU8_NO_ACTIVE_JOINT", CGS_ARTIST_BRNIKBODYPART_H_FILE, 566);
         // mpIKPart->GetActiveJointSpec() != NULL (asserted; the spec is NOT otherwise dereferenced here).
         CGS_ASSERT_AT(mpIKPart->GetActiveJointSpec() != 0, "mpIKPart->GetActiveJointSpec() != NULL", CGS_ARTIST_BRNPHYSICALBODYPART_FILE, 119);
 
@@ -1469,8 +1469,8 @@ namespace Deformation
     {
 
         // ---- (1) tripwires + the active joint's spec --------------------------------------------
-        CGS_ASSERT(mpIKPart->GetActiveJointIndex() != IKBodyPart::KU8_NO_ACTIVE_JOINT,
-                   "mu8ActiveJointIndex != KU8_NO_ACTIVE_JOINT");
+        CGS_ASSERT_AT(mpIKPart->GetActiveJointIndex() != IKBodyPart::KU8_NO_ACTIVE_JOINT,
+                   "mu8ActiveJointIndex != KU8_NO_ACTIVE_JOINT", CGS_ARTIST_BRNIKBODYPART_H_FILE, 566);
         const DeformationJointSpec* lpActiveJointSpec = mpIKPart->GetActiveJointSpec();
         CGS_ASSERT_AT(mbJoinedToVehicle, "IsJoinedToVehicle()", CGS_ARTIST_BRNPHYSICALBODYPART_FILE, 746);
 
@@ -1804,8 +1804,8 @@ namespace Deformation
                                                 BrnPhysics::PhysicsModuleIO::OutputBuffer* lpOutput)
     {
         // (1) tripwire.
-        CGS_ASSERT(mpIKPart->GetActiveJointIndex() != IKBodyPart::KU8_NO_ACTIVE_JOINT,
-                   "mu8ActiveJointIndex != KU8_NO_ACTIVE_JOINT");
+        CGS_ASSERT_AT(mpIKPart->GetActiveJointIndex() != IKBodyPart::KU8_NO_ACTIVE_JOINT,
+                   "mu8ActiveJointIndex != KU8_NO_ACTIVE_JOINT", CGS_ARTIST_BRNIKBODYPART_H_FILE, 566);
 
         const DeformationJointSpec* lpActiveJoint = mpIKPart->GetActiveJointSpec();
 

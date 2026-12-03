@@ -39,11 +39,11 @@
 #include "GameShared/GameClasses/SceneManager/Collision/ContactGenerator/CgsCollisionGenerator.h" // CgsCollision::CollisionGenerator
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"   // CgsDev::PerfMonCpu::Start/StopMonitor
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"                  // gpDebugPrint / gxMessageFilterFlags (the [pausebit] witnesses + the prop-diag trace)
-
+#define CGS_ARTIST_CGSMODULEUTILS_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Module/CgsModuleUtils.h"
 // ARTIST's baked __FILE__ for this TU (0x8208D048): the unity path of BrnPhysicsModuleUpdateFunctions.cpp.
 #define KAC_PHYSICS_UPDATE_FUNCTIONS_FILE \
     "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/BrnPhysicsModuleUpdateFunctions.cpp"
-
+#define CGS_ARTIST_BRNRACECARENTITYMODULEOUTPUTINTERFACE_H_FILE "..\\..\\..\\GameSource\\World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
 namespace BrnPhysics
 {
 
@@ -905,7 +905,7 @@ namespace BrnPhysics
             lpManagerOutputInterface, lpVehicleOutputInterface,
             &mDeformationInput);
 
-        CGS_ASSERT(lpSimInputBuffer != 0, "lpInputBuffer");                              // CgsModuleUtils.h:238
+        CGS_ASSERT_AT(lpSimInputBuffer != 0, "lpInputBuffer", CGS_ARTIST_CGSMODULEUTILS_H_FILE, 238);                              // CgsModuleUtils.h:238
         lpSimInputBuffer->LockForWrite();
 
         // Same reinterpret_cast seam the mounted prop read-back in Update already uses: the module
@@ -951,7 +951,7 @@ namespace BrnPhysics
         lpVehManagerBuffer->UnlockForRead();
         lpPhysicsModuleOutputBuffer->UnlockForRead();
 
-        CGS_ASSERT(lpSimInputBuffer != 0, "lpInputBuffer");                              // CgsModuleUtils.h:248
+        CGS_ASSERT_AT(lpSimInputBuffer != 0, "lpInputBuffer", CGS_ARTIST_CGSMODULEUTILS_H_FILE, 248);                              // CgsModuleUtils.h:248
         lpSimInputBuffer->UnlockForWrite();
 
         // ---- publish the player's active-race-car slot + deformation model slot -----------------
@@ -980,8 +980,8 @@ namespace BrnPhysics
         {
             const PhysicsModuleIO::InputBuffer::RCEntityOutputInterfaceStorage* const lpRCEntity =
                 lpPhysicsModuleInputBuffer->GetRCEntityOutputInterface();
-            CGS_ASSERT(lpRCEntity->GetPlayerActiveRaceCarIndex() != E_ACTIVE_RACE_CAR_INDEX_INVALID,
-                       "Player car index hasn't been set");                              // ...OutputInterface.h:980
+            CGS_ASSERT_AT(lpRCEntity->GetPlayerActiveRaceCarIndex() != E_ACTIVE_RACE_CAR_INDEX_INVALID,
+                       "Player car index hasn't been set", CGS_ARTIST_BRNRACECARENTITYMODULEOUTPUTINTERFACE_H_FILE, 980);                              // ...OutputInterface.h:980
             gs_ePublishedPlayerActiveRaceCarIndex = lpRCEntity->GetPlayerActiveRaceCarIndex();
             mVehicleManager.SetPlayerActiveRaceCarIndex(lpRCEntity->GetPlayerActiveRaceCarIndex());
 

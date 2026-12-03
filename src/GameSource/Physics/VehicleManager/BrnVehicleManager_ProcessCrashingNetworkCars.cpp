@@ -45,7 +45,7 @@ namespace Vehicle
 {
     // The crash-data pool is 32 slots wide and the free-list bitset is the same width.
     static const s32 KI_RACE_CAR_CRASH_DATA_COUNT = 32;
-
+#define CGS_ARTIST_CGSENTITYID_H_FILE "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsEntityId.h"
     // EntityId packing: (index << 10) | (E_ENTITYTYPE_RACECAR << 24). The index field is 14 bits.
     static inline EntityId PackRaceCarEntityId(u32 luEntityIndex)
     {
@@ -107,14 +107,14 @@ namespace Vehicle
                         EntityId lCrasherEntityId = { 0u };
                         if (lpControls->meCrasherRaceCarIndex != -1)
                         {
-                            CGS_ASSERT(static_cast<u32>(lpControls->meCrasherRaceCarIndex) < (1u << 14),
-                                       "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)");
+                            CGS_ASSERT_AT(static_cast<u32>(lpControls->meCrasherRaceCarIndex) < (1u << 14),
+                                       "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)", CGS_ARTIST_CGSENTITYID_H_FILE, 116);
                             lCrasherEntityId = PackRaceCarEntityId(
                                 static_cast<u32>(lpControls->meCrasherRaceCarIndex));
                         }
 
-                        CGS_ASSERT(static_cast<u32>(liDriverActiveRaceCarIndex) < (1u << 14),
-                                   "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)");
+                        CGS_ASSERT_AT(static_cast<u32>(liDriverActiveRaceCarIndex) < (1u << 14),
+                                   "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)", CGS_ARTIST_CGSENTITYID_H_FILE, 116);
                         SetNetworkCarCrashing(
                             PackRaceCarEntityId(static_cast<u32>(liDriverActiveRaceCarIndex)),
                             lCrasherEntityId,

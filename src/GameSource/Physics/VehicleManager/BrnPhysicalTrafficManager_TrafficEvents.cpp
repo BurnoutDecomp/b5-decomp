@@ -58,18 +58,18 @@
 #include "GameSource/Physics/DeformationManager/BrnDeformationManager.h"                   // FindModelIndexByEntityID / GetDeformableObject
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnDeformableObject.h" // ClearStoredContacts
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
-
+#define CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\BrnPhysicalTrafficManager.h"
 // These bodies live in BrnPhysicalTrafficManager.cpp on the original; ARTIST asserts on its unity path.
 #define BRN_PHYSICALTRAFFICMANAGER_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnPhysicalTrafficManager.cpp"
 static const char KAC_ARTIST_ASSERT_FILE[] =
     "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
     "../Physics/VehicleManager/BrnPhysicalTrafficManager.cpp";
-
+#define CGS_ARTIST_CGSENTITYID_H_FILE "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsEntityId.h"
 namespace BrnPhysics
 {
 namespace Vehicle
 {
-
+#define CGS_ARTIST_BRNDEFORMATIONMANAGER_H_FILE "..\\..\\..\\GameSource\\Physics/DeformationManager/BrnDeformationManager.h"
 // =================================================================================================
 // ProcessTrafficEvents @0x82643FB0 (72)  -- DWARF :124, asserts BrnPhysicalTrafficManager.cpp
 // :413..:417
@@ -169,15 +169,15 @@ void PhysicalTrafficManager::ProcessSetTrafficCrashingEvents(
         lPhysicsId.muValue = 0xFFFFFFFFu;
 
         const u32 luGlobalIndex = (lrEvent.mEntityId.muValue >> 10) & 0x3FFFu;
-        CGS_ASSERT(luGlobalIndex < sizeof(mu8GlobalToPhysicalEntityIndexMap),
-                   "lGlobalEntityId.GetEntityIndex() < sizeof(mu8GlobalToPhysicalEntityIndexMap)");  // h:944
+        CGS_ASSERT_AT(luGlobalIndex < sizeof(mu8GlobalToPhysicalEntityIndexMap),
+                   "lGlobalEntityId.GetEntityIndex() < sizeof(mu8GlobalToPhysicalEntityIndexMap)", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 944);  // h:944
 
         const u8 lu8PhysicalIndex = mu8GlobalToPhysicalEntityIndexMap[luGlobalIndex];
         if (lu8PhysicalIndex == KU8_INVALID_MAP)
             continue;   // this global traffic entity owns no physical slot -- drop the event
 
-        CGS_ASSERT(static_cast<u32>(lu8PhysicalIndex) < (1u << 14),
-                   "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)");   // CgsEntityId.h:116
+        CGS_ASSERT_AT(static_cast<u32>(lu8PhysicalIndex) < (1u << 14),
+                   "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)", CGS_ARTIST_CGSENTITYID_H_FILE, 116);   // CgsEntityId.h:116
         lPhysicsId.muValue =
             (static_cast<u32>(lu8PhysicalIndex) << 10) | (KU_ENTITYTYPE_TRAFFIC_VEHICLE << 24);
 
@@ -235,15 +235,15 @@ void PhysicalTrafficManager::ProcessUpdateNetworkTrafficEvents(
             >> CgsSceneManager::VolumeInstanceId::KU_ENTITY_ID_START_INDEX);
 
         const u32 luGlobalIndex = (luEntityWord >> 10) & 0x3FFFu;
-        CGS_ASSERT(luGlobalIndex < sizeof(mu8GlobalToPhysicalEntityIndexMap),
-                   "lGlobalEntityId.GetEntityIndex() < sizeof(mu8GlobalToPhysicalEntityIndexMap)");  // h:944
+        CGS_ASSERT_AT(luGlobalIndex < sizeof(mu8GlobalToPhysicalEntityIndexMap),
+                   "lGlobalEntityId.GetEntityIndex() < sizeof(mu8GlobalToPhysicalEntityIndexMap)", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 944);  // h:944
 
         const u8 lu8PhysicalIndex = mu8GlobalToPhysicalEntityIndexMap[luGlobalIndex];
         if (lu8PhysicalIndex == KU8_INVALID_MAP)
             continue;
 
-        CGS_ASSERT(static_cast<u32>(lu8PhysicalIndex) < (1u << 14),
-                   "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)");   // CgsEntityId.h:116
+        CGS_ASSERT_AT(static_cast<u32>(lu8PhysicalIndex) < (1u << 14),
+                   "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)", CGS_ARTIST_CGSENTITYID_H_FILE, 116);   // CgsEntityId.h:116
 
         EntityId lPhysicsId;
         lPhysicsId.muValue =
@@ -328,15 +328,15 @@ void PhysicalTrafficManager::ClearSnappedNetworkTrafficContacts(
          liVehicle != TotalPhysicalTrafficBitArray::KI_INVALID_BITINDEX;
          liVehicle = mUsedTrafficVehicles.GetNextNonZeroBit(liVehicle))
     {
-        CGS_ASSERT(liVehicle < static_cast<s32>(KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC),
-                   "liVehicle < ku8TotalMaxNumPhysicalTraffic");                       // h:752
+        CGS_ASSERT_AT(liVehicle < static_cast<s32>(KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC),
+                   "liVehicle < ku8TotalMaxNumPhysicalTraffic", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 752);                       // h:752
 
         if (!mpaTrafficDrivers[liVehicle].SnappedThisFrame())                         // 0x825F3920 lbz +0xD5
             continue;
 
         const s32 liModelIndex =
             lpDeformationManager->FindModelIndexByEntityID(GetPhysicsEntityId(liVehicle));   // 0x825F3948
-        CGS_ASSERT(liModelIndex != -1, "liModelIndex != -1");                         // BrnDeformationManager.h:878
+        CGS_ASSERT_AT(liModelIndex != -1, "liModelIndex != -1", CGS_ARTIST_BRNDEFORMATIONMANAGER_H_FILE, 878);                         // BrnDeformationManager.h:878
 
         lpDeformationManager->GetDeformableObject(liModelIndex)->ClearStoredContacts();   // 0x825F3984
 

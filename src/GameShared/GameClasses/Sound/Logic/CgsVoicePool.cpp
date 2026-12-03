@@ -24,7 +24,7 @@
 
 #include "GameShared/GameClasses/Sound/Logic/CgsVoicePool.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
-
+#define CGS_ARTIST_CGSVOICEPOOL_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Logic/CgsVoicePool.h"
 namespace CgsSound
 {
 namespace Logic
@@ -57,8 +57,8 @@ bool VoicePoolBase::IsPlaying() const
 // ----------------------------------------------------------------------------
 bool VoicePoolBase::Prepare(PooledVoice* lpaPooledVoices, u32 luNumVoiceProxies)
 {
-    CGS_ASSERT(luNumVoiceProxies != 0, "luNumVoiceProxies > 0");
-    CGS_ASSERT(lpaPooledVoices, "lapPooledVoices");
+    CGS_ASSERT_AT(luNumVoiceProxies != 0, "luNumVoiceProxies > 0", CGS_ARTIST_CGSVOICEPOOL_H_FILE, 170);
+    CGS_ASSERT_AT(lpaPooledVoices, "lapPooledVoices", CGS_ARTIST_CGSVOICEPOOL_H_FILE, 171);
 
     mpaPooledVoices = lpaPooledVoices;
 

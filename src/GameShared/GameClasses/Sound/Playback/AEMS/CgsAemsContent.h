@@ -7,6 +7,12 @@
 #include "GameShared/GameClasses/Sound/Playback/CgsVoice.h"               // Slot / PlayerVoice / ISlotImplementation
 #include "GameShared/GameClasses/Sound/Playback/AEMS/CgsAemsPlayerVoice.h" // concrete AEMS player voice
 #include "GameShared/GameClasses/Sound/Playback/RWAC/CgsGenericRwacContent.h" // ContentLoader<T> + CgsResource::BinaryFileResource
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "SDKs/Csis/CsisSystem.h"
+#include "SDKs/EATech/include/snd/sndaems.h"
+
+// The original path of this header as ARTIST's assert strings spell it (the in-class bodies below).
+#define CGS_ARTIST_CGSAEMSCONTENT_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/AEMS/CgsAemsContent.h"
 
 // =============================================================================
 // CgsSound::Playback::AemsContentSlot
@@ -64,12 +70,36 @@ struct CsisContent : public Content
     virtual ~CsisContent();
 
 protected:
-    virtual bool  DoLoad();
-    virtual bool  DoUnload();
-    virtual void  DoUpdate(f32 af32Dt);
-    virtual void* DoGetData();
-    virtual bool  DoOnPostLoad();
-    virtual bool  DoOnPreUnload();
+    // The overrides are in-class bodies of the original header: DWARF homes DoLoad .. DoGetData at
+    // CgsAemsContent.h:56..59 and DoOnPostLoad / DoOnPreUnload at :64 / :81, and ARTIST's asserts
+    // in the last two name this header (lines 68/70/76 and 83/88; 0x826D9CF0, 0x826D9C58).
+    virtual bool  DoLoad() { return mLoader.Load(*this, GetContentSpec()); }       // :56
+    virtual bool  DoUnload() { return mLoader.Unload(*this, GetContentSpec()); }   // :57
+    virtual void  DoUpdate(f32 /*af32Dt*/) { mLoader.Update(*this, GetContentSpec()); } // :58
+    virtual void* DoGetData() { return mLoader.GetData(); }                        // :59
+
+    // :64. GetData is called first and the member tested before it is overwritten (0x826D9D04..0x826D9D40).
+    virtual bool  DoOnPostLoad()
+    {
+        void* lpData = Content::GetData(E_CONTENT_STATE_LOADING);
+        CGS_ASSERT_AT(0 == mpCsisData, "0 == mpCsisData", CGS_ARTIST_CGSAEMSCONTENT_H_FILE, 68);
+        mpCsisData = lpData;
+        CGS_ASSERT_STREAM_AT(mpCsisData != 0, "Ran out of memory trying to load some CSIS data.",
+                             CGS_ARTIST_CGSAEMSCONTENT_H_FILE, 70);
+        const s32 lResult = Csis::System::Subscribe(static_cast<Csis::SystemContent*>(mpCsisData));
+        CGS_ASSERT_AT(Csis::RESULT_OK == lResult, "Csis::RESULT_OK == lResult", CGS_ARTIST_CGSAEMSCONTENT_H_FILE, 76);
+        return true;
+    }
+
+    // :81
+    virtual bool  DoOnPreUnload()
+    {
+        CGS_ASSERT_AT(mpCsisData != 0, "mpCsisData", CGS_ARTIST_CGSAEMSCONTENT_H_FILE, 83);
+        const s32 lResult = Csis::System::Unsubscribe(static_cast<Csis::SystemContent*>(mpCsisData));
+        CGS_ASSERT_AT(Csis::RESULT_OK == lResult, "Csis::RESULT_OK == lResult", CGS_ARTIST_CGSAEMSCONTENT_H_FILE, 88);
+        mpCsisData = 0;
+        return true;
+    }
 
 private:
     ContentLoader<CgsResource::BinaryFileResource> mLoader;
@@ -119,17 +149,54 @@ struct AemsContent : public Content
     virtual ~AemsContent();                                                     // :129
 
 protected:
-    virtual bool  DoLoad();            // :133 (own TU)
-    virtual bool  DoUnload();          // :134 (own TU)
-    virtual void  DoUpdate(f32 af32Dt); // :135 (own TU)
-    virtual void* DoGetData();         // :136 (own TU)
-    virtual bool  DoOnPostLoad();      // :141 (own TU)
-    virtual bool  DoOnPreUnload();     // :155 (own TU)
+    // In-class bodies of the original header (DWARF decl lines :133..:183; ARTIST's asserts name this
+    // header at 145/147/150, 161 and 174: 0x826D9FC0, 0x826D9EF0).
+    virtual bool  DoLoad() { return mLoader.Load(*this, GetContentSpec()); }       // :133
+    virtual bool  DoUnload() { return mLoader.Unload(*this, GetContentSpec()); }   // :134
+    virtual void  DoUpdate(f32 /*af32Dt*/) { mLoader.Update(*this, GetContentSpec()); } // :135
+    virtual void* DoGetData() { return mLoader.GetData(); }                        // :136
+
+    // :141. As CsisContent::DoOnPostLoad, with no early return on a failed bank add (the assert at
+    // :150 is the only handling: ARTIST goes straight to `mbRemoveBegun = false; return true`).
+    virtual bool  DoOnPostLoad()
+    {
+        void* lpData = Content::GetData(E_CONTENT_STATE_LOADING);
+        CGS_ASSERT_AT(0 == mpAemsData, "0 == mpAemsData", CGS_ARTIST_CGSAEMSCONTENT_H_FILE, 145);
+        mpAemsData = lpData;
+        CGS_ASSERT_STREAM_AT(mpAemsData != 0, "Ran out of memory trying to load some AEMS data.",
+                             CGS_ARTIST_CGSAEMSCONTENT_H_FILE, 147);
+        miAemsBankHandle = SNDAEMS_addmodulebank(mpAemsData, 0, 0, &AemsContent::AddAemsBankCallback);
+        CGS_ASSERT_AT(miAemsBankHandle > 0, "miAemsBankHandle > 0", CGS_ARTIST_CGSAEMSCONTENT_H_FILE, 150);
+        mbRemoveBegun = false;
+        return true;
+    }
+
+    // :155. One if/else: a begun removal waits for IsModuleBankRemoved, otherwise it is started; every
+    // other path returns false (0x826D9F04..0x826D9FB8).
+    virtual bool  DoOnPreUnload()
+    {
+        if (mbRemoveBegun)
+        {
+            if (Snd9::Aems::IsModuleBankRemoved(miAemsBankHandle))
+            {
+                CGS_ASSERT_AT(mpAemsData != 0, "mpAemsData", CGS_ARTIST_CGSAEMSCONTENT_H_FILE, 161);
+                mpAemsData = 0;
+                return true;
+            }
+        }
+        else
+        {
+            const s32 lResult = Snd9::Aems::BeginRemoveModuleBank(miAemsBankHandle);
+            CGS_ASSERT_AT(0 == lResult, "Snd9::RESULT_OK == lResult", CGS_ARTIST_CGSAEMSCONTENT_H_FILE, 174);
+            mbRemoveBegun = true;
+        }
+        return false;
+    }
 
     // The callback is passed to SNDAEMS_addmodulebank as a raw three-argument
     // function pointer.  DecFIGS' mangled symbol has no hidden `this` argument and
     // its body is the one-instruction `return pBank`, so it is static.
-    static void* AddAemsBankCallback(void* apData, int aiArg1, int aiArg2); // :183
+    static void* AddAemsBankCallback(void* apData, int /*aiArg1*/, int /*aiArg2*/) { return apData; } // :183
 
 private:
     ContentLoader<CgsResource::BinaryFileResource> mLoader; // :189  (object +0x20)

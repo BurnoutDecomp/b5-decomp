@@ -72,7 +72,10 @@ struct GenericRwacVoice
     void AddParameterMap(u8 au8ParameterIndex, u8 au8PluginOffset,
                          u8 au8Attribute, u8 au8Direction);
 
-    void ForceParameterUpdate() { mu8Flags |= 2u; }
+    // DWARF CgsGenericRwacVoice.h:377 / :382: the +0x54 flags byte's accessors (ARTIST's AemsContentSlot::DoPlay
+    // 0x826DAFF0 ors bit 1 into it: lbz / ori 2 / stb).
+    u8 GetFlags() const { return mu8Flags; }
+    void SetFlags(u8 au8Flags) { mu8Flags = au8Flags; }
 
     rw::audio::core::Voice* GetRwacVoice() const { return mpVoice; }
     u32 GetPluginCount() const { return mu16PluginCount; }

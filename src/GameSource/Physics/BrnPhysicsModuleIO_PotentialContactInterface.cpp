@@ -2,8 +2,8 @@
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"                 // CGS_ASSERT
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"         // gpDebugPrint / gxMessageFilterFlags (AddEvent(u32) overflow warning)
-
-
+#define CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\BrnPhysicsModuleIO.h"
+#define CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE2 "..\\..\\..\\GameSource\\Physics/BrnPhysicsModuleIO.h"
 // BrnPhysics::PhysicsModuleIO::PotentialContactInterface member functions, reconstructed from
 // BURNOUT_X360_ARTIST.XEX. This TU bodies the five X360-emitted methods:
 //
@@ -37,7 +37,7 @@ namespace PhysicsModuleIO
     void PotentialContactInterface::SetConstQueue(const InPotentialContactQueue* lpQueue)
     {
         CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing\n");
-        CGS_ASSERT(lpQueue != 0, "lpQueue != NULL");
+        CGS_ASSERT_AT(lpQueue != 0, "lpQueue != NULL", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE, 563);
         mpQueue = lpQueue;
     }
 
@@ -47,7 +47,7 @@ namespace PhysicsModuleIO
     void PotentialContactInterface::AddEvent(const CgsSceneManager::SceneManagerIO::PotentialContact& lEvent)
     {
         CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing\n");
-        CGS_ASSERT(mpQueue != 0, "mpQueue != NULL");
+        CGS_ASSERT_AT(mpQueue != 0, "mpQueue != NULL", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE2, 579);
         maCustomEventQueues[0].AddEventSafe(lEvent);
     }
 
@@ -77,7 +77,7 @@ namespace PhysicsModuleIO
     s32 PotentialContactInterface::GetLength() const
     {
         CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
-        CGS_ASSERT(mpQueue != 0, "mpQueue != NULL");
+        CGS_ASSERT_AT(mpQueue != 0, "mpQueue != NULL", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE, 621);
         return maCustomEventQueues[0].GetLength() + mpQueue->GetLength();
     }
 

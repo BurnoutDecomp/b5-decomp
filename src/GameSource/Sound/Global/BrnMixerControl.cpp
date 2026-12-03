@@ -7,7 +7,7 @@
 #include "GameShared/GameClasses/System/Resource/CgsBinaryFileResource.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include <cstring>
-
+#define CGS_ARTIST_CGSHANDLE_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsHandle.h"
 // The unity path ARTIST's asserts name (string 0x820B40D0).
 #define BRN_MIXERCONTROL_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Global/BrnMixerControl.cpp"
 
@@ -69,7 +69,7 @@ void MixerControl::SetupLoadData()
         static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule);
     CgsSound::Playback::Environment* lpPlaybackEnvironment =
         &lpModule->GetPlaybackModule().GetEnvironment();
-    CGS_ASSERT(lpPlaybackEnvironment != 0, "mpObject");
+    CGS_ASSERT_AT(lpPlaybackEnvironment != 0, "mpObject", CGS_ARTIST_CGSHANDLE_H_FILE, 305);
 
     if (lpPlaybackEnvironment->GetAudioMode() ==
         CgsSound::Playback::Environment::E_AUDIO_MODE_SURROUND)

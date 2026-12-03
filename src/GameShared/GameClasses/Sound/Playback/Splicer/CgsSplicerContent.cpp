@@ -19,12 +19,12 @@
 #include "GameShared/GameClasses/Development/Log/CgsLog.h" // gpDebugPrint / gxMessageFilterFlags / StrStreamBase
 
 #include <new>
-
+#define CGS_ARTIST_CGSSPLICERCONTENT_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/Splicer/CgsSplicerContent.h"
 namespace CgsSound
 {
 namespace Playback
 {
-
+#define CGS_ARTIST_CGSSPLICERFACTORY_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/Splicer/CgsSplicerFactory.h"
 // DWARF CgsSplicerContent.cpp:36 (string 0x820BA1A0).
 const Name SplicerContent::SK_CONTENT_TYPE("~SplicerContent::SK_CONTENT_TYPE~");
 
@@ -63,12 +63,12 @@ void* SplicerContent::DoGetData()
 bool SplicerContent::DoOnPostLoad()
 {
     void* lpData = Content::GetData(E_CONTENT_STATE_LOADING);
-    CGS_ASSERT(mpSplicerData == 0, "0 == mpSplicerData");
+    CGS_ASSERT_AT(mpSplicerData == 0, "0 == mpSplicerData", CGS_ARTIST_CGSSPLICERCONTENT_H_FILE, 200);
     mpSplicerData = lpData;
 
     SplicerFactory& lrFactory = static_cast<SplicerFactory&>(GetFactory());
     SpliceManager* lpManager = lrFactory.GetManager();
-    CGS_ASSERT(lpManager != 0, "mpManager");
+    CGS_ASSERT_AT(lpManager != 0, "mpManager", CGS_ARTIST_CGSSPLICERFACTORY_H_FILE, 96);
 
     s32 liBank = -1;
     for (s32 li = 0; li < 8; ++li)
@@ -101,11 +101,11 @@ bool SplicerContent::DoOnPreUnload()
 {
     mStatistics.~SpliceBankStatistics();
     ::new (&mStatistics) SpliceBankStatistics();
-    CGS_ASSERT(mpSplicerData != 0, "mpSplicerData");
+    CGS_ASSERT_AT(mpSplicerData != 0, "mpSplicerData", CGS_ARTIST_CGSSPLICERCONTENT_H_FILE, 229);
 
     SplicerFactory& lrFactory = static_cast<SplicerFactory&>(GetFactory());
     SpliceManager* lpManager = lrFactory.GetManager();
-    CGS_ASSERT(lpManager != 0, "mpManager");
+    CGS_ASSERT_AT(lpManager != 0, "mpManager", CGS_ARTIST_CGSSPLICERFACTORY_H_FILE, 96);
     lpManager->ClearSplice(meType);
     mpSplicerData = 0;
     return true;
@@ -180,7 +180,7 @@ bool SplicerContentSlot::DoPlay(const Slot& /*arSlot*/, PlayerVoice& arVoice,
     SplicerPlayerVoice& lrVoice = static_cast<SplicerPlayerVoice&>(arVoice);
     SplicerContent& lrContent = static_cast<SplicerContent&>(arContent);
     lrContent.mStatistics.DoPlay(static_cast<u16>(au32Param));
-    lrVoice.ForceParameterUpdate();
+    lrVoice.SetFlags(lrVoice.GetFlags() | 2u);
 
     if (lrVoice.mpSplice)
     {

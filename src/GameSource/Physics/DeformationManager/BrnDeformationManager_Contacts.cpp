@@ -43,7 +43,7 @@
 // ---- the part/wheel world-contact-generation forwarders (2026-08-27, detach-3 wave) ------------
 #include "GameShared/GameClasses/SceneManager/Collision/ContactGenerator/CgsCollisionGenerator.h"  // CollisionGenerator (the real one)
 #include "GameSource/Physics/BrnContactGenerationList.h"                                           // ContactGenList
-
+#define CGS_ARTIST_BRNDEFORMATIONMANAGER_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/DeformationManager/BrnDeformationManager.cpp"
 namespace BrnPhysics
 {
 namespace Deformation
@@ -54,7 +54,7 @@ namespace Deformation
     static const u32 KU_DETACHED_WHEEL_RESULT_LIST_TAG = 0u;
 }
 }
-
+#define CGS_ARTIST_BRNPENETRATIONSOLVER_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\deformationmanager\\deformationphysics\\BrnPenetrationSolver.h"
 namespace BrnPhysics
 {
 namespace Deformation
@@ -170,7 +170,7 @@ namespace Deformation
 
             Matrix44Affine lTransform;
             lrModel.GetTransform(lTransform);
-            CGS_ASSERT(IsValidMatrix(lTransform), "RwMathVPU::IsValid( lTransform )");
+            CGS_ASSERT_AT(IsValidMatrix(lTransform), "RwMathVPU::IsValid( lTransform )", CGS_ARTIST_BRNDEFORMATIONMANAGER_CPP_FILE, 947);
 
             // The per-object weighting is the model's weight factor (the asm splats the w-lane of
             // *(model+6476)+4176 -- the model's rigid-body weight).
@@ -203,13 +203,13 @@ namespace Deformation
              liModelIndex != -1;
              liModelIndex = mModelsAdded.GetNextNonZeroBit(liModelIndex))
         {
-            CGS_ASSERT(liModelIndex < KI_MAX_PENETRATION_BODIES,
-                       "liObjectIndex < KI_MAX_PENETRATION_BODIES");
+            CGS_ASSERT_AT(liModelIndex < KI_MAX_PENETRATION_BODIES,
+                       "liObjectIndex < KI_MAX_PENETRATION_BODIES", CGS_ARTIST_BRNPENETRATIONSOLVER_H_FILE, 221);
 
             // The solved transform for this object; the asm validity-tests its four rows before
             // storing it back into the model's rigid-body transform.
             const Matrix44Affine* lpSolvedTransform = lpSolver->GetUpdatedTransform(liModelIndex);
-            CGS_ASSERT(IsValidMatrix(*lpSolvedTransform), "RwMathVPU::IsValid( *lpTransform )");
+            CGS_ASSERT_AT(IsValidMatrix(*lpSolvedTransform), "RwMathVPU::IsValid( *lpTransform )", CGS_ARTIST_BRNDEFORMATIONMANAGER_CPP_FILE, 983);
 
 
 

@@ -16,7 +16,7 @@
 #include <cmath>    // std::fabs
 #include "SDKs/XboxMath/XMVectorACos.h"   // XboxMath::XMVectorACos (X360 0x821F0980), the angle between the cars
 #include <cstddef>  // offsetof (layout asserts)
-
+#define CGS_ARTIST_VEHICLEPHYSICS_H_FILE "..\\..\\..\\GameSource\\Physics/VehicleManager/VehiclePhysics/VehiclePhysics.h"
 // includes folded in from the BrnVehicleManager_w*.cpp partfiles (2026-09-15)
 #include "GameSource/Physics/VehicleManager/BrnVehicleManager.h"
 #include "GameSource/Physics/VehicleManager/BrnVehicleConstants.h"   // the four tables + gbReadSurfaceProperties
@@ -24,7 +24,7 @@
 #include "GameSource/AttribSys/Generated/classes/surface.h"
 #include "GameSource/AttribSys/Generated/classes/physicssurface.h"
 #include "GameSource/AttribSys/Generated/classes/gameplaysurface.h"
-
+#define CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE "..\\..\\..\\GameSource\\Physics/DeformationManager/DeformationPhysics/BrnStreamedDeformationSpec.h"
 // BrnPhysics::Vehicle::VehicleManager -- the car-vs-car takedown chain.
 // This TU bodies the contact entry point HandleRaceCarRaceCarContact (STAGE 1), the classifier
 // entry point CheckForAllTypesOfImpacts (STAGE 2), the commit routine InstantTakedown (STAGE 3a),
@@ -1926,7 +1926,7 @@ namespace Vehicle
             // the compiler cannot prove non-null, while here it is the address of an array element,
             // which the standard guarantees is never null. Kept because it is the console's own
             // check at the console's own site, not because it can fire.
-            CGS_ASSERT(&maRaceCarDebugComponent[liCar] != NULL, "lpDebugComponent != NULL");
+            CGS_ASSERT_AT(&maRaceCarDebugComponent[liCar] != NULL, "lpDebugComponent != NULL", CGS_ARTIST_VEHICLEPHYSICS_H_FILE, 2228);
 
             // A plain address-of a constructed object. This used to be a cast through an opaque
             // 8x1024 byte span, with a banner explaining why writing the down-force mirror through
@@ -4244,13 +4244,13 @@ namespace Vehicle
                 {
                     // The console emits StreamedDeformationSpec::GetWheelSpec's own bound
                     // tripwire twice per iteration (once per member read), inlined.
-                    CGS_ASSERT(liWheel < 4, "liWheel < eNumWheels");
+                    CGS_ASSERT_AT(liWheel < 4, "liWheel < eNumWheels", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 257);
                     lavWheelPositions[liWheel] = lpSpec->maWheelSpecs[liWheel].mPosition;
 
                     lvHandlingBodyOffset =
                         rw::math::vpu::Add(lvHandlingBodyOffset, lavWheelPositions[liWheel]);
 
-                    CGS_ASSERT(liWheel < 4, "liWheel < eNumWheels");
+                    CGS_ASSERT_AT(liWheel < 4, "liWheel < eNumWheels", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 257);
                     // `vspltw v13,v13,1` == lane .y of maWheelSpecs[i].mScale, halved.
                     lafWheelRadii[liWheel] = KF_HALF * lpSpec->maWheelSpecs[liWheel].mScale.mV.v[1];
                 }

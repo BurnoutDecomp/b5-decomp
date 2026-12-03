@@ -24,7 +24,7 @@
 // component used to be addressed through -- and the SlotField<T> offset seam that went with it --
 // are gone: VehicleManager embeds `DebugComponent maRaceCarDebugComponent[8]` by value, so the
 // elements are constructed, carry a live vptr, and index at the host stride.
-
+#define CGS_ARTIST_WHEEL_H_FILE "..\\..\\..\\GameSource\\Physics/VehicleManager/VehiclePhysics/Wheel.h"
 namespace BrnPhysics
 {
 namespace Vehicle
@@ -442,7 +442,7 @@ namespace Vehicle
             const Matrix44Affine lTransform = mpRaceCarPhysics->GetTransform();
             const Vector3 lLongDirection = HandlingWorldToBodyDirection(lTransform, lrWheel.mWheelLongDirection);
             const Vector3 lLatDirection = HandlingWorldToBodyDirection(lTransform, lrWheel.mWheelLatDirection);
-            CGS_ASSERT(lrWheel.mpTireAttribs != 0, "mpTireAttribs != NULL");
+            CGS_ASSERT_AT(lrWheel.mpTireAttribs != 0, "mpTireAttribs != NULL", CGS_ARTIST_WHEEL_H_FILE, 549);
             const Wheel::TireAttribs& lrTire = *lrWheel.mpTireAttribs;
             CgsDev::RGBA lWheelColour = rw::RGBA(0, 0, 255, 255);
             if (lrWheel.mRoadContact.mbIsOnGround)

@@ -274,7 +274,7 @@ void Voice::Attach(s32 liSlotName, Playback::Handle<Playback::Content> ahContent
 void* Voice::Detach(s32 liSlotName)
 {
     CGS_ASSERT_AT(mVoiceHandle.GetObject(), "Voice not yet created!", CGS_VOICE_ARTIST_CPP, 181);
-    CGS_ASSERT(mVoiceHandle.GetObject(), "mpObject");
+    CGS_ASSERT_AT(mVoiceHandle.GetObject(), "mpObject", CGS_HANDLE_ARTIST_H, 287);
     Playback::Slot* lpSlot = mVoiceHandle.GetObject()->FindNamedSlot(
         Playback::Name(static_cast<uintptr_t>(liSlotName)));
     if (lpSlot)

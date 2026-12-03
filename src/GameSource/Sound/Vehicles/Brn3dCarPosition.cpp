@@ -6,7 +6,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "rw/math/vpu/matrix44affine_operation.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
-
+#define CGS_ARTIST_CGSHANDLE_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsHandle.h"
 // ARTIST compiled this file through the GameSource unity file; its asserts carry this path.
 #define BRN_3DCARPOSITION_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Vehicles/Brn3dCarPosition.cpp"
 
@@ -113,7 +113,7 @@ bool Car3DControl::Prepare(CgsSound::Logic::State* apState)
         static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule());
     CgsSound::Playback::Environment* lpEnvironment =
         &lpModule->GetPlaybackModule().GetEnvironment();
-    CGS_ASSERT(lpEnvironment != 0, "mpObject");
+    CGS_ASSERT_AT(lpEnvironment != 0, "mpObject", CGS_ARTIST_CGSHANDLE_H_FILE, 305);
     mbIsStereo = lpEnvironment &&
         lpEnvironment->GetAudioMode() ==
             CgsSound::Playback::Environment::E_AUDIO_MODE_STEREO;

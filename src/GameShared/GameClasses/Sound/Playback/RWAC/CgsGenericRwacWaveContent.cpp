@@ -97,7 +97,7 @@ bool GenericRwacContentSlot::DoPlay(const Slot& arSlot, PlayerVoice& arVoice,
     GenericRwacWaveContent& lrContent =
         static_cast<GenericRwacWaveContent&>(arContent);
 
-    lrVoice.ForceParameterUpdate();
+    lrVoice.SetFlags(lrVoice.GetFlags() | 2u);
     rw::audio::core::SndPlayer1::IsRequestDoneParams& lrDone =
         lrVoice.GetDoneParams();
     lrDone.isRequestDone = 0.0f;

@@ -1,6 +1,6 @@
 #include "GameSource/Physics/ContactSpies/BrnContactSpyRunList.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CgsDev::Assert Begin/Fire/End triad
-
+#define CGS_ARTIST_BRNCONTACTSPYRUNLIST_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\contactspies\\BrnContactSpyRunList.h"
 // BrnPhysics::ContactSpy::ContactSpyRunData::Construct  @ X360 0x8259BA80
 //
 // Reconstructed from BURNOUT_X360_ARTIST.XEX (store-for-store). Static factory that stamps a
@@ -19,8 +19,8 @@ namespace ContactSpy
                                                     s32 liStartIndex,
                                                     s32 liRunLength)
     {
-        CGS_ASSERT(liStartIndex >= 0, "liStartIndex >= 0");
-        CGS_ASSERT(liRunLength > 0, "liRunLength > 0");
+        CGS_ASSERT_AT(liStartIndex >= 0, "liStartIndex >= 0", CGS_ARTIST_BRNCONTACTSPYRUNLIST_H_FILE, 236);
+        CGS_ASSERT_AT(liRunLength > 0, "liRunLength > 0", CGS_ARTIST_BRNCONTACTSPYRUNLIST_H_FILE, 237);
 
         lpResult->mEntityId            = lEntityId;             // @0
         lpResult->mTotalFrictionStress = lrTotalFrictionStress; // @0x10 (v1)

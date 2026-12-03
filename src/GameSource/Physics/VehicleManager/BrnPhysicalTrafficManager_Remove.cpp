@@ -625,8 +625,8 @@ namespace Vehicle
             lRemoveBody.mbFailIfRigidBodyNotFound = false;                 // `stb r16(0), var_388`
             lpOutputRequestInterface->GetRemoveRigidBodyQueue()->AddEvent(lRemoveBody);
 
-            CGS_ASSERT(liVehicle < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC,
-                       "liVehicle < ku8TotalMaxNumPhysicalTraffic");
+            CGS_ASSERT_AT(liVehicle < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC,
+                       "liVehicle < ku8TotalMaxNumPhysicalTraffic", BRN_PHYSICALTRAFFICMANAGER_H_FILE, 741);
             const u8 lu8Type = mpaTrafficVehicles[liVehicle].mu8PhysicalType;
             CGS_ASSERT(lu8Type < PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_COUNT,
                        "leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT");
@@ -653,8 +653,8 @@ namespace Vehicle
              liTrafficIndex != TotalPhysicalTrafficBitArray::KI_INVALID_BITINDEX;
              liTrafficIndex = mAddedTrafficVehicles.GetNextNonZeroBit(liTrafficIndex))
         {
-            CGS_ASSERT(liTrafficIndex < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC,
-                       "liVehicle < ku8TotalMaxNumPhysicalTraffic");
+            CGS_ASSERT_AT(liTrafficIndex < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC,
+                       "liVehicle < ku8TotalMaxNumPhysicalTraffic", BRN_PHYSICALTRAFFICMANAGER_H_FILE, 741);
             PhysicalTrafficVehicle* lpVehicle = &mpaTrafficVehicles[liTrafficIndex];
             const SimpleVehiclePhysics* lpBody = lpVehicle->mpVehicleBody;
 

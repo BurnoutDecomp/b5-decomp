@@ -10,7 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
-
+#define CGS_ARTIST_BRNPHYSICSCONTROL_H_FILE "..\\..\\..\\GameSource\\Sound/Vehicles/Engines/BrnPhysicsControl.h"
 // ARTIST compiled this file through the GameSource unity file; its asserts carry this path.
 #define BRN_WHEELCONTROL_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Vehicles/Wheels/BrnWheelControl.cpp"
 
@@ -210,7 +210,7 @@ void WheelControl::UpdateWheelStatus(f32)
 {
     CGS_ASSERT(mpPhysicsControl != 0, "mpPhysicsControl");
     const BrnSound::Vehicles::VehicleData* lpRaw = mpPhysicsControl->GetRawPhysicsData();
-    CGS_ASSERT(lpRaw != 0, "mpVehiclePhysicsData");
+    CGS_ASSERT_AT(lpRaw != 0, "mpVehiclePhysicsData", CGS_ARTIST_BRNPHYSICSCONTROL_H_FILE, 475);
 
     s32 liGroundedWheels = 0;
     s32 liAttachedWheels = 0;
@@ -248,7 +248,7 @@ void WheelControl::UpdateSkidValues(f32)
 {
     CGS_ASSERT_AT(mpPhysicsControl != 0, "mpPhysicsControl", BRN_WHEELCONTROL_CPP_FILE, 717);
     const BrnSound::Vehicles::VehicleData* lpRaw = mpPhysicsControl->GetRawPhysicsData();
-    CGS_ASSERT(lpRaw != 0, "mpVehiclePhysicsData");
+    CGS_ASSERT_AT(lpRaw != 0, "mpVehiclePhysicsData", CGS_ARTIST_BRNPHYSICSCONTROL_H_FILE, 475);
     const Engines::PhysicsControl::PhysicsData& lrPhysics = mpPhysicsControl->GetPhysicsData();
 
     f32 lfSpeedMPS = lrPhysics.mSpeedMPS.GetCurrent();

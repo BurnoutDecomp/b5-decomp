@@ -220,15 +220,15 @@ namespace Vehicle
     // ---------------------------------------------------------------------------------------
     void VehicleOutputRequestInterface::AddJoint(const InAddJoint& lAddJointEvent)
     {
-        CGS_ASSERT(lAddJointEvent.mu64Id != KU64_INVALID_JOINT_ID,
-                   "!lAddJointEvent.mId.IsInvalid()");
+        CGS_ASSERT_AT(lAddJointEvent.mu64Id != KU64_INVALID_JOINT_ID,
+                   "!lAddJointEvent.mId.IsInvalid()", BRN_VEHICLEOUTPUTINTERFACE_H_FILE_ABS, 718);
         // X360 qword_82F2A3A8 == CgsPhysics::K_INVALID_RIGID_BODY_ID (CgsRigidBody.h:41, ~0ull);
         // the RigidBodyId -> u64 conversion is the class's own `operator u64() const` (:35), which
         // is what the console's bare `ld`/`cmpld` pair is.
-        CGS_ASSERT(lAddJointEvent.mu64ParentBodyId != CgsPhysics::K_INVALID_RIGID_BODY_ID,
-                   "lAddJointEvent.mParentBodyId != CgsPhysics::K_INVALID_RIGID_BODY_ID");
-        CGS_ASSERT(lAddJointEvent.mu64ChildBodyId != CgsPhysics::K_INVALID_RIGID_BODY_ID,
-                   "lAddJointEvent.mChildBodyId != CgsPhysics::K_INVALID_RIGID_BODY_ID");
+        CGS_ASSERT_AT(lAddJointEvent.mu64ParentBodyId != CgsPhysics::K_INVALID_RIGID_BODY_ID,
+                   "lAddJointEvent.mParentBodyId != CgsPhysics::K_INVALID_RIGID_BODY_ID", BRN_VEHICLEOUTPUTINTERFACE_H_FILE_ABS, 719);
+        CGS_ASSERT_AT(lAddJointEvent.mu64ChildBodyId != CgsPhysics::K_INVALID_RIGID_BODY_ID,
+                   "lAddJointEvent.mChildBodyId != CgsPhysics::K_INVALID_RIGID_BODY_ID", BRN_VEHICLEOUTPUTINTERFACE_H_FILE_ABS, 720);
 
         mAddJointQueue.AddEvent(lAddJointEvent);
     }

@@ -18,7 +18,7 @@
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleDriverControls.h"
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"
-
+#define CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\BrnPhysicalTrafficManager.h"
 
 namespace BrnPhysics
 {
@@ -65,8 +65,8 @@ void PhysicalTrafficManager::UpdateTrafficPhysics(f32 lfSimTimeStep, f32 lfGameT
          liVehicle != TotalPhysicalTrafficBitArray::KI_INVALID_BITINDEX;
          liVehicle = mUsedTrafficVehicles.GetNextNonZeroBit(liVehicle))
     {
-        CGS_ASSERT(static_cast<u32>(liVehicle) < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC,
-                   "liVehicle < ku8TotalMaxNumPhysicalTraffic");                       // h:741
+        CGS_ASSERT_AT(static_cast<u32>(liVehicle) < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC,
+                   "liVehicle < ku8TotalMaxNumPhysicalTraffic", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 741);                       // h:741
 
         PhysicalTrafficVehicle& lrVehicle = mpaTrafficVehicles[liVehicle];
 
@@ -85,8 +85,8 @@ void PhysicalTrafficManager::UpdateTrafficPhysics(f32 lfSimTimeStep, f32 lfGameT
 
         SimpleVehiclePhysics* const lpBody = lrVehicle.mpVehicleBody;
 
-        CGS_ASSERT(static_cast<u32>(liVehicle) < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC,
-                   "liVehicle < ku8TotalMaxNumPhysicalTraffic");                       // h:752
+        CGS_ASSERT_AT(static_cast<u32>(liVehicle) < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC,
+                   "liVehicle < ku8TotalMaxNumPhysicalTraffic", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 752);                       // h:752
 
         VehicleDriver& lrDriver = mpaTrafficDrivers[liVehicle];
 

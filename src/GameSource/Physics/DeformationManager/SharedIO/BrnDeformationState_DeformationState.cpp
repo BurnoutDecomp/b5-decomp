@@ -3,7 +3,7 @@
 #define CGS_ARTIST_CGSBITARRAY_NESTED_INCLUDE
 #include "GameSource/Physics/DeformationManager/SharedIO/BrnDeformationState.h"
 #include <cstddef>   // offsetof
-
+#define CGS_ARTIST_BRNDEFORMATIONSTATE_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\deformationmanager\\sharedio\\BrnDeformationState.h"
 // X360-attested shape (DeformationState::GetCarStateF @ 0x822CC340): the per-car record array
 // base is this+0 with a 1712-byte stride, the car-id table is at this+47936, and the live-slot
 // BitArray is at this+48048. (The private-member offset pins are checked in _AssertLayout below,
@@ -45,8 +45,8 @@ namespace Deformation
         s32 liSlot = mxLiveSlots.GetFirstNonZeroBit();
         while (liSlot >= 0)
         {
-            CGS_ASSERT(liSlot < static_cast<s32>(KU_MAX_DEFORMATION_MODELS),
-                       "liCarLoop < (int32_t)KU_MAX_DEFORMATION_MODELS");
+            CGS_ASSERT_AT(liSlot < static_cast<s32>(KU_MAX_DEFORMATION_MODELS),
+                       "liCarLoop < (int32_t)KU_MAX_DEFORMATION_MODELS", CGS_ARTIST_BRNDEFORMATIONSTATE_H_FILE, 109);
             if (maCarIds[liSlot] == luCarId)
             {
                 return &maCarStates[liSlot];

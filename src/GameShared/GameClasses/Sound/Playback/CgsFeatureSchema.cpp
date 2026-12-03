@@ -16,7 +16,7 @@
 #include "GameShared/GameClasses/Sound/Playback/CgsDataStructures.h"
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
-
+#define CGS_ARTIST_CGSDATASTRUCTURES_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsDataStructures.h"
 namespace CgsSound
 {
 namespace Playback
@@ -25,11 +25,11 @@ namespace Playback
 // @ 0x82691AB8.
 const ParameterSchema* FeatureSchema::GetParameterSchema(u32 au32Index) const
 {
-    CGS_ASSERT(au32Index < mu32ParameterSchemaCount,
-               "lu32I < mu32ParameterSchemaCount");
+    CGS_ASSERT_AT(au32Index < mu32ParameterSchemaCount,
+               "lu32I < mu32ParameterSchemaCount", CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1053);
 
     const void* lpSchema = mapSchema[au32Index];        // *(this + 4*(a2+5))
-    CGS_ASSERT(lpSchema != 0, "lpSchema");
+    CGS_ASSERT_AT(lpSchema != 0, "lpSchema", CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 946);
 
     if ((reinterpret_cast<uintptr_t>(lpSchema) & 1) != 0)   // clrlwi ; bne
     {
@@ -44,7 +44,7 @@ const ParameterSchema* FeatureSchema::GetParameterSchema(u32 au32Index) const
 const SlotSchema* FeatureSchema::GetSlotSchema(u32 au32Index) const
 {
     const void* lpSchema = *GetSlotSchemaAddress(au32Index);     // lwz r29,0(r3)
-    CGS_ASSERT(lpSchema != 0, "lpSchema");
+    CGS_ASSERT_AT(lpSchema != 0, "lpSchema", CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1007);
 
     if ((reinterpret_cast<uintptr_t>(lpSchema) & 1) != 0)        // clrlwi ; bne
     {

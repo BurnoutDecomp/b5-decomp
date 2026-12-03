@@ -6,7 +6,7 @@
 #include "GameShared/GameClasses/Sound/Logic/CgsStateManager.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include <cstring>
-
+#define CGS_ARTIST_BRNSOUNDLOGICMODULE_H_FILE "..\\..\\..\\GameSource\\Sound/Module/LogicModule/BrnSoundLogicModule.h"
 // =============================================================================
 // BrnSound::Vehicles::AIVehicleState -- out-of-line bodies.
 //
@@ -84,7 +84,7 @@ void AIVehicleState::Attach( void* apvAttachment )
     BrnSound::Module::SoundLogicModule* lpModule =
         static_cast<BrnSound::Module::SoundLogicModule*>( GetLogicModule() );
     BrnSound::Module::Io::LogicInputBuffer* lpInput = lpModule->GetBrnInputStructure();
-    CGS_ASSERT( lpInput != 0, "mpBrnLogicInputBuffer" );
+    CGS_ASSERT_AT( lpInput != 0, "mpBrnLogicInputBuffer" , CGS_ARTIST_BRNSOUNDLOGICMODULE_H_FILE, 432);
     const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpVehicles =
         lpInput->GetVehicleInterface();
     const EActiveRaceCarIndex leIndex = static_cast<EActiveRaceCarIndex>( mAttachInfo.muVehicleIndex );

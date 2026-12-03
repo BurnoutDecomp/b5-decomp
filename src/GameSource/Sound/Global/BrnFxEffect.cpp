@@ -6,7 +6,7 @@
 #include "GameShared/GameClasses/Sound/Playback/CgsVoice.h"
 #include "GameSource/Sound/Collision/BrnCollisionStateManager.h" // Notify case 8: the collision splice bank
 #include "GameSource/Sound/Module/LogicModule/BrnSoundLogicModule.h"
-
+#define CGS_ARTIST_BRNSOUNDLOGICMODULE_H_FILE "..\\..\\..\\GameSource\\Sound/Module/LogicModule/BrnSoundLogicModule.h"
 // ARTIST's assert path for this unity member (__FILE__ inside BrnSoundUnity).
 #define BRN_FXEFFECT_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Global/BrnFxEffect.cpp"
 // =============================================================================
@@ -518,7 +518,7 @@ void FxEffect::UpdateParams(f32 /*af32DeltaTime*/)
     BrnSound::Module::SoundLogicModule* lpModule =
         static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule);
     // 826BC34C..826BC374 -- the inlined GetBrnInputStructure() assert.
-    CGS_ASSERT(lpModule->GetBrnInputStructure() != 0, "mpBrnLogicInputBuffer");
+    CGS_ASSERT_AT(lpModule->GetBrnInputStructure() != 0, "mpBrnLogicInputBuffer", CGS_ARTIST_BRNSOUNDLOGICMODULE_H_FILE, 432);
 
     // 826BC378 / 826BC37C
     const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpkVehicle =

@@ -89,7 +89,7 @@ namespace Vehicle
     // identity; flt_82001DA0 == 0.5f is the constant BrnVehicleManager_UpdateDrivers.cpp already
     // names as its steering-decay scale).
     // ---------------------------------------------------------------------------------------------
-
+#define CGS_ARTIST_CGSENTITYID_H_FILE "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsEntityId.h"
     // The remote driver's steering counts HALF as much as the local driver's when the two records
     // are merged (`fmadds f0, remoteSteer, 0.5, localSteer`, 0x825EA274).
     static const f32 KF_MERGED_STEERING_REMOTE_SCALE = 0.5f;    // flt_82001DA0
@@ -443,10 +443,10 @@ namespace Vehicle
 
         // 0x8263D0C4 / 0x8263D0FC -- the EntityId ctor bound check, fired once per packed id
         // (CgsEntityId.h:116). Dead for a 0..7 slot index; emitted on console, so kept.
-        CGS_ASSERT(static_cast<u32>(liNearestRaceCarIndex) < (1u << 14),
-                   "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)");
-        CGS_ASSERT(static_cast<u32>(liPlayerRaceCarIndex) < (1u << 14),
-                   "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)");
+        CGS_ASSERT_AT(static_cast<u32>(liNearestRaceCarIndex) < (1u << 14),
+                   "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)", CGS_ARTIST_CGSENTITYID_H_FILE, 116);
+        CGS_ASSERT_AT(static_cast<u32>(liPlayerRaceCarIndex) < (1u << 14),
+                   "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)", CGS_ARTIST_CGSENTITYID_H_FILE, 116);
 
         // CAST RETIRED 2026-08-11 (consolidation wave). This seam used to reinterpret_cast
         // `lpVehicleOutputInterface` into a `BrnGameState::GameStateModuleIO::VehicleOutputInterface*`

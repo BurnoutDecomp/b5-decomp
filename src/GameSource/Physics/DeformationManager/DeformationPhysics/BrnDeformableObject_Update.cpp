@@ -85,7 +85,7 @@
 // ASSERTS are non-gating tripwires (BeginAssert/FireAssert/EndAssert == one CGS_ASSERT): in the asm
 // execution continues past a failed assert, so the C++ falls through identically.
 // =================================================================================================
-
+#define CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE "..\\..\\..\\GameSource\\Physics/DeformationManager/DeformationPhysics/BrnStreamedDeformationSpec.h"
 namespace BrnPhysics
 {
 namespace Deformation
@@ -96,7 +96,7 @@ namespace Deformation
     f32  kfFrictionImpulseScale = 0.0199999996f;
     bool kbAllowDriveTimeDeformation = true;
     extern bool kbAllowDeformationDebug;
-
+#define CGS_ARTIST_BRNDEFORMABLEOBJECT_H_FILE "..\\..\\..\\GameSource\\Physics/DeformationManager/DeformationPhysics/BrnDeformableObject.h"
     namespace vpu = rw::math::vpu;
 
     namespace
@@ -409,8 +409,8 @@ namespace Deformation
         CGS_ASSERT_AT(liNumGeneric <= 15, "(int32_t)luNumLocators <= KI_MAX_GENERIC_LOCATORS", CGS_ARTIST_BRNDEFORMABLEOBJECT_UPDATE_FILE, 4205);  // line 4205
         for ( s32 li = 0; li < liNumGeneric; ++li )
         {
-            CGS_ASSERT(static_cast<u32>(li) < lrGeneric.GetNumLocatorPoints(),
-                       "luIndex < muNumLocators");  // BrnStreamedDeformationSpec.h:104
+            CGS_ASSERT_AT(static_cast<u32>(li) < lrGeneric.GetNumLocatorPoints(),
+                       "luIndex < muNumLocators", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 104);  // BrnStreamedDeformationSpec.h:104
             UpdateLocator(mLocatorData.maGenericLocators[li], mLocatorData.maGenericLocatorTypes[li],
                           lrGeneric.GetLocatorSpec(static_cast<u32>(li)), lInverseGraphics, lpPartMgr);
         }
@@ -421,8 +421,8 @@ namespace Deformation
         CGS_ASSERT_AT(liNumLight <= 24, "(int32_t)luNumLocators <= KI_MAX_LIGHT_LOCATORS", CGS_ARTIST_BRNDEFORMABLEOBJECT_UPDATE_FILE, 4220);  // line 4220
         for ( s32 li = 0; li < liNumLight; ++li )
         {
-            CGS_ASSERT(static_cast<u32>(li) < lrLight.GetNumLocatorPoints(),
-                       "luIndex < muNumLocators");  // BrnStreamedDeformationSpec.h:104
+            CGS_ASSERT_AT(static_cast<u32>(li) < lrLight.GetNumLocatorPoints(),
+                       "luIndex < muNumLocators", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 104);  // BrnStreamedDeformationSpec.h:104
             UpdateLocator(mLocatorData.maLightLocators[li], mLocatorData.maLightLocatorTypes[li],
                           lrLight.GetLocatorSpec(static_cast<u32>(li)), lInverseGraphics, lpPartMgr);
         }
@@ -433,8 +433,8 @@ namespace Deformation
         CGS_ASSERT_AT(liNumCamera <= 1, "(int32_t)luNumLocators <= KI_MAX_CAMERA_LOCATORS", CGS_ARTIST_BRNDEFORMABLEOBJECT_UPDATE_FILE, 4236);  // line 4236
         for ( s32 li = 0; li < liNumCamera; ++li )
         {
-            CGS_ASSERT(static_cast<u32>(li) < lrCamera.GetNumLocatorPoints(),
-                       "luIndex < muNumLocators");  // BrnStreamedDeformationSpec.h:104
+            CGS_ASSERT_AT(static_cast<u32>(li) < lrCamera.GetNumLocatorPoints(),
+                       "luIndex < muNumLocators", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 104);  // BrnStreamedDeformationSpec.h:104
             UpdateLocator(mLocatorData.maCameraLocators[li], mLocatorData.maCameraLocatorTypes[li],
                           lrCamera.GetLocatorSpec(static_cast<u32>(li)), lInverseGraphics, lpPartMgr);
         }
@@ -1633,7 +1633,7 @@ namespace Deformation
 
         for ( s32 li = 0; li < _mContactOrder.miNumContacts; ++li )
         {
-            CGS_ASSERT(li < _mContactOrder.miNumContacts, "liIndex < miNumContacts");   // h:132
+            CGS_ASSERT_AT(li < _mContactOrder.miNumContacts, "liIndex < miNumContacts", CGS_ARTIST_BRNDEFORMABLEOBJECT_H_FILE, 132);   // h:132
 
             const s32 liSensor = _mContactOrder.maContactTimes[li].mi16SensorIndex;
 

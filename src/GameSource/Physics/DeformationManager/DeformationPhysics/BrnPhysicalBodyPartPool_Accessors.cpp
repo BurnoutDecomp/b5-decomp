@@ -15,7 +15,7 @@
 
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnPhysicalBodyPartPool.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
-
+#define CGS_ARTIST_BRNPHYSICALBODYPARTPOOL_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\deformationmanager\\deformationphysics\\BrnPhysicalBodyPartPool.h"
 namespace BrnPhysics
 {
 namespace Deformation
@@ -29,7 +29,7 @@ namespace Deformation
     {
         const u32 luIndex = static_cast<u32>(li16Index);
         CGS_ASSERT(luIndex < KU_MAX_DETACHED_PARTS, "Part index out of range: ");
-        CGS_ASSERT(mUsedParts.IsBitSet(luIndex), "mUsedParts.IsBitSet( liPartIndex )");
+        CGS_ASSERT_AT(mUsedParts.IsBitSet(luIndex), "mUsedParts.IsBitSet( liPartIndex )", CGS_ARTIST_BRNPHYSICALBODYPARTPOOL_H_FILE, 163);
         return &maParts[luIndex];
     }
 

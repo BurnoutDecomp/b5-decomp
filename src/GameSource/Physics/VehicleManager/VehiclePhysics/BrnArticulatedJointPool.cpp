@@ -17,7 +17,7 @@
 #include <cstddef>       // offsetof (_AssertLayout)
 #include <cmath>
 #include <vectorintrinsics.h>
-
+#define CGS_ARTIST_BRNARTICULATEDJOINTPOOL_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\VehiclePhysics/BrnArticulatedJointPool.h"
 // This file's path as ARTIST's asserts spell it (string 0x82094F08).
 #define KAC_ARTICULATED_JOINT_POOL_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/VehiclePhysics/BrnArticulatedJointPool.cpp"
 
@@ -228,7 +228,7 @@ void ArticulatedJointPool::Construct()
 ArticulatedJoint* ArticulatedJointPool::GetJoint(s32 liJointIndex)
 {
     CGS_ASSERT(liJointIndex >= 0 && liJointIndex < KI_NUM_JOINTS, "Invalid joint index: ");
-    CGS_ASSERT(IsJointInUse(liJointIndex), "IsJointInUse( liJointIndex )");
+    CGS_ASSERT_AT(IsJointInUse(liJointIndex), "IsJointInUse( liJointIndex )", CGS_ARTIST_BRNARTICULATEDJOINTPOOL_H_FILE, 189);
     return &maJoints[liJointIndex];
 }
 

@@ -22,7 +22,7 @@
 
 #include <cstdlib>   // getenv -- [DIAG] only
 #include "GameShared/GameClasses/Sound/Playback/RWAC/CgsGenericRwacFactory.h" // GenericRwacFactory::SK_NAME (ARTIST reads the static, 0x83008650)
-
+#define CGS_ARTIST_CGSRANDOM_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Numeric/CgsRandom.h"
 // ARTIST's assert path for this unity member (__FILE__ inside BrnSoundUnity).
 #define BRN_SPEECHEFFECT_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Global/BrnSpeechEffect.cpp"
 // The header's own path, as its inline CompassDirectionToString bakes it (string 0x820ACD48).
@@ -183,8 +183,8 @@ bool SpeechEffect::Attach()
         Attrib::Gen::speechdata lSpeechData(lpModule->GetGlobalData().SpeechData());
         const u32 luRoadRage = lSpeechData.Num_RoadRageIntros();
         const u32 luStuntRun = lSpeechData.Num_StuntRunIntros();
-        CGS_ASSERT(luRoadRage > 0, "luMod > 0");
-        CGS_ASSERT(luStuntRun > 0, "luMod > 0");
+        CGS_ASSERT_AT(luRoadRage > 0, "luMod > 0", CGS_ARTIST_CGSRANDOM_H_FILE, 303);
+        CGS_ASSERT_AT(luStuntRun > 0, "luMod > 0", CGS_ARTIST_CGSRANDOM_H_FILE, 303);
         CgsNumeric::Random& lrRandom = lpModule->GetRandomGenerator();
         muNextRoadRageIntroIndex = luRoadRage ? (lrRandom.RandomUInt() % luRoadRage) : 0u;
         muNextStuntRunIntroIndex = luStuntRun ? (lrRandom.RandomUInt() % luStuntRun) : 0u;

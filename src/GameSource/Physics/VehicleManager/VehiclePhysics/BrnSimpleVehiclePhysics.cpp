@@ -22,7 +22,7 @@
 //
 // (the vmul + two vmaddfp chain in the asm). Graphics = physics with comWorld SUBTRACTED from
 // the translation; Set = physics with comWorld ADDED back.
-
+#define CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\vehiclephysics\\BrnSimpleVehiclePhysics.h"
 namespace BrnPhysics
 {
 namespace Vehicle
@@ -39,19 +39,10 @@ namespace Vehicle
     // Rotate the (model-space) COM offset into world space by the matrix's 3x3 basis.
     static Vector3 RotateCOMOffsetToWorld(const Matrix44Affine& lrTransform, const Vector3& lrCOMOffset)
     {
-        // xAxis*com.x + yAxis*com.y + zAxis*com.z  (matches the asm vmul/vmaddfp accumulation).
-        Vector3 lvWorld = vpu::Mult(lrTransform.xAxis, lrCOMOffset.mV.v[0]);
-        lvWorld = vpu::Add(lvWorld, vpu::Mult(lrTransform.yAxis, lrCOMOffset.mV.v[1]));
-        lvWorld = vpu::Add(lvWorld, vpu::Mult(lrTransform.zAxis, lrCOMOffset.mV.v[2]));
-        return lvWorld;
-    }
-
-    // Per-row finite check of an affine transform (the asm IsValid loop: each of the 4 rows'
-    // x/y/z lanes self-compared for NaN, ANDed together). Models RwMathVPU::IsValid(Matrix44).
-    static bool IsTransformValid(const Matrix44Affine& lrTransform)
-    {
-        return vpu::IsValid(lrTransform.xAxis) && vpu::IsValid(lrTransform.yAxis)
-            && vpu::IsValid(lrTransform.zAxis) && vpu::IsValid(lrTransform.wAxis);
+        // xAxis*com.x + yAxis*com.y + zAxis*com.z with the offset's lanes splatted (vspltw): ARTIST evaluates
+        // the y product first (vmulfp) and folds the x and z products in with vmaddfp (0x825BF424..0x825BF44C).
+        return lrTransform.xAxis * lrCOMOffset.GetX() + lrTransform.yAxis * lrCOMOffset.GetY()
+             + lrTransform.zAxis * lrCOMOffset.GetZ();
     }
 
     // ---------------------------------------------------------------------------------------
@@ -62,16 +53,21 @@ namespace Vehicle
     // ---------------------------------------------------------------------------------------
     Matrix44Affine SimpleVehiclePhysics::GetGraphicsVehicleTransform() const
     {
-        CGS_ASSERT(GetSimpleAttribs()->IsValid(), "GetSimpleAttribs()->IsValid()");
-        CGS_ASSERT(IsTransformValid(mTransform), "RwMathVPU::IsValid( mTransform )");
-        CGS_ASSERT(vpu::IsValid(GetSimpleAttribs()->mCOMOffset),
-                   "RwMathVPU::IsValid( GetSimpleAttribs()->mCOMOffset )");
+        // The asserts name BrnSimpleVehiclePhysics.h lines 356..358 and 367 (0x825BF188 / 0x825BF350 /
+        // 0x825BF3DC / 0x825BF5F4): a header-inline body in the original.
+        CGS_ASSERT_AT(GetSimpleAttribs()->IsValid(), "GetSimpleAttribs()->IsValid()",
+                      CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_H_FILE, 356);
+        CGS_ASSERT_AT(vpu::IsValid(mTransform), "RwMathVPU::IsValid( mTransform )",
+                      CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_H_FILE, 357);
+        CGS_ASSERT_AT(vpu::IsValid(GetSimpleAttribs()->mCOMOffset),
+                      "RwMathVPU::IsValid( GetSimpleAttribs()->mCOMOffset )",
+                      CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_H_FILE, 358);
 
         Matrix44Affine lTransform = mTransform;
-        const Vector3 lvCOMWorld = RotateCOMOffsetToWorld(mTransform, GetSimpleAttribs()->mCOMOffset);
-        lTransform.wAxis = vpu::Subtract(lTransform.wAxis, lvCOMWorld);
+        lTransform.wAxis -= RotateCOMOffsetToWorld(mTransform, GetSimpleAttribs()->mCOMOffset);
 
-        CGS_ASSERT(IsTransformValid(lTransform), "RwMathVPU::IsValid( lTransform )");
+        CGS_ASSERT_AT(vpu::IsValid(lTransform), "RwMathVPU::IsValid( lTransform )",
+                      CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_H_FILE, 367);
         return lTransform;
     }
 
@@ -83,11 +79,10 @@ namespace Vehicle
     // ---------------------------------------------------------------------------------------
     void SimpleVehiclePhysics::SetGraphicsVehicleTransform(Matrix44Affine lTransform)
     {
-        CGS_ASSERT(IsTransformValid(lTransform), "RwMathVPU::IsValid( lTransform )");
+        CGS_ASSERT_AT(vpu::IsValid(lTransform), "RwMathVPU::IsValid( lTransform )", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_H_FILE, 385);
 
         mTransform = lTransform;
-        const Vector3 lvCOMWorld = RotateCOMOffsetToWorld(mTransform, GetSimpleAttribs()->mCOMOffset);
-        mTransform.wAxis = vpu::Add(mTransform.wAxis, lvCOMWorld);
+        mTransform.wAxis += RotateCOMOffsetToWorld(mTransform, GetSimpleAttribs()->mCOMOffset);
     }
 
     // ---------------------------------------------------------------------------------------

@@ -47,7 +47,7 @@
 #include "rw/math/vpu/vector3_operation.h"                              // Dot / Cross / MagnitudeSquared
 #include <cmath>                                                        // std::sqrt, std::fabs
 #include <cstdlib>                                                      // getenv ([ortho] witness only)
-
+#define CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnPhysicalTrafficManager.cpp"
 namespace BrnPhysics
 {
 namespace Vehicle
@@ -84,7 +84,7 @@ namespace
     // DELETE-WHEN issue #15 is closed and banked.
     // ==========================================================================================
     struct OrthoMetric { f32 mfMaxDot; f32 mfDet; f32 mfLenX; f32 mfLenY; f32 mfLenZ; };
-
+#define CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\BrnPhysicalTrafficManager.h"
     inline OrthoMetric MeasureOrtho(const Vector3& lrX, const Vector3& lrY, const Vector3& lrZ)
     {
         namespace vpu = rw::math::vpu;
@@ -234,7 +234,7 @@ void PhysicalTrafficManager::ReadUpdatedBodies(
     const CgsModule::EventQueue<CgsPhysics::PhysicsSimulationIO::OutUpdateRigidBody, 200>* lpUpdatedBodies,
     VecFloat lvfTimeStep)
 {
-    CGS_ASSERT(lpUpdatedBodies != 0, "lpUpdatedBodies != NULL");     // :1932
+    CGS_ASSERT_AT(lpUpdatedBodies != 0, "lpUpdatedBodies != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_CPP_FILE, 1932);     // :1932
 
     // ---- 1. the dev duplicate sweep (the queue's ONLY reader) --------------------------------
     for (s32 liEvent = 0; liEvent < lpUpdatedBodies->GetLength(); ++liEvent)
@@ -261,8 +261,8 @@ void PhysicalTrafficManager::ReadUpdatedBodies(
         // (the console's assert text names the source-level constant ku8TotalMaxNumPhysical-
         //  Traffic; this tree spells that same 20 as KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC, and the
         //  message is kept verbatim as the repo convention requires)
-        CGS_ASSERT(static_cast<u32>(liVehicle) < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC,
-                   "liVehicle < ku8TotalMaxNumPhysicalTraffic");                  // :741
+        CGS_ASSERT_AT(static_cast<u32>(liVehicle) < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC,
+                   "liVehicle < ku8TotalMaxNumPhysicalTraffic", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 741);                  // :741
 
         PhysicalTrafficVehicle& lrVehicle = mpaTrafficVehicles[liVehicle];
 

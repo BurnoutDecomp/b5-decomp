@@ -17,7 +17,7 @@
 #include <cstring>
 #include <new>
 #include <vector>
-
+#define CGS_ARTIST_CGSSPLICERPLAYERVOICE_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/Splicer/CgsSplicerPlayerVoice.h"
 namespace CgsSound
 {
 namespace Playback
@@ -80,8 +80,8 @@ SplicerPlayerVoice::SplicerPlayerVoice(Factory& arFactory,
     , mpSplice(0)
 {
     const VoiceSchema& lrSourceSchema = arVoiceSpec.GetVoiceSchema();
-    CGS_ASSERT(lrSourceSchema.GetFeatureSchema(0).GetOutputParamCount() == 0,
-               "0 == lVoiceSpec.GetVoiceSchema().GetFeatureSchema(0).GetOutputParamCount()");
+    CGS_ASSERT_AT(lrSourceSchema.GetFeatureSchema(0).GetOutputParamCount() == 0,
+               "0 == lVoiceSpec.GetVoiceSchema().GetFeatureSchema(0).GetOutputParamCount()", CGS_ARTIST_CGSSPLICERPLAYERVOICE_H_FILE, 238);
 
     const u32 luRwacFeatureCount = lrSourceSchema.GetFeatureSchemaCount() - 1u;
     const size_t luSchemaBytes = sizeof(VoiceSchema) +
@@ -112,14 +112,14 @@ SplicerPlayerVoice::SplicerPlayerVoice(Factory& arFactory,
     SplicerFactory& lrFactory = static_cast<SplicerFactory&>(arFactory);
     const bool lbCreated = CreateVoiceInstance(*lpRwacSpec, *this,
         lrFactory.GetRwacFactory(), &mpInternalSubmix);
-    CGS_ASSERT(lbCreated, "NOT CREATE VOICE");
+    CGS_ASSERT_AT(lbCreated, "NOT CREATE VOICE", CGS_ARTIST_CGSSPLICERPLAYERVOICE_H_FILE, 277);
 
     if (GetSlotCount() != 0)
     {
         void* lpSlotMemory = arFactory.GetEnvironment().Allocate(
             static_cast<u32>(sizeof(SplicerContentSlot)),
             static_cast<u32>(__alignof(SplicerContentSlot)), "SplicerContentSlot");
-        CGS_ASSERT(lpSlotMemory != 0, "lpSf");
+        CGS_ASSERT_AT(lpSlotMemory != 0, "lpSf", CGS_ARTIST_CGSSPLICERPLAYERVOICE_H_FILE, 271);
         if (lpSlotMemory)
             GetSlot(0).SetImplementation(
                 ::new (lpSlotMemory) SplicerContentSlot());

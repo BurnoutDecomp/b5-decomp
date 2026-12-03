@@ -27,7 +27,7 @@
 #include <new>                                                     // placement new (the co-located carve)
 
 #include <cstring>
-
+#define CGS_ARTIST_CGSGENERICRWACFACTORY_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/Rwac/CgsGenericRwacFactory.h"
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -287,8 +287,8 @@ void Environment::operator delete(void* lpMemory, rw::IResourceAllocator* lpAllo
 // big enough for the widened tables the constructor lays out.
 void* Environment::operator new(size_t luSize, const EnvironmentSpec& lrSpec)
 {
-    CGS_ASSERT(luSize == sizeof(Environment), "sizeof(Environment) == luSize");
-    CGS_ASSERT(lrSpec.mpAllocator, "lEnvironmentSpec.mpAllocator");
+    CGS_ASSERT_AT(luSize == sizeof(Environment), "sizeof(Environment) == luSize", KAC_ARTIST_ENVIRONMENT_HEADER, 482);
+    CGS_ASSERT_AT(lrSpec.mpAllocator, "lEnvironmentSpec.mpAllocator", KAC_ARTIST_ENVIRONMENT_HEADER, 483);
 
     rw::IResourceAllocator* lpAllocator = lrSpec.mpAllocator;
 
@@ -528,7 +528,7 @@ void Environment::Update(f32 af32TimeStep)
     UpdateContent(af32TimeStep);
 
     rw::audio::core::System* lpSystem = GetDefaultRwacSystem();
-    CGS_ASSERT(lpSystem != 0, "mpSystem");
+    CGS_ASSERT_AT(lpSystem != 0, "mpSystem", CGS_ARTIST_CGSGENERICRWACFACTORY_H_FILE, 59);
     rw::audio::core::RwacSystemLock(lpSystem);
 
     UpdateVoices(lpSystem, af32TimeStep);

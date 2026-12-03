@@ -30,7 +30,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 
 #include "types.hpp" // std::uintptr_t
-
+#define CGS_ARTIST_CGSCOMMANDQUEUE_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsCommandQueue.h"
 namespace CgsSound
 {
 namespace Playback
@@ -95,26 +95,24 @@ bool CommandQueue<QUEUE_LENGTH, T>::GetCommand(u32& arCount, T* apWords)
 template <unsigned int QUEUE_LENGTH, typename T>
 bool CommandQueue<QUEUE_LENGTH, T>::PostCommand(unsigned int auCount, const T* apWords)
 {
-    CGS_ASSERT(apWords != 0, "lpuFirstCommand");
+    CGS_ASSERT_AT(apWords != 0, "lpuFirstCommand", CGS_ARTIST_CGSCOMMANDQUEUE_H_FILE, 91);
 
     const u32 luSavedWrite = mu32Write; // rolled back on overflow
 
     // Push the count word.
     mauCommandQueue[mu32Write] = auCount;
     mu32Write = (mu32Write + 1) % QUEUE_LENGTH;
-    bool lbOk = (mu32Read != mu32Write); // false once the write cursor catches the read
+    bool lbOk = (mu32Write != mu32Read); // false once the write cursor catches the read
 
+    // ARTIST 0x826AAB44..0x826AABAC: the back edge tests lbOk and jumps to the top, which tests the count
+    // (`cmplw r7, r29; bge`): the loop condition is `lbOk && luIndex < auCount`.
     if (lbOk)
     {
-        const T* lpIn = apWords;
-        for (u32 luIndex = 0u; luIndex < auCount; ++luIndex)
+        for (u32 luIndex = 0u; lbOk && luIndex < auCount; ++luIndex)
         {
-            mauCommandQueue[mu32Write] = *lpIn++;
+            mauCommandQueue[mu32Write] = apWords[luIndex];
             mu32Write = (mu32Write + 1) % QUEUE_LENGTH;
-            lbOk = (mu32Read != mu32Write);
-
-            if (!lbOk)
-                break;
+            lbOk = (mu32Write != mu32Read);
         }
     }
 

@@ -85,7 +85,7 @@ namespace Vehicle
             CgsDev::Assert::EndAssert();
         }
 
-        CGS_ASSERT(leTrafficType < E_TRAFFIC_TYPE_COUNT, "leTrafficType < E_TRAFFIC_TYPE_COUNT"); // :484
+        CGS_ASSERT_AT(leTrafficType < E_TRAFFIC_TYPE_COUNT, "leTrafficType < E_TRAFFIC_TYPE_COUNT", CGS_ARTIST_FILE, 484); // :484
 
         TrafficRemovedEvent lEvent;
         lEvent.mRemovedVehicleEntityId = lRemovedVehicleEntityId;

@@ -37,18 +37,18 @@
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"         // BaseResourcePtr (the type-4 response rebind)
 
 #include <cstring>  // memcpy / memset (the 0xF0 stream-buffer scrub)
-
+#define CGS_ARTIST_CGSHANDLE_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsHandle.h"
 namespace CgsSound
 {
 namespace Playback
 {
 namespace Module
 {
-
+#define CGS_ARTIST_CGSSOUNDPLAYBACKMODULE_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/Module/CgsSoundPlaybackModule.h"
 namespace
 {
 }
-
+#define CGS_ARTIST_CGSENVIRONMENT_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsEnvironment.h"
 // ---------------------------------------------------------------------------
 // Module::Module  @ 0x827DFA98
 //
@@ -73,7 +73,7 @@ Module::Module()
 {
     // mpStringTable (+0x26FC, DWARF h:489) is left to Construct (ARTIST 0x827DFA98 never stores it).
 }
-
+#define CGS_ARTIST_CGSGENERICRWACFACTORY_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/Rwac/CgsGenericRwacFactory.h"
 // ---------------------------------------------------------------------------
 // Module::Construct(int)  @ 0x826C0EC0  (vtable +0x40; RootSoundModule::Construct
 // step [3] calls it with module-id 6)
@@ -283,7 +283,7 @@ bool Module::Prepare(rw::IResourceAllocator* apAllocator,
         // The 8 environment CPU monitors, BY NAME through the env's CpuMonitors
         // (the console v27[2/4/6/5/8/9/10/7] word stores == env+8 .. -- the
         // CpuMonitors sub-object's fields in declaration order).
-        CGS_ASSERT(mhEnvironment.GetObject(), "mpObject");
+        CGS_ASSERT_AT(mhEnvironment.GetObject(), "mpObject", CGS_ARTIST_CGSHANDLE_H_FILE, 305);
         CpuMonitors& lrMonitors = mhEnvironment.GetObject()->GetCpuMonitors();
         {
             using CgsDev::PerfMonCpuPage;
@@ -459,7 +459,7 @@ void Module::ImportStringTable(const Registry& arRegistry)
         return;
 
     Environment* lpEnvironment = mhEnvironment.GetObject();
-    CGS_ASSERT(lpEnvironment, "mpObject");
+    CGS_ASSERT_AT(lpEnvironment, "mpObject", CGS_ARTIST_CGSHANDLE_H_FILE, 305);
 
     Module::StringTable* lpChunk = static_cast<Module::StringTable*>(
         lpEnvironment->Allocate(
@@ -483,8 +483,8 @@ void Module::ImportStringTable(const Registry& arRegistry)
         while (*lpcScan++)
             ;
         u32 lu32StringLen = static_cast<u32>(lpcScan - lpcCursor);
-        CGS_ASSERT(lu32StringTableSize >= lu32StringLen,
-                   "luStringTableSize >= luStringLen");
+        CGS_ASSERT_AT(lu32StringTableSize >= lu32StringLen,
+                   "luStringTableSize >= luStringLen", CGS_ARTIST_CGSSOUNDPLAYBACKMODULE_H_FILE, 614);
         Name::MakeHash(lpcCursor);
         lu32StringTableSize -= lu32StringLen;
         lpcCursor           += lu32StringLen;
@@ -503,7 +503,7 @@ void Module::AddRegistry(Registry& arRegistry, u32 au32RegistryId)
     case 1:
     {
         Registry* lpRegistry = &GetEnvironment().GetRegistry();
-        CGS_ASSERT(lpRegistry != 0, "mpRegistry");
+        CGS_ASSERT_AT(lpRegistry != 0, "mpRegistry", CGS_ARTIST_CGSENVIRONMENT_H_FILE, 661);
         *lpRegistry += arRegistry;
         break;
     }
@@ -523,7 +523,7 @@ void Module::AddRegistry(Registry& arRegistry, u32 au32RegistryId)
         break;
     }
     default:
-        CGS_FAIL("");
+        CGS_FAIL_AT("", CGS_ARTIST_CGSSOUNDPLAYBACKMODULE_H_FILE, 585);
         break;
     }
 }
@@ -765,7 +765,7 @@ void Module::ProcessResourceReceiverQueue()
                     reinterpret_cast<const CgsResource::Events::ReadStreamEvent*>(lpEvent);
 
                 rw::audio::core::System* lpSystem = GetDefaultRwacSystem();
-                CGS_ASSERT(lpSystem != 0, "mpSystem");
+                CGS_ASSERT_AT(lpSystem != 0, "mpSystem", CGS_ARTIST_CGSGENERICRWACFACTORY_H_FILE, 59);
                 rw::audio::core::RwacSystemLock(lpSystem);
                 mStreamMutex.Lock();
 
@@ -773,8 +773,8 @@ void Module::ProcessResourceReceiverQueue()
                 CGS_ASSERT_AT(luIndex < SKU_NUMBER_OF_STREAM_BUFFERS,
                            "( liIndex >= 0 ) && ( liIndex < SKU_NUMBER_OF_STREAM_BUFFERS )", CGS_ARTIST_PLAYBACK_MODULE_CPP, 611);
                 StreamBuffer& lrBuffer = maStreamBuffers[luIndex];
-                CGS_ASSERT(lrBuffer.GetStatus() == StreamBuffer::E_USING_BUFFER,
-                           "E_USING_BUFFER == GetStatus()");
+                CGS_ASSERT_AT(lrBuffer.GetStatus() == StreamBuffer::E_USING_BUFFER,
+                           "E_USING_BUFFER == GetStatus()", CGS_ARTIST_CGSSOUNDPLAYBACKMODULE_H_FILE, 651);
                 lrBuffer.SetReadStream(lpResponse->GetStream());
                 lrBuffer.SetStatus(StreamBuffer::E_STREAM_OPEN);
 
@@ -788,7 +788,7 @@ void Module::ProcessResourceReceiverQueue()
                     reinterpret_cast<const CgsResource::Events::ReadStreamEvent*>(lpEvent);
 
                 rw::audio::core::System* lpSystem = GetDefaultRwacSystem();
-                CGS_ASSERT(lpSystem != 0, "mpSystem");
+                CGS_ASSERT_AT(lpSystem != 0, "mpSystem", CGS_ARTIST_CGSGENERICRWACFACTORY_H_FILE, 59);
                 rw::audio::core::RwacSystemLock(lpSystem);
                 mStreamMutex.Lock();
 

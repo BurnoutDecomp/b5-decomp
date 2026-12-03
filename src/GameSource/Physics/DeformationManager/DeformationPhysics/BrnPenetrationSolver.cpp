@@ -3,7 +3,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"          // CGS_ASSERT
 #include "rw/math/vpu/vector3_operation.h"                  // rw::math::vpu::{Dot, Max, Subtract, Mult, ...}
 #include "rw/math/vpu/matrix44affine_operation.h"           // rw::math::vpu::TransformPoint
-
+#define CGS_ARTIST_BRNPENETRATIONSOLVER_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\deformationmanager\\deformationphysics\\BrnPenetrationSolver.h"
 // BrnPhysics::Deformation::PenetrationSolver -- the post-physics interpenetration resolver.
 //
 // Three X360 ARTIST functions are bodied here, reconstructed from the VMX128 asm in the dossier:
@@ -122,8 +122,8 @@ namespace Deformation
     void PenetrationSolver::AddVehicleContact(Vector3 lPointOnA, Vector3 lPointOnB, Vector3 lNormal,
                                               s32 liIndexA, s32 liIndexB)
     {
-        CGS_ASSERT(miNumVehicleContacts < KI_MAX_PENETRATION_CONTACTS,
-                   "miNumVehicleContacts < KI_MAX_PENETRATION_CONTACTS");
+        CGS_ASSERT_AT(miNumVehicleContacts < KI_MAX_PENETRATION_CONTACTS,
+                   "miNumVehicleContacts < KI_MAX_PENETRATION_CONTACTS", CGS_ARTIST_BRNPENETRATIONSOLVER_H_FILE, 182);
 
         PenetrationContact& lrContact = maVehicleContacts[miNumVehicleContacts];
         lrContact.mPointOnA = lPointOnA;

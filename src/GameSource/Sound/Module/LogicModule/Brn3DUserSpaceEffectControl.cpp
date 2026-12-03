@@ -149,8 +149,8 @@ void Brn3DUserSpaceEffectControl::AttachEmitterPosition(const Vector3* apPositio
 // ARTIST @0x82696C20. Direction transformation deliberately excludes translation.
 void Brn3DUserSpaceEffectControl::AttachEmitterDirection(const Vector3* apDirection)
 {
-    CGS_ASSERT(mpTransform != 0, "mpTransform");
-    CGS_ASSERT(apDirection != 0, "lpDirection");
+    CGS_ASSERT_AT(mpTransform != 0, "mpTransform", BRN_EFFECTCONTROL_CPP_FILE, 291);
+    CGS_ASSERT_AT(apDirection != 0, "lpDirection", BRN_EFFECTCONTROL_CPP_FILE, 292);
     if (!mpTransform || !apDirection)
         return;
 

@@ -51,7 +51,7 @@
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleOutputInterface.h"
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/BrnSimpleVehiclePhysics.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
-
+#define CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\BrnPhysicalTrafficManager.h"
 namespace BrnPhysics
 {
 namespace Vehicle
@@ -88,8 +88,8 @@ void PhysicalTrafficManager::WriteOutVehicleStats(Vehicle::VehicleOutputInterfac
             continue;
         }
 
-        CGS_ASSERT(static_cast<u32>(liVehicle) < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC,
-                   "liVehicle < ku8TotalMaxNumPhysicalTraffic");                       // :730
+        CGS_ASSERT_AT(static_cast<u32>(liVehicle) < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC,
+                   "liVehicle < ku8TotalMaxNumPhysicalTraffic", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 730);                       // :730
 
         const PhysicalTrafficVehicle* lpVehicle = &mpaTrafficVehicles[liVehicle];
         const EntityId                lEntityId = maTrafficEntityIDs[liVehicle];

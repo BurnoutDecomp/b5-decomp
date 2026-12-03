@@ -41,7 +41,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 
 #include <cstddef>   // offsetof (the record layout gates)
-
+#define CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnPhysicalTrafficManager.cpp"
 namespace BrnPhysics
 {
 namespace Vehicle
@@ -52,7 +52,7 @@ namespace
     // splatted and subtracted from the .y lane only (`vspltw v13,v13,0 ; vsubfp ; vrlimi128 v12,
     // v13, 4, 0` at 0x8261D9F0..0x8261DA10 -- mask 4 == insert lane 1 == .y).
     const f32 KF_TRAFFIC_ABOVE_GROUND_PROBE_LENGTH = 10.0f;
-
+#define CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\BrnPhysicalTrafficManager.h"
     // ---------------------------------------------------------------------------------------
     // The 192-byte line-test RESULT record as the TRAFFIC harvest reads it. Same stride and same
     // seats as the race-car model in BrnVehicleManager_TractionLineTests.cpp, but spelled with
@@ -124,9 +124,9 @@ s32 PhysicalTrafficManager::AddTrafficTractionLineTests(
         CgsMemory::SimpleDataStreamProducer* lpStreamProducer,
         const CgsSceneManager::SceneManagerIO::TriangleCacheInterface* lpCacheInterface)
 {
-    CGS_ASSERT(lpTractionContactGen != 0, "lpTractionContactGen != NULL");   // .cpp:1405
-    CGS_ASSERT(lpStreamProducer != 0, "lpStreamProducer != NULL");           // .cpp:1406
-    CGS_ASSERT(lpCacheInterface != 0, "lpCacheInterface != NULL");           // .cpp:1407
+    CGS_ASSERT_AT(lpTractionContactGen != 0, "lpTractionContactGen != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_CPP_FILE, 1405);   // .cpp:1405
+    CGS_ASSERT_AT(lpStreamProducer != 0, "lpStreamProducer != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_CPP_FILE, 1406);           // .cpp:1406
+    CGS_ASSERT_AT(lpCacheInterface != 0, "lpCacheInterface != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_CPP_FILE, 1407);           // .cpp:1407
 
     s32 liNumCommands = 0;
 
@@ -134,16 +134,16 @@ s32 PhysicalTrafficManager::AddTrafficTractionLineTests(
          liVehicle != TotalPhysicalTrafficBitArray::KI_INVALID_BITINDEX;
          liVehicle = mUsedTrafficVehicles.GetNextNonZeroBit(liVehicle))
     {
-        CGS_ASSERT(liVehicle >= 0, "liVehicle >= 0");                                  // h:740
-        CGS_ASSERT(static_cast<u32>(liVehicle) < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC,
-                   "liVehicle < ku8TotalMaxNumPhysicalTraffic");                       // h:741
+        CGS_ASSERT_AT(liVehicle >= 0, "liVehicle >= 0", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 740);                                  // h:740
+        CGS_ASSERT_AT(static_cast<u32>(liVehicle) < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC,
+                   "liVehicle < ku8TotalMaxNumPhysicalTraffic", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 741);                       // h:741
 
         PhysicalTrafficVehicle& lrVehicle = mpaTrafficVehicles[liVehicle];
 
         CGS_ASSERT(lrVehicle.mu8PhysicalType < PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_COUNT,
                    "leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT");                          // h:382
-        CGS_ASSERT(lrVehicle.mu8PhysicalType == PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_FULL,
-                   "lpTrafficVehicle->IsFullyPhysical()");                             // .cpp:1424
+        CGS_ASSERT_AT(lrVehicle.mu8PhysicalType == PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_FULL,
+                   "lpTrafficVehicle->IsFullyPhysical()", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_CPP_FILE, 1424);                             // .cpp:1424
 
         // 2. this vehicle's window into the shared triangle cache (slots 8..27).
         const s32 liCacheSlot = liVehicle + VehicleManager::KI_MAX_ACTIVE_RACE_CARS;
@@ -237,16 +237,16 @@ void PhysicalTrafficManager::ReadTrafficTractionLineTestResults(
          liVehicle != TotalPhysicalTrafficBitArray::KI_INVALID_BITINDEX;
          liVehicle = mUsedTrafficVehicles.GetNextNonZeroBit(liVehicle))
     {
-        CGS_ASSERT(liVehicle >= 0, "liVehicle >= 0");                                  // h:740
-        CGS_ASSERT(static_cast<u32>(liVehicle) < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC,
-                   "liVehicle < ku8TotalMaxNumPhysicalTraffic");                       // h:741
+        CGS_ASSERT_AT(liVehicle >= 0, "liVehicle >= 0", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 740);                                  // h:740
+        CGS_ASSERT_AT(static_cast<u32>(liVehicle) < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC,
+                   "liVehicle < ku8TotalMaxNumPhysicalTraffic", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 741);                       // h:741
 
         PhysicalTrafficVehicle& lrVehicle = mpaTrafficVehicles[liVehicle];
 
         CGS_ASSERT(lrVehicle.mu8PhysicalType < PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_COUNT,
                    "leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT");                          // h:382
-        CGS_ASSERT(lrVehicle.mu8PhysicalType == PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_FULL,
-                   "lpTrafficVehicle->IsFullyPhysical()");                             // .cpp:1501
+        CGS_ASSERT_AT(lrVehicle.mu8PhysicalType == PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_FULL,
+                   "lpTrafficVehicle->IsFullyPhysical()", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_CPP_FILE, 1501);                             // .cpp:1501
         CGS_ASSERT(lrVehicle.mu8PhysicalType < PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_COUNT,
                    "leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT");                          // h:382
         CGS_ASSERT(lrVehicle.mu8PhysicalType == PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_FULL,

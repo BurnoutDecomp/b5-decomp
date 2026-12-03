@@ -25,7 +25,7 @@
 #include <cstdarg>
 #include <cstdlib>
 #include <cstring>
-
+#define CGS_ARTIST_CGSSTRINGUTILS_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Core/CgsStringUtils.h"
 // ARTIST compiled this file through the GameSource unity file; its asserts carry this path.
 #define BRN_MUSICEFFECT_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Global/BrnMusicEffect.cpp"
 
@@ -928,8 +928,8 @@ void MusicEffect::UpdateParams(f32 afDeltaTime)
         {
             mSecondaryStream.StopAndUnqueue(0.1f);
             mEATraxStream.PauseWithFade(0.1f);
-            CGS_ASSERT(mCarUnlockName != KU_NULL_NAME,
-                       "mCarUnlockName != CgsSound::Playback::K_NULL_NAME");
+            CGS_ASSERT_AT(mCarUnlockName != KU_NULL_NAME,
+                       "mCarUnlockName != CgsSound::Playback::K_NULL_NAME", CGS_ARTIST_CGSSTRINGUTILS_H_FILE, 838);
             mSecondaryStream.Queue(CgsSound::Playback::Name(static_cast<uintptr_t>(mCarUnlockName)), mpLogicModule, 5);
             mCarUnlockName = KU_NULL_NAME;
         }
@@ -994,8 +994,8 @@ void MusicEffect::UpdateParams(f32 afDeltaTime)
             (!lbCustomSoundtrack || mbMenuStreamOverCustom))
         {
             mMusicStreamMenu.StopAndUnqueue(0.1f);
-            CGS_ASSERT(mMenuStreamName != KU_NULL_NAME,
-                       "mMenuStreamName != CgsSound::Playback::K_NULL_NAME");
+            CGS_ASSERT_AT(mMenuStreamName != KU_NULL_NAME,
+                       "mMenuStreamName != CgsSound::Playback::K_NULL_NAME", CGS_ARTIST_CGSSTRINGUTILS_H_FILE, 855);
             mMusicStreamMenu.Queue(CgsSound::Playback::Name(static_cast<uintptr_t>(mMenuStreamName)), mpLogicModule, 12);
             // X360 @0x826FF68C..690: `stw r16(=0), 0x1FC(r18); stw r16, 0x200(r18)` -- the two
             // preview cursors are ZEROED here (Notify's clear arm is the one that writes -1).

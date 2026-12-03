@@ -54,7 +54,7 @@ namespace Vehicle
             EntityId lId = { luValue };
             return lId;
         }
-
+#define CGS_ARTIST_CGSENTITYID_H_FILE "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsEntityId.h"
         // Owner byte / 14-bit entity index of a packed entity word (the standard
         // CgsEntityId geometry the asm decodes everywhere in this body).
         inline u32 GetWordOwner(u32 luEntityWord) { return luEntityWord >> 24; }
@@ -729,8 +729,8 @@ namespace Vehicle
         typedef CgsSceneManager::CgsCollision::SweptSphereList SweptSphereList;
 
         // The inlined EntityId build's own bound tripwire (0x825EB168).
-        CGS_ASSERT(static_cast<u32>(liRaceCarIndex) < (1u << 14),
-                   "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)");           // CgsEntityId.h:116
+        CGS_ASSERT_AT(static_cast<u32>(liRaceCarIndex) < (1u << 14),
+                   "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)", CGS_ARTIST_CGSENTITYID_H_FILE, 116);           // CgsEntityId.h:116
         const u32 luEntityWord = (static_cast<u32>(liRaceCarIndex) << 10) | 0x01000000u;
 
         // The car's window into the shared triangle cache (GetCache inlines the

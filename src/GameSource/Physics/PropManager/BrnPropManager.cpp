@@ -173,7 +173,7 @@
 #include "GameShared/GameClasses/SceneManager/SharedIO/CgsPotentialContact.h" // CgsSceneManager::SceneManagerIO::PotentialContact
 #include "GameSource/Physics/ContactSpies/BrnContactSpyEvents.h"          // ContactSpy::{BaseContact, PropContact}
 #include "SharedClasses/Physics/Props/BrnPropPhysicsDataHeader.h"         // PropPhysicsDataHeader::GetType (graphics-id flag bits)
-
+#define CGS_ARTIST_BRNPROPMANAGER_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\PropManager/BrnPropManager.h"
 // includes folded in from the PropManager_w*.cpp partfiles (2026-09-15)
 #include "GameSource/Physics/PropManager/PropPhysics/BrnPropInstance.h"      // IsJointed / IsStatic / GetJointIndex
 #include "GameSource/Physics/PropManager/PropPhysics/BrnPropPartInstance.h"  // GetType / GetPartId / GetPosition
@@ -214,7 +214,7 @@
 #include "rw/physics/inertia.h"                                               // rw::physics::Inertia setters
 #include "GameSource/Physics/PropManager/SharedIO/BrnPropOutputInterface.h"  // PropOutputInterface (OutputUpdatedProps)
 #include "GameSource/Physics/BrnPhysicsModuleIO.h"                           // PhysicsModuleIO::OutputBuffer (OutputUpdatedProps)
-
+#define CGS_ARTIST_BRNPROPENTITYID_H_FILE "..\\..\\..\\SharedClasses\\Physics/Props/BrnPropEntityID.h"
 namespace BrnPhysics
 {
 namespace Props
@@ -552,14 +552,14 @@ void PropManager::CreateContactEvent( ContactSpy::PropContact* lpOutPropContact,
                                       const CgsPhysics::PhysicsSimulationIO::OutContactSpy* lpInContact,
                                       const CgsSceneManager::SceneManagerIO::PotentialContact* lpInPotentialContact )
 {
-    CGS_ASSERT(lpOutPropContact != 0, "lpOutPropContact != NULL");   // :529
-    CGS_ASSERT(lpInContact != 0, "lpInContact != NULL");             // :530
+    CGS_ASSERT_AT(lpOutPropContact != 0, "lpOutPropContact != NULL", CGS_ARTIST_BRNPROPMANAGER_H_FILE, 529);   // :529
+    CGS_ASSERT_AT(lpInContact != 0, "lpInContact != NULL", CGS_ARTIST_BRNPROPMANAGER_H_FILE, 530);             // :530
 
     const u32 luSpyIdAHigh = static_cast<u32>(lpInContact->mIDA >> 32);
-    CGS_ASSERT((luSpyIdAHigh >> 24) == 3u,
-               "lpInContact->mIDA.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_PROP");   // :533
-    CGS_ASSERT(static_cast<u32>(lpInPotentialContact->muVolumeInstanceIdA.muId >> 56) == 3u,
-               "lpInPotentialContact->muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_PROP");   // :534
+    CGS_ASSERT_AT((luSpyIdAHigh >> 24) == 3u,
+               "lpInContact->mIDA.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_PROP", CGS_ARTIST_BRNPROPMANAGER_H_FILE, 533);   // :533
+    CGS_ASSERT_AT(static_cast<u32>(lpInPotentialContact->muVolumeInstanceIdA.muId >> 56) == 3u,
+               "lpInPotentialContact->muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_PROP", CGS_ARTIST_BRNPROPMANAGER_H_FILE, 534);   // :534
 
     // Shared BaseContact stamp (entity words from the potential contact, the five spy rows,
     // the poly-tag swap/sentinel) -- then the prop-specific overrides below.
@@ -571,8 +571,8 @@ void PropManager::CreateContactEvent( ContactSpy::PropContact* lpOutPropContact,
     // overwriting the Construct seed (the asm's `stw` at out+0).
     lpOutPropContact->mEntityIdA.muValue = luSpyIdAHigh;
     lpOutPropContact->muFlags = 0;
-    CGS_ASSERT((luSpyIdAHigh >> 24) == 3u,
-               "mEntityId.GetOwner() == E_ENTITYTYPE_PROP");   // BrnPropEntityID.h:278 (inlined PropEntityID tripwire)
+    CGS_ASSERT_AT((luSpyIdAHigh >> 24) == 3u,
+               "mEntityId.GetOwner() == E_ENTITYTYPE_PROP", CGS_ARTIST_BRNPROPENTITYID_H_FILE, 278);   // BrnPropEntityID.h:278 (inlined PropEntityID tripwire)
     lpOutPropContact->muBeganMoving = 0;
 
     const u32 luSpyIdALow = static_cast<u32>(lpInContact->mIDA & 0xFFFFFFFFu);
@@ -583,7 +583,7 @@ void PropManager::CreateContactEvent( ContactSpy::PropContact* lpOutPropContact,
         // the handle's low 16 bits (asm `clrlslwi r11,r11,16,6` == (low & 0xFFFF) << 6).
         const u16 luTypeId =
             static_cast<u16>(mpaPartInstances[luSpyIdALow & 0xFFFFu].GetType());  // asm masks the
-        CGS_ASSERT(luTypeId < 1000u, "luTypeId < 1000");   // :550          //  type word to 16 bits
+        CGS_ASSERT_AT(luTypeId < 1000u, "luTypeId < 1000", CGS_ARTIST_BRNPROPMANAGER_H_FILE, 550);   // :550          //  type word to 16 bits
         lpOutPropContact->muType  = luTypeId;                               //  BEFORE the compare
         lpOutPropContact->muState = 1;
     }
@@ -609,7 +609,7 @@ void PropManager::CreateContactEvent( ContactSpy::PropContact* lpOutPropContact,
         // a user-id-A the two builds still agree instead of one of them indexing off the end.
         PropInstance& lrInstance = mpaPropInstances[luSpyIdALow & 0xFFFFu];
         const u16 luTypeId = static_cast<u16>(lrInstance.muTypeId);   // asm `clrlwi r30,r11,16`
-        CGS_ASSERT(luTypeId < 1000u, "luTypeId < 1000");   // :563
+        CGS_ASSERT_AT(luTypeId < 1000u, "luTypeId < 1000", CGS_ARTIST_BRNPROPMANAGER_H_FILE, 563);   // :563
         lpOutPropContact->muType = luTypeId;
         if (lrInstance.muMovementState < static_cast<u8>(E_PROP_MOVESTATE_MOVING))
         {

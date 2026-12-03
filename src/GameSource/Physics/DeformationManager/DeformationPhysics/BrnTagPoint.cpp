@@ -2,7 +2,7 @@
 
 #include "GameSource/Physics/DeformationManager/BrnDeformationConstants.h"  // KI_MAX_NUM_DEFORMABLE_SENSORS_PER_DEFORMABLE_OBJECT
 #include "GameShared/GameClasses/Core/CgsAssert.h"                          // CGS_ASSERT
-
+#define CGS_ARTIST_BRNTAGPOINT_H_FILE "..\\..\\..\\GameSource\\Physics/DeformationManager/DeformationPhysics/BrnTagPoint.h"
 // BrnPhysics::Deformation::TagPoint::Construct @ 0x825E7480
 //
 // Computes a deformation-skinned tag point's rest state by blending the two deformation
@@ -44,12 +44,12 @@ void TagPoint::Construct(const TagPointSpec* lpType, const DeformationSensor* lp
     const s16 liSensorA = lpType->GetDeformationSensorA();
     const s16 liSensorB = lpType->GetDeformationSensorB();
 
-    CGS_ASSERT(liSensorA >= 0, "lpType->GetDeformationSensorA() >= 0");
-    CGS_ASSERT(liSensorA < KI_MAX_NUM_DEFORMABLE_SENSORS_PER_DEFORMABLE_OBJECT,
-               "lpType->GetDeformationSensorA() < KI_MAX_NUM_DEFORMABLE_SENSORS_PER_DEFORMABLE_OBJECT");
-    CGS_ASSERT(liSensorB >= 0, "lpType->GetDeformationSensorB() >= 0");
-    CGS_ASSERT(liSensorB < KI_MAX_NUM_DEFORMABLE_SENSORS_PER_DEFORMABLE_OBJECT,
-               "lpType->GetDeformationSensorB() < KI_MAX_NUM_DEFORMABLE_SENSORS_PER_DEFORMABLE_OBJECT");
+    CGS_ASSERT_AT(liSensorA >= 0, "lpType->GetDeformationSensorA() >= 0", CGS_ARTIST_BRNTAGPOINT_H_FILE, 117);
+    CGS_ASSERT_AT(liSensorA < KI_MAX_NUM_DEFORMABLE_SENSORS_PER_DEFORMABLE_OBJECT,
+               "lpType->GetDeformationSensorA() < KI_MAX_NUM_DEFORMABLE_SENSORS_PER_DEFORMABLE_OBJECT", CGS_ARTIST_BRNTAGPOINT_H_FILE, 118);
+    CGS_ASSERT_AT(liSensorB >= 0, "lpType->GetDeformationSensorB() >= 0", CGS_ARTIST_BRNTAGPOINT_H_FILE, 119);
+    CGS_ASSERT_AT(liSensorB < KI_MAX_NUM_DEFORMABLE_SENSORS_PER_DEFORMABLE_OBJECT,
+               "lpType->GetDeformationSensorB() < KI_MAX_NUM_DEFORMABLE_SENSORS_PER_DEFORMABLE_OBJECT", CGS_ARTIST_BRNTAGPOINT_H_FILE, 120);
 
     // --- store the back-pointers (result words 4,5,6) -------------------------------
     mpSpec    = lpType;                          // *(result + 4)

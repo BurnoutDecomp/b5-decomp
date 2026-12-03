@@ -28,12 +28,12 @@
 // All member access is BY NAME against the §7 layout in BrnVehicleManager.h (offsets there are
 // asm-proven). Every literal/constant below is taken from the X360 asm (a stored immediate / cmp
 // operand) -- no fabricated constants.
-
+#define CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\BrnPhysicalTrafficManager.h"
 static const char KAC_ARTIST_ASSERT_FILE[] =
     "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnVehicleManager.cpp";
 static const char KAC_ARTIST_ASSERT_HEADER[] =
     "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\BrnVehicleManager.h";
-
+#define CGS_ARTIST_BRNVEHICLEMANAGER_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\BrnVehicleManager.h"
 namespace BrnPhysics
 {
 namespace Vehicle
@@ -77,11 +77,11 @@ namespace Vehicle
     // -------------------------------------------------------------------------------------------
     void VehicleManager::ApplyPlayerStats(const f32* lpSendCarStatsAction)
     {
-        CGS_ASSERT(lpSendCarStatsAction != 0, "lpSendCarStatsAction");
+        CGS_ASSERT_AT(lpSendCarStatsAction != 0, "lpSendCarStatsAction", CGS_ARTIST_FILE, 1632);
 
         const s32 liPlayerIndex = static_cast<s32>(mePlayerActiveRaceCarIndex);
-        CGS_ASSERT(liPlayerIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT && liPlayerIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID,
-                   "( mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT ) && ( mePlayerActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID )");
+        CGS_ASSERT_AT(liPlayerIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT && liPlayerIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID,
+                   "( mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT ) && ( mePlayerActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID )", CGS_ARTIST_FILE, 1634);
 
         // The raw stats block (asm writes [0],[1],[2],[3],[5] as WORDS).
         // the destination used to be modelled as `f32 maPlayerCarStats[5]`.
@@ -130,15 +130,15 @@ namespace Vehicle
     bool VehicleManager::GetTrafficPhysicsEntityIDFromGlobalEntityID_Safe(u32 luGlobalEntityId,
                                                                           EntityId* lpOutPhysicsEntityId)
     {
-        CGS_ASSERT(lpOutPhysicsEntityId != 0, "lpOutPhysicsEntityId != NULL");
+        CGS_ASSERT_AT(lpOutPhysicsEntityId != 0, "lpOutPhysicsEntityId != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 943);
 
         const u32 luGlobalIndex = (luGlobalEntityId >> KU_ENTITY_INDEX_SHIFT) & KU_ENTITY_INDEX_MASK;
         // RE-SEATED 2026-08-03: the map is the embedded traffic manager's own member
         // (VehicleManager +149456 == 44768 + 104688), not a sibling of VehicleManager. The assert
         // condition is the console's own text, and it can now be spelled against the real
         // `sizeof(map)` it names instead of against a hand-copied 600.
-        CGS_ASSERT(luGlobalIndex < sizeof(mPhysicalTrafficManager.mu8GlobalToPhysicalEntityIndexMap),
-                   "lGlobalEntityId.GetEntityIndex() < sizeof(mu8GlobalToPhysicalEntityIndexMap)");
+        CGS_ASSERT_AT(luGlobalIndex < sizeof(mPhysicalTrafficManager.mu8GlobalToPhysicalEntityIndexMap),
+                   "lGlobalEntityId.GetEntityIndex() < sizeof(mu8GlobalToPhysicalEntityIndexMap)", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 944);
 
         const unsigned char lu8PhysicalIndex =
             mPhysicalTrafficManager.mu8GlobalToPhysicalEntityIndexMap[luGlobalIndex];
@@ -185,8 +185,8 @@ namespace Vehicle
         const u32 luOwner = (lPhysicsVehicleId.muValue >> 24) & 0xFFu;   // asm srwi r30, r31, 24
         if (luOwner != KU_ENTITY_OWNER_RACECAR)
         {
-            CGS_ASSERT(luOwner == KU_ENTITY_OWNER_TRAFFIC_VEHICLE,
-                       "lPhysicsVehicleId.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR || lPhysicsVehicleId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE");
+            CGS_ASSERT_AT(luOwner == KU_ENTITY_OWNER_TRAFFIC_VEHICLE,
+                       "lPhysicsVehicleId.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR || lPhysicsVehicleId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNVEHICLEMANAGER_H_FILE, 1888);
         }
 
         // NON-RACECAR branch. Re-pulled from the asm this wave (@0x825B4F50, 32 instructions):
@@ -245,8 +245,8 @@ namespace Vehicle
 
         // (asm: assert maeRaceCarTypes[idx] == 2 -- the "this slot is a NETWORK race car" check;
         // the same per-car word the takedown TU names maeRaceCarTypes, value 2 == network/fatal.)
-        CGS_ASSERT(maeRaceCarTypes[liIndex] == 2,
-                   "maeRaceCarTypes[leActiveRaceCarIndex] == BrnWorld::E_RACE_CAR_TYPE_NETWORK");
+        CGS_ASSERT_AT(maeRaceCarTypes[liIndex] == 2,
+                   "maeRaceCarTypes[leActiveRaceCarIndex] == BrnWorld::E_RACE_CAR_TYPE_NETWORK", CGS_ARTIST_BRNVEHICLEMANAGER_H_FILE, 2063);
 
         // (asm: an optional HIDE_ONLINE debug-log block gated on CgsDev::Message::gxMessageFilterFlags
         // & 1 -- log only, not reproduced.)

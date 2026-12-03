@@ -21,7 +21,7 @@
 #include "GameSource/Physics/ContactSpies/BrnContactSpyRunList.h"             // ContactSpyRunList<N>
 #include "GameSource/World/BrnEntityTypes.h"                                  // BrnWorld::EEntityTypeID enumerators
 #include "rw/math/vpu/vector3_operation.h"                                    // Normalize / Magnitude / IsValid (BridgeContactsToSimulation)
-
+#define CGS_ARTIST_BRNCONTACTID_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\ContactSpies/BrnContactId.h"
 // =====================================================================================================
 // BrnPhysics::PhysicsModule -- contact-spy bridge slice (X360 ARTIST build).
 //
@@ -862,8 +862,8 @@ namespace BrnPhysics
             const PotentialContact lContact = lpContactInterface->GetEvent(liEventIndex);
 
             // Inlined ContactId construction tripwire (BrnContactId.h:122).
-            CGS_ASSERT(liEventIndex >= 0 && liEventIndex < 65535,
-                       "liEventIndex >= 0 && liEventIndex < 65535");                        // BrnContactId.h:122
+            CGS_ASSERT_AT(liEventIndex >= 0 && liEventIndex < 65535,
+                       "liEventIndex >= 0 && liEventIndex < 65535", CGS_ARTIST_BRNCONTACTID_H_FILE, 122);                        // BrnContactId.h:122
 
             const u64 luIdA    = lContact.muVolumeInstanceIdA.muId;
             const u64 luIdB    = lContact.muVolumeInstanceIdB.muId;
@@ -1039,8 +1039,8 @@ namespace BrnPhysics
                 // it); the queue record itself is NOT written back.
                 lContact.mNormal = rw::math::vpu::Normalize(lContact.mNormal);
 
-                CGS_ASSERT(liIndex >= 0 && liIndex < 65535,
-                           "liEventIndex >= 0 && liEventIndex < 65535");                    // BrnContactId.h:122
+                CGS_ASSERT_AT(liIndex >= 0 && liIndex < 65535,
+                           "liEventIndex >= 0 && liEventIndex < 65535", CGS_ARTIST_BRNCONTACTID_H_FILE, 122);                    // BrnContactId.h:122
                 mDeformationManager.ReadPotentialVehicleWorldContact(
                     lContact, ContactId(static_cast<u32>(liIndex) | 0x06000000u), lpSimModuleInputBuffer);
             }
@@ -1055,8 +1055,8 @@ namespace BrnPhysics
 
                 CGS_ASSERT_AT(GetIdOwner(lContact.muVolumeInstanceIdA.muId) == 2u, "lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", KAC_BRIDGE_FUNCTIONS_FILE, 334); // :334
                 CGS_ASSERT_AT(GetIdOwner(lContact.muVolumeInstanceIdB.muId) == 0u, "lContact.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_WORLD", KAC_BRIDGE_FUNCTIONS_FILE, 335);           // :335
-                CGS_ASSERT(liIndex >= 0 && liIndex < 65535,
-                           "liEventIndex >= 0 && liEventIndex < 65535");                    // BrnContactId.h:122
+                CGS_ASSERT_AT(liIndex >= 0 && liIndex < 65535,
+                           "liEventIndex >= 0 && liEventIndex < 65535", CGS_ARTIST_BRNCONTACTID_H_FILE, 122);                    // BrnContactId.h:122
 
                 if (mVehicleManager.ValidateTrafficContact(&lContact, lpTriangleCacheInterface, lfTimeStep))
                 {
@@ -1080,8 +1080,8 @@ namespace BrnPhysics
             {
                 const PotentialContact lContact = lrQueue.GetEvent(liIndex);   // stack copy
 
-                CGS_ASSERT(liIndex >= 0 && liIndex < 65535,
-                           "liEventIndex >= 0 && liEventIndex < 65535");                    // BrnContactId.h:122
+                CGS_ASSERT_AT(liIndex >= 0 && liIndex < 65535,
+                           "liEventIndex >= 0 && liEventIndex < 65535", CGS_ARTIST_BRNCONTACTID_H_FILE, 122);                    // BrnContactId.h:122
                 CGS_ASSERT_AT(IsUnitLength(lContact.mNormal), "Un-normalised race car-race car contact: ", KAC_BRIDGE_FUNCTIONS_FILE, 384);                    // :384
                 mDeformationManager.ReadPotentialContact(
                     lContact, ContactId(static_cast<u32>(liIndex) | 0x07000000u), lpSimModuleInputBuffer);
@@ -1102,8 +1102,8 @@ namespace BrnPhysics
                 // drops the contact); the manager mutates the copy in place.
                 if (mVehicleManager.GetPhysicalTrafficManager().ValidateAndFixUpTrafficTrafficContact(&lContact))
                 {
-                    CGS_ASSERT(liIndex >= 0 && liIndex < 65535,
-                               "liEventIndex >= 0 && liEventIndex < 65535");                // BrnContactId.h:122
+                    CGS_ASSERT_AT(liIndex >= 0 && liIndex < 65535,
+                               "liEventIndex >= 0 && liEventIndex < 65535", CGS_ARTIST_BRNCONTACTID_H_FILE, 122);                // BrnContactId.h:122
                     CGS_ASSERT_AT(IsUnitLength(lContact.mNormal), "Un-normalised trafficr-traffic car contact: ", KAC_BRIDGE_FUNCTIONS_FILE, 422);             // :422
                     mDeformationManager.ReadPotentialContact(
                         lContact, ContactId(static_cast<u32>(liIndex) | 0x0D000000u), lpSimModuleInputBuffer);
@@ -1131,8 +1131,8 @@ namespace BrnPhysics
                     (static_cast<u64>(static_cast<u32>(lPhysicsIdB)) << 32)
                     | (lContact.muVolumeInstanceIdB.muId & 0x00000000FFFFFFFFull);
 
-                CGS_ASSERT(liIndex >= 0 && liIndex < 65535,
-                           "liEventIndex >= 0 && liEventIndex < 65535");                    // BrnContactId.h:122
+                CGS_ASSERT_AT(liIndex >= 0 && liIndex < 65535,
+                           "liEventIndex >= 0 && liEventIndex < 65535", CGS_ARTIST_BRNCONTACTID_H_FILE, 122);                    // BrnContactId.h:122
                 CGS_ASSERT_AT(IsUnitLength(lContact.mNormal), "Un-normalised race car-traffic car contact: ", KAC_BRIDGE_FUNCTIONS_FILE, 463);                 // :463
                 mDeformationManager.ReadPotentialContact(
                     lContact, ContactId(static_cast<u32>(liIndex) | 0x08000000u), lpSimModuleInputBuffer);
@@ -1191,8 +1191,8 @@ namespace BrnPhysics
             const PotentialContact lContact = lrQueue.GetEvent(liEventIndex);
 
             // Inlined ContactId construction tripwire (BrnContactId.h:122).
-            CGS_ASSERT(liEventIndex >= 0 && liEventIndex < 65535,
-                       "liEventIndex >= 0 && liEventIndex < 65535");
+            CGS_ASSERT_AT(liEventIndex >= 0 && liEventIndex < 65535,
+                       "liEventIndex >= 0 && liEventIndex < 65535", CGS_ARTIST_BRNCONTACTID_H_FILE, 122);
 
             const CgsSceneManager::EntityId lGlobalEntityIdA(
                 static_cast<u32>(lContact.muVolumeInstanceIdA.muId >> 32));

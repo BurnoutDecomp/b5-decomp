@@ -102,8 +102,8 @@ void VoiceWrapper::Update()
     if (meUpdateStage == E_UPDATE_STAGE_IDLE)
         return;
 
-    CGS_ASSERT(mCreateParams.mpLogicModule != 0,
-               "mCreateParams.mpLogicModule != NULL");
+    CGS_ASSERT_AT(mCreateParams.mpLogicModule != 0,
+               "mCreateParams.mpLogicModule != NULL", CGS_VOICEWRAPPER_ARTIST_CPP, 360);
 
     switch (meUpdateStage)
     {
