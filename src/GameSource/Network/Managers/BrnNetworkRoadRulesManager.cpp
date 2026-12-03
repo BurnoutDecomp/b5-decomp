@@ -27,6 +27,7 @@
 #include "GameShared/GameClasses/Network/ServerInterface/DirtySock/Components/CgsServerInterfaceGames.h"      // ServerInterfaceGames::IsLocalPlayerInGame / IsGameStarted
 #include "GameSource/Network/Components/BrnServerInterfaceCustomCommands.h"         // ServerInterfaceCustomCommands::GetRoadRulesHighScores / GetLocalRoadRulesHighScores
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"                    // VariableEventQueue<14000,16> / <13312,16>
+#include "rw/core/stdc/util.h"                                                      // rw::core::stdc::Min (DWARF: GetLocalRoadRulesHighScores argument, _DownloadRoadRulesCallback)
 
 // Asserts pass __FILE__; ARTIST's reads "..\\..\\..\\GameSource\\Network/Managers/BrnNetworkRoadRulesManager.cpp".
 
@@ -523,12 +524,10 @@ namespace BrnNetwork
             CGS_ARTIST_FILE, 1158 /* ARTIST 0x825614CC */);
 
         // DWARF: no locals; the count is rw::core::stdc::Min(int, int) inlined into the
-        // argument (rw/core/stdc/util.h is not in this tree; spelled in place, keeping the
-        // difference when it is <= the batch: ARTIST cmpwi/ble at 0x825614DC/0x825614E0).
+        // argument (ARTIST cmpwi/ble at 0x825614DC/0x825614E0).
         mpServerInterface->GetCustomCommandsComponent()->GetLocalRoadRulesHighScores(
-            ( KI_NUMBER_OF_LOCAL_CHALLENGE_SLOTS - mIndexOfNextLocalChallengeToDownload > KI_NUM_SCORES_TO_DOWNLOAD_IN_A_BATCH )
-                ? KI_NUM_SCORES_TO_DOWNLOAD_IN_A_BATCH
-                : KI_NUMBER_OF_LOCAL_CHALLENGE_SLOTS - mIndexOfNextLocalChallengeToDownload,
+            rw::core::stdc::Min( static_cast<s32>( KI_NUM_SCORES_TO_DOWNLOAD_IN_A_BATCH ),
+                                 static_cast<s32>( KI_NUMBER_OF_LOCAL_CHALLENGE_SLOTS ) - mIndexOfNextLocalChallengeToDownload ),
             mIndexOfNextLocalChallengeToDownload, macRoadRulesServerKey,
             &_DownloadLocalRoadRulesCallback, this );
     }
@@ -1151,24 +1150,24 @@ namespace BrnNetwork
         const BrnNetworkModuleIO::NetworkInRoadRulesPBEvent* lpNetworkRoadRulesPBEvent )
     {
         CGS_ASSERT_AT( lpNetworkRoadRulesPBEvent != 0, "lpNetworkRoadRulesPBEvent" , CGS_ARTIST_FILE, 661);
-        CGS_ASSERT( lpNetworkRoadRulesPBEvent->mChallengeIndex >= 0,
-                    "lpNetworkRoadRulesPBEvent->mChallengeIndex >= 0" );
+        CGS_ASSERT_AT( lpNetworkRoadRulesPBEvent->mChallengeIndex >= 0,
+                    "lpNetworkRoadRulesPBEvent->mChallengeIndex >= 0" , CGS_ARTIST_FILE, 662);
         CGS_ASSERT_AT( lpNetworkRoadRulesPBEvent->mChallengeIndex < KI_NUMBER_OF_LOCAL_CHALLENGE_SLOTS,
                     "lpNetworkRoadRulesPBEvent->mChallengeIndex < BrnGameState::KI_MAX_CHALLENGES" , CGS_ARTIST_FILE, 663);
 
         BrnStreetData::ChallengeData& lLobbyScore = maLocalLobbyScores[lpNetworkRoadRulesPBEvent->mChallengeIndex];
         const BrnStreetData::ChallengePlayerScoreEntry& lPersonalBest = lpNetworkRoadRulesPBEvent->mPersonalBestScore;
 
-        for ( s32 liScoreType = BrnStreetData::E_SCORE_TYPE_START; liScoreType < BrnStreetData::E_SCORE_TYPE_COUNT; )
+        // DWARF BrnNetworkRoadRulesManager.cpp:730 `BrnStreetData::ScoreType leScoreType`, advanced by
+        // BrnChallengeData.h:56's post-increment operator (its range assert).
+        for ( BrnStreetData::ScoreType leScoreType = BrnStreetData::E_SCORE_TYPE_START;
+              leScoreType < BrnStreetData::E_SCORE_TYPE_COUNT;
+              leScoreType++ )
         {
-            const BrnStreetData::ScoreType leScoreType = static_cast<BrnStreetData::ScoreType>( liScoreType );
             if ( lPersonalBest.ContainsData( leScoreType ) )
             {
                 lLobbyScore.SetScore( leScoreType, lPersonalBest.GetScore( leScoreType ) );
             }
-
-            ++liScoreType;
-            CGS_ASSERT( liScoreType <= BrnStreetData::E_SCORE_TYPE_COUNT, "leEnumIndex <= E_SCORE_TYPE_COUNT" );
         }
 
         mPersonalBestToSendBuffer.Push( lpNetworkRoadRulesPBEvent );
@@ -1432,12 +1431,10 @@ namespace BrnNetwork
                 return;
             }
 
-            Road::ChallengeIndex lEndDownloadIndex =
-                lpRoadRulesManager->mIndexOfNextChallengeToDownload + KI_NUM_CHALLENGES_PER_DOWNLOAD_BATCH;
-            if ( lEndDownloadIndex >= KI_NUMBER_OF_LOCAL_CHALLENGE_SLOTS )
-            {
-                lEndDownloadIndex = KI_NUMBER_OF_LOCAL_CHALLENGE_SLOTS;
-            }
+            // DWARF BrnNetworkRoadRulesManager.cpp:2052 lEndChallengeIndex, filled through rw::core::stdc::Min.
+            Road::ChallengeIndex lEndDownloadIndex = rw::core::stdc::Min(
+                lpRoadRulesManager->mIndexOfNextChallengeToDownload + KI_NUM_CHALLENGES_PER_DOWNLOAD_BATCH,
+                static_cast<s32>( KI_NUMBER_OF_LOCAL_CHALLENGE_SLOTS ) );
 
             s32 liDownloadIndex = 0;
             for ( Road::ChallengeIndex lChallengeIndex = lpRoadRulesManager->mIndexOfNextChallengeToDownload;
@@ -1463,12 +1460,7 @@ namespace BrnNetwork
                     CgsNetwork::PlayerName lPlayerName;
                     lPlayerName.Construct( lacName );
 
-                    if ( lacName[0] != 0 && !lpNetworkManager->GetBuddyManager()->IsFullBuddy( &lPlayerName ) )
-                    {
-                        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Discarding downloaded road rule for " << lacName
-                                                   << " because he is no longer our friend\n";
-                    }
-                    else
+                    if ( lacName[0] == 0 || lpNetworkManager->GetBuddyManager()->IsFullBuddy( &lPlayerName ) )
                     {
                         lDownloadEvent.mRoadRulesData.maScores[leScoreType] = liQuantisedScore;
                         lDownloadEvent.maPlayerNames[leScoreType].Construct( lacName );
@@ -1477,6 +1469,11 @@ namespace BrnNetwork
                             CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Downloaded road rule for " << lacName
                                                        << " because he is still our friend\n";
                         }
+                    }
+                    else
+                    {
+                        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Discarding downloaded road rule for " << lacName
+                                                   << " because he is no longer our friend\n";
                     }
 
                     ++liDownloadIndex;
@@ -1508,7 +1505,7 @@ namespace BrnNetwork
         else
         {
             BrnServerInterface* lpServerInterface = lpRoadRulesManager->mpServerInterface;
-            CGS_ASSERT( lpServerInterface != 0, "lpServerInterface" );
+            CGS_ASSERT_AT( lpServerInterface != 0, "lpServerInterface" , CGS_ARTIST_FILE, 2097);
 
             lpRoadRulesManager->mIndexOfNextChallengeToDownload = KI_NUMBER_OF_LOCAL_CHALLENGE_SLOTS;
             if ( lpRoadRulesManager->meState != E_ROAD_RULES_STATE_IN_GAME )
@@ -1516,8 +1513,8 @@ namespace BrnNetwork
                 lpRoadRulesManager->meState = KI_STATE_AUTO_LOGIN_PRIMED;
             }
 
-            CGS_ASSERT( lpServerInterface->GetCustomCommandsComponent() != 0,
-                        "lpServerInterface->GetCustomCommandsComponent()" );
+            CGS_ASSERT_AT( lpServerInterface->GetCustomCommandsComponent() != 0,
+                        "lpServerInterface->GetCustomCommandsComponent()" , CGS_ARTIST_FILE, 2105);
             if ( lpServerInterface->GetCustomCommandsComponent()->GetStatus()
                  == CgsNetwork::ServerInterfaceDirtySock::E_STATUS_ERROR )
             {

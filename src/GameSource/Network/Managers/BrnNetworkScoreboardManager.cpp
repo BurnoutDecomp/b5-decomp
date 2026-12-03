@@ -637,7 +637,7 @@ namespace BrnNetwork
         }
         else
         {
-            CGS_FAIL("Trying to challenge event score for event without a leaderboard\n");
+            CGS_FAIL_STREAM_AT("Trying to challenge event score for event without a leaderboard\n", CGS_ARTIST_FILE, 382);
             return;
         }
 
@@ -672,24 +672,24 @@ namespace BrnNetwork
             CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager()->GetGamerCardManager() != 0,
                        "mpNetworkModule->GetNetworkManager()->GetGamerCardManager()", CGS_ARTIST_FILE, 417);
 
-            BrnNetworkManager* lpNetworkManager = mpNetworkModule->GetNetworkManager();
-            const s32 liControllerPort = lpNetworkManager->GetLocalUserControllerPort();
+            // ARTIST 0x82568B44..0x82568B74 reads the controller port and the gamer-card manager through
+            // two separate GetNetworkManager() calls: no network-manager local.
+            const s32 liControllerPort = mpNetworkModule->GetNetworkManager()->GetLocalUserControllerPort();
             // The X360 passes `this` through the s32 user-data slot (32-bit pointers). On the
             // x64 gate the pointer is widened; round-trip it through uintptr_t so the recovered
             // callback can restore it (no information is lost within a single process image).
-            s32 liResult = lpNetworkManager->GetGamerCardManager()->GetXuidForPlayer(
+            const bool lbStarted = mpNetworkModule->GetNetworkManager()->GetGamerCardManager()->GetXuidForPlayer(
                 static_cast<u32>(liControllerPort),
                 reinterpret_cast<const PlayerName*>(lpScoreTargetEvent),
                 &ScoreboardManager::RequestXUIDForPlayerCallback,
                 static_cast<s32>(reinterpret_cast<uintptr_t>(this)));
 
-            if (liResult == 0)
+            if (!lbStarted)
             {
                 // Request did not start: clear the pending challenge state.
                 mScoreTargetScoreboard          = 0;
                 miScoreTargetValue              = 0;
-                mScoreTargetPlayerID.macName[0] = 0;
-                mScoreTargetPlayerID.mqXuid     = 0;
+                mScoreTargetPlayerID.Clear();
             }
         }
     }

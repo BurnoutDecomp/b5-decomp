@@ -585,8 +585,8 @@ namespace CgsNetwork
             }
         }
 
-        // The original follows the function name with ": PlayerID not found in VoIPManager".
-        CGS_FAIL("CgsNetwork::VoIPManager::GetIndexFromID");
+        // ARTIST 0x8287E334: two stream pieces, __FUNCTION__ then the text.
+        CGS_FAIL_STREAM_AT(__FUNCTION__ << ": PlayerID not found in VoIPManager", CGS_ARTIST_FILE, 856);
         return 0;
     }
 

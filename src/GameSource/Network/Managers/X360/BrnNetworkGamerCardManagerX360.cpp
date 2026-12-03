@@ -354,10 +354,10 @@ namespace BrnNetwork
 
     // X360 0x8254D258 -- request a remote player's XUID by gamer name. Only starts from idle
     // (meProcess == KI_PROCESS_NONE). Arms the by-name xuid process (process 4).
-    s32 NetworkGamerCardManagerX360::GetXuidForPlayer(u32 luRequestingControllerPort,
-                                                      const PlayerName* lpPlayerName,
-                                                      CompleteCallback lpfnComplete,
-                                                      s32 liUserData)
+    bool NetworkGamerCardManagerX360::GetXuidForPlayer(u32 luRequestingControllerPort,
+                                                       const PlayerName* lpPlayerName,
+                                                       CompleteCallback lpfnComplete,
+                                                       s32 liUserData)
     {
         if (meProcess == KI_PROCESS_NONE)
         {
@@ -373,10 +373,10 @@ namespace BrnNetwork
             miActionIndex      = 0;                        // stb 0, 0x8C
             meProcess          = 4;                        // stw 4, 0x88
             meSubState         = 1;                        // stw 1, 0x84
-            return 1;
+            return true;
         }
 
-        return 0;
+        return false;
     }
 
     // X360 0x8254D1A0 -- show a remote player's gamer card by XUID. Only starts from idle.

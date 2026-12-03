@@ -236,27 +236,34 @@ namespace CgsNetwork
     }
 
     // -------------------------------------------------------------------------------
-    // Election rule: does player A become host before player B? A current-host id always wins;
-    // otherwise the player earlier in maHostMigrationPlayerIDs (lower election index) wins.
+    // Election rule: does player A become host before player B? The player that appears first in
+    // maHostMigrationPlayerIDs (the sorted election list) wins; B is tested before A at each slot,
+    // so an id listed twice or equal ids resolve to B. ARTIST 0x82871F48 (DWARF
+    // CgsHostMigrationManager.cpp:1184, liIndex :1186, the assert :1210). Neither id in the list
+    // dumps both ids and the list to the network log channel and fails the assert, then returns true.
+    // (This was a stub that returned liIndexA < liIndexB with invented KI_INVALID_PLAYER_ID tests.)
     bool HostMigrationManager::ABecomesHostBeforeB(NetworkPlayerID liPlayerIDa,
                                                    NetworkPlayerID liPlayerIDb)
     {
-        if (liPlayerIDb == KI_INVALID_PLAYER_ID)
-            return true;
-        if (liPlayerIDa == KI_INVALID_PLAYER_ID)
-            return false;
-
-        s32 liIndexA = -1;
-        s32 liIndexB = -1;
         for (s32 liIndex = 0; liIndex < KI_MAX_PLAYERS; ++liIndex)
         {
-            if (maHostMigrationPlayerIDs[liIndex] == liPlayerIDa)
-                liIndexA = liIndex;
             if (maHostMigrationPlayerIDs[liIndex] == liPlayerIDb)
-                liIndexB = liIndex;
+                return false;
+            if (maHostMigrationPlayerIDs[liIndex] == liPlayerIDa)
+                return true;
         }
 
-        return liIndexA < liIndexB;
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+            << "ABecomesHostBeforeB() hasn't found either of the player IDs!\n";
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "lPlayerIDa=" << liPlayerIDa << "\n";
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "lPlayerIDb=" << liPlayerIDb << "\n";
+        for (s32 liIndex = 0; liIndex < KI_MAX_PLAYERS; ++liIndex)
+        {
+            CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                << "maHostMigrationPlayerIDs[" << liIndex << "]=" << maHostMigrationPlayerIDs[liIndex] << "\n";
+        }
+        CGS_FAIL_STREAM_AT("ABecomesHostBeforeB() failed to find player IDs", CGS_ARTIST_FILE, 1210);
+        return true;
     }
 
     // -------------------------------------------------------------------------------

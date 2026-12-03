@@ -97,11 +97,12 @@ namespace BrnNetwork
 
         // X360 0x8254D258 -- request a remote player's XUID by gamer name (called by
         // BrnNetwork::ScoreboardManager). lpfnComplete (r6) is the completion callback fired
-        // with the resolved XUID; liUserData (r7) is passed back to it. Returns 1 if the
-        // request started, 0 if busy. Arg order is the X360 register order (the PPC Hex-Rays
-        // mis-orders the trailing callback/user-data pair).
-        s32 GetXuidForPlayer(u32 luRequestingControllerPort, const PlayerName* lpPlayerName,
-                             CompleteCallback lpfnComplete, s32 liUserData);
+        // with the resolved XUID; liUserData (r7) is passed back to it. Returns true if the
+        // request started, false if busy (its only caller, ScoreboardManager::HandleEvScoreTargetEvent
+        // 0x82568B78, clears the result with `clrlwi r11,r3,24`: a bool). Arg order is the X360
+        // register order (the PPC Hex-Rays mis-orders the trailing callback/user-data pair).
+        bool GetXuidForPlayer(u32 luRequestingControllerPort, const PlayerName* lpPlayerName,
+                              CompleteCallback lpfnComplete, s32 liUserData);
 
         // X360 0x8256C9F0 -- show a remote player's gamer card, identifying them by name. If
         // the player is in the current game their XUID is resolved through the games component;

@@ -284,7 +284,7 @@ namespace BrnNetwork
     // title right now, up to the slot count. Other searches leave the slots empty.
     void GameSearchParamsBase::FillInRivals(BrnNetworkManager* lpNetworkManager)
     {
-        CGS_ASSERT(lpNetworkManager, "lpNetworkManager");
+        CGS_ASSERT_AT(lpNetworkManager, "lpNetworkManager", CGS_ARTIST_FILE, 287);
 
         s32  liPlayerNameIndex = 0;
         bool lbRivalInSameGame[LiveRevengeProfile::KI_MAX_REVENGE_HISTORY];
@@ -324,7 +324,7 @@ namespace BrnNetwork
             break;
 
         default:
-            CGS_FAIL("Invalid opponent type");
+            CGS_FAIL_AT("Invalid opponent type", CGS_ARTIST_FILE, 332);
             break;
         }
     }

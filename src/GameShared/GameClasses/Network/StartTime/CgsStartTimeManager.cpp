@@ -182,8 +182,12 @@ void StartTimeManager::Update(const CgsSystem::TimerStatus* lpTimerStatus)
             }
         }
 
-        // The original also dev-logs every slot's player id when the host is missing.
-        CGS_ASSERT(liPlayerIndex < KI_MAX_MESSAGE_DATA, "lHostID=");
+        // ARTIST 0x82898828: the streamed message carries the host id and the address of maMsgData in hex
+        // (E_PRINTMODE_HEXONCE then the u32 value; maMsgData is the object's first member).
+        CGS_ASSERT_STREAM_AT(liPlayerIndex < KI_MAX_MESSAGE_DATA,
+                             "lHostID=" << lHostID << " maMsgData=0x" << CgsDev::E_PRINTMODE_HEXONCE
+                                        << reinterpret_cast<u32>(maMsgData),
+                             CGS_ARTIST_FILE, 370);
 
         SetStatus(lpTimerStatus->GetTime(), E_CLIENT_WAIT_START_TIME_ARRIVE);
         break;
@@ -208,8 +212,8 @@ void StartTimeManager::Update(const CgsSystem::TimerStatus* lpTimerStatus)
         break;
 
     default:
-        // The original appends the state number.
-        CGS_FAIL("Start time manager in unknown state ");
+        CGS_FAIL_STREAM_AT("Start time manager in unknown state " << meStatus << "\n",
+                           CGS_ARTIST_FILE, 401);
         break;
     }
 }

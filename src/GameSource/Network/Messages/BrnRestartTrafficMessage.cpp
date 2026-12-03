@@ -122,20 +122,17 @@ namespace BrnNetwork
             CgsNetwork::Message::PackOrUnpack(&mu16FrameSinceStartToResetTraffic,
                                         KU16_MIN_RESTART_FRAME, KU16_MAX_RESTART_FRAME) | lxBase;
 
-        for (s32 leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+        // DWARF BrnRestartTrafficMessage.cpp:168: `EActiveRaceCarIndex leActiveRaceCarIndex`, advanced by
+        // BurnoutConstants.h:39's post-increment operator (its range assert).
+        for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
              leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
-             ++leActiveRaceCarIndex)
+             leActiveRaceCarIndex++)
         {
             const CgsNetwork::PackOrUnpackResult lxHull =
                 CgsNetwork::Message::PackOrUnpack(&mau16ActiveTrafficHulls[leActiveRaceCarIndex],
                                             KU16_MIN_HULL_VALUE, KU16_MAX_HULL_VALUE) | lxResult;
             lxResult = BrnNetworkManager::PackOrUnpack(this,
                            &maPlayerIDsForActiveHulls[leActiveRaceCarIndex]) | lxHull;
-
-            // Inlined EActiveRaceCarIndex operator++ range guard (X360 fires only if the
-            // incremented index exceeds the slot count; non-fatal).
-            CGS_ASSERT(leActiveRaceCarIndex + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                       "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT");
         }
 
         return lxResult;

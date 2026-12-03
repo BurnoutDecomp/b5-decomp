@@ -109,18 +109,16 @@ namespace BrnNetwork
     // TestConnectionMessage::GetPackedMessageSize).
     s32 RoadRulesPersonalBestMessage::GetPackedMessageSize()
     {
-        s32 liEnumIndex = 0;
-        for (s32 liScoreType = 0;
-             liScoreType < BrnStreetData::E_SCORE_TYPE_COUNT;
-             ++liScoreType)
+        // DWARF BrnRoadRulesPersonalBestMessage.cpp:165: `BrnStreetData::ScoreType leScoreType`, advanced
+        // by BrnChallengeData.h:56's post-increment operator (its range assert).
+        BrnStreetData::ScoreType leScoreType;
+        mChallengeIndex = 0;                                    // ARTIST 0x8257B9CC: stored before the loop
+        for (leScoreType = BrnStreetData::E_SCORE_TYPE_START;
+             leScoreType < BrnStreetData::E_SCORE_TYPE_COUNT;
+             leScoreType++)
         {
-            ++liEnumIndex;
-            maiScores[liScoreType] = BrnStreetData::ScoreList::KAI_MIN_SCORES[liScoreType];
-            CGS_ASSERT(liEnumIndex <= BrnStreetData::E_SCORE_TYPE_COUNT,
-                       "leEnumIndex <= E_SCORE_TYPE_COUNT");
+            maiScores[leScoreType] = BrnStreetData::ScoreList::KAI_MIN_SCORES[leScoreType];
         }
-
-        mChallengeIndex     = 0;
         miStreetDataVersion = 0;
 
         // Reliable-base size probe.
@@ -135,21 +133,19 @@ namespace BrnNetwork
     // the players are running mismatched game versions.
     CgsNetwork::PackOrUnpackResult RoadRulesPersonalBestMessage::PackOrUnpack()
     {
+        // DWARF :195 `BrnStreetData::ScoreType leScoreType`, :197 `lxResult` (BrnChallengeData.h:56 operator++).
+        BrnStreetData::ScoreType leScoreType;
         CgsNetwork::PackOrUnpackResult lxResult = CgsNetwork::ReliableMessage::PackOrUnpack();
 
         lxResult |= CgsNetwork::Message::PackOrUnpack(&mChallengeIndex, 0, 64);
 
-        s32 liEnumIndex = 0;
-        for (s32 liScoreType = 0;
-             liScoreType < BrnStreetData::E_SCORE_TYPE_COUNT;
-             ++liScoreType)
+        for (leScoreType = BrnStreetData::E_SCORE_TYPE_START;
+             leScoreType < BrnStreetData::E_SCORE_TYPE_COUNT;
+             leScoreType++)
         {
-            lxResult |= CgsNetwork::Message::PackOrUnpack(&maiScores[liScoreType],
-                                                    BrnStreetData::ScoreList::KAI_MIN_SCORES[liScoreType],
-                                                    BrnStreetData::ScoreList::KAI_MAX_SCORES[liScoreType]);
-            ++liEnumIndex;
-            CGS_ASSERT(liEnumIndex <= BrnStreetData::E_SCORE_TYPE_COUNT,
-                       "leEnumIndex <= E_SCORE_TYPE_COUNT");
+            lxResult |= CgsNetwork::Message::PackOrUnpack(&maiScores[leScoreType],
+                                                    BrnStreetData::ScoreList::KAI_MIN_SCORES[leScoreType],
+                                                    BrnStreetData::ScoreList::KAI_MAX_SCORES[leScoreType]);
         }
 
         lxResult |= CgsNetwork::Message::PackOrUnpack(&miStreetDataVersion, 0, 50);

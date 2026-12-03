@@ -115,17 +115,21 @@ namespace BrnNetwork
             mbIsInCarSelect      = false;                                          // +537
             meCurrentGameMode    = BrnGameState::GameStateModuleIO::E_MODE_NONE;   // +532 (-1)
 
-            for (s32 li = 0; li < KI_MAX_ACTIVE_RACE_CARS; ++li)
+            // DWARF BrnNetworkModuleGameStateIOInterfaces.h:286/:287: `int32_t liMappingIndex` and
+            // `EActiveRaceCarIndex leActiveRaceCarIndex`, the latter advanced by BurnoutConstants.h:39's
+            // post-increment operator (its range assert).
+            for (s32 liMappingIndex = 0; liMappingIndex < KI_MAX_ACTIVE_RACE_CARS; ++liMappingIndex)
             {
-                maMapping[li].mNetworkPlayerID     = -1;
-                maMapping[li].meActiveRaceCarIndex = static_cast<EActiveRaceCarIndex>(-1);
+                // ARTIST 0x82362558 stores the index (+4) before the player id (+0).
+                maMapping[liMappingIndex].meActiveRaceCarIndex = static_cast<EActiveRaceCarIndex>(-1);
+                maMapping[liMappingIndex].mNetworkPlayerID     = -1;
             }
 
-            for (s32 li = 0; li < KI_MAX_ACTIVE_RACE_CARS; ++li)
+            for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+                 leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+                 leActiveRaceCarIndex++)
             {
-                mabPlayersInFreeburnChallenge[li] = false;
-                CGS_ASSERT(li + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                           "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT");
+                mabPlayersInFreeburnChallenge[leActiveRaceCarIndex] = false;
             }
         }
 
@@ -142,16 +146,17 @@ namespace BrnNetwork
             mbIsInCarSelect      = lpOther->mbIsInCarSelect;                       // +537
             meCurrentGameMode    = lpOther->meCurrentGameMode;                     // +532
 
-            for (s32 li = 0; li < KI_MAX_ACTIVE_RACE_CARS; ++li)                   // maMapping[8] (+460)
+            // DWARF :316/:317 `liMappingIndex`, `leActiveRaceCarIndex` (BurnoutConstants.h:39 operator++).
+            for (s32 liMappingIndex = 0; liMappingIndex < KI_MAX_ACTIVE_RACE_CARS; ++liMappingIndex)   // maMapping[8] (+460)
             {
-                maMapping[li] = lpOther->maMapping[li];
+                maMapping[liMappingIndex] = lpOther->maMapping[liMappingIndex];
             }
 
-            for (s32 li = 0; li < KI_MAX_ACTIVE_RACE_CARS; ++li)                   // flags (+524)
+            for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;                 // flags (+524)
+                 leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+                 leActiveRaceCarIndex++)
             {
-                mabPlayersInFreeburnChallenge[li] = lpOther->mabPlayersInFreeburnChallenge[li];
-                CGS_ASSERT(li + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                           "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT");
+                mabPlayersInFreeburnChallenge[leActiveRaceCarIndex] = lpOther->mabPlayersInFreeburnChallenge[leActiveRaceCarIndex];
             }
         }
 

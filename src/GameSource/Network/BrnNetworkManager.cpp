@@ -1350,14 +1350,18 @@ namespace BrnNetwork
 
         PlayerMenuData* lpPlayerMenuData =
             static_cast<PlayerMenuData*>(GetPlayerManager()->GetMenuDataByID(lPlayerParams.GetID()));
-        CGS_ASSERT(lpPlayerMenuData != NULL, "Couldn't find menu data for playerID ");
+        CGS_ASSERT_STREAM_AT(lpPlayerMenuData != NULL,
+                             "Couldn't find menu data for playerID " << lPlayerParams.GetID(),
+                             CGS_ARTIST_FILE, 1899);
 
         lpPlayerMenuData->mMarkedManID = lPlayerParams.GetMarkedPlayerID();
         lPlayerParams.GetFreeBurnCarID(&lpPlayerMenuData->mFreeBurnCarId);
         lpPlayerMenuData->mu16FreeburnCarColourIndex   = lPlayerParams.GetCarColourIndex();
         lpPlayerMenuData->mu16FreeburnPaintFinishIndex = lPlayerParams.GetPaintFinishIndex();
         lpPlayerMenuData->mfUnknown4C = lPlayerParams.IsCarDeformed() ? 0.85f : 0.0f;
-        CGS_ASSERT(lpPlayerMenuData->mu16FreeburnPaintFinishIndex < 4, "Invalid Paint Finish: ");
+        CGS_ASSERT_STREAM_AT(lpPlayerMenuData->mu16FreeburnPaintFinishIndex < 4,
+                             "Invalid Paint Finish: " << lpPlayerMenuData->mu16FreeburnPaintFinishIndex << "\n",
+                             CGS_ARTIST_FILE, 1905);
 
         PlayerInfoData lPlayerInfo;
         lPlayerInfo.Prepare();
@@ -1979,7 +1983,9 @@ namespace BrnNetwork
             lpMenuData->mfUnknown4C                  = lPlayerParams.IsCarDeformed() ? 0.85f : 0.0f;
             lpMenuData->mu16CarColourIndex           = PlayerMenuData::KU_INVALID_COLOUR_INDEX;
             lpMenuData->mu16PaintFinishIndex         = PlayerMenuData::KU_INVALID_PAINT_FINISH_INDEX;
-            CGS_ASSERT(lpMenuData->mu16FreeburnPaintFinishIndex < 4, "Invalid Paint Finish: ");
+            CGS_ASSERT_STREAM_AT(lpMenuData->mu16FreeburnPaintFinishIndex < 4,
+                                 "Invalid Paint Finish: " << lpMenuData->mu16FreeburnPaintFinishIndex << "\n",
+                                 CGS_ARTIST_FILE, 2089);
 
             BrnNetworkModuleIO::NetworkOutPlayerAddedEvent lPlayerAdded;
             lPlayerAdded.SetNetworkPlayerID(lPlayerID);
@@ -2056,7 +2062,7 @@ namespace BrnNetwork
 
         case CgsNetwork::PlayerManager::E_EVENT_PLAYER_LOST_CONTACT:
         {
-            CGS_ASSERT(lpNetworkManager != NULL, "lpNetworkManager");
+            CGS_ASSERT_AT(lpNetworkManager != NULL, "lpNetworkManager", CGS_ARTIST_FILE, 2180);
             CGS_ASSERT_AT(CgsNetwork::K_INVALID_PLAYER_ID != lPlayerID, "CgsNetwork::K_INVALID_PLAYER_ID != lPlayerID", CGS_ARTIST_FILE, 2181);
 
             CgsNetwork::ServerInterfaceGames* lpGamesComponent =
@@ -2084,7 +2090,7 @@ namespace BrnNetwork
 
         case CgsNetwork::PlayerManager::E_EVENT_PLAYER_REGAINED_CONTACT:
         {
-            CGS_ASSERT(lpNetworkManager != NULL, "lpNetworkManager");
+            CGS_ASSERT_AT(lpNetworkManager != NULL, "lpNetworkManager", CGS_ARTIST_FILE, 2199);
             CGS_ASSERT_AT(CgsNetwork::K_INVALID_PLAYER_ID != lPlayerID, "CgsNetwork::K_INVALID_PLAYER_ID != lPlayerID", CGS_ARTIST_FILE, 2200);
 
             CgsNetwork::ServerInterfaceGames* lpGamesComponent =
@@ -2112,7 +2118,7 @@ namespace BrnNetwork
 
         case CgsNetwork::PlayerManager::E_EVENT_PLAYER_DISCONNECTED:
         {
-            CGS_ASSERT(lpNetworkManager != NULL, "lpNetworkManager");
+            CGS_ASSERT_AT(lpNetworkManager != NULL, "lpNetworkManager", CGS_ARTIST_FILE, 2226);
             CGS_ASSERT_AT(CgsNetwork::K_INVALID_PLAYER_ID != lPlayerID, "CgsNetwork::K_INVALID_PLAYER_ID != lPlayerID", CGS_ARTIST_FILE, 2227);
 
             CgsNetwork::ServerInterfaceGames* lpGamesComponent =

@@ -379,7 +379,11 @@ namespace CgsNetwork
         const s32 KI_MAX_INT32 = 0x7FFFFFFF;
         char lacIDString[KI_CGSID_STRING_LEN];
 
-        if (mePackOrUnpack == E_PACK_INTO_BITSTREAM)
+        // ARTIST 0x82881C00 dispatches on the lifecycle word like the integer overloads (0 pack,
+        // 1 unpack, anything else the assert).
+        switch (mePackOrUnpack)
+        {
+        case E_PACK_INTO_BITSTREAM:
         {
             CgsIDConvertToString(*lpu64Field, lacIDString);
 
@@ -388,31 +392,40 @@ namespace CgsNetwork
             CGS_ASSERT_AT(*lpu64Field == (liLow | (liHigh << 32)),
                        "*lpValue == (liLow | (liHigh << 32))", CGS_ARTIST_FILE, 1187);
 
-            u32 luPacked  = 0;
-            s32 liNumBits = 0;
-            IntQuantiser::Pack(static_cast<s32>(liLow), KI_MIN_INT32, KI_MAX_INT32, &luPacked, &liNumBits);
-            if (!mBitstream.AddBits(luPacked, liNumBits))
+            u32 luPackedLow;
+            s32 liNumBitsLow;
+            IntQuantiser::Pack(static_cast<s32>(liLow), KI_MIN_INT32, KI_MAX_INT32, &luPackedLow, &liNumBitsLow);
+            if (!mBitstream.AddBits(luPackedLow, liNumBitsLow))
             {
                 return KX_PACK_FAILED_NO_SPACE;
             }
 
-            IntQuantiser::Pack(static_cast<s32>(liHigh), KI_MIN_INT32, KI_MAX_INT32, &luPacked, &liNumBits);
-            return mBitstream.AddBits(luPacked, liNumBits) ? KX_PACK_OR_UNPACK_SUCCESS
-                                                                      : KX_PACK_FAILED_NO_SPACE;
+            u32 luPackedHigh;
+            s32 liNumBitsHigh;
+            IntQuantiser::Pack(static_cast<s32>(liHigh), KI_MIN_INT32, KI_MAX_INT32, &luPackedHigh, &liNumBitsHigh);
+            PackOrUnpackResult lxResult = KX_PACK_FAILED_NO_SPACE;
+            if (mBitstream.AddBits(luPackedHigh, liNumBitsHigh))
+            {
+                lxResult = KX_PACK_OR_UNPACK_SUCCESS;
+            }
+            return lxResult;
         }
 
-        if (mePackOrUnpack == E_UNPACK_FROM_BITSTREAM)
+        case E_UNPACK_FROM_BITSTREAM:
         {
             const s32 liLow  = mBitstream.GetQuantisedInt(KI_MIN_INT32, KI_MAX_INT32);
             const s32 liHigh = mBitstream.GetQuantisedInt(KI_MIN_INT32, KI_MAX_INT32);
-            *lpu64Field = (static_cast<u64>(static_cast<u32>(liHigh)) << 32) | static_cast<u32>(liLow);
+            *lpu64Field = (static_cast<u64>(liHigh) << 32) | static_cast<u32>(liLow);
             CgsIDConvertToString(*lpu64Field, lacIDString);
-            return KX_PACK_OR_UNPACK_SUCCESS;
+            break;
         }
 
-        CGS_FAIL(
-                   "CgsNetwork::Message::PackOrUnpack called without telling "
-                   "it which it is doing\n");
+        default:
+            CGS_FAIL_STREAM_AT("CgsNetwork::Message::PackOrUnpack"
+                                         << " called without telling it which it is doing\n",
+                               CGS_ARTIST_FILE, 1214);
+            break;
+        }
         return KX_PACK_OR_UNPACK_SUCCESS;
     }
 

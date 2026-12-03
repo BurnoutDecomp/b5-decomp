@@ -42,6 +42,15 @@ namespace CgsNetwork
         // player's machine address, and the player's name.
         void Construct(ServerInterfacePlayerParamsBase* lpPlayerParams);
 
+        // DWARF (PS3 sibling CgsUniquePlayerIDPS3.h:66) declares `void Clear()`; the X360 form empties the
+        // name then zeroes the XUID (ScoreboardManager::HandleEvScoreTargetEvent 0x82568B8C:
+        // `stb 0,0(id); std 0,0x10(id)` through the member pointer).
+        void Clear()
+        {
+            PlayerName::Clear();
+            mqXuid = 0;
+        }
+
         // DWARF (PS3 sibling CgsUniquePlayerIDPS3.h:69) declares IsValid() const; ARTIST inlines the
         // X360 form as a materialised bool: a name, then a non-zero XUID (LiveRevengeManager::
         // AddPlayer 0x8256DBD8..0x8256DBFC, assert "lUniquePlayerID.IsValid()").

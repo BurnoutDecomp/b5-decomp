@@ -153,28 +153,27 @@ namespace BrnNetwork
     // X360 asserts the loop index never overruns the 12-entry stat enum.
     void StatsDebugComponent::AddStats(NetworkPlayerStats* lpStats)
     {
-        for (s32 liEnumIndex = NetworkPlayerStats::E_STATS_VALUE_START;
-             liEnumIndex < NetworkPlayerStats::E_STATS_VALUE_COUNT;
-             ++liEnumIndex)
+        // DWARF BrnNetworkStatsDebugComponent.cpp:218: `EStatsValue eLoopCounter`, advanced by the header's
+        // post-increment operator (its range assert is BrnNetworkPlayerStats.h:218).
+        for (NetworkPlayerStats::EStatsValue eLoopCounter = NetworkPlayerStats::E_STATS_VALUE_START;
+             eLoopCounter < NetworkPlayerStats::E_STATS_VALUE_COUNT;
+             eLoopCounter++)
         {
-            RegisterVariable(lpStats->GetStatValuePtr(liEnumIndex),
+            RegisterVariable(lpStats->GetStatValuePtr(eLoopCounter),
                              lpStats->GetName(),
-                             KPC_STAT_NAMES[liEnumIndex]);
-            CGS_ASSERT(liEnumIndex <= NetworkPlayerStats::E_STATS_VALUE_COUNT,
-                       "leEnumIndex <= NetworkPlayerStats::E_STATS_VALUE_COUNT");
+                             KPC_STAT_NAMES[eLoopCounter]);
         }
     }
 
     // @ 0x82585398. Unregister the per-stat menu variables added by AddStats.
     void StatsDebugComponent::RemoveStats(NetworkPlayerStats* lpStats)
     {
-        for (s32 liEnumIndex = NetworkPlayerStats::E_STATS_VALUE_START;
-             liEnumIndex < NetworkPlayerStats::E_STATS_VALUE_COUNT;
-             ++liEnumIndex)
+        // DWARF :237 `EStatsValue leLoopCounter`; the range assert is the header operator++'s.
+        for (NetworkPlayerStats::EStatsValue leLoopCounter = NetworkPlayerStats::E_STATS_VALUE_START;
+             leLoopCounter < NetworkPlayerStats::E_STATS_VALUE_COUNT;
+             leLoopCounter++)
         {
-            UnregisterVariable(lpStats->GetStatValuePtr(liEnumIndex));
-            CGS_ASSERT(liEnumIndex <= NetworkPlayerStats::E_STATS_VALUE_COUNT,
-                       "leEnumIndex <= NetworkPlayerStats::E_STATS_VALUE_COUNT");
+            UnregisterVariable(lpStats->GetStatValuePtr(leLoopCounter));
         }
     }
 

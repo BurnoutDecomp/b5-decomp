@@ -18,24 +18,34 @@
 
 #include "GameSource/Network/SharedIO/BrnNetworkSharedIO.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "SharedClasses/StreetData/BrnChallengeData.h"   // BrnStreetData::ScoreType + its post-increment operator (:56)
+
+#include <xtl.h>                                          // XMemSet
 
 namespace BrnNetwork
 {
+    // ARTIST (inlined into RoadRulesDownloadEvent::Construct, 0x8254E6DC..0x8254E6E8): mChallengeIndex = 0
+    // (stw +0x10 off the member pointer), then XMemSet(maScores, 0, 8); mu64RoadRulesID is left alone.
+    void RoadRulesMessageData::Construct()
+    {
+        mChallengeIndex = 0;
+        XMemSet(maScores, 0, sizeof(maScores));
+    }
+
     void RoadRulesDownloadEvent::Construct()
     {
-        // X360: clear the two player-name slots to empty strings (single 0 byte each). The loop
-        // bound mirrors BrnStreetData::E_SCORE_TYPE_COUNT (== 2 == the number of name slots here).
-        const s32 KI_SCORE_TYPE_COUNT = 2;
-        for (s32 liEnumIndex = 0; liEnumIndex < KI_SCORE_TYPE_COUNT; ++liEnumIndex)
+        // X360: clear the two player-name slots to empty strings (single 0 byte each). DWARF
+        // BrnNetworkSharedIO.h:413 `BrnStreetData::ScoreType leScoreType` drives the loop (the bound
+        // E_SCORE_TYPE_COUNT == 2 == the number of name slots) through BrnChallengeData.h:56's
+        // post-increment operator, which carries the range assert.
+        for (BrnStreetData::ScoreType leScoreType = BrnStreetData::E_SCORE_TYPE_START;
+             leScoreType < BrnStreetData::E_SCORE_TYPE_COUNT;
+             leScoreType++)
         {
-            maPlayerNames[liEnumIndex].macName[0] = 0;
-            CGS_ASSERT(liEnumIndex + 1 <= KI_SCORE_TYPE_COUNT, "leEnumIndex <= E_SCORE_TYPE_COUNT");
+            maPlayerNames[leScoreType].macName[0] = 0;
         }
 
-        // X360: mRoadRulesData.mChallengeIndex = 0, then zero the score array.
-        mRoadRulesData.mChallengeIndex = 0;
-        mRoadRulesData.maScores[0] = 0;
-        mRoadRulesData.maScores[1] = 0;
+        mRoadRulesData.Construct();
     }
 }
 

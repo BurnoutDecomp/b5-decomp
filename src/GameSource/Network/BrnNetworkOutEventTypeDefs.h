@@ -1,4 +1,5 @@
 #pragma once
+#define CGS_ARTIST_BRNNETWORKOUTEVENTTYPEDEFS_H_FILE "..\\..\\..\\GameSource\\Network/BrnNetworkOutEventTypeDefs.h"
 
 // ===================================================================================
 // BrnNetwork::BrnNetworkModuleIO network OUT-event leaves -- owning header
@@ -143,8 +144,10 @@ namespace BrnNetworkModuleIO
 
         void SetNetworkPlayerID(NetworkPlayerID lNetworkPlayerID)
         {
-            CGS_ASSERT(lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
-                       "lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID");
+            // ARTIST UpdateMenuDataFromPlayerParams 0x82595C04 inlines this at header line 1633.
+            CGS_ASSERT_AT(lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
+                          "lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID",
+                          CGS_ARTIST_BRNNETWORKOUTEVENTTYPEDEFS_H_FILE, 1633);
             mNetworkPlayerID = lNetworkPlayerID;
         }
         void SetModelID(CgsID lModelID) { mModelID = lModelID; }
@@ -161,8 +164,10 @@ namespace BrnNetworkModuleIO
 
         void SetNetworkPlayerID(NetworkPlayerID lNetworkPlayerID)
         {
-            CGS_ASSERT(lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
-                       "lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID");
+            // ARTIST UpdateMenuDataFromPlayerParams 0x82595C68 inlines this at header line 1686.
+            CGS_ASSERT_AT(lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
+                          "lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID",
+                          CGS_ARTIST_BRNNETWORKOUTEVENTTYPEDEFS_H_FILE, 1686);
             mNetworkPlayerID = lNetworkPlayerID;
         }
         void SetActiveRaceCarIndex(EActiveRaceCarIndex leActiveRaceCarIndex) { meActiveRaceCarIndex = leActiveRaceCarIndex; }

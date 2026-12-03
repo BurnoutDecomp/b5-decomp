@@ -366,18 +366,18 @@ namespace BrnNetwork
     void NetworkAggressiveDrivingManager::UpdateOnlineBattling(
             const BrnPhysics::Vehicle::ImpactEvent* lpImpactEvent)
     {
-        BrnNetworkModuleIO::GameStateToNetworkInterface* lpInterface =
-            mpNetworkModule->GetGameStateToNetworkInterface();
-
+        // DWARF :810-:816 lists no interface local: the ids come through BrnNetworkModule's own
+        // GetNetworkPlayerID forward (DecFIGS BrnNetworkModule.h:545, header inline), as ARTIST's
+        // `module + 0xC7B90` argument shows (0x825430FC).
         const EActiveRaceCarIndex leImpactAggressorActiveRaceCarIndex =
             lpImpactEvent->meAggressorActiveRaceCarIndex;
         const EActiveRaceCarIndex leImpactVictimActiveRaceCarIndex =
             lpImpactEvent->meVictimActiveRaceCarIndex;
 
         const NetworkPlayerID lImpactAggressorNetworkPlayerID =
-            lpInterface->GetNetworkPlayerID(leImpactAggressorActiveRaceCarIndex);
+            mpNetworkModule->GetNetworkPlayerID(leImpactAggressorActiveRaceCarIndex);
         const NetworkPlayerID lImpactVictimNetworkPlayerID =
-            lpInterface->GetNetworkPlayerID(leImpactVictimActiveRaceCarIndex);
+            mpNetworkModule->GetNetworkPlayerID(leImpactVictimActiveRaceCarIndex);
 
         const BrnNetwork::EAggressiveMoveType leMoveType =
             static_cast<BrnNetwork::EAggressiveMoveType>(lpImpactEvent->meImpactType);

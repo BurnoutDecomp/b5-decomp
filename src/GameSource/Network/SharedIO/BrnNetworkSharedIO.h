@@ -89,6 +89,7 @@ namespace BrnNetwork
     class RoadRulesMessageData
     {
     public:
+        void Construct();                       // DWARF :327 (ARTIST has no out-of-line copy: inlined)
         s32 maScores[2];
         u64 mu64RoadRulesID;
         Road::ChallengeIndex mChallengeIndex;
