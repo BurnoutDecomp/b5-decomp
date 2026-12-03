@@ -111,7 +111,7 @@ struct DMixIO
     u32  GetDMixID() const { return m_ID; }
     void SetDMixID(u32 auID) { m_ID = auID; }
 
-    // FLAG (Nicotine PDB reconcile -- ProStreet08Milestone.pdb, Nicotine::DMixIO [sizeof=16]):
+    // FLAG (Nicotine PDB reconcile -- the X360 audio PDB, Nicotine::DMixIO [sizeof=16]):
     // MATCHES exactly (vfptr/u32/int*/int*), so the PDB names are authoritative:
     // muState->m_ID, mpiDMixInput->m_pDMixInputBlock, mpiDMixOutput->m_pDMixOutputBlock. The
     // "enable word at +0x3C" is inside the output BLOCK (m_pDMixOutputBlock points to it), not

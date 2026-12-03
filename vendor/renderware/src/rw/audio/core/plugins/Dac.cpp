@@ -6,7 +6,7 @@
 // (StartImmediate / StartHandler / Mix) are decoded from the raw XEX instruction words
 // (file_off = 0x3000 + vaddr - 0x82000000, big-endian). Full register-level decode +
 // the rodata recovery tables: progress/scratch_dossiers/dac_plugin_decode_codex.md.
-// Static names are the ProStreet08Milestone.pdb rw::audio::core::Dac names.
+// Static names are the X360 audio PDB rw::audio::core::Dac names.
 //
 // ⭐ THE PC RUNS THE CONSOLE'S OWN EXTERNAL-DAC CONFIGURATION (sExternalDacMode below):
 // every XAudio/worker-thread site in this TU is guarded by the SAME console flag

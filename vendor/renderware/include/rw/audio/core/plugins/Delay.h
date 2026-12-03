@@ -15,7 +15,7 @@
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX (PowerPC); the asm is
 // authoritative for every member offset and store. There is NO LegacySrc reference source, NO
-// DecFIGS DWARF, and NO ProStreet08 rwaudio PDB entry for this TU, so each offset below is
+// DecFIGS DWARF, and NO X360 audio PDB entry for this TU, so each offset below is
 // grounded directly in the disassembly of the bodied member functions:
 //   GetSize                @0x82B96A38 -> 184 (0xB8)
 //   Delay (ctor)           @0x82B9DD90

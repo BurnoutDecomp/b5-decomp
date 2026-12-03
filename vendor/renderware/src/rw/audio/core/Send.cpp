@@ -18,7 +18,7 @@
 //     DisconnectImmediate(Send*)` -- see the FLAG on that function.)
 //   references/DecFIGS/dwarfdump/SDKs/EATech/include/rw/audio/core/plugins/send.h --
 //     partial (Send::ConnectByPointerParams and `GUID = 1399156272` == 'Sen0').
-//   The NFS ProStreet08Milestone.pdb (X360, Oct-2007) carries rw::audio::core::Send
+//   The X360 audio PDB carries rw::audio::core::Send
 //   [sizeof=104] with the same offsets (mAttribute[1] @+0x28, mSubMixConnector @+0x30,
 //   mDeClickValue[6] @+0x44, mPreviousGain @+0x5C, mDiscontinuity @+0x60) and is kept as
 //   corroboration (full dump: scratchpad/waveL/Send.spec.md).
@@ -359,7 +359,7 @@ int Send::ConnectByPointerHandler(void* cmd)
 // (references/LegacySrc/BrnEntityModuleUnity/SDKs/Packages/rwaudiocore/2.11.00/include/
 // rw/audio/core/plugins/submix.h, which declares the whole SubMix class in order) plus
 // the DecFIGS dwarfdump of the same header (`extern ListDStack sSubMixList;` submix.h:151,
-// `extern ListDNode * spSubMixNextNode;` submix.h:152); ProStreet08Milestone.pdb + .map
+// `extern ListDNode * spSubMixNextNode;` submix.h:152); the X360 audio PDB + the audio MAP
 // merely corroborate. All confirmed against the ARTIST asm; see
 // scratchpad/waveL/Send.spec.md:
 //   off_8327EE68  == SubMix::sSubMixList (private static ListDStack {phead}) -- the map

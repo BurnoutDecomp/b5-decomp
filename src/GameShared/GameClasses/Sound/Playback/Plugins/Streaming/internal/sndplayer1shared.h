@@ -28,7 +28,7 @@ namespace CgsFileSystem { struct ReadStream; }
 // nested SndPlayer1FeedDesc/RequestInternal records and its named constants. That is
 // the authoritative source and it agrees with every ARTIST-attested offset.
 //
-// It SUPERSEDES the previous reconciliation, which extrapolated from the ProStreet
+// It SUPERSEDES the previous reconciliation, which extrapolated from the X360 audio
 // PDB's `rw::audio::core::SndPlayer1` -- a DIFFERENT class (the vendor player) -- and
 // then explained the deltas as "Burnout divergences". Two of those explanations were
 // wrong, and both are fixed here: mFeedDesc is [20] of a POINTER-FREE 12-byte record
@@ -81,7 +81,7 @@ public:
     // 12-byte console stride and there are TWENTY slots.
     //
     // The previous shape here (two invented void* members, 16-byte stride, [15]) was
-    // extrapolated from the ProStreet PDB's rw::audio::core::SndPlayer1 -- the VENDOR
+    // extrapolated from the X360 audio PDB's rw::audio::core::SndPlayer1 -- the VENDOR
     // player, whose feed record really does carry stream pointers -- and it happened to
     // span the same 0xF0 bytes (15*16 == 20*12), which is why the offsets after it still
     // landed correctly and the error went unnoticed. It was still wrong twice over: it
@@ -104,7 +104,7 @@ public:
     enum { KU_NEWSIZE_BUFFER_SIZE = 4 };      // DWARF KU_NEWSIZE_BUFFER_SIZE
 
     // The request-ring entry. PDB `SndPlayer1::RequestInternal` NAMES; BURNOUT
-    // console stride is 32 (asm rotlwi r9,r9,5 == index*32), i.e. the ProStreet
+    // console stride is 32 (asm rotlwi r9,r9,5 == index*32), i.e. the X360 audio PDB's
     // 48-byte form minus the three skip words (playerSkipRemaining / decoderSkip /
     // streamSkip) -- the remaining sequence lands state @ +0x1E exactly as the asm
     // reads (lbz 0x1E).
@@ -260,7 +260,7 @@ public:
     static HostLayout ComputeHostLayout(u32 auChannels, s32 aiMaxRequests);
 
     // ---- layout (console offsets in comments; ⭐ names/order now DWARF-authoritative,
-    //      from the DecFIGS header for THIS class rather than the ProStreet PDB for the
+    //      from the DecFIGS header for THIS class rather than the X360 audio PDB for the
     //      vendor SndPlayer1) ----
     Attribute_t      mAttribute[3];                          // +0x28
     TimerHandle      mTimerHandle;                           // +0x40 (mCpuTicks @ +0x50)

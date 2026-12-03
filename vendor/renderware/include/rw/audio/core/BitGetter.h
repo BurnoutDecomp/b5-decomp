@@ -39,7 +39,7 @@ public:
     // advance the cursor by `count`, and return them right-justified. count==0 -> 0.
     static u32 GetBits(BitGetter* self, u32 count);
 
-    // FLAG (rwaudio PDB reconcile): names from NFS ProStreet 08 X360 PDB
+    // FLAG (rwaudio PDB reconcile): names from the X360 audio PDB
     // (class rw::audio::core::BitGetter [sizeof=8]); layout MATCHES the ARTIST
     // reconstruction exactly (+0x00 ptr, +0x04 u32). mpBase->mpBitBuffer,
     // muBitPos->mBitPosition. Pointer kept at x64 width (REAL pointer).

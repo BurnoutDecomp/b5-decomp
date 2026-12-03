@@ -3,7 +3,7 @@
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is
 // authoritative for every offset, store width and branch. No LegacySrc source, no DecFIGS
-// DWARF, and no ProStreet08 rwaudio PDB entry exist for this type. See Profiler.h for the
+// DWARF, and no X360 audio PDB entry exist for this type. See Profiler.h for the
 // byte layout and the per-function X360 addresses.
 //   End                        @0x82B6A9F8 -- fold a bracket + publish the interval average
 //   Release                    @0x82B6A9B0 -- tail-dispatch vtable[1] (the deleting dtor)

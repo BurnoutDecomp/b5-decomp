@@ -15,7 +15,7 @@
 // is authoritative. No prior source and no DecFIGS DWARF exist for this TU.
 // Sibling to the committed rw::audio::core homes (Unpack0, PlugIn, BitGetter, ...).
 //
-// FLAG (rwaudio PDB reconcile): the NFS ProStreet 08 X360 PDB confirms all three class
+// FLAG (rwaudio PDB reconcile): the X360 audio PDB confirms all three class
 // names verbatim -- rw::audio::core::EaLayer3DecBase [sizeof=88] : public Decoder, and
 // the two concrete variants rw::audio::core::EaLayer31Dec [sizeof=88] and
 // rw::audio::core::EaLayer32PcmDec [sizeof=88], each : public EaLayer3DecBase. This

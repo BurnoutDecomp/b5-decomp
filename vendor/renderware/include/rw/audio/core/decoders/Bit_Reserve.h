@@ -12,7 +12,7 @@
 // the committed rw::audio::core homes (PlugIn, Iir2, Unpack0, ...) and consumed by
 // rw::audio::core::Layer3Dec::DecodeHuffman.
 //
-// FLAG (rwaudio PDB reconcile): NFS ProStreet 08 X360 PDB confirms this layout exactly
+// FLAG (rwaudio PDB reconcile): the X360 audio PDB confirms this layout exactly
 // (class rw::audio::core::Bit_Reserve [sizeof = 2064], same field order/offsets/sizes).
 // Guessed names replaced with the authoritative PDB names: muReserved->mInPtr,
 // muBytePos->mOutPtr, muBitsLeft->mCached, muAccum->mCacheData, maBuffer->mBuffer.

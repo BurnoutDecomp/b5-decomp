@@ -3,7 +3,7 @@
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is
 // authoritative for every store/branch. No LegacySrc reference source, no DecFIGS DWARF, and no
-// ProStreet08 rwaudio PDB entry exist for this type. See plugins/Compressor1.h for the
+// X360 audio PDB entry exist for this type. See plugins/Compressor1.h for the
 // layout, the HOST-LAYOUT RULE and the per-function X360 addresses.
 //   GetSize                      @0x82B96B20 -- the instance footprint (console li r3, 0xC0)
 //   Configure                    @0x82B96B28 -- store-for-store

@@ -13,7 +13,7 @@
 // asm is authoritative for every member offset and store. Full register-level decode:
 // progress/scratch_dossiers/dac_plugin_decode_codex.md (cross-checked in-session
 // against the dossiers and the raw XEX bytes for the two exporter-gap bodies).
-// Member/static names are the ProStreet08Milestone.pdb rw::audio::core::Dac names.
+// Member/static names are the X360 audio PDB rw::audio::core::Dac names.
 //   GetSize               @0x82B96CB0     GetPlugInDescRunTime @0x82B96DB8
 //   CreateInstance        @0x82BA24A0     EventEvent (vt[1])   @0x82BA27F0
 //   StartImmediate        @0x82B96DC8*    StopImmediate        @0x82B96E38

@@ -11,7 +11,7 @@
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX (PowerPC); the asm is
 // authoritative for every member offset. There is NO LegacySrc reference source, NO DecFIGS DWARF,
-// and NO ProStreet08 rwaudio PDB entry for this TU, so each offset below is grounded directly
+// and NO X360 audio PDB entry for this TU, so each offset below is grounded directly
 // in the disassembly of the bodied member functions:
 //   GetSize                 @0x82B982C0 -> 240 (0xF0)
 //   GetPlugInDescRunTime    @0x82B984E8 -> the registered "Pan2D" descriptor

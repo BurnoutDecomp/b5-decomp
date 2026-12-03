@@ -4,7 +4,7 @@
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is
 // authoritative for every store/branch. No LegacySrc reference source, no DecFIGS DWARF, and no
-// ProStreet08 PDB entry exist for this type.
+// X360 audio PDB entry exist for this type.
 //   CreateInstance                @0x82B9D488 -- store-for-store placement init
 //   EventEvent                    @0x82BA5448 -- post a start/stop record into the ring
 //   GetPlugInDescRunTime          @0x82B968B0 -- returns the registered "AiffWriter" desc

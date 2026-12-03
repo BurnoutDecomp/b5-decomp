@@ -48,7 +48,7 @@ namespace core
 // DWARF (references/DecFIGS/dwarfdump/SDKs/EATech/include/rw/audio/core/private/
 // linklist.h): `struct rw::audio::core::ListDStack { private: ListDNode *phead; public:
 // ListDStack(); Reset(); IsEmpty(); GetHead() const; Push(ListDNode*); Pop();
-// Remove(ListDNode*); }`. Corroborated by the ProStreet08Milestone map
+// Remove(ListDNode*); }`. Corroborated by the audio MAP
 // (?Push@ListDStack@core@audio@rw@@QAAXPAVListDNode@234@@Z and siblings).
 //
 // FLAG (reconstruction shape): only the data member is modelled, and it is left public.

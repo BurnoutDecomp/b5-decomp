@@ -3,7 +3,7 @@
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is
 // authoritative for every store/branch. No LegacySrc reference source, no DecFIGS DWARF, and no
-// ProStreet08 PDB entry exist for this type -- see Pan2D.h for the byte-exact layout and
+// X360 audio PDB entry exist for this type -- see Pan2D.h for the byte-exact layout and
 // the per-function ARTIST addresses. Every body is a branch-for-branch / store-for-store
 // equivalent of the disassembly; the compiler register-save/restore thunks
 // (_savefpr_2x / _savegprlr_2x / _restfpr_2x / _restgprlr_2x) are pure prologue/epilogue

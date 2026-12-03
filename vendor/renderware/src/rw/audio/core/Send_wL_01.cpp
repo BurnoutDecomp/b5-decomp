@@ -26,7 +26,7 @@
 //   references/DecFIGS/dwarfdump/SDKs/EATech/include/rw/audio/core/plugins/submix.h
 //     -- emits `extern ListDStack sSubMixList;` (submix.h:151) and `extern ListDNode *
 //     spSubMixNextNode;` (submix.h:152), independently confirming the two statics.
-//   The NFS ProStreet08Milestone.pdb + .map (X360, Oct-2007, same rwaudiocore vocabulary)
+//   The X360 audio PDB + the audio MAP (same rwaudiocore vocabulary)
 //   agrees with all of the above and is kept only as corroboration, not as the basis.
 // Every offset was still re-checked against the ARTIST asm (see the annotated walk below
 // and scratchpad/waveL/Send.spec.md sections 1 and 3).
@@ -140,7 +140,7 @@ namespace core
 //
 // Still INFERRED (identification only, unaffected by the code): that the specific data
 // addresses off_8327EE68 / dword_8327EE00 in THIS image are those two statics. The
-// correspondence is exact in shape, offsets and order, and the ProStreet map manglings
+// correspondence is exact in shape, offsets and order, and the audio MAP manglings
 // ?sSubMixList@SubMix@core@audio@rw@@0VListDStack@234@A /
 // ?spSubMixNextNode@SubMix@core@audio@rw@@0PAVListDNode@234@A agree; either way the
 // cursor writes are reproduced, because they are real stores to class-owned state.

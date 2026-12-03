@@ -11,8 +11,8 @@
 //
 // Lowercase rw::audio:: namespaces match the third-party middleware API.
 //
-// FLAG (rwaudio PDB reconcile 2026-06-27): names/types reconciled against the NFS
-// ProStreet 08 Milestone X360 PDB (class rw::audio::core::CompressorLimiter1,
+// FLAG (rwaudio PDB reconcile 2026-06-27): names/types reconciled against the
+// X360 audio PDB (class rw::audio::core::CompressorLimiter1,
 // sizeof=80 incl. 3 tail-pad bytes). Field order and all +0xNN offsets MATCH the
 // X360 ARTIST layout, so this is match-reconciled. Notable corrections the asm guess
 // got semantically wrong: +0x34 was guessed "ratio" but is mThresholdOff; +0x38 was

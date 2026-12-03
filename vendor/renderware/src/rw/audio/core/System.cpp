@@ -4,7 +4,7 @@
 // TimerManager all hang off it). Reconstructed from BURNOUT_X360_ARTIST.XEX (PowerPC);
 // the asm is authoritative for every store. The reconstructed layout lives in PlugIn.h
 // (the canonical home of the plug-in/System family). No LegacySrc source, no DecFIGS DWARF,
-// and no ProStreet08 PDB entry exist for these bodies.
+// and no X360 audio PDB entry exist for these bodies.
 //
 // The deferred-command ring this TU owns (mpDeferredRingBase + muDeferredRingCursor) is
 // replayed by ExecuteCommands below: every record leads with its own handler, the handler

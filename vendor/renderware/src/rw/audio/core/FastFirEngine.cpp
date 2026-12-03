@@ -4,7 +4,7 @@
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is
 // authoritative for every store/branch. No LegacySrc reference source, no DecFIGS DWARF, and no
-// ProStreet-08 rwaudio PDB entry exist for this type. See FastFirEngine.h for the byte-exact
+// X360 audio PDB entry exist for this type. See FastFirEngine.h for the byte-exact
 // layout and the per-function X360 addresses.
 //
 // Members: the constructor and destructor, Reset, SetChannels, Configure, Filter (the

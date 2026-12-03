@@ -12,7 +12,7 @@
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX (PowerPC); the asm
 // is authoritative for every member offset and every store. There is NO matching
-// LegacySrc reference source, NO DecFIGS DWARF, and NO ProStreet08 PDB entry for this type, so
+// LegacySrc reference source, NO DecFIGS DWARF, and NO X360 audio PDB entry for this type, so
 // every offset below is grounded directly in the disassembly of the bodied methods:
 //   CreateInstance                @0x82BA0130
 //   GetPlugInDescRunTime          @0x82B9BB28

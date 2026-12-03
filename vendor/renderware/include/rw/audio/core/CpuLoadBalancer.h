@@ -12,7 +12,7 @@
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX (PowerPC); the asm is
 // authoritative for every member offset and store. No LegacySrc reference source and no DecFIGS
-// DWARF exist for this TU, and it is absent from the ProStreet08 rwaudio PDB, so each
+// DWARF exist for this TU, and it is absent from the X360 audio PDB, so each
 // offset below is grounded directly in the disassembly of the bodied members:
 //   CpuLoadBalancer::Init                    @0x82B6C6F0
 //   CpuLoadBalancer::Reset                   @0x82B67638

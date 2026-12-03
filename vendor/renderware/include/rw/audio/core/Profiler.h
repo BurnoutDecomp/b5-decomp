@@ -9,7 +9,7 @@
 //
 // EARenderWare "rwaudio" middleware. Reconstructed from BURNOUT_X360_ARTIST.XEX
 // (PowerPC) -- the X360 asm is authoritative for member layout and every store width.
-// There is NO LegacySrc source, NO DecFIGS DWARF, and NO ProStreet08 rwaudio PDB entry
+// There is NO LegacySrc source, NO DecFIGS DWARF, and NO X360 audio PDB entry
 // for this type, so every offset below is grounded directly in the disassembly of the
 // bodied members (End @0x82B6A9F8 in particular).
 //

@@ -212,7 +212,7 @@ void Butterworth::Filter(AudioProcessContext *ctx)
 //     while unblocking Limiter1::Configure;
 //   * the three rodata design tables are not bespoke tuning curves at all -- they are the
 //     textbook pieces of a bilinear-transform Butterworth design, named by the same-era
-//     ProStreet rwaudiocore map:
+//     audio MAP (rwaudiocore):
 //       unk_82F87B88 = sButterworthPolynomials[4][5]  -- the normalized analog
 //                      denominators, i.e. 1 / sqrt(2) / 2,2 / the order-4 row
 //       unk_82F87BD8 = sCoefficientAMultipliers[4][5][5] -- the EXACT integer matrix
@@ -347,7 +347,7 @@ int Butterworth::CalculateFilterCoefficients(Butterworth *self, f32 afCutoff,
         self->mCoefficients.b[liK] = self->mCoefficients.b[liK] * lfGain;
 
     // The machine leaves order+1 in r3; both callers ignore it (the same-middleware
-    // ProStreet shape is void).
+    // audio PDB shape is void).
     return aiOrder + 1;
 }
 

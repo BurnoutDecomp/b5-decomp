@@ -6,7 +6,7 @@
 //  and the snapshot/status array, and each frame ramps the active snapshot's channel
 //  volumes into the NFS mix map.
 //
-//  LAYOUT IS ARTIST-DERIVED (NOT ProStreet): the ProStreet PDB SnapshotMixer [sizeof=28]
+//  LAYOUT IS ARTIST-DERIVED (NOT the PDB's): the X360 audio PDB SnapshotMixer [sizeof=28]
 //  DIVERGES from ARTIST -- the ARTIST object has an extra owner pointer at +0x00 that
 //  shifts every field. The layout below is cross-checked across the ARTIST bodies:
 //    Construct @0x82B46CE8, GetChannel @0x82B47170 (idx < +0x14), GetSnapshot @0x82B46EE0

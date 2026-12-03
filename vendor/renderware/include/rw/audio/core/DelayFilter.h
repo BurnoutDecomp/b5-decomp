@@ -22,7 +22,7 @@
 // API). Member NAMES are reconstructed to match observed semantics.
 //
 // FLAG (rwaudio family reconcile): the sibling reverb sections in this family are named
-// in the ProStreet-08 X360 PDB as deriving from rw::audio::core::IFilter, whose first two
+// in the X360 audio PDB as deriving from rw::audio::core::IFilter, whose first two
 // slots are the mpApplyFunc / mpResetFunc function pointers and whose next two ints are
 // mReadLength / mChannels. DelayFilter shares that exact +0x00..+0x0F shape (four ints,
 // miMode==mReadLength). As with AllPassFilter / CombFilter (see ReverbFilters.h) we keep

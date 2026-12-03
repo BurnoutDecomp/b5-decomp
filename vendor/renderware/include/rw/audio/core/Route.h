@@ -124,7 +124,7 @@ public:
     // the X360 layout the asm walks. No absolute-offset gap arithmetic spans the
     // pointer-bearing subobject.
     // FLAG (rwaudio PDB reconcile): rw::audio::core::Route [sizeof=84] confirmed by the
-    // ProStreet08 X360 PDB; field order + offsets MATCH this ARTIST layout exactly. Own
+    // X360 audio PDB; field order + offsets MATCH this ARTIST layout exactly. Own
     // members renamed to the PDB names; the +0x50 byte triple was a single guessed array
     // (mau8Gain[3]) -- the PDB resolves it as three named per-channel bytes. The PlugIn
     // base members belong to PlugIn and are left untouched.

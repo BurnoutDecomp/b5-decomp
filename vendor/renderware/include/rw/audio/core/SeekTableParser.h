@@ -19,7 +19,7 @@
 //
 // Lowercase rw::audio:: namespaces match the third-party middleware API.
 //
-// STATE LAYOUT (32 bytes) -- adopted from the NFS ProStreet 08 X360 rwaudio PDB and now
+// STATE LAYOUT (32 bytes) -- adopted from the X360 audio PDB and now
 //   OFFSET-CONFIRMED against the ARTIST asm of the four parser methods below (Parse
 //   @0x82B6FBD8, ParseHeader0 @0x82B6F8E0, ParseChunkSection0 @0x82B6F328, ParseChunkSection1
 //   @0x82B6E908). The earlier revision of this header modelled only the static 16-byte copy

@@ -31,7 +31,7 @@
 //   +0x14  miItemCount   (int;        number of in-use Nodes)
 //   +0x18  miCapacity    (int;        number of allocated (free+used) Node slots)
 //
-// FLAG (rwaudio PDB reconcile, NFS ProStreet 08 X360 PDB): authoritative names confirmed.
+// FLAG (rwaudio PDB reconcile, X360 audio PDB): authoritative names confirmed.
 //   PDB rw::audio::core::Collection [sizeof = 28]; offsets/order/sizeof MATCH this header.
 //   The PDB groups the head fields into intrusive-list sub-structs (kept flat here, as the
 //   ARTIST asm models the type flat; the sub-struct types ListQueue/ListDStack are other

@@ -12,7 +12,7 @@
 //
 // ⭐ VENDOR HEADER (phase E 2026-08-28): references/LegacySrc/BrnEntityModuleUnity/SDKs/
 // Packages/rwaudiocore/2.11.00/include/rw/audio/core/plugins/pause.h is the authoritative
-// naming source and MATCHES this layout member-for-member (it also confirms the ProStreet
+// naming source and MATCHES this layout member-for-member (it also confirms the X360 audio
 // PDB reconcile that already renamed these fields). It supplies what the asm alone could
 // not: the PauseControl / PauseState / Attribute enums and PAUSE_RAMP_SAMPLES == 64 -- the
 // 0x40 immediate PreProcess stores into mSamplesRemainingUntilStateChange. The earlier
@@ -87,7 +87,7 @@ public:
                        bool discontinuity);                         // @0x82B9A218
     static void *ScalarDeletingDestructor(Pause *self, char flags); // @0x82BA1B48
 
-    // FLAG (rwaudio PDB reconcile -- IDA Files/ProStreet08Milestone.pdb,
+    // FLAG (rwaudio PDB reconcile -- the X360 audio PDB,
     // rw::audio::core::Pause [sizeof=64] : public rw::audio::core::PlugIn): the ARTIST-asm
     // offsets MATCH the PDB exactly (field order + sizeof 0x40 identical), and the vendor
     // pause.h agrees, so these names are authoritative.

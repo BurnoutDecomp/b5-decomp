@@ -3,7 +3,7 @@
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is
 // authoritative for every offset, store width and branch. No LegacySrc source, no DecFIGS
-// DWARF, and no ProStreet08 rwaudio PDB entry exist for these bodies. See CpuLoadBalancer.h
+// DWARF, and no X360 audio PDB entry exist for these bodies. See CpuLoadBalancer.h
 // for the byte layout and the per-function X360 addresses.
 //   Init                    @0x82B6C6F0
 //   Reset                   @0x82B67638

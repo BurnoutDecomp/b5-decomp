@@ -5,7 +5,7 @@
 //  the NFS mix system (NFSMixMaster / NFSMixMap / NFSMixMapState) and parts of
 //  the Nicotine snapshot mixer.
 //
-//  ProStreet08Milestone.pdb shows `class MixerMemBase [sizeof = 1] {}` -- a
+//  The X360 audio PDB shows `class MixerMemBase [sizeof = 1] {}` -- a
 //  data-less base whose only role is to route operator new/delete through the
 //  mixer's own allocator. Modelled as an EMPTY base so every derived class is
 //  empty-base-optimised and its first real member lands at +0x00, exactly as the

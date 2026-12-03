@@ -26,7 +26,7 @@ namespace core
 // 0x7FF], post-increment mOutPtr, set mCached = 8, and seat the byte in the high
 // 8 bits of mCacheData (rotrwi r,r,8 on a 0..255 value == << 24). Then return the top bit
 // (mCacheData >> 31), shift mCacheData left by one, and decrement mCached.
-// FLAG (rwaudio PDB reconcile): member names per NFS ProStreet 08 X360 PDB.
+// FLAG (rwaudio PDB reconcile): member names per the X360 audio PDB.
 // ---------------------------------------------------------------------------
 s32 Bit_Reserve::hget1bit()
 {

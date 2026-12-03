@@ -6,7 +6,7 @@
 //  proc/header pointers for its mix-controls, sub-mix / master-mix channels, 3D
 //  controls and events, plus a ref-count shared across its instance copies.
 //
-//  LAYOUT [sizeof=96 / 0x60] from ProStreet08Milestone.pdb (NFSMixMapState :
+//  LAYOUT [sizeof=96 / 0x60] from the X360 audio PDB (NFSMixMapState :
 //  public MixerMemBase, polymorphic). ARTIST-VERIFIED: Initialize @0x82B4C6B0
 //  (+0x04 m_pNFSMixMap, +0x38 m_StateIndex, +0x3C m_ThisStateRefCnt,
 //  +0x40 m_ObjectIndex, +0x44 m_NumStateCopies, +0x5C m_pFirstInstance, instance

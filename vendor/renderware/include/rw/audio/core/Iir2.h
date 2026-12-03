@@ -21,7 +21,7 @@ namespace audio
 namespace core
 {
 
-// FLAG (rwaudio PDB reconcile -- diverge): the NFS ProStreet 08 rwaudiocore PDB models
+// FLAG (rwaudio PDB reconcile -- diverge): the X360 audio PDB models
 // this differently. PDB ground truth (kept as-is, NOT applied, to preserve the ARTIST
 // layout + .cpp shape):
 //   class rw::audio::core::Iir2 [sizeof=16]  -- an INSTANCE class (no separate State

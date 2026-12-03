@@ -11,7 +11,7 @@
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX (PowerPC); the asm is
 // authoritative for every member store. No LegacySrc reference source and no DecFIGS DWARF exist
-// for this type, and it is absent from the ProStreet-08 rwaudio PDB, so every member below
+// for this type, and it is absent from the X360 audio PDB, so every member below
 // is grounded directly in the disassembly of the bodied members (FastFirEngine.cpp). Member
 // NAMES are reconstructed to match observed semantics; the +0xNN annotations are the X360
 // (32-bit-pointer) offsets the asm uses and are documentary only -- members are declared
