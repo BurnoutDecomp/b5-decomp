@@ -640,7 +640,7 @@ namespace CgsDev
     // the requested height; the no-resource path measures the original vector-font table.
     f32 Debug2DImmediateRender::CalcTextWidth(const char* lpcText, f32 lfScale) const
     {
-        if (HasResourceFont())
+        if (mpFont != CgsResource::NULLResourceHandle)    // DWARF: SafeResourceHandle<Font>::operator!=
         {
             const CgsResource::CgsUtf8* lpUtf8 =
                 reinterpret_cast<const CgsResource::CgsUtf8*>(lpcText);
@@ -655,7 +655,7 @@ namespace CgsDev
     // measurement handles embedded newlines and tabs itself.
     Vector2 Debug2DImmediateRender::CalcTextExtent(const char* lpcText, f32 lfScale) const
     {
-        if (HasResourceFont())
+        if (mpFont != CgsResource::NULLResourceHandle)    // DWARF: SafeResourceHandle<Font>::operator!=
         {
             const CgsResource::CgsUtf8* lpUtf8 =
                 reinterpret_cast<const CgsResource::CgsUtf8*>(lpcText);

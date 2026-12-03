@@ -5,6 +5,7 @@
 // the two stored pointers (accessors are inlined / live in their own TUs).
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
+#include "GameShared/GameClasses/Development/CgsStrStream.h"   // CGS_ASSERT_STREAM_AT
 #include "GameShared/GameClasses/System/Resource/CgsResourceID.h"   // CgsResource::ID (returned by value)
 
 namespace CgsResource
@@ -45,12 +46,19 @@ namespace CgsResource
         // ADDITIVE GROW (ColourCalibrationScreen::Update @0x8246AA28, whose inlined
         // "mColourCalibrationTextureHandle != CgsResource::NULLResourceHandle" assert is
         // this pairwise compare): handles are equal when both stored pointers match.
-        bool operator==(const ResourceHandle& lrOther) const
+        // DWARF h:71 IsEqual(const ResourceHandle&) const, with ==/!= in both const and
+        // non-const forms (h:75/79/83/87). ARTIST expands `mpFont != NULLResourceHandle`
+        // inline as the two cmplw word compares, a bool (li 1 / li 0 / clrlwi) and a branch
+        // (Debug2DImmediateRender::CalcTextWidth 0x82824250).
+        bool IsEqual(const ResourceHandle& lrOther) const
         {
             return mpResourceMemory == lrOther.mpResourceMemory &&
                    mpSourceEntry == lrOther.mpSourceEntry;
         }
-        bool operator!=(const ResourceHandle& lrOther) const { return !(*this == lrOther); }
+        bool operator==(const ResourceHandle& lrOther) { return IsEqual(lrOther); }
+        bool operator==(const ResourceHandle& lrOther) const { return IsEqual(lrOther); }
+        bool operator!=(const ResourceHandle& lrOther) { return !IsEqual(lrOther); }
+        bool operator!=(const ResourceHandle& lrOther) const { return !IsEqual(lrOther); }
     };
 
     // The null handle sentinel (X360 .data qword @0x82FB3688, initial value {NULL, NULL} --
@@ -91,15 +99,38 @@ namespace CgsResource
     // group's home should be reconciled against this DWARF-accurate one. Reported as a
     // dep_flag rather than edited here (CgsFont.h is another group's file).
     // ========================================================================
+    // ARTIST's baked __FILE__ for this header's asserts: string @0x82011808, read by the out-of-line
+    // accessor copies 0x82286698 (operator-> assert line 403), 0x822864A0 (const, 419), 0x82286130
+    // (conversion, 490) and 0x822861D8 (const conversion, 505).
+#define CGS_RESOURCE_HANDLE_ASSERT_FILE \
+    "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\resource\\CgsResourceHandle.h"
+
     template <class ResourceType>
     struct SafeResourceHandle : public ResourceHandle
     {
+        // DWARF CgsResourceHandle.h:368: assignment from a plain handle copies the handle's two
+        // words through ResourceHandle::Construct (PS3 CreditsTextRenderer::Construct 0x400B84:
+        // decfigs_inlining attributes the copy to h:370 with Construct's body h:220/221).
+        SafeResourceHandle<ResourceType>& operator=(const ResourceHandle& lrHandle)
+        {
+            Construct(static_cast<SmallResource*>(lrHandle.mpResourceMemory), lrHandle.mpSourceEntry);
+            return *this;
+        }
+
+        // DWARF h:432 / h:446 / h:460 / h:474: the SafeResourceHandle and ResourceHandle
+        // overloads of ==/!= forward to ResourceHandle::IsEqual.
+        bool operator==(const SafeResourceHandle<ResourceType>& lrOther) const { return IsEqual(lrOther); }
+        bool operator==(const ResourceHandle& lrOther) const { return IsEqual(lrOther); }
+        bool operator!=(const SafeResourceHandle<ResourceType>& lrOther) const { return !IsEqual(lrOther); }
+        bool operator!=(const ResourceHandle& lrOther) const { return !IsEqual(lrOther); }
+
         // CgsResourceHandle.h:401 — non-const operator-> (baked assert line 403,
         // "Can not instance resource pointer ...").
         ResourceType* operator->()
         {
-            CGS_ASSERT(*reinterpret_cast<void* const*>(mpResourceMemory),
-                "Can not instance resource pointer - it has no main memory resource\n");
+            CGS_ASSERT_STREAM_AT(*reinterpret_cast<void* const*>(mpResourceMemory),
+                "Can not instance resource pointer - it has no main memory resource\n",
+                CGS_RESOURCE_HANDLE_ASSERT_FILE, 403);
             return *reinterpret_cast<ResourceType* const*>(mpResourceMemory);
         }
 
@@ -107,17 +138,19 @@ namespace CgsResource
         // "Can not instance resource pointer ...").
         const ResourceType* operator->() const
         {
-            CGS_ASSERT(*reinterpret_cast<void* const*>(mpResourceMemory),
-                "Can not instance resource pointer - it has no main memory resource\n");
+            CGS_ASSERT_STREAM_AT(*reinterpret_cast<void* const*>(mpResourceMemory),
+                "Can not instance resource pointer - it has no main memory resource\n",
+                CGS_RESOURCE_HANDLE_ASSERT_FILE, 419);
             return *reinterpret_cast<ResourceType* const*>(mpResourceMemory);
         }
 
         // CgsResourceHandle.h:488 — non-const conversion to ResourceType* (baked
-        // assert line 505, "Can not get resource pointer ...").
+        // assert line 490, "Can not get resource pointer ...").
         operator ResourceType*()
         {
-            CGS_ASSERT(*reinterpret_cast<void* const*>(mpResourceMemory),
-                "Can not get resource pointer - it has no main memory resource\n");
+            CGS_ASSERT_STREAM_AT(*reinterpret_cast<void* const*>(mpResourceMemory),
+                "Can not get resource pointer - it has no main memory resource\n",
+                CGS_RESOURCE_HANDLE_ASSERT_FILE, 490);
             return *reinterpret_cast<ResourceType* const*>(mpResourceMemory);
         }
 
@@ -125,8 +158,9 @@ namespace CgsResource
         // assert line 505, "Can not get resource pointer ...").
         operator const ResourceType*() const
         {
-            CGS_ASSERT(*reinterpret_cast<void* const*>(mpResourceMemory),
-                "Can not get resource pointer - it has no main memory resource\n");
+            CGS_ASSERT_STREAM_AT(*reinterpret_cast<void* const*>(mpResourceMemory),
+                "Can not get resource pointer - it has no main memory resource\n",
+                CGS_RESOURCE_HANDLE_ASSERT_FILE, 505);
             return *reinterpret_cast<ResourceType* const*>(mpResourceMemory);
         }
 
