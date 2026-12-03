@@ -6,8 +6,8 @@
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is
 // authoritative for every member offset and every store. The DecFIGS DWARF for this type
 // carries only the plug-in registration GUID (pan2d1.h:48, DecoderDesc::Guid =
-// 1349399089); there is NO struct layout, NO LegacySrc reference source, and NO ProStreet08
-// rwaudio PDB entry for it, so every offset below is grounded directly in the disassembly
+// 1349399089); there is NO struct layout, NO LegacySrc reference source, and NO X360 audio
+// PDB entry for it, so every offset below is grounded directly in the disassembly
 // of the bodied member functions:
 //   GetPlugInDescRunTime          @0x82B98748 -> the registered "Pan2D1" descriptor
 //   GetSize                       @0x82B982C8 -> 440 (0x1B8)

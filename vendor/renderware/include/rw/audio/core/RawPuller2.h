@@ -48,7 +48,7 @@ namespace core
 // setup @0x82B9A6A4..0x82B9A6B4 loads r3 (frames), r4 (dst) and r6 (context) but never
 // r5 -- r5 still holds leftover data -- and passes the gain in f1. An argument in r6
 // with r5 unset can only mean an intervening float, so the third parameter is the gain
-// and the fourth is the context. The ProStreet08 rwaudio PDB agrees:
+// and the fourth is the context. The X360 audio PDB agrees:
 // bool(*)(int, float*, float, void*). (An earlier note here read register NUMBERS as
 // parameter POSITIONS and had the last two swapped.)
 typedef bool (*RawPuller2FillFn)(int luFrameCount, float* lpDst, f32 lfArg, void* lpContext);
@@ -117,7 +117,7 @@ public:
     static int PreProcess(PlugIn* plugIn, Mixer* mixer, bool discontinuity, int outputSamples);
     static BufferStatus Process(PlugIn* plugIn, Mixer* mixer, bool discontinuity);
 
-    // FLAG (rwaudio PDB reconcile): NFS ProStreet 08 X360 PDB confirms this exact layout
+    // FLAG (rwaudio PDB reconcile): the X360 audio PDB confirms this exact layout
     // (sizeof=56, field order matches). Member names below are the authoritative PDB names;
     // the X360 ARTIST "+0xNN" offset comments are retained. The PlugIn base body (+0x08..0x23)
     // is left opaque here -- PlugIn is reconciled in its own header. Note: the PDB declares the

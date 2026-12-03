@@ -50,7 +50,7 @@ public:
     static Butterworth* CreateInstance(System* system, int channels, u32 address);
     static u32          GetSize(int order);                               // @0x82B6C408
 
-    // FLAG (rwaudio PDB reconcile): names/types from NFS ProStreet 08 X360 PDB
+    // FLAG (rwaudio PDB reconcile): names/types from the X360 audio PDB
     // (class rw::audio::core::Butterworth [sizeof=48]); layout MATCHES the ARTIST
     // reconstruction exactly. The nine guessed mfB0..mfA4 floats + the "+0x14 pad"
     // are really two f32[5] coefficient arrays inside a nested Coefficients struct:

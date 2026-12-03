@@ -10,7 +10,7 @@
 //  the per-state ref-counts, and the load/ready bookkeeping. It is a process-wide
 //  singleton (the ctor stores `this` into a global; the dtor clears it).
 //
-//  LAYOUT: member NAMES from ProStreet08Milestone.pdb (class NFSMixMaster
+//  LAYOUT: member NAMES from the X360 audio PDB (class NFSMixMaster
 //  [sizeof=128] : public MixerMemBase); the layout is CONFIRMED against the ARTIST
 //  asm (ctor @0x82B45740 zeroes exactly these offsets; CreateMainMainMap
 //  @0x82B45868 allocates 0x234 == 564 bytes for the NFSMixMap, matching the PDB

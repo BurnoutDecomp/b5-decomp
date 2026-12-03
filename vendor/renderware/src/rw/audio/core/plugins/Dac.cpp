@@ -6,7 +6,7 @@
 // (StartImmediate / StartHandler / Mix) are decoded from the raw XEX instruction words
 // (file_off = 0x3000 + vaddr - 0x82000000, big-endian). Full register-level decode +
 // the rodata recovery tables: progress/scratch_dossiers/dac_plugin_decode_codex.md.
-// Static names are the ProStreet08Milestone.pdb rw::audio::core::Dac names.
+// Static names are the X360 audio PDB rw::audio::core::Dac names.
 //
 // ARTIST owns the XAudio voice, two-packet ring, callbacks and worker when
 // the mutable shared-XAudio mode word at 0x8327EE58 is zero.

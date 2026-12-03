@@ -3,7 +3,7 @@
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is
 // authoritative for every store/branch. No LegacySrc reference source, no DecFIGS DWARF, and no
-// ProStreet08 PDB entry exist for this type.
+// X360 audio PDB entry exist for this type.
 //   CreateInstance         @0x82BA37D0 -- installs the derived vtable
 //   GetPlugInDescRunTime   @0x82B9A718 -- returns the registered "Rechannel" descriptor
 //   GetSize                @0x82B982E0 -- li r3, 0x24 ; blr

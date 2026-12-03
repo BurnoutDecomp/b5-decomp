@@ -10,8 +10,8 @@
 //
 // EARenderWare "rwaudio" middleware. Reconstructed from BURNOUT_X360_ARTIST.XEX
 // (PowerPC) -- the X360 asm is authoritative for member layout. There is NO matching
-// translation unit available for this type and no DecFIGS DWARF. The NFS
-// ProStreet08Milestone.pdb (X360, Oct-2007) DOES carry rw::audio::core::Send
+// translation unit available for this type and no DecFIGS DWARF. The
+// X360 audio PDB DOES carry rw::audio::core::Send
 // [sizeof=104] and confirms this layout member-for-member (an earlier note here claimed
 // no PDB entry existed -- wrong; dump in scratchpad/waveL/Send.spec.md). Every offset
 // below is additionally grounded in the disassembly of the bodied members (see Send.cpp).
@@ -126,8 +126,8 @@ public:
     // (dword_8327EE00 safe-iteration cursor), the link is ListDNode SubMix::
     // mSubMixListNode (console +0x2C -- the asm's node = link - 0x2C is the node-to-owner
     // conversion, its "link == 0x2C" test just owner == NULL), and the compared name is
-    // char SubMix::mName[64] (console +0x4C). Names/types: ProStreet08Milestone.pdb +
-    // .map; offsets confirmed in the ARTIST asm (the X360 build inlined SubMix::
+    // char SubMix::mName[64] (console +0x4C). Names/types: the X360 audio PDB + the
+    // audio MAP; offsets confirmed in the ARTIST asm (the X360 build inlined SubMix::
     // EnumerateSubMixReset / EnumerateSubMix / GetName here). Returns the queued record's
     // muRecordSize (the ring advance). Full recipe: scratchpad/waveL/Send.spec.md.
     static int ConnectByNameHandler(Command *cmd);

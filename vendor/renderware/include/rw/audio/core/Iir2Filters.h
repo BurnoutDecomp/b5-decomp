@@ -58,7 +58,7 @@ enum { KI_IIR2_MAX_CHANNELS = 6 };
 // inherited so the shapes' data offsets are not shifted by a compiler-inserted vptr,
 // since PlugIn is polymorphic with an explicit +0x00 vtable word.)
 // -------------------------------------------------------------------------------------
-// rwaudio PDB authoritative names (IDA Files/ProStreet08Milestone.pdb,
+// rwaudio PDB authoritative names (the X360 audio PDB,
 // rw::audio::core::PlugIn). 2026-08-25 wave 4: the three fields the family bodies
 // actually touch now carry their PDB-TRUE names/types --
 //   * mpVoice (+0x08, Voice*): the OWNING VOICE. Proven, not guessed:

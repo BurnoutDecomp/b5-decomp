@@ -5,8 +5,8 @@
 //
 // EARenderWare "rwaudio" MPEG-audio decoder base -- the EALayer3 codec family's variant.
 // This is a DISTINCT class from the sibling rw::audio::core::CMpegBase (CMpegBase.h). The
-// "HELPER_" prefix is NOT an IDA disambiguation: the NFS ProStreet 08 Milestone PDB
-// (X360, Oct-2007, same-era rwaudiocore -- the designated rw::audio::core type ground
+// "HELPER_" prefix is NOT an IDA disambiguation: the X360 audio PDB
+// (same-era rwaudiocore -- the designated rw::audio::core type ground
 // truth) carries the class as `rw::audio::core::HELPER_CMpegBase` in its own mangled
 // symbols, i.e. the vendor source itself embeds the EALayer3 helper library's MPEG base
 // under this macro-renamed identity beside the plain CMpegBase. It is the base the two
@@ -30,7 +30,7 @@
 // Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative for every
 // offset, width and side-effect. No LegacySrc source and no DecFIGS DWARF exist for this
 // TU. Declaration SHAPE (virtual-ness, access, signatures) and member names are
-// corroborated by the ProStreet PDB (`llvm-pdbutil pretty -classes
+// corroborated by the X360 audio PDB (`llvm-pdbutil pretty -classes
 // -include-types="HELPER_CMpegBase"`), gated on the X360 image: ARTIST's vtable and
 // ledger decide what exists here.
 //
@@ -42,13 +42,13 @@
 //     slot 2 (+0x08)  Open                          @0x82B92168
 //     slot 3 (+0x0C)  Seek                          @0x82B860A8
 //     slot 4 (+0x10)  OpenLayer                     @0x82B863F8  (Open dispatches here)
-// The ProStreet PDB manglings agree: ??1 / ProcessHeader / Open / Seek are `UAA`
+// The X360 audio PDB manglings agree: ??1 / ProcessHeader / Open / Seek are `UAA`
 // (public virtual) and OpenLayer is `MAA` (protected virtual) -- everything else in the
-// class is non-virtual. (ProStreet's Open takes (void*, int); the ARTIST asm takes only
+// class is non-virtual. (The audio PDB's Open takes (void*, int); the ARTIST asm takes only
 // the buffer pointer -- version drift, ARTIST wins.)
 //
 // LAYOUT NOTE (X360 byte offsets, from the asm; names cross-checked against the
-// ProStreet PDB layout, sizeof = 0x48 there). The compile target is x64 PC, so the
+// X360 audio PDB layout, sizeof = 0x48 there). The compile target is x64 PC, so the
 // pointer members widen; the fixed header offsets below describe the X360 image and are
 // reached only by named member -- never by hardcoded offset. PDB names in [brackets]
 // where this header keeps an earlier hand-derived name.
@@ -142,7 +142,7 @@ public:
     // vtable slot 4 (+0x10) @0x82B863F8 -- the per-layer open hook Open dispatches to
     // (result ignored there). The base implementation records the frame's sample count
     // (1152, or 576 when LSF) in muFrameSamples and resets both per-channel poly-synth
-    // band offsets to 1; returns 0. ProStreet PDB mangling `MAAHXZ`: protected virtual
+    // band offsets to 1; returns 0. X360 audio PDB mangling `MAAHXZ`: protected virtual
     // s32 (kept public here -- this header models the whole class public, see .cpp note).
     virtual s32 OpenLayer();
 
@@ -171,13 +171,13 @@ public:
     // sub_82B86488 in the XEX -- called ONLY from here) into the channel's two rotating
     // history banks, then window 32 PCM output samples from the history rows against the
     // 544-entry synthesis window table. `pInSamples` is one 32-float subband line;
-    // `pOutSamples` receives 32 samples. Signature from the ProStreet PDB mangling
+    // `pOutSamples` receives 32 samples. Signature from the X360 audio PDB mangling
     // `IAAXHPAM0@Z` (void, (int, float*, float*)), matching the ARTIST asm register use
     // (r4 channel / r5 out / r6 in; r3 dead at return).
     void PolySynth(s32 iChannel, f32 *pOutSamples, f32 *pInSamples);
 
     // The MPEG sample-rate table (word_82156718 in the X360 rodata, 0x82156718; a static
-    // class member in the ProStreet PDB: `?sSampleRateTable@HELPER_CMpegBase@core@audio@
+    // class member in the X360 audio PDB: `?sSampleRateTable@HELPER_CMpegBase@core@audio@
     // rw@@1QBGB`). Indexed by mucSampleRateIndex (0..8); also read by
     // HELPER_CEALayer3::ProcessHeader. Defined in HELPER_CMpegBase.cpp from the image
     // dump.

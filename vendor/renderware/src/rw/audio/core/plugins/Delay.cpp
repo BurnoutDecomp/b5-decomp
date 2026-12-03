@@ -3,7 +3,7 @@
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is
 // authoritative for every store/branch. No LegacySrc reference source, no DecFIGS DWARF, and no
-// ProStreet08 rwaudio PDB entry exist for this type. See plugins/Delay.h for the byte-exact
+// X360 audio PDB entry exist for this type. See plugins/Delay.h for the byte-exact
 // layout and the per-function X360 addresses.
 //
 // The plug-in runs a single feedback DelayLine (mDelayLine) coloured by a DelayFilter

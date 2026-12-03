@@ -14,7 +14,7 @@
 //     the REAL vendor header. Every name below is its name, not a reconstruction:
 //     StreamDesc / timeStamp / priority / pStreamLostCallback / pStreamLostContext /
 //     pRwCoreStream / refCount / allocated / pad, and the inline AllocateStream helper.
-//   * IDA Files/ProStreet08Milestone.pdb + .map (Oct-2007 X360 rwaudiocore) --
+//   * the X360 audio PDB + the audio MAP (rwaudiocore) --
 //     independently confirms the same layout and the two mangled signatures.
 //   Decode: progress/scratch_dossiers/streampool_decode_codex.md and
 //           progress/scratch_dossiers/streampool_acquire_release_codex.md
@@ -92,7 +92,7 @@ public:
     // take the first unallocated entry, else evict the lowest-priority entry.
     // ⚠️ The priority arrives in f1. Hex-Rays invents trailing integer parameters when
     // float arguments occupy ABI slots 2..4, and has already produced two wrong
-    // signatures in this project; this one is the ProStreet .map's mangled signature
+    // signatures in this project; this one is the audio MAP's mangled signature
     // `?AcquireStream@StreamPool@core@audio@rw@@QAAPAXMP6AXPAX@Z0@Z` -- (float,
     // void(*)(void*), void*) -- and nothing more.
     StreamHandle AcquireStream(f32 afPriority, StreamLostCallback apfnStreamLost,

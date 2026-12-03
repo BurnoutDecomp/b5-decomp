@@ -60,7 +60,7 @@ public:
     TimerHandle();
     ~TimerHandle();
 
-    // FLAG (rwaudio PDB reconcile -- IDA Files/ProStreet08Milestone.pdb,
+    // FLAG (rwaudio PDB reconcile -- the X360 audio PDB,
     // rw::audio::core::TimerHandle [sizeof=24]): offsets match the ARTIST ctor; the PDB
     // supplies authoritative names and fills the two ctor-untouched gaps (mpCallback @+0x04,
     // mpContext @+0x08) the earlier recon left opaque. x64 widths; +0xNN are X360 offsets.

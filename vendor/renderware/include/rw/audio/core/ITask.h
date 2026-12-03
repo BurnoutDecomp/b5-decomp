@@ -4,8 +4,8 @@
 // rw::audio::core::ITask -- the System's per-frame "timer task" interface, plus the
 // intrusive doubly-linked list node it embeds.
 //
-// EARenderWare "rwaudio" middleware. Type ground truth: the NFS ProStreet 08 Milestone
-// X360 PDB (rw::audio::core::ITask [sizeof=12]: vfptr @+0x00, ListDNode listDNode @+0x04;
+// EARenderWare "rwaudio" middleware. Type ground truth: the
+// X360 audio PDB (rw::audio::core::ITask [sizeof=12]: vfptr @+0x00, ListDNode listDNode @+0x04;
 // rw::audio::core::ListDNode [sizeof=8]: pnext @+0x00, pprev @+0x04). The BURNOUT ARTIST
 // asm attests the same shape: System::ExecuteCommands @0x82B6F6D0 walks System's +0x5C
 // list (PDB: ListDStack mTimerList) as pointers to each task's +0x04 node (container-of
@@ -31,7 +31,7 @@ namespace core
 class ITask
 {
 public:
-    // vtable slot 0: the destructor (the ProStreet PDB defines ??1ITask / ??_GITask).
+    // vtable slot 0: the destructor (the X360 audio PDB defines ??1ITask / ??_GITask).
     virtual ~ITask() {}
 
     // vtable slot 1: the per-frame tick, dispatched by System::ExecuteCommands with

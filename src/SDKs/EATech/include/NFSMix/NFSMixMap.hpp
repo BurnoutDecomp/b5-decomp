@@ -8,7 +8,7 @@
 //  / master-mix / 3D / event channel data blocks, driving them through the
 //  Nicotine::IDynamicMixer interface each update.
 //
-//  LAYOUT [sizeof=564 / 0x234] from ProStreet08Milestone.pdb (NFSMixMap : public
+//  LAYOUT [sizeof=564 / 0x234] from the X360 audio PDB (NFSMixMap : public
 //  MixerMemBase, polymorphic -- vtable @+0x00). The 564-byte SIZE is ARTIST-
 //  confirmed (NFSMixMaster::CreateMainMainMap @0x82B45868 allocates 0x234) and key
 //  member offsets spanning the whole struct are ARTIST-verified via NFSMixMap::Init

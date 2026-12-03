@@ -10,7 +10,7 @@
 //  Integration chain:  CgsSound MixerControl -> Nicotine::IDynamicMixer ->
 //                       NFSMixMaster -> NFSMixMap (the per-map processor).
 //
-//  LAYOUT [sizeof=32] from ProStreet08Milestone.pdb. Bridge bodies from
+//  LAYOUT [sizeof=32] from the X360 audio PDB. Bridge bodies from
 //  BURNOUT_X360_ARTIST.XEX (InitMap @0x82B44C40, ProcessMixMap @0x82B44CA8,
 //  CreateInstance @0x82B44AD0 -> installs the global off_83250004). x64 widths;
 //  +0xNN are the X360 offsets.

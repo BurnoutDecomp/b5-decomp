@@ -50,7 +50,7 @@ namespace
 
 // The MPEG bitrate table (word_82156658 @0x82156658 in the X360 rodata, dumped 2026-08-04;
 // the standard ISO 11172-3 / 13818-3 table, mpg123's `tabsel_123`, read with `lhax` --
-// signed s16). Carries no symbol in the ProStreet PDB (internal linkage there too), so it
+// signed s16). Carries no symbol in the X360 audio PDB (internal linkage there too), so it
 // homes here as a file-static. Rows: [3*lsf + layerValue - 1][bitrateIndex]; index 0 is
 // the unsupported "free format" slot and index 15 the reserved one, both 0.
 static const s16 KI_BitRateTable[6][16] = {
@@ -72,14 +72,14 @@ inline void XMemSet(void *dst, int value, u32 bytes)
 } // namespace
 
 // HELPER_MPEGuse_MMX (dword_8327A300 @0x8327A300 in the X360 .data; the real name is in
-// the ProStreet PDB: `?HELPER_MPEGuse_MMX@core@audio@rw@@3HA`). mpg123-heritage MMX-synth
+// the X360 audio PDB: `?HELPER_MPEGuse_MMX@core@audio@rw@@3HA`). mpg123-heritage MMX-synth
 // config flag; its ONLY xrefs in the whole image are three reads (OpenSynth here,
 // HELPER_CEALayer3::DecodeMono / DecodeStereo) -- nothing ever writes it, so it stays 0
 // on this platform.
 s32 HELPER_MPEGuse_MMX = 0;
 
 // The MPEG sample-rate table (word_82156718 @0x82156718 in the X360 rodata, dumped
-// 2026-08-04; `lhzx` -- unsigned u16). A static class member in the ProStreet PDB
+// 2026-08-04; `lhzx` -- unsigned u16). A static class member in the X360 audio PDB
 // (`?sSampleRateTable@HELPER_CMpegBase@core@audio@rw@@1QBGB`); indices 0..2 MPEG-1,
 // 3..5 MPEG-2 (LSF), 6..8 MPEG-2.5. Also read by HELPER_CEALayer3::ProcessHeader.
 const u16 HELPER_CMpegBase::sSampleRateTable[9] = {

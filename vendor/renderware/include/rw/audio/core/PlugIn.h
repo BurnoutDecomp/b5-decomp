@@ -56,7 +56,7 @@ class Voice;              // rwaudio PDB: PlugIn::mpVoice (+0x08)
 struct VoiceListLink;     // intrusive expelled-voice list node (defined in Voice.h)
 struct VoiceActiveNode;   // one entry of System::mppVoiceListNodes (defined in Voice.h)
 class DecoderRegistry;    // System::mpDecoderRegistry (+0x2C); defined in DecoderRegistry.h
-class EncoderRegistry;    // System::mpEncoderRegistry (+0x30); ProStreet PDB [sizeof=16]:
+class EncoderRegistry;    // System::mpEncoderRegistry (+0x30); audio PDB [sizeof=16]:
                           //   ListQueue mEncoderDescList {phead,ptail,entries} + System* mpSystem @+0x0C.
                           //   No ARTIST body touches its interior beyond the teardown in
                           //   System::Release (frees it via its +0x0C back-pointer), so it is
@@ -119,7 +119,7 @@ public:
     static PlugIn *SetAttribute(PlugIn *self, int index, f32 value);
     static int SetAttributeHandler(Command *cmd);
 
-    // FLAG (rwaudio PDB reconcile -- IDA Files/ProStreet08Milestone.pdb,
+    // FLAG (rwaudio PDB reconcile -- the X360 audio PDB,
     // rw::audio::core::PlugIn [sizeof=36]): the ARTIST-asm-derived offsets below MATCH
     // the PDB exactly (every field aligns), so the PDB member NAMES/TYPES are
     // authoritative and replace the earlier semantic guesses. x64 widths (real pointers);
@@ -240,7 +240,7 @@ class PlugInDescRunTime
 public:
     // ⭐ FULLY TYPED (descriptor-record wave 2026-08-28; the field-by-field consumer
     // proof is progress/scratch_dossiers/plugindesc_layout_codex.md, cross-checked
-    // against the ProStreet08Milestone.pdb rw::audio::core::PlugInDescRunTime
+    // against the X360 audio PDB rw::audio::core::PlugInDescRunTime
     // [sizeof=52] names). Console offsets in the comments; host layout is the natural
     // pointer widening -- every consumer reads BY NAME now (the former Voice.cpp /
     // PlugIn.cpp local views over the opaque header are retired with this).
@@ -459,9 +459,9 @@ public:
     // are documentary only; members are declared with x64 widths so only the ORDER is
     // load-bearing, and every access is by name.
     //
-    // FLAG (rwaudio PDB reconcile, wave E -- IDA Files/ProStreet08Milestone.pdb,
+    // FLAG (rwaudio PDB reconcile, wave E -- the X360 audio PDB,
     // rw::audio::core::System [sizeof=256]): the PDB names the ENTIRE layout. The Burnout
-    // System == the ProStreet System with a 0x1000-byte insert at +0xA8 (the inline
+    // System == the audio PDB's System with a 0x1000-byte insert at +0xA8 (the inline
     // expel-after-decay Voice* array + its count), i.e. every tail field maps at
     // Burnout-offset == PDB-offset + 0x1004; verified store-for-store against
     // CreateInstance @0x82B6F420 / ExecuteCommands @0x82B6F6D0 / Release @0x82B6F998
@@ -513,7 +513,7 @@ public:
     // +0xA8  inline "expel after decay" candidate list (Voice::ExpelAfterDecay stores into
     // it at index muExpelAfterDecayCount). Capacity inferred from the 0xA8..0x10A8 gap
     // (1024 slots on the X360 image); indexed by name so the exact span is not load-bearing.
-    // This array + its count are the Burnout-only insert relative to the ProStreet layout.
+    // This array + its count are the Burnout-only insert relative to the audio PDB layout.
     Voice *mpExpelAfterDecayList[(0x10A8 - 0xA8) / 4];
     u32 muExpelAfterDecayCount;                   // +0x10A8  live entries in mpExpelAfterDecayList
     void *mpAssertHandler;                        // +0x10AC (PDB: bool (*mpAssertHandler)(const char*).

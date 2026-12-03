@@ -3,7 +3,7 @@
 //
 // EARenderWare "rwaudio" mix executive. Reconstructed from BURNOUT_X360_ARTIST.XEX;
 // the PowerPC asm is authoritative for every store. No LegacySrc reference source and no
-// DecFIGS DWARF exist for this type; member names are the ProStreet08Milestone.pdb
+// DecFIGS DWARF exist for this type; member names are the X360 audio PDB
 // rw::audio::core::Mixer names (layout proof: rw/audio/core/Mixer.h header note).
 //   Mixer::Mixer (placement ctor)         @0x82B6D880
 //   Mixer::Execute                        @0x82B6D900

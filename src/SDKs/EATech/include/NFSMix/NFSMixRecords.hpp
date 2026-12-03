@@ -6,7 +6,7 @@
 //  on-disk MixMap data format (headers + params) and the runtime proc/shared/unique
 //  records the map allocates and walks.
 //
-//  Layouts from ProStreet08Milestone.pdb (POD records). Being the serialised MixMap
+//  Layouts from the X360 audio PDB (POD records). Being the serialised MixMap
 //  data format, they are fixed across EA titles (low cross-build divergence). The
 //  "proc" records are pairs of {shared*, unique*} pointers (8 B on X360 = 2x4); the
 //  NFSMixMapState GetXxxProc accessors index arrays of them, confirming this shape.

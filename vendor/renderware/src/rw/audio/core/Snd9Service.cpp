@@ -3,7 +3,7 @@
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX; the PowerPC asm is
 // authoritative for every store/branch. No LegacySrc reference source, no DecFIGS DWARF, and no
-// ProStreet08 PDB entry exist for this type.
+// X360 audio PDB entry exist for this type.
 //   CreateInstance                @0x82BA0130 -- store-for-store placement init
 //   GetPlugInDescRunTime          @0x82B9BB28 -- returns the registered "Snd9Service" desc
 //   Process                       @0x82B9BD80 -- 6-channel interleave + block ping-pong

@@ -9,7 +9,7 @@
 // 2026-08-28): the object every PlugIn::Process receives in r4 is the Mixer itself --
 // the type Iir2Filters.h modelled as `AudioProcessContext` before this TU homed the
 // whole layout (Iir2Filters.h now typedefs onto these types). The stage-visible fields
-// keep their committed Iir2Filters.h spellings; the ProStreet08Milestone.pdb
+// keep their committed Iir2Filters.h spellings; the X360 audio PDB
 // rw::audio::core::Mixer names ride in the comments (the PDB layout matches
 // field-for-field; writer proof: progress/scratch_dossiers/dac_plugin_decode_codex.md
 // section 3).

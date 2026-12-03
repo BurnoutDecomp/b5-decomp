@@ -3,7 +3,7 @@
 // =====================================================================================
 // rw::audio::core::IFilter -- the base unit-filter interface of the rwaudio reverb/delay
 // filter family. The concrete sections AllPassFilter / CombFilter (ReverbFilters.h) and
-// DelayFilter (DelayFilter.h) are its derived unit filters; the ProStreet-08 X360 rwaudio
+// DelayFilter (DelayFilter.h) are its derived unit filters; the X360 audio
 // PDB records the shared base layout as:
 //     class rw::audio::core::IFilter [sizeof = 16] {
 //       +0x00 mpApplyFunc   (function pointer)

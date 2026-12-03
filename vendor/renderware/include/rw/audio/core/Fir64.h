@@ -49,7 +49,7 @@ public:
     enum { KI_NUM_TAPS = 64 };
 
     // ---- the 8-byte work-buffer header at +0x00 of a Fir64 instance ----
-    // FLAG (rwaudio PDB reconcile): names from the NFS ProStreet 08 X360 PDB
+    // FLAG (rwaudio PDB reconcile): names from the X360 audio PDB
     // (class rw::audio::core::Fir64 [sizeof = 8]); layout/order/offsets/types all match
     // the ARTIST reconstruction. The "numTaps/numPhases" semantics in the asm map onto the
     // PDB's filter-order/channels naming (mFilterOrder == numTaps, mChannels == numPhases,
