@@ -1,4 +1,5 @@
 #include "GameSource/Physics/DeformationManager/SharedIO/BrnDeformationInputInterface.h"
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 // BrnPhysics::Deformation::DeformationInputInterface::Construct           @ 0x825A95E0
 // BrnPhysics::Deformation::DeformationInputInterface::AddDeformationModel @ 0x825E7248
@@ -30,7 +31,7 @@ namespace Deformation
 
     u32 DeformationInputInterface::AddDeformationModel(ResourceHandle lModelHandle,
                                                        RigidBodyId lHandlingBodyID,
-                                                       EntityId lGlobalEntityId,
+                                                       CgsSceneManager::EntityId lGlobalEntityId,
                                                        BrnPhysics::Vehicle::VehiclePhysics* lpVehiclePhysics,
                                                        Vector3 lvCOMOffset,
                                                        const Matrix44Affine& lInitialWorldSpaceTransform,

@@ -636,7 +636,7 @@ bool BehaviourIceAnim::Update(Camera& lrCamera, const BehaviourSharedInfo& lrSha
     // QueryResults open with the "mbTargetSet" tripwire (BrnCollisionPolicy.cpp:807 / :867).
     mCollisionPolicy.SetTarget(lrSharedInfo.mPlayerInfo.mRaceCarState.mTransform,
                                lrSharedInfo.mPlayerInfo.mAABB,
-                               CgsSceneManager::EntityId(lrSharedInfo.mPlayerInfo.mRaceCarState.mEntityId.muValue));
+                               CgsSceneManager::EntityId(static_cast<u32>(lrSharedInfo.mPlayerInfo.mRaceCarState.mEntityId)));
 
     // Heading-space look-at: build it for the secondary (look-at) vehicle, then SLerp the
     // behaviour's own heading-space frame towards it. (⚠️ CORRECTED 2026-07-31: the console

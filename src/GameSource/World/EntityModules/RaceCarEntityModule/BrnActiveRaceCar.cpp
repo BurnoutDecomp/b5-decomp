@@ -48,6 +48,7 @@
 #include "GameShared/GameClasses/Development/Log/CgsLog.h" // gpDebugPrint / gxMessageFilterFlags
 #include <stdlib.h>   // getenv (the [wheel-diag] gate)
 #include "GameSource/Physics/DeformationManager/SharedIO/BrnDeformationState.h" // DeformationState / CarState (UpdateDeformationState, 2026-08-24)
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 #include <cstring>   // memset (the console's own inlined clears)
 #include <cmath>     // std::fabs (UpdateDeformationState's vandc sign-mask ABS)
@@ -806,15 +807,15 @@ void ActiveRaceCar::Update_PreScene( CgsSceneManager::SceneManagerIO::InSceneUpd
 
     if( mbChangeCollisionState )
     {
-        EntityId lBodyId;
-        lBodyId.muValue = static_cast<u32>( mHandlingBodyVolumeId.muId >> 32 );
+        CgsSceneManager::EntityId lBodyId;
+        lBodyId = static_cast<u32>( mHandlingBodyVolumeId.muId >> 32 );
         lpVehicleInterface->SetRaceCarCollision( lBodyId, mbCollisionStateToChangeTo );
         mbChangeCollisionState = false;
     }
     if( mbChangeCullingGroup )
     {
-        EntityId lBodyId;
-        lBodyId.muValue = static_cast<u32>( mHandlingBodyVolumeId.muId >> 32 );
+        CgsSceneManager::EntityId lBodyId;
+        lBodyId = static_cast<u32>( mHandlingBodyVolumeId.muId >> 32 );
         lpVehicleInterface->SetRaceCarCullingGroup(
             lBodyId, static_cast<BrnPhysics::Vehicle::SetRaceCarCullingGroupEvent::CullingGroup>( mCullingGrouptoChangeTo ) );
         mbChangeCullingGroup = false;
@@ -1025,10 +1026,8 @@ bool ActiveRaceCar::IsActive() const
 //     neighbouring lines that DO subtract are correct and untouched: +0x4E4 is `this`-relative,
 //     hence 1252-224 == 1028, and +0x1E8/+0x1E4 subtract the 448-byte AboveGroundTestResult seat
 //     inside RaceCarState.)
-//  2. mAboveGroundTestResult.mCollisionTag is the tree's `::CollisionTag { u32 muValue; }`
-//     storage word, not BrnWorld::CollisionTag, so the fatal bit is tested against the named
-//     BrnWorld::KU_COLLISION_FLAG_FATAL constant (== 16384 == bit 14 of the packed word's
-//     material half, which is what the console's `lhz +2 ; srwi 14` extracts on big-endian).
+//  2. The fatal bit is BrnWorld::KU_COLLISION_FLAG_FATAL (== 16384 == bit 14) of the tag's
+//     material half, which is what the console's `lhz +2 ; srwi 14` extracts.
 // ============================================================================
 bool ActiveRaceCar::IsWrecked() const
 {
@@ -1069,7 +1068,7 @@ bool ActiveRaceCar::IsWrecked() const
         return false;
     }
 
-    return ( GetPhysicsState()->mAboveGroundTestResult.mCollisionTag.muValue
+    return ( GetPhysicsState()->mAboveGroundTestResult.mCollisionTag.GetMaterialTag()
              & BrnWorld::KU_COLLISION_FLAG_FATAL ) != 0;
 }
 
@@ -1380,7 +1379,7 @@ void ActiveRaceCar::UpdateDeformationState(
     CGS_ASSERT(IsAttached(), "IsAttached()");
 
     const BrnPhysics::Deformation::CarState* lpCarState =
-        lpDeformationState->GetCarStateF(mPhysicsState.mEntityId.muValue);
+        lpDeformationState->GetCarStateF(static_cast<u32>(mPhysicsState.mEntityId));
 
     // Summed squared sensor displacement -> the render damage scalar.
     mRenderParams.SetDeformationSquared(lpCarState->GetSummedDisplacementSquared());
@@ -2253,30 +2252,12 @@ void ActiveRaceCar::ResetAfterCrash( bool lbKeepVerletOffsets )
 // `mu16GroupTag & KU_MAX_AI_SECTION_INDEX`. The section index is baked into the world's own
 // collision surfaces and arrives with every above-ground ray hit.
 //
-// ⚠️ TYPE FORK, PRE-EXISTING AND FLAGGED WHERE IT LIVES (BrnVehicleManager_TractionLineTests.cpp
-// :317): Wheel::RoadContact::mCollisionTag and AboveGroundTestResult::mCollisionTag are the
-// ONE-FIELD PLACEHOLDER `::CollisionTag { u32 muValue; }` (BrnCommonTypes.h:29), not
-// BrnWorld::CollisionTag, so the two field reads below are spelled as shifts on muValue -- the
-// same idiom VehiclePhysics::GetSurfaceLinearDrag and the traction-line harvest already use, and
-// the same halves: Wheel::AddTractionPoint packs the console's +0x26 halfword (the MATERIAL tag,
-// which carries the DRIVEABLE flag) into the LOW 16 bits and the +0x24 halfword (the GROUP tag,
-// which carries the section index) into the HIGH 16.
+// AboveGroundTestResult::mCollisionTag is a BrnWorld::CollisionTag: the +0x24 halfword is the GROUP
+// tag (the section index), the +0x26 halfword the MATERIAL tag (the DRIVEABLE flag).
 // =================================================================================================
 
 namespace
 {
-    // BrnWorld::CollisionTag::IsDrivable() on the placeholder tag type. The console tests
-    // `lhz rN, 0x26(contact) ; srwi rN, rN, 13 ; clrlwi rN, rN, 31` -- bit 13 of the material
-    // halfword, which is BrnWorld::KU_COLLISION_FLAG_DRIVEABLE (8192).
-    // ⚠️ `::CollisionTag`, EXPLICITLY GLOBAL. Unqualified `CollisionTag` inside namespace
-    // BrnWorld binds to BrnWorld::CollisionTag (the REAL two-halfword type), which is NOT what
-    // RoadContact carries -- and the mistake would compile if the two ever gained a converting
-    // constructor. [[shadowing redeclarations]] in miniature.
-    inline bool TagIsDrivable( const ::CollisionTag& lrTag )
-    {
-        return ( lrTag.muValue & BrnWorld::KU_COLLISION_FLAG_DRIVEABLE ) != 0;
-    }
-
     // The console's own 15 m gate, as the SQUARED literal it bakes (flt_82018E3C == 225.0f).
     const f32 KF_RESET_TRANSFORM_MIN_DISTANCE_SQUARED = 225.0f;
 }
@@ -2401,7 +2382,7 @@ void ActiveRaceCar::UpdateResetTransform()
     const bool lbShowtimeOnRoad =
         ( mbIsInShowtime
           && mPhysicsState.mAboveGroundTestResult.mbValid
-          && TagIsDrivable( mPhysicsState.mAboveGroundTestResult.mCollisionTag ) );
+          && mPhysicsState.mAboveGroundTestResult.mCollisionTag.IsDrivable() );
 
     if( !lbOnRoad && !lbShowtimeOnRoad )
     {

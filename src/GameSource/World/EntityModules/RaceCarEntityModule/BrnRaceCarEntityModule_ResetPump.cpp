@@ -602,7 +602,7 @@ void RaceCarEntityModule::CheckForResetOnTrackConditions()
             // and the masks are BrnWorld's committed constants:
             //   KU_COLLISION_MASK_SURFACE_ID   == 1008 == bits 4..9   (asm srwi 4 ; clrlwi 26)
             //   KU_COLLISION_FLAG_SUPERFATAL   == 4096 == bit 12      (asm srwi 12 ; clrlwi 31)
-            const u16 lu16MaterialTag = static_cast<u16>( lrGround.mCollisionTag.muValue );
+            const u16 lu16MaterialTag = lrGround.mCollisionTag.GetMaterialTag();
             const u8  lu8SurfaceId    = static_cast<u8>(
                 ( lu16MaterialTag & BrnWorld::KU_COLLISION_MASK_SURFACE_ID ) >> 4 );
             const bool lbIsSuperFatal =

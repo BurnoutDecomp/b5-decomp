@@ -1,4 +1,5 @@
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnDetachedPartManager.h"
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 #include "GameShared/GameClasses/Module/CgsEventQueue.h"            // CgsModule::EventQueue / BaseEventQueue (GetLength / GetEvent)
 #include "GameShared/GameClasses/Physics/CgsPhysicsSimulationModuleIO.h"   // the REAL sim OutputBuffer (walls leg 4: local model retired)
@@ -145,7 +146,7 @@ namespace Deformation
         CgsPhysics::PhysicsSimulationIO::InputBuffer* lpSimInput,
         u16 lu16DeformableObjectIndex,
         const DeformableObject* lpDeformableObject,
-        RigidBodyId lHandlingBodyId, EntityId lGlobalCarId,
+        RigidBodyId lHandlingBodyId, CgsSceneManager::EntityId lGlobalCarId,
         s32 liPartIndex, const IKBodyPart* lpPart,
         Matrix44Affine lLocalRenderTransform,
         Matrix44Affine lVehicleTransform,

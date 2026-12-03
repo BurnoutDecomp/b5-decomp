@@ -12,6 +12,7 @@
 
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnDetachedWheelManager.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 // GetWheel(u16) is inline in the original header: ARTIST's copy 0x825A0B10 asserts on
 // BrnDetachedWheelManager.h:114 through the relative include (string 0x8208D620).
@@ -77,9 +78,9 @@ namespace Deformation
     // packs the same three fields into the same 64-bit word the console `ld`s, so the high dword is
     // bit-for-bit the entity word the asm shifts out.
     // ============================================================================================
-    const PhysicalWheel* DetachedWheelManager::GetWheel(EntityId lEntityId, s32 liWheelOrdinal) const
+    const PhysicalWheel* DetachedWheelManager::GetWheel(CgsSceneManager::EntityId lEntityId, s32 liWheelOrdinal) const
     {
-        const CgsSceneManager::EntityId lQueryId(lEntityId.muValue);
+        const CgsSceneManager::EntityId lQueryId(static_cast<u32>(lEntityId));
 
         for (s32 liSlot = mUsedWheels.GetFirstNonZeroBit();
              liSlot != -1;

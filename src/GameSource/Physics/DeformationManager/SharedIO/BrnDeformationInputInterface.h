@@ -12,6 +12,7 @@
 #include "GameSource/Physics/DeformationManager/SharedIO/BrnDeformationEvents.h"  // Add/Remove/Deactivate/SetModelCollision/SetModelCullingGroup events
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"          // BrnPhysics::Vehicle::ValidateRaceCarEvent
 #include "GameShared/GameClasses/Module/CgsEventQueue.h"                          // CgsModule::EventQueue
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 namespace BrnPhysics
 {
@@ -29,7 +30,7 @@ namespace BrnPhysics
             // slot index (the queue length after insertion, minus one).
             u32 AddDeformationModel(ResourceHandle lModelHandle,
                                     RigidBodyId lHandlingBodyID,
-                                    EntityId lGlobalEntityId,
+                                    CgsSceneManager::EntityId lGlobalEntityId,
                                     BrnPhysics::Vehicle::VehiclePhysics* lpVehiclePhysics,
                                     Vector3 lvCOMOffset,
                                     const Matrix44Affine& lInitialWorldSpaceTransform,

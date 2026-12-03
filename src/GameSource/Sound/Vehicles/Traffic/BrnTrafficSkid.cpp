@@ -9,6 +9,7 @@
 #include "GameShared/GameClasses/Sound/Playback/CgsCommon.h"
 #include "GameShared/GameClasses/Sound/Playback/CgsSubmixVoice.h" // K_DefaultSendName
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 // ARTIST 0x820AF0A8: the assert file (__FILE__) of this unity member, a literal.
 #define KAC_ARTIST_ASSERT_FILE \
@@ -271,7 +272,7 @@ bool TrafficSkid::Detach()
 // The index of the LAST queued physical-traffic state whose entity id matches, or -1.
 s32 TrafficSkid::FindPhysicalTrafficState(
     const BrnSound::Module::Io::RootInputBuffer::PhysicalTrafficStateQueue* lpPhysicalTrafficStates,
-    EntityId lEntityId )
+    CgsSceneManager::EntityId lEntityId )
 {
     CGS_ASSERT_AT( lpPhysicalTrafficStates != 0,
         "lpPhysicalTrafficStates", KAC_ARTIST_ASSERT_FILE,
@@ -279,7 +280,7 @@ s32 TrafficSkid::FindPhysicalTrafficState(
     s32 liFound = -1;
     for ( s32 liIndex = 0; liIndex < lpPhysicalTrafficStates->GetLength(); ++liIndex )
     {
-        if ( lEntityId.muValue == lpPhysicalTrafficStates->GetEvent( liIndex ).mEntityID.muValue )
+        if ( static_cast<u32>(lEntityId) == static_cast<u32>(lpPhysicalTrafficStates->GetEvent( liIndex ).mEntityID) )
             liFound = liIndex;
     }
     return liFound;

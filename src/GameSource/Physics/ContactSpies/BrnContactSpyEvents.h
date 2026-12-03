@@ -1,6 +1,8 @@
 #pragma once
 
 #include "BrnCommonTypes.h"
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
+#include "SharedClasses/World/BrnCollisionTag.h"   // BrnWorld::CollisionTag
 
 // The scene-manager potential-contact record consumed by BaseContact::Construct
 // (its canonical home is GameShared/GameClasses/SceneManager/SharedIO/CgsPotentialContact.h).
@@ -29,9 +31,9 @@ namespace BrnPhysics
         // BrnContactSpyEvents.h: a single resolved contact between two entities.
         struct CGS_ALIGN(16) BaseContact : public Event
         {
-            EntityId     mEntityIdA;
-            EntityId     mEntityIdB;
-            CollisionTag mCollisionTagB;
+            CgsSceneManager::EntityId     mEntityIdA;
+            CgsSceneManager::EntityId     mEntityIdB;
+            BrnWorld::CollisionTag mCollisionTagB;
             Vector3      mFrictionStress;
             Vector3      mNormalStress;
             Vector3      mNormal;
@@ -95,8 +97,8 @@ namespace BrnPhysics
         class CGS_ALIGN(16) DiscardedContact   // class key: ARTIST's decorated names (VDiscardedContact)
         {
         public:
-            EntityId mEntityIdA;
-            EntityId mEntityIdB;
+            CgsSceneManager::EntityId mEntityIdA;
+            CgsSceneManager::EntityId mEntityIdB;
             f32      mfClosingVelocity;
             Vector3  mNormal;
             Vector3  mPointOnA;

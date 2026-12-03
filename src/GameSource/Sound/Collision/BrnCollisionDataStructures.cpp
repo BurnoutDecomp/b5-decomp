@@ -51,10 +51,10 @@ bool ScrapeInfo::operator==( const ScrapeInfo& lInfo ) const
     CGS_ASSERT_AT( lInfo.mbValid, "lInfo.mbValid", BRN_COLLISIONDATASTRUCTURES_H_FILE, 112 );
 
     return lInfo.meOrientation == meOrientation
-        && ( ( lInfo.mEntityIdA.muValue == mEntityIdA.muValue &&
-               lInfo.mEntityIdB.muValue == mEntityIdB.muValue )
-          || ( lInfo.mEntityIdA.muValue == mEntityIdB.muValue &&
-               lInfo.mEntityIdB.muValue == mEntityIdA.muValue ) );
+        && ( ( static_cast<u32>(lInfo.mEntityIdA) == static_cast<u32>(mEntityIdA) &&
+               static_cast<u32>(lInfo.mEntityIdB) == static_cast<u32>(mEntityIdB) )
+          || ( static_cast<u32>(lInfo.mEntityIdA) == static_cast<u32>(mEntityIdB) &&
+               static_cast<u32>(lInfo.mEntityIdB) == static_cast<u32>(mEntityIdA) ) );
 }
 
 // ---------------------------------------------------------------------------

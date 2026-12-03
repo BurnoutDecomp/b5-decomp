@@ -30,6 +30,7 @@
 #include "types.hpp"
 #include "BrnCommonTypes.h"                           // EntityId
 #include "rw/math/vpu/types.h"                        // rw::math::vpu::Matrix44Affine
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 // KU_ENTITYTYPE_TRAFFIC_VEHICLE moved OUT of this header and into
 // BrnVehicleConstants.h. It was defined identically here and in BrnPhysicalTrafficManager.h, and
 // the ArticulatedJointPool de-fork made those two headers meet for the first time -- turning a
@@ -58,11 +59,11 @@ namespace Vehicle
     struct ArticulatedJointId : public JointId
     {
         void               Construct();                                   // :52
-        void               Set(u16 luVehicleIndex, EntityId lCab, EntityId lTrailer); // :58
+        void               Set(u16 luVehicleIndex, CgsSceneManager::EntityId lCab, CgsSceneManager::EntityId lTrailer); // :58
         void               Set(JointId lBase);                            // :62
         u64                GetRawId() const;                              // :65
         JointId            GetBaseJointID() const;                        // :68
-        EntityId           GetCabEntityId() const;                        // :74
+        CgsSceneManager::EntityId           GetCabEntityId() const;                        // :74
         u16                GetCabVehicleIndex() const;                    // :77
         u16                GetTrailerVehicleIndex() const;                // :80
         u16                GetJointPoolIndex() const;                     // :83

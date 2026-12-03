@@ -144,6 +144,7 @@
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/Engine.h"
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/BrnVehicleDriver.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 #include <cmath>
 
@@ -193,7 +194,7 @@ namespace
 // -------------------------------------------------------------------------------------------------
 
 // DWARF :328. WriteOutVehicleStats' `stw r11, 0x3D8(r31)` where r31 == &maRaceCarStates[liRaceCar].
-void VehicleOutputInterface::SetEntityID(s32 liRaceCarIndex, EntityId lEntityID)
+void VehicleOutputInterface::SetEntityID(s32 liRaceCarIndex, CgsSceneManager::EntityId lEntityID)
 {
     maRaceCarStates[liRaceCarIndex].mEntityId = lEntityID;
 }

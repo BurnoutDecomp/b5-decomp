@@ -246,8 +246,8 @@ u8 ScrapeEffect::MapScrapeToMaterial(const ScrapeInfo& arScrapeInfo) const
 
     const u16 luPlayerIndex = static_cast<u16>(
         lpInput->GetPlayerActiveRaceCarIndex());
-    const CgsSceneManager::EntityId lEntityA(arScrapeInfo.mEntityIdA.muValue);
-    const CgsSceneManager::EntityId lEntityB(arScrapeInfo.mEntityIdB.muValue);
+    const CgsSceneManager::EntityId lEntityA(static_cast<u32>(arScrapeInfo.mEntityIdA));
+    const CgsSceneManager::EntityId lEntityB(static_cast<u32>(arScrapeInfo.mEntityIdB));
 
     u8 luOtherOwner = 0;
     if (lEntityA.GetOwner() == 1 && lEntityA.GetEntityIndex() == luPlayerIndex)

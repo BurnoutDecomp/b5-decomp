@@ -803,7 +803,7 @@ void DualGinsuEffect::ProcessUpdate()
     // KI_DEBUG_PRINT_RPM_OUTPUT enables the detailed line for the player; otherwise
     // KI_DEBUG_SPEW_AI_ENGINE_INFO selects the matching AI engine slot. The selected
     // slot also posts the queued green DrawSphere control message.
-    const u32 luEntityId = mpPhysicsControl->GetRawPhysicsData()->mEntityId.muValue;
+    const u32 luEntityId = static_cast<u32>(mpPhysicsControl->GetRawPhysicsData()->mEntityId);
     const s32 liEngineIndex = static_cast<s32>((luEntityId >> 10) & 0x3FFFu);
     if (liEngineIndex == KI_DEBUG_SPEW_AI_ENGINE_INFO)
     {

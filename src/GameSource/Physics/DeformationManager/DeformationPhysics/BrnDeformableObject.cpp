@@ -1,4 +1,5 @@
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnDeformableObject.h"
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 #define CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/DeformationManager/DeformationPhysics/BrnDeformableObject.cpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"          // CGS_ASSERT
 #include "GameShared/GameClasses/Numeric/CgsRandom.h"       // CgsNumeric::Random
@@ -127,7 +128,7 @@ namespace Deformation
         const bool lbThisInShowtime = lpRaceCarPhysics->IsPlayerVehicleInShowtime();
         if (lbThisInShowtime)
         {
-            if ((lOtherCar.GetGlobalEntityId().muValue >> 24) == KU_TRAFFIC_ENTITY_OWNER)
+            if ((static_cast<u32>(lOtherCar.GetGlobalEntityId()) >> 24) == KU_TRAFFIC_ENTITY_OWNER)
             {
                 const bool lbOverMinStress = vpu::MagnitudeSquared(lImpulse) >= KF_MIN_BOUNCE_STRESS_SQ;
                 // v1 = contact+0, r6 = OTHER object's global entity ID (0x82624E68/EA4).
@@ -170,7 +171,7 @@ namespace Deformation
         {
             const f32 lfBareShapeFactor = (lvfIteration.mV.x + 1.0f) * 0.5f;
             lImpulse = vpu::Mult(lImpulse, lfBareShapeFactor);
-            if ((GetGlobalEntityId().muValue >> 24) == KU_TRAFFIC_ENTITY_OWNER)
+            if ((static_cast<u32>(GetGlobalEntityId()) >> 24) == KU_TRAFFIC_ENTITY_OWNER)
             {
                 const Vehicle::RaceCarPhysics* lpOtherRaceCar = lOtherCar.AsRaceCarPhysics();
                 if (lpOtherRaceCar->IsPlayerVehicleInShowtime() || lOtherCar.HasBouncedThisFrame())
@@ -183,7 +184,7 @@ namespace Deformation
 
         // -------- apply the equal-and-opposite impulse to both cars --------
         // Opt-in integration witness; records the shaped impulse before decomposition.
-        if (lbThisInShowtime && (lOtherCar.GetGlobalEntityId().muValue >> 24) == KU_TRAFFIC_ENTITY_OWNER)
+        if (lbThisInShowtime && (static_cast<u32>(lOtherCar.GetGlobalEntityId()) >> 24) == KU_TRAFFIC_ENTITY_OWNER)
         {
             static u32 luWatchCount = 0;
         }
@@ -443,7 +444,7 @@ namespace Deformation
                     // register window. The old body passed the normal. SetJustBounced stores that
                     // vector into the lbBounceBoosting record at 0x82FB8490 (`stvx128 v127, r11,
                     // 0x10` @0x825B8D9C), so it is a bounce POSITION.
-                    const EntityId lNoEntity = { 0u };
+                    const CgsSceneManager::EntityId lNoEntity = 0u;
                     lpRaceCar->SetJustBounced(lContact.mPointOnA, false, false, lNoEntity);
                     if ( lpRaceCar->ShouldBounceBoostNextImpact() )
                     {

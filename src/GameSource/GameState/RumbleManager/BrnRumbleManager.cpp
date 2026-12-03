@@ -607,7 +607,7 @@ namespace BrnGameState
                 lpCarContacts->GetBaseContact(lpRunData->GetStartIndex() + liIndex);
 
             f32 lfImpactMagnitude = rw::math::vpu::Magnitude(lpContact->mNormalStress);
-            if ((lpContact->mEntityIdB.muValue >> KU_ENTITY_ID_OWNER_SHIFT) ==
+            if ((static_cast<u32>(lpContact->mEntityIdB) >> KU_ENTITY_ID_OWNER_SHIFT) ==
                 static_cast<u32>(BrnWorld::E_ENTITYTYPE_WORLD))
             {
                 lfImpactMagnitude *= KF_RUMBLE_IMPACT_WORLD_SCALE;

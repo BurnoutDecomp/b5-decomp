@@ -28,6 +28,7 @@
 #include "types.hpp"
 #include "BrnCommonTypes.h"   // Matrix44Affine
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnStreamedDeformationSpec.h"  // ETagPointType
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 namespace BrnPhysics
 {
@@ -66,7 +67,7 @@ namespace Deformation
     // the deformable object); a null mpLocatorData means "no locators this frame".
     struct VehicleLocatorOutput
     {
-        EntityId                   mEntityId;       // :119 owning entity
+        CgsSceneManager::EntityId                   mEntityId;       // :119 owning entity
         const VehicleLocatorData*  mpLocatorData;   // :120 the published locator table
     };
 }

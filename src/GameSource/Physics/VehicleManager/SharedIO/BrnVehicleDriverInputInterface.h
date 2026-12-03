@@ -29,6 +29,7 @@
 #include "BrnCommonTypes.h"                                           // Vector3 (rw::math::vpu::Vector3), EntityId
 #include "GameSource/BurnoutConstants.h"                              // EActiveRaceCarIndex, E_ACTIVE_RACE_CAR_INDEX_COUNT
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"      // CgsModule::VariableEventQueue<BUFSIZE,ALIGN>
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 namespace BrnPhysics
 {
@@ -60,12 +61,12 @@ namespace Vehicle
         }
 
         // @0x822A0398  Append one stomped/target car to this frame's target-assist list.
-        void AddTargetAssist(Vector3 lTargetAssistPosition, EntityId lTargetAssistID);
+        void AddTargetAssist(Vector3 lTargetAssistPosition, CgsSceneManager::EntityId lTargetAssistID);
 
         // @0x823A7B40  Copy out the target-assist positions/IDs/count (count first, then the
         // packed position+ID arrays when the count is non-zero).
         void GetTargetAssistParams(Vector3* lpOutTargetAssistPositions,
-                                   EntityId* lpOutTargetAssistIDs,
+                                   CgsSceneManager::EntityId* lpOutTargetAssistIDs,
                                    s32* lpiOutTargetAssistCount) const;
 
         // @0x8279C290  Copy the per-active-race-car base-deformation snapshot (amount + frame
@@ -126,7 +127,7 @@ namespace Vehicle
 
         UpdateDriverEventQueue mDriverUpdateQueue;                       // +0
         Vector3                mTargetAssistPositions[E_ACTIVE_RACE_CAR_INDEX_COUNT];   // +5056
-        EntityId               mTargetAssistIDs[E_ACTIVE_RACE_CAR_INDEX_COUNT];         // +5184
+        CgsSceneManager::EntityId               mTargetAssistIDs[E_ACTIVE_RACE_CAR_INDEX_COUNT];         // +5184
         s32                    miTargetAssistCount;                     // +5216
         f32                    maBaseDeformationAmounts[E_ACTIVE_RACE_CAR_INDEX_COUNT]; // +5220
         s32                    maBaseDeformationFrames[E_ACTIVE_RACE_CAR_INDEX_COUNT];  // +5252

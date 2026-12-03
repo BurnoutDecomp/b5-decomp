@@ -1,5 +1,6 @@
 #include "GameSource/Physics/ContactSpies/BrnContactSpyRunList.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CgsDev::Assert Begin/Fire/End triad
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 #define CGS_ARTIST_BRNCONTACTSPYRUNLIST_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\contactspies\\BrnContactSpyRunList.h"
 // BrnPhysics::ContactSpy::ContactSpyRunData::Construct  @ X360 0x8259BA80
 //
@@ -12,7 +13,7 @@ namespace BrnPhysics
 namespace ContactSpy
 {
     ContactSpyRunData* ContactSpyRunData::Construct(ContactSpyRunData* lpResult,
-                                                    EntityId lEntityId,
+                                                    CgsSceneManager::EntityId lEntityId,
                                                     const Vector3& lrTotalFrictionStress,
                                                     const Vector3& lrAverageStress,
                                                     const Vector3& lrAverageContactPoint,

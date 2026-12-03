@@ -41,6 +41,7 @@
 
 #include "types.hpp"           // s32, s8, u8, u16, u32, f32
 #include "BrnCommonTypes.h"    // Vector3, Matrix44Affine, VecFloat, EntityId
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 // ⛔⛔ THE RIGID-BODY HANDLE HERE IS EIGHT BYTES, AND UNTIL 2026-08-04 THIS HEADER MADE IT FOUR
 // (task #141). BrnCommonTypes.h declared a GLOBAL-namespace stand-in `struct RigidBodyId
 // { u32 muValue; }`, and the three uses below were UNQUALIFIED, so inside
@@ -436,19 +437,19 @@ namespace Deformation
 
         // :176. The continuous (swept) collision spheres for the car with entity id lEntityId.
         // Returns the count and writes the array pointer.
-        s32 GetSweptSpheresForCar(EntityId lEntityId, const CgsGeometric::SweptSphere** lppSpheresOut);
+        s32 GetSweptSpheresForCar(CgsSceneManager::EntityId lEntityId, const CgsGeometric::SweptSphere** lppSpheresOut);
 
         // :182. The discrete collision spheres for the car with entity id lEntityId.
-        s32 GetSpheresForCar(EntityId lEntityId, const CgsGeometric::Sphere** lppSpheresOut);
+        s32 GetSpheresForCar(CgsSceneManager::EntityId lEntityId, const CgsGeometric::Sphere** lppSpheresOut);
 
         // :187. The deformed bounding box for the car with entity id lEntityId. const.
-        void GetDeformedBBox(EntityId lEntityId, CgsGeometric::Box* lpBoxOut) const;
+        void GetDeformedBBox(CgsSceneManager::EntityId lEntityId, CgsGeometric::Box* lpBoxOut) const;
 
         // :191. Whether the car with entity id lEntityId is currently using swept-sphere tests.
-        bool IsUsingSweptSpheres(EntityId lEntityId);
+        bool IsUsingSweptSpheres(CgsSceneManager::EntityId lEntityId);
 
         // :195. Whether the car with entity id lEntityId is frozen. const.
-        bool IsFrozen(EntityId lEntityId) const;
+        bool IsFrozen(CgsSceneManager::EntityId lEntityId) const;
 
         // ----- world contact generation / pair building (DWARF :203-242) -----------------
 
@@ -463,15 +464,15 @@ namespace Deformation
                                               CgsMemory::LinearMalloc* lpAlloc) const;
 
         // :209. Add the race-car body-part collision pair for (entity, volume-instance) to the builder.
-        void AddRaceCarBodyPartPair(EntityId lEntityId, CgsSceneManager::VolumeInstanceId lVolumeInstanceId,
+        void AddRaceCarBodyPartPair(CgsSceneManager::EntityId lEntityId, CgsSceneManager::VolumeInstanceId lVolumeInstanceId,
                                     PrimitivePairListBuilder* lpBuilder);
 
         // :215. Add the hinged-body-part pairs between two entities to the builder.
-        void AddHingedBodyPartPairs(EntityId lEntityIdA, EntityId lEntityIdB,
+        void AddHingedBodyPartPairs(CgsSceneManager::EntityId lEntityIdA, CgsSceneManager::EntityId lEntityIdB,
                                     PrimitivePairListBuilder* lpBuilder);
 
         // :221. Add the race-car detached-wheel collision pair for (entity, volume-instance).
-        void AddRaceCarWheelPair(EntityId lEntityId, CgsSceneManager::VolumeInstanceId lVolumeInstanceId,
+        void AddRaceCarWheelPair(CgsSceneManager::EntityId lEntityId, CgsSceneManager::VolumeInstanceId lVolumeInstanceId,
                                  PrimitivePairListBuilder* lpBuilder);
 
         // :228. Bridge the body-part-vs-car potential contacts back into the simulation.
@@ -517,7 +518,7 @@ namespace Deformation
         // :264. Process a single per-car reset-deformation event.
         void ProcessResetDeformationModelEvent(CgsPhysics::PhysicsSimulationIO::InputBuffer* lpSimInput,
                                                CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInterface,
-                                               EntityId lEntityId);
+                                               CgsSceneManager::EntityId lEntityId);
 
         // :270. Consume pending debug-reset requests on live deformation models.
         void ProcessDebugResetDeformationModels(CgsPhysics::PhysicsSimulationIO::InputBuffer* lpSimInput,
@@ -536,7 +537,7 @@ namespace Deformation
                                  CgsSceneManager::VolumeInstanceId lVolumeInstanceIdB);
 
         // :297. Record which race-car entity is the player (drives player-priority handling).
-        void SetPlayerRaceCarEntityId(EntityId lEntityId);
+        void SetPlayerRaceCarEntityId(CgsSceneManager::EntityId lEntityId);
 
         // :301 / :305. Fix up a body-part / detached-wheel vehicle contact in place. Returns true
         // iff the contact was adjusted/kept.
@@ -552,7 +553,7 @@ namespace Deformation
         void VerifyPartIndices();
 
         // :323. Clear the stored contacts on the model owning entity id lEntityId.
-        void ClearModelStoredContacts(EntityId lEntityId);
+        void ClearModelStoredContacts(CgsSceneManager::EntityId lEntityId);
 
         // :327 / :332. Whether the detached-part / detached-wheel slot at liIndex is in use.
         bool IsPartUsed(s32 liIndex);
@@ -621,7 +622,7 @@ namespace Deformation
         // out-of-line copy @0x8259BBD0 from OUTSIDE this class (register-truth bl), which a
         // private member cannot express.
     public:
-        s32 FindModelIndexByEntityID(EntityId lEntityId) const;
+        s32 FindModelIndexByEntityID(CgsSceneManager::EntityId lEntityId) const;
 
         // ⭐ ADDITIVE 2026-08-10 (create-path wave), header-only inline -- no out-of-line symbol,
         // exactly like BrnVehicleInputInterface.h's GetTriangleCacheInterface / GetLineTestResults.
@@ -644,7 +645,7 @@ namespace Deformation
         // justification as the setter above; header-only, no out-of-line symbol.
         s32 GetPlayerModelIndex() const { return miPlayerModelIndex; }
     private:
-        s32 FindModelIndexByGlobalEntityID(EntityId lGlobalEntityId);
+        s32 FindModelIndexByGlobalEntityID(CgsSceneManager::EntityId lGlobalEntityId);
         s32 FindModelIndexByPartID(CgsPhysics::RigidBodyId lPartBodyId);   // ⚠️ qualified -- see header note
 
         // :454. Output every live model's sensor state into the output interface.
@@ -705,7 +706,7 @@ namespace Deformation
         DetachedPartManager  mDetachedPartManager;    // :360 the detached-PART manager (BY VALUE)
         DetachedWheelManager mDetachedWheelManager;   // :361 the detached-WHEEL manager (BY VALUE)
         CgsContainers::BitArray<28u> mModelsAdded;    // :362 which model slots are live
-        EntityId             maGlobalEntityIDs[28];   // :363 global scene-entity id per model slot
+        CgsSceneManager::EntityId             maGlobalEntityIDs[28];   // :363 global scene-entity id per model slot
         CgsPhysics::RigidBodyId mWorldRigidBodyId;    // :364 the static-world rigid-body id (SetWorldBodyId)
                                                       //      X360 +76024, EIGHT bytes -- see the header note
         DeformableObject*    mpaModels;               // :365 the allocated pool of deformable models (Prepare)
@@ -756,23 +757,23 @@ namespace Deformation
     // to CGS_ASSERT with the static prefix per the standing rule) and falls through to the
     // traffic table, exactly as the console control flow does.
     // ==========================================================================================
-    inline s32 DeformationManager::FindModelIndexByEntityID(EntityId lEntityId) const
+    inline s32 DeformationManager::FindModelIndexByEntityID(CgsSceneManager::EntityId lEntityId) const
     {
-        const u32 luOwner = lEntityId.muValue >> 24;   // srwi r25,r27,24
+        const u32 luOwner = static_cast<u32>(lEntityId) >> 24;   // srwi r25,r27,24
         // 0x8259BBEC..0x8259BC7C: one streamed assert for any owner but RACECAR (1) / TRAFFIC (2),
         // "Bad entityID finding car: " << id << "\n" (strings 0x8208C7C4, 0x82001CC4).
         CGS_ASSERT_STREAM_AT(luOwner == 1u || luOwner == 2u,
-                             "Bad entityID finding car: " << lEntityId.muValue << "\n",
+                             "Bad entityID finding car: " << static_cast<u32>(lEntityId) << "\n",
                              CGS_ARTIST_BRNDEFORMATIONMANAGER_H_FILE, 695);
         if (luOwner == 1u)   // BrnWorld::E_ENTITYTYPE_RACECAR
         {
-            const u16 lu16RaceCarIndex = static_cast<u16>((lEntityId.muValue >> 10) & 0x3FFFu);
+            const u16 lu16RaceCarIndex = static_cast<u16>((static_cast<u32>(lEntityId) >> 10) & 0x3FFFu);
             CGS_ASSERT_AT(lu16RaceCarIndex < 8u, "lu16RaceCarIndex < Vehicle::ku8MaxNumRaceCars",
                           CGS_ARTIST_BRNDEFORMATIONMANAGER_H_FILE, 701);
             return ma8RaceCarToModelIndex[lu16RaceCarIndex];
         }
 
-        const u16 lu16TrafficIndex = static_cast<u16>((lEntityId.muValue >> 10) & 0x3FFFu);
+        const u16 lu16TrafficIndex = static_cast<u16>((static_cast<u32>(lEntityId) >> 10) & 0x3FFFu);
         CGS_ASSERT_AT(lu16TrafficIndex < 0x14u,
                       "lu16TrafficIndex < Vehicle::ku8TotalMaxNumPhysicalTraffic",
                       CGS_ARTIST_BRNDEFORMATIONMANAGER_H_FILE, 710);

@@ -52,6 +52,7 @@
 // was not finished until a case that had passed was made to fail.
 
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/TrafficPhysics.h"
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 #include <cstddef>   // offsetof, size_t
 
@@ -128,7 +129,7 @@ namespace Vehicle
     // ==============================================================================================
     void TrafficPhysics::_AssertOwnBlockLayout()
     {
-        CGS_STATIC_ASSERT((sizeof(EntityId) == 4),
+        CGS_STATIC_ASSERT((sizeof(CgsSceneManager::EntityId) == 4),
                       "EntityId is one packed 32-bit handle on both platforms (BrnCommonTypes.h:27) "
                       "-- if it ever widens, every seat in PART 1 moves");
         CGS_STATIC_ASSERT((sizeof(CgsNumeric::Random) == 0x30 && __alignof(CgsNumeric::Random) == 16),

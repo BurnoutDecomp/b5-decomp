@@ -1,6 +1,7 @@
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnDeformationSensor.h"
 #include "GameShared/GameClasses/Physics/CgsPhysicsSimulationModuleIO.h"
 #include "GameSource/Physics/BrnPhysicsModuleIO_PotentialContactInterface.h"
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 #define CGS_ARTIST_BRNDEFORMATIONSENSOR_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/DeformationManager/DeformationPhysics/BrnDeformationSensor.cpp"
 #include "GameShared/GameClasses/Geometric/Primitives/CgsSphere.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
@@ -70,7 +71,7 @@ namespace Deformation
 	// its scene index, so orientation uses the caller's global entity id for traffic.
 	void DeformationSensor::OutputContactSpy(CgsPhysics::PhysicsSimulationIO::OutputBuffer* lpOutput,
 	                                       PhysicsModuleIO::PotentialContactInterface* lpContacts,
-	                                       EntityId lGlobalCarId)
+	                                       CgsSceneManager::EntityId lGlobalCarId)
 	{
 		const f32 lfNormalStressSq = mContactSpy.mNormalStress.mV.v[0] * mContactSpy.mNormalStress.mV.v[0]
 		                          + mContactSpy.mNormalStress.mV.v[1] * mContactSpy.mNormalStress.mV.v[1]
@@ -111,7 +112,7 @@ namespace Deformation
 		lSpy.mIDA = mContactSpy.mIDA;
 		lSpy.mIDB = mContactSpy.mIDB;
 		lSpy.muTag = mContactSpy.muTag;
-		const u32 luSceneEntityA = luOwnerA == 2 ? lGlobalCarId.muValue : luEntityA;
+		const u32 luSceneEntityA = luOwnerA == 2 ? static_cast<u32>(lGlobalCarId) : luEntityA;
 		if (luSceneEntityA != luContactA)
 		{
 			CGS_ASSERT(luSceneEntityA == luContactB, "Spy entity must belong to the potential contact");

@@ -2445,33 +2445,33 @@ void GameStateModule::ProcessContacts(
         s32 liRaceCarIndex    = -1;   // r29 -- E_ACTIVE_RACE_CAR_INDEX_INVALID
         u32 luPropEntityIndex = 0;    // r30
 
-        const u32 luOwnerA = lrContact.mEntityIdA.muValue >> BrnWorld::PropEntityID::KU_OWNER_BASE;
-        const u32 luOwnerB = lrContact.mEntityIdB.muValue >> BrnWorld::PropEntityID::KU_OWNER_BASE;
+        const u32 luOwnerA = static_cast<u32>(lrContact.mEntityIdA) >> BrnWorld::PropEntityID::KU_OWNER_BASE;
+        const u32 luOwnerB = static_cast<u32>(lrContact.mEntityIdB) >> BrnWorld::PropEntityID::KU_OWNER_BASE;
 
         if (luOwnerA == static_cast<u32>(BrnWorld::E_ENTITYTYPE_PROP) &&
             luOwnerB == static_cast<u32>(BrnWorld::E_ENTITYTYPE_RACECAR))
         {
-            const BrnWorld::PropEntityID lPropId(lrContact.mEntityIdA.muValue);
+            const BrnWorld::PropEntityID lPropId(static_cast<u32>(lrContact.mEntityIdA));
             luPropEntityIndex = lPropId.GetEntityIndex();
 
-            const BrnWorld::PropEntityID lPropIdForPart(lrContact.mEntityIdA.muValue);
+            const BrnWorld::PropEntityID lPropIdForPart(static_cast<u32>(lrContact.mEntityIdA));
             (void)lPropIdForPart.GetPartIndex();          // console 0x8236BDE8 -- result discarded
 
             liRaceCarIndex = static_cast<s32>(
-                (lrContact.mEntityIdB.muValue >> BrnWorld::PropEntityID::KU_ENTITY_INDEX_BASE) &
+                (static_cast<u32>(lrContact.mEntityIdB) >> BrnWorld::PropEntityID::KU_ENTITY_INDEX_BASE) &
                 0x3FFFu);                                 // extrwi r29, r11, 14,8
         }
         else if (luOwnerA == static_cast<u32>(BrnWorld::E_ENTITYTYPE_RACECAR) &&
                  luOwnerB == static_cast<u32>(BrnWorld::E_ENTITYTYPE_PROP))
         {
             liRaceCarIndex = static_cast<s32>(
-                (lrContact.mEntityIdA.muValue >> BrnWorld::PropEntityID::KU_ENTITY_INDEX_BASE) &
+                (static_cast<u32>(lrContact.mEntityIdA) >> BrnWorld::PropEntityID::KU_ENTITY_INDEX_BASE) &
                 0x3FFFu);
 
-            const BrnWorld::PropEntityID lPropId(lrContact.mEntityIdB.muValue);
+            const BrnWorld::PropEntityID lPropId(static_cast<u32>(lrContact.mEntityIdB));
             luPropEntityIndex = lPropId.GetEntityIndex();
 
-            const BrnWorld::PropEntityID lPropIdForPart(lrContact.mEntityIdB.muValue);
+            const BrnWorld::PropEntityID lPropIdForPart(static_cast<u32>(lrContact.mEntityIdB));
             (void)lPropIdForPart.GetPartIndex();          // console 0x8236BE30 -- result discarded
         }
 

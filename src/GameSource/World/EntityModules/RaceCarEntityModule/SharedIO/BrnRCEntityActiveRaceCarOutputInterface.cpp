@@ -19,6 +19,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"  // CGS_ASSERT
 #include "GameShared/GameClasses/Development/Log/CgsLog.h" // gpDebugPrint (the demoted player-index tripwire)
 #include <cstring>                                  // std::memcpy (RaceCarState payload copy)
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 
 namespace BrnWorld
@@ -465,7 +466,7 @@ f32 RCEntityActiveRaceCarOutputInterface::GetPlayerSpeedMPH() const
 //     stw  r11, 0(sret)
 // Its sole console caller is PhysicsModule::PostSceneUpdate @0x825ABC10, which feeds the result to
 // DeformationManager::FindModelIndexByEntityID.
-EntityId RCEntityActiveRaceCarOutputInterface::GetPlayerRaceCarEntityId() const
+CgsSceneManager::EntityId RCEntityActiveRaceCarOutputInterface::GetPlayerRaceCarEntityId() const
 {
     CGS_ASSERT(mePlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID,
                "Player car index hasn't been set");                     // this header :987

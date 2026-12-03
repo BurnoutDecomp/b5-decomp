@@ -7,6 +7,7 @@
 #include "GameSource/Physics/DeformationManager/SharedIO/BrnDeformationEvents.h"  // BrnCommonTypes, EBodyParts, the deformation events (+ DetachedPartRenderEvent)
 #include "GameSource/Physics/DeformationManager/SharedIO/BrnVehicleLocatorData.h" // VehicleLocatorData + VehicleLocatorOutput (both interfaces' maLocatorData, 2026-08-24)
 #include "GameShared/GameClasses/Module/CgsEventQueue.h"                          // CgsModule::EventQueue
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 namespace BrnPhysics
 {
@@ -26,7 +27,7 @@ namespace BrnPhysics
         struct CGS_ALIGN(16) DetachedPartCurrentPositionEvent
         {
             Matrix44Affine mTransform;
-            EntityId       mVehicleEntityId;
+            CgsSceneManager::EntityId       mVehicleEntityId;
             EBodyParts     meType;
         };
 
@@ -40,7 +41,7 @@ namespace BrnPhysics
             Vector3        mNormal;               // +0x40 (16)
             Vector3        mLinearVelocity;       // +0x50 (16)
             Matrix44Affine mTransform;            // +0x60 (64)
-            EntityId       mVehicleEntityId;      // +0xA0
+            CgsSceneManager::EntityId       mVehicleEntityId;      // +0xA0
             EBodyParts     meGlassPart;           // +0xA4
             EGlassState    meNewState;            // +0xA8
             f32            mfCrackAmount;         // +0xAC
@@ -53,7 +54,7 @@ namespace BrnPhysics
         // every access is by name.)
         struct SkinData
         {
-            EntityId    mEntityId;                // +0x00
+            CgsSceneManager::EntityId    mEntityId;                // +0x00
             const void* mpSkinOffsets_Scratch;    // +0x04 (const rw::math::vpu::Vector3Plus* on console)
         };
 
@@ -114,7 +115,7 @@ namespace BrnPhysics
             // Members are public: committed consumers reach the queues by name (e.g.
             // BrnDeformableObject_GlassState.cpp: `lpOut->mGlassSmashOrCrackQueue.AddEventSafe(..)`),
             // matching the original committed header where the whole body was public.
-            EntityId                         maBaseEntityIDs[28];               // +0x0000
+            CgsSceneManager::EntityId                         maBaseEntityIDs[28];               // +0x0000
             const DeformationState*          mpDeformationState;                // +0x0070
             JointedPartStateQueue            mJointedPartStateQueue;            // +0x0074
             DetachedPartNotificationQueue    mDetachedPartNotificationQueue;    // +0x03A0
@@ -139,7 +140,7 @@ namespace BrnPhysics
             // DeformationManager::OutputData @0x826225D8, emits the assert + two stores + count
             // bump in line at 0x8260xxxx; the baked assert cite is THIS header's own line 500 on
             // console). Non-gating tripwire, exactly as baked.
-            void AddLocatorOutput(EntityId lEntityId, const VehicleLocatorData* lpLocatorData)
+            void AddLocatorOutput(CgsSceneManager::EntityId lEntityId, const VehicleLocatorData* lpLocatorData)
             {
                 CGS_ASSERT(miNumLocatorOutputs < 28,
                            "miNumLocatorOutputs < (int32_t)KU_MAX_DEFORMATION_MODELS");
@@ -192,7 +193,7 @@ namespace BrnPhysics
             // exactly as baked.
 
             // Producer side (OutputData pass 1).
-            void AddSkinnedModel(EntityId lEntityId, const void* lpSkinOffsets_Scratch)
+            void AddSkinnedModel(CgsSceneManager::EntityId lEntityId, const void* lpSkinOffsets_Scratch)
             {
                 CGS_ASSERT(miNumSkinnedModels < 28,
                            "miNumSkinnedModels < (int32_t)KU_MAX_DEFORMATION_MODELS");
@@ -200,7 +201,7 @@ namespace BrnPhysics
                 maSkinData[miNumSkinnedModels].mpSkinOffsets_Scratch = lpSkinOffsets_Scratch;
                 ++miNumSkinnedModels;
             }
-            void AddLocatorOutput(EntityId lEntityId, const VehicleLocatorData* lpLocatorData)
+            void AddLocatorOutput(CgsSceneManager::EntityId lEntityId, const VehicleLocatorData* lpLocatorData)
             {
                 CGS_ASSERT(miNumLocatorOutputs < 28,
                            "miNumLocatorOutputs < (int32_t)KU_MAX_DEFORMATION_MODELS");

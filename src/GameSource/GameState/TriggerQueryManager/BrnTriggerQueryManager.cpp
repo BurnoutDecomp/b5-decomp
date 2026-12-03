@@ -2,6 +2,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameSource/GameState/ModeManager/BrnModeManager.h"
 #include "GameSource/GameState/TriggerQueryManager/BrnTriggerQueryManager.h"
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/TriggerQueryManager/BrnTriggerQueryManager.cpp"
 #include <cstddef>   // offsetof (layout asserts)
 #include <cstring>   // std::memset (the 24-byte player-trigger action record)
@@ -767,13 +768,13 @@ void TriggerQueryManager::PostSoundActions(GameStateModuleIO::OutputBuffer* lpOu
 }
 
 // ARTIST8236E858. Matching is on both the entity word and query kind.
-bool TriggerQueryManager::IsSoundActionPresent(EntityId lEntityId,
+bool TriggerQueryManager::IsSoundActionPresent(CgsSceneManager::EntityId lEntityId,
     GameStateModuleIO::SoundTriggerAction::eType leResultType) const
 {
     for (u32 luAction = 0; luAction < maSoundActions.GetLength(); ++luAction)
     {
         const GameStateModuleIO::SoundTriggerAction& lrAction = maSoundActions[luAction];
-        if (lrAction.mEntityId.muValue == lEntityId.muValue && lrAction.meResultType == leResultType)
+        if (static_cast<u32>(lrAction.mEntityId) == static_cast<u32>(lEntityId) && lrAction.meResultType == leResultType)
             return true;
     }
     return false;
@@ -788,7 +789,7 @@ void TriggerQueryManager::CheckSoundActions(const RCEntityActiveRaceCarOutputInt
         const EActiveRaceCarIndex leCar = static_cast<EActiveRaceCarIndex>(liCar);
         if (lpActiveRaceCarInterface->IsRaceCarActive(leCar))
         {
-            const EntityId lEntity = lpActiveRaceCarInterface->GetRaceCarState(leCar)->mEntityId;
+            const CgsSceneManager::EntityId lEntity = lpActiveRaceCarInterface->GetRaceCarState(leCar)->mEntityId;
             if (!IsSoundActionPresent(lEntity, SoundTriggerAction::E_TYPE_AT_ENTITY))
             {
                 SoundTriggerAction lAction;
@@ -802,7 +803,7 @@ void TriggerQueryManager::CheckSoundActions(const RCEntityActiveRaceCarOutputInt
     }
     if (lpActiveRaceCarInterface->IsPlayerCarActive())
     {
-        const EntityId lEntity = lpActiveRaceCarInterface->GetPlayerRaceCarState()->mEntityId;
+        const CgsSceneManager::EntityId lEntity = lpActiveRaceCarInterface->GetPlayerRaceCarState()->mEntityId;
         if (!IsSoundActionPresent(lEntity, SoundTriggerAction::E_TYPE_AHEAD_OF_ENTITY))
         {
             SoundTriggerAction lAction;
@@ -926,7 +927,7 @@ void TriggerQueryManager::PostWorldUpdate(
             const Vector3 lAggregateValue(0.0f, 0.0f, 0.0f);
             mCachedLookAheadSoundAction.mQueryPos = lAggregateValue;
         }
-        mCachedLookAheadSoundAction.mEntityId.muValue = 0;
+        mCachedLookAheadSoundAction.mEntityId = 0;
         mCachedLookAheadSoundAction.meResultType = SoundTriggerAction::E_TYPE_INVALID;
         mCachedLookAheadSoundAction.muActiveTriggers = 0;
     }

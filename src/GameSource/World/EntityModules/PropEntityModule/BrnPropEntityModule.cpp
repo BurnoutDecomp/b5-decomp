@@ -2845,7 +2845,7 @@ namespace BrnWorld
         PropEntityID MakeDefaultPropEntityId()
         {
             PropEntityID lId;
-            lId.mEntityId.muValue =
+            lId.mEntityId =
                 static_cast<u32>( E_ENTITYTYPE_PROP ) << PropEntityID::KU_OWNER_BASE;
             return lId;
         }
@@ -4228,7 +4228,7 @@ namespace BrnWorld
 
             // The OTHER entity must be a race car. asm 0x822FAA90: `lbz r11, 4(r25)` reads the
             // BIG-ENDIAN top byte of mEntityIdB, i.e. its owner field, and compares == 1.
-            const CgsSceneManager::EntityId lOtherEntityId( lrContact.mEntityIdB.muValue );
+            const CgsSceneManager::EntityId lOtherEntityId( static_cast<u32>(lrContact.mEntityIdB) );
             if ( lOtherEntityId.GetOwner() != E_ENTITYTYPE_RACECAR )
             {
                 continue;
@@ -4237,7 +4237,7 @@ namespace BrnWorld
             // The prop side. The constructor carries the owner tripwire the console emits
             // inline here ("mEntityId.GetOwner() == E_ENTITYTYPE_PROP", BrnPropEntityID.h:278,
             // asm 0x822FAAA0 `srwi r11, r31, 24 ; cmplwi r11, 3`).
-            const PropEntityID lPropEntityId( lrContact.mEntityIdA.muValue );
+            const PropEntityID lPropEntityId( static_cast<u32>(lrContact.mEntityIdA) );
 
             // Whole props only -- a contact against a broken-off PART is handled by the
             // pre-physics path. asm 0x822FAAC4 `clrlwi r11, r31, 22` then the subfic/subfe
@@ -4272,7 +4272,7 @@ namespace BrnWorld
             // -------------------------------------------------------------------------------
             // These named predicates preserve the console's short-circuit order.
             const bool lbPlayerCarStruckIt =
-                ( static_cast<u32>( lPlayerCarEntityId ) == lrContact.mEntityIdB.muValue );
+                ( static_cast<u32>( lPlayerCarEntityId ) == static_cast<u32>(lrContact.mEntityIdB) );
             const bool lbPropNotMoved    = ( ( lpInstance->mu8Flags & KU_MOVED_BIT ) == 0 );
             const bool lbProgressionAllowed = mbAllowPropProgression;
             const bool lbPlayerNotCrashing  = !mbPlayerCrashing;
@@ -4283,14 +4283,14 @@ namespace BrnWorld
                  && lbPlayerNotCrashing )
             {
                 const BrnPhysics::Props::eRespawnType leRespawnType =
-                    mZoneManager.GetRespawnType( PropEntityID( lrContact.mEntityIdA.muValue ) );
+                    mZoneManager.GetRespawnType( PropEntityID( static_cast<u32>(lrContact.mEntityIdA) ) );
 
                 // E_RESPAWN (0, the ordinary "it comes back" class) records nothing --
                 // asm 0x822FABCC `cmplwi r3,1 ; blt -> loc_822FAD60`.
                 if ( leRespawnType != BrnPhysics::Props::E_RESPAWN )
                 {
                     bool lbRecord = true;
-                    PropEntityID lHitPropEntityId( lrContact.mEntityIdA.muValue );
+                    PropEntityID lHitPropEntityId( static_cast<u32>(lrContact.mEntityIdA) );
 
                     if ( leRespawnType == BrnPhysics::Props::E_DONT_RESPAWN )
                     {

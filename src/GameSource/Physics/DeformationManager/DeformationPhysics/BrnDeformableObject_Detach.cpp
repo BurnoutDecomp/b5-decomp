@@ -879,7 +879,7 @@ namespace Deformation
                 // ::EntityId of BrnCommonTypes.h. They are the same four bytes -- the whole point of
                 // the "EntityId GENUINELY IS 32 BITS" note in BrnCommonTypes.h -- so the word is
                 // carried across explicitly rather than by a conversion that does not exist.
-                lNotification.mVehicleId.muValue =
+                lNotification.mVehicleId =
                     static_cast<u32>(mHandlingBodyID.GetEntityId());
                 lNotification.meType     = static_cast<EBodyParts>(lrPart.GetPartType());
 

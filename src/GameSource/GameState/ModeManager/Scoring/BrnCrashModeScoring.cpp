@@ -80,6 +80,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT (the X360 assert sites in these bodies)
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"  // native unknown-vehicle message
 #include "GameShared/GameClasses/Core/CgsID.h"        // CgsIDUnCompress (GetVehicleScoreData diagnostic)
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 // [showtime score wave 2026-08-29] Update's real body needs the two console types its own
 // signature already names by pointer. These are .cpp includes, NOT header includes -- the
 // keystone's by-value embed is unaffected, which is what the previous FLAG was protecting.
@@ -505,7 +506,7 @@ namespace BrnGameState
     // BaseCollisionGenerator::Destruct), and the PS3 body (DecFIGS 0x1CD04C) is empty too: the
     // shipped function does nothing with the bounce.
     // ------------------------------------------------------------------------
-    void CrashModeScoring::DealWithPlayerBounced(bool lbOnCar, bool lbWasGoodImpact, EntityId lidImpactEntityId)
+    void CrashModeScoring::DealWithPlayerBounced(bool lbOnCar, bool lbWasGoodImpact, CgsSceneManager::EntityId lidImpactEntityId)
     {
         (void)lbOnCar;
         (void)lbWasGoodImpact;
@@ -711,16 +712,16 @@ namespace BrnGameState
     // ------------------------------------------------------------------------
     bool CrashModeScoring::DealWithHitTrafficCar(
             EActiveRaceCarIndex leLocalPlayerActiveRaceCarIndex,
-            EntityId lEntityIdA, EntityId lEntityIdB,
+            CgsSceneManager::EntityId lEntityIdA, CgsSceneManager::EntityId lEntityIdB,
             u16* lpOutVictimIndex)
     {
         const u32 K_OWNER_RACE_CAR        = 1; // BrnWorld::E_ENTITYTYPE_RACE_CAR        (FLAG: enum un-homed)
         const u32 K_OWNER_TRAFFIC_VEHICLE = 2; // BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE (FLAG: enum un-homed)
 
-        const u32 luOwnerA = (lEntityIdA.muValue >> 24) & 0xFF;
-        const u32 luOwnerB = (lEntityIdB.muValue >> 24) & 0xFF;
-        const u32 luIndexA = (lEntityIdA.muValue >> 10) & 0x3FFF;
-        const u32 luIndexB = (lEntityIdB.muValue >> 10) & 0x3FFF;
+        const u32 luOwnerA = (static_cast<u32>(lEntityIdA) >> 24) & 0xFF;
+        const u32 luOwnerB = (static_cast<u32>(lEntityIdB) >> 24) & 0xFF;
+        const u32 luIndexA = (static_cast<u32>(lEntityIdA) >> 10) & 0x3FFF;
+        const u32 luIndexB = (static_cast<u32>(lEntityIdB) >> 10) & 0x3FFF;
         const u32 luLocalPlayerIndex = static_cast<u32>(leLocalPlayerActiveRaceCarIndex);
 
         u16 luTrafficCarIndex = 0;

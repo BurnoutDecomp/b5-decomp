@@ -217,10 +217,10 @@ namespace Vehicle
         f32 lfTimestep)
     {
         (void)lfTimestep;
-        CGS_ASSERT((lContact.mEntityIdA.muValue >> 24) == 1, "Contact A must be a race car");
-        CGS_ASSERT((lContact.mEntityIdB.muValue >> 24) == 1, "Contact B must be a race car");
-        const s32 liIndexA = (lContact.mEntityIdA.muValue >> 10) & 0x3FFF;
-        const s32 liIndexB = (lContact.mEntityIdB.muValue >> 10) & 0x3FFF;
+        CGS_ASSERT((static_cast<u32>(lContact.mEntityIdA) >> 24) == 1, "Contact A must be a race car");
+        CGS_ASSERT((static_cast<u32>(lContact.mEntityIdB) >> 24) == 1, "Contact B must be a race car");
+        const s32 liIndexA = (static_cast<u32>(lContact.mEntityIdA) >> 10) & 0x3FFF;
+        const s32 liIndexB = (static_cast<u32>(lContact.mEntityIdB) >> 10) & 0x3FFF;
         if (!mbSlamsAndShuntsOn)
             return;
         if (!mUsedRaceCars.IsBitSet(liIndexA) || !mUsedRaceCars.IsBitSet(liIndexB))
@@ -498,8 +498,8 @@ namespace Vehicle
     // The older note that put the takedown type in the slot's +0x4 seat was wrong, and the
     // remote-crash sink had already contradicted it.
     // -------------------------------------------------------------------------------------------
-    void VehicleManager::SetRaceCarCrashing(EntityId lVictimEntityId,
-                                            EntityId lAggressorEntityId,
+    void VehicleManager::SetRaceCarCrashing(CgsSceneManager::EntityId lVictimEntityId,
+                                            CgsSceneManager::EntityId lAggressorEntityId,
                                             Vector3 lCollisionNormal,
                                             Vector3 lContactPoint,
                                             BrnPhysics::Vehicle::VehicleOutputRequestInterface* lpRequestOutputInterface,
@@ -541,7 +541,7 @@ namespace Vehicle
         // ===========================================================================================
 
         // ---- Step 1: index + early-out suppression gates (asm v36/v38/v43/v44/v45) ----
-        const s32 liVictimIndex = static_cast<s32>((lVictimEntityId.muValue >> 10) & 0x3FFF);
+        const s32 liVictimIndex = static_cast<s32>((static_cast<u32>(lVictimEntityId) >> 10) & 0x3FFF);
         VehicleDriver& lrDriver = maRaceCarDrivers[liVictimIndex];   // asm 224*v36 + this
         const s32 liCrashState = maeRaceCarTypes[liVictimIndex];      // asm v44 = maeRaceCarTypes[v36]
         // RETIRED 2026-09-02 (deform close-out wave): `lbWasInCrashState1 = (liCrashState == 1)`
@@ -554,7 +554,7 @@ namespace Vehicle
 
         // The cause sub-code = the OWNER byte of the aggressor id (RACECAR=1, remap-required=2, ...).
         // asm: v42 = HIBYTE(a2).
-        const u32 luCauseSubCode = (lAggressorEntityId.muValue >> 24) & 0xFF;
+        const u32 luCauseSubCode = (static_cast<u32>(lAggressorEntityId) >> 24) & 0xFF;
 
         // The two driver flag bytes the asm reads at +124 and +125. RE-NAMED 2026-08-03: they are
         // the victim's two INVULNERABILITY flags inside VehicleDriver::mControls (in-record 60/61),
@@ -602,8 +602,8 @@ namespace Vehicle
         //        0x82634EF4  addi   r11, r11, -0x6F58   ; == idx + 37032
         //        0x82634EF8  slwi   r11, r11, 2         ; == 4*idx + 148128
         //        0x82634EFC  lwzx   r26, r11, r18
-        EntityId lValidatedVictimId = lVictimEntityId;   // asm v34
-        const u32 luVictimOwner = (lVictimEntityId.muValue >> 24) & 0xFF;
+        CgsSceneManager::EntityId lValidatedVictimId = lVictimEntityId;   // asm v34
+        const u32 luVictimOwner = (static_cast<u32>(lVictimEntityId) >> 24) & 0xFF;
         if (luVictimOwner == 2)   // asm: HIBYTE(LODWORD(v34)) == 2 -> traffic slot lookup
         {
             lValidatedVictimId = mPhysicalTrafficManager.maTrafficEntityIDs[liVictimIndex];
@@ -615,11 +615,11 @@ namespace Vehicle
         // crash event publish as the party that caused the crash -- the sink used to publish the
         // VICTIM id into both of those seats, which told the takedown layer that every car had
         // taken itself down.
-        EntityId lRemappedAggressorId = lAggressorEntityId;
+        CgsSceneManager::EntityId lRemappedAggressorId = lAggressorEntityId;
         if (luCauseSubCode == 2)
         {
             const s32 liAggressorIndex =
-                static_cast<s32>((lAggressorEntityId.muValue >> 10) & 0x3FFF);
+                static_cast<s32>((static_cast<u32>(lAggressorEntityId) >> 10) & 0x3FFF);
             lRemappedAggressorId = mPhysicalTrafficManager.maTrafficEntityIDs[liAggressorIndex];
         }
 
@@ -634,8 +634,8 @@ namespace Vehicle
              liUsedCrash >= 0;
              liUsedCrash = mUsedRaceCarCrashesList.GetNextNonZeroBit(liUsedCrash))
         {
-            if (maRaceCarCrashes[liUsedCrash].mRaceCarEntityID.muValue == lVictimEntityId.muValue
-                && maRaceCarCrashes[liUsedCrash].mOtherEntityID.muValue == lAggressorEntityId.muValue)
+            if (static_cast<u32>(maRaceCarCrashes[liUsedCrash].mRaceCarEntityID) == static_cast<u32>(lVictimEntityId)
+                && static_cast<u32>(maRaceCarCrashes[liUsedCrash].mOtherEntityID) == static_cast<u32>(lAggressorEntityId))
             {
                 return;
             }
@@ -849,7 +849,7 @@ namespace Vehicle
         // a different car -- and out of range whenever the victim is a race car.
         if (luCauseSubCode == 2 && lpManagerOutputInterface)
         {
-            const u32 luRemappedIndex = (lRemappedAggressorId.muValue >> 10) & 0x3FFF;
+            const u32 luRemappedIndex = (static_cast<u32>(lRemappedAggressorId) >> 10) & 0x3FFF;
             lpManagerOutputInterface->AddRemappedEntityIdEvent(luRemappedIndex);
         }
     }
@@ -892,9 +892,9 @@ namespace Vehicle
     // commit routines decode. The X360 spells this `(luEntityIndex << 10) | 0x1000000` (the
     // 0x1000000 type bits == E_ENTITYTYPE_RACECAR; the index occupies bits 10..23). Matches the
     // inline encode in the heavier classifiers.
-    static inline EntityId MakeRaceCarEntityId(u32 luEntityIndex)
+    static inline CgsSceneManager::EntityId MakeRaceCarEntityId(u32 luEntityIndex)
     {
-        EntityId lId = { (luEntityIndex << 10) | 0x1000000u };
+        CgsSceneManager::EntityId lId = (luEntityIndex << 10) | 0x1000000u;
         return lId;
     }
 
@@ -979,8 +979,8 @@ namespace Vehicle
 
         // Entity-id order, verbatim from the asm: the v4 (A-planes) path loads victim=idB,
         // aggressor=idA; the v6 (B-planes) path loads victim=idA, aggressor=idB.
-        const EntityId lVictim    = lbInPlanesA ? lpInfo->mRaceCarBEntityID : lpInfo->mRaceCarAEntityID;
-        const EntityId lAggressor = lbInPlanesA ? lpInfo->mRaceCarAEntityID : lpInfo->mRaceCarBEntityID;
+        const CgsSceneManager::EntityId lVictim    = lbInPlanesA ? lpInfo->mRaceCarBEntityID : lpInfo->mRaceCarAEntityID;
+        const CgsSceneManager::EntityId lAggressor = lbInPlanesA ? lpInfo->mRaceCarAEntityID : lpInfo->mRaceCarBEntityID;
 
         InstantTakedown(lVictim, lAggressor,
                         lpInfo->mpContact->mNormal,
@@ -1013,8 +1013,8 @@ namespace Vehicle
             return false;
         const f32 lfMomentumA = lpInfo->mpRaceCarA->GetMass() * lpInfo->mfRaceCarASpeed;
         const f32 lfMomentumB = lpInfo->mpRaceCarB->GetMass() * lpInfo->mfRaceCarBSpeed;
-        EntityId lVictimId;
-        EntityId lAggressorId;
+        CgsSceneManager::EntityId lVictimId;
+        CgsSceneManager::EntityId lAggressorId;
         if (lfMomentumA > lfMomentumB)
         {
             if (lpInfo->mbRaceCarBIsNetworkCar) return false;
@@ -1045,8 +1045,8 @@ namespace Vehicle
         // The explicit HEAD_ON commit is network-only; offline falls through the classifier ladder.
         if (!(lpInfo->mbRaceCarBIsNetworkCar || lpInfo->mbRaceCarAIsNetworkCar))
             return false;
-        if (lpInfo->mbPlayerWonImpact ? !(lAggressorId.muValue < lVictimId.muValue)
-                                     : !(lVictimId.muValue < lAggressorId.muValue))
+        if (lpInfo->mbPlayerWonImpact ? !(static_cast<u32>(lAggressorId) < static_cast<u32>(lVictimId))
+                                     : !(static_cast<u32>(lVictimId) < static_cast<u32>(lAggressorId)))
             return false;
         InstantTakedown(lVictimId, lAggressorId, lpInfo->mpContact->mNormal, lpInfo->mpContact->mPointOnA,
             lpInfo->mfNormalStressSq, lpInfo->mpRequestOutputInterface, lpInfo->mpManagerOutputInterface,
@@ -1090,8 +1090,8 @@ namespace Vehicle
 
         EActiveRaceCarIndex leVictim;
         EActiveRaceCarIndex leAggressor;
-        EntityId lVictimId;
-        EntityId lAggressorId;
+        CgsSceneManager::EntityId lVictimId;
+        CgsSceneManager::EntityId lAggressorId;
         bool     lbPlayerWon;
         // 0x8263DA04 `fcmpu cr6, speedA, speedB` ; 0x8263DA0C `ble cr6, 0x8263DA40` (40990034 = bc 4,25):
         // the A-is-the-victim arm (0x8263DA40) is the TAKEN target, so an unordered (NaN) speed takes
@@ -1288,8 +1288,8 @@ namespace Vehicle
 
 
         bool lbFired = false;
-        EntityId lVictimId = { 0 };
-        EntityId lAggressorId = { 0 };
+        CgsSceneManager::EntityId lVictimId = 0;
+        CgsSceneManager::EntityId lAggressorId = 0;
 
         // CheckForVerticalTakedownSituation is recovered
         // (@0x825C56D8 -- victim car + CONTACT POINT, the 80%-footprint test) and the two gates
@@ -1756,7 +1756,7 @@ namespace Vehicle
         {
             maRaceCarDrivers[liCar].Release();
             maRaceCarVehicles[liCar].VehiclePhysics::Release();
-            maRaceCarEntityIDs[liCar].muValue = CgsSceneManager::K_INVALID_ENTITY_ID;
+            maRaceCarEntityIDs[liCar] = CgsSceneManager::K_INVALID_ENTITY_ID;
             maRaceCarHandlingBodyIDs[liCar] = CgsPhysics::K_INVALID_RIGID_BODY_ID;
         }
         mPhysicalTrafficManager.Release();
@@ -1777,7 +1777,7 @@ namespace Vehicle
         {
             maRaceCarDrivers[liCar].Destruct();
             maRaceCarVehicles[liCar].VehiclePhysics::Destruct();
-            maRaceCarEntityIDs[liCar].muValue = CgsSceneManager::K_INVALID_ENTITY_ID;
+            maRaceCarEntityIDs[liCar] = CgsSceneManager::K_INVALID_ENTITY_ID;
             maRaceCarHandlingBodyIDs[liCar] = CgsPhysics::K_INVALID_RIGID_BODY_ID;
         }
         mPhysicalTrafficManager.Destruct();
@@ -1915,7 +1915,7 @@ namespace Vehicle
             // out of line at 0x6EB3D4 with exactly that body. See RaceCarPhysics::Construct.
             maRaceCarVehicles[liCar].Construct();   // +1856, stride 5216 on the console
 
-            maRaceCarEntityIDs[liCar].muValue     = CgsSceneManager::K_INVALID_ENTITY_ID;
+            maRaceCarEntityIDs[liCar]     = CgsSceneManager::K_INVALID_ENTITY_ID;
             maRaceCarHandlingBodyIDs[liCar]       = CgsPhysics::K_INVALID_RIGID_BODY_ID;
             maeRaceCarTypes[liCar]                = BrnWorld::E_RACE_CAR_TYPE_INACTIVE;   // == 3
             mauNetworkCarHiddenFramesRemaining[liCar] = 0;
@@ -2302,7 +2302,7 @@ namespace Vehicle
               liUsedVehicle = mUsedTrafficVehicles.GetNextNonZeroBit( liUsedVehicle ) )
         {
             // DWARF :1824 lBodyID. 0x825EF0C0 -- called BEFORE the bound tripwire at 0x825EF0C8.
-            const EntityId lBodyID = GetPhysicsEntityId( liUsedVehicle );
+            const CgsSceneManager::EntityId lBodyID = GetPhysicsEntityId( liUsedVehicle );
 
             CGS_ASSERT( liUsedVehicle < static_cast<s32>( KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC ),
                         "liVehicle < ku8TotalMaxNumPhysicalTraffic" );                 // h:730 (0x2DA)
@@ -2327,7 +2327,7 @@ namespace Vehicle
             // DWARF :1852/:1854 -- the dummy traffic car: RigidBodyId::Set(lBodyID, 0) then
             // the owner re-stamped to PROP_COLLISION_TRAFFIC (0x825EF3C4..0x825EF3EC:
             // `srdi 32 ; clrlwi 8 ; oris 0xC00 ; sldi 32 ; or low32`, low32 == 0 here).
-            CgsPhysics::RigidBodyId lDummyCarId( static_cast<u64>( lBodyID.muValue ) << 32 );
+            CgsPhysics::RigidBodyId lDummyCarId( static_cast<u64>( static_cast<u32>(lBodyID) ) << 32 );
             CgsSceneManager::EntityId lDummyRaceCarEntityId = lDummyCarId.GetEntityId();
             lDummyRaceCarEntityId.SetOwner( static_cast<u8>( BrnWorld::E_ENTITYTYPE_PROP_COLLISION_TRAFFIC ) );
             lDummyCarId.SetEntityId( lDummyRaceCarEntityId );
@@ -2782,7 +2782,7 @@ namespace Vehicle
             // ---- forget the entity, and ask the simulation to drop the body ------------------
             // `lwz r11, dword_82F2A3A4 ; stwx r11,r9,r25` -- the sentinel is 0xFFFFFFFF, read out
             // of the image (not inferred from the name).
-            maRaceCarEntityIDs[luRaceCar].muValue = 0xFFFFFFFFu;
+            maRaceCarEntityIDs[luRaceCar] = 0xFFFFFFFFu;
 
             {
                 // `clrlwi r10,r27,8 ; oris r10,r10,0xB00 ; sldi r11,r10,32`
@@ -2920,7 +2920,7 @@ namespace Vehicle
             // wrong half with nothing asserting. Now spelled as the shift the asm performs.
             Deformation::SetModelCollisionEvent lPost;
             lPost.mHandlingBodyID = CgsPhysics::RigidBodyId(
-                static_cast<u64>(lrEvent.mBodyId.muValue) << 32);       // extldi r11,r11,64,32
+                static_cast<u64>(static_cast<u32>(lrEvent.mBodyId)) << 32);       // extldi r11,r11,64,32
             lPost.mbCollide               = lrEvent.mbCollide;
             lpDeformationInterface->GetSetModelCollisionEvents().AddEvent(lPost);
         }
@@ -2936,7 +2936,7 @@ namespace Vehicle
             // for why the old `.muValue = ...` was a silent drop into the discarded half.
             Deformation::SetModelCullingGroupEvent lPost;
             lPost.mHandlingBodyID = CgsPhysics::RigidBodyId(
-                static_cast<u64>(lrEvent.mBodyId.muValue) << 32);       // extldi r11,r11,64,32
+                static_cast<u64>(static_cast<u32>(lrEvent.mBodyId)) << 32);       // extldi r11,r11,64,32
             lPost.mCullGroup              = lrEvent.mCullingGroup;
             lpDeformationInterface->GetSetModelCullingGroupEvents().AddEvent(lPost);
         }
@@ -2986,7 +2986,7 @@ namespace Vehicle
             "maRaceCarModelHandles[liVehicleIndex].GetResource()->GetMemoryResource() != NULL", CGS_ARTIST_FILE, 1611); // :1611
 
         const CgsPhysics::RigidBodyId lHandlingBodyId(maRaceCarHandlingBodyIDs[liVehicleIndex]);
-        const EntityId lGlobalEntityId = GetEntityId(lHandlingBodyId);   // BrnVehicleManager.h:1985 lives inside
+        const CgsSceneManager::EntityId lGlobalEntityId = GetEntityId(lHandlingBodyId);   // BrnVehicleManager.h:1985 lives inside
 
         Vector3 lvZero(0.0f, 0.0f, 0.0f);
 
@@ -3211,8 +3211,8 @@ namespace Vehicle
 
             if (lpAboveGroundTest->mbValid)
             {
-                const CollisionTag lCollisionTag = lpAboveGroundTest->mCollisionTag;
-                const u16 lu16Tag = static_cast<u16>(lCollisionTag.muValue & 0xFFFFu);   // lhz: the low halfword
+                const BrnWorld::CollisionTag lCollisionTag = lpAboveGroundTest->mCollisionTag;
+                const u16 lu16Tag = lCollisionTag.GetMaterialTag();   // lhz: the low halfword
                 const u8  lu8SurfaceId =
                     static_cast<u8>((lu16Tag & BrnWorld::KU_COLLISION_MASK_SURFACE_ID) >> 4);   // srwi 4 ; clrlwi 26
 
@@ -3447,7 +3447,7 @@ namespace Vehicle
 
             const Deformation::CarStateRecord* lpCarState =
                 lpDeformationInterface->mpDeformationState->GetCarStateF(
-                    maRaceCarEntityIDs[mePlayerActiveRaceCarIndex].muValue);
+                    static_cast<u32>(maRaceCarEntityIDs[mePlayerActiveRaceCarIndex]));
 
             if (lpCarState != 0)
             {
@@ -3909,10 +3909,10 @@ namespace Vehicle
             // EntityId here is the physics-side `{ u32 muValue; }` word (BrnCommonTypes.h), so the
             // owner/index reads are spelled on the word exactly as HandleRaceCarRaceCarContact does:
             // owner == the top byte (`>> 24`), index == bits 10..23 (`(>> 10) & 0x3FFF`).
-            CGS_ASSERT_AT(static_cast<u8>(lSpy.mEntityIdA.muValue >> 24) == BrnWorld::E_ENTITYTYPE_RACECAR,
+            CGS_ASSERT_AT(static_cast<u8>(static_cast<u32>(lSpy.mEntityIdA) >> 24) == BrnWorld::E_ENTITYTYPE_RACECAR,
                        "lSpy.mEntityIdA.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR", CGS_ARTIST_FILE, 4457);   // :4457
 
-            const u8 luOwnerB = static_cast<u8>(lSpy.mEntityIdB.muValue >> 24);   // 0x82646D3C lbz 4(spy)
+            const u8 luOwnerB = static_cast<u8>(static_cast<u32>(lSpy.mEntityIdB) >> 24);   // 0x82646D3C lbz 4(spy)
 
             ++suSpyContactsTotal;
             ++sauSpyOwnerBHistogram[(luOwnerB < 13u) ? luOwnerB : 13u];
@@ -3930,10 +3930,10 @@ namespace Vehicle
             // Does this contact confirm the crash car A is already in? If the other party is the
             // recorded crash-causer, the crash becomes fatal -- immediately for a car or a traffic
             // causer, else only when the contact comes from the opposite side of the stored normal.
-            RaceCarPhysics* lpCarA = &maRaceCarVehicles[(lSpy.mEntityIdA.muValue >> 10) & 0x3FFF];   // 0x82646D90 extrwi 14,8
+            RaceCarPhysics* lpCarA = &maRaceCarVehicles[(static_cast<u32>(lSpy.mEntityIdA) >> 10) & 0x3FFF];   // 0x82646D90 extrwi 14,8
             if (lpCarA->IsCrashing()                                            // 0x82646DA4  +0x710
                 && !lpCarA->IsFatallyCrashing()                                 // 0x82646DB0  +0x711
-                && lSpy.mEntityIdB.muValue == lpCarA->GetEntityCausingCrash().muValue)   // 0x82646DC4  +0x1450 (whole word)
+                && static_cast<u32>(lSpy.mEntityIdB) == static_cast<u32>(lpCarA->GetEntityCausingCrash()))   // 0x82646DC4  +0x1450 (whole word)
             {
                 if (luOwnerB == BrnWorld::E_ENTITYTYPE_RACECAR                  // 0x82646DCC
                     || luOwnerB == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE       // 0x82646DD4
@@ -4377,7 +4377,7 @@ namespace Vehicle
             lResult.mbSuccess         = true;                        // `li r9,1 ; stb r9,var_818`
 
             mUsedRaceCars.SetBit(luRaceCar);
-            maRaceCarEntityIDs[luRaceCar].muValue = luEntityWord;
+            maRaceCarEntityIDs[luRaceCar] = luEntityWord;
             // `sldi r26,r8,32` -- the entity word promoted into the handle's HIGH dword, low dword
             // zero. This is what makes the 4-byte `::RigidBodyId` stand-in the deformation events
             // use lossless; see BrnVehicleManager_MaintenanceEvents.cpp's banner.
@@ -4572,16 +4572,16 @@ void VehicleManager::HandleTrafficCarTrafficCarPotentialContact(
     // 0x8263ED2C..0x8263EE54: GetTrafficPhysicsEntityIDFromGlobalEntityID_Safe, inlined twice (its
     // h:944 bound assert and the EntityId ctor's < 0x4000 tripwire included). A 0x7F map slot on
     // EITHER side -- a traffic car that has no physics -- ends the contact with no assert.
-    ::EntityId lTrafficAPhysicsID;
+    CgsSceneManager::EntityId lTrafficAPhysicsID;
     if (!GetTrafficPhysicsEntityIDFromGlobalEntityID_Safe(luTrafficAGlobalWord, &lTrafficAPhysicsID))
         return;
-    ::EntityId lTrafficBPhysicsID;
+    CgsSceneManager::EntityId lTrafficBPhysicsID;
     if (!GetTrafficPhysicsEntityIDFromGlobalEntityID_Safe(luTrafficBGlobalWord, &lTrafficBPhysicsID))
         return;
 
     // 0x8263EE5C / 0x8263EE70: `extrwi 14,8` on each physics id -> the two physical slots.
-    const u16 lu16TrafficAIndex = EntityIndexOfWord(lTrafficAPhysicsID.muValue);   // r20
-    const u16 lu16TrafficBIndex = EntityIndexOfWord(lTrafficBPhysicsID.muValue);   // r17
+    const u16 lu16TrafficAIndex = EntityIndexOfWord(static_cast<u32>(lTrafficAPhysicsID));   // r20
+    const u16 lu16TrafficBIndex = EntityIndexOfWord(static_cast<u32>(lTrafficBPhysicsID));   // r17
 
     const PhysicalTrafficVehicle* const lpTrafficA =
         static_cast<const PhysicalTrafficManager&>(mPhysicalTrafficManager).GetTrafficVehicle(static_cast<s32>(lu16TrafficAIndex));   // r25
@@ -4720,11 +4720,11 @@ void VehicleManager::HandleTrafficCarWorldPotentialContact(
                "lWorldEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_WORLD", CGS_ARTIST_FILE, 6832);               // :6832
 
     // 0x8263F204..0x8263F29C: the inlined _Safe lookup; a 0x7F slot ends it without an assert.
-    ::EntityId lTrafficPhysicsID;
+    CgsSceneManager::EntityId lTrafficPhysicsID;
     if (!GetTrafficPhysicsEntityIDFromGlobalEntityID_Safe(luTrafficGlobalWord, &lTrafficPhysicsID))
         return;
 
-    const u16 lu16TrafficIndex = EntityIndexOfWord(lTrafficPhysicsID.muValue);   // r28
+    const u16 lu16TrafficIndex = EntityIndexOfWord(static_cast<u32>(lTrafficPhysicsID));   // r28
 
     const PhysicalTrafficVehicle* lpTraffic =
         static_cast<const PhysicalTrafficManager&>(mPhysicalTrafficManager).GetTrafficVehicle(static_cast<s32>(lu16TrafficIndex));
@@ -5018,8 +5018,8 @@ namespace Vehicle
             // BrnPhysics::Vehicle). The declaration is re-typed, so the pointer passes straight
             // through.
             // The manager decl's EntityId is BrnCommonTypes' packed-id POD (`{ u32 muValue; }`).
-            EntityId lVictimId;
-            lVictimId.muValue = luEntityId;
+            CgsSceneManager::EntityId lVictimId;
+            lVictimId = luEntityId;
             const Vector3 lvZero(0.0f, 0.0f, 0.0f);
             SetRaceCarCrashing(
                 lVictimId,
@@ -5254,7 +5254,7 @@ namespace Vehicle
     CGS_STATIC_ASSERT((offsetof(BrnGameState::GameStateModuleIO::JustBouncedEvent, mbGoodImpact) == 0x07),
                   "GetRecentBounce r8 = record+0x07 (addi r8, r1, 0x77)");
     CGS_STATIC_ASSERT((offsetof(BrnGameState::GameStateModuleIO::JustBouncedEvent, midImpactEntityId) == 0x08
-                      && sizeof(EntityId) == sizeof(s32)),
+                      && sizeof(CgsSceneManager::EntityId) == sizeof(s32)),
                   "GetRecentBounce r9 = record+0x08, one word (addi r9, r1, 0x78)");
     CGS_STATIC_ASSERT((offsetof(BrnGameState::GameStateModuleIO::JustBouncedEvent, mContactPoint) == 0x10),
                   "GetRecentBounce r10 = record+0x10 (addi r10, r1, 0x80)");
@@ -6687,10 +6687,10 @@ void VehicleManager::HandleRaceCarWorldPotentialContact(
     // entity word, normal SIGN-FLIPPED towards the victim (`vslw v13,v124,v124 ; vxor v1, v0, v13`),
     // point = v122 == the race-car contact point IN THE CAR'S FRAME (not the world point -- the
     // console passes the local vector it built at 0x8263E75C), takedown type -1 (NONE).
-    ::EntityId lVictimID;
-    lVictimID.muValue = luRaceCarEntityWord;
-    ::EntityId lAggressorID;
-    lAggressorID.muValue = luWorldEntityWord;
+    CgsSceneManager::EntityId lVictimID;
+    lVictimID = luRaceCarEntityWord;
+    CgsSceneManager::EntityId lAggressorID;
+    lAggressorID = luWorldEntityWord;
 
     SetRaceCarCrashing(lVictimID, lAggressorID,
                        rw::math::vpu::Negate(lContactNormal), lvRaceCarPointLocal,

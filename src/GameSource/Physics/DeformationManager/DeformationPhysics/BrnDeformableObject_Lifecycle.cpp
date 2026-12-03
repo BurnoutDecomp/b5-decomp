@@ -304,7 +304,7 @@ namespace Deformation
         // console seat (+26392; its own :572 flag says "ALMOST CERTAINLY mGlobalEntityId"). Until
         // that reconciliation lands, keep the two host members equal so _Update/_Detach's readers
         // of either name see the console's one value.
-        mu32GameModeState = lrEvent.mGlobalEntityId.muValue;
+        mu32GameModeState = static_cast<u32>(lrEvent.mGlobalEntityId);
 
         // Resolve + cache the streamed spec from the model handle. ⭐ UN-PINNED 2026-08-14 (walls
         // wave): the old `mpDeformationSpec = nullptr` FLAG ("the resolve is not expressible from
@@ -544,7 +544,7 @@ namespace Deformation
         lpWheelMgr->RemoveVehicleWheels(lpInput, lpScene, mHandlingBodyID);
 
         mHandlingBodyID.SetInvalid();
-        mGlobalEntityId.muValue = 0xFFFFFFFFu;
+        mGlobalEntityId = 0xFFFFFFFFu;
         mpDeformationSpec = 0;
         mi16NumPhysicalParts = 0;
         mi16NumHingedParts = 0;

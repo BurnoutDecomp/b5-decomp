@@ -86,7 +86,7 @@ namespace BrnTrafficIO
 
                 VehicleStompingData& lrSlot = mPotentialStompees[liSlot];
                 lrSlot.mfDistanceSquared        = lfDistanceSquared;
-                lrSlot.mStompeeEntityId.muValue = (luEntityIndex << 10) | 0x02000000u;
+                lrSlot.mStompeeEntityId = (luEntityIndex << 10) | 0x02000000u;
                 lrSlot.mStompeePosition         = lPosition;
                 return;
             }

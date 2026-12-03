@@ -10,7 +10,7 @@
 // Layout / member names from the DecFIGS DWARF, gated against the X360 ARTIST binary
 // (BrnGlassSmashEffect::Reset @0x8228F298):
 //   +0x00  mLocalTransform    (Matrix44Affine, 64B)  -- the slot's local placement matrix
-//   +0x40  mVehicleID         (EntityId {u32 muValue}) -- owning vehicle handle
+//   +0x40  mVehicleID         (CgsSceneManager::EntityId) -- owning vehicle handle
 //   +0x44  mGlassEffectHandle (u32)                   -- the LION effect handle (or invalid)
 //   +0x48  mfEffectEndTime    (f32)                   -- game time the effect stops at
 //   +0x4C  mbEffectActive     (bool)                  -- slot in use
@@ -20,7 +20,8 @@
 // ============================================================================
 
 #include "types.hpp"
-#include "BrnCommonTypes.h"                          // Matrix44Affine, EntityId {u32 muValue}
+#include "BrnCommonTypes.h"                          // Matrix44Affine
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 namespace BrnParticle { struct ParticleModule; }     // reached by-pointer by Reset
 
@@ -36,7 +37,7 @@ namespace BrnEffects
         void Reset(u32 luEffectInstance, BrnParticle::ParticleModule* lpParticleModule);
 
         Matrix44Affine mLocalTransform;      // +0x00
-        EntityId       mVehicleID;           // +0x40
+        CgsSceneManager::EntityId       mVehicleID;           // +0x40
         u32            mGlassEffectHandle;   // +0x44
         f32            mfEffectEndTime;      // +0x48
         bool           mbEffectActive;       // +0x4C
@@ -67,7 +68,7 @@ namespace BrnEffects
         // and (only on handle resolve) seat the slot in the vehicle's local frame.
         void FireGlassEffect(const Matrix44Affine& lEffectTransform,
                              const Matrix44Affine& lVehicleTransform,
-                             EntityId lVehicleEntity,
+                             CgsSceneManager::EntityId lVehicleEntity,
                              f32 lfCurrentTime);
 
         // UpdateVehicleEffectPositions @0x8228D208 -- expire timed-out slots, then re-attach

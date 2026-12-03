@@ -7,6 +7,7 @@
 #include "GameShared/GameClasses/Containers/CgsArray.h"       // Array<RecentCrash,64> maRecentCrashes
 #include "GameShared/GameClasses/Containers/CgsRingBuffer.h"  // CgsContainers::FixedRingBuffer<u16,8> mRecentlyHitPropSet
 #include "GameSource/GameState/ModeManager/Debug/BrnCrashScoreDebugComponent.h" // typed first sub-object; owner is forward-declared there
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 // --- crash-mode event / interface parameter types (pointer-only in the decls below) ---
 // The three game events the handlers take; their home is GameSource/GameState/BrnGameEvents.h.
@@ -130,7 +131,7 @@ struct CrashModeScoring
     void DealWithCrashbreakerRequest(const GameStateModuleIO::TriggerCrashBreakerEvent* lpEvent);
     void DealWithHitProp(u16 luPropIndex, u8 luPropFlags);                          // X360 0x82320DC8
     bool DealWithHitTrafficCar(EActiveRaceCarIndex leLocalPlayerActiveRaceCarIndex,
-                               EntityId lEntityIdA, EntityId lEntityIdB,
+                               CgsSceneManager::EntityId lEntityIdA, CgsSceneManager::EntityId lEntityIdB,
                                u16* lpOutVictimIndex);                              // X360 0x82338558
     void DealWithPickup(const GameStateModuleIO::PickupEvent* lpPickupEvent);
     void DealWithScoreForVehicleClass(u16 luTrafficEntityIndex,
@@ -146,7 +147,7 @@ struct CrashModeScoring
     // the ARTIST call site, ProcessGameEvents case 52 @0x823A3E08, lands on a lone `blr` @0x8284CB38
     // (ICF-folded, named BaseCollisionGenerator::Destruct there) and the PS3 body (DecFIGS 0x1CD04C)
     // is `;`. Declared and called so the case-52 arm keeps the console's call.
-    void DealWithPlayerBounced(bool lbOnCar, bool lbWasGoodImpact, EntityId lidImpactEntityId);
+    void DealWithPlayerBounced(bool lbOnCar, bool lbWasGoodImpact, CgsSceneManager::EntityId lidImpactEntityId);
 
     // [showtime-score 2026-08-29] X360 0x82320F38. The recent-stunt de-dupe: record this stunt
     // element's 64-bit CgsID in mRecentStuntSet unless the live window already holds it.

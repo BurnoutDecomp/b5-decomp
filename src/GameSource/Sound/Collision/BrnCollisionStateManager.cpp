@@ -21,6 +21,7 @@
 #include "GameSource/World/BrnEntityTypes.h"   // BrnWorld::E_ENTITYTYPE_* (the car-part contact builder)
 #include "GameSource/Sound/Vehicles/Traffic/BrnTrafficStateManager.h"   // Traffic::TrafficStateManager::TrafficClassToSize
 #include "SharedClasses/Physics/Props/BrnPropPhysicsDataHeader.h"
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 #define KAC_BRNCOLLISIONSTATEMANAGER_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Collision/BrnCollisionStateManager.cpp"  // ARTIST 0x820AD1F0
 #include <algorithm>
 #include <cmath>
@@ -139,8 +140,8 @@ void InputCollision::DebugPrint(const CollisionStateManager& lCollisionManager) 
           << (lpcA ? lpcA : "<NULLSTRING>") << "\t"
           << " Material B(" << CgsDev::E_PRINTMODE_HEXONCE << maMaterial[1] << "): "
           << (lpcB ? lpcB : "<NULLSTRING>") << "\t"
-          << " EntityA: " << CgsDev::E_PRINTMODE_HEXONCE << maEntityID[0].muValue << "\t"
-          << " EntityB: " << CgsDev::E_PRINTMODE_HEXONCE << maEntityID[1].muValue << "\t"
+          << " EntityA: " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(maEntityID[0]) << "\t"
+          << " EntityB: " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(maEntityID[1]) << "\t"
           << " Impulse: " << maParameter[0].GetVector().x << "\t"
           << " CamDist: " << std::sqrt(maParameter[1].GetVector().x) << "\t"
           << " Orientation: " << KAPC_ORIENTATION_NAMES[DebugFlagIndex(meOrientation)] << "\t"
@@ -158,8 +159,8 @@ void OutputCollision::DebugPrint(const CollisionStateManager& lCollisionManager)
           << (lpcA ? lpcA : "<NULLSTRING>") << "\t"
           << " Material B(" << CgsDev::E_PRINTMODE_HEXONCE << maMaterial[1] << "): "
           << (lpcB ? lpcB : "<NULLSTRING>") << "\t"
-          << " EntityA: " << CgsDev::E_PRINTMODE_HEXONCE << maEntityID[0].muValue << "\t"
-          << " EntityB: " << CgsDev::E_PRINTMODE_HEXONCE << maEntityID[1].muValue << "\t"
+          << " EntityA: " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(maEntityID[0]) << "\t"
+          << " EntityB: " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(maEntityID[1]) << "\t"
           << " Impulse: " << maParameter[0].GetVector().x << "\t"
           << " BinIndex: " << static_cast<s32>(miBinIndex) << "\t"
           << " Priority: " << mfPriority << "\t"
@@ -680,8 +681,8 @@ const EeMaterialType KAE_TRAFFIC_CAR_SIZE_TO_MATERIAL_TABLE[Traffic::E_MAX_SIZES
 };
 
 // An EntityId's owner byte and 14-bit entity index (`srwi 24` / `extrwi 14,8` throughout).
-u32 GetEntityOwner(EntityId lEntityId) { return lEntityId.muValue >> 24; }
-u32 GetEntityIndex(EntityId lEntityId) { return (lEntityId.muValue >> 10) & 0x3FFFu; }
+u32 GetEntityOwner(CgsSceneManager::EntityId lEntityId) { return static_cast<u32>(lEntityId) >> 24; }
+u32 GetEntityIndex(CgsSceneManager::EntityId lEntityId) { return (static_cast<u32>(lEntityId) >> 10) & 0x3FFFu; }
 
 const u32 KU_ENTITY_OWNER_WORLD    = 0;
 const u32 KU_ENTITY_OWNER_RACE_CAR = 1;
@@ -705,7 +706,7 @@ const u32 KU_ENTITY_OWNER_PROP     = 3;
 // large, deforming -> medium): the console never reads them here -- the material is the car's
 // SIZE, from the traffic sound output interface.
 // ---------------------------------------------------------------------------
-EeMaterialType MapEntityIdToMaterial(EntityId lEntityId, s32 liPlayerIndex,
+EeMaterialType MapEntityIdToMaterial(CgsSceneManager::EntityId lEntityId, s32 liPlayerIndex,
                                      const LogicInputBuffer& lInput)
 {
     const u32 luOwner = GetEntityOwner(lEntityId);
@@ -888,7 +889,7 @@ AttribSys::Enums::eOrientation::eOrientation MapPositionToOrientationUsingBox(
 // by `addi r3, r30, 0xCF0`.
 // ---------------------------------------------------------------------------
 bool MapPositionToOrientation(Matrix44Affine /*lTransform*/, Vector3 lPosition, Vector3 lNormal,
-                              EntityId lVehicleIdA, EntityId lVehicleIdB,
+                              CgsSceneManager::EntityId lVehicleIdA, CgsSceneManager::EntityId lVehicleIdB,
                               const CollisionStateManager& lMgr,
                               AttribSys::Enums::eOrientation::eOrientation& leOrientation)
 {
@@ -1006,7 +1007,7 @@ InputCollision::InputCollision(const CameraInfo& lCamera, CollisionStateManager&
     , mbCull(false)
 {
     maMaterial[0] = maMaterial[1] = 0;
-    maEntityID[0].muValue = maEntityID[1].muValue = 0;
+    maEntityID[0] = maEntityID[1] = 0;
     mScrapeInfo.mbValid = false;
     mPosition = lSpy.mPointOnA;
 
@@ -1106,7 +1107,7 @@ InputCollision::InputCollision(const CameraInfo& lCamera, CollisionStateManager&
     , mbCull(false)
 {
     maMaterial[0] = maMaterial[1] = 0;
-    maEntityID[0].muValue = maEntityID[1].muValue = 0;
+    maEntityID[0] = maEntityID[1] = 0;
     mScrapeInfo.mbValid = false;
     mPosition = lSpy.mPointOnA;
     maEntityID[0] = lSpy.mEntityIdA;
@@ -1144,12 +1145,12 @@ InputCollision::InputCollision(const CameraInfo& lCamera, CollisionStateManager&
 
     if (GetEntityOwner(lSpy.mEntityIdB) == KU_ENTITY_OWNER_PROP)
     {
-        maEntityID[1].muValue = 0;
+        maEntityID[1] = 0;
         maMaterial[1] = AttribSys::Enums::eMaterialType::World;
 
         InputPropSpy lNewSpy = lSpy;
         lNewSpy.mEntityIdA = lSpy.mEntityIdB;
-        lNewSpy.mEntityIdB.muValue = 0;
+        lNewSpy.mEntityIdB = 0;
         lNewSpy.mPointOnA = lSpy.mPointOnB;
         lNewSpy.mPointOnB = lSpy.mPointOnA;
         InputCollision lNewInputCollision(lCamera, lMgr, lNewSpy, lInput, lfTimeStamp, lfTimeStep);
@@ -1189,7 +1190,7 @@ InputCollision::InputCollision(const CameraInfo& lCamera, CollisionStateManager&
     , mbCull(false)
 {
     maMaterial[0] = maMaterial[1] = 0;
-    maEntityID[0].muValue = maEntityID[1].muValue = 0;
+    maEntityID[0] = maEntityID[1] = 0;
     mScrapeInfo.mbValid = false;
     mPosition = lSpy.mPointOnA;
     maEntityID[0] = lSpy.mEntityIdA;
@@ -1301,7 +1302,7 @@ bool CollisionStateManager::UniqueScrape(const BrnSound::Logic::Collision::Scrap
 // SoundSerialiser and nothing drives a serialiser's mode (BrnSoundLogicModule.cpp case 218), so
 // only the live traffic interface is read.
 // ---------------------------------------------------------------------------
-bool CollisionStateManager::FindEntity(const EntityId& lEntityId, GenericEntity& lEntity) const
+bool CollisionStateManager::FindEntity(const CgsSceneManager::EntityId& lEntityId, GenericEntity& lEntity) const
 {
     const LogicInputBuffer* lpInputBuffer =
         static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())->GetBrnInputStructure();
@@ -1382,14 +1383,14 @@ void CollisionStateManager::UpdateScrapeHistory(const BrnSound::Logic::FrameInfo
 
         const f32 lfAge = lfTime - lrScrape.mfTimeStamp;
         if (!(KF_SCRAPE_IDLE_TIME.GetFloat() > lfAge) ||
-            (lu32LastEntityA != lrScrape.mEntityIdA.muValue && !FindEntity(lrScrape.mEntityIdA, lEntityA)) ||
-            (lu32LastEntityB != lrScrape.mEntityIdB.muValue && !FindEntity(lrScrape.mEntityIdB, lEntityB)))
+            (lu32LastEntityA != static_cast<u32>(lrScrape.mEntityIdA) && !FindEntity(lrScrape.mEntityIdA, lEntityA)) ||
+            (lu32LastEntityB != static_cast<u32>(lrScrape.mEntityIdB) && !FindEntity(lrScrape.mEntityIdB, lEntityB)))
         {
             lrScrape.mbValid = false;
             continue;
         }
-        lu32LastEntityA = lrScrape.mEntityIdA.muValue;
-        lu32LastEntityB = lrScrape.mEntityIdB.muValue;
+        lu32LastEntityA = static_cast<u32>(lrScrape.mEntityIdA);
+        lu32LastEntityB = static_cast<u32>(lrScrape.mEntityIdB);
 
         lrScrape.mRelativeVelocity.GetVector().x = lEntityB.mVelocity.GetVector().x - lEntityA.mVelocity.GetVector().x;
         lrScrape.mRelativeVelocity.GetVector().y = lEntityB.mVelocity.GetVector().y - lEntityA.mVelocity.GetVector().y;
@@ -1746,7 +1747,7 @@ InputCollision::InputCollision(const CameraInfo& lCamera, CollisionStateManager&
     , mbCull(false)
 {
     maMaterial[0] = maMaterial[1] = 0;
-    maEntityID[0].muValue = maEntityID[1].muValue = 0;
+    maEntityID[0] = maEntityID[1] = 0;
     mScrapeInfo.mbValid = false;
     mPosition = lContact.mPointOnA;
     maEntityID[0] = lContact.mEntityIdA;
@@ -1781,7 +1782,7 @@ InputCollision::InputCollision(const CameraInfo& lCamera, CollisionStateManager&
                            luTypeA == BrnWorld::E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART ||
                            luTypeA == BrnWorld::E_ENTITYTYPE_DETACHED_RACECAR_WHEEL ||
                            luTypeA == BrnWorld::E_ENTITYTYPE_DETACHED_TRAFFIC_WHEEL;
-    const EntityId lOther = lbPartIsA ? lContact.mEntityIdB : lContact.mEntityIdA;
+    const CgsSceneManager::EntityId lOther = lbPartIsA ? lContact.mEntityIdB : lContact.mEntityIdA;
     maMaterial[1] = static_cast<u64>(static_cast<s64>(MapEntityIdToMaterial(
         lOther, lInput.GetVehicleInterface()->GetPlayerActiveRaceCarIndex(), lInput)));
 
@@ -1813,10 +1814,10 @@ InputCollision::InputCollision(const CameraInfo& lCamera, CollisionStateManager&
     , mbCull(false)
 {
     maMaterial[0] = maMaterial[1] = 0;
-    maEntityID[0].muValue = maEntityID[1].muValue = 0;
+    maEntityID[0] = maEntityID[1] = 0;
     mScrapeInfo.mbValid = false;
     mPosition = lEvent.mPointOnA;
-    maEntityID[1].muValue = 0;
+    maEntityID[1] = 0;
     maEntityID[0] = lEvent.mVehicleId;
     maMaterial[0] = static_cast<u64>(static_cast<s64>(MapEntityIdToMaterial(
         lEvent.mVehicleId, ModuleInput(lMgr).GetPlayerActiveRaceCarIndex(), lInput)));
@@ -1836,10 +1837,10 @@ InputCollision::InputCollision(const CameraInfo& lCamera, CollisionStateManager&
     , mbCull(false)
 {
     maMaterial[0] = maMaterial[1] = 0;
-    maEntityID[0].muValue = maEntityID[1].muValue = 0;
+    maEntityID[0] = maEntityID[1] = 0;
     mScrapeInfo.mbValid = false;
     mPosition = lEvent.mPointOnA;
-    maEntityID[1].muValue = 0;
+    maEntityID[1] = 0;
     maEntityID[0] = lEvent.mVehicleId;
     maMaterial[0] = static_cast<u64>(static_cast<s64>(MapEntityIdToMaterial(
         lEvent.mVehicleId, ModuleInput(lMgr).GetPlayerActiveRaceCarIndex(), lInput)));
@@ -1861,7 +1862,7 @@ InputCollision::InputCollision(const CameraInfo& lCamera, CollisionStateManager&
 // maParameter[0] = splat |velocity|; the camera lanes from the manager's camera, NOT normalised.
 // ---------------------------------------------------------------------------
 InputCollision::InputCollision(CollisionStateManager& lMgr, BrnPhysics::Deformation::EBodyParts leBodyPart,
-                               EntityId lEntityId, const GenericEntity& lEntity,
+                               CgsSceneManager::EntityId lEntityId, const GenericEntity& lEntity,
                                AttribSys::Enums::eAction::eAction leAction, f32 lfVelocity)
     : mfPriorityAddition(0.0f)
     , meAction(leAction)
@@ -1870,16 +1871,16 @@ InputCollision::InputCollision(CollisionStateManager& lMgr, BrnPhysics::Deformat
     , mbCull(false)
 {
     maMaterial[0] = maMaterial[1] = 0;
-    maEntityID[0].muValue = maEntityID[1].muValue = 0;
+    maEntityID[0] = maEntityID[1] = 0;
     mScrapeInfo.mbValid = false;
     mPosition = lEntity.mPosition;
     maMaterial[0] = static_cast<u64>(static_cast<s64>(MapBodyPartEnumToMateral(leBodyPart)));
     const LogicInputBuffer& lrInput = ModuleInput(lMgr);
     maMaterial[1] = static_cast<u64>(static_cast<s64>(MapEntityIdToMaterial(
         lEntityId, lrInput.GetPlayerActiveRaceCarIndex(), lrInput)));
-    CgsSceneManager::EntityId lPartId(lEntityId.muValue);
+    CgsSceneManager::EntityId lPartId(static_cast<u32>(lEntityId));
     lPartId.SetPartIndex(static_cast<u32>(leBodyPart));
-    maEntityID[0].muValue = lPartId;
+    maEntityID[0] = lPartId;
     maEntityID[1] = lEntityId;
     maParameter[0] = Splat(std::fabs(lfVelocity));
     maParameter[1] = CameraDistanceSquared(mPosition, lMgr.mCameraInfo);
@@ -1910,7 +1911,7 @@ InputCollision::InputCollision(CollisionStateManager& lMgr,
     , mbCull(false)
 {
     maMaterial[0] = maMaterial[1] = 0;
-    maEntityID[0].muValue = maEntityID[1].muValue = 0;
+    maEntityID[0] = maEntityID[1] = 0;
     mScrapeInfo.mbValid = false;
     mPosition = lEntity.mPosition;
     CGS_ASSERT(lEvent.meNewState < BrnPhysics::Deformation::NUM_GLASS_STATES,
@@ -1919,9 +1920,9 @@ InputCollision::InputCollision(CollisionStateManager& lMgr,
     maMaterial[0] = static_cast<u64>(static_cast<s64>(MapEntityIdToMaterial(
         lEvent.mVehicleEntityId, lrInput.GetPlayerActiveRaceCarIndex(), lrInput)));
     maMaterial[1] = static_cast<u64>(static_cast<s64>(MapBodyPartEnumToMateral(lEvent.meGlassPart)));
-    CgsSceneManager::EntityId lPartId(lEvent.mVehicleEntityId.muValue);
+    CgsSceneManager::EntityId lPartId(static_cast<u32>(lEvent.mVehicleEntityId));
     lPartId.SetPartIndex(static_cast<u32>(lEvent.meNewState));
-    maEntityID[0].muValue = lPartId;
+    maEntityID[0] = lPartId;
     maEntityID[1] = lEvent.mVehicleEntityId;
     maParameter[0] = KF_MAX_IMPULSE;
     maParameter[1] = CameraDistanceSquared(lEntity.mPosition, lMgr.mCameraInfo);
@@ -1965,10 +1966,10 @@ void CollisionStateManager::UpdateGlass(const BrnPhysics::Deformation::Deformati
     {
         const BrnPhysics::Deformation::GlassSmashOrCrackEvent& lrEvent =
             lpQueue->GetEvent(static_cast<s32>(lu32Index));
-        if (lu32LastVehicle == lrEvent.mVehicleEntityId.muValue ||
+        if (lu32LastVehicle == static_cast<u32>(lrEvent.mVehicleEntityId) ||
             FindEntity(lrEvent.mVehicleEntityId, lEntity))
         {
-            lu32LastVehicle = lrEvent.mVehicleEntityId.muValue;
+            lu32LastVehicle = static_cast<u32>(lrEvent.mVehicleEntityId);
             InputCollision lCollision(*this, lrEvent, lEntity);
             AddInputCollision(lCollision);
         }
@@ -2028,10 +2029,10 @@ void CollisionStateManager::UpdateHingingBodyParts(
             const bool lbWasOpen = lpCached->mbHingeOpen;
             const bool lbWasClosed = lpCached->mbHingeClose;
             const f32 lfVelocityChange = lfNewVelocity - lfOldVelocity;
-            if (lu32LastVehicle == lpCached->mEvent.mVehicleId.muValue ||
+            if (lu32LastVehicle == static_cast<u32>(lpCached->mEvent.mVehicleId) ||
                 FindEntity(lpCached->mEvent.mVehicleId, lEntity))
             {
-                lu32LastVehicle = lpCached->mEvent.mVehicleId.muValue;
+                lu32LastVehicle = static_cast<u32>(lpCached->mEvent.mVehicleId);
                 if (lbWasOpen != lbOpen && !lbWasOpen)
                 {
                     InputCollision lCollision(*this, lpCached->mEvent.meType, lpCached->mEvent.mVehicleId,
@@ -2141,10 +2142,10 @@ void CollisionStateManager::CullInputCollisions_RemoveDuplicates()
         while (luJ < luCount)
         {
             InputCollision* lpOther = lapCollisions[luJ];
-            const bool lbSame = lpWinner->maEntityID[0].muValue == lpOther->maEntityID[0].muValue
-                             && lpWinner->maEntityID[1].muValue == lpOther->maEntityID[1].muValue;
-            const bool lbReverse = lpWinner->maEntityID[0].muValue == lpOther->maEntityID[1].muValue
-                                && lpWinner->maEntityID[1].muValue == lpOther->maEntityID[0].muValue;
+            const bool lbSame = static_cast<u32>(lpWinner->maEntityID[0]) == static_cast<u32>(lpOther->maEntityID[0])
+                             && static_cast<u32>(lpWinner->maEntityID[1]) == static_cast<u32>(lpOther->maEntityID[1]);
+            const bool lbReverse = static_cast<u32>(lpWinner->maEntityID[0]) == static_cast<u32>(lpOther->maEntityID[1])
+                                && static_cast<u32>(lpWinner->maEntityID[1]) == static_cast<u32>(lpOther->maEntityID[0]);
             if ((lbSame || (lbReverse && lpOther->mePipeline == InputCollision::E_REGULAR))
                 && lpWinner->meOrientation == lpOther->meOrientation)
             {
@@ -2207,8 +2208,8 @@ void CollisionStateManager::CullAgainstPlaying()
                 (lrInput.maMaterial[0] == lrPlaying.maMaterial[0] && lrInput.maMaterial[1] == lrPlaying.maMaterial[1])
                 || (lbRegular && lrInput.maMaterial[0] == lrPlaying.maMaterial[1] && lrInput.maMaterial[1] == lrPlaying.maMaterial[0]);
             const bool lbEntities =
-                (lrInput.maEntityID[0].muValue == lrPlaying.maEntityID[0].muValue && lrInput.maEntityID[1].muValue == lrPlaying.maEntityID[1].muValue)
-                || (lbRegular && lrInput.maEntityID[0].muValue == lrPlaying.maEntityID[1].muValue && lrInput.maEntityID[1].muValue == lrPlaying.maEntityID[0].muValue);
+                (static_cast<u32>(lrInput.maEntityID[0]) == static_cast<u32>(lrPlaying.maEntityID[0]) && static_cast<u32>(lrInput.maEntityID[1]) == static_cast<u32>(lrPlaying.maEntityID[1]))
+                || (lbRegular && static_cast<u32>(lrInput.maEntityID[0]) == static_cast<u32>(lrPlaying.maEntityID[1]) && static_cast<u32>(lrInput.maEntityID[1]) == static_cast<u32>(lrPlaying.maEntityID[0]));
             if (!lbMaterials || !lbEntities
                 || mFrameInformation.meFatality.GetCurrent() != lrPlaying.meFatality
                 || mFrameInformation.meImpactTime.GetCurrent() != lrPlaying.meImpactTime)

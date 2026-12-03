@@ -8,6 +8,7 @@
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"                     // gpDebugPrint / gxMessageFilterFlags (HIDE_ONLINE lines)
 #include "GameSource/GameState/BrnGameActions.h"                               // Prepare/StartPlaying/DriveThruJunkYard action payloads
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleDriverInputInterface.h" // UpdateNetworkCatchup's driver queue
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\VehicleManager/BrnVehicleManager.h"
 #include <cstddef>  // offsetof (layout asserts)
 #include <cstring>  // std::memcpy (asm reinterprets a stat word's bit pattern as int / float)
@@ -128,7 +129,7 @@ namespace Vehicle
     // slot holds the 0x7F "no vehicle" sentinel.
     // -------------------------------------------------------------------------------------------
     bool VehicleManager::GetTrafficPhysicsEntityIDFromGlobalEntityID_Safe(u32 luGlobalEntityId,
-                                                                          EntityId* lpOutPhysicsEntityId)
+                                                                          CgsSceneManager::EntityId* lpOutPhysicsEntityId)
     {
         CGS_ASSERT_AT(lpOutPhysicsEntityId != 0, "lpOutPhysicsEntityId != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 943);
 
@@ -146,7 +147,7 @@ namespace Vehicle
             return false;
 
         // (asm fires a debug assert that the physical index is < 0x4000 here; debug-only, not reproduced.)
-        lpOutPhysicsEntityId->muValue =
+        *lpOutPhysicsEntityId =
             (static_cast<u32>(lu8PhysicalIndex) << KU_ENTITY_INDEX_SHIFT) | KU_ENTITYTYPE_TRAFFIC_VEHICLE_BITS;
         return true;
     }
@@ -180,9 +181,9 @@ namespace Vehicle
     // in tension -- one of them was simply wrong. The manager is embedded by name now and this
     // branch delegates, as the X360 does.
     // -------------------------------------------------------------------------------------------
-    void* VehicleManager::GetVehiclePhysi(EntityId lPhysicsVehicleId)
+    void* VehicleManager::GetVehiclePhysi(CgsSceneManager::EntityId lPhysicsVehicleId)
     {
-        const u32 luOwner = (lPhysicsVehicleId.muValue >> 24) & 0xFFu;   // asm srwi r30, r31, 24
+        const u32 luOwner = (static_cast<u32>(lPhysicsVehicleId) >> 24) & 0xFFu;   // asm srwi r30, r31, 24
         if (luOwner != KU_ENTITY_OWNER_RACECAR)
         {
             CGS_ASSERT_AT(luOwner == KU_ENTITY_OWNER_TRAFFIC_VEHICLE,
@@ -203,7 +204,7 @@ namespace Vehicle
 
         // RACECAR branch (asm: extrwi index ; mulli 0x1460 ; add this ; addi 0x740
         //                     == 5216*index + this + 1856 == &maRaceCarVehicles[index]).
-        const u32 luIndex = (lPhysicsVehicleId.muValue >> KU_ENTITY_INDEX_SHIFT) & KU_ENTITY_INDEX_MASK;
+        const u32 luIndex = (static_cast<u32>(lPhysicsVehicleId) >> KU_ENTITY_INDEX_SHIFT) & KU_ENTITY_INDEX_MASK;
         return &maRaceCarVehicles[luIndex];
     }
 

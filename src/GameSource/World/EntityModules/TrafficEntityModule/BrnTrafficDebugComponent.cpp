@@ -12,6 +12,7 @@
 #define CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/TrafficEntityModule/BrnTrafficDebugComponent.cpp"
 #define CGS_ARTIST_ABS_BRNTRAFFICENTITYMODULE_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\trafficentitymodule\\BrnTrafficEntityModule.h"
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 #undef CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficDebugComponent.h"
 #include "SharedClasses/Traffic/BrnTrafficSection.h"       // Section, LaneRung, Neighbour
@@ -1764,10 +1765,10 @@ void DebugComponent::DrawShowtime(CgsDev::Debug3DImmediateRender* lpDisplay) con
         Matrix44Affine lTransform = mpModule->maVehicleTransforms[luVehicle];
         lTransform.Pos() = lTransform.Pos() + TrafficVector3(0, 3, 0, 0);
         lpDisplay->DrawSolidBox(lMin, lMax, lTransform, lCrashColour);
-        const EntityId lTarget = lrVehicle.GetSympatheticCrashTarget();
-        if ((lTarget.muValue >> 24) == 2)
+        const CgsSceneManager::EntityId lTarget = lrVehicle.GetSympatheticCrashTarget();
+        if ((static_cast<u32>(lTarget) >> 24) == 2)
         {
-            Matrix44Affine lTargetTransform = mpModule->GetVehicleTransform((lTarget.muValue >> 10) & 0x3FFF);
+            Matrix44Affine lTargetTransform = mpModule->GetVehicleTransform((static_cast<u32>(lTarget) >> 10) & 0x3FFF);
             lTargetTransform.Pos() = lTargetTransform.Pos() + TrafficVector3(0, 3, 0, 0);
             lpDisplay->DrawLine(lTransform.Pos(), lTargetTransform.Pos(), lCrashColour);
             lpDisplay->DrawSolidBox(lMin, lMax, lTargetTransform, lLandingColour);

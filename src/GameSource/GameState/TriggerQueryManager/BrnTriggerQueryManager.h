@@ -36,6 +36,7 @@
 #include "GameShared/GameClasses/Module/CgsBaseEventReceiverQueue.h"                // CgsModule::EventReceiverQueue<3072,16> (Prepare's reply queue)
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"                  // CgsResource::ResourcePtr<T>
 #include "GameSource/World/EntityModules/TriggerEntityModule/SharedIO/BrnTriggerEntityModuleInputInterface.h" // BrnWorld::TriggerEntityModuleIO::InRemoveTriggerEvent
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 // Foreign types this dispatcher routes hits into. The three target functions only call named
 // methods on these / store pointers to them, so forward declarations + the declared-only methods
@@ -126,7 +127,7 @@ public:
     void CacheSoundQueryPositions(const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface*);
     void PostSoundActions(GameStateModuleIO::OutputBuffer*);
     void CheckSoundActions(const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface*);
-    bool IsSoundActionPresent(EntityId, GameStateModuleIO::SoundTriggerAction::eType) const;
+    bool IsSoundActionPresent(CgsSceneManager::EntityId, GameStateModuleIO::SoundTriggerAction::eType) const;
 
     // ---- previously-committed functions of this class (kept) ----
 

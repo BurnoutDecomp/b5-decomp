@@ -19,6 +19,7 @@
 #include "GameSource/AttribSys/Generated/classes/propscrashbinlist.h"
 #include "GameSource/AttribSys/Generated/classes/proptomaterialmappings.h"
 #include "GameShared/GameClasses/System/Resource/CgsResourceHandle.h"
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 namespace BrnDirector { namespace Camera { struct Camera; } }
 namespace BrnPhysics { namespace ContactSpy { struct BaseContact; class PropContact; } }
@@ -229,7 +230,7 @@ class CollisionStateManager;
 // DWARF BrnCollisionStateManager.cpp:3593, ARTIST @0x826A0CF8. The material an entity collides
 // as: the world, the player's car or another race car, a traffic car by its vehicle class, or
 // Nothing for any other owner. See BrnCollisionStateManager.cpp.
-EeMaterialType MapEntityIdToMaterial( EntityId lEntityId, s32 liPlayerIndex,
+EeMaterialType MapEntityIdToMaterial( CgsSceneManager::EntityId lEntityId, s32 liPlayerIndex,
                                       const LogicInputBuffer& lInput );
 
 // DWARF BrnCollisionStateManager.cpp:3677, ARTIST @0x82688CF8 (the console's own spelling). The
@@ -249,7 +250,7 @@ AttribSys::Enums::eOrientation::eOrientation MapPositionToOrientationUsingBox(
 // race car A from the collision manager's race-car cache; false (and Front) when A is not an
 // active race car. The leading matrix is passed and never read.
 bool MapPositionToOrientation( Matrix44Affine lTransform, Vector3 lPosition, Vector3 lNormal,
-                               EntityId lVehicleIdA, EntityId lVehicleIdB,
+                               CgsSceneManager::EntityId lVehicleIdA, CgsSceneManager::EntityId lVehicleIdB,
                                const CollisionStateManager& lMgr,
                                AttribSys::Enums::eOrientation::eOrientation& leOrientation );
 
@@ -348,7 +349,7 @@ private:
     enum { E_MAX_SCRAPE_HISTORY = 16 };   // FindOldestScrapeInHistory's assert (cpp:2992) / `cmpwi 0x10`
     void UpdateScrapes(const BrnSound::Logic::FrameInformation& lrFrame);
     BrnSound::Logic::Collision::ScrapeInfo* FindOldestScrapeInHistory();
-    bool FindEntity(const EntityId& lEntityId, GenericEntity& lEntity) const;
+    bool FindEntity(const CgsSceneManager::EntityId& lEntityId, GenericEntity& lEntity) const;
     bool UniqueScrape(const BrnSound::Logic::Collision::ScrapeInfo& lScrapeInfo,
                       const InputCollision* const* lapCollisions, u32 lu32Count) const;
     void UpdateScrapeHistory(const BrnSound::Logic::FrameInformation& lrFrame);

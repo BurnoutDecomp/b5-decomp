@@ -6,6 +6,7 @@
 #include "GameShared/GameClasses/Sound/Playback/CgsCommon.h"
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiStateInterface.h"
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\""../Sound/Module/LogicModule/BrnSoundLogicModule.cpp"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT (attached-buffer guard)
 #include <cstdlib>   // std::getenv (the [music] GUI-33 witness)
@@ -170,7 +171,7 @@ void SoundLogicModule::ResourcesAreReady()
 // word is compared by its packed value (muValue), matching the X360 raw-word load.
 const BrnGameState::GameStateModuleIO::SoundTriggerAction*
 SoundLogicModule::GetSoundTriggerAction(
-    EntityId leEntityId,
+    CgsSceneManager::EntityId leEntityId,
     BrnGameState::GameStateModuleIO::SoundTriggerAction::eType leType)
 {
     const BrnGameState::GameStateModuleIO::SoundTriggerAction* lpResult = 0;
@@ -181,7 +182,7 @@ SoundLogicModule::GetSoundTriggerAction(
         {
             break;
         }
-        if (maTriggerActions.Ge(luIndex).mEntityId.muValue == leEntityId.muValue &&
+        if (static_cast<u32>(maTriggerActions.Ge(luIndex).mEntityId) == static_cast<u32>(leEntityId) &&
             maTriggerActions.Ge(luIndex).meResultType == leType)
         {
             lpResult = &maTriggerActions.Ge(luIndex);

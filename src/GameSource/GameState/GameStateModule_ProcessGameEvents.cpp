@@ -1,5 +1,6 @@
 // ARTIST 0x823A0A18. Each handler group owns the typed payloads for its cases.
 #include "GameSource/GameState/BrnGameStateModule.h"
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
@@ -2646,15 +2647,15 @@ void GameStateModule::ProcessGameEvents_Group5(s32                              
         lBouncyBouncy.mu8EventByte7          = lpBounceEvent->mbGoodImpact ? 1 : 0;
         lBouncyBouncy.miCurrentComboCount    = lpCrashScorer->GetCurrentComboCount();
         lBouncyBouncy.miTotalVehiclesCrashed = lpCrashScorer->GetNumCarsCrashed();
-        lBouncyBouncy.miEventWord2           = static_cast<s32>(lpBounceEvent->midImpactEntityId.muValue);
+        lBouncyBouncy.miEventWord2           = static_cast<s32>(static_cast<u32>(lpBounceEvent->midImpactEntityId));
         lBouncyBouncy.mContactPoint          = lpBounceEvent->mContactPoint;
         lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lBouncyBouncy),
                                 GameStateModuleIO::E_ACTION_JUST_BOUNCED,
                                 static_cast<s32>(sizeof(lBouncyBouncy)));
 
         // The three arguments are read back from the posted record.
-        EntityId lImpactEntityId;
-        lImpactEntityId.muValue = static_cast<u32>(lBouncyBouncy.miEventWord2);
+        CgsSceneManager::EntityId lImpactEntityId;
+        lImpactEntityId = static_cast<u32>(lBouncyBouncy.miEventWord2);
         lpCrashScorer->DealWithPlayerBounced(lBouncyBouncy.mbOnCar, lBouncyBouncy.mu8EventByte7 != 0, lImpactEntityId);
         break;
     }

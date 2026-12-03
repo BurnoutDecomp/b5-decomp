@@ -13,6 +13,7 @@
 #include "GameSource/Physics/VehicleManager/BrnVehicleManager.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
 #include <cstdlib>
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 namespace BrnPhysics
 {
@@ -42,8 +43,8 @@ namespace Vehicle
     // :1257) gives the true 10-parameter shape used here; the returned `HIDWORD(a1)` the pseudocode
     // produces is the SetRaceCarCrashing result threaded back through r4, which the void return drops.
     // -------------------------------------------------------------------------------------------
-    void VehicleManager::InstantTakedown(EntityId lVictimEntityId,
-                                         EntityId lAggressorEntityId,
+    void VehicleManager::InstantTakedown(CgsSceneManager::EntityId lVictimEntityId,
+                                         CgsSceneManager::EntityId lAggressorEntityId,
                                          Vector3 lCollisionNormal,
                                          Vector3 lContactPoint,
                                          f32 lfNormalStressSq,
@@ -58,8 +59,8 @@ namespace Vehicle
         (void)lfNormalStressSq;
 
         // Decode both entities to their active-car slots (TU-wide packing: bits 10..23 of muValue).
-        const s32 liVictimActiveRaceCarIndex    = static_cast<s32>((lVictimEntityId.muValue    >> 10) & 0x3FFF);
-        const s32 liAggressorActiveRaceCarIndex = static_cast<s32>((lAggressorEntityId.muValue >> 10) & 0x3FFF);
+        const s32 liVictimActiveRaceCarIndex    = static_cast<s32>((static_cast<u32>(lVictimEntityId)    >> 10) & 0x3FFF);
+        const s32 liAggressorActiveRaceCarIndex = static_cast<s32>((static_cast<u32>(lAggressorEntityId) >> 10) & 0x3FFF);
 
         // Master gate: do nothing at all unless takedowns are currently enabled.
         if (!mbSlamsAndShuntsOn)

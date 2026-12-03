@@ -16,6 +16,7 @@
 // ============================================================================
 
 #include <cstddef>     // offsetof (the traffic-state-queue seat gate inside VehicleOutputInterface)
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 #include "types.hpp"
 #include "GameShared/GameClasses/Module/CgsEventQueue.h"                          // CgsModule::EventQueue<T,N>
@@ -111,7 +112,7 @@ namespace Vehicle
         // from the old `const void*` to the DWARF's second parameter (BrnVehicleOutputInterface.h
         // :352, `void AddTrafficState(EntityId, const PhysicalTrafficVehicle*)`); the caller
         // PhysicalTrafficManager::WriteOutVehicleStats @0x825F0308 passes &mpaTrafficVehicles[i].
-        void AddTrafficState(EntityId lEntityID, const PhysicalTrafficVehicle* lpPhysicalTrafficVehicle);
+        void AddTrafficState(CgsSceneManager::EntityId lEntityID, const PhysicalTrafficVehicle* lpPhysicalTrafficVehicle);
 
         // DWARF :354. The read half of the pair above. No out-of-line X360 symbol: the console
         // inlines it as a bare `<vehicleOut> + 0x2620` at its one consumer,
@@ -146,7 +147,7 @@ namespace Vehicle
                                 const RaceCarPhysics* lpRaceCarPhysics,
                                 const VehicleDriver*  lpDriver,
                                 bool                  lbForceReset);
-        void SetEntityID(s32 liRaceCarIndex, EntityId lEntityID);
+        void SetEntityID(s32 liRaceCarIndex, CgsSceneManager::EntityId lEntityID);
         void SetRaceCarHidden(s32 liRaceCarIndex, bool lbHidden);
         void SetWheelTransform(u8 lu8RaceCarIndex, u8 lu8Wheel, Matrix44Affine lTransform);
 
@@ -281,8 +282,8 @@ namespace Vehicle
         // type is NONE -- so no car-vs-car crash committed by the physics sink could ever be
         // scored as a takedown. Every argument below now maps one-to-one onto a RaceCarCrashEvent
         // field, so nothing is modelled away any more.
-        void AddRaceCarCrashEvent(EntityId lVictimEntityId,
-                                  EntityId lCrasherEntityId,
+        void AddRaceCarCrashEvent(CgsSceneManager::EntityId lVictimEntityId,
+                                  CgsSceneManager::EntityId lCrasherEntityId,
                                   Vector3 lvCrashNormal,
                                   Vector3 lvContactPoint,
                                   bool lbIsPrimaryCrash,
@@ -318,7 +319,7 @@ namespace Vehicle
         void Construct();
 
         // @0x825C0658: queue a "physical-traffic vehicle crashed" event and return its slot index.
-        s32 AddCrashedTrafficEvent(VolumeInstanceId lVolumeInstanceID, EntityId lCrasherEntityID);
+        s32 AddCrashedTrafficEvent(VolumeInstanceId lVolumeInstanceID, CgsSceneManager::EntityId lCrasherEntityID);
 
         // @0x825C0758 (25 insns) -- a REAL out-of-line body,
         // not an inline: it was simply missing from .ida-exports and was dumped with headless idat
@@ -326,7 +327,7 @@ namespace Vehicle
         // EntityId, ETrafficType)`. Three asserts (this header's own :481/:482/:484), then append
         // to mRemovedTrafficEventQueue (console +0x7A0) and return miLength - 1.
         // Callers: PhysicalTrafficManager::RecycleTrafficVehicle x2, ::CheckForTrafficHittingWater.
-        s32 AddTrafficRemovedEvent(EntityId lRemovedVehicleEntityId, ETrafficType leTrafficType);
+        s32 AddTrafficRemovedEvent(CgsSceneManager::EntityId lRemovedVehicleEntityId, ETrafficType leTrafficType);
 
         // @0x827A9B20: hand-written copy assignment. Clears each event queue member (miLength = 0,
         // the same store-8-zero the generic BaseEventQueue<T>::Clear() does) then Append()s the
@@ -429,7 +430,7 @@ namespace Vehicle
         // BaseEventQueue<TrafficSlammedEvent>::AddEvent over a 5-word stack record. 0x150 == 336 ==
         // mSlammedTrafficEventQueue's seat below, so this reaches the same member by name. The five
         // parameters ARE the five TrafficSlammedEvent fields, in order.
-        void AddSlammedTrafficEvent(EntityId lTrafficId, EntityId lEntityThatSlammedIt,
+        void AddSlammedTrafficEvent(CgsSceneManager::EntityId lTrafficId, CgsSceneManager::EntityId lEntityThatSlammedIt,
                                     eCrashTrafficType leCrashTrafficType,
                                     f32 lfSteeringDirection, f32 lfDriveDirection)
         {

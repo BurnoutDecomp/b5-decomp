@@ -107,6 +107,7 @@
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleInputInterface.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 #include "rw/math/vpu/vector3_operation.h"   // Dot, Normalize, IsValid
 #include "rw/math/vpu/vector4_operation.h"   // Splat
@@ -188,8 +189,8 @@ void TrafficEntityModule::CrashVehicleForSympatheticCrashState(
 
     if (lpVehicle->IsRecoveringFromSlam())
     {
-        EntityId lInvalid;
-        lInvalid.muValue = 0xFFFFFFFFu;   // `li r31, -1`
+        CgsSceneManager::EntityId lInvalid;
+        lInvalid = 0xFFFFFFFFu;   // `li r31, -1`
         RecordTrafficVehicleIsPhysical(luVehicle,
                                        MakeTrafficEntityId(luVehicle),
                                        lInvalid,
@@ -199,8 +200,8 @@ void TrafficEntityModule::CrashVehicleForSympatheticCrashState(
 
     CGS_ASSERT(luVehicle < (1u << 14), "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)");  // CgsEntityId.h:116
 
-    EntityId lGlobalTrafficId;
-    lGlobalTrafficId.muValue = (luVehicle << 10) | (BrnPhysics::Vehicle::KU_ENTITYTYPE_TRAFFIC_VEHICLE << 24);
+    CgsSceneManager::EntityId lGlobalTrafficId;
+    lGlobalTrafficId = (luVehicle << 10) | (BrnPhysics::Vehicle::KU_ENTITYTYPE_TRAFFIC_VEHICLE << 24);
 
     lpOutput->GetVehicleInputInterface()->SetTrafficCrashing(lGlobalTrafficId);
 
@@ -240,14 +241,14 @@ void TrafficEntityModule::CrashVehicleForSympatheticCrashState(
 // =================================================================================================
 void TrafficEntityModule::UpdateSympatheticCrashing(
         u32 luVehicle,
-        EntityId lEntityId,
+        CgsSceneManager::EntityId lEntityId,
         BrnTrafficIO::OutputBuffer_PrePhysics* lpOutput,
         BrnPhysics::Vehicle::BrnTrafficDriverControls* lpOutControls,
         f32 lfTimeStep)
 {
     CGS_ASSERT_AT(lpOutput       != 0, "lpOutputBuffer", __FILE__, 16288);                // :16288
     CGS_ASSERT_AT(lpOutControls  != 0, "lpOutControls", __FILE__, 16289);                 // :16289
-    CGS_ASSERT_AT(lEntityId.muValue != 0xFFFFFFFFu, "lTarget.IsValid()", __FILE__, 16290);// :16290
+    CGS_ASSERT_AT(static_cast<u32>(lEntityId) != 0xFFFFFFFFu, "lTarget.IsValid()", __FILE__, 16290);// :16290
     CGS_ASSERT(luVehicle < KU_MAX_TOTAL_TRAFFIC, "luIndex < KU_MAX_TOTAL_TRAFFIC");   // .h:2459
 
     Vehicle* const lpVehicle = GetVehicle(luVehicle);

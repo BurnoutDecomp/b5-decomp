@@ -21,6 +21,7 @@
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerModuleIO.h"          // CgsSceneManager::SceneManagerIO::OutEventLineTestNearestResult
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerIO_TriangleCache.h"  // CgsSceneManager::SceneManagerIO::TriangleCacheInterface
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"          // the create/remove/reset/traffic/impact event structs
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 namespace BrnPhysics
 {
@@ -79,7 +80,7 @@ namespace Vehicle
         // header lines :483/:484/:485/:486. The DWARF return is void; the console leaves
         // AddEvent's result in r3 and its one caller (TrafficEntityModule::AddVehicleToPhysics
         // @0x827427C0) does not read it.
-        void CreatePhysicalTraffic(VolumeInstanceId lVolumeInstanceId, EntityId lCrasherId,
+        void CreatePhysicalTraffic(VolumeInstanceId lVolumeInstanceId, CgsSceneManager::EntityId lCrasherId,
                                    Matrix44Affine lInitialTransform,
                                    Vector3 lInitialVelocity, Vector3 lAngularVelocity,
                                    u64 lCarAssetAttribKey,       // Attribute::Key -- 8 bytes
@@ -148,8 +149,8 @@ namespace Vehicle
                           BrnPhysics::Deformation::DeformationResetType leDeformationResetType);
 
         // @0x8271D138 / @0x8271D1B8: enqueue a "traffic vehicle (not) crashing" event.
-        void SetTrafficCrashing(EntityId lEntityId);
-        void SetTrafficNotCrashing(EntityId lEntityId);
+        void SetTrafficCrashing(CgsSceneManager::EntityId lEntityId);
+        void SetTrafficNotCrashing(CgsSceneManager::EntityId lEntityId);
 
         // @0x822B4770: mark an active-race-car slot as added-for-collision.
         void SetRaceCarAddedForCollision(EActiveRaceCarIndex leRaceCarIndex);
@@ -164,14 +165,14 @@ namespace Vehicle
         // i.e. mSetRaceCarCollisionEventQueue (+131744) / mSetRaceCarCullingGroupEventQueue (+131836),
         // the queues VehicleManager::ProcessCollisionEvents @0x825E8F28 drains. Header-only inlines,
         // same shape as RemoveRaceCar / RemovePhysicalTraffic above.
-        void SetRaceCarCollision(EntityId lBodyId, bool lbCollide)
+        void SetRaceCarCollision(CgsSceneManager::EntityId lBodyId, bool lbCollide)
         {
             SetRaceCarCollisionEvent lEvent;
             lEvent.mBodyId   = lBodyId;       // stw var_40
             lEvent.mbCollide = lbCollide;     // stb var_3C
             mSetRaceCarCollisionEventQueue.AddEvent(lEvent);
         }
-        void SetRaceCarCullingGroup(EntityId lBodyId, SetRaceCarCullingGroupEvent::CullingGroup lCullingGroup)
+        void SetRaceCarCullingGroup(CgsSceneManager::EntityId lBodyId, SetRaceCarCullingGroupEvent::CullingGroup lCullingGroup)
         {
             SetRaceCarCullingGroupEvent lEvent;
             lEvent.mBodyId       = lBodyId;       // stw var_40

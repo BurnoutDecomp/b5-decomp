@@ -93,7 +93,7 @@ void RaceCarCache::Update( const BrnWorld::RaceCarEntityModuleIO::RCEntityActive
             const BrnPhysics::Vehicle::RaceCarState* lpState = lInterface.GetRaceCarState( leIndex );
             lrCar.mTransform = lpState->mTransform;
             const BrnPhysics::Deformation::CarState* lpCarState =
-                lDeformationState.GetCarStateF( lpState->mEntityId.muValue );
+                lDeformationState.GetCarStateF( static_cast<u32>(lpState->mEntityId) );
             if ( lpCarState )
             {
                 lrCar.mComOffset = lpState->mComOffset;

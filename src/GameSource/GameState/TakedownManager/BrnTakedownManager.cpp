@@ -635,7 +635,7 @@ namespace BrnGameState
         // self-inflicted crash; do not add one.
         CgsSceneManager::EntityId GetCrasherEntityId(const RaceCarCrashEvent* lpCrashEvent)
         {
-            return CgsSceneManager::EntityId(lpCrashEvent->mCrasherEntityID.muValue);
+            return CgsSceneManager::EntityId(static_cast<u32>(lpCrashEvent->mCrasherEntityID));
         }
 
         // The active-race-car output interface speaks the GLOBAL ::EActiveRaceCarIndex

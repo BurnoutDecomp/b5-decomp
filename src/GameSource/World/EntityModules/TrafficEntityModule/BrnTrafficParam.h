@@ -5,6 +5,7 @@
 #include "GameShared/GameClasses/Containers/CgsFastBitArray.h"
 #include "BrnCommonTypes.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 // The header's recorded assertion path (ARTIST 0x820BB000).
 #ifndef CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE
@@ -196,7 +197,7 @@ public:
     u8  muCurrentSectionDirection; // 0x41
     u8  mauNeighbourEndRung[2]; // 0x42
     u16 mauNeighbourData[2];    // 0x44
-    EntityId mSympCrashTarget;  // 0x48
+    CgsSceneManager::EntityId mSympCrashTarget;  // 0x48
     u16 mauHistorySegments[KU_PARAM_NUM_SEGMENTS_TO_REMEMBER]; // 0x4C
     u16 mauHistoryHulls[KU_PARAM_NUM_SEGMENTS_TO_REMEMBER];    // 0x58
     u8  muNextHistoryToWrite;   // 0x64

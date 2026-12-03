@@ -1,6 +1,7 @@
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnPhysicalBodyPart.h"
 #include "GameShared/GameClasses/Geometric/Primitives/CgsBox.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"   // gpDebugPrint (walls leg 4 gates)
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 #define KAC_BRNPHYSICALBODYPART_H "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\deformationmanager\\deformationphysics\\BrnPhysicalBodyPart.h"  // ARTIST 0x820936F8 (header-inline bodies' asserts)
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnIKBodyPart.h"           // IKBodyPart, GetActiveJointSpec/Index, CheckSensorForcesForJointDetachment
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnDeformableObject.h"      // DeformableObject (GetVehicleBody / transform delta path)
@@ -556,7 +557,7 @@ namespace Deformation
     // (w lane zeroed), the +352/+384/+400/+432/+448 zero stores clear the packed joint rows, and
     // CalcBoundingBox(lVehicleTransform) builds the oriented box.
     // =========================================================================================
-    void PhysicalBodyPart::Prepare(BurnoutBodyPartID lPartId, EntityId lGlobalVehicleId,
+    void PhysicalBodyPart::Prepare(BurnoutBodyPartID lPartId, CgsSceneManager::EntityId lGlobalVehicleId,
                                    const DeformableObject* lpDeformableObject, const IKBodyPart* lpIKPart,
                                    Matrix44Affine lGraphicsTransform, Matrix44Affine lVehicleTransform)
     {
@@ -718,7 +719,7 @@ namespace Deformation
     // The owning vehicle's global entity id (part+0x1D8 = mGlobalVehicleId -- the `lwz r10,
     // 0x1D8(r31)` both detached-part output events copy into their id field).
     // =========================================================================================
-    EntityId PhysicalBodyPart::GetGlobalEntityId() const
+    CgsSceneManager::EntityId PhysicalBodyPart::GetGlobalEntityId() const
     {
         return mGlobalVehicleId;
     }
@@ -2194,15 +2195,15 @@ namespace Deformation
         const u32 luOwner       = mRigidBodyId.GetOwner();                 // srwi r4, r11, 24
         const u32 luPartIndex   = mRigidBodyId.GetIKPartIndex();           // clrlwi r6, r11, 22
         const u32 luEntityIndex =                                          // extrwi r5, r10, 14, 8
-            (mGlobalVehicleId.muValue >> BurnoutBodyPartIDLayout::KU_ENTITY_INDEX_BASE)
+            (static_cast<u32>(mGlobalVehicleId) >> BurnoutBodyPartIDLayout::KU_ENTITY_INDEX_BASE)
             & ((1u << BurnoutBodyPartIDLayout::KU_NUM_BITS_FOR_ENTITY_NUM) - 1u);
 
-        lEvent.mEntityIdA.muValue =
+        lEvent.mEntityIdA =
               (luOwner       << BurnoutBodyPartIDLayout::KU_OWNER_BASE)
             | (luEntityIndex << BurnoutBodyPartIDLayout::KU_ENTITY_INDEX_BASE)
             |  luPartIndex;
-        lEvent.mEntityIdB.muValue = 0u;
-        lEvent.mCollisionTagB.muValue = 0xFFFF8000u;
+        lEvent.mEntityIdB = 0u;
+        lEvent.mCollisionTagB.Construct(0x8000, 0xFFFF);
 
         // ---- the contact point's world velocity under the vehicle's rigid motion ----
         // ARTIST 8260B9A4..BA54: the contact and penetration are full
@@ -2508,7 +2509,6 @@ namespace Deformation
 
 // FOLDED FROM BrnPhysicalBodyPart_Construct.cpp
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnPhysicalBodyPart.h"
-#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 #include "GameShared/GameClasses/Core/CgsAssert.h"             // CGS_ASSERT
 
 #include <cstring>   // memset (matching the X360 memset of the BBox scratch tail)

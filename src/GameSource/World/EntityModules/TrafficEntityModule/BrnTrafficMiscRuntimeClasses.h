@@ -2,8 +2,9 @@
 #define BRN_TRAFFIC_MISC_RUNTIME_CLASSES_H
 
 #include "types.hpp"
-#include "BrnCommonTypes.h"   // ::EntityId { u32 muValue } (4-byte packed handle)
+#include "BrnCommonTypes.h"
 #include "GameShared/GameClasses/Containers/CgsArray.h"  // Array<T,N> (base of PhysicalRequestInfoList)
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 // =============================================================================
 // BrnTrafficMiscRuntimeClasses.h  (element-type home)
@@ -17,7 +18,7 @@
 //   uint16_t muVehicle       @+0x00  (:63)
 //   int8_t   miReason        @+0x02  (:64)   -- one of PhysicalReason
 //   pad                      @+0x03
-//   EntityId mTargetEntityId @+0x04  (:65)   -- ::EntityId { u32 muValue }
+//   EntityId mTargetEntityId @+0x04  (:65)   -- CgsSceneManager::EntityId
 // sizeof == 8. The 8-byte stride is X360-attested by Array<PhysicalRequestInfo,25>::
 // Append @0x82918B98 (slwi r11,r11,3 == index*8; two-word stw@+0/stw@+4 element copy;
 // count word @+0xC8 == 200 == 25*8). Members accessed by name only.
@@ -42,10 +43,10 @@ namespace BrnTraffic
     {
         u16      muVehicle;        // +0x00  :63
         s8       miReason;         // +0x02  :64  (PhysicalReason, stored as i8)
-        EntityId mTargetEntityId;  // +0x04  :65
+        CgsSceneManager::EntityId mTargetEntityId;  // +0x04  :65
 
         // DWARF :73.
-        void Construct(u16 luVehicle, PhysicalReason leReason, EntityId lTargetEntityId);
+        void Construct(u16 luVehicle, PhysicalReason leReason, CgsSceneManager::EntityId lTargetEntityId);
     };
 
     // DWARF BrnTrafficMiscRuntimeClasses.h:80. Fixed 25-slot request list.

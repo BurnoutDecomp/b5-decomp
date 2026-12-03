@@ -157,7 +157,7 @@ void TrafficEntityModule::ProcessDeformationData(
         // ---- B1. THE SKIN OFFSETS (0x8271DFF0..0x8271E340) --------------------------------
         {
             const SkinData& lrSkin = lpDefInterface->GetSkinData( liModel );   // :276
-            const u32 luSkinEntityWord = lrSkin.mEntityId.muValue;
+            const u32 luSkinEntityWord = static_cast<u32>(lrSkin.mEntityId);
 
             if ( ( luSkinEntityWord >> KU_ENTITY_TYPE_SHIFT ) == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE )
             {
@@ -230,7 +230,7 @@ void TrafficEntityModule::ProcessDeformationData(
 
             if ( ( luBaseEntityWord >> KU_ENTITY_TYPE_SHIFT ) == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE )
             {
-                const u32 luSkinEntityWord = lpDefInterface->GetSkinData( liModel ).mEntityId.muValue;
+                const u32 luSkinEntityWord = static_cast<u32>(lpDefInterface->GetSkinData( liModel ).mEntityId);
                 const u32 luVehicle = ( luSkinEntityWord >> KU_ENTITY_INDEX_SHIFT ) & KU_ENTITY_INDEX_MASK;
                 CGS_ASSERT( luVehicle < KU_MAX_TOTAL_TRAFFIC, "luIndex < KU_MAX_TOTAL_TRAFFIC" ); // header :2459
 
@@ -276,7 +276,7 @@ void TrafficEntityModule::ProcessDeformationData(
         // ---- B3. THE LIGHT LOCATORS (0x8271E600..0x8271E958) -------------------------------
         {
             const VehicleLocatorOutput& lrLocator = lpDefInterface->GetLocatorOutput( liModel ); // :292
-            const u32 luLocatorEntityWord = lrLocator.mEntityId.muValue;
+            const u32 luLocatorEntityWord = static_cast<u32>(lrLocator.mEntityId);
 
             if ( ( luLocatorEntityWord >> KU_ENTITY_TYPE_SHIFT ) == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE )
             {
@@ -337,7 +337,7 @@ void TrafficEntityModule::ProcessDeformationData(
         for ( s32 liPart = 0; liPart < liNumParts; ++liPart )
         {
             const DetachedPartRenderEvent& lrEvent = lrPartQueue.GetEvent( liPart );
-            const u32 luEntityWord = lrEvent.mVehicleEntityId.muValue;
+            const u32 luEntityWord = static_cast<u32>(lrEvent.mVehicleEntityId);
 
             if ( ( luEntityWord >> KU_ENTITY_TYPE_SHIFT ) != BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE )
             {
@@ -382,7 +382,7 @@ void TrafficEntityModule::ProcessDeformationData(
         for ( s32 liEvent = 0; liEvent < liNumGlassEvents; ++liEvent )
         {
             const GlassSmashOrCrackEvent& lrEvent = lrGlassQueue.GetEvent( liEvent );
-            const u32 luEntityWord = lrEvent.mVehicleEntityId.muValue;
+            const u32 luEntityWord = static_cast<u32>(lrEvent.mVehicleEntityId);
 
             if ( ( luEntityWord >> KU_ENTITY_TYPE_SHIFT ) != BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE )
             {

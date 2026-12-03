@@ -67,12 +67,13 @@ void RaceCarState::Clear()
     // +480/+484/+486/+488: AboveGroundTestResult::Reset() inlined. The intersection
     // vectors are already zero from the memset; restate the non-zero fields.
     mAboveGroundTestResult.mfVerticalDistance    = 0.0f;
-    mAboveGroundTestResult.mCollisionTag.muValue = KU_CLEAR_COLLISION_TAG;
+    mAboveGroundTestResult.mCollisionTag.Construct(static_cast<u16>(KU_CLEAR_COLLISION_TAG),
+                                                    static_cast<u16>(KU_CLEAR_COLLISION_TAG >> 16));
     mAboveGroundTestResult.mbValid               = false;
 
     // +968 (0x822A0098..0x822A00A0): the entity id is the invalid id (dword_82CDB5A0 ==
     // 0xFFFFFFFF == K_INVALID_ENTITY_ID). mfSpeedMPH (@972) keeps the memset's 0.
-    mEntityId.muValue = CgsSceneManager::K_INVALID_ENTITY_ID;
+    mEntityId = CgsSceneManager::K_INVALID_ENTITY_ID;
 }
 
 // ARTIST8220A4C0 copies through the final bool, then the driver enum. It does

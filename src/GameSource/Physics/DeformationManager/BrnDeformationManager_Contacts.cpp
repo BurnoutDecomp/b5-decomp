@@ -26,6 +26,7 @@
 // containers\./CgsBitArray.h, e.g. DeformationManager::SolvePenetration 0x82621B08): see CgsBitArray.h.
 #define CGS_ARTIST_CGSBITARRAY_NESTED_INCLUDE
 #include "GameSource/Physics/DeformationManager/BrnDeformationManager.h"
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"                                         // gpDebugPrint (the solve boot witness)
@@ -267,7 +268,7 @@ namespace Deformation
     // EntityID is const; mpaModels is a const pointer in a const method but its pointees stay
     // mutable, so GetBoundingBox -- a non-const model method -- is reachable, matching the X360.)
     // ==========================================================================================
-    void DeformationManager::GetDeformedBBox(EntityId lEntityId, CgsGeometric::Box* lpBoxOut) const
+    void DeformationManager::GetDeformedBBox(CgsSceneManager::EntityId lEntityId, CgsGeometric::Box* lpBoxOut) const
     {
         const s32 liIndex = FindModelIndexByEntityID(lEntityId);
         CGS_ASSERT_AT(liIndex != -1,

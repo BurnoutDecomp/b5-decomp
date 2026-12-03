@@ -81,6 +81,7 @@
 #include "GameShared/GameClasses/Numeric/CgsRandom.h"   // CgsNumeric::Random -- mRandom's REAL type
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/VehiclePhysics.h"   // base
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/BrnSimpleVehiclePhysics.h"  // AxisAlignedBox
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 namespace BrnPhysics
 {
@@ -150,7 +151,7 @@ namespace Vehicle
         static void _AssertOwnBlockLayout();
 
     private:
-        EntityId           mOwnerID;            // :117  @0x13F0 (5104)
+        CgsSceneManager::EntityId           mOwnerID;            // :117  @0x13F0 (5104)
         u8                 mu8FreakOutState;    // :118  @0x13F4 (5108)
         f32                mfFreakOutDirection; // :119  @0x13F8 (5112)
         f32                mfFreakOutTime;      // :120  @0x13FC (5116)

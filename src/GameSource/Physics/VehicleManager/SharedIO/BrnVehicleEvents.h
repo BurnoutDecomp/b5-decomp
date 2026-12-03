@@ -20,6 +20,7 @@
 #include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarType.h"  // BrnWorld::ERaceCarType
 #include "GameSource/GameState/BrnTakedownType.h"                                     // BrnGameState::ETakedownType
 #include "GameSource/Physics/DeformationManager/SharedIO/BrnDeformationEvents.h"      // BrnPhysics::Deformation::DeformationResetType
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 namespace BrnPhysics
 {
@@ -109,7 +110,7 @@ namespace Vehicle
         VehiclePhysics::SlamEffect  mSlamEffect;                     // @880
         VehiclePhysics::ShuntEffect mShuntEffect;                    // @928
         u64                         mCarAssetAttribKey;              // @960 (8 bytes -- see banner)
-        EntityId                    mEntityId;                       // @968
+        CgsSceneManager::EntityId                    mEntityId;                       // @968
         f32                         mfSpeedMPH;                      // @972
         f32                         mfMaxSpeedMPH;                   // @976
         f32                         mfMaxBoostSpeedMPH;              // @980
@@ -185,7 +186,7 @@ namespace Vehicle
         Vector3Plus    mvRoadTestNormal_HeightAboveRoad;  // @512
         Vector3        mLinearVelocity;                   // @528
         Matrix44Affine maWheelTransforms[4];              // @544 (4 * 64 = 256)
-        EntityId       mEntityID;                         // @800
+        CgsSceneManager::EntityId       mEntityID;                         // @800
         f32            mfSpeed;                           // @804
         bool           mbFrozen;                          // @808
         bool           mbIsDeforming;                     // @809
@@ -220,7 +221,7 @@ namespace Vehicle
     {
     public:
         VolumeInstanceId   mVolumeInstanceID;
-        EntityId           mCrasherID;
+        CgsSceneManager::EntityId           mCrasherID;
         Matrix44Affine     mInitialTransform;
         Vector3            mInitialVelocity;
         Vector3            mAngularVelocity;
@@ -321,14 +322,14 @@ namespace Vehicle
     class SetRaceCarCollisionEvent
     {
     public:
-        EntityId mBodyId;
+        CgsSceneManager::EntityId mBodyId;
         bool     mbCollide;
     };
 
     class SetRaceCarCullingGroupEvent
     {
     public:
-        EntityId      mBodyId;
+        CgsSceneManager::EntityId      mBodyId;
         typedef u32   CullingGroup;   // CgsSceneManagerTypes.h
         CullingGroup  mCullingGroup;
     };
@@ -336,7 +337,7 @@ namespace Vehicle
     class SetTrafficCrashingEvent
     {
     public:
-        EntityId mEntityId;
+        CgsSceneManager::EntityId mEntityId;
         bool     mbCrashing;
     };
 
@@ -349,8 +350,8 @@ namespace Vehicle
     class TrafficSlammedEvent
     {
     public:
-        EntityId          mTrafficId;
-        EntityId          mEntityThatSlammedIt;
+        CgsSceneManager::EntityId          mTrafficId;
+        CgsSceneManager::EntityId          mEntityThatSlammedIt;
         eCrashTrafficType meCrashTrafficType;
         f32               mfSteeringDirection;
         f32               mfDriveDirection;
@@ -359,7 +360,7 @@ namespace Vehicle
     class TrafficRemovedEvent
     {
     public:
-        EntityId     mRemovedVehicleEntityId;
+        CgsSceneManager::EntityId     mRemovedVehicleEntityId;
         ETrafficType meTrafficType;
     };
 
@@ -374,7 +375,7 @@ namespace Vehicle
     {
     public:
         VolumeInstanceId mTrafficVolumeInstanceID;
-        EntityId         mCrasherEntityID;
+        CgsSceneManager::EntityId         mCrasherEntityID;
     };
 
     class CGS_ALIGN(16) UpdateNetworkTrafficEvent
@@ -398,7 +399,7 @@ namespace Vehicle
     {
     public:
         VolumeInstanceId            mRaceCarVolumeInstanceID;
-        EntityId                    mCrasherEntityID;
+        CgsSceneManager::EntityId                    mCrasherEntityID;
         Vector3                     mCollisionNormal;
         Vector3                     mContactPoint;
         BrnGameState::ETakedownType meInstantTakedownType;

@@ -26,6 +26,7 @@
 
 #include "types.hpp"           // s32, u8, u16, u32, f32
 #include "BrnCommonTypes.h"    // Vector3, Matrix44Affine, VecFloat, EntityId, RigidBodyId
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnPhysicalBodyPart.h"  // PhysicalBodyPart (array element, BY VALUE)
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnPhysicalWheel.h"     // PhysicalWheel (sibling detached-wheel type)
@@ -165,7 +166,7 @@ namespace Deformation
         // registering it with the sim. Returns the part, or null if the pool is full.
         PhysicalBodyPart* CreatePart(CgsPhysics::PhysicsSimulationIO::InputBuffer* lpSimInput,
                                      u16 lu16IKPartIndex, const DeformableObject* lpDeformableObject,
-                                     RigidBodyId lRigidBodyId, EntityId lGlobalVehicleId, s32 liMeshIndex,
+                                     RigidBodyId lRigidBodyId, CgsSceneManager::EntityId lGlobalVehicleId, s32 liMeshIndex,
                                      const IKBodyPart* lpIKPart, Matrix44Affine lGraphicsTransform,
                                      Matrix44Affine lVehicleTransform, Vector3 lLinearVelocity,
                                      Vector3 lAngularVelocity);

@@ -1,4 +1,5 @@
 #include "GameSource/Physics/DeformationManager/BrnDeformationManager.h"
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnDeformableObject.h" // DeformableObject (OutputWheelData / UpdateAndOutputJointStates / OutputState)
 #include "GameSource/Physics/DeformationManager/SharedIO/BrnDeformationOutputInterface.h" // the two output interfaces (pass-1 pushes)
@@ -44,7 +45,7 @@ namespace Deformation
         {
             DeformableObject& lrModel = mpaModels[liModelIndex];
 
-            const EntityId lEntityId = lrModel.GetGlobalEntityId();
+            const CgsSceneManager::EntityId lEntityId = lrModel.GetGlobalEntityId();
 
             lpOutputForEntityModules->AddSkinnedModel(lEntityId, lrModel.GetOffset_ScratchArray());
             lpOutputForEntityModules->AddLocatorOutput(lEntityId, lrModel.GetLocatorData());

@@ -46,6 +46,7 @@
 #include "SharedClasses/Traffic/BrnTrafficFuzzyEnvelopeSet.h"
 #include "SharedClasses/Traffic/BrnTrafficHull.h"
 #include "SharedClasses/Traffic/BrnTrafficSection.h"
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 namespace BrnTraffic
 {
@@ -164,7 +165,7 @@ public:
     void PlaceVehicleOnRoad();                            // @0x82918A20 (:1517)
 
     // @0x8291CE48 (:1668). GATED -- no reader of GetNewPhysicalRequests() exists yet.
-    void RequestNewPhysicalVehicle(u16 luVehicle, PhysicalReason leReason, EntityId lTargetEntityId);
+    void RequestNewPhysicalVehicle(u16 luVehicle, PhysicalReason leReason, CgsSceneManager::EntityId lTargetEntityId);
 
     // @0x8291A8C0 (:approx 700). EXPORT HOLE -- no per-function JSON exists at that address
     // (the export set jumps 0x8291A5E0 -> 0x8291AC60). Declared so UpdateVehicle can name its

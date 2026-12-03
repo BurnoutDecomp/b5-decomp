@@ -78,7 +78,7 @@ void Param::Construct()
     muNextStopLineIndex       = static_cast<u8>(KU_UNKNOWN_STOPLINE);
     miBehaviour               = KI_BEHAVIOUR_INVALID;
     muExtraBehaviourFlags     = 0;
-    mSympCrashTarget.muValue  = 0xFFFFFFFFu;
+    mSympCrashTarget  = 0xFFFFFFFFu;
 
     for (u32 luPlan = 0; luPlan < KU_PARAM_NUM_PLANS; ++luPlan)
     {
@@ -146,7 +146,7 @@ void Param::Initialise(u32 luHullIndex,
     mxEffectAndHistoryState =
         static_cast<u8>(E_HISTORY_BORN | E_HISTORY_NEEDS_NEW_PLAN);          // asm: 0x12
     mfNextStopLineParam       = FLT_MAX;
-    mSympCrashTarget.muValue  = 0xFFFFFFFFu;
+    mSympCrashTarget  = 0xFFFFFFFFu;
     miBehaviour               = KI_BEHAVIOUR_NORMAL;
     muCurrentSectionDirection = E_DIR_STRAIGHT_ON;
     muNextStopLineIndex       = static_cast<u8>(KU_UNKNOWN_STOPLINE);

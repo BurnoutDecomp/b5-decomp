@@ -5864,12 +5864,12 @@ void TrafficEntityModule::CreateNewVehicleEntities(BrnTrafficIO::OutputBuffer_Pr
 
         // (luVehicle << 10) | 0x02000000. Carries the CgsEntityId.h:116 bound assert the
         // console fires at 0x8272FF1C.
-        const EntityId lTrafficEntityId = MakeTrafficEntityId(luVehicle);
+        const CgsSceneManager::EntityId lTrafficEntityId = MakeTrafficEntityId(luVehicle);
 
         // `li r29, 0x488` is the traffic entity-type flag, sibling of prop 0x490 and race-car
         // 0x484.
         lpOutput->GetSceneInputInterface()->AddEntity(
-            CgsSceneManager::EntityId(lTrafficEntityId.muValue),
+            CgsSceneManager::EntityId(static_cast<u32>(lTrafficEntityId)),
             KU_TRAFFIC_SCENE_ENTITY_TYPE_FLAG,
             lCentre,
             lfRadius);
@@ -10548,7 +10548,7 @@ void TrafficEntityModule::GenerateSceneUpdateEvents(BrnTrafficIO::OutputBuffer_P
         CGS_ASSERT(luVehicle < KU_MAX_TOTAL_TRAFFIC, "luIndex < KU_MAX_TOTAL_TRAFFIC");
 
         lpSceneInputInterface->SetEntityPosition(
-            CgsSceneManager::EntityId(MakeTrafficEntityId(luVehicle).muValue),
+            CgsSceneManager::EntityId(static_cast<u32>(MakeTrafficEntityId(luVehicle))),
             GetVehicleTransform(luVehicle).Pos());
         ++luMoved;
     }
@@ -10575,16 +10575,16 @@ void TrafficEntityModule::GenerateSceneUpdateEvents(BrnTrafficIO::OutputBuffer_P
         lTransform.wAxis = rw::math::vpu::TransformPoint(
             lTransform, lpVehicleTypeRuntime->GetBBoxOffset());
 
-        const EntityId lTrafficEntityId = MakeTrafficEntityId(luVehicle);
+        const CgsSceneManager::EntityId lTrafficEntityId = MakeTrafficEntityId(luVehicle);
         lpSceneInputInterface->SetEntityPosition(
-            CgsSceneManager::EntityId(lTrafficEntityId.muValue), lTransform.Pos());
+            CgsSceneManager::EntityId(static_cast<u32>(lTrafficEntityId)), lTransform.Pos());
 
         if (!lpVehicle->IsFrozen())
         {
             // The volume-instance id is the entity id in the high doubleword (`sldi r4, r11, 32`
             // at 0x8273C1BC), which is what SetEntityIDOwner/SetEntityIDEntityIndex build.
             CgsSceneManager::VolumeInstanceId lVolumeInstanceId;
-            lVolumeInstanceId.muId = static_cast<u64>(lTrafficEntityId.muValue) << 32;
+            lVolumeInstanceId.muId = static_cast<u64>(static_cast<u32>(lTrafficEntityId)) << 32;
             lpSceneInputInterface->SetVolumeInstanceTransform(lVolumeInstanceId, lTransform);
         }
         ++luMoved;
@@ -10887,9 +10887,9 @@ namespace
 
     // Unpack a traffic/race-car EntityId back to its entity index (the inverse of the 14/10
     // split above): `extrwi r5, r11, 14, 8` @0x827168CC.
-    inline u32 EntityIdToEntityIndex(EntityId lEntityId)
+    inline u32 EntityIdToEntityIndex(CgsSceneManager::EntityId lEntityId)
     {
-        return (lEntityId.muValue >> KU_RACE_CAR_PART_INDEX_SHIFT) &
+        return (static_cast<u32>(lEntityId) >> KU_RACE_CAR_PART_INDEX_SHIFT) &
                ((1u << KU_NUM_BITS_FOR_ENTITY_NUM) - 1u);
     }
 
@@ -10916,12 +10916,12 @@ namespace
 // STALE: 0x82708C10 has a per-function export, 77 asm lines, and every member it reads was
 // already homed. The header's `void f(u32, void*)` declaration was wrong too -- see there.
 // ----------------------------------------------------------------------------
-bool TrafficEntityModule::GetSympCrashingTargetPos(EntityId lTargetEntityId,
+bool TrafficEntityModule::GetSympCrashingTargetPos(CgsSceneManager::EntityId lTargetEntityId,
                                                    Vector3* lpOutPos) const
 {
     // `srwi r11, r28, 24` then `extrwi r30, r28, 14, 8` -- the same 8/14/10 split
     // MakeTrafficEntityId packs.
-    const u32 luOwner = lTargetEntityId.muValue >> 24;
+    const u32 luOwner = static_cast<u32>(lTargetEntityId) >> 24;
     const u32 luIndex = EntityIdToEntityIndex(lTargetEntityId);
 
     if (luOwner == KU_ENTITY_OWNER_TRAFFIC)
@@ -11067,7 +11067,7 @@ void TrafficEntityModule::UpdateParams_BuildListOfCrashingThings(
                    "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)");   // CgsEntityId.h 116
 
         CrashingThingData lThing;
-        lThing.mEntityId.muValue = (static_cast<u32>(leRaceCar) << KU_RACE_CAR_PART_INDEX_SHIFT) |
+        lThing.mEntityId = (static_cast<u32>(leRaceCar) << KU_RACE_CAR_PART_INDEX_SHIFT) |
                                    KU_RACE_CAR_OWNER_PACKED;
         lThing.mbShowtimeCrashMagnet = false;
         lThing.mPosition             = lpRaceCarState->mTransform.Pos();   // state +0x220
@@ -11168,7 +11168,7 @@ void TrafficEntityModule::UpdateParams_TryAvoidCrashing(
 
     Param* const lpParam = GetParam(luParam);
     const ParamTransform* const lpParamTransform = GetParamTransform(luParam);
-    const EntityId lOurEntityId = MakeTrafficEntityId(luParam);
+    const CgsSceneManager::EntityId lOurEntityId = MakeTrafficEntityId(luParam);
 
     // 0x82716C10..0x82716C30 -- the cone comes from the member, one splat per lane.
     const VecFloat lfConeCosAngle =
@@ -11182,7 +11182,7 @@ void TrafficEntityModule::UpdateParams_TryAvoidCrashing(
     {
         const CrashingThingData& lrThing = (*lpaCrashingThings)[luThing];
 
-        if (lrThing.mEntityId.muValue == lOurEntityId.muValue)
+        if (static_cast<u32>(lrThing.mEntityId) == static_cast<u32>(lOurEntityId))
         {
             continue;   // never swerve around yourself
         }
@@ -11286,13 +11286,13 @@ void TrafficEntityModule::UpdateParams_TryStartSympatheticCrashing(
     const VecFloat lfConeRecipYScale = SplatLane(lCone.mV.z);
 
     const ParamTransform* const lpParamTransform = GetParamTransform(luParam);
-    const EntityId lOurEntityId = MakeTrafficEntityId(luParam);
+    const CgsSceneManager::EntityId lOurEntityId = MakeTrafficEntityId(luParam);
 
     for (u32 luThing = 0; luThing < lpaCrashingThings->GetLength(); ++luThing)
     {
         const CrashingThingData& lrThing = (*lpaCrashingThings)[luThing];
 
-        if (lrThing.mEntityId.muValue == lOurEntityId.muValue)
+        if (static_cast<u32>(lrThing.mEntityId) == static_cast<u32>(lOurEntityId))
         {
             continue;
         }
@@ -11476,9 +11476,9 @@ namespace
     // (KU_ENTITY_INDEX_SHIFT / KU_ENTITY_INDEX_MASK live in BrnTrafficConstants.h.)
     // (KU8_TRAFFIC_ENTITY_OWNER now lives beside MakeTrafficVolumeInstanceId in BrnTrafficConstants.h.)
 
-    inline u32 EntityIndexOf(EntityId lId)
+    inline u32 EntityIndexOf(CgsSceneManager::EntityId lId)
     {
-        return (lId.muValue >> KU_ENTITY_INDEX_SHIFT) & KU_ENTITY_INDEX_MASK;
+        return (static_cast<u32>(lId) >> KU_ENTITY_INDEX_SHIFT) & KU_ENTITY_INDEX_MASK;
     }
 
     // MakeTrafficVolumeInstanceId: its home is BrnTrafficConstants.h (DWARF :163, body in the header at
@@ -11590,7 +11590,7 @@ void TrafficEntityModule::SendEmergencyCrashEvents(BrnTrafficIO::OutputBuffer_Pr
     {
         const TrafficCrashInfo* lpInfo = &maEmergencyCrashingVehicles.GetItem(luIndex);
         const u32 luVehicle = EntityIndexOf(lpInfo->mVictimId);
-        CGS_ASSERT_AT(lpInfo->mVictimId.muValue != lpInfo->mCauserId.muValue,
+        CGS_ASSERT_AT(static_cast<u32>(lpInfo->mVictimId) != static_cast<u32>(lpInfo->mCauserId),
                    "lpInfo->mVictimId != lpInfo->mCauserId", __FILE__, 5485);   // .cpp:5485
 
         if (lpCreatedBodies->IsBitSet(luVehicle))
@@ -11664,8 +11664,8 @@ void TrafficEntityModule::CreateBodiesForCrashingNetworkTraffic(BrnTrafficIO::Ou
     CGS_ASSERT_AT(luPlayerIndex < (1u << KU_NUM_BITS_FOR_ENTITY_NUM),
                "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)",
                                          "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsEntityId.h", 116);
-    EntityId lPlayerId;
-    lPlayerId.muValue = (luPlayerIndex << KU_RACE_CAR_PART_INDEX_SHIFT) | KU_RACE_CAR_OWNER_PACKED;
+    CgsSceneManager::EntityId lPlayerId;
+    lPlayerId = (luPlayerIndex << KU_RACE_CAR_PART_INDEX_SHIFT) | KU_RACE_CAR_OWNER_PACKED;
 
     for (u32 luCrashedVehicle = 0; luCrashedVehicle < maNewCrashedNetworkVehicles.GetLength(); ++luCrashedVehicle)
     {
@@ -11693,7 +11693,7 @@ void TrafficEntityModule::CreateBodiesForCrashingNetworkTraffic(BrnTrafficIO::Ou
 void TrafficEntityModule::SafeRequestMakeVehiclePhysical(
         u32 luVehicle,
         PhysicalReason leReason,
-        EntityId lTargetEntityId,
+        CgsSceneManager::EntityId lTargetEntityId,
         BrnPhysics::Vehicle::ETrafficType leTrafficType,
         BrnPhysics::Vehicle::eCrashTrafficType leCrashType,
         BrnTrafficIO::OutputBuffer_PrePhysics* lpOutput,
@@ -11798,7 +11798,7 @@ void TrafficEntityModule::MakeVehiclePhysical(
         u32 luVehicle,
         BrnTrafficIO::OutputBuffer_PrePhysics* lpOutput,
         TotalTrafficBitArray* lpMadePhysical,
-        EntityId lTargetEntityId,
+        CgsSceneManager::EntityId lTargetEntityId,
         BrnPhysics::Vehicle::ETrafficType leTrafficType,
         BrnPhysics::Vehicle::eCrashTrafficType leCrashType)
 {
@@ -11806,7 +11806,7 @@ void TrafficEntityModule::MakeVehiclePhysical(
     CGS_ASSERT(lpMadePhysical != 0, "lpCreatedBodies");    // 0x82747260, .cpp:2523
 
     // 0x827472AC: MakeTrafficEntityId inlined (its CgsEntityId.h:116 bound assert is baked).
-    CGS_ASSERT_AT(MakeTrafficEntityId(luVehicle).muValue != lTargetEntityId.muValue,
+    CGS_ASSERT_AT(static_cast<u32>(MakeTrafficEntityId(luVehicle)) != static_cast<u32>(lTargetEntityId),
                "MakeTrafficEntityId( luVehicle ) != lCauserEntityId", __FILE__, 2524);   // .cpp:2524
 
     // 0x82747308 / 0x8274735C: the SAME mxFlags byte read twice, once per assert, each with
@@ -11855,7 +11855,7 @@ void TrafficEntityModule::MakeVehiclePhysical(
 // ----------------------------------------------------------------------------
 void TrafficEntityModule::AddVehicleToPhysics(
         u32 luVehicle,
-        EntityId lTargetEntityId,
+        CgsSceneManager::EntityId lTargetEntityId,
         BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInput,
         BrnPhysics::Vehicle::ETrafficType leTrafficType,
         TotalTrafficBitArray* lpMadePhysical)
@@ -12036,15 +12036,15 @@ void TrafficEntityModule::AddVehicleToPhysics(
 // ----------------------------------------------------------------------------
 void TrafficEntityModule::RecordTrafficVehicleIsPhysical(
         u32 luVehicle,
-        EntityId lEntityId,
-        EntityId lTargetEntityId,
+        CgsSceneManager::EntityId lEntityId,
+        CgsSceneManager::EntityId lTargetEntityId,
         BrnPhysics::Vehicle::eCrashTrafficType leCrashType,
         f32 lfSteeringDirection,
         f32 lfDrivingDirection)
 {
     Vehicle* lpVehicle = GetVehicle(luVehicle);   // 0x82720EF8 bound assert .h:2459
 
-    CGS_ASSERT_AT(lEntityId.muValue != lTargetEntityId.muValue,
+    CGS_ASSERT_AT(static_cast<u32>(lEntityId) != static_cast<u32>(lTargetEntityId),
                "lVictimId != lCauserId", __FILE__, 6988);                                // .cpp:6988
 
     // 0x82720F50..0x82720F6C: four explicit equality tests, not a range check.
@@ -12150,8 +12150,8 @@ void TrafficEntityModule::GenerateVehicleCrashedEvents(BrnTrafficIO::OutputBuffe
             continue;
         }
 
-        const EntityId lVictimId          = lrCrashInfo.mVictimId;              // +0x00
-        const EntityId lCauserId          = lrCrashInfo.mCauserId;              // +0x04
+        const CgsSceneManager::EntityId lVictimId          = lrCrashInfo.mVictimId;              // +0x00
+        const CgsSceneManager::EntityId lCauserId          = lrCrashInfo.mCauserId;              // +0x04
         const u32      luCrashTrafficType = lrCrashInfo.muCrashTrafficType;     // +0x08
 
         // 0x827278A4 -- the flag is cleared BEFORE the assert and before every early-out, so a
@@ -14267,8 +14267,8 @@ void TrafficEntityModule::UpdateExtremeSwerving(
     CGS_ASSERT(luPlayerEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM_LOCAL),
                "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)");   // CgsEntityId.h:116
 
-    EntityId lTargetEntityId;
-    lTargetEntityId.muValue =
+    CgsSceneManager::EntityId lTargetEntityId;
+    lTargetEntityId =
         (luPlayerEntityIndex << KU_RACE_CAR_PART_INDEX_SHIFT) | KU_RACE_CAR_OWNER_PACKED;
 
     if (lpVehicle->IsSympatheticallyCrashing())    // 0x8273EA5C -- already going: nothing to do
@@ -14716,7 +14716,7 @@ namespace
 
     // uint8_t, as CgsSceneManager::EntityId::GetOwner (DWARF CgsEntityId.h:57) returns it: ARTIST reads the
     // owner of an id in memory as one byte (DEBUG_RenderContactPoint 0x82708304 lbz).
-    inline u8 EntityOwnerOf(EntityId lId) { return static_cast<u8>(lId.muValue >> KU_ENTITY_OWNER_SHIFT); }
+    inline u8 EntityOwnerOf(CgsSceneManager::EntityId lId) { return static_cast<u8>(static_cast<u32>(lId) >> KU_ENTITY_OWNER_SHIFT); }
 // (fold: an identical definition of EntityIndexOf was dropped here -- this TU defines it once, above)
 
     // The 64-bit VolumeInstanceId's embedded entity word lives in its HIGH dword
@@ -14725,10 +14725,10 @@ namespace
     // loop reads. DWARF CgsVolumeInstanceId.h:85 names this accessor `EntityId GetEntityId() const`
     // but it is not declared in this tree, so the geometry is spelled locally through the class's
     // own named constant rather than adding an accessor to a header this cluster does not own.
-    inline EntityId EntityIdOfVolumeInstance(const CgsSceneManager::VolumeInstanceId& lrId)
+    inline CgsSceneManager::EntityId EntityIdOfVolumeInstance(const CgsSceneManager::VolumeInstanceId& lrId)
     {
-        EntityId lResult;
-        lResult.muValue = static_cast<u32>(
+        CgsSceneManager::EntityId lResult;
+        lResult = static_cast<u32>(
             lrId.muId >> CgsSceneManager::VolumeInstanceId::KU_ENTITY_ID_START_INDEX);
         return lResult;
     }
@@ -14783,10 +14783,10 @@ void TrafficEntityModule::HandleExternalResponses(const BrnTrafficIO::InputBuffe
             const BrnPhysics::Vehicle::TrafficCrashedEvent& lrEvent =
                 lpCrashedQueue->GetEvent(liEvent);
 
-            const EntityId lTrafficId = EntityIdOfVolumeInstance(lrEvent.mTrafficVolumeInstanceID);
-            const EntityId lCrasherId = lrEvent.mCrasherEntityID;
+            const CgsSceneManager::EntityId lTrafficId = EntityIdOfVolumeInstance(lrEvent.mTrafficVolumeInstanceID);
+            const CgsSceneManager::EntityId lCrasherId = lrEvent.mCrasherEntityID;
 
-            CGS_ASSERT(lTrafficId.muValue != lCrasherId.muValue,
+            CGS_ASSERT(static_cast<u32>(lTrafficId) != static_cast<u32>(lCrasherId),
                        "Vehicle crashed into itself");                                  // :6227
             CGS_ASSERT(EntityOwnerOf(lTrafficId) == KU_TRAFFIC_ENTITY_OWNER,
                        "Crashed traffic event not referring to traffic");                // :6230
@@ -14875,13 +14875,13 @@ void TrafficEntityModule::HandleExternalResponses(const BrnTrafficIO::InputBuffe
             TrafficCrashInfo lPairedCrash;
             lPairedCrash.mVictimId = MakeTrafficEntityId(luOtherVehicle);
             lPairedCrash.mCauserId = lCrasherId;
-            if (lPairedCrash.mCauserId.muValue == 0xFFFFFFFFu)
+            if (static_cast<u32>(lPairedCrash.mCauserId) == 0xFFFFFFFFu)
             {
                 lPairedCrash.mCauserId = MakeTrafficEntityId(luVehicle);
             }
             lPairedCrash.muCrashTrafficType =
                 static_cast<u32>(BrnPhysics::Vehicle::eCrashTrafficType_Standard);
-            CGS_ASSERT(lPairedCrash.mVictimId.muValue != lPairedCrash.mCauserId.muValue,
+            CGS_ASSERT(static_cast<u32>(lPairedCrash.mVictimId) != static_cast<u32>(lPairedCrash.mCauserId),
                        lpcPairSelfCrashMessage);
             // Original stores only victim, causer and type. The emergency drain
             // does not consume mbNeedsToBeSentToCrashModule; leave it unwritten.
@@ -15330,7 +15330,7 @@ void TrafficEntityModule::HandleContactPoints(const BrnTrafficIO::InputBuffer_Po
 // vmx128.py confirms every VMX128 register operand above (vD/vA/vB as IDA prints them).
 // -------------------------------------------------------------------------------------------------
 void TrafficEntityModule::ProcessContactPoint(const BrnPhysics::ContactSpy::TrafficContact* lpContact,
-                                              const EntityId& lEntityId)
+                                              const CgsSceneManager::EntityId& lEntityId)
 {
     CGS_ASSERT_AT(lpContact != 0, "lpContact", KAC_ARTIST_ASSERT_SOURCE, 6591);                                        // .cpp 6591
 
@@ -15339,7 +15339,7 @@ void TrafficEntityModule::ProcessContactPoint(const BrnPhysics::ContactSpy::Traf
         return;
     }
 
-    const Vector3 lPointOnVehicle = (lEntityId.muValue == lpContact->mEntityIdA.muValue)
+    const Vector3 lPointOnVehicle = (static_cast<u32>(lEntityId) == static_cast<u32>(lpContact->mEntityIdA))
                                   ? lpContact->mPointOnA
                                   : lpContact->mPointOnB;
 
@@ -15417,7 +15417,7 @@ void TrafficEntityModule::DEBUG_RenderContactPoint(const BrnPhysics::ContactSpy:
     CgsDev::DebugRender&   lDebugRender = lDebugInterface.GetRender();
 
     const bool lbContactWithWorld =
-        EntityOwnerOf(lpContact->mEntityIdB) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_WORLD);
+        lpContact->mEntityIdB.GetOwner() == static_cast<u32>(BrnWorld::E_ENTITYTYPE_WORLD);
     CgsDev::RGBA lArrowColour;   // DWARF cpp:6581, default-constructed (the CU lists rw::RGBA::RGBA())
     if (lbContactWithWorld) { lArrowColour = rw::RGBA(0, 255, 0, 255); } else { lArrowColour = rw::RGBA(255, 255, 0, 255); }
 
@@ -16123,8 +16123,8 @@ void TrafficEntityModule::HandleHalfPotentialContact(
     // 0x827480AC..0x827480CC. NOTE the type: E_TRAFFIC_TYPE_POTENTIAL is NOT a lightweight
     // proxy -- PhysicalTrafficManager::GetFreeTrafficVehicleWithPhysics hands out a FULL
     // 20-slot body for it and PreparePhysical simply does not arm the body's crashing state.
-    EntityId lTargetEntityId;
-    lTargetEntityId.muValue = luOtherHalfEntityWord;
+    CgsSceneManager::EntityId lTargetEntityId;
+    lTargetEntityId = luOtherHalfEntityWord;
 
     AddVehicleToPhysics(luVehicle,
                         lTargetEntityId,
@@ -18804,7 +18804,7 @@ void TrafficEntityModule::StoreAISceneResultsForNextFrame( const BrnTrafficIO::I
                 StoredAITrafficData& lrStored = maStoredAITrafficData[ liRaceCarIndex ];
                 lrStored.meRaceCarIndex = static_cast<EActiveRaceCarIndex>( liRaceCarIndex );
                 std::memcpy( lrStored.maTrafficEntityIDs, lpCoarseTestResult->GetEntityIds(),
-                             sizeof( EntityId ) * static_cast<u32>( liNumResultsToCopy ) );
+                             sizeof( CgsSceneManager::EntityId ) * static_cast<u32>( liNumResultsToCopy ) );
                 lrStored.miNumTrafficIDs = liNumResultsToCopy;
             }
 
@@ -18829,7 +18829,7 @@ void TrafficEntityModule::ConvertSceneResultsToTrafficDataForAI( BrnTrafficIO::O
 
         for ( s32 liEntry = 0; liEntry < lrStored.miNumTrafficIDs; ++liEntry )
         {
-            const CgsSceneManager::EntityId lTrafficID( lrStored.maTrafficEntityIDs[ liEntry ].muValue );
+            const CgsSceneManager::EntityId lTrafficID( static_cast<u32>(lrStored.maTrafficEntityIDs[ liEntry ]) );
 
             CGS_ASSERT( lTrafficID.GetOwner() == KU_OWNER_TRAFFIC_VEHICLE,
                         "lTrafficID.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE" );
@@ -19169,7 +19169,7 @@ void TrafficEntityModule::ProcessNearbyTrafficSceneQueryResults(
 
                             BrnTrafficIO::TrafficSoundEntity lSoundEntity;
                             lSoundEntity.mLocalTransform   = lTransform;
-                            lSoundEntity.mEntityId.muValue = static_cast<u32>( lEntityId );
+                            lSoundEntity.mEntityId = static_cast<u32>( lEntityId );
                             lSoundEntity.mfSpeed           = lpVehicle->GetSpeed().GetFloat();
                             lSoundEntity.mu16EntityIndex   = static_cast<u16>( luIndex );
                             lSoundEntity.muVehicleClass    = lu8VehicleClass;
@@ -20043,9 +20043,9 @@ void TrafficEntityModule::KillDyingVehicleEntity(
         CGS_ASSERT(GetVehicle(luVehicle)->HasEntity(),
                    "GetVehicle( luVehicle )->HasEntity()");                      // .cpp 4546
 
-        const EntityId lTrafficEntityId = MakeTrafficEntityId(luVehicle);
+        const CgsSceneManager::EntityId lTrafficEntityId = MakeTrafficEntityId(luVehicle);
         lpOutput->GetSceneInputInterface()->RemoveEntity(
-            CgsSceneManager::EntityId(lTrafficEntityId.muValue), 0);
+            CgsSceneManager::EntityId(static_cast<u32>(lTrafficEntityId)), 0);
 
         GetVehicle(luVehicle)->SetHasEntity(false, luVehicle, mVehicleSoaData);
         lbRemovedSomething = true;

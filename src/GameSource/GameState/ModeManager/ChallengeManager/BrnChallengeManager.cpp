@@ -5214,7 +5214,7 @@ void ChallengeManager::PostWorldUpdate(
             lpRaceCarCrashEventQueue->GetEvent(liCrashEvent);
 
         // Packed crasher entity word (event +8) decoded through the committed EntityId.
-        const CgsSceneManager::EntityId lCrasherEntityID(lCrashEvent.mCrasherEntityID.muValue);
+        const CgsSceneManager::EntityId lCrasherEntityID(static_cast<u32>(lCrashEvent.mCrasherEntityID));
 
         // Owner byte 1 == the race-car entity type; every other owner is skipped outright
         // (the X360 branches straight to the loop increment). Named per the committed

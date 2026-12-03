@@ -1,5 +1,6 @@
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficVehicle.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 #include "GameShared/GameClasses/Numeric/CgsRandom.h"
 #include "GameSource/Math/BrnMathUtils.h"
@@ -262,7 +263,7 @@ void Vehicle::Construct(VehicleAxles* lpAxles, Matrix44Affine& lOutMatrix)
     mfSympCrashTime = 0.0f;
     muOtherHalfIndex = static_cast<u16>(KU_INVALID_VEHICLE);
     muCrashTrafficType = static_cast<u8>(BrnPhysics::Vehicle::eCrashTrafficType_Invalid);
-    mSympCrashTarget.muValue = 0xFFFFFFFF;
+    mSympCrashTarget = 0xFFFFFFFF;
     meSympCrashState = E_SYMPATHETIC_NONE;
 }
 
@@ -362,7 +363,7 @@ void Vehicle::InitialiseAsStandard(
     }
 
     muCrashTrafficType = static_cast<u8>(BrnPhysics::Vehicle::eCrashTrafficType_Invalid);
-    mSympCrashTarget.muValue = 0xFFFFFFFF;
+    mSympCrashTarget = 0xFFFFFFFF;
 }
 
 // Vehicle::InitialiseAsStatic (X360 @0x827567F0) -- makes a parked traffic car exist. No
@@ -420,7 +421,7 @@ void Vehicle::InitialiseAsStatic(
     muCrashTrafficType = static_cast<u8>(BrnPhysics::Vehicle::eCrashTrafficType_Invalid);
 
     mLinearVelocity = lTransform.At() * mSpeed_DistAcrossLane_SwerveAmount_W.mV.x;
-    mSympCrashTarget.muValue = 0xFFFFFFFF;
+    mSympCrashTarget = 0xFFFFFFFF;
 }
 
 void Vehicle::InitialiseAsTrailer(
@@ -508,7 +509,7 @@ void Vehicle::InitialiseAsTrailer(
 
     lVehicleSoaData.mArticulatedVehicles.SetBit(luVehicle);
     muCrashTrafficType = static_cast<u8>(BrnPhysics::Vehicle::eCrashTrafficType_Invalid);
-    mSympCrashTarget.muValue = 0xFFFFFFFF;
+    mSympCrashTarget = 0xFFFFFFFF;
 }
 
 void Vehicle::OnPhysical(BrnPhysics::Vehicle::eCrashTrafficType leCrashTrafficType)
@@ -805,11 +806,11 @@ s32 Vehicle::GetPhysicalReason() const
     return miPhysicalReason;
 }
 
-EntityId Vehicle::GetSympatheticCrashTarget() const
+CgsSceneManager::EntityId Vehicle::GetSympatheticCrashTarget() const
 {
     CGS_ASSERT_AT(IsAlive(),
         "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1788 /* ARTIST 0x82705484 */);
-    CGS_ASSERT_AT(mSympCrashTarget.muValue != 0xFFFFFFFF,
+    CGS_ASSERT_AT(static_cast<u32>(mSympCrashTarget) != 0xFFFFFFFF,
         "mSympCrashTarget.IsValid()", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1789 /* ARTIST 0x827054AC */);
 
     return mSympCrashTarget;
@@ -935,7 +936,7 @@ bool Vehicle::IsSympatheticallyCrashing() const
     {
         CGS_ASSERT_AT(IsPhysical(),
             "IsPhysical()", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1205 /* ARTIST 0x82704B88 */);
-        CGS_ASSERT_AT(mSympCrashTarget.muValue != 0xFFFFFFFFu,
+        CGS_ASSERT_AT(static_cast<u32>(mSympCrashTarget) != 0xFFFFFFFFu,
             "mSympCrashTarget.IsValid()", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1206 /* ARTIST 0x82704BB0 */);
         return true;
     }
@@ -1246,11 +1247,11 @@ void Vehicle::SetPhysicalReason(s8 liReason)
     miPhysicalReason = liReason;
 }
 
-void Vehicle::SetSympatheticCrashTarget(EntityId lEntityId)
+void Vehicle::SetSympatheticCrashTarget(CgsSceneManager::EntityId lEntityId)
 {
     CGS_ASSERT_AT(IsAlive(),
         "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1779 /* ARTIST 0x8270540C */);
-    CGS_ASSERT_AT(lEntityId.muValue != 0xFFFFFFFF,
+    CGS_ASSERT_AT(static_cast<u32>(lEntityId) != 0xFFFFFFFF,
         "lEntityId.IsValid()", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1780 /* ARTIST 0x82705430 */);
     mSympCrashTarget = lEntityId;
 }

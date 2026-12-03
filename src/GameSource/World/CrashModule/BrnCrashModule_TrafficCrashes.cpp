@@ -4,6 +4,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // BrnCrashModule.cpp assert lines
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId (ClearUpRecycledTraffic)
 #include <cstdlib>
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/CrashModule/BrnCrashModule.cpp"
 namespace BrnWorld
 {
@@ -18,10 +19,10 @@ namespace BrnWorld
 
     // ARTIST827CD098: r4 is a full VolumeInstanceId, r5 the crasher EntityId, r6 the type.
     void CrashModule::AddCrashingTrafficVehicle(CgsSceneManager::VolumeInstanceId lVehicle,
-                                                EntityId lCrasher, BrnPhysics::Vehicle::eCrashTrafficType leType)
+                                                CgsSceneManager::EntityId lCrasher, BrnPhysics::Vehicle::eCrashTrafficType leType)
     {
         const u32 vehicle = lVehicle.GetEntityIDEntityIndex();
-        CGS_ASSERT(static_cast<u32>(lVehicle.muId >> 32) != lCrasher.muValue,
+        CGS_ASSERT(static_cast<u32>(lVehicle.muId >> 32) != static_cast<u32>(lCrasher),
                    "Traffic vehicle was crashed by itself");
         CGS_ASSERT(vehicle < 600, "Index is out of range (max bits: 600)");
         CGS_ASSERT(!mCrashingTraffic.IsBitSet(vehicle) || mCrashingNetworkTraffic.IsBitSet(vehicle),
@@ -32,29 +33,29 @@ namespace BrnWorld
             owner = maiSlammedTrafficOwners[vehicle];
             CGS_ASSERT(static_cast<u32>(owner) < 8, "Got bonkers crash owner for traffic changing from slammed to crashed");
             CGS_ASSERT(static_cast<u32>(owner) < 0x4000, "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)");
-            lCrasher.muValue = 0x01000000u | (static_cast<u32>(owner) << 10);
+            lCrasher = 0x01000000u | (static_cast<u32>(owner) << 10);
             maiSlammedTrafficOwners[vehicle] = -1;
         }
-        u32 type = lCrasher.muValue >> 24;
+        u32 type = static_cast<u32>(lCrasher) >> 24;
         CGS_ASSERT(type == 0 || type == 1 || type == 2, "Traffic vehicle crashed by something weird: entity id");
         if (mCrashingNetworkTraffic.IsBitSet(vehicle))
             return;
         bool trafficCrasher = type == 2;
         if (trafficCrasher)
         {
-            const u32 other = (lCrasher.muValue >> 10) & 0x3fffu;
+            const u32 other = (static_cast<u32>(lCrasher) >> 10) & 0x3fffu;
             if (maiSlammedTrafficOwners[other] != -1)
             {
                 owner = maiSlammedTrafficOwners[other];
                 CGS_ASSERT(static_cast<u32>(owner) < 8, "Got bonkers crash owner for traffic by slammed traffic");
                 CGS_ASSERT(static_cast<u32>(owner) < 0x4000, "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)");
-                lCrasher.muValue = 0x01000000u | (static_cast<u32>(owner) << 10);
+                lCrasher = 0x01000000u | (static_cast<u32>(owner) << 10);
                 trafficCrasher = false;
             }
         }
         if (trafficCrasher)
         {
-            const u32 other = (lCrasher.muValue >> 10) & 0x3fffu;
+            const u32 other = (static_cast<u32>(lCrasher) >> 10) & 0x3fffu;
             CGS_ASSERT(other < 600, "Index is out of range (max bits: 600)");
             if (!mCrashingTraffic.IsBitSet(other))
             {
@@ -64,24 +65,24 @@ namespace BrnWorld
                 owner = meLocalActiveRaceCarIndex;
                 CGS_ASSERT(static_cast<u32>(owner) < 8, "Got bonkers crash owner for traffic by out-of-sync player");
                 CGS_ASSERT(static_cast<u32>(owner) < 0x4000, "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)");
-                lCrasher.muValue = 0x01000000u | (static_cast<u32>(owner) << 10);
+                lCrasher = 0x01000000u | (static_cast<u32>(owner) << 10);
             }
         }
-        type = lCrasher.muValue >> 24;
+        type = static_cast<u32>(lCrasher) >> 24;
         if (type == 0)
         {
             CGS_ASSERT(static_cast<u32>(meLocalActiveRaceCarIndex) < 0x4000, "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)");
-            lCrasher.muValue = 0x01000000u | (static_cast<u32>(meLocalActiveRaceCarIndex) << 10);
+            lCrasher = 0x01000000u | (static_cast<u32>(meLocalActiveRaceCarIndex) << 10);
             type = 1;
         }
         if (type == 1)
         {
-            owner = (lCrasher.muValue >> 10) & 0x3fff;
+            owner = (static_cast<u32>(lCrasher) >> 10) & 0x3fff;
             CGS_ASSERT(static_cast<u32>(owner) < 8, "Got bonkers crash owner for traffic by racecar");
         }
         else if (type == 2)
         {
-            const u32 index = FindCrashForTrafficVehicle((lCrasher.muValue >> 10) & 0x3fff);
+            const u32 index = FindCrashForTrafficVehicle((static_cast<u32>(lCrasher) >> 10) & 0x3fff);
             if (index != KU_INVALID_CRASH)
             {
                 owner = mTrafficCrashes.GetItem(index).GetOwner();
@@ -125,13 +126,13 @@ namespace BrnWorld
         for (s32 i = 0; i < events->GetLength(); ++i)
         {
             const BrnPhysics::Vehicle::TrafficSlammedEvent& event = events->GetEvent(i);
-            CGS_ASSERT((event.mTrafficId.muValue >> 24) == 2, "Slammed traffic event not referring to traffic");
-            const u32 vehicle = (event.mTrafficId.muValue >> 10) & 0x3fff;
+            CGS_ASSERT((static_cast<u32>(event.mTrafficId) >> 24) == 2, "Slammed traffic event not referring to traffic");
+            const u32 vehicle = (static_cast<u32>(event.mTrafficId) >> 10) & 0x3fff;
             CGS_ASSERT(vehicle < 600, "Slammed traffic event referring to invalid traffic vehicle");
             if (mCrashingTraffic.IsBitSet(vehicle)) continue;
             s32 owner = meLocalActiveRaceCarIndex;
-            const u32 type = event.mEntityThatSlammedIt.muValue >> 24;
-            const u32 other = (event.mEntityThatSlammedIt.muValue >> 10) & 0x3fff;
+            const u32 type = static_cast<u32>(event.mEntityThatSlammedIt) >> 24;
+            const u32 other = (static_cast<u32>(event.mEntityThatSlammedIt) >> 10) & 0x3fff;
             if (type == 2)
             {
                 if (maiSlammedTrafficOwners[other] != -1)
@@ -228,7 +229,7 @@ namespace BrnWorld
             CgsSceneManager::EntityId lRemovedVehicleEntityId;
 
             const BrnPhysics::Vehicle::TrafficRemovedEvent& lTrafficRemovedEvent = mRecycledTrafficQueue.GetEvent(liEvent);
-            lRemovedVehicleEntityId = lTrafficRemovedEvent.mRemovedVehicleEntityId.muValue;
+            lRemovedVehicleEntityId = static_cast<u32>(lTrafficRemovedEvent.mRemovedVehicleEntityId);
             luVehicle = lRemovedVehicleEntityId.GetEntityIndex();
             CGS_ASSERT_AT(lRemovedVehicleEntityId.GetOwner() == 2, "lRemovedVehicleEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_FILE, 1902);
             luTrafficCrash = FindCrashForTrafficVehicle(luVehicle);

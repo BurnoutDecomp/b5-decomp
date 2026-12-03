@@ -1669,7 +1669,7 @@ namespace Vehicle
         mAboveGroundTestResult.mIntersectionPosition.SetZero();   // +0x570
         mAboveGroundTestResult.mIntersectionNormal.SetZero();     // +0x580
         mAboveGroundTestResult.mfVerticalDistance = 0.0f;         // +0x590
-        mAboveGroundTestResult.mCollisionTag.muValue = 0xFFFF8000u;  // +0x594 hi | +0x596 lo
+        mAboveGroundTestResult.mCollisionTag.Construct(0x8000, 0xFFFF);  // +0x594 hi | +0x596 lo
         mAboveGroundTestResult.mbValid = false;                   // +0x598
 
         // Two LANE-Z-ONLY inserts (read-modify-write: lvx128 / vrlimi128 mask 2 / stvx128). Every

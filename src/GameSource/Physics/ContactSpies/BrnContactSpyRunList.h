@@ -2,6 +2,7 @@
 
 #include "BrnCommonTypes.h"
 #include "GameShared/GameClasses/Module/CgsEventQueue.h"
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 // EEntityTypeID's canonical home is GameSource/World/BrnEntityTypes.h (namespace BrnWorld).
 // It is now reconstructed in-tree (DWARF-verbatim), so the former opaque-enum forward
@@ -18,7 +19,7 @@ namespace BrnPhysics
         class CGS_ALIGN(16) ContactSpyRunData
         {
         public:
-            EntityId mEntityId;
+            CgsSceneManager::EntityId mEntityId;
             Vector3  mTotalFrictionStress;
             Vector3  mAverageStress;
             Vector3  mAverageContactPoint;
@@ -28,7 +29,7 @@ namespace BrnPhysics
             // DWARF-real read accessors (BrnContactSpyRunList.h:83/77/80). Trivial inline
             // getters; used by ContactSpyRunList<MaxLength>::GetRunDataWithEntityID and by
             // ContactSpyData::Append/SortQueuesByEntityId.
-            EntityId GetEntityId() const   { return mEntityId; }
+            CgsSceneManager::EntityId GetEntityId() const   { return mEntityId; }
             s32      GetStartIndex() const { return miStartIndex; }
             s32      GetRunLength() const  { return miRunLength; }
 
@@ -36,7 +37,7 @@ namespace BrnPhysics
             // vtx order v1->mTotalFrictionStress, v2->mAverageStress, v3->mAverageContactPoint.
             // Called by ContactSpyQueue<T,N>::SortAndCreateRunList.
             static ContactSpyRunData* Construct(ContactSpyRunData* lpResult,
-                                                EntityId lEntityId,
+                                                CgsSceneManager::EntityId lEntityId,
                                                 const Vector3& lrTotalFrictionStress,
                                                 const Vector3& lrAverageStress,
                                                 const Vector3& lrAverageContactPoint,
@@ -88,12 +89,12 @@ namespace BrnPhysics
             // For <8> this is the out-of-line symbol @ 0x82373C38. Linear scan returning the first
             // run matching lEntityId, else nullptr. No assert (the inlined index-assert is dead
             // under the loop bound). DWARF locals: liRunIndexLoop:414, lpRunData:415.
-            const ContactSpyRunData* GetRunDataWithEntityID(EntityId lEntityId) const
+            const ContactSpyRunData* GetRunDataWithEntityID(CgsSceneManager::EntityId lEntityId) const
             {
                 for (int32_t liRunIndexLoop = 0; liRunIndexLoop < this->GetLength(); ++liRunIndexLoop)
                 {
                     const ContactSpyRunData* lpRunData = GetRunData(liRunIndexLoop);
-                    if (lpRunData->GetEntityId().muValue == lEntityId.muValue)
+                    if (static_cast<u32>(lpRunData->GetEntityId()) == static_cast<u32>(lEntityId))
                     {
                         return lpRunData;
                     }

@@ -10,13 +10,14 @@
 // range assert on luVehicle. The de-inlined BeginAssert/FireAssert pair collapses to one
 // CGS_ASSERT; the rodata message is reproduced verbatim (no trailing newline in rodata).
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficMiscRuntimeClasses.h"
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
 
 namespace BrnTraffic
 {
     // DWARF BrnTrafficMiscRuntimeClasses.h:73. Assert @ line 138.
-    void PhysicalRequestInfo::Construct(u16 luVehicle, PhysicalReason leReason, EntityId lTargetEntityId)
+    void PhysicalRequestInfo::Construct(u16 luVehicle, PhysicalReason leReason, CgsSceneManager::EntityId lTargetEntityId)
     {
         // KU_MAX_STANDARD_TRAFFIC == 0x190 (400): cmplwi 0x190 / blt at 0x829175D0.
         CGS_ASSERT(luVehicle < 0x190u, "luVehicle < KU_MAX_STANDARD_TRAFFIC");

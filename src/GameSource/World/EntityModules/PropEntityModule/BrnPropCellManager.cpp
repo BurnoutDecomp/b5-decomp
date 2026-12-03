@@ -48,6 +48,7 @@
 #include "SharedClasses/Physics/Props/BrnPropPhysicsDataHeader.h"  // PropPhysicsDataHeader::GetType, PropTypeData accessors
 #include "rw/math/vpu/vector3_operation.h"                          // operator-, MagnitudeSquared (sphere test)
 #include <math.h>                                                   // floorf (vrfim -- round toward -inf)
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 // includes folded in from the BrnPropCellManager_w*.cpp partfiles (2026-09-15)
 #include "rw/physics/rigidbody.h"                                   // rw::physics::FROZEN_BODY
@@ -120,7 +121,7 @@ namespace BrnWorld
         // scene call, which is exactly what the single `lwz r4,0(result)` in the asm does.
         CgsSceneManager::EntityId ToSceneEntityId(PropEntityID lPropEntityID)
         {
-            return CgsSceneManager::EntityId(static_cast<EntityId>(lPropEntityID).muValue);
+            return CgsSceneManager::EntityId(static_cast<CgsSceneManager::EntityId>(lPropEntityID));
         }
     }
 

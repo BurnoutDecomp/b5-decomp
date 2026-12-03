@@ -2129,7 +2129,7 @@ namespace Deformation
         // AI-crash slow motion: a RACECAR owner in slow-mo scales the whole deformation step by
         // 0.01 (the 0.0099999998 literal in both asms; racecar mbAISlowMo == *(vp+5172)).
         VecFloat lvfStep = lvfTimeStep;
-        if ( ((mGlobalEntityId.muValue >> 24) & 0xFFu) == 1u )   // HIBYTE(+26392) == E_ENTITYTYPE_RACECAR
+        if ( ((static_cast<u32>(mGlobalEntityId) >> 24) & 0xFFu) == 1u )   // HIBYTE(+26392) == E_ENTITYTYPE_RACECAR
         {
             BrnPhysics::Vehicle::RaceCarPhysics* lpRaceCar = AsRaceCarPhysics();
             if ( lpRaceCar->IsInAICrashSlowMo() )
@@ -2143,7 +2143,7 @@ namespace Deformation
         {
             CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpScene =
                 lpModuleOutput->GetSceneInputInterface();
-            lpScene->SetEntityRadius(CgsSceneManager::EntityId(mGlobalEntityId.muValue),
+            lpScene->SetEntityRadius(CgsSceneManager::EntityId(static_cast<u32>(mGlobalEntityId)),
                                      GetEntitySphereSize().mV.x);
         }
         CGS_ASSERT_AT(GetEntitySphereSize().mV.x <= 100.0f + 1.0f,

@@ -18,6 +18,7 @@
 // ============================================================================
 
 #include "GameSource/Physics/DeformationManager/BrnDeformationManager.h"
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                                        // CGS_ASSERT
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnDeformableObject.h" // DeformableObject
@@ -39,7 +40,7 @@ namespace Deformation
     //   0x825C229C  stw model, 0(out)             (*out = &maWorldSensorSpheres[0], model+0)
     //   0x825C22A0  lwz spec, 6368(model) ; lbz 1618(spec) ; addi +4   (GetNumSensors)
     // ==========================================================================================
-    s32 DeformationManager::GetSpheresForCar(EntityId lEntityId,
+    s32 DeformationManager::GetSpheresForCar(CgsSceneManager::EntityId lEntityId,
                                              const CgsGeometric::Sphere** lppSpheresOut)
     {
         const s32 liIndex = FindModelIndexByEntityID(lEntityId);
@@ -57,7 +58,7 @@ namespace Deformation
     // The continuous (swept) collision spheres for the car with entity id lEntityId. Looks up the
     // model slot, asserts it is live, and forwards to DeformableObject::GetSweptSpheres.
     // ==========================================================================================
-    s32 DeformationManager::GetSweptSpheresForCar(EntityId lEntityId,
+    s32 DeformationManager::GetSweptSpheresForCar(CgsSceneManager::EntityId lEntityId,
                                                   const CgsGeometric::SweptSphere** lppSpheresOut)
     {
         const s32 liIndex = FindModelIndexByEntityID(lEntityId);
@@ -71,7 +72,7 @@ namespace Deformation
     //
     // Whether the car with entity id lEntityId currently runs continuous (swept-sphere) collision.
     // ==========================================================================================
-    bool DeformationManager::IsUsingSweptSpheres(EntityId lEntityId)
+    bool DeformationManager::IsUsingSweptSpheres(CgsSceneManager::EntityId lEntityId)
     {
         const s32 liIndex = FindModelIndexByEntityID(lEntityId);
         CGS_ASSERT_AT(liIndex != -1,

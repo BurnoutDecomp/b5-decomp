@@ -61,7 +61,7 @@ HingeStateCache::CacheNode* HingeStateCache::FindInCache(const CacheNode::Jointe
     {
         CacheNode& lrNode = maEvents[luIndex];
         if (lrNode.mbValid && lrNode.mEvent.meType == lrEvent.meType &&
-            lrNode.mEvent.mVehicleId.muValue == lrEvent.mVehicleId.muValue)
+            static_cast<u32>(lrNode.mEvent.mVehicleId) == static_cast<u32>(lrEvent.mVehicleId))
             return &lrNode;
     }
     return 0;

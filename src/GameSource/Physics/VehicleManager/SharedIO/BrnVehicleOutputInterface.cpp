@@ -1,5 +1,6 @@
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleOutputInterface.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 // GetRaceCarState is inline below the class in the original header (DWARF declarations h:343 / h:347);
 // ARTIST's two out-of-line copies assert on that header under the spelling of the unit that emitted
 // them: the const one (0x822B4860) on h:834 through the relative include, the non-const one
@@ -447,7 +448,7 @@ namespace Vehicle
 // its own file-local block.
 static const u8 KU8_ADDTRAFFICSTATE_WHEEL_STATE_DETACHED = 2;
 
-void VehicleOutputInterface::AddTrafficState(EntityId lEntityID,
+void VehicleOutputInterface::AddTrafficState(CgsSceneManager::EntityId lEntityID,
                                              const PhysicalTrafficVehicle* lpPhysicalTrafficVehicle)
 {
     // DIVERGENCE (named): the console has no null guards -- WriteOutVehicleStats only calls this

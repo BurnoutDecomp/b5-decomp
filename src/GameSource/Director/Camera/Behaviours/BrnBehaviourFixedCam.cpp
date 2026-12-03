@@ -129,7 +129,7 @@ bool BehaviourFixedCam::Update(Camera& lrCamera, const BehaviourSharedInfo& lrIn
     const BrnPhysics::Vehicle::RaceCarState& lrTarget = lrInfo.mPlayerInfo.mRaceCarState;
 
     mCollisionPolicy.SetTarget(lrTarget.mTransform, lrInfo.mPlayerInfo.mAABB,
-                               CgsSceneManager::EntityId(lrTarget.mEntityId.muValue));
+                               CgsSceneManager::EntityId(static_cast<u32>(lrTarget.mEntityId)));
 
     if (!mbPositionSet)
     {

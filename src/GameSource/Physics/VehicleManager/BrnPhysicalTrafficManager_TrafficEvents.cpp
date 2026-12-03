@@ -165,10 +165,10 @@ void PhysicalTrafficManager::ProcessSetTrafficCrashingEvents(
         // 0xFFFFFFFF == CgsEntityId.h's KU_INVALID_ENTITY_ID (private there; the physics
         // traffic code carries the plain `struct EntityId { u32 muValue; }`, so the sentinel is
         // spelled the same way the sibling crash latch spells it).
-        EntityId lPhysicsId;
-        lPhysicsId.muValue = 0xFFFFFFFFu;
+        CgsSceneManager::EntityId lPhysicsId;
+        lPhysicsId = 0xFFFFFFFFu;
 
-        const u32 luGlobalIndex = (lrEvent.mEntityId.muValue >> 10) & 0x3FFFu;
+        const u32 luGlobalIndex = (static_cast<u32>(lrEvent.mEntityId) >> 10) & 0x3FFFu;
         CGS_ASSERT_AT(luGlobalIndex < sizeof(mu8GlobalToPhysicalEntityIndexMap),
                    "lGlobalEntityId.GetEntityIndex() < sizeof(mu8GlobalToPhysicalEntityIndexMap)", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 944);  // h:944
 
@@ -178,15 +178,15 @@ void PhysicalTrafficManager::ProcessSetTrafficCrashingEvents(
 
         CGS_ASSERT_AT(static_cast<u32>(lu8PhysicalIndex) < (1u << 14),
                    "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)", CGS_ARTIST_CGSENTITYID_H_FILE, 116);   // CgsEntityId.h:116
-        lPhysicsId.muValue =
+        lPhysicsId =
             (static_cast<u32>(lu8PhysicalIndex) << 10) | (KU_ENTITYTYPE_TRAFFIC_VEHICLE << 24);
 
-        CGS_ASSERT_AT(lPhysicsId.muValue != 0xFFFFFFFFu, "lPhysicsId.IsValid()", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 474);   // :474
+        CGS_ASSERT_AT(static_cast<u32>(lPhysicsId) != 0xFFFFFFFFu, "lPhysicsId.IsValid()", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 474);   // :474
 
         if (lrEvent.mbCrashing)
         {
-            EntityId lCrasherId;
-            lCrasherId.muValue = 0xFFFFFFFFu;   // `li r18, -1` at 0x82640F44
+            CgsSceneManager::EntityId lCrasherId;
+            lCrasherId = 0xFFFFFFFFu;   // `li r18, -1` at 0x82640F44
             SetTrafficVehicleCrashing(lPhysicsId, lCrasherId, lpManagerOutputInterface,
                                       lpVehicleOutputInterface, lpDeformationInterface);
         }
@@ -245,8 +245,8 @@ void PhysicalTrafficManager::ProcessUpdateNetworkTrafficEvents(
         CGS_ASSERT_AT(static_cast<u32>(lu8PhysicalIndex) < (1u << 14),
                    "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)", CGS_ARTIST_CGSENTITYID_H_FILE, 116);   // CgsEntityId.h:116
 
-        EntityId lPhysicsId;
-        lPhysicsId.muValue =
+        CgsSceneManager::EntityId lPhysicsId;
+        lPhysicsId =
             (static_cast<u32>(lu8PhysicalIndex) << 10) | (KU_ENTITYTYPE_TRAFFIC_VEHICLE << 24);
 
         UpdateNetworkTrafficVehicle(&lrEvent, lPhysicsId);
@@ -279,11 +279,11 @@ void PhysicalTrafficManager::ProcessUpdateNetworkTrafficEvents(
 // @0x827CB788 (online; bodied 2026-09-24, b5 6c535ee9), so this runs zero times offline.
 // =================================================================================================
 void PhysicalTrafficManager::UpdateNetworkTrafficVehicle(const UpdateNetworkTrafficEvent* lpEvent,
-                                                         EntityId lTrafficPhysicsId)
+                                                         CgsSceneManager::EntityId lTrafficPhysicsId)
 {
-    CGS_ASSERT_AT(lTrafficPhysicsId.muValue != 0xFFFFFFFFu, "lTrafficPhysicsId.IsValid()", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 560);   // .cpp:560
+    CGS_ASSERT_AT(static_cast<u32>(lTrafficPhysicsId) != 0xFFFFFFFFu, "lTrafficPhysicsId.IsValid()", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 560);   // .cpp:560
 
-    const s32 liTrafficIndex = static_cast<s32>((lTrafficPhysicsId.muValue >> 10) & 0x3FFFu);
+    const s32 liTrafficIndex = static_cast<s32>((static_cast<u32>(lTrafficPhysicsId) >> 10) & 0x3FFFu);
     PhysicalTrafficVehicle* const lpTrafficVehicle = GetTrafficVehicle(liTrafficIndex);
 
     const u8 lu8PhysicalType = lpTrafficVehicle->mu8PhysicalType;
@@ -365,13 +365,13 @@ void PhysicalTrafficManager::ClearSnappedNetworkTrafficContacts(
 //                                                  banner pins SetCrashing at "+8" -- so slot 1
 //                                                  is ClearCrashing, the exact inverse.
 // =================================================================================================
-void PhysicalTrafficManager::SetTrafficVehicleNotCrashing(EntityId lTrafficPhysicsId)
+void PhysicalTrafficManager::SetTrafficVehicleNotCrashing(CgsSceneManager::EntityId lTrafficPhysicsId)
 {
     // DWARF locals lu16TrafficIndex (cpp:2186) and lpTrafficVehicle (cpp:2195); IsTrafficVehicleCrashed,
     // IsFullyPhysical (its h:382 range assert), GetPhysics and SetPhysicalTrafficState are the header
     // inlines; the IsFullyPhysical assert sits on the unity path cpp:2196.
     // EntityId::GetEntityIndex (the global EntityId stand-in has no accessor): ARTIST rlwinm 22,18,31.
-    u16 lu16TrafficIndex = static_cast<u16>((lTrafficPhysicsId.muValue >> 10) & 0x3FFFu);
+    u16 lu16TrafficIndex = static_cast<u16>((static_cast<u32>(lTrafficPhysicsId) >> 10) & 0x3FFFu);
     if (IsTrafficVehicleCrashed(lu16TrafficIndex))
     {
         PhysicalTrafficVehicle* lpTrafficVehicle = GetTrafficVehicle(lu16TrafficIndex);

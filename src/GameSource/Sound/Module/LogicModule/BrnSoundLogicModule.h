@@ -5,6 +5,7 @@
 #include "BrnCommonTypes.h"                              // EntityId
 #include "GameShared/GameClasses/Containers/CgsArray.h"  // Array<T,N>
 #include "GameSource/GameState/BrnGameActions.h"         // BrnGameState::GameStateModuleIO::SoundTriggerAction (element home)
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 // IResourceRequester (base) + ResourceRegistrar (member) from their CANONICAL home
 // (BrnResourceRegistrar.h), NOT BrnEffectObject.h: the latter ALSO defines a
 // CgsSound::Logic::ClassTypeInfo template that would clash with the canonical one in
@@ -184,7 +185,7 @@ struct SoundLogicModule : public CgsSound::Logic::Module,
     // (+0x10) against leEntityId and element.meResultType (+0x14) against leType; the
     // first full match wins and the loop stops (the `do { } while(!result)` form).
     const BrnGameState::GameStateModuleIO::SoundTriggerAction*
-        GetSoundTriggerAction(EntityId leEntityId,
+        GetSoundTriggerAction(CgsSceneManager::EntityId leEntityId,
                               BrnGameState::GameStateModuleIO::SoundTriggerAction::eType leType);
 
     // BrnSoundLogicModule.cpp:885 (DWARF). IResourceRequester override: return the

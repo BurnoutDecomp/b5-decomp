@@ -1,4 +1,5 @@
 #include "GameSource/Physics/BrnContactGenerationList.h"
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
 
@@ -65,15 +66,15 @@ namespace BrnPhysics
     // Callers: StartVehicleContactGeneration (the two simple-traffic pair-list markers) + the
     // Do*ContactGeneration family.
     // =================================================================================================
-    void ContactGenList::AddEntry(EntityId lIdA, EntityId lIdB,
+    void ContactGenList::AddEntry(CgsSceneManager::EntityId lIdA, CgsSceneManager::EntityId lIdB,
                                   u8 lu8IdAVolInstOffset, u8 lu8IdBVolInstOffset)
     {
         CGS_ASSERT_AT(miNumEntries < KI_MAX_ENTRIES, "miNumEntries < miMaxEntries",
                       BRN_CONTACTGENERATIONLIST_H_FILE, 75);
 
         // Per-field re-indexing as in the VolumeInstanceId overload (0x825B5A1C.., 0x825B5A34..).
-        maEntries[miNumEntries].mIdA.muId         = static_cast<u64>(lIdA.muValue) << 32;
-        maEntries[miNumEntries].mIdB.muId         = static_cast<u64>(lIdB.muValue) << 32;
+        maEntries[miNumEntries].mIdA.muId         = static_cast<u64>(static_cast<u32>(lIdA)) << 32;
+        maEntries[miNumEntries].mIdB.muId         = static_cast<u64>(static_cast<u32>(lIdB)) << 32;
         maEntries[miNumEntries].mIdAVolInstOffset = lu8IdAVolInstOffset;
         maEntries[miNumEntries].mIdBVolInstOffset = lu8IdBVolInstOffset;
 

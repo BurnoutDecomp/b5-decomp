@@ -569,7 +569,7 @@ void PropManager::CreateContactEvent( ContactSpy::PropContact* lpOutPropContact,
 
     // The prop side keys the event by the spy's own PropEntityID word (mIDA's high dword),
     // overwriting the Construct seed (the asm's `stw` at out+0).
-    lpOutPropContact->mEntityIdA.muValue = luSpyIdAHigh;
+    lpOutPropContact->mEntityIdA = luSpyIdAHigh;
     lpOutPropContact->muFlags = 0;
     CGS_ASSERT_AT((luSpyIdAHigh >> 24) == 3u,
                "mEntityId.GetOwner() == E_ENTITYTYPE_PROP", CGS_ARTIST_BRNPROPENTITYID_H_FILE, 278);   // BrnPropEntityID.h:278 (inlined PropEntityID tripwire)
@@ -958,7 +958,7 @@ PropManager::SetupAndValidatePropContact(
         // passes THE SAME slot as `this` to CgsSceneManager::EntityId::SetOwner. So the two
         // spellings are one 32-bit word and the hop below is exact, not a reinterpretation --
         // it is written by VALUE rather than by cast for exactly that reason.
-        ::EntityId lRawTrafficEntityId;
+        CgsSceneManager::EntityId lRawTrafficEntityId;
         const bool lbTrafficExists =
             lpVehicleManager->GetTrafficPhysicsEntityIDFromGlobalEntityID_Safe(
                 GetVolumeInstanceEntityWord( lpInPotentialContact->muVolumeInstanceIdA ),
@@ -968,7 +968,7 @@ PropManager::SetupAndValidatePropContact(
             return false;                                             // 0x826281F4 beq
         }
 
-        CgsSceneManager::EntityId lDummyTrafficEntityId( lRawTrafficEntityId.muValue );
+        CgsSceneManager::EntityId lDummyTrafficEntityId( static_cast<u32>(lRawTrafficEntityId) );
         lDummyTrafficEntityId.SetOwner(
             static_cast<u8>( BrnWorld::E_ENTITYTYPE_PROP_COLLISION_TRAFFIC ) );   // li r4,0xC
 
@@ -980,7 +980,7 @@ PropManager::SetupAndValidatePropContact(
     if ( lpInPotentialContact->muVolumeInstanceIdB.GetEntityIDOwner()
              == static_cast<u8>( BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE ) )
     {
-        ::EntityId lRawTrafficEntityId;                               // see the block above
+        CgsSceneManager::EntityId lRawTrafficEntityId;                               // see the block above
         const bool lbTrafficExists =
             lpVehicleManager->GetTrafficPhysicsEntityIDFromGlobalEntityID_Safe(
                 GetVolumeInstanceEntityWord( lpInPotentialContact->muVolumeInstanceIdB ),
@@ -990,7 +990,7 @@ PropManager::SetupAndValidatePropContact(
             return false;                                             // 0x82628248 beq
         }
 
-        CgsSceneManager::EntityId lDummyTrafficEntityId( lRawTrafficEntityId.muValue );
+        CgsSceneManager::EntityId lDummyTrafficEntityId( static_cast<u32>(lRawTrafficEntityId) );
         lDummyTrafficEntityId.SetOwner(
             static_cast<u8>( BrnWorld::E_ENTITYTYPE_PROP_COLLISION_TRAFFIC ) );
 

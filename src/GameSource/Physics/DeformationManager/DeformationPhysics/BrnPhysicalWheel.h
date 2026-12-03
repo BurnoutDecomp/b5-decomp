@@ -23,6 +23,7 @@
 
 #include "types.hpp"           // u8, u16, s32, f32
 #include "BrnCommonTypes.h"    // Vector3, Matrix44Affine, VecFloat, EntityId
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnBurnoutBodyPartID.h" // BurnoutWheelBodyID (embedded BY VALUE)
 #include "GameShared/GameClasses/SceneManager/CgsVolumeInstanceId.h"                       // CgsSceneManager::VolumeInstanceId (returned BY VALUE)
@@ -98,7 +99,7 @@ namespace Deformation
         // ----- identity ------------------------------------------------------------------
 
         // BrnPhysicalWheel.h:154. This wheel's scene-entity id (from mWheelBodyId).
-        EntityId GetEntityId() const;
+        CgsSceneManager::EntityId GetEntityId() const;
 
         // BrnPhysicalWheel.h:157. The packed wheel-body id.
         BurnoutWheelBodyID GetWheelBodyId() const { return mWheelBodyId; }   // (inlined walls leg 4)

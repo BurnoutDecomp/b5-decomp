@@ -25,6 +25,7 @@
 // Names are the DecFIGS DWARF's (references/DecFIGS/dwarfdump/.../BrnVehicleManager.h:865-1088).
 
 #include "GameSource/Physics/VehicleManager/BrnVehicleManager.h"
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 // THIS INCLUDE IS ITSELF A GATE, not a
 // convenience. BrnPhysicalTrafficManager.h used to define its own `struct VehicleDriver
@@ -379,7 +380,7 @@ namespace Vehicle
                           == VehicleManager::KI_MAX_ACTIVE_RACE_CARS), "maRaceCarVehicles[8]");
         CGS_STATIC_ASSERT((sizeof(((VehicleManager*)0)->maRaceCarDrivers) / sizeof(VehicleDriver)
                           == VehicleManager::KI_MAX_ACTIVE_RACE_CARS), "maRaceCarDrivers[8]");
-        CGS_STATIC_ASSERT((sizeof(((VehicleManager*)0)->maRaceCarEntityIDs) / sizeof(EntityId)
+        CGS_STATIC_ASSERT((sizeof(((VehicleManager*)0)->maRaceCarEntityIDs) / sizeof(CgsSceneManager::EntityId)
                           == VehicleManager::KI_MAX_ACTIVE_RACE_CARS), "maRaceCarEntityIDs[8]");
         CGS_STATIC_ASSERT((sizeof(((VehicleManager*)0)->maRaceCarHandlingBodyIDs) / sizeof(u64)
                           == VehicleManager::KI_MAX_ACTIVE_RACE_CARS), "maRaceCarHandlingBodyIDs[8]");

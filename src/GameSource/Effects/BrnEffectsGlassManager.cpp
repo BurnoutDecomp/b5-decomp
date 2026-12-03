@@ -12,6 +12,7 @@
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"           // BrnPhysics::Vehicle::PhysicalTrafficState
 #include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h" // RCEntityActiveRaceCarOutputInterface
 #include "GameShared/GameClasses/Core/CgsAssert.h"                 // CGS_ASSERT
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 namespace BrnEffects
 {
@@ -52,7 +53,7 @@ namespace BrnEffects
         mGlassEffectHandle    = BrnParticle::LionEffect::KU_HANDLE_INVALID;  // -1
         mfEffectEndTime       = 0.0f;
         mbEffectActive        = false;
-        mVehicleID.muValue    = guResetVehicleId_82CDAFA0;                   // dword_82CDAFA0
+        mVehicleID    = guResetVehicleId_82CDAFA0;                   // dword_82CDAFA0
     }
 
     // FireGlassEffect inlines the affine inverse and product at 0x82295E70..0x82295FC0.
@@ -128,7 +129,7 @@ namespace BrnEffects
     //   Reset ran).
     void BrnEffectsGlassManager::FireGlassEffect(const Matrix44Affine& lEffectTransform,
                                                  const Matrix44Affine& lVehicleTransform,
-                                                 EntityId lVehicleEntity,
+                                                 CgsSceneManager::EntityId lVehicleEntity,
                                                  f32 lfCurrentTime)
     {
         // Grab the next slot (round-robin over the 8 slots) and reset it, then advance
@@ -214,12 +215,12 @@ namespace BrnEffects
             const BrnPhysics::Vehicle::PhysicalTrafficState lVehicleEvent(
                 lpVehicleQueue->GetEvent(lnVehicleLoop));
             const Matrix44Affine& lrVehicleTransform = lVehicleEvent.mTransform;
-            const EntityId lVehicleEntity            = lVehicleEvent.mEntityID;
+            const CgsSceneManager::EntityId lVehicleEntity            = lVehicleEvent.mEntityID;
 
             for (u32 luEffectLoop = 0; luEffectLoop < KU_MAX_GLASS_EFFECTS; ++luEffectLoop)
             {
                 BrnGlassSmashEffect& lrEffect = maGlassEffects[luEffectLoop];
-                if (lrEffect.mbEffectActive && lrEffect.mVehicleID.muValue == lVehicleEntity.muValue)
+                if (lrEffect.mbEffectActive && static_cast<u32>(lrEffect.mVehicleID) == static_cast<u32>(lVehicleEntity))
                 {
                     BrnParticle::LionEffect* lpLionEffect =
                         mpParticleModule->GetLionEffect(lrEffect.mGlassEffectHandle);
@@ -256,14 +257,14 @@ namespace BrnEffects
                 // X360 reads the id at +0x3C8 (968) of the RaceCarState (0x8228D558): that is
                 // mEntityId @968 in BrnVehicleEvents.h since the "+4 drift" was settled (the u64
                 // mCarAssetAttribKey @960), and the transform at +0x1F0 is mTransform @496.
-                const EntityId lRaceCarEntityId          = lpRaceCarState->mEntityId;
+                const CgsSceneManager::EntityId lRaceCarEntityId          = lpRaceCarState->mEntityId;
                 const Matrix44Affine& lrRaceCarTransform = lpRaceCarState->mTransform;
 
                 for (u32 luEffectLoop = 0; luEffectLoop < KU_MAX_GLASS_EFFECTS; ++luEffectLoop)
                 {
                     BrnGlassSmashEffect& lrEffect = maGlassEffects[luEffectLoop];
                     if (lrEffect.mbEffectActive &&
-                        lrEffect.mVehicleID.muValue == lRaceCarEntityId.muValue)
+                        static_cast<u32>(lrEffect.mVehicleID) == static_cast<u32>(lRaceCarEntityId))
                     {
                         BrnParticle::LionEffect* lpLionEffect =
                             mpParticleModule->GetLionEffect(lrEffect.mGlassEffectHandle);
@@ -303,7 +304,7 @@ namespace BrnEffects
             lrEffect.mGlassEffectHandle = BrnParticle::LionEffect::KU_HANDLE_INVALID;
             lrEffect.mfEffectEndTime    = 0.0f;
             lrEffect.mbEffectActive     = false;
-            lrEffect.mVehicleID.muValue = guResetVehicleId_82CDAFA0;
+            lrEffect.mVehicleID = guResetVehicleId_82CDAFA0;
         }
     }
 

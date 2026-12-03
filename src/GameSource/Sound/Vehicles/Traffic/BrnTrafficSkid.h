@@ -6,6 +6,7 @@
 #include "GameSource/Sound/Module/LogicModule/BrnEffectObject.h"      // BrnEffectObject (base)
 #include "GameSource/Sound/Module/BrnRootSoundModuleIo.h"             // RootInputBuffer::PhysicalTrafficStateQueue
 #include "GameShared/GameClasses/Sound/Logic/CgsVoiceWrapper.h"       // CgsSound::Logic::VoiceWrapper
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 // =============================================================================
 // BrnSound::Logic::Traffic::TrafficSkid : public BrnSound::Logic::BrnEffectObject
@@ -54,7 +55,7 @@ struct TrafficSkid : public BrnSound::Logic::BrnEffectObject
     // Called with the queue alone (no `this`) on the console, so it is static.
     static s32 FindPhysicalTrafficState(
         const BrnSound::Module::Io::RootInputBuffer::PhysicalTrafficStateQueue* lpPhysicalTrafficStates,
-        EntityId lEntityId );
+        CgsSceneManager::EntityId lEntityId );
 
 private:
     void OnPostInitVoice( CgsSound::Logic::VoiceWrapper& lrVoice );

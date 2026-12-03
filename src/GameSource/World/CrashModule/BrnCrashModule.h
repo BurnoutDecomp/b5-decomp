@@ -49,6 +49,7 @@
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleOutputInterface.h" // VehicleManagerOutputInterface
 #include "GameSource/Physics/VehicleManager/BrnVehicleConstants.h"                // BrnPhysics::Vehicle::eCrashTrafficType
 #include "SharedClasses/BrnSharedConstants.h"                                     // BrnUpdateSet
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 namespace CgsModule { struct IOBufferStack; }
 namespace BrnWorld { namespace CrashIO { struct InputBuffer_PreScene; struct OutputBuffer_PreScene; struct InputBuffer_PostPhysics; struct OutputBuffer_PostPhysics; } }
@@ -175,7 +176,7 @@ namespace BrnWorld
         // given active-race-car slot; returns its index, or KU_INVALID_CRASH (-1) if none.
         u32 FindCrashForRaceCar(EActiveRaceCarIndex leActiveRaceCarIndex) const;
         u32 FindCrashForTrafficVehicle(u32 luVehicleIndex) const;
-        void AddCrashingTrafficVehicle(CgsSceneManager::VolumeInstanceId lVehicle, EntityId lCrasher,
+        void AddCrashingTrafficVehicle(CgsSceneManager::VolumeInstanceId lVehicle, CgsSceneManager::EntityId lCrasher,
                                        BrnPhysics::Vehicle::eCrashTrafficType leType);
         void ProcessSlammedTrafficEvents(const CrashIO::InputBuffer_PostPhysics* lpInput);
         void HandleNewCrashingTraffic(const CrashIO::InputBuffer_PostPhysics* lpInput);

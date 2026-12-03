@@ -2222,7 +2222,7 @@ namespace BrnDirector
                               "the console reads the sound trigger's entity / type / bits at +0x10 / +0x14 / +0x18");
                 const BrnGameState::GameStateModuleIO::SoundTriggerAction& lrTrigger =
                     *reinterpret_cast<const BrnGameState::GameStateModuleIO::SoundTriggerAction*>(lpacPayload);
-                if (lrTrigger.mEntityId.muValue == mAllVehicleData.GetPlayer().mRaceCarState.mEntityId.muValue &&
+                if (static_cast<u32>(lrTrigger.mEntityId) == static_cast<u32>(mAllVehicleData.GetPlayer().mRaceCarState.mEntityId) &&
                     lrTrigger.meResultType == BrnGameState::GameStateModuleIO::SoundTriggerAction::E_TYPE_AT_ENTITY)
                 {
                     const u32 luActiveTriggers = lrTrigger.muActiveTriggers;

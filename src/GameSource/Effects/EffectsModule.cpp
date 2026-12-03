@@ -1515,7 +1515,7 @@ void EffectsModule::UpdateActiveRaceCars(EActiveRaceCarIndex lePlayerIndex,
         const BrnPhysics::Deformation::VehicleLocatorOutput* lpLocators = 0;
         for (s32 liLocator = 0; liLocator < lpDeformation->miNumLocatorOutputs; ++liLocator)
         {
-            if (lpDeformation->maLocatorData[liLocator].mEntityId.muValue == static_cast<u32>(lEntityId))
+            if (static_cast<u32>(lpDeformation->maLocatorData[liLocator].mEntityId) == static_cast<u32>(lEntityId))
             {
                 CGS_ASSERT(liLocator < lpDeformation->miNumLocatorOutputs, "liIndex < miNumLocatorOutputs");
                 lpLocators = &lpDeformation->maLocatorData[liLocator];
@@ -2253,7 +2253,7 @@ void EffectsModule::ProcessHingedPartContacts(
         // The surface lookup: (mCollisionTagB's low half >> 4) & 0x3F indexes mSurfaceList's
         // "Surfaces" array; the surface's layout carries the visualfxsurface RefSpec at +0x10.
         const u32 luSurfaceId =
-            (static_cast<u16>(lContact.mCollisionTagB.muValue) >> KU_SURFACE_ID_SHIFT) & KU_SURFACE_ID_MASK;
+            (lContact.mCollisionTagB.GetMaterialTag() >> KU_SURFACE_ID_SHIFT) & KU_SURFACE_ID_MASK;
 
         void* lpSurfaceRef = mSurfaceList.Surfaces(luSurfaceId);
         if (!lpSurfaceRef)
@@ -2396,9 +2396,10 @@ namespace
         const s32 slot = layout->mNumCarContacts;
         if (slot == 32)
             return;
-        layout->maContactEntityA[slot] = contact.mEntityIdA.muValue;
-        layout->maContactEntityB[slot] = contact.mEntityIdB.muValue;
-        layout->maContactTagB[slot] = contact.mCollisionTagB.muValue;
+        layout->maContactEntityA[slot] = static_cast<u32>(contact.mEntityIdA);
+        layout->maContactEntityB[slot] = static_cast<u32>(contact.mEntityIdB);
+        layout->maContactTagB[slot] = (static_cast<u32>(contact.mCollisionTagB.GetGroupTag()) << 16)
+                                    | contact.mCollisionTagB.GetMaterialTag();
         layout->maContactNormals[slot].mV = contact.mNormal.mV;
         layout->maContactPoints[slot].mV = __vrlimi(layout->maContactPoints[slot].mV, contact.mPointOnA.mV, 0xE, 0);
         layout->mNumCarContacts = slot + 1;
@@ -2645,8 +2646,8 @@ void EffectsModule::ProcessRaceCarContacts(
             mEffectsSerialiser.GetStaticLayout()->GetCarContact(liContact, &lbRecordedCarB, &luEntityA,
                                                                 &luEntityB, lau16Tag, &lvNormal, &lvPoint);
             std::memset(&lContact, 0, sizeof(lContact));
-            lContact.mEntityIdA.muValue = luEntityA;
-            lContact.mEntityIdB.muValue = luEntityB;
+            lContact.mEntityIdA = luEntityA;
+            lContact.mEntityIdB = luEntityB;
             std::memcpy(&lContact.mCollisionTagB, lau16Tag, sizeof(lau16Tag));
             std::memcpy(&lContact.mNormal,   &lvNormal, sizeof(lvNormal));   // the two quadwords, as read
             std::memcpy(&lContact.mPointOnA, &lvPoint,  sizeof(lvPoint));
@@ -2658,7 +2659,7 @@ void EffectsModule::ProcessRaceCarContacts(
         }
         Vector3 lvPoint = lContact.mPointOnA;                           // v122
 
-        const CgsSceneManager::EntityId lEntityA(lContact.mEntityIdA.muValue);
+        const CgsSceneManager::EntityId lEntityA(static_cast<u32>(lContact.mEntityIdA));
         const EActiveRaceCarIndex leIndexA = static_cast<EActiveRaceCarIndex>(lEntityA.GetEntityIndex());
         CGS_ASSERT(leIndexA != E_ACTIVE_RACE_CAR_INDEX_INVALID && leIndexA != E_ACTIVE_RACE_CAR_INDEX_COUNT,
                    "( leActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID ) && ( leActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_COUNT )");
@@ -2673,7 +2674,7 @@ void EffectsModule::ProcessRaceCarContacts(
         Vector3 lvNormal = lContact.mNormal;                            // v127
         ActiveRaceCarData& lrCarA = maActiveRaceCarData[leIndexA];
         const RwRGBAReal lColourA = lpActiveRaceCars->GetRaceCarColour(leIndexA);
-        const u32 luOwnerB = lContact.mEntityIdB.muValue >> 24;
+        const u32 luOwnerB = static_cast<u32>(lContact.mEntityIdB) >> 24;
 
         if (!lpStateA->mbCrashing)                                      // +0x44A
         {
@@ -2681,7 +2682,7 @@ void EffectsModule::ProcessRaceCarContacts(
             {
                 // ---- against the world: the world-grinding shower (0x82298344..0x822985DC) ----
                 const u32 luSurfaceId =
-                    (static_cast<u16>(lContact.mCollisionTagB.muValue) >> KU_SURFACE_ID_SHIFT) & KU_SURFACE_ID_MASK;
+                    (lContact.mCollisionTagB.GetMaterialTag() >> KU_SURFACE_ID_SHIFT) & KU_SURFACE_ID_MASK;
                 void* lpSurfaceRef = mSurfaceList.Surfaces(luSurfaceId);
                 if (!lpSurfaceRef)
                     lpSurfaceRef = Attrib::DefaultDataArea(KU_SURFACE_REFSPEC_SIZE);
@@ -2728,7 +2729,7 @@ void EffectsModule::ProcessRaceCarContacts(
             else if (luOwnerB == 1u)
             {
                 // ---- against a race car (0x82298084..0x82298340): each pair once, from the lower index ----
-                const u32 luIndexB = (lContact.mEntityIdB.muValue >> 10) & 0x3FFFu;
+                const u32 luIndexB = (static_cast<u32>(lContact.mEntityIdB) >> 10) & 0x3FFFu;
                 if (!(static_cast<u32>(leIndexA) < luIndexB))
                     continue;
                 const EActiveRaceCarIndex leIndexB = static_cast<EActiveRaceCarIndex>(luIndexB);
@@ -2811,7 +2812,7 @@ void EffectsModule::ProcessRaceCarContacts(
             lFrame.wAxis = lvPoint;
 
             const u32 luSurfaceId =
-                (static_cast<u16>(lContact.mCollisionTagB.muValue) >> KU_SURFACE_ID_SHIFT) & KU_SURFACE_ID_MASK;
+                (lContact.mCollisionTagB.GetMaterialTag() >> KU_SURFACE_ID_SHIFT) & KU_SURFACE_ID_MASK;
             void* lpSurfaceRef = mSurfaceList.Surfaces(luSurfaceId);
             if (!lpSurfaceRef)
                 lpSurfaceRef = Attrib::DefaultDataArea(KU_SURFACE_REFSPEC_SIZE);
@@ -3010,7 +3011,7 @@ void EffectsModule::ProcessCarDetatchedPartContacts(
         const BrnPhysics::ContactSpy::PhysicalCarPartContact lContact = lpQueue->GetEvent(liIndex);
 
         // The accumulator slot -- the race car's own index, or 8 for anything that is not one.
-        const CgsSceneManager::EntityId lEntityId(lContact.mEntityIdA.muValue);
+        const CgsSceneManager::EntityId lEntityId(static_cast<u32>(lContact.mEntityIdA));
         u32 luAccumulatorSlot = KU_NUM_ACTIVE_RACE_CARS;                     // `li r31, 8`
 
         if (lEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR)
@@ -3071,7 +3072,7 @@ void EffectsModule::ProcessCarDetatchedPartContacts(
             continue;
 
         const u32 luSurfaceId =
-            (static_cast<u16>(lContact.mCollisionTagB.muValue) >> KU_SURFACE_ID_SHIFT) & KU_SURFACE_ID_MASK;
+            (lContact.mCollisionTagB.GetMaterialTag() >> KU_SURFACE_ID_SHIFT) & KU_SURFACE_ID_MASK;
 
         void* lpSurfaceRef = mSurfaceList.Surfaces(luSurfaceId);
         if (!lpSurfaceRef)
@@ -3318,9 +3319,10 @@ void EffectsModule::HandleGlassSmashEventsForAllCars(const EffectsIO::InputBuffe
         if (lbPlayback)
         {
             // The recorded pane (index as a byte, `clrlwi r4, r18, 0x18`): id, transform, corners, normal,
-            // velocity -- called as declared, see the banner.
+            // velocity -- called as declared, see the banner. The id out-parameter is the layout's raw
+            // u32 word: EntityId's single member is uint32_t mId (DWARF CgsEntityId.h:103).
             mEffectsSerialiser.GetStaticLayout()->GetGlassEventData(
-                static_cast<u8>(liEvent), &lEvent.mVehicleEntityId.muValue, &lEvent.mTransform,
+                static_cast<u8>(liEvent), reinterpret_cast<u32*>(&lEvent.mVehicleEntityId), &lEvent.mTransform,
                 &lEvent.maCorners[0], &lEvent.maCorners[1], &lEvent.maCorners[2], &lEvent.maCorners[3],
                 &lEvent.mNormal, &lEvent.mLinearVelocity);
         }
@@ -3335,16 +3337,16 @@ void EffectsModule::HandleGlassSmashEventsForAllCars(const EffectsIO::InputBuffe
             {
                 // Called as declared: the normal and the velocity have no slot (see the banner).
                 mEffectsSerialiser.GetStaticLayout()->SetGlassEventData(
-                    static_cast<int>(lEvent.mVehicleEntityId.muValue), &lEvent.mTransform,
+                    static_cast<int>(static_cast<u32>(lEvent.mVehicleEntityId)), &lEvent.mTransform,
                     &lEvent.maCorners[0], &lEvent.maCorners[1], &lEvent.maCorners[2], &lEvent.maCorners[3]);
             }
         }
 
         // ---- the debris: a traffic car's pane, or a crashing race car's ----
-        const u32 luOwner = lEvent.mVehicleEntityId.muValue >> 24;
+        const u32 luOwner = static_cast<u32>(lEvent.mVehicleEntityId) >> 24;
         bool lbRaceCarIsCrashing = false;
         if (luOwner == 1u)
-            lbRaceCarIsCrashing = maActiveRaceCarData[(lEvent.mVehicleEntityId.muValue >> 10) & 0x3FFFu].IsCrashing();
+            lbRaceCarIsCrashing = maActiveRaceCarData[(static_cast<u32>(lEvent.mVehicleEntityId) >> 10) & 0x3FFFu].IsCrashing();
         const bool lbEmit = (luOwner == 2u) || (luOwner == 1u && lbRaceCarIsCrashing);
         if (lbEmit)
         {

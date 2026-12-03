@@ -30,9 +30,9 @@ namespace ContactSpy
         CGS_ASSERT_AT(lpInPotentialContact != 0, "lpInPotentialContact != NULL", CGS_ARTIST_BRNCONTACTSPYEVENTS_H_FILE, 240);
 
         // Entity words = high dword of each 8-byte VolumeInstanceId (X360 ld;srdi 32;stw).
-        lpResult->mEntityIdA.muValue =
+        lpResult->mEntityIdA =
             static_cast<u32>(lpInPotentialContact->muVolumeInstanceIdA.muId >> 32);
-        lpResult->mEntityIdB.muValue =
+        lpResult->mEntityIdB =
             static_cast<u32>(lpInPotentialContact->muVolumeInstanceIdB.muId >> 32);
 
         // Five 16-byte stress/geometry vectors copied straight out of the spy
@@ -44,15 +44,15 @@ namespace ContactSpy
         lpResult->mPointOnB       = lpInSpy[4];
 
         // X360 tests the high (owner) byte of the entity word at result+4 (lbz 4(r31)).
-        if (((lpResult->mEntityIdB.muValue >> 24) & 0xFFu) != 0u)
+        if (((static_cast<u32>(lpResult->mEntityIdB) >> 24) & 0xFFu) != 0u)
         {
-            lpResult->mCollisionTagB.muValue = 0xFFFF8000u;
+            lpResult->mCollisionTagB.Construct(0x8000, 0xFFFF);
         }
         else
         {
             const u32 luPolyTag = lpInPotentialContact->muPolyTagB;
-            lpResult->mCollisionTagB.muValue =
-                ((luPolyTag & 0xFFFFu) << 16) | (luPolyTag >> 16);
+            lpResult->mCollisionTagB.Construct(static_cast<u16>(luPolyTag >> 16),
+                                               static_cast<u16>(luPolyTag & 0xFFFFu));
         }
 
         return lpResult;

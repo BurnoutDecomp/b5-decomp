@@ -50,7 +50,7 @@ bool VehicleManager::PrepareData(rw::IResourceAllocator* lpPhysicsAllocator)
     for (s32 liCar = 0; liCar < KI_MAX_ACTIVE_RACE_CARS; ++liCar)
     {
         maRaceCarVehicles[liCar].Construct();                                     // +1856, stride 5216
-        maRaceCarEntityIDs[liCar].muValue = CgsSceneManager::K_INVALID_ENTITY_ID; // +43584, stride 4
+        maRaceCarEntityIDs[liCar] = CgsSceneManager::K_INVALID_ENTITY_ID; // +43584, stride 4
     }
 
     // ---- SECOND eight-car loop (0x82633660..0x826336D4) ------------------------------------
@@ -62,7 +62,7 @@ bool VehicleManager::PrepareData(rw::IResourceAllocator* lpPhysicsAllocator)
         maRaceCarDebugComponent[liCar].Construct(&maRaceCarVehicles[liCar]);
 
         mabRaceCarDebugComponentRegistered[liCar] = false;                        // +171456 + i
-        maRaceCarEntityIDs[liCar].muValue = CgsSceneManager::K_INVALID_ENTITY_ID; // +43584 + 4i
+        maRaceCarEntityIDs[liCar] = CgsSceneManager::K_INVALID_ENTITY_ID; // +43584 + 4i
         maRaceCarHandlingBodyIDs[liCar]   = CgsPhysics::K_INVALID_RIGID_BODY_ID;  // +43744 + 8i
     }
 

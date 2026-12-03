@@ -51,6 +51,7 @@
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleOutputInterface.h"
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/BrnSimpleVehiclePhysics.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 #define CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\BrnPhysicalTrafficManager.h"
 namespace BrnPhysics
 {
@@ -92,7 +93,7 @@ void PhysicalTrafficManager::WriteOutVehicleStats(Vehicle::VehicleOutputInterfac
                    "liVehicle < ku8TotalMaxNumPhysicalTraffic", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 730);                       // :730
 
         const PhysicalTrafficVehicle* lpVehicle = &mpaTrafficVehicles[liVehicle];
-        const EntityId                lEntityId = maTrafficEntityIDs[liVehicle];
+        const CgsSceneManager::EntityId                lEntityId = maTrafficEntityIDs[liVehicle];
 
         CGS_ASSERT(IsTransformFinite(lpVehicle->mpVehicleBody->GetTransform()),
                    "Traffic has invalid transfrm");                                // :2493

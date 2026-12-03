@@ -186,6 +186,7 @@
 #include "GameShared/GameClasses/Module/CgsIOBufferStack.h"          // CgsModule::IOBufferStack
 #include "GameShared/GameClasses/System/Resource/CgsResourceHandle.h" // CgsResource::ResourceHandle
 #include "GameSource/BurnoutConstants.h"                              // EActiveRaceCarIndex
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 // TestForNearMissFreakOut takes a PotentialContact BY
 // VALUE (DWARF :386, and the X360 splits the 80-byte record across r4..r10 + three stack slots),
 // so the complete type is needed here -- the pointer-only forward declaration below no longer
@@ -568,7 +569,7 @@ const u32 KU_X360_SIZEOF_PHYSICAL_TRAFFIC_MANAGER = 105648u;
 class PhysicalTrafficManager
 {
 public:
-    typedef CgsContainers::Array<EntityId, 20u>            RecycledTrafficIdArray;
+    typedef CgsContainers::Array<CgsSceneManager::EntityId, 20u>            RecycledTrafficIdArray;
     typedef CgsContainers::BitArray<20u>    TotalPhysicalTrafficBitArray;
     typedef CgsContainers::BitArray<20u>    FullyPhysicalTrafficBitArray;
     typedef CgsContainers::BitArray<1u>     SimpleTrafficBitArray;
@@ -753,7 +754,7 @@ public:
     // BrnPhysicalTrafficManager_TrafficEvents.cpp; network-only, so the queue that reaches it
     // has no offline producer.
     void UpdateNetworkTrafficVehicle(const UpdateNetworkTrafficEvent* lpEvent,
-                                     EntityId lTrafficPhysicsId);
+                                     CgsSceneManager::EntityId lTrafficPhysicsId);
 
     // @0x8261DDF0 (347). DWARF :369. Still a named one-shot gate (see BrnVehicleManager_
     // MaintenanceEvents.cpp).
@@ -772,13 +773,13 @@ public:
     void ProcessAddAirRamEvent(const CreateAirRamEvent* lpEvent);
 
     // X360 0x825B4A28: mpaTrafficVehicles[ lPhysicsVehicleId.GetEntityIndex() ].mpVehicleBody
-    SimpleVehiclePhysics* GetVehiclePhysics(EntityId lPhysicsVehicleId);
+    SimpleVehiclePhysics* GetVehiclePhysics(CgsSceneManager::EntityId lPhysicsVehicleId);
 
     // X360 0x825B4A98: true iff mpaTrafficVehicles[idx].mu8PhysicalType == E_..._SIMPLE
-    bool IsTrafficVehicleSimple(EntityId lPhysicsVehicleId) const;
+    bool IsTrafficVehicleSimple(CgsSceneManager::EntityId lPhysicsVehicleId) const;
 
     // X360 0x825B4980: pack a physics-traffic EntityId from a traffic index.
-    EntityId GetPhysicsEntityId(s32 liTrafficIndex) const;
+    CgsSceneManager::EntityId GetPhysicsEntityId(s32 liTrafficIndex) const;
 
     // ADDITIVE (G45-D1, crash parity FX-NETCRASH 2026-09-24). X360 0x825F37F0 (220 insns); DWARF
     // BrnPhysicalTrafficManager.h:391 `void ClearSnappedNetworkTrafficContacts(DeformationManager*)`
@@ -799,7 +800,7 @@ public:
         CgsModule::EventQueue<CgsPhysics::PhysicsSimulationIO::InUpdateExternalBody, 60>* lpUpdatedBodyQueue) const;
 
     // X360 0x825C2C38: look up the GLOBAL entity id stored for a traffic-car slot.
-    EntityId GetGlobalTrafficEntityId(u16 lu16TrafficCarIndex) const;
+    CgsSceneManager::EntityId GetGlobalTrafficEntityId(u16 lu16TrafficCarIndex) const;
 
     // X360 0x82615958: push the ArticulatedJointCreateBuffer onto the input IO stack.
     void AllocateInternalBuffers(CgsModule::IOBufferStack* lpInputBufferStack,
@@ -925,19 +926,19 @@ public:
     // @0x825CAB48 (50) DWARF :179. The exact inverse of the crash latch: only from CRASHING,
     // state = E_TRAFFIC_TYPE_PHYSICAL then body->ClearCrashing() (vtable slot 1). No event, no
     // bit, no deformation. Body in BrnPhysicalTrafficManager_TrafficEvents.cpp.
-    void SetTrafficVehicleNotCrashing(EntityId lTrafficPhysicsId);
+    void SetTrafficVehicleNotCrashing(CgsSceneManager::EntityId lTrafficPhysicsId);
 
     // @0x82636E38 (229) DWARF :174. Latch the traffic car into its CRASHING state: state = 1,
     // body->SetCrashing(), drop the potential bit, post the crashed-traffic event + the 32-byte
     // game event. No-ops when the car is already crashing.
-    void SetTrafficVehicleCrashing(EntityId lTrafficEntityID, EntityId lCrasherEntityID,
+    void SetTrafficVehicleCrashing(CgsSceneManager::EntityId lTrafficEntityID, CgsSceneManager::EntityId lCrasherEntityID,
                                    VehicleManagerOutputInterface* lpManagerOutputInterface,
                                    VehicleOutputInterface* lpVehicleOutputInterface,
                                    BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface);
 
     // @0x8262D748 (177) DWARF :190. The CHECKED response: OnChecked (the impulse fold + check
     // owner), state = 2, drop the potential bit, post a TrafficSlammedEvent.
-    void SetTrafficVehicleChecked(EntityId lTrafficEntityID, EntityId lCrasherEntityID,
+    void SetTrafficVehicleChecked(CgsSceneManager::EntityId lTrafficEntityID, CgsSceneManager::EntityId lCrasherEntityID,
                                   const RaceCarPhysics* lpRaceCarPhysics,
                                   VehicleManagerOutputInterface* lpManagerOutputInterface,
                                   VehicleOutputInterface* lpVehicleOutputInterface,
@@ -947,7 +948,7 @@ public:
     // @0x825EFDE8 (188; export HOLE closed by wave T3 r2) DWARF :202. The SLAMMED response:
     // state = 2 only from state 0, drop the potential bit, post a magnitude-scaled
     // TrafficSlammedEvent.
-    void SetTrafficVehicleSlammed(EntityId lTrafficEntityID, EntityId lCrasherEntityID,
+    void SetTrafficVehicleSlammed(CgsSceneManager::EntityId lTrafficEntityID, CgsSceneManager::EntityId lCrasherEntityID,
                                   const SimpleVehiclePhysics* lpRaceCarPhysics,
                                   VehicleManagerOutputInterface* lpManagerOutputInterface,
                                   VehicleOutputInterface* lpVehicleOutputInterface,
@@ -957,7 +958,7 @@ public:
     // @0x82637A30 (148) DWARF :386. The NEAR MISS: a fast race car that just failed the
     // intersection prediction makes a slow traffic car freak out (and crash).
     void TestForNearMissFreakOut(CgsSceneManager::SceneManagerIO::PotentialContact lContact,
-                                 EntityId lTrafficPhysicsEntityID, EntityId lRaceCarPhysicsEntityID,
+                                 CgsSceneManager::EntityId lTrafficPhysicsEntityID, CgsSceneManager::EntityId lRaceCarPhysicsEntityID,
                                  const RaceCarPhysics* lpRaceCarPhysics,
                                  VehicleManagerOutputInterface* lpManagerOutputInterface,
                                  VehicleOutputInterface* lpVehicleOutputInterface,
@@ -1079,7 +1080,7 @@ private:
 
     // ---- member SEQUENCE verbatim from the DecFIGS DWARF (offsets are X360/32-bit) --------
     TrafficPhysics                maFullTrafficPhysics[20];                 // :396
-    EntityId                      maTrafficEntityIDs[20];                   // :397
+    CgsSceneManager::EntityId                      maTrafficEntityIDs[20];                   // :397
     CgsResource::ResourceHandle   maTrafficCarModelHandles[20];             // :398
     VehicleDriver*                mpaTrafficDrivers;                        // :400 (X360 this+103600)
     PhysicalTrafficVehicle*       mpaTrafficVehicles;                       // :401 (X360 this+103604)

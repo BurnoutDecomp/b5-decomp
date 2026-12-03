@@ -5,6 +5,7 @@
 #include "BrnCommonTypes.h"                                          // Vector3, EntityId
 #include "GameSource/Sound/Module/LogicModule/BrnStateManager.h"
 #include "GameShared/GameClasses/Sound/Logic/CgsContent.h"   // CgsSound::Logic::Content (mSplicerBank, BY NAME)     // BrnSound::Logic::BrnStateManager (committed base)
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 // Cgs3dEffectControl is only referenced through a pointer (Passby::mp3dControl),
 // so a forward declaration suffices. Its committed home is Brn3DEffectControl.h,
@@ -154,14 +155,14 @@ public:
         {
             bool     mbActive;     // h:138
             f32      mfTimeStamp;   // h:139
-            EntityId mId;           // h:140
+            CgsSceneManager::EntityId mId;           // h:140
 
             Item();                 // h:141
         };
 
         void  Update( f32 lfCurrentTime );                    // h:146
-        Item* Insert( f32 lfTimeStamp, const EntityId& lId ); // h:160
-        Item* Find( const EntityId& lId );                    // h:180
+        Item* Insert( f32 lfTimeStamp, const CgsSceneManager::EntityId& lId ); // h:160
+        Item* Find( const CgsSceneManager::EntityId& lId );                    // h:180
 
         Item maItems[KU_DYNAMIC_PROP_CACHE_SIZE]; // h:142
     };

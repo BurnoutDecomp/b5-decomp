@@ -62,7 +62,7 @@ bool VehicleState::IsAttachedToThis(void* apvAttachment)
 {
     const BrnPhysics::Vehicle::RaceCarState* lpRaceCarState =
         static_cast<const BrnPhysics::Vehicle::RaceCarState*>(apvAttachment);
-    return mVehiclePhysicsData.mEntityId.muValue == lpRaceCarState->mEntityId.muValue;
+    return static_cast<u32>(mVehiclePhysicsData.mEntityId) == static_cast<u32>(lpRaceCarState->mEntityId);
 }
 
 void VehicleState::Clear()

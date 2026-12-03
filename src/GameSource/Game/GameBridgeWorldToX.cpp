@@ -281,10 +281,10 @@ namespace BrnGame
             // with the sign bit flipped in ALL FOUR lanes (`vspltisw v0,-1 ; vslw v0,v0,v0` builds
             // the 0x80000000 mask, `vxor` applies it -- w included).
             if (lpDeformationOutputInterface->mpDeformationState != 0
-                && lpDeformationOutputInterface->mpDeformationState->GetCarStateF(lpState->mEntityId.muValue) != 0)
+                && lpDeformationOutputInterface->mpDeformationState->GetCarStateF(static_cast<u32>(lpState->mEntityId)) != 0)
             {
                 const BrnPhysics::Deformation::CarState* lpCarState =
-                    lpDeformationOutputInterface->mpDeformationState->GetCarStateF(lpState->mEntityId.muValue);
+                    lpDeformationOutputInterface->mpDeformationState->GetCarStateF(static_cast<u32>(lpState->mEntityId));
                 lVehicleInfo.mAABB.mMin = lpCarState->mDeformedBBoxMin;
                 lVehicleInfo.mAABB.mMax = lpCarState->mDeformedBBoxMax;
             }
@@ -429,14 +429,14 @@ namespace BrnGame
                 const u32 luCrashedEntityId = static_cast<u32>(
                     lCrashEvent.mRaceCarVolumeInstanceID.muId
                     >> CgsSceneManager::VolumeInstanceId::KU_ENTITY_ID_START_INDEX);
-                if (luCrashedEntityId == lpActiveRaceCars->GetRaceCarState(lePlayerIndex)->mEntityId.muValue)
+                if (luCrashedEntityId == static_cast<u32>(lpActiveRaceCars->GetRaceCarState(lePlayerIndex)->mEntityId))
                 {
                     lPlayerCrashInfo.mfSpeedMPH        = lCrashEvent.mfSpeedMPH;
                     lPlayerCrashInfo.mvCollisionNormal = lCrashEvent.mCollisionNormal;
                     lPlayerCrashInfo.mvContactPoint    = lCrashEvent.mContactPoint;
 
                     // The owner byte of the crasher's entity word (bits 24..31).
-                    switch (lCrashEvent.mCrasherEntityID.muValue >> CgsSceneManager::VolumeInstanceId::KU_OWNER_BASE)
+                    switch (static_cast<u32>(lCrashEvent.mCrasherEntityID) >> CgsSceneManager::VolumeInstanceId::KU_OWNER_BASE)
                     {
                     case BrnWorld::E_ENTITYTYPE_WORLD:
                         lPlayerCrashInfo.mbHardstopVsWall = true;

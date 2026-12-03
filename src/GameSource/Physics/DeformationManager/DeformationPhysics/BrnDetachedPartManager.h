@@ -38,6 +38,7 @@
 
 #include "types.hpp"           // s32, u8, u16, u32, f32
 #include "BrnCommonTypes.h"    // Matrix44Affine, Vector3, VecFloat, EntityId, RigidBodyId
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 // The embedded pool (BY VALUE) -- brings in PhysicalBodyPart (the detached-part
 // record), PhysicalWheel, CgsContainers::BitArray, and the PotentialContactInterface /
@@ -113,7 +114,7 @@ namespace Deformation
         PhysicalBodyPart* MakePartPhysical(CgsPhysics::PhysicsSimulationIO::InputBuffer* lpSimInput,
                                            u16 lu16DeformableObjectIndex,
                                            const DeformableObject* lpDeformableObject,
-                                           RigidBodyId lHandlingBodyId, EntityId lGlobalCarId,
+                                           RigidBodyId lHandlingBodyId, CgsSceneManager::EntityId lGlobalCarId,
                                            s32 liPartIndex, const IKBodyPart* lpPart,
                                            Matrix44Affine lLocalRenderTransform,
                                            Matrix44Affine lVehicleTransform,

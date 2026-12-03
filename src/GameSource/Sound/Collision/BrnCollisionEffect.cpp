@@ -307,8 +307,8 @@ f32 CollisionEffect::CalculateIntensity(const OutputCollision& arCollision)
     }
     CGS_ASSERT_AT(arCollision.mePipeline == InputCollision::E_REGULAR, "Bad pipeline", BRN_COLLISIONEFFECT_CPP_FILE, 453);
 
-    const u32 luTypeA = arCollision.maEntityID[0].muValue >> 24;   // lbz +0x18: the owner byte
-    const u32 luTypeB = arCollision.maEntityID[1].muValue >> 24;   // lbz +0x1C
+    const u32 luTypeA = static_cast<u32>(arCollision.maEntityID[0]) >> 24;   // lbz +0x18: the owner byte
+    const u32 luTypeB = static_cast<u32>(arCollision.maEntityID[1]) >> 24;   // lbz +0x1C
     f32 lfFullIntensity;
     if (luTypeA == BrnWorld::E_ENTITYTYPE_RACECAR)
     {
@@ -461,8 +461,8 @@ void CollisionEffect::ProcessUpdate()
             lrLog << "[Collision:" << lpState->GetCurrentTime() << "]\t"
                   << " Material A: " << lpManager->Debug_GetMaterialName(lrCollision.maMaterial[0], lrCollision.mePipeline) << "\t"
                   << " Material B: " << lpManager->Debug_GetMaterialName(lrCollision.maMaterial[1], InputCollision::E_REGULAR) << "\t"
-                  << " EntityA: " << CgsDev::E_PRINTMODE_HEXONCE << lrCollision.maEntityID[0].muValue << "\t"
-                  << " EntityB: " << CgsDev::E_PRINTMODE_HEXONCE << lrCollision.maEntityID[1].muValue << "\t"
+                  << " EntityA: " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(lrCollision.maEntityID[0]) << "\t"
+                  << " EntityB: " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(lrCollision.maEntityID[1]) << "\t"
                   << " From bin: " << static_cast<s32>(lrCollision.miBinIndex) << "\t"
                   << " SampleID:" << lrCollision.miSampleID << "\t"
                   << " Impulse:" << lrCollision.maParameter[0].mV.x

@@ -7,6 +7,7 @@
 #include "GameSource/Physics/VehicleManager/BrnVehicleConstants.h"
 #include "GameSource/World/Traffic/BrnVehicleSoaData.h"
 #include "SharedClasses/Traffic/BrnTrafficVehicleType.h"
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 namespace CgsNumeric { class Random; }
 
@@ -245,7 +246,7 @@ public:
     void ResetManoeuvreTime(f32 lfTime);
     s32 GetPhysicalReason() const;
     s32 GetCurrentManoeuvrePhase() const;
-    EntityId GetSympatheticCrashTarget() const;
+    CgsSceneManager::EntityId GetSympatheticCrashTarget() const;
     f32 GetHeadlightWarmth() const;
     f32 GetIndicatorBulbWarmth() const;
 
@@ -279,7 +280,7 @@ public:
     // `*(vehicle + 0x40) == -1 -> not`. So the predicate is the target's validity WITHOUT
     // GetSympatheticCrashTarget()'s "mSympCrashTarget.IsValid()" assert (that accessor may only be
     // asked of a car that has a target; this one is asked of every crashing car).
-    bool IsSympatheticCrasher() const { return mSympCrashTarget.muValue != 0xFFFFFFFFu; }
+    bool IsSympatheticCrasher() const { return static_cast<u32>(mSympCrashTarget) != 0xFFFFFFFFu; }
 
     void SetSteering(f32 lfValue);
     void SetWheelRot(VecFloat lfValue);
@@ -302,7 +303,7 @@ public:
     void SetFlashingHeadlights(bool lbOn, CgsNumeric::Random* lpRand);
 
     void SetPhysicalReason(s8 liReason);
-    void SetSympatheticCrashTarget(EntityId lEntityId);
+    void SetSympatheticCrashTarget(CgsSceneManager::EntityId lEntityId);
     void SetOrphan();
     void SetFrozen(bool lbFrozen);
     void SetCurrentManoeuvre(Manoeuvre leManoeuvre);
@@ -428,7 +429,7 @@ private:
     s8 miManoeuvre;
     s8 miManoeuvrePhase;
     f32 mfRandomVal;
-    EntityId mSympCrashTarget;
+    CgsSceneManager::EntityId mSympCrashTarget;
     f32 mfPhysicalTime;
     SympatheticCrashState meSympCrashState;
     f32 mfSympCrashTime;

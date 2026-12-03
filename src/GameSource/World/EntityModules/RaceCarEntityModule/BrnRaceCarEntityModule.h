@@ -122,7 +122,7 @@ struct GlobalColourPalette;
 struct StoredStompeeData
 {
     Vector3  mPosition;   // :96  @0x00
-    EntityId mEntityId;   // :97  @0x10
+    CgsSceneManager::EntityId mEntityId;   // :97  @0x10
 };
 
 // ⭐ ADDED 2026-09-05 (rival range-loop wave, lane W1). DWARF BrnRaceCarEntityModule.h:450

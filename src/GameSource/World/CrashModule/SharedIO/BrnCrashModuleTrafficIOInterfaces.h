@@ -10,6 +10,7 @@
 #include "GameShared/GameClasses/Module/CgsEventQueue.h"               // CgsModule::EventQueue<T, N>
 #include "GameShared/GameClasses/Containers/CgsFastBitArray.h"         // CgsContainers::FastBitArray<N>
 #include "GameShared/GameClasses/SceneManager/CgsVolumeInstanceId.h"   // CgsSceneManager::VolumeInstanceId
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 // The file string ARTIST bakes into this header's inline asserts (0x820BD3C0).
 #define BRN_CRASHMODULETRAFFICIOINTERFACES_H_ASSERT_FILE \
@@ -28,7 +29,7 @@ namespace CrashIO
     {
     public:
         CgsSceneManager::VolumeInstanceId mVolumeInstanceId;
-        EntityId                          mCrasherEntityId;
+        CgsSceneManager::EntityId                          mCrasherEntityId;
         BrnPhysics::Vehicle::eCrashTrafficType meCrashTrafficType;
     };
 

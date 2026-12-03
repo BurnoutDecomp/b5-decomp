@@ -253,12 +253,9 @@ namespace Vehicle
 
         mAboveGroundTestResult.mIntersectionPosition = lvPosition;   // +348
         mAboveGroundTestResult.mIntersectionNormal   = lvNormal;     // +364
-        // CollisionTag is one u32 (BrnCommonTypes: `struct CollisionTag { u32 muValue; }`). Big-endian
-        // PPC: the asm stores lu16TagLo (a3=r5) at the LOWER byte address (this+1428) and lu16TagHi
-        // (a2=r4) at the HIGHER byte address (this+1430). On BE the halfword at the lower address is
-        // the high 16 bits of the u32, so the assembled value is (lu16TagLo << 16) | lu16TagHi.
-        mAboveGroundTestResult.mCollisionTag.muValue =
-            (static_cast<u32>(lu16TagLo) << 16) | static_cast<u32>(lu16TagHi);
+        // BrnWorld::CollisionTag {mu16GroupTag @0, mu16MaterialTag @2}: the asm stores lu16TagLo
+        // (a3=r5) at this+1428 (the group tag) and lu16TagHi (a2=r4) at this+1430 (the material tag).
+        mAboveGroundTestResult.mCollisionTag.Construct(lu16TagHi, lu16TagLo);
 
         // mfVerticalDistance = mTransform.wAxis.y - lvPosition.y  (the asm
         // `vspltw v13,v1(lvPosition),1 ; lvx128 v0,this,+64 ; vspltw v0,v0,1 ; vsubfp v0,v0,v13`).
@@ -323,7 +320,7 @@ namespace Vehicle
         mfVerticalDistance    = 0.0f;                                // stfs f31(0), +0x20
         // Big-endian halfword pair {hi=0xFFFF, lo=0x8000} packs to the invalid-surface tag word
         // (same packing SetAboveGroundTestResult documents).
-        mCollisionTag.muValue = (0xFFFFu << 16) | 0x8000u;           // sth 0xFFFF/+0x24, 0x8000/+0x26
+        mCollisionTag.Construct(0x8000, 0xFFFF);                   // sth 0xFFFF/+0x24, 0x8000/+0x26
         mbValid               = false;                               // stb 0, +0x28
     }
 

@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 // The unity-path spelling ARTIST's asserts in this file carry (string 0x820B43C8).
 #define KAC_PASSBY_STATE_MANAGER_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Passby/BrnPassbyStateManager.cpp"
@@ -97,7 +98,7 @@ PassbyStateManager::DynamicPropByCache::Item::Item()
     : mbActive( false )
     , mfTimeStamp( 0.0f )
 {
-    mId.muValue = 0;
+    mId = 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -488,12 +489,12 @@ void PassbyStateManager::ResourcesAreReady()
 //   walk) -- no absolute offsets asserted.
 // ---------------------------------------------------------------------------
 PassbyStateManager::DynamicPropByCache::Item*
-PassbyStateManager::DynamicPropByCache::Find( const EntityId& lId )
+PassbyStateManager::DynamicPropByCache::Find( const CgsSceneManager::EntityId& lId )
 {
     for( u32 luIndex = 0; luIndex < PassbyStateManager::KU_DYNAMIC_PROP_CACHE_SIZE; ++luIndex )
     {
         Item& lrItem = maItems[ luIndex ];
-        if( lrItem.mbActive && lrItem.mId.muValue == lId.muValue )
+        if( lrItem.mbActive && static_cast<u32>(lrItem.mId) == static_cast<u32>(lId) )
         {
             return &lrItem;
         }
@@ -509,7 +510,7 @@ PassbyStateManager::DynamicPropByCache::Find( const EntityId& lId )
 //   no free slot -> 0
 // ---------------------------------------------------------------------------
 PassbyStateManager::DynamicPropByCache::Item*
-PassbyStateManager::DynamicPropByCache::Insert( f32 lfTimeStamp, const EntityId& lId )
+PassbyStateManager::DynamicPropByCache::Insert( f32 lfTimeStamp, const CgsSceneManager::EntityId& lId )
 {
     CGS_ASSERT( Find( lId ) == 0, "Find( lEntity ) == 0" );
     for( u32 luIndex = 0; luIndex < PassbyStateManager::KU_DYNAMIC_PROP_CACHE_SIZE; ++luIndex )

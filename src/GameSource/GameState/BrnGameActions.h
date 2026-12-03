@@ -30,6 +30,7 @@
 #include "GameSource/GameState/Progression/BrnProgressionRivalData.h" // [takedown P1] BrnProgression::RivalData (RivalStateChangeAction::mRivalSavedData)
 #include "SharedClasses/Progression/BrnRaceEventData.h"    // [rivals] BrnProgression::EventRacerPersonality (AddRivalCarAction::mPersonality)
 #include "GameSource/GameState/ModeManager/Scoring/BrnBurnoutSkillzData.h" // [network N1] BrnGameState::BurnoutSkillzData (BurnoutSkillzAction)
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 namespace CgsNetwork { class NetworkTexture; }             // DXTDecodeImageAction (held by pointer only)
 namespace BrnNetwork { struct LocalEventScoreUploadData; }  // NonUploadedModeScoresAction (held by pointer only)
@@ -1818,7 +1819,7 @@ struct SoundTriggerAction : public GameAction<E_ACTION_SOUND_TRIGGER>
     enum eType { E_TYPE_INVALID = 0, E_TYPE_AT_ENTITY = 1, E_TYPE_AHEAD_OF_ENTITY = 2, E_TYPE_COUNT = 3 };
 
     Vector3  mQueryPos;
-    EntityId mEntityId;
+    CgsSceneManager::EntityId mEntityId;
     eType    meResultType;
     u32      muActiveTriggers;
 

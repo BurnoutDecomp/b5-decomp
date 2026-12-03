@@ -26,6 +26,7 @@
 #include "types.hpp"        // u8/u32/s32/f32
 #include "BrnCommonTypes.h" // EntityId (32-bit packed scene-entity handle)
 #include "GameShared/GameClasses/SceneManager/CgsVolumeInstanceId.h"   // MakeTrafficVolumeInstanceId's return type
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 namespace BrnTraffic
 {
@@ -157,7 +158,7 @@ namespace BrnTraffic
     // partIndex:[9..0]=0. That 14/10 split is the traffic subsystem's own and differs from
     // CgsSceneManager::EntityId's 8/12/12: this helper packs the raw u32 rather than calling
     // EntityId::Set.
-    EntityId MakeTrafficEntityId(u32 luEntityIndex);
+    CgsSceneManager::EntityId MakeTrafficEntityId(u32 luEntityIndex);
 
     // The 14/10 split above, unpacked: (id >> 10) & 0x3FFF (`extrwi idx, id, 14, 8`). One definition
     // for every traffic file that reads it (BrnTrafficEntityModule.cpp's crashed-vehicle drains,

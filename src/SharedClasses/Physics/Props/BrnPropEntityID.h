@@ -22,11 +22,12 @@
 // ..\\..\\..\\SharedClasses\\Physics/Props/BrnPropEntityID.h:278) reads the high byte
 // of the big-endian word and compares == 3. The bounds asserts on the setters are
 // baked into CgsEntityId.h (lines 160 / 167) and reproduced as house CGS_ASSERTs.
-#include "BrnCommonTypes.h"                               // EntityId { u32 muValue }
+#include "BrnCommonTypes.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"        // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h" // CgsDev::Assert::MessageAt
 #include "GameShared/GameClasses/SceneManager/CgsVolumeInstanceId.h" // VolumeInstanceId { u64 muId }
 #include "GameShared/GameClasses/SceneManager/CgsVolumeId.h"         // VolumeId { u64 mId } (PropVolumeID home)
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 // BrnWorld::EEntityTypeID (E_ENTITYTYPE_PROP == 3) -- the committed home.
 // ⚠️ DE-FORKED 2026-08-03 (task #123). This header used to declare its own one-value
 // `enum BrnWorld::EEntityType { E_ENTITYTYPE_PROP = 3 };`, described in-comment as
@@ -76,7 +77,7 @@ namespace BrnWorld
         // ADDITIVE GROW: the owner byte (bits [24..31]) the owner tripwires compare against
         // E_ENTITYTYPE_PROP. The X360 inlines this at every use site as `srwi r,word,24`
         // (word >> 24); PropZoneManager::GetRespawnType calls lId.GetOwner() explicitly.
-        u32 GetOwner() const { return mEntityId.muValue >> KU_OWNER_BASE; }
+        u32 GetOwner() const { return static_cast<u32>(mEntityId) >> KU_OWNER_BASE; }
 
         void SetEntityIndex(u16 luEntityIndex); // 0x822B79D0
         void SetPartIndex(u32 luPartIndex);     // 0x822B7A70
@@ -91,8 +92,8 @@ namespace BrnWorld
         // (`lwz r11,0(r30); stw r11,0(r31)` -> result.muValue = mEntityId.muValue). Called by
         // BrnWorld::PropCellManager::AddPropToScene and BrnWorld::PropZoneManager::UpdateInstance.
         // CgsSceneManager::EntityId is the same packed handle the project aliases as EntityId
-        // (BrnCommonTypes.h struct EntityId { u32 muValue; }), so the operator yields it.
-        operator EntityId() const;              // 0x822B78E8
+        // (CgsSceneManager::EntityId, one uint32_t mId), so the operator yields it.
+        operator CgsSceneManager::EntityId() const;              // 0x822B78E8
 
         // ADDITIVE GROW (Array<PropEntityID,N> group): the explicit class instantiations
         // Array<BrnWorld::PropEntityID, 15> / <,30> (CgsArrayPropEntityID15.cpp /
@@ -103,10 +104,10 @@ namespace BrnWorld
         // Pure addition: no layout/sizeof/offset change (sizeof remains the one EntityId word).
         bool operator==(const PropEntityID& lrOther) const
         {
-            return mEntityId.muValue == lrOther.mEntityId.muValue;
+            return static_cast<u32>(mEntityId) == static_cast<u32>(lrOther.mEntityId);
         }
 
-        EntityId mEntityId;
+        CgsSceneManager::EntityId mEntityId;
     };
 
     // ---- PropEntityID header-inline bodies (original BrnPropEntityID.h:~270..300) ----------
@@ -116,7 +117,7 @@ namespace BrnWorld
 
     inline void PropEntityID::AssertIsProp() const
     {
-        CGS_ASSERT_AT(static_cast<u8>(mEntityId.muValue >> KU_OWNER_BASE) == E_ENTITYTYPE_PROP,
+        CGS_ASSERT_AT(static_cast<u8>(static_cast<u32>(mEntityId) >> KU_OWNER_BASE) == E_ENTITYTYPE_PROP,
                    "mEntityId.GetOwner() == E_ENTITYTYPE_PROP",
                                              BRN_PROPENTITYID_H_ASSERT_FILE, 278);
     }
@@ -124,7 +125,7 @@ namespace BrnWorld
     // 0x822B7888: store the word, then the tripwire (the store precedes the check).
     inline PropEntityID::PropEntityID(u32 luEntityId)
     {
-        mEntityId.muValue = luEntityId;
+        mEntityId = luEntityId;
         AssertIsProp();
     }
 
@@ -132,14 +133,14 @@ namespace BrnWorld
     inline u16 PropEntityID::GetEntityIndex() const
     {
         AssertIsProp();
-        return static_cast<u16>((mEntityId.muValue & KU_ENTITY_INDEX_MASK) >> KU_ENTITY_INDEX_BASE);
+        return static_cast<u16>((static_cast<u32>(mEntityId) & KU_ENTITY_INDEX_MASK) >> KU_ENTITY_INDEX_BASE);
     }
 
     // 0x822B7B68: tripwire, then the 10-bit part index (`clrlwi r3,r11,22`).
     inline u32 PropEntityID::GetPartIndex() const
     {
         AssertIsProp();
-        return (mEntityId.muValue & KU_PART_INDEX_MASK) >> KU_PART_INDEX_BASE;
+        return (static_cast<u32>(mEntityId) & KU_PART_INDEX_MASK) >> KU_PART_INDEX_BASE;
     }
 
     // DWARF h:74. Tripwire, then whether the packed part index is set. ARTIST has no
@@ -155,7 +156,7 @@ namespace BrnWorld
     inline u32 PropEntityID::GetValue() const
     {
         AssertIsProp();
-        return mEntityId.muValue;
+        return static_cast<u32>(mEntityId);
     }
 
     // ---------------------------------------------------------------------------

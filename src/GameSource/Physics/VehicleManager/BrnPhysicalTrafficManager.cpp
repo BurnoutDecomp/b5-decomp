@@ -120,13 +120,13 @@ VehicleDriver* PhysicalTrafficManager::GetTrafficDriver(s32 liVehicle)
 //       then return GetTrafficVehicle( (id >> 10) & 0x3FFF )->mpVehicleBody  (the +0x1C read).
 // The (id >> 10) & 0x3FFF is EntityId::GetEntityIndex() (14-bit field above the 10-bit tag).
 // ---------------------------------------------------------------------------------------
-SimpleVehiclePhysics* PhysicalTrafficManager::GetVehiclePhysics(EntityId lPhysicsVehicleId)
+SimpleVehiclePhysics* PhysicalTrafficManager::GetVehiclePhysics(CgsSceneManager::EntityId lPhysicsVehicleId)
 {
-    const u32 luOwner = lPhysicsVehicleId.muValue >> 24;
+    const u32 luOwner = static_cast<u32>(lPhysicsVehicleId) >> 24;
     CGS_ASSERT(luOwner == KU_ENTITYTYPE_TRAFFIC_VEHICLE,
                "lPhysicsVehicleId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE");
 
-    const s32 liIndex = static_cast<s32>((lPhysicsVehicleId.muValue >> 10) & 0x3FFFu);
+    const s32 liIndex = static_cast<s32>((static_cast<u32>(lPhysicsVehicleId) >> 10) & 0x3FFFu);
     // X360 +0x1C of the PhysicalTrafficVehicle == mpVehicleBody.
     return GetTrafficVehicle(liIndex)->mpVehicleBody;
 }
@@ -137,10 +137,10 @@ SimpleVehiclePhysics* PhysicalTrafficManager::GetVehiclePhysics(EntityId lPhysic
 //       assert leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT; return leType == E_..._SIMPLE.
 // (The X360 return is the `cntlzw(leType-1)>>5` idiom == (leType == 1).)
 // ---------------------------------------------------------------------------------------
-bool PhysicalTrafficManager::IsTrafficVehicleSimple(EntityId lPhysicsVehicleId) const
+bool PhysicalTrafficManager::IsTrafficVehicleSimple(CgsSceneManager::EntityId lPhysicsVehicleId) const
 {
     // ARTIST inlines PhysicalTrafficVehicle::IsSimple here (its h:382 assert at 0x825B4AC4).
-    const s32 liIndex = static_cast<s32>((lPhysicsVehicleId.muValue >> 10) & 0x3FFFu);
+    const s32 liIndex = static_cast<s32>((static_cast<u32>(lPhysicsVehicleId) >> 10) & 0x3FFFu);
     return GetTrafficVehicle(liIndex)->IsSimple();
 }
 
@@ -149,20 +149,20 @@ bool PhysicalTrafficManager::IsTrafficVehicleSimple(EntityId lPhysicsVehicleId) 
 // X360: *result = 0; assert index in [0,20) and index < (1<<14);
 //       *result = (index << 10) | 0x2000000.    (owner byte 2 == TRAFFIC_VEHICLE)
 // ---------------------------------------------------------------------------------------
-EntityId PhysicalTrafficManager::GetPhysicsEntityId(s32 liTrafficIndex) const
+CgsSceneManager::EntityId PhysicalTrafficManager::GetPhysicsEntityId(s32 liTrafficIndex) const
 {
     CGS_ASSERT_AT(liTrafficIndex >= 0 && liTrafficIndex < static_cast<s32>(KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC),
                "liTrafficIndex >= 0 && liTrafficIndex < static_cast<int32_t>( ku8TotalMaxNumPhysicalTraffic )", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 833);
 
-    EntityId lResult;
-    lResult.muValue = 0;
+    CgsSceneManager::EntityId lResult;
+    lResult = 0;
 
     const u32 luEntityIndex = static_cast<u32>(liTrafficIndex);
     CGS_ASSERT_AT(luEntityIndex < (1u << KU_NUM_BITS_FOR_ENTITY_NUM),
                "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)", CGS_ARTIST_CGSENTITYID_H_FILE, 116);
 
     // (index << 10) | (E_ENTITYTYPE_TRAFFIC_VEHICLE << 24)  ==  (index << 10) | 0x02000000.
-    lResult.muValue = (luEntityIndex << 10) | (KU_ENTITYTYPE_TRAFFIC_VEHICLE << 24);
+    lResult = (luEntityIndex << 10) | (KU_ENTITYTYPE_TRAFFIC_VEHICLE << 24);
     return lResult;
 }
 
@@ -174,7 +174,7 @@ EntityId PhysicalTrafficManager::GetPhysicsEntityId(s32 liTrafficIndex) const
 // The X360 word math (8*((idx>>6)+13069)+this) is mUsedTrafficVehicles.maxBits[idx/64];
 // (4*(idx+25840)+this) is &maTrafficEntityIDs[idx]. Both reproduced BY NAME below.
 // ---------------------------------------------------------------------------------------
-EntityId PhysicalTrafficManager::GetGlobalTrafficEntityId(u16 lu16TrafficCarIndex) const
+CgsSceneManager::EntityId PhysicalTrafficManager::GetGlobalTrafficEntityId(u16 lu16TrafficCarIndex) const
 {
     // CgsBitArray.h:203 bounds assert ("invalid index : <i> < 20"), built by the inlined
     // StrStream in the X360; the house CGS_ASSERT carries the stringized condition.
@@ -288,7 +288,7 @@ void PhysicalTrafficManager::Construct()
     for (s32 liVehicle = 0; liVehicle < static_cast<s32>(KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC); ++liVehicle)
     {
         // stwx r10(-1): the invalid-EntityId sentinel (CgsEntityId.h KU_INVALID_ENTITY_ID).
-        maTrafficEntityIDs[liVehicle].muValue = 0xFFFFFFFFu;
+        maTrafficEntityIDs[liVehicle] = 0xFFFFFFFFu;
     }
 
     mpaTrafficDrivers              = 0;   // stwx 0, this + 103600
@@ -1369,10 +1369,10 @@ void PhysicalTrafficManager::AddArticulatedJointContacts(
             lpCab->GetArticulationPointWorldSpace());
 
         lContact.muVolumeInstanceIdA.muId =
-            static_cast<u64>(GetPhysicsEntityId(liTraffic).muValue)
+            static_cast<u64>(static_cast<u32>(GetPhysicsEntityId(liTraffic)))
                 << CgsSceneManager::VolumeInstanceId::KU_ENTITY_ID_START_INDEX;
         lContact.muVolumeInstanceIdB.muId =
-            static_cast<u64>(GetPhysicsEntityId(liTrailerIndex).muValue)
+            static_cast<u64>(static_cast<u32>(GetPhysicsEntityId(liTrailerIndex)))
                 << CgsSceneManager::VolumeInstanceId::KU_ENTITY_ID_START_INDEX;
 
         // The cab's IsSimple() is inlined at the call site (its :382 range assert and the
@@ -1695,12 +1695,12 @@ namespace Vehicle
 
             CGS_ASSERT_AT(mpArticulatedJointCreateBuffer != 0,
                        "mpArticulatedJointCreateBuffer != NULL", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 1045); // :1045
-            const EntityId lCabEntityId = GetPhysicsEntityId(liCab);
-            const EntityId lTrailerEntityId = GetPhysicsEntityId(liTrailer);
+            const CgsSceneManager::EntityId lCabEntityId = GetPhysicsEntityId(liCab);
+            const CgsSceneManager::EntityId lTrailerEntityId = GetPhysicsEntityId(liTrailer);
             const CgsPhysics::RigidBodyId lCabRigidBodyId(
-                static_cast<u64>(lCabEntityId.muValue) << 32);
+                static_cast<u64>(static_cast<u32>(lCabEntityId)) << 32);
             const CgsPhysics::RigidBodyId lTrailerRigidBodyId(
-                static_cast<u64>(lTrailerEntityId.muValue) << 32);
+                static_cast<u64>(static_cast<u32>(lTrailerEntityId)) << 32);
             const s32 liJoint = mArticulatedJointPool.CreateJoint(
                 mpArticulatedJointCreateBuffer,
                 lCabRigidBodyId, lTrailerRigidBodyId,
@@ -1774,7 +1774,7 @@ namespace Vehicle
                  liVehicle != TotalPhysicalTrafficBitArray::KI_INVALID_BITINDEX;
                  liVehicle = mUsedTrafficVehicles.GetNextNonZeroBit(liVehicle))
             {
-                CGS_ASSERT_AT(maTrafficEntityIDs[liVehicle].muValue != luGlobalEntityId,
+                CGS_ASSERT_AT(static_cast<u32>(maTrafficEntityIDs[liVehicle]) != luGlobalEntityId,
                            "Traffic already has body", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 878);                                  // :878
             }
         }
@@ -1848,7 +1848,7 @@ namespace Vehicle
             // The console streams the message ("Tried to add traffic <index> to physics module
             // twice\n"); collapsed to the static text, which is the committed precedent for
             // streamed asserts whose only variable part is the index the caller already has.
-            CGS_ASSERT(maTrafficEntityIDs[liVehicle].muValue != luGlobalEntityId,
+            CGS_ASSERT(static_cast<u32>(maTrafficEntityIDs[liVehicle]) != luGlobalEntityId,
                        "Tried to add traffic vehicle to physics module twice");          // :1110
         }
 
@@ -2073,7 +2073,7 @@ namespace Vehicle
         CGS_ASSERT_AT(liTrafficVehicleIndex < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC,
                    "liTrafficVehicleIndex < ku8TotalMaxNumPhysicalTraffic", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 1174);             // :1174
 
-        maTrafficEntityIDs[liTrafficVehicleIndex].muValue =
+        maTrafficEntityIDs[liTrafficVehicleIndex] =
             static_cast<u32>(lrCreateTrafficEvent.mVolumeInstanceID.muId
                              >> CgsSceneManager::VolumeInstanceId::KU_ENTITY_ID_START_INDEX);
         maTrafficCarModelHandles[liTrafficVehicleIndex] = lrCreateTrafficEvent.mModelHandle;
@@ -2245,8 +2245,8 @@ namespace Vehicle
         CGS_ASSERT(lbFound,
                    "Failed to find local physics ID of traffic vehicle with global entity ID: ");
 
-        EntityId lPhysicsEntityId;
-        lPhysicsEntityId.muValue = (static_cast<u32>(lu8PhysicalIndex) << 10)
+        CgsSceneManager::EntityId lPhysicsEntityId;
+        lPhysicsEntityId = (static_cast<u32>(lu8PhysicalIndex) << 10)
                                  | (KU_ENTITYTYPE_TRAFFIC_VEHICLE << 24);
 
         // ---- 0x825CAAFC..0x825CAB38: install. `extrwi r11, r26, 14, 8` is GetEntityIndex(); the
@@ -2255,7 +2255,7 @@ namespace Vehicle
         //      type, the 0x48-byte control BASE copy, then the two AI-tail fields the console clears
         //      because a traffic record never carries them (BrnTrafficDriverControls adds NO members
         //      -- sizeof == sizeof(BrnPlayerDriverControls) == 0x48, which is why the copy is 0x48).
-        const u32 luPhysicalIndex = (lPhysicsEntityId.muValue >> 10) & 0x3FFFu;
+        const u32 luPhysicalIndex = (static_cast<u32>(lPhysicsEntityId) >> 10) & 0x3FFFu;
         VehicleDriver& lrDriver = mpaTrafficDrivers[luPhysicalIndex];
 
         lrDriver.meDriverType = E_DRIVER_TYPE_TRAFFIC;                             // stw 3, +0xD0

@@ -1,4 +1,5 @@
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnDeformableObject.h"
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"          // CGS_ASSERT
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/VehiclePhysics.h"   // VehiclePhysics::GetAllWheelsHaveTraction (the +0x135B byte, by name)
@@ -637,8 +638,8 @@ namespace Deformation
             // @0x82608E28 already keyed the same manager correctly (`mHandlingBodyID >> 32`,
             // BrnDeformableObject_GlassState.cpp:3442) -- two callers of one lookup, one of them
             // wrong, which is exactly how a silent key error survives.
-            EntityId lWheelLookupEntityId;
-            lWheelLookupEntityId.muValue = static_cast<u32>(static_cast<u64>(mHandlingBodyID) >> 32);
+            CgsSceneManager::EntityId lWheelLookupEntityId;
+            lWheelLookupEntityId = static_cast<u32>(static_cast<u64>(mHandlingBodyID) >> 32);
             const PhysicalWheel* lpWheel = lpWheelMgr->GetWheel(lWheelLookupEntityId, liWheel);
             if (lpWheel == 0)
             {

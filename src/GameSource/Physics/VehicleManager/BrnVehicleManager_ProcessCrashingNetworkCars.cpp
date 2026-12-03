@@ -47,9 +47,9 @@ namespace Vehicle
     static const s32 KI_RACE_CAR_CRASH_DATA_COUNT = 32;
 #define CGS_ARTIST_CGSENTITYID_H_FILE "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsEntityId.h"
     // EntityId packing: (index << 10) | (E_ENTITYTYPE_RACECAR << 24). The index field is 14 bits.
-    static inline EntityId PackRaceCarEntityId(u32 luEntityIndex)
+    static inline CgsSceneManager::EntityId PackRaceCarEntityId(u32 luEntityIndex)
     {
-        EntityId lEntityId = { (luEntityIndex << 10) | 0x1000000u };
+        CgsSceneManager::EntityId lEntityId = (luEntityIndex << 10) | 0x1000000u;
         return lEntityId;
     }
 
@@ -104,7 +104,7 @@ namespace Vehicle
                     // The remote peer says this car is wrecked. Commit it once.
                     if (!lrCar.mbCrashing)
                     {
-                        EntityId lCrasherEntityId = { 0u };
+                        CgsSceneManager::EntityId lCrasherEntityId = 0u;
                         if (lpControls->meCrasherRaceCarIndex != -1)
                         {
                             CGS_ASSERT_AT(static_cast<u32>(lpControls->meCrasherRaceCarIndex) < (1u << 14),
@@ -165,8 +165,8 @@ namespace Vehicle
     // queues no deformation work of its own.
     // =============================================================================================
     void VehicleManager::SetNetworkCarCrashing(
-            EntityId lVictimEntityId,
-            EntityId lCrasherEntityId,
+            CgsSceneManager::EntityId lVictimEntityId,
+            CgsSceneManager::EntityId lCrasherEntityId,
             f32 lfCrashTime,
             BrnPhysics::Vehicle::VehicleOutputRequestInterface* lpRequestOutputInterface,
             VehicleManagerOutputInterface* lpManagerOutputInterface,
@@ -177,9 +177,9 @@ namespace Vehicle
         (void)lpRequestOutputInterface;
         (void)lpDeformationInterface;
 
-        CGS_ASSERT(((lVictimEntityId.muValue >> 24) & 0xFF) == 1, "Bad Entity id");
+        CGS_ASSERT(((static_cast<u32>(lVictimEntityId) >> 24) & 0xFF) == 1, "Bad Entity id");
 
-        const s32 liVictimIndex = static_cast<s32>((lVictimEntityId.muValue >> 10) & 0x3FFF);
+        const s32 liVictimIndex = static_cast<s32>((static_cast<u32>(lVictimEntityId) >> 10) & 0x3FFF);
         CGS_ASSERT(liVictimIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "Bad Entity id");
 
         // A crash for a slot that is not live is dropped outright.
@@ -193,21 +193,21 @@ namespace Vehicle
 
         // A traffic-owned id is republished as the traffic slot's GLOBAL entity id; a race-car-owned
         // one passes through unchanged. BOTH ids are remapped, each by its OWN index.
-        EntityId lRemappedVictimId = lVictimEntityId;
-        if (((lVictimEntityId.muValue >> 24) & 0xFF) == 2)
+        CgsSceneManager::EntityId lRemappedVictimId = lVictimEntityId;
+        if (((static_cast<u32>(lVictimEntityId) >> 24) & 0xFF) == 2)
         {
             lRemappedVictimId = mPhysicalTrafficManager.maTrafficEntityIDs[liVictimIndex];
         }
 
-        EntityId lRemappedCrasherId = lCrasherEntityId;
-        if (((lCrasherEntityId.muValue >> 24) & 0xFF) == 2)
+        CgsSceneManager::EntityId lRemappedCrasherId = lCrasherEntityId;
+        if (((static_cast<u32>(lCrasherEntityId) >> 24) & 0xFF) == 2)
         {
-            const s32 liCrasherIndex = static_cast<s32>((lCrasherEntityId.muValue >> 10) & 0x3FFF);
+            const s32 liCrasherIndex = static_cast<s32>((static_cast<u32>(lCrasherEntityId) >> 10) & 0x3FFF);
             lRemappedCrasherId = mPhysicalTrafficManager.maTrafficEntityIDs[liCrasherIndex];
         }
 
-        CGS_ASSERT(((lRemappedVictimId.muValue >> 24) & 0xFF) == 1, "Bad Remapped Entity id");
-        CGS_ASSERT(static_cast<s32>((lRemappedVictimId.muValue >> 10) & 0x3FFF)
+        CGS_ASSERT(((static_cast<u32>(lRemappedVictimId) >> 24) & 0xFF) == 1, "Bad Remapped Entity id");
+        CGS_ASSERT(static_cast<s32>((static_cast<u32>(lRemappedVictimId) >> 10) & 0x3FFF)
                        < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                    "Bad Remapped Entity id");
 
@@ -217,8 +217,8 @@ namespace Vehicle
              liUsed >= 0;
              liUsed = mUsedRaceCarCrashesList.GetNextNonZeroBit(liUsed))
         {
-            if (maRaceCarCrashes[liUsed].mRaceCarEntityID.muValue == lVictimEntityId.muValue
-                && maRaceCarCrashes[liUsed].mOtherEntityID.muValue == lCrasherEntityId.muValue)
+            if (static_cast<u32>(maRaceCarCrashes[liUsed].mRaceCarEntityID) == static_cast<u32>(lVictimEntityId)
+                && static_cast<u32>(maRaceCarCrashes[liUsed].mOtherEntityID) == static_cast<u32>(lCrasherEntityId))
             {
                 return;
             }

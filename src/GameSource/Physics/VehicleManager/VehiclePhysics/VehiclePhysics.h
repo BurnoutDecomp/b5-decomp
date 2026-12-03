@@ -1462,8 +1462,8 @@ namespace Vehicle
         // u32 CollisionTag. On the X360 the +0x594 halfword is the HIGH half of that word and +0x596
         // the LOW half; on x64 the byte positions swap, so a consumer must take the halves from
         // mCollisionTag.muValue by SHIFT, never by re-deriving a byte offset. Helpers below.
-        u16 GetAboveGroundTagHi() const { return u16((mAboveGroundTestResult.mCollisionTag.muValue >> 16) & 0xFFFFu); }
-        u16 GetAboveGroundTagLo() const { return u16( mAboveGroundTestResult.mCollisionTag.muValue        & 0xFFFFu); }
+        u16 GetAboveGroundTagHi() const { return mAboveGroundTestResult.mCollisionTag.GetGroupTag(); }
+        u16 GetAboveGroundTagLo() const { return mAboveGroundTestResult.mCollisionTag.GetMaterialTag(); }
 
         // The car's vertical extent GetCarGroundDistanceCheck @0x825C0138 reads when the car is
         // inverted (`lfs f13,0x6A4(r3)`) was a separately-named f32 `mfCarGroundCheckExtent`. +0x6A0

@@ -3691,7 +3691,7 @@ namespace BrnGame
                 continue;
             }
 
-            const CgsSceneManager::EntityId lCrasherId(lrCrash.mCrasherEntityID.muValue);
+            const CgsSceneManager::EntityId lCrasherId(static_cast<u32>(lrCrash.mCrasherEntityID));
 
             EActiveRaceCarIndex                         leCrasherIndex;
             BrnNetwork::BrnNetworkModuleIO::TelemetryData lTelemetry;

@@ -651,9 +651,7 @@ void RaceCarEntityModuleDebugComponent::RenderTrafficRelated(CgsDev::Debug2DImme
 
     // The tag under the car, copied out of the physics state (the state carries it as the packed
     // group/material word; same unpacking as the module's own reader of this field).
-    const u32 luPackedTag = lpRaceCarState->mAboveGroundTestResult.mCollisionTag.muValue;
-    CollisionTag lCollisionTag;
-    lCollisionTag.Construct(static_cast<u16>(luPackedTag), static_cast<u16>(luPackedTag >> 16));
+    CollisionTag lCollisionTag = lpRaceCarState->mAboveGroundTestResult.mCollisionTag;
 
     f32 lfPlayerAngle = static_cast<f32>(atan2(
         static_cast<f64>(lpRaceCarState->mTransform.zAxis.GetZ().GetFloat()),

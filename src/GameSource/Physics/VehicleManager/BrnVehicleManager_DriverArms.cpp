@@ -119,10 +119,10 @@ namespace Vehicle
     static const u32 KU_ENTITY_INDEX_SHIFT      = 10;
     static const u32 KU_ENTITYTYPE_RACECAR_BITS = 0x1000000u;   // asm `oris rX, rY, 0x100`
 
-    static inline EntityId MakeRaceCarEntityId(u32 luActiveRaceCarIndex)
+    static inline CgsSceneManager::EntityId MakeRaceCarEntityId(u32 luActiveRaceCarIndex)
     {
-        EntityId lId;
-        lId.muValue = (luActiveRaceCarIndex << KU_ENTITY_INDEX_SHIFT) | KU_ENTITYTYPE_RACECAR_BITS;
+        CgsSceneManager::EntityId lId;
+        lId = (luActiveRaceCarIndex << KU_ENTITY_INDEX_SHIFT) | KU_ENTITYTYPE_RACECAR_BITS;
         return lId;
     }
 

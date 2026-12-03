@@ -3462,7 +3462,7 @@ void RaceCarEntityModule::HandleGameActions(
                 ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar(leSlot);
                 CGS_ASSERT_AT(lpActiveRaceCar != 0, "lpActiveRaceCar", __FILE__, 6822);            // :6822
                 if (!lpActiveRaceCar->IsActive()
-                    || lpActiveRaceCar->GetPhysicsState()->mEntityId.muValue != luEntityId)
+                    || static_cast<u32>(lpActiveRaceCar->GetPhysicsState()->mEntityId) != luEntityId)
                 {
                     continue;
                 }
@@ -5215,7 +5215,7 @@ void RaceCarEntityModule::ReadUpdatedActiveRaceCarDataFromPhysics(
                 lrGlassQueue.GetEvent( liEvent );
 
             // Owner byte must be a race car (`srwi r10, id, 24; cmplwi 1`).
-            const u32 luEntityWord = lrEvent.mVehicleEntityId.muValue;
+            const u32 luEntityWord = static_cast<u32>(lrEvent.mVehicleEntityId);
             if( ( luEntityWord >> 24 ) != BrnWorld::E_ENTITYTYPE_RACECAR )
             {
                 continue;
@@ -5336,7 +5336,7 @@ void RaceCarEntityModule::ReadUpdatedActiveRaceCarDataFromPhysics(
             const BrnPhysics::Deformation::SkinData& lrSkin =
                 lpDeformationEM->GetSkinData( liModel );   // carries the :276 assert
 
-            const u32 luEntityWord = lrSkin.mEntityId.muValue;
+            const u32 luEntityWord = static_cast<u32>(lrSkin.mEntityId);
             if( ( luEntityWord >> 24 ) != BrnWorld::E_ENTITYTYPE_RACECAR )
             {
                 continue;
@@ -5373,7 +5373,7 @@ void RaceCarEntityModule::ReadUpdatedActiveRaceCarDataFromPhysics(
             const BrnPhysics::Deformation::VehicleLocatorOutput& lrLocator =
                 lpDeformationEM->GetLocatorOutput( liLocator );   // carries the :292 assert
 
-            const u32 luEntityWord = lrLocator.mEntityId.muValue;
+            const u32 luEntityWord = static_cast<u32>(lrLocator.mEntityId);
             if( ( luEntityWord >> 24 ) != BrnWorld::E_ENTITYTYPE_RACECAR )
             {
                 continue;
@@ -5401,7 +5401,7 @@ void RaceCarEntityModule::ReadUpdatedActiveRaceCarDataFromPhysics(
             const BrnPhysics::Deformation::DetachedPartRenderEvent& lrEvent =
                 lrPartQueue.GetEvent( liPart );
 
-            const u32 luEntityWord = lrEvent.mVehicleEntityId.muValue;
+            const u32 luEntityWord = static_cast<u32>(lrEvent.mVehicleEntityId);
             if( ( luEntityWord >> 24 ) != BrnWorld::E_ENTITYTYPE_RACECAR )
             {
                 continue;
@@ -5913,8 +5913,8 @@ void RaceCarEntityModule::UpdateRaceCarContacts(
 
         // Same reading as UpdateCrashingPlayerContacts: BaseContact stores the bare 32-bit word,
         // and the console's extrwi/srwi pair IS CgsSceneManager::EntityId's accessors inlined.
-        const CgsSceneManager::EntityId lContactIdA( lrContact.mEntityIdA.muValue );
-        const CgsSceneManager::EntityId lContactIdB( lrContact.mEntityIdB.muValue );
+        const CgsSceneManager::EntityId lContactIdA( static_cast<u32>(lrContact.mEntityIdA) );
+        const CgsSceneManager::EntityId lContactIdB( static_cast<u32>(lrContact.mEntityIdB) );
 
         const s32 liContactIndexA = static_cast<s32>( lContactIdA.GetEntityIndex() );
         const s32 liContactIndexB = static_cast<s32>( lContactIdB.GetEntityIndex() );
@@ -6022,8 +6022,8 @@ void RaceCarEntityModule::ProcessPropContactQueue(
         CGS_ASSERT_AT(lpPropContact != 0, "lpPropContact != NULL", __FILE__, 6005);              // :6005
         const BrnPhysics::ContactSpy::PropContact& lrPropContact = *lpPropContact;
 
-        const CgsSceneManager::EntityId lContactIdA( lrPropContact.mEntityIdA.muValue );
-        const CgsSceneManager::EntityId lContactIdB( lrPropContact.mEntityIdB.muValue );
+        const CgsSceneManager::EntityId lContactIdA( static_cast<u32>(lrPropContact.mEntityIdA) );
+        const CgsSceneManager::EntityId lContactIdB( static_cast<u32>(lrPropContact.mEntityIdB) );
 
         if( lrPropContact.muBeganMoving == 1
             && ( lContactIdA.GetOwner() == KU_CONTACT_OWNER_RACECAR
@@ -6123,8 +6123,8 @@ void RaceCarEntityModule::UpdateCrashingPlayerContacts(
         // `struct EntityId { u32 muValue; }`), so the packed fields are read through the real
         // scene-manager handle -- which is exactly what the console's `extrwi`/`clrlwi`/`srwi`
         // triple IS, CgsSceneManager::EntityId's own accessors inlined.
-        const CgsSceneManager::EntityId lContactIdA( lrContact.mEntityIdA.muValue );
-        const CgsSceneManager::EntityId lHitVehicleID( lrContact.mEntityIdB.muValue );
+        const CgsSceneManager::EntityId lContactIdA( static_cast<u32>(lrContact.mEntityIdA) );
+        const CgsSceneManager::EntityId lHitVehicleID( static_cast<u32>(lrContact.mEntityIdB) );
 
         if( static_cast<s32>( lContactIdA.GetEntityIndex() )
                 != static_cast<s32>( mePlayerActiveRaceCarIndex )
@@ -8427,25 +8427,6 @@ void RaceCarEntityModule::ProcessRaceCarCrashEvents_PostPhysics(
 namespace BrnWorld
 {
 
-namespace
-{
-    // BrnWorld::CollisionTag::GetAISectionIndex() on the PLACEHOLDER tag type.
-    //
-    // ⚠️ TYPE FORK, PRE-EXISTING AND FLAGGED WHERE IT LIVES (BrnVehicleManager_TractionLineTests
-    // .cpp:317): AboveGroundTestResult::mCollisionTag is `::CollisionTag { u32 muValue; }`
-    // (BrnCommonTypes.h:29), NOT BrnWorld::CollisionTag, so the field is reached by SHIFT on the
-    // u32 -- the idiom VehiclePhysics::GetSurfaceLinearDrag and the traction-line harvest already
-    // use. The console reads `HIWORD(tag) & 0x7FFF`, i.e. the +0x24 halfword (the GROUP tag) --
-    // which SimpleVehiclePhysics packs into the HIGH 16 bits of muValue.
-    // ⚠️ `::CollisionTag` is spelled EXPLICITLY GLOBAL: unqualified inside namespace BrnWorld it
-    // would bind to BrnWorld::CollisionTag, a different four bytes with the halves the other way
-    // round. [[shadowing redeclarations]] in miniature.
-    inline u16 TagAISectionIndex( const ::CollisionTag& lrTag )
-    {
-        return static_cast<u16>( ( lrTag.muValue >> 16 ) & BrnWorld::KU_MAX_AI_SECTION_INDEX );
-    }
-}
-
 // ARTIST 0x822D2280: ground tags drive both the reset section and player oncoming boost.
 // UNKNOWN lane direction preserves the previous state; NO_LANES expires it after 0.75s.
 void RaceCarEntityModule::UpdateRaceCarCollisionTagging(
@@ -8466,9 +8447,7 @@ void RaceCarEntityModule::UpdateRaceCarCollisionTagging(
 
     if( liActiveRaceCarIndex == static_cast<s32>( mePlayerActiveRaceCarIndex ) )
     {
-        const u32 luPackedTag = lpRaceCarState->mAboveGroundTestResult.mCollisionTag.muValue;
-        BrnWorld::CollisionTag lTag;
-        lTag.Construct(static_cast<u16>(luPackedTag), static_cast<u16>(luPackedTag >> 16));
+        const BrnWorld::CollisionTag lTag = lpRaceCarState->mAboveGroundTestResult.mCollisionTag;
         f32 lfHeading = std::atan2(lpRaceCarState->mTransform.zAxis.GetZ().GetFloat(),
                                     lpRaceCarState->mTransform.zAxis.GetX().GetFloat());
         if (lfHeading < 0.0f) lfHeading += 6.2831855f;
@@ -8513,7 +8492,7 @@ void RaceCarEntityModule::UpdateRaceCarCollisionTagging(
         GetActiveRaceCar( static_cast<EActiveRaceCarIndex>( liActiveRaceCarIndex ) );
 
     lpActiveRaceCar->SetAISection(
-        TagAISectionIndex( lpRaceCarState->mAboveGroundTestResult.mCollisionTag ) );
+        lpRaceCarState->mAboveGroundTestResult.mCollisionTag.GetAISectionIndex() );
 }
 
 // =================================================================================================

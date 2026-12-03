@@ -14,6 +14,7 @@
 #include "GameSource/GameState/SharedIO/BrnTargetEventScore.h" // GameStateModuleIO::TargetEventScore (TargetEventScoreEvent)
 #include "GameShared/GameClasses/Containers/CgsArray.h"      // Array<s64,15> (UploadedModeScoresEvent)
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h" // CgsModule::Event, VariableEventQueue<1536,16> (GameEventQueue)
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 // Owning header for the BrnGameState::GameStateModuleIO GameEvent<> family slices reconstructed
 // by the GameMode/ModeManager leaf batch. Minimal slices: only members the reconstructed bodies
@@ -1203,7 +1204,7 @@ struct JustBouncedEvent : public GameEvent<E_EVENT_JUST_BOUNCED>
     bool     mbOnCar;             // +0x05 (:2786)
     bool     mbBoostedBounce;     // +0x06 (:2787)
     bool     mbGoodImpact;        // +0x07 (:2788)
-    EntityId midImpactEntityId;   // +0x08 (:2789)
+    CgsSceneManager::EntityId midImpactEntityId;   // +0x08 (:2789)
     Vector3  mContactPoint;       // +0x10 (:2790)
 };
 CGS_STATIC_ASSERT((sizeof(JustBouncedEvent) == 32),                      "event 52 wire size (li r6, 0x20 @0x82633EB0)");

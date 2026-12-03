@@ -19,6 +19,7 @@
 #include "GameShared/GameClasses/Module/CgsIOBuffer.h"           // CgsModule::IOBuffer (base)
 #include "GameShared/GameClasses/SceneManager/CgsVolumeInstanceId.h" // CgsSceneManager::VolumeInstanceId
 #include "GameShared/GameClasses/Core/CgsAssert.h"                   // CGS_ASSERT_AT
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 // ARTIST asserts on this header's own path (string 0x82091448): AddEntry h:60 / h:75, GetEntry h:89.
 #define BRN_CONTACTGENERATIONLIST_H_FILE "..\\..\\..\\GameSource\\Physics/BrnContactGenerationList.h"
@@ -51,7 +52,7 @@ namespace BrnPhysics
                       u8 lu8IdBVolInstOffset);
 
         // The 4-byte EntityId overload is a separate console symbol -- declared, not homed by this TU.
-        void AddEntry(EntityId lIdA, EntityId lIdB, u8 lu8IdAVolInstOffset, u8 lu8IdBVolInstOffset);
+        void AddEntry(CgsSceneManager::EntityId lIdA, CgsSceneManager::EntityId lIdB, u8 lu8IdAVolInstOffset, u8 lu8IdBVolInstOffset);
 
         // DWARF h:84 / h:88, defined in the class: ARTIST has no copy of either and reads the count in
         // line (e.g. StartPartContactGeneration 0x8262C258..0x8262C260 `lwz 0xC08`).

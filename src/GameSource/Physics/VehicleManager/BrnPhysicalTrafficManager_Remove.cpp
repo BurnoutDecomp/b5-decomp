@@ -46,6 +46,7 @@
 #include "GameShared/GameClasses/Physics/CgsPhysicsSimulationIO_Events.h"            // InAddRigidBody / InRemoveRigidBody
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                          // CGS_ASSERT + ARTIST locations
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"                           // the named gates
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 // The header path ARTIST's inlined DeallocateInternalBuffers asserts name (string 0x8208C828).
 #define BRN_PHYSICALTRAFFICMANAGER_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\BrnPhysicalTrafficManager.h"
@@ -327,7 +328,7 @@ namespace Vehicle
 
             for (s32 liVehicle = 0; liVehicle < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC; ++liVehicle)
             {
-                if (maTrafficEntityIDs[liVehicle].muValue == luGlobalEntityId)
+                if (static_cast<u32>(maTrafficEntityIDs[liVehicle]) == luGlobalEntityId)
                 {
                     RemoveTrafficVehicle(static_cast<u8>(liVehicle), lpOutputInterface,
                                          lpDeformationInterface, true);
@@ -393,12 +394,12 @@ namespace Vehicle
             SendTrafficVehicleRecycledEvents(liOtherHalfIndex, lpManagerOutputInterface,
                                              lpOutputRequestInterface, lpDeformationInterface);
             CGS_ASSERT_AT(mu8GlobalToPhysicalEntityIndexMap[
-                           (maTrafficEntityIDs[liOtherHalfIndex].muValue >> 10) & 0x3FFFu] != KU8_INVALID_MAP,
+                           (static_cast<u32>(maTrafficEntityIDs[liOtherHalfIndex]) >> 10) & 0x3FFFu] != KU8_INVALID_MAP,
                 "mu8GlobalToPhysicalEntityIndexMap[maTrafficEntityIDs[liOtherHalfIndex].GetEntityIndex()] != KU8_INVALID_MAP",
                     KAC_ARTIST_ASSERT_CPP_FILE, 3455 /* ARTIST 0x8262DB1C */);
 
             mu8GlobalToPhysicalEntityIndexMap[
-                (maTrafficEntityIDs[liOtherHalfIndex].muValue >> 10) & 0x3FFFu] = KU8_INVALID_MAP;
+                (static_cast<u32>(maTrafficEntityIDs[liOtherHalfIndex]) >> 10) & 0x3FFFu] = KU8_INVALID_MAP;
         }
 
         SendTrafficVehicleRecycledEvents(liIndexToRecycle, lpManagerOutputInterface,
@@ -407,7 +408,7 @@ namespace Vehicle
         // Re-read AFTER RemoveTrafficVehicle, so this is 0xFFFFFFFF >> 10 & 0x3FFF == 16383 every
         // time (see banner). The original reads the map at that index.
         CGS_ASSERT_AT(mu8GlobalToPhysicalEntityIndexMap[
-                       (maTrafficEntityIDs[liIndexToRecycle].muValue >> 10) & 0x3FFFu] != KU8_INVALID_MAP,
+                       (static_cast<u32>(maTrafficEntityIDs[liIndexToRecycle]) >> 10) & 0x3FFFu] != KU8_INVALID_MAP,
             "mu8GlobalToPhysicalEntityIndexMap[maTrafficEntityIDs[liIndexToRecycle].GetEntityIndex()] != KU8_INVALID_MAP",
                 KAC_ARTIST_ASSERT_CPP_FILE, 3466 /* ARTIST 0x8262DBA4 */);
 
@@ -430,7 +431,7 @@ namespace Vehicle
             VehicleOutputRequestInterface* lpOutputRequestInterface,
             Deformation::DeformationInputInterface* lpDeformationInterface)
     {
-        EntityId lRecycledTrafficEntityId = maTrafficEntityIDs[liIndexToRecycle];
+        CgsSceneManager::EntityId lRecycledTrafficEntityId = maTrafficEntityIDs[liIndexToRecycle];
         ETrafficType leTrafficType =
             static_cast<ETrafficType>(GetTrafficVehicle(liIndexToRecycle)->mePhysicalTrafficState);
         lpManagerOutputInterface->AddTrafficRemovedEvent(lRecycledTrafficEntityId, leTrafficType);
@@ -528,9 +529,9 @@ namespace Vehicle
         // Order matters: the map is invalidated through the OLD entity id, then the id itself is
         // invalidated (`lwz dword_82F2A3A4` == 0xFFFFFFFF, the EntityId invalid sentinel).
         const u32 luEntityIndex =
-            (maTrafficEntityIDs[lu8TrafficEntityNum].muValue >> 10) & 0x3FFFu;
+            (static_cast<u32>(maTrafficEntityIDs[lu8TrafficEntityNum]) >> 10) & 0x3FFFu;
         mu8GlobalToPhysicalEntityIndexMap[luEntityIndex] = KU8_INVALID_MAP;
-        maTrafficEntityIDs[lu8TrafficEntityNum].muValue  = 0xFFFFFFFFu;
+        maTrafficEntityIDs[lu8TrafficEntityNum]  = 0xFFFFFFFFu;
 
         mUsedTrafficVehicles.UnSetBit(lu8TrafficEntityNum);
         mPotentialTrafficVehicles.UnSetBit(lu8TrafficEntityNum);
@@ -612,7 +613,7 @@ namespace Vehicle
         {
             // `extldi r30, r11, 64,32` -- the physics entity word in the HIGH dword.
             const u64 lu64DeformationBodyId =
-                static_cast<u64>(GetPhysicsEntityId(liVehicle).muValue) << 32;
+                static_cast<u64>(static_cast<u32>(GetPhysicsEntityId(liVehicle))) << 32;
 
             // ...and the same word with the simulation owner byte spliced in (see the banner).
             const u32 luSimEntityWord =
@@ -645,7 +646,7 @@ namespace Vehicle
         {
             // A car demoted to a bare collision box keeps no deformation model.
             lpDeformationInterface->RemoveDeformationModel(CgsPhysics::RigidBodyId(
-                    static_cast<u64>(GetPhysicsEntityId(liTrafficIndex).muValue) << 32));
+                    static_cast<u64>(static_cast<u32>(GetPhysicsEntityId(liTrafficIndex))) << 32));
         }
 
         // ---- 3. added ---------------------------------------------------------------------------
@@ -659,7 +660,7 @@ namespace Vehicle
             const SimpleVehiclePhysics* lpBody = lpVehicle->mpVehicleBody;
 
             const u64 lu64PhysicsBodyId =
-                static_cast<u64>(GetPhysicsEntityId(liTrafficIndex).muValue) << 32;
+                static_cast<u64>(static_cast<u32>(GetPhysicsEntityId(liTrafficIndex))) << 32;
 
             CGS_ASSERT(mUsedTrafficVehicles.IsBitSet(static_cast<u32>(liTrafficIndex)),
                        "Vehicle was removed before it had finished being added");            // :3920
@@ -695,11 +696,11 @@ namespace Vehicle
 
                 // `srwi r10,r31,24 ; cmplwi 2 ; bne` then the maTrafficEntityIDs lookup -- the
                 // physics id is mapped back to the GLOBAL id the deformation module knows.
-                EntityId lGlobalEntityId;
-                lGlobalEntityId.muValue = static_cast<u32>(lu64PhysicsBodyId >> 32);
-                if ((lGlobalEntityId.muValue >> 24) == KU_ENTITYTYPE_TRAFFIC_VEHICLE)
+                CgsSceneManager::EntityId lGlobalEntityId;
+                lGlobalEntityId = static_cast<u32>(lu64PhysicsBodyId >> 32);
+                if ((static_cast<u32>(lGlobalEntityId) >> 24) == KU_ENTITYTYPE_TRAFFIC_VEHICLE)
                 {
-                    lGlobalEntityId = maTrafficEntityIDs[(lGlobalEntityId.muValue >> 10) & 0x3FFFu];
+                    lGlobalEntityId = maTrafficEntityIDs[(static_cast<u32>(lGlobalEntityId) >> 10) & 0x3FFFu];
                 }
 
                 // NOT the race car's argument set: the traffic post carries the body's REAL

@@ -66,6 +66,7 @@
 #include "rw/rwcore_structs.h"                               // rw::Resource (BoxVolume::Initialize's first argument)
 #include "rw/math/vpu/vector3_operation.h"                   // rw::math::vpu::{Add, Mult, Subtract, Cross}
 #include "rw/math/vpu/matrix44affine_operation.h"            // rw::math::vpu::OrthoNormalize3x3
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 #include <cstdlib>   // getenv (BRN_TRAFFIC_DIAG)
 #include <cmath>     // sqrtf / fabsf
@@ -388,10 +389,10 @@ void VehicleManager::DecideOutcomeOfRaceCarTrafficContact(u16 luActiveRaceCarInd
     const bool lbRaceCarIsPlayer  = (leRaceCarType == BrnWorld::E_RACE_CAR_TYPE_PLAYER);
     const bool lbRaceCarIsNetwork = (leRaceCarType == BrnWorld::E_RACE_CAR_TYPE_NETWORK);
 
-    const EntityId lGlobalTrafficID =
+    const CgsSceneManager::EntityId lGlobalTrafficID =
         mPhysicalTrafficManager.GetGlobalTrafficEntityId(lu16TrafficCarIndex);
     const bool lbTrafficIsTrailer =
-        (BrnTraffic::GetVehicleSpecies(EntityIndexOfWord(lGlobalTrafficID.muValue))
+        (BrnTraffic::GetVehicleSpecies(EntityIndexOfWord(static_cast<u32>(lGlobalTrafficID)))
              == BrnTraffic::Vehicle::E_SPECIES_TRAILER);
 
     RaceCarPhysics* const lpRaceCarPhysics = &maRaceCarVehicles[luActiveRaceCarIndex];
@@ -544,7 +545,7 @@ void VehicleManager::HandleRaceCarTrafficCarPotentialContact(
     // 0x8263FB98: the traffic car must currently HAVE a physical body. This is the inlined
     // GetTrafficPhysicsEntityIDFromGlobalEntityID_Safe (its own h:944 bound assert included);
     // the 0x7F map sentinel is a silent return.
-    ::EntityId lTrafficPhysicsID;
+    CgsSceneManager::EntityId lTrafficPhysicsID;
     if (!GetTrafficPhysicsEntityIDFromGlobalEntityID_Safe(luTrafficGlobalWord, &lTrafficPhysicsID))
         return;
 
@@ -554,7 +555,7 @@ void VehicleManager::HandleRaceCarTrafficCarPotentialContact(
         GetPhysicsEntityIDFromGlobalEntityID(CgsSceneManager::EntityId(luRaceCarGlobalWord));
 
     const u16 lu16RaceCarIndex = static_cast<u16>((static_cast<u32>(lRaceCarPhysicsID) >> 10) & 0x3FFFu);
-    const u16 lu16TrafficIndex = EntityIndexOfWord(lTrafficPhysicsID.muValue);
+    const u16 lu16TrafficIndex = EntityIndexOfWord(static_cast<u32>(lTrafficPhysicsID));
 
     RaceCarPhysics* const lpRaceCarPhysics = &maRaceCarVehicles[lu16RaceCarIndex];
     PhysicalTrafficVehicle* const lpTrafficVehicle =
@@ -569,8 +570,8 @@ void VehicleManager::HandleRaceCarTrafficCarPotentialContact(
     {
         // NEAR MISS. Note the argument order: the TRAFFIC physics id first (slot +0x70), then the
         // race car's (+0x78), then the race car body (+0x80) -- DWARF BrnPhysicalTrafficManager.h:386.
-        ::EntityId lRaceCarPhysicsIDWord;
-        lRaceCarPhysicsIDWord.muValue = static_cast<u32>(lRaceCarPhysicsID);
+        CgsSceneManager::EntityId lRaceCarPhysicsIDWord;
+        lRaceCarPhysicsIDWord = static_cast<u32>(lRaceCarPhysicsID);
         mPhysicalTrafficManager.TestForNearMissFreakOut(
             lContact, lTrafficPhysicsID, lRaceCarPhysicsIDWord, lpRaceCarPhysics,
             lpManagerOutputInterface, lpVehicleOutputInterface, lpDeformationInterface);
@@ -619,8 +620,8 @@ void VehicleManager::HandleRaceCarTrafficCarPotentialContact(
             reinterpret_cast<const CgsModule::Event*>(&lEvent), 73, 2);
     }
 
-    ::EntityId lRaceCarPhysicsIDWord;
-    lRaceCarPhysicsIDWord.muValue = static_cast<u32>(lRaceCarPhysicsID);
+    CgsSceneManager::EntityId lRaceCarPhysicsIDWord;
+    lRaceCarPhysicsIDWord = static_cast<u32>(lRaceCarPhysicsID);
 
     if ((luImpactResponseFlags & KU_RCTIR_CRASH_TRAFFIC) != 0)
     {
@@ -686,10 +687,10 @@ void VehicleManager::HandleRaceCarTrafficCarPotentialContact(
             //               `ldx r11, 8*(checkOwner+0x155C), this ; srdi 32` @0x82640454)
             //   victim    = the race car's GLOBAL entity word (var_184)
             //   stress    = flt_82002138 == 0.01f ; type = E_TAKEDOWN_TRAFFIC_CHECK (`li r6, 4`)
-            ::EntityId lAggressorID;
-            lAggressorID.muValue = static_cast<u32>(maRaceCarHandlingBodyIDs[li8CheckOwner] >> 32);
-            ::EntityId lVictimID;
-            lVictimID.muValue = luRaceCarGlobalWord;
+            CgsSceneManager::EntityId lAggressorID;
+            lAggressorID = static_cast<u32>(maRaceCarHandlingBodyIDs[li8CheckOwner] >> 32);
+            CgsSceneManager::EntityId lVictimID;
+            lVictimID = luRaceCarGlobalWord;
 
             // Argument order read from the image at 0x82640420..0x82640464 (this function is an
             // ARTIST export HOLE, so it was disassembled from the .i64 directly):
@@ -732,8 +733,8 @@ void VehicleManager::HandleRaceCarTrafficCarPotentialContact(
         //      negate-and-clobber -- so this is the normal pointed at the victim, nothing else)
         //   v2 = v125 = lPointOnRaceCar (carried in the register from the arm above)
         //   li r10, -1                     -> type      = E_TAKEDOWN_NONE
-        ::EntityId lCrashVictimID;
-        lCrashVictimID.muValue = luRaceCarGlobalWord;
+        CgsSceneManager::EntityId lCrashVictimID;
+        lCrashVictimID = luRaceCarGlobalWord;
         // ⭐⭐ CORRECTED 2026-09-14 (takedown-type wave). This seat used to take
         // `luTrafficGlobalWord` -- the TrafficEntityModule's GLOBAL traffic id, whose entity index
         // runs to 600 (the map's own assert `cmplwi r16, 0x258` @0x8263FB70). SetRaceCarCrashing
@@ -756,8 +757,8 @@ void VehicleManager::HandleRaceCarTrafficCarPotentialContact(
         // i.e. exactly the id `GetTrafficPhysicsEntityIDFromGlobalEntityID_Safe` already returned
         // into lTrafficPhysicsID above, which is what makes the sink's maTrafficEntityIDs[] lookup
         // an IN-BOUNDS physical-slot -> global-entity-id translation instead of a wild read.
-        ::EntityId lCrashAggressorID;
-        lCrashAggressorID.muValue = lTrafficPhysicsID.muValue;
+        CgsSceneManager::EntityId lCrashAggressorID;
+        lCrashAggressorID = static_cast<u32>(lTrafficPhysicsID);
 
         Vector3 lvVictimNormal;
         lvVictimNormal.mV.v[0] = -lContactNormal.mV.v[0];

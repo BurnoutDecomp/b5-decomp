@@ -5,6 +5,7 @@
 #include "GameSource/Sound/Vehicles/Environment/BrnEnclosureControl.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
 #include "GameSource/Sound/Vehicles/Engines/BrnPhysicsControl.h"
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 // ARTIST compiled this file through the GameSource unity file; its asserts carry this path.
 #define BRN_ENCLOSURECONTROL_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Vehicles/Environment/BrnEnclosureControl.cpp"
@@ -107,7 +108,7 @@ void EnclosureControl::UpdateParams(f32 afTimeStep)
     BrnSound::Module::SoundLogicModule* lpLogicModule = static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule);
     mfTimeSinceTrigger += afTimeStep;
     CGS_ASSERT_AT(lpLogicModule != 0, "lpLogicModule", BRN_ENCLOSURECONTROL_CPP_FILE, 200);
-    const EntityId leEntity = mpPhysicsControl->GetRawPhysicsData()->mEntityId;
+    const CgsSceneManager::EntityId leEntity = mpPhysicsControl->GetRawPhysicsData()->mEntityId;
     const SoundTriggerAction* lpAction = lpLogicModule->GetSoundTriggerAction(
         leEntity, SoundTriggerAction::E_TYPE_AT_ENTITY);
     EntityTriggerInfo& lrHere = maTriggerInfo[E_TRIGGER_POSITION_AT_ENTITY];

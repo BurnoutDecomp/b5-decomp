@@ -139,18 +139,18 @@ namespace Vehicle
     //   the vehicle (joint-pool) index (low 16 bits) into mu64RawId. Asserts both halves are
     //   traffic vehicles (owner byte == 2) and that they are distinct (their 14-bit entity indices
     //   at bit 10 differ).
-    void ArticulatedJointId::Set(u16 luVehicleIndex, EntityId lCab, EntityId lTrailer)
+    void ArticulatedJointId::Set(u16 luVehicleIndex, CgsSceneManager::EntityId lCab, CgsSceneManager::EntityId lTrailer)
     {
-        CGS_ASSERT((lCab.muValue >> 24) == KU_ENTITYTYPE_TRAFFIC_VEHICLE,
+        CGS_ASSERT((static_cast<u32>(lCab) >> 24) == KU_ENTITYTYPE_TRAFFIC_VEHICLE,
                    "lCabPhysicsEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE");
-        CGS_ASSERT_AT((lTrailer.muValue >> 24) == KU_ENTITYTYPE_TRAFFIC_VEHICLE,
+        CGS_ASSERT_AT((static_cast<u32>(lTrailer) >> 24) == KU_ENTITYTYPE_TRAFFIC_VEHICLE,
                    "lTrailerPhysicsEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNARTICULATEDJOINT_H_FILE, 146);
-        CGS_ASSERT_AT((((lCab.muValue >> 10) ^ (lTrailer.muValue >> 10)) & 0x3FFF) != 0,
+        CGS_ASSERT_AT((((static_cast<u32>(lCab) >> 10) ^ (static_cast<u32>(lTrailer) >> 10)) & 0x3FFF) != 0,
                    "lCabPhysicsEntityId.GetEntityIndex() != lTrailerPhysicsEntityId.GetEntityIndex()", CGS_ARTIST_BRNARTICULATEDJOINT_H_FILE, 147);
 
-        const u16 lu16TrailerEntityIndex = static_cast<u16>((lTrailer.muValue >> 10) & 0x3FFF);
+        const u16 lu16TrailerEntityIndex = static_cast<u16>((static_cast<u32>(lTrailer) >> 10) & 0x3FFF);
 
-        mu64RawId = (static_cast<u64>(lCab.muValue) << 32)
+        mu64RawId = (static_cast<u64>(static_cast<u32>(lCab)) << 32)
                   | (static_cast<u64>(lu16TrailerEntityIndex) << 16)
                   | static_cast<u64>(luVehicleIndex);
     }
@@ -159,12 +159,12 @@ namespace Vehicle
     //   The cab EntityId is the high 32 bits of the packed 64-bit joint id
     //   (`ld r11,0(r4); srdi r11,r11,32; stw r11,0(out)`). Asserts the extracted id owns a traffic
     //   vehicle (owner byte == 2).
-    EntityId ArticulatedJointId::GetCabEntityId() const
+    CgsSceneManager::EntityId ArticulatedJointId::GetCabEntityId() const
     {
-        EntityId lCabEntityId;
-        lCabEntityId.muValue = static_cast<u32>(mu64RawId >> 32);
+        CgsSceneManager::EntityId lCabEntityId;
+        lCabEntityId = static_cast<u32>(mu64RawId >> 32);
 
-        const CgsSceneManager::EntityId lSceneCabEntityId(lCabEntityId.muValue);
+        const CgsSceneManager::EntityId lSceneCabEntityId(static_cast<u32>(lCabEntityId));
         CGS_ASSERT_AT(lSceneCabEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
                       "lCabEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE",
                       KAC_ARTIST_JOINT_FILE, 183);

@@ -232,7 +232,7 @@ void DeformationEffect::UpdateParams(f32 afTimeStep)
         if (lpDeformation != 0)
         {
             const BrnPhysics::Deformation::CarState* lpCar = lpDeformation->GetCarStateF(
-                mpPhysicsControl->GetRawPhysicsData()->mEntityId.muValue);
+                static_cast<u32>(mpPhysicsControl->GetRawPhysicsData()->mEntityId));
             if (lpCar != 0)
             {
                 const bool lbRising = !mbDeforming.GetPrevious();

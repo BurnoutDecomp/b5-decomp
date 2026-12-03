@@ -5,6 +5,7 @@
 #include "GameSource/Physics/BrnPhysicsModuleIO_PotentialContactInterface.h"   // the REAL interface (walls leg 4: model accessor views)
 #include "GameSource/Physics/DeformationManager/SharedIO/BrnDeformationOutputInterface.h"  // the two OutputEvents sinks (landed 2026-08-24)
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnIKBodyPart.h"        // IKBodyPart::GetMeshId / GetPartType (OutputEvents' trailer fields)
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
 #include "GameShared/GameClasses/Physics/CgsPhysicsSimulationIO_Events.h"  // OutUpdateRigidBody (UpdatePart's echo event)
@@ -95,7 +96,7 @@ namespace Deformation
     PhysicalBodyPart* PhysicalBodyPartPool::CreatePart(
         CgsPhysics::PhysicsSimulationIO::InputBuffer* lpSimInput,
         u16 lu16IKPartIndex, const DeformableObject* lpDeformableObject,
-        RigidBodyId lRigidBodyId, EntityId lGlobalVehicleId, s32 liMeshIndex,
+        RigidBodyId lRigidBodyId, CgsSceneManager::EntityId lGlobalVehicleId, s32 liMeshIndex,
         const IKBodyPart* lpIKPart, Matrix44Affine lGraphicsTransform,
         Matrix44Affine lVehicleTransform, Vector3 lLinearVelocity,
         Vector3 lAngularVelocity)

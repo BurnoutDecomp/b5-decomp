@@ -112,7 +112,7 @@ bool BehaviourGyroCam::Update(Camera& lrCamera, const BehaviourSharedInfo& lrInf
     }
     const f32 dt = lrInfo.GetTimestep(GetTimestepType());
     mPositionLag.Update(mpParameters->mLagParams, dt, target);
-    mVisibilityCollisionPolicy.SetTarget(vehicle.mRaceCarState.mTransform, vehicle.mAABB, CgsSceneManager::EntityId(vehicle.mRaceCarState.mEntityId.muValue));
+    mVisibilityCollisionPolicy.SetTarget(vehicle.mRaceCarState.mTransform, vehicle.mAABB, CgsSceneManager::EntityId(static_cast<u32>(vehicle.mRaceCarState.mEntityId)));
     mVehicleAttachmentCollisionPolicy.SetVehicleRef(mAttachedTo);
     CGS_ASSERT_AT(std::fabs(mpParameters->mfHeightDistanceVelocityRange) > 1.1920929e-7f,
                "!rw::math::fpu::IsZero(mpParameters->mfHeightDistanceVelocityRange)", CGS_ARTIST_FILE, 289);

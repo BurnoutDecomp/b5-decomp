@@ -23,12 +23,6 @@ typedef rw::math::vpu::Matrix44Affine Matrix44Affine;
 typedef rw::math::vpu::Matrix33       Matrix33;
 typedef rw::math::vpu::VecFloat       VecFloat;
 
-// 32-bit packed identity handles (CgsSceneManager::EntityId and friends pack an
-// owner/index into a single word; here we only need the storage word).
-// ⭐ EntityId GENUINELY IS 32 BITS and must stay so -- see the width contrast in the banner below.
-struct EntityId      { u32 muValue; };
-struct CollisionTag  { u32 muValue; };
-
 // ================================================================================================
 // ⭐⭐ THE RIGID-BODY HANDLE IS EIGHT BYTES. The 4-byte `struct RigidBodyId { u32 muValue; }`
 // stand-in that stood here until 2026-08-11 IS GONE; the name now aliases the real game type.

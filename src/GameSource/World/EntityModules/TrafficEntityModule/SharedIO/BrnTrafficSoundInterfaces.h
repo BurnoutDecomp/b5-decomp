@@ -42,6 +42,7 @@
 #include "types.hpp"
 #include "BrnCommonTypes.h"                              // Matrix44Affine, EntityId
 #include "GameShared/GameClasses/Core/CgsAssert.h"       // CGS_ASSERT
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 namespace BrnTraffic
 {
@@ -59,7 +60,7 @@ namespace BrnTrafficIO
         };
 
         Matrix44Affine mLocalTransform;  // :90  +0x00
-        EntityId       mEntityId;        // :91  +0x40
+        CgsSceneManager::EntityId       mEntityId;        // :91  +0x40
         f32            mfSpeed;          // :92  +0x44
         u16            mu16EntityIndex;  // :93  +0x48
         u8             muVehicleClass;   // :94  +0x4A

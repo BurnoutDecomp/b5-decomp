@@ -9,6 +9,8 @@
 #include "GameSource/AttribSys/Enums/eOrientation.h"
 #include "GameSource/Sound/Collision/BrnCollisionFrameInformation.h"
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/AttributeKey.h"
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
+#include "SharedClasses/World/BrnCollisionTag.h"   // BrnWorld::CollisionTag
 
 // The InputCollision constructors (DWARF BrnCollisionStateManager.h:405..466) take these by
 // reference only; their bodies live in BrnCollisionStateManager.cpp, which includes the full types.
@@ -108,10 +110,10 @@ struct ScrapeInfo
     void UpdateHistory( const ScrapeInfo& lInfo );
 
     Vector3 mRelativeVelocity;                                      // +0x00
-    EntityId mEntityIdA;                                           // +0x10
-    EntityId mEntityIdB;                                           // +0x14
+    CgsSceneManager::EntityId mEntityIdA;                                           // +0x10
+    CgsSceneManager::EntityId mEntityIdB;                                           // +0x14
     f32 mfTimeStamp;                                                // +0x18
-    CollisionTag mCollisionTagB;                                   // +0x1C
+    BrnWorld::CollisionTag mCollisionTagB;                                   // +0x1C
     AttribSys::Enums::eOrientation::eOrientation meOrientation;    // +0x20
     f32 mfIntensity;                                                // +0x24
     bool mbCrashing;                                                // +0x28
@@ -175,7 +177,7 @@ struct InputCollision
     // DWARF BrnCollisionStateManager.h:460 -- a hinged part opening, closing or swinging: ARTIST
     // sub_826BDF60, built by CollisionStateManager::UpdateHingingBodyParts.
     InputCollision(CollisionStateManager& lMgr, BrnPhysics::Deformation::EBodyParts leBodyPart,
-                   EntityId lEntityId, const GenericEntity& lEntity,
+                   CgsSceneManager::EntityId lEntityId, const GenericEntity& lEntity,
                    AttribSys::Enums::eAction::eAction leAction, f32 lfVelocity);
 
     // DWARF BrnCollisionStateManager.h:466 -- a glass pane cracking or smashing: ARTIST
@@ -193,7 +195,7 @@ struct InputCollision
     VecFloat maParameter[3];
     Vector3 mPosition;
     u64 maMaterial[2];
-    EntityId maEntityID[2];
+    CgsSceneManager::EntityId maEntityID[2];
     f32 mfPriorityAddition;
     AttribSys::Enums::eAction::eAction meAction;
     AttribSys::Enums::eOrientation::eOrientation meOrientation;
@@ -214,7 +216,7 @@ struct OutputCollision
     s32 meBankType;
     InputCollision::EPipeline mePipeline;
     u64 maMaterial[2];
-    EntityId maEntityID[2];
+    CgsSceneManager::EntityId maEntityID[2];
     Vector3 mPosition;
     AttribSys::Enums::eAction::eAction meAction;
     AttribSys::Enums::eOrientation::eOrientation meOrientation;

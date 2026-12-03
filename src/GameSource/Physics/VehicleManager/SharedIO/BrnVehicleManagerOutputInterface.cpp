@@ -1,6 +1,7 @@
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleOutputInterface.h" // VehicleManagerOutputInterface + TrafficCrashedEvent (via BrnVehicleEvents.h)
 #include "GameShared/GameClasses/Core/CgsAssert.h"                                // CgsDev::Assert Begin/Fire/End + KI_MESSAGEBUFFERSIZE
 #include "GameShared/GameClasses/Development/CgsStrStream.h"                       // CgsDev::StrStream (dynamic assert message)
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\SharedIO/BrnVehicleOutputInterface.h"
 namespace BrnPhysics
 {
@@ -18,16 +19,16 @@ namespace Vehicle
     //   reproduced here per the committed streamed-assert precedent (CgsID.cpp), which keeps the
     //   file/line args for dynamically-built messages rather than collapsing to CGS_ASSERT.
     s32 VehicleManagerOutputInterface::AddCrashedTrafficEvent(VolumeInstanceId lVolumeInstanceID,
-                                                              EntityId         lCrasherEntityID)
+                                                              CgsSceneManager::EntityId         lCrasherEntityID)
     {
         // srdi/cmplw: compare hi32(volumeInstanceId) against crasherEntityID.
         const u32 luTrafficEntityWord = static_cast<u32>(lVolumeInstanceID.muId >> 32);
-        if (luTrafficEntityWord == lCrasherEntityID.muValue)
+        if (luTrafficEntityWord == static_cast<u32>(lCrasherEntityID))
         {
             char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
             CgsDev::StrStream lStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
             lStream << "Traffic entity " << static_cast<s32>(lVolumeInstanceID.muId)
-                    << " crashed into itself. Other=" << static_cast<s32>(lCrasherEntityID.muValue);
+                    << " crashed into itself. Other=" << static_cast<s32>(static_cast<u32>(lCrasherEntityID));
             CgsDev::Assert::BeginAssert();
             CgsDev::Assert::FireAssert(lacMessageBuffer,
                                        CGS_ASSERT_LOCATION(CGS_ARTIST_FILE,
@@ -56,7 +57,7 @@ namespace Vehicle
     //   and +0x7A4 are the same member's miLength/miMaxLength.
     // The FIRST assert is the console's own capacity tripwire and it is NOT gating -- the
     //   append happens either way, exactly as shipped (25 slots, one frame).
-    s32 VehicleManagerOutputInterface::AddTrafficRemovedEvent(EntityId     lRemovedVehicleEntityId,
+    s32 VehicleManagerOutputInterface::AddTrafficRemovedEvent(CgsSceneManager::EntityId     lRemovedVehicleEntityId,
                                                               ETrafficType leTrafficType)
     {
         if (mRemovedTrafficEventQueue.GetLength() >= mRemovedTrafficEventQueue.GetMaxLength())
@@ -73,7 +74,7 @@ namespace Vehicle
         }
 
         // `srwi r11, r22, 24 ; cmplwi r11, 2` -- the owner byte of the 32-bit entity word.
-        if ((lRemovedVehicleEntityId.muValue >> 24) != KU_ENTITYTYPE_TRAFFIC_VEHICLE)
+        if ((static_cast<u32>(lRemovedVehicleEntityId) >> 24) != KU_ENTITYTYPE_TRAFFIC_VEHICLE)
         {
             char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
             CgsDev::StrStream lStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
@@ -164,8 +165,8 @@ void VehicleManagerOutputInterface::AddRemappedEntityIdEvent(u32 luRemappedActiv
 //   * the console RETURNS miLength-1 (the event's slot); the modelled surface is void and no
 //     PC call site consumes it -- recorded, not invented.
 // ==============================================================================================
-void VehicleManagerOutputInterface::AddRaceCarCrashEvent(EntityId lVictimEntityId,
-                                                         EntityId lCrasherEntityId,
+void VehicleManagerOutputInterface::AddRaceCarCrashEvent(CgsSceneManager::EntityId lVictimEntityId,
+                                                         CgsSceneManager::EntityId lCrasherEntityId,
                                                          Vector3 lvCrashNormal,
                                                          Vector3 lvContactPoint,
                                                          bool lbIsPrimaryCrash,
@@ -175,14 +176,14 @@ void VehicleManagerOutputInterface::AddRaceCarCrashEvent(EntityId lVictimEntityI
                                                          f32 lfCrashSpeedMPH,
                                                          BrnGameState::ETakedownType leInstantTakedownType)
 {
-    const u32 luEntityIndex = (lVictimEntityId.muValue >> 10) & 0x3FFFu;
+    const u32 luEntityIndex = (static_cast<u32>(lVictimEntityId) >> 10) & 0x3FFFu;
     CGS_ASSERT(static_cast<s32>(luEntityIndex) >= 0,
                "Invalid race car index in AddRaceCarCrashEvent");   // :0x204
     CGS_ASSERT(luEntityIndex < 8u,
                "Invalid race car index in AddRaceCarCrashEvent");   // :0x205
 
     RaceCarCrashEvent lEvent;
-    lEvent.mRaceCarVolumeInstanceID.muId = static_cast<u64>(lVictimEntityId.muValue) << 32;  // the 64-bit id word, entity in the high dword
+    lEvent.mRaceCarVolumeInstanceID.muId = static_cast<u64>(static_cast<u32>(lVictimEntityId)) << 32;  // the 64-bit id word, entity in the high dword
     lEvent.mCrasherEntityID              = lCrasherEntityId;
     lEvent.mCollisionNormal              = lvCrashNormal;
     lEvent.mContactPoint                 = lvContactPoint;

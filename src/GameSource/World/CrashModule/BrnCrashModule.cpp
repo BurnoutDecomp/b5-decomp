@@ -212,7 +212,7 @@ namespace BrnWorld
         for (s32 liEvent = 0; liEvent < mRecycledTrafficQueue.GetLength(); ++liEvent)
         {
             const BrnPhysics::Vehicle::TrafficRemovedEvent& lRecycledEvent = mRecycledTrafficQueue.GetEvent(liEvent);
-            if (((lRecycledEvent.mRemovedVehicleEntityId.muValue >> 10) & 0x3FFFu) == static_cast<u32>(luVehicle))
+            if (((static_cast<u32>(lRecycledEvent.mRemovedVehicleEntityId) >> 10) & 0x3FFFu) == static_cast<u32>(luVehicle))
             {
                 return true;
             }
@@ -1032,9 +1032,9 @@ void CrashModule::GenerateOwnedTrafficUpdates( const CrashIO::InputBuffer_PostPh
     for( s32 liEvent = 0; liEvent < lpTrafficStates->GetLength(); ++liEvent )
     {
         const BrnPhysics::Vehicle::PhysicalTrafficState* lpEvent = &lpTrafficStates->GetEvent( liEvent );
-        CGS_ASSERT( ( lpEvent->mEntityID.muValue >> 24 ) == 2u,
+        CGS_ASSERT( ( static_cast<u32>(lpEvent->mEntityID) >> 24 ) == 2u,
                     "lpEvent->mEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE" );   // :1381
-        const u32 luVehicle = ( lpEvent->mEntityID.muValue >> 10 ) & 0x3FFFu;
+        const u32 luVehicle = ( static_cast<u32>(lpEvent->mEntityID) >> 10 ) & 0x3FFFu;
         CGS_ASSERT( luVehicle < 600, "Index is out of range (max bits: 600)" );
         if( mCrashingTraffic.IsBitSet( luVehicle ) )
         {

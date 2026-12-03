@@ -41,6 +41,7 @@
 #include "GameShared/GameClasses/SceneManager/CgsVolumeInstanceId.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 // ARTIST's __FILE__ for these bodies: they were defined in BrnPhysicalTrafficManager.cpp, compiled
 // through the BrnPhysicsUnity2 unity file (string read at 0x820945F0 by PhysicallyCrashTrafficCar).
@@ -73,10 +74,10 @@ namespace
     // EntityId in this tree is the packed word (BrnCommonTypes.h:28), not CgsSceneManager's
     // class -- the owner/index extractions are the same `srwi 24` / `extrwi 14,8` pair every
     // sibling body in this directory spells out.
-    inline u32 EntityOwnerOf(EntityId lEntityId) { return lEntityId.muValue >> 24; }
-    inline u16 EntityIndexOf(EntityId lEntityId)
+    inline u32 EntityOwnerOf(CgsSceneManager::EntityId lEntityId) { return static_cast<u32>(lEntityId) >> 24; }
+    inline u16 EntityIndexOf(CgsSceneManager::EntityId lEntityId)
     {
-        return static_cast<u16>((lEntityId.muValue >> 10) & 0x3FFFu);
+        return static_cast<u16>((static_cast<u32>(lEntityId) >> 10) & 0x3FFFu);
     }
 
     // The console's two spellings of the sign agree on every input, NaN included:
@@ -173,7 +174,7 @@ void PhysicalTrafficManager::PhysicallyCrashTrafficCar(
 //   0x8263715C       the 32-byte game event (type 63) onto VehicleOutputInterface's queue
 // -------------------------------------------------------------------------------------------
 void PhysicalTrafficManager::SetTrafficVehicleCrashing(
-    EntityId lTrafficEntityID, EntityId lCrasherEntityID,
+    CgsSceneManager::EntityId lTrafficEntityID, CgsSceneManager::EntityId lCrasherEntityID,
     VehicleManagerOutputInterface* lpManagerOutputInterface,
     VehicleOutputInterface* lpVehicleOutputInterface,
     BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface)
@@ -188,15 +189,15 @@ void PhysicalTrafficManager::SetTrafficVehicleCrashing(
     if (lpVehicle->mePhysicalTrafficState == E_TRAFFIC_TYPE_CRASHING)
         return;
 
-    const EntityId lGlobalTrafficID =
+    const CgsSceneManager::EntityId lGlobalTrafficID =
         (EntityOwnerOf(lTrafficEntityID) == 2u) ? maTrafficEntityIDs[lu16TrafficIndex] : lTrafficEntityID;
 
-    EntityId lGlobalCrasherID = lCrasherEntityID;
-    if (lCrasherEntityID.muValue != 0xFFFFFFFFu && EntityOwnerOf(lCrasherEntityID) == 2u)
+    CgsSceneManager::EntityId lGlobalCrasherID = lCrasherEntityID;
+    if (static_cast<u32>(lCrasherEntityID) != 0xFFFFFFFFu && EntityOwnerOf(lCrasherEntityID) == 2u)
         lGlobalCrasherID = maTrafficEntityIDs[EntityIndexOf(lCrasherEntityID)];
 
     // BrnPhysicalTrafficManager.cpp:2101 -- the console streams the id into the message.
-    CGS_ASSERT(lGlobalTrafficID.muValue != lGlobalCrasherID.muValue,
+    CGS_ASSERT(static_cast<u32>(lGlobalTrafficID) != static_cast<u32>(lGlobalCrasherID),
                "Traffic entity  crashed into itself");
 
     lpVehicle = GetTrafficVehicle(static_cast<s32>(lu16TrafficIndex));
@@ -221,7 +222,7 @@ void PhysicalTrafficManager::SetTrafficVehicleCrashing(
     PhysicallyCrashTrafficCar(lu16TrafficIndex, lpDeformationInterface);
 
     CgsSceneManager::VolumeInstanceId lTrafficVolumeID;
-    lTrafficVolumeID.muId = static_cast<u64>(lGlobalTrafficID.muValue) << 32;
+    lTrafficVolumeID.muId = static_cast<u64>(static_cast<u32>(lGlobalTrafficID)) << 32;
     lpManagerOutputInterface->AddCrashedTrafficEvent(lTrafficVolumeID, lGlobalCrasherID);
 
     lpVehicle = GetTrafficVehicle(static_cast<s32>(lu16TrafficIndex));
@@ -240,8 +241,8 @@ void PhysicalTrafficManager::SetTrafficVehicleCrashing(
         s32 miReserved;          // +0x18  (`li r11,-1`)
     };
     TrafficCrashedGameEvent lEvent;
-    lEvent.muGlobalTrafficID = lGlobalTrafficID.muValue;
-    lEvent.muGlobalCrasherID = lGlobalCrasherID.muValue;
+    lEvent.muGlobalTrafficID = static_cast<u32>(lGlobalTrafficID);
+    lEvent.muGlobalCrasherID = static_cast<u32>(lGlobalCrasherID);
     lEvent.mCgsID            = lpVehicle->mCgsID;
     lEvent.mu8Crashing       = 1;
     lEvent.mfMass            = lpVehicle->mpVehicleBody->GetMass().GetFloat();
@@ -271,7 +272,7 @@ void PhysicalTrafficManager::SetTrafficVehicleCrashing(
 // (`li r9,3`), NOT Checked(1): the type word distinguishes the EVENT SHAPE, not the arm.
 // -------------------------------------------------------------------------------------------
 void PhysicalTrafficManager::SetTrafficVehicleChecked(
-    EntityId lTrafficEntityID, EntityId lCrasherEntityID,
+    CgsSceneManager::EntityId lTrafficEntityID, CgsSceneManager::EntityId lCrasherEntityID,
     const RaceCarPhysics* lpRaceCarPhysics,
     VehicleManagerOutputInterface* lpManagerOutputInterface,
     VehicleOutputInterface* lpVehicleOutputInterface,
@@ -308,9 +309,9 @@ void PhysicalTrafficManager::SetTrafficVehicleChecked(
     const TrafficPhysics* const lpFull = lpVehicle->GetFullTrafficPhysics();
     const f32 lfSteeringSide = SteeringSideSignum(*lpRaceCarPhysics, *lpFull);
 
-    const EntityId lGlobalTrafficID =
+    const CgsSceneManager::EntityId lGlobalTrafficID =
         (EntityOwnerOf(lTrafficEntityID) == 2u) ? maTrafficEntityIDs[lu16TrafficIndex] : lTrafficEntityID;
-    const EntityId lGlobalCrasherID =
+    const CgsSceneManager::EntityId lGlobalCrasherID =
         (EntityOwnerOf(lCrasherEntityID) == 2u) ? maTrafficEntityIDs[EntityIndexOf(lCrasherEntityID)]
                                             : lCrasherEntityID;
 
@@ -337,7 +338,7 @@ void PhysicalTrafficManager::SetTrafficVehicleChecked(
 // lane is halved (flt_82001DA0 == 0.5 into the drive slot rather than the steering slot).
 // -------------------------------------------------------------------------------------------
 void PhysicalTrafficManager::SetTrafficVehicleSlammed(
-    EntityId lTrafficEntityID, EntityId lCrasherEntityID,
+    CgsSceneManager::EntityId lTrafficEntityID, CgsSceneManager::EntityId lCrasherEntityID,
     const SimpleVehiclePhysics* lpRaceCarPhysics,
     VehicleManagerOutputInterface* lpManagerOutputInterface,
     VehicleOutputInterface* lpVehicleOutputInterface,
@@ -380,9 +381,9 @@ void PhysicalTrafficManager::SetTrafficVehicleSlammed(
     const __vector4 lvOne = Vector4(1.0f, 1.0f, 1.0f, 1.0f).mV;
     const f32 lfMagnitude = __vminfp(__vmulfp(lvfSlamMagnitude.mV, lvScale), lvOne).x;
 
-    const EntityId lGlobalTrafficID =
+    const CgsSceneManager::EntityId lGlobalTrafficID =
         (EntityOwnerOf(lTrafficEntityID) == 2u) ? maTrafficEntityIDs[lu16TrafficIndex] : lTrafficEntityID;
-    const EntityId lGlobalCrasherID =
+    const CgsSceneManager::EntityId lGlobalCrasherID =
         (EntityOwnerOf(lCrasherEntityID) == 2u) ? maTrafficEntityIDs[EntityIndexOf(lCrasherEntityID)]
                                             : lCrasherEntityID;
 
@@ -412,7 +413,7 @@ void PhysicalTrafficManager::SetTrafficVehicleSlammed(
 // -------------------------------------------------------------------------------------------
 void PhysicalTrafficManager::TestForNearMissFreakOut(
     CgsSceneManager::SceneManagerIO::PotentialContact lContact,
-    EntityId lTrafficPhysicsEntityID, EntityId lRaceCarPhysicsEntityID,
+    CgsSceneManager::EntityId lTrafficPhysicsEntityID, CgsSceneManager::EntityId lRaceCarPhysicsEntityID,
     const RaceCarPhysics* lpRaceCarPhysics,
     VehicleManagerOutputInterface* lpManagerOutputInterface,
     VehicleOutputInterface* lpVehicleOutputInterface,

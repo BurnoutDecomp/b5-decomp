@@ -15,6 +15,7 @@
 #include "BrnCommonTypes.h"                   // Vector3, EntityId
 #include "GameShared/GameClasses/Containers/CgsBitArray.h"   // CgsContainers::BitArray<400>
 #include "GameShared/GameClasses/Containers/CgsArray.h"      // Array<NearMissData,N>
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 namespace BrnTraffic
 {
@@ -27,7 +28,7 @@ namespace BrnTrafficIO
     struct CGS_ALIGN(16) VehicleStompingData
     {
         Vector3  mStompeePosition;   // :50
-        EntityId mStompeeEntityId;   // :51
+        CgsSceneManager::EntityId mStompeeEntityId;   // :51
         f32      mfDistanceSquared;  // :52
     };
 

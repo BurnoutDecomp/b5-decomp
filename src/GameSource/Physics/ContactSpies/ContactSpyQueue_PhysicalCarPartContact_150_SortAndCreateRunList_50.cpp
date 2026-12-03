@@ -2,6 +2,7 @@
 #include "GameSource/Physics/ContactSpies/BrnContactSpyRunList.h"    // ContactSpyRunData(+Construct), ContactSpyRunList<N>
 #include "GameShared/GameClasses/Core/CgsAssert.h"                   // CGS_ASSERT
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"           // CgsDev::Log::gpDebugPrint, CgsDev::Message::gxMessageFilterFlags
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 #include <algorithm>   // std::sort (models the X360 std::_Sort<PhysicalCarPartContact*,int> introsort call)
 #define CGS_ARTIST_BRNCONTACTSPYQUEUE_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/ContactSpies/BrnContactSpyQueue.cpp"
@@ -73,13 +74,13 @@ namespace
     template <typename TContact>
     bool ContactLessByEntityId(const TContact& lrLhs, const TContact& lrRhs)
     {
-        return lrLhs.mEntityIdA.muValue < lrRhs.mEntityIdA.muValue;
+        return static_cast<u32>(lrLhs.mEntityIdA) < static_cast<u32>(lrRhs.mEntityIdA);
     }
 
     template <typename T, s32 N, s32 OutMaxLength>
     void EmitContactSpyRun(ContactSpyQueue<T, N>* lpQueue,
                            ContactSpyRunList<OutMaxLength>* lpOutRunList,
-                           const EntityId& lrCurrentEntityId,
+                           const CgsSceneManager::EntityId& lrCurrentEntityId,
                            const Vector3& lrTotalFrictionStress,
                            const Vector3& lrTotalNormalStress,
                            const Vector3& lrTotalContactPoint,
@@ -145,7 +146,7 @@ void ContactSpyQueue<T, N>::SortAndCreateRunList(ContactSpyRunList<OutMaxLength>
 
     // Seed the first run from contact 0 (this run is complete -- its first element IS accumulated).
     const BaseContact* lpFirst = this->GetBaseContact(0);
-    EntityId lCurrentEntityId  = lpFirst->mEntityIdA;
+    CgsSceneManager::EntityId lCurrentEntityId  = lpFirst->mEntityIdA;
     AccumulateVec4(lTotalFrictionStress, lpFirst->mFrictionStress);
     AccumulateVec4(lTotalNormalStress,   lpFirst->mNormalStress);
     AccumulateVec4(lTotalContactPoint,   lpFirst->mPointOnA);
@@ -165,7 +166,7 @@ void ContactSpyQueue<T, N>::SortAndCreateRunList(ContactSpyRunList<OutMaxLength>
         do
         {
             const BaseContact* lpContact = this->GetBaseContact(liIndex);
-            if (lpContact->mEntityIdA.muValue == lCurrentEntityId.muValue)
+            if (static_cast<u32>(lpContact->mEntityIdA) == static_cast<u32>(lCurrentEntityId))
             {
                 ++liRunLength;
                 AccumulateVec4(lTotalNormalStress,   lpContact->mNormalStress);

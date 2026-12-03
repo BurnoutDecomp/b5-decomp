@@ -10,6 +10,7 @@
 
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficConstants.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"  // CGS_ASSERT
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 namespace BrnTraffic
 {
@@ -21,14 +22,14 @@ namespace BrnTraffic
     static const u32 KU_TRAFFIC_PART_INDEX_SHIFT  = 10;
     static const u32 KU_TRAFFIC_OWNER_PACKED      = 0x02000000; // owner(2) << 24
 
-    EntityId
+    CgsSceneManager::EntityId
     MakeTrafficEntityId(u32 luEntityIndex)
     {
         CGS_ASSERT(luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM),
                    "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)");
 
-        EntityId lResult;
-        lResult.muValue = (luEntityIndex << KU_TRAFFIC_PART_INDEX_SHIFT) | KU_TRAFFIC_OWNER_PACKED;
+        CgsSceneManager::EntityId lResult;
+        lResult = (luEntityIndex << KU_TRAFFIC_PART_INDEX_SHIFT) | KU_TRAFFIC_OWNER_PACKED;
         return lResult;
     }
 }

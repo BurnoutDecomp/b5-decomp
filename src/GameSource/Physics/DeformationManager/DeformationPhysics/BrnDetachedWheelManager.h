@@ -45,6 +45,7 @@
 
 #include "types.hpp"           // s32, u8, u16, u32, f32
 #include "BrnCommonTypes.h"    // Matrix44Affine, Vector3, VecFloat, EntityId, RigidBodyId
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnPhysicalWheel.h" // PhysicalWheel (array element, BY VALUE)
 #include "GameShared/GameClasses/Containers/CgsBitArray.h"                             // CgsContainers::BitArray<N>
@@ -181,11 +182,11 @@ namespace Deformation
 
         // BrnDetachedWheelManager.h:100. The detached wheel currently owned by global entity id
         // lEntityId (scans the used slots), const. Null if no live wheel matches.
-        const PhysicalWheel* GetWheel(EntityId lEntityId) const;
+        const PhysicalWheel* GetWheel(CgsSceneManager::EntityId lEntityId) const;
 
         // BrnDetachedWheelManager.h:105. The li-th detached wheel of the vehicle with entity id
         // lEntityId (const). Used to enumerate one car's detached wheels.
-        const PhysicalWheel* GetWheel(EntityId lEntityId, s32 liWheelOrdinal) const;
+        const PhysicalWheel* GetWheel(CgsSceneManager::EntityId lEntityId, s32 liWheelOrdinal) const;
 
         // BrnDetachedWheelManager.h:108 (dossier IsSlotUsed @0x825A0A10). Whether slot lu16Slot
         // is currently occupied (mUsedWheels.IsBitSet). Asserts lu16Slot < 20.

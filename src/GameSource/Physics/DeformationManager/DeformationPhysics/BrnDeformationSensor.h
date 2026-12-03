@@ -8,6 +8,7 @@
 #include "GameSource/Physics/ContactSpies/BrnContactId.h"  // BrnPhysics::ContactId
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnCollidableBody.h"          // CollidableBody (canonical base) + ImpulseParams
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnSharedDeformationEnums.h"  // ENextSensorDirection
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 // BrnPhysics::Deformation::DeformationSensor, homed at its mirrored DWARF path. The sensor IS a
 // CollidableBody (it derives the canonical base, BrnCollidableBody.h) and carries the streamed spec
@@ -212,7 +213,7 @@ namespace Deformation
 		// ARTIST 0x8260A508; DWARF BrnDeformationSensor.h:162.
 		void OutputContactSpy(CgsPhysics::PhysicsSimulationIO::OutputBuffer* lpOutput,
 		                      PhysicsModuleIO::PotentialContactInterface* lpContacts,
-		                      EntityId lGlobalCarId);
+		                      CgsSceneManager::EntityId lGlobalCarId);
 
 		// DWARF BrnDeformationSensor.cpp:90. Bind the sensor to its spec + local/world spheres and place
 		// it in the body frame. (Matrix44Affine + the four trailing Vector3Plus/Vector3 args are the

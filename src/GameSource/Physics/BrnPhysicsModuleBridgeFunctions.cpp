@@ -480,9 +480,9 @@ namespace BrnPhysics
                 // The X360 prefills the local before CreateContactEvent: zero entity words, the
                 // 0xFFFF8000 collision-tag sentinel, and five zeroed vectors (vspltisw 0 splats).
                 ContactSpy::PropContact lContact;
-                lContact.mEntityIdA.muValue     = 0;
-                lContact.mEntityIdB.muValue     = 0;
-                lContact.mCollisionTagB.muValue = 0xFFFF8000u;
+                lContact.mEntityIdA     = 0;
+                lContact.mEntityIdB     = 0;
+                lContact.mCollisionTagB.Construct(0x8000, 0xFFFF);
                 lContact.mFrictionStress.SetZero();   // the five vspltisw-0 stvx splats
                 lContact.mNormalStress.SetZero();
                 lContact.mNormal.SetZero();
@@ -500,7 +500,7 @@ namespace BrnPhysics
                 if ((luRawOwnerB == 11u && luPotOwnerB == 1u) ||
                     (luRawOwnerB == 12u && luPotOwnerB == 2u))
                 {
-                    lContact.mEntityIdB.muValue = luPotIdBHi;
+                    lContact.mEntityIdB = luPotIdBHi;
                 }
 
                 mContactData.AddContact(lContact);

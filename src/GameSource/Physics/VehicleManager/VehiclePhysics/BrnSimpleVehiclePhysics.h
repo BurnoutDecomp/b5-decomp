@@ -9,6 +9,7 @@
 // are declared-only here so that TU can define them later without an ODR clash.
 #include "BrnCommonTypes.h"   // Vector3, Vector3Plus, Matrix44Affine, CollisionTag, VecFloat
 #include "types.hpp"          // f32, u16, u64, s32
+#include "SharedClasses/World/BrnCollisionTag.h"   // BrnWorld::CollisionTag
 
 #include <cstddef>            // offsetof (the SimpleVehicleAttribs interior gate)
 #include "GameSource/Physics/PhysicsUtilities/ExternalPhysicsBody.h"   // BrnPhysics::ExternalPhysicsBody (base)
@@ -52,7 +53,7 @@ namespace Vehicle
         Vector3      mIntersectionPosition;
         Vector3      mIntersectionNormal;
         f32          mfVerticalDistance;
-        CollisionTag mCollisionTag;
+        BrnWorld::CollisionTag mCollisionTag;
         bool         mbValid;
 
         // Owned by the BrnSimpleVehiclePhysics TU -- declare only (no body).

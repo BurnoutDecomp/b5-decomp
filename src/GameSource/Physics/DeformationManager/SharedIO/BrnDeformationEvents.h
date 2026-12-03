@@ -2,6 +2,7 @@
 
 #include "BrnCommonTypes.h"
 #include "GameShared/GameClasses/System/Resource/CgsResourceHandle.h"   // CgsResource::ResourceHandle
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 namespace BrnPhysics
 {
@@ -48,7 +49,7 @@ namespace BrnPhysics
         public:
             ResourceHandle             mModelHandle;
             RigidBodyId                mHandlingBodyID;
-            EntityId                   mGlobalEntityId;
+            CgsSceneManager::EntityId                   mGlobalEntityId;
             Vector3                    mCOMOffset;
             Matrix44Affine             mInitialWorldSpaceTransform;
             Vector3                    mInitialWorldSpaceVelocity;
@@ -63,7 +64,7 @@ namespace BrnPhysics
         struct CGS_ALIGN(16) BrokenJointNotificationEvent
         {
             Vector3    mPointOnA;
-            EntityId   mVehicleId;
+            CgsSceneManager::EntityId   mVehicleId;
             EBodyParts meType;
         };
 
@@ -100,7 +101,7 @@ namespace BrnPhysics
         struct CGS_ALIGN(16) DetachedPartNotificationEvent
         {
             Vector3    mPointOnA;
-            EntityId   mVehicleId;
+            CgsSceneManager::EntityId   mVehicleId;
             EBodyParts meType;
         };
 
@@ -115,7 +116,7 @@ namespace BrnPhysics
         {
         public:
             Matrix44Affine mTransform;        // +0x00  (4x Vector3 lane = 64 bytes)
-            EntityId       mVehicleEntityId;  // +0x40
+            CgsSceneManager::EntityId       mVehicleEntityId;  // +0x40
             s32            miPartIndex;       // +0x44
             bool           mbIsAttached;      // +0x48
         };
@@ -126,7 +127,7 @@ namespace BrnPhysics
         // struct, so the queue's inline buffer starts at +12 (not +16).
         struct JointedPartStateEvent
         {
-            EntityId   mVehicleId;
+            CgsSceneManager::EntityId   mVehicleId;
             EBodyParts meType;
             f32        mfCurrentOrientation;
             f32        mfHingeVelocity;

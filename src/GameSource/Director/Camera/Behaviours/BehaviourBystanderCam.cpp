@@ -198,7 +198,7 @@ bool BehaviourBystanderCam::Update(Camera& lrCamera, const BehaviourSharedInfo& 
 
     mCollisionPolicy.SetTarget(mTarget.GetTransform(lrInfo), mTarget.GetVehicle(lrInfo).mAABB,
                                CgsSceneManager::EntityId(
-                                   mTarget.GetVehicle(lrInfo).mRaceCarState.mEntityId.muValue));
+                                   static_cast<u32>(mTarget.GetVehicle(lrInfo).mRaceCarState.mEntityId)));
 
     if (!mbGotPosition || IsTweakerAttached())
     {

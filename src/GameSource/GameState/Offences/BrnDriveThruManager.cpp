@@ -667,7 +667,7 @@ void DriveThruManager::ProcessDriveThru(BrnTrigger::GenericRegion::Type leTrigge
                 // EntityId is the 32-bit packed handle struct (BrnCommonTypes.h:28); the console
                 // stores the raw word, so the word is what goes on the wire.
                 const u32 luPlayerEntityId =
-                    (lpPlayerState != 0) ? lpPlayerState->mEntityId.muValue : 0u;
+                    (lpPlayerState != 0) ? static_cast<u32>(lpPlayerState->mEntityId) : 0u;
                 PostShopAction(lpQueue, mBoxRegionCache, KI_ACTION_BODY_SHOP_DRIVE_THRU, lbIsOnline,
                                luPlayerEntityId, 0, 0);
                 // [DIAG] NOT IN THE X360 BINARY. Producer rung for the repair half; the entity id

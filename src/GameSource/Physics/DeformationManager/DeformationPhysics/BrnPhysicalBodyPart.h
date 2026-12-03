@@ -30,6 +30,7 @@
 #include <cmath>               // std::sqrt (GetSphereRadius, walls leg 4)
 #include <xtl.h>
 #include "BrnCommonTypes.h"    // Vector3, Vector3Plus, Matrix44Affine, VecFloat, EntityId, RigidBodyId
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 #include "GameSource/Physics/PhysicsUtilities/ExternalPhysicsBody.h"                       // ExternalPhysicsBody (embedded BY VALUE)
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnBurnoutBodyPartID.h" // BurnoutBodyPartID (embedded BY VALUE)
@@ -178,7 +179,7 @@ namespace Deformation
         // ⭐ 2026-09-05: the SECOND matrix is the VEHICLE'S WORLD TRANSFORM (it was spelled
         // `lBBoxOrientation`, which is why its one caller had to pass identity). mBBoxOrientation is
         // built from the IK spec's own BodyPartBBoxSpec::mOrientation and takes no argument at all.
-        void Prepare(BurnoutBodyPartID lPartId, EntityId lGlobalVehicleId,
+        void Prepare(BurnoutBodyPartID lPartId, CgsSceneManager::EntityId lGlobalVehicleId,
                      const DeformableObject* lpDeformableObject, const IKBodyPart* lpIKPart,
                      Matrix44Affine lGraphicsTransform, Matrix44Affine lVehicleTransform);
 
@@ -239,7 +240,7 @@ namespace Deformation
         // ----- identity / queries --------------------------------------------------------
 
         // BrnPhysicalBodyPart.h:158. This part's own scene-entity id (from mRigidBodyId).
-        EntityId GetEntityId() const;
+        CgsSceneManager::EntityId GetEntityId() const;
 
         // BrnPhysicalBodyPart.h:161. The packed body-part id.
         // ⭐ INLINED 2026-08-27 (detach-2 wave): DECLARE-ONLY until now, and its first caller
@@ -251,7 +252,7 @@ namespace Deformation
         BurnoutBodyPartID GetRigidBodyId() const { return mRigidBodyId; }
 
         // BrnPhysicalBodyPart.h:164. The owning vehicle's global entity id (mGlobalVehicleId).
-        EntityId GetGlobalEntityId() const;
+        CgsSceneManager::EntityId GetGlobalEntityId() const;
 
         // BrnPhysicalBodyPart.h:167. The render mesh index of this part (from its IK spec).
         s32 GetMeshIndex() const;
@@ -327,7 +328,7 @@ namespace Deformation
         // `ent` the [joint-int] line prints) and the limit stress the penetration arm reads (the w lane
         // of +400). Pure member reads; nothing in the game calls them.
         const DeformableObject* GetDeformableObjectDebug() const { return mpDeformableObject; }
-        EntityId                GetGlobalVehicleIdDebug() const  { return mGlobalVehicleId; }
+        CgsSceneManager::EntityId                GetGlobalVehicleIdDebug() const  { return mGlobalVehicleId; }
         f32                     GetLimitStressDebug() const
         {
             return mLocalInitialJointPositionPlusLimitStress.GetPlus();
@@ -522,7 +523,7 @@ namespace Deformation
         Vector3Plus mAverageCollisionPointPlusNumCollisions;      // BrnPhysicalBodyPart.h:336 -- avg contact point + num collisions (w)
 
         BurnoutBodyPartID mRigidBodyId;                           // BrnPhysicalBodyPart.h:337 -- packed part handle / scene id
-        EntityId          mGlobalVehicleId;                       // BrnPhysicalBodyPart.h:338 -- owning vehicle global id
+        CgsSceneManager::EntityId          mGlobalVehicleId;                       // BrnPhysicalBodyPart.h:338 -- owning vehicle global id
 
         const IKBodyPart*       mpIKPart;                         // BrnPhysicalBodyPart.h:339 -- static IK spec (not owned)
         const DeformableObject* mpDeformableObject;               // BrnPhysicalBodyPart.h:340 -- owning deformable model (not owned)

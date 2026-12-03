@@ -141,11 +141,11 @@ namespace BrnPhysics
                 }
 
                 int32_t liUniqueCount = 1;
-                u32 luPrevEntityId = GetBaseContact(0)->mEntityIdA.muValue;
+                u32 luPrevEntityId = static_cast<u32>(GetBaseContact(0)->mEntityIdA);
 
                 for (int32_t liIndex = 1; liIndex < GetLength(); ++liIndex)
                 {
-                    u32 luEntityId = GetBaseContact(liIndex)->mEntityIdA.muValue;
+                    u32 luEntityId = static_cast<u32>(GetBaseContact(liIndex)->mEntityIdA);
                     if (luEntityId != luPrevEntityId)
                     {
                         ++liUniqueCount;

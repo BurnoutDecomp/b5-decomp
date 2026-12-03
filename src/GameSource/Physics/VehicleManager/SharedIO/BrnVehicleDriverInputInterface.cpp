@@ -12,6 +12,7 @@
 // the BurnoutConstants.h:39 range guard) are recovered from the X360 assembly. The inline
 // queue accessors (GetUpdateDriverQueue) live in the header.
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleDriverInputInterface.h"
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 #include <cstring>   // memcpy
 #include <cstddef>   // offsetof (layout oracle)
@@ -73,7 +74,7 @@ namespace Vehicle
     // Appends one stomped/target car to this frame's target-assist list at the current count
     // index, then bumps the count. The position is stored with a full 16-byte vector store
     // (stvx128) into mTargetAssistPositions[count]; the ID into mTargetAssistIDs[count].
-    void VehicleDriverInputInterface::AddTargetAssist(Vector3 lTargetAssistPosition, EntityId lTargetAssistID)
+    void VehicleDriverInputInterface::AddTargetAssist(Vector3 lTargetAssistPosition, CgsSceneManager::EntityId lTargetAssistID)
     {
         CGS_ASSERT_AT(miTargetAssistCount < KI_MAX_TARGET_ASSIST_CARS,
             "miTargetAssistCount < BrnTraffic::KI_MAX_STOMPED_CARS",
@@ -91,7 +92,7 @@ namespace Vehicle
     // (16 bytes/entry) and ID (4 bytes/entry) arrays out to the caller's buffers.
     void VehicleDriverInputInterface::GetTargetAssistParams(
             Vector3* lpOutTargetAssistPositions,
-            EntityId* lpOutTargetAssistIDs,
+            CgsSceneManager::EntityId* lpOutTargetAssistIDs,
             s32* lpiOutTargetAssistCount) const
     {
         *lpiOutTargetAssistCount = miTargetAssistCount;
@@ -106,7 +107,7 @@ namespace Vehicle
             memcpy(lpOutTargetAssistPositions, mTargetAssistPositions,
                    sizeof(Vector3) * miTargetAssistCount);
             memcpy(lpOutTargetAssistIDs, mTargetAssistIDs,
-                   sizeof(EntityId) * miTargetAssistCount);
+                   sizeof(CgsSceneManager::EntityId) * miTargetAssistCount);
         }
     }
 

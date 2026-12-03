@@ -47,7 +47,7 @@ bool SoundTriggerAction::IsEmpty()
     {
         return false;
     }
-    if (mEntityId.muValue != 0u)
+    if (static_cast<u32>(mEntityId) != 0u)
     {
         return false;
     }

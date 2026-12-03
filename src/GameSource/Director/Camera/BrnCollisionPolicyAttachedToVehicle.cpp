@@ -340,7 +340,7 @@ void CollisionPolicyAttachedToVehicle::GenerateSceneQueries(const CollisionPolic
 
     lrSharedInfo.mpRequestInterface->LineTestNearest(
         mCarToCamera, lx32EntityTypeFlags, 0xFFu, lVehiclePosition, lCameraPosition,
-        CgsSceneManager::EntityId(mAttachedTo.Get(lrSharedInfo.mpAllVehicleData)->mRaceCarState.mEntityId.muValue),
+        CgsSceneManager::EntityId(static_cast<u32>(mAttachedTo.Get(lrSharedInfo.mpAllVehicleData)->mRaceCarState.mEntityId)),
         CgsSceneManager::SceneManagerIO::E_EXCLUDE_ALL_CHILD_PARTS);
 }
 

@@ -521,8 +521,8 @@ namespace Vehicle
                     if (maeRaceCarTypes[liCar] != BrnWorld::E_RACE_CAR_TYPE_NETWORK                // 0x826407FC..0C
                         && mau8FramesSincePlayerGrindingOther[liCar] < KU8_GRINDING_FRAMES_TAKEDOWN_LIVE)   // 0x82640810..1C
                     {
-                        EntityId lVictimId;    lVictimId.muValue    = static_cast<u32>(maRaceCarHandlingBodyIDs[liCar]    >> 32);   // ld 0(r26) ; srdi 32
-                        EntityId lAggressorId; lAggressorId.muValue = static_cast<u32>(maRaceCarHandlingBodyIDs[liPlayer] >> 32);   // 0x82640854..7C
+                        CgsSceneManager::EntityId lVictimId;    lVictimId    = static_cast<u32>(maRaceCarHandlingBodyIDs[liCar]    >> 32);   // ld 0(r26) ; srdi 32
+                        CgsSceneManager::EntityId lAggressorId; lAggressorId = static_cast<u32>(maRaceCarHandlingBodyIDs[liPlayer] >> 32);   // 0x82640854..7C
                         const Vector3 lvOffset = vpu::Subtract(maRaceCarVehicles[liCar].GetPosition(),          // v11 lvx128 r25
                                                                maRaceCarVehicles[liPlayer].GetPosition());      // v0  lvx128 r6+0x780
                         InstantTakedown(lVictimId, lAggressorId,
@@ -557,8 +557,8 @@ namespace Vehicle
                 if (mafOtherGrindingPlayerDurationSeconds[liCar] >= KF_OTHER_GRINDING_TAKEDOWN_SECONDS   // 0x82640934..40 (flt_82001D9C)
                     && mau8FramesSinceOtherGrindingPlayer[liCar] < KU8_GRINDING_FRAMES_TAKEDOWN_LIVE)    // 0x82640944..50
                 {
-                    EntityId lVictimId;    lVictimId.muValue    = static_cast<u32>(maRaceCarHandlingBodyIDs[liPlayer] >> 32);   // 0x8264097C..B0
-                    EntityId lAggressorId; lAggressorId.muValue = static_cast<u32>(maRaceCarHandlingBodyIDs[liCar]    >> 32);   // ld 0(r26) ; srdi 32
+                    CgsSceneManager::EntityId lVictimId;    lVictimId    = static_cast<u32>(maRaceCarHandlingBodyIDs[liPlayer] >> 32);   // 0x8264097C..B0
+                    CgsSceneManager::EntityId lAggressorId; lAggressorId = static_cast<u32>(maRaceCarHandlingBodyIDs[liCar]    >> 32);   // ld 0(r26) ; srdi 32
                     const Vector3 lvOffset = vpu::Subtract(maRaceCarVehicles[liPlayer].GetPosition(),       // v0 lvx128 r6+0x780
                                                            maRaceCarVehicles[liCar].GetPosition());         // v11 lvx128 r25
                     InstantTakedown(lVictimId, lAggressorId,
@@ -613,13 +613,13 @@ namespace Vehicle
         VehicleOutputInterface* lpVehicleOutputInterface,
         BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface,
         EActiveRaceCarIndex leRaceCarIndex,
-        EntityId lAggressorEntityId)
+        CgsSceneManager::EntityId lAggressorEntityId)
     {
         if (maRaceCarVehicles[leRaceCarIndex].IsCrashing())                                        // lbz 0xE50 gate
             return;
 
-        EntityId lVictimId;
-        lVictimId.muValue = static_cast<u32>(maRaceCarHandlingBodyIDs[leRaceCarIndex] >> 32);      // ld ; srdi 32
+        CgsSceneManager::EntityId lVictimId;
+        lVictimId = static_cast<u32>(maRaceCarHandlingBodyIDs[leRaceCarIndex] >> 32);      // ld ; srdi 32
         const Vector3 lvZero(0.0f, 0.0f, 0.0f);
         SetRaceCarCrashing(lVictimId,
                            lAggressorEntityId,                                                     // mr r5, r9
@@ -673,8 +673,8 @@ namespace Vehicle
         BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface,
         CgsSceneManager::EntityId lWorldEntityId)
     {
-        EntityId lWorldId;
-        lWorldId.muValue = static_cast<u32>(lWorldEntityId);   // r9 passes through untouched
+        CgsSceneManager::EntityId lWorldId;
+        lWorldId = static_cast<u32>(lWorldEntityId);   // r9 passes through untouched
 
         for (s32 liCar = mUsedRaceCars.GetFirstNonZeroBit();
              liCar >= 0;
@@ -865,16 +865,16 @@ namespace Vehicle
         {
             const ContactSpy::RaceCarContact& lSpy = lpRaceCarSpies->GetEvent(i);                 // 0x8262A080
 
-            CGS_ASSERT_AT(OwnerOf(lSpy.mEntityIdA.muValue) == BrnWorld::E_ENTITYTYPE_RACECAR,
+            CGS_ASSERT_AT(OwnerOf(static_cast<u32>(lSpy.mEntityIdA)) == BrnWorld::E_ENTITYTYPE_RACECAR,
                        "lSpy.mEntityIdA.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR", CGS_ARTIST_BRNVEHICLEMANAGER_CRASHSTATE_FILE, 4528);            // :4528
 
-            if (IndexOf(lSpy.mEntityIdA.muValue) != static_cast<u32>(mePlayerActiveRaceCarIndex))   // 0x8262A0AC..B8
+            if (IndexOf(static_cast<u32>(lSpy.mEntityIdA)) != static_cast<u32>(mePlayerActiveRaceCarIndex))   // 0x8262A0AC..B8
                 continue;
-            if (OwnerOf(lSpy.mEntityIdB.muValue) != BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE)         // 0x8262A0C4..C8
+            if (OwnerOf(static_cast<u32>(lSpy.mEntityIdB)) != BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE)         // 0x8262A0C4..C8
                 continue;
 
             const u32 luPhysicsIdB = static_cast<u32>(
-                GetPhysicsEntityIDFromGlobalEntityID(CgsSceneManager::EntityId(lSpy.mEntityIdB.muValue)));   // 0x8262A0E4..A4D8 (inlined)
+                GetPhysicsEntityIDFromGlobalEntityID(CgsSceneManager::EntityId(static_cast<u32>(lSpy.mEntityIdB))));   // 0x8262A0E4..A4D8 (inlined)
             PhysicalTrafficVehicle* lpTraffic =
                 mPhysicalTrafficManager.GetTrafficVehicle(static_cast<s32>(IndexOf(luPhysicsIdB)));   // 0x8262A518 @0x825B4880
 
@@ -888,17 +888,17 @@ namespace Vehicle
         {
             const ContactSpy::TrafficContact& lSpy = lpTrafficSpies->GetEvent(i);                 // 0x8262A57C (sub_82368330)
 
-            if (OwnerOf(lSpy.mEntityIdA.muValue) != BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE         // 0x8262A588..8C
-                || OwnerOf(lSpy.mEntityIdB.muValue) != BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE)     // 0x8262A594..98 lbz 4(spy)
+            if (OwnerOf(static_cast<u32>(lSpy.mEntityIdA)) != BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE         // 0x8262A588..8C
+                || OwnerOf(static_cast<u32>(lSpy.mEntityIdB)) != BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE)     // 0x8262A594..98 lbz 4(spy)
                 continue;
 
             const u32 luPhysicsIdA = static_cast<u32>(
-                GetPhysicsEntityIDFromGlobalEntityID(CgsSceneManager::EntityId(lSpy.mEntityIdA.muValue)));   // 0x8262A5A0..A9E4
+                GetPhysicsEntityIDFromGlobalEntityID(CgsSceneManager::EntityId(static_cast<u32>(lSpy.mEntityIdA))));   // 0x8262A5A0..A9E4
             PhysicalTrafficVehicle* lpTrafficA =
                 mPhysicalTrafficManager.GetTrafficVehicle(static_cast<s32>(IndexOf(luPhysicsIdA)));   // 0x8262A9F8
 
             const u32 luPhysicsIdB = static_cast<u32>(
-                GetPhysicsEntityIDFromGlobalEntityID(CgsSceneManager::EntityId(lSpy.mEntityIdB.muValue)));   // 0x8262A9FC..AE4C
+                GetPhysicsEntityIDFromGlobalEntityID(CgsSceneManager::EntityId(static_cast<u32>(lSpy.mEntityIdB))));   // 0x8262A9FC..AE4C
             PhysicalTrafficVehicle* lpTrafficB =
                 mPhysicalTrafficManager.GetTrafficVehicle(static_cast<s32>(IndexOf(luPhysicsIdB)));   // 0x8262AE50
 

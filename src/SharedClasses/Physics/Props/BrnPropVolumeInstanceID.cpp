@@ -33,10 +33,10 @@ namespace BrnWorld
     void PropVolumeInstanceID::Set(PropEntityID lPropEntityId, u8 luVolumeNumber)
     {
         AssertIsProp();
-        CGS_ASSERT((lPropEntityId.mEntityId.muValue >> PropEntityID::KU_OWNER_BASE) == E_ENTITYTYPE_PROP,
+        CGS_ASSERT((static_cast<u32>(lPropEntityId.mEntityId) >> PropEntityID::KU_OWNER_BASE) == E_ENTITYTYPE_PROP,
                    "mEntityId.GetOwner() == E_ENTITYTYPE_PROP");
         mVolumeInstanceId.muId =
-            (static_cast<u64>(lPropEntityId.mEntityId.muValue) << KU_ENTITY_ID_BASE)
+            (static_cast<u64>(static_cast<u32>(lPropEntityId.mEntityId)) << KU_ENTITY_ID_BASE)
             | (static_cast<u64>(luVolumeNumber) & KU_VOLUME_INDEX_MASK);
     }
 
@@ -46,11 +46,11 @@ namespace BrnWorld
     //     muId = (muId & 0xFFFFFFFF) | (entityWord << 32).
     void PropVolumeInstanceID::SetPropEntityId(PropEntityID lPropEntityId)
     {
-        CGS_ASSERT((lPropEntityId.mEntityId.muValue >> PropEntityID::KU_OWNER_BASE) == E_ENTITYTYPE_PROP,
+        CGS_ASSERT((static_cast<u32>(lPropEntityId.mEntityId) >> PropEntityID::KU_OWNER_BASE) == E_ENTITYTYPE_PROP,
                    "mEntityId.GetOwner() == E_ENTITYTYPE_PROP");
         mVolumeInstanceId.muId =
             (mVolumeInstanceId.muId & 0xFFFFFFFFull)
-            | (static_cast<u64>(lPropEntityId.mEntityId.muValue) << KU_ENTITY_ID_BASE);
+            | (static_cast<u64>(static_cast<u32>(lPropEntityId.mEntityId)) << KU_ENTITY_ID_BASE);
     }
 
     // 0x822B8058: assert the volume owner == 3, copy the embedded entity word out of the
@@ -59,9 +59,9 @@ namespace BrnWorld
     {
         AssertIsProp();
         PropEntityID lResult;
-        lResult.mEntityId.muValue =
+        lResult.mEntityId =
             static_cast<u32>(mVolumeInstanceId.muId >> KU_ENTITY_ID_BASE);
-        CGS_ASSERT((lResult.mEntityId.muValue >> PropEntityID::KU_OWNER_BASE) == E_ENTITYTYPE_PROP,
+        CGS_ASSERT((static_cast<u32>(lResult.mEntityId) >> PropEntityID::KU_OWNER_BASE) == E_ENTITYTYPE_PROP,
                    "mEntityId.GetOwner() == E_ENTITYTYPE_PROP");
         return lResult;
     }
@@ -89,12 +89,12 @@ namespace BrnWorld
     {
         AssertIsProp();
         PropEntityID lEntity;
-        lEntity.mEntityId.muValue =
+        lEntity.mEntityId =
             static_cast<u32>(mVolumeInstanceId.muId >> KU_ENTITY_ID_BASE);
         lEntity.SetEntityIndex(luEntityIndex); // runs its own entity-owner assert
         mVolumeInstanceId.muId =
             (mVolumeInstanceId.muId & 0xFFFFFFFFull)
-            | (static_cast<u64>(lEntity.mEntityId.muValue) << KU_ENTITY_ID_BASE);
+            | (static_cast<u64>(static_cast<u32>(lEntity.mEntityId)) << KU_ENTITY_ID_BASE);
     }
 
     // 0x822B7E50: identical shape to SetEntityIndex but routed through
@@ -103,12 +103,12 @@ namespace BrnWorld
     {
         AssertIsProp();
         PropEntityID lEntity;
-        lEntity.mEntityId.muValue =
+        lEntity.mEntityId =
             static_cast<u32>(mVolumeInstanceId.muId >> KU_ENTITY_ID_BASE);
         lEntity.SetPartIndex(luPartIndex); // runs its own entity-owner assert
         mVolumeInstanceId.muId =
             (mVolumeInstanceId.muId & 0xFFFFFFFFull)
-            | (static_cast<u64>(lEntity.mEntityId.muValue) << KU_ENTITY_ID_BASE);
+            | (static_cast<u64>(static_cast<u32>(lEntity.mEntityId)) << KU_ENTITY_ID_BASE);
     }
 
     // 0x822B7958: operator class CgsSceneManager::VolumeInstanceId(). The asm reads the

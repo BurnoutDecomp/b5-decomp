@@ -460,7 +460,7 @@ BehaviourRig::Update(Camera& lrCamera, const BehaviourSharedInfo& lrInfo)
 
     const Behaviour::VehicleRef& lrTarget = mLookingAtRef.IsValid() ? mLookingAtRef : mAttachedToRef;
     mCollisionPolicy.SetTarget(lrTarget.GetTransform(lrInfo), lrTarget.GetVehicle(lrInfo).mAABB,
-                               CgsSceneManager::EntityId(lrTarget.GetVehicle(lrInfo).mRaceCarState.mEntityId.muValue));
+                               CgsSceneManager::EntityId(static_cast<u32>(lrTarget.GetVehicle(lrInfo).mRaceCarState.mEntityId)));
 
     if (!HasFailed() && mCollisionPolicy.IsVisibilityInterrupted())
     {

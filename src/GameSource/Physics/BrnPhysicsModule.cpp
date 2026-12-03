@@ -1,5 +1,6 @@
 #include "GameSource/Physics/BrnPhysicsModule.h"
 #include "GameSource/Physics/BrnPhysicsModuleIO.h"                             // PhysicsModuleIO::InputBuffer (PropPrepareTypes)
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                        // CGS_ASSERT
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h" // CgsDev::PerfMonCpu::AddMonitor
@@ -783,7 +784,7 @@ namespace BrnPhysics
                     const u8* const lpu8Payload = reinterpret_cast<const u8*>(lpEventData);
                     const u32 luEntityIdWord =                                  // FLAG: serialized event payload, not a typed record
                         *reinterpret_cast<const u32*>(lpu8Payload + KU_EV_BODY_SHOP_ENTITY_ID);
-                    const EntityId lEntityId = { luEntityIdWord };
+                    const CgsSceneManager::EntityId lEntityId = luEntityIdWord;
 
                     mDeformationManager.VerifyPartIndices();
                     mDeformationManager.ProcessResetDeformationModelEvent(

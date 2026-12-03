@@ -21,6 +21,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"  // CGS_ASSERT (UpdateVehicleStuckSideTime inline)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"  // the inline pool accessors' ARTIST lines
 #include "rw/math/fpu/scalar_operation.h"                   // rw::math::fpu::Max (UpdateVehicleStuckSideTime)
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 // The original header's __FILE__ as ARTIST bakes it into the inline accessors (0x820BB3A0).
 #define BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE \
@@ -173,8 +174,8 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
     // Slammed=3, Invalid=255.
     struct TrafficCrashInfo
     {
-        EntityId mVictimId;                   // :123
-        EntityId mCauserId;                   // :124
+        CgsSceneManager::EntityId mVictimId;                   // :123
+        CgsSceneManager::EntityId mCauserId;                   // :124
         u32      muCrashTrafficType;          // :125  (eCrashTrafficType, 4-byte)
         bool     mbNeedsToBeSentToCrashModule;// :126
     };
@@ -205,7 +206,7 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
     {
         EActiveRaceCarIndex meRaceCarIndex;                                 // :257
         s32                 miNumTrafficIDs;                                // :258
-        EntityId            maTrafficEntityIDs[BrnTrafficIO::KI_MAX_TRAFFIC_NEAR_A_RACECAR]; // :259
+        CgsSceneManager::EntityId            maTrafficEntityIDs[BrnTrafficIO::KI_MAX_TRAFFIC_NEAR_A_RACECAR]; // :259
     };
 
     // DWARF home BrnTrafficMiscRuntimeClasses.h:94 -- one purgatory-list record: a vehicle
@@ -254,7 +255,7 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
     struct CrashingThingData
     {
         Vector3  mPosition;            // :275
-        EntityId mEntityId;            // :276
+        CgsSceneManager::EntityId mEntityId;            // :276
         bool     mbShowtimeCrashMagnet;// :278
     };
 
@@ -700,7 +701,7 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         // ("found a live target position"). The FLAG that stood here said it was an ARTIST
         // export hole with no body -- STALE, the per-function export exists (77 asm lines) and
         // the body is in _wT2_06.cpp.
-        bool  GetSympCrashingTargetPos(EntityId lTargetEntityId, Vector3* lpOutPos) const;
+        bool  GetSympCrashingTargetPos(CgsSceneManager::EntityId lTargetEntityId, Vector3* lpOutPos) const;
         // @0x82714500 (153). BODIED in _wT3_00.cpp. DWARF :1242/:1245
         // (`GetTrafficPhysicsInfoForVehicle`; the X360/ledger symbol truncates the name).
         // Returns &maTrafficPhysicsInfoList[ GetVehicle(luVehicle)->GetPhysicalPartsIndex() ].
@@ -815,7 +816,7 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         // @0x8274AFD0 (234). DWARF :1572. Vehicle::GetPhysicalReason is SIGN-extended
         // (0x82705540 lbz + extsb) and 0x8274B184 compares cmpwi r3, -1: == -1 is correct here.
         void SafeRequestMakeVehiclePhysical(u32 luVehicle, PhysicalReason leReason,
-                                            EntityId lTargetEntityId,
+                                            CgsSceneManager::EntityId lTargetEntityId,
                                             BrnPhysics::Vehicle::ETrafficType leTrafficType,
                                             BrnPhysics::Vehicle::eCrashTrafficType leCrashType,
                                             BrnTrafficIO::OutputBuffer_PrePhysics* lpOutput,
@@ -825,13 +826,13 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         void MakeVehiclePhysical(u32 luVehicle,
                                  BrnTrafficIO::OutputBuffer_PrePhysics* lpOutput,
                                  TotalTrafficBitArray* lpMadePhysical,
-                                 EntityId lTargetEntityId,
+                                 CgsSceneManager::EntityId lTargetEntityId,
                                  BrnPhysics::Vehicle::ETrafficType leTrafficType,
                                  BrnPhysics::Vehicle::eCrashTrafficType leCrashType);
 
         // @0x827425B0 (462). DWARF :1405. Posts the spawn event onto the physics input
         // interface (CreatePhysicalTraffic, or CreateArticulatedTraffic on the trailer arm).
-        void AddVehicleToPhysics(u32 luVehicle, EntityId lTargetEntityId,
+        void AddVehicleToPhysics(u32 luVehicle, CgsSceneManager::EntityId lTargetEntityId,
                                  BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInput,
                                  BrnPhysics::Vehicle::ETrafficType leTrafficType,
                                  TotalTrafficBitArray* lpMadePhysical);
@@ -869,8 +870,8 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
 
         // @0x82720EC0 (188). DWARF :1170. Claims the maTrafficPhysicsInfoList slot, Constructs
         // the record, and flips Vehicle::SetPhysical / OnPhysical.
-        void RecordTrafficVehicleIsPhysical(u32 luVehicle, EntityId lEntityId,
-                                            EntityId lTargetEntityId,
+        void RecordTrafficVehicleIsPhysical(u32 luVehicle, CgsSceneManager::EntityId lEntityId,
+                                            CgsSceneManager::EntityId lTargetEntityId,
                                             BrnPhysics::Vehicle::eCrashTrafficType leCrashType,
                                             f32 lfArg4, f32 lfArg5);
 
@@ -908,7 +909,7 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         // BrnTrafficEntityModule_SympatheticCrash.cpp -- the four-state chain-crash driver
         // (HEADON / ACCELERATE / HANDBRAKE / LOCKUP) that aims a nearby traffic car at a wreck
         // and then crashes it.
-        void UpdateSympatheticCrashing(u32 luVehicle, EntityId lEntityId,
+        void UpdateSympatheticCrashing(u32 luVehicle, CgsSceneManager::EntityId lEntityId,
                                        BrnTrafficIO::OutputBuffer_PrePhysics* lpOutput,
                                        BrnPhysics::Vehicle::BrnTrafficDriverControls* lpControls,
                                        f32 lfTimeStep);
@@ -973,7 +974,7 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         // car E_CONTACT_SIDE_FRONT and one far enough back E_CONTACT_SIDE_BACK, re-arming the
         // debounce timer. The id is the contact's own member (the console passes &idA / &idB).
         void ProcessContactPoint(const BrnPhysics::ContactSpy::TrafficContact* lpContact,
-                                 const EntityId& lEntityId);
+                                 const CgsSceneManager::EntityId& lEntityId);
 
         // ---- the spawn legs. Bodies in BrnTrafficEntityModule_wT1_01.cpp; the address on
         //      each line is its ARTIST entry point. ----

@@ -1,5 +1,6 @@
 #include "SharedClasses/Physics/Props/BrnPropEntityID.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 // Out-of-line bodies for the BrnWorld::PropEntityID accessors the X360 ARTIST build
 // emitted. Each accessor first runs the owner tripwire (AssertIsProp) then performs a
@@ -30,7 +31,7 @@ namespace BrnWorld
         CGS_ASSERT_AT(luEntityIndex < (1u << KU_NUM_BITS_FOR_ENTITY_NUM),
                    "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)",
                    "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsEntityId.h", 160);
-        mEntityId.muValue = (mEntityId.muValue & ~KU_ENTITY_INDEX_MASK)
+        mEntityId = (static_cast<u32>(mEntityId) & ~KU_ENTITY_INDEX_MASK)
                           | (static_cast<u32>(luEntityIndex) << KU_ENTITY_INDEX_BASE);
     }
 
@@ -41,11 +42,11 @@ namespace BrnWorld
     // extraction (endian-independent owner read, == the asm's high-byte compare); the
     // copy is the whole-word muValue assignment. CgsSceneManager::EntityId is the
     // project-aliased EntityId, so the return type is EntityId.
-    PropEntityID::operator EntityId() const
+    PropEntityID::operator CgsSceneManager::EntityId() const
     {
         AssertIsProp();
-        EntityId lResult;
-        lResult.muValue = mEntityId.muValue;
+        CgsSceneManager::EntityId lResult;
+        lResult = static_cast<u32>(mEntityId);
         return lResult;
     }
 
@@ -57,7 +58,7 @@ namespace BrnWorld
         AssertIsProp();
         CGS_ASSERT_AT(luPartIndex < (1u << KU_NUM_BITS_FOR_PART_NUM),
                    "luPartIndex < (1U << KU_NUM_BITS_FOR_PART_NUM)", "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsEntityId.h", 167);
-        mEntityId.muValue = (mEntityId.muValue & ~KU_PART_INDEX_MASK)
+        mEntityId = (static_cast<u32>(mEntityId) & ~KU_PART_INDEX_MASK)
                           | (luPartIndex << KU_PART_INDEX_BASE);
     }
 }

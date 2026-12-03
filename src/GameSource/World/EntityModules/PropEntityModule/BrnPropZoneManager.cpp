@@ -33,6 +33,7 @@
 #define CGS_ARTIST_BRNPROPENTITYINSTANCE_H_FILE "..\\..\\..\\GameSource\\World\\EntityModules\\PropEntityModule\\BrnPropEntityInstance.h"
 #define CGS_RESOURCE_PTR_MATCH_ABSOLUTE_ASSERTS // ARTIST 0x822CA148 and 0x822CA0A8.
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 #undef CGS_RESOURCE_PTR_MATCH_ABSOLUTE_ASSERTS
 #include "GameSource/World/EntityModules/PropEntityModule/BrnPropZoneManager.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\World/EntityModules/PropEntityModule/BrnPropZoneManager.h"
@@ -1157,7 +1158,7 @@ namespace BrnWorld
                    "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)");
 
         PropEntityID lPropEntityId;
-        lPropEntityId.mEntityId.muValue =
+        lPropEntityId.mEntityId =
             (static_cast<u32>(E_ENTITYTYPE_PROP) << PropEntityID::KU_OWNER_BASE)
             | (static_cast<u32>(liPropPoolIndex) << PropEntityID::KU_ENTITY_INDEX_BASE);
 
@@ -1268,7 +1269,7 @@ namespace BrnWorld
             {
                 const PropEntityID lEntityId = lVolumeInstanceID.GetPropEntityID();
                 *CgsDev::Log::gpDebugPrint << "Not loading prop because its too close to player "
-                    << CgsDev::E_PRINTMODE_HEXONCE << lEntityId.mEntityId.muValue << "\n";
+                    << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(lEntityId.mEntityId) << "\n";
             }
             lbLoadProp = false;
         }
@@ -1537,7 +1538,7 @@ namespace BrnWorld
             {
                 mCellManager.IncrementPartsTimeInSim(lpPart->mu8PhysicsIndex, lfTimeStep);
                 // Push the part's entity position + per-volume transforms to the scene.
-                lpScene->SetEntityPosition(static_cast<EntityId>(lEntityId).muValue,
+                lpScene->SetEntityPosition(static_cast<CgsSceneManager::EntityId>(lEntityId),
                                            lpPart->mWorldTransform);
                 // X360 0x822F1890: gate on (mu8Flags & KU_ADDED_TO_CONTACT_GEN_BIT) and a
                 // non-zero per-part volume count, then loop to lVolumeGroup.GetNumberOfVolumes()
@@ -1749,7 +1750,7 @@ namespace BrnWorld
                 // Install the new world transform and push the entity position to the scene.
                 lpProp->mWorldTransform = lTransform;
                 lVolumeInstanceID.Set(lEntityId, 0);
-                lpScene->SetEntityPosition(static_cast<EntityId>(lEntityId).muValue, lpProp->mWorldTransform);
+                lpScene->SetEntityPosition(static_cast<CgsSceneManager::EntityId>(lEntityId), lpProp->mWorldTransform);
 
                 // Push every per-volume transform when the prop is in contact generation.
                 // X360 0x822F16A0: gate on (mu8Flags & KU_ADDED_TO_CONTACT_GEN_BIT) and a

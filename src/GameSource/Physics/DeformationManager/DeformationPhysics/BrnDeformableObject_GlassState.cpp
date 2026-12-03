@@ -1,4 +1,5 @@
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnDeformableObject.h"
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnStreamedDeformationSpec.h"  // GlassPaneSpec / WheelSpec / GetGlassPaneSpec
 #include "GameSource/Physics/DeformationManager/SharedIO/BrnDeformationOutputInterface.h"          // EGlassState, GlassSmashOrCrackEvent, DeformationOutputInterface
@@ -497,7 +498,7 @@ namespace Deformation
         // it is copied BYTE-FAITHFULLY into the event's id field (not the semantic mGlobalEntityId).
         // v67 == the spec crack/part param (+100 == mePartType), v68 == the new pane state.
         lEvent.mTransform        = lGraphicsTransform;
-        lEvent.mVehicleEntityId.muValue = mu32GameModeState;
+        lEvent.mVehicleEntityId = mu32GameModeState;
         lEvent.meGlassPart       = lpPaneSpec->mePartType;
         lEvent.meNewState        = leNewState;
 
@@ -864,8 +865,8 @@ namespace Deformation
                 //   zero-guarded) ; radius = rec+0x7C ; if (dist <= KVF_MAX) size = max(size,
                 //   dist + radius) -- the loop's ONLY sphere fold (the live arm has none, G18-D2).
                 // r4 = the high dword of the handling id (RigidBodyId::GetEntityId, DWARF :3442).
-                EntityId lVehicleEntityId;
-                lVehicleEntityId.muValue = static_cast<u32>(static_cast<u64>(mHandlingBodyID) >> 32);
+                CgsSceneManager::EntityId lVehicleEntityId;
+                lVehicleEntityId = static_cast<u32>(static_cast<u64>(mHandlingBodyID) >> 32);
                 const PhysicalWheel* lpPhysWheel = lpWheelMgr->GetWheel(lVehicleEntityId, liWheel);   // :3442
                 if (lpPhysWheel != 0)
                 {
@@ -1064,7 +1065,7 @@ namespace Deformation
                 CGS_ASSERT_AT(lpIKPart != 0, "lpIKPart != NULL", CGS_ARTIST_BRNDEFORMABLEOBJECT_GLASSSTATE_FILE, 3913);
 
                 JointedPartStateEvent lEvent;
-                lEvent.mVehicleId.muValue = static_cast<u32>(
+                lEvent.mVehicleId = static_cast<u32>(
                     GetHandlingBodyVolumeInstanceId().muId >> 32);            // `ld 0x6710; srdi 32`
                 lEvent.meType = lpIKPart->GetPartType();                        // *(ikPart+8) -> spec+0x1DC
                 lEvent.mfCurrentOrientation = lpPart->GetJointRotationProportion().GetFloat();

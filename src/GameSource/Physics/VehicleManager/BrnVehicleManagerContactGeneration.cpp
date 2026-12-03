@@ -49,9 +49,9 @@ namespace Vehicle
 {
     namespace
     {
-        inline EntityId MakeEntityId(u32 luValue)
+        inline CgsSceneManager::EntityId MakeEntityId(u32 luValue)
         {
-            EntityId lId = { luValue };
+            CgsSceneManager::EntityId lId = luValue;
             return lId;
         }
 #define CGS_ARTIST_CGSENTITYID_H_FILE "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsEntityId.h"
@@ -854,7 +854,7 @@ namespace Vehicle
 
         CGS_ASSERT_AT(lpLinearMalloc != 0, "lpMalloc != NULL", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 1108);                            // :1108
 
-        const EntityId lPhysicsEntityId =
+        const CgsSceneManager::EntityId lPhysicsEntityId =
             mPhysicalTrafficManager.GetPhysicsEntityId(liTrafficIndex);
         PhysicalTrafficVehicle* lpTrafficVehicle =
             mPhysicalTrafficManager.GetTrafficVehicle(liTrafficIndex);

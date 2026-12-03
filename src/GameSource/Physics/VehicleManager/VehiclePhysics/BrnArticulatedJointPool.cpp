@@ -2,6 +2,7 @@
 // containers\./CgsBitArray.h, e.g. ArticulatedJointPool::IsJointInUse 0x825C29C8): see CgsBitArray.h.
 #define CGS_ARTIST_CGSBITARRAY_NESTED_INCLUDE
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/BrnArticulatedJointPool.h"
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"                                // CGS_ASSERT
 #include "GameShared/GameClasses/Development/CgsStrStream.h"                      // CgsDev::StrStream (RemoveBrokenJointsFromSimulation's streamed assert)
@@ -270,8 +271,8 @@ s32 ArticulatedJointPool::CreateJoint(
                "liNewJointIndex < kiMaxArticulatedTrafficVehicles"); // :162
 
     ArticulatedJointId lJointId;
-    const EntityId lCabEntityId = { static_cast<u32>(lCabRigidBodyId.GetEntityId()) };
-    const EntityId lTrailerEntityId = { static_cast<u32>(lTrailerRigidBodyId.GetEntityId()) };
+    const CgsSceneManager::EntityId lCabEntityId = static_cast<u32>(lCabRigidBodyId.GetEntityId());
+    const CgsSceneManager::EntityId lTrailerEntityId = static_cast<u32>(lTrailerRigidBodyId.GetEntityId());
     lJointId.Set(static_cast<u16>(liNewJointIndex), lCabEntityId, lTrailerEntityId);
 
     mUsedJoints.SetBit(static_cast<u32>(liNewJointIndex));
@@ -573,7 +574,7 @@ namespace Vehicle
 
         // The cab's EntityId is read straight from the returned temporary (ARTIST `lwz r11,0(r3)`
         // on GetCabEntityId's result, 0x825D85B0).
-        return static_cast<s32>((GetJoint(liJointIndex)->GetJointId().GetCabEntityId().muValue >> 10) & 0x3FFFu);
+        return static_cast<s32>((static_cast<u32>(GetJoint(liJointIndex)->GetJointId().GetCabEntityId()) >> 10) & 0x3FFFu);
     }
 }
 }

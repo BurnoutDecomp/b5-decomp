@@ -17,6 +17,7 @@
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"    // CgsModule::Event
 #include "GameShared/GameClasses/Core/CgsAssert.h"                 // CGS_ASSERT (the header-inline accessors below)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"        // the inline accessors' ARTIST assert lines
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 // The original header's __FILE__ as ARTIST bakes it into its inline accessors (0x82003360).
 #define BRN_RCEMOI_H_ASSERT_FILE \
@@ -220,7 +221,7 @@ namespace RaceCarEntityModuleIO
                 "Player car index hasn't been set", BRN_RCEMOI_H_ASSERT_FILE, 980);
             return mePlayerActiveRaceCarIndex;
         }
-        EntityId GetPlayerRaceCarEntityId() const;                                           // :293 (own TU)
+        CgsSceneManager::EntityId GetPlayerRaceCarEntityId() const;                                           // :293 (own TU)
         // X360 0x8259BB58 -- returns the player car's current speed (mfSpeedMPH @968 inside the
         // player's RaceCarState). Asserts the player index has been set, like GetPlayerRaceCarState.
         // Not in the committed declaration set; added additively (definition in this TU's .cpp).

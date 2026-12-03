@@ -17,6 +17,7 @@
 //    drains the lists it fills.)
 
 #include "GameSource/Jobs/Traffic/BrnUpdateVehiclesJob.h"
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 #include "GameSource/Jobs/Traffic/BrnTrafficSwerveWatch.h"   // [DIAG] the swerve witness
 #include "GameShared/GameClasses/Core/CgsAssert.h"
@@ -536,15 +537,15 @@ void UpdateVehiclesJob::UpdateVehicle()
                 const s8 liLocalPlayer = mpParams->miLocalPlayerIndex;
                 if (lbIsExtreme && liLocalPlayer != -1)
                 {
-                    EntityId lTarget;
-                    lTarget.muValue = (static_cast<u32>(liLocalPlayer) << 10) | 0x1000000u;
+                    CgsSceneManager::EntityId lTarget;
+                    lTarget = (static_cast<u32>(liLocalPlayer) << 10) | 0x1000000u;
                     RequestNewPhysicalVehicle(muCurrentVehicle,
                                               E_PHYSICALREASON_SWERVING, lTarget);
                 }
                 else if (lbIsNormalPhysical)
                 {
-                    EntityId lTarget;
-                    lTarget.muValue = (static_cast<u32>(liLocalPlayer) << 10) | 0x1000000u;
+                    CgsSceneManager::EntityId lTarget;
+                    lTarget = (static_cast<u32>(liLocalPlayer) << 10) | 0x1000000u;
                     RequestNewPhysicalVehicle(muCurrentVehicle,
                                               E_PHYSICALREASON_NORMAL, lTarget);
                 }
@@ -744,7 +745,7 @@ void UpdateVehiclesJob::PlaceVehicleOnRoad()
 // @0x8291CE48 (:1668). LIVE: TrafficEntityModule::SendPhysicalRequests
 // @0x8274C510 drains mpOutNewPhysicalRequests every PrePhysicsUpdate.
 void UpdateVehiclesJob::RequestNewPhysicalVehicle(u16 luVehicle, PhysicalReason leReason,
-                                                  EntityId lTargetEntityId)
+                                                  CgsSceneManager::EntityId lTargetEntityId)
 {
     if (!KB_T2_ALLOW_PHYSICAL_PROMOTION)
     {

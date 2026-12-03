@@ -7,6 +7,7 @@
 #include <cmath>     // std::sqrt, std::fabs
 #include <cfloat>    // FLT_MAX
 #include <cstddef>   // offsetof
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 // ARTIST compiled this file as RaceCarPhysics.cpp through the BrnPhysicsUnity2 unity (string 0x820920D0), so
 // the showtime accessors' asserts name the unity path (RaceCarPhysics.cpp:1196..1534 below).
@@ -667,7 +668,7 @@ namespace Vehicle
     //   car-bounce / good-impact flags + the other entity id.
     // ---------------------------------------------------------------------------------------
     void RaceCarPhysics::SetJustBounced(Vector3 lvBounceDirection, bool lbFirstBounce,
-                                        bool lbOverMinStress, EntityId lOtherEntityId)
+                                        bool lbOverMinStress, CgsSceneManager::EntityId lOtherEntityId)
     {
         CGS_ASSERT_AT(mbPlayerCarInShowtime, "mbPlayerCarInShowtime",
                       KAC_RACECARPHYSICS_FILE, 1534 /* ARTIST 0x825B8D70 */);
@@ -675,7 +676,7 @@ namespace Vehicle
         msPlayerParams.mBounceDirection  = lvBounceDirection;     // stvx128 v127 @ +0x10
         msPlayerParams.mbCarBounce       = lbFirstBounce;         // byte_82FB8483 = a2
         msPlayerParams.mbGoodImpactReport = lbOverMinStress;      // byte_82FB848B = a3
-        msPlayerParams.miOtherEntityId   = (s32)lOtherEntityId.muValue;   // dword_82FB848C = a4
+        msPlayerParams.miOtherEntityId   = (s32)static_cast<u32>(lOtherEntityId);   // dword_82FB848C = a4
     }
 
     // ---------------------------------------------------------------------------------------
@@ -684,7 +685,7 @@ namespace Vehicle
     // ---------------------------------------------------------------------------------------
     bool RaceCarPhysics::GetRecentBounce(s32* lpiBounceChain, bool* lpbFromStationary, bool* lpbOnCar,
                                          bool* lpbBoostedBounce, bool* lpbGoodImpact,
-                                         EntityId* lpidImpactEntityId, Vector3* lpContactPoint)
+                                         CgsSceneManager::EntityId* lpidImpactEntityId, Vector3* lpContactPoint)
     {
         CGS_ASSERT_AT(mbPlayerCarInShowtime, "mbPlayerCarInShowtime",
                       KAC_RACECARPHYSICS_FILE, 1196 /* ARTIST 0x825B8B44 */);
@@ -693,7 +694,7 @@ namespace Vehicle
         *lpbOnCar             = msPlayerParams.mbCarBounce;           // lbz byte_82FB8483 -> r6
         *lpbBoostedBounce     = msPlayerParams.mbGoodImpact;          // lbz byte_82FB8484 -> r7
         *lpbGoodImpact        = msPlayerParams.mbGoodImpactReport;    // lbz byte_82FB848B -> r8
-        lpidImpactEntityId->muValue = static_cast<u32>(msPlayerParams.miOtherEntityId);   // lwz dword_82FB848C ; stw -> r9
+        *lpidImpactEntityId = static_cast<u32>(msPlayerParams.miOtherEntityId);   // lwz dword_82FB848C ; stw -> r9
         *lpContactPoint       = msPlayerParams.mBounceDirection;      // lvx128 (+0x10) ; stvx128 -> r10
 
         const bool lbBounced = msPlayerParams.mbBouncedThisFrame;  // result = byte_82FB8482
@@ -1298,7 +1299,7 @@ namespace Vehicle
             {
                 f32 lfWeight = (2.0f - lfDot) * lfDist;   // aligned-and-close argmin
                 // the console compares the raw dwords (maTargetIds is EntityId-typed here).
-                if (static_cast<s32>(msPlayerParams.maTargetIds[liT].muValue) == msPlayerParams.miCurrentTargetId)
+                if (static_cast<s32>(static_cast<u32>(msPlayerParams.maTargetIds[liT])) == msPlayerParams.miCurrentTargetId)
                     lfWeight *= KF_TARGET_STICKINESS;     // x 0.5 (flt_82F2A32C)
 
                 // 0x82620104 fcmpu weight, best ; 0x82620108 bgt 0x82620114 (skip), else 0x8262010C
@@ -1313,7 +1314,7 @@ namespace Vehicle
         }
 
         msPlayerParams.miCurrentTargetId =
-            (liBest >= 0) ? static_cast<s32>(msPlayerParams.maTargetIds[liBest].muValue) : 0;  // dword_82FB8574
+            (liBest >= 0) ? static_cast<s32>(static_cast<u32>(msPlayerParams.maTargetIds[liBest])) : 0;  // dword_82FB8574
 
         // maintain the assist-strength envelope (+0x100): fresh seed on a bounce, else decay
         // toward the floor (asm 0x82620144-98; all three vectors' static-init writers decoded).

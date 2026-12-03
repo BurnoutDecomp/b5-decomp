@@ -26,6 +26,7 @@
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/VehiclePhysics.h"   // base + Wheel
 #include "rw/math/vpu/vector3_operation.h"   // rw::math::vpu::{Dot, Subtract}
 #include "rw/physics/inertia.h"              // rw::physics::Inertia -- Prepare's by-value 7th parameter
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 // BrnPlayerDriverControls has ONE definition -- the canonical owning home in SharedIO. (A prior
 // duplicate minimal slice lived here and clashed (ODR) with that home; removed. The typed control
 // accessors the showtime/aftertouch bodies call are declared on the canonical struct.)
@@ -283,7 +284,7 @@ namespace Vehicle
         // bounce impulse direction, whether this is the first/chained bounce, whether the impact
         // exceeded the minimum bounce stress, and the other entity's id. Declare-only.
         void SetJustBounced(Vector3 lvBounceDirection, bool lbFirstBounce, bool lbOverMinStress,
-                            EntityId lOtherEntityId);
+                            CgsSceneManager::EntityId lOtherEntityId);
 
         // ----- ADDITIVE GROW (takedown-chain group): the per-vehicle crash-state latch the
         //       VehicleManager-level SetRaceCarCrashing calls (X360 RaceCarPhysics::SetCrashing
@@ -316,13 +317,13 @@ namespace Vehicle
         f32 GetSlamSteering() const { return mfSlamSteering; }
         void ClearSlamSteering() { mfSlamSteering = 0.0f; }
 
-        void SetCrashEntityIdAndNormal(EntityId lGlobalEntityId, Vector3 lNormal)
+        void SetCrashEntityIdAndNormal(CgsSceneManager::EntityId lGlobalEntityId, Vector3 lNormal)
         {
             mEntityCausingCrash = lGlobalEntityId;
             mCrashNormal = lNormal;
         }
 
-        EntityId GetEntityCausingCrash() { return mEntityCausingCrash; }
+        CgsSceneManager::EntityId GetEntityCausingCrash() { return mEntityCausingCrash; }
 
         void SetDeformedBeyondDriveTimeLimitsInCrash(bool lbBeyondLimits)
         {
@@ -544,7 +545,7 @@ namespace Vehicle
         // DWARF's (RaceCarPhysics.h:319; names from the BrnPhysicsUnity2 dump) -- the sixth out is an
         // EntityId*, not an s32* [FX-TAILS-A 2026-09-24].
         bool GetRecentBounce(s32* lpiBounceChain, bool* lpbFromStationary, bool* lpbOnCar,
-                             bool* lpbBoostedBounce, bool* lpbGoodImpact, EntityId* lpidImpactEntityId,
+                             bool* lpbBoostedBounce, bool* lpbGoodImpact, CgsSceneManager::EntityId* lpidImpactEntityId,
                              Vector3* lpContactPoint);
 
         // @0x825B8CE0: true if the next impact should bounce-boost (the latched ShouldBounceBoost bit).
@@ -792,7 +793,7 @@ namespace Vehicle
         // SetCrashEntityIdAndNormal, DWARF :590) and read back by GetEntityCausingCrash (:331).
         // This is the field BrnVehicleManager.h's RaceCarVehicleRecord carried as
         // `mStampedEntityId` at in-record +5200.
-        EntityId mEntityCausingCrash;
+        CgsSceneManager::EntityId mEntityCausingCrash;
 
         // @+0x1454 (DWARF :417). Debug-draw gate consulted by UpdateTargetAssist. LAST DATA BYTE OF
         // THE CLASS -- the 11 bytes after it are the alignment pad that closes sizeof at 5216.
@@ -874,7 +875,7 @@ namespace Vehicle
         // change): VehicleManager::UpdateDrivers passes this exact seat as the SECOND argument of
         // VehicleDriverInputInterface::GetTargetAssistParams, whose committed signature types it
         // `EntityId* lpOutTargetAssistIDs`. They are entity ids, not bare ints.
-        EntityId maTargetIds[8];       // +0xD0  dword_82FB8550 (per-candidate id, 8 slots)
+        CgsSceneManager::EntityId maTargetIds[8];       // +0xD0  dword_82FB8550 (per-candidate id, 8 slots)
         s32   miNumTargets;            // +0xF0  dword_82FB8570
         s32   miCurrentTargetId;       // +0xF4  dword_82FB8574 (Reset -> -1)
         u8    maReservedF8[0x100 - 0xF8];  // +0xF8..+0x100

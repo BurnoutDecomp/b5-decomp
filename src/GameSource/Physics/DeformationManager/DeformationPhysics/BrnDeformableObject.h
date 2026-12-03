@@ -38,6 +38,7 @@
 
 #include "types.hpp"
 #include "BrnCommonTypes.h"   // Vector3, Vector4, Vector3Plus, Matrix44Affine, VecFloat, EntityId, RigidBodyId
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 // ---- homed embedded-type headers (types embedded BY VALUE / arrays of value) -------------------
 #include "GameShared/GameClasses/Geometric/Primitives/CgsSphere.h"        // CgsGeometric::Sphere
@@ -317,7 +318,7 @@ namespace Deformation
         }
 
         // DWARF :347. This car's global scene-entity id. DECLARE-ONLY (its body reads mGlobalEntityId).
-        EntityId GetGlobalEntityId() { return mGlobalEntityId; }                                // :347 (inlined walls leg 4 -- console-inline member read)
+        CgsSceneManager::EntityId GetGlobalEntityId() { return mGlobalEntityId; }                                // :347 (inlined walls leg 4 -- console-inline member read)
 
         bool IsActive();                                                                        // :351
         void InvalidateDeformationModel();                                                      // :354
@@ -629,7 +630,7 @@ namespace Deformation
         // console writes it. ⛔⛔ SEE THE mu32GameModeState FLAG at that member's declaration below:
         // that reconstructed member is this mGlobalEntityId, seen through the narrow handle.
         RigidBodyId               mHandlingBodyID;              // :644 the handling rigid-body id (console +26384)
-        EntityId                  mGlobalEntityId;              // :645 global scene-entity id (GetGlobalEntityId) (console +26392)
+        CgsSceneManager::EntityId                  mGlobalEntityId;              // :645 global scene-entity id (GetGlobalEntityId) (console +26392)
         f32                       mfNoDamageTimer;              // :647 no-damage cooldown timer
         s16                       miNumAttachedExhausts;        // :649 attached exhaust count
 

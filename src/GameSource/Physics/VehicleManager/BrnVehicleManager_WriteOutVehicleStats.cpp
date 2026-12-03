@@ -167,7 +167,7 @@ void VehicleManager::WriteOutVehicleStats(VehicleOutputInterface* lpOutputInterf
 
         // The console indexes maRaceCarStates by the ENTITY INDEX here and by liRaceCar
         // everywhere else in this loop. Reproduced; see the FLAG on the declaration.
-        const CgsSceneManager::EntityId lEntityID(maRaceCarEntityIDs[liRaceCar].muValue);
+        const CgsSceneManager::EntityId lEntityID(static_cast<u32>(maRaceCarEntityIDs[liRaceCar]));
         lpOutputInterface->UpdateRaceCarState(static_cast<s32>(lEntityID.GetEntityIndex()),
                                               lpRaceCar,
                                               &maRaceCarDrivers[liRaceCar],

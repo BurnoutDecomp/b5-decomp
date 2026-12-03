@@ -973,8 +973,8 @@ namespace BrnPhysics
         // console's dword_82F2A07C) and the plain ::EntityId storage word from BrnCommonTypes.h,
         // which is what both GetPlayerRaceCarEntityId and FindModelIndexByEntityID deal in. The
         // sentinel is taken from the named constant rather than written as a literal.
-        EntityId lPlayerHandlingEntityId;
-        lPlayerHandlingEntityId.muValue = static_cast<u32>(CgsSceneManager::K_INVALID_ENTITY_ID);
+        CgsSceneManager::EntityId lPlayerHandlingEntityId;
+        lPlayerHandlingEntityId = static_cast<u32>(CgsSceneManager::K_INVALID_ENTITY_ID);
 
         if (lbPlayerCarActive)
         {
@@ -1033,10 +1033,10 @@ namespace BrnPhysics
         // The owner test below is the PC guard; it is NOT a fix, it is the honest consequence of
         // the deferral, and it is scoped to exactly the ids the console can never produce.
         // DELETE WHEN ProcessCreateEvents + ReadUpdatedActiveRaceCarDataFromPhysics land.
-        const u32 luHandlingOwner = (lPlayerHandlingEntityId.muValue >> 24) & 0xFFu;
+        const u32 luHandlingOwner = (static_cast<u32>(lPlayerHandlingEntityId) >> 24) & 0xFFu;
         const bool lbHandlingIdNamesAVehicle = (luHandlingOwner == 1u) || (luHandlingOwner == 2u);
 
-        if (lPlayerHandlingEntityId.muValue != static_cast<u32>(CgsSceneManager::K_INVALID_ENTITY_ID))
+        if (static_cast<u32>(lPlayerHandlingEntityId) != static_cast<u32>(CgsSceneManager::K_INVALID_ENTITY_ID))
         {
             if (lbHandlingIdNamesAVehicle)
             {

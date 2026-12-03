@@ -102,7 +102,7 @@ namespace Vehicle
     //   the floats ride VMX, so they cost no GPR.
     void VehicleInputInterface::CreatePhysicalTraffic(
             VolumeInstanceId lVolumeInstanceId,
-            EntityId         lCrasherId,
+            CgsSceneManager::EntityId         lCrasherId,
             Matrix44Affine   lInitialTransform,
             Vector3          lInitialVelocity,
             Vector3          lAngularVelocity,
@@ -272,9 +272,9 @@ namespace Vehicle
     // @0x8271D138  VehicleInputInterface::SetTrafficCrashing
     //   Enqueues a 'traffic vehicle is now crashing' event. Asserts the entity is a traffic vehicle
     //   (owner byte == 2), then appends a SetTrafficCrashingEvent with mbCrashing = true.
-    void VehicleInputInterface::SetTrafficCrashing(EntityId lEntityId)
+    void VehicleInputInterface::SetTrafficCrashing(CgsSceneManager::EntityId lEntityId)
     {
-        const CgsSceneManager::EntityId lSceneEntityId(lEntityId.muValue);
+        const CgsSceneManager::EntityId lSceneEntityId(static_cast<u32>(lEntityId));
         CGS_ASSERT_AT(lSceneEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
                       "lEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE",
                       KAC_ARTIST_INPUT_FILE, 565);
@@ -287,9 +287,9 @@ namespace Vehicle
 
     // @0x8271D1B8  VehicleInputInterface::SetTrafficNotCrashing
     //   As SetTrafficCrashing but with mbCrashing = false, routed through the SAME queue.
-    void VehicleInputInterface::SetTrafficNotCrashing(EntityId lEntityId)
+    void VehicleInputInterface::SetTrafficNotCrashing(CgsSceneManager::EntityId lEntityId)
     {
-        const CgsSceneManager::EntityId lSceneEntityId(lEntityId.muValue);
+        const CgsSceneManager::EntityId lSceneEntityId(static_cast<u32>(lEntityId));
         CGS_ASSERT_AT(lSceneEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
                       "lEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE",
                       KAC_ARTIST_INPUT_FILE, 579);

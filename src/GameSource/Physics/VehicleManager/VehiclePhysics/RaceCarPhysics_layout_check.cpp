@@ -38,6 +38,7 @@
 // DWARF's (references/DecFIGS/dwarfdump/.../RaceCarPhysics.h:198-250, in declaration order).
 
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/RaceCarPhysics.h"
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 #include <cstddef>   // offsetof
 
@@ -135,7 +136,7 @@ namespace Vehicle
         // ---- the two ingredients of the closure, pinned separately so a failure is diagnosable.
         CGS_STATIC_ASSERT((sizeof(Vector3) == 16 && __alignof(Vector3) == 16),
                       "the block's four Vector3s are what force the class alignment to 16");
-        CGS_STATIC_ASSERT((sizeof(EntityId) == 4),
+        CGS_STATIC_ASSERT((sizeof(CgsSceneManager::EntityId) == 4),
                       "mEntityCausingCrash is a 4-byte packed handle, so mbDebugShowTargetAssist "
                       "lands at +0x1454 and the class ends at +0x1455 before padding");
         CGS_STATIC_ASSERT((__alignof(T) == 16),
