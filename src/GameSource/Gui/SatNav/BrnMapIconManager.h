@@ -286,7 +286,9 @@ namespace BrnGui
         // 0x824173D8..0x82417404; the trigger id is read before the manager pointer is
         // reloaded, the argument-before-object order of a setter call).
         void ClearIconInfo()                                      { miNumUsedIcons = 0; }
+        void SetIconSize(IconSizeMode leIconSizeMode)             { meIconSizeMode = leIconSizeMode; }          // DWARF h:202
         void SetIconFilter(IconFilterMode leIconFilterMode)       { meIconFilterMode = leIconFilterMode; }
+        void SetRotateSatNav(bool lbRotateSatNav)                 { mbRotateSatNav = lbRotateSatNav; }          // DWARF h:220
         void SetIsDisplayingEvent(bool lbIsDisplayingEvent)       { mbIsDisplayingEventInfo = lbIsDisplayingEvent; }
         void SetSelectedCheckpointInMenu(s32 liCheckpoint)        { miSelectedCheckpoint = liCheckpoint; }
         void SetSelectedLightTriggerID(u32 lLightTriggerID)       { mSelectedLightTriggerID = lLightTriggerID; }

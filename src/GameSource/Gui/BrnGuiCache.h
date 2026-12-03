@@ -731,6 +731,13 @@ namespace BrnGui
         // (DWARF accessors h:981 GetGameMode / h:1290 GetActiveRoadRule / h:1362
         // GetBurnoutSkillsManager; no standalone X360 symbols).
         BrnGameState::GameStateModuleIO::EGameModeType GetGameMode() const { return meGameModeType; } // DWARF h:833
+        // DWARF h:837. Header-inline, no standalone X360 symbol: CrashNavMap::ResetIconManager 0x824B6CB8 inlines it as
+        // `cmpwi mode,-1` / `cmpwi mode,15` into one clrlwi-normalised bool (NONE or the online freeburn lobby).
+        bool IsInFreeburn() const
+        {
+            return meGameModeType == BrnGameState::GameStateModuleIO::E_MODE_NONE
+                || meGameModeType == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY;
+        }
 
         // ADDITIVE GROW (CompassComponent::Update, which inlines the raw load of
         // mfPlayerOrientation at +0x4B14 and turns it into the compass heading): the
