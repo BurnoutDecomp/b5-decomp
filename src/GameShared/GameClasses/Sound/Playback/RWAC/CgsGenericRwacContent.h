@@ -123,7 +123,8 @@ namespace Playback
     struct GenericRwacReverbIRContent : public Content
     {
         GenericRwacReverbIRContent(Factory& aFactory, const ContentSpec& aSpec, u32 au32Ident);
-        virtual ~GenericRwacReverbIRContent();
+        // No destructor: DWARF's ~GenericRwacReverbIRContent has no declaration line (an implicit one), and
+        // ARTIST's scalar deleting destructor 0x826D7EE0 never stores this class's vtable.
 
     protected:
         virtual bool  DoLoad();          // (own TU)
@@ -141,7 +142,8 @@ namespace Playback
     struct GenericRwacWaveContent : public Content
     {
         GenericRwacWaveContent(Factory& aFactory, const ContentSpec& aSpec, u32 au32Ident);
-        virtual ~GenericRwacWaveContent();
+        // No destructor: implicit in the DWARF (no declaration line); ARTIST's scalar deleting destructor
+        // 0x826C7A48 never stores this class's vtable.
 
         bool GetStreamPath(char* apBuffer, size_t aBufferSize) const; // :94 (own TU)
 

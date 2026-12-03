@@ -103,8 +103,8 @@ namespace Playback
         // that TU (own TU).
         AemsRWSamplePlayer(Environment& arEnvironment, AemsPlayerVoice* apPlayerVoice);
 
-        // CgsAemsInterfaceImplementation.h:102 @ 0x826A2E80 (scalar-deleting dtor).
-        virtual ~AemsRWSamplePlayer();
+        // No destructor: DWARF's ~AemsRWSamplePlayer carries no declaration line (an implicit one), and
+        // ARTIST's scalar deleting destructor 0x826A2E80 only stores the IAemsSamplePlayer vtable.
 
         // Snd9::IAemsSamplePlayer control surface (own TUs; declared here).
         virtual void Release();                                       // that TU

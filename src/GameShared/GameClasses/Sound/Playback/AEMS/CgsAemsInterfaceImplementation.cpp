@@ -58,12 +58,6 @@ namespace Playback
         }
     }
 
-    AemsRWSamplePlayer::~AemsRWSamplePlayer()
-    {
-        // All members are trivially destructible and the base dtor is empty: the only
-        // emitted work is the vtable store + the scalar-deleting tail.
-    }
-
     AemsRWSamplePlayer::AemsRWSamplePlayer(
         Environment& arEnvironment, AemsPlayerVoice* apPlayerVoice)
         : mEnvironment(arEnvironment),

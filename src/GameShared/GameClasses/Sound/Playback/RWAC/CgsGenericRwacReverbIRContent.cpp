@@ -49,11 +49,5 @@ namespace Playback
     {
         return mLoader.GetData();
     }
-
-    GenericRwacReverbIRContent::~GenericRwacReverbIRContent()
-    {
-        // mLoader (-> ResourcePtr<AlignedBinaryFileResource> -> ~BaseResourcePtr
-        // alias-list unlink) and the Content base dtor are run implicitly here.
-    }
 }
 }

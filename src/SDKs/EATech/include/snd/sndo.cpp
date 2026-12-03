@@ -16,15 +16,6 @@
 
 namespace Snd9
 {
-    // 0x82681950. The base polymorphic destructor. The X360 thunk stores the
-    // IAemsSamplePlayer vtable into the object then, for the scalar-deleting variant,
-    // conditionally calls operator delete. IAemsSamplePlayer holds no members and has
-    // no base, so the destructor body is empty: defining it out-of-line emits exactly
-    // the vtable store + (for the deleting variant) the operator-delete tail.
-    IAemsSamplePlayer::~IAemsSamplePlayer()
-    {
-    }
-
     // 0x82681998. The base polymorphic destructor for the player-FACTORY interface.
     // The X360 vector-deleting thunk stores the IAemsSamplePlayerFactory vtable
     // (off_820AB168) into the object, then -- for the deleting variant -- conditionally

@@ -54,12 +54,11 @@ namespace Snd9
     protected:
         // sndo.h:1566. Protected default ctor (subclass-only construction).
         IAemsSamplePlayer() {}
-        // sndo.h:1567. Polymorphic base destructor. Defined OUT-OF-LINE in sndo.cpp
-        // so it owns a real .cpp definition home -- the X360 base scalar-deleting
-        // destructor @ 0x82681950 (stores the IAemsSamplePlayer vtable, then
-        // conditionally operator-delete's). The body is empty (no members to tear
-        // down); the vtable store + delete-tail is what the compiler emits.
-        virtual ~IAemsSamplePlayer();
+        // sndo.h:1567. Polymorphic base destructor, an in-class empty body (DWARF decl :1567, one line after
+        // the ctor): a derived destructor stores this vtable inline (AemsRWSamplePlayer's scalar deleting
+        // destructor 0x826A2E80 stores 0x820AB14C and calls nothing); the out-of-line COMDAT is the base
+        // scalar-deleting destructor @ 0x82681950.
+        virtual ~IAemsSamplePlayer() {}
     };
 
     // sndo.h. AemsPlayerInputAccessor: a small read-only view over a player's
