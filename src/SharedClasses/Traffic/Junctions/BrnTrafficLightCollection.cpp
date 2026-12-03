@@ -28,8 +28,7 @@
 
 #include <cmath>                                              // std::floor
 
-static const char KAC_ARTIST_ASSERT_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\sharedclasses\\traffic\\Junctions/BrnTrafficLightCollection.h";
+#define CGS_ARTIST_ABS_BRNTRAFFICLIGHTCOLLECTION_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\sharedclasses\\traffic\\Junctions/BrnTrafficLightCollection.h"  // the original's __FILE__ literal (one per member: the unity holds several)
 
 namespace BrnTraffic
 {
@@ -121,10 +120,10 @@ namespace BrnTraffic
     Matrix44Affine TrafficLightCollection::CalcInstanceTransform(u32 luInstance) const
     {
         CGS_ASSERT_AT(luInstance < muNumTrafficLights,
-            "luInstance < muNumTrafficLights", KAC_ARTIST_ASSERT_FILE, 248 /* ARTIST 0x82753944 */);
+            "luInstance < muNumTrafficLights", CGS_ARTIST_ABS_BRNTRAFFICLIGHTCOLLECTION_H_FILE, 248 /* ARTIST 0x82753944 */);
 
         CGS_ASSERT_AT(mpaPosAndYRotations,
-            "mpaPosAndYRotations", KAC_ARTIST_ASSERT_FILE, 249 /* ARTIST 0x8275396C */);
+            "mpaPosAndYRotations", CGS_ARTIST_ABS_BRNTRAFFICLIGHTCOLLECTION_H_FILE, 249 /* ARTIST 0x8275396C */);
 
         return ExpandPosPlusYRotToTransform(mpaPosAndYRotations[luInstance]);
     }
@@ -183,9 +182,9 @@ namespace BrnTraffic
     // -- GetCoronaPosition @ 0x82753820 -------------------------------------------
     Vector3 TrafficLightCollection::GetCoronaPosition(u32 luCorona) const
     {
-        CGS_ASSERT_AT(luCorona < muNumCoronas, "luCorona < muNumCoronas", KAC_ARTIST_ASSERT_FILE, 230);
+        CGS_ASSERT_AT(luCorona < muNumCoronas, "luCorona < muNumCoronas", CGS_ARTIST_ABS_BRNTRAFFICLIGHTCOLLECTION_H_FILE, 230);
         CGS_ASSERT_AT(rw::math::vpu::IsValid(mpaCoronaPositions[luCorona]),
-            "RwMath::IsValid( mpaCoronaPositions[luCorona] )", KAC_ARTIST_ASSERT_FILE, 231);
+            "RwMath::IsValid( mpaCoronaPositions[luCorona] )", CGS_ARTIST_ABS_BRNTRAFFICLIGHTCOLLECTION_H_FILE, 231);
 
         return mpaCoronaPositions[luCorona];
     }
@@ -206,10 +205,10 @@ namespace BrnTraffic
     ETrafficLightState TrafficLightCollection::GetCoronaState(u32 luCorona) const
     {
         CGS_ASSERT_AT(luCorona < muNumCoronas, "luCorona < muNumCoronas",
-                      KAC_ARTIST_ASSERT_FILE, 222);
+                      CGS_ARTIST_ABS_BRNTRAFFICLIGHTCOLLECTION_H_FILE, 222);
         CGS_ASSERT_AT(mpaCoronaTypes[luCorona] < E_TRAFFICLIGHTSTATE_COUNT,
                       "mpaCoronaTypes[luCorona] < E_TRAFFICLIGHTSTATE_COUNT",
-                      KAC_ARTIST_ASSERT_FILE, 223);
+                      CGS_ARTIST_ABS_BRNTRAFFICLIGHTCOLLECTION_H_FILE, 223);
 
         return static_cast<ETrafficLightState>(mpaCoronaTypes[luCorona]);
     }
@@ -224,18 +223,18 @@ namespace BrnTraffic
         const u32 luHash = luInstanceID & KU_INSTANCE_ID_HASH_MASK;
         CGS_ASSERT_AT((luHash + 1) < KU_INSTANCE_ID_HASH_TABLE_SIZE,
             "(luHash + 1) < KU_INSTANCE_ID_HASH_TABLE_SIZE",
-                KAC_ARTIST_ASSERT_FILE, 288 /* ARTIST 0x8274F5C4 */);
+                CGS_ARTIST_ABS_BRNTRAFFICLIGHTCOLLECTION_H_FILE, 288 /* ARTIST 0x8274F5C4 */);
 
 
         const u32 luBeginIndex = mauInstanceHashOffsets[luHash];
         const u32 luEndIndex   = mauInstanceHashOffsets[luHash + 1];
         CGS_ASSERT_AT(luEndIndex >= luBeginIndex,
             "luEndIndex >= luBeginIndex",
-                KAC_ARTIST_ASSERT_FILE, 294 /* ARTIST 0x8274F600 */);
+                CGS_ARTIST_ABS_BRNTRAFFICLIGHTCOLLECTION_H_FILE, 294 /* ARTIST 0x8274F600 */);
 
         CGS_ASSERT_AT(luEndIndex <= muNumTrafficLights,
             "luEndIndex <= muNumTrafficLights",
-                KAC_ARTIST_ASSERT_FILE, 295 /* ARTIST 0x8274F628 */);
+                CGS_ARTIST_ABS_BRNTRAFFICLIGHTCOLLECTION_H_FILE, 295 /* ARTIST 0x8274F628 */);
 
 
         for (u32 luIndex = luBeginIndex; luIndex < luEndIndex; ++luIndex)
@@ -253,7 +252,7 @@ namespace BrnTraffic
     u32 TrafficLightCollection::GetInstanceType(u32 luInstance) const
     {
         CGS_ASSERT_AT(luInstance < muNumTrafficLights,
-            "luInstance < muNumTrafficLights", KAC_ARTIST_ASSERT_FILE, 208 /* ARTIST 0x8274F468 */);
+            "luInstance < muNumTrafficLights", CGS_ARTIST_ABS_BRNTRAFFICLIGHTCOLLECTION_H_FILE, 208 /* ARTIST 0x8274F468 */);
 
 
         return mpauInstanceTypes[luInstance];
@@ -263,7 +262,7 @@ namespace BrnTraffic
     const TrafficLightType* TrafficLightCollection::GetTrafficLightType(u32 luType) const
     {
         CGS_ASSERT_AT(luType < muNumTrafficLightTypes,
-            "luType < muNumTrafficLightTypes", KAC_ARTIST_ASSERT_FILE, 215 /* ARTIST 0x8274F4D0 */);
+            "luType < muNumTrafficLightTypes", CGS_ARTIST_ABS_BRNTRAFFICLIGHTCOLLECTION_H_FILE, 215 /* ARTIST 0x8274F4D0 */);
 
 
         return &mpaTrafficLightTypes[luType];

@@ -710,6 +710,9 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         // online car select ends) brings it back.
         void  HideAllTraffic();                                      // @ 0x8273F418
         void  UnhideAllTraffic();                                    // @ 0x8274A500
+        // DWARF :1911, body in this header at h:2819 (no ARTIST copy of its own): inlined by UnhideAllTraffic
+        // 0x8274A524..0x8274A558 and DebugComponent::OnKillNearPlayer 0x82750748 (DWARF lists the call).
+        void  KillAllTrafficNearPlayer();
         // DWARF :1473 `void FireKillZone(TrafficData::KillZoneId)`. ADDITIVE (crash parity FX-TRAFFICLIGHTS,
         // 2026-09-25), bodied beside HandleExternalRequests, whose KILLZONE arm (110) calls it once per kill-zone
         // id the player's trigger region names: every alive, non-physical car on the zone's lane spans in the
@@ -2029,5 +2032,16 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         CGS_ASSERT_AT(luPlan < KU_PARAM_NUM_PLANS, "luPlan < KU_PARAM_NUM_PLANS", BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2603);
         CGS_ASSERT_AT((maParams[luParam].mxFlags & Param::E_FLAG_ALIVE) != 0, "maParams[luParam].IsAlive()", BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2604);
         return &maParams[luParam].maPlans[luPlan];
+    }
+
+    // DWARF h:2819. Both inliners read the radius / height from the header constants' own .rdata slots
+    // (BrnTrafficUnity2 0x820C0E3C / 0x820C0E40, BrnTrafficTweakConstants.h:295/:296).
+    inline void TrafficEntityModule::KillAllTrafficNearPlayer()
+    {
+        if (meLocalPlayerIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
+        {
+            KillAllTrafficInCylinder(mLocalPlayerPosition, KF_VEHICLE_KILL_NEAR_PLAYER_RADIUS,
+                                     KF_VEHICLE_KILL_NEAR_PLAYER_HEIGHT, false);
+        }
     }
 }

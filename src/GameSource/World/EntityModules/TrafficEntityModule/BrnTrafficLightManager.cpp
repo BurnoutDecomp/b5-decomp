@@ -22,9 +22,7 @@
 // The pointer arithmetic is expressed through the named array member so there are no raw
 // offset casts: &maLightStates[instance] == (u8*)this + 8*instance (8 == sizeof record).
 
-static const char KAC_ARTIST_ASSERT_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
-    "../World/EntityModules/TrafficEntityModule/BrnTrafficLightManager.cpp";
+#define CGS_ARTIST_UNITY_BRNTRAFFICLIGHTMANAGER_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/TrafficEntityModule/BrnTrafficLightManager.cpp"  // the original's __FILE__ literal (one per member: the unity holds several)
 
 namespace BrnTraffic
 {
@@ -50,14 +48,14 @@ void TrafficLightManager::TrafficLightGotSmashed(const TrafficLightCollection* l
                                                  u32 luInstanceID)
 {
     CGS_ASSERT_AT(lpTrafficLightData,
-        "lpTrafficLightData", KAC_ARTIST_ASSERT_FILE, 417 /* ARTIST 0x827519D0 */);
+        "lpTrafficLightData", CGS_ARTIST_UNITY_BRNTRAFFICLIGHTMANAGER_CPP_FILE, 417 /* ARTIST 0x827519D0 */);
 
     const s32 liInstanceIndex = lpTrafficLightData->GetInstanceIndexForInstanceID(luInstanceID);
     if (liInstanceIndex != -1)
     {
         TrafficLightRuntimeState* lpState = GetLightState(static_cast<u32>(liInstanceIndex));
         CGS_ASSERT_AT(lpState,
-            "lpState", KAC_ARTIST_ASSERT_FILE, 425 /* ARTIST 0x82751A18 */);
+            "lpState", CGS_ARTIST_UNITY_BRNTRAFFICLIGHTMANAGER_CPP_FILE, 425 /* ARTIST 0x82751A18 */);
 
         lpState->mxStateBits |= 0x80u;
 
@@ -89,14 +87,14 @@ void TrafficLightManager::TrafficLightGotRestored(const TrafficLightCollection* 
                                                   u32 luInstanceID)
 {
     CGS_ASSERT_AT(lpTrafficLightData,
-        "lpTrafficLightData", KAC_ARTIST_ASSERT_FILE, 443 /* ARTIST 0x82751A70 */);
+        "lpTrafficLightData", CGS_ARTIST_UNITY_BRNTRAFFICLIGHTMANAGER_CPP_FILE, 443 /* ARTIST 0x82751A70 */);
 
     const s32 liInstanceIndex = lpTrafficLightData->GetInstanceIndexForInstanceID(luInstanceID);
     if (liInstanceIndex != -1)
     {
         TrafficLightRuntimeState* lpState = GetLightState(static_cast<u32>(liInstanceIndex));
         CGS_ASSERT_AT(lpState,
-            "lpState", KAC_ARTIST_ASSERT_FILE, 451 /* ARTIST 0x82751AB8 */);
+            "lpState", CGS_ARTIST_UNITY_BRNTRAFFICLIGHTMANAGER_CPP_FILE, 451 /* ARTIST 0x82751AB8 */);
 
         lpState->mxStateBits &= 0x7Fu;
 
@@ -204,7 +202,7 @@ void TrafficLightManager::SetCountdownValue(s32 liCountdownDisplay)
 void TrafficLightManager::ChangeLightState(u32 luInstance, bool lbChangeToRed)
 {
     CGS_ASSERT_AT(luInstance < KU_MAX_TRAFFIC_LIGHT_INSTANCES,
-        "luInstance < KU_MAX_TRAFFIC_LIGHT_INSTANCES", KAC_ARTIST_ASSERT_FILE, 391 /* ARTIST 0x82751908 */);
+        "luInstance < KU_MAX_TRAFFIC_LIGHT_INSTANCES", CGS_ARTIST_UNITY_BRNTRAFFICLIGHTMANAGER_CPP_FILE, 391 /* ARTIST 0x82751908 */);
 
 
     if (lbChangeToRed)

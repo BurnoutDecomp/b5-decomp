@@ -5,6 +5,7 @@
 
 // Param::Construct / Param::Initialise reach these; all four are leaf headers.
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficConstants.h"        // KU_UNKNOWN_STOPLINE / KU_UNKNOWN_NEIGHBOUR
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficTweakConstants.h"   // the DWARF constant pool
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficStaticParam.h"      // KU_INVALID_HULL
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficVehicleTypeRuntime.h" // GetBBoxOffset / GetBBoxHalfSize
 #include "SharedClasses/Traffic/BrnTrafficSharedConstants.h"  // KU_INVALID_SECTION, E_DIR_STRAIGHT_ON, E_SIDE_COUNT
@@ -36,8 +37,7 @@
 // scaffolding is owned by the caller and is benign, so it is modelled here as a single
 // CGS_ASSERT on the index bound rather than reproduced StrStream-for-StrStream.
 
-static const char KAC_ARTIST_ASSERT_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\trafficentitymodule\\BrnTrafficParam.h";
+#define CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\trafficentitymodule\\BrnTrafficParam.h"  // the original's __FILE__ literal (one per member: the unity holds several)
 
 namespace BrnTraffic
 {
@@ -51,7 +51,7 @@ void ParamSoaData::Construct()
 // rodata flt_820C0DFC, the scale Construct stores straight into mfMaxAcceleration and
 // Initialise multiplies by VehicleTraits::GetAccelerationModifier(). The LegacySrc source names
 // it KF_PARAM_MAX_ACCEL_FORCE (BrnTrafficParam.cpp:139).
-static const f32 KF_PARAM_MAX_ACCEL_FORCE = 0.23999999f;
+// (now defined in its DWARF home, BrnTrafficTweakConstants.h:74.)
 
 // rodata flt_820C0F68, subtracted from mfBackDist when the vehicle type tows a trailer
 // (VehicleTypeData::mxVehicleFlags bit 0). Not named by the reference, which has no such leg.
@@ -193,9 +193,9 @@ void Param::Initialise(u32 luHullIndex,
 void Param::SetParamAlong(f32 lfParamAlong)
 {
     // X360: RwMath::IsValid (vcmpeqfp self-compare == not-NaN), then range asserts.
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(lfParamAlong), "RwMath::IsValid( lfParamAlong )", KAC_ARTIST_ASSERT_FILE, 508);
-    CGS_ASSERT_AT(lfParamAlong >= 0.0f, "lfParamAlong >= 0.0f", KAC_ARTIST_ASSERT_FILE, 509);
-    CGS_ASSERT_AT(lfParamAlong < 256.0f, "lfParamAlong < 256.0f", KAC_ARTIST_ASSERT_FILE, 510);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lfParamAlong), "RwMath::IsValid( lfParamAlong )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 508);
+    CGS_ASSERT_AT(lfParamAlong >= 0.0f, "lfParamAlong >= 0.0f", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 509);
+    CGS_ASSERT_AT(lfParamAlong < 256.0f, "lfParamAlong < 256.0f", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 510);
 
     mfParamAlong = lfParamAlong;
     // asm: fctidz then `lbz 0x57(r1)`: the direct float -> uint8_t conversion reads only the
@@ -232,7 +232,7 @@ void Param::PushHistory(u32 luSegmentIndex, u32 luHullIndex)
 {
     CGS_ASSERT_AT(muNextHistoryToWrite < KU_PARAM_NUM_SEGMENTS_TO_REMEMBER,
         "muNextHistoryToWrite < KU_PARAM_NUM_SEGMENTS_TO_REMEMBER",
-            KAC_ARTIST_ASSERT_FILE, 740 /* ARTIST 0x82706AF4 */);
+            CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 740 /* ARTIST 0x82706AF4 */);
 
 
     const u32 luLastEntry =
@@ -253,16 +253,16 @@ void Param::GetHistoryEntry(u32 luHistoryIndex, u32* lpOutSegmentIndex, u32* lpO
 {
     CGS_ASSERT_AT(luHistoryIndex < KU_PARAM_NUM_SEGMENTS_TO_REMEMBER,
         "luHistoryIndex < KU_PARAM_NUM_SEGMENTS_TO_REMEMBER",
-            KAC_ARTIST_ASSERT_FILE, 768 /* ARTIST 0x8274FA3C */);
+            CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 768 /* ARTIST 0x8274FA3C */);
 
     CGS_ASSERT_AT(muNextHistoryToWrite < KU_PARAM_NUM_SEGMENTS_TO_REMEMBER,
         "muNextHistoryToWrite < KU_PARAM_NUM_SEGMENTS_TO_REMEMBER",
-            KAC_ARTIST_ASSERT_FILE, 769 /* ARTIST 0x8274FA64 */);
+            CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 769 /* ARTIST 0x8274FA64 */);
 
     CGS_ASSERT_AT(lpOutSegmentIndex != 0,
-        "lpOutSegmentIndex", KAC_ARTIST_ASSERT_FILE, 770 /* ARTIST 0x8274FA88 */);
+        "lpOutSegmentIndex", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 770 /* ARTIST 0x8274FA88 */);
     CGS_ASSERT_AT(lpOutHullIndex != 0,
-        "lpOutHullIndex", KAC_ARTIST_ASSERT_FILE, 771 /* ARTIST 0x8274FAAC */);
+        "lpOutHullIndex", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 771 /* ARTIST 0x8274FAAC */);
 
     const u32 luIndexToRead =
         (muNextHistoryToWrite + (2 * KU_PARAM_NUM_SEGMENTS_TO_REMEMBER) - 1 - luHistoryIndex) %
@@ -276,7 +276,7 @@ void Param::GetHistoryEntry(u32 luHistoryIndex, u32* lpOutSegmentIndex, u32* lpO
 void Param::SetChangedSection()
 {
     CGS_ASSERT_AT(IsAlive(),
-        "IsAlive()", KAC_ARTIST_ASSERT_FILE, 893 /* ARTIST 0x82713C94 */);
+        "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 893 /* ARTIST 0x82713C94 */);
 
     mxEffectAndHistoryState |= E_HISTORY_CHANGED_SECTION;
 }
@@ -285,7 +285,7 @@ void Param::SetChangedSection()
 void Param::SetShouldBeRemoved()
 {
     CGS_ASSERT_AT(IsAlive(),
-        "IsAlive()", KAC_ARTIST_ASSERT_FILE, 813 /* ARTIST 0x827134EC */);
+        "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 813 /* ARTIST 0x827134EC */);
 
     mxFlags |= E_FLAG_SHOULD_BE_REMOVED;
 }
@@ -296,8 +296,8 @@ void Param::SetShouldBeRemoved()
 // export hole is filled.
 void Param::SetDivorced()
 {
-    CGS_ASSERT_AT(IsAlive(), "IsAlive()", KAC_ARTIST_ASSERT_FILE, 847);
-    CGS_ASSERT_AT((mxFlags & E_FLAG_SHOULD_BE_REMOVED) == 0, "!ShouldBeRemoved()", KAC_ARTIST_ASSERT_FILE, 848);
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 847);
+    CGS_ASSERT_AT((mxFlags & E_FLAG_SHOULD_BE_REMOVED) == 0, "!ShouldBeRemoved()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 848);
 
     mxFlags |= E_FLAG_DIVORCED;
 }
@@ -308,13 +308,13 @@ void Param::SetInPurgatory(bool lbInPurgatory)
     if (lbInPurgatory)
     {
         CGS_ASSERT_AT(!IsInPurgatory(),
-            "!IsInPurgatory()", KAC_ARTIST_ASSERT_FILE, 925 /* ARTIST 0x82713D08 */);
+            "!IsInPurgatory()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 925 /* ARTIST 0x82713D08 */);
         mxFlags = static_cast<u8>(mxFlags | E_FLAG_IN_PURGATORY);
     }
     else
     {
         CGS_ASSERT_AT(IsInPurgatory(),
-            "IsInPurgatory()", KAC_ARTIST_ASSERT_FILE, 930 /* ARTIST 0x82713D3C */);
+            "IsInPurgatory()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 930 /* ARTIST 0x82713D3C */);
         mxFlags = static_cast<u8>(mxFlags & ~E_FLAG_IN_PURGATORY);
     }
 }
@@ -405,7 +405,7 @@ bool Param::ShouldBeIndicatingRight() const
 Vector3 ParamTransform::GetLerpedPos() const
 {
     CGS_ASSERT_AT(rw::math::vpu::IsValid(mLerpedPosAndSpeed.GetVector3()),
-        "RwMath::IsValid( mLerpedPosAndSpeed.GetVector3() )", KAC_ARTIST_ASSERT_FILE, 568);
+        "RwMath::IsValid( mLerpedPosAndSpeed.GetVector3() )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 568);
 
     return mLerpedPosAndSpeed.GetVector3();
 }
@@ -413,7 +413,7 @@ Vector3 ParamTransform::GetLerpedPos() const
 // 0x827126A0 -- the vehicle's right axis (mRight @0x20), guarded by an IsValid NaN check.
 Vector3 ParamTransform::GetRight() const
 {
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(mRight), "RwMath::IsValid( mRight )", KAC_ARTIST_ASSERT_FILE, 584);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(mRight), "RwMath::IsValid( mRight )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 584);
 
     return mRight;
 }
@@ -431,7 +431,7 @@ Vector3 ParamTransform::CalcUp() const
     const Vector3 lRight     = GetRight();
 
     CGS_ASSERT_AT(!rw::math::vpu::IsZero(lDirection - lRight),
-               "!IsSimilar( GetDirection(), GetRight() )", KAC_ARTIST_ASSERT_FILE, 592);
+               "!IsSimilar( GetDirection(), GetRight() )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 592);
 
     return rw::math::vpu::Normalize(rw::math::vpu::Cross(GetRight(), GetDirection()));
 }
@@ -445,7 +445,7 @@ VecFloat ParamTransform::GetSpeed() const
 {
     const f32 lfSpeed = mLerpedPosAndSpeed.GetPlus();
 
-    CGS_ASSERT_AT(lfSpeed == lfSpeed, "RwMath::IsValid( mLerpedPosAndSpeed.GetPlus() )", KAC_ARTIST_ASSERT_FILE, 604);
+    CGS_ASSERT_AT(lfSpeed == lfSpeed, "RwMath::IsValid( mLerpedPosAndSpeed.GetPlus() )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 604);
 
     { const VecFloat lResult(lfSpeed); return lResult; }
 }
@@ -461,10 +461,10 @@ void ParamTransform::Initialise(Vector3 lPos, Vector3 lDir, Vector3 lRight, VecF
     // DWARF BrnTrafficParam.h:663..666 asserts (ARTIST li r5 0x297..0x29A); an all-vector body:
     // the 0.1 step is a scalar operand ({ 0.1, 0, 0, 0 } splat, flt_82004014 at 0x82712DBC) and the
     // acceleration lane is zeroed from vspltisw (GetVecFloat_Zero, 0x82712DB4).
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(lPos),    "RwMath::IsValid( lPos )",    KAC_ARTIST_ASSERT_FILE, 663);
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(lDir),    "RwMath::IsValid( lDir )",    KAC_ARTIST_ASSERT_FILE, 664);
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(lRight),  "RwMath::IsValid( lRight )",  KAC_ARTIST_ASSERT_FILE, 665);
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(lfSpeed), "RwMath::IsValid( lfSpeed )", KAC_ARTIST_ASSERT_FILE, 666);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lPos),    "RwMath::IsValid( lPos )",    CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 663);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lDir),    "RwMath::IsValid( lDir )",    CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 664);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lRight),  "RwMath::IsValid( lRight )",  CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 665);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lfSpeed), "RwMath::IsValid( lfSpeed )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 666);
 
     mPos = lPos;
     mDirAndAccel.SetVector3(lDir);
@@ -500,7 +500,7 @@ void ParamTransform::Construct()
 // BrnTrafficParam.h:700. DELETE-WHEN 0x82712430 is exported and the body can be read directly.
 Vector3 ParamTransform::GetDeterministicPos() const
 {
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(mPos), "RwMath::IsValid( mPos )", KAC_ARTIST_ASSERT_FILE, 560);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(mPos), "RwMath::IsValid( mPos )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 560);
 
     return mPos;
 }
@@ -510,7 +510,7 @@ Vector3 ParamTransform::GetDeterministicPos() const
 Vector3 ParamTransform::GetDirection() const
 {
     CGS_ASSERT_AT(rw::math::vpu::IsValid(mDirAndAccel.GetVector3()),
-        "RwMath::IsValid( mDirAndAccel.GetVector3() )", KAC_ARTIST_ASSERT_FILE, 576);
+        "RwMath::IsValid( mDirAndAccel.GetVector3() )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 576);
 
     return mDirAndAccel.GetVector3();
 }
@@ -522,14 +522,14 @@ Vector3 ParamTransform::GetDirection() const
 void ParamTransform::UpdateLerpedPosition(VecFloat lfSimTimeStep)
 {
     CGS_ASSERT_AT(rw::math::vpu::IsValid(mLerpedPosAndSpeed.GetVector3()),
-               "RwMath::IsValid( mLerpedPosAndSpeed.GetVector3() )", KAC_ARTIST_ASSERT_FILE, 633);
+               "RwMath::IsValid( mLerpedPosAndSpeed.GetVector3() )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 633);
     CGS_ASSERT_AT(rw::math::vpu::IsValid(mLerpedPosAndSpeed.GetPlus()),
-               "RwMath::IsValid( mLerpedPosAndSpeed.GetPlus() )", KAC_ARTIST_ASSERT_FILE, 634);
+               "RwMath::IsValid( mLerpedPosAndSpeed.GetPlus() )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 634);
     CGS_ASSERT_AT(rw::math::vpu::IsValid(mDirAndAccel.GetVector3()),
-               "RwMath::IsValid( mDirAndAccel.GetVector3() )", KAC_ARTIST_ASSERT_FILE, 635);
+               "RwMath::IsValid( mDirAndAccel.GetVector3() )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 635);
     CGS_ASSERT_AT(rw::math::vpu::IsValid(mDirAndAccel.GetPlus()),
-               "RwMath::IsValid( mDirAndAccel.GetPlus() )", KAC_ARTIST_ASSERT_FILE, 636);
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(lfSimTimeStep), "RwMath::IsValid( lfSimTimeStep )", KAC_ARTIST_ASSERT_FILE, 637);
+               "RwMath::IsValid( mDirAndAccel.GetPlus() )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 636);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lfSimTimeStep), "RwMath::IsValid( lfSimTimeStep )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 637);
 
     // DWARF locals BrnTrafficParam.h:639..643 (_compile/BrnTrafficUnity.cpp), all-vector as the
     // rwmath VecFloat operators (D16) and Max<VecFloat> against GetVecFloat_Zero compute them.
@@ -549,14 +549,14 @@ void ParamTransform::UpdateLerpedPosition(VecFloat lfSimTimeStep)
 void ParamTransform::Update(Vector3 lPos, Vector3 lDir, Vector3 lRight,
                             VecFloat lfSpeed, VecFloat lfAcceleration)
 {
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(lPos),   "RwMath::IsValid( lPos )", KAC_ARTIST_ASSERT_FILE, 693);
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(lDir),   "RwMath::IsValid( lDir )", KAC_ARTIST_ASSERT_FILE, 694);
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(lRight), "RwMath::IsValid( lRight )", KAC_ARTIST_ASSERT_FILE, 695);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lPos),   "RwMath::IsValid( lPos )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 693);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lDir),   "RwMath::IsValid( lDir )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 694);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lRight), "RwMath::IsValid( lRight )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 695);
     CGS_ASSERT_AT(rw::math::vpu::IsValid(lfSpeed),
-               "RwMath::IsValid( lfSpeed )", KAC_ARTIST_ASSERT_FILE, 696);
+               "RwMath::IsValid( lfSpeed )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 696);
     CGS_ASSERT_AT(rw::math::vpu::IsValid(lfAcceleration),
-               "RwMath::IsValid( lfAcceleration )", KAC_ARTIST_ASSERT_FILE, 697);
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(mPos), "RwMath::IsValid( mPos )", KAC_ARTIST_ASSERT_FILE, 700);
+               "RwMath::IsValid( lfAcceleration )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 697);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(mPos), "RwMath::IsValid( mPos )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 700);
 
     mLerpedPosAndSpeed.SetVector3(mPos);
     mLerpedPosAndSpeed.SetPlus(lfSpeed);

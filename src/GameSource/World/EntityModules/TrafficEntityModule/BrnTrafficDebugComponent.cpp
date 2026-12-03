@@ -543,13 +543,9 @@ namespace BrnTraffic
     // @0x82750748. Only fire the clear when the local-player cache is valid.
     void DebugComponent::OnKillNearPlayer(void* lpUserData)
     {
-        DebugComponent* const lpComponent = static_cast<DebugComponent*>(lpUserData);
-        TrafficEntityModule* const lpModule = lpComponent->mpModule;
-        if (lpModule->meLocalPlayerIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
-        {
-            lpModule->KillAllTrafficInCylinder(lpModule->mLocalPlayerPosition,
-                                               150.0f, 1000.0f, false);
-        }
+        // DWARF cpp:3469 lpThis; TrafficEntityModule::KillAllTrafficNearPlayer inlined (h:2819).
+        DebugComponent* lpThis = static_cast<DebugComponent*>(lpUserData);
+        lpThis->mpModule->KillAllTrafficNearPlayer();
     }
 
     // @0x8275BB40 (the entry has no independent named export). The row range is the only

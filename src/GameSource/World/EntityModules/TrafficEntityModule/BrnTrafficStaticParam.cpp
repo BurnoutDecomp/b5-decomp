@@ -9,8 +9,7 @@
 // the packed flag byte mxFlags (+0x03) and asserts its precondition in the asm's order. The
 // layout lives in the owning header BrnTrafficStaticParam.h.
 
-static const char KAC_ARTIST_ASSERT_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\trafficentitymodule\\BrnTrafficStaticParam.h";
+#define CGS_ARTIST_ABS_BRNTRAFFICSTATICPARAM_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\trafficentitymodule\\BrnTrafficStaticParam.h"  // the original's __FILE__ literal (one per member: the unity holds several)
 
 namespace BrnTraffic
 {
@@ -53,9 +52,9 @@ namespace BrnTraffic
     void StaticTrafficParam::ClearDying()
     {
         CGS_ASSERT_AT(IsDying(),
-            "IsDying()", KAC_ARTIST_ASSERT_FILE, 161 /* ARTIST 0x82706BE0 */);
+            "IsDying()", CGS_ARTIST_ABS_BRNTRAFFICSTATICPARAM_H_FILE, 161 /* ARTIST 0x82706BE0 */);
         CGS_ASSERT_AT(!IsAlive(),
-            "!IsAlive()", KAC_ARTIST_ASSERT_FILE, 162 /* ARTIST 0x82706C0C */);
+            "!IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICSTATICPARAM_H_FILE, 162 /* ARTIST 0x82706C0C */);
         mxFlags &= static_cast<u8>(~E_FLAG_DYING);
     }
 
@@ -63,7 +62,7 @@ namespace BrnTraffic
     u16 StaticTrafficParam::GetHull() const
     {
         CGS_ASSERT_AT(IsAlive(),
-            "IsAlive()", KAC_ARTIST_ASSERT_FILE, 107 /* ARTIST 0x82713DA4 */);
+            "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICSTATICPARAM_H_FILE, 107 /* ARTIST 0x82713DA4 */);
         return muHull;
     }
 
@@ -71,7 +70,7 @@ namespace BrnTraffic
     u8 StaticTrafficParam::GetIndexInHull() const
     {
         CGS_ASSERT_AT(IsAlive(),
-            "IsAlive()", KAC_ARTIST_ASSERT_FILE, 114 /* ARTIST 0x82713E04 */);
+            "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICSTATICPARAM_H_FILE, 114 /* ARTIST 0x82713E04 */);
         return muStaticTrafficIndexOnHull;
     }
 
@@ -80,9 +79,9 @@ namespace BrnTraffic
     void StaticTrafficParam::SetDivorced()
     {
         CGS_ASSERT_AT(IsAlive(),
-            "IsAlive()", KAC_ARTIST_ASSERT_FILE, 191 /* ARTIST 0x82706D20 */);
+            "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICSTATICPARAM_H_FILE, 191 /* ARTIST 0x82706D20 */);
         CGS_ASSERT_AT(!ShouldBeRemoved(),
-            "!ShouldBeRemoved()", KAC_ARTIST_ASSERT_FILE, 192 /* ARTIST 0x82706D4C */);
+            "!ShouldBeRemoved()", CGS_ARTIST_ABS_BRNTRAFFICSTATICPARAM_H_FILE, 192 /* ARTIST 0x82706D4C */);
         mxFlags |= E_FLAG_DIVORCED;
     }
 
@@ -91,9 +90,9 @@ namespace BrnTraffic
     void StaticTrafficParam::SetShouldBeRemoved()
     {
         CGS_ASSERT_AT(IsAlive(),
-            "IsAlive()", KAC_ARTIST_ASSERT_FILE, 200 /* ARTIST 0x82706DC0 */);
+            "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICSTATICPARAM_H_FILE, 200 /* ARTIST 0x82706DC0 */);
         CGS_ASSERT_AT(!IsZombie(),
-            "!IsZombie()", KAC_ARTIST_ASSERT_FILE, 201 /* ARTIST 0x82706DEC */);
+            "!IsZombie()", CGS_ARTIST_ABS_BRNTRAFFICSTATICPARAM_H_FILE, 201 /* ARTIST 0x82706DEC */);
         mxFlags |= E_FLAG_SHOULD_BE_REMOVED;
     }
 
@@ -102,9 +101,9 @@ namespace BrnTraffic
     void StaticTrafficParam::SetZombie()
     {
         CGS_ASSERT_AT(IsAlive(),
-            "IsAlive()", KAC_ARTIST_ASSERT_FILE, 182 /* ARTIST 0x82706C80 */);
+            "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICSTATICPARAM_H_FILE, 182 /* ARTIST 0x82706C80 */);
         CGS_ASSERT_AT(!ShouldBeRemoved(),
-            "!ShouldBeRemoved()", KAC_ARTIST_ASSERT_FILE, 183 /* ARTIST 0x82706CAC */);
+            "!ShouldBeRemoved()", CGS_ARTIST_ABS_BRNTRAFFICSTATICPARAM_H_FILE, 183 /* ARTIST 0x82706CAC */);
         mxFlags |= E_FLAG_ZOMBIE;
     }
 }

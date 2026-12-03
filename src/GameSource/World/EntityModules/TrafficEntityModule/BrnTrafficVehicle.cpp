@@ -4,6 +4,8 @@
 #include "GameShared/GameClasses/Numeric/CgsRandom.h"
 #include "GameSource/Math/BrnMathUtils.h"
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficConstants.h"
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficTweakConstants.h"   // the DWARF constant pool
+#include "rw/math/fpu/scalar_operation.h"   // fpu::Lerp<float> (DWARF _compile/BrnTrafficUnity2.cpp:4453)
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficPatternGenerator.h"
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficParam.h"
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficVehicleTypeRuntime.h"
@@ -38,11 +40,10 @@ const f32 KF_MIN_CORRECTION_DIST_SQ = 2.5e-5f;
 const f32 KF_AXLE_LANE_NORMAL_EPSILON = 1.0e-6f;
 // flt_82004270, splatted by InitialiseAsStandard @0x8275F828; LegacySrc spells it
 // KF_VEHICLE_START_DISTANCE_FROM_TARGET.
-const f32 KF_VEHICLE_START_DISTANCE_FROM_TARGET = 3.0f;
-// The ship folds LegacySrc's Lerp(KF_VEHICLE_MIN/MAX_INDICATOR_FLASH_TIME, 0.5f) to a literal
-// 0.3f, and uses the 0.4f MAX value for the alarm / give-up blink period.
-const f32 KF_VEHICLE_INDICATOR_FLASH_TIME = 0.30000001f;
-const f32 KF_VEHICLE_ALARM_FLASH_TIME     = 0.40000001f;
+// (now defined in its DWARF home, BrnTrafficTweakConstants.h:101.)
+// The indicator period is fpu::Lerp(KF_VEHICLE_MIN/MAX_INDICATOR_FLASH_TIME, 0.5f) (folded to 0.3f; the
+// reference still emits both header constants, ARTIST BrnTrafficUnity2 .rdata 0x820C0E0C / 0x820C0E10), and
+// the alarm / give-up arms read KF_VEHICLE_MAX_INDICATOR_FLASH_TIME itself (0x82756E0C / 0x82756E68 load 0x820C0E10).
 // The alarm arm toggles horn|left|right|headlights-flashed; the give-up arm toggles the two
 // indicator bits (hazards). Masks read straight off 0x82756DEC / 0x82756E5C.
 const u8  KX_EFFECT_ALARM_TOGGLE_MASK  = 0x0F;
@@ -610,7 +611,7 @@ void Vehicle::UpdateEffects(f32 lfTimeDelta, s32 liBulbWarmthDelta, CgsNumeric::
         mfIndicatorTimeToFlash -= lfTimeDelta;
         if (mfIndicatorTimeToFlash < 0.0f)
         {
-            mfIndicatorTimeToFlash += KF_VEHICLE_ALARM_FLASH_TIME;
+            mfIndicatorTimeToFlash += KF_VEHICLE_MAX_INDICATOR_FLASH_TIME;
             mxEffectState ^= KX_EFFECT_ALARM_TOGGLE_MASK;
         }
         lbIndicatorLit = IsLeftIndicatorOn();
@@ -620,7 +621,7 @@ void Vehicle::UpdateEffects(f32 lfTimeDelta, s32 liBulbWarmthDelta, CgsNumeric::
         mfIndicatorTimeToFlash -= lfTimeDelta;
         if (mfIndicatorTimeToFlash < 0.0f)
         {
-            mfIndicatorTimeToFlash += KF_VEHICLE_ALARM_FLASH_TIME;
+            mfIndicatorTimeToFlash += KF_VEHICLE_MAX_INDICATOR_FLASH_TIME;
             mxEffectState ^= KX_EFFECT_HAZARD_TOGGLE_MASK;
         }
         lbIndicatorLit = IsLeftIndicatorOn();
@@ -656,7 +657,8 @@ void Vehicle::UpdateEffects(f32 lfTimeDelta, s32 liBulbWarmthDelta, CgsNumeric::
                 {
                     ToggleRightIndicatorOn();
                 }
-                mfIndicatorTimeToFlash += KF_VEHICLE_INDICATOR_FLASH_TIME;
+                mfIndicatorTimeToFlash += rw::math::fpu::Lerp(KF_VEHICLE_MIN_INDICATOR_FLASH_TIME,
+                                                              KF_VEHICLE_MAX_INDICATOR_FLASH_TIME, 0.5f);
             }
         }
     }

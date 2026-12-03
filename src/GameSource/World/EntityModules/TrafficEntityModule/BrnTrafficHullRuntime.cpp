@@ -33,9 +33,7 @@
 
 #include <cstddef>   // offsetof, for the never-called HullRuntime::_AssertLayout pin below
 
-static const char KAC_ARTIST_ASSERT_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
-    "../World/EntityModules/TrafficEntityModule/BrnTrafficHullRuntime.cpp";
+#define CGS_ARTIST_UNITY_BRNTRAFFICHULLRUNTIME_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/TrafficEntityModule/BrnTrafficHullRuntime.cpp"  // the original's __FILE__ literal (one per member: the unity holds several)
 
 namespace BrnTraffic
 {
@@ -51,9 +49,9 @@ void HullRuntime::Construct()
 void HullRuntime::Prepare(const Hull* lpHull, u16 luHull)
 {
     CGS_ASSERT_AT(lpHull != 0,
-        "lpHull", KAC_ARTIST_ASSERT_FILE, 71 /* ARTIST 0x82751468 */);
+        "lpHull", CGS_ARTIST_UNITY_BRNTRAFFICHULLRUNTIME_CPP_FILE, 71 /* ARTIST 0x82751468 */);
     CGS_ASSERT_AT(mbPrepared == false,
-        "mbPrepared == false", KAC_ARTIST_ASSERT_FILE, 72 /* ARTIST 0x82751490 */);
+        "mbPrepared == false", CGS_ARTIST_UNITY_BRNTRAFFICHULLRUNTIME_CPP_FILE, 72 /* ARTIST 0x82751490 */);
 
     for (u32 luStopline = 0; luStopline < lpHull->muNumStoplines; ++luStopline)
     {
@@ -82,7 +80,7 @@ void HullRuntime::Prepare(const Hull* lpHull, u16 luHull)
 void HullRuntime::Release()
 {
     CGS_ASSERT_AT(mbPrepared == true,
-        "mbPrepared == true", KAC_ARTIST_ASSERT_FILE, 110 /* ARTIST 0x827515A0 */);
+        "mbPrepared == true", CGS_ARTIST_UNITY_BRNTRAFFICHULLRUNTIME_CPP_FILE, 110 /* ARTIST 0x827515A0 */);
     mbPrepared = false;
 }
 

@@ -828,12 +828,12 @@ namespace
 {
     // DWARF BrnTrafficTweakConstants.h:177 KF_RENDER_CULL_CORONA_DISTANCE: the frustum camera's far plane --
     // flt_8200A034 == 500.0f (0x43FA0000), loaded at 0x8271EECC.
-    const f32 KF_RENDER_CULL_CORONA_DISTANCE = 500.0f;
+    // (now defined in its DWARF home, BrnTrafficTweakConstants.h)
 
     // DWARF BrnTrafficTweakConstants.h:232 KF_RENDER_CULL_CORONA_DISTANCE_SQ: the coronas' distance cull --
     // 0x82F2FE60 == 250000.0f (0x48742400), splatted by lvlx + vspltw128 at 0x8271EE54 / 0x8271F1D0. Its one
     // reference in the image is this function (tools/re/findinit.py: no writer).
-    const f32 KF_RENDER_CULL_CORONA_DISTANCE_SQ = 250000.0f;
+    // (now defined in its DWARF home, BrnTrafficTweakConstants.h)
 
     // The frustum bounds' starting values: flt_820BA23C == 3.40282347e+38f (0x7F7FFFFF, FLT_MAX), negated by
     // flt_82035570 (0xFF7FFFFF).

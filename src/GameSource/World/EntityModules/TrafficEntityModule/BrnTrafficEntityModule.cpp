@@ -947,7 +947,7 @@ namespace
     // `addi r11, r28, 0x24` @0x8274A834 -- the scene VOLUME key for vehicle type N is
     // N + 36, zero-extended to the 64-bit VolumeId (`clrldi r11, r11, 32`), i.e. owner byte
     // 0. LegacySrc spells the base `KU_HACK_BASE_VOLUME_ID` and the name is kept.
-    const u32 KU_HACK_BASE_VOLUME_ID = 36u;
+    // (KU_HACK_BASE_VOLUME_ID: DWARF BrnTrafficTweakConstants.h:46.)
 
     // `li r29, 8` @0x8274A684 -- the VolumeTypeFlags AddDynamicVolume tags each traffic
     // vehicle-type box with. LegacySrc names it E_ENTITYTYPEFLAG_TRAFFIC_VEHICLE and
@@ -6606,7 +6606,7 @@ namespace
     // unk_8300C960 == splat(flt_820BA5C8 == 100.0f)). GenerateNewVehicle @0x827366D4.
     const f32 KF_STARTLINE_SPAWN_CULL_RADIUS_SQ = 10000.0f;
 
-    const f32 KF_GENERATOR_PHASE_SHIFT = 0.69999999f;
+    // (KF_GENERATOR_PHASE_SHIFT: DWARF BrnTrafficTweakConstants.h:59.)
 
 // (fold: an identical definition of KF_MIN_VEHICLES_PER_MINUTE was dropped here -- this TU defines it once, above)
 
@@ -6616,8 +6616,7 @@ namespace
     // CalcTimeToNextGeneration @0x82721C14 flt_820BA5B4 and the inlined RandomFloat range
     // flt_820138AC == 0.40000004 == (1.2f - 0.8f) in f32, which fixes the max exactly
     // (the same min/range pair renders as `x * 0.40000004 + 0.80000001` at 0x826F99C0).
-    const f32 KF_MIN_GENERATION_FACTOR = 0.80000001f;
-    const f32 KF_MAX_GENERATION_FACTOR = 1.2f;
+    // (KF_MIN/MAX_GENERATION_FACTOR: DWARF BrnTrafficTweakConstants.h:60/:61.)
 }
 
 // ============================================================================
@@ -8113,12 +8112,12 @@ namespace
     const f32 KF_PARAM_NO_STOP_DIST             = FLT_MAX;   // flt_820BA23C
 
     // UpdateParam_CheckIfNeedToSlow @0x82738468 / DoesParamNeedToStopForStopline @0x827249F8.
-    const f32 KF_STOP_LINE_REACTION_DISTANCE      = 40.0f;   // flt_820BA590
+    // (KF_STOP_LINE_REACTION_DISTANCE: DWARF BrnTrafficTweakConstants.h:171.)
     const f32 KF_SECTION_POSITION_TOLERANCE       = -0.1f;   // the "negative position" asserts
-    const f32 KF_PARAM_NEXT_PARAM_TIME_THRESHOLD  = 2.0f;    // flt_820BA86C
+    // (KF_PARAM_NEXT_PARAM_TIME_THRESHOLD: DWARF BrnTrafficTweakConstants.h:72.)
     const f32 KF_PARAM_MIN_NEXT_PARAM_DIST        = 25.0f;   // flt_820BA4F0
     const f32 KF_PARAM_LOOKAHEAD_SCALE            = 1.5f;    // flt_820BA5DC
-    const f32 KF_PARAM_AVOIDANCE_BIAS             = 3.0f;    // flt_820BA5F4 (also the space factor)
+    // (KF_PARAM_AVOIDANCE_BIAS: DWARF BrnTrafficTweakConstants.h:70.)
     const f32 KF_PARAM_TIME_QUEUEING_RANDOM_SCALE = 2.5f;    // flt_82005548
     const f32 KF_PARAM_DRIVE_AROUND_STICKINESS    = 0.15f;   // flt_820BA8D4
     // The "which physical vehicle is interesting to me" cone (DWARF locals
@@ -17740,10 +17739,10 @@ void TrafficEntityModule::HandleExternalRequests(
     // stores; the two render counts are the arms' own `li` immediates.
     const f32 KF_TRAFFIC_SIM_RADIUS                 = 195.0f;     // lane 0 (vspltw 0), arm 77
     const f32 KF_CAR_SELECT_TRAFFIC_SIM_RADIUS      = 395.0f;     // lane 1 (vspltw 1), arm 73
-    const f32 KF_RENDER_CULL_DISTANCE_SQ            = 62500.0f;   // lane 2 (flt_8300CF18), 250 m squared, arm 77
+    // lane 2 (flt_8300CF18), 250 m squared, arm 77: KF_RENDER_CULL_DISTANCE_SQ (DWARF BrnTrafficTweakConstants.h:231)
     const f32 KF_CAR_SELECT_RENDER_CULL_DISTANCE_SQ = 160000.0f;  // lane 3 (flt_8300CF1C), 400 m squared, arm 73
-    const u32 KU_MAX_VEHICLES_TO_RENDER             = 32;         // `li r10, 0x20` @0x8274C090, arm 77
-    const u32 KU_CAR_SELECT_MAX_VEHICLES_TO_RENDER  = 64;         // `li r11, 0x40` @0x8274C034, arm 73
+    // `li r10, 0x20` @0x8274C090, arm 77: KU_MAX_VEHICLES_TO_RENDER_NORMAL_PLAY (DWARF BrnTrafficTweakConstants.h:179);
+    // `li r11, 0x40` @0x8274C034, arm 73: KU_MAX_VEHICLES_TO_RENDER (:178).
 
     // 0x8274B6D4..0x8274B700. `bl BrnTrafficIO::Inp` is InputBuffer_PostPhysics::
     // GetGameActionQueue() const @0x827117A8 (the read-locked &mGameActionQueue at this+62640),
@@ -18059,7 +18058,7 @@ void TrafficEntityModule::HandleExternalRequests(
                 mfTrafficSimRadius.mV.y   = KF_CAR_SELECT_TRAFFIC_SIM_RADIUS;
                 mfTrafficSimRadius.mV.z   = KF_CAR_SELECT_TRAFFIC_SIM_RADIUS;
                 mfTrafficSimRadius.mV.w   = KF_CAR_SELECT_TRAFFIC_SIM_RADIUS;
-                muMaxVehiclesToRender  = KU_CAR_SELECT_MAX_VEHICLES_TO_RENDER;
+                muMaxVehiclesToRender  = KU_MAX_VEHICLES_TO_RENDER;
                 mbInOfflineCarSelect   = true;
                 mfRenderCullDistanceSq = KF_CAR_SELECT_RENDER_CULL_DISTANCE_SQ;
             }
@@ -18120,7 +18119,7 @@ void TrafficEntityModule::HandleExternalRequests(
                     mfTrafficSimRadius.mV.y   = KF_TRAFFIC_SIM_RADIUS;
                     mfTrafficSimRadius.mV.z   = KF_TRAFFIC_SIM_RADIUS;
                     mfTrafficSimRadius.mV.w   = KF_TRAFFIC_SIM_RADIUS;
-                    muMaxVehiclesToRender  = KU_MAX_VEHICLES_TO_RENDER;
+                    muMaxVehiclesToRender  = KU_MAX_VEHICLES_TO_RENDER_NORMAL_PLAY;
                     mbInOfflineCarSelect   = false;
                     mfRenderCullDistanceSq = KF_RENDER_CULL_DISTANCE_SQ;
                 }
@@ -18308,18 +18307,11 @@ void TrafficEntityModule::HideAllTraffic()
 // ----------------------------------------------------------------------------
 void TrafficEntityModule::UnhideAllTraffic()
 {
-    const f32 KF_UNHIDE_TRAFFIC_CLEAR_RADIUS = 150.0f;    // flt_820BA5A4 (0x43160000)
-    const f32 KF_UNHIDE_TRAFFIC_CLEAR_HEIGHT = 1000.0f;   // flt_820BA604 (0x447A0000)
-
     if (!mbTrafficIsHidden)
     {
         return;
     }
-    if (meLocalPlayerIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
-    {
-        KillAllTrafficInCylinder(mLocalPlayerPosition, KF_UNHIDE_TRAFFIC_CLEAR_RADIUS, KF_UNHIDE_TRAFFIC_CLEAR_HEIGHT,
-                                 false);
-    }
+    KillAllTrafficNearPlayer();   // DWARF: inlined here
     mbTrafficIsHidden = false;
 }
 
