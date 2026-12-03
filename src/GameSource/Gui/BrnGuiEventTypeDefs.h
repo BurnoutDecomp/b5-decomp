@@ -107,6 +107,17 @@ enum GuiFlow
     E_GUIFLOW_FIRST   = 0,
 };
 
+// DWARF BrnGuiEventTypeDefs.h: `extern BrnGui::GuiFlow operator++(BrnGui::GuiFlow &, int)`, its assert at h:923
+// (ARTIST GuiFsmController::HandleHudStateLoadComplete 0x824F1B84: li r5, 0x39b; r4 = 0x82035748, r3 = 0x82066A84).
+#define CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE "..\\..\\..\\GameSource\\Gui/BrnGuiEventTypeDefs.h"
+inline GuiFlow operator++(GuiFlow& leEnumIndex, int)
+{
+    const GuiFlow leOld = leEnumIndex;
+    leEnumIndex = static_cast<GuiFlow>(leEnumIndex + 1);
+    CGS_ASSERT_AT(leEnumIndex <= E_GUIFLOW_COUNT, "leEnumIndex <= E_GUIFLOW_COUNT", CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 923);
+    return leOld;
+}
+
 // BrnGuiAudioEvent.h:102 `struct BrnGui::GuiAudioEvent : public GuiEvent<451>` (DWARF, PS3 id;
 // the X360 id is 456, the same +5 the rest of this block carries). The private members (h:145..148)
 // are the audio cue's component type, action and extra word, and the HUD message the cue belongs to;
