@@ -350,22 +350,19 @@ namespace CgsResource
     void Font::CreateTextureState(rw::IResourceAllocator* lpAllocator)
     {
         renderengine::TextureState::Parameters lParams;
-        lParams.muAddressU = 2;
-        lParams.muAddressV = 2;
+        // Filters before addressing: ARTIST stores +0x5C..+0x64 before +0x50/+0x54 (0x828356DC..0x828356EC).
         lParams.muMagFilter = 1;
         lParams.muMinFilter = 1;
         lParams.muMipFilter = 1;
         lParams.mfMipLodBias = -0.5f;
-        if (mpapTextures[0] == 0)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("mpapTextures[0] != NULL",
-                CGS_ASSERT_LOCATION("d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\fonts\\CgsFont.cpp", 383));
-            CgsDev::Assert::EndAssert();
-        }
+        lParams.muAddressU = 2;
+        lParams.muAddressV = 2;
+        CGS_ASSERT_AT(mpapTextures[0] != NULL, "mpapTextures[0] != NULL",
+            CGS_ARTIST_CGSFONT_FILE, 383);
         lParams.mpTexture = mpapTextures[0];
-        rw::ResourceDescriptor lDescriptor = renderengine::TextureState::GetResourceDescriptor(lParams);
-        mTextureStateResource = lpAllocator->DoAllocate(lDescriptor, 0);
+        // DWARF CgsFont.cpp:375 names only the parameters local; the descriptor is a temporary
+        // passed to rw::IResourceAllocator::Allocate.
+        mTextureStateResource = lpAllocator->Allocate(renderengine::TextureState::GetResourceDescriptor(lParams), 0);
         mpTextureState = renderengine::TextureState::Initialize(mTextureStateResource, lParams);
     }
 }

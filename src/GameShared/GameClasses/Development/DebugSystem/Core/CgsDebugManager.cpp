@@ -60,27 +60,6 @@ namespace CgsDev
 
     namespace
     {
-        // The console's `rw::IResourceAllocator::AllocateMemoryResource` @0x823FF7D0 is an INLINE
-        // that builds a five-entry serialised descriptor and tail-calls the allocator's DoAllocate
-        // slot; the PC rwcore models DoAllocate with the narrower <4> alias, so the descriptor is
-        // built as <5> and reinterpret_cast down at the call - the same idiom
-        // CgsPhysicsSimulationModule.cpp and rwgpfxtint.cpp already use. Carves the perfmon
-        // CPU-trace log buffer in DebugManager::Construct.
-        void* AllocateMemoryResource(rw::IResourceAllocator* lpAllocator, u32 luSize, u32 luAlignment)
-        {
-            rw::BaseResourceDescriptors<5> lDescriptor;
-            for (u32 luEntry = 0u; luEntry < 5u; ++luEntry)
-            {
-                lDescriptor.m_baseResourceDescriptors[luEntry].m_size      = 0u;
-                lDescriptor.m_baseResourceDescriptors[luEntry].m_alignment = 1u;
-            }
-            lDescriptor.m_baseResourceDescriptors[0].m_size      = luSize;
-            lDescriptor.m_baseResourceDescriptors[0].m_alignment = luAlignment;
-
-            rw::Resource lResource = lpAllocator->DoAllocate(
-                reinterpret_cast<const rw::ResourceDescriptor&>(lDescriptor), 0);
-            return lResource.m_baseResources[0];
-        }
 
         // X360 KU_STACK_STRING_LENGTH (the fps text stack buffers; both SPrintf results are
         // asserted under it, CgsDebugManager.cpp:559/582).
@@ -188,21 +167,22 @@ namespace CgsDev
         mpUI = &gInternalDebugUI;
         mpUI->Construct(lpParameters);
 
-        // The optional CPU-trace log buffer (X360 @0x8283334C-B0): carved through the PARAMETER
-        // allocator (not the defaulted member - the console reads params+0x14 again), align 16.
+        // The optional CPU-trace log buffer (X360 @0x8283334C-B0), carved through the PARAMETER
+        // allocator (the console reads params+0x14 again) with rw's AllocateMemoryResource
+        // (0x823FF7D0, no name). DWARF CgsDebugManager.cpp:188 scopes lpBuffer to this block.
         // The game module passes size 0, so the carve is skipped on the boot path.
-        void* lpBuffer = 0;
-        s32 liLogBufferSize = 0;
         if (lpParameters->miPerfMonLogBufferSize > 0)
         {
-            lpBuffer = AllocateMemoryResource(lpParameters->mpRwAllocator,
-                                              static_cast<u32>(lpParameters->miPerfMonLogBufferSize), 16u);
+            void* lpBuffer = lpParameters->mpRwAllocator->AllocateMemoryResource(
+                static_cast<u32>(lpParameters->miPerfMonLogBufferSize), 16, NULL);
             CGS_ASSERT_AT(lpBuffer != 0, "lpBuffer != NULL", CGS_ARTIST_FILE, 189);
-            liLogBufferSize = lpParameters->miPerfMonLogBufferSize;
+            mDebugComponentPerfMonCpu.Construct(lpParameters->miPerfMonCpuCount, lpBuffer,
+                                                static_cast<u32>(lpParameters->miPerfMonLogBufferSize));
         }
-
-        mDebugComponentPerfMonCpu.Construct(lpParameters->miPerfMonCpuCount, lpBuffer,
-                                            static_cast<u32>(liLogBufferSize));
+        else
+        {
+            mDebugComponentPerfMonCpu.Construct(lpParameters->miPerfMonCpuCount, NULL, 0);
+        }
         mDebugComponentPerfMonCpu.Register();
 
         mDebugComponentPerfMonGpu.Construct();

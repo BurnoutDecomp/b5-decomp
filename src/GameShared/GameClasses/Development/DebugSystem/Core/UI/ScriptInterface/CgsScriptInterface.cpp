@@ -296,6 +296,8 @@ namespace CgsDev
             ExecuteScriptCommand(lpcScriptCommand, lpacScriptParameters, liParameterCount);
         }
 
+        // DWARF CgsScriptInterface.cpp:488-506: locals lacBuffer, lacLine, liFile, uint32_t liSize, and
+        // lpcEnd in the loop; ARTIST 0x82833778 tests the read count unsigned (cmplwi).
         void ScriptInterface::ExecuteScript(const char* lpcFileName)
         {
             char lacBuffer[512];
@@ -309,18 +311,15 @@ namespace CgsDev
                 return;
             }
 
-            s32 liSize = rw::core::debug::host::Read(liFile, lacBuffer, 511);
+            u32 liSize = rw::core::debug::host::Read(liFile, lacBuffer, 511);
             lacBuffer[liSize] = 0;
 
             while (liSize)
             {
                 // Locate the end of the current line.
                 char* lpcEnd = lacBuffer;
-                if (lacBuffer[0] != '\n')
-                {
-                    while (*lpcEnd && *lpcEnd != '\n')
-                        ++lpcEnd;
-                }
+                while (*lpcEnd != '\n' && *lpcEnd)
+                    ++lpcEnd;
 
                 if (*lpcEnd == '\n')
                 {
@@ -338,14 +337,11 @@ namespace CgsDev
                 lacLine[255] = 0;
                 Execute(lacLine);
 
-                // Shift the unconsumed remainder to the front of the buffer.
-                s32 liRemaining = (s32)strlen(lpcEnd);
-                memcpy(lacBuffer, lpcEnd, liRemaining);
-                lacBuffer[liRemaining] = 0;
-
-                // Top the buffer back up.
-                s32 liRead = rw::core::debug::host::Read(liFile, &lacBuffer[liRemaining], 511 - liRemaining);
-                liSize = liRead + liRemaining;
+                // Shift the unconsumed remainder to the front of the buffer, then top it back up.
+                liSize = strlen(lpcEnd);
+                memcpy(lacBuffer, lpcEnd, liSize);
+                lacBuffer[liSize] = 0;
+                liSize += rw::core::debug::host::Read(liFile, &lacBuffer[liSize], 511 - liSize);
                 lacBuffer[liSize] = 0;
             }
 

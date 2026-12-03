@@ -235,9 +235,10 @@ namespace CgsDev
         // fields as focus transfers to the command window.  Besides preserving
         // the original focus contract, this prevents the grave accent which
         // opened the console from immediately being consumed again as the
-        // command-window close key in the same DebugUI::Update.
-        ClearKeyboard();
+        // command-window close key in the same DebugUI::Update. The lock is set first: ARTIST
+        // stores +0x39 between the cleared fields (0x82823C60), as the inlined Clear follows it.
         mbKeyboardLocked = true;
+        ClearKeyboard();
     }
 
     void DebugController::UnlockKeyboard()

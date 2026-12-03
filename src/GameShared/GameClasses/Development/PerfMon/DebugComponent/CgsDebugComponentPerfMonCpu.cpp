@@ -8,6 +8,9 @@
 #include <cstdio>
 #include <cstring>
 
+// ARTIST's assert path for this unity member (0x820DD728).
+#define CGS_ARTIST_PERFMONCPU_FILE "..\\..\\..\\GameShared\\GameClasses\\Development/PerfMon/DebugComponent/CgsDebugComponentPerfMonCpu.cpp"
+
 // CgsDev::DebugComponentPerfMonCpu - the CPU performance overlay bodies. RenderHUD draws one row per
 // registered CPU monitor (the on-screen "debug squares"): a dark track the full bar width, with a
 // coloured value bar over it whose length is the monitor's current time scaled to mfMaxCpu - green
@@ -27,7 +30,6 @@ namespace CgsDev
 
     namespace
     {
-        const f32 KAF_COLUMN_OFFSETS[6] = { 0.0f, 270.0f, 340.0f, 410.0f, 510.0f, 580.0f };
         // KC_WHITE retired (no DWARF name): its 12 uses spell rw::RGBA(255, 255, 255, 255), the immediate the u32 constant gave
         // KC_OVER_BUDGET retired (no DWARF name): its 4 uses spell rw::RGBA(220, 150, 100, 255), the immediate the u32 constant gave
     }
@@ -91,7 +93,7 @@ namespace CgsDev
             CgsDev::Assert::BeginAssert();
             CgsDev::Assert::FireAssert(
                 "liLogBufferSize > 0",
-                CGS_ASSERT_LOCATION("..\\..\\..\\GameShared\\GameClasses\\Development/PerfMon/DebugComponent/CgsDebugComponentPerfMonCpu.cpp",
+                CGS_ASSERT_LOCATION(CGS_ARTIST_PERFMONCPU_FILE,
                 681));
             CgsDev::Assert::EndAssert();
         }
@@ -153,6 +155,10 @@ namespace CgsDev
         const f32 lfFontSize = lrMetrics.mfTextSize;
         const f32 lfX = lrMetrics.mfScreenBorderLeft;
         f32 lfY = lrMetrics.mfScreenBorderTop;
+
+        // DWARF CgsDebugComponentPerfMonCpu.cpp:288: a function-local float32_t[9]; ARTIST holds it in
+        // .data (0x82F32E84: 0, 270, 340, 410, 510, 580, 670, 780, 890), so a non-const static.
+        static f32 KAF_COLUMN_OFFSETS[9] = { 0.0f, 270.0f, 340.0f, 410.0f, 510.0f, 580.0f, 670.0f, 780.0f, 890.0f };
 
         lpDebug2DRender->DrawText(maStringList[miCurrentPage + 1].mpcName,
                                   lfX + KAF_COLUMN_OFFSETS[0],
@@ -243,8 +249,8 @@ namespace CgsDev
 
     void DebugComponentPerfMonCpu::SetPageName(s32 liPage, const char* lpcPageName)
     {
-        CGS_ASSERT(liPage >= 0 && liPage < E_PMP_MAX,
-                   "liPage >= 0 && liPage < E_PMP_MAX");
+        CGS_ASSERT_AT(liPage >= 0 && liPage < E_PMP_MAX,
+                      "liPage >= 0 && liPage < E_PMP_MAX", CGS_ARTIST_PERFMONCPU_FILE, 568);
         maStringList[liPage + 1].mpcName = lpcPageName;
     }
 
@@ -257,9 +263,9 @@ namespace CgsDev
             return;
         }
 
-        const char* lpcPageName = maStringList[miCurrentPage + 1].mpcName;
-        CGS_ASSERT(static_cast<s32>(std::strlen(lpcPageName)) < liNameLen, "String too long");
-        std::strncpy(lpcName, lpcPageName, static_cast<size_t>(liNameLen));
+        // DWARF (_compile/CgsDevelopmentUnity.cpp:2332): CgsCore::StrnCpy, its streamed assert inlined
+        // (CgsStringUtils.h:55, ARTIST 0x82826BE0).
+        CgsCore::StrnCpy(lpcName, maStringList[miCurrentPage + 1].mpcName, liNameLen);
     }
 
     bool DebugComponentPerfMonCpu::SetFirstPage()
@@ -375,3 +381,4 @@ namespace CgsDev
         }
     }
 }
+#undef CGS_ARTIST_PERFMONCPU_FILE
