@@ -43,30 +43,25 @@ namespace rw { namespace audio { namespace core { class Voice; class PlugIn; } }
 struct SpliceSample;
 struct SPLICE_SampleRef;
 
-// SPLICE_TYPE (DWARF, global scope) -- selects one of the eight per-source splice banks.
-// Homed here (the low-level splice header) so both SpliceManager and SplicerContent see
-// it through the include chain; SplicerContent's meType resolves to this declaration.
-enum SPLICE_TYPE
-{
-    E_SPLICE_TYPE_INVALID = 0
-};
+// SPLICE_TYPE -- DWARF SpliceStructs.h:13 `typedef int8_t SPLICE_TYPE;` (not an enum): selects one of the
+// eight per-source splice banks (MAX_NUM_SPLICE_TYPE = 8). ARTIST sign-extends it at every use (FindSplice
+// 0x826A3238 `extsb r11,r4`). Homed here (the low-level splice header) so both SpliceManager and
+// SplicerContent see it through the include chain.
+typedef s8 SPLICE_TYPE;
 
-// SPLICE_Data (DWARF) -- one runtime splice record. The first 24 bytes are the
-// serialized SpliceHeader; mpSampleRefList is the pointer the console writes over
-// the serialized +0x14 scratch word while loading. On the x64 host it is widened
-// and kept after that header, so LoadSpliceData copies each 24-byte disk header into
-// this native runtime record before resolving the pointer.
+// SPLICE_Data -- DWARF SpliceStructs.h:52, 24 bytes with the sample-ref pointer at +0x14: the console
+// writes pSampleRefList over the serialized +0x14 scratch word while loading (SpliceManager::FindSplice
+// 0x826A3238 steps the bank by `index * 3 << 3` = 24). Member names are DWARF's.
 struct SPLICE_Data
 {
-    u32 muNameHash;        // +0x00 serialized
-    u16 muSpliceIndex;     // +0x04 serialized
-    s8  mcSpliceType;      // +0x06 resolved to the owning bank during load
-    u8  mucNumSampleRefs;  // +0x07
-    f32 mfVolumeScale;     // +0x08
-    f32 mfRandomPitch;     // +0x0C
-    f32 mfRandomVolume;    // +0x10
-    u32 muSerializedSpare; // +0x14 (console pointer lane; disk scratch)
-    SPLICE_SampleRef* mpSampleRefList; // native-width resolved runtime pointer
+    u32 NameHash;                  // +0x00 serialized  (h:78)
+    u16 SpliceIndex;               // +0x04 serialized  (h:79)
+    SPLICE_TYPE eSpliceType;       // +0x06 resolved to the owning bank during load  (h:80)
+    u8  Num_SampleRefs;            // +0x07  (h:81)
+    f32 Volume;                    // +0x08  (h:82)
+    f32 RND_Pitch;                 // +0x0C  (h:83)
+    f32 RND_Vol;                   // +0x10  (h:84)
+    SPLICE_SampleRef* pSampleRefList;   // +0x14  (h:88)
 };
 
 // (The former SpliceManagerDetail::Heap/AllocationRequest console-ABI view is

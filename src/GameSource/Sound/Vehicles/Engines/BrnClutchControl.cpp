@@ -459,19 +459,22 @@ void ClutchControl::UpdateDamagedEngine(f32 afTimeStep)
 
 void ClutchControl::Notify(const CgsSound::Io::MessageHeader* apkMessage)
 {
-    if (!apkMessage)
-        return;
-    if (apkMessage->GetEventId() == 20)
+    // ARTIST 0x826CE340 reads the event id with no null test of the message, tests 20 then 21 and lays the
+    // id-21 reset first, the damage arm (id 20, 0x826CE370) after it: a switch with case 21 written first.
+    switch (apkMessage->GetEventId())
     {
-        const CgsSound::Io::Message<f32>* lpDamage =
-            static_cast<const CgsSound::Io::Message<f32>*>(apkMessage);
-        mfDamageEngineAmount = lpDamage->mData;
-        GenerateDamagedWindow();
-    }
-    else if (apkMessage->GetEventId() == 21)
-    {
+    case 21:
         mfDamageEngineAmount = 0.0f;
         GenerateDamagedWindow();
+        break;
+    case 20:
+        {
+            const CgsSound::Io::Message<f32>* lpDamage =
+                static_cast<const CgsSound::Io::Message<f32>*>(apkMessage);
+            mfDamageEngineAmount = lpDamage->mData;
+            GenerateDamagedWindow();
+        }
+        break;
     }
 }
 

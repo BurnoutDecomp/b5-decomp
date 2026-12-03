@@ -334,9 +334,9 @@ Splice::Splice( SPLICE_TYPE aeType, int aiIndex,
     if ( !lpData )
         return;
 
-    for ( u32 lu = 0; lu < lpData->mucNumSampleRefs && lu < 15; ++lu )
+    for ( u32 lu = 0; lu < lpData->Num_SampleRefs && lu < 15; ++lu )
     {
-        SPLICE_SampleRef* lpRef = lpData->mpSampleRefList + lu;
+        SPLICE_SampleRef* lpRef = lpData->pSampleRefList + lu;
         if ( fabsf( lpRef->mfAzimuth - KI_STEREO_SAMPLE_AZIMUTH ) < 0.000015258789f )
         {
             void* lpMemory = gpSpliceManager->Allocate(
@@ -373,9 +373,9 @@ Splice::Splice( SPLICE_Data* apData, rw::audio::core::PlugIn* apSubMix )
     if ( !apData )
         return;
 
-    for ( u32 lu = 0; lu < apData->mucNumSampleRefs && lu < 15; ++lu )
+    for ( u32 lu = 0; lu < apData->Num_SampleRefs && lu < 15; ++lu )
     {
-        SPLICE_SampleRef* lpRef = apData->mpSampleRefList + lu;
+        SPLICE_SampleRef* lpRef = apData->pSampleRefList + lu;
         if ( fabsf( lpRef->mfAzimuth - KI_STEREO_SAMPLE_AZIMUTH ) < 0.000015258789f )
         {
             void* lpMemory = gpSpliceManager->Allocate(
@@ -400,7 +400,7 @@ Splice::~Splice()
 {
     if ( !mpData )
         return;
-    for ( u32 lu = 0; lu < mpData->mucNumSampleRefs && lu < 15; ++lu )
+    for ( u32 lu = 0; lu < mpData->Num_SampleRefs && lu < 15; ++lu )
     {
         if ( mSampleRefs[lu] )
         {
@@ -450,10 +450,10 @@ void Splice::operator delete( void* apMemory )
 // ============================================================================
 void Splice::Play( f32 afVol, f32 afPitch, f32 afAzimuth, f32 afSpread )
 {
-    SPLICE_Data* lpData = GetData();
-    f32 lfVol = lpData->mfVolumeScale * afVol;
+    f32 lfVol = GetData()->Volume * afVol;
 
-    for ( int li = 0; li < lpData->mucNumSampleRefs; ++li )
+    // GetData() is read again for every test (ARTIST 0x826A36F4: `lwz r11,0x3c(r29)` after each Play).
+    for ( int li = 0; li < GetData()->Num_SampleRefs; ++li )
         mSampleRefs[li]->Play( lfVol, afPitch, afAzimuth, afSpread );
 }
 
@@ -468,9 +468,9 @@ void Splice::Update( rw::audio::core::System* apRwacSystem, f32 afVol, f32 afPit
                      f32 afAzimuth, f32 afTimeDelta, f32 afSpread )
 {
     SPLICE_Data* lpData = GetData();
-    f32 lfVol = lpData->mfVolumeScale * afVol;
+    f32 lfVol = lpData->Volume * afVol;
 
-    for ( int li = 0; li < lpData->mucNumSampleRefs; ++li )
+    for ( int li = 0; li < lpData->Num_SampleRefs; ++li )
     {
         SpliceSample* lpSample = mSampleRefs[li];
         if ( lpSample )
@@ -495,7 +495,7 @@ void Splice::Update( rw::audio::core::System* apRwacSystem, f32 afVol, f32 afPit
 // ============================================================================
 bool Splice::IsPlaying()
 {
-    const int liCount = mpData->mucNumSampleRefs;
+    const int liCount = mpData->Num_SampleRefs;
     for ( int li = 0; li < liCount; ++li )
     {
         if ( mSampleRefs[li] && mSampleRefs[li]->IsPlaying() )
@@ -515,7 +515,7 @@ u32 Splice::GetCpuTicks()
     // DWARF SpliceObjects.cpp:207/208: uint32_t luSampleRefIndex, uint32_t luCpuTicks (the
     // unsigned index gives ARTIST's cmplwi/beqlr at 0x826A3818).
     u32 luCpuTicks = 0;
-    const u32 luCount = mpData->mucNumSampleRefs;
+    const u32 luCount = mpData->Num_SampleRefs;
     for ( u32 luSampleRefIndex = 0; luSampleRefIndex < luCount; ++luSampleRefIndex )
     {
         if ( mSampleRefs[luSampleRefIndex] )

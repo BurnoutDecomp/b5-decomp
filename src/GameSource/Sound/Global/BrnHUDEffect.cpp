@@ -123,7 +123,9 @@ HUDEffect::GameModeData::GameModeData()
 void HUDEffect::GameModeData::Reset()
 {
     mEventScoreDelta.mfAverage = 0.0f;
-    for (u32 lu = 0; lu < 10u; ++lu)
+    // ARTIST 0x826977EC..0x82697800: the counter is a byte (`addi ; clrlwi r11,r9,24 ; cmplwi 10`) and each
+    // slot is a float store (`stfsx f0`), not the integer-zero count loop a u32 counter turns into.
+    for (u8 lu = 0; lu < 10u; ++lu)
     {
         mEventScoreDelta.maPoints[lu] = 0.0f;
     }

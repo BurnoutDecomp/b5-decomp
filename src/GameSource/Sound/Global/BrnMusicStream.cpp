@@ -190,7 +190,12 @@ void MusicStream::UpdateVoiceParams(CgsSound::Logic::VoiceWrapper& arVoice,
 
 void MusicStream::StreamStopped()
 {
-    meState = E_STOPPED;
+    // ARTIST 0x82687370: the state is cleared only while a stream is in one of the four running states
+    // (beq 1 / 2 / 3, bnelr 4; any other state, including E_STOPPED, leaves it).
+    if (meState == E_PLAYING || meState == E_STOP_REQUESTED || meState == E_FADING_OUT || meState == E_PAUSING)
+    {
+        meState = E_STOPPED;
+    }
 }
 
 } // namespace Logic

@@ -156,78 +156,76 @@ SpliceManager::SpliceManager( const CgsSound::Playback::Environment& arEnvironme
 // tags are registered. See the constructor.
 // ============================================================================
 
-void SpliceManager::CreateMonoVoice( VoicePluginPair* apOutPair )
+void SpliceManager::CreateMonoVoice( VoicePluginPair* lpVoicePluginPair )
 {
-    rw::audio::core::SndPlayer1::ConstructorParams lCtorParams = { 1.0f };  // flt_82001C98
-    rw::audio::core::PlugInConfig laPlugInChain[4];
+    rw::audio::core::PlugInConfig plugInChain[4];
+    rw::audio::core::SndPlayer1::ConstructorParams constructorParams = { 1.0f };  // flt_82001C98
 
-    laPlugInChain[0].pConstructorParams = &lCtorParams;
-    laPlugInChain[0].plugInHandle       =
-        static_cast<rw::audio::core::PlugInDescRunTime*>( sndplayerHandle );  // 'SnP1'
-    laPlugInChain[0].outputChannels     = 1u;
+    plugInChain[0].pConstructorParams = &constructorParams;
+    plugInChain[0].plugInHandle       =
+        static_cast<rw::audio::core::PlugInDescRunTime*>( gpSpliceManager->sndplayerHandle );  // 'SnP1'
+    plugInChain[0].outputChannels     = 1u;
 
-    laPlugInChain[1].pConstructorParams = 0;
-    laPlugInChain[1].plugInHandle       =
-        static_cast<rw::audio::core::PlugInDescRunTime*>( resampleHandle );   // 'Rsp0'
-    laPlugInChain[1].outputChannels     = 1u;
+    plugInChain[1].pConstructorParams = 0;
+    plugInChain[1].plugInHandle       =
+        static_cast<rw::audio::core::PlugInDescRunTime*>( gpSpliceManager->resampleHandle );  // 'Rsp0'
+    plugInChain[1].outputChannels     = 1u;
 
-    laPlugInChain[2].pConstructorParams = 0;
-    laPlugInChain[2].plugInHandle       =
-        static_cast<rw::audio::core::PlugInDescRunTime*>( pannerHandle );     // 'Pn21'
-    laPlugInChain[2].outputChannels     = 6u;
+    plugInChain[2].pConstructorParams = 0;
+    plugInChain[2].plugInHandle       =
+        static_cast<rw::audio::core::PlugInDescRunTime*>( gpSpliceManager->pannerHandle );  // 'Pn21'
+    plugInChain[2].outputChannels     = 6u;
 
-    laPlugInChain[3].pConstructorParams = 0;
-    laPlugInChain[3].plugInHandle       =
-        static_cast<rw::audio::core::PlugInDescRunTime*>( sendHandle );       // 'Sen0'
-    laPlugInChain[3].outputChannels     = 6u;
+    plugInChain[3].pConstructorParams = 0;
+    plugInChain[3].plugInHandle       =
+        static_cast<rw::audio::core::PlugInDescRunTime*>( gpSpliceManager->sendHandle );  // 'Sen0'
+    plugInChain[3].outputChannels     = 6u;
 
-    apOutPair->mpVoice = rw::audio::core::Voice::CreateInstance(
+    lpVoicePluginPair->mpVoice = rw::audio::core::Voice::CreateInstance(
         0,                                   // r3 = priority 0
         4,                                   // r4 = stage count (@0x826A3318)
-        laPlugInChain,
-        &apOutPair->mppPlugIn,
-        CgsSound::Playback::GetDefaultRwacSystem() );
+        plugInChain,
+        &lpVoicePluginPair->mppPlugIn,
+        rw::audio::core::System::GetInstance() );
 
-    if ( apOutPair->mpVoice == 0 )           // @0x826A3378
+    if ( lpVoicePluginPair->mpVoice == 0 )           // @0x826A3378
     {
-        SpliceManager::AssertCallbackFunc lpfnAssert =
-            gpSpliceManager ? gpSpliceManager->mAssertCallbackFunc : 0;
+        SpliceManager::AssertCallbackFunc lpfnAssert = gpSpliceManager->mAssertCallbackFunc;
         if ( lpfnAssert )
             lpfnAssert( "failed to create mono voice" );   // @0x826A3394
     }
 }
 
-void SpliceManager::CreateStereoVoice( VoicePluginPair* apOutPair )
+void SpliceManager::CreateStereoVoice( VoicePluginPair* lpVoicePluginPair )
 {
-    rw::audio::core::SndPlayer1::ConstructorParams lCtorParams = { 2.0f };  // flt_82001D9C
-    rw::audio::core::PlugInConfig laPlugInChain[3];
+    rw::audio::core::PlugInConfig plugInChain[3];
+    rw::audio::core::SndPlayer1::ConstructorParams constructorParams = { 2.0f };  // flt_82001D9C
 
-    laPlugInChain[0].pConstructorParams = &lCtorParams;
-    laPlugInChain[0].plugInHandle       =
-        static_cast<rw::audio::core::PlugInDescRunTime*>( sndplayerHandle );  // 'SnP1'
-    laPlugInChain[0].outputChannels     = 2u;
+    plugInChain[0].pConstructorParams = &constructorParams;
+    plugInChain[0].plugInHandle       =
+        static_cast<rw::audio::core::PlugInDescRunTime*>( gpSpliceManager->sndplayerHandle );  // 'SnP1'
+    plugInChain[0].outputChannels     = 2u;
 
-    laPlugInChain[1].pConstructorParams = 0;
-    laPlugInChain[1].plugInHandle       =
-        static_cast<rw::audio::core::PlugInDescRunTime*>( resampleHandle );   // 'Rsp0'
-    laPlugInChain[1].outputChannels     = 2u;
+    plugInChain[1].pConstructorParams = 0;
+    plugInChain[1].plugInHandle       =
+        static_cast<rw::audio::core::PlugInDescRunTime*>( gpSpliceManager->resampleHandle );  // 'Rsp0'
+    plugInChain[1].outputChannels     = 2u;
 
-    laPlugInChain[2].pConstructorParams = 0;
-    laPlugInChain[2].plugInHandle       =
-        static_cast<rw::audio::core::PlugInDescRunTime*>( sendHandle );       // 'Sen0'
-    laPlugInChain[2].outputChannels     = 2u;
+    plugInChain[2].pConstructorParams = 0;
+    plugInChain[2].plugInHandle       =
+        static_cast<rw::audio::core::PlugInDescRunTime*>( gpSpliceManager->sendHandle );  // 'Sen0'
+    plugInChain[2].outputChannels     = 2u;
 
-    apOutPair->mpVoice = rw::audio::core::Voice::CreateInstance(
+    lpVoicePluginPair->mpVoice = rw::audio::core::Voice::CreateInstance(
         0,                                   // r3 = priority 0
         3,                                   // r4 = stage count (@0x826A33EC)
-        laPlugInChain,
-        &apOutPair->mppPlugIn,
-        CgsSound::Playback::GetDefaultRwacSystem() );
+        plugInChain,
+        &lpVoicePluginPair->mppPlugIn,
+        rw::audio::core::System::GetInstance() );
 
-    if ( apOutPair->mpVoice == 0 )           // @0x826A3444
+    if ( lpVoicePluginPair->mpVoice == 0 )           // @0x826A3444
     {
-        SpliceManager::AssertCallbackFunc lpfnAssert =
-            gpSpliceManager ? gpSpliceManager->mAssertCallbackFunc : 0;
+        SpliceManager::AssertCallbackFunc lpfnAssert = gpSpliceManager->mAssertCallbackFunc;
         if ( lpfnAssert )
             lpfnAssert( "Failed to create stereo voice" ); // @0x826A3450 -- capital F, as shipped
     }
@@ -316,11 +314,11 @@ bool SpliceManager::LoadSpliceData( const char* apData, SPLICE_TYPE aeType,
         const char* lpDisk = apData + 24 * liSplice;
         SPLICE_Data& lrSplice = lpRuntime[liSplice];
         std::memcpy( &lrSplice, lpDisk, 24 );
-        lrSplice.mcSpliceType = static_cast<s8>( aeType );
-        lrSplice.mpSampleRefList = lpRefs + luRef;
-        for ( u32 luLocal = 0; luLocal < lrSplice.mucNumSampleRefs; ++luLocal )
+        lrSplice.eSpliceType = aeType;
+        lrSplice.pSampleRefList = lpRefs + luRef;
+        for ( u32 luLocal = 0; luLocal < lrSplice.Num_SampleRefs; ++luLocal )
             lpRefs[luRef + luLocal].mcSpliceType = static_cast<s8>( aeType );
-        luRef += lrSplice.mucNumSampleRefs;
+        luRef += lrSplice.Num_SampleRefs;
     }
 
     const char* lpSampleTable = apData + aiDataSize;
@@ -348,29 +346,44 @@ bool SpliceManager::LoadSpliceData( const char* apData, SPLICE_TYPE aeType,
 // (The console walks the source through a dest-relative delta and always
 // returns 1; the copy is reproduced by name.)
 // ============================================================================
-bool SpliceManager::VoicePool::Prepare( VoicePluginPair* apaVoicePairs, u32 auVoiceCount )
+bool SpliceManager::VoicePool::Prepare( VoicePluginPair* lpaVoicePairs, u32 luVoiceCount )
 {
-    SpliceManager::AssertCallbackFunc lpfnAssert =
-        gpSpliceManager ? gpSpliceManager->mAssertCallbackFunc : 0;
-
-    if ( auVoiceCount > SpliceManager::KU_MAX_POOLED_VOICES && lpfnAssert )
-        lpfnAssert( "Too many voices for pool" );
-    if ( auVoiceCount == 0 && lpfnAssert )
-        lpfnAssert( "Must have at least 1 voice" );
-    if ( apaVoicePairs == 0 && lpfnAssert )
-        lpfnAssert( "No voices passed in" );
-
-    for ( u32 lu = 0; lu < auVoiceCount; ++lu )
+    // DWARF SpliceManager.cpp:371: one local (luPooledVoiceIndex) and four GetAssertCallbackFunction() calls:
+    // ARTIST re-reads the global manager's sink inside each failing branch (0x8268AC64, 0x8268AC8C, 0x8268ACB4,
+    // 0x8268AD04) and never tests the manager itself.
+    if ( luVoiceCount > SpliceManager::KU_MAX_POOLED_VOICES )
     {
-        if ( apaVoicePairs[lu].mpVoice == 0 && lpfnAssert )
-            lpfnAssert( "Null voice pointer" );
-        maVoicePluginPairs[lu].mpVoice   = apaVoicePairs[lu].mpVoice;
-        maVoicePluginPairs[lu].mppPlugIn = apaVoicePairs[lu].mppPlugIn;
-        mapVoicePluginPairsStack[lu]     = &maVoicePluginPairs[lu];
+        AssertCallbackFunc lpfnAssert = gpSpliceManager->mAssertCallbackFunc;
+        if ( lpfnAssert )
+            lpfnAssert( "Too many voices for pool" );
+    }
+    if ( luVoiceCount == 0 )
+    {
+        AssertCallbackFunc lpfnAssert = gpSpliceManager->mAssertCallbackFunc;
+        if ( lpfnAssert )
+            lpfnAssert( "Must have at least 1 voice" );
+    }
+    if ( lpaVoicePairs == 0 )
+    {
+        AssertCallbackFunc lpfnAssert = gpSpliceManager->mAssertCallbackFunc;
+        if ( lpfnAssert )
+            lpfnAssert( "No voices passed in" );
     }
 
-    muPooledVoiceCount          = auVoiceCount;                          // +0x300
-    miPooledVoiceStackFreeIndex = static_cast<s32>( auVoiceCount ) - 1;  // +0x304
+    for ( u32 luPooledVoiceIndex = 0; luPooledVoiceIndex < luVoiceCount; ++luPooledVoiceIndex )
+    {
+        if ( lpaVoicePairs[luPooledVoiceIndex].mpVoice == 0 )
+        {
+            AssertCallbackFunc lpfnAssert = gpSpliceManager->mAssertCallbackFunc;
+            if ( lpfnAssert )
+                lpfnAssert( "Null voice pointer" );
+        }
+        maVoicePluginPairs[luPooledVoiceIndex] = lpaVoicePairs[luPooledVoiceIndex];
+        mapVoicePluginPairsStack[luPooledVoiceIndex]     = &maVoicePluginPairs[luPooledVoiceIndex];
+    }
+
+    muPooledVoiceCount          = luVoiceCount;                          // +0x300
+    miPooledVoiceStackFreeIndex = static_cast<s32>( luVoiceCount ) - 1;  // +0x304
     return true;
 }
 
@@ -386,24 +399,40 @@ bool SpliceManager::VoicePool::Prepare( VoicePluginPair* apaVoicePairs, u32 auVo
 // exactly as the asm does, not from `this`.
 // ============================================================================
 
-SPLICE_Data* SpliceManager::FindSplice( SPLICE_TYPE aeType, int aiIndex )
+SPLICE_Data* SpliceManager::FindSplice( SPLICE_TYPE type, int index )
 {
-    SpliceContainer& lrContainer = m_Splices[aeType];
-
-    if ( lrContainer.mNumSplices <= 0 )
+    // DWARF SpliceManager.cpp:150 names the parameters type / index. ARTIST addresses the bank through
+    // `this + 20 * type` with the member offsets folded into each load (0x61C / 0x624): no reference local.
+    if ( m_Splices[type].mNumSplices <= 0 )
     {
         AssertCallbackFunc lpfnAssert = gpSpliceManager->mAssertCallbackFunc;
         if ( lpfnAssert )
             lpfnAssert( "No splices to Find, Empty Splice!" );
     }
 
-    const int liCount = lrContainer.mNumSplices;
-    if ( aiIndex >= liCount )
-        aiIndex = liCount - 1;
-    if ( aiIndex < 0 )
-        aiIndex = 0;
+    if ( index >= m_Splices[type].mNumSplices )
+        index = m_Splices[type].mNumSplices - 1;
+    if ( index < 0 )
+        index = 0;
 
-    return lrContainer.mpHeadSplice + aiIndex;
+    return m_Splices[type].mpHeadSplice + index;
+}
+
+// ============================================================================
+// SpliceManager::VoicePool::IsVoiceInPool  (DWARF SpliceManager.cpp:452)
+//
+// True when the voice is one of this pool's pre-created voices; the DWARF local is the pair index.
+// ============================================================================
+bool SpliceManager::VoicePool::IsVoiceInPool( rw::audio::core::Voice* lpVoice )
+{
+    for ( u32 luVoicePluginPairIndex = 0; luVoicePluginPairIndex < muPooledVoiceCount; ++luVoicePluginPairIndex )
+    {
+        if ( maVoicePluginPairs[luVoicePluginPairIndex].mpVoice == lpVoice )
+        {
+            return true;
+        }
+    }
+    return false;
 }
 
 // ============================================================================
@@ -436,34 +465,15 @@ void SpliceManager::DestroyVoice( VoicePluginPair* apVoicePluginPair )
             lpfnAssert( "Trying to destroy NULL voice" );
     }
 
-    // Scan the mono pool for a pair whose voice matches the one being destroyed.
-    bool lbInMonoPool = false;
-    for ( u32 lu = 0; lu < mMonoVoicePool.muPooledVoiceCount; ++lu )
-    {
-        if ( mMonoVoicePool.maVoicePluginPairs[lu].mpVoice == apVoicePluginPair->mpVoice )
-        {
-            lbInMonoPool = true;
-            break;
-        }
-    }
-    if ( lbInMonoPool )
+    // DWARF SpliceManager.cpp:452 VoicePool::IsVoiceInPool: ARTIST inlines it at both tests (no out-of-line copy).
+    if ( mMonoVoicePool.IsVoiceInPool( apVoicePluginPair->mpVoice ) )
     {
         AssertCallbackFunc lpfnAssert = gpSpliceManager->mAssertCallbackFunc;
         if ( lpfnAssert )
             lpfnAssert( "Trying to destroy a mono pooled voice" );
     }
 
-    // Scan the stereo pool likewise.
-    bool lbInStereoPool = false;
-    for ( u32 lu = 0; lu < mStereoVoicePool.muPooledVoiceCount; ++lu )
-    {
-        if ( mStereoVoicePool.maVoicePluginPairs[lu].mpVoice == apVoicePluginPair->mpVoice )
-        {
-            lbInStereoPool = true;
-            break;
-        }
-    }
-    if ( lbInStereoPool )
+    if ( mStereoVoicePool.IsVoiceInPool( apVoicePluginPair->mpVoice ) )
     {
         AssertCallbackFunc lpfnAssert = gpSpliceManager->mAssertCallbackFunc;
         if ( lpfnAssert )
@@ -512,20 +522,20 @@ void SpliceManager::FreeStereoVoicePlugInPair( VoicePluginPair* apVoicePluginPai
 SpliceManager::VoicePluginPair*
 SpliceManager::VoicePool::AllocateVoicePluginPairToSpliceSample( SpliceSample* /*apSpliceSample*/ )
 {
-    const s32 liFreeIndex = miPooledVoiceStackFreeIndex;
-    if ( liFreeIndex < 0 )
-        return 0;
-
-    if ( liFreeIndex >= static_cast<s32>( muPooledVoiceCount ) )
+    // No local: ARTIST 0x8268AD60 re-reads miPooledVoiceStackFreeIndex after the assert and post-decrements
+    // it in the pop (`addi r11,r11,-1 ; stw r11,0x304(r31)`); the exhausted-stack `return 0` follows the pop.
+    if ( miPooledVoiceStackFreeIndex >= 0 )
     {
-        SpliceManager::AssertCallbackFunc lpfnAssert = gpSpliceManager->mAssertCallbackFunc;
-        if ( lpfnAssert )
-            lpfnAssert( "Pooled voice stack index too big" );
-    }
+        if ( miPooledVoiceStackFreeIndex >= static_cast<s32>( muPooledVoiceCount ) )
+        {
+            SpliceManager::AssertCallbackFunc lpfnAssert = gpSpliceManager->mAssertCallbackFunc;
+            if ( lpfnAssert )
+                lpfnAssert( "Pooled voice stack index too big" );
+        }
 
-    VoicePluginPair* lpResult = mapVoicePluginPairsStack[miPooledVoiceStackFreeIndex];
-    miPooledVoiceStackFreeIndex = liFreeIndex - 1;
-    return lpResult;
+        return mapVoicePluginPairsStack[miPooledVoiceStackFreeIndex--];
+    }
+    return 0;
 }
 
 // ============================================================================

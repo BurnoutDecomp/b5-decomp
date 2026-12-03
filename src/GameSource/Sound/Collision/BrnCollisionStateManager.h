@@ -1,6 +1,7 @@
 #ifndef BRN_SOUND_LOGIC_COLLISION_COLLISION_STATE_MANAGER_H
 #define BRN_SOUND_LOGIC_COLLISION_COLLISION_STATE_MANAGER_H
 
+#include <ppcintrinsics.h>   // _CountLeadingZeros64 (DebugFlagIndex)
 #include "types.hpp"
 #include <cstddef>
 #include "GameSource/Sound/Module/LogicModule/BrnStateManager.h"   // BrnSound::Logic::BrnStateManager (committed base)
@@ -104,11 +105,11 @@ extern const char* const KAPC_ACTION_NAMES[7];
 extern const char* const KAPC_IMPACT_TIME_NAMES[2];
 extern const char* const KAPC_FATALITY_NAMES[3];
 extern const char* const KAPC_MATERIAL_NAMES[25];
+// ARTIST computes this as `cntlzd ; subfic 63` (Debug_GetMaterialName 0x82688798): the XDK's own
+// _CountLeadingZeros64 (ppcintrinsics.h), as CgsFastBitArray.h calls it. Zero gives 63 - 64 = -1.
 inline u32 DebugFlagIndex(u64 lxFlags)
 {
-    u32 luIndex = static_cast<u32>(-1);
-    while (lxFlags) { ++luIndex; lxFlags >>= 1; }
-    return luIndex; // 63-cntlzd(flags), including -1 for zero
+    return static_cast<u32>(63 - _CountLeadingZeros64(lxFlags));
 }
 
 enum ECollisionSpliceTags

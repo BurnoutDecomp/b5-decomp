@@ -47,7 +47,10 @@ public:
     // For the player manager (meMapState 1) this is the base compare.
     virtual bool IsStateAlias(s32 liState) override
     {
-        return (liState == 1 && meMapState == 2) || meMapState == liState;
+        // ARTIST 0x82683D50: the alias arm returns at once (`li r3,1; blr`), then the plain compare (subf/cntlzw).
+        if (liState == 1 && meMapState == 2)
+            return true;
+        return liState == meMapState;   // subf r11,r4,r11 (the argument first, as StateManager::IsStateAlias)
     }
 
     // DWARF BrnVehicleStateManager.h:141: static, int32_t index, defined in the header

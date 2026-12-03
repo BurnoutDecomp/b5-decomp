@@ -99,6 +99,8 @@ const char* CollisionStateManager::Debug_GetMaterialName(
     u64 lxMaterial, InputCollision::EPipeline lePipeline) const
 {
     const u32 luIndex = DebugFlagIndex(lxMaterial);
+    // ARTIST 0x82688798 branches `beq` to the prop-pipeline arm (0x826887D0), laid after the regular lookup;
+    // if/return, conditional expression and switch all keep the prop arm inline (61.9 / 61.9 / 57.1).
     if (lePipeline == InputCollision::E_PROP)
         return mPropsCrashBinList.mMaterialNames(luIndex);
     return luIndex < 25 ? KAPC_MATERIAL_NAMES[luIndex] : "[Bad]";
