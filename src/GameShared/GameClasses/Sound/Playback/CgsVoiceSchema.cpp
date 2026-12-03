@@ -47,25 +47,21 @@ namespace Playback
 // the asm reloads 8(r31) in the loop.
 // ---------------------------------------------------------------------------
 VoiceSchema::VoiceSchema(u32 au32FeatureSchemaCount)
+    : Entity(VoiceSchema::SK_TYPE_NAME)
 {
-    mTypeName            = VoiceSchema::SK_TYPE_NAME;   // 4(this) <- dword_83008280
     mu32FeatureSchemaCount = au32FeatureSchemaCount;    // 8(this)
     mu32SlotCount        = 0;                           // 0xC(this)
     mu32ParameterCount   = 0;                           // 0x10(this)
     mu32OutputParamCount = 0;                           // 0x14(this)
 
-    if (au32FeatureSchemaCount != 0)                    // cmplwi r4,0 ; beq
+    // A plain `for` over the stored count (the entry test folds to `cmplwi r4,0 ; beq`); the loop bound is
+    // the member, reloaded on every pass (0x82691EE8 / 0x82691F14), as is the slot's bounds assert
+    // (the private accessor GetFeatureSchemaAddress, DWARF CgsDataStructures.h:1362, assert :1364).
+    for (u32 lu32I = 0; lu32I < mu32FeatureSchemaCount; ++lu32I)
     {
-        u32 lu32I = 0;                                  // r30 <- 0
-        do
-        {
-            // X360 reloads mu32FeatureSchemaCount each pass for the bounds assert.
-            CGS_ASSERT(lu32I < mu32FeatureSchemaCount,
-                       "lu32I < mu32FeatureSchemaCount");
-            mapFeatureSchema[lu32I] = 0;                // stw r28, 0(r29) ; slot = null
-            ++lu32I;                                    // addi r30, r30, 1
-        }
-        while (lu32I < mu32FeatureSchemaCount);          // cmplw ; blt loop
+        CGS_ASSERT_AT(lu32I < mu32FeatureSchemaCount,
+                   "lu32I < mu32FeatureSchemaCount", CGS_ARTIST_VOICE_SCHEMA_HEADER, 1364);
+        mapFeatureSchema[lu32I] = 0;                    // stw r28, 0(r29) ; slot = null
     }
 }
 

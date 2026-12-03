@@ -21,7 +21,7 @@
 // mPad[20]) is superseded by the DWARF-named owning layout in the header; the
 // IsStateAlias accessor is now inline in CgsStateManager.h (member access by name --
 // meMapState).
-
+#define CGS_ARTIST_CGSSTATEMANAGER_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Logic/CgsStateManager.h"
 namespace CgsSound
 {
 namespace Logic
@@ -113,31 +113,16 @@ StateManager::StateManager()
 {
 }
 
-Content* StateManager::GetContent(const CgsSound::Playback::Name& arName)
+Content* StateManager::GetContent(CgsSound::Playback::Name lName)
 {
     // DWARF CgsStateManager.h:495 local liCount. ARTIST 0x826AC9F8 indexes the pool again for
     // the result (a second operator[] call); Name::operator== compares the argument first.
     for (s32 liCount = 0; liCount < KI_NUM_CONTENT_SLOTS; ++liCount)
     {
-        if (mContentPool.IsObjectAllocated(liCount) && mContentPool[liCount].mName == arName)
+        if (mContentPool.IsObjectAllocated(liCount) && mContentPool[liCount].mName == lName)
             return &mContentPool[liCount].mContent;
     }
     return 0;
-}
-
-Content* StateManager::RegisterContent(const CgsSound::Playback::Name& arName)
-{
-    CGS_ASSERT(GetContent(arName) == 0,
-               "You cannot register content multiple times.");
-
-    const s32 liSlot = mContentPool.AllocateObject();
-    CGS_ASSERT(liSlot != -1, "No free registered content slots.");
-    if (liSlot == -1)
-        return 0;
-
-    RegisteredContent& lrEntry = mContentPool[liSlot];
-    lrEntry.mName = arName;
-    return &lrEntry.mContent;
 }
 
 // ---------------------------------------------------------------------------

@@ -146,6 +146,10 @@ public:
     public:
         RegisteredContent() : mName(), mContent() {}
 
+        // DWARF CgsStateManager.h:356 `void Construct(Name)`: stores the key (ARTIST's RegisterContent loads the
+        // name before indexing the slot, as an inlined by-value call does).
+        void Construct(CgsSound::Playback::Name lName) { mName = lName; }
+
         CgsSound::Playback::Name mName;       // +0x00
         CgsSound::Logic::Content mContent;    // +0x04 (12 bytes on X360)
     };
@@ -203,8 +207,10 @@ public:
     // Content registry @ 0x826AC9F8 / 0x826C7740. The key is the playback Name
     // stored at element +0 and the returned Content is the embedded sub-object at
     // element +4.
-    Content* GetContent(const CgsSound::Playback::Name& arName);
-    Content* RegisterContent(const CgsSound::Playback::Name& arName);
+    // DWARF takes the Name by value (h:493 / h:471): ARTIST's RegisterContent copies it to a stack slot
+    // and passes the slot's address to GetContent (0x826C7750..0x826C7760).
+    Content* GetContent(CgsSound::Playback::Name lName);
+    Content* RegisterContent(CgsSound::Playback::Name lName);
 
     // CgsStateManager.h:363 (DWARF) @ 0x8268DFE8. Register a per-class RTTI
     // descriptor into StateManager's static ClassTypeInfo<StateManager> array.
@@ -289,6 +295,20 @@ protected:
     State* CreateState(s32 liStateType);
     friend struct State;
 };
+
+// DWARF CgsStateManager.h:471: defined after the class in the header (ARTIST's asserts name this header, lines
+// 473 and 476; the out-of-line COMDAT copy is 0x826C7740). The slot is indexed twice, once for the name store and
+// once for the returned sub-object, and a failed allocation only asserts.
+#define CGS_ARTIST_CGSSTATEMANAGER_H_FILE "..\..\..\GameShared\GameClasses\Sound/Logic/CgsStateManager.h"
+inline Content* StateManager::RegisterContent(CgsSound::Playback::Name lName)
+{
+    CGS_ASSERT_AT(0 == GetContent(lName), "You cannot register content multiple times.",
+                  CGS_ARTIST_CGSSTATEMANAGER_H_FILE, 473);
+    const s32 liSlot = mContentPool.AllocateObject();
+    CGS_ASSERT_AT(liSlot != -1, "No free registered content slots.", CGS_ARTIST_CGSSTATEMANAGER_H_FILE, 476);
+    mContentPool[liSlot].Construct(lName);
+    return &mContentPool[liSlot].mContent;
+}
 
 }
 }

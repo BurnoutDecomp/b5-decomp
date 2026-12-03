@@ -31,6 +31,12 @@ struct Entity
     Name mName;      // CgsDataStructures.h:201  (+0) interned entry name
     Name mTypeName;  // CgsDataStructures.h:202  (+4) interned entry type-name
 
+    // DWARF CgsDataStructures.h:109 / :114: the only constructors (there is no default one). The type name
+    // is stored by the base initialiser, ahead of the derived members' stores: ARTIST's
+    // VoiceSchema::VoiceSchema 0x82691E98 stores +4 first and leaves mName (+0) untouched.
+    Entity(Name lTypeName) : mTypeName(lTypeName) {}
+    Entity(Name lName, Name lTypeName) : mName(lName), mTypeName(lTypeName) {}
+
     // CgsDataStructures.h (DWARF, part of the deferred Entity surface above). The
     // interned entry name accessor. FLAG (additive home-grow): the SpliceBankStatistics
     // TTY dump reads a ContentSpec's name via GetName() (X360 SpliceBankStatistics::

@@ -38,7 +38,7 @@ public:
     // only seeds mTypeName, which requires the embedding Entity base to be default-
     // constructible. FLAG: ADDITIVE home-grow for the VoiceSchema TU; shape-only,
     // not a recon'd standalone ctor TU (K_NULL_NAME semantics are 0).
-    Name() : mHash(0) {}
+    Name() {}
 
     // CgsCommon.h:126. Construct from a C string: hash + intern it. Constructing a
     // Name from a string interns it (MakeHash -> Store), which is exactly what the
