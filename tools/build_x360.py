@@ -67,10 +67,14 @@ FLAGS = [
 #   src/SDKs/EATech/eajobs/: /Os. The EA job manager, 0x82BC9830..0x82BCC704: 44 of 88 functions,
 #   e.g. EntryPoint::SetName 0x82BC9870, Event::Run 0x82BC98BC, JobScheduler::Destroy 0x82BC9B08,
 #   ~AutoTryLockEventList 0x82BC9C6C.
+#   src/SDKs/EATech/eathread/: /Os. EAThread, 0x82B42328..0x82B445BC: 25 of 61 functions, e.g.
+#   DynamicThreadArray::CheckDynamicThreadArray 0x82B42354, GetThreadId 0x82B42580, Mutex::Lock
+#   0x82B42824, Semaphore::~Semaphore 0x82B42974.
 PATH_FLAGS = {
     "vendor/dirtysdk/": ["/GF-"],
     "src/GameShared/Jobs/PolygonSoupTester/": ["/Od", "/Ob0"],
     "src/SDKs/EATech/eajobs/": ["/Os"],
+    "src/SDKs/EATech/eathread/": ["/Os"],
 }
 
 

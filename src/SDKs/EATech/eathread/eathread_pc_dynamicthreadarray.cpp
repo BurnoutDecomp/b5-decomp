@@ -1,8 +1,3 @@
-// XDK size optimization matches the compact loop and tests at ARTIST 0x82B42328.
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
-#endif
-
 #include <xtl.h>
 #include "SDKs/EATech/eathread/eathread_pc_dynamicthreadarray.h"
 #include "eathread/eathread.h"
