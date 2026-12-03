@@ -44,6 +44,21 @@ namespace postfx
             f32 m_projFarPlane;     // +0x14  projection far plane
             f32 m_dofAmount;        // +0x18
             f32 m_blurRadius;       // +0x1C
+
+            // DWARF rwgpfxdof.h:43 State(): the tuning defaults. ARTIST stores them inline in
+            // DepthOfField::DepthOfField (0x82402CE8..0x82402D30) as the m_state member initializer, between the
+            // program slot's null store and m_bParametersDirty's.
+            State()
+            {
+                m_focalPlanes[0] = 0.1f;
+                m_focalPlanes[1] = 10.0f;
+                m_focalPlanes[2] = 100.0f;
+                m_focalPlanes[3] = 1000.0f;
+                m_projNearPlane  = 0.1f;
+                m_projFarPlane   = 1000.0f;
+                m_dofAmount      = 1.0f;
+                m_blurRadius     = 4.5f;
+            }
         };
 
         // The effect's construction parameters (DWARF DepthOfField::Parameters); its leading member

@@ -2,20 +2,16 @@
 // rw::audio::core::SinePlayer -- the sine-tone generator source plug-in bodies.
 //
 // Reconstructed from BURNOUT_X360_ARTIST.XEX (PowerPC); the asm is authoritative for every
-// store and branch. See plugins/SinePlayer.h for the byte-exact layout and the per-function
-// X360 addresses. The synthesis maths is scalar (fdivs/fmuls/fadds/fsubs + libc sin); the
-// rodata immediates are ordinary constants (2pi, 1.0), reproduced below.
-//
-// The two vtable data symbols the constructor / deleting destructor install are opaque
-// pointers in the XEX (off_8217F544 = the SinePlayer v-table, off_820AA810 = the shared base
-// PlugIn v-table reinstalled on teardown). They are modelled as honest null placeholders so
-// the bodies link without fabricating their contents -- they are installed/reinstalled only,
-// never dereferenced here.
+// store and branch. See plugins/SinePlayer.h for the layout and the per-function X360
+// addresses. The synthesis maths is scalar (fdivs/fmuls/fadds/fsubs plus the XDK `sin`); the
+// 2pi / 1.0 / 0.0 immediates are plain literals (ARTIST loads them from the shared literal pool,
+// 0x82001C94 / 0x82001C98 / 0x82001CC0).
 // =====================================================================================
 
 #include "rw/audio/core/plugins/SinePlayer.h"
 
 #include <cmath> // std::sin (the X360 `sin` libc call)
+#include <cstddef> // offsetof
 
 namespace rw
 {
@@ -24,195 +20,116 @@ namespace audio
 namespace core
 {
 
-namespace
+// GetSize @0x82B98308 -- the plug-in instance footprint: li r3, 0x48.
+unsigned int SinePlayer::GetSize(PlugInConfig *)
 {
-// rodata immediates (grounded by the asm's flt_* loads; loaded single-precision via lfs).
-const f32 KF_TWO_PI = 6.2831855f; // flt_82001C94 (2pi)
-const f32 KF_ONE    = 1.0f;       // flt_82001C98
-const f32 KF_ZERO   = 0.0f;       // flt_82001CC0
-
-// off_8217F544 -- the SinePlayer run-time v-table installed by CreateInstance.
-// off_820AA810 -- the base PlugIn v-table the deleting destructor reinstalls (shared with
-// Gain / RawPuller2 / Pan2D1 / ReverbModel1). Opaque data symbols in the XEX; modelled as
-// honest placeholders (installed/reinstalled only, never dereferenced here).
-void *const KVTABLE_SINEPLAYER = 0; // off_8217F544
-void *const KVTABLE_PLUGIN_BASE = 0; // off_820AA810
-} // namespace
-
-// ---------------------------------------------------------------------------
-// CreateInstance @0x82BA3FB8 -- placement-construct. Install the vtable (only when self is
-// non-null, per the asm's guard), clear the phase, point the base attribute pointer at the
-// frequency attribute, clear the frequency, and clear the playing flag. Returns 1.
-// ---------------------------------------------------------------------------
-int SinePlayer::CreateInstance(SinePlayer *self)
-{
-    if (self)
-        self->mBase.mpVTable = KVTABLE_SINEPLAYER; // off_8217F544
-    self->mfPhase = KF_ZERO;                         // +0x38
-    self->mBase.mpAttributes = &self->mfFrequency;   // +0x0C -> &(+0x30)
-    self->mfFrequency = KF_ZERO;                      // +0x30
-    self->mbPlaying = 0;                              // +0x3C
-    return 1;
+    return sizeof(SinePlayer);
 }
 
 // ---------------------------------------------------------------------------
-// GetSize @0x82B98308 -- the plug-in instance footprint the factory allocates.
-//   li r3, 0x48
-// The console footprint is 72 (li r3,0x48); the host object is wider (the widened
-// PlugInBaseView pointers), and GetSize is the stage factory's allocation stride --
-// host sizeof (the tree-wide stage-carve audit landed with the phase-D Dac slice;
-// the whole family is uniform on host sizeof now).
+// CreateInstance @0x82BA3FB8 -- PlugIn::Initialize<SinePlayer> (the null-checked placement
+// construction, which installs the vtable, then points the base attribute pointer at mAttribute)
+// inlined, then the angle, the frequency attribute and the playing flag cleared; returns true.
 // ---------------------------------------------------------------------------
-int SinePlayer::GetSize()
+bool SinePlayer::CreateInstance(PlugIn *pPlugIn, void * /*pConstructorParams*/)
 {
-    // X360-LITERAL TRAP: the console immediate is this object's CONSOLE footprint, but
-    // GetSize is the plug-in factory's allocation stride -- it allocates GetSize() bytes and
-    // constructs the object into them. On the host the object is larger (widened vptr and
-    // pointers), so returning the console value under-allocates and corrupts what follows.
-    // Return host sizeof; the console immediate stays in the comment above.
-    return static_cast<int>(sizeof(SinePlayer));   // X360: li r3, 0x48
-// li r3, 0x48 -- X360 instance footprint, not host sizeof(SinePlayer)
+    SinePlayer *pSinePlayer = static_cast<SinePlayer *>(pPlugIn);
+    Initialize(pSinePlayer, offsetof(SinePlayer, mAttribute));
+    pSinePlayer->mAngle = 0.0f;
+    pSinePlayer->mAttribute[ATTRIBUTE_SETFREQUENCY].f32 = 0.0f;
+    pSinePlayer->mPlaying = false;
+    return true;
 }
 
 // ---------------------------------------------------------------------------
 // PlayHandler @0x82B9B900 -- replay of a queued Play command. Latch the command's start
-// time into the target's mdStartTime (a double) and raise the playing flag.
-//   target = static_cast<SinePlayer *>(cmd->pObject); target->mdStartTime = cmd->mdStartTime; target->mbPlaying = 1;
-//   return the command record size (the ring advance).
+// time and raise the playing flag; return the command record size (the ring advance).
 // ---------------------------------------------------------------------------
-int SinePlayer::PlayHandler(Command *lpCommand)
+int SinePlayer::PlayHandler(Command *pCommand)
 {
-    SinePlayerPlayCommand *cmd = reinterpret_cast<SinePlayerPlayCommand *>(lpCommand);
-    SinePlayer *self = static_cast<SinePlayer *>(cmd->pObject);      // *(a1 + 4)
-    self->mdStartTime = cmd->mdStartTime;  // stfd f0, 0x28  (double from *(a1 + 8))
-    self->mbPlaying = 1;                    // stb 1, 0x3C
-    // RECORD STRIDE (X360-literal trap): the asm's `li r3,0x10` IS the console
-    // sizeof(SinePlayerPlayCommand) ({int(*)(Command*), SinePlayer*, f64} = 4+4+8). The ring
-    // consumer System::ExecuteCommands advances lpCursor by exactly this return, so it must
-    // be the HOST sizeof (24 on x64) -- returning the literal 16 would leave the cursor 8
-    // bytes short and the next iteration would read a Command header straddling the
-    // middle of this record. Any future SinePlayer producer (an EventEvent) must advance the
-    // cursor by the same sizeof, never by 16.
-    return static_cast<int>(sizeof(SinePlayerPlayCommand)); // X360: li r3,0x10 @0x82B9B90C
+    PlayCommand *pPlayCommand = static_cast<PlayCommand *>(pCommand);
+    SinePlayer *self = static_cast<SinePlayer *>(pCommand->pObject); // *(a1 + 4)
+    self->mStartTime = pPlayCommand->startTime; // stfd f0, 0x28 (double from *(a1 + 8))
+    self->mPlaying = true;                      // stb 1, 0x3C
+    return sizeof(PlayCommand);                 // li r3, 0x10
 }
 
 // ---------------------------------------------------------------------------
 // StopHandler @0x82B9B920 -- replay of a queued Stop command. Clear the target's playing
-// flag.
-//   static_cast<SinePlayer *>(cmd->pObject)->mbPlaying = 0; return the command record size (the ring advance).
+// flag; return the command record size (the ring advance).
 // ---------------------------------------------------------------------------
-int SinePlayer::StopHandler(Command *lpCommand)
+int SinePlayer::StopHandler(Command *pCom)
 {
-    Command *cmd = reinterpret_cast<Command *>(lpCommand);
-    static_cast<SinePlayer *>(cmd->pObject)->mbPlaying = 0; // stb 0, 0x3C
-    // RECORD STRIDE (X360-literal trap): the asm's `li r3,8` IS the console
-    // sizeof(Command) ({int(*)(Command*), SinePlayer*} = 4+4). System::
-    // ExecuteCommands advances the ring cursor by this return, so it must be the HOST sizeof
-    // (16 on x64) -- an 8-byte advance over a 16-byte record would land the cursor on this
-    // record's mpTarget and call the SinePlayer pointer as the next command handler. Any
-    // future producer must advance by the same sizeof, never by 8.
-    return static_cast<int>(sizeof(Command)); // X360: li r3,8 @0x82B9B928
+    static_cast<SinePlayer *>(pCom->pObject)->mPlaying = false; // stb 0, 0x3C
+    return sizeof(Command);                                      // li r3, 8
 }
 
 // ---------------------------------------------------------------------------
 // PreProcess @0x82B9B938 -- stow the requested sample count (the 4th argument). Returns 0.
-//   self->mSamplesRequested = a4;
 // ---------------------------------------------------------------------------
-int SinePlayer::PreProcess(SinePlayer *self, int /*a2*/, int /*a3*/, int a4)
+int SinePlayer::PreProcess(PlugIn *pPlugInLs, Mixer * /*pMixer*/, bool /*discontinuity*/, int outputSamplesRequested)
 {
-    self->mSamplesRequested = a4; // stw r6, 0x40
+    static_cast<SinePlayer *>(pPlugInLs)->mOutputSamplesRequested = outputSamplesRequested; // stw r6, 0x40
     return 0;
 }
 
 // ---------------------------------------------------------------------------
 // Process @0x82B9B948 -- per-frame entry. First publish this frame's descriptor into the
-// context (sample count / channel count / sample rate). If not playing, return 0. Otherwise
-// synthesise one output sample per requested sample: samples whose stream time precedes the
-// scheduled start time are written as silence, the rest carry the running phase's sine
-// (written to every channel). The phase accumulator advances by (rate/sampleRate)*freq*2pi
-// per sample and wraps at 2pi. Finally ping-pong the context's src/dst buffer slots.
-//   r3 == self, r4 == ctx.
+// mixer (sample count / channel count / sample rate). If not playing, report unavailable.
+// Otherwise synthesise one output sample per requested sample: samples whose stream time
+// precedes the scheduled start time are written as silence, the rest carry the running
+// angle's sine (written to every channel). The angle advances by (rate/sampleRate)*freq*2pi
+// per sample and wraps at 2pi. Finally ping-pong the mixer's src/dst buffer slots.
 // ---------------------------------------------------------------------------
-int SinePlayer::Process(SinePlayer *self, AudioProcessContext *ctx)
+BufferStatus SinePlayer::Process(PlugIn *pPlugInLs, Mixer *pMixer, bool /*discontinuity*/)
 {
-    AudioFormat        *pFormat = ctx->mpFormat;   // v7 = *(ctx + 0x30018)
-    AudioChannelBuffer *pDst    = ctx->mpDstBuffer; // v8 = *(ctx + 0x30010)
+    SinePlayer *self = static_cast<SinePlayer *>(pPlugInLs);
 
-    // Publish this frame's descriptor into the context (before the playing gate).
-    ctx->mNumSamples    = static_cast<u32>(self->mSamplesRequested); // +0x30020
-    ctx->mbChannelCount = self->mBase.mbChannelCount;                // +0x3002C
-    ctx->mfSampleRate   = pFormat->mfSampleRate;                     // +0x30024 = *(v7 + 0x0C)
+    // Publish this frame's descriptor into the mixer (before the playing gate).
+    pMixer->mNumSamples = self->mOutputSamplesRequested; // +0x30020
+    pMixer->mbChannelCount = self->mOutputChannels;      // +0x3002C
+    pMixer->mfSampleRate = pMixer->mpFormat->mfSampleRate; // +0x30024 = *(format + 0x0C)
 
-    if (!self->mbPlaying) // +0x3C
-        return 0;
+    SampleBuffer *pDst = pMixer->mpDstBuffer; // *(mixer + 0x30010), loaded before the playing gate (0x82B9B9A0)
 
-    const int channelCount = self->mBase.mbChannelCount; // +0x21
-    const int frameCount   = self->mSamplesRequested;     // +0x40
+    if (!self->mPlaying) // +0x3C
+        return BUFFERSTATUS_UNAVAILABLE;
 
-    // Per-sample phase increment: (rateScale / sampleRate) * frequency * 2pi. The rate scale
-    // is the context's downstream gain slot (mfResampleGain @+0x30028), read as-is.
-    const f32 phaseInc = static_cast<f32>(
-        ((ctx->mfResampleGain / pFormat->mfSampleRate) * self->mfFrequency) * KF_TWO_PI);
+    // Per-sample angle increment: (rateScale / sampleRate) * frequency * 2pi.
+    const f32 angleIncrement =
+        ((pMixer->mfResampleGain / pMixer->mpFormat->mfSampleRate) * self->mAttribute[ATTRIBUTE_SETFREQUENCY].f32) *
+        6.2831855f;
 
-    if (frameCount > 0)
+    for (int sample = 0; sample < self->mOutputSamplesRequested; ++sample)
     {
-        for (int sample = 0; sample < frameCount; ++sample)
+        // Stream time of this output sample.
+        const f64 sampleTime = ((1.0f / pMixer->mpFormat->mfSampleRate) * static_cast<f32>(sample)) + pMixer->mdStreamTime;
+
+        if (sampleTime >= self->mStartTime) // +0x28
         {
-            // Stream time of this output sample.
-            const f32 invRate    = KF_ONE / pFormat->mfSampleRate;               // fdivs (single)
-            const f64 sampleTime = static_cast<f64>(invRate * static_cast<f32>(sample))
-                                   + ctx->mdStreamTime;                          // + *(ctx + 0x30000)
-
-            if (sampleTime < self->mdStartTime) // +0x28
+            // Emit the current angle's sine into every channel.
+            for (u32 channel = 0; channel < self->mOutputChannels; ++channel)
             {
-                // Not started yet: write silence to every channel.
-                for (int ch = 0; ch < channelCount; ++ch)
-                {
-                    const int idx = pDst->muStride * ch + sample;
-                    pDst->mpSamples[idx] = KF_ZERO;
-                }
+                f32 *pChannel = pDst->mpSamples + pDst->muStride * channel;
+                pChannel[sample] = static_cast<f32>(std::sin(self->mAngle));
             }
-            else
-            {
-                // Emit the current phase's sine into every channel (recomputed per channel,
-                // as the compiler did not hoist the libc sin call).
-                for (int ch = 0; ch < channelCount; ++ch)
-                {
-                    const int idx = pDst->muStride * ch + sample;
-                    pDst->mpSamples[idx] = static_cast<f32>(std::sin(static_cast<f64>(self->mfPhase)));
-                }
-            }
-
-            // Advance and wrap the phase accumulator.
-            const f32 nextPhase = self->mfPhase + phaseInc; // fadds
-            self->mfPhase = nextPhase;
-            if (nextPhase >= KF_TWO_PI)
-                self->mfPhase = nextPhase - KF_TWO_PI; // fsubs
         }
+        else
+        {
+            // Not started yet: write silence to every channel.
+            for (u32 channel = 0; channel < self->mOutputChannels; ++channel)
+                pDst->mpSamples[pDst->muStride * channel + sample] = 0.0f;
+        }
+
+        // Advance and wrap the angle accumulator.
+        self->mAngle += angleIncrement;
+        if (self->mAngle >= 6.2831855f)
+            self->mAngle -= 6.2831855f;
     }
 
     // Ping-pong the src/dst buffer slots for the next stage (src <- old dst, dst <- old src).
-    AudioChannelBuffer *pOldDst = ctx->mpDstBuffer; // r10 = *(ctx + 0x30010)
-    AudioChannelBuffer *pOldSrc = ctx->mpSrcBuffer; // r9  = *(ctx + 0x3000C)
-    ctx->mpSrcBuffer = pOldDst;                     // *(ctx + 0x3000C) = r10
-    ctx->mpDstBuffer = pOldSrc;                     // *(ctx + 0x30010) = r9
-    return 1;
-}
-
-// ---------------------------------------------------------------------------
-// `vector deleting destructor' @0x82BA1DA0 -- reinstall the base PlugIn v-table, then
-// conditionally free. (~SinePlayer is trivial and folded away -- the asm performs no member
-// teardown, only the vtable reinstall.)
-//   self->mBase.mpVTable = off_820AA810;
-//   if (flags & 1) operator delete(self);
-//   return self;
-// ---------------------------------------------------------------------------
-void *SinePlayer::VectorDeletingDestructor(SinePlayer *self, char flags)
-{
-    self->mBase.mpVTable = KVTABLE_PLUGIN_BASE; // off_820AA810
-    if ((flags & 1) != 0)
-        ::operator delete(self);
-    return self;
+    pMixer->SwapBuffers();
+    return BUFFERSTATUS_AVAILABLE;
 }
 
 } // namespace core

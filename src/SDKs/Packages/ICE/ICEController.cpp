@@ -26,7 +26,6 @@ void ICEController::Construct(ICEPointers* lpICEPointers)
     mpMenuA = lpICEPointers->mpActionQueue;
     mpMenuC = lpICEPointers->mpICEMemory;
     mpMenuB = lpICEPointers->mpICETimer;
-    mpSubTakeSource = lpICEPointers->mpResourceManager;
 
     // Reset the counts, first format character and separate edit flag only.
     miStatusCount = 0;
@@ -34,8 +33,11 @@ void ICEController::Construct(ICEPointers* lpICEPointers)
     miStatusText  = 0;
     miEditFlag724C = 0;
 
-    // Editor UI on by default; the three edit-mode bools cleared.
+    // Editor UI on by default; the three edit-mode bools cleared. The resource-manager bind sits between the UI
+    // flag and the bools: ARTIST loads it (+0x14 of the pointer block, 0x8253DAA4) after the stb of the UI flag
+    // (0x8253DA9C) and stores it (0x8253DAC4) after the third bool, which fixes its place in the statement order.
     miShowUi     = 1;
+    mpSubTakeSource = lpICEPointers->mpResourceManager;
     miFlagOrient = 0;
     miFlagAux    = 0;
     miFlagReset  = 0;

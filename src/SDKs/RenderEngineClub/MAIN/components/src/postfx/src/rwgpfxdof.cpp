@@ -74,8 +74,6 @@ namespace
     };
 
     // The X360 assembly immediates this file uses.
-    const f32 KF_ZERO      = 0.0f;        // flt_82001CC0
-    const f32 KF_ONE       = 1.0f;        // flt_82001C98
     const f32 KF_HALF_PI   = 1.5707964f;  // flt_82047B38 -- the second (vertical) blur's angle
 }
 
@@ -87,21 +85,12 @@ namespace postfx
 {
     // X360 0x82402CA8.
     DepthOfField::DepthOfField(const Parameters& lParameters)
+        : m_depthOfFieldProgram(0)
+        , m_bParametersDirty(true)
     {
-        // The X360 nulls the program slot first (`stw r10(=0), 0(r31)` @0x82402CE0), then writes the
-        // default tuning state, then resolves the supplied parameters over the top of it.
-        m_depthOfFieldProgram = 0;
-
-        m_state.m_focalPlanes[0] = 0.1f;
-        m_state.m_focalPlanes[1] = 10.0f;
-        m_state.m_focalPlanes[2] = 100.0f;
-        m_state.m_focalPlanes[3] = 1000.0f;
-        m_state.m_projNearPlane  = 0.1f;
-        m_state.m_projFarPlane   = 1000.0f;
-        m_state.m_dofAmount      = 1.0f;
-        m_state.m_blurRadius     = 4.5f;
-        m_bParametersDirty       = true;
-
+        // The member initializers run in declaration order: the program slot is nulled, m_state takes State()'s
+        // defaults, then the dirty flag is raised (0x82402CE0, 0x82402CE8..0x82402D30, 0x82402D34); the supplied
+        // parameters are resolved over the top by SetState below.
         m_depthOfFieldProgram = PfxHelper::CreateProgram(1, kDofPixelProgram, sizeof(kDofPixelProgram), 0);
         renderengine::ProgramBuffer::GetVariableHandleByName(
             m_depthOfFieldProgram, reinterpret_cast<const u8*>("g_focalConstants1"), &m_focalConstants1Handle);
@@ -114,8 +103,8 @@ namespace postfx
     // X360 0x823F8AE0.
     void DepthOfField::SetState(const State& lState)
     {
-        const f32 lfMinimum = KF_ZERO;
-        const f32 lfMaximum = KF_ONE;
+        const f32 lfMinimum = 0.0f;   // flt_82001CC0 (shared literal pool)
+        const f32 lfMaximum = 1.0f;   // flt_82001C98 (shared literal pool)
 
         // Standard depth-linearisation constants from the camera projection near/far planes.
         const f32 lfZProjScale  = lState.m_projFarPlane / (lState.m_projFarPlane - lState.m_projNearPlane);
@@ -200,8 +189,8 @@ namespace postfx
                              PfxHelper::METHOD_16TAP_WITH_BILINEAR);
 
         // Separable 9-tap gaussian: horizontal into the work buffer, vertical back into the DoF buffer.
-        lpHelper->Blur9(lpWorkBufferTarget, lpDestRenderTarget, KF_ZERO,    m_state.m_blurRadius, KF_ONE);
-        lpHelper->Blur9(lpDestRenderTarget, lpWorkBufferTarget, KF_HALF_PI, m_state.m_blurRadius, KF_ONE);
+        lpHelper->Blur9(lpWorkBufferTarget, lpDestRenderTarget, 0.0f,       m_state.m_blurRadius, 1.0f);
+        lpHelper->Blur9(lpDestRenderTarget, lpWorkBufferTarget, KF_HALF_PI, m_state.m_blurRadius, 1.0f);
 
         return lpDestRenderTarget;
     }
