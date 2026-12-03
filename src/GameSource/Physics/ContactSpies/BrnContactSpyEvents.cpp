@@ -11,7 +11,7 @@
 // instance ids' embedded EntityIds (VolumeInstanceId::GetEntityId), the tag is the potential
 // contact's material / group halves when the contact is with the world (owner 0 in
 // mEntityIdB) and the invalid tag otherwise. ARTIST's asserts name the header (lines 239 /
-// 240), so the original body was header-inline; this copy is the out-of-line instance.
+// 240), so the body is header-inline (DWARF declares it in the struct); this copy is the out-of-line instance.
 namespace BrnPhysics
 {
 namespace ContactSpy
