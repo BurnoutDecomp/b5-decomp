@@ -1,5 +1,7 @@
 #include "GameShared/GameClasses/Network/Packeting/BitStream/CgsFloatQuantiser.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"          // CgsDev::StrStream (streamed asserts)
+#include "rw/math/fpu/scalar_operation.h"   // rw::math::fpu::Clamp (DWARF: Pack calls Clamp<float>)
 #define CGS_ARTIST_CGSFLOATQUANTISER_FILE "..\\..\\..\\GameShared\\GameClasses\\Network\\Packeting\\BitStream\\CgsFloatQuantiser.cpp"
 // Reconstructed from BURNOUT_X360_ARTIST.XEX (Hex-Rays "local variable allocation
 // failed" here, so this is decoded from the ASSEMBLY, not the pseudocode).
@@ -50,20 +52,19 @@ namespace CgsNetwork
     void FloatQuantiser::Pack(float lfValue, float lfMin, float lfMax, s32 liNumBits,
                               u32* lpuPackedValue)
     {
-        CGS_ASSERT(lfValue >= lfMin && lfValue <= lfMax,
-                   "Value  is outside the range :");
+        CGS_ASSERT_STREAM_AT(lfValue >= lfMin && lfValue <= lfMax,
+                             "Value " << lfValue << " is outside the range " << lfMin << ":" << lfMax << "\n",
+                             CGS_ARTIST_CGSFLOATQUANTISER_FILE, 54);
 
-        // Two fsels, lower bound first.
-        float lfClamped = lfValue;
-        if (lfClamped < lfMin) lfClamped = lfMin;
-        if (lfClamped > lfMax) lfClamped = lfMax;
+        // DWARF CgsFloatQuantiser.cpp:57 lists `lfFraction` and the rw::math::fpu::Clamp<float> call
+        // (two fsels, lower bound first).
+        const float lfClamped = rw::math::fpu::Clamp(lfValue, lfMin, lfMax);
 
         const s32 liRange   = 1 << liNumBits;   // 2^numBits (asm r11 = slw 1, numBits)
         const s32 liDivisor = liRange - 1;      // signed, via extsw -> fcfid -> frsp
 
-        const float fNormalised = (lfClamped - lfMin) / (lfMax - lfMin);
-        const float fScaled     = fNormalised * static_cast<float>(liDivisor) + 0.5f;
-        const u32   luPacked    = static_cast<u32>(SaturateToS64(fScaled));
+        const float lfFraction = (lfClamped - lfMin) / (lfMax - lfMin);
+        const u32   luPacked   = static_cast<u32>(lfFraction * static_cast<float>(liDivisor) + 0.5f);
 
         *lpuPackedValue = luPacked;
 
@@ -90,15 +91,16 @@ namespace CgsNetwork
 
         // The reconstructed value must sit within one increment of the range (the X360
         // streams "Value <v> is outside the range <min>:<max>" and fires the assert).
-        CGS_ASSERT(fValue >= (lfMin - fIncrement) && fValue <= (lfMax + fIncrement),
-                   "fValue is outside the range [lfMin - increment, lfMax + increment]");
+        CGS_ASSERT_STREAM_AT(fValue >= (lfMin - fIncrement) && fValue <= (lfMax + fIncrement),
+                             "Value " << fValue << " is outside the range " << (lfMin - fIncrement) << ":"
+                                      << (lfMax + fIncrement) << "\n",
+                             CGS_ARTIST_CGSFLOATQUANTISER_FILE, 125);
 
         // Four-fsel clamp: into [min-inc, max+inc], then into [min, max].
-        float fClamped = fValue;
-        if (fClamped < (lfMin - fIncrement)) fClamped = (lfMin - fIncrement);
-        if (fClamped > (lfMax + fIncrement)) fClamped = (lfMax + fIncrement);
-        if (fClamped < lfMin) fClamped = lfMin;
-        if (fClamped > lfMax) fClamped = lfMax;
+        float fClamped = (((lfMin - fIncrement) - fValue) >= 0.0f) ? (lfMin - fIncrement) : fValue;
+        fClamped       = (((lfMax + fIncrement) - fClamped) >= 0.0f) ? fClamped : (lfMax + fIncrement);
+        fClamped       = ((lfMin - fClamped) >= 0.0f) ? lfMin : fClamped;
+        fClamped       = ((lfMax - fClamped) >= 0.0f) ? fClamped : lfMax;
         *lpfValue = fClamped;
     }
 
@@ -125,11 +127,11 @@ namespace CgsNetwork
         const double ldMaxSteps = static_cast<double>((lfMax - lfMin) / lfIncrement) + 0.5;
 
         // fctidz + stfiwx: the low word of the saturated 64-bit step count.
-        *lpuPackedValue = static_cast<u32>(SaturateToS64(lfSteps));
+        *lpuPackedValue = static_cast<u32>(lfSteps);
 
         // fctiwz saturates, so an unbounded range (max FLT_MAX) counts 0x7FFFFFFF steps and
         // the bit loop below ends at 31 bits.
-        const u32 luNumValues = static_cast<u32>(SaturateToS32(ldMaxSteps)) + 1u;
+        const u32 luNumValues = static_cast<u32>(static_cast<s32>(ldMaxSteps)) + 1u;
         s32 liNumBits = 0;
         if (luNumValues != 0)
         {

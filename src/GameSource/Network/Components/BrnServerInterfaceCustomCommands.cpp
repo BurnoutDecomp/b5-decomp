@@ -724,8 +724,12 @@ int ServerInterfaceCustomCommands::ConvertError(int liMessageKind, int liMessage
 
     if (liMessageCode == KI_CODE_NOT_RECOGNISED)
     {
-        // The X360 streams "Server doesn't recongise: <code>\n" into the assert buffer.
-        CGS_FAIL("Server doesn't recongise");
+        // ARTIST 0x825838C0: the 4-byte kind fourcc is copied into a NUL-terminated char buffer
+        // (XMemCpy) and streamed into the assert: "Server doesn't recongise: <kind>\n" (cpp:1126).
+        char lacMessageKind[5];
+        XMemCpy(lacMessageKind, &liMessageKind, 4);
+        lacMessageKind[4] = 0;
+        CGS_FAIL_STREAM_AT("Server doesn't recongise: " << lacMessageKind << "\n", CGS_ARTIST_FILE, 1126);
         return 140;
     }
     if (liMessageCode == KI_CODE_TIMEOUT)
@@ -743,8 +747,16 @@ int ServerInterfaceCustomCommands::ConvertError(int liMessageKind, int liMessage
         }
     }
 
-    // Not in the table: the X360 streams "Unhandled custom command message type: <kind>/<code>".
-    CGS_FAIL("Unhandled custom command message type");
+    // Not in the table (ARTIST 0x825839E0): kind and code render as 4-char strings, both copied
+    // before the stream is opened, then "Unhandled custom command message type: <kind>/<code>\n".
+    char lacMessageKind[5];
+    char lacMessageCode[5];
+    XMemCpy(lacMessageKind, &liMessageKind, 4);
+    XMemCpy(lacMessageCode, &liMessageCode, 4);
+    lacMessageKind[4] = 0;
+    lacMessageCode[4] = 0;
+    CGS_FAIL_STREAM_AT("Unhandled custom command message type: " << lacMessageKind << "/" << lacMessageCode << "\n",
+                       CGS_ARTIST_FILE, 1159);
     return 1;
 }
 
@@ -762,8 +774,8 @@ int ServerInterfaceCustomCommands::ConvertEventScoreUploadError(int liMessageKin
     {
         // The X360 renders the 4-byte kind fourcc as a NUL-terminated 4-char string and streams
         // "Server doesn't recognise: <kind>\n" into CgsDev::Log::gpDebugPrint (off_82F335C8).
-        char lacKind[8];
-        std::memcpy(lacKind, &liMessageKind, 4);
+        char lacKind[5];
+        XMemCpy(lacKind, &liMessageKind, 4);
         lacKind[4] = 0;
         CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Server doesn't recognise: " << lacKind << "\n";
         return 140;
@@ -783,11 +795,16 @@ int ServerInterfaceCustomCommands::ConvertEventScoreUploadError(int liMessageKin
         }
     }
 
-    // Not in the table: the X360 de-inlines BeginAssert + a StrStream of
-    // "Unhandled custom command message type: <kind>/<code>\n" + FireAssert(...:1224). Collapsed
-    // to one CGS_ASSERT (the streamed kind/code are cosmetic diagnostics; string verbatim from
-    // rodata, trailing ': ' preserved).
-    CGS_FAIL("Unhandled custom command message type: ");
+    // Not in the table (ARTIST 0x82583C14): kind and code render as 4-char strings, then
+    // "Unhandled custom command message type: <kind>/<code>\n" is streamed into the assert (cpp:1224).
+    char lacMessageKind[5];
+    char lacMessageCode[5];
+    XMemCpy(lacMessageKind, &liMessageKind, 4);
+    XMemCpy(lacMessageCode, &liMessageCode, 4);
+    lacMessageKind[4] = 0;
+    lacMessageCode[4] = 0;
+    CGS_FAIL_STREAM_AT("Unhandled custom command message type: " << lacMessageKind << "/" << lacMessageCode << "\n",
+                       CGS_ARTIST_FILE, 1224);
     return 1;
 }
 
@@ -992,7 +1009,7 @@ void ServerInterfaceCustomCommands::HandleIncomingMessage(::LobbyApiMsgT* lpMsg)
     // Common tail: the reply is converted by the CURRENT action's converter (read before the
     // action is reset below): the event-score upload has its own, every other action uses
     // ConvertError.
-    typedef int (ServerInterfaceCustomCommands::*ErrorConverter)(int, int);
+    typedef int (*ErrorConverter)(int, int);      // static members: ARTIST calls them with the kind in r3, no `this`
     static const ErrorConverter KA_ACTION_ERROR_CONVERTERS[E_ACTION_COUNT] =
     {
         &ServerInterfaceCustomCommands::ConvertError,                  // [0]
@@ -1007,7 +1024,7 @@ void ServerInterfaceCustomCommands::HandleIncomingMessage(::LobbyApiMsgT* lpMsg)
         &ServerInterfaceCustomCommands::ConvertError,                  // [9]
         &ServerInterfaceCustomCommands::ConvertError,                  // [10]
     };
-    const int liError = (this->*KA_ACTION_ERROR_CONVERTERS[meCurrentAction])(liKind, liCode);
+    const int liError = KA_ACTION_ERROR_CONVERTERS[meCurrentAction](liKind, liCode);
     EndActionCore(liError);
 
     CustomCommandCallback lCallback = mpCallback;  // v75 = a1[9]

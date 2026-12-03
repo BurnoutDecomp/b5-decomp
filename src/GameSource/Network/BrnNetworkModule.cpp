@@ -354,14 +354,7 @@ namespace BrnNetwork
         *lpOutputBuffer->GetVehicleDriverInputInterface() = mVehicleDriverInputInterface;
         *lpOutputBuffer->GetVehicleInputInterface()       = mVehicleInputInterface;
 
-        // Inlined interface copy: reset the destination queue's length, append ours, copy the flag.
-        BrnTraffic::BrnTrafficIO::TrafficNetworkInputInterface* lpTrafficInput = lpOutputBuffer->GetTrafficNetworkInputInterface();
-        BrnTraffic::BrnTrafficIO::TrafficNetworkInputInterface::ActivateHullQueue& lrHullQueue =
-            const_cast<BrnTraffic::BrnTrafficIO::TrafficNetworkInputInterface::ActivateHullQueue&>(
-                lpTrafficInput->GetActivateHullQueue());
-        lrHullQueue.Clear();
-        lrHullQueue.Append(mTrafficNetworkInputInterface.GetActivateHullQueue());
-        lpTrafficInput->SetDiverged(mTrafficNetworkInputInterface.HasDiverged());
+        *lpOutputBuffer->GetTrafficNetworkInputInterface() = mTrafficNetworkInputInterface;
 
         *lpOutputBuffer->GetCrashNetworkInputInterface()  = mCrashNetworkInputInterface;
         *lpOutputBuffer->GetNetworkToGameStateInterface() = mNetworkToGameStateInterface;

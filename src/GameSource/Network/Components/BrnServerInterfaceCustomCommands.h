@@ -175,13 +175,14 @@ namespace BrnNetwork
         void EndAction(s32 liError, s32 liArg2);
 
         // ConvertError @ 0x82583888 -- map a {kind, code} fourcc pair to a server-interface
-        // error value using the static KA_CUSTOM_COMMAND_ERROR_MAPPING table.
-        int ConvertError(int liMessageKind, int liMessageCode);
+        // error value using the static KA_CUSTOM_COMMAND_ERROR_MAPPING table. A static member:
+        // ARTIST takes the kind in r3 and the code in r4 (no `this`; 0x82583894 stores r3 as the kind).
+        static int ConvertError(int liMessageKind, int liMessageCode);
 
         // ConvertEventScoreUploadError @ 0x82583B10 -- like ConvertError but streams the 'badc'
         // diagnostic into CgsDev::Log::gpDebugPrint (not the assert path); scans the same static
         // KA_CUSTOM_COMMAND_ERROR_MAPPING table for the generic {kind, code} rows.
-        int ConvertEventScoreUploadError(int liMessageKind, int liMessageCode);
+        static int ConvertEventScoreUploadError(int liMessageKind, int liMessageCode);   // no `this` (0x82583B1C)
 
         // _CustomCommandSentCallback @ 0x8258F020 -- the LobbyApiRequestCB completion
         // trampoline: forwards to HandleIncomingMessage(lpUserData, lpMsg). Signature must

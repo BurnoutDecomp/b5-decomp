@@ -47,7 +47,9 @@ namespace BrnNetwork
 
     struct LocalEventScoreUploadData
     {
-        u64 mu64EventID;   // +0x00
+        // s64: _UploadEventScoreCallback (0x82565544) hands this member's address straight to
+        // Array<__int64,15>::Append (const __int64&): a u64 here would bind a stack temporary.
+        s64 mu64EventID;   // +0x00
         u32 muScore;       // +0x08
         s32 meGameMode;    // +0x0C  (EGameModeType underlying s32)
     };

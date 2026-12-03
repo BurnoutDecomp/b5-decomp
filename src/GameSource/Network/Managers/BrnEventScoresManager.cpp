@@ -448,8 +448,8 @@ namespace BrnNetwork
         if ( lbSuccess && lpEventScoresManager->meState == KI_STATE_UPLOADING )
         {
             // Move every uploaded record off the pending list onto a fresh "uploaded scores" event.
-            UploadedScoresEvent lUploadedScoresEvent;
-            lUploadedScoresEvent.miNumEvents = 0;
+            CgsContainers::Array<s64, 15> lUploadedScoresEvent;   // ARTIST: Array<__int64,15>::Append (0x8254D5A8)
+            lUploadedScoresEvent.Construct();
 
             for ( s32 liIndex = 0; liIndex < lpEventScoresManager->miUploadCount; ++liIndex )
             {

@@ -7,6 +7,7 @@
 #include "GameSource/GameState/BrnGameStateSharedIO.h"         // BrnGameState::GameStateModuleIO::EPlayerTeam
 
 #include <string.h>   // strncpy, strlen
+#define CGS_ARTIST_PLAYERPARAMS_H_FILE "..\\..\\..\\GameSource\\Network/Parameters/BrnNetworkPlayerParams.h"
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   BrnNetwork::PlayerParamsBase::GetData        @ 0x825841D0
@@ -115,7 +116,7 @@ namespace BrnNetwork
     // through *lpCarId. DWARF-declared return type is void.
     void PlayerParamsBase::GetFreeBurnCarID(CgsID* lpCarId)
     {
-        CGS_ASSERT_AT(lpCarId != 0, "lpCarId", __FILE__, 358);
+        CGS_ASSERT_AT(lpCarId != 0, "lpCarId", CGS_ARTIST_PLAYERPARAMS_H_FILE, 358);
 
         // The stored string uses '?' where a space would otherwise sit: copy it through
         // CgsCore::StrnCpy (CgsStringUtils.h:55, ARTIST 0x82541E58).
@@ -137,11 +138,11 @@ namespace BrnNetwork
     {
         CGS_ASSERT_AT(mData.mi8PlayerTeam >= 0,
             "mData.mi8PlayerTeam >= GsmIO::E_PLAYER_TEAM_NONE",
-                __FILE__, 204 /* ARTIST 0x82541BD4 */);
+                CGS_ARTIST_PLAYERPARAMS_H_FILE, 204 /* ARTIST 0x82541BD4 */);
 
         CGS_ASSERT_AT(mData.mi8PlayerTeam < 9,
             "mData.mi8PlayerTeam < GsmIO::E_PLAYER_TEAM_COUNT",
-                __FILE__, 205 /* ARTIST 0x82541C00 */);
+                CGS_ARTIST_PLAYERPARAMS_H_FILE, 205 /* ARTIST 0x82541C00 */);
 
         return static_cast<BrnGameState::GameStateModuleIO::EPlayerTeam>(mData.mi8PlayerTeam);
     }
@@ -153,16 +154,21 @@ namespace BrnNetwork
     {
         mData.mxFlags &= static_cast<s8>(~CLobbyPlayerParamsData::KX_IS_50HZ);
 
-        if (leFrameRate != CgsSystem::E_FRAMERATE_UNKNOWN)
+        switch (leFrameRate)
         {
-            if (leFrameRate == CgsSystem::E_FRAMERATE_50HZ)
-            {
-                mData.mxFlags |= CLobbyPlayerParamsData::KX_IS_50HZ;
-            }
-            else if (leFrameRate != CgsSystem::E_FRAMERATE_60HZ)
-            {
-                CGS_FAIL("Invalid frame rate ");
-            }
+        case CgsSystem::E_FRAMERATE_UNKNOWN:
+            break;
+
+        case CgsSystem::E_FRAMERATE_50HZ:
+            mData.mxFlags |= CLobbyPlayerParamsData::KX_IS_50HZ;
+            break;
+
+        case CgsSystem::E_FRAMERATE_60HZ:
+            break;
+
+        default:
+            CGS_FAIL_STREAM_AT("Invalid frame rate " << leFrameRate, CGS_ARTIST_PLAYERPARAMS_H_FILE, 317);
+            break;
         }
     }
 
