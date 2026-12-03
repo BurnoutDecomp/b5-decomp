@@ -1560,11 +1560,6 @@ namespace BrnGui
         const f32 KF_CURSOR_START_X         = 0.0f;  // flt_82001CC0, f31
         const f32 KF_CURSOR_START_Y         = 0.0f;  // flt_82001CC0, f31
 
-        // ARTIST824CB248..284 posts the one-byte empty tag without writing its payload.
-        struct GuiEventUnnamed555Payload : CgsModule::Event
-        {
-            s32 GetEventType() const { return 555; }
-        };
     }
 
     // ---------------------------------------------------------------- OnEnter @0x824CB158
@@ -1594,8 +1589,10 @@ namespace BrnGui
 
         // The X360 stack-builds the wrapper record inline: { payload size 1, type 555,
         // payload offset 12 } posted at 16 bytes on channel 40.
-        GuiEventUnnamed555Payload lEnteredEvent;
-        mpStateInterface->OutputGuiEvent(lEnteredEvent);
+        // DWARF lEventStateRequest (cpp:210): ARTIST 0x824CB248..0x824CB284 posts the empty tag without
+        // writing its payload byte.
+        GuiEventEventStateRequest lEventStateRequest;
+        mpStateInterface->OutputGuiEvent(lEventStateRequest);
 
         meCursorMode = E_CURSORMODE_NONE;
         mCursor.Construct(mCursorName, mpStateInterface,
@@ -1970,33 +1967,11 @@ namespace BrnGui
 {
     namespace
     {
-        // ---- in-queue payload view (the state's input queue hands the header-stripped
-        // payload, per the wave-H/I convention) ----
+        // ---- in-queue payload view ----
         //
-        // Event 334 (road-rule scoreboard data). Field placement is measured off this
-        // function's own reads; the shape corroborates the PS3 DWARF GuiEventRoadRuleData
-        // = GuiEvent<330>{ CgsID; RoadRuleType[2] }.
-        //
-        // NOTE: BrnGuiDemangledEventTypes.h:148 catalogues id 334 as a 12-byte header plus
-        // a 76-byte opaque payload. The reads here span 88 bytes of payload (rule 1's
-        // mRivalId is the last 8 bytes at payload +80), so that catalogue entry is 12
-        // bytes short -- the same kind of mismatch the wave-J spec already recorded for
-        // id 332. The asm wins; this view stays file-local.
-        struct GuiEventRoadRuleDataPayload : public CgsModule::Event
-        {
-            struct RoadRuleType
-            {
-                // [0] the current road ruler's (rival's) score, [1] the local player's
-                // own score, [2] the selected friend's score. Indices are measured from
-                // which value feeds which PanelBox field, below.
-                s32                    maiScores[3];   // rule +0x00 / +0x04 / +0x08
-                CgsNetwork::PlayerName mFriendName;    // rule +0x0C
-                CgsID                  mRivalId;       // rule +0x20 (ld / cmpldi)
-            };
-
-            CgsID        mRoadID;                                        // payload +0x00
-            RoadRuleType maRules[BrnStreetData::E_SCORE_TYPE_COUNT];     // payload +0x08, 40-byte stride
-        };
+        // Event 334 (road-rule scoreboard data) is the DWARF GuiEventRoadRuleData (BrnGuiEventRoadRuleData.h: CgsID
+        // mRoadID + RoadRuleType[2], 88 bytes; the header-stripped queue payload is read through it, cpp:352
+        // lpRoadRule).
 
         // @0x820662C4 -- which scoreboard box each score type is drawn in. DWARF
         // BrnCrashNavMap.cpp:47. Dumped big-endian: { 0, 1 }
@@ -2046,8 +2021,8 @@ namespace BrnGui
             CgsDev::Assert::EndAssert();
         }
 
-        const GuiEventRoadRuleDataPayload* const lpRoadRule =
-            static_cast<const GuiEventRoadRuleDataPayload*>(lpEvent);
+        const GuiEventRoadRuleData* const lpRoadRule =
+            reinterpret_cast<const GuiEventRoadRuleData*>(lpEvent);
 
         RoadPanelData lRoadPanelData;
         lRoadPanelData.Construct();   // @0x824B6E08
@@ -2055,8 +2030,8 @@ namespace BrnGui
         for (s32 liScoreType = 0; liScoreType < BrnStreetData::E_SCORE_TYPE_COUNT; ++liScoreType)
         {
             // `cmpwi r28, 2` at 0x824B711C -- the loop really does run over the two score
-            // types, and maRules / KAI_ROAD_RULE_DISPLAY_POS are both sized by them.
-            const GuiEventRoadRuleDataPayload::RoadRuleType& lRule = lpRoadRule->maRules[liScoreType];
+            // types, and mRules / KAI_ROAD_RULE_DISPLAY_POS are both sized by them.
+            const GuiEventRoadRuleData::RoadRuleType& lRule = lpRoadRule->mRules[liScoreType];
 
             bool lbScore1Beaten = false;   // r24 -- the friend row
             bool lbScore2Beaten = false;   // r25 -- the road-ruler row
@@ -2937,7 +2912,6 @@ namespace BrnGui
 
         // The wire id the screen posts back once it has accepted the GuiCache
         // (Update's id-64 arm; `li r19, 0x148` @0x824DD764).
-        const s32 KI_EVENT_CRASHNAV_CACHE_ACCEPTED = 328;
 
         // The wire id of the hover-set publication (`li r11, 0x22F` inside
         // OutputViewState<GuiEventSetHoveredEventIcon> @0x824C2F34).
@@ -2970,12 +2944,8 @@ namespace BrnGui
         // The queue hands the state the HEADER-STRIPPED payload, so a typed event pointer
         // would mislead by 12 bytes; these are the wH_00 / BrnInGame.cpp idiom.
 
-        // id 64: a bare GuiCache pointer (X360 `lwz r11, 0(r29)` -- a console u32, a real
-        // pointer on the host).
-        struct GuiCachePayload : public CgsModule::Event
-        {
-            GuiCache* mpGuiCache;   // +0x00
-        };
+        // id 64 is the DWARF GuiEventCache (BrnGuiEventTypeDefs.h:824): a bare GuiCache pointer
+        // (X360 `lwz r11, 0(r29)` -- a console u32, a real pointer on the host).
 
         // id 332 (GuiEventChallengedEventDataResponse). Offsets measured at
         // 0x824DDA48..0x824DDA6C: the leading field is read with a 64-bit `ld` and
@@ -2993,18 +2963,10 @@ namespace BrnGui
 
         // ---- out-queue payload views ------------------------------------------------
 
-        // Wire id 328, posted by Update's id-64 arm. The X360 builds { 1, 328, 12 } and
-        // AddEvent's 16 bytes on channel 40 -- and NEVER stores the payload byte itself
-        // (there is no `stb` to the record's +12 anywhere in the function), so on the
-        // console it ships whatever was on the stack. Modelled zeroed. The size word is
+        // Wire id 328, posted by Update's id-64 arm, is the DWARF GuiEventRoadRuleBatchDataRequest (lRoadRuleRequest,
+        // cpp:344): the X360 builds { 1, 328, 12 } and AddEvent's 16 bytes on channel 40 and NEVER stores the payload
+        // byte itself (there is no `stb` to the record's +12 anywhere in the function). The size word is
         // sizeof(payload) == 1, NOT 4.
-        struct GuiEventCrashNavCacheAcceptedPayload
-        {
-            bool mbFlag;   // +0x00  never written by the X360; role unrecovered
-
-            GuiEventCrashNavCacheAcceptedPayload() : mbFlag(false) {}
-            s32 GetEventType() const { return KI_EVENT_CRASHNAV_CACHE_ACCEPTED; }
-        };
 
         // Wire id 559, posted by UpdateIconManager (both exits). Layout measured from the
         // OutputViewState<GuiEventSetHoveredEventIcon> body @0x824C2EE8 (three `ld`/`std`
@@ -3129,10 +3091,10 @@ namespace BrnGui
                     // The in-queue hands the state the HEADER-STRIPPED payload; id 64's
                     // payload is a bare GuiCache pointer (X360 `lwz r11, 0(r29)` -- a
                     // console u32, a real pointer on the host).
-                    const GuiCachePayload* lpPayload =
-                        static_cast<const GuiCachePayload*>(lpEvent);
+                    const GuiEventCache* lpCacheEvent =
+                        static_cast<const GuiEventCache*>(lpEvent);
 
-                    if (lpPayload->mpGuiCache == 0)
+                    if (lpCacheEvent->mpCachePointer == 0)
                     {
                         // Streamed diagnostic; the message names GenericHudState::Update
                         // (copy-paste in the original source) -- kept verbatim. Non-fatal.
@@ -3150,7 +3112,7 @@ namespace BrnGui
                     // the whole arm is skipped (`lwz r11,0x48` / `bne` @0x824DD918).
                     if (mpGuiCache == 0)
                     {
-                        mpGuiCache = lpPayload->mpGuiCache;
+                        mpGuiCache = lpCacheEvent->mpCachePointer;
                         ResetIconManager(lpEvent);
 
                         CGS_ASSERT_AT(mpIconManager != 0, "NULL != mpIconManager", CGS_ARTIST_FILE, 339);  // cpp:339
@@ -3160,8 +3122,8 @@ namespace BrnGui
                         // The X360 stack-builds the OutputGuiEvent wrapper record inline:
                         // { payload size 1, type 328, payload offset 12 } posted at 16
                         // bytes on channel 40. It never writes the payload byte itself.
-                        GuiEventCrashNavCacheAcceptedPayload lCacheAccepted;
-                        mpStateInterface->OutputGuiEvent(lCacheAccepted);
+                        GuiEventRoadRuleBatchDataRequest lRoadRuleRequest;
+                        mpStateInterface->OutputGuiEvent(lRoadRuleRequest);
                     }
                 }
                 break;

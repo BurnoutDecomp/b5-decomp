@@ -1838,6 +1838,13 @@ struct GuiEventCache : public CgsGui::GuiEvent<64>
     GuiCache* mpCachePointer;   // h:826
 };
 
+// The two empty tags CrashNavMap posts. DWARF CgsGuiEvent.h:10174 `typedef GuiEvent<326>
+// GuiEventRoadRuleBatchDataRequest` (X360 id 328: CrashNavMap::Update's cache arm posts the bare {1, 328, 12}
+// record, cpp:344) and BrnGuiEventTypeDefs.h:2766 `struct GuiEventEventStateRequest : public GuiEvent<540>`
+// (X360 id 555: CrashNavMap::OnEnter 0x824CB248..0x824CB284, cpp:210); neither stores its payload byte.
+typedef CgsGui::GuiEvent<328> GuiEventRoadRuleBatchDataRequest;
+struct GuiEventEventStateRequest : public CgsGui::GuiEvent<555> {};
+
 // BrnGuiEventTypeDefs.h:3492 `struct GuiAutosaveRequestEvent : public GuiEvent<351>` (X360 id 356): the one byte of
 // the record is mbForceAutosave (h:3500), cleared by the constructor (h:3495); the posters store it as ARTIST does
 // (AddGuiEvent<GuiAutosaveRequestEvent> 0x823D03E0, OutputGuiEvent<> 0x824937E0).
