@@ -147,7 +147,8 @@ public:
     typedef BrnResource::GameDataIO::RequestInterface<2048>      StreamerGDRequestInterface;
     typedef CgsModule::EventReceiverQueue<2048, 16>              StreamerGDReceiverQueue;
 
-    virtual ~InternalBaseStreamer() {}
+    // No virtual destructor: DWARF BrnBaseStreamer.h lists no ~InternalBaseStreamer and ARTIST dispatches QueryLoad at
+    // vtable slot 0 (AttemptLoad 0x827BE350: lwz r11,0(r11)), the first of the eight hooks below.
 
     void Update();
     void ClearTargetList();

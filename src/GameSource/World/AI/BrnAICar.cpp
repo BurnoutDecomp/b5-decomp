@@ -171,11 +171,13 @@ namespace BrnAI
             return mfMaxPlayerSpeed * KF_DECENT_ROAD_RAGE_SPEED_RATIO;
         if (meRouteFindingStyle == E_ROUTE_FINDING_PURSUIT)
             return mfMaxPlayerSpeed * KF_DECENT_PURSUIT_SPEED_RATIO;
-        if (meRouteFindingStyle != E_ROUTE_FINDING_MARKED_MAN)
-            return mfMaxPlayerSpeed * KF_DECENT_SPEED_RATIO;
-        if (miOpponentIndex != 0)
+        if (meRouteFindingStyle == E_ROUTE_FINDING_MARKED_MAN)
+        {
+            if (miOpponentIndex == 0)
+                return mfMaxPlayerSpeed * KF_DECENT_MARKED_MAN_MIN_SPEED_RATIO;
             return mfMaxPlayerSpeed * KF_DECENT_MARKED_MAN_MAX_SPEED_RATIO;
-        return mfMaxPlayerSpeed * KF_DECENT_MARKED_MAN_MIN_SPEED_RATIO;
+        }
+        return mfMaxPlayerSpeed * KF_DECENT_SPEED_RATIO;
     }
 
     // ==================================================================================

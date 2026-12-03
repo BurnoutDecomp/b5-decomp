@@ -1881,15 +1881,18 @@ namespace BrnAI
     // ================================================================================
     bool AIDriver::FindFinalDriftDirection(Vector2& lrOutDirection)
     {
-        f32 lfLookAhead = mpCar->GetSpeed() * KF_TIME_LOOK_AHEAD_FOR_DRIFT;   // * 1.1
-        if (lfLookAhead < KF_MIN_DISTANT_LOOK_AHEAD_FOR_DRIFT)                                   // flt_820C4150 == 10
-            lfLookAhead = KF_MIN_DISTANT_LOOK_AHEAD_FOR_DRIFT;
+        f32 lfPointAhead = mpCar->GetSpeed() * KF_TIME_LOOK_AHEAD_FOR_DRIFT;   // DWARF :2220; * 1.1
+        if (lfPointAhead < KF_MIN_DISTANT_LOOK_AHEAD_FOR_DRIFT)                                   // flt_820C4150 == 10
+            lfPointAhead = KF_MIN_DISTANT_LOOK_AHEAD_FOR_DRIFT;
 
+        // DWARF :2228 Vector2 lDummy, zeroed through the inlined rw::math::vpu::Vector2::SetZero (ARTIST
+        // 0x82793180 vspltisw v0,0 / 0x827931A0 stvx128 into the stack slot handed to GetPointFarAhead).
         // DWARF/X360 argument order (CachePointAhead @0x82791424..44 is the attesting call site):
         // (lpRacingLine r4, lfDistanceAhead f1, lFrom2D v1, lrOutPosition r6, lrOutDirection r7).
-        Vector2 lPosition;
-        return mRacingLineGenerator.GetPointFarAhead(&GetRacingLine(), lfLookAhead, m2DCarPos,
-                                                     lPosition, lrOutDirection);
+        Vector2 lDummy;
+        lDummy.SetZero();
+        return mRacingLineGenerator.GetPointFarAhead(&GetRacingLine(), lfPointAhead, m2DCarPos,
+                                                     lDummy, lrOutDirection) != false;   // ARTIST normalises the result (0x827931A8)
     }
 
     // ================================================================================
@@ -2244,8 +2247,8 @@ namespace BrnAI
         if (mpCar->meBehaviour == static_cast<EAIBehaviour>(4) && GetAggression()->IsTargetPosValid())
         {
             mbCurrentRouteComplete = 1;                                  // stb 1, 0x1D6A
-            const Vector3 lTargetPos = GetAggression()->GetTargetPos();  // @0x827656D0
-            mRacingLineGenerator.RaceLineDefaultsToSlamPlayer(&GetRacingLine(), lTargetPos);
+            mRacingLineGenerator.RaceLineDefaultsToSlamPlayer(&GetRacingLine(),
+                                                              GetAggression()->GetTargetPos());   // @0x827656D0, sret r3 used directly (mr r11, r3)
             if (GetAggression()->GetAggressionState() == E_AI_AGGRESSION_STATE_ATTACK_SLAM)
             {
                 // this+6724 = this+6704 == mfRoadPlacement = mfDefaultPerpendicularOffset
@@ -2254,9 +2257,9 @@ namespace BrnAI
         }
         else
         {
-            mbCurrentRouteComplete = 1;                                  // stb 1, 0x1D6A
-            GetRacingLine().mfDefaultPerpendicularOffset = 0.0f;         // stfs 0x1A30
-            GetRacingLine().mbDefiniteDestination        = false;        // stw  0x1A34
+            mbCurrentRouteComplete = 1;
+            GetRacingLine().mfDefaultPerpendicularOffset = 0.0f;
+            GetRacingLine().mbDefiniteDestination        = false;
         }
     }
 

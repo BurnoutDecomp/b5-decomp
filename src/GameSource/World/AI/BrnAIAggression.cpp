@@ -246,10 +246,15 @@ f32 CurveToKeepLarge(f32 lfInput)
 // then fails `bgt` @0x8277DE8C -> false); `sep <= 20` sent it to `return true`.
 bool AIAggression::AcrossSeparationTooBig(const AICar* lpThisCar, const AICar* lpOtherCar)
 {
-    if ( !(GetSeparation(lpThisCar, lpOtherCar) > 20.0f) )
-        return GetAcrossSeparation(mpCar, lpOtherCar) > KF_SPEEDMATCH_ACROSS_FROM_PLAYER;
+    // ARTIST loads mpCar (lwz r4, 8(r31), 0x8277DE4C) for both calls and never reads the first parameter;
+    // the true arm comes first (ble over `li r3, 1`, 0x8277DE60..0x8277DE6C).
+    if ( GetSeparation(mpCar, lpOtherCar) > 20.0f )
+        return true;
 
-    return true;
+    if ( GetAcrossSeparation(mpCar, lpOtherCar) > KF_SPEEDMATCH_ACROSS_FROM_PLAYER )
+        return true;   // li r3, 1 / bgt / li r3, 0 straight into the result register (0x8277DE88..0x8277DE90)
+
+    return false;
 }
 
 // BrnAI::AIAggression::CalcSeparationAcrossToTarget @0x82771248.
