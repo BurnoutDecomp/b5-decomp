@@ -90,6 +90,11 @@ FLAGS = [
 #   0x82C44C68.
 #   vendor/dirtysdk/: /Os as well. DirtySDK, 0x82B10050..0x82B42328: 241 of 535 functions, e.g.
 #   TelemetryApiAuthent 0x82B10AAC, TelemetryApiPopFront 0x82B1110C, TelemetryApiPushBack 0x82B11460.
+#   vendor/lua/: /Od /Oi- (no optimisation, CRT calls instead of intrinsics). ARTIST's Lua 5.1,
+#   0x82BE0340..0x82C0745C, is unoptimised: str_len stores L to its home slot and reloads it for each
+#   call (0x82BE1FF4, 0x82BE2000, 0x82BE200C), math_sin likewise (0x82BE159C, 0x82BE15A4), and none
+#   of its 666 functions holds a cr0 compare; db_debug calls the CRT's strcmp and strlen (0x82BE1168,
+#   0x82BE1188).
 PATH_FLAGS = {
     "vendor/dirtysdk/": ["/GF-", "/Os"],
     "src/GameShared/Jobs/PolygonSoupTester/": ["/Od", "/Ob0"],
@@ -101,6 +106,7 @@ PATH_FLAGS = {
     "vendor/renderware/src/rw/physics/": ["/Os"],
     "src/SDKs/EATech/rwcore/filesys/": ["/Os"],
     "src/SDKs/Realmc/": ["/Os"],
+    "vendor/lua/": ["/Od", "/Oi-"],
 }
 
 
