@@ -165,7 +165,7 @@ namespace Camera
 //     mbMotionBlurGate    (+0x0B) -> mbCanSwitchToMeNow
 //     mbBaseFlagC         (+0x0C) -> mbCanSwitchFromMeNow
 //     miBaseResetWord     (+0x04) -> meTimestepType
-//     mpCurrentTakeData   (+0x10) -> (see mpCurrentTakeData below)
+//     mpCurrentTakeData   (+0x10) -> mpcDebugParametersName (the take's name string, ICETakeData::GetName)
 // Two of those renames turn previously-opaque writes into recognisable base operations:
 // the fork's Update failure block (`RequestNoFollow(); mbMotionBlurGate = false;
 // mbBaseFlagC = true; mbFailed = true;`) is EXACTLY the inlined Behaviour::Fail
@@ -513,18 +513,10 @@ private:
     bool                             mbForceHeadingSpaceToBeLooseHeadingSpace;
     bool                             mbForceMotionBlurEverything;
 
-    // The live take-data pointer Prepare / ChangeMovie bind (`lpTakeData + 0xC`).
-    // FLAG (home): the console keeps this in the BASE's +0x10 slot, which the original names
-    //   `Behaviour::mpcDebugParametersName` (a `const char*`). The two readings are
-    //   reconcilable -- `lpTakeData + 0xC` is plausibly the take's NAME string, i.e. the
-    //   console line is `SetDebugParametersName(takeData->mpcName)` -- but that is NOT
-    //   proven, and aliasing a `const char*` base field with a take-data pointer would be a
-    //   guess with teeth. It is therefore given a NAMED member of its own here (the x64 gate
-    //   is semantic parity by named member, so the extra word costs nothing), and the base
-    //   field is left alone.
-    //   DELETE-WHEN: the ICE take record's +0xC field is typed (if it is the name string,
-    //   fold this into SetDebugParametersName / GetDebugParametersName and drop the member).
-    void*                            mpCurrentTakeData;
+    // The take-data name Prepare / ChangeMovie bind is the base's mpcDebugParametersName (+0x10): DWARF's call
+    // list for Prepare is Behaviour::SetNotPrepared, Behaviour::SetDebugParametersName, and `lpTakeData + 0xC` is
+    // ICETakeData::GetName() (SDKs/Packages/ICE/ICEData.hpp: macTakeName). The separate member this class carried
+    // for it sat after the flags (+0xE2C) and the console's store goes to +0x10.
 };
 
 } } // namespace BrnDirector::Camera

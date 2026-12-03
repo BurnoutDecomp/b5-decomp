@@ -374,9 +374,11 @@ namespace BrnGameState
             return lrStreetData.operator->();
         }
 
-        s32 GetRoadCount() const;                                        // :334
+        // ARTIST has no out-of-line body for either: every caller reads the ResourcePtr's const overload and the
+        // StreetData field in place (IsRoadLimitRegionValid 0x82335288/0x8233528C), so both live in the header.
+        s32 GetRoadCount() const { return mpStreetData->GetRoadCount(); }   // :334
         void OnEnterNewRoad();                                           // :338
-        const BrnStreetData::Road* GetRoad( BrnStreetData::RoadIndex liIndex ) const;   // :343
+        const BrnStreetData::Road* GetRoad( BrnStreetData::RoadIndex liIndex ) const { return mpStreetData->GetRoad( liIndex ); }   // :343
         // :351..:385 -- span/junction/street lookups (bodies land with their own slices).
         const void* GetJunction( s32 liSpanIndex );                      // Road::SpanIndex; Junction not yet committed
         bool  IsJunction( s32 liSpanIndex );

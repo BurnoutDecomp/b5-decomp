@@ -87,11 +87,7 @@ bool VehicleListEntry::CanAutoRepair() const
     return (ReadU32(&maGamePlayDataHead[KU_OFFSET_FLAGS - 0x90]) & KU_FLAG_CAN_AUTOREPAIR) != 0;
 }
 
-// The car's boost class (+0xE8) -- raw byte, mapped by the caller.
-u8 VehicleListEntry::GetCarType() const
-{
-    return mu8CarType;
-}
+// GetCarType (+0xE8) is header-inline: ARTIST has no copy, CheckCurrentCar reads the byte in line (0x82333828).
 
 // The car-select speed gauge rating (+0xEC) -- raw byte, scaled by the caller's stats bar.
 u8 VehicleListEntry::GetSpeedStat() const

@@ -119,16 +119,16 @@ struct VehicleListEntry
     // from the asm; the field name is taken from the burnout.wiki VehicleListEntry table.
     u8 GetLiveryType() const { return mu8LiveryType; }   // DWARF h:401, header-inline (no ARTIST copy)
 
-    // ADDITIVE GROW (declare-only; body in the VehicleList/VehicleListEntry TU) for the
-    // ChallengeManager keystone (wave C). The car's boost class / car type. X360
+    // ADDITIVE GROW for the ChallengeManager keystone (wave C). The car's boost class / car type. X360
     // ChallengeManager::CheckCurrentCar (0x823336E8) reads it as `lbz r11,0xE8(entry)` and maps
     // 0/1/2 onto the challenge car-restriction gate (ChallengeListEntry::ECarRestrictionType
     // DANGER(1)/AGGRESSION(2)/STUNT(3)). The +0xE8 offset is the wiki-named muCarType byte
     // (Vehicle List / Burnout Paradise, this-era layout; enum BrnResource::ECarType
     // E_CARTYPE_DANGER=0 / E_CARTYPE_AGGRESSION=1 / E_CARTYPE_STUNTS=2). FLAG: offset recovered
     // from the asm; the field/enum names are taken from the burnout.wiki VehicleListEntry table
-    // (same precedent as GetLiveryType above). Returned as the raw byte.
-    u8 GetCarType() const;
+    // (same precedent as GetLiveryType above). Returned as the raw byte. ARTIST has no copy of it: the console
+    // reads the byte in line (CheckCurrentCar 0x82333828), so it is header-inline.
+    u8 GetCarType() const { return mu8CarType; }
 
     // The car's display name C-string, macVehicleName (char[64] at entry+0x30). DWARF h:368
     // names it GetVehicleName and ARTIST has no copy: every caller reads entry+0x30 in line

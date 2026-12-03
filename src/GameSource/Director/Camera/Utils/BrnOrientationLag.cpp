@@ -26,6 +26,11 @@
 //                         lfTimestep into the blend, so the spring amount is used raw.
 //   otherwise          -> mLastTransform = lrTransform (straight copy, flag untouched).
 
+// The assert locations ARTIST records: the .cpp for Update (:60) and SetParameters (:50), the header for the
+// GetTransform tripwire (:103), each file string at its own pool address (0x82004A48, 0x82002C4C).
+#define CGS_ARTIST_CPP "..\\..\\..\\GameSource\\Director/Camera/Utils/BrnOrientationLag.cpp"
+#define CGS_ARTIST_H   "..\\..\\..\\GameSource\\Director/Camera/Utils/BrnOrientationLag.h"
+
 namespace BrnDirector
 {
 namespace Camera
@@ -35,7 +40,7 @@ namespace Utils
     // @ 0x82222FB8
     void OrientationLag::Update(f32 lfTimestep, const rw::math::vpu::Matrix44Affine& lrTransform)
     {
-        CGS_ASSERT_AT(mpParameters != NULL, "mpParameters != NULL", "..\\..\\..\\GameSource\\Director/Camera/Utils/BrnOrientationLag.cpp", 60);
+        CGS_ASSERT_AT(mpParameters != NULL, "mpParameters != NULL", CGS_ARTIST_CPP, 60);
 
         if (mbFirstFrame)
         {
@@ -70,7 +75,7 @@ namespace Utils
     void OrientationLag::SetParameters(const Parameters* lpParameters)
     {
         mpParameters = lpParameters;
-        CGS_ASSERT(mpParameters != NULL, "mpParameters != NULL");
+        CGS_ASSERT_AT(mpParameters != NULL, "mpParameters != NULL", CGS_ARTIST_CPP, 50);   // ARTIST 0x821F984C: li r5, 0x32
     }
 
     // The lagged output transform (DWARF BrnOrientationLag.h:65). Inlined at its one read site,
@@ -82,7 +87,7 @@ namespace Utils
     // the first Update has seeded it.
     const rw::math::vpu::Matrix44Affine& OrientationLag::GetTransform() const
     {
-        CGS_ASSERT(!mbFirstFrame, "!mbFirstFrame");   // BrnOrientationLag.h:103
+        CGS_ASSERT_AT(!mbFirstFrame, "!mbFirstFrame", CGS_ARTIST_H, 103);
         return mLastTransform;
     }
 
@@ -109,3 +114,6 @@ namespace Utils
 }
 }
 }
+
+#undef CGS_ARTIST_CPP
+#undef CGS_ARTIST_H

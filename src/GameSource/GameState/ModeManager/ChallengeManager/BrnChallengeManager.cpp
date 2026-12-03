@@ -4508,8 +4508,11 @@ bool ChallengeManager::CheckCurrentCar(
 {
     if (lpChallenge->GetCarID() != 0)   // X360 ld 0xC8(challenge); cmpldi 0
     {
-        return lpActiveRaceCarOutputInterface->GetCarModelId(
-                   lpActiveRaceCarOutputInterface->GetPlayerActiveRaceCarIndex()) == lpChallenge->GetCarID();
+        // DWARF local lCarModelID (:2458): the call comes first and the challenge's id is read again after it
+        // (ARTIST 0x82333740..0x82333748), not held across the call.
+        const CgsID lCarModelID = lpActiveRaceCarOutputInterface->GetCarModelId(
+            lpActiveRaceCarOutputInterface->GetPlayerActiveRaceCarIndex());
+        return lCarModelID == lpChallenge->GetCarID();
     }
 
     if (lpChallenge->GetCarType() == BrnResource::ChallengeListEntry::E_CAR_TYPE_NONE)   // X360 lbz 0xD0; cmplwi 0
@@ -4519,9 +4522,11 @@ bool ChallengeManager::CheckCurrentCar(
 
     CGS_ASSERT_AT(mpVehicleList != 0, "mpVehicleList != NULL", CGS_ARTIST_FILE, 2678);   // BrnChallengeManager.cpp:2678
 
-    const s32 liModelIndex = mpVehicleList->GetVehicleIndex(
-        lpActiveRaceCarOutputInterface->GetCarModelId(
-            lpActiveRaceCarOutputInterface->GetPlayerActiveRaceCarIndex()));
+    // DWARF locals lCarModelID / liModelIndex (:2458 / :2459); the file string and `this` take the console's
+    // registers once the model id is a local.
+    const CgsID lCarModelID = lpActiveRaceCarOutputInterface->GetCarModelId(
+        lpActiveRaceCarOutputInterface->GetPlayerActiveRaceCarIndex());
+    const s32 liModelIndex = mpVehicleList->GetVehicleIndex(lCarModelID);
     CGS_ASSERT_AT(liModelIndex >= 0, "liModelIndex >= 0", CGS_ARTIST_FILE, 2681);   // :2681
 
     const BrnResource::VehicleListEntry* lpListEntry = mpVehicleList->GetVehicleData(liModelIndex);

@@ -132,9 +132,12 @@ namespace BrnDirector
 
         // mInterpolaterParams (+0x1A8): X360 stw 8,+0x1A8 / 0,+0x1AC / 0,+0x1B0 / 1,+0x1B4 --
         // BehaviourInterpolate::Parameters::Construct() inlined (type tag 8, no debug name,
-        // E_METHOD_SLERP, E_MAPPING_SINUSOIDAL). The console emits the trailing +0x1B0/+0x1B4
-        // pair twice; a single Construct() is the source that produced it.
+        // E_METHOD_SLERP, E_MAPPING_SINUSOIDAL), then the console writes the +0x1B4 / +0x1B0 pair once more
+        // (0x8225AE74..0x8225AE80, mapping before method, as ArbStateCrashNav::Construct does): the two explicit
+        // assignments below, here with the values Construct() already holds.
         mInterpolaterParams.Construct();
+        mInterpolaterParams.meInterpolationMapping = Camera::BehaviourInterpolate::E_MAPPING_SINUSOIDAL;   // +0x1B4
+        mInterpolaterParams.meInterpolationMethod  = Camera::BehaviourInterpolate::E_METHOD_SLERP;          // +0x1B0
 
         // ⚠️ mbIsReversed (+0x1BC) is NOT written by Construct @0x8225AE10 -- there is no store
         // to +0x1BC anywhere in that body. The previous reconstruction added one. Prepare is the

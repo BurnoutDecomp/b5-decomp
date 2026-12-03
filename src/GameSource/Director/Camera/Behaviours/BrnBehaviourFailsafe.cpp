@@ -29,7 +29,7 @@
 #include "GameSource/AttribSys/Generated/classes/iceanim.h"        // Attrib::Gen::iceanim (the shot)
 #include "SDKs/Packages/ICE/ICECameraSpaceHandler.hpp"             // ICE::CameraSpaceHandler
 #include "SDKs/XboxMath/XMVectorSinCos.h"                          // XboxMath::XMVectorSinCos
-#include "SDKs/XboxMath/XMVectorACos.h"                            // XboxMath::XMVectorACos
+#include "SDKs/EATech/include/rw/math/vpu/trig.h"                  // rw::math::vpu::ACos (VecFloat)
 #include "rw/math/vpu/matrix44affine_operation.h"                   // rw::math::vpu::MakeRotationY / MakeRotationZ
 #include <cmath>
 namespace BrnDirector
@@ -129,14 +129,17 @@ bool BehaviourFailsafe::Update(Camera& lrCamera, const BehaviourSharedInfo& lrSh
     // The take's dutch.
     const rw::math::vpu::Matrix44Affine lUprightCamera = Utils::CreateLookAt(lTransform.wAxis, lTransform.wAxis + lTransform.zAxis);
     const f32 lfUpDot = Utils::ConsoleVpu::Dot3(lUprightCamera.yAxis, lTransform.yAxis);
-    // ARTIST 0x822297E0/0x822297E4: vmaxfp(zero, dot) then vminfp(one, ..), rwmath's VecFloat Max / Min.
-    f32 lfDutch = XboxMath::XMVectorACos(
+    // ARTIST 0x822297E0/0x822297E4: vmaxfp(zero, dot) then vminfp(one, ..), rwmath's VecFloat Max / Min, straight
+    // into rwmath's VecFloat ACos (`bl XMVectorACos` with the vector in v1, 0x822297E8), kept as a VecFloat and
+    // negated in the register (vxor with the sign mask, 0x82229814). DWARF local `VecFloat lDutch` (:126).
+    rw::math::vpu::VecFloat lDutch = rw::math::vpu::ACos(
         rw::math::vpu::Min(rw::math::vpu::VecFloat(1.0f),
-                           rw::math::vpu::Max(rw::math::vpu::VecFloat(0.0f), rw::math::vpu::VecFloat(lfUpDot))).GetFloat());
+                           rw::math::vpu::Max(rw::math::vpu::VecFloat(0.0f), rw::math::vpu::VecFloat(lfUpDot))));
     if (0.0f > lfUpDot)
     {
-        lfDutch = -lfDutch;
+        lDutch = -lDutch;
     }
+    const f32 lfDutch = lDutch.GetFloat();
 
     // The car's frame stood upright, then lagged.
     const rw::math::vpu::Matrix44Affine lUprightCarToWorld = Utils::CreateLookAt(lrCarToWorld.wAxis, lrCarToWorld.wAxis + lrCarToWorld.zAxis);

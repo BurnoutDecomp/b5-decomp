@@ -336,7 +336,6 @@ void BehaviourIceAnim::Construct()
     // --- base flag/state block: the six stores ARE the inlined Behaviour::Construct
     //     (see Behaviour.cpp); named base call now that the base has a home. ---
     Behaviour::Construct();
-    mpCurrentTakeData = 0;
 
     // --- the four behaviour-mode flags + the take guid / source block ---
     miAnimGuid = -1;
@@ -498,11 +497,10 @@ void BehaviourIceAnim::ChangeMovie(ShotReference* lpParameters,
     }
 
     // Editor-edited take first, then the on-disk ICE list keyed by guid.
-    ICE::ICETakeData* lpTakeData =
+    const ICE::ICETakeData* lpTakeData =
         lrResourceManager.GetICEAuthor().FindEditedTakeFromGuid(miAnimGuid);
     if (!lpTakeData)
-        lpTakeData = const_cast<ICE::ICETakeData*>(
-            lrResourceManager.GetICEList().GetICETakeDataFromGuid(miAnimGuid));
+        lpTakeData = lrResourceManager.GetICEList().GetICETakeDataFromGuid(miAnimGuid);
 
     if (!lpTakeData)
     {
@@ -511,8 +509,9 @@ void BehaviourIceAnim::ChangeMovie(ShotReference* lpParameters,
         CgsDev::Assert::EndAssert();
     }
 
-    // Bind the take-data pointer offset by +0xC (past the node base).
-    mpCurrentTakeData = reinterpret_cast<u8*>(lpTakeData) + 0xC;
+    // The behaviour is named after the take (ICETakeData::GetName, +0xC): the base's +0x10 slot, as
+    // BehaviourFailsafe::Prepare's 0x8220F574 and this class's Prepare (0x821FACD4) store it.
+    SetDebugParametersName(lpTakeData->GetName());
 }
 
 // ============================================================================
@@ -545,15 +544,14 @@ void BehaviourIceAnim::SetupTweaker(Utils::Tweaker& lrTweaker)
 // ============================================================================
 bool BehaviourIceAnim::Prepare(const BehaviourSharedPrepareReleaseInfo& lrInfo)
 {
-    const DirectorResourceManager* lpResourceManager = lrInfo.GetDirectorResourceManager();
-    if (!lpResourceManager)
+    if (!lrInfo.mpDirectorResourceManager)
     {
         CgsDev::Assert::BeginAssert();
         CgsDev::Assert::FireAssert("lSharedInfo.mpDirectorResourceManager", CGS_ASSERT_LOCATION(KPC_SOURCE_FILE, 80));
         CgsDev::Assert::EndAssert();
     }
 
-    if (!mKeyAnimController.Prepare(*lpResourceManager, miAnimGuid))
+    if (!mKeyAnimController.Prepare(*lrInfo.mpDirectorResourceManager, miAnimGuid))
     {
         CgsDev::Assert::BeginAssert();
         CgsDev::Assert::FireAssert(
@@ -562,11 +560,10 @@ bool BehaviourIceAnim::Prepare(const BehaviourSharedPrepareReleaseInfo& lrInfo)
         CgsDev::Assert::EndAssert();
     }
 
-    ICE::ICETakeData* lpTakeData =
-        lpResourceManager->GetICEAuthor().FindEditedTakeFromGuid(miAnimGuid);
+    const ICE::ICETakeData* lpTakeData =                                                      // DWARF :84
+        lrInfo.mpDirectorResourceManager->GetICEAuthor().FindEditedTakeFromGuid(miAnimGuid);
     if (!lpTakeData)
-        lpTakeData = const_cast<ICE::ICETakeData*>(
-            lpResourceManager->GetICEList().GetICETakeDataFromGuid(miAnimGuid));
+        lpTakeData = lrInfo.mpDirectorResourceManager->GetICEList().GetICETakeDataFromGuid(miAnimGuid);
 
     if (!lpTakeData)
     {
@@ -575,8 +572,10 @@ bool BehaviourIceAnim::Prepare(const BehaviourSharedPrepareReleaseInfo& lrInfo)
         CgsDev::Assert::EndAssert();
     }
 
-    mpCurrentTakeData = reinterpret_cast<u8*>(lpTakeData) + 0xC;
-    mbIsPrepared = false;
+    // DWARF's call list for this function: Behaviour::SetNotPrepared, Behaviour::SetDebugParametersName; the name is
+    // the take's (ICETakeData::GetName, +0xC), as BehaviourFailsafe::Prepare 0x8220F55C does.
+    SetDebugParametersName(lpTakeData->GetName());
+    SetNotPrepared();
     return true;
 }
 
@@ -911,11 +910,7 @@ f32 BehaviourIceAnim::GetTimeRemaining()
 // ----------------------------------------------------------------------------
 bool BehaviourIceAnim::HasFinishedOrFailed() const
 {
-    if (mKeyAnimController.HasFinished())
-        return true;
-    if (HasFailed())
-        return true;
-    return false;
+    return mKeyAnimController.HasFinished() || HasFailed();
 }
 
 // ----------------------------------------------------------------------------

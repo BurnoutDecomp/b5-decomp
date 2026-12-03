@@ -1176,13 +1176,15 @@ namespace BrnGameState
         CGS_ASSERT_AT(lVehicleClass >= 0 && lVehicleClass < BrnTraffic::E_VEHICLECLASS_COUNT,
                    "lVehicleClass >= 0 && lVehicleClass < BrnTraffic::E_VEHICLECLASS_COUNT", CGS_ARTIST_FILE, 845);          // :845
 
+        // ARTIST's compare tree (0x8236633C..0x8236634C: below 1, equal 1, from 3) is the one a labelled CAR arm and a
+        // separate default arm give; the two INTO_CAR stores join in the one block at 0x82366368.
         ETakedownType leTakedownType;
         switch (lVehicleClass)
         {
-        case BrnTraffic::E_VEHICLECLASS_VAN: leTakedownType = E_TAKEDOWN_INTO_VAN; break;
-        case BrnTraffic::E_VEHICLECLASS_BUS: leTakedownType = E_TAKEDOWN_INTO_BUS; break;
-        case BrnTraffic::E_VEHICLECLASS_CAR:
-        default:                             leTakedownType = E_TAKEDOWN_INTO_CAR; break;
+        case BrnTraffic::E_VEHICLECLASS_CAR:    leTakedownType = E_TAKEDOWN_INTO_CAR; break;
+        case BrnTraffic::E_VEHICLECLASS_VAN:    leTakedownType = E_TAKEDOWN_INTO_VAN; break;
+        case BrnTraffic::E_VEHICLECLASS_BUS:    leTakedownType = E_TAKEDOWN_INTO_BUS; break;
+        default:                                leTakedownType = E_TAKEDOWN_INTO_CAR; break;
         }
         return leTakedownType;
     }

@@ -82,26 +82,23 @@ CgsID BrnGameState::RoadRulesManager::GetCurrentRoadID() const
 // what makes the caller's assert fire when RoadRules was never built.
 // NO assert on mpStreetManager here -- unlike GetCurrentRoadID above, the console does not check it.
 // ----------------------------------------------------------------------------
-bool BrnGameState::RoadRulesManager::IsRoadLimitRegionValid(CgsID lRegionId, CgsID lLimitId) const
+bool BrnGameState::RoadRulesManager::IsRoadLimitRegionValid(CgsID lRoadLimitId, CgsID lRoadLimitGroupId) const
 {
-    (void)lRegionId;   // see the banner: r4 is never read by the console body
+    (void)lRoadLimitId;   // see the banner: r4 is never read by the console body
 
-    // The console re-fetches the StreetData through the ResourcePtr on EVERY loop test (five
-    // separate `StreetData_::oper` calls in 0xE0 bytes) -- that is the compiler evaluating the
-    // source's `mpStreetManager->GetStreetData()->GetRoadCount()` in the loop condition, so the
-    // condition is written the same way here.
-    BrnStreetData::RoadIndex liRoadIndex = 0;
-
-    while (liRoadIndex < mpStreetManager->GetStreetData()->GetRoadCount())
+    // DWARF (BrnRoadRulesManager.cpp:755 / :761): the index and the road are the locals, and the calls are the
+    // manager's GetRoadCount / GetRoad (inlined: the console re-fetches the StreetData through the ResourcePtr at
+    // every loop test, five `operator->` calls in 0xE0 bytes) then `operator->` and a read of the count for the
+    // return. This form is the one whose registers (this in r28, the byte offset in r29) are the console's.
+    BrnStreetData::RoadIndex liRoadIndex;
+    for (liRoadIndex = 0; liRoadIndex < mpStreetManager->GetRoadCount(); ++liRoadIndex)
     {
-        const BrnStreetData::Road* lpRoad = mpStreetManager->GetStreetData()->GetRoad(liRoadIndex);
+        const BrnStreetData::Road* lpRoad = mpStreetManager->GetRoad(liRoadIndex);
 
-        if (lLimitId == lpRoad->GetRoadLimitId0())
+        if (lRoadLimitGroupId == lpRoad->GetRoadLimitId0())
             break;
-        if (lLimitId == lpRoad->GetRoadLimitId1())
+        if (lRoadLimitGroupId == lpRoad->GetRoadLimitId1())
             break;
-
-        ++liRoadIndex;
     }
 
     return liRoadIndex != mpStreetManager->GetStreetData()->GetRoadCount();

@@ -854,14 +854,19 @@ bool BehaviourAftertouchCrash::Update(Camera& lrCamera, const BehaviourSharedInf
 // ----------------------------------------------------------------------------
 bool BehaviourAftertouchCrash::CheckForPlayerCarBouncing(const BehaviourSharedInfo& lrSharedInfo)
 {
-    const f32 lfVerticalSpeed = lrSharedInfo.mPlayerInfo.mRaceCarState.mLinearVelocity.GetY().GetFloat();
+    // DWARF lCarVelocity (:467), then `VecFloatRef<Y> >= float` and `VecFloatRef<Y> > float`: the vector record
+    // compares (vcmpgefp. / vcmpgtfp.) on the splatted lane (ARTIST 0x8220F358..0x8220F3CC).
+    const Vector3 lCarVelocity = lrSharedInfo.mPlayerInfo.mRaceCarState.mLinearVelocity;
 
-    if (lfVerticalSpeed >= 0.0f)
+    if (lCarVelocity.Y() >= 0.0f)
     {
         if (mbWasFallingDownwards)
         {
             mbWasFallingDownwards = false;
-            return lfVerticalSpeed > KF_MIN_SPEED_FOR_CAMERA_BOUNCE;
+            if (lCarVelocity.Y() > KF_MIN_SPEED_FOR_CAMERA_BOUNCE)
+            {
+                return true;
+            }
         }
     }
     else
