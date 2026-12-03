@@ -59,13 +59,18 @@ namespace BrnReplays
         // position via an 8-byte ld/std/cmpld at slot+0x00, the buffer offset at +0x08,
         // the readable-byte window at +0x0C/+0x10, the flag word at +0x14 and the owner
         // back-pointer at +0x18 (ReadCallback loads context+0x18). Reached BY NAME.
+        // DWARF BrnReplayDiskReadStream.h:55..57 declares miFilePos, miStreamPos and muFlags volatile (the
+        // slots are shared with the device callbacks); the two window cursors are the X360 counterparts of
+        // the sibling CgsFileSystem::StreamDeviceDiskRead::ReadStreamBlock's `int32_t volatile miWritten` /
+        // `miRead` (CgsStreamDeviceDiskRead.h:39 / :42, every member of that block volatile). ARTIST keeps
+        // OnRead's miDataEnd store (+0x0C) ahead of the muFlags store (+0x14), 0x8265A558 / 0x8265A55C.
         struct ReadStreamBlock
         {
-            s64             miFilePos;    // +0x00 64-bit file position this slot holds
-            s32             miStreamPos;  // +0x08 buffer offset it reads into (index*blockSize)
-            s32             miDataEnd;    // +0x0C readable-window end   (avail = end - start)
-            s32             miDataStart;  // +0x10 readable-window start (consumed cursor)
-            u32             muFlags;      // +0x14 KU_RSBFLAG_*
+            volatile u64    miFilePos;    // +0x00 64-bit file position this slot holds (sibling h:33 uint64_t; ARTIST compares it with cmpld, 0x8265CF88)
+            volatile s32    miStreamPos;  // +0x08 buffer offset it reads into (index*blockSize)
+            volatile s32    miDataEnd;    // +0x0C readable-window end   (avail = end - start)
+            volatile s32    miDataStart;  // +0x10 readable-window start (consumed cursor)
+            volatile u32    muFlags;      // +0x14 KU_RSBFLAG_*
             DiskReadStream* mpOwner;      // +0x18 owning stream (set in Construct)
         };
 
@@ -140,8 +145,13 @@ namespace BrnReplays
         // mutex's first member). Modelled as an opaque blob reached by name -- same
         // pattern as the sibling GPUDiskWriteStream's lock; the real threading type lands
         // with the mutex layer.
-        CGS_ALIGN(4) u8 mMutex[0x24];                      // +0x000 (ARTIST: macFileName at +0x24)
-        char            macFileName[256];                    // X360 +0x024 stream file name
+        CGS_ALIGN(4) u8 mMutex[0x20];                      // +0x000 (ARTIST: macFileName at +0x20)
+        // ARTIST OnRead 0x8265A5FC / OnClose 0x82650EF8 / 0x82650F48 print the name from this+0x20 (it was
+        // placed at +0x24). The next field, mpBuffer, is read at +0x124 (SubmitReadRequest 0x8264DA80,
+        // StartAsyncReadInternal 0x8264DD80) and miBufferSize at +0x128 (GetCurrentFilePriority 0x826526E0),
+        // so four bytes follow the 256-byte name; no ARTIST function touches them (kept opaque).
+        char            macFileName[256];                    // X360 +0x020 stream file name
+        u8              maUnaccounted120[4];                 // X360 +0x120
         char*           mpBuffer;                            // X360 +0x124 ring backing store
         s32             miBufferSize;                        // X360 +0x128
         s32             miNumBlocks;                         // X360 +0x12C ring slot count in use
@@ -163,14 +173,14 @@ namespace BrnReplays
         // ARTIST: the 32 x 0x20 ring ends at +0x548 but the next field is at +0x550; no ARTIST
         // DiskReadStream function reads +0x548..+0x54F. Kept opaque.
         u8              maUnaccounted548[8];                 // X360 +0x548
-        u64             muLastReadSize;                      // X360 +0x550; OnRead's full completion size
+        volatile u64    muLastReadSize;                      // X360 +0x550; OnRead's full completion size (sibling h:251)
         volatile s32    miOutputBlock;                       // X360 +0x558 next slot to consume
-        bool            mbLockedForRead;                     // X360 +0x55C locked by a reader
-        s64             miReadPosition;                      // X360 +0x560 playback read cursor
+        volatile bool   mbLockedForRead;                     // X360 +0x55C locked by a reader (sibling h:255)
+        volatile u64    miReadPosition;                      // X360 +0x560 playback read cursor (sibling h:256, uint64_t)
         volatile s32    miInputBlock;                        // X360 +0x568 next slot to fill
-        s32             miInputRequestCount;                 // X360 +0x56C async reads outstanding
-        volatile s64    miNextInputPosition;                 // X360 +0x570 file pos of next read (wraps)
-        bool            mbServiced;                          // X360 +0x578 service settled flag
+        volatile s32    miInputRequestCount;                 // X360 +0x56C async reads outstanding (sibling h:259)
+        volatile u64    miNextInputPosition;                 // X360 +0x570 file pos of next read (wraps; sibling h:260, uint64_t; ARTIST compares it with cmpld, 0x8264DCAC)
+        volatile bool   mbServiced;                          // X360 +0x578 service settled flag (sibling h:262)
         volatile bool   mbWaitingToClose;                    // X360 +0x579 close requested
         volatile s32    miBlocksUsed;                        // X360 +0x57C buffered slot count
         // +0x548..+0x590 is CgsFileSystem::StreamDeviceDiskRead's stream-state block member for

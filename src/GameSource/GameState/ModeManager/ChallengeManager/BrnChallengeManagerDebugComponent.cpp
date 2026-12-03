@@ -9,6 +9,10 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"                                    // CgsDev::Assert
 #include "GameShared/GameClasses/Development/CgsStrStream.h"                           // streamed FastBitArray assertion
 
+// ARTIST bakes this spelling of the file's path (the unity unit's directory plus the member path)
+// into the assert below (0x82335034).
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/ModeManager/ChallengeManager/BrnChallengeManagerDebugComponent.cpp"
+
 // Reconstructed from BURNOUT_X360_ARTIST.XEX. The freeburn challenge-manager debug menu. Four
 // functions are bodied here:
 //   * GetName              (0x823171E0) -- the menu label.
@@ -61,15 +65,7 @@ namespace BrnGameState
     void ChallengeManagerDebugComponent::CompleteAllChallenges(void* lpContext)
     {
         ChallengeManagerDebugComponent* lpDebugComponent = static_cast<ChallengeManagerDebugComponent*>(lpContext);
-        if (lpDebugComponent == 0)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(
-                "lpDebugComponent",
-                CGS_ASSERT_LOCATION("d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/ModeManager/ChallengeManager/BrnChallengeManagerDebugComponent.cpp",
-                148));
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_AT(lpDebugComponent != 0, "lpDebugComponent", CGS_ARTIST_FILE, 148);
 
         ChallengeManager* lpManager = lpDebugComponent->mpChallengeManager;
 
@@ -92,26 +88,9 @@ namespace BrnGameState
                 lpProgression->GetAchievementManager()->OnFreeburnChallengeComplete(luCompletedCount);
             }
 
-            // ARTIST inlines FastBitArray<2000>::SetBit here, including its non-gating range assert
-            // (the container's shared C++ SetBit body does not carry this caller-side check).
-            if (liIndex >= 2000)
-            {
-                // BeginAssert precedes the local stream construction in the X360 call sequence.
-                CgsDev::Assert::BeginAssert();
-
-                char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                CgsDev::StrStream lMessage(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-                lMessage << "Index " << liIndex << " is out of range (max bits: " << 2000 << ")\n";
-
-                CgsDev::Assert::FireAssert(
-                    lMessage.GetBuffer(),
-                    CGS_ASSERT_LOCATION("..\\..\\..\\GameShared\\GameClasses\\Containers/CgsFastBitArray.h",
-                    431));
-                CgsDev::Assert::EndAssert();
-            }
-
-            // The X360 continues into the bit store after FireAssert/EndAssert.
-            lpManager->GetLocalChallengeCompletionData().SetBit(static_cast<u32>(liIndex));
+            // ARTIST inlines FastBitArray<2000>::SetBit here (its streamed range assert, CgsFastBitArray.h:431,
+            // and the bit store).
+            lpManager->GetLocalChallengeCompletionData().SetBit(liIndex);
         }
 
         lpManager->CheckForOnlineChallengeUnlocks();

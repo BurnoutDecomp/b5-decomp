@@ -631,19 +631,19 @@ namespace Camera
     // ------------------------------------------------------------------------
     bool BehaviourManager::BehaviourHelper::Update(const BehaviourSharedInfo& lrSharedInfo)
     {
-        Behaviour* const lpBehaviour = GetBehaviour();
-
+        // ARTIST re-reads the handle's behaviour pointer for every use (0x822206A4, 0x822206F0,
+        // 0x82220720): no local holds it.
         // The camera records which behaviour produced it (Camera::ValidateTransformWithDebugInfo
         // names it in its assert text).
-        mCamera.mpDebugInfoBehaviour = lpBehaviour;
+        mCamera.mpDebugInfoBehaviour = GetBehaviour();
 
         // Rebuild this frame's "can the director cut to/from me" verdict from scratch, keeping
         // only the latched failure bits.
-        mCamera.GetValidityAccount().MaskToFailFlags();
+        mCamera.GetValidityAccount().ClearNonFailFlags();
 
-        lpBehaviour->PreUpdate();
+        GetBehaviour()->PreUpdate();
 
-        return lpBehaviour->Update(mCamera, lrSharedInfo);
+        return GetBehaviour()->Update(mCamera, lrSharedInfo);
     }
 
     // ------------------------------------------------------------------------

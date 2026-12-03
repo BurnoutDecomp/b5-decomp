@@ -6,6 +6,9 @@
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include <cstring>
 
+// ARTIST bakes this spelling of the file's path into its asserts (0x8265E7F0, :149 / :158 / :159).
+#define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Replays/Stream/BrnReplayReadStream.cpp"
+
 namespace BrnReplays
 {
     char ReadStream::mpcIntermediateBuffer[ReadStream::KI_INTERMEDIATEBUFFERSIZE];
@@ -66,47 +69,34 @@ namespace BrnReplays
     // as actual payload sizes. VOID/not-ready paths preserve their old contents.
     bool ReadStream::ReadCurrentFrunk(FrunkReadResult* lpInOutResult)
     {
-        // 0x82FBA380 is the shared read buffer. The original assertion builder's
-        // 0x82000D00/0x82000D08 vtables and 0x82F32264 capacity are represented
-        // by the canonical CgsDev::StrStream and KI_MESSAGEBUFFERSIZE below.
-        const StreamOffset& lrOffset = mpStreamHeader->mpFrameOffsets[miCurrentFrunk];
-        lpInOutResult->mxFlags = lrOffset.mxFlags;
-        lpInOutResult->mfTime = lrOffset.mfFrameTime;
+        // 0x82FBA380 is the shared read buffer. ARTIST re-derives the frunk's offset record from
+        // mpStreamHeader / miCurrentFrunk for every field it reads (0x8265E804.., 0x8265E85C..): the
+        // result's stores can alias the header, so no reference to the record is held.
+        lpInOutResult->mxFlags = mpStreamHeader->mpFrameOffsets[miCurrentFrunk].mxFlags;
+        lpInOutResult->mfTime = mpStreamHeader->mpFrameOffsets[miCurrentFrunk].mfFrameTime;
         if ((lpInOutResult->mxFlags & KU_FLAG_VOID) != 0)
             return true;
-        if (!mpStream->ReadBlock(lrOffset.miFileOffset, mpcIntermediateBuffer,
-                                (lrOffset.miFrunkSize + 0xFFFF) & ~0xFFFF))
+        if (!mpStream->ReadBlock(mpStreamHeader->mpFrameOffsets[miCurrentFrunk].miFileOffset, mpcIntermediateBuffer,
+                                (mpStreamHeader->mpFrameOffsets[miCurrentFrunk].miFrunkSize + 0xFFFF) & ~0xFFFF))
             return false;
 
         miCurrentFrunkPos = 0;
         Read(&lpInOutResult->mHeader, sizeof(FrunkHeader));
-        CGS_ASSERT(lpInOutResult->mHeader.miNumSerialisers < E_ID_COUNT,
-                   "Too many serialisers in header\n");
+        CGS_ASSERT_STREAM_AT(lpInOutResult->mHeader.miNumSerialisers < E_ID_COUNT,
+                             "Too many serialisers in header\n", CGS_ARTIST_FILE, 149);
         FrunkSerialiserEntry laEntries[E_ID_COUNT];
         Read(laEntries, sizeof(FrunkSerialiserEntry) * lpInOutResult->mHeader.miNumSerialisers);
         for (s32 liEntry = 0; liEntry < lpInOutResult->mHeader.miNumSerialisers; ++liEntry)
         {
             const s32 liId = laEntries[liEntry].miId;
+            CGS_ASSERT_STREAM_AT(lpInOutResult->mapBuffers[liId] != 0,
+                                 "No buffer to store data for serialiser " << liId << " into\n",
+                                 CGS_ARTIST_FILE, 158);
             const s32 liSize = laEntries[liEntry].miSize;
-            if (!lpInOutResult->mapBuffers[liId])
-            {
-                CgsDev::Assert::BeginAssert();
-                char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                CgsDev::StrStream lMessage(lacMessage, sizeof(lacMessage));
-                lMessage << "No buffer to store data for serialiser " << liId << " into\n";
-                CgsDev::Assert::FireAssert(lacMessage, __FILE__, __LINE__);
-                CgsDev::Assert::EndAssert();
-            }
-            if (lpInOutResult->maiSizes[liId] < liSize)
-            {
-                CgsDev::Assert::BeginAssert();
-                char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                CgsDev::StrStream lMessage(lacMessage, sizeof(lacMessage));
-                lMessage << "Buffer is not large enough for serialiser " << liId
-                         << " - needs " << liSize << ", is " << lpInOutResult->maiSizes[liId] << "\n";
-                CgsDev::Assert::FireAssert(lacMessage, __FILE__, __LINE__);
-                CgsDev::Assert::EndAssert();
-            }
+            CGS_ASSERT_STREAM_AT(lpInOutResult->maiSizes[liId] >= liSize,
+                                 "Buffer is not large enough for serialiser " << liId
+                                 << " - needs " << liSize << ", is " << lpInOutResult->maiSizes[liId] << "\n",
+                                 CGS_ARTIST_FILE, 159);
             lpInOutResult->maiSizes[liId] = liSize;
             Read(lpInOutResult->mapBuffers[liId], liSize);
         }

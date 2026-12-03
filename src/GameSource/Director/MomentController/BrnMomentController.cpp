@@ -92,24 +92,25 @@ void MomentController::UpdateAllMoments(Camera::BehaviourManager& lrBehaviourMan
 
         Moment* lpMoment = static_cast<Moment*>(mMomentPool[liLoop]);
 
+        // ARTIST re-reads mpDebugPrinter (+0x500) at every use and passes the stream's own GetBuffer()
+        // (`lwz r4, 0x58(r1)`, 0x82239F30) rather than the array; the StrStream::Reset call is the
+        // out-of-line 0x82815E68 and the NULLSTRING test is operator<<'s own.
         lStrStream.Reset();
-        const char* lpcName = lpMoment->GetName();
-        lStrStream << (lpcName != 0 ? lpcName : "<NULLSTRING>");
+        lStrStream << lpMoment->GetName();
 
-        DebugPrinter& lrDebugPrinter = *lrMomentSharedInfo.mpDebugPrinter;
         if (lpMoment->CanSwitchToMeNow())
         {
-            lrDebugPrinter.PrintActive(lacMessage);
+            lrMomentSharedInfo.mpDebugPrinter->PrintActive(lStrStream.GetBuffer());
         }
         else if (lpMoment->ConditionsAreMet() && lpMoment->IsInhibited())
         {
-            lrDebugPrinter.Print(lacMessage, rw::RGBA(255, 255, 0, 255));   // lis r5, -0x100 ; ori r5, r5, 0xFFFF
+            lrMomentSharedInfo.mpDebugPrinter->Print(lStrStream.GetBuffer(), rw::RGBA(255, 255, 0, 255));   // lis r5, -0x100 ; ori r5, r5, 0xFFFF
         }
         else
         {
-            lrDebugPrinter.PrintInactive(lacMessage);
+            lrMomentSharedInfo.mpDebugPrinter->PrintInactive(lStrStream.GetBuffer());
         }
-        lpMoment->GetCamera().GetValidityAccount().Print(lrDebugPrinter);
+        lpMoment->GetCamera().GetValidityAccount().Print(*lrMomentSharedInfo.mpDebugPrinter);
 
         lpMoment->PreUpdate();
         lpMoment->Update(lfTimeStep, lrBehaviourManager, lrMomentSharedInfo);

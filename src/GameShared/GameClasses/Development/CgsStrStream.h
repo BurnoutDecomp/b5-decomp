@@ -205,7 +205,7 @@ namespace CgsDev
     struct StrStream : public StrStreamBase
     {
         StrStream(char* lpcBuffer, s32 liBufferSize)
-            : mpcBuffer(lpcBuffer)
+            : mpcCharBuffer(lpcBuffer)
             , miBufferSize(liBufferSize)
         {
             lpcBuffer[0] = '\0';
@@ -214,26 +214,24 @@ namespace CgsDev
         // ARTIST's inline assert setup constructs the stream directly in decimal mode.
         StrStream(char* lpcBuffer, s32 liBufferSize, PrintMode leMode)
             : StrStreamBase(leMode)
-            , mpcBuffer(lpcBuffer)
+            , mpcCharBuffer(lpcBuffer)
             , miBufferSize(liBufferSize)
         {
             lpcBuffer[0] = '\0';
         }
 
-        char* GetBuffer() { return mpcBuffer; }
+        char* GetBuffer() { return mpcCharBuffer; }
 
         // 0x82815E68 - clear the caller-supplied buffer back to the empty string and reset the
         // formatting mode to decimal (X360 CgsDev::StrStream::Reset: `*(this+4)=0` resets
         // meCurrentPrintMode, `*(this+8)` is the buffer whose first byte is zeroed). Called between
-        // successive label builds in the debug HUD.
-        virtual void Reset()
-        {
-            meCurrentPrintMode = E_PRINTMODE_DECIMAL;
-            mpcBuffer[0] = '\0';
-        }
+        // successive label builds in the debug HUD. Defined in CgsStrStream.cpp (DWARF
+        // CgsStrStream.cpp:129): ARTIST calls it out of line (MomentController::UpdateAllMoments
+        // 0x82239E94).
+        virtual void Reset();
 
     protected:
-        // 0x82815E80 - the buffer sink: append text to mpcBuffer without overflowing it (X360
+        // 0x82815E80 - the buffer sink: append text to mpcCharBuffer without overflowing it (X360
         // CgsDev::StrStream::Append - walk to the NUL then strncat with the remaining room
         // miBufferSize - used). operator<<(const char*) forwards here; exposed by name because the
         // X360 streams the assert/HUD label text through this method.
@@ -241,7 +239,7 @@ namespace CgsDev
 
 
     private:
-        char* mpcBuffer;
+        char* mpcCharBuffer;
         s32   miBufferSize;
     };
 

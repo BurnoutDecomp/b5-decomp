@@ -109,9 +109,9 @@ void ValidityAccount::SetupFailFlagMask()
 // eight sites that prove that forwarder's shape). Dev-only, as above.
 void ValidityAccount::Print(DebugPrinter& lrDebugPrinter) const
 {
-    for (s32 liFlag = mFailedFlags.GetFirstNonZeroBit();
+    for (s32 liFlag = mFlags.GetFirstNonZeroBit();
          liFlag != CgsContainers::BitArray<32u>::KI_INVALID_BITINDEX;
-         liFlag = mFailedFlags.GetNextNonZeroBit(liFlag))
+         liFlag = mFlags.GetNextNonZeroBit(liFlag))
     {
         lrDebugPrinter.Print(KAAC_FLAG_NAMES[liFlag]);
     }
@@ -125,9 +125,9 @@ void ValidityAccount::Print(DebugPrinter& lrDebugPrinter) const
 // IsDebugDisplayActive() test that retail never raises.
 void ValidityAccount::Print(DebugLog& lrDebugLog) const
 {
-    for (s32 liFlag = mFailedFlags.GetFirstNonZeroBit();
+    for (s32 liFlag = mFlags.GetFirstNonZeroBit();
          liFlag != CgsContainers::BitArray<32u>::KI_INVALID_BITINDEX;
-         liFlag = mFailedFlags.GetNextNonZeroBit(liFlag))
+         liFlag = mFlags.GetNextNonZeroBit(liFlag))
     {
         lrDebugLog.Append(KAAC_FLAG_NAMES[liFlag], rw::RGBA(255, 255, 255, 255));
     }
@@ -140,23 +140,7 @@ void ValidityAccount::SetFlag(EFailedFlag leFlag)
 {
     CGS_ASSERT_AT(leFlag >= E_FIRST_FAILED_FLAG && leFlag < E_END_FAILED_FLAG,
                "leFlag >= E_FIRST_FAILED_FLAG && leFlag < E_END_FAILED_FLAG", CGS_ARTIST_VALIDITY_ACCOUNT_FILE, 219);   // h:219 (non-gating)
-    mFailedFlags.SetBit(static_cast<u32>(leFlag));
-}
-
-// Inlined in BehaviourHelper::Update @0x82220688 (see the header). The console does the
-// whole thing as one 64-bit AND against qword_82FAA5D0; expressed here as the named
-// per-bit clear so the u64 field is never reached directly.
-void ValidityAccount::MaskToFailFlags()
-{
-    CGS_ASSERT(sbFailFlagMaskSet, "sbFailFlagMaskSet");   // h:193
-
-    for (u32 luFlag = 0; luFlag < 32u; ++luFlag)
-    {
-        if (!sFailFlagMask.IsBitSet(luFlag))
-        {
-            mFailedFlags.UnSetBit(luFlag);
-        }
-    }
+    mFlags.SetBit(static_cast<u32>(leFlag));
 }
 
 // @ 0x82204148 -- the no-cut-FROM twin of SetFlag. Same shape: range-check the reason
@@ -171,7 +155,7 @@ void ValidityAccount::SetFlag(ENoCutFromFlag leFlag)
     CGS_ASSERT_AT(leFlag >= E_FIRST_NOCUTFROM_FLAG && leFlag < E_END_NOCUTFROM_FLAG,
                "leFlag >= E_FIRST_NOCUTFROM_FLAG && leFlag < E_END_NOCUTFROM_FLAG",
                                      CGS_ARTIST_VALIDITY_ACCOUNT_FILE, 245);
-    mFailedFlags.SetBit(static_cast<u32>(leFlag));
+    mFlags.SetBit(static_cast<u32>(leFlag));
 }
 
 // The no-cut-TO counterpart of the function above. It has no standalone symbol in the
@@ -186,7 +170,7 @@ void ValidityAccount::SetFlag(ENoCutFromFlag leFlag)
 // DELETE-WHEN: the no-cut-TO setter's address/band is identified -- then add its range assert.
 void ValidityAccount::SetFlag(ENoCutToFlag leFlag)
 {
-    mFailedFlags.SetBit(static_cast<u32>(leFlag));
+    mFlags.SetBit(static_cast<u32>(leFlag));
 }
 
 }

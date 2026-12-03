@@ -31,6 +31,7 @@
 #include "GameShared/GameClasses/Gui/CgsGuiEventTypeDefs.h" // CgsGui::GuiEventTimeInfo (the per-frame GUI timestep)
 #include "GameSource/Game/BrnLoadingScreenRenderer.h" // BrnGame::ELoadingScreenCommand (BridgeGuiToGame's command slot)
 #include "GameSource/Resource/BrnGameDataModuleIO.h" // GameDataIO::InputBuffer/OutputBuffer (GamePrepare's request bracket)
+#include "GameSource/Resource/SharedIO/BrnGameDataRequestQueueImpl.h"  // RequestInterface<N>::AcquireResource (header-inline; ARTIST inlines it into GamePrepare)
 #include "GameShared/GameClasses/System/Resource/CgsResourceIOEvents.h" // CgsResource::Events::AcquireResourceResponse (GamePrepare's acquire drain)
 #include "rw/rwcore_structs.h"                       // rw::ResourceAllocatorRegistry::GetDefaultAllocator (the debug-font texture state)
 #include "GameShared/GameClasses/Development/DebugSystem/Interface/CgsDebugInterface.h" // RegisterFunction (the Debug/Sim actions)
@@ -2412,74 +2413,86 @@ namespace BrnGame
     // acquire replies. The six acquire ids include the separately retained font.
     bool BrnGameModule::GamePrepare()
     {
-        BrnResource::GameDataIO::InputBuffer* const lpResourceInput = mpGameDataModuleInputBuffer;
-        const BrnResource::GameDataIO::OutputBuffer* const lpResourceOutput = mpGameDataModuleOutputBuffer;
-        lpResourceInput->LockForWrite();
-        lpResourceOutput->LockForRead();
+        BrnResource::GameDataIO::InputBuffer* const lpGDMInput = mpGameDataModuleInputBuffer;
+        const BrnResource::GameDataIO::OutputBuffer* const lpGDMOutput = mpGameDataModuleOutputBuffer;
+        lpGDMInput->LockForWrite();
+        lpGDMOutput->LockForRead();
         switch (meGamePrepareStage)
         {
         case E_GAMEPREPARESTAGE_START:
         case E_GAMEPREPARESTAGE_LOADBUNDLES:
             meGamePrepareStage = E_GAMEPREPARESTAGE_LOADBUNDLES;
-            lpResourceInput->GetRequestInterface()->LoadBundle(
+            lpGDMInput->GetRequestInterface()->LoadBundle(
                 &mGamePrepareReceiverQueue, 2, 10, "shaders.bndl", true);
-            lpResourceInput->GetRequestInterface()->LoadBundle(
+            lpGDMInput->GetRequestInterface()->LoadBundle(
                 &mGamePrepareReceiverQueue, 1, 10, "GlobalTextureDictionary.bin", false);
-            lpResourceInput->GetRequestInterface()->LoadBundle(
+            lpGDMInput->GetRequestInterface()->LoadBundle(
                 &mGamePrepareReceiverQueue, 0, 0, "Language\\Fonts\\Default.font", false);
         case E_GAMEPREPARESTAGE_WAITBUNDLES:
             meGamePrepareStage = E_GAMEPREPARESTAGE_WAITBUNDLES;
             if (mGamePrepareReceiverQueue.GetCount() < 3)
                 break;
             mGamePrepareReceiverQueue.Clear();
-            {
-                static const char* const kapcResourceNames[] =
-                {
-                    "gamedb://burnout5/Playground/GlobalTextures/blobbyshadow.TextureConfig2d?ID=240931",
-                    "gamedb://burnout5/Playground/GlobalTextures/cloud1density.TextureConfig2d?ID=381388",
-                    "gamedb://burnout5/Playground/GlobalTextures/cloud1quadrant.TextureConfig2d?ID=381382",
-                    "gamedb://burnout5/Playground/GlobalTextures/corona_atlas.TextureConfig2d?ID=297312",
-                    "gamedb://burnout5/Playground/GlobalTextures/glass_fracture.TextureConfig2d?ID=440917",
-                    "default"
-                };
-                CgsResource::Events::AcquireResourceRequest lRequest;
-                for (s32 liEventId = 0; liEventId < 6; ++liEventId)
-                {
-                    BrnResource::GameDataIO::RequestInterface<32768>* const lpRequests =
-                        lpResourceInput->GetRequestInterface();
-                    const u32 luHash = static_cast<u32>(CgsResource::ID::HashString(
-                        reinterpret_cast<const u8*>(kapcResourceNames[liEventId])));
-                    lRequest.mpUser = &mGamePrepareReceiverQueue;
-                    lRequest.miEventId = liEventId;
-                    lRequest.miPoolId = liEventId == 5 ? 0 : 10;
-                    lRequest.mResourceId.SetHash(static_cast<u64>(luHash));
-                    lpRequests->mRequestQueue.AddEvent(
-                        reinterpret_cast<const CgsModule::Event*>(&lRequest), 4, sizeof(lRequest));
-                }
-            }
+            // Six separate RequestInterface<32768>::AcquireResource calls (DWARF GamePrepare's call
+            // list, one GetRequestInterface per call: ARTIST 0x823EFD0C..0x823EFEA4); the sixth is the
+            // debug font, pool 0.
+            lpGDMInput->GetRequestInterface()->AcquireResource(&mGamePrepareReceiverQueue, 0, 10,
+                "gamedb://burnout5/Playground/GlobalTextures/blobbyshadow.TextureConfig2d?ID=240931");
+            lpGDMInput->GetRequestInterface()->AcquireResource(&mGamePrepareReceiverQueue, 1, 10,
+                "gamedb://burnout5/Playground/GlobalTextures/cloud1density.TextureConfig2d?ID=381388");
+            lpGDMInput->GetRequestInterface()->AcquireResource(&mGamePrepareReceiverQueue, 2, 10,
+                "gamedb://burnout5/Playground/GlobalTextures/cloud1quadrant.TextureConfig2d?ID=381382");
+            lpGDMInput->GetRequestInterface()->AcquireResource(&mGamePrepareReceiverQueue, 3, 10,
+                "gamedb://burnout5/Playground/GlobalTextures/corona_atlas.TextureConfig2d?ID=297312");
+            lpGDMInput->GetRequestInterface()->AcquireResource(&mGamePrepareReceiverQueue, 4, 10,
+                "gamedb://burnout5/Playground/GlobalTextures/glass_fracture.TextureConfig2d?ID=440917");
+            lpGDMInput->GetRequestInterface()->AcquireResource(&mGamePrepareReceiverQueue, 5, 0,
+                "default");
         case E_GAMEPREPARESTAGE_WAITACQUIRES:
             meGamePrepareStage = E_GAMEPREPARESTAGE_WAITACQUIRES;
-            if (mGamePrepareReceiverQueue.GetCount() < 5)
+            if (mGamePrepareReceiverQueue.GetLength() < 5)
                 break;
             {
-                const renderengine::Texture* lapTextures[5] = { 0, 0, 0, 0, 0 };
+                // DWARF BrnGameModule.cpp:1651..1660: the five texture locals, then lpEvent, liSize and
+                // liEventId (the queued event's type, 4 = an AcquireResourceResponse).
+                renderengine::Texture* lpBlobbyShadow = NULL;
+                renderengine::Texture* lpCloudDensityTexture = NULL;
+                renderengine::Texture* lpCloudLightingTexture = NULL;
+                renderengine::Texture* lpCoronaAtlas = NULL;
+                renderengine::Texture* lpGlassFractureTexture = NULL;
                 const CgsModule::Event* lpEvent;
                 s32 liSize;
-                s32 liType = mGamePrepareReceiverQueue.GetFirstEvent(&lpEvent, &liSize);
+                s32 liEventId = mGamePrepareReceiverQueue.GetFirstEvent(&lpEvent, &liSize);
                 while (lpEvent)
                 {
-                    if (liType == 4)
+                    if (liEventId == 4)
                     {
                         const CgsResource::Events::AcquireResourceResponse* const lpResponse =
                             reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent);
                         switch (lpResponse->miEventId)
                         {
                         case 0:
+                            lpBlobbyShadow = static_cast<renderengine::Texture*>(
+                                static_cast<const CgsResource::SmallResource*>(lpResponse->mpResourceMemory)
+                                    ->GetMemoryResource());
+                            break;
                         case 1:
+                            lpCloudDensityTexture = static_cast<renderengine::Texture*>(
+                                static_cast<const CgsResource::SmallResource*>(lpResponse->mpResourceMemory)
+                                    ->GetMemoryResource());
+                            break;
                         case 2:
+                            lpCloudLightingTexture = static_cast<renderengine::Texture*>(
+                                static_cast<const CgsResource::SmallResource*>(lpResponse->mpResourceMemory)
+                                    ->GetMemoryResource());
+                            break;
                         case 3:
+                            lpCoronaAtlas = static_cast<renderengine::Texture*>(
+                                static_cast<const CgsResource::SmallResource*>(lpResponse->mpResourceMemory)
+                                    ->GetMemoryResource());
+                            break;
                         case 4:
-                            lapTextures[lpResponse->miEventId] = static_cast<const renderengine::Texture*>(
+                            lpGlassFractureTexture = static_cast<renderengine::Texture*>(
                                 static_cast<const CgsResource::SmallResource*>(lpResponse->mpResourceMemory)
                                     ->GetMemoryResource());
                             break;
@@ -2501,51 +2514,41 @@ namespace BrnGame
                             break;
                         }
                     }
-                    liType = mGamePrepareReceiverQueue.GetNextEvent(lpEvent, &lpEvent, &liSize);
+                    liEventId = mGamePrepareReceiverQueue.GetNextEvent(lpEvent, &lpEvent, &liSize);
                 }
-                static const char* const kapcTextureAssertions[] =
-                {
-                    "lpBlobbyShadow", "lpCloudDensityTexture", "lpCloudLightingTexture",
-                    "lpCoronaAtlas != NULL", "lpGlassFractureTexture != NULL"
-                };
-                for (s32 liTexture = 0; liTexture < 5; ++liTexture)
-                {
-                    if (!lapTextures[liTexture])
-                    {
-                        CgsDev::Assert::BeginAssert();
-                        CgsDev::Assert::FireAssert(kapcTextureAssertions[liTexture],
-                            CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 1751 + liTexture));
-                        CgsDev::Assert::EndAssert();
-                    }
-                }
-                if (!mRenderModule.PrepareAgain(lapTextures[0], lapTextures[1], lapTextures[2],
-                                               lapTextures[3], lapTextures[4]))
-                {
-                    CgsDev::Assert::BeginAssert();
-                    CgsDev::Assert::FireAssert("mRenderModule.PrepareAgain ( lpBlobbyShadow, lpCloudDensityTexture, lpCloudLightingTexture, lpCoronaAtlas, lpGlassFractureTexture )",
-                        CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 1761));
-                    CgsDev::Assert::EndAssert();
-                }
+                // ARTIST 0x823F0048..0x823F00F0: five separate asserts (their text is the tested
+                // expression; the first three test the pointer, the last two compare with NULL).
+                CGS_ASSERT_AT(lpBlobbyShadow, "lpBlobbyShadow", CGS_ARTIST_FILE, 1751);
+                CGS_ASSERT_AT(lpCloudDensityTexture, "lpCloudDensityTexture", CGS_ARTIST_FILE, 1752);
+                CGS_ASSERT_AT(lpCloudLightingTexture, "lpCloudLightingTexture", CGS_ARTIST_FILE, 1753);
+                CGS_ASSERT_AT(lpCoronaAtlas != NULL, "lpCoronaAtlas != NULL", CGS_ARTIST_FILE, 1754);
+                CGS_ASSERT_AT(lpGlassFractureTexture != NULL, "lpGlassFractureTexture != NULL", CGS_ARTIST_FILE, 1755);
+                CGS_ASSERT_AT(mRenderModule.PrepareAgain(lpBlobbyShadow, lpCloudDensityTexture, lpCloudLightingTexture,
+                                                         lpCoronaAtlas, lpGlassFractureTexture),
+                              "mRenderModule.PrepareAgain ( lpBlobbyShadow, lpCloudDensityTexture, lpCloudLightingTexture, lpCoronaAtlas, lpGlassFractureTexture )",
+                              CGS_ARTIST_FILE, 1761);
                 mGamePrepareReceiverQueue.Clear();
             }
         case E_GAMEPREPARESTAGE_GAMESTATE:
             {
                 meGamePrepareStage = E_GAMEPREPARESTAGE_GAMESTATE;
-                BrnGameState::GameStateModuleIO::OutputBuffer* lpGameStateOutput;
-                mpUpdateOutputBufferStack->CreateIOBuffer(&lpGameStateOutput, "GameState");
-                if (mGameStateModule.Prepare(lpGameStateOutput, mpUpdateOutputBufferStack,
-                                           lpResourceOutput->GetAllocatorList()))
+                BrnGameState::GameStateModuleIO::OutputBuffer* lpGameStateOutputBuffer;   // DWARF cpp:1766
+                mpUpdateOutputBufferStack->CreateIOBuffer(&lpGameStateOutputBuffer, "GameState");
+                if (!mGameStateModule.Prepare(lpGameStateOutputBuffer, mpUpdateOutputBufferStack,
+                                              lpGDMOutput->GetAllocatorList()))
                 {
-                    mpUpdateOutputBufferStack->DestroyIOBuffer(&lpGameStateOutput);
-                    lpResourceInput->UnlockForWrite();
-                    lpResourceOutput->UnlockForRead();
+                    lpGameStateOutputBuffer->LockForRead();
+                    lpGDMInput->AppendRequestInterface<3072>(lpGameStateOutputBuffer->GetResourceRequestInterface());
+                    lpGameStateOutputBuffer->UnlockForRead();
+                    mpUpdateOutputBufferStack->DestroyIOBuffer(&lpGameStateOutputBuffer);
+                }
+                else
+                {
+                    mpUpdateOutputBufferStack->DestroyIOBuffer(&lpGameStateOutputBuffer);
+                    lpGDMInput->UnlockForWrite();
+                    lpGDMOutput->UnlockForRead();
                     return true;
                 }
-                lpGameStateOutput->LockForRead();
-                const BrnGameState::GameStateModuleIO::OutputBuffer* const lpRead = lpGameStateOutput;
-                lpResourceInput->AppendRequestInterface<3072>(lpRead->GetResourceRequestInterface());
-                lpGameStateOutput->UnlockForRead();
-                mpUpdateOutputBufferStack->DestroyIOBuffer(&lpGameStateOutput);
             }
             break;
         default:
@@ -2556,50 +2559,24 @@ namespace BrnGame
             break;
         }
 
-        // ARTIST823F021C..03B8 is the not-ready path, including the original
-        // IOHelper assertion sites and reverse destruction after CheckDiskError.
-        RendererIO::InputBuffer* lpRendererInput;
-        RendererIO::OutputBuffer* lpRendererOutput;
-        if (!mpUpdateInputBufferStack->CreateIOBuffer(&lpRendererInput, "Render"))
+        // ARTIST 0x823F021C..0x823F03B8: the not-ready path. DWARF BrnGameModule.cpp:1805 / :1806 keep the
+        // renderer pair in two IOHelpers (their CgsModuleIOHelper.h:52 / :57 asserts are the ctor / dtor
+        // sites), destroyed in reverse order after CheckDiskError.
+        CgsModule::IOHelper<RendererIO::InputBuffer> lpRendererInputBuffer(mpUpdateInputBufferStack, "Render");
         {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("mpStack->CreateIOBuffer( &mpBuffer, lpcName )",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE_CGSMODULEIOHELPER, 52));
-            CgsDev::Assert::EndAssert();
-        }
-        if (!mpUpdateOutputBufferStack->CreateIOBuffer(&lpRendererOutput, "Render"))
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("mpStack->CreateIOBuffer( &mpBuffer, lpcName )",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE_CGSMODULEIOHELPER, 52));
-            CgsDev::Assert::EndAssert();
-        }
-        mRenderModule.Update(mpUpdateInputBufferStack, mpUpdateOutputBufferStack,
-                             lpRendererInput, lpRendererOutput);
-        lpRendererOutput->LockForRead();
-        mpReusableLoadingScreenAllocator = lpRendererOutput->GetReusableLoadingScreenAllocator();
-        lpRendererOutput->UnlockForRead();
-        DispatchThreadInputBuffer* const lpDispatchInput = mDispatchThreadInputBufferManager.GetWriteBuffer();
-        lpDispatchInput->LockForWrite();
-        lpDispatchInput->ShowLoadingScreen();
-        lpDispatchInput->SetIsDiskError(mbDiskError);
-        lpDispatchInput->UnlockForWrite();
-        lpResourceInput->UnlockForWrite();
-        lpResourceOutput->UnlockForRead();
-        CheckDiskError(lpResourceOutput);
-        if (!mpUpdateOutputBufferStack->DestroyIOBuffer(&lpRendererOutput))
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("mpStack->DestroyIOBuffer( &mpBuffer )",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE_CGSMODULEIOHELPER, 57));
-            CgsDev::Assert::EndAssert();
-        }
-        if (!mpUpdateInputBufferStack->DestroyIOBuffer(&lpRendererInput))
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("mpStack->DestroyIOBuffer( &mpBuffer )",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE_CGSMODULEIOHELPER, 57));
-            CgsDev::Assert::EndAssert();
+            CgsModule::IOHelper<RendererIO::OutputBuffer> lpRendererOutputBuffer(mpUpdateOutputBufferStack, "Render");
+            mRenderModule.Update(mpUpdateInputBufferStack, mpUpdateOutputBufferStack,
+                                 lpRendererInputBuffer, lpRendererOutputBuffer);
+            lpRendererOutputBuffer->LockForRead();
+            mpReusableLoadingScreenAllocator = lpRendererOutputBuffer->GetReusableLoadingScreenAllocator();
+            lpRendererOutputBuffer->UnlockForRead();
+            mDispatchThreadInputBufferManager.GetWriteBuffer()->LockForWrite();
+            mDispatchThreadInputBufferManager.GetWriteBuffer()->ShowLoadingScreen();
+            mDispatchThreadInputBufferManager.GetWriteBuffer()->SetIsDiskError(mbDiskError);
+            mDispatchThreadInputBufferManager.GetWriteBuffer()->UnlockForWrite();
+            lpGDMInput->UnlockForWrite();
+            lpGDMOutput->UnlockForRead();
+            CheckDiskError(lpGDMOutput);
         }
         return false;
     }

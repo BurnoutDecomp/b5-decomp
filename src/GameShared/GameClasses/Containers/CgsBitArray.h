@@ -163,6 +163,19 @@ public:
         }
     }
 
+    // Per-field bitwise AND of two arrays into this one (this = lpArrayA & lpArrayB). DWARF
+    // attests it for BitArray<32u> at CgsBitArray.h:445 (the symmetric ORArrays above is :491
+    // for <60u>). ARTIST has no out-of-line copy and inlines it at its caller as one ld/and/std
+    // over the single 64-bit field (BrnDirector::Camera::ValidityAccount::ClearNonFailFlags,
+    // inlined in MomentController::UpdateAllMoments 0x82239F78..0x82239F94).
+    void ANDArrays(const BitArray* lpArrayA, const BitArray* lpArrayB)
+    {
+        for (s32 liField = 0; static_cast<u32>(liField) < kuNumberOfBitFields; liField++)
+        {
+            maxBits[liField] = lpArrayA->maxBits[liField] & lpArrayB->maxBits[liField];
+        }
+    }
+
     // DWARF CgsBitArray.h:306 / :324 / :342 / :360 / :378 / :397, bodies from LegacySrc
     // CgsBitArray.h: SetAll and UnSetAll fill the storage with memset, and the lifecycle
     // methods all clear it through UnSetAll (Prepare reports success). ARTIST inlines them; e.g.

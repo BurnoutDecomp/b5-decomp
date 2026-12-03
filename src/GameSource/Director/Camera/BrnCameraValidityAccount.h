@@ -2,7 +2,11 @@
 
 #include "types.hpp"
 #include "GameShared/GameClasses/Containers/CgsBitArray.h"   // CgsContainers::BitArray<32> (the u64-backed flag set)
-#include "GameShared/GameClasses/Core/CgsAssert.h"           // CGS_ASSERT
+#include "GameShared/GameClasses/Core/CgsAssert.h"           // CGS_ASSERT_AT
+
+// ARTIST bakes this spelling of the header path into the assert ClearNonFailFlags inlines
+// (0x82239F54: the message at 0x82007AFC, the path at 0x82005CB0; line 193).
+#define CGS_ARTIST_VALIDITY_ACCOUNT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\director\\camera\\BrnCameraValidityAccount.h"
 
 // BrnDirector::Camera::ValidityAccount - the per-behaviour camera-validity flag
 // account the director's shared info carries @ +0x138 (the block the Behaviour /
@@ -108,13 +112,20 @@ namespace Camera
         // then raise its bit in the same u64 set SetFlag uses.
         void SetFlag(ENoCutFromFlag leFlag);
 
-        // Per-frame reset (X360 BehaviourHelper::Update @0x82220688, inlined):
-        //     assert(sbFailFlagMaskSet);                       // h:193
-        //     *(camera + 0x138) &= sFailFlagMask;              // ld / and / std
+        // DWARF BrnCameraValidityAccount.h:119, header-inline (ARTIST has no out-of-line copy and
+        // inlines it at every caller: MomentController::UpdateAllMoments 0x82239F54..0x82239F94,
+        // BehaviourHelper::Update 0x82220688):
+        //     assert(sbFailFlagMaskSet);                       // h:193, `li r5, 0xC1`
+        //     *(camera + 0x148) &= sFailFlagMask;              // ld / and / std
         // i.e. keep only the FAILURE bits and drop every no-cut book-keeping bit, so each
         // frame's "can the director cut to/from this behaviour" verdict is rebuilt from
-        // scratch while a failure stays latched. De-opted to named BitArray ops.
-        void MaskToFailFlags();
+        // scratch while a failure stays latched. The AND is the DWARF BitArray::ANDArrays
+        // (CgsBitArray.h:445).
+        void ClearNonFailFlags()
+        {
+            CGS_ASSERT_AT(sbFailFlagMaskSet, "sbFailFlagMaskSet", CGS_ARTIST_VALIDITY_ACCOUNT_FILE, 193);
+            mFlags.ANDArrays(&mFlags, &sFailFlagMask);
+        }
 
         // The "the director may not cut TO this behaviour" counterpart, called by
         // Behaviour::SetCantSwitchToMeNow (Behaviour.h:447). DECLARATION-ONLY: no X360
@@ -131,7 +142,9 @@ namespace Camera
     private:
         // The u64-backed 32-slot bit set (the X360 SetFlag inlines the BitArray
         // 64-bit-field SetBit with the CgsBitArray.h:222 index guard).
-        CgsContainers::BitArray<32u> mFailedFlags;   // FLAG: member name inferred
+        CgsContainers::BitArray<32u> mFlags;         // DWARF BrnCameraValidityAccount.h:174
     };
 }
 }
+
+#undef CGS_ARTIST_VALIDITY_ACCOUNT_FILE

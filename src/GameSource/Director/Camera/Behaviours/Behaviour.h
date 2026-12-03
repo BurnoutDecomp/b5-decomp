@@ -359,7 +359,10 @@ namespace Camera
         //     behaviour->mbCanSwitchFromMeNow = true;
         void PreUpdate()                                                              // :368
         {
-            mbCanSwitchToMeNow   = !mbHasFailed;
+            if (!mbHasFailed)
+                mbCanSwitchToMeNow = true;
+            else
+                mbCanSwitchToMeNow = false;
             mbCanSwitchFromMeNow = true;
         }
 

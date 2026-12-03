@@ -885,13 +885,16 @@ namespace BrnGameState
 void RoadRulesManager::OnRoadLimit(CgsID lRoadLimitId, bool lbEntryDirection,
                                    GameStateModuleIO::OutputBuffer* lpOutputBuffer, bool lbIsPlayerCarCrashing)
 {
+    // DWARF BrnRoadRulesManager.cpp:795..797 declares liRoadIndex, lpGameActionQueue, lOtherRoadLimitId
+    // in this order.
+    BrnStreetData::RoadIndex liRoadIndex;
+    GameStateModuleIO::GameActionQueue* lpGameActionQueue;
     CgsID lOtherRoadLimitId = 0;
 
     CGS_ASSERT_AT(lpOutputBuffer, "lpOutputBuffer", CGS_ARTIST_FILE, 799);
-    GameStateModuleIO::GameActionQueue* lpGameActionQueue = lpOutputBuffer->GetGameActionQueue();
+    lpGameActionQueue = lpOutputBuffer->GetGameActionQueue();
 
     // The road count is re-read through the street-data resource on every test, as the console does.
-    BrnStreetData::RoadIndex liRoadIndex;
     for (liRoadIndex = 0; liRoadIndex < mpStreetManager->GetStreetData()->GetRoadCount(); ++liRoadIndex)
     {
         const BrnStreetData::Road* lpRoad = mpStreetManager->GetStreetData()->GetRoad(liRoadIndex);
@@ -913,31 +916,25 @@ void RoadRulesManager::OnRoadLimit(CgsID lRoadLimitId, bool lbEntryDirection,
         return;   // no road owns this limit id
     }
 
-    bool lbAllowScoring = false;
+    bool lbAllowScoring;
     if (lOtherRoadLimitId == mLastLimitId && IsTimeRuleActive())
     {
         // An attempt that finishes within 2.5 s of starting should be impossible. Written as
         // !(a > b) so a NaN clock fires the assert too, matching the console's unordered compare.
-        if (!(mfTime > 2.5f))
-        {
-            CgsDev::Assert::BeginAssert();
-
-            // The console streams into the shared assert message buffer; the tree's idiom is a
-            // stack buffer of the same size. The longest message this can build is 232 bytes.
-            char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStrStream(lacMessage, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStrStream << "How the hell did this happen? Find Iain or Marti\xF1" "o straightaway and tell them "
-                          "exactly what you did. road index "
-                       << miLastRoadIndex
-                       << " Challenge index = " << maiChallengeRoadIndex[BrnStreetData::E_SCORE_TYPE_TIME]
-                       << " Road limit ID = " << lRoadLimitId
-                       << " Other road limit ID = " << lOtherRoadLimitId
-                       << "\n";
-
-            CgsDev::Assert::FireAssert(lacMessage, __FILE__, __LINE__);
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_STREAM_AT(mfTime > 2.5f,
+                             "How the hell did this happen? Find Iain or Marti\xF1" "o straightaway and tell them "
+                             "exactly what you did. road index "
+                                 << miLastRoadIndex
+                                 << " Challenge index = " << maiChallengeRoadIndex[BrnStreetData::E_SCORE_TYPE_TIME]
+                                 << " Road limit ID = " << lRoadLimitId
+                                 << " Other road limit ID = " << lOtherRoadLimitId
+                                 << "\n",
+                             CGS_ARTIST_FILE, 831);
         lbAllowScoring = true;
+    }
+    else
+    {
+        lbAllowScoring = false;
     }
 
     OnEndRule(lpOutputBuffer, BrnStreetData::E_SCORE_TYPE_TIME, lbAllowScoring);

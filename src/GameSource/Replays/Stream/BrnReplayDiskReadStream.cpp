@@ -62,20 +62,13 @@ namespace BrnReplays
                                 u64 luSize, void* lpContext)
     {
         RtlEnterCriticalSection(reinterpret_cast<PRTL_CRITICAL_SECTION>(mMutex));
-        CGS_ASSERT(meStatus != E_STATUS_CLOSED, "Incorrect stream state\n");
-        CGS_ASSERT(miPendingOperationCount > 0,
-                   "Received file event with 0 pending operations\n");
+        CGS_ASSERT_STREAM_AT(meStatus != E_STATUS_CLOSED, "Incorrect stream state\n", CGS_ARTIST_FILE, 807);
+        CGS_ASSERT_STREAM_AT(miPendingOperationCount > 0,
+                             "Received file event with 0 pending operations\n", CGS_ARTIST_FILE, 808);
         ReadStreamBlock* lpBlock = static_cast<ReadStreamBlock*>(lpContext);
-        const ptrdiff_t liBlockIndex = lpBlock - maBlocks;
-        if (liBlockIndex < 0 || liBlockIndex >= KI_MAX_STREAM_BLOCKS)
-        {
-            CgsDev::Assert::BeginAssert();
-            char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lMessage(lacMessage, sizeof(lacMessage));
-            lMessage << "Stream block " << static_cast<s32>(liBlockIndex) << " is out of range\n";
-            CgsDev::Assert::FireAssert(lacMessage, __FILE__, __LINE__);
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_STREAM_AT((lpBlock - maBlocks) >= 0 && (lpBlock - maBlocks) < KI_MAX_STREAM_BLOCKS,
+                             "Stream block " << static_cast<s32>(lpBlock - maBlocks) << " is out of range\n",
+                             CGS_ARTIST_FILE, 809);
         switch (liResult)
         {
         case -2:
@@ -94,18 +87,14 @@ namespace BrnReplays
             lpBlock->muFlags = KU_RSBFLAG_FULL;
             if (muLastReadSize != static_cast<u64>(static_cast<s64>(miBlockSize)))
             {
-                CGS_ASSERT(muLastReadSize == 0, "Expected file to be multiple of block size\n");
+                CGS_ASSERT_STREAM_AT(muLastReadSize == 0, "Expected file to be multiple of block size\n",
+                                     CGS_ARTIST_FILE, 825);
                 lpBlock->muFlags |= KU_RSBFLAG_EOF;
                 miNextInputPosition = 0;
             }
             break;
         default:
-            CgsDev::Assert::BeginAssert();
-            char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lMessage(lacMessage, sizeof(lacMessage));
-            lMessage << "Unhandled response: " << liResult << "\n";
-            CgsDev::Assert::FireAssert(lacMessage, __FILE__, __LINE__);
-            CgsDev::Assert::EndAssert();
+            CGS_FAIL_STREAM_AT("Unhandled response: " << liResult << "\n", CGS_ARTIST_FILE, 848);
             break;
         }
         --miPendingOperationCount;
@@ -120,9 +109,9 @@ namespace BrnReplays
                                  u64 /*luSize*/, void* /*lpContext*/)
     {
         RtlEnterCriticalSection(reinterpret_cast<PRTL_CRITICAL_SECTION>(mMutex));
-        CGS_ASSERT(meStatus != E_STATUS_CLOSED, "Incorrect stream state\n");
-        CGS_ASSERT(miPendingOperationCount > 0,
-                   "Received stream event with 0 pending operations\n");
+        CGS_ASSERT_STREAM_AT(meStatus != E_STATUS_CLOSED, "Incorrect stream state\n", CGS_ARTIST_FILE, 878);
+        CGS_ASSERT_STREAM_AT(miPendingOperationCount > 0,
+                             "Received stream event with 0 pending operations\n", CGS_ARTIST_FILE, 879);
         switch (liResult)
         {
         case -2:
@@ -139,12 +128,7 @@ namespace BrnReplays
             meStatus = E_STATUS_CLOSED;
             break;
         default:
-            CgsDev::Assert::BeginAssert();
-            char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lMessage(lacMessage, sizeof(lacMessage));
-            lMessage << "Unhandled response: " << liResult << "\n";
-            CgsDev::Assert::FireAssert(lacMessage, __FILE__, __LINE__);
-            CgsDev::Assert::EndAssert();
+            CGS_FAIL_STREAM_AT("Unhandled response: " << liResult << "\n", CGS_ARTIST_FILE, 908);
             break;
         }
         --miPendingOperationCount;
@@ -156,18 +140,20 @@ namespace BrnReplays
     // =====================================================================================
     void DiskReadStream::ResetStreamBlocks()
     {
-        CGS_ASSERT(!mbLockedForRead, "Can not reset stream while locked for read\n");
-        CGS_ASSERT(miInputRequestCount == 0, "Can not reset while input requests are occuring\n");
-        CGS_ASSERT(miPendingOperationCount == 0, "Can not reset while pending operations are occuring\n");
+        CGS_ASSERT_STREAM_AT(!mbLockedForRead,
+                             "Can not reset stream while locked for read\n", CGS_ARTIST_FILE, 237);
+        CGS_ASSERT_STREAM_AT(miInputRequestCount == 0,
+                             "Can not reset while input requests are occuring\n", CGS_ARTIST_FILE, 238);
+        CGS_ASSERT_STREAM_AT(miPendingOperationCount == 0,
+                             "Can not reset while pending operations are occuring\n", CGS_ARTIST_FILE, 239);
 
         for (s32 li = 0; li < miNumBlocks; ++li)
         {
-            ReadStreamBlock& lBlock = maBlocks[li];
-            lBlock.miFilePos   = 0;
-            lBlock.muFlags     = KU_RSBFLAG_EMPTY;
-            lBlock.miDataStart = 0;
-            lBlock.miDataEnd   = 0;
-            lBlock.miStreamPos = li * miBlockSize;
+            maBlocks[li].miFilePos   = 0;
+            maBlocks[li].muFlags     = KU_RSBFLAG_EMPTY;
+            maBlocks[li].miDataStart = 0;
+            maBlocks[li].miDataEnd   = 0;
+            maBlocks[li].miStreamPos = li * miBlockSize;
         }
 
         miBlocksUsed     = 0;
@@ -215,8 +201,10 @@ namespace BrnReplays
     {
         RtlEnterCriticalSection(reinterpret_cast<PRTL_CRITICAL_SECTION>(mMutex));
 
-        CGS_ASSERT(meStatus == E_STATUS_OPEN, "Invalid state to do set range\n");
-        CGS_ASSERT(!mbLockedForRead, "Can not set range while locked for read\n");
+        CGS_ASSERT_STREAM_AT(meStatus == E_STATUS_OPEN,
+                             "Invalid state to do set range\n", CGS_ARTIST_FILE, 460);
+        CGS_ASSERT_STREAM_AT(!mbLockedForRead,
+                             "Can not set range while locked for read\n", CGS_ARTIST_FILE, 461);
 
         miLoopStart         = liStartFilePos;
         miLoopEnd           = liEndFilePos;
@@ -237,25 +225,25 @@ namespace BrnReplays
         if (miBlocksUsed >= miNumBlocks)
             return false;
 
-        CGS_ASSERT(meStatus == E_STATUS_OPEN, "Attempting to service a none-open stream\n");
+        CGS_ASSERT_STREAM_AT(meStatus == E_STATUS_OPEN,
+                             "Attempting to service a none-open stream\n", CGS_ARTIST_FILE, 351);
+        CGS_ASSERT_STREAM_AT(maBlocks[miInputBlock].muFlags == KU_RSBFLAG_EMPTY,
+                             "Should never be loading into a none-empty block\n", CGS_ARTIST_FILE, 354);
 
-        ReadStreamBlock& lBlock = maBlocks[miInputBlock];
-        CGS_ASSERT(lBlock.muFlags == KU_RSBFLAG_EMPTY,
-                   "Should never be loading into a none-empty block\n");
+        maBlocks[miInputBlock].miFilePos   = miNextInputPosition;
+        maBlocks[miInputBlock].miDataEnd   = 0;
+        maBlocks[miInputBlock].miDataStart = 0;
+        maBlocks[miInputBlock].muFlags     = KU_RSBFLAG_READING;
 
-        lBlock.miFilePos   = miNextInputPosition;
-        lBlock.miDataEnd   = 0;
-        lBlock.miDataStart = 0;
-        lBlock.muFlags     = KU_RSBFLAG_READING;
-
-        CgsFileSystem::DeviceManager* lpDeviceManager = CgsFileSystem::GetDeviceManager();
-        lpDeviceManager->Read(mHandle,
-                              static_cast<u64>(miNextInputPosition),
-                              mpBuffer + lBlock.miStreamPos,
-                              static_cast<u32>(miBlockSize),
-                              &DiskReadStream::ReadCallback,
-                              &lBlock,
-                              miCurrentPriority);
+        // ARTIST 0x8264DBDC..0x8264DC34 evaluates every argument (priority first) before it calls
+        // GetDeviceManager().
+        CgsFileSystem::GetDeviceManager()->Read(mHandle,
+                                                static_cast<u64>(miNextInputPosition),
+                                                mpBuffer + maBlocks[miInputBlock].miStreamPos,
+                                                static_cast<u32>(miBlockSize),
+                                                &DiskReadStream::ReadCallback,
+                                                &maBlocks[miInputBlock],
+                                                miCurrentPriority);
 
         miInputBlock = (miInputBlock + 1) % miNumBlocks;
         ++miBlocksUsed;
@@ -277,81 +265,80 @@ namespace BrnReplays
     {
         RtlEnterCriticalSection(reinterpret_cast<PRTL_CRITICAL_SECTION>(mMutex));
 
-        CGS_ASSERT((liFilePosition % miBlockSize) == 0,
-                   "Must specify file pos that is multiple of stream block size\n");
-        CGS_ASSERT((liDataSize % miBlockSize) == 0,
-                   "Must specify read blocks size that is multiple of stream block size\n");
+        CGS_ASSERT_STREAM_AT((liFilePosition % miBlockSize) == 0,
+                             "Must specify file pos that is multiple of stream block size\n", CGS_ARTIST_FILE, 131);
+        CGS_ASSERT_STREAM_AT((liDataSize % miBlockSize) == 0,
+                             "Must specify read blocks size that is multiple of stream block size\n",
+                             CGS_ARTIST_FILE, 132);
 
-        bool lbNeedsService = false;
-
-        // Drop leading buffered slots that no longer hold the requested position.
+        // Drop leading buffered slots that no longer hold the requested position; a slot not yet
+        // loaded means the data is not ready (ARTIST 0x8265CF70 jumps straight to the Service tail).
         if (miBlocksUsed > 0)
         {
-            while (true)
+            do
             {
-                ReadStreamBlock& lBlock = maBlocks[miOutputBlock];
-                if ((lBlock.muFlags & KU_RSBFLAG_FULL) == 0)
+                if ((maBlocks[miOutputBlock].muFlags & KU_RSBFLAG_FULL) == 0)
                 {
-                    lbNeedsService = true;
-                    break;
+                    Service();
+                    RtlLeaveCriticalSection(reinterpret_cast<PRTL_CRITICAL_SECTION>(mMutex));
+                    return false;
                 }
-                if (lBlock.miFilePos == liFilePosition)
+                if (maBlocks[miOutputBlock].miFilePos == liFilePosition)
                     break;
 
-                lBlock.muFlags = KU_RSBFLAG_EMPTY;
+                maBlocks[miOutputBlock].muFlags = KU_RSBFLAG_EMPTY;
                 --miBlocksUsed;
                 miOutputBlock = (miOutputBlock + 1) % miNumBlocks;
-                if (miBlocksUsed <= 0)
-                    break;
             }
+            while (miBlocksUsed > 0);
         }
 
-        if (!lbNeedsService)
+        // Enough whole blocks buffered, and enough readable bytes within them?
+        s32 liNumBlocksRequired = liDataSize / miBlockSize;   // DWARF cpp:396
+        if (miBlocksUsed < liNumBlocksRequired)
         {
-            // Enough whole blocks buffered, and enough readable bytes within them?
-            if (miBlocksUsed >= liDataSize / miBlockSize)
-            {
-                s32 liAvailable = 0;
-                for (s32 li = 0; li < miBlocksUsed; ++li)
-                {
-                    ReadStreamBlock& lBlock = maBlocks[(miOutputBlock + li) % miNumBlocks];
-                    if ((lBlock.muFlags & KU_RSBFLAG_FULL) == 0)
-                        break;
-                    liAvailable += lBlock.miDataEnd - lBlock.miDataStart;
-                }
-
-                if (liAvailable >= liDataSize)
-                {
-                    if (lpData != 0)
-                    {
-                        char* lpDest = static_cast<char*>(lpData);
-                        for (s32 liOffset = 0; liOffset < liDataSize; liOffset += miBlockSize)
-                        {
-                            void* lpBlockData = 0;
-                            s32   liBlockSize = 0;
-                            bool  lbStarted   = StartAsyncReadInternal(&lpBlockData, &liBlockSize);
-                            CGS_ASSERT_AT(lbStarted, "Failed to read data\n", CGS_ARTIST_FILE, 209);
-                            CGS_ASSERT(liBlockSize >= miBlockSize, "Data too small\n");
-
-                            XMemCpy(lpDest, lpBlockData, static_cast<size_t>(miBlockSize));
-                            lpDest += miBlockSize;
-                            StopAsyncReadInternal(miBlockSize);
-                        }
-                    }
-
-                    RtlLeaveCriticalSection(reinterpret_cast<PRTL_CRITICAL_SECTION>(mMutex));
-                    return true;
-                }
-            }
-
-            lbNeedsService = true;
+            Service();
+            RtlLeaveCriticalSection(reinterpret_cast<PRTL_CRITICAL_SECTION>(mMutex));
+            return false;
         }
 
-        // Not ready -- pump the service loop and report that the data must be streamed in.
-        (void)lbNeedsService;
-        Service();
+        s32 liAvailable = 0;
+        s32 li = 0;
+        while (li < miBlocksUsed)
+        {
+            s32 liBlockIndex = (miOutputBlock + li) % miNumBlocks;
+            if ((maBlocks[liBlockIndex].muFlags & KU_RSBFLAG_FULL) == 0)
+                break;
+            ++li;
+            liAvailable += maBlocks[liBlockIndex].miDataEnd - maBlocks[liBlockIndex].miDataStart;
+        }
+
+        if (liAvailable < liDataSize)
+        {
+            Service();
+            RtlLeaveCriticalSection(reinterpret_cast<PRTL_CRITICAL_SECTION>(mMutex));
+            return false;
+        }
+
+        if (lpData != 0)
+        {
+            char* lpcBuffer = static_cast<char*>(lpData);
+            for (s32 liOffset = 0; liOffset < liDataSize; liOffset += miBlockSize)
+            {
+                void* lpBlockData;
+                s32   liBlockSize;
+                CGS_ASSERT_AT(StartAsyncReadInternal(&lpBlockData, &liBlockSize),
+                              "Failed to read data\n", CGS_ARTIST_FILE, 209);
+                CGS_ASSERT_STREAM_AT(liBlockSize >= miBlockSize, "Data too small\n", CGS_ARTIST_FILE, 211);
+
+                XMemCpy(lpcBuffer, lpBlockData, static_cast<size_t>(miBlockSize));
+                lpcBuffer += miBlockSize;
+                StopAsyncReadInternal(miBlockSize);
+            }
+        }
+
         RtlLeaveCriticalSection(reinterpret_cast<PRTL_CRITICAL_SECTION>(mMutex));
-        return false;
+        return true;
     }
 
     // =====================================================================================
@@ -361,8 +348,10 @@ namespace BrnReplays
     void DiskReadStream::ReadCallback(s32 liResult, CgsFileSystem::Handle lHandle, u64 luSize, void* lpContext)
     {
         ReadStreamBlock* lpBlock = static_cast<ReadStreamBlock*>(lpContext);
-        CGS_ASSERT(lpBlock != 0, "Invalid stream block\n");
-        CGS_ASSERT(lpBlock->mpOwner != 0, "Invalid stream\n");
+        CGS_ASSERT_STREAM_AT(lpBlock != 0,
+                             "Invalid stream block\n", CGS_ARTIST_FILE, 945);
+        CGS_ASSERT_STREAM_AT(lpBlock->mpOwner != 0,
+                             "Invalid stream\n", CGS_ARTIST_FILE, 946);
         lpBlock->mpOwner->OnRead(liResult, lHandle, luSize, lpContext);
     }
 
@@ -382,13 +371,12 @@ namespace BrnReplays
     {
         while (miBlocksUsed > 0)
         {
-            ReadStreamBlock& lBlock = maBlocks[miOutputBlock];
-            if ((lBlock.muFlags & KU_RSBFLAG_FULL) == 0)
+            if ((maBlocks[miOutputBlock].muFlags & KU_RSBFLAG_FULL) == 0)
                 break;
-            if (lBlock.miDataEnd != lBlock.miDataStart)
+            if (maBlocks[miOutputBlock].miDataEnd != maBlocks[miOutputBlock].miDataStart)
                 break;
 
-            lBlock.muFlags = KU_RSBFLAG_EMPTY;
+            maBlocks[miOutputBlock].muFlags = KU_RSBFLAG_EMPTY;
             --miBlocksUsed;
             miOutputBlock = (miOutputBlock + 1) % miNumBlocks;
         }
@@ -403,18 +391,14 @@ namespace BrnReplays
         RtlEnterCriticalSection(reinterpret_cast<PRTL_CRITICAL_SECTION>(mMutex));
 
         s32 liAmount = 0;
-        if (miBlocksUsed > 0)
+        s32 li = 0;
+        while (li < miBlocksUsed)
         {
-            s32 li = 0;
-            do
-            {
-                ReadStreamBlock& lBlock = maBlocks[(miOutputBlock + li) % miNumBlocks];
-                if ((lBlock.muFlags & KU_RSBFLAG_FULL) == 0)
-                    break;
-                ++li;
-                liAmount += lBlock.miDataEnd - lBlock.miDataStart;
-            }
-            while (li < miBlocksUsed);
+            s32 liBlockIndex = (miOutputBlock + li) % miNumBlocks;
+            if ((maBlocks[liBlockIndex].muFlags & KU_RSBFLAG_FULL) == 0)
+                break;
+            ++li;
+            liAmount += maBlocks[liBlockIndex].miDataEnd - maBlocks[liBlockIndex].miDataStart;
         }
 
         RtlLeaveCriticalSection(reinterpret_cast<PRTL_CRITICAL_SECTION>(mMutex));
@@ -427,14 +411,9 @@ namespace BrnReplays
     // =====================================================================================
     s32 DiskReadStream::GetCurrentFilePriority()
     {
-        if (mbServiced)
+        if (mbServiced ||
+            static_cast<f64>(static_cast<u32>(GetAmountOfDataInBuffer())) / static_cast<f64>(miBufferSize) >= 0.25)
             return miNormalPriority;
-
-        double lfFraction = static_cast<double>(static_cast<u32>(GetAmountOfDataInBuffer()))
-                          / static_cast<double>(miBufferSize);
-        if (lfFraction >= 0.25)
-            return miNormalPriority;
-
         return miUrgentPriority;
     }
 
@@ -444,13 +423,17 @@ namespace BrnReplays
     // =====================================================================================
     bool DiskReadStream::StartAsyncReadInternal(void** lppData, s32* lpiSize)
     {
-        CGS_ASSERT(meStatus == E_STATUS_OPEN, "Can only start a read if open\n");
-        CGS_ASSERT(!mbLockedForRead, "Already reading data\n");
+        CGS_ASSERT_STREAM_AT(meStatus == E_STATUS_OPEN,
+                             "Can only start a read if open\n", CGS_ARTIST_FILE, 550);
+        CGS_ASSERT_STREAM_AT(!mbLockedForRead,
+                             "Already reading data\n", CGS_ARTIST_FILE, 551);
 
         *lppData = 0;
         *lpiSize = 0;
 
-        if (miBlocksUsed == 0 || mbAdjustingRange)
+        if (miBlocksUsed == 0)
+            return false;
+        if (mbAdjustingRange)
             return false;
 
         ChopEOFBlocks();
@@ -463,15 +446,15 @@ namespace BrnReplays
         if (liEnd == miOutputBlock)
             return false;
 
+        s32 liLastBlock = liEnd - 1;
         s32 liAvailable = 0;
-        for (s32 li = miOutputBlock; li < liEnd; ++li)
+        for (s32 li = miOutputBlock; li <= liLastBlock; ++li)
             liAvailable += maBlocks[li].miDataEnd - maBlocks[li].miDataStart;
 
         if (liAvailable == 0)
             return false;
 
-        ReadStreamBlock& lBlock = maBlocks[miOutputBlock];
-        *lppData = mpBuffer + lBlock.miStreamPos + lBlock.miDataStart;
+        *lppData = mpBuffer + maBlocks[miOutputBlock].miDataStart + maBlocks[miOutputBlock].miStreamPos;
         *lpiSize = liAvailable;
         mbLockedForRead = true;
         return true;
@@ -484,38 +467,37 @@ namespace BrnReplays
     // =====================================================================================
     void DiskReadStream::StopAsyncReadInternal(s32 liBlockSize)
     {
-        CGS_ASSERT(meStatus == E_STATUS_OPEN, "Can only start a read if open\n");
-        CGS_ASSERT(mbLockedForRead, "Already reading data\n");
-        CGS_ASSERT(miBlocksUsed > 0, "No blocks used but somehow started a read operation?\n");
+        CGS_ASSERT_STREAM_AT(meStatus == E_STATUS_OPEN,
+                             "Can only start a read if open\n", CGS_ARTIST_FILE, 637);
+        CGS_ASSERT_STREAM_AT(mbLockedForRead,
+                             "Already reading data\n", CGS_ARTIST_FILE, 638);
+        CGS_ASSERT_STREAM_AT(miBlocksUsed > 0,
+                             "No blocks used but somehow started a read operation?\n", CGS_ARTIST_FILE, 639);
 
         s32 liRemaining = liBlockSize;
-        if (liBlockSize > 0)
+        if (liRemaining > 0)
         {
-            bool lbPartial = true;
-            while (true)
+            do
             {
-                CGS_ASSERT(miOutputBlock < miNumBlocks, "Gone past end of buffer\n");
-                ReadStreamBlock& lBlock = maBlocks[miOutputBlock];
-                CGS_ASSERT((lBlock.muFlags & KU_RSBFLAG_FULL) != 0, "Block not loaded\n");
+                CGS_ASSERT_STREAM_AT(miOutputBlock < miNumBlocks,
+                                     "Gone past end of buffer\n", CGS_ARTIST_FILE, 648);
+                CGS_ASSERT_STREAM_AT((maBlocks[miOutputBlock].muFlags & KU_RSBFLAG_FULL) != 0,
+                                     "Block not loaded\n", CGS_ARTIST_FILE, 649);
 
-                s32 liBlockRemaining = lBlock.miDataEnd - lBlock.miDataStart;
+                s32 liBlockRemaining = maBlocks[miOutputBlock].miDataEnd - maBlocks[miOutputBlock].miDataStart;
                 if (liBlockRemaining > liRemaining)
-                    break;
-
-                liRemaining -= liBlockRemaining;
-                lBlock.miDataStart = lBlock.miDataEnd;
-                lBlock.muFlags     = KU_RSBFLAG_EMPTY;
-                ++miOutputBlock;
-                --miBlocksUsed;
-                if (liRemaining <= 0)
                 {
-                    lbPartial = false;
+                    maBlocks[miOutputBlock].miDataStart += liRemaining;
                     break;
                 }
-            }
 
-            if (lbPartial)
-                maBlocks[miOutputBlock].miDataStart += liRemaining;
+                liRemaining -= liBlockRemaining;
+                maBlocks[miOutputBlock].miDataStart = maBlocks[miOutputBlock].miDataEnd;
+                maBlocks[miOutputBlock].muFlags     = KU_RSBFLAG_EMPTY;
+                ++miOutputBlock;
+                --miBlocksUsed;
+            }
+            while (liRemaining > 0);
         }
 
         miOutputBlock   = miOutputBlock % miNumBlocks;

@@ -2944,50 +2944,52 @@ namespace BrnDirector
     // X360 0x821F6740. Draw the current behavior name in the three-pass outlined style used
     // by the original debug overlay. The first gate is Arbitrator+0x301 (MainDirector+0x130C1);
     // the other two are the registered Show Debug Camera Names and Show All Camera Names flags.
-    void MainDirector::DebugDisplayCurrentCamera(const Camera::Camera& lrCamera)
+    void MainDirector::DebugDisplayCurrentCamera(const Camera::Camera& lCamera)
     {
         if (!(mArbitrator.mbUseDebugCameras && mbShowDebugCameraNames) && !mbShowAllCameraNames)
         {
             return;
         }
 
+        // DWARF BrnDirectorModule.cpp:2447..2457 names these locals in this order. ARTIST copies the
+        // debug UI's Metrics by value (a 0x48-byte memcpy at 0x821F67C4), derives the text position and
+        // the two colours before it formats the message, and builds one Vector2 temporary per draw.
         CgsDev::DebugInterface lDebugInterface;
-        CgsDev::DebugRender& lrRender = lDebugInterface.Get2dRender();
-        const CgsDev::DebugUI::Metrics& lrMetrics = lDebugInterface.GetUI().GetMetrics();
+        CgsDev::DebugRender& lDebugRender = lDebugInterface.Get2dRender();
+        CgsDev::DebugUI::Metrics lMetrics = lDebugInterface.GetUI().GetMetrics();
+        // ARTIST 0x821F67EC uses scalar fnmsubs.
+        const f32 lfX = lMetrics.mfScreenWidth - lMetrics.mfScreenWidth * 0.1f;
+        const f32 lfY = lMetrics.mfScreenHeight * 0.125f;
+        const rw::RGBA lLightColour(255, 255, 255, 255);
+        const rw::RGBA lDarkColour(0, 0, 0, 255);
+        const s32 kiMessageLength = 64;
+        char lacMessage[kiMessageLength];
 
-        char lacMessage[64];
-        const Camera::Behaviour* lpBehaviour = lrCamera.mpDebugInfoBehaviour;
+        const Camera::Behaviour* lpBehaviour = lCamera.mpDebugInfoBehaviour;
         if (lpBehaviour != 0)
         {
             const char* lpcDebugName = lpBehaviour->GetDebugParametersName();
             if (lpcDebugName != 0)
             {
-                CgsCore::SPrintf(lacMessage, sizeof(lacMessage), "%s", lpcDebugName);
+                CgsCore::SPrintf(lacMessage, kiMessageLength, "%s", lpcDebugName);
             }
             else
             {
-                CgsCore::SPrintf(lacMessage, sizeof(lacMessage), "%s", lpBehaviour->GetName());
+                CgsCore::SPrintf(lacMessage, kiMessageLength, "%s", lpBehaviour->GetName());
             }
         }
         else
         {
-            CgsCore::SPrintf(lacMessage, sizeof(lacMessage), "Unknown");
+            CgsCore::SPrintf(lacMessage, kiMessageLength, "Unknown");
         }
 
-        // ARTIST 0x821F67EC uses scalar fnmsubs.
-        const f32 lfX = lrMetrics.mfScreenWidth - lrMetrics.mfScreenWidth * 0.1f;
-        const f32 lfY = lrMetrics.mfScreenHeight * 0.125f;
-        Vector2 lv2Position(lfX, lfY);
-        lrRender.Draw2DTextJustified(lacMessage, lv2Position, CgsDev::DebugRender::E_JUSTIFY_RIGHT,
-                                     16.0f, rw::RGBA(0, 0, 0, 255));
-
-        lv2Position = Vector2(lfX + 2.0f, lfY + 2.0f);
-        lrRender.Draw2DTextJustified(lacMessage, lv2Position, CgsDev::DebugRender::E_JUSTIFY_RIGHT,
-                                     16.0f, rw::RGBA(0, 0, 0, 255));
-
-        lv2Position = Vector2(lfX + 1.0f, lfY + 1.0f);
-        lrRender.Draw2DTextJustified(lacMessage, lv2Position, CgsDev::DebugRender::E_JUSTIFY_RIGHT,
-                                     16.0f, rw::RGBA(255, 255, 255, 255));
+        const f32 lfTextSize = 16.0f;
+        lDebugRender.Draw2DTextJustified(lacMessage, Vector2(lfX, lfY), CgsDev::DebugRender::E_JUSTIFY_RIGHT,
+                                         lfTextSize, lDarkColour);
+        lDebugRender.Draw2DTextJustified(lacMessage, Vector2(lfX + 2.0f, lfY + 2.0f),
+                                         CgsDev::DebugRender::E_JUSTIFY_RIGHT, lfTextSize, lDarkColour);
+        lDebugRender.Draw2DTextJustified(lacMessage, Vector2(lfX + 1.0f, lfY + 1.0f),
+                                         CgsDev::DebugRender::E_JUSTIFY_RIGHT, lfTextSize, lLightColour);
     }
 
     void MainDirector::Update(const DirectorInputOutput* lpIO)

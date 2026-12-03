@@ -8,6 +8,9 @@
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
 
+// ARTIST bakes this spelling of the file's path into its asserts (0x8264D2D0, :447).
+#define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Replays/Stream/BrnReplayWriteStream.cpp"
+
 // Reconstructed from BURNOUT_X360_ARTIST.XEX (BrnReplays::WriteStream).
 //
 //   ResetStream            @ 0x8264D100
@@ -151,10 +154,12 @@ namespace BrnReplays
             if ((luFlags & KU_FLAG_KEYFRAME) != 0 && (luFlags & KU_FLAG_VOID) == 0)
                 liNewFirst = liSlot;
         }
-        s32 liNewCount = mpStreamHeader->miNumFrunks + liFirst - liNewFirst;
+        s32 liNewCount;
         if (liNewFirst < liFirst)
-            liNewCount -= KI_MAX_FRUNKS;
-        if (liNewCount < 0 || liNewCount > KI_MAX_FRUNKS)
+            liNewCount = mpStreamHeader->miNumFrunks + mpStreamHeader->miFirstFrunk - liNewFirst - KI_MAX_FRUNKS;
+        else
+            liNewCount = mpStreamHeader->miNumFrunks + mpStreamHeader->miFirstFrunk - liNewFirst;
+        if (liNewCount > KI_MAX_FRUNKS || liNewCount < 0)
         {
             if (!sbReportOutOfRange)
                 return;
@@ -164,12 +169,7 @@ namespace BrnReplays
             sbReportOutOfRange = false;
             ResetStartFrame(lfHistorySeconds);
             sbReportOutOfRange = true;
-            CgsDev::Assert::BeginAssert();
-            char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lMessage(lacMessage, sizeof(lacMessage));
-            lMessage << "New num frunks is out of range: " << liNewCount << "\n";
-            CgsDev::Assert::FireAssert(lacMessage, __FILE__, __LINE__);
-            CgsDev::Assert::EndAssert();
+            CGS_FAIL_STREAM_AT("New num frunks is out of range: " << liNewCount << "\n", CGS_ARTIST_FILE, 447);
         }
         mpStreamHeader->miNumFrunks = liNewCount;
         mpStreamHeader->miFirstFrunk = liNewFirst;

@@ -49,10 +49,17 @@ namespace CgsDev
         Append(lacBuffer);
     }
 
+    // ARTIST 0x82815E68 (DWARF CgsStrStream.cpp:129): the decimal mode, then the empty buffer.
+    void StrStream::Reset()
+    {
+        meCurrentPrintMode = E_PRINTMODE_DECIMAL;
+        mpcCharBuffer[0] = '\0';
+    }
+
     // ARTIST 0x82815E80 scans through the terminator and gives strncat the full remaining count.
     void StrStream::Append(const char* lpcText)
     {
-        std::strncat(mpcBuffer, lpcText, miBufferSize - std::strlen(mpcBuffer));
+        std::strncat(mpcCharBuffer, lpcText, miBufferSize - std::strlen(mpcCharBuffer));
     }
 
     // SimpleStrStream() and operator<<(const char*) are header-inline (CgsStrStream.h:487 / :962).

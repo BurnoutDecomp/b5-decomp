@@ -99,15 +99,18 @@ namespace BrnDirector
         // the +0x14 muActiveColour load the survey above had not found) and its fallback line is
         // the same shape over +0x18 muInactiveColour (0x82239F1C..0x82239F34). Both test mbEnabled
         // before the call, unlike the explicit-colour Print, which calls ActualPrint directly.
+        // Both forward through that explicit-colour Print: with the nested inline the XDK orders the
+        // commutative operands of the ValidityAccount mask AND that UpdateAllMoments inlines as ARTIST
+        // does (0x82239F90 `and r11, r10, r11`); a direct ActualPrint call swaps them.
         void PrintActive(const char* lpcMessage)
         {
             if (mbEnabled)
-                ActualPrint(lpcMessage, mDebugPrinterInfo.muActiveColour);
+                Print(lpcMessage, mDebugPrinterInfo.muActiveColour);
         }
         void PrintInactive(const char* lpcMessage)
         {
             if (mbEnabled)
-                ActualPrint(lpcMessage, mDebugPrinterInfo.muInactiveColour);
+                Print(lpcMessage, mDebugPrinterInfo.muInactiveColour);
         }
 
         const DebugPrinterInfo& GetDebugPrinterInfo() const { return mDebugPrinterInfo; }

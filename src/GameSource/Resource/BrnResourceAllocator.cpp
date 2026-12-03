@@ -10,22 +10,6 @@
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Resource/BrnResourceAllocator.cpp"
 namespace BrnResource
 {
-    namespace
-    {
-        void CheckResourceAllocator(bool lbCondition, const char* lpcMessage, s32 liLine)
-        {
-            if (!lbCondition)
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::StrStream lStream(CgsDev::Assert::gpcMessageBuffer,
-                                         CgsDev::Assert::giMessageBufferSize);
-                lStream << lpcMessage;
-                CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer,
-                    CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, liLine));
-                CgsDev::Assert::EndAssert();
-            }
-        }
-    }
 #define CGS_ARTIST_BRNRESOURCEALLOCATOR_FILE "..\\..\\..\\GameSource\\Resource/BrnResourceAllocator.h"
     // Native startup wrappers. ARTIST mRuntimeAllocator is 82F2C854 and
     // mEmbeddedTextureAllocator is 82F2C870; ConstructChildAllocators supplies
@@ -165,26 +149,6 @@ namespace BrnResource
             "uninitialized",
             "disposable uninitialized"
         };
-
-        void LogDefaultLinearMemoryBreakdown(u32 luSize, const char* lpcName)
-        {
-            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-            {
-                *CgsDev::Log::gpDebugPrint << "  " << (luSize / 0x100000u) << "mb "
-                    << ((luSize % 0x100000u) / 0x400u) << "kb " << (luSize % 0x400u)
-                    << "b of " << lpcName << "\n";
-            }
-        }
-
-        void FireDefaultLinearAllocatorAssert(const char* lpcMessage, s32 liLine)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(
-                lpcMessage,
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE,
-                liLine));
-            CgsDev::Assert::EndAssert();
-        }
     }
 
     // ARTIST 0x82661A60. The argument is unused; construct five typed X360 allocator lanes,
@@ -200,53 +164,81 @@ namespace BrnResource
                                             PAGE_READWRITE | PAGE_WRITECOMBINE), 0x400000u);
     }
 
-    // ARTIST 0x82664800. All five descriptor lanes are allocated from the matching
-    // LinearMalloc; the original diagnostics, allocation assertion and resource slots remain.
+    // ARTIST 0x82664800, DWARF BrnResourceAllocator.cpp:908..961. One liIndex (h:908) for the four
+    // loops; each of the three reports declares luMB / luKB / luB / lacOutput[256] (:915/:930/:957) and
+    // prints them through SPrintf, the second and third from GetFreeMemory() read afresh for every piece
+    // (ARTIST 0x82664954..0x82664988 / 0x82664B18..0x82664B4C); the third loop's Malloc failure is the
+    // streamed assert at :948.
     rw::Resource DefaultLinearAllocator::DoAllocate(
-        const rw::ResourceDescriptor& lrDescriptor, const char* /*lpcName*/)
+        const rw::ResourceDescriptor& lResourceDescriptor, const char* /*lpcName*/)
     {
+        s32 liIndex;
         if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
             *CgsDev::Log::gpDebugPrint << "-----------------------------------------\n";
         if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
             *CgsDev::Log::gpDebugPrint << "Allocating into default linear allocator:\n";
 
-        for (s32 liType = 0; liType < 5; ++liType)
+        for (liIndex = 0; liIndex < 5; ++liIndex)
         {
-            const u32 luSize = lrDescriptor.m_baseResourceDescriptors[liType].m_size;
-            if (luSize != 0)
-                LogDefaultLinearMemoryBreakdown(luSize, KAC_DEFAULT_LINEAR_RESOURCE_NAMES[liType]);
+            if (lResourceDescriptor.m_baseResourceDescriptors[liIndex].m_size > 0)
+            {
+                u32 luMB = lResourceDescriptor.m_baseResourceDescriptors[liIndex].m_size / (1024 * 1024);
+                u32 luKB = (lResourceDescriptor.m_baseResourceDescriptors[liIndex].m_size - luMB * 1024 * 1024) / 1024;
+                u32 luB = lResourceDescriptor.m_baseResourceDescriptors[liIndex].m_size - (luMB * 1024 + luKB) * 1024;
+                char lacOutput[256];
+                CgsCore::SPrintf(lacOutput, 256, "  %umb %ukb %ub of %s\n", luMB, luKB, luB,
+                    KAC_DEFAULT_LINEAR_RESOURCE_NAMES[liIndex]);
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                    *CgsDev::Log::gpDebugPrint << lacOutput;
+            }
         }
 
         if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
             *CgsDev::Log::gpDebugPrint << "Remaining pre-allocation\n";
-        for (s32 liType = 0; liType < 5; ++liType)
+        for (liIndex = 0; liIndex < 5; ++liIndex)
         {
-            const u32 luFree = static_cast<u32>(maAllocators[liType].GetFreeMemory());
-            if (luFree != 0)
-                LogDefaultLinearMemoryBreakdown(luFree, KAC_DEFAULT_LINEAR_RESOURCE_NAMES[liType]);
+            if (maAllocators[liIndex].GetFreeMemory() != 0)
+            {
+                u32 luMB = maAllocators[liIndex].GetFreeMemory() / (1024 * 1024);
+                u32 luKB = (maAllocators[liIndex].GetFreeMemory() - luMB * 1024 * 1024) / 1024;
+                u32 luB = maAllocators[liIndex].GetFreeMemory() - (luMB * 1024 + luKB) * 1024;
+                char lacOutput[256];
+                CgsCore::SPrintf(lacOutput, 256, "  %umb %ukb %ub of %s\n", luMB, luKB, luB,
+                    KAC_DEFAULT_LINEAR_RESOURCE_NAMES[liIndex]);
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                    *CgsDev::Log::gpDebugPrint << lacOutput;
+            }
         }
 
         rw::Resource lResource;
-        for (s32 liType = 0; liType < 5; ++liType)
+        for (liIndex = 0; liIndex < 5; ++liIndex)
         {
-            const rw::BaseResourceDescriptor& lrLane =
-                lrDescriptor.m_baseResourceDescriptors[liType];
-            if (lrLane.m_size != 0)
+            const rw::BaseResourceDescriptor& lBaseDescriptor =
+                lResourceDescriptor.m_baseResourceDescriptors[liIndex];
+            if (lBaseDescriptor.m_size > 0)
             {
-                maAllocators[liType].SetAlignment(lrLane.m_alignment);
-                lResource.m_baseResources[liType] = maAllocators[liType].Malloc(lrLane.m_size);
-                if (lResource.m_baseResources[liType] == 0)
-                    FireDefaultLinearAllocatorAssert("Failed to allocate memory\n", 948);
+                maAllocators[liIndex].SetAlignment(lBaseDescriptor.m_alignment);
+                lResource.m_baseResources[liIndex] = maAllocators[liIndex].Malloc(lBaseDescriptor.m_size);
+                CGS_ASSERT_STREAM_AT(lResource.m_baseResources[liIndex] != 0,
+                    "Failed to allocate memory\n", CGS_ARTIST_FILE, 948);
             }
         }
 
         if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
             *CgsDev::Log::gpDebugPrint << "Remaining post-allocation\n";
-        for (s32 liType = 0; liType < 5; ++liType)
+        for (liIndex = 0; liIndex < 5; ++liIndex)
         {
-            const u32 luFree = static_cast<u32>(maAllocators[liType].GetFreeMemory());
-            if (luFree != 0)
-                LogDefaultLinearMemoryBreakdown(luFree, KAC_DEFAULT_LINEAR_RESOURCE_NAMES[liType]);
+            if (maAllocators[liIndex].GetFreeMemory() != 0)
+            {
+                u32 luMB = maAllocators[liIndex].GetFreeMemory() / (1024 * 1024);
+                u32 luKB = (maAllocators[liIndex].GetFreeMemory() - luMB * 1024 * 1024) / 1024;
+                u32 luB = maAllocators[liIndex].GetFreeMemory() - (luMB * 1024 + luKB) * 1024;
+                char lacOutput[256];
+                CgsCore::SPrintf(lacOutput, 256, "  %umb %ukb %ub of %s\n", luMB, luKB, luB,
+                    KAC_DEFAULT_LINEAR_RESOURCE_NAMES[liIndex]);
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                    *CgsDev::Log::gpDebugPrint << lacOutput;
+            }
         }
         if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
             *CgsDev::Log::gpDebugPrint << "-----------------------------------------\n";
@@ -317,28 +309,32 @@ namespace BrnResource
     }
 
 
-    // ARTIST82661AF0: report all five lanes and enforce the two fixed boot budgets.
+    // ARTIST 0x82661AF0: report all five lanes and enforce the two fixed boot budgets. DWARF
+    // BrnResourceAllocator.cpp:808..818: liIndex, then luMB / luKB / luB / lacOutput[256] per lane;
+    // ARTIST calls GetUsage() once for the test and once for each of the three pieces (0x82661B54..0x82661B88),
+    // so the pieces are computed from the allocator, not from one stored value.
     void DefaultLinearAllocator::CheckRenderwareBudget()
     {
         if (CgsDev::Message::gxMessageFilterFlags & 1)
             *CgsDev::Log::gpDebugPrint << "Render budget used:\n";
-        char lacMessage[256];
-        for (s32 liLane = 0; liLane < 5; ++liLane)
+        for (s32 liIndex = 0; liIndex < 5; ++liIndex)
         {
-            const u32 luUsage = static_cast<u32>(maAllocators[liLane].GetUsage());
-            if (luUsage)
+            if (maAllocators[liIndex].GetUsage() != 0)
             {
-                CgsCore::SPrintf(lacMessage, 256, "  %umb %ukb %ub of %s\n",
-                    luUsage >> 20, (luUsage >> 10) & 1023u, luUsage & 1023u,
-                    KAC_DEFAULT_LINEAR_RESOURCE_NAMES[liLane]);
+                u32 luMB = maAllocators[liIndex].GetUsage() / (1024 * 1024);
+                u32 luKB = (maAllocators[liIndex].GetUsage() - luMB * 1024 * 1024) / 1024;
+                u32 luB = maAllocators[liIndex].GetUsage() - (luMB * 1024 + luKB) * 1024;
+                char lacOutput[256];
+                CgsCore::SPrintf(lacOutput, 256, "  %umb %ukb %ub of %s\n", luMB, luKB, luB,
+                    KAC_DEFAULT_LINEAR_RESOURCE_NAMES[liIndex]);
                 if (CgsDev::Message::gxMessageFilterFlags & 1)
-                    *CgsDev::Log::gpDebugPrint << lacMessage;
+                    *CgsDev::Log::gpDebugPrint << lacOutput;
             }
         }
-        CheckResourceAllocator(maAllocators[0].GetUsage() <= 0x800u,
-            "Renderware over budget in main memory\n", 825);
-        CheckResourceAllocator(maAllocators[2].GetUsage() <= 0x400000u,
-            "Renderware over budget in physical memory\n", 826);
+        CGS_ASSERT_STREAM_AT(maAllocators[0].GetUsage() <= 0x800u,
+            "Renderware over budget in main memory\n", CGS_ARTIST_FILE, 825);
+        CGS_ASSERT_STREAM_AT(maAllocators[2].GetUsage() <= 0x400000u,
+            "Renderware over budget in physical memory\n", CGS_ARTIST_FILE, 826);
     }
 
     // ARTIST82664BF0: preserve unsupported-lane checks, print-level gates and
@@ -346,51 +342,54 @@ namespace BrnResource
     rw::Resource HeapResourceAllocator::DoAllocate(
         const rw::ResourceDescriptor& lrDescriptor, const char* lpcName)
     {
-        CheckResourceAllocator(lrDescriptor.m_baseResourceDescriptors[3].m_size == 0,
-            "We don't support unitialized memory\n", 1101);
-        CheckResourceAllocator(lrDescriptor.m_baseResourceDescriptors[4].m_size == 0,
-            "We don't support disposable unitialized memory\n", 1102);
-        CheckResourceAllocator(lrDescriptor.m_baseResourceDescriptors[1].m_size == 0,
-            "We don't support disposable memory\n", 1103);
-        CheckResourceAllocator(mpGeneralAllocator != 0, "General allocator not set\n", 1113);
+        s32 liIndex;
+        CGS_ASSERT_STREAM_AT(lrDescriptor.m_baseResourceDescriptors[3].m_size == 0,
+            "We don't support unitialized memory\n", CGS_ARTIST_FILE, 1101);
+        CGS_ASSERT_STREAM_AT(lrDescriptor.m_baseResourceDescriptors[4].m_size == 0,
+            "We don't support disposable unitialized memory\n", CGS_ARTIST_FILE, 1102);
+        CGS_ASSERT_STREAM_AT(lrDescriptor.m_baseResourceDescriptors[1].m_size == 0,
+            "We don't support disposable memory\n", CGS_ARTIST_FILE, 1103);
+        CGS_ASSERT_STREAM_AT(mpGeneralAllocator != 0,
+            "General allocator not set\n", CGS_ARTIST_FILE, 1113);
         if (miPrintLevel > 0 && miPrintLevel <= 2)
         {
-            if (CgsDev::Message::gxMessageFilterFlags & 1)
+            // ARTIST 0x82664DE4..0x82664E44 tests the name first, the print flag inside each arm.
+            if (mpcName)
             {
-                if (mpcName)
+                if (CgsDev::Message::gxMessageFilterFlags & 1)
                     *CgsDev::Log::gpDebugPrint << "Executing allocations into " << mpcName << "\n";
-                else
+            }
+            else
+            {
+                if (CgsDev::Message::gxMessageFilterFlags & 1)
                     *CgsDev::Log::gpDebugPrint << "Executing allocations: \n";
             }
-            char lacMessage[256];
-            for (u32 luLane = 0; luLane < rw::KU_RESOURCE_LANE_COUNT; ++luLane)
+            for (liIndex = 0; liIndex < 5; ++liIndex)
             {
-                const u32 luSize = lrDescriptor.m_baseResourceDescriptors[luLane].m_size;
-                if (luSize)
+                if (lrDescriptor.m_baseResourceDescriptors[liIndex].m_size > 0)
                 {
-                    CgsCore::SPrintf(lacMessage, 256, "  %umb %ukb %ub of %s\n",
-                        luSize >> 20, (luSize >> 10) & 1023u, luSize & 1023u,
-                        KAC_DEFAULT_LINEAR_RESOURCE_NAMES[luLane]);
+                    u32 luMB = lrDescriptor.m_baseResourceDescriptors[liIndex].m_size / (1024 * 1024);
+                    u32 luKB = (lrDescriptor.m_baseResourceDescriptors[liIndex].m_size - luMB * 1024 * 1024) / 1024;
+                    u32 luB = lrDescriptor.m_baseResourceDescriptors[liIndex].m_size - (luMB * 1024 + luKB) * 1024;
+                    char lacOutput[256];
+                    CgsCore::SPrintf(lacOutput, 256, "  %umb %ukb %ub of %s\n", luMB, luKB, luB,
+                        KAC_DEFAULT_LINEAR_RESOURCE_NAMES[liIndex]);
                     if (CgsDev::Message::gxMessageFilterFlags & 1)
-                        *CgsDev::Log::gpDebugPrint << lacMessage;
+                        *CgsDev::Log::gpDebugPrint << lacOutput;
                 }
             }
         }
-        rw::Resource lResource = mpGeneralAllocator->DoAllocate(lrDescriptor, lpcName);
-        for (u32 luLane = 0; luLane < rw::KU_RESOURCE_LANE_COUNT; ++luLane)
+        rw::Resource lRetVal = mpGeneralAllocator->DoAllocate(lrDescriptor, lpcName);
+        for (liIndex = 0; liIndex < 5; ++liIndex)
         {
-            if (lrDescriptor.m_baseResourceDescriptors[luLane].m_size && !lResource.m_baseResources[luLane])
+            if (lrDescriptor.m_baseResourceDescriptors[liIndex].m_size > 0)
             {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::StrStream lStream(CgsDev::Assert::gpcMessageBuffer,
-                                         CgsDev::Assert::giMessageBufferSize);
-                lStream << "Failed to allocate memory type " << KAC_DEFAULT_LINEAR_RESOURCE_NAMES[luLane] << "\n";
-                CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer,
-                    CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 1153));
-                CgsDev::Assert::EndAssert();
+                CGS_ASSERT_STREAM_AT(lRetVal.m_baseResources[liIndex] != 0,
+                    "Failed to allocate memory type " << KAC_DEFAULT_LINEAR_RESOURCE_NAMES[liIndex] << "\n",
+                    CGS_ARTIST_FILE, 1153);
             }
         }
-        return lResource;
+        return lRetVal;
     }
 
     rw::Resource HeapResourceAllocator::Allocate(
@@ -402,13 +401,14 @@ namespace BrnResource
     // ARTIST82664FD8 and82661E18, including the assertion-only disposable path.
     void HeapResourceAllocator::DoFree(const rw::Resource& lrResource)
     {
-        CheckResourceAllocator(lrResource.m_baseResources[3] == 0,
-            "We don't support unitialized memory\n", 1180);
-        CheckResourceAllocator(lrResource.m_baseResources[4] == 0,
-            "We don't support disposable unitialized memory\n", 1181);
-        CheckResourceAllocator(lrResource.m_baseResources[1] == 0,
-            "We don't support disposable memory\n", 1182);
-        CheckResourceAllocator(mpGeneralAllocator != 0, "General allocator not set\n", 1192);
+        CGS_ASSERT_STREAM_AT(lrResource.m_baseResources[3] == 0,
+            "We don't support unitialized memory\n", CGS_ARTIST_FILE, 1180);
+        CGS_ASSERT_STREAM_AT(lrResource.m_baseResources[4] == 0,
+            "We don't support disposable unitialized memory\n", CGS_ARTIST_FILE, 1181);
+        CGS_ASSERT_STREAM_AT(lrResource.m_baseResources[1] == 0,
+            "We don't support disposable memory\n", CGS_ARTIST_FILE, 1182);
+        CGS_ASSERT_STREAM_AT(mpGeneralAllocator != 0,
+            "General allocator not set\n", CGS_ARTIST_FILE, 1192);
         mpGeneralAllocator->DoFree(lrResource);
     }
 
@@ -536,78 +536,77 @@ namespace BrnResource
     rw::Resource LinearResourceAllocator::DoAllocate(
         const rw::ResourceDescriptor& lrDescriptor, const char* lpcName)
     {
-        const char* const lpcFile = "..\\..\\..\\GameSource\\Resource/BrnResourceAllocator.cpp";
-        CheckResourceAllocator(lrDescriptor.m_baseResourceDescriptors[3].m_size == 0,
-               "We don't support unitialized memory\n", 1293);
-        CheckResourceAllocator(lrDescriptor.m_baseResourceDescriptors[4].m_size == 0,
-               "We don't support disposable unitialized memory\n", 1294);
-        CheckResourceAllocator(lrDescriptor.m_baseResourceDescriptors[1].m_size == 0,
-               "We don't support disposable memory\n", 1295);
-        CheckResourceAllocator(mpLinearAllocator != 0, "General allocator not set\n", 1305);
+        s32 liIndex;
+        CGS_ASSERT_STREAM_AT(lrDescriptor.m_baseResourceDescriptors[3].m_size == 0,
+            "We don't support unitialized memory\n", CGS_ARTIST_FILE, 1293);
+        CGS_ASSERT_STREAM_AT(lrDescriptor.m_baseResourceDescriptors[4].m_size == 0,
+            "We don't support disposable unitialized memory\n", CGS_ARTIST_FILE, 1294);
+        CGS_ASSERT_STREAM_AT(lrDescriptor.m_baseResourceDescriptors[1].m_size == 0,
+            "We don't support disposable memory\n", CGS_ARTIST_FILE, 1295);
+        CGS_ASSERT_STREAM_AT(mpLinearAllocator != 0,
+            "General allocator not set\n", CGS_ARTIST_FILE, 1305);
 
         const rw::ResourceDescriptor lAvailable = mpLinearAllocator->GetAvailable();
-        if (CgsDev::Message::gxMessageFilterFlags & 1)
+        // ARTIST 0x826653F8..0x82665410: the name is tested first, the print flag inside each arm.
+        if (mpcName)
         {
-            if (mpcName)
+            if (CgsDev::Message::gxMessageFilterFlags & 1)
                 *CgsDev::Log::gpDebugPrint << "Executing allocations into " << mpcName << "\n";
-            else
+        }
+        else
+        {
+            if (CgsDev::Message::gxMessageFilterFlags & 1)
                 *CgsDev::Log::gpDebugPrint << "Executing allocations: \n";
         }
-        // Exact five pointer-table strings at ARTIST8209FAD0, read from primary.
-        const char* const lapcMemoryNames[5] = {
-            "main memory", "disposable", "physical", "uninitialized", "disposable uninitialized" };
-        char lacMessage[416];
-        for (u32 luLane = 0; luLane < rw::KU_RESOURCE_LANE_COUNT; ++luLane)
+        for (liIndex = 0; liIndex < 5; ++liIndex)
         {
-            const u32 luSize = lrDescriptor.m_baseResourceDescriptors[luLane].m_size;
-            if (luSize)
+            if (lrDescriptor.m_baseResourceDescriptors[liIndex].m_size > 0)
             {
-                CgsCore::SPrintf(lacMessage, 256, "Size:  %umb %ukb %ub of %s\n",
-                    luSize >> 20, (luSize >> 10) & 1023u, luSize & 1023u, lapcMemoryNames[luLane]);
+                u32 luMB = lrDescriptor.m_baseResourceDescriptors[liIndex].m_size / (1024 * 1024);
+                u32 luKB = (lrDescriptor.m_baseResourceDescriptors[liIndex].m_size - luMB * 1024 * 1024) / 1024;
+                u32 luB = lrDescriptor.m_baseResourceDescriptors[liIndex].m_size - (luMB * 1024 + luKB) * 1024;
+                char lacOutput[256];
+                CgsCore::SPrintf(lacOutput, 256, "Size:  %umb %ukb %ub of %s\n", luMB, luKB, luB,
+                    KAC_DEFAULT_LINEAR_RESOURCE_NAMES[liIndex]);
                 if (CgsDev::Message::gxMessageFilterFlags & 1)
-                    *CgsDev::Log::gpDebugPrint << lacMessage;
-                const u32 luFree = lAvailable.m_baseResourceDescriptors[luLane].m_size;
-                CgsCore::SPrintf(lacMessage, 256, "Free:  %umb %ukb %ub of %s\n",
-                    luFree >> 20, (luFree >> 10) & 1023u, luFree & 1023u, lapcMemoryNames[luLane]);
+                    *CgsDev::Log::gpDebugPrint << lacOutput;
+                luMB = lAvailable.m_baseResourceDescriptors[liIndex].m_size / (1024 * 1024);
+                luKB = (lAvailable.m_baseResourceDescriptors[liIndex].m_size - luMB * 1024 * 1024) / 1024;
+                luB = lAvailable.m_baseResourceDescriptors[liIndex].m_size - (luMB * 1024 + luKB) * 1024;
+                CgsCore::SPrintf(lacOutput, 256, "Free:  %umb %ukb %ub of %s\n", luMB, luKB, luB,
+                    KAC_DEFAULT_LINEAR_RESOURCE_NAMES[liIndex]);
                 if (CgsDev::Message::gxMessageFilterFlags & 1)
-                    *CgsDev::Log::gpDebugPrint << lacMessage;
+                    *CgsDev::Log::gpDebugPrint << lacOutput;
             }
         }
-        rw::Resource lResource = mpLinearAllocator->DoAllocate(lrDescriptor, lpcName);
-        for (u32 luLane = 0; luLane < rw::KU_RESOURCE_LANE_COUNT; ++luLane)
+        rw::Resource lRetVal = mpLinearAllocator->DoAllocate(lrDescriptor, lpcName);
+        for (liIndex = 0; liIndex < 5; ++liIndex)
         {
-            if (lrDescriptor.m_baseResourceDescriptors[luLane].m_size)
+            if (lrDescriptor.m_baseResourceDescriptors[liIndex].m_size > 0)
             {
-                if (!lResource.m_baseResources[luLane])
-                {
-                    CgsDev::Assert::BeginAssert();
-                    CgsDev::StrStream lStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-                    lStream << "Failed to allocate memory type " << lapcMemoryNames[luLane] << "\n";
-                    CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(lpcFile, 1355));
-                    CgsDev::Assert::EndAssert();
-                }
-                const u32 luAlignment = lrDescriptor.m_baseResourceDescriptors[luLane].m_alignment;
-                // The original zero-divisor trap is retained by the modulo operation;
-                // no fallback alignment or failed-allocation early return is added.
-                if (reinterpret_cast<uintptr_t>(lResource.m_baseResources[luLane]) % luAlignment)
-                {
-                    CgsDev::Assert::BeginAssert();
-                    CgsDev::StrStream lStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-                    lStream << "Allocated memory is not aligned to " << luAlignment << "bytes\n";
-                    CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(lpcFile, 1358));
-                    CgsDev::Assert::EndAssert();
-                }
+                void* lpMemory = lRetVal.m_baseResources[liIndex];
+                CGS_ASSERT_STREAM_AT(lpMemory != 0,
+                    "Failed to allocate memory type " << KAC_DEFAULT_LINEAR_RESOURCE_NAMES[liIndex] << "\n",
+                    CGS_ARTIST_FILE, 1355);
+                u32 luAlignment = lrDescriptor.m_baseResourceDescriptors[liIndex].m_alignment;
+                CGS_ASSERT_STREAM_AT(reinterpret_cast<u32>(lpMemory) % luAlignment == 0,
+                    "Allocated memory is not aligned to " << luAlignment << "bytes\n",
+                    CGS_ARTIST_FILE, 1358);
             }
         }
-        return lResource;
+        return lRetVal;
     }
 
     void LinearResourceAllocator::DoFree(const rw::Resource& lrResource)
     {
-        CheckResourceAllocator(lrResource.m_baseResources[3] == 0, "We don't support unitialized memory\n", 1385);
-        CheckResourceAllocator(lrResource.m_baseResources[4] == 0, "We don't support disposable unitialized memory\n", 1386);
-        CheckResourceAllocator(lrResource.m_baseResources[1] == 0, "We don't support disposable memory\n", 1387);
-        CheckResourceAllocator(mpLinearAllocator != 0, "General allocator not set\n", 1397);
+        CGS_ASSERT_STREAM_AT(lrResource.m_baseResources[3] == 0,
+            "We don't support unitialized memory\n", CGS_ARTIST_FILE, 1385);
+        CGS_ASSERT_STREAM_AT(lrResource.m_baseResources[4] == 0,
+            "We don't support disposable unitialized memory\n", CGS_ARTIST_FILE, 1386);
+        CGS_ASSERT_STREAM_AT(lrResource.m_baseResources[1] == 0,
+            "We don't support disposable memory\n", CGS_ARTIST_FILE, 1387);
+        CGS_ASSERT_STREAM_AT(mpLinearAllocator != 0,
+            "General allocator not set\n", CGS_ARTIST_FILE, 1397);
         mpLinearAllocator->DoFree(lrResource);
     }
 

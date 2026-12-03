@@ -285,25 +285,16 @@ namespace GameDataIO
             CgsModule::BaseEventReceiverQueue* lpReceiverQueue,
             s32 liEventId, s32 liPoolId, const char* lpcResourceName)
     {
+        // DWARF BrnGameDataRequestQueue.h:289: the request is built by AcquireResourceRequest::Construct
+        // (CgsResourceIOEvents.h:329, which hashes the name through ID::Construct, h:322 then
+        // stores the user / event id / pool id / id) and queued by ResourceRequestQueue::AcquireResource.
+        // The id is the plain zero-extended CRC32 of CgsResource::ID::HashString (ARTIST 0x828D84A8
+        // ends `clrldi r3,r11,32`): the earlier `| (poolId << 48)` was a Hex-Rays fusion of the
+        // separate miPoolId store, and an id with the pool packed into its top bits matches nothing.
         CgsResource::Events::AcquireResourceRequest lEvent;
-        lEvent.mpUser          = lpReceiverQueue;
-        lEvent.miEventId       = liEventId;
-        lEvent.miPoolId        = liPoolId;
-        // ⚠️ THE `| (poolId << 48)` IS A HEX-RAYS FUSION ARTIFACT -- REMOVED 2026-07-29.
-        // The decompiler fused the interleaved `li r10,<poolId>` (which is the SEPARATE
-        // miPoolId store at +0x08) into the `std` of the hash. The id itself is a plain
-        // zero-extended 32-bit CRC: CgsResource::ID::HashString @0x828D84A8 ends
-        // `clrldi r3,r11,32`, and CgsResource::Pool::FindResource compares the whole 64-bit
-        // value, so an id with the pool packed into bits 48+ matches NOTHING and the request
-        // parks on the receiver queue for ever. This is the same artifact family already
-        // called out at BrnWorldModule.cpp:191-194 and in the two GET handlers in
-        // BrnGameDataModule.cpp, and the untagged form is what every attested producer
-        // stores (the "TAGGED-ID CORRECTION" the world wave landed in 97992836).
-        lEvent.mResourceId.SetHash(
-            static_cast<u64>(static_cast<u32>(CgsResource::ID::HashString(
-                reinterpret_cast<const u8*>(lpcResourceName)))));
+        lEvent.Construct(lpReceiverQueue, liEventId, liPoolId, lpcResourceName);
 
-        return mRequestQueue.AddEvent(lEvent, 4);
+        return mRequestQueue.AcquireResource(lEvent);
     }
 
     // -------- AcquireZoneCollision (DWARF :234; inlined into
