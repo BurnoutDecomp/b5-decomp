@@ -39,91 +39,93 @@ struct InAirEvent : public CgsModule::Event
     f32 mfDeltaThisFrame;   // +0x4
 };
 
+// ARTIST's baked __FILE__ for the three asserts below (0x822F8CB0 .. 0x822F8F0C, lines 139 / 140 / 220).
+static const char* const KPC_ARTIST_ASSERT_FILE =
+    "d:\p4\b5_main\burnout\main\code\gamesource\unity\\"
+    "../World/EntityModules/RaceCarEntityModule/AirTime/BrnAirTimeManager.cpp";
+
 // @ 0x822F8C88
 void AirTimeManager::Update(const BrnPhysics::Vehicle::RaceCarState* lpRaceCarState,
                             f32 lfSimTimerTimeStep,
                             GameEventQueue* lpEventQueue)
 {
-    CGS_ASSERT(lpEventQueue != 0, "lpEventQueue");
-    CGS_ASSERT(lpRaceCarState != 0, "lpRaceCarState");
-
-    // +0x404 mfTimeInAir, +0x44A mbCrashing, +0x44E mbResetCarTransform.
-    const f32  lfAirborne   = lpRaceCarState->mfTimeInAir;
-    const bool lbCrashedOrReset =
-        lpRaceCarState->mbCrashing || lpRaceCarState->mbResetCarTransform;
+    CGS_ASSERT_AT(lpEventQueue != 0, "lpEventQueue", KPC_ARTIST_ASSERT_FILE, 139);
+    CGS_ASSERT_AT(lpRaceCarState != 0, "lpRaceCarState", KPC_ARTIST_ASSERT_FILE, 140);
 
     // A crashed/reset car forces the machine back to CRASHING and runs the case-0 logic.
-    if (lbCrashedOrReset)
+    // +0x44A mbCrashing, +0x44E mbResetCarTransform.
+    if (lpRaceCarState->mbCrashing || lpRaceCarState->mbResetCarTransform)
         meState = E_AIR_STATE_CRASHING;
 
+    // +0x404 mfTimeInAir is re-read at every use (ARTIST reloads it before each compare / store).
     switch (meState)
     {
         case E_AIR_STATE_CRASHING:   // 0
             // Once the car has settled (no longer crashing and off the air indicator), prime a fresh run.
-            if (!lpRaceCarState->mbCrashing && lfAirborne == 0.0f)
+            if (!lpRaceCarState->mbCrashing && lpRaceCarState->mfTimeInAir == 0.0f)
             {
-                mfPreviousAirTime  = 0.0f;            // +0x8
-                mfTotalAirTime     = 0.0f;            // +0xC
+                mfPreviousAirTime  = 0.0f;                // +0x8
+                mfTotalAirTime     = 0.0f;                // +0xC
                 mfTimeSinceLastAir = KF_TIME_BETWEEN_AIR; // +0x4
                 meState            = E_AIR_STATE_NONE;    // 3
             }
             break;
 
         case E_AIR_STATE_IN_BETWEEN_AIR:   // 1
-        {
             mfTimeSinceLastAir += lfSimTimerTimeStep;   // +0x4 += dt
-            if (lfAirborne > 0.0f)
+            if (lpRaceCarState->mfTimeInAir > 0.0f)
             {
-                meState = E_AIR_STATE_IN_AIR;   // 2 -> fall through into the IN_AIR body
-                goto label_in_air;
-            }
-            if (mfTimeSinceLastAir < KF_TIME_BETWEEN_AIR)
-            {
-                // Still within the grace window: keep the run alive, report it (delta 0).
-                InAirEvent lEvent;
-                lEvent.mfTotalAirTime   = mfTotalAirTime;   // v7[3]
-                lEvent.mfDeltaThisFrame = 0.0f;
-                lpEventQueue->AddEvent(&lEvent, 69, 8);
+                meState = E_AIR_STATE_IN_AIR;   // 2 -> falls through into the IN_AIR body (ARTIST 0x822F8DC4)
             }
             else
             {
-                // Grace window elapsed: end the run.
-                mfTotalAirTime = 0.0f;          // +0xC
-                meState        = E_AIR_STATE_NONE;  // 3
+                if (mfTimeSinceLastAir >= KF_TIME_BETWEEN_AIR)
+                {
+                    // Grace window elapsed: end the run.
+                    mfTotalAirTime = 0.0f;              // +0xC
+                    meState        = E_AIR_STATE_NONE;  // 3
+                }
+                else
+                {
+                    // Still within the grace window: keep the run alive, report it (delta 0).
+                    InAirEvent lEvent;
+                    lEvent.mfTotalAirTime   = mfTotalAirTime;
+                    lEvent.mfDeltaThisFrame = 0.0f;
+                    lpEventQueue->AddEvent(&lEvent, 69, 8);
+                }
+                break;
             }
-            break;
-        }
+            // fall through
 
         case E_AIR_STATE_IN_AIR:   // 2
-        label_in_air:
-            if (lfAirborne == 0.0f)
+            if (lpRaceCarState->mfTimeInAir == 0.0f)
             {
                 // Just landed: bank this run's air time and drop to IN_BETWEEN_AIR.
-                mfTotalAirTime    = mfPreviousAirTime + mfTotalAirTime; // +0xC = +0x8 + +0xC
-                mfTimeSinceLastAir = 0.0f;                              // +0x4
-                meState            = E_AIR_STATE_IN_BETWEEN_AIR;        // 1
+                mfTotalAirTime     = mfPreviousAirTime + mfTotalAirTime; // +0xC = +0x8 + +0xC
+                mfTimeSinceLastAir = 0.0f;                               // +0x4
+                meState            = E_AIR_STATE_IN_BETWEEN_AIR;         // 1
             }
             else
             {
                 // Still airborne: track the latest airborne value.
-                mfPreviousAirTime = lfAirborne;   // +0x8 = mfTimeInAir
+                mfPreviousAirTime = lpRaceCarState->mfTimeInAir;   // +0x8 = mfTimeInAir
             }
             {
                 // Report the run: total + this frame's airborne contribution.
                 InAirEvent lEvent;
-                lEvent.mfTotalAirTime   = mfTotalAirTime + lfAirborne; // v7[3] + mfTimeInAir
-                lEvent.mfDeltaThisFrame = lfAirborne;
+                lEvent.mfTotalAirTime   = mfTotalAirTime + lpRaceCarState->mfTimeInAir;
+                lEvent.mfDeltaThisFrame = lpRaceCarState->mfTimeInAir;
                 lpEventQueue->AddEvent(&lEvent, 69, 8);
             }
             break;
 
         case E_AIR_STATE_NONE:   // 3
-            if (lfAirborne > 0.0f)
+            if (lpRaceCarState->mfTimeInAir > 0.0f)
                 meState = E_AIR_STATE_IN_AIR;   // 2
             break;
 
         default:
-            CGS_FAIL("Air time manager in unknown state!");
+            CGS_FAIL_STREAM_AT("Air time manager in unknown state!", KPC_ARTIST_ASSERT_FILE, 220);
             break;
     }
 }

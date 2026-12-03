@@ -330,9 +330,7 @@ bool AStar::Prepare(const AStarVector2& lStartPosition, const AStarVector2& lEnd
                "leDistanceFunction >=0 && leDistanceFunction < E_ASTAR_DISTANCE_FUNCTION_COUNT", CGS_ARTIST_UNITY_BRNASTAR_CPP_FILE, 274);
     mpDistanceFunction = KAP_DISTANCE_FUNCTIONS[leDistanceFunction];
 
-    for (u32 luBucket = 0; luBucket < AStarNodePool::KU_PARTITION_COUNT; ++luBucket)
-        mAStarNodePool.mauNodeCount[luBucket] = 0;
-    mAStarNodePool.muOpenNodeCount = 0;
+    mAStarNodePool.Construct();
     miBlockSectionCount = 0;
 
     mpBestNode = mAStarNodePool.NewNode(lStartPosition, luStartSectionIndex,

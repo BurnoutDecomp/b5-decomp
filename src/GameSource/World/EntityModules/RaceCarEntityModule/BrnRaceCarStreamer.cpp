@@ -1,6 +1,7 @@
 #include "GameSource/World/EntityModules/RaceCarEntityModule/BrnRaceCarStreamer.h"
 
 #include "GameShared/GameClasses/Core/CgsID.h"                       // CgsIDCompress / CgsIDUnCompress / CgsIDConvertToString
+#include "GameShared/GameClasses/Core/CgsStringUtils.h"                // CgsCore::StrCpy
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                   // CGS_ASSERT
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"           // CgsDev::Log::gpDebugPrint, CgsDev::Message::gxMessageFilterFlags
 #include "GameShared/GameClasses/Development/CgsStrStream.h"         // CgsDev::E_PRINTMODE_HEX / DECIMAL
@@ -370,15 +371,19 @@ RaceCarAudioStreamer* RaceCarStreamer::GetAudioCarStreamer()
 // @ 0x822A1950. "VEH_" + decode(model id) -> compress; "WHE_" + decode(wheel id) ->
 // compress. Each id's printable form is written into lacIDBuffer+4 (after the 4-char
 // prefix) and the whole buffer re-compressed back into the ref.
+// The prefixes go through CgsCore::StrCpy (the BrnEntityModuleUnity CU lists it as an inlined function; DWARF
+// BrnRaceCarStreamer.h:808 char lacIDBuffer[32]): its inlined parameter hides the literal from the XDK's strcpy
+// expansion, which then emits ARTIST's byte-copy loop (0x822A1978..0x822A198C) instead of an unrolled copy, and the
+// buffer-size assert folds away.
 void RaceCarStreamer::HACKGetValidModelIds( CgsID& lrModelId, CgsID& lrWheelId )
 {
     char lacIDBuffer[32];
 
-    strcpy( lacIDBuffer, "VEH_" );
+    CgsCore::StrCpy( lacIDBuffer, sizeof( lacIDBuffer ), "VEH_" );
     CgsIDConvertToString( lrModelId, lacIDBuffer + 4 );
     lrModelId = CgsIDCompress( lacIDBuffer );
 
-    strcpy( lacIDBuffer, "WHE_" );
+    CgsCore::StrCpy( lacIDBuffer, sizeof( lacIDBuffer ), "WHE_" );
     CgsIDConvertToString( lrWheelId, lacIDBuffer + 4 );
     lrWheelId = CgsIDCompress( lacIDBuffer );
 }

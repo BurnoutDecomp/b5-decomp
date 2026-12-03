@@ -138,9 +138,8 @@ void HH_MM_SS( u32& luHH, u32& luMM, u32& luSS, f32 lfSeconds )
 // (x 1/60, truncated toward zero), split into hours (minutes / 60) and minutes
 // (minutes % 60), each rendered with "%u" into a scratch buffer and then
 // right-justified (zero-padded) into the output field: hours occupy [0..1],
-// minutes occupy [2..3]. Reproduces the guest's de-inlined itoa + right-justify
-// loops store-for-store (the two decimal scratch buffers, the '0' pre-fill, and
-// the strlen-driven memcpy destinations).
+// minutes occupy [2..3]. The two decimal scratch buffers, the '0' pre-fill and the
+// strlen-driven memcpy destinations are the guest's own (inlined strlen loops).
 void BuildTimeOfDay( char* lpcOut, float lfTimeSeconds )
 {
     char lacHours[4];
@@ -157,25 +156,11 @@ void BuildTimeOfDay( char* lpcOut, float lfTimeSeconds )
     lpcOut[2] = '0';
     lpcOut[3] = '0';
 
-    // Right-justify the hours string so it ends at lpcOut[2] (fills [0..1]).
-    const char* lpcH = lacHours;
-    while ( *lpcH++ )
-        ;
-    const char* lpcH2 = lacHours;
-    while ( *lpcH2++ )
-        ;
-    memcpy( &lpcOut[3 - ( lpcH2 - lacHours )], lacHours,
-            ( lpcH - lacHours ) - 1 );
-
-    // Right-justify the minutes string so it ends at lpcOut[4] (fills [2..3]).
-    const char* lpcM = lacMinutes;
-    while ( *lpcM++ )
-        ;
-    const char* lpcM2 = lacMinutes;
-    while ( *lpcM2++ )
-        ;
-    memcpy( &lpcOut[5 - ( lpcM2 - lacMinutes )], lacMinutes,
-            ( lpcM - lacMinutes ) - 1 );
+    // Right-justify the hours string so it ends at lpcOut[2] (fills [0..1]), the minutes string at
+    // lpcOut[4] (fills [2..3]). ARTIST 0x82675A58..0x82675AF4 runs the inlined strlen twice per copy: the
+    // length argument first (evaluated right to left), then the destination offset.
+    memcpy( &lpcOut[2 - strlen( lacHours )], lacHours, strlen( lacHours ) );
+    memcpy( &lpcOut[4 - strlen( lacMinutes )], lacMinutes, strlen( lacMinutes ) );
 
     lpcOut[4] = 0;
 }
@@ -193,18 +178,13 @@ bool ConsumeBlanks( FILE* lpFile )
         return false;
 
     char lcCh = static_cast<char>( fgetc( lpFile ) );
-    if ( lcCh == ' ' )
+    while ( lcCh == ' ' )
     {
-        while ( !feof( lpFile ) )
-        {
-            lcCh = static_cast<char>( fgetc( lpFile ) );
-            if ( lcCh != ' ' )
-                goto push_back;
-        }
-        return false;
+        if ( feof( lpFile ) )
+            return false;
+        lcCh = static_cast<char>( fgetc( lpFile ) );
     }
 
-push_back:
     ungetc( lcCh, lpFile );
     return true;
 }
@@ -215,14 +195,17 @@ push_back:
 // Consumes characters until a newline ('\n') is read; returns true when the
 // newline is found, or false if EOF is reached first. The read value is
 // compared to 0x0A as a full int (no sign extension), matching the guest.
+// Layout: ARTIST keeps the feof test at the loop head and branches back from the fgetc compare
+// (0x82675F88 bne 0x82675F6C), where a `while (!feof(...))` is rotated by the XDK into a second feof
+// test at the bottom; the do / while below is the shape that reproduces it.
 bool ConsumeEOL( FILE* lpFile )
 {
-    while ( !feof( lpFile ) )
+    do
     {
-        if ( fgetc( lpFile ) == '\n' )
-            return true;
-    }
-    return false;
+        if ( feof( lpFile ) )
+            return false;
+    } while ( fgetc( lpFile ) != '\n' );
+    return true;
 }
 
 // ---------------------------------------------------------------------------

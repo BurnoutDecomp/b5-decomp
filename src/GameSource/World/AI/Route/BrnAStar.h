@@ -91,8 +91,8 @@ class AStar;   // befriended by AStarNodePool (Prepare inlines the pool reset).
 // ---- BrnAI::AStarNodePool  (DWARF BrnAStar.h:134) ----
 class AStarNodePool
 {
-    // AStar::Prepare clears mauNodeCount[]/muOpenNodeCount inline (X360 @0x82774BD8..)
-    // and Compute reads the four bucket counts directly; befriend it for by-name access.
+    // AStarNodePool::Construct (inlined into AStar::Prepare, X360 @0x82774BD8..) clears
+    // mauNodeCount[]/muOpenNodeCount and Compute reads the four bucket counts directly; befriend it for by-name access.
     friend class AStar;
     friend class RouteMapDebugComponent;   // DrawAStarInMap reads the bucket / open counts directly
 public:
@@ -104,7 +104,15 @@ public:
     static const u16 KU_INVALID_NODE_INDEX = 65535; // :144
     static const u8  KU_INVALID_PORTAL_INDEX = 255; // :145
 
-    void       Construct();
+    // DWARF BrnAStar.h:148 (header-inline; AStar::Prepare lists AStarNodePool::Construct as inlined at
+    // BrnAStar.cpp:257). Resets the partition counts and the open count: the u16-counted loop of four
+    // sth stores ARTIST emits at 0x82774BD8 followed by the muOpenNodeCount store (0x82774BFC).
+    void       Construct()
+    {
+        for (u16 luPartitionIndex = 0; luPartitionIndex < KU_PARTITION_COUNT; ++luPartitionIndex)
+            mauNodeCount[luPartitionIndex] = 0;
+        muOpenNodeCount = 0;
+    }
     AStarNode* NewNode(const AStarVector2& lPosition, u16 luLinkSectionIndex,
                        u16 luSectionIndex, u8 luPortalIndex);
     AStarNode* ExtractBestOpenNode(u16* lpuBestNodeIndex, f32 lfCostWeight);
@@ -128,14 +136,16 @@ private:
 inline void AStarNode::Construct(const AStarVector2& lPosition, u16 luSectionIndex,
                                  u16 luLinkSectionIndex, u8 luPortalIndex)
 {
+    // Store order as ARTIST's inlined copy in NewNode (0x82774A58..0x82774AAC): link before section, the
+    // open flag before the parent index (the XDK keeps the source order of these constant stores).
     mPosition          = lPosition;
     mfCost             = 0.0f;
     mfHeuristic        = 0.0f;
-    muParentIndex      = AStarNodePool::KU_INVALID_NODE_INDEX;   // -1 (0xFFFF)
-    muSectionIndex     = luSectionIndex;
     muLinkSectionIndex = luLinkSectionIndex;
+    muSectionIndex     = luSectionIndex;
     muPortalIndex      = luPortalIndex;
     mbOpen             = true;
+    muParentIndex      = AStarNodePool::KU_INVALID_NODE_INDEX;   // -1 (0xFFFF)
 }
 inline AStarVector2 AStarNode::GetPosition() const   { return mPosition; }
 inline f32          AStarNode::GetCost() const       { return mfCost; }
