@@ -23,8 +23,7 @@
 //
 // The X360 builds each assert message by streaming the runtime value through a
 // CgsDev::StrStream over the shared assert message buffer; reproduced here with the
-// same stream so the formatted value is preserved. The X360-baked file/line are
-// discarded per project convention.
+// same stream so the formatted value is preserved; the file and line are ARTIST's.
 
 #include <cstring>
 #include "GameSource/Gui/Events/BrnGuiEventRoadRuleData.h"
@@ -33,6 +32,10 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"            // CgsDev::Assert::Begin/Fire/End
 #include "GameShared/GameClasses/Development/CgsStrStream.h"  // CgsDev::StrStream
 #include "SharedClasses/StreetData/BrnStreetData.h"           // KI_INVALID_ROAD_INDEX (dword_820A766C)
+
+// ARTIST's ConvertGameStateToCategory asserts report BrnGuiEventTypeDefs.cpp:513 / :539 (r4 = 0x82072800 in
+// 0x824F6170): the function's DWARF home is that file, not this one.
+#define CGS_ARTIST_FILE_BRNGUIEVENTTYPEDEFS_CPP "..\\..\\..\\GameSource\\Gui/BrnGuiEventTypeDefs.cpp"
 
 namespace BrnGui
 {
@@ -83,19 +86,10 @@ void GuiEventRoadRuleUpcomingRoads::Construct()
 s32 GuiEventRoadRuleUpcomingRoads::ConvertGameStateToCategory( u32 luGameState )
 {
     // ---- guard 1: post-cast range check (X360: signed<0 || >=3) ----
-    if ( luGameState > 2u )
-    {
-        char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-        CgsDev::StrStream lStrStream( lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE );
-        lStrStream << "Invalid enum after cast - original value was "
-                   << static_cast<s32>( luGameState )
-                   << ", cast to "
-                   << static_cast<s32>( luGameState )
-                   << "\n";
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert( lStrStream.GetBuffer(), __FILE__, __LINE__ );
-        CgsDev::Assert::EndAssert();
-    }
+    CGS_ASSERT_STREAM_AT( luGameState <= 2u,
+        "Invalid enum after cast - original value was " << static_cast<s32>( luGameState )
+        << ", cast to " << static_cast<s32>( luGameState ) << "\n",
+        CGS_ARTIST_FILE_BRNGUIEVENTTYPEDEFS_CPP, 513 );
 
     // ---- the X360 branch table (0->0, 1->2, 2->1) ----
     switch ( luGameState )
@@ -111,16 +105,8 @@ s32 GuiEventRoadRuleUpcomingRoads::ConvertGameStateToCategory( u32 luGameState )
     }
 
     // ---- guard 2: unreachable for valid input; the X360 default arm ----
-    {
-        char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-        CgsDev::StrStream lStrStream( lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE );
-        lStrStream << "Invalid gamestate enum ("
-                   << static_cast<s32>( luGameState )
-                   << ")\n";
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert( lStrStream.GetBuffer(), __FILE__, __LINE__ );
-        CgsDev::Assert::EndAssert();
-    }
+    CGS_FAIL_STREAM_AT( "Invalid gamestate enum (" << static_cast<s32>( luGameState ) << ")\n",
+        CGS_ARTIST_FILE_BRNGUIEVENTTYPEDEFS_CPP, 539 );
     return 0;
 }
 

@@ -1278,13 +1278,8 @@ void InGameMessageRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEve
                     break;
                 default:
                 {
-                    char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                    CgsDev::Assert::BeginAssert();
-                    CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-                    lStrStream << "Unhandled road rule type " << static_cast<s32>(lpResponse->meActiveRoadRule)
-                               << " in InGameMessageRenderer::RecvEvent\n";
-                    CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);
-                    CgsDev::Assert::EndAssert();
+                    CGS_FAIL_STREAM_AT("Unhandled road rule type " << static_cast<s32>(lpResponse->meActiveRoadRule)
+                                       << " in InGameMessageRenderer::RecvEvent\n", CGS_ARTIST_FILE, 668);
                     break;
                 }
             }

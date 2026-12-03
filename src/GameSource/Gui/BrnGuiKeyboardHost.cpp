@@ -29,12 +29,8 @@ void KeyboardHost::Destruct()
 //   li r3,1; stw r31,4(r30) ; return 1
 bool KeyboardHost::Prepare(BrnGuiKeyboard* lpGuiKeyboard)
 {
-    if (lpGuiKeyboard == 0)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("lpGuiKeyboard", CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 739));
-        CgsDev::Assert::EndAssert();
-    }
+    CGS_ASSERT_AT(lpGuiKeyboard != 0,
+        "lpGuiKeyboard", CGS_ARTIST_FILE, 739);
     mpGuiKeyboard = lpGuiKeyboard;
     return true;
 }
@@ -44,12 +40,8 @@ bool KeyboardHost::Prepare(BrnGuiKeyboard* lpGuiKeyboard)
 //   li r11,0; li r3,1; stw r11,4(r31) ; return 1
 bool KeyboardHost::Release()
 {
-    if (mpGuiKeyboard == 0)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("mpGuiKeyboard", CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 754));
-        CgsDev::Assert::EndAssert();
-    }
+    CGS_ASSERT_AT(mpGuiKeyboard != 0,
+        "mpGuiKeyboard", CGS_ARTIST_FILE, 754);
     mpGuiKeyboard = 0;
     return true;
 }

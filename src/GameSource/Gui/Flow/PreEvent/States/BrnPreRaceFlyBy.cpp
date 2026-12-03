@@ -763,15 +763,7 @@ namespace BrnGui
         // below dereferences mpGuiCache anyway, exactly as the console does.
         if (mpGuiCache == 0)
         {
-            char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStrStream(lacMessage, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStrStream << "Gui Cache should be setup in the OnEnter";
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(
-                lacMessage,
-                CGS_ASSERT_LOCATION("..\\..\\..\\GameSource\\Gui/Flow/PreEvent/States/BrnPreRaceFlyBy.cpp",
-                600));
-            CgsDev::Assert::EndAssert();
+            CGS_FAIL_STREAM_AT("Gui Cache should be setup in the OnEnter", "..\\..\\..\\GameSource\\Gui/Flow/PreEvent/States/BrnPreRaceFlyBy.cpp", 600);
         }
 
         // Same inlined predicate as OnEnter (the 15-case jumptable at 0x824C6A90).

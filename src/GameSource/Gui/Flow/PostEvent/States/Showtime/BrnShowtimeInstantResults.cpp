@@ -818,9 +818,9 @@ namespace BrnGui
                 // Latched ONCE: the X360 guards the whole arm on `if (!mpGuiCache)`.
                 if (mpGuiCache == 0)
                 {
-                    CGS_ASSERT(*reinterpret_cast<GuiCache* const*>(lpEvent),
+                    CGS_ASSERT_STREAM_AT(*reinterpret_cast<GuiCache* const*>(lpEvent),
                                "Invalid cache in "
-                               "ShowtimeInstantResultsState::UpdateLoadingScreen");   // cpp:349
+                               "ShowtimeInstantResultsState::UpdateLoadingScreen", CGS_ARTIST_FILE, 349);
 
                     mpGuiCache = *reinterpret_cast<GuiCache* const*>(lpEvent);
 

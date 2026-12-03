@@ -124,18 +124,6 @@ namespace
     CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiEventRivalShutdownDisplayFinished>) == 16),
                   "the console posts a 16-byte record for GUI 295 (`li r6, 0x10`)");
 
-    // The console streams the fixed prefix, the offending value and a suffix into the global
-    // assert message buffer and fires unconditionally; building into a stack buffer is the
-    // committed BrnCompletedGame / BrnOfflineInstantResults precedent.
-    void FireUnexpectedStateAssert(const char* lpacMessage, s32 liState, const char* lpacSuffix)
-    {
-        char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-        CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-        lStrStream << lpacMessage << liState << lpacSuffix;
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);
-        CgsDev::Assert::EndAssert();
-    }
 }
 
 // ---- static resource list (DWARF cpp:32/40) ---------------------------------------------
@@ -303,9 +291,8 @@ void OfflineRivalShutdown::Update()
         break;
 
     default:
-        FireUnexpectedStateAssert("Unhandled OfflineRivalShutdownState ",
-                                  static_cast<s32>(meOfflineRivalShutdownState),
-                                  " in OfflineRivalShutdown::Update()\n");   // cpp:287
+        CGS_FAIL_STREAM_AT("Unhandled OfflineRivalShutdownState " << static_cast<s32>(meOfflineRivalShutdownState) << " in OfflineRivalShutdown::Update()\n",
+            CGS_ARTIST_FILE, 287);
         break;
     }
 }
@@ -356,8 +343,8 @@ void OfflineRivalShutdown::HandleIncomingEvents()
             break;
 
         default:
-            FireUnexpectedStateAssert("Unhandled event ", liEventType,
-                                      " in OfflineRivalShutdown::Update()\n");   // cpp:356
+            CGS_FAIL_STREAM_AT("Unhandled event " << liEventType << " in OfflineRivalShutdown::Update()\n",
+                CGS_ARTIST_FILE, 356);
             break;
         }
     }
@@ -478,9 +465,8 @@ void OfflineRivalShutdown::HandleAptTriggers(const CgsGui::GuiEventAptTriggerPay
             }
             else
             {
-                FireUnexpectedStateAssert("Unhandled offline rival shutdown state ",
-                                          static_cast<s32>(meOfflineRivalShutdownState),
-                                          " in OfflineRivalShutdown::HandleAptTriggers().\n");   // cpp:506
+                CGS_FAIL_STREAM_AT("Unhandled offline rival shutdown state " << static_cast<s32>(meOfflineRivalShutdownState) << " in OfflineRivalShutdown::HandleAptTriggers().\n",
+                    CGS_ARTIST_FILE, 506);
             }
         }
     }
@@ -526,9 +512,8 @@ void OfflineRivalShutdown::HandleControllerInputPressed(
         break;
 
     default:
-        FireUnexpectedStateAssert("Unhandled OfflineRivalShutdown state ",
-                                  static_cast<s32>(meOfflineRivalShutdownState),
-                                  " in OfflineRivalShutdown::HandleControllerInputPressed()\n");   // cpp:584
+        CGS_FAIL_STREAM_AT("Unhandled OfflineRivalShutdown state " << static_cast<s32>(meOfflineRivalShutdownState) << " in OfflineRivalShutdown::HandleControllerInputPressed()\n",
+            CGS_ARTIST_FILE, 584);
         break;
     }
 }

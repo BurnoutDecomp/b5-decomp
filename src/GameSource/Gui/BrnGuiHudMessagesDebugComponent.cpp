@@ -97,57 +97,29 @@ namespace BrnGui
 
     void GuiHudMessagesDebugComponent::TriggerMessageCallback(void* lpUserData)
     {
-        if (!lpUserData)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::StrStream lStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-            lStream << "Invalid data pointer sent to GuiHudMessagesDebugComponent::TriggerMessageCallback";
-            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer,
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 238));
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_STREAM_AT(lpUserData,
+            "Invalid data pointer sent to GuiHudMessagesDebugComponent::TriggerMessageCallback", CGS_ARTIST_FILE, 238);
         static_cast<GuiHudMessagesDebugComponent*>(lpUserData)->TriggerMessage(false);
     }
 
     void GuiHudMessagesDebugComponent::TriggerMessageWithoutTimerCallback(void* lpUserData)
     {
-        if (!lpUserData)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::StrStream lStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-            lStream << "Invalid data sent to GuiHudMessagesDebugComponent::TriggerMessageWithoutTimerCallback";
-            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer,
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 252));
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_STREAM_AT(lpUserData,
+            "Invalid data sent to GuiHudMessagesDebugComponent::TriggerMessageWithoutTimerCallback", CGS_ARTIST_FILE, 252);
         static_cast<GuiHudMessagesDebugComponent*>(lpUserData)->TriggerMessage(true);
     }
 
     void GuiHudMessagesDebugComponent::SelectNextMessageCallback(void* lpUserData)
     {
-        if (!lpUserData)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::StrStream lStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-            lStream << "Invalid data in the callback";
-            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer,
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 267));
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_STREAM_AT(lpUserData,
+            "Invalid data in the callback", CGS_ARTIST_FILE, 267);
         static_cast<GuiHudMessagesDebugComponent*>(lpUserData)->SelectNextMessage();
     }
 
     void GuiHudMessagesDebugComponent::SelectPreviousMessageCallback(void* lpUserData)
     {
-        if (!lpUserData)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::StrStream lStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-            lStream << "Invalid data in the callback";
-            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer,
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 282));
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_STREAM_AT(lpUserData,
+            "Invalid data in the callback", CGS_ARTIST_FILE, 282);
         static_cast<GuiHudMessagesDebugComponent*>(lpUserData)->SelectPreviousMessage();
     }
 

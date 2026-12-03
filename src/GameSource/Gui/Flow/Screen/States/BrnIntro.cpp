@@ -689,12 +689,7 @@ namespace BrnGui
                 // HandleIncomingEvents @0x824C1F68): "Unhandled event " << liEventType <<
                 // " in Intro::Update()\n". Reproduced -- an unhandled id is useless
                 // without the id, and this is the assert a boot actually trips.
-                char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-                lStrStream << "Unhandled event " << liEventType << " in Intro::Update()\n";
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);   // cpp:479
-                CgsDev::Assert::EndAssert();
+                CGS_FAIL_STREAM_AT("Unhandled event " << liEventType << " in Intro::Update()\n", CGS_ARTIST_FILE, 479);
                 break;
             }
             }

@@ -191,16 +191,8 @@ namespace BrnGui
     static void CopyClassicalTextId(char* lpDestination, const char* lpSource)
     {
         const u32 luLength = static_cast<u32>(std::strlen(lpSource));
-        if (luLength >= 48)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::StrStream lMessage(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-            lMessage << "String " << lpSource << " is too long. Buffer size = " << 48
-                << ", string length = " << luLength << "\n";
-            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer,
-                CGS_ASSERT_LOCATION("..\\..\\..\\GameShared\\GameClasses\\Core/CgsStringUtils.h", 65));
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_STREAM_AT(luLength < 48,
+            "String " << lpSource << " is too long. Buffer size = " << 48 << ", string length = " << luLength << "\n", "..\\..\\..\\GameShared\\GameClasses\\Core/CgsStringUtils.h", 65);
         while ((*lpDestination++ = *lpSource++) != '\0') {}
     }
 
@@ -419,13 +411,7 @@ namespace BrnGui
             }
             else
             {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::StrStream lMessage(CgsDev::Assert::gpcMessageBuffer,
-                                            CgsDev::Assert::giMessageBufferSize);
-                lMessage << "Invalid buddy notification type : " << liNotification << "\n";
-                CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer,
-                    CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 426));
-                CgsDev::Assert::EndAssert();
+                CGS_FAIL_STREAM_AT("Invalid buddy notification type : " << liNotification << "\n", CGS_ARTIST_FILE, 426);
                 if (mbContainerMovieClipPlaying)
                     mOnlineNotificationMessageComponent.ShowMessage(
                         "Invalid Buddy Name",

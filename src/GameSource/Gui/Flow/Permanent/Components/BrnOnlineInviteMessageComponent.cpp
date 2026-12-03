@@ -196,13 +196,8 @@ void OnlineInviteMessageComponent::Update()
         }
         return;
     }
-    if (meMessagesAvailable != E_MESSAGING_AVAILABLE_STATE_AVAILABLE)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("meMessagesAvailable == E_MESSAGING_AVAILABLE_STATE_AVAILABLE",
-            CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 225));
-        CgsDev::Assert::EndAssert();
-    }
+    CGS_ASSERT_AT(meMessagesAvailable == E_MESSAGING_AVAILABLE_STATE_AVAILABLE,
+        "meMessagesAvailable == E_MESSAGING_AVAILABLE_STATE_AVAILABLE", CGS_ARTIST_FILE, 225);
     if (meShowingState == E_SHOWINGSTATE_SHOWING &&
         mpGuiCache->GetTime() > mfTimeToRemoveCurrentMessage)
         RemoveMessage();
@@ -247,13 +242,8 @@ void OnlineInviteMessageComponent::Update()
 void OnlineInviteMessageComponent::ShowMessage(const char* lpcName,
     EOnlineNotificationChyronType leType)
 {
-    if (!mpGuiCache)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("mpGuiCache",
-            CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 252));
-        CgsDev::Assert::EndAssert();
-    }
+    CGS_ASSERT_AT(mpGuiCache,
+        "mpGuiCache", CGS_ARTIST_FILE, 252);
     if (meMessagesAvailable == E_MESSAGING_AVAILABLE_STATE_AVAILABLE)
     {
         if (meShowingState == E_SHOWINGSTATE_INVISIBLE)
@@ -340,13 +330,8 @@ void OnlineInviteMessageComponent::ShowMessage(const char* lpcName,
 void OnlineInviteMessageComponent::ShowMessage(s32 liCount,
     EOnlineNotificationChyronType leType)
 {
-    if (!mpGuiCache)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("mpGuiCache",
-            CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 341));
-        CgsDev::Assert::EndAssert();
-    }
+    CGS_ASSERT_AT(mpGuiCache,
+        "mpGuiCache", CGS_ARTIST_FILE, 341);
     if (meMessagesAvailable == E_MESSAGING_AVAILABLE_STATE_AVAILABLE)
     {
         mfTimeToRemoveCurrentMessage = mpGuiCache->GetTime() + KF_MESSAGE_DURATION;
@@ -479,13 +464,8 @@ void OnlineInviteMessageComponent::ShowMessage(s32 liCount,
 // (layout: the next definition sits on its DecFIGS line, BrnOnlineInviteMessageComponent.cpp:479)
 bool OnlineInviteMessageComponent::IsMessageAllowed() const
 {
-    if (!mpGuiCache)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("mpGuiCache",
-            CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 481));
-        CgsDev::Assert::EndAssert();
-    }
+    CGS_ASSERT_AT(mpGuiCache,
+        "mpGuiCache", CGS_ARTIST_FILE, 481);
     return !mpGuiCache->IsFriendsListOpen() && mpGuiCache->IsEasyDriveGateActive() == true &&
         !mpGuiCache->IsEATraxChyronActive() && mpGuiCache->IsGameplayHudReadyC() == true &&
         !mpGuiCache->IsReplayExporting();
@@ -560,13 +540,8 @@ void OnlineInviteMessageComponent::AllowMessages()
 // (layout: the next definition sits on its DecFIGS line, BrnOnlineInviteMessageComponent.cpp:560)
 void OnlineInviteMessageComponent::DisallowMessages()
 {
-    if (meMessagesAvailable != E_MESSAGING_AVAILABLE_STATE_AVAILABLE)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("meMessagesAvailable == E_MESSAGING_AVAILABLE_STATE_AVAILABLE",
-            CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 563));
-        CgsDev::Assert::EndAssert();
-    }
+    CGS_ASSERT_AT(meMessagesAvailable == E_MESSAGING_AVAILABLE_STATE_AVAILABLE,
+        "meMessagesAvailable == E_MESSAGING_AVAILABLE_STATE_AVAILABLE", CGS_ARTIST_FILE, 563);
     meMessagesAvailable = E_MESSAGING_AVAILABLE_STATE_UNAVAILABLE;
     meQueuedType = E_ONLINENOTIFICATIONCHYRONTYPE_NONE;
     if (meShowingState == E_SHOWINGSTATE_SHOWING)
@@ -583,13 +558,8 @@ void OnlineInviteMessageComponent::DisallowMessages()
 // (layout: the next definition sits on its DecFIGS line, BrnOnlineInviteMessageComponent.cpp:583)
 void OnlineInviteMessageComponent::RemoveMessage()
 {
-    if (meShowingState != E_SHOWINGSTATE_SHOWING)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("meShowingState == E_SHOWINGSTATE_SHOWING",
-            CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 586));
-        CgsDev::Assert::EndAssert();
-    }
+    CGS_ASSERT_AT(meShowingState == E_SHOWINGSTATE_SHOWING,
+        "meShowingState == E_SHOWINGSTATE_SHOWING", CGS_ARTIST_FILE, 586);
     if (KAE_TYPE_SIZE_CONVERSION[meShowingType] == E_ONLINE_NOTIFICATION_CHYRON_SIZE_SMALL) mAptRef.GotoAndPlayLabel("smallTransout");
     else mAptRef.GotoAndPlayLabel("largeTransout");   // two calls, tail-merged (ARTIST forms &mAptRef before the test @0x82416290)
     meShowingState = E_SHOWINGSTATE_TRANSITIONING_OUT;

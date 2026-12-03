@@ -1323,16 +1323,7 @@ namespace BrnGui
             {
                 // The streamed assert @0x82481960..0x824819E0: the message text, then the
                 // offending enum value, then FireAssert at cpp:1855 (`li r5, 0x73F`).
-                char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                CgsDev::StrStream lStrStream(lacMessage, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-                lStrStream << "Should never call update in the following state";
-                lStrStream << static_cast<s32>(meInternalState);
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert(
-                    lacMessage,
-                    CGS_ASSERT_LOCATION(CGS_ARTIST_FILE,
-                    1855));
-                CgsDev::Assert::EndAssert();
+                CGS_FAIL_STREAM_AT("Should never call update in the following state" << static_cast<s32>(meInternalState), CGS_ARTIST_FILE, 1855);
             }
             break;
         }
@@ -1738,12 +1729,7 @@ namespace BrnGui
                     CgsDev::StrStream lStrStream(lacMessage, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
                     lStrStream << "Unknown freeburn challenge selector action ";
                     lStrStream << lpiPayload[2];   // console formats it "0x%X" (off_82F31944)
-                    CgsDev::Assert::BeginAssert();
-                    CgsDev::Assert::FireAssert(
-                        lacMessage,
-                        CGS_ASSERT_LOCATION(CGS_ARTIST_FILE,
-                        3702));
-                    CgsDev::Assert::EndAssert();
+                    CGS_FAIL_AT(lacMessage, CGS_ARTIST_FILE, 3702);
                 }
                 break;
 

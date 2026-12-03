@@ -334,13 +334,7 @@ namespace BrnGui
 
         if (mpGuiCache->GetGuiTracker() == 0)
         {
-            char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStrStream(lacMessageBuffer,
-                                         CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStrStream << "Invalid tracker pointer";
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), CGS_ASSERT_LOCATION(KAC_ASSERT_FILE, 616));
-            CgsDev::Assert::EndAssert();
+            CGS_FAIL_STREAM_AT("Invalid tracker pointer", KAC_ASSERT_FILE, 616);
         }
 
         // The console re-loads mpGuiCache and derefs the tracker AFTER the assert -- an
@@ -364,13 +358,7 @@ namespace BrnGui
     {
         if (mpGuiCache == 0)
         {
-            char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStrStream(lacMessageBuffer,
-                                         CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStrStream << "Invalid cache in CrashNavMapEvent::HandleControllerInput";
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), CGS_ASSERT_LOCATION(KAC_ASSERT_FILE, 635));
-            CgsDev::Assert::EndAssert();
+            CGS_FAIL_STREAM_AT("Invalid cache in CrashNavMapEvent::HandleControllerInput", KAC_ASSERT_FILE, 635);
         }
 
         CGS_ASSERT_AT(mpGuiCache->GetNumPresetRaces() > 0,
@@ -437,13 +425,7 @@ namespace BrnGui
     {
         if (mpGuiCache == 0)
         {
-            char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStrStream(lacMessageBuffer,
-                                         CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStrStream << "Invalid cache in CrashNavMapEvent::SetTracker";
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), CGS_ASSERT_LOCATION(KAC_ASSERT_FILE, 532));
-            CgsDev::Assert::EndAssert();
+            CGS_FAIL_STREAM_AT("Invalid cache in CrashNavMapEvent::SetTracker", KAC_ASSERT_FILE, 532);
         }
 
         u8 luNumLandmarks = 0;
@@ -502,13 +484,7 @@ namespace BrnGui
 
         if (mpGuiCache->GetGuiTracker() == 0)
         {
-            char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStrStream(lacMessageBuffer,
-                                         CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStrStream << "Invalid tracker pointer";
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), CGS_ASSERT_LOCATION(KAC_ASSERT_FILE, 573));
-            CgsDev::Assert::EndAssert();
+            CGS_FAIL_STREAM_AT("Invalid tracker pointer", KAC_ASSERT_FILE, 573);
         }
 
         mpGuiCache->GetGuiTracker()->RecEvent(
@@ -553,10 +529,7 @@ namespace BrnGui
             GuiEventUpdateSatNav::SatNavIconInfo lLandmarkInfo;             // cpp:466
             mpGuiCache->GetLandmarkInfoFromIndex(mpGuiCache->GetCurrentLandmarkIndex(),
                                                  &lLandmarkInfo);           // cpp:465
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("I was really hoping we weren't using this - IWL",
-                                       CGS_ASSERT_LOCATION(KAC_ASSERT_FILE, 474));
-            CgsDev::Assert::EndAssert();
+            CGS_FAIL_AT("I was really hoping we weren't using this - IWL", KAC_ASSERT_FILE, 474);
             break;
         }
 

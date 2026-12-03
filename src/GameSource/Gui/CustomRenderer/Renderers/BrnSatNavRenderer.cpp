@@ -653,13 +653,8 @@ void SatNavRenderer::RefreshSatNavIconInfo(s32 liEventId)
         mpGuiCache->GetEventStartInfoFromEventID(static_cast<u32>(liEventId));
 
     WorldDataController* const lpWdc = mpGuiCache->GetWorldDataController();
-    if (lpWdc == 0)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("mpWorldDataController",
-                                   CGS_ASSERT_LOCATION("..\\..\\..\\GameSource\\Gui/BrnGuiCache.h", 2324));
-        CgsDev::Assert::EndAssert();
-    }
+    CGS_ASSERT_AT(lpWdc != 0,
+        "mpWorldDataController", "..\\..\\..\\GameSource\\Gui/BrnGuiCache.h", 2324);
 
     const BrnProgression::RaceEventData* const lpRaceEventData =
         lpWdc->GetEventInfoFromEventId(static_cast<u32>(liEventId));

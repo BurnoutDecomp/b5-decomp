@@ -187,17 +187,9 @@ namespace BrnGui
         if (!lbOnlineMode)
         {
             // The console streams into the GLOBAL CgsDev::Assert::gpcMessageBuffer
-            // (@0x8243E838..0x8243E8CC) and hands that pointer to FireAssert; this port uses
-            // the tree's stack-buffer StrStream idiom (BrnGuiFsmController.cpp:33) and drops
-            // the X360-baked file/line per the standing convention. Message text is verbatim.
-            char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStrStream << "Position table is not setup for this game mode : "
-                       << static_cast<s32>(meGameMode)
-                       << "\nContact a gui programmer.";
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);   // X360 cpp:260
-            CgsDev::Assert::EndAssert();
+            // (@0x8243E838..0x8243E8CC), hands that pointer to FireAssert and fires the
+            // assert at cpp:260. Message text is verbatim.
+            CGS_FAIL_STREAM_AT("Position table is not setup for this game mode : " << static_cast<s32>(meGameMode) << "\nContact a gui programmer.", CGS_ARTIST_FILE, 260);
         }
     }
 }

@@ -30,13 +30,8 @@ namespace BrnGui
     // Actual enclosing module Destruct82507720..A4 inlines this derived body.
     void GuiCacheDebugComponent::Destruct()
     {
-        if (!mpGuiModule)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("mpGuiModule != NULL",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 80));
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_AT(mpGuiModule,
+            "mpGuiModule != NULL", CGS_ARTIST_FILE, 80);
         mpGuiModule = 0;
         mInputQueue.Destruct();
         // The original following base call is folded to empty8284CB38.

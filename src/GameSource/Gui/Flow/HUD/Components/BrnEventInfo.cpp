@@ -232,14 +232,8 @@ void EventInfoComponent::ClearEventSpecificData()
 // ---------------------------------------------------------------------------
 void EventInfoComponent::SetPositionTextState(s32 liPosition)
 {
-    if (!(liPosition > 0 && liPosition <= 8))
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::StrStream lStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-        lStream << "Invalid player position provided - " << liPosition;
-        CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION("..\\..\\..\\GameSource\\Gui/Flow/hud/Components/BrnEventInfo.h", 485));
-        CgsDev::Assert::EndAssert();
-    }
+    CGS_ASSERT_STREAM_AT(liPosition > 0 && liPosition <= 8,
+        "Invalid player position provided - " << liPosition, "..\\..\\..\\GameSource\\Gui/Flow/hud/Components/BrnEventInfo.h", 485);
 
     if (liPosition != 1)
     {
@@ -274,14 +268,8 @@ void EventInfoComponent::SetPositionTextState(s32 liPosition)
 // ---------------------------------------------------------------------------
 void EventInfoComponent::SetTakedownsDigitsState()
 {
-    if (!(miCurrentTakedowns >= 0))
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::StrStream lStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-        lStream << "Invalid takedown count provided - " << miCurrentTakedowns;
-        CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 2227));
-        CgsDev::Assert::EndAssert();
-    }
+    CGS_ASSERT_STREAM_AT(miCurrentTakedowns >= 0,
+        "Invalid takedown count provided - " << miCurrentTakedowns, CGS_ARTIST_FILE, 2227);
 
     if (miCurrentTakedowns < 10)
     {
@@ -2108,22 +2096,10 @@ void EventInfoComponent::UpdateRoadRage(GuiCache* lpCache)
 // ---------------------------------------------------------------------------
 void EventInfoComponent::SetTakedownsTextState()
 {
-    if (!(miCurrentTakedowns >= 0))
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::StrStream lStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-        lStream << "Invalid takedown count provided - " << miCurrentTakedowns;
-        CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 2201));
-        CgsDev::Assert::EndAssert();
-    }
-    if (!(miTargetTakedowns > 0))
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::StrStream lStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-        lStream << "Invalid takedown target provided - " << miTargetTakedowns;
-        CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 2202));
-        CgsDev::Assert::EndAssert();
-    }
+    CGS_ASSERT_STREAM_AT(miCurrentTakedowns >= 0,
+        "Invalid takedown count provided - " << miCurrentTakedowns, CGS_ARTIST_FILE, 2201);
+    CGS_ASSERT_STREAM_AT(miTargetTakedowns > 0,
+        "Invalid takedown target provided - " << miTargetTakedowns, CGS_ARTIST_FILE, 2202);
 
     if (miCurrentTakedowns < miTargetTakedowns)
     {

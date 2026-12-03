@@ -515,15 +515,7 @@ WorldDataController::GetLandmarkInfoFromIndex(BrnGameState::LandmarkIndex lLandm
 
     // Not found: build the diagnostic into a local assert buffer and fire.
     {
-        char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-        CgsDev::StrStream lStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-        lStream << "Unable to find landmark with index: " << static_cast<s32>(lLandmarkIndex);
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(
-            lacMessageBuffer,
-            CGS_ASSERT_LOCATION(CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_FILE,
-            414));
-        CgsDev::Assert::EndAssert();
+        CGS_FAIL_STREAM_AT("Unable to find landmark with index: " << static_cast<s32>(lLandmarkIndex), CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_FILE, 414);
     }
 
     return NULL;
@@ -546,15 +538,7 @@ WorldDataController::GetLandmarkInfoFromID(CgsID lLandmarkID) const
 
     // Not found: build the diagnostic into a local assert buffer and fire.
     {
-        char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-        CgsDev::StrStream lStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-        lStream << "Unable to find landmark with id: " << lLandmarkID;
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(
-            lacMessageBuffer,
-            CGS_ASSERT_LOCATION(CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_FILE,
-            445));
-        CgsDev::Assert::EndAssert();
+        CGS_FAIL_STREAM_AT("Unable to find landmark with id: " << lLandmarkID, CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_FILE, 445);
     }
 
     return NULL;

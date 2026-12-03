@@ -139,20 +139,6 @@ namespace
     };
     const s32 KI_CHANNEL_GUI_OUT = 40;
 
-    // The console streams the fixed prefix, the offending state and a suffix into the
-    // global assert message buffer and fires unconditionally; building into a stack
-    // buffer is the committed BrnOfflineInstantResults / BrnGuiFsmController precedent.
-    void FireUnexpectedStateAssert(const char* lpacMessage, s32 liState,
-                                   const char* lpacSuffix)
-    {
-        char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-        CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-        lStrStream << lpacMessage << liState << lpacSuffix;
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);
-        CgsDev::Assert::EndAssert();
-    }
-
     // The four presentation ladders share ONE malformed-substate diagnostic: all four
     // stream meBurnoutSubstate, even the three that switched on a different substate
     // word. That is the console's own copy-paste; it is a diagnostic, so it is
@@ -374,8 +360,8 @@ void CompletedGame::Update()
             UpdateOneHundredPercentPartTwoPresentation();
             break;
         default:
-            FireUnexpectedStateAssert("Invalid completion state - ",
-                                      static_cast<s32>(meCompletionType), "\n");  // cpp:341
+            CGS_FAIL_STREAM_AT("Invalid completion state - " << static_cast<s32>(meCompletionType) << "\n",
+                CGS_ARTIST_FILE, 341);
             break;
         }
         break;
@@ -385,9 +371,8 @@ void CompletedGame::Update()
         break;
 
     default:
-        FireUnexpectedStateAssert("Unhandled CompletedGameState ",
-                                  static_cast<s32>(meCompletedGameState),
-                                  " in CompletedGame::Update()\n");             // cpp:355
+        CGS_FAIL_STREAM_AT("Unhandled CompletedGameState " << static_cast<s32>(meCompletedGameState) << " in CompletedGame::Update()\n",
+            CGS_ARTIST_FILE, 355);
         break;
     }
 
@@ -468,9 +453,8 @@ void CompletedGame::UpdateBurnoutLicensePresentation()
         break;
 
     default:
-        FireUnexpectedStateAssert("Invalid burnout state in update (",
-                                  static_cast<s32>(meBurnoutSubstate),
-                                  ") \n");               // cpp:467
+        CGS_FAIL_STREAM_AT("Invalid burnout state in update (" << static_cast<s32>(meBurnoutSubstate) << ") \n",
+            CGS_ARTIST_FILE, 467);
         break;
     }
 }
@@ -626,9 +610,8 @@ void CompletedGame::UpdateEliteLicensePresentation()
     }
 
     default:
-        FireUnexpectedStateAssert("Invalid burnout state in update (",
-                                  static_cast<s32>(meBurnoutSubstate),
-                                  ") \n");               // cpp:666
+        CGS_FAIL_STREAM_AT("Invalid burnout state in update (" << static_cast<s32>(meBurnoutSubstate) << ") \n",
+            CGS_ARTIST_FILE, 666);
         break;
     }
 }
@@ -772,9 +755,8 @@ void CompletedGame::UpdateOneHundredPercentPartOnePresentation()
         break;
 
     default:
-        FireUnexpectedStateAssert("Invalid burnout state in update (",
-                                  static_cast<s32>(meBurnoutSubstate),
-                                  ") \n");               // cpp:859
+        CGS_FAIL_STREAM_AT("Invalid burnout state in update (" << static_cast<s32>(meBurnoutSubstate) << ") \n",
+            CGS_ARTIST_FILE, 859);
         break;
     }
 }
@@ -882,9 +864,8 @@ void CompletedGame::UpdateOneHundredPercentPartTwoPresentation()
         break;
 
     default:
-        FireUnexpectedStateAssert("Invalid burnout state in update (",
-                                  static_cast<s32>(meBurnoutSubstate),
-                                  ") \n");                   // cpp:984
+        CGS_FAIL_STREAM_AT("Invalid burnout state in update (" << static_cast<s32>(meBurnoutSubstate) << ") \n",
+            CGS_ARTIST_FILE, 984);
         break;
     }
 }
@@ -979,8 +960,8 @@ void CompletedGame::HandleIncomingEvents()
             break;
 
         default:
-            FireUnexpectedStateAssert("Unhandled event ", liEventType,
-                                      " in CompletedGame::Update()\n");           // cpp:1104
+            CGS_FAIL_STREAM_AT("Unhandled event " << liEventType << " in CompletedGame::Update()\n",
+                CGS_ARTIST_FILE, 1104);
             break;
         }
     }
@@ -1036,9 +1017,8 @@ void CompletedGame::HandleControllerInput(const CgsModule::Event* lpEvent, s32 l
     }
 
     default:
-        FireUnexpectedStateAssert("Unhandled CompletedGame state ",
-                                  static_cast<s32>(meCompletedGameState),
-                                  " in CompletedGame::HandleControllerInput()\n");  // cpp:1181
+        CGS_FAIL_STREAM_AT("Unhandled CompletedGame state " << static_cast<s32>(meCompletedGameState) << " in CompletedGame::HandleControllerInput()\n",
+            CGS_ARTIST_FILE, 1181);
         break;
     }
 }

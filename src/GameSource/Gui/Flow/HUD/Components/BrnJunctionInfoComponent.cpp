@@ -405,17 +405,7 @@ namespace BrnGui
             // BeginAssert/FireAssert/EndAssert. (The X360 streams into the global gpcMessageBuffer,
             // which the reconstruction folds to this local buffer, as every committed streamed-assert
             // site does; gpcMessageBuffer is not a materialised symbol here.)
-            char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStrStream(lacMessage, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStrStream << "Junction with gamemode ";
-            lStrStream << (s32)mJunctionInfo.meGameModeType;
-            lStrStream << " is locked (and is not a car special event) - is this correct?\n";
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(
-                lacMessage,
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE,
-                429));
-            CgsDev::Assert::EndAssert();
+            CGS_FAIL_STREAM_AT("Junction with gamemode " << (s32)mJunctionInfo.meGameModeType << " is locked (and is not a car special event) - is this correct?\n", CGS_ARTIST_FILE, 429);
 
             mEventNameTextfield.SetText("LOCKED EVENT", 0);
         }

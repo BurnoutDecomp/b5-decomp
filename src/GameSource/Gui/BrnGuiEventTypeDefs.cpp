@@ -325,15 +325,8 @@ void GuiOverlayRequest::Construct(const char* lpcOverlayId)
 
 void GuiOverlayRequest::AddMessageParam(CgsGui::PopupParamTypes leType, const char* lpcParam)
 {
-    if (miNumMessages >= KI_MAX_MESSAGES)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::StrStream lStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-        lStream << "Not enough free params in the Overlay (" << miNumMessages << "/" << KI_MAX_MESSAGES << ").";
-        CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer,
-            CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 7438));
-        CgsDev::Assert::EndAssert();
-    }
+    CGS_ASSERT_STREAM_AT(miNumMessages < KI_MAX_MESSAGES,
+        "Not enough free params in the Overlay (" << miNumMessages << "/" << KI_MAX_MESSAGES << ").", CGS_ARTIST_FILE, 7438);
     CGS_ASSERT(lpcParam != 0, "lpcParam != NULL");
     CgsGui::GuiPopupParameter& lParam = maMessageParams[miNumMessages];
     CgsCore::SPrintf(lParam.macParameter, 0x3F, "%s", lpcParam);

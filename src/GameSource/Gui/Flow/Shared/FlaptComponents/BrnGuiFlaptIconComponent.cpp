@@ -84,9 +84,9 @@ namespace BrnGui
 
         u32 luStateHash = CgsContainers::CgsHash::CalculateHash(
             const_cast<char*>(lpcStateName), IconLabelLength(lpcStateName));
-        CGS_ASSERT(luStateHash != 0,
+        CGS_ASSERT_STREAM_AT(luStateHash != 0,
                    "You've discovered a mystical string that hashes to zero, "
-                   "This is bad. But well done. Call AlexM or RichG!");
+                   "This is bad. But well done. Call AlexM or RichG!", CGS_ARTIST_FILE, 103);
 
         if (luStateHash != muCurrentStateHash)
         {
@@ -102,9 +102,9 @@ namespace BrnGui
 
         u32 luStateHash = CgsContainers::CgsHash::CalculateHash(
             const_cast<char*>(lpcStateName), IconLabelLength(lpcStateName));
-        CGS_ASSERT(luStateHash != 0,
+        CGS_ASSERT_STREAM_AT(luStateHash != 0,
                    "You've discovered a mystical string that hashes to zero, "
-                   "This is bad. But well done. Call AlexM or RichG!");
+                   "This is bad. But well done. Call AlexM or RichG!", CGS_ARTIST_FILE, 126);
 
         if (luStateHash != muCurrentStateHash)
         {

@@ -460,13 +460,8 @@ void HudMessageDirector::Construct(CgsGui::ModelModule* lpModelModule,
                                    const GuiCache* lpGuiCache)
 {
     // ARTIST82508FA0: retain the original owner diagnostic and continuation.
-    if (!lpModelModule)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("lpModelModule",
-            CGS_ASSERT_LOCATION("..\\..\\..\\GameSource\\Gui/BrnGuiHudMessageDirector.cpp", 80));
-        CgsDev::Assert::EndAssert();
-    }
+    CGS_ASSERT_AT(lpModelModule,
+        "lpModelModule", "..\\..\\..\\GameSource\\Gui/BrnGuiHudMessageDirector.cpp", 80);
     CGS_ASSERT_AT(lpGuiCache != 0, "lpGuiCache", CGS_ARTIST_FILE, 81);         // cpp:81
 
     mpModelModule = lpModelModule;

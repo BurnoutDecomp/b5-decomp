@@ -76,15 +76,8 @@ namespace
                 CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, liOriginalLine));
             CgsDev::Assert::EndAssert();
         }
-        if (std::strlen(lpcContent) >= 32)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::StrStream lStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-            lStream << "String too long: " << (lpcContent ? lpcContent : "<NULLSTRING>");
-            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer,
-                CGS_ASSERT_LOCATION("..\\..\\..\\GameShared\\GameClasses\\Core/CgsStringUtils.h", 55));
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_STREAM_AT(std::strlen(lpcContent) < 32,
+            "String too long: " << (lpcContent ? lpcContent : "<NULLSTRING>"), "..\\..\\..\\GameShared\\GameClasses\\Core/CgsStringUtils.h", 55);
         std::strncpy(gacGuiToolHookName, lpcContent, 32);
     }
 
@@ -242,15 +235,8 @@ namespace BrnGui
     void GuiModule::PopulateNativeGuiConfig(
         const BrnResource::GameDataIO::OutputBuffer* lpGameDataOutput)
     {
-        if (!lpGameDataOutput->GetAllocatorList())
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::StrStream lStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-            lStream << "Invalid allocator list passed into BrnGui::GuiModule::Prepare";
-            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer,
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 367));
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_STREAM_AT(lpGameDataOutput->GetAllocatorList(),
+            "Invalid allocator list passed into BrnGui::GuiModule::Prepare", CGS_ARTIST_FILE, 367);
         mGuiConfig.miAptPersistentBunldePoolId = 8;
         mGuiConfig.miAptStreamedbundlePoolId = 9;
         mGuiConfig.miFontBundlePoolId = 0;
@@ -440,9 +426,7 @@ namespace BrnGui
         }
         else if (muPrepare2State >= 3)
         {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("Invalid prepare state", CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 658));
-            CgsDev::Assert::EndAssert();
+            CGS_FAIL_AT("Invalid prepare state", CGS_ARTIST_FILE, 658);
             return false;
         }
         muPrepare2State = 2;
@@ -452,15 +436,8 @@ namespace BrnGui
     void GuiModule::PrepareNativeSystemNotifications()
     {
         mhSysListenerHandle = XNotifyCreateListener(1);
-        if (!mhSysListenerHandle)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::StrStream lStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-            lStream << "Failed to create an X360 system listener";
-            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer,
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 557));
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_STREAM_AT(mhSysListenerHandle,
+            "Failed to create an X360 system listener", CGS_ARTIST_FILE, 557);
     }
 
     void GuiModule::UpdateNativeSystemNotifications(
@@ -471,33 +448,16 @@ namespace BrnGui
         if (mhSysListenerHandle &&
             XNotifyGetNext(mhSysListenerHandle, 9, &luNotificationId, &luNotificationParam))
         {
-            if (luNotificationId == 0x02000002)
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::StrStream lStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-                lStream << "Invite notification processed by GuiModule. This could break cross game invites\n";
-                CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer,
-                    CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 2918));
-                CgsDev::Assert::EndAssert();
-            }
+            CGS_ASSERT_STREAM_AT(luNotificationId != 0x02000002,
+                "Invite notification processed by GuiModule. This could break cross game invites\n", CGS_ARTIST_FILE, 2918);
             const u32 luUiVisible = luNotificationParam != 1;
-            if (!lpInputBuffer)
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert("lpInputBuffer",
-                    CGS_ASSERT_LOCATION(CGS_ARTIST_FILE_CGSMODULEUTILS, 238));
-                CgsDev::Assert::EndAssert();
-            }
+            CGS_ASSERT_AT(lpInputBuffer,
+                "lpInputBuffer", CGS_ARTIST_FILE_CGSMODULEUTILS, 238);
             lpInputBuffer->LockForWrite();
             lpInputBuffer->GetEventQueueNonConst()->AddEvent(
                 reinterpret_cast<const CgsModule::Event*>(&luUiVisible), 516, sizeof(luUiVisible));
-            if (!lpInputBuffer)
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert("lpInputBuffer",
-                    CGS_ASSERT_LOCATION(CGS_ARTIST_FILE_CGSMODULEUTILS, 248));
-                CgsDev::Assert::EndAssert();
-            }
+            CGS_ASSERT_AT(lpInputBuffer,
+                "lpInputBuffer", CGS_ARTIST_FILE_CGSMODULEUTILS, 248);
             lpInputBuffer->UnlockForWrite();
         }
     }
@@ -506,13 +466,8 @@ namespace BrnGui
     {
         if (mhSysListenerHandle)
         {
-            if (!CloseHandle(mhSysListenerHandle))
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert("CloseHandle( mhSysListenerHandle )",
-                    CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 681));
-                CgsDev::Assert::EndAssert();
-            }
+            CGS_ASSERT_AT(CloseHandle(mhSysListenerHandle),
+                "CloseHandle( mhSysListenerHandle )", CGS_ARTIST_FILE, 681);
             mhSysListenerHandle = 0;
         }
     }
@@ -1203,7 +1158,7 @@ void GuiModule::Destruct()
                 mGuiTracker.GenerateRouteData();
                 break;
             case 95:
-                if (mFsmController.IsTransitionPending(1u))
+                if (mFsmController.IsTransitionPending(E_GUIFLOW_HUD))
                     mGuiCache.SetFriendsListWaitReason(GuiCache::E_FRIENDS_LIST_WAIT_REASON_NONE);
                 break;
             case 109:
@@ -1754,37 +1709,19 @@ void GuiModule::Destruct()
                 switch (lpRequest->meEventType)
                 {
                 case GuiEventRequestCollisionWorldEvent::E_COLLISON_WORLD_INVALIDATE:
-                    if (meCollisionWorldStateValidationState !=
-                        E_COLLISIONWORLDSTATEVALIDATIONSTATE_IDLE)
-                    {
-                        CgsDev::Assert::BeginAssert();
-                        CgsDev::Assert::FireAssert(
-                            "meCollisionWorldStateValidationState == E_COLLISIONWORLDSTATEVALIDATIONSTATE_IDLE",
-                            CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 1729));
-                        CgsDev::Assert::EndAssert();
-                    }
+                    CGS_ASSERT_AT(meCollisionWorldStateValidationState == E_COLLISIONWORLDSTATEVALIDATIONSTATE_IDLE,
+                        "meCollisionWorldStateValidationState == E_COLLISIONWORLDSTATEVALIDATIONSTATE_IDLE", CGS_ARTIST_FILE, 1729);
                     mbCollisionWorldInvalidateForNetworking = true;
                     break;
 
                 case GuiEventRequestCollisionWorldEvent::E_COLLISON_WORLD_VALIDATE:
-                    if (meCollisionWorldStateValidationState !=
-                        E_COLLISIONWORLDSTATEVALIDATIONSTATE_INVALID_FOR_NETWORKING)
-                    {
-                        CgsDev::Assert::BeginAssert();
-                        CgsDev::Assert::FireAssert(
-                            "meCollisionWorldStateValidationState == E_COLLISIONWORLDSTATEVALIDATIONSTATE_INVALID_FOR_NETWORKING",
-                            CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 1737));
-                        CgsDev::Assert::EndAssert();
-                    }
+                    CGS_ASSERT_AT(meCollisionWorldStateValidationState == E_COLLISIONWORLDSTATEVALIDATIONSTATE_INVALID_FOR_NETWORKING,
+                        "meCollisionWorldStateValidationState == E_COLLISIONWORLDSTATEVALIDATIONSTATE_INVALID_FOR_NETWORKING", CGS_ARTIST_FILE, 1737);
                     mbCollisionWorldValidateForNetworking = true;
                     break;
 
                 default:
-                    CgsDev::Assert::BeginAssert();
-                    CgsDev::Assert::FireAssert(
-                        "Invalid collsion world request output event type",
-                        CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 1745));
-                    CgsDev::Assert::EndAssert();
+                    CGS_FAIL_AT("Invalid collsion world request output event type", CGS_ARTIST_FILE, 1745);
                     break;
                 }
                 break;

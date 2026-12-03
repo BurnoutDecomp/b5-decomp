@@ -310,17 +310,7 @@ namespace BrnGui
 
         default:
             {
-                char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                CgsDev::StrStream lStrStream(lacMessage, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-                lStrStream << "Unhandled EOdometerState ";
-                lStrStream << (s32)meOdometerState;
-                lStrStream << " in OdometerComponent::Update().\n";
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert(
-                    lacMessage,
-                    CGS_ASSERT_LOCATION(CGS_ARTIST_FILE,
-                    324));
-                CgsDev::Assert::EndAssert();
+                CGS_FAIL_STREAM_AT("Unhandled EOdometerState " << (s32)meOdometerState << " in OdometerComponent::Update().\n", CGS_ARTIST_FILE, 324);
             }
             break;
         }
@@ -381,17 +371,7 @@ namespace BrnGui
 
         default:
             {
-                char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                CgsDev::StrStream lStrStream(lacMessage, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-                lStrStream << "Unhandled EOdometerState ";
-                lStrStream << (s32)meOdometerState;
-                lStrStream << " in OdometerComponent::TransOut().\n";
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert(
-                    lacMessage,
-                    CGS_ASSERT_LOCATION(CGS_ARTIST_FILE,
-                    392));
-                CgsDev::Assert::EndAssert();
+                CGS_FAIL_STREAM_AT("Unhandled EOdometerState " << (s32)meOdometerState << " in OdometerComponent::TransOut().\n", CGS_ARTIST_FILE, 392);
             }
             break;
         }

@@ -429,12 +429,7 @@ namespace BrnGui
 
             default:
                 // The X360 fires an assert on any unexpected event (verbatim file/line).
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert(
-                    "Unexpected event in IntroHudState::Update",
-                    CGS_ASSERT_LOCATION("..\\..\\..\\GameSource\\Gui/Flow/HUD/States/BrnBootLegal.cpp",
-                    293));
-                CgsDev::Assert::EndAssert();
+                CGS_FAIL_AT("Unexpected event in IntroHudState::Update", "..\\..\\..\\GameSource\\Gui/Flow/HUD/States/BrnBootLegal.cpp", 293);
                 break;
             }
 

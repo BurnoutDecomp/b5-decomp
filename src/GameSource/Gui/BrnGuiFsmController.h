@@ -9,6 +9,8 @@
 #include "BrnCommonTypes.h"                         // CgsID
 #include "GameShared/GameClasses/Gui/Model/Resources/CgsGuiResourceModuleIO.h" // load/unload notifications
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"    // GuiFlow, GuiEventRunFsm
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"   // CGS_ASSERT_STREAM_AT's StrStream
 
 namespace CgsGui
 {
@@ -55,17 +57,19 @@ namespace BrnGui
 
         void Construct();
         bool Prepare(CgsGui::ModelModule* lpGuiModelModule, CgsMemory::HeapMalloc* lpFSMAllocator);
-        void AddFlow(GuiFlow leFlow, BrnBaseFlow* lpFlow);
+        void AddFlow(GuiFlow leFlow, BrnBaseFlow* lpFlow);            // h:89, defined inline below (h:172)
         void RunFsm(const GuiEventRunFsm* lpEvent);
         void Update(CgsGui::ModelIO::InputBuffer* lpModelInputBuffer,
                     const CgsGui::ModelIO::OutputBuffer* lpModelOutputBuffer);
         bool HandleHudStateLoadComplete();
 
-        // @ 0x824ECCF8 -- return whether the flow identified by luFlowId has a state
-        // transition pending. Asserts the id is valid and the flow is set (both non-fatal).
-        bool IsTransitionPending(u32 luFlowId) const;
+        // h:101, defined inline below (h:190 / h:191); ARTIST keeps one out-of-line copy at 0x824ECCF8.
+        bool IsTransitionPending(GuiFlow leFlow);
 
     private:
+        // h:140 / h:144 (DWARF). TriggerLoadUnload (cpp:420) is inlined into Update: ARTIST has no standalone copy.
+        void TriggerLoadUnload(GuiFlow leCurrentFlow, CgsGui::ResourceRequestLoadUnload lLoadUnload,
+                               CgsGui::ModelIO::InputBuffer* lpInput);
         void RunQueuedFsm(GuiFlow leFlowToUse);
 
         BrnBaseFlow* mapFlows[KU_NUM_FLOWS];                         // h:107
@@ -85,4 +89,26 @@ namespace BrnGui
         char macNameToUnload[KU_NUM_FLOWS][KI_FSM_NAME_LENGTH];      // h:121
         CgsGui::GuiEventUnloadNotification mDummyUnloadNotification;  // h:124
     };
+
+    // The two accessors DWARF declares in the class (h:89 / h:101) but lists no .cpp definition for, so
+    // they are the header's own inline bodies. ARTIST: AddFlow is inlined into GuiModule::Construct at
+    // 0x825185B4..0x82518700 (the stream assert fires `li r5, 0xac`, h:172, r4 = 0x8207046C); IsTransitionPending
+    // is called out of line at 0x824ECCF8 with its two stream asserts at h:190 / h:191.
+#define CGS_ARTIST_BRNGUIFSMCONTROLLER_H_FILE "..\\..\\..\\GameSource\\Gui/BrnGuiFsmController.h"
+
+    inline void GuiFsmController::AddFlow(GuiFlow leFlow, BrnBaseFlow* lpFlow)
+    {
+        CGS_ASSERT_STREAM_AT(mapFlows[leFlow] == 0, "Error, cant set a flow that is already set",
+                             CGS_ARTIST_BRNGUIFSMCONTROLLER_H_FILE, 172);
+        mapFlows[leFlow] = lpFlow;
+    }
+
+    inline bool GuiFsmController::IsTransitionPending(GuiFlow leFlow)
+    {
+        CGS_ASSERT_STREAM_AT((leFlow >= E_GUIFLOW_FIRST) && (leFlow < E_GUIFLOW_COUNT), "Invalid Flow Id passed",
+                             CGS_ARTIST_BRNGUIFSMCONTROLLER_H_FILE, 190);
+        CGS_ASSERT_STREAM_AT(mapFlows[leFlow] != 0, "Error, flow not set",
+                             CGS_ARTIST_BRNGUIFSMCONTROLLER_H_FILE, 191);
+        return mbFsmTransitionPending[leFlow];
+    }
 }

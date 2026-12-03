@@ -24,6 +24,7 @@
 
 #include "GameSource/Gui/Flow/Screen/Components/BrnLicenseComponent.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnLicenseComponent.cpp"
+#define CGS_ARTIST_FILE_BRNLICENSECOMPONENT_H "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnLicenseComponent.h"
 #include "GameSource/Gui/BrnGuiWorldDataController.h"
 #include "GameSource/Gui/BrnGuiCache.h"                                   // BrnGui::GuiCache (resources + time step)
 #include "GameSource/Gui/BrnGuiShared.h"                                  // gGuiResourceIdentifier (resource name table)
@@ -427,13 +428,7 @@ namespace BrnGui
         default:
         {
             // STREAMED on the console (LABEL default of @0x8243BE20).
-            char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStrStream << "This component should not generate a trans complete in this state ("
-                       << static_cast<s32>(meCurrentLicenseState) << ")";
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);   // cpp:381
-            CgsDev::Assert::EndAssert();
+            CGS_FAIL_STREAM_AT("This component should not generate a trans complete in this state (" << static_cast<s32>(meCurrentLicenseState) << ")", CGS_ARTIST_FILE, 381);
             break;
         }
         }
@@ -837,24 +832,10 @@ namespace BrnGui
     void LicenseComponent::RankUp(f32 lfTimeToNextWinIncrement, f32 lfTimeToShowNextRank,
                                   bool lbShowPoints)
     {
-        if (mbFinishedGame)
-        {
-            char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStrStream << "Shouldn't be ranking up on the final licence.";
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);   // cpp:1021
-            CgsDev::Assert::EndAssert();
-        }
-        if (static_cast<u32>(miCurrentRank) >= 6u && !mbElite)
-        {
-            char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStrStream << "Invalid rank to rank up from (" << miCurrentRank << ")";
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);   // cpp:1022
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_STREAM_AT(!mbFinishedGame,
+            "Shouldn't be ranking up on the final licence.", CGS_ARTIST_FILE, 1021);
+        CGS_ASSERT_STREAM_AT(!(static_cast<u32>(miCurrentRank) >= 6u && !mbElite),
+            "Invalid rank to rank up from (" << miCurrentRank << ")", CGS_ARTIST_FILE, 1022);
 
         mbShowPoints = lbShowPoints;
 
@@ -1014,13 +995,7 @@ namespace BrnGui
         if (meCurrentLicenseState == E_LICENSE_FIRST_RESOURCE_UNLOADED)
         {
             // STREAMED on the console.
-            char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStrStream << "Do not know which resource we need to load at this point! In state "
-                          "E_LICENSE_FIRST_RESOURCE_UNLOADED \n";
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);   // h:421
-            CgsDev::Assert::EndAssert();
+            CGS_FAIL_STREAM_AT("Do not know which resource we need to load at this point! In state " "E_LICENSE_FIRST_RESOURCE_UNLOADED \n", CGS_ARTIST_FILE_BRNLICENSECOMPONENT_H, 421);
         }
 
         const s32 liIndex = (meCurrentLicenseState >= E_LICENSE_FIRST_RESOURCE_UNLOADED &&
@@ -1087,15 +1062,7 @@ namespace BrnGui
         if (static_cast<u32>(liRank) >= static_cast<u32>(KI_MAX_RANK + 1))
         {
             // STREAMED on the console.
-            char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStrStream << "Invalid rank supplied (" << liRank << ")";
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(
-                lStrStream.GetBuffer(),
-                CGS_ASSERT_LOCATION("d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gui\\flow\\screen\\components\\BrnLicenseComponent.h",
-                343));
-            CgsDev::Assert::EndAssert();
+            CGS_FAIL_STREAM_AT("Invalid rank supplied (" << liRank << ")", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gui\\flow\\screen\\components\\BrnLicenseComponent.h", 343);
         }
 
         SetState("idle");

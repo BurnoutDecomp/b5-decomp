@@ -36,15 +36,8 @@ namespace BrnGui
             const u32 luSourceLength = static_cast<u32>(std::strlen(lpcName));
             const u32 luDestLength = static_cast<u32>(std::strlen(lpacBuffer));
             const u32 luBytes = luBufferSize;
-            if (luSourceLength + luDestLength >= luBytes - 1u)
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert(
-                    "(strlen(lpcSource)+strlen(lpcDest))<luBytes - 1",
-                    CGS_ASSERT_LOCATION("..\\..\\..\\GameShared\\GameClasses\\Core/CgsStringUtils.h",
-                    75));
-                CgsDev::Assert::EndAssert();
-            }
+            CGS_ASSERT_AT(luSourceLength + luDestLength < luBytes - 1u,
+                "(strlen(lpcSource)+strlen(lpcDest))<luBytes - 1", "..\\..\\..\\GameShared\\GameClasses\\Core/CgsStringUtils.h", 75);
 
             lpcDest = lpacBuffer + luDestLength;
             do
@@ -177,13 +170,7 @@ namespace BrnGui
             return true;
         default:
         {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::StrStream lStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-            lStream << "Unhandled state [" << static_cast<s32>(meState)
-                    << "] in MovieManager::Prepare";
-            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer,
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 155));
-            CgsDev::Assert::EndAssert();
+            CGS_FAIL_STREAM_AT("Unhandled state [" << static_cast<s32>(meState) << "] in MovieManager::Prepare", CGS_ARTIST_FILE, 155);
             return false;
         }
         }
@@ -254,13 +241,7 @@ namespace BrnGui
             break;
         default:
         {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::StrStream lStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-            lStream << "Invalid state " << static_cast<s32>(meState)
-                    << " when requesting video stop";
-            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer,
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 740));
-            CgsDev::Assert::EndAssert();
+            CGS_FAIL_STREAM_AT("Invalid state " << static_cast<s32>(meState) << " when requesting video stop", CGS_ARTIST_FILE, 740);
             break;
         }
         }
@@ -396,13 +377,8 @@ namespace BrnGui
         if (meState == E_MOVIEMANAGERSTATE_REQUESTING_MOVIEDATARESOURCE)
         {
             meState = E_MOVIEMANAGERSTATE_WAITING_FOR_MOVIEDATARESOURCE;
-            if (!IsMovieQueued())
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert("IsMovieQueued()",
-                    CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 641));
-                CgsDev::Assert::EndAssert();
-            }
+            CGS_ASSERT_AT(IsMovieQueued(),
+                "IsMovieQueued()", CGS_ARTIST_FILE, 641);
             lId.SetHash(mQueuedMovie.mVideoResourceId);
         }
         else
@@ -417,24 +393,10 @@ namespace BrnGui
     // ---- QueueNextMovie (ARTIST 0x824FF898) ----------------------------------------------------------
     bool MovieManager::QueueNextMovie()
     {
-        if (mQueuedMovie.mVideoResourceId == 0)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(
-                " no movie queued, but we are attempting to queue one up?",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE,
-                759));
-            CgsDev::Assert::EndAssert();
-        }
-        if (!mMoviePlayer.IsFinished())
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(
-                " we're attempting to queue a movie when the current one has not finished playing!",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE,
-                760));
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_AT(mQueuedMovie.mVideoResourceId != 0,
+            " no movie queued, but we are attempting to queue one up?", CGS_ARTIST_FILE, 759);
+        CGS_ASSERT_AT(mMoviePlayer.IsFinished(),
+            " we're attempting to queue a movie when the current one has not finished playing!", CGS_ARTIST_FILE, 760);
 
         mPlayingMovie.Copy(&mQueuedMovie);
         mQueuedMovie.Prepare();
@@ -495,15 +457,8 @@ namespace BrnGui
         if (lpVideoFile->IsLocalisedSoundAvailable(leVideoLanguage))
             mpcLanguageCode = lpcLocalizedLanguageCode;
 
-        if (mpcLanguageCode == 0)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(
-                "mpcLanguageCode",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE,
-                856));
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_AT(mpcLanguageCode != 0,
+            "mpcLanguageCode", CGS_ARTIST_FILE, 856);
 
         BuildMoviePath(macMovieNameBuffer, sizeof(macMovieNameBuffer), lpVideoFile->GetName());
         return true;

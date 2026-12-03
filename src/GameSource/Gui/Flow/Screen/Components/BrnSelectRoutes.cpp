@@ -606,10 +606,7 @@ namespace BrnGui
                 break;
             default:
             {
-                char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                CgsDev::StrStream lMessage(lacMessage, sizeof(lacMessage));
-                lMessage << "invalid menu item type of " << static_cast<s32>(leType) << "\n";
-                CGS_FAIL(lMessage.GetBuffer());
+                CGS_FAIL_STREAM_AT("invalid menu item type of " << static_cast<s32>(leType) << "\n", CGS_ARTIST_FILE, 1127);
                 break;
             }
             }

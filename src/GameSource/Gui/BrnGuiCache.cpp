@@ -1315,13 +1315,8 @@ namespace BrnGui
         // older host-wide null guard.501 carries the canonical flat payload.
         if (liEventId == 501)
         {
-            if (!lpEvent)
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert("lpEnumeration != NULL",
-                    CGS_ASSERT_LOCATION(CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 2694));
-                CgsDev::Assert::EndAssert();
-            }
+            CGS_ASSERT_AT(lpEvent,
+                "lpEnumeration != NULL", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 2694);
             std::memcpy(&mPFXHookEnumeration, lpEvent, sizeof(mPFXHookEnumeration));
             return;
         }
@@ -4526,15 +4521,7 @@ namespace BrnGui
 
         // The local X360 StrStream starts in decimal mode. Preserve the original prefix,
         // signed event ID, newline, assert location, and null return after FireAssert.
-        CgsDev::Assert::BeginAssert();
-        CgsDev::StrStream lMessage(CgsDev::Assert::gpcMessageBuffer,
-                                   CgsDev::Assert::giMessageBufferSize);
-        lMessage << "Couldn't find preset event with ID " << liEventID << "\n";
-        CgsDev::Assert::FireAssert(
-            CgsDev::Assert::gpcMessageBuffer,
-            CGS_ASSERT_LOCATION(CGS_ARTIST_BRNGUICACHE_FILE,
-            4672));
-        CgsDev::Assert::EndAssert();
+        CGS_FAIL_STREAM_AT("Couldn't find preset event with ID " << liEventID << "\n", CGS_ARTIST_BRNGUICACHE_FILE, 4672);
         return 0;
     }
 }

@@ -306,13 +306,7 @@ namespace BrnGui
                 break;
             default:
             {
-                char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-                lStrStream << "Unhandled takephotostringtype " << static_cast<s32>(meTakePhotoStringType)
-                           << " in PhotoBoothComponent::GetTakePhotoStringID().\n";
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);   // cpp:637
-                CgsDev::Assert::EndAssert();
+                CGS_FAIL_STREAM_AT("Unhandled takephotostringtype " << static_cast<s32>(meTakePhotoStringType) << " in PhotoBoothComponent::GetTakePhotoStringID().\n", CGS_ARTIST_FILE, 637);
                 break;
             }
         }
@@ -499,13 +493,7 @@ namespace BrnGui
 
         default:
         {
-            char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStrStream << "Unhandled photostate " << static_cast<s32>(mePhotoState)
-                       << " in PhotoBoothComponent::Select()\n";
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);   // cpp:403
-            CgsDev::Assert::EndAssert();
+            CGS_FAIL_STREAM_AT("Unhandled photostate " << static_cast<s32>(mePhotoState) << " in PhotoBoothComponent::Select()\n", CGS_ARTIST_FILE, 403);
             return false;
         }
         }
@@ -537,13 +525,7 @@ namespace BrnGui
 
         default:
         {
-            char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStrStream << "Unhandled photostate " << static_cast<s32>(mePhotoState)
-                       << " in PhotoBoothComponent::Cancel()\n";
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);   // cpp:464
-            CgsDev::Assert::EndAssert();
+            CGS_FAIL_STREAM_AT("Unhandled photostate " << static_cast<s32>(mePhotoState) << " in PhotoBoothComponent::Cancel()\n", CGS_ARTIST_FILE, 464);
             return false;
         }
         }
@@ -646,13 +628,7 @@ namespace BrnGui
 
         default:
         {
-            char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStrStream << "Unhandled photostate " << static_cast<s32>(mePhotoState)
-                       << " in PhotoBoothComponent::SendPlayerPictureEvent()\n";
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);   // cpp:602
-            CgsDev::Assert::EndAssert();
+            CGS_FAIL_STREAM_AT("Unhandled photostate " << static_cast<s32>(mePhotoState) << " in PhotoBoothComponent::SendPlayerPictureEvent()\n", CGS_ARTIST_FILE, 602);
             break;
         }
         }

@@ -107,19 +107,6 @@ namespace
         lpStateInterface->OutputGuiEvent(lEvent);
     }
 
-    // The console streams the fixed prefix, the offending value and a suffix into the global
-    // assert message buffer and fires unconditionally; building into a stack buffer is the
-    // committed OfflineRivalShutdown / CompletedGame precedent.
-    void FireUnexpectedStateAssert(const char* lpacMessage, s32 liState, const char* lpacSuffix)
-    {
-        char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-        CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-        lStrStream << lpacMessage << liState << lpacSuffix;
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);
-        CgsDev::Assert::EndAssert();
-    }
-
 }
 
 // ---- observed events ----------------------------------------------------------------------
@@ -289,9 +276,8 @@ void OfflineTrophyCarUnlock::Update()
         break;
 
     default:
-        FireUnexpectedStateAssert("Unhandled OfflineTrophyCarUnlockState ",
-                                  static_cast<s32>(meOfflineTrophyCarUnlockState),
-                                  " in OfflineTrophyCarUnlock::Update()\n");
+        CGS_FAIL_STREAM_AT("Unhandled OfflineTrophyCarUnlockState " << static_cast<s32>(meOfflineTrophyCarUnlockState) << " in OfflineTrophyCarUnlock::Update()\n",
+            CGS_ARTIST_FILE, 302);
         break;
     }
 }
@@ -353,8 +339,8 @@ void OfflineTrophyCarUnlock::HandleIncomingEvents()
             break;
 
         default:
-            FireUnexpectedStateAssert("Unhandled event ", liEventType,
-                                      " in OfflineTrophyCarUnlock::Update()\n");
+            CGS_FAIL_STREAM_AT("Unhandled event " << liEventType << " in OfflineTrophyCarUnlock::Update()\n",
+                CGS_ARTIST_FILE, 383);
             break;
         }
     }
@@ -434,9 +420,8 @@ void OfflineTrophyCarUnlock::HandleAptTriggers(const CgsGui::GuiEventAptTriggerP
             }
             else
             {
-                FireUnexpectedStateAssert("Unhandled offline trophy car unlock state ",
-                                          static_cast<s32>(meOfflineTrophyCarUnlockState),
-                                          " in OfflineTrophyCarUnlock::HandleAptTriggers().\n");
+                CGS_FAIL_STREAM_AT("Unhandled offline trophy car unlock state " << static_cast<s32>(meOfflineTrophyCarUnlockState) << " in OfflineTrophyCarUnlock::HandleAptTriggers().\n",
+                    CGS_ARTIST_FILE, 502);
             }
         }
     }
@@ -482,9 +467,8 @@ void OfflineTrophyCarUnlock::HandleControllerInputPressed(
         break;
 
     default:
-        FireUnexpectedStateAssert("Unhandled OfflineTrophyCarUnlock state ",
-                                  static_cast<s32>(meOfflineTrophyCarUnlockState),
-                                  " in OfflineTrophyCarUnlock::HandleControllerInputPressed()\n");
+        CGS_FAIL_STREAM_AT("Unhandled OfflineTrophyCarUnlock state " << static_cast<s32>(meOfflineTrophyCarUnlockState) << " in OfflineTrophyCarUnlock::HandleControllerInputPressed()\n",
+            CGS_ARTIST_FILE, 580);
         break;
     }
 }

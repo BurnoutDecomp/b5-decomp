@@ -27,13 +27,8 @@ namespace BrnGui
     // Actual enclosing module Destruct82507720..A4 inlines this derived body.
     void SatNavDebugComponent::Destruct()
     {
-        if (!mpGuiModule)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("mpGuiModule != NULL",
-                CGS_ASSERT_LOCATION("..\\..\\..\\GameSource\\Gui/BrnGuiSatNavDebugComponent.cpp", 84));
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_AT(mpGuiModule,
+            "mpGuiModule != NULL", "..\\..\\..\\GameSource\\Gui/BrnGuiSatNavDebugComponent.cpp", 84);
         mpGuiModule = 0;
         mInputQueue.Destruct();
         // The original following base call is folded to empty8284CB38.

@@ -814,10 +814,10 @@ void SetMaskRect(CgsGraphics::ImRenderBuffer<CgsGraphics::Basic2dColouredTexture
                  const rw::math::vpu::Vector4& lrv4Rect,
                  const rw::math::vpu::Vector4& lrv4MaskUVs)
 {
-    CGS_ASSERT(gMaskAspectCorrection.xAxis.mV.x != 0.0f || gMaskAspectCorrection.xAxis.mV.y != 0.0f ||
+    CGS_ASSERT_STREAM_AT(gMaskAspectCorrection.xAxis.mV.x != 0.0f || gMaskAspectCorrection.xAxis.mV.y != 0.0f ||
                gMaskAspectCorrection.yAxis.mV.x != 0.0f || gMaskAspectCorrection.yAxis.mV.y != 0.0f ||
                gMaskAspectCorrection.zAxis.mV.x != 0.0f || gMaskAspectCorrection.zAxis.mV.y != 0.0f,
-               "Mask Aspect Correction Matrix not initialised.");
+               "Mask Aspect Correction Matrix not initialised.", CGS_ARTIST_FILE, 889);
     Vector2 lA, lB;
     lA.mV = lrv4Rect.mV;
     lA.mV.z = lA.mV.x; lA.mV.w = lA.mV.x;

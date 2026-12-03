@@ -409,16 +409,7 @@ void CrashedHudState::UpdateRunning()
                 }
                 else if (static_cast<u32>(liSelectorAction) > 3u)
                 {
-                    char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                    CgsDev::StrStream lStrStream(lacMessage, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-                    lStrStream << "Unknown freeburn challenge selector action ";
-                    lStrStream << liSelectorAction;
-                    CgsDev::Assert::BeginAssert();
-                    CgsDev::Assert::FireAssert(
-                        lacMessage,
-                        CGS_ASSERT_LOCATION("..\\..\\..\\GameSource\\Gui/Flow/HUD/States/BrnCrashedHudState.cpp",
-                        937));
-                    CgsDev::Assert::EndAssert();
+                    CGS_FAIL_STREAM_AT("Unknown freeburn challenge selector action " << liSelectorAction, "..\\..\\..\\GameSource\\Gui/Flow/HUD/States/BrnCrashedHudState.cpp", 937);
                 }
                 break;
             }

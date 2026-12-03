@@ -360,19 +360,11 @@ void SatNavComponent::Update()
 {
     CgsDev::PerfMonCpu::StartMonitor(GuiPerfmons::miSatNavUpdate);
     const char* const lpcSourceFile = "..\\..\\..\\GameSource\\Gui/SatNav/BrnSatNav.cpp";
-    if (!mpGuiCache)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("mpGuiCache", CGS_ASSERT_LOCATION(lpcSourceFile, 228));
-        CgsDev::Assert::EndAssert();
-    }
+    CGS_ASSERT_AT(mpGuiCache,
+        "mpGuiCache", lpcSourceFile, 228);
     mpIconManager = mpGuiCache->GetMapIconManager();
-    if (!mpIconManager)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("mpIconManager", CGS_ASSERT_LOCATION(lpcSourceFile, 231));
-        CgsDev::Assert::EndAssert();
-    }
+    CGS_ASSERT_AT(mpIconManager,
+        "mpIconManager", lpcSourceFile, 231);
 
     const MapIconManager::OwnerId lePreviousId = mIconManagerId;
     if (lePreviousId == MapIconManager::E_OWNERID_INVALID)
@@ -408,12 +400,8 @@ void SatNavComponent::Update()
     }
 
     mpPlayerInfo = mpGuiCache->GetPlayerInfo();   // cache +0x4AE0
-    if (!mpPlayerInfo)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("mpPlayerInfo", CGS_ASSERT_LOCATION(lpcSourceFile, 292));
-        CgsDev::Assert::EndAssert();
-    }
+    CGS_ASSERT_AT(mpPlayerInfo,
+        "mpPlayerInfo", lpcSourceFile, 292);
     SetViewParamsFromPlayerCar(mpPlayerInfo);
 
     CgsDev::PerfMonCpu::StartMonitor(GuiPerfmons::miMapIconMgrUpdate);
@@ -442,14 +430,8 @@ void SatNavComponent::Update()
         UpdateFreeRoaming();
     }
 
-    if (!mpStateInterface)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::StrStream lStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-        lStream << " state interface is invalid ";
-        CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(lpcSourceFile, 333));
-        CgsDev::Assert::EndAssert();
-    }
+    CGS_ASSERT_STREAM_AT(mpStateInterface,
+        " state interface is invalid ", lpcSourceFile, 333);
 
     // ARTIST 0x824696A8 posts the 64-byte render record on view-state channel 41.
     mpStateInterface->OutputViewState(mRenderSatNavEvent);

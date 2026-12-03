@@ -16,40 +16,6 @@ namespace
 {
     const char* const KAC_BLANK_FSM_ID = " ";
 
-    bool IsValidFlow(s32 liFlow)
-    {
-        return liFlow >= E_GUIFLOW_FIRST && liFlow < E_GUIFLOW_COUNT;
-    }
-
-    u32 FlowLoadRequestId(s32 liFlow)
-    {
-        switch (liFlow)
-        {
-            case E_GUIFLOW_SCREEN:  return 13;
-            case E_GUIFLOW_HUD:     return 14;
-            case E_GUIFLOW_OVERLAY: return 15;
-            default:
-            {
-                char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-                lStrStream << "Invalid GuiFlow (" << liFlow << ") in GuiFsmController::TriggerLoad";
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);
-                CgsDev::Assert::EndAssert();
-                return 0;
-            }
-        }
-    }
-
-    void AssertInvalidFlowLoadState(s32 liFlow)
-    {
-        char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-        CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-        lStrStream << "Invalid case in FsmController Update for Fsm(" << liFlow << ")";
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);
-        CgsDev::Assert::EndAssert();
-    }
 }
 
 // @ 0x824F1940
@@ -103,60 +69,23 @@ bool GuiFsmController::Prepare(CgsGui::ModelModule* lpGuiModelModule,
     return true;
 }
 
-// @ 0x827E54A8
-void GuiFsmController::AddFlow(GuiFlow leFlow, BrnBaseFlow* lpFlow)
-{
-    const s32 liFlow = static_cast<s32>(leFlow);
-    if (!IsValidFlow(liFlow))
-    {
-        char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-        CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-        lStrStream << "Invalid GuiFlow (" << liFlow << ") in GuiFsmController::AddFlow";
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);
-        CgsDev::Assert::EndAssert();
-        return;
-    }
-
-    if (mapFlows[leFlow] != 0)
-    {
-        char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-        CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-        lStrStream << "Error, cant set a flow that is already set";
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);
-        CgsDev::Assert::EndAssert();
-    }
-
-    mapFlows[leFlow] = lpFlow;
-}
-
-// @ 0x824F9918
+// @ 0x824F9918 (cpp:388); the stream assert is cpp:390.
 void GuiFsmController::RunFsm(const GuiEventRunFsm* lpEvent)
 {
-    const s32 liFlow = static_cast<s32>(lpEvent->meFlowToUse);
-    if (!IsValidFlow(liFlow))
-    {
-        char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-        CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-        lStrStream << "Invalid FlowToUse in the event";
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);
-        CgsDev::Assert::EndAssert();
-    }
+    CGS_ASSERT_STREAM_AT((lpEvent->meFlowToUse >= E_GUIFLOW_FIRST) && (lpEvent->meFlowToUse < E_GUIFLOW_COUNT),
+                         "Invalid FlowToUse in the event", CGS_ARTIST_BRNGUIFSMCONTROLLER_FILE, 390);
 
-    const GuiFlow leFlow = static_cast<GuiFlow>(liFlow);
-    mbFsmTransitionPending[leFlow] = true;
-    mbModeManagerWaitingForResponse[leFlow] = true;
-    mFsmToChangeTo[leFlow] = *lpEvent;
+    mbFsmTransitionPending[lpEvent->meFlowToUse] = true;
+    mbModeManagerWaitingForResponse[lpEvent->meFlowToUse] = true;
+    mFsmToChangeTo[lpEvent->meFlowToUse] = *lpEvent;
 
-    if (maeFlowLoadState[leFlow] == E_FLOWLOADSTAGE_UNLOADED)
+    if (maeFlowLoadState[lpEvent->meFlowToUse] == E_FLOWLOADSTAGE_UNLOADED)
     {
-        RunQueuedFsm(leFlow);
+        RunQueuedFsm(lpEvent->meFlowToUse);
     }
-    else if (maeFlowLoadState[leFlow] == E_FLOWLOADSTAGE_RUNNING)
+    else if (maeFlowLoadState[lpEvent->meFlowToUse] == E_FLOWLOADSTAGE_RUNNING)
     {
-        maeFlowLoadState[leFlow] = E_FLOWLOADSTAGE_FSMSHUTDOWN;
+        maeFlowLoadState[lpEvent->meFlowToUse] = E_FLOWLOADSTAGE_FSMSHUTDOWN;
     }
 }
 
@@ -180,85 +109,112 @@ void GuiFsmController::RunQueuedFsm(GuiFlow leFlowToUse)
     mbFsmTransitionPending[leFlowToUse] = false;
 
     mCurrentFsm[leFlowToUse] = mFsmToChangeTo[leFlowToUse];
+    mFsmToChangeTo[leFlowToUse].meFlowToUse = E_GUIFLOW_COUNT;
+    mFsmToChangeTo[leFlowToUse].meFsmToRun = E_GUI_HUD_NUMSFSMS;
     mFsmToChangeTo[leFlowToUse].mFsmId = CgsIDCompress(KAC_BLANK_FSM_ID);
     mFsmToChangeTo[leFlowToUse].mInitialStateId = CgsIDCompress(KAC_BLANK_FSM_ID);
-    mFsmToChangeTo[leFlowToUse].meFsmToRun = E_GUI_HUD_NUMSFSMS;
-    mFsmToChangeTo[leFlowToUse].meFlowToUse = E_GUIFLOW_COUNT;
 }
 
-// @ 0x825148C8
+// @ 0x825148C8 (cpp:127). TriggerLoadUnload (DWARF cpp:420) is inlined here: ARTIST has no copy of it, and the
+// PS3 body (0x59FDD0) shows its UNLOAD path storing &mDummyUnloadNotification and returning, which is why the
+// TRIGGERUNLOAD arm's own `mapUnloadNotification = 0` store survives in front of it. The arms sit in the code
+// order of 0x82514B2C..0x82514D80: FSMSHUTDOWN, TRIGGERUNLOAD, WFUNLOAD, TRIGGERLOAD, WFLOAD, default.
 void GuiFsmController::Update(CgsGui::ModelIO::InputBuffer* lpModelInputBuffer,
                               const CgsGui::ModelIO::OutputBuffer* lpModelOutputBuffer)
 {
-    CGS_ASSERT_STREAM_AT(mpGuiModelModule != 0, "The Model Module isn't valid yet. Call Construct() first", CGS_ARTIST_BRNGUIFSMCONTROLLER_FILE, 132);
+    CGS_ASSERT_STREAM_AT(mpGuiModelModule != 0, "The Model Module isn't valid yet. Call Construct() first",
+                         CGS_ARTIST_BRNGUIFSMCONTROLLER_FILE, 132);
 
     const CgsGui::ModelIO::OutputBuffer::GuiNotificationQueue* lpLoadNotifications =
         lpModelOutputBuffer->GetLoadNotifications();
-    CGS_ASSERT_STREAM_AT(lpLoadNotifications != 0, "Invalid queue in BrnGuiFsmController::Update", CGS_ARTIST_BRNGUIFSMCONTROLLER_FILE, 135);
+    CGS_ASSERT_STREAM_AT(lpLoadNotifications != 0, "Invalid queue in BrnGuiFsmController::Update",
+                         CGS_ARTIST_BRNGUIFSMCONTROLLER_FILE, 135);
 
-    const CgsModule::Event* lpEvent = 0;
-    s32 liEventSize = 0;
-    s32 liEventType = lpLoadNotifications->GetFirstEvent(&lpEvent, &liEventSize);
+    const CgsModule::Event* lpEvent;
+    s32 liEventSize;
+    s32 liEventId = lpLoadNotifications->GetFirstEvent(&lpEvent, &liEventSize);
     while (lpEvent != 0)
     {
-        if (liEventType == 14)
+        switch (liEventId)
         {
-            const CgsGui::GuiEventLoadNotification* lpLoadNotification =
-                static_cast<const CgsGui::GuiEventLoadNotification*>(lpEvent);
-            switch (lpLoadNotification->muLoadRequestId)
+            case 14:
             {
-                case 13: mapLoadNotification[E_GUIFLOW_SCREEN]  = lpLoadNotification; break;
-                case 14: mapLoadNotification[E_GUIFLOW_HUD]     = lpLoadNotification; break;
-                case 15: mapLoadNotification[E_GUIFLOW_OVERLAY] = lpLoadNotification; break;
+                const CgsGui::GuiEventLoadNotification* lpLoadNotification =
+                    static_cast<const CgsGui::GuiEventLoadNotification*>(lpEvent);
+                switch (lpLoadNotification->muLoadRequestId)
+                {
+                    case 13: mapLoadNotification[E_GUIFLOW_SCREEN]  = lpLoadNotification; break;
+                    case 14: mapLoadNotification[E_GUIFLOW_HUD]     = lpLoadNotification; break;
+                    case 15: mapLoadNotification[E_GUIFLOW_OVERLAY] = lpLoadNotification; break;
+                }
+                break;
             }
-        }
-        else if (liEventType == 16)
-        {
-            const CgsGui::GuiEventUnloadNotification* lpUnloadNotification =
-                static_cast<const CgsGui::GuiEventUnloadNotification*>(lpEvent);
-            switch (lpUnloadNotification->muLoadRequestId)
+            case 16:
             {
-                case 13: mapUnloadNotification[E_GUIFLOW_SCREEN]  = lpUnloadNotification; break;
-                case 14: mapUnloadNotification[E_GUIFLOW_HUD]     = lpUnloadNotification; break;
-                case 15: mapUnloadNotification[E_GUIFLOW_OVERLAY] = lpUnloadNotification; break;
+                const CgsGui::GuiEventUnloadNotification* lpUnloadNotification =
+                    static_cast<const CgsGui::GuiEventUnloadNotification*>(lpEvent);
+                switch (lpUnloadNotification->muLoadRequestId)
+                {
+                    case 13: mapUnloadNotification[E_GUIFLOW_SCREEN]  = lpUnloadNotification; break;
+                    case 14: mapUnloadNotification[E_GUIFLOW_HUD]     = lpUnloadNotification; break;
+                    case 15: mapUnloadNotification[E_GUIFLOW_OVERLAY] = lpUnloadNotification; break;
+                }
+                break;
             }
         }
 
-        liEventType = lpLoadNotifications->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
+        liEventId = lpLoadNotifications->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
     }
 
-    for (s32 liFlow = E_GUIFLOW_FIRST; liFlow < E_GUIFLOW_COUNT; ++liFlow)
+    for (GuiFlow leFlowIterator = E_GUIFLOW_FIRST; leFlowIterator < E_GUIFLOW_COUNT; leFlowIterator++)
     {
-        if (mapFlows[liFlow] == 0)
+        if (mapFlows[leFlowIterator] == 0)
             continue;
 
-        switch (maeFlowLoadState[liFlow])
+        switch (maeFlowLoadState[leFlowIterator])
         {
-            case E_FLOWLOADSTAGE_TRIGGERLOAD:
-            {
-                mapLoadNotification[liFlow] = 0;
+            case E_FLOWLOADSTAGE_RUNNING:
+            case E_FLOWLOADSTAGE_UNLOADED:
+                break;
 
-                CgsGui::GuiEventLoadRequest lLoadRequest;
-                lLoadRequest.meRequestType   = CgsGui::E_GUI_RESOURCETYPE_PFX_BUNDLE;
-                lLoadRequest.meLoadUnload    = CgsGui::E_GUI_RESOURCEREQUEST_LOAD;
-                lLoadRequest.mpacFileToLoad  = maacNameToLoad[liFlow];
-                lLoadRequest.muLoadRequestId = FlowLoadRequestId(liFlow);
-                lLoadRequest.muResourceId    = 0;
-                lpModelInputBuffer->AddResourceRequests(lLoadRequest);
-                maeFlowLoadState[liFlow] = E_FLOWLOADSTAGE_WFLOAD;
+            case E_FLOWLOADSTAGE_FSMSHUTDOWN:
+                if (!mapFlows[leFlowIterator]->Release())
+                    break;
+                maeFlowLoadState[leFlowIterator] = E_FLOWLOADSTAGE_TRIGGERUNLOAD;
                 // fall through
-            }
+
+            case E_FLOWLOADSTAGE_TRIGGERUNLOAD:
+                mapUnloadNotification[leFlowIterator] = 0;
+                TriggerLoadUnload(leFlowIterator, CgsGui::E_GUI_RESOURCEREQUEST_UNLOAD, lpModelInputBuffer);
+                maeFlowLoadState[leFlowIterator] = E_FLOWLOADSTAGE_WFUNLOAD;
+                // fall through
+
+            case E_FLOWLOADSTAGE_WFUNLOAD:
+                if (mapUnloadNotification[leFlowIterator] != 0)
+                {
+                    if (mbFsmTransitionPending[leFlowIterator])
+                        RunQueuedFsm(leFlowIterator);
+                    mapUnloadNotification[leFlowIterator] = 0;
+                    maeFlowLoadState[leFlowIterator] = E_FLOWLOADSTAGE_TRIGGERLOAD;
+                }
+                break;
+
+            case E_FLOWLOADSTAGE_TRIGGERLOAD:
+                mapLoadNotification[leFlowIterator] = 0;
+                TriggerLoadUnload(leFlowIterator, CgsGui::E_GUI_RESOURCEREQUEST_LOAD, lpModelInputBuffer);
+                maeFlowLoadState[leFlowIterator] = E_FLOWLOADSTAGE_WFLOAD;
+            // fall through
 
             case E_FLOWLOADSTAGE_WFLOAD:
             {
-                const CgsGui::GuiEventLoadNotification* lpLoadNotification = mapLoadNotification[liFlow];
+                const CgsGui::GuiEventLoadNotification* lpLoadNotification = mapLoadNotification[leFlowIterator];
                 if (lpLoadNotification != 0)
                 {
-                    if (mbFsmTransitionPending[liFlow])
+                    if (mbFsmTransitionPending[leFlowIterator])
                     {
-                        mapUnloadNotification[liFlow] = &mDummyUnloadNotification;
-                        maeFlowLoadState[liFlow] = E_FLOWLOADSTAGE_WFUNLOAD;
-                        mapLoadNotification[liFlow] = 0;
+                        TriggerLoadUnload(leFlowIterator, CgsGui::E_GUI_RESOURCEREQUEST_UNLOAD, lpModelInputBuffer);
+                        maeFlowLoadState[leFlowIterator] = E_FLOWLOADSTAGE_WFUNLOAD;
+                        mapLoadNotification[leFlowIterator] = 0;
                     }
                     else
                     {
@@ -266,53 +222,55 @@ void GuiFsmController::Update(CgsGui::ModelIO::InputBuffer* lpModelInputBuffer,
                         lLuaCodeHandle.mpResourceMemory = lpLoadNotification->mResourceHandle.mpResourceMemory;
                         lLuaCodeHandle.mpSourceEntry = lpLoadNotification->mResourceHandle.mpSourceEntry;
 
-                        mapFlows[liFlow]->PrepareLua(lLuaCodeHandle.Get(),
-                                                     mpFSMAllocator,
-                                                     mInitialStateId[liFlow]);
-                        mapLoadNotification[liFlow] = 0;
-                        maeFlowLoadState[liFlow] = E_FLOWLOADSTAGE_RUNNING;
-                        mInitialStateId[liFlow] = 0;
+                        mapFlows[leFlowIterator]->PrepareLua(lLuaCodeHandle.Get(),
+                                                             mpFSMAllocator,
+                                                             mInitialStateId[leFlowIterator]);
+                        mapLoadNotification[leFlowIterator] = 0;
+                        maeFlowLoadState[leFlowIterator] = E_FLOWLOADSTAGE_RUNNING;
+                        mInitialStateId[leFlowIterator] = 0;
                     }
                 }
                 break;
             }
 
-            case E_FLOWLOADSTAGE_RUNNING:
-            case E_FLOWLOADSTAGE_UNLOADED:
-                break;
-
-            case E_FLOWLOADSTAGE_FSMSHUTDOWN:
-                if (mapFlows[liFlow]->Release())
-                {
-                    maeFlowLoadState[liFlow] = E_FLOWLOADSTAGE_TRIGGERUNLOAD;
-                    // fall through
-                }
-                else
-                {
-                    break;
-                }
-
-            case E_FLOWLOADSTAGE_TRIGGERUNLOAD:
-                mapUnloadNotification[liFlow] = 0;
-                mapUnloadNotification[liFlow] = &mDummyUnloadNotification;
-                maeFlowLoadState[liFlow] = E_FLOWLOADSTAGE_WFUNLOAD;
-                // fall through
-
-            case E_FLOWLOADSTAGE_WFUNLOAD:
-                if (mapUnloadNotification[liFlow] != 0)
-                {
-                    if (mbFsmTransitionPending[liFlow])
-                        RunQueuedFsm(static_cast<GuiFlow>(liFlow));
-                    mapUnloadNotification[liFlow] = 0;
-                    maeFlowLoadState[liFlow] = E_FLOWLOADSTAGE_TRIGGERLOAD;
-                }
-                break;
-
             default:
-                AssertInvalidFlowLoadState(liFlow);
+                CGS_FAIL_STREAM_AT("Invalid case in FsmController Update for Fsm(" << leFlowIterator << ")",
+                                   CGS_ARTIST_BRNGUIFSMCONTROLLER_FILE, 360);
                 break;
         }
     }
+}
+
+// DWARF cpp:420. LOAD builds the request record `lRequest` (cpp:423) for the flow's FSM bundle and posts it; the
+// request id is the flow's own (13 / 14 / 15), the stream assert for any other flow is cpp:488. UNLOAD only
+// points the flow at the dummy notification (PS3 0x59FDD0): the record is not posted.
+void GuiFsmController::TriggerLoadUnload(GuiFlow leCurrentFlow, CgsGui::ResourceRequestLoadUnload lLoadUnload,
+                                         CgsGui::ModelIO::InputBuffer* lpInput)
+{
+    CgsGui::GuiEventLoadRequest lRequest;
+    if (lLoadUnload == CgsGui::E_GUI_RESOURCEREQUEST_LOAD)
+    {
+        lRequest.meLoadUnload = lLoadUnload;
+        lRequest.meRequestType = CgsGui::E_GUI_RESOURCETYPE_PFX_BUNDLE;
+        lRequest.mpacFileToLoad = maacNameToLoad[leCurrentFlow];
+    }
+    else if (lLoadUnload == CgsGui::E_GUI_RESOURCEREQUEST_UNLOAD)
+    {
+        mapUnloadNotification[leCurrentFlow] = &mDummyUnloadNotification;
+        return;
+    }
+
+    switch (leCurrentFlow)
+    {
+        case E_GUIFLOW_SCREEN:  lRequest.muLoadRequestId = 13; break;
+        case E_GUIFLOW_HUD:     lRequest.muLoadRequestId = 14; break;
+        case E_GUIFLOW_OVERLAY: lRequest.muLoadRequestId = 15; break;
+        default:
+            CGS_FAIL_STREAM_AT("Invalid GuiFlow (" << leCurrentFlow << ") in GuiFsmController::TriggerLoad",
+                               CGS_ARTIST_BRNGUIFSMCONTROLLER_FILE, 488);
+            break;
+    }
+    lpInput->AddResourceRequests(lRequest);
 }
 
 // @ 0x824F1B08
@@ -321,47 +279,25 @@ bool GuiFsmController::HandleHudStateLoadComplete()
     bool lbTransitionPending = false;
     bool lbModeManagerWaitingForResponse = false;
 
-    for (u32 luFlow = 0; luFlow < KU_NUM_FLOWS; ++luFlow)
+    for (GuiFlow leFlowIterator = E_GUIFLOW_FIRST; leFlowIterator < E_GUIFLOW_COUNT; leFlowIterator++)
     {
-        if (mbFsmTransitionPending[luFlow])
+        if (mbFsmTransitionPending[leFlowIterator])
         {
             lbTransitionPending = true;
-            maeFlowLoadState[luFlow] = E_FLOWLOADSTAGE_FSMSHUTDOWN;
+            maeFlowLoadState[leFlowIterator] = E_FLOWLOADSTAGE_FSMSHUTDOWN;
         }
-        else if (mbModeManagerWaitingForResponse[luFlow])
+        else if (mbModeManagerWaitingForResponse[leFlowIterator])
         {
             lbModeManagerWaitingForResponse = true;
-            mbModeManagerWaitingForResponse[luFlow] = false;
+            mbModeManagerWaitingForResponse[leFlowIterator] = false;
         }
     }
 
-    return !lbTransitionPending && lbModeManagerWaitingForResponse;
-}
-
-// @ 0x824ECCF8
-bool GuiFsmController::IsTransitionPending(u32 luFlowId) const
-{
-    if (luFlowId >= KU_NUM_FLOWS)
+    if (lbTransitionPending)
     {
-        char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-        CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-        lStrStream << "Invalid Flow Id passed";
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);
-        CgsDev::Assert::EndAssert();
+        return false;
     }
-
-    if (mapFlows[luFlowId] == 0)
-    {
-        char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-        CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-        lStrStream << "Error, flow not set";
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);
-        CgsDev::Assert::EndAssert();
-    }
-
-    return mbFsmTransitionPending[luFlowId];
+    return lbModeManagerWaitingForResponse;
 }
 
 } // namespace BrnGui

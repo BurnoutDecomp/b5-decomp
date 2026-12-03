@@ -682,14 +682,8 @@ void FriendsListComponent::AttemptStateRestore()
     else
     {
         // The console streams into the GLOBAL CgsDev::Assert::gpcMessageBuffer
-        // (@0x82441DCC..0x82441DF8); this port uses the tree's stack-buffer StrStream
-        // idiom and drops the X360-baked file/line (cpp:3873) per convention. Text verbatim.
-        char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-        CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-        lStrStream << "Invalid list type : " << seStoredListType << "\n";
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);   // X360 cpp:3873
-        CgsDev::Assert::EndAssert();
+        // (@0x82441DCC..0x82441DF8) and fires the assert at cpp:3873. Text verbatim.
+        CGS_FAIL_STREAM_AT("Invalid list type : " << seStoredListType << "\n", CGS_ARTIST_FILE, 3873);
     }
 
     sbRestoreDataAvailable = false;                                      // @0x82441E3C / @0x82441E5C / @0x82441E18

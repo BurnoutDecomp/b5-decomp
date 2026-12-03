@@ -13,12 +13,8 @@ namespace BrnGui
         // out-of-line tail (0x824F5B28 bne to 0x824F5B84).
         if (!mKeyboard.IsShown())
         {
-            if (mpSystemUserProfile == 0)
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert("mpSystemUserProfile", CGS_ASSERT_LOCATION("..\\..\\..\\GameSource\\Gui/BrnGuiKeyboard.cpp", 47));
-                CgsDev::Assert::EndAssert();
-            }
+            CGS_ASSERT_AT(mpSystemUserProfile != 0,
+                "mpSystemUserProfile", "..\\..\\..\\GameSource\\Gui/BrnGuiKeyboard.cpp", 47);
             mKeyboard.Show(mpSystemUserProfile->GetUserIndex(), lpDefaultText,
                 lpTitleText, lpDescriptionText, lrListener);
             return true;

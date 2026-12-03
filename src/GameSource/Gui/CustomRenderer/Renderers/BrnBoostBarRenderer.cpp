@@ -44,12 +44,6 @@
 
 namespace BrnGui
 {
-namespace
-{
-    // The X360 assert file path baked into this TU's assert sites.
-    const char* const KPC_ASSERT_FILE =
-        "..\\..\\..\\GameSource\\Gui/CustomRenderer/Renderers/BrnBoostBarRenderer.cpp";
-}
 
 // ---------------------------------------------------------------------------------------------
 // File constants (DWARF BrnBoostBarRenderer.cpp:25-140). Console-verified values; the VecFloat
@@ -326,13 +320,7 @@ bool BoostBarRenderer::Prepare(CgsGui::GuiEventQueueSmall* /*lpEventQueue*/,
 
     default:
         {
-            CgsDev::Assert::BeginAssert();
-            char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            lacMessage[0] = '\0';
-            CgsDev::StrStream lStream(lacMessage, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStream << " unknown prepare stage in BoostBarRenderer ";
-            CgsDev::Assert::FireAssert(lacMessage, CGS_ASSERT_LOCATION(KPC_ASSERT_FILE, 302));
-            CgsDev::Assert::EndAssert();
+            CGS_FAIL_STREAM_AT(" unknown prepare stage in BoostBarRenderer ", CGS_ARTIST_FILE, 302);
         }
         return false;
     }
@@ -340,22 +328,23 @@ bool BoostBarRenderer::Prepare(CgsGui::GuiEventQueueSmall* /*lpEventQueue*/,
 
 // Faithful port of X360 Release @0x82446818: START or DONE both land DONE and report released;
 // any other value fires the console's streamed assert (:343) and reports not-released.
+// ARTIST switches on the stage (cmplwi 1; blt / beq, 0x82446830..0x82446838): the START arm
+// stores START (0x82446898) and runs into the DONE arm's store (0x824468A0), as Prepare's DONE
+// arm stores its own stage.
 bool BoostBarRenderer::Release()
 {
-    if (meReleaseStage != E_RELEASESTAGE_START && meReleaseStage != E_RELEASESTAGE_DONE)
+    switch (meReleaseStage)
     {
-        CgsDev::Assert::BeginAssert();
-        char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-        lacMessage[0] = '\0';
-        CgsDev::StrStream lStream(lacMessage, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-        lStream << " unknown release stage in BoostBarRenderer ";
-        CgsDev::Assert::FireAssert(lacMessage, CGS_ASSERT_LOCATION(KPC_ASSERT_FILE, 343));
-        CgsDev::Assert::EndAssert();
+    case E_RELEASESTAGE_START:
+        meReleaseStage = E_RELEASESTAGE_START;
+    case E_RELEASESTAGE_DONE:
+        meReleaseStage = E_RELEASESTAGE_DONE;
+        return true;
+
+    default:
+        CGS_FAIL_STREAM_AT(" unknown release stage in BoostBarRenderer ", CGS_ARTIST_FILE, 343);
         return false;
     }
-
-    meReleaseStage = E_RELEASESTAGE_DONE;
-    return true;
 }
 
 // PS3 0x3F9F84 (the X360 folds it): the base Destruct only.
@@ -374,32 +363,16 @@ void BoostBarRenderer::Destruct()
 //          it and hold the bar for KF_TRANSISTION_CAM_STOP_TIME (0.25s) past the stop.
 void BoostBarRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEventType)
 {
-    if (!lpEvent)
-    {
-        CgsDev::Assert::BeginAssert();
-        char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-        lacMessage[0] = '\0';
-        CgsDev::StrStream lStream(lacMessage, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-        lStream << " null event passed ";
-        CgsDev::Assert::FireAssert(lacMessage, CGS_ASSERT_LOCATION(KPC_ASSERT_FILE, 630));
-        CgsDev::Assert::EndAssert();
-    }
+    CGS_ASSERT_STREAM_AT(lpEvent,
+        " null event passed ", CGS_ARTIST_FILE, 630);
 
     switch (liEventType)
     {
     case 64:
         {
             GuiCache* const* lppGuiCache = reinterpret_cast<GuiCache* const*>(lpEvent);
-            if (!*lppGuiCache)
-            {
-                CgsDev::Assert::BeginAssert();
-                char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                lacMessage[0] = '\0';
-                CgsDev::StrStream lStream(lacMessage, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-                lStream << "Invalid GUI cache pointer";
-                CgsDev::Assert::FireAssert(lacMessage, CGS_ASSERT_LOCATION(KPC_ASSERT_FILE, 694));
-                CgsDev::Assert::EndAssert();
-            }
+            CGS_ASSERT_STREAM_AT(*lppGuiCache,
+                "Invalid GUI cache pointer", CGS_ARTIST_FILE, 694);
             mpGuiCache = *lppGuiCache;
         }
         break;
@@ -409,36 +382,12 @@ void BoostBarRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEventTyp
             // The 28-byte payload copied whole (the console's 7-dword loop into +132).
             mGuiEventBoostInfo = *reinterpret_cast<const GuiEventBoostInfo*>(lpEvent);
 
-            if (mGuiEventBoostInfo.mfMaxBoost <= 0.0f)
-            {
-                CgsDev::Assert::BeginAssert();
-                char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                lacMessage[0] = '\0';
-                CgsDev::StrStream lStream(lacMessage, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-                lStream << "Max boost is zero. Should never be told car can have zero boost. Crazy value from bridge?";
-                CgsDev::Assert::FireAssert(lacMessage, CGS_ASSERT_LOCATION(KPC_ASSERT_FILE, 640));
-                CgsDev::Assert::EndAssert();
-            }
-            if (mGuiEventBoostInfo.mfBoostAmount < 0.0f)
-            {
-                CgsDev::Assert::BeginAssert();
-                char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                lacMessage[0] = '\0';
-                CgsDev::StrStream lStream(lacMessage, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-                lStream << "Current boost is less than zero. Should never be told boost is less than zero. Crazy value from bridge?";
-                CgsDev::Assert::FireAssert(lacMessage, CGS_ASSERT_LOCATION(KPC_ASSERT_FILE, 641));
-                CgsDev::Assert::EndAssert();
-            }
-            if (mGuiEventBoostInfo.mfBoostAmount > mGuiEventBoostInfo.mfMaxBoost)
-            {
-                CgsDev::Assert::BeginAssert();
-                char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                lacMessage[0] = '\0';
-                CgsDev::StrStream lStream(lacMessage, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-                lStream << "Current boost is more than max. Should never be told boost is more than max. Crazy value from bridge?";
-                CgsDev::Assert::FireAssert(lacMessage, CGS_ASSERT_LOCATION(KPC_ASSERT_FILE, 642));
-                CgsDev::Assert::EndAssert();
-            }
+            CGS_ASSERT_STREAM_AT(mGuiEventBoostInfo.mfMaxBoost > 0.0f,
+                "Max boost is zero. Should never be told car can have zero boost. Crazy value from bridge?", CGS_ARTIST_FILE, 640);
+            CGS_ASSERT_STREAM_AT(mGuiEventBoostInfo.mfBoostAmount >= 0.0f,
+                "Current boost is less than zero. Should never be told boost is less than zero. Crazy value from bridge?", CGS_ARTIST_FILE, 641);
+            CGS_ASSERT_STREAM_AT(mGuiEventBoostInfo.mfBoostAmount <= mGuiEventBoostInfo.mfMaxBoost,
+                "Current boost is more than max. Should never be told boost is more than max. Crazy value from bridge?", CGS_ARTIST_FILE, 642);
 
             // cpp:122 KF_BOOST_ADDITION_HACK: an over-unit boost amount is bumped by 1.5 (the
             // console folds the constant; the "hack" is the original's own name for it).
@@ -690,10 +639,7 @@ void BoostBarRenderer::Update()
         meBoostBarStatus = E_STATUS_STUNT_BOOST;
         break;
     default:
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("Unknown boost type - cannot determine boost status",
-                                   CGS_ASSERT_LOCATION(KPC_ASSERT_FILE, 456));
-        CgsDev::Assert::EndAssert();
+        CGS_FAIL_AT("Unknown boost type - cannot determine boost status", CGS_ARTIST_FILE, 456);
         meBoostBarMultiplier = E_MULTIPLIER_1X;
         meBoostBarStatus = E_STATUS_AGGRESSION_BOOST;
         break;
@@ -764,13 +710,8 @@ void BoostBarRenderer::Update()
         {
         case E_VISIBILITY_FADING_IN:
             {
-                if (!mVisibilityInterpolator.IsValid())
-                {
-                    CgsDev::Assert::BeginAssert();
-                    CgsDev::Assert::FireAssert("mVisibilityInterpolator.IsValid() == true",
-                                               CGS_ASSERT_LOCATION(KPC_ASSERT_FILE, 555));
-                    CgsDev::Assert::EndAssert();
-                }
+                CGS_ASSERT_AT(mVisibilityInterpolator.IsValid(),
+                    "mVisibilityInterpolator.IsValid() == true", CGS_ARTIST_FILE, 555);
                 const f32 lfCurrent = mVisibilityInterpolator.GetCurrentValue(lfTime);
                 mVisibilityInterpolator.SetStart(lfCurrent, lfTime);
                 mVisibilityInterpolator.SetEnd(0.0f, lfCurrent * 0.5f + lfTime);
@@ -779,13 +720,8 @@ void BoostBarRenderer::Update()
             break;
 
         case E_VISIBILITY_FULL:
-            if (mVisibilityInterpolator.IsValid())
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert("mVisibilityInterpolator.IsValid() == false",
-                                           CGS_ASSERT_LOCATION(KPC_ASSERT_FILE, 547));
-                CgsDev::Assert::EndAssert();
-            }
+            CGS_ASSERT_AT(!mVisibilityInterpolator.IsValid(),
+                "mVisibilityInterpolator.IsValid() == false", CGS_ARTIST_FILE, 547);
             mVisibilityInterpolator.SetStart(1.0f, lfTime);
             mVisibilityInterpolator.SetEnd(0.0f, lfTime + 0.5f);   // KF_VISIBILITY_FADEOUT_TIME
             meVisibilityFadeState = E_VISIBILITY_FADING_OUT;
@@ -793,14 +729,7 @@ void BoostBarRenderer::Update()
 
         default:
             {
-                CgsDev::Assert::BeginAssert();
-                char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                lacMessage[0] = '\0';
-                CgsDev::StrStream lStream(lacMessage, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-                lStream << "Should not be able to run out of boost when renderer in visibility state "
-                        << static_cast<s32>(meVisibilityFadeState) << "\n";
-                CgsDev::Assert::FireAssert(lacMessage, CGS_ASSERT_LOCATION(KPC_ASSERT_FILE, 565));
-                CgsDev::Assert::EndAssert();
+                CGS_FAIL_STREAM_AT("Should not be able to run out of boost when renderer in visibility state " << static_cast<s32>(meVisibilityFadeState) << "\n", CGS_ARTIST_FILE, 565);
             }
             mVisibilityInterpolator.SetStart(1.0f, lfTime);
             mVisibilityInterpolator.SetEnd(0.0f, lfTime + 0.5f);
@@ -814,26 +743,16 @@ void BoostBarRenderer::Update()
         switch (meVisibilityFadeState)
         {
         case E_VISIBILITY_NONE:
-            if (mVisibilityInterpolator.IsValid())
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert("mVisibilityInterpolator.IsValid() == false",
-                                           CGS_ASSERT_LOCATION(KPC_ASSERT_FILE, 583));
-                CgsDev::Assert::EndAssert();
-            }
+            CGS_ASSERT_AT(!mVisibilityInterpolator.IsValid(),
+                "mVisibilityInterpolator.IsValid() == false", CGS_ARTIST_FILE, 583);
             mVisibilityInterpolator.SetStart(0.0f, lfTime);
             mVisibilityInterpolator.SetEnd(1.0f, lfTime + 0.25f);
             break;
 
         case E_VISIBILITY_FADING_OUT:
             {
-                if (!mVisibilityInterpolator.IsValid())
-                {
-                    CgsDev::Assert::BeginAssert();
-                    CgsDev::Assert::FireAssert("mVisibilityInterpolator.IsValid() == true",
-                                               CGS_ASSERT_LOCATION(KPC_ASSERT_FILE, 591));
-                    CgsDev::Assert::EndAssert();
-                }
+                CGS_ASSERT_AT(mVisibilityInterpolator.IsValid(),
+                    "mVisibilityInterpolator.IsValid() == true", CGS_ARTIST_FILE, 591);
                 const f32 lfCurrent = mVisibilityInterpolator.GetCurrentValue(lfTime);
                 mVisibilityInterpolator.SetStart(lfCurrent, lfTime);
                 mVisibilityInterpolator.SetEnd(1.0f, (1.0f - lfCurrent) * 0.25f + lfTime);
@@ -842,14 +761,7 @@ void BoostBarRenderer::Update()
 
         default:
             {
-                CgsDev::Assert::BeginAssert();
-                char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                lacMessage[0] = '\0';
-                CgsDev::StrStream lStream(lacMessage, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-                lStream << "Should not be able to first earn boost when renderer in visibility state "
-                        << static_cast<s32>(meVisibilityFadeState) << " \n";
-                CgsDev::Assert::FireAssert(lacMessage, CGS_ASSERT_LOCATION(KPC_ASSERT_FILE, 601));
-                CgsDev::Assert::EndAssert();
+                CGS_FAIL_STREAM_AT("Should not be able to first earn boost when renderer in visibility state " << static_cast<s32>(meVisibilityFadeState) << " \n", CGS_ARTIST_FILE, 601);
             }
             mVisibilityInterpolator.SetStart(0.0f, lfTime);
             mVisibilityInterpolator.SetEnd(1.0f, lfTime + 0.25f);
@@ -1675,14 +1587,14 @@ void BoostBarRenderer::SetBackground(Im2dCommandBuffer* lpRenderBuffer, Vector4 
 void BoostBarRenderer::RenderComponent(CgsGui::ImRendererSet* lpImRenderers)
 {
     // :961 -- every texture state must exist before the first draw.
-    CGS_ASSERT(mpWhiteTextureState != 0 && mpMaskTextureState != 0 &&
+    CGS_ASSERT_STREAM_AT(mpWhiteTextureState != 0 && mpMaskTextureState != 0 &&
                mpBackgroundTextureState != 0 && mpBackgroundEndCapTextureState != 0 &&
                mpFireBodyTextureState != 0 && mpFireOverTextureState != 0 &&
                mpEndCapTextureState != 0 && mpEndGlowTextureState != 0 &&
                mpEarnFlameTextureState != 0 && mpBoostingFlameTextureState != 0 &&
                mpGrowFireballTextureState != 0 && mpMultiplierTextureState != 0 &&
                mpGlowTextureState != 0,
-               "BoostBarRenderer: RenderComponent() called when resources not loaded");
+               "BoostBarRenderer: RenderComponent() called when resources not loaded", CGS_ARTIST_FILE, 961);
 
     if (miBoostBarPM >= 0)
         CgsDev::PerfMonCpu::StartMonitor(miBoostBarPM);
@@ -1763,54 +1675,28 @@ void BoostBarRenderer::RenderComponent(CgsGui::ImRendererSet* lpImRenderers)
     switch (meVisibilityFadeState)
     {
     case E_VISIBILITY_NONE:
-        if (mGuiEventBoostInfo.mbAllowedToBoost)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("Visibility is none but we are allowed to boost",
-                                       CGS_ASSERT_LOCATION(KPC_ASSERT_FILE, 1073));
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_AT(!mGuiEventBoostInfo.mbAllowedToBoost,
+            "Visibility is none but we are allowed to boost", CGS_ARTIST_FILE, 1073);
         lbRenderBody = false;
         break;
 
     case E_VISIBILITY_FADING_OUT:
     case E_VISIBILITY_FADING_IN:
-        if (!((meVisibilityFadeState == E_VISIBILITY_FADING_IN &&
-               mGuiEventBoostInfo.mbAllowedToBoost) ||
-              (meVisibilityFadeState == E_VISIBILITY_FADING_OUT &&
-               !mGuiEventBoostInfo.mbAllowedToBoost)))
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(
-                "Visibility is fading in the wrong direction for what we expect",
-                CGS_ASSERT_LOCATION(KPC_ASSERT_FILE, 1065));
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_AT((meVisibilityFadeState == E_VISIBILITY_FADING_IN && mGuiEventBoostInfo.mbAllowedToBoost) || (meVisibilityFadeState == E_VISIBILITY_FADING_OUT && !mGuiEventBoostInfo.mbAllowedToBoost),
+            "Visibility is fading in the wrong direction for what we expect", CGS_ARTIST_FILE, 1065);
         lfBaseAlpha = mVisibilityInterpolator.GetCurrentValue(lfTimeNow);
         if (!(lfBaseAlpha > 0.0f))
             lbRenderBody = false;
         break;
 
     case E_VISIBILITY_FULL:
-        if (!mGuiEventBoostInfo.mbAllowedToBoost)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("Visibility is full but we are not allowed to boost",
-                                       CGS_ASSERT_LOCATION(KPC_ASSERT_FILE, 1080));
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_AT(mGuiEventBoostInfo.mbAllowedToBoost,
+            "Visibility is full but we are not allowed to boost", CGS_ARTIST_FILE, 1080);
         break;
 
     default:
         {
-            CgsDev::Assert::BeginAssert();
-            char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            lacMessage[0] = '\0';
-            CgsDev::StrStream lStream(lacMessage, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStream << "Unexpected visibility state in boost bar render cpt ( "
-                    << static_cast<s32>(meVisibilityFadeState) << " ) \n";
-            CgsDev::Assert::FireAssert(lacMessage, CGS_ASSERT_LOCATION(KPC_ASSERT_FILE, 1087));
-            CgsDev::Assert::EndAssert();
+            CGS_FAIL_STREAM_AT("Unexpected visibility state in boost bar render cpt ( " << static_cast<s32>(meVisibilityFadeState) << " ) \n", CGS_ARTIST_FILE, 1087);
         }
         break;
     }
