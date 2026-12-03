@@ -16,7 +16,7 @@ namespace CgsContainers
 namespace CgsHash
 {
     // @ X360 0x828154A0 -- reflected CRC-32 over a1[0..a2) (no final inversion).
-    unsigned int CalculateHash(char* a1, int a2);
+    unsigned int CalculateHash(const void* lpData, int lnSize);   // DWARF CgsHash.cpp:120
 
     // @ X360 0x828154F0 -- case/slash-normalising reflected CRC-32 over a
     // NUL-terminated path string.

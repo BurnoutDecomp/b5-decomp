@@ -26,7 +26,7 @@
 // does NOT mask the index down to 8 bits, so a byte >= 0x80 would index outside
 // the 256-entry table — a latent out-of-bounds the engine never hits because
 // callers hash ASCII identifiers (GUI labels, movie-clip / text-field names).
-// We mirror the signed extension and keep the index in range.
+// The x360 build mirrors both exactly (signed char, unmasked index).
 
 namespace CgsContainers
 {
@@ -76,16 +76,19 @@ namespace CgsContainers
             }};
         }
 
-        unsigned int CalculateHash(char* a1, int a2)
+        // DWARF CgsHash.cpp:120, locals lnHash / i / lpcCurrentChar (:122-:124). ARTIST walks the data with a
+        // pointer, sign-extends each byte and indexes the table with the UNMASKED xor (0x828154A0: `extsb ;
+        // xor ; slwi 2 ; lwzx`), so a byte >= 0x80 indexes outside the table exactly as the console does.
+        unsigned int CalculateHash(const void* lpData, int lnSize)
         {
-            u32 result = 0xFFFFFFFFu;
-            for (int i = 0; i < a2; ++i)
+            u32 lnHash = 0xFFFFFFFFu;
+            int i;
+            const char* lpcCurrentChar = static_cast<const char*>(lpData);
+            for (i = 0; i < lnSize; i++)
             {
-                const s32 b = static_cast<s8>(a1[i]);            // extsb: char is signed
-                const u32 idx = (result & 0xFFu) ^ static_cast<u32>(b);
-                result = kCrc32.entry[idx & 0xFFu] ^ (result >> 8);
+                lnHash = kCrc32.entry[(lnHash & 0xFFu) ^ *lpcCurrentChar++] ^ (lnHash >> 8);
             }
-            return result;
+            return lnHash;
         }
 
         // Reconstructed from BURNOUT_X360_ARTIST.XEX @ 0x828154F0
@@ -106,13 +109,12 @@ namespace CgsContainers
             u32 result = 0xFFFFFFFFu;
             for (const unsigned char* p = a1; *p != 0; ++p)
             {
-                s32 ch = static_cast<s8>(*p);                    // extsb: signed byte
+                char ch = static_cast<char>(*p);
                 if (ch >= 0x61 && ch <= 0x7A)                    // 'a'..'z' -> upper
                     ch -= 0x20;
-                if (ch == 0x5C)                                  // '\\' -> '/'
+                if (ch == 0x5C)                                  // '\' -> '/'
                     ch = 0x2F;
-                const u32 idx = (result & 0xFFu) ^ static_cast<u32>(ch);
-                result = kCrc32.entry[idx & 0xFFu] ^ (result >> 8);
+                result = kCrc32.entry[(result & 0xFFu) ^ ch] ^ (result >> 8);
             }
             return result;
         }
