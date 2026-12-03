@@ -39,18 +39,21 @@ namespace fpu
     template <typename T> inline T Min(const T& lLhs, const T& lRhs) { return (lLhs < lRhs) ? lLhs : lRhs; }
     template <typename T> inline T Max(const T& lLhs, const T& lRhs) { return (lLhs > lRhs) ? lLhs : lRhs; }
 
+    // The Xenon branch of scalar.h is not in the reference copy (only the PS3 `float test` + asm
+    // expansion survives). Its body passes the difference straight to fsel: ARTIST
+    // CameraFinaliser::Update 0x822504CC..0x822504D8 (DWARF: inlined fpu::Max<float>) loads its
+    // member operand ONCE for both the subtraction and the select; a named float temporary makes
+    // the XDK load it twice. Selections are unchanged.
     // scalar.h:141-167 -- Min<float>: test = a - b ; fsel(test, b, a).
     template <> inline float Min<float>(const float& lfLhs, const float& lfRhs)
     {
-        const float lfTest = lfLhs - lfRhs;
-        return static_cast<float>(__fsel(lfTest, lfRhs, lfLhs));
+        return static_cast<float>(__fsel(lfLhs - lfRhs, lfRhs, lfLhs));
     }
 
     // scalar.h:208-235 -- Max<float>: test = a - b ; fsel(test, a, b).
     template <> inline float Max<float>(const float& lfLhs, const float& lfRhs)
     {
-        const float lfTest = lfLhs - lfRhs;
-        return static_cast<float>(__fsel(lfTest, lfLhs, lfRhs));
+        return static_cast<float>(__fsel(lfLhs - lfRhs, lfLhs, lfRhs));
     }
 
     // scalar.h:169-196 / :237-264 -- the double forms are the same fsel, with the difference held
