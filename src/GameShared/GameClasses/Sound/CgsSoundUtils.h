@@ -127,16 +127,16 @@ struct Average
     void Record(T aSample)
     {
         maPoints[muNextPoint] = aSample;
-        muNextPoint = static_cast<u8>(static_cast<u8>(muNextPoint + 1) % tuNumPoints);
-
         mfAverage = static_cast<T>(0);
-        T lSum = static_cast<T>(0);
-        for (u32 lu = 0; lu < tuNumPoints; ++lu)
+        muNextPoint = static_cast<u8>(static_cast<u8>(muNextPoint + 1) % static_cast<s32>(tuNumPoints));
+
+        // The window sum accumulates in the member itself (it is reloaded every pass: lfs 0x10(r3)) through
+        // a u8 counter (clrlwi 24; cmplwi), then the mean is that sum times the pooled 1/N literal.
+        for (u8 lu8 = 0; lu8 < tuNumPoints; ++lu8)
         {
-            lSum += maPoints[lu];
-            mfAverage = lSum;   // faithful in-loop member store (see note above)
+            mfAverage += maPoints[lu8];
         }
-        mfAverage = lSum * (static_cast<T>(1) / static_cast<T>(tuNumPoints));
+        mfAverage *= (static_cast<T>(1) / static_cast<T>(tuNumPoints));
     }
 
     // ORDER mirrors the DWARF (maPoints @ +0, muNextPoint @ +tuNumPoints*sizeof(T),
