@@ -221,55 +221,42 @@ public:
 template <typename T>
 const T* Registry::GetEntity(Name& arName) const
 {
-    // this + 0x1C == the slot array (GetFirstEntity()). Const-view of mapEntity.
-    const Entity* const* lppSlot = mapEntity;
+    // DWARF CgsRegistry.h:426..435: lppEntity (GetFirstEntity()), luNameHash, luMaskedHash, the streamed
+    // assert at :432, luStart, luIndex; the probe compares Name::operator== twice (name, then type).
+    const Entity* const* lppEntity = GetFirstEntity();
+    const uintptr_t luNameHash = arName.GetValue();
+    const uintptr_t luMaskedHash = (luNameHash >> 1) & muNameHashMask;
+    // ARTIST streams this message at CgsRegistry.h:432 (0x8268F988 / 0x8268FAF0 / 0x8268FCC8: an inlined
+    // operator<<(const char*) of exactly this literal).
+    CGS_ASSERT_STREAM_AT(luMaskedHash < mu32EntityCapacity, "Masked hash has gone out of range\n",
+        "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsRegistry.h", 432);
 
-    // Masked hash = (name >> 1) & (capacity - 1). X360: (*a2 >> 1) & *(this+0x18).
-    const uintptr_t luMaskedHash = (arName.GetValue() >> 1) & muNameHashMask;
-    CGS_ASSERT(luMaskedHash < mu32EntityCapacity, "Masked hash has gone out of range\n");
-
-    // The per-T interned type-name the matching slot must also carry (X360 dword_XXXX,
-    // loaded once into r7 before the probe).
-    const uintptr_t luTypeName = T::SK_TYPE_NAME.GetValue();
-    const uintptr_t luName     = arName.GetValue();
-
-    // Forward probe span [maskedHash, capacity). X360: entered only when
-    // maskedHash < capacity (else it jumps straight to the wrap span).
-    if (luMaskedHash < mu32EntityCapacity)
+    // Forward probe [luStart, capacity), then the wrap span [0, luStart): the first empty slot is a miss,
+    // the first slot with this name and type is the hit.
+    const u32 luStart = static_cast<u32>(luMaskedHash);
+    u32 luIndex = luStart;
+    for (; luIndex < mu32EntityCapacity; ++luIndex)
     {
-        for (u32 luI = static_cast<u32>(luMaskedHash); luI < mu32EntityCapacity; ++luI)
+        if (lppEntity[luIndex] == 0)
         {
-            const Entity* lpEntity = lppSlot[luI];
-            if (lpEntity == 0)
-            {
-                return 0;   // empty slot -> not present
-            }
-            if (luName == lpEntity->mName.GetValue() &&
-                luTypeName == lpEntity->mTypeName.GetValue())
-            {
-                return reinterpret_cast<const T*>(lpEntity);
-            }
+            return 0;
+        }
+        if (lppEntity[luIndex]->mName == arName && lppEntity[luIndex]->mTypeName == T::SK_TYPE_NAME)
+        {
+            return reinterpret_cast<const T*>(lppEntity[luIndex]);
         }
     }
-
-    // Wrap probe span [0, maskedHash). X360 LABEL_9: only entered when maskedHash != 0.
-    if (luMaskedHash != 0)
+    for (luIndex = 0; luIndex < luStart; ++luIndex)
     {
-        for (u32 luI = 0; luI < static_cast<u32>(luMaskedHash); ++luI)
+        if (lppEntity[luIndex] == 0)
         {
-            const Entity* lpEntity = lppSlot[luI];
-            if (lpEntity == 0)
-            {
-                return 0;
-            }
-            if (luName == lpEntity->mName.GetValue() &&
-                luTypeName == lpEntity->mTypeName.GetValue())
-            {
-                return reinterpret_cast<const T*>(lpEntity);
-            }
+            return 0;
+        }
+        if (lppEntity[luIndex]->mName == arName && lppEntity[luIndex]->mTypeName == T::SK_TYPE_NAME)
+        {
+            return reinterpret_cast<const T*>(lppEntity[luIndex]);
         }
     }
-
     return 0;
 }
 

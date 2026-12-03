@@ -375,11 +375,11 @@ namespace
     // =============================================================================================
     void VehicleManager::UpdatePlayerStuckInCollisionSpheres(f32 lfTimeStep)
     {
-        CGS_ASSERT(mePlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID,
-                   "mePlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID");     // :3364
+        CGS_ASSERT_AT(mePlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID,
+                   "mePlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID", BRN_VEHICLEMANAGER_CPP_FILE, 3364);     // :3364
         const u32 luPlayer = static_cast<u32>(mePlayerActiveRaceCarIndex);
-        CGS_ASSERT(mUsedRaceCars.IsBitSet(luPlayer),
-                   "mUsedRaceCars.IsBitSet( mePlayerActiveRaceCarIndex )");               // :3365
+        CGS_ASSERT_AT(mUsedRaceCars.IsBitSet(luPlayer),
+                   "mUsedRaceCars.IsBitSet( mePlayerActiveRaceCarIndex )", BRN_VEHICLEMANAGER_CPP_FILE, 3365);               // :3365
 
         // [GUARD] The console indexes maRaceCarVehicles with the raw value after the asserts
         // (a -1 would read 5216 bytes BEFORE the array). Its only caller has already checked both
@@ -449,9 +449,9 @@ namespace
             const CgsSceneManager::SceneManagerIO::TriangleCacheInterface* lpCacheInterface,
             BrnPhysics::Deformation::DeformationManager* lpDeformationManager)
     {
-        CGS_ASSERT(lpTractionContactGen != 0, "lpTractionContactGen != NULL");     // :2057
-        CGS_ASSERT(lpCacheInterface != 0, "lpCacheInterface != NULL");             // :2058
-        CGS_ASSERT(lpDeformationManager != 0, "lpDeformationManager != NULL");     // :2059
+        CGS_ASSERT_AT(lpTractionContactGen != 0, "lpTractionContactGen != NULL", BRN_VEHICLEMANAGER_CPP_FILE, 2057);     // :2057
+        CGS_ASSERT_AT(lpCacheInterface != 0, "lpCacheInterface != NULL", BRN_VEHICLEMANAGER_CPP_FILE, 2058);             // :2058
+        CGS_ASSERT_AT(lpDeformationManager != 0, "lpDeformationManager != NULL", BRN_VEHICLEMANAGER_CPP_FILE, 2059);     // :2059
 
         if (mePlayerActiveRaceCarIndex == E_ACTIVE_RACE_CAR_INDEX_INVALID)
         {
@@ -801,7 +801,7 @@ namespace
         }
         else
         {
-            CGS_FAIL("Unknown plane");                                        // :3262
+            CGS_FAIL_AT("Unknown plane", BRN_VEHICLEMANAGER_CPP_FILE, 3262);                                        // :3262
         }
 
         // wedged == BOTH planes occluded
@@ -824,7 +824,7 @@ namespace
                 // the cleared bits ARE knVehicleRoundRobinFrontPlaneToTest (0)
                 break;
             default:
-                CGS_FAIL("Unknown wheel");                                    // :3310
+                CGS_FAIL_AT("Unknown wheel", BRN_VEHICLEMANAGER_CPP_FILE, 3310);                                    // :3310
                 break;
         }
     }

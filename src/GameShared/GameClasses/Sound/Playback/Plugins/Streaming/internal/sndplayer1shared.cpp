@@ -79,7 +79,7 @@ namespace rw { namespace audio { namespace core {
 // =====================================================================================
 
 #include "rw/audio/core/BitGetter.h" // the packed-header bit reader
-
+#define CGS_ARTIST_SNDPLAYER1SHARED_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/Plugins/Streaming/internal/sndplayer1.cpp"
 namespace rw { namespace audio { namespace core {
 
 namespace
@@ -1162,8 +1162,8 @@ void SndPlayer1_CgsStreamMod::RwacTimerClient(
         return;
 
     RequestExternal* external = &self->mpRequestExternal[index];
-    CGS_ASSERT(external->pReadStream != 0,
-               "pRequestExternal->mpReadStream");
+    CGS_ASSERT_AT(external->pReadStream != 0,
+               "pRequestExternal->mpReadStream", CGS_ARTIST_SNDPLAYER1SHARED_FILE, 684);
     for (u32 budget = 0;
          budget < KU_NUM_CHUNKS &&
          external->pReadStream->IsValid() &&

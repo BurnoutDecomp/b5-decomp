@@ -14,7 +14,7 @@
 
 #include <cstring>   // std::memset (the FLAGGED zero-seed of the un-homed wheel-state scratch)
 #include <cmath>     // std::sqrt  (the crack-amount remap's vrsqrtefp + Newton refine converges to this)
-
+#define CGS_ARTIST_BRNDEFORMABLEOBJECT_GLASSSTATE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/DeformationManager/DeformationPhysics/BrnDeformableObject.cpp"
 // ============================================================================
 // GameSource/Physics/DeformationManager/DeformationPhysics/BrnDeformableObject_GlassState.cpp
 //
@@ -729,7 +729,7 @@ namespace Deformation
     // ===========================================================================================
     void DeformableObject::GetWheelTagPoints(Vector3* lpaOut) const
     {
-        CGS_ASSERT(mpDeformationSpec != 0, "mpDeformationSpec");
+        CGS_ASSERT_AT(mpDeformationSpec != 0, "mpDeformationSpec", CGS_ARTIST_BRNDEFORMABLEOBJECT_GLASSSTATE_FILE, 2733);
 
         const char* lpcVehicle = reinterpret_cast<const char*>(mVehicleBody.GetVehiclePhysics());
         // ^ BY NAME (fixed 2026-08-24, deform-land wave): the old `*(this + 6476)` read used the
@@ -744,7 +744,7 @@ namespace Deformation
             CGS_ASSERT(liWheel < 4, "liWheel < eNumWheels");
 
             const WheelSpec* lpWheelSpec = mpDeformationSpec->GetWheelSpec(liWheel);
-            CGS_ASSERT(lpWheelSpec != 0, "lpWheelSpec");
+            CGS_ASSERT_AT(lpWheelSpec != 0, "lpWheelSpec", CGS_ARTIST_BRNDEFORMABLEOBJECT_GLASSSTATE_FILE, 2744);
 
             const s32 liTagPointIndex = lpWheelSpec->liTagPointIndex;
             if (liTagPointIndex != -1)
@@ -975,8 +975,8 @@ namespace Deformation
             lfEntitySphereSize = KVF_MAX_DEFORMABLE_OBJECT_SPHERE_SIZE;
         }
         mLastLinearVelocityPlusEntityRadius.SetPlus(lfEntitySphereSize);
-        CGS_ASSERT(lfEntitySphereSize <= (KVF_MAX_DEFORMABLE_OBJECT_SPHERE_SIZE + 1.0f),
-                   "GetEntitySphereSize() <= (KVF_MAX_DEFORMABLE_OBJECT_SPHERE_SIZE + 1.0f)");
+        CGS_ASSERT_AT(lfEntitySphereSize <= (KVF_MAX_DEFORMABLE_OBJECT_SPHERE_SIZE + 1.0f),
+                   "GetEntitySphereSize() <= (KVF_MAX_DEFORMABLE_OBJECT_SPHERE_SIZE + 1.0f)", CGS_ARTIST_BRNDEFORMABLEOBJECT_GLASSSTATE_FILE, 3479);
 
         // Write into the entity-module output interface entry BY NAME (2026-08-24: the interface
         // interior is homed now; the console offsets the asm indexes with are recorded in the
@@ -1056,12 +1056,12 @@ namespace Deformation
         {
             PhysicalBodyPart* lpPart =
                 lpPartMgr->GetPartFromIndex(static_cast<u16>(mau8PhysicalBodyPartPoolIndex[liPart]));
-            CGS_ASSERT(lpPart != 0, "lpPart != NULL");
+            CGS_ASSERT_AT(lpPart != 0, "lpPart != NULL", CGS_ARTIST_BRNDEFORMABLEOBJECT_GLASSSTATE_FILE, 3905);
 
             if (lpPart->IsJoinedToVehicle())
             {
                 const IKBodyPart* lpIKPart = lpPart->GetIKPart();
-                CGS_ASSERT(lpIKPart != 0, "lpIKPart != NULL");
+                CGS_ASSERT_AT(lpIKPart != 0, "lpIKPart != NULL", CGS_ARTIST_BRNDEFORMABLEOBJECT_GLASSSTATE_FILE, 3913);
 
                 JointedPartStateEvent lEvent;
                 lEvent.mVehicleId.muValue = static_cast<u32>(
@@ -1099,8 +1099,8 @@ namespace Deformation
         }
         mLastLinearVelocityPlusEntityRadius.SetPlus(lfSphereSize);
 
-        CGS_ASSERT(lfSphereSize <= (KVF_MAX_DEFORMABLE_OBJECT_SPHERE_SIZE + 1.0f),
-                   "GetEntitySphereSize() <= (KVF_MAX_DEFORMABLE_OBJECT_SPHERE_SIZE + 1.0f)");
+        CGS_ASSERT_AT(lfSphereSize <= (KVF_MAX_DEFORMABLE_OBJECT_SPHERE_SIZE + 1.0f),
+                   "GetEntitySphereSize() <= (KVF_MAX_DEFORMABLE_OBJECT_SPHERE_SIZE + 1.0f)", CGS_ARTIST_BRNDEFORMABLEOBJECT_GLASSSTATE_FILE, 3959);
     }
 }
 }

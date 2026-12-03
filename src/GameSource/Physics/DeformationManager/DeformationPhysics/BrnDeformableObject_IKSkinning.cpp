@@ -6,7 +6,7 @@
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/VehicleAttribs.h"
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/VehiclePhysics.h"
 #include "rw/math/vpu/matrix44affine_operation.h"
-
+#define CGS_ARTIST_BRNDEFORMABLEOBJECT_IKSKINNING_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/DeformationManager/DeformationPhysics/BrnDeformableObject.cpp"
 namespace BrnPhysics
 {
 namespace Deformation
@@ -18,13 +18,13 @@ namespace Deformation
                                          const rw::math::vpu::Matrix44Affine& lrInverseVehicleGraphics,
                                          DetachedPartManager* lpPartMgr)
     {
-        CGS_ASSERT(lpSpec != 0, "lpLocator");
-        CGS_ASSERT(lpSpec->mu8SkinPoint < 128, "lpLocator->mu8SkinPoint < 128");
-        CGS_ASSERT(lpPartMgr != 0, "lpDetachedPartManager");
+        CGS_ASSERT_AT(lpSpec != 0, "lpLocator", CGS_ARTIST_BRNDEFORMABLEOBJECT_IKSKINNING_FILE, 4272);
+        CGS_ASSERT_AT(lpSpec->mu8SkinPoint < 128, "lpLocator->mu8SkinPoint < 128", CGS_ARTIST_BRNDEFORMABLEOBJECT_IKSKINNING_FILE, 4273);
+        CGS_ASSERT_AT(lpPartMgr != 0, "lpDetachedPartManager", CGS_ARTIST_BRNDEFORMABLEOBJECT_IKSKINNING_FILE, 4274);
 
         const s32 liPartIndex = lpSpec->miIkPartIndex;
-        CGS_ASSERT(liPartIndex < mpDeformationSpec->GetNumberOfIKParts(),
-                   "liPartIndex < mpDeformationSpec->GetNumIKParts()");
+        CGS_ASSERT_AT(liPartIndex < mpDeformationSpec->GetNumberOfIKParts(),
+                   "liPartIndex < mpDeformationSpec->GetNumIKParts()", CGS_ARTIST_BRNDEFORMABLEOBJECT_IKSKINNING_FILE, 4277);
 
         lrTransform = lpSpec->mLocatorMatrix;
         lrTransform.wAxis = rw::math::vpu::Add(

@@ -38,7 +38,7 @@
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"                         // GetFirstEvent / GetNextEvent
 #include "GameShared/GameClasses/Core/CgsAssert.h"                                       // CGS_ASSERT
 #include "rw/math/vpu/vector3_operation.h"                                               // GetVector3_XAxis
-
+#define CGS_ARTIST_BRNVEHICLEMANAGER_PROCESSCRASHINGNETWORKCARS_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnVehicleManager.cpp"
 namespace BrnPhysics
 {
 namespace Vehicle
@@ -92,10 +92,10 @@ namespace Vehicle
                     break;
                 }
 
-                CGS_ASSERT(liDriverActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                           "leDriverActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT");
-                CGS_ASSERT(mUsedRaceCars.IsBitSet(static_cast<u32>(liDriverActiveRaceCarIndex)),
-                           "mUsedRaceCars.IsBitSet( leDriverActiveRaceCarIndex )");
+                CGS_ASSERT_AT(liDriverActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                           "leDriverActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_BRNVEHICLEMANAGER_PROCESSCRASHINGNETWORKCARS_FILE, 3874);
+                CGS_ASSERT_AT(mUsedRaceCars.IsBitSet(static_cast<u32>(liDriverActiveRaceCarIndex)),
+                           "mUsedRaceCars.IsBitSet( leDriverActiveRaceCarIndex )", CGS_ARTIST_BRNVEHICLEMANAGER_PROCESSCRASHINGNETWORKCARS_FILE, 3875);
 
                 RaceCarPhysics& lrCar = maRaceCarVehicles[liDriverActiveRaceCarIndex];
 
@@ -188,8 +188,8 @@ namespace Vehicle
             return;
         }
 
-        CGS_ASSERT(maeRaceCarTypes[liVictimIndex] == BrnWorld::E_RACE_CAR_TYPE_NETWORK,
-                   "maeRaceCarTypes[leActiveRaceCarIndex] == BrnWorld::E_RACE_CAR_TYPE_NETWORK");
+        CGS_ASSERT_AT(maeRaceCarTypes[liVictimIndex] == BrnWorld::E_RACE_CAR_TYPE_NETWORK,
+                   "maeRaceCarTypes[leActiveRaceCarIndex] == BrnWorld::E_RACE_CAR_TYPE_NETWORK", CGS_ARTIST_BRNVEHICLEMANAGER_PROCESSCRASHINGNETWORKCARS_FILE, 3958);
 
         // A traffic-owned id is republished as the traffic slot's GLOBAL entity id; a race-car-owned
         // one passes through unchanged. BOTH ids are remapped, each by its OWN index.

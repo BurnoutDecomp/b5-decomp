@@ -25,7 +25,7 @@
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/Wheel.h"             // BrnPhysics::Vehicle::Wheel (UpdateWheels seats / twists / detaches it)
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebug3DImmediateRender.h"   // CgsDev::Debug3DImmediateRender::DrawBox / DrawLine (RenderSensors)
 #include "rw/rwcore_structs.h"                                                    // rw::RGBA (RenderSensors colours)
-
+#define CGS_ARTIST_BRNDEFORMABLEOBJECT_UPDATE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/DeformationManager/DeformationPhysics/BrnDeformableObject.cpp"
 // =================================================================================================
 // BrnPhysics::Deformation::DeformableObject -- the per-frame UPDATE core (group "update").
 //
@@ -219,7 +219,7 @@ namespace Deformation
     // =============================================================================================
     void DeformableObject::UpdateSensorDisplacements(VecFloat lvfTimeStep)
     {
-        CGS_ASSERT(mbActive, "mbActive");   // line 1027 (non-gating tripwire)
+        CGS_ASSERT_AT(mbActive, "mbActive", CGS_ARTIST_BRNDEFORMABLEOBJECT_UPDATE_FILE, 1027);   // line 1027 (non-gating tripwire)
 
         const s32 liNumSensors = GetNumSensors() - 4;   // *(mpDeformationSpec + 1618)
         if ( liNumSensors <= 0 )
@@ -398,7 +398,7 @@ namespace Deformation
     // =============================================================================================
     void DeformableObject::UpdateLocators(DetachedPartManager* lpPartMgr)
     {
-        CGS_ASSERT(mpDeformationSpec != 0, "mpDeformationSpec");   // line 4202 (non-gating)
+        CGS_ASSERT_AT(mpDeformationSpec != 0, "mpDeformationSpec", CGS_ARTIST_BRNDEFORMABLEOBJECT_UPDATE_FILE, 4202);   // line 4202 (non-gating)
         const Matrix44Affine lInverseGraphics =
             rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(
                 GetVehiclePhysics()->GetGraphicsVehicleTransform());
@@ -406,7 +406,7 @@ namespace Deformation
         // (2a) GENERIC locators (max KI_MAX_GENERIC_LOCATORS == 15).
         const LocatorPointSpecList& lrGeneric = mpDeformationSpec->mGenericTags;
         const s32 liNumGeneric = static_cast<s32>(lrGeneric.GetNumLocatorPoints());
-        CGS_ASSERT(liNumGeneric <= 15, "(int32_t)luNumLocators <= KI_MAX_GENERIC_LOCATORS");  // line 4205
+        CGS_ASSERT_AT(liNumGeneric <= 15, "(int32_t)luNumLocators <= KI_MAX_GENERIC_LOCATORS", CGS_ARTIST_BRNDEFORMABLEOBJECT_UPDATE_FILE, 4205);  // line 4205
         for ( s32 li = 0; li < liNumGeneric; ++li )
         {
             CGS_ASSERT(static_cast<u32>(li) < lrGeneric.GetNumLocatorPoints(),
@@ -418,7 +418,7 @@ namespace Deformation
         // (2b) LIGHT locators (max KI_MAX_LIGHT_LOCATORS == 24).
         const LocatorPointSpecList& lrLight = mpDeformationSpec->mLightTags;
         const s32 liNumLight = static_cast<s32>(lrLight.GetNumLocatorPoints());
-        CGS_ASSERT(liNumLight <= 24, "(int32_t)luNumLocators <= KI_MAX_LIGHT_LOCATORS");  // line 4220
+        CGS_ASSERT_AT(liNumLight <= 24, "(int32_t)luNumLocators <= KI_MAX_LIGHT_LOCATORS", CGS_ARTIST_BRNDEFORMABLEOBJECT_UPDATE_FILE, 4220);  // line 4220
         for ( s32 li = 0; li < liNumLight; ++li )
         {
             CGS_ASSERT(static_cast<u32>(li) < lrLight.GetNumLocatorPoints(),
@@ -430,7 +430,7 @@ namespace Deformation
         // (2c) CAMERA locators (max KI_MAX_CAMERA_LOCATORS == 1).
         const LocatorPointSpecList& lrCamera = mpDeformationSpec->mCameraTags;
         const s32 liNumCamera = static_cast<s32>(lrCamera.GetNumLocatorPoints());
-        CGS_ASSERT(liNumCamera <= 1, "(int32_t)luNumLocators <= KI_MAX_CAMERA_LOCATORS");  // line 4236
+        CGS_ASSERT_AT(liNumCamera <= 1, "(int32_t)luNumLocators <= KI_MAX_CAMERA_LOCATORS", CGS_ARTIST_BRNDEFORMABLEOBJECT_UPDATE_FILE, 4236);  // line 4236
         for ( s32 li = 0; li < liNumCamera; ++li )
         {
             CGS_ASSERT(static_cast<u32>(li) < lrCamera.GetNumLocatorPoints(),
@@ -1831,7 +1831,7 @@ namespace Deformation
         (void)lfTimeStep;   // f1: passed by UpdateIKAndLocators, never read (no use in the asm)
 
         BrnPhysics::Vehicle::VehiclePhysics* lpVehiclePhysics = mVehicleBody.GetVehiclePhysics();
-        CGS_ASSERT(lpVehiclePhysics != 0, "mVehicleBody.GetVehiclePhysics()");   // :2775
+        CGS_ASSERT_AT(lpVehiclePhysics != 0, "mVehicleBody.GetVehiclePhysics()", CGS_ARTIST_BRNDEFORMABLEOBJECT_UPDATE_FILE, 2775);   // :2775
 
         const s32 liNumWheels = static_cast<s32>(BrnPhysics::Vehicle::eNumDrivenWheels);   // :2777
         for (s32 liWheel = 0; liWheel < liNumWheels; ++liWheel)                              // :2778
@@ -1840,13 +1840,13 @@ namespace Deformation
             // base's mutable accessor, which VehiclePhysics' const-ref overload hides.
             BrnPhysics::Vehicle::Wheel* lpWheel =
                 lpVehiclePhysics->SimpleVehiclePhysics::GetWheel(static_cast<BrnPhysics::Vehicle::EVehicleDrivenWheel>(liWheel));   // :2780
-            CGS_ASSERT(lpWheel != 0, "lpWheel");   // :2781
+            CGS_ASSERT_AT(lpWheel != 0, "lpWheel", CGS_ARTIST_BRNDEFORMABLEOBJECT_UPDATE_FILE, 2781);   // :2781
             if (lpWheel->IsDetached())            // lbz 0xD7 == 2
                 continue;
 
-            CGS_ASSERT(mpDeformationSpec != 0, "mpDeformationSpec");                       // :2788
+            CGS_ASSERT_AT(mpDeformationSpec != 0, "mpDeformationSpec", CGS_ARTIST_BRNDEFORMABLEOBJECT_UPDATE_FILE, 2788);                       // :2788
             const WheelSpec* lpWheelSpec = mpDeformationSpec->GetWheelSpec(liWheel);       // :2789
-            CGS_ASSERT(lpWheelSpec != 0, "lpWheelSpec");                                   // :2790
+            CGS_ASSERT_AT(lpWheelSpec != 0, "lpWheelSpec", CGS_ARTIST_BRNDEFORMABLEOBJECT_UPDATE_FILE, 2790);                                   // :2790
             if (lpWheelSpec->liTagPointIndex == -1)                                        // lwz 0x20(spec)
                 continue;
 
@@ -1936,10 +1936,10 @@ namespace Deformation
             Matrix44Affine lPartLocalTransform;                                            // :2827
             lPartLocalTransform.SetIdentity();
             lPartLocalTransform.wAxis = lpWheel->GetPosition();
-            CGS_ASSERT(rw::math::vpu::IsNormal3x3(lPartLocalTransform, 0.01f),
-                       "IsNormal3x3( lPartLocalTransform, 0.01f )");                         // :2838
-            CGS_ASSERT(rw::math::vpu::IsOrthogonal3x3(lPartLocalTransform, 0.01f),
-                       "IsOrthogonal3x3( lPartLocalTransform, 0.01f )");                     // :2839
+            CGS_ASSERT_AT(rw::math::vpu::IsNormal3x3(lPartLocalTransform, 0.01f),
+                       "IsNormal3x3( lPartLocalTransform, 0.01f )", CGS_ARTIST_BRNDEFORMABLEOBJECT_UPDATE_FILE, 2838);                         // :2838
+            CGS_ASSERT_AT(rw::math::vpu::IsOrthogonal3x3(lPartLocalTransform, 0.01f),
+                       "IsOrthogonal3x3( lPartLocalTransform, 0.01f )", CGS_ARTIST_BRNDEFORMABLEOBJECT_UPDATE_FILE, 2839);                     // :2839
 
             const Matrix44Affine lPartRenderTransform = lpVehiclePhysics->GetWheelsWorldTransfrom(
                 static_cast<BrnPhysics::Vehicle::EVehicleDrivenWheel>(liWheel), true);      // :2828 (li r6,1)
@@ -2009,10 +2009,10 @@ namespace Deformation
                                                DetachedWheelManager* lpWheelMgr,
                                                CgsNumeric::Random* lpRandom)
     {
-        CGS_ASSERT(mbActive, "mbActive");                                                    // :1801
+        CGS_ASSERT_AT(mbActive, "mbActive", CGS_ARTIST_BRNDEFORMABLEOBJECT_UPDATE_FILE, 1801);                                                    // :1801
         // ARTIST 0x82642298..0x826422B0 also permits the selected debug rig.
-        CGS_ASSERT(mbIKUpdateRequired || kbAllowDeformationDebug,
-                   "mbIKUpdateRequired || gboEnableDeformationDebug");   // :1806
+        CGS_ASSERT_AT(mbIKUpdateRequired || kbAllowDeformationDebug,
+                   "mbIKUpdateRequired || gboEnableDeformationDebug", CGS_ARTIST_BRNDEFORMABLEOBJECT_UPDATE_FILE, 1806);   // :1806
 
         // [ik-cadence] (DIAG, BRN_IK_CADENCE_DIAG): this step's model was IK'd. The outer-gate reads
         // are the three members CheckForDetachment tests at 0x8263ABE4..0x8263AC08 (cmpwi 20 / 4 / 0).
@@ -2118,7 +2118,7 @@ namespace Deformation
                                   BrnPhysics::PhysicsModuleIO::PotentialContactInterface* lpContacts,
                                   CgsNumeric::Random& lrRandom, s32 liGameMode)
     {
-        CGS_ASSERT(mbActive, "mbActive");   // :1672
+        CGS_ASSERT_AT(mbActive, "mbActive", CGS_ARTIST_BRNDEFORMABLEOBJECT_UPDATE_FILE, 1672);   // :1672
 
         BrnPhysics::Vehicle::VehiclePhysics* lpVehicle = mVehicleBody.GetVehiclePhysics();
         if ( lpVehicle->IsFrozen() )        // *(vp+112) early-out
@@ -2146,8 +2146,8 @@ namespace Deformation
             lpScene->SetEntityRadius(CgsSceneManager::EntityId(mGlobalEntityId.muValue),
                                      GetEntitySphereSize().mV.x);
         }
-        CGS_ASSERT(GetEntitySphereSize().mV.x <= 100.0f + 1.0f,
-                   "GetEntitySphereSize() <= (KVF_MAX_DEFORMABLE_OBJECT_SPHERE_SIZE + 1.0f)");  // :1687
+        CGS_ASSERT_AT(GetEntitySphereSize().mV.x <= 100.0f + 1.0f,
+                   "GetEntitySphereSize() <= (KVF_MAX_DEFORMABLE_OBJECT_SPHERE_SIZE + 1.0f)", CGS_ARTIST_BRNDEFORMABLEOBJECT_UPDATE_FILE, 1687);  // :1687
 
         if ( static_cast<s32>(meAbsorptionSet) == 4 )   // *(this+26460) == 4
         {
@@ -2213,7 +2213,7 @@ namespace Deformation
             BrnPhysics::Vehicle::Wheel* lpWheel = lpVehicle->SimpleVehiclePhysics::GetWheel(leWheel);
             // The original assertion text says IsAttached, but its predicate is !=2.
             // An already twisting wheel is accepted; a detached wheel is skipped.
-            CGS_ASSERT(!lpWheel->IsDetached(), "lpWheel->IsAttached()");
+            CGS_ASSERT_AT(!lpWheel->IsDetached(), "lpWheel->IsAttached()", CGS_ARTIST_BRNDEFORMABLEOBJECT_UPDATE_FILE, 1767);
             if (!lpWheel->IsDetached())
             {
                 lpWheel->Twist();
@@ -2247,7 +2247,7 @@ namespace Deformation
     // =============================================================================================
     void DeformableObject::UpdatePostPhysics(CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpScene)
     {
-        CGS_ASSERT(mbActive, "mbActive");   // :3110
+        CGS_ASSERT_AT(mbActive, "mbActive", CGS_ARTIST_BRNDEFORMABLEOBJECT_UPDATE_FILE, 3110);   // :3110
 
         BrnPhysics::Vehicle::VehiclePhysics* lpVehicle = mVehicleBody.GetVehiclePhysics();
         const Matrix44Affine& lrT = lpVehicle->GetTransform();

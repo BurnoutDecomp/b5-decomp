@@ -140,7 +140,7 @@ void AmbienceControl::DrawDebug(Vector3 lrPosition) const
         static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule);
     const BrnSound::Module::Io::RootInputBuffer* lpInputBuffer =
         lpLogicModule->GetBrnInputStructure();
-    CGS_ASSERT(lpInputBuffer != 0, "lpInputBuffer");
+    CGS_ASSERT_AT(lpInputBuffer != 0, "lpInputBuffer", BRN_AMBIENCEEFFECT_CPP_FILE, 323);
     if (!lpInputBuffer)
         return;
 
@@ -182,10 +182,10 @@ bool AmbienceControl::Attach()
         return false;
 
     mMap2dResource = GetAsset(KPC_AMBIENCE_MAP_FILE, KPC_AMBIENCE_MAP_ASSET);
-    CGS_ASSERT(mMap2dResource.mpResourceMemory != 0, "mMap2dResource.GetResource() != 0");
+    CGS_ASSERT_AT(mMap2dResource.mpResourceMemory != 0, "mMap2dResource.GetResource() != 0", BRN_AMBIENCEEFFECT_CPP_FILE, 271);
     const u8* lpMemoryResource = *reinterpret_cast<u8* const*>(mMap2dResource.mpResourceMemory);
-    CGS_ASSERT(lpMemoryResource != 0,
-               "mMap2dResource.GetResource()->GetMemoryResource() != 0");
+    CGS_ASSERT_AT(lpMemoryResource != 0,
+               "mMap2dResource.GetResource()->GetMemoryResource() != 0", BRN_AMBIENCEEFFECT_CPP_FILE, 272);
 
     const void* lpMapBlob =
         lpMemoryResource + *reinterpret_cast<const u32*>(lpMemoryResource + 4);  // serialised ambiences.dat header

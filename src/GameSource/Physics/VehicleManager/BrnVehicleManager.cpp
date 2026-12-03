@@ -12,7 +12,7 @@
 #include "GameShared/GameClasses/Physics/CgsRigidBody.h"                      // K_INVALID_RIGID_BODY_ID (qword_82F2A3A8)
 #include "rw/math/vpu/vector3_operation.h"                                    // vpu::Dot (T-bone side-speed gates, wave B3b)
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnVehicleManager.cpp"
-
+#define CGS_ARTIST_BRNVEHICLEMANAGER_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnPhysicalTrafficManager.cpp"
 #include <cmath>    // std::fabs
 #include "SDKs/XboxMath/XMVectorACos.h"   // XboxMath::XMVectorACos (X360 0x821F0980), the angle between the cars
 #include <cstddef>  // offsetof (layout asserts)
@@ -2317,12 +2317,12 @@ namespace Vehicle
             lUpdateEvent.mVel        = lpTrafficPhysics->GetLinearVelocity();    // lvx128 v126 +0x50
             lUpdateEvent.mTransform  = lpTrafficPhysics->GetTransform();         // v125..v122 +0x10..
 
-            CGS_ASSERT( vpu::IsValid( lUpdateEvent.mAngularVel ),
-                        "RwMath::IsValid( lUpdateEvent.mAngularVel )" );              // :1844 (0x734)
-            CGS_ASSERT( vpu::IsValid( lUpdateEvent.mVel ),
-                        "RwMath::IsValid( lUpdateEvent.mVel )" );                     // :1845 (0x735)
-            CGS_ASSERT( vpu::IsValid( lUpdateEvent.mTransform ),
-                        "RwMath::IsValid( lUpdateEvent.mTransform )" );               // :1846 (0x736)
+            CGS_ASSERT_AT( vpu::IsValid( lUpdateEvent.mAngularVel ),
+                        "RwMath::IsValid( lUpdateEvent.mAngularVel )", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 1844);              // :1844 (0x734)
+            CGS_ASSERT_AT( vpu::IsValid( lUpdateEvent.mVel ),
+                        "RwMath::IsValid( lUpdateEvent.mVel )", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 1845);                     // :1845 (0x735)
+            CGS_ASSERT_AT( vpu::IsValid( lUpdateEvent.mTransform ),
+                        "RwMath::IsValid( lUpdateEvent.mTransform )", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 1846);               // :1846 (0x736)
 
             // DWARF :1852/:1854 -- the dummy traffic car: RigidBodyId::Set(lBodyID, 0) then
             // the owner re-stamped to PROP_COLLISION_TRAFFIC (0x825EF3C4..0x825EF3EC:
@@ -3096,26 +3096,26 @@ namespace Vehicle
         VehicleDriver* lpaRaceCarDrivers,
         CgsContainers::BitArray<8u>* lpUsedRaceCars)
     {
-        CGS_ASSERT(lpInputBufferStack       != 0, "lpInputBufferStack != NULL");        // :3690
-        CGS_ASSERT(lpOutputBufferStack      != 0, "lpOutputBufferStack != NULL");       // :3691
-        CGS_ASSERT(lpInputInterface         != 0, "lpInputInterface != NULL");          // :3692
-        CGS_ASSERT(lpOutputInterface        != 0, "lpOutputRequestInterface != NULL");  // :3693
-        CGS_ASSERT(lpManagerOutputInterface != 0, "lpManagerOutputInterface != NULL");  // :3694
-        CGS_ASSERT(lpVehicleOutputInterface != 0, "lpVehicleOutputInterface != NULL");  // :3695
-        CGS_ASSERT(lpDeformationInterface   != 0, "lpDeformationInterface != NULL");    // :3696
-        CGS_ASSERT(lpaRaceCarVehicles       != 0, "lpaRaceCarVehicles != NULL");        // :3697
-        CGS_ASSERT(lpaRaceCarDrivers        != 0, "lpaRaceCarDrivers != NULL");         // :3698
-        CGS_ASSERT(lpUsedRaceCars           != 0, "lpUsedRaceCars != NULL");            // :3699
+        CGS_ASSERT_AT(lpInputBufferStack       != 0, "lpInputBufferStack != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 3690);        // :3690
+        CGS_ASSERT_AT(lpOutputBufferStack      != 0, "lpOutputBufferStack != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 3691);       // :3691
+        CGS_ASSERT_AT(lpInputInterface         != 0, "lpInputInterface != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 3692);          // :3692
+        CGS_ASSERT_AT(lpOutputInterface        != 0, "lpOutputRequestInterface != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 3693);  // :3693
+        CGS_ASSERT_AT(lpManagerOutputInterface != 0, "lpManagerOutputInterface != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 3694);  // :3694
+        CGS_ASSERT_AT(lpVehicleOutputInterface != 0, "lpVehicleOutputInterface != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 3695);  // :3695
+        CGS_ASSERT_AT(lpDeformationInterface   != 0, "lpDeformationInterface != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 3696);    // :3696
+        CGS_ASSERT_AT(lpaRaceCarVehicles       != 0, "lpaRaceCarVehicles != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 3697);        // :3697
+        CGS_ASSERT_AT(lpaRaceCarDrivers        != 0, "lpaRaceCarDrivers != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 3698);         // :3698
+        CGS_ASSERT_AT(lpUsedRaceCars           != 0, "lpUsedRaceCars != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 3699);            // :3699
 
-        CGS_ASSERT(mAddedTrafficVehicles.GetFirstNonZeroBit()
+        CGS_ASSERT_AT(mAddedTrafficVehicles.GetFirstNonZeroBit()
                        == TotalPhysicalTrafficBitArray::KI_INVALID_BITINDEX,
-                   "mAddedTrafficVehicles.GetFirstNonZeroBit() == -1");                 // :3701
-        CGS_ASSERT(mRemovedTrafficVehicles.GetFirstNonZeroBit()
+                   "mAddedTrafficVehicles.GetFirstNonZeroBit() == -1", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 3701);                 // :3701
+        CGS_ASSERT_AT(mRemovedTrafficVehicles.GetFirstNonZeroBit()
                        == TotalPhysicalTrafficBitArray::KI_INVALID_BITINDEX,
-                   "mRemovedTrafficVehicles.GetFirstNonZeroBit() == -1");               // :3702
-        CGS_ASSERT(mMadeSimpleTrafficVehicles.GetFirstNonZeroBit()
+                   "mRemovedTrafficVehicles.GetFirstNonZeroBit() == -1", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 3702);               // :3702
+        CGS_ASSERT_AT(mMadeSimpleTrafficVehicles.GetFirstNonZeroBit()
                        == TotalPhysicalTrafficBitArray::KI_INVALID_BITINDEX,
-                   "mMadeSimpleTrafficVehicles.GetFirstNonZeroBit() == -1");            // :3703
+                   "mMadeSimpleTrafficVehicles.GetFirstNonZeroBit() == -1", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 3703);            // :3703
 
         AllocateInternalBuffers(lpInputBufferStack, lpOutputBufferStack);
 
@@ -3194,9 +3194,9 @@ namespace Vehicle
         VehicleOutputRequestInterface* lpOutputRequestInterface,
         BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface)
     {
-        CGS_ASSERT(lpManagerOutputInterface != 0, "lpManagerOutputInterface != NULL");   // :4195
-        CGS_ASSERT(lpOutputRequestInterface != 0, "lpOutputRequestInterface != NULL");   // :4196
-        CGS_ASSERT(lpDeformationInterface   != 0, "lpDeformationInterface != NULL");     // :4197
+        CGS_ASSERT_AT(lpManagerOutputInterface != 0, "lpManagerOutputInterface != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 4195);   // :4195
+        CGS_ASSERT_AT(lpOutputRequestInterface != 0, "lpOutputRequestInterface != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 4196);   // :4196
+        CGS_ASSERT_AT(lpDeformationInterface   != 0, "lpDeformationInterface != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 4197);     // :4197
 
         for (s32 liTraffic = mUsedTrafficVehicles.GetFirstNonZeroBit();
              liTraffic != TotalPhysicalTrafficBitArray::KI_INVALID_BITINDEX;
@@ -3216,7 +3216,7 @@ namespace Vehicle
                 const u8  lu8SurfaceId =
                     static_cast<u8>((lu16Tag & BrnWorld::KU_COLLISION_MASK_SURFACE_ID) >> 4);   // srwi 4 ; clrlwi 26
 
-                CGS_ASSERT(gbReadSurfaceProperties, "BrnPhysics::Vehicle::gbReadSurfaceProperties");   // :4230
+                CGS_ASSERT_AT(gbReadSurfaceProperties, "BrnPhysics::Vehicle::gbReadSurfaceProperties", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 4230);   // :4230
 
                 // 0x8261E00C `lbzx byte_82FB7DF4[id]` -- no bound test on the console, and none
                 // here: the id is always < 20 on the shipped data. The tag is a WORLDCOL.BIN

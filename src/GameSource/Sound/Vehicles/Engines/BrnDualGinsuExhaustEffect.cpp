@@ -210,7 +210,7 @@ void DualGinsuExhaustEffect::ProcessUpdate()
     if (!mCarSubmix.GetVoiceObject())
         return;
 
-    CGS_ASSERT(mpPhysicsControl != 0, "mpPhysicsControl");
+    CGS_ASSERT_AT(mpPhysicsControl != 0, "mpPhysicsControl", BRN_DUALGINSUEFFECT_CPP_FILE, 1445);
     if (!mpPhysicsControl)
         return;
 

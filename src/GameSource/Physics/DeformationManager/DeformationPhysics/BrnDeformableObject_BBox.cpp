@@ -16,7 +16,7 @@
 #include <xboxmath.h>
 #include <cstdlib>                                                                        // getenv (the [sweptsel] opt-in probe)
 #include <cmath>                                                                          // std::fabs ([deform-bbox] change detection, DIAG only)
-
+#define CGS_ARTIST_BRNDEFORMABLEOBJECT_BBOX_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/DeformationManager/DeformationPhysics/BrnDeformableObject.cpp"
 namespace BrnPhysics
 {
 namespace Deformation
@@ -275,7 +275,7 @@ namespace Deformation
             mDriveTimeBBoxLimitMax.mV = vMax;
         }
         BrnPhysics::Vehicle::VehiclePhysics* lpPhysics = mVehicleBody.GetVehiclePhysics();
-        CGS_ASSERT(lpPhysics != 0, "mVehicleBody.GetVehiclePhysics() != NULL");
+        CGS_ASSERT_AT(lpPhysics != 0, "mVehicleBody.GetVehiclePhysics() != NULL", CGS_ARTIST_BRNDEFORMABLEOBJECT_BBOX_FILE, 4075);
         const __vector4 vLimits = lpPhysics->GetAttribs()->mBaseAttribs.mDrivetimeDeformLimits.mV;
         vMax = __vrlimi(vMax, __vsubfp(vMax, __vspltw(vLimits, 0)), 8, 0);
         vMax = __vrlimi(vMax, __vsubfp(vMax, __vspltw(vLimits, 1)), 4, 0);

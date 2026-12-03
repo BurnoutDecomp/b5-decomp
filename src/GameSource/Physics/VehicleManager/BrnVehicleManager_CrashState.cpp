@@ -67,7 +67,7 @@
 #include "rw/math/vpu/vector3_operation.h"                                         // vpu::Subtract / Normalize
 
 #include <cmath>
-
+#define CGS_ARTIST_BRNVEHICLEMANAGER_CRASHSTATE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnVehicleManager.cpp"
 namespace BrnPhysics
 {
 namespace Vehicle
@@ -223,8 +223,8 @@ namespace Vehicle
             if (!maRaceCarDrivers[liRaceCar].SnappedThisFrame())                     // 0x8261A928 lbz +0xD5
                 continue;
 
-            CGS_ASSERT(maeRaceCarTypes[liRaceCar] == BrnWorld::E_RACE_CAR_TYPE_NETWORK,
-                       "maeRaceCarTypes[liRaceCar] == BrnWorld::E_RACE_CAR_TYPE_NETWORK");   // :9942
+            CGS_ASSERT_AT(maeRaceCarTypes[liRaceCar] == BrnWorld::E_RACE_CAR_TYPE_NETWORK,
+                       "maeRaceCarTypes[liRaceCar] == BrnWorld::E_RACE_CAR_TYPE_NETWORK", CGS_ARTIST_BRNVEHICLEMANAGER_CRASHSTATE_FILE, 9942);   // :9942
 
             const s32 liModelIndex =
                 lpDeformationManager->FindModelIndexByEntityID(maRaceCarEntityIDs[liRaceCar]);   // 0x8261A960
@@ -388,8 +388,8 @@ namespace Vehicle
 
             if (!lbPlayerIsAggressor)                                                              // 0x82635FC4: the player was hit
             {
-                CGS_ASSERT(liVictim != liAggressor,
-                           "leVictimActiveRaceCarIndex != leAggressorActiveRaceCarIndex");         // :9840
+                CGS_ASSERT_AT(liVictim != liAggressor,
+                           "leVictimActiveRaceCarIndex != leAggressorActiveRaceCarIndex", CGS_ARTIST_BRNVEHICLEMANAGER_CRASHSTATE_FILE, 9840);         // :9840
 
                 lrPlayerCar.AddSlam(mbIsOnlineGameMode,                                            // r4  lbzx +0x2A11B
                                     lEvent.mfDuration,                                             // f1  lfs 0x20(ev)
@@ -415,8 +415,8 @@ namespace Vehicle
             lRecord.miImpactType     = static_cast<s32>(leType);                                   // stw var_C0
             lRecord.miAggressorIndex = liAggressor;                                                // stw var_BC
             lRecord.miVictimIndex    = liVictim;                                                   // stw var_B8
-            CGS_ASSERT(liAggressor != liVictim,
-                       "lEvent.meAggressorActiveRaceCarIndex != lEvent.meVictimActiveRaceCarIndex");   // :9107
+            CGS_ASSERT_AT(liAggressor != liVictim,
+                       "lEvent.meAggressorActiveRaceCarIndex != lEvent.meVictimActiveRaceCarIndex", CGS_ARTIST_BRNVEHICLEMANAGER_CRASHSTATE_FILE, 9107);   // :9107
             lpVehicleOutputInterface->GetGameEventQueue()->AddEvent(
                 reinterpret_cast<const CgsModule::Event*>(&lRecord), KI_GAME_EVENT_IMPACT, KI_GAME_EVENT_IMPACT_SIZE);   // 0x826360DC
         }
@@ -544,7 +544,7 @@ namespace Vehicle
             }
             else
             {
-                CGS_ASSERT(liCar != liPlayer, "leActiveRaceCarIndex != mePlayerActiveRaceCarIndex");   // :8417 (not a guard)
+                CGS_ASSERT_AT(liCar != liPlayer, "leActiveRaceCarIndex != mePlayerActiveRaceCarIndex", CGS_ARTIST_BRNVEHICLEMANAGER_CRASHSTATE_FILE, 8417);   // :8417 (not a guard)
 
                 const f32 lfPrevious = mafOtherGrindingPlayerDurationSeconds[liCar];               // 0x8264090C
                 mafOtherGrindingPlayerDurationSeconds[liCar] = lfPrevious + lfTimeStep;            // 0x82640910..14
@@ -699,8 +699,8 @@ namespace Vehicle
 
                 const u16 lu16Tag      = lRoadContact.mCollisionTag.GetMaterialTag();   // lhz +0x26 (low halfword)
                 const s32 liSurfaceId  = static_cast<s32>((lu16Tag & BrnWorld::KU_COLLISION_MASK_SURFACE_ID) >> 4);   // srwi 4 ; clrlwi 26
-                CGS_ASSERT(liSurfaceId < KI_NUM_USED_SURFACES,
-                           "static_cast<int32_t>( luSurfaceId ) < KI_NUM_USED_SURFACES");          // :9374
+                CGS_ASSERT_AT(liSurfaceId < KI_NUM_USED_SURFACES,
+                           "static_cast<int32_t>( luSurfaceId ) < KI_NUM_USED_SURFACES", CGS_ARTIST_BRNVEHICLEMANAGER_CRASHSTATE_FILE, 9374);          // :9374
 
                 // 0x826363C4 `lbzx r31, r31, r14` (r14 = byte_82FB7DF4 == KAB_SURFACE_IS_WATER, set at
                 // 0x82636298): the RAW id, no bound test -- the assert above falls through. The host
@@ -865,8 +865,8 @@ namespace Vehicle
         {
             const ContactSpy::RaceCarContact& lSpy = lpRaceCarSpies->GetEvent(i);                 // 0x8262A080
 
-            CGS_ASSERT(OwnerOf(lSpy.mEntityIdA.muValue) == BrnWorld::E_ENTITYTYPE_RACECAR,
-                       "lSpy.mEntityIdA.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR");            // :4528
+            CGS_ASSERT_AT(OwnerOf(lSpy.mEntityIdA.muValue) == BrnWorld::E_ENTITYTYPE_RACECAR,
+                       "lSpy.mEntityIdA.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR", CGS_ARTIST_BRNVEHICLEMANAGER_CRASHSTATE_FILE, 4528);            // :4528
 
             if (IndexOf(lSpy.mEntityIdA.muValue) != static_cast<u32>(mePlayerActiveRaceCarIndex))   // 0x8262A0AC..B8
                 continue;

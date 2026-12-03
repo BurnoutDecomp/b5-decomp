@@ -77,7 +77,7 @@
 #include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarType.h" // BrnWorld::ERaceCarType
 #include "GameSource/BurnoutConstants.h"                                    // EActiveRaceCarIndex
 #include "rw/math/vpu/vector3_operation.h"                                  // Subtract / Magnitude
-
+#define CGS_ARTIST_BRNVEHICLEMANAGER_DRIVERARMS_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnVehicleManager.cpp"
 namespace BrnPhysics
 {
 namespace Vehicle
@@ -161,8 +161,8 @@ namespace Vehicle
         const s32 liVehicleID = lpControls->miVehicleID;
 
         // 0x825E9F54..0x825E9F80 -- BrnVehicleManager.cpp:3687 (0xE67).
-        CGS_ASSERT(liVehicleID < static_cast<s32>(E_ACTIVE_RACE_CAR_INDEX_COUNT),
-                   "lpControls->miVehicleID < BrnWorld::KI_MAX_ACTIVE_RACE_CARS");
+        CGS_ASSERT_AT(liVehicleID < static_cast<s32>(E_ACTIVE_RACE_CAR_INDEX_COUNT),
+                   "lpControls->miVehicleID < BrnWorld::KI_MAX_ACTIVE_RACE_CARS", CGS_ARTIST_BRNVEHICLEMANAGER_DRIVERARMS_FILE, 3687);
 
         // 0x825EA048..0x825EA0F4 -- BrnVehicleManager.cpp:3688 (0xE68). Console streams the id
         // ("Race car " << id << " has had multiple controller updates this frame").
@@ -197,7 +197,7 @@ namespace Vehicle
 
             // 0x825EA1F4..0x825EA214 -- BrnVehicleManager.cpp:3706 (0xE7A). The console really does
             // null-check the element pointer it just computed off `this`; kept as the tripwire it is.
-            CGS_ASSERT(lpRemoteDriverControls != 0, "lpRemoteDriverControls");
+            CGS_ASSERT_AT(lpRemoteDriverControls != 0, "lpRemoteDriverControls", CGS_ARTIST_BRNVEHICLEMANAGER_DRIVERARMS_FILE, 3706);
 
             const BrnPlayerDriverControls& lrRemoteControls = lpRemoteDriverControls->mControls;
 
@@ -284,8 +284,8 @@ namespace Vehicle
         if (!lbIsPlayersCar || !mbUpdatedPlayerDriver)
         {
             // BrnVehicleManager.cpp:3803 (0xEDB).
-            CGS_ASSERT(liVehicleID < static_cast<s32>(E_ACTIVE_RACE_CAR_INDEX_COUNT),
-                       "lpControls->miVehicleID < BrnWorld::KI_MAX_ACTIVE_RACE_CARS");
+            CGS_ASSERT_AT(liVehicleID < static_cast<s32>(E_ACTIVE_RACE_CAR_INDEX_COUNT),
+                       "lpControls->miVehicleID < BrnWorld::KI_MAX_ACTIVE_RACE_CARS", CGS_ARTIST_BRNVEHICLEMANAGER_DRIVERARMS_FILE, 3803);
             // BrnVehicleManager.cpp:3804 (0xEDC) -- streamed with the car index.
             CGS_ASSERT(!lrUpdatedCars.IsBitSet(static_cast<u32>(liVehicleID)),
                        "Race car has had multiple controller updates this frame");

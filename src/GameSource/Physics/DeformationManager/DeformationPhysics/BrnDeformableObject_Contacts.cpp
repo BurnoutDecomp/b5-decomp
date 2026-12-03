@@ -23,7 +23,7 @@
 
 #include <cmath>                                            // std::fabs
 #include <cstdlib>                                          // getenv ([hinge-cache] latch)
-
+#define CGS_ARTIST_BRNDEFORMABLEOBJECT_CONTACTS_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/DeformationManager/DeformationPhysics/BrnDeformableObject.cpp"
 // =====================================================================================================
 // BrnPhysics::Deformation::DeformableObject -- CONTACT-GENERATION group.
 //
@@ -446,8 +446,8 @@ namespace Deformation
                 // asm 0x8260944C..0x82609510. A hinged part is still bolted on: it contributes its
                 // box to the car's SHARED hinged list at the fixed 0.05 pad, and is collided once
                 // for the whole car in the hinged block below.
-                CGS_ASSERT(lpCurrentPart->IsJoinedToVehicle(),
-                           "lpCurrentPart->IsJoinedToVehicle()");                              // :3572
+                CGS_ASSERT_AT(lpCurrentPart->IsJoinedToVehicle(),
+                           "lpCurrentPart->IsJoinedToVehicle()", CGS_ARTIST_BRNDEFORMABLEOBJECT_CONTACTS_FILE, 3572);                              // :3572
                 CGS_ASSERT(lpCurrentPart->GetPoolIndex() < KU8_MAX_PART_POOL_INDEX,
                            "Bad Part pool index: ");                                           // :3573
                 lHingedPartBuilder.AddPrimitive(&lPartBox, KF_HINGED_PART_CONTACT_PADDING,
@@ -456,10 +456,10 @@ namespace Deformation
             }
 
             // ---- DETACHED part (asm 0x82609514..0x82609744) ---------------------------------------
-            CGS_ASSERT(GetPartState(liIKPartIndex) == E_PART_STATE_DETATCHED,
-                       "maPartStates[lpCurrentPart->GetRigidBodyId().GetEntityId().GetPartIndex()] == E_PART_STATE_DETATCHED"); // :3586
-            CGS_ASSERT(!lpCurrentPart->IsJoinedToVehicle(),
-                       "!lpCurrentPart->IsJoinedToVehicle()");                                 // :3587
+            CGS_ASSERT_AT(GetPartState(liIKPartIndex) == E_PART_STATE_DETATCHED,
+                       "maPartStates[lpCurrentPart->GetRigidBodyId().GetEntityId().GetPartIndex()] == E_PART_STATE_DETATCHED", CGS_ARTIST_BRNDEFORMABLEOBJECT_CONTACTS_FILE, 3586); // :3586
+            CGS_ASSERT_AT(!lpCurrentPart->IsJoinedToVehicle(),
+                       "!lpCurrentPart->IsJoinedToVehicle()", CGS_ARTIST_BRNDEFORMABLEOBJECT_CONTACTS_FILE, 3587);                                 // :3587
 
             // `ld 0x1D0 ; clrlwi 24 ; addi 0x49` == (pool index) + 73 == GetTriangleCacheSlot().
             const s32 liCacheSlot = static_cast<s32>(lpCurrentPart->GetTriangleCacheSlot());
@@ -555,7 +555,7 @@ namespace Deformation
                     (GetVehiclePhysics()->GetPreviousControls()->GetType()
                         != BrnPhysics::Vehicle::E_DRIVER_TYPE_PLAYER);   // E_DRIVER_TYPE_PLAYER == 0
 
-                CGS_ASSERT(luResultListTag > 0, "luResultListTag > 0");                        // :3675
+                CGS_ASSERT_AT(luResultListTag > 0, "luResultListTag > 0", CGS_ARTIST_BRNDEFORMABLEOBJECT_CONTACTS_FILE, 3675);                        // :3675
 
                 if (KU_USE_SPY_WORLD_CONTACT_PATH)
                 {

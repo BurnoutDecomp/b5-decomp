@@ -22,7 +22,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 
 #include <cmath>   // sqrtf (the vrsqrtefp + 2 Newton steps the console inlines)
-
+#define CGS_ARTIST_BRNPOTENTIALCONTACTAVERAGER_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnVehicleManager.cpp"
 namespace BrnPhysics
 {
 namespace Vehicle
@@ -181,11 +181,11 @@ namespace Vehicle
         u32 luIndex,
         CgsSceneManager::SceneManagerIO::PotentialContact& lrOutContact) const
     {
-        CGS_ASSERT(luIndex < muContactPairCount, "luIndex < muContactPairCount");
+        CGS_ASSERT_AT(luIndex < muContactPairCount, "luIndex < muContactPairCount", CGS_ARTIST_BRNPOTENTIALCONTACTAVERAGER_FILE, 493);
 
         const f32 lfWeight = mafContactPairsCounts[luIndex];
-        CGS_ASSERT(!(lfWeight <= KF_IS_ZERO_EPSILON && lfWeight >= -KF_IS_ZERO_EPSILON),
-                   "!RwMathFPU::IsZero(mafContactPairsCounts[luIndex])");
+        CGS_ASSERT_AT(!(lfWeight <= KF_IS_ZERO_EPSILON && lfWeight >= -KF_IS_ZERO_EPSILON),
+                   "!RwMathFPU::IsZero(mafContactPairsCounts[luIndex])", CGS_ARTIST_BRNPOTENTIALCONTACTAVERAGER_FILE, 494);
 
         const f32 lfRecipWeight = 1.0f / lfWeight;
 

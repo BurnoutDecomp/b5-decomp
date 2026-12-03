@@ -19,7 +19,7 @@
 
 #include <cstring>   // memset (the console's 600-byte map fill)
 #include <new>       // placement new (the array constructor the allocator call runs)
-
+#define CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_PREPARE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnPhysicalTrafficManager.cpp"
 namespace BrnPhysics
 {
 namespace Vehicle
@@ -42,7 +42,7 @@ namespace
 // three allocations only fires an assert and carries the null pointer forward.
 bool PhysicalTrafficManager::Prepare(rw::IResourceAllocator* lpPhysicsAllocator)
 {
-    CGS_ASSERT(lpPhysicsAllocator != 0, "lpPhysicsAllocator != NULL");   // .cpp:133
+    CGS_ASSERT_AT(lpPhysicsAllocator != 0, "lpPhysicsAllocator != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_PREPARE_FILE, 133);   // .cpp:133
 
     // The nine 8-byte zero stores at 0x8262CAAC..0x8262CB08, in asm order. EIGHT of the nine
     // BitArrays; mTestedTrafficVehicles (X360 +104592) IS NOT ONE OF THEM. That omission is the

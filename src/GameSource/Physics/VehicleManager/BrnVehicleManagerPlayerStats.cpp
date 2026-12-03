@@ -11,7 +11,7 @@
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\VehicleManager/BrnVehicleManager.h"
 #include <cstddef>  // offsetof (layout asserts)
 #include <cstring>  // std::memcpy (asm reinterprets a stat word's bit pattern as int / float)
-
+#define CGS_ARTIST_BRNVEHICLEMANAGERPLAYERSTATS_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnVehicleManager.cpp"
 // BrnPhysics::Vehicle::VehicleManager -- the player-stats / showtime / network / id-lookup surface.
 // This second TU bodies nine X360 functions that are independent of the takedown classifier chain in
 // BrnVehicleManager.cpp:
@@ -615,7 +615,7 @@ namespace Vehicle
     void VehicleManager::ProcessNetworkCarDisconnect(
             const BrnGameState::GameStateModuleIO::RemotePlayerDisconnectedAction* lpPlayerDisconnectedAction)
     {
-        CGS_ASSERT(lpPlayerDisconnectedAction, "lpPlayerDisconnectedAction");                  // :3823
+        CGS_ASSERT_AT(lpPlayerDisconnectedAction, "lpPlayerDisconnectedAction", CGS_ARTIST_BRNVEHICLEMANAGERPLAYERSTATS_FILE, 3823);                  // :3823
 
         const s32 liDisconnectedRaceCar =
             static_cast<s32>(lpPlayerDisconnectedAction->meActiveRaceCarIndex);                // lwz 0(r31)

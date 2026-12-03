@@ -9,7 +9,7 @@
 #include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
 
 #include <cmath>
-
+#define CGS_ARTIST_BRNJUNKYARDINAIREFFECT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Vehicles/Wheels/BrnInAirEffect.cpp"
 // The global state table creates JunkyardInAirEffect even before vehicle sound
 // states are active. This TU keeps that exact constructor/factory/RTTI surface
 // independently mountable from BrnInAirEffect.cpp's unrelated Traffic replay path.
@@ -64,7 +64,7 @@ bool JunkyardInAirEffect::Attach()
 
 void JunkyardInAirEffect::Notify(const CgsSound::Io::MessageHeader* apkMessage)
 {
-    CGS_ASSERT(apkMessage != 0, "lpMessageHeader");
+    CGS_ASSERT_AT(apkMessage != 0, "lpMessageHeader", CGS_ARTIST_BRNJUNKYARDINAIREFFECT_FILE, 1037);
     if (!apkMessage)
         return;
 
@@ -74,9 +74,9 @@ void JunkyardInAirEffect::Notify(const CgsSound::Io::MessageHeader* apkMessage)
             lpMessage = static_cast<const CgsSound::Io::Message<
                 BrnSound::Logic::MusicEffect::EJunkyardAmbience>*>(apkMessage);
         meJunkyardAmbience = lpMessage->mData;
-        CGS_ASSERT(
+        CGS_ASSERT_AT(
             meJunkyardAmbience < BrnSound::Logic::MusicEffect::E_JUNKYARD_AMBIENCE_COUNT,
-            "meJunkyardAmbience < BrnSound::Logic::MusicEffect::E_JUNKYARD_AMBIENCE_COUNT");
+            "meJunkyardAmbience < BrnSound::Logic::MusicEffect::E_JUNKYARD_AMBIENCE_COUNT", CGS_ARTIST_BRNJUNKYARDINAIREFFECT_FILE, 1048);
     }
     else if (apkMessage->GetEventId() ==
              BrnSound::E_SOUNDMESSAGE_RESET_CAR_IN_JUNKYARD)
@@ -111,7 +111,7 @@ void JunkyardInAirEffect::UpdatePhysicsData(f32 afTimeStep)
         lpVehicles->GetPlayerActiveRaceCarIndex();
     const BrnPhysics::Vehicle::RaceCarState* lpVehicleData =
         lpVehicles->GetRaceCarState(lePlayer);
-    CGS_ASSERT(lpVehicleData != 0, "lpVehiclePhysicsData");
+    CGS_ASSERT_AT(lpVehicleData != 0, "lpVehiclePhysicsData", CGS_ARTIST_BRNJUNKYARDINAIREFFECT_FILE, 949);
     if (!lpVehicleData)
         return;
 

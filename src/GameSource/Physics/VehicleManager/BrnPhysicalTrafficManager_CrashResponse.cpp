@@ -178,9 +178,9 @@ void PhysicalTrafficManager::SetTrafficVehicleCrashing(
     VehicleOutputInterface* lpVehicleOutputInterface,
     BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface)
 {
-    CGS_ASSERT(lpManagerOutputInterface != 0, "lpManagerOutputInterface");
-    CGS_ASSERT(lpVehicleOutputInterface != 0, "lpVehicleOutputInterface");
-    CGS_ASSERT(lpDeformationInterface != 0, "lpDeformationInterface");
+    CGS_ASSERT_AT(lpManagerOutputInterface != 0, "lpManagerOutputInterface", KAC_PHYSICAL_TRAFFIC_MANAGER_FILE, 2074);
+    CGS_ASSERT_AT(lpVehicleOutputInterface != 0, "lpVehicleOutputInterface", KAC_PHYSICAL_TRAFFIC_MANAGER_FILE, 2075);
+    CGS_ASSERT_AT(lpDeformationInterface != 0, "lpDeformationInterface", KAC_PHYSICAL_TRAFFIC_MANAGER_FILE, 2076);
 
     const u16 lu16TrafficIndex = EntityIndexOf(lTrafficEntityID);
 
@@ -225,7 +225,7 @@ void PhysicalTrafficManager::SetTrafficVehicleCrashing(
     lpManagerOutputInterface->AddCrashedTrafficEvent(lTrafficVolumeID, lGlobalCrasherID);
 
     lpVehicle = GetTrafficVehicle(static_cast<s32>(lu16TrafficIndex));
-    CGS_ASSERT(lpVehicle != 0, "lpCrashedTrafficVehicle != NULL");
+    CGS_ASSERT_AT(lpVehicle != 0, "lpCrashedTrafficVehicle != NULL", KAC_PHYSICAL_TRAFFIC_MANAGER_FILE, 2134);
     CGS_ASSERT(lpVehicle->mCgsID != 0, "mCgsID != kCGSID_NULL");   // BrnPhysicalTrafficVehicle.h:438
 
     // The 32-byte game event the console pushes at VehicleOutputInterface + 0x65F0 with type 63.
@@ -281,7 +281,7 @@ void PhysicalTrafficManager::SetTrafficVehicleChecked(
     CGS_ASSERT(EntityOwnerOf(lTrafficEntityID) == 2u,
                "EntityOwnerOf(lTrafficEntityID) == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE");
     const u16 lu16TrafficIndex = EntityIndexOf(lTrafficEntityID);
-    CGS_ASSERT(lu16TrafficIndex < 20u, "lu16TrafficIndex < ku8TotalMaxNumPhysicalTraffic");
+    CGS_ASSERT_AT(lu16TrafficIndex < 20u, "lu16TrafficIndex < ku8TotalMaxNumPhysicalTraffic", KAC_PHYSICAL_TRAFFIC_MANAGER_FILE, 2323);
 
     PhysicalTrafficVehicle* const lpVehicle = GetTrafficVehicle(static_cast<s32>(lu16TrafficIndex));
 
@@ -350,7 +350,7 @@ void PhysicalTrafficManager::SetTrafficVehicleSlammed(
     CGS_ASSERT(EntityOwnerOf(lTrafficEntityID) == 2u,
                "EntityOwnerOf(lTrafficEntityID) == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE");
     const u16 lu16TrafficIndex = EntityIndexOf(lTrafficEntityID);
-    CGS_ASSERT(lu16TrafficIndex < 20u, "lu16TrafficIndex < ku8TotalMaxNumPhysicalTraffic");
+    CGS_ASSERT_AT(lu16TrafficIndex < 20u, "lu16TrafficIndex < ku8TotalMaxNumPhysicalTraffic", KAC_PHYSICAL_TRAFFIC_MANAGER_FILE, 2231);
 
     PhysicalTrafficVehicle* const lpVehicle = GetTrafficVehicle(static_cast<s32>(lu16TrafficIndex));
     if (lpVehicle->mePhysicalTrafficState != E_TRAFFIC_TYPE_POTENTIAL)
@@ -418,10 +418,10 @@ void PhysicalTrafficManager::TestForNearMissFreakOut(
     VehicleOutputInterface* lpVehicleOutputInterface,
     BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface)
 {
-    CGS_ASSERT(lContact.muVolumeInstanceIdA.GetEntityIDOwner() == 1u,
-               "lContact.muVolumeInstanceIdA.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR");
-    CGS_ASSERT(lContact.muVolumeInstanceIdB.GetEntityIDOwner() == 2u,
-               "lContact.muVolumeInstanceIdB.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE");
+    CGS_ASSERT_AT(lContact.muVolumeInstanceIdA.GetEntityIDOwner() == 1u,
+               "lContact.muVolumeInstanceIdA.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR", KAC_PHYSICAL_TRAFFIC_MANAGER_FILE, 4101);
+    CGS_ASSERT_AT(lContact.muVolumeInstanceIdB.GetEntityIDOwner() == 2u,
+               "lContact.muVolumeInstanceIdB.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", KAC_PHYSICAL_TRAFFIC_MANAGER_FILE, 4102);
 
     if (KF_NEAR_MISS_MIN_RACECAR_SPEED_MPH > lpRaceCarPhysics->GetSpeedMPH().GetFloat())
         return;

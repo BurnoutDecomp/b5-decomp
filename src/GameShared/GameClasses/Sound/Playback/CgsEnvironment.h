@@ -138,7 +138,15 @@ namespace Playback
                 677 /* ARTIST 0x82680F20 */);
             return mpAllocator;
         }
-        Registry&               GetRegistry();    // @0x82680EA0
+        // DWARF CgsEnvironment.h:659, header-inline: ARTIST's asserts name this header (line 661), and
+        // Module::DumpRegistries inlines it (0x826941D0..0x826941FC) beside the out-of-line copy.
+        Registry&               GetRegistry()     // @0x82680EA0
+        {
+            CGS_ASSERT_AT(mpRegistry, "mpRegistry",
+                "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsEnvironment.h",
+                661 /* ARTIST 0x82680EC8 */);
+            return *mpRegistry;
+        }
 
         // Host accessor for the CpuMonitors sub-object (console env+0x08): the
         // Playback::Module::Prepare @0x826E90C0 stage-3 monitor registrations

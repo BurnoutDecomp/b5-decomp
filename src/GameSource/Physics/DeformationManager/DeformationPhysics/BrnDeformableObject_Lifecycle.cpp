@@ -19,7 +19,7 @@
 // (OutputWheelData's detached arm, UpdateWheels' detach arm), so the cycle claim was stale.
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnDetachedWheelManager.h"    // DetachedWheelManager::RemoveVehicleWheels
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/VehiclePhysics.h"                     // VehiclePhysics::GetWheel / Wheel::Attach (the re-seat loop)
-
+#define CGS_ARTIST_BRNDEFORMABLEOBJECT_LIFECYCLE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/DeformationManager/DeformationPhysics/BrnDeformableObject.cpp"
 // =====================================================================================================
 // BrnPhysics::Deformation::DeformableObject -- LIFECYCLE / SETUP group.
 // Reconstructed store-for-store from the X360 ARTIST.XEX Hex-Rays pseudocode + the DecFIGS DWARF
@@ -403,28 +403,28 @@ namespace Deformation
             case E_BODY_PART_WHEEL_FL:   // 0x30 -- left-most tag point -> slot 0
             {
                 const s32 liLeftMostIndex = lrPart.FindLeftMostTagPoint();
-                CGS_ASSERT(liLeftMostIndex != -1, "liLeftMostIndex != -1");
+                CGS_ASSERT_AT(liLeftMostIndex != -1, "liLeftMostIndex != -1", CGS_ARTIST_BRNDEFORMABLEOBJECT_LIFECYCLE_FILE, 722);
                 mu8WheelTagPointIndices[0] = static_cast<u8>(liLeftMostIndex + liStartIndexOfTagPoints);
                 break;
             }
             case E_BODY_PART_WHEEL_FR:   // 0x31 -- right-most tag point -> slot 1
             {
                 const s32 liRightMostIndex = lrPart.FindRightMostTagPoint();
-                CGS_ASSERT(liRightMostIndex != -1, "liRightMostIndex != -1");
+                CGS_ASSERT_AT(liRightMostIndex != -1, "liRightMostIndex != -1", CGS_ARTIST_BRNDEFORMABLEOBJECT_LIFECYCLE_FILE, 723);
                 mu8WheelTagPointIndices[1] = static_cast<u8>(liRightMostIndex + liStartIndexOfTagPoints);
                 break;
             }
             case E_BODY_PART_WHEEL_RL:   // 0x32 -- left-most tag point -> slot 2
             {
                 const s32 liLeftMostIndex = lrPart.FindLeftMostTagPoint();
-                CGS_ASSERT(liLeftMostIndex != -1, "liLeftMostIndex != -1");
+                CGS_ASSERT_AT(liLeftMostIndex != -1, "liLeftMostIndex != -1", CGS_ARTIST_BRNDEFORMABLEOBJECT_LIFECYCLE_FILE, 738);
                 mu8WheelTagPointIndices[2] = static_cast<u8>(liLeftMostIndex + liStartIndexOfTagPoints);
                 break;
             }
             case E_BODY_PART_WHEEL_RR:   // 0x33 -- right-most tag point -> slot 3
             {
                 const s32 liRightMostIndex = lrPart.FindRightMostTagPoint();
-                CGS_ASSERT(liRightMostIndex != -1, "liRightMostIndex != -1");
+                CGS_ASSERT_AT(liRightMostIndex != -1, "liRightMostIndex != -1", CGS_ARTIST_BRNDEFORMABLEOBJECT_LIFECYCLE_FILE, 739);
                 mu8WheelTagPointIndices[3] = static_cast<u8>(liRightMostIndex + liStartIndexOfTagPoints);
                 break;
             }
@@ -432,8 +432,8 @@ namespace Deformation
             {
                 const s32 liLeftMostIndex  = lrPart.FindLeftMostTagPoint();
                 const s32 liRightMostIndex = lrPart.FindRightMostTagPoint();
-                CGS_ASSERT(liLeftMostIndex  != -1, "liLeftMostIndex != -1");
-                CGS_ASSERT(liRightMostIndex != -1, "liRightMostIndex != -1");
+                CGS_ASSERT_AT(liLeftMostIndex  != -1, "liLeftMostIndex != -1", CGS_ARTIST_BRNDEFORMABLEOBJECT_LIFECYCLE_FILE, 768);
+                CGS_ASSERT_AT(liRightMostIndex != -1, "liRightMostIndex != -1", CGS_ARTIST_BRNDEFORMABLEOBJECT_LIFECYCLE_FILE, 750);
                 mu8WheelTagPointIndices[2] = static_cast<u8>(liLeftMostIndex  + liStartIndexOfTagPoints);
                 mu8WheelTagPointIndices[3] = static_cast<u8>(liRightMostIndex + liStartIndexOfTagPoints);
                 break;
@@ -442,8 +442,8 @@ namespace Deformation
             {
                 const s32 liLeftMostIndex  = lrPart.FindLeftMostTagPoint();
                 const s32 liRightMostIndex = lrPart.FindRightMostTagPoint();
-                CGS_ASSERT(liLeftMostIndex  != -1, "liLeftMostIndex != -1");
-                CGS_ASSERT(liRightMostIndex != -1, "liRightMostIndex != -1");
+                CGS_ASSERT_AT(liLeftMostIndex  != -1, "liLeftMostIndex != -1", CGS_ARTIST_BRNDEFORMABLEOBJECT_LIFECYCLE_FILE, 777);
+                CGS_ASSERT_AT(liRightMostIndex != -1, "liRightMostIndex != -1", CGS_ARTIST_BRNDEFORMABLEOBJECT_LIFECYCLE_FILE, 759);
                 mu8WheelTagPointIndices[0] = static_cast<u8>(liLeftMostIndex  + liStartIndexOfTagPoints);
                 mu8WheelTagPointIndices[1] = static_cast<u8>(liRightMostIndex + liStartIndexOfTagPoints);
                 break;
@@ -477,9 +477,9 @@ namespace Deformation
             CGS_ASSERT(luIndex < mpDeformationSpec->mGenericTags.GetNumLocatorPoints(), "luIndex < muNumLocators");
             const LocatorPointSpec* lpLocator = mpDeformationSpec->mGenericTags.GetLocatorSpec(luIndex);
             const ETagPointType leType = lpLocator->meTagPointType;
-            CGS_ASSERT(leType < E_TAGPOINT_COUNT, "lpLocator->meTagPointType < E_TAGPOINT_COUNT");
-            CGS_ASSERT(mLocatorData.miNumGenericLocators < KI_NUM_GENERIC_LOCATORS,
-                       "mLocatorData.miNumGenericLocators < KI_MAX_GENERIC_LOCATORS");
+            CGS_ASSERT_AT(leType < E_TAGPOINT_COUNT, "lpLocator->meTagPointType < E_TAGPOINT_COUNT", CGS_ARTIST_BRNDEFORMABLEOBJECT_LIFECYCLE_FILE, 4152);
+            CGS_ASSERT_AT(mLocatorData.miNumGenericLocators < KI_NUM_GENERIC_LOCATORS,
+                       "mLocatorData.miNumGenericLocators < KI_MAX_GENERIC_LOCATORS", CGS_ARTIST_BRNDEFORMABLEOBJECT_LIFECYCLE_FILE, 4153);
             mLocatorData.maGenericLocators[mLocatorData.miNumGenericLocators] = lpLocator->mLocatorMatrix;
             mLocatorData.maGenericLocatorTypes[mLocatorData.miNumGenericLocators] = leType;
             ++mLocatorData.miNumGenericLocators;
@@ -492,9 +492,9 @@ namespace Deformation
             CGS_ASSERT(luIndex < mpDeformationSpec->mLightTags.GetNumLocatorPoints(), "luIndex < muNumLocators");
             const LocatorPointSpec* lpLocator = mpDeformationSpec->mLightTags.GetLocatorSpec(luIndex);
             const ETagPointType leType = lpLocator->meTagPointType;
-            CGS_ASSERT(leType < E_TAGPOINT_COUNT, "lpLocator->meTagPointType < E_TAGPOINT_COUNT");
-            CGS_ASSERT(mLocatorData.miNumLightLocators < KI_NUM_LIGHT_LOCATORS,
-                       "mLocatorData.miNumLightLocators < KI_MAX_LIGHT_LOCATORS");
+            CGS_ASSERT_AT(leType < E_TAGPOINT_COUNT, "lpLocator->meTagPointType < E_TAGPOINT_COUNT", CGS_ARTIST_BRNDEFORMABLEOBJECT_LIFECYCLE_FILE, 4164);
+            CGS_ASSERT_AT(mLocatorData.miNumLightLocators < KI_NUM_LIGHT_LOCATORS,
+                       "mLocatorData.miNumLightLocators < KI_MAX_LIGHT_LOCATORS", CGS_ARTIST_BRNDEFORMABLEOBJECT_LIFECYCLE_FILE, 4165);
             mLocatorData.maLightLocators[mLocatorData.miNumLightLocators] = lpLocator->mLocatorMatrix;
             mLocatorData.maLightLocatorTypes[mLocatorData.miNumLightLocators] = leType;
             ++mLocatorData.miNumLightLocators;
@@ -507,9 +507,9 @@ namespace Deformation
             CGS_ASSERT(luIndex < mpDeformationSpec->mCameraTags.GetNumLocatorPoints(), "luIndex < muNumLocators");
             const LocatorPointSpec* lpLocator = mpDeformationSpec->mCameraTags.GetLocatorSpec(luIndex);
             const ETagPointType leType = lpLocator->meTagPointType;
-            CGS_ASSERT(leType < E_TAGPOINT_COUNT, "lpLocator->meTagPointType < E_TAGPOINT_COUNT");
-            CGS_ASSERT(mLocatorData.miNumCameraLocators < KI_NUM_CAMERA_LOCATORS,
-                       "mLocatorData.miNumCameraLocators < KI_MAX_CAMERA_LOCATORS");
+            CGS_ASSERT_AT(leType < E_TAGPOINT_COUNT, "lpLocator->meTagPointType < E_TAGPOINT_COUNT", CGS_ARTIST_BRNDEFORMABLEOBJECT_LIFECYCLE_FILE, 4176);
+            CGS_ASSERT_AT(mLocatorData.miNumCameraLocators < KI_NUM_CAMERA_LOCATORS,
+                       "mLocatorData.miNumCameraLocators < KI_MAX_CAMERA_LOCATORS", CGS_ARTIST_BRNDEFORMABLEOBJECT_LIFECYCLE_FILE, 4177);
             mLocatorData.maCameraLocators[mLocatorData.miNumCameraLocators] = lpLocator->mLocatorMatrix;
             mLocatorData.maCameraLocatorTypes[mLocatorData.miNumCameraLocators] = leType;
             ++mLocatorData.miNumCameraLocators;
@@ -608,7 +608,7 @@ namespace Deformation
         }
         else
         {
-            CGS_ASSERT(lbResetParts || (miNumIKBodyParts != 0), "lbResetParts || (miNumIKBodyParts != 0)");
+            CGS_ASSERT_AT(lbResetParts || (miNumIKBodyParts != 0), "lbResetParts || (miNumIKBodyParts != 0)", CGS_ARTIST_BRNDEFORMABLEOBJECT_LIFECYCLE_FILE, 463);
             ResetJointVelocities(lpPartMgr);
         }
 
@@ -1041,7 +1041,7 @@ namespace Deformation
     void DeformableObject::ResetSensors(Vector3Plus lA, Vector3 lB, Vector3 lC, Vector3 lD)
     {
         // :848 -- the spec must be resolved before sensors can be seeded (fire-and-continue).
-        CGS_ASSERT(mpDeformationSpec != 0, "mpDeformationSpec");
+        CGS_ASSERT_AT(mpDeformationSpec != 0, "mpDeformationSpec", CGS_ARTIST_BRNDEFORMABLEOBJECT_LIFECYCLE_FILE, 848);
 
         BrnPhysics::Vehicle::VehiclePhysics* lpVehicle = mVehicleBody.GetVehiclePhysics();
 
@@ -1214,10 +1214,10 @@ namespace Deformation
             const u16 luPartIndex = lEntityId.GetPartIndex();
 
             // ":2594" tripwire -- the state must be HINGED or DETATCHED to be physical at all.
-            CGS_ASSERT(maPartStates[luPartIndex] == static_cast<u8>(E_PART_STATE_HINGED) ||
+            CGS_ASSERT_AT(maPartStates[luPartIndex] == static_cast<u8>(E_PART_STATE_HINGED) ||
                        maPartStates[luPartIndex] == static_cast<u8>(E_PART_STATE_DETATCHED),
                        "maPartStates[ liPartIndex ] == E_PART_STATE_HINGED || "
-                       "maPartStates[ liPartIndex ] == E_PART_STATE_DETATCHED");
+                       "maPartStates[ liPartIndex ] == E_PART_STATE_DETATCHED", CGS_ARTIST_BRNDEFORMABLEOBJECT_LIFECYCLE_FILE, 2594);
 
             maPartStates[luPartIndex] = static_cast<u8>(E_PART_STATE_ATTACHED_IK);   // stbx 2
 
@@ -1314,7 +1314,7 @@ namespace Deformation
         lrScales.mV = __vrlimi(vScales, vScratch, 1, 0);
 
         BrnPhysics::Vehicle::VehiclePhysics* lpVehicle = mVehicleBody.GetVehiclePhysics();
-        CGS_ASSERT(lpVehicle != 0, "mVehicleBody.GetVehiclePhysics() != NULL");
+        CGS_ASSERT_AT(lpVehicle != 0, "mVehicleBody.GetVehiclePhysics() != NULL", CGS_ARTIST_BRNDEFORMABLEOBJECT_LIFECYCLE_FILE, 402);
         const __vector4 vAttribs = lpVehicle->GetAttribs()->mBaseAttribs.mDrivetimeDeformLimits.mV;
         const __vector4 vZero = __vspltisw(0);
         const __vector4 vOnes = __vspltisw(-1);

@@ -70,7 +70,7 @@
 #include <cstdlib>   // getenv (BRN_TRAFFIC_DIAG)
 #include <cmath>     // sqrtf / fabsf
 #include <cstddef>   // std::ptrdiff_t (the memo identity)
-
+#define CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnVehicleManager.cpp"
 static const char KAC_ARTIST_ASSERT_FILE[] =
     "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnVehicleManager.cpp";
 
@@ -379,7 +379,7 @@ void VehicleManager::DecideOutcomeOfRaceCarTrafficContact(u16 luActiveRaceCarInd
 
     CGS_ASSERT(IsUnitLength(lContactNormal),
                "Bad normal in DecideOutcomeOfRaceCarTrafficContact: ");
-    CGS_ASSERT(lpxOutResponseFlags != 0, "lpxOutResponseFlags != NULL");
+    CGS_ASSERT_AT(lpxOutResponseFlags != 0, "lpxOutResponseFlags != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 8079);
 
     *lpxOutResponseFlags = 0;
     *lpTrafficSlamMagnitude = VecFloat(0.0f);
@@ -577,10 +577,10 @@ void VehicleManager::HandleRaceCarTrafficCarPotentialContact(
         return;
     }
 
-    CGS_ASSERT(lRaceCarPhysicsID.GetOwner() == static_cast<u32>(BrnWorld::E_ENTITYTYPE_RACECAR),
-               "lRaceCarEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR");
-    CGS_ASSERT((luTrafficGlobalWord >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE),
-               "lTrafficEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE");
+    CGS_ASSERT_AT(lRaceCarPhysicsID.GetOwner() == static_cast<u32>(BrnWorld::E_ENTITYTYPE_RACECAR),
+               "lRaceCarEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR", CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 7813);
+    CGS_ASSERT_AT((luTrafficGlobalWord >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE),
+               "lTrafficEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 7814);
 
     // The X360 call at 0x826401E4 snapshots this contact before the outcome classifier runs.
     // It updates only VehicleManagerDebugComponent's last-contact debug record.
@@ -595,9 +595,9 @@ void VehicleManager::HandleRaceCarTrafficCarPotentialContact(
                                          &lvfTrafficSlamMagnitude, &luImpactResponseFlags);
 
     const u32 luTrafficBits = luImpactResponseFlags & KU_RCTIR_TRAFFIC_MASK;
-    CGS_ASSERT(((luTrafficBits - 1u) & luTrafficBits) == 0u,
+    CGS_ASSERT_AT(((luTrafficBits - 1u) & luTrafficBits) == 0u,
                "( ( ( lxImpactResponseFlags & E_RCTIR_TRAFFIC_MASK ) - 1 ) "
-               "& ( lxImpactResponseFlags & E_RCTIR_TRAFFIC_MASK ) ) == 0");
+               "& ( lxImpactResponseFlags & E_RCTIR_TRAFFIC_MASK ) ) == 0", CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 7836);
 
     // ---- [T4-hit] the DECODED outcome, once per outcome kind --------------------------------
     // DIAG. NOT IN THE X360 BINARY. Opt-in (BRN_TRAFFIC_DIAG). Names WHICH arm ran and latches per
@@ -660,8 +660,8 @@ void VehicleManager::HandleRaceCarTrafficCarPotentialContact(
     if ((luImpactResponseFlags & KU_RCTIR_CRASH_RACECAR) == 0)
         return;
 
-    CGS_ASSERT((luImpactResponseFlags & KU_RCTIR_CRASH_TRAFFIC) == 0 || lpTrafficBody->IsCrashing(),
-               "(lxImpactResponseFlags & E_RCTIR_CRASH_TRAFFIC) == 0 || lpTrafficPhysics->IsCrashing()");
+    CGS_ASSERT_AT((luImpactResponseFlags & KU_RCTIR_CRASH_TRAFFIC) == 0 || lpTrafficBody->IsCrashing(),
+               "(lxImpactResponseFlags & E_RCTIR_CRASH_TRAFFIC) == 0 || lpTrafficPhysics->IsCrashing()", CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 7904);
 
     // 0x8264037C: THE TRAFFIC-CHECK TAKEDOWN. If this traffic car was checked into us, recently,
     // by a DIFFERENT car, and that car is the player, and the traffic car is (roughly) in front of
@@ -866,11 +866,11 @@ void VehicleManager::DoCrashPredictionForRaceCarAndTrafficVehicle(
     VehicleManagerOutputInterface* lpManagerOutputInterface,
     BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface)
 {
-    CGS_ASSERT(lpContactPairAverager != 0, "lpContactPairAverager");
-    CGS_ASSERT(lpVehicleOutputInterface != 0, "lpVehicleOutputInterface");
-    CGS_ASSERT(lpManagerOutputInterface != 0, "lpVehicleManagerOutputInterface");
-    CGS_ASSERT(lpRequestOutputInterface != 0, "lpRequestOutputInterface");
-    CGS_ASSERT(lpDeformationInterface != 0, "lpDeformationInterface");
+    CGS_ASSERT_AT(lpContactPairAverager != 0, "lpContactPairAverager", CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 9479);
+    CGS_ASSERT_AT(lpVehicleOutputInterface != 0, "lpVehicleOutputInterface", CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 9480);
+    CGS_ASSERT_AT(lpManagerOutputInterface != 0, "lpVehicleManagerOutputInterface", CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 9481);
+    CGS_ASSERT_AT(lpRequestOutputInterface != 0, "lpRequestOutputInterface", CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 9482);
+    CGS_ASSERT_AT(lpDeformationInterface != 0, "lpDeformationInterface", CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 9483);
 
     const Vector3& lrNormal = lpContact->mNormal;
     CGS_ASSERT(lrNormal.mV.v[0] == lrNormal.mV.v[0] && lrNormal.mV.v[1] == lrNormal.mV.v[1] && lrNormal.mV.v[2] == lrNormal.mV.v[2],

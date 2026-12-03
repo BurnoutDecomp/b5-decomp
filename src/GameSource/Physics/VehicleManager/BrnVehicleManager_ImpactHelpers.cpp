@@ -220,10 +220,10 @@ namespace Vehicle
             lpInfo->meImpactSitutation = E_IMPACT_SITUATION_NETWORK;
         }
 
-        CGS_ASSERT(lpInfo->meImpactSitutation > E_IMPACT_SITUATION_INVALID,
-                   "lpInfo->meImpactSitutation > E_IMPACT_SITUATION_INVALID");   // :6668
-        CGS_ASSERT(lpInfo->meImpactSitutation < E_IMPACT_SITUATION_COUNT,
-                   "lpInfo->meImpactSitutation < E_IMPACT_SITUATION_COUNT");     // :6669
+        CGS_ASSERT_AT(lpInfo->meImpactSitutation > E_IMPACT_SITUATION_INVALID,
+                   "lpInfo->meImpactSitutation > E_IMPACT_SITUATION_INVALID", BRN_VEHICLEMANAGER_CPP_FILE, 6668);   // :6668
+        CGS_ASSERT_AT(lpInfo->meImpactSitutation < E_IMPACT_SITUATION_COUNT,
+                   "lpInfo->meImpactSitutation < E_IMPACT_SITUATION_COUNT", BRN_VEHICLEMANAGER_CPP_FILE, 6669);     // :6669
     }
 
     // HasRaceCarHadRecentImpact @0x825B4EB8 is NOT here: the link flagged the duplicate --
@@ -297,10 +297,10 @@ namespace Vehicle
         RaceCarPhysics* const lpVictimCar    = &maRaceCarVehicles[liVictim];
         RaceCarPhysics* const lpAggressorCar = &maRaceCarVehicles[liAggressor];
 
-        CGS_ASSERT(liVictim != liAggressor,
-                   "leContactedActiveRaceCarIndex != leAggressorActiveRaceCarIndex");   // :8873
-        CGS_ASSERT(liSituation < E_IMPACT_SITUATION_COUNT,
-                   "leImpactSituation < E_IMPACT_SITUATION_COUNT");                     // :8874
+        CGS_ASSERT_AT(liVictim != liAggressor,
+                   "leContactedActiveRaceCarIndex != leAggressorActiveRaceCarIndex", BRN_VEHICLEMANAGER_CPP_FILE, 8873);   // :8873
+        CGS_ASSERT_AT(liSituation < E_IMPACT_SITUATION_COUNT,
+                   "leImpactSituation < E_IMPACT_SITUATION_COUNT", BRN_VEHICLEMANAGER_CPP_FILE, 8874);                     // :8874
 
         const Vector3 lvNormal   = lpInfo->mpContact->mNormal;                          // contact+0x30
         const Vector3 lvToVictim = lpVictimCar->mTransform.wAxis
@@ -400,12 +400,12 @@ namespace Vehicle
         if (liSlamNumber > 2)
             liSlamNumber = 2;
 
-        CGS_ASSERT(liVictim != liAggressor,
-                   "leContactedActiveRaceCarIndex != leAggressorActiveRaceCarIndex");   // :8760
-        CGS_ASSERT(liSituation > E_IMPACT_SITUATION_INVALID,
-                   "leImpactSituation > E_IMPACT_SITUATION_INVALID");                   // :8761
-        CGS_ASSERT(liSituation < E_IMPACT_SITUATION_COUNT,
-                   "leImpactSituation < E_IMPACT_SITUATION_COUNT");                     // :8762
+        CGS_ASSERT_AT(liVictim != liAggressor,
+                   "leContactedActiveRaceCarIndex != leAggressorActiveRaceCarIndex", BRN_VEHICLEMANAGER_CPP_FILE, 8760);   // :8760
+        CGS_ASSERT_AT(liSituation > E_IMPACT_SITUATION_INVALID,
+                   "leImpactSituation > E_IMPACT_SITUATION_INVALID", BRN_VEHICLEMANAGER_CPP_FILE, 8761);                   // :8761
+        CGS_ASSERT_AT(liSituation < E_IMPACT_SITUATION_COUNT,
+                   "leImpactSituation < E_IMPACT_SITUATION_COUNT", BRN_VEHICLEMANAGER_CPP_FILE, 8762);                     // :8762
 
         const f32 lfAggressorSteer = lpAggressorCar->mfSlamSteering;    // lfs +0x1404
         const f32 lfSign           = SignOrZero(lfAggressorSteer);
@@ -508,8 +508,8 @@ namespace Vehicle
         }
 
         const s32 liAggressor = static_cast<s32>(lpInfo->meAggressorActiveRaceCarIndex);   // +0xF8
-        CGS_ASSERT(liVictim != liAggressor,
-                   "leVictimActiveRaceCarIndex != leAggressorActiveRaceCarIndex");   // :9840
+        CGS_ASSERT_AT(liVictim != liAggressor,
+                   "leVictimActiveRaceCarIndex != leAggressorActiveRaceCarIndex", BRN_VEHICLEMANAGER_CPP_FILE, 9840);   // :9840
 
         RaceCarPhysics* const lpVictimCar = &maRaceCarVehicles[liVictim];
 
@@ -562,8 +562,8 @@ namespace Vehicle
         }
 
         const s32 liAggressor = static_cast<s32>(lpInfo->meAggressorActiveRaceCarIndex);   // +0xF8
-        CGS_ASSERT(liVictim != liAggressor,
-                   "leVictimActiveRaceCarIndex != leAggressorActiveRaceCarIndex");   // :9840
+        CGS_ASSERT_AT(liVictim != liAggressor,
+                   "leVictimActiveRaceCarIndex != leAggressorActiveRaceCarIndex", BRN_VEHICLEMANAGER_CPP_FILE, 9840);   // :9840
 
         RaceCarPhysics* const lpVictimCar = &maRaceCarVehicles[liVictim];
 

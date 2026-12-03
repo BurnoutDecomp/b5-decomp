@@ -52,7 +52,7 @@
 #include "rw/physics/inertia.h"                                                      // rw::physics::Inertia
 
 #include <cstdlib>   // getenv (the BRN_TRAFFIC_DIAG witness below)
-
+#define CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_REMOVE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnPhysicalTrafficManager.cpp"
 // ARTIST 0x820945F0: the assert file (__FILE__) of the BrnPhysicalTrafficManager.cpp unity
 // member. A literal, as __FILE__ is: ARTIST addresses it as its own string, not off a
 // neighbouring static array.
@@ -217,9 +217,9 @@ namespace Vehicle
             u16 lu16TrafficCarIndex,
             Deformation::DeformationInputInterface* lpDeformationInterface)
     {
-        CGS_ASSERT(lpDeformationInterface != 0, "NULL != lpDeformationInterface");            // :2434
-        CGS_ASSERT(lu16TrafficCarIndex < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC,
-                   "lu16TrafficCarIndex < ku8TotalMaxNumPhysicalTraffic");                    // :2435
+        CGS_ASSERT_AT(lpDeformationInterface != 0, "NULL != lpDeformationInterface", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_REMOVE_FILE, 2434);            // :2434
+        CGS_ASSERT_AT(lu16TrafficCarIndex < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC,
+                   "lu16TrafficCarIndex < ku8TotalMaxNumPhysicalTraffic", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_REMOVE_FILE, 2435);                    // :2435
 
         // The inlined IsTrafficVehicleCrashed (see the FLAG above).
         if (GetTrafficVehicle(static_cast<s32>(lu16TrafficCarIndex))->mePhysicalTrafficState
@@ -455,8 +455,8 @@ namespace Vehicle
             Deformation::DeformationInputInterface* lpDeformationInterface,
             bool /*lbRemoveFromSimulation -- unread, see banner*/)
     {
-        CGS_ASSERT(mUsedTrafficVehicles.IsBitSet(lu8TrafficEntityNum),
-                   "mUsedTrafficVehicles.IsBitSet( lu8TrafficEntityNum )");                  // :660
+        CGS_ASSERT_AT(mUsedTrafficVehicles.IsBitSet(lu8TrafficEntityNum),
+                   "mUsedTrafficVehicles.IsBitSet( lu8TrafficEntityNum )", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_REMOVE_FILE, 660);                  // :660
 
         PhysicalTrafficVehicle* lpVehicle = GetTrafficVehicle(lu8TrafficEntityNum);
         if (lpVehicle->HasNonBrokenJoint())   // 0x8261CDE4 ; beq -> 0x8261CFC0
@@ -468,25 +468,25 @@ namespace Vehicle
             const s32 liOtherHalfIndex = mArticulatedJointPool.GetIndexOfOtherHalf(
                     liJointIndex, lpVehicle->GetArticulatedVehicleType());   // 0x8261CE04 / 0x8261CE14
 
-            CGS_ASSERT(mUsedTrafficVehicles.IsBitSet(static_cast<u32>(liOtherHalfIndex)),
-                       "mUsedTrafficVehicles.IsBitSet( liOtherHalfIndex )");                 // :682
+            CGS_ASSERT_AT(mUsedTrafficVehicles.IsBitSet(static_cast<u32>(liOtherHalfIndex)),
+                       "mUsedTrafficVehicles.IsBitSet( liOtherHalfIndex )", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_REMOVE_FILE, 682);                 // :682
 
             PhysicalTrafficVehicle* lpOtherHalf = GetTrafficVehicle(liOtherHalfIndex);  // 0x8261CF04
-            CGS_ASSERT(lpOtherHalf->miJointIndex == liJointIndex,
-                       "lpOtherHalf->GetArticulatedJointIndex() == liJointIndex");           // :689
+            CGS_ASSERT_AT(lpOtherHalf->miJointIndex == liJointIndex,
+                       "lpOtherHalf->GetArticulatedJointIndex() == liJointIndex", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_REMOVE_FILE, 689);           // :689
 
             const s32 liOtherHalfAttachedIndex = mArticulatedJointPool.GetIndexOfOtherHalf(
                     liJointIndex, lpOtherHalf->GetArticulatedVehicleType());               // 0x8261CF48
-            CGS_ASSERT(liOtherHalfAttachedIndex == static_cast<s32>(lu8TrafficEntityNum),
-                       "liOtherHalfAttachedIndex == static_cast<int32_t>( lu8TrafficEntityNum )"); // :694
+            CGS_ASSERT_AT(liOtherHalfAttachedIndex == static_cast<s32>(lu8TrafficEntityNum),
+                       "liOtherHalfAttachedIndex == static_cast<int32_t>( lu8TrafficEntityNum )", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_REMOVE_FILE, 694); // :694
 
             // 0x8261CF74 / 0x8261CF7C / 0x8261CF84 -- `stw 0 / stw 0 / stw -1` on the OTHER half.
             lpOtherHalf->meArticulatedVehicleType = PhysicalTrafficVehicle::E_ARTICULATE_VEHICLE_NONE;
             lpOtherHalf->meArticulatedJointState  = PhysicalTrafficVehicle::E_ARTICULATE_JOINT_NONE;
             lpOtherHalf->miJointIndex             = -1;
 
-            CGS_ASSERT(mpArticulatedJointCreateBuffer != 0,
-                       "mpArticulatedJointCreateBuffer != NULL");                            // :702
+            CGS_ASSERT_AT(mpArticulatedJointCreateBuffer != 0,
+                       "mpArticulatedJointCreateBuffer != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_REMOVE_FILE, 702);                            // :702
             mArticulatedJointPool.RemoveJoint(mpArticulatedJointCreateBuffer, liJointIndex);  // 0x8261CFBC
         }
 
@@ -497,8 +497,8 @@ namespace Vehicle
 
         PhysicallyUncrashTrafficCar(lu8TrafficEntityNum, lpDeformationInterface);
 
-        CGS_ASSERT(lu8TrafficEntityNum < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC,
-                   "lu8TrafficEntityNum < ku8TotalMaxNumPhysicalTraffic");                   // :736
+        CGS_ASSERT_AT(lu8TrafficEntityNum < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC,
+                   "lu8TrafficEntityNum < ku8TotalMaxNumPhysicalTraffic", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_REMOVE_FILE, 736);                   // :736
 
         const u8 lu8Type      = lpVehicle->mu8PhysicalType;
         const u8 lu8PoolIndex = lpVehicle->mu8PhysicsPoolIndex;
@@ -555,7 +555,7 @@ namespace Vehicle
     void PhysicalTrafficManager::ComputeTrafficVehicleInertia(s32 liTrafficVehicleIndex,
                                                               rw::physics::Inertia* lpOutInertia)
     {
-        CGS_ASSERT(lpOutInertia != 0, "lpOutInertia != NULL");                               // :3766
+        CGS_ASSERT_AT(lpOutInertia != 0, "lpOutInertia != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_REMOVE_FILE, 3766);                               // :3766
         CGS_ASSERT(mUsedTrafficVehicles.IsBitSet(static_cast<u32>(liTrafficVehicleIndex)),
                    "mUsedTrafficVehicles.IsBitSet( liTrafficVehicleIndex )");                // :3767
 
@@ -602,8 +602,8 @@ namespace Vehicle
             VehicleOutputRequestInterface* lpOutputRequestInterface,
             Deformation::DeformationInputInterface* lpDeformationInterface)
     {
-        CGS_ASSERT(lpOutputRequestInterface != 0, "lpOutputRequestInterface != NULL");        // :3826
-        CGS_ASSERT(lpDeformationInterface   != 0, "lpDeformationInterface != NULL");          // :3827
+        CGS_ASSERT_AT(lpOutputRequestInterface != 0, "lpOutputRequestInterface != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_REMOVE_FILE, 3826);        // :3826
+        CGS_ASSERT_AT(lpDeformationInterface   != 0, "lpDeformationInterface != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_REMOVE_FILE, 3827);          // :3827
 
         // ---- 1. removed --------------------------------------------------------------------------
         for (s32 liVehicle = mRemovedTrafficVehicles.GetFirstNonZeroBit();

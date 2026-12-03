@@ -9,6 +9,9 @@
 #include "GameShared/GameClasses/Geometric/Primitives/CgsAxisAlignedBox.h"                    // CgsGeometric::AxisAlignedBox
 #include "GameShared/GameClasses/Core/CgsAssert.h"                                            // CGS_ASSERT (the console's own inlined index gates)
 
+// The path ARTIST bakes into this header's inlined index gates (read off CalculateSkinnedPoint 0x825E2560).
+#define BRN_IKBODYPART_H_ASSERT_FILE "..\\..\\..\\GameSource\\Physics/DeformationManager/DeformationPhysics/BrnIKBodyPart.h"
+
 // BrnPhysics::Deformation::IKBodyPart — the SKINNING + DETACHMENT side of one deformable
 // vehicle panel. It owns (by pointer-into-the-owning-DeformableObject's-pools) the array of
 // IKDrivenPoints and TagPoints that drive the panel's rendered mesh, points at its streamed
@@ -99,8 +102,8 @@ namespace Deformation
         }
         const IKDrivenPoint* GetDrivenPoint(s32 liIndex) const
         {
-            CGS_ASSERT(liIndex >= 0, "liIndex >= 0");
-            CGS_ASSERT(liIndex < GetNumberOfDrivenPoints(), "liIndex < GetNumberOfDrivenPoints()");
+            CGS_ASSERT_AT(liIndex >= 0, "liIndex >= 0", BRN_IKBODYPART_H_ASSERT_FILE, 243);
+            CGS_ASSERT_AT(liIndex < GetNumberOfDrivenPoints(), "liIndex < GetNumberOfDrivenPoints()", BRN_IKBODYPART_H_ASSERT_FILE, 244);
             return &maDrivenPoints[liIndex];
         }
         // ⭐ HEADER-INLINE (2026-08-14, deformation-mount wave): no export on either console
@@ -114,8 +117,8 @@ namespace Deformation
         }
         const TagPoint*      GetTagPoint(s32 liIndex) const   // (inlined walls leg 4)
         {
-            CGS_ASSERT(liIndex >= 0, "liIndex >= 0");
-            CGS_ASSERT(liIndex < GetNumberOfTagPoints(), "liIndex < GetNumberOfTagPoints()");
+            CGS_ASSERT_AT(liIndex >= 0, "liIndex >= 0", BRN_IKBODYPART_H_ASSERT_FILE, 264);
+            CGS_ASSERT_AT(liIndex < GetNumberOfTagPoints(), "liIndex < GetNumberOfTagPoints()", BRN_IKBODYPART_H_ASSERT_FILE, 265);
             return &maTagPoints[liIndex];
         }
         s32                  GetNumberOfTagPoints() const { return mpSpec->GetNumberOfTagPoints(); }   // (inlined walls leg 4; console spec+472)

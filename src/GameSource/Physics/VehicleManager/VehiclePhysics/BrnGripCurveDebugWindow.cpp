@@ -6,7 +6,7 @@
 #include <cmath>
 #include <vectorintrinsics.h>
 #include <ppcintrinsics.h>
-
+#define CGS_ARTIST_BRNGRIPCURVEDEBUGWINDOW_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/VehiclePhysics/B5PhysicsHandlingDebugComponent.cpp"
 // BrnPhysics::Vehicle::GripCurveDebugWindow -- the four ledger functions homed by the Vehicle-physics
 // group. Reconstructed from BURNOUT_X360_ARTIST.XEX.
 
@@ -60,7 +60,7 @@ namespace Vehicle
     // ARTIST 8262FEC8: both graph bodies and all four axle-wheel samples.
     void GripCurveDebugWindow::Render(CgsDev::Debug2DImmediateRender* lpDisplay)
     {
-        CGS_ASSERT(mbVisible, "mbVisible");
+        CGS_ASSERT_AT(mbVisible, "mbVisible", CGS_ARTIST_BRNGRIPCURVEDEBUGWINDOW_FILE, 1777);
         CgsDev::DebugUI::Window::Render(lpDisplay);
         rw::math::vpu::Vector2 lLongLocation;
         lLongLocation.SetZero();
@@ -105,22 +105,22 @@ namespace Vehicle
     void GripCurveDebugWindow::Prepare(Wheel* lpLeftWheel, Wheel* lpRightWheel,
                                        const char* lpacWindowCaption)
     {
-        CGS_ASSERT(lpLeftWheel != 0, "lpLeftWheel != NULL");
-        CGS_ASSERT(lpRightWheel != 0, "lpRightWheel != NULL");
+        CGS_ASSERT_AT(lpLeftWheel != 0, "lpLeftWheel != NULL", CGS_ARTIST_BRNGRIPCURVEDEBUGWINDOW_FILE, 1736);
+        CGS_ASSERT_AT(lpRightWheel != 0, "lpRightWheel != NULL", CGS_ARTIST_BRNGRIPCURVEDEBUGWINDOW_FILE, 1737);
 
         mpLeftWheel = lpLeftWheel;
         mpRightWheel = lpRightWheel;
 
-        CGS_ASSERT(lpLeftWheel->mpTireAttribs != 0, "mpLeftWheel->mpTireAttribs != NULL");
-        CGS_ASSERT(mpLeftWheel->mpTireAttribs != 0, "mpLeftWheel->mpTireAttribs != NULL");
+        CGS_ASSERT_AT(lpLeftWheel->mpTireAttribs != 0, "mpLeftWheel->mpTireAttribs != NULL", CGS_ARTIST_BRNGRIPCURVEDEBUGWINDOW_FILE, 1742);
+        CGS_ASSERT_AT(mpLeftWheel->mpTireAttribs != 0, "mpLeftWheel->mpTireAttribs != NULL", CGS_ARTIST_BRNGRIPCURVEDEBUGWINDOW_FILE, 1743);
 
         const Wheel::TireAttribs* lpTireAttribs = mpLeftWheel->mpTireAttribs;
-        CGS_ASSERT(lpTireAttribs != 0, "lpGripCurve != NULL");
+        CGS_ASSERT_AT(lpTireAttribs != 0, "lpGripCurve != NULL", CGS_ARTIST_BRNGRIPCURVEDEBUGWINDOW_FILE, 1910);
         const Wheel::TireGripCurve* lpLongGripCurve = &lpTireAttribs->mLongGripCurve;
         mLongGripCurveGraph.Prepare(lpLongGripCurve);
 
         const Wheel::TireGripCurve* lpLatGripCurve = &lpTireAttribs->mLatGripCurve;
-        CGS_ASSERT(lpLatGripCurve != 0, "lpGripCurve != NULL");
+        CGS_ASSERT_AT(lpLatGripCurve != 0, "lpGripCurve != NULL", CGS_ARTIST_BRNGRIPCURVEDEBUGWINDOW_FILE, 1910);
         mLatGripCurveGraph.Prepare(lpLatGripCurve);
 
         const f32 lfCoefficientRange = GetCoefficientRange();

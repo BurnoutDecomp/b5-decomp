@@ -154,7 +154,7 @@ f32 ClampMixerInput(f32 lfValue)
 
 void SpeedStreamControl::UpdateDuckers()
 {
-    CGS_ASSERT(mpPhysicsControl != 0, "mpPhysicsControl");
+    CGS_ASSERT_AT(mpPhysicsControl != 0, "mpPhysicsControl", BRN_SPEEDSTREAMEFFECT_CPP_FILE, 233);
     if (!mpPhysicsControl)
         return;
 

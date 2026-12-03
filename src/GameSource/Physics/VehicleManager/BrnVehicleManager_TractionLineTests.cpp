@@ -49,7 +49,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h" // CGS_ASSERT
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h" // PerfMonCpu::Start/StopMonitor
 #include <cstddef>                                                 // offsetof (the layout gates)
-
+#define CGS_ARTIST_BRNVEHICLEMANAGER_TRACTIONLINETESTS_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnVehicleManager.cpp"
 static const char KAC_ARTIST_ASSERT_FILE[] =
     "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnVehicleManager.cpp";
 
@@ -141,9 +141,9 @@ namespace
     void VehicleManager::RunTractionLineTestJobs(
             CgsSceneManager::CgsCollision::CollisionGenerator* lpTractionContactGen)
     {
-        CGS_ASSERT(lpTractionContactGen != 0, "lpTractionContactGen != NULL");    // :2144
-        CGS_ASSERT(mpTractionLineStreamProducer != 0,
-                   "mpTractionLineStreamProducer != NULL");                             // :2145
+        CGS_ASSERT_AT(lpTractionContactGen != 0, "lpTractionContactGen != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_TRACTIONLINETESTS_FILE, 2144);    // :2144
+        CGS_ASSERT_AT(mpTractionLineStreamProducer != 0,
+                   "mpTractionLineStreamProducer != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_TRACTIONLINETESTS_FILE, 2145);                             // :2145
 
         CgsDev::PerfMonCpu::StartMonitor(gs_iLineTestsBeginPM);
         mpTractionLineStreamProducer->Begin();
@@ -199,8 +199,8 @@ namespace
     void VehicleManager::ReadRaceCarTractionLineTestResults(
             CgsMemory::SimpleDataStreamResultIterator* lpResultIterator)
     {
-        CGS_ASSERT(mpTractionLineStreamProducer != 0,
-                   "mpTractionLineStreamProducer != NULL");                             // :2175
+        CGS_ASSERT_AT(mpTractionLineStreamProducer != 0,
+                   "mpTractionLineStreamProducer != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_TRACTIONLINETESTS_FILE, 2175);                             // :2175
 
         for (s32 liCar = mUsedRaceCars.GetFirstNonZeroBit();
              liCar != CgsContainers::BitArray<8u>::KI_INVALID_BITINDEX;
@@ -238,8 +238,8 @@ namespace
                 // 0x156 is the SECOND halfword of mRoadContact.mCollisionTag, i.e. the material
                 // tag, and >>4 & 0x3F is exactly BrnWorld::KU_COLLISION_MASK_SURFACE_ID (0x3F0).
                 const s32 liSurfaceId = lrCar.GetWheel(leWheel).mRoadContact.mCollisionTag.GetSurfaceId();
-                CGS_ASSERT(liSurfaceId < KI_NUM_USED_SURFACES,
-                           "static_cast<int32_t>( lu8SurfaceId ) < KI_NUM_USED_SURFACES");
+                CGS_ASSERT_AT(liSurfaceId < KI_NUM_USED_SURFACES,
+                           "static_cast<int32_t>( lu8SurfaceId ) < KI_NUM_USED_SURFACES", CGS_ARTIST_BRNVEHICLEMANAGER_TRACTIONLINETESTS_FILE, 2210);
             }
 
             // AS SHIPPED: the advance happens even for a car whose four wheels all missed, because
@@ -282,10 +282,10 @@ namespace
             CgsSceneManager::CgsCollision::CollisionGenerator* lpTractionContactGen,
             const CgsSceneManager::SceneManagerIO::TriangleCacheInterface* lpCacheInterface)
     {
-        CGS_ASSERT(lpTractionContactGen != 0, "lpTractionContactGen != NULL");     // :1982
-        CGS_ASSERT(lpCacheInterface != 0, "lpCacheInterface != NULL");             // :1983
-        CGS_ASSERT(mpTractionLineStreamProducer != 0,
-                   "mpTractionLineStreamProducer != NULL");                              // :1984
+        CGS_ASSERT_AT(lpTractionContactGen != 0, "lpTractionContactGen != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_TRACTIONLINETESTS_FILE, 1982);     // :1982
+        CGS_ASSERT_AT(lpCacheInterface != 0, "lpCacheInterface != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_TRACTIONLINETESTS_FILE, 1983);             // :1983
+        CGS_ASSERT_AT(mpTractionLineStreamProducer != 0,
+                   "mpTractionLineStreamProducer != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_TRACTIONLINETESTS_FILE, 1984);                              // :1984
 
         s32 liNumCommands = 0;
 
@@ -420,7 +420,7 @@ namespace
         // in any of the 68 instructions -- but the CALLER sets it (`mr r5, r29` @0x8264565C) and
         // the PS3 DWARF types it, so it is declared and deliberately unnamed here rather than
         // deleted. See BrnVehicleManager.h for the retraction of the 2026-08-10 "one parameter".
-        CGS_ASSERT(mpContactGenerator != 0, "mpContactGenerator != NULL");          // :2387
+        CGS_ASSERT_AT(mpContactGenerator != 0, "mpContactGenerator != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_TRACTIONLINETESTS_FILE, 2387);          // :2387
 
         CgsDev::PerfMonCpu::StartMonitor(gs_iLineTestsFinishPM);
         if (mpTractionLineTestsJob != 0)

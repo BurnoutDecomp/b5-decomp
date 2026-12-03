@@ -105,16 +105,6 @@ u32 Environment::AddContent(Content& arContent)
 // (GetAllocator @0x82680EF8 moved header-inline 2026-08-25 wave 3 -- the mounted
 //  Content::DoDispose links it.)
 
-// @ 0x82680EA0. Return the owned entity registry (asserted present).
-Registry& Environment::GetRegistry()
-{
-    CGS_ASSERT_AT(mpRegistry,
-        "mpRegistry",
-            KAC_ARTIST_ENVIRONMENT_HEADER, 661 /* ARTIST 0x82680EC8 */);
-
-    return *mpRegistry;
-}
-
 // Return handles directly into the caller's result slot. The explicit reference
 // operations below remain the ownership contract; C++17 result construction
 // avoids introducing a copy when optional named-return elision is disabled.

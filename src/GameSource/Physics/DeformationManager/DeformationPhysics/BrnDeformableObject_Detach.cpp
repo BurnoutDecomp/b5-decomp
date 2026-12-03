@@ -550,8 +550,8 @@ namespace Deformation
         // (debug log "Hinging part due to spinning: <part> my entity id: <mHandlingBodyID>" is a
         // gxMessageFilterFlags-gated trace; omitted -- no observable state change.)
 
-        CGS_ASSERT(maPartStates[liPart] == KU_PART_STATE_ATTACHED_IK,
-                   "maPartStates[ liPartIndex ] == E_PART_STATE_ATTACHED_IK");
+        CGS_ASSERT_AT(maPartStates[liPart] == KU_PART_STATE_ATTACHED_IK,
+                   "maPartStates[ liPartIndex ] == E_PART_STATE_ATTACHED_IK", BRN_DEFORMABLEOBJECT_CPP_FILE, 2046);
 
         IKBodyPart& lrPart = maIKParts[liPart];                  // v36 = 16*v27 + _R29
         const u32 luNumJoints = static_cast<u32>(lrPart.GetNumberOfJoints());   // *(*(v36+25388)+452)
@@ -773,10 +773,10 @@ namespace Deformation
         if ( lpPhysicalBodyPart != 0 )
         {
             // The new part must point back at THIS IK part, and the slot must still be ATTACHED_IK.
-            CGS_ASSERT(lpPhysicalBodyPart->GetIKPartIndex() == liPartIndex,
-                       "lpPhysicalBodyPart->GetIKPartIndex() == liPartIndex");
-            CGS_ASSERT(maPartStates[liPartIndex] == KU_PART_STATE_ATTACHED_IK,
-                       "maPartStates[liPartIndex] == E_PART_STATE_ATTACHED_IK");
+            CGS_ASSERT_AT(lpPhysicalBodyPart->GetIKPartIndex() == liPartIndex,
+                       "lpPhysicalBodyPart->GetIKPartIndex() == liPartIndex", BRN_DEFORMABLEOBJECT_CPP_FILE, 2460);
+            CGS_ASSERT_AT(maPartStates[liPartIndex] == KU_PART_STATE_ATTACHED_IK,
+                       "maPartStates[liPartIndex] == E_PART_STATE_ATTACHED_IK", BRN_DEFORMABLEOBJECT_CPP_FILE, 2461);
 
             // Cache the new part's pool handle into the IK part (+12) and the pool-index array, then
             // mark the slot DETATCHED. (*(v16+25392)=*(v48+464); *(v49+26180)=4; the appended
@@ -789,13 +789,13 @@ namespace Deformation
             if ( lbHinge )
             {
                 // Hinge path. The tag point to hang from (a6 == liJointIndex) must be in range.
-                CGS_ASSERT(liJointIndex < lrPart.GetNumberOfTagPoints() && liJointIndex >= 0,
-                           "liTagPointToHangFrom < lpPart->GetNumberOfTagPoints() && liTagPointToHangFrom >= 0");
+                CGS_ASSERT_AT(liJointIndex < lrPart.GetNumberOfTagPoints() && liJointIndex >= 0,
+                           "liTagPointToHangFrom < lpPart->GetNumberOfTagPoints() && liTagPointToHangFrom >= 0", BRN_DEFORMABLEOBJECT_CPP_FILE, 2475);
 
                 // The active joint index is the tag point's joint index.
                 const s32 liActiveJoint = lrPart.GetTagPoint(liJointIndex)->GetJointIndex();   // v50/v51
-                CGS_ASSERT(liActiveJoint < lrPart.GetNumberOfJoints() && liActiveJoint >= 0,
-                           "liJointIndex < lpPart->GetNumberOfJoints() && liJointIndex >= 0");
+                CGS_ASSERT_AT(liActiveJoint < lrPart.GetNumberOfJoints() && liActiveJoint >= 0,
+                           "liJointIndex < lpPart->GetNumberOfJoints() && liJointIndex >= 0", BRN_DEFORMABLEOBJECT_CPP_FILE, 2483);
 
                 lrPart.SetActiveJointIndex(liActiveJoint);                // IKBodyPart::SetActiveJointIndex
 

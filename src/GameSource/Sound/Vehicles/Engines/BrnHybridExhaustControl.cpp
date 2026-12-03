@@ -11,7 +11,7 @@
 
 #include <algorithm>
 #include <cmath>
-
+#define CGS_ARTIST_BRNHYBRIDEXHAUSTCONTROL_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Vehicles/Engines/BrnHybridEngineControl.cpp"
 extern s32 KI_DEBUG_PRINT_ENGINE_INFO; // X360 dword_82FFB854
 
 // =============================================================================
@@ -205,12 +205,12 @@ bool HybridExhaustControl::Attach()
         0x7F161D94482CB3BFull, luCollectionKey);
     mVehicleEngineAttributes.Change(lpCollection);
     mMasterVehicleEngineComponentAttributes.Change(lpCollection);
-    CGS_ASSERT(mVehicleEngineAttributes.LoopModel() != 0,
-               "mVehicleEngineAttributes.LoopModel()");
-    CGS_ASSERT(mVehicleEngineAttributes.GinsuFileAccel() != 0,
-               "mVehicleEngineAttributes.GinsuFileAccel()");
-    CGS_ASSERT(mVehicleEngineAttributes.GinsuFileDecel() != 0,
-               "mVehicleEngineAttributes.GinsuFileDecel()");
+    CGS_ASSERT_AT(mVehicleEngineAttributes.LoopModel() != 0,
+               "mVehicleEngineAttributes.LoopModel()", CGS_ARTIST_BRNHYBRIDEXHAUSTCONTROL_FILE, 197);
+    CGS_ASSERT_AT(mVehicleEngineAttributes.GinsuFileAccel() != 0,
+               "mVehicleEngineAttributes.GinsuFileAccel()", CGS_ARTIST_BRNHYBRIDEXHAUSTCONTROL_FILE, 198);
+    CGS_ASSERT_AT(mVehicleEngineAttributes.GinsuFileDecel() != 0,
+               "mVehicleEngineAttributes.GinsuFileDecel()", CGS_ARTIST_BRNHYBRIDEXHAUSTCONTROL_FILE, 199);
 
     // ARTIST @ 0x826998D4..0x826999E0. The decel Ginsu voice fades in over the
     // upper five percent of the authored decel RPM band, stays present down to
@@ -256,12 +256,12 @@ void HybridExhaustControl::UpdateParams(f32 afTimeStep)
     if (!mpPhysicsControl)
         return;
 
-    CGS_ASSERT(mVehicleEngineAttributes.LoopModel() != 0,
-               "mVehicleEngineAttributes.LoopModel()");
-    CGS_ASSERT(mVehicleEngineAttributes.GinsuFileAccel() != 0,
-               "mVehicleEngineAttributes.GinsuFileAccel()");
-    CGS_ASSERT(mVehicleEngineAttributes.GinsuFileDecel() != 0,
-               "mVehicleEngineAttributes.GinsuFileDecel()");
+    CGS_ASSERT_AT(mVehicleEngineAttributes.LoopModel() != 0,
+               "mVehicleEngineAttributes.LoopModel()", CGS_ARTIST_BRNHYBRIDEXHAUSTCONTROL_FILE, 263);
+    CGS_ASSERT_AT(mVehicleEngineAttributes.GinsuFileAccel() != 0,
+               "mVehicleEngineAttributes.GinsuFileAccel()", CGS_ARTIST_BRNHYBRIDEXHAUSTCONTROL_FILE, 264);
+    CGS_ASSERT_AT(mVehicleEngineAttributes.GinsuFileDecel() != 0,
+               "mVehicleEngineAttributes.GinsuFileDecel()", CGS_ARTIST_BRNHYBRIDEXHAUSTCONTROL_FILE, 265);
 
     // ARTIST @ 0x826E3DE0: delta tracking, the virtual Ginsu-RPM mapping, then
     // the data-driven source mix.  The previous interim body skipped the middle

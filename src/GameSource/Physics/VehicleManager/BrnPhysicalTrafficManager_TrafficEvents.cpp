@@ -147,11 +147,11 @@ void PhysicalTrafficManager::ProcessSetTrafficCrashingEvents(
     VehicleOutputInterface* lpVehicleOutputInterface,
     BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface)
 {
-    CGS_ASSERT(lpInputInterface         != 0, "lpInputInterface != NULL");          // :454
-    CGS_ASSERT(lpOutputRequestInterface != 0, "lpOutputInterface != NULL");         // :455
-    CGS_ASSERT(lpManagerOutputInterface != 0, "lpManagerOutputInterface != NULL");  // :456
-    CGS_ASSERT(lpVehicleOutputInterface != 0, "lpVehicleOutputInterface != NULL");  // :457
-    CGS_ASSERT(lpDeformationInterface   != 0, "lpDeformationInterface != NULL");    // :458
+    CGS_ASSERT_AT(lpInputInterface         != 0, "lpInputInterface != NULL", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 454);          // :454
+    CGS_ASSERT_AT(lpOutputRequestInterface != 0, "lpOutputInterface != NULL", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 455);         // :455
+    CGS_ASSERT_AT(lpManagerOutputInterface != 0, "lpManagerOutputInterface != NULL", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 456);  // :456
+    CGS_ASSERT_AT(lpVehicleOutputInterface != 0, "lpVehicleOutputInterface != NULL", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 457);  // :457
+    CGS_ASSERT_AT(lpDeformationInterface   != 0, "lpDeformationInterface != NULL", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 458);    // :458
 
     const VehicleInputInterface::SetTrafficCrashingEventQueue* const lpQueue =
         lpInputInterface->GetSetTrafficCrashingEvents();
@@ -181,7 +181,7 @@ void PhysicalTrafficManager::ProcessSetTrafficCrashingEvents(
         lPhysicsId.muValue =
             (static_cast<u32>(lu8PhysicalIndex) << 10) | (KU_ENTITYTYPE_TRAFFIC_VEHICLE << 24);
 
-        CGS_ASSERT(lPhysicsId.muValue != 0xFFFFFFFFu, "lPhysicsId.IsValid()");   // :474
+        CGS_ASSERT_AT(lPhysicsId.muValue != 0xFFFFFFFFu, "lPhysicsId.IsValid()", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 474);   // :474
 
         if (lrEvent.mbCrashing)
         {
@@ -216,11 +216,11 @@ void PhysicalTrafficManager::ProcessUpdateNetworkTrafficEvents(
     VehicleOutputInterface* lpVehicleOutputInterface,
     BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface)
 {
-    CGS_ASSERT(lpInputInterface         != 0, "lpInputInterface != NULL");          // :517
-    CGS_ASSERT(lpOutputRequestInterface != 0, "lpOutputInterface != NULL");         // :518
-    CGS_ASSERT(lpManagerOutputInterface != 0, "lpManagerOutputInterface != NULL");  // :519
-    CGS_ASSERT(lpVehicleOutputInterface != 0, "lpVehicleOutputInterface != NULL");  // :520
-    CGS_ASSERT(lpDeformationInterface   != 0, "lpDeformationInterface != NULL");    // :521
+    CGS_ASSERT_AT(lpInputInterface         != 0, "lpInputInterface != NULL", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 517);          // :517
+    CGS_ASSERT_AT(lpOutputRequestInterface != 0, "lpOutputInterface != NULL", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 518);         // :518
+    CGS_ASSERT_AT(lpManagerOutputInterface != 0, "lpManagerOutputInterface != NULL", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 519);  // :519
+    CGS_ASSERT_AT(lpVehicleOutputInterface != 0, "lpVehicleOutputInterface != NULL", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 520);  // :520
+    CGS_ASSERT_AT(lpDeformationInterface   != 0, "lpDeformationInterface != NULL", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 521);    // :521
 
     const VehicleInputInterface::UpdateNetworkTrafficEventQueue* const lpQueue =
         lpInputInterface->GetUpdateNetworkTrafficEvents();
@@ -281,7 +281,7 @@ void PhysicalTrafficManager::ProcessUpdateNetworkTrafficEvents(
 void PhysicalTrafficManager::UpdateNetworkTrafficVehicle(const UpdateNetworkTrafficEvent* lpEvent,
                                                          EntityId lTrafficPhysicsId)
 {
-    CGS_ASSERT(lTrafficPhysicsId.muValue != 0xFFFFFFFFu, "lTrafficPhysicsId.IsValid()");   // .cpp:560
+    CGS_ASSERT_AT(lTrafficPhysicsId.muValue != 0xFFFFFFFFu, "lTrafficPhysicsId.IsValid()", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 560);   // .cpp:560
 
     const s32 liTrafficIndex = static_cast<s32>((lTrafficPhysicsId.muValue >> 10) & 0x3FFFu);
     PhysicalTrafficVehicle* const lpTrafficVehicle = GetTrafficVehicle(liTrafficIndex);
