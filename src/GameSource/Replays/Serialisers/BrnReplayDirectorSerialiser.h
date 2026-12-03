@@ -25,7 +25,7 @@
 // set and not declared.
 // ============================================================================
 
-namespace BrnDirector { class DirectorModule; namespace Camera { class Camera; } }
+namespace BrnDirector { class DirectorModule; namespace Camera { struct Camera; } }
 
 namespace BrnReplays
 {

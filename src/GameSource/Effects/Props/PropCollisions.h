@@ -115,7 +115,7 @@ namespace BrnParticle
 
 namespace BrnPhysics { namespace Vehicle { struct RaceCarState; } }
 namespace BrnPhysics { namespace Props { class PropPhysicsDataHeader; } }
-namespace BrnDirector { namespace Camera { class Camera; } }
+namespace BrnDirector { namespace Camera { struct Camera; } }
 namespace BrnWorld { namespace PropEntityIO { struct PropVFXLocatorEvent; } }
 namespace CgsModule { template <typename T> class BaseEventQueue; }
 

@@ -78,7 +78,7 @@ namespace CgsResource { namespace Events { struct AcquireResourceResponse; } }
 namespace BrnResource { namespace GameDataIO { class AllocatorList; } }
 namespace BrnGame     { struct DispatchThreadInputBuffer; }
 namespace BrnWorld    { struct CollisionTag; }
-namespace BrnDirector { namespace Camera { class Camera; } }
+namespace BrnDirector { namespace Camera { struct Camera; } }
 namespace BrnPhysics  { namespace Vehicle { struct RaceCarState; } }
 namespace BrnPhysics  { namespace Deformation { struct DeformationOutputInterface; } }
 namespace BrnPhysics  { namespace ContactSpy { struct ContactSpyInterface; } }
