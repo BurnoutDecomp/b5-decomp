@@ -112,7 +112,7 @@ namespace BrnGame
 
     void AutoTestManager::LoadScripts()
     {
-        if (CgsSystem::HardwareInit::HasDetectedAutomaticTestingFile())
+        if (CgsSystem::HardwareInit::HasDetectedAutomatedTestingFile())
         {
             char lacFileName[1024];
             char lacLine[1024];

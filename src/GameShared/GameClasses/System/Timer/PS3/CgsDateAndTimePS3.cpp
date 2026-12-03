@@ -223,20 +223,13 @@ namespace CgsSystem
         return GetRawTimeValue() == lDateAndTime.GetRawTimeValue();
     }
 
-    // 0x828D6AB8 - the recovered standalone body is NOT a 64-bit raw compare. The asm
-    // compares the two FILETIME halves independently and ANDs the results:
-    //   if (this.muLowDateTime  >  rhs.muLowDateTime)  return false;   // bgt -> 0
-    //   if (this.muHighDateTime >= rhs.muHighDateTime) return false;   // !blt -> 0
-    //   return true;
-    // i.e. (this.low <= rhs.low) && (this.high < rhs.high). This is reproduced exactly
-    // as the binary does it (the fields at +4/+8 are dwLowDateTime/dwHighDateTime).
+    // 0x828D6AB8: the asm compares the two FILETIME halves independently, low (+4) first with a
+    // `bgt` straight to the false result, then the high half (+8), and materialises the bool
+    // (`li r11,1 ; blt ; li r11,0`), i.e. (low <= rhs.low) && (high < rhs.high), one expression.
     bool DateAndTime::operator<(const DateAndTime& lDateAndTime) const
     {
-        if (mFileTime.muLowDateTime > lDateAndTime.mFileTime.muLowDateTime)
-            return false;
-        if (mFileTime.muHighDateTime >= lDateAndTime.mFileTime.muHighDateTime)
-            return false;
-        return true;
+        return mFileTime.muLowDateTime <= lDateAndTime.mFileTime.muLowDateTime
+            && mFileTime.muHighDateTime < lDateAndTime.mFileTime.muHighDateTime;
     }
 
     bool DateAndTime::operator<=(const DateAndTime& lDateAndTime) const

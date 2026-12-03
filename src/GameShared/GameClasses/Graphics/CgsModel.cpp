@@ -53,27 +53,21 @@ namespace CgsGraphics
         return mppRenderables[static_cast<u32>(mpu8StateRenderableIndices[static_cast<u32>(leState)])];
     }
 
-    // DoesStateExist @ 0x822A0B60
-    //   cmpwi leState, 0x20 ; assert leState < E_STATE_COUNT
-    //   lbz   r10, 0x12(this)                 ; mu8NumStates
-    //   r11 = mu8NumStates - 1 ; if (leState < mu8NumStates - 1) r11 = leState
-    //     -> clamped index = min(leState, mu8NumStates - 1)
-    //   lwz   r9, 4(this) ; lbzx r11, r9, r11 ; r11 -= 255 ; cntlzw ; extract bit ->
-    //     bit set iff index == 255 ; xori 1 -> (index != 255)
-    //   result = (leState < mu8NumStates) & (clampedIndex != 255)
+    // DoesStateExist @ 0x822A0B60 (header-inline in the original, CgsModel.h:344; the assert names the
+    // header). ARTIST clamps the index with a signed Min(leState, mu8NumStates - 1) so the table load is
+    // always safe, loads it unconditionally, and ANDs the two flags without branching (`and`, not `&&`).
+    // STUCK 93.8: ours truncates each flag to a byte (clrlwi) before the `and`, ARTIST ands the raw words
+    // and truncates once (`and r11,r10,r11 ; clrlwi r3,r11,24`); bool / int / u8 flag types and an inline
+    // single expression were tried (cntlzw tail with int flags, branchy with &&).
     bool Model::DoesStateExist(State leState) const
     {
-        CGS_ASSERT(leState < E_STATE_COUNT, "leState < E_STATE_COUNT");
+        CGS_ASSERT_AT(leState < E_STATE_COUNT, "leState < E_STATE_COUNT", KAC_ARTIST_ASSERT_FILE, 344);
 
-        u32 luClampedIndex = mu8NumStates - 1u;
-        if (static_cast<u32>(leState) < mu8NumStates - 1u)
-        {
-            luClampedIndex = static_cast<u32>(leState);
-        }
-
-        const bool lbInRange = static_cast<u32>(leState) < mu8NumStates;
-        const bool lbUsed = mpu8StateRenderableIndices[luClampedIndex] != 255u;
-        return lbInRange && lbUsed;
+        const s32 liLast = mu8NumStates - 1;
+        const s32 liIndex = leState < liLast ? leState : liLast;
+        const bool lbUsed = mpu8StateRenderableIndices[static_cast<u32>(liIndex)] != 255;
+        const bool lbInRange = leState < mu8NumStates;
+        return lbInRange & lbUsed;
     }
 
     // GetLodDistance @ 0x822A0C00
@@ -273,14 +267,21 @@ namespace ModelInstanceCollector
     // std::_Sort<ModelInstanceInfo*,int> @0x82801A38. Recovered from _Med3
     // @0x827EFF78, which compares +0x00 with `cmplw` (UNSIGNED -- a pointer) and
     // falls through to +0x04 with `cmpw` (SIGNED -- the State enum) on a tie.
+    // The statement shape is ARTIST's: `<` returns true first, the tie test and the second field
+    // share one `return true`, and a single `return false` is the common exit (the `!=`-first and
+    // the value-returning `==` forms leave an extra duplicated tail in _Med3 / _Insertion_sort1).
     // -------------------------------------------------------------------------
     bool operator<(const ModelInstanceInfo& lrLeft, const ModelInstanceInfo& lrRight)
     {
-        if (lrLeft.mpModel != lrRight.mpModel)
+        if (lrLeft.mpModel < lrRight.mpModel)
         {
-            return lrLeft.mpModel < lrRight.mpModel;
+            return true;
         }
-        return lrLeft.meLodState < lrRight.meLodState;
+        if (lrLeft.mpModel == lrRight.mpModel && lrLeft.meLodState < lrRight.meLodState)
+        {
+            return true;
+        }
+        return false;
     }
 
     // -------------------------------------------------------------------------

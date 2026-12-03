@@ -16,35 +16,6 @@
 
 namespace CgsSystem
 {
-    namespace
-    {
-        u32 guTimerFlags = 0;     // dword_830EA8B0
-        s64 gBaseCounter = 0;     // qword_830EA8A8
-        s64 gFrequency = 0;       // qword_830EA8A0
-    }
-
-    u32 GetSystemTimeMS()
-    {
-        if ((guTimerFlags & 1) == 0)
-        {
-            guTimerFlags |= 1;
-            LARGE_INTEGER liNow;
-            QueryPerformanceCounter(&liNow);
-            gBaseCounter = liNow.QuadPart;
-        }
-        if ((guTimerFlags & 2) == 0)
-        {
-            guTimerFlags |= 2;
-            LARGE_INTEGER liFreq;
-            QueryPerformanceFrequency(&liFreq);
-            gFrequency = liFreq.QuadPart;
-        }
-
-        LARGE_INTEGER liNow;
-        QueryPerformanceCounter(&liNow);
-        return static_cast<u32>((liNow.QuadPart - gBaseCounter) * 1000 / gFrequency);
-    }
-
     // ARTIST 0x828D75A0 calls QueryPerformanceCounter then loads its complete qword with
     // `ld r3, var_10(r1)`. The return type is therefore u64 despite IDA's DWORD prototype.
     u64 GetSystemTimerBaseTime()
@@ -60,6 +31,19 @@ namespace CgsSystem
         LARGE_INTEGER liFreq;
         QueryPerformanceFrequency(&liFreq);
         return static_cast<u64>(liFreq.QuadPart);
+    }
+
+    // ARTIST 0x828D75F0: two function-local statics latched on the first call (the two bits of one
+    // guard word at 0x830EA8B0, bit 1 = base counter, bit 2 = frequency; the values at 0x830EA8A8 /
+    // 0x830EA8A0), each initialised by the helper above inlined; then elapsed milliseconds as an
+    // unsigned 64-bit multiply and divide (`mulli 1000 ; tdi ; divdu`).
+    u32 GetSystemTimeMS()
+    {
+        static u64 lu64BaseTime = GetSystemTimerBaseTime();
+        static u64 lu64Frequency = GetSystemTimerFrequency();
+
+        const u64 lu64Now = GetSystemTimerBaseTime();
+        return static_cast<u32>((lu64Now - lu64BaseTime) * 1000 / lu64Frequency);
     }
 
     // Available physical memory in bytes - the debug RenderMemory readout. The X360 RenderMemory calls

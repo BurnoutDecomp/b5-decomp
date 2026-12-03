@@ -269,7 +269,7 @@ namespace CgsInput
                 }
             }
 
-            if (liPort == 0 && CgsSystem::HardwareInit::HasDetectedAutomaticTestingFile())
+            if (liPort == 0 && CgsSystem::HardwareInit::HasDetectedAutomatedTestingFile())
                 gpBurnoutGame->mAutoTestManager.FillKeyBindings(lpPadInfo->maActionInfo);
 
             bool lbPadIdle = true;

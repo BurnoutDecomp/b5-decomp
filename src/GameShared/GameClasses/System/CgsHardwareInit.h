@@ -35,7 +35,7 @@ namespace CgsSystem
 
         static bool IsGuideOnScreen() { return mbIsGuideOnScreen; }
 
-        static bool HasDetectedAutomaticTestingFile() { return mbHasDetectedAutomaticTestingFile; }
+        static bool HasDetectedAutomatedTestingFile() { return mbHasDetectedAutomaticTestingFile; }
 
         static char* GetAutoScriptToRun() { return macAutoTestScriptToRun; }
 

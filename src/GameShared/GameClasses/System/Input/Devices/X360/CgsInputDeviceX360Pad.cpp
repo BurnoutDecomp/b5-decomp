@@ -22,7 +22,7 @@
 #include "GameShared/GameClasses/System/Input/Devices/X360/CgsInputDeviceX360Pad.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"   // CgsDev::StrStream (SetRumble's "WHEEL ERROR " assert text)
-#include "GameShared/GameClasses/System/CgsHardwareInit.h"     // CgsSystem::HardwareInit::HasDetectedAutomaticTestingFile (IsConnected)
+#include "GameShared/GameClasses/System/CgsHardwareInit.h"     // CgsSystem::HardwareInit::HasDetectedAutomatedTestingFile (IsConnected)
 #include "rw/math/fpu/scalar_operation.h"                      // rw::math::fpu::Clamp (SetRumble's wheel-arm fsel pair)
 #include "types.hpp"
 
@@ -225,7 +225,7 @@ namespace CgsInput
     // ============================================================================
     bool DeviceX360Pad::IsConnected() const
     {
-        if (CgsSystem::HardwareInit::HasDetectedAutomaticTestingFile())
+        if (CgsSystem::HardwareInit::HasDetectedAutomatedTestingFile())
         {
             return true;
         }
