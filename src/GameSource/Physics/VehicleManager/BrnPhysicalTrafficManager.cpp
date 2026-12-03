@@ -565,28 +565,28 @@ bool PhysicalTrafficVehicle::IsSimple() const
 //   assert. Returns true only for the ATTACHED state. Pure member reads -- no body type needed.
 bool PhysicalTrafficVehicle::HasNonBrokenJoint() const
 {
-    CGS_ASSERT(meArticulatedJointState >= E_ARTICULATE_JOINT_NONE
-                   && meArticulatedJointState < E_ARTICULATE_JOINT_COUNT,
-               "meArticulatedJointState >= E_ARTICULATE_JOINT_NONE && meArticulatedJointState < E_ARTICULATE_JOINT_COUNT");
+    // Asserts at BrnPhysicalTrafficVehicle.h lines 515 / 615 / 621 / 622 / 628 (ARTIST li r5 0x203, 0x267,
+    // 0x26D, 0x26E, 0x274): a switch on the state (`cmplwi 1; blt; beq`), the invalid state streamed.
+    CGS_ASSERT_AT(meArticulatedJointState >= E_ARTICULATE_JOINT_NONE
+                      && meArticulatedJointState < E_ARTICULATE_JOINT_COUNT,
+                  "meArticulatedJointState >= E_ARTICULATE_JOINT_NONE && meArticulatedJointState < E_ARTICULATE_JOINT_COUNT",
+                  CGS_ARTIST_FILE, 515);
 
-    if (meArticulatedJointState == E_ARTICULATE_JOINT_NONE)
+    switch (meArticulatedJointState)
     {
-        CGS_ASSERT(miJointIndex == -1, "miJointIndex == -1");
-    }
-    else if (meArticulatedJointState == E_ARTICULATE_JOINT_ATTACHED)
-    {
-        CGS_ASSERT(miJointIndex >= 0, "miJointIndex >= 0");
-        CGS_ASSERT(GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_CAB
-                       || GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_TRAILER,
-                   "GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_CAB || GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_TRAILER");
-    }
-    else
-    {
-        // X360: an inlined StrStream builds "Invalid joint state: <meArticulatedJointState>" and
-        // fires the assert at BrnPhysicalTrafficVehicle.h:628. The streamed value is approximated by
-        // the static prefix (same convention as the other StrStream asserts in this TU); the branch
-        // is only reachable for an out-of-range state, so the fire is unconditional here.
-        CGS_FAIL("Invalid joint state: ");
+        case E_ARTICULATE_JOINT_NONE:
+            CGS_ASSERT_AT(miJointIndex == -1, "miJointIndex == -1", CGS_ARTIST_FILE, 615);
+            break;
+        case E_ARTICULATE_JOINT_ATTACHED:
+            CGS_ASSERT_AT(miJointIndex >= 0, "miJointIndex >= 0", CGS_ARTIST_FILE, 621);
+            CGS_ASSERT_AT(GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_CAB
+                              || GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_TRAILER,
+                          "GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_CAB || GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_TRAILER",
+                          CGS_ARTIST_FILE, 622);
+            break;
+        default:
+            CGS_FAIL_STREAM_AT("Invalid joint state: " << meArticulatedJointState, CGS_ARTIST_FILE, 628);
+            break;
     }
 
     return meArticulatedJointState == E_ARTICULATE_JOINT_ATTACHED;
@@ -953,21 +953,30 @@ bool PhysicalTrafficManager::ValidateTrafficContact(
     CGS_ASSERT_AT(lpContact->muVolumeInstanceIdA.GetEntityIDOwner() == KU_ENTITYTYPE_TRAFFIC_VEHICLE,
                "lpContact->muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 3594); // .cpp:3594
 
-    // ---- inlined GetTrafficPhysicsEntityIDFromGlobalEntityID_Safe ----
-    const u32 luGlobalIndex = lpContact->muVolumeInstanceIdA.GetEntityIDEntityIndex();
-    CGS_ASSERT_AT(luGlobalIndex < sizeof(mu8GlobalToPhysicalEntityIndexMap),
-               "lGlobalEntityId.GetEntityIndex() < sizeof(mu8GlobalToPhysicalEntityIndexMap)", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 944);   // h:944
-
-    const u8 lu8PhysicalIndex = mu8GlobalToPhysicalEntityIndexMap[luGlobalIndex];
-    if (lu8PhysicalIndex == KU8_INVALID_MAP)
+    // The traffic manager's header-inline Safe lookup (DWARF h:239) as ARTIST inlines it here
+    // (0x825CAD58..0x825CADF4); the locals are DWARF's (cpp:3597 / :3598 / :3605).
+    const CgsSceneManager::EntityId lTrafficGlobalEntityId = lpContact->muVolumeInstanceIdA.GetEntityId();   // cpp:3597
+    CgsSceneManager::EntityId lTrafficPhysicsEntityId = CgsSceneManager::K_INVALID_ENTITY_ID;                // cpp:3598
+    bool lbTrafficIsAlive;                                                                                    // cpp:3605
+    CGS_ASSERT_AT(lTrafficGlobalEntityId.GetEntityIndex() < sizeof(mu8GlobalToPhysicalEntityIndexMap),
+                  "lGlobalEntityId.GetEntityIndex() < sizeof(mu8GlobalToPhysicalEntityIndexMap)", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 944);
+    const u8 lu8PhysicalIndex = mu8GlobalToPhysicalEntityIndexMap[lTrafficGlobalEntityId.GetEntityIndex()];
+    if (lu8PhysicalIndex != KU8_INVALID_MAP)
+    {
+        lTrafficPhysicsEntityId.Set(KU_ENTITYTYPE_TRAFFIC_VEHICLE, lu8PhysicalIndex, 0);
+        lbTrafficIsAlive = true;
+    }
+    else
+    {
+        lbTrafficIsAlive = false;
+    }
+    if (!lbTrafficIsAlive)
     {
         return false;
     }
-    CGS_ASSERT_AT(lu8PhysicalIndex < (1u << KU_NUM_BITS_FOR_ENTITY_NUM),
-               "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)", CGS_ARTIST_CGSENTITYID_H_FILE, 116);
 
     const PhysicalTrafficVehicle* const lpTrafficVehicle =
-        GetTrafficVehicle(static_cast<s32>(lu8PhysicalIndex));
+        GetTrafficVehicle(static_cast<s32>(lTrafficPhysicsEntityId.GetEntityIndex()));                       // cpp:3619
 
     // B is not the world -> nothing to filter against; accept.
     if (lpContact->muVolumeInstanceIdB.GetEntityIDOwner() != 0u)

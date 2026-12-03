@@ -42,6 +42,7 @@
 #include "types.hpp"           // s32, s8, u8, u16, u32, f32
 #include "BrnCommonTypes.h"    // Vector3, Matrix44Affine, VecFloat, EntityId
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
+#include "GameSource/World/BrnEntityTypes.h"                     // BrnWorld::E_ENTITYTYPE_RACECAR / _TRAFFIC_VEHICLE
 // ⛔⛔ THE RIGID-BODY HANDLE HERE IS EIGHT BYTES, AND UNTIL 2026-08-04 THIS HEADER MADE IT FOUR
 // (task #141). BrnCommonTypes.h declared a GLOBAL-namespace stand-in `struct RigidBodyId
 // { u32 muValue; }`, and the three uses below were UNQUALIFIED, so inside
@@ -759,21 +760,24 @@ namespace Deformation
     // ==========================================================================================
     inline s32 DeformationManager::FindModelIndexByEntityID(CgsSceneManager::EntityId lEntityId) const
     {
-        const u32 luOwner = static_cast<u32>(lEntityId) >> 24;   // srwi r25,r27,24
         // 0x8259BBEC..0x8259BC7C: one streamed assert for any owner but RACECAR (1) / TRAFFIC (2),
         // "Bad entityID finding car: " << id << "\n" (strings 0x8208C7C4, 0x82001CC4).
-        CGS_ASSERT_STREAM_AT(luOwner == 1u || luOwner == 2u,
+        // DWARF (the _compile/BrnPhysicsUnity dump) lists only lStrStream (:694),
+        // lu16RaceCarIndex (:699) and lu16TrafficIndex (:708): the owner is read through the
+        // EntityId each time, and ARTIST re-tests it after the assert (0x8259BC80).
+        CGS_ASSERT_STREAM_AT(lEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR ||
+                             lEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
                              "Bad entityID finding car: " << static_cast<u32>(lEntityId) << "\n",
                              CGS_ARTIST_BRNDEFORMATIONMANAGER_H_FILE, 695);
-        if (luOwner == 1u)   // BrnWorld::E_ENTITYTYPE_RACECAR
+        if (lEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR)
         {
-            const u16 lu16RaceCarIndex = static_cast<u16>((static_cast<u32>(lEntityId) >> 10) & 0x3FFFu);
+            const u16 lu16RaceCarIndex = lEntityId.GetEntityIndex();
             CGS_ASSERT_AT(lu16RaceCarIndex < 8u, "lu16RaceCarIndex < Vehicle::ku8MaxNumRaceCars",
                           CGS_ARTIST_BRNDEFORMATIONMANAGER_H_FILE, 701);
             return ma8RaceCarToModelIndex[lu16RaceCarIndex];
         }
 
-        const u16 lu16TrafficIndex = static_cast<u16>((static_cast<u32>(lEntityId) >> 10) & 0x3FFFu);
+        const u16 lu16TrafficIndex = lEntityId.GetEntityIndex();
         CGS_ASSERT_AT(lu16TrafficIndex < 0x14u,
                       "lu16TrafficIndex < Vehicle::ku8TotalMaxNumPhysicalTraffic",
                       CGS_ARTIST_BRNDEFORMATIONMANAGER_H_FILE, 710);

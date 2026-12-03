@@ -49,7 +49,14 @@ namespace BrnWorld
     {
         friend class CollisionDebugComponent;
 
-        void Construct();                              // :110 (own slice)
+        // :110, header-inline (ARTIST has no out-of-line copy). The invalid tag: group 0xFFFF,
+        // material 0x8000, as BaseContact::Construct stores it (0x8259F7DC: `li r10,-1;
+        // li r11,-0x8000; sth r10,8; sth r11,0xa`) and as every prefilled contact carries it.
+        void Construct()
+        {
+            mu16MaterialTag = KU_COLLISION_MASK_TOP_BIT;
+            mu16GroupTag    = 0xFFFF;
+        }
         // LegacySrc BrnCollisionTag.h uses material then group. ARTIST 825D6CDC and
         // 825D6CE0 store the material at +2 and the group at +0.
         void Construct(u16 lu16Material, u16 lu16Group)

@@ -128,28 +128,26 @@ namespace Vehicle
     // Returns true and writes the packed physics id when the map slot is occupied; false when the
     // slot holds the 0x7F "no vehicle" sentinel.
     // -------------------------------------------------------------------------------------------
-    bool VehicleManager::GetTrafficPhysicsEntityIDFromGlobalEntityID_Safe(u32 luGlobalEntityId,
+    bool VehicleManager::GetTrafficPhysicsEntityIDFromGlobalEntityID_Safe(CgsSceneManager::EntityId lGlobalEntityId,
                                                                           CgsSceneManager::EntityId* lpOutPhysicsEntityId)
     {
+        // DWARF BrnVehicleManager.h:554. ARTIST's asserts name BrnPhysicalTrafficManager.h:943 / :944: the
+        // traffic manager's header-inline Safe lookup (DWARF h:239) is expanded here (as a member call the XDK
+        // keeps the 216 B body out of line, with its asserts removed it inlines it), its index built by
+        // EntityId::Set (CgsEntityId.h:116 at 0x825B4E6C). No local: the entity index is read through
+        // GetEntityIndex() at both uses.
         CGS_ASSERT_AT(lpOutPhysicsEntityId != 0, "lpOutPhysicsEntityId != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 943);
-
-        const u32 luGlobalIndex = (luGlobalEntityId >> KU_ENTITY_INDEX_SHIFT) & KU_ENTITY_INDEX_MASK;
-        // RE-SEATED 2026-08-03: the map is the embedded traffic manager's own member
-        // (VehicleManager +149456 == 44768 + 104688), not a sibling of VehicleManager. The assert
-        // condition is the console's own text, and it can now be spelled against the real
-        // `sizeof(map)` it names instead of against a hand-copied 600.
-        CGS_ASSERT_AT(luGlobalIndex < sizeof(mPhysicalTrafficManager.mu8GlobalToPhysicalEntityIndexMap),
-                   "lGlobalEntityId.GetEntityIndex() < sizeof(mu8GlobalToPhysicalEntityIndexMap)", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 944);
+        CGS_ASSERT_AT(lGlobalEntityId.GetEntityIndex() < sizeof(mPhysicalTrafficManager.mu8GlobalToPhysicalEntityIndexMap),
+                      "lGlobalEntityId.GetEntityIndex() < sizeof(mu8GlobalToPhysicalEntityIndexMap)", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 944);
 
         const unsigned char lu8PhysicalIndex =
-            mPhysicalTrafficManager.mu8GlobalToPhysicalEntityIndexMap[luGlobalIndex];
-        if (lu8PhysicalIndex == KU8_NO_PHYSICAL_VEHICLE)
-            return false;
-
-        // (asm fires a debug assert that the physical index is < 0x4000 here; debug-only, not reproduced.)
-        *lpOutPhysicsEntityId =
-            (static_cast<u32>(lu8PhysicalIndex) << KU_ENTITY_INDEX_SHIFT) | KU_ENTITYTYPE_TRAFFIC_VEHICLE_BITS;
-        return true;
+            mPhysicalTrafficManager.mu8GlobalToPhysicalEntityIndexMap[lGlobalEntityId.GetEntityIndex()];
+        if (lu8PhysicalIndex != KU8_NO_PHYSICAL_VEHICLE)
+        {
+            lpOutPhysicsEntityId->Set(KU_ENTITYTYPE_TRAFFIC_VEHICLE_BITS >> 24, lu8PhysicalIndex, 0);
+            return true;
+        }
+        return false;
     }
 
     // -------------------------------------------------------------------------------------------

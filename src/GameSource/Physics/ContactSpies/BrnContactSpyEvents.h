@@ -3,12 +3,14 @@
 #include "BrnCommonTypes.h"
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 #include "SharedClasses/World/BrnCollisionTag.h"   // BrnWorld::CollisionTag
+#include "GameSource/World/BrnEntityTypes.h"       // BrnWorld::E_ENTITYTYPE_WORLD
 
 // The scene-manager potential-contact record consumed by BaseContact::Construct
 // (its canonical home is GameShared/GameClasses/SceneManager/SharedIO/CgsPotentialContact.h).
 // Forward-declared here so the header does not pull in the SceneManager IO tree; the
 // factory .cpp includes the full definition.
 namespace CgsSceneManager { namespace SceneManagerIO { class PotentialContact; } }
+namespace CgsPhysics { namespace PhysicsSimulationIO { class OutContactSpy; } }
 
 namespace BrnPhysics
 {
@@ -40,14 +42,19 @@ namespace BrnPhysics
             Vector3      mPointOnA;
             Vector3      mPointOnB;
 
-            // BrnContactSpyEvents.h:238 static factory (X360 0x8259F6F8). Stamps *lpResult
-            // from the spy's five leading stress/geometry vectors (lpInSpy[0..4]) plus the
-            // scene-manager potential contact's entity words (each VolumeInstanceId's HIGH
-            // dword) and swapped/sentinel poly tag.
-            static BaseContact* Construct(
-                BaseContact* lpResult,
-                const Vector3* lpInSpy,
+            // DWARF BrnContactSpyEvents.h:68, a void member (ARTIST 0x8259F6F8 leaves r3 as it
+            // came in, so nothing is returned). Copies the spy's five stress/geometry rows and
+            // takes the entity words and the tag from the scene-manager potential contact.
+            void Construct(
+                const CgsPhysics::PhysicsSimulationIO::OutContactSpy* lpInSpy,
                 const CgsSceneManager::SceneManagerIO::PotentialContact* lpInPotentialContact);
+
+            // DWARF :71, header-inline. ARTIST reloads the owner byte from mEntityIdB in memory
+            // (0x8259F7B0 `lbz r11,4(r31)`), not from the register it was just stored from.
+            bool IsContactWithWorld() const
+            {
+                return mEntityIdB.GetOwner() == BrnWorld::E_ENTITYTYPE_WORLD;
+            }
         };
 
         // A resolved contact involving a race car. Adds no members of its own over

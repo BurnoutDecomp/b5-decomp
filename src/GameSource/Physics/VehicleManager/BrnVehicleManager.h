@@ -1436,7 +1436,7 @@ namespace Vehicle
         // global->physical index map. Returns true and writes *lpOutPhysicsEntityId (packed
         // (physicalIndex << 10) | E_ENTITYTYPE_TRAFFIC_VEHICLE bits) when the map slot is not the 0x7F
         // "no vehicle" sentinel; returns false otherwise.
-        bool GetTrafficPhysicsEntityIDFromGlobalEntityID_Safe(u32 luGlobalEntityId,
+        bool GetTrafficPhysicsEntityIDFromGlobalEntityID_Safe(CgsSceneManager::EntityId lGlobalEntityId,
                                                               CgsSceneManager::EntityId* lpOutPhysicsEntityId);
 
         // DWARF :1025 -- resolve a GLOBAL entity

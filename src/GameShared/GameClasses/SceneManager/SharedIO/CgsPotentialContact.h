@@ -84,8 +84,11 @@ namespace SceneManagerIO
         }
         u16  GetMaterialTagA() const;           // :39
         u16  GetGroupTagA() const;              // :43
-        u16  GetMaterialTagB() const;           // :47
-        u16  GetGroupTagB() const;              // :51
+        // :47 / :51, header-inline (no ARTIST function). BaseContact::Construct stores the
+        // high half of muPolyTagB as the material and the low half as the group
+        // (0x8259F7C0..0x8259F7D0: lwz 0x44; srwi 16 -> sth +0xA; low half -> sth +8).
+        u16  GetMaterialTagB() const { return static_cast<u16>(muPolyTagB >> 16); }
+        u16  GetGroupTagB() const    { return static_cast<u16>(muPolyTagB & 0x0000FFFF); }
         u16  GetPrimitiveIndexA() const;        // :54
         u16  GetPrimitiveIndexB() const;        // :57
     };

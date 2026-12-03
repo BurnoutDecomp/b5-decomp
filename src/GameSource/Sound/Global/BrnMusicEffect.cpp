@@ -8,6 +8,7 @@
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiStateInterface.h"
 #include "GameSource/Sound/Module/LogicModule/BrnMessageData.h"
 #include "GameShared/GameClasses/Sound/Playback/CgsCommon.h"
+#include "rw/math/fpu/scalar_operation.h"   // rw::math::fpu::IsZero (DWARF JumpHpf::Prepare / Release)
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // ARTIST assert locations
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
@@ -46,24 +47,18 @@ f32 KF_JUMP_HPF_OPEN_FREQUENCY = 2000.0f;
 f32 KF_JUMP_HPF_OPEN_TIME = 3.0f;
 f32 KF_JUMP_HPF_CLOSE_TIME = 1.0f;
 
+// DWARF BrnMusicEffect.cpp:65 `const float32_t KF_JUMPHPF_OPENING_FREQ` (value not in the PS3 dump). ARTIST's
+// .rdata holds 230.0 at 0x820AA558, in declaration order after the 300.0 of KF_MIN_LPF_FREQ (:62) and before
+// KAPC_RACE_END_NAMES (:79, 0x820AA560); JumpHpf::Construct / Prepare / Release read it as the rest frequency.
+// Notify(14) opens towards KF_JUMP_HPF_OPEN_FREQUENCY (2 kHz) over 3 s; Notify(14, closed) / a crash closes
+// back to it over 1 s.
+const f32 KF_JUMPHPF_OPENING_FREQ = 230.0f;
+
 namespace
 {
     // K_NULL_NAME is 0 (CgsCommon.h: "not a recon'd standalone ctor TU -- K_NULL_NAME
     // semantics are 0"). The X360 reads it out of dword_830082A8.
     const u32 KU_NULL_NAME = 0u;
-
-    // DWARF BrnMusicEffect.cpp:33/36/39 -- the jump high-pass constants, read out of
-    // the ARTIST image (tools/re/x360rd.py): flt_82F2CE70 / flt_82F2CE74 / flt_82F2CE78.
-    // Notify(14) opens towards 2 kHz over 3 s; Notify(14, closed) / a crash closes
-    // back to the 230 Hz rest (flt_820AA558) over 1 s.
-    const f32 KF_JUMP_HPF_REST_FREQUENCY = 230.0f;   // flt_820AA558
-
-    // RwMathFPU::IsZero as the console inlines it in JumpHpf::Prepare @0x82687530 /
-    // ::Release @0x82687690: |x| <= FLT_EPSILON (flt_820AA114 / flt_82002514).
-    inline bool JumpHpfIsZero(f32 afValue)
-    {
-        return afValue <= 1.1920929e-7f && afValue >= -1.1920929e-7f;
-    }
 
     // X360 MusicEffect.cpp KI_NUM_PICTURE_PARADISE_NAMES == 22, asserted at
     // UpdateParams @0x826FE5C8 ("miPicParadiseMusic < KI_NUM_PICTURE_PARADISE_NAMES").
@@ -270,7 +265,7 @@ MusicEffect::~MusicEffect() {}
 //   stfs f12, 0x38(r30) ; stfs f0, 0x40(r30) ; stw r9, 0x34(r30)
 void MusicEffect::JumpHpf::Construct()
 {
-    mfStartFrequency   = KF_JUMP_HPF_REST_FREQUENCY;
+    mfStartFrequency   = KF_JUMPHPF_OPENING_FREQ;
     mfCurrentFrequency = 0.0f;
     meState            = E_JUMPHPFSTATE_CONSTRUCTED;
 }
@@ -291,11 +286,11 @@ bool MusicEffect::JumpHpf::Prepare(f32 afTargetFrequency, f32 afTime)
     {
     case E_JUMPHPFSTATE_CONSTRUCTED:
     case E_JUMPHPFSTATE_IDLE:
-        mfCurrentFrequency = KF_JUMP_HPF_REST_FREQUENCY;
+        mfCurrentFrequency = KF_JUMPHPF_OPENING_FREQ;
         // fall through
     case E_JUMPHPFSTATE_CLOSING:
         mfStartFrequency = mfCurrentFrequency;
-        CGS_ASSERT_AT(!JumpHpfIsZero(mfStartFrequency), "!RwMathFPU::IsZero(mfStartFrequency)", BRN_MUSICEFFECT_CPP_FILE, 1963);
+        CGS_ASSERT_AT(!rw::math::fpu::IsZero(mfStartFrequency), "!RwMathFPU::IsZero(mfStartFrequency)", BRN_MUSICEFFECT_CPP_FILE, 1963);
         mfFrequencyGain = afTargetFrequency / mfStartFrequency;
         mfTime          = afTime;
         mfTimeThrough   = 0.0f;
@@ -305,7 +300,7 @@ bool MusicEffect::JumpHpf::Prepare(f32 afTargetFrequency, f32 afTime)
     case E_JUMPHPFSTATE_OPEN:
         break;
     default:
-        CGS_FAIL("Unhandled state ");
+        CGS_FAIL_STREAM_AT("Unhandled state " << meState << "\n", BRN_MUSICEFFECT_CPP_FILE, 1983);
         break;
     }
     return true;
@@ -330,14 +325,14 @@ bool MusicEffect::JumpHpf::Release(f32 afTime)
     case E_JUMPHPFSTATE_OPENING:
     case E_JUMPHPFSTATE_OPEN:
         mfStartFrequency = mfCurrentFrequency;
-        CGS_ASSERT_AT(!JumpHpfIsZero(mfStartFrequency), "!RwMathFPU::IsZero(mfStartFrequency)", BRN_MUSICEFFECT_CPP_FILE, 2021);
-        mfFrequencyGain = KF_JUMP_HPF_REST_FREQUENCY / mfStartFrequency;
+        CGS_ASSERT_AT(!rw::math::fpu::IsZero(mfStartFrequency), "!RwMathFPU::IsZero(mfStartFrequency)", BRN_MUSICEFFECT_CPP_FILE, 2021);
+        mfFrequencyGain = KF_JUMPHPF_OPENING_FREQ / mfStartFrequency;
         mfTime          = afTime;
         mfTimeThrough   = 0.0f;
         meState         = E_JUMPHPFSTATE_CLOSING;
         break;
     default:
-        CGS_FAIL("Unhandled state ");
+        CGS_FAIL_STREAM_AT("Unhandled state " << meState << "\n", BRN_MUSICEFFECT_CPP_FILE, 2034);
         break;
     }
     return true;
@@ -360,24 +355,28 @@ void MusicEffect::JumpHpf::Update(f32 afDeltaTime)
         break;
     case E_JUMPHPFSTATE_OPENING:
     case E_JUMPHPFSTATE_CLOSING:
-    {
-        const EJumpFilterState lePrev = meState;
         mfTimeThrough += afDeltaTime;
-        if (mfTimeThrough >= mfTime)
+        if (mfTimeThrough < mfTime)
         {
-            mfCurrentFrequency = mfFrequencyGain * mfStartFrequency;
-            meState = (lePrev == E_JUMPHPFSTATE_OPENING) ? E_JUMPHPFSTATE_OPEN
-                                                         : E_JUMPHPFSTATE_IDLE;
+            // DWARF lfNormalisedTime (BrnMusicEffect.cpp:2061); ARTIST's pow call is 0x82C09970 + frsp.
+            const f32 lfNormalisedTime = mfTimeThrough / mfTime;
+            mfCurrentFrequency = mfStartFrequency * powf(mfFrequencyGain, lfNormalisedTime);
         }
         else
         {
-            mfCurrentFrequency =
-                mfStartFrequency * powf(mfFrequencyGain, mfTimeThrough / mfTime);
+            mfCurrentFrequency = mfFrequencyGain * mfStartFrequency;
+            if (meState == E_JUMPHPFSTATE_OPENING)
+            {
+                meState = E_JUMPHPFSTATE_OPEN;
+            }
+            else
+            {
+                meState = E_JUMPHPFSTATE_IDLE;
+            }
         }
         break;
-    }
     default:
-        CGS_FAIL("Unhandled state ");
+        CGS_FAIL_STREAM_AT("Unhandled state " << meState << "\n", BRN_MUSICEFFECT_CPP_FILE, 2097);
         break;
     }
 }
@@ -1311,13 +1310,13 @@ void MusicEffect::Notify(const CgsSound::Io::MessageHeader* apMessage)
         }
         else
         {
-            CGS_FAIL("Unhandled junkyard ambience type");
+            CGS_FAIL_AT("Unhandled junkyard ambience type", BRN_MUSICEFFECT_CPP_FILE, 1281);
         }
         break;
     }
 
     default:
-        CGS_FAIL("Notify : Unexpected event ");
+        CGS_FAIL_STREAM_AT("Notify : Unexpected event " << apMessage->GetEventId() << "\n", BRN_MUSICEFFECT_CPP_FILE, 1289);
         break;
     }
 }

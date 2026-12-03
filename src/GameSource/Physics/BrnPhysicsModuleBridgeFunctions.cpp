@@ -405,129 +405,68 @@ namespace BrnPhysics
         CGS_ASSERT_AT(lpRawContact != 0, "lpRawContact != NULL", KAC_BRIDGE_FUNCTIONS_FILE, 1208);               // :1208
         CGS_ASSERT_AT(lpPotentialContact != 0, "lpPotentialContact != NULL", KAC_BRIDGE_FUNCTIONS_FILE, 1209);   // :1209
 
-        // ============================================================================================
-        // [DIAG] NOT IN THE X360 BINARY -- the CONTACT-QUEUE FILL WITNESS. BRN_VFXFEED_PROBE=1.
-        //
-        // WHY. Four of the effects lane's dead effects are drains of the queues this switch fills,
-        // and for each of them "the producer never produced" and "the consumer was never written"
-        // look identical from the effects side:
-        //   RaceCarContact          -> EffectsModule::ProcessRaceCarContacts @0x82297C08 (NO BODY),
-        //                              which is the sole caller of HandleBurstDebris @0x82290BC8
-        //                              (NO BODY) -- i.e. THE CRASH DEBRIS BURST.
-        //   PhysicalCarPartContact  -> ProcessCarDetatchedPartContacts (the detached-part sparks)
-        //   PropContact             -> the prop contact drain
-        //   TrafficContact          -> the traffic contact drain
-        // EffectsModule::ProcessCarContactQueues @0x8229B7F8, which calls the first three, is an
-        // announced no-op in this tree, so nothing downstream can report on these counts at all.
-        // The hinged-part queue is NOT filled here (it has one producer, PhysicalBodyPart::
-        // AddContactSpy, measured separately by [spy]); this rung covers the other four.
-        //
-        // The counters are bumped where the console DISPATCHES, so a `dropped` tick is the console's
-        // own jump-table default (owners 0/4/5/8/>=12), not a reconstruction gap -- which is the one
-        // distinction a bare "queue length" reading at the far end could not make.
-        // COST WHEN OFF: one bool test per stored contact.
-        //
-        // ⭐⭐ 2026-09-06, contact-census wave: THE SIX NAMED BUCKETS COULD NOT DECOMPOSE `dropped`,
-        // and `dropped` was 49% of a 40,000-store census (racecar=489 traffic=0 prop=12810
-        // carpart=7190 wheel=0 dropped=19511, run vfxprod_C). A single lumped default bin is the
-        // "max statistic that cannot tell one row at the cap from all rows" shape -- owner 0
-        // (WORLD), owner 8 (an ATTACHED race-car wheel) and owner 12 (a PHYSICAL TRAFFIC CAR, whose
-        // simulation id carries `oris r11,r11,0xC00` from PhysicalTrafficManager::
-        // SendCreateRemoveTrafficEvents @0x825F222C/@0x825F2CA0) are three completely different
-        // findings and the old rung printed one number for all three. So the A-side owner is now
-        // histogrammed WHOLE (0..15 + an over-15 bin), and for every store that lands in the
-        // console's default arm the B-side owner is histogrammed too -- because a dropped store's
-        // partner owner is what says WHICH contact it is the reciprocal of.
-        //
-        // ⭐ WHY THE B HISTOGRAM IS THE LOAD-BEARING HALF. ProcessContactSpy stores EVERY surviving
-        // contact TWICE -- as-is, then A/B-swapped (asm 0x825AB890 and 0x825AB958, one straight-line
-        // tail with no branch between, verified instruction by instruction). So a contact against
-        // the WORLD contributes one store with A=<entity> and one with A=0, and owner 0 is not in
-        // the console's jump table (`addi r11,r11,-1 ; cmplwi r11,0xA ; bgt default` @0x825A5E24 --
-        // owners 1..11 ONLY). Half of every world contact's stores is therefore dropped BY DESIGN,
-        // on the console too. The prediction this rung tests: dropped == count(ownerA==0), and the
-        // B-owners of those dropped stores are exactly the entity owners of the non-dropped half.
-        // Bounded: two 17-entry tables, one line per report period.
-        // ============================================================================================
-        {
-        }
-
         switch (GetIdOwner(lpRawContact->mIDA))
         {
             case 1u:    // E_ENTITYTYPE_RACECAR
             case 11u:   // E_ENTITYTYPE_PROP_COLLISION_RACECAR
             {
-                ContactSpy::RaceCarContact lContact;
-                ContactSpy::BaseContact::Construct(&lContact,
-                                                   &lpRawContact->mFrictionStress,
-                                                   lpPotentialContact);
-                mContactData.AddContact(lContact);
+                ContactSpy::RaceCarContact lRaceCarContact;                                  // :1216
+                lRaceCarContact.Construct(lpRawContact, lpPotentialContact);
+                mContactData.AddContact(lRaceCarContact);
                 break;
             }
 
             case 2u:    // E_ENTITYTYPE_TRAFFIC_VEHICLE
             {
-                ContactSpy::TrafficContact lContact;
-                ContactSpy::BaseContact::Construct(&lContact,
-                                                   &lpRawContact->mFrictionStress,
-                                                   lpPotentialContact);
-                mContactData.AddContact(lContact);
-                break;
-            }
-
-            case 3u:    // E_ENTITYTYPE_PROP
-            {
-                // The X360 prefills the local before CreateContactEvent: zero entity words, the
-                // 0xFFFF8000 collision-tag sentinel, and five zeroed vectors (vspltisw 0 splats).
-                ContactSpy::PropContact lContact;
-                lContact.mEntityIdA     = 0;
-                lContact.mEntityIdB     = 0;
-                lContact.mCollisionTagB.Construct(0x8000, 0xFFFF);
-                lContact.mFrictionStress.SetZero();   // the five vspltisw-0 stvx splats
-                lContact.mNormalStress.SetZero();
-                lContact.mNormal.SetZero();
-                lContact.mPointOnA.SetZero();
-                lContact.mPointOnB.SetZero();
-
-                mPropManager.CreateContactEvent(&lContact, lpRawContact, lpPotentialContact);
-
-                // The prop-vs-vehicle B-id patch: when the raw B id says PROP_COLLISION_RACECAR
-                // (11) and the potential contact's B owner is RACECAR (1) -- or 12/TRAFFIC (2) --
-                // the event's B entity word becomes the potential contact's real B entity word.
-                const u32 luRawOwnerB = GetIdOwner(lpRawContact->mIDB);
-                const u32 luPotIdBHi  = static_cast<u32>(lpPotentialContact->muVolumeInstanceIdB.muId >> 32);
-                const u32 luPotOwnerB = luPotIdBHi >> 24;
-                if ((luRawOwnerB == 11u && luPotOwnerB == 1u) ||
-                    (luRawOwnerB == 12u && luPotOwnerB == 2u))
-                {
-                    lContact.mEntityIdB = luPotIdBHi;
-                }
-
-                mContactData.AddContact(lContact);
+                ContactSpy::TrafficContact lTrafficContact;                                  // :1226
+                lTrafficContact.Construct(lpRawContact, lpPotentialContact);
+                mContactData.AddContact(lTrafficContact);
                 break;
             }
 
             case 6u:    // E_ENTITYTYPE_RACECAR_DEFORMABLE_PART
             case 7u:    // E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART
             {
-                ContactSpy::PhysicalCarPartContact lContact;
-                ContactSpy::BaseContact::Construct(&lContact,
-                                                   &lpRawContact->mFrictionStress,
-                                                   lpPotentialContact);
-                mDeformationManager.CreateDetachedPartContactEvent(&lContact, lpRawContact, lpPotentialContact);
-                mContactData.AddContact(lContact);
+                ContactSpy::PhysicalCarPartContact lPartContact;                             // :1238
+                lPartContact.Construct(lpRawContact, lpPotentialContact);
+                mDeformationManager.CreateDetachedPartContactEvent(&lPartContact, lpRawContact, lpPotentialContact);
+                mContactData.AddContact(lPartContact);
                 break;
             }
 
             case 9u:    // E_ENTITYTYPE_DETACHED_RACECAR_WHEEL
             case 10u:   // E_ENTITYTYPE_DETACHED_TRAFFIC_WHEEL
             {
-                ContactSpy::PhysicalCarPartContact lContact;
-                ContactSpy::BaseContact::Construct(&lContact,
-                                                   &lpRawContact->mFrictionStress,
-                                                   lpPotentialContact);
-                mDeformationManager.CreateDetachedWheelContactEvent(&lContact, lpRawContact, lpPotentialContact);
-                mContactData.AddContact(lContact);
+                ContactSpy::PhysicalCarPartContact lPartContact;                             // :1254
+                lPartContact.Construct(lpRawContact, lpPotentialContact);
+                mDeformationManager.CreateDetachedWheelContactEvent(&lPartContact, lpRawContact, lpPotentialContact);
+                mContactData.AddContact(lPartContact);
+                break;
+            }
+
+            case 3u:    // E_ENTITYTYPE_PROP
+            {
+                ContactSpy::PropContact lPropContact;                                        // :1269
+                lPropContact.mEntityIdA     = 0;
+                lPropContact.mEntityIdB     = 0;
+                lPropContact.mCollisionTagB.Construct();
+                lPropContact.mFrictionStress.SetZero();
+                lPropContact.mNormalStress.SetZero();
+                lPropContact.mNormal.SetZero();
+                lPropContact.mPointOnA.SetZero();
+                lPropContact.mPointOnB.SetZero();
+
+                mPropManager.CreateContactEvent(&lPropContact, lpRawContact, lpPotentialContact);
+
+                if ((GetIdOwner(lpRawContact->mIDB) == 11u &&
+                     lpPotentialContact->muVolumeInstanceIdB.GetEntityId().GetOwner() == 1u) ||
+                    (GetIdOwner(lpRawContact->mIDB) == 12u &&
+                     lpPotentialContact->muVolumeInstanceIdB.GetEntityId().GetOwner() == 2u))
+                {
+                    lPropContact.mEntityIdB = lpPotentialContact->muVolumeInstanceIdB.GetEntityId();
+                }
+
+                mContactData.AddContact(lPropContact);
                 break;
             }
 
@@ -566,85 +505,86 @@ namespace BrnPhysics
     // BrnPhysics::PhysicsModule::ValidateSimulationContactTypes  @0x8259C3F8   (TU line :649)
     //
     // The per-pair entity-type legality matrix: a 13-case switch on type A, each case asserting
-    // type B against its legal set. The console builds every message dynamically ("... with entity
-    // B of type %d") through the gpcMessageBuffer / StrStream machinery; lowered to CGS_ASSERT with
-    // the static prefix per the standing project rule. Fire-and-continue diagnostics throughout.
-    // Legal sets are branch-for-branch from the asm (each case's line number cited).
-    //
-    // AUDITED 2026-09-20. All thirteen arms and the default are present and branch-for-branch
-    // identical to the console; the whole instruction-count gap is the per-arm message BUILDER
-    // (a StrStream over the shared message buffer + one AppendFormat of the B type, ~14 insns in
-    // each of the 13 arms) that the standing static-prefix lowering removes. No branch of the
-    // console body is missing here. The declaration was corrected to STATIC in the same pass --
-    // see the header for the asm proof and the control that rules out a dropped `this`.
+    // type B against its legal set with equality chains in ARTIST's order (signed compares, cmpwi).
+    // Every failing arm streams "... with entity B of type " << B through the shared message buffer
+    // and fires at the recorded line (662, 670, 679, 695, 702, 712, 722, 732, 743, 755, 767; the
+    // default arm streams type A at 773). The declaration is STATIC (see the header).
     // =================================================================================================
     void PhysicsModule::ValidateSimulationContactTypes( BrnWorld::EEntityTypeID leEntityTypeA,
                                                         BrnWorld::EEntityTypeID leEntityTypeB )
     {
-        const u32 luB = static_cast<u32>(leEntityTypeB);
-
-        switch (static_cast<u32>(leEntityTypeA))
+        switch (leEntityTypeA)
         {
-            case 0u:   // WORLD: B in {2,3,6,7,8,9,10}                                    :662
-                CGS_ASSERT(luB == 3u || luB == 2u || luB == 6u || luB == 7u || luB == 8u || luB == 9u || luB == 10u,
-                           "Bridging invalid WORLD contact to simulation with entity B of type ");
+            case 0:   // WORLD
+                CGS_ASSERT_STREAM_AT(leEntityTypeB == 3 || leEntityTypeB == 2 || leEntityTypeB == 6 || leEntityTypeB == 7 || leEntityTypeB == 8 || leEntityTypeB == 9 || leEntityTypeB == 10,
+                                     "Bridging invalid WORLD contact to simulation with entity B of type " << leEntityTypeB,
+                                     KAC_BRIDGE_FUNCTIONS_FILE, 662);
                 break;
 
-            case 1u:   // RACECAR: B in {2,3}                                             :670
-                CGS_ASSERT(luB == 3u || luB == 2u,
-                           "Bridging invalid RACECAR contact to simulation with entity B of type ");
+            case 1:   // RACECAR
+                CGS_ASSERT_STREAM_AT(leEntityTypeB == 3 || leEntityTypeB == 2,
+                                     "Bridging invalid RACECAR contact to simulation with entity B of type " << leEntityTypeB,
+                                     KAC_BRIDGE_FUNCTIONS_FILE, 670);
                 break;
 
-            case 2u:   // TRAFFIC_VEHICLE: B in {0,1,2}                                   :679
-                CGS_ASSERT(luB <= 2u,
-                           "Bridging invalid TRAFFIC_VEHICLE contact to simulation with entity B of type ");
+            case 2:   // TRAFFIC_VEHICLE
+                CGS_ASSERT_STREAM_AT(leEntityTypeB == 0 || leEntityTypeB == 1 || leEntityTypeB == 2,
+                                     "Bridging invalid TRAFFIC_VEHICLE contact to simulation with entity B of type " << leEntityTypeB,
+                                     KAC_BRIDGE_FUNCTIONS_FILE, 679);
                 break;
 
-            case 3u:   // PROP: B in {0,1,3,6,7,8,9,10,11,12}                             :695
-                CGS_ASSERT(luB == 0u || luB == 3u || luB == 6u || luB == 7u || luB == 8u || luB == 9u ||
-                           luB == 10u || luB == 11u || luB == 1u || luB == 12u,
-                           "Bridging invalid PROP contact to simulation with entity B of type ");
+            case 3:   // PROP
+                CGS_ASSERT_STREAM_AT(leEntityTypeB == 0 || leEntityTypeB == 3 || leEntityTypeB == 6 || leEntityTypeB == 7 || leEntityTypeB == 8 || leEntityTypeB == 9 || leEntityTypeB == 10 || leEntityTypeB == 11 || leEntityTypeB == 1 || leEntityTypeB == 12,
+                                     "Bridging invalid PROP contact to simulation with entity B of type " << leEntityTypeB,
+                                     KAC_BRIDGE_FUNCTIONS_FILE, 695);
                 break;
 
-            case 4u:   // TRIGGER / WORLD_GRAPHICS: never legal                           :702
-            case 5u:
-                CGS_FAIL(
-                           "Bridging trigger or world graphics contact to simulation with entity B of type ");
+            case 4:   // TRIGGER / WORLD_GRAPHICS: never legal
+            case 5:
+                CGS_FAIL_STREAM_AT("Bridging trigger or world graphics contact to simulation with entity B of type " << leEntityTypeB,
+                                   KAC_BRIDGE_FUNCTIONS_FILE, 702);
                 break;
 
-            case 6u:   // RACECAR_DEFORMABLE_PART: B in {0,3,11,12}                       :712
-                CGS_ASSERT(luB == 0u || luB == 11u || luB == 12u || luB == 3u,
-                           "Bridging invalid RACECAR_DEFORMABLE_PART contact to simulation with entity B of type ");
+            case 6:   // RACECAR_DEFORMABLE_PART
+                CGS_ASSERT_STREAM_AT(leEntityTypeB == 0 || leEntityTypeB == 11 || leEntityTypeB == 12 || leEntityTypeB == 3,
+                                     "Bridging invalid RACECAR_DEFORMABLE_PART contact to simulation with entity B of type " << leEntityTypeB,
+                                     KAC_BRIDGE_FUNCTIONS_FILE, 712);
                 break;
 
-            case 7u:   // TRAFFIC_DEFORMABLE_PART: B in {0,3,11,12}                       :722
-                CGS_ASSERT(luB == 0u || luB == 11u || luB == 12u || luB == 3u,
-                           "Bridging invalid TRAFFIC_DEFORMABLE_PART contact to simulation with entity B of type ");
+            case 7:   // TRAFFIC_DEFORMABLE_PART
+                CGS_ASSERT_STREAM_AT(leEntityTypeB == 0 || leEntityTypeB == 11 || leEntityTypeB == 12 || leEntityTypeB == 3,
+                                     "Bridging invalid TRAFFIC_DEFORMABLE_PART contact to simulation with entity B of type " << leEntityTypeB,
+                                     KAC_BRIDGE_FUNCTIONS_FILE, 722);
                 break;
 
-            case 8u:   // RACECAR_WHEEL: B in {0,3,11,12}                                 :732
-                CGS_ASSERT(luB == 0u || luB == 11u || luB == 12u || luB == 3u,
-                           "Bridging invalid RACECAR_WHEEL contact to simulation with entity B of type ");
+            case 8:   // RACECAR_WHEEL
+                CGS_ASSERT_STREAM_AT(leEntityTypeB == 0 || leEntityTypeB == 11 || leEntityTypeB == 12 || leEntityTypeB == 3,
+                                     "Bridging invalid RACECAR_WHEEL contact to simulation with entity B of type " << leEntityTypeB,
+                                     KAC_BRIDGE_FUNCTIONS_FILE, 732);
                 break;
 
-            case 9u:   // DETACHED_*_WHEEL: B in {0,3,11,12}                              :743
-            case 10u:
-                CGS_ASSERT(luB == 0u || luB == 11u || luB == 12u || luB == 3u,
-                           "Bridging invalid DETACHED_WHEEL contact to simulation with entity B of type ");
+            case 9:   // DETACHED_*_WHEEL
+            case 10:
+                CGS_ASSERT_STREAM_AT(leEntityTypeB == 0 || leEntityTypeB == 11 || leEntityTypeB == 12 || leEntityTypeB == 3,
+                                     "Bridging invalid DETACHED_WHEEL contact to simulation with entity B of type " << leEntityTypeB,
+                                     KAC_BRIDGE_FUNCTIONS_FILE, 743);
                 break;
 
-            case 11u:  // PROP_COLLISION_RACECAR: B in {3,6,7,8,9,10}                     :755
-                CGS_ASSERT(luB == 3u || luB == 6u || luB == 7u || luB == 8u || luB == 9u || luB == 10u,
-                           "Bridging invalid PROP_COLLISION_RACECAR contact to simulation with entity B of type ");
+            case 11:  // PROP_COLLISION_RACECAR
+                CGS_ASSERT_STREAM_AT(leEntityTypeB == 3 || leEntityTypeB == 6 || leEntityTypeB == 7 || leEntityTypeB == 8 || leEntityTypeB == 9 || leEntityTypeB == 10,
+                                     "Bridging invalid PROP_COLLISION_RACECAR contact to simulation with entity B of type " << leEntityTypeB,
+                                     KAC_BRIDGE_FUNCTIONS_FILE, 755);
                 break;
 
-            case 12u:  // PROP_COLLISION_TRAFFIC: B in {3,6,7,8,9,10}                     :767
-                CGS_ASSERT(luB == 3u || luB == 6u || luB == 7u || luB == 8u || luB == 9u || luB == 10u,
-                           "Bridging invalid PROP_COLLISION_TRAFFIC contact to simulation with entity B of type ");
+            case 12:  // PROP_COLLISION_TRAFFIC
+                CGS_ASSERT_STREAM_AT(leEntityTypeB == 3 || leEntityTypeB == 6 || leEntityTypeB == 7 || leEntityTypeB == 8 || leEntityTypeB == 9 || leEntityTypeB == 10,
+                                     "Bridging invalid PROP_COLLISION_TRAFFIC contact to simulation with entity B of type " << leEntityTypeB,
+                                     KAC_BRIDGE_FUNCTIONS_FILE, 767);
                 break;
 
-            default:   // out-of-range A                                                  :773
-                CGS_FAIL("Invalid entity type: ");
+            default:
+                CGS_FAIL_STREAM_AT("Invalid entity type: " << leEntityTypeA,
+                                   KAC_BRIDGE_FUNCTIONS_FILE, 773);
                 break;
         }
     }

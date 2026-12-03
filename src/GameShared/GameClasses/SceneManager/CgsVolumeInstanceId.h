@@ -105,6 +105,14 @@ namespace CgsSceneManager
             return EntityId(static_cast<u32>(muId >> KU_ENTITY_ID_START_INDEX)).GetEntityIndex();
         }
 
+        // DWARF CgsVolumeInstanceId.h:103 `EntityId GetEntityId() const`, header-inline (no ARTIST
+        // function): the embedded entity word is the HIGH dword of muId (`ld; rldicl r,r,32,32`,
+        // e.g. BaseContact::Construct 0x8259F760 / 0x8259F780).
+        EntityId GetEntityId() const
+        {
+            return EntityId(static_cast<u32>(muId >> KU_ENTITY_ID_START_INDEX));
+        }
+
         // ---- the OWNER byte of the embedded entity word (bits [56..63] of muId) ------------
         // ADDED 2026-08-18 (wave Q4, collision seam). DWARF CgsVolumeInstanceId.h:106
         //     uint8_t GetEntityIDOwner() const;

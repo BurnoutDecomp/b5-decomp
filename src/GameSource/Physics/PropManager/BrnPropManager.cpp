@@ -563,9 +563,7 @@ void PropManager::CreateContactEvent( ContactSpy::PropContact* lpOutPropContact,
 
     // Shared BaseContact stamp (entity words from the potential contact, the five spy rows,
     // the poly-tag swap/sentinel) -- then the prop-specific overrides below.
-    ContactSpy::BaseContact::Construct(lpOutPropContact,
-                                       &lpInContact->mFrictionStress,   // the spy's five leading rows
-                                       lpInPotentialContact);
+    lpOutPropContact->Construct(lpInContact, lpInPotentialContact);
 
     // The prop side keys the event by the spy's own PropEntityID word (mIDA's high dword),
     // overwriting the Construct seed (the asm's `stw` at out+0).
