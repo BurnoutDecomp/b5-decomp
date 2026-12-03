@@ -36,8 +36,8 @@
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"                 // gpDebugPrint / gxMessageFilterFlags
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"  // PerfMonCpu::Start/StopMonitor
 
-static const char KAC_ARTIST_ASSERT_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\ContactGen/CgsSceneSweeper.cpp";
+#define CGS_ARTIST_ASSERT_FILE \
+    "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\ContactGen/CgsSceneSweeper.cpp"
 
 namespace CgsSceneManager
 {
@@ -103,11 +103,11 @@ namespace CgsSceneManager
     {
         CGS_ASSERT_AT(lpaVolumeInstanceCullingGroup != NULL,
             "lpaVolumeInstanceCullingGroup != NULL",
-                KAC_ARTIST_ASSERT_FILE, 115 /* ARTIST 0x828C2030 */);           // CgsSceneSweeper.cpp:115
+                CGS_ARTIST_ASSERT_FILE, 115 /* ARTIST 0x828C2030 */);           // CgsSceneSweeper.cpp:115
 
         CGS_ASSERT_AT(lpCullingTable != NULL,
             "lpCullingTable != NULL",
-                KAC_ARTIST_ASSERT_FILE, 116 /* ARTIST 0x828C2054 */);  // CgsSceneSweeper.cpp:116
+                CGS_ARTIST_ASSERT_FILE, 116 /* ARTIST 0x828C2054 */);  // CgsSceneSweeper.cpp:116
 
 
         mpaVolumeInstanceCullingGroup = lpaVolumeInstanceCullingGroup;  // stwx r29,r31,0xDC4A8
@@ -372,14 +372,6 @@ namespace
     CGS_STATIC_ASSERT(offsetof(rw::collision::AABBox, mMax) == 0x10, "Native AABBox upper corner offset");
 
     CGS_STATIC_ASSERT(sizeof(VolumeInstanceId) == 8, "Native volume instance identifier size");
-
-    // The local view used by UpdateObject.
-    struct CGS_ALIGN(16) AABBoxRows
-    {
-        Vector3 mMin;   // AABBox +0x00
-        Vector3 mMax;   // AABBox +0x10
-    };
-    CGS_STATIC_ASSERT((sizeof(AABBoxRows) == 32), "AABBox image is two 16-byte rows");
 }
 
     // ------------------------------------------------------------------------
@@ -445,20 +437,20 @@ namespace
                                  VolumeInstanceId lVolumeInstanceId)
     {
         CGS_ASSERT_AT(luObjectIndex < KU_MAX_NUM_OBJECTS,
-                   "luObjectIndex < KU_MAX_NUM_OBJECTS", KAC_ARTIST_ASSERT_FILE, 274);                    // :274
+                   "luObjectIndex < KU_MAX_NUM_OBJECTS", CGS_ARTIST_ASSERT_FILE, 274);                    // :274
 
         CGS_ASSERT_STREAM_AT(!mCollidingBodies.IsBitSet(luObjectIndex),
-                   "object being added to the scene sweeper twice ID=" << CgsDev::E_PRINTMODE_HEX << static_cast<u64>(lVolumeInstanceId), KAC_ARTIST_ASSERT_FILE, 275);     // :275
+                   "object being added to the scene sweeper twice ID=" << CgsDev::E_PRINTMODE_HEX << static_cast<u64>(lVolumeInstanceId), CGS_ARTIST_ASSERT_FILE, 275);     // :275
 
         CGS_ASSERT_AT(maObjectData[luObjectIndex].mu8BodyState == E_INVALID_BODY,
-                   "maObjectData[luObjectIndex].mu8BodyState == E_INVALID_BODY", KAC_ARTIST_ASSERT_FILE, 276);  // :276
+                   "maObjectData[luObjectIndex].mu8BodyState == E_INVALID_BODY", CGS_ARTIST_ASSERT_FILE, 276);  // :276
 
         CGS_ASSERT_STREAM_AT(lpAABBox->mMin.GetX() <= lpAABBox->mMax.GetX(),
-            "Bad AABBox " << CgsDev::E_PRINTMODE_HEX << static_cast<u64>(lVolumeInstanceId), KAC_ARTIST_ASSERT_FILE, 278);
+            "Bad AABBox " << CgsDev::E_PRINTMODE_HEX << static_cast<u64>(lVolumeInstanceId), CGS_ARTIST_ASSERT_FILE, 278);
         CGS_ASSERT_STREAM_AT(lpAABBox->mMin.GetZ() <= lpAABBox->mMax.GetZ(),
-            "Bad AABBox " << CgsDev::E_PRINTMODE_HEX << static_cast<u64>(lVolumeInstanceId), KAC_ARTIST_ASSERT_FILE, 279);
+            "Bad AABBox " << CgsDev::E_PRINTMODE_HEX << static_cast<u64>(lVolumeInstanceId), CGS_ARTIST_ASSERT_FILE, 279);
         CGS_ASSERT_STREAM_AT(lpAABBox->mMin.GetY() <= lpAABBox->mMax.GetY(),
-            "Bad AABBox " << CgsDev::E_PRINTMODE_HEX << static_cast<u64>(lVolumeInstanceId), KAC_ARTIST_ASSERT_FILE, 280);
+            "Bad AABBox " << CgsDev::E_PRINTMODE_HEX << static_cast<u64>(lVolumeInstanceId), CGS_ARTIST_ASSERT_FILE, 280);
 
         if ((leBodyState & rw::physics::ACTIVE_BODY) != 0)
         {
@@ -478,7 +470,7 @@ namespace
         else
         {
             CGS_ASSERT_AT((leBodyState & rw::physics::STATIC_BODY) != 0,
-                       "(leBodyState & rw::physics::STATIC_BODY) != 0", KAC_ARTIST_ASSERT_FILE, 304);     // :304
+                       "(leBodyState & rw::physics::STATIC_BODY) != 0", CGS_ARTIST_ASSERT_FILE, 304);     // :304
             return;   // faithful: a static body joins no list and is not counted
         }
 
@@ -627,13 +619,11 @@ namespace
 void SceneSweeper::UpdateObject(u32 luObjectIndex, const rw::collision::AABBox* lpBox,
                                 Vector3 lPadding, VolumeInstanceId lVolumeInstanceID)
 {
-    CGS_ASSERT_AT(luObjectIndex < KU_MAX_NUM_OBJECTS, "Object index is invalid: ", KAC_ARTIST_ASSERT_FILE, 392);   // :392
+    CGS_ASSERT_AT(luObjectIndex < KU_MAX_NUM_OBJECTS, "Object index is invalid: ", CGS_ARTIST_ASSERT_FILE, 392);   // :392
     CGS_ASSERT_AT(mCollidingBodies.IsBitSet(luObjectIndex),
-               "mCollidingBodies.IsBitSet( luObjectIndex )", KAC_ARTIST_ASSERT_FILE, 393);                      // :393
+               "mCollidingBodies.IsBitSet( luObjectIndex )", CGS_ARTIST_ASSERT_FILE, 393);                      // :393
 
     (void)lVolumeInstanceID;   // console: streamed into the :403 assert message only
-
-    const AABBoxRows& lrBox = *reinterpret_cast<const AABBoxRows*>(lpBox);
 
     // The two literal clamp vectors, lane 3 zero exactly as the console builds them
     // (DWARF: the two rw::math::vpu::Vector3::Vector3 constructions).
@@ -643,12 +633,13 @@ void SceneSweeper::UpdateObject(u32 luObjectIndex, const rw::collision::AABBox* 
     // vminfp128 v13,v13,v127 / vmaxfp128 v11,v11,v127 -- ARGUMENT ORDER PRESERVED: the clamp
     // vector is the first operand, so an unordered (NaN) padding lane yields the padding lane,
     // which is what `(a < b) ? a : b` gives for a == the limit. Then vaddfp against the box.
-    const Vector3 lPaddedMin = lrBox.mMin + rw::math::vpu::Min(lMinPaddingLimit, lPadding);
-    const Vector3 lPaddedMax = lrBox.mMax + rw::math::vpu::Max(lMaxPaddingLimit, lPadding);
+    // DWARF :388/:389 read the box through AABBox's Min()/Max() (no box local).
+    const Vector3 lPaddedMin = lpBox->mMin + rw::math::vpu::Min(lMinPaddingLimit, lPadding);
+    const Vector3 lPaddedMax = lpBox->mMax + rw::math::vpu::Max(lMaxPaddingLimit, lPadding);
 
     CGS_ASSERT_AT(lPaddedMin.GetX().GetFloat() < lPaddedMax.GetX().GetFloat()
                || lPaddedMin.GetY().GetFloat() < lPaddedMax.GetY().GetFloat()
-               || lPaddedMin.GetZ().GetFloat() < lPaddedMax.GetZ().GetFloat(), "\n Bad AABBox \n", KAC_ARTIST_ASSERT_FILE, 403);                // :403
+               || lPaddedMin.GetZ().GetFloat() < lPaddedMax.GetZ().GetFloat(), "\n Bad AABBox \n", CGS_ARTIST_ASSERT_FILE, 403);                // :403
 
     const eObjectBodyState leBodyState =
         static_cast<eObjectBodyState>(maObjectData[luObjectIndex].mu8BodyState);
@@ -674,7 +665,7 @@ void SceneSweeper::UpdateObject(u32 luObjectIndex, const rw::collision::AABBox* 
     {
         // E_STATIC_BODY -- and, per the oddity in this file's banner, E_INVALID_BODY too:
         // the console asserts and then takes this arm regardless.
-        CGS_ASSERT_AT(leBodyState == E_STATIC_BODY, "leBodyState == E_STATIC_BODY", KAC_ARTIST_ASSERT_FILE, 426);   // :426
+        CGS_ASSERT_AT(leBodyState == E_STATIC_BODY, "leBodyState == E_STATIC_BODY", CGS_ARTIST_ASSERT_FILE, 426);   // :426
         mStaticIntervalList.UpdateObject(static_cast<u16>(luObjectIndex), lPaddedMin, lPaddedMax);
         mbSortStaticObjects = true;                                  // stbx 1 -> +0xDC4B8
     }
@@ -715,20 +706,20 @@ void SceneSweeper::UpdateObject(u32 luObjectIndex, const rw::collision::AABBox* 
 void SceneSweeper::RemoveObject(u32 luObjectIndex)
 {
     CGS_ASSERT_AT(luObjectIndex < KU_MAX_NUM_OBJECTS, "luObjectIndex < KU_MAX_NUM_OBJECTS",
-                  KAC_ARTIST_ASSERT_FILE, 340);
+                  CGS_ARTIST_ASSERT_FILE, 340);
 
     const eObjectBodyState leBodyState =
         static_cast<eObjectBodyState>(maObjectData[luObjectIndex].mu8BodyState);
     if (leBodyState == E_DYNAMIC_BODY)
     {
         CGS_ASSERT_AT(mCollidingBodies.IsBitSet(luObjectIndex),
-                      "Non existing object being removed from the scene sweeper", KAC_ARTIST_ASSERT_FILE, 347);
+                      "Non existing object being removed from the scene sweeper", CGS_ARTIST_ASSERT_FILE, 347);
         mDynamicIntervalList.RemoveObject(static_cast<u16>(luObjectIndex));
     }
     else if (leBodyState == E_INACTIVE_BODY)
     {
         CGS_ASSERT_AT(mCollidingBodies.IsBitSet(luObjectIndex),
-                      "Non existing object being removed from the scene sweeper", KAC_ARTIST_ASSERT_FILE, 352);
+                      "Non existing object being removed from the scene sweeper", CGS_ARTIST_ASSERT_FILE, 352);
         mInactiveIntervalList.RemoveObject(static_cast<u16>(luObjectIndex));
         // The inactive list lost an entry, so it must be re-sorted before the next sweep.
         mbSortFrozenObjects = true;
@@ -941,7 +932,7 @@ namespace CgsSceneManager
     void SceneSweeper::BuildCollidingPairs(const EntityManager* lpEntityManager)
     {
         CGS_ASSERT_AT(lpEntityManager != NULL, "lpEntityManager != NULL",
-                      KAC_ARTIST_ASSERT_FILE, 521 /* ARTIST 0x828C21D0 */);
+                      CGS_ARTIST_ASSERT_FILE, 521 /* ARTIST 0x828C21D0 */);
 
         // The queue length is read ONCE, before the loop (0x828C21DC `lwz r25,0x20(r26)`,
         // cached in var_DC and only ever re-loaded from there) -- nothing inside the loop
@@ -1051,7 +1042,7 @@ namespace CgsSceneManager
     void SceneSweeper::Update(const EntityManager* lpEntityManager)
     {
         CGS_ASSERT_AT(lpEntityManager != NULL, "lpEntityManager != NULL",
-                      KAC_ARTIST_ASSERT_FILE, 218 /* ARTIST 0x828D5AAC */);
+                      CGS_ARTIST_ASSERT_FILE, 218 /* ARTIST 0x828D5AAC */);
 
         if (siUpdate_SortListsPerfMon > -1)
         {
@@ -1113,3 +1104,4 @@ namespace CgsSceneManager
         mUseInternalCollision.UnSetAll();
     }
 }
+#undef CGS_ARTIST_ASSERT_FILE

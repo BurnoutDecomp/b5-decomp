@@ -41,8 +41,8 @@
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"  // CgsDev::Log::gpDebugPrint
 #include <stdlib.h>                                         // getenv (BRN_PROP_DIAG)
 
-static const char KAC_ARTIST_ASSERT_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\ContactGen/CgsOverlapGenerationModule.cpp";
+#define CGS_ARTIST_ASSERT_FILE \
+    "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\ContactGen/CgsOverlapGenerationModule.cpp"
 
 static const char KAC_ARTIST_ASSERT_HEADER[] =
     "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\ContactGen/CgsOverlapGenerationModule.h";
@@ -144,7 +144,7 @@ bool OverlapGenerationModule::Prepare(u8* lpaVolumeInstanceCullingGroup,
         return true;
 
     default:
-        CGS_FAIL_AT("Unknown prepare state", KAC_ARTIST_ASSERT_FILE, 119);
+        CGS_FAIL_AT("Unknown prepare state", CGS_ARTIST_ASSERT_FILE, 119);
         return false;
     }
 }
@@ -175,7 +175,7 @@ bool OverlapGenerationModule::Release()
         return true;
 
     default:
-        CGS_FAIL_AT("Unrecognised release state\n", KAC_ARTIST_ASSERT_FILE, 177);
+        CGS_FAIL_AT("Unrecognised release state\n", CGS_ARTIST_ASSERT_FILE, 177);
         return false;
     }
 }
@@ -233,7 +233,7 @@ void OverlapGenerationModule::Destruct()
 void OverlapGenerationModule::Update(const OverlapGenerationIO::InputBuffer* lpInputBuffer)
 {
     CGS_ASSERT_AT(lpInputBuffer != NULL,
-        "lpInputBuffer != NULL", KAC_ARTIST_ASSERT_FILE, 217 /* ARTIST 0x828CB8A4 */);
+        "lpInputBuffer != NULL", CGS_ARTIST_ASSERT_FILE, 217 /* ARTIST 0x828CB8A4 */);
 
     lpInputBuffer->LockForRead();
 
@@ -267,8 +267,8 @@ void OverlapGenerationModule::Update(const OverlapGenerationIO::InputBuffer* lpI
 void OverlapGenerationModule::GenerateOverlaps(OverlapGenerationIO::OutputBuffer* lpOutputBuffer,
                                               const EntityManager* lpEntityManager)
 {
-    CGS_ASSERT_AT(lpOutputBuffer != NULL,  "lpOutputBuffer != NULL", KAC_ARTIST_ASSERT_FILE, 246);
-    CGS_ASSERT_AT(lpEntityManager != NULL, "lpEntityManager != NULL", KAC_ARTIST_ASSERT_FILE, 247);
+    CGS_ASSERT_AT(lpOutputBuffer != NULL,  "lpOutputBuffer != NULL", CGS_ARTIST_ASSERT_FILE, 246);
+    CGS_ASSERT_AT(lpEntityManager != NULL, "lpEntityManager != NULL", CGS_ARTIST_ASSERT_FILE, 247);
 
     // Sort -> sweep -> build the colliding-pair array (and auto-freeze whatever did not move).
     mSweeper.Update(lpEntityManager);
@@ -284,7 +284,7 @@ void OverlapGenerationModule::GenerateOverlaps(OverlapGenerationIO::OutputBuffer
 // ---------------------------------------------------------------------------------
 void OverlapGenerationModule::ProcessAddBodyQueue(const OverlapGenerationIO::InputBuffer* lpInputBuffer)
 {
-    CGS_ASSERT_AT(lpInputBuffer != NULL, "lpInputBuffer != NULL", KAC_ARTIST_ASSERT_FILE, 273);
+    CGS_ASSERT_AT(lpInputBuffer != NULL, "lpInputBuffer != NULL", CGS_ARTIST_ASSERT_FILE, 273);
 
     // The X360 reads the add-body queue out of the input structure (sub_828AFEE8, the
     // const GetAddBodyQueue) on every pass (0x828C1D7C, 0x828C1DCC): DWARF (CgsSceneManagerUnity)
@@ -317,7 +317,7 @@ void OverlapGenerationModule::ProcessAddBodyQueue(const OverlapGenerationIO::Inp
 // ---------------------------------------------------------------------------------
 void OverlapGenerationModule::ProcessUpdateBodyQueue(const OverlapGenerationIO::InputBuffer* lpInputBuffer)
 {
-    CGS_ASSERT_AT(lpInputBuffer != NULL, "lpInputBuffer != NULL", KAC_ARTIST_ASSERT_FILE, 307);
+    CGS_ASSERT_AT(lpInputBuffer != NULL, "lpInputBuffer != NULL", CGS_ARTIST_ASSERT_FILE, 307);
 
     // DWARF (CgsSceneManagerUnity) liIndex (cpp:309) and lUpdatedBody (cpp:313); the queue is
     // read again on every pass, as in ProcessAddBodyQueue.
@@ -342,7 +342,7 @@ void OverlapGenerationModule::ProcessUpdateBodyQueue(const OverlapGenerationIO::
 // ---------------------------------------------------------------------------------
 void OverlapGenerationModule::ProcessRemoveBodyQueue(const OverlapGenerationIO::InputBuffer* lpInputBuffer)
 {
-    CGS_ASSERT_AT(lpInputBuffer != NULL, "lpInputBuffer != NULL", KAC_ARTIST_ASSERT_FILE, 338);
+    CGS_ASSERT_AT(lpInputBuffer != NULL, "lpInputBuffer != NULL", CGS_ARTIST_ASSERT_FILE, 338);
 
     // DWARF (CgsSceneManagerUnity) liIndex (cpp:340) and lRemoveBody (cpp:344); the queue is
     // read again on every pass, as in ProcessAddBodyQueue.
@@ -391,7 +391,7 @@ void OverlapGenerationModule::ProcessRemoveBodyQueue(const OverlapGenerationIO::
 // ---------------------------------------------------------------------------------
 void OverlapGenerationModule::ProcessForceNoPaddingQueue(const OverlapGenerationIO::InputBuffer* lpInputBuffer)
 {
-    CGS_ASSERT_AT(lpInputBuffer != NULL, "lpInputBuffer != NULL", KAC_ARTIST_ASSERT_FILE, 367);
+    CGS_ASSERT_AT(lpInputBuffer != NULL, "lpInputBuffer != NULL", CGS_ARTIST_ASSERT_FILE, 367);
 
     // DWARF (CgsSceneManagerUnity) lEventLoop (cpp:369) and a by-value InForceNoPadding lEvent
     // (cpp:373): ARTIST copies the index word out of the queue (0x828B574C lwz r30,0(r3)).
@@ -402,7 +402,7 @@ void OverlapGenerationModule::ProcessForceNoPaddingQueue(const OverlapGeneration
 
         CGS_ASSERT_AT(lEvent.muVolInstIndex < static_cast<u32>(SceneSweeper::KI_MAX_NUM_VOLUME_INSTANCES),
                       "lEvent.muVolInstIndex < static_cast<uint32_t>( KI_MAX_NUM_VOLUME_INSTANCES )",
-                      KAC_ARTIST_ASSERT_FILE, 375);
+                      CGS_ARTIST_ASSERT_FILE, 375);
 
         mSweeper.ForceNoPadding(lEvent.muVolInstIndex);
     }
@@ -448,7 +448,7 @@ void OverlapGenerationModule::ProcessForceNoPaddingQueue(const OverlapGeneration
 void OverlapGenerationModule::OutputCollidingPairs(OverlapGenerationIO::OutputBuffer* lpOutputBuffer)
 {
     CGS_ASSERT_AT(lpOutputBuffer != NULL,
-        "lpOutputBuffer != NULL", KAC_ARTIST_ASSERT_FILE, 398 /* ARTIST 0x828C1F7C */);
+        "lpOutputBuffer != NULL", CGS_ARTIST_ASSERT_FILE, 398 /* ARTIST 0x828C1F7C */);
 
     const s32 liNumCollidingPairs = static_cast<s32>(mSweeper.GetNumCollidingPairs());
 
@@ -491,3 +491,4 @@ void OverlapGenerationModule::OutputCollidingPairs(OverlapGenerationIO::OutputBu
 }
 
 }
+#undef CGS_ARTIST_ASSERT_FILE

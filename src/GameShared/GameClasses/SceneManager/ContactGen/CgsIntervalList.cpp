@@ -21,8 +21,8 @@
 
 #include <algorithm>                          // std::sort (the console's own std::_Sort)
 #define CGS_ARTIST_INTERVAL_LIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\ContactGen/CgsIntervalList.cpp"
-static const char KAC_ARTIST_ASSERT_FILE[] =
-    CGS_ARTIST_INTERVAL_LIST_FILE;
+#define CGS_ARTIST_ASSERT_FILE \
+    CGS_ARTIST_INTERVAL_LIST_FILE
 
 namespace CgsSceneManager
 {
@@ -45,10 +45,10 @@ namespace CgsSceneManager
                                u32 luMaxNumIntervals)
     {
         CGS_ASSERT_AT(lpaIntervalsMem != NULL,
-            "lpaIntervalsMem != NULL", KAC_ARTIST_ASSERT_FILE, 94 /* ARTIST 0x828B468C */);
+            "lpaIntervalsMem != NULL", CGS_ARTIST_ASSERT_FILE, 94 /* ARTIST 0x828B468C */);
 
         CGS_ASSERT_AT(lpaObjectToIntervalMapMem != NULL,
-            "lpaObjectToIntervalMapMem != NULL", KAC_ARTIST_ASSERT_FILE, 95 /* ARTIST 0x828B46B0 */);
+            "lpaObjectToIntervalMapMem != NULL", CGS_ARTIST_ASSERT_FILE, 95 /* ARTIST 0x828B46B0 */);
 
 
         mpaIntervals           = lpaIntervalsMem;
@@ -56,6 +56,16 @@ namespace CgsSceneManager
         muMaxNumIntervals      = luMaxNumIntervals;
         muNumIntervals         = 0;
         return true;
+    }
+
+    // CgsIntervalList.cpp:134 (DWARF home; declared CgsIntervalList.h:54 of the dump). No
+    // out-of-line X360 symbol: SceneSweeper's Construct carries it inlined three times
+    // (0x828B57DC..0x828B5804), through CgsSceneManagerUnity (members 13 and 18).
+    void IntervalList::Clear()
+    {
+        mpaIntervals = NULL;
+        mpaObjectToIntervalMap = NULL;
+        muNumIntervals = 0;
     }
 
     // CgsIntervalList.cpp:156 @ 0x828B46E8
@@ -69,24 +79,24 @@ namespace CgsSceneManager
     {
         const u32 luNewObjectMin = muNumIntervals;
         muNumIntervals = luNewObjectMin + 1;
-        CGS_ASSERT_AT(luNewObjectMin < muMaxNumIntervals, "luNewObjectMin < muMaxNumIntervals", KAC_ARTIST_ASSERT_FILE, 162);
+        CGS_ASSERT_AT(luNewObjectMin < muMaxNumIntervals, "luNewObjectMin < muMaxNumIntervals", CGS_ARTIST_ASSERT_FILE, 162);
 
         const u32 luNewObjectMax = muNumIntervals;
         muNumIntervals = luNewObjectMax + 1;
-        CGS_ASSERT_AT(luNewObjectMax < muMaxNumIntervals, "luNewObjectMax < muMaxNumIntervals", KAC_ARTIST_ASSERT_FILE, 164);
+        CGS_ASSERT_AT(luNewObjectMax < muMaxNumIntervals, "luNewObjectMax < muMaxNumIntervals", CGS_ARTIST_ASSERT_FILE, 164);
 
         // Per-axis extent = |min-endpoint bound - max-endpoint bound|; asserted non-degenerate.
         //   width  =  lrMin.mfXInterval        - lrMax.mfXInterval
         //   height = -lrMax.mfMinusYMaxInterval - lrMin.mfYMinInterval
         //   depth  = -lrMax.mfMinusZMaxInterval - lrMin.mfZMinInterval
         const f32 lfWidth  =  lrMin.mfXInterval        - lrMax.mfXInterval;
-        CGS_ASSERT_AT(!rw::math::fpu::IsZero(lfWidth), "Bounding box added with zero width", KAC_ARTIST_ASSERT_FILE, 167);
+        CGS_ASSERT_AT(!rw::math::fpu::IsZero(lfWidth), "Bounding box added with zero width", CGS_ARTIST_ASSERT_FILE, 167);
 
         const f32 lfHeight = -lrMax.mfMinusYMaxInterval - lrMin.mfYMinInterval;
-        CGS_ASSERT_AT(!rw::math::fpu::IsZero(lfHeight), "Bounding box added with zero height", KAC_ARTIST_ASSERT_FILE, 168);
+        CGS_ASSERT_AT(!rw::math::fpu::IsZero(lfHeight), "Bounding box added with zero height", CGS_ARTIST_ASSERT_FILE, 168);
 
         const f32 lfDepth  = -lrMax.mfMinusZMaxInterval - lrMin.mfZMinInterval;
-        CGS_ASSERT_AT(!rw::math::fpu::IsZero(lfDepth), "Bounding box added with zero depth", KAC_ARTIST_ASSERT_FILE, 169);
+        CGS_ASSERT_AT(!rw::math::fpu::IsZero(lfDepth), "Bounding box added with zero depth", CGS_ARTIST_ASSERT_FILE, 169);
 
         // Copy the two 24-byte Interval records into their slots (the X360 6-dword copy loops).
         mpaIntervals[luNewObjectMin] = lrMin;
@@ -105,7 +115,7 @@ namespace CgsSceneManager
     // The moved slot's role selector is (mu16Flags == 1) -> KI_MAX_INDEX else KI_MIN_INDEX.
     void IntervalList::RemoveInterval(u16 luIntervalIndex)
     {
-        CGS_ASSERT_AT(luIntervalIndex < muNumIntervals, "luIntervalIndex < muNumIntervals", KAC_ARTIST_ASSERT_FILE, 242);
+        CGS_ASSERT_AT(luIntervalIndex < muNumIntervals, "luIntervalIndex < muNumIntervals", CGS_ARTIST_ASSERT_FILE, 242);
 
         const u32 luLastInterval = muNumIntervals - 1;
         if (luIntervalIndex != luLastInterval)
@@ -146,18 +156,18 @@ namespace CgsSceneManager
                                                    Interval* lpMinIntervalOut,
                                                    Interval* lpMaxIntervalOut)
     {
-        CGS_ASSERT_AT(lpMinIntervalOut != NULL, "lpMinIntervalOut != NULL", KAC_ARTIST_ASSERT_FILE, 318);
-        CGS_ASSERT_AT(lpMaxIntervalOut != NULL, "lpMaxIntervalOut != NULL", KAC_ARTIST_ASSERT_FILE, 319);
+        CGS_ASSERT_AT(lpMinIntervalOut != NULL, "lpMinIntervalOut != NULL", CGS_ARTIST_ASSERT_FILE, 318);
+        CGS_ASSERT_AT(lpMaxIntervalOut != NULL, "lpMaxIntervalOut != NULL", CGS_ARTIST_ASSERT_FILE, 319);
 
         u16 luRemoveInterval = mpaObjectToIntervalMap[luObjectIndex].GetIntervalIndex(KI_MIN_INDEX);
         CGS_ASSERT_AT(mpaIntervals[luRemoveInterval].mu16ObjectIndex == luObjectIndex,
-                   "mpaIntervals[luRemoveInterval].GetObjectIndex() == luObjectIndex", KAC_ARTIST_ASSERT_FILE, 323);
+                   "mpaIntervals[luRemoveInterval].GetObjectIndex() == luObjectIndex", CGS_ARTIST_ASSERT_FILE, 323);
         *lpMinIntervalOut = mpaIntervals[luRemoveInterval];
         RemoveInterval(luRemoveInterval);
 
         luRemoveInterval = mpaObjectToIntervalMap[luObjectIndex].GetIntervalIndex(KI_MAX_INDEX);
         CGS_ASSERT_AT(mpaIntervals[luRemoveInterval].mu16ObjectIndex == luObjectIndex,
-                   "mpaIntervals[luRemoveInterval].GetObjectIndex() == luObjectIndex", KAC_ARTIST_ASSERT_FILE, 331);
+                   "mpaIntervals[luRemoveInterval].GetObjectIndex() == luObjectIndex", CGS_ARTIST_ASSERT_FILE, 331);
         *lpMaxIntervalOut = mpaIntervals[luRemoveInterval];
         RemoveInterval(luRemoveInterval);
 
@@ -172,8 +182,8 @@ namespace CgsSceneManager
     // (min-role stores lMin.x, max-role stores lMax.x). Asserts both input vectors are valid.
     void IntervalList::UpdateObject(u16 luObjectIndex, const Vector3 lMin, const Vector3 lMax)
     {
-        CGS_ASSERT_AT(rw::math::vpu::IsValid(lMin), "rw::math::IsValid( lMin )", KAC_ARTIST_ASSERT_FILE, 360);
-        CGS_ASSERT_AT(rw::math::vpu::IsValid(lMax), "rw::math::IsValid( lMax )", KAC_ARTIST_ASSERT_FILE, 361);
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lMin), "rw::math::IsValid( lMin )", CGS_ARTIST_ASSERT_FILE, 360);
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lMax), "rw::math::IsValid( lMax )", CGS_ARTIST_ASSERT_FILE, 361);
 
         s32 liIntervalIndex = mpaObjectToIntervalMap[luObjectIndex].GetIntervalIndex(KI_MIN_INDEX);
         mpaIntervals[liIntervalIndex].SetIntervals(lMin.GetX(), lMin, lMax);
@@ -550,3 +560,4 @@ namespace CgsSceneManager
     }
 }
 #undef CGS_ARTIST_INTERVAL_LIST_FILE
+#undef CGS_ARTIST_ASSERT_FILE

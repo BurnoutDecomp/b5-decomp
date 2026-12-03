@@ -65,8 +65,8 @@
 #include "rw/rwcore_structs.h"
 #include "vendor/renderware/collision/VolumeQuery.hpp"                      // rw::collision::VolumeVolumeQuery
 
-static const char KAC_ARTIST_ASSERT_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\ContactGen/CgsOverlapCullingModule.cpp";
+#define CGS_ARTIST_ASSERT_FILE \
+    "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\ContactGen/CgsOverlapCullingModule.cpp"
 
 namespace CgsSceneManager
 {
@@ -221,11 +221,11 @@ void OverlapCullingModule::Construct()
     const s32 liQueryAlignment = static_cast<s32>(lDescriptor.m_baseResourceDescriptors[0].m_alignment);
 
     CGS_ASSERT_AT(luQuerySize <= sizeof(maVolumeVolumeQueryMem), "VolumeVolumeQueryMem is too small",
-                  KAC_ARTIST_ASSERT_FILE, 69);
+                  CGS_ARTIST_ASSERT_FILE, 69);
     CGS_ASSERT_AT(liQueryAlignment == 16, "VolumeVolumeMem alignment has changed. Changed the GTALIGN size",
-                  KAC_ARTIST_ASSERT_FILE, 70);
+                  CGS_ARTIST_ASSERT_FILE, 70);
     CGS_ASSERT_AT(reinterpret_cast<uintptr_t>(maVolumeVolumeQueryMem) % liQueryAlignment == 0,
-                  "VolumeVolumeQueryMem isn't aligned properly", KAC_ARTIST_ASSERT_FILE, 71);
+                  "VolumeVolumeQueryMem isn't aligned properly", CGS_ARTIST_ASSERT_FILE, 71);
 
     const rw::Resource lResource(maVolumeVolumeQueryMem);
     mpVolVolQuery = rw::collision::VolumeVolumeQuery::Initialize(lResource, 100, 100);
@@ -266,7 +266,7 @@ bool OverlapCullingModule::Prepare(EntityManager* lpEntityManager, VolumeManager
         {
             if (mePrepareStage >= 3)
             {
-                CGS_FAIL_AT("Unrecognised prepare stage", KAC_ARTIST_ASSERT_FILE, 129);
+                CGS_FAIL_AT("Unrecognised prepare stage", CGS_ARTIST_ASSERT_FILE, 129);
                 return false;
             }
             // PREPARESTAGE_DONE: restart the handshake.
@@ -287,8 +287,8 @@ bool OverlapCullingModule::Prepare(EntityManager* lpEntityManager, VolumeManager
         return false;
     }
 
-    CGS_ASSERT_AT(lpVolumeManager != 0, "lpVolManager", KAC_ARTIST_ASSERT_FILE, 115);
-    CGS_ASSERT_AT(lpEntityManager != 0, "lpEntityManager", KAC_ARTIST_ASSERT_FILE, 116);
+    CGS_ASSERT_AT(lpVolumeManager != 0, "lpVolManager", CGS_ARTIST_ASSERT_FILE, 115);
+    CGS_ASSERT_AT(lpEntityManager != 0, "lpEntityManager", CGS_ARTIST_ASSERT_FILE, 116);
 
     mpVolumeManager = lpVolumeManager;  // a1[140]
     mpEntityManager = lpEntityManager;  // a1[141]
@@ -333,7 +333,7 @@ bool OverlapCullingModule::Release()
         {
             if (leStage >= 3)
             {
-                CGS_FAIL_AT("Bad prepare state", KAC_ARTIST_ASSERT_FILE, 174);
+                CGS_FAIL_AT("Bad prepare state", CGS_ARTIST_ASSERT_FILE, 174);
                 return false;
             }
             // RELEASESTAGE_DONE: drop straight to the reset (LABEL_9).
@@ -395,9 +395,9 @@ void OverlapCullingModule::Update(OverlapCullingIO::InputBuffer* lpInputBuffer,
                                   OverlapCullingIO::OutputBuffer* lpOutputBuffer)
 {
     CGS_ASSERT_AT(lpInputBuffer != 0,
-        "lpInputBuffer != NULL", KAC_ARTIST_ASSERT_FILE, 209 /* ARTIST 0x828D1D80 */);    // .cpp:209
+        "lpInputBuffer != NULL", CGS_ARTIST_ASSERT_FILE, 209 /* ARTIST 0x828D1D80 */);    // .cpp:209
     CGS_ASSERT_AT(lpOutputBuffer != 0,
-        "lpOutputBuffer != NULL", KAC_ARTIST_ASSERT_FILE, 210 /* ARTIST 0x828D1DA4 */);  // .cpp:210
+        "lpOutputBuffer != NULL", CGS_ARTIST_ASSERT_FILE, 210 /* ARTIST 0x828D1DA4 */);  // .cpp:210
 
     lpInputBuffer->LockForRead();
     lpOutputBuffer->LockForWrite();
@@ -456,7 +456,7 @@ void OverlapCullingModule::SetContactGenerator(void* lpContactGenerator)
 // ---------------------------------------------------------------------------
 void OverlapCullingModule::ProcessAddInternalVolumeQueue(const OverlapCullingIO::InputBuffer* lpInputBuffer)
 {
-    CGS_ASSERT_AT(lpInputBuffer != 0, "lpInputBuffer != NULL", KAC_ARTIST_ASSERT_FILE, 309);   // :309
+    CGS_ASSERT_AT(lpInputBuffer != 0, "lpInputBuffer != NULL", CGS_ARTIST_ASSERT_FILE, 309);   // :309
     const OverlapCullingIO::InAddInternalVolumeQueue* lpQueue =
         lpInputBuffer->GetAddInternalVolumeQueue();
     for (s32 liEvent = 0; liEvent < lpQueue->GetLength(); ++liEvent)
@@ -464,13 +464,13 @@ void OverlapCullingModule::ProcessAddInternalVolumeQueue(const OverlapCullingIO:
         const OverlapCullingIO::AddInternalCollisionVolume lEvent = lpQueue->GetEvent(liEvent);
         CGS_ASSERT_AT(lEvent.muVolumeInstanceIndex < KU_MAX_NUM_VOLUME_INSTANCES,
                    "lEvent.muVolumeInstanceIndex < static_cast<uint32_t>( KI_MAX_NUM_VOLUME_INSTANCES )",
-                      KAC_ARTIST_ASSERT_FILE, 321);          // :321
+                      CGS_ARTIST_ASSERT_FILE, 321);          // :321
         CGS_ASSERT_AT(lEvent.muInternalVolumeInstanceIndex < KU_MAX_NUM_VOLUME_INSTANCES,
                    "lEvent.muInternalVolumeInstanceIndex < static_cast<uint32_t>( KI_MAX_NUM_VOLUME_INSTANCES )",
-                      KAC_ARTIST_ASSERT_FILE, 322);  // :322
+                      CGS_ARTIST_ASSERT_FILE, 322);  // :322
         CGS_ASSERT_AT(lEvent.muEscapeVolumeInstanceIndex < KU_MAX_NUM_VOLUME_INSTANCES,
                    "lEvent.muEscapeVolumeInstanceIndex < static_cast<uint32_t>( KI_MAX_NUM_VOLUME_INSTANCES )",
-                      KAC_ARTIST_ASSERT_FILE, 323);    // :323
+                      CGS_ARTIST_ASSERT_FILE, 323);    // :323
 
         mabIsUsingInternalCollision.SetBit(lEvent.muVolumeInstanceIndex);
         mauInternalVolumeInstanceIndex[lEvent.muVolumeInstanceIndex] =
@@ -510,8 +510,8 @@ void OverlapCullingModule::ProcessAddInternalVolumeQueue(const OverlapCullingIO:
 void OverlapCullingModule::ProcessOverlapsQueue(OverlapCullingIO::OutputBuffer* lpOutputBuffer,
                                                 const OverlapCullingIO::InputBuffer* lpInputBuffer)
 {
-    CGS_ASSERT_AT(lpInputBuffer != 0, "lpInputBuffer != NULL", KAC_ARTIST_ASSERT_FILE, 239);    // :239
-    CGS_ASSERT_AT(lpOutputBuffer != 0, "lpOutputBuffer != NULL", KAC_ARTIST_ASSERT_FILE, 240);  // :240
+    CGS_ASSERT_AT(lpInputBuffer != 0, "lpInputBuffer != NULL", CGS_ARTIST_ASSERT_FILE, 239);    // :239
+    CGS_ASSERT_AT(lpOutputBuffer != 0, "lpOutputBuffer != NULL", CGS_ARTIST_ASSERT_FILE, 240);  // :240
 
     // Reset the per-frame pair/contact statistics (the six stwx, in the asm's order).
     muNumPrimPrimPairs    = 0;  // this+0x6C278
@@ -595,7 +595,7 @@ void OverlapCullingModule::ProcessRemoveInternalVolumeQueue(const OverlapCulling
 void OverlapCullingModule::ProcessOverlap(OverlappingPair& lrOverlappingPair,
                                           OverlapCullingIO::OutputBuffer* lpOutputBuffer)
 {
-    CGS_ASSERT_AT(lpOutputBuffer != 0, "lpOutputBuffer != NULL", KAC_ARTIST_ASSERT_FILE, 382);   // :382
+    CGS_ASSERT_AT(lpOutputBuffer != 0, "lpOutputBuffer != NULL", CGS_ARTIST_ASSERT_FILE, 382);   // :382
 
     const s32 liVolumeInstanceIndexA = static_cast<s32>(lrOverlappingPair.muVolumeInstanceA);
     const s32 liVolumeInstanceIndexB = static_cast<s32>(lrOverlappingPair.muVolumeInstanceB);
@@ -607,16 +607,16 @@ void OverlapCullingModule::ProcessOverlap(OverlappingPair& lrOverlappingPair,
     }
 
     VolumeInstance* lpVolInstA = mpEntityManager->GetVolumeInstance(liVolumeInstanceIndexA);
-    CGS_ASSERT_AT(lpVolInstA != 0, "lpVolInstA", KAC_ARTIST_ASSERT_FILE, 400);   // :400
+    CGS_ASSERT_AT(lpVolInstA != 0, "lpVolInstA", CGS_ARTIST_ASSERT_FILE, 400);   // :400
 
     VolumeInstance* lpVolInstB = mpEntityManager->GetVolumeInstance(liVolumeInstanceIndexB);
-    CGS_ASSERT_AT(lpVolInstB != 0, "lpVolInstB", KAC_ARTIST_ASSERT_FILE, 403);   // :403
+    CGS_ASSERT_AT(lpVolInstB != 0, "lpVolInstB", CGS_ARTIST_ASSERT_FILE, 403);   // :403
 
     const VolRef::Volume* lpVolA = mpVolumeManager->GetRwVolume(lpVolInstA->miVolumeIndex);
     const VolRef::Volume* lpVolB = mpVolumeManager->GetRwVolume(lpVolInstB->miVolumeIndex);
 
-    CGS_ASSERT_AT(lpVolA != 0, "lpVolA", KAC_ARTIST_ASSERT_FILE, 408);   // :408
-    CGS_ASSERT_AT(lpVolB != 0, "lpVolB", KAC_ARTIST_ASSERT_FILE, 409);   // :409
+    CGS_ASSERT_AT(lpVolA != 0, "lpVolA", CGS_ARTIST_ASSERT_FILE, 408);   // :408
+    CGS_ASSERT_AT(lpVolB != 0, "lpVolB", CGS_ARTIST_ASSERT_FILE, 409);   // :409
 
     // Two volume instances of the SAME entity never reach the narrow phase.
     if (lpVolInstA->mu16EntityIndex == lpVolInstB->mu16EntityIndex)
@@ -775,7 +775,7 @@ void OverlapCullingModule::DoPairQuery(OverlapCullingIO::OutputBuffer* lpOutputB
         const u32 luNumIntersections =
             static_cast<u32>(mpVolVolQuery->GetPrimitiveIntersections());
 
-        CGS_ASSERT_AT(luNumIntersections <= 100, "luNumIntersections <= 100", KAC_ARTIST_ASSERT_FILE, 547);   // :547
+        CGS_ASSERT_AT(luNumIntersections <= 100, "luNumIntersections <= 100", CGS_ARTIST_ASSERT_FILE, 547);   // :547
 
         if (luNumIntersections == 0)
         {
@@ -1065,9 +1065,9 @@ bool OverlapCullingModule::IsInsideEscapeVolume(s32 liVolumeInstanceIndex)
         mpEntityManager->GetVolumeInstance(static_cast<s32>(luEscapeVolumeInstanceIndex));
 
     CGS_ASSERT_AT(lpVolInst != NULL,
-        "lpVolInst", KAC_ARTIST_ASSERT_FILE, 614 /* ARTIST 0x828CB0FC */);              // .cpp:614
+        "lpVolInst", CGS_ARTIST_ASSERT_FILE, 614 /* ARTIST 0x828CB0FC */);              // .cpp:614
     CGS_ASSERT_AT(lpEscapeVolInst != NULL,
-        "lpEscapeVolInst", KAC_ARTIST_ASSERT_FILE, 615 /* ARTIST 0x828CB120 */);  // .cpp:615
+        "lpEscapeVolInst", CGS_ARTIST_ASSERT_FILE, 615 /* ARTIST 0x828CB120 */);  // .cpp:615
 
     const VolRef::Volume* lpVol =
         mpVolumeManager->GetRwVolume(lpVolInst->miVolumeIndex);
@@ -1075,9 +1075,9 @@ bool OverlapCullingModule::IsInsideEscapeVolume(s32 liVolumeInstanceIndex)
         mpVolumeManager->GetRwVolume(lpEscapeVolInst->miVolumeIndex);
 
     CGS_ASSERT_AT(lpVol != NULL,
-        "lpVol", KAC_ARTIST_ASSERT_FILE, 619 /* ARTIST 0x828CB164 */);              // .cpp:619
+        "lpVol", CGS_ARTIST_ASSERT_FILE, 619 /* ARTIST 0x828CB164 */);              // .cpp:619
     CGS_ASSERT_AT(lpEscapeVol != NULL,
-        "lpEscapeVol", KAC_ARTIST_ASSERT_FILE, 620 /* ARTIST 0x828CB188 */);  // .cpp:620
+        "lpEscapeVol", CGS_ARTIST_ASSERT_FILE, 620 /* ARTIST 0x828CB188 */);  // .cpp:620
 
     rw::collision::PrimitivePairIntersectResult lIntersectResult;
 
@@ -1145,9 +1145,9 @@ void OverlapCullingModule::DoInternalCollision(s32 liVolumeInstanceIndex,
         mpEntityManager->GetVolumeInstance(static_cast<s32>(luInternalVolumeInstanceIndex));
 
     CGS_ASSERT_AT(lpVolInst != NULL,
-        "lpVolInst", KAC_ARTIST_ASSERT_FILE, 657 /* ARTIST 0x828CB234 */);        // .cpp:657
+        "lpVolInst", CGS_ARTIST_ASSERT_FILE, 657 /* ARTIST 0x828CB234 */);        // .cpp:657
     CGS_ASSERT_AT(lpIntVolInst != NULL,
-        "lpIntVolInst", KAC_ARTIST_ASSERT_FILE, 658 /* ARTIST 0x828CB258 */);  // .cpp:658
+        "lpIntVolInst", CGS_ARTIST_ASSERT_FILE, 658 /* ARTIST 0x828CB258 */);  // .cpp:658
 
     const VolRef::Volume* lpVol =
         mpVolumeManager->GetRwVolume(lpVolInst->miVolumeIndex);
@@ -1155,9 +1155,9 @@ void OverlapCullingModule::DoInternalCollision(s32 liVolumeInstanceIndex,
         mpVolumeManager->GetRwVolume(lpIntVolInst->miVolumeIndex);
 
     CGS_ASSERT_AT(lpVol != NULL,
-        "lpVol", KAC_ARTIST_ASSERT_FILE, 662 /* ARTIST 0x828CB29C */);        // .cpp:662
+        "lpVol", CGS_ARTIST_ASSERT_FILE, 662 /* ARTIST 0x828CB29C */);        // .cpp:662
     CGS_ASSERT_AT(lpIntVol != NULL,
-        "lpIntVol", KAC_ARTIST_ASSERT_FILE, 663 /* ARTIST 0x828CB2C0 */);  // .cpp:663
+        "lpIntVol", CGS_ARTIST_ASSERT_FILE, 663 /* ARTIST 0x828CB2C0 */);  // .cpp:663
 
     DoPairQuery(lpOutputBuffer,
                 lpVolInst, static_cast<u32>(liVolumeInstanceIndex), lpVol,
@@ -1234,3 +1234,4 @@ void OverlapCullingModule::ProcessInternalCollisions(OverlapCullingIO::OutputBuf
 }
 
 }  // namespace CgsSceneManager
+#undef CGS_ARTIST_ASSERT_FILE

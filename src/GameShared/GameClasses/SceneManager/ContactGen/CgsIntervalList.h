@@ -72,13 +72,8 @@ namespace CgsSceneManager
         void Destruct();
         bool Prepare(Interval* lpaIntervalsMem, ObjectToIntervalMap* lpaObjectToIntervalMapMem, u32 luMaxNumIntervals);
         void Release();
-        // ARTIST 0x828B57DC..0x828B5804 unbinds the three list fields.
-        void Clear()
-        {
-            mpaIntervals = NULL;
-            mpaObjectToIntervalMap = NULL;
-            muNumIntervals = 0;
-        }
+        // Body in CgsIntervalList.cpp (DWARF home :134).
+        void Clear();
 
         void AddObject(u16 luObjectIndex, const Interval& lrMin, const Interval& lrMax);
         void AddObject(u16 luObjectIndex, Vector3 lMin, Vector3 lMax);

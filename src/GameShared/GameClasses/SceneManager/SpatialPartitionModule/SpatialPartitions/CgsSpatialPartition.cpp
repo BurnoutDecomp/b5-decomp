@@ -7,8 +7,8 @@
 // links (X360 this + 0x80, 8-byte stride) and a parallel pool of bounding spheres
 // (X360 this + 0x13900, 16-byte stride); both are named members here (see the header).
 
-static const char KAC_ARTIST_ASSERT_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\SpatialPartitionModule/SpatialPartitions/CgsSpatialPartition.h";
+#define CGS_ARTIST_ASSERT_FILE \
+    "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\SpatialPartitionModule/SpatialPartitions/CgsSpatialPartition.h"
 
 namespace CgsSceneManager
 {
@@ -25,7 +25,7 @@ void SpatialPartition::AddEntity(u16 lu16Id, u32 lxTypeFlags, Vector3 lPosition,
     if (lpNewEntity == 0)
     {
         CGS_ASSERT_AT(lpNewEntity != 0,
-                   "lpNewEntity != NULL", KAC_ARTIST_ASSERT_FILE, 461);
+                   "lpNewEntity != NULL", CGS_ARTIST_ASSERT_FILE, 461);
     }
     else
     {
@@ -77,7 +77,7 @@ u16 SpatialPartition::CalcEntityIndex(const SpatialPartitionEntityLink& lrEntity
     const u32 luIndex = static_cast<u32>(luDistance / sizeof(SpatialPartitionEntityLink));
 
     CGS_ASSERT_AT(luIndex < static_cast<u32>(KI_MAX_NUM_ENTITIES),
-               "luIndex < (uint32_t)KI_MAX_NUM_ENTITIES", KAC_ARTIST_ASSERT_FILE, 417);
+               "luIndex < (uint32_t)KI_MAX_NUM_ENTITIES", CGS_ARTIST_ASSERT_FILE, 417);
 
     return static_cast<u16>(luIndex);
 }
@@ -88,7 +88,7 @@ u16 SpatialPartition::CalcEntityIndex(const SpatialPartitionEntityLink& lrEntity
 CgsGeometric::Sphere& SpatialPartition::GetEntityBoundingSphere(u16 lu16Index)
 {
     CGS_ASSERT_AT(lu16Index < KI_MAX_NUM_ENTITIES,
-        "lu16Index < KI_MAX_NUM_ENTITIES", KAC_ARTIST_ASSERT_FILE, 392 /* ARTIST 0x828A9F94 */);
+        "lu16Index < KI_MAX_NUM_ENTITIES", CGS_ARTIST_ASSERT_FILE, 392 /* ARTIST 0x828A9F94 */);
 
     return maEntityBoundingSpheres[lu16Index];
 }
@@ -97,9 +97,10 @@ CgsGeometric::Sphere& SpatialPartition::GetEntityBoundingSphere(u16 lu16Index)
 const CgsGeometric::Sphere& SpatialPartition::GetEntityBoundingSphereConst(u16 lu16Index) const
 {
     CGS_ASSERT_AT(lu16Index < KI_MAX_NUM_ENTITIES,
-        "lu16Index < KI_MAX_NUM_ENTITIES", KAC_ARTIST_ASSERT_FILE, 400 /* ARTIST 0x828A9FFC */);
+        "lu16Index < KI_MAX_NUM_ENTITIES", CGS_ARTIST_ASSERT_FILE, 400 /* ARTIST 0x828A9FFC */);
 
     return maEntityBoundingSpheres[lu16Index];
 }
 
 } // namespace CgsSceneManager
+#undef CGS_ARTIST_ASSERT_FILE

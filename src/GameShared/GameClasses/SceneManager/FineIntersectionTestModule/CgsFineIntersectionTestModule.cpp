@@ -21,8 +21,8 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "vendor/renderware/collision/VolumeQuery.hpp"
 
-static const char KAC_ARTIST_ASSERT_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\FineIntersectionTestModule/CgsFineIntersectionTestModule.cpp";
+#define CGS_ARTIST_ASSERT_FILE \
+    "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\FineIntersectionTestModule/CgsFineIntersectionTestModule.cpp"
 
 namespace CgsSceneManager
 {
@@ -45,14 +45,14 @@ void FineIntersectionTestModule::Construct()
     const rw::ResourceDescriptor lVolumeVolumeDescriptor =
         rw::collision::VolumeVolumeQuery::GetResourceDescriptor(100, 100);
     CGS_ASSERT_AT(lVolumeVolumeDescriptor.m_baseResourceDescriptors[0].m_size <= KU_VOLUME_VOLUME_QUERY_BUFFER_SIZE,
-                  "VolumeVolumeQueryMem is too small", KAC_ARTIST_ASSERT_FILE, 63);
+                  "VolumeVolumeQueryMem is too small", CGS_ARTIST_ASSERT_FILE, 63);
     const rw::Resource lVolumeVolumeResource(macVolumeVolumeQueryBuffer);
     mpVolumeVolumeQuery = rw::collision::VolumeVolumeQuery::Initialize(lVolumeVolumeResource, 100, 100);
 
     const rw::ResourceDescriptor lVolumeLineDescriptor =
         rw::collision::VolumeLineQuery::GetResourceDescriptor(100, 100);
     CGS_ASSERT_AT(lVolumeLineDescriptor.m_baseResourceDescriptors[0].m_size <= KU_VOLUME_LINE_QUERY_MEM_SIZE,
-                  "VolumeLineQueryMem is too small", KAC_ARTIST_ASSERT_FILE, 73);
+                  "VolumeLineQueryMem is too small", CGS_ARTIST_ASSERT_FILE, 73);
     const rw::Resource lVolumeLineResource(macVolumeLineQueryBuffer);
     mpVolumeLineQuery = rw::collision::VolumeLineQuery::Initialize(lVolumeLineResource, 100, 100);
 }
@@ -94,7 +94,7 @@ bool FineIntersectionTestModule::Prepare(EntityManager* lpEntityManager, VolumeM
     case E_FINE_INTERSECTION_PREPARE_MANAGER:
         break;
     default:
-        CGS_FAIL_AT("Unrecognised release state", KAC_ARTIST_ASSERT_FILE, 122);
+        CGS_FAIL_AT("Unrecognised release state", CGS_ARTIST_ASSERT_FILE, 122);
         return false;
     }
 
@@ -127,7 +127,7 @@ bool FineIntersectionTestModule::Release()
     case E_FINE_INTERSECTION_RELEASE_DONE:
         break;
     default:
-        CGS_FAIL_AT("Unrecognised release state", KAC_ARTIST_ASSERT_FILE, 162);
+        CGS_FAIL_AT("Unrecognised release state", CGS_ARTIST_ASSERT_FILE, 162);
         return false;
     }
 
@@ -1037,3 +1037,4 @@ namespace
         }
     }
 }
+#undef CGS_ARTIST_ASSERT_FILE

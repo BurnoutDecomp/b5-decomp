@@ -28,7 +28,6 @@
 #define CGS_ARTIST_CGSTRIANGLECOLLISIONDEBUGCOMPONENT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\TriangleCollision/CgsTriangleCollisionDebugComponent.cpp"
 namespace
 {
-    using rw::math::vpu::Vector3;
 
     rw::math::vpu::Vector4 MakeVector4(f32 x, f32 y, f32 z, f32 w)
     {
@@ -50,12 +49,12 @@ namespace
         return __vmaddfp(va, vb, vc).x;
     }
 
-    Vector3 OffsetTrianglePoint(const Vector3& normal, const Vector3& point, f32 offset)
+    rw::math::vpu::Vector3 OffsetTrianglePoint(const rw::math::vpu::Vector3& normal, const rw::math::vpu::Vector3& point, f32 offset)
     {
         const __vector4 lvNormal = __lvx(&normal, 0);
         const __vector4 lvPoint = __lvx(&point, 0);
         const __vector4 lvOffset = { offset, offset, offset, offset };
-        Vector3 result;
+        rw::math::vpu::Vector3 result;
         __stvx(__vmaddfp(lvNormal, lvOffset, lvPoint), &result, 0);
         return result;
     }
@@ -88,15 +87,15 @@ namespace
         XboxMath::XMVectorSinCos(&rfSine, &rfCosine, lfAngle);
     }
 
-    Vector3 RotateTriangleDebugNormal(const Vector3& lrNormal,
-                                      const Vector3& lrAxis,
+    rw::math::vpu::Vector3 RotateTriangleDebugNormal(const rw::math::vpu::Vector3& lrNormal,
+                                      const rw::math::vpu::Vector3& lrAxis,
                                       f32 lfSine,
                                       f32 lfCosine)
     {
         const f32 lfAxisDotNormal = lrAxis.mV.x * lrNormal.mV.x
                                   + lrAxis.mV.y * lrNormal.mV.y
                                   + lrAxis.mV.z * lrNormal.mV.z;
-        Vector3 lvAxisCrossNormal;
+        rw::math::vpu::Vector3 lvAxisCrossNormal;
         lvAxisCrossNormal.mV.x =
             VmxMadd(lrAxis.mV.y, lrNormal.mV.z, -lrAxis.mV.z * lrNormal.mV.y);
         lvAxisCrossNormal.mV.y =
@@ -104,7 +103,7 @@ namespace
         lvAxisCrossNormal.mV.z =
             VmxMadd(lrAxis.mV.x, lrNormal.mV.y, -lrAxis.mV.y * lrNormal.mV.x);
         const f32 lfAxisTerm = lfAxisDotNormal * (1.0f - lfCosine);
-        Vector3 lvRotated;
+        rw::math::vpu::Vector3 lvRotated;
         lvRotated.mV.x = VmxMadd(lrNormal.mV.x, lfCosine,
                                VmxMadd(lvAxisCrossNormal.mV.x, lfSine,
                                         lrAxis.mV.x * lfAxisTerm));
@@ -114,7 +113,7 @@ namespace
         lvRotated.mV.z = VmxMadd(lrNormal.mV.z, lfCosine,
                                VmxMadd(lvAxisCrossNormal.mV.z, lfSine,
                                         lrAxis.mV.z * lfAxisTerm));
-        Vector3 lvResult;
+        rw::math::vpu::Vector3 lvResult;
         lvResult.mV.x = lvRotated.mV.x;
         lvResult.mV.y = lvRotated.mV.y;
         lvResult.mV.z = lvRotated.mV.z;
@@ -125,7 +124,7 @@ namespace
     // Matrix44AffineFromEulerXYZ, as the X360 inlines it at
     // TestPolySoupBoxCollision @0x828BFE80: Rx * Ry * Rz for row vectors.
     // Its three SinCos calls and the row products are also present in ARTIST.
-    rw::math::vpu::Matrix44Affine Matrix44AffineFromEulerXYZ(const Vector3& lrAngles)
+    rw::math::vpu::Matrix44Affine Matrix44AffineFromEulerXYZ(const rw::math::vpu::Vector3& lrAngles)
     {
         f32 lfSinX, lfCosX, lfSinY, lfCosY, lfSinZ, lfCosZ;
         XboxMath::XMVectorSinCos(&lfSinX, &lfCosX, lrAngles.mV.x);
