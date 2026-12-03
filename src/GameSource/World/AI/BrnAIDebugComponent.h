@@ -54,9 +54,9 @@ namespace BrnAI
 class AIDebugComponent : public CgsDev::DebugComponent
 {
 public:
-    AIDebugComponent() :
-        mPIDCoefficientsGraph(CgsDev::DebugUI::MenuItemVariableLineGraph::AIConstructorTag()),
-        mSteerAngleVsPIDOutputGraph(CgsDev::DebugUI::MenuItemVariableLineGraph::AIConstructorTag()) {}
+    AIDebugComponent() {}
+    // The two MenuItemVariableLineGraph members use their compiler-generated constructors (DWARF
+    // CgsMenuItem.h:58 / CgsMenuItemVariableLineGraph.h:51 carry no body line).
     // @0x827671?? Two-phase init (DWARF :199): wires up the AI module pointer and seeds the toggle
     // defaults. Bodied in its own TU; declared here for the surface.
     void Construct(AIModule* lpAIModule);

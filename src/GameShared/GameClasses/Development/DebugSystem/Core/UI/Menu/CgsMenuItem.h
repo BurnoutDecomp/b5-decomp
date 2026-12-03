@@ -29,12 +29,8 @@ namespace CgsDev
             // The menu threads MenuItems through mpDebugLinkedListNext via DebugLinkedList<MenuItem>.
             friend struct CgsDev::Internal::DebugLinkedList<MenuItem>;
 
-        private:
-            friend struct MenuItemVariableLineGraph;
-            struct AIConstructorTag {};
-            explicit MenuItem(AIConstructorTag) {}
-        public:
-            MenuItem();
+            // DWARF CgsMenuItem.h:58 declares MenuItem() and the copy constructor on the struct's own line with no
+            // body line (the Prepare reset is cpp:56): both are compiler-generated, as for CgsDev::DebugComponent.
 
             void Prepare();
 

@@ -13,12 +13,7 @@ namespace CgsDev
 {
     namespace DebugUI
     {
-        MenuItem::MenuItem()
-            : mfWidth(0.0f)
-            , mfHeight(0.0f)
-            , mpDebugLinkedListNext(0)
-        {
-        }
+        // MenuItem::MenuItem is compiler-generated (DWARF CgsMenuItem.h:58, no body line).
 
         // Prepare resets the layout extents + intrusive list link. The X360 inlines these three
         // base stores into every derived ::Prepare (e.g. MenuItemVariableLineGraph::Prepare @0x828167C0

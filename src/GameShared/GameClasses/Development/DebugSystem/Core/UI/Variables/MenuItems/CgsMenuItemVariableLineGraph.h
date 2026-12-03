@@ -28,12 +28,7 @@ namespace CgsDev
     {
         struct MenuItemVariableLineGraph : public MenuItem
         {
-        private:
-            friend class BrnAI::AIDebugComponent;
-            struct AIConstructorTag {};
-            explicit MenuItemVariableLineGraph(AIConstructorTag) : MenuItem(MenuItem::AIConstructorTag()) {}
-        public:
-            MenuItemVariableLineGraph() {}
+            // DWARF CgsMenuItemVariableLineGraph.h:51: the constructor is compiler-generated (no body line).
             static const s32 KI_MAX_FLOATS   = 5;
             static const s32 KI_HISTORY_SIZE = 360;
 
