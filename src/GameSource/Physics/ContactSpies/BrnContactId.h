@@ -48,8 +48,11 @@ namespace PhysicsModuleIO
         static const u32 KU_EVENT_INDEX_MASK = 0x0000FFFFu;
 
         // DWARF :98-100. Constructed empty or from a raw packed word; the rest of the pack/unpack
-        // surface is owned by the ContactId TU (declared-only).
-        ContactId() : muId(0) {}
+        // surface is owned by the ContactId TU (declared-only). The empty one is the invalid id: DWARF
+        // declares `const ContactId K_INVALID_CONTACT_ID;` (h:111) with no initialiser, and ARTIST's
+        // StoredImpulseContact default construction in DeformableObject::UpdateContacts stores -1 into
+        // mContactId (0x82647CCC `stw -1, 0xBC(r1)`).
+        ContactId() : muId(0xFFFFFFFFu) {}
         explicit ContactId(u32 luId) : muId(luId) {}
 
         void Set(PhysicsModuleIO::ECustomQueueTypes leQueue, s32 liEventIndex, u8 lu8UserData);

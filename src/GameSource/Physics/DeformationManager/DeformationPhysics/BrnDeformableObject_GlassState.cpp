@@ -81,7 +81,6 @@
 //    spec types; the homed pieces (the vehicle transforms, GetGlassPaneSpec/GetWheelSpec, the event
 //    queue AddEventSafe, WheelPhysicalStates::operator=) are called BY NAME.
 // ============================================================================
-#define CGS_ARTIST_BRNDEFORMABLEOBJECT_H_FILE "..\\..\\..\\GameSource\\Physics/DeformationManager/DeformationPhysics/BrnDeformableObject.h"
 namespace BrnPhysics
 {
 namespace Deformation

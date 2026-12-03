@@ -243,8 +243,17 @@ namespace Deformation
 		// ⭐ 2026-08-14 (walls leg 4). Read this frame's earliest-impact record: false when disarmed
 		// (mImpulseContact.mfImpactTimeInFrame > 1.0, the 100.0 sentinel), else copy the record out
 		// and return true. PS3 @0x6B4ED4 (25 insns) is the whole body; X360 inlines it into
-		// UpdateContacts. Bodied in BrnDeformationSensor.cpp.
-		bool GetImpulse(StoredImpulseContact& lrOutContact);
+		// UpdateContacts (both sensor reads, 0x826479C8 and 0x82647D14) and keeps no out-of-line copy,
+		// so it is defined here (DWARF h:149 declares it in the class).
+		bool GetImpulse(StoredImpulseContact& lrOutContact)
+		{
+			if ( mImpulseContact.mfImpactTimeInFrame <= 1.0f )
+			{
+				lrOutContact = mImpulseContact;
+				return true;
+			}
+			return false;
+		}
 
 		// DWARF BrnDeformationSensor.cpp:718. Push this sensor's stored contacts into the shared
 		// penetration solver (as vehicle or world contacts per the body indices). const.

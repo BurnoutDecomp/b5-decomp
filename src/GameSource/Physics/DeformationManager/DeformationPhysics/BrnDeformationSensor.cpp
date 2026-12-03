@@ -278,23 +278,8 @@ namespace Deformation
 		mfScratchAmount = 0.0f;
 	}
 
-	// =============================================================================================
-	// GetImpulse -- ⭐ 2026-08-14 (walls leg 4). PS3 @0x6B4ED4 (25 insns) is the whole body; the
-	// X360 build inlines it into UpdateContacts' per-sensor read. Byte-exact flow:
-	//   lfs f0, 0x118(this)               -- mImpulseContact.mfImpactTimeInFrame
-	//   fcmpu vs 1.0 (dword_100A560); if (time > 1.0) return false   -- the 100.0 DISARM sentinel
-	//   else copy the four 16-byte rows +0xE0/+0xF0/+0x100/+0x110 out -> the full 64-byte record
-	// (the host copy is the widened struct assignment; same fields, host pointer widths).
-	// =============================================================================================
-	bool DeformationSensor::GetImpulse(StoredImpulseContact& lrOutContact)
-	{
-		if ( mImpulseContact.mfImpactTimeInFrame > 1.0f )
-		{
-			return false;
-		}
-		lrOutContact = mImpulseContact;
-		return true;
-	}
+	// GetImpulse (PS3 @0x6B4ED4, 25 insns) is defined in BrnDeformationSensor.h: X360 inlines it into
+	// DeformableObject::UpdateContacts and keeps no out-of-line copy.
 
 	// =============================================================================================
 	// Prepare @ 0x8260A2E8 -- bind the sensor to its spec + local/world spheres and place the sphere

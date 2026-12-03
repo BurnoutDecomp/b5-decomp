@@ -37,6 +37,9 @@
 // not perturb the recovered member order.
 
 #include "types.hpp"
+#include <algorithm>   // std::sort (ContactOrder::Sort)
+#include <cmath>       // std::fabs (ContactTime::operator<)
+#include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT_AT (ContactOrder::GetContact)
 #include "BrnCommonTypes.h"   // Vector3, Vector4, Vector3Plus, Matrix44Affine, VecFloat, EntityId, RigidBodyId
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
@@ -164,6 +167,71 @@ namespace Deformation
     // so this is not a choice, it is the tree's own existing answer. See the evidence block beside
     // the CgsSceneManager forward declarations at the top of this header.
     typedef CgsSceneManager::SceneManagerIO::TriangleCacheInterface InTriangleCacheInterface;
+
+    // The path ARTIST's asserts bake for this header (0x82090970): ContactOrder::GetContact's tripwire is on h:132.
+    #define CGS_ARTIST_BRNDEFORMABLEOBJECT_H_FILE "..\\..\\..\\GameSource\\Physics/DeformationManager/DeformationPhysics/BrnDeformableObject.h"
+
+    // DWARF BrnDeformableObject.h:81. One sensor's contact in the order UpdateContacts applies them in:
+    // 12 bytes (ARTIST stores the severity at +0, the impact time at +4 and the sensor index at +8 of each
+    // row of DeformableObject::_mContactOrder, 0x82647BF4..0x82647C0C).
+    struct ContactTime
+    {
+        f32 mfSeverity;       // :83 -- the sort key
+        f32 mfImpactTime;     // :84 -- the contact's sub-frame impact time
+        s16 mi16SensorIndex;  // :85 -- which sensor owns the contact
+
+        // DWARF :94, header-inline: ARTIST's std::_Insertion_sort1 0x82629898 (0x826298D4..0x826298FC, again
+        // 0x82629974) and the _Unguarded_partition / _Med3 instantiations compare the severities only when the
+        // impact times are within a tenth of a frame of each other (flt_82004014 == 0x3DCCCCCD) and otherwise put
+        // the EARLIER contact first. The gate is `fcmpu |dt|, 0.1 ; ble` -- taken whenever GT is clear, so a NaN
+        // |dt| compares the severities: hence !(|dt| > 0.1), not |dt| <= 0.1. It is not a strict weak ordering,
+        // which is why the std::sort algorithm (ARTIST's own std::_Sort<ContactTime*,int>) decides the order.
+        bool operator<(const ContactTime& lOther) const
+        {
+            const f32 lfDelta = mfImpactTime - lOther.mfImpactTime;
+            if ( std::fabs(lfDelta) > 0.1f )
+                return mfImpactTime < lOther.mfImpactTime;
+            return mfSeverity < lOther.mfSeverity;
+        }
+    };
+
+    // DWARF :682 / :683: the perf-monitor ids UpdateContacts brackets its two phases with (ARTIST 0x82F2A348 / 0x82F2A34C).
+    extern s32 siSortContactsPerfMon;
+    extern s32 siSolveContactsPerfMon;
+
+    // DWARF BrnDeformableObject.h:109 (the class-static scratch UpdateContacts fills and sorts; ARTIST addresses
+    // it at 0x82FB7B00, count at +0x12C = 25 rows * 12).
+    struct ContactOrder
+    {
+    private:
+        ContactTime maContactTimes[25];   // :111
+        s16         miNumContacts;        // :112
+
+    public:
+        void Clear() { miNumContacts = 0; }   // :114 (ARTIST: the bare `sth 0, 0x12C`)
+
+        // :119. ARTIST stores the three fields through the reloaded count (0x82647BF4..0x82647C0C: impact time,
+        // sensor index, then severity) and bumps it.
+        void AddContact(f32 lfSeverity, s16 li16SensorIndex, f32 lfImpactTime)
+        {
+            maContactTimes[miNumContacts].mfImpactTime = lfImpactTime;
+            maContactTimes[miNumContacts].mi16SensorIndex = li16SensorIndex;
+            maContactTimes[miNumContacts].mfSeverity = lfSeverity;
+            ++miNumContacts;
+        }
+
+        s16 GetNumContacts() { return miNumContacts; }   // :127
+
+        // :130, asserts on this header's line 132 (0x82647CE0: `liIndex < miNumContacts`).
+        const ContactTime& GetContact(s16 liIndex)
+        {
+            CGS_ASSERT_AT(liIndex < miNumContacts, "liIndex < miNumContacts", CGS_ARTIST_BRNDEFORMABLEOBJECT_H_FILE, 132);
+            return maContactTimes[liIndex];
+        }
+
+        // :136. ARTIST calls std::_Sort<ContactTime*,int> (0x826425D0) over the live rows.
+        void Sort() { std::sort(&maContactTimes[0], &maContactTimes[miNumContacts]); }
+    };
 
     class DeformableObject
     {
@@ -656,6 +724,8 @@ namespace Deformation
         EAbsorptionSets           meAbsorptionSet;              // :674 active absorption profile (GetAbsorptionSet)
         Vector4                   mWheelTwistLimits;            // :676 per-wheel twist clamp band
         s8                        miNumBrokenWheels;            // :677 broken-wheel count
+        // DWARF :679 -- the contact-order scratch UpdateContacts fills and sorts (ARTIST 0x82FB7B00).
+        static ContactOrder       _mContactOrder;
 
         // =========================================================================================
         // RECONSTRUCTED CROSS-CAR BOUNCE MEMBERS (committed ApplyCarCarImpulse slice -- NOT DWARF).

@@ -2,7 +2,8 @@
 
 #include "GameSource/GameState/BrnGameStateSharedIO.h" // E_MODE_ROAD_RAGE
 #include "SDKs/EATech/include/rw/math/vpu/vec_float.h" // RandomVecFloat result
-#include <algorithm>   // std::sort (the exported std::_Sort<ContactTime*> -- walls leg 4)
+#include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"   // CgsDev::PerfMonCpu::StartMonitor / StopMonitor (UpdateContacts)
+#include "SDKs/EATech/include/rw/math/vpu/detail/constants_operation_inline.h"   // rw::math::vpu::GetVecFloat_Zero (vspltisw 0)
 
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"                       // gpDebugPrint / gxMessageFilterFlags (walls leg 4 gates)
 #include "GameSource/Physics/BrnPhysicsModuleIO.h"                               // PhysicsModuleIO::OutputBuffer (obj Update params, walls leg 4)
@@ -96,7 +97,6 @@ namespace Deformation
     f32  kfFrictionImpulseScale = 0.0199999996f;
     bool kbAllowDriveTimeDeformation = true;
     extern bool kbAllowDeformationDebug;
-#define CGS_ARTIST_BRNDEFORMABLEOBJECT_H_FILE "..\\..\\..\\GameSource\\Physics/DeformationManager/DeformationPhysics/BrnDeformableObject.h"
     namespace vpu = rw::math::vpu;
 
     namespace
@@ -1420,46 +1420,11 @@ namespace Deformation
     }
 
     // ---------------------------------------------------------------------------------------------
-    // The contact-order scratch UpdateContacts sorts through. PS3 names the CLASS STATIC
-    // (`DeformableObject::_mContactOrder.miNumContacts` / `.maContactTimes[i].mi16SensorIndex`);
-    // the X360 carries the same block at file-static addresses (flt_82FB7B00 base, 12-byte stride:
-    // sort key +0, impact time +4, sensor index +8; count word_82FB7C2C). Modelled file-static
-    // here (internal linkage; the only consumer is UpdateContacts below, exactly as on console).
+    // DeformableObject::_mContactOrder (DWARF BrnDeformableObject.h:679): the class-static scratch UpdateContacts
+    // fills and sorts (ARTIST 0x82FB7B00, 12-byte rows, count word at +0x12C). ContactTime / ContactOrder are the
+    // DWARF types of BrnDeformableObject.h.
     // ---------------------------------------------------------------------------------------------
-    namespace
-    {
-        struct ContactTime
-        {
-            f32 mfSortKey;        // +0 -- std::sort ascending key
-            f32 mfImpactTime;     // +4 -- the record's sub-frame impact time
-            s16 mi16SensorIndex;  // +8 -- which sensor owns the record
-
-            // _Insertion_sort1 @0x82629898, 0x826298D4..0x826298FC: when the impact times differ by
-            // more than 0.1 of a frame (flt_82004014 == 0x3DCCCCCD) the EARLIER contact goes first;
-            // only near-simultaneous contacts are ordered by the key. (Crash parity G20-D6,
-            // 2026-09-23: the tree sorted by key alone, so a head-on wall/ground contact always ran
-            // before an earlier car-car one.) The gate is `fcmpu cr6, |dt|, 0.1 ; ble key` -- raw
-            // 0x4099000C @0x826298E8 (front compare) and again @0x82629974 (hole walk). ble is
-            // bc 4,cr6.gt: TAKEN whenever GT is clear, i.e. on <, == AND UNORDERED, so a NaN |dt|
-            // compares the KEYS. Hence !(|dt| > 0.1): the earlier `|dt| <= 0.1` sent a NaN to the
-            // time compare (crash parity FX-NANPOL, 2026-09-24). Not a strict weak ordering --
-            // hence the hand-written insertion sort in UpdateContacts.
-            bool operator<(const ContactTime& lrOther) const
-            {
-                const f32 lfDelta = mfImpactTime - lrOther.mfImpactTime;
-                if ( !( std::fabs(lfDelta) > 0.1f ) )
-                    return mfSortKey < lrOther.mfSortKey;
-                return mfImpactTime < lrOther.mfImpactTime;
-            }
-        };
-
-        struct ContactOrder
-        {
-            s16         miNumContacts;
-            ContactTime maContactTimes[24];   // bare sensors (<=20) + 4 wheel slots headroom
-        };
-        ContactOrder _mContactOrder;
-    }
+    ContactOrder DeformableObject::_mContactOrder;
 
     // =============================================================================================
     // UpdateContacts @0x826478B0 (348; PS3 0x74715C, 961 -- the PS3 names every piece) -- THE
@@ -1543,134 +1508,83 @@ namespace Deformation
 
     void DeformableObject::UpdateContacts(VecFloat lvfTimeStep, CgsNumeric::Random& lrRandom)
     {
-        const Vector3 lvVelocityDir = vpu::Normalize(GetVehicleBody().GetLinearVelocity());
+        // DWARF BrnDeformableObject.cpp:1847 (locals :1849 lCarDir, :1855 liSensor, :1857 lContact, :1863 lfSeverity,
+        // :1861 lStrStream, :1890 liNumIterations, :1892 lvfIteration, :1893 liIter, :1895 liContact, :1897 lContact,
+        // :1898 lContactTime, :1899 liSensor).
+        const Vector3 lCarDir = vpu::Normalize(mVehicleBody.GetVehiclePhysics()->GetLinearVelocity());
+
+        CgsDev::PerfMonCpu::StartMonitor(siSortContactsPerfMon);
+        _mContactOrder.Clear();
 
         // ---- (1) collect + sort ----------------------------------------------------------------
-        _mContactOrder.miNumContacts = 0;
-
-        const s32 liNumSensors = GetNumSensors() - 4;
-        for ( s32 liSensor = 0; liSensor < liNumSensors; ++liSensor )
+        for ( s32 liSensor = 0; liSensor < GetNumSensors() - 4; ++liSensor )
         {
             StoredImpulseContact lContact;
-            if ( !maDeformationSensors[liSensor].GetImpulse(lContact) )
+            if ( maDeformationSensors[liSensor].GetImpulse(lContact) )
             {
-                continue;
-            }
+                // "Impact time is %f on sensor %d/%d" (DWARF lStrStream :1861), a streamed tripwire.
+                CGS_ASSERT_STREAM_AT(lContact.mfImpactTimeInFrame >= 0.0f && lContact.mfImpactTimeInFrame <= 1.0f,
+                                     "Impact time is " << lContact.mfImpactTimeInFrame << " on sensor " << liSensor
+                                         << "/" << GetNumSensors() - 4 << "\n",
+                                     CGS_ARTIST_BRNDEFORMABLEOBJECT_UPDATE_FILE, 1861);
 
-            // "Impact time is %f on sensor %d/%d" (PS3 :1861) -- tripwire, fire-and-continue.
-            CGS_ASSERT(lContact.mfImpactTimeInFrame >= 0.0f && lContact.mfImpactTimeInFrame <= 1.0f,
-                       "Impact time is ");
-
-            // ⭐ THE DISCRIMINATOR IS mpOtherSensor, NOT mpOtherVehicle -- corrected 2026-09-05
-            // against the ARTIST asm. StoredImpulseContact packs mpOtherVehicle at +0x30 and
-            // mpOtherSensor at +0x34, and BOTH of this function's car-vs-world tests read the
-            // +0x34 word: `lwz r10, 0x1D0+var_DC(r1)` @0x82647BB0 in the sort loop and
-            // `lwz r11, 0x1D0+var_11C(r1)` @0x82647D74 in the apply loop (the copy base is
-            // var_110 / var_150, so both displacements are base+0x34). +0x30 is only ever
-            // DEREFERENCED, at 0x82647DCC, where `lwz r11, 0x194C(r11)` reaches the other
-            // DeformableObject's mVehicleBody -- which is what proves +0x30 is the object
-            // pointer and +0x34 is the separate sensor pointer. ValidateAndAddContact sets both
-            // together, so this is a fidelity correction and not a behaviour change; it is made
-            // because the wave that asked "is the five-impulse collapse what the console does"
-            // had to read this loop instruction by instruction anyway.
-            f32 lfSortKey;
-            if ( lContact.mpOtherSensor != 0 )
-            {
-                lfSortKey = lContact.mfImpactTimeInFrame;                 // car-car: earliest first
-            }
-            else
-            {
-                lfSortKey = vpu::Dot(lvVelocityDir, lContact.mNormal);    // world: most head-on first
-            }
-
-            ContactTime& lrRow = _mContactOrder.maContactTimes[_mContactOrder.miNumContacts];
-            lrRow.mfSortKey       = lfSortKey;
-            lrRow.mfImpactTime    = lContact.mfImpactTimeInFrame;
-            lrRow.mi16SensorIndex = static_cast<s16>(liSensor);
-            ++_mContactOrder.miNumContacts;
-        }
-
-        // 0x82647C74 bl std::_Sort<ContactTime*>: with n <= 0x20 (always -- at most 24 rows) that is
-        // _Insertion_sort1 @0x82629898, reproduced step for step (compare with the first element and
-        // rotate to the front, otherwise walk the hole backwards). std::sort is NOT equivalent: the
-        // comparator is not a strict weak ordering, so a different algorithm gives a different order.
-        {
-            ContactTime* const lpFirst = _mContactOrder.maContactTimes;
-            ContactTime* const lpLast  = lpFirst + _mContactOrder.miNumContacts;
-            if ( lpFirst != lpLast )
-            {
-                for ( ContactTime* lpNext = lpFirst + 1; lpNext != lpLast; ++lpNext )
+                // ⭐ THE DISCRIMINATOR IS mpOtherSensor, NOT mpOtherVehicle (ARTIST asm, 2026-09-05):
+                // StoredImpulseContact packs mpOtherVehicle at +0x30 and mpOtherSensor at +0x34, and
+                // both of this function's car-vs-world tests read the +0x34 word (`lwz r10, 0xF4(r1)`
+                // 0x82647BB0 in the sort loop, `lwz r11, 0xB4(r1)` 0x82647D74 in the apply loop).
+                f32 lfSeverity;   // :1863
+                if ( lContact.mpOtherSensor == 0 )
                 {
-                    const ContactTime lVal = *lpNext;
-                    if ( lVal < *lpFirst )
-                    {
-                        for ( ContactTime* lp = lpNext; lp != lpFirst; --lp )
-                            *lp = *(lp - 1);
-                        *lpFirst = lVal;
-                    }
-                    else
-                    {
-                        ContactTime* lpHole = lpNext;
-                        for ( ContactTime* lpPrev = lpHole - 1; lVal < *lpPrev; --lpPrev )
-                        {
-                            *lpHole = *lpPrev;
-                            lpHole = lpPrev;
-                        }
-                        *lpHole = lVal;
-                    }
+                    lfSeverity = vpu::Dot(lCarDir, lContact.mNormal);    // world: most head-on first
                 }
+                else
+                {
+                    lfSeverity = lContact.mfImpactTimeInFrame;           // car-car: earliest first
+                }
+                _mContactOrder.AddContact(lfSeverity, static_cast<s16>(liSensor), lContact.mfImpactTimeInFrame);
             }
         }
 
-        mVehicleBody.GetVehiclePhysics()->mi8NumWorldCollisions = 0;   // *(vp+4947) = 0
+        // 0x82647C74 bl std::_Sort<ContactTime*,int>
+        _mContactOrder.Sort();
+        CgsDev::PerfMonCpu::StopMonitor(siSortContactsPerfMon);
 
-        const VecFloat lvfIterationZero(0.0f);  // vspltisw128 v126, 0
+        // ---- (2) apply -------------------------------------------------------------------------
+        CgsDev::PerfMonCpu::StartMonitor(siSolveContactsPerfMon);
+        mVehicleBody.GetVehiclePhysics()->mi8NumWorldCollisions = 0;   // VehiclePhysics::ClearNumWorldCollisions
 
-        // [wedge-contacts] (FX-WEDGEVEL) -- the watched body's per-step contact census inside an
-        // open [wedge] window: how many sorted contacts, how many the world / car-car arm applied,
-        // how many the world arm rejected as SEPARATING (dot(v + w x r, n) >= 0). NOT X360.
+        // THE ITERATION IS A HARD ZERO (`vspltisw128 v126, 0` hoisted out of the loop at 0x82647C94,
+        // `vmr128 v2, v126` feeds both Apply* arms at 0x82647D78): ARTIST's single sweep folds liIter == 0.
+        const VecFloat lvfIteration = vpu::GetVecFloat_Zero();   // :1892
 
-
-        for ( s32 li = 0; li < _mContactOrder.miNumContacts; ++li )
+        for ( s32 liContact = 0; liContact < _mContactOrder.GetNumContacts(); ++liContact )   // :1895
         {
-            CGS_ASSERT_AT(li < _mContactOrder.miNumContacts, "liIndex < miNumContacts", CGS_ARTIST_BRNDEFORMABLEOBJECT_H_FILE, 132);   // h:132
-
-            const s32 liSensor = _mContactOrder.maContactTimes[li].mi16SensorIndex;
-
-            StoredImpulseContact lContact;
-            if ( !maDeformationSensors[liSensor].GetImpulse(lContact) )   // same >1.0 skip, re-read
-            {
-                continue;
-            }
+            StoredImpulseContact lContact;   // :1897
+            const ContactTime& lContactTime = _mContactOrder.GetContact(static_cast<s16>(liContact));   // :1898
+            const s32 liSensor = lContactTime.mi16SensorIndex;                                         // :1899
+            CGS_ASSERT_AT(maDeformationSensors[liSensor].GetImpulse(lContact),
+                          "maDeformationSensors[liSensor].GetImpulse(lContact)", CGS_ARTIST_BRNDEFORMABLEOBJECT_UPDATE_FILE, 1901);   // :1901
 
             bool lbApplied;
-            if ( lContact.mpOtherSensor != 0 )   // +0x34; see the sort-loop note above
+            if ( lContact.mpOtherSensor == 0 )   // +0x34; see the sort-loop note above
             {
-                lbApplied = ApplyCarCarImpulse(lContact, lvfTimeStep, lvfIterationZero,
-                                               liSensor, lrRandom);
+                lbApplied = ApplyCarWorldImpulse(lContact, lvfTimeStep, lvfIteration, liSensor);
             }
             else
             {
-                lbApplied = ApplyCarWorldImpulse(lContact, lvfTimeStep, lvfIterationZero, liSensor);
+                lbApplied = ApplyCarCarImpulse(lContact, lvfTimeStep, lvfIteration, liSensor, lrRandom);
             }
 
             if ( lbApplied )
             {
-                // [dv] name the arm. ⛔ NOT cosmetic: both branches above drain through the ONE
-                // CalculateNewVelocity line below, so the witness's return address resolves to
-                // the same `UpdateContacts +0x4bd` either way and cannot discriminate them. The
-                // 7.5 m/s f6386 drain was attributed to the car-car arm by the ABSENCE of a
-                // [kerb-imp] line that frame -- sound, but an inference from a silence. This
-                // makes the same claim a positive statement on the drain's own line.
-                GetVehicleBody().CalculateNewVelocity(lvfTimeStep);
+                mVehicleBody.GetVehiclePhysics()->CalculateNewVelocity(lvfTimeStep);
                 if ( lContact.mpOtherSensor != 0 )
                 {
-                    lContact.mpOtherVehicle->GetVehicleBody().CalculateNewVelocity(lvfTimeStep);
+                    lContact.mpOtherVehicle->mVehicleBody.GetVehiclePhysics()->CalculateNewVelocity(lvfTimeStep);
                 }
             }
-
         }
-
+        CgsDev::PerfMonCpu::StopMonitor(siSolveContactsPerfMon);
     }
 
     // =============================================================================================
