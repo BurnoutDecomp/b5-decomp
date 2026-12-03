@@ -1952,7 +1952,9 @@ void EffectsModule::GenerateDispatchLists(CgsModule::IOBufferStack* lpInputBuffe
 void EffectsModule::PreRenderUpdate(BrnGame::DispatchThreadInputBuffer* lpDispatchThreadInputBuffer)
 {
     lpDispatchThreadInputBuffer->LockForWrite();
-    *lpDispatchThreadInputBuffer->GetBufferCrashTriangleCache() = mCrashTriangleCache;
+    // DWARF cpp:1158 lpCrashTriangleCache: the getter runs before &mCrashTriangleCache is formed (0x8227FE38).
+    BrnCrashTriangleCache* lpCrashTriangleCache = lpDispatchThreadInputBuffer->GetBufferCrashTriangleCache();
+    *lpCrashTriangleCache = mCrashTriangleCache;
     lpDispatchThreadInputBuffer->UnlockForWrite();
     mParticleModule.PreRenderUpdate(lpDispatchThreadInputBuffer);
 }

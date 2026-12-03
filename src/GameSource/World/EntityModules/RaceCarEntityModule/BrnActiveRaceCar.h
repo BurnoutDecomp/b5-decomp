@@ -112,6 +112,9 @@ const u32 KU_MAX_GLASS_VOLUMES_PER_RACE_CAR = 12;
 // RenderParams::maVerletOffsets, which the X360 DEBUG_OverrideScratchAmount
 // @0x822A21B0 walks 128 times (0x40..0x830, 16-byte stride).
 const u32 KU_MAX_RACE_CAR_VERLET_POINTS     = 128;
+// DWARF BrnRaceCarConstants.h:32 `const int32_t KI_MAX_RACE_CAR_VERLET_POINTS = 128` (the name the
+// h:1866 assert text quotes; ResetVerletOffsets' DWARF int32_t loop compares it signed, cmpwi 0x822A4F38).
+const s32 KI_MAX_RACE_CAR_VERLET_POINTS     = 128;
 
 // DWARF BrnActiveRaceCar.h:101. The crash bookkeeping ActiveRaceCar embeds by value;
 // Attach @0x822BEEE0 zeroes the whole 80 bytes with ten 64-bit stores at this+0x540.
@@ -481,6 +484,13 @@ public:
         Matrix44Affine& GetBodyTransformForWrite() { return mBodyTransform; }
 
         // --- deformation scratch (128 verlet points) ------------------------
+        // DWARF :113 SetVerletOffset(uint32_t, Vector3Plus), header-inline (its range assert bakes h:1866).
+        void SetVerletOffset(u32 luPartIndex, Vector3Plus lOffset)
+        {
+            CGS_ASSERT_AT(luPartIndex < (u32)KI_MAX_RACE_CAR_VERLET_POINTS,
+                "luPartIndex < (uint32_t)KI_MAX_RACE_CAR_VERLET_POINTS", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1866);
+            maVerletOffsets[luPartIndex] = lOffset;
+        }
         const Vector3Plus* GetVerletOffsets() const { return maVerletOffsets; }
         Vector3Plus*       GetVerletOffsets()       { return maVerletOffsets; }
 

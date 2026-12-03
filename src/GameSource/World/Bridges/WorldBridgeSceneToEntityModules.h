@@ -35,11 +35,12 @@ namespace WorldModule
     //                        `mPotentialContactQueue.Construct();` in
     //                        RaceCarEntityModuleIO::InputBuffer_PrePhysics::Construct --
     //                        see the body's banner in the .cpp.
+    // DWARF _compile/BrnWorldBridgesUnity.cpp:9109: (PrePhysics, PostPhysics, lpSceneModuleOutputBuffer).
     void BridgeSceneQueryResultsToTrafficModule_PrePhysics(
         void* lpWorldModule,
-        BrnTraffic::BrnTrafficIO::InputBuffer_PostPhysics* lpTrafficInputBuffer_PostPhysics,
         BrnTraffic::BrnTrafficIO::InputBuffer_PrePhysics* lpTrafficInputBuffer_PrePhysics,
-        const CgsSceneManager::SceneManagerIO::OutputBuffer* lpSceneQueryOutput);
+        BrnTraffic::BrnTrafficIO::InputBuffer_PostPhysics* lpTrafficInputBuffer_PostPhysics,
+        const CgsSceneManager::SceneManagerIO::OutputBuffer* lpSceneModuleOutputBuffer);
 
     void BridgeSceneQueryResultsToTriggerModule_PrePhysics(
         void* lpWorldModule,

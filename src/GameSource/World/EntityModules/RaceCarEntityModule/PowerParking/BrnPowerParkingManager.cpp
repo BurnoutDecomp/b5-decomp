@@ -88,25 +88,7 @@ namespace BrnWorld
     // measurements untouched).
     bool PowerParkingManager::Prepare()
     {
-        mfProximityScore                 = 0.0f;
-        mfRotationScore                  = 0.0f;
-        mfDistanceScore                  = 0.0f;
-        mfSpeedScore                     = 0.0f;
-        mfPositionAlignmentScore         = 0.0f;
-        mfAngleAlignmentScore            = 0.0f;
-
-        miWeightedDistanceScore          = 0;
-        miWeightedProximityScore         = 0;
-        miWeightedSpeedScore             = 0;
-        miWeightedRotationScore          = 0;
-        miWeightedPositionAlignmentScore = 0;
-        miWeightedAngleAlignmentScore    = 0;
-
-        mfLowestSpeedThisPark            = FLT_MAX;   // flt_8201442C
-
-        mePowerParkOutcome               = E_PPO_TO_BE_DETERMINED;
-        mfTimeUntilDisplayOutcome        = 0.0f;
-        mbPowerParkInProgress            = false;
+        ClearData();   // inlined (PS3 DecFIGS 0x126CCC calls it)
 
         mPowerParkingDebugComponent.Register();
         return true;
@@ -162,22 +144,22 @@ namespace BrnWorld
     // traffic counts, the parked-car measurements and the last-frame pose are left alone.
     void PowerParkingManager::ClearData()
     {
+        // The six scores and the six weighted scores in the PS3 body's order (DecFIGS 0x126C7C: 0x10,
+        // 0x14, 0x18, 0x1C, 0x24, 0x20 / 0x2C, 0x34, 0x28, 0x30, 0x3C, 0x38); ARTIST's stores
+        // (0x822C24DC..0x822C251C) put FLT_MAX, the outcome, the countdown and the flag last.
         mfProximityScore                 = 0.0f;
         mfRotationScore                  = 0.0f;
         mfDistanceScore                  = 0.0f;
         mfSpeedScore                     = 0.0f;
-        mfPositionAlignmentScore         = 0.0f;
         mfAngleAlignmentScore            = 0.0f;
-
-        miWeightedDistanceScore          = 0;
+        mfPositionAlignmentScore         = 0.0f;
         miWeightedProximityScore         = 0;
-        miWeightedSpeedScore             = 0;
         miWeightedRotationScore          = 0;
-        miWeightedPositionAlignmentScore = 0;
+        miWeightedDistanceScore          = 0;
+        miWeightedSpeedScore             = 0;
         miWeightedAngleAlignmentScore    = 0;
-
+        miWeightedPositionAlignmentScore = 0;
         mfLowestSpeedThisPark            = FLT_MAX;   // flt_8201442C
-
         mePowerParkOutcome               = E_PPO_TO_BE_DETERMINED;
         mfTimeUntilDisplayOutcome        = 0.0f;
         mbPowerParkInProgress            = false;

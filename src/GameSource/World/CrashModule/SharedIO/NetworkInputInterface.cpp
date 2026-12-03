@@ -23,12 +23,14 @@ namespace CrashIO
 // Construct plus the bitset clear.
 void NetworkInputInterface::Construct()
 {
-    mActiveRaceCars.UnSetAll();
-
+    // DWARF h:166 liRaceCar; ARTIST constructs the queues first, then runs the inlined Clear()
+    // (the bitset store and the miLength loop, 0x82592804..0x82592820).
     for (s32 liRaceCar = 0; liRaceCar < KI_MAX_ACTIVE_RACE_CARS; ++liRaceCar)
     {
         maCrashingTrafficUpdateQueues[liRaceCar].Construct();
     }
+
+    Clear();
 }
 
 // Mark a race car as having a pending network update by setting its bit. The X360 body

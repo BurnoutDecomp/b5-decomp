@@ -47,22 +47,23 @@ namespace BrnWorld
 
     void BoostDebugComponent::OnActivate()
     {
-        BoostManager& lrBoostManager = mpRaceCarEntityModule->mBoostManager;
-        BoostBurnout5& lrBoostBurnout5 = lrBoostManager.mBoostBurnout5;
-
-        miBoostRules = static_cast<s32>(lrBoostManager.GetBoostStrategyId());
+        miBoostRules = static_cast<s32>(mpRaceCarEntityModule->mBoostManager.GetBoostStrategyId());
 
         RegisterFunction(&BoostDebugComponent::FillBoostCallback, this, "Fill/empty boost");
         RegisterFunction(&BoostDebugComponent::OnCrashCallback, this, "On crash");
         RegisterFunction(&BoostDebugComponent::OnTakedownCallback, this, "On takedown");
         RegisterFunction(&BoostDebugComponent::OnStuntCallback, this, "On Stunt");
-        RegisterFunction(&BoostDebugComponent::OnPreBurnoutWow,
-                         &lrBoostBurnout5.miChainSize, "Set Chains To 999");
 
-        RegisterVariable(&lrBoostBurnout5.mbAllowBoostEarning, "Allow Boost Earning");
-        RegisterVariable(&lrBoostBurnout5.mbAddRemoveChunkMode, "Is Boost Chunk Mode Active");
-        SetChangeCallback(&lrBoostBurnout5.mbAddRemoveChunkMode,
-                          &BoostDebugComponent::OnAddRemoveChunkMode, &lrBoostBurnout5);
+        // DWARF cpp:119 BoostBurnout5* lpBoostStrategy, the function's only local: ARTIST reloads
+        // mpRaceCarEntityModule after the fourth RegisterFunction (0x822ED100) to form it.
+        BoostBurnout5* lpBoostStrategy = &mpRaceCarEntityModule->mBoostManager.mBoostBurnout5;
+        RegisterFunction(&BoostDebugComponent::OnPreBurnoutWow,
+                         &lpBoostStrategy->miChainSize, "Set Chains To 999");
+
+        RegisterVariable(&lpBoostStrategy->mbAllowBoostEarning, "Allow Boost Earning");
+        RegisterVariable(&lpBoostStrategy->mbAddRemoveChunkMode, "Is Boost Chunk Mode Active");
+        SetChangeCallback(&lpBoostStrategy->mbAddRemoveChunkMode,
+                          &BoostDebugComponent::OnAddRemoveChunkMode, lpBoostStrategy);
 
         RegisterFunction(&BoostDebugComponent::UpdateBoostRulesCallback,
                          this, "Reload Attribsys Variables");

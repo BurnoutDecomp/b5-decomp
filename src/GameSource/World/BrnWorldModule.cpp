@@ -1755,7 +1755,7 @@ WorldModule::EntityModulePostSceneUpdate(
         CGS_ASSERT( lpTrafficInputBuffer_PostPhysics, "lpInputBuffer" );
         lpTrafficInputBuffer_PostPhysics->LockForWrite();
         ::WorldModule::BridgeSceneQueryResultsToTrafficModule_PrePhysics(
-            this, lpTrafficInputBuffer_PostPhysics, lpTrafficInputBuffer_PrePhysics, lpQueryOutput );
+            this, lpTrafficInputBuffer_PrePhysics, lpTrafficInputBuffer_PostPhysics, lpQueryOutput );
         lpTrafficInputBuffer_PostPhysics->UnlockForWrite();
         CgsModule::UnlockBuffersForIO( lpTrafficInputBuffer_PrePhysics, lpQueryOutput );
         PerfMonCpu::StopMonitor( mGlobalCpuMonitors.miUT_Traffic_Bridge );
@@ -4949,29 +4949,24 @@ void BridgeTrafficModuleToSceneModule_PostScene(
 // Only the SOURCE has a null tripwire on the console (and it is non-gating); neither
 // destination is compared.
 //
-// ⚠️ MEASURED, and left as it stands: the console reaches its second argument's
-// scene-result queue at +166960 and its third argument's through the other buffer's
-// accessor, i.e. the two traffic input buffers arrive in the opposite order to the
-// spelling this declaration has carried since it was first declared. Because BOTH
-// destinations receive an Append of the SAME source ring, the two orders are
-// byte-identical in effect, so the parameter names are left alone rather than
-// churning the call site in BrnWorldModule.cpp for a no-op.
+// Parameters and statement order are DWARF's (_compile/BrnWorldBridgesUnity.cpp:9109: PrePhysics,
+// PostPhysics, lpSceneModuleOutputBuffer; the pre-physics queue first, as ARTIST 0x827ABBA0 calls it).
 // ---------------------------------------------------------------------------
 void BridgeSceneQueryResultsToTrafficModule_PrePhysics(
     void* lpWorldModule,
-    BrnTraffic::BrnTrafficIO::InputBuffer_PostPhysics* lpTrafficInputBuffer_PostPhysics,
     BrnTraffic::BrnTrafficIO::InputBuffer_PrePhysics* lpTrafficInputBuffer_PrePhysics,
-    const CgsSceneManager::SceneManagerIO::OutputBuffer* lpSceneQueryOutput)
+    BrnTraffic::BrnTrafficIO::InputBuffer_PostPhysics* lpTrafficInputBuffer_PostPhysics,
+    const CgsSceneManager::SceneManagerIO::OutputBuffer* lpSceneModuleOutputBuffer)
 {
     (void)lpWorldModule;
 
-    CGS_ASSERT_AT(lpSceneQueryOutput != 0, "lpSceneModuleOutputBuffer != NULL", __FILE__, 119);   // :119
-
-    lpTrafficInputBuffer_PostPhysics->GetSceneResultQueue()->Append(
-        *lpSceneQueryOutput->GetSceneQueryResultsQueue());
+    CGS_ASSERT_AT(lpSceneModuleOutputBuffer != 0, "lpSceneModuleOutputBuffer != NULL", __FILE__, 119);   // :119
 
     lpTrafficInputBuffer_PrePhysics->GetSceneResultQueue()->Append(
-        *lpSceneQueryOutput->GetSceneQueryResultsQueue());
+        *lpSceneModuleOutputBuffer->GetSceneQueryResultsQueue());
+
+    lpTrafficInputBuffer_PostPhysics->GetSceneResultQueue()->Append(
+        *lpSceneModuleOutputBuffer->GetSceneQueryResultsQueue());
 }
 
 // ---------------------------------------------------------------------------

@@ -13,10 +13,6 @@
 namespace BrnWorld
 {
 
-// The static empty/default resource pointer each slot is compared against in
-// GetInstanceList (dword_82FAD94C).
-static const CgsResource::BaseResourcePtr KS_EMPTY_INSTANCE_LIST_PTR;
-
 // ---------------------------------------------------------------------------
 // Construct  @ 0x827CA388
 // ---------------------------------------------------------------------------
@@ -60,7 +56,7 @@ WorldGraphicsStreamer::GetIndexFromId( s32 lId ) const
 // GetInstanceList  @ 0x822CD548
 //
 //   v2 = &maInstanceLists[index];
-//   if (BaseResourcePtr::IsEqual(&KS_EMPTY_INSTANCE_LIST_PTR, v2)) return 0;
+//   if (BaseResourcePtr::IsEqual(&NULLResourcePtr /* this TU's copy, dword_82FAD94C */, v2)) return 0;
 //   return maInstanceLists[index].GetMemoryResource();
 //
 // The X360 calls IsEqual with the static-default pointer as `this` and the slot
@@ -70,14 +66,14 @@ WorldGraphicsStreamer::GetIndexFromId( s32 lId ) const
 CgsGraphics::InstanceList*
 WorldGraphicsStreamer::GetInstanceList( s32 liIndex )
 {
-    CgsResource::ResourcePtr<CgsGraphics::InstanceList>& lrSlot = maInstanceLists[ liIndex ];
-
-    if ( lrSlot == KS_EMPTY_INSTANCE_LIST_PTR )
+    // DWARF lists ResourcePtr<InstanceList>::operator!= beside this function and no local: ARTIST
+    // branches over the GetMemoryResource arm to the `return 0` tail (0x822CD580 bne).
+    if ( maInstanceLists[ liIndex ] != CgsResource::NULLResourcePtr )
     {
-        return 0;
+        return maInstanceLists[ liIndex ].GetMemoryResource();
     }
 
-    return lrSlot.GetMemoryResource();
+    return 0;
 }
 
 // ---------------------------------------------------------------------------

@@ -72,7 +72,13 @@ namespace PropEntityIO
     // DWARF :102. Members :130/:131 (queue order). Capacities from DWARF: 32 / 80.
     struct PropToTrafficInterface
     {
-        void Construct();                                    // :111
+        // :111, header-inline (DWARF _compile/BrnTrafficUnity2.cpp:7844 gives it no .cpp line; no X360
+        // out-of-line copy: the owning buffers' Construct calls the two queue Constructs directly).
+        void Construct()
+        {
+            mTrafficLightKnockDownQueue.Construct();
+            mTrafficLightRestoreQueue.Construct();
+        }
         // X360 0x822CD378 (this TU): assert luInstanceID != 0, then AddEvent a knock-down.
         void RequestTrafficLightKnockDown(u32 luInstanceID); // :117
         void RequestTrafficLightRestore(u32 luInstanceID);   // :122

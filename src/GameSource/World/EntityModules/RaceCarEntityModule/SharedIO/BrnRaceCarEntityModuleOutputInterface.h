@@ -433,7 +433,7 @@ namespace RaceCarEntityModuleIO
         void SetRaceCarData(Vector3, Vector3, BrnWorld::WorldRegion, CgsID, CgsID, f32, u16,
                             EGlobalRaceCarIndex, s8, EActiveRaceCarIndex,
                             bool, bool, bool, bool, bool, bool);        // :509 (own TU)
-        EGlobalRaceCarIndex GetPlayerGlobalRaceCarIndex() const;        // :512 (own TU)
+        EGlobalRaceCarIndex GetPlayerGlobalRaceCarIndex() const;        // :512 (body below, h:1444)
         Vector3 GetRaceCarPosition(EGlobalRaceCarIndex) const;          // :516 (own TU)
         Vector3 GetRaceCarAt(EGlobalRaceCarIndex) const;                // :520 (own TU)
         BrnWorld::WorldRegion GetWorldRegion(EGlobalRaceCarIndex) const;// :524 (own TU)
@@ -509,5 +509,14 @@ namespace RaceCarEntityModuleIO
         Vector3 mRestPos;                                   // :629
         bool    mbPlayerResetThisFrame;                     // :630
     };
+
+    // DWARF :512, body in this header (its tripwire bakes h:1444; no ARTIST or PS3 out-of-line copy:
+    // every caller inlines it, e.g. BrnWorldIO::UpdateOutputBuffer::GetPlayerGlobalRaceCarIndex 0x823B6EF8).
+    inline EGlobalRaceCarIndex RCEntityGlobalRaceCarOutputInterface::GetPlayerGlobalRaceCarIndex() const
+    {
+        CGS_ASSERT_AT(mePlayerGlobalRaceCarIndex != E_GLOBAL_RACE_CAR_INDEX_INVALID,
+            "Player car index hasn't been set", BRN_RCEMOI_H_ASSERT_FILE, 1444);
+        return mePlayerGlobalRaceCarIndex;   // @+0x968
+    }
 }
 }

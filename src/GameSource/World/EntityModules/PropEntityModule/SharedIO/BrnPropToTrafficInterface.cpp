@@ -42,11 +42,7 @@ namespace PropEntityIO
     // identifies the two calls as this interface's two members rather than buffer members).
     // EventQueue<T,N>::Construct already points mpEvents at the inline maEvents and zeroes
     // miLength, so there is no separate Clear pass here and none is invented.
-    void PropToTrafficInterface::Construct()
-    {
-        mTrafficLightKnockDownQueue.Construct();
-        mTrafficLightRestoreQueue.Construct();
-    }
+    // (The body is header-inline now: BrnPropToTrafficInterface.h.)
 
     // X360 0x822CD378 (:117) -- queue a knock-down request for the given traffic-light instance.
     void PropToTrafficInterface::RequestTrafficLightKnockDown(u32 luInstanceID)

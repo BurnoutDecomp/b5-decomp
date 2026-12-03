@@ -2165,13 +2165,10 @@ void ActiveRaceCar::ResetVerletOffsets()
 {
     CGS_ASSERT_AT( !IsInactive(), "!IsInactive()" , CGS_ARTIST_FILE, 1128);   // BrnActiveRaceCar.cpp:1128
 
-    Vector3Plus* lpVerletOffsets = mRenderParams.GetVerletOffsets();
-    const Vector3Plus lZero(0.0f, 0.0f, 0.0f, 0.0f );
-    for( u32 luPartIndex = 0; luPartIndex < KU_MAX_RACE_CAR_VERLET_POINTS; ++luPartIndex )
+    // DWARF cpp:1130 int32_t liIndex; RenderParams::SetVerletOffset and the Vector3Plus constructor inlined.
+    for( int32_t liIndex = 0; liIndex < KI_MAX_RACE_CAR_VERLET_POINTS; liIndex++ )
     {
-        CGS_ASSERT_AT( luPartIndex < KU_MAX_RACE_CAR_VERLET_POINTS,
-                    "luPartIndex < (uint32_t)KI_MAX_RACE_CAR_VERLET_POINTS" , CGS_ARTIST_ABS_BRNACTIVERACECAR_H_FILE, 1866);   // h:1866
-        lpVerletOffsets[luPartIndex] = lZero;
+        mRenderParams.SetVerletOffset( liIndex, Vector3Plus( 0.0f, 0.0f, 0.0f, 0.0f ) );
     }
 }
 

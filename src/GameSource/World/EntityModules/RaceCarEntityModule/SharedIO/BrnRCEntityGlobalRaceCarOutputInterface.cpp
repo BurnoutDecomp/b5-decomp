@@ -253,12 +253,7 @@ void RCEntityGlobalRaceCarOutputInterface::SetPlayerGlobalRaceCarIndex(EGlobalRa
 // E_GLOBAL_RACE_CAR_INDEX_INVALID(-1) and SetPlayerGlobalRaceCarIndex @0x822A1290 is
 // the only writer, so -1 means "no player car has been published this frame".
 // ============================================================================
-EGlobalRaceCarIndex RCEntityGlobalRaceCarOutputInterface::GetPlayerGlobalRaceCarIndex() const
-{
-    CGS_ASSERT(mePlayerGlobalRaceCarIndex != E_GLOBAL_RACE_CAR_INDEX_INVALID,
-               "Player car index hasn't been set");
-    return mePlayerGlobalRaceCarIndex;   // @+0x968
-}
+// (The body is header-inline: BrnRaceCarEntityModuleOutputInterface.h, after the class.)
 
 // ============================================================================
 // X360 0x822B4138 -- SetRaceCarData. Publishes a full per-car global snapshot at the
