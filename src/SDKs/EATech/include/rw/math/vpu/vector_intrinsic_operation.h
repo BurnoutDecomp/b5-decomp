@@ -145,6 +145,19 @@ namespace vpu
         return ret;
     }
 
+    // |v| <= tolerance in x, y and z: LegacySrc vector_intrinsic_operation_inline.h:305 (DecFIGS declares IsZero(Vector3, VecFloat),
+    // vector3_operation_inline.h:356). The sign bit is cleared with the all-ones << all-ones mask (vspltisw -1, vslw, vandc),
+    // lane X is permuted into W (X0,Y0,Z0,X0; Xenon vrlimi mask 1, rotate 1, as _asmIsEqualV3), and the "any greater" predicate
+    // is inverted: vcmpgtfp. with CR6's "all false" bit read back, so a NaN lane counts as zero. ARTIST
+    // BehaviourAftertouchCrash::Update 0x822284E8..0x82228520 (vspltisw -1, vslw, vspltw 0, vandc, vmr + vrlimi128 1,1,
+    // vcmpgtfp., mfocrf, rlwinm 27,31,31) and the same sequence at 0x822288B8, 0x82228940 and 0x82228AC4.
+    __forceinline bool _asmIsZeroV3(VectorIntrinsicInParam v, VectorIntrinsicInParam tolerance)
+    {
+        bool ret;
+        { ::rw::math::vpu::VectorIntrinsic comparisonValue; { const ::rw::math::vpu::VectorIntrinsic mask = __vspltisw(-1); const ::rw::math::vpu::VectorIntrinsic signBitMask = __vslw(mask, mask); comparisonValue = __vandc(v, signBitMask); }; comparisonValue = __vrlimi(comparisonValue, comparisonValue, 1, 1); { unsigned int cr = 0; __vcmpgtfpR(comparisonValue, tolerance, &cr); ret = ((cr & 0x20) == 0x20); }; };
+        return ret;
+    }
+
     // x and y only: each operand's x,y lanes are replicated into z,w (vrlimi mask 3,
     // rotate 2; PS3 permutes X0,Y0,X0,Y0) before the four-lane predicate.
     // ARTIST 0x827DD570..0x827DD594 (CrashNavMapIcon::SetPosition's Vector2 compare).
