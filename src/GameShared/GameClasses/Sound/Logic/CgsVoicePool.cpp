@@ -128,46 +128,6 @@ void VoicePoolBase::Update()
 }
 
 // ----------------------------------------------------------------------------
-// VoicePoolBase::GetFreeVoice  @ 0x826CFA28
-//   Return a pooled voice to (re)use. Assert the pool is bound to a logic module
-//   (mpLogicModule @+0x04). Walk the pool: the FIRST slot whose VoiceWrapper state
-//   (+0x48) is FREE (0) or STOPPED (7) is taken as-is; otherwise remember the OLDEST
-//   in-use slot (highest muAge @+0x54, '>=' comparison). If the whole pool is in use,
-//   assert one was found ('lpOldestPooledVoice'), Release() its wrapper and clear its
-//   mbInUse (+0x58) / muAge (+0x54). Returns the chosen PooledVoice*.
-// ----------------------------------------------------------------------------
-PooledVoice* VoicePoolBase::GetFreeVoice()
-{
-    CGS_ASSERT(mpLogicModule, "mpLogicModule");
-
-    PooledVoice* lpBest      = 0;
-    u32          luOldestAge = 0;
-
-    for (u32 luIndex = 0; luIndex < muPooledVoiceCount; ++luIndex)
-    {
-        PooledVoice& lrSlot = mpaPooledVoices[luIndex];
-
-        const s32 liState = lrSlot.mWrapper.GetState();
-        const bool lbInUse = (liState != KI_VOICE_STATE_STOPPED) && (liState != KI_VOICE_STATE_FREE);
-        if (!lbInUse)
-            return &lrSlot;
-
-        if (lrSlot.muAge >= luOldestAge)
-        {
-            lpBest      = &lrSlot;
-            luOldestAge = lrSlot.muAge;
-        }
-    }
-
-    CGS_ASSERT(lpBest, "lpOldestPooledVoice");
-
-    lpBest->mWrapper.Release();
-    lpBest->mbInUse = 0;
-    lpBest->muAge   = 0;
-    return lpBest;
-}
-
-// ----------------------------------------------------------------------------
 // VoicePoolBase::SetGain(liSendIndex, lfGain, aSendName)  @ 0x8269A9D0
 //   Broadcast a gain change to every PLAYING pooled voice (state @+0x48 == 6) whose
 //   wrapped handle (+0x38) is live. Applied gain is scaled by the slot's

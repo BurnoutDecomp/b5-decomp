@@ -607,13 +607,14 @@ void InAirEffect::PlayLanding(
     }
     else
     {
-        CgsSound::Logic::PooledVoice* lpVoice = mLandingVoices.GetFreeVoice();
-        lpVoice->mfSecondaryGain = 1.0f;
-        lpVoice->mWrapper.Create(lParams);
-        lpVoice->muAge = 0;
-        lpVoice->mbInUse = 1;
-        lpVoice->mWrapper.Play(static_cast<u16>(lTag.miSampleIndex));
-        lpVoice->mfSecondaryGain = lTag.mfVolume * afVolumeModifier;
+        // DWARF BrnInAirEffect.cpp:609 `lPooledVoice` (the pool hands back a reference).
+        CgsSound::Logic::PooledVoice& lPooledVoice = mLandingVoices.GetFreeVoice();
+        lPooledVoice.mfSecondaryGain = 1.0f;
+        lPooledVoice.mWrapper.Create(lParams);
+        lPooledVoice.muAge = 0;
+        lPooledVoice.mbInUse = 1;
+        lPooledVoice.mWrapper.Play(static_cast<u16>(lTag.miSampleIndex));
+        lPooledVoice.SetSecondaryGain(lTag.mfVolume * afVolumeModifier);
     }
 }
 

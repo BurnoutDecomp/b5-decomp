@@ -216,7 +216,7 @@ namespace TestBed
         }
 
         lrHistory.DumpAllPossibleDanglers(static_cast<u8*>(GetClientAddress()));
-        CGS_FAIL("Error");
+        CGS_FAIL_AT("Error", CGS_TESTBEDALLOCATOR_H_FILE, 761);
     }
 
     // -------------------------------------------------------------------------------------------
@@ -334,12 +334,13 @@ namespace TestBed
 
         if (mbTestRwac)
         {
-            CGS_ASSERT(rw::audio::core::System::IsLocked(Playback::GetDefaultRwacSystem()),
-                       "rw::audio::core::System::GetInstance()->IsLocked()");
+            CGS_ASSERT_AT(rw::audio::core::System::IsLocked(Playback::GetDefaultRwacSystem()),
+                       "rw::audio::core::System::GetInstance()->IsLocked()", CGS_TESTBEDALLOCATOR_H_FILE, 432);
         }
-        CGS_ASSERT(mpAllocator, "mpAllocator");
-        CGS_ASSERT(!mbAllocEntered, "Another thread is already in this function!");
-        CGS_ASSERT(!mbFreeEntered, "Another thread is already in DoFree()!");
+        CGS_ASSERT_AT(mpAllocator, "mpAllocator", CGS_TESTBEDALLOCATOR_H_FILE, 436);
+        // ARTIST streams both messages (CgsTestBedAllocator.h:437/:438: inlined operator<<(const char*)).
+        CGS_ASSERT_STREAM_AT(!mbAllocEntered, "Another thread is already in this function!", CGS_TESTBEDALLOCATOR_H_FILE, 437);
+        CGS_ASSERT_STREAM_AT(!mbFreeEntered, "Another thread is already in DoFree()!", CGS_TESTBEDALLOCATOR_H_FILE, 438);
         mbAllocEntered = true;
 
         rw::ResourceDescriptor      lMemResDesc = lrDescriptor;
@@ -415,7 +416,7 @@ namespace TestBed
             lHeader.muSize    = lrDescriptor.m_baseResourceDescriptors[0].m_size;
             lHeader.mStartGuard.Construct();
             lHeader.GetEndGuard().Construct();
-            CGS_ASSERT(lHeader.muSize, "lHeader.muSize");
+            CGS_ASSERT_AT(lHeader.muSize, "lHeader.muSize", CGS_TESTBEDALLOCATOR_H_FILE, 495);
 
             new (&mHistory.DoAllocate()) History::Entry(lpcName, lpMemory, luOverhead);
 
@@ -439,9 +440,9 @@ namespace TestBed
 
             mpFirstHeader                = &lHeader;
             lResource.m_baseResources[0] = lpvClientAddress;
-            CGS_ASSERT(lrMemDesc.m_alignment <= 1
+            CGS_ASSERT_AT(lrMemDesc.m_alignment <= 1
                            || (reinterpret_cast<uintptr_t>(lpvClientAddress) & (lrMemDesc.m_alignment - 1)) == 0,
-                       "rw::IsMemAligned(lpvClientAddress, lMemResDesc.GetAlignment())");
+                       "rw::IsMemAligned(lpvClientAddress, lMemResDesc.GetAlignment())", CGS_TESTBEDALLOCATOR_H_FILE, 527);
 
             muBytesAllocated += lHeader.muSize;
             if (mbSanityCheck)
@@ -465,7 +466,7 @@ namespace TestBed
         else
         {
             lResource = mpAllocator->DoAllocate(lMemResDesc, 0);
-            CGS_ASSERT(lResource.m_baseResources[0] == 0, "0 == lRes.GetMemoryResource()");
+            CGS_ASSERT_AT(lResource.m_baseResources[0] == 0, "0 == lRes.GetMemoryResource()", CGS_TESTBEDALLOCATOR_H_FILE, 546);
         }
 
         mbAllocEntered = false;

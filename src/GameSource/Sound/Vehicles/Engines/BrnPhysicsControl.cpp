@@ -1105,7 +1105,8 @@ u64 PhysicsControl::GetEngineComponentKey(
 {
     const BrnSound::Vehicles::VehicleState* lpVehicleState =
         static_cast<const BrnSound::Vehicles::VehicleState*>(GetStateBase());
-    CGS_ASSERT(lpVehicleState != 0, "lpVehicleState");
+    CGS_ASSERT_AT(lpVehicleState != 0, "lpVehicleState",
+        "..\\..\\..\\GameSource\\Sound/Vehicles/Engines/BrnPhysicsControl.h", 446 /* ARTIST 0x82682D3C */);
     return lpVehicleState->GetEngineComponentKey(aeComponentType);
 }
 

@@ -35,34 +35,11 @@ namespace Vehicles
 
 // @ 0x826C9E70. The body is VehicleState::Clear inlined, store for store (0x826982C0): the
 // DataPoint bytes, RaceCarState::Clear, AttachInfo::Clear, the names, the keys and mfMaxRpm.
-// mbCollisionOccuredFlag and mauVehicleBoostInfo are not touched. Left: ARTIST stores the two
-// 8-byte keys as u64 (DWARF Attribute::Key; the tree's Key is u32) around the mfMaxRpm store.
+// mbCollisionOccuredFlag and mauVehicleBoostInfo are not touched. The two keys are u64 elements
+// (DWARF Attribute::Key[2], an 8-byte stride) stored around the mfMaxRpm store.
 VehicleState::VehicleState()
 {
     Clear();
-}
-
-// The component attribute key, by name (the console (type+0xA2)*8 walk == this
-// member array: 0xA2*8 == 0x510 == +1296) with the console's non-zero guard
-// (see the PhysicsControl forwarder @0x82682D10, which inlines this read).
-u64 VehicleState::GetEngineComponentKey( EEngineComponentType aeComponentType ) const
-{
-    CGS_ASSERT(aeComponentType >= E_ENGINE && aeComponentType < E_MAX_TYPES,
-               "leComponentType >= E_ENGINE && leComponentType < E_MAX_TYPES");
-    u64 lKey = 0;
-    std::memcpy(&lKey, &mEngineComponentKey[aeComponentType], sizeof(lKey));
-    CGS_ASSERT(lKey != 0, "mEngineComponentKey != 0");
-    return lKey;
-}
-
-const char* VehicleState::GetEngineComponentName(EEngineComponentType aeComponentType) const
-{
-    CGS_ASSERT(aeComponentType >= E_ENGINE && aeComponentType < E_MAX_TYPES,
-               "leComponentType >= E_ENGINE && leComponentType < E_MAX_TYPES");
-    const char* lpcName = &mcaEngineComponentName[aeComponentType][0];
-    CGS_ASSERT(lpcName[0] != '\0',
-               "strcmp(&mcaEngineComponentName[leComponentType][0],\"\") != 0");
-    return lpcName;
 }
 
 void VehicleState::Attach(void* apvAttachment)
@@ -95,8 +72,10 @@ void VehicleState::Clear()
     mAttachInfo.Clear();
     mcaEngineComponentName[E_ENGINE][0] = '\0';
     mcaEngineComponentName[E_EXHAUST][0] = '\0';
+    // ARTIST 0x82698308..0x82698310 stores the first key, mfMaxRpm, then the second (8-byte stores).
+    mEngineComponentKey[E_ENGINE] = 0;
     mfMaxRpm = 0.0f;
-    std::memset(mEngineComponentKey, 0, sizeof(mEngineComponentKey));
+    mEngineComponentKey[E_EXHAUST] = 0;
 }
 
 void VehicleState::UpdateParams(f32 af32DeltaTime)

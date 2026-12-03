@@ -73,6 +73,10 @@ struct PooledVoice
     f32          mfSecondaryGain;   // [0x50] per-voice gain multiplier (Prepare sets 1.0f)
     u32          muAge;             // [0x54] frames since last (re)use; ++ per Update
     u8           mbInUse;           // [0x58] slot currently allocated (pad to the 0x5C stride)
+
+    // DWARF lists both (header-inline accessors of the pool bookkeeping).
+    u32  GetAge() const { return muAge; }
+    void SetSecondaryGain(f32 lfSecondaryGain) { mfSecondaryGain = lfSecondaryGain; }
 };
 
 // VoiceWrapper state values the pool tests.
@@ -99,8 +103,49 @@ public:
     // Per-frame tick: age + retire idle slots, bump the debug frame counter. @ 0x826E5280.
     void Update();
 
-    // Hand out a free/stopped slot, or evict the oldest in-use one. @ 0x826CFA28.
-    PooledVoice* GetFreeVoice();
+    // DWARF CgsVoicePool.h:336 `PooledVoice& GetFreeVoice()`, header-inline (ARTIST's asserts name this header,
+    // lines 345 and 371; out-of-line copy 0x826CFA28). Hand out the first free/stopped slot, or evict the
+    // oldest in-use one. Locals per DWARF :338..:343.
+    PooledVoice& GetFreeVoice()
+    {
+        PooledVoice* lpOldestPooledVoice = 0;
+        PooledVoice* lpIdlePooledVoice = 0;
+        PooledVoice* lpPooledVoice = 0;
+
+        u32 luOldestAge = 0;
+        u32 luIndex = 0;
+
+        CGS_ASSERT_AT(mpLogicModule, "mpLogicModule",
+            "..\\..\\..\\GameShared\\GameClasses\\Sound/Logic/CgsVoicePool.h", 345);
+
+        for (luIndex = 0; luIndex < muPooledVoiceCount; ++luIndex)
+        {
+            lpPooledVoice = &mpaPooledVoices[luIndex];
+            const s32 liState = lpPooledVoice->mWrapper.GetState();
+            if (!((liState != KI_VOICE_STATE_STOPPED) && (liState != KI_VOICE_STATE_FREE)))
+            {
+                lpIdlePooledVoice = lpPooledVoice;
+                break;
+            }
+            if (lpPooledVoice->GetAge() >= luOldestAge)
+            {
+                lpOldestPooledVoice = lpPooledVoice;
+                luOldestAge = lpPooledVoice->GetAge();
+            }
+        }
+
+        if (lpIdlePooledVoice)
+        {
+            return *lpIdlePooledVoice;
+        }
+
+        CGS_ASSERT_AT(lpOldestPooledVoice, "lpOldestPooledVoice",
+            "..\\..\\..\\GameShared\\GameClasses\\Sound/Logic/CgsVoicePool.h", 371);
+        lpOldestPooledVoice->mWrapper.Release();
+        lpOldestPooledVoice->mbInUse = 0;
+        lpOldestPooledVoice->muAge = 0;
+        return *lpOldestPooledVoice;
+    }
 
     // Broadcast gain (scaled by each slot's mfSecondaryGain) to PLAYING slots. @ 0x8269A9D0.
     void SetGain(s32 liSendIndex, f32 lfGain, Playback::Name aSendName);

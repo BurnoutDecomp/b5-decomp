@@ -2,6 +2,7 @@
 #define BRN_SOUND_VEHICLES_VEHICLE_STATE_H
 
 #include "types.hpp"
+#include <cstring>   // strcmp (GetEngineComponentName's assert)
 
 // ARTIST82FFB830: the Sound menu and both world/sound loading chains share this cell.
 extern s32 KI_PRINT_CAR_LOADING_STATES;
@@ -112,14 +113,26 @@ struct VehicleState : public BrnSound::Logic::BrnState
     virtual void UpdateParams(f32 af32DeltaTime);
     virtual bool Detach();
 
-    // DWARF :191. Resolve the human-readable component name for a component type.
-    // FLAG (DEFER): declared-only -- its body is a separate recon slice.
-    const char* GetEngineComponentName( EEngineComponentType aeComponentType ) const;
+    // DWARF :191, header-inline: ARTIST has an out-of-line copy (0x82681F38) whose assert names this header at
+    // line 193 (the XDK's inlined strcmp loop against the empty string, 0x82681F60..0x82681F88); the name is
+    // the 13-byte row (mulli 0xD) of mcaEngineComponentName.
+    const char* GetEngineComponentName( EEngineComponentType aeComponentType ) const
+    {
+        CGS_ASSERT_AT(strcmp(&mcaEngineComponentName[aeComponentType][0], "") != 0,
+            "strcmp(&mcaEngineComponentName[leComponentType][0],\"\") != 0",
+            "..\\..\\..\\GameSource\\Sound/Vehicles/BrnVehicleState.h", 193);
+        return &mcaEngineComponentName[aeComponentType][0];
+    }
 
-    // DWARF :200. The component attribute key (the (type+0xA2)*8 walk == this
-    // member array, by name) with the console's non-zero guard. Bodied in
-    // BrnVehicleState.cpp (the PhysicsControl forwarder inlines it on X360).
-    u64 GetEngineComponentKey( EEngineComponentType aeComponentType ) const;
+    // DWARF :200, header-inline: ARTIST has no out-of-line copy; PhysicsControl::GetEngineComponentKey
+    // 0x82682D10 inlines it with this header's assert at line 202 (0x82682D64) on the array address
+    // (`addic. r11,r31,0x510`), then the 8-byte indexed load.
+    u64 GetEngineComponentKey( EEngineComponentType aeComponentType ) const
+    {
+        CGS_ASSERT_AT(mEngineComponentKey != 0, "mEngineComponentKey != 0",
+            "..\\..\\..\\GameSource\\Sound/Vehicles/BrnVehicleState.h", 202);
+        return mEngineComponentKey[aeComponentType];
+    }
 
     BrnPhysics::Vehicle::RaceCarState* GetVehicleData() { return &mVehiclePhysicsData; }
     const BrnPhysics::Vehicle::RaceCarState* GetVehicleData() const { return &mVehiclePhysicsData; }
@@ -149,17 +162,10 @@ protected:
     // DWARF :175. The two component-name strings (engine / exhaust).
     char mcaEngineComponentName[2][13];                      // +1268
 
-    // DWARF :176 `Attribute::Key[2]` -- the console elements stride 8 (keys at
-    // +1296/+1304, the mu1296/mu1304 pair of the old rival model; the attested
-    // PhysicsControl walk reads the LEADING 4-byte Key of each 8-byte element,
-    // and the committed Attribute::Key is u32). Modelled as the 8-byte element
-    // with the leading key named. FLAG: the trailing word is un-attested.
-    struct EngineComponentKeyElem
-    {
-        Attribute::Key mKey;   // +0x00 -- the component attribute key
-        u32            muPad;  // +0x04 -- un-attested trailing word
-    };
-    EngineComponentKeyElem mEngineComponentKey[2];           // +1296
+    // DWARF :176 `Attribute::Key[2]`: the console elements stride 8 (keys at +1296 / +1304), read whole
+    // by ARTIST (PhysicsControl::GetEngineComponentKey 0x82682D84 `ldx`, the two std stores of
+    // VehicleState::Clear 0x826982C0), so each element is the 64-bit key.
+    u64 mEngineComponentKey[2];                              // +1296
 
     // DWARF :177.
     f32 mfMaxRpm;                                            // +1312
