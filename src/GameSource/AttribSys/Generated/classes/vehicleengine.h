@@ -113,9 +113,6 @@ namespace Gen
     private:
         const char* Text(u32 auOffset) const
         {
-            if (!mpAttributeData)
-                return 0;
-
             // The ARTIST vehicleengine data area retains its 32-bit generated layout on
             // disk.  Vault::Initialize resolves each PtrN entry into one of these four-byte
             // pointer slots.  The PC resource arena is deliberately allocated below 4 GiB;
@@ -129,8 +126,6 @@ namespace Gen
 
         f32 Float(u32 auOffset) const
         {
-            if (!mpAttributeData)
-                return 0.0f;
             f32 lfValue = 0.0f;
             const u8* lpData = static_cast<const u8*>(mpAttributeData);
             std::memcpy(&lfValue, lpData + auOffset, sizeof(lfValue));
@@ -139,8 +134,6 @@ namespace Gen
 
         s32 Int32(u32 auOffset) const
         {
-            if (!mpAttributeData)
-                return 0;
             s32 liValue = 0;
             const u8* lpData = static_cast<const u8*>(mpAttributeData);
             std::memcpy(&liValue, lpData + auOffset, sizeof(liValue));

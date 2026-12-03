@@ -3,6 +3,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"          // CGS_ASSERT
 #include "rw/math/vpu/vector3_operation.h"                  // rw::math::vpu::{Dot, Max, Subtract, Mult, ...}
 #include "rw/math/vpu/matrix44affine_operation.h"           // rw::math::vpu::TransformPoint
+#include <ppcintrinsics.h>                                  // __dcbz128 (the XDK cache-line zero)
 #define CGS_ARTIST_BRNPENETRATIONSOLVER_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\deformationmanager\\deformationphysics\\BrnPenetrationSolver.h"
 // BrnPhysics::Deformation::PenetrationSolver -- the post-physics interpenetration resolver.
 //
@@ -114,10 +115,9 @@ namespace Deformation
     // AddVehicleContact @ 0x825B3D50
     //   Append one car-on-car penetration contact into maVehicleContacts[miNumVehicleContacts]:
     //   the two contact points, the shared normal, and the two body indices, then bump the live
-    //   count. The asm dcbz128 cache-line-zeroes the slot first (the rationale for the
-    //   mau8PaddingForCacheLineZeroing over-run guard members); zeroing the slot is subsumed by the
-    //   field-by-field assignment here. The bounds assert is a non-gating tripwire (the append runs
-    //   regardless on overflow, matching the asm).
+    //   count. The asm dcbz128 cache-line-zeroes the line two contacts ahead first (the rationale for
+    //   the mau8PaddingForCacheLineZeroing over-run guard members). The bounds assert is a non-gating
+    //   tripwire (the append runs regardless on overflow, matching the asm).
     // -----------------------------------------------------------------------------------------
     void PenetrationSolver::AddVehicleContact(Vector3 lPointOnA, Vector3 lPointOnB, Vector3 lNormal,
                                               s32 liIndexA, s32 liIndexB)
@@ -125,12 +125,16 @@ namespace Deformation
         CGS_ASSERT_AT(miNumVehicleContacts < KI_MAX_PENETRATION_CONTACTS,
                    "miNumVehicleContacts < KI_MAX_PENETRATION_CONTACTS", CGS_ARTIST_BRNPENETRATIONSOLVER_H_FILE, 182);
 
-        PenetrationContact& lrContact = maVehicleContacts[miNumVehicleContacts];
-        lrContact.mPointOnA = lPointOnA;
-        lrContact.mPointOnB = lPointOnB;
-        lrContact.mNormal   = lNormal;
-        lrContact.miIndexA  = liIndexA;
-        lrContact.miIndexB  = liIndexB;
+        // The cache-line zero is the XDK intrinsic __dcbz128 (ARTIST 0x825B3DD4 `dcbzl 0x80, slot`): it clears the
+        // line two contacts ahead, which is what the DWARF mau8PaddingForCacheLineZeroing members guard. Each
+        // field is stored through the array element and the live count is re-read for every store (0x825B3DD8..
+        // 0x825B3E2C), the shape of member-wise assignment through `this`.
+        __dcbz128(128, &maVehicleContacts[miNumVehicleContacts]);
+        maVehicleContacts[miNumVehicleContacts].mPointOnA = lPointOnA;
+        maVehicleContacts[miNumVehicleContacts].mPointOnB = lPointOnB;
+        maVehicleContacts[miNumVehicleContacts].mNormal   = lNormal;
+        maVehicleContacts[miNumVehicleContacts].miIndexA  = liIndexA;
+        maVehicleContacts[miNumVehicleContacts].miIndexB  = liIndexB;
 
         ++miNumVehicleContacts;
     }
@@ -147,12 +151,12 @@ namespace Deformation
         CGS_ASSERT(miNumWorldContacts < KI_MAX_PENETRATION_CONTACTS,
                    "miNumWorldContacts < KI_MAX_PENETRATION_CONTACTS");
 
-        PenetrationContact& lrContact = maWorldContacts[miNumWorldContacts];
-        lrContact.mPointOnA = lPointOnA;
-        lrContact.mPointOnB = lPointOnB;
-        lrContact.mNormal   = lNormal;
-        lrContact.miIndexA  = liIndexA;
-        lrContact.miIndexB  = liIndexB;
+        __dcbz128(128, &maWorldContacts[miNumWorldContacts]);
+        maWorldContacts[miNumWorldContacts].mPointOnA = lPointOnA;
+        maWorldContacts[miNumWorldContacts].mPointOnB = lPointOnB;
+        maWorldContacts[miNumWorldContacts].mNormal   = lNormal;
+        maWorldContacts[miNumWorldContacts].miIndexA  = liIndexA;
+        maWorldContacts[miNumWorldContacts].miIndexB  = liIndexB;
 
         ++miNumWorldContacts;
     }

@@ -2834,28 +2834,33 @@ namespace CgsPhysics
         miActive = -1;                   // `stw -1, 0x47E0`
         mSeen.UnSetAll();                // 4x `std 0` @ +0x4828
 
-        const rw_physics::RigidBody* const lpAnchor = mpSimulation->GetActiveBodyAnchor();   // `lwz 0x28(sim)`
-        const u32 luCoolDown = mpSimulation->GetCoolDown();                                  // `lwz 0xA4(sim)`
+        // DWARF (_compile/CgsPhysicsUnity.cpp, CgsPhysicsSimulationModule.cpp:2925 / :2926): body / anchor
+        // pointers, then `uint32_t coolEnough` and `uint32_t partIndex` (an UNSIGNED index: the streamed
+        // assert's range test is cmplwi, 0x828A051C).
+        const rw_physics::RigidBody* anchor = mpSimulation->GetActiveBodyAnchor();   // `lwz 0x28(sim)`
+        u32 coolEnough = mpSimulation->GetCoolDown();                                // `lwz 0xA4(sim)`
+        u32 partIndex;
 
-        for (const rw_physics::RigidBody* lpBody = lpAnchor->GetRight();   // `lwz 0x2C(anchor)`
-             lpBody != lpAnchor;
-             lpBody = lpBody->GetRight())
+        for (const rw_physics::RigidBody* body = anchor->GetRight();   // `lwz 0x2C(anchor)`
+             body != anchor;
+             body = body->GetRight())
         {
-            const s32 liTag = static_cast<s32>(lpBody->GetTag());          // `lwz 0x6C(body)`
+            partIndex = body->GetTag();                                // `lwz 0x6C(body)`
 
             // The slot table and the simulation must agree about who lives where.
-            CGS_ASSERT_AT(mBodyData.GetRigidBody(liTag) == lpBody, "Rigid Body Mapping Error!\n", KAC_ARTIST_ASSERT_SOURCE, 2940);   // .cpp:2940
-            CGS_ASSERT_STREAM_AT(liTag < RigidBodyData::KI_SIZE, "Body tag is not a valid part index.", KAC_ARTIST_ASSERT_SOURCE, 2941);    // .cpp:2941 (streamed; plain-literal)
+            CGS_ASSERT_AT(mBodyData.GetRigidBody(partIndex) == body, "Rigid Body Mapping Error!\n", KAC_ARTIST_ASSERT_SOURCE, 2940);   // .cpp:2940
+            CGS_ASSERT_STREAM_AT(partIndex < RigidBodyData::KI_SIZE, "Body tag is not a valid part index.", KAC_ARTIST_ASSERT_SOURCE, 2941);    // .cpp:2941 (streamed; plain-literal)
 
-            if (lpBody->GetCoolDown() < luCoolDown)      // `lwz 0xAC(body)` -- still warm
+            // The cold arm comes first (ARTIST lays it as the fall-through, 0x828A0588 `blt` to the warm arm).
+            if (body->GetCoolDown() >= coolEnough)       // `lwz 0xAC(body)` -- cold long enough: freeze candidate
             {
-                mpiNextIndex[liTag] = miActive;          // push onto the closure's seed chain
-                miActive = liTag;
-                mSeen.SetBit(liTag);                     // (BitArray.h:222 tripwire folded -- see banner)
+                mNeedFreeze.SetBit(partIndex);
             }
-            else                                         // cold long enough -- freeze candidate
+            else                                         // still warm
             {
-                mNeedFreeze.SetBit(liTag);
+                mpiNextIndex[partIndex] = miActive;      // push onto the closure's seed chain
+                miActive = partIndex;
+                mSeen.SetBit(partIndex);                 // (BitArray.h:222 tripwire folded -- see banner)
             }
         }
     }

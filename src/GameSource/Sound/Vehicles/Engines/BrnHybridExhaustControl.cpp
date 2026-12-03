@@ -253,9 +253,7 @@ bool HybridExhaustControl::Attach()
 
 void HybridExhaustControl::UpdateParams(f32 afTimeStep)
 {
-    if (!mpPhysicsControl)
-        return;
-
+    // No null test of mpPhysicsControl: ARTIST 0x826E3DE0 goes straight to the three asserts.
     CGS_ASSERT_AT(mVehicleEngineAttributes.LoopModel() != 0,
                "mVehicleEngineAttributes.LoopModel()", CGS_ARTIST_BRNHYBRIDEXHAUSTCONTROL_FILE, 263);
     CGS_ASSERT_AT(mVehicleEngineAttributes.GinsuFileAccel() != 0,
