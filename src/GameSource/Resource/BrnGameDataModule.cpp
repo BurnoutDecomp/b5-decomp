@@ -642,13 +642,8 @@ namespace BrnResource
                 mReceiverQueue.Clear();
 
             CgsResource::Events::LoadBundleRequest lRequest;
-            lRequest.mpUser = &mReceiverQueue;
-            lRequest.miEventId = 0;
-            lRequest.SetFileName(lpcBundleFileName);
-            lRequest.mbLiveUpdateReplace = false;
-            lRequest.miPoolId = liPoolId;
-            lRequest.mbAllowFailiure = EList == E_PREPARE_DATA_VEHICLES || EList == E_PREPARE_DATA_CHALLENGES;
-            lRequest.mbUseHDCache = false;
+            lRequest.Construct(&mReceiverQueue, 0, lpcBundleFileName, liPoolId, false,
+                               EList == E_PREPARE_DATA_VEHICLES || EList == E_PREPARE_DATA_CHALLENGES, false);
             lpResourceInput->GetResourceQueue()->AddEvent(
                 reinterpret_cast<const CgsModule::Event*>(&lRequest), 2, sizeof(lRequest));
 
@@ -1620,11 +1615,8 @@ void GameDataModule::ProcessSwapOutCollisionWorldRequest(
             "Currently only support swapping out collision world when it's ref count is 1\n", CGS_ARTIST_FILE, 5443);
         lpSlot->meStage = GameDataEventSlot::E_UNLOADING;
         CgsResource::Events::UnloadBundleRequest lRequest;
-        lRequest.mpUser = &mReceiverQueue;
-        lRequest.miEventId = mGameDataEventSlotPool.GetObjectIndex(lpSlot);
-        lRequest.SetFileName(KPC_WORLD_COLLISION_FILENAME);
-        lRequest.miPoolId = 2;
-        lRequest.mbLiveUpdateReplace = false;
+        lRequest.Construct(&mReceiverQueue, mGameDataEventSlotPool.GetObjectIndex(lpSlot),
+                           KPC_WORLD_COLLISION_FILENAME, 2, false);
         lpResourceInput->GetResourceQueue()->AddEvent(lRequest, 3);
     }
     else
@@ -1745,14 +1737,8 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
         }
 
         CgsResource::Events::LoadBundleRequest lRequest;
-        memset(&lRequest, 0, sizeof(lRequest));
-        lRequest.mpUser    = &mReceiverQueue;
-        lRequest.miEventId = liSlotIndex;
-        lRequest.SetFileName(lacResourceName);
-        lRequest.mbLiveUpdateReplace = false;
-        lRequest.miPoolId            = lpEvent->miPoolId;
-        lRequest.mbAllowFailiure     = lpEvent->mbFailFlag;
-        lRequest.mbUseHDCache        = false;   // X360 stores 0 here (unlike the track-unit path)
+        lRequest.Construct(&mReceiverQueue, liSlotIndex, lacResourceName, lpEvent->miPoolId, false,
+                           lpEvent->mbFailFlag, false);
 
         lpResourceInput->GetResourceQueue()->AddEvent(
             reinterpret_cast<const CgsModule::Event*>(&lRequest),
@@ -1826,12 +1812,7 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
                                  lacVehicleID, KAPC_ASSET_SET_SUFFIXES[luBundleAssetSet]);
 
             CgsResource::Events::UnloadBundleRequest lRequest;
-            memset(&lRequest, 0, sizeof(lRequest));
-            lRequest.mpUser = &mReceiverQueue;
-            lRequest.miEventId = liSlotIndex;
-            lRequest.SetFileName(lacFileName);
-            lRequest.mbLiveUpdateReplace = false;
-            lRequest.miPoolId = lpEvent->miPoolId;
+            lRequest.Construct(&mReceiverQueue, liSlotIndex, lacFileName, lpEvent->miPoolId, false);
             lpResourceInput->GetResourceQueue()->AddEvent(
                 reinterpret_cast<const CgsModule::Event*>(&lRequest), 3, sizeof(lRequest));
         }
@@ -1947,14 +1928,8 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
         CgsCore::SPrintf(lacFileName, 128, KPC_WHEEL_FILE_FORMAT, lacWheelID, lpcSuffix);
 
         CgsResource::Events::LoadBundleRequest lRequest;
-        memset(&lRequest, 0, sizeof(lRequest));
-        lRequest.mpUser    = &mReceiverQueue;
-        lRequest.miEventId = liSlotIndex;
-        lRequest.SetFileName(lacFileName);
-        lRequest.mbLiveUpdateReplace = false;
-        lRequest.miPoolId            = lpEvent->miPoolId;
-        lRequest.mbAllowFailiure     = lpEvent->mbFailFlag;
-        lRequest.mbUseHDCache        = false;   // X360 stores 0 here, like the vehicle path
+        lRequest.Construct(&mReceiverQueue, liSlotIndex, lacFileName, lpEvent->miPoolId, false,
+                           lpEvent->mbFailFlag, false);
 
         lpResourceInput->GetResourceQueue()->AddEvent(
             reinterpret_cast<const CgsModule::Event*>(&lRequest),
@@ -1989,12 +1964,7 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
                          KAPC_ASSET_SET_SUFFIXES[static_cast<u32>(lpEvent->meType)]);
 
         CgsResource::Events::UnloadBundleRequest lRequest;
-        memset(&lRequest, 0, sizeof(lRequest));
-        lRequest.mpUser              = &mReceiverQueue;
-        lRequest.miEventId           = liSlotIndex;
-        lRequest.SetFileName(lacFileName);
-        lRequest.mbLiveUpdateReplace = false;
-        lRequest.miPoolId            = lpEvent->miPoolId;
+        lRequest.Construct(&mReceiverQueue, liSlotIndex, lacFileName, lpEvent->miPoolId, false);
         lpResourceInput->GetResourceQueue()->AddEvent(
             reinterpret_cast<const CgsModule::Event*>(&lRequest), 3 /*UnloadBundle*/, sizeof(lRequest));
     }
@@ -2013,12 +1983,7 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
         CgsCore::SPrintf(lacFileName, 128, KPC_WHEEL_FILE_FORMAT, lacWheelID,
                          KAPC_ASSET_SET_SUFFIXES[lpEvent->meType]);
         CgsResource::Events::UnloadBundleRequest lRequest;
-        memset(&lRequest, 0, sizeof(lRequest));
-        lRequest.mpUser = &mReceiverQueue;
-        lRequest.miEventId = liSlotIndex;
-        lRequest.SetFileName(lacFileName);
-        lRequest.mbLiveUpdateReplace = false;
-        lRequest.miPoolId = lpEvent->miPoolId;
+        lRequest.Construct(&mReceiverQueue, liSlotIndex, lacFileName, lpEvent->miPoolId, false);
         lpResourceInput->GetResourceQueue()->AddEvent(
             reinterpret_cast<const CgsModule::Event*>(&lRequest), 3, sizeof(lRequest));
     }
@@ -2204,14 +2169,8 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
         CgsCore::SPrintf(lacFileName, 128, KPC_TRACK_UNIT_FILE_FORMAT, lacResourceName, lpcSuffix);
 
         CgsResource::Events::LoadBundleRequest lRequest;
-        memset(&lRequest, 0, sizeof(lRequest));
-        lRequest.mpUser    = &mReceiverQueue;
-        lRequest.miEventId = liSlotIndex;
-        lRequest.SetFileName(lacFileName);
-        lRequest.mbLiveUpdateReplace = false;
-        lRequest.miPoolId            = lpEvent->miPoolId;
-        lRequest.mbAllowFailiure     = lpEvent->mbFailFlag;
-        lRequest.mbUseHDCache        = true;   // X360 stores 1 here (v33), unlike the prop path
+        lRequest.Construct(&mReceiverQueue, liSlotIndex, lacFileName, lpEvent->miPoolId, false,
+                           lpEvent->mbFailFlag, true);
 
         lpResourceInput->GetResourceQueue()->AddEvent(
             reinterpret_cast<const CgsModule::Event*>(&lRequest),
@@ -2317,12 +2276,7 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
         // index, filename, mbLiveUpdateReplace = false, miPoolId = the request's pool}.
         // UnloadBundleRequest adds no payload of its own over BundleLoaderEvent.
         CgsResource::Events::UnloadBundleRequest lRequest;
-        memset(&lRequest, 0, sizeof(lRequest));
-        lRequest.mpUser    = &mReceiverQueue;
-        lRequest.miEventId = liSlotIndex;
-        lRequest.SetFileName(lacFileName);
-        lRequest.mbLiveUpdateReplace = false;
-        lRequest.miPoolId            = lpEvent->miPoolId;
+        lRequest.Construct(&mReceiverQueue, liSlotIndex, lacFileName, lpEvent->miPoolId, false);
 
         lpResourceInput->GetResourceQueue()->AddEvent(
             reinterpret_cast<const CgsModule::Event*>(&lRequest),
@@ -2441,17 +2395,10 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
         mGameDataEventSlotPool.GetObject(static_cast<s16>(liSlotIndex))->miResponseEventId = liEventId;
 
         CgsResource::Events::LoadBundleRequest lRequest;
-        memset(&lRequest, 0, sizeof(lRequest));
-        lRequest.mpUser    = &mReceiverQueue;
-        lRequest.miEventId = liSlotIndex;
-        lRequest.SetFileName(KPC_WORLD_COLLISION_FILENAME);
-        lRequest.mbLiveUpdateReplace = false;
-        lRequest.miPoolId            = lpEvent->miPoolId;
-        lRequest.mbAllowFailiure     = lpEvent->mbFailFlag;
-        // ⚠️ NOT the PVS/lanes tail: the X360 stores 1 here (`li r11,1; stb r11,0x91(sp)` --
-        // v26 = 1 in the decompilation), i.e. worldcol.bin IS routed through the HD cache.
-        // It is the only one of the five LoadBundle builders in this file that sets it.
-        lRequest.mbUseHDCache        = true;
+        // lbUseHDCache true: the X360 stores 1 (`li r11,1; stb r11,0x91(sp)`), i.e. worldcol.bin IS
+        // routed through the HD cache, the only one of the five LoadBundle builders in this file that sets it.
+        lRequest.Construct(&mReceiverQueue, liSlotIndex, KPC_WORLD_COLLISION_FILENAME, lpEvent->miPoolId, false,
+                           lpEvent->mbFailFlag, true);
 
         lpResourceInput->GetResourceQueue()->AddEvent(
             reinterpret_cast<const CgsModule::Event*>(&lRequest),
@@ -3396,14 +3343,8 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
             lpSlot->meStage = GameDataEventSlot::E_LOADING;   // X360 *slot = 0
 
             CgsResource::Events::LoadBundleRequest lRequest;
-            memset(&lRequest, 0, sizeof(lRequest));
-            lRequest.mpUser    = &mReceiverQueue;
-            lRequest.miEventId = liSlotIndex;
-            lRequest.SetFileName(KPC_WORLD_COLLISION_FILENAME);
-            lRequest.mbLiveUpdateReplace = false;
-            lRequest.miPoolId            = 2;
-            lRequest.mbAllowFailiure     = true;
-            lRequest.mbUseHDCache        = false;
+            lRequest.Construct(&mReceiverQueue, liSlotIndex, KPC_WORLD_COLLISION_FILENAME, 2, false,
+                               true, false);
             lpResourceInput->GetResourceQueue()->AddEvent(
                 reinterpret_cast<const CgsModule::Event*>(&lRequest),
                 2 /*LoadBundle*/, static_cast<s32>(sizeof(lRequest)));
@@ -3469,12 +3410,7 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
         CgsCore::SPrintf(lacFileName, 128, KPC_VEHICLE_FILE_FORMAT,
                          lacVehicleID, KAPC_ASSET_SET_SUFFIXES[lpSlot->mEvent.meType]);
         CgsResource::Events::UnloadBundleRequest lRequest;
-        memset(&lRequest, 0, sizeof(lRequest));
-        lRequest.mpUser = &mReceiverQueue;
-        lRequest.miEventId = static_cast<s16>(liSlotIndex);
-        lRequest.SetFileName(lacFileName);
-        lRequest.mbLiveUpdateReplace = false;
-        lRequest.miPoolId = lpSlot->mEvent.miPoolId;
+        lRequest.Construct(&mReceiverQueue, static_cast<s16>(liSlotIndex), lacFileName, lpSlot->mEvent.miPoolId, false);
         lpResourceInput->LockForWrite();
         lpResourceInput->GetResourceQueue()->AddEvent(
             reinterpret_cast<const CgsModule::Event*>(&lRequest), 3, sizeof(lRequest));

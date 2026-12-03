@@ -95,10 +95,7 @@ namespace CgsGraphics
 
     void MoviePlayer::ResetChunkSet()
     {
-        mChunkBuffer.muCurrentChunk = 0;
-        mChunkBuffer.muCurrentChunkRead = 0;
-        mChunkBuffer.muChunkBufferPos = 0;
-        std::memset(mChunkBuffer.mpcBuffer, 0, mChunkBuffer.miBufferSize);
+        mChunkBuffer.Reset();
     }
 
     // ARTIST 0x827FE928
@@ -547,10 +544,12 @@ namespace CgsGraphics
     {
         if (mbDecodingFrame)
         {
-            for (s32 liIndex = 0; liIndex < miNumVideos; ++liIndex)
+            // DWARF CgsMoviePlayer.cpp:869: one liIndex for both loops.
+            s32 liIndex;
+            for (liIndex = 0; liIndex < miNumVideos; ++liIndex)
                 sDecodeSemaphore.Wait(&KU_TIMEOUT_NONE);
 
-            for (s32 liIndex = 0; liIndex < miNumVideos; ++liIndex)
+            for (liIndex = 0; liIndex < miNumVideos; ++liIndex)
                 VP6_GetYUVConfig(maVP6Decoders[liIndex], &maYUVConfigs[liIndex]);
 
             ++miCurrentFrame;

@@ -3,6 +3,7 @@
 
 #include "types.hpp"
 #include <cstddef>   // size_t
+#include <cstring>   // std::memset (Reset)
 #include "coreallocator/icoreallocator_interface.h"   // EA::Allocator::ICoreAllocator
 
 // X360-native CgsGraphics movie-player support types. These are the console movie
@@ -45,6 +46,15 @@ namespace CgsGraphics
         {
             miBufferSize = liBufferSize;
             mpcBuffer = lpcBuffer;
+        }
+
+        // DecFIGS CgsMoviePlayer.h:169 (called by MoviePlayer::ResetChunkSet, DWARF CgsMoviePlayer.cpp).
+        void Reset()
+        {
+            muCurrentChunk = 0;
+            muCurrentChunkRead = 0;
+            muChunkBufferPos = 0;
+            std::memset(mpcBuffer, 0, miBufferSize);
         }
 
         // GetChunkDef @ 0x827E9F48: pointer to chunk luIndex's EacChunkDef header.

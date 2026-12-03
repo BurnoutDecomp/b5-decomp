@@ -99,33 +99,44 @@ namespace CgsContainers
             mbInitialised = true;
         }
 
-        // Insert an element into its bucket, keeping the bucket list sorted ascending by key.
+        // DecFIGS CgsIndexedHashTable.h:230; locals lNewKey :234, lBin :235, lpNewNode :236,
+        // lpNode :239, lCurrentKey :255. ARTIST 0x828C37D0 / 0x828C3C88 / 0x828C4198: an empty
+        // bucket takes AddHead, a key past the tail AddTail, otherwise the ascending walk splices
+        // the node in with AddBefore (all three inlined) and a walk that runs off the end inserts
+        // nothing.
         void Insert(Element* lpElement)
         {
-            CGS_ASSERT(mbInitialised, "IndexedHashTable accessed when uninitialised");
+            CGS_ASSERT_AT(mbInitialised, "IndexedHashTable accessed when uninitialised",
+                          "..\\..\\..\\GameShared\\GameClasses\\Containers/CgsIndexedHashTable.h", 232);
 
-            Node* lpNode = lpElement->GetListNode();
-            u64   lKey   = KeyBits(lpNode->GetData()->mKey);
-            Bin&  lrBin  = maBins[static_cast<u32>(lKey % BINS)];
+            TKey  lNewKey   = lpElement->GetKey();
+            Bin&  lBin      = maBins[lNewKey % BINS];
+            Node* lpNewNode = lpElement->GetListNode();
 
-            // Empty bucket, or key strictly past the current tail -> append.
-            Node* lpTail = lrBin.GetTail();
-            if (lpTail == 0 || lKey > KeyBits(lpTail->GetData()->mKey))
+            Node* lpNode = lBin.GetHead();
+            if (lpNode == NULL)
             {
-                lrBin.AddTail(lpNode);
-                return;
+                lBin.AddHead(lpNewNode);
             }
-
-            // Ascending walk: splice in before the first node whose key exceeds ours.
-            for (Node* lpWalk = lrBin.GetHead(); lpWalk != 0; lpWalk = lrBin.GetNext(lpWalk))
+            else if (lNewKey > lBin.GetTail()->GetData()->mKey)
             {
-                u64 lWalkKey = KeyBits(lpWalk->GetData()->mKey);
-                if (lWalkKey > lKey)
+                lBin.AddTail(lpNewNode);
+            }
+            else
+            {
+                while (lpNode != NULL)
                 {
-                    lrBin.AddBefore(lpWalk, lpNode);
-                    return;
+                    TKey lCurrentKey = lpNode->GetData()->mKey;
+                    if (lCurrentKey > lNewKey)
+                    {
+                        lBin.AddBefore(lpNode, lpNewNode);
+                        break;
+                    }
+                    CGS_ASSERT_STREAM_AT(lCurrentKey != lNewKey,
+                                         "2 elements with the same key inserted: " << lCurrentKey << "\n",
+                                         "..\\..\\..\\GameShared\\GameClasses\\Containers/CgsIndexedHashTable.h", 263);
+                    lpNode = lBin.GetNext(lpNode);
                 }
-                CGS_ASSERT(lWalkKey != lKey, "2 elements with the same key inserted: ");
             }
         }
 

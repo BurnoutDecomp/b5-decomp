@@ -146,13 +146,7 @@ namespace CgsResource
             CgsModule::VariableEventQueue<512, 16>* lpRequestQueue = lpBuffer->Get();
 
             Events::LoadBundleRequest lRequest;
-            lRequest.mpUser              = &mReceiverQueue;
-            lRequest.miEventId           = 0;
-            lRequest.SetFileName(macFileName);
-            lRequest.miPoolId            = -1;
-            lRequest.mbLiveUpdateReplace = true;
-            lRequest.mbAllowFailiure     = false;
-            lRequest.mbUseHDCache        = false;
+            lRequest.Construct(&mReceiverQueue, 0, macFileName, -1, true, false, false);   // DWARF CgsResourceIOEvents.h:129
 
             // Event type 2 (live-update load-bundle request); element size 148 on the
             // X360 -- use sizeof for the x64 build (the queue stores by byte image).
