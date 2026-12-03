@@ -23,6 +23,8 @@
 
 #include "types.hpp"
 #include "lobbyname.h"
+#include "GameShared/GameClasses/Core/CgsAssert.h"       // CGS_ASSERT_AT (IPAddressIntToString)
+#include "GameShared/GameClasses/Core/CgsStringUtils.h"  // CgsCore::SPrintf
 
 namespace CgsNetwork
 {
@@ -38,8 +40,39 @@ namespace CgsNetwork
     s32  IPAddressStringToInt(const char* lpacIPAddress);
 
     // Format a packed 32-bit address back into "a.b.c.d" in lacIPAddress (16 bytes).
-    // Ledger func @ 0x8286EFF8.
-    void IPAddressIntToString(char* lacIPAddress, s32 liIPAddress);
+    // Header-inline, as DWARF homes it (CgsNetworkUtils.h:125, local laiIPAddress at :127);
+    // ARTIST keeps one out-of-line copy at 0x8286EFF8. The four bytes are signed shifts and
+    // masks (ARTIST 0x8286F004: srawi / srwi / clrlwi), each asserted to be 0..255 at header
+    // lines 150-157.
+    inline void IPAddressIntToString(char* lacIPAddress, s32 liIPAddress)
+    {
+        s32 laiIPAddress[4];
+
+        laiIPAddress[0] = static_cast<u32>(liIPAddress) >> 24;
+        laiIPAddress[1] = (liIPAddress >> 16) & 0xFF;
+        laiIPAddress[2] = (liIPAddress >>  8) & 0xFF;
+        laiIPAddress[3] =  liIPAddress        & 0xFF;
+
+        CGS_ASSERT_AT(laiIPAddress[0] >= 0,   "laiIPAddress[0] >= 0",
+                      "..\\..\\..\\GameShared\\GameClasses\\Network/CgsNetworkUtils.h", 150);
+        CGS_ASSERT_AT(laiIPAddress[0] <= 255, "laiIPAddress[0] <= 255",
+                      "..\\..\\..\\GameShared\\GameClasses\\Network/CgsNetworkUtils.h", 151);
+        CGS_ASSERT_AT(laiIPAddress[1] >= 0,   "laiIPAddress[1] >= 0",
+                      "..\\..\\..\\GameShared\\GameClasses\\Network/CgsNetworkUtils.h", 152);
+        CGS_ASSERT_AT(laiIPAddress[1] <= 255, "laiIPAddress[1] <= 255",
+                      "..\\..\\..\\GameShared\\GameClasses\\Network/CgsNetworkUtils.h", 153);
+        CGS_ASSERT_AT(laiIPAddress[2] >= 0,   "laiIPAddress[2] >= 0",
+                      "..\\..\\..\\GameShared\\GameClasses\\Network/CgsNetworkUtils.h", 154);
+        CGS_ASSERT_AT(laiIPAddress[2] <= 255, "laiIPAddress[2] <= 255",
+                      "..\\..\\..\\GameShared\\GameClasses\\Network/CgsNetworkUtils.h", 155);
+        CGS_ASSERT_AT(laiIPAddress[3] >= 0,   "laiIPAddress[3] >= 0",
+                      "..\\..\\..\\GameShared\\GameClasses\\Network/CgsNetworkUtils.h", 156);
+        CGS_ASSERT_AT(laiIPAddress[3] <= 255, "laiIPAddress[3] <= 255",
+                      "..\\..\\..\\GameShared\\GameClasses\\Network/CgsNetworkUtils.h", 157);
+
+        CgsCore::SPrintf(lacIPAddress, KI_IPADDRESS_STRING_LENGTH, "%d.%d.%d.%d",
+                         laiIPAddress[0], laiIPAddress[1], laiIPAddress[2], laiIPAddress[3]);
+    }
 
     // DecFIGS declares UsernameCompare at the call site. ARTIST 0x8255ACF0
     // inlines the forwarding helper and calls the DirtySDK comparator directly.

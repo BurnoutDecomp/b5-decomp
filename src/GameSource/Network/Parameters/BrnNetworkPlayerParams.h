@@ -177,10 +177,11 @@ namespace BrnNetwork
         }
 
         // The remote console's simulation rate travels as the 50 Hz flag bit
-        // (BrnNetworkPlayer::Prepare inlines it: byte +0x92, bit 2).
+        // (BrnNetworkPlayer::Prepare inlines it: byte +0x92, bit 2). ARTIST 0x82596AE8 compares the
+        // masked byte with the flag's own value (cmpwi 4) and branches.
         CgsSystem::EFrameRate GetConsoleFrameRate() const
         {
-            return (mData.mxFlags & CLobbyPlayerParamsData::KX_IS_50HZ) != 0
+            return (mData.mxFlags & CLobbyPlayerParamsData::KX_IS_50HZ) == CLobbyPlayerParamsData::KX_IS_50HZ
                        ? CgsSystem::E_FRAMERATE_50HZ : CgsSystem::E_FRAMERATE_60HZ;
         }
 

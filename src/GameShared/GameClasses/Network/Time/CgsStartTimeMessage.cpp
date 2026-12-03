@@ -13,11 +13,14 @@
 namespace CgsNetwork
 {
     // The start time travels as one quantised float over [KF_MIN_START_TIME,
-    // KF_MAX_START_TIME] (three days) at KF_MAX_START_TIME_ERROR resolution. The minimum is
-    // a zero-initialised data word that nothing writes; the other two are initialised data.
-    const f32 KF_MIN_START_TIME       = 0.0f;
-    const f32 KF_MAX_START_TIME       = 259200.0f;
-    const f32 KF_MAX_START_TIME_ERROR = 0.02f;
+    // KF_MAX_START_TIME] (three days) at KF_MAX_START_TIME_ERROR resolution (DWARF
+    // CgsStartTimeMessage.cpp:28-30). ARTIST reads all three from memory (ARTIST 0x828922B4 /
+    // 0x828922C4 / 0x828922CC: the minimum from .bss, the others from .data at 0x82F335F4 / F8,
+    // not merged with the ping message's equal values): they are copies of the CgsMessage.h
+    // defaults, not literals.
+    const f32 KF_MIN_START_TIME       = KF_DEFAULT_MIN_TIME;
+    const f32 KF_MAX_START_TIME       = KF_DEFAULT_MAX_TIME;
+    const f32 KF_MAX_START_TIME_ERROR = KF_DEFAULT_MAX_TIME_ERROR;
 
     // Size the message with every field at its zero value: the start time, the host id
     // and the eight client ids, then the reliable-message base.

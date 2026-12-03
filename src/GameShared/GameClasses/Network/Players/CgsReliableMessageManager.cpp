@@ -29,26 +29,30 @@ s32 ReliableMessageManager::GetNextReliableMessageToResend(NetworkPlayerID liPla
                                                            u16 lu16CurrentFrame,
                                                            s32 liPrevIndex)
 {
-    for (s32 liIndex = mabValidSendData.GetFirstBitSet();
-         liIndex != CgsContainers::FastBitArray<KI_MAX_RELIABLE_MESSAGES_SEND_TO_BUFFER>::KI_INVALID_BIT_INDEX;
-         liIndex = mabValidSendData.GetNextBitSet(liIndex))
+    // DWARF CgsReliableMessageManager.cpp:209-214: lu16LastFrameSent, the FastBitArray<140>
+    // iterator lIt (ARTIST inlines its Begin / != / ++ / GetIndex with the header's own
+    // asserts, 0x828963BC..0x82896A04), and lpReliableMessageSendData inside the loop.
+    u16 lu16LastFrameSent;
+    for (CgsContainers::FastBitArray<KI_MAX_RELIABLE_MESSAGES_SEND_TO_BUFFER>::Iterator lIt = mabValidSendData.Begin();
+         lIt != mabValidSendData.End();
+         ++lIt)
     {
-        if (liIndex <= liPrevIndex)
-            continue;
-
-        const BufferedSendMessageData& lReliableMessageSendData = maReliableMessageSendData[liIndex];
-        if (lReliableMessageSendData.mPlayerID != liPlayerID)
-            continue;
-
-        // Never sent yet -> send it now.
-        if (lReliableMessageSendData.mu16FrameLastSent == 0xFFFF)
-            return liIndex;
-
-        // Otherwise resend once enough frames have elapsed since the last send.
-        if (GetFrameDiffWrapped16(lu16CurrentFrame, lReliableMessageSendData.mu16FrameLastSent)
-                > KI_FRAMES_TO_RESEND_RELIABLE_MESSAGE)
+        if (lIt.GetIndex() > liPrevIndex)
         {
-            return liIndex;
+            BufferedSendMessageData* lpReliableMessageSendData = &maReliableMessageSendData[lIt.GetIndex()];
+            if (lpReliableMessageSendData->mPlayerID == liPlayerID)
+            {
+                lu16LastFrameSent = lpReliableMessageSendData->mu16FrameLastSent;
+
+                // Never sent yet -> send it now; otherwise resend once enough frames have
+                // elapsed since the last send.
+                if (lu16LastFrameSent == KU16_INVALID_FRAME
+                    || GetFrameDiffWrapped16(lu16CurrentFrame, lu16LastFrameSent)
+                           > KI_FRAMES_TO_RESEND_RELIABLE_MESSAGE)
+                {
+                    return lIt.GetIndex();
+                }
+            }
         }
     }
 
@@ -476,8 +480,8 @@ void ReliableMessageManager::FakeNackMessage(Message* lpMessage, NetworkPlayerID
     lNackMessage.PrepareNack(lpMessage, lSendingPlayerID, lRecvingPlayerID);
 
     CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Pretending a nack for msg type "
-                               << static_cast<s32>(lpMessage->mi8Type) << " frame "
-                               << static_cast<s32>(lpMessage->mu16Frame)
+                               << static_cast<s32>(lpMessage->GetType()) << " frame "
+                               << lpMessage->GetU16Frame()
                                << " to player calling themselves index " << lSendingPlayerID
                                << "\n";
     CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "We are calling ourselves " << lRecvingPlayerID << "\n";

@@ -50,27 +50,6 @@ namespace CgsNetwork
                (laiIPAddress[3] * 0x00000001);
     }
 
-    void IPAddressIntToString(char* lacIPAddress, s32 liIPAddress)
-    {
-        const u32 lu32IPAddress = static_cast<u32>(liIPAddress);
-
-        // Unsigned byte extraction, matching the srwi/clrlwi byte unpacks in the asm.
-        const s32 liByte0 = static_cast<s32>((lu32IPAddress >> 24) & 0xFF);
-        const s32 liByte1 = static_cast<s32>((lu32IPAddress >> 16) & 0xFF);
-        const s32 liByte2 = static_cast<s32>((lu32IPAddress >>  8) & 0xFF);
-        const s32 liByte3 = static_cast<s32>( lu32IPAddress        & 0xFF);
-
-        CGS_ASSERT(liByte0 >= 0,   "laiIPAddress[0] >= 0");
-        CGS_ASSERT(liByte0 <= 255, "laiIPAddress[0] <= 255");
-        CGS_ASSERT(liByte1 >= 0,   "laiIPAddress[1] >= 0");
-        CGS_ASSERT(liByte1 <= 255, "laiIPAddress[1] <= 255");
-        CGS_ASSERT(liByte2 >= 0,   "laiIPAddress[2] >= 0");
-        CGS_ASSERT(liByte2 <= 255, "laiIPAddress[2] <= 255");
-        CGS_ASSERT(liByte3 >= 0,   "laiIPAddress[3] >= 0");
-        CGS_ASSERT(liByte3 <= 255, "laiIPAddress[3] <= 255");
-
-        CgsCore::SPrintf(lacIPAddress, KI_IPADDRESS_STRING_LENGTH, "%d.%d.%d.%d",
-                         liByte0, liByte1, liByte2, liByte3);
-    }
+    // IPAddressIntToString is header-inline (DWARF CgsNetworkUtils.h:125); see CgsNetworkUtils.h.
 
 }

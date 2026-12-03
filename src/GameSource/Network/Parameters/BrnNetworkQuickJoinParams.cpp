@@ -60,7 +60,14 @@ namespace BrnNetwork
         CGS_ASSERT_AT(static_cast<s32>(leParameter) >= 0 && leParameter < E_QUICKJOIN_COUNT,
                    "(int32_t)leParameter >= 0 && leParameter < E_QUICKJOIN_COUNT", CGS_ARTIST_FILE, 99 /* ARTIST 0x8258A968 */);
 
-        SetMatchmakingParameter(leParameter, static_cast<s32>(lbValue ? 1 : 0));
+        if (lbValue)
+        {
+            SetMatchmakingParameter(leParameter, 1);
+        }
+        else
+        {
+            SetMatchmakingParameter(leParameter, 0);
+        }
 
         if (leParameter == E_QUICKJOIN_RANKED)
         {

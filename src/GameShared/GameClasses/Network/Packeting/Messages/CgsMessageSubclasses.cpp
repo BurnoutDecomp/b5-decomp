@@ -51,9 +51,18 @@ namespace CgsNetwork
     // The subfc/subfe/addi idiom @0x828722A4-AC is the unsigned >= compare.
     bool HostMigrationManager::IsHostAlive(u16 lu16CurrentFrame) const
     {
-        return UInt16IsLargerWrapped(mu16LastHostKeepAliveReceivedTime, lu16CurrentFrame)
-            || mu16HostKeepAliveTimeout >=
-                   GetFrameDiffWrapped16(lu16CurrentFrame, mu16LastHostKeepAliveReceivedTime);
+        // Two early returns and a final `return false`: ARTIST returns the compare's
+        // subfc/subfe/addi result through r3 with no bool truncation (0x828722A4..AC).
+        if (UInt16IsLargerWrapped(mu16LastHostKeepAliveReceivedTime, lu16CurrentFrame))
+        {
+            return true;
+        }
+        if (mu16HostKeepAliveTimeout >=
+            GetFrameDiffWrapped16(lu16CurrentFrame, mu16LastHostKeepAliveReceivedTime))
+        {
+            return true;
+        }
+        return false;
     }
 
     // ---- ReliableMessage::PrepareForSend @ 0x82882100 --------------------------

@@ -37,13 +37,13 @@ namespace CgsNetwork
     static const s32 KI_E_MESSAGE_TYPE_PING       = 6;
     static const s32 KI_E_MESSAGE_TYPE_PING_REPLY = 7;
 
-    // Ping-time quantiser range + resolution passed to PackOrUnpackFloat. The maximum
-    // (259200 s, three days) and the resolution (0.02 s) are the initialised data words.
-    // FLAG: the minimum lives in zero-initialised data; 0.0f is its image value and no
-    // run-time initialiser for it has been searched for yet.
-    const f32 KF_MIN_PING_TIME       = 0.0f;
-    const f32 KF_MAX_PING_TIME       = 259200.0f;
-    const f32 KF_MAX_PING_TIME_ERROR = 0.02f;
+    // Ping-time quantiser range + resolution passed to PackOrUnpackFloat (DWARF
+    // CgsPingMessage.cpp:29-31): the minimum is a .bss word (0x8307A2B0), the maximum
+    // (259200 s, three days) and the resolution (0.02 s) are .data words (0x82F335D4 / D8),
+    // each its own copy of the CgsMessage.h default (see CgsStartTimeMessage.cpp).
+    const f32 KF_MIN_PING_TIME       = KF_DEFAULT_MIN_TIME;
+    const f32 KF_MAX_PING_TIME       = KF_DEFAULT_MAX_TIME;
+    const f32 KF_MAX_PING_TIME_ERROR = KF_DEFAULT_MAX_TIME_ERROR;
 
     // ---- PingMessage ----------------------------------------------------------
 

@@ -51,6 +51,14 @@ namespace CgsNetwork
     // 44 (E_MESSAGE_TYPE_COUNT) and a separate < 255 fits-in-int8 guard.
     const s32 KI_E_MESSAGE_TYPE_COUNT = E_MESSAGE_TYPE_COUNT;
 
+    // The time messages' quantiser range (CgsMessage.h:65-67; values from the CgsNetworkUnity CU
+    // dump: 0, three days, 0.02 s). The message files derive their own ranges from these by copy
+    // (CgsPingMessage.cpp:29-31, CgsStartTimeMessage.cpp:28-30), which is why ARTIST reads each
+    // copy from its own data word instead of folding them (DECISIONS D18).
+    const f32 KF_DEFAULT_MIN_TIME       = 0.0f;
+    const f32 KF_DEFAULT_MAX_TIME       = 259200.0f;
+    const f32 KF_DEFAULT_MAX_TIME_ERROR = 0.02f;
+
     // PackOrUnpack result (CgsMessage.h:85-88). 0 == success.
     typedef u8 PackOrUnpackResult;
     const PackOrUnpackResult KX_PACK_OR_UNPACK_SUCCESS = 0;

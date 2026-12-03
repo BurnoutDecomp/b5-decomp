@@ -1920,9 +1920,17 @@ namespace BrnNetwork
         mpNetworkManager->GetStatsManager()->RequestPlayerStats(lPlayerInfo.GetName());
 
         BrnServerInterface* lpServerInterface = mpNetworkManager->GetServerInterface();
-        ConnApiControl(lpServerInterface->GetConnAPIRef(), KI_CONNAPI_CONTROL_MANGLE,
-                       (lpServerInterface->GetDownloadableConfigComponent()->NumDemanglePlayers() != 0) ? 1 : 0,
-                       0, 0);
+        // Two calls, one per value: ARTIST 0x82560E50..64 selects the mangle flag in r5 with
+        // `li 0 / cmpwi / beq / li 1` ahead of one shared call (the tail-merged if/else), where
+        // a `? 1 : 0` argument compiles branchless.
+        if (lpServerInterface->GetDownloadableConfigComponent()->NumDemanglePlayers() == 0)
+        {
+            ConnApiControl(lpServerInterface->GetConnAPIRef(), KI_CONNAPI_CONTROL_MANGLE, 0, 0, 0);
+        }
+        else
+        {
+            ConnApiControl(lpServerInterface->GetConnAPIRef(), KI_CONNAPI_CONTROL_MANGLE, 1, 0, 0);
+        }
 
         mpNetworkManager->GetCamera()->RequestFeed(CgsNetwork::K_INVALID_PLAYER_ID);
     }

@@ -24,22 +24,24 @@
 namespace CgsNetwork
 {
 
-NetworkAdapterPrepareParams* NetworkAdapterPrepareParams::Construct(
-        u32 leServerType, void* lpHeapMalloc, void* lpNetworkManager,
+void NetworkAdapterPrepareParams::Construct(
+        EServerType leServerType, void* lpHeapMalloc, void* lpNetworkManager,
         ServerInterfaceDirtySock* lpServerInterface, u32 luTitleID)
 {
-    CGS_ASSERT((leServerType >= E_SERVER_TYPE_LOCAL) && (leServerType < E_SERVER_TYPE_COUNT),
-               "(leServerType >= E_SERVER_TYPE_LOCAL) && (leServerType < E_SERVER_TYPE_COUNT)");
-    CGS_ASSERT(lpHeapMalloc, "lpHeapMalloc");
-    CGS_ASSERT(lpNetworkManager, "lpNetworkManager");
+    // ARTIST 0x82581380 / 0x825813A4 / 0x825813C8: the header's own assert lines 280-282.
+    CGS_ASSERT_AT((leServerType >= E_SERVER_TYPE_LOCAL) && (leServerType < E_SERVER_TYPE_COUNT),
+               "(leServerType >= E_SERVER_TYPE_LOCAL) && (leServerType < E_SERVER_TYPE_COUNT)",
+               "..\\..\\..\\GameShared\\GameClasses\\Network/Packeting/CgsNetworkAdapterBase.h", 280);
+    CGS_ASSERT_AT(lpHeapMalloc, "lpHeapMalloc",
+               "..\\..\\..\\GameShared\\GameClasses\\Network/Packeting/CgsNetworkAdapterBase.h", 281);
+    CGS_ASSERT_AT(lpNetworkManager, "lpNetworkManager",
+               "..\\..\\..\\GameShared\\GameClasses\\Network/Packeting/CgsNetworkAdapterBase.h", 282);
 
     muTitleID        = luTitleID;         // +0x00
     meServerType     = leServerType;      // +0x04
     mpHeapMalloc     = lpHeapMalloc;      // +0x08
     mpNetworkManager = lpNetworkManager;  // +0x0C
     mpServerInterface = lpServerInterface; // +0x10
-
-    return this;
 }
 
 // The game's packet kind on the link.
@@ -101,8 +103,10 @@ NetworkAdapterBase::ENetworkStatus NetworkAdapterBase::Prepare(NetworkAdapterPre
 // ---- Release -------------------------------------------------------------------------
 bool NetworkAdapterBase::Release()
 {
-    mpNetworkManager = 0;
+    // Statement order as ARTIST 0x82871018..0x82871030 allocates it (the constant 7 is the first value
+    // made, the receive-buffer test reads the second register; the PS3 body schedules the same stores).
     meServerType     = E_SERVER_TYPE_COUNT;
+    mpNetworkManager = 0;
     mbDuplicateLogin = false;
 
     if (mpRecvBuffer != 0)

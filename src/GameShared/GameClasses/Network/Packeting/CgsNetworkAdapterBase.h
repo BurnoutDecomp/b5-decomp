@@ -204,23 +204,18 @@ namespace CgsNetwork
 
     struct NetworkAdapterPrepareParams
     {
-        enum EServerType
-        {
-            E_SERVER_TYPE_LOCAL = 0,
-            E_SERVER_TYPE_COUNT = 7,
-        };
+        // @ 0x82581330 -- populate the param block (no return value: ARTIST does not return
+        // `this`). Param order matches the X360 register order: leServerType (the real
+        // CgsNetwork::EServerType, DWARF CgsNetworkAdapterBase.h:102; signed, so the range guard
+        // is the cmpwi pair), lpHeapMalloc, lpNetworkManager, the server interface (stored at
+        // +0x10), then the title id (stored at +0x00).
+        void Construct(EServerType leServerType, void* lpHeapMalloc,
+                       void* lpNetworkManager,
+                       ServerInterfaceDirtySock* lpServerInterface,
+                       u32 luTitleID);
 
-        // @ 0x82581330 -- populate the param block (returns `this`).
-        // Param order matches the X360 register order: leServerType, lpHeapMalloc,
-        // lpNetworkManager, the server interface (stored at +0x10), then the title id
-        // (stored at +0x00).
-        NetworkAdapterPrepareParams* Construct(u32 leServerType, void* lpHeapMalloc,
-                                               void* lpNetworkManager,
-                                               ServerInterfaceDirtySock* lpServerInterface,
-                                               u32 luTitleID);
-
-        u32   muTitleID;         // +0x00  the platform title id
-        u32   meServerType;      // +0x04  EServerType
+        u32         muTitleID;         // +0x00  the platform title id
+        EServerType meServerType;      // +0x04
         void* mpHeapMalloc;      // +0x08
         void* mpNetworkManager;  // +0x0C
         // +0x10: NetworkAdapterBase::Prepare copies this word into its mpServerInterface.

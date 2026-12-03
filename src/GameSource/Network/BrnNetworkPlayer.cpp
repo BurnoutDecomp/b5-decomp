@@ -1083,9 +1083,13 @@ namespace BrnNetwork
                                    const CgsSystem::TimerStatus* lpTimerStatus,
                                    const char* lpcName,
                                    CgsSystem::EFrameRate leLocalConsoleFrameRate,
-                                   CgsSystem::EFrameRate /*leRemoteConsoleFrameRate*/,
+                                   CgsSystem::EFrameRate leRemoteConsoleFrameRate,
                                    CgsNetwork::NetworkPlayerID liPlayerID)
     {
+        // DWARF (BrnNetworkUnity CU) BrnNetworkPlayer.cpp:440-442: lPlayerParams, liIndex, lpGameComponent;
+        // ARTIST stores PlayerParams' vftable (stack +0x50) before the first assert.
+        PlayerParams lPlayerParams;
+
         CGS_ASSERT_AT(leLocalConsoleFrameRate == CgsSystem::E_FRAMERATE_50HZ || leLocalConsoleFrameRate == CgsSystem::E_FRAMERATE_60HZ,
             "leLocalConsoleFrameRate == CgsSystem::E_FRAMERATE_50HZ || leLocalConsoleFrameRate == CgsSystem::E_FRAMERATE_60HZ",
             CGS_ARTIST_FILE, 445 /* ARTIST 0x82596A90 */);
@@ -1096,10 +1100,9 @@ namespace BrnNetwork
             "lpGameComponent",
             CGS_ARTIST_FILE, 449 /* ARTIST 0x82596AC0 */);
 
-        PlayerParams lPlayerParams;
         lPlayerParams.Prepare();
         lpGameComponent->GetPlayerParametersByPlayerID(liPlayerID, &lPlayerParams);
-        const CgsSystem::EFrameRate leRemoteConsoleFrameRate = lPlayerParams.GetConsoleFrameRate();
+        leRemoteConsoleFrameRate = lPlayerParams.GetConsoleFrameRate();
 
         // The lengths are the host sizes of the message objects: the reliable-message buffer
         // copies that many bytes of the message (console sizes in the comments).

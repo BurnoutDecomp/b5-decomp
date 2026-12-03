@@ -602,7 +602,7 @@ int XenonUtil::CloseFile(State* lpState, HANDLE* lpHandle)
 int XenonUtil::ReadFile(HANDLE lHandle, void* lpBuffer, u32 luBytes, DWORD* lpuBytesRead)
 {
     int liResult = 1;
-    DWORD luRead = 0;
+    DWORD luRead;   // ARTIST 0x82B53BD4: no store before the call (only &luRead is passed)
     if (::ReadFile(lHandle, lpBuffer, luBytes, &luRead, 0))
     {
         liResult = (luRead != 0 && luRead == luBytes) ? 0 : 10;

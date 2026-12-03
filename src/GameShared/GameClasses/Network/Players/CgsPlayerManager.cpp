@@ -1011,10 +1011,10 @@ bool PlayerManager::IsPlayerTurnToSendRoundRobinMessage(NetworkPlayerID lPlayerI
     const s32 liConnectionIndex   = GetMenuDataByID(lPlayerID)->miConnectionIndex;
     s32       liAmountToDecrement = 0;
 
-    // The walk over the local players (at most one: once lLocalPlayerID holds the local
-    // player's id the walk is exhausted).
+    // The walk over the local players (at most one: GetNextLocalPlayerID itself ends the walk
+    // once lLocalPlayerID holds the local player's id).
     NetworkPlayerID lLocalPlayerID = K_INVALID_PLAYER_ID;
-    while (lLocalPlayerID == K_INVALID_PLAYER_ID && GetNextLocalPlayerID(&lLocalPlayerID))
+    while (GetNextLocalPlayerID(&lLocalPlayerID))
     {
         CGS_ASSERT_AT(GetMenuDataByID(lLocalPlayerID),
             "No menu data for the local player!",
@@ -1132,7 +1132,7 @@ void PlayerManager::ThrowAwayMessage(Message* lpMessage)
     lpNackMsg->PrepareNack(lpMessage, lSendPlayerID, lRecvPlayerID);
 
     CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Sending a nack for msg type " << static_cast<s32>(lpMessage->GetType())
-                               << " frame " << static_cast<s32>(lpMessage->mu16Frame)
+                               << " frame " << lpMessage->GetU16Frame()
                                << " to player calling themselves index " << lSendPlayerID << "\n";
     CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "We are calling ourselves " << lRecvPlayerID << "\n";
 }
@@ -1147,7 +1147,7 @@ bool PlayerManager::CheckForNack(Message* lpMessage)
     }
 
     *CgsDev::Log::gpDebugPrint << "Received a nack for msg type " << static_cast<s32>(lpMessage->GetType())
-                               << " frame " << static_cast<s32>(lpMessage->mu16Frame) << "\n";
+                               << " frame " << lpMessage->GetU16Frame() << "\n";
     mReliableMessageManager.RemoveBufferedReliableMessage(static_cast<SignalMessage*>(lpMessage));
     return true;
 }

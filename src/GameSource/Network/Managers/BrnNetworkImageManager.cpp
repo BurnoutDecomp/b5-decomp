@@ -1303,21 +1303,24 @@ namespace BrnNetwork
         for ( s32 liIndex = 0; liIndex < KI_MAX_MUGSHOT_PLAYERS; ++liIndex )
         {
             MugshotData& lrMugshotData = maMugshotData[liIndex];
-            if ( lrMugshotData.mTakedownAggressorPlayerID == lLocalPlayerID )
+            if ( lrMugshotData.mTakedownAggressorPlayerID != lLocalPlayerID )
             {
-                lrMugshotData.mTakedownVictimPlayerID = lLocalPlayerID;
-            }
-            else if ( lrMugshotData.mTakedownAggressorPlayerID != -1 &&
-                      AreMugshotsDisabledForPlayer(lrMugshotData.mTakedownAggressorPlayerID) )
-            {
-                lrMugshotData.miNumberOfPacketsToSend = 0;
+                if ( lrMugshotData.mTakedownAggressorPlayerID != -1 &&
+                     AreMugshotsDisabledForPlayer(lrMugshotData.mTakedownAggressorPlayerID) )
+                {
+                    lrMugshotData.miNumberOfPacketsToSend = 0;
+                }
+                else
+                {
+                    lrMugshotData.miNumberOfPacketsToSend =
+                        ( lpMugshotData->mPicture.GetTextureSize() + ImageMessage::KI_PHOTO_SEGMENT_SIZE - 1 )
+                        / ImageMessage::KI_PHOTO_SEGMENT_SIZE;
+                    lrMugshotData.miLastPacketSent        = 0;
+                }
             }
             else
             {
-                lrMugshotData.miLastPacketSent        = 0;
-                lrMugshotData.miNumberOfPacketsToSend =
-                    ( lpMugshotData->mPicture.GetTextureSize() + ImageMessage::KI_PHOTO_SEGMENT_SIZE - 1 )
-                    / ImageMessage::KI_PHOTO_SEGMENT_SIZE;
+                lrMugshotData.mTakedownVictimPlayerID = lLocalPlayerID;
             }
         }
     }
