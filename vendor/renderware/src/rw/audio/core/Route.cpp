@@ -55,15 +55,11 @@ static PlugInDescRunTime g_RouteDesc = {
 // -------------------------------------------------------------------------------------
 bool Route::CreateInstance(PlugIn* instance, void* /*context*/)
 {
-    // ARTIST 0x82BA3D40 installs the derived vtable on the placement path.
-    Route* self = instance ? ::new (instance) Route : 0;
-    if (self)
-    {
-        self->mSubMixConnector.mpSubMixBuffer = 0;             // stw 0, 0x2C(a1)
-        self->mSubMixConnector.mpSubMix = 0;                   // stw 0, 0x30(a1)
-        self->mSubMixConnector.mNumSubMixChannels = 0;         // stb 0, 0x34(a1)
-
-    }
+    // Placement construction: the vtable and the connector's constructor run under the
+    // placement-new null check (ARTIST 0x82BA3D44..0x82BA3D60); the de-click clear runs
+    // through `instance` unconditionally.
+    ::new (instance) Route;
+    Route* self = static_cast<Route*>(instance);
 
     for (int li = 0; li < 6; ++li)
         self->mDeClickValue[li] = 0.0f;

@@ -126,14 +126,11 @@ char** Send::GetPlugInDescRunTime()
 // -------------------------------------------------------------------------------------
 bool Send::CreateInstance(PlugIn* instance, void* /*context*/)
 {
-    // ARTIST 0x82BA3E98 installs the derived vtable on the placement path.
-    Send* self = instance ? ::new (instance) Send : 0;
-    if (self)
-    {
-        self->mSubMixConnector.mpSubMixBuffer = 0;         // stw 0, 0x38
-        self->mSubMixConnector.mpSubMix = 0;               // stw 0, 0x3C
-        self->mSubMixConnector.mNumSubMixChannels = 0;     // stb 0, 0x40
-    }
+    // Placement construction (the audio MAP's inline Send::Send): the vtable and the
+    // connector's constructor run under the placement-new null check (ARTIST
+    // 0x82BA3E9C..0x82BA3EB8); the rest initialises through `instance` unconditionally.
+    ::new (instance) Send;
+    Send* self = static_cast<Send*>(instance);
 
     self->mDiscontinuity = 0;                                 // stb 0, 0x60
     self->mPreviousGain = 1.0f;                            // stfs 1.0, 0x5C

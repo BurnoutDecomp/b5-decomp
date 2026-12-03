@@ -22,6 +22,17 @@ class Voice;
 class SubMixConnector
 {
 public:
+    // The SDK's inline constructor (reference rwaudiocore submix.h:30-35; the X360 audio MAP
+    // keeps ??0SubMixConnector@core@audio@rw@@QAA@XZ as an inline COMDAT of the plug-ins
+    // object). Send/Route's placement construction stores exactly these three fields
+    // (ARTIST 0x82BA3EB0..0x82BA3EB8, 0x82BA3D58..0x82BA3D60); the list node is left as is.
+    SubMixConnector()
+    {
+        mpSubMixBuffer = 0;
+        mpSubMix = 0;
+        mNumSubMixChannels = 0;
+    }
+
     // Unlink this connector from its SubMix's connector list. When `foldBackGains` is
     // non-null it points at a per-channel gain array (f32[mbNumChannels]) whose values
     // are added into the SubMix's channel gains (marking the SubMix dirty) before the

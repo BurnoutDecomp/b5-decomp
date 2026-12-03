@@ -16,6 +16,7 @@
 #include "rw/audio/core/Rechannel.h"
 #include "rw/audio/core/PlugIn.h"  // PlugInDescRunTime (the real descriptor record)
 #include "rw/audio/core/MixKernels.h" // ReChannelGainWrite
+#include <new>
 
 namespace rw
 {
@@ -24,14 +25,6 @@ namespace audio
 namespace core
 {
 
-// off_8217F4F4 -- the Rechannel (derived) vtable installed by CreateInstance. off_820AA810
-// -- the PlugIn base vtable the scalar-deleting destructor reverts to during teardown.
-// off_82F8F884 -- the registered run-time descriptor record (its +0x00 label is the string
-// "Rechannel"). These are opaque data symbols in the XEX (no exported contents); modelled
-// as honest placeholder storage so the bodies below link without fabricating their
-// contents -- the same idiom Gain.cpp / Send.cpp use.
-static void *const KRC_RechannelVTable = 0;   // off_8217F4F4
-static void *const KRC_BasePlugInVTable = 0;  // off_820AA810
 // off_82F8F884 -- the "Rechannel" runtime descriptor, REAL (descriptor-record wave;
 // the one registered plug-in with a live PreProcess AND variable input channels).
 // Metadata FLAG'd null.
@@ -55,15 +48,12 @@ static PlugInDescRunTime g_RechannelDesc = {
 enum { KI_RECHANNEL_MAX_CHANNELS = 6 };
 
 // -------------------------------------------------------------------------------------
-// CreateInstance @0x82BA37D0 -- install the derived vtable over `self` (no other init).
-//   if (self) self->mBase.mpVTable = off_8217F4F4;
-//   return 1;
+// CreateInstance @0x82BA37D0 -- placement-construct over `instance`: the null-checked
+// vtable store (off_8217F4F4) and nothing else.
 // -------------------------------------------------------------------------------------
 bool Rechannel::CreateInstance(PlugIn* instance, void* /*context*/)
 {
-    Rechannel* self = reinterpret_cast<Rechannel*>(instance);
-    if (self)
-        self->mBase.mpVTable = KRC_RechannelVTable; // off_8217F4F4
+    ::new (instance) Rechannel;
     return true;
 }
 
@@ -162,20 +152,6 @@ BufferStatus Rechannel::Process(PlugIn* plugIn, Mixer* mixer, bool)
 #if defined(_XBOX) && defined(_MSC_VER)
 #pragma optimize("s", off)
 #endif
-
-// -------------------------------------------------------------------------------------
-// `scalar deleting destructor' @0x82BA1C20
-//   self->mBase.mpVTable = off_820AA810; // reinstall the base PlugIn vtable
-//   if (flags & 1) operator delete(self);
-//   return self;
-// -------------------------------------------------------------------------------------
-void *Rechannel::ScalarDeletingDestructor(Rechannel *self, char flags)
-{
-    self->mBase.mpVTable = KRC_BasePlugInVTable; // off_820AA810
-    if ((flags & 1) != 0)
-        ::operator delete(self);
-    return self;
-}
 
 } // namespace core
 } // namespace audio

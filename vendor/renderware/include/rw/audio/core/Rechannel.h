@@ -11,8 +11,8 @@
 //
 // EARenderWare "rwaudio". Reconstructed from BURNOUT_X360_ARTIST.XEX (PowerPC); the asm is
 // authoritative for every member offset. No LegacySrc reference source and no DecFIGS DWARF exist
-// for this TU, and it is absent from the ProStreet08 rwaudio PDB, so each offset below is
-// grounded directly in the disassembly of:
+// for this TU; the X360 audio MAP lists its vftable (??_7Rechannel@core@audio@rw@@6B@), so it
+// derives from PlugIn like every plug-in. Each offset below is grounded in the disassembly of:
 //   CreateInstance         @0x82BA37D0
 //   GetPlugInDescRunTime   @0x82B9A718
 //   GetSize                @0x82B982E0
@@ -20,14 +20,13 @@
 //   Process                @0x82B9A728
 //   `scalar deleting destructor' @0x82BA1C20
 //
-// Lowercase rw::audio:: namespaces match the third-party middleware API. The PlugIn base
-// sub-object is embedded (composition, not inheritance) as a PlugInBaseView so the data
-// offsets are not shifted by a compiler-inserted vptr -- the same idiom the Iir2* filter
-// shapes, Gain and Resample use (see Iir2Filters.h / Gain.h / Resample.h).
+// Lowercase rw::audio:: namespaces match the third-party middleware API. ARTIST's vtable
+// 0x8217F4F4 keeps PlugIn's three hooks and adds only the scalar deleting destructor.
 // =====================================================================================
 
 #include "types.hpp" // f32, u32, u8
-#include "rw/audio/core/Iir2Filters.h" // PlugInBaseView / AudioProcessContext / AudioChannelBuffer
+#include "rw/audio/core/Iir2Filters.h" // AudioProcessContext / AudioChannelBuffer
+#include "rw/audio/core/PlugIn.h"
 
 namespace rw
 {
@@ -37,15 +36,15 @@ namespace core
 {
 
 // -------------------------------------------------------------------------------------
-// Rechannel -- GetSize() @0x82B982E0 returns 36 (0x24) == sizeof(PlugInBaseView), and the
-// only members Process/CreateInstance touch are the embedded base view's installed vtable
-// word (+0x00) and its two channel-count bytes:
-//   mBase.mbFlag20      (+0x20) -- latched incoming source channel count (set when a frame
-//                                  carries no samples, so the count is tracked while idle)
-//   mBase.mbChannelCount(+0x21) -- the configured OUTPUT channel count the remap targets.
-// The Rechannel therefore adds NO fields of its own beyond the base view.
+// Rechannel -- GetSize() @0x82B982E0 returns 36 (0x24) == the PlugIn base, and the only
+// members Process/CreateInstance touch are the vptr (+0x00) and PlugIn's two channel-count
+// bytes:
+//   mInputChannels  (+0x20) -- latched incoming source channel count (set when a frame
+//                              carries no samples, so the count is tracked while idle)
+//   mOutputChannels (+0x21) -- the configured OUTPUT channel count the remap targets.
+// The Rechannel therefore adds NO fields of its own.
 // -------------------------------------------------------------------------------------
-class Rechannel
+class Rechannel : public PlugIn
 {
 public:
     static bool CreateInstance(PlugIn* instance, void* context);                          // @0x82BA37D0
@@ -54,9 +53,8 @@ public:
     static int    PreProcess(Rechannel *self, AudioProcessContext *ctx,
                              int a3, int outputSamples);                    // @0x82B97F98
     static BufferStatus Process(PlugIn* plugIn, Mixer* mixer, bool discontinuity);       // @0x82B9A728
-    static void  *ScalarDeletingDestructor(Rechannel *self, char flags);    // @0x82BA1C20
-
-    PlugInBaseView mBase; // +0x00 .. +0x23 -- the whole instance (GetSize() == 36)
+    // `scalar deleting destructor' @0x82BA1C20 is the compiler's, from PlugIn's virtual
+    // destructor.
 };
 
 } // namespace core
