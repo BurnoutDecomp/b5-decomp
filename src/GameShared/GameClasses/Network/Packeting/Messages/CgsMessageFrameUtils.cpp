@@ -1,6 +1,6 @@
 #include "CgsMessage.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
-
+#define CGS_ARTIST_CGSMESSAGE_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Network/Packeting/Messages/CgsMessage.h"
 // CgsNetwork frame-wrapping free functions (declared in CgsMessage.h in the
 // reference; part of the class:CgsNetwork translation unit).
 //
@@ -23,8 +23,8 @@ namespace CgsNetwork
     // exactly as the asm computes it.
     u16 GetFrameDiffWrapped16(u16 lu16FrameA, u16 lu16FrameB)
     {
-        CGS_ASSERT(lu16FrameA != KU16_INVALID_FRAME, "lu16FrameA != KU16_INVALID_FRAME");
-        CGS_ASSERT(lu16FrameB != KU16_INVALID_FRAME, "lu16FrameB != KU16_INVALID_FRAME");
+        CGS_ASSERT_AT(lu16FrameA != KU16_INVALID_FRAME, "lu16FrameA != KU16_INVALID_FRAME", CGS_ARTIST_CGSMESSAGE_H_FILE, 451);
+        CGS_ASSERT_AT(lu16FrameB != KU16_INVALID_FRAME, "lu16FrameB != KU16_INVALID_FRAME", CGS_ARTIST_CGSMESSAGE_H_FILE, 452);
 
         s16 li16Signed;
         u16 lu16Unsigned;

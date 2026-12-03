@@ -162,7 +162,7 @@ namespace CgsNetwork
         SyncTimeMessage* lpMessage = 0;
         if (mpSyncTimeMessageManager->GetNextRecievedMessage(&lpMessage))
         {
-            CGS_ASSERT(lpMessage != 0, "lpMessage");
+            CGS_ASSERT_AT(lpMessage != 0, "lpMessage", CGS_ARTIST_FILE, 161);
 
             NetworkPlayerID lMessageClietPlayerID = KI_INVALID_PLAYER_ID;
             NetworkPlayerID lMessageHostPlayerID  = KI_INVALID_PLAYER_ID;
@@ -173,9 +173,9 @@ namespace CgsNetwork
                                                    &lMessageClientTime,
                                                    &lMessageHostPlayerID,
                                                    &lMessageHostTime);
-            CGS_ASSERT(lbRetrieved,
+            CGS_ASSERT_AT(lbRetrieved,
                        "lpMessage->Retrieve( &lMessageClietPlayerID, &lMessageClientTime, "
-                       "&lMessageHostPlayerID, &lMessageHostTime )");
+                       "&lMessageHostPlayerID, &lMessageHostTime )", CGS_ARTIST_FILE, 162);
 
             // Only fold in a message that is the round-trip of our own request to our host.
             if (lMessageClietPlayerID == lClientPlayerID && lMessageHostPlayerID == mHostPlayerID)
@@ -198,7 +198,7 @@ namespace CgsNetwork
                 f32 lfDelaySum = 0.0f;
                 for (u8 lu8Index = 0; lu8Index < mu8NumTimePacketsStored; ++lu8Index)
                 {
-                    CGS_ASSERT(mafDelays[lu8Index] >= 0.0f, "mafDelays[lu8Index] >= 0.0f");
+                    CGS_ASSERT_AT(mafDelays[lu8Index] >= 0.0f, "mafDelays[lu8Index] >= 0.0f", CGS_ARTIST_FILE, 182);
                     lfDelaySum += mafDelays[lu8Index];
                 }
                 f32 lfAverageDelay = (lfDelaySum / static_cast<f32>(mu8NumTimePacketsStored)) * 0.5f;
@@ -217,19 +217,19 @@ namespace CgsNetwork
                     ++mu8NumTimeDifferenceStored;
                 }
 
-                CGS_ASSERT(lMessageHostTime >= CgsSystem::Time(0.0f), "lMessageHostTime >= 0.0f");
+                CGS_ASSERT_AT(lMessageHostTime >= CgsSystem::Time(0.0f), "lMessageHostTime >= 0.0f", CGS_ARTIST_FILE, 196);
 
                 // Publish the estimated host clock = host stamp + one-way delay.
                 lpNetworkTime->SetFloatVal(lMessageHostTime.GetFloatVal() + lfAverageDelay);
 
-                CGS_ASSERT(lpNetworkTime->GetFloatVal() >= 0.0f,
-                           "lpNetworkTime->GetFloatVal() >= 0.0f");
+                CGS_ASSERT_AT(lpNetworkTime->GetFloatVal() >= 0.0f,
+                           "lpNetworkTime->GetFloatVal() >= 0.0f", CGS_ARTIST_FILE, 198);
             }
 
             // Exactly one sync-time message is expected to be pending per frame.
             SyncTimeMessage* lpExtraMessage = 0;
-            CGS_ASSERT(!mpSyncTimeMessageManager->GetNextRecievedMessage(&lpExtraMessage),
-                       "!mpSyncTimeMessageManager->GetNextRecievedMessage( &lpMessage )");
+            CGS_ASSERT_AT(!mpSyncTimeMessageManager->GetNextRecievedMessage(&lpExtraMessage),
+                       "!mpSyncTimeMessageManager->GetNextRecievedMessage( &lpMessage )", CGS_ARTIST_FILE, 235);
         }
 
         // While the host link is up, re-send our sync request periodically.

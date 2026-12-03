@@ -12,9 +12,9 @@
 #include "GameShared/GameClasses/Network/Packeting/Messages/CgsSignalMessage.h"
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
-
+#define CGS_ARTIST_CGSMESSAGEWITHPLAYERIDS_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Network/Packeting/Messages/CgsMessageWithPlayerIDs.h"
 #include <cstring>   // memset, strncpy, memcpy
-
+#define CGS_ARTIST_CGSMESSAGE_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Network/Packeting/Messages/CgsMessage.h"
 // =====================================================================================
 // CgsNetwork::NetworkPlayer / PlayerMenuData / NetMessageData -- reconstructed from
 //   BURNOUT_X360_ARTIST.XEX (the "Breaker"/Jan-2008 X360 build) with declaration shape
@@ -37,10 +37,10 @@
 //
 // Both paths use the existing stream and assertion interfaces.
 // =====================================================================================
-
+#define CGS_ARTIST_CGSRELIABLEMESSAGEMANAGER_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Network/Players/CgsReliableMessageManager.h"
 namespace CgsNetwork
 {
-
+#define CGS_ARTIST_CGSPLAYERMANAGER_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Network/Players/CgsPlayerManager.h"
 // ---- file-scope tunables / perfmon ids ---------------------------------------------
 // (DWARF CgsNetworkPlayer.cpp:40-52: the timeout, the discard-frame count, and the six
 //  perfmon handles registered once on first Prepare.)
@@ -266,7 +266,7 @@ void NetworkPlayer::RegisterMessageType(s32 leType, s32 liLength, Message* lpSen
 // compacting the (send, recv) arrays so the live entries stay contiguous.
 void NetworkPlayer::UnRegisterMessageType(s32 leType)
 {
-    CGS_ASSERT(leType >= 0, "leType >= 0");
+    CGS_ASSERT_AT(leType >= 0, "leType >= 0", CGS_ARTIST_FILE, 805);
 
     s32 liIndex = 0;
     while (liIndex < miNumberMessagesRegistered &&
@@ -283,8 +283,8 @@ void NetworkPlayer::UnRegisterMessageType(s32 leType)
         return;
     }
 
-    CGS_ASSERT(maRecvMessageData[liIndex].meType == leType,
-               "maRecvMessageData[i].meType == leType");
+    CGS_ASSERT_AT(maRecvMessageData[liIndex].meType == leType,
+               "maRecvMessageData[i].meType == leType", CGS_ARTIST_FILE, 811);
 
     // Release the recv message object's frame state.
     if (Message* lpRecvMsg = maRecvMessageData[liIndex].mpMsg)
@@ -293,7 +293,7 @@ void NetworkPlayer::UnRegisterMessageType(s32 leType)
     const s32 liLast = miNumberMessagesRegistered - 1;
     if (miNumberMessagesRegistered <= 1)
     {
-        CGS_ASSERT(liIndex == 0, "i == 0");
+        CGS_ASSERT_AT(liIndex == 0, "i == 0", CGS_ARTIST_FILE, 830);
         maSendMessageData[liIndex].Construct();
         maRecvMessageData[liIndex].Construct();
     }
@@ -475,7 +475,7 @@ void NetworkPlayer::Update(const CgsSystem::TimerStatus* lpTimerStatus,
 void NetworkPlayer::SendMessages()
 {
     CgsDev::PerfMonCpu::StartMonitor(s_iNetworkPlayerSendMessagesTotalPM);
-    CGS_ASSERT(mu16CurrentFrame != 0xFFFF, "mu16CurrentFrame != KU16_INVALID_FRAME");
+    CGS_ASSERT_AT(mu16CurrentFrame != 0xFFFF, "mu16CurrentFrame != KU16_INVALID_FRAME", CGS_ARTIST_FILE, 362);
 
     PlayerManager*        lpPlayerManager = mpPlayerManager;
     const NetworkPlayerID liPlayerID      = mPlayerID;
@@ -507,24 +507,24 @@ void NetworkPlayer::SendMessages()
         if (!lpMsg->IsMessageValid())
             continue;
 
-        CGS_ASSERT(liLocalPlayerID >= 0, "lLocalPlayerID >= 0");
-        CGS_ASSERT(liPlayerID >= 0,      "lPlayerID >= 0");
-        CGS_ASSERT(lu8GameID != 255,     "lu8GameID != 255");
+        CGS_ASSERT_AT(liLocalPlayerID >= 0, "lLocalPlayerID >= 0", CGS_ARTIST_FILE, 401);
+        CGS_ASSERT_AT(liPlayerID >= 0,      "lPlayerID >= 0", CGS_ARTIST_FILE, 402);
+        CGS_ASSERT_AT(lu8GameID != 255,     "lu8GameID != 255", CGS_ARTIST_FILE, 403);
 
         // Reliable messages record who sent/receives them.
         if (lpMsg->IsReliable())
         {
             MessageWithPlayerIDs* lpMsgWithIDs = static_cast<MessageWithPlayerIDs*>(lpMsg);
-            CGS_ASSERT(liLocalPlayerID >= 0, "lSendingPlayerID>=0");
+            CGS_ASSERT_AT(liLocalPlayerID >= 0, "lSendingPlayerID>=0", CGS_ARTIST_CGSMESSAGEWITHPLAYERIDS_H_FILE, 123);
             lpMsgWithIDs->SetSendingPlayerID(liLocalPlayerID);
-            CGS_ASSERT(liPlayerID >= 0, "lRecvingPlayerID>=0");
+            CGS_ASSERT_AT(liPlayerID >= 0, "lRecvingPlayerID>=0", CGS_ARTIST_CGSMESSAGEWITHPLAYERIDS_H_FILE, 185);
             lpMsgWithIDs->SetRecvingPlayerID(liPlayerID);
         }
 
-        CGS_ASSERT(lu8GameID != 255, "lu8GameID != KU8_INVALID_GAME_ID");
+        CGS_ASSERT_AT(lu8GameID != 255, "lu8GameID != KU8_INVALID_GAME_ID", CGS_ARTIST_CGSMESSAGE_H_FILE, 748);
         lpMsg->SetGameID(lu8GameID);
 
-        CGS_ASSERT(lpMsg->IsMessageValid(), "maSendMessageData[i].mpMsg->IsMessageValid()");
+        CGS_ASSERT_AT(lpMsg->IsMessageValid(), "maSendMessageData[i].mpMsg->IsMessageValid()", CGS_ARTIST_FILE, 417);
 
         if (lpMsg->IsReliable())
         {
@@ -556,29 +556,29 @@ void NetworkPlayer::SendMessages()
 
     // ---- pass 2: gather the reliable messages due for (re)send -----------------------
     CgsDev::PerfMonCpu::StartMonitor(s_iNetworkPlayerResendReliablePM);
-    CGS_ASSERT(mpPlayerManager, "mpPlayerManager");
+    CGS_ASSERT_AT(mpPlayerManager, "mpPlayerManager", CGS_ARTIST_FILE, 462);
 
     ReliableMessageManager& lReliableManager = mpPlayerManager->mReliableMessageManager;
     s32 liResendIndex = lReliableManager.GetNextReliableMessageToResend(
         mPlayerID, mu16CurrentFrame, -1);
     while (liResendIndex != -1)
     {
-        CGS_ASSERT(liResendIndex >= 0,
-                   "liMessageIndex >= 0");
-        CGS_ASSERT(liResendIndex < ReliableMessageManager::KI_MAX_RELIABLE_MESSAGES_SEND_TO_BUFFER,
-                   "liMessageIndex < KI_MAX_RELIABLE_MESSAGES_SEND_TO_BUFFER");
+        CGS_ASSERT_AT(liResendIndex >= 0,
+                   "liMessageIndex >= 0", CGS_ARTIST_FILE, 471);
+        CGS_ASSERT_AT(liResendIndex < ReliableMessageManager::KI_MAX_RELIABLE_MESSAGES_SEND_TO_BUFFER,
+                   "liMessageIndex < KI_MAX_RELIABLE_MESSAGES_SEND_TO_BUFFER", CGS_ARTIST_FILE, 472);
         CGS_ASSERT(liResendIndex >= 0, "liIndex >= 0");
-        CGS_ASSERT(liResendIndex < ReliableMessageManager::KI_MAX_RELIABLE_MESSAGES_SEND_TO_BUFFER,
-                   "liIndex < KI_MAX_RELIABLE_MESSAGES_SEND_TO_BUFFER");
+        CGS_ASSERT_AT(liResendIndex < ReliableMessageManager::KI_MAX_RELIABLE_MESSAGES_SEND_TO_BUFFER,
+                   "liIndex < KI_MAX_RELIABLE_MESSAGES_SEND_TO_BUFFER", CGS_ARTIST_CGSRELIABLEMESSAGEMANAGER_H_FILE, 314);
 
         ReliableMessageManager::BufferedSendMessageData* lpEntry =
             lReliableManager.GetBufferedReliableMessage(liResendIndex);
-        CGS_ASSERT(lpEntry, "lpMsgToResend");
+        CGS_ASSERT_AT(lpEntry, "lpMsgToResend", CGS_ARTIST_FILE, 476);
 
         const bool lbFirstSend = (lpEntry->mu16FrameFirstSent == 0xFFFF);
         if (lbFirstSend || lbCanSendToPlayer)
         {
-            CGS_ASSERT(lpEntry->mpMsg, "lpMsgToResend->mpMsg");
+            CGS_ASSERT_AT(lpEntry->mpMsg, "lpMsgToResend->mpMsg", CGS_ARTIST_FILE, 484);
 
             if (!lbCanSendToPlayer)
             {
@@ -589,11 +589,11 @@ void NetworkPlayer::SendMessages()
                     << lpcAction << " to player " << liPlayerID << " out of turn\n";
             }
 
-            CGS_ASSERT(lpEntry->mpMsg->IsReliable(), "lpMsgToResend->mpMsg->IsReliable()");
+            CGS_ASSERT_AT(lpEntry->mpMsg->IsReliable(), "lpMsgToResend->mpMsg->IsReliable()", CGS_ARTIST_FILE, 493);
 
             lpEntry->mpMsg->SetMessageValid();
-            CGS_ASSERT(liNumSendMessages < KI_MAX_MESSAGE_TYPES,
-                       "liMsgArrayIndex < KI_MAX_MESSAGE_TYPES");
+            CGS_ASSERT_AT(liNumSendMessages < KI_MAX_MESSAGE_TYPES,
+                       "liMsgArrayIndex < KI_MAX_MESSAGE_TYPES", CGS_ARTIST_FILE, 497);
             lapSendMessages[liNumSendMessages++] = lpEntry->mpMsg;
 
             if (lbFirstSend)
@@ -617,7 +617,7 @@ void NetworkPlayer::SendMessages()
                 continue;
 
             CGS_ASSERT(liAck >= 0, "liIndex >= 0");
-            CGS_ASSERT(liAck < PlayerManager::KI_MAX_ACKS_TO_BUFFER, "liIndex < KI_MAX_ACKS_TO_BUFFER");
+            CGS_ASSERT_AT(liAck < PlayerManager::KI_MAX_ACKS_TO_BUFFER, "liIndex < KI_MAX_ACKS_TO_BUFFER", CGS_ARTIST_CGSPLAYERMANAGER_H_FILE, 542);
 
             SignalMessage* lpAck = mpPlayerManager->GetAck(liAck);
             lapSignalMessages[liNumSignalMessages++] = lpAck;
@@ -634,7 +634,7 @@ void NetworkPlayer::SendMessages()
                 continue;
 
             CGS_ASSERT(liNack >= 0, "liIndex >= 0");
-            CGS_ASSERT(liNack < PlayerManager::KI_MAX_NACKS_TO_BUFFER, "liIndex < KI_MAX_NACKS_TO_BUFFER");
+            CGS_ASSERT_AT(liNack < PlayerManager::KI_MAX_NACKS_TO_BUFFER, "liIndex < KI_MAX_NACKS_TO_BUFFER", CGS_ARTIST_CGSPLAYERMANAGER_H_FILE, 562);
 
             lapSignalMessages[liNumSignalMessages++] = mpPlayerManager->GetNack(liNack);
         }

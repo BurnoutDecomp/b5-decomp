@@ -417,8 +417,8 @@ void ServerInterfaceCustomCommands::SetRoadRulesForLocalPlayer(RoadRulesUploadDa
     mpCallbackData = lpData;     // a1[10]
     mpCallback     = lCallback;  // a1[9]
 
-    CGS_ASSERT(lpRoadRulesData != 0, "lpRoadRulesData");
-    CGS_ASSERT(lpRoadRulesData->GetNumScores() > 0, "lpRoadRulesData->GetNumScores() > 0");
+    CGS_ASSERT_AT(lpRoadRulesData != 0, "lpRoadRulesData", CGS_ARTIST_FILE, 671);
+    CGS_ASSERT_AT(lpRoadRulesData->GetNumScores() > 0, "lpRoadRulesData->GetNumScores() > 0", CGS_ARTIST_FILE, 672);
 
     char* lpcBuffer = mpServerInterface->GetMessageBuffer();
     lpcBuffer[0] = 0;
@@ -488,7 +488,7 @@ void ServerInterfaceCustomCommands::SetRoadRulesForLocalPlayer(RoadRulesUploadDa
     meCurrentAction = E_ACTION_SET_ROAD_RULES_SCORES;          // a1[8] = 0
     StartActionCore(KPC_ACTION_NAMES[E_ACTION_SET_ROAD_RULES_SCORES]);
 
-    CGS_ASSERT(lpcMessageData != 0, "lpcMessageData");
+    CGS_ASSERT_AT(lpcMessageData != 0, "lpcMessageData", CGS_ARTIST_FILE, 578);
 
     LobbyApiRequestCB(mpServerInterface->GetLobbyAPIRef(),
                       KI_ACTIONS_TO_MESSAGE_CODES[meCurrentAction],
@@ -561,11 +561,11 @@ void ServerInterfaceCustomCommands::UpdateServerFriendsRecord(
     s32 liNumPlayersToAdd, s32 liNumPlayersToRemove,
     CustomCommandCallback lCallback, void* lpData)
 {
-    CGS_ASSERT((liNumPlayersToAdd > 0) || (liNumPlayersToRemove > 0),
-               "( liNumPlayersToAdd > 0 ) || ( liNumPlayersToRemove > 0 )");
-    CGS_ASSERT((lpaPlayerNamesToAdd[0].GetPlayerName()[0] != 0) ||
+    CGS_ASSERT_AT((liNumPlayersToAdd > 0) || (liNumPlayersToRemove > 0),
+               "( liNumPlayersToAdd > 0 ) || ( liNumPlayersToRemove > 0 )", CGS_ARTIST_FILE, 888);
+    CGS_ASSERT_AT((lpaPlayerNamesToAdd[0].GetPlayerName()[0] != 0) ||
                (lpaPlayerNamesToRemove[0].GetPlayerName()[0] != 0),
-               "( !lpaPlayerNamesToAdd[0].IsEmpty() ) || ( !lpaPlayerNamesToRemove[0].IsEmpty() )");
+               "( !lpaPlayerNamesToAdd[0].IsEmpty() ) || ( !lpaPlayerNamesToRemove[0].IsEmpty() )", CGS_ARTIST_FILE, 890);
 
     mpCallbackData = lpData;     // a1[10]
     mpCallback     = lCallback;  // a1[9]
@@ -623,7 +623,7 @@ void ServerInterfaceCustomCommands::UpdateServerFriendsRecord(
     meCurrentAction = E_ACTION_UPLOAD_FRIENDS;                 // a1[8] = 4
     StartActionCore(KPC_ACTION_NAMES[E_ACTION_UPLOAD_FRIENDS]); // off_82F29F40
 
-    CGS_ASSERT(lpcMessageData != 0, "lpcMessageData");
+    CGS_ASSERT_AT(lpcMessageData != 0, "lpcMessageData", CGS_ARTIST_FILE, 578);
 
     LobbyApiRequestCB(mpServerInterface->GetLobbyAPIRef(),
                       KI_ACTIONS_TO_MESSAGE_CODES[meCurrentAction],
@@ -833,8 +833,8 @@ void ServerInterfaceCustomCommands::_CustomCommandSentCallback(::LobbyApiRefT* /
 // error, then run the stored callback and clear it.
 void ServerInterfaceCustomCommands::HandleIncomingMessage(::LobbyApiMsgT* lpMsg)
 {
-    CGS_ASSERT(mpServerInterface != 0, "mpServerInterface");
-    CGS_ASSERT(lpMsg != 0, "lpMsg");
+    CGS_ASSERT_AT(mpServerInterface != 0, "mpServerInterface", CGS_ARTIST_FILE, 318);
+    CGS_ASSERT_AT(lpMsg != 0, "lpMsg", CGS_ARTIST_FILE, 319);
 
     bool  lbSuccess = false;   // v4
     void* lpResult  = 0; // v5
@@ -948,9 +948,9 @@ void ServerInterfaceCustomCommands::HandleIncomingMessage(::LobbyApiMsgT* lpMsg)
     {
         if (liCode == 0)
         {
-            CGS_ASSERT(mpServerInterface != 0, "mpServerInterface");
-            CGS_ASSERT(mpServerInterface->GetMessageBuffer() != 0,
-                       "mpServerInterface->GetMessageBuffer()");
+            CGS_ASSERT_AT(mpServerInterface != 0, "mpServerInterface", CGS_ARTIST_FILE, 495);
+            CGS_ASSERT_AT(mpServerInterface->GetMessageBuffer() != 0,
+                       "mpServerInterface->GetMessageBuffer()", CGS_ARTIST_FILE, 496);
 
             const char* lpcFriends = TagFieldFind(lpcData, "F");
             std::memset(lacFriendsList, 0, 1600);

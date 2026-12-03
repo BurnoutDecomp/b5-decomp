@@ -678,14 +678,14 @@ namespace BrnNetwork
         ESubState leNextSubState;
         if (luStatus == 1)
         {
-            CGS_FAIL("Error getting configuration data");
+            CGS_FAIL_AT("Error getting configuration data", CGS_ARTIST_FILE, 616);
             leNextSubState = E_SUBSTATE_WAITING_SELECTION;
         }
         else
         {
             if (luStatus >= 3)
             {
-                CGS_FAIL("Invalid server interface status!");
+                CGS_FAIL_AT("Invalid server interface status!", CGS_ARTIST_FILE, 623);
                 return;
             }
             if (meSubState == E_SUBSTATE_WAITING_FOR_PLAYER_ID)
@@ -731,7 +731,7 @@ namespace BrnNetwork
 
         if (luStatus == 1)
         {
-            CGS_FAIL("Error getting configuration data");
+            CGS_FAIL_AT("Error getting configuration data", CGS_ARTIST_FILE, 683);
             meSubState = E_SUBSTATE_WAITING_SELECTION;
         }
         else if (luStatus < 3)
@@ -740,7 +740,7 @@ namespace BrnNetwork
         }
         else
         {
-            CGS_FAIL("Invalid server interface status!");
+            CGS_FAIL_AT("Invalid server interface status!", CGS_ARTIST_FILE, 690);
         }
     }
 
@@ -756,12 +756,12 @@ namespace BrnNetwork
 
         if (luStatus == 1)
         {
-            CGS_FAIL("Error loading settings");
+            CGS_FAIL_AT("Error loading settings", CGS_ARTIST_FILE, 725);
             lpServerInterface->ClearLastError(CgsNetwork::E_COMPONENTS_PLAYER_INFO);
         }
         else if (luStatus >= 3)
         {
-            CGS_FAIL("Invalid server interface status!");
+            CGS_FAIL_AT("Invalid server interface status!", CGS_ARTIST_FILE, 733);
             return;
         }
 
@@ -780,12 +780,12 @@ namespace BrnNetwork
 
         if (luStatus == 1)
         {
-            CGS_FAIL("Error pinging regions");
+            CGS_FAIL_AT("Error pinging regions", CGS_ARTIST_FILE, 768);
             lpServerInterface->ClearLastError(CgsNetwork::E_COMPONENTS_PING_REGIONS);
         }
         else if (luStatus >= 3)
         {
-            CGS_FAIL("Invalid server interface status!");
+            CGS_FAIL_AT("Invalid server interface status!", CGS_ARTIST_FILE, 776);
             return;
         }
 

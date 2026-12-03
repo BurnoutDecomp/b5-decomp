@@ -575,7 +575,7 @@ namespace CgsNetwork
     // The talker slot holding the player. Slot 0 (after the assert) when missing.
     s32 VoIPManager::GetIndexFromID(VoIPNetworkPlayerID lPlayerID)
     {
-        CGS_ASSERT(lPlayerID != K_INVALID_PLAYER_ID, "lPlayerID != K_INVALID_PLAYER_ID");
+        CGS_ASSERT_AT(lPlayerID != K_INVALID_PLAYER_ID, "lPlayerID != K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 847);
 
         for (s32 liIndex = 0; liIndex < KI_NUM_TALKERS; ++liIndex)
         {

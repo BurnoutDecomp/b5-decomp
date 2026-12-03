@@ -619,7 +619,7 @@ namespace BrnNetwork
     // -------------------------------------------------------------------------------------------
     void ScoreboardManager::HandleEvScoreTargetEvent(const EvScoreTargetEvent* lpScoreTargetEvent)
     {
-        CGS_ASSERT(lpScoreTargetEvent != 0, "lpScoreboardScoreTargetEvent");
+        CGS_ASSERT_AT(lpScoreTargetEvent != 0, "lpScoreboardScoreTargetEvent", CGS_ARTIST_FILE, 365);
 
         mpRankings->SelectScoreboard(lpScoreTargetEvent->miCategory,
                                      lpScoreTargetEvent->miIndex,
@@ -655,7 +655,7 @@ namespace BrnNetwork
             lChallengeEvent.miValue         = miScoreTargetValue;
             lChallengeEvent.muChallengeType = lpScoreTargetEvent->muChallengeType;
 
-            CGS_ASSERT(mpNetworkModule != 0, "mpNetworkModule");
+            CGS_ASSERT_AT(mpNetworkModule != 0, "mpNetworkModule", CGS_ARTIST_FILE, 406);
             AsConcreteQueue(mpNetworkModule->GetNetworkEventQueue())->AddEvent(
                 reinterpret_cast<const CgsModule::Event*>(&lChallengeEvent),
                 KI_NETEVENT_SCORE_TARGET, KI_SCORE_TARGET_PAYLOAD_SIZE);
@@ -666,11 +666,11 @@ namespace BrnNetwork
             // gamer-card manager to resolve the XUID and re-enter through the callback.
             mScoreTargetPlayerID.Construct(reinterpret_cast<const char*>(lpScoreTargetEvent), 0);
 
-            CGS_ASSERT(mpNetworkModule != 0, "mpNetworkModule");
-            CGS_ASSERT(mpNetworkModule->GetNetworkManager() != 0,
-                       "mpNetworkModule->GetNetworkManager()");
-            CGS_ASSERT(mpNetworkModule->GetNetworkManager()->GetGamerCardManager() != 0,
-                       "mpNetworkModule->GetNetworkManager()->GetGamerCardManager()");
+            CGS_ASSERT_AT(mpNetworkModule != 0, "mpNetworkModule", CGS_ARTIST_FILE, 415);
+            CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager() != 0,
+                       "mpNetworkModule->GetNetworkManager()", CGS_ARTIST_FILE, 416);
+            CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager()->GetGamerCardManager() != 0,
+                       "mpNetworkModule->GetNetworkManager()->GetGamerCardManager()", CGS_ARTIST_FILE, 417);
 
             BrnNetworkManager* lpNetworkManager = mpNetworkModule->GetNetworkManager();
             const s32 liControllerPort = lpNetworkManager->GetLocalUserControllerPort();
@@ -1010,7 +1010,7 @@ namespace BrnNetwork
                 break;
 
             case BrnNetworkModuleIO::NetworkInSelectScoreboardEvent::E_TYPE_GET_VARIATION:
-                CGS_ASSERT(miCurrentCategory != KI_INVALID_HEADING, "miCurrentCategory != KI_INVALID_HEADING");
+                CGS_ASSERT_AT(miCurrentCategory != KI_INVALID_HEADING, "miCurrentCategory != KI_INVALID_HEADING", CGS_ARTIST_FILE, 641);
                 miCurrentIndex = lEvent.GetChosenIndex();
                 CopyVariations(miCurrentCategory, miCurrentIndex);
                 miCurrentVariation = KI_INVALID_HEADING;
@@ -1020,9 +1020,9 @@ namespace BrnNetwork
             {
                 PlayerInfoData lPlayerInfo;
 
-                CGS_ASSERT(mpRankings != 0, "mpRankings");
-                CGS_ASSERT(miCurrentCategory != KI_INVALID_HEADING, "miCurrentCategory != KI_INVALID_HEADING");
-                CGS_ASSERT(miCurrentIndex != KI_INVALID_HEADING, "miCurrentIndex != KI_INVALID_HEADING");
+                CGS_ASSERT_AT(mpRankings != 0, "mpRankings", CGS_ARTIST_FILE, 659);
+                CGS_ASSERT_AT(miCurrentCategory != KI_INVALID_HEADING, "miCurrentCategory != KI_INVALID_HEADING", CGS_ARTIST_FILE, 661);
+                CGS_ASSERT_AT(miCurrentIndex != KI_INVALID_HEADING, "miCurrentIndex != KI_INVALID_HEADING", CGS_ARTIST_FILE, 662);
 
                 miCurrentVariation = lEvent.GetChosenVariation();
                 mpRankings->SelectScoreboard(miCurrentCategory, miCurrentIndex, miCurrentVariation);
@@ -1033,16 +1033,16 @@ namespace BrnNetwork
                 const s32   liUserType      = mpRankings->GetUserType();
                 if (liUserType == KI_USER_TYPE_BUDDIES)
                 {
-                    CGS_ASSERT(mpNetworkModule != 0, "mpNetworkModule");
-                    CGS_ASSERT(mpNetworkModule->GetNetworkManager() != 0, "mpNetworkModule->GetNetworkManager()");
+                    CGS_ASSERT_AT(mpNetworkModule != 0, "mpNetworkModule", CGS_ARTIST_FILE, 686);
+                    CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager() != 0, "mpNetworkModule->GetNetworkManager()", CGS_ARTIST_FILE, 687);
                     BuddyManagerX360* lpBuddyManager = mpNetworkModule->GetNetworkManager()->GetBuddyManager();
                     CGS_ASSERT(lpBuddyManager != 0, "lpBuddyManager");
                     liUserListCount = lpBuddyManager->GetAllBuddyNames(lapcUserListNames);
 
-                    CGS_ASSERT(mpNetworkModule->GetNetworkManager()->GetServerInterface() != 0,
-                               "mpNetworkModule->GetNetworkManager()->GetServerInterface()");
-                    CGS_ASSERT(mpNetworkModule->GetNetworkManager()->GetServerInterface()->GetPlayerInfoComponent() != 0,
-                               "mpNetworkModule->GetNetworkManager()->GetServerInterface()->GetPlayerInfoComponent()");
+                    CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager()->GetServerInterface() != 0,
+                               "mpNetworkModule->GetNetworkManager()->GetServerInterface()", CGS_ARTIST_FILE, 695);
+                    CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager()->GetServerInterface()->GetPlayerInfoComponent() != 0,
+                               "mpNetworkModule->GetNetworkManager()->GetServerInterface()->GetPlayerInfoComponent()", CGS_ARTIST_FILE, 696);
                     mpNetworkModule->GetNetworkManager()->GetServerInterface()->GetPlayerInfoComponent()
                         ->GetLocalPlayerInfo(&lPlayerInfo);
                     lapcUserListNames[liUserListCount] = lPlayerInfo.GetName();
@@ -1070,7 +1070,7 @@ namespace BrnNetwork
                 break;
 
             default:
-                CGS_FAIL("Unknown scoreboard event");
+                CGS_FAIL_STREAM_AT("Unknown scoreboard event", CGS_ARTIST_FILE, 734);
                 break;
             }
         }

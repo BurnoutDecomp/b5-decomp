@@ -396,7 +396,7 @@ void PlayersConnectionManager::CheckTestConnectionMessageStatus(const CgsSystem:
         }
 
         NetworkPlayer* lpNetPlayer = mpPlayerManager->GetPlayerByID(lPlayerID);
-        CGS_ASSERT(lpNetPlayer, "lpNetPlayer");
+        CGS_ASSERT_AT(lpNetPlayer, "lpNetPlayer", CGS_ARTIST_FILE, 634);
 
         if (lpEntry->mPlayerConnectionData.meConnectionStatus != E_CHECKING_CONNECTION)
         {
@@ -785,7 +785,7 @@ void PlayersConnectionManager::UpdatePlayerList(const DirtySock::ConnApiClientLi
                 const NetworkPlayerID lPMLocalPlayerID = mpPlayerManager->GetLocalPlayerID();
                 if (lPMLocalPlayerID != lSelfID)
                 {
-                    CGS_ASSERT(lPMLocalPlayerID == K_INVALID_PLAYER_ID, "lPMLocalPlayerID == K_INVALID_PLAYER_ID");
+                    CGS_ASSERT_AT(lPMLocalPlayerID == K_INVALID_PLAYER_ID, "lPMLocalPlayerID == K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 384);
                     AddPlayer(lpTimerStatus, lClient.UserInfo.strName, lSelfID, liClient, lbLocal);
                     muLocalPlayerIPAddress = lClient.UserInfo.uAddr;
                 }
@@ -797,7 +797,7 @@ void PlayersConnectionManager::UpdatePlayerList(const DirtySock::ConnApiClientLi
             if (lpPlayer != 0)
             {
                 lpEntry = GetEntry(lpPlayer->GetPlayerID());
-                CGS_ASSERT(lpEntry, "lpEntry");
+                CGS_ASSERT_AT(lpEntry, "lpEntry", CGS_ARTIST_FILE, 424);
             }
             else
             {
@@ -812,16 +812,16 @@ void PlayersConnectionManager::UpdatePlayerList(const DirtySock::ConnApiClientLi
                 lPlayerParams.Prepare();
                 lpGames->GetPlayerParametersByPlayerName(lClient.UserInfo.strName, &lPlayerParams);
                 const NetworkPlayerID lNewPlayerID = lPlayerParams.GetID();
-                CGS_ASSERT(lNewPlayerID != lLocalPlayerID, "lNewPlayerID != lLocalPlayerID");
-                CGS_ASSERT(lNewPlayerID != K_INVALID_PLAYER_ID, "lNewPlayerID != K_INVALID_PLAYER_ID");
+                CGS_ASSERT_AT(lNewPlayerID != lLocalPlayerID, "lNewPlayerID != lLocalPlayerID", CGS_ARTIST_FILE, 419);
+                CGS_ASSERT_AT(lNewPlayerID != K_INVALID_PLAYER_ID, "lNewPlayerID != K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 420);
 
                 lpEntry = AddPlayer(lpTimerStatus, lClient.UserInfo.strName, lNewPlayerID, liClient, lbLocal);
-                CGS_ASSERT(lpEntry, "lpEntry");
+                CGS_ASSERT_AT(lpEntry, "lpEntry", CGS_ARTIST_FILE, 424);
             }
 
             const s32 liEntryOffset = static_cast<s32>(lpEntry - maConnectionDataEntry);
-            CGS_ASSERT(liEntryOffset >= 0, "liEntryOffset >= 0");
-            CGS_ASSERT(liEntryOffset < KI_MAX_CONNECTION_ENTRIES, "liEntryOffset < KI_MAX_NETWORK_PLAYERS");
+            CGS_ASSERT_AT(liEntryOffset >= 0, "liEntryOffset >= 0", CGS_ARTIST_FILE, 429);
+            CGS_ASSERT_AT(liEntryOffset < KI_MAX_CONNECTION_ENTRIES, "liEntryOffset < KI_MAX_NETWORK_PLAYERS", CGS_ARTIST_FILE, 430);
             labEntryInList[liEntryOffset] = true;
 
             switch (lClient.GameInfo.eStatus)
@@ -882,7 +882,7 @@ void PlayersConnectionManager::UpdatePlayerList(const DirtySock::ConnApiClientLi
                     break;
 
                 default:
-                    CGS_FAIL("Unknown connapi status");
+                    CGS_FAIL_AT("Unknown connapi status", CGS_ARTIST_FILE, 540);
                     break;
             }
         }
@@ -905,10 +905,10 @@ void PlayersConnectionManager::UpdatePlayerList(const DirtySock::ConnApiClientLi
             }
 
             ConnectionDataEntry* lpEntry = GetEntry(lpPlayer->GetPlayerID());
-            CGS_ASSERT(lpEntry, "lpEntry");
+            CGS_ASSERT_AT(lpEntry, "lpEntry", CGS_ARTIST_FILE, 573);
             const s32 liEntryOffset = static_cast<s32>(lpEntry - maConnectionDataEntry);
-            CGS_ASSERT(liEntryOffset >= 0, "liEntryOffset >= 0");
-            CGS_ASSERT(liEntryOffset < KI_MAX_CONNECTION_ENTRIES, "liEntryOffset < KI_MAX_NETWORK_PLAYERS");
+            CGS_ASSERT_AT(liEntryOffset >= 0, "liEntryOffset >= 0", CGS_ARTIST_FILE, 577);
+            CGS_ASSERT_AT(liEntryOffset < KI_MAX_CONNECTION_ENTRIES, "liEntryOffset < KI_MAX_NETWORK_PLAYERS", CGS_ARTIST_FILE, 578);
             labEntryInList[liEntryOffset] = true;
         }
     }
@@ -935,7 +935,7 @@ void PlayersConnectionManager::UpdatePlayerList(const DirtySock::ConnApiClientLi
         else
         {
             ConnectionDataEntry* lpEntry = GetEntry(lEntryPlayerID);
-            CGS_ASSERT(lpEntry, "lpEntry");
+            CGS_ASSERT_AT(lpEntry, "lpEntry", CGS_ARTIST_FILE, 1115);
             UnRegisterMessageTypes(lpEntry);
             mpPlayerManager->RemovePlayer(lEntryPlayerID);
             lpEntry->mPlayerConnectionData.mPlayerID = K_INVALID_PLAYER_ID;

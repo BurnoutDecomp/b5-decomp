@@ -3,6 +3,7 @@
 #include "GameSource/Network/Messages/BrnCollectableMessage.h"
 #include "GameShared/GameClasses/Network/Packeting/Messages/CgsMessage.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"   // CGS_ASSERT_STREAM_AT
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Network/Messages/BrnCollectableMessage.cpp"
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   BrnNetwork::CollectableMessage::PrepareForSend       @ 0x8257BDD0
@@ -39,14 +40,14 @@ namespace BrnNetwork
         if (IsMessageValid())
             return;
 
-        CGS_ASSERT(leType >= E_COLLECTABLE_TYPE_JUMP && leType < E_COLLECTABLE_TYPE_MAX,
-                   "Trying to send a collectable type of: ");
+        CGS_ASSERT_STREAM_AT(leType >= E_COLLECTABLE_TYPE_JUMP && leType < E_COLLECTABLE_TYPE_MAX,
+            "Trying to send a collectable type of: " << leType, CGS_ARTIST_FILE, 67);
 
         mCollectableID = lCollectableID;   // std, +0x28
         meType         = leType;           // stw, +0x30
 
         CgsNetwork::ReliableMessage::PrepareForSend(KI_COLLECTABLE_MESSAGE_TYPE, lu16Frame);
-        CGS_ASSERT(IsReliable(), "IsReliable()");
+        CGS_ASSERT_AT(IsReliable(), "IsReliable()", CGS_ARTIST_FILE, 75);
     }
 
     // ---------------------------------------------------------------------------------

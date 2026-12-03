@@ -263,7 +263,7 @@ namespace BrnNetwork
             return 1;                                 // li r3, 1
         }
 
-        CGS_FAIL("Trying to request gamercard for an empty player name");
+        CGS_FAIL_STREAM_AT("Trying to request gamercard for an empty player name\n", CGS_ARTIST_FILE, 453);
         return 0;
     }
 
@@ -296,9 +296,9 @@ namespace BrnNetwork
     // X360 0x8254CED0 -- poll the player-info component's idle/error state for the request.
     bool NetworkGamerCardManagerX360::PlayerInfoIdle()
     {
-        CGS_ASSERT(mpServerInterface != 0, "mpServerInterface");
-        CGS_ASSERT(mpServerInterface->GetPlayerInfoComponent() != 0,
-                   "mpServerInterface->GetPlayerInfoComponent()");
+        CGS_ASSERT_AT(mpServerInterface != 0, "mpServerInterface", CGS_ARTIST_FILE, 518);
+        CGS_ASSERT_AT(mpServerInterface->GetPlayerInfoComponent() != 0,
+                   "mpServerInterface->GetPlayerInfoComponent()", CGS_ARTIST_FILE, 519);
 
         u32 luStatus = mpServerInterface->GetPlayerInfoComponent()->GetStatus();
         if (luStatus == 0)
@@ -320,7 +320,7 @@ namespace BrnNetwork
             return 1;
         }
 
-        CGS_FAIL("Player info component is in a bad state.");
+        CGS_FAIL_STREAM_AT("Player info component is in a bad state.\n", CGS_ARTIST_FILE, 554);
         return 0;
     }
 
@@ -344,9 +344,9 @@ namespace BrnNetwork
             }
             else if (luNotification == static_cast<u32>(KI_NOTIFY_INVITE_ACCEPTED))
             {
-                CGS_FAIL(
-                    "Invite notification processed by Online main menu screen. "
-                    "This could break cross game invites");
+                CGS_FAIL_STREAM_AT("Invite notification processed by Online main menu screen. This could break cross game invites\n",
+                    CGS_ARTIST_FILE,
+                    605);
             }
         }
         return 0;
@@ -359,24 +359,24 @@ namespace BrnNetwork
                                                       CompleteCallback lpfnComplete,
                                                       s32 liUserData)
     {
-        if (meProcess != KI_PROCESS_NONE)
+        if (meProcess == KI_PROCESS_NONE)
         {
-            return 0;
+            std::memcpy(&maRequestedPlayerName, lpPlayerName, sizeof(PlayerName)); // memcpy(a1+104, a3, 16)
+            muRequestingControllerPort = luRequestingControllerPort;              // stw r31, 0x80
+            mRequestedGamerCardXUID    = 0;                                       // std 0, 0x78
+
+            CGS_ASSERT_STREAM_AT(maRequestedPlayerName.macName[0] != '\0',
+                "Trying to request xuid for an empty player name\n", CGS_ARTIST_FILE, 742);
+
+            mpCompleteCallback = lpfnComplete;            // stw r26, 0x98
+            miCompleteUserData = liUserData;              // stw r25, 0x9C
+            miActionIndex      = 0;                        // stb 0, 0x8C
+            meProcess          = 4;                        // stw 4, 0x88
+            meSubState         = 1;                        // stw 1, 0x84
+            return 1;
         }
 
-        std::memcpy(&maRequestedPlayerName, lpPlayerName, sizeof(PlayerName)); // memcpy(a1+104, a3, 16)
-        muRequestingControllerPort = luRequestingControllerPort;              // stw r31, 0x80
-        mRequestedGamerCardXUID    = 0;                                       // std 0, 0x78
-
-        CGS_ASSERT(maRequestedPlayerName.macName[0] != '\0',
-                   "Trying to request xuid for an empty player name");
-
-        mpCompleteCallback = lpfnComplete;            // stw r26, 0x98
-        miCompleteUserData = liUserData;              // stw r25, 0x9C
-        miActionIndex      = 0;                        // stb 0, 0x8C
-        meProcess          = 4;                        // stw 4, 0x88
-        meSubState         = 1;                        // stw 1, 0x84
-        return 1;
+        return 0;
     }
 
     // X360 0x8254D1A0 -- show a remote player's gamer card by XUID. Only starts from idle.
@@ -418,13 +418,13 @@ namespace BrnNetwork
                                                    const PlayerName* lpPlayerName)
     {
         CgsNetwork::ServerInterfaceGames* lpGameComponent = mpServerInterface->GetGameComponent();
-        CGS_ASSERT(lpGameComponent != 0, "lpGameComponent");
+        CGS_ASSERT_AT(lpGameComponent != 0, "lpGameComponent", CGS_ARTIST_FILE, 630);
 
         s32 liResult = lpGameComponent->IsLocalPlayerInGame();
         if (liResult)
         {
-            CGS_ASSERT(lpPlayerName->macName[0] != '\0',
-                       "Trying to request gamercard for an empty player name");
+            CGS_ASSERT_STREAM_AT(lpPlayerName->macName[0] != '\0',
+                "Trying to request gamercard for an empty player name\n", CGS_ARTIST_FILE, 636);
 
             liResult = lpGameComponent->IsPlayerInGame(lpPlayerName->macName);
             if (liResult)
@@ -459,8 +459,8 @@ namespace BrnNetwork
             mRequestedGamerCardXUID    = 0;                              // *(a1 + 120) = 0
             muRequestingControllerPort = luRequestingControllerPort;     // *(a1 + 128) = a2
 
-            CGS_ASSERT(maRequestedPlayerName.macName[0] != '\0',
-                       "Trying to request gamercard for an empty player name");
+            CGS_ASSERT_STREAM_AT(maRequestedPlayerName.macName[0] != '\0',
+                "Trying to request gamercard for an empty player name\n", CGS_ARTIST_FILE, 663);
 
             liResult  = XUserGetSigninState(luRequestingControllerPort);
             // Signed in to Live -> process 0 (show), else process 1 (sign-in then show).

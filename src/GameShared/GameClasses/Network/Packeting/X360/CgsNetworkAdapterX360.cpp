@@ -95,7 +95,7 @@ NetworkAdapterBase::ENetworkStatus NetworkAdapterX360::Prepare(NetworkAdapterPre
     else if (mePrepareState != E_FULLY_PREPARED)
     {
         // state >= 3 (asm cmplwi 3 / bge): unexpected -> assert + report ready, no re-arm.
-        CGS_FAIL("CgsNetwork::NetworkAdapterX360::Prepare: Unknown prepare state");
+        CGS_FAIL_STREAM_AT(__FUNCTION__ << ": Unknown prepare state " << mePrepareState << "\n", CGS_ARTIST_FILE, 128);
         return E_NET_STATUS_READY;
     }
 

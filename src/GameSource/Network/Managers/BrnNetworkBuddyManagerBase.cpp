@@ -6,6 +6,7 @@
 #include <xtl.h>
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"                                  // CgsCore::SPrintf
+#include "GameShared/GameClasses/Core/X360/CgsCoreX360.h"                                // CgsCore::MemSet
 #include "GameSource/GameState/BrnCgsPlayerName.h"                                       // CgsNetwork::PlayerName
 #include "GameSource/Network/BrnServerInterface.h"                                       // BrnNetwork::BrnServerInterface
 #include "GameShared/GameClasses/Network/ServerInterface/DirtySock/Components/CgsServerInterfaceComponent.h"
@@ -58,36 +59,6 @@ namespace BrnNetwork
             s32 miNumBuddies;                            // +0x00
         };
 
-        // The per-buddy record carried in the type-2 batch event. Mirrors the 132-byte
-        // BuddyInformation laid out in BrnNetworkBuddyManagerDebugComponent.h (stride
-        // 0x84; mPlayerName at +0x0C). Only the fields SendBuddyInformation stores are
-        // named.
-        struct BuddyInformationRecord
-        {
-            s32                    miInviteType;         // +0x00 ((*vt+60)(this,name))
-            s32                    miInviteSubType;      // +0x04 ((*vt+64)(this,name) / 2)
-            s32                    miInviteStatus;       // +0x08
-            CgsNetwork::PlayerName mPlayerName;          // +0x0C (16B; the GetBuddyName slot)
-            bool                   mbIsFullBuddy;        // +0x1C
-            bool                   mbIsOnline;           // +0x1D
-            bool                   mbIsInSameLobby;      // +0x1E (asm stores 0)
-            bool                   mbIsJoinable;         // +0x1F
-            char                   macPresenceData[100]; // +0x20 .. +0x84
-        };
-
-        // type 2, size 672 -- the buddy-information batch event: up to five
-        // BuddyInformationRecord plus a trailing "is-last-batch" flag. Total size is the
-        // X360-authoritative 672 (12 + 5*132 == 672).
-        struct BuddyInformationEvent
-        {
-            s32                    miNumBuddiesInBatch;     // +0x000
-            s32                    miStartIndex;            // +0x004
-            s32                    miPad;                   // +0x008 (record[0] is 16-aligned @ +0x0C)
-            BuddyInformationRecord maBuddyInformation[5];   // +0x00C .. +0x294
-            s32                    miUnusedA;               // +0x294
-            s32                    miUnusedB;               // +0x298
-            bool                   mbIsLastBatch;           // +0x29C
-        };
     }
 
     // -- the server interface, viewed as the concrete game-side aggregate (the
@@ -372,12 +343,12 @@ namespace BrnNetwork
 
         miNumBuddiesAtUpload = 0;
 
-        CGS_ASSERT(IsLocalPlayersBuddyListAlphabetical(), "IsLocalPlayersBuddyListAlphabetical()");
+        CGS_ASSERT_AT(IsLocalPlayersBuddyListAlphabetical(), "IsLocalPlayersBuddyListAlphabetical()", CGS_ARTIST_FILE, 564);
 
         for (s32 liBuildIndex = 0; liBuildIndex < GetNumBuddies(); ++liBuildIndex)
         {
-            CGS_ASSERT(GetBuddyName(liBuildIndex, &maBuddyListAtUpload[miNumBuddiesAtUpload]),
-                       "GetBuddyName( liBuddyIndex, &maBuddyListAtUpload[miNumBuddiesAtUpload] )");
+            CGS_ASSERT_AT(GetBuddyName(liBuildIndex, &maBuddyListAtUpload[miNumBuddiesAtUpload]),
+                       "GetBuddyName( liBuddyIndex, &maBuddyListAtUpload[miNumBuddiesAtUpload] )", CGS_ARTIST_FILE, 567);
 
             if (IsFullBuddy(&maBuddyListAtUpload[miNumBuddiesAtUpload]))
             {
@@ -394,10 +365,10 @@ namespace BrnNetwork
         {
             while (liBuddyIndex < miNumBuddiesAtUpload)
             {
-                CGS_ASSERT(liServerBuddyIndex < miNumServerBuddies, "liServerBuddyIndex < miNumServerBuddies");
-                CGS_ASSERT(liServerBuddyIndex < KI_MAX_BUDDIES, "liServerBuddyIndex < CgsNetwork::KI_MAX_BUDDIES");
-                CGS_ASSERT(liBuddyIndex < GetNumBuddies(), "liBuddyIndex < GetNumBuddies()");
-                CGS_ASSERT(liBuddyIndex < KI_MAX_BUDDIES, "liBuddyIndex < CgsNetwork::KI_MAX_BUDDIES");
+                CGS_ASSERT_AT(liServerBuddyIndex < miNumServerBuddies, "liServerBuddyIndex < miNumServerBuddies", CGS_ARTIST_FILE, 586);
+                CGS_ASSERT_AT(liServerBuddyIndex < KI_MAX_BUDDIES, "liServerBuddyIndex < CgsNetwork::KI_MAX_BUDDIES", CGS_ARTIST_FILE, 587);
+                CGS_ASSERT_AT(liBuddyIndex < GetNumBuddies(), "liBuddyIndex < GetNumBuddies()", CGS_ARTIST_FILE, 588);
+                CGS_ASSERT_AT(liBuddyIndex < KI_MAX_BUDDIES, "liBuddyIndex < CgsNetwork::KI_MAX_BUDDIES", CGS_ARTIST_FILE, 589);
 
                 CgsNetwork::PlayerName lServerBuddyName = maServerBuddyList[liServerBuddyIndex];
                 CgsNetwork::PlayerName lBuddyName       = maBuddyListAtUpload[liBuddyIndex];
@@ -449,7 +420,8 @@ namespace BrnNetwork
                     }
                 }
 
-                CGS_ASSERT(lbFoundDuplicate, "Suspected duplicate server buddy but didn't find one\n");
+                CGS_ASSERT_STREAM_AT(lbFoundDuplicate, "Suspected duplicate server buddy but didn't find one\n",
+                                     CGS_ARTIST_FILE, 638);
 
                 lpaPlayerNamesToRemove[liNumToRemove].Construct(lServerBuddyName.macName);
                 ++liNumToRemove;
@@ -486,8 +458,8 @@ namespace BrnNetwork
     {
         BrnServerInterface* lpServerInterface = AsBrnServerInterface(mpServerInterface);
 
-        CGS_ASSERT(lpServerInterface, "mpServerInterface");
-        CGS_ASSERT(lpServerInterface->GetConnectionComponent(), "mpServerInterface->GetConnectionComponent()");
+        CGS_ASSERT_AT(lpServerInterface, "mpServerInterface", CGS_ARTIST_FILE, 450);
+        CGS_ASSERT_AT(lpServerInterface->GetConnectionComponent(), "mpServerInterface->GetConnectionComponent()", CGS_ARTIST_FILE, 451);
 
         if (!lpServerInterface->GetConnectionComponent()->IsLoggedIn())
         {
@@ -511,9 +483,9 @@ namespace BrnNetwork
 
         if (lbOverwriteRequired || mbOverwriteFriendsList)
         {
-            CGS_ASSERT(lpServerInterface->GetCustomCommandsComponent(), "mpServerInterface->GetCustomCommandsComponent()");
+            CGS_ASSERT_AT(lpServerInterface->GetCustomCommandsComponent(), "mpServerInterface->GetCustomCommandsComponent()", CGS_ARTIST_FILE, 470);
             ServerInterfaceCustomCommands* lpCustomCommandsComponent = lpServerInterface->GetCustomCommandsComponent();
-            CGS_ASSERT(lpCustomCommandsComponent, "lpCustomCommandsComponent");
+            CGS_ASSERT_AT(lpCustomCommandsComponent, "lpCustomCommandsComponent", CGS_ARTIST_FILE, 472);
 
             lpCustomCommandsComponent->OverWriteServerFriendsRecord(maBuddyListAtUpload, miNumBuddiesAtUpload);
 
@@ -524,12 +496,13 @@ namespace BrnNetwork
         }
         else if (liNumToAdd > 0 || liNumToRemove > 0)
         {
-            CGS_ASSERT(!(laPlayerNamesToAdd[0].macName[0] == 0 && laPlayerNamesToRemove[0].macName[0] == 0),
-                       "We are trying to change the server buddy list but haven't got any names!");
+            CGS_ASSERT_STREAM_AT(!(laPlayerNamesToAdd[0].macName[0] == 0 && laPlayerNamesToRemove[0].macName[0] == 0),
+                                 "We are trying to change the server buddy list but haven't got any names!",
+                                 CGS_ARTIST_FILE, 507);
 
-            CGS_ASSERT(lpServerInterface->GetCustomCommandsComponent(), "mpServerInterface->GetCustomCommandsComponent()");
+            CGS_ASSERT_AT(lpServerInterface->GetCustomCommandsComponent(), "mpServerInterface->GetCustomCommandsComponent()", CGS_ARTIST_FILE, 510);
             ServerInterfaceCustomCommands* lpCustomCommandsComponent = lpServerInterface->GetCustomCommandsComponent();
-            CGS_ASSERT(lpCustomCommandsComponent, "lpCustomCommandsComponent");
+            CGS_ASSERT_AT(lpCustomCommandsComponent, "lpCustomCommandsComponent", CGS_ARTIST_FILE, 512);
 
             lpCustomCommandsComponent->UpdateServerFriendsRecord(
                 laPlayerNamesToAdd, laPlayerNamesToRemove,
@@ -639,16 +612,19 @@ namespace BrnNetwork
     // =======================================================================
     void BuddyManagerBase::SendEmptyBuddyInformation(BrnNetworkModuleIO::NetworkEventQueue* lpEventQueue)
     {
-        CGS_ASSERT(GetNumBuddies() == 0, "Too Many buddies to send empty info : ");
+        CGS_ASSERT_STREAM_AT(GetNumBuddies() == 0, "Too Many buddies to send empty info : " << GetNumBuddies(), CGS_ARTIST_FILE, 785);
 
-        BuddyInformationEvent lEvent;
-        memset(&lEvent, 0, sizeof(lEvent));
+        // DWARF BrnNetworkOutEventTypeDefs.h:104: the real event record, not a local copy. ARTIST
+        // clears the 5 x 132 B record array only (XMemSet 0x294 at event +0), then stores the
+        // count, first index and connected flag at +0x294/+0x298/+0x29C.
+        BrnNetworkModuleIO::NetworkOutBuddyInformation lEvent;
+        CgsCore::MemSet(lEvent.mBuddyInformation, 0, sizeof(lEvent.mBuddyInformation));
 
-        lEvent.miNumBuddiesInBatch = 0;
-        lEvent.miStartIndex = 0;
-        lEvent.mbIsLastBatch = AreAnyInvitesOpen();
+        lEvent.miNumberOfBuddiesInEvent = 0;
+        lEvent.miIndexOfFirstBuddyInFullBuddyList = 0;
+        lEvent.mbConnected = IsConnectedToNetworkService();
 
-        lpEventQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lEvent), 2, 672);
+        lpEventQueue->AddEvent(lEvent);
     }
 
     // =======================================================================
@@ -656,11 +632,11 @@ namespace BrnNetwork
     // =======================================================================
     void BuddyManagerBase::SendBuddyInformation(BrnNetworkModuleIO::NetworkEventQueue* lpEventQueue)
     {
-        BuddyInformationEvent lEvent;
+        BrnNetworkModuleIO::NetworkOutBuddyInformation lEvent;
 
         s32 liBuddySlotIndex = 0;
-        lEvent.miNumBuddiesInBatch = 0;
-        lEvent.miStartIndex = miNextBuddyToSend;
+        lEvent.miNumberOfBuddiesInEvent = 0;
+        lEvent.miIndexOfFirstBuddyInFullBuddyList = miNextBuddyToSend;
 
         do
         {
@@ -669,7 +645,7 @@ namespace BrnNetwork
                 break;
             }
 
-            BuddyInformationRecord& lRecord = lEvent.maBuddyInformation[liBuddySlotIndex];
+            BrnNetworkModuleIO::BuddyInformation& lRecord = lEvent.mBuddyInformation[liBuddySlotIndex];
 
             CGS_ASSERT_AT(GetBuddyName(miNextBuddyToSend, &lRecord.mPlayerName),
                 "GetBuddyName( miNextBuddyToSend, &lEvent.mBuddyInformation[liBuddySlotIndex].mPlayerName )",
@@ -678,8 +654,8 @@ namespace BrnNetwork
                 "!lEvent.mBuddyInformation[liBuddySlotIndex].mPlayerName.IsEmpty()",
                 CGS_ARTIST_FILE, 820 /* ARTIST 0x8256399C */);
 
-            lRecord.miInviteType    = GetTotalNumberOfMessages(&lRecord.mPlayerName);
-            lRecord.miInviteSubType = GetNumberOfUnreadMessages(&lRecord.mPlayerName);
+            lRecord.miTotalMessages  = GetTotalNumberOfMessages(&lRecord.mPlayerName);
+            lRecord.miUnreadMessages = GetNumberOfUnreadMessages(&lRecord.mPlayerName);
             lRecord.mbIsJoinable    = IsBuddyJoinable(&lRecord.mPlayerName);
             lRecord.mbIsOnline      = IsBuddyOnline(&lRecord.mPlayerName);
             lRecord.mbIsFullBuddy   = IsFullBuddy(&lRecord.mPlayerName);
@@ -688,23 +664,28 @@ namespace BrnNetwork
             CgsCore::SPrintf(lRecord.macPresenceData, 100, "%s", "PRESENCE_OFFLINE");
             GetBuddyPresence(&lRecord.mPlayerName, lRecord.macPresenceData);
 
-            if (HaveIInvitedMyBuddy(&lRecord.mPlayerName))
+            if (HasBuddyInvitedMe(&lRecord.mPlayerName))
             {
                 lRecord.miInviteStatus = 2;
             }
+            else if (HaveIInvitedMyBuddy(&lRecord.mPlayerName))
+            {
+                lRecord.miInviteStatus = 1;
+            }
             else
             {
-                lRecord.miInviteStatus = HasBuddyInvitedMe(&lRecord.mPlayerName);
+                lRecord.miInviteStatus = 0;
             }
 
+            ++lEvent.miNumberOfBuddiesInEvent;
             ++liBuddySlotIndex;
             ++miNextBuddyToSend;
         }
-        while (liBuddySlotIndex < 5);
+        while (lEvent.miNumberOfBuddiesInEvent < 5);
 
-        lEvent.mbIsLastBatch = true;
+        lEvent.mbConnected = true;
 
-        lpEventQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lEvent), 2, 672);
+        lpEventQueue->AddEvent(lEvent);
     }
 
     // =======================================================================

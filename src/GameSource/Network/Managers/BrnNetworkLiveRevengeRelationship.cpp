@@ -3,7 +3,7 @@
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Network/Managers/BrnNetworkLiveRevengeRelationship.cpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"            // CGS_ASSERT
 #include "GameShared/GameClasses/Development/CgsStrStream.h"  // CgsDev::StrStream (streamed asserts)
-
+#define CGS_ARTIST_BRNNETWORKLIVEREVENGERELATIONSHIP_H_FILE "..\\..\\..\\GameSource\\Network/Managers/BrnNetworkLiveRevengeRelationship.h"
 // @ 0x82355540  int __fastcall BrnNetwork::LiveRevengeRelationship::GetTotalTakedowns(_DWORD *a1)
 // Sum of the local player's and the rival's lifetime takedowns across the whole
 // relationship. X360: return *a1 + a1[9]  ->  mOverallStats.mPlayerStats.miTakedowns
@@ -15,8 +15,8 @@ s32 BrnNetwork::LiveRevengeRelationship::GetTotalTakedowns() const
     const s32 liTotal = mOverallStats.mPlayerStats.miTakedowns +
                         mOverallStats.mRivalStats.miTakedowns;
 
-    CGS_ASSERT(liTotal >= 0,
-               "mOverallStats.mPlayerStats.miTakedowns + mOverallStats.mRivalStats.miTakedowns >= 0");
+    CGS_ASSERT_AT(liTotal >= 0,
+               "mOverallStats.mPlayerStats.miTakedowns + mOverallStats.mRivalStats.miTakedowns >= 0", CGS_ARTIST_BRNNETWORKLIVEREVENGERELATIONSHIP_H_FILE, 389);
 
     return liTotal;
 }

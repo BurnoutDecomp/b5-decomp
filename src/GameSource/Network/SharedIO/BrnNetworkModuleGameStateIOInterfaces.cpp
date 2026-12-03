@@ -1,6 +1,6 @@
 #include "GameSource/Network/SharedIO/BrnNetworkModuleGameStateIOInterfaces.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
-
+#define CGS_ARTIST_BRNNETWORKMODULEGAMESTATEIOINTERFACES_H_FILE "..\\..\\..\\GameSource\\Network/SharedIO/BrnNetworkModuleGameStateIOInterfaces.h"
 // Reconstructed from BURNOUT_X360_ARTIST.XEX. The GameStateToNetworkInterface is the
 // GameState->Network IO half (network-player <-> active-race-car-index mapping table, per-car
 // free-burn-challenge flags, dirty-trick event queue, mode/online/car-select state).
@@ -249,10 +249,10 @@ namespace BrnNetwork
             if (leActiveRaceCarIndex == static_cast<EActiveRaceCarIndex>(-1) ||
                 leActiveRaceCarIndex == E_ACTIVE_RACE_CAR_INDEX_COUNT)
             {
-                CGS_ASSERT(leActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID &&
+                CGS_ASSERT_AT(leActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID &&
                                leActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_COUNT,
                            "( leActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID ) && "
-                           "( leActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_COUNT )");
+                           "( leActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_COUNT )", CGS_ARTIST_BRNNETWORKMODULEGAMESTATEIOINTERFACES_H_FILE, 459);
             }
 
             s32 liFreeEntry = -1;
@@ -272,9 +272,9 @@ namespace BrnNetwork
                 }
             }
 
-            CGS_ASSERT(liFreeEntry >= 0, "liFreeEntry >= 0");
-            CGS_ASSERT(liFreeEntry < KI_MAX_ACTIVE_RACE_CARS,
-                       "liFreeEntry < BrnWorld::KI_MAX_ACTIVE_RACE_CARS");
+            CGS_ASSERT_AT(liFreeEntry >= 0, "liFreeEntry >= 0", CGS_ARTIST_BRNNETWORKMODULEGAMESTATEIOINTERFACES_H_FILE, 475);
+            CGS_ASSERT_AT(liFreeEntry < KI_MAX_ACTIVE_RACE_CARS,
+                       "liFreeEntry < BrnWorld::KI_MAX_ACTIVE_RACE_CARS", CGS_ARTIST_BRNNETWORKMODULEGAMESTATEIOINTERFACES_H_FILE, 476);
 
             maMapping[liFreeEntry].mNetworkPlayerID     = lNetworkPlayerID;
             maMapping[liFreeEntry].meActiveRaceCarIndex = leActiveRaceCarIndex;

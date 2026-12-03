@@ -145,7 +145,7 @@ namespace BrnNetwork
                 break;
             }
         }
-        CGS_ASSERT(lpExistingEntry == 0, "Trying to add a player that is already marked.");
+        CGS_ASSERT_STREAM_AT(lpExistingEntry == 0, "Trying to add player " << lPlayerID << " twice.\n", CGS_ARTIST_FILE, 172);
 
         // Find the first free slot (mPlayerID == -1) and assert there is one.
         DataEntry* lpDataEntry = 0;
@@ -157,7 +157,7 @@ namespace BrnNetwork
                 break;
             }
         }
-        CGS_ASSERT(lpDataEntry != 0, "No free entry for this player");
+        CGS_ASSERT_AT(lpDataEntry != 0, "No free entry for this player", CGS_ARTIST_FILE, 174);
         if (lpDataEntry == 0)
         {
             return;

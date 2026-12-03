@@ -324,7 +324,7 @@ namespace BrnNetwork
     // ---------------------------------------------------------------------------------
     void SelectedRoutesManager::SendRouteData()
     {
-        CGS_ASSERT(mpTimeManager != 0, "mpTimeManager");
+        CGS_ASSERT_AT(mpTimeManager != 0, "mpTimeManager", CGS_ARTIST_FILE, 389);
 
         const u16 lu16CurrentFrame = mpTimeManager->GetCurrentFrameNumber();
 
@@ -397,10 +397,10 @@ namespace BrnNetwork
                 default:
                     if (lEvent.GetNumLandmarks() <= 0)
                     {
-                        CGS_ASSERT(lEvent.GetNumLandmarks() > 0
+                        CGS_ASSERT_AT(lEvent.GetNumLandmarks() > 0
                                        || !IsLightTriggerIdValid(lEvent.GetTrafficLightTriggerId()),
                                    "( maEvents[ liRoundIndex ].GetNumLandmarks() > 0 ) || "
-                                   "( !maEvents[ liRoundIndex ].GetLightTriggerID().IsValid() )");
+                                   "( !maEvents[ liRoundIndex ].GetLightTriggerID().IsValid() )", CGS_ARTIST_FILE, 453);
                     }
                     break;
             }

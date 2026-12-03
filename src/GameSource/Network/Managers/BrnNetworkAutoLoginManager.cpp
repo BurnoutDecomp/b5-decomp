@@ -246,7 +246,7 @@ namespace BrnNetwork
             // Over budget. The console first walks the four processes and, for each one whose bit
             // is still clear, writes "Autologin process: <n> failed to complete within 120 secs"
             // to the network dev-log stream (no home in this tree; not reproduced), then asserts.
-            CGS_FAIL("Autologin remained connected for longer than expected\n");
+            CGS_FAIL_STREAM_AT("Autologin remained connected for longer than expected\n", CGS_ARTIST_FILE, 301);
         }
 
         // Wait until every auto-login process has reported complete: while any process bit is
@@ -261,11 +261,11 @@ namespace BrnNetwork
         // Every process is complete. If the local player is not in a game and the current game
         // mode is below the disconnect bound (and the caller has not forced the connection to
         // stay), drop the server connection.
-        CGS_ASSERT(mpServerInterface != 0, "mpServerInterface");
-        CGS_ASSERT(mpServerInterface->GetGameComponent() != 0,
-                   "mpServerInterface->GetGameComponent()");
-        CGS_ASSERT(mpNetworkModule->GetGameStateToNetworkInterface() != 0,
-                   "mpNetworkModule->GetGameStateToNetworkInterface()");
+        CGS_ASSERT_AT(mpServerInterface != 0, "mpServerInterface", CGS_ARTIST_FILE, 311);
+        CGS_ASSERT_AT(mpServerInterface->GetGameComponent() != 0,
+                   "mpServerInterface->GetGameComponent()", CGS_ARTIST_FILE, 312);
+        CGS_ASSERT_AT(mpNetworkModule->GetGameStateToNetworkInterface() != 0,
+                   "mpNetworkModule->GetGameStateToNetworkInterface()", CGS_ARTIST_FILE, 313);
 
         if (!mpServerInterface->GetGameComponent()->IsLocalPlayerInGame())
         {
@@ -276,8 +276,8 @@ namespace BrnNetwork
                 && (luUpdateSet & KU_UPDATE_SET_STAY_CONNECTED) != KU_UPDATE_SET_STAY_CONNECTED)
             {
                 // (dev log) "Disconnecting from server having completed autologin processes"
-                CGS_ASSERT(mpServerInterface->GetConnectionComponent() != 0,
-                           "mpServerInterface->GetConnectionComponent()");
+                CGS_ASSERT_AT(mpServerInterface->GetConnectionComponent() != 0,
+                           "mpServerInterface->GetConnectionComponent()", CGS_ARTIST_FILE, 319);
                 mpServerInterface->GetConnectionComponent()->DisconnectFromServer();
             }
         }

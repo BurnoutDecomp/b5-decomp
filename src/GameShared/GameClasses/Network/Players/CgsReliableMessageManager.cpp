@@ -161,7 +161,7 @@ bool ReliableMessageManager::MessageIsDuplicate(Message* lpMessage)
         if (lReliableMessageRcvdData.mPlayerID == liSendingPlayerID
             && lReliableMessageRcvdData.miType == liType)
         {
-            CGS_ASSERT(liSameTypeAndPlayerIndex == -1, "liSameTypeAndPlayerIndex == -1");
+            CGS_ASSERT_AT(liSameTypeAndPlayerIndex == -1, "liSameTypeAndPlayerIndex == -1", CGS_ARTIST_FILE, 652);
             liSameTypeAndPlayerIndex = liIndex;
         }
     }
@@ -169,10 +169,10 @@ bool ReliableMessageManager::MessageIsDuplicate(Message* lpMessage)
     if (liSameTypeAndPlayerIndex == -1)
     {
         // First message of this (player, type): append at the ring cursor.
-        CGS_ASSERT(miReliableMessagesRecvdBufferIndex < KI_MAX_RELIABLE_MESSAGES_RECV_TO_BUFFER,
-                   "miReliableMessagesRecvdBufferIndex < KI_MAX_RELIABLE_MESSAGES_RECV_TO_BUFFER");
-        CGS_ASSERT(miReliableMessagesRecvdBufferIndex >= 0,
-                   "miReliableMessagesRecvdBufferIndex >= 0");
+        CGS_ASSERT_AT(miReliableMessagesRecvdBufferIndex < KI_MAX_RELIABLE_MESSAGES_RECV_TO_BUFFER,
+                   "miReliableMessagesRecvdBufferIndex < KI_MAX_RELIABLE_MESSAGES_RECV_TO_BUFFER", CGS_ARTIST_FILE, 679);
+        CGS_ASSERT_AT(miReliableMessagesRecvdBufferIndex >= 0,
+                   "miReliableMessagesRecvdBufferIndex >= 0", CGS_ARTIST_FILE, 680);
 
         StoredRcvdMessageData& lReliableMessageRcvdData =
             maReliableMessagesRcvdData[miReliableMessagesRecvdBufferIndex];
@@ -187,9 +187,9 @@ bool ReliableMessageManager::MessageIsDuplicate(Message* lpMessage)
     }
 
     // A slot for this (player, type) already exists: refresh it in place.
-    CGS_ASSERT(liSameTypeAndPlayerIndex < KI_MAX_RELIABLE_MESSAGES_RECV_TO_BUFFER,
-               "liSameTypeAndPlayerIndex < KI_MAX_RELIABLE_MESSAGES_RECV_TO_BUFFER");
-    CGS_ASSERT(liSameTypeAndPlayerIndex >= 0, "liSameTypeAndPlayerIndex >= 0");
+    CGS_ASSERT_AT(liSameTypeAndPlayerIndex < KI_MAX_RELIABLE_MESSAGES_RECV_TO_BUFFER,
+               "liSameTypeAndPlayerIndex < KI_MAX_RELIABLE_MESSAGES_RECV_TO_BUFFER", CGS_ARTIST_FILE, 666);
+    CGS_ASSERT_AT(liSameTypeAndPlayerIndex >= 0, "liSameTypeAndPlayerIndex >= 0", CGS_ARTIST_FILE, 667);
 
     StoredRcvdMessageData& lReliableMessageRcvdData =
         maReliableMessagesRcvdData[liSameTypeAndPlayerIndex];
@@ -320,9 +320,9 @@ void ReliableMessageManager::AddBufferedReliableMessage(NetworkPlayerID lPlayerI
 // Free one send slot (clear its valid bit).
 void ReliableMessageManager::RemoveBufferedReliableMessage(s32 liIndex)
 {
-    CGS_ASSERT(liIndex >= 0, "liIndex >= 0");
-    CGS_ASSERT(liIndex < KI_MAX_RELIABLE_MESSAGES_SEND_TO_BUFFER,
-               "liIndex < KI_MAX_RELIABLE_MESSAGES_SEND_TO_BUFFER");
+    CGS_ASSERT_AT(liIndex >= 0, "liIndex >= 0", CGS_ARTIST_FILE, 408);
+    CGS_ASSERT_AT(liIndex < KI_MAX_RELIABLE_MESSAGES_SEND_TO_BUFFER,
+               "liIndex < KI_MAX_RELIABLE_MESSAGES_SEND_TO_BUFFER", CGS_ARTIST_FILE, 409);
     mabValidSendData.UnSetBit(static_cast<u32>(liIndex));
 }
 
@@ -397,8 +397,8 @@ void ReliableMessageManager::CheckForReliableMessageTimeout()
             continue;
         }
 
-        CGS_ASSERT(lpSendMessageData->mu16FrameLastSent != 0xFFFF,
-                   "lpSendMessageData->mu16FrameLastSent != KU16_INVALID_FRAME");
+        CGS_ASSERT_AT(lpSendMessageData->mu16FrameLastSent != 0xFFFF,
+                   "lpSendMessageData->mu16FrameLastSent != KU16_INVALID_FRAME", CGS_ARTIST_FILE, 516);
         if (!(GetFrameDiffWrapped16(lpSendMessageData->mu16FrameLastSent,
                                     lpSendMessageData->mu16FrameFirstSent)
               > KI_FRAMES_TO_DISCARD_RELIABLE_MESSAGE))

@@ -32,7 +32,7 @@
 // Native XDK APIs carry the real D3D types and the 64-bit PendingMask3 argument.
 #include <d3d9.h>
 extern D3DDevice* gpD3DDevice;
-
+#define CGS_ARTIST_PARTICLERENDER_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\sdks\\packages\\lion\\final\\eauk_lion\\dev\\lionruntime\\Source/ParticleRender/ParticleRender.cpp"
 static const D3DPRIMITIVETYPE KU_PARTICLE_PRIMITIVE_TYPE = D3DPT_QUADLIST;
 
 // ----------------------------------------------------------------------------
@@ -75,7 +75,7 @@ void cParticleRender::Dispatch(renderengine::VertexBuffer* apVertexBuffer,
     for (u32 luIndex = 0; luIndex < arBatchArray.GetLength(); ++luIndex)
     {
         const LionBatch& lrBatch = arBatchArray.GetItem(luIndex);
-        CGS_ASSERT(lrBatch.GetVertexCount() > 0, "lBatch.GetVertexCount() > 0");
+        CGS_ASSERT_AT(lrBatch.GetVertexCount() > 0, "lBatch.GetVertexCount() > 0", CGS_ARTIST_PARTICLERENDER_FILE, 410);
 
         if (lrBatch.GetMaterial() != lpCurrentMaterial)
         {

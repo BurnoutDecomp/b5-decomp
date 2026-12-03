@@ -6,7 +6,7 @@
 #include "lobbytagfield.h"                            // DirtySDK TagFieldFind / Get*
 #define CGS_ARTIST_FILE "..\\..\\..\\GameShared\\GameClasses\\Network\\ServerInterface\\DirtySock\\Components\\CgsServerInterfaceBroadcastMessages.cpp"
 #include <string.h>   // memmove
-
+#define CGS_ARTIST_CGSSERVERINTERFACEDIRTYSOCK_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Network/ServerInterface\\DirtySock\\CgsServerInterfaceDirtySock.h"
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   CgsNetwork::ServerInterfaceBroadcastMessages::Construct     @ 0x828767C0
 //   CgsNetwork::ServerInterfaceBroadcastMessages::Destruct      @ 0x828767F8
@@ -162,7 +162,7 @@ namespace CgsNetwork
         ServerInterfaceBroadcastMessages* lpThis =
             static_cast<ServerInterfaceBroadcastMessages*>(lpData);
 
-        CGS_ASSERT(lpThis->mpServerInterface->GetMessageBuffer() != 0, "mpacMessageBuffer");
+        CGS_ASSERT_AT(lpThis->mpServerInterface->GetMessageBuffer() != 0, "mpacMessageBuffer", CGS_ARTIST_CGSSERVERINTERFACEDIRTYSOCK_H_FILE, 719);
 
         // Copy the incoming message's "T" field value (a nested broadcast record) into the
         // shared 2 KB message buffer, then parse the broadcast record's sub-fields from it.
@@ -185,11 +185,11 @@ namespace CgsNetwork
                 lrPacket.miSize =
                     TagFieldGetNumber(TagFieldFind(lpacMessageBuffer, "S"), 0);
 
-                CGS_ASSERT(static_cast<s32>(lrPacket.meType) >= 0 &&
+                CGS_ASSERT_AT(static_cast<s32>(lrPacket.meType) >= 0 &&
                            static_cast<s32>(lrPacket.meType) < E_BROADCAST_MESSAGE_TYPES_COUNT,
-                           "Invalid message type received");
+                           "Invalid message type received", CGS_ARTIST_FILE, 319);
                 CGS_ASSERT(lrPacket.miSize > 0, "Broadcast message too small!");
-                CGS_ASSERT(lrPacket.miSize <= KI_BROADCAST_MESSAGE_SIZE, "Broadcast message too big!");
+                CGS_ASSERT_AT(lrPacket.miSize <= KI_BROADCAST_MESSAGE_SIZE, "Broadcast message too big!", CGS_ARTIST_FILE, 322);
 
                 TagFieldGetBinary(TagFieldFind(lpacMessageBuffer, "D"),
                                   lrPacket.macData, lrPacket.miSize);

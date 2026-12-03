@@ -4,7 +4,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
 #include "GameShared/GameClasses/Network/ServerInterface/DirtySock/CgsServerInterfaceDirtySock.h"
-
+#define CGS_ARTIST_CGSMESSAGEWITHPLAYERIDS_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Network/Packeting/Messages/CgsMessageWithPlayerIDs.h"
 // CgsNetwork::MessageWithPlayerIDs -- the two out-of-line id getters and the packed-size
 // override. Each getter logs an unset (negative) id together with the message type before
 // asserting it is valid.
@@ -37,7 +37,7 @@ MessageWithPlayerIDs::NetworkPlayerID MessageWithPlayerIDs::GetRecvingPlayerID()
                                    << mRecvingPlayerID << ", the message is of type "
                                    << static_cast<s32>(mi8Type) << "\n";
     }
-    CGS_ASSERT(mRecvingPlayerID >= 0, "mRecvingPlayerID >= 0");
+    CGS_ASSERT_AT(mRecvingPlayerID >= 0, "mRecvingPlayerID >= 0", CGS_ARTIST_CGSMESSAGEWITHPLAYERIDS_H_FILE, 209);
     return mRecvingPlayerID;
 }
 

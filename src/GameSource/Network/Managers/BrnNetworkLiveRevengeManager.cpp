@@ -1134,7 +1134,7 @@ namespace BrnNetwork
         }
 
         LiveRevengeProfile* lpProfile = mpLiveRevengeProfile;
-        CGS_ASSERT(lpProfile, "lpProfile");
+        CGS_ASSERT_AT(lpProfile, "lpProfile", CGS_ARTIST_FILE, 1530);
 
         UpdateTopRivals();
 

@@ -25,7 +25,7 @@
 
 #include <cstdlib>   // qsort
 #include <cstring>   // memmove
-
+#define CGS_ARTIST_CGSHOSTKEEPALIVEMESSAGE_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Network/Packeting/Messages/CgsHostKeepAliveMessage.h"
 // Asserts pass __FILE__; ARTIST's reads "..\\..\\..\\GameShared\\GameClasses\\Network\\Players\\CgsHostMigrationManager.cpp".
 
 namespace CgsSystem { class TimerStatus; }
@@ -33,14 +33,20 @@ namespace CgsSystem { class TimerStatus; }
 namespace CgsNetwork
 {
     // -------------------------------------------------------------------------------
-    // Frame-rate-keyed keep-alive tunables (DWARF CgsHostMigrationManager.cpp:30-36).
-    // Values are in network frames; the 50Hz and 60Hz sets scale identically in seconds.
-    static const u16 KU16_HOSTKEEPALIVE_SEND_TIMEOUT50    = 20;
-    static const u16 KU16_HOSTKEEPALIVE_TIMEOUT50         = 150;
-    static const u16 KU16_HOSTKEEPALIVE_INITIAL_TIMEOUT50 = 500;
-    static const u16 KU16_HOSTKEEPALIVE_SEND_TIMEOUT60    = 24;
-    static const u16 KU16_HOSTKEEPALIVE_TIMEOUT60         = 180;
-    static const u16 KU16_HOSTKEEPALIVE_INITIAL_TIMEOUT60 = 600;
+    // Frame-rate-keyed keep-alive tunables (DWARF CgsHostMigrationManager.cpp:26-36: the three float
+    // constants at :26-28, then the six u16 ones). ARTIST keeps the six u16 values as .data words at
+    // 0x82F335DC..0x82F335F0 (4 bytes apart, declaration order) that SetFrameRate loads: a const
+    // initialised from another constant through a cast is not folded (D18). The 50Hz and 60Hz sets
+    // are the timeouts in seconds times the frame rate (20/24 = 0.4 s, 150/180 = 3 s, 500/600 = 10 s).
+    static const f32 KF_HOSTKEEPALIVE_SEND_TIMEOUT    = 0.4f;
+    static const f32 KF_HOSTKEEPALIVE_TIMEOUT         = 3.0f;
+    static const f32 KF_HOSTKEEPALIVE_INITIAL_TIMEOUT = 10.0f;
+    static const u16 KU16_HOSTKEEPALIVE_SEND_TIMEOUT50    = static_cast<u16>(KF_HOSTKEEPALIVE_SEND_TIMEOUT * 50.0f);
+    static const u16 KU16_HOSTKEEPALIVE_TIMEOUT50         = static_cast<u16>(KF_HOSTKEEPALIVE_TIMEOUT * 50.0f);
+    static const u16 KU16_HOSTKEEPALIVE_INITIAL_TIMEOUT50 = static_cast<u16>(KF_HOSTKEEPALIVE_INITIAL_TIMEOUT * 50.0f);
+    static const u16 KU16_HOSTKEEPALIVE_SEND_TIMEOUT60    = static_cast<u16>(KF_HOSTKEEPALIVE_SEND_TIMEOUT * 60.0f);
+    static const u16 KU16_HOSTKEEPALIVE_TIMEOUT60         = static_cast<u16>(KF_HOSTKEEPALIVE_TIMEOUT * 60.0f);
+    static const u16 KU16_HOSTKEEPALIVE_INITIAL_TIMEOUT60 = static_cast<u16>(KF_HOSTKEEPALIVE_INITIAL_TIMEOUT * 60.0f);
 
     // The "no player" sentinel (CgsNetwork::KI_INVALID_PLAYER_ID from CgsNetworkPlayer.h) and
     // the "no frame" sentinel (CgsNetwork::KU16_INVALID_FRAME from CgsMessage.h) are reused by
@@ -106,8 +112,8 @@ namespace CgsNetwork
             break;
 
         default:
-            CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Invalid frame rate " << static_cast<s32>(meFrameRate);
-            CGS_FAIL("Invalid frame rate");
+            CGS_FAIL_STREAM_AT("Invalid frame rate " << meFrameRate,
+                               CGS_ARTIST_FILE, 129 /* ARTIST 0x82871C24 */);
             break;
         }
     }
@@ -326,7 +332,7 @@ namespace CgsNetwork
     // -------------------------------------------------------------------------------
     void HostMigrationManager::RemovePlayer(NetworkPlayerID liPlayerID)
     {
-        CGS_ASSERT(liPlayerID != KI_INVALID_PLAYER_ID, "lPlayerID != K_INVALID_PLAYER_ID");
+        CGS_ASSERT_AT(liPlayerID != KI_INVALID_PLAYER_ID, "lPlayerID != K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 784);
 
         // Find the player in the election list and compact the gap. A player missing from
         // the list still has its messages unregistered below.
@@ -337,7 +343,7 @@ namespace CgsNetwork
             ++liArrayIndex;
             if (liArrayIndex >= KI_MAX_PLAYERS)
             {
-                CGS_FAIL("liArrayIndex < KI_MAX_PLAYERS");
+                CGS_FAIL_AT("liArrayIndex < KI_MAX_PLAYERS", CGS_ARTIST_FILE, 815);
                 lbFound = false;
                 break;
             }
@@ -348,7 +354,7 @@ namespace CgsNetwork
             if (liArrayIndex < KI_MAX_PLAYERS - 1)
             {
                 const s32 liNumEntriesToMove = (KI_MAX_PLAYERS - 1) - liArrayIndex;
-                CGS_ASSERT(liNumEntriesToMove > 0, "liNumEntriesToMove > 0");
+                CGS_ASSERT_AT(liNumEntriesToMove > 0, "liNumEntriesToMove > 0", CGS_ARTIST_FILE, 794);
                 memmove(&maHostMigrationPlayerIDs[liArrayIndex],
                         &maHostMigrationPlayerIDs[liArrayIndex + 1],
                         sizeof(NetworkPlayerID) * static_cast<size_t>(liNumEntriesToMove));
@@ -405,35 +411,33 @@ namespace CgsNetwork
     void HostMigrationManager::RegisterHostMigrationCallback(HostMigrationCallback lpfCallback,
                                                              void* lpUserData)
     {
-        s32 liIndex = 0;
-        while (mapHostMigrationCallback[liIndex] != 0)
+        s32 liIndex;
+        for (liIndex = 0; liIndex < KI_MAX_HOST_MIGRATION_CALLBACKS; ++liIndex)
         {
-            ++liIndex;
-            if (liIndex >= KI_MAX_HOST_MIGRATION_CALLBACKS)
+            if (mapHostMigrationCallback[liIndex] == 0)
             {
-                CGS_FAIL("Failed to register host migration callback.");
+                mapHostMigrationCallback[liIndex]     = lpfCallback;
+                mapHostMigrationCallbackData[liIndex] = lpUserData;
                 return;
             }
         }
-        mapHostMigrationCallback[liIndex]     = lpfCallback;
-        mapHostMigrationCallbackData[liIndex] = lpUserData;
+        CGS_FAIL_STREAM_AT("Failed to register host migration callback.\n", CGS_ARTIST_FILE, 1140);
     }
 
     // -------------------------------------------------------------------------------
     void HostMigrationManager::UnregisterHostMigrationCallback(HostMigrationCallback lpfCallback)
     {
-        s32 liIndex = 0;
-        while (mapHostMigrationCallback[liIndex] != lpfCallback)
+        s32 liIndex;
+        for (liIndex = 0; liIndex < KI_MAX_HOST_MIGRATION_CALLBACKS; ++liIndex)
         {
-            ++liIndex;
-            if (liIndex >= KI_MAX_HOST_MIGRATION_CALLBACKS)
+            if (mapHostMigrationCallback[liIndex] == lpfCallback)
             {
-                CGS_FAIL("Callback was not registered so hence could not be called.");
+                mapHostMigrationCallback[liIndex]     = 0;
+                mapHostMigrationCallbackData[liIndex] = 0;
                 return;
             }
         }
-        mapHostMigrationCallback[liIndex]     = 0;
-        mapHostMigrationCallbackData[liIndex] = 0;
+        CGS_FAIL_STREAM_AT("Callback was not registered so hence could not be called.\n", CGS_ARTIST_FILE, 1169);
     }
 
     // -------------------------------------------------------------------------------
@@ -620,7 +624,7 @@ namespace CgsNetwork
             if (lpKeepAlive->IsMessageValid())
             {
                 lpKeepAlive->SetMessageInvalid();
-                CGS_ASSERT(!lpKeepAlive->IsMessageValid(), "!IsMessageValid()");
+                CGS_ASSERT_AT(!lpKeepAlive->IsMessageValid(), "!IsMessageValid()", CGS_ARTIST_CGSHOSTKEEPALIVEMESSAGE_H_FILE, 128);
                 lbGotKeepAlive = true;
             }
             if (lbGotKeepAlive)
@@ -628,7 +632,7 @@ namespace CgsNetwork
                 // The keep-alive nominates the SENDING player's own id (X360 reads
                 // NetworkPlayer+0x008 = mPlayerID), not a field off the NewHost message.
                 const NetworkPlayerID liFoundHostID = liPlayerID;
-                CGS_ASSERT(liFoundHostID != KI_INVALID_PLAYER_ID, "lFoundHostID != K_INVALID_PLAYER_ID");
+                CGS_ASSERT_AT(liFoundHostID != KI_INVALID_PLAYER_ID, "lFoundHostID != K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 322);
                 if (ABecomesHostBeforeB(liBestHostKeepAliveID, liFoundHostID))
                     liBestHostKeepAliveID = liFoundHostID;
             }
@@ -642,10 +646,10 @@ namespace CgsNetwork
                 {
                     for (s32 liCheck2 = liCheck1 + 1; liCheck2 < KI_MAX_PLAYERS; ++liCheck2)
                     {
-                        CGS_ASSERT(laReceivedClientsIDs[liCheck2] == KI_INVALID_PLAYER_ID ||
+                        CGS_ASSERT_AT(laReceivedClientsIDs[liCheck2] == KI_INVALID_PLAYER_ID ||
                                        laReceivedClientsIDs[liCheck1] != laReceivedClientsIDs[liCheck2],
                                    "laReceivedClientsIDs[lnCheck2] == K_INVALID_PLAYER_ID || "
-                                   "laReceivedClientsIDs[lnCheck1] != laReceivedClientsIDs[lnCheck2]");
+                                   "laReceivedClientsIDs[lnCheck1] != laReceivedClientsIDs[lnCheck2]", CGS_ARTIST_FILE, 344);
                     }
                 }
 
@@ -662,7 +666,7 @@ namespace CgsNetwork
                         ++liIndex2;
                         if (liIndex2 >= KI_MAX_PLAYERS)
                         {
-                            CGS_FAIL("liIndex2 < KI_MAX_PLAYERS");
+                            CGS_FAIL_AT("liIndex2 < KI_MAX_PLAYERS", CGS_ARTIST_FILE, 366);
                             break;
                         }
                     }
@@ -670,13 +674,13 @@ namespace CgsNetwork
 
                     NetworkPlayerID liLocalPlayerID = KI_INVALID_PLAYER_ID;
                     const bool lbHasLocal = mpPlayerManager->GetNextLocalPlayerID(&liLocalPlayerID);
-                    CGS_ASSERT(lbHasLocal, "mpPlayerManager->GetNextLocalPlayerID(&lLocalPlayerID)");
+                    CGS_ASSERT_AT(lbHasLocal, "mpPlayerManager->GetNextLocalPlayerID(&lLocalPlayerID)", CGS_ARTIST_FILE, 361);
 
                     lpaBestReceivedClientsIDs[liIndex2] = liLocalPlayerID;
                     for (s32 liPad = liIndex2 + 1; liPad < KI_MAX_PLAYERS; ++liPad)
                     {
-                        CGS_ASSERT(laReceivedClientsIDs[liPad] == KI_INVALID_PLAYER_ID,
-                                   "laReceivedClientsIDs[liIndex2] == K_INVALID_PLAYER_ID");
+                        CGS_ASSERT_AT(laReceivedClientsIDs[liPad] == KI_INVALID_PLAYER_ID,
+                                   "laReceivedClientsIDs[liIndex2] == K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 370);
                         lpaBestReceivedClientsIDs[liPad] = KI_INVALID_PLAYER_ID;
                     }
                 }
@@ -685,10 +689,10 @@ namespace CgsNetwork
 
         *lpBestNewHostPlayerID       = liBestNewHostID;
         *lpBestHostKeepAlivePlayerID = liBestHostKeepAliveID;
-        CGS_ASSERT(*lpBestNewHostPlayerID != KI_INVALID_PLAYER_ID,
-                   "*lpBestNewHostPlayerID != K_INVALID_PLAYER_ID");
-        CGS_ASSERT(*lpBestHostKeepAlivePlayerID != KI_INVALID_PLAYER_ID,
-                   "*lpBestHostKeepAlivePlayerID != K_INVALID_PLAYER_ID");
+        CGS_ASSERT_AT(*lpBestNewHostPlayerID != KI_INVALID_PLAYER_ID,
+                   "*lpBestNewHostPlayerID != K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 380);
+        CGS_ASSERT_AT(*lpBestHostKeepAlivePlayerID != KI_INVALID_PLAYER_ID,
+                   "*lpBestHostKeepAlivePlayerID != K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 381);
     }
 
     // -------------------------------------------------------------------------------

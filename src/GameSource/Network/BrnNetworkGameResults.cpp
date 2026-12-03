@@ -58,7 +58,7 @@ namespace BrnNetwork
                     break;
                 }
                 default:
-                    CGS_FAIL("No custom results for this game mode type.\n");
+                    CGS_FAIL_STREAM_AT("No custom results for this game mode type.\n", CGS_ARTIST_FILE, 296);
                     break;
             }
         }
@@ -185,7 +185,7 @@ namespace BrnNetwork
                     break;
                 }
                 default:
-                    CGS_FAIL("No specific results for this game mode type.\n");
+                    CGS_FAIL_STREAM_AT("No specific results for this game mode type.\n", CGS_ARTIST_FILE, 231);
                     break;
             }
         }

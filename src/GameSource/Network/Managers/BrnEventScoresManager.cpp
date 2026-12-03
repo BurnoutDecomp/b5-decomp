@@ -36,7 +36,7 @@
 #include "GameShared/GameClasses/Network/ServerInterface/DirtySock/CgsServerInterfaceDirtySock.h" // EComponents / EStatus
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"    // VariableEventQueue<14000,16> (GetFirstEvent/GetNextEvent/AddEvent)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                  // CGS_ASSERT
-
+#define CGS_ARTIST_BRNEVENTSCORESMANAGER_FILE "..\\..\\..\\GameSource\\Network/Managers/BrnNetworkEventScoresManager.cpp"
 // Asserts pass __FILE__; ARTIST's reads "..\\..\\..\\GameSource\\Network/Managers/BrnNetworkEventScoresManager.cpp".
 
 namespace BrnNetwork
@@ -191,7 +191,7 @@ namespace BrnNetwork
         }
 
         // Any other game mode means no scoreboard was set up for this event.
-        CGS_FAIL( "Trying to upload scores for event with no scoreboard set up\n" );
+        CGS_FAIL_STREAM_AT("Trying to upload scores for event with no scoreboard set up\n", CGS_ARTIST_BRNEVENTSCORESMANAGER_FILE, 408);
         return -1;
     }
 
@@ -204,7 +204,7 @@ namespace BrnNetwork
     {
         if ( meState != KI_STATE_IDLE )
         {
-            CGS_ASSERT( mpNetworkModule != 0, "mpNetworkModule" );
+            CGS_ASSERT_AT( mpNetworkModule != 0, "mpNetworkModule" , CGS_ARTIST_BRNEVENTSCORESMANAGER_FILE, 501);
             CGS_ASSERT( mpNetworkModule->GetNetworkManager() != 0,
                         "mpNetworkModule->GetNetworkManager()" );
             mpNetworkModule->GetNetworkManager()->OnAutoLoginProcessComplete( KI_AUTOLOGIN_STAGE_SCORES_DONE );
@@ -255,7 +255,7 @@ namespace BrnNetwork
     // ---------------------------------------------------------------------------------------------
     void EventScoresManager::ProcessNetworkEvents( const BrnNetworkModuleIO::NetworkEventQueue* lpNetworkEventQueue )
     {
-        CGS_ASSERT( lpNetworkEventQueue != 0, "lpNetworkEventQueue" );
+        CGS_ASSERT_AT( lpNetworkEventQueue != 0, "lpNetworkEventQueue" , CGS_ARTIST_BRNEVENTSCORESMANAGER_FILE, 308);
 
 
         const CgsModule::Event* lpEvent;
@@ -273,7 +273,7 @@ namespace BrnNetwork
                 {
                     const ScoreLeaderboardEvent* lpScoreLeaderboardEvent =
                         reinterpret_cast<const ScoreLeaderboardEvent*>( lpEvent );
-                    CGS_ASSERT( lpScoreLeaderboardEvent != 0, "lpScoreLeaderboardEvent" );
+                    CGS_ASSERT_AT( lpScoreLeaderboardEvent != 0, "lpScoreLeaderboardEvent" , CGS_ARTIST_BRNEVENTSCORESMANAGER_FILE, 323);
                     StoreEventScoreForUpload( lpScoreLeaderboardEvent->mu64EventID,
                                               lpScoreLeaderboardEvent->muScore,
                                               lpScoreLeaderboardEvent->meGameMode );
@@ -283,7 +283,7 @@ namespace BrnNetwork
             {
                 const NonUploadedScoresEvent* lpNonUploadedScoresEvent =
                     reinterpret_cast<const NonUploadedScoresEvent*>( lpEvent );
-                CGS_ASSERT( lpNonUploadedScoresEvent != 0, "lpNonUploadedScoresEvent" );
+                CGS_ASSERT_AT( lpNonUploadedScoresEvent != 0, "lpNonUploadedScoresEvent" , CGS_ARTIST_BRNEVENTSCORESMANAGER_FILE, 339);
                 // Replace the live pending list with the saved snapshot: clear (count word -> 0),
                 // then append every record of the saved array.
                 maPendingUploads.Clear();
@@ -326,7 +326,7 @@ namespace BrnNetwork
                 }
                 else
                 {
-                    CGS_FAIL( "Trying to upload scores for event with no scoreboard set up\n" );
+                    CGS_FAIL_STREAM_AT("Trying to upload scores for event with no scoreboard set up\n", CGS_ARTIST_BRNEVENTSCORESMANAGER_FILE, 464);
                 }
                 return;
             }
@@ -413,9 +413,9 @@ namespace BrnNetwork
                 }
             }
 
-            CGS_ASSERT( mpServerInterface != 0, "mpServerInterface" );
-            CGS_ASSERT( mpServerInterface->GetCustomCommandsComponent() != 0,
-                        "mpServerInterface->GetCustomCommandsComponent()" );
+            CGS_ASSERT_AT( mpServerInterface != 0, "mpServerInterface" , CGS_ARTIST_BRNEVENTSCORESMANAGER_FILE, 262);
+            CGS_ASSERT_AT( mpServerInterface->GetCustomCommandsComponent() != 0,
+                        "mpServerInterface->GetCustomCommandsComponent()" , CGS_ARTIST_BRNEVENTSCORESMANAGER_FILE, 263);
             mpServerInterface->GetCustomCommandsComponent()->UploadEventScoreData(
                 &lEventScoreUploadData, &EventScoresManager::_UploadEventScoreCallback, this );
         }
@@ -440,10 +440,10 @@ namespace BrnNetwork
         (void)lpResult;
 
         EventScoresManager* lpEventScoresManager = static_cast<EventScoresManager*>( lpData );
-        CGS_ASSERT( lpEventScoresManager != 0, "lpEventScoresManager" );
+        CGS_ASSERT_AT( lpEventScoresManager != 0, "lpEventScoresManager" , CGS_ARTIST_BRNEVENTSCORESMANAGER_FILE, 566);
 
         BrnServerInterfaceBase* lpServerInterface = lpEventScoresManager->mpServerInterface;
-        CGS_ASSERT( lpServerInterface != 0, "lpServerInterface" );
+        CGS_ASSERT_AT( lpServerInterface != 0, "lpServerInterface" , CGS_ARTIST_BRNEVENTSCORESMANAGER_FILE, 570);
 
         if ( lbSuccess && lpEventScoresManager->meState == KI_STATE_UPLOADING )
         {
@@ -457,24 +457,24 @@ namespace BrnNetwork
                 lpEventScoresManager->maPendingUploads.Erase( 0 );
             }
 
-            CGS_ASSERT( lpEventScoresManager->mpNetworkModule != 0,
-                        "lpEventScoresManager->mpNetworkModule" );
-            CGS_ASSERT( lpEventScoresManager->mpNetworkModule->GetNetworkEventQueue() != 0,
-                        "lpEventScoresManager->mpNetworkModule->GetNetworkEventQueue()" );
+            CGS_ASSERT_AT( lpEventScoresManager->mpNetworkModule != 0,
+                        "lpEventScoresManager->mpNetworkModule" , CGS_ARTIST_BRNEVENTSCORESMANAGER_FILE, 595);
+            CGS_ASSERT_AT( lpEventScoresManager->mpNetworkModule->GetNetworkEventQueue() != 0,
+                        "lpEventScoresManager->mpNetworkModule->GetNetworkEventQueue()" , CGS_ARTIST_BRNEVENTSCORESMANAGER_FILE, 596);
             lpEventScoresManager->mpNetworkModule->GetNetworkEventQueue()->AddEvent(
                 reinterpret_cast<const CgsModule::Event*>( &lUploadedScoresEvent ),
                 KI_NETEVENT_UPLOADED_SCORES, KI_UPLOADED_SCORES_PAYLOAD_SIZE );
 
-            CGS_ASSERT( lpServerInterface->GetDownloadableConfigComponent() != 0,
-                        "lpServerInterface->GetDownloadableConfigComponent()" );
+            CGS_ASSERT_AT( lpServerInterface->GetDownloadableConfigComponent() != 0,
+                        "lpServerInterface->GetDownloadableConfigComponent()" , CGS_ARTIST_BRNEVENTSCORESMANAGER_FILE, 600);
             lpEventScoresManager->mUploadRetryTimer.SetFloatVal(
                 lpServerInterface->GetDownloadableConfigComponent()->TimeBetweenRoadRulesUploads() );
             lpEventScoresManager->miUploadCount = 0;
         }
         else
         {
-            CGS_ASSERT( lpServerInterface->GetCustomCommandsComponent() != 0,
-                        "lpServerInterface->GetCustomCommandsComponent()" );
+            CGS_ASSERT_AT( lpServerInterface->GetCustomCommandsComponent() != 0,
+                        "lpServerInterface->GetCustomCommandsComponent()" , CGS_ARTIST_BRNEVENTSCORESMANAGER_FILE, 609);
             ServerInterfaceCustomCommands* lpCustomCommands = lpServerInterface->GetCustomCommandsComponent();
             if ( lpCustomCommands->GetStatus() == CgsNetwork::ServerInterfaceDirtySock::E_STATUS_ERROR )
             {
@@ -486,10 +486,10 @@ namespace BrnNetwork
                 lpEventScoresManager->meState = KI_STATE_IDLE;
             }
 
-            CGS_ASSERT( lpEventScoresManager->mpNetworkModule != 0,
-                        "lpEventScoresManager->mpNetworkModule" );
-            CGS_ASSERT( lpEventScoresManager->mpNetworkModule->GetNetworkManager() != 0,
-                        "lpEventScoresManager->mpNetworkModule->GetNetworkManager()" );
+            CGS_ASSERT_AT( lpEventScoresManager->mpNetworkModule != 0,
+                        "lpEventScoresManager->mpNetworkModule" , CGS_ARTIST_BRNEVENTSCORESMANAGER_FILE, 622);
+            CGS_ASSERT_AT( lpEventScoresManager->mpNetworkModule->GetNetworkManager() != 0,
+                        "lpEventScoresManager->mpNetworkModule->GetNetworkManager()" , CGS_ARTIST_BRNEVENTSCORESMANAGER_FILE, 623);
             lpEventScoresManager->mpNetworkModule->GetNetworkManager()->OnAutoLoginProcessComplete(
                 KI_AUTOLOGIN_STAGE_SCORES_DONE );
         }

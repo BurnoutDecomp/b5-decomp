@@ -692,12 +692,12 @@ namespace BrnNetwork
         BufferedHullsToActivate lBufferedHullActivates;
         lBufferedHullActivates.MarkUnconstructed();
 
-        CGS_ASSERT(lpHullSyncMessage != 0, "lpHullSyncMessage");
-        CGS_ASSERT(lpNetworkModule != 0, "lpNetworkModule");
+        CGS_ASSERT_AT(lpHullSyncMessage != 0, "lpHullSyncMessage", CGS_ARTIST_FILE, 853);
+        CGS_ASSERT_AT(lpNetworkModule != 0, "lpNetworkModule", CGS_ARTIST_FILE, 854);
 
         lBufferedHullActivates.Construct();
         const bool lbRetrieved = lpHullSyncMessage->Retrieve(&lBufferedHullActivates);
-        CGS_ASSERT(lbRetrieved, "lpHullSyncMessage->Retrieve(&lBufferedHullActivates)");
+        CGS_ASSERT_AT(lbRetrieved, "lpHullSyncMessage->Retrieve(&lBufferedHullActivates)", CGS_ARTIST_FILE, 858);
 
         if (lpTrafficManager->mbSyncingTime
             || lpTrafficManager->IsTrafficSystemResetPending()
@@ -709,7 +709,7 @@ namespace BrnNetwork
         for (u32 luIndex = 0; luIndex < lBufferedHullActivates.GetLength(); ++luIndex)
         {
             const HullToActivateInfo* lpActivate = &lBufferedHullActivates.Ge(luIndex);
-            CGS_ASSERT(lpActivate->muHull < BrnTraffic::KU_MAX_HULLS, "lpActivate->muHull < BrnTraffic::KU_MAX_HULLS");
+            CGS_ASSERT_AT(lpActivate->muHull < BrnTraffic::KU_MAX_HULLS, "lpActivate->muHull < BrnTraffic::KU_MAX_HULLS", CGS_ARTIST_FILE, 868);
 
             if (lpTrafficManager->IsMessageFromBeforeTrafficReset(lpActivate->muFramesSinceStart, lPlayerID))
             {
@@ -729,10 +729,10 @@ namespace BrnNetwork
                 continue;
             }
 
-            CGS_ASSERT(lePlayerActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-                       "lePlayerActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0");
-            CGS_ASSERT(lePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                       "lePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT");
+            CGS_ASSERT_AT(lePlayerActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+                       "lePlayerActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 889);
+            CGS_ASSERT_AT(lePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                       "lePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 890);
 
             lpNetworkModule->GetTrafficInputInterface()->ActivateHull(lePlayerActiveRaceCarIndex,
                                                                       lpActivate->muHull,

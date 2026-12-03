@@ -1,6 +1,6 @@
 #include "GameShared/GameClasses/Network/Packeting/BitStream/CgsFloatQuantiser.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
-
+#define CGS_ARTIST_CGSFLOATQUANTISER_FILE "..\\..\\..\\GameShared\\GameClasses\\Network\\Packeting\\BitStream\\CgsFloatQuantiser.cpp"
 // Reconstructed from BURNOUT_X360_ARTIST.XEX (Hex-Rays "local variable allocation
 // failed" here, so this is decoded from the ASSEMBLY, not the pseudocode).
 //   CgsNetwork::FloatQuantiser::Pack -- the forward direction; see its own banner below.
@@ -67,8 +67,8 @@ namespace CgsNetwork
 
         *lpuPackedValue = luPacked;
 
-        CGS_ASSERT(luPacked < static_cast<u32>(liRange),
-                   "*lpuPackedValue < static_cast<uint32_t>(1 << liNumBitsUsed)");
+        CGS_ASSERT_AT(luPacked < static_cast<u32>(liRange),
+                   "*lpuPackedValue < static_cast<uint32_t>(1 << liNumBitsUsed)", CGS_ARTIST_CGSFLOATQUANTISER_FILE, 62);
     }
 
     // ---- UnPack @ 0x82882B40 ---------------------------------------------------
@@ -78,8 +78,8 @@ namespace CgsNetwork
         const s32 liRange = 1 << liNumBits;   // 2^numBits (asm r31 = slw 1, numBits)
 
         // The packed increment must fit in numBits.
-        CGS_ASSERT(static_cast<s32>(luPackedValue) < liRange,
-                   "(int32_t)luPackedValue < (1 << liNumBitsUsed)");
+        CGS_ASSERT_AT(static_cast<s32>(luPackedValue) < liRange,
+                   "(int32_t)luPackedValue < (1 << liNumBitsUsed)", CGS_ARTIST_CGSFLOATQUANTISER_FILE, 116);
 
         // increment = (max-min)/((1<<numBits)-1); value = min + packed*(max-min)/divisor.
         // The value divisor is the SIGNED (1<<numBits)-1 (asm f11: extsw + fcfid); for

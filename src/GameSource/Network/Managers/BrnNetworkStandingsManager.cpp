@@ -240,11 +240,11 @@ namespace BrnNetwork
     void StandingsManager::HandlePlayerFinishedMode(NetworkPlayerID lPlayerID,
                                                     const BrnGameState::GameStateModuleIO::FinishedModeAction* lpFinishedModeAction)
     {
-        CGS_ASSERT(lPlayerID != K_INVALID_PLAYER_ID, "lPlayerID != CgsNetwork::K_INVALID_PLAYER_ID");
-        CGS_ASSERT(lpFinishedModeAction != 0, "lpModeResultsAction");
+        CGS_ASSERT_AT(lPlayerID != K_INVALID_PLAYER_ID, "lPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 294);
+        CGS_ASSERT_AT(lpFinishedModeAction != 0, "lpModeResultsAction", CGS_ARTIST_FILE, 295);
 
         StandingsData* lpStandingsData = GetStandingsDataEntry(lPlayerID);
-        CGS_ASSERT(lpStandingsData != 0, "lpStandingsData");
+        CGS_ASSERT_AT(lpStandingsData != 0, "lpStandingsData", CGS_ARTIST_FILE, 298);
         if (lpStandingsData == 0)
         {
             return;
@@ -252,8 +252,8 @@ namespace BrnNetwork
 
         lpStandingsData->mFinishTime          = lpFinishedModeAction->mFinishTime;
         lpStandingsData->mfDistanceFromFinish = lpFinishedModeAction->mfDistanceFromFinish;
-        CGS_ASSERT(lpStandingsData->mfDistanceFromFinish != KF_BAD_DISTANCE_SENTINEL,
-                   "Bad distance in standings #1, dist from finish");
+        CGS_ASSERT_STREAM_AT(lpStandingsData->mfDistanceFromFinish != KF_BAD_DISTANCE_SENTINEL,
+            "Bad distance in standings #1, dist from finish=" << lpStandingsData->mfDistanceFromFinish, CGS_ARTIST_FILE, 304);
 
         // Map the eliminator's active-race-car index to a network player id (-1 stays -1).
         if (static_cast<s32>(lpFinishedModeAction->meEliminatorIndex) == -1)
@@ -284,7 +284,7 @@ namespace BrnNetwork
     void StandingsManager::SendPlayerFinishedRoundMessage()
     {
         CgsNetwork::PlayerManager* lpPlayerManager = mpNetworkManager->GetPlayerManager();
-        CGS_ASSERT(lpPlayerManager != 0, "lpPlayerManager");
+        CGS_ASSERT_AT(lpPlayerManager != 0, "lpPlayerManager", CGS_ARTIST_FILE, 388);
 
         // Only relay once the round's start frame has been set (mu16StartFrame != 0xFFFF).
         if (mpTimeManager == 0 || !mpTimeManager->HasStartFrameBeenSetValid())
@@ -294,14 +294,14 @@ namespace BrnNetwork
 
         NetworkPlayerID lLocalPlayerID = K_INVALID_PLAYER_ID;
         bool lbHaveLocalPlayer = lpPlayerManager->GetNextLocalPlayerID(&lLocalPlayerID);
-        CGS_ASSERT(lbHaveLocalPlayer, "lpPlayerManager->GetNextLocalPlayerID( &lLocalPlayerID )");
-        CGS_ASSERT(lLocalPlayerID != K_INVALID_PLAYER_ID, "lLocalPlayerID != CgsNetwork::K_INVALID_PLAYER_ID");
+        CGS_ASSERT_AT(lbHaveLocalPlayer, "lpPlayerManager->GetNextLocalPlayerID( &lLocalPlayerID )", CGS_ARTIST_FILE, 405);
+        CGS_ASSERT_AT(lLocalPlayerID != K_INVALID_PLAYER_ID, "lLocalPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 406);
 
         StandingsData* lpLocalPlayerStandingsData = GetStandingsDataEntry(lLocalPlayerID);
-        CGS_ASSERT(lpLocalPlayerStandingsData != 0, "lpLocalPlayerStandingsData");
+        CGS_ASSERT_AT(lpLocalPlayerStandingsData != 0, "lpLocalPlayerStandingsData", CGS_ARTIST_FILE, 408);
 
-        CGS_ASSERT(lpLocalPlayerStandingsData->mfDistanceFromFinish >= KF_INVALID_DISTANCE_FROM_FINISH,
-                   "Bad distance reported #1, dist from finish");
+        CGS_ASSERT_STREAM_AT(lpLocalPlayerStandingsData->mfDistanceFromFinish >= KF_INVALID_DISTANCE_FROM_FINISH,
+            "Bad distance reported #1, dist from finish=" << lpLocalPlayerStandingsData->mfDistanceFromFinish, CGS_ARTIST_FILE, 410);
 
         const u16 lu16CurrentFrame   = mpTimeManager->GetU16FrameCount();
         const u8  lu8CurrentRound     = static_cast<u8>(mpNetworkManager->GetRound());

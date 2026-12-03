@@ -19,7 +19,7 @@
 #include "GameSource/Network/Components/BrnServerInterfaceCustomCommands.h" // UploadEventScoreData
 #include "GameSource/Network/Parameters/BrnNetworkEventScoreData.h" // EventScoreData
 #include "GameShared/GameClasses/Core/CgsAssert.h"                  // CGS_ASSERT
-
+#define CGS_ARTIST_BRNNETWORKEVENTSCORESMANAGERDEBUGCOMPONENT_FILE "..\\..\\..\\GameSource\\Network/Debug Components/BrnNetworkEventScoresManagerDebugComponent.cpp"
 namespace BrnNetwork
 {
     void EventScoresManagerDebugComponent::Construct( EventScoresManager* lpEventScoresManager )
@@ -56,9 +56,9 @@ namespace BrnNetwork
     // X360-authoritative (li r8,6 / 0xC350 / li r4,5).
     void EventScoresManagerDebugComponent::SetCalvalryBurningRouteBest( void* lpData )
     {
-        CGS_ASSERT( lpData != 0, "lpData" );
+        CGS_ASSERT_AT( lpData != 0, "lpData" , CGS_ARTIST_BRNNETWORKEVENTSCORESMANAGERDEBUGCOMPONENT_FILE, 104);
         EventScoresManagerDebugComponent* lpThis = static_cast<EventScoresManagerDebugComponent*>( lpData );
-        CGS_ASSERT( lpThis != 0, "lpEventScoresManagerDebugCmpt" );
+        CGS_ASSERT_AT( lpThis != 0, "lpEventScoresManagerDebugCmpt" , CGS_ARTIST_BRNNETWORKEVENTSCORESMANAGERDEBUGCOMPONENT_FILE, 106);
 
         EventScoreUploadData lEventScoreUploadData;
         lEventScoreUploadData.Construct();
@@ -66,10 +66,10 @@ namespace BrnNetwork
 
         EventScoresManager* lpManager = lpThis->mpEventScoresManager;
         BrnServerInterfaceBase* lpServerInterface = lpManager->GetServerInterface();
-        CGS_ASSERT( lpServerInterface != 0,
-                    "lpEventScoresManagerDebugCmpt->mpEventScoresManager->mpServerInterface" );
-        CGS_ASSERT( lpServerInterface->GetCustomCommandsComponent() != 0,
-                    "lpEventScoresManagerDebugCmpt->mpEventScoresManager->mpServerInterface->GetCustomCommandsComponent()" );
+        CGS_ASSERT_AT( lpServerInterface != 0,
+                    "lpEventScoresManagerDebugCmpt->mpEventScoresManager->mpServerInterface" , CGS_ARTIST_BRNNETWORKEVENTSCORESMANAGERDEBUGCOMPONENT_FILE, 115);
+        CGS_ASSERT_AT( lpServerInterface->GetCustomCommandsComponent() != 0,
+                    "lpEventScoresManagerDebugCmpt->mpEventScoresManager->mpServerInterface->GetCustomCommandsComponent()" , CGS_ARTIST_BRNNETWORKEVENTSCORESMANAGERDEBUGCOMPONENT_FILE, 116);
 
         lpServerInterface->GetCustomCommandsComponent()->UploadEventScoreData(
             &lEventScoreUploadData,

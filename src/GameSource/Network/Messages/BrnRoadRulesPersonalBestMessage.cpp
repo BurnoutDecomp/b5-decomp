@@ -154,8 +154,8 @@ namespace BrnNetwork
 
         lxResult |= CgsNetwork::Message::PackOrUnpack(&miStreetDataVersion, 0, 50);
 
-        CGS_ASSERT(miStreetDataVersion == 5,
-                   "Received street data from player with different street data version. You need to play the same versions of the game!\n");
+        CGS_ASSERT_STREAM_AT(miStreetDataVersion == 5,
+            "Received street data from player with different street data version. You need to play the same versions of the game!\n", CGS_ARTIST_FILE, 215);
 
         return lxResult;
     }

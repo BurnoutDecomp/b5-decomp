@@ -1448,14 +1448,14 @@ namespace BrnNetwork
     // ----------------------------------------------------------------------------------
     void NetworkImageManager::HandleShowingMugshot(bool lbShowMyMugshot)
     {
-        CGS_ASSERT(mpNetworkModule, "mpNetworkModule");
+        CGS_ASSERT_AT(mpNetworkModule, "mpNetworkModule", CGS_ARTIST_FILE, 1614);
         BrnNetworkManager* lpNetworkManager = mpNetworkModule->GetNetworkManager();
-        CGS_ASSERT(lpNetworkManager, "lpNetworkManager");
+        CGS_ASSERT_AT(lpNetworkManager, "lpNetworkManager", CGS_ARTIST_FILE, 1616);
 
         NetworkPlayerID lMugshotDataPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
         if ( !lbShowMyMugshot )
         {
-            CGS_ASSERT(mpPlayerManager, "mpPlayerManager");
+            CGS_ASSERT_AT(mpPlayerManager, "mpPlayerManager", CGS_ARTIST_FILE, 1629);
             if ( !mpPlayerManager->GetNextLocalPlayerID(&lMugshotDataPlayerID) )
             {
                 mbAbortCaptureThisFrame = true;
@@ -1465,12 +1465,12 @@ namespace BrnNetwork
         else
         {
             lMugshotDataPlayerID = mTakedownAggressorPlayerID;
-            CGS_ASSERT(lMugshotDataPlayerID != -1,
-                       "lMugshotDataPlayerID != CgsNetwork::K_INVALID_PLAYER_ID");
+            CGS_ASSERT_AT(lMugshotDataPlayerID != -1,
+                       "lMugshotDataPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 1645);
         }
 
         MugshotData* lpMugshotData = GetMugshotDataEntry(lMugshotDataPlayerID);
-        CGS_ASSERT(lpMugshotData, "lpMugshotData");
+        CGS_ASSERT_AT(lpMugshotData, "lpMugshotData", CGS_ARTIST_FILE, 1660);
 
         if ( lpMugshotData->mbPictureValid )
         {
@@ -1481,14 +1481,14 @@ namespace BrnNetwork
         NetworkPlayerID lDisplayPictureID = CgsNetwork::K_INVALID_PLAYER_ID;
         if ( lbShowMyMugshot )
         {
-            CGS_ASSERT(mpPlayerManager, "mpPlayerManager");
+            CGS_ASSERT_AT(mpPlayerManager, "mpPlayerManager", CGS_ARTIST_FILE, 1676);
             mpPlayerManager->GetNextLocalPlayerID(&lDisplayPictureID);
         }
         else
         {
             lDisplayPictureID = mTakedownVictimPlayerID;
         }
-        CGS_ASSERT(lDisplayPictureID != -1, "lDisplayPictureID != CgsNetwork::K_INVALID_PLAYER_ID");
+        CGS_ASSERT_AT(lDisplayPictureID != -1, "lDisplayPictureID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 1691);
 
         const CgsNetwork::NetworkTexture* lpGamerPicture =
             lpNetworkManager->GetGamerPictureManager()->GetGamerPictureTexture(lDisplayPictureID);

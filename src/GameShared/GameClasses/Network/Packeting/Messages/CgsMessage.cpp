@@ -385,8 +385,8 @@ namespace CgsNetwork
 
             const u64 liLow  = *lpu64Field & 0xFFFFFFFFull;
             const u64 liHigh = *lpu64Field >> 32;
-            CGS_ASSERT(*lpu64Field == (liLow | (liHigh << 32)),
-                       "*lpValue == (liLow | (liHigh << 32))");
+            CGS_ASSERT_AT(*lpu64Field == (liLow | (liHigh << 32)),
+                       "*lpValue == (liLow | (liHigh << 32))", CGS_ARTIST_FILE, 1187);
 
             u32 luPacked  = 0;
             s32 liNumBits = 0;
@@ -1034,10 +1034,10 @@ namespace CgsNetwork
             luEstimatedTime50Hz -= KU16_WRAP_FRAMES;
         }
 
-        CGS_ASSERT((static_cast<u16>(luEstimatedTime50Hz - luCurrentTime50Hz) < KU16_HALF_WRAP_FRAMES)
+        CGS_ASSERT_AT((static_cast<u16>(luEstimatedTime50Hz - luCurrentTime50Hz) < KU16_HALF_WRAP_FRAMES)
                        || (static_cast<u16>(luCurrentTime50Hz - luEstimatedTime50Hz) < KU16_HALF_WRAP_FRAMES),
                    "((uint16_t) (luEstimatedTime50Hz - luCurrentTime50Hz) < KU16_HALF_WRAP_FRAMES) || "
-                   "((uint16_t) (luCurrentTime50Hz - luEstimatedTime50Hz) < KU16_HALF_WRAP_FRAMES)");
+                   "((uint16_t) (luCurrentTime50Hz - luEstimatedTime50Hz) < KU16_HALF_WRAP_FRAMES)", CGS_ARTIST_FILE, 88);
 
         u16 lu16Frame60Hz = static_cast<u16>(((luEstimatedTime50Hz * 12 + 5) / 10) % KU16_WRAP_FRAMES);
         if (lbMirrored)
@@ -1109,10 +1109,10 @@ namespace CgsNetwork
             luEstimatedTime60Hz -= KU16_WRAP_FRAMES;
         }
 
-        CGS_ASSERT((static_cast<u16>(luEstimatedTime60Hz - luCurrentTime60Hz) < KU16_HALF_WRAP_FRAMES)
+        CGS_ASSERT_AT((static_cast<u16>(luEstimatedTime60Hz - luCurrentTime60Hz) < KU16_HALF_WRAP_FRAMES)
                        || (static_cast<u16>(luCurrentTime60Hz - luEstimatedTime60Hz) < KU16_HALF_WRAP_FRAMES),
                    "((uint16_t) (luEstimatedTime60Hz - luCurrentTime60Hz) < KU16_HALF_WRAP_FRAMES) || "
-                   "((uint16_t) (luCurrentTime60Hz - luEstimatedTime60Hz) < KU16_HALF_WRAP_FRAMES)");
+                   "((uint16_t) (luCurrentTime60Hz - luEstimatedTime60Hz) < KU16_HALF_WRAP_FRAMES)", CGS_ARTIST_FILE, 181);
 
         u16 lu16Frame50Hz = static_cast<u16>(((luEstimatedTime60Hz * 5 + 3) / 6) % KU16_WRAP_FRAMES);
         if (lbMirrored)

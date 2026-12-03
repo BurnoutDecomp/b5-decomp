@@ -5,7 +5,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"         // CGS_ASSERT
 
 #include <cstring>                                          // memcpy (the X360 44-byte payload moves)
-
+#define CGS_ARTIST_BRNTRAFFICLIGHTTRIGGER_H_FILE "..\\..\\..\\SharedClasses\\Traffic/BrnTrafficLightTrigger.h"
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   BrnNetwork::SelectedRoutesMessage::Construct             @ 0x8257AF58
 //   BrnNetwork::SelectedRoutesMessage::PrepareForSend        @ 0x8257AF80
@@ -212,8 +212,8 @@ namespace BrnNetwork
 
         // The X360 asserts the recomposed handle's two fields stay in range
         // (BrnTrafficLightTrigger.h:211/212); KU_MAX_HULLS == 0x190 (400).
-        CGS_ASSERT(static_cast<u32>(liHull) < 0x190u, "luHull < KU_MAX_HULLS");
-        CGS_ASSERT(static_cast<u32>(liLightTrigger) < 0x100u, "luLightTriggerIndex < 256");
+        CGS_ASSERT_AT(static_cast<u32>(liHull) < 0x190u, "luHull < KU_MAX_HULLS", CGS_ARTIST_BRNTRAFFICLIGHTTRIGGER_H_FILE, 211);
+        CGS_ASSERT_AT(static_cast<u32>(liLightTrigger) < 0x100u, "luLightTriggerIndex < 256", CGS_ARTIST_BRNTRAFFICLIGHTTRIGGER_H_FILE, 212);
 
         // Recompose the LightTriggerId handle (the inlined BrnTraffic::LightTriggerId::Set):
         //   (hull << 8) | 0x39000000 | lightTriggerIndex

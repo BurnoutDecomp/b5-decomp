@@ -16,7 +16,7 @@
 
 #include "GameSource/Network/Parameters/BrnNetworkParameterData.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
-
+#define CGS_ARTIST_BRNNETWORKPARAMETERDATA_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Network/Parameters/BrnNetworkParameterData.cpp"
 namespace BrnNetwork
 {
     // Maps a game mode (10..17) to its LIVE game-mode context value (jump-table switch on
@@ -77,7 +77,7 @@ namespace BrnNetwork
             {
                 if (lpaContexts[li].muContextId == KU_CONTEXT_GAME_MODE)
                 {
-                    CGS_ASSERT(liGameModeIndex == -1, "liGameModeIndex == -1");
+                    CGS_ASSERT_AT(liGameModeIndex == -1, "liGameModeIndex == -1", CGS_ARTIST_BRNNETWORKPARAMETERDATA_FILE, 171);
                     liGameModeIndex = li;
                 }
                 ++li;

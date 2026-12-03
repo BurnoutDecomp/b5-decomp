@@ -577,18 +577,18 @@ namespace BrnNetwork
     void NetworkPlayerStatsManager::HandleGameResults(
         const BrnGameState::GameStateModuleIO::OnlineGameResults* /*lpResults*/)
     {
-        CGS_ASSERT(mpServerInterface != 0, "mpServerInterface");
-        CGS_ASSERT(mpServerInterface->GetConnectionComponent() != 0,
-                   "mpServerInterface->GetConnectionComponent()");
+        CGS_ASSERT_AT(mpServerInterface != 0, "mpServerInterface", CGS_ARTIST_FILE, 739);
+        CGS_ASSERT_AT(mpServerInterface->GetConnectionComponent() != 0,
+                   "mpServerInterface->GetConnectionComponent()", CGS_ARTIST_FILE, 740);
 
         if (mpServerInterface->GetConnectionComponent()->IsLoggedIn())
         {
             CgsNetwork::PlayerManager* lpPlayerManager = mpNetworkManager->GetPlayerManager();
-            CGS_ASSERT(lpPlayerManager != 0, "lpPlayerManager");
+            CGS_ASSERT_AT(lpPlayerManager != 0, "lpPlayerManager", CGS_ARTIST_FILE, 749);
 
             NetworkPlayerID lPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
-            CGS_ASSERT(lpPlayerManager->GetNextLocalPlayerID(&lPlayerID),
-                       "lpPlayerManager->GetNextLocalPlayerID( &lPlayerID )");
+            CGS_ASSERT_AT(lpPlayerManager->GetNextLocalPlayerID(&lPlayerID),
+                       "lpPlayerManager->GetNextLocalPlayerID( &lPlayerID )", CGS_ARTIST_FILE, 752);
 
             lPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
             while (lpPlayerManager->GetNextPlayerID(&lPlayerID,
@@ -766,7 +766,7 @@ namespace BrnNetwork
     void NetworkPlayerStatsManager::CopyEvents(
         const BrnNetworkModuleIO::StatsInputInterface::StatsInputQueue* lpStatsEventQueue)
     {
-        CGS_ASSERT(lpStatsEventQueue != 0, "lpStatsEventQueue");
+        CGS_ASSERT_AT(lpStatsEventQueue != 0, "lpStatsEventQueue", CGS_ARTIST_FILE, 428);
 
         for (s32 liEventIndex = 0; liEventIndex < lpStatsEventQueue->GetLength(); ++liEventIndex)
         {

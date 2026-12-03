@@ -25,7 +25,7 @@
 #include "SharedClasses/StreetData/BrnChallengeData.h"                   // BrnStreetData::E_SCORE_TYPE_COUNT
 
 #include <cstring>  // std::strlen / std::strncpy (the name copy) / std::strncat (Construct)
-
+#define CGS_ARTIST_BRNNETWORKROADRULESDATA_H_FILE "..\\..\\..\\GameSource\\Network/Parameters/BrnNetworkRoadRulesData.h"
 // Asserts pass __FILE__; ARTIST's reads "..\\..\\..\\GameSource\\Network/Parameters/BrnNetworkRoadRulesData.h".
 
 static const char KAC_ARTIST_ASSERT_SOURCE[] =
@@ -84,9 +84,9 @@ void RoadRulesDownloadData::GetRoadRulesDataForDownloadIndex(s32 liDownloadIndex
                                                              s32* lpScoreType, s32* lpQuantisedScore)
 {
     // Three index preconditions (the X360 fires each independently before any read).
-    CGS_ASSERT(liDownloadIndex >= 0, "liDownloadIndex >= 0");
-    CGS_ASSERT(liDownloadIndex < KI_MAX_DOWNLOAD_DATA, "liDownloadIndex < KI_MAX_DOWNLOAD_DATA");
-    CGS_ASSERT(liDownloadIndex < mData.miNumScores, "liDownloadIndex < mData.miNumScores");
+    CGS_ASSERT_AT(liDownloadIndex >= 0, "liDownloadIndex >= 0", CGS_ARTIST_BRNNETWORKROADRULESDATA_H_FILE, 400);
+    CGS_ASSERT_AT(liDownloadIndex < KI_MAX_DOWNLOAD_DATA, "liDownloadIndex < KI_MAX_DOWNLOAD_DATA", CGS_ARTIST_BRNNETWORKROADRULESDATA_H_FILE, 401);
+    CGS_ASSERT_AT(liDownloadIndex < mData.miNumScores, "liDownloadIndex < mData.miNumScores", CGS_ARTIST_BRNNETWORKROADRULESDATA_H_FILE, 402);
 
     // Score words first (the X360 stores *a4/*a5 before the name copy):
     //   *lpScoreType      = maiScoreTypes[index]     (+0x280 array)

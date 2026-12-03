@@ -9,7 +9,7 @@
 
 #include <xtl.h>
 #include <cstring>   // memcpy
-
+#define CGS_ARTIST_CGSMESSAGE_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Network/Packeting/Messages/CgsMessage.h"
 // CgsNetwork::CompressionAndEncryptionUtils -- the packet packer and the shared bandwidth
 // ledger.
 //
@@ -215,12 +215,12 @@ bool CompressionAndEncryptionUtils::Pack(NetworkPlayerID liPlayerID,
     bool lbReliable          = false;
     bool lbAllMessagesPacked = true;
 
-    CGS_ASSERT(liNumMessagesInArray < 255, "liNumMessagesInArray < 255");
-    CGS_ASSERT(liNumSignalMessagesInArray < 255, "liNumSignalMessagesInArray < 255");
-    CGS_ASSERT(liNumSignalMessagesInArray < KI_MAX_SIGNAL_MESSAGES_TO_PACK_TOGETHER,
-               "liNumSignalMessagesInArray < KI_MAX_SIGNAL_MESSAGES_TO_PACK_TOGETHER");
-    CGS_ASSERT(liBufferSize <= KI_MAX_PACKET_DATA_SIZE, "liBufferSize <= KI_MAX_PACKET_DATA_SIZE");
-    CGS_ASSERT(liBufferSize <= KI_MAX_PACKET_DATA_SIZE, "liBufferSize <= KI_MAX_PACKET_DATA_SIZE");
+    CGS_ASSERT_AT(liNumMessagesInArray < 255, "liNumMessagesInArray < 255", CGS_ARTIST_FILE, 166);
+    CGS_ASSERT_AT(liNumSignalMessagesInArray < 255, "liNumSignalMessagesInArray < 255", CGS_ARTIST_FILE, 167);
+    CGS_ASSERT_AT(liNumSignalMessagesInArray < KI_MAX_SIGNAL_MESSAGES_TO_PACK_TOGETHER,
+               "liNumSignalMessagesInArray < KI_MAX_SIGNAL_MESSAGES_TO_PACK_TOGETHER", CGS_ARTIST_FILE, 168);
+    CGS_ASSERT_AT(liBufferSize <= KI_MAX_PACKET_DATA_SIZE, "liBufferSize <= KI_MAX_PACKET_DATA_SIZE", CGS_ARTIST_FILE, 169);
+    CGS_ASSERT_AT(liBufferSize <= KI_MAX_PACKET_DATA_SIZE, "liBufferSize <= KI_MAX_PACKET_DATA_SIZE", CGS_ARTIST_FILE, 170);
 
     if (liNumMessagesInArray >= KI_MAX_MESSAGES_TO_PACK_TOGETHER)
     {
@@ -244,7 +244,7 @@ bool CompressionAndEncryptionUtils::Pack(NetworkPlayerID liPlayerID,
             }
         }
         CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "---- Done ----\n";
-        CGS_FAIL("Too many messages to send! Please see TTY output for more details");
+        CGS_FAIL_AT("Too many messages to send! Please see TTY output for more details", CGS_ARTIST_FILE, 200);
     }
 
     *lpiBufferUsed = 0;
@@ -274,11 +274,11 @@ bool CompressionAndEncryptionUtils::Pack(NetworkPlayerID liPlayerID,
         if (lppSignalMessagesToPack[liMessageIndex]->IsMessageValid())
         {
             s32 liPackedSizeInBits;
-            CGS_ASSERT(lppSignalMessagesToPack[liMessageIndex]->Pack(lacPackedSignalMessages,
+            CGS_ASSERT_AT(lppSignalMessagesToPack[liMessageIndex]->Pack(lacPackedSignalMessages,
                                                                      liPackedSignalMessageBufferOffestInBits,
                                                                      liPackedSignalMessageBufferSizeInBits,
                                                                      &liPackedSizeInBits),
-                       "lppSignalMessagesToPack[liMessageIndex]->Pack(lacPackedSignalMessages, liPackedSignalMessageBufferOffestInBits, liPackedSignalMessageBufferSizeInBits, &liPackedSizeInBits)");
+                       "lppSignalMessagesToPack[liMessageIndex]->Pack(lacPackedSignalMessages, liPackedSignalMessageBufferOffestInBits, liPackedSignalMessageBufferSizeInBits, &liPackedSizeInBits)", CGS_ARTIST_FILE, 244);
             liPackedSignalMessageBufferOffestInBits += liPackedSizeInBits;
             lppSignalMessagesToPack[liMessageIndex]->SetMessageInvalid();
             ++lHeader.mu8NumSignalMsgs;
@@ -310,8 +310,8 @@ bool CompressionAndEncryptionUtils::Pack(NetworkPlayerID liPlayerID,
         }
 
         liPackedMessageBodiesBufferOffestInBits += liPackedSizeInBits;
-        CGS_ASSERT(liPackedMessageBodiesBufferSizeInBits - liPackedMessageBodiesBufferOffestInBits >= 0,
-                   "liPackedMessageBodiesBufferSizeInBits - liPackedMessageBodiesBufferOffestInBits >= 0");
+        CGS_ASSERT_AT(liPackedMessageBodiesBufferSizeInBits - liPackedMessageBodiesBufferOffestInBits >= 0,
+                   "liPackedMessageBodiesBufferSizeInBits - liPackedMessageBodiesBufferOffestInBits >= 0", CGS_ARTIST_FILE, 285);
 
         lppMessagesToPack[liMessageIndex]->SetMessageInvalid();
         RecordBitsTransmitted(E_SEND_BANDWIDTH, liPlayerID,
@@ -323,8 +323,8 @@ bool CompressionAndEncryptionUtils::Pack(NetworkPlayerID liPlayerID,
         }
         else
         {
-            CGS_ASSERT(lHeader.mu8GameID == lppMessagesToPack[liMessageIndex]->GetGameID(),
-                       "lHeader.mu8GameID == lppMessagesToPack[liMessageIndex]->GetGameID()");
+            CGS_ASSERT_AT(lHeader.mu8GameID == lppMessagesToPack[liMessageIndex]->GetGameID(),
+                       "lHeader.mu8GameID == lppMessagesToPack[liMessageIndex]->GetGameID()", CGS_ARTIST_FILE, 314);
         }
 
         if (lppMessagesToPack[liMessageIndex]->IsReliable())
@@ -333,12 +333,12 @@ bool CompressionAndEncryptionUtils::Pack(NetworkPlayerID liPlayerID,
                 static_cast<MessageWithPlayerIDs*>(lppMessagesToPack[liMessageIndex]);
             lbReliable = true;
 
-            CGS_ASSERT(lHeader.mSendingPlayerID == K_INVALID_PLAYER_ID
+            CGS_ASSERT_AT(lHeader.mSendingPlayerID == K_INVALID_PLAYER_ID
                            || lHeader.mSendingPlayerID == lpReliableMsg->GetSendingPlayerID(),
-                       "lHeader.mSendingPlayerID == K_INVALID_PLAYER_ID || lHeader.mSendingPlayerID == lpReliableMsg->GetSendingPlayerID()");
-            CGS_ASSERT(lHeader.mRecvingPlayerID == K_INVALID_PLAYER_ID
+                       "lHeader.mSendingPlayerID == K_INVALID_PLAYER_ID || lHeader.mSendingPlayerID == lpReliableMsg->GetSendingPlayerID()", CGS_ARTIST_FILE, 325);
+            CGS_ASSERT_AT(lHeader.mRecvingPlayerID == K_INVALID_PLAYER_ID
                            || lHeader.mRecvingPlayerID == lpReliableMsg->GetRecvingPlayerID(),
-                       "lHeader.mRecvingPlayerID == K_INVALID_PLAYER_ID || lHeader.mRecvingPlayerID == lpReliableMsg->GetRecvingPlayerID()");
+                       "lHeader.mRecvingPlayerID == K_INVALID_PLAYER_ID || lHeader.mRecvingPlayerID == lpReliableMsg->GetRecvingPlayerID()", CGS_ARTIST_FILE, 327);
 
             lHeader.mSendingPlayerID = lpReliableMsg->GetSendingPlayerID();
             lHeader.mRecvingPlayerID = lpReliableMsg->GetRecvingPlayerID();
@@ -381,7 +381,7 @@ bool CompressionAndEncryptionUtils::Pack(NetworkPlayerID liPlayerID,
            liPackedMessageBodiesSizeInBytes);
     *lpiBufferUsed += liPackedMessageBodiesSizeInBytes;
 
-    CGS_ASSERT(*lpiBufferUsed <= KI_MAX_PACKET_DATA_SIZE, "*lpiBufferUsed <= KI_MAX_PACKET_DATA_SIZE");
+    CGS_ASSERT_AT(*lpiBufferUsed <= KI_MAX_PACKET_DATA_SIZE, "*lpiBufferUsed <= KI_MAX_PACKET_DATA_SIZE", CGS_ARTIST_FILE, 395);
     // The console streams both values into the assert buffer between these two labels.
     CGS_ASSERT(*lpiBufferUsed <= liBufferSize, "liBufferSize= *lpiBufferUsed=");
 
@@ -411,10 +411,10 @@ void CompressionAndEncryptionUtils::UnPack(NetworkPlayerID liPlayerID,
     const s32 lnNumSignalMessages = lpHeader->mu8NumSignalMsgs;
     const u16 lu16Frame           = lpHeader->mu16Frame;
 
-    CGS_ASSERT(lnNumMessages < KI_MAX_MESSAGES_TO_PACK_TOGETHER,
-               "lnNumMessages < KI_MAX_MESSAGES_TO_PACK_TOGETHER");
-    CGS_ASSERT(lnNumSignalMessages < KI_MAX_SIGNAL_MESSAGES_TO_PACK_TOGETHER,
-               "lnNumSignalMessages < KI_MAX_SIGNAL_MESSAGES_TO_PACK_TOGETHER");
+    CGS_ASSERT_AT(lnNumMessages < KI_MAX_MESSAGES_TO_PACK_TOGETHER,
+               "lnNumMessages < KI_MAX_MESSAGES_TO_PACK_TOGETHER", CGS_ARTIST_FILE, 451);
+    CGS_ASSERT_AT(lnNumSignalMessages < KI_MAX_SIGNAL_MESSAGES_TO_PACK_TOGETHER,
+               "lnNumSignalMessages < KI_MAX_SIGNAL_MESSAGES_TO_PACK_TOGETHER", CGS_ARTIST_FILE, 452);
 
     u8* lpPackedTypes;
     if ((lpHeader->mx8Flags & KX8_FLAGS_RELIABLE) == KX8_FLAGS_RELIABLE)
@@ -437,10 +437,10 @@ void CompressionAndEncryptionUtils::UnPack(NetworkPlayerID liPlayerID,
         (liBufferSize - static_cast<s32>(lpPackedSignalMessages - lpacBufferToUnPackFrom)) * 8;
     for (s32 liMessageIndex = 0; liMessageIndex < lnNumSignalMessages; ++liMessageIndex)
     {
-        CGS_ASSERT(liMessageIndex < liNumSignalMessagesInArray,
-                   "liMessageIndex < liNumSignalMessagesInArray");
-        CGS_ASSERT(lppSignalMessagesToUnPackInto[liMessageIndex],
-                   "lppSignalMessagesToUnPackInto[liMessageIndex]");
+        CGS_ASSERT_AT(liMessageIndex < liNumSignalMessagesInArray,
+                   "liMessageIndex < liNumSignalMessagesInArray", CGS_ARTIST_FILE, 479);
+        CGS_ASSERT_AT(lppSignalMessagesToUnPackInto[liMessageIndex],
+                   "lppSignalMessagesToUnPackInto[liMessageIndex]", CGS_ARTIST_FILE, 480);
 
         s32 liPackedSizeInBits;
         lppSignalMessagesToUnPackInto[liMessageIndex]->Construct();
@@ -484,7 +484,7 @@ void CompressionAndEncryptionUtils::UnPack(NetworkPlayerID liPlayerID,
         }
 
         lpMessageToUnpackInto->Construct();
-        CGS_ASSERT(lu8GameID != KU8_INVALID_GAME_ID, "lu8GameID != KU8_INVALID_GAME_ID");
+        CGS_ASSERT_AT(lu8GameID != KU8_INVALID_GAME_ID, "lu8GameID != KU8_INVALID_GAME_ID", CGS_ARTIST_CGSMESSAGE_H_FILE, 748);
         lpMessageToUnpackInto->SetGameID(lu8GameID);
         lpMessageToUnpackInto->SetType(static_cast<::EMessageType>(leMessageType));
         if (lpMessageToUnpackInto->IsReliable())

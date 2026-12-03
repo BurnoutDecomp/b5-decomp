@@ -749,8 +749,8 @@ bool PlayerManager::GetNextPlayerID(NetworkPlayerID* lpPlayerID, EPlayersToConsi
                 break;
             }
         }
-        // The console streams the player id between the two literals.
-        CGS_ASSERT(liIndex < miNumActivePlayers, "Failed to find player ID  in active players list\n");
+        CGS_ASSERT_STREAM_AT(liIndex < miNumActivePlayers,
+            "Failed to find player ID " << *lpPlayerID << " in active players list\n", CGS_ARTIST_FILE, 554);
         ++liIndex;
     }
 
@@ -797,9 +797,8 @@ bool PlayerManager::GetNextRemotePlayerID(NetworkPlayerID* lpPlayerID) const
                 break;
             }
         }
-        // The console streams the player id between the two literals.
-        CGS_ASSERT(liIndex < miNumActivePlayers,
-                   "Failed to find remote player ID  in active players list\n");
+        CGS_ASSERT_STREAM_AT(liIndex < miNumActivePlayers,
+            "Failed to find remote player ID " << *lpPlayerID << " in active players list\n", CGS_ARTIST_FILE, 667);
         ++liIndex;
     }
 
@@ -1311,8 +1310,8 @@ void PlayerManager::ReceiveMessages()
                     lLog << "==============================================================\n\n";
                 }
 
-                CGS_ASSERT(lSendingPlayerIDFromMessageHeader == lpNetPlayer->GetPlayerID(),
-                           "lSendingPlayerIDFromMessageHeader == lpNetPlayer->GetPlayerID()");
+                CGS_ASSERT_AT(lSendingPlayerIDFromMessageHeader == lpNetPlayer->GetPlayerID(),
+                           "lSendingPlayerIDFromMessageHeader == lpNetPlayer->GetPlayerID()", CGS_ARTIST_FILE, 902);
             }
 
             lpNetPlayer->ReceiveMessage(lpu8MsgData, liBytesRecvd, lpNetPlayer->GetPlayerID());

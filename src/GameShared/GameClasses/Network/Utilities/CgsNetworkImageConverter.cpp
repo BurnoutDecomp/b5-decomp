@@ -256,8 +256,8 @@ namespace CgsNetwork
 
             const s32 liSrcBytesPerPixel = lpSrcTexture->GetBitsPerPixel() / 8;
             const s32 liDstBytesPerPixel = lpDstTexture->GetBitsPerPixel() / 8;
-            CGS_ASSERT(0 == (lpSrcTexture->GetBitsPerPixel() % 8), "0 == (lpSrcTexture->GetBitsPerPixel() % 8)");
-            CGS_ASSERT(0 == (lpDstTexture->GetBitsPerPixel() % 8), "0 == (lpDstTexture->GetBitsPerPixel() % 8)");
+            CGS_ASSERT_AT(0 == (lpSrcTexture->GetBitsPerPixel() % 8), "0 == (lpSrcTexture->GetBitsPerPixel() % 8)", CGS_ARTIST_FILE, 382);
+            CGS_ASSERT_AT(0 == (lpDstTexture->GetBitsPerPixel() % 8), "0 == (lpDstTexture->GetBitsPerPixel() % 8)", CGS_ARTIST_FILE, 383);
 
             const float lfRowRatio    = static_cast<float>(liSrcHeight) / static_cast<float>(liDstHeight);
             const float lfColumnRatio = static_cast<float>(liSrcWidth)  / static_cast<float>(liColumnSpan);
@@ -301,10 +301,10 @@ namespace CgsNetwork
             const s32 liSrcRowPitch    = lpSrcTexture->GetStride() / 4 - liSrcWidth;   // src pixels skipped per row
             const s32 liDstRowPitch    = lpDstTexture->GetStride() / 2 - liDstWidth;   // dst pixels skipped per row
 
-            CGS_ASSERT((lpSrcTexture->GetStride() % 4) == 0, "(lpSrcTexture->GetStride() % 4) == 0");
-            CGS_ASSERT((lpDstTexture->GetStride() % 4) == 0, "(lpDstTexture->GetStride() % 4) == 0");
-            CGS_ASSERT(lpSrcTexture->GetBitsPerPixel() == 32, "lpSrcTexture->GetBitsPerPixel() == 32");
-            CGS_ASSERT(lpDstTexture->GetBitsPerPixel() == 16, "lpDstTexture->GetBitsPerPixel() == 16");
+            CGS_ASSERT_AT((lpSrcTexture->GetStride() % 4) == 0, "(lpSrcTexture->GetStride() % 4) == 0", CGS_ARTIST_FILE, 279);
+            CGS_ASSERT_AT((lpDstTexture->GetStride() % 4) == 0, "(lpDstTexture->GetStride() % 4) == 0", CGS_ARTIST_FILE, 280);
+            CGS_ASSERT_AT(lpSrcTexture->GetBitsPerPixel() == 32, "lpSrcTexture->GetBitsPerPixel() == 32", CGS_ARTIST_FILE, 281);
+            CGS_ASSERT_AT(lpDstTexture->GetBitsPerPixel() == 16, "lpDstTexture->GetBitsPerPixel() == 16", CGS_ARTIST_FILE, 282);
 
             const u32* lpuSource = reinterpret_cast<const u32*>(lpSrcTexture->GetTexture());
             u16*       lpDst     = reinterpret_cast<u16*>(lpDstTexture->GetTexture()) + liStartColumn;

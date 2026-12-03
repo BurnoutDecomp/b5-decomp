@@ -310,8 +310,8 @@ namespace CgsNetwork
 
         UpdatePictureDownload();
 
-        CGS_ASSERT(mpServerInterface, "mpServerInterface");
-        CGS_ASSERT(mpServerInterface->GetGameComponent(), "mpServerInterface->GetGameComponent()");
+        CGS_ASSERT_AT(mpServerInterface, "mpServerInterface", CGS_ARTIST_FILE, 151);
+        CGS_ASSERT_AT(mpServerInterface->GetGameComponent(), "mpServerInterface->GetGameComponent()", CGS_ARTIST_FILE, 152);
 
         // Is an overlapped invite op still pending? (997 == pending, 996 == incomplete)
         const u32 luInviteResult = XGetOverlappedResult(reinterpret_cast<PXOVERLAPPED>(mInviteOverlapped), 0, 0);
@@ -346,7 +346,7 @@ namespace CgsNetwork
         // Connection is up: drain one buffered invite if none is currently in flight.
         if (miNumberOfInvitesToBeSent > 0 && !lbInviteInFlight)
         {
-            CGS_ASSERT(!mbSendingInvite, "!mbSendingInvite");
+            CGS_ASSERT_AT(!mbSendingInvite, "!mbSendingInvite", CGS_ARTIST_FILE, 176);
 
             const u32 luUserIndex = mpNetworkManager->GetActiveControllerPort();
             const u32 luResult = XInviteSend(luUserIndex,
@@ -356,8 +356,8 @@ namespace CgsNetwork
             {
                 // Completed synchronously.
                 miNumberOfInvitesToBeSent = 0;
-                CGS_ASSERT(XGetOverlappedResult(reinterpret_cast<PXOVERLAPPED>(mInviteOverlapped), 0, 0) == 0,
-                           "mInviteOverlapped.DidOperationCompleteSuccessfully()");
+                CGS_ASSERT_AT(XGetOverlappedResult(reinterpret_cast<PXOVERLAPPED>(mInviteOverlapped), 0, 0) == 0,
+                           "mInviteOverlapped.DidOperationCompleteSuccessfully()", CGS_ARTIST_FILE, 188);
             }
             else if (luResult == ERROR_IO_PENDING)
             {

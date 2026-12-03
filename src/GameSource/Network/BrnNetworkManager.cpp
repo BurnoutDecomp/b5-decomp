@@ -147,7 +147,7 @@ namespace BrnNetwork
         mServerInterface.GetDebugComponent()->SetNetworkManager(this);
         mServerInterface.GetDebugComponent()->SetServerType(mNetworkServers.GetServerType());
 
-        CGS_ASSERT(lpNetworkModule, "lpNetworkModule");
+        CGS_ASSERT_AT(lpNetworkModule, "lpNetworkModule", CGS_ARTIST_FILE, 256);
         mpNetworkModule = lpNetworkModule;
 
         mLoginManager.Construct(lpNetworkModule);
@@ -231,25 +231,25 @@ namespace BrnNetwork
         miNetworkRoadRulesManagerPM         = CgsDev::PerfMonCpu::AddMonitor("Man - Road Rules Man",            CgsDev::E_PMP_9,  false, 5.0f, true);
         miNetworkChallengeManagerPM         = CgsDev::PerfMonCpu::AddMonitor("Man - Chall Success Man",         CgsDev::E_PMP_9,  false, 5.0f, true);
 
-        CGS_ASSERT(miPackTextureToSendToGuiPM >= 0,   "miPackTextureToSendToGuiPM >= 0");
-        CGS_ASSERT(miCameraUpdatePM >= 0,             "miCameraUpdatePM >= 0");
-        CGS_ASSERT(miGamerPicUpdatPM >= 0,            "miGamerPicUpdatPM >= 0");
-        CGS_ASSERT(miCGSNetworkAfterSimPM >= 0,       "miCGSNetworkAfterSimPM >= 0");
-        CGS_ASSERT(miNetworkManagerMiscPM >= 0,       "miNetworkManagerMiscPM >= 0");
-        CGS_ASSERT(miNetworkServerInterfacePM >= 0,   "miNetworkServerInterfacePM >= 0");
-        CGS_ASSERT(miNetworkBuddyPM >= 0,             "miNetworkBuddyPM >= 0");
-        CGS_ASSERT(miNetworkTrafficPM >= 0,           "miNetworkTrafficPM >= 0");
-        CGS_ASSERT(miNetworkAggressiveDrivingPM >= 0, "miNetworkAggressiveDrivingPM >= 0");
-        CGS_ASSERT(miNetworkDirtyTrickPM >= 0,        "miNetworkDirtyTrickPM >= 0");
-        CGS_ASSERT(miNetworkNotificationPM >= 0,      "miNetworkNotificationPM >= 0");
-        CGS_ASSERT(miNetworkInvitePM >= 0,            "miNetworkInvitePM >= 0");
-        CGS_ASSERT(miNetworkStatsPM >= 0,             "miNetworkStatsPM >= 0");
-        CGS_ASSERT(miNetworkLiveRevengePM >= 0,       "miNetworkLiveRevengePM >= 0");
-        CGS_ASSERT(miNetworkScoreboardPM >= 0,        "miNetworkScoreboardPM >= 0");
-        CGS_ASSERT(miNetworkRoutesManagerPM >= 0,     "miNetworkRoutesManagerPM >= 0");
-        CGS_ASSERT(miNetworkStateManagerPM >= 0,      "miNetworkStateManagerPM >= 0");
-        CGS_ASSERT(miNetworkRoadRulesManagerPM >= 0,  "miNetworkRoadRulesManagerPM >= 0");
-        CGS_ASSERT(miNetworkChallengeManagerPM >= 0,  "miNetworkChallengeManagerPM >= 0");
+        CGS_ASSERT_AT(miPackTextureToSendToGuiPM >= 0,   "miPackTextureToSendToGuiPM >= 0", CGS_ARTIST_FILE, 344);
+        CGS_ASSERT_AT(miCameraUpdatePM >= 0,             "miCameraUpdatePM >= 0", CGS_ARTIST_FILE, 345);
+        CGS_ASSERT_AT(miGamerPicUpdatPM >= 0,            "miGamerPicUpdatPM >= 0", CGS_ARTIST_FILE, 346);
+        CGS_ASSERT_AT(miCGSNetworkAfterSimPM >= 0,       "miCGSNetworkAfterSimPM >= 0", CGS_ARTIST_FILE, 347);
+        CGS_ASSERT_AT(miNetworkManagerMiscPM >= 0,       "miNetworkManagerMiscPM >= 0", CGS_ARTIST_FILE, 348);
+        CGS_ASSERT_AT(miNetworkServerInterfacePM >= 0,   "miNetworkServerInterfacePM >= 0", CGS_ARTIST_FILE, 349);
+        CGS_ASSERT_AT(miNetworkBuddyPM >= 0,             "miNetworkBuddyPM >= 0", CGS_ARTIST_FILE, 350);
+        CGS_ASSERT_AT(miNetworkTrafficPM >= 0,           "miNetworkTrafficPM >= 0", CGS_ARTIST_FILE, 351);
+        CGS_ASSERT_AT(miNetworkAggressiveDrivingPM >= 0, "miNetworkAggressiveDrivingPM >= 0", CGS_ARTIST_FILE, 352);
+        CGS_ASSERT_AT(miNetworkDirtyTrickPM >= 0,        "miNetworkDirtyTrickPM >= 0", CGS_ARTIST_FILE, 353);
+        CGS_ASSERT_AT(miNetworkNotificationPM >= 0,      "miNetworkNotificationPM >= 0", CGS_ARTIST_FILE, 354);
+        CGS_ASSERT_AT(miNetworkInvitePM >= 0,            "miNetworkInvitePM >= 0", CGS_ARTIST_FILE, 355);
+        CGS_ASSERT_AT(miNetworkStatsPM >= 0,             "miNetworkStatsPM >= 0", CGS_ARTIST_FILE, 356);
+        CGS_ASSERT_AT(miNetworkLiveRevengePM >= 0,       "miNetworkLiveRevengePM >= 0", CGS_ARTIST_FILE, 357);
+        CGS_ASSERT_AT(miNetworkScoreboardPM >= 0,        "miNetworkScoreboardPM >= 0", CGS_ARTIST_FILE, 358);
+        CGS_ASSERT_AT(miNetworkRoutesManagerPM >= 0,     "miNetworkRoutesManagerPM >= 0", CGS_ARTIST_FILE, 359);
+        CGS_ASSERT_AT(miNetworkStateManagerPM >= 0,      "miNetworkStateManagerPM >= 0", CGS_ARTIST_FILE, 360);
+        CGS_ASSERT_AT(miNetworkRoadRulesManagerPM >= 0,  "miNetworkRoadRulesManagerPM >= 0", CGS_ARTIST_FILE, 361);
+        CGS_ASSERT_AT(miNetworkChallengeManagerPM >= 0,  "miNetworkChallengeManagerPM >= 0", CGS_ARTIST_FILE, 362);
     }
 
     // ----------------------------------------------------------------------------------------
@@ -1501,7 +1501,7 @@ namespace BrnNetwork
         GameParams      lGameParams;   // constructed and destroyed, never read
         PlayerMenuData* lpLocalPlayerMenuData = NULL;
 
-        CGS_ASSERT(lpOutput != NULL, "lpOutput");
+        CGS_ASSERT_AT(lpOutput != NULL, "lpOutput", CGS_ARTIST_FILE, 2648);
 
         CgsNetwork::PlayerManager*        lpPlayerManager  = GetPlayerManager();
         CgsNetwork::ServerInterfaceGames* lpGamesComponent = GetServerInterface()->GetGameComponent();
@@ -1514,7 +1514,7 @@ namespace BrnNetwork
             lpOutput->GetInGamePlayerStatusInterface()->SetLocalPlayerIsHost(lpGamesComponent->IsLocalPlayerHost());
 
             lpLocalPlayerMenuData = static_cast<PlayerMenuData*>(lpPlayerManager->GetMenuDataByID(lLocalPlayerID));
-            CGS_ASSERT(lpLocalPlayerMenuData != NULL, "lpLocalPlayerMenuData");
+            CGS_ASSERT_AT(lpLocalPlayerMenuData != NULL, "lpLocalPlayerMenuData", CGS_ARTIST_FILE, 2660);
         }
 
         s32             liPlayerStatusDataIndex = 0;
@@ -1548,8 +1548,8 @@ namespace BrnNetwork
                     GetNetworkModule()->GetActiveRaceCarIndex(lpPlayerMenuData->mMarkedManID);
             }
 
-            CGS_ASSERT(lpPlayerMenuData->mu8HeadsetStatus < CgsNetwork::E_NETWORK_HEADSET_PLAYER_STATUS_COUNT,
-                       "lpPlayerMenuData->mu8HeadsetStatus < CgsNetwork::E_NETWORK_HEADSET_PLAYER_STATUS_COUNT");
+            CGS_ASSERT_AT(lpPlayerMenuData->mu8HeadsetStatus < CgsNetwork::E_NETWORK_HEADSET_PLAYER_STATUS_COUNT,
+                       "lpPlayerMenuData->mu8HeadsetStatus < CgsNetwork::E_NETWORK_HEADSET_PLAYER_STATUS_COUNT", CGS_ARTIST_FILE, 2689);
             lpPlayerStatusData->meVOIPStatus = lpPlayerMenuData->mu8HeadsetStatus;
 
             const NetworkPlayerStats* lpNetworkPlayerStats = GetStatsManager()->GetPlayerStatsByID(lPlayerID);
@@ -1587,10 +1587,10 @@ namespace BrnNetwork
 
             lpPlayerStatusData->mbIsHost = (lPlayerID == lpGamesComponent->GetHostPlayerID());
 
-            CGS_ASSERT(lpPlayerMenuData->meCameraStatus >= BrnNetwork::E_CAMERA_STATUS_NONE,
-                       "lpPlayerMenuData->meCameraStatus >= BrnNetwork::E_CAMERA_STATUS_NONE");
-            CGS_ASSERT(lpPlayerMenuData->meCameraStatus < BrnNetwork::E_CAMERA_STATUS_COUNT,
-                       "lpPlayerMenuData->meCameraStatus < BrnNetwork::E_CAMERA_STATUS_COUNT");
+            CGS_ASSERT_AT(lpPlayerMenuData->meCameraStatus >= BrnNetwork::E_CAMERA_STATUS_NONE,
+                       "lpPlayerMenuData->meCameraStatus >= BrnNetwork::E_CAMERA_STATUS_NONE", CGS_ARTIST_FILE, 2730);
+            CGS_ASSERT_AT(lpPlayerMenuData->meCameraStatus < BrnNetwork::E_CAMERA_STATUS_COUNT,
+                       "lpPlayerMenuData->meCameraStatus < BrnNetwork::E_CAMERA_STATUS_COUNT", CGS_ARTIST_FILE, 2731);
             lpPlayerStatusData->meCameraStatus = lpPlayerMenuData->meCameraStatus;
 
             BrnNetworkModuleIO::LobbyPlayerStatusData* lpPlayerLobbyData =
@@ -1720,7 +1720,7 @@ namespace BrnNetwork
                 }
                 else
                 {
-                    CGS_ASSERT(GetServerInterface() != NULL, "GetServerInterface()");
+                    CGS_ASSERT_AT(GetServerInterface() != NULL, "GetServerInterface()", CGS_ARTIST_FILE, 1753);
                     lDisconnectedEvent.meLastError =
                         GetServerInterface()->GetLastError(CgsNetwork::E_COMPONENTS_CONNECTION);
 
@@ -1869,7 +1869,7 @@ namespace BrnNetwork
             lGameParams.Prepare();
 
             CgsNetwork::ServerInterfaceGames* lpGamesComponent = GetServerInterface()->GetGameComponent();
-            CGS_ASSERT(lpGamesComponent != NULL, "lpGamesComponent");
+            CGS_ASSERT_AT(lpGamesComponent != NULL, "lpGamesComponent", CGS_ARTIST_FILE, 1617);
             lpGamesComponent->GetGameParameters(&lGameParams);
 
             if (!lpGamesComponent->IsGameStarted() &&
@@ -1952,7 +1952,7 @@ namespace BrnNetwork
 
             PlayerMenuData* lpMenuData =
                 static_cast<PlayerMenuData*>(lpNetworkManager->GetPlayerManager()->GetMenuDataByID(lPlayerID));
-            CGS_ASSERT(lpMenuData != NULL, "lpMenuData");
+            CGS_ASSERT_AT(lpMenuData != NULL, "lpMenuData", CGS_ARTIST_FILE, 2059);
 
             lPlayerParams.Prepare();
             lpNetworkManager->GetServerInterface()->GetGameComponent()->GetPlayerParametersByPlayerID(lPlayerID,
@@ -2014,10 +2014,10 @@ namespace BrnNetwork
 
             if (!lpNetworkManager->IsLocalPlayer(lPlayerID))
             {
-                CGS_ASSERT(lpNetworkManager->GetPlayerManager() != NULL, "lpNetworkManager->GetPlayerManager()");
+                CGS_ASSERT_AT(lpNetworkManager->GetPlayerManager() != NULL, "lpNetworkManager->GetPlayerManager()", CGS_ARTIST_FILE, 2154);
                 const PlayerMenuData* lpPlayerMenuData = static_cast<const PlayerMenuData*>(
                     lpNetworkManager->GetPlayerManager()->GetMenuDataByID(lPlayerID));
-                CGS_ASSERT(lpPlayerMenuData != NULL, "lpPlayerMenuData");
+                CGS_ASSERT_AT(lpPlayerMenuData != NULL, "lpPlayerMenuData", CGS_ARTIST_FILE, 2156);
 
                 CgsNetwork::PlayerName lPlayerName;
                 lPlayerName.Construct(lpPlayerMenuData->macName);
@@ -2057,7 +2057,7 @@ namespace BrnNetwork
         case CgsNetwork::PlayerManager::E_EVENT_PLAYER_LOST_CONTACT:
         {
             CGS_ASSERT(lpNetworkManager != NULL, "lpNetworkManager");
-            CGS_ASSERT(CgsNetwork::K_INVALID_PLAYER_ID != lPlayerID, "CgsNetwork::K_INVALID_PLAYER_ID != lPlayerID");
+            CGS_ASSERT_AT(CgsNetwork::K_INVALID_PLAYER_ID != lPlayerID, "CgsNetwork::K_INVALID_PLAYER_ID != lPlayerID", CGS_ARTIST_FILE, 2181);
 
             CgsNetwork::ServerInterfaceGames* lpGamesComponent =
                 lpNetworkManager->GetServerInterface()->GetGameComponent();
@@ -2067,10 +2067,10 @@ namespace BrnNetwork
                     lpNetworkManager->GetNetworkModule()->GetActiveRaceCarIndex(lPlayerID);
                 if (leActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
                 {
-                    CGS_ASSERT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-                               "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0");
-                    CGS_ASSERT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                               "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT");
+                    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+                               "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 2210);
+                    CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                               "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 2211);
 
                     BrnNetworkModuleIO::NetworkPlayerDisconnectedEvent lPlayerDisconnectEvent;
                     lPlayerDisconnectEvent.Construct(
@@ -2085,7 +2085,7 @@ namespace BrnNetwork
         case CgsNetwork::PlayerManager::E_EVENT_PLAYER_REGAINED_CONTACT:
         {
             CGS_ASSERT(lpNetworkManager != NULL, "lpNetworkManager");
-            CGS_ASSERT(CgsNetwork::K_INVALID_PLAYER_ID != lPlayerID, "CgsNetwork::K_INVALID_PLAYER_ID != lPlayerID");
+            CGS_ASSERT_AT(CgsNetwork::K_INVALID_PLAYER_ID != lPlayerID, "CgsNetwork::K_INVALID_PLAYER_ID != lPlayerID", CGS_ARTIST_FILE, 2200);
 
             CgsNetwork::ServerInterfaceGames* lpGamesComponent =
                 lpNetworkManager->GetServerInterface()->GetGameComponent();
@@ -2095,10 +2095,10 @@ namespace BrnNetwork
                     lpNetworkManager->GetNetworkModule()->GetActiveRaceCarIndex(lPlayerID);
                 if (leActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
                 {
-                    CGS_ASSERT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-                               "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0");
-                    CGS_ASSERT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                               "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT");
+                    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+                               "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 2237);
+                    CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                               "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 2238);
 
                     BrnNetworkModuleIO::NetworkPlayerDisconnectedEvent lPlayerDisconnectEvent;
                     lPlayerDisconnectEvent.Construct(
@@ -2113,7 +2113,7 @@ namespace BrnNetwork
         case CgsNetwork::PlayerManager::E_EVENT_PLAYER_DISCONNECTED:
         {
             CGS_ASSERT(lpNetworkManager != NULL, "lpNetworkManager");
-            CGS_ASSERT(CgsNetwork::K_INVALID_PLAYER_ID != lPlayerID, "CgsNetwork::K_INVALID_PLAYER_ID != lPlayerID");
+            CGS_ASSERT_AT(CgsNetwork::K_INVALID_PLAYER_ID != lPlayerID, "CgsNetwork::K_INVALID_PLAYER_ID != lPlayerID", CGS_ARTIST_FILE, 2227);
 
             CgsNetwork::ServerInterfaceGames* lpGamesComponent =
                 lpNetworkManager->GetServerInterface()->GetGameComponent();

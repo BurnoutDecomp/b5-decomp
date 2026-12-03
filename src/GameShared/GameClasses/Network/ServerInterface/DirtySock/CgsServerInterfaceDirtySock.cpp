@@ -220,16 +220,16 @@ namespace CgsNetwork
 
     void* ServerInterfaceDirtySock::MemAlloc(s32 liSize, s32 /*liAlignment*/, s32 /*liPool*/)
     {
-        CGS_ASSERT(mpMemoryBlock, "mpMemoryBlock");
-        CGS_ASSERT(mpMemoryBlock->GetAllocator()->ValidateHeap(
+        CGS_ASSERT_AT(mpMemoryBlock, "mpMemoryBlock", CGS_ARTIST_FILE, 227);
+        CGS_ASSERT_AT(mpMemoryBlock->GetAllocator()->ValidateHeap(
                        EA::Allocator::GeneralAllocator::kHeapValidationLevelFull),
-                   "mpMemoryBlock->GetAllocator()->ValidateHeap(rw::core::GeneralAllocator::kHeapValidationLevelFull)");
+                   "mpMemoryBlock->GetAllocator()->ValidateHeap(rw::core::GeneralAllocator::kHeapValidationLevelFull)", CGS_ARTIST_FILE, 229);
 
         void* lpBlock = mpMemoryBlock->Malloc(liSize, 4);
 
-        CGS_ASSERT(mpMemoryBlock->GetAllocator()->ValidateHeap(
+        CGS_ASSERT_AT(mpMemoryBlock->GetAllocator()->ValidateHeap(
                        EA::Allocator::GeneralAllocator::kHeapValidationLevelFull),
-                   "mpMemoryBlock->GetAllocator()->ValidateHeap(rw::core::GeneralAllocator::kHeapValidationLevelFull)");
+                   "mpMemoryBlock->GetAllocator()->ValidateHeap(rw::core::GeneralAllocator::kHeapValidationLevelFull)", CGS_ARTIST_FILE, 231);
 
         if (lpBlock == 0)
         {

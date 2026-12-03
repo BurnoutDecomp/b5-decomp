@@ -37,7 +37,7 @@
 #include "GameSource/Network/Managers/BrnNetworkLiveRevengeManager.h"  // LiveRevengeManager / LiveRevengeProfile (profile + table)
 #include "GameSource/GameState/BrnCgsPlayerName.h"                     // CgsNetwork::PlayerName::GetPlayerName
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                     // CGS_ASSERT
-
+#define CGS_ARTIST_BRNNETWORKLIVEREVENGEDEBUGCOMPONENT_FILE "..\\..\\..\\GameSource\\Network/Debug Components/BrnNetworkLiveRevengeDebugComponent.cpp"
 // Asserts pass __FILE__; ARTIST's reads "..\\..\\..\\GameSource\\Network/Debug Components/BrnNetworkLiveRevengeDebugComponent.cpp".
 
 namespace BrnNetwork
@@ -191,10 +191,10 @@ namespace BrnNetwork
 
         UnregisterAll(lpDebugComponent);
 
-        CGS_ASSERT(lpDebugComponent != 0, "lpDebugComponent");
-        CGS_ASSERT(lpDebugComponent->mpLiveRevengeManager != 0, "lpDebugComponent->mpLiveRevengeManager");
-        CGS_ASSERT(lpDebugComponent->mpLiveRevengeManager->GetProfile() != 0,
-                   "lpDebugComponent->mpLiveRevengeManager->mpLiveRevengeProfile");
+        CGS_ASSERT_AT(lpDebugComponent != 0, "lpDebugComponent", CGS_ARTIST_BRNNETWORKLIVEREVENGEDEBUGCOMPONENT_FILE, 252);
+        CGS_ASSERT_AT(lpDebugComponent->mpLiveRevengeManager != 0, "lpDebugComponent->mpLiveRevengeManager", CGS_ARTIST_BRNNETWORKLIVEREVENGEDEBUGCOMPONENT_FILE, 253);
+        CGS_ASSERT_AT(lpDebugComponent->mpLiveRevengeManager->GetProfile() != 0,
+                   "lpDebugComponent->mpLiveRevengeManager->mpLiveRevengeProfile", CGS_ARTIST_BRNNETWORKLIVEREVENGEDEBUGCOMPONENT_FILE, 254);
 
         LiveRevengeProfile* lpProfile = lpDebugComponent->mpLiveRevengeManager->GetProfile();
         const s32 liCount = static_cast<s32>(lpProfile->maRelationshipTable.GetLength());
@@ -209,10 +209,10 @@ namespace BrnNetwork
     {
         LiveRevengeDebugComponent* lpDebugComponent = static_cast<LiveRevengeDebugComponent*>(lpUserData);
 
-        CGS_ASSERT(lpDebugComponent != 0, "lpDebugComponent");
-        CGS_ASSERT(lpDebugComponent->mpLiveRevengeManager != 0, "lpDebugComponent->mpLiveRevengeManager");
-        CGS_ASSERT(lpDebugComponent->mpLiveRevengeManager->GetProfile() != 0,
-                   "lpDebugComponent->mpLiveRevengeManager->mpLiveRevengeProfile");
+        CGS_ASSERT_AT(lpDebugComponent != 0, "lpDebugComponent", CGS_ARTIST_BRNNETWORKLIVEREVENGEDEBUGCOMPONENT_FILE, 278);
+        CGS_ASSERT_AT(lpDebugComponent->mpLiveRevengeManager != 0, "lpDebugComponent->mpLiveRevengeManager", CGS_ARTIST_BRNNETWORKLIVEREVENGEDEBUGCOMPONENT_FILE, 279);
+        CGS_ASSERT_AT(lpDebugComponent->mpLiveRevengeManager->GetProfile() != 0,
+                   "lpDebugComponent->mpLiveRevengeManager->mpLiveRevengeProfile", CGS_ARTIST_BRNNETWORKLIVEREVENGEDEBUGCOMPONENT_FILE, 280);
 
         LiveRevengeProfile* lpProfile = lpDebugComponent->mpLiveRevengeManager->GetProfile();
         const s32 liCount = static_cast<s32>(lpProfile->maRelationshipTable.GetLength());

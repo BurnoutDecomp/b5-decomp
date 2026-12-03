@@ -420,7 +420,7 @@ void StartTimeManager::UnregisterMessages()
 void StartTimeManager::UnregisterMessages(NetworkPlayerID lPlayerID)
 {
     NetworkPlayer* lpNetPlayer = mpPlayerManager->GetPlayerByID(lPlayerID);
-    CGS_ASSERT(lpNetPlayer, "lpNetPlayer");
+    CGS_ASSERT_AT(lpNetPlayer, "lpNetPlayer", CGS_ARTIST_FILE, 769);
 
     for (s32 liIndex = 0; liIndex < KI_MAX_MESSAGE_DATA; ++liIndex)
     {

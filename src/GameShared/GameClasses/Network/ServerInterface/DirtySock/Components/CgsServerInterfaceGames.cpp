@@ -805,14 +805,14 @@ namespace CgsNetwork
     void ServerInterfaceGames::UpdatePlayerParameters(s32 liPlayerID,
                                                       ServerInterfacePlayerParamsBase* lpPlayerParams)
     {
-        CGS_ASSERT(lpPlayerParams != 0, "lpPlayerParams");
-        CGS_ASSERT(IsLocalPlayerInGame(), "IsLocalPlayerInGame()");
-        CGS_ASSERT(liPlayerID != -1, "Invalid player ID");
+        CGS_ASSERT_AT(lpPlayerParams != 0, "lpPlayerParams", CGS_ARTIST_SERVER_GAMES_FILE, 1827);
+        CGS_ASSERT_AT(IsLocalPlayerInGame(), "IsLocalPlayerInGame()", CGS_ARTIST_SERVER_GAMES_FILE, 1828);
+        CGS_ASSERT_AT(liPlayerID != -1, "Invalid player ID", CGS_ARTIST_SERVER_GAMES_FILE, 1829);
 
         s32 i = 0;
         for (; ; ++i)
         {
-            CGS_ASSERT(IsLocalPlayerInGame(), "IsLocalPlayerInGame()");
+            CGS_ASSERT_AT(IsLocalPlayerInGame(), "IsLocalPlayerInGame()", CGS_ARTIST_SERVER_GAMES_FILE, 1726);
             if (i >= mLastGameRecord.iCount || mLastGameRecord.aOpponents[i].iIdent == liPlayerID)
                 break;
         }
@@ -820,7 +820,7 @@ namespace CgsNetwork
         char lacSelf[576];
         LobbyApiStatus(mpServerInterface->GetLobbyAPIRef(), KI_SELECT_USERINFO,
                        lacSelf, KI_STATUS_BUF_SIZE);
-        CGS_ASSERT(IsLocalPlayerInGame(), "IsLocalPlayerInGame()");
+        CGS_ASSERT_AT(IsLocalPlayerInGame(), "IsLocalPlayerInGame()", CGS_ARTIST_SERVER_GAMES_FILE, 1828);
         CGS_ASSERT(i < mLastGameRecord.iCount, "Could not find PlayerID");
 
         const s32 liLocalPlayerID = *reinterpret_cast<s32*>(lacSelf);
@@ -834,8 +834,8 @@ namespace CgsNetwork
             bool lbIsHost = false;
             if (IsLocalPlayerInGame() && *reinterpret_cast<s32*>(lacSelf2) == GetHostPlayerID())
                 lbIsHost = true;
-            CGS_ASSERT(lbIsHost,
-                       "Not the host but trying to modify another player's parameters");
+            CGS_ASSERT_AT(lbIsHost,
+                       "Not the host but trying to modify another player's parameters", CGS_ARTIST_SERVER_GAMES_FILE, 1845);
         }
 
         char* lpcBuffer = mpServerInterface->GetMessageBuffer();
@@ -1258,7 +1258,7 @@ namespace CgsNetwork
     {
         if (liIndex >= 0)
         {
-            CGS_ASSERT(mpFoundGames != 0, "mpFoundGames");
+            CGS_ASSERT_AT(mpFoundGames != 0, "mpFoundGames", CGS_ARTIST_SERVER_GAMES_FILE, 1337);
             if (liIndex < DispListCount(mpFoundGames))
             {
                 void* lpRecord = DispListIndex(mpFoundGames, liIndex);
@@ -1273,7 +1273,7 @@ namespace CgsNetwork
 
         // The streamed text also reports the found-game total (an inlined
         // GetNumberOfFoundGames, with its own assert).
-        CGS_ASSERT(mpFoundGames != 0, "mpFoundGames");
+        CGS_ASSERT_AT(mpFoundGames != 0, "mpFoundGames", CGS_ARTIST_SERVER_GAMES_FILE, 1337);
         CGS_ASSERT(liIndex >= 0 && liIndex < DispListCount(mpFoundGames), "Invalid game index specified: ");
         return false;
     }

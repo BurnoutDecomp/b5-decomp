@@ -47,7 +47,7 @@ struct LobbyApiRefT;       // opaque DirtySDK lobby API ref (matches CgsServerIn
 // the network sources compile as one unity TU (CgsNetworkUnity).
 #include <xtl.h>        // XUserSetContext
 #include "lobbyname.h"  // LobbyNameCmp
-
+#define CGS_ARTIST_CGSSERVERINTERFACEDIRTYSOCK_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Network/ServerInterface\\DirtySock\\CgsServerInterfaceDirtySock.h"
 
 
 
@@ -149,7 +149,7 @@ namespace CgsNetwork
                                               const ServerInterfacePlayerParamsBase* lpPlayerParams)
     {
         char* lpcBuffer = GetServerInterface()->GetMessageBuffer();
-        CGS_ASSERT(lpcBuffer != 0, "mpacMessageBuffer");
+        CGS_ASSERT_AT(lpcBuffer != 0, "mpacMessageBuffer", CGS_ARTIST_CGSSERVERINTERFACEDIRTYSOCK_H_FILE, 719);
         lpcBuffer[0] = 0;
 
         // On X360 the concrete game-params object is the committed leaf that carries
@@ -157,8 +157,8 @@ namespace CgsNetwork
         const ServerInterfaceGameParamsX360* lpX360 =
             static_cast<const ServerInterfaceGameParamsX360*>(lpGameParams);
 
-        CGS_ASSERT(lpX360->GetContextCount() < KI_MAX_SEARCH_PARAMS,
-                   "lpGameParams->miNumSearchContexts < KI_MAX_SEARCH_PARAMS");
+        CGS_ASSERT_AT(lpX360->GetContextCount() < KI_MAX_SEARCH_PARAMS,
+                   "lpGameParams->miNumSearchContexts < KI_MAX_SEARCH_PARAMS", CGS_ARTIST_FILE, 202);
 
         for (s32 i = 0; i < lpX360->GetContextCount(); ++i)
         {
@@ -181,13 +181,13 @@ namespace CgsNetwork
                                             const ServerInterfacePlayerParamsBase* lpPlayerParams)
     {
         char* lpcBuffer = GetServerInterface()->GetMessageBuffer();
-        CGS_ASSERT(lpcBuffer != 0, "mpacMessageBuffer");
+        CGS_ASSERT_AT(lpcBuffer != 0, "mpacMessageBuffer", CGS_ARTIST_CGSSERVERINTERFACEDIRTYSOCK_H_FILE, 719);
         lpcBuffer[0] = 0;
 
         const ServerInterfaceGameParamsX360* lpX360 =
             static_cast<const ServerInterfaceGameParamsX360*>(lpGameParams);
-        CGS_ASSERT(lpX360->GetContextCount() < KI_MAX_SEARCH_PARAMS,
-                   "lpGameParams->miNumSearchContexts < KI_MAX_SEARCH_PARAMS");
+        CGS_ASSERT_AT(lpX360->GetContextCount() < KI_MAX_SEARCH_PARAMS,
+                   "lpGameParams->miNumSearchContexts < KI_MAX_SEARCH_PARAMS", CGS_ARTIST_FILE, 242);
 
         ServerInterfaceGames::JoinGame(lpGameParams, lpPlayerParams);
     }
@@ -198,15 +198,15 @@ namespace CgsNetwork
                                                  const ServerInterfacePlayerParamsBase* lpPlayerParams)
     {
         char* lpcBuffer = mpServerInterface->GetMessageBuffer();
-        CGS_ASSERT(lpcBuffer != 0, "mpacMessageBuffer");
+        CGS_ASSERT_AT(lpcBuffer != 0, "mpacMessageBuffer", CGS_ARTIST_CGSSERVERINTERFACEDIRTYSOCK_H_FILE, 719);
 
         const ServerInterfaceQuickJoinParamsX360* lpParams =
             static_cast<const ServerInterfaceQuickJoinParamsX360*>(lpQuickJoinParams);
         const s32 liNumContexts = static_cast<s32>(lpParams->muX360Field_9C); // +0x9C
 
         *lpcBuffer = 0;
-        CGS_ASSERT(liNumContexts < KI_MAX_SEARCH_PARAMS,
-                   "lpSearchParams->miNumSearchContexts < KI_MAX_SEARCH_PARAMS");
+        CGS_ASSERT_AT(liNumContexts < KI_MAX_SEARCH_PARAMS,
+                   "lpSearchParams->miNumSearchContexts < KI_MAX_SEARCH_PARAMS", CGS_ARTIST_FILE, 270);
 
         TagFieldSetNumber(lpcBuffer, KI_MESSAGE_BUFFER_SIZE, "XNCONTEXTS", liNumContexts);
         TagFieldSetNumber(lpcBuffer, KI_MESSAGE_BUFFER_SIZE, "XNRANK", lpParams->IsRanked() ? 1 : 0); // +0x48
@@ -234,7 +234,7 @@ namespace CgsNetwork
     void ServerInterfaceGamesX360::SearchForGames(ServerInterfaceGameSearchParamsBase* lpSearchParams)
     {
         char* lpcBuffer = mpServerInterface->GetMessageBuffer();
-        CGS_ASSERT(lpcBuffer != 0, "mpacMessageBuffer");
+        CGS_ASSERT_AT(lpcBuffer != 0, "mpacMessageBuffer", CGS_ARTIST_CGSSERVERINTERFACEDIRTYSOCK_H_FILE, 719);
         *lpcBuffer = 0;
 
         ServerInterfaceGameSearchParamsX360* lpParams =
@@ -242,8 +242,8 @@ namespace CgsNetwork
         const s32 liNumContexts    = static_cast<s32>(lpParams->muX360Field_68); // +0x68
         const u32 luGameFlagsValue = lpParams->GetGameFlagsValue();              // +0x10
 
-        CGS_ASSERT(liNumContexts < KI_MAX_SEARCH_PARAMS,
-                   "lpSearchParams->miNumSearchContexts < KI_MAX_SEARCH_PARAMS");
+        CGS_ASSERT_AT(liNumContexts < KI_MAX_SEARCH_PARAMS,
+                   "lpSearchParams->miNumSearchContexts < KI_MAX_SEARCH_PARAMS", CGS_ARTIST_FILE, 328);
 
         TagFieldSetNumber(lpcBuffer, KI_MESSAGE_BUFFER_SIZE, "XNCONTEXTS", liNumContexts);
         TagFieldSetNumber(lpcBuffer, KI_MESSAGE_BUFFER_SIZE, "XNRANK",
@@ -271,8 +271,8 @@ namespace CgsNetwork
     // to the base updater.
     void ServerInterfaceGamesX360::UpdateGameParameters(ServerInterfaceGameParamsBase* lpGameParams)
     {
-        CGS_ASSERT(IsLocalPlayerHost(), "IsLocalPlayerHost()");
-        CGS_ASSERT(mpServerInterface->GetMessageBuffer() != 0, "mpacMessageBuffer");
+        CGS_ASSERT_AT(IsLocalPlayerHost(), "IsLocalPlayerHost()", CGS_ARTIST_FILE, 448);
+        CGS_ASSERT_AT(mpServerInterface->GetMessageBuffer() != 0, "mpacMessageBuffer", CGS_ARTIST_CGSSERVERINTERFACEDIRTYSOCK_H_FILE, 719);
 
         *mpServerInterface->GetMessageBuffer() = 0;
 

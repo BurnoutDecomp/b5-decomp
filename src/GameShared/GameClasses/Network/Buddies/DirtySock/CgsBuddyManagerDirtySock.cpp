@@ -451,10 +451,10 @@ namespace CgsNetwork
     //
     // A failed chat send asserts with the error code.
     // =========================================================================
-    void BuddyManagerBase::MessageSent(bool lbSuccess, s32 /*liError*/)
+    void BuddyManagerBase::MessageSent(bool lbSuccess, s32 liError)
     {
-        CGS_ASSERT(lbSuccess,
-                   "CgsNetwork::BuddyManagerBase::MessageSent" "FAILED TO SEND MESSAGE, error code: ");
+        CGS_ASSERT_STREAM_AT(lbSuccess,
+            __FUNCTION__ << "FAILED TO SEND MESSAGE, error code: " << liError, CGS_ARTIST_FILE, 900);
     }
 
     // =========================================================================
