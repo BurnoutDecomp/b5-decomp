@@ -260,7 +260,7 @@ void AttribSysModule::Destruct()
 // run an attribute-database garbage-collect pass.
 void AttribSysModule::Update(const AttribSysIO::InputBuffer* lpInputBuffer)
 {
-    CGS_ASSERT(lpInputBuffer != 0, "lpInputBuffer != NULL");
+    CGS_ASSERT_AT(lpInputBuffer != 0, "lpInputBuffer != NULL", CGS_ARTIST_FILE, 271);
 
     ProcessInputs(lpInputBuffer);
 

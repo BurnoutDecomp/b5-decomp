@@ -80,7 +80,7 @@ namespace CgsResource
         for (u32 luIndex = 0; luIndex < luNumRequests; )
         {
             // Tripwire: a merge must never run off the end of the node list.
-            CGS_ASSERT_AT(liNode <= liLastNode, "Gone past end of heap\n", CGS_ARTIST_CGSINTELLIFRAGPOOLMODULESTATE_FILE, 222);
+            CGS_ASSERT_STREAM_AT(liNode <= liLastNode, "Gone past end of heap\n", CGS_ARTIST_CGSINTELLIFRAGPOOLMODULESTATE_FILE, 222);
 
             u32 luAlignedSize = (lpRequest->muSize + luAlignment - 1) & luAlignMask;
 

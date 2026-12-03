@@ -1006,7 +1006,7 @@ namespace CgsFileSystem
             if (muCacheId != 0xFFFFFFFFu)
             {
 
-                CGS_ASSERT(mpFileSystem != 0, "mpFileSystem\n");
+                CGS_ASSERT_AT(mpFileSystem != 0, "mpFileSystem\n", CGS_ARTIST_FILE, 1030);
                 // (X360 debug disk-cache-entry bookkeeping here compiled to dead loads with no
                 // observable store in ARTIST — nothing to reproduce.)
             }

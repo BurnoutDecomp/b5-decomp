@@ -2095,7 +2095,7 @@ bool BundleLoaderModule::CheckForLoads(BundleLoaderIO::OutputBuffer* lpOutput) /
         RunningLoad lRunning = {lRequest};
         mQueuedLoads.Push(&lRunning);
     }
-    CGS_ASSERT(!mabStreamBuffersUsed[liNextStream], "Attempting to open stream with buffer that's already in use\n");
+    CGS_ASSERT_STREAM_AT(!mabStreamBuffersUsed[liNextStream], "Attempting to open stream with buffer that's already in use\n", CGS_ARTIST_BUNDLE_LOADER_FILE, 1922);
     mabStreamBuffersUsed[liNextStream] = true;
     lpOutput->GetStreamRequestQueue()->AddEvent(
         reinterpret_cast<const CgsModule::Event*>(&lOpen), 16, sizeof(lOpen));

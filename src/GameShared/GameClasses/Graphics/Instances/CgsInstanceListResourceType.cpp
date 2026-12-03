@@ -6,7 +6,7 @@
 #include "GameShared/GameClasses/System/Resource/CgsResourceLoadBase.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Graphics/Instances/CgsInstance.h"   // the on-disc InstanceList/Instance layout
-
+#define CGS_ARTIST_CGSINSTANCELISTRESOURCETYPE_FILE "..\\..\\..\\GameShared\\GameClasses\\Graphics/Instances/CgsInstanceListResourceType.cpp"
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   CgsGraphics::InstanceListResourceType::GetTypeID  @ 0x827E6EE8  (EXECUTED in goal trace)
 //   CgsGraphics::InstanceListResourceType::FixDown    @ 0x827F94C8
@@ -129,8 +129,8 @@ namespace CgsGraphics
                 Instance* lpInstance = lpList->GetInstance(luI);
                 SerialisedModel* lpModel = PointerFromU32<SerialisedModel>(lpInstance->mpModel.muSlot);
 
-                CGS_ASSERT(lpModel != 0, "lpModel");                          // :245
-                CGS_ASSERT(lpModel->GetNumLods() > 0, "lpModel->GetNumLods() > 0"); // :246
+                CGS_ASSERT_AT(lpModel != 0, "lpModel", CGS_ARTIST_CGSINSTANCELISTRESOURCETYPE_FILE, 245);                          // :245
+                CGS_ASSERT_AT(lpModel->GetNumLods() > 0, "lpModel->GetNumLods() > 0", CGS_ARTIST_CGSINSTANCELISTRESOURCETYPE_FILE, 246); // :246
                 if (lpModel->GetNumLods() == 0)
                 {
                     continue;

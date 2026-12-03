@@ -226,7 +226,7 @@ void Im3d::Construct(rw::IResourceAllocator* lpAllocator)
         const bool lbFound = renderengine::ProgramBuffer::GetVariableHandleByName(
             reinterpret_cast<const renderengine::ProgramBufferData*>(mapPixelProgramBuffer[1]),
             reinterpret_cast<const u8*>("gvMaskUseFlags"), &maMask[0].mPixelMaskUseHandle) != 0;
-        CGS_ASSERT(lbFound, "GetPixelProgram( leMaskShader )->GetVariableHandleByName(\"gvMaskUseFlags\", maMask[ liShader ].mPixelMaskUseHandle)");
+        CGS_ASSERT_AT(lbFound, "GetPixelProgram( leMaskShader )->GetVariableHandleByName(\"gvMaskUseFlags\", maMask[ liShader ].mPixelMaskUseHandle)", CGS_ARTIST_CGSIM3D_FILE, 136);
     }
     maMask[0].mvPixelMask.SetZero();
     const char* const lapFormats[3] = { "gvMask%cPositionMinMax", "gvMask%cUVStartEnd", "gvMask%cUVDifference" };

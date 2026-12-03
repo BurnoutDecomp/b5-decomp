@@ -1215,7 +1215,7 @@ void OverlapCullingModule::DoInternalCollision(s32 liVolumeInstanceIndex,
 // ---------------------------------------------------------------------------
 void OverlapCullingModule::ProcessInternalCollisions(OverlapCullingIO::OutputBuffer* lpOutputBuffer)
 {
-    CGS_ASSERT(lpOutputBuffer != NULL, "lpOutputBuffer != NULL");  // .cpp:684
+    CGS_ASSERT_AT(lpOutputBuffer != NULL, "lpOutputBuffer != NULL", CGS_ARTIST_ASSERT_FILE, 684);  // .cpp:684
 
     for (s32 liVolumeInstanceIndex = mabIsUsingInternalCollision.GetFirstNonZeroBit();
          liVolumeInstanceIndex >= 0;

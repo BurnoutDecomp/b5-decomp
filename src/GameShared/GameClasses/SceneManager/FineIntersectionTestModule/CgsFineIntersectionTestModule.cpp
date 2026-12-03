@@ -616,7 +616,7 @@ namespace
             luMask = lpQuery->mbExcludeParts ? lExcludeId.GetPartComparisonMask() : ~0u;
             luExclude = luMask & static_cast<u32>(lExcludeId);
         }
-        CGS_ASSERT(lpOutResult != 0, "lpOutResult != NULL");
+        CGS_ASSERT_AT(lpOutResult != 0, "lpOutResult != NULL", CGS_ARTIST_ASSERT_FILE, 228);
         lpOutResult->mQueryId = lpQuery->mQueryId;
         s32 liCount = 0;
         const LineTestIntersection* lpFirst = 0;

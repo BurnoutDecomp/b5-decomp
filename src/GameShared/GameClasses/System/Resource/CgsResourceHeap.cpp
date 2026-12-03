@@ -277,7 +277,7 @@ namespace CgsResource
 
 
 
-        CGS_ASSERT(reinterpret_cast<uintptr_t>(lpOwner) != 0xFFFFFFFFu, "reinterpret_cast<uintptr_t>(lpOwner) != 0xFFFFFFFF");
+        CGS_ASSERT_AT(reinterpret_cast<uintptr_t>(lpOwner) != 0xFFFFFFFFu, "reinterpret_cast<uintptr_t>(lpOwner) != 0xFFFFFFFF", CGS_ARTIST_RESOURCE_HEAP_FILE, 274);
 
         if (luSize == 0)
             luSize = 1;
@@ -338,7 +338,7 @@ namespace CgsResource
 
         ++miAllocationNumber;
         mbUpdated = true;
-        CGS_ASSERT((reinterpret_cast<uintptr_t>(lpcAllocAddr) % muHeapAlignment) == 0, "((int)lpcAddress % muHeapAlignment) == 0");
+        CGS_ASSERT_AT((reinterpret_cast<uintptr_t>(lpcAllocAddr) % muHeapAlignment) == 0, "((int)lpcAddress % muHeapAlignment) == 0", CGS_ARTIST_RESOURCE_HEAP_FILE, 471);
         return lpcAllocAddr;
     }
 
@@ -1407,7 +1407,7 @@ namespace CgsResource
         for (u32 luRequest = 0; luRequest < luNumRequests; ++luRequest)
         {
             HeapEntryNode* lpTemp = mUnusedNodes.RemoveHead();
-            CGS_ASSERT(lpTemp != 0, "Unable to get a free node to use for temporary storage - maybe need more?\n");
+            CGS_ASSERT_STREAM_AT(lpTemp != 0, "Unable to get a free node to use for temporary storage - maybe need more?\n", CGS_ARTIST_RESOURCE_HEAP_FILE, 1373);
 
             const u16 luNode = lpRelocateRequests[luRequest].muNode;
             lpTemp->SetData(mpNodes[luNode].GetData());
@@ -1419,14 +1419,14 @@ namespace CgsResource
         for (u32 luRequest = 0; luRequest < luNumRequests; ++luRequest)
         {
             HeapEntryNode* lpTemp = lTempNodes.RemoveHead();
-            CGS_ASSERT(lpTemp != 0, "Ran out of temp nodes before finishing request processing\n");
+            CGS_ASSERT_STREAM_AT(lpTemp != 0, "Ran out of temp nodes before finishing request processing\n", CGS_ARTIST_RESOURCE_HEAP_FILE, 1393);
 
             RelocateRequest& lRequest     = lpRelocateRequests[luRequest];
             char*            lpcDestination = mpcAddress + lRequest.muDestOffset;
 
             void* lpMoved = Malloc(lpTemp->GetData()->GetSize(), "", lpTemp->GetData()->GetOwner(),
                                    0xFFFF, &luFoundIndex, false, true, lpcDestination);
-            CGS_ASSERT(static_cast<char*>(lpMoved) == lpcDestination, "Failed to allocate to fixed address\n");
+            CGS_ASSERT_STREAM_AT(static_cast<char*>(lpMoved) == lpcDestination, "Failed to allocate to fixed address\n", CGS_ARTIST_RESOURCE_HEAP_FILE, 1409);
             (void)lpMoved;
 
             lRequest.muNode = luFoundIndex;

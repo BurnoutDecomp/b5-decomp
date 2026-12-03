@@ -11,19 +11,19 @@ namespace CgsDev
     // ARTIST 0x82819118 inlines both across native capture and rebasing.
     void StackUnpickBase::Clear()
     {
-        miNumStackAddresses = 0;
-        for (s32 liIndex = 0; liIndex < KI_MAX_STACK_ADDRESSES; ++liIndex)
+        miStackSize = 0;
+        for (s32 liIndex = 0; liIndex < KI_MAX_STACK; ++liIndex)
         {
-            maAdjustedStack[liIndex] = 0;
             maStack[liIndex] = 0;
+            maRawStack[liIndex] = 0;
         }
     }
 
     void StackUnpickBase::CalcStackSize()
     {
-        miNumStackAddresses = 0;
-        while (miNumStackAddresses < KI_MAX_STACK_ADDRESSES && maStack[miNumStackAddresses])
-            ++miNumStackAddresses;
+        miStackSize = 0;
+        while (miStackSize < KI_MAX_STACK && maRawStack[miStackSize])
+            ++miStackSize;
     }
 
     uintptr_t StackUnpickBase::GetStackAddress(s32 liIndex) const
@@ -35,23 +35,23 @@ namespace CgsDev
                 CGS_ASSERT_LOCATION("..\\..\\..\\GameShared\\GameClasses\\Development/StackUnpick/CgsStackUnpick.cpp", 74));
             CgsDev::Assert::EndAssert();
         }
-        if (liIndex >= miNumStackAddresses)
+        if (liIndex >= miStackSize)
             return 0;
-        return maAdjustedStack[liIndex];
+        return maStack[liIndex];
     }
 
     void StackUnpickBase::RemoveFirstItemInStack()
     {
-        if (miNumStackAddresses > 0)
+        if (miStackSize > 0)
         {
-            for (s32 liIndex = 0; liIndex < miNumStackAddresses - 1; ++liIndex)
+            for (s32 liIndex = 0; liIndex < miStackSize - 1; ++liIndex)
             {
-                maAdjustedStack[liIndex] = maAdjustedStack[liIndex + 1];
                 maStack[liIndex] = maStack[liIndex + 1];
+                maRawStack[liIndex] = maRawStack[liIndex + 1];
             }
-            --miNumStackAddresses;
-            maAdjustedStack[miNumStackAddresses] = 0;
-            maStack[miNumStackAddresses] = 0;
+            --miStackSize;
+            maStack[miStackSize] = 0;
+            maRawStack[miStackSize] = 0;
         }
     }
 
@@ -63,8 +63,8 @@ namespace CgsDev
     bool StackUnpickX360::Prepare()
     {
         Clear();
-        const HRESULT lResult = DmCaptureStackBackTrace(KI_MAX_STACK_ADDRESSES,
-            reinterpret_cast<PVOID*>(maStack));
+        const HRESULT lResult = DmCaptureStackBackTrace(KI_MAX_STACK,
+            reinterpret_cast<PVOID*>(maRawStack));
         if (FAILED(lResult))
         {
             Clear();
@@ -87,7 +87,7 @@ namespace CgsDev
         // ARTIST initializes the module cursor and fallback base before copying the stack.
         PDM_WALK_MODULES lpWalk = 0;
         uintptr_t luModuleBase = 0x82000000u;
-        std::memcpy(maAdjustedStack, maStack, sizeof(maStack));
+        std::memcpy(maStack, maRawStack, sizeof(maRawStack));
         DM_XBE lXbe;
         std::memset(&lXbe, 0, sizeof(lXbe));
         if (FAILED(DmGetXbeInfo(0, &lXbe)))
@@ -111,11 +111,11 @@ namespace CgsDev
         if (lResult != XBDM_ENDOFLIST)
             return false;
         DmCloseLoadedModules(lpWalk);
-        for (s32 liIndex = 0; liIndex < miNumStackAddresses; ++liIndex)
+        for (s32 liIndex = 0; liIndex < miStackSize; ++liIndex)
         {
-            const uintptr_t luAddress = maAdjustedStack[liIndex];
+            const uintptr_t luAddress = maStack[liIndex];
             if (luAddress && luAddress >= luModuleBase)
-                maAdjustedStack[liIndex] = luAddress - luModuleBase + luBaseAddress;
+                maStack[liIndex] = luAddress - luModuleBase + luBaseAddress;
         }
         return true;
     }

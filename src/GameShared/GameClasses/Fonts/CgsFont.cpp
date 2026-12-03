@@ -128,7 +128,7 @@ namespace CgsResource
     // queued line (newlines render as gaps in the scrolling ribbon).
     float Font::GetStringWidthIgnoringNewlines(const CgsUtf8* lpUtf8String) const
     {
-        CGS_ASSERT_AT(lpUtf8String != 0, "Invalid string pointer", CGS_ARTIST_CGSFONT_FILE, 128);   // CgsFont.cpp:128
+        CGS_ASSERT_STREAM_AT(lpUtf8String != 0, "Invalid string pointer", CGS_ARTIST_CGSFONT_FILE, 128);   // CgsFont.cpp:128
         if (lpUtf8String == 0 || *lpUtf8String == 0)
             return 0.0f;
 

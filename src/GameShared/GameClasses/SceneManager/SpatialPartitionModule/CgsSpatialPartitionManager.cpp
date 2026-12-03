@@ -89,8 +89,8 @@ bool SpatialPartitionManager::Prepare(SpatialPartitionConstructParams* lpConstru
                 meSpatialPartitionType = lpConstructParams->meType;
                 if (meSpatialPartitionType == E_SPATIAL_PARTITION_TYPE_SPHERE_TREE)
                 {
-                    CGS_FAIL(
-                        "Sphere tree is not currently supported - needs updating to suit new scene stuff\n");
+                    CGS_FAIL_STREAM_AT("Sphere tree is not currently supported - needs updating to suit new scene stuff\n",
+                        CGS_ARTIST_CGSSPATIALPARTITIONMANAGER_FILE, 129);
                 }
                 else if (meSpatialPartitionType != E_SPATIAL_PARTITION_TYPE_LOOSE_OCTREE)
                 {
@@ -113,7 +113,7 @@ bool SpatialPartitionManager::Prepare(SpatialPartitionConstructParams* lpConstru
                 // dispatches Construct through its vtable. There is no early return on this arm.
                 // (A sibling invention in Release is on record as having caused a real bug; an
                 // invented guard turns a shipped crash into a silently un-built partition.)
-                CGS_ASSERT(mpSpatialPartition != NULL, "mpSpatialPartition != NULL");
+                CGS_ASSERT_AT(mpSpatialPartition != NULL, "mpSpatialPartition != NULL", CGS_ARTIST_CGSSPATIALPARTITIONMANAGER_FILE, 142);
                 mpSpatialPartition->Construct(lpConstructParams, lpSceneAllocator);
             }
             mePrepareStage++;   // -> SCENE_GRAPH
@@ -132,7 +132,7 @@ bool SpatialPartitionManager::Prepare(SpatialPartitionConstructParams* lpConstru
             return false;
 
         default:
-            CGS_FAIL("Unrecognised release state");
+            CGS_FAIL_AT("Unrecognised release state", CGS_ARTIST_CGSSPATIALPARTITIONMANAGER_FILE, 161);
             return false;
     }
 }

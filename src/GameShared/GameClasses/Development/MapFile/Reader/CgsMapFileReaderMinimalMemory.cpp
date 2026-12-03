@@ -85,7 +85,7 @@ namespace MapFile
         for (u32 luRecord = 0; luRecord < luNumRecords; ++luRecord)
         {
             const Record* const lpRecord = reinterpret_cast<const Record*>(maReadBuffer + luRecord * sizeof(Record));
-            const s32 liStackCount = mpCallstack->GetNumStackAddresses();
+            const s32 liStackCount = mpCallstack->GetStackSize();
             const u32 luNumFrames = static_cast<u32>(liStackCount <= KI_MAX_STACK_RESULTS ? liStackCount : KI_MAX_STACK_RESULTS);
             for (u32 luFrame = 0; luFrame < luNumFrames; ++luFrame)
             {

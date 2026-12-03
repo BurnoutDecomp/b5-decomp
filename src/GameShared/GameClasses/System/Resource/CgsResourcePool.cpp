@@ -398,7 +398,7 @@ namespace CgsResource
     // returned (the X360 also fires a formatted "heap out of space" assert).
     bool Pool::AllocateMemoryForResource(Entry* lpEntry, const char* lpcDebugName, void* lpOwner, const Type* lpResourceType)
     {
-        CGS_ASSERT(mbIsValid, "Pool is not valid\n");   // CgsResourcePool.cpp:573
+        CGS_ASSERT_STREAM_AT(mbIsValid, "Pool is not valid\n", CGS_ARTIST_POOL_FILE, 573);   // CgsResourcePool.cpp:573
 
         const bool lbAllocateFromTop =
             (lpResourceType != 0) ? lpResourceType->GetCachedCanDefrag() : false;   // Type+4 flag
@@ -707,7 +707,7 @@ namespace CgsResource
         // block to the same maximum type alignment used by the shared requirement calculator.
         laPoolAllocators[E_MEMTYPE_MAINMEMORY].SetAlignment(lStorageLayout.mAlignment);
         void* lpOverheadBlock = laPoolAllocators[E_MEMTYPE_MAINMEMORY].Malloc(luOverheadSize);
-        CGS_ASSERT(lpOverheadBlock != 0, "Failed to allocate overhead memory for pool");   // :289
+        CGS_ASSERT_STREAM_AT(lpOverheadBlock != 0, "Failed to allocate overhead memory for pool\n", CGS_ARTIST_POOL_FILE, 289);   // :289
 
         // copy the pool name (X360 asserts < 32 chars and uses CgsStringUtils; a bounded copy here)
         {
@@ -759,7 +759,7 @@ namespace CgsResource
             const HeapInfo& lrHeapInfo = lpOptions->maHeapInfo[luMemType];
             if (lrHeapInfo.muHeapMemorySize == 0)
                 continue;
-            CGS_ASSERT(lrHeapInfo.muHeapAlignment >= 16, "For performance reasons heaps must have a minimum alignment of 16 bytes!");   // :353
+            CGS_ASSERT_STREAM_AT(lrHeapInfo.muHeapAlignment >= 16, "For performance reasons heaps must have a minimum alignment of 16 bytes!\n", CGS_ARTIST_POOL_FILE, 353);   // :353
             lOverheadAllocator.SetAlignment(__alignof(Heap::HeapEntryNode));
             maHeaps[luMemType].Prepare(lrHeapInfo.muMaxNodes, &lOverheadAllocator, lapHeapMemory[luMemType],
                                        lrHeapInfo.muHeapMemorySize, lrHeapInfo.muHeapAlignment, macName);
@@ -1009,10 +1009,10 @@ namespace CgsResource
     bool Pool::ReAllocateMemoryForEntry(ID lId, Entry::ResourceDescriptor* lpDescriptor,
                                         s32 liNumImports, SmallResource* lpResource)
     {
-        CGS_ASSERT_AT(mbIsValid, "Pool is not valid\n", CGS_ARTIST_POOL_FILE, 3165);
+        CGS_ASSERT_STREAM_AT(mbIsValid, "Pool is not valid\n", CGS_ARTIST_POOL_FILE, 3165);
         s32 liSlot;
         Entry* lpEntry = FindResource(lId, false, 2, &liSlot);
-        CGS_ASSERT_AT(lpEntry != 0, "Failed to find entry to delete memory for\n", CGS_ARTIST_POOL_FILE, 3177);
+        CGS_ASSERT_STREAM_AT(lpEntry != 0, "Failed to find entry to delete memory for\n", CGS_ARTIST_POOL_FILE, 3177);
         SmallResource lResource;
         for (s32 t = 0; t < 3; ++t)
         {
@@ -1023,7 +1023,7 @@ namespace CgsResource
                 u16 luNode;
                 void* lpMemory = maHeaps[t].Malloc(luSize, "", reinterpret_cast<void*>(static_cast<uintptr_t>(liSlot)),
                     0xFFFF, &luNode, true, true, 0);
-                CGS_ASSERT_AT(lpMemory != 0, "Failed to re-allocate memory\n", CGS_ARTIST_POOL_FILE, 3196);
+                CGS_ASSERT_STREAM_AT(lpMemory != 0, "Failed to re-allocate memory\n", CGS_ARTIST_POOL_FILE, 3196);
                 lResource.m_baseResources[t] = lpMemory;
                 lpEntry->mauHeapIndices[t] = luNode;
             }
@@ -1282,7 +1282,7 @@ namespace CgsResource
     // ExecuteBatchRelocation has already assigned the request's destination node.
     bool Pool::AddResourceToScratchPool(u32 luIndex)
     {
-        CGS_ASSERT_AT(mbIsValid, "Pool is not valid\n", CGS_ARTIST_POOL_FILE, 2358);
+        CGS_ASSERT_STREAM_AT(mbIsValid, "Pool is not valid\n", CGS_ARTIST_POOL_FILE, 2358);
         const s32 liEntryId = static_cast<s32>(reinterpret_cast<uintptr_t>(mpRelocateSources[luIndex].mpOwner));
         Entry* lpEntry = &mpResourceEntries[liEntryId];
         void* lpDestination = maHeaps[miDefragMemType].GetBaseAddress() + mpRelocateRequests[luIndex].muDestOffset;
@@ -1320,7 +1320,7 @@ namespace CgsResource
     // type's rebasing callback, matching the original observable ordering.
     bool Pool::RebaseResourceToScratchPool(s32 liIndex)
     {
-        CGS_ASSERT(mbIsValid, "Pool is not valid\n");
+        CGS_ASSERT_STREAM_AT(mbIsValid, "Pool is not valid\n", CGS_ARTIST_POOL_FILE, 2403);
         ScratchEntry* lpScratch = mpCurrentScratchPool->GetEntry(liIndex);
         Entry* lpEntry = &mpResourceEntries[lpScratch->miEntryId];
         rw::Resource lSource, lDest; // Native default constructor clears all five lanes.
@@ -1339,7 +1339,7 @@ namespace CgsResource
     // ARTIST 828ED778: the same publication order when leaving scratch space.
     bool Pool::RebaseResourceFromScratchPool(s32 liIndex)
     {
-        CGS_ASSERT(mbIsValid, "Pool is not valid\n");
+        CGS_ASSERT_STREAM_AT(mbIsValid, "Pool is not valid\n", CGS_ARTIST_POOL_FILE, 2473);
         ScratchEntry* lpScratch = mpCurrentScratchPool->GetEntry(liIndex);
         Entry* lpEntry = &mpResourceEntries[lpScratch->miEntryId];
         rw::Resource lSource, lDest; // Native default constructor clears all five lanes.

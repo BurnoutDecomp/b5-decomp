@@ -22,11 +22,11 @@ namespace CgsDev
     s32 PerfMonGpu::AddMonitor(const char* lpcString, const rw::RGBA& lrColour,
                                f32 lfGPUBudget)
     {
-        CGS_ASSERT(miMaxMonitor < KI_PERFMONGPUMAXMONITORS,
-                   "miMaxMonitor < KI_PERFMONGPUMAXMONITORS");
-        CGS_ASSERT(lpcString, "lpcString != NULL");
-        CGS_ASSERT(std::strlen(lpcString) <= KI_PERFMONGPUMAXSTRINGLENGTH - 1,
-                   "strlen(lpcString) <= (KI_PERFMONGPUMAXSTRINGLENGTH-1)");
+        CGS_ASSERT_AT(miMaxMonitor < KI_PERFMONGPUMAXMONITORS,
+                   "miMaxMonitor < KI_PERFMONGPUMAXMONITORS", CGS_ARTIST_CGSPERFMONGPU_FILE, 74);
+        CGS_ASSERT_AT(lpcString, "lpcString != NULL", CGS_ARTIST_CGSPERFMONGPU_FILE, 77);
+        CGS_ASSERT_AT(std::strlen(lpcString) <= KI_PERFMONGPUMAXSTRINGLENGTH - 1,
+                   "strlen(lpcString) <= (KI_PERFMONGPUMAXSTRINGLENGTH-1)", CGS_ARTIST_CGSPERFMONGPU_FILE, 78);
 
         for (s32 liIndex = 0; liIndex < miMaxMonitor; ++liIndex)
             CGS_ASSERT(std::strcmp(maMonitors[liIndex].macName, lpcString) != 0,

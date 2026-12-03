@@ -344,8 +344,8 @@ namespace
                 s32    liResourceIndex;
                 Entry* lpFound = mpPool->FindResourceWithDependencies(lrEntry.mResourceId, &lpContainingPool,
                                                                       false, 2, &liResourceIndex);
-                CGS_ASSERT_AT(lpFound != 0, "Failed to find entry to delete memory for\n", CGS_ARTIST_CGSLIVEUPDATEPOOLMODULESTATE_FILE, 423);                        // :423
-                CGS_ASSERT_AT(lpFound->mpResourceType->GetCachedId() == lrEntry.muResourceTypeId, "Type mismatch during live upate\n", CGS_ARTIST_CGSLIVEUPDATEPOOLMODULESTATE_FILE, 425);   // :425
+                CGS_ASSERT_STREAM_AT(lpFound != 0, "Failed to find entry to delete memory for\n", CGS_ARTIST_CGSLIVEUPDATEPOOLMODULESTATE_FILE, 423);                        // :423
+                CGS_ASSERT_STREAM_AT(lpFound->mpResourceType->GetCachedId() == lrEntry.muResourceTypeId, "Type mismatch during live upate\n", CGS_ARTIST_CGSLIVEUPDATEPOOLMODULESTATE_FILE, 425);   // :425
 
                 if (CgsDev::Message::gxMessageFilterFlags & 1)
                 {

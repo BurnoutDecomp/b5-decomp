@@ -507,7 +507,7 @@ namespace CgsFileSystem
                 lpDevice->Shutdown();
                 return 0;              // the worker thread exits
             default:
-                CGS_FAIL_AT("Unrecognised operation\n", CGS_DEVICE_MANAGER_ARTIST_FILE, 945);
+                CGS_FAIL_STREAM_AT("Unrecognised operation\n", CGS_DEVICE_MANAGER_ARTIST_FILE, 945);
                 break;
             }
         }

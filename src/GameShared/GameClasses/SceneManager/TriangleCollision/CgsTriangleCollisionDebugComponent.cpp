@@ -372,7 +372,7 @@ namespace CgsSceneManager
     void TriangleCollisionDebugComponent::DrawPolySoups(
         CgsDev::Debug3DImmediateRender* lpRenderer)
     {
-        CGS_ASSERT(lpRenderer != 0, "lpDisplay != NULL");
+        CGS_ASSERT_AT(lpRenderer != 0, "lpDisplay != NULL", CGS_ARTIST_CGSTRIANGLECOLLISIONDEBUGCOMPONENT_FILE, 1029);
 
         static const u32 KAU_SOUP_COLOURS[16] =
         {

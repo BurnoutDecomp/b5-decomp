@@ -2067,8 +2067,8 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
 
             if (muLoadedSoundBundlesCount == 1)
             {
-                CGS_ASSERT(strstr(lacVehicleID, "VEH_") != 0,
-                           "strstr( lacVehicleID, \"VEH_\" )");   // X360 line 4684
+                CGS_ASSERT_AT(strstr(lacVehicleID, "VEH_") != 0,
+                           "strstr( lacVehicleID, \"VEH_\" )", CGS_ARTIST_FILE, 4684);   // X360 line 4684
 
                 const VehicleListEntry* lpVehicleListEntry =
                     mVehicleList.GetVehicleData(CgsIDCompress(lacVehicleID + 4));

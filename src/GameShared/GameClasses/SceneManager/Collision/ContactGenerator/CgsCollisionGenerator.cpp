@@ -870,7 +870,7 @@ namespace CgsCollision
         u32                                       lu32UserTagA,
         u16                                       lu16UserTagB)
     {
-        CGS_ASSERT(lrLine.IsValid(), "Invalid line\n");   // :880
+        CGS_ASSERT_STREAM_AT(lrLine.IsValid(), "Invalid line\n", CGS_ARTIST_CGSCOLLISIONGENERATOR_FILE, 880);   // :880
 
         const s32 liResultListIndex =
             PrepareNewPrimitiveTestResultsList(lu16MaxNumResults, lu32UserTagA, lu16UserTagB);

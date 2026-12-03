@@ -202,7 +202,7 @@ s32 VolumeManager::AddDynamicVolume(VolumeId lVolumeId,
     CGS_ASSERT_AT(lfMinY <= lfMaxY, "Inside out bounding box for volume instance id ", CGS_ARTIST_CGSVOLUMEMANAGER_FILE, 149);
 
     const s32 liIndex = mVolumePool.AllocateObject();          // DWARF liIndex (:153)
-    CGS_ASSERT_AT(liIndex != KI_INVALID_VOLUME_INDEX, "Exceeded Scene Manager Volume allocation", CGS_ARTIST_CGSVOLUMEMANAGER_FILE, 154);
+    CGS_ASSERT_STREAM_AT(liIndex != KI_INVALID_VOLUME_INDEX, "Exceeded Scene Manager Volume allocation", CGS_ARTIST_CGSVOLUMEMANAGER_FILE, 154);
 
     const s32 liStoreIndex = mVolumeStore.AddVolume(lpVolume); // DWARF liStoreIndex (:156)
 

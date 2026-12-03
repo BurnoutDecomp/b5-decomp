@@ -490,7 +490,7 @@ namespace CgsGraphics
         if (mpIm3dRenderBuffer != 0)
         {
             // 3D: hand back the temp-vertex scratch (filled as 2D, widened to 3D in RenderBufferRenderEnd).
-            CGS_ASSERT(luVertexCount < KU_MAX_VERTICES, "luNumVertices<KU_MAX_VERTICES");
+            CGS_ASSERT_AT(luVertexCount < KU_MAX_VERTICES, "luNumVertices<KU_MAX_VERTICES", CGS_ARTIST_CGSFONTRENDERER_FILE, 1729);
             CGS_ASSERT(!mabTempVerticesInUse[leType], "Cannot nest text renders in 3D");
             mabTempVerticesInUse[leType] = true;
             return maaTempVertices[leType];
@@ -690,7 +690,7 @@ namespace CgsGraphics
         }
         if (mpIm3dRenderBuffer != 0)
         {
-            CGS_ASSERT(luVertexCount < KU_MAX_VERTICES, "luNumVertices<KU_MAX_VERTICES");
+            CGS_ASSERT_AT(luVertexCount < KU_MAX_VERTICES, "luNumVertices<KU_MAX_VERTICES", CGS_ARTIST_CGSFONTRENDERER_FILE, 1769);
             CGS_ASSERT(mabTempVerticesInUse[leType], "Temporary text vertices are not in use");
             CGS_ASSERT(lpVertices == maaTempVertices[leType], "lpVertices == maaTempVertices[leType]");
             Im3dVertex* const lpOut3d = mpIm3dRenderBuffer->RenderStart(luVertexCount);

@@ -765,9 +765,9 @@ namespace CgsLanguage
                                                      s32 liNumParams, const char* const* lppcParams,
                                                      const ParameterFormatType* lpeParamFormatTypes)
     {
-        CGS_ASSERT_AT(lpacBuffer != 0, "Target field is invalid in LanguageManager::FormatText", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1127);   // cpp:1127
-        CGS_ASSERT_AT(lpcSourceText != 0, "Text field is invalid in TextField::SetLocalisedText", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1128);  // cpp:1128
-        CGS_ASSERT_AT(liNumParams > 0 && liNumParams < 4, "Wrong number of Parameters int SetLocalisedText", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1129); // cpp:1129
+        CGS_ASSERT_STREAM_AT(lpacBuffer != 0, "Target field is invalid in LanguageManager::FormatText", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1127);   // cpp:1127
+        CGS_ASSERT_STREAM_AT(lpcSourceText != 0, "Text field is invalid in TextField::SetLocalisedText", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1128);  // cpp:1128
+        CGS_ASSERT_STREAM_AT(liNumParams > 0 && liNumParams < 4, "Wrong number of Parameters int SetLocalisedText", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1129); // cpp:1129
 
         bool lbAnyParamFailed = false;
 
@@ -1577,11 +1577,11 @@ namespace CgsLanguage
     bool LanguageManager::FormatText(char* lpacBuffer, u32 luBufferSize,
                                      const char* lpcSourceText, ParameterFormatType leType)
     {
-        CGS_ASSERT_AT(lpacBuffer != 0, "Target field is invalid in TextField::FormatText", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 697);
-        CGS_ASSERT_AT(lpcSourceText != 0, "Text field is invalid in TextField::FormatText", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 698);
-        CGS_ASSERT_AT(std::strlen(lpcSourceText) < luBufferSize,
-                   "Text string too long in TextField::FormatText", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 699);
-        CGS_ASSERT_AT(leType < 21, "Invalid Localisation Format supplied to TextField::FormatText", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 700);
+        CGS_ASSERT_STREAM_AT(lpacBuffer != 0, "Target field is invalid in TextField::FormatText", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 697);
+        CGS_ASSERT_STREAM_AT(lpcSourceText != 0, "Text field is invalid in TextField::FormatText", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 698);
+        CGS_ASSERT_STREAM_AT(std::strlen(lpcSourceText) < luBufferSize,
+            "Text string too long in TextField::FormatText", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 699);
+        CGS_ASSERT_STREAM_AT(leType < 21, "Invalid Localisation Format supplied to TextField::FormatText", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 700);
 
         switch (leType)
         {

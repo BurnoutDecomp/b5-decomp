@@ -24,7 +24,7 @@
 //     The same is done for mpUnsafeNeighbours (miNumUnsafeNeighbours @ +0x1E). All subtractions are
 //     32-bit `subf` of the byte base address; modelled on the host with usize pointer arithmetic.
 //   - The X360 d:\p4 path/line cite (164) is discarded per project policy; CGS_ASSERT supplies it.
-
+#include "GameShared/GameClasses/Development/CgsStrStream.h"   // the streamed assert messages
 namespace CgsSceneManager
 {
     // X360 0x828AC430.
@@ -94,8 +94,8 @@ namespace CgsSceneManager
     // X360 0x828CBAE8. Rebase the zone's absolute pointers to base-relative offsets.
     void Zone::FixDown(void* lpBaseAddress)
     {
-        CGS_ASSERT_AT(mpPoints != 0,
-                   "Points have not yet been specified for zone so can't fix it down!\n", CGS_ARTIST_ZONE_FILE, 164);
+        CGS_ASSERT_STREAM_AT(mpPoints != 0,
+            "Points have not yet been specified for zone so can't fix it down!\n", CGS_ARTIST_ZONE_FILE, 164);
 
         const usize luBase = reinterpret_cast<usize>(lpBaseAddress);
 

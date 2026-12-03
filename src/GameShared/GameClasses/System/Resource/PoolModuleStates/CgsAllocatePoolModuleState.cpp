@@ -297,8 +297,8 @@ namespace CgsResource
             return false;
         }
 
-        CGS_ASSERT_AT(miNeedCount <= PoolModule::KI_MAX_ALLOCATION_REQUESTS,
-                   "There are more entries in this bundle than there are allocation requests - increment KI_MAX_ALLOCATION_REQUESTS\n", CGS_ARTIST_CGSALLOCATEPOOLMODULESTATE_FILE, 390);   // :390
+        CGS_ASSERT_STREAM_AT(miNeedCount <= PoolModule::KI_MAX_ALLOCATION_REQUESTS,
+            "There are more entries in this bundle than there are allocation requests - increment KI_MAX_ALLOCATION_REQUESTS\n", CGS_ARTIST_CGSALLOCATEPOOLMODULESTATE_FILE, 390);   // :390
 
         miNeedCount = 0;
 

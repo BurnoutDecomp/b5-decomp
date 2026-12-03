@@ -32,6 +32,33 @@ f32 KF_CREDITS_DROPSHADOW_X = 2.0f;
 f32 KF_CREDITS_DROPSHADOW_Y = 3.0f;
 s32 KI_CREDITS_BRIGHTNESS = 255;   // 0x82F258DC
 f32 KF_DROPSHADOW_ALPHA = 255.0f;
+// DWARF BrnCreditsTextRenderer.cpp:42: `char *[57] KAC_TESTSTRINGS`, a non-const table (ARTIST .data
+// 0x82F258E8) of 56 test strings and a null; Construct counts the entries before the null. The strings
+// and their order are read from the image (pointers 0x82054714..0x8205489C).
+char* KAC_TESTSTRINGS[57] = {
+    "Director people", "Fiona and alex", "Coolest person", "Steve but not as much as Chris",
+    "Some other people", "Toby\nPhil\nGraham\nRob\n", "Tall people", "Scott and Andy",
+    "Word wrap test",
+    "word thing word thing word thing word thing word thing word thing word thing word thing word thing word thing word thing word thing",
+    "Short person", "Hellen", "A load of badgers",
+    "badger\nbadger\nbadger badger badger\nbadger\nbadger\nbadger\nbadger",
+    "Director people", "Fiona and alex", "Coolest person", "Steve but not as much as Chris",
+    "Word wrap test",
+    "word thing word thing word thing word thing word thing word thing word thing word thing word thing word thing word thing word thing",
+    "Some other people", "Toby\nPhil\nGraham\nRob\n", "Tall people", "Scott and Andy",
+    "Short person", "Hellen", "A load of badgers",
+    "badger\nbadger\nbadger badger badger\nbadger\nbadger\nbadger\nbadger",
+    "Director people", "Fiona and alex", "Coolest person", "Steve but not as much as Chris",
+    "Some other people", "Toby\nPhil\nGraham\nRob\n", "Word wrap test",
+    "word thing word thing word thing word thing word thing word thing word thing word thing word thing word thing word thing word thing",
+    "Tall people", "Scott and Andy", "Short person", "Hellen", "A load of badgers",
+    "badger\nbadger\nbadger badger badger\nbadger\nbadger\nbadger\nbadger",
+    "Director people", "Fiona and alex", "Coolest person", "Steve but not as much as Chris",
+    "Some other people", "Toby\nPhil\nGraham\nRob\n", "Word wrap test",
+    "word thing word thing word thing word thing word thing word thing word thing word thing word thing word thing word thing word thing",
+    "Tall people", "Scott and Andy", "Short person", "Hellen", "A load of badgers",
+    "badger\nbadger\nbadger badger badger\nbadger\nbadger\nbadger\nbadger",
+    0 };
 namespace {
 // Literal constants of the bodies (not DWARF variables).
 const f32 KF_ONE=1.0f, KF_SHADOW_FADE_RAMP=-100.0f, KF_FADE_Y_MARGIN=100.0f;
@@ -40,13 +67,16 @@ const f32 KF_FRAME_DT=0.016666668f;
 
 void CreditsTextRenderer::Construct()
 {
-    CustomRenderComponentInterface::Construct();
-    mpTitleFont.Clear();
-    mpNormalFont.Clear();
+    // ARTIST 0x8244EA38 does not call CustomRenderComponentInterface::Construct (PS3 0x400B84 neither).
+    // PS3 inlining list: both handles are assigned from NULLResourceHandle (CgsResourceHandle.h:370).
+    mpTitleFont = CgsResource::NULLResourceHandle;
+    mpNormalFont = CgsResource::NULLResourceHandle;
     meCreditsType = E_CREDITS_TYPE_END;
-    // Construct counts the 56 strings before the null in KAC_TESTSTRINGS
-    // @82F258E8. Displayed names come from the localisation database.
-    miNumStrings = 56;
+    // The loop counts the entries of KAC_TESTSTRINGS before the null, through the member
+    // (ARTIST re-reads and re-stores +0x68 each pass). Displayed names come from the localisation database.
+    miNumStrings = 0;
+    while (KAC_TESTSTRINGS[miNumStrings] != 0)
+        ++miNumStrings;
     std::memset(maParagraphs, 0, sizeof(maParagraphs));
 }
 

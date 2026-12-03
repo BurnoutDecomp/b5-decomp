@@ -115,7 +115,7 @@ void PostWorldInputBuffer::PostUnbindRequest(s32 liPlayer)
 // BrnGameModule::PrepareInitialInputMapping, passes port -1 (every pad).
 void PostWorldInputBuffer::PostMappingRequest(const ActionMapping* lpMapping, s32 liPortId)
 {
-    CGS_ASSERT_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_CGSINPUTMODULEIO_FILE, 384);
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_CGSINPUTMODULEIO_FILE, 384);
     PadMapping lMapping;
     std::memcpy(lMapping.maMapping, lpMapping, sizeof(lMapping.maMapping));
     lMapping.miPortId = liPortId;

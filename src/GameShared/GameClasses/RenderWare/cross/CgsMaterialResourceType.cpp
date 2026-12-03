@@ -7,7 +7,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"   // the unresolved-technique boot gate
 #include "rw/rwcore_structs.h"   // rw::Resource complete for the body
-
+#define CGS_ARTIST_CGSMATERIALRESOURCETYPE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\renderware\\cross/CgsMaterialResourceType.cpp"
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   CgsResource::MaterialResourceType::FixUp  @ 0x828A8280
 //
@@ -203,7 +203,7 @@ namespace CgsResource
                     reinterpret_cast<u8*>(*reinterpret_cast<u32*>(lpProgram + luIdArrayFieldOff)) + luOffset);
 
                 const char* const lpcName = lpHashTable->GetName(luConstantId);
-                CGS_ASSERT(lpcName != 0, "lpcConstantName");
+                CGS_ASSERT_AT(lpcName != 0, "lpcConstantName", CGS_ARTIST_CGSMATERIALRESOURCETYPE_FILE, 808);
 
                 renderengine::ProgramVariableHandle lHandle;
                 if (renderengine::ProgramBuffer::GetVariableHandleByName(

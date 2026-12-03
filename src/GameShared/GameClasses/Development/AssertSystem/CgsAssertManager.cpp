@@ -137,11 +137,11 @@ namespace Assert
     void Manager::DoAssert()
     {
         InitialiseMapFileReader();
-        if (mCurrentAssert.mStack.GetNumStackAddresses() > 0)
+        if (mCurrentAssert.mStack.IsStackAvailable())
         {
             if (Message::gxMessageFilterFlags & 1)
                 *Log::gpDebugPrint << "\nCallstack:\n";
-            for (s32 liIndex = 0; liIndex < mCurrentAssert.mStack.GetNumStackAddresses(); ++liIndex)
+            for (s32 liIndex = 0; liIndex < mCurrentAssert.mStack.GetStackSize(); ++liIndex)
             {
                 char lacBuffer[16];
                 CgsCore::SPrintf(lacBuffer, sizeof(lacBuffer), "    0x%08X",
@@ -206,7 +206,7 @@ namespace Assert
     {
         // ARTIST copies this literal; it does not query or invent a thread name.
         char lacThread[32];
-        std::strcpy(lacThread, "unknown");
+        CgsCore::StrCpy(lacThread, sizeof(lacThread), "unknown");
         char lacHeading[128];
         CgsCore::SPrintf(lacHeading, sizeof(lacHeading), "CGSASSERT: (thread %s)", lacThread);
         char lacLine[32];
@@ -220,19 +220,23 @@ namespace Assert
 
     void Manager::DisplayCallstack()
     {
-        for (s32 liIndex = 0; liIndex < mCurrentAssert.mStack.GetNumStackAddresses(); ++liIndex)
+        // ARTIST 0x82820108: IsStackAvailable() is evaluated once as a bool before the loop.
+        if (mCurrentAssert.mStack.IsStackAvailable())
         {
-            char lacBuffer[16];
-            CgsCore::SPrintf(lacBuffer, sizeof(lacBuffer), "    0x%08X",
-                static_cast<u32>(mCurrentAssert.mStack.GetStackAddress(liIndex)));
-            const char* lpcString = lacBuffer;
-            if (mpMapFileReader)
+            for (s32 liIndex = 0; liIndex < mCurrentAssert.mStack.GetStackSize(); ++liIndex)
             {
-                const char* const lpcDecoded = mpMapFileReader->GetStackEntryName(liIndex);
-                if (lpcDecoded)
-                    lpcString = lpcDecoded;
+                char lacBuffer[16];
+                CgsCore::SPrintf(lacBuffer, sizeof(lacBuffer), "    0x%08X",
+                    static_cast<u32>(mCurrentAssert.mStack.GetStackAddress(liIndex)));
+                const char* lpcString = lacBuffer;
+                if (mpMapFileReader)
+                {
+                    const char* const lpcDecoded = mpMapFileReader->GetStackEntryName(liIndex);
+                    if (lpcDecoded)
+                        lpcString = lpcDecoded;
+                }
+                DrawLine(lpcString);
             }
-            DrawLine(lpcString);
         }
     }
 

@@ -460,7 +460,7 @@ namespace CgsMemory
         }
         else if (GetBankIndexFromId(liParentId) == MemoryBank::KU_INVALID_BANK)
         {
-            CGS_FAIL_AT("Parent bank does not exist", CGS_ARTIST_FILE, 770);
+            CGS_FAIL_STREAM_AT("Parent bank does not exist\n", CGS_ARTIST_FILE, 770);
             leResult = MemoryIO::E_RESULT_BANK_ID_NOT_FOUND;
         }
         else
@@ -658,8 +658,8 @@ namespace CgsMemory
         meReleaseStage = E_RELEASE_DONE;
         mePrepareStage = E_PREPARE_START;
 
-        CGS_ASSERT_AT(lpInitOptions->muMaxBanks <= 0xFFu,
-                   "For memory foot print reasons you can't have more than 255 simultaneous banks", CGS_ARTIST_FILE, 57);
+        CGS_ASSERT_STREAM_AT(lpInitOptions->muMaxBanks <= 0xFFu,
+            "For memory foot print reasons you can't have more than 255 simultaneous banks\n", CGS_ARTIST_FILE, 57);
         CGS_ASSERT_AT(lpInitOptions->muHighestId <= 0x800u,
                    "You have more than 2048 potential bank ids - this is possible but INSANE!", CGS_ARTIST_FILE, 58);
 
@@ -815,7 +815,7 @@ namespace CgsMemory
     bool MemoryModule::AllocateBlocks(u16 lu16Count, u16 lu16BankId, u16 lu16Type, bool lbMarkUsed,
                                       u32* lpuOutFirstBlock, u32* lpuOutLastBlock)
     {
-        CGS_ASSERT_AT(lpuOutFirstBlock != 0 && lpuOutLastBlock != 0, "Invalid First/Last block output pointers", CGS_ARTIST_FILE, 1355);
+        CGS_ASSERT_STREAM_AT(lpuOutFirstBlock != 0 && lpuOutLastBlock != 0, "Invalid First/Last block output pointers\n", CGS_ARTIST_FILE, 1355);
         CGS_ASSERT_AT(lu16BankId < 0xFFu, "Invalid bank index", CGS_ARTIST_FILE, 1356);
 
         if (lu16Count > muNumFreeBlocks)
@@ -830,8 +830,8 @@ namespace CgsMemory
         u32 luLast  = luBlock;
         for (u16 lu = 0; lu < lu16Count; ++lu)
         {
-            CGS_ASSERT_AT(luBlock != MemoryBlock::KU_INVALID_BLOCK,
-                       "Block layout has become corrupt - free list does not match free count", CGS_ARTIST_FILE, 1383);
+            CGS_ASSERT_STREAM_AT(luBlock != MemoryBlock::KU_INVALID_BLOCK,
+                "Block layout has become corrupt - free list does not match free count\n", CGS_ARTIST_FILE, 1383);
             MemoryBlock& lrBlock  = mpBlocks[luBlock];
             lrBlock.mu8ChildBank  = static_cast<u8>(MemoryBank::KU_INVALID_BANK);
             lrBlock.mu8ParentBank = static_cast<u8>(lu16BankId);
@@ -880,11 +880,11 @@ namespace CgsMemory
 
         if (lbLeafMode)
         {
-            if (!lrBank.GetIsLeaf()) { CGS_FAIL_AT("Bank is not a leaf bank", CGS_ARTIST_FILE, 1215); return 12; }
+            if (!lrBank.GetIsLeaf()) { CGS_FAIL_STREAM_AT("Bank is not a leaf bank\n", CGS_ARTIST_FILE, 1215); return 12; }
         }
         else
         {
-            if (lrBank.GetIsLeaf()) { CGS_FAIL_AT("Bank is a leaf bank", CGS_ARTIST_FILE, 1222); return 11; }
+            if (lrBank.GetIsLeaf()) { CGS_FAIL_STREAM_AT("Bank is a leaf bank\n", CGS_ARTIST_FILE, 1222); return 11; }
 
             // non-leaf: it must hold no live allocations (its children must already be destroyed)
             for (s32 lt = 0; lt < MemoryBank::KI_NUM_TYPES; ++lt)
@@ -896,7 +896,7 @@ namespace CgsMemory
                 {
                     if (mpBlocks[luBlock].mxStatus.IsBitSet(1))
                     {
-                        CGS_FAIL_AT("Can not destroy non-empty bank", CGS_ARTIST_FILE, 1248);
+                        CGS_FAIL_STREAM_AT("Can not destroy non-empty bank\n", CGS_ARTIST_FILE, 1248);
                         return 9;
                     }
                     luBlock = mpBlocks[luBlock].muNextBlock;
@@ -1009,8 +1009,8 @@ namespace CgsMemory
         u32 luBlock = luStartBlock;
         while (luCount != 0)
         {
-            CGS_ASSERT_AT(luBlock != MemoryBlock::KU_INVALID_BLOCK, "Can't mark invalid block as allocated", CGS_ARTIST_FILE, 1671);
-            CGS_ASSERT_AT(!mpBlocks[luBlock].mxStatus.IsBitSet(1), "Block is already allocated", CGS_ARTIST_FILE, 1672);
+            CGS_ASSERT_STREAM_AT(luBlock != MemoryBlock::KU_INVALID_BLOCK, "Can't mark invalid block as allocated\n", CGS_ARTIST_FILE, 1671);
+            CGS_ASSERT_STREAM_AT(!mpBlocks[luBlock].mxStatus.IsBitSet(1), "Block is already allocated\n", CGS_ARTIST_FILE, 1672);
             --luCount;
             mpBlocks[luBlock].mu8ChildBank = lu8ChildBankId;
             mpBlocks[luBlock].mxStatus.Clear();

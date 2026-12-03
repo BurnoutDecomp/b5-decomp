@@ -18,12 +18,15 @@ namespace CgsDev
     struct StackUnpickBase
     {
         // X360 captures 25 frames (DmCaptureStackBackTrace(25, ...)).
-        static const s32 KI_MAX_STACK_ADDRESSES = 25;
+        static const s32 KI_MAX_STACK = 25;
 
         void Clear();
         void CalcStackSize();
 
-        s32       GetNumStackAddresses() const { return miNumStackAddresses; }
+        // DWARF CgsStackUnpick.h:56 / :59; IsStackAvailable is the bool ARTIST materialises (li 1 / cmpwi / li 0) before
+        // DisplayCallstack's loop (0x82820108..0x82820128).
+        bool      IsStackAvailable() const { return miStackSize > 0; }
+        s32       GetStackSize() const { return miStackSize; }
 
         // 0x82819080 - the adjusted (map-space) address of frame liIndex, or 0 if out of range.
         uintptr_t GetStackAddress(s32 liIndex) const;
@@ -31,9 +34,9 @@ namespace CgsDev
         // 0x82817360 - drop frame 0 (the capture frame), shifting both arrays down.
         void      RemoveFirstItemInStack();
 
-        s32       miNumStackAddresses;
-        uintptr_t maAdjustedStack[KI_MAX_STACK_ADDRESSES];   // rebased into the map's address space
-        uintptr_t maStack[KI_MAX_STACK_ADDRESSES];           // raw captured return addresses
+        s32       miStackSize;
+        uintptr_t maStack[KI_MAX_STACK];   // rebased into the map's address space
+        uintptr_t maRawStack[KI_MAX_STACK];           // raw captured return addresses
     };
 
     // ARTIST names this owner StackUnpickX360 at both capture and rebasing entries.

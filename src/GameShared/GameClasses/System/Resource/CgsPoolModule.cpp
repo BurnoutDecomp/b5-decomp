@@ -208,8 +208,8 @@ namespace CgsResource
     void PoolModule::DoUnloadResourceListRequest(
         const Events::UnloadResourceListRequest* lpRequest, PoolIO::OutputBuffer* lpOutput)
     {
-        CGS_ASSERT_AT(mProcessState == E_UPDATESTATE_IDLE || mProcessState == E_UPDATESTATE_DEALLOCATING_LIST,
-                   "Can only unload when idle or already unloading\n", CGS_ARTIST_CGSPOOLMODULE_FILE, 1546);
+        CGS_ASSERT_STREAM_AT(mProcessState == E_UPDATESTATE_IDLE || mProcessState == E_UPDATESTATE_DEALLOCATING_LIST,
+            "Can only unload when idle or already unloading\n", CGS_ARTIST_CGSPOOLMODULE_FILE, 1546);
         const s32 liPoolIndex = GetPoolIndex(lpRequest->miPoolId);
         CGS_ASSERT_AT(liPoolIndex != -1, "liPoolIndex != -1", CGS_ARTIST_CGSPOOLMODULE_FILE, 1554);
         mDeAllocateState.Begin(&maPools[liPoolIndex], lpRequest->mListId);
@@ -315,7 +315,7 @@ namespace CgsResource
         case AllocatePoolModuleState::E_RESULT_SUCCESS:
         case AllocatePoolModuleState::E_RESULT_FAILED_SAFELY:
         {
-            CGS_ASSERT(lpOutputBuffer != 0, "lpOutputBuffer");   // CgsPoolModule.cpp:534 (asm li r5,0x216)
+            CGS_ASSERT_AT(lpOutputBuffer != 0, "lpOutputBuffer", CGS_ARTIST_CGSPOOLMODULE_FILE, 534);   // CgsPoolModule.cpp:534 (asm li r5,0x216)
 
             // Build the native allocate-response event (console size 48; queue event id 17).
             // The X360 marshals the body

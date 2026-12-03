@@ -920,7 +920,7 @@ s32 DispatchList::DispatchAllMeshes(const DispatchPacketInterpreter* lpInterpret
 
         const MaterialTechniqueView* lpTechnique =
             reinterpret_cast<const MaterialTechniqueView*>(lpAssembly->GetMaterial(luTechnique));
-        CGS_ASSERT(lpTechnique != 0, "lpMaterial");
+        CGS_ASSERT_AT(lpTechnique != 0, "lpMaterial", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2207);
 
         Vector4** lppConstScratch =
             reinterpret_cast<Vector4**>(lpPacket[3]);
@@ -1053,8 +1053,8 @@ void DrawRenderableMeshZOnly::Interpret(DispatchCommand* lpCommand, DispatchFram
                                         void* /*lpUserData*/, f32 lfTime)
 {
     u32* const lpPacket = reinterpret_cast<u32*>(lpCommand);
-    CGS_ASSERT(CommandIdOf(lpPacket[0]) == DispatchCommand::E_DRAWRENDERABLEMESHZONLY,
-               "lpCommand->GetCommandID() == DRAWRENDERABLEMESHZONLY");
+    CGS_ASSERT_AT(CommandIdOf(lpPacket[0]) == DispatchCommand::E_DRAWRENDERABLEMESHZONLY,
+               "lpCommand->GetCommandID() == DRAWRENDERABLEMESHZONLY", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2531);
 
     RenderableMesh* lpMesh =
         reinterpret_cast<RenderableMesh*>(lpPacket[2]);
@@ -1073,7 +1073,7 @@ void DrawRenderableMeshZOnly::Interpret(DispatchCommand* lpCommand, DispatchFram
 
     const MaterialTechniqueView* lpTechnique =
         reinterpret_cast<const MaterialTechniqueView*>(lpAssembly->GetMaterial(luTechnique));
-    CGS_ASSERT(lpTechnique != 0, "lpMaterial");
+    CGS_ASSERT_AT(lpTechnique != 0, "lpMaterial", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2555);
 
     Vector4** lppConstScratch =
         reinterpret_cast<Vector4**>(lpPacket[3]);

@@ -33,7 +33,7 @@
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerIO_EventLineTestQuery.h"                  // SceneManagerIO::InEventLineTest
 #include "GameShared/GameClasses/SceneManager/SpatialPartitionModule/CgsSpatialPartitionManagerIO.h"  // SpatialPartitionIO::InputBuffer_Update / OutputBuffer
 #include "GameShared/GameClasses/SceneManager/SpatialPartitionModule/SpatialPartitions/CgsLooseOctree.h" // LooseOctree (the frustum-test entry points)
-
+#define CGS_ARTIST_CGSSCENEMANAGERMODULE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsSceneManagerModule.cpp"
 // ---- wave Q5 / E1a (2026-08-19): the volume-collision drain legs ------------------------
 #include "GameShared/GameClasses/SceneManager/ContactGen/CgsOverlapGenerationModuleIO.h"  // OverlapGenerationIO::InputBuffer (AddBody/RemoveBody producers) + AABBoxRows
 #include "GameShared/GameClasses/SceneManager/ContactGen/CgsSceneSweeper.h"               // SceneSweeper::siUpdate_*PerfMon (the perfmon fork repair)
@@ -1352,8 +1352,8 @@ void SceneManagerModule::ProcessFrustumTestJobRequests(CgsModule::IOBufferStack*
     //  bring-up dispatch producer is the caller: it has no stacks -- see the
     //  FLAG in ProcessFrustumTestJobResults -- and neither entry point uses them
     //  on this path. Restore them with BrnGameModule::DoDispatch.)
-    CGS_ASSERT(lpQueryInput != NULL,        "lpSceneInputBuffer != NULL");
-    CGS_ASSERT(lpQueryOutput != NULL,       "lpSceneOutputBuffer != NULL");
+    CGS_ASSERT_AT(lpQueryInput != NULL,        "lpSceneInputBuffer != NULL", CGS_ARTIST_CGSSCENEMANAGERMODULE_FILE, 1427);
+    CGS_ASSERT_AT(lpQueryOutput != NULL,       "lpSceneOutputBuffer != NULL", CGS_ARTIST_CGSSCENEMANAGERMODULE_FILE, 1428);
     (void)lpInputBufferStack;
     (void)lpOutputBufferStack;
 
@@ -1377,8 +1377,8 @@ void SceneManagerModule::ProcessFrustumTestJobRequests(CgsModule::IOBufferStack*
     u32 luQueryIndex = 0;
     while (liId >= 0)
     {
-        CGS_ASSERT(liId == SceneManagerIO::E_IN_EVENT_FRUSTUM_TEST_VP,
-                   "liId == SceneManagerIO::E_IN_EVENT_FRUSTUM_TEST_VP");
+        CGS_ASSERT_AT(liId == SceneManagerIO::E_IN_EVENT_FRUSTUM_TEST_VP,
+                   "liId == SceneManagerIO::E_IN_EVENT_FRUSTUM_TEST_VP", CGS_ARTIST_CGSSCENEMANAGERMODULE_FILE, 1442);
 
         if (luQueryIndex >= KU_MAX_FRUSTUM_TEST_JOB_QUERIES)
         {
@@ -1737,8 +1737,8 @@ void SceneManagerModule::ProcessAddVolumeInstanceForCachingEvent(
     CGS_ASSERT(lBox.mMin.mV.z <= lBox.mMax.mV.z, "Inside out bounding box for volume instance id ");
     CGS_ASSERT(lBox.mMin.mV.y <= lBox.mMax.mV.y, "Inside out bounding box for volume instance id ");
 
-    CGS_ASSERT(lrEvent.meCacheOptions < SceneManagerIO::E_NUM_CACHE_OPTIONS,
-               "lEvent.meCacheOptions < SceneManagerIO::E_NUM_CACHE_OPTIONS");
+    CGS_ASSERT_AT(lrEvent.meCacheOptions < SceneManagerIO::E_NUM_CACHE_OPTIONS,
+               "lEvent.meCacheOptions < SceneManagerIO::E_NUM_CACHE_OPTIONS", CGS_ARTIST_CGSSCENEMANAGERMODULE_FILE, 1021);
     CGS_ASSERT(lrEvent.meCacheOptions != SceneManagerIO::E_DO_NOT_ADD_TO_CACHE_MANAGER,
                "lEvent.meCacheOptions != SceneManagerIO::E_DO_NOT_ADD_TO_CACHE_MANAGER");
 }
@@ -2266,7 +2266,7 @@ void SceneManagerModule::ProcessForceNoPaddingEvent(const SceneManagerIO::InEven
 void SceneManagerModule::ProcessClearEntityPaddingEvent(const SceneManagerIO::InEventClearEntityPadding& lrEvent,
                                                         OverlapGenerationIO::InputBuffer* lpOverlapGenerationInput)
 {
-    CGS_ASSERT(lpOverlapGenerationInput != NULL, "lpOverlapGenerationInputBuffer != NULL");
+    CGS_ASSERT_AT(lpOverlapGenerationInput != NULL, "lpOverlapGenerationInputBuffer != NULL", CGS_ARTIST_CGSSCENEMANAGERMODULE_FILE, 1144);
 
     // DWARF :1145 -- the zero padding lane, built once and reused for the whole chain
     // (the console loads it into v127 outside the loop).
@@ -2309,7 +2309,7 @@ void SceneManagerModule::ProcessClearEntityPaddingEvent(const SceneManagerIO::In
         }
         else
         {
-            CGS_FAIL("Volume instance not found");
+            CGS_FAIL_AT("Volume instance not found", CGS_ARTIST_CGSSCENEMANAGERMODULE_FILE, 1165);
         }
 
         // EntityManager::GetNextEntityVolumeInstance(lpVolInst, &liVolumeInstIndex),

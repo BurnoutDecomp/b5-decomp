@@ -4,7 +4,7 @@
 #include "GameShared/GameClasses/Graphics/Dispatch/CgsDispatcherCommands.h" // DrawRenderable::AddToBin
 
 #include <algorithm>   // std::sort (the X360 links MSVC's std::_Sort<ModelInstanceInfo*,int>)
-
+#define CGS_ARTIST_CGSMODEL_FILE "..\\..\\..\\GameShared\\GameClasses\\Graphics/CgsModel.cpp"
 // CgsModel.cpp - the three CgsGraphics::Model accessors bodied store-for-store from
 // the X360 asm (GetRenderable @0x822A0AC8, DoesStateExist @0x822A0B60,
 // GetLodDistance @0x822A0C00). The DWARF source paths report these at
@@ -185,9 +185,9 @@ namespace CgsGraphics
         const rw::math::vpu::Matrix44Affine* const* lpaModelInstancingArray,
         const rw::math::vpu::Vector4* lpaModelInstancingIndexArray)
     {
-        CGS_ASSERT(liModelInstanceCount <= static_cast<s32>(KU_MAX_INSTANCES_PER_GROUP),
-                   "liModelInstanceCount <= int32_t(Model::KU_MAX_INSTANCES_PER_GROUP)");
-        CGS_ASSERT(lpaModelInstancingArray != 0, "lpaModelInstancingArray != NULL");
+        CGS_ASSERT_AT(liModelInstanceCount <= static_cast<s32>(KU_MAX_INSTANCES_PER_GROUP),
+                   "liModelInstanceCount <= int32_t(Model::KU_MAX_INSTANCES_PER_GROUP)", CGS_ARTIST_CGSMODEL_FILE, 558);
+        CGS_ASSERT_AT(lpaModelInstancingArray != 0, "lpaModelInstancingArray != NULL", CGS_ARTIST_CGSMODEL_FILE, 559);
 
         rw::math::vpu::Vector4        laIndexArray[KU_MAX_INSTANCES_PER_GROUP];
         rw::math::vpu::Matrix44Affine laMatrixArray[KU_MAX_INSTANCES_PER_GROUP];

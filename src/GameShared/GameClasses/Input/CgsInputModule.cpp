@@ -20,7 +20,7 @@
 #include "CgsInputModule.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "rw/rwcore_structs.h"
-
+#define CGS_ARTIST_CGSINPUTMODULE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\input\\CgsInputModule.cpp"
 namespace CgsInput
 {
 
@@ -156,7 +156,7 @@ bool InputModule::Prepare(rw::IResourceAllocator* lpAllocator)
             // fall through
         case E_INPUTPREPARESTAGE_INPUTPADS:
             mePrepareStage = E_INPUTPREPARESTAGE_INPUTPADS;
-            CGS_ASSERT(lpAllocator != 0, "No allocator available\n");
+            CGS_ASSERT_STREAM_AT(lpAllocator != 0, "No allocator available\n", CGS_ARTIST_CGSINPUTMODULE_FILE, 93);
             if (!mControllers.Prepare(lpAllocator))
             {
                 return false;
@@ -167,7 +167,7 @@ bool InputModule::Prepare(rw::IResourceAllocator* lpAllocator)
             mePrepareStage = E_INPUTPREPARESTAGE_DONE;
             return true;
         default:
-            CGS_FAIL("Invalid Prepare State");
+            CGS_FAIL_AT("Invalid Prepare State", CGS_ARTIST_CGSINPUTMODULE_FILE, 111);
             return false;
     }
 }
@@ -205,7 +205,7 @@ bool InputModule::Release()
             meReleaseStage = E_INPUTRELEASESTAGE_DONE;
             return true;
         default:
-            CGS_FAIL("Invalid Prepare State");
+            CGS_FAIL_AT("Invalid Prepare State", CGS_ARTIST_CGSINPUTMODULE_FILE, 171);
             return false;
     }
 }
@@ -299,8 +299,8 @@ void InputModule::ProcessMappingQueue(const InputIO::PostWorldInputBuffer* lpPos
         }
         else
         {
-            CGS_ASSERT(liPortId < static_cast<s32>(CgsInput::KU_NUMBER_OF_PADS), "Invalid pad ID");
-            CGS_ASSERT(liPortId > -1, "Pad Id must be either positive or -1 for all pads");
+            CGS_ASSERT_STREAM_AT(liPortId < static_cast<s32>(CgsInput::KU_NUMBER_OF_PADS), "Invalid pad ID", CGS_ARTIST_CGSINPUTMODULE_FILE, 406);
+            CGS_ASSERT_STREAM_AT(liPortId > -1, "Pad Id must be either positive or -1 for all pads", CGS_ARTIST_CGSINPUTMODULE_FILE, 407);
             mControllers.SetActionMapping(liPortId, lMapping.maMapping);
         }
     }

@@ -572,7 +572,7 @@ namespace CgsDev
         lrRenderer.Draw2DText(lpData->macAssertMessage, 50.0f, 68.0f, 16.0f, luColour);
 
         f32 lfY = 93.0f;
-        const s32 liCount = lpData->mStack.GetNumStackAddresses();
+        const s32 liCount = lpData->mStack.GetStackSize();
         for (s32 liIndex = 0; liIndex < liCount; ++liIndex)
         {
             char lacAddr[16];

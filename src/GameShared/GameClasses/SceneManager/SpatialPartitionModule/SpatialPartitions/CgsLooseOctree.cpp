@@ -235,9 +235,9 @@ namespace CgsSceneManager
         u16* lpFreeIndices = static_cast<u16*>(
             AllocFromResourceAllocator(lpAllocator, luNumNodeGroups * sizeof(u16), 16));
 
-        CGS_ASSERT(mpNodes != 0, "Failed to allocate mpNodes\n");                           // :181 (0x828C9C5C)
-        CGS_ASSERT(lpNodeAllocations != 0, "Failed to allocate lpNodeAllocations\n");       // :182 (0x828C9CBC)
-        CGS_ASSERT(lpFreeIndices != 0, "Failed to allocate lpFreeIndices\n");               // :183 (0x828C9D1C)
+        CGS_ASSERT_STREAM_AT(mpNodes != 0, "Failed to allocate mpNodes\n", CGS_ARTIST_LOOSE_OCTREE_FILE, 181);                           // :181 (0x828C9C5C)
+        CGS_ASSERT_STREAM_AT(lpNodeAllocations != 0, "Failed to allocate lpNodeAllocations\n", CGS_ARTIST_LOOSE_OCTREE_FILE, 182);       // :182 (0x828C9CBC)
+        CGS_ASSERT_STREAM_AT(lpFreeIndices != 0, "Failed to allocate lpFreeIndices\n", CGS_ARTIST_LOOSE_OCTREE_FILE, 183);               // :183 (0x828C9D1C)
 
         // 0x828C9D78..0x828C9DD0 -- IndexedPool::Construct inlined: entries (+0x446A8), free indices (+0x446AC),
         // capacity (`sth +0x446B4`), then Clear (free index i = i, used = 0, free = capacity).
@@ -274,8 +274,8 @@ namespace CgsSceneManager
         {
             const rw::ResourceDescriptor lDescriptor = rw::collision::VolumeVolumeQuery::GetResourceDescriptor(
                 KI_OCTREE_VOLUME_QUERY_NUM_VOLUMES, KI_OCTREE_VOLUME_QUERY_NUM_RESULTS);
-            CGS_ASSERT(lDescriptor.m_baseResourceDescriptors[0].m_size <= KU_OCTREE_VOLUME_VOLUME_QUERY_BUFFER_SIZE,
-                       "VolumeVolumeQueryMem is too small");
+            CGS_ASSERT_AT(lDescriptor.m_baseResourceDescriptors[0].m_size <= KU_OCTREE_VOLUME_VOLUME_QUERY_BUFFER_SIZE,
+                       "VolumeVolumeQueryMem is too small", CGS_ARTIST_LOOSE_OCTREE_FILE, 208);
 
             const rw::Resource lResource(macVolumeVolumeQueryBuffer);
             mpVolumeVolumeQuery = rw::collision::VolumeVolumeQuery::Initialize(
@@ -328,7 +328,7 @@ namespace CgsSceneManager
     void LooseOctree::AllocRecursive(rw::IResourceAllocator* lpAllocator, u32 luDepth, u16 lu16NodeIndex,
                                      u16 lu16ParentIndex)
     {
-        CGS_ASSERT_AT(lu16NodeIndex != KU_INVALID_NODE, "Can't allocate invalid node\n", CGS_ARTIST_LOOSE_OCTREE_FILE, 388);
+        CGS_ASSERT_STREAM_AT(lu16NodeIndex != KU_INVALID_NODE, "Can't allocate invalid node\n", CGS_ARTIST_LOOSE_OCTREE_FILE, 388);
 
         LooseOctreeNode* lpNode = &mpNodes[lu16NodeIndex];
         lpNode->SetParentIndex(lu16ParentIndex);
@@ -340,7 +340,7 @@ namespace CgsSceneManager
         }
 
         LooseOctreeNodeAllocation* lpAllocation = mFreeNodeGroupPool.Pop();
-        CGS_ASSERT_AT(lpAllocation != 0, "Failed to allocate node children\n", CGS_ARTIST_LOOSE_OCTREE_FILE, 406);
+        CGS_ASSERT_STREAM_AT(lpAllocation != 0, "Failed to allocate node children\n", CGS_ARTIST_LOOSE_OCTREE_FILE, 406);
         lpNode->SetFirstChildIndex(lpAllocation->muFirstChildIndex);
 
         for (u32 luChild = 0; luChild < KU_NUM_SUBNODES; ++luChild)
@@ -369,7 +369,7 @@ namespace CgsSceneManager
     // ===========================================================================
     void LooseOctree::PrepareRecursive(u16 lu16NodeIndex, Vector3 lPosition, f32 lfSize)
     {
-        CGS_ASSERT_AT(lu16NodeIndex != KU_INVALID_NODE, "Can't prepare invalid node\n", CGS_ARTIST_LOOSE_OCTREE_FILE, 330);
+        CGS_ASSERT_STREAM_AT(lu16NodeIndex != KU_INVALID_NODE, "Can't prepare invalid node\n", CGS_ARTIST_LOOSE_OCTREE_FILE, 330);
         if (lu16NodeIndex == KU_INVALID_NODE)
         {
             return;
@@ -943,7 +943,7 @@ namespace CgsSceneManager
                     break;
                 }
                 if (lpNewNode->muSubTreeEntityCount > 0) { --lpNewNode->muSubTreeEntityCount; }
-                CGS_ASSERT(lpNewNode->muParentIndex != KU_INVALID_NODE, "Node has no parent\n");
+                CGS_ASSERT_STREAM_AT(lpNewNode->muParentIndex != KU_INVALID_NODE, "Node has no parent\n", CGS_ARTIST_LOOSE_OCTREE_FILE, 1065);
                 if (lpNewNode->muParentIndex == KU_INVALID_NODE) { break; }
                 lpNewNode = &mpNodes[lpNewNode->muParentIndex];
             }
@@ -1105,7 +1105,7 @@ namespace CgsSceneManager
         LooseOctreeNode* lpNode = &mpNodes[lu16NodeIndex];
 
         LooseOctreeNodeAllocation* lpAllocation = mFreeNodeGroupPool.Pop();
-        CGS_ASSERT(lpAllocation != 0, "Failed to allocate child nodes\n");
+        CGS_ASSERT_STREAM_AT(lpAllocation != 0, "Failed to allocate child nodes\n", CGS_ARTIST_LOOSE_OCTREE_FILE, 844);
         lpNode->SetFirstChildIndex(lpAllocation->muFirstChildIndex);
 
         const u16 lu16FirstChild = lpAllocation->muFirstChildIndex;
