@@ -31,12 +31,14 @@ namespace CgsGeometric
         // GetPosition @ 0x825B27F8 -- return the whole packed vector (the asm
         // copies all four lanes verbatim; xyz is the centre, w trails along).
         // The X360 ABI returns the 16-byte value via a hidden sret pointer (r3).
-        Vector3 GetPosition() const;
+        // Defined in the class: DWARF CgsSphere.h:37, and DecFIGS has no CgsSphere.cpp.
+        Vector3 GetPosition() const { return Vector3(mData.mV); }
 
         // GetRadius @ 0x825BD1F8 -- return the radius broadcast across all four
         // lanes (vspltw v0,v0,3 splats the w lane). The result is a VecFloat
         // (one float in every lane), again returned via the sret pointer.
-        VecFloat GetRadius() const;
+        // Defined in the class: DWARF CgsSphere.h:40.
+        VecFloat GetRadius() const { return VecFloat(__vspltw(mData.mV, 3)); }
     };
 }
 
