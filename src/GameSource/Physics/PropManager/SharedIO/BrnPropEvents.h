@@ -138,9 +138,19 @@ namespace BrnPhysics
             // Out-of-line accessors the DWARF attests at BrnPropEvents.h:144-153.
             // These live in their own (not-yet-reconstructed) TUs; declared here so
             // the home is faithful, bodied elsewhere. NOT owned by this slice.
+            // DWARF :144, header-inline (no ARTIST function): AppendUpdatedProps (0x826153A0) inlines it,
+            // which is why its three vector loads precede the stores.
             void    Construct(Vector3 lPosition, Vector3 lLinearVelocity,
                               Vector3 lAngularVelocity, BrnWorld::PropEntityID lEntityId,
-                              s16 li16TypeId);                              // :144
+                              s16 li16TypeId)
+            {
+                // Angular before linear: ARTIST numbers the 0x20 offset register ahead of the 0x10 one (0x8261540C).
+                mPosition = lPosition;
+                mAngularVelocity = lAngularVelocity;
+                mLinearVelocity = lLinearVelocity;
+                mEntityId = lEntityId;
+                mi16TypeId = li16TypeId;
+            }                                                               // :144
             Vector3 GetPosition() const;                                   // :147
             Vector3 GetLinearVelocity() const;                             // :150
             Vector3 GetAngularVelocity() const;                            // :153

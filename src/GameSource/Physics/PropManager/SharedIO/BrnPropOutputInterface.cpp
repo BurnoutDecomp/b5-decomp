@@ -49,14 +49,11 @@ namespace Props
 
         for (s32 liIndex = 0; liIndex < liCount; ++liIndex)
         {
-            PropUpdateNotification* const lpDest = mPropUpdateNotificationQueue.AllocateEvent();
-            const UpdatePropEvent&  lrSrc  = lpUpdatedProps->GetEvent(liIndex);
-
-            lpDest->mPosition        = lrSrc.mTransform.wAxis;   // src+0x30 -> dest+0x00
-            lpDest->mLinearVelocity  = lrSrc.mLinearVelocity;    // src+0x40 -> dest+0x10
-            lpDest->mAngularVelocity = lrSrc.mAngularVelocity;   // src+0x50 -> dest+0x20
-            lpDest->mEntityId        = lrSrc.mEntityId;          // src+0x60 -> dest+0x30
-            lpDest->mi16TypeId       = lrSrc.miTypeId;           // src+0x66 -> dest+0x34
+            PropUpdateNotification* const lpNotification = mPropUpdateNotificationQueue.AllocateEvent();
+            const UpdatePropEvent* const lpUpdateEvent = &lpUpdatedProps->GetEvent(liIndex);
+            lpNotification->Construct(lpUpdateEvent->mTransform.wAxis, lpUpdateEvent->mLinearVelocity,
+                                      lpUpdateEvent->mAngularVelocity, lpUpdateEvent->mEntityId,
+                                      lpUpdateEvent->miTypeId);
         }
     }
 }

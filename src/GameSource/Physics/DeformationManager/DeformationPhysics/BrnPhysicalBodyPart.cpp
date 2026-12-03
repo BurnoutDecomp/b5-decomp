@@ -2528,8 +2528,7 @@ namespace Deformation
     // The DWARF's namespace-scope `kfPartMass` is a DIFFERENT symbol, at 0x82F2A380, and it holds
     // 100.0 -- see the recovered run in BrnPhysicalBodyPart.cpp. Calling this one KF_PART_MASS made
     // the two look like one value and made the sibling file's placeholder-zero look already solved.
-    // `static const` so each TU keeps its own copy -- no ODR surface.
-    static const f32 KF_PART_CONSTRUCT_MASS = 5.0f;   // flt_8200426C -- Construct's own literal
+    // Construct passes it as the literal 5.0f (a named const would load from its own symbol; ARTIST lfs-loads the pool).
 
 
     // =========================================================================================
@@ -2544,14 +2543,8 @@ namespace Deformation
     // =========================================================================================
     void PhysicalBodyPart::Construct()
     {
-        // 0x825B4194 vspltisw128 v127,0 ; 0x825B419C li r9,0x160 ; 0x825B41A8 stvx128 v127,r31,r9
-        // (word 0x13FF49CF, the same encoding as the +0x190 store below) -- the FIRST store: all
-        // 16 bytes of mLocalJointPositionPlusRotation (+0x160) = 0. Crash parity G28-D1
-        // (2026-09-23): Hex-Rays rendered r9 as `HIDWORD(qword_82F2A3A8)` and this line's old comment
-        // copied it ("clears the high half" of the id); nothing wrote the row. PhysicalBodyPart::
-        // Prepare re-zeroes it before any reader, so only a never-prepared slot differed.
-        mLocalJointPositionPlusRotation.SetZero();
-
+        // Source order: the id first, then the row. ARTIST reads the id before the row's stvx128 (0x825B41A0 ld, 0x825B41A8 stvx128)
+        // and stores it right after; the reverse source order emits the std after the byte stores.
         // 0x825B4190 lis r11,0x82F3 ; 0x825B41A0 ld r10,qword_82F2A3A8 ; 0x825B41AC std r10,0x1D0(r31):
         // all EIGHT bytes of the packed id. x360rd reads 0x82F2A3A8..AF as FF x8 -- plain image data
         // (findinit: 9 `ld` readers, no CRT writer), i.e. CgsPhysics::K_INVALID_RIGID_BODY_ID (~0ull),
@@ -2559,6 +2552,14 @@ namespace Deformation
         // G28-D2 (2026-09-23): the old "rodata-not-recovered" FLAG seeded only the entity word and left
         // muSubA/muSubB zero, so GetBaseRigidBodyID() read 0xFFFFFFFF00000000 instead of all ones.
         mRigidBodyId.SetInvalid();
+
+        // 0x825B4194 vspltisw128 v127,0 ; 0x825B419C li r9,0x160 ; 0x825B41A8 stvx128 v127,r31,r9
+        // (word 0x13FF49CF, the same encoding as the +0x190 store below) -- the FIRST store: all
+        // 16 bytes of mLocalJointPositionPlusRotation (+0x160) = 0. Crash parity G28-D1
+        // (2026-09-23): Hex-Rays rendered r9 as `HIDWORD(qword_82F2A3A8)` and this line's old comment
+        // copied it ("clears the high half" of the id); nothing wrote the row. PhysicalBodyPart::
+        // Prepare re-zeroes it before any reader, so only a never-prepared slot differed.
+        mLocalJointPositionPlusRotation.SetZero();
 
         mpIKPart           = 0;       // *(this+476) = 0
         mpDeformableObject = 0;       // *(this+480) = 0
@@ -2572,7 +2573,7 @@ namespace Deformation
         // mfMass lives inside mRwBody (+208 in the console layout). The asm stores 5.0 BETWEEN
         // ExternalPhysicsBody::Construct() (above) and ::Prepare() (below). It is the recovered
         // literal flt_8200426C, not a placeholder -- and not kfPartMass (100.0), see the rename note.
-        mRwBody.SetMass(VecFloat(KF_PART_CONSTRUCT_MASS));
+        mRwBody.SetMass(VecFloat(5.0f));   // flt_8200426C: a pooled literal (a named const would load from its own symbol)
 
         // BrnPhysics::ExternalPhysicsBody::Prepare().
         mRwBody.Prepare();

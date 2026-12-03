@@ -51,10 +51,10 @@ namespace Vehicle
 
         (void)lbUseRequestedGas;   // passed by both callers, read by neither console body
 
-        if ( mbIsSteeringWheel )   // lbz r11,0x41(r3)
-            lrfOutY = (mfRequestedGas - mfBrake) * -KF_STICK_AFTERTOUCH_MODIFIER;
-        else
+        if ( !mbIsSteeringWheel )   // lbz r11,0x41(r3) ; bne <alt>: the pad arm is the fall-through
             lrfOutY = mfForwardSteering * -KF_STICK_AFTERTOUCH_MODIFIER;
+        else
+            lrfOutY = (mfRequestedGas - mfBrake) * -KF_STICK_AFTERTOUCH_MODIFIER;
 
         lrfOutZ = 0.0f;
     }

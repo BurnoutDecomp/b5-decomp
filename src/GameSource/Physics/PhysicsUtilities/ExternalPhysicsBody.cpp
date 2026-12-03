@@ -318,8 +318,6 @@ namespace BrnPhysics
         mTotalLinearForce.mV = zero; mTotalTorque.mV = zero;
     }
 
-    void ExternalPhysicsBody::SetMass(VecFloat mass) { mfMass.mV = mass.mV; }
-
     void ExternalPhysicsBody::Destruct()
     {
         ExternallySimulatedBody::Destruct();

@@ -201,8 +201,9 @@ namespace BrnPhysics
             const CgsPhysics::PhysicsSimulationIO::InChangeRigidBodyInertia* lpEvent);
 
         // DWARF ExternalPhysicsBody.h:211. The inlined setter stores the full
-        // VecFloat register at +0xD0; callers construct the required splat.
-        void SetMass(VecFloat lvfMass);
+        // VecFloat register at +0xD0; callers construct the required splat. Header-inline: ARTIST has
+        // no function for it, and PhysicalBodyPart::Construct (0x825B41D4..E4) stores it in place.
+        void SetMass(VecFloat lvfMass) { mfMass.mV = lvfMass.mV; }
 
         // ⭐ ADDED 2026-08-27 (detach-2 wave). SIGNATURE IS DWARF-AUTHORITATIVE: the DecFIGS dump
         // references/DecFIGS/dwarfdump/GameSource/Physics/PhysicsUtilities/ExternalPhysicsBody.h:178
