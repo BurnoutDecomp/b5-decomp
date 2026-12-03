@@ -11475,9 +11475,8 @@ namespace
 
     // ---- the two maNewCrashedVehicles drains --------------------------------------------
     // The 14/10 traffic entity-id split MakeTrafficEntityId packs (BrnTrafficConstants.h),
-    // unpacked. Mirrored file-local exactly as _wT3_02.cpp / _wT3_04.cpp mirror it.
-    const u32 KU_ENTITY_INDEX_SHIFT   = 10;
-    const u32 KU_ENTITY_INDEX_MASK    = 0x3FFFu;
+    // unpacked.
+    // (KU_ENTITY_INDEX_SHIFT / KU_ENTITY_INDEX_MASK live in BrnTrafficConstants.h.)
     // (KU8_TRAFFIC_ENTITY_OWNER now lives beside MakeTrafficVolumeInstanceId in BrnTrafficConstants.h.)
 
     inline u32 EntityIndexOf(EntityId lId)

@@ -82,8 +82,7 @@ static const f32 KF_MAX_DEFORMATION_FOR_FATAL_LENGTH_PERC = 0.1f;
 // Scene EntityId geometry, exactly as every reader in this module spells it
 // (`srwi r10, id, 24` for the owner byte; `extrwi idx, id, 14, 8` == (id >> 10) & 0x3FFF).
 static const u32 KU_ENTITY_TYPE_SHIFT  = 24u;
-static const u32 KU_ENTITY_INDEX_SHIFT = 10u;
-static const u32 KU_ENTITY_INDEX_MASK  = 0x3FFFu;
+// (KU_ENTITY_INDEX_SHIFT / KU_ENTITY_INDEX_MASK: BrnTrafficConstants.h.)
 
 // The glass panes are body parts 16..23 (`addi r31, part, -0x10 ; cmplwi 8`).
 static const s32 KI_FIRST_GLASS_BODY_PART = 16;

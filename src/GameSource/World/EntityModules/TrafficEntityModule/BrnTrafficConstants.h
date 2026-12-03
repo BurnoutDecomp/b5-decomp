@@ -159,6 +159,13 @@ namespace BrnTraffic
     // EntityId::Set.
     EntityId MakeTrafficEntityId(u32 luEntityIndex);
 
+    // The 14/10 split above, unpacked: (id >> 10) & 0x3FFF (`extrwi idx, id, 14, 8`). One definition
+    // for every traffic file that reads it (BrnTrafficEntityModule.cpp's crashed-vehicle drains,
+    // ProcessDeformationData's entity checks): they were file-local copies, which collide in the
+    // BrnTrafficUnity TU (DWARF names neither).
+    static const u32 KU_ENTITY_INDEX_SHIFT = 10;
+    static const u32 KU_ENTITY_INDEX_MASK  = 0x3FFFu;
+
     // ADDITIVE (crash parity FX-NETCRASH 2026-09-24). DWARF :163 `extern VolumeInstanceId
     // MakeTrafficVolumeInstanceId(uint32_t)` -- the body is IN THIS HEADER (its local
     // lVolumeInstanceId is DWARF :165), so every console caller inlines it:
