@@ -24,7 +24,7 @@
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"        // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"   // CgsCore::SPrintf
-
+#define CGS_ARTIST_BRNCOLOURSELECTION_FILE "..\\..\\..\\GameSource\\Gui/Flow/Shared/Components/BrnColourSelection.cpp"
 namespace BrnGui
 {
 
@@ -41,8 +41,8 @@ namespace BrnGui
     // ---- Construct @ 0x824E85D8 -----------------------------------------------------
     void ColourSelection::Construct(const char* lpacName, CgsGui::StateInterface* lpStateInterface, const char* lpacParentName, u64 lu64AptId)
     {
-        CGS_ASSERT(lpacName != 0, "Invalid name");                      // cpp:44 (streamed)
-        CGS_ASSERT(lpStateInterface != 0, "Invalid state interface");   // cpp:45 (streamed)
+        CGS_ASSERT_STREAM_AT(lpacName != 0, "Invalid name", CGS_ARTIST_BRNCOLOURSELECTION_FILE, 44);                      // cpp:44 (streamed)
+        CGS_ASSERT_STREAM_AT(lpStateInterface != 0, "Invalid state interface", CGS_ARTIST_BRNCOLOURSELECTION_FILE, 45);   // cpp:45 (streamed)
 
         SelectableGroup::Construct(lpacName, lpStateInterface, lpacParentName, lu64AptId);
 
@@ -133,7 +133,7 @@ namespace BrnGui
     // ---- SetupColourSelectionGradient @ 0x824E9E58 ----------------------------------
     void ColourSelection::SetupColourSelectionGradient(s32 liActiveCount, bool lbActive, const rw::math::vpu::Vector4** lppTopColours, const rw::math::vpu::Vector4** lppBottomColours, u64* lpu64Ids)
     {
-        CGS_ASSERT(liActiveCount <= KI_MAX_ITEMS_PER_SELECTION, "Too many selection items");   // cpp:136 (streamed; signed `cmpwi r4, 0x64 / ble`)
+        CGS_ASSERT_STREAM_AT(liActiveCount <= KI_MAX_ITEMS_PER_SELECTION, "Too many selection items", CGS_ARTIST_BRNCOLOURSELECTION_FILE, 136);   // cpp:136 (streamed; signed `cmpwi r4, 0x64 / ble`)
 
         // The "active" argument is latched into the group's WRAP slot -- that is what the
         // console does (`stb a3, 0xA6(this)` guarded by a compare against the same byte).
@@ -217,7 +217,7 @@ namespace BrnGui
     // ---- SetItemGradient @ 0x824E8758 -----------------------------------------------
     void ColourSelection::SetItemGradient(s32 liIndex, const rw::math::vpu::Vector4* lpv4Top, const rw::math::vpu::Vector4* lpv4Bottom)
     {
-        CGS_ASSERT(static_cast<u32>(liIndex) < static_cast<u32>(KI_MAX_ITEMS_PER_SELECTION), "Invalid index. Setup the ColourSelection first.");   // cpp:220 (streamed; unsigned `cmplwi r4, 0x64`)
+        CGS_ASSERT_STREAM_AT(static_cast<u32>(liIndex) < static_cast<u32>(KI_MAX_ITEMS_PER_SELECTION), "Invalid index. Setup the ColourSelection first.", CGS_ARTIST_BRNCOLOURSELECTION_FILE, 220);   // cpp:220 (streamed; unsigned `cmplwi r4, 0x64`)
 
         ColourSelectionItem& lrItem = maSelectionItems[liIndex];
         lrItem.mpcSelectionColour1 = lpv4Top;      // item +0x18

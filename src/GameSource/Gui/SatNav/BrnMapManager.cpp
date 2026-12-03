@@ -348,7 +348,7 @@ namespace BrnGui
     // backdrop texture.
     void MapManager::RecvEvent(const CgsModule::Event* lpEvent, int32_t liParam)
     {
-        CGS_ASSERT(lpEvent != NULL, " invalid event passed ");
+        CGS_ASSERT_STREAM_AT(lpEvent != NULL, " invalid event passed ", CGS_ARTIST_FILE, 408);
 
         const int32_t KI_GUI_CACHE_EVENT = 64;
         if (liParam != KI_GUI_CACHE_EVENT)
@@ -452,7 +452,7 @@ namespace BrnGui
                 continue;
             }
 
-            CGS_ASSERT(lTile.mpTile != NULL, "lpTile != NULL");
+            CGS_ASSERT_AT(lTile.mpTile != NULL, "lpTile != NULL", CGS_ARTIST_FILE, 979);
             CGS_ASSERT_AT(GetTileState(lTile.mpTile->muID) == SatNavTile::E_STATE_LOADED,
                        "GetTileState( lpTile->muID) == SatNavTile::E_STATE_LOADED", CGS_ARTIST_FILE, 980);
         }

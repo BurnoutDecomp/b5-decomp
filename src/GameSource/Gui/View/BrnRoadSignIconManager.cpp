@@ -236,8 +236,8 @@ namespace
             mIcons[luIcon].Construct(gapcRoadIconNames[luIcon], lpStateInterface, 0, false);
 
             CgsGui::ObjectController* lpController = new CgsGui::ObjectController();
-            CGS_ASSERT(lpController != 0,
-                       "Unable to allocate space for the ObjectController in the Apt cache");   // assert line 391
+            CGS_ASSERT_STREAM_AT(lpController != 0,
+    "Unable to allocate space for the ObjectController in the Apt cache", CGS_ARTIST_FILE, 391);   // assert line 391
             mapObjectController[luIcon] = lpController;
             lpController->SetControlledObject(&mIcons[luIcon]);
             lpController->Register();
@@ -331,9 +331,9 @@ namespace
             }
             else
             {
-                CGS_ASSERT(mpGuiCache->GetActiveRoadRuleScoringMode() == 1,
+                CGS_ASSERT_AT(mpGuiCache->GetActiveRoadRuleScoringMode() == 1,
                            "mpGuiCache->GetActiveRoadRuleScoringMode() == "
-                           "GuiEventSetRoadRuleScoreMode::E_ROAD_PANEL_MODE_ONLINE");   // assert line 477
+                           "GuiEventSetRoadRuleScoreMode::E_ROAD_PANEL_MODE_ONLINE", CGS_ARTIST_FILE, 477);   // assert line 477
                 lbTimeRuled  = lpIcon->mbOnlineTimeRuled;
                 lbCrashRuled = lpIcon->mbOnlineCrashRuled;
             }
@@ -484,7 +484,7 @@ namespace
     // The sign component's own name buffer.
     const char* RoadSignIconManager::GetIconNameAtIndex(u32 luIndex) const
     {
-        CGS_ASSERT(luIndex < KU_NUM_SIGN_ICONS, "Invalid index");   // assert line 586
+        CGS_ASSERT_STREAM_AT(luIndex < KU_NUM_SIGN_ICONS, "Invalid index", CGS_ARTIST_FILE, 586);   // assert line 586
 
         return mIcons[luIndex].GetName();
     }

@@ -4,7 +4,7 @@
 #include "GameShared/GameClasses/Gui/CgsGuiEvent.h"                      // CgsGui::GuiEvent, GuiEventWrapper
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"          // the state in-queue
 #include "GameShared/GameClasses/Core/CgsAssert.h"                        // CGS_ASSERT
-
+#define CGS_ARTIST_BRNPAUSEDHUDSTATE_FILE "..\\..\\..\\GameSource\\Gui/Flow/HUD/States/BrnPausedHudState.cpp"
 // Reconstructed store-for-store from BURNOUT_X360_ARTIST.XEX.
 //
 //   OnEnter @0x8247CBE8 -- RegisterForEvents(maiEventToObserve, 3), then post a GuiEvent<532>
@@ -162,7 +162,7 @@ void PausedHudState::Update()
         }
 
         // :137 -- kept VERBATIM, IntroHudState and all (the console's own copy-paste).
-        CGS_FAIL("Unexpected event in IntroHudState::Update");
+        CGS_FAIL_AT("Unexpected event in IntroHudState::Update", CGS_ARTIST_BRNPAUSEDHUDSTATE_FILE, 137);
     }
 
     mpInGuiEventQueue->Clear();

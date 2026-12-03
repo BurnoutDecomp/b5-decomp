@@ -206,7 +206,7 @@ void CrashedHudState::UpdateGetCache()
         if (liId == 64)
         {
             GuiCache* lpCache = *reinterpret_cast<GuiCache* const*>(lpEvent);
-            CGS_ASSERT(lpCache != 0, "Invalid cache in CrashedHudState::Update");
+            CGS_ASSERT_STREAM_AT(lpCache != 0, "Invalid cache in CrashedHudState::Update", CGS_ARTIST_FILE, 374);
             mpCache = lpCache;
             break;
         }
@@ -269,7 +269,7 @@ void CrashedHudState::SetExpectedAptComponentList()
 // ARTIST 0x8247CF60, offline crash presentation. Online road-rule-shot arm remains deferred.
 bool CrashedHudState::UpdateSetupState()
 {
-    CGS_ASSERT(mpCache != 0, "Cache pointer should be valid by now as its used in the WFInit stage");
+    CGS_ASSERT_STREAM_AT(mpCache != 0, "Cache pointer should be valid by now as its used in the WFInit stage", CGS_ARTIST_FILE, 468);
     mbBoostBar = false;
     mbShowTime = false;
     mbSkipPrompt = false;
@@ -425,7 +425,7 @@ void CrashedHudState::UpdateRunning()
 
             // 574 (challenge start): the local-host byte at +8; only a zero byte restarts it.
             case 574:
-                CGS_ASSERT(lpEvent != 0, "lpChallengeEvent");
+                CGS_ASSERT_AT(lpEvent != 0, "lpChallengeEvent", CGS_ARTIST_FILE, 869);
                 if (reinterpret_cast<const u8*>(lpEvent)[8] == 0)
                     StartFreeburnChallengeTicker();
                 break;

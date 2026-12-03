@@ -177,7 +177,7 @@ void CrashedStuntHudState::SetExpectedAptComponentList()
 // ARTIST 0x8247D9E0.
 bool CrashedStuntHudState::UpdateSetupState()
 {
-    CGS_ASSERT(mpCache != 0, "Cache pointer should be valid by now as its used in the WFInit stage");
+    CGS_ASSERT_STREAM_AT(mpCache != 0, "Cache pointer should be valid by now as its used in the WFInit stage", CGS_ARTIST_FILE, 294);
     mbBoostBar = false;
     mbHudMessages = true;
     struct BoostVisibility : CgsGui::GuiEvent<214>
@@ -385,7 +385,7 @@ void CrashedStuntHudState::OnLeave()
                 // cannot carry a host pointer.
                 {
                     GuiCache* lpCache = reinterpret_cast<const GuiEventCache*>(lpEvent)->mpCachePointer;
-                    CGS_ASSERT(lpCache != 0, "Invalid cache in CrashedHudState::Update");
+                    CGS_ASSERT_STREAM_AT(lpCache != 0, "Invalid cache in CrashedHudState::Update", CGS_ARTIST_FILE, 571);
                     mpCache = lpCache;
                 }
                 break;

@@ -16,7 +16,7 @@
 #include "GameSource/Gui/Flow/Shared/Components/BrnColourMenuToggle.h"
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
-
+#define CGS_ARTIST_BRNCOLOURMENUTOGGLE_FILE "..\\..\\..\\GameSource\\Gui/Flow/Shared/Components/BrnColourMenuToggle.cpp"
 namespace BrnGui
 {
     // off_82F27474 -- the five child colour-selection component names, by offset-from-centre.
@@ -70,8 +70,8 @@ namespace BrnGui
     void ColourMenuToggle::Construct(const char* lpacName, CgsGui::StateInterface* lpStateInterface,
                                      const char* lpacParentName, u64 lu64AptId)
     {
-        CGS_ASSERT(lpacName != 0, "Invalid name");                    // @0x824E8BA8 (cmplwi r21,0)
-        CGS_ASSERT(lpStateInterface != 0, "Invalid state interface"); // @0x824E8C14 (cmplwi r22,0)
+        CGS_ASSERT_STREAM_AT(lpacName != 0, "Invalid name", CGS_ARTIST_BRNCOLOURMENUTOGGLE_FILE, 67);                    // @0x824E8BA8 (cmplwi r21,0)
+        CGS_ASSERT_STREAM_AT(lpStateInterface != 0, "Invalid state interface", CGS_ARTIST_BRNCOLOURMENUTOGGLE_FILE, 68); // @0x824E8C14 (cmplwi r22,0)
 
         // X360: GuiComponent::Construct(this + 0x18, name, stateInterface, parentName).
         CgsGui::GuiComponent::Construct(lpacName, lpStateInterface, lpacParentName);
@@ -215,7 +215,7 @@ namespace BrnGui
             // as the signed `(li - 2) / 2 + 2` (division truncating toward zero) and bounds
             // the result with its own assert.
             const s32 liInner = (li - KI_CENTRE_ITEM) / 2 + KI_CENTRE_ITEM;
-            CGS_ASSERT(static_cast<u32>(liInner) < 6u, "index out of range");   // cpp:441
+            CGS_ASSERT_STREAM_AT(static_cast<u32>(liInner) < 6u, "index out of range", CGS_ARTIST_BRNCOLOURMENUTOGGLE_FILE, 441);   // cpp:441
 
             const bool lbCollided =
                 (maColourSelection[li].miHighlightedIndex ==

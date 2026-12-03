@@ -775,7 +775,7 @@ namespace BrnGui
     // the entry four separate times -- reproduced as one lookup by name).
     void CarSelectVehicle::SetupStatsComponent(const CarSetupInfo* lpSetupInfo)
     {
-        CGS_ASSERT(mpGuiCache != 0, "lpGuiCache");   // cpp:1125
+        CGS_ASSERT_AT(mpGuiCache != 0, "lpGuiCache", CGS_ARTIST_FILE, 1125);   // cpp:1125
 
         // The console's own re-fetch, RESTORED 2026-08-02: the X360 reads
         // mpGuiCache->GetWorldDataController()->GetVehicleList() here (its inlined
@@ -799,7 +799,7 @@ namespace BrnGui
         const u8 luStrengthStat = lpVehicleData->GetStrengthStat();   // entry +0x9B
         const u8 luCarType      = lpVehicleData->GetCarType();        // entry +0xE8
 
-        CGS_ASSERT(luCarType < 3, "Invalid car type");   // cpp:1136 (streamed form)
+        CGS_ASSERT_STREAM_AT(luCarType < 3, "Invalid car type", CGS_ARTIST_FILE, 1136);   // cpp:1136 (streamed form)
 
         const u32 luBarColour = mauBoostColours[luCarType];
 
@@ -901,8 +901,8 @@ namespace BrnGui
 
                 lrCell.SetEmpty(false);
 
-                CGS_ASSERT(liVehicleIndex >= 0 && liVehicleIndex < liNumCars,
-                           "carousel vehicle index out of range ");   // cpp:1239 (streamed form)
+                CGS_ASSERT_STREAM_AT(liVehicleIndex >= 0 && liVehicleIndex < liNumCars,
+    "carousel vehicle index out of range ", CGS_ARTIST_FILE, 1239);   // cpp:1239 (streamed form)
 
                 lrCell.SetCarID(maSelectedCars[liVehicleIndex]);
 
@@ -1490,7 +1490,7 @@ namespace BrnGui
     void CarSelectVehicle::SetupCar(const CarSetupInfo* lpSetupInfo, bool lbCommit)
     {
         // cpp:1038 -- streamed form on the console.
-        CGS_ASSERT(lpSetupInfo != 0, "Invalid CarSetupInfo structure");
+        CGS_ASSERT_STREAM_AT(lpSetupInfo != 0, "Invalid CarSetupInfo structure", CGS_ARTIST_FILE, 1038);
 
         // Only a real selection commits into mDesiredSetupInfo (and raises the
         // car-change-in-progress gate); a carousel scroll just re-skins the screen.
@@ -1595,8 +1595,8 @@ namespace BrnGui
         // The two inlined CgsContainers::Array<s64,128> guards.
         CGS_ASSERT(lpPayload->miCount != -1,
                    "Array used before Construct/Clear was called");   // CgsArray.h:336
-        CGS_ASSERT(lpPayload->miCount < KI_MAX_SELECTABLE_CARS,
-                   "Too many cars for the selection");                // cpp:959 (streamed form)
+        CGS_ASSERT_STREAM_AT(lpPayload->miCount < KI_MAX_SELECTABLE_CARS,
+    "Too many cars for the selection", CGS_ARTIST_FILE, 959);                // cpp:959 (streamed form)
 
         gsiNumCarouselCars = 0;
         for (s32 liCar = 0; liCar < lpPayload->miCount; ++liCar)
@@ -1716,8 +1716,8 @@ namespace BrnGui
                 const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayerInfo =
                     mpGuiCache->GetOnlinePlayerInfo(lrPlayer.mPlayerID);
 
-                CGS_ASSERT(lpPlayerInfo != 0,
-                           "Trying to show the name of a player who isn't in our game");  // cpp:1464
+                CGS_ASSERT_AT(lpPlayerInfo != 0,
+                           "Trying to show the name of a player who isn't in our game", CGS_ARTIST_FILE, 1464);  // cpp:1464
 
                 // X360 `addi r5, r3, 0x100` -- the record's name field at console +256.
                 mOnlinePlayerList.SetPlayerName(liPlayer, lpPlayerInfo->mPlayerName.macName);

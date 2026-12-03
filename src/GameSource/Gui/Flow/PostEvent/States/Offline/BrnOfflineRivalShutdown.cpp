@@ -396,7 +396,7 @@ void OfflineRivalShutdown::AppendExpectedComponents()
 // precedent for the identical three-post block.
 void OfflineRivalShutdown::SetupComponents()
 {
-    CGS_ASSERT(mpGuiCache, "mpGuiCache");   // cpp:394
+    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 394);   // cpp:394
 
     // Inlined on the console with its own "kCGSID_NULL != mShutdownCarID" assert
     // (BrnGuiCache.h:3337, `li r5, 0xD09`) -- the out-of-line accessor carries the same one.

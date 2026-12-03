@@ -294,7 +294,7 @@ namespace BrnGui
             }
             else if (liEventId == KI_EVENT_NETWORK_DISCONNECTED)
             {
-                CGS_ASSERT(mpGuiCache != 0, "mpGuiCache");
+                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 318);
                 mpGuiCache->SetDoDisconnectPopup(lpEvent);
 
                 if (CgsDev::Message::gxMessageFilterFlags & 1)
@@ -367,7 +367,7 @@ namespace BrnGui
 
                     if (lrPlayer.mbFinalSelection)
                     {
-                        CGS_ASSERT(mLastHostCarID != 0, "Trying to select a car will null id");
+                        CGS_ASSERT_STREAM_AT(mLastHostCarID != 0, "Trying to select a car will null id", CGS_ARTIST_FILE, 406);
                         GuiChangeCarWire lChangeCar(mLastHostCarID);
                         mpStateInterface->OutputGuiEvent(lChangeCar);
                     }
@@ -380,7 +380,7 @@ namespace BrnGui
 
         if (lbHostDisconnected)
         {
-            CGS_ASSERT(lLocalPlayerCarID != 0, "Trying to select a car will null id");
+            CGS_ASSERT_STREAM_AT(lLocalPlayerCarID != 0, "Trying to select a car will null id", CGS_ARTIST_FILE, 422);
             GuiChangeCarWire lChangeCar(lLocalPlayerCarID);
             mpStateInterface->OutputGuiEvent(lChangeCar);
         }

@@ -61,7 +61,7 @@ namespace
 void BoostMessageSlot::Construct(const char* /*lpacName*/, CgsGui::StateInterface* lpStateInterface,
                                  const char* /*lpacParentName*/)
 {
-    CGS_ASSERT(lpStateInterface != 0, "Invalid state interface");   // :52 (streamed; folded, non-gating)
+    CGS_ASSERT_STREAM_AT(lpStateInterface != 0, "Invalid state interface", CGS_ARTIST_FILE, 52);   // :52 (streamed; folded, non-gating)
 
     BrnFlaptComponent::Construct(lpStateInterface);   // inlined: the h:113 tripwire, the iface store, mAptRef.SetInvalid()
 

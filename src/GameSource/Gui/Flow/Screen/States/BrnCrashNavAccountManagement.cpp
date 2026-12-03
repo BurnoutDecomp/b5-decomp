@@ -354,8 +354,8 @@ namespace BrnGui
             {
                 const GuiEventCache* lpCacheEvent =
                     reinterpret_cast<const GuiEventCache*>(lpEvent);
-                CGS_ASSERT(lpCacheEvent->mpCachePointer != 0,
-                           "Invalid cache in CrashNavAccountManagement::OnEnter");   // cpp:279
+                CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer != 0,
+    "Invalid cache in CrashNavAccountManagement::OnEnter", CGS_ARTIST_FILE, 279);   // cpp:279
                 lbGotCache = true;
                 mpGuiCache = lpCacheEvent->mpCachePointer;
             }
@@ -473,8 +473,8 @@ namespace BrnGui
     // makes no sound. The console returns void here (no arm sets r3).
     void CrashNavAccountManagement::HandleControllerInput(const CgsModule::Event* lpEvent)
     {
-        CGS_ASSERT(lpEvent != 0,
-                   "Invalid event in CrashNavAccountManagement::HandleControllerInput");   // cpp:565
+        CGS_ASSERT_STREAM_AT(lpEvent != 0,
+    "Invalid event in CrashNavAccountManagement::HandleControllerInput", CGS_ARTIST_FILE, 565);   // cpp:565
 
         const ControllerButtonPayload* lpInput =
             reinterpret_cast<const ControllerButtonPayload*>(lpEvent);
@@ -538,8 +538,8 @@ namespace BrnGui
     // two screens share the literal. Kept verbatim; it is not a mis-copy.
     void CrashNavAccountManagement::HandleControllerAxis(const CgsModule::Event* lpEvent)
     {
-        CGS_ASSERT(lpEvent != 0,
-                   "Invalid event in SelectRoutes::HandleControllerAxis");   // cpp:688
+        CGS_ASSERT_STREAM_AT(lpEvent != 0,
+    "Invalid event in SelectRoutes::HandleControllerAxis", CGS_ARTIST_FILE, 688);   // cpp:688
 
         const ControllerAxisPayload* lpAxis =
             reinterpret_cast<const ControllerAxisPayload*>(lpEvent);
@@ -600,8 +600,8 @@ namespace BrnGui
     // carry no arm. Kept so the dispatcher's case is faithful rather than absent.
     void CrashNavAccountManagement::HandleTriggers(const CgsModule::Event* lpEvent)
     {
-        CGS_ASSERT(lpEvent != 0,
-                   "Invalid event in CrashNavAccountManagement::HandleTriggers");   // cpp:759
+        CGS_ASSERT_STREAM_AT(lpEvent != 0,
+    "Invalid event in CrashNavAccountManagement::HandleTriggers", CGS_ARTIST_FILE, 759);   // cpp:759
         (void)lpEvent;
     }
 
@@ -610,8 +610,8 @@ namespace BrnGui
     // UpdateWFInit is what turns them into highlighted options.
     void CrashNavAccountManagement::HandleAccountSettings(const CgsModule::Event* lpEvent)
     {
-        CGS_ASSERT(lpEvent != 0,
-                   "Invalid event in CrashNavAccountManagement::HandleAccountSettings");   // cpp:796
+        CGS_ASSERT_STREAM_AT(lpEvent != 0,
+    "Invalid event in CrashNavAccountManagement::HandleAccountSettings", CGS_ARTIST_FILE, 796);   // cpp:796
 
         const AccountSettingsPayload* lpSettings =
             reinterpret_cast<const AccountSettingsPayload*>(lpEvent);
@@ -649,8 +649,8 @@ namespace BrnGui
     // The service confirmed the update: stop waiting on the overlay and leave.
     void CrashNavAccountManagement::HandleAccountUpdateComplete(const CgsModule::Event* lpEvent)
     {
-        CGS_ASSERT(lpEvent != 0,
-                   "Invalid event in CrashNavAccountManagement::HandleAccountUpdateComplete");   // cpp:773
+        CGS_ASSERT_STREAM_AT(lpEvent != 0,
+    "Invalid event in CrashNavAccountManagement::HandleAccountUpdateComplete", CGS_ARTIST_FILE, 773);   // cpp:773
         (void)lpEvent;
 
         GuiOverlayWaitFinishWire lWait;

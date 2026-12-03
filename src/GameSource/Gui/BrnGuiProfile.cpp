@@ -564,7 +564,7 @@ void ProfileManager::ShowMessage(CgsGui::MessageDisplay::OptionHandler* lpHandle
     CGS_ASSERT_AT(lpHandler != 0, "lpHandler != NULL", CGS_ARTIST_FILE, 1357);
     CGS_ASSERT_AT(lpcMessage != 0, "lpMessage != NULL", CGS_ARTIST_FILE, 1358);
     CGS_ASSERT_AT(luNumberOfOptions <= 2, "luOptionCount <= 2", CGS_ARTIST_FILE, 1359);
-    CGS_ASSERT(muOptionCount == 0, "A message with options is already being shown");
+    CGS_ASSERT_STREAM_AT(muOptionCount == 0, "A message with options is already being shown", CGS_ARTIST_FILE, 1361);
 
     if (mpMessageDisplay != 0 && mpOptionHandler != 0)
     {
@@ -589,7 +589,7 @@ void ProfileManager::ShowNoSpaceMessage(CgsGui::MessageDisplay::OptionHandler* l
 {
     CGS_ASSERT_AT(lpHandler != 0, "lpHandler != NULL", CGS_ARTIST_FILE, 1391);
     CGS_ASSERT_AT(lpcMessage != 0, "lpMessage != NULL", CGS_ARTIST_FILE, 1392);
-    CGS_ASSERT(muOptionCount == 0, "A message with options is already being shown");
+    CGS_ASSERT_STREAM_AT(muOptionCount == 0, "A message with options is already being shown", CGS_ARTIST_FILE, 1394);
 
     if (mpMessageDisplay != 0 && mpOptionHandler != 0)
     {
@@ -1531,8 +1531,8 @@ s32 ProfileManager::CopyImageToBuffer(const CgsGui::ImageFileInfo* lpSourceImage
     lRequest.mpBuffer    = reinterpret_cast<char*>(lpSlot);
     lRequest.mbIsCorrupt = lpSourceImageFileInfo->mbIsCorrupt;
 
-    CGS_ASSERT(lpSourceImageFileInfo->miSize == KI_MUGSHOT_PICTURE_SIZE_BYTES,
-               "lpSourceImageFileInfo->miSize == KI_MUGSHOT_PICTURE_SIZE_BYTES");
+    CGS_ASSERT_AT(lpSourceImageFileInfo->miSize == KI_MUGSHOT_PICTURE_SIZE_BYTES,
+               "lpSourceImageFileInfo->miSize == KI_MUGSHOT_PICTURE_SIZE_BYTES", CGS_ARTIST_FILE, 1529);
 
     lpSlot->Construct(lpSourceImageFileInfo->mpBuffer, KI_MUGSHOT_PICTURE_SIZE_BYTES);
 

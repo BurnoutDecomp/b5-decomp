@@ -14,7 +14,8 @@
 #include "GameSource/Gui/Flow/Shared/Components/BrnHelpItem.h"
 
 #include "GameShared/GameClasses/Core/CgsAssert.h" // committed CGS_ASSERT (flagged substitute)
-
+#include "GameShared/GameClasses/Development/CgsStrStream.h"   // CgsDev::StrStream (CGS_ASSERT_STREAM_AT)
+#define CGS_ARTIST_BRNHELPITEM_FILE "..\\..\\..\\GameSource\\Gui/Flow/Shared/Components/BrnHelpItem.cpp"
 namespace BrnGui
 {
     // @ 0x824E2848
@@ -22,9 +23,9 @@ namespace BrnGui
                              const char* lpacParentName)
     {
         // asm: cmplwi r21(=a2=lpacName),0 -> assert "Invalid name"               (line 46)
-        CGS_ASSERT(lpacName != 0, "Invalid name");
+        CGS_ASSERT_STREAM_AT(lpacName != 0, "Invalid name", CGS_ARTIST_BRNHELPITEM_FILE, 46);
         // asm: cmplwi r24(=a3=lpStateInterface),0 -> assert "Invalid state interface" (line 47)
-        CGS_ASSERT(lpStateInterface != 0, "Invalid state interface");
+        CGS_ASSERT_STREAM_AT(lpStateInterface != 0, "Invalid state interface", CGS_ARTIST_BRNHELPITEM_FILE, 47);
 
         // bl CgsGui__GuiComponent__Construct(this, name, stateInterface, parentName)
         CgsGui::GuiComponent::Construct(lpacName, lpStateInterface, lpacParentName);
@@ -42,14 +43,14 @@ namespace BrnGui
                            ButtonIconComponent::EPadButton leButtonRight)
     {
         // if (!lpacText) assert "Invalid text string"                       (line 68)
-        CGS_ASSERT(lpacText != 0, "Invalid text string");
+        CGS_ASSERT_STREAM_AT(lpacText != 0, "Invalid text string", CGS_ARTIST_BRNHELPITEM_FILE, 68);
 
         // if (leButtonLeft < 0 || leButtonRight >= 16) assert "Invalid button state" (line 69)
-        CGS_ASSERT(!(leButtonLeft < 0 || leButtonRight >= ButtonIconComponent::E_PADBUTTON_COUNT),
-                   "Invalid button state");
+        CGS_ASSERT_STREAM_AT(!(leButtonLeft < 0 || leButtonRight >= ButtonIconComponent::E_PADBUTTON_COUNT),
+    "Invalid button state", CGS_ARTIST_BRNHELPITEM_FILE, 69);
         // if (leButtonRight < 0 || leButtonRight >= 16) assert "Invalid button state" (line 70)
-        CGS_ASSERT(!(leButtonRight < 0 || leButtonRight >= ButtonIconComponent::E_PADBUTTON_COUNT),
-                   "Invalid button state");
+        CGS_ASSERT_STREAM_AT(!(leButtonRight < 0 || leButtonRight >= ButtonIconComponent::E_PADBUTTON_COUNT),
+    "Invalid button state", CGS_ARTIST_BRNHELPITEM_FILE, 70);
 
         // BrnGui__ButtonIconComponent__SetButton(this+0x8C, leButtonLeft, 0)
         mIconLeft.SetButton(leButtonLeft, ButtonIconComponent::E_PADBUTTON_STATE_ACTIVE);

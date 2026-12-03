@@ -627,7 +627,7 @@ namespace BrnGui
                     if (mbFirstMapUpdate && mpGuiCache != 0 && mbIsScreenLoaded)
                     {
                         const Vector3* lpPlayerInfo = &mpGuiCache->GetPlayerInfo()->mv3PlayerCarPosition;
-                        CGS_ASSERT(lpPlayerInfo != 0, "lpPlayerInfo");   // cpp:813 (non-fatal)
+                        CGS_ASSERT_AT(lpPlayerInfo != 0, "lpPlayerInfo", CGS_ARTIST_FILE, 813);   // cpp:813 (non-fatal)
 
                         // The X360 permutes the world position into the 2-D map point with
                         // unk_82CDA450 == 00010203 18191A1B 00010203 00010203, i.e. the
@@ -1056,7 +1056,7 @@ namespace BrnGui
             {
                 mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
                 meSubState = E_SUBSTATE_SETTINGS;
-                CGS_ASSERT(mpGuiCache != 0, "mpGuiCache");                          // cpp:1153
+                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1011);                          // cpp:1153
                 mSettingToggle.SetupGroup(KI_SETTINGS_TOGGLE_ITEMS, false);
                 ShowSettingsOptions();
             }
@@ -1096,7 +1096,7 @@ namespace BrnGui
                 else
                 {
                     meSubState = E_SUBSTATE_VIEW_EVENT;
-                    CGS_ASSERT(mpGuiCache != 0, "mpGuiCache");                      // cpp:1208
+                    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1153);                      // cpp:1208
                     ShowViewEventOptions();
                 }
             }
@@ -4135,8 +4135,8 @@ namespace BrnGui
     void OnlineGameRoomPlayerInfo::HandleAskToLaunchEvent(const CgsModule::Event* lpAskToLaunchEvent)
     {
         // cpp:2542. The X360 streams this text into the assert buffer before firing.
-        CGS_ASSERT(lpAskToLaunchEvent != 0,
-                   "Invalid event sent to OnlineGameRoomPlayerInfo::HandleAskToLaunchEvent");
+        CGS_ASSERT_STREAM_AT(lpAskToLaunchEvent != 0,
+    "Invalid event sent to OnlineGameRoomPlayerInfo::HandleAskToLaunchEvent", CGS_ARTIST_FILE, 2542);
 
         // The X360 constructs the request in a scratch stack slot and memcpy's it into the
         // record (the inlined OutputGuiEvent<GuiOverlayRequest> copy); constructed in
@@ -4425,8 +4425,8 @@ namespace BrnGui
         // The X360 fires BOTH asserts back-to-back on the null path: the bare expression
         // text (cpp:2408) then the streamed message (cpp:2409).
         CGS_ASSERT_AT(lpLeftGameEvent != 0, "lpLeftGameEvent", CGS_ARTIST_FILE, 2408);                                  // cpp:2408
-        CGS_ASSERT(lpLeftGameEvent != 0,
-                   "Invalid event sent to OnlineGameRoomPlayerInfo::HandleLeftGameEvent");    // cpp:2409
+        CGS_ASSERT_STREAM_AT(lpLeftGameEvent != 0,
+    "Invalid event sent to OnlineGameRoomPlayerInfo::HandleLeftGameEvent", CGS_ARTIST_FILE, 2409);    // cpp:2409
 
         const GuiEventLeftGamePayload* lpPayload =
             reinterpret_cast<const GuiEventLeftGamePayload*>(lpLeftGameEvent);
@@ -4491,8 +4491,8 @@ namespace BrnGui
     void OnlineGameRoomPlayerInfo::HandleLaunchedEvent(const CgsModule::Event* lpLaunchedEvent)
     {
         // cpp:2611 -- the X360 streams this text into the assert buffer.
-        CGS_ASSERT(lpLaunchedEvent != 0,
-                   "Invalid event sent to OnlineGameRoomPlayerInfo::HandleLaunchedEvent");
+        CGS_ASSERT_STREAM_AT(lpLaunchedEvent != 0,
+    "Invalid event sent to OnlineGameRoomPlayerInfo::HandleLaunchedEvent", CGS_ARTIST_FILE, 2611);
 
         const GuiEventLaunchedPayload* lpPayload =
             reinterpret_cast<const GuiEventLaunchedPayload*>(lpLaunchedEvent);
@@ -4939,8 +4939,8 @@ namespace BrnGui
 
         // Non-fatal (BeginAssert / FireAssert / EndAssert, no early-out) -- the X360 falls
         // straight through into the body, so the null cache is latched as-is.
-        CGS_ASSERT(lpCacheEvent->mpGuiCache != 0,
-                   "Invalid cache in HandleGuiCacheEvent::Update");   // cpp:924
+        CGS_ASSERT_STREAM_AT(lpCacheEvent->mpGuiCache != 0,
+    "Invalid cache in HandleGuiCacheEvent::Update", CGS_ARTIST_FILE, 924);   // cpp:924
 
         // ---- first arrival: latch the cache and open the lobby ------------------------
         if (mpGuiCache == 0)
@@ -5072,7 +5072,7 @@ namespace BrnGui
     // asserted, but the cursor is placed either way, then switched to icon selection.
     void OnlineGameRoomPlayerInfo::CheckForComponents(const CgsModule::Event* lpEvent)
     {
-        CGS_ASSERT(lpEvent != 0, "Invalid event in OnlineGameRoomPlayerInfo::CheckForComponents");
+        CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid event in OnlineGameRoomPlayerInfo::CheckForComponents", CGS_ARTIST_FILE, 1235);
 
         const u32 luCursorHash = CgsContainers::CgsHash::CalculateHash(
             const_cast<char*>("cursor_mc"),
@@ -6049,7 +6049,7 @@ namespace BrnGui
     // naming the launching player -- with the mode's string id as its second parameter.
     void OnlineGameRoomPlayerInfo::HandleLaunchingEvent(const CgsModule::Event* lpEvent)
     {
-        CGS_ASSERT(lpEvent != 0, "Invalid event sent to OnlineGameRoomPlayerInfo::HandleLaunchingEvent");
+        CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid event sent to OnlineGameRoomPlayerInfo::HandleLaunchingEvent", CGS_ARTIST_FILE, 2563);
         CGS_ASSERT_AT(lpEvent != 0, "lpLaunchingEvent", CGS_ARTIST_FILE, 2567);
 
         const GuiEventNetworkLaunchingPayload* lpLaunchingEvent =

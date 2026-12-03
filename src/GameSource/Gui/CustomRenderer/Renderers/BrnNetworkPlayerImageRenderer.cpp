@@ -178,8 +178,8 @@ namespace BrnGui
                     renderengine::Texture2D* lpYUY2 = AllocateTexture(
                         mpTextureAllocator, lYUY2Desc, lYUY2Params);
                     maapYUY2TextureBuffer[liDisplay][liBuffer] = lpYUY2;
-                    CGS_ASSERT(maapYUY2TextureBuffer[liDisplay][liBuffer],
-                               "maapYUY2TextureBuffer[ liTextureIndex ][ liIndex ]");
+                    CGS_ASSERT_AT(maapYUY2TextureBuffer[liDisplay][liBuffer],
+                               "maapYUY2TextureBuffer[ liTextureIndex ][ liIndex ]", CGS_ARTIST_FILE, 217);
                     maapYUY2TextureBuffer[liDisplay][liBuffer]->Lock(0, 0, 0, maaLockedYUY2Textures[liDisplay][liBuffer]);
                     memset(maaLockedYUY2Textures[liDisplay][liBuffer].mpPixelData, 0,
                            maaLockedYUY2Textures[liDisplay][liBuffer].muStride *
@@ -194,8 +194,8 @@ namespace BrnGui
                 renderengine::Texture2D* lpCompressed = AllocateTexture(
                     mpTextureAllocator, lCompressedDesc, lCompressedParams);
                 mapCompressedTextureBuffer[liDisplay] = lpCompressed;
-                CGS_ASSERT(mapCompressedTextureBuffer[liDisplay],
-                           "mapCompressedTextureBuffer[ liTextureIndex ]");
+                CGS_ASSERT_AT(mapCompressedTextureBuffer[liDisplay],
+                           "mapCompressedTextureBuffer[ liTextureIndex ]", CGS_ARTIST_FILE, 232);
                 mapCompressedTextureBuffer[liDisplay]->Lock(0, 0, 0, maLockedCompressedTextures[liDisplay]);
                 // DXT1: clear (height rounded up to 4-row blocks) * stride bytes.
                 memset(maLockedCompressedTextures[liDisplay].mpPixelData, 0,
@@ -240,7 +240,7 @@ namespace BrnGui
             return true;
 
         default:
-            CGS_FAIL(" unknown prepare stage in NetworkPlayerImageRenderer component ");
+            CGS_FAIL_STREAM_AT(" unknown prepare stage in NetworkPlayerImageRenderer component ", CGS_ARTIST_FILE, 280);
             return false;
         }
 
@@ -294,7 +294,7 @@ namespace BrnGui
             return true;
 
         default:
-            CGS_FAIL(" unknown release stage in SatNavRender component ");
+            CGS_FAIL_STREAM_AT(" unknown release stage in SatNavRender component ", CGS_ARTIST_FILE, 368);
             return false;
         }
     }
@@ -314,7 +314,7 @@ namespace BrnGui
     // Dispatch a GUI module event.
     void NetworkPlayerImageRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEventType)
     {
-        CGS_ASSERT(lpEvent, " null event passed ");
+        CGS_ASSERT_STREAM_AT(lpEvent, " null event passed ", CGS_ARTIST_FILE, 434);
 
         switch (liEventType)
         {
@@ -401,7 +401,7 @@ namespace BrnGui
     {
         if (mbUseDefaultTexture)
         {
-            CGS_ASSERT(mpDefaultTexture != 0, "NULL != mpDefaultTexture");
+            CGS_ASSERT_AT(mpDefaultTexture != 0, "NULL != mpDefaultTexture", CGS_ARTIST_FILE, 582);
             *lpiShaderProgram = 0;
             return mpDefaultTexture;
         }

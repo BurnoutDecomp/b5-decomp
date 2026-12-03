@@ -12,7 +12,7 @@
 //   (mpComponent, +0x08). This symbol's body consumes only those four arguments; the trailing
 //   parent-name / apt-id-seed parameters (declared on the method for callers such as
 //   BrnGui::TableRow::Construct) are not touched here.
-
+#define CGS_ARTIST_BRNTABLECELL_FILE2 "..\\..\\..\\GameSource\\Gui/Flow/Shared/Components/BrnTableCell.cpp"
 namespace BrnGui
 {
 
@@ -21,10 +21,10 @@ void TableCell::Construct(const char* lpacName, CgsGui::StateInterface* lpStateI
                           CgsGui::GuiComponent* lpComponent, TableCellComponentTypes leType,
                           const char* /*lpacParentName*/, u64 /*luAptId*/)
 {
-    CGS_ASSERT(lpStateInterface != NULL, "Invalid state interface passed");
-    CGS_ASSERT(lpacName != NULL, "Invalid name passed in");
-    CGS_ASSERT(lpComponent != NULL, "Invalid component passed in");
-    CGS_ASSERT(leType < E_TABLECELLCOMPONENTTYPES_COUNT, "Invalid component type passed in");
+    CGS_ASSERT_STREAM_AT(lpStateInterface != NULL, "Invalid state interface passed", CGS_ARTIST_BRNTABLECELL_FILE2, 48);
+    CGS_ASSERT_STREAM_AT(lpacName != NULL, "Invalid name passed in", CGS_ARTIST_BRNTABLECELL_FILE2, 49);
+    CGS_ASSERT_STREAM_AT(lpComponent != NULL, "Invalid component passed in", CGS_ARTIST_BRNTABLECELL_FILE2, 50);
+    CGS_ASSERT_STREAM_AT(leType < E_TABLECELLCOMPONENTTYPES_COUNT, "Invalid component type passed in", CGS_ARTIST_BRNTABLECELL_FILE2, 51);
 
     meComponentType = leType;
     mpComponent     = lpComponent;

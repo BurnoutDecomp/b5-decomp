@@ -419,7 +419,7 @@ namespace
     void OnlineSelectRoute::HandleGuiCacheEvent(const CgsModule::Event* lpEvent)
     {
         const GuiCachePayload* lpCacheEvent = static_cast<const GuiCachePayload*>(lpEvent);
-        CGS_ASSERT(lpCacheEvent->mpCache, "Invalid cache in HandleGuiCacheEvent::Update");
+        CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCache, "Invalid cache in HandleGuiCacheEvent::Update", CGS_ARTIST_FILE, 1400);
         if (mpGuiCache == 0)
         {
             mpGuiCache = lpCacheEvent->mpCache;
@@ -468,8 +468,8 @@ namespace
 
     void OnlineSelectRoute::HandleInGameEvent(const CgsModule::Event* lpEvent)
     {
-        CGS_ASSERT(lpEvent != 0,
-                   "Invalid event sent to OnlineSelectRoute::HandleInGameEvent");
+        CGS_ASSERT_STREAM_AT(lpEvent != 0,
+    "Invalid event sent to OnlineSelectRoute::HandleInGameEvent", CGS_ARTIST_FILE, 1360);
         CGS_ASSERT_AT(lpEvent != 0, "lpInGameEvent", CGS_ARTIST_FILE, 1362);
 
         GuiOverlayWaitFinishWire lRequest("CNOnlEntGame");
@@ -541,8 +541,8 @@ namespace
 
     void OnlineSelectRoute::HandleControllerInputSelectMainOption(const CgsModule::Event* lpEvent)
     {
-        CGS_ASSERT(lpEvent != 0,
-                   "Invalid event sent to OnlineSelectRoute::HandleControllerInputSelectMainOption");
+        CGS_ASSERT_STREAM_AT(lpEvent != 0,
+    "Invalid event sent to OnlineSelectRoute::HandleControllerInputSelectMainOption", CGS_ARTIST_FILE, 627);
         const ControllerButtonPayload* lpInput = static_cast<const ControllerButtonPayload*>(lpEvent);
 
         switch (lpInput->miButtonId)
@@ -562,7 +562,7 @@ namespace
             const u64 luHighlightedId = mMenuOptions.GetHighlightedId();
             if (luHighlightedId >= E_MAIN_MENU_OPTION_COUNT)
             {
-                CGS_FAIL("Unknown menu option\n");
+                CGS_FAIL_AT("Unknown menu option\n", CGS_ARTIST_FILE, 690);
                 PostAudio(mpStateInterface, "Accept");
                 break;
             }
@@ -615,8 +615,8 @@ namespace
 
     void OnlineSelectRoute::HandleControllerInputSelectCheckpoint(const CgsModule::Event* lpEvent)
     {
-        CGS_ASSERT(lpEvent != 0,
-                   "Invalid event sent to OnlineSelectRoute::HandleControllerInputSelectCheckpoint");
+        CGS_ASSERT_STREAM_AT(lpEvent != 0,
+    "Invalid event sent to OnlineSelectRoute::HandleControllerInputSelectCheckpoint", CGS_ARTIST_FILE, 764);
         const ControllerButtonPayload* lpInput = static_cast<const ControllerButtonPayload*>(lpEvent);
         if (lpInput->miButtonId == E_GAMEINPUTACTIONS_GUI_CANCEL)
         {
@@ -630,8 +630,8 @@ namespace
 
     void OnlineSelectRoute::HandleControllerInputSelectPoint(const CgsModule::Event* lpEvent)
     {
-        CGS_ASSERT(lpEvent != 0,
-                   "Invalid event sent to OnlineSelectRoute::HandleControllerInputSelectPoint");
+        CGS_ASSERT_STREAM_AT(lpEvent != 0,
+    "Invalid event sent to OnlineSelectRoute::HandleControllerInputSelectPoint", CGS_ARTIST_FILE, 795);
         const ControllerButtonPayload* lpInput = static_cast<const ControllerButtonPayload*>(lpEvent);
         if (lpInput->miButtonId == E_GAMEINPUTACTIONS_GUI_DPAD_UP && !mMainMapComponent.IsZooming())
         {
@@ -705,8 +705,8 @@ namespace
 
     void OnlineSelectRoute::HandleControllerInputSelectPresetEvent(const CgsModule::Event* lpEvent)
     {
-        CGS_ASSERT(lpEvent != 0,
-                   "Invalid event sent to OnlineSelectRoute::HandleControllerInputSelectPresetEvent");
+        CGS_ASSERT_STREAM_AT(lpEvent != 0,
+    "Invalid event sent to OnlineSelectRoute::HandleControllerInputSelectPresetEvent", CGS_ARTIST_FILE, 945);
         const ControllerButtonPayload* lpInput = static_cast<const ControllerButtonPayload*>(lpEvent);
         if (lpInput->miButtonId == E_GAMEINPUTACTIONS_GUI_DPAD_UP && !mMainMapComponent.IsZooming())
         {
@@ -1076,7 +1076,7 @@ namespace
         }
         else
         {
-            CGS_FAIL("Setting helpbar when not in a valid state");
+            CGS_FAIL_AT("Setting helpbar when not in a valid state", CGS_ARTIST_FILE, 1615);
         }
 
         mHelpBar.Clear();
@@ -1272,7 +1272,7 @@ namespace
             CGS_ASSERT(lpPreset != 0, "lpPresetEvent");
             const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =
                 mpGuiCache->GetEventStartInfoFromLightTriggerID(lpPreset->GetTrafficLightTriggerId());
-            CGS_ASSERT(lpEventStart != 0, "lpEventStart");
+            CGS_ASSERT_AT(lpEventStart != 0, "lpEventStart", CGS_ARTIST_FILE, 2189);
             lv3WorldPosition = lpEventStart->GetPosition();
             lbPlaceCursor = true;
         }
@@ -1316,8 +1316,8 @@ namespace
                 mSelectRoutes.GetStartLightTriggerID(mSelectRoutes.GetCurrentRound());
         }
 
-        CGS_ASSERT(liNumTrackedItems <= 64,
-                   "lSetTrackerEvent.miNumTrackedItems <= GuiTracker::KI_TRACKER_STACK_SIZE");
+        CGS_ASSERT_AT(liNumTrackedItems <= 64,
+                   "lSetTrackerEvent.miNumTrackedItems <= GuiTracker::KI_TRACKER_STACK_SIZE", CGS_ARTIST_FILE, 1305);
         const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =
             mpGuiCache->GetEventStartInfoFromLightTriggerID(lStartTriggerId);
         CGS_ASSERT(lpEventStart != 0, "lpEventStart");
@@ -1470,8 +1470,8 @@ namespace
             return;
         }
 
-        CGS_ASSERT(lpEvent != 0,
-                   "Invalid event in SelectRoutes::HandleControllerAxis");
+        CGS_ASSERT_STREAM_AT(lpEvent != 0,
+    "Invalid event in SelectRoutes::HandleControllerAxis", CGS_ARTIST_FILE, 2474);
         const ControllerAxisPayload* lpAxis = static_cast<const ControllerAxisPayload*>(lpEvent);
         if (lpAxis->miAxis == 0 || lpAxis->miAxis == 2)
         {
@@ -1545,8 +1545,8 @@ namespace
                     if (IsWithinRouteExclusion(&lpEventStart->GetPosition(), &lFirstCheckpointInfo.GetPositionLane()))
                     {
                         lauIconsToIgnore[liNumIconsToIgnore++] = lpEventStart->GetEventID();
-                        CGS_ASSERT(liNumIconsToIgnore <= GuiEventDrawEventIcons::KI_MAX_ICONS_TO_IGNORE,
-                            "liNumIconsToIgnore <= GuiEventDrawEventIcons::KI_MAX_ICONS_TO_IGNORE");
+                        CGS_ASSERT_AT(liNumIconsToIgnore <= GuiEventDrawEventIcons::KI_MAX_ICONS_TO_IGNORE,
+                            "liNumIconsToIgnore <= GuiEventDrawEventIcons::KI_MAX_ICONS_TO_IGNORE", CGS_ARTIST_FILE, 1102);
                     }
                     if (liNumIconsToIgnore == GuiEventDrawEventIcons::KI_MAX_ICONS_TO_IGNORE)
                         break;

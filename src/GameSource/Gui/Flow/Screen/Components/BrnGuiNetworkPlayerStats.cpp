@@ -296,7 +296,7 @@ namespace BrnGui
 
             if (lpStats != 0)
             {
-                CGS_ASSERT(liRow < KI_NUM_STATS_VALUE_LOOKUPS, "Not enough elements in KAE_FORMAT_LOOKUP");
+                CGS_ASSERT_STREAM_AT(liRow < KI_NUM_STATS_VALUE_LOOKUPS, "Not enough elements in KAE_FORMAT_LOOKUP", CGS_ARTIST_FILE, 278);
                 FormatNetworkStats(lacValue, KU_VALUE_BUFFER_SIZE, lpStats, KAE_STATS_VALUE_LOOKUP[liRow], lpGuiCache);
             }
             else

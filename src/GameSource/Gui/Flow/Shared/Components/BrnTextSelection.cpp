@@ -23,7 +23,7 @@
 #include "GameSource/Gui/Flow/Shared/Components/BrnTextSelection.h"
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT
-
+#define CGS_ARTIST_BRNTEXTSELECTION_FILE "..\\..\\..\\GameSource\\Gui/Flow/Shared/Components/BrnTextSelection.cpp"
 namespace BrnGui
 {
     namespace
@@ -50,8 +50,8 @@ namespace BrnGui
                                   const char* lpacParentName, u64 luAptId)
     {
         // Both X360 asserts are the streamed-message form and are non-gating.
-        CGS_ASSERT(lpacName != 0, "Invalid name");                     // cpp:44
-        CGS_ASSERT(lpStateInterface != 0, "Invalid state interface");   // cpp:45
+        CGS_ASSERT_STREAM_AT(lpacName != 0, "Invalid name", CGS_ARTIST_BRNTEXTSELECTION_FILE, 44);                     // cpp:44
+        CGS_ASSERT_STREAM_AT(lpStateInterface != 0, "Invalid state interface", CGS_ARTIST_BRNTEXTSELECTION_FILE, 45);   // cpp:45
 
         SelectableGroup::Construct(lpacName, lpStateInterface, lpacParentName, luAptId);
 
@@ -72,8 +72,8 @@ namespace BrnGui
     void TextSelection::SetupTextSelection(s32 liNumberOfItems, bool lbWrapped,
                                            const char** lppacItemTexts, u64* lpaIds)
     {
-        CGS_ASSERT(liNumberOfItems <= KI_MAX_ITEMS_PER_SELECTION,
-                   "Too many selection items");   // cpp:66
+        CGS_ASSERT_STREAM_AT(liNumberOfItems <= KI_MAX_ITEMS_PER_SELECTION,
+    "Too many selection items", CGS_ARTIST_BRNTEXTSELECTION_FILE, 66);   // cpp:66
 
         // Only touch the wrap flag (and dirty the widget) when it actually changes.
         if (lbWrapped != mbWrapped)
@@ -121,7 +121,7 @@ namespace BrnGui
     // spelled out as that method rather than as two raw member stores.
     void TextSelection::SetItemText(s32 liIndex, const char* lpacItemText)
     {
-        CGS_ASSERT(lpacItemText != 0, "lpItemText");   // cpp:127
+        CGS_ASSERT_AT(lpacItemText != 0, "lpItemText", CGS_ARTIST_BRNTEXTSELECTION_FILE, 127);   // cpp:127
         // X360 `cmpwi r27, 0 / blt` + `cmpwi r27, 0x64` -- a SIGNED two-sided bound.
         CGS_ASSERT(liIndex >= 0 && liIndex < KI_MAX_ITEMS_PER_SELECTION,
                    "Invalid index. Setup the TextSelection first.");   // cpp:128

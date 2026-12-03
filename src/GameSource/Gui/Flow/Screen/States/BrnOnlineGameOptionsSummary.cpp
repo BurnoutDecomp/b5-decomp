@@ -612,7 +612,7 @@ namespace BrnGui
     void OnlineGameOptionsSummary::HandleInGameEvent(const CgsModule::Event* lpInGameEvent)
     {
         // The console's text names OnlineSelectRoute (the same pooled string).
-        CGS_ASSERT(lpInGameEvent != 0, "Invalid event sent to OnlineSelectRoute::HandleInGameEvent");
+        CGS_ASSERT_STREAM_AT(lpInGameEvent != 0, "Invalid event sent to OnlineSelectRoute::HandleInGameEvent", CGS_ARTIST_FILE, 1028);
         CGS_ASSERT_AT(lpInGameEvent != 0, "lpInGameEvent", CGS_ARTIST_FILE, 1030);
 
         PostWire(mpStateInterface, GuiOverlayWaitFinishWire("CNOnlEntGame").mRequest);
@@ -693,7 +693,7 @@ namespace BrnGui
     // ================================================================================
     void OnlineGameOptionsSummary::HandleControllerInput(const CgsModule::Event* lpEvent)
     {
-        CGS_ASSERT(lpEvent != 0, "Invalid event sent to OnlineGameOptionsSummary::HandleControllerInput");
+        CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid event sent to OnlineGameOptionsSummary::HandleControllerInput", CGS_ARTIST_FILE, 328);
 
         if (meSubState == E_SUBSTATE_SELECTING_PARAMS)
         {
@@ -711,8 +711,8 @@ namespace BrnGui
     // ================================================================================
     void OnlineGameOptionsSummary::HandleControllerInputCreateGame(const CgsModule::Event* lpEvent)
     {
-        CGS_ASSERT(lpEvent != 0,
-                   "Invalid event sent to OnlineGameOptionsSummary::HandleControllerInputCreateGame");
+        CGS_ASSERT_STREAM_AT(lpEvent != 0,
+    "Invalid event sent to OnlineGameOptionsSummary::HandleControllerInputCreateGame", CGS_ARTIST_FILE, 365);
 
         const GuiEventNetworkGameParams* lpParams =
             mpGuiCache->GetOnlineGameModeOptions();
@@ -790,8 +790,8 @@ namespace BrnGui
     // ================================================================================
     void OnlineGameOptionsSummary::HandleControllerInputSaveOptions(const CgsModule::Event* lpEvent)
     {
-        CGS_ASSERT(lpEvent != 0,
-                   "Invalid event sent to OnlineGameOptionsSummary::HandleControllerInputSaveOptions");
+        CGS_ASSERT_STREAM_AT(lpEvent != 0,
+    "Invalid event sent to OnlineGameOptionsSummary::HandleControllerInputSaveOptions", CGS_ARTIST_FILE, 484);
 
         OptionsDataProfile* lpProfile = mpGuiCache->GetMenuOptionsData();
         const s32 liHighlightedSlot = mMenuOptions.GetHighlightedIndex() + miStartSaveItem;

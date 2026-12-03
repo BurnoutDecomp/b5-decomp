@@ -2014,12 +2014,7 @@ namespace BrnGui
     // why only iteration 0 rescales its scores from milliseconds to seconds.
     void CrashNavMap::UpdateRoadRule(const CgsModule::Event* lpEvent)
     {
-        if (lpEvent == NULL)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("lpRoadRule", CGS_ASSERT_LOCATION(KPC_ASSERT_FILE, 1747));   // li r5, 0x6D3
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_AT(lpEvent != NULL, "lpRoadRule", KPC_ASSERT_FILE, 1747);   // li r5, 0x6D3
 
         const GuiEventRoadRuleData* const lpRoadRule =
             reinterpret_cast<const GuiEventRoadRuleData*>(lpEvent);
@@ -2131,23 +2126,8 @@ namespace BrnGui
             lacScore2[KI_SCORE_TEXT_LEN - 1] = '\0';
             lacScore1[KI_SCORE_TEXT_LEN - 1] = '\0';
 
-            if (lacName1[0] == '\0')
-            {
-                // The X360 opens the assert FIRST and streams into the global
-                // CgsDev::Assert::gpcMessageBuffer (sized by dword_82F32264); the
-                // committed convention -- and the wave-J sibling parked files -- use a
-                // stack buffer instead, which is cosmetic. The message carries no streamed
-                // value, but the X360 still builds it through the StrStream sink, so the
-                // stream form is kept.
-                CgsDev::Assert::BeginAssert();
-
-                char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                CgsDev::StrStream lStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-                lStream << "Name for the first player not set";
-
-                CgsDev::Assert::FireAssert(lacMessageBuffer, CGS_ASSERT_LOCATION(KPC_ASSERT_FILE, 1861));   // li r5, 0x745
-                CgsDev::Assert::EndAssert();
-            }
+            // The X360 opens the assert FIRST and streams into the global gpcMessageBuffer (li r5, 0x745).
+            CGS_ASSERT_STREAM_AT(lacName1[0] != '\0', "Name for the first player not set", KPC_ASSERT_FILE, 1861);
 
             lRoadPanelData.mPanels[KAI_ROAD_RULE_DISPLAY_POS[liScoreType]].Construct(
                 lacYourScore, lacName1, lacScore1, lacName2, lacScore2,
@@ -2518,7 +2498,7 @@ namespace BrnGui
         // X360 BrnCrashNavMap.cpp:1470. Non-fatal: the payload is dereferenced immediately
         // afterwards either way. The message names the DERIVED screen (CrashNavMapMain) even
         // though the code lives in the base -- kept verbatim.
-        CGS_ASSERT(lpEvent != 0, "Invalid event in CrashNavMapMain::MoveCursor");
+        CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid event in CrashNavMapMain::MoveCursor", CGS_ARTIST_FILE, 1470);
 
         // cpp:1432.
         const ControllerAxisPayload* lpAxisData =
@@ -3094,19 +3074,10 @@ namespace BrnGui
                     const GuiEventCache* lpCacheEvent =
                         static_cast<const GuiEventCache*>(lpEvent);
 
-                    if (lpCacheEvent->mpCachePointer == 0)
-                    {
-                        // Streamed diagnostic; the message names GenericHudState::Update
-                        // (copy-paste in the original source) -- kept verbatim. Non-fatal.
-                        char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                        CgsDev::StrStream lStrStream(lacMessageBuffer,
-                                                     CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-                        lStrStream << "Invalid cache in GenericHudState::Update";
-                        CgsDev::Assert::BeginAssert();
-                        CgsDev::Assert::FireAssert(lStrStream.GetBuffer(),
-                                                   CGS_ASSERT_LOCATION(KAC_ASSERT_FILE, 330));
-                        CgsDev::Assert::EndAssert();
-                    }
+                    // Streamed diagnostic; the message names GenericHudState::Update (copy-paste in the
+                    // original source) -- kept verbatim. Non-fatal.
+                    CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer != 0, "Invalid cache in GenericHudState::Update",
+                                         KAC_ASSERT_FILE, 330);
 
                     // Only the FIRST cache event is acted on: once mpGuiCache is latched
                     // the whole arm is skipped (`lwz r11,0x48` / `bne` @0x824DD918).
@@ -3138,7 +3109,7 @@ namespace BrnGui
 
             case KI_EVENT_CHALLENGED_EVENT_DATA_RESPONSE:
                 {
-                    CGS_ASSERT(lpEvent != 0, "lpEventData");   // cpp:375 (non-fatal)
+                    CGS_ASSERT_AT(lpEvent != 0, "lpEventData", CGS_ARTIST_FILE, 375);   // cpp:375 (non-fatal)
 
                     const GuiEventChallengedEventDataResponsePayload* lpResponse =
                         static_cast<const GuiEventChallengedEventDataResponsePayload*>(lpEvent);
@@ -3165,8 +3136,8 @@ namespace BrnGui
                 break;
 
             case KI_EVENT_ROAD_RULE_BATCH_DATA_RESPONSE:
-                CGS_ASSERT(lpEvent != 0, "lpRoadRules");            // cpp:362 (non-fatal)
-                CGS_ASSERT(mpIconManager != 0, "mpIconManager");    // cpp:363 (non-fatal)
+                CGS_ASSERT_AT(lpEvent != 0, "lpRoadRules", CGS_ARTIST_FILE, 362);            // cpp:362 (non-fatal)
+                CGS_ASSERT_AT(mpIconManager != 0, "mpIconManager", CGS_ARTIST_FILE, 363);    // cpp:363 (non-fatal)
                 mpIconManager->SetRoadRuleBatchData(
                     reinterpret_cast<const GuiEventRoadRuleBatchDataResponse*>(lpEvent));
                 break;
@@ -3528,15 +3499,8 @@ namespace BrnGui
 
         default:
             {
-                char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                CgsDev::StrStream lStrStream(lacMessageBuffer,
-                                             CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-                lStrStream << "Unhandled cursor mode "
-                           << static_cast<s32>(meCursorMode)
-                           << " in CrashNavMap::UpdateIconManager()\n";
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), CGS_ASSERT_LOCATION(KAC_ASSERT_FILE, 1374));
-                CgsDev::Assert::EndAssert();
+                CGS_FAIL_STREAM_AT("Unhandled cursor mode " << static_cast<s32>(meCursorMode)
+                                   << " in CrashNavMap::UpdateIconManager()\n", KAC_ASSERT_FILE, 1374);
             }
             break;
         }

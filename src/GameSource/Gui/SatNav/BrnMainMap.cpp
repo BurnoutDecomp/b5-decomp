@@ -181,8 +181,8 @@ namespace BrnGui
     {
         // cpp:65 / cpp:66 -- both are streamed asserts on the console (BeginAssert +
         // StrStreamBase + FireAssert); the message text is the console's own.
-        CGS_ASSERT(lpStateInterface != 0, "Invalid state interface pointer");
-        CGS_ASSERT(lpParameters != 0, "Invalid data pointer");
+        CGS_ASSERT_STREAM_AT(lpStateInterface != 0, "Invalid state interface pointer", CGS_ARTIST_FILE, 65);
+        CGS_ASSERT_STREAM_AT(lpParameters != 0, "Invalid data pointer", CGS_ARTIST_FILE, 66);
 
         // X360 `bl CgsGui__GuiComponent__Construct` with r6 == 0: no parent name.
         CgsGui::GuiComponent::Construct("MainMap", lpStateInterface, 0);
@@ -321,7 +321,7 @@ namespace BrnGui
     // -------------------------------------------------------------------------
     void MainMapComponent::RecvEvent(const CgsModule::Event* lpEvent, int32_t liEventType)
     {
-        CGS_ASSERT(lpEvent != NULL, " invalid event passed ");
+        CGS_ASSERT_STREAM_AT(lpEvent != NULL, " invalid event passed ", CGS_ARTIST_FILE, 233);
 
         const GuiEventShowHideSatNav* lpSatNav =
             reinterpret_cast<const GuiEventShowHideSatNav*>(lpEvent);
@@ -992,7 +992,7 @@ namespace BrnGui
 
             // cpp:203 -- a streamed assert on the console (BeginAssert + StrStreamBase +
             // FireAssert); the message text is the console's own.
-            CGS_ASSERT(mpStateInterface != 0, "State interface is invalid");
+            CGS_ASSERT_STREAM_AT(mpStateInterface != 0, "State interface is invalid", CGS_ARTIST_FILE, 203);
 
             mpStateInterface->OutputViewState(lRenderEvent);
         }

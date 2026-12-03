@@ -1,7 +1,7 @@
 #include "GameSource/Gui/Flow/hud/Components/BrnPositionIndicator.h"
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT (the SetPosition bounds tripwires)
-
+#define CGS_ARTIST_BRNPOSITIONINDICATOR_FILE "..\\..\\..\\GameSource\\Gui/Flow/hud/Components/BrnPositionIndicator.cpp"
 // BrnGui::PositionIndicator -- reconstructed from BURNOUT_X360_ARTIST.XEX.
 //
 // Bodied here (4 ledger functions, DWARF-free; the asserts name the original
@@ -68,10 +68,10 @@ void PositionIndicator::SetPosition(s32 liPosition)
     if (!mbLoaded)
         return;
 
-    CGS_ASSERT(liPosition <= 8,
-               "Position Out of Bounds (too high) in PositionIndicator::SetPosition");   // :145 (streamed; folded)
-    CGS_ASSERT(liPosition > 0,
-               "Position out of bounds (too low) in PositionIndicator::SetPosition");    // :146 (streamed; folded)
+    CGS_ASSERT_STREAM_AT(liPosition <= 8,
+    "Position Out of Bounds (too high) in PositionIndicator::SetPosition", CGS_ARTIST_BRNPOSITIONINDICATOR_FILE, 145);   // :145 (streamed; folded)
+    CGS_ASSERT_STREAM_AT(liPosition > 0,
+    "Position out of bounds (too low) in PositionIndicator::SetPosition", CGS_ARTIST_BRNPOSITIONINDICATOR_FILE, 146);    // :146 (streamed; folded)
 
     mRacePositionTextField.SetText(KAC_POSITION_NAMES[liPosition]);
 

@@ -475,8 +475,8 @@ void CrashNavIconRenderer::InitResources()
 
         mapIconTextureStates[liTextureIndex] =
             CreateIconTextureState(mpHeapAllocator, &maIconResources[liTextureIndex], lpTexture);
-        CGS_ASSERT(mapIconTextureStates[liTextureIndex] != 0,
-                   "mapIconTextureStates[liTextureIndex]");   // console line 642
+        CGS_ASSERT_AT(mapIconTextureStates[liTextureIndex] != 0,
+                   "mapIconTextureStates[liTextureIndex]", CGS_ARTIST_FILE, 642);   // console line 642
     }
 
     {
@@ -627,7 +627,7 @@ void CrashNavIconRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEven
         // The payload carries a NATIVE-WIDTH cache pointer on this host; a word-0 read
         // would truncate it to 32 bits (the SatNavRenderer H3b boot-AV lesson). Typed read.
         GuiCache* const* lppCache = reinterpret_cast<GuiCache* const*>(lpEvent);
-        CGS_ASSERT(*lppCache != 0, "Invalid GUI cache pointer");   // console line 380
+        CGS_ASSERT_STREAM_AT(*lppCache != 0, "Invalid GUI cache pointer", CGS_ARTIST_FILE, 380);   // console line 380
         mpGuiCache = *lppCache;   // stw, 0x90
         break;
     }
@@ -639,8 +639,8 @@ void CrashNavIconRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEven
         // is reproduced verbatim (console line 491).
         const CgsGui::GuiEventLoadNotification* lpcNotification =
             reinterpret_cast<const CgsGui::GuiEventLoadNotification*>(lpEvent);
-        CGS_ASSERT(lpcNotification != 0 && lpcNotification->mResourceHandle.mpResourceMemory != 0,
-                   "Invalid resource data sent InGameMessageRenderer::RecvEvent");
+        CGS_ASSERT_STREAM_AT(lpcNotification != 0 && lpcNotification->mResourceHandle.mpResourceMemory != 0,
+    "Invalid resource data sent InGameMessageRenderer::RecvEvent", CGS_ARTIST_FILE, 491);
         if (lpcNotification == 0)
             break;
         if (static_cast<s32>(lpcNotification->meRequestType) != KI_REQUESTTYPE_FONTDATA)
@@ -768,8 +768,8 @@ void CrashNavIconRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEven
                 ((lpcHovered->mHoveredDriveThroughID != 0) ? 1 : 0) +
                 ((lpcHovered->mHoveredPlayerID       != 0) ? 1 : 0) +
                 ((lpcHovered->muHoveredEventID       != 0) ? 1 : 0);
-            CGS_ASSERT(liActiveHovers <= 1,
-                       "Invalid icon hover state - cannot hover over two icon types at once."); // line 451
+            CGS_ASSERT_STREAM_AT(liActiveHovers <= 1,
+    "Invalid icon hover state - cannot hover over two icon types at once.", CGS_ARTIST_FILE, 451); // line 451
         }
 
         // The console copies three doublewords (its whole 24-byte record) into +0x150;
@@ -779,7 +779,7 @@ void CrashNavIconRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEven
     }
 
     case KI_EVENT_MAP_CURSOR_STATUS:
-        CGS_ASSERT(lpEvent != 0, "lpMapCursorStatus");   // console line 461
+        CGS_ASSERT_AT(lpEvent != 0, "lpMapCursorStatus", CGS_ARTIST_FILE, 461);   // console line 461
         if (lpEvent != 0)
         {
             // Four doublewords into +0x1A0 on the console == the whole record.
@@ -1800,8 +1800,8 @@ void CrashNavIconRenderer::RenderDriveThroughs(Im2dCommandBuffer* lpRenderBuffer
             leState <= MapIconBrnBase::E_ICONSTATE_RIVAL_BLACK)
         {
             // states 1..25 -- a player or rival marker.
-            CGS_ASSERT(miRivalIconsCount < KI_MAX_RIVALS,
-                       "Trying to store too many rivals");   // console line 1652
+            CGS_ASSERT_STREAM_AT(miRivalIconsCount < KI_MAX_RIVALS,
+    "Trying to store too many rivals", CGS_ARTIST_FILE, 1652);   // console line 1652
             mRivalIcons[miRivalIconsCount] = mGuiEventMapIconStatus.lpSatNavIcons[liIndex];
             ++miRivalIconsCount;
         }
@@ -1818,8 +1818,8 @@ void CrashNavIconRenderer::RenderDriveThroughs(Im2dCommandBuffer* lpRenderBuffer
                  leState == MapIconBrnBase::E_ICONSTATE_CRASHNAV_CUSTOMRENDERED_FINISH_POINT)
         {
             // states 51..52 -- the pre-race start/finish pair.
-            CGS_ASSERT(miStartFinishIconCount < KI_NUM_STARTFINISH_ICONS,
-                       "Trying to add too many start finishes");   // console line 1663
+            CGS_ASSERT_STREAM_AT(miStartFinishIconCount < KI_NUM_STARTFINISH_ICONS,
+    "Trying to add too many start finishes", CGS_ARTIST_FILE, 1663);   // console line 1663
             mStartFinishIcons[miStartFinishIconCount] = mGuiEventMapIconStatus.lpSatNavIcons[liIndex];
             ++miStartFinishIconCount;
         }
@@ -2404,8 +2404,8 @@ void CrashNavIconRenderer::RenderIcons(Im2dCommandBuffer* lpRenderBuffer)
             GetIconInformation(luIndex, &lbFiltered, &lbUseMiniIcon, &luEventId,
                                &leIconType, &luEventTypeIndex, lv3Position);
 
-            CGS_ASSERT(luEventTypeIndex < KU_ICON_EVENT_TYPE_COUNT,
-                       "Event type index is too big.");   // console line 1209
+            CGS_ASSERT_STREAM_AT(luEventTypeIndex < KU_ICON_EVENT_TYPE_COUNT,
+    "Event type index is too big.", CGS_ARTIST_FILE, 1209);   // console line 1209
 
             if (IsIgnoredIcon(luEventId))
                 continue;
@@ -2453,8 +2453,8 @@ void CrashNavIconRenderer::RenderIcons(Im2dCommandBuffer* lpRenderBuffer)
             GetIconInformation(static_cast<u32>(miSelectedIndex), &lbFiltered, &lbUseMiniIcon,
                                &luEventId, &leIconType, &luEventTypeIndex, lv3Position);
 
-            CGS_ASSERT(luEventTypeIndex < KU_ICON_EVENT_TYPE_COUNT,
-                       "Event type index is too big.");   // console line 1256
+            CGS_ASSERT_STREAM_AT(luEventTypeIndex < KU_ICON_EVENT_TYPE_COUNT,
+    "Event type index is too big.", CGS_ARTIST_FILE, 1256);   // console line 1256
 
             RenderEventIcon(lpRenderBuffer, lbUseMiniIcon, lbFiltered, leIconType,
                             luEventId, luEventTypeIndex,
@@ -2510,7 +2510,7 @@ void CrashNavIconRenderer::RenderComponent(CgsGui::ImRendererSet* lpRendererSet)
 {
     CGS_ASSERT_AT(mePrepareStage == E_PREPARESTAGE_DONE,
                "mePrepareStage == E_PREPARESTAGE_DONE", CGS_ARTIST_FILE, 552);   // console line 552
-    CGS_ASSERT(lpRendererSet != 0, "lpImRenderers");       // console line 555
+    CGS_ASSERT_AT(lpRendererSet != 0, "lpImRenderers", CGS_ARTIST_FILE, 555);       // console line 555
 
     Im2dCommandBuffer* lpRenderBuffer = ResolveCrashNavBuffer(lpRendererSet);
     CGS_ASSERT_AT(lpRenderBuffer != 0, "lpImRenderers->mpIm2dRenderBuffer", CGS_ARTIST_FILE, 555);   // console line 556
@@ -2577,7 +2577,7 @@ void CrashNavIconRenderer::RenderComponent(CgsGui::ImRendererSet* lpRendererSet)
 // ---------------------------------------------------------------------------
 void CrashNavIconRenderer::RenderRoadSign(Im2dCommandBuffer* lpRenderBuffer, s32 liIndex)
 {
-    CGS_ASSERT(mpTextRenderer != 0, "Text renderer not set!");   // console line 1884
+    CGS_ASSERT_STREAM_AT(mpTextRenderer != 0, "Text renderer not set!", CGS_ARTIST_FILE, 1884);   // console line 1884
 
     const RoadSign& lrSign = mRoadSignList.maRoadSigns[liIndex];
 
@@ -2703,8 +2703,8 @@ void CrashNavIconRenderer::RenderRoadSign(Im2dCommandBuffer* lpRenderBuffer, s32
 
     // ---- the PLATE quad: size picks the extents, colour picks the atlas rect ------------
     const s32 liSignSize = static_cast<s32>(lrSign.meSignSize);
-    CGS_ASSERT(liSignSize >= 0 && liSignSize < RoadSign::E_SIGNSIZE_COUNT,
-               "Unknown sign size");                                  // console line 2197
+    CGS_ASSERT_AT(liSignSize >= 0 && liSignSize < RoadSign::E_SIGNSIZE_COUNT,
+               "Unknown sign size", CGS_ARTIST_FILE, 2197);                                  // console line 2197
     const s32 liSignColour = static_cast<s32>(lrIcon.meSignColour);
     CGS_ASSERT(liSignColour >= 0 &&
                liSignColour < static_cast<s32>(RoadSignIcon::KU_NUM_SIGN_COLOURS),

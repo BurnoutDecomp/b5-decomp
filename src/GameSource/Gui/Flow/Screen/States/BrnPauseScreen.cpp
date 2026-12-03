@@ -9,7 +9,7 @@
 #include "GameSource/Gui/BrnGuiCache.h"                                   // BrnGui::GuiCache (resource pins + apt-component watch)
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                           // BrnGui::GuiEventActivateCrashNav / GuiFlow
 #include "GameSource/Input/GameInputActions.h"                       // EGameInputActions (the controller action vocabulary)
-
+#define CGS_ARTIST_BRNPAUSESCREEN_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnPauseScreen.cpp"
 // BrnGui::PauseScreen -- reconstructed from BURNOUT_X360_ARTIST.XEX:
 //   OnEnter               @0x824CFCE0
 //   OnLeave               @0x824CFDF0
@@ -173,7 +173,7 @@ void PauseScreen::Update()
         else if (liEventId == KI_EVENT_GUI_CACHE)
         {
             const GuiEventCache* lpCacheEvent = reinterpret_cast<const GuiEventCache*>(lpEvent);
-            CGS_ASSERT(lpCacheEvent->mpCachePointer != 0, "lpCacheEvent->mpCachePointer");   // cpp:132
+            CGS_ASSERT_AT(lpCacheEvent->mpCachePointer != 0, "lpCacheEvent->mpCachePointer", CGS_ARTIST_BRNPAUSESCREEN_FILE, 132);   // cpp:132
             GuiCache* lpCache = lpCacheEvent->mpCachePointer;
 
             switch (meSubState)
@@ -208,7 +208,7 @@ void PauseScreen::Update()
                 break;
 
             default:
-                CGS_FAIL("Invalid internal state in BrnPauseScreen::Update()");   // cpp:177
+                CGS_FAIL_AT("Invalid internal state in BrnPauseScreen::Update()", CGS_ARTIST_BRNPAUSESCREEN_FILE, 177);   // cpp:177
                 break;
             }
         }
@@ -281,7 +281,7 @@ void PauseScreen::HandleControllerInput(const CgsModule::Event* lpEvent)
         }
         else
         {
-            CGS_FAIL("Invalid pause option selected");
+            CGS_FAIL_AT("Invalid pause option selected", CGS_ARTIST_BRNPAUSESCREEN_FILE, 277);
         }
         break;
     }

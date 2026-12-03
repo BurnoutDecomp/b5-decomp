@@ -374,8 +374,8 @@ void ChallengeSelector::SelectAvailableChallenge(s32 liAvailableChallengeIndex, 
 
         if (lpAction->GetNumTargets() != 0)   // lbz r11, -4(r25) == action+0x30
         {
-            CGS_ASSERT(liNumParams < KI_MAX_DESCRIPTION_PARAMS,
-                       "Too Many Params in Challenge Entry Action");   // line 238 (`li r5, 0xEE`)
+            CGS_ASSERT_AT(liNumParams < KI_MAX_DESCRIPTION_PARAMS,
+                       "Too Many Params in Challenge Entry Action", CGS_ARTIST_FILE, 238);   // line 238 (`li r5, 0xEE`)
 
             CgsCore::SnPrintf(lacParamBuffers[liNumParams], KU_PARAM_BUFFER_SIZE, "%d",
                               lpAction->GetTargetValue(0));            // lwz r6, 0(r25) == action+0x34

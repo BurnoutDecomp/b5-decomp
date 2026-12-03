@@ -20,8 +20,8 @@ namespace BrnGui
     void SelectableGroup::Construct(const char* lpacName, StateInterface* lpStateInterface,
                                     const char* lpacParentName, u64 luAptId)
     {
-        CGS_ASSERT(lpacName != 0, "Invalid name passed to SelectableGroup::Construct");
-        CGS_ASSERT(lpStateInterface != 0, "Invalid StateInterface passed to SelectableGroup::Construct");
+        CGS_ASSERT_STREAM_AT(lpacName != 0, "Invalid name passed to SelectableGroup::Construct", CGS_ARTIST_FILE, 46);
+        CGS_ASSERT_STREAM_AT(lpStateInterface != 0, "Invalid StateInterface passed to SelectableGroup::Construct", CGS_ARTIST_FILE, 47);
 
         // X360: GuiComponent::Construct(this + 0x18, name, stateInterface, parentName).
         GuiComponent::Construct(lpacName, lpStateInterface, lpacParentName);

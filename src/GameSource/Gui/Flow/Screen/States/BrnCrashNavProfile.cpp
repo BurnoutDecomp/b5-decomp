@@ -178,8 +178,8 @@ namespace BrnGui
         }
 
         const GuiEventCache* lpCacheEvent = reinterpret_cast<const GuiEventCache*>(lpEvent);
-        CGS_ASSERT(lpCacheEvent->mpCachePointer != 0,
-                   "Invalid cache in CrashNavProfile::HandleGuiCacheEvent");
+        CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer != 0,
+    "Invalid cache in CrashNavProfile::HandleGuiCacheEvent", CGS_ARTIST_FILE, 411);
 
         mpGuiCache = lpCacheEvent->mpCachePointer;
 

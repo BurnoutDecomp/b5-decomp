@@ -19,7 +19,7 @@
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameSource/Gui/BrnGuiCache.h"              // BrnGui::GuiCache
-
+#define CGS_ARTIST_BRNMENUTOGGLE_FILE "..\\..\\..\\GameSource\\Gui/Flow/Shared/Components/BrnMenuToggle.cpp"
 namespace BrnGui
 {
     // off_82F27460 -- the toggle's per-state apt view-state names.
@@ -56,8 +56,8 @@ namespace BrnGui
     void MenuToggle::Construct(const char* lpacName, CgsGui::StateInterface* lpStateInterface,
                                const char* lpacParentName, u64 luAptId)
     {
-        CGS_ASSERT(lpacName != 0, "Invalid name");                      // cpp:59 (streamed)
-        CGS_ASSERT(lpStateInterface != 0, "Invalid state interface");   // cpp:60 (streamed)
+        CGS_ASSERT_STREAM_AT(lpacName != 0, "Invalid name", CGS_ARTIST_BRNMENUTOGGLE_FILE, 59);                      // cpp:59 (streamed)
+        CGS_ASSERT_STREAM_AT(lpStateInterface != 0, "Invalid state interface", CGS_ARTIST_BRNMENUTOGGLE_FILE, 60);   // cpp:60 (streamed)
 
         // X360: CgsGui::GuiComponent::Construct(this + 0x18, name, stateInterface, parent).
         CgsGui::GuiComponent::Construct(lpacName, lpStateInterface, lpacParentName);

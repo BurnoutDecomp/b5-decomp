@@ -169,8 +169,8 @@ namespace BrnGui
     // preserved +0x65-store asm quirk.
     void DistrictMarkerComponent::SetCounty(BrnWorld::ECounty leCountyID)
     {
-        CGS_ASSERT(leCountyID < BrnWorld::E_COUNTY_COUNT,
-                   "Invalid district id passed to DistrictMarkerComponent::ChangeCounty");
+        CGS_ASSERT_STREAM_AT(leCountyID < BrnWorld::E_COUNTY_COUNT,
+    "Invalid district id passed to DistrictMarkerComponent::ChangeCounty", CGS_ARTIST_FILE, 166);
 
         if ((leCountyID == mePendingCounty && mbCountyChangePending) ||
             (leCountyID == meCurrentCounty && !mbCountyChangePending))
@@ -217,8 +217,8 @@ namespace BrnGui
     // @ 0x82412858 -- district counterpart of SetCounty (no HIDING fast-path).
     void DistrictMarkerComponent::SetDistrict(BrnWorld::EDistrict leDistrictID)
     {
-        CGS_ASSERT(leDistrictID < BrnWorld::E_DISTRICT_COUNT,
-                   "Invalid district id passed to DistrictMarkerComponent::ChangeDistrict");
+        CGS_ASSERT_STREAM_AT(leDistrictID < BrnWorld::E_DISTRICT_COUNT,
+    "Invalid district id passed to DistrictMarkerComponent::ChangeDistrict", CGS_ARTIST_FILE, 255);
 
         if ((leDistrictID == mePendingDistrict && mbDistrictChangePending) ||
             (leDistrictID == meCurrentDistrict && !mbDistrictChangePending))

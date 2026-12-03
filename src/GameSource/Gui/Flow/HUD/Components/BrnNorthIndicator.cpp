@@ -14,7 +14,7 @@
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"        // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"   // CgsCore::SPrintf
-
+#define CGS_ARTIST_BRNNORTHINDICATOR_FILE "..\\..\\..\\GameSource\\Gui/Flow/HUD/Components/BrnNorthIndicator.cpp"
 namespace BrnGui
 {
 
@@ -96,7 +96,7 @@ void NorthIndicatorComponent::SetEventType(BrnGameState::GameStateModuleIO::EGam
             break;
 
         default:
-            CGS_FAIL("Unknown enum value passed to NorthIndicatorComponent::SetEventType\n");
+            CGS_FAIL_STREAM_AT("Unknown enum value passed to NorthIndicatorComponent::SetEventType\n", CGS_ARTIST_BRNNORTHINDICATOR_FILE, 142);
             liStyle = E_STYLE_RACE;
             break;
     }

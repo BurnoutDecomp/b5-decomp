@@ -52,7 +52,7 @@ void TextField::Construct(const char* lpacName, CgsGui::StateInterface* lpStateI
 // inlines here).
 void TextField::SetDatabaseText(const char* lpcActualText)
 {
-    CGS_ASSERT(lpcActualText != 0, "Invalid Text sent to SetDatabaseText");   // :102 (streamed on the X360; folded static)
+    CGS_ASSERT_STREAM_AT(lpcActualText != 0, "Invalid Text sent to SetDatabaseText", CGS_ARTIST_FILE, 102);   // :102 (streamed on the X360; folded static)
 
     if (std::strlen(lpcActualText) >= KU_MAX_TEXTFIELD_LEN)
     {

@@ -73,7 +73,7 @@
 #include "GameSource/Gui/Flow/Screen/Components/BrnCursor.h"
 #include <cfloat>   // FLT_MAX (flt_8204F664 == 0x7F7FFFFF)
 #include <cmath>    // std::sqrt / std::fabs (the de-SIMD'd vrsqrtefp and vandc chains)
-
+#define CGS_ARTIST_BRNCURSOR_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnCursor.cpp"
 namespace BrnGui
 {
 
@@ -296,7 +296,7 @@ u32 GuiCursor::FindClosestSnapIndex(Vector2* lpv2Locations, u32 luNumLocations)
     f32 lfClosestDistance = FLT_MAX;                 // flt_8204F664 == 0x7F7FFFFF
 
     // BrnCursor.cpp:275.
-    CGS_ASSERT(luNumLocations != 0, "No snap locations provided");
+    CGS_ASSERT_STREAM_AT(luNumLocations != 0, "No snap locations provided", CGS_ARTIST_BRNCURSOR_FILE, 275);
 
     for (u32 luIndex = 0; luIndex < luNumLocations; ++luIndex)
     {
@@ -312,9 +312,9 @@ u32 GuiCursor::FindClosestSnapIndex(Vector2* lpv2Locations, u32 luNumLocations)
     }
 
     // BrnCursor.cpp:290 / :291.
-    CGS_ASSERT(luClosestIndex != KU_INVALID_SNAP_INDEX, "Did not find an index to snap to.");
-    CGS_ASSERT(luClosestIndex < luNumLocations,
-               "Found an index larger than the number of indices to snap to");
+    CGS_ASSERT_STREAM_AT(luClosestIndex != KU_INVALID_SNAP_INDEX, "Did not find an index to snap to.", CGS_ARTIST_BRNCURSOR_FILE, 290);
+    CGS_ASSERT_STREAM_AT(luClosestIndex < luNumLocations,
+    "Found an index larger than the number of indices to snap to", CGS_ARTIST_BRNCURSOR_FILE, 291);
 
     return luClosestIndex;
 }

@@ -4,7 +4,7 @@
 #include "GameShared/GameClasses/Language/CgsLanguageManager.h"   // CgsLanguage::LanguageManager (FormatText / Obsolete_FormatTextByArray)
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"                // CGS_ASSERT
 #include <cstdarg>                                                // va_list (the varargs SetLocalisedText)
-
+#define CGS_ARTIST_BRNFLAPTTEXTFIELDREF_FILE "..\\..\\..\\GameSource\\Gui/Flapt/BrnFlaptTextFieldRef.cpp"
 // BrnFlapt::TextFieldRef member functions, reconstructed from
 // BURNOUT_X360_ARTIST.XEX. This TU (class:BrnFlapt::TextFieldRef) bodies:
 //
@@ -67,8 +67,8 @@ void TextFieldRef::SetText(const char* lpacNewText, bool lbAlreadyLocalised)
 // ---- SetAutoSize @ 0x8246D488 --------------------------------------------
 void TextFieldRef::SetAutoSize(bool lbAutoSize)
 {
-    CGS_ASSERT(mpTextFieldInst != 0,
-               "Textfield must be constructed before we can set it to autosize");
+    CGS_ASSERT_STREAM_AT(mpTextFieldInst != 0,
+    "Textfield must be constructed before we can set it to autosize", CGS_ARTIST_BRNFLAPTTEXTFIELDREF_FILE, 462);
     static_cast<TextFieldInstance*>(mpTextFieldInst)->SetAutoSize(lbAutoSize);
 }
 
@@ -120,8 +120,8 @@ bool TextFieldRef::SetLocalisedText(const char* lpcStringId, s32 liStringIdType,
 // context on the console, folded static per convention.
 void TextFieldRef::SetLocalisedText(const char* lpcStringId, s32 liStringIdType)
 {
-    CGS_ASSERT(lpcStringId != 0, "Text field is invalid in TextField::SetLocalisedText");
-    CGS_ASSERT(liStringIdType < 21, "Invalid Localisation Format supplied to TextField::SetLocalisedText");
+    CGS_ASSERT_STREAM_AT(lpcStringId != 0, "Text field is invalid in TextField::SetLocalisedText", CGS_ARTIST_BRNFLAPTTEXTFIELDREF_FILE, 91);
+    CGS_ASSERT_STREAM_AT(liStringIdType < 21, "Invalid Localisation Format supplied to TextField::SetLocalisedText", CGS_ARTIST_BRNFLAPTTEXTFIELDREF_FILE, 92);
 
     CgsLanguage::LanguageManager* lpLanguageManager = GetLanguageManager();
 
@@ -202,8 +202,8 @@ bool TextFieldRef::SetLocalisedText(const char* lpcStringId, s32 liStringIdType,
                                     s32 liNumParams, const char* const* lppcParams,
                                     const s32* lpeParamFormatTypes)
 {
-    CGS_ASSERT(lpcStringId != 0, "Text field is invalid in TextField::SetLocalisedText");
-    CGS_ASSERT(liNumParams > 0 && liNumParams < 4, "Wrong number of Parameters int SetLocalisedText");
+    CGS_ASSERT_STREAM_AT(lpcStringId != 0, "Text field is invalid in TextField::SetLocalisedText", CGS_ARTIST_BRNFLAPTTEXTFIELDREF_FILE, 221);
+    CGS_ASSERT_STREAM_AT(liNumParams > 0 && liNumParams < 4, "Wrong number of Parameters int SetLocalisedText", CGS_ARTIST_BRNFLAPTTEXTFIELDREF_FILE, 222);
 
     CgsLanguage::LanguageManager* lpLanguageManager = GetLanguageManager();
 
@@ -265,7 +265,7 @@ bool TextFieldRef::SetLocalisedText(s32 liValue, s32 liFormatType)
 // stands (the X360 never touches the top byte). The w lane is ignored.
 void TextFieldRef::SetColour(Vector4 lv4Colour)
 {
-    CGS_ASSERT(mpTextFieldInst != 0, "mpTextFieldInst");   // cpp:423 (non-gating)
+    CGS_ASSERT_AT(mpTextFieldInst != 0, "mpTextFieldInst", CGS_ARTIST_BRNFLAPTTEXTFIELDREF_FILE, 423);   // cpp:423 (non-gating)
 
     const u32 luRed   = static_cast<u32>(static_cast<s64>(lv4Colour.GetX().GetFloat() * 255.0f)) & 0xFFu;
     const u32 luGreen = static_cast<u32>(static_cast<s64>(lv4Colour.GetY().GetFloat() * 255.0f)) & 0xFFu;

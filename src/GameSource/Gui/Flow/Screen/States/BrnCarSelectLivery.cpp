@@ -1067,7 +1067,7 @@ namespace BrnGui
     void CarSelectLivery::SetupCar(const CarSetupInfo* lpSetupInfo)
     {
         // cpp:404 -- streamed on the console.
-        CGS_ASSERT(lpSetupInfo != 0, "Invalid CarSetupInfo structure");
+        CGS_ASSERT_STREAM_AT(lpSetupInfo != 0, "Invalid CarSetupInfo structure", CGS_ARTIST_FILE, 404);
 
         mDesiredSetupInfo = *lpSetupInfo;
         // cpp:600 -- the assert's baked file is BrnCarSelectMain.cpp (the base's own copy).
@@ -1514,8 +1514,8 @@ namespace BrnGui
         // The two inlined CgsContainers::Array<s64,8> guards.
         CGS_ASSERT(lpPayload->miCount != -1,
                    "Array used before Construct/Clear was called");   // CgsArray.h:336
-        CGS_ASSERT(lpPayload->miCount < static_cast<s32>(KI_MAX_LIVERIES_PER_MODEL),
-                   "Too many cars for the selection");                // cpp:1042 (streamed)
+        CGS_ASSERT_STREAM_AT(lpPayload->miCount < static_cast<s32>(KI_MAX_LIVERIES_PER_MODEL),
+    "Too many cars for the selection", CGS_ARTIST_FILE, 1042);                // cpp:1042 (streamed)
 
         muNumUnlockedLiveryCars = 0u;
         for (s32 liCar = 0; liCar < lpPayload->miCount; ++liCar)

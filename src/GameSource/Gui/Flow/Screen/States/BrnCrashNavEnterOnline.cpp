@@ -1115,7 +1115,7 @@ namespace BrnGui
         // cpp:1032. Streamed into the assert buffer by the X360; non-fatal (the sampling
         // below runs either way), and the "SelectRoutes" in the text is the original's own
         // copy-paste from the route-select screen -- kept verbatim.
-        CGS_ASSERT(lpEvent != 0, "Invalid event in SelectRoutes::HandleControllerAxis");
+        CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid event in SelectRoutes::HandleControllerAxis", CGS_ARTIST_FILE, 1032);
 
         if (meSubState == E_SUBSTATE_LOGIN_QUESTION &&
             meCurrentLoginQuestion == CgsGui::E_LOGIN_QUESTION_TOS)
@@ -1588,8 +1588,8 @@ namespace BrnGui
 
         // cpp:892 -- the second, streamed assert on the same pointer (the X360 fires
         // both, the bare one above and this one after the overlay handshake).
-        CGS_ASSERT(lpDisconnectedEvent != 0,
-                   "Invalid event sent to CrashNavEnterOnlineBase::HandleDisconnectedEvent");
+        CGS_ASSERT_STREAM_AT(lpDisconnectedEvent != 0,
+    "Invalid event sent to CrashNavEnterOnlineBase::HandleDisconnectedEvent", CGS_ARTIST_FILE, 892);
 
         if (mbIgnoreDisconnectedPopup)
         {
@@ -1832,8 +1832,8 @@ namespace BrnGui
     {
         // cpp:833 -- the X360 streams this text into the assert buffer. Non-fatal: the
         // dispatch below runs regardless (the asm falls straight through EndAssert).
-        CGS_ASSERT(lpShowLoginQuestionEvent != 0,
-                   "Invalid event sent to CrashNavEnterOnlineBase::HandleShowLoginQuestion");
+        CGS_ASSERT_STREAM_AT(lpShowLoginQuestionEvent != 0,
+    "Invalid event sent to CrashNavEnterOnlineBase::HandleShowLoginQuestion", CGS_ARTIST_FILE, 833);
 
         const GuiEventShowLoginQuestionPayload* lpPayload =
             reinterpret_cast<const GuiEventShowLoginQuestionPayload*>(lpShowLoginQuestionEvent);

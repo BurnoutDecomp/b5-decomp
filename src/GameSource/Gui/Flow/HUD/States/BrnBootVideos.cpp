@@ -9,7 +9,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"                     // CGS_ASSERT
 #include "GameShared/GameClasses/Sound/Playback/CgsCommon.h"               // CgsSound::Playback::Name::MakeHash (the video sound name)
 #include <cstring>                                                         // strcmp (the Criterion sub-name match)
-
+#define CGS_ARTIST_BRNBOOTVIDEOS_FILE "..\\..\\..\\GameSource\\Gui/Flow/HUD/States/BrnBootVideos.cpp"
 
 // BrnGui::BootVideos -- reconstructed from ARTIST (Construct 0x824744B8 / OnEnter 0x824786B8 /
 // Update 0x82478778 / OnLeave 0x82478D38). Plays the boot branding logos in sequence by asking the GUI
@@ -210,7 +210,7 @@ namespace BrnGui
                 if (liEventId == KI_EVENT_CACHE_READY)
                 {
                     GuiCache* lpCache = reinterpret_cast<const GuiEventCacheReady*>(lpEvent)->mpGuiCache;
-                    CGS_ASSERT(lpCache != 0, "Invalid cache in BootVideos::Update");
+                    CGS_ASSERT_STREAM_AT(lpCache != 0, "Invalid cache in BootVideos::Update", CGS_ARTIST_BRNBOOTVIDEOS_FILE, 197);
                     mpGuiCache = lpCache;
                     PlayVideoByName(mpStateInterface, "EAFranchise", /*keepMemory*/ true);
                     meUpdateStage = E_UPDATE_STAGE_MAIN_EA_LOGO_MOVIE;

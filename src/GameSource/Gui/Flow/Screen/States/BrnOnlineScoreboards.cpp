@@ -1105,7 +1105,7 @@ namespace BrnGui
                     break;
 
                 case KI_EVENT_NETWORK_DISCONNECTED:
-                    CGS_ASSERT(mpGuiCache != 0, "mpGuiCache");
+                    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 614);
 
                     // Latch the error the disconnect popup will show. The committed GuiCache
                     // inline IS the X360's store here (the event's leading word, or 0 when no
@@ -1289,7 +1289,7 @@ namespace BrnGui
     {
         // cpp:761. The X360 streams the message through a CgsDev::StrStream; per project policy
         // that is lowered to the static text. Non-fatal: the body reads the event either way.
-        CGS_ASSERT(lpEvent, "Invalid event sent to OnlineScoreboards::HandleControllerInput");
+        CGS_ASSERT_STREAM_AT(lpEvent, "Invalid event sent to OnlineScoreboards::HandleControllerInput", CGS_ARTIST_FILE, 761);
 
         const ControllerInputPayload* lpControllerEvent =
             reinterpret_cast<const ControllerInputPayload*>(lpEvent);
@@ -1659,7 +1659,7 @@ namespace BrnGui
     // ================================================================================
     void OnlineScoreboards::HandleControllerInputPressedUsingFilters(const CgsModule::Event* lpEvent)
     {
-        CGS_ASSERT(lpEvent != 0, "Invalid event sent to OnlineScoreboards::HandleControllerInput");
+        CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid event sent to OnlineScoreboards::HandleControllerInput", CGS_ARTIST_FILE, 872);
 
         const s32 leAction = static_cast<const ControllerButtonPayload*>(lpEvent)->miButtonId;
 

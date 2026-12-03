@@ -1537,8 +1537,8 @@ void BoostBarRenderer::RenderShatteredBar(const rw::math::fpu::Vector4Template<f
 
     for (s32 liShardIndex = 0; liShardIndex != KI_CHUNK_LOSS_MAX_NUM_SHARDS; liShardIndex += 2)
     {
-        CGS_ASSERT(liCurrentVertex + 5 < KI_CHUNK_LOSS_NUM_VERTS,
-                   "liCurrentVertex + 5 < KI_CHUNK_LOSS_NUM_VERTS");   // :1749
+        CGS_ASSERT_AT(liCurrentVertex + 5 < KI_CHUNK_LOSS_NUM_VERTS,
+                   "liCurrentVertex + 5 < KI_CHUNK_LOSS_NUM_VERTS", CGS_ARTIST_FILE, 1749);   // :1749
 
         const s32 liSquare = liShardIndex / 2;   // 0..23
         const s32 liRow    = liSquare % KI_CHUNK_LOSS_NUM_OF_SHARD_ROWS;
@@ -1690,7 +1690,7 @@ void BoostBarRenderer::RenderComponent(CgsGui::ImRendererSet* lpImRenderers)
     CGS_ASSERT_AT(lpImRenderers != 0, "lpImRenderers", CGS_ARTIST_FILE, 972);                          // :967
     mpImRenderers = lpImRenderers;
     Im2dCommandBuffer* lpRenderBuffer = ResolveBoostBarBuffer(mpImRenderers);
-    CGS_ASSERT(lpRenderBuffer != 0, "NULL != lpIm2dRenderBuffer");            // :972
+    CGS_ASSERT_AT(lpRenderBuffer != 0, "NULL != lpIm2dRenderBuffer", CGS_ARTIST_FILE, 972);            // :972
     CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 975);                                // :975
     if (lpRenderBuffer == 0 || mpGuiCache == 0)
     {

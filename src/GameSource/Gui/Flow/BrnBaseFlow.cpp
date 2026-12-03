@@ -78,8 +78,8 @@ namespace BrnGui
     bool BrnBaseFlow::PrepareLua(CgsResource::LuaCodeResource* lpLuaCodeResource,
                                  CgsMemory::HeapMalloc* lpHeapMalloc, CgsID lInitialStateId)
     {
-        CGS_ASSERT(lpLuaCodeResource != 0, "Invalid lua code resource sent to BrnBaseFlow::Prepare");
-        CGS_ASSERT(lpHeapMalloc != 0,      "Invalid Heap allocator sent to BrnBaseFlow::Prepare");
+        CGS_ASSERT_STREAM_AT(lpLuaCodeResource != 0, "Invalid lua code resource sent to BrnBaseFlow::Prepare", CGS_ARTIST_FILE, 86);
+        CGS_ASSERT_STREAM_AT(lpHeapMalloc != 0, "Invalid Heap allocator sent to BrnBaseFlow::Prepare", CGS_ARTIST_FILE, 87);
 
         if (mStateMachine.Prepare(lpLuaCodeResource, lpHeapMalloc, lInitialStateId))
         {

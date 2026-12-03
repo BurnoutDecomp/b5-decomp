@@ -354,8 +354,8 @@ namespace BrnGui
             {
                 const GuiEventCache* lpCacheEvent =
                     reinterpret_cast<const GuiEventCache*>(lpEvent);
-                CGS_ASSERT(lpCacheEvent->mpCachePointer != 0,
-                           "Invalid cache in CrashNavOptions::OnEnter");   // cpp:320
+                CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer != 0,
+    "Invalid cache in CrashNavOptions::OnEnter", CGS_ARTIST_FILE, 320);   // cpp:320
                 lbGotCache = true;
                 mpGuiCache = lpCacheEvent->mpCachePointer;
             }
@@ -464,8 +464,8 @@ namespace BrnGui
     // AND on the group actually moving -- a press that changes nothing is not consumed.
     bool CrashNavOptions::HandleControllerInput(const CgsModule::Event* lpEvent)
     {
-        CGS_ASSERT(lpEvent != 0,
-                   "Invalid event in CrashNavOptions::HandleControllerInput");   // cpp:509
+        CGS_ASSERT_STREAM_AT(lpEvent != 0,
+    "Invalid event in CrashNavOptions::HandleControllerInput", CGS_ARTIST_FILE, 509);   // cpp:509
 
         const ControllerButtonPayload* lpInput =
             reinterpret_cast<const ControllerButtonPayload*>(lpEvent);

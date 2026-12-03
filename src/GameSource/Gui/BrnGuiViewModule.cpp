@@ -180,7 +180,7 @@ void ViewModule::RenderInternal(const CgsGui::ViewIO::InputBuffer* lpInput)
 // against it; every other notification defers to the base handler.
 void ViewModule::ProcessIncomingLoadNotification(const CgsModule::Event* lpEvent)
 {
-    CGS_ASSERT(lpEvent != 0, "Invalid event in ViewModule::ProcessIncomingLoadNotification");
+    CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid event in ViewModule::ProcessIncomingLoadNotification", CGS_ARTIST_FILE, 264);
 
     const CgsGui::GuiEventLoadNotification* lpNotification =
         reinterpret_cast<const CgsGui::GuiEventLoadNotification*>(lpEvent);

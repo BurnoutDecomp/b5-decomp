@@ -280,7 +280,7 @@ namespace BrnGui
     // ================================================================================
     bool OnlineCreateFreeburn::CheckPrivileges()
     {
-        CGS_ASSERT(mpGuiCache != 0, "mpGuiCache");
+        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 376);
         return mpGuiCache->IsMultiplayerAllowed();
     }
 
@@ -314,7 +314,7 @@ namespace BrnGui
     void OnlineCreateFreeburn::HandleInGameEvent(const CgsModule::Event* lpInGameEvent)
     {
         // Both asserts fire on a null event (the streamed one, then the plain one).
-        CGS_ASSERT(lpInGameEvent != 0, "Invalid event sent to OnlineCreateFreeburn::HandleInGameEvent");
+        CGS_ASSERT_STREAM_AT(lpInGameEvent != 0, "Invalid event sent to OnlineCreateFreeburn::HandleInGameEvent", CGS_ARTIST_FILE, 337);
         CGS_ASSERT_AT(lpInGameEvent != 0, "lpInGameEvent", CGS_ARTIST_FILE, 339);
 
         GuiOverlayWaitFinishWire lWaitEnterGame("CNOnlEntGame");

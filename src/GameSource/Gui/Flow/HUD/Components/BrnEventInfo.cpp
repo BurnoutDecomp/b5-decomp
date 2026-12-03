@@ -1677,7 +1677,7 @@ void EventInfoComponent::UpdateFreeBurnLobbyChallenge(GuiCache* lpCache)
 {
     const BrnResource::ChallengeListEntry* lpChallengeEntry =
         lpCache->GetFreeburnChallengeManager()->GetCurrentChallenge();
-    CGS_ASSERT(lpChallengeEntry != 0, "lpChallengeEntry");
+    CGS_ASSERT_AT(lpChallengeEntry != 0, "lpChallengeEntry", CGS_ARTIST_FILE, 1027);
 
     if (mFreeburnChallengeID != lpChallengeEntry->GetChallengeID())
     {

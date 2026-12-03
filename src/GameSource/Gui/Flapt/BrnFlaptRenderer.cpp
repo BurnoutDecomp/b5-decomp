@@ -6,7 +6,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"           // CGS_ASSERT, CgsDev::Assert::MessageAt
 #include "SharedClasses/Gui/Flapt/BrnFlaptFile.h"                     // BrnFlapt::Mesh / FlaptFile / FlaptFile::GuiTexture / GuiVertex
 #include <cmath>
-
+#define CGS_ARTIST_BRNFLAPTRENDERER_FILE "..\\..\\..\\GameSource\\Gui/Flapt/BrnFlaptRenderer.cpp"
 // Asserts pass __FILE__; ARTIST's reads "..\\..\\..\\GameSource\\Gui/Flapt/BrnFlaptRenderer.cpp".
 
 // BrnFlapt::FlaptRenderer member functions, reconstructed from BURNOUT_X360_ARTIST.XEX.
@@ -100,10 +100,10 @@ void FlaptRenderer::SetSpecialTextureShaderProgram(s32 liShaderProgram)
 // changed since the last submission so the command only re-binds what it must.
 void FlaptRenderer::RenderMesh(const Mesh* lpMesh, const FlaptFile* lpFile)
 {
-    CGS_ASSERT(lpMesh != 0, "lpMesh");
-    CGS_ASSERT(lpFile != 0, "lpFile");
-    CGS_ASSERT(mpImRenderSet->mpIm2dRenderBuffer != 0, "mpImRenderSet->mpIm2dRenderBuffer");
-    CGS_ASSERT(lpFile->mpaVerts != 0, "lpFile->mpaVerts");
+    CGS_ASSERT_AT(lpMesh != 0, "lpMesh", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 198);
+    CGS_ASSERT_AT(lpFile != 0, "lpFile", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 199);
+    CGS_ASSERT_AT(mpImRenderSet->mpIm2dRenderBuffer != 0, "mpImRenderSet->mpIm2dRenderBuffer", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 200);
+    CGS_ASSERT_AT(lpFile->mpaVerts != 0, "lpFile->mpaVerts", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 201);
 
     bool lbIsSpecialTexture = false;
     renderengine::Texture* lpTexture;
@@ -122,8 +122,8 @@ void FlaptRenderer::RenderMesh(const Mesh* lpMesh, const FlaptFile* lpFile)
     }
     else
     {
-        CGS_ASSERT(static_cast<u32>(liTextureId) < lpFile->muNumTextures,
-                   "(uint32_t)lpMesh->miTextureId < lpFile->muNumTextures");
+        CGS_ASSERT_AT(static_cast<u32>(liTextureId) < lpFile->muNumTextures,
+                   "(uint32_t)lpMesh->miTextureId < lpFile->muNumTextures", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 210);
 
         lpTexture = lpFile->mpapTextures[liTextureId];
 
@@ -143,7 +143,7 @@ void FlaptRenderer::RenderMesh(const Mesh* lpMesh, const FlaptFile* lpFile)
     // A non-special mesh must resolve to a real texture; any mesh without one is
     // skipped (the special texture may legitimately be unbound while its provider
     // component has not produced a frame yet).
-    CGS_ASSERT(lbIsSpecialTexture || lpTexture != 0, "lbIsSpecialTexture || lpTexture");
+    CGS_ASSERT_AT(lbIsSpecialTexture || lpTexture != 0, "lbIsSpecialTexture || lpTexture", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 233);
     if (lpTexture == 0)
     {
         return;
@@ -155,8 +155,8 @@ void FlaptRenderer::RenderMesh(const Mesh* lpMesh, const FlaptFile* lpFile)
         return;
     }
 
-    CGS_ASSERT(static_cast<u32>(lpMesh->muVertOffset + lpMesh->muNumVerts) <= lpFile->muNumVerts,
-               "(uint32_t)( lpMesh->muVertOffset + lpMesh->muNumVerts ) <= lpFile->muNumVerts");
+    CGS_ASSERT_AT(static_cast<u32>(lpMesh->muVertOffset + lpMesh->muNumVerts) <= lpFile->muNumVerts,
+               "(uint32_t)( lpMesh->muVertOffset + lpMesh->muNumVerts ) <= lpFile->muNumVerts", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 240);
 
     const renderengine::BlendState* lpBlendState = CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard;
 
@@ -244,10 +244,10 @@ void FlaptRenderer::RenderTextField(const CgsGraphics::TextObject* lpTextObject)
 void FlaptRenderer::Construct(FlaptRenderSet* lpImRenderSet, void* lpTextRenderer,
                               void* lpLanguageManager, const void* lpFonts)
 {
-    CGS_ASSERT(lpImRenderSet != 0, "lpImRenderSet");
-    CGS_ASSERT(lpTextRenderer != 0, "lpTextRenderer");
-    CGS_ASSERT(lpLanguageManager != 0, "lpLanguageManager");
-    CGS_ASSERT(lpFonts != 0, "lpFonts");
+    CGS_ASSERT_AT(lpImRenderSet != 0, "lpImRenderSet", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 58);
+    CGS_ASSERT_AT(lpTextRenderer != 0, "lpTextRenderer", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 59);
+    CGS_ASSERT_AT(lpLanguageManager != 0, "lpLanguageManager", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 60);
+    CGS_ASSERT_AT(lpFonts != 0, "lpFonts", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 61);
 
     mpImRenderSet     = lpImRenderSet;
     mpTextRenderer    = lpTextRenderer;
@@ -303,11 +303,11 @@ void FlaptRenderer::Construct(FlaptRenderSet* lpImRenderSet, void* lpTextRendere
 void FlaptRenderer::RenderMask(const Mesh* lpMesh, const FlaptFile* lpFile,
                                const FlaptFile::GuiTexture* lpTexture)
 {
-    CGS_ASSERT(lpMesh != 0, "lpMesh");
-    CGS_ASSERT(lpFile != 0, "lpFile");
-    CGS_ASSERT(lpTexture != 0, "lpTexture");
-    CGS_ASSERT((mxFlags & 1u) != 0, "IsRenderingMask()");
-    CGS_ASSERT(!mMaskMeshCounts.IsEmpty(), "!mMaskMeshCounts.IsEmpty()");
+    CGS_ASSERT_AT(lpMesh != 0, "lpMesh", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 294);
+    CGS_ASSERT_AT(lpFile != 0, "lpFile", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 295);
+    CGS_ASSERT_AT(lpTexture != 0, "lpTexture", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 296);
+    CGS_ASSERT_AT((mxFlags & 1u) != 0, "IsRenderingMask()", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 297);
+    CGS_ASSERT_AT(!mMaskMeshCounts.IsEmpty(), "!mMaskMeshCounts.IsEmpty()", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 298);
 
     // Mask meshes must be quads (the strip is a single 4-vertex rectangle).
     CGS_ASSERT(lpMesh->muNumVerts == 4, "Mask meshes need to be quads");
@@ -370,8 +370,8 @@ void FlaptRenderer::RenderMask(const Mesh* lpMesh, const FlaptFile* lpFile,
 // open a fresh mesh tally for this mask (RenderMask bumps it per mask mesh).
 void FlaptRenderer::StartDrawingMask()
 {
-    CGS_ASSERT((mxFlags & 1u) == 0, "Can't draw multiple masks simultaneously!");
-    CGS_ASSERT(mMaskMeshCounts.GetLength() != 2, "Run out of masks to add!");
+    CGS_ASSERT_STREAM_AT((mxFlags & 1u) == 0, "Can't draw multiple masks simultaneously!", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 390);
+    CGS_ASSERT_STREAM_AT(mMaskMeshCounts.GetLength() != 2, "Run out of masks to add!", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 391);
     mxFlags |= 1u;
     mMaskMeshCounts.Push(static_cast<u16>(0));
 }
@@ -380,7 +380,7 @@ void FlaptRenderer::StartDrawingMask()
 // The movie-clip walk has already cleared the mask-drawing flag.
 void FlaptRenderer::PopMask()
 {
-    CGS_ASSERT(!mMaskMeshCounts.IsEmpty(), "Run out of masks to pop!");
+    CGS_ASSERT_STREAM_AT(!mMaskMeshCounts.IsEmpty(), "Run out of masks to pop!", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 423);
     for (u32 luMesh = 0; luMesh < mMaskMeshCounts.Peek(); ++luMesh)
         mpImRenderSet->mpIm2dRenderBuffer->PopMask();
     mMaskMeshCounts.Pop();

@@ -9,7 +9,7 @@
 #include "GameShared/GameClasses/Graphics/ImmediateMode/CgsIm2dTransform.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
 #include "SharedClasses/Gui/Flapt/BrnFlaptFile.h"
-
+#define CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE "..\\..\\..\\GameSource\\Gui/Flapt/BrnFlaptMovieClipInstance.cpp"
 // The live FLApt clip node. Construct and GetNthChild are reconstructed from
 // ARTIST @0x82470040 / @0x8246C450; declaration names come from DecFIGS.
 // Asserts pass __FILE__; ARTIST's reads "..\\..\\..\\GameSource\\Gui/Flapt/BrnFlaptMovieClipInstance.cpp".
@@ -86,8 +86,8 @@ void MovieClipInstance::Construct(const MovieClip* lpMovieClip, const char* lpcN
                                   const RGBA* lpAlternateTextColours,
                                   s32 liNumAlternateColours)
 {
-    CGS_ASSERT(lpMovieClip != 0, "lpMovieClip");
-    CGS_ASSERT(lpAlloc != 0, "lpAlloc");
+    CGS_ASSERT_AT(lpMovieClip != 0, "lpMovieClip", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 76);
+    CGS_ASSERT_AT(lpAlloc != 0, "lpAlloc", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 77);
 
     mpMovieClip      = lpMovieClip;
     mpcDEBUGName     = lpcName;
@@ -97,7 +97,7 @@ void MovieClipInstance::Construct(const MovieClip* lpMovieClip, const char* lpcN
     {
         mpaChildInstances = static_cast<MovieClipInstance*>(
             lpAlloc->Malloc(sizeof(MovieClipInstance) * mpMovieClip->muNumChildren));
-        CGS_ASSERT(mpaChildInstances != 0, "mpaChildInstances");
+        CGS_ASSERT_AT(mpaChildInstances != 0, "mpaChildInstances", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 88);
     }
     else
     {
@@ -111,7 +111,7 @@ void MovieClipInstance::Construct(const MovieClip* lpMovieClip, const char* lpcN
     {
         mpaTransforms = static_cast<CgsGraphics::Im2dTransform*>(
             lpAlloc->Malloc(sizeof(CgsGraphics::Im2dTransform) * luNumTransforms));
-        CGS_ASSERT(mpaTransforms != 0, "mpaTransforms");
+        CGS_ASSERT_AT(mpaTransforms != 0, "mpaTransforms", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 99);
     }
     else
     {
@@ -122,7 +122,7 @@ void MovieClipInstance::Construct(const MovieClip* lpMovieClip, const char* lpcN
     {
         mpaTextFieldInstances = static_cast<TextFieldInstance*>(
             lpAlloc->Malloc(sizeof(TextFieldInstance) * mpMovieClip->muNumTextFields));
-        CGS_ASSERT(mpaTextFieldInstances != 0, "mpaTextFieldInstances");
+        CGS_ASSERT_AT(mpaTextFieldInstances != 0, "mpaTextFieldInstances", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 110);
     }
     else
     {
@@ -131,13 +131,13 @@ void MovieClipInstance::Construct(const MovieClip* lpMovieClip, const char* lpcN
 
     if (mpMovieClip->muNumChildren != 0)
     {
-        CGS_ASSERT(mpMovieClip->mpauChildMovieClips != 0,
-                   "mpMovieClip->mpauChildMovieClips");
+        CGS_ASSERT_AT(mpMovieClip->mpauChildMovieClips != 0,
+                   "mpMovieClip->mpauChildMovieClips", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 120);
         for (u32 luChild = 0; luChild < mpMovieClip->muNumChildren; ++luChild)
         {
             const u32 luChildMovieClip = mpMovieClip->mpauChildMovieClips[luChild];
-            CGS_ASSERT(luChildMovieClip < mpMovieClip->mpFile->muNumMovieClips,
-                       "luChildMovieClip < mpMovieClip->mpFile->muNumMovieClips");
+            CGS_ASSERT_AT(luChildMovieClip < mpMovieClip->mpFile->muNumMovieClips,
+                       "luChildMovieClip < mpMovieClip->mpFile->muNumMovieClips", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 125);
             mpaChildInstances[luChild].Construct(
                 &mpMovieClip->mpFile->mpaMovieClips[luChildMovieClip],
                 mpMovieClip->mpaChildNames[luChild].mpacDEBUGString,
@@ -176,11 +176,11 @@ void MovieClipInstance::Construct(const MovieClip* lpMovieClip, const char* lpcN
 
 void MovieClipInstance::GetNthChild(u32 luChild, MovieClipRef* lpOutRef) const
 {
-    CGS_ASSERT(mpMovieClip != 0, "mpMovieClip");
-    CGS_ASSERT(mpaChildInstances != 0, "mpaChildInstances");
-    CGS_ASSERT(lpOutRef != 0, "lpOutMovieClipRef");
-    CGS_ASSERT(luChild < mpMovieClip->muNumChildren,
-               "luChild < mpMovieClip->muNumChildren");
+    CGS_ASSERT_AT(mpMovieClip != 0, "mpMovieClip", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1261);
+    CGS_ASSERT_AT(mpaChildInstances != 0, "mpaChildInstances", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1262);
+    CGS_ASSERT_AT(lpOutRef != 0, "lpOutMovieClipRef", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1263);
+    CGS_ASSERT_AT(luChild < mpMovieClip->muNumChildren,
+               "luChild < mpMovieClip->muNumChildren", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1264);
 
     lpOutRef->mpMovieClipInst = &mpaChildInstances[luChild];
     lpOutRef->mpTransform     = &mpaTransforms[luChild];
@@ -190,11 +190,11 @@ void MovieClipInstance::FindChildMovieClip(u32 luNameHash,
                                            MovieClipRef* lpOutRef,
                                            const char* lpcName)
 {
-    CGS_ASSERT(mpMovieClip != 0, "mpMovieClip");
-    CGS_ASSERT(mpMovieClip->mpaChildNames != 0,
-               "mpMovieClip->mpaChildNames");
-    CGS_ASSERT(mpaChildInstances != 0, "mpaChildInstances");
-    CGS_ASSERT(lpOutRef != 0, "lpOutMovieClipRef");
+    CGS_ASSERT_AT(mpMovieClip != 0, "mpMovieClip", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1047);
+    CGS_ASSERT_AT(mpMovieClip->mpaChildNames != 0,
+               "mpMovieClip->mpaChildNames", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1048);
+    CGS_ASSERT_AT(mpaChildInstances != 0, "mpaChildInstances", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1049);
+    CGS_ASSERT_AT(lpOutRef != 0, "lpOutMovieClipRef", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1050);
 
     for (u32 luChild = 0; luChild < mpMovieClip->muNumChildren; ++luChild)
     {
@@ -214,13 +214,13 @@ void MovieClipInstance::FindChildMovieClipOnFrame(u32 luNameHash,
                                                   MovieClipRef* lpOutRef,
                                                   const char* lpcName)
 {
-    CGS_ASSERT(mpMovieClip != 0, "mpMovieClip");
-    CGS_ASSERT(mpMovieClip->mpaChildNames != 0,
-               "mpMovieClip->mpaChildNames");
-    CGS_ASSERT(mpaChildInstances != 0, "mpaChildInstances");
-    CGS_ASSERT(lpOutRef != 0, "lpOutMovieClipRef");
-    CGS_ASSERT(mpMovieClip->muNumChildren < 96,
-               "mpMovieClip->muNumChildren < KU_MAX_CHILDREN_PER_MOVIECLIP");
+    CGS_ASSERT_AT(mpMovieClip != 0, "mpMovieClip", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1142);
+    CGS_ASSERT_AT(mpMovieClip->mpaChildNames != 0,
+               "mpMovieClip->mpaChildNames", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1143);
+    CGS_ASSERT_AT(mpaChildInstances != 0, "mpaChildInstances", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1144);
+    CGS_ASSERT_AT(lpOutRef != 0, "lpOutMovieClipRef", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1145);
+    CGS_ASSERT_AT(mpMovieClip->muNumChildren < 96,
+               "mpMovieClip->muNumChildren < KU_MAX_CHILDREN_PER_MOVIECLIP", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1147);
 
     for (u32 luChild = 0; luChild < mpMovieClip->muNumChildren; ++luChild)
     {
@@ -242,12 +242,12 @@ void MovieClipInstance::FindChildTextField(u32 luNameHash,
                                            TextFieldRef* lpOutRef,
                                            const char* lpcName)
 {
-    CGS_ASSERT(lpOutRef != 0, "lpOutTextFieldRef");
-    CGS_ASSERT(mpMovieClip != 0, "mpMovieClip");
-    CGS_ASSERT(mpMovieClip->mpaTextFieldNames != 0,
-               "mpMovieClip->mpaTextFieldNames");
-    CGS_ASSERT(mpaTextFieldInstances != 0, "mpaTextFieldInstances");
-    CGS_ASSERT(mpaTransforms != 0, "mpaTransforms");
+    CGS_ASSERT_AT(lpOutRef != 0, "lpOutTextFieldRef", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1107);
+    CGS_ASSERT_AT(mpMovieClip != 0, "mpMovieClip", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1108);
+    CGS_ASSERT_AT(mpMovieClip->mpaTextFieldNames != 0,
+               "mpMovieClip->mpaTextFieldNames", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1109);
+    CGS_ASSERT_AT(mpaTextFieldInstances != 0, "mpaTextFieldInstances", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1110);
+    CGS_ASSERT_AT(mpaTransforms != 0, "mpaTransforms", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1111);
 
     for (u32 luTextField = 0;
          luTextField < mpMovieClip->muNumTextFields;
@@ -271,8 +271,8 @@ void MovieClipInstance::FindChildTextField(u32 luNameHash,
 bool MovieClipInstance::TryFindChildComponentRecursively(
     u32 luNameHash, MovieClipRef* lpOutRef, const char* lpcName)
 {
-    CGS_ASSERT(lpOutRef != 0, "lpOutMovieClipRef");
-    CGS_ASSERT(mpMovieClip != 0, "mpMovieClip");
+    CGS_ASSERT_AT(lpOutRef != 0, "lpOutMovieClipRef", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1181);
+    CGS_ASSERT_AT(mpMovieClip != 0, "mpMovieClip", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1182);
 
     for (u32 luChild = 0; luChild < mpMovieClip->muNumChildren; ++luChild)
     {
@@ -299,15 +299,15 @@ bool MovieClipInstance::TryFindChildComponentRecursively(
 
 void MovieClipInstance::GetParent(MovieClipRef* lpOutRef)
 {
-    CGS_ASSERT(lpOutRef != 0, "lpOutMovieClipRef");
-    CGS_ASSERT(mpParentInstance != 0,
-               "Tried to get the parent movieclip for a top-level movieclip");
-    CGS_ASSERT(mpParentInstance->mpParentInstance != 0,
-               "Tried to get the grandparent movieclip for a top-level movieclip");
+    CGS_ASSERT_AT(lpOutRef != 0, "lpOutMovieClipRef", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1225);
+    CGS_ASSERT_STREAM_AT(mpParentInstance != 0,
+    "Tried to get the parent movieclip for a top-level movieclip", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1226);
+    CGS_ASSERT_STREAM_AT(mpParentInstance->mpParentInstance != 0,
+    "Tried to get the grandparent movieclip for a top-level movieclip", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1228);
 
     MovieClipInstance* lpGrandParent = mpParentInstance->mpParentInstance;
-    CGS_ASSERT(lpGrandParent->mpMovieClip != 0,
-               "mpParentInstance->mpParentInstance->mpMovieClip");
+    CGS_ASSERT_AT(lpGrandParent->mpMovieClip != 0,
+               "mpParentInstance->mpParentInstance->mpMovieClip", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1229);
 
     u32 luParentIndex = 0;
     while (luParentIndex < lpGrandParent->mpMovieClip->muNumChildren
@@ -315,8 +315,8 @@ void MovieClipInstance::GetParent(MovieClipRef* lpOutRef)
     {
         ++luParentIndex;
     }
-    CGS_ASSERT(luParentIndex != lpGrandParent->mpMovieClip->muNumChildren,
-               "luParentIndex != lpGrandParentClip->muNumChildren");
+    CGS_ASSERT_AT(luParentIndex != lpGrandParent->mpMovieClip->muNumChildren,
+               "luParentIndex != lpGrandParentClip->muNumChildren", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1244);
 
     lpOutRef->mpMovieClipInst = mpParentInstance;
     lpOutRef->mpTransform = &lpGrandParent->mpaTransforms[luParentIndex];
@@ -333,9 +333,9 @@ MovieClipInstance* MovieClipInstance::GetNthChild(u32 luChild) const
 
 void MovieClipInstance::GotoFrame(u32 luFrame)
 {
-    CGS_ASSERT(mpMovieClip != 0, "mpMovieClip");
-    CGS_ASSERT(luFrame < mpMovieClip->muNumFramesInTimeline,
-               "luFrame < mpMovieClip->muNumFramesInTimeline");
+    CGS_ASSERT_AT(mpMovieClip != 0, "mpMovieClip", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 592);
+    CGS_ASSERT_AT(luFrame < mpMovieClip->muNumFramesInTimeline,
+               "luFrame < mpMovieClip->muNumFramesInTimeline", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 593);
 
     muCurrentFrame = static_cast<u16>(luFrame);
     const u32 luNumObjects = static_cast<u32>(mpMovieClip->muNumChildren)
@@ -396,10 +396,10 @@ void MovieClipInstance::GotoAndStopLabel(u32 luLabelHash,
 void MovieClipInstance::SetFrameTriggerCallback(FrameTriggerCallback lpCallback,
                                                 void* lpUserData)
 {
-    CGS_ASSERT(mpMovieClip != 0, "mpMovieClip");
-    CGS_ASSERT((mpMovieClip->mxFlags & 1u) != 0,
-               "Frame trigger callbacks can only be set for components");
-    CGS_ASSERT(lpCallback != 0, "lpCallback");
+    CGS_ASSERT_AT(mpMovieClip != 0, "mpMovieClip", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 667);
+    CGS_ASSERT_STREAM_AT((mpMovieClip->mxFlags & 1u) != 0,
+    "Frame trigger callbacks can only be set for components", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 668);
+    CGS_ASSERT_AT(lpCallback != 0, "lpCallback", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 669);
     mpFrameTriggerCallback = lpCallback;
     mpFrameTriggerUserData = lpUserData;
 }
@@ -439,7 +439,7 @@ void MovieClipInstance::ProcessFScript(const FScriptCommand* lpStream,
                                        u32 luCommandCount,
                                        u32 luCurrentKeyFrame)
 {
-    CGS_ASSERT(lpStream != 0, "lpStream");
+    CGS_ASSERT_AT(lpStream != 0, "lpStream", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 414);
 
     for (u32 luCommand = 0; luCommand < luCommandCount; ++luCommand)
     {
@@ -541,14 +541,14 @@ void MovieClipInstance::FireTrigger(s32 leTriggerType, u16 luArg) const
     {
     case FScriptCommand::E_TRIGGER_SOUND:
     {
-        CGS_ASSERT(gpSoundTriggerCallback != 0, "gpSoundTriggerCallback");
-        CGS_ASSERT(gpSoundTriggerUserData != 0, "gpSoundTriggerUserData");
-        CGS_ASSERT(luArg < mpMovieClip->mpFile->muNumTriggerParameters,
-                   "luArg < mpMovieClip->mpFile->muNumTriggerParameters");
-        CGS_ASSERT(mpMovieClip->mpFile->mpaTriggerParameters != 0,
-                   "mpMovieClip->mpFile->mpaTriggerParameters");
-        CGS_ASSERT(lpComponent->mpMovieClip->mpcComponentName != 0,
-                   "lpComponent->mpMovieClip->mpcComponentName");
+        CGS_ASSERT_AT(gpSoundTriggerCallback != 0, "gpSoundTriggerCallback", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 548);
+        CGS_ASSERT_AT(gpSoundTriggerUserData != 0, "gpSoundTriggerUserData", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 549);
+        CGS_ASSERT_AT(luArg < mpMovieClip->mpFile->muNumTriggerParameters,
+                   "luArg < mpMovieClip->mpFile->muNumTriggerParameters", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 550);
+        CGS_ASSERT_AT(mpMovieClip->mpFile->mpaTriggerParameters != 0,
+                   "mpMovieClip->mpFile->mpaTriggerParameters", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 551);
+        CGS_ASSERT_AT(lpComponent->mpMovieClip->mpcComponentName != 0,
+                   "lpComponent->mpMovieClip->mpcComponentName", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 552);
         const TriggerParameters& lrParameters =
             mpMovieClip->mpFile->mpaTriggerParameters[luArg];
         gpSoundTriggerCallback(gpSoundTriggerUserData,
@@ -581,10 +581,10 @@ void MovieClipInstance::FireTrigger(s32 leTriggerType, u16 luArg) const
 
 void MovieClipInstance::ApplyKeyFrame(u32 luKeyFrameIndex)
 {
-    CGS_ASSERT(luKeyFrameIndex < mpMovieClip->muNumKeyFrames,
-               "luKeyFrameIndex < mpMovieClip->muNumKeyFrames");
-    CGS_ASSERT(mpMovieClip->mpaKeyFrameAnims != 0,
-               "mpMovieClip->mpaKeyFrameAnims");
+    CGS_ASSERT_AT(luKeyFrameIndex < mpMovieClip->muNumKeyFrames,
+               "luKeyFrameIndex < mpMovieClip->muNumKeyFrames", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 260);
+    CGS_ASSERT_AT(mpMovieClip->mpaKeyFrameAnims != 0,
+               "mpMovieClip->mpaKeyFrameAnims", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 261);
 
     if (muLastKeyFrameApplied == luKeyFrameIndex)
         return;
@@ -601,8 +601,8 @@ void MovieClipInstance::ApplyKeyFrame(u32 luKeyFrameIndex)
     if ((mxFlags & 0x10u) != 0)
         return;
 
-    CGS_ASSERT(mpMovieClip->muNumChildren < 96,
-               "mpMovieClip->muNumChildren < KU_MAX_CHILDREN_PER_MOVIECLIP");
+    CGS_ASSERT_AT(mpMovieClip->muNumChildren < 96,
+               "mpMovieClip->muNumChildren < KU_MAX_CHILDREN_PER_MOVIECLIP", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 284);
     for (u32 luChild = 0; luChild < mpMovieClip->muNumChildren; ++luChild)
     {
         const u32 luMask = 1u << (luChild % 32u);
@@ -625,8 +625,8 @@ void MovieClipInstance::ApplyKeyFrame(u32 luKeyFrameIndex)
         CGS_ASSERT(lrAnims.mpauTransformObjects != 0,
                    "NULL != lpAnims->mpauTransformObjects");
         const u32 luObject = lrAnims.mpauTransformObjects[luTransform];
-        CGS_ASSERT(luObject < luNumObjects,
-                   "luObject < mpMovieClip->GetNumObjects()");
+        CGS_ASSERT_AT(luObject < luNumObjects,
+                   "luObject < mpMovieClip->GetNumObjects()", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 376);
         CopyVector(mpaTransforms[luObject].mOriginXYZ,
                    lrAnims.mpaTransforms[luTransform].mOriginXYZ);
         CopyVector(mpaTransforms[luObject].mRightUp,
@@ -639,8 +639,8 @@ void MovieClipInstance::ApplyKeyFrame(u32 luKeyFrameIndex)
         CGS_ASSERT(lrAnims.mpauColourTransformObjects != 0,
                    "NULL != lpAnims->mpauColourTransformObjects");
         const u32 luObject = lrAnims.mpauColourTransformObjects[luColour];
-        CGS_ASSERT(luObject < luNumObjects,
-                   "luObject < mpMovieClip->GetNumObjects()");
+        CGS_ASSERT_AT(luObject < luNumObjects,
+                   "luObject < mpMovieClip->GetNumObjects()", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 387);
         CopyVector(mpaTransforms[luObject].mColourScale,
                    lrAnims.mpaColourTransforms[luColour].mScale);
         CopyVector(mpaTransforms[luObject].mColourShift,
@@ -654,8 +654,8 @@ void MovieClipInstance::Update(f32 lfTimeStep)
 {
     if ((mxFlags & 1u) == 0)
     {
-        CGS_ASSERT(muCurrentFrame < mpMovieClip->muNumFramesInTimeline,
-                   "muCurrentFrame < mpMovieClip->muNumFramesInTimeline");
+        CGS_ASSERT_AT(muCurrentFrame < mpMovieClip->muNumFramesInTimeline,
+                   "muCurrentFrame < mpMovieClip->muNumFramesInTimeline", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 187);
         mfTimeTillNextFrame -= lfTimeStep;
         if (mfTimeTillNextFrame <= 0.0f)
         {
@@ -672,8 +672,8 @@ void MovieClipInstance::Update(f32 lfTimeStep)
         }
     }
 
-    CGS_ASSERT(mpMovieClip->muNumChildren < 96,
-               "mpMovieClip->muNumChildren < KU_MAX_CHILDREN_PER_MOVIECLIP");
+    CGS_ASSERT_AT(mpMovieClip->muNumChildren < 96,
+               "mpMovieClip->muNumChildren < KU_MAX_CHILDREN_PER_MOVIECLIP", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 212);
     for (u32 luChild = 0; luChild < mpMovieClip->muNumChildren; ++luChild)
     {
         const u32 luMask = 1u << (luChild % 32u);
@@ -719,13 +719,13 @@ MovieClipRef* MovieClipRef::SetVisible(bool lbVisible)
 // MovieClipRef::SetVisible) is clear -- both tests the X360 makes before recursing.
 void MovieClipInstance::Render(FlaptRenderer* lpRenderer)
 {
-    CGS_ASSERT(lpRenderer != 0, "lpRenderer");
-    CGS_ASSERT(mpMovieClip != 0, "mpMovieClip");
-    CGS_ASSERT(mpMovieClip->mpaRenderLayers != 0, "mpMovieClip->mpaRenderLayers");
-    CGS_ASSERT(mpMovieClip->mpaKeyFrames != 0, "mpMovieClip->mpaKeyFrames");
-    CGS_ASSERT(mpMovieClip->mpaMeshes != 0, "mpMovieClip->mpaMeshes");
-    CGS_ASSERT(muLastKeyFrameApplied < mpMovieClip->muNumKeyFrames,
-               "muLastKeyFrameApplied < mpMovieClip->muNumKeyFrames");
+    CGS_ASSERT_AT(lpRenderer != 0, "lpRenderer", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 895);
+    CGS_ASSERT_AT(mpMovieClip != 0, "mpMovieClip", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 896);
+    CGS_ASSERT_AT(mpMovieClip->mpaRenderLayers != 0, "mpMovieClip->mpaRenderLayers", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 897);
+    CGS_ASSERT_AT(mpMovieClip->mpaKeyFrames != 0, "mpMovieClip->mpaKeyFrames", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 898);
+    CGS_ASSERT_AT(mpMovieClip->mpaMeshes != 0, "mpMovieClip->mpaMeshes", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 899);
+    CGS_ASSERT_AT(muLastKeyFrameApplied < mpMovieClip->muNumKeyFrames,
+               "muLastKeyFrameApplied < mpMovieClip->muNumKeyFrames", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 902);
 
     const MovieClip* const lpClip = mpMovieClip;
     const u32 luNumLayers = lpClip->muNumRenderLayers;
@@ -749,8 +749,8 @@ void MovieClipInstance::Render(FlaptRenderer* lpRenderer)
             u32 luBit = 1u;
             for (u32 luChild = luFirst; luChild < luEnd; ++luChild, luBit <<= 1)
             {
-                CGS_ASSERT(luChild < lpClip->muNumChildren,
-                           "luMovieClip < lpMovieClip->muNumChildren");
+                CGS_ASSERT_AT(luChild < lpClip->muNumChildren,
+                           "luMovieClip < lpMovieClip->muNumChildren", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 939);
                 if ((lpKeyFrame->mxEnabledMovieClips & luBit) == 0)
                 {
                     continue;
@@ -779,8 +779,8 @@ void MovieClipInstance::Render(FlaptRenderer* lpRenderer)
             u32 luBit = 1u;
             for (u32 luMesh = luFirst; luMesh < luEnd; ++luMesh, luBit <<= 1)
             {
-                CGS_ASSERT(luMesh < lpClip->muNumMeshes,
-                           "luMesh < lpMovieClip->muNumMeshes");
+                CGS_ASSERT_AT(luMesh < lpClip->muNumMeshes,
+                           "luMesh < lpMovieClip->muNumMeshes", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 978);
                 if ((lpKeyFrame->mxEnabledMeshes & luBit) == 0)
                 {
                     continue;
@@ -805,8 +805,8 @@ void MovieClipInstance::Render(FlaptRenderer* lpRenderer)
             u32 luBit = 1u;
             for (u32 luText = luFirst; luText < luEnd; ++luText, luBit <<= 1)
             {
-                CGS_ASSERT(luText < lpClip->muNumTextFields,
-                           "luTextField < lpMovieClip->muNumTextFields");
+                CGS_ASSERT_AT(luText < lpClip->muNumTextFields,
+                           "luTextField < lpMovieClip->muNumTextFields", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1004);
                 if ((lpKeyFrame->mxEnabledTextFields & luBit) == 0)
                 {
                     continue;

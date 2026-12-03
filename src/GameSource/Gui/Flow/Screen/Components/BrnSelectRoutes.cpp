@@ -238,7 +238,7 @@ namespace BrnGui
             ++liLandmarkSlot;
         }
 
-        CGS_ASSERT(!lSelectedLandmarks.IsZero(), "!lSelectedLandmarks.IsZero()");
+        CGS_ASSERT_AT(!lSelectedLandmarks.IsZero(), "!lSelectedLandmarks.IsZero()", CGS_ARTIST_FILE, 772);
 
         const s32 liPick = lRandom.RandomInt(0, liNumSelected - 1);
 
@@ -326,7 +326,7 @@ namespace BrnGui
             ++liLandmarkSlot;
         }
 
-        CGS_ASSERT(!lSelectedLandmarks.IsZero(), "!lSelectedLandmarks.IsZero()");
+        CGS_ASSERT_AT(!lSelectedLandmarks.IsZero(), "!lSelectedLandmarks.IsZero()", CGS_ARTIST_FILE, 884);
 
         const s32 liPick = lRandom.RandomInt(0, liNumSelected - 1);
 
@@ -382,7 +382,7 @@ namespace BrnGui
         for (u32 luIndex = 0; luIndex < luNumEventStarts; ++luIndex)
         {
             const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart = mpGuiCache->GetEventStartInfoFromIndex(luIndex);
-            CGS_ASSERT(lpEventStart, "lpEventStart");
+            CGS_ASSERT_AT(lpEventStart, "lpEventStart", CGS_ARTIST_FILE, 964);
 
             if ((static_cast<s32>(lpEventStart->GetCounty()) == static_cast<s32>(leCounty) ||
                  leCounty == BrnWorld::E_COUNTY_COUNT) &&
@@ -393,7 +393,7 @@ namespace BrnGui
             }
         }
 
-        CGS_ASSERT(!lSelectedEvents.IsZero(), "!lSelectedEvents.IsZero()");
+        CGS_ASSERT_AT(!lSelectedEvents.IsZero(), "!lSelectedEvents.IsZero()", CGS_ARTIST_FILE, 980);
 
         const u32 luPick = lRandom.RandomUInt(0, luNumSelected - 1);
 
@@ -406,7 +406,7 @@ namespace BrnGui
             {
                 const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =
                     mpGuiCache->GetEventStartInfoFromIndex(static_cast<u32>(lIt.GetIndex()));
-                CGS_ASSERT(lpEventStart, "lpEventStart");
+                CGS_ASSERT_AT(lpEventStart, "lpEventStart", CGS_ARTIST_FILE, 992);
                 lStartLightTriggerID = lpEventStart->GetLightTriggerID();
                 break;
             }
@@ -630,7 +630,7 @@ namespace BrnGui
         mpGuiCache = lpGuiCache;
         miStartItem = 0;
         const u32 luPresetCount = static_cast<u32>(mpGuiCache->GetNumPresetEvents());
-        CGS_ASSERT(luPresetCount > 0, "There are no races to select from");
+        CGS_ASSERT_STREAM_AT(luPresetCount > 0, "There are no races to select from", CGS_ARTIST_FILE, 477);
         CgsNumeric::Random lRandom;
         SeedFromGuiClock(lRandom, mpGuiCache);
         u32 luRandomPreset = 0;
@@ -662,7 +662,7 @@ namespace BrnGui
                                                                               : lpPreset->GetTrafficLightTriggerId();
                     lrCheckpoint.maStartLightTriggerID[liRound] = lStart;
                     const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart = mpGuiCache->GetEventStartInfoFromLightTriggerID(lStart);
-                    CGS_ASSERT(lpEventStart, "lpEventStart");
+                    CGS_ASSERT_AT(lpEventStart, "lpEventStart", CGS_ARTIST_FILE, 520);
                     lrCheckpoint.maeSelectedCounty[liRound] = static_cast<BrnWorld::ECounty>(lpEventStart->GetCounty());
                 }
                 else
@@ -706,7 +706,7 @@ namespace BrnGui
             const BrnTraffic::LightTriggerId lStart = GenerateRandomStartPoint(miCurrentRound, leCounty);
             if (!lStart.IsValid())
             {
-                CGS_FAIL("Couldn't find startpoint for county");
+                CGS_FAIL_AT("Couldn't find startpoint for county", CGS_ARTIST_FILE, 611);
                 return false;
             }
             const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpStart = mpGuiCache->GetEventStartInfoFromLightTriggerID(lStart);

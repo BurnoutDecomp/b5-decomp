@@ -276,13 +276,13 @@ namespace BrnGui
             switch (liEventId)
             {
             case 278:   // network camera-feed update word
-                CGS_ASSERT(lpEvent != 0, "lpNetworkUpdate");   // cpp:272
+                CGS_ASSERT_AT(lpEvent != 0, "lpNetworkUpdate", CGS_ARTIST_FILE, 272);   // cpp:272
                 PostWordEvent16<278>(mpStateInterface, *reinterpret_cast<const u32*>(lpEvent));
                 break;
 
             case 458:   // trax availability (two 128-bit sets)
             {
-                CGS_ASSERT(lpEvent != 0, "lpTraxEvent");       // cpp:216
+                CGS_ASSERT_AT(lpEvent != 0, "lpTraxEvent", CGS_ARTIST_FILE, 216);       // cpp:216
                 GuiTraxUpdateEvent48 lTraxUpdate;
                 std::memcpy(lTraxUpdate.maTraxBits, lpEvent, sizeof(lTraxUpdate.maTraxBits));
                 mpStateInterface->OutputGuiEvent(lTraxUpdate);
@@ -291,7 +291,7 @@ namespace BrnGui
 
             case 459:   // trax last-played indexes
             {
-                CGS_ASSERT(lpEvent != 0, "lpTraxEvent");       // cpp:224
+                CGS_ASSERT_AT(lpEvent != 0, "lpTraxEvent", CGS_ARTIST_FILE, 224);       // cpp:224
                 GuiTraxLastPlayedEvent40 lLastPlayed;
                 std::memcpy(lLastPlayed.maIndexes, lpEvent, sizeof(lLastPlayed.maIndexes));
                 mpStateInterface->OutputGuiEvent(lLastPlayed);
@@ -299,13 +299,13 @@ namespace BrnGui
             }
 
             case 462:   // trax play-order mode
-                CGS_ASSERT(lpEvent != 0, "lpPlayOrderEvent");  // cpp:240
+                CGS_ASSERT_AT(lpEvent != 0, "lpPlayOrderEvent", CGS_ARTIST_FILE, 240);  // cpp:240
                 PostWordEvent16<462>(mpStateInterface, *reinterpret_cast<const u32*>(lpEvent));
                 break;
 
             case 463:   // settings pair
             {
-                CGS_ASSERT(lpEvent != 0, "lpSettingsEvent");   // cpp:232
+                CGS_ASSERT_AT(lpEvent != 0, "lpSettingsEvent", CGS_ARTIST_FILE, 232);   // cpp:232
                 const u32* lpauWords = reinterpret_cast<const u32*>(lpEvent);
                 GuiSettingsEvent20 lSettings(lpauWords[0], lpauWords[1]);
                 mpStateInterface->OutputGuiEvent(lSettings);
@@ -314,7 +314,7 @@ namespace BrnGui
 
             case 472:   // controller settings (three bytes)
             {
-                CGS_ASSERT(lpEvent != 0, "lpControllerSettingsEvent");   // cpp:256
+                CGS_ASSERT_AT(lpEvent != 0, "lpControllerSettingsEvent", CGS_ARTIST_FILE, 256);   // cpp:256
                 GuiControllerSettingsEvent16 lController(reinterpret_cast<const u8*>(lpEvent));
                 mpStateInterface->OutputGuiEvent(lController);
                 break;
@@ -322,14 +322,14 @@ namespace BrnGui
 
             case 473:   // game-options settings byte
             {
-                CGS_ASSERT(lpEvent != 0, "lpGameOptionsSettingsEvent");   // cpp:264
+                CGS_ASSERT_AT(lpEvent != 0, "lpGameOptionsSettingsEvent", CGS_ARTIST_FILE, 264);   // cpp:264
                 GuiByteEvent16 lGameOptions(*reinterpret_cast<const u8*>(lpEvent));
                 mpStateInterface->OutputGuiEvent(lGameOptions);
                 break;
             }
 
             case 475:   // settings word
-                CGS_ASSERT(lpEvent != 0, "lpSettingsEvent");   // cpp:248
+                CGS_ASSERT_AT(lpEvent != 0, "lpSettingsEvent", CGS_ARTIST_FILE, 248);   // cpp:248
                 PostWordEvent16<475>(mpStateInterface, *reinterpret_cast<const u32*>(lpEvent));
                 break;
 

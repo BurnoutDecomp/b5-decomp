@@ -317,7 +317,7 @@ namespace BrnGui
         switch (meCurrentState)
         {
         case E_RESULTS_STATE_INVALID:
-            CGS_FAIL("Invalid state");                        // cpp:281
+            CGS_FAIL_STREAM_AT("Invalid state", CGS_ARTIST_FILE, 281);                        // cpp:281
             break;
 
         case E_RESULTS_STATE_UNLOADED:
@@ -803,7 +803,7 @@ namespace BrnGui
                 break;
 
             case KI_EVENT_NETWORK_DISCONNECT:
-                CGS_ASSERT(mpGuiCache, "mpGuiCache");                         // cpp:390
+                CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 390);                         // cpp:390
                 mpGuiCache->SetDoDisconnectPopup(lpEvent);
                 SendStateEvent("DISCONNECT");
                 if ((CgsDev::Message::gxMessageFilterFlags
@@ -862,8 +862,8 @@ namespace BrnGui
                 // the way) rather than using its own mpGuiCache, because this arm can run
                 // before the cache event has been latched.
                 CGS_ASSERT_AT(mpStateInterface, "mpStateInterface", CGS_ARTIST_FILE, 450);             // cpp:450
-                CGS_ASSERT(mpStateInterface->GetAccessPointers(),
-                           "mpStateInterface->GetAccessPointers()");          // cpp:451
+                CGS_ASSERT_AT(mpStateInterface->GetAccessPointers(),
+                           "mpStateInterface->GetAccessPointers()", CGS_ARTIST_FILE, 451);          // cpp:451
                 GuiCache* lpGuiCache = mpStateInterface->GetAccessPointers()->GetGuiCache();
                 CGS_ASSERT_AT(lpGuiCache, "lpGuiCache", CGS_ARTIST_FILE, 453);                         // cpp:453
 

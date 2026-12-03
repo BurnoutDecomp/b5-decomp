@@ -286,7 +286,7 @@ bool ReplayClips::HandleControllerInputPressed(const CgsModule::Event* lpEvent)
         GuiReplaySetModeWire lSetMode(0);
         PostOut(mpStateInterface, lSetMode);
 
-        CGS_ASSERT(mpGuiCache->IsReplayInfoVisible(), "mpGuiCache->IsReplayInfoVisible()");
+        CGS_ASSERT_AT(mpGuiCache->IsReplayInfoVisible(), "mpGuiCache->IsReplayInfoVisible()", CGS_ARTIST_FILE, 340);
         mpStateInterface->PlayAptMovie("", KI_INFO_MOVIE_LEVEL);
         mpGuiCache->mbReplayInfoVisible = false;
         mpGuiCache->UnloadResources(maInfoResourcesToLoad, 1);

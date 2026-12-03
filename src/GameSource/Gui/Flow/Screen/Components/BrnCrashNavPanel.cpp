@@ -210,10 +210,10 @@ namespace BrnGui
     void CrashNavPanel::Construct(const char* lpacName, CgsGui::StateInterface* lpStateInterface,
                                  const char* lpacParentName)
     {
-        CGS_ASSERT(lpacName != 0,
-                   "Invalid name sent to CrashNavPanel::Construct");              // cpp:91
-        CGS_ASSERT(lpStateInterface != 0,
-                   "Invalid state interface sent to CrashNavPanel::Construct");   // cpp:92
+        CGS_ASSERT_STREAM_AT(lpacName != 0,
+    "Invalid name sent to CrashNavPanel::Construct", CGS_ARTIST_FILE, 91);              // cpp:91
+        CGS_ASSERT_STREAM_AT(lpStateInterface != 0,
+    "Invalid state interface sent to CrashNavPanel::Construct", CGS_ARTIST_FILE, 92);   // cpp:92
 
         CgsGui::GuiComponent::Construct(lpacName, lpStateInterface, lpacParentName);
 
@@ -734,7 +734,7 @@ namespace BrnGui
             return false;   // already bound; the console drops the repeat
         }
         mpGuiCache = *reinterpret_cast<GuiCache* const*>(lpEvent);
-        CGS_ASSERT(mpGuiCache != 0, "mpGuiCache");   // cpp:532
+        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 532);   // cpp:532
 
         // The wrapper's template parameter is the output channel, not the wire
         // event id. The assembly itself fixes id437 and payload size1. Its reply
@@ -832,8 +832,8 @@ namespace BrnGui
         }
         else
         {
-            CGS_ASSERT(liCurrentlySelectedFilter == KI_FILTER_LEVEL_SECOND,
-                       "E_FILTER_LEVEL_SECOND == liCurrentlySelectedFilter");
+            CGS_ASSERT_AT(liCurrentlySelectedFilter == KI_FILTER_LEVEL_SECOND,
+                       "E_FILTER_LEVEL_SECOND == liCurrentlySelectedFilter", CGS_ARTIST_FILE, 920);
             UpdateDataPanel();
         }
 

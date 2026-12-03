@@ -621,9 +621,9 @@ MapIconManager::OwnerId MapIconManager::SetOwnerParameters(
             }
         }
 
-        CGS_ASSERT(liMaxNumberIcons <= KI_SATNAV_MAX_ICONS,
-                   "Max icons is larger than possible max icons");   // :302 (non-gating)
-        CGS_ASSERT(liMaxNumberIcons >= 0, "Max icons is negative");  // :303 (non-gating)
+        CGS_ASSERT_STREAM_AT(liMaxNumberIcons <= KI_SATNAV_MAX_ICONS,
+    "Max icons is larger than possible max icons", CGS_ARTIST_FILE, 302);   // :302 (non-gating)
+        CGS_ASSERT_STREAM_AT(liMaxNumberIcons >= 0, "Max icons is negative", CGS_ARTIST_FILE, 303);  // :303 (non-gating)
         miMaxNumberIcons = liMaxNumberIcons;                          // +0x994
 
         mbShowingDriveThrus       = lbShowingDriveThrus;              // +0xA9F4
@@ -788,8 +788,8 @@ void MapIconManager::UpdateSatNavInfo(const GuiEventUpdateSatNav* lpSatNavEvent)
         if (!lbWanted)
             continue;
 
-        CGS_ASSERT(miNumUsedIcons < miMaxNumberIcons,
-                   "Trying to update too many icons");   // :456 (non-gating)
+        CGS_ASSERT_STREAM_AT(miNumUsedIcons < miMaxNumberIcons,
+    "Trying to update too many icons", CGS_ARTIST_FILE, 456);   // :456 (non-gating)
         mSatNavIconInfo[miNumUsedIcons] = lrIcon;        // the 48-byte record copy
         ++miNumUsedIcons;
     }
@@ -813,8 +813,8 @@ void MapIconManager::UpdateSatNavParams(const CgsModule::Event* lpParamsEvent)
 bool MapIconManager::IsActiveRival(const GuiEventUpdateSatNav::SatNavIconInfo* lpIcon) const
 {
     const s8 li8Type = lpIcon->GetIconTypeByte();
-    CGS_ASSERT(li8Type == 1 || li8Type == 2 || li8Type == 3,
-               "Icon is not even a rival, never mind an active one");   // :3190 (non-gating)
+    CGS_ASSERT_STREAM_AT(li8Type == 1 || li8Type == 2 || li8Type == 3,
+    "Icon is not even a rival, never mind an active one", CGS_ARTIST_FILE, 3190);   // :3190 (non-gating)
 
     return mpGuiCache->GetGameMode() != 3
         && meIconFilterMode != E_ICONFILTER_PLAYER_ONLY
@@ -841,8 +841,8 @@ namespace
 // (team 2 after everything else).
 int MapIconManager::IconDisplaySort(const void* lpA, const void* lpB)
 {
-    CGS_ASSERT(lpA != 0, "Invalid element pointer passed");   // :786 (non-gating)
-    CGS_ASSERT(lpB != 0, "Invalid element pointer passed");   // :787 (non-gating)
+    CGS_ASSERT_STREAM_AT(lpA != 0, "Invalid element pointer passed", CGS_ARTIST_FILE, 786);   // :786 (non-gating)
+    CGS_ASSERT_STREAM_AT(lpB != 0, "Invalid element pointer passed", CGS_ARTIST_FILE, 787);   // :787 (non-gating)
 
     const GuiEventUpdateSatNav::SatNavIconInfo* lpIconA =
         static_cast<const GuiEventUpdateSatNav::SatNavIconInfo*>(lpA);
@@ -1095,7 +1095,7 @@ bool MapIconManager::IsTrackedIcon(const SatNavIconInfo* lpIcon)
     if (mpGuiCache)
     {
         GuiTracker* lpTracker = mpGuiCache->GetGuiTracker();
-        CGS_ASSERT_AT(lpTracker != 0, "Invalid tracker pointer", CGS_ARTIST_FILE, 2788);
+        CGS_ASSERT_STREAM_AT(lpTracker != 0, "Invalid tracker pointer", CGS_ARTIST_FILE, 2776);
         const s32 liMode = mpGuiCache->GetGameMode();
         if (liMode == 15 || liMode == 16)
         {
@@ -1390,7 +1390,7 @@ void MapIconManager::UpdateSatNavIcons()
     CGS_ASSERT_AT(miNumUsedIcons >= 0, "miNumUsedIcons >= 0", CGS_ARTIST_FILE, 1552);                       // :1552 (non-gating)
     CGS_ASSERT_AT(miNumUsedIcons <= KI_SATNAV_MAX_ICONS,
                "miNumUsedIcons <= KI_SATNAV_MAX_ICONS", CGS_ARTIST_FILE, 1553);                          // :1553 (non-gating)
-    CGS_ASSERT(miMaxNumberIcons >= 0, "Max icons is negative");                   // :1554 (non-gating)
+    CGS_ASSERT_STREAM_AT(miMaxNumberIcons >= 0, "Max icons is negative", CGS_ARTIST_FILE, 1554);                   // :1554 (non-gating)
 
     const s32 liNumIcons = (miNumUsedIcons >= miMaxNumberIcons) ? miMaxNumberIcons
                                                                 : miNumUsedIcons;   // X360 v95
@@ -1436,8 +1436,8 @@ void MapIconManager::UpdateSatNavIcons()
     s32 liIcon = 0;
     for (; liIcon < liNumIcons; ++liIcon)
     {
-        CGS_ASSERT(liIcon + liExtraIcons < miMaxNumberIcons,
-                   "Run out of icons to show");   // :1627 (non-gating)
+        CGS_ASSERT_AT(liIcon + liExtraIcons < miMaxNumberIcons,
+                   "Run out of icons to show", CGS_ARTIST_FILE, 1627);   // :1627 (non-gating)
 
         s32 liState = MapIconBrnBase::E_ICONSTATE_INVISIBLE;   // 0
         bool lbNearEventIcon = false;                          // X360 v22
@@ -1507,7 +1507,7 @@ void MapIconManager::UpdateSatNavIcons()
             if (mbRotateSatNav)
             {
                 const GuiPlayerInfo* lpPlayerInfo = mpGuiCache->GetPlayerInfo();
-                CGS_ASSERT(lpPlayerInfo != 0, "lpPlayerInfo");   // :1776 (non-gating)
+                CGS_ASSERT_AT(lpPlayerInfo != 0, "lpPlayerInfo", CGS_ARTIST_FILE, 1739);   // :1776 (non-gating)
                 lrIcon.SetRotation(lpPlayerInfo->mfRotation - lrRecord.GetRotation());
             }
             else
@@ -1544,7 +1544,7 @@ void MapIconManager::UpdateSatNavIcons()
                 else if (mbRotateSatNav)
                 {
                     const GuiPlayerInfo* lpPlayerInfo = mpGuiCache->GetPlayerInfo();
-                    CGS_ASSERT(lpPlayerInfo != 0, "lpPlayerInfo");   // :1739 (non-gating)
+                    CGS_ASSERT_AT(lpPlayerInfo != 0, "lpPlayerInfo", CGS_ARTIST_FILE, 1776);   // :1739 (non-gating)
                     liState = GetSatNavIconStateForRival(&lrRecord);
                     lrIcon.SetRotation(lpPlayerInfo->mfRotation - lrRecord.GetRotation());
                 }
@@ -1574,7 +1574,7 @@ void MapIconManager::UpdateSatNavIcons()
                         if (mpGuiCache->mau16ActiveLandmarks[li] == luLandmark &&
                             (liCheckpoint == -1 || li + 1 == miSelectedCheckpoint))
                             liCheckpoint = li + 1;
-                    CGS_ASSERT(liCheckpoint != -1, "liCheckpointIndex != -1");
+                    CGS_ASSERT_AT(liCheckpoint != -1, "liCheckpointIndex != -1", CGS_ARTIST_FILE, 1900);
                     s32 liDuplicates = 0, liEarlier = 0;
                     for (s32 li = 0; li < liNumIcons; ++li)
                         if (mSatNavIconInfo[li].GetLandmarkIndexHalf() == lrRecord.GetLandmarkIndexHalf())
@@ -1615,9 +1615,9 @@ void MapIconManager::UpdateSatNavIcons()
                 else if (IsPendingRaceLandmark(&lrRecord))
                 {
                     GuiTracker* lpTracker = mpGuiCache->GetGuiTracker();
-                    CGS_ASSERT(lpTracker != 0, "lpGuiTracker");
+                    CGS_ASSERT_AT(lpTracker != 0, "lpGuiTracker", CGS_ARTIST_FILE, 1813);
                     const GuiTracker::TrackerInformation* lpInfo = lpTracker->GetTrackerInformation(lpTracker->GetCurrentlyTrackedIndex());
-                    CGS_ASSERT(lpInfo != 0, "lpTrackerInfo");
+                    CGS_ASSERT_AT(lpInfo != 0, "lpTrackerInfo", CGS_ARTIST_FILE, 1819);
                     if (MapTransform::IsWithinViewport(lpInfo->mv3Position, 0.0f, 0.0f))
                         liState = IsFinishIcon(&lrRecord) ? MapIconBrnBase::E_ICONSTATE_SATNAV_LANDMARKFINISH_PENDING :
                             MapIconBrnBase::E_ICONSTATE_SATNAV_LANDMARK_PENDING;
@@ -1718,8 +1718,8 @@ void MapIconManager::UpdateSatNavIcons()
         // ARTIST 0x82523680: while editing the start, append that same marker after route records.
         const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpStart =
             mpGuiCache->GetEventStartInfoFromLightTriggerID(mSelectedLightTriggerID);
-        CGS_ASSERT(liUsedComponents < miMaxNumberIcons,
-                   "Run out of icons to show the start point");
+        CGS_ASSERT_AT(liUsedComponents < miMaxNumberIcons,
+                   "Run out of icons to show the start point", CGS_ARTIST_FILE, 2119);
         SatNavMapIcon& lrStartIcon = mSatNavMapIcons[liUsedComponents].mIcon;
         lrStartIcon.SetAlpha(mbIsActive ? 100.0f : KF_INACTIVE_ALPHA);
         lrStartIcon.SetRotation(0.0f);
@@ -1778,7 +1778,7 @@ void MapIconManager::UpdateCrashNavIcons()
     CGS_ASSERT_AT(miNumUsedIcons >= 0, "miNumUsedIcons >= 0", CGS_ARTIST_FILE, 896);                        // :896
     CGS_ASSERT_AT(miNumUsedIcons <= KI_SATNAV_MAX_ICONS,
                "miNumUsedIcons <= KI_SATNAV_MAX_ICONS", CGS_ARTIST_FILE, 897);                           // :897
-    CGS_ASSERT(miMaxNumberIcons >= 0, "Max icons is negative");                    // :898
+    CGS_ASSERT_STREAM_AT(miMaxNumberIcons >= 0, "Max icons is negative", CGS_ARTIST_FILE, 898);                    // :898
 
     const s32 liNumIcons = (miNumUsedIcons >= miMaxNumberIcons) ? miMaxNumberIcons
                                                                 : miNumUsedIcons;   // X360 v94
@@ -1824,8 +1824,8 @@ void MapIconManager::UpdateCrashNavIcons()
     s32 liIcon = 0;
     for (; liIcon < liNumIcons; ++liIcon)
     {
-        CGS_ASSERT(liIcon + liExtraIcons < miMaxNumberIcons,
-                   "Run out of icons to show");   // :973 (non-gating)
+        CGS_ASSERT_AT(liIcon + liExtraIcons < miMaxNumberIcons,
+                   "Run out of icons to show", CGS_ARTIST_FILE, 973);   // :973 (non-gating)
 
         s32  liState        = MapIconBrnBase::E_ICONSTATE_INVISIBLE;   // 0
         bool lbNearEventIcon = false;                                  // X360 v25
@@ -1899,7 +1899,7 @@ void MapIconManager::UpdateCrashNavIcons()
             if (mbRotateSatNav)
             {
                 const GuiPlayerInfo* lpPlayerInfo = mpGuiCache->GetPlayerInfo();
-                CGS_ASSERT(lpPlayerInfo != 0, "lpPlayerInfo");   // :1114 (non-gating)
+                CGS_ASSERT_AT(lpPlayerInfo != 0, "lpPlayerInfo", CGS_ARTIST_FILE, 1077);   // :1114 (non-gating)
                 lrIcon.SetRotation(lpPlayerInfo->mfRotation - lrRecord.GetRotation());
             }
             else
@@ -1931,7 +1931,7 @@ void MapIconManager::UpdateCrashNavIcons()
             else if (mbRotateSatNav)
             {
                 const GuiPlayerInfo* lpPlayerInfo = mpGuiCache->GetPlayerInfo();
-                CGS_ASSERT(lpPlayerInfo != 0, "lpPlayerInfo");   // :1077 (non-gating)
+                CGS_ASSERT_AT(lpPlayerInfo != 0, "lpPlayerInfo", CGS_ARTIST_FILE, 1114);   // :1077 (non-gating)
                 liState = GetSatNavIconStateForRival(&lrRecord);
                 lrIcon.SetRotation(lpPlayerInfo->mfRotation - lrRecord.GetRotation());
             }
@@ -1960,7 +1960,7 @@ void MapIconManager::UpdateCrashNavIcons()
                         if (mpGuiCache->mau16ActiveLandmarks[li] == luLandmark &&
                             (liCheckpoint == -1 || li + 1 == miSelectedCheckpoint))
                             liCheckpoint = li + 1;
-                    CGS_ASSERT(liCheckpoint != -1, "liCheckpointIndex != -1");
+                    CGS_ASSERT_AT(liCheckpoint != -1, "liCheckpointIndex != -1", CGS_ARTIST_FILE, 1238);
                     s32 liDuplicates = 0, liEarlier = 0;
                     for (s32 li = 0; li < liNumIcons; ++li)
                         if (mSatNavIconInfo[li].GetLandmarkIndexHalf() == lrRecord.GetLandmarkIndexHalf())
@@ -2001,9 +2001,9 @@ void MapIconManager::UpdateCrashNavIcons()
                 else if (IsPendingRaceLandmark(&lrRecord))
                 {
                     GuiTracker* lpTracker = mpGuiCache->GetGuiTracker();
-                    CGS_ASSERT(lpTracker != 0, "lpGuiTracker");
+                    CGS_ASSERT_AT(lpTracker != 0, "lpGuiTracker", CGS_ARTIST_FILE, 1151);
                     const GuiTracker::TrackerInformation* lpInfo = lpTracker->GetTrackerInformation(lpTracker->GetCurrentlyTrackedIndex());
-                    CGS_ASSERT(lpInfo != 0, "lpTrackerInfo");
+                    CGS_ASSERT_AT(lpInfo != 0, "lpTrackerInfo", CGS_ARTIST_FILE, 1157);
                     if (MapTransform::IsWithinViewport(lpInfo->mv3Position, 0.0f, 0.0f))
                         liState = IsFinishIcon(&lrRecord) ? MapIconBrnBase::E_ICONSTATE_SATNAV_LANDMARKFINISH_PENDING :
                             MapIconBrnBase::E_ICONSTATE_SATNAV_LANDMARK_PENDING;
@@ -2117,8 +2117,8 @@ void MapIconManager::UpdateCrashNavIcons()
         // ARTIST 0x82522398: while editing the start, append that marker after route records.
         const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpStart =
             mpGuiCache->GetEventStartInfoFromLightTriggerID(mSelectedLightTriggerID);
-        CGS_ASSERT(liUsedComponents < miMaxNumberIcons,
-                   "Run out of icons to show the start point");
+        CGS_ASSERT_AT(liUsedComponents < miMaxNumberIcons,
+                   "Run out of icons to show the start point", CGS_ARTIST_FILE, 1459);
         CrashNavMapIcon& lrStartIcon = mCrashNavIcons[liUsedComponents].mIcon;
         lrStartIcon.SetAlpha(mbIsActive ? 100.0f : KF_INACTIVE_ALPHA);
         lrStartIcon.SetRotation(0.0f);

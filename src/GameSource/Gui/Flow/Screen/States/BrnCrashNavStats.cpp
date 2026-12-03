@@ -129,60 +129,63 @@ namespace BrnGui
         // (which writes golds/silvers/bronzes TWICE -- that repeat is the X360's, not a slip
         // here; the body has exactly 39 `bl ...SetLocalisedText` at 0x824B5D18).
 
-        char lacBuffer[128];   // X360 sp scratch (formatter capped at 63)
-        char lacId[16];        // X360 CgsID expansion buffer
-        lacBuffer[63] = 0;
+        char lacStatBuffer[64];   // DWARF cpp:449 (formatter capped at 63)
+        char lacCarID[13];        // DWARF cpp:450, the CgsID expansion buffer
+        lacStatBuffer[63] = 0;
 
         typedef CgsLanguage::LanguageManager LM;
 
-        CgsCore::SPrintf(lacBuffer, 63, "%d", lpStatsEvent->miDistanceOffline);      maStatTextfields[0].SetLocalisedText(lacBuffer, LM::E_FORMAT_INTEGER);
-        CgsCore::SPrintf(lacBuffer, 63, "%d", lpStatsEvent->miDistanceOnline);       maStatTextfields[1].SetLocalisedText(lacBuffer, LM::E_FORMAT_INTEGER);
-        CgsCore::SPrintf(lacBuffer, 63, "%d", lpStatsEvent->miTimePlayed);           maStatTextfields[2].SetLocalisedText(lacBuffer, LM::E_FORMAT_MINUTES_SECONDS);
-        CgsCore::SPrintf(lacBuffer, 63, "%d", lpStatsEvent->miCarsCollected);        maStatTextfields[3].SetLocalisedText(lacBuffer, LM::E_FORMAT_INTEGER);
-        CgsCore::SPrintf(lacBuffer, 63, "%d", lpStatsEvent->miCarsTotal);            maStatTextfields[4].SetLocalisedText(lacBuffer, LM::E_FORMAT_INTEGER);
-        CgsCore::SPrintf(lacBuffer, 63, "%d", lpStatsEvent->miGolds);                maStatTextfields[13].SetLocalisedText(lacBuffer, LM::E_FORMAT_INTEGER);
-        CgsCore::SPrintf(lacBuffer, 63, "%d", lpStatsEvent->miSilvers);              maStatTextfields[14].SetLocalisedText(lacBuffer, LM::E_FORMAT_INTEGER);
-        CgsCore::SPrintf(lacBuffer, 63, "%d", lpStatsEvent->miBronzes);              maStatTextfields[15].SetLocalisedText(lacBuffer, LM::E_FORMAT_INTEGER);
-        CgsCore::SPrintf(lacBuffer, 63, "%d", lpStatsEvent->miAllMedalsEarned);      maStatTextfields[5].SetLocalisedText(lacBuffer, LM::E_FORMAT_INTEGER);
-        CgsCore::SPrintf(lacBuffer, 63, "%d", lpStatsEvent->miAllMedalsTotal);       maStatTextfields[6].SetLocalisedText(lacBuffer, LM::E_FORMAT_INTEGER);
-        CgsCore::SPrintf(lacBuffer, 63, "%d", lpStatsEvent->miEventMedalsEarned);    maStatTextfields[7].SetLocalisedText(lacBuffer, LM::E_FORMAT_INTEGER);
-        CgsCore::SPrintf(lacBuffer, 63, "%d", lpStatsEvent->miEventMedalsTotal);     maStatTextfields[8].SetLocalisedText(lacBuffer, LM::E_FORMAT_INTEGER);
-        CgsCore::SPrintf(lacBuffer, 63, "%d", lpStatsEvent->miRoadRules);            maStatTextfields[9].SetLocalisedText(lacBuffer, LM::E_FORMAT_INTEGER);
-        CgsCore::SPrintf(lacBuffer, 63, "%d", lpStatsEvent->mRoadsRuledTotal);       maStatTextfields[10].SetLocalisedText(lacBuffer, LM::E_FORMAT_INTEGER);
-        CgsCore::SPrintf(lacBuffer, 63, "%d", lpStatsEvent->miDrivers);              maStatTextfields[11].SetLocalisedText(lacBuffer, LM::E_FORMAT_INTEGER);
-        CgsCore::SPrintf(lacBuffer, 63, "%d", lpStatsEvent->miDriversTot);           maStatTextfields[12].SetLocalisedText(lacBuffer, LM::E_FORMAT_INTEGER);
-        CgsCore::SPrintf(lacBuffer, 63, "%d", lpStatsEvent->miGolds);                maStatTextfields[13].SetLocalisedText(lacBuffer, LM::E_FORMAT_INTEGER);
-        CgsCore::SPrintf(lacBuffer, 63, "%d", lpStatsEvent->miSilvers);              maStatTextfields[14].SetLocalisedText(lacBuffer, LM::E_FORMAT_INTEGER);
-        CgsCore::SPrintf(lacBuffer, 63, "%d", lpStatsEvent->miBronzes);              maStatTextfields[15].SetLocalisedText(lacBuffer, LM::E_FORMAT_INTEGER);
-        CgsCore::SPrintf(lacBuffer, 63, "%d", lpStatsEvent->miJumps);                maStatTextfields[16].SetLocalisedText(lacBuffer, LM::E_FORMAT_INTEGER);
-        CgsCore::SPrintf(lacBuffer, 63, "%d", lpStatsEvent->miJumpTot);              maStatTextfields[17].SetLocalisedText(lacBuffer, LM::E_FORMAT_INTEGER);
-        CgsCore::SPrintf(lacBuffer, 63, "%d", lpStatsEvent->miSmashes);              maStatTextfields[18].SetLocalisedText(lacBuffer, LM::E_FORMAT_INTEGER);
-        CgsCore::SPrintf(lacBuffer, 63, "%d", lpStatsEvent->miSmashTot);             maStatTextfields[19].SetLocalisedText(lacBuffer, LM::E_FORMAT_INTEGER);
-        CgsCore::SPrintf(lacBuffer, 63, "%d", lpStatsEvent->miStunts);               maStatTextfields[20].SetLocalisedText(lacBuffer, LM::E_FORMAT_INTEGER);
-        CgsCore::SPrintf(lacBuffer, 63, "%d", lpStatsEvent->miStuntTot);             maStatTextfields[21].SetLocalisedText(lacBuffer, LM::E_FORMAT_INTEGER);
+        CgsCore::SPrintf(lacStatBuffer, 63, "%d", lpStatsEvent->miDistanceOffline);      maStatTextfields[0].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_INTEGER);
+        CgsCore::SPrintf(lacStatBuffer, 63, "%d", lpStatsEvent->miDistanceOnline);       maStatTextfields[1].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_INTEGER);
+        CgsCore::SPrintf(lacStatBuffer, 63, "%d", lpStatsEvent->miTimePlayed);           maStatTextfields[2].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_MINUTES_SECONDS);
+        CgsCore::SPrintf(lacStatBuffer, 63, "%d", lpStatsEvent->miCarsCollected);        maStatTextfields[3].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_INTEGER);
+        CgsCore::SPrintf(lacStatBuffer, 63, "%d", lpStatsEvent->miCarsTotal);            maStatTextfields[4].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_INTEGER);
+        CgsCore::SPrintf(lacStatBuffer, 63, "%d", lpStatsEvent->miGolds);                maStatTextfields[13].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_INTEGER);
+        CgsCore::SPrintf(lacStatBuffer, 63, "%d", lpStatsEvent->miSilvers);              maStatTextfields[14].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_INTEGER);
+        CgsCore::SPrintf(lacStatBuffer, 63, "%d", lpStatsEvent->miBronzes);              maStatTextfields[15].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_INTEGER);
+        CgsCore::SPrintf(lacStatBuffer, 63, "%d", lpStatsEvent->miAllMedalsEarned);      maStatTextfields[5].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_INTEGER);
+        CgsCore::SPrintf(lacStatBuffer, 63, "%d", lpStatsEvent->miAllMedalsTotal);       maStatTextfields[6].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_INTEGER);
+        CgsCore::SPrintf(lacStatBuffer, 63, "%d", lpStatsEvent->miEventMedalsEarned);    maStatTextfields[7].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_INTEGER);
+        CgsCore::SPrintf(lacStatBuffer, 63, "%d", lpStatsEvent->miEventMedalsTotal);     maStatTextfields[8].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_INTEGER);
+        CgsCore::SPrintf(lacStatBuffer, 63, "%d", lpStatsEvent->miRoadRules);            maStatTextfields[9].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_INTEGER);
+        CgsCore::SPrintf(lacStatBuffer, 63, "%d", lpStatsEvent->mRoadsRuledTotal);       maStatTextfields[10].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_INTEGER);
+        CgsCore::SPrintf(lacStatBuffer, 63, "%d", lpStatsEvent->miDrivers);              maStatTextfields[11].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_INTEGER);
+        CgsCore::SPrintf(lacStatBuffer, 63, "%d", lpStatsEvent->miDriversTot);           maStatTextfields[12].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_INTEGER);
+        CgsCore::SPrintf(lacStatBuffer, 63, "%d", lpStatsEvent->miGolds);                maStatTextfields[13].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_INTEGER);
+        CgsCore::SPrintf(lacStatBuffer, 63, "%d", lpStatsEvent->miSilvers);              maStatTextfields[14].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_INTEGER);
+        CgsCore::SPrintf(lacStatBuffer, 63, "%d", lpStatsEvent->miBronzes);              maStatTextfields[15].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_INTEGER);
+        CgsCore::SPrintf(lacStatBuffer, 63, "%d", lpStatsEvent->miJumps);                maStatTextfields[16].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_INTEGER);
+        CgsCore::SPrintf(lacStatBuffer, 63, "%d", lpStatsEvent->miJumpTot);              maStatTextfields[17].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_INTEGER);
+        CgsCore::SPrintf(lacStatBuffer, 63, "%d", lpStatsEvent->miSmashes);              maStatTextfields[18].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_INTEGER);
+        CgsCore::SPrintf(lacStatBuffer, 63, "%d", lpStatsEvent->miSmashTot);             maStatTextfields[19].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_INTEGER);
+        CgsCore::SPrintf(lacStatBuffer, 63, "%d", lpStatsEvent->miStunts);               maStatTextfields[20].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_INTEGER);
+        CgsCore::SPrintf(lacStatBuffer, 63, "%d", lpStatsEvent->miStuntTot);             maStatTextfields[21].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_INTEGER);
 
         // ---- car ids (CAR_<id>) ----
-        CgsIDConvertToString(lpStatsEvent->mFaveCarId, lacId);
-        CgsCore::SPrintf(lacBuffer, 63, "CAR_%s", lacId);
-        maStatTextfields[22].SetLocalisedText(lacBuffer, LM::E_FORMAT_ID_LOOKUP);
-        CgsIDConvertToString(lpStatsEvent->mForgottenCarId, lacId);
-        CgsCore::SPrintf(lacBuffer, 63, "CAR_%s", lacId);
-        maStatTextfields[23].SetLocalisedText(lacBuffer, LM::E_FORMAT_ID_LOOKUP);
+        CgsIDConvertToString(lpStatsEvent->mFaveCarId, lacCarID);
+        CgsCore::SPrintf(lacStatBuffer, 63, "CAR_%s", lacCarID);
+        maStatTextfields[22].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_ID_LOOKUP);
+        CgsIDConvertToString(lpStatsEvent->mForgottenCarId, lacCarID);
+        CgsCore::SPrintf(lacStatBuffer, 63, "CAR_%s", lacCarID);
+        maStatTextfields[23].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_ID_LOOKUP);
 
         // ---- "nem_cpt": the nemesis id (RVL_<u64>), or a dash when there is no rival yet ----
         const CgsID lRivalId = lpStatsEvent->mGreatestRivalId;
         LM::ParameterFormatType leRivalFormat;
         if (lRivalId != 0)
         {
-            CgsCore::SPrintf(lacBuffer, 63, "RVL_%llu", lRivalId);
+            CgsCore::SPrintf(lacStatBuffer, 63, "RVL_%llu", lRivalId);
             leRivalFormat = LM::E_FORMAT_ID_LOOKUP;
         }
         else
         {
             leRivalFormat = LM::E_FORMAT_TEXT;
-            std::strcpy(lacBuffer, "-");
+            // ARTIST 0x824B6168: two byte stores (`li 0x2d; stb 0x60(r1); stb r25(0), 0x61(r1)`). Our plain strcpy of
+            // the literal copies the halfword (`lhz`/`sth`) and CgsCore::StrCpy gives a byte loop, so neither is
+            // exact (97.3 / 96.6); the buffer is DWARF's 64-byte lacStatBuffer.
+            std::strcpy(lacStatBuffer, "-");
         }
-        maStatTextfields[24].SetLocalisedText(lacBuffer, leRivalFormat);
+        maStatTextfields[24].SetLocalisedText(lacStatBuffer, leRivalFormat);
 
         // ---- "totTd_cpt": the running total of the eight per-type takedown counts ----
         const s32 liTotalTakedowns =
@@ -190,20 +193,20 @@ namespace BrnGui
             lpStatsEvent->miTBoneTakedowns    + lpStatsEvent->miAftertouchTakedowns +
             lpStatsEvent->miCarTakedowns      + lpStatsEvent->miVanTakedowns +
             lpStatsEvent->miBusTakedowns      + lpStatsEvent->miBigRigTakedowns;
-        CgsCore::SPrintf(lacBuffer, 63, "%d", liTotalTakedowns);
-        maStatTextfields[25].SetLocalisedText(lacBuffer, LM::E_FORMAT_INTEGER);
+        CgsCore::SPrintf(lacStatBuffer, 63, "%d", liTotalTakedowns);
+        maStatTextfields[25].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_INTEGER);
 
         // ---- the eight counts themselves, then the two road-rule columns ----
-        CgsCore::SPrintf(lacBuffer, 63, "%d", lpStatsEvent->miStandardTakedowns);    maStatTextfields[26].SetLocalisedText(lacBuffer, LM::E_FORMAT_INTEGER);
-        CgsCore::SPrintf(lacBuffer, 63, "%d", lpStatsEvent->miVerticalTakedowns);    maStatTextfields[27].SetLocalisedText(lacBuffer, LM::E_FORMAT_INTEGER);
-        CgsCore::SPrintf(lacBuffer, 63, "%d", lpStatsEvent->miTBoneTakedowns);       maStatTextfields[28].SetLocalisedText(lacBuffer, LM::E_FORMAT_INTEGER);
-        CgsCore::SPrintf(lacBuffer, 63, "%d", lpStatsEvent->miAftertouchTakedowns);  maStatTextfields[29].SetLocalisedText(lacBuffer, LM::E_FORMAT_INTEGER);
-        CgsCore::SPrintf(lacBuffer, 63, "%d", lpStatsEvent->miCarTakedowns);         maStatTextfields[30].SetLocalisedText(lacBuffer, LM::E_FORMAT_INTEGER);
-        CgsCore::SPrintf(lacBuffer, 63, "%d", lpStatsEvent->miVanTakedowns);         maStatTextfields[31].SetLocalisedText(lacBuffer, LM::E_FORMAT_INTEGER);
-        CgsCore::SPrintf(lacBuffer, 63, "%d", lpStatsEvent->miBusTakedowns);         maStatTextfields[32].SetLocalisedText(lacBuffer, LM::E_FORMAT_INTEGER);
-        CgsCore::SPrintf(lacBuffer, 63, "%d", lpStatsEvent->miBigRigTakedowns);      maStatTextfields[33].SetLocalisedText(lacBuffer, LM::E_FORMAT_INTEGER);
-        CgsCore::SPrintf(lacBuffer, 63, "%d", lpStatsEvent->mRoadsRuledTime);        maStatTextfields[34].SetLocalisedText(lacBuffer, LM::E_FORMAT_INTEGER);
-        CgsCore::SPrintf(lacBuffer, 63, "%d", lpStatsEvent->mRoadsRuledCrash);       maStatTextfields[35].SetLocalisedText(lacBuffer, LM::E_FORMAT_INTEGER);
+        CgsCore::SPrintf(lacStatBuffer, 63, "%d", lpStatsEvent->miStandardTakedowns);    maStatTextfields[26].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_INTEGER);
+        CgsCore::SPrintf(lacStatBuffer, 63, "%d", lpStatsEvent->miVerticalTakedowns);    maStatTextfields[27].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_INTEGER);
+        CgsCore::SPrintf(lacStatBuffer, 63, "%d", lpStatsEvent->miTBoneTakedowns);       maStatTextfields[28].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_INTEGER);
+        CgsCore::SPrintf(lacStatBuffer, 63, "%d", lpStatsEvent->miAftertouchTakedowns);  maStatTextfields[29].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_INTEGER);
+        CgsCore::SPrintf(lacStatBuffer, 63, "%d", lpStatsEvent->miCarTakedowns);         maStatTextfields[30].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_INTEGER);
+        CgsCore::SPrintf(lacStatBuffer, 63, "%d", lpStatsEvent->miVanTakedowns);         maStatTextfields[31].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_INTEGER);
+        CgsCore::SPrintf(lacStatBuffer, 63, "%d", lpStatsEvent->miBusTakedowns);         maStatTextfields[32].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_INTEGER);
+        CgsCore::SPrintf(lacStatBuffer, 63, "%d", lpStatsEvent->miBigRigTakedowns);      maStatTextfields[33].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_INTEGER);
+        CgsCore::SPrintf(lacStatBuffer, 63, "%d", lpStatsEvent->mRoadsRuledTime);        maStatTextfields[34].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_INTEGER);
+        CgsCore::SPrintf(lacStatBuffer, 63, "%d", lpStatsEvent->mRoadsRuledCrash);       maStatTextfields[35].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_INTEGER);
     }
 
     // ---- HandleTriggers @ 0x824B6370 ----------------------------------------------
@@ -242,7 +245,7 @@ namespace BrnGui
             if (liEventId == 64)
             {
                 GuiCache* lpCache = *reinterpret_cast<GuiCache* const*>(lpEvent);
-                CGS_ASSERT(lpCache, "Invalid cache in RaceMainHudState::OnEnter");
+                CGS_ASSERT_STREAM_AT(lpCache, "Invalid cache in RaceMainHudState::OnEnter", CGS_ARTIST_FILE, 273);
 
                 mpGuiCache = lpCache;   // X360 stw r10,0x3C(r28)
 

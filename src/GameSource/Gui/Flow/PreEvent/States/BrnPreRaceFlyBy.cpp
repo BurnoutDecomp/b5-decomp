@@ -1008,7 +1008,7 @@ namespace BrnGui
     {
         // cpp:1001 -- the X360 streams this through a CgsDev::StrStream; per project policy
         // that is lowered to the static text. Non-fatal: the body reads it either way.
-        CGS_ASSERT(lpTrigger != 0, "Invalid event passed to PreRaceFlyByState::HandleAptEvents");
+        CGS_ASSERT_STREAM_AT(lpTrigger != 0, "Invalid event passed to PreRaceFlyByState::HandleAptEvents", CGS_ARTIST_FILE, 1001);
 
         if (lpTrigger->meEventType != CgsGui::GuiEventAptTrigger::E_APT_EVENT_TRANSITION_COMPLETE)
             return;
@@ -1969,7 +1969,7 @@ void PreRaceFlyByState::SetBurningRouteDescription()
     maEventDescriptionText[3].SetLocalisedText("PRE_BURNINGROUTE_PART4", LM::E_FORMAT_ID_LOOKUP);
 
     // ---- the alternate-livery car this route pays out ----
-    CGS_ASSERT(mpGuiCache->GetWorldDataController() != 0, "lpWorldDataController");   // cpp:1521
+    CGS_ASSERT_AT(mpGuiCache->GetWorldDataController() != 0, "lpWorldDataController", CGS_ARTIST_FILE, 1521);   // cpp:1521
     const WorldDataController* lpWorldDataController = mpGuiCache->GetWorldDataController();
 
     const BrnProgression::RaceEventData* lpEventData =

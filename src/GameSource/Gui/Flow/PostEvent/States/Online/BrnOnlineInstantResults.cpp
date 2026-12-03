@@ -384,8 +384,8 @@ namespace BrnGui
                 }
                 else if (maTableRowComponentTypes[liColumn] == TableCell::E_TABLECELLCOMPONENTTYPES_TEXTFIELD)
                 {
-                    CGS_ASSERT(liTextFieldCount < 40,
-                               "liTextFieldCount < KI_NUM_ONLINE_INSTANT_RESULTS_TEXT_FIELDS");
+                    CGS_ASSERT_AT(liTextFieldCount < 40,
+                               "liTextFieldCount < KI_NUM_ONLINE_INSTANT_RESULTS_TEXT_FIELDS", CGS_ARTIST_FILE, 436);
                     TextField* lpText = &maTextFields[liTextFieldCount++];
                     lpText->Construct(lacComponentName, mpStateInterface, lacRowName);
                     maapTableCellComponentPtrs[liRow][liColumn] = lpText;
@@ -627,7 +627,7 @@ namespace BrnGui
     // ARTIST824A29C0/824955A0: only final-standings states receive table/accept inputs.
     void OnlineInstantResultsState::HandleControllerInputPressed(const CgsGui::GuiEventControllerInputPressed* lpEvent)
     {
-        CGS_ASSERT(lpEvent, "Invalid event sent to OnlineInstantResultsState::HandleControllerInputPressed");
+        CGS_ASSERT_STREAM_AT(lpEvent, "Invalid event sent to OnlineInstantResultsState::HandleControllerInputPressed", CGS_ARTIST_FILE, 2216);
         if (meCurrentState == E_ONLINE_INSTANT_RESULTS_FINAL_STANDINGSUPDATE ||
             meCurrentState == E_ONLINE_INSTANT_RESULTS_FINAL_STANDINGS)
             HandleControllerInputFinalStandingsSubState(lpEvent);
@@ -796,7 +796,7 @@ namespace BrnGui
                 break;
             case 133:
             {
-                CGS_ASSERT(lpEvent, "lpInviteFailedEvent");
+                CGS_ASSERT_AT(lpEvent, "lpInviteFailedEvent", CGS_ARTIST_FILE, 634);
                 const s32 liFailure = *reinterpret_cast<const s32*>(lpEvent);
                 if (liFailure == 1)
                 {
@@ -808,7 +808,7 @@ namespace BrnGui
             }
             case 189:
             {
-                CGS_ASSERT(lpEvent, "lpCompleteEvent");
+                CGS_ASSERT_AT(lpEvent, "lpCompleteEvent", CGS_ARTIST_FILE, 695);
                 const OverlayCompletePayload* lpComplete = static_cast<const OverlayCompletePayload*>(lpEvent);
                 if ((lpComplete->mOverlayId == CgsIDCompress("GMModeDisc") ||
                      lpComplete->mOverlayId == CgsIDCompress("GMModeNoPlys") ||
@@ -875,7 +875,7 @@ namespace BrnGui
                 break;
             }
             default:
-                CGS_FAIL("Unexpected event in OnlineInstantResultsState::Update");
+                CGS_FAIL_AT("Unexpected event in OnlineInstantResultsState::Update", CGS_ARTIST_FILE, 765);
                 break;
             }
             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize);
@@ -1255,7 +1255,7 @@ namespace BrnGui
     {
         if (!IsStuntRunResultsMode(meCurrentGameMode))
         {
-            CGS_FAIL("Invalid game mode in call to UpdateStuntRunColoursAndScores");
+            CGS_FAIL_STREAM_AT("Invalid game mode in call to UpdateStuntRunColoursAndScores", CGS_ARTIST_FILE, 1086);
             return;
         }
         const s32 liScoreCurrent = mpGuiCache->GetCurrentScoreInEvent();
@@ -1282,7 +1282,7 @@ namespace BrnGui
             for (s32 liRow = 0; liRow < mOnlinePostEvent.miNumPlayersInEvent; ++liRow)
             {
                 const GuiEventOnlinePostEvent::Record* lpPlayer = GetOnlinePlayerFromSortedTablePosition(liRow);
-                CGS_ASSERT(lpPlayer, "lpOnlinePlayer");
+                CGS_ASSERT_AT(lpPlayer, "lpOnlinePlayer", CGS_ARTIST_FILE, 1109);
                 const s32 liTeam = mpGuiCache->GetCurrentOnlinePlayerTeam(static_cast<EActiveRaceCarIndex>(lpPlayer->meActiveRaceCarIndex));
                 const s32 liTotal = static_cast<s32>(lpPlayer->miTotalPoints);
                 const s32 liLocalTeam = mpGuiCache->GetCurrentOnlinePlayerTeam(

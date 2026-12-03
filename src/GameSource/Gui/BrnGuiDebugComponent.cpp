@@ -186,7 +186,7 @@ void GuiDebugComponent::Construct(GuiModule* lpGuiModule)
     mbDebugFinishUnlockRival = true;
     mbDebugOfflineInstantResults = false;
     mbDebugOnlineInstantResults = false;
-    std::strcpy(macCurrentPFXHookName, "Trigger PFX Hook (N/A)");
+    CgsCore::StrCpy(macCurrentPFXHookName, KI_PFX_HOOK_NAME_LENGTH, "Trigger PFX Hook (N/A)");
     mbWorstCaseHudActive = false;
     mbWorstCaseHudAlreadyActive = false;
     mbToggleableRaceHUDEnabled = false;

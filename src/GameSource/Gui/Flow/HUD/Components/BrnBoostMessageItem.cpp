@@ -3,7 +3,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                                   // CGS_ASSERT
 #include "GameSource/Gui/Flapt/BrnFlaptFileRef.h"                                    // BrnFlapt::FileRef
 #include "GameSource/Gui/Flow/Shared/FlaptComponents/BrnGuiFlaptComponentUtils.h"    // BrnGui::AttachToTextFieldComponent
-
+#define CGS_ARTIST_BRNBOOSTMESSAGEITEM_FILE "..\\..\\..\\GameSource\\Gui/Flow/HUD/Components/BrnBoostMessageItem.cpp"
 // BrnGui::BoostMessageItem -- reconstructed from BURNOUT_X360_ARTIST.XEX (DWARF
 // primary file GameSource/Gui/Flow/HUD/Components/BrnBoostMessageItem.cpp).
 //
@@ -67,7 +67,7 @@ const char* const BoostMessageItem::KAPC_BOOST_TYPE_FRAMES[3] =
 void BoostMessageItem::Construct(const char* /*lpacName*/, CgsGui::StateInterface* lpStateInterface,
                                  const char* /*lpacParentName*/)
 {
-    CGS_ASSERT(lpStateInterface != 0, "Invalid state interface");   // :69 (streamed; folded)
+    CGS_ASSERT_STREAM_AT(lpStateInterface != 0, "Invalid state interface", CGS_ARTIST_BRNBOOSTMESSAGEITEM_FILE, 69);   // :69 (streamed; folded)
     BrnFlaptComponent::Construct(lpStateInterface);                 // the h:113 tripwire + iface store + clip clear
     mMessageText.SetInvalid();
     mBackingRef.SetInvalid();
@@ -174,7 +174,7 @@ void BoostMessageItem::Prepare(const char* lpacName, const BrnFlapt::FileRef& lr
 // integer parameter when non-negative, else the plain id lookup.
 void BoostMessageItem::SetText(const char* lpcText, s32 liBoostAmount)
 {
-    CGS_ASSERT(lpcText != 0, "Invalid text pointer");   // :179 (streamed; folded)
+    CGS_ASSERT_STREAM_AT(lpcText != 0, "Invalid text pointer", CGS_ARTIST_BRNBOOSTMESSAGEITEM_FILE, 179);   // :179 (streamed; folded)
 
     if (liBoostAmount >= 0)
         mMessageText.SetLocalisedText(lpcText, KI_STRING_ID_LOOKUP,
@@ -205,9 +205,9 @@ void BoostMessageItem::SetText(const char* lpcText, s32 liBoostAmount)
 // + the backing refresh.
 void BoostMessageItem::SetTransition(u32 luTransition, s32 leBoostType)
 {
-    CGS_ASSERT(luTransition <= 2, "Unrecognised transition type");                            // :211
-    CGS_ASSERT(!mbInTransition,
-               "Should not transition when transition already in progress");                  // :213
+    CGS_ASSERT_STREAM_AT(luTransition <= 2, "Unrecognised transition type", CGS_ARTIST_BRNBOOSTMESSAGEITEM_FILE, 211);                            // :211
+    CGS_ASSERT_STREAM_AT(!mbInTransition,
+    "Should not transition when transition already in progress", CGS_ARTIST_BRNBOOSTMESSAGEITEM_FILE, 213);                  // :213
 
     mbInTransition = true;
     mAptRef.GotoAndPlayLabel(KAPC_TRANSITION_FRAMES[luTransition]);   // @0x8246F3E8

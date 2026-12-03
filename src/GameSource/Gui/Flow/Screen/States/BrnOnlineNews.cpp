@@ -321,8 +321,8 @@ namespace BrnGui
     // ================================================================================
     void OnlineNews::HandleControllerInputSelectParams(const CgsModule::Event* lpEvent)
     {
-        CGS_ASSERT(lpEvent != 0,
-                   "Invalid event sent to OnlineNews::HandleControllerInputSelectParams");
+        CGS_ASSERT_STREAM_AT(lpEvent != 0,
+    "Invalid event sent to OnlineNews::HandleControllerInputSelectParams", CGS_ARTIST_FILE, 358);
 
         const ControllerButtonPayload* lpInput =
             static_cast<const ControllerButtonPayload*>(lpEvent);
@@ -369,7 +369,7 @@ namespace BrnGui
     // ================================================================================
     void OnlineNews::HandleNewsAndTOSEvent(const CgsModule::Event* lpEvent)
     {
-        CGS_ASSERT(lpEvent != 0, "Invalid event in OnlineNews::HandleNewsAndTOSEvent");
+        CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid event in OnlineNews::HandleNewsAndTOSEvent", CGS_ARTIST_FILE, 465);
 
         const GuiEventNetworkNewsAndTOS* lpNewsAndTOS =
             reinterpret_cast<const GuiEventNetworkNewsAndTOS*>(lpEvent);

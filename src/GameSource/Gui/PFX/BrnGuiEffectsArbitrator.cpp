@@ -323,7 +323,7 @@ namespace BrnGui
                                           lpGuiPFXHookEvent->mfMaximum3DTintWeight);
                     return;
                 }
-                CGS_ASSERT(luMode == 0, "Bad transition mode in Hook");            // :669
+                CGS_ASSERT_AT(luMode == 0, "Bad transition mode in Hook", CGS_ARTIST_FILE, 669);            // :669
             }
             meHookState = E_NORMAL;
             mpCurrent->Initialise(lpHook, maColourCubes, muColourCubeCount,
@@ -432,7 +432,7 @@ namespace BrnGui
                 f32 lfTime = lpHook->mfTransitionTime;
                 if (lfTime < 0.0099999998f && lfTime > -0.0099999998f)
                 {
-                    CGS_ASSERT(lpHook->mpaNodes[0], "lpHook->mpaNodes[0]");     // :404
+                    CGS_ASSERT_AT(lpHook->mpaNodes[0], "lpHook->mpaNodes[0]", CGS_ARTIST_FILE, 404);     // :404
                     CGS_ASSERT_AT(lpHook->mpaNodes[0]->mpGroup, "lpHook->mpaNodes[0]->mpGroup", CGS_ARTIST_FILE, 404);       // :405
                     lfTime = lpHook->mpaNodes[0]->mpGroup->GetFadeIn();
                 }
@@ -563,11 +563,11 @@ namespace BrnGui
                 if (mpGuiCache == 0)
                 {
                     mpGuiCache = *reinterpret_cast<GuiCache* const*>(lpEvent);
-                    CGS_ASSERT(mpGuiCache != 0, "mpGuiCache");                      // :280
+                    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 280);                      // :280
                 }
                 break;
             case 495:
-                CGS_ASSERT(lpEvent != 0, "Invalid hook event message");             // :288
+                CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid hook event message", CGS_ARTIST_FILE, 288);             // :288
                 StartHook(static_cast<const GuiPFXHookEvent*>(lpEvent));
                 break;
             case 496:
@@ -589,11 +589,11 @@ namespace BrnGui
                 StopMenuHook();
                 break;
             case 498:
-                CGS_ASSERT(lpEvent != 0, "Invalid start background hook event.");   // :334
+                CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid start background hook event.", CGS_ARTIST_FILE, 334);   // :334
                 StartBackgroundHook(static_cast<const GuiPFXStartBackgroundHookEvent*>(lpEvent));
                 break;
             case 499:
-                CGS_ASSERT(lpEvent != 0, "Invalid stop background hook event.");    // :343
+                CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid stop background hook event.", CGS_ARTIST_FILE, 343);    // :343
                 StopBackgroundHook(static_cast<const GuiPFXStopBackgroundHookEvent*>(lpEvent));
                 break;
             case 500:
@@ -910,8 +910,8 @@ namespace BrnGui
         // 2D tint
         if (lbMenuPhase && lrMenu.Get2DTint().GetCount() > 0.0f)
         {
-            CGS_ASSERT(lrMenu.Get2DTint().GetWeight() <= 1.0f, "mpMenu->Get2DTint().GetWeight() <= 1.0f");   // :1138
-            CGS_ASSERT(lfFrame2Weight <= 1.0f, "lfFrame2Weight <= 1.0f");                                    // :1139
+            CGS_ASSERT_AT(lrMenu.Get2DTint().GetWeight() <= 1.0f, "mpMenu->Get2DTint().GetWeight() <= 1.0f", CGS_ARTIST_FILE, 1138);   // :1138
+            CGS_ASSERT_AT(lfFrame2Weight <= 1.0f, "lfFrame2Weight <= 1.0f", CGS_ARTIST_FILE, 1139);                                    // :1139
             lpFrame2->SetTintData2d(lrMenu.Get2DTint().GetData(), lrMenu.Get2DTint().GetWeight() * lfFrame2Weight);
         }
         else if (leBackground != E_BACKGROUND_INACTIVE && lrBgCur.Get2DTint().GetCount() > 0.0f)

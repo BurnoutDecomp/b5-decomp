@@ -348,7 +348,7 @@ void OfflineTrophyCarUnlock::HandleIncomingEvents()
             {
                 mpProfile =
                     reinterpret_cast<const GuiEventProgressionProfileData*>(lpEvent)->mpProfile;
-                CGS_ASSERT(mpProfile, "mpProfile");
+                CGS_ASSERT_AT(mpProfile, "mpProfile", CGS_ARTIST_FILE, 358);
             }
             break;
 

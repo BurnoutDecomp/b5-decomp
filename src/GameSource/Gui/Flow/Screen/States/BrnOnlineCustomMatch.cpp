@@ -391,8 +391,8 @@ namespace BrnGui
     void OnlineCustomMatch::HandleControllerInputSelectParams(const CgsModule::Event* lpEvent)
     {
         // Non-fatal (BeginAssert / FireAssert / EndAssert, no early-out).
-        CGS_ASSERT(lpEvent != 0,
-                   "Invalid event sent to OnlineCustomMatch::HandleControllerInputSelectParams");   // cpp:551
+        CGS_ASSERT_STREAM_AT(lpEvent != 0,
+    "Invalid event sent to OnlineCustomMatch::HandleControllerInputSelectParams", CGS_ARTIST_FILE, 551);   // cpp:551
 
         const ControllerButtonPayload* lpInput =
             reinterpret_cast<const ControllerButtonPayload*>(lpEvent);
@@ -524,8 +524,8 @@ namespace BrnGui
 
         // Non-fatal (BeginAssert / FireAssert / EndAssert, no early-out): the console
         // highlights with the out-of-range index anyway when the mode is not in the table.
-        CGS_ASSERT(liGameModeIndex < KI_NUM_GAME_MODE_SEARCH_OPTIONS,
-                   "Invalid game mode");   // cpp:1377
+        CGS_ASSERT_STREAM_AT(liGameModeIndex < KI_NUM_GAME_MODE_SEARCH_OPTIONS,
+    "Invalid game mode", CGS_ARTIST_FILE, 1377);   // cpp:1377
 
         // ---- row 0: the game-mode toggle ---------------------------------------------
         // The console inlines SelectableGroup::GetSelectable (its bounds assert and its
@@ -885,7 +885,7 @@ namespace BrnGui
     {
         // cpp:915. Non-fatal (the X360 falls straight through into the dispatch below --
         // `bl EndAssert` returns into the meSubState load at 0x8248FDCC).
-        CGS_ASSERT(mbHasRecievedSearchResults, "HANDLING NON-RECIEVED SEARCH RESULTS\n");
+        CGS_ASSERT_STREAM_AT(mbHasRecievedSearchResults, "HANDLING NON-RECIEVED SEARCH RESULTS\n", CGS_ARTIST_FILE, 915);
 
         // Already joining a game: the incoming results are stale, so nothing is shown and
         // only the latch is dropped (0x8248FDD0 `cmpwi 5` / `beq` straight to the store).
@@ -1113,8 +1113,8 @@ namespace BrnGui
     void OnlineCustomMatch::HandleControllerInputNoGames(const CgsModule::Event* lpEvent)
     {
         // Non-fatal (BeginAssert / streamed message / FireAssert / EndAssert, no early-out).
-        CGS_ASSERT(lpEvent != 0,
-                   "Invalid event sent to OnlineCustomMatch::HandleControllerInputNoGames");   // cpp:738
+        CGS_ASSERT_STREAM_AT(lpEvent != 0,
+    "Invalid event sent to OnlineCustomMatch::HandleControllerInputNoGames", CGS_ARTIST_FILE, 738);   // cpp:738
 
         const ControllerButtonPayload* lpInput =
             reinterpret_cast<const ControllerButtonPayload*>(lpEvent);
@@ -1224,8 +1224,8 @@ namespace BrnGui
     void OnlineCustomMatch::HandleControllerInputNoGamesInGame(const CgsModule::Event* lpEvent)
     {
         // Non-fatal (BeginAssert / streamed message / FireAssert / EndAssert, no early-out).
-        CGS_ASSERT(lpEvent != 0,
-                   "Invalid event sent to OnlineCustomMatch::HandleControllerInputNoGamesInGame");   // cpp:830
+        CGS_ASSERT_STREAM_AT(lpEvent != 0,
+    "Invalid event sent to OnlineCustomMatch::HandleControllerInputNoGamesInGame", CGS_ARTIST_FILE, 830);   // cpp:830
 
         const ControllerButtonPayload* lpInput =
             reinterpret_cast<const ControllerButtonPayload*>(lpEvent);
@@ -1380,8 +1380,8 @@ namespace BrnGui
     void OnlineCustomMatch::HandleControllerInputSelectGame(const CgsModule::Event* lpEvent)
     {
         // Non-fatal (BeginAssert / streamed message / FireAssert / EndAssert, no early-out).
-        CGS_ASSERT(lpEvent != 0,
-                   "Invalid event sent to OnlineCustomMatch::HandleControllerInputSelectGame");   // cpp:634
+        CGS_ASSERT_STREAM_AT(lpEvent != 0,
+    "Invalid event sent to OnlineCustomMatch::HandleControllerInputSelectGame", CGS_ARTIST_FILE, 634);   // cpp:634
 
         const ControllerButtonPayload* lpInput =
             reinterpret_cast<const ControllerButtonPayload*>(lpEvent);
@@ -1448,7 +1448,7 @@ namespace BrnGui
 
         // ---- back out ------------------------------------------------------------------
         case KI_ACTION_GUI_CANCEL:
-            CGS_ASSERT(mpGuiCache != 0, "mpGuiCache");                     // cpp:659
+            CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 659);                     // cpp:659
 
             if (mpGuiCache->mbOnlineMatchUnranked)
             {
@@ -1581,8 +1581,8 @@ namespace BrnGui
     {
         // Non-fatal (BeginAssert / FireAssert / EndAssert, no early-out). The message text
         // is the ORIGINAL's copy-paste from the online-select-route screen -- kept verbatim.
-        CGS_ASSERT(lpEvent != 0,
-                   "Invalid event sent to OnlineSelectRoute::HandleInGameEvent");   // cpp:1032
+        CGS_ASSERT_STREAM_AT(lpEvent != 0,
+    "Invalid event sent to OnlineSelectRoute::HandleInGameEvent", CGS_ARTIST_FILE, 1032);   // cpp:1032
 
         // Take down the "entering game" wait overlay.
         GuiOverlayWaitFinishRequestWire lRequest("CNOnlEntGame");
@@ -1858,8 +1858,8 @@ namespace BrnGui
         // Non-fatal (BeginAssert / FireAssert / EndAssert, no early-out) -- the X360 falls
         // straight through, so a null cache would be latched as-is. "::Update" is the
         // ORIGINAL's copy-paste, kept verbatim.
-        CGS_ASSERT(lpCacheEvent->mpGuiCache != 0,
-                   "Invalid cache in HandleGuiCacheEvent::Update");   // cpp:955
+        CGS_ASSERT_STREAM_AT(lpCacheEvent->mpGuiCache != 0,
+    "Invalid cache in HandleGuiCacheEvent::Update", CGS_ARTIST_FILE, 955);   // cpp:955
 
         // ---- first arrival only: the whole page setup is a one-shot -------------------
         if (mpGuiCache != 0)
@@ -2413,7 +2413,7 @@ namespace BrnGui
                 break;
 
             case KI_EVENT_NETWORK_DISCONNECTED:
-                CGS_ASSERT(mpGuiCache != 0, "mpGuiCache");   // cpp:344
+                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 316);   // cpp:344
                 // 0x824ACDB0..0x824ACDD8: a null event still writes the slot (0).
                 if (lpEvent != 0)
                 {
@@ -2429,7 +2429,7 @@ namespace BrnGui
 
             case KI_EVENT_ENTER_GAME:
             {
-                CGS_ASSERT(mpGuiCache != 0, "mpGuiCache");   // cpp:316
+                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 344);   // cpp:316
 
                 // Take down the "entering game" wait overlay, then advance the flow.
                 GuiOverlayWaitFinishRequestWire lRequest("CNOnlEntGame");

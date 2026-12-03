@@ -78,7 +78,7 @@ namespace BrnGui
     // four rect corners copied out of the live sat-nav viewport rect.
     void SatNavDebugComponent::Construct(GuiModule* lpGuiModule)
     {
-        CGS_ASSERT(lpGuiModule != 0, "Invalid Gui module passed to SatNavDebugComponent::Construct");
+        CGS_ASSERT_STREAM_AT(lpGuiModule != 0, "Invalid Gui module passed to SatNavDebugComponent::Construct", CGS_ARTIST_FILE, 50);
 
         // Original base Construct resolves to empty8284CB38; no base data reset.
         mpGuiModule = lpGuiModule;

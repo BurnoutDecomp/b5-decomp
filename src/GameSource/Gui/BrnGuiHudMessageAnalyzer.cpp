@@ -69,7 +69,7 @@ void HudMessageAnalyzer::HandlePlayerEliminated(const s32* lpiEventPayload)
 void HudMessageAnalyzer::HandleLiveRevengeUpdate(const GuiLiveRevengeUpdateEvent* lpEvent)
 {
     // Non-gating tripwires (cpp:3593-3597; the first streamed, folded static).
-    CGS_ASSERT(lpEvent != NULL, "Invalid Live Revenge Update Event");
+    CGS_ASSERT_STREAM_AT(lpEvent != NULL, "Invalid Live Revenge Update Event", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3593);
     CGS_ASSERT_AT(lpEvent->meAggressorActiveRaceCarIndex >= 0,
                "lpEvent->meAggressorActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 3594);
     CGS_ASSERT_AT(lpEvent->meAggressorActiveRaceCarIndex < 8,
@@ -382,7 +382,7 @@ void HudMessageAnalyzer::HandleOnlineStuntRunMessage(
     }
     else
     {
-        CGS_FAIL("Unknown stunt run message type");
+        CGS_FAIL_AT("Unknown stunt run message type", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 5531);
         return;
     }
 
@@ -572,9 +572,9 @@ namespace BrnGui
 void HudMessageAnalyzer::HandleTakedown(const GuiTakedownEvent* lpTakedown)
 {
     // Non-gating tripwires (cpp:2412-2414; all streamed on the X360, folded static).
-    CGS_ASSERT(lpTakedown != NULL, "Invalid takedown message");
-    CGS_ASSERT(lpTakedown->meTakedownType > BrnGameState::E_TAKEDOWN_NONE, "Takedown type invalid");
-    CGS_ASSERT(lpTakedown->meTakedownType < BrnGameState::E_TAKEDOWN_COUNT, "Takedown type invalid");
+    CGS_ASSERT_STREAM_AT(lpTakedown != NULL, "Invalid takedown message", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 2412);
+    CGS_ASSERT_STREAM_AT(lpTakedown->meTakedownType > BrnGameState::E_TAKEDOWN_NONE, "Takedown type invalid", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 2413);
+    CGS_ASSERT_STREAM_AT(lpTakedown->meTakedownType < BrnGameState::E_TAKEDOWN_COUNT, "Takedown type invalid", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 2414);
 
     const EActiveRaceCarIndex leLocalPlayer =
         static_cast<EActiveRaceCarIndex>(mpGuiCache->GetPlayerActiveRaceCarIndex());
@@ -896,7 +896,7 @@ namespace BrnGui
 // heads-up ("DTArming"); everyone else is silent.
 void HudMessageAnalyzer::HandleDirtyTrickNew(const GuiDirtyTrickNewEvent* lpEvent)
 {
-    CGS_ASSERT(lpEvent != NULL, "Invalid Dirty Trick Event");
+    CGS_ASSERT_STREAM_AT(lpEvent != NULL, "Invalid Dirty Trick Event", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3414);
     CGS_ASSERT_AT(lpEvent->meAggressorActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
                "lpDTEvent->meAggressorActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 3415);
     CGS_ASSERT_AT(lpEvent->meAggressorActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
@@ -919,8 +919,8 @@ void HudMessageAnalyzer::HandleDirtyTrickNew(const GuiDirtyTrickNewEvent* lpEven
 // (and parks the aggressor's name + trick type for the follow-up on-crash message).
 void HudMessageAnalyzer::HandleDirtyTrickTriggered(const GuiDirtyTrickTriggerEvent* lpEvent)
 {
-    CGS_ASSERT(lpEvent != NULL, "Invalid Dirty Trick Event");
-    CGS_ASSERT(lpEvent->meTrickType < 3, "Trick type invalid");
+    CGS_ASSERT_STREAM_AT(lpEvent != NULL, "Invalid Dirty Trick Event", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3439);
+    CGS_ASSERT_STREAM_AT(lpEvent->meTrickType < 3, "Trick type invalid", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3440);
     CGS_ASSERT_AT(lpEvent->meAggressorActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
                "lpDTEvent->meAggressorActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 3441);
     CGS_ASSERT_AT(lpEvent->meAggressorActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
@@ -984,16 +984,16 @@ void HudMessageAnalyzer::HandleDirtyTrickTriggered(const GuiDirtyTrickTriggerEve
 // victim who survived sees "DTMlfStab". Either way the pending trick slot resets.
 void HudMessageAnalyzer::HandleDirtyTrickEnded(const GuiDirtyTrickEndedEvent* lpEvent)
 {
-    CGS_ASSERT_AT(lpEvent != NULL, "Invalid Dirty Trick Event", CGS_ARTIST_FILE, 3508);
-    CGS_ASSERT_AT(lpEvent->meTrickType < 3, "Trick type invalid", CGS_ARTIST_FILE, 3509);
+    CGS_ASSERT_STREAM_AT(lpEvent != NULL, "Invalid Dirty Trick Event", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3506);
+    CGS_ASSERT_STREAM_AT(lpEvent->meTrickType < 3, "Trick type invalid", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3507);
     CGS_ASSERT_AT(lpEvent->meAggressorActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
                "lpDTEvent->meAggressorActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 3510);
     CGS_ASSERT_AT(lpEvent->meAggressorActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                "lpDTEvent->meAggressorActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 3511);
-    CGS_ASSERT(lpEvent->meVictimActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-               "lpDTEvent->meVictimActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0");
-    CGS_ASSERT(lpEvent->meVictimActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-               "lpDTEvent->meVictimActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT");
+    CGS_ASSERT_AT(lpEvent->meVictimActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+               "lpDTEvent->meVictimActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3510);
+    CGS_ASSERT_AT(lpEvent->meVictimActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+               "lpDTEvent->meVictimActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3511);
 
     GuiHudMessage lMessage;
     bool lbNameValid = true;
@@ -1145,9 +1145,9 @@ namespace BrnGui
 // (three non-gating asserts, all streamed on the X360 -> folded static).
 void HudMessageAnalyzer::HandleImpact(const GuiImpactEvent* lpImpactEvent) const
 {
-    CGS_ASSERT(lpImpactEvent != NULL, "Invalid impact message");        // cpp:3006
-    CGS_ASSERT(lpImpactEvent->meImpactType > 0, "Impact type invalid"); // cpp:3007
-    CGS_ASSERT(lpImpactEvent->meImpactType < 9, "Impact type invalid"); // cpp:3008
+    CGS_ASSERT_STREAM_AT(lpImpactEvent != NULL, "Invalid impact message", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3006);        // cpp:3006
+    CGS_ASSERT_STREAM_AT(lpImpactEvent->meImpactType > 0, "Impact type invalid", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3007); // cpp:3007
+    CGS_ASSERT_STREAM_AT(lpImpactEvent->meImpactType < 9, "Impact type invalid", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3008); // cpp:3008
 }
 
 } // namespace BrnGui
@@ -2219,7 +2219,7 @@ void HudMessageAnalyzer::Update(const CgsGui::GuiEventQueueBase<32768, 16>* lpGu
     CGS_ASSERT_AT(lpViewOutputQueue != NULL,
                "View output queue is not valid. Is it definately locked for writing?", CGS_ARTIST_FILE, 538);
     mpViewOutputQueue = lpViewOutputQueue;
-    CGS_ASSERT(lpGuiEventQueue != NULL, "lpEventQueue != NULL");
+    CGS_ASSERT_AT(lpGuiEventQueue != NULL, "lpEventQueue != NULL", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 538);
 
     bool lbHadWreckEvent = false;   // v84
 
@@ -2944,7 +2944,7 @@ namespace BrnGui
 // message is dropped (the short-circuit skips TriggerMessage), otherwise it always fires.
 void HudMessageAnalyzer::HandleTookLead(const GuiTookLeadEvent* lpEvent) const
 {
-    CGS_ASSERT(lpEvent != NULL, "Invalid Took Lead Event");
+    CGS_ASSERT_STREAM_AT(lpEvent != NULL, "Invalid Took Lead Event", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3978);
     CGS_ASSERT_AT(lpEvent->meLeadActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                "lpEvent->meLeadActiveRaceCarIndex < KI_MAX_PLAYERS", CGS_ARTIST_FILE, 3980);
 
@@ -2984,7 +2984,7 @@ void HudMessageAnalyzer::HandleTookLast(const GuiTookLastEvent* lpEvent) const
 // GetOnlineName overload); an unresolved name suppresses the message.
 void HudMessageAnalyzer::HandleRemotePlayerDisconnect(const GuiNetworkRemotePlayerDisconnectEvent* lpEvent) const
 {
-    CGS_ASSERT(lpEvent != NULL, "Invalid remote player disconnected event");
+    CGS_ASSERT_STREAM_AT(lpEvent != NULL, "Invalid remote player disconnected event", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 4584);
     CGS_ASSERT_AT(mpGuiCache != NULL, "mpGuiCache", CGS_ARTIST_FILE, 4587);
 
     if (mpGuiCache->GetOnlinePlayerDisconnected(
@@ -4183,9 +4183,9 @@ void HudMessageAnalyzer::HandleDriveThrough(const GuiDriveThroughEvent* lpEvent)
 {
     // Non-gating tripwires (cpp:3301 / cpp:3302; the first message text really does say
     // "impact" -- copied from the sibling impact handler in the original).
-    CGS_ASSERT(lpEvent != NULL, "Invalid impact message");
-    CGS_ASSERT(lpEvent->meDriveThroughType < GuiDriveThroughEvent::E_DRIVE_THROUGH_TYPE_COUNT,
-               "Drive Through type invalid");
+    CGS_ASSERT_STREAM_AT(lpEvent != NULL, "Invalid impact message", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3301);
+    CGS_ASSERT_STREAM_AT(lpEvent->meDriveThroughType < GuiDriveThroughEvent::E_DRIVE_THROUGH_TYPE_COUNT,
+    "Drive Through type invalid", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3302);
 
     // The two types that have a "magic" variant, i.e. the two the console excludes from the
     // straight table lookup (`cmpwi r11,0` / `cmpwi r11,2` @0x8251D670/0x8251D678).
@@ -4290,13 +4290,13 @@ void HudMessageAnalyzer::HandleNetworkBattling(const GuiNetworkPlayerBattlingEve
 {
     // Five non-gating tripwires, cpp:3045..3049. The two range pairs share a message text
     // each, exactly as the console does.
-    CGS_ASSERT(lpEvent != NULL, "Invalid network battling message");
-    CGS_ASSERT(0 <= lpEvent->meAggressorActiveRaceCarIndex, "Battling aggressor index invalid");
-    CGS_ASSERT(lpEvent->meAggressorActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-               "Battling aggressor index invalid");
-    CGS_ASSERT(0 <= lpEvent->meVictimActiveRaceCarIndex, "Battling victim invalid");
-    CGS_ASSERT(lpEvent->meVictimActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-               "Battling victim invalid");
+    CGS_ASSERT_STREAM_AT(lpEvent != NULL, "Invalid network battling message", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3045);
+    CGS_ASSERT_STREAM_AT(0 <= lpEvent->meAggressorActiveRaceCarIndex, "Battling aggressor index invalid", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3046);
+    CGS_ASSERT_STREAM_AT(lpEvent->meAggressorActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+    "Battling aggressor index invalid", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3047);
+    CGS_ASSERT_STREAM_AT(0 <= lpEvent->meVictimActiveRaceCarIndex, "Battling victim invalid", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3048);
+    CGS_ASSERT_STREAM_AT(lpEvent->meVictimActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+    "Battling victim invalid", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3049);
 
     bool lbNameValid = true;
 

@@ -131,7 +131,7 @@ void InGameMessageRenderer::InGameMessage::SetupMessage(
 
         case 1:
         {
-            CGS_ASSERT(lpParam1 != 0, "lpParam1");     // :1995
+            CGS_ASSERT_AT(lpParam1 != 0, "lpParam1", CGS_ARTIST_FILE, 1995);     // :1995
             // The console converts param 1 through a UnicodeBuffer then _Prints it; the
             // one-arg Print<> wrapper is that exact pair.
             const CgsUnicode::CgsUtf8* lapArgs[1] = { lpParam1 };
@@ -241,7 +241,7 @@ bool InGameMessageRenderer::Prepare(CgsGui::GuiEventQueueSmall* lpEventQueue,
             meUpdateStage          = E_UPDATESTAGE_NOTDISPLAYED;
             meTickerMode           = E_TICKERMODE_OFFLINE;    // +4808 = 2
 
-            CGS_ASSERT(lpEventQueue != 0, "lpOutputEventQueue");   // :248
+            CGS_ASSERT_AT(lpEventQueue != 0, "lpOutputEventQueue", CGS_ARTIST_FILE, 248);   // :248
             mpOutputEventQueue = lpEventQueue;                // +4832
 
             mu8TextAlpha           = 0;
@@ -270,7 +270,7 @@ bool InGameMessageRenderer::Prepare(CgsGui::GuiEventQueueSmall* lpEventQueue,
             return true;
 
         default:
-            CGS_FAIL(" unknown prepare stage in InGameMessageRenderer ");   // :285
+            CGS_FAIL_STREAM_AT(" unknown prepare stage in InGameMessageRenderer ", CGS_ARTIST_FILE, 285);   // :285
             return false;
     }
 }
@@ -296,7 +296,7 @@ bool InGameMessageRenderer::Release()
             return true;
 
         default:
-            CGS_FAIL(" unknown release stage in InGameMessageRenderer ");   // :332
+            CGS_FAIL_STREAM_AT(" unknown release stage in InGameMessageRenderer ", CGS_ARTIST_FILE, 332);   // :332
             return false;
     }
 }
@@ -857,8 +857,8 @@ void InGameMessageRenderer::BufferMessagesForGameMode()
     {
         case E_TICKERMODE_NONE:
         case E_TICKERMODE_NUM:
-            CGS_FAIL(
-                       "Unhandled ticker mode in InGameMessageRenderer::BufferMessagesForGameMode"); // :1726
+            CGS_FAIL_AT(
+                       "Unhandled ticker mode in InGameMessageRenderer::BufferMessagesForGameMode", CGS_ARTIST_FILE, 1726); // :1726
             break;
 
         case E_TICKERMODE_ROADRULES:
@@ -967,7 +967,7 @@ void InGameMessageRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEve
             // Payload: CgsGui::GuiEventLoadNotification { ResourceHandle @+0 (PC 16B),
             // meRequestType, muLoadRequestId } -- the console reads the u64 handle at +0 and
             // the type word at +8; the PC struct is the same record at x64 widths.
-            CGS_ASSERT(lpEvent != 0, "Invalid resource data sent InGameMessageRenderer::RecvEvent"); // :400
+            CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid resource data sent InGameMessageRenderer::RecvEvent", CGS_ARTIST_FILE, 400); // :400
             const CgsGui::GuiEventLoadNotification* lpcNotification =
                 reinterpret_cast<const CgsGui::GuiEventLoadNotification*>(lpEvent);
             if (static_cast<s32>(lpcNotification->meRequestType) != 16)   // FONTDATA only
@@ -980,7 +980,7 @@ void InGameMessageRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEve
             lFont.mpSourceEntry    = lpcNotification->mResourceHandle.mpSourceEntry;
             if (lFont.mpResourceMemory == 0)
             {
-                CGS_FAIL("lpFont != CgsResource::NULLResourceHandle");   // :406
+                CGS_FAIL_AT("lpFont != CgsResource::NULLResourceHandle", CGS_ARTIST_FILE, 406);   // :406
                 break;
             }
 
@@ -1237,7 +1237,7 @@ void InGameMessageRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEve
                                                    << mpGuiCache->GetPlayerNameInQuotes() << "\n";
                     }
                     lpcRulerName = reinterpret_cast<const CgsUnicode::CgsUtf8*>(mpGuiCache->GetPlayerNameInQuotes());
-                    CGS_ASSERT(lpcRulerName != 0, "lpRulerName");
+                    CGS_ASSERT_AT(lpcRulerName != 0, "lpRulerName", CGS_ARTIST_FILE, 643);
                 }
             }
             else if (lpResponse->mbAIRulesRoadOnline)

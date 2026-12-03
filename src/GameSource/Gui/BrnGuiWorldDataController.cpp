@@ -187,10 +187,10 @@ bool WorldDataController::Prepare(BrnResource::GameDataIO::InputBuffer* lpGameDa
         CGS_ASSERT_AT(mReceiverQueue.GetLength() == 1, "1 == mReceiverQueue.GetLength()", CGS_ARTIST_FILE, 102);   // cpp:102
 
         const CgsModule::Event* lpEvent = PeekFirstPayload(mReceiverQueue);
-        CGS_ASSERT(lpEvent != 0, "NULL != lpEvent");                                      // cpp:110
+        CGS_ASSERT_AT(lpEvent != 0, "NULL != lpEvent", CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_FILE, 110);                                      // cpp:110
         const CgsResource::Events::AcquireResourceResponse* lpAcquire =
             reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent);
-        CGS_ASSERT(lpAcquire != 0, "NULL != lpAcquire");                                  // cpp:113
+        CGS_ASSERT_AT(lpAcquire != 0, "NULL != lpAcquire", CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_FILE, 113);                                  // cpp:113
         if (lpAcquire != 0)
         {
             // X360 `CreateFromHandle(this + 0x424, payload + 0x18)`: the response's trailing
@@ -217,11 +217,11 @@ bool WorldDataController::Prepare(BrnResource::GameDataIO::InputBuffer* lpGameDa
         CGS_ASSERT_AT(mReceiverQueue.GetLength() == 1, "1 == mReceiverQueue.GetLength()", CGS_ARTIST_FILE, 140);   // cpp:140
 
         const CgsModule::Event* lpEvent = PeekFirstPayload(mReceiverQueue);
-        CGS_ASSERT(lpEvent != 0, "NULL != lpEvent");                                      // cpp:147
+        CGS_ASSERT_AT(lpEvent != 0, "NULL != lpEvent", CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_FILE, 147);                                      // cpp:147
         const BrnResource::GameDataIO::GameDataAssetEvent* lpReply =
             reinterpret_cast<const BrnResource::GameDataIO::GameDataAssetEvent*>(lpEvent);
         // X360 `if (*payload != 1)` -- the echoed miEventId, which GetVehicleList set to 1.
-        CGS_ASSERT(lpReply != 0 && lpReply->miEventId == 1, "Invalid event id received\n");  // cpp:152
+        CGS_ASSERT_STREAM_AT(lpReply != 0 && lpReply->miEventId == 1, "Invalid event id received\n", CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_FILE, 152);  // cpp:152
         if (lpReply != 0)
             mpVehicleList = static_cast<const BrnResource::GameDataIO::GetVehicleListResponse*>(lpReply)->GetVehicleListPtr();
         mReceiverQueue.Clear();
@@ -251,10 +251,10 @@ bool WorldDataController::Prepare(BrnResource::GameDataIO::InputBuffer* lpGameDa
             return false;
 
         const CgsModule::Event* lpEvent = PeekFirstPayload(mReceiverQueue);
-        CGS_ASSERT(lpEvent != 0, "NULL != lpEvent");                                      // cpp:184
+        CGS_ASSERT_AT(lpEvent != 0, "NULL != lpEvent", CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_FILE, 184);                                      // cpp:184
         const CgsResource::Events::AcquireResourceResponse* lpAcquire =
             reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent);
-        CGS_ASSERT(lpAcquire != 0, "NULL != lpAcquire");                                  // cpp:188
+        CGS_ASSERT_AT(lpAcquire != 0, "NULL != lpAcquire", CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_FILE, 188);                                  // cpp:188
         if (lpAcquire != 0)
         {
             CgsResource::ResourceHandle lHandle;
@@ -274,13 +274,13 @@ bool WorldDataController::Prepare(BrnResource::GameDataIO::InputBuffer* lpGameDa
         meState = E_WORLDDATACONTROLLERSTATE_PREPARING_ACQUIRING_STREET_DATA;
         if (mReceiverQueue.GetLength() == 0)
             return false;
-        CGS_ASSERT(mReceiverQueue.GetLength() == 1, "1 == mReceiverQueue.GetLength()");   // cpp:214
+        CGS_ASSERT_AT(mReceiverQueue.GetLength() == 1, "1 == mReceiverQueue.GetLength()", CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_FILE, 214);   // cpp:214
 
         const CgsModule::Event* lpEvent = PeekFirstPayload(mReceiverQueue);
-        CGS_ASSERT(lpEvent != 0, "NULL != lpEvent");                                      // cpp:221
+        CGS_ASSERT_AT(lpEvent != 0, "NULL != lpEvent", CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_FILE, 221);                                      // cpp:221
         const BrnResource::GameDataIO::GameDataAssetEvent* lpReply =
             reinterpret_cast<const BrnResource::GameDataIO::GameDataAssetEvent*>(lpEvent);
-        CGS_ASSERT(lpReply != 0 && lpReply->miEventId == 1, "Invalid event id received\n");  // cpp:226
+        CGS_ASSERT_STREAM_AT(lpReply != 0 && lpReply->miEventId == 1, "Invalid event id received\n", CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_FILE, 226);  // cpp:226
         if (lpReply != 0)
             mpChallengeList = static_cast<const BrnResource::GameDataIO::GetFreeburnChallengeListResponse*>(lpReply)->GetFreeburnChallengeListPtr();
         mReceiverQueue.Clear();
@@ -625,10 +625,10 @@ WorldDataController::GetTriggerVolumeRegion(CgsID lTriggerID, BrnTrigger::BoxReg
     }
     else
     {
-        CGS_FAIL("Can't find any triggers in the data\n");
+        CGS_FAIL_STREAM_AT("Can't find any triggers in the data\n", CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_FILE, 564);
     }
 
-    CGS_ASSERT(liRegionIndex < mpTriggerData->GetGenericRegionCount(), "requested trigger wasn't found");
+    CGS_ASSERT_STREAM_AT(liRegionIndex < mpTriggerData->GetGenericRegionCount(), "requested trigger wasn't found", CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_FILE, 565);
 }
 
 // X360 0x824F3AF0. Accessor for the loaded vehicle-list resource (raw pointer member @X360 +0x464).

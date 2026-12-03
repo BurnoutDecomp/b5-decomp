@@ -12,7 +12,7 @@
 #include "GameSource/Gui/BrnGuiCache.h"                                           // GuiCache
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gui\\flow\\shared\\components\\BrnHelpBar.h"
 // Asserts pass __FILE__; ARTIST's reads "..\\..\\..\\GameSource\\Gui/Flow/Shared/Components/BrnHelpBar.cpp".
-
+#define CGS_ARTIST_BRNHELPBAR_FILE "..\\..\\..\\GameSource\\Gui/Flow/Shared/Components/BrnHelpBar.cpp"
 namespace BrnGui
 {
     namespace
@@ -87,10 +87,10 @@ namespace BrnGui
         for (s32 liItem = 0; liItem < miNumItems; ++liItem)
         {
             Animator* lpAnimator = GetAnimator(liItem);
-            CGS_ASSERT(lpAnimator != 0, "Invalid animator");
+            CGS_ASSERT_STREAM_AT(lpAnimator != 0, "Invalid animator", CGS_ARTIST_BRNHELPBAR_FILE, 482);
 
             CgsGui::ObjectController* lpObjectController = lpAnimator->GetObjectController();
-            CGS_ASSERT(lpObjectController != 0, "Invalid controller object");
+            CGS_ASSERT_STREAM_AT(lpObjectController != 0, "Invalid controller object", CGS_ARTIST_BRNHELPBAR_FILE, 485);
 
             lpGuiCache->AppendExpectedAptComponent(leFlow, static_cast<u32>(GetItemNameHash(liItem)));
             lpGuiCache->AppendExpectedControlledAptComponent(static_cast<u32>(GetItemNameHash(liItem)),
@@ -134,11 +134,11 @@ namespace BrnGui
                                    ButtonIconComponent::EPadButton leButton,
                                    ButtonIconComponent::EPadButton leSecondButton)
     {
-        CGS_ASSERT(miNumUsedItems >= 0 && miNumUsedItems < miNumItems, "Help Bar is full");
-        CGS_ASSERT(lpacText != 0, "Invalid text");
-        CGS_ASSERT(leButton >= 0 && leButton < ButtonIconComponent::E_PADBUTTON_COUNT, "Invalid button");
-        CGS_ASSERT(leSecondButton >= 0 && leSecondButton < ButtonIconComponent::E_PADBUTTON_COUNT,
-                   "Invalid button");
+        CGS_ASSERT_STREAM_AT(miNumUsedItems >= 0 && miNumUsedItems < miNumItems, "Help Bar is full", CGS_ARTIST_BRNHELPBAR_FILE, 147);
+        CGS_ASSERT_STREAM_AT(lpacText != 0, "Invalid text", CGS_ARTIST_BRNHELPBAR_FILE, 148);
+        CGS_ASSERT_STREAM_AT(leButton >= 0 && leButton < ButtonIconComponent::E_PADBUTTON_COUNT, "Invalid button", CGS_ARTIST_BRNHELPBAR_FILE, 149);
+        CGS_ASSERT_STREAM_AT(leSecondButton >= 0 && leSecondButton < ButtonIconComponent::E_PADBUTTON_COUNT,
+    "Invalid button", CGS_ARTIST_BRNHELPBAR_FILE, 150);
 
         if (miNumUsedItems >= miNumItems)
             return -1;
@@ -152,7 +152,7 @@ namespace BrnGui
     // ------------------------------------------------------------ SnapIn
     void HelpBar::SnapIn(EAlignment leAlignment)
     {
-        CGS_ASSERT(mbItemInfoValid, "Cannot transition in before all the item info is set");
+        CGS_ASSERT_STREAM_AT(mbItemInfoValid, "Cannot transition in before all the item info is set", CGS_ARTIST_BRNHELPBAR_FILE, 279);
 
         f32 lfX = mBasePosition.mV.x;
 
@@ -175,7 +175,7 @@ namespace BrnGui
                 lfX += lfTotalWidth * 0.5f;
                 break;
             default:
-                CGS_FAIL("Unhandled case");
+                CGS_FAIL_STREAM_AT("Unhandled case", CGS_ARTIST_BRNHELPBAR_FILE, 312);
                 break;
         }
 
@@ -227,7 +227,7 @@ namespace BrnGui
                 continue;
 
             CgsGui::ObjectController* lpObjectController = maAnimators[liItem].GetObjectController();
-            CGS_ASSERT(lpObjectController != 0, "Invalid ObjectController");
+            CGS_ASSERT_STREAM_AT(lpObjectController != 0, "Invalid ObjectController", CGS_ARTIST_BRNHELPBAR_FILE, 442);
 
             const f32 lfWidth = lpObjectController->GetObjectVariableFloat(KAC_WIDTHVAR_NAME);
             if (lfWidth == KF_ITEMWIDTH_INVALID)

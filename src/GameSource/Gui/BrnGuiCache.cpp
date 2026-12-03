@@ -270,8 +270,8 @@ namespace BrnGui
         // The console's two prologue asserts, in its order and with its own literals. Both
         // are NON-GATING (CgsDev::Assert::FireAssert returns and the stores run regardless),
         // so they are reproduced as plain CGS_ASSERTs ahead of the stores.
-        CGS_ASSERT(lpGuiTracker != 0, "Invalid tracker pointer");       // BrnGuiCache.cpp:1226
-        CGS_ASSERT(lpSystemUserProfile != 0, "lpSystemUserProfile");    // BrnGuiCache.cpp:1227
+        CGS_ASSERT_STREAM_AT(lpGuiTracker != 0, "Invalid tracker pointer", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 1226);       // BrnGuiCache.cpp:1226
+        CGS_ASSERT_AT(lpSystemUserProfile != 0, "lpSystemUserProfile", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 1227);    // BrnGuiCache.cpp:1227
 
         // `stw r25, 0x4054(r31)` @0x82505934 -- THE ONLY WRITER of mpGuiTracker in the whole
         // image. GetGuiTracker() (BrnGuiCache.h) returns this, and the three wave-J sat-nav
@@ -673,8 +673,8 @@ namespace BrnGui
     // decoration is dropped per the project assert rule.)
     bool StateLoadingHelper::EnsureResourceIsLoaded(const CgsGui::sResourceTuple& lResource)
     {
-        CGS_ASSERT(lResource.muId < KU_MAX_RESOURCES_TO_WATCH,
-                   "lResourceTuple.muId out of bounds in StateLoadingHelper::EnsureResourceIsLoaded");
+        CGS_ASSERT_STREAM_AT(lResource.muId < KU_MAX_RESOURCES_TO_WATCH,
+    "lResourceTuple.muId out of bounds in StateLoadingHelper::EnsureResourceIsLoaded", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 195);
 
         ResourceInfo&        lrResourceInfo = maResources[lResource.muId];
         const EResourceState leOldState     = lrResourceInfo.meState;
@@ -1787,14 +1787,14 @@ namespace BrnGui
             {
                 const BrnGui::GuiPlayerRaceCarIdEvent* lpRaceCarIdEvent =
                     reinterpret_cast<const BrnGui::GuiPlayerRaceCarIdEvent*>(lpEvent);
-                CGS_ASSERT(lpRaceCarIdEvent->mePlayerActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID,
-                           "lpRaceCarIdEvent->mePlayerActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID"); // :1904
-                CGS_ASSERT(lpRaceCarIdEvent->mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                           "lpRaceCarIdEvent->mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT");   // :1905
-                CGS_ASSERT(lpRaceCarIdEvent->mePlayerGlobalRaceCarIndex > E_GLOBAL_RACE_CAR_INDEX_INVALID,
-                           "lpRaceCarIdEvent->mePlayerGlobalRaceCarIndex > E_GLOBAL_RACE_CAR_INDEX_INVALID"); // :1906
-                CGS_ASSERT(lpRaceCarIdEvent->mePlayerGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT,
-                           "lpRaceCarIdEvent->mePlayerGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT");   // :1907
+                CGS_ASSERT_AT(lpRaceCarIdEvent->mePlayerActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID,
+                           "lpRaceCarIdEvent->mePlayerActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 1904); // :1904
+                CGS_ASSERT_AT(lpRaceCarIdEvent->mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                           "lpRaceCarIdEvent->mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 1905);   // :1905
+                CGS_ASSERT_AT(lpRaceCarIdEvent->mePlayerGlobalRaceCarIndex > E_GLOBAL_RACE_CAR_INDEX_INVALID,
+                           "lpRaceCarIdEvent->mePlayerGlobalRaceCarIndex > E_GLOBAL_RACE_CAR_INDEX_INVALID", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 1906); // :1906
+                CGS_ASSERT_AT(lpRaceCarIdEvent->mePlayerGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT,
+                           "lpRaceCarIdEvent->mePlayerGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 1907);   // :1907
                 mGuiPlayerInfo.mePlayerActiveRaceCarIndex =
                     static_cast<EActiveRaceCarIndex>(lpRaceCarIdEvent->mePlayerActiveRaceCarIndex); // +19200
                 mGuiPlayerInfo.mePlayerGlobalRaceCarIndex =
@@ -1934,7 +1934,7 @@ namespace BrnGui
                         break;
                     }
                 }
-                CGS_ASSERT(lpData != 0, "lpData");
+                CGS_ASSERT_AT(lpData != 0, "lpData", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 1993);
                 // [PC GUARD] -- not in the console image: a status record whose id the id-243
                 // roster never listed has no cache slot, and the console goes on to read and
                 // copy through the null record. Skip it after the assert has fired.
@@ -2289,8 +2289,8 @@ namespace BrnGui
                 // literal for the same reason every other assert in this switch is: this TU
                 // cannot include BrnGameStateSharedIO.h (see the header note at the top of the
                 // file). Non-gating, exactly like the console's: it fires and then stores anyway.
-                CGS_ASSERT(meGameModeType == 3,
-                           "BrnGameState::GameStateModuleIO::E_MODE_ROAD_RAGE == meGameModeType"); // cpp:2256
+                CGS_ASSERT_AT(meGameModeType == 3,
+                           "BrnGameState::GameStateModuleIO::E_MODE_ROAD_RAGE == meGameModeType", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 2256); // cpp:2256
 
                 miTakedownsCurrent = lpRoadRageScore->miCurrentTakedowns;   // stwx +0x9FBC
                 miTakedownTarget   = lpRoadRageScore->miTargetTakedowns;    // stwx +0x9FC0
@@ -2326,8 +2326,8 @@ namespace BrnGui
                 // in this switch is: this TU cannot include BrnGameStateSharedIO.h (see the
                 // header note at the top of the file). Both values are read off the asm's cmpwi.
                 // Non-gating, exactly like the console's: it fires and then stores anyway.
-                CGS_ASSERT(meGameModeType == 2 || meGameModeType == 16,
-                           "GsmIO::IsShowtimeGameMode(meGameModeType)");   // cpp:2312
+                CGS_ASSERT_AT(meGameModeType == 2 || meGameModeType == 16,
+                           "GsmIO::IsShowtimeGameMode(meGameModeType)", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 2312);   // cpp:2312
 
                 miShowTimeComboMultiplier   = lpCrashScoreUpdate->miComboMultiplier;    // stwx  +0xA008
                 miShowTimeCarsCrashed       = lpCrashScoreUpdate->miCarsCrashed;        // stwx  +0xA004
@@ -3568,8 +3568,8 @@ namespace BrnGui
     void GuiCache::AppendExpectedControlledAptComponent(u32 luNameHash,
                                                         CgsGui::ObjectController* lpObjectController)
     {
-        CGS_ASSERT(luNameHash != 0, "Invalid name hash");
-        CGS_ASSERT(lpObjectController != 0, "Invalid ObjectController");
+        CGS_ASSERT_STREAM_AT(luNameHash != 0, "Invalid name hash", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 3465);
+        CGS_ASSERT_STREAM_AT(lpObjectController != 0, "Invalid ObjectController", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 3466);
 
         mStateLoadingHelper.AppendExpectedControlledObject(luNameHash, lpObjectController);
     }
@@ -3773,7 +3773,7 @@ namespace BrnGui
 
         lSetTrackerEvent.miNumTrackedItems = liCount;
 
-        CGS_ASSERT(mpGuiTracker != 0, "Invalid tracker pointer");           // cpp:3932
+        CGS_ASSERT_STREAM_AT(mpGuiTracker != 0, "Invalid tracker pointer", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 3932);           // cpp:3932
 
         // X360 `lwz r3, 0x4054(cache) ; addi r4, r1, <record> ; li r5, 0xE8 ; li r6, 0xC10 ;
         // bl BrnGui__GuiTracker__RecEvent` @0x82507050. See PUBLISH GUARD in the file banner
@@ -4190,14 +4190,14 @@ namespace BrnGui
         for (s32 liRemaining = liIndexIn; liRemaining > 0; --liRemaining)
         {
             liSetBit = GetNextSetBit(mEventsWithUniqueFinishPoints, liSetBit);
-            CGS_ASSERT(liSetBit != KI_INVALID_BITINDEX,
+            CGS_ASSERT_AT(liSetBit != KI_INVALID_BITINDEX,
                        "liSetBit != CgsContainers::BitArray<KI_MAX_FINISH_POINTS>"
-                       "::KI_INVALID_BITINDEX");                               // cpp:3703
+                       "::KI_INVALID_BITINDEX", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 3703);                               // cpp:3703
         }
 
         const BrnGameState::GameStateModuleIO::SpecificGameModeEventInterface::Event* lpEventWithUniqueFinish =
             GetPresetEvent(liSetBit);
-        CGS_ASSERT(lpEventWithUniqueFinish != 0, "lpEventWithUniqueFinish");    // cpp:3708
+        CGS_ASSERT_AT(lpEventWithUniqueFinish != 0, "lpEventWithUniqueFinish", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 3708);    // cpp:3708
         if (lpEventWithUniqueFinish == 0)
         {
             return;
@@ -4215,7 +4215,7 @@ namespace BrnGui
 
         const BrnTrigger::Landmark* lpLandmark =
             mpWorldDataController->GetLandmarkInfoFromIndex(lFinishLandmarkIndex);
-        CGS_ASSERT(lpLandmark != 0, "lpLandmark");                             // cpp:3711
+        CGS_ASSERT_AT(lpLandmark != 0, "lpLandmark", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 3711);                             // cpp:3711
 
         if (lpLandmark == 0)
         {
@@ -4343,8 +4343,8 @@ namespace BrnGui
         CGS_STATIC_ASSERT((sizeof(PresetEventInterface) == sizeof(mEvents.mEvents)),
                       "the preset-event payload is the cache's mEvents interface");
 
-        CGS_ASSERT(lpEvent != 0,
-                   "Invalid event in OnlinePlay::HandleAllPreSetRacesEvent");   // cpp:4095
+        CGS_ASSERT_STREAM_AT(lpEvent != 0,
+    "Invalid event in OnlinePlay::HandleAllPreSetRacesEvent", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 4095);   // cpp:4095
 
         std::memcpy(&mEvents.mEvents, lpEvent, sizeof(mEvents.mEvents));
 

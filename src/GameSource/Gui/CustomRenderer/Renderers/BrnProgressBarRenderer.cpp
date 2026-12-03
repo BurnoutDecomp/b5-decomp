@@ -1,7 +1,7 @@
 #include "BrnProgressBarRenderer.h"
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"  // CGS_ASSERT
-
+#define CGS_ARTIST_BRNPROGRESSBARRENDERER_FILE "..\\..\\..\\GameSource\\Gui/CustomRenderer/Renderers/BrnProgressBarRenderer.cpp"
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   BrnGui::ProgressBarRenderer::Construct        @ 0x82446C00  (EXECUTED in the boot trace)
 //   BrnGui::ProgressBarRenderer::GetID            @ 0x82446E50
@@ -84,7 +84,7 @@ bool ProgressBarRenderer::Prepare(void* /*lpEventQueueSmall*/, void* lpResourceA
     }
     else if (mePrepareStage != E_PREPARESTAGE_DONE)
     {
-        CGS_FAIL(" unknown prepare stage in ProgressBarRenderer ");
+        CGS_FAIL_STREAM_AT(" unknown prepare stage in ProgressBarRenderer ", CGS_ARTIST_BRNPROGRESSBARRENDERER_FILE, 94);
         return false;
     }
 
@@ -102,7 +102,7 @@ bool ProgressBarRenderer::Release()
     }
     else if (meReleaseStage != E_RELEASESTAGE_DONE)
     {
-        CGS_FAIL(" unknown release stage in ProgressBarRenderer ");
+        CGS_FAIL_STREAM_AT(" unknown release stage in ProgressBarRenderer ", CGS_ARTIST_BRNPROGRESSBARRENDERER_FILE, 134);
         return false;
     }
 
@@ -114,7 +114,7 @@ bool ProgressBarRenderer::Release()
 // render-progress-bar event id -- caches the event's progress percent.
 void ProgressBarRenderer::RecvEvent(const void* lpEvent, s32 liEventType)
 {
-    CGS_ASSERT(lpEvent != 0, " null event passed ");
+    CGS_ASSERT_STREAM_AT(lpEvent != 0, " null event passed ", CGS_ARTIST_BRNPROGRESSBARRENDERER_FILE, 187);
 
     if (liEventType == KI_EVENT_RENDER_PROGRESS_BAR)
     {

@@ -74,8 +74,8 @@ namespace BrnGui
         }
         else if (luId == XN_LIVE_INVITE_ACCEPTED)
         {
-            CGS_FAIL(
-                       "Invite notification processed by EnterOnline screen. This could break cross game invites\n");
+            CGS_FAIL_STREAM_AT("Invite notification processed by EnterOnline screen. This could break cross game invites\n",
+    CGS_ARTIST_FILE, 107);
         }
     }
 

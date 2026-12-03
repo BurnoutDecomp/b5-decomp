@@ -286,7 +286,7 @@ bool MainMapRenderer::Prepare(CgsGui::GuiEventQueueSmall* lpEventQueue,
     default:
         // The console streams " unknown prepare stage in MainMapRenderer " through
         // StrStream/gpcMessageBuffer; lowered to the static message (console line 130).
-        CGS_FAIL(" unknown prepare stage in MainMapRenderer ");
+        CGS_FAIL_STREAM_AT(" unknown prepare stage in MainMapRenderer ", CGS_ARTIST_FILE, 130);
         return false;
     }
 
@@ -331,7 +331,7 @@ bool MainMapRenderer::Release()
 
     default:
         // Console line 210, streamed through StrStream.
-        CGS_FAIL(" unknown release stage in MainMapRenderer ");
+        CGS_FAIL_STREAM_AT(" unknown release stage in MainMapRenderer ", CGS_ARTIST_FILE, 210);
         return false;
     }
 
@@ -507,7 +507,7 @@ void MainMapRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEventType
         // The payload carries a NATIVE-WIDTH cache pointer on this host; a word-0 read
         // would truncate it to 32 bits (the SatNavRenderer H3b boot-AV lesson). Typed read.
         GuiCache* const* lppCache = reinterpret_cast<GuiCache* const*>(lpEvent);
-        CGS_ASSERT(*lppCache != 0, "lpCacheEvent->mpCachePointer");   // console line 284
+        CGS_ASSERT_AT(*lppCache != 0, "lpCacheEvent->mpCachePointer", CGS_ARTIST_FILE, 284);   // console line 284
         mpGuiCache = *lppCache;   // stw r11, 0x40
         break;
     }
@@ -526,8 +526,8 @@ void MainMapRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEventType
             lpTexture = *reinterpret_cast<void* const*>(
                 lpcNotification->mResourceHandle.mpResourceMemory);
         }
-        CGS_ASSERT_AT(lpTexture != 0,
-                   "Invalid resource data sent MainMapRenderer::RecvEvent", CGS_ARTIST_FILE, 305);   // console line 294
+        CGS_ASSERT_STREAM_AT(lpTexture != 0,
+    "Invalid resource data sent MainMapRenderer::RecvEvent", CGS_ARTIST_FILE, 294);   // console line 294
 
         if (static_cast<s32>(lpcNotification->meRequestType) != KI_REQUESTTYPE_TEXTURE)
             break;   // `lwz r11,8(r22); cmpwi 0xB; bne default`
@@ -542,7 +542,7 @@ void MainMapRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEventType
         }
         else if (lpcNotification->muLoadRequestId == KU_LOADID_PRERACE_MASK)
         {
-            CGS_ASSERT(lpTexture != 0, "lpTexture!=NULL");   // console line 323
+            CGS_ASSERT_AT(lpTexture != 0, "lpTexture!=NULL", CGS_ARTIST_FILE, 323);   // console line 323
             if (lpTexture == 0)
                 break;
             mpPreRaceMaskTextureState =

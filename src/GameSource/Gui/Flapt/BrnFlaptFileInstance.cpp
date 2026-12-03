@@ -79,17 +79,17 @@ void FlaptFileInstance::Destruct()
 void FlaptFileInstance::SetData(CgsResource::ResourceHandle lHandle,
                                 FlaptRenderer* lpRenderer)
 {
-    CGS_ASSERT(!mbIsActive, "!IsActive()");
-    CGS_ASSERT(lpRenderer != 0, "lpRenderer");
+    CGS_ASSERT_AT(!mbIsActive, "!IsActive()", CGS_ARTIST_FILE, 107);
+    CGS_ASSERT_AT(lpRenderer != 0, "lpRenderer", CGS_ARTIST_FILE, 108);
 
     mpFile = lHandle;
 
-    CGS_ASSERT(mpFile->muNumMovieClips > 0,
-               "Error - invalid FLApt file with mo movieclips");
+    CGS_ASSERT_STREAM_AT(mpFile->muNumMovieClips > 0,
+    "Error - invalid FLApt file with mo movieclips", CGS_ARTIST_FILE, 112);
 
     mpRootMovieClipInstance =
         static_cast<MovieClipInstance*>(mpLinearAlloc->Malloc(sizeof(MovieClipInstance)));
-    CGS_ASSERT(mpRootMovieClipInstance != 0, "mpRootMovieClipInstance");
+    CGS_ASSERT_AT(mpRootMovieClipInstance != 0, "mpRootMovieClipInstance", CGS_ARTIST_FILE, 116);
 
     mpRootMovieClipInstance->Construct(mpFile->mpaMovieClips, "_root", 0,
                                        mpLinearAlloc, lpRenderer,
@@ -150,13 +150,13 @@ MovieClipRef FlaptFileInstance::GetRootMovieClip() const
 MovieClipRef* FlaptFileInstance::FindComponent(u32 luHash, MovieClipRef* lpOutRef,
                                                 const char* lpcName) const
 {
-    CGS_ASSERT(mbIsActive, "IsActive()");
-    CGS_ASSERT(mpFile->muNumMovieClips > 0, "mpFile->muNumMovieClips > 0");
-    CGS_ASSERT(mpFile->muNumComponents > 0, "mpFile->muNumComponents > 0");
-    CGS_ASSERT(mpRootMovieClipInstance != 0, "mpRootMovieClipInstance");
-    CGS_ASSERT(lpOutRef != 0, "lpOutRef");
-    CGS_ASSERT(mpFile->mpaComponentNames != 0, "lpName");
-    CGS_ASSERT(mpFile->mpaComponentPaths != 0, "mpFile->mpaComponentPaths");
+    CGS_ASSERT_AT(mbIsActive, "IsActive()", CGS_ARTIST_FILE, 182);
+    CGS_ASSERT_AT(mpFile->muNumMovieClips > 0, "mpFile->muNumMovieClips > 0", CGS_ARTIST_FILE, 183);
+    CGS_ASSERT_AT(mpFile->muNumComponents > 0, "mpFile->muNumComponents > 0", CGS_ARTIST_FILE, 184);
+    CGS_ASSERT_AT(mpRootMovieClipInstance != 0, "mpRootMovieClipInstance", CGS_ARTIST_FILE, 185);
+    CGS_ASSERT_AT(lpOutRef != 0, "lpOutRef", CGS_ARTIST_FILE, 186);
+    CGS_ASSERT_AT(mpFile->mpaComponentNames != 0, "lpName", CGS_ARTIST_FILE, 191);
+    CGS_ASSERT_AT(mpFile->mpaComponentPaths != 0, "mpFile->mpaComponentPaths", CGS_ARTIST_FILE, 192);
 
     for (u32 luComponent = 0; luComponent < mpFile->muNumComponents; ++luComponent)
     {
@@ -164,7 +164,7 @@ MovieClipRef* FlaptFileInstance::FindComponent(u32 luHash, MovieClipRef* lpOutRe
             continue;
 
         const IndexPath& lrPath = mpFile->mpaComponentPaths[luComponent];
-        CGS_ASSERT(lrPath.muDepth > 0, "lpPath->muDepth > 0");
+        CGS_ASSERT_AT(lrPath.muDepth > 0, "lpPath->muDepth > 0", CGS_ARTIST_FILE, 202);
 
         MovieClipInstance* lpInstance = mpRootMovieClipInstance;
         for (u32 luDepth = 0; luDepth + 1u < lrPath.muDepth; ++luDepth)

@@ -601,8 +601,8 @@ VecFloat RoadRuleComponent::GetSignOffsetSizeAdjustment(GuiEventRoadRuleUpcoming
 
     CGS_ASSERT_AT(mUpcomingRoadData.miCurrentRoadIndex >= 0,
                "mUpcomingRoadData.miCurrentRoadIndex >= 0", CGS_ARTIST_FILE, 1787);                      // :1787 (non-gating)
-    CGS_ASSERT(liTurningIndex < KI_MAX_ROAD_INDEX,
-               "mUpcomingRoadData.maiTurningRoadIndices[leRoadSide] < KI_MAX_ROAD_INDEX");   // :1789 (non-gating)
+    CGS_ASSERT_AT(liTurningIndex < KI_MAX_ROAD_INDEX,
+               "mUpcomingRoadData.maiTurningRoadIndices[leRoadSide] < KI_MAX_ROAD_INDEX", CGS_ARTIST_FILE, 1789);   // :1789 (non-gating)
     CGS_ASSERT_AT(mUpcomingRoadData.miCurrentRoadIndex < KI_MAX_ROAD_INDEX,
                "mUpcomingRoadData.miCurrentRoadIndex < KI_MAX_ROAD_INDEX", CGS_ARTIST_FILE, 1789);       // :1790 (non-gating)
 
@@ -1001,7 +1001,7 @@ void RoadRuleComponent::UpdateUpcomingRoadSign(GuiEventRoadRuleUpcomingRoads::ER
 {
     CGS_ASSERT_AT(leSide >= 0 && leSide < GuiEventRoadRuleUpcomingRoads::E_ROAD_COUNT,
                "(0 <= leRoadSide) && (GuiEventRoadRuleUpcomingRoads::E_ROAD_COUNT > leRoadSide)", CGS_ARTIST_FILE, 1824);   // :1824 (non-gating)
-    CGS_ASSERT(lpSign != 0, "NULL != lpSign");                 // :1825 (non-gating)
+    CGS_ASSERT_AT(lpSign != 0, "NULL != lpSign", CGS_ARTIST_FILE, 1825);                 // :1825 (non-gating)
     CGS_ASSERT_AT(lpAnimator != 0, "NULL != lpSignAnimator", CGS_ARTIST_FILE, 1825);     // :1826 (non-gating)
     CGS_ASSERT_AT(lpEvent != 0, "NULL != lpEvent", CGS_ARTIST_FILE, 1827);               // :1827 (non-gating)
 

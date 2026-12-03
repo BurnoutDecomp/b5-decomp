@@ -87,7 +87,7 @@ void ColourCalibrationScreen::Destruct()
 void ColourCalibrationScreen::RecvEvent(const CgsModule::Event* lpEvent, s32 liId)
 {
     // cpp:252 -- the X360 streams the offending id into the message; folded static.
-    CGS_ASSERT(lpEvent != NULL, "invalid event passed through ");
+    CGS_ASSERT_STREAM_AT(lpEvent != NULL, "invalid event passed through ", CGS_ARTIST_FILE, 252);
 
     if (liId == 514)
     {
@@ -134,9 +134,9 @@ void ColourCalibrationScreen::Update(BrnResource::GameDataIO::InputBuffer* lpGDM
         s32                     liSize   = 0;
         const s32               liEventId = mReceiverQueue.GetFirstEvent(&lpEvent, &liSize);
 
-        CGS_ASSERT(lpEvent != NULL, "lpEvent");
-        CGS_ASSERT(liEventId == KI_EVENT_ACQUIRERESOURCE,
-                   "liEventId == CgsResource::ResourceIO::EVENT_ACQUIRERESOURCE");
+        CGS_ASSERT_AT(lpEvent != NULL, "lpEvent", CGS_ARTIST_FILE, 136);
+        CGS_ASSERT_AT(liEventId == KI_EVENT_ACQUIRERESOURCE,
+                   "liEventId == CgsResource::ResourceIO::EVENT_ACQUIRERESOURCE", CGS_ARTIST_FILE, 137);
 
         const CgsResource::Events::AcquireResourceResponse* lpAcquire =
             reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent);

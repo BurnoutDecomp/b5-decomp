@@ -268,7 +268,7 @@ bool CustomRendererManager::Prepare(rw::IResourceAllocator* lpHeapAllocator,
         return true;
     }
 
-    CGS_FAIL(" unknown prepare stage in CustomRenderManager ");
+    CGS_FAIL_STREAM_AT(" unknown prepare stage in CustomRenderManager ", CGS_ARTIST_FILE, 177);
     return false;
 }
 
@@ -326,7 +326,7 @@ void CustomRendererManager::Destruct()
 // and v4[1032..1036] are the component-array slots SatNav..AboveCar (events 213/214/215).
 void CustomRendererManager::RecvEvent(const CgsModule::Event* lpEvent, s32 liEventType)
 {
-    CGS_ASSERT(lpEvent != 0, " null event passed ");
+    CGS_ASSERT_STREAM_AT(lpEvent != 0, " null event passed ", CGS_ARTIST_FILE, 276);
 
     CgsGui::CustomRenderComponentInterface* lpSatNav        = mapCustomRenderComponents[E_SATNAV];
     CgsGui::CustomRenderComponentInterface* lpMainMap       = mapCustomRenderComponents[E_MAINMAP];

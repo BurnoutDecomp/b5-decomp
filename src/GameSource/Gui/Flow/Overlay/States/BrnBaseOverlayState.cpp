@@ -263,7 +263,7 @@ void BaseOverlayState::GetCache()
             // the message ("Invalid gui cached", cpp:367) and stores regardless
             // (non-gating), exactly as here.
             GuiCache* lpCache = *reinterpret_cast<GuiCache* const*>(lpEvent);
-            CGS_ASSERT(lpCache != NULL, "Invalid gui cached");
+            CGS_ASSERT_STREAM_AT(lpCache != NULL, "Invalid gui cached", CGS_ARTIST_FILE, 367);
             mpGuiCache = lpCache;
         }
 
@@ -379,12 +379,12 @@ void BaseOverlayState::SetupOverlayComponents(const char* lpcTransition)
                "true == lpTransitionMovieClipRef->TryFindChildComponentRecursively( \"helpItem0\", &lHelpItem0 )", CGS_ARTIST_FILE, 611);
 
     lbFound = lpTransitionMovieClipRef->TryFindChildComponentRecursively("helpItem1", &lHelpItem1);
-    CGS_ASSERT(true == lbFound,
-               "true == lpTransitionMovieClipRef->TryFindChildComponentRecursively( \"helpItem1\", &lHelpItem1 )");
+    CGS_ASSERT_AT(true == lbFound,
+               "true == lpTransitionMovieClipRef->TryFindChildComponentRecursively( \"helpItem1\", &lHelpItem1 )", CGS_ARTIST_FILE, 610);
 
     lbFound = lpTransitionMovieClipRef->TryFindChildComponentRecursively("Icons_mc", &lIcon);
-    CGS_ASSERT(true == lbFound,
-               "true == lpTransitionMovieClipRef->TryFindChildComponentRecursively( \"Icons_mc\", &lIcon )");
+    CGS_ASSERT_AT(true == lbFound,
+               "true == lpTransitionMovieClipRef->TryFindChildComponentRecursively( \"Icons_mc\", &lIcon )", CGS_ARTIST_FILE, 611);
 
     mIconComponent.Prepare(&lIcon);              // virtual (vtbl +0x04)
     mHelpItem1Component.Prepare(&lHelpItem0);

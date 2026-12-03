@@ -122,8 +122,8 @@ namespace BrnGui
     {
         GuiPerfmons().Initialise();
 
-        CGS_ASSERT(lpHudMessageController != 0, "lpHudMessageController");   // BrnGuiModule.cpp:229
-        CGS_ASSERT(lpPopupController != 0, "lpPopupController");
+        CGS_ASSERT_AT(lpHudMessageController != 0, "lpHudMessageController", CGS_ARTIST_FILE, 229);   // BrnGuiModule.cpp:229
+        CGS_ASSERT_AT(lpPopupController != 0, "lpPopupController", CGS_ARTIST_FILE, 230);
 
         mViewModule.Construct(this, NULL, 7, lfAspectRatio,
                               KA_ALTERNATE_TEXT_COLOURS, 8);
@@ -397,9 +397,9 @@ namespace BrnGui
             mePrepareStage = E_PREPARE_GUI_DEBUG_COMPONENT;
             meReleaseStage = E_RELEASE_GUI_DEBUG_COMPONENT;
             PrepareNativeDebugComponents();
-            CGS_ASSERT(mSystemUserProfile.Prepare(), "mSystemUserProfile.Prepare()");
-            CGS_ASSERT(mGuiKeyboard.Prepare(&mSystemUserProfile), "mGuiKeyboard.Prepare(&mSystemUserProfile )");
-            CGS_ASSERT(mKeyboardHost.Prepare(&mGuiKeyboard), "mKeyboardHost.Prepare(&mGuiKeyboard)");
+            CGS_ASSERT_AT(mSystemUserProfile.Prepare(), "mSystemUserProfile.Prepare()", CGS_ARTIST_FILE, 519);
+            CGS_ASSERT_AT(mGuiKeyboard.Prepare(&mSystemUserProfile), "mGuiKeyboard.Prepare(&mSystemUserProfile )", CGS_ARTIST_FILE, 523);
+            CGS_ASSERT_AT(mKeyboardHost.Prepare(&mGuiKeyboard), "mKeyboardHost.Prepare(&mGuiKeyboard)", CGS_ARTIST_FILE, 525);
             mbCollisionWorldInvalidateForNetworking = false;
             mbCollisionWorldValidateForNetworking = false;
         case E_PREPARE_PROFILE:
@@ -1434,7 +1434,7 @@ void GuiModule::Destruct()
     {
         CGS_ASSERT_AT(lpInput != NULL, "lpInput != NULL", CGS_ARTIST_FILE, 1801);
         CGS_ASSERT_AT(lpOutput != NULL, "lpOutput != NULL", CGS_ARTIST_FILE, 1802);
-        CGS_ASSERT(lpInputBufferStack != NULL, "lpInputBufferStack != NULL");
+        CGS_ASSERT_AT(lpInputBufferStack != NULL, "lpInputBufferStack != NULL", CGS_ARTIST_FILE, 1803);
         CGS_ASSERT_AT(lpOutputBufferStack != NULL, "lpOutputBufferStack != NULL", CGS_ARTIST_FILE, 1803);
         bool lbForceAutosave = false;
         bool lbHasSaveImage = false;

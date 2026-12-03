@@ -3,7 +3,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"        // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"   // CgsCore::SPrintf
 #include "SharedClasses/Gui/SatNav/BrnMapUtils.h"         // MapTransform::WorldToDevice / Unflatten
-
+#define CGS_ARTIST_BRNCRASHNAVBOROUGH_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnCrashNavBorough.cpp"
 // ===================================================================================
 // BrnGui::CrashNavBorough
 //
@@ -40,8 +40,8 @@ namespace BrnGui
     void CrashNavBorough::Construct(const char* lpacName, CgsGui::StateInterface* lpStateInterface,
                                     const char* lpacParentName)
     {
-        CGS_ASSERT(lpacName != 0, "Invalid name sent to CrashNavBorough::Construct");
-        CGS_ASSERT(lpStateInterface != 0, "Invalid state interface sent to CrashNavBorough::Construct");
+        CGS_ASSERT_STREAM_AT(lpacName != 0, "Invalid name sent to CrashNavBorough::Construct", CGS_ARTIST_BRNCRASHNAVBOROUGH_FILE, 62);
+        CGS_ASSERT_STREAM_AT(lpStateInterface != 0, "Invalid state interface sent to CrashNavBorough::Construct", CGS_ARTIST_BRNCRASHNAVBOROUGH_FILE, 63);
 
         CgsGui::GuiComponent::Construct(lpacName, lpStateInterface, lpacParentName);
 

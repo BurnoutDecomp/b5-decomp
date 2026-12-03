@@ -1,5 +1,5 @@
 #include "GameSource/Gui/Flow/Shared/Components/BrnAnimator.h"
-
+#define CGS_ARTIST_BRNANIMATOR_FILE "..\\..\\..\\GameSource\\Gui/Flow/Shared/Components/BrnAnimator.cpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
 
 // BrnGui::Animator -- reconstructed from BURNOUT_X360_ARTIST.XEX.
@@ -35,7 +35,7 @@ namespace
 // @ 0x824EA318
 void Animator::Construct(CgsGui::GuiComponent* lpTarget)
 {
-    CGS_ASSERT(lpTarget != 0, "Invalid target");
+    CGS_ASSERT_STREAM_AT(lpTarget != 0, "Invalid target", CGS_ARTIST_BRNANIMATOR_FILE, 40);
 
     // Bind the base animator to the target with the default apt transform-property
     // name table (all six animator channels).
@@ -87,7 +87,7 @@ namespace BrnGui
     // append a channel animation; returns its library slot.
     u32 Animator::AddAnimationChannelToLibrary(const CgsGui::AnimChannelData* lpChannelData)
     {
-        CGS_ASSERT(lpChannelData != 0, "Invalid animation channel");
+        CGS_ASSERT_STREAM_AT(lpChannelData != 0, "Invalid animation channel", CGS_ARTIST_BRNANIMATOR_FILE, 149);
 
         mChannelAnimationLibrary.Append(*lpChannelData);
         return mChannelAnimationLibrary.GetLength() - 1;
@@ -96,7 +96,7 @@ namespace BrnGui
     // append a whole animation; returns its library slot.
     u32 Animator::AddAnimationToLibrary(const CgsGui::AnimData* lpAnimData)
     {
-        CGS_ASSERT(lpAnimData != 0, "Invalid animation data");
+        CGS_ASSERT_STREAM_AT(lpAnimData != 0, "Invalid animation data", CGS_ARTIST_BRNANIMATOR_FILE, 167);
 
         mAnimationLibrary.Append(*lpAnimData);
         return mAnimationLibrary.GetLength() - 1;

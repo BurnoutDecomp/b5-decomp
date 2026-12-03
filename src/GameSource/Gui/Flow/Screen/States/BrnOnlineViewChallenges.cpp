@@ -64,7 +64,7 @@ void OnlineViewChallenges::OnLeave()
 void OnlineViewChallenges::HandleGuiCacheEvent(const CgsModule::Event* event)
 {
     GuiCache* cache = *reinterpret_cast<GuiCache* const*>(event);
-    CGS_ASSERT(cache != 0, "Invalid cache in OnlineViewChallenges::HandleGuiCacheEvent");
+    CGS_ASSERT_STREAM_AT(cache != 0, "Invalid cache in OnlineViewChallenges::HandleGuiCacheEvent", CGS_ARTIST_FILE, 411);
     if (mpGuiCache == 0)
     {
         mpGuiCache = cache;
@@ -121,7 +121,7 @@ void OnlineViewChallenges::UpdateArrows()
 // ARTIST 0x824A2090.
 void OnlineViewChallenges::HandleControllerInputSelectParams(const s32* event)
 {
-    CGS_ASSERT(event != 0, "Invalid event sent to OnlineViewChallenges::HandleControllerInputSelectParams");
+    CGS_ASSERT_STREAM_AT(event != 0, "Invalid event sent to OnlineViewChallenges::HandleControllerInputSelectParams", CGS_ARTIST_FILE, 300);
     bool changed = false;
     switch (event[1])
     {

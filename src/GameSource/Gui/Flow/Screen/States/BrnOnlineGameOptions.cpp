@@ -499,8 +499,8 @@ namespace BrnGui
     // ================================================================================
     void OnlineGameOptions::HandleControllerInput(const CgsModule::Event* lpEvent)
     {
-        CGS_ASSERT(lpEvent != 0,
-                   "Invalid event sent to OnlineGameOptions::HandleControllerInput");   // cpp:457 (non-fatal)
+        CGS_ASSERT_STREAM_AT(lpEvent != 0,
+    "Invalid event sent to OnlineGameOptions::HandleControllerInput", CGS_ARTIST_FILE, 457);   // cpp:457 (non-fatal)
 
         if (meSubState == E_SUBSTATE_SELECTING_PARAMS)
         {
@@ -570,8 +570,8 @@ namespace BrnGui
     {
         // Two asserts fire back to back off the same null test; the first carries the
         // original's copy-pasted OnlineSelectRoute message.
-        CGS_ASSERT(lpInGameEvent != 0,
-                   "Invalid event sent to OnlineSelectRoute::HandleInGameEvent");   // cpp:2226 (non-fatal)
+        CGS_ASSERT_STREAM_AT(lpInGameEvent != 0,
+    "Invalid event sent to OnlineSelectRoute::HandleInGameEvent", CGS_ARTIST_FILE, 2226);   // cpp:2226 (non-fatal)
         CGS_ASSERT_AT(lpInGameEvent != 0, "lpInGameEvent", CGS_ARTIST_FILE, 2228);                            // cpp:2228 (non-fatal)
 
         PostOverlayWaitFinish(mpStateInterface, "CNOnlEntGame");
@@ -610,8 +610,8 @@ namespace BrnGui
     void OnlineGameOptions::HandleInGameFailedEvent(const CgsModule::Event* lpInGameFailedEvent)
     {
         // Same copy-pasted OnlineSelectRoute message the in-game arm above fires.
-        CGS_ASSERT(lpInGameFailedEvent != 0,
-                   "Invalid event sent to OnlineSelectRoute::HandleInGameEvent");   // cpp:2250 (non-fatal)
+        CGS_ASSERT_STREAM_AT(lpInGameFailedEvent != 0,
+    "Invalid event sent to OnlineSelectRoute::HandleInGameEvent", CGS_ARTIST_FILE, 2250);   // cpp:2250 (non-fatal)
 
         if (mpGuiCache->mbOnlineStartPending)
         {
@@ -2059,8 +2059,8 @@ namespace BrnGui
     void OnlineGameOptions::HandleControllerInputCreateGame(const CgsModule::Event* lpEvent)
     {
         // Non-fatal (BeginAssert / FireAssert / EndAssert, no early-out).
-        CGS_ASSERT(lpEvent != 0,
-                   "Invalid event sent to OnlineGameOptions::HandleControllerInputCreateGame");
+        CGS_ASSERT_STREAM_AT(lpEvent != 0,
+    "Invalid event sent to OnlineGameOptions::HandleControllerInputCreateGame", CGS_ARTIST_FILE, 494);
 
         const ControllerButtonPayload* lpInput =
             reinterpret_cast<const ControllerButtonPayload*>(lpEvent);
@@ -2474,8 +2474,8 @@ namespace BrnGui
 
         // Non-fatal (BeginAssert / FireAssert / EndAssert, no early-out) -- the console falls
         // straight through into the body, so a null cache would be latched as-is.
-        CGS_ASSERT(lpCacheEvent->mpGuiCache != 0,
-                   "Invalid cache in HandleGuiCacheEvent::Update");
+        CGS_ASSERT_STREAM_AT(lpCacheEvent->mpGuiCache != 0,
+    "Invalid cache in HandleGuiCacheEvent::Update", CGS_ARTIST_FILE, 1048);
 
         // ---- first arrival only: the whole page setup is a one-shot -------------------
         if (mpGuiCache != 0)
@@ -2853,7 +2853,7 @@ namespace BrnGui
         CGS_ASSERT(mpGuiCache->GetWorldDataController() != 0, "mpWorldDataController");
         const BrnResource::VehicleList* lpVehicleList =
             mpGuiCache->GetWorldDataController()->GetVehicleList();
-        CGS_ASSERT(lpVehicleList != 0, "No vehicle list\n");
+        CGS_ASSERT_STREAM_AT(lpVehicleList != 0, "No vehicle list\n", CGS_ARTIST_FILE, 2354);
 
         const GuiEventCarInfoResponsePayload* lpResponse =
             static_cast<const GuiEventCarInfoResponsePayload*>(lpEvent);
@@ -2943,7 +2943,7 @@ namespace BrnGui
     // ================================================================================
     void OnlineGameOptions::HandleControllerInputLoadOptions(const CgsModule::Event* lpEvent)
     {
-        CGS_ASSERT(lpEvent != 0, "Invalid event sent to OnlineGameOptions::HandleControllerInputLoadOptions");
+        CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid event sent to OnlineGameOptions::HandleControllerInputLoadOptions", CGS_ARTIST_FILE, 714);
 
         const s32 leAction = static_cast<const OptionsButtonPayload*>(lpEvent)->miButtonId;
         s32 liOption = mMenuOptions.GetHighlightedIndex() + miStartItem;
@@ -2964,8 +2964,8 @@ namespace BrnGui
                 }
                 else
                 {
-                    CGS_ASSERT(meOptionsToLoad == E_OPTIONS_TO_LOAD_RECENT,
-                               "meOptionsToLoad == E_OPTIONS_TO_LOAD_RECENT");
+                    CGS_ASSERT_AT(meOptionsToLoad == E_OPTIONS_TO_LOAD_RECENT,
+                               "meOptionsToLoad == E_OPTIONS_TO_LOAD_RECENT", CGS_ARTIST_FILE, 903);
                     liNumOptions = lpProfile->GetNumReceivedOnlineGameOptions();
                 }
 

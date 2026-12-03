@@ -327,7 +327,7 @@ namespace BrnGui
     {
         const GuiEventCachePayload* lpCacheEvent = reinterpret_cast<const GuiEventCachePayload*>(lpEvent);
 
-        CGS_ASSERT_AT(lpCacheEvent->mpGuiCache != 0, "Invalid cache in HandleGuiCacheEvent::Update", CGS_ARTIST_FILE, 419);
+        CGS_ASSERT_STREAM_AT(lpCacheEvent->mpGuiCache != 0, "Invalid cache in HandleGuiCacheEvent::Update", CGS_ARTIST_FILE, 414);
 
         if (mpGuiCache == 0)
         {
@@ -335,7 +335,7 @@ namespace BrnGui
             CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 422);
 
             mpIconManager = mpGuiCache->GetMapIconManager();
-            CGS_ASSERT(mpIconManager != 0, "mpIconManager");
+            CGS_ASSERT_AT(mpIconManager != 0, "mpIconManager", CGS_ARTIST_FILE, 422);
         }
     }
 

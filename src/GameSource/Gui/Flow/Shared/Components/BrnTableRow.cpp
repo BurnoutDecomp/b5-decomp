@@ -32,7 +32,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"            // CGS_ASSERT
 
 #include <cstring>   // std::strlen (cell-name length assert)
-
+#define CGS_ARTIST_BRNTABLEROW_FILE "..\\..\\..\\GameSource\\Gui/Flow/Shared/Components/BrnTableRow.cpp"
 namespace BrnGui
 {
     // @0x824E6F00 -----------------------------------------------------------------------
@@ -42,11 +42,11 @@ namespace BrnGui
                              s32 liNumColumns, const char* lpacParentName, u64 luAptId)
     {
         // X360 assert order/messages (lines 63..66), each guarding the named argument:
-        CGS_ASSERT(lpStateInterface != 0, "Invalid state interface passed"); // X360 line 63
-        CGS_ASSERT(lpacName != 0, "Invalid name passed in");                 // X360 line 64
-        CGS_ASSERT(lpacCellName != 0, "Invalid cell name passed in");        // X360 line 65
-        CGS_ASSERT(liNumColumns <= 16,
-                   "Too many colums in table row for current setting in SelectableGroup"); // line 66
+        CGS_ASSERT_STREAM_AT(lpStateInterface != 0, "Invalid state interface passed", CGS_ARTIST_BRNTABLEROW_FILE, 63); // X360 line 63
+        CGS_ASSERT_STREAM_AT(lpacName != 0, "Invalid name passed in", CGS_ARTIST_BRNTABLEROW_FILE, 64);                 // X360 line 64
+        CGS_ASSERT_STREAM_AT(lpacCellName != 0, "Invalid cell name passed in", CGS_ARTIST_BRNTABLEROW_FILE, 65);        // X360 line 65
+        CGS_ASSERT_STREAM_AT(liNumColumns <= 16,
+    "Too many colums in table row for current setting in SelectableGroup", CGS_ARTIST_BRNTABLEROW_FILE, 66); // line 66
 
         // Base group construct: (name, state interface, parent name, apt id).
         SelectableGroup::Construct(lpacName, lpStateInterface, lpacParentName, luAptId);
@@ -73,8 +73,8 @@ namespace BrnGui
             // The X360 asserts the formatted name fits the 64-byte cell-name buffer
             // before formatting: strlen(cellName)+4 (the "_<index>" suffix) must stay
             // under KU_MAX_NAME_LENGTH (BrnTableRow.cpp:82, fired every iteration).
-            CGS_ASSERT(std::strlen(lpacCellName) + 4 < TableRowDataSet::KU_MAX_NAME_LENGTH,
-                       "Name too long.");
+            CGS_ASSERT_STREAM_AT(std::strlen(lpacCellName) + 4 < TableRowDataSet::KU_MAX_NAME_LENGTH,
+    "Name too long.", CGS_ARTIST_BRNTABLEROW_FILE, 82);
 
             char lacCellName[TableRowDataSet::KU_MAX_NAME_LENGTH];
             CgsCore::SPrintf(lacCellName, TableRowDataSet::KU_MAX_NAME_LENGTH,
@@ -418,8 +418,8 @@ namespace BrnGui
         if (IsDirty())
         {
             const TableRowStates leState = FindState();
-            CGS_ASSERT(leState != E_TABLEROWSTATES_COUNT,
-                       "Unable to find a relevant state for this TableRow");                // cpp:155
+            CGS_ASSERT_STREAM_AT(leState != E_TABLEROWSTATES_COUNT,
+    "Unable to find a relevant state for this TableRow", CGS_ARTIST_BRNTABLEROW_FILE, 155);                // cpp:155
 
             AddOutputAptViewState("apt_state", KAPC_ROW_STATE_APT_STATES[leState], false);
             mePreviousState = leState;
@@ -431,8 +431,8 @@ namespace BrnGui
 
             if (lrCell.IsText())
             {
-                CGS_ASSERT(mpData->GetText(liCell) != 0,
-                           "TableRow::Update() Invalid text in dataset");                   // cpp:167
+                CGS_ASSERT_STREAM_AT(mpData->GetText(liCell) != 0,
+    "TableRow::Update() Invalid text in dataset", CGS_ARTIST_BRNTABLEROW_FILE, 167);                   // cpp:167
 
                 lrCell.SetText(mpData->GetText(liCell));
                 if (mpData->GetUseColour(liCell))
@@ -442,8 +442,8 @@ namespace BrnGui
             }
             else if (lrCell.IsIcon())
             {
-                CGS_ASSERT(mpData->GetInteger(liCell) >= 0,
-                           "TableRow::Update() Invalid icon state in dataset");             // cpp:178
+                CGS_ASSERT_STREAM_AT(mpData->GetInteger(liCell) >= 0,
+    "TableRow::Update() Invalid icon state in dataset", CGS_ARTIST_BRNTABLEROW_FILE, 178);             // cpp:178
 
                 lrCell.SetIconState(static_cast<u32>(mpData->GetInteger(liCell)));
             }

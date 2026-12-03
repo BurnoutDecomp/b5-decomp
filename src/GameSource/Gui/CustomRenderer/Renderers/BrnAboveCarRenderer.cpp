@@ -206,7 +206,7 @@ bool AboveCarRenderer::Prepare(CgsGui::GuiEventQueueSmall*,
         mpHeapAllocator = lpHeapAllocator;
     else if (mePrepareStage != E_PREPARESTAGE_DONE)
     {
-        CGS_FAIL(" unknown prepare stage in AboveCarRenderer ");
+        CGS_FAIL_STREAM_AT(" unknown prepare stage in AboveCarRenderer ", CGS_ARTIST_FILE, 224);
         return false;
     }
     mePrepareStage = E_PREPARESTAGE_DONE;
@@ -223,7 +223,7 @@ bool AboveCarRenderer::Release()
     }
     else if (meReleaseStage != E_RELEASESTAGE_DONE)
     {
-        CGS_FAIL(" unknown release stage in AboveCarRenderer ");
+        CGS_FAIL_STREAM_AT(" unknown release stage in AboveCarRenderer ", CGS_ARTIST_FILE, 270);
         return false;
     }
     meReleaseStage = E_RELEASESTAGE_DONE;
@@ -261,7 +261,7 @@ void AboveCarRenderer::Update()
 // ARTIST824544D8. Events are payloads, without a prepended GuiEvent header.
 void AboveCarRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEventType)
 {
-    CGS_ASSERT(lpEvent, " null event passed ");
+    CGS_ASSERT_STREAM_AT(lpEvent, " null event passed ", CGS_ARTIST_FILE, 338);
     switch (liEventType)
     {
     case 14:
@@ -576,7 +576,7 @@ void AboveCarRenderer::RenderComponent(CgsGui::ImRendererSet* lpRendererSet)
                 {
                     lrRecord.muRacePosition = lrInfo.muRivalPosition;
                     lrRecord.mbVisible = true;
-                    CGS_ASSERT(lrInfo.mpPositionText, "maCachedPlayerGameTagInfos[leActiveRaceCarIndex].mpPositionText");
+                    CGS_ASSERT_AT(lrInfo.mpPositionText, "maCachedPlayerGameTagInfos[leActiveRaceCarIndex].mpPositionText", CGS_ARTIST_FILE, 675);
                     SetAboveCarText(mTextObject, lrInfo.mpPositionText, lfHeight, lfBottom,
                                     lrInfo.mColour, lrInfo.mfPositionStringWidth);
                     mpTextRenderer->RenderString(lpBuffer, mTextObject);
@@ -585,7 +585,7 @@ void AboveCarRenderer::RenderComponent(CgsGui::ImRendererSet* lpRendererSet)
                 if (mpTextRenderer && mpGuiCache->IsOnline())
                 {
                     lrRecord.mbVisible = true;
-                    CGS_ASSERT(lrInfo.mpRivalName, "maCachedPlayerGameTagInfos[leActiveRaceCarIndex].mpRivalName");
+                    CGS_ASSERT_AT(lrInfo.mpRivalName, "maCachedPlayerGameTagInfos[leActiveRaceCarIndex].mpRivalName", CGS_ARTIST_FILE, 709);
                     SetAboveCarText(mTextObject, lrInfo.mpRivalName, lfHeight, lfBottom,
                                     lrInfo.mColour, lrInfo.mfNameStringWidth);
                     mpTextRenderer->RenderString(lpBuffer, mTextObject);

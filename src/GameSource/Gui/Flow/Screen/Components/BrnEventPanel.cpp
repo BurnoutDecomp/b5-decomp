@@ -414,7 +414,7 @@ namespace BrnGui
             static_cast<s32>(lpProgressionData->GetProgressionRankCount()) - 1;
         const ProgressionRankData* const lpProgressionRankDataLastRank =
             lpProgressionData->GetProgressionRankData(static_cast<u32>(liLastRank));
-        CGS_ASSERT(lpProgressionRankDataLastRank != 0, "lpProgressionRankDataLastRank"); // cpp:516
+        CGS_ASSERT_AT(lpProgressionRankDataLastRank != 0, "lpProgressionRankDataLastRank", CGS_ARTIST_FILE, 516); // cpp:516
 
         const s32 liCurrentRank = miCurrentRoadRageRank;
 
@@ -427,10 +427,10 @@ namespace BrnGui
 
         const ProgressionRankData* const lpProgressionRankDataThisRank =
             lpProgressionData->GetProgressionRankData(static_cast<u32>(liCurrentRank));
-        CGS_ASSERT(lpProgressionRankDataThisRank != 0, "lpProgressionRankDataThisRank");  // cpp:526
+        CGS_ASSERT_AT(lpProgressionRankDataThisRank != 0, "lpProgressionRankDataThisRank", CGS_ARTIST_FILE, 526);  // cpp:526
         const ProgressionRankData* const lpProgressionRankDataNextRank =
             lpProgressionData->GetProgressionRankData(static_cast<u32>(liCurrentRank + 1));
-        CGS_ASSERT(lpProgressionRankDataNextRank != 0, "lpProgressionRankDataNextRank");  // cpp:529
+        CGS_ASSERT_AT(lpProgressionRankDataNextRank != 0, "lpProgressionRankDataNextRank", CGS_ARTIST_FILE, 529);  // cpp:529
 
         // How far the player is through this rank's road-rage win requirement (rank byte +0x62,
         // muNumWinsToRankUpRoadRage -- the console re-reads it off the rank ARRAY rather than

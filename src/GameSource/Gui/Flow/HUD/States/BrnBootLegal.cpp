@@ -386,7 +386,7 @@ namespace BrnGui
                 if (meUpdateStage == E_STAGE_WAIT_CACHE)
                 {
                     GuiCache* lpCache = *reinterpret_cast<GuiCache* const*>(lpPayload);
-                    CGS_ASSERT(lpCache != 0, "Invalid cache in BootLegal::Update");
+                    CGS_ASSERT_STREAM_AT(lpCache != 0, "Invalid cache in BootLegal::Update", CGS_ARTIST_FILE, 198);
                     mpGuiCache = lpCache;
                     if (lpCache->EnsureResourcesAreLoaded(maResourcesToLoad, muNumResourcesToLoad))
                     {

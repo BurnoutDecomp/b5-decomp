@@ -155,7 +155,7 @@ bool PreloadOverlayState::GetCache()
 
     // The cache-ready event carries the resolved GuiCache pointer in its first word.
     GuiCache* lpGuiCache = *reinterpret_cast<GuiCache* const*>(lpEvent);
-    CGS_ASSERT(lpGuiCache != NULL, "Invalid gui cached");
+    CGS_ASSERT_STREAM_AT(lpGuiCache != NULL, "Invalid gui cached", CGS_ARTIST_FILE, 192);
     mpGuiCache = lpGuiCache;
     return true;
 }

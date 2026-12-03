@@ -293,9 +293,9 @@ namespace BrnGui
                 const GuiEventCachePointer* lpCacheEvent =
                     reinterpret_cast<const GuiEventCachePointer*>(lpEvent);
 
-                CGS_ASSERT(lpCacheEvent->mpCachePointer != 0,
-                           "lpcacheEvent->mpCachePointer");                  // cpp:189
-                CGS_ASSERT(lpCacheEvent->mpCachePointer != 0, "lpPlayerInfo"); // cpp:192
+                CGS_ASSERT_AT(lpCacheEvent->mpCachePointer != 0,
+                           "lpcacheEvent->mpCachePointer", CGS_ARTIST_FILE, 189);                  // cpp:189
+                CGS_ASSERT_AT(lpCacheEvent->mpCachePointer != 0, "lpPlayerInfo", CGS_ARTIST_FILE, 192); // cpp:192
 
                 // `_R30 = *a2 + 19168` then `lvx v0, r0, r30` / `stvx v0, this, 0xC20`:
                 // 19168 == 0x4AE0 == GuiCache::mv4WorldCameraPosition, the very member

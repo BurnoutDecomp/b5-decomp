@@ -71,7 +71,7 @@ namespace BrnGui
         CGS_ASSERT(lpWorldDataController != 0, "mpWorldDataController");
 
         mpVehicleList = lpWorldDataController->GetVehicleList();
-        CGS_ASSERT(mpVehicleList != 0, "mpVehicleList");
+        CGS_ASSERT_AT(mpVehicleList != 0, "mpVehicleList", CGS_ARTIST_FILE, 71);
     }
 
     // @ 0x8243BBD0
@@ -210,7 +210,7 @@ namespace BrnGui
                 CgsID lCarId = CgsIDCompress(lpcData);
                 const BrnResource::VehicleListEntry* lpVehicleData =
                     mpVehicleList->GetVehicleFromId(lCarId);
-                CGS_ASSERT(lpVehicleData != 0, "lpVehicleData");
+                CGS_ASSERT_AT(lpVehicleData != 0, "lpVehicleData", CGS_ARTIST_FILE, 295);
 
                 // A derived/livery variant displays under its parent car's id.
                 if (lpVehicleData->GetLiveryType() != 2 && lpVehicleData->GetParentId() != 0)
@@ -262,8 +262,8 @@ namespace BrnGui
             s32 liRow, s32 liColumn, const char* lpcData,
             CgsLanguage::LanguageManager::ParameterFormatType leFormat)
     {
-        CGS_ASSERT(mpStateInterface != 0,
-                   "Invalid state interface in TextField::SetLocalisedText");
+        CGS_ASSERT_STREAM_AT(mpStateInterface != 0,
+    "Invalid state interface in TextField::SetLocalisedText", CGS_ARTIST_FILE, 341);
 
         // Build a unique "$"-sigil localisation reference for this cell.
         char lacKey[128];

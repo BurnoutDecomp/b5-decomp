@@ -384,10 +384,10 @@ namespace BrnGui
                           s32 liNumRows, s32 liNumColumns,
                           const char* lpacParentName, u64 luAptId)
     {
-        CGS_ASSERT(lpStateInterface != 0, "Invalid stat interface passed");                // cpp:51
-        CGS_ASSERT(lpacName != 0, "Invalid name passed in");                               // cpp:52
-        CGS_ASSERT(liNumRows <= KI_MAX_ROWS_PER_TABLE,
-                   "Too many rows in table for current setting in SelectableGroup");       // cpp:54
+        CGS_ASSERT_STREAM_AT(lpStateInterface != 0, "Invalid stat interface passed", CGS_ARTIST_FILE, 51);                // cpp:51
+        CGS_ASSERT_STREAM_AT(lpacName != 0, "Invalid name passed in", CGS_ARTIST_FILE, 52);                               // cpp:52
+        CGS_ASSERT_STREAM_AT(liNumRows <= KI_MAX_ROWS_PER_TABLE,
+    "Too many rows in table for current setting in SelectableGroup", CGS_ARTIST_FILE, 54);       // cpp:54
 
         SelectableGroup::Construct(lpacName, lpStateInterface, lpacParentName, luAptId);
         Clear();                                                       // slot 6 -> Table::Clear
@@ -400,8 +400,8 @@ namespace BrnGui
         {
             // 0x824E98C4..0x824E98F0: strlen of the GROUP's stored name (+0x1C) + 4 must
             // fit the 64-byte row-name buffer.
-            CGS_ASSERT(std::strlen(GetName()) + 4 < TableRowDataSet::KU_MAX_NAME_LENGTH,
-                       "Name too long.");                                                  // cpp:69
+            CGS_ASSERT_STREAM_AT(std::strlen(GetName()) + 4 < TableRowDataSet::KU_MAX_NAME_LENGTH,
+    "Name too long.", CGS_ARTIST_FILE, 69);                                                  // cpp:69
 
             char lacRowName[TableRowDataSet::KU_MAX_NAME_LENGTH];
             CgsCore::SPrintf(lacRowName, TableRowDataSet::KU_MAX_NAME_LENGTH, "%s_%d",

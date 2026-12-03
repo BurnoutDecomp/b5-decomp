@@ -389,7 +389,7 @@ namespace BrnGui
             else if (liEventId == KI_EVENT_COLLISION_WORLD)
             {
                 // The collision-world request handler, inlined: only its event assert remains.
-                CGS_ASSERT(lpEvent != 0, "lpEvent");
+                CGS_ASSERT_AT(lpEvent != 0, "lpEvent", CGS_ARTIST_FILE, 597);
             }
         }
     }

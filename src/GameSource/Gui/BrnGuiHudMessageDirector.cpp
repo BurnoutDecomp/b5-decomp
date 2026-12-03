@@ -330,7 +330,7 @@ bool HudMessageDirector::CheckMessageIsAvailable(u32 luAvailabilityBitSet) const
 bool HudMessageDirector::FilterAndSendOffMessage(const GuiHudMessage* lpMessage, bool lbForce)
 {
     // Non-gating tripwire (cpp:211).
-    CGS_ASSERT(lpMessage != NULL, "Invalid message to send");
+    CGS_ASSERT_STREAM_AT(lpMessage != NULL, "Invalid message to send", CGS_ARTIST_FILE, 211);
 
     // The X360 stringises the id up front purely so the not-found log line below can name
     // it (`CgsIDConvertToString(msg->mMessageIdHash, var_78)` @0x82511710, before the
@@ -391,7 +391,7 @@ bool HudMessageDirector::FilterAndSendOffMessage(const GuiHudMessage* lpMessage,
 // `void` -- rung 2 decides the declaration shape, so the result is dropped here.)
 void HudMessageDirector::AddMessage(const GuiHudMessage* lpMessage, bool lbForce)
 {
-    CGS_ASSERT(lpMessage != NULL, "Message is invalid");   // cpp:162
+    CGS_ASSERT_STREAM_AT(lpMessage != NULL, "Message is invalid", CGS_ARTIST_FILE, 162);   // cpp:162
     CGS_ASSERT_AT(mpController != 0, "mpController", CGS_ARTIST_FILE, 163);         // cpp:163
 
     FilterAndSendOffMessage(lpMessage, lbForce);

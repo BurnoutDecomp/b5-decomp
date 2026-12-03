@@ -340,8 +340,8 @@ namespace BrnGui
     // you can back out of, or accept, a screen that is still loading.
     void CrashNavTrax::HandleControllerInput(const CgsModule::Event* lpEvent)
     {
-        CGS_ASSERT(lpEvent != 0,
-                   "Invalid event in CrashNavTrax::HandleControllerInput");   // cpp:408
+        CGS_ASSERT_STREAM_AT(lpEvent != 0,
+    "Invalid event in CrashNavTrax::HandleControllerInput", CGS_ARTIST_FILE, 408);   // cpp:408
 
         const s32 liAction =
             *reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(lpEvent) + 4);

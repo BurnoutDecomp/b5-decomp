@@ -9,7 +9,7 @@
 #include "GameShared/GameClasses/Gui/Model/CgsModelModuleIO.h"
 #include "GameShared/GameClasses/Fsm/Resources/CgsLuaCodeResource.h"
 #include "GameSource/Gui/Flow/BrnBaseFlow.h"
-
+#define CGS_ARTIST_BRNGUIFSMCONTROLLER_FILE "..\\..\\..\\GameSource\\Gui/BrnGuiFsmController.cpp"
 namespace BrnGui
 {
 namespace
@@ -190,11 +190,11 @@ void GuiFsmController::RunQueuedFsm(GuiFlow leFlowToUse)
 void GuiFsmController::Update(CgsGui::ModelIO::InputBuffer* lpModelInputBuffer,
                               const CgsGui::ModelIO::OutputBuffer* lpModelOutputBuffer)
 {
-    CGS_ASSERT(mpGuiModelModule != 0, "The Model Module isn't valid yet. Call Construct() first");
+    CGS_ASSERT_STREAM_AT(mpGuiModelModule != 0, "The Model Module isn't valid yet. Call Construct() first", CGS_ARTIST_BRNGUIFSMCONTROLLER_FILE, 132);
 
     const CgsGui::ModelIO::OutputBuffer::GuiNotificationQueue* lpLoadNotifications =
         lpModelOutputBuffer->GetLoadNotifications();
-    CGS_ASSERT(lpLoadNotifications != 0, "Invalid queue in BrnGuiFsmController::Update");
+    CGS_ASSERT_STREAM_AT(lpLoadNotifications != 0, "Invalid queue in BrnGuiFsmController::Update", CGS_ARTIST_BRNGUIFSMCONTROLLER_FILE, 135);
 
     const CgsModule::Event* lpEvent = 0;
     s32 liEventSize = 0;

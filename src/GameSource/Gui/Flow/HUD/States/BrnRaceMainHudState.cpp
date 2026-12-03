@@ -826,8 +826,8 @@ namespace BrnGui
                 {
                     GuiCache* lpCache =
                         reinterpret_cast<const GuiEventCache*>(lpEvent)->mpCachePointer;
-                    CGS_ASSERT(lpCache != 0,
-                               "Invalid cache in RaceMainHudState::UpdateSetupState");   // cpp:1897
+                    CGS_ASSERT_STREAM_AT(lpCache != 0,
+    "Invalid cache in RaceMainHudState::UpdateSetupState", CGS_ARTIST_FILE, 1897);   // cpp:1897
                     mpCache = lpCache;
                 }
             }
@@ -2184,7 +2184,7 @@ namespace BrnGui
             case 222:   // the PP toggle
                 if (mbB5Ident)
                 {
-                    CGS_ASSERT(lpEvent != 0, "lpPPToggle");   // cpp:1301 (non-gating)
+                    CGS_ASSERT_AT(lpEvent != 0, "lpPPToggle", CGS_ARTIST_FILE, 1301);   // cpp:1301 (non-gating)
                     if (lpiPayload[0] == 1)
                         mIdentAnimator.Run("transIn");
                     else
@@ -2252,7 +2252,7 @@ namespace BrnGui
             case 339:   // GuiEventRoadRuleUpdateTargetScores
                 if (mbRoadRuleComponent)
                 {
-                    CGS_ASSERT(lpEvent != 0, "lpRRTargetUpdate");   // cpp:1018 (non-gating)
+                    CGS_ASSERT_AT(lpEvent != 0, "lpRRTargetUpdate", CGS_ARTIST_FILE, 1018);   // cpp:1018 (non-gating)
                     mRoadRuleComponent.HandleRoadRuleTargetUpdate(
                         reinterpret_cast<const GuiEventRoadRuleUpdateTargetScores*>(lpEvent));
                 }
@@ -2277,9 +2277,9 @@ namespace BrnGui
                 break;
             case 379:   // the HUD transin / transout pair (player engine state)
             {
-                CGS_ASSERT(static_cast<u32>(lpiPayload[0]) < 2u,
+                CGS_ASSERT_AT(static_cast<u32>(lpiPayload[0]) < 2u,
                            "( GuiPlayerEngineEvent::E_ENGINE_OFF == lpEngineChange->meNewEngineState )"
-                           " || ( GuiPlayerEngineEvent::E_ENGINE_ON == lpEngineChange->meNewEngineState )");   // cpp:1159
+                           " || ( GuiPlayerEngineEvent::E_ENGINE_ON == lpEngineChange->meNewEngineState )", CGS_ARTIST_FILE, 1159);   // cpp:1159
                 GuiEventShowHideSatNav lShowHide;
                 if (lpiPayload[0] == 0)
                 {
@@ -2354,7 +2354,7 @@ namespace BrnGui
                 break;
             }
             case 574:
-                CGS_ASSERT(lpEvent != 0, "lpChallengeEvent");   // cpp:1361 (non-gating)
+                CGS_ASSERT_AT(lpEvent != 0, "lpChallengeEvent", CGS_ARTIST_FILE, 1361);   // cpp:1361 (non-gating)
                 if (*(reinterpret_cast<const u8*>(lpEvent) + 8) != 0)
                 {
                     if (mbFreeburnChallengeButtonStart)
@@ -2362,7 +2362,7 @@ namespace BrnGui
                 }
                 else if (mbFreeburnChallengeSelector)
                 {
-                    CGS_ASSERT(mpCache != 0, "mpCache");   // cpp:1379 (non-gating)
+                    CGS_ASSERT_AT(mpCache != 0, "mpCache", CGS_ARTIST_FILE, 1379);   // cpp:1379 (non-gating)
                     mChallengeSelectorComponent.SetAvailableChallenges(
                         static_cast<s32>(mpCache->muChallengeSlotMirror));
                     // The payload opens with the challenge's full 64-bit CgsID.
@@ -2393,7 +2393,7 @@ namespace BrnGui
                     const s32 liAvailable = mChallengeSelectorComponent.GetAvailableChallengeCount();
                     if (liAvailable > 0)
                     {
-                        CGS_ASSERT(lpEvent != 0, "lpShowChallengeSelectorEvent");   // cpp:887 (non-gating)
+                        CGS_ASSERT_AT(lpEvent != 0, "lpShowChallengeSelectorEvent", CGS_ARTIST_FILE, 887);   // cpp:887 (non-gating)
                         mChallengeSelectorComponent.Show();
                         // A zero id selects the first available challenge instead.
                         const CgsID lChallengeID = *reinterpret_cast<const CgsID*>(lpEvent);
@@ -2605,8 +2605,8 @@ namespace BrnGui
     // out-of-order countdown event cannot walk the icon backwards.
     void RaceMainHudState::UpdateEventCountdown(const CgsModule::Event* lpEvent)
     {
-        CGS_ASSERT(lpEvent != 0,
-                   "Invalid event passed to RaceMainHudState::UpdateEventCountdown");   // cpp:3252 (streamed; non-gating)
+        CGS_ASSERT_STREAM_AT(lpEvent != 0,
+    "Invalid event passed to RaceMainHudState::UpdateEventCountdown", CGS_ARTIST_FILE, 3252);   // cpp:3252 (streamed; non-gating)
 
         if (!mbPreRaceCountdown)
             return;
@@ -2905,7 +2905,7 @@ namespace BrnGui
     // console (@0x824745FC the store falls through to the call either way).
     void RaceMainHudState::ProcessBoostInfo(const CgsModule::Event* lpEvent)
     {
-        CGS_ASSERT(lpEvent != 0, "Invalid event");                          // cpp:2902
+        CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid event", CGS_ARTIST_FILE, 2902);                          // cpp:2902
 
         if (mbBoostMessages)                                                // lbz 0x154
         {
@@ -2926,8 +2926,8 @@ namespace BrnGui
     // 0x824747B4 (the tail). Preserved verbatim.
     void RaceMainHudState::ProcessAptEvents(const CgsModule::Event* lpEvent)
     {
-        CGS_ASSERT(lpEvent != 0,
-                   "Invalid event passed to RaceMainHudState::ProcessAptEvents");   // cpp:2930
+        CGS_ASSERT_STREAM_AT(lpEvent != 0,
+    "Invalid event passed to RaceMainHudState::ProcessAptEvents", CGS_ARTIST_FILE, 2930);   // cpp:2930
 
         // The event-21 record on this host IS the native-width GuiEventAptTriggerPayload
         // (CgsAptCommunicator.h) -- the same typed read the sibling FBurn state's

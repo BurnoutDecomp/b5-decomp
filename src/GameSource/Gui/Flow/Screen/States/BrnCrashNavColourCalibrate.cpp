@@ -418,8 +418,8 @@ namespace BrnGui
             const GuiEventCache* lpCacheEvent = reinterpret_cast<const GuiEventCache*>(lpEvent);
             // X360 cpp:304 -- the streamed form; note the message names OnEnter, not this
             // function (the console's own wording, kept verbatim).
-            CGS_ASSERT(lpCacheEvent->mpCachePointer != 0,
-                       "Invalid cache in CrashNavColourCalibrate::OnEnter");
+            CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer != 0,
+    "Invalid cache in CrashNavColourCalibrate::OnEnter", CGS_ARTIST_FILE, 304);
             lbGotCache = true;
             mpGuiCache = lpCacheEvent->mpCachePointer;
         }
@@ -576,7 +576,7 @@ namespace BrnGui
     void CrashNavColourCalibrate::HandleControllerInput(const CgsModule::Event* lpEvent)
     {
         // X360 cpp:516 -- the streamed form.
-        CGS_ASSERT(lpEvent != 0, "Invalid event in CrashNavColourCalibrate::HandleControllerInput");
+        CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid event in CrashNavColourCalibrate::HandleControllerInput", CGS_ARTIST_FILE, 516);
 
         const ControllerButtonPayload* lpInput =
             reinterpret_cast<const ControllerButtonPayload*>(lpEvent);

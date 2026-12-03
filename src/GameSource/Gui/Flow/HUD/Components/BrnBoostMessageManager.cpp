@@ -133,8 +133,8 @@ namespace BrnGui
 void BoostMessageManager::Construct(const char* lacName, CgsGui::StateInterface* lpStateInterface,
                                     const char* /*lpacParentName*/)
 {
-    CGS_ASSERT(lacName != 0, "Invalid name");                                   // cpp:119
-    CGS_ASSERT(lpStateInterface != 0, "Invalid state interface");               // cpp:120 (+ base h:113)
+    CGS_ASSERT_STREAM_AT(lacName != 0, "Invalid name", CGS_ARTIST_FILE, 119);                                   // cpp:119
+    CGS_ASSERT_STREAM_AT(lpStateInterface != 0, "Invalid state interface", CGS_ARTIST_FILE, 120);               // cpp:120 (+ base h:113)
 
     BrnFlaptComponent::Construct(lpStateInterface);
 
@@ -226,8 +226,8 @@ void BoostMessageManager::Prepare(const char* lacName, const BrnFlapt::FileRef& 
 // ===================================================================================
 BoostMessageSlot* BoostMessageManager::FindMessageSlot(MessageType leMessageType)
 {
-    CGS_ASSERT(leMessageType >= 0 && leMessageType < E_MESSAGETYPE_MAX,
-               "Invalid message type");                                     // cpp:1780
+    CGS_ASSERT_STREAM_AT(leMessageType >= 0 && leMessageType < E_MESSAGETYPE_MAX,
+    "Invalid message type", CGS_ARTIST_FILE, 1780);                                     // cpp:1780
 
     for (u32 luIndex = 0; luIndex < KI_MAX_BOOSTMESSAGE_SLOTS; ++luIndex)
     {
@@ -322,7 +322,7 @@ bool BoostMessageManager::AddMessage(MessageType leMessageType, const char* lpcT
 void BoostMessageManager::RecvEvent(const CgsModule::Event* lpEvent, s32 liEventType,
                                     GuiCache* lpGuiCache)
 {
-    CGS_ASSERT(lpEvent != 0, "Invalid event pointer");                          // cpp:243
+    CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid event pointer", CGS_ARTIST_FILE, 243);                          // cpp:243
 
     switch (liEventType)
     {
@@ -337,7 +337,7 @@ void BoostMessageManager::RecvEvent(const CgsModule::Event* lpEvent, s32 liEvent
         {
             const GuiEventBoostBarStuntInfo* lpStuntInfo =
                 reinterpret_cast<const GuiEventBoostBarStuntInfo*>(lpEvent);
-            CGS_ASSERT(lpStuntInfo != 0, "lpGuiEventBoostBarStuntInfo != NULL"); // cpp:292
+            CGS_ASSERT_AT(lpStuntInfo != 0, "lpGuiEventBoostBarStuntInfo != NULL", CGS_ARTIST_FILE, 292); // cpp:292
             if (lpStuntInfo->meStuntType == 0)
             {
                 mbJumpMessagePending  = true;                                   // @0x82420A04
@@ -363,8 +363,8 @@ void BoostMessageManager::RecvEvent(const CgsModule::Event* lpEvent, s32 liEvent
         {
             const GuiSoftTakedownEvent* lpSoftTakedownEvent =
                 reinterpret_cast<const GuiSoftTakedownEvent*>(lpEvent);
-            CGS_ASSERT(lpSoftTakedownEvent != 0, "lpGuiSoftTakedownEvent != NULL"); // cpp:336
-            CGS_ASSERT(lpGuiCache != 0, "lpGuiCache != NULL");                      // cpp:337
+            CGS_ASSERT_AT(lpSoftTakedownEvent != 0, "lpGuiSoftTakedownEvent != NULL", CGS_ARTIST_FILE, 336); // cpp:336
+            CGS_ASSERT_AT(lpGuiCache != 0, "lpGuiCache != NULL", CGS_ARTIST_FILE, 322);                      // cpp:337
             if (lpSoftTakedownEvent->meAggressorIndex ==
                 static_cast<EActiveRaceCarIndex>(lpGuiCache->GetPlayerActiveRaceCarIndex()))
             {
@@ -376,8 +376,8 @@ void BoostMessageManager::RecvEvent(const CgsModule::Event* lpEvent, s32 liEvent
         case 365:   // GuiImpactEvent -- impact kind + "aggressor is the local player"
         {
             const GuiImpactEvent* lpGuiImpactEvent = reinterpret_cast<const GuiImpactEvent*>(lpEvent);
-            CGS_ASSERT(lpGuiImpactEvent != 0, "lpGuiImpactEvent != NULL");      // cpp:321
-            CGS_ASSERT(lpGuiCache != 0, "lpGuiCache != NULL");                  // cpp:322
+            CGS_ASSERT_AT(lpGuiImpactEvent != 0, "lpGuiImpactEvent != NULL", CGS_ARTIST_FILE, 321);      // cpp:321
+            CGS_ASSERT_AT(lpGuiCache != 0, "lpGuiCache != NULL", CGS_ARTIST_FILE, 337);                  // cpp:322
             if (lpGuiImpactEvent->meAggressorActiveRaceCarIndex ==
                 static_cast<EActiveRaceCarIndex>(lpGuiCache->GetPlayerActiveRaceCarIndex()))
             {
@@ -446,7 +446,7 @@ void BoostMessageManager::RecvEvent(const CgsModule::Event* lpEvent, s32 liEvent
         case 385:   // GuiDriftingEvent
         {
             const GuiDriftingEvent* lpDriftEvent = reinterpret_cast<const GuiDriftingEvent*>(lpEvent);
-            CGS_ASSERT(lpDriftEvent != 0, "lpDriftEvent");                      // cpp:273
+            CGS_ASSERT_AT(lpDriftEvent != 0, "lpDriftEvent", CGS_ARTIST_FILE, 273);                      // cpp:273
             mfDriftingDist = lpDriftEvent->mfDistance;                          // @0x8242095C
             break;
         }
@@ -454,7 +454,7 @@ void BoostMessageManager::RecvEvent(const CgsModule::Event* lpEvent, s32 liEvent
         case 386:   // GuiSpinningEvent
         {
             const GuiSpinningEvent* lpSpinEvent = reinterpret_cast<const GuiSpinningEvent*>(lpEvent);
-            CGS_ASSERT(lpSpinEvent != 0, "lpSpinEvent");                        // cpp:282
+            CGS_ASSERT_AT(lpSpinEvent != 0, "lpSpinEvent", CGS_ARTIST_FILE, 282);                        // cpp:282
             CGS_ASSERT_AT(lpSpinEvent->mfSpinAngle >= 0.0f,
                        "lpSpinEvent->mfSpinAngle >= 0.0f", CGS_ARTIST_FILE, 284);                     // cpp:284
             mfSpinAngle = lpSpinEvent->mfSpinAngle;                             // @0x824209C0
@@ -487,7 +487,7 @@ void BoostMessageManager::RecvEvent(const CgsModule::Event* lpEvent, s32 liEvent
         {
             const GuiCompletedStuntEvent* lpCompletedStuntEvent =
                 reinterpret_cast<const GuiCompletedStuntEvent*>(lpEvent);
-            CGS_ASSERT(lpCompletedStuntEvent != 0, "lpGuiCompletedStuntEvent != NULL"); // cpp:366
+            CGS_ASSERT_AT(lpCompletedStuntEvent != 0, "lpGuiCompletedStuntEvent != NULL", CGS_ARTIST_FILE, 366); // cpp:366
             HandleOnCompletedStunt(lpCompletedStuntEvent);
             break;
         }
@@ -496,7 +496,7 @@ void BoostMessageManager::RecvEvent(const CgsModule::Event* lpEvent, s32 liEvent
         {
             const GuiInProgressStuntEvent* lpInProgressStuntEvent =
                 reinterpret_cast<const GuiInProgressStuntEvent*>(lpEvent);
-            CGS_ASSERT(lpInProgressStuntEvent != 0, "lpGuiInProgressStuntEvent != NULL"); // cpp:357
+            CGS_ASSERT_AT(lpInProgressStuntEvent != 0, "lpGuiInProgressStuntEvent != NULL", CGS_ARTIST_FILE, 357); // cpp:357
             HandleOnInProgressStunt(lpInProgressStuntEvent);
             break;
         }

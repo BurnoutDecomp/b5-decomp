@@ -196,8 +196,8 @@ namespace BrnGui
     void CarSelectUnlock::GetResourcesToLoad(const CgsGui::sResourceTuple** lppResourceTuples,
                                              u32* lpuNumberOfResources) const
     {
-        CGS_ASSERT(lppResourceTuples != NULL, "Invalid pointer");   // cpp:250
-        CGS_ASSERT(lpuNumberOfResources != NULL, "Invalid pointer"); // cpp:251
+        CGS_ASSERT_STREAM_AT(lppResourceTuples != NULL, "Invalid pointer", CGS_ARTIST_FILE, 250);   // cpp:250
+        CGS_ASSERT_STREAM_AT(lpuNumberOfResources != NULL, "Invalid pointer", CGS_ARTIST_FILE, 251); // cpp:251
 
         *lppResourceTuples    = NULL;
         *lpuNumberOfResources = 0;
@@ -366,7 +366,7 @@ namespace BrnGui
     // Wait for the flow's apt components to finish initialising.
     bool CarSelectUnlock::UpdateWFInit()
     {
-        CGS_ASSERT(mpGuiCache != NULL, "Should have aquired GuiCache in the previous state");  // cpp:317
+        CGS_ASSERT_STREAM_AT(mpGuiCache != NULL, "Should have aquired GuiCache in the previous state", CGS_ARTIST_FILE, 317);  // cpp:317
 
         return mpGuiCache->AreAllAptComponentsInitialised(E_GUIFLOW_SCREEN);
     }

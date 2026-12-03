@@ -15,7 +15,7 @@
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"      // [F3] CgsCore::SPrintf (the Update commit)
 
 #include <cfloat>    // [H3c] FLT_MAX poison (Construct @0x82448340 stores 3.4028235e38)
-
+#define CGS_ARTIST_BRNSATNAVICON_FILE "..\\..\\..\\GameSource\\Gui/SatNav/BrnSatNavIcon.cpp"
 namespace BrnGui
 {
 
@@ -188,10 +188,10 @@ void CrashNavIconComponent::Construct(const char* lpcName,
 void SatNavMapIcon::Construct(const char* lpcName, CgsGui::StateInterface* lpStateInterface,
                               const char* lpcParentName)
 {
-    CGS_ASSERT(lpcName != 0,
-               "Invalid name passed to SatNavMapIcon::Construct()");            // :291 (non-gating)
-    CGS_ASSERT(lpStateInterface != 0,
-               "Invalid StateInterface passed to SatNavMapIcon::Construct()");  // :292 (non-gating)
+    CGS_ASSERT_STREAM_AT(lpcName != 0,
+    "Invalid name passed to SatNavMapIcon::Construct()", CGS_ARTIST_BRNSATNAVICON_FILE, 291);            // :291 (non-gating)
+    CGS_ASSERT_STREAM_AT(lpStateInterface != 0,
+    "Invalid StateInterface passed to SatNavMapIcon::Construct()", CGS_ARTIST_BRNSATNAVICON_FILE, 292);  // :292 (non-gating)
 
     SatNavIconComponent* lpComponent = reinterpret_cast<SatNavIconComponent*>(
         reinterpret_cast<char*>(this) - offsetof(SatNavIconComponent, mIcon));

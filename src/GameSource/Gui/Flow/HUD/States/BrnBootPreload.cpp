@@ -4,7 +4,7 @@
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"          // CgsModule::VariableEventQueue (the in-queue)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameSource/Gui/BrnGuiCache.h"                                   // GuiCache::EnsureResourcesAreLoaded (the stage gates)
-
+#define CGS_ARTIST_BRNBOOTPRELOAD_FILE "..\\..\\..\\GameSource\\Gui/Flow/HUD/States/BrnBootPreload.cpp"
 // BrnGui::BootPreload -- reconstructed from BURNOUT_X360_ARTIST.XEX
 //   (OnEnter @0x82473A10, OnLeave @0x82473A60, Update @0x82477F28,
 //    GetResourcesToLoad @0x82508070 -- inline in the header).
@@ -243,13 +243,13 @@ namespace BrnGui
                 if (mpGuiCache == 0)
                 {
                     GuiCache* lpCache = reinterpret_cast<const GuiEventCache*>(lpEvent)->mpCachePointer;
-                    CGS_ASSERT(lpCache != 0, "Invalid cache in BrnBootPreload::Update");
+                    CGS_ASSERT_STREAM_AT(lpCache != 0, "Invalid cache in BrnBootPreload::Update", CGS_ARTIST_BRNBOOTPRELOAD_FILE, 236);
                     mpGuiCache = lpCache;
                 }
             }
             else
             {
-                CGS_FAIL("Unexpected event in IntroHudState::Update");
+                CGS_FAIL_AT("Unexpected event in IntroHudState::Update", CGS_ARTIST_BRNBOOTPRELOAD_FILE, 244);
             }
         }
 

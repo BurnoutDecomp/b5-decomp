@@ -356,11 +356,11 @@ void CreditsTextRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEvent
         CgsResource::SafeResourceHandle<CgsResource::Font> lFont;
         lFont.mpResourceMemory = lpNotification->mResourceHandle.mpResourceMemory;
         lFont.mpSourceEntry = lpNotification->mResourceHandle.mpSourceEntry;
-        CGS_ASSERT(lFont.mpResourceMemory && *static_cast<void**>(lFont.mpResourceMemory),
-                   "Invalid resource data sent AboveCarRenderer::RecvEvent");
+        CGS_ASSERT_STREAM_AT(lFont.mpResourceMemory && *static_cast<void**>(lFont.mpResourceMemory),
+    "Invalid resource data sent AboveCarRenderer::RecvEvent", CGS_ARTIST_FILE, 162);
         if (lpNotification->meRequestType == 16)
         {
-            CGS_ASSERT(!lFont.IsNull(), "lpFont != CgsResource::NULLResourceHandle");
+            CGS_ASSERT_AT(!lFont.IsNull(), "lpFont != CgsResource::NULLResourceHandle", CGS_ARTIST_FILE, 168);
             const char* lpcFamily = lFont->macTypefaceFamilyName;
             if (_strnicmp(lpcFamily, "B5EAConDisS", 11) == 0)
                 mpNormalFont = lFont;

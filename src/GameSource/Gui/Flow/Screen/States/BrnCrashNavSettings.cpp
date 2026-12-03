@@ -290,8 +290,8 @@ namespace BrnGui
         }
 
         const GuiEventCache* lpCacheEvent = reinterpret_cast<const GuiEventCache*>(lpEvent);
-        CGS_ASSERT(lpCacheEvent->mpCachePointer != 0,
-                   "Invalid cache in CrashNavSettings::HandleGuiCacheEvent");   // cpp:956
+        CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer != 0,
+    "Invalid cache in CrashNavSettings::HandleGuiCacheEvent", CGS_ARTIST_FILE, 956);   // cpp:956
 
         mpGuiCache = lpCacheEvent->mpCachePointer;
     }
@@ -354,7 +354,7 @@ namespace BrnGui
     // build can reach anyway: the caller below is itself parked.
     bool CrashNavSettings::SteelWheelsSponsorCode(const char* lpacProductCode)
     {
-        CGS_ASSERT(lpacProductCode != 0, "NULL match product code string");   // cpp:612
+        CGS_ASSERT_STREAM_AT(lpacProductCode != 0, "NULL match product code string", CGS_ARTIST_FILE, 612);   // cpp:612
 
         static bool sbLogged = false;
         if (!sbLogged)

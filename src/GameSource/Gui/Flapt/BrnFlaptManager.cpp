@@ -6,7 +6,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"   // CgsDev::PerfMonCpu
 #include "GameShared/GameClasses/Graphics/ImmediateMode/CgsIm2d.h"          // CgsGraphics::Im2d::EndRendering (the render-buffer frame flush)
-
+#define CGS_ARTIST_BRNFLAPTMANAGER_FILE "..\\..\\..\\GameSource\\Gui/Flapt/BrnFlaptManager.cpp"
 // BrnFlapt::FlaptManager member functions, reconstructed from
 // BURNOUT_X360_ARTIST.XEX. This TU (class:BrnFlapt::FlaptManager) bodies the one
 // X360-emitted function:
@@ -58,10 +58,10 @@ void FlaptManager::Construct(CgsGui::ImRendererSet* lpImRenderers,
                              const RGBA* lpAlternateTextColours,
                              int liNumAlternateColours)
 {
-    CGS_ASSERT(lpImRenderers != 0, "lpImRenderers");
-    CGS_ASSERT(lpTextRenderer != 0, "lpTextRenderer");
-    CGS_ASSERT(lpLanguageManager != 0, "lpLanguageManager");
-    CGS_ASSERT(lpFonts != 0, "lpFonts");
+    CGS_ASSERT_AT(lpImRenderers != 0, "lpImRenderers", CGS_ARTIST_BRNFLAPTMANAGER_FILE, 58);
+    CGS_ASSERT_AT(lpTextRenderer != 0, "lpTextRenderer", CGS_ARTIST_BRNFLAPTMANAGER_FILE, 59);
+    CGS_ASSERT_AT(lpLanguageManager != 0, "lpLanguageManager", CGS_ARTIST_BRNFLAPTMANAGER_FILE, 60);
+    CGS_ASSERT_AT(lpFonts != 0, "lpFonts", CGS_ARTIST_BRNFLAPTMANAGER_FILE, 61);
 
     mePrepareStage = E_PREPARESTAGE_START;
     meReleaseStage = E_RELEASESTAGE_DONE;
@@ -126,7 +126,7 @@ bool FlaptManager::Prepare(CgsMemory::LinearMalloc* lpLinear)
         return true;
 
     default:
-        CGS_FAIL("Got bad prepare stage in FlaptManager::Prepare");
+        CGS_FAIL_STREAM_AT("Got bad prepare stage in FlaptManager::Prepare", CGS_ARTIST_BRNFLAPTMANAGER_FILE, 135);
         return false;
     }
 }
@@ -145,7 +145,7 @@ bool FlaptManager::Release()
         return true;
 
     default:
-        CGS_FAIL("Got bad release stage in FlaptManager::Release");
+        CGS_FAIL_STREAM_AT("Got bad release stage in FlaptManager::Release", CGS_ARTIST_BRNFLAPTMANAGER_FILE, 169);
         return false;
     }
 }
@@ -176,7 +176,7 @@ void FlaptManager::RegisterFlaptFile(FlaptFiles leFile,
 void FlaptManager::SetSoundTriggerHandler(
     MovieClipInstance::SoundTriggerCallback lpCallback, void* lpUserData)
 {
-    CGS_ASSERT(lpCallback != 0, "lpCallback");
+    CGS_ASSERT_AT(lpCallback != 0, "lpCallback", CGS_ARTIST_BRNFLAPTMANAGER_FILE, 208);
     MovieClipInstance::SetSoundTriggerHandler(lpCallback, lpUserData);
 }
 

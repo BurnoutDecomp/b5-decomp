@@ -265,7 +265,7 @@ namespace BrnGui
 
     void GuiCacheDebugComponent::Construct(GuiModule* lpGuiModule)
     {
-        CGS_ASSERT(lpGuiModule != 0, "Invalid Gui module passed to GuiCacheDebugComponent::Construct");
+        CGS_ASSERT_STREAM_AT(lpGuiModule != 0, "Invalid Gui module passed to GuiCacheDebugComponent::Construct", CGS_ARTIST_FILE, 59);
 
         // Original base Construct resolves to empty8284CB38; no base data reset.
         mpGuiModule                      = lpGuiModule;

@@ -332,7 +332,7 @@ void GuiOverlaysDirector::Update(CgsGui::CgsGuiModuleIO::InputBuffer* lpGuiInput
 
     CgsGui::CgsGuiModuleIO::InputBuffer::GuiEventInputQueue* lpEventQueue =
         lpGuiInputBuffer->GetGuiEvents();
-    CGS_ASSERT(lpEventQueue != NULL, "lpEventQueue != NULL");
+    CGS_ASSERT_AT(lpEventQueue != NULL, "lpEventQueue != NULL", CGS_ARTIST_FILE, 82);
 
     const CgsModule::Event* lpEvent = NULL;
     s32 liEventSize = 0;

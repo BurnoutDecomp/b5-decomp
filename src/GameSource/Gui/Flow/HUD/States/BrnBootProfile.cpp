@@ -281,7 +281,7 @@ namespace BrnGui
         default:
             // The X360 streams the same "Unhandled number of options" assert (cpp:223)
             // and still falls through to the resend.
-            CGS_FAIL("Unhandled number of options in profile message displayer\n");
+            CGS_FAIL_STREAM_AT("Unhandled number of options in profile message displayer\n", CGS_ARTIST_FILE, 223);
             break;
         }
 

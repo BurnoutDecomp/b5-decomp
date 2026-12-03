@@ -762,7 +762,7 @@ namespace BrnGui
                 const GuiEventCache* lpCacheEvent =
                     reinterpret_cast<const GuiEventCache*>(lpEvent);
                 // The X360 streams "Invalid gui cached" into the assert buffer (cpp:239).
-                CGS_ASSERT(lpCacheEvent->mpCachePointer != 0, "Invalid gui cached");
+                CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer != 0, "Invalid gui cached", CGS_ARTIST_FILE, 239);
                 mpGuiCache = lpCacheEvent->mpCachePointer;
 
                 const s32 liDisconnectError = mpGuiCache->GetDoDisconnectPopupError();   // lwz +0x4B40
@@ -812,7 +812,7 @@ namespace BrnGui
 
             case 44:   // network in-game failed (the DWARF HandleInGameFailedEvent body,
                        // inlined here by the X360 build)
-                CGS_ASSERT(mpGuiCache != 0, "mpGuiCache");   // cpp:568
+                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 378);   // cpp:568
                 if (mpGuiCache->IsOnline())
                     PostOverlayRequest(mpStateInterface, "OnLostConn");
                 break;
@@ -833,7 +833,7 @@ namespace BrnGui
             case 81:   // car select/unlock request (payload word: 1 == go)
                 if (*reinterpret_cast<const s32*>(lpEvent) != 1)
                     break;
-                CGS_ASSERT(mpGuiCache != 0, "mpGuiCache");   // cpp:378
+                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 443);   // cpp:378
                 // GuiCache::mbIsInEvent (the committed accessor named it from its
                 // road-rule consumer).
                 if (mpGuiCache->GetInEventColouringGate())
@@ -857,7 +857,7 @@ namespace BrnGui
             }
 
             case 132:  // invite complete (payload word 0 == lift the network suspension)
-                CGS_ASSERT(lpEvent != 0, "lpInviteCompleteEvent");   // cpp:587
+                CGS_ASSERT_AT(lpEvent != 0, "lpInviteCompleteEvent", CGS_ARTIST_FILE, 587);   // cpp:587
                 if (*reinterpret_cast<const u32*>(lpEvent) == 0)
                 {
                     CgsGui::GuiEventNetworkSuspension lSuspension;
@@ -917,8 +917,8 @@ namespace BrnGui
 
             case 291:  // offline event finished
             {
-                CGS_ASSERT(mpGuiCache != 0, "mpGuiCache");                        // cpp:461
-                CGS_ASSERT(mpGuiCache->GetGuiTracker() != 0, "mpGuiCache->GetGuiTracker()");   // cpp:462
+                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 461);                        // cpp:461
+                CGS_ASSERT_AT(mpGuiCache->GetGuiTracker() != 0, "mpGuiCache->GetGuiTracker()", CGS_ARTIST_FILE, 444);   // cpp:462
                 mpGuiCache->GetGuiTracker()->ClearTracker();
                 const s32 liGameModeType = mpGuiCache->GetGameMode();
                 const bool lbShowtime =
@@ -939,8 +939,8 @@ namespace BrnGui
 
             case 320:  // online event finished
             {
-                CGS_ASSERT(mpGuiCache != 0, "mpGuiCache");                        // cpp:443
-                CGS_ASSERT(mpGuiCache->GetGuiTracker() != 0, "mpGuiCache->GetGuiTracker()");   // cpp:444
+                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 568);                        // cpp:443
+                CGS_ASSERT_AT(mpGuiCache->GetGuiTracker() != 0, "mpGuiCache->GetGuiTracker()", CGS_ARTIST_FILE, 462);   // cpp:444
                 mpGuiCache->GetGuiTracker()->ClearTracker();
                 const s32 liGameModeType = mpGuiCache->GetGameMode();
                 const bool lbShowtime =
@@ -952,7 +952,7 @@ namespace BrnGui
 
             case 322:  // entering-online state (payload byte @+9 == proceed)
                 // The X360 streams the message through StrStream (cpp:418); plain form kept.
-                CGS_ASSERT(mpGuiCache != 0, "INVALID MPGUICACHE IN INGAME::UPDATE");
+                CGS_ASSERT_STREAM_AT(mpGuiCache != 0, "INVALID MPGUICACHE IN INGAME::UPDATE", CGS_ARTIST_FILE, 418);
                 if (mpGuiCache->IsOnline() &&
                     reinterpret_cast<const u8*>(lpEvent)[9] != 0)
                 {
@@ -984,7 +984,7 @@ namespace BrnGui
                 break;
 
             default:
-                CGS_FAIL("Unexpected event in InGame::Update");   // cpp:624
+                CGS_FAIL_AT("Unexpected event in InGame::Update", CGS_ARTIST_FILE, 624);   // cpp:624
                 break;
             }
         }

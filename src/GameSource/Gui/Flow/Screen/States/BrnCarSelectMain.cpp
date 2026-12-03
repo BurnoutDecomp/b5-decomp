@@ -65,7 +65,7 @@ namespace BrnGui
     // ---- Construct @ 0x824BBC20 ---------------------------------------------------
     void CarSelectMain::Construct(CgsID liId, CgsFsm::ScriptedFsm* lpFsm)
     {
-        CGS_ASSERT(lpFsm != 0, "Invalid ScriptedFsm ptr");   // cpp:133
+        CGS_ASSERT_STREAM_AT(lpFsm != 0, "Invalid ScriptedFsm ptr", CGS_ARTIST_FILE, 133);   // cpp:133
 
         CgsGui::State::Construct(liId, lpFsm);
 
@@ -85,8 +85,8 @@ namespace BrnGui
     void CarSelectMain::GetResourcesToLoad(const CgsGui::sResourceTuple** lppResourceTuples,
                                            u32* lpuNumberOfResources) const
     {
-        CGS_ASSERT(lppResourceTuples != 0, "Invalid pointer");    // cpp:935
-        CGS_ASSERT(lpuNumberOfResources != 0, "Invalid pointer"); // cpp:936
+        CGS_ASSERT_STREAM_AT(lppResourceTuples != 0, "Invalid pointer", CGS_ARTIST_FILE, 935);    // cpp:935
+        CGS_ASSERT_STREAM_AT(lpuNumberOfResources != 0, "Invalid pointer", CGS_ARTIST_FILE, 936); // cpp:936
 
         *lppResourceTuples    = 0;
         *lpuNumberOfResources = 0;
@@ -512,7 +512,7 @@ namespace BrnGui
         mpStateInterface->PlayAptMovie("", 3);
 
         // cpp:213 -- the streamed-message form of the assert in the X360 image.
-        CGS_ASSERT(mpGuiCache != 0, "Invalid GuiCache pointer here");
+        CGS_ASSERT_STREAM_AT(mpGuiCache != 0, "Invalid GuiCache pointer here", CGS_ARTIST_FILE, 213);
 
         mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
 
@@ -652,8 +652,8 @@ namespace BrnGui
     {
         // cpp:686. The X360 streams this text into the assert buffer; the message is the
         // ORIGINAL copy-paste from OnlineGameRoomPlayerInfo (kept verbatim).
-        CGS_ASSERT(lpLaunchedEvent != 0,
-                   "Invalid event sent to OnlineGameRoomPlayerInfo::HandleLaunchedEvent");
+        CGS_ASSERT_STREAM_AT(lpLaunchedEvent != 0,
+    "Invalid event sent to OnlineGameRoomPlayerInfo::HandleLaunchedEvent", CGS_ARTIST_FILE, 686);
 
         const GuiEventLaunchedPayload* lpPayload =
             reinterpret_cast<const GuiEventLaunchedPayload*>(lpLaunchedEvent);
@@ -681,8 +681,8 @@ namespace BrnGui
         // text (cpp:755) then the streamed message (cpp:756, again the original
         // OnlineGameRoomPlayerInfo copy-paste).
         CGS_ASSERT_AT(lpLeftGameEvent != 0, "lpLeftGameEvent", CGS_ARTIST_FILE, 755);                            // cpp:755
-        CGS_ASSERT(lpLeftGameEvent != 0,
-                   "Invalid event sent to OnlineGameRoomPlayerInfo::HandleLeftGameEvent"); // cpp:756
+        CGS_ASSERT_STREAM_AT(lpLeftGameEvent != 0,
+    "Invalid event sent to OnlineGameRoomPlayerInfo::HandleLeftGameEvent", CGS_ARTIST_FILE, 756); // cpp:756
 
         const GuiEventLeftGamePayload* lpPayload =
             reinterpret_cast<const GuiEventLeftGamePayload*>(lpLeftGameEvent);
@@ -842,8 +842,8 @@ namespace BrnGui
     void CarSelectMain::GetResourcesToLoadForCarSelect(const CgsGui::sResourceTuple** lppResourceTuples,
                                                        u32* lpuNumberOfResources) const
     {
-        CGS_ASSERT(lppResourceTuples != 0, "Invalid pointer");    // cpp:955
-        CGS_ASSERT(lpuNumberOfResources != 0, "Invalid pointer"); // cpp:956
+        CGS_ASSERT_STREAM_AT(lppResourceTuples != 0, "Invalid pointer", CGS_ARTIST_FILE, 955);    // cpp:955
+        CGS_ASSERT_STREAM_AT(lpuNumberOfResources != 0, "Invalid pointer", CGS_ARTIST_FILE, 956); // cpp:956
 
         *lppResourceTuples    = GetResourcesToLoad();
         *lpuNumberOfResources = GetNumberResourcesToLoad();
@@ -873,8 +873,8 @@ namespace BrnGui
 
             if (luNumberOfResources != 0)
             {
-                CGS_ASSERT(lpResourceTuples != 0,
-                           "resource count > 1, but resource list pointer is zero");   // cpp:246
+                CGS_ASSERT_STREAM_AT(lpResourceTuples != 0,
+    "resource count > 1, but resource list pointer is zero", CGS_ARTIST_FILE, 246);   // cpp:246
 
                 // Still streaming -- stay in this state and re-try next frame.
                 if (!mpGuiCache->EnsureResourcesAreLoaded(lpResourceTuples, luNumberOfResources))
@@ -891,8 +891,8 @@ namespace BrnGui
 
         case E_CARSELECT_LOADING_COMPONENTS:
             // "aquired" is the original spelling baked into the image.
-            CGS_ASSERT(mpGuiCache != 0,
-                       "Should have aquired GuiCache in the previous state");   // cpp:269
+            CGS_ASSERT_STREAM_AT(mpGuiCache != 0,
+    "Should have aquired GuiCache in the previous state", CGS_ARTIST_FILE, 269);   // cpp:269
 
             if (mpGuiCache->AreAllAptComponentsInitialised(E_GUIFLOW_SCREEN))
             {
@@ -1109,8 +1109,8 @@ namespace BrnGui
     {
         //  /  -- the streamed text is the original copy-paste from
         // OnlineGameRoomPlayerInfo, as in the sibling HandleLaunchedEvent/HandleLeftGameEvent.
-        CGS_ASSERT(lpEvent != 0,
-                   "Invalid event sent to OnlineGameRoomPlayerInfo::HandleLaunchingEvent");
+        CGS_ASSERT_STREAM_AT(lpEvent != 0,
+    "Invalid event sent to OnlineGameRoomPlayerInfo::HandleLaunchingEvent", CGS_ARTIST_FILE, 712);
         CGS_ASSERT_AT(lpEvent != 0, "lpLaunchingEvent", CGS_ARTIST_FILE, 716);
         CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 719);
 

@@ -1,7 +1,7 @@
 #include "GameSource/Gui/Flow/Screen/Components/BrnCrashNavLegend.h"
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
-
+#define CGS_ARTIST_BRNCRASHNAVLEGEND_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnCrashNavLegend.cpp"
 // BrnGui::CrashNavLegend -- reconstructed from BURNOUT_X360_ARTIST.XEX.
 //
 // Bodied here (4 ledger functions, DWARF primary file
@@ -43,8 +43,8 @@ const char* const CrashNavLegend::KAPC_LEGEND_HELP_STRINGS[9] =
 void CrashNavLegend::Construct(const char* lpacName, CgsGui::StateInterface* lpStateInterface,
                                const char* lpacParentName)
 {
-    CGS_ASSERT(lpacName != 0, "Invalid name sent to CrashNavLegend::Construct");                     // :84
-    CGS_ASSERT(lpStateInterface != 0, "Invalid state interface sent to CrashNavLegend::Construct");  // :85
+    CGS_ASSERT_STREAM_AT(lpacName != 0, "Invalid name sent to CrashNavLegend::Construct", CGS_ARTIST_BRNCRASHNAVLEGEND_FILE, 84);                     // :84
+    CGS_ASSERT_STREAM_AT(lpStateInterface != 0, "Invalid state interface sent to CrashNavLegend::Construct", CGS_ARTIST_BRNCRASHNAVLEGEND_FILE, 85);  // :85
 
     CgsGui::GuiComponent::Construct(lpacName, lpStateInterface, lpacParentName);
     mHelpStringTextField.Construct(KAC_HELP_STRING_TEXT_FIELD_NAME, lpStateInterface, macName);

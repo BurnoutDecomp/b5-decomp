@@ -537,7 +537,7 @@ namespace BrnGui
         switch (meCurrentState)
         {
         case E_RESULTS_STATE_INVALID:
-            CGS_FAIL("Invalid state");            // cpp:622
+            CGS_FAIL_STREAM_AT("Invalid state", CGS_ARTIST_FILE, 622);            // cpp:622
             break;
 
         case E_RESULTS_STATE_UNLOADED:
@@ -896,7 +896,7 @@ namespace BrnGui
                               ButtonIconComponent::E_PADBUTTON_INVISIBLE,
                               ButtonIconComponent::E_PADBUTTON_INVISIBLE);
 
-        CGS_ASSERT(mResults.meFinishedGameModeType >= 0, "Invalid finish position");  // cpp:1312
+        CGS_ASSERT_STREAM_AT(mResults.meFinishedGameModeType >= 0, "Invalid finish position", CGS_ARTIST_FILE, 1312);  // cpp:1312
 
         const s32 liGameMode            = mResults.meFinishedGameModeType;
         const s32 liFinishPositionIndex = mResults.miPlayerFinishPosition - 1;
@@ -1469,8 +1469,8 @@ namespace BrnGui
                 // Latched ONCE: the X360 guards the whole arm on `if (!mpGuiCache)`.
                 if (mpGuiCache == 0)
                 {
-                    CGS_ASSERT(*reinterpret_cast<GuiCache* const*>(lpEvent),
-                               "Invalid cache in InstantResultsState::UpdateLoadingScreen"); // cpp:831
+                    CGS_ASSERT_STREAM_AT(*reinterpret_cast<GuiCache* const*>(lpEvent),
+    "Invalid cache in InstantResultsState::UpdateLoadingScreen", CGS_ARTIST_FILE, 831); // cpp:831
 
                     mpGuiCache = *reinterpret_cast<GuiCache* const*>(lpEvent);
 
@@ -1552,7 +1552,7 @@ namespace BrnGui
             {
                 BrnProgression::Profile* lpProfile =
                     *reinterpret_cast<BrnProgression::Profile* const*>(lpEvent);
-                CGS_ASSERT(lpProfile, "lpProfileEvent->mpProgressionProfile");   // cpp:957
+                CGS_ASSERT_AT(lpProfile, "lpProfileEvent->mpProgressionProfile", CGS_ARTIST_FILE, 957);   // cpp:957
                 mLicense.SetProfilePointer(lpProfile);
                 CGS_ASSERT(lpProfile, "NULL != lpProfile");   // BrnPhotoBoothComponent.h:280
                 mPhotoBoothComponent.SetProfilePointer(lpProfile);
@@ -2069,20 +2069,20 @@ namespace BrnGui
                    "E_ACTIVE_SUBSTATE_EVENT_CAR_UNLOCK == meActiveSubState", CGS_ARTIST_FILE, 2315);
         if (meSubStateState == E_SUBSTATE_SET_UP_COMPONENTS)
         {
-            CGS_ASSERT(meCarUnlockPresentationStage == E_CAR_UNLOCK_PRESENTATION_WAITING,
-                       "E_CAR_UNLOCK_PRESENTATION_WAITING == meCarUnlockPresentationStage");
+            CGS_ASSERT_AT(meCarUnlockPresentationStage == E_CAR_UNLOCK_PRESENTATION_WAITING,
+                       "E_CAR_UNLOCK_PRESENTATION_WAITING == meCarUnlockPresentationStage", CGS_ARTIST_FILE, 2321);
             mResultsIcon.SetState("Invisible");
             const bool lbFound = IsXSCarInUnlockedArray(
                 miCurrentCarUnlockIndex, &miCurrentCarUnlockIndex, &mCarUnlockId);
-            CGS_ASSERT(lbFound, "IsXSCarInUnlockedArray( miCurrentCarUnlockIndex, &miCurrentCarUnlockIndex, &mCarUnlockId )");
-            CGS_ASSERT(mCarUnlockId != 0, "Couldn't find an XS (pattern livery) car in the unlocked car list!");
+            CGS_ASSERT_AT(lbFound, "IsXSCarInUnlockedArray( miCurrentCarUnlockIndex, &miCurrentCarUnlockIndex, &mCarUnlockId )", CGS_ARTIST_FILE, 2327);
+            CGS_ASSERT_AT(mCarUnlockId != 0, "Couldn't find an XS (pattern livery) car in the unlocked car list!", CGS_ARTIST_FILE, 2330);
             mUnlockedXSCarComponent.SetCarInfo(mCarUnlockId, static_cast<BrnGuiResourceId>(122));
             CGS_ASSERT(mpGuiCache != 0, "mpGuiCache");
             const BrnResource::VehicleList* lpVehicles = mpGuiCache->GetWorldDataController()->GetVehicleList();
-            CGS_ASSERT(lpVehicles != 0, "lpVehicleList");
+            CGS_ASSERT_AT(lpVehicles != 0, "lpVehicleList", CGS_ARTIST_FILE, 2343);
             const s32 liIndex = lpVehicles->GetVehicleIndex(mCarUnlockId);
             const BrnResource::VehicleListEntry* lpVehicle = liIndex < 0 ? 0 : lpVehicles->GetVehicleData(liIndex);
-            CGS_ASSERT(lpVehicle != 0, "lpVehicleListEntry");
+            CGS_ASSERT_AT(lpVehicle != 0, "lpVehicleListEntry", CGS_ARTIST_FILE, 2345);
 
             GuiEventAudioGenericSequence lAudio;
             std::memcpy(lAudio.maData, &lpVehicle->mRivalUnlockName, sizeof(lAudio.maData));
@@ -2209,16 +2209,16 @@ namespace BrnGui
         if (meSubStateState == E_SUBSTATE_SET_UP_COMPONENTS)
         {
             mResultsIcon.SetState("Invisible");
-            CGS_ASSERT(mResults.mNewlyUnlockedFreeCarID != 0,
-                       "Couldn't find an free car in the unlocked free car list!");
+            CGS_ASSERT_AT(mResults.mNewlyUnlockedFreeCarID != 0,
+                       "Couldn't find an free car in the unlocked free car list!", CGS_ARTIST_FILE, 2089);
             mPendingFreeCarId = mResults.mNewlyUnlockedFreeCarID;
             mUnlockedFreeCarComponent.SetCarInfo(mPendingFreeCarId, static_cast<BrnGuiResourceId>(121));
-            CGS_ASSERT(mpGuiCache != 0, "mpGuiCache");
+            CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 2100);
             const BrnResource::VehicleList* lpVehicles = mpGuiCache->GetWorldDataController()->GetVehicleList();
-            CGS_ASSERT(lpVehicles != 0, "lpVehicleList");
+            CGS_ASSERT_AT(lpVehicles != 0, "lpVehicleList", CGS_ARTIST_FILE, 2102);
             const s32 liIndex = lpVehicles->GetVehicleIndex(mPendingFreeCarId);
             const BrnResource::VehicleListEntry* lpVehicle = liIndex < 0 ? 0 : lpVehicles->GetVehicleData(liIndex);
-            CGS_ASSERT(lpVehicle != 0, "lpVehicleListEntry");
+            CGS_ASSERT_AT(lpVehicle != 0, "lpVehicleListEntry", CGS_ARTIST_FILE, 2104);
             GuiEventAudioGenericSequence lAudio;
             std::memcpy(lAudio.maData, &lpVehicle->mRivalUnlockName, sizeof(lAudio.maData));
             mpStateInterface->OutputGuiEvent(lAudio);
@@ -2469,12 +2469,12 @@ namespace BrnGui
                        "E_NEW_RIVALS_PRESENTATION_WAITING == meNewRivalsPresentationStage");
             mResultsIcon.SetState("Invisible");
             mPendingRivalId = mResults.mNewlyUnlockedRivalID;
-            CGS_ASSERT(mpGuiCache != 0, "mpGuiCache");
+            CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 2910);
             const BrnResource::VehicleList* vehicles = mpGuiCache->GetWorldDataController()->GetVehicleList();
-            CGS_ASSERT(vehicles != 0, "lpVehicleList");
+            CGS_ASSERT_AT(vehicles != 0, "lpVehicleList", CGS_ARTIST_FILE, 2912);
             const s32 index = vehicles->GetVehicleIndex(mPendingRivalId);
             const BrnResource::VehicleListEntry* entry = index < 0 ? 0 : vehicles->GetVehicleData(index);
-            CGS_ASSERT(entry != 0, "lpVehicleListEntry");
+            CGS_ASSERT_AT(entry != 0, "lpVehicleListEntry", CGS_ARTIST_FILE, 2914);
             GuiEventPostEventNewRivalSequenceStart sequence;
             sequence.mRivalUnlockName = entry->mRivalUnlockName;
             sequence.mVoiceOver = entry->GetRivalReleasedVoiceOverKeyHash();
@@ -2514,7 +2514,7 @@ namespace BrnGui
             break;
         case E_NEW_RIVALS_PRESENTATION_SHOWING_RIVAL_SET_UP_TEXT:
         {
-            CGS_ASSERT(mPendingRivalId != 0, "Cannot display a rival if we don't know who they are!");
+            CGS_ASSERT_STREAM_AT(mPendingRivalId != 0, "Cannot display a rival if we don't know who they are!", CGS_ARTIST_FILE, 2984);
             mNewRivalsIcon.SetState(2u);
             char car[24], text[32];
             CgsIDConvertToString(mPendingRivalId, car);

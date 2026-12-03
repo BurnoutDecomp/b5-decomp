@@ -407,7 +407,7 @@ void FriendsListComponent::SetEntryData(s8 liRow, const char* lpcText, s32 leSta
                                         bool lbLocalise)
 {
     CGS_ASSERT(liRow >= 0 && liRow < KI_VISIBLE_ROWS, "Invalid index: \n");   // cpp:0x339
-    CGS_ASSERT(lpcText != 0, "lpcPlayerName != NULL");                        // cpp:0x33A
+    CGS_ASSERT_AT(lpcText != 0, "lpcPlayerName != NULL", CGS_ARTIST_FILE, 826);                        // cpp:0x33A
 
     FriendsListEntry& lrEntry = maEntries[liRow];                   // +0x8A0 + row*0x98
     lrEntry.SetHighlightable(true);                                // entry vtable+4 @0x82422DB8

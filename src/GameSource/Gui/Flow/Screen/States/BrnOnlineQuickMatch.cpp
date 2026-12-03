@@ -314,7 +314,7 @@ namespace BrnGui
     // ================================================================================
     bool OnlineQuickMatch::CheckPrivileges()
     {
-        CGS_ASSERT(mpGuiCache != 0, "mpGuiCache");
+        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 655);
         return mpGuiCache->IsMultiplayerAllowed();
     }
 
@@ -372,7 +372,7 @@ namespace BrnGui
     // ================================================================================
     void OnlineQuickMatch::HandleSearchResultsEvent(const GuiEventNetworkCustomMatchResults* lpSearchResults)
     {
-        CGS_ASSERT(lpSearchResults != 0, "Invalid event in HandleSearchResultsEvent");
+        CGS_ASSERT_STREAM_AT(lpSearchResults != 0, "Invalid event in HandleSearchResultsEvent", CGS_ARTIST_FILE, 511);
         CGS_ASSERT_AT(lpSearchResults->miNumGames == 0,
                    "Should only get this in quickmatch if the search failed!", CGS_ARTIST_FILE, 512);
 
@@ -391,7 +391,7 @@ namespace BrnGui
     // ================================================================================
     void OnlineQuickMatch::HandleControllerInput(const CgsModule::Event* lpEvent)
     {
-        CGS_ASSERT(lpEvent != 0, "Invalid event sent to OnlineQuickMatch::HandleControllerInput");
+        CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid event sent to OnlineQuickMatch::HandleControllerInput", CGS_ARTIST_FILE, 316);
 
         if (meSubState == E_SUBSTATE_NO_GAMES_FOUND)
         {
@@ -410,7 +410,7 @@ namespace BrnGui
     // ================================================================================
     void OnlineQuickMatch::HandleControllerInputNoGames(const CgsModule::Event* lpEvent)
     {
-        CGS_ASSERT(lpEvent != 0, "Invalid event sent to OnlineQuickMatch::HandleControllerInputNoGames");
+        CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid event sent to OnlineQuickMatch::HandleControllerInputNoGames", CGS_ARTIST_FILE, 352);
 
         const ControllerButtonPayload* lpInput = reinterpret_cast<const ControllerButtonPayload*>(lpEvent);
 
@@ -462,8 +462,8 @@ namespace BrnGui
     // ================================================================================
     void OnlineQuickMatch::HandleControllerInputNoGamesInGame(const CgsModule::Event* lpEvent)
     {
-        CGS_ASSERT(lpEvent != 0,
-                   "Invalid event sent to OnlineCustomMatch::HandleControllerInputNoGamesInGame");
+        CGS_ASSERT_STREAM_AT(lpEvent != 0,
+    "Invalid event sent to OnlineCustomMatch::HandleControllerInputNoGamesInGame", CGS_ARTIST_FILE, 434);
 
         const ControllerButtonPayload* lpInput = reinterpret_cast<const ControllerButtonPayload*>(lpEvent);
 

@@ -239,8 +239,8 @@ void OnlinePlay::HandleControllerInput(const CgsModule::Event* lpEvent)
 // ------------------------------------------------ HandleControllerInputMainMenu @ 0x824A7488
 void OnlinePlay::HandleControllerInputMainMenu(const GuiEventControllerInputPressed* lpEvent)
 {
-    CGS_ASSERT(lpEvent != NULL,
-               "Invalid event sent to OnlinePlay::HandleControllerInputMainMenu");
+    CGS_ASSERT_STREAM_AT(lpEvent != NULL,
+    "Invalid event sent to OnlinePlay::HandleControllerInputMainMenu", CGS_ARTIST_FILE, 519);
 
     // The controller action id rides in the event's second word (raw payload view).
     const s32 liAction =
@@ -352,7 +352,7 @@ void OnlinePlay::HandleGuiCacheEvent(const GuiEventCache* lpEvent)
 {
     // The event's carried cache rides in its leading word (the X360 asserts on *a2).
     GuiCache* lpCache = *reinterpret_cast<GuiCache* const*>(lpEvent);
-    CGS_ASSERT(lpCache != NULL, "Invalid cache in OnlinePlay::HandleGuiCacheEvent");
+    CGS_ASSERT_STREAM_AT(lpCache != NULL, "Invalid cache in OnlinePlay::HandleGuiCacheEvent", CGS_ARTIST_FILE, 745);
 
     if (mpGuiCache == NULL)
         mpGuiCache = lpCache;
@@ -561,8 +561,8 @@ void OnlinePlay::Update()
             }
             else if (luNotificationId == XN_LIVE_INVITE_ACCEPTED)
             {
-                CGS_FAIL("Invite notification processed by Online main menu screen. "
-                                  "This could break cross game invites\n");
+                CGS_FAIL_STREAM_AT("Invite notification processed by Online main menu screen. This could break cross game invites\n",
+    CGS_ARTIST_FILE, 279);
             }
         }
     }

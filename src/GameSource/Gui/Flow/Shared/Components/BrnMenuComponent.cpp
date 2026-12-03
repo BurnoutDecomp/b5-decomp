@@ -14,7 +14,7 @@
 #include "GameSource/Gui/BrnGuiCache.h"                // BrnGui::GuiCache (AppendExpectedAptComponent)
 
 #include <cstring>   // std::strlen (name-length assert)
-
+#define CGS_ARTIST_BRNMENUCOMPONENT_FILE "..\\..\\..\\GameSource\\Gui/Flow/Shared/Components/BrnMenuComponent.cpp"
 namespace BrnGui
 {
     using CgsGui::StateInterface;
@@ -32,9 +32,9 @@ namespace BrnGui
     void MenuComponent::Construct(const char* lpacName, StateInterface* lpStateInterface,
                                   s32 liCount, const char* lpacParentName, u64 luAptId)
     {
-        CGS_ASSERT(lpStateInterface != 0, "Invalid stat interface passed");
-        CGS_ASSERT(lpacName != 0, "Invalid name passed in");
-        CGS_ASSERT(liCount <= KI_MAX_MENU_ITEMS, "Too many items in menu for current setting in SelectableGroup");
+        CGS_ASSERT_STREAM_AT(lpStateInterface != 0, "Invalid stat interface passed", CGS_ARTIST_BRNMENUCOMPONENT_FILE, 47);
+        CGS_ASSERT_STREAM_AT(lpacName != 0, "Invalid name passed in", CGS_ARTIST_BRNMENUCOMPONENT_FILE, 48);
+        CGS_ASSERT_STREAM_AT(liCount <= KI_MAX_MENU_ITEMS, "Too many items in menu for current setting in SelectableGroup", CGS_ARTIST_BRNMENUCOMPONENT_FILE, 50);
 
         SelectableGroup::Construct(lpacName, lpStateInterface, lpacParentName, luAptId);
         miNumMenuItems = liCount;
@@ -42,7 +42,7 @@ namespace BrnGui
 
         // The group name + "_NN" must fit a MenuItem's 64-byte name (invariant; the console
         // re-checks it per row).
-        CGS_ASSERT(std::strlen(GetName()) + 3 < KU_MAX_ITEM_NAME, "Name too long.");
+        CGS_ASSERT_STREAM_AT(std::strlen(GetName()) + 3 < KU_MAX_ITEM_NAME, "Name too long.", CGS_ARTIST_BRNMENUCOMPONENT_FILE, 62);
 
         for (s32 li = 0; li < miNumMenuItems; ++li)
         {
@@ -61,8 +61,8 @@ namespace BrnGui
     // highlight row 0, apply the wrap flag.
     void MenuComponent::SetupMenu(s32 liNumActive, bool lbWrap)
     {
-        CGS_ASSERT(liNumActive >= 0 && liNumActive <= miNumMenuItems,
-                   "MenuComponent::GetSelectable() invalid index specified");
+        CGS_ASSERT_STREAM_AT(liNumActive >= 0 && liNumActive <= miNumMenuItems,
+    "MenuComponent::GetSelectable() invalid index specified", CGS_ARTIST_BRNMENUCOMPONENT_FILE, 84);
 
         Clear();   // component vtable slot 6
 

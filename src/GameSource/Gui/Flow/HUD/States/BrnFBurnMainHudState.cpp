@@ -571,7 +571,7 @@ namespace BrnGui
             if (liEventId == 64)
             {
                 GuiCache* lpCache = reinterpret_cast<const GuiEventCache*>(lpEvent)->mpCachePointer;
-                CGS_ASSERT(lpCache != 0, "Invalid cache in FBurnMainHudState::OnEnter");   // cpp:1322
+                CGS_ASSERT_STREAM_AT(lpCache != 0, "Invalid cache in FBurnMainHudState::OnEnter", CGS_ARTIST_FILE, 1322);   // cpp:1322
                 mpGuiCache = lpCache;
             }
         }
@@ -1029,7 +1029,7 @@ namespace BrnGui
             case 339:   // GuiEventRoadRuleUpdateTargetScores
                 if (mbRoadRulesEnabled)
                 {
-                    CGS_ASSERT(lpEvent != 0, "lpRRTargetUpdate");   // cpp:669 (non-gating)
+                    CGS_ASSERT_AT(lpEvent != 0, "lpRRTargetUpdate", CGS_ARTIST_FILE, 669);   // cpp:669 (non-gating)
                     mRoadRuleComponent.HandleRoadRuleTargetUpdate(
                         reinterpret_cast<const GuiEventRoadRuleUpdateTargetScores*>(lpEvent));
                 }
@@ -1108,7 +1108,7 @@ namespace BrnGui
             case 382: case 383: case 384: case 385: case 386: case 387:
             case 388: case 389: case 390: case 391:
             case 394: case 400: case 401:
-                CGS_ASSERT(mpGuiCache != 0, "mpCache != NULL");   // cpp:595
+                CGS_ASSERT_AT(mpGuiCache != 0, "mpCache != NULL", CGS_ARTIST_FILE, 595);   // cpp:595
                 if (mbBoostMessagesEnabled)
                 {
                     // X360 UpdateRunning @0x8247C03C: RecvEvent(+0x8B0, lpEvent, id,
@@ -1117,8 +1117,8 @@ namespace BrnGui
                 }
                 break;
             case 379:   // engine state changed
-                CGS_ASSERT(lpiPayload[0] < 2,
-                           "( GuiPlayerEngineEvent::E_ENGINE_OFF == lpEngineChange->meNewEngineState ) || ( GuiPlayerEngineEvent::E_ENGINE_ON == lpEngineChange->meNewEngineState )");   // cpp:772
+                CGS_ASSERT_AT(lpiPayload[0] < 2,
+                           "( GuiPlayerEngineEvent::E_ENGINE_OFF == lpEngineChange->meNewEngineState ) || ( GuiPlayerEngineEvent::E_ENGINE_ON == lpEngineChange->meNewEngineState )", CGS_ARTIST_FILE, 772);   // cpp:772
                 if (lpiPayload[0] == 1)
                 {
                     mEventHudAnimatorIcon.AddOutputAptViewState("apt_Transition", "transin", false);
@@ -1328,7 +1328,7 @@ namespace BrnGui
     // =======================================================================
     void FBurnMainHudState::ProcessAptEvents(const s32* lpEvent)
     {
-        CGS_ASSERT(lpEvent != 0, "Invalid event passed to FBurnMainHudState::ProcessAptEvents");   // cpp:1659
+        CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid event passed to FBurnMainHudState::ProcessAptEvents", CGS_ARTIST_FILE, 1659);   // cpp:1659
 
         if (lpEvent[0] == 1)
         {
@@ -1402,7 +1402,7 @@ namespace BrnGui
     // =======================================================================
     void FBurnMainHudState::ProcessBoostInfo(const void* lpEvent)
     {
-        CGS_ASSERT(lpEvent != 0, "Invalid event");   // cpp:1631
+        CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid event", CGS_ARTIST_FILE, 1631);   // cpp:1631
         if (mbBoostMessagesEnabled)
         {
             CGS_ASSERT_AT(mpGuiCache != 0, "mpCache != NULL", CGS_ARTIST_FILE, 1639);   // cpp:1639
@@ -1418,7 +1418,7 @@ namespace BrnGui
     // =======================================================================
     void FBurnMainHudState::UpdateSatNav(const void* lpEvent, s32 liEventId)
     {
-        CGS_ASSERT(lpEvent != 0, " invalid event passed ");   // cpp:1828
+        CGS_ASSERT_STREAM_AT(lpEvent != 0, " invalid event passed ", CGS_ARTIST_FILE, 1828);   // cpp:1828
         if (mbSatNavEnabled)
         {
             mSatNavComponent.RecvEvent(

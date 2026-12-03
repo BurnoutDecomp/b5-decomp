@@ -49,8 +49,8 @@ namespace
 // ================================================================================================
 void GuiCustRendererDebugComponent::Construct(CustomRendererManager* lpCustRenderManager)
 {
-    CGS_ASSERT(lpCustRenderManager != 0,
-               " invalid custom render manager passed to custom render debug component");
+    CGS_ASSERT_STREAM_AT(lpCustRenderManager != 0,
+    " invalid custom render manager passed to custom render debug component", CGS_ARTIST_FILE, 44);
 
     // The X360 chains the (empty) base DebugComponent::Construct here (ICF-folded to a bare blr).
 
@@ -79,7 +79,7 @@ void GuiCustRendererDebugComponent::Construct(CustomRendererManager* lpCustRende
 // ================================================================================================
 void GuiCustRendererDebugComponent::Destruct()
 {
-    CGS_ASSERT(mpCustRenderManager != 0, " destroying a non constructed object");
+    CGS_ASSERT_STREAM_AT(mpCustRenderManager != 0, " destroying a non constructed object", CGS_ARTIST_FILE, 76);
 
     mpCustRenderManager = 0;
 

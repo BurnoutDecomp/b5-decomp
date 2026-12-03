@@ -646,8 +646,8 @@ namespace BrnGui
                 const GuiEventKeyboardResponsePayload* lpKeyboardResponse =        // cpp:169
                     static_cast<const GuiEventKeyboardResponsePayload*>(lpEvent);
 
-                CGS_ASSERT(lpKeyboardResponse->lpKeyboard != 0,
-                           "lpKeyboardResponse->lpKeyboard");                      // cpp:170
+                CGS_ASSERT_AT(lpKeyboardResponse->lpKeyboard != 0,
+                           "lpKeyboardResponse->lpKeyboard", CGS_ARTIST_FILE, 170);                      // cpp:170
 
                 mpGuiKeyboard = lpKeyboardResponse->lpKeyboard;
             }

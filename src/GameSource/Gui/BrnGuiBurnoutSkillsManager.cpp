@@ -424,7 +424,7 @@ void BurnoutSkillsManager::SetSkillsData(EActiveRaceCarIndex leActiveRaceCar,
                 if (leSkill != BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_EXTRA_12
                     && leSkill != BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_EXTRA_13)
                 {
-                    CGS_ASSERT(mpCache, "mpCache");
+                    CGS_ASSERT_AT(mpCache, "mpCache", CGS_ARTIST_FILE, 272);
 
                     if (lpEvent->mbUpdateHUDMessage
                         && mpCache->GetOnlinePlayerCount() > 1
