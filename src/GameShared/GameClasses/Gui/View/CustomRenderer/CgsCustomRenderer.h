@@ -97,8 +97,9 @@ namespace CgsGui
     {
     public:
 
-        // cpp:73 -- @0x828476B0: `*(result + 4) = 0;` i.e. mbRenderEnabled = false.
-        virtual void Construct() { mbRenderEnabled = false; }
+        // cpp:73 -- @0x828476B0, a standalone function the renderers' Construct bodies CALL
+        // (`bl 0x828476B0` in ProgressBarRenderer::Construct 0x82446C18): defined in the .cpp.
+        virtual void Construct();
 
         // h:116 -- the staged bring-up every component implements. The manager passes
         // its own output event queue plus the two resource allocators
@@ -114,8 +115,9 @@ namespace CgsGui
         // h:119
         virtual bool Release() { return true; }
 
-        // cpp:91
-        virtual void Destruct() {}
+        // cpp:91 -- a real (empty) function in the .cpp: the derived Destruct bodies call it (ICF-folded
+        // with the other empty Destruct bodies on the console, e.g. 0x8284CB38).
+        virtual void Destruct();
 
         // cpp:112 -- @0x828476C0. The base implementation asserts the out-pointer,
         // zeroes it, then asserts outright: a component that does not render to a

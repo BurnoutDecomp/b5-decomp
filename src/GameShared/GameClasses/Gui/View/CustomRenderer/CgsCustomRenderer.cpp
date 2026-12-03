@@ -15,8 +15,9 @@
 //   CgsGui::CustomRenderComponentInterface::Render          @ 0x82857748  (cpp:135)
 //   BrnGui::MainMapRenderer::SetRenderEnabled               @ 0x82C290D8
 //
-// (Construct @0x828476B0 is `mbRenderEnabled = false` and stays inline in the header,
-// as do the remaining trivial DWARF defaults.)
+// (Construct @0x828476B0 is `mbRenderEnabled = false`: DWARF puts it at cpp:73 and every derived
+// Construct calls it out of line, so it is defined here; the remaining trivial DWARF defaults stay
+// in the header.)
 
 static const char KAC_ARTIST_ASSERT_FILE[] =
     "..\\..\\..\\GameShared\\GameClasses\\Gui/View/CustomRenderer/CgsCustomRenderer.cpp";
@@ -31,6 +32,17 @@ namespace CgsGui
         mpIm3dRenderBufferUntex = 0;
         mpIm3dRenderBufferRacePosition = 0;
         mpIm3dRenderBufferMenusAndHud = 0;
+    }
+
+    // ---- Construct @ 0x828476B0 (cpp:73) ---------------------------------------------
+    void CustomRenderComponentInterface::Construct()
+    {
+        mbRenderEnabled = false;
+    }
+
+    // ---- Destruct (cpp:91) -----------------------------------------------------------
+    void CustomRenderComponentInterface::Destruct()
+    {
     }
 
     // ---- GetRenderOutput @ 0x828476C0 -----------------------------------------------
