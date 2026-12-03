@@ -221,19 +221,20 @@ void TrainingManager::TriggerAnyFollowOnTrainingTips(
     BrnProgression::ETrainingType leFinishedTrainingType,
     GameStateModuleIO::GameActionQueue* lpGameActionQueue)
 {
-    if (leFinishedTrainingType == BrnProgression::E_TRAINING_TYPE_LEAVES_JUNKYARD)
+    switch (leFinishedTrainingType)   // ARTIST 0x823889E0: cmplwi 1 / blt (case 0) / bne (no case)
     {
-        RequestTraining(BrnProgression::E_TRAINING_TYPE_MAP_APPEARS);
-
-        TrainingFlagGameAction lShowSatNavAction;
-        lShowSatNavAction.mbFlag = 1;
-        lpGameActionQueue->AddEvent(
-            reinterpret_cast<const CgsModule::Event*>(&lShowSatNavAction),
-            KI_GAME_ACTION_SHOW_SATNAV, (s32)sizeof(TrainingFlagGameAction));
-    }
-    else if (leFinishedTrainingType == BrnProgression::E_TRAINING_TYPE_MAP_APPEARS)
-    {
+    case BrnProgression::E_TRAINING_TYPE_LEAVES_JUNKYARD:
+        {   // DWARF lexical block, BrnTrainingManager.cpp:891
+            RequestTraining(BrnProgression::E_TRAINING_TYPE_MAP_APPEARS);
+            TrainingFlagGameAction lShowSatNavAction;
+            lShowSatNavAction.mbFlag = 1;
+            lpGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lShowSatNavAction),
+                                        KI_GAME_ACTION_SHOW_SATNAV, (s32)sizeof(TrainingFlagGameAction));
+        }
+        break;
+    case BrnProgression::E_TRAINING_TYPE_MAP_APPEARS:
         RequestTraining(BrnProgression::E_TRAINING_TYPE_START_ENGINE);
+        break;
     }
 
     if (meTrainingState == E_TRAINING_STATE_PENDING_MESSAGE)

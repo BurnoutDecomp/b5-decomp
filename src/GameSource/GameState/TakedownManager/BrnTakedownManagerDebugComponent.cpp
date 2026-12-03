@@ -31,28 +31,28 @@ namespace BrnGameState
     {
         if (mbShowLastTakedownInfo)
         {
-            CgsDev::SimpleStrStream lStream;
+            CgsDev::SimpleStrStream lStrStream;   // DWARF local, BrnTakedownManagerDebugComponent.cpp:123
 
-            if (meLastAggressorIndex == E_ACTIVE_RACE_CAR_INDEX_INVALID)
+            if (meLastAggressorIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)   // ARTIST 0x82359734 beq to the "Invalid" arm
             {
-                lStream << "Invalid";
-            }
-            else
-            {
-                lStream << "Car " << static_cast<s32>(meLastAggressorIndex)
+                lStrStream << "Car " << static_cast<s32>(meLastAggressorIndex)
                         << " takes down car " << static_cast<s32>(meLastVictimIndex);
 
                 if (mfLastTakedownContactTime != -1.0f)
                 {
-                    lStream << ", last contacted: " << mfLastTakedownContactTime << "s";
+                    lStrStream << ", last contacted: " << mfLastTakedownContactTime << "s";
                 }
                 else
                 {
-                    lStream << ", slam/shunt takedown";
+                    lStrStream << ", slam/shunt takedown";
                 }
             }
+            else
+            {
+                lStrStream << "Invalid";
+            }
 
-            lpRender->DrawText(lStream.GetBuffer(), 100.0f, 50.0f, 20.0f, rw::RGBA(255, 255, 255, 255));
+            lpRender->DrawText(lStrStream.GetBuffer(), 100.0f, 50.0f, 20.0f, rw::RGBA(255, 255, 255, 255));
         }
     }
 

@@ -145,18 +145,8 @@ bool AchievementManagerX360::IsAchievementEarnt(EAchievement leAchievement)
     const u32 luIndex = static_cast<u32>(leAchievement);
 
     // BitArray<50>::IsBitSet's inlined bounds guard (CgsBitArray.h:203).
-    if (mAchievementsEarnt.IsBitSet(luIndex))
-    {
-        return true;
-    }
-
-    // Second probe -- same inlined bounds guard on the write queue (CgsBitArray.h:203).
-    if (mAchievementsToWrite.IsBitSet(luIndex))
-    {
-        return true;
-    }
-
-    return false;
+    // One || (ARTIST 0x8236734C / 0x82367404 branch to one shared `li 1` tail, 0x82367414).
+    return mAchievementsEarnt.IsBitSet(luIndex) || mAchievementsToWrite.IsBitSet(luIndex);
 }
 
 // ----------------------------------------------------------------------------

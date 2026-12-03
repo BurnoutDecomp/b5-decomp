@@ -263,10 +263,10 @@ void AchievementManagerBase::OnLicenseUpgrade(u8 luNewLicenseRank)
     CGS_ASSERT_AT(luNewLicenseRank > 0 && luNewLicenseRank <= 6,
                "liNewLicenseRank > 0 && liNewLicenseRank <= 6", CGS_ARTIST_FILE, 408);
 
-    const EAchievement leAchievement = KAE_LICENSE_ACHIEVEMENTS[luNewLicenseRank - 1];
-    if (!IsAchievementEarnt(leAchievement))
+    // No local: ARTIST re-reads the table entry for each call (lwz r4, -4(r31) at 0x8235AE30 / 0x8235AE50).
+    if (!IsAchievementEarnt(KAE_LICENSE_ACHIEVEMENTS[luNewLicenseRank - 1]))
     {
-        AchievementEarnt(leAchievement);
+        AchievementEarnt(KAE_LICENSE_ACHIEVEMENTS[luNewLicenseRank - 1]);
     }
 }
 

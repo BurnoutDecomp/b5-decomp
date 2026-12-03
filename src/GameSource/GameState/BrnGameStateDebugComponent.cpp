@@ -238,11 +238,11 @@ namespace
         RegisterFunction(&GameStateDebugComponent::ToggleShowtimeCallback, this,
                          "Toggle Showtime control");
 
-        StreetManager* lpStreetManager = mpGameStateModule->GetStreetManager();
-        RegisterVariable(&lpStreetManager->miCurrentPlayerRoadIndex, "Current road index");
-        RegisterVariable(&lpStreetManager->miNewestLeftPlayerRoadIndex, "LEFT road index");
-        RegisterVariable(&lpStreetManager->miNewestForwardPlayerRoadIndex, "FORWARD road index");
-        RegisterVariable(&lpStreetManager->miNewestRightPlayerRoadIndex, "RIGHT road index");
+        // (no local: ARTIST re-reads mpGameStateModule for each registration, 0x82376C98..0x82376CEC)
+        RegisterVariable(&mpGameStateModule->GetStreetManager()->miCurrentPlayerRoadIndex, "Current road index");
+        RegisterVariable(&mpGameStateModule->GetStreetManager()->miNewestLeftPlayerRoadIndex, "LEFT road index");
+        RegisterVariable(&mpGameStateModule->GetStreetManager()->miNewestForwardPlayerRoadIndex, "FORWARD road index");
+        RegisterVariable(&mpGameStateModule->GetStreetManager()->miNewestRightPlayerRoadIndex, "RIGHT road index");
         RegisterVariable(&meTrainingMessage, "Training Message");
         SetRange(&meTrainingMessage, 0, 76);
         RegisterFunction(&GameStateDebugComponent::PlayTrainingMessageCallback, this, "Play Message");
