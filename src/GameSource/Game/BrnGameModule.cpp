@@ -3817,7 +3817,7 @@ namespace BrnGame
             lpNetworkInput->SetControllerPort(liControllerPort);
             // +0x3A0 of the pad record is the reference's mbPadIdle (the tree spells it
             // mbDisconnected).
-            lpNetworkInput->SetPadIdle(lpPadInfo->mbDisconnected != 0);
+            lpNetworkInput->SetPadIdle(lpPadInfo->mbDisconnected);
         }
         lpNetworkInput->SetTimerStatusInterface(&mTimerStatusInterface);
         lpNetworkInput->SetSysMenuOnScreen(mbIsSysMenuShowing);
