@@ -842,7 +842,12 @@ namespace BrnNetwork
     // stat rows and store it in the cache.
     void NetworkPlayerStatsManager::ProcessResults()
     {
+        // DWARF BrnNetworkPlayerStatsManager.cpp:471-486: the locals live at function scope, in this order.
         NetworkPlayerStats lStats;
+        s32 liStatType;
+        NetworkPlayerStats::EStatType leStatType;
+        char lacBuffer[NetworkPlayerStats::KI_MININUM_CHAR_BUFFER_SIZE];
+        NetworkPlayerStats::EStatsValue leLoopCounter;
 
         const bool lbIsLocalPlayer = mpNetworkManager->IsLocalPlayer(mCurrentEventBeingProcessed.GetPlayerID())
                                      || IsThisLocalPlayer(mCurrentEventBeingProcessed.GetName());
@@ -850,20 +855,17 @@ namespace BrnNetwork
                        mCurrentEventBeingProcessed.GetPlayerID());
         lStats.SetStatus(NetworkPlayerStats::E_STATS_AGE_CURRENT);
 
-        for (NetworkPlayerStats::EStatsValue leLoopCounter = NetworkPlayerStats::E_STATS_VALUE_START;
+        for (leLoopCounter = NetworkPlayerStats::E_STATS_VALUE_START;
              leLoopCounter < NetworkPlayerStats::E_STATS_VALUE_COUNT;
              leLoopCounter++)
         {
-            char lacBuffer[NetworkPlayerStats::KI_MININUM_CHAR_BUFFER_SIZE];
             CGS_ASSERT_AT(mpServerInterfacePlayerInfo->GetPlayerStats(leLoopCounter, lacBuffer,
                                                                    NetworkPlayerStats::KI_MININUM_CHAR_BUFFER_SIZE),
                        "mpServerInterfacePlayerInfo->GetPlayerStats(leLoopCounter, lacBuffer, NetworkPlayerStats::KI_MININUM_CHAR_BUFFER_SIZE)", CGS_ARTIST_FILE, 491);
 
-            s32 liStatType;
             CGS_ASSERT_AT(mpServerInterfacePlayerInfo->GetRowType(leLoopCounter, &liStatType),
                        "mpServerInterfacePlayerInfo->GetRowType(leLoopCounter, &liStatType)", CGS_ARTIST_FILE, 492);
 
-            NetworkPlayerStats::EStatType leStatType;
             switch (liStatType)
             {
             case KI_STAT_ROW_TYPE_RANK:

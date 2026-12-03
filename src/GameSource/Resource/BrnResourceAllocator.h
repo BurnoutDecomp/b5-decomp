@@ -199,9 +199,10 @@ inline HeapResourceAllocator* GetDebugAllocator()
 // The inlined memory check: re-read the free memory, and when it differs from luMemory log the
 // change (with this site's line and file), take the new reading, and assert when
 // Allocators::mbAssertOnMemoryChange is set. The expansion site needs CgsLog.h and CgsAssert.h.
-// FLAG: the macro's own name is not recovered; the expanded body is the shipped one, except that
-// [PC] the print is additionally gated on the memory log category, which the PC default filter
-// (CgsLog.cpp) leaves off: once the network module runs, dozens of these lines fire per frame.
+// FLAG: the macro's own name is not recovered. The print is gated on the global filter bit only, as
+// ARTIST has it (`ld flags / clrldi 63 / cmpldi / beq`: StateManager::UpdateEvents 0x825799B0,
+// BrnNetworkManager::ProcessAfterSimulation 0x825979DC); an earlier PC-only second test on the memory
+// log category is gone (no host adapters on this branch).
 //
 // BRN_RESOURCE_MEMORY_CHECK_AT records the expansion site's location the way CGS_ASSERT_AT does: the
 // log line and the assert both carry the site's __LINE__ and __FILE__ (ARTIST StateManager::Update
@@ -222,8 +223,7 @@ inline HeapResourceAllocator* GetDebugAllocator()
         const u32 luMemoryNow = BrnResource::GetAvailableMemory();                                             \
         if ((luMemory) != luMemoryNow)                                                                         \
         {                                                                                                      \
-            if ((CgsDev::Message::gxMessageFilterFlags & CgsDev::Message::KX_FILTER_GLOBAL) != 0 &&            \
-                (CgsDev::Message::gxMessageFilterFlags & CgsDev::Message::KX_FILTER_GSMEMORY) != 0)            \
+            if ((CgsDev::Message::gxMessageFilterFlags & CgsDev::Message::KX_FILTER_GLOBAL) != 0)              \
             {                                                                                                  \
                 *CgsDev::Log::gpDebugPrint << "[" << static_cast<s32>(BRN_RESOURCE_MEMORY_CHECK_LINE(artistLine)) \
                                            << ":" << BRN_RESOURCE_MEMORY_CHECK_FILE(artistFile)                \
