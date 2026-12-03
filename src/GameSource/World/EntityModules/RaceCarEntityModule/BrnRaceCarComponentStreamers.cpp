@@ -102,16 +102,19 @@ bool RaceCarAudioStreamer::AddEntry( CgsID luAssetID, u64 luUserId, bool lbIsPla
     CGS_ASSERT_AT( luUserId < static_cast<u64>( KI_MAX_ACTIVE_RACE_CARS ),
                 "luUserId >= 0 && luUserId < static_cast<uint64_t>(KI_MAX_ACTIVE_RACE_CARS)" , KAC_ARTIST_ASSERT_FILE, 750);
 
-    RaceCarStreamingSound& lEntry = maEntries[luUserId];
+    // The index narrows once to 32 bits and stays in a callee-saved register across the asserts (ARTIST 0x822A5778:
+    // slwi r29, r31, 0); the message streams that value through operator<<(unsigned).
+    const u32 luIndex = static_cast<u32>( luUserId );
+    RaceCarStreamingSound& lEntry = maEntries[luIndex];
 
-    // The X360 streamed the racecar index into this assert's message buffer.
-    CGS_ASSERT_AT( lEntry.mDesiredId == 0,
-                "Adding a streaming asset that for a racecar that already has one" , KAC_ARTIST_ASSERT_FILE, 754);
+    CGS_ASSERT_STREAM_AT( lEntry.mDesiredId == 0,
+                "Adding a streaming asset that for a racecar that already has one, racecar=" << luIndex,
+                KAC_ARTIST_ASSERT_FILE, 754);
     CGS_ASSERT_AT( luAssetID != 0, "lAssetID" , KAC_ARTIST_ASSERT_FILE, 755);
 
     char lacVehicleID[KI_CGSID_STRING_LEN];
     CgsIDUnCompress( luAssetID, lacVehicleID );
-    CGS_ASSERT( strstr( lacVehicleID, "VEH_" ) != 0, "strstr(lacVehicleID, \"VEH_\")" );
+    CGS_ASSERT_AT( strstr( lacVehicleID, "VEH_" ) != 0, "strstr(lacVehicleID, \"VEH_\")", KAC_ARTIST_ASSERT_FILE, 761 );
 
     lEntry.mDesiredId = luAssetID;
 
@@ -162,9 +165,9 @@ void RaceCarAudioStreamer::OnLoadComplete( const BrnResource::GameDataIO::GameDa
     CGS_ASSERT_AT( liActiveRaceCar >= 0, "liActiveRaceCar >= 0" , KAC_ARTIST_ASSERT_FILE, 359);
     CGS_ASSERT_AT( liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS, "liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS" , KAC_ARTIST_ASSERT_FILE, 360);
 
-    mLoadedEntries.SetBit( static_cast<u32>( liActiveRaceCar ) );
+    RaceCarStreamingSound& lEntry = maEntries[liActiveRaceCar];   // ARTIST forms the entry address before the SetBit (0x822C0944..0x822C095C)
 
-    RaceCarStreamingSound& lEntry = maEntries[liActiveRaceCar];
+    mLoadedEntries.SetBit( static_cast<u32>( liActiveRaceCar ) );
 
     CGS_ASSERT_AT( lEntry.mLoadedBundleId == 0, "lpEntry->mLoadedBundleId == kCGSID_NULL" , KAC_ARTIST_ASSERT_FILE, 368);
 
@@ -235,23 +238,23 @@ bool RaceCarAudioStreamer::SendLoadRequest( RaceCarStreamingSound* lpEntry )
     // bare model id used to key the vehicle list (the X360 decodes then re-compresses [+4]).
     char lacVehicleID[KI_CGSID_STRING_LEN];
     CgsIDUnCompress( lpEntry->mDesiredId, lacVehicleID );
-    CGS_ASSERT( strstr( lacVehicleID, "VEH_" ) != 0, "strstr(lacVehicleID, \"VEH_\")" );
+    CGS_ASSERT_AT( strstr( lacVehicleID, "VEH_" ) != 0, "strstr(lacVehicleID, \"VEH_\")", KAC_ARTIST_ASSERT_FILE, 712 );
 
     const CgsID lModelId = CgsIDCompress( lacVehicleID + 4 );
 
-    const BrnResource::VehicleList* lpVehicleList = mpStreamer->GetVehicleList();
-    const s32 liVehicleIndex = lpVehicleList->GetVehicleIndex( lModelId );
+    // ARTIST expands the inline GetVehicleList() at both uses (0x822D5138 and 0x822D5174): no cached list pointer.
+    const s32 liVehicleIndex = mpStreamer->GetVehicleList()->GetVehicleIndex( lModelId );
     CGS_ASSERT_AT( liVehicleIndex != -1, "liVehicleIndex != -1" , KAC_ARTIST_ASSERT_FILE, 716);
 
-    const BrnResource::VehicleListEntry* lpVehicleEntry = lpVehicleList->GetVehicleData( liVehicleIndex );
+    const BrnResource::VehicleListEntry* lpVehicleEntry = mpStreamer->GetVehicleList()->GetVehicleData( liVehicleIndex );
     CGS_ASSERT_AT( lpVehicleEntry != 0, "lpVehicleEntry != NULL" , KAC_ARTIST_ASSERT_FILE, 718);
 
     RaceCarEntityModuleIO::AudioCarDataLoadedEvent lEvent;
-    lEvent.meMessageType         = RaceCarEntityModuleIO::AudioCarDataLoadedEvent::E_REQUEST_LOAD_DATA;
     lEvent.mpVehicleListEntry    = lpVehicleEntry;
     lEvent.mAssetID              = lModelId;
     lEvent.miActiveRaceCarIndex  = static_cast<u8>( lpEntry->miUserID );
     lEvent.mbIsPlayer            = lpEntry->mbDesiredIsPlayer;
+    lEvent.meMessageType         = RaceCarEntityModuleIO::AudioCarDataLoadedEvent::E_REQUEST_LOAD_DATA;   // stored last (0x822D51C4)
 
     if( KI_PRINT_CAR_LOADING_STATES )
     {
@@ -272,12 +275,12 @@ bool RaceCarAudioStreamer::SendLoadRequest( RaceCarStreamingSound* lpEntry )
 bool RaceCarAudioStreamer::SendUnLoadRequest( RaceCarStreamingSound* lpEntry )
 {
     CGS_ASSERT_AT( lpEntry != 0, "lpEntry" , KAC_ARTIST_ASSERT_FILE, 659);
-    // The X360 streamed the racecar index into this assert's message buffer.
-    CGS_ASSERT_AT( lpEntry->mLoadedBundleId != 0, "Removing an already unloaded car." , KAC_ARTIST_ASSERT_FILE, 660);
+    CGS_ASSERT_STREAM_AT( lpEntry->mLoadedBundleId != 0, "Removing an already unloaded car. =" << static_cast<s32>( lpEntry->miUserID ),
+                KAC_ARTIST_ASSERT_FILE, 660);
 
     char lacVehicleID[KI_CGSID_STRING_LEN];
     CgsIDUnCompress( lpEntry->mLoadedBundleId, lacVehicleID );
-    CGS_ASSERT( strstr( lacVehicleID, "VEH_" ) != 0, "strstr(lacVehicleID, \"VEH_\")" );
+    CGS_ASSERT_AT( strstr( lacVehicleID, "VEH_" ) != 0, "strstr(lacVehicleID, \"VEH_\")", KAC_ARTIST_ASSERT_FILE, 669 );
 
     const CgsID lModelId = CgsIDCompress( lacVehicleID + 4 );
 
@@ -288,17 +291,17 @@ bool RaceCarAudioStreamer::SendUnLoadRequest( RaceCarStreamingSound* lpEntry )
     lpEntry->meState = RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_DETACHING;
 
     RaceCarEntityModuleIO::AudioCarDataLoadedEvent lEvent;
-    lEvent.meMessageType         = RaceCarEntityModuleIO::AudioCarDataLoadedEvent::E_REQUEST_UNLOAD_DATA;
     lEvent.mpVehicleListEntry    = 0;
     lEvent.mAssetID              = lModelId;
     lEvent.miActiveRaceCarIndex  = static_cast<u8>( lpEntry->miUserID );
     lEvent.mbIsPlayer            = lpEntry->mbLoadedIsPlayer;
+    lEvent.meMessageType         = RaceCarEntityModuleIO::AudioCarDataLoadedEvent::E_REQUEST_UNLOAD_DATA;
 
     if( KI_PRINT_CAR_LOADING_STATES )
     {
         BrnSound::Debug::DebugComponent::mLogCombined << "RaceCarAudioStreamer::SendUnLoadRequest: "
                                    << static_cast<s32>( lpEntry->miUserID )
-                                   << " Asset:" << lpEntry->mLoadedBundleId << "\n";
+                                   << " Asset:" << maLoadedAssets[lpEntry->miUserID] << "\n";
     }
 
     return mAudioCarLoadedDataQueue.AddEvent( lEvent );
@@ -494,9 +497,13 @@ void RaceCarAudioStreamer::OnAssetLoaded( s32 liActiveRaceCar, const BrnResource
     lpEntry->meState = RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_LOADEDANDATTACHED;
 }
 
+// @ 0x822C0D50. Forward to the owner, then assert the sound entry reached UNLOADINGBUNDLES.
 void RaceCarAudioStreamer::OnAssetUnloading( s32 liActiveRaceCar )
 {
     mpStreamer->OnAudioUnloading( liActiveRaceCar );
+
+    CGS_ASSERT_AT( maEntries[liActiveRaceCar].meState == RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_UNLOADINGBUNDLES,
+                "maEntries[liActiveRaceCar].meState == RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_UNLOADINGBUNDLES" , KAC_ARTIST_ASSERT_FILE, 866);
 }
 
 // ---------------------------------------------------------------------------
@@ -523,11 +530,11 @@ bool RaceCarAudioStreamer::RemoveEntry( CgsID lAssetId, u64 luUserId )
 
     RaceCarStreamingSound& lEntry = maEntries[luUserId];
 
-    // The X360 streamed the racecar index into both message buffers.
-    CGS_ASSERT_AT( lEntry.mDesiredId != 0,
-                "Removing a streaming asset that hasn't been set, racecar=" , KAC_ARTIST_ASSERT_FILE, 816);
-    CGS_ASSERT_AT( lEntry.mDesiredId == lAssetId,
-                "Removing a different asset from a racecar from the one that was added, racecar=" , KAC_ARTIST_ASSERT_FILE, 817);
+    CGS_ASSERT_STREAM_AT( lEntry.mDesiredId != 0,
+                "Removing a streaming asset that hasn't been set, racecar=" << luUserId, KAC_ARTIST_ASSERT_FILE, 816);
+    CGS_ASSERT_STREAM_AT( lEntry.mDesiredId == lAssetId,
+                "Removing a different asset from a racecar from the one that was added, racecar=" << luUserId,
+                KAC_ARTIST_ASSERT_FILE, 817);
 
     if( KI_PRINT_CAR_LOADING_STATES != 0 )
     {

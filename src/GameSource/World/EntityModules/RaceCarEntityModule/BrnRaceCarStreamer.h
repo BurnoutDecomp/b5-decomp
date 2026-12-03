@@ -166,7 +166,9 @@ public:
     RaceCarAudioStreamer* GetAudioCarStreamer();
     void                  SetAudioLoadDataStatus( s32 liActiveRaceCar, bool lbStatus );
 
-    const BrnResource::VehicleList* GetVehicleList() const;
+    // DWARF BrnRaceCarStreamer.h:237 (no .cpp line): header-inline; ARTIST expands it inside the audio streamer's
+    // SendLoadRequest (0x822D5138: lwz r11,0x15b8(r27) ; lwz r3,0(r11)) and has no out-of-line copy.
+    const BrnResource::VehicleList* GetVehicleList() const { return mpVehicleList; }
     bool HACK_IsWaitingForAudioAfterCarSelect() const;
     void HACK_SetWaitingForAudioAfterCarSelect( bool lbWaiting );
 

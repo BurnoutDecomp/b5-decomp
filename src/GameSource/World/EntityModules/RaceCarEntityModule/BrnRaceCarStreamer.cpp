@@ -202,8 +202,10 @@ void RaceCarStreamer::OnResourceLoaded( s32 liActiveRaceCar, u8 lxResourceFlag )
     const u8 lxLoadFlags = maxLoadFlags[liActiveRaceCar];
 
     CGS_ASSERT_AT( ( lxLoadFlags & E_LOADFLAG_ACTIVE ) != 0, "lxLoadFlags & E_LOADFLAG_ACTIVE" , KAC_ARTIST_ASSERT_FILE, 771);
-    CGS_ASSERT_AT( ( lxResourceFlag & lxLoadFlags ) == 0,
-                "RaceCar resource to have been loaded twice" , KAC_ARTIST_ASSERT_FILE, 772);
+    CGS_ASSERT_STREAM_AT( ( lxResourceFlag & lxLoadFlags ) == 0,
+                "RaceCar resource " << static_cast<s32>( lxResourceFlag ) << " for car " << liActiveRaceCar
+                    << " to have been loaded twice, curr load flags " << static_cast<s32>( lxLoadFlags ) << "\n",
+                KAC_ARTIST_ASSERT_FILE, 772);
 
     maxLoadFlags[liActiveRaceCar] = static_cast<u8>( lxLoadFlags | lxResourceFlag );
 }
@@ -343,11 +345,6 @@ void RaceCarStreamer::SetAudioLoadDataStatus( s32 liActiveRaceCar, bool lbStatus
 // three at their call sites inside RaceCarAudioStreamer::SendLoadRequest @0x822D5080
 // and ::Update @0x822ECC00 -- a single load/store of the member, no other work).
 // Bodied here because they are members of THIS class and the audio TU references them.
-const BrnResource::VehicleList* RaceCarStreamer::GetVehicleList() const
-{
-    return mpVehicleList;
-}
-
 bool RaceCarStreamer::HACK_IsWaitingForAudioAfterCarSelect() const
 {
     return mbHACK_WaitingForAudioAfterCarSelect;
