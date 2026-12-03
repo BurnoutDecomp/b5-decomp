@@ -20,18 +20,17 @@
 
 namespace CgsFileSystem
 {
-    using rw::core::filesys::AsyncOp;
     using rw::core::filesys::Manager;
 
     namespace
     {
-        AsyncOp* AllocateAsyncOp()
+        rw::core::filesys::AsyncOp* AllocateAsyncOp()
         {
-            void* lpMem = Manager::Allocate(static_cast<u32>(sizeof(AsyncOp)));
-            return lpMem ? new (lpMem) AsyncOp() : 0;
+            void* lpMem = Manager::Allocate(static_cast<u32>(sizeof(rw::core::filesys::AsyncOp)));
+            return lpMem ? new (lpMem) rw::core::filesys::AsyncOp() : 0;
         }
 
-        void FreeAsyncOp(AsyncOp* lpOp)
+        void FreeAsyncOp(rw::core::filesys::AsyncOp* lpOp)
         {
             if (lpOp)
             {
@@ -65,7 +64,7 @@ namespace CgsFileSystem
             luFileAccess = 7;
         }
 
-        AsyncOp* lpOperator = AllocateAsyncOp();
+        rw::core::filesys::AsyncOp* lpOperator = AllocateAsyncOp();
         lpOperator->Open(lpcFileName, luFileAccess, &File::OpenCallback, this, 0);
         lpOperator->SetPriority(miPriority);
 
@@ -86,7 +85,7 @@ namespace CgsFileSystem
         muAttemptedReadFilePos   = luPosition;
         mpAttemptedReadOpAddress = lpBuffer;
 
-        AsyncOp* lpOperator = AllocateAsyncOp();
+        rw::core::filesys::AsyncOp* lpOperator = AllocateAsyncOp();
         lpOperator->Read(mpHandle, lpBuffer, luPosition, luSize, &File::ReadCallback, this, 0);
         lpOperator->SetPriority(miPriority);
         ++muPendingOperationCount;
@@ -102,7 +101,7 @@ namespace CgsFileSystem
         CGS_ASSERT_STREAM_AT(mpHandle != 0, "No file handle to begin write\n", CGS_ARTIST_FILE, 248);
 
         // Write @0x828E81F8 -- queue the async device write.
-        AsyncOp* lpOperator = AllocateAsyncOp();
+        rw::core::filesys::AsyncOp* lpOperator = AllocateAsyncOp();
         lpOperator->Write(mpHandle, lpBuffer, luPosition, luSize, &File::WriteCallback, this, 0);
         lpOperator->SetPriority(miPriority);
         ++muPendingOperationCount;
@@ -116,14 +115,14 @@ namespace CgsFileSystem
         CGS_ASSERT_STREAM_AT(meFileState != E_FILESTATE_CLOSED, "Invalid state to perform operation\n", CGS_ARTIST_FILE, 276);
 
         // Close @0x828F03E0 -- queue the async device close.
-        AsyncOp* lpOperator = AllocateAsyncOp();
+        rw::core::filesys::AsyncOp* lpOperator = AllocateAsyncOp();
         lpOperator->Close(mpHandle, &File::CloseCallback, this, 0);
         lpOperator->SetPriority(miPriority);
         ++muPendingOperationCount;
         return true;
     }
 
-    void File::OnOpen(AsyncOp* lpOperator)
+    void File::OnOpen(rw::core::filesys::AsyncOp* lpOperator)
     {
         // OnOpen @0x828E83E0 -- device open completion: -2 fail, -1 cancel, 1 success.
 
@@ -159,7 +158,7 @@ namespace CgsFileSystem
         FreeAsyncOp(lpOperator);
     }
 
-    void File::OnRead(AsyncOp* lpOperator)
+    void File::OnRead(rw::core::filesys::AsyncOp* lpOperator)
     {
         // OnRead @0x828E8670 -- device read completion: -2 -> ERROR, -1 -> OPEN, 1 -> OPEN with
         // the bytes read recorded.
@@ -190,7 +189,7 @@ namespace CgsFileSystem
         FreeAsyncOp(lpOperator);
     }
 
-    void File::OnWrite(AsyncOp* lpOperator)
+    void File::OnWrite(rw::core::filesys::AsyncOp* lpOperator)
     {
         // OnWrite @0x828DCBA0 -- device write completion (same folding as OnRead).
         FileFutexHelper lFutexHelper(mFutex, __FUNCTION__);
@@ -220,7 +219,7 @@ namespace CgsFileSystem
         FreeAsyncOp(lpOperator);
     }
 
-    void File::OnClose(AsyncOp* lpOperator)
+    void File::OnClose(rw::core::filesys::AsyncOp* lpOperator)
     {
         // OnClose @0x828E8868 -- -2 -> ERROR, -1 -> OPEN, 1 -> closed (no access mode, no handle).
         FileFutexHelper lFutexHelper(mFutex, __FUNCTION__);
@@ -251,25 +250,25 @@ namespace CgsFileSystem
         FreeAsyncOp(lpOperator);
     }
 
-    void File::OpenCallback(AsyncOp* lpOperator)
+    void File::OpenCallback(rw::core::filesys::AsyncOp* lpOperator)
     {
         File* lpFile = static_cast<File*>(lpOperator->GetContext());
         lpFile->OnOpen(lpOperator);
     }
 
-    void File::ReadCallback(AsyncOp* lpOperator)
+    void File::ReadCallback(rw::core::filesys::AsyncOp* lpOperator)
     {
         File* lpFile = static_cast<File*>(lpOperator->GetContext());
         lpFile->OnRead(lpOperator);
     }
 
-    void File::WriteCallback(AsyncOp* lpOperator)
+    void File::WriteCallback(rw::core::filesys::AsyncOp* lpOperator)
     {
         File* lpFile = static_cast<File*>(lpOperator->GetContext());
         lpFile->OnWrite(lpOperator);
     }
 
-    void File::CloseCallback(AsyncOp* lpOperator)
+    void File::CloseCallback(rw::core::filesys::AsyncOp* lpOperator)
     {
         File* lpFile = static_cast<File*>(lpOperator->GetContext());
         lpFile->OnClose(lpOperator);

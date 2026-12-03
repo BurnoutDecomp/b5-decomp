@@ -1,9 +1,6 @@
 #include "GameShared/GameClasses/System/CgsHardwareLanguage.h"
 
-// The Windows raw input is provided in CgsHardwareSkuPC.cpp. Keep the existing
-
-extern "C" int XTLGetLanguage();
-extern "C" int XGetGameRegion();
+#include <xtl.h>  // XTLGetLanguage, XGetGameRegion (XDK xbox.h:68/:137; the unity's other members see the same declarations)
 
 namespace CgsSystem
 {

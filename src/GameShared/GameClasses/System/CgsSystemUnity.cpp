@@ -1,0 +1,76 @@
+// CgsSystemUnity: one of ARTIST's unity translation units (DWARF compile unit CgsSystemUnity.cpp),
+// ARTIST 0x828D6938-0x82907FCC.
+// Each member also compiles on its own; this file holds only their includes.
+// Include form: as ARTIST's other unity TUs' __FILE__ strings show (relative to this directory).
+// Order: ARTIST's emission passes over the range (MSVC emits bottom-up over the call graph, each
+// level in definition order: 119/127 transitions forward); first member from the object's first
+// function. X360 sources stand in for their PS3-named members where the tree keeps the PS3 name.
+
+#include "PS3/CgsHardwareLanguagePS3.cpp"
+#include "Timer/PS3/CgsDateAndTimePS3.cpp"
+#include "X360/CgsHardwareSkuX360.cpp"  // member 2: ARTIST's string names X360/CgsHardwareSkuX360.cpp (GetSku 0x828D6F80)
+#include "PS3/CgsHardwareSkuPS3.cpp"  // holds FindLanguage of the same member (0x828D7128; x360 tree split)
+#include "X360/CgsXOverlappedX360.cpp"  // X360-only, 0x828D72C0, between the SKU and the timer members
+#include "Timer/CgsTimer.cpp"
+#include "Timer/CgsTimerRequestInterface.cpp"
+#include "Timer/CgsTimerStatusInterface.cpp"
+#include "Timer/CgsTimeUtils.cpp"
+#include "Timer/CgsFrameRate.cpp"
+#include "AttribSys/CgsAttribSysSchemaResourceType.cpp"
+#include "Threads/CgsThreadLayout.cpp"
+#include "Resource/CgsBundleLoaderModule.cpp"
+#include "Resource/CgsResourceBundleLoaderModule.cpp"  // holds functions of CgsBundleLoaderModule.cpp (x360 tree split)
+#include "Resource/CgsPoolModule.cpp"
+#include "Resource/CgsResourcePoolModule.cpp"  // holds functions of CgsPoolModule.cpp (x360 tree split)
+#include "Resource/CgsResourceModule.cpp"
+#include "Resource/CgsResourceModuleIO.cpp"
+#include "Resource/CgsPoolModuleIO_OutputBuffer.cpp"
+#include "Resource/CgsPoolModuleIO_InputBuffer.cpp"
+#include "Resource/CgsBundleLoaderModuleIO_InputBuffer.cpp"
+#include "Resource/CgsBundleLoaderModuleIO_InputBuffer_Update.cpp"
+#include "Resource/CgsBundleLoaderModuleIO_InputBuffer_Record.cpp"
+#include "Resource/CgsBundleLoaderModuleIO_OutputBuffer.cpp"
+#include "Resource/CgsLiveUpdateModuleIO_OutputBuffer.cpp"
+#include "Resource/CgsResourceHeap.cpp"
+#include "Resource/CgsEntryListResource.cpp"
+#include "Resource/CgsResourceHandle.cpp"
+#include "Resource/CgsResourceID.cpp"
+#include "Resource/CgsResourcePool.cpp"
+#include "Resource/CgsResourceScratchPool.cpp"
+#include "Resource/CgsTextFileResource.cpp"
+#include "Resource/CgsResourcePtr.cpp"
+#include "Resource/CgsBaseResourcePtr.cpp"  // in range, 0x828E0A10
+#include "Resource/CgsResourceTypeBase.cpp"  // DWARF member resource/CgsResourceType.cpp
+#include "Resource/CgsResourceDebugComponent.cpp"
+#include "Resource/CgsDebugPoolWindow.cpp"
+#include "Resource/CgsResourceIdListResourceType.cpp"
+#include "Resource/CgsDebugPoolHistogram.cpp"
+#include "Resource/PoolModuleStates/CgsBaseDefragPoolModuleState.cpp"
+#include "Resource/PoolModuleStates/CgsAllocatePoolModuleState.cpp"
+#include "Resource/PoolModuleStates/CgsDeAllocatePoolModuleState.cpp"  // in range, 0x828DA830
+#include "Resource/PoolModuleStates/CgsIntelliFragPoolModuleState.cpp"
+#include "Resource/PoolModuleStates/CgsEmergencyFragPoolModuleState.cpp"
+#include "Resource/PoolModuleStates/CgsLiveUpdatePoolModuleState.cpp"
+#include "Resource/CgsResourceDebugPoolTypeList.cpp"  // DWARF member Resource/CgsDebugPoolTypeList.cpp
+#include "Resource/CgsDebugPoolTextures.cpp"
+#include "GameTalk/CgsGameTalk.cpp"  // in range, 0x828DAEE8
+#include "Resource/CgsLiveUpdateModule.cpp"  // in range, 0x828DAF60
+#include "../Input/CgsInputModule.cpp"  // DWARF member system/input/CgsInputModule.cpp
+#include "Input/CgsInputModuleIO.cpp"
+#include "../../Jobs/DecompressionJob/DecompressionJobInterface.cpp"
+#include "Input/CgsInputPads.cpp"
+#include "FileSystem/CgsFileRW.cpp"
+#include "FileSystem/CgsFileSystem.cpp"
+#include "FileSystem/CgsFileSystemStatus.cpp"  // holds functions of CgsFileSystem.cpp (x360 tree split)
+#include "FileSystem/CgsStreamDeviceDiskRead.cpp"
+#include "FileSystem/CgsFileLog.cpp"
+#include "FileSystem/CgsPatchManager.cpp"  // in range, 0x828DCF40
+#include "FileSystem/Devices/CgsDeviceMemFileSystem.cpp"  // DWARF member filesystem/Drivers/CgsDeviceMemFileSystem.cpp
+#include "FileSystem/Devices/CgsDevice.cpp"  // in range, 0x828DDE50
+#include "FileSystem/CgsDeviceManager.cpp"
+#include "FileSystem/CgsDeviceAsyncOp.cpp"
+#include "FileSystem/Devices/CgsDeviceAsyncOp.cpp"  // holds functions of CgsDeviceAsyncOp.cpp (x360 tree split)
+#include "FileSystem/Devices/CgsRemapDevice.cpp"
+#include "FileSystem/Devices/CgsDevicePhysicalX360.cpp"  // in range, 0x828DE998
+#include "PS3/CgsHardwareInitPS3.cpp"
+#include "FileSystem/CgsDeviceOperationPool.cpp"
