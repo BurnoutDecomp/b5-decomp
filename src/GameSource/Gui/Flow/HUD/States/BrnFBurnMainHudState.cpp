@@ -63,10 +63,6 @@ namespace BrnGui
         typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
 
         // ARTIST event-64 payload (the per-frame cache event).
-        struct GuiEventCache : public CgsModule::Event
-        {
-            GuiCache* mpGuiCache;
-        };
 
         // 16-byte GuiEvent<N> command { 1, N, 12, flag } (the shared state-channel record).
         template <s32 N>
@@ -574,7 +570,7 @@ namespace BrnGui
         {
             if (liEventId == 64)
             {
-                GuiCache* lpCache = reinterpret_cast<const GuiEventCache*>(lpEvent)->mpGuiCache;
+                GuiCache* lpCache = reinterpret_cast<const GuiEventCache*>(lpEvent)->mpCachePointer;
                 CGS_ASSERT(lpCache != 0, "Invalid cache in FBurnMainHudState::OnEnter");   // cpp:1322
                 mpGuiCache = lpCache;
             }

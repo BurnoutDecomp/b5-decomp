@@ -952,8 +952,10 @@ namespace BrnGui
         // an external event blob -- its layout is fixed by the producer, not a C++ class here).
         void SetDoDisconnectPopup(const CgsModule::Event* lpDisconnectEvent)
         {
-            meLastDisconnectedError =
-                lpDisconnectEvent ? *reinterpret_cast<const s32*>(lpDisconnectEvent) : 0;
+            if (lpDisconnectEvent != NULL)
+                meLastDisconnectedError = *reinterpret_cast<const s32*>(lpDisconnectEvent);
+            else
+                meLastDisconnectedError = 0;
         }
 
         // DWARF h:1666 (member); the CarSelectMain event-93 ENTER_GAME gate reads it.

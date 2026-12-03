@@ -1815,6 +1815,39 @@ typedef CgsGui::GuiEvent<138> GuiEventShowLoadingScreenAsBackground;
 // DWARF BrnGuiEventTypeDefs.h:5812 `typedef GuiEvent<155> GuiHudMessageControllerRequest` (X360 id 157): the bare tag
 // InGameMessagesComponent::Construct posts so the HUD message controller starts delivering (ARTIST 0x824370A4..0x824370C8).
 typedef CgsGui::GuiEvent<157> GuiHudMessageControllerRequest;
+// The loading-screen handshake and the online-loading notices, each a bare GuiEvent tag in the DWARF
+// (BrnGuiEventTypeDefs.h:243 / :244 / :2906 / :2911, :4298 / :4310). X360 ids are the PS3 ids on this
+// stretch's own offset: the neighbouring pairs fix GuiEventNetworkGameOptionsRequest (PS3 258 -> 260, ARTIST
+// OutputGuiEvent<GuiEventNetworkGameOptionsRequest> 0x824A3ED0 bakes 0x104), GuiEventNetworkLoadingScreenShown
+// (279 -> 281) and the director pair (474 / 475 -> 479 / 480) at +2 / +2 / +5; the loading-screen pair sits one
+// below its PS3 ids (the offset steps from 0 to -1 at 84..93: GuiEventPrepareForModeStart 94 -> 93), so
+// GuiEventCheckForLoadingScreen (PS3 92) is 91 and GuiEventLoadingScreenLoaded (PS3 93) is 92. OnlineLoading
+// observes 91 and answers 92 once its components are up, which is what the names say.
+typedef CgsGui::GuiEvent<91>  GuiEventCheckForLoadingScreen;
+typedef CgsGui::GuiEvent<92>  GuiEventLoadingScreenLoaded;
+typedef CgsGui::GuiEvent<260> GuiEventNetworkGameOptionsRequest;
+typedef CgsGui::GuiEvent<281> GuiEventNetworkLoadingScreenShown;
+struct GuiEventDirectorOnlineLoadingStarted  : public CgsGui::GuiEvent<479> {};
+struct GuiEventDirectorOnlineLoadingFinished : public CgsGui::GuiEvent<480> {};
+
+// BrnGuiEventTypeDefs.h:824 `struct GuiEventCache : public GuiEvent<64>` (same id on the X360): the cache hands itself
+// to every state once (h:826 mpCachePointer).
+class GuiCache;
+struct GuiEventCache : public CgsGui::GuiEvent<64>
+{
+    GuiCache* mpCachePointer;   // h:826
+};
+
+// BrnGuiEventTypeDefs.h:3492 `struct GuiAutosaveRequestEvent : public GuiEvent<351>` (X360 id 356): the one byte of
+// the record is mbForceAutosave (h:3500), cleared by the constructor (h:3495); the posters store it as ARTIST does
+// (AddGuiEvent<GuiAutosaveRequestEvent> 0x823D03E0, OutputGuiEvent<> 0x824937E0).
+struct GuiAutosaveRequestEvent : public CgsGui::GuiEvent<356>
+{
+    bool mbForceAutosave;   // h:3500
+
+    GuiAutosaveRequestEvent() : mbForceAutosave(false) {}   // h:3495
+};
+CGS_STATIC_ASSERT((sizeof(GuiAutosaveRequestEvent) == 1), "id 356 size 1");
 
 class GuiDirtyTrickEndedEvent
 {

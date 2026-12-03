@@ -116,10 +116,6 @@ namespace BrnGui
 
         // ---- payload views (the same file-local idiom the sibling CrashNav TUs use) ---
         // The event-64 payload view.
-        struct GuiEventCache : public CgsModule::Event
-        {
-            GuiCache* mpCachePointer;
-        };
 
         // The event-6 payload view: the action sub-id rides in the payload's +4 word.
         struct ControllerButtonPayload : public CgsModule::Event

@@ -79,10 +79,6 @@ namespace BrnGui
         typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
 
         // The event-64 payload view (the queue delivers the header-stripped payload).
-        struct GuiEventCache : public CgsModule::Event
-        {
-            GuiCache* mpCachePointer;
-        };
 
         // The event-6 payload view: the action sub-id rides in the payload's +0x04 word.
         struct ControllerButtonPayload : public CgsModule::Event

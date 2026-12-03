@@ -24,7 +24,6 @@
 namespace BrnGui {
 namespace {
     typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
-    struct GuiEventCache : CgsModule::Event { GuiCache* mpGuiCache; };
     const char* const KAPC_CRASH_RUNNING_STATES[] = {"default", "transin", "tallyscore", "transout"};
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/HUD/States/BrnCrashedStuntHudState.cpp"
     inline f32 FusedMultiplyAdd(f32 lfA, f32 lfB, f32 lfC)
@@ -385,7 +384,7 @@ void CrashedStuntHudState::OnLeave()
                 // this reads the same field BY NAME off the typed record, because a guest word
                 // cannot carry a host pointer.
                 {
-                    GuiCache* lpCache = reinterpret_cast<const GuiEventCache*>(lpEvent)->mpGuiCache;
+                    GuiCache* lpCache = reinterpret_cast<const GuiEventCache*>(lpEvent)->mpCachePointer;
                     CGS_ASSERT(lpCache != 0, "Invalid cache in CrashedHudState::Update");
                     mpCache = lpCache;
                 }

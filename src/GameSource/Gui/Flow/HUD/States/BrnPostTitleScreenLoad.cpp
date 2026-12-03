@@ -34,10 +34,6 @@ namespace BrnGui
             KI_EVENT_VIDEO_FINISHED = 510,
         };
 
-        struct GuiEventCache : public CgsModule::Event
-        {
-            GuiCache* mpGuiCache;
-        };
 
         typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
     }
@@ -84,7 +80,7 @@ namespace BrnGui
 
             case KI_EVENT_GUI_CACHE:
                 if (mpGuiCache == 0)
-                    mpGuiCache = static_cast<const GuiEventCache*>(lpEvent)->mpGuiCache;
+                    mpGuiCache = static_cast<const GuiEventCache*>(lpEvent)->mpCachePointer;
                 break;
 
             case KI_EVENT_VIDEO_FINISHED:

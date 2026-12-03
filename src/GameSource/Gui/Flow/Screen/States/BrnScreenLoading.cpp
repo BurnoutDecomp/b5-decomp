@@ -34,10 +34,6 @@ namespace BrnGui
 
         typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
 
-        struct GuiEventCache : public CgsModule::Event
-        {
-            GuiCache* mpGuiCache;
-        };
 
         // ---- the options-profile repost records (ApplyOptionsDataProfileSettings
         //      re-publishes the profile's load-complete feedback onto the GUI out
@@ -203,8 +199,8 @@ namespace BrnGui
             if (liEventId == KI_EVENT_GUI_CACHE)
             {
                 const GuiEventCache* lpCacheEvent = reinterpret_cast<const GuiEventCache*>(lpEvent);
-                CGS_ASSERT_AT(lpCacheEvent->mpGuiCache != 0, "lpCacheEvent->mpCachePointer", CGS_ARTIST_FILE, 106);   // cpp:106
-                mpGuiCache = lpCacheEvent->mpGuiCache;
+                CGS_ASSERT_AT(lpCacheEvent->mpCachePointer != 0, "lpCacheEvent->mpCachePointer", CGS_ARTIST_FILE, 106);   // cpp:106
+                mpGuiCache = lpCacheEvent->mpCachePointer;
             }
         }
 

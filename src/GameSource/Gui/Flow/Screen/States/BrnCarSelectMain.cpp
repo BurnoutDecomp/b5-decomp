@@ -60,10 +60,6 @@ namespace BrnGui
     namespace
     {
         // DWARF BrnGuiEventTypeDefs.h:824: the cache-ready event UpdateGuiCache receives.
-        struct GuiEventCache : public CgsGui::GuiEvent<64>
-        {
-            GuiCache* mpCachePointer;   // h:826
-        };
     }
 
     // ---- Construct @ 0x824BBC20 ---------------------------------------------------

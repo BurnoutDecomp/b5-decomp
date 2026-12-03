@@ -613,7 +613,7 @@ void CompletedGame::UpdateEliteLicensePresentation()
         mpProfile->SetSeenEliteCompletionSequence();
 
         GuiAutosaveRequestEvent lAutosaveEvent;
-        lAutosaveEvent.maData[0] = 1;
+        lAutosaveEvent.mbForceAutosave = true;
         // ARTIST 0x824937E0 requires {1,356,12}+1 on channel 40 (16 bytes).
         mpStateInterface->OutputGuiEvent(lAutosaveEvent);
 
@@ -868,7 +868,7 @@ void CompletedGame::UpdateOneHundredPercentPartTwoPresentation()
 
         {
             GuiAutosaveRequestEvent lAutosaveEvent;
-            lAutosaveEvent.maData[0] = 1;
+            lAutosaveEvent.mbForceAutosave = true;
             // ARTIST 0x824937E0 requires {1,356,12}+1 on channel 40 (16 bytes).
             mpStateInterface->OutputGuiEvent(lAutosaveEvent);
 

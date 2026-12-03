@@ -3693,7 +3693,7 @@ namespace
                 // The autosave request is built ONCE at the head of the case with a zero byte
                 // and posted from both presentation arms, after the stunt-info event.
                 BrnGui::GuiAutosaveRequestEvent lAutosaveRequest;
-                lAutosaveRequest.maData[0] = 0;
+                lAutosaveRequest.mbForceAutosave = false;
 
                 bool lbBoostBarPresentation;
                 switch (lpStunt->meCurrentGameMode)
@@ -3931,7 +3931,7 @@ namespace
             case BrnGameState::GameStateModuleIO::E_ACTION_REQUEST_AUTOSAVE:
             {
                 BrnGui::GuiAutosaveRequestEvent lEvent;
-                lEvent.maData[0] = *reinterpret_cast<const u8*>(lpAction);   // the action's own byte
+                lEvent.mbForceAutosave = *reinterpret_cast<const bool*>(lpAction);   // the action's own byte
                 PushGuiEvent(lEvent, lpGuiInput);
 
                 break;

@@ -96,10 +96,6 @@ namespace BrnGui
         // Overlay ids.
 
         // ---- in-queue payload views (the queue hands out the header-stripped payload) ----
-        struct GuiEventCache : public CgsModule::Event
-        {
-            GuiCache* mpCachePointer;
-        };
 
         struct ControllerButtonPayload : public CgsModule::Event
         {

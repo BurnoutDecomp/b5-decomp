@@ -682,7 +682,7 @@ namespace BrnGui
                 mMenuOptions.GetHighlightedIndex(), mpGuiCache,
                 mpGuiCache->GetOnlineGameModeOptions());
             GuiAutosaveRequestEvent lAutosaveRequest;   // OutputGuiEvent<GuiAutosaveRequestEvent> 0x824937E0
-            lAutosaveRequest.maData[0] = 0;
+            lAutosaveRequest.mbForceAutosave = false;
             mpStateInterface->OutputGuiEvent(lAutosaveRequest);
             ShowGameOptionsScreen();
         }
@@ -812,7 +812,7 @@ namespace BrnGui
                     liHighlightedSlot, mpGuiCache,
                     mpGuiCache->GetOnlineGameModeOptions());
                 GuiAutosaveRequestEvent lAutosaveRequest;   // OutputGuiEvent<GuiAutosaveRequestEvent> 0x824937E0
-                lAutosaveRequest.maData[0] = 0;
+                lAutosaveRequest.mbForceAutosave = false;
                 mpStateInterface->OutputGuiEvent(lAutosaveRequest);
                 ShowGameOptionsScreen();
             }

@@ -32,6 +32,7 @@
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"          // the state in-queue / AddEvent
 #include "GameSource/Gui/BrnGuiCache.h"                                   // BrnGui::GuiCache
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                           // GuiAudioTriggerEvent / GuiOverlayRequest
+#include "GameSource/Gui/BrnGuiDemangledEventTypes.h"                    // GuiEventStreamingComplete
 #include "GameSource/Gui/BrnGuiOptionsDataProfile.h"                      // OptionsDataProfile::AddReceivedOnlineGameOptions
 #include "GameSource/Gui/BrnGuiShared.h"                                  // gGuiResourceIdentifier
 #include "GameSource/Network/SharedIO/BrnNetworkModuleInGamePlayerStatusInterface.h"      // InGamePlayerStatusData
@@ -104,11 +105,6 @@ namespace BrnGui
 
 
         // ---- in-queue payload views (the queue hands out the header-stripped payload) ----
-        struct GuiCachePayload : public CgsModule::Event
-        {
-            GuiCache* mpCache;   // +0x00
-        };
-
         // Event 93: the round the route info should show (+0x08).
         struct RoundToDisplayPayload : public CgsModule::Event
         {
@@ -122,70 +118,13 @@ namespace BrnGui
             s32 meInviteFailedReason;   // +0x00
         };
 
-        // Event 244: the eight lobby rows then the player count (+0x1C0).
-
-
-        // ---- out-queue wire records ------------------------------------------------------
-        // { 1, N, 12, <one byte> }, channel 40, 16 bytes: the one-byte command records. The
-        // console never writes the payload byte.
-        template <s32 TI_EVENT_ID>
-        struct GuiCommandWire16 : public CgsGui::GuiEvent<TI_EVENT_ID>
-        {
-            u8 mu8Payload;   // +0x0C
-
-            GuiCommandWire16()
-                : mu8Payload(0)
-            {
-            }
-        };
-
-        // { 2, 536, 12, <two bytes> }, channel 40, 16 bytes: the ticker-clear record.
-        struct GuiTickerClearWire : public CgsGui::GuiEvent<536>
-        {
-            u8 mau8Payload[2];   // +0x0C
-
-            GuiTickerClearWire(u8 lu8First, u8 lu8Second)
-            {
-                mau8Payload[0] = lu8First;
-                mau8Payload[1] = lu8Second;
-            }
-            GuiTickerClearWire() {}
-        };
-
-        // { 1, 356, 12, <the byte> }, channel 40, 16 bytes: the autosave request.
-        struct GuiAutosaveRequestWire : public CgsGui::GuiEvent<356>
-        {
-            u8 mu8Payload;   // +0x0C
-
-            GuiAutosaveRequestWire() : mu8Payload(0) {}
-        };
-
-        // { 288, 184, 16, <pad>, the 288-byte request }, channel 40, 304 bytes.
-        struct GuiOverlayRequestWire
-        {
-            GuiOverlayRequest mRequest;   // the OutputGuiEvent payload
-
-            GuiOverlayRequestWire()
-            {
-            }
-        };
-
         // The channel-40 records OutputGuiEvent's GuiEventOut<T> builds around these payloads.
-        CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiCommandWire16<92> >) == 16), "command record is 16 bytes");
-        CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiTickerClearWire>) == 16), "ticker-clear record is 16 bytes");
-        CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiAutosaveRequestWire>) == 16), "autosave record is 16 bytes");
+        CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiEventLoadingScreenLoaded>) == 16), "command record is 16 bytes");
+        CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiEventTickerClearMessages>) == 16), "ticker-clear record is 16 bytes");
+        CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiAutosaveRequestEvent>) == 16), "autosave record is 16 bytes");
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiAudioTriggerEvent>) == 112), "audio trigger record is 112 bytes");
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiOverlayRequest>) == 304), "overlay request record is 304 bytes");
         CGS_STATIC_ASSERT((sizeof(GuiEventNetworkLobbyPlayerList) == 0x1C8), "the roster is 456 bytes");
-
-        // Publish one payload through OutputGuiEvent (channel 40), which takes the event by
-        // non-const reference: the boxed copy is the record ARTIST builds inline.
-        template <typename TEvent>
-        void PostWire(CgsGui::StateInterface* lpStateInterface, const TEvent& lrEvent)
-        {
-            TEvent lEvent = lrEvent;
-            lpStateInterface->OutputGuiEvent(lEvent);
-        }
     }
 
     // ================================================================================
@@ -235,7 +174,10 @@ namespace BrnGui
 
         mpStateInterface->UnRegisterForEvents(maiEventToObserve, miNumEventsObserved);
 
-        PostWire(mpStateInterface, GuiTickerClearWire(1, 0));
+        GuiEventTickerClearMessages lClearTicker;
+        lClearTicker.mbForceFadeOut            = true;
+        lClearTicker.mbDeleteChallengeMessages = false;
+        mpStateInterface->OutputGuiEvent(lClearTicker);
 
         miNumLoadedComponents = 0;
         mRouteInfoDisplay.Destruct();
@@ -246,7 +188,8 @@ namespace BrnGui
         mpStateInterface->OutputViewState(lHideSatNav);
         mpStateInterface->OutputInternalState(lHideSatNav);
 
-        PostWire(mpStateInterface, GuiCommandWire16<480>());
+        GuiEventDirectorOnlineLoadingFinished lLoadingFinished;
+        mpStateInterface->OutputGuiEvent(lLoadingFinished);
 
         // Leaving from the first round files the game's options among the received ones,
         // and asks for a save.
@@ -255,7 +198,8 @@ namespace BrnGui
             CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 354);
             mpGuiCache->GetMenuOptionsData()->AddReceivedOnlineGameOptions(mpGuiCache,
                                                                              &mCurrentGameParams);
-            PostWire(mpStateInterface, GuiAutosaveRequestWire());
+            GuiAutosaveRequestEvent lAutosaveRequest;
+            mpStateInterface->OutputGuiEvent(lAutosaveRequest);
         }
     }
 
@@ -264,62 +208,46 @@ namespace BrnGui
     // ================================================================================
     void OnlineLoading::Update()
     {
-
-
-        const CgsModule::Event* lpEvent;
-        s32 liSize;
-        for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
+        const CgsModule::Event* lpEvent;   // DWARF cpp:148
+        s32 liEventSize;                   // cpp:149
+        s32 liEventId;                     // cpp:150
+        for (liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
              lpEvent != 0;
-             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
         {
             switch (liEventId)
             {
+            case KI_EVENT_GUI_CACHE:
+                HandleGuiCacheEvent(static_cast<const GuiEventCache*>(lpEvent));
+                CheckForCompletedLoads();
+                break;
+
             case KI_EVENT_APT_TRIGGER:
                 HandleAptTriggers(lpEvent);
                 break;
 
-            case KI_EVENT_FRAME_TICK:
-                // The loading screen's dwell only counts once the players are up.
-                if (meSubState == E_SUBSTATE_MAIN)
-                {
-                    mfUpdateTimer = mfUpdateTimer
-                        + reinterpret_cast<const CgsGui::GuiEventTimeInfo*>(lpEvent)->GetTimeStep();
-                }
-                break;
-
-            case KI_EVENT_NETWORK_DISCONNECTED:
-                PostWire(mpStateInterface, GuiCommandWire16<135>());
-                mbDisconnected = true;
-                break;
-
-            case KI_EVENT_GUI_CACHE:
-                HandleGuiCacheEvent(lpEvent);
-                CheckForCompletedLoads();
+            case KI_EVENT_GAME_PARAMS:
+                HandleGameParamsChangedEvent(lpEvent);
                 break;
 
             case KI_EVENT_91:
                 if (meSubState > E_SUBSTATE_LOADING_ROUTE_INFO)
                 {
-                    PostWire(mpStateInterface, GuiCommandWire16<92>());
+                    GuiEventLoadingScreenLoaded lLoadingScreenLoadedEvent;   // DWARF cpp:186
+                    mpStateInterface->OutputGuiEvent(lLoadingScreenLoadedEvent);
                 }
                 break;
 
             case KI_EVENT_ROUND_TO_DISPLAY:
             {
-                const s32 liRound = static_cast<const RoundToDisplayPayload*>(lpEvent)->miRoundIndex;
-                miCurrentRoundDisplayed = liRound;
+                const GuiEventPrepareForModeStart* lpPrepareModeStart =   // DWARF cpp:195
+                    reinterpret_cast<const GuiEventPrepareForModeStart*>(lpEvent);
+                miCurrentRoundDisplayed = lpPrepareModeStart->miCurrentRound;
                 if (mRouteInfoDisplay.IsComponentLoaded())
                 {
-                    s32 liShownRound = liRound;
-                    if (!(liShownRound < mCurrentGameParams.miNumRounds - 1))
-                    {
-                        liShownRound = mCurrentGameParams.miNumRounds - 1;
-                    }
-                    if (!(liShownRound > 0))
-                    {
-                        liShownRound = 0;
-                    }
-                    mRouteInfoDisplay.SetInfo(liShownRound, &mCurrentGameParams);
+                    s32 liCurrentRound = rw::core::stdc::Min(miCurrentRoundDisplayed, mCurrentGameParams.miNumRounds - 1);   // cpp:202
+                    liCurrentRound = rw::core::stdc::Max(liCurrentRound, 0);
+                    mRouteInfoDisplay.SetInfo(liCurrentRound, &mCurrentGameParams);
                 }
                 break;
             }
@@ -337,19 +265,33 @@ namespace BrnGui
                 }
                 break;
 
-            case KI_EVENT_INVITE_FAILED:
-                HandleInviteFailed(lpEvent);
+            case KI_EVENT_FRAME_TICK:
+                // The loading screen's dwell only counts once the players are up.
+                if (meSubState == E_SUBSTATE_MAIN)
+                {
+                    const CgsGui::GuiEventTimeInfo* lpTimeInfo =   // DWARF cpp:236
+                        reinterpret_cast<const CgsGui::GuiEventTimeInfo*>(lpEvent);
+                    mfUpdateTimer += lpTimeInfo->GetTimeStep();
+                }
                 break;
 
-            case KI_EVENT_SHOW_HIDE_SATNAV:
+            case KI_EVENT_NETWORK_DISCONNECTED:
+            {
+                GuiEventStreamingComplete lEvent;   // DWARF cpp:247
+                mpStateInterface->OutputGuiEvent(lEvent);
+                mbDisconnected = true;
+                break;
+            }
+
+            case KI_EVENT_INVITE_FAILED:
+                HandleInviteFailed(lpEvent);
                 break;
 
             case KI_EVENT_LOBBY_PLAYER_LIST:
                 HandlePlayerLobbyListEvent(lpEvent);
                 break;
 
-            case KI_EVENT_GAME_PARAMS:
-                HandleGameParamsChangedEvent(lpEvent);
+            case KI_EVENT_SHOW_HIDE_SATNAV:
                 break;
 
             default:
@@ -372,7 +314,8 @@ namespace BrnGui
         // The players have been up long enough: tell the game, then wait for the mode.
         if (mfUpdateTimer > KF_LOADING_SCREEN_UPDATE_TIMEOUT && meSubState == E_SUBSTATE_MAIN)
         {
-            PostWire(mpStateInterface, GuiCommandWire16<135>());
+            GuiEventStreamingComplete lEvent;   // DWARF cpp:290
+            mpStateInterface->OutputGuiEvent(lEvent);
             meSubState = E_SUBSTATE_WAIT_GAME_MODE_START;
         }
     }
@@ -390,7 +333,8 @@ namespace BrnGui
             if (mpGuiCache->EnsureResourcesAreLoaded(maResourceTuplesToLoad,
                                                      static_cast<u32>(miNumResourcesToLoad)))
             {
-                PostWire(mpStateInterface, GuiCommandWire16<479>());
+                GuiEventDirectorOnlineLoadingStarted lLoadingStarted;
+                mpStateInterface->OutputGuiEvent(lLoadingStarted);
                 mpStateInterface->PlayAptMovie(gGuiResourceIdentifier[KU_LOADING_MOVIE_RESOURCE],
                                                KI_APT_MOVIE_LEVEL);
                 meSubState = E_SUBSTATE_LOADING_COMPONENTS;
@@ -409,7 +353,8 @@ namespace BrnGui
             mRouteInfoDisplay.AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mpGuiCache);
             meSubState = E_SUBSTATE_LOADING_ROUTE_INFO;
 
-            PostWire(mpStateInterface, GuiCommandWire16<260>());
+            GuiEventNetworkGameOptionsRequest lGameOptionsRequest;
+            mpStateInterface->OutputGuiEvent(lGameOptionsRequest);
 
             // Bring the main map up on both the view and the internal channels.
             GuiEventShowHideSatNav lShowSatNav;
@@ -428,8 +373,10 @@ namespace BrnGui
             mRouteInfoDisplay.SetState(GuiNetworkRouteInfo::E_STATE_VISIBLE);
             meSubState = E_SUBSTATE_MAIN;
 
-            PostWire(mpStateInterface, GuiCommandWire16<281>());
-            PostWire(mpStateInterface, GuiCommandWire16<92>());
+            GuiEventNetworkLoadingScreenShown lLoadingScreenShown;
+            mpStateInterface->OutputGuiEvent(lLoadingScreenShown);
+            GuiEventLoadingScreenLoaded lLoadingScreenLoaded;
+            mpStateInterface->OutputGuiEvent(lLoadingScreenLoaded);
         }
     }
 
@@ -459,6 +406,17 @@ namespace BrnGui
         case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_MODE_END:
             mTitleText.SetText("$STANDBY_STUNTRUN_COOP");
             lpacChevronsState = "StuntRun";
+            break;
+
+        // ARTIST's jump table (0x82485664) covers all eight online modes, 10..17: the five that keep
+        // the plain title are an arm of their own, and `default` carries the same two statements.
+        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_RACE:
+        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE:
+        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN:
+        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY:
+        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_SHOWTIME:
+            mTitleText.SetText("$STANDBY");
+            lpacChevronsState = "Default";
             break;
 
         default:
@@ -504,18 +462,18 @@ namespace BrnGui
         {
             const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayerInfo =
                 mpGuiCache->GetOnlinePlayerInfoByIndex(liPlayerInfoIndex);
-            CGS_ASSERT(lpPlayerInfo != 0, "lpPlayerInfo");
+            CGS_ASSERT_AT(lpPlayerInfo != 0, "lpPlayerInfo", CGS_ARTIST_FILE, 636);
 
             if (lpPlayerInfo->mNetworkPlayerID == -1)
             {
                 continue;
             }
 
-            CGS_ASSERT(lpPlayerInfo->mNetworkPlayerID ==
-                           mLobbyPlayerInfoList.maPlayerLobbyInfo[liPlayerInfoIndex].mPlayerID,
-                       "lpPlayerInfo->mNetworkPlayerID == mLobbyPlayerInfoList.maPlayerLobbyInfo"
-                       "[ liPlayerInfoIndex ].mPlayerID");
-            CGS_ASSERT(mpGuiCache != 0, "mpGuiCache");
+            CGS_ASSERT_AT(lpPlayerInfo->mNetworkPlayerID ==
+                              mLobbyPlayerInfoList.maPlayerLobbyInfo[liPlayerInfoIndex].mPlayerID,
+                          "lpPlayerInfo->mNetworkPlayerID == mLobbyPlayerInfoList.maPlayerLobbyInfo"
+                          "[ liPlayerInfoIndex ].mPlayerID", CGS_ARTIST_FILE, 644);
+            CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 647);
 
             BrnGameState::GameStateModuleIO::EPlayerTeam leTeam =
                 BrnGameState::GameStateModuleIO::E_PLAYER_TEAM_NONE;
@@ -537,15 +495,14 @@ namespace BrnGui
     //  HandleGuiCacheEvent -- adopt the first cache offered and register every component;
     //  each cache event also clears the ticker.
     // ================================================================================
-    void OnlineLoading::HandleGuiCacheEvent(const CgsModule::Event* lpEvent)
+    void OnlineLoading::HandleGuiCacheEvent(const GuiEventCache* lpCacheEvent)
     {
-        const GuiCachePayload* lpPayload = static_cast<const GuiCachePayload*>(lpEvent);
-
-        CGS_ASSERT(lpPayload->mpCache != 0, "Invalid cache in HandleGuiCacheEvent::Update");
+        CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer != 0, "Invalid cache in HandleGuiCacheEvent::Update",
+                             CGS_ARTIST_FILE, 469);
 
         if (mpGuiCache == 0)
         {
-            mpGuiCache = lpPayload->mpCache;
+            mpGuiCache = lpCacheEvent->mpCachePointer;
             mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
             mpGuiCache->AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mTitleText.GetName());
             mRouteInfoDisplay.AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mpGuiCache);
@@ -559,7 +516,10 @@ namespace BrnGui
             }
         }
 
-        PostWire(mpStateInterface, GuiTickerClearWire(0, 0));
+        GuiEventTickerClearMessages lClearTicker;
+        lClearTicker.mbForceFadeOut            = false;
+        lClearTicker.mbDeleteChallengeMessages = false;
+        mpStateInterface->OutputGuiEvent(lClearTicker);
     }
 
     // ================================================================================
@@ -632,9 +592,9 @@ namespace BrnGui
             static_cast<const InviteFailedPayload*>(lpInviteFailedEvent);
         if (lpInviteFailed->meInviteFailedReason == KI_INVITE_FAIL_REASON_SAME_GAME)
         {
-            GuiOverlayRequestWire lInviteFailedOverlay;
-            lInviteFailedOverlay.mRequest.Construct("CNInvSmGame");
-            mpStateInterface->OutputGuiEvent(lInviteFailedOverlay.mRequest);
+            GuiOverlayRequest lInviteFailedOverlay;
+            lInviteFailedOverlay.Construct("CNInvSmGame");
+            mpStateInterface->OutputGuiEvent(lInviteFailedOverlay);
         }
     }
 }

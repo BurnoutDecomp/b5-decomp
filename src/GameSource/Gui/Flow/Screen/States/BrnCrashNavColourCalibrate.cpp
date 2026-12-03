@@ -138,10 +138,6 @@ namespace BrnGui
 
         // The event-64 payload view (the queue delivers the header-stripped payload; the
         // member name is the X360 assert's).
-        struct GuiEventCache : public CgsModule::Event
-        {
-            GuiCache* mpCachePointer;
-        };
 
         // The event-6 payload view: the action sub-id rides in the payload's +4 word
         // (`lwz r11, 4(r27)`) -- the same idiom BrnPauseScreen.cpp / BrnBootLegal.cpp use.
@@ -567,7 +563,7 @@ namespace BrnGui
             // The hide path also asks for an autosave with the force byte SET
             // (`li r11, 1 ; stb r11, var_24`).
             GuiAutosaveRequestEvent lAutosaveRequestEvent;
-            lAutosaveRequestEvent.maData[0] = 1;
+            lAutosaveRequestEvent.mbForceAutosave = true;
             mpStateInterface->OutputGuiEvent(lAutosaveRequestEvent);
         }
     }

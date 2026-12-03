@@ -64,10 +64,6 @@ namespace BrnGui
         typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
 
         // ARTIST event-64 payload (the cache hand-off event UpdateSetupState waits on).
-        struct GuiEventCache : public CgsModule::Event
-        {
-            GuiCache* mpGuiCache;
-        };
 
         // 16-byte GuiEvent<N> command { 1, N, 12, flag } -- the shared state-channel
         // record (BrnFBurnMainHudState.cpp:66 is the same helper, file-local there too).
@@ -829,7 +825,7 @@ namespace BrnGui
                 if (liEventId == 64)
                 {
                     GuiCache* lpCache =
-                        reinterpret_cast<const GuiEventCache*>(lpEvent)->mpGuiCache;
+                        reinterpret_cast<const GuiEventCache*>(lpEvent)->mpCachePointer;
                     CGS_ASSERT(lpCache != 0,
                                "Invalid cache in RaceMainHudState::UpdateSetupState");   // cpp:1897
                     mpCache = lpCache;

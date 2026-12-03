@@ -89,10 +89,6 @@ namespace BrnGui
 
         // ---- in-queue payload views (the queue delivers the header-stripped payload;
         //      same idiom as BrnGuiOverlaysDirector.cpp's notification views) -----------
-        struct GuiEventCache : public CgsModule::Event
-        {
-            GuiCache* mpGuiCache;
-        };
 
         struct GuiEventProfilePointer : public CgsModule::Event   // event 350 payload
         {
@@ -766,8 +762,8 @@ namespace BrnGui
                 const GuiEventCache* lpCacheEvent =
                     reinterpret_cast<const GuiEventCache*>(lpEvent);
                 // The X360 streams "Invalid gui cached" into the assert buffer (cpp:239).
-                CGS_ASSERT(lpCacheEvent->mpGuiCache != 0, "Invalid gui cached");
-                mpGuiCache = lpCacheEvent->mpGuiCache;
+                CGS_ASSERT(lpCacheEvent->mpCachePointer != 0, "Invalid gui cached");
+                mpGuiCache = lpCacheEvent->mpCachePointer;
 
                 const s32 liDisconnectError = mpGuiCache->GetDoDisconnectPopupError();   // lwz +0x4B40
                 if (liDisconnectError != 0)

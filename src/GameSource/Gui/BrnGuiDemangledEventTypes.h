@@ -105,7 +105,7 @@ namespace BrnGui
     // BrnGuiOptionsDataProfile.h, which BrnGuiCache.cpp needs, carries its own compile-only
     // `BrnGui::GuiEventAudioTraxUpdate` slice and the pair is a hard C2011. Deleted rather
     // than left to shadow the real home.
-    class GuiAutosaveRequestEvent { public: u8 maData[1]; s32 GetEventType() const { return 356; } };  // id 356 size 1 (raw; size not GuiEvent-shaped)
+    // GuiAutosaveRequestEvent: homed in BrnGuiEventTypeDefs.h with its DWARF member (h:3492).
     // [gateui r3] GuiBHRCheckpointReachedEvent (id 454) has been RECOVERED and now lives in
     // BrnGuiEventTypeDefs.h with its real DWARF field set (DWARF :6153, sizeof 8).
     // The opaque placeholder that stood here was DELETED rather than left to shadow it.

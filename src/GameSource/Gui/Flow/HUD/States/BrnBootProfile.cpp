@@ -52,10 +52,6 @@ namespace BrnGui
 
         typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
 
-        struct GuiEventCache : public CgsModule::Event
-        {
-            GuiCache* mpGuiCache;
-        };
 
         // ARTIST controller event 6 payload. HandleControllerInput reads the second
         // dword (button/action id), after the pad id.
@@ -473,9 +469,9 @@ namespace BrnGui
                 if (liEventId == KI_EVENT_GUI_CACHE)
                 {
                     const GuiEventCache* lpCacheEvent = reinterpret_cast<const GuiEventCache*>(lpEvent);
-                    CGS_ASSERT_STREAM_AT(lpCacheEvent->mpGuiCache != NULL, "Invalid cache pointer",
+                    CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer != NULL, "Invalid cache pointer",
                                          CGS_ARTIST_FILE, 351);
-                    mpGuiCache = lpCacheEvent->mpGuiCache;
+                    mpGuiCache = lpCacheEvent->mpCachePointer;
                     if (mbCheckDiskSpace == true)
                     {
                         mpProfileManager->CheckDiskSpace(this);

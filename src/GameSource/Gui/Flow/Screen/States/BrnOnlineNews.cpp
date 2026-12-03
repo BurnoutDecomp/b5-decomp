@@ -442,7 +442,7 @@ namespace BrnGui
             && maeDownloadState[E_TOGGLE_ITEM_NEWS] == E_DOWNLOAD_STATE_DONE)
         {
             GuiAutosaveRequestEvent lAutosaveEvent;
-            lAutosaveEvent.maData[0] = 0;
+            lAutosaveEvent.mbForceAutosave = false;
 
             OptionsDataProfile* lpOptions = mpGuiCache->GetMenuOptionsData();
             if (lpOptions->IsThereUnreadNews())

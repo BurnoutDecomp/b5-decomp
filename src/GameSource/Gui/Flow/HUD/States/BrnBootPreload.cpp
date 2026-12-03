@@ -28,10 +28,6 @@ namespace BrnGui
         typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
 
         // The event-64 record: the GUI module posts the cache pointer each frame.
-        struct GuiEventCache : public CgsModule::Event
-        {
-            GuiCache* mpGuiCache;
-        };
 
         // 16-byte GuiEvent<N> command with header { 1, N, 12 } and one trailing flag byte
         // (the same record + helper shape BrnBootLegal.cpp uses for its channel commands).
@@ -246,7 +242,7 @@ namespace BrnGui
             {
                 if (mpGuiCache == 0)
                 {
-                    GuiCache* lpCache = reinterpret_cast<const GuiEventCache*>(lpEvent)->mpGuiCache;
+                    GuiCache* lpCache = reinterpret_cast<const GuiEventCache*>(lpEvent)->mpCachePointer;
                     CGS_ASSERT(lpCache != 0, "Invalid cache in BrnBootPreload::Update");
                     mpGuiCache = lpCache;
                 }

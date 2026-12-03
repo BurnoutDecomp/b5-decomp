@@ -56,7 +56,7 @@ namespace BrnGui
         void CheckForCompletedLoads();
         // The in-queue hands the handlers the header-stripped payload, so they take the
         // bare event (declared over GuiEventCache / GuiEventAptTrigger / GuiEventInviteFailed).
-        void HandleGuiCacheEvent(const CgsModule::Event* lpEvent);
+        void HandleGuiCacheEvent(const GuiEventCache* lpCacheEvent);
         void HandleAptTriggers(const CgsModule::Event* lpEvent);
         void HandlePlayerLobbyListEvent(const CgsModule::Event* lpEvent);
         void HandleGameParamsChangedEvent(const CgsModule::Event* lpEvent);

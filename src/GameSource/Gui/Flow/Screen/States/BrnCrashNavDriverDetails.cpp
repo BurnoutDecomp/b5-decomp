@@ -196,10 +196,6 @@ namespace
 
     // The event-64 payload view (the queue delivers the header-stripped payload; the
     // member name is the X360 assert's: "lpCacheEvent->mpCachePointer").
-    struct GuiEventCache : public CgsModule::Event
-    {
-        GuiCache* mpCachePointer;
-    };
 
     // The event-350 payload view -- one profile pointer (the X360 reads `*i` and hands
     // it to LicenseComponent::SetProfilePointer / PhotoBoothComponent::SetProfilePointer).

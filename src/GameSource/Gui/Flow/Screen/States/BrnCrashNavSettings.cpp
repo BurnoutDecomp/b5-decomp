@@ -159,10 +159,6 @@ namespace BrnGui
         // The event-64 payload view (the queue delivers the header-stripped payload; the
         // member name is the X360 assert's). Same local view BrnCrashNavColourCalibrate.cpp
         // carries -- the type has no committed home yet.
-        struct GuiEventCache : public CgsModule::Event
-        {
-            GuiCache* mpCachePointer;
-        };
 
         // The event-6 payload view: the action sub-id rides in the payload's +4 word
         // (`lwz r9, 4(r4)`).

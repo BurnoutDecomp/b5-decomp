@@ -202,10 +202,6 @@ namespace BrnGui
 
         // ---- in-queue payload views (the queue delivers the header-stripped payload;
         //      the committed consumer idiom -- see BrnInGame.cpp) ---------------------
-        struct GuiEventCache : public CgsModule::Event
-        {
-            GuiCache* mpGuiCache;
-        };
 
         struct GuiEventProfilePointer : public CgsModule::Event
         {
@@ -615,7 +611,7 @@ namespace BrnGui
             case KI_EVENT_GUI_CACHE:
                 if (mpGuiCache == 0)
                 {
-                    mpGuiCache = reinterpret_cast<const GuiEventCache*>(lpEvent)->mpGuiCache;
+                    mpGuiCache = reinterpret_cast<const GuiEventCache*>(lpEvent)->mpCachePointer;
                     mLicenseComponent.SetCachePointer(mpGuiCache);
                     // X360: SetPlayerInfo(name, false, false, 0, 0, false, false) -- a
                     // brand-new profile's licence: rank 0, no points line, no upgrade

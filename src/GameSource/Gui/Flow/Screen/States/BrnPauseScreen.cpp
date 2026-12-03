@@ -70,10 +70,6 @@ namespace
 
     // The event-64 payload view (the queue delivers the header-stripped payload; the
     // member name is the X360 assert's: "lpCacheEvent->mpCachePointer").
-    struct GuiEventCache : public CgsModule::Event
-    {
-        GuiCache* mpCachePointer;
-    };
 
     // The GuiEvent<533> command the pause screen posts on its out-queue when the pause
     // menu closes back into the game (the sibling of the GuiEvent<532> record
