@@ -166,22 +166,15 @@ struct CrashBinUtils
 // Collision-event descriptor is defined in BrnCollisionDataStructures.h.
 struct OutputCollision;
 
+// DWARF BrnCollisionStateManager.h:120. A plain aggregate with no constructor (h:121..:125):
+// CollisionStateManager's constructor (0x826FFC54) builds mCameraInfo with no stores at all.
 struct CameraInfo
 {
-    CameraInfo()
-        : mfFieldOfView(0.0f)
-        , mfCosineHalfFov(0.0f)
-        , mfAspectRatio(0.0f)
-        , mfZoom(0.0f)
-    {
-        mTransform.SetIdentity();
-    }
-
     Matrix44Affine mTransform;
-    f32 mfFieldOfView;
-    f32 mfCosineHalfFov;
-    f32 mfAspectRatio;
-    f32 mfZoom;
+    f32 mf32FieldOfView;
+    f32 mf32CosineHalfFov;
+    f32 mf32AspectRatio;
+    f32 mf32Zoom;
 };
 
 struct PropToMaterialMapping
@@ -429,6 +422,8 @@ private:
     CgsResource::ResourceHandle mPropDataResourceHandle;
     u32 mx32CameraBinFlags;
     u32 mx32GameModeBinFlags;
+    // DWARF h:820. The constructor's last store (0x826FFD3C, `li -1`, +0x8278): no tracer yet.
+    s32 miTracerId;
 
     static void AssertNativeLayout()
     {

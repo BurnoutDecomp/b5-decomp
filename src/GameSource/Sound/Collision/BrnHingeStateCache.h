@@ -83,13 +83,10 @@ struct HingeStateCache
         bool                  mbHingeClose;   // h:176
 
         // BrnCollisionStateManager.h:170 (DWARF).
-        CacheNode()
-            : mbValid(false)
-            , mfTimeLastSeen(0.0f)
-            , mbHingeOpen(false)
-            , mbHingeClose(false)
-        {
-        }
+        // The constructor stores only the validity flag: CollisionStateManager's constructor loop over
+        // the 32 nodes (0x826FFB10..0x826FFB6C) is one `stb 0` at node+0x10 per 28-byte node; the
+        // time and the open / close flags stay as they were (Insert writes them when it takes a node).
+        CacheNode() : mbValid(false) {}
     };
 
     // BrnCollisionStateManager.h:181 (DWARF). @ 0x826830D8 — bodied in this TU.

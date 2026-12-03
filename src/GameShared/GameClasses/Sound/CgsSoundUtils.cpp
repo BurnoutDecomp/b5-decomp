@@ -601,19 +601,14 @@ void SelectionHistory<tuSize, StoredType, TimeStampType, tuModulo>::Randomize(un
     mCurrentTimeStamp = KU_SIZE;
 }
 
-// @ 0x826DC9C8 -- default ctor: clear the running timestamp and the whole history table, then
-// default-prime the embedded Random (X360 inlines Random::Construct) and reshuffle via Randomize
-// with the fixed 0xDEADF00D seed literal. CONFIDENCE medium (shares the inlined-PRNG caveat).
+// @ 0x826DC9C8 -- default ctor: clear the running timestamp (the first store, 0x826DC9E4), build the
+// history table through Item's own constructor (the one counted loop, 0x826DC9E8..0x826DC9F4), then
+// prime the embedded Random (X360 inlines Random::Construct, its seven refills unrolled) and reshuffle
+// via Randomize with the fixed 0xDEADF00D seed literal (0x826DCB5C).
 template <u32 tuSize, typename StoredType, typename TimeStampType, u64 tuModulo>
 SelectionHistory<tuSize, StoredType, TimeStampType, tuModulo>::SelectionHistory()
+    : mCurrentTimeStamp(0)
 {
-    mCurrentTimeStamp = 0;
-
-    for (u16 lu = 0; lu < KU_SIZE; ++lu)
-    {
-        maHistory[lu].mTimeStamp = 0;
-    }
-
     mRandom.Construct();
     Randomize(0xDEADF00Du);
 }

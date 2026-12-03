@@ -202,7 +202,6 @@ CollisionStateManager::CollisionStateManager()
     , maPropToMaterialMappings()
     , maInputCollision()
     , maOutputCollision()
-    , mCameraInfo()
     , mu32InputCollisionCount(0)
     , mu32OutputCollisionCount(0)
     , mFrameInformation()
@@ -215,10 +214,11 @@ CollisionStateManager::CollisionStateManager()
     , mPropMaterialMappings()
     , mbResourcesAreLoaded(false)
     , mbBoundToProps(false)
-    , mPropDataResourceHandle(CgsResource::NULLResourceHandle)
-    , mx32CameraBinFlags(1)
-    , mx32GameModeBinFlags(1)
+    , miTracerId(-1)
 {
+    // ARTIST's constructor (0x826FFC54..0x826FFD44) stores nothing for mCameraInfo, mPropDataResourceHandle
+    // (+0x8268) or the two bin-flag words (+0x8270 / +0x8274): the camera info is a plain aggregate and
+    // SetCameraInfo, ResourcesAreReady and the bin-flag updaters write the rest before they are read.
 }
 
 // ---------------------------------------------------------------------------
@@ -2292,15 +2292,15 @@ void CollisionStateManager::SetCameraInfo(
     const BrnDirector::Camera::Camera& lrCamera)
 {
     mCameraInfo.mTransform = lrCamera.GetTransform();
-    mCameraInfo.mfFieldOfView = lrCamera.GetFOV();
-    mCameraInfo.mfCosineHalfFov = static_cast<f32>(std::cos(
-        static_cast<f64>(mCameraInfo.mfFieldOfView * 0.0087266462f)));
-    mCameraInfo.mfAspectRatio =
+    mCameraInfo.mf32FieldOfView = lrCamera.GetFOV();
+    mCameraInfo.mf32CosineHalfFov = static_cast<f32>(std::cos(
+        static_cast<f64>(mCameraInfo.mf32FieldOfView * 0.0087266462f)));
+    mCameraInfo.mf32AspectRatio =
         lrCamera.GetState().IsFlagSet(BrnDirector::Camera::CameraState::E_FLAG_WIDESCREEN)
             ? SKF32_CAMERA_ASPECT_RATIO_WIDESCREEN.GetFloat()
             : SKF32_CAMERA_ASPECT_RATIO_NORMAL.GetFloat();
-    mCameraInfo.mfZoom = BrnDirector::Camera::Utils::GetZoomFromFOVDegs(
-        mCameraInfo.mfFieldOfView);
+    mCameraInfo.mf32Zoom = BrnDirector::Camera::Utils::GetZoomFromFOVDegs(
+        mCameraInfo.mf32FieldOfView);
 }
 
 u32 CollisionStateManager::MapCameraStateToBinFlags(
