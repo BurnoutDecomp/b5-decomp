@@ -1,7 +1,9 @@
 #pragma once
 
-#include "BrnCommonTypes.h"   // VecFloat
+#include "BrnCommonTypes.h"   // VecFloat, Vector4
 #include "types.hpp"          // s32, u8, f32
+#include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT_AT
+#include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnSharedDeformationEnums.h"   // ENextSensorDirection
 
 // BrnPhysics::Deformation absorption-set enum + AbsorptionTable lookup curve.
 //
@@ -10,21 +12,22 @@
 // ImpulseParams::meAbsorptionSet (BrnCollidableBody.h) and DeformableObject::meAbsorptionSet.
 //
 // AbsorptionTable is the static energy-absorption lookup curve that scales deformation impulses.
-// Its three accessors index a static [5 sets][10 values] table of 16-byte AbsorptionValue vec4s
-// (the X360 &unk_82FB9780 rodata, stride 160 == 10*16 per set), each returning ONE component
-// broadcast across a VecFloat:
-//   GetAbsorption          -> word0 (mfAbsorption) splatted
-//   GetProportionToSpeed   -> word2 (mfProportionToSpeed) splatted
-//   GetSpeedForMaxAbsorbtion -> word1 (mfSpeedForMaxAbsorbtion) splatted, then multiplied lane-wise
-//                              by a second static vec4 table (&unk_82FB9C50, stride 16) indexed by
-//                              the scale index.
+// DWARF (BrnAbsorptionTable.h:49) gives it three private static tables, saaAbsorptionSets
+// (Vector4[5][10], the X360 &unk_82FB9780, stride 160 == 10*16 per set), saDirectionSpeedModifier
+// (VecFloat[6], &unk_82FB9C50) and savfCompressionLimitFactor (VecFloat[5], &unk_82FB9560), and
+// accessors defined in the header: ARTIST's asserts name this header and lines 56/57, 67/68 and
+// 77/78, two past each accessor's declaration line (54 / 65 / 75).
+// Each accessor returns ONE component of a table row broadcast across a VecFloat (the row is
+// loaded whole with lvx128, then vspltw):
+//   GetAbsorption          -> word0 (x) splatted
+//   GetProportionToSpeed   -> word2 (z) splatted
+//   GetSpeedForMaxAbsorbtion -> word1 (y) splatted, then multiplied lane-wise (vmulfp128) by the
+//                              direction's saDirectionSpeedModifier row.
 // X360 addrs: GetAbsorption 0x825C0E70, GetSpeedForMaxAbsorbtion 0x825C0F08,
 //             GetProportionToSpeed 0x825C0FB8.
-// The Hex-Rays `int result` return is the VMX128 VecFloat-in-v1 idiom (the bodies end in
-// vspltw/vmulfp128 into v1); the real signatures are VecFloat-returning with a typed
-// EAbsorptionSets set index + a u8 value index. The two rodata tables' numeric contents are NOT in
-// the exports -> the tables are carried as honest FLAGGED-0 placeholders in the .cpp (NEVER
-// fabricated); the indexing shape/stride is exact.
+// savfCompressionLimitFactor / GetCompressionLimitFactor (DWARF :83 / :88) have no ARTIST
+// function (the compression-limit scale lives as a local table in DeformationSensor), so they are
+// not declared here.
 
 namespace BrnPhysics
 {
@@ -42,35 +45,49 @@ namespace Deformation
         E_ABSORPTIONSETS_NUM                = 5
     };
 
-    // Number of value steps per absorption set (BrnAbsorptionTable.h KU_NUM_ABSORPTION_VALUES; the
+    // Number of value steps per absorption set (DWARF BrnAbsorptionTable.h:31, `const uint32_t`; the
     // 0xAu bound the asm checks luValue against, and the 16*value stride within a 160-byte set row).
-    const u8 KU_NUM_ABSORPTION_VALUES = 10;
+    const u32 KU_NUM_ABSORPTION_VALUES = 10;
 
-    // One 16-byte vec4 row of the absorption curve (the lvx128 unit at 160*set + 16*value). Only
-    // three of the four lanes are read by the accessors; the named fields follow the component each
-    // accessor splats. The fourth lane is unused storage in this TU.
-    struct AbsorptionValue
-    {
-        f32 mfAbsorption;             // word0 -- GetAbsorption splats this (vspltw v1,v0,0)
-        f32 mfSpeedForMaxAbsorbtion;  // word1 -- GetSpeedForMaxAbsorbtion splats this (vspltw v13,v13,1)
-        f32 mfProportionToSpeed;      // word2 -- GetProportionToSpeed splats this (vspltw v1,v0,2)
-        f32 mfUnused;                 // word3 -- not read by this TU
-    };
-
-    // The static energy-absorption lookup curve. All-static accessors (the X360 takes no `this`);
-    // modelled as a namespace-level struct of static methods.
+    // The static energy-absorption lookup curve. All-static accessors (the X360 takes no `this`).
     struct AbsorptionTable
     {
-        // table[leSet][luValue].mfAbsorption broadcast across a VecFloat.
-        static VecFloat GetAbsorption(EAbsorptionSets leSet, u8 luValue);
+    private:
+        // DWARF BrnAbsorptionTable.h:89 / :90.
+        static Vector4 saaAbsorptionSets[E_ABSORPTIONSETS_NUM][KU_NUM_ABSORPTION_VALUES];
+        static VecFloat saDirectionSpeedModifier[E_NSD_NUM];
 
-        // (table[leSet][luValue].mfSpeedForMaxAbsorbtion broadcast) * (scale-table[liScaleIndex]),
-        // multiplied lane-by-lane (vmulfp128). liScaleIndex selects a 16-byte row of the secondary
-        // static scale table (&unk_82FB9C50, stride 16).
-        static VecFloat GetSpeedForMaxAbsorbtion(EAbsorptionSets leSet, u8 luValue, s32 liScaleIndex);
+    public:
+        // DWARF BrnAbsorptionTable.h:54. table[leSet][luValue].x broadcast across a VecFloat.
+        static VecFloat GetAbsorption(EAbsorptionSets leSet, u8 luValue)
+        {
+            CGS_ASSERT_AT(leSet < E_ABSORPTIONSETS_NUM, "leSet < E_ABSORPTIONSETS_NUM",
+                          "..\\..\\..\\GameSource\\Physics/DeformationManager/DeformationPhysics/BrnAbsorptionTable.h", 56);
+            CGS_ASSERT_AT(luValue < KU_NUM_ABSORPTION_VALUES, "luValue < KU_NUM_ABSORPTION_VALUES",
+                          "..\\..\\..\\GameSource\\Physics/DeformationManager/DeformationPhysics/BrnAbsorptionTable.h", 57);
+            return saaAbsorptionSets[leSet][luValue].GetX();
+        }
 
-        // table[leSet][luValue].mfProportionToSpeed broadcast across a VecFloat.
-        static VecFloat GetProportionToSpeed(EAbsorptionSets leSet, u8 luValue);
+        // DWARF BrnAbsorptionTable.h:65. (table[leSet][luValue].y broadcast) * saDirectionSpeedModifier[leDirection],
+        // multiplied lane-by-lane (vmulfp128).
+        static VecFloat GetSpeedForMaxAbsorbtion(EAbsorptionSets leSet, u8 luValue, ENextSensorDirection leDirection)
+        {
+            CGS_ASSERT_AT(leSet < E_ABSORPTIONSETS_NUM, "leSet < E_ABSORPTIONSETS_NUM",
+                          "..\\..\\..\\GameSource\\Physics/DeformationManager/DeformationPhysics/BrnAbsorptionTable.h", 67);
+            CGS_ASSERT_AT(luValue < KU_NUM_ABSORPTION_VALUES, "luValue < KU_NUM_ABSORPTION_VALUES",
+                          "..\\..\\..\\GameSource\\Physics/DeformationManager/DeformationPhysics/BrnAbsorptionTable.h", 68);
+            return saaAbsorptionSets[leSet][luValue].GetY() * saDirectionSpeedModifier[leDirection];
+        }
+
+        // DWARF BrnAbsorptionTable.h:75. table[leSet][luValue].z broadcast across a VecFloat.
+        static VecFloat GetProportionToSpeed(EAbsorptionSets leSet, u8 luValue)
+        {
+            CGS_ASSERT_AT(leSet < E_ABSORPTIONSETS_NUM, "leSet < E_ABSORPTIONSETS_NUM",
+                          "..\\..\\..\\GameSource\\Physics/DeformationManager/DeformationPhysics/BrnAbsorptionTable.h", 77);
+            CGS_ASSERT_AT(luValue < KU_NUM_ABSORPTION_VALUES, "luValue < KU_NUM_ABSORPTION_VALUES",
+                          "..\\..\\..\\GameSource\\Physics/DeformationManager/DeformationPhysics/BrnAbsorptionTable.h", 78);
+            return saaAbsorptionSets[leSet][luValue].GetZ();
+        }
     };
 }
 }

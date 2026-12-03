@@ -21,6 +21,7 @@
 #include "GameSource/Physics/BrnPhysicsModule.h"
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"                          // CGS_ASSERT
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                 // CGS_ASSERT_AT
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"                // CgsSceneManager::EntityId
 #include "GameShared/GameClasses/SceneManager/SharedIO/CgsPotentialContact.h" // PotentialContact (muVolumeInstanceIdA/B)
 #include "GameSource/Physics/BrnPhysicsModuleIO_PotentialContactInterface.h"  // the three custom-queue accessors
@@ -38,6 +39,10 @@
 #include "GameShared/GameClasses/SceneManager/Collision/ContactGenerator/CgsCollisionGenerator.h" // CgsCollision::CollisionGenerator
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"   // CgsDev::PerfMonCpu::Start/StopMonitor
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"                  // gpDebugPrint / gxMessageFilterFlags (the [pausebit] witnesses + the prop-diag trace)
+
+// ARTIST's baked __FILE__ for this TU (0x8208D048): the unity path of BrnPhysicsModuleUpdateFunctions.cpp.
+#define KAC_PHYSICS_UPDATE_FUNCTIONS_FILE \
+    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/BrnPhysicsModuleUpdateFunctions.cpp"
 
 namespace BrnPhysics
 {
@@ -1069,37 +1074,36 @@ namespace BrnPhysics
     // =============================================================================================
     // GenerateSceneQueries (19 insns) -- the whole body.
     //
-    //   0x825A1438  StartMonitor(*(this + 433124))          == miGenerateSceneQueriesPM  [PARKED]
+    //   0x825A1438  StartMonitor(*(this + 433124))          == miGenerateSceneQueriesPM
     //   0x825A1448  assert(lpOutputBuffer != NULL)  "lpPhysicsModuleOutputBuffer != NULL"  (:195)
     //   0x825A1468  IOBuffer::LockForWrite(lpOutputBuffer)
     //   0x825A1470  v5 = lpOutputBuffer->GetVehicleOutputRequestInterface()   (@0x8259FF30, +16)
     //   0x825A1478  VehicleManager::GenerateAboveGroundLineTests(this + 19104, v5)
     //   0x825A1480  IOBuffer::UnlockForWrite(lpOutputBuffer)
-    //   0x825A1488  StopMonitor                                                            [PARKED]
+    //   0x825A149C  StopMonitor(*(this + 433124))
     //
     // ⚠️ Hex-Rays prints this as `GenerateSceneQueries(int a1, int a2)` and DROPS the BrnUpdateSet
     // third argument, which the declaration (and WorldModule::Update's call site) carries. The
     // body genuinely does not read it -- there is no `clrlwi` on r5 anywhere in the 19 instructions
     // -- so it is accepted and consumed here, not quietly removed from the signature.
-    // [FLAG] the two PerfMonCpu calls: miGenerateSceneQueriesPM IS registered on this build
-    // (BrnPhysicsModule.cpp:114), and WorldModule::Update already brackets this call with its own
-    // miPhysicsModuleGenerateSceneQueriesPM monitor, so the inner pair would double-count one
-    // region. Left out for the same reason the sibling stages leave theirs out.
+    // The two PerfMonCpu calls are ARTIST's (0x825A1448 / 0x825A149C) and stay: the module's own monitor
+    // miGenerateSceneQueriesPM (BrnPhysicsModule.cpp:114) is a separate one from WorldModule::Update's
+    // miPhysicsModuleGenerateSceneQueriesPM around the call; leaving them out (this file did) is a difference.
     // =============================================================================================
     void PhysicsModule::GenerateSceneQueries(PhysicsModuleIO::OutputBuffer* lpOutputBuffer,
                                              BrnUpdateSet lUpdateSet)
     {
         (void)lUpdateSet;   // the console's r5; the body never reads it
 
-        CGS_ASSERT(lpOutputBuffer != 0, "lpPhysicsModuleOutputBuffer != NULL");   // :195
-        if (lpOutputBuffer == 0)
-        {
-            return;
-        }
-
+        // ARTIST 0x825A1438..0x825A149C: the module's own monitor brackets the whole body (+433124), and the
+        // assert falls through to the lock (no early return).
+        CgsDev::PerfMonCpu::StartMonitor(miGenerateSceneQueriesPM);
+        CGS_ASSERT_AT(lpOutputBuffer != 0, "lpPhysicsModuleOutputBuffer != NULL",
+                      KAC_PHYSICS_UPDATE_FUNCTIONS_FILE, 195 /* ARTIST 0x825A145C */);
         lpOutputBuffer->LockForWrite();
         mVehicleManager.GenerateAboveGroundLineTests(
             lpOutputBuffer->GetVehicleOutputRequestInterface());
         lpOutputBuffer->UnlockForWrite();
+        CgsDev::PerfMonCpu::StopMonitor(miGenerateSceneQueriesPM);
     }
 }

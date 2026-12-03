@@ -84,6 +84,9 @@ protected:
     static CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::State> sTypeInfo;
 
 private:
+    // DWARF BrnEmitterState.h:138; inlined into Attach (ARTIST 0x826D2054: one lvx128 / stvx128 move).
+    void SetSoundEntity(const BrnSound::World::StaticSoundEntity& lrEntity) { mEntity = lrEntity; }
+
     // mEntity -- StaticSoundEntity (DWARF BrnEmitterState.h:117), the static sound
     // entity this state is attached to. StaticSoundEntity's full layout is deferred
     // project-wide (forward-decl only in SharedClasses/.../BrnStaticSoundMap.h); its

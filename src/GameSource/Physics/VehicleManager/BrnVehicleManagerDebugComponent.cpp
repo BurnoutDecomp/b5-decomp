@@ -938,18 +938,13 @@ namespace Vehicle
     void VehicleManagerDebugComponent::RecordStuckInCollisionLineTestResult(
         const CgsSceneManager::CgsCollision::LineWithTriangleListStreamJobDesc::StreamResult* lpResult)
     {
-        CGS_ASSERT(lpResult != 0, "lpResult != NULL"); // :1197
-        for (s32 liLine = 0; liLine < 4; ++liLine) // X360 loop bound 4; the StreamResult has five slots
+        CGS_ASSERT_AT(lpResult != 0, "lpResult != NULL", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnVehicleManagerDebugComponent.cpp", 1197);   // ARTIST 0x825B7A74
+        for (s32 liResult = 0; liResult < 4; ++liResult) // X360 loop bound 4 (DWARF cpp:1199 liResult); the StreamResult has five slots
         {
-            if (lpResult->mabHit[liLine] != 0)
+            if (lpResult->mabHit[liResult] != 0)
             {
-                mabStuckInCollisionIntersection[liLine] = true;
-                const Vector4& lrHit = lpResult->maHitPosition[liLine];
-                Vector3& lrPoint = maStuckInCollisionLineTestPoint[liLine];
-                lrPoint.GetVector().x = lrHit.GetVector().x;
-                lrPoint.GetVector().y = lrHit.GetVector().y;
-                lrPoint.GetVector().z = lrHit.GetVector().z;
-                lrPoint.GetVector().w = lrHit.GetVector().w;
+                mabStuckInCollisionIntersection[liResult] = true;
+                maStuckInCollisionLineTestPoint[liResult] = Vector3(lpResult->maHitPosition[liResult].mV);
             }
         }
     }

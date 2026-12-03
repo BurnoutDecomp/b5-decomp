@@ -4,6 +4,9 @@
 
 #include <cstring>
 
+// ARTIST compiled this file through the GameSource unity file; its asserts carry this path.
+#define BRN_EMITTERSTATE_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/World/BrnEmitterState.cpp"
+
 // =============================================================================
 // BrnSound::Logic::World::EmitterState -- out-of-line bodies.
 // Reconstructed from BURNOUT_X360_ARTIST.XEX. See BrnEmitterState.h for the
@@ -118,8 +121,8 @@ EmitterState::GetTypeInfo() const
 // ---------------------------------------------------------------------------
 void EmitterState::Attach(void* lpvAttachment)
 {
-    CGS_ASSERT(lpvAttachment != 0, "lpvAttachment");
-    mEntity = *static_cast<const BrnSound::World::StaticSoundEntity*>(lpvAttachment);
+    CGS_ASSERT_AT(lpvAttachment != 0, "lpvAttachment", BRN_EMITTERSTATE_CPP_FILE, 73);
+    SetSoundEntity(*static_cast<const BrnSound::World::StaticSoundEntity*>(lpvAttachment));
     State::Attach(0);
 }
 

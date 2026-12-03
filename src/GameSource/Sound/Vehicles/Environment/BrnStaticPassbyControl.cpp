@@ -213,13 +213,13 @@ void StaticPassbyControl::UpdateParams(f32 afTimeStep)
 void StaticPassbyControl::ProcessPassbys(Vector3 lvPosition, f32 afSpeed,
                                        const PlayerVehicleStateManager* apPlayerStateMan)
 {
-    CGS_ASSERT(apPlayerStateMan != 0, "lpPlayerStateMan");
+    CGS_ASSERT_AT(apPlayerStateMan != 0, "lpPlayerStateMan", KAC_ARTIST_ASSERT_FILE, 207 /* DWARF cpp:203; ARTIST 0x826F51E8 */);
     BrnSound::World::StaticSoundEntity laEntities[16];
     const s32 liCount = apPlayerStateMan->Query(lvPosition, 30.0f, laEntities, 16,
                                                KB_SHOW_STATIC_ENVIRONMENT);
     // 826F5234 blt ->5268 skips; fallthrough ->5238 includes unordered speed.
     if (!(afSpeed < KF_STATIC_PASSBY_VELOCITY_THRESHOLD) && liCount > 0)
-        for (s32 liIndex = 0; liIndex < liCount; ++liIndex)
+        for (s16 liIndex = 0; liIndex < liCount; ++liIndex)
             TriggerPassby(laEntities[liIndex]);
 }
 

@@ -1236,9 +1236,11 @@ namespace Deformation
     void DeformableObject::UpdateOutputContactSpies(CgsPhysics::PhysicsSimulationIO::OutputBuffer* lpOutput,
                                                     BrnPhysics::PhysicsModuleIO::PotentialContactInterface* lpContacts)
     {
-        const s32 liNumSensors = GetNumSensors() - 4;
-        for (s32 li = 0; li < liNumSensors; ++li)
-            maDeformationSensors[li].OutputContactSpy(lpOutput, lpContacts, mGlobalEntityId);
+        // DWARF BrnDeformableObject.cpp:1943: one local, liSensor. ARTIST tests the spec's own sensor count
+        // (`lwz r11,0x18E0(this) ; lbz r11,0x652(r11) ; cmpw`) on every iteration, which is the bare sensors:
+        // the four wheel sensors are not in the spec.
+        for (s32 liSensor = 0; liSensor < mpDeformationSpec->GetNumDeformationSensors(); ++liSensor)
+            maDeformationSensors[liSensor].OutputContactSpy(lpOutput, lpContacts, mGlobalEntityId);
     }
 
     // =============================================================================================

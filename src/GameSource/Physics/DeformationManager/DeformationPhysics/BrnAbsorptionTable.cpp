@@ -5,22 +5,14 @@
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnSharedDeformationEnums.h"
 
 // BrnPhysics::Deformation::AbsorptionTable -- the static energy-absorption lookup curve that scales
-// deformation impulses. Three accessors, reconstructed store-for-store from the X360 ARTIST asm:
-//   GetAbsorption            @ 0x825C0E70
-//   GetSpeedForMaxAbsorbtion @ 0x825C0F08
-//   GetProportionToSpeed     @ 0x825C0FB8
+// deformation impulses. The three accessors (GetAbsorption @ 0x825C0E70, GetSpeedForMaxAbsorbtion
+// @ 0x825C0F08, GetProportionToSpeed @ 0x825C0FB8) are defined in BrnAbsorptionTable.h, as ARTIST's
+// asserts name that header (lines 56/57, 67/68, 77/78); this file defines the two tables they read:
+// the DWARF statics saaAbsorptionSets (Vector4[5][10], 160*set + 16*value) and
+// saDirectionSpeedModifier (VecFloat[6], 16*direction). Both are dynamic-init globals on the console
+// (the static initialisers below), so they are non-constant objects constructed from f32 literals.
 //
-// Each indexes the primary static table at &unk_82FB9780 as `160*set + 16*value`, i.e.
-// [E_ABSORPTIONSETS_NUM (5) sets][KU_NUM_ABSORPTION_VALUES (10) values] of a 16-byte AbsorptionValue
-// vec4 (160 == 10 * 16 per set). The lvx128 loads the whole vec4; a vspltw broadcasts ONE component
-// into v1 -- modelled here as `Vector4{ lf, lf, lf, lf }`, the project's standard broadcast idiom.
-//
-// Each accessor has the same two bounds asserts (set < E_ABSORPTIONSETS_NUM, value <
-// KU_NUM_ABSORPTION_VALUES). They are non-gating tripwires: in the asm execution continues past a
-// failed assert and the table lookup runs regardless, so the C++ falls through the same way.
-//
-// GetSpeedForMaxAbsorbtion additionally loads a 16-byte row of a SECOND static table at
-// &unk_82FB9C50 (indexed `16*liScaleIndex`) and multiplies the splatted word1 by it lane-by-lane
+// GetSpeedForMaxAbsorbtion additionally multiplies the splatted word1 by the direction row
 // (vmulfp128 v1, v13, v0) -- a full vec4 * vec4 product, not a scalar.
 //
 // ⭐⭐⭐ BOTH TABLES RECOVERED 2026-08-15 (walls leg 7). They were FLAGGED-0 placeholders because
@@ -80,77 +72,76 @@ namespace BrnPhysics
 namespace Deformation
 {
     // ⭐ THE REAL absorption curve -- X360 &unk_82FB9780, recovered from its static initialiser
-    // sub_82C5DFD8 (see the TU banner). Layout `160*set + 16*value` == [5][10] AbsorptionValue.
+    // sub_82C5DFD8 (see the TU banner). Layout `160*set + 16*value` == [5][10] Vector4.
     // Every row below carries the image address of the 16 bytes it reproduces.
-    static const AbsorptionValue
-        KsaAbsorptionCurve[E_ABSORPTIONSETS_NUM][KU_NUM_ABSORPTION_VALUES] =
+    Vector4 AbsorptionTable::saaAbsorptionSets[E_ABSORPTIONSETS_NUM][KU_NUM_ABSORPTION_VALUES] =
     {
         // E_ABSORPTIONSET_NORMAL
         {
-            { 0.980000019f, 80.0f, 0.0f,          0.0f },   // [0]  @0x82FB9780
-            { 0.899999976f, 80.0f, 0.0f,          0.0f },   // [1]  @0x82FB9790
-            { 0.800000012f, 80.0f, 0.600000024f,  0.0f },   // [2]  @0x82FB97A0
-            { 0.699999988f, 80.0f, 0.600000024f,  0.0f },   // [3]  @0x82FB97B0
-            { 0.600000024f, 80.0f, 0.600000024f,  0.0f },   // [4]  @0x82FB97C0
-            { 0.5f,         80.0f, 0.600000024f,  0.0f },   // [5]  @0x82FB97D0
-            { 0.400000006f, 80.0f, 0.600000024f,  0.0f },   // [6]  @0x82FB97E0
-            { 0.300000012f, 80.0f, 0.600000024f,  0.0f },   // [7]  @0x82FB97F0
-            { 0.200000003f, 80.0f, 0.600000024f,  0.0f },   // [8]  @0x82FB9800
-            { 0.100000001f, 80.0f, 0.600000024f,  0.0f },   // [9]  @0x82FB9810
+            Vector4(0.980000019f, 80.0f, 0.0f, 0.0f),   // [0]  @0x82FB9780
+            Vector4(0.899999976f, 80.0f, 0.0f, 0.0f),   // [1]  @0x82FB9790
+            Vector4(0.800000012f, 80.0f, 0.600000024f, 0.0f),   // [2]  @0x82FB97A0
+            Vector4(0.699999988f, 80.0f, 0.600000024f, 0.0f),   // [3]  @0x82FB97B0
+            Vector4(0.600000024f, 80.0f, 0.600000024f, 0.0f),   // [4]  @0x82FB97C0
+            Vector4(0.5f, 80.0f, 0.600000024f, 0.0f),   // [5]  @0x82FB97D0
+            Vector4(0.400000006f, 80.0f, 0.600000024f, 0.0f),   // [6]  @0x82FB97E0
+            Vector4(0.300000012f, 80.0f, 0.600000024f, 0.0f),   // [7]  @0x82FB97F0
+            Vector4(0.200000003f, 80.0f, 0.600000024f, 0.0f),   // [8]  @0x82FB9800
+            Vector4(0.100000001f, 80.0f, 0.600000024f, 0.0f),   // [9]  @0x82FB9810
         },
         // E_ABSORPTIONSET_AI_CRASHING
         {
-            { 0.980000019f, 30.0f, 0.5f,          0.0f },   // [0]  @0x82FB9820
-            { 0.949999988f, 30.0f, 0.5f,          0.0f },   // [1]  @0x82FB9830
-            { 0.920000017f, 30.0f, 0.5f,          0.0f },   // [2]  @0x82FB9840
-            { 0.910000026f, 30.0f, 0.400000006f,  0.0f },   // [3]  @0x82FB9850
-            { 0.899999976f, 30.0f, 0.400000006f,  0.0f },   // [4]  @0x82FB9860
-            { 0.800000012f, 30.0f, 0.400000006f,  0.0f },   // [5]  @0x82FB9870
-            { 0.5f,         30.0f, 0.400000006f,  0.0f },   // [6]  @0x82FB9880
-            { 0.300000012f, 30.0f, 0.400000006f,  0.0f },   // [7]  @0x82FB9890
-            { 0.200000003f, 30.0f, 0.400000006f,  0.0f },   // [8]  @0x82FB98A0
-            { 0.100000001f, 30.0f, 0.400000006f,  0.0f },   // [9]  @0x82FB98B0
+            Vector4(0.980000019f, 30.0f, 0.5f, 0.0f),   // [0]  @0x82FB9820
+            Vector4(0.949999988f, 30.0f, 0.5f, 0.0f),   // [1]  @0x82FB9830
+            Vector4(0.920000017f, 30.0f, 0.5f, 0.0f),   // [2]  @0x82FB9840
+            Vector4(0.910000026f, 30.0f, 0.400000006f, 0.0f),   // [3]  @0x82FB9850
+            Vector4(0.899999976f, 30.0f, 0.400000006f, 0.0f),   // [4]  @0x82FB9860
+            Vector4(0.800000012f, 30.0f, 0.400000006f, 0.0f),   // [5]  @0x82FB9870
+            Vector4(0.5f, 30.0f, 0.400000006f, 0.0f),   // [6]  @0x82FB9880
+            Vector4(0.300000012f, 30.0f, 0.400000006f, 0.0f),   // [7]  @0x82FB9890
+            Vector4(0.200000003f, 30.0f, 0.400000006f, 0.0f),   // [8]  @0x82FB98A0
+            Vector4(0.100000001f, 30.0f, 0.400000006f, 0.0f),   // [9]  @0x82FB98B0
         },
         // E_ABSORPTIONSET_PLAYER_EXTREME_CRASH
         {
-            { 0.980000019f, 30.0f, 1.0f,          0.0f },   // [0]  @0x82FB98C0
-            { 0.899999976f, 30.0f, 1.0f,          0.0f },   // [1]  @0x82FB98D0
-            { 0.800000012f, 30.0f, 0.699999988f,  0.0f },   // [2]  @0x82FB98E0
-            { 0.699999988f, 30.0f, 0.699999988f,  0.0f },   // [3]  @0x82FB98F0
-            { 0.600000024f, 30.0f, 0.699999988f,  0.0f },   // [4]  @0x82FB9900
-            { 0.5f,         30.0f, 0.699999988f,  0.0f },   // [5]  @0x82FB9910
-            { 0.400000006f, 30.0f, 0.699999988f,  0.0f },   // [6]  @0x82FB9920
-            { 0.300000012f, 30.0f, 0.699999988f,  0.0f },   // [7]  @0x82FB9930
-            { 0.200000003f, 30.0f, 0.699999988f,  0.0f },   // [8]  @0x82FB9940
-            { 0.100000001f, 30.0f, 0.699999988f,  0.0f },   // [9]  @0x82FB9950
+            Vector4(0.980000019f, 30.0f, 1.0f, 0.0f),   // [0]  @0x82FB98C0
+            Vector4(0.899999976f, 30.0f, 1.0f, 0.0f),   // [1]  @0x82FB98D0
+            Vector4(0.800000012f, 30.0f, 0.699999988f, 0.0f),   // [2]  @0x82FB98E0
+            Vector4(0.699999988f, 30.0f, 0.699999988f, 0.0f),   // [3]  @0x82FB98F0
+            Vector4(0.600000024f, 30.0f, 0.699999988f, 0.0f),   // [4]  @0x82FB9900
+            Vector4(0.5f, 30.0f, 0.699999988f, 0.0f),   // [5]  @0x82FB9910
+            Vector4(0.400000006f, 30.0f, 0.699999988f, 0.0f),   // [6]  @0x82FB9920
+            Vector4(0.300000012f, 30.0f, 0.699999988f, 0.0f),   // [7]  @0x82FB9930
+            Vector4(0.200000003f, 30.0f, 0.699999988f, 0.0f),   // [8]  @0x82FB9940
+            Vector4(0.100000001f, 30.0f, 0.699999988f, 0.0f),   // [9]  @0x82FB9950
         },
         // E_ABSORPTIONSET_SHUTDOWN  -- byte-identical to AI_CRASHING in the image (two tunings that
         // happen to share values; reproduced as the image has them, not aliased).
         {
-            { 0.980000019f, 30.0f, 0.5f,          0.0f },   // [0]  @0x82FB9960
-            { 0.949999988f, 30.0f, 0.5f,          0.0f },   // [1]  @0x82FB9970
-            { 0.920000017f, 30.0f, 0.5f,          0.0f },   // [2]  @0x82FB9980
-            { 0.910000026f, 30.0f, 0.400000006f,  0.0f },   // [3]  @0x82FB9990
-            { 0.899999976f, 30.0f, 0.400000006f,  0.0f },   // [4]  @0x82FB99A0
-            { 0.800000012f, 30.0f, 0.400000006f,  0.0f },   // [5]  @0x82FB99B0
-            { 0.5f,         30.0f, 0.400000006f,  0.0f },   // [6]  @0x82FB99C0
-            { 0.300000012f, 30.0f, 0.400000006f,  0.0f },   // [7]  @0x82FB99D0
-            { 0.200000003f, 30.0f, 0.400000006f,  0.0f },   // [8]  @0x82FB99E0
-            { 0.100000001f, 30.0f, 0.400000006f,  0.0f },   // [9]  @0x82FB99F0
+            Vector4(0.980000019f, 30.0f, 0.5f, 0.0f),   // [0]  @0x82FB9960
+            Vector4(0.949999988f, 30.0f, 0.5f, 0.0f),   // [1]  @0x82FB9970
+            Vector4(0.920000017f, 30.0f, 0.5f, 0.0f),   // [2]  @0x82FB9980
+            Vector4(0.910000026f, 30.0f, 0.400000006f, 0.0f),   // [3]  @0x82FB9990
+            Vector4(0.899999976f, 30.0f, 0.400000006f, 0.0f),   // [4]  @0x82FB99A0
+            Vector4(0.800000012f, 30.0f, 0.400000006f, 0.0f),   // [5]  @0x82FB99B0
+            Vector4(0.5f, 30.0f, 0.400000006f, 0.0f),   // [6]  @0x82FB99C0
+            Vector4(0.300000012f, 30.0f, 0.400000006f, 0.0f),   // [7]  @0x82FB99D0
+            Vector4(0.200000003f, 30.0f, 0.400000006f, 0.0f),   // [8]  @0x82FB99E0
+            Vector4(0.100000001f, 30.0f, 0.400000006f, 0.0f),   // [9]  @0x82FB99F0
         },
         // E_ABSORPTIONSET_INVINCIBLE -- absorbs nothing, at any damage step. ⭐ This row is the
         // recovery's own sanity check: the enum name predicts exactly this shape.
         {
-            { 0.0f, 100.0f, 0.0f, 0.0f },   // [0]  @0x82FB9A00
-            { 0.0f, 100.0f, 0.0f, 0.0f },   // [1]  @0x82FB9A10
-            { 0.0f, 100.0f, 0.0f, 0.0f },   // [2]  @0x82FB9A20
-            { 0.0f, 100.0f, 0.0f, 0.0f },   // [3]  @0x82FB9A30
-            { 0.0f, 100.0f, 0.0f, 0.0f },   // [4]  @0x82FB9A40
-            { 0.0f, 100.0f, 0.0f, 0.0f },   // [5]  @0x82FB9A50
-            { 0.0f, 100.0f, 0.0f, 0.0f },   // [6]  @0x82FB9A60
-            { 0.0f, 100.0f, 0.0f, 0.0f },   // [7]  @0x82FB9A70
-            { 0.0f, 100.0f, 0.0f, 0.0f },   // [8]  @0x82FB9A80
-            { 0.0f, 100.0f, 0.0f, 0.0f },   // [9]  @0x82FB9A90
+            Vector4(0.0f, 100.0f, 0.0f, 0.0f),   // [0]  @0x82FB9A00
+            Vector4(0.0f, 100.0f, 0.0f, 0.0f),   // [1]  @0x82FB9A10
+            Vector4(0.0f, 100.0f, 0.0f, 0.0f),   // [2]  @0x82FB9A20
+            Vector4(0.0f, 100.0f, 0.0f, 0.0f),   // [3]  @0x82FB9A30
+            Vector4(0.0f, 100.0f, 0.0f, 0.0f),   // [4]  @0x82FB9A40
+            Vector4(0.0f, 100.0f, 0.0f, 0.0f),   // [5]  @0x82FB9A50
+            Vector4(0.0f, 100.0f, 0.0f, 0.0f),   // [6]  @0x82FB9A60
+            Vector4(0.0f, 100.0f, 0.0f, 0.0f),   // [7]  @0x82FB9A70
+            Vector4(0.0f, 100.0f, 0.0f, 0.0f),   // [8]  @0x82FB9A80
+            Vector4(0.0f, 100.0f, 0.0f, 0.0f),   // [9]  @0x82FB9A90
         },
     };
 
@@ -163,7 +154,7 @@ namespace Deformation
     // ⭐ Semantic cross-check with KA_IMPULSE_DIRECTIONS {+X,-X,+Y,-Y,+Z,-Z}: sides 0.5/0.5,
     // UP 1.0, DOWN 0.2, front/back 1.0/1.0 -- the car resists deformation most from underneath,
     // which is the physically right answer and not something a mis-strided read produces.
-    static const VecFloat KsaSpeedScaleTable[E_NSD_NUM] =
+    VecFloat AbsorptionTable::saDirectionSpeedModifier[E_NSD_NUM] =
     {
         VecFloat(0.5f),   // [0] @0x82FB9C50  flt_82001DA0 = 0.5
         VecFloat(0.5f),   // [1] @0x82FB9C60  flt_82001DA0 = 0.5
@@ -173,46 +164,5 @@ namespace Deformation
         VecFloat(1.0f),   // [5] @0x82FB9CA0  flt_82001C98 = 1.0
     };
 
-    // -----------------------------------------------------------------------------------------
-    // GetAbsorption @ 0x825C0E70
-    //   lvx128 v0,[&unk_82FB9780 + 160*set + 16*value]; vspltw v1,v0,0  => word0 broadcast.
-    // -----------------------------------------------------------------------------------------
-    VecFloat AbsorptionTable::GetAbsorption(EAbsorptionSets leSet, u8 luValue)
-    {
-        CGS_ASSERT(leSet < E_ABSORPTIONSETS_NUM, "leSet < E_ABSORPTIONSETS_NUM");
-        CGS_ASSERT(luValue < KU_NUM_ABSORPTION_VALUES, "luValue < KU_NUM_ABSORPTION_VALUES");
-
-        const f32 lfAbsorption = KsaAbsorptionCurve[leSet][luValue].mfAbsorption;
-        return VecFloat(lfAbsorption);
-    }
-
-    // -----------------------------------------------------------------------------------------
-    // GetSpeedForMaxAbsorbtion @ 0x825C0F08
-    //   lvx128 v0,[&unk_82FB9C50 + 16*liScaleIndex]               // full vec4 scale row
-    //   lvx128 v13,[&unk_82FB9780 + 160*set + 16*value]; vspltw v13,v13,1   // word1 broadcast
-    //   vmulfp128 v1,v13,v0                                       // lane-wise product
-    // -----------------------------------------------------------------------------------------
-    VecFloat AbsorptionTable::GetSpeedForMaxAbsorbtion(EAbsorptionSets leSet, u8 luValue, s32 liScaleIndex)
-    {
-        CGS_ASSERT(leSet < E_ABSORPTIONSETS_NUM, "leSet < E_ABSORPTIONSETS_NUM");
-        CGS_ASSERT(luValue < KU_NUM_ABSORPTION_VALUES, "luValue < KU_NUM_ABSORPTION_VALUES");
-
-        const VecFloat lScale = KsaSpeedScaleTable[liScaleIndex];
-        const f32 lfSpeed = KsaAbsorptionCurve[leSet][luValue].mfSpeedForMaxAbsorbtion;
-        return VecFloat(__vmulfp(VecFloat(lfSpeed).mV, lScale.mV));
-    }
-
-    // -----------------------------------------------------------------------------------------
-    // GetProportionToSpeed @ 0x825C0FB8
-    //   lvx128 v0,[&unk_82FB9780 + 160*set + 16*value]; vspltw v1,v0,2  => word2 broadcast.
-    // -----------------------------------------------------------------------------------------
-    VecFloat AbsorptionTable::GetProportionToSpeed(EAbsorptionSets leSet, u8 luValue)
-    {
-        CGS_ASSERT(leSet < E_ABSORPTIONSETS_NUM, "leSet < E_ABSORPTIONSETS_NUM");
-        CGS_ASSERT(luValue < KU_NUM_ABSORPTION_VALUES, "luValue < KU_NUM_ABSORPTION_VALUES");
-
-        const f32 lfProportion = KsaAbsorptionCurve[leSet][luValue].mfProportionToSpeed;
-        return VecFloat(lfProportion);
-    }
 }
 }

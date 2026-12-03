@@ -674,22 +674,21 @@ namespace Deformation
     // There is no compare or branch on m. At m = +-0, vrefp gives +-inf, inf*0 is NaN, and the
     // result is NaN whatever the rotation -- TestJointForBreaking's 0.3 gate (vcmpgtfp) then does NOT
     // exit. The tree returned 0 there (an invented arm); a plain rotation/m would give +-inf, and
-    // -inf would take the gate exit NaN skips. So the refinement is modelled step for step (the build
-    // is /fp:precise, so inf*0 stays NaN); for m != 0 it stays within an ulp of rotation/m. The 30
+    // -inf would take the gate exit NaN skips. So the refinement is the rwmath Reciprocal (two Newton
+    // steps), where inf*0 stays NaN; for m != 0 it stays within an ulp of rotation/m. The 30
     // retail zero-angle joints (6458 surveyed) never reach it for breaking (gate 1, thresh -1 < -0.9);
     // UpdateAndOutputJointStates publishes the NaN for a hung part on both builds now.
     // =========================================================================================
+    // ARTIST 0x825C1B68: the header-inline body's assert (BrnPhysicalBodyPart.h:743), then
+    // Reciprocal(maxAngle) * rotation -- the rwmath two-Newton-step Reciprocal (vrefp, vnmsubfp / vmaddfp
+    // twice, each with its own vcfsx one) and the vmulfp128 against the splatted rotation.
     VecFloat PhysicalBodyPart::GetJointRotationProportion() const
     {
-        CGS_ASSERT(mbJoinedToVehicle, "IsJoinedToVehicle()");
+        CGS_ASSERT_AT(mbJoinedToVehicle, "IsJoinedToVehicle()", KAC_BRNPHYSICALBODYPART_H, 743);
 
-        const f32 lfMaxJointAngle = mLocalInitialComPositionPlusMaxJointAngle.GetPlus();   // +384 w lane
-        const f32 lfRotation      = mLocalJointPositionPlusRotation.GetPlus();             // +352 w lane
-
-        const f32 lfEstimate = 1.0f / lfMaxJointAngle;                                              // vrefp (+-inf at +-0)
-        const f32 lfRecip1   = lfEstimate + lfEstimate * (1.0f - lfEstimate * lfMaxJointAngle);   // 0x825C1BAC/B0
-        const f32 lfRecip2   = lfRecip1 + lfRecip1 * (1.0f - lfRecip1 * lfMaxJointAngle);         // 0x825C1BB4/B8
-        return Splat(lfRecip2 * lfRotation);                                                        // 0x825C1BBC
+        const VecFloat lvfMaxJointAngle = mLocalInitialComPositionPlusMaxJointAngle.GetPlus();
+        const VecFloat lvfJointRotation = mLocalJointPositionPlusRotation.GetPlus();
+        return rw::math::vpu::Reciprocal(lvfMaxJointAngle) * lvfJointRotation;
     }
 
     // =========================================================================================

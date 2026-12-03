@@ -2,6 +2,7 @@
 // containers\./CgsBitArray.h, e.g. VehicleManager::RecordNetworkRaceCarsAddedForCollision 0x825C7EA8): see CgsBitArray.h.
 #define CGS_ARTIST_CGSBITARRAY_NESTED_INCLUDE
 #include "GameSource/Physics/VehicleManager/BrnVehicleManager.h"
+#include "GameSource/GameState/BrnGameStateSharedIO.h"   // GameStateModuleIO::IsShowtimeGameMode (ProcessDeformationStates)
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/RaceCarPhysics.h"  // RaceCarPhysics::SetCrashing (declare-only callee)
 #include "GameShared/GameClasses/Containers/CgsBitArray.h"                    // CgsContainers::BitArray<N> (crash-data free-list + taken-down bitset)
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"     // CgsDev::PerfMonCpu::AddMonitor -- Construct's thirty monitors
@@ -3433,11 +3434,16 @@ namespace Vehicle
     void VehicleManager::ProcessDeformationStates(
         const Deformation::DeformationOutputInterface* lpDeformationInterface)
     {
-        if (meCurrentGameModeType == 2 || meCurrentGameModeType == 16)   // the two showtime modes
+        // DWARF h:926 calls BrnGameState::GameStateModuleIO::IsShowtimeGameMode (2 or 16): inlined, its bool is
+        // materialised before the test (0x825EA5AC..0x825EA5BC).
+        // (the member is an s32 here; DWARF h:670 types it BrnGameState::GameStateModuleIO::EGameModeType)
+        if (BrnGameState::GameStateModuleIO::IsShowtimeGameMode(
+                static_cast<BrnGameState::GameStateModuleIO::EGameModeType>(meCurrentGameModeType)))
         {
-            CGS_ASSERT(mePlayerActiveRaceCarIndex >= 0
-                           && mePlayerActiveRaceCarIndex < KI_MAX_ACTIVE_RACE_CARS,
-                       "mePlayerActiveRaceCarIndex >= 0 && mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT");   // :4642
+            CGS_ASSERT_AT(mePlayerActiveRaceCarIndex >= 0
+                              && mePlayerActiveRaceCarIndex < KI_MAX_ACTIVE_RACE_CARS,
+                          "mePlayerActiveRaceCarIndex >= 0 && mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT",
+                          CGS_ARTIST_FILE, 4642 /* ARTIST 0x825EA5E8 */);
 
             const Deformation::CarStateRecord* lpCarState =
                 lpDeformationInterface->mpDeformationState->GetCarStateF(

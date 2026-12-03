@@ -14,6 +14,9 @@ struct StaticSoundEntity
 {
     union UFloatHelper { f32 mfPlusComponent; u32 mu32Bits; };
 
+    // DecFIGS :82. The copy is the member's own assignment: ARTIST's EmitterState::Attach (0x826D2010)
+    // moves the entity as one vector (lvx128 / stvx128), where the implicit copy would be two doublewords.
+    StaticSoundEntity& operator=(const StaticSoundEntity& lrOther) { mPosPlus = lrOther.mPosPlus; return *this; }
     const Vector3Plus& GetPosPlus() const { return mPosPlus; }
     Vector3 GetPos() const { return Vector3(mPosPlus.mV); }
     rw::math::fpu::Vector3Template<float> GetPosFpu() const
