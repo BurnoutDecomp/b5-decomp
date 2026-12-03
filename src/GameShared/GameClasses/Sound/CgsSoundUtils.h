@@ -258,7 +258,7 @@ struct PathLine
 // interpolation ramp: start->finish over a length with a curve, plus the running
 // elapsed-time / current-value cursor and a completed flag. sizeof = 28 (0x1C) --
 // four f32 + the s32 curve enum + f32 current + bool, padded to alignof 4.
-// The ramp bodies (Initialize / Reset / GetValueFloat / Update) are reconstructed
+// The ramp bodies (Initialize / Reset / Update) are reconstructed
 // in CgsSoundUtils.cpp from ARTIST/DecFIGS. Embedding classes (ShiftControl, ...)
 // default-construct the member. mbComplete defaults to true (the X360 default
 // ctor's `stb 1` @ +0x18).
@@ -279,32 +279,12 @@ struct InterpolateLine
         mfStart = 0.0f;
     }
 
-    inline void Initialize(f32 lfStart, f32 lfFinish, f32 lfLength, Curve::ECurveType leCurve)
-    {
-        mfElapsedTime = 0.0f;
-        mfLength = lfLength * 0.001f;
-        if (mfLength <= 0.0f)
-            mfLength = 0.01f;
-        mfStart = lfStart;
-        mfFinish = lfFinish;
-        meCurveTypes = leCurve;
-        mfCurrentValue = lfStart;
-        mbComplete = false;
-    }
-    inline void Reset(f32 lfValue)
-    {
-        mfElapsedTime = 0.0f;
-        mbComplete = false;
-        if (lfValue == 0.0f)
-        {
-            mfCurrentValue = mfStart;
-        }
-        else
-        {
-            mfStart = lfValue;
-            mfCurrentValue = lfValue;
-        }
-    }
+    // DWARF homes Initialize and Reset in CgsSoundUtils.cpp (:466 / :501); ARTIST has no
+    // out-of-line copy because every caller sits in BrnSoundUnity with that file (D1).
+    void Initialize(f32 lfStart, f32 lfFinish, f32 lfLength, Curve::ECurveType leCurve);
+    void Reset(f32 lfValue);
+    // Header-inline: DWARF has no CgsSoundUtils.cpp definition; the reference header defines it
+    // inline (CgsSoundUtils.h:543).
     f32  GetValueFloat() const { return mfCurrentValue; }
     s32  GetValueInt() const { return static_cast<s32>(mfCurrentValue); }
     void Update(f32 lfDeltaTime);

@@ -25,6 +25,28 @@ namespace CgsFileSystem
         muNextOperationNumber = 0;
     }
 
+    // ARTIST inlines this pool activation in DeviceManager::AddPhysicalDevice (0x828F9650), before
+    // the slot is published and its worker starts. Its DWARF home is this file: DecFIGS names the
+    // body OperationPool::Construct (CgsDeviceOperationPool.cpp:40: lock, clear the 32 used flags,
+    // sem_init count 0, unlock), which the PS3 AddPhysicalDevice (0xD05A7C) calls out of line.
+    // ARTIST's inlining is CgsSystemUnity's (members 43 and 47, D1). The name stays until the
+    // ctor-side Construct above is resolved.
+    void OperationPool::InitializeForDevice()
+    {
+        RtlEnterCriticalSection(&mFutex.mCriticalSection);
+        for (s32 liIndex = 0; liIndex < KI_MAX_OPERATIONS; ++liIndex)
+            mabUsedOperations[liIndex] = false;
+
+        EA::Thread::SemaphoreParameters lParameters;
+        // ARTIST 0x828F9694-0x828F96A0 sets the initial semaphore fields after construction.
+        lParameters.mInitialCount = 0;
+        lParameters.mbIntraProcess = true;
+        lParameters.mName[0] = 0;
+        (void)mOperationCount.Init(&lParameters);
+
+        RtlLeaveCriticalSection(&mFutex.mCriticalSection);
+    }
+
     void OperationPool::Destruct()
     {
         RtlDeleteCriticalSection(&mFutex.mCriticalSection);

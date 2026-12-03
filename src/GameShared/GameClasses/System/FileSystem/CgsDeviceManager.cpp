@@ -103,24 +103,6 @@ namespace CgsFileSystem
         return 0;
     }
 
-    // ARTIST 0x828F9650 inlines the pool activation before publishing the device.
-    // Keep the helper with its sole caller so the native build can inline the critical section.
-    __forceinline void OperationPool::InitializeForDevice()
-    {
-        RtlEnterCriticalSection(&mFutex.mCriticalSection);
-        for (s32 liIndex = 0; liIndex < KI_MAX_OPERATIONS; ++liIndex)
-            mabUsedOperations[liIndex] = false;
-
-        EA::Thread::SemaphoreParameters lParameters;
-        // ARTIST 0x828F9694-0x828F96A0 sets the initial semaphore fields after construction.
-        lParameters.mInitialCount = 0;
-        lParameters.mbIntraProcess = true;
-        lParameters.mName[0] = 0;
-        (void)mOperationCount.Init(&lParameters);
-
-        RtlLeaveCriticalSection(&mFutex.mCriticalSection);
-    }
-
     // DecFIGS CgsDeviceManager.cpp:145-169 describes the slot and 32-byte worker name.
     void DeviceManager::AddPhysicalDevice(Device* lpDevice, const char* lpcPrefix,
                                           ErrorCallback lpfErrorCallback)

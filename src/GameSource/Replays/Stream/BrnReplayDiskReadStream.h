@@ -173,7 +173,14 @@ namespace BrnReplays
         bool            mbServiced;                          // X360 +0x578 service settled flag
         volatile bool   mbWaitingToClose;                    // X360 +0x579 close requested
         volatile s32    miBlocksUsed;                        // X360 +0x57C buffered slot count
-        volatile s32    miCurrentPriority;                   // X360 +0x580 current file priority (DWARF volatile stream state; ARTIST 0x82659D40)
+        // +0x548..+0x590 is CgsFileSystem::StreamDeviceDiskRead's stream-state block member for
+        // member (DWARF CgsStreamDeviceDiskRead.h:250-270: u64 amount, u64 last size, output
+        // block/flag/position, input block/count/position, flag, close, blocks used, priority, seek
+        // flag, status, pending), every one declared volatile there. This one is the counterpart
+        // of `int32_t volatile miNextPriority` (h:265): Service stores GetCurrentFilePriority() in
+        // it and SubmitReadRequest passes it to DeviceManager::Read, as there. The PS3 DWARF of
+        // this class predates the block and has no such member, so the name stays inferred.
+        volatile s32    miCurrentPriority;                   // X360 +0x580 current file priority
         volatile bool   mbAdjustingRange;                    // X360 +0x584 range change pending
         volatile EStreamStatus meStatus;                            // X360 +0x588 lifecycle status
         volatile s32    miPendingOperationCount;             // X360 +0x58C device ops outstanding

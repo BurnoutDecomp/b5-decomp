@@ -396,13 +396,19 @@ namespace CgsFileSystem
 
         CGS_ASSERT_STREAM_AT(maBlocks[miInputBlock].muFlags == KU_RSBFLAG_EMPTY, "Should never be loading into a none-empty block\n", CGS_ARTIST_FILE, 413);
 
-        // ARTIST 0x828F8DDC reloads the volatile ring cursor for each field.
+        // DWARF CgsStreamDeviceDiskRead.h:258/:260 declares the members miInputBlock and
+        // muInputPosition volatile, and the class declaration here carries it. Each store indexes
+        // the ring afresh: ARTIST 0x828F8DDC..0x828F8E1C and the PS3 build (0xD06B68..0xD06BC8)
+        // both reload miInputBlock per field, so the original wrote no local block reference.
         maBlocks[miInputBlock].muFilePos = muInputPosition;
         maBlocks[miInputBlock].miWritten = 0;
         maBlocks[miInputBlock].miRead = 0;
         maBlocks[miInputBlock].muFlags = KU_RSBFLAG_LOADING;
 
-        // ARTIST 0x828F8E2C reads the volatile position before preparing the request.
+        // A discarded read of the volatile position precedes the request in both builds: ARTIST
+        // 0x828F8E2C and PS3 0xD06BE0 (an `ld` overwritten unused, before the inlined
+        // GetDeviceManager check), so the original source reads the member here. Which statement
+        // did so is not recovered; this is the minimal read.
         (void)muInputPosition;
         GetDeviceManager()->Read(mHandle, muInputPosition,
                                  mpBuffer + maBlocks[miInputBlock].miStreamPos,

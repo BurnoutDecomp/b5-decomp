@@ -1,7 +1,5 @@
 #pragma once
 
-#include <algorithm>
-
 // ===========================================================================
 // CgsSceneManager::IntervalList  (+ ObjectToIntervalMap)
 //   Home: GameShared/GameClasses/SceneManager/ContactGen/CgsIntervalList.{h,cpp}
@@ -87,15 +85,8 @@ namespace CgsSceneManager
         void RemoveObject(u16 luObjectIndex);
         void UpdateObject(u16 luObjectIndex, Vector3 lMin, Vector3 lMax);
 
-        // CgsIntervalList.h:121. Sort the endpoints, restore the sentinel,
-        // and rebuild the object-to-interval map.
-        // ARTIST inlines this body at all three SceneSweeper::SortLists call sites.
-        __forceinline void Sort()
-        {
-            std::sort(mpaIntervals, mpaIntervals + muNumIntervals);
-            AddSentinelInterval();
-            RepairMappings();
-        }
+        // CgsIntervalList.h:121 (DWARF). Body in CgsIntervalList.cpp (DWARF home :382).
+        void Sort();
 
         // CgsIntervalList.h:126 (DWARF). @0x828C1328. Single-list sweep: walk the sorted
         // endpoints once, closing max-role endpoints off lpDynamicStack and testing each

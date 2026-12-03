@@ -199,6 +199,18 @@ namespace CgsSceneManager
         }
     }
 
+    // CgsIntervalList.cpp:382 (DWARF home; declared CgsIntervalList.h:121). No out-of-line X360
+    // symbol: SceneSweeper::SortLists @0x828D5980 carries it inlined three times (0x828D599C,
+    // 0x828D59F0, 0x828D5A44), `std::_Sort<Interval*,int>` then AddSentinelInterval then
+    // RepairMappings. Both sit in CgsSceneManagerUnity (members 13 and 18), so that inlining is
+    // the unity build's (D1); compiled alone, SortLists calls this body.
+    void IntervalList::Sort()
+    {
+        std::sort(mpaIntervals, mpaIntervals + muNumIntervals);
+        AddSentinelInterval();
+        RepairMappings();
+    }
+
     // CgsIntervalList.cpp:400 @ 0x828B5178
     //
     // Appends a single terminating sentinel interval at slot muNumIntervals (NOT incremented

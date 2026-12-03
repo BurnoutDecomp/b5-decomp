@@ -404,9 +404,9 @@ namespace CgsDev
             return true;
         }
 
-        // ARTIST 0x828334BC calls this member from ExecuteScriptCommand even in the
-        // Development unity. Preserve that call without disabling inlining in its body.
-        __declspec(noinline) bool ScriptInterface::ExecuteScriptComponent(const char* lpcCommand, const char** lppcParameters, s32 liParameterCount)
+        // DWARF CgsScriptInterface.h:144 declares a plain member. ARTIST 0x828334BC calls it out of
+        // line from ExecuteScriptCommand; the faithful unity inlines it there (D17's accepted loss).
+        bool ScriptInterface::ExecuteScriptComponent(const char* lpcCommand, const char** lppcParameters, s32 liParameterCount)
         {
             (void)lppcParameters;
             (void)liParameterCount;

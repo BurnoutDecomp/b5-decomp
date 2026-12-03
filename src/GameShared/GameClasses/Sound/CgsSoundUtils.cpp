@@ -170,7 +170,40 @@ f32 Curve::GetOutput(f32 lfFraction, ECurveType leCurve)
     }
 }
 
-// InterpolateLine::Update @ ARTIST 0x826A1E90 (Initialize/Reset/GetValueFloat are inline in CgsSoundUtils.h).
+// InterpolateLine::Initialize (DWARF CgsSoundUtils.cpp:466). No out-of-line ARTIST copy: its
+// callers (EngineControl, ShiftControl, WheelControl, ...) share BrnSoundUnity with this file.
+// Lengths supplied to this utility are milliseconds in the authored controls.
+void InterpolateLine::Initialize(f32 lfStart, f32 lfFinish, f32 lfLength,
+                                 Curve::ECurveType leCurve)
+{
+    mfElapsedTime = 0.0f;
+    mfLength = lfLength * 0.001f;
+    if (mfLength <= 0.0f)
+        mfLength = 0.01f;
+    mfStart = lfStart;
+    mfFinish = lfFinish;
+    meCurveTypes = leCurve;
+    mfCurrentValue = lfStart;
+    mbComplete = false;
+}
+
+// InterpolateLine::Reset (DWARF CgsSoundUtils.cpp:501); inlined in BrnSoundUnity like Initialize.
+void InterpolateLine::Reset(f32 lfValue)
+{
+    mfElapsedTime = 0.0f;
+    mbComplete = false;
+    if (lfValue == 0.0f)
+    {
+        mfCurrentValue = mfStart;
+    }
+    else
+    {
+        mfStart = lfValue;
+        mfCurrentValue = lfValue;
+    }
+}
+
+// InterpolateLine::Update @ ARTIST 0x826A1E90 (DWARF CgsSoundUtils.cpp:519).
 void InterpolateLine::Update(f32 lfDeltaTime)
 {
     if (mbComplete)
