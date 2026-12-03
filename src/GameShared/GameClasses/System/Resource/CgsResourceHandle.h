@@ -117,6 +117,15 @@ namespace CgsResource
             return *this;
         }
 
+        // DWARF h:79 / h:127: the copy assignment is user-declared as well, and copies the two words
+        // through ResourceHandle::Construct (ARTIST BrnSimpleParticleArray::AcquireTexture 0x8227E468
+        // stores the handle as two lwz / stw pairs where a trivial copy is one ld / std).
+        SafeResourceHandle<ResourceType>& operator=(const SafeResourceHandle<ResourceType>& lrHandle)
+        {
+            Construct(static_cast<SmallResource*>(lrHandle.mpResourceMemory), lrHandle.mpSourceEntry);
+            return *this;
+        }
+
         // DWARF h:432 / h:446 / h:460 / h:474: the SafeResourceHandle and ResourceHandle
         // overloads of ==/!= forward to ResourceHandle::IsEqual.
         bool operator==(const SafeResourceHandle<ResourceType>& lrOther) const { return IsEqual(lrOther); }

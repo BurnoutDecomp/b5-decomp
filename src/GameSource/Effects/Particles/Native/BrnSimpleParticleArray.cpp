@@ -329,8 +329,7 @@ namespace Native
         CGS_ASSERT_AT((leArrayID >= 0) && (leArrayID < eParticleArray_Max),
                    "( leArrayID >= 0 ) && ( leArrayID < AttribSys::Enums::NativeParticleType::eParticleArray_Max )", CGS_ARTIST_BRNSIMPLEPARTICLERENDERER_H_FILE, 260);
 
-        const char* const lpcTextureName = mpStandardParams->mpacTextureName;
-        if (lpcTextureName == 0)
+        if (mpStandardParams->mpacTextureName == 0)
         {
             CGS_ASSERT_AT(leArrayID == eParticleArray_None, "Missing Texture name for Native Particle Params", CGS_ARTIST_BRNSIMPLEPARTICLERENDERER_H_FILE, 264);
             maTextures[leArrayID] = gsDefaultTexture;
@@ -338,7 +337,7 @@ namespace Native
             return;
         }
 
-        if (luRequestedHash == TextureNameMap::Entry::HashString(lpcTextureName))
+        if (luRequestedHash == TextureNameMap::Entry::HashString(mpStandardParams->mpacTextureName))
         {
             maTextures[leArrayID] = lTexture;
             mbIsReady = true;
