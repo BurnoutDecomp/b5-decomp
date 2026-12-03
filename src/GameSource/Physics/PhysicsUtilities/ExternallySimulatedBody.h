@@ -70,19 +70,11 @@ namespace BrnPhysics
         friend class Vehicle::PhysicalTrafficManager;
 
     public:
-        // Host-side default init only. The console never relies on a constructor -- it calls
-        // Construct() @0x8259CF28 explicitly -- but a default-constructed body must not carry
-        // garbage velocities, so this mirrors exactly what Construct() stores (identity rows,
-        // zero linear/angular velocity, not frozen). Kept INLINE and self-contained so a
-        // translation unit can hold one of these without dragging in the .cpp.
-        ExternallySimulatedBody() : mbFrozen(false)
-        {
-            mTransform.SetIdentity();
-            mLinearVelocity.SetZero();
-            mAngularVelocity.SetZero();
-        }
-        // NOT virtual -- see the LAYOUT note above (the console class has no vptr).
-        ~ExternallySimulatedBody() {}
+        // DWARF ExternallySimulatedBody.h:43..: no constructor and no destructor are declared, only
+        // Construct() / Destruct() below. The console never builds one implicitly: the owners' own
+        // constructors (e.g. VehicleManager::VehicleManager 0x827E4D58, which seats each car's
+        // vtables without a call for this base) leave the members as they are, and Construct()
+        // @0x8259CF28 stores the identity rows, zero velocities and the cleared frozen flag.
 
         // --- accessors touched/needed by callers; trivial inline bodies (DWARF :87-127) ---
         Vector3        GetPosition() const            { return mTransform.wAxis; }

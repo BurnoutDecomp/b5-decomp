@@ -4438,7 +4438,7 @@ namespace Vehicle
             // (SetExternalForce(0) @0x825F9084), so the read is 0 in practice -- but the read is
             // what the console does, so it is what is emitted.
             maSprings[liWheel].SetExternalForce(
-                maSprings[liWheel].mvExternalForce.mV.x - lafCornerTransfer[liWheel]);
+                maSprings[liWheel].mvExternalForce.x - lafCornerTransfer[liWheel]);
         }
 
         // ---- 8) the tail store (0x825FA248): snapshot the velocity for the next frame. Redundant
@@ -4517,8 +4517,8 @@ namespace Vehicle
             // Push magnitude = maSprings[i].reg0.z (mass lane) * maSprings[i].reg1.y (acceleration
             // lane) -- i.e. the net spring force. (0x825D1F80..0x825D1F94, then `ble` on > 0.)
             const f32 lfMagnitude =
-                TakeoffMultiply(maSprings[liWheel].mvStiffness_Damping_Mass_Position.mV.z,
-                    maSprings[liWheel].mvVelocity_Acceleration_DampingForce_SpringForce.mV.y);
+                TakeoffMultiply(maSprings[liWheel].mvStiffness_Damping_Mass_Position.z,
+                    maSprings[liWheel].mvVelocity_Acceleration_DampingForce_SpringForce.y);
 
             if (lfMagnitude <= 0.0f)
             {
@@ -4996,31 +4996,31 @@ namespace Vehicle
             // The console re-loads the spring registers after each setter; these reads do the same.
             // (the "Invalid {velocity,mass,position} before integrate" asserts are elided.)
             {
-                const f32 lfVelocity  = lrSpring.mvVelocity_Acceleration_DampingForce_SpringForce.mV.x;
-                const f32 lfDamping   = lrSpring.mvStiffness_Damping_Mass_Position.mV.y;
-                const f32 lfMass      = lrSpring.mvStiffness_Damping_Mass_Position.mV.z;
+                const f32 lfVelocity  = lrSpring.mvVelocity_Acceleration_DampingForce_SpringForce.x;
+                const f32 lfDamping   = lrSpring.mvStiffness_Damping_Mass_Position.y;
+                const f32 lfMass      = lrSpring.mvStiffness_Damping_Mass_Position.z;
                 lrSpring.SetDampingForce(-lfVelocity * lfDamping * lfMass);            // 0x825F8FC4
             }
             {
-                const f32 lfStiffness = lrSpring.mvStiffness_Damping_Mass_Position.mV.x;
-                const f32 lfPosition  = lrSpring.mvStiffness_Damping_Mass_Position.mV.w;
+                const f32 lfStiffness = lrSpring.mvStiffness_Damping_Mass_Position.x;
+                const f32 lfPosition  = lrSpring.mvStiffness_Damping_Mass_Position.w;
                 lrSpring.SetSpringForce(-lfStiffness * lfPosition);                    // 0x825F8FE4
             }
             {
-                const f32 lfDampingForce = lrSpring.mvVelocity_Acceleration_DampingForce_SpringForce.mV.z;
-                const f32 lfSpringForce  = lrSpring.mvVelocity_Acceleration_DampingForce_SpringForce.mV.w;
-                const f32 lfExternal     = lrSpring.mvExternalForce.mV.x;
-                const f32 lfMass         = lrSpring.mvStiffness_Damping_Mass_Position.mV.z;
+                const f32 lfDampingForce = lrSpring.mvVelocity_Acceleration_DampingForce_SpringForce.z;
+                const f32 lfSpringForce  = lrSpring.mvVelocity_Acceleration_DampingForce_SpringForce.w;
+                const f32 lfExternal     = lrSpring.mvExternalForce.x;
+                const f32 lfMass         = lrSpring.mvStiffness_Damping_Mass_Position.z;
                 lrSpring.SetAcceleration((lfDampingForce + lfSpringForce + lfExternal) / lfMass);  // 0x825F9044
             }
             {
-                const f32 lfVelocity     = lrSpring.mvVelocity_Acceleration_DampingForce_SpringForce.mV.x;
-                const f32 lfAcceleration = lrSpring.mvVelocity_Acceleration_DampingForce_SpringForce.mV.y;
+                const f32 lfVelocity     = lrSpring.mvVelocity_Acceleration_DampingForce_SpringForce.x;
+                const f32 lfAcceleration = lrSpring.mvVelocity_Acceleration_DampingForce_SpringForce.y;
                 lrSpring.SetVelocity(lfAcceleration * lfTimeStep + lfVelocity);        // 0x825F905C
             }
             {
-                const f32 lfVelocity = lrSpring.mvVelocity_Acceleration_DampingForce_SpringForce.mV.x;
-                const f32 lfPosition = lrSpring.mvStiffness_Damping_Mass_Position.mV.w;
+                const f32 lfVelocity = lrSpring.mvVelocity_Acceleration_DampingForce_SpringForce.x;
+                const f32 lfPosition = lrSpring.mvStiffness_Damping_Mass_Position.w;
                 lrSpring.SetPosition(lfVelocity * lfTimeStep + lfPosition);            // 0x825F9078
             }
             lrSpring.SetExternalForce(0.0f);                                           // 0x825F9084
@@ -5049,7 +5049,7 @@ namespace Vehicle
             const f32 lfStreamedY   = lrWheel.mStreamedPositionPlusTwistAmount.mV.y;
             const f32 lfTravelDown  = lrWheel.mSuspensionAndInertiaVariables.mV.x;   // streamedY - travelDown
             const f32 lfTravelUp    = lrWheel.mSuspensionAndInertiaVariables.mV.y;   // streamedY + travelUp
-            const f32 lfSpringPos   = lrSpring.mvStiffness_Damping_Mass_Position.mV.w;
+            const f32 lfSpringPos   = lrSpring.mvStiffness_Damping_Mass_Position.w;
 
             f32 lfWheelY = (lfStreamedY - lfRestDisplacement) + lfSpringPos;      // 0x825F9C54/58
             lfWheelY = (lfWheelY > lfTravelDown) ? lfWheelY : lfTravelDown;       // 0x825F9C5C vmaxfp

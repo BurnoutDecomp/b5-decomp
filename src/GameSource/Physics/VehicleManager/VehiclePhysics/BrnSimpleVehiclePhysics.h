@@ -15,6 +15,7 @@
 #include "GameSource/Physics/PhysicsUtilities/ExternalPhysicsBody.h"   // BrnPhysics::ExternalPhysicsBody (base)
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/Wheel.h"    // BrnPhysics::Vehicle::Wheel (full 0xE0 layout)
 #include "GameShared/GameClasses/Geometric/Primitives/CgsAxisAlignedBox.h"
+#include "GameShared/GameClasses/Geometric/Primitives/CgsSweptSphere.h"       // CgsGeometric::SweptSphere (maWheelSpheres)
 
 namespace BrnPhysics
 {
@@ -136,14 +137,10 @@ namespace Vehicle
     // (mTransform @+16, mSimpleAttribs.mCOMOffset @+1648, mbMinWheelDistValid @+1812,
     // mWheelPlanePosAndHeight @+1712) assume the console sub-type sizes; per project rule we pin
     // BY NAME + SEQUENCE and do NOT static_assert absolute leaf offsets.
-    // SweptSphere -- one wheel's swept-collision sphere. MINIMAL OWNING SLICE (flagged): the full
-    // type (centre/radius/sweep history) is owned by a collision TU; this group's bodied funcs only
-    // need it to occupy the maWheelSpheres[4] storage in DWARF sequence, so a 0x20 opaque slice is
-    // carried BY NAME. When the collision TU lands this should be REPLACED by the committed type.
-    struct SweptSphere
-    {
-        u8 mData[0x20];   // opaque (flagged): real fields owned by a collision TU
-    };
+    // maWheelSpheres holds the committed CgsGeometric::SweptSphere (two Vector3Plus lanes, 0x20): a
+    // type with constructors, which is why ARTIST's VehicleManager::VehicleManager (0x827E4D58) builds
+    // each car's four of them in a `vector constructor iterator` loop at +0x4B0 (the opaque slice that
+    // stood here had no constructor, so the loop was missing).
 
     class SimpleVehiclePhysics : public ExternalPhysicsBody
     {
@@ -390,7 +387,7 @@ namespace Vehicle
         //                                       -> 0x716 rounds to **0x720 == 1824**
         // ==========================================================================================
         Wheel                maWheels[eNumDrivenWheels];              // :357  @0x130 stride 0xE0
-        SweptSphere          maWheelSpheres[eNumDrivenWheels];        // :358  @0x4B0 stride 0x20
+        CgsGeometric::SweptSphere maWheelSpheres[eNumDrivenWheels];   // :358  @0x4B0 stride 0x20
         Vector3              maLocalTractionPoints[eNumDrivenWheels]; // :359  @0x530 stride 0x10
         AboveGroundTestResult mAboveGroundTestResult;                 // :360  @0x570 (48 bytes)
 

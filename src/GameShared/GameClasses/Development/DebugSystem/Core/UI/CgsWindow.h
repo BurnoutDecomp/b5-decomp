@@ -50,7 +50,11 @@ namespace CgsDev
             static const s32 KX_FLAGNOCASCADE     = 256;
             static const s32 KX_FLAGNOCLAMPTOSCREEN = 512;
 
-            Window();
+            // DWARF CgsWindow.h:58: defined in the header, with an empty body. Prepare supplies the
+            // caption, flags, rectangle, transparency and list link later; ARTIST's resource-window
+            // constructors (0x827E08D0 / 0x827DF8E8) and VehicleManager::VehicleManager (0x827E4D58)
+            // install the derived vtable without a call for this base.
+            Window() {}
 
             void Prepare(f32 lfWidth, f32 lfHeight, const char* lpcCaption, s32 lxFlags);
 

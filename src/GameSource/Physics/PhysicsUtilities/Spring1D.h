@@ -162,11 +162,15 @@ namespace BrnPhysics
         // VehiclePhysics::ApplySuspensionForces @0x825D1EE8 reading reg0.z * reg1.y from outside the
         // class, which is exactly what the `friend struct Vehicle::VehiclePhysics` above licenses.
         // The members stay protected; nothing is fabricated; no accessor was invented.
+        // DWARF Spring1D.h:147..:149 types the three registers `VectorIntrinsicUnion::VectorIntrinsic`, the raw
+        // 128-bit vector (no constructor), NOT rw::math::vpu::Vector4: a Vector4 member makes the implicit
+        // constructor loop over the four springs, which ARTIST's VehicleManager::VehicleManager (0x827E4D58)
+        // does not emit (no call for the springs at VehiclePhysics + 0xE10).
         // :147  +0x00  {x=stiffness, y=damping, z=mass, w=position}
-        Vector4 mvStiffness_Damping_Mass_Position;
+        rw::math::vpu::VectorIntrinsic mvStiffness_Damping_Mass_Position;
         // :148  +0x10  {x=velocity, y=acceleration, z=damping force, w=spring force}
-        Vector4 mvVelocity_Acceleration_DampingForce_SpringForce;
+        rw::math::vpu::VectorIntrinsic mvVelocity_Acceleration_DampingForce_SpringForce;
         // :149  +0x20  {x=external force}
-        Vector4 mvExternalForce;
+        rw::math::vpu::VectorIntrinsic mvExternalForce;
     };
 }
