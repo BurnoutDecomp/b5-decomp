@@ -36,9 +36,7 @@ namespace
     // literal 575791 == 0x8C92F; FLAG: the id table's home is not recovered).
     const u32 KU_POSTFX_2DFLASH_ID = 575791u;
 
-    // The camera race-end-effect amount forced every valid frame (read-only data)
-    // and the fresh-stunt / landed timing windows.
-    const f32 KF_STUNT_RACE_END_EFFECT = 0.15f;
+    // The fresh-stunt / landed timing windows.
     const f32 KF_FRESH_STUNT_WINDOW    = 0.1f;   // Jump_Effect only in the first 0.1s
     const f32 KF_LANDED_RELEASE_TIME   = 0.5f;   // grounded this long -> release
 }
@@ -258,7 +256,7 @@ void MomentPlayerStunt::Update(f32 /*lfTimeStep*/, Camera::BehaviourManager& lrB
     // ---- the VALID body ----
     SetCamera(mIceCam.GetCamera());
     // ARTIST @0x82272834: moment+0x120 == camera+0x110 == effects+0xA8.
-    GetNonConstCamera().GetEffects().mfBlackBarAmount = KF_STUNT_RACE_END_EFFECT;
+    GetNonConstCamera().GetEffects().SetShowBlackBars(true);   // CameraEffects::KF_BLACK_BAR_SIZE, 0x82CDA5E0
 
     // The stunt current flags: 7/15 by the crash-stunt latch, 19 always, and
     // flag 20 mirroring whether the camera's requested post-FX is the 2dFlash.

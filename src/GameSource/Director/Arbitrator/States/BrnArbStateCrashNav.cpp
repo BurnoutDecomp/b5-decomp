@@ -167,7 +167,6 @@ namespace BrnDirector
         // The behaviour handles start unallocated (+0x840 / +0x864 blocks zeroed: a byte store
         // for mbAllocated then four word stores for the rest of the five-word handle).
         mInterpolater.Construct();
-        mRoadRunnerCam.Construct();
 
         // ⭐ THE INTERPOLATION PARAMS ARE NO LONGER FOUR OPAQUE WORDS (2026-08-29).
         // The X360 store sequence at 0x82266048..0x82266078 writes +0x854..+0x860 TWICE over,
@@ -183,10 +182,14 @@ namespace BrnDirector
         // "[+0x08]=1" note into a MEANING: the crash-nav / pause blend ORBITS THE PLAYER CAR
         // rather than slerping between two framings, which is what the retail pause camera does.
         mInterpolateParams.Construct();
-        mInterpolateParams.meInterpolationMethod  =
-            Camera::BehaviourInterpolate::E_METHOD_ROTATE_ABOUT_PLAYER_CAR;   // +0x85C
+        // (ARTIST stores mapping before method in both pairs: 0x82266070 / 0x82266078.)
         mInterpolateParams.meInterpolationMapping =
             Camera::BehaviourInterpolate::E_MAPPING_SINUSOIDAL;               // +0x860
+        mInterpolateParams.meInterpolationMethod  =
+            Camera::BehaviourInterpolate::E_METHOD_ROTATE_ABOUT_PLAYER_CAR;   // +0x85C
+
+        // +0x864 (member order: handle, params, handle; ARTIST 0x8226607C stores it after the params)
+        mRoadRunnerCam.Construct();
 
         // NOTE: Construct does NOT seed muCurrentIceMovie (+0x87C), mfTimeInState (+0x880) or
         // mbHasReversed (+0x884) -- the X360 store range ends at +0x874. They are set on entry to

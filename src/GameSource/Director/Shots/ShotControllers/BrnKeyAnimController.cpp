@@ -81,12 +81,6 @@ static const f64 KF_HALF_APERTURE_MM = 15.96000051498413;
 // unit scalars.
 static const f32 KF_PERCENT_TO_UNIT = 0.01f;
 
-// flt_82CDA5E0 -- the letterbox / race-end effect amount raised whenever the take authors a
-// non-zero LETTERBOX. Read out of the X360 .data image: 0.15f. (NOT 1.0f: four other
-// reconstructions in this tree carry `flt_82CDA5E0` as a placeholder 1.0f -- see the note in
-// the report; this one is measured.)
-static const f32 KF_LETTERBOX_EFFECT_AMOUNT = 0.15f;
-
 // The two camera-state flags UpdateCameraFromICE / UpdateTransformationMatrix drive. The
 // console ORs/ANDs the raw bit into the current-flag qword at camera +0x140; the indices are
 // those bits (0x40 == 1<<6, 0x2000 == 1<<13). FLAG: the flag NAMES are inferred from what
@@ -325,7 +319,7 @@ void KeyAnimController::UpdateCameraFromICE(const ICE::ICETake& lrTake,
     const f32 lfLetterbox = lrTake.GetValueFloat(E_ICE_LETTERBOX);
     // ARTIST @0x8221E6F4 stores camera+0x110, effects+0xA8: the
     // letterbox field. The independent race-end effect lives at effects+0x84.
-    lrEffects.mfBlackBarAmount = (lfLetterbox > 0.0f) ? KF_LETTERBOX_EFFECT_AMOUNT : 0.0f;
+    lrEffects.SetShowBlackBars(lfLetterbox > 0.0f);   // 0.15 = CameraEffects::KF_BLACK_BAR_SIZE (.data 0x82CDA5E0, a load at 0x8221E6F0)
 
     // A take that swapped to a new sub-take this frame is a hard CUT.
     lpCamera->GetState().SetFlag(Camera::CameraState::E_FLAG_NEW_THIS_FRAME, lrTake.IsNewSubTakeThisFrame());

@@ -111,8 +111,8 @@ public:
         {
             mType                  = 8;                     // +0x00 the interpolate behaviour-type tag
             SetDebugName(0);                                // +0x04
-            meInterpolationMethod  = E_METHOD_SLERP;        // +0x08 (:189)
             meInterpolationMapping = E_MAPPING_SINUSOIDAL;  // +0x0C (:190)
+            meInterpolationMethod  = E_METHOD_SLERP;        // +0x08 (:189)
         }
 
         EInterpolationMethod  GetInterpolationMethod()  const { return meInterpolationMethod; }
