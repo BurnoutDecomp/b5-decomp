@@ -98,6 +98,7 @@ namespace BrnWorld
     // artifact on a void function and is dropped.
     void PVSDebugComponent::Construct(WorldEntityModule* lpWorldEntityModule)
     {
+        CgsDev::DebugComponent::Construct();   // ARTIST 0x827B2124 (folded at 0x8284CB38)
 
         mpWorldEntityModule = lpWorldEntityModule;
 

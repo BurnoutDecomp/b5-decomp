@@ -123,8 +123,15 @@ namespace BrnWorld
         // compare keeps that (the old `>=` spelling went on to score a NaN park as a SUCCESS).
         // if/else, not an early return: ARTIST keeps the TO_BE_DETERMINED arm right after the two
         // tests (li r11,0 at 0x822A74C0) and shares the outcome store (0x822A7554) with SUCCESS.
-        if (muNearbyParkedCarCount < 2u ||
-            !(mfClosestPerpendicularDist < KF_MAX_PERPENDICULAR_DISTANCE_FOR_ALIGNMENT))
+        // Two chained tests with the same arm: the XDK lays out ARTIST's bytes (the first test falls
+        // through into the zero arm and the second branches back to it) only from this shape; the
+        // PS3 build (0x126E10) compiles one `||` condition, and the single-condition spellings here
+        // (`||`, `&&` with the arm last, `!(a && b)`) all put the zero arm after the success path.
+        if (muNearbyParkedCarCount < 2u)
+        {
+            mePowerParkOutcome = E_PPO_TO_BE_DETERMINED;
+        }
+        else if (!(mfClosestPerpendicularDist < KF_MAX_PERPENDICULAR_DISTANCE_FOR_ALIGNMENT))
         {
             mePowerParkOutcome = E_PPO_TO_BE_DETERMINED;
         }

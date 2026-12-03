@@ -160,25 +160,27 @@ namespace BrnTraffic
 
         mfRenderCullDistance = 200.0f;             // +0x10
 
+        // The stores follow ARTIST's order (0x8274FCBC..0x8274FDB0), which the PS3 build
+        // shares (0x98C7AC): the XDK keeps the source order of constant stores.
         mbDrawSegments             = false;        // +0x14
         mbDrawSections             = false;        // +0x15
         mbDrawSectionCurves        = false;        // +0x16
+        mbDrawSplitters            = false;        // +0x1B
         mbDrawNeighbours           = false;        // +0x17
         mbDrawJunctions            = false;        // +0x18
         mbDrawStopLines            = false;        // +0x19
         mbDrawStartLines           = false;        // +0x1A
-        mbDrawSplitters            = false;        // +0x1B
         mbDrawParams               = false;        // +0x1C
         mbDrawLerpedParams         = false;        // +0x1D
         mbDrawParamBehaviours      = false;        // +0x1E
-        mbDrawParamSlowData        = false;        // +0x1F
         mbDrawParamTrails          = false;        // +0x20
+        mbDrawParamSlowData        = false;        // +0x1F
         mbDrawVehicles             = false;        // +0x21
         mbDrawNonCollidableVehicles= false;        // +0x22
         mbDrawCollidableVehicles   = false;        // +0x23
         mbDrawPhysicalVehicleState = false;        // +0x24
-        mbDrawStuckDetection       = false;        // +0x25
         mbDrawVehicleManoeuvres    = false;        // +0x26
+        mbDrawStuckDetection       = false;        // +0x25
         mbDrawParamVehicleLinks    = false;        // +0x27
         mbDrawParamParamLinks      = false;        // +0x28
         mbDrawNearestVehicleId     = false;        // +0x29
@@ -188,33 +190,32 @@ namespace BrnTraffic
         mbDrawAllKillZones         = false;        // +0x2D
         mbDrawRecentKillZones      = false;        // +0x2E
         mbDrawSpontaneousCones     = false;        // +0x2F
-        mbDrawRearArticPoints      = false;        // +0x30
         mbDrawFrontArticPoints     = false;        // +0x31
+        mbDrawRearArticPoints      = false;        // +0x30
         mbDrawAxles                = false;        // +0x32
         mbDrawHorns                = false;        // +0x33
+        mbDrawAvoidance            = false;        // +0x69
+        mbDrawAvoidanceAllShit     = false;        // +0x6A
+        mbDrawPressure             = false;        // +0x6B
+        mbUseCameraPosition        = false;        // +0x34
+        miHullToDrawFor            = -1;           // +0x38
+        miAirRamTypeToFire         = 0;            // +0x3C
+        muKillZoneToFire           = 0;            // +0x40
+        muDummyVehicleName         = 0;            // +0x44
 
-        mbUseCameraPosition = false;               // +0x34
-        miHullToDrawFor      = -1;                  // +0x38 (stw r7=-1,0x38)
-        miAirRamTypeToFire   = 0;                   // +0x3C
-        muKillZoneToFire     = 0;                   // +0x40
-        muDummyVehicleName   = 0;                   // +0x44
+        // The override-vehicle name defaults to "DEFAULT" through CgsCore::StrCpy (DWARF lists it as
+        // a function of the BrnTrafficUnity2 CU): its inlined body keeps the source in a parameter,
+        // so the XDK's strcpy expands to the byte-copy loop at ARTIST 0x8274FD80 instead of folding
+        // the literal into an ld/std pair; the buffer-size assert folds away (7 < 13).
+        CgsCore::StrCpy(macOverrideVehicleName, sizeof(macOverrideVehicleName), "DEFAULT");
 
-        // The override-vehicle name defaults to "DEFAULT" (the X360 inlined byte-copy loop
-        // from &"DEFAULT" into &macOverrideVehicleName @ +0x48).
-        strcpy(macOverrideVehicleName, "DEFAULT");
-
+        miNumPurgatoryParams       = -1;           // +0x5C
+        miNumFreeParams            = -1;           // +0x60
+        miNumActiveParams          = -1;           // +0x58
+        miNumActiveHulls           = -1;           // +0x64
         mbDrawVehicleSwervingDebug = false;        // +0x68
-        mbDrawAvoidance = false;                   // +0x69
-        mbDrawAvoidanceAllShit = false;             // +0x6A
-        mbDrawPressure = false;                    // +0x6B
         mbDrawJunctionFUPDetection = false;        // +0x6C
-
-        miNumActiveParams    = -1;                 // +0x58 (stw r7=-1)
-        miNumPurgatoryParams = -1;                 // +0x5C
-        miNumFreeParams      = -1;                 // +0x60
-        miNumActiveHulls     = -1;                 // +0x64
-
-        muCurrentVehicleToPick = static_cast<u32>(-1); // +0x70 (stw r10=-1,0x70)
+        muCurrentVehicleToPick     = static_cast<u32>(-1); // +0x70
     }
 
     // @ 0x8274FF28. The debug-menu page name.
@@ -518,14 +519,15 @@ namespace BrnTraffic
 
         if (mpModule->miDEBUGOverrideVehicleToSpawn == -1)
         {
-            strcpy(macOverrideVehicleName, "DEFAULT");
+            CgsCore::StrCpy(macOverrideVehicleName, sizeof(macOverrideVehicleName), "DEFAULT");
         }
         else
         {
-            const u32 luVehicleType = static_cast<u32>(mpModule->miDEBUGOverrideVehicleToSpawn);
-            const u32 luAsset = mpModule->mpData->mpaVehicleTypes[luVehicleType].muAssetId;
-            CgsIDUnCompress(mpModule->mpData->mpaVehicleAssets[luAsset].GetVehicleId(),
-                            macOverrideVehicleName);
+            // DWARF (_compile/BrnTrafficUnity2.cpp UpdateStats): BrnTrafficDebugComponent.cpp:897 uint32_t
+            // luAssetId, :898 CgsID lVehicleId.
+            const u32 luAssetId = mpModule->mpData->mpaVehicleTypes[mpModule->miDEBUGOverrideVehicleToSpawn].muAssetId;
+            const CgsID lVehicleId = mpModule->mpData->mpaVehicleAssets[luAssetId].GetVehicleId();
+            CgsIDUnCompress(lVehicleId, macOverrideVehicleName);
         }
     }
 

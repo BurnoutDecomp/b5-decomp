@@ -320,22 +320,44 @@ namespace CgsGeometric
     // ------------------------------------------------------------------------
     void Frustum::SetFromRwFrustum(const CgsGraphics::CameraRwFrustum& lrRw)
     {
-        // Stored slot -> CameraRwFrustum::maPlanes index. See the banner: this is
-        // the whole content of the eight vperm/vsldoi stores.
-        static const u32 KAU_RW_SOURCE_FOR_SLOT[8] = { 2u, 4u, 3u, 5u, 1u, 0u, 1u, 0u };
+        // DWARF CgsFrustum.cpp:73 `Vector4 laPlaneVec[6]`, in PlaneId order (CgsFrustum.h:50): the camera's
+        // planes (near, far, left, right, top, bottom) negated. ARTIST 0x82839FF4..0x8283A050 xors them in
+        // exactly this order (camera planes 2, 4, 3, 5, 1, 0 with the 0x80000000 splat).
+        Vector4 laPlaneVec[6];
+        laPlaneVec[PlaneLeft]   = -lrRw.maPlanes[2];
+        laPlaneVec[PlaneTop]    = -lrRw.maPlanes[4];
+        laPlaneVec[PlaneRight]  = -lrRw.maPlanes[3];
+        laPlaneVec[PlaneBottom] = -lrRw.maPlanes[5];
+        laPlaneVec[PlaneFar]    = -lrRw.maPlanes[1];
+        laPlaneVec[PlaneNear]   = -lrRw.maPlanes[0];
 
-        for (u32 luSlot = 0; luSlot < 8; ++luSlot)
-        {
-            const Vector4& lrRwPlane = lrRw.maPlanes[KAU_RW_SOURCE_FOR_SLOT[luSlot]];
-
-            const u32 luBatch = (luSlot >= 4) ? 4u : 0u;   // 4 SoA lanes per batch
-            const u32 luLane  = luSlot & 3u;
-
-            LaneSet(maSwizzledPlanes[luBatch + 0], luLane, -lrRwPlane.mV.x);
-            LaneSet(maSwizzledPlanes[luBatch + 1], luLane, -lrRwPlane.mV.y);
-            LaneSet(maSwizzledPlanes[luBatch + 2], luLane, -lrRwPlane.mV.z);
-            LaneSet(maSwizzledPlanes[luBatch + 3], luLane, -lrRwPlane.mV.w);
-        }
+        // Each stored SoA lane is one Vector4::Set<A, A, A, A> (DWARF lists eight, two per axis): the same
+        // component of four planes, batch 0 of left / top / right / bottom and batch 1 of far / near
+        // repeated (the pad slots 6 / 7 duplicate far / near, see the banner).
+        maSwizzledPlanes[0].Set<rw::math::vpu::VectorAxisX, rw::math::vpu::VectorAxisX,
+            rw::math::vpu::VectorAxisX, rw::math::vpu::VectorAxisX>(
+            laPlaneVec[0].X(), laPlaneVec[1].X(), laPlaneVec[2].X(), laPlaneVec[3].X());
+        maSwizzledPlanes[1].Set<rw::math::vpu::VectorAxisY, rw::math::vpu::VectorAxisY,
+            rw::math::vpu::VectorAxisY, rw::math::vpu::VectorAxisY>(
+            laPlaneVec[0].Y(), laPlaneVec[1].Y(), laPlaneVec[2].Y(), laPlaneVec[3].Y());
+        maSwizzledPlanes[2].Set<rw::math::vpu::VectorAxisZ, rw::math::vpu::VectorAxisZ,
+            rw::math::vpu::VectorAxisZ, rw::math::vpu::VectorAxisZ>(
+            laPlaneVec[0].Z(), laPlaneVec[1].Z(), laPlaneVec[2].Z(), laPlaneVec[3].Z());
+        maSwizzledPlanes[3].Set<rw::math::vpu::VectorAxisW, rw::math::vpu::VectorAxisW,
+            rw::math::vpu::VectorAxisW, rw::math::vpu::VectorAxisW>(
+            laPlaneVec[0].W(), laPlaneVec[1].W(), laPlaneVec[2].W(), laPlaneVec[3].W());
+        maSwizzledPlanes[4].Set<rw::math::vpu::VectorAxisX, rw::math::vpu::VectorAxisX,
+            rw::math::vpu::VectorAxisX, rw::math::vpu::VectorAxisX>(
+            laPlaneVec[4].X(), laPlaneVec[5].X(), laPlaneVec[4].X(), laPlaneVec[5].X());
+        maSwizzledPlanes[5].Set<rw::math::vpu::VectorAxisY, rw::math::vpu::VectorAxisY,
+            rw::math::vpu::VectorAxisY, rw::math::vpu::VectorAxisY>(
+            laPlaneVec[4].Y(), laPlaneVec[5].Y(), laPlaneVec[4].Y(), laPlaneVec[5].Y());
+        maSwizzledPlanes[6].Set<rw::math::vpu::VectorAxisZ, rw::math::vpu::VectorAxisZ,
+            rw::math::vpu::VectorAxisZ, rw::math::vpu::VectorAxisZ>(
+            laPlaneVec[4].Z(), laPlaneVec[5].Z(), laPlaneVec[4].Z(), laPlaneVec[5].Z());
+        maSwizzledPlanes[7].Set<rw::math::vpu::VectorAxisW, rw::math::vpu::VectorAxisW,
+            rw::math::vpu::VectorAxisW, rw::math::vpu::VectorAxisW>(
+            laPlaneVec[4].W(), laPlaneVec[5].W(), laPlaneVec[4].W(), laPlaneVec[5].W());
     }
 
     // ------------------------------------------------------------------------

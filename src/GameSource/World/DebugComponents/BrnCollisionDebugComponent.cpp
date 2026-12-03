@@ -13,14 +13,16 @@
 
 namespace BrnWorld
 {
+// DWARF BrnCollisionDebugComponent.h class statics (cpp:31..:40; the PS3 build names them
+// BrnWorld::CollisionDebugComponent::sbDrawTags / spWorldEntityModule, 0x128850).
+s32 CollisionDebugComponent::siDrawMode = 0;                 // dword_82FAD30C
+bool CollisionDebugComponent::sbDrawTags = false;            // byte_82FAD310
+bool CollisionDebugComponent::sbDrawNormals = false;         // byte_82FAD311
+s32 CollisionDebugComponent::siSurfaceAlpha = 75;            // dword_82CDB59C
+const WorldEntityModule* CollisionDebugComponent::spWorldEntityModule = 0; // dword_82FAD2A0
+
 namespace
 {
-    s32 siDrawMode = 0;                 // dword_82FAD30C
-    bool sbDrawTags = false;            // byte_82FAD310
-    bool sbDrawNormals = false;         // byte_82FAD311
-    s32 siSurfaceAlpha = 75;            // dword_82CDB59C
-    const WorldEntityModule* spWorldEntityModule = 0; // dword_82FAD2A0
-
     // ARTIST 0x822D8D34 indexes dword_82CDB660 with liPolyIndex modulo 16.
     const u32 KAU_ZONE_COLOURS[16] =
     {
@@ -45,7 +47,10 @@ namespace
 void CollisionDebugComponent::Construct(const WorldEntityModule* lpWorldEntityModule)
 {
     sbDrawTags = false;
+    CgsDev::DebugComponent::Construct();   // ARTIST 0x822F9F68 (folded at 0x8284CB38); PS3 0x128850 order
     spWorldEntityModule = lpWorldEntityModule;
+    CgsSceneManager::TriangleCollisionDebugComponent::RegisterDrawCollisionPolyCallback(
+        &CollisionDebugComponent::DrawCollisionPolyCallback, 0);
 
     maDrawModeList[0].miValue = E_DRAWMODE_SURFACES;
     maDrawModeList[0].mpcName = "Surfaces";
@@ -59,9 +64,6 @@ void CollisionDebugComponent::Construct(const WorldEntityModule* lpWorldEntityMo
     maDrawModeList[4].mpcName = "AI Sections";
     maDrawModeList[5].miValue = E_DRAWMODE_DRIVABLE;
     maDrawModeList[5].mpcName = "Is Drivable";
-
-    CgsSceneManager::TriangleCollisionDebugComponent::RegisterDrawCollisionPolyCallback(
-        &CollisionDebugComponent::DrawCollisionPolyCallback, 0);
 }
 
 // ARTIST 0x822A8B80. Four variables in exact original order, including the dropdown's

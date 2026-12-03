@@ -397,7 +397,7 @@ namespace BrnParticle
         //   PrepareOutputBuffer; lwz r11,0x40(vtbl); bctrl`. The FIGS DWARF (:422) spells the
         //   same pair. PostPreparePrepare relies on it: it calls LoadFXBundle with r4 UNTOUCHED,
         //   i.e. the compiler forwarding its own second argument.
-        bool Prepare(const BrnResource::GameDataIO::AllocatorList* lpAllocatorList,
+        virtual bool Prepare(const BrnResource::GameDataIO::AllocatorList* lpAllocatorList,
                      ParticleIO::PrepareOutputBuffer* lpOutput);
         // X360 0x8229E5D0 -- the second prepare pass: drive LoadFXBundle until the bundle is bound.
         bool PostPreparePrepare(ParticleIO::PrepareOutputBuffer* lpOutput);
@@ -405,7 +405,7 @@ namespace BrnParticle
         bool LoadFXBundle(ParticleIO::PrepareOutputBuffer* lpOutput);
         // DWARF :434 `virtual void Update(float32_t, float32_t, float32_t, const Camera*)` --
         // X360 0x822817D8 (the render-data record + muFlags rebuild, once per sim sub-step).
-        void Update(f32 lfTimeStep, f32 lfTime, f32 lfTimeStepMultiplier, const BrnDirector::Camera::Camera* lpCamera);
+        virtual void Update(f32 lfTimeStep, f32 lfTime, f32 lfTimeStepMultiplier, const BrnDirector::Camera::Camera* lpCamera);
         // X360 0x82294C30 -- the frame's end: latch mbStalled, then the trail system's buffer flip.
         void EndOfFrame(bool lbStalled);
         // DWARF ParticleModule.h:309 `void StartOfFrame();` -- INLINE, with no body of its own in the image:
@@ -441,14 +441,14 @@ namespace BrnParticle
         // view + projection, and every CHANGED playing slot into the dispatch buffer's
         // maChangedLionEffects, clearing CHANGED|CREATE on the slot as it copies. Called by
         // BrnEffects::EffectsModule::PreRenderUpdate @0x8227FE10 through the module vtable.
-        void PreRenderUpdate(BrnGame::DispatchThreadInputBuffer* lpDispatchThreadInput);
+        virtual void PreRenderUpdate(BrnGame::DispatchThreadInputBuffer* lpDispatchThreadInput);
 
         // X360 0x8229C5F0 -- the CONSUMER (dispatch thread). For every changed slot: destroy on
         // KILL, create on CREATE (TriggerRegister / ScalerRegister / LocatorRegister ->
         // cLionFX::EffectCreate), then push the slot's transform / velocity / scaler / world index
         // into the live instance's bindings. Called by EffectsModule::DispatchThreadUpdate
         // @0x8227FE88 through the module vtable.
-        void DispatchThreadUpdate(const BrnGame::DispatchThreadInputBuffer* lpDispatchThreadInput);
+        virtual void DispatchThreadUpdate(const BrnGame::DispatchThreadInputBuffer* lpDispatchThreadInput);
 
         // ---- the inter-thread event drain (DWARF :576 / :585 / :588 / :591 / :594) ----------
         // X360 0x8229C418 -- walk the dispatch buffer's copy of the particle inter-thread event

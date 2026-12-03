@@ -60,5 +60,12 @@ namespace BrnWorld
         static u32 GetFlagsRenderColour(CollisionTag lCollisionTag);
 
         CgsDev::DebugUI::StringList maDrawModeList[6];
+
+        // DWARF BrnCollisionDebugComponent.cpp:31..:40 (static data members, defined in the .cpp).
+        static s32 siDrawMode;
+        static bool sbDrawNormals;
+        static bool sbDrawTags;
+        static s32 siSurfaceAlpha;
+        static const WorldEntityModule* spWorldEntityModule;
     };
 }

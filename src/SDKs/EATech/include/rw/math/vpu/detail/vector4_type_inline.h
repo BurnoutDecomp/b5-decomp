@@ -51,10 +51,11 @@ template<VectorAxis XSRC_INDEX, VectorAxis YSRC_INDEX, VectorAxis ZSRC_INDEX, Ve
 inline void Vector4::Set(VecFloatRef<XSRC_INDEX> x, VecFloatRef<YSRC_INDEX> y,
                          VecFloatRef<ZSRC_INDEX> z, VecFloatRef<WSRC_INDEX> w)
 {
-    mV.v[0] = x.mV.v[XSRC_INDEX];
-    mV.v[1] = y.mV.v[YSRC_INDEX];
-    mV.v[2] = z.mV.v[ZSRC_INDEX];
-    mV.v[3] = w.mV.v[WSRC_INDEX];
+    // LegacySrc rwmath 1.02.00 vector4_type_inline.h:42: the same two vperms + vsldoi 8 as the four-lane
+    // _asmCreateVectorAxis<X, Y, Z, W> (:183), written inline there. DWARF lists eight Set<A, A, A, A> calls
+    // inlined into CgsGeometric::Frustum::SetFromRwFrustum (CgsFrustum.cpp:70); ARTIST 0x82839FA8
+    // (eight stvx128 at 0x8283A05C..0x8283A114, each vsldoi(vperm, vperm, 8)) attests the Xenon form.
+    mV = _asmCreateVectorAxis<XSRC_INDEX, YSRC_INDEX, ZSRC_INDEX, WSRC_INDEX>(x.mV, y.mV, z.mV, w.mV);
 }
 
 // =====================================================================================
