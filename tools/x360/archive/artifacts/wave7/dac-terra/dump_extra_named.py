@@ -5,6 +5,6 @@ for name in names:
  if found and t.get_udt_details(u):
   for m in u:ms.append({'name':m.name,'offset':hex(m.offset//8),'size':hex(m.size//8),'type':str(m.type)})
  out.append({'name':n,'found':found,'size':t.get_size() if found else None,'align':t.get_alignment() if found else None,'members':ms})
-open(r'D:/Reverse/BP-X360-Experimental-Artifacts/wave7/dac-terra/extra-prostreet-named.json','w').write(json.dumps(out,indent=2));ida_pro.qexit(0)
+open(r'D:/Reverse/BP-X360-Experimental-Artifacts/wave7/dac-terra/extra-audiopdb-named.json','w').write(json.dumps(out,indent=2));ida_pro.qexit(0)
 
 
