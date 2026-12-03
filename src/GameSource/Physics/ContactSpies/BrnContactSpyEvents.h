@@ -55,6 +55,14 @@ namespace BrnPhysics
             {
                 return mEntityIdB.GetOwner() == BrnWorld::E_ENTITYTYPE_WORLD;
             }
+
+            // DWARF :73, header-inline: the order std::sort puts the queue's contacts in (ARTIST's
+            // std::_Sort<RaceCarContact*,int> 0x825AEA98 and its _Insertion_sort1 / _Unguarded_partition /
+            // _Med3 instantiations compare `cmplw` of the first word, mEntityIdA, as an unsigned value).
+            bool operator<(const BaseContact& lOther) const
+            {
+                return mEntityIdA < lOther.mEntityIdA;
+            }
         };
 
         // A resolved contact involving a race car. Adds no members of its own over

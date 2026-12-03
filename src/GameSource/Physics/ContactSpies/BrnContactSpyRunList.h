@@ -33,16 +33,16 @@ namespace BrnPhysics
             s32      GetStartIndex() const { return miStartIndex; }
             s32      GetRunLength() const  { return miRunLength; }
 
-            // BrnContactSpyRunList.h:235 static factory (X360 0x8259BA80). Vector args map in
-            // vtx order v1->mTotalFrictionStress, v2->mAverageStress, v3->mAverageContactPoint.
-            // Called by ContactSpyQueue<T,N>::SortAndCreateRunList.
-            static ContactSpyRunData* Construct(ContactSpyRunData* lpResult,
-                                                CgsSceneManager::EntityId lEntityId,
-                                                const Vector3& lrTotalFrictionStress,
-                                                const Vector3& lrAverageStress,
-                                                const Vector3& lrAverageContactPoint,
-                                                s32 liStartIndex,
-                                                s32 liRunLength);
+            // DWARF BrnContactSpyRunList.h:71 `void Construct(EntityId, Vector3, Vector3, Vector3,
+            // int32_t, int32_t)` (X360 0x8259BA80: r3 = this, the entity id and the two ints in
+            // r4 / r5 / r6, the three vectors by value in v1 / v2 / v3). Its asserts name this header
+            // at :236 / :237 (BrnContactSpyRunList.cpp defines it).
+            void Construct(CgsSceneManager::EntityId lEntityId,
+                           Vector3 lTotalFrictionStress,
+                           Vector3 lAverageStress,
+                           Vector3 lAverageContactPoint,
+                           s32 liStartIndex,
+                           s32 liRunLength);
         };
 
         // Fixed-capacity, per-entity-type list of contact runs (DWARF BrnContactSpyRunList.h:143).
@@ -70,6 +70,17 @@ namespace BrnPhysics
                 CgsModule::EventQueue<ContactSpyRunData, MaxLength>::Construct();
                 meEntityType = leEntityType;
             }
+
+            // DWARF BrnContactSpyRunList.h:365, defined after the class: builds the run record and
+            // appends it through the base queue's AddEvent (ARTIST inlines it into
+            // ContactSpyQueue<T,N>::SortAndCreateRunList, which calls ContactSpyRunData::Construct 0x8259BA80
+            // and BaseEventQueue<ContactSpyRunData>::AddEvent 0x8259E738 beside it).
+            void AddEvent(CgsSceneManager::EntityId lEntityId,
+                          Vector3 lTotalFrictionStress,
+                          Vector3 lAverageStress,
+                          Vector3 lAverageContactPoint,
+                          s32 liStartIndex,
+                          s32 liRunLength);
 
             // Forwards to the base live count (CgsBaseEventQueue::miLength). DWARF lists this as a
             // distinct per-specialisation symbol at BrnContactSpyRunList.h:437.
@@ -107,5 +118,19 @@ namespace BrnPhysics
             // (BrnContactSpyRunList.h:199). Not touched by GetRunDataWithEntityID.
             BrnWorld::EEntityTypeID meEntityType;
         };
+
+        template <s32 MaxLength>
+        inline void ContactSpyRunList<MaxLength>::AddEvent(CgsSceneManager::EntityId lEntityId,
+                                                           Vector3 lTotalFrictionStress,
+                                                           Vector3 lAverageStress,
+                                                           Vector3 lAverageContactPoint,
+                                                           s32 liStartIndex,
+                                                           s32 liRunLength)
+        {
+            ContactSpyRunData lRunData;
+            lRunData.Construct(lEntityId, lTotalFrictionStress, lAverageStress, lAverageContactPoint,
+                               liStartIndex, liRunLength);
+            CgsModule::EventQueue<ContactSpyRunData, MaxLength>::AddEvent(lRunData);
+        }
     }
 }

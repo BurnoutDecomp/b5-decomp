@@ -39,6 +39,9 @@
 // type to be complete-ish at its call sites and ContactSpyData::Construct needs the values.
 #include "GameSource/World/BrnEntityTypes.h"
 
+// The path ARTIST's asserts bake for this header (0x8202F150).
+#define CGS_ARTIST_BRNCONTACTSPYQUEUE_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\contactspies\\BrnContactSpyQueue.h"
+
 namespace BrnPhysics
 {
     namespace ContactSpy
@@ -76,11 +79,15 @@ namespace BrnPhysics
 
             // Checked element accessor into the inline maEvents buffer, reinterpreted
             // as the contact's BaseContact sub-object (BrnContactSpyQueue.h:142/155).
-            // &GetEvent(i) == &maEvents[i]; the base GetEvent carries the bounds asserts
-            // (X360 inlines the index bound check into GetNumUniqueEntities).
-            BaseContact* GetBaseContact(int liIndex)
+            // The non-const overload (:142) carries the single `liEventIndex < GetLength()` assert on
+            // this header's line 144 (ARTIST's out-of-line copy 0x825A3C38 and the copies inlined into
+            // GetNumUniqueEntities 0x825A3CB0 / SortAndCreateRunList 0x825AEED8 name it) and then takes
+            // the address of the inline element `this + 0x10 + i*sizeof(T)`.
+            BaseContact* GetBaseContact(int liEventIndex)
             {
-                return static_cast<BaseContact*>(&this->GetEvent(liIndex));
+                CGS_ASSERT_AT(liEventIndex < GetLength(), "liEventIndex < GetLength()",
+                              CGS_ARTIST_BRNCONTACTSPYQUEUE_H_FILE, 144);
+                return &this->maEvents[liEventIndex];
             }
             const BaseContact* GetBaseContact(int liIndex) const
             {
@@ -94,26 +101,11 @@ namespace BrnPhysics
                 return CgsModule::EventQueue<T, N>::GetLength();
             }
 
-            // ContactSpyQueue<T,N>::DebugGetEntityTypeName @ (per-instantiation).
-            // Maps the queue's meEntityType tag to a human-readable string. The X360
-            // switch tests the raw value as unsigned (cmplwi; cases 4,5 and >7 fall to
-            // default). Rodata strings reproduced verbatim; assert message
-            // "Invalid entity type" (X360 rodata).
-            const char* DebugGetEntityTypeName()
-            {
-                switch (static_cast<int>(meEntityType))
-                {
-                    case 0: return "world";
-                    case 1: return "race car";
-                    case 2: return "traffic vehicle";
-                    case 3: return "prop";
-                    case 6: return "race car deformable part";
-                    case 7: return "traffic deformable part";
-                    default:
-                        CGS_FAIL("Invalid entity type");
-                        return 0;
-                }
-            }
+            // ContactSpyQueue<T,N>::DebugGetEntityTypeName (DWARF h:105, per-instantiation, ARTIST
+            // 0x8259E1F0 / 0x8259E308 / 0x8259E428 / 0x8259E540). Maps the queue's meEntityType tag to
+            // a human-readable string. Defined in BrnContactSpyQueue.cpp, whose path and line 344 the
+            // default arm's assert bakes.
+            const char* DebugGetEntityTypeName();
 
             // ContactSpyQueue<T,N>::SortAndCreateRunList<OutMaxLength>  (per-instantiation; its own
             // ledger TU). Sorts the live contacts by colliding entity id, then walks them collapsing
