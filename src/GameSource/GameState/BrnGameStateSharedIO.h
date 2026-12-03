@@ -5,6 +5,7 @@
 #include "GameSource/GameState/SharedIO/BrnChainableMultiplierInfo.h"
 #include "GameSource/GameState/BrnGameStateTypes.h"             // BrnGameState::LandmarkIndex
 #include "SharedClasses/World/BrnWorldRegion.h"                 // BrnWorld::ECounty (SetUpAllEventStartsInterface::EventStart::meCounty, DWARF h:830)
+#include "SharedClasses/Traffic/BrnTrafficLightTrigger.h"       // BrnTraffic::LightTriggerId (event / event-start trigger handles)
 #include "GameSource/Network/SharedIO/BrnNetworkSharedIO.h"     // BrnNetwork::NetworkPlayerID
 #include "GameShared/GameClasses/Containers/CgsBitArray.h"      // CgsContainers::BitArray<N> (CarCheckpointData)
 #include "GameShared/GameClasses/Containers/CgsFastBitArray.h"  // CgsContainers::FastBitArray<60> (LastSecondChallengeSuccess)
@@ -348,9 +349,7 @@ namespace BrnGameState
             class Event
             {
             public:
-                // luTrafficLightTriggerId is a LightTriggerId (== u32); spelled u32 here to avoid
-                // a BrnGameModeParams.h include cycle (that header depends on this one).
-                void Construct(s32 liEventID, u32 luTrafficLightTriggerId,
+                void Construct(s32 liEventID, BrnTraffic::LightTriggerId lTrafficLightTriggerId,
                                LandmarkIndex* lpaLandmarkIndices, s32 liNumLandmarks); // X360 0x82354340
 
                 // X360 0x8240E7E0. Indexed accessor for one of this event's landmark indices:
@@ -367,11 +366,11 @@ namespace BrnGameState
                 // Inline read of this event's traffic-light trigger id (the X360 reads the
                 // +0x20 field directly; e.g. GuiEventNetworkCreateGame::SetFromGameParams
                 // @0x82481FC8 forwards it into a destination Event::Construct).
-                u32 GetTrafficLightTriggerId() const { return mTrafficLightTriggerId; }
+                BrnTraffic::LightTriggerId GetTrafficLightTriggerId() const { return mTrafficLightTriggerId; }
 
             private:
                 LandmarkIndex maLandmarkIndices[KI_MAX_LANDMARKS_IN_MODE]; // 0x00
-                u32           mTrafficLightTriggerId;                      // 0x20 (LightTriggerId)
+                BrnTraffic::LightTriggerId mTrafficLightTriggerId;         // 0x20 (DWARF h:1907 LightTriggerId)
                 s32           miNumLandmarks;                              // 0x24
                 s32           miEventID;                                   // 0x28
             };
@@ -382,7 +381,7 @@ namespace BrnGameState
             // record. The X360 asserts the over-capacity guard
             // (maEvents.GetLength() < maEvents.GetCapacity(), BrnGameStateSharedIO.h:1976) before
             // the Append; the push itself is the generic Array<Event,175>::Append (0x8235BA28).
-            Event* AddEvent(s32 liEventID, u32 luTrafficLightTriggerId,
+            Event* AddEvent(s32 liEventID, BrnTraffic::LightTriggerId lTrafficLightTriggerId,
                             LandmarkIndex* lpaLandmarkIndices, s32 liNumLandmarks);
 
             // The live count of registered per-mode event records (maEvents.GetLength()). The
@@ -464,7 +463,7 @@ namespace BrnGameState
             {
             public:
                 // DWARF :804. AddEventStart builds the record field-by-field from its arguments.
-                void Construct(u32 luJunctionID, s32 liEventID, u32 lLightTriggerID,
+                void Construct(u32 luJunctionID, s32 liEventID, BrnTraffic::LightTriggerId lLightTriggerID,
                                Vector3 lPosition, BrnWorld::ECounty leCounty, u16 lu16SectionIndex)
                 {
                     mPosition = lPosition;
@@ -479,14 +478,14 @@ namespace BrnGameState
                 // a bare load at its consumer.
                 u32               GetJunctionID() const     { return muJunctionID; }
                 s32               GetEventID() const        { return miEventID; }
-                u32               GetLightTriggerID() const { return mTrafficLightTriggerId; }   // LightTriggerId (== u32 here)
+                BrnTraffic::LightTriggerId GetLightTriggerID() const { return mTrafficLightTriggerId; }
                 Vector3           GetPosition() const       { return mPosition; }
                 BrnWorld::ECounty GetCounty() const         { return meCounty; }
                 u16               GetSectionIndex() const   { return mu16SectionIndex; }
 
             private:
                 Vector3           mPosition;               // +0x00  DWARF :826
-                u32               mTrafficLightTriggerId;  // +0x10  DWARF :827 (LightTriggerId)
+                BrnTraffic::LightTriggerId mTrafficLightTriggerId;  // +0x10  DWARF :827
                 u32               muJunctionID;            // +0x14  DWARF :828 JunctionLogicBox::GetID(); AddEventStart's scan key
                 s32               miEventID;               // +0x18  DWARF :829 JunctionLogicBox::GetEventJunctionID()
                 BrnWorld::ECounty meCounty;                // +0x1C  DWARF :830
@@ -499,7 +498,7 @@ namespace BrnGameState
             // liEventID and return that record. Otherwise assert the over-capacity guard
             // (maEventStarts.GetLength() < maEventStarts.GetCapacity(), :1728), build a fresh
             // EventStart from the supplied fields and Append it, returning the new record.
-            EventStart* AddEventStart(u32 luJunctionID, s32 liEventID, u32 lLightTriggerID,
+            EventStart* AddEventStart(u32 luJunctionID, s32 liEventID, BrnTraffic::LightTriggerId lLightTriggerID,
                                       Vector3 lPosition, BrnWorld::ECounty leCounty, u16 lu16SectionIndex);
 
             // DWARF :847, header-inline: GuiCache::GetNumEventStarts 0x8241E4C8 and the four lookups

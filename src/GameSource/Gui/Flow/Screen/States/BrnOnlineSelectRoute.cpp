@@ -688,8 +688,12 @@ namespace
             }
             else
             {
+                // DWARF lLightTriggerID (BrnOnlineSelectRoute.cpp:822): muSavedCheckpointId holds the
+                // start point's handle here (a landmark index for every other checkpoint).
+                BrnTraffic::LightTriggerId lLightTriggerID;
+                lLightTriggerID.SetID(muSavedCheckpointId);
                 mSelectRoutes.SetStartLightTriggerID(mSelectRoutes.GetCurrentRound(),
-                                                     muSavedCheckpointId);
+                                                     lLightTriggerID);
             }
 
             PostAudio(mpStateInterface, "GO_BACK");
@@ -1293,7 +1297,8 @@ namespace
     void OnlineSelectRoute::SetActiveLandmarks()
     {
         s32 liNumTrackedItems = 0;
-        u32 luStartTriggerId = 0;
+        BrnTraffic::LightTriggerId lStartTriggerId;
+        lStartTriggerId.SetID(0);
         const OnlineModeEvent* lpPresetEvent = 0;
 
         if (meSubState == E_SUBSTATE_SELECTING_PRESET_EVENT)
@@ -1301,20 +1306,20 @@ namespace
             lpPresetEvent = mpGuiCache->GetPresetEventFromEventID(muCurrentPresetEventID);
             CGS_ASSERT_AT(lpPresetEvent != 0, "lpPresetEvent", CGS_ARTIST_FILE, 1305);
             liNumTrackedItems = lpPresetEvent->GetNumLandmarks() + 1;
-            luStartTriggerId = lpPresetEvent->GetTrafficLightTriggerId();
+            lStartTriggerId = lpPresetEvent->GetTrafficLightTriggerId();
         }
         else
         {
             liNumTrackedItems =
                 mSelectRoutes.GetNumberCheckpoints(mSelectRoutes.GetCurrentRound());
-            luStartTriggerId =
+            lStartTriggerId =
                 mSelectRoutes.GetStartLightTriggerID(mSelectRoutes.GetCurrentRound());
         }
 
         CGS_ASSERT(liNumTrackedItems <= 64,
                    "lSetTrackerEvent.miNumTrackedItems <= GuiTracker::KI_TRACKER_STACK_SIZE");
         const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =
-            mpGuiCache->GetEventStartInfoFromLightTriggerID(luStartTriggerId);
+            mpGuiCache->GetEventStartInfoFromLightTriggerID(lStartTriggerId);
         CGS_ASSERT(lpEventStart != 0, "lpEventStart");
 
         GuiEventSetActiveLandmarks lActiveLandmarks;

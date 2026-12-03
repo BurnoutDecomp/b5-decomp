@@ -20,6 +20,7 @@
 #include "GameSource/Gui/Flow/Shared/Components/BrnAnimationComponent.h"    // BrnGui::AnimationComponent
 #include "GameSource/Gui/Flow/Shared/Components/BrnMenuComponent.h"         // BrnGui::MenuComponent
 #include "SharedClasses/World/BrnWorldRegion.h"                             // BrnWorld::ECounty
+#include "SharedClasses/Traffic/BrnTrafficLightTrigger.h"                   // BrnTraffic::LightTriggerId (CheckpointData::maStartLightTriggerID)
 #include "GameShared/GameClasses/Core/CgsAssert.h"                          // CGS_ASSERT_AT (header-inline SetCurrentRound)
 #define CGS_ARTIST_BRNSELECTROUTES_H_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnSelectRoutes.h"
 
@@ -68,9 +69,7 @@ namespace BrnGui
         struct CheckpointData
         {
             BrnGameState::LandmarkIndex maLandmarkIndex[KI_MAX_ROUNDS];   // +0x00
-            // debug-info types these LightTriggerId; that handle is the u32 typedef of
-            // BrnGameModeParams.h, spelled as its underlying type here (as BrnMapIconManager.h does).
-            u32                         maStartLightTriggerID[KI_MAX_ROUNDS];   // +0x14
+            BrnTraffic::LightTriggerId  maStartLightTriggerID[KI_MAX_ROUNDS];   // +0x14
             BrnWorld::ECounty           maeSelectedCounty[KI_MAX_ROUNDS];       // +0x3C
         };
 
@@ -90,12 +89,12 @@ namespace BrnGui
         EChangedItem HandleControllerInput(const CgsModule::Event* lpControllerEvent);
 
         s32 GetNumberCheckpoints(s32 liRoundNumber) const;
-        u32 GetStartLightTriggerID(s32 liRoundNumber) const;
+        BrnTraffic::LightTriggerId GetStartLightTriggerID(s32 liRoundNumber) const;
         u32 GetStartPointEventIndex(s32 liRoundNumber) const;
         void SetCurrentRound(s32 liRoundNumber);
         s32 GetCurrentRound() const;
         EMenuItemType GetCurrentMenuItemType() const;
-        void SetStartLightTriggerID(s32 liRoundNumber, u32 luStartLightTriggerID);
+        void SetStartLightTriggerID(s32 liRoundNumber, BrnTraffic::LightTriggerId lStartLightTriggerID);
         void SetCurrentlySelectedCheckpointLandmark(s32 liRoundNumber,
                                                     BrnGameState::LandmarkIndex lLandmarkIndex);
         void RemoveLastCheckpoint();
@@ -135,7 +134,7 @@ namespace BrnGui
                                                               BrnWorld::ECounty leCounty);
         // Pick a random event start in leCounty far enough from the first checkpoint and return
         // its traffic-light trigger id (the LightTriggerId handle); -1 when nothing qualifies.
-        u32 GenerateRandomStartPoint(s32 liRoundNumber, BrnWorld::ECounty leCounty);
+        BrnTraffic::LightTriggerId GenerateRandomStartPoint(s32 liRoundNumber, BrnWorld::ECounty leCounty);
 
         // ---- data members (debug-info order; console offsets documentary) --------------------
         CheckpointData     maCheckpointData[KI_MAX_CHECKPOINTS];   // +0x008C
@@ -159,7 +158,7 @@ namespace BrnGui
     }
 
     // DWARF h:320.
-    inline u32 SelectRoutes::GetStartLightTriggerID(s32 liRoundNumber) const
+    inline BrnTraffic::LightTriggerId SelectRoutes::GetStartLightTriggerID(s32 liRoundNumber) const
     {
         return maCheckpointData[0].maStartLightTriggerID[liRoundNumber];
     }

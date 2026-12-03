@@ -14,14 +14,14 @@ namespace BrnNetwork
 {
 namespace BrnNetworkModuleIO
 {
-    // The LightTriggerId format tag in the high byte: the default (no-light) trigger handle.
-    static const u32 KU_LIGHT_TRIGGER_ID_TAG = 0x39000000u;
-
     void NetworkOutGameParamsChanged::Construct()
     {
+        // The default handle ARTIST stores (`lis 0x3900`): hull 0, light trigger 0, LightTriggerId::Set(0, 0) folded.
+        BrnTraffic::LightTriggerId lTriggerID;
+        lTriggerID.Set(0, 0);
         for (s32 liEvent = 0; liEvent < KI_NUM_EVENTS; ++liEvent)
         {
-            maEvents[liEvent].Construct(0, KU_LIGHT_TRIGGER_ID_TAG, 0, 0);
+            maEvents[liEvent].Construct(0, lTriggerID, 0, 0);
         }
 
         meSecurity          = 0;

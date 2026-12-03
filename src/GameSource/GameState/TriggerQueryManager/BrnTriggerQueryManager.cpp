@@ -142,7 +142,7 @@ void TriggerQueryManager::Construct(BrnProgression::ProgressionManager* lpProgre
     // Dirty/region flags + invalid traffic-light id.
     mbTriggersUpdated            = false;   // X360: stb 0 @ +1808
     mbPlayerInTrafficLightRegion = false;   // X360: stb 0 @ +1809
-    mPlayerCurrentTrafficLightId = static_cast<LightTriggerId>(-1); // X360: stw -1 @ +1812 (LightTriggerId::SetInvalid)
+    mPlayerCurrentTrafficLightId.SetInvalid(); // X360: stw -1 @ +1812 (DWARF BrnTriggerQueryManager.cpp:34)
 
     // Injected managers.
     mpProgressionManager = lpProgressionManager;   // X360: stw a2 @ +1816
@@ -835,7 +835,7 @@ void TriggerQueryManager::PostWorldUpdate(
     // 82386CD8..CEC: these are results for this frame, including an empty one.
     lpModeManager->ClearModeStartRegion();
     mbPlayerInTrafficLightRegion = false;
-    mPlayerCurrentTrafficLightId = static_cast<LightTriggerId>(-1);
+    mPlayerCurrentTrafficLightId.SetInvalid();
     mPlayerSigTakedownGroupID = 0;
     mPlayerSuperJumpGroupID = 0;
     mPlayerRoadLimitGroupID = 0;
@@ -907,7 +907,7 @@ void TriggerQueryManager::PostWorldUpdate(
                             if ((luTrigger >> 24) == 57 && lbPlayer)
                             {
                                 mbPlayerInTrafficLightRegion = true;
-                                mPlayerCurrentTrafficLightId = static_cast<LightTriggerId>(luTrigger);
+                                mPlayerCurrentTrafficLightId.SetID(luTrigger);
                             }
                         }
                     }

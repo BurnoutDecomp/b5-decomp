@@ -385,7 +385,7 @@ public:
     void HandleOnlineBurningHomeRunCheckForModeFinished();                                                  // DWARF :730 / X360 0x82328A70
     void FinishCurrentModeNextUpdate();                                                                     // DWARF :245
     void FinishCurrentModeNextUpdateWithFinishPosition(s32 liFinishPosition);                               // DWARF :250
-    const BrnTraffic::LightTriggerStartData* GetStartDataForTrafficLight(u32 luLightTriggerId) const;        // DWARF :566 / X360 0x82327310
+    const BrnTraffic::LightTriggerStartData* GetStartDataForTrafficLight(BrnTraffic::LightTriggerId lTriggerId) const;        // DWARF :566 / X360 0x82327310
 
     // ===============================================================================================
     // QUERIES  (agent 9 bodies the small ones)

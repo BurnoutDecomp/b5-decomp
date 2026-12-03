@@ -18,9 +18,13 @@ namespace BrnGui
     void GuiEventNetworkGameParams::Construct()
     {
         // X360 loop: anchor r3+0x24, stride 0x2C, 10 reps -- per record the stores hit
-        // Event+0x20/+0x24/+0x28 == the inlined Event::Construct(0, u32(-1), 0, 0).
-        for (s32 li = 0; li < KI_NUM_EVENTS; ++li)
-            maEvents[li].Construct(0, static_cast<u32>(-1), 0, 0);
+        // Event+0x20/+0x24/+0x28 == the inlined Event::Construct(0, lTriggerID, 0, 0) with
+        // lTriggerID.SetInvalid() (DWARF BrnGuiEventTypeDefs.h:6757 luRoundIndex / :6758 lTriggerID).
+        u32 luRoundIndex;
+        BrnTraffic::LightTriggerId lTriggerID;
+        lTriggerID.SetInvalid();
+        for (luRoundIndex = 0; luRoundIndex < KI_NUM_EVENTS; ++luRoundIndex)
+            maEvents[luRoundIndex].Construct(0, lTriggerID, 0, 0);
 
         // Scalar match-option tail (X360 r3+0x1B8 .. r3+0x1DF).
         miTimeLimit         = 0;     // 0x1CC

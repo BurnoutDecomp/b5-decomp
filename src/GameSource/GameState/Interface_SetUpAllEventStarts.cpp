@@ -44,7 +44,7 @@ SetUpAllEventStartsInterface::AppendEventStart(const EventStart& lrEventStart)
 // argument at its call setup 0x82375C7C..0x82375CAC (see the EventStart banner in
 // BrnGameStateSharedIO.h).
 SetUpAllEventStartsInterface::EventStart*
-SetUpAllEventStartsInterface::AddEventStart(u32 luJunctionID, s32 liEventID, u32 lLightTriggerID,
+SetUpAllEventStartsInterface::AddEventStart(u32 luJunctionID, s32 liEventID, BrnTraffic::LightTriggerId lLightTriggerID,
                                             Vector3 lPosition, BrnWorld::ECounty leCounty, u16 lu16SectionIndex)
 {
     // Linear scan of the live elements for a record already keyed to this junction id.

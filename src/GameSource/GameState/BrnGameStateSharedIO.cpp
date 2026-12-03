@@ -47,7 +47,7 @@ void StuntScoreInfo::Clear()
 // array. The bounds assert keeps liNumLandmarks within the fixed 16-slot array.
 void SpecificGameModeEventInterface::Event::Construct(
     s32            liEventID,
-    u32            luTrafficLightTriggerId,
+    BrnTraffic::LightTriggerId lTrafficLightTriggerId,
     LandmarkIndex* lpaLandmarkIndices,
     s32            liNumLandmarks)
 {
@@ -57,7 +57,7 @@ void SpecificGameModeEventInterface::Event::Construct(
 
 
     miEventID              = liEventID;
-    mTrafficLightTriggerId = luTrafficLightTriggerId;
+    mTrafficLightTriggerId = lTrafficLightTriggerId;
     miNumLandmarks         = liNumLandmarks;
 
     for (s32 liIndex = 0; liIndex < miNumLandmarks; ++liIndex)
@@ -85,7 +85,7 @@ LandmarkIndex SpecificGameModeEventInterface::Event::GetLandmark(s32 liIndex) co
 // the push; the X360 emits the push as the generic Array<Event,175>::Append (0x8235BA28).
 SpecificGameModeEventInterface::Event* SpecificGameModeEventInterface::AddEvent(
     s32            liEventID,
-    u32            luTrafficLightTriggerId,
+    BrnTraffic::LightTriggerId lTrafficLightTriggerId,
     LandmarkIndex* lpaLandmarkIndices,
     s32            liNumLandmarks)
 {
@@ -101,7 +101,7 @@ SpecificGameModeEventInterface::Event* SpecificGameModeEventInterface::AddEvent(
                "maEvents.GetLength() < maEvents.GetCapacity()", CGS_ARTIST_BRNGAMESTATESHAREDIO_FILE_ABSOLUTE, 1976);
 
     Event lNewEvent;
-    lNewEvent.Construct(liEventID, luTrafficLightTriggerId, lpaLandmarkIndices, liNumLandmarks);
+    lNewEvent.Construct(liEventID, lTrafficLightTriggerId, lpaLandmarkIndices, liNumLandmarks);
 
     const u32 luNewIndex = maEvents.GetLength();
     maEvents.Append(lNewEvent);

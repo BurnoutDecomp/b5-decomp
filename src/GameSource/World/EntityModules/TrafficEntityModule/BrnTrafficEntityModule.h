@@ -44,6 +44,7 @@
 
 #include "GameSource/Replays/Serialisers/BrnReplayTrafficEntitySerialiser.h"
 #include "SharedClasses/Traffic/BrnTrafficSharedConstants.h"           // KU_MAX_VEHICLE_TYPES, ...
+#include "SharedClasses/Traffic/BrnTrafficLightTrigger.h"             // LightTriggerId (mTrafficLightTriggerId)
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficConstants.h"
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficVehicle.h"          // Vehicle, VehicleAxles, VehicleSoaData
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficParam.h"            // Param, ParamSoaData, ParamTransform, ParamListNode, ParamNeedToSlowData
@@ -1669,11 +1670,8 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         Vector3               maEventGridStartPositions[E_ACTIVE_RACE_CAR_INDEX_COUNT]; // :710
         u8                    muNumberOfParticipantsInCurrentEvent;              // :711
 
-        // :713 -- DWARF type BrnTraffic::LightTriggerId, an un-homed SharedClasses handle struct
-        // wrapping a 32-bit id (BrnGameModeParams.h models it as `typedef u32 LightTriggerId`).
-        // Stored as the raw handle; nothing here dereferences it.
-        // FLAG: retype when SharedClasses/Traffic homes the struct.
-        u32                   mTrafficLightTriggerId;               // :713
+        // :713 -- DWARF type BrnTraffic::LightTriggerId (SharedClasses/Traffic/BrnTrafficLightTrigger.h:55).
+        LightTriggerId        mTrafficLightTriggerId;               // :713
         // :714 -- DWARF type BrnGameState::GameStateModuleIO::EGameModeType, stored as its
         // underlying 32-bit value so this header stays out of the GameState IO include graph.
         // FLAG: same-width retype.

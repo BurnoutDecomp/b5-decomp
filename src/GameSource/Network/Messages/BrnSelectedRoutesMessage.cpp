@@ -5,7 +5,6 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"         // CGS_ASSERT
 
 #include <cstring>                                          // memcpy (the X360 44-byte payload moves)
-#define CGS_ARTIST_BRNTRAFFICLIGHTTRIGGER_H_FILE "..\\..\\..\\SharedClasses\\Traffic/BrnTrafficLightTrigger.h"
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   BrnNetwork::SelectedRoutesMessage::Construct             @ 0x8257AF58
 //   BrnNetwork::SelectedRoutesMessage::PrepareForSend        @ 0x8257AF80
@@ -53,11 +52,6 @@ namespace BrnNetwork
     // PrepareForSend leType arg; li r4, 0x17 in the X360 PrepareForSend body).
     static const s32 KI_SELECTED_ROUTES_MESSAGE_TYPE = 23;
 
-    // The LightTriggerId format tag in the high byte (the 0x39000000 immediate). Construct
-    // seeds mTrafficLightTriggerId to this default and PackOrUnpack ORs it back in when it
-    // recomposes the handle from the (hull, light-trigger-index) wire fields.
-    static const u32 KU_LIGHT_TRIGGER_ID_TAG = 0x39000000u;
-
     // ---------------------------------------------------------------------------------
     // Construct @ 0x8257AF58
     //   Seeds the two inherited player ids to -1 (the inlined MessageWithPlayerIDs init),
@@ -78,9 +72,10 @@ namespace BrnNetwork
         //   mEvent.miNumLandmarks  = 0          (stw 0,           +0x4C)
         miRoundNumber = 0;
         {
-            // LightTriggerId default handle (== the format tag).
-            const u32 luTriggerID = KU_LIGHT_TRIGGER_ID_TAG;
-            mEvent.Construct(0, luTriggerID, 0, 0);
+            // DWARF lTriggerID: the `lis 0x3900` default handle, LightTriggerId::Set(0, 0) folded.
+            BrnTraffic::LightTriggerId lTriggerID;
+            lTriggerID.Set(0, 0);
+            mEvent.Construct(0, lTriggerID, 0, 0);
         }
 
         CgsNetwork::Message::Construct();
@@ -176,9 +171,9 @@ namespace BrnNetwork
     // ---------------------------------------------------------------------------------
     CgsNetwork::PackOrUnpackResult SelectedRoutesMessage::PackOrUnpack()
     {
-        const u32 luTriggerID    = mEvent.GetTrafficLightTriggerId();
-        s32       liHull         = static_cast<s32>((luTriggerID >> 8) & 0xFFFF); // bits 8..23
-        s32       liLightTrigger = static_cast<s32>(luTriggerID & 0xFF);          // bits 0..7
+        BrnTraffic::LightTriggerId lTriggerID = mEvent.GetTrafficLightTriggerId();
+        s32       liHull         = static_cast<s32>(lTriggerID.GetHull());              // bits 8..23
+        s32       liLightTrigger = static_cast<s32>(lTriggerID.GetLightTriggerIndex()); // bits 0..7
         u8        lu8NumLandmarks = static_cast<u8>(mEvent.GetNumLandmarks());
         s32       liEventID       = mEvent.GetEventID();
 
@@ -210,17 +205,12 @@ namespace BrnNetwork
                 BrnGameState::LandmarkIndex(static_cast<s32>(la16LandmarkIndices[liLandmarkIndex]));
         }
 
-        // The X360 asserts the recomposed handle's two fields stay in range
-        // (BrnTrafficLightTrigger.h:211/212); KU_MAX_HULLS == 0x190 (400).
-        CGS_ASSERT_AT(static_cast<u32>(liHull) < 0x190u, "luHull < KU_MAX_HULLS", CGS_ARTIST_BRNTRAFFICLIGHTTRIGGER_H_FILE, 211);
-        CGS_ASSERT_AT(static_cast<u32>(liLightTrigger) < 0x100u, "luLightTriggerIndex < 256", CGS_ARTIST_BRNTRAFFICLIGHTTRIGGER_H_FILE, 212);
+        // Recompose the handle (the inlined BrnTraffic::LightTriggerId::Set, DWARF
+        // BrnSelectedRoutesMessage.cpp:161: its :211 / :212 asserts keep the two fields in range,
+        // KU_MAX_HULLS == 0x190 (400)).
+        lTriggerID.Set(static_cast<u32>(liHull), static_cast<u32>(liLightTrigger));
 
-        // Recompose the LightTriggerId handle (the inlined BrnTraffic::LightTriggerId::Set):
-        //   (hull << 8) | 0x39000000 | lightTriggerIndex
-        const u32 luRebuiltTriggerID =
-            (static_cast<u32>(liHull) << 8) | KU_LIGHT_TRIGGER_ID_TAG | static_cast<u32>(liLightTrigger);
-
-        mEvent.Construct(liEventID, luRebuiltTriggerID, laLandmarkIndex, static_cast<s32>(lu8NumLandmarks));
+        mEvent.Construct(liEventID, lTriggerID, laLandmarkIndex, static_cast<s32>(lu8NumLandmarks));
         return lxResult;
     }
 
@@ -239,7 +229,8 @@ namespace BrnNetwork
         for (s32 liLandmarkIndex = 0; liLandmarkIndex < KI_MAX_NUM_LANDMARKS; ++liLandmarkIndex)
             laLandmarkIndex[liLandmarkIndex] = BrnGameState::LandmarkIndex(0);
 
-        const u32 lTriggerID = KU_LIGHT_TRIGGER_ID_TAG;     // default handle (lis 0x3900)
+        BrnTraffic::LightTriggerId lTriggerID;              // default handle (lis 0x3900): Set(0, 0) folded
+        lTriggerID.Set(0, 0);
         mEvent.Construct(0, lTriggerID, laLandmarkIndex, KI_MAX_NUM_LANDMARKS);
 
         return CgsNetwork::ReliableMessage::GetPackedMessageSize();

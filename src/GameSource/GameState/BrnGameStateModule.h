@@ -559,8 +559,8 @@ private:
     BrnPhysics::Vehicle::VehicleOutputInterface mVehicleOutputInterface; //3D3C0
     CgsModule::EventQueue<BrnTraffic::BrnTrafficIO::TrafficTypeResponse, 32> mLastTrafficTypeResponseQueue; //43FD0
     BrnAI::AIModuleIO::AICarOutputInterface mLastAICarOutputInterface;  //441E0
-    u32 muCachedJunctionLightTriggerId;                                 //456C8
-    u32 muCachedJunctionLogicBoxId;                                     //456CC
+    BrnTraffic::LightTriggerId mLightTriggerPlayerIsAt;                 //456C8 (DWARF h:833)
+    u32 muJunctionIDPlayerIsAt;                                         //456CC (DWARF h:834)
     bool mbJunctionNewlyDiscovered;                                    //456D0
     bool mbCanEnterEventAtJunction;                                    //456D1
     bool mbAtJunctionWithEvent;                                         //456D2

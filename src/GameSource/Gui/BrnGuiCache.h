@@ -588,7 +588,7 @@ namespace BrnGui
         const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart*
             GetEventStartInfoFromIndex(u32 luIndex) const;
         const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart*
-            GetEventStartInfoFromLightTriggerID(u32 lLightTriggerID) const;   // LightTriggerId (== u32 here)
+            GetEventStartInfoFromLightTriggerID(BrnTraffic::LightTriggerId lLightTriggerID) const;
         const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart*
             GetEventStartInfoFromJunctionID(u32 luJunctionID) const;
         const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart*

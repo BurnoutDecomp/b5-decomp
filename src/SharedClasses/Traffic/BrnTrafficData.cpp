@@ -21,6 +21,10 @@
 #include "types.hpp"
 #include "types.hpp"                                   // uintptr_t (relocation arithmetic)
 
+// The assert file the inline BrnTrafficData.h members bake (GetNumPaintColours, GetStartDataForTrafficLight,
+// GetJunctionLogicBoxForTrafficLight): ARTIST's "..\..\..\SharedClasses\Traffic/BrnTrafficData.h".
+#define CGS_ARTIST_BRNTRAFFICDATA_H_FILE "..\\..\\..\\SharedClasses\\Traffic/BrnTrafficData.h"
+
 namespace BrnTraffic
 {
     // -------------------------------------------------------------------------
@@ -228,7 +232,7 @@ namespace BrnTraffic
     {
         CGS_ASSERT_AT(muNumPaintColours != 0,
             "muNumPaintColours > 0",
-                "..\\..\\..\\SharedClasses\\Traffic/BrnTrafficData.h", 247 /* ARTIST 0x82705F80 */);
+                CGS_ARTIST_BRNTRAFFICDATA_H_FILE, 247 /* ARTIST 0x82705F80 */);
 
         return muNumPaintColours;
     }
@@ -283,30 +287,28 @@ namespace BrnTraffic
     // GetLightTriggerStartDataForJunction banner in BrnTrafficHull.cpp for the two different
     // -1 sentinel tests and the NULL return. ModeManager passes FALSE (`li r5,0` @0x82327360).
     // =========================================================================================
-    const LightTriggerStartData* TrafficData::GetStartDataForTrafficLight(u32 luLightTriggerId,
-                                                                         bool lbUseAlternateStartData) const
+    const LightTriggerStartData* TrafficData::GetStartDataForTrafficLight(LightTriggerId lTriggerId,
+                                                                         bool lbOnline) const
     {
-        const u32 luHull         = (luLightTriggerId >> 8) & 0xFFFFu;
-        const u32 luLightTrigger = luLightTriggerId & 0xFFu;
+        // LightTriggerId::IsValid() (DWARF BrnTrafficLightTrigger.h:70), inlined by the console exactly as
+        // at the SetStartingGrid site. This assert is what NAMES that predicate. Locals and lines are
+        // DWARF's: luHull :267, lpHull :270, luLightTrigger :273, lpJunction :277, lpStartData :280.
+        CGS_ASSERT_AT(lTriggerId.IsValid(), "lTriggerId.IsValid()", CGS_ARTIST_BRNTRAFFICDATA_H_FILE, 265);
 
-        // LightTriggerId::IsValid(), inlined by the console exactly as it is at the SetStartingGrid
-        // site (BrnModeManager_IntroPlay.cpp's file-local IsLightTriggerIdValid is the same two
-        // tests). This assert is what NAMES that predicate.
-        const bool lbIsValid = (luHull != 0xFFFFu) && (luLightTrigger != 0xFFu);
-        CGS_ASSERT(lbIsValid, "lTriggerId.IsValid()");                        // :265
-
-        CGS_ASSERT(luHull < muNumHulls, "luHull < muNumHulls");               // :268
+        const u32 luHull = lTriggerId.GetHull();
+        CGS_ASSERT_AT(luHull < muNumHulls, "luHull < muNumHulls", CGS_ARTIST_BRNTRAFFICDATA_H_FILE, 268);
 
         const Hull* lpHull = mpapHulls[luHull];
-        CGS_ASSERT(lpHull != 0, "lpHull");                              // :271
+        CGS_ASSERT_AT(lpHull != 0, "lpHull", CGS_ARTIST_BRNTRAFFICDATA_H_FILE, 271);
 
-        CGS_ASSERT(luLightTrigger < lpHull->muNumLightTriggers,
-                   "luLightTrigger < lpHull->muNumLightTriggers");            // :274
+        const u32 luLightTrigger = lTriggerId.GetLightTriggerIndex();
+        CGS_ASSERT_AT(luLightTrigger < lpHull->muNumLightTriggers,
+                      "luLightTrigger < lpHull->muNumLightTriggers", CGS_ARTIST_BRNTRAFFICDATA_H_FILE, 274);
 
         const JunctionLogicBox* lpJunction = lpHull->GetJunctionForLightTrigger(luLightTrigger);
-        CGS_ASSERT(lpJunction != 0, "lpJunction");                      // :278
+        CGS_ASSERT_AT(lpJunction != 0, "lpJunction", CGS_ARTIST_BRNTRAFFICDATA_H_FILE, 278);
 
-        return lpHull->GetLightTriggerStartDataForJunction(lpJunction, lbUseAlternateStartData);
+        return lpHull->GetLightTriggerStartDataForJunction(lpJunction, lbOnline);
     }
 
     // =========================================================================================
@@ -350,24 +352,22 @@ namespace BrnTraffic
     // "lpJunction" before using it; this one tail-calls and hands the pointer straight back. Its
     // callers do their own test. Reproduced as shipped.
     // =========================================================================================
-    const JunctionLogicBox* TrafficData::GetJunctionLogicBoxForTrafficLight(u32 luLightTriggerId) const
+    const JunctionLogicBox* TrafficData::GetJunctionLogicBoxForTrafficLight(LightTriggerId lTriggerId) const
     {
-        const u32 luHull         = (luLightTriggerId >> 8) & 0xFFFFu;
-        const u32 luLightTrigger = luLightTriggerId & 0xFFu;
+        // LightTriggerId::IsValid() (DWARF BrnTrafficLightTrigger.h:70), inlined by the console as the two
+        // all-ones tests above. Locals and lines are DWARF's: luHull :302, lpHull :305,
+        // luLightTrigger :308, lpJunction :312.
+        CGS_ASSERT_AT(lTriggerId.IsValid(), "lTriggerId.IsValid()", CGS_ARTIST_BRNTRAFFICDATA_H_FILE, 300);
 
-        // LightTriggerId::IsValid() (DWARF BrnTrafficLightTrigger.h:70), inlined by the console as
-        // the two all-ones tests above. Same predicate BrnModeManager_IntroPlay.cpp's file-local
-        // IsLightTriggerIdValid spells out.
-        const bool lbIsValid = (luHull != 0xFFFFu) && (luLightTrigger != 0xFFu);
-        CGS_ASSERT(lbIsValid, "lTriggerId.IsValid()");                        // :300
-
-        CGS_ASSERT(luHull < muNumHulls, "luHull < muNumHulls");               // :303
+        const u32 luHull = lTriggerId.GetHull();
+        CGS_ASSERT_AT(luHull < muNumHulls, "luHull < muNumHulls", CGS_ARTIST_BRNTRAFFICDATA_H_FILE, 303);
 
         const Hull* lpHull = mpapHulls[luHull];
-        CGS_ASSERT(lpHull != 0, "lpHull");                              // :306
+        CGS_ASSERT_AT(lpHull != 0, "lpHull", CGS_ARTIST_BRNTRAFFICDATA_H_FILE, 306);
 
-        CGS_ASSERT(luLightTrigger < lpHull->muNumLightTriggers,
-                   "luLightTrigger < lpHull->muNumLightTriggers");            // :309
+        const u32 luLightTrigger = lTriggerId.GetLightTriggerIndex();
+        CGS_ASSERT_AT(luLightTrigger < lpHull->muNumLightTriggers,
+                      "luLightTrigger < lpHull->muNumLightTriggers", CGS_ARTIST_BRNTRAFFICDATA_H_FILE, 309);
 
         return lpHull->GetJunctionForLightTrigger(luLightTrigger);
     }

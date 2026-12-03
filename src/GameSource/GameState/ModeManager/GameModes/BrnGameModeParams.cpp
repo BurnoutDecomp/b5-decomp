@@ -50,7 +50,7 @@ void GameModeParams::Construct(GameStateModuleIO::EGameModeType leGameModeType)
     meStartMechanism                  = E_GAMEMODESTARTMECHANISM_DEFAULT;
     // 0x8231C3A4: modes without start lights must carry the invalid sentinel.
     // PrepareForModeAction copies this word and MainDirector tests it before lookup.
-    mTrafficLightTriggerId            = 0xFFFFFFFFu;
+    mTrafficLightTriggerId.SetInvalid();
     muFlags                           = 0;
     // 0x8231C3E8..0x8231C3F0: all three words are -1, not zero.
     miRoadRageThreshold               = -1;
@@ -286,7 +286,7 @@ void StartGameModeParams::Construct(GameStateModuleIO::EGameModeType leGameModeT
     // Four all-FF / NaN invalid sentinels ([192],[193],[197],[200]).
     miTakedownTarget        = -1;                                        // [192] +768
     mePursuedCarGlobalIndex = static_cast<EGlobalRaceCarIndex_Stub>(-1); // [193] +772 (invalid index)
-    mTrafficLightTriggerId  = static_cast<LightTriggerId>(0xFFFFFFFFu);  // [197] +788 (IsValid()==false)
+    mTrafficLightTriggerId.SetInvalid();                                 // [197] +788 (IsValid()==false)
     miShotGroup             = -1;                                        // [200] +800
 
     // The single 1.0 store is the boost-earning default; traffic density defaults to 0.0.
@@ -325,9 +325,7 @@ void StartGameModeParams::Construct(GameStateModuleIO::EGameModeType leGameModeT
 // -----------------------------------------------------------------------------
 LightTriggerId StartGameModeParams::GetTrafficLightTriggerId() const
 {
-    const bool lbIsValid = !(((mTrafficLightTriggerId & 0xFFFF00u) == 0xFFFF00u) ||
-                             (mTrafficLightTriggerId == 255u));
-    CGS_ASSERT_AT(lbIsValid, "mTrafficLightTriggerId.IsValid()", CGS_ARTIST_FILE, 854);
+    CGS_ASSERT_AT(mTrafficLightTriggerId.IsValid(), "mTrafficLightTriggerId.IsValid()", CGS_ARTIST_FILE, 854);
     return mTrafficLightTriggerId;
 }
 
@@ -337,12 +335,8 @@ LightTriggerId StartGameModeParams::GetTrafficLightTriggerId() const
 // -----------------------------------------------------------------------------
 void StartGameModeParams::SetTrafficLightTriggerId(LightTriggerId lTriggerId)
 {
-    // The inlined BrnTraffic::LightTriggerId::IsValid (DWARF BrnTrafficLightTrigger.h:70): the hull
-    // field (bits 8..23) is not 0xFFFF and the low-byte trigger index is not 0xFF (ARTIST 0x82361718
-    // `clrlwi r11,r31,24 ; cmplwi 0xFF`). LightTriggerId is still a u32 typedef in this tree.
-    const bool lbIsValid = !(((lTriggerId & 0xFFFF00u) == 0xFFFF00u) ||
-                             ((lTriggerId & 0xFFu) == 0xFFu));
-    CGS_ASSERT_AT(lbIsValid, "lTriggerId.IsValid()", CGS_ARTIST_FILE, 847);
+    // The inlined BrnTraffic::LightTriggerId::IsValid (DWARF BrnTrafficLightTrigger.h:70).
+    CGS_ASSERT_AT(lTriggerId.IsValid(), "lTriggerId.IsValid()", CGS_ARTIST_FILE, 847);
     mTrafficLightTriggerId = lTriggerId;
 }
 

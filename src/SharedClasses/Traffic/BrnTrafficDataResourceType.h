@@ -4,6 +4,7 @@
 #include "GameShared/GameClasses/System/Resource/CgsResourceType.h"
 #include "BrnCommonTypes.h"                                // Vector4
 #include "SharedClasses/Traffic/BrnTrafficKillZone.h"      // KillZone, KillZoneRegion
+#include "SharedClasses/Traffic/BrnTrafficLightTrigger.h"   // LightTriggerId (GetStartDataForTrafficLight / GetJunctionLogicBoxForTrafficLight)
 #include "SharedClasses/Traffic/BrnTrafficVehicleType.h"   // VehicleTypeData, VehicleTypeUpdateData
 #include "SharedClasses/Traffic/BrnTrafficVehicleTraits.h" // VehicleTraits
 #include "SharedClasses/Traffic/BrnTrafficVehicleAsset.h"  // VehicleAsset
@@ -137,8 +138,8 @@ struct TrafficData
     // Hull::GetLightTriggerStartDataForJunction @0x82752900, in BrnTrafficHull.cpp.
     // [!] The validity test is an ASSERT, not a guard -- see the body's banner before adding any
     // early return; SetStartingGrid @0x82328678 is the caller that tests the handle itself.
-    const LightTriggerStartData* GetStartDataForTrafficLight(u32 luLightTriggerId,
-                                                             bool lbUseAlternateStartData) const;
+    const LightTriggerStartData* GetStartDataForTrafficLight(LightTriggerId lTriggerId,
+                                                             bool lbOnline) const;
 
     // [stuntrace waveD, agent D1] X360 0x82207F90 (DWARF BrnTrafficData.h:99) -- a REAL standalone
     // export. THE ONLY LightTriggerId -> JunctionLogicBox MAP IN THE IMAGE, and therefore the only
@@ -166,7 +167,7 @@ struct TrafficData
     //                                        ;   result here (its caller does that itself)
     // [!] LIKE ITS SIBLING, THE VALIDITY TEST IS AN ASSERT, NOT A GUARD -- read the
     // GetStartDataForTrafficLight banner above before adding any early return.
-    const JunctionLogicBox* GetJunctionLogicBoxForTrafficLight(u32 luLightTriggerId) const;
+    const JunctionLogicBox* GetJunctionLogicBoxForTrafficLight(LightTriggerId lTriggerId) const;
 };
 
 // ---- ARTIST serialized resource layout -------------------------------------------

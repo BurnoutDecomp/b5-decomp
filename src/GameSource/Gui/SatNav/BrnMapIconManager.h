@@ -39,6 +39,7 @@
 #include "BrnCommonTypes.h"                              // Vector2 (GetSatNavIconPositions)
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"          // GuiEventUpdateSatNav::SatNavIconInfo, GuiEventDrawEventIcons::EIconDisplayType
 #include "GameSource/Gui/View/BrnRoadSignIconManager.h"  // BrnGui::RoadSignIconManager (embedded) + GuiEventRoadRuleBatchDataResponse fwd
+#include "SharedClasses/Traffic/BrnTrafficLightTrigger.h"     // BrnTraffic::LightTriggerId (mSelectedLightTriggerID)
 #include "GameSource/Gui/SatNav/BrnSatNavIcon.h"         // [H3c] SatNavIconComponent (16-element sat-nav pool) + [F3] CrashNavIconComponent (50-element crash-nav pool)
 #include "GameSource/Gui/SatNav/BrnEventIconManager.h"   // [H3c] BrnGui::EventIconManager (embedded @+0xA1B4)
 
@@ -291,7 +292,7 @@ namespace BrnGui
         void SetRotateSatNav(bool lbRotateSatNav)                 { mbRotateSatNav = lbRotateSatNav; }          // DWARF h:220
         void SetIsDisplayingEvent(bool lbIsDisplayingEvent)       { mbIsDisplayingEventInfo = lbIsDisplayingEvent; }
         void SetSelectedCheckpointInMenu(s32 liCheckpoint)        { miSelectedCheckpoint = liCheckpoint; }
-        void SetSelectedLightTriggerID(u32 lLightTriggerID)       { mSelectedLightTriggerID = lLightTriggerID; }
+        void SetSelectedLightTriggerID(BrnTraffic::LightTriggerId lSelectedLightTriggerID) { mSelectedLightTriggerID = lSelectedLightTriggerID; }
 
     private:
         // The online game-room screen's Update stores meIconSizeMode directly (the X360
@@ -475,12 +476,7 @@ namespace BrnGui
         // order, so their placement is forced rather than guessed. (The console offsets
         // are references only -- every access here is by name.)
         IconFilterMode      meIconFilterMode;              // X360 +0xAA08 (DWARF h:459)
-        // DWARF h:461 types this `LightTriggerId`. That handle's committed home is
-        // BrnGameState::BrnGameModeParams.h (`typedef u32 LightTriggerId`); spelled as its
-        // underlying u32 here so this GUI header does not drag the game-mode header in --
-        // the same choice BrnGameEvents.h:218 already made. FLAG: retype if the handle ever
-        // becomes a real class.
-        u32                 mSelectedLightTriggerID;       // X360 +0xAA0C (DWARF h:461)
+        BrnTraffic::LightTriggerId mSelectedLightTriggerID; // X360 +0xAA0C (DWARF h:461)
         u32                 muSelectedJunctionID;          // X360 +0xAA10 (DWARF h:462)
         s32                 miSelectedCheckpoint;          // X360 +0xAA14 (DWARF h:463)
         bool                mbIsDisplayingEventInfo;       // X360 +0xAA18 (DWARF h:465)

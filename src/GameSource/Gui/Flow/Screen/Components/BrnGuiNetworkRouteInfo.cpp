@@ -46,17 +46,6 @@ namespace BrnGui
         // showtime entry).
         const GSM::EGameModeType KE_MODE_ONLINE_STUNT_COOP = static_cast<GSM::EGameModeType>(17);
 
-        // LightTriggerId::IsValid: neither the hull half (bits 8..23) nor the light-index
-        // byte is all ones.
-        const u32 KU_LIGHT_TRIGGER_HULL_MASK  = 0x00FFFF00u;
-        const u32 KU_LIGHT_TRIGGER_INDEX_MASK = 0x000000FFu;
-
-        bool IsLightTriggerIdValid(u32 luLightTriggerId)
-        {
-            return (luLightTriggerId & KU_LIGHT_TRIGGER_HULL_MASK) != KU_LIGHT_TRIGGER_HULL_MASK &&
-                   (luLightTriggerId & KU_LIGHT_TRIGGER_INDEX_MASK) != KU_LIGHT_TRIGGER_INDEX_MASK;
-        }
-
         // The route map's two layout rectangles (view + padding, normalised screen space).
         const f32 KF_VIEW_RECT_LEFT      = 0.0f;
         const f32 KF_VIEW_RECT_TOP       = 0.175f;
@@ -272,7 +261,11 @@ namespace BrnGui
         mbReceivedInfo        = false;
         mbShowingMap          = false;
 
-        mEvent.Construct(0, BrnTraffic::KU_LIGHT_TRIGGER_ID_OWNER_TAG, 0, 0);
+        // DWARF lTriggerID (BrnGuiNetworkRouteInfo.cpp:281): ARTIST's `lis r11, 0x3900` (0x8242563C) is the
+        // handle for hull 0, light trigger 0 (LightTriggerId::Set(0, 0) folded).
+        BrnTraffic::LightTriggerId lTriggerID;
+        lTriggerID.Set(0, 0);
+        mEvent.Construct(0, lTriggerID, 0, 0);
 
         mIconManagerOwnerId = MapIconManager::E_CRASHNAV_MAP_ONLINE;
     }
@@ -497,7 +490,7 @@ namespace BrnGui
         // ---- the route map: only for a real event with a start junction ------------------
         if (mpGuiCache != 0 &&
             !GSM::IsOnlineFreeBurnLobby(static_cast<GSM::EGameModeType>(leGameMode)) &&
-            IsLightTriggerIdValid(mEvent.GetTrafficLightTriggerId()))
+            mEvent.GetTrafficLightTriggerId().IsValid())
         {
             mbShowingMap = true;
             meSelectedCounty = static_cast<BrnWorld::ECounty>(

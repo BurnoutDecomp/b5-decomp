@@ -20,9 +20,11 @@ namespace BrnGui
         // landmark block (+0x00..+0x1F) untouched. Constructing each Event with id 0,
         // trigger 0xFFFFFFFF and zero landmarks reproduces exactly those three tail stores
         // (the landmark copy loop is empty for numLandmarks == 0).
+        BrnTraffic::LightTriggerId lTriggerID;
+        lTriggerID.SetInvalid();
         for (s32 li = 0; li < KI_NUM_EVENTS; ++li)
         {
-            maEvents[li].Construct(0, 0xFFFFFFFFu, 0, 0);
+            maEvents[li].Construct(0, lTriggerID, 0, 0);
         }
 
         // Scalar option block (+0x1B8 .. +0x1DF), in the console's store order.

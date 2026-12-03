@@ -796,12 +796,11 @@ struct StartNetworkGameEvent : public GameEvent<E_EVENT_START_NETWORK_GAME>
 };
 
 // X360 element copied as 10 dwords (40 bytes) by NetworkRoundManager::NetworkRoundStarted
-// (0x823589E8). sizeof == 40: 16*LandmarkIndex(2) + u32 + s32. mLightTriggerID spelled u32
-// (LightTriggerId == u32; matches the BrnGameStateSharedIO.h precedent).
+// (0x823589E8). sizeof == 40: 16*LandmarkIndex(2) + LightTriggerId(4) + s32 (DWARF h:972).
 struct StartNetworkRoundEvent : public GameEvent<E_EVENT_START_NETWORK_ROUND>
 {
     BrnGameState::LandmarkIndex maLandmarks[16];      // 0x00, 16*2 = 32 bytes
-    u32                         mLightTriggerID;      // 0x20 (LightTriggerId == u32)
+    BrnTraffic::LightTriggerId  mLightTriggerID;      // 0x20
     s32                         miNumLandmarksInRound; // 0x24
 }; // sizeof == 40
 

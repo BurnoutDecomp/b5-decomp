@@ -20,6 +20,13 @@
 
 #include "types.hpp"
 #include "BrnCommonTypes.h"   // Vector3 / Vector3Plus / Matrix44Affine (rw::math::vpu), CgsID
+#include "GameShared/GameClasses/Core/CgsAssert.h"                                      // CGS_ASSERT_AT (LightTriggerId::Set)
+#include "GameSource/World/EntityModules/TriggerEntityModule/BrnTriggerId.h"            // BrnWorld::TriggerId (the base of LightTriggerId)
+#include "SharedClasses/Traffic/BrnTrafficSharedConstants.h"                            // KU_MAX_HULLS (LightTriggerId::Set's assert)
+
+// The assert file ARTIST bakes for the asserts inlined from this header (ManageTriggers 0x82747518:
+// "..\..\..\SharedClasses\Traffic/BrnTrafficLightTrigger.h", the string at 0x820216C4).
+#define CGS_ARTIST_BRNTRAFFICLIGHTTRIGGER_H_FILE "..\\..\\..\\SharedClasses\\Traffic/BrnTrafficLightTrigger.h"
 
 #include <cstddef>            // offsetof (the LightTrigger layout pin below)
 
@@ -29,13 +36,9 @@ namespace BrnTraffic
 // [stuntrace waveD, agent D1] THE PACKED LightTriggerId, and the TRIGGER BOX it names.
 //
 // DWARF declares `struct BrnTraffic::LightTriggerId : public TriggerId` at :55 with Set(u32,u32),
-// SetInvalid(), IsValid(), GetHull() and GetLightTriggerIndex(). THIS TREE STILL MODELS THE
-// HANDLE AS A BARE `typedef u32 LightTriggerId` (BrnGameModeParams.h:85) and that stub is not
-// promoted here -- doing so would change the type of GameModeParams::mTrafficLightTriggerId,
-// StartGameModeParams::Set/GetTrafficLightTriggerId and TriggerQueryManager::
-// mPlayerCurrentTrafficLightId in one edit, which is a header wave of its own. What DOES land
-// here are the two console constants the handle's Set() asserts against, so that the three places
-// that pack or unpack it stop each carrying a private copy of the magic numbers.
+// SetInvalid(), IsValid(), GetHull() and GetLightTriggerIndex(); the struct is below. It replaced the
+// bare `typedef u32 LightTriggerId` stub (BrnGameModeParams.h) in every user, so the places that pack
+// or unpack the handle call its members instead of each carrying a private copy of the magic numbers.
 //
 // THE PACKING, from BrnTraffic::TrafficEntityModule::ManageTriggers @0x82747518 -- the ONE
 // producer, the function that registers every light-trigger box with the world:
@@ -56,6 +59,40 @@ namespace BrnTraffic
 // TrafficNetworkOutputInterface::ActivateHull's own bounds assert against the same 0x190. Include
 // that header and use it; do not re-declare it here.)
 static const u32 KU_LIGHT_TRIGGER_ID_OWNER_TAG = 0x39000000u;  // owner 57, in bits 24..31
+
+// BrnTrafficLightTrigger.h:55 -- the light-trigger handle: a BrnWorld::TriggerId whose owner tag is 57
+// and whose 24-bit index packs (hull << 8) | lightTriggerIndex. Every member is inlined at its callers
+// in ARTIST (no out-of-line copy), so all are header-inline here. Passed and returned by value as the
+// 4-byte struct DWARF declares: StartGameModeParams::GetTrafficLightTriggerId 0x8231C2D8 returns it
+// through the hidden result pointer (`stw r11, 0(r30)`), not in r3.
+struct LightTriggerId : public BrnWorld::TriggerId
+{
+public:
+    // :62 -- the one producer is TrafficEntityModule::ManageTriggers 0x82747518, whose inlined copy asserts
+    // both halves first (:211 / :212, cmplwi 0x190 / 0x100) and packs `(hull << 8) | 0x39000000 | index`.
+    void Set(u32 luHull, u32 luLightTriggerIndex)
+    {
+        CGS_ASSERT_AT(luHull < KU_MAX_HULLS, "luHull < KU_MAX_HULLS", CGS_ARTIST_BRNTRAFFICLIGHTTRIGGER_H_FILE, 211);
+        CGS_ASSERT_AT(luLightTriggerIndex < 256, "luLightTriggerIndex < 256", CGS_ARTIST_BRNTRAFFICLIGHTTRIGGER_H_FILE, 212);
+        TriggerId::Set(static_cast<u8>(KU_LIGHT_TRIGGER_ID_OWNER_TAG >> 24), (luHull << 8) | luLightTriggerIndex);
+    }
+
+    // :66 -- `stw -1` (DWARF callers: BrnTriggerQueryManager.cpp:34 / :316, BrnModeManager.cpp:2395, BrnMapIconManager.cpp:227 / :1267).
+    void SetInvalid() { SetID(0xFFFFFFFFu); }
+
+    // :70 -- inlined as `(id & 0xFFFF00) == 0xFFFF00` then `(id & 0xFF) == 0xFF` (rlwinm 8,0x17 / clrlwi 24,
+    // StartGameModeParams::GetTrafficLightTriggerId 0x8231C2D8, whose caller asserts "mTrafficLightTriggerId.IsValid()").
+    bool IsValid() const
+    {
+        return (GetIndex() & 0x00FFFF00u) != 0x00FFFF00u && (GetIndex() & 0xFFu) != 0xFFu;
+    }
+
+    // :73 -- `extrwi 16,8`: TrafficData::GetJunctionLogicBoxForTrafficLight 0x82207FA4 (the tag is dropped by the mask).
+    u32 GetHull() const { return (GetIndex() >> 8) & 0xFFFFu; }
+
+    // :74 -- `clrlwi 24` (0x82207FB0).
+    u32 GetLightTriggerIndex() const { return GetIndex() & 0xFFu; }
+};
 
 // BrnTrafficLightTrigger.h:89 -- ONE JUNCTION-APPROACH TRIGGER BOX. A car inside this volume is
 // "at the lights" for the junction the hull's mpaLightTriggerJunctionLookup maps this trigger to.

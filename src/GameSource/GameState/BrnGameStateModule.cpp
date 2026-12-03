@@ -198,8 +198,8 @@ void GameStateModule::Construct()
     miCopyingAndResettingPM = CgsDev::PerfMonCpu::AddMonitor("Copying and resetting", CgsDev::E_PMP_5, false, 1.0f, true);
     miProcessContactsPM = CgsDev::PerfMonCpu::AddMonitor("Process contacts", CgsDev::E_PMP_5, false, 1.0f, true);
     miStreetManagerPM = CgsDev::PerfMonCpu::AddMonitor("Street manager", CgsDev::E_PMP_5, false, 1.0f, true);
-    muCachedJunctionLightTriggerId = 0xFFFFFFFFu;
-    muCachedJunctionLogicBoxId = 0xFFFFFFFFu;
+    mLightTriggerPlayerIsAt.SetInvalid();
+    muJunctionIDPlayerIsAt = 0xFFFFFFFFu;
     mbJunctionNewlyDiscovered = false;
     mbCanEnterEventAtJunction = false;
     mbAtJunctionWithEvent = false;
@@ -583,7 +583,7 @@ void GameStateModule::EmmPreWorldUpdate(
 //   0x8236B53C               stw 0    +0x45758  mShowtimePendingTrafficIndexStack's miLength (Stack::Clear)
 //   0x8236B548               sth -1   +0x4575C                muShowtimeRequestedTrafficIndex
 //   0x8236B550               stw 1    +0x45744                miShowtimePendingFrameDelay
-//   0x8236B554 / 0x8236B558  stw -1   +0x456C8 / +0x456CC     muCachedJunctionLightTriggerId / muCachedJunctionLogicBoxId
+//   0x8236B554 / 0x8236B558  stw -1   +0x456C8 / +0x456CC     mLightTriggerPlayerIsAt / muJunctionIDPlayerIsAt
 //   0x8236B55C..0x8236B564   stb 0 x3 +0x456D0..+0x456D2      mbJunctionNewlyDiscovered / mbCanEnterEventAtJunction /
 //                                                             mbAtJunctionWithEvent
 // ----------------------------------------------------------------------------
@@ -629,8 +629,8 @@ void GameStateModule::ClearData()
     muShowtimeRequestedTrafficIndex = K_INVALID_VEHICLE_INDEX;
     miShowtimePendingFrameDelay     = 1;
 
-    muCachedJunctionLightTriggerId = 0xFFFFFFFFu;
-    muCachedJunctionLogicBoxId     = 0xFFFFFFFFu;
+    mLightTriggerPlayerIsAt.SetInvalid();
+    muJunctionIDPlayerIsAt         = 0xFFFFFFFFu;
     mbJunctionNewlyDiscovered      = false;
     mbCanEnterEventAtJunction      = false;
     mbAtJunctionWithEvent          = false;
@@ -3720,24 +3720,6 @@ bool IsBlockingTrainingTipActive(const TrainingManager* lpTrainingManager)
                BrnProgression::E_TRAINING_TYPE_NOT_TIMED_COUNT;
 }
 
-// --------------------------------------------------------------------------------------------
-// LightTriggerId::IsValid(), as CheckIfPlayerIsAtJunctionWithAnEvent's DEPARTURE arm inlines it
-// on the CACHED handle (@0x82390DEC..0x82390E10):
-//     rlwinm r9, r11, 0,8,23   ; id & 0x00FFFF00   -- the hull field, bits 8..23
-//     cmplw  r9, 0xFFFF00      ; hull == 0xFFFF ?  -> invalid
-//     clrlwi r11, r11, 24      ; id & 0xFF         -- the light-trigger index, bits 0..7
-//     cmplwi r11, 0xFF         ; index == 0xFF ?   -> invalid
-// Identical to the predicate TrafficData::GetJunctionLogicBoxForTrafficLight asserts and to
-// BrnModeManager_IntroPlay.cpp's file-local IsLightTriggerIdValid. Note the owner TAG in bits
-// 24..31 (0x39 == traffic-light trigger) is NOT masked off by either test -- the handle stays
-// packed exactly as TrafficEntityModule::ManageTriggers built it.
-// --------------------------------------------------------------------------------------------
-bool IsLightTriggerIdValid(u32 luLightTriggerId)
-{
-    return ((luLightTriggerId & 0x00FFFF00u) != 0x00FFFF00u) &&
-           ((luLightTriggerId & 0x000000FFu) != 0x000000FFu);
-}
-
 // ---- the showtime arm's three console literals, all image-read out of the ARTIST .rdata -----
 // flt_82CDB8CC == 0x41200000 == 10.0f. The arm squares it (`fmuls f30, f0, f0` @0x8239A60C) and
 // compares the squared speed against the square, so this is the minimum speed in the linear
@@ -3848,7 +3830,7 @@ void GameStateModule::CheckIfPlayerIsAtJunctionWithAnEvent(
     {
         const LightTriggerId lLightTriggerId = mTriggerQueryManager.GetPlayerCurrentTrafficLightId();
         const BrnTraffic::JunctionLogicBox* lpJunctionLogicBox =
-            lpTrafficData->GetJunctionLogicBoxForTrafficLight(static_cast<u32>(lLightTriggerId));
+            lpTrafficData->GetJunctionLogicBoxForTrafficLight(lLightTriggerId);
         CGS_ASSERT(lpJunctionLogicBox != 0, "lpJunctionLogicBox");                // :6941
 
         if (lpJunctionLogicBox != 0)   // [GUARD]
@@ -3973,7 +3955,7 @@ void GameStateModule::CheckIfPlayerIsAtJunctionWithAnEvent(
         // ---- THE ARRIVAL POST (0x82390870..0x82390DDC) --------------------------------------
         const LightTriggerId lLightTriggerId = mTriggerQueryManager.GetPlayerCurrentTrafficLightId();
         const BrnTraffic::JunctionLogicBox* lpJunctionLogicBox =
-            lpTrafficData->GetJunctionLogicBoxForTrafficLight(static_cast<u32>(lLightTriggerId));
+            lpTrafficData->GetJunctionLogicBoxForTrafficLight(lLightTriggerId);
         CGS_ASSERT(lpJunctionLogicBox != 0, "lpJunctionLogicBox");                // :7002
         if (lpJunctionLogicBox == 0)
         {
@@ -4002,15 +3984,15 @@ void GameStateModule::CheckIfPlayerIsAtJunctionWithAnEvent(
         // read back out of the member AFTER being written (`stw` then `lwz`, @0x82390998/9C).
         lAction.mbIsNewlyDiscovered = mbJunctionNewlyDiscovered;
         mbAtJunctionWithEvent          = true;                                    // @0x8239096C
-        muCachedJunctionLightTriggerId = static_cast<u32>(lLightTriggerId);        // @0x82390974
+        mLightTriggerPlayerIsAt        = lLightTriggerId;                          // @0x82390974
         mbCanEnterEventAtJunction      = lbCanEnterEvent;                          // @0x82390984
         lAction.mbOnEntry                 = true;                                  // @0x8239098C
         lAction.mbIsAutoUnlockedChallenge = false;                                 // @0x82390990
 
-        const u32 luPreviousJunctionLogicBoxId = muCachedJunctionLogicBoxId;       // @0x82390994
-        muCachedJunctionLogicBoxId            = lpJunctionLogicBox->GetID();       // @0x82390998
-        lAction.muJunctionLogicBoxId          = muCachedJunctionLogicBoxId;        // @0x823909B0
-        lAction.muLightTriggerId              = static_cast<u32>(lLightTriggerId);  // @0x82390954
+        const u32 luPreviousJunctionLogicBoxId = muJunctionIDPlayerIsAt;           // @0x82390994
+        muJunctionIDPlayerIsAt                = lpJunctionLogicBox->GetID();       // @0x82390998
+        lAction.muJunctionLogicBoxId          = muJunctionIDPlayerIsAt;            // @0x823909B0
+        lAction.mTrafficLightTriggerId        = lLightTriggerId;                   // @0x82390954
         const u32 luEventJunctionID           = lpJunctionLogicBox->GetEventJunctionID();
         lAction.muEventJunctionID             = luEventJunctionID;                 // @0x823909B8
 
@@ -4018,7 +4000,7 @@ void GameStateModule::CheckIfPlayerIsAtJunctionWithAnEvent(
         // only by the PARKED training-tip arm below; computed here because it is the console's,
         // and so that landing that arm needs no re-derivation.
         const bool lbJunctionChanged =
-            (muCachedJunctionLogicBoxId != luPreviousJunctionLogicBoxId);
+            (muJunctionIDPlayerIsAt != luPreviousJunctionLogicBoxId);
         (void)lbJunctionChanged;
 
         if (static_cast<s32>(luEventJunctionID) <= 0)                              // @0x823909C0
@@ -4114,13 +4096,13 @@ void GameStateModule::CheckIfPlayerIsAtJunctionWithAnEvent(
 
     // ---- THE DEPARTURE POST (0x82390DE8..0x82390ED0) ----------------------------------------
     // Only when the CACHED handle still names a junction -- i.e. exactly once per exit.
-    if (!IsLightTriggerIdValid(muCachedJunctionLightTriggerId))
+    if (!mLightTriggerPlayerIsAt.IsValid())
     {
         return;
     }
 
     const BrnTraffic::JunctionLogicBox* lpCachedBox =
-        lpTrafficData->GetJunctionLogicBoxForTrafficLight(muCachedJunctionLightTriggerId);
+        lpTrafficData->GetJunctionLogicBoxForTrafficLight(mLightTriggerPlayerIsAt);
     CGS_ASSERT(lpCachedBox != 0, "lpJunctionLogicBox");                            // :7127
     if (lpCachedBox == 0)
     {
@@ -4132,11 +4114,11 @@ void GameStateModule::CheckIfPlayerIsAtJunctionWithAnEvent(
     lAction.mbIsNewlyDiscovered       = false;                                     // @0x82390E74
     lAction.mbIsAutoUnlockedChallenge = false;                                      // @0x82390E78
     lAction.muEventJunctionID         = lpCachedBox->GetEventJunctionID();          // @0x82390E7C
-    lAction.muLightTriggerId          = muCachedJunctionLightTriggerId;             // @0x82390E84
+    lAction.mTrafficLightTriggerId    = mLightTriggerPlayerIsAt;                    // @0x82390E84
     lAction.meGameModeType            = GameStateModuleIO::E_MODE_OFFLINE_COUNT;    // @0x82390E8C
     lAction.mi8Difficulty             = -1;                                         // @0x82390E94
     lAction.mi8MedalAchieved          = -1;                                         // @0x82390E98
-    lAction.muJunctionLogicBoxId      = muCachedJunctionLogicBoxId;                 // @0x82390EA0
+    lAction.muJunctionLogicBoxId      = muJunctionIDPlayerIsAt;                     // @0x82390EA0
     lAction.mbCanEnterEvent           = mbCanEnterEventAtJunction;                  // @0x82390EA8
     // (mbEventUnlocked / mbSpecificCarEventValid are not stored on this path either -- the same
     //  uninitialised-stack family as mi8Difficulty; value-initialised false here.)
@@ -4146,8 +4128,8 @@ void GameStateModule::CheckIfPlayerIsAtJunctionWithAnEvent(
         GameStateModuleIO::E_ACTION_EVENT_AT_JUNCTION_AVAILABLE,
         static_cast<s32>(sizeof(GameStateModuleIO::JunctionInfoAction)));
 
-    muCachedJunctionLightTriggerId = 0xFFFFFFFFu;                                  // @0x82390EC4
-    muCachedJunctionLogicBoxId     = 0xFFFFFFFFu;                                  // @0x82390EC8
+    mLightTriggerPlayerIsAt.SetInvalid();                                          // @0x82390EC4
+    muJunctionIDPlayerIsAt         = 0xFFFFFFFFu;                                  // @0x82390EC8
     mbCanEnterEventAtJunction      = false;                                        // @0x82390ECC
     mbJunctionNewlyDiscovered      = false;                                        // @0x82390ED0
 
@@ -4452,7 +4434,7 @@ void GameStateModule::StartModeAtLights(const GameStateModuleIO::PreWorldInputBu
 
     const LightTriggerId lLightTriggerId = mTriggerQueryManager.GetPlayerCurrentTrafficLightId();
     const BrnTraffic::JunctionLogicBox* lpJunctionLogicBox =
-        lpTrafficData->GetJunctionLogicBoxForTrafficLight(static_cast<u32>(lLightTriggerId));
+        lpTrafficData->GetJunctionLogicBoxForTrafficLight(lLightTriggerId);
     CGS_ASSERT_AT(lpJunctionLogicBox != 0, "lpJunctionLogicBox", CGS_ARTIST_FILE, 5391);                     // :5391
     if (lpJunctionLogicBox == 0)
     {
@@ -4634,7 +4616,7 @@ void GameStateModule::StartModeAtLights(const GameStateModuleIO::PreWorldInputBu
     // `addi r31, r25, 0x1020` == &mModeManager (this + 4128) -- the offset this campaign had to
     // arbitrate: it is 0x1020, NOT the old note's +46640 (which is the training manager).
     const BrnTraffic::LightTriggerStartData* lpStartData =
-        mModeManager.GetStartDataForTrafficLight(static_cast<u32>(lLightTriggerId));
+        mModeManager.GetStartDataForTrafficLight(lLightTriggerId);
     if (lpStartData != 0)   // [GUARD] -- the console tail-calls straight into GetStartDirection
     {
         lStartGameModeParams.SetStartDirection(lpStartData->GetStartDirection(0));
@@ -6061,8 +6043,6 @@ namespace BrnGameState
 namespace
 {
     // Verbatim baked assert paths for this function's asserts.
-    const char* const KAC_LIGHT_TRIGGER_H =
-        "..\\..\\..\\SharedClasses\\Traffic/BrnTrafficLightTrigger.h";
     const char* const KAC_RACE_EVENT_DATA_H =
         "..\\..\\..\\SharedClasses\\Progression/BrnRaceEventData.h";
     const char* const KAC_GAMESTATEMODULE_CPP =
@@ -6084,7 +6064,7 @@ namespace
                             const BrnProgression::RaceEventData&               lrRaceEvent,
                             const BrnTrigger::TriggerData&                     lrTriggerData,
                             s32                                                liEventJunctionID,
-                            u32                                                luLightTriggerId)
+                            LightTriggerId                                     lTriggerId)
     {
         // The record's landmark array is 16 wide, and this is the assert that says so.
         const s32 liNumCheckpoints = lrRaceEvent.GetCheckpointCount();
@@ -6134,7 +6114,7 @@ namespace
 
         // The record: the event junction id, the packed light-trigger id, the scratch array
         // and the landmark count.
-        lrEvents.AddEvent(liEventJunctionID, luLightTriggerId, laLandmarkIndices, liCount);
+        lrEvents.AddEvent(liEventJunctionID, lTriggerId, laLandmarkIndices, liCount);
     }
 }
 
@@ -6186,29 +6166,14 @@ void GameStateModule::SendSpecificPreSetRacesModesAction(
         const u32 luNumLightTriggers = lpHull->muNumLightTriggers;   // +0x0E
         for (u32 luTrigger = 0; luTrigger < luNumLightTriggers; ++luTrigger)
         {
-            // BrnTraffic::LightTriggerId::Set(luHull, luTrigger), inlined. Both bounds asserts
-            // are baked at BrnTrafficLightTrigger.h:211/:212 and both are reproduced -- this
-            // code PACKS the handle, so a fire means the shipped lane graph changed shape.
-            // (The shipped compare is against the SCALED index, luHull * 4 vs 1600, i.e. the
-            // same KU_MAX_HULLS == 400.)
-            if (luHull >= BrnTraffic::KU_MAX_HULLS)
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert("luHull < KU_MAX_HULLS", CGS_ASSERT_LOCATION(KAC_LIGHT_TRIGGER_H, 211));
-                CgsDev::Assert::EndAssert();
-            }
-            if (luTrigger >= 256u)
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert("luLightTriggerIndex < 256", CGS_ASSERT_LOCATION(KAC_LIGHT_TRIGGER_H, 212));
-                CgsDev::Assert::EndAssert();
-            }
-
-            const u32 luLightTriggerId =
-                (luHull << 8) | BrnTraffic::KU_LIGHT_TRIGGER_ID_OWNER_TAG | luTrigger;
+            // DWARF lTriggerId (BrnGameStateModule.cpp:5695): BrnTraffic::LightTriggerId::Set(luHull, luTrigger),
+            // inlined. Its :211 / :212 bound asserts (BrnTrafficLightTrigger.h) fire here when the
+            // shipped lane graph changes shape; the packed handle is `(hull << 8) | 0x39000000 | index`.
+            LightTriggerId lTriggerId;
+            lTriggerId.Set(luHull, luTrigger);
 
             const BrnTraffic::JunctionLogicBox* const lpJunctionLogicBox =
-                lpTrafficData->GetJunctionLogicBoxForTrafficLight(luLightTriggerId);
+                lpTrafficData->GetJunctionLogicBoxForTrafficLight(lTriggerId);
             CGS_ASSERT_AT(lpJunctionLogicBox != 0, "lpJunctionLogicBox", CGS_ARTIST_FILE, 6011);   // DWARF :6011
             if (lpJunctionLogicBox == 0)
             {
@@ -6247,7 +6212,7 @@ void GameStateModule::SendSpecificPreSetRacesModesAction(
                     continue;
                 }
                 AddPreSetRaceEvent(lEvents, *lpRaceEvent, *lpTriggerData,
-                                   liEventJunctionID, luLightTriggerId);
+                                   liEventJunctionID, lTriggerId);
             }
             else
             {
@@ -6266,7 +6231,7 @@ void GameStateModule::SendSpecificPreSetRacesModesAction(
                     continue;
                 }
                 AddPreSetRaceEvent(lEvents, *lpRaceEvent, *lpTriggerData,
-                                   liEventJunctionID, luLightTriggerId);
+                                   liEventJunctionID, lTriggerId);
             }
         }
     }
@@ -6446,36 +6411,21 @@ void GameStateModule::SendSetUpAllEventStartsMessage(GameStateModuleIO::OutputBu
         const u32 luNumLightTriggers = lpHull->muNumLightTriggers;   // `lbz r27, 0xE(r18)`
         for (u32 luTrigger = 0; luTrigger < luNumLightTriggers; ++luTrigger)
         {
-            // BrnTraffic::LightTriggerId::Set(luHull, luTrigger), inlined by the console at
-            // 0x82375B74..0x82375BB4. Both bounds asserts are baked at BrnTrafficLightTrigger.h
-            // :211/:212 and both are reproduced -- this code PACKS the handle, so a fire means
-            // the shipped lane graph changed shape. (The console compares the SCALED index
-            // `luHull * 4` against 0x640; 0x640 / 4 == KU_MAX_HULLS == 400.)
-            if (luHull >= BrnTraffic::KU_MAX_HULLS)
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert("luHull < KU_MAX_HULLS", CGS_ASSERT_LOCATION(KAC_LIGHT_TRIGGER_H, 211));
-                CgsDev::Assert::EndAssert();
-            }
-            if (luTrigger >= 256u)
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert("luLightTriggerIndex < 256", CGS_ASSERT_LOCATION(KAC_LIGHT_TRIGGER_H, 212));
-                CgsDev::Assert::EndAssert();
-            }
-
-            const u32 luLightTriggerId =
-                (luHull << 8) | BrnTraffic::KU_LIGHT_TRIGGER_ID_OWNER_TAG | luTrigger;
+            // DWARF lTriggerId (BrnGameStateModule.cpp:5695): BrnTraffic::LightTriggerId::Set(luHull, luTrigger),
+            // inlined. Its :211 / :212 bound asserts (BrnTrafficLightTrigger.h) fire here when the
+            // shipped lane graph changes shape; the packed handle is `(hull << 8) | 0x39000000 | index`.
+            LightTriggerId lTriggerId;
+            lTriggerId.Set(luHull, luTrigger);
 
             const BrnTraffic::JunctionLogicBox* const lpJunctionLogicBox =
-                lpTrafficData->GetJunctionLogicBoxForTrafficLight(luLightTriggerId);
+                lpTrafficData->GetJunctionLogicBoxForTrafficLight(lTriggerId);
 
             // THE EVENT FILTER: keep the junction only if it has BOTH start grids. `li r5, 0`
             // then `li r5, 1` @0x82375BC8/@0x82375BE0 -- offline first, online second, and a
             // null from EITHER drops straight into the WARNING arm below.
             const bool lbHasEventData =
-                (lpTrafficData->GetStartDataForTrafficLight(luLightTriggerId, false) != 0) &&
-                (lpTrafficData->GetStartDataForTrafficLight(luLightTriggerId, true)  != 0);
+                (lpTrafficData->GetStartDataForTrafficLight(lTriggerId, false) != 0) &&
+                (lpTrafficData->GetStartDataForTrafficLight(lTriggerId, true)  != 0);
 
             if (!lbHasEventData)
             {
@@ -6487,7 +6437,7 @@ void GameStateModule::SendSetUpAllEventStartsMessage(GameStateModuleIO::OutputBu
                 {
                     *CgsDev::Log::gpDebugPrint
                         << "WARNING: Missing event data for junction. Light trigger = "
-                        << luLightTriggerId;
+                        << static_cast<u32>(lTriggerId);
                     *CgsDev::Log::gpDebugPrint
                         << ", junction id=" << lpJunctionLogicBox->GetID()
                         << ", event junction id=" << lpJunctionLogicBox->GetEventJunctionID();
@@ -6531,7 +6481,7 @@ void GameStateModule::SendSetUpAllEventStartsMessage(GameStateModuleIO::OutputBu
             // trigger id, position (the vector argument rides v1), county, section index.
             lEventStarts.AddEventStart(static_cast<u32>(lpJunctionLogicBox->GetID()),
                                        static_cast<s32>(lpJunctionLogicBox->GetEventJunctionID()),
-                                       luLightTriggerId,
+                                       lTriggerId,
                                        lpJunctionLogicBox->GetPosition(),
                                        leCounty,
                                        static_cast<u16>(li16AISectionIndex));

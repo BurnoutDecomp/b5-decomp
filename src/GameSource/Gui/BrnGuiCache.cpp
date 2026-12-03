@@ -3277,14 +3277,9 @@ namespace BrnGui
 //
 // The console's first two keys are compared the way their DWARF types are: LightTriggerId
 // (+0x10) and the junction id (+0x14) unsigned (cmplw), the event id (+0x18) signed (cmpw). The
-// light-trigger id is printed through BrnWorld::TriggerId::GetIndex (DWARF), the low 24 bits
-// (`clrlwi r31, r28, 8` @0x824F8900).
-// REMAINING DIFFERENCE (0x824F8838, 89.2): ARTIST evaluates that GetIndex() BEFORE the first
-// operator<< call (kept in r31, `mr r5, r31` in both format arms); the plain mask below is
-// scheduled after it. A probe with a struct member `GetIndex()` call (mID & 0xFFFFFF) gives the
-// exact bytes, so the parameter is DWARF's LightTriggerId STRUCT (BrnTraffic::LightTriggerId :
-// BrnWorld::TriggerId, BrnTrafficLightTrigger.h:55). The tree models it as `typedef u32` in 25
-// files across lanes (BrnGameModeParams.h:87), a type wave the conductor owns.
+// light-trigger id is DWARF's LightTriggerId struct (BrnTraffic::LightTriggerId : BrnWorld::TriggerId,
+// BrnTrafficLightTrigger.h:55); a miss prints its GetIndex(), the low 24 bits (`clrlwi r31, r28, 8`
+// @0x824F8900), evaluated before the first operator<< call.
 //
 // On this build the table is filled by RecEvent's case 203 from the game state's
 // SendSetUpAllEventStartsMessage, as on the console.
@@ -3295,7 +3290,7 @@ GuiCache::GetEventStartInfoFromIndex(u32 luIndex) const
 }
 
 const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart*
-GuiCache::GetEventStartInfoFromLightTriggerID(u32 lLightTriggerID) const
+GuiCache::GetEventStartInfoFromLightTriggerID(BrnTraffic::LightTriggerId lLightTriggerID) const
 {
     for (u32 luIndex = 0; luIndex < mCachedEventStarts.mEventStarts.GetNumEventStarts(); ++luIndex)
     {
@@ -3305,7 +3300,7 @@ GuiCache::GetEventStartInfoFromLightTriggerID(u32 lLightTriggerID) const
             return lpEventStart;
     }
     CGS_FAIL_STREAM_AT("Unable to find event start with light trigger id: "
-                       << (lLightTriggerID & 0x00FFFFFFu), CGS_ARTIST_FILE, 3772);
+                       << lLightTriggerID.GetIndex(), CGS_ARTIST_FILE, 3772);
     return 0;
 }
 

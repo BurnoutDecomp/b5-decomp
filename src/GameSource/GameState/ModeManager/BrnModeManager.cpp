@@ -3015,22 +3015,9 @@ static const s32 KI_TRAINING_TYPE_ONLINE_STUNT_X360 = 77;
 //       asserts there are "luHull < muNumHulls" against (id >> 8) and
 //       "luLightTrigger < lpHull->muNumLightTriggers" against (id & 0xFF).
 //
-// The tree models LightTriggerId as a bare `typedef u32` stub (BrnGameModeParams.h:85), so the
-// predicate has no class to live on. File-local here; the real home is filed as a header_request.
+// The predicate is BrnTraffic::LightTriggerId::IsValid (DWARF BrnTrafficLightTrigger.h:70), inlined here
+// (DWARF BrnModeManager.cpp:577).
 // ----------------------------------------------------------------------------
-static bool IsLightTriggerIdValid(LightTriggerId lTriggerId)
-{
-    const u32 luId = static_cast<u32>(lTriggerId);
-    if ((luId & 0x00FFFF00u) == 0x00FFFF00u)   // hull half == 0xFFFF
-    {
-        return false;
-    }
-    if ((luId & 0x000000FFu) == 0x000000FFu)   // light-trigger half == 0xFF
-    {
-        return false;
-    }
-    return true;
-}
 
 // ============================================================================
 // ModeManager::GetStartDataForTrafficLight -- X360 0x82327310
@@ -3054,7 +3041,7 @@ static bool IsLightTriggerIdValid(LightTriggerId lTriggerId)
 // BrnModeManager_Accessors.cpp:278-284, so firing it again at this call site would double it and
 // poison the H10 assert storm, whose whole value is that each line names ONE missing wire.
 // ============================================================================
-const BrnTraffic::LightTriggerStartData* ModeManager::GetStartDataForTrafficLight(u32 luLightTriggerId) const
+const BrnTraffic::LightTriggerStartData* ModeManager::GetStartDataForTrafficLight(LightTriggerId lTriggerId) const
 {
     // X360: BrnTraffic::ResourcePtr<TrafficData>::GetMemory(mpTriggerQueryManager + 0x640), then the
     // one "lpTrafficData" assert -- both of which live inside GetTrafficData().
@@ -3071,7 +3058,7 @@ const BrnTraffic::LightTriggerStartData* ModeManager::GetStartDataForTrafficLigh
     // chain; it now lives in SharedClasses/Traffic/Junctions/BrnJunctionLogicBox.h and all three
     // functions are bodied in their owning traffic TUs. Still emphatically not ModeManager work --
     // this call site is a pass-through and always was.
-    return lpTrafficData->GetStartDataForTrafficLight(luLightTriggerId, false);
+    return lpTrafficData->GetStartDataForTrafficLight(lTriggerId, false);
 }
 
 // ============================================================================
@@ -3100,7 +3087,7 @@ void ModeManager::SetStartingGrid(GameModeParams* lpGameModeParams, s32 liCarCou
     // meStartMechanism +60 -> mTrafficLightTriggerId +64). Reached BY NAME here.
     const LightTriggerId lTriggerId = lpGameModeParams->mTrafficLightTriggerId;
 
-    if (IsLightTriggerIdValid(lTriggerId))
+    if (lTriggerId.IsValid())
     {
         const BrnTraffic::LightTriggerStartData* lpStartData = GetStartDataForTrafficLight(lTriggerId);
         CGS_ASSERT_AT(lpStartData != 0, "lpStartData != NULL", CGS_ARTIST_FILE, 4155);   // :4155
@@ -4013,9 +4000,9 @@ void ModeManager::SetupOnlineStartingGrid(GameModeParams* lpGameModeParams, s32 
     // resolution is the raw one -- straight into the hull's start-block table, no validity or
     // bounds assert (unlike TrafficData::GetStartDataForTrafficLight, which the offline grid uses).
     const LightTriggerId lTriggerId = lpGameModeParams->mTrafficLightTriggerId;
-    const BrnTraffic::Hull* lpHull = lpTrafficData->GetHull((lTriggerId >> 8) & 0xFFFFu);
+    const BrnTraffic::Hull* lpHull = lpTrafficData->GetHull(lTriggerId.GetHull());
     const BrnTraffic::LightTriggerStartData* lpStartData =
-        &lpHull->mpaLightTriggerStartData[lTriggerId & 0xFFu];
+        &lpHull->mpaLightTriggerStartData[lTriggerId.GetLightTriggerIndex()];
 
     // ---- 1. bucket -------------------------------------------------------------------------
     for (s32 liCarIndex = 0; liCarIndex < liCarCount; ++liCarIndex)

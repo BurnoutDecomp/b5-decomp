@@ -3177,8 +3177,8 @@ struct JunctionInfoAction : public GameAction<E_ACTION_EVENT_AT_JUNCTION_AVAILAB
                                    //       by the GUI arm. FLAG: field name from its source, not
                                    //       from an attested member name.
     u32   muEventJunctionID;       // +0x04 JunctionLogicBox+0x38 -> GuiEventJunctionInfo::miEventID
-    u32   muLightTriggerId;        // +0x08 the packed traffic-light trigger id (tag 0x39|hull<<8|light);
-                                   //       NOT read by the GUI arm.
+    BrnTraffic::LightTriggerId mTrafficLightTriggerId; // +0x08 the packed traffic-light trigger id (tag 0x39|hull<<8|light);
+                                   //       NOT read by the GUI arm. DWARF's member name (BrnGameActions.h:1559).
     u8    maPad0C[4];              // +0x0C never stored (the CgsID below forces 8-alignment)
     CgsID mSpecialEventCarId;      // +0x10 RaceEventData+0x10 -> GuiEventJunctionInfo::mSpecialEventCarId
     EGameModeType meGameModeType;  // +0x18 ProgressionManager::GetEvent(...) -- the RUNTIME mode enum,

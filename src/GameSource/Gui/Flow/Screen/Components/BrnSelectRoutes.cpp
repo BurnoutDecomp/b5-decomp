@@ -353,9 +353,10 @@ namespace BrnGui
     // first-leg distance away from the round's first checkpoint, pick one at random (same
     // clock seed and per-round advance as the landmark pickers) and return its traffic-light
     // trigger id.
-    u32 SelectRoutes::GenerateRandomStartPoint(s32 liRoundNumber, BrnWorld::ECounty leCounty)
+    BrnTraffic::LightTriggerId SelectRoutes::GenerateRandomStartPoint(s32 liRoundNumber, BrnWorld::ECounty leCounty)
     {
-        u32 luStartLightTriggerID = static_cast<u32>(-1);
+        BrnTraffic::LightTriggerId lStartLightTriggerID;
+        lStartLightTriggerID.SetInvalid();
 
         CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 943);
 
@@ -406,13 +407,13 @@ namespace BrnGui
                 const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =
                     mpGuiCache->GetEventStartInfoFromIndex(static_cast<u32>(lIt.GetIndex()));
                 CGS_ASSERT(lpEventStart, "lpEventStart");
-                luStartLightTriggerID = lpEventStart->GetLightTriggerID();
+                lStartLightTriggerID = lpEventStart->GetLightTriggerID();
                 break;
             }
             ++luCandidate;
         }
 
-        return luStartLightTriggerID;
+        return lStartLightTriggerID;
     }
 
     namespace
@@ -479,7 +480,7 @@ namespace BrnGui
             {
                 lpCheckpointData->maeSelectedCounty[luRoundNumber] = BrnWorld::ECounty(0);
                 lpCheckpointData->maLandmarkIndex[luRoundNumber] = BrnGameState::LandmarkIndex(0);
-                lpCheckpointData->maStartLightTriggerID[luRoundNumber] = 0xFFFFFFFFu;
+                lpCheckpointData->maStartLightTriggerID[luRoundNumber].SetInvalid();
             }
         }
     }
@@ -657,10 +658,10 @@ namespace BrnGui
                 CheckpointData& lrCheckpoint = maCheckpointData[liCheckpoint];
                 if (GetMenuItemType(liCheckpoint) == E_MENU_ITEM_TYPE_START_POINT)
                 {
-                    const u32 luStart = lbUseRequested ? lrRequested.GetTrafficLightTriggerId()
-                                                       : lpPreset->GetTrafficLightTriggerId();
-                    lrCheckpoint.maStartLightTriggerID[liRound] = luStart;
-                    const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart = mpGuiCache->GetEventStartInfoFromLightTriggerID(luStart);
+                    const BrnTraffic::LightTriggerId lStart = lbUseRequested ? lrRequested.GetTrafficLightTriggerId()
+                                                                              : lpPreset->GetTrafficLightTriggerId();
+                    lrCheckpoint.maStartLightTriggerID[liRound] = lStart;
+                    const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart = mpGuiCache->GetEventStartInfoFromLightTriggerID(lStart);
                     CGS_ASSERT(lpEventStart, "lpEventStart");
                     lrCheckpoint.maeSelectedCounty[liRound] = static_cast<BrnWorld::ECounty>(lpEventStart->GetCounty());
                 }
@@ -702,13 +703,13 @@ namespace BrnGui
     {
         if (liCheckpointItem == 0)
         {
-            const u32 luStart = GenerateRandomStartPoint(miCurrentRound, leCounty);
-            if ((luStart & 0xFFFF00u) == 0xFFFF00u || (luStart & 0xFFu) == 0xFFu)
+            const BrnTraffic::LightTriggerId lStart = GenerateRandomStartPoint(miCurrentRound, leCounty);
+            if (!lStart.IsValid())
             {
                 CGS_FAIL("Couldn't find startpoint for county");
                 return false;
             }
-            const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpStart = mpGuiCache->GetEventStartInfoFromLightTriggerID(luStart);
+            const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpStart = mpGuiCache->GetEventStartInfoFromLightTriggerID(lStart);
             CGS_ASSERT_AT(lpStart, "lpEventStart", CGS_ARTIST_FILE, 611);
             maCheckpointData[0].maStartLightTriggerID[miCurrentRound] = lpStart->GetLightTriggerID();
             maCheckpointData[0].maeSelectedCounty[miCurrentRound] = static_cast<BrnWorld::ECounty>(lpStart->GetCounty());
@@ -746,19 +747,19 @@ namespace BrnGui
     }
 
     // ARTIST 82483878; round is the argument, not miCurrentRound.
-    void SelectRoutes::SetStartLightTriggerID(s32 liRoundNumber, u32 luStartLightTriggerID)
+    void SelectRoutes::SetStartLightTriggerID(s32 liRoundNumber, BrnTraffic::LightTriggerId lStartLightTriggerID)
     {
-        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpStart = mpGuiCache->GetEventStartInfoFromLightTriggerID(luStartLightTriggerID);
+        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpStart = mpGuiCache->GetEventStartInfoFromLightTriggerID(lStartLightTriggerID);
         CGS_ASSERT_AT(lpStart,
             "lpEventStart",
                 "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnSelectRoutes.h", 360 /* ARTIST 0x824838B0 */);
 
         maCheckpointData[0].maeSelectedCounty[liRoundNumber] = static_cast<BrnWorld::ECounty>(lpStart->GetCounty());
-        maCheckpointData[0].maStartLightTriggerID[liRoundNumber] = luStartLightTriggerID;
+        maCheckpointData[0].maStartLightTriggerID[liRoundNumber] = lStartLightTriggerID;
         if (mpGuiCache->GetOnlineGameMode() == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE)
         {
             maCheckpointData[0].maeSelectedCounty[liRoundNumber + 1] = static_cast<BrnWorld::ECounty>(lpStart->GetCounty());
-            maCheckpointData[0].maStartLightTriggerID[liRoundNumber + 1] = luStartLightTriggerID;
+            maCheckpointData[0].maStartLightTriggerID[liRoundNumber + 1] = lStartLightTriggerID;
         }
     }
 

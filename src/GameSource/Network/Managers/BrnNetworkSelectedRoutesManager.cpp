@@ -33,22 +33,6 @@
 namespace BrnNetwork
 {
     // ---------------------------------------------------------------------------------
-    // The X360 build masks a SpecificGameModeEventInterface::Event's traffic-light trigger
-    // id against 0xFFFF00 / 0xFF to test BrnTraffic::LightTriggerId::IsValid without pulling
-    // in the BrnTrafficLightTrigger header (the same inlined predicate BrnSelectedRoutesMessage
-    // reproduces). A handle is INVALID when its hull field is all-ones (0xFFFF00) or it equals
-    // the bare 0xFF index sentinel.
-    // ---------------------------------------------------------------------------------
-    static bool IsLightTriggerIdValid(u32 luTriggerID)
-    {
-        if ((luTriggerID & 0x00FFFF00u) == 0x00FFFF00u)
-            return false;
-        if (luTriggerID == 0xFFu)
-            return false;
-        return true;
-    }
-
-    // ---------------------------------------------------------------------------------
     // Construct @ 0x8255BC38   [EXECUTED in goal trace]
     //   Asserts both injected pointers, stores them, clears mbRoutesChanged, then for every
     //   player slot: zeroes the round-send frame
@@ -97,8 +81,9 @@ namespace BrnNetwork
 
         for (u32 luRoundIndex = 0; luRoundIndex < KI_MAX_ROUNDS; ++luRoundIndex)
         {
-            const u32 luDefaultTriggerID = 0xFFFFFFFFu; // X360 stores -1 (invalid trigger)
-            maEvents[luRoundIndex].Construct(0, luDefaultTriggerID, 0, 0);
+            BrnTraffic::LightTriggerId lTriggerID;   // DWARF lTriggerID: SetInvalid(), X360 stores -1
+            lTriggerID.SetInvalid();
+            maEvents[luRoundIndex].Construct(0, lTriggerID, 0, 0);
         }
         return true;
     }
@@ -266,8 +251,9 @@ namespace BrnNetwork
         miNumRounds = 0;
         for (u32 luRoundNum = 0; luRoundNum < KI_MAX_ROUNDS; ++luRoundNum)
         {
-            const u32 luDefaultTriggerID = 0xFFFFFFFFu; // X360 stores -1 (invalid trigger)
-            maEvents[luRoundNum].Construct(0, luDefaultTriggerID, 0, 0);
+            BrnTraffic::LightTriggerId lTriggerID;   // DWARF lTriggerID: SetInvalid(), X360 stores -1
+            lTriggerID.SetInvalid();
+            maEvents[luRoundNum].Construct(0, lTriggerID, 0, 0);
         }
     }
 
@@ -283,8 +269,9 @@ namespace BrnNetwork
 
         for (u32 luRoundNum = 0; luRoundNum < KI_MAX_ROUNDS; ++luRoundNum)
         {
-            const u32 luDefaultTriggerID = 0xFFFFFFFFu; // X360 stores -1 (invalid trigger)
-            maEvents[luRoundNum].Construct(0, luDefaultTriggerID, 0, 0);
+            BrnTraffic::LightTriggerId lTriggerID;   // DWARF lTriggerID: SetInvalid(), X360 stores -1
+            lTriggerID.SetInvalid();
+            maEvents[luRoundNum].Construct(0, lTriggerID, 0, 0);
         }
     }
 
@@ -348,7 +335,7 @@ namespace BrnNetwork
             // Only send rounds whose event carries a real route. X360 gates SOLELY on the
             // light-trigger-id validity (no landmark-count term on this path).
             const Event& lEvent = maEvents[liRoundToSend];
-            if (!IsLightTriggerIdValid(lEvent.GetTrafficLightTriggerId()))
+            if (!lEvent.GetTrafficLightTriggerId().IsValid())
                 continue;
 
             lData.mau16FrameNumRoundSent[liRoundToSend] = lu16CurrentFrame;
@@ -398,7 +385,7 @@ namespace BrnNetwork
                     if (lEvent.GetNumLandmarks() <= 0)
                     {
                         CGS_ASSERT_AT(lEvent.GetNumLandmarks() > 0
-                                       || !IsLightTriggerIdValid(lEvent.GetTrafficLightTriggerId()),
+                                       || !lEvent.GetTrafficLightTriggerId().IsValid(),
                                    "( maEvents[ liRoundIndex ].GetNumLandmarks() > 0 ) || "
                                    "( !maEvents[ liRoundIndex ].GetLightTriggerID().IsValid() )", CGS_ARTIST_FILE, 453);
                     }

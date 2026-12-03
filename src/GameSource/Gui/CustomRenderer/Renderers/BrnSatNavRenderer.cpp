@@ -499,9 +499,9 @@ void SatNavRenderer::GetIconInformation(u32 luIndex, IconRendererSatNavIconInfo*
     case GuiEventEnableSatNavIcons::E_ICON_DISPLAY_TYPE_ONLINE_EVENT_STARTS: // 1 (preset)
     {
         const BrnGameState::GameStateModuleIO::SpecificGameModeEventInterface::Event* const lpPresetEvent = mpGuiCache->GetPresetEvent(static_cast<s32>(luIndex));
-        const u32 luLookupId = lpPresetEvent->GetTrafficLightTriggerId();          // presetEvent[+0x20]
+        const BrnTraffic::LightTriggerId lLookupId = lpPresetEvent->GetTrafficLightTriggerId();   // presetEvent[+0x20]
 
-        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* const lpDisplay = mpGuiCache->GetEventStartInfoFromLightTriggerID(luLookupId);
+        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* const lpDisplay = mpGuiCache->GetEventStartInfoFromLightTriggerID(lLookupId);
 
         // The WDC lookup uses the display record's own event-instance id (X360 reads
         // display[+0x18]), NOT the preset event's position-lookup id.

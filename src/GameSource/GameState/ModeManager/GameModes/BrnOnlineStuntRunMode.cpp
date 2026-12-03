@@ -61,11 +61,6 @@ namespace
     // KI_MAX_LIGHTS_IN_ONE_JUNCTION", bound 8).
     const s32 KI_MAX_LIGHTS_IN_ONE_JUNCTION = 8;
 
-    // X360 asserts in GetBestStartGridID: "luHull < KU_MAX_HULLS" (0x190) and
-    // "luLightTriggerIndex < 256".
-    const u32 KU_MAX_HULLS               = 0x190;
-    const u32 KU_MAX_LIGHT_TRIGGER_INDEX = 0x100;
-
     // NOTE: the team-id space ShouldFinish scans (the X360 loop runs teams 0..8, assert
     // "leEnumIndex <= E_PLAYER_TEAM_COUNT" fires past 9) is the committed BrnGameState::
     // KI_MAX_PLAYER_TEAMS (== 9, from BrnOnlineStuntRunModeScoring.h) -- reused, not redefined.
@@ -325,13 +320,13 @@ void OnlineStuntRunMode::Start(const StartGameModeParams* lpStartGameModeParams,
 // Walks the current track's TrafficData hull light-trigger start blocks for the junction encoded in
 // luTriggerId and returns the packed light-trigger id whose start direction best aligns (minimum
 // angle) with lv3Reference.
-LightTriggerId OnlineStuntRunMode::GetBestStartGridID(LightTriggerId luTriggerId,
+LightTriggerId OnlineStuntRunMode::GetBestStartGridID(LightTriggerId lLightTriggerID,
                                                       const StartGameModeParams* /*lpStartGameModeParams*/,
                                                       Vector3 lv3Reference)
 {
     // The packed id splits into a hull index (bits 8..23) and a junction byte (bits 0..7).
-    const u32 luHull     = (luTriggerId >> 8) & 0xFFFFu;
-    const u8  luJunction = static_cast<u8>(luTriggerId & 0xFFu);
+    const u32 luHull     = lLightTriggerID.GetHull();
+    const u8  luJunction = static_cast<u8>(lLightTriggerID.GetLightTriggerIndex());
 
     // Resolve the live traffic data + hull. The X360 chain is
     //   (*(ModeManager+0x6D60)+0x640)->GetMemoryStructure()  ->  mpapHulls[luHull]
@@ -365,12 +360,11 @@ LightTriggerId OnlineStuntRunMode::GetBestStartGridID(LightTriggerId luTriggerId
 
         CGS_ASSERT_AT(liNumLightsFound < KI_MAX_LIGHTS_IN_ONE_JUNCTION,
                    "liNumLightsFound < KI_MAX_LIGHTS_IN_ONE_JUNCTION", CGS_ARTIST_FILE, 175);
-        CGS_ASSERT(luHull < KU_MAX_HULLS, "luHull < KU_MAX_HULLS");
-        CGS_ASSERT(luLight < KU_MAX_LIGHT_TRIGGER_INDEX, "luLightTriggerIndex < 256");
 
         const BrnTraffic::LightTriggerStartData& lStartData = lpHull->mpaLightTriggerStartData[luLight];
 
-        aPackedIds[liNumLightsFound]       = (luHull << 8) | 0x39000000u | luLight;
+        // LightTriggerId::Set (DWARF BrnOnlineRaceMode.cpp:162's inlined call; its :211 / :212 asserts).
+        aPackedIds[liNumLightsFound].Set(luHull, luLight);
         aStartDirections[liNumLightsFound] = lStartData.GetStartDirection(0);
         aStartPositions[liNumLightsFound]  = lStartData.GetStartPosition(0);
         ++liNumLightsFound;

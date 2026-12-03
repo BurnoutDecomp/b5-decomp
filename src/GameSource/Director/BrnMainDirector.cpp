@@ -1201,14 +1201,12 @@ namespace BrnDirector
         //   resource is loaded (it gates on the load state), and this handler can run before
         //   that on this build, so the null is checked instead of crashed on. The stored value
         //   is the same in every case the console reaches.
-        const u32 luLightTriggerId = static_cast<u32>(lrParams.GetTrafficLightTriggerId());
-        const bool lbLightTriggerIdValid = ((luLightTriggerId & 0x00FFFF00u) != 0x00FFFF00u) &&
-                                           ((luLightTriggerId & 0x000000FFu) != 0x000000FFu);
+        const BrnTraffic::LightTriggerId lLightTriggerId = lrParams.GetTrafficLightTriggerId();
         const BrnTraffic::TrafficData* lpTrafficData =
-            lbLightTriggerIdValid ? lpIO->mpWorldMap->GetTrafficData() : 0;
+            lLightTriggerId.IsValid() ? lpIO->mpWorldMap->GetTrafficData() : 0;
         maGameState.mpEventJLBox =
             (lpTrafficData != 0)
-                ? lpTrafficData->GetJunctionLogicBoxForTrafficLight(luLightTriggerId)
+                ? lpTrafficData->GetJunctionLogicBoxForTrafficLight(lLightTriggerId)
                 : 0;                                                                 // +0x000
     }
 

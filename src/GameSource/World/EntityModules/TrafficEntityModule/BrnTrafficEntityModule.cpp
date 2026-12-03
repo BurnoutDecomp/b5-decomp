@@ -3911,10 +3911,8 @@ void TrafficEntityModule::UpdateEventStarts()
 
     // LightTriggerId::IsValid / ::GetHull, inlined: the hull is the id's middle 16 bits and the id is
     // invalid when those are all ones or its low byte is (HandlePrepareForModeAction's test, 0x82748550).
-    const u32 luTriggerId = mTrafficLightTriggerId;
-    CGS_ASSERT(((luTriggerId & 0x00FFFF00u) != 0x00FFFF00u) && ((luTriggerId & 0x000000FFu) != 0x000000FFu),
-               "mTrafficLightTriggerId.IsValid()");                                        // .cpp 9601
-    const u32 luHull = (luTriggerId >> 8) & 0xFFFFu;
+    CGS_ASSERT(mTrafficLightTriggerId.IsValid(), "mTrafficLightTriggerId.IsValid()");   // .cpp 9601
+    const u32 luHull = mTrafficLightTriggerId.GetHull();
 
     if (!mActiveHulls.Contains(static_cast<u16>(luHull)))
     {
@@ -4025,9 +4023,9 @@ void TrafficEntityModule::UpdateJunctions()
 
         for (u32 luJunction = 0; luJunction < lpHull->muNumJunctions; ++luJunction)
         {
-            if (mbEnsureTrafficLightDelay && luHull == ((mTrafficLightTriggerId >> 8) & 0xFFFFu))
+            if (mbEnsureTrafficLightDelay && luHull == mTrafficLightTriggerId.GetHull())
             {
-                const u32 luLightTrigger   = mTrafficLightTriggerId & 0xFFu;
+                const u32 luLightTrigger   = mTrafficLightTriggerId.GetLightTriggerIndex();
                 const u8  lu8JunctionIndex = lpHull->mpaLightTriggerJunctionLookup[luLightTrigger];
                 if (luJunction == lu8JunctionIndex)
                 {
@@ -4221,7 +4219,7 @@ void TrafficEntityModule::GenerateNetworkUpdateEvents(const BrnTrafficIO::InputB
 // ----------------------------------------------------------------------------
 void TrafficEntityModule::ResetEventData()
 {
-    mTrafficLightTriggerId = 0xFFFFFFFFu;
+    mTrafficLightTriggerId.SetInvalid();
     meGameMode             = -1;
 
     mbIsOnlineGameMode                       = false;
@@ -17605,9 +17603,7 @@ void TrafficEntityModule::HandlePrepareForModeAction(
     // compare); the asm masks first (`clrlwi r11, r11, 24 ; cmplwi r11, 0xFF` @0x82748568),
     // so it is the LOW BYTE. Asm wins.
     {
-        const u32 luTriggerId  = mTrafficLightTriggerId;
-        const bool lbIsValidId = ((luTriggerId & 0x00FFFF00u) != 0x00FFFF00u)
-                              && ((luTriggerId & 0x000000FFu) != 0x000000FFu);
+        const bool lbIsValidId = mTrafficLightTriggerId.IsValid();
 
         CGS_ASSERT(lbIsValidId || !mbGameModeClearsTraffic,
                    "The Traffic Light Trigger Id is still invalid");                 // .cpp 6899
@@ -19736,13 +19732,13 @@ void TrafficEntityModule::ManageTriggers(BrnTrafficIO::OutputBuffer_PreScene* lp
         const Hull* lpHull = GetHull(luHull);
         for (u32 luTrigger = 0; luTrigger < lpHull->muNumLightTriggers; ++luTrigger)
         {
-            // LightTriggerId::Set (BrnTrafficLightTrigger.h:211 / :212).
-            CGS_ASSERT(luHull < KU_MAX_HULLS, "luHull < KU_MAX_HULLS");
-            CGS_ASSERT(luTrigger < 256u, "luLightTriggerIndex < 256");
+            // LightTriggerId::Set (BrnTrafficLightTrigger.h:211 / :212 asserts).
+            LightTriggerId lTriggerId;
+            lTriggerId.Set(luHull, luTrigger);
             if (!mbDEBUGWorstCase)
             {
                 BrnWorld::TriggerEntityModuleIO::InRemoveTriggerEvent lRemoveEvent;
-                lRemoveEvent.mTriggerID = (luHull << 8) | KU_LIGHT_TRIGGER_ID_OWNER_TAG | luTrigger;
+                lRemoveEvent.mTriggerID = lTriggerId;
                 lpOutput->GetTriggerManagementInputInterface()->RemoveTrigger(lRemoveEvent);
             }
         }
@@ -19754,12 +19750,11 @@ void TrafficEntityModule::ManageTriggers(BrnTrafficIO::OutputBuffer_PreScene* lp
         const Hull* lpHull = GetHull(luHull);
         for (u32 luTrigger = 0; luTrigger < lpHull->muNumLightTriggers; ++luTrigger)
         {
-            CGS_ASSERT(luHull < KU_MAX_HULLS, "luHull < KU_MAX_HULLS");
-            CGS_ASSERT(luTrigger < 256u, "luLightTriggerIndex < 256");
+            LightTriggerId lTriggerId;
+            lTriggerId.Set(luHull, luTrigger);
             const LightTrigger* lpLightTrigger = &lpHull->mpaLightTriggers[luTrigger];
             if (!mbDEBUGWorstCase)
             {
-                const u32 lTriggerId = (luHull << 8) | KU_LIGHT_TRIGGER_ID_OWNER_TAG | luTrigger;
 
                 // TriggerManagementInputInterface::AddBoxTrigger(lTriggerId, dimensions, transform),
                 // inlined on the console. The pad bytes the console leaves as stack residue are zero.

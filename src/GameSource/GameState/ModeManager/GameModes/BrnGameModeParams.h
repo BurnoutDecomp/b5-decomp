@@ -10,6 +10,7 @@
 #include "SharedClasses/Progression/BrnRaceEventData.h"       // BrnProgression::RaceEventData (real, single owner)
 #include "SharedClasses/Progression/BrnProgressionRankData.h" // BrnProgression::ProgressionRankData (real, single owner)
 #include "GameSource/GameState/BrnOpponentData.h"             // BrnGameState::OpponentData (real, single owner; 112 B)
+#include "SharedClasses/Traffic/BrnTrafficLightTrigger.h"       // BrnTraffic::LightTriggerId (the traffic-light trigger handle)
 
 // =============================================================================
 // BrnGameModeParams.h  (MERGED OWNING HEADER)
@@ -84,7 +85,7 @@ namespace BrnGameState
 // header never uses LandmarkIndex in any member, so the stub is simply removed rather
 // than re-pointed; consumers that need the handle (e.g. BrnOfflineGameMode) include the
 // owning header directly. Do not re-add a stub here — there is one owner.
-typedef u32 LightTriggerId;                 // stub: traffic-light trigger handle
+using BrnTraffic::LightTriggerId;           // DWARF BrnTraffic::LightTriggerId (BrnTrafficLightTrigger.h:55)
 
 enum EDistrict_Stub          { E_DISTRICT_STUB = 0 };           // stub: BrnWorld::EDistrict
 enum ERouteFindingStyle_Stub { E_ROUTEFINDINGSTYLE_STUB = 0 };  // stub: BrnAI::ERouteFindingStyle

@@ -523,7 +523,7 @@ void MapIconManager::Construct(GuiCache* lpGuiCache)
     mbShowingCrashNavRoute = false;    // +0xAA21
     mbShowingPreRaceRoute  = false;    // +0xAA20
     miSelectedCheckpoint = 0;          // +0xAA14
-    mSelectedLightTriggerID = 0xFFFFFFFFu; // +0xAA0C (stw -1)
+    mSelectedLightTriggerID.SetInvalid(); // +0xAA0C (stw -1)
     mbUseRoadSigns       = false;      // +0xA1B0
     mbAllowDriveThruSelection = false; // +0x7080
     mbAllowRivalSelection     = false; // +0x7081
@@ -653,7 +653,7 @@ MapIconManager::OwnerId MapIconManager::SetOwnerParameters(
         mbShowingCrashNavRoute = false;   // +0xAA21
         mbIsActive             = true;    // +0xAA22
         miSelectedCheckpoint   = 0;       // +0xAA14
-        mSelectedLightTriggerID = 0xFFFFFFFFu; // +0xAA0C
+        mSelectedLightTriggerID.SetInvalid(); // +0xAA0C
         muSelectedJunctionID   = 0;       // +0xAA10
 
         mOwnerId = leOwnerId;             // +0xAA00
@@ -1399,9 +1399,7 @@ void MapIconManager::UpdateSatNavIcons()
           IconDisplaySort);
 
     // ---- the crash-nav / online route START-POINT icon (pool slot 0) ----
-    const bool lbLightTriggerValid =
-        !(((mSelectedLightTriggerID & 0xFFFF00u) == 0xFFFF00u)
-          || ((mSelectedLightTriggerID & 0xFFu) == 0xFFu));
+    const bool lbLightTriggerValid = mSelectedLightTriggerID.IsValid();
     if (mbShowingOnlineRoute && lbLightTriggerValid && miSelectedCheckpoint > 0)
     {
         // ARTIST 0x825227F4: route-head marker, resolved by the selected light-trigger id.
@@ -1788,9 +1786,7 @@ void MapIconManager::UpdateCrashNavIcons()
           IconDisplaySort);
 
     // ---- the route START-POINT icon (pool slot 0) ----
-    const bool lbLightTriggerValid =
-        !(((mSelectedLightTriggerID & 0xFFFF00u) == 0xFFFF00u)
-          || ((mSelectedLightTriggerID & 0xFFu) == 0xFFu));
+    const bool lbLightTriggerValid = mSelectedLightTriggerID.IsValid();
     if (mbShowingOnlineRoute && lbLightTriggerValid && miSelectedCheckpoint > 0)
     {
         // ARTIST 0x82521528: route-head marker, resolved by the selected light-trigger id.
