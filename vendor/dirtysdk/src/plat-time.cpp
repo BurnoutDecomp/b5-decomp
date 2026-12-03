@@ -11,9 +11,6 @@ extern "C" u32 ds_timeinsecs(void)
 }
 
 // ARTIST 82B304A0 and 82B30608 use compact divisions and a shared search epilogue.
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
-#endif
 
 extern "C" struct tm* ds_secstotime(struct tm* tm, u32 elap)
 {

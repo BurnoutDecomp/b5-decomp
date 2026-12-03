@@ -88,8 +88,10 @@ FLAGS = [
 #   SaveCheckParams::SaveCheckParams 0x82B51E98, MemcardInterfaceImpl::Update 0x82B52494; RealmcCore
 #   0x82C447C0..0x82C478A4, 14 of 73, e.g. Locale::GetString 0x82C449E4, MessageQueue::Initialize
 #   0x82C44C68.
+#   vendor/dirtysdk/: /Os as well. DirtySDK, 0x82B10050..0x82B42328: 241 of 535 functions, e.g.
+#   TelemetryApiAuthent 0x82B10AAC, TelemetryApiPopFront 0x82B1110C, TelemetryApiPushBack 0x82B11460.
 PATH_FLAGS = {
-    "vendor/dirtysdk/": ["/GF-"],
+    "vendor/dirtysdk/": ["/GF-", "/Os"],
     "src/GameShared/Jobs/PolygonSoupTester/": ["/Od", "/Ob0"],
     "src/SDKs/EATech/eajobs/": ["/Os"],
     "src/SDKs/EATech/eathread/": ["/Os"],

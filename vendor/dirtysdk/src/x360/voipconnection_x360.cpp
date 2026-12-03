@@ -2,10 +2,6 @@
 // connection list, its packets and socket; ARTIST 0x82B39908..0x82B3AB88.
 // XDK size optimization matches ARTIST at 0x82B399E0, 0x82B39A48 and 0x82B39CB8.
 
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
-#endif
-
 #include "voip_x360_internal.h"
 
 namespace

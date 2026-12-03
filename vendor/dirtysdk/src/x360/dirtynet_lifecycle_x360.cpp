@@ -1,8 +1,4 @@
 // Native DirtySDK 5.5.3 X360 socket lifecycle and receive worker.
-// The merged ARTIST SocketOpen return and idle loop use native size optimization.
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
-#endif
 
 #include "dirtynet_x360_internal.h"
 #include "dirtymem.h"

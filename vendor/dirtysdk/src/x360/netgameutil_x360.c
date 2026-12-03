@@ -1,10 +1,6 @@
-// XDK size optimization matches ARTIST at 0x82B2F5A8.
 // C, as the original (DWARF home core/source/game/netgameutil.c), definitions in its DWARF line
 // order (Create :174, Destroy :211, Reset :234, Control :290, Connect :348, Complete :465,
 // Status :598): the module's unpooled literals sit in .data in that order (ARTIST 0x82F829D8..).
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
-#endif
 
 #include "netgameutil.h"
 #include "commall_x360_internal.h"

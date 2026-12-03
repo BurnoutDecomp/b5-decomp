@@ -1,8 +1,5 @@
 // Native DirtySDK 5.5.3 protopingmanager.c. State declarations follow DecFIGS and ARTIST.
 // ARTIST uses compact loop and slot arithmetic here (82B27BCC and 82B27B40).
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
-#endif
 
 #include "pingmanager.h"
 #include "dirtyaddr.h"

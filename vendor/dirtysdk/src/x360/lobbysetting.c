@@ -1,13 +1,9 @@
 // DirtySDK 5.5.3 lobby settings provider, recovered from ARTIST 82B1F968..82B1FC64.
-// XDK size optimization matches ARTIST at 0x82B1FAF0 and 0x82B1FB80.
 // DirtySDK is C (DWARF home: SDKs/Packages/DirtySDK/5.5.3/core/source/lobby/lobbysetting.c), and
 // the C compiler is what places its literals as ARTIST has them: without string pooling a C
 // module keeps its literals in .data and an all-zero "" in .bss, beside the module's statics
 // (LobbySettingLoad passes "" from 0x8324EA8B, between GameManagerLeaveCb's .bss byte 0x8324EA88
 // and the next lobby module's; its NetPrintf text is .data at 0x82F7DF64).
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
-#endif
 
 #include "lobbysetting.h"
 #include "lobbytagfield.h"

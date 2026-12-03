@@ -1,14 +1,10 @@
 // Native DirtySDK 5.5.3 telemetry state and ring operations.
 // Layout: DecFIGS telemetryapi.c/.h; ARTIST 82B10B88, 82B11160, 82B11238.
-// XDK size optimization matches ARTIST at 0x82B10C00 and 0x82B11BF8.
 // C, as the original (DWARF home core/source/misc/telemetryapi.c); the definitions follow its
 // DWARF line order (Create :999 ... PushBack :2081), which fixes the order of the module's
 // unpooled literals (TelemetryApiDestroy 0x82B11C68 reaches its warning text 0x20 below its
 // anchor) and their split between .data and .bss (TelemetryApiAuthent's two "" at 0x8324E911/12).
 // The static helpers carry their DWARF names (_TelemetryApi*).
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
-#endif
 
 #include "telemetryapi.h"
 #include "dirtylib.h"

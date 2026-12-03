@@ -4,10 +4,6 @@
 // XHV processing-mode constructors remain external providers.
 // XDK size optimization matches ARTIST at 0x82B29490.
 
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
-#endif
-
 #include "voip_x360_internal.h"
 
 // X360 ARTIST callees whose bodies are in the private worker / XHV mode lane.

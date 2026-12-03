@@ -55,9 +55,6 @@ extern "C" u32 SocketInTextGetAddr(const char* text)
 
 // ARTIST 82B2D3C8 uses signed division for decimal digits.
 // DecFIGS dirtynet.c:149 confirms the signed octet temporary.
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
-#endif
 extern "C" char* SockaddrInGetAddrText(const sockaddr* address, char* text, s32 length)
 {
     char* out = text;
@@ -91,9 +88,6 @@ extern "C" char* SockaddrInGetAddrText(const sockaddr* address, char* text, s32 
     *out = 0;
     return text;
 }
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", off)
-#endif
 
 extern "C" const char* SocketInAddrGetText(u32 address)
 {
@@ -149,9 +143,6 @@ extern "C" u32 SocketGetLocalAddr()
                reinterpret_cast<const sockaddr*>(&destination), sizeof(destination));
     return SocketReadAddress(&host);
 }
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
-#endif
 // ARTIST 82B2D2D8. Match the platform address payload after its family.
 extern "C" s32 SockaddrCompare(const sockaddr* a, const sockaddr* b)
 {
@@ -162,9 +153,6 @@ extern "C" s32 SockaddrCompare(const sockaddr* a, const sockaddr* b)
         length = 6;
     return memcmp(a->sa_data, b->sa_data, length);
 }
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", off)
-#endif
 // ARTIST82B2D5D8: native compact address:local-port:peer-port parser.
 extern "C" s32 SockaddrInParse2(u32* address, s32* localPort, s32* peerPort, const char* text)
 {

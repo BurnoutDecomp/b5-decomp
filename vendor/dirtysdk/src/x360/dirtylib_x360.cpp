@@ -39,18 +39,12 @@ extern "C" void NetCritInit(NetCritT* crit, const char*)
 }
 
 // ARTIST 82B29A90 shares the store and return for supplied and default locks.
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
-#endif
 // ARTIST82B29A90: the native kill operation only releases the spin flag.
 extern "C" void NetCritKill(NetCritT* crit)
 {
     NetCritT* pCrit = (crit != NULL) ? crit : &gGlobalCrit;
     pCrit->lock = 0;
 }
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", off)
-#endif
 
 extern "C" s32 NetCritTry(NetCritT* crit)
 {

@@ -1,8 +1,5 @@
 // Native DirtySDK display-list lookups from the original lobbyapilist.c owner.
 // The original accessors return through the compact size-optimized leaf.
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
-#endif
 
 #include "lobbyapi_x360_internal.h"
 
