@@ -34,7 +34,7 @@ namespace BrnGameState
     class RoadRulesDebugComponent : public CgsDev::DebugComponent
     {
     public:
-        RoadRulesDebugComponent() : CgsDev::DebugComponent(CgsDev::DebugComponent::GameStateConstructorTag()) {}
+        RoadRulesDebugComponent() {}
 
     public:
         // Inlined into RoadRulesManager::Construct: store the back-pointer, clear both render

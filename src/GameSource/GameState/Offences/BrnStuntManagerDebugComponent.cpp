@@ -15,7 +15,7 @@
 namespace BrnGameState
 {
     StuntManagerDebugComponent::StuntManagerDebugComponent()
-        : CgsDev::DebugComponent(CgsDev::DebugComponent::GameStateConstructorTag())
+        // the base CgsDev::DebugComponent constructor is compiler-generated (DWARF h:61)
     {
     }
 

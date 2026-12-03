@@ -26,7 +26,7 @@ namespace BrnResource
         : public CgsDev::DebugComponent
     {
     public:
-        DebugComponent() : CgsDev::DebugComponent(GameDataConstructorTag()) {}
+        DebugComponent() {}
 
         struct MemTypeInfo
         {

@@ -15,7 +15,7 @@ namespace CgsSceneManager
     class SceneSweeperDebugComponent : public CgsDev::DebugComponent
     {
     public:
-        SceneSweeperDebugComponent() : CgsDev::DebugComponent(SceneConstructorTag()) {}
+        SceneSweeperDebugComponent() {}
 
         void Construct(SceneSweeper* lpSceneSweeper)
         {

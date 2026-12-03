@@ -136,7 +136,7 @@ GuiDebugComponent* GuiDebugComponent::mspSingletonThis = 0;
 
 // ARTIST827E5D38/40. No module, singleton, display, PFX, base-active or link field reset.
 GuiDebugComponent::GuiDebugComponent()
-    : CgsDev::DebugComponent(CgsDev::DebugComponent::GuiConstructorTag())
+    // the base CgsDev::DebugComponent constructor is compiler-generated (DWARF h:61)
 {
     mInputQueue.MarkUnconstructed();
 }

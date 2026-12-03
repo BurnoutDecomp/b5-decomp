@@ -28,7 +28,7 @@ namespace CgsResource
 {
 
 DebugComponent::DebugComponent()
-    : CgsDev::DebugComponent(CgsDev::DebugComponent::ResourceConstructorTag())
+    // the base CgsDev::DebugComponent constructor is compiler-generated (DWARF h:61)
 {
     // Original by-value window and descriptor construction runs before this body.
 }

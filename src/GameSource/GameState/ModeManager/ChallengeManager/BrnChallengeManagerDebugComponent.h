@@ -33,7 +33,7 @@ namespace BrnGameState
     class ChallengeManagerDebugComponent : public CgsDev::DebugComponent
     {
     public:
-        ChallengeManagerDebugComponent() : CgsDev::DebugComponent(CgsDev::DebugComponent::GameStateConstructorTag()) {}
+        ChallengeManagerDebugComponent() {}
 
         // Inlined at ARTIST 0x82332FAC..0x82332FB8 and 0x8233AAE4..0x8233AAE8.
         void Construct(ChallengeManager* lpChallengeManager)

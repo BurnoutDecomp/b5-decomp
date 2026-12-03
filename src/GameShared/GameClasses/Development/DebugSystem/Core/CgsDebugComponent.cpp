@@ -29,11 +29,11 @@
 
 namespace CgsDev
 {
-    DebugComponent::DebugComponent()
-        : mbActive(false)
-        , mpDebugLinkedListNext(0)
-    {
-    }
+    // DebugComponent::DebugComponent is compiler-generated: DWARF CgsDebugComponent.h gives the constructor and the
+    // copy constructor the struct's own line (h:61) and no body line, and ARTIST has no copy of it. Every derived
+    // component's constructor installs only its own vptr; mbActive and mpDebugLinkedListNext are not written.
+    // (This replaces an invented user constructor and eleven empty *ConstructorTag imitations of the implicit one.)
+
 
     // IsActive is header-inline (DWARF CgsDebugComponent.h:41).
 

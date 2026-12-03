@@ -23,7 +23,7 @@ namespace BrnGameState
     class CrashScoreDebugComponent : public CgsDev::DebugComponent
     {
     public:
-        CrashScoreDebugComponent() : CgsDev::DebugComponent(CgsDev::DebugComponent::GameStateConstructorTag()) {}
+        CrashScoreDebugComponent() {}
 
     public:
         void Construct(CrashModeScoring* lpCrashScoring);   // DecFIGS 0x1CC3D4; inlined at X360 ScoringSystem::Construct

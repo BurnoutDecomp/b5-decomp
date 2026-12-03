@@ -40,7 +40,7 @@ namespace BrnProgression
     {
     public:
         ProgressionDebugComponent()
-            : CgsDev::DebugComponent(CgsDev::DebugComponent::ProgressionConstructorTag())
+            // the base CgsDev::DebugComponent constructor is compiler-generated (DWARF h:61)
         {
         }
 

@@ -22,7 +22,7 @@ namespace BrnGui
 {
     // Original C++ initialization writes no module/toggle/status/base data.
     GuiCacheDebugComponent::GuiCacheDebugComponent()
-        : CgsDev::DebugComponent(CgsDev::DebugComponent::GuiConstructorTag())
+        // the base CgsDev::DebugComponent constructor is compiler-generated (DWARF h:61)
     {
         mInputQueue.MarkUnconstructed();
     }

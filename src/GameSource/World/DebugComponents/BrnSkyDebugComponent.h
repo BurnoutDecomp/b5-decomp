@@ -37,7 +37,7 @@ namespace EnvironmentSettings
     {
     public:
         DebugComponent()
-            : CgsDev::DebugComponent(CgsDev::DebugComponent::WorldConstructorTag()) {}
+            {} // the base CgsDev::DebugComponent constructor is compiler-generated (DWARF h:61)
 
         // BrnSkyDebugComponent.cpp:48 -- @0x827C7668 (see the file banner).
         void Construct( EnvironmentManager* lpEnvironmentManager );

@@ -30,7 +30,7 @@ namespace BrnGameState
     class ScoringSystemDebugComponent : public CgsDev::DebugComponent
     {
     public:
-        ScoringSystemDebugComponent() : CgsDev::DebugComponent(CgsDev::DebugComponent::GameStateConstructorTag()) {}
+        ScoringSystemDebugComponent() {}
 
     public:
         // Header-inline in ARTIST's ModeManager::Construct: bind the embedded scoring

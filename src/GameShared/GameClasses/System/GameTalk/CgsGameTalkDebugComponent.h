@@ -18,7 +18,7 @@ namespace CgsGameTalk
     class GameTalkDebugComponent : public CgsDev::DebugComponent
     {
     public:
-        GameTalkDebugComponent() : CgsDev::DebugComponent(GameDataConstructorTag()) {}
+        GameTalkDebugComponent() {}
 
     protected:
         void OnActivate() ;

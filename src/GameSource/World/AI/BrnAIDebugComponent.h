@@ -54,7 +54,7 @@ namespace BrnAI
 class AIDebugComponent : public CgsDev::DebugComponent
 {
 public:
-    AIDebugComponent() : CgsDev::DebugComponent(CgsDev::DebugComponent::AIConstructorTag()),
+    AIDebugComponent() :
         mPIDCoefficientsGraph(CgsDev::DebugUI::MenuItemVariableLineGraph::AIConstructorTag()),
         mSteerAngleVsPIDOutputGraph(CgsDev::DebugUI::MenuItemVariableLineGraph::AIConstructorTag()) {}
     // @0x827671?? Two-phase init (DWARF :199): wires up the AI module pointer and seeds the toggle

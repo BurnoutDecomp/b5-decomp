@@ -23,7 +23,7 @@ namespace BrnWorld
     {
     public:
         WorldDebugComponent()
-            : CgsDev::DebugComponent(CgsDev::DebugComponent::WorldConstructorTag()) {}
+            {} // the base CgsDev::DebugComponent constructor is compiler-generated (DWARF h:61)
 
         void Construct(WorldModule* lpWorldModule);
         void Update(const BrnWorldIO::DebugController* lpDebugController);

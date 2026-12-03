@@ -23,7 +23,7 @@ namespace BrnGameState
     class GameStateDebugComponent : public CgsDev::DebugComponent
     {
     public:
-        GameStateDebugComponent() : CgsDev::DebugComponent(CgsDev::DebugComponent::GameStateConstructorTag()) {}
+        GameStateDebugComponent() {}
 
     public:
         void Construct(GameStateModule* lpGameStateModule);

@@ -23,7 +23,7 @@ namespace BrnAI
     // named member/type shape. Pointer-bearing ring-buffer headers widen naturally on PC.
     struct ResetOnTrackDebugComponent : public CgsDev::DebugComponent
     {
-        ResetOnTrackDebugComponent() : CgsDev::DebugComponent(CgsDev::DebugComponent::AIConstructorTag()) {}
+        ResetOnTrackDebugComponent() {}
         struct CGS_ALIGN(16) ResetEntry
         {
             AIModuleIO::ResetOnTrackRequest mRequest;

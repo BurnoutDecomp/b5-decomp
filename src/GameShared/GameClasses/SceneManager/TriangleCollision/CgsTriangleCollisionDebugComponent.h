@@ -39,7 +39,7 @@ namespace CgsSceneManager
     class CGS_ALIGN(16) TriangleCollisionDebugComponent : public CgsDev::DebugComponent
     {
     public:
-        TriangleCollisionDebugComponent() : CgsDev::DebugComponent(SceneConstructorTag()) {}
+        TriangleCollisionDebugComponent() {}
 
         static const s32 KI_MAX_NUM_LEVELS = 8;
         static const s32 KI_SPACIAL_BUFFER_SIZE = 2097152;

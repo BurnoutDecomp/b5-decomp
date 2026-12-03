@@ -104,7 +104,7 @@ namespace BrnReplays
         // Inlined by ARTIST ReplayModule827E047C: install the vtable while
         // leaving every base and derived data member untouched.
         DebugComponent()
-            : CgsDev::DebugComponent(CgsDev::DebugComponent::ReplayConstructorTag()) {}
+            {} // the base CgsDev::DebugComponent constructor is compiler-generated (DWARF h:61)
 
         // Construct @0x82652978 -- store the module/allocator, allocate the four
         // serialiser-info ring buffers + the three usage graphs, zero the counters.

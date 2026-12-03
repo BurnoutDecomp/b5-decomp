@@ -163,7 +163,7 @@ namespace BrnGraphics
     class DebugComponent : public CgsDev::DebugComponent
     {
     public:
-        DebugComponent() : CgsDev::DebugComponent(CgsDev::DebugComponent::RendererConstructorTag()) {}
+        DebugComponent() {}
         void Construct(::BrnRendererModule* lpRendererModule);
         const bool GetOverrideSunBrightness();
         const f32 GetOverriddenSunBrightness();

@@ -46,7 +46,7 @@ namespace BrnGameState
     class StreetManagerDebugComponent : public CgsDev::DebugComponent
     {
     public:
-        StreetManagerDebugComponent() : CgsDev::DebugComponent(CgsDev::DebugComponent::GameStateConstructorTag()) {}
+        StreetManagerDebugComponent() {}
 
     public:
         // Debug-tweakable: how many road rules the "win specific number of ..." actions grant

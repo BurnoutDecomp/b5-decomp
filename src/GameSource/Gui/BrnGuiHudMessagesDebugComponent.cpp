@@ -22,7 +22,7 @@ namespace BrnGui
     // Original C++ initialization emits only the derived vtable.
     // No active/next/controller/director/id/group field is initialized here.
     GuiHudMessagesDebugComponent::GuiHudMessagesDebugComponent()
-        : CgsDev::DebugComponent(CgsDev::DebugComponent::GuiConstructorTag())
+        // the base CgsDev::DebugComponent constructor is compiler-generated (DWARF h:61)
     {
     }
 

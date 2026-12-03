@@ -43,7 +43,7 @@ namespace BrnAI
 class RaceBalancingDebugComponent : public CgsDev::DebugComponent
 {
 public:
-    RaceBalancingDebugComponent() : CgsDev::DebugComponent(CgsDev::DebugComponent::AIConstructorTag()) {}
+    RaceBalancingDebugComponent() {}
     // Two-phase init: wire up the AI module + race-balancing manager pointers and seed the state.
     // Inlined into AIModule::Construct on Xbox 360.
     void Construct(AIModule* lpAIModule, RaceBalancingManager* lpRaceBalancingManager);
