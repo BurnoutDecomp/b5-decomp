@@ -32,7 +32,11 @@ namespace CgsNetwork
     // The base reset.
     bool DefaultPlayerInfoData::Prepare()
     {
-        return ServerInterfacePlayerInfoDataBase::Prepare();
+        if (!ServerInterfacePlayerInfoDataBase::Prepare())
+        {
+            return false;
+        }
+        return true;
     }
 
     const char* DefaultPlayerInfoData::GetPattern() const

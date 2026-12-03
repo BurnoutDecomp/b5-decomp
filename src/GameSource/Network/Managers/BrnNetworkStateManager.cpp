@@ -19,35 +19,33 @@ namespace BrnNetwork
 {
     void StateManager::CurrentPlayerXUIDs::SetXUID(s32 liPlayerId, u64 lqXUID)
     {
-        s32 liSlot = 0;
-        while (maSlots[liSlot].miPlayerId != KI_FREE_SLOT)
+        s32 liSlot;
+        for (liSlot = 0; liSlot < KI_NUM_SLOTS; ++liSlot)
         {
-            if (++liSlot >= KI_NUM_SLOTS)
+            if (maSlots[liSlot].miPlayerId == KI_FREE_SLOT)
             {
-                CGS_FAIL_AT("No free slots!\n", CGS_ARTIST_BRNNETWORKSTATEMANAGER_H_FILE, 600);
+                maSlots[liSlot].miPlayerId = liPlayerId;
+                maSlots[liSlot].mu64XUID   = lqXUID;
                 return;
             }
         }
-
-        maSlots[liSlot].miPlayerId = liPlayerId;   // stw r4, 0(slot)
-        maSlots[liSlot].mu64XUID   = lqXUID;        // std r5, 8(slot)
+        CGS_FAIL_AT("No free slots!\n", CGS_ARTIST_BRNNETWORKSTATEMANAGER_H_FILE, 600);
     }
 
     void StateManager::CurrentPlayerXUIDs::GetXUID(s32 liPlayerId, u64* lpXUID)
     {
         CGS_ASSERT_AT(lpXUID != 0, "lpXUID", CGS_ARTIST_BRNNETWORKSTATEMANAGER_H_FILE, 608);
 
-        s32 liSlot = 0;
-        while (maSlots[liSlot].miPlayerId != liPlayerId)
+        s32 liSlot;
+        for (liSlot = 0; liSlot < KI_NUM_SLOTS; ++liSlot)
         {
-            if (++liSlot >= KI_NUM_SLOTS)
+            if (maSlots[liSlot].miPlayerId == liPlayerId)
             {
-                CGS_FAIL_AT("Couldn't find player!\n", CGS_ARTIST_BRNNETWORKSTATEMANAGER_H_FILE, 620);
+                *lpXUID = maSlots[liSlot].mu64XUID;
                 return;
             }
         }
-
-        *lpXUID = maSlots[liSlot].mu64XUID;          // ld 8(slot); std 0(lpXUID)
+        CGS_FAIL_AT("Couldn't find player!\n", CGS_ARTIST_BRNNETWORKSTATEMANAGER_H_FILE, 620);
     }
 
     // StateManager::TeamSelectionFinishedCallback
@@ -150,40 +148,40 @@ namespace BrnNetwork
         mpTOS                    = 0;
         mpNews                   = 0;
 
-        mNewCarData.mCarModelId        = 0;
-        mNewCarData.mWheelModelId      = 0;
-        mNewCarData.mfDeformAmount     = 0.0f;
-        mNewCarData.mbValid            = false;
-        mMarkedManData.mPlayerID       = -1;
-        mMarkedManData.mbValid         = false;
-        mDistrictData.meDistrict       = BrnWorld::E_DISTRICT_CRISTAL_SUMMIT;
-        mDistrictData.mfLastSentTime   = 0.0f;
-        mDistrictData.mbValid          = false;
-        mCarColourData.mfLastSentTime  = 0.0f;
-        mCarColourData.mu16CarColourIndex   = 0;
-        mCarColourData.mu16PaintFinishIndex = 0;
-        mCarColourData.mbValid         = false;
-        mFeverData.mbHasFever          = false;
-        mFeverData.mbValid             = false;
-
-        meLeftReason = E_LEFT_GAME_REASON_COUNT;
-        meKickReason = CgsNetwork::E_KICKREASON_COUNT;
-
-        mbSetNotPlaying                     = false;
+        mbCreatedFromMenus                  = false;
+        mbInstantFreeburn                   = false;
         mbDoInviteAfterCreate               = false;
         mbSuspendAfterSignIn                = false;
-        mbCreatedFromMenus                  = false;
-        mbForceStartFreeburnLobby           = false;
-        mbInstantFreeburn                   = false;
         mbReadyToJoinGameSession            = false;
         mbLoadingScreenVisible              = false;
-        mbAreWeAutosaving                   = false;
-        mbCloseLimboGameWhenIdle            = false;
         mbStartFreeburnLobbyThisFrame       = false;
         mbStartingAfterJoinThisFrame        = false;
         mbStartingAfterOnlineEventThisFrame = false;
         mbForceStartFreeburnLobbyThisFrame  = false;
         mbRefreshingFreeburnLobbyThisFrame  = false;
+
+        mNewCarData.mCarModelId        = 0;
+        mNewCarData.mWheelModelId      = 0;
+        mNewCarData.mfDeformAmount     = 0.0f;
+        mNewCarData.mbValid            = false;
+        mFeverData.mbValid             = false;
+        mFeverData.mbHasFever          = false;
+        mMarkedManData.mbValid         = false;
+        mMarkedManData.mPlayerID       = -1;
+        mDistrictData.meDistrict       = BrnWorld::E_DISTRICT_CRISTAL_SUMMIT;
+        mDistrictData.mfLastSentTime   = 0.0f;
+        mDistrictData.mbValid          = false;
+        mCarColourData.mfLastSentTime  = 0.0f;
+        mCarColourData.mbValid         = false;
+        mCarColourData.mu16CarColourIndex   = 0;
+        mCarColourData.mu16PaintFinishIndex = 0;
+
+        mbSetNotPlaying                     = false;
+        mbForceStartFreeburnLobby           = false;
+        mbAreWeAutosaving                   = false;
+        meLeftReason = E_LEFT_GAME_REASON_COUNT;
+        meKickReason = CgsNetwork::E_KICKREASON_COUNT;
+        mbCloseLimboGameWhenIdle            = false;
     }
 
     // ------------------------------------------------------------------------------------
@@ -198,12 +196,20 @@ namespace BrnNetwork
         mpTOS                    = 0;
         mpNews                   = 0;
 
+        mbCreatedFromMenus       = false;
+        mbInstantFreeburn        = false;
+        mbDoInviteAfterCreate    = false;
+        mbSuspendAfterSignIn     = false;
+        mbReadyToJoinGameSession = false;
+        mbLoadingScreenVisible   = false;
         mNewCarData.mCarModelId        = 0;
         mNewCarData.mWheelModelId      = 0;
         mNewCarData.mfDeformAmount     = 0.0f;
         mNewCarData.mbValid            = false;
-        mMarkedManData.mPlayerID       = -1;
+        mFeverData.mbHasFever          = false;
+        mFeverData.mbValid             = false;
         mMarkedManData.mbValid         = false;
+        mMarkedManData.mPlayerID       = -1;
         mDistrictData.meDistrict       = BrnWorld::E_DISTRICT_CRISTAL_SUMMIT;
         mDistrictData.mfLastSentTime   = 0.0f;
         mDistrictData.mbValid          = false;
@@ -211,16 +217,8 @@ namespace BrnNetwork
         mCarColourData.mu16CarColourIndex   = 0;
         mCarColourData.mu16PaintFinishIndex = 0;
         mCarColourData.mbValid         = false;
-        mFeverData.mbHasFever          = false;
-        mFeverData.mbValid             = false;
 
         mbSetNotPlaying          = false;
-        mbDoInviteAfterCreate    = false;
-        mbSuspendAfterSignIn     = false;
-        mbCreatedFromMenus       = false;
-        mbInstantFreeburn        = false;
-        mbReadyToJoinGameSession = false;
-        mbLoadingScreenVisible   = false;
 
         CGS_ASSERT_AT(mpNetworkManager != 0,
             "mpNetworkManager",
@@ -263,23 +261,23 @@ namespace BrnNetwork
         mNewCarData.mWheelModelId      = 0;
         mNewCarData.mfDeformAmount     = 0.0f;
         mNewCarData.mbValid            = false;
-        mMarkedManData.mPlayerID       = -1;
+        mFeverData.mbValid             = false;
+        mFeverData.mbHasFever          = false;
         mMarkedManData.mbValid         = false;
+        mMarkedManData.mPlayerID       = -1;
         mDistrictData.meDistrict       = BrnWorld::E_DISTRICT_CRISTAL_SUMMIT;
         mDistrictData.mfLastSentTime   = 0.0f;
         mDistrictData.mbValid          = false;
         mCarColourData.mfLastSentTime  = 0.0f;
+        mCarColourData.mbValid         = false;
         mCarColourData.mu16CarColourIndex   = 0;
         mCarColourData.mu16PaintFinishIndex = 0;
-        mCarColourData.mbValid         = false;
-        mFeverData.mbHasFever          = false;
-        mFeverData.mbValid             = false;
 
         mbSetNotPlaying          = false;
-        mbDoInviteAfterCreate    = false;
-        mbSuspendAfterSignIn     = false;
         mbCreatedFromMenus       = false;
         mbInstantFreeburn        = false;
+        mbDoInviteAfterCreate    = false;
+        mbSuspendAfterSignIn     = false;
         mbReadyToJoinGameSession = false;
         mbLoadingScreenVisible   = false;
 
@@ -289,9 +287,9 @@ namespace BrnNetwork
 
         mbForceStartFreeburnLobby = false;
         mbAreWeAutosaving         = false;
-        mbCloseLimboGameWhenIdle  = false;
         meLeftReason = E_LEFT_GAME_REASON_COUNT;
         meKickReason = CgsNetwork::E_KICKREASON_COUNT;
+        mbCloseLimboGameWhenIdle  = false;
 
         if (mpTOS != 0)
         {
@@ -319,20 +317,20 @@ namespace BrnNetwork
         mNewCarData.mbValid            = false;
         mMarkedManData.mPlayerID       = -1;
         mMarkedManData.mbValid         = false;
+        mFeverData.mbHasFever          = false;
+        mFeverData.mbValid             = false;
         mDistrictData.meDistrict       = BrnWorld::E_DISTRICT_CRISTAL_SUMMIT;
         mDistrictData.mfLastSentTime   = 0.0f;
         mDistrictData.mbValid          = false;
         mCarColourData.mfLastSentTime  = 0.0f;
+        mCarColourData.mbValid         = false;
         mCarColourData.mu16CarColourIndex   = 0;
         mCarColourData.mu16PaintFinishIndex = 0;
-        mCarColourData.mbValid         = false;
-        mFeverData.mbHasFever          = false;
-        mFeverData.mbValid             = false;
 
-        mNetworkPlayerIDToOutput = -1;
         mbSetNotPlaying          = false;
         meState                  = E_STATE_COUNT;
         meOutputPlayerTexture    = 0;
+        mNetworkPlayerIDToOutput = -1;
         mpNetworkManager         = 0;
         mpNetworkModule          = 0;
         mpTOS                    = 0;

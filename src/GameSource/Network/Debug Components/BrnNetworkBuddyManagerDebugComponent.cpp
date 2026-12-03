@@ -123,7 +123,7 @@ namespace BrnNetwork
             BrnResource::HeapResourceAllocator* lpAllocator = BrnResource::GetDebugAllocator();
             mpEventQueue->Release();
             mpEventQueue->Destruct();
-            lpAllocator->Free(mpEventQueue);
+            lpAllocator->FreeMemoryResource(mpEventQueue);
             mpEventQueue = NULL;
         }
 
@@ -170,18 +170,9 @@ namespace BrnNetwork
 
         if (mpEventQueue == NULL)
         {
-            rw::ResourceDescriptor lDescriptor;
-            lDescriptor.m_baseResourceDescriptors[0].m_size =
-                static_cast<u32>(sizeof(BrnNetworkModuleIO::NetworkEventQueue));
-            lDescriptor.m_baseResourceDescriptors[0].m_alignment = 16;
-            for (u32 luIndex = 1; luIndex < rw::KU_RESOURCE_LANE_COUNT; ++luIndex)
-            {
-                lDescriptor.m_baseResourceDescriptors[luIndex].m_size      = 0;
-                lDescriptor.m_baseResourceDescriptors[luIndex].m_alignment = 1;
-            }
-
-            const rw::Resource lResource = BrnResource::GetDebugAllocator()->Allocate(lDescriptor, 0);
-            mpEventQueue = static_cast<BrnNetworkModuleIO::NetworkEventQueue*>(lResource.m_baseResources[0]);
+            mpEventQueue = static_cast<BrnNetworkModuleIO::NetworkEventQueue*>(
+                BrnResource::GetDebugAllocator()->AllocateMemoryResource(
+                    static_cast<u32>(sizeof(BrnNetworkModuleIO::NetworkEventQueue)), 16, 0));
 
             if (mpEventQueue != NULL)
             {
@@ -401,7 +392,7 @@ namespace BrnNetwork
     {
         CgsDev::Log::LogChannelOutput& lrLog = CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput;
 
-        const CgsModule::Event* lpEvent = NULL;
+        const CgsModule::Event* lpEvent;
         s32 liSize;
         s32 liEventType = lpEventQueue->GetFirstEvent(&lpEvent, &liSize);
 
@@ -458,6 +449,11 @@ namespace BrnNetwork
             }
 
             case 3:
+                lrLog << "Buddy: " << reinterpret_cast<const char*>(lpcEvent + 0x04)
+                      << " Message index: " << *reinterpret_cast<const s32*>(lpcEvent)
+                      << " Message: " << reinterpret_cast<const char*>(lpcEvent + 0x14) << "\n";
+                break;
+
             case 5:
                 lrLog << "Buddy: " << reinterpret_cast<const char*>(lpcEvent + 0x04)
                       << " Message index: " << *reinterpret_cast<const s32*>(lpcEvent)

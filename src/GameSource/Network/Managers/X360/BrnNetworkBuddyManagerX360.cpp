@@ -152,7 +152,11 @@ namespace BrnNetwork
     // =======================================================================
     bool BuddyManagerX360::Release()
     {
-        return BuddyManagerBase::Release();
+        if (!BuddyManagerBase::Release())
+        {
+            return false;
+        }
+        return true;
     }
 
     // =======================================================================

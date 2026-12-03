@@ -14,11 +14,16 @@
 namespace CgsNetwork
 {
 
-// Prepare @ 0x8287C790 -- forward to the base; asm: bl base::Prepare, then
-// clrlwi/cntlzw/extrwi/xori => !!r3 (a no-op for a bool 0/1 result).
+// Prepare @ 0x8287C790 -- forward to the base and report its result; asm: bl base::Prepare, then
+// clrlwi/cntlzw/extrwi/xori (the result is tested, not tail-called: the `if (!base) return false;
+// return true;` shape of every other Prepare in this family).
 bool ServerInterfaceUsersetParamsX360::Prepare()
 {
-    return ServerInterfaceUsersetParamsBase::Prepare();
+    if (!ServerInterfaceUsersetParamsBase::Prepare())
+    {
+        return false;
+    }
+    return true;
 }
 
 // SerialiseToString @ 0x82889E88 -- pure tail-call forward to the base.

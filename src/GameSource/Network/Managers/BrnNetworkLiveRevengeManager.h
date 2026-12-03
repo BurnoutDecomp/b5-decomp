@@ -62,8 +62,8 @@ namespace BrnNetwork
         // Header inline: Prepare and Release emit the version store and the table reset in place.
         void Clear()
         {
-            miVersionNumber = KI_VERSION_NUMBER;
             maRelationshipTable.Clear();
+            miVersionNumber = KI_VERSION_NUMBER;
         }
 
         // A profile is valid when it has the current version and every relationship in its

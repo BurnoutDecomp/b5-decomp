@@ -188,12 +188,12 @@ namespace BrnNetwork
         mfWaitForStartTime                      = 30.0f;
         mfTimeToWaitForSilentClientReady        = 30.0f;
         mfTimeToWaitForCommunicatingClientReady = 45.0f;
-        mfTimeGapToLeaveBeforeStartTime         = 5.0f;
         mfTimeBetweenStatChecks                 = 30.0f;
         mfTimeBetweenRoadRulesUploads           = 1.0f;
         mfTimeBetweenRoadRulesDownloads         = 600.0f;
         mfTimeUntilRetryAfterFailedBuddyUpload  = 600.0f;
         mfTimeBetweenOfflineProgressionUpload   = 600.0f;
+        mfTimeGapToLeaveBeforeStartTime         = 5.0f;
 
         XMemSet(macTelemetryFiltersFirstUse, 0, sizeof(macTelemetryFiltersFirstUse));
         XMemSet(macTelemetryFiltersNormalUse, 0, sizeof(macTelemetryFiltersNormalUse));

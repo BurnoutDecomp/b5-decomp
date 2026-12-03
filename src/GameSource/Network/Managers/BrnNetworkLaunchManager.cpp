@@ -95,7 +95,6 @@ namespace BrnNetwork
         mpNetworkManager       = lpNetworkManager;
         meSubState             = E_SUBSTATE_NONE;
         mTimeToStopWaiting     = 0.0f;
-        miNumPlayersSetPlaying = 0;
 
         // X360 inlines Stop()'s log here.
         BRN_LAUNCH_LOG("Stopping launch\n");

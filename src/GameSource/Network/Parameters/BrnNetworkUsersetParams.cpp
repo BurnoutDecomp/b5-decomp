@@ -11,7 +11,11 @@ namespace BrnNetwork
 {
     bool UsersetParams::Prepare()
     {
-        return CgsNetwork::ServerInterfaceUsersetParamsX360::Prepare();
+        if (!CgsNetwork::ServerInterfaceUsersetParamsX360::Prepare())
+        {
+            return false;
+        }
+        return true;
     }
 
     const char* UsersetParams::GetPattern() const

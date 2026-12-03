@@ -11,7 +11,11 @@ namespace BrnNetwork
     // Chain to the platform prepare; true on success.
     bool PlayerInfoData::Prepare()
     {
-        return CgsNetwork::ServerInterfacePlayerInfoDataX360::Prepare();
+        if (!CgsNetwork::ServerInterfacePlayerInfoDataX360::Prepare())
+        {
+            return false;
+        }
+        return true;
     }
 
     // The record replicates nothing of its own: an empty pattern and no data (the console slots

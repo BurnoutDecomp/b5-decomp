@@ -106,29 +106,13 @@ namespace BrnNetwork
     {
         mfNoImpactTime                   = -1.0f;
         mbAreWeInOnlineGame              = true;
-        mLastVictimNetworkPlayerID       = -1;
         miConsecutiveImpactsOnSamePlayer = 0;
+        mLastVictimNetworkPlayerID       = -1;
     }
 
     void NetworkAggressiveDrivingManager::OnRoundFinish()
     {
         mbAreWeInOnlineGame = false;
-    }
-
-    // ---------------------------------------------------------------------------------
-    // GetAggressiveDrivingDataEntry  (X360 @ 0x82542F08-ish; linear search by mPlayerID)
-    // ---------------------------------------------------------------------------------
-    NetworkAggressiveDrivingManager::AggressiveDrivingData*
-    NetworkAggressiveDrivingManager::GetAggressiveDrivingDataEntry(NetworkPlayerID lPlayerID)
-    {
-        for (s32 liIndex = 0; liIndex < KI_MAX_NETWORK_PLAYERS; ++liIndex)
-        {
-            if (maAggressiveDrivingData[liIndex].mPlayerID == lPlayerID)
-            {
-                return &maAggressiveDrivingData[liIndex];
-            }
-        }
-        return 0;
     }
 
     // ---------------------------------------------------------------------------------
@@ -271,22 +255,22 @@ namespace BrnNetwork
             "liMoveIndex < KI_MAX_PLAYER_AGGRESSIVE_MOVES_BUFFER",
             CGS_ARTIST_FILE, 895 /* ARTIST 0x82543468 */);
 
-        AggressiveDrivingData& lData = maAggressiveDrivingData[liPlayerIndex];
-        CGS_ASSERT_AT(lData.miBufferCount > 0,
+        // DWARF :889/:890: lpMove and liEntriesToMove only; the table is indexed afresh at each use.
+        CGS_ASSERT_AT(maAggressiveDrivingData[liPlayerIndex].miBufferCount > 0,
             "maAggressiveDrivingData[liPlayerIndex].miBufferCount > 0",
             CGS_ARTIST_FILE, 896 /* ARTIST 0x8254349C */);
-        CGS_ASSERT_AT(liMoveIndex < lData.miBufferCount,
+        CGS_ASSERT_AT(liMoveIndex < maAggressiveDrivingData[liPlayerIndex].miBufferCount,
             "liMoveIndex < maAggressiveDrivingData[liPlayerIndex].miBufferCount",
             CGS_ARTIST_FILE, 897 /* ARTIST 0x825434C4 */);
 
-        AggressiveMoveData* lpMove = &lData.maBuffer[liMoveIndex];
+        AggressiveMoveData* lpMove = &maAggressiveDrivingData[liPlayerIndex].maBuffer[liMoveIndex];
         const s32 liEntriesToMove = (KI_MAX_PLAYER_AGGRESSIVE_MOVES_BUFFER - 1) - liMoveIndex;
-        CGS_ASSERT_AT((lpMove + liEntriesToMove) <= &lData.maBuffer[KI_MAX_PLAYER_AGGRESSIVE_MOVES_BUFFER],
+        CGS_ASSERT_AT((lpMove + liEntriesToMove) <= &maAggressiveDrivingData[liPlayerIndex].maBuffer[KI_MAX_PLAYER_AGGRESSIVE_MOVES_BUFFER],
             "(((char *) lpMove) + sizeof(AggressiveMoveData) * liEntriesToMove) <= " "(char *) &maAggressiveDrivingData[liPlayerIndex].maBuffer[KI_MAX_PLAYER_AGGRESSIVE_MOVES_BUFFER]",
             CGS_ARTIST_FILE, 904 /* ARTIST 0x82543514 */);
 
         std::memmove(lpMove, lpMove + 1, sizeof(AggressiveMoveData) * liEntriesToMove);
-        --lData.miBufferCount;
+        --maAggressiveDrivingData[liPlayerIndex].miBufferCount;
     }
 
     // ---------------------------------------------------------------------------------
@@ -321,12 +305,18 @@ namespace BrnNetwork
                                                      const AggressiveMoveData* lpNewMove)
     {
         s32 liMoveIndex;
+        s32 liBestIndex;
 
-        if (lpData->miBufferCount >= KI_MAX_PLAYER_AGGRESSIVE_MOVES_BUFFER)
+        if (lpData->miBufferCount < KI_MAX_PLAYER_AGGRESSIVE_MOVES_BUFFER)
+        {
+            liMoveIndex = lpData->miBufferCount;
+            ++lpData->miBufferCount;
+        }
+        else
         {
             // Buffer full: find the top-ranked buffered move (max by (type, magnitude)).
-            s32 liBestIndex = 0;
-            for (s32 liIndex = 1; liIndex < lpData->miBufferCount; ++liIndex)
+            liBestIndex = 0;
+            for (s32 liIndex = 0; liIndex < lpData->miBufferCount; ++liIndex)
             {
                 if (CompareMove(&lpData->maBuffer[liIndex], &lpData->maBuffer[liBestIndex]) > 0)
                 {
@@ -334,25 +324,22 @@ namespace BrnNetwork
                 }
             }
 
-            AggressiveMoveData& lTopMove = lpData->maBuffer[liBestIndex];
-            if (lTopMove.meAggressiveMoveType == E_AGGRESSIVE_MOVE_TAKE_DOWN)
+            if (lpData->maBuffer[liBestIndex].meAggressiveMoveType == E_AGGRESSIVE_MOVE_TAKE_DOWN)
             {
                 CGS_FAIL_STREAM_AT("Too many takedowns?!", CGS_ARTIST_FILE, 495);
                 return false;
             }
 
-            if (CompareMove(&lTopMove, lpNewMove) > 0)
+            if (CompareMove(&lpData->maBuffer[liBestIndex], lpNewMove) > 0)
             {
-                // The top-ranked buffered move outranks the new one -- drop it.
-                // (X360 logs "Not adding aggressive move ... less interesting" here.)
+                // ARTIST 0x82543090..0x825430D4: the log streams the buffered move's type.
+                CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                    << "Not adding aggressive move "
+                    << static_cast<s32>(lpData->maBuffer[liBestIndex].meAggressiveMoveType)
+                    << " as it's less interesting than those buffered\n";
                 return false;
             }
             liMoveIndex = liBestIndex;
-        }
-        else
-        {
-            liMoveIndex = lpData->miBufferCount;
-            ++lpData->miBufferCount;
         }
 
         lpData->maBuffer[liMoveIndex] = *lpNewMove;
@@ -567,13 +554,28 @@ namespace BrnNetwork
     // ---------------------------------------------------------------------------------
     bool NetworkAggressiveDrivingManager::AddTakedownEvent(const BrnGameState::TakedownEvent* lpTakedownEvent)
     {
+        // DWARF :523..:537: lLocalPlayerID, lNetworkPlayerID, the two race-car indices, the two
+        // network ids, liIndex, the live-revenge score, three flags, lpEntry, lpLiveRevengeRelationship,
+        // liNumberOfNetworkPlayers and lNewMove. ARTIST clears the three flags before anything else
+        // (0x82570A98..0x82570AB0) and reaches the interface through BrnNetworkModule's own accessors.
+        NetworkPlayerID                   lLocalPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
+        NetworkPlayerID                   lNetworkPlayerID;
+        ::EActiveRaceCarIndex             leAggressorActiveRaceCarIndex;
+        ::EActiveRaceCarIndex             leVictimActiveRaceCarIndex;
+        s32                               liLocalPlayerLiveRevengeScore;
+        NetworkPlayerID                   lAggressorNetworkPlayerID;
+        NetworkPlayerID                   lVictimNetworkPlayerID;
+        bool                              lbScoreSettled = false;
+        bool                              lbAggressor    = false;
+        bool                              lbVictim       = false;
+
         if (mpPlayerManager->GetNumberNetworkPlayers(CgsNetwork::PlayerManager::E_CONSIDER_PLAYERS_WHO_HAVE_FINALISED) == 0)
         {
             return false;
         }
 
-        const ::EActiveRaceCarIndex leAggressorActiveRaceCarIndex = lpTakedownEvent->meAggressorIndex;
-        const ::EActiveRaceCarIndex leVictimActiveRaceCarIndex    = lpTakedownEvent->meVictimIndex;
+        leAggressorActiveRaceCarIndex = lpTakedownEvent->meAggressorIndex;
+        leVictimActiveRaceCarIndex    = lpTakedownEvent->meVictimIndex;
         CGS_ASSERT_AT(leAggressorActiveRaceCarIndex != leVictimActiveRaceCarIndex,
                    "leAggressorActiveRaceCarIndex != leVictimActiveRaceCarIndex", CGS_ARTIST_FILE, 548);
 
@@ -587,32 +589,23 @@ namespace BrnNetwork
             return false;
         }
 
-        NetworkPlayerID lLocalPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
-        const bool lbHaveLocal =
-            mpNetworkModule->GetNetworkManager()->GetPlayerManager()->GetNextLocalPlayerID(&lLocalPlayerID);
-        CGS_ASSERT_AT(lbHaveLocal,
+        CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager()->GetPlayerManager()->GetNextLocalPlayerID(&lLocalPlayerID),
                    "mpNetworkModule->GetNetworkManager()->GetPlayerManager()->GetNextLocalPlayerID( &lLocalPlayerID )", CGS_ARTIST_FILE, 562);
 
-        BrnNetworkModuleIO::GameStateToNetworkInterface* lpInterface =
-            mpNetworkModule->GetGameStateToNetworkInterface();
-
         // Is the local player the aggressor or the victim of this takedown?
-        bool lbLocalIsVictim    = false;
-        bool lbLocalIsAggressor = false;
-        NetworkPlayerID lRevengePlayerID;
         if (static_cast<s32>(leAggressorActiveRaceCarIndex) ==
-            static_cast<s32>(lpInterface->GetActiveRaceCarIndex(lLocalPlayerID)))
+            static_cast<s32>(mpNetworkModule->GetActiveRaceCarIndex(lLocalPlayerID)))
         {
-            lRevengePlayerID   = lpInterface->GetNetworkPlayerID(
+            lNetworkPlayerID = mpNetworkModule->GetNetworkPlayerID(
                 static_cast<EActiveRaceCarIndex>(leVictimActiveRaceCarIndex));
-            lbLocalIsVictim    = true;   // local dealt it; the rival is the "victim" relationship side
+            lbAggressor = true;
         }
         else if (static_cast<s32>(leVictimActiveRaceCarIndex) ==
-                 static_cast<s32>(lpInterface->GetActiveRaceCarIndex(lLocalPlayerID)))
+                 static_cast<s32>(mpNetworkModule->GetActiveRaceCarIndex(lLocalPlayerID)))
         {
-            lRevengePlayerID   = lpInterface->GetNetworkPlayerID(
+            lNetworkPlayerID = mpNetworkModule->GetNetworkPlayerID(
                 static_cast<EActiveRaceCarIndex>(leAggressorActiveRaceCarIndex));
-            lbLocalIsAggressor = true;
+            lbVictim = true;
         }
         else
         {
@@ -620,34 +613,39 @@ namespace BrnNetwork
         }
 
         // Decide whether this takedown "settles a score" via the live-revenge relationship.
-        bool lbSettledScore = false;
-        if (lRevengePlayerID != -1)
+        if (lNetworkPlayerID != -1)
         {
-            BrnNetworkManager* lpNetworkManager = mpNetworkModule->GetNetworkManager();
-            CGS_ASSERT_AT(lpNetworkManager != 0, "mpNetworkModule->GetNetworkManager()", CGS_ARTIST_FILE, 586);
-            CGS_ASSERT_AT(lpNetworkManager->GetLiveRevengeManager() != 0,
+            CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager() != 0,
+                       "mpNetworkModule->GetNetworkManager()", CGS_ARTIST_FILE, 586);
+            CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager()->GetLiveRevengeManager() != 0,
                        "mpNetworkModule->GetNetworkManager()->GetLiveRevengeManager()", CGS_ARTIST_FILE, 587);
 
-            LiveRevengeRelationship* lpLiveRevengeRelationship =
-                lpNetworkManager->GetLiveRevengeManager()->GetNonConstRevengeRelation(lRevengePlayerID);
+            const LiveRevengeRelationship* lpLiveRevengeRelationship =
+                mpNetworkModule->GetNetworkManager()->GetLiveRevengeManager()->GetNonConstRevengeRelation(lNetworkPlayerID);
             CGS_ASSERT_AT(lpLiveRevengeRelationship != 0, "lpLiveRevengeRelationship", CGS_ARTIST_FILE, 590);
 
-            const s32 liCurrentScore = lpLiveRevengeRelationship->GetCurrentScoreForLocalPlayer();
-            if ((liCurrentScore > 0 && lbLocalIsAggressor) || (liCurrentScore < 0 && lbLocalIsVictim))
+            liLocalPlayerLiveRevengeScore = lpLiveRevengeRelationship->GetCurrentScoreForLocalPlayer();
+            if ((liLocalPlayerLiveRevengeScore > 0 && lbVictim) || (liLocalPlayerLiveRevengeScore < 0 && lbAggressor))
             {
-                lbSettledScore = true;
+                lbScoreSettled = true;
+            }
+            else
+            {
+                lbScoreSettled = false;
             }
         }
 
         // Buffer the takedown move against every tracked player.
-        BrnNetworkManager* lpNetworkManager = mpNetworkModule->GetNetworkManager();
-        const s32 liNumPlayers = lpNetworkManager->GetPlayerManager()->GetNumberNetworkPlayers(CgsNetwork::PlayerManager::E_CONSIDER_PLAYERS_WHO_HAVE_FINALISED);
-        for (s32 liIndex = 0; liIndex < liNumPlayers; ++liIndex)
+        // ARTIST 0x82570CC0..0x82570CE4: the count is read once into a local that nothing uses, and
+        // the loop test asks the player manager again on every iteration.
+        const s32 liNumberOfNetworkPlayers = mpNetworkModule->GetNetworkManager()->GetPlayerManager()->GetNumberNetworkPlayers(CgsNetwork::PlayerManager::E_CONSIDER_PLAYERS_WHO_HAVE_FINALISED);
+        (void)liNumberOfNetworkPlayers;
+        for (s32 liIndex = 0; liIndex < mpNetworkModule->GetNetworkManager()->GetPlayerManager()->GetNumberNetworkPlayers(CgsNetwork::PlayerManager::E_CONSIDER_PLAYERS_WHO_HAVE_FINALISED); ++liIndex)
         {
             AggressiveDrivingData* lpEntry = &maAggressiveDrivingData[liIndex];
             CGS_ASSERT_AT(lpEntry->mPlayerID != lLocalPlayerID,
                        "maAggressiveDrivingData[liIndex].mPlayerID != lLocalPlayerID", CGS_ARTIST_FILE, 604);
-            CGS_ASSERT(lpEntry != 0, "lpEntry");
+            CGS_ASSERT_AT(lpEntry != 0, "lpEntry", CGS_ARTIST_FILE, 606);
 
             if (lpEntry->mPlayerID != -1)
             {
@@ -663,18 +661,22 @@ namespace BrnNetwork
                            "leVictimActiveRaceCarIndex != leAggressorActiveRaceCarIndex", CGS_ARTIST_FILE, 618);
 
                 AggressiveMoveData lNewMove;
+                lAggressorNetworkPlayerID =
+                    mpNetworkModule->GetNetworkPlayerID(static_cast<EActiveRaceCarIndex>(leAggressorActiveRaceCarIndex));
                 lNewMove.Clear();
                 lNewMove.meAggressiveMoveType      = E_AGGRESSIVE_MOVE_TAKE_DOWN;
-                lNewMove.mAggressorNetworkPlayerID =
-                    lpInterface->GetNetworkPlayerID(leAggressorActiveRaceCarIndex);
-                lNewMove.mVictimNetworkPlayerID    =
-                    lpInterface->GetNetworkPlayerID(leVictimActiveRaceCarIndex);
+                lNewMove.mAggressorNetworkPlayerID = lAggressorNetworkPlayerID;
+                lVictimNetworkPlayerID =
+                    mpNetworkModule->GetNetworkPlayerID(static_cast<EActiveRaceCarIndex>(leVictimActiveRaceCarIndex));
+                lNewMove.mVictimNetworkPlayerID    = lVictimNetworkPlayerID;
                 lNewMove.meTakedownType            = lpTakedownEvent->meType;
                 lNewMove.mbMarkedMan               = lpTakedownEvent->mbMarkedManTakeDown;
-                lNewMove.mbSettledScore            = lbSettledScore;
+                lNewMove.mbSettledScore            = lbScoreSettled;
                 lNewMove.miNumberOfTimesTriedToSend = 0;
 
-                // (X360 logs "***** AGG MOVE: ... *****" here -- dev-only, omitted.)
+                // ARTIST 0x82570EB4..0x82570EE0: the move's type goes to the log channel as an integer.
+                CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                    << "***** AGG MOVE: " << static_cast<s32>(lNewMove.meAggressiveMoveType) << "*****\n";
                 AddNewMove(lpEntry, &lNewMove);
             }
         }
@@ -737,6 +739,12 @@ namespace BrnNetwork
     // ---------------------------------------------------------------------------------
     void NetworkAggressiveDrivingManager::HandleSendingMessages()
     {
+        s32                          liPlayerIndex;
+        s32                          liMoveIndex;
+        s32                          liMovesToSendToPlayer;
+        NetworkPlayerID              lPlayerID;
+        AggressiveMoveData*          lpMove;
+
         CGS_ASSERT_AT(mpNetworkModule != 0,
             "mpNetworkModule",
             CGS_ARTIST_FILE, 969 /* ARTIST 0x82543578 */);
@@ -745,50 +753,51 @@ namespace BrnNetwork
             CGS_ARTIST_FILE, 970 /* ARTIST 0x825435A0 */);
 
         // First pass: drop any move that has already been sent its full quota.
-        for (s32 liPlayerIndex = 0; liPlayerIndex < KI_MAX_NETWORK_PLAYERS; ++liPlayerIndex)
+        for (liPlayerIndex = 0; liPlayerIndex < KI_MAX_NETWORK_PLAYERS; ++liPlayerIndex)
         {
-            AggressiveDrivingData& lData = maAggressiveDrivingData[liPlayerIndex];
-            if (lData.mPlayerID != -1)
+            if (maAggressiveDrivingData[liPlayerIndex].mPlayerID != -1)
             {
-                for (s32 liMoveIndex = 0; liMoveIndex < lData.miBufferCount; ++liMoveIndex)
+                lpMove = maAggressiveDrivingData[liPlayerIndex].maBuffer;
+                for (liMoveIndex = 0; liMoveIndex < maAggressiveDrivingData[liPlayerIndex].miBufferCount; ++liMoveIndex, ++lpMove)
                 {
-                    if (lData.maBuffer[liMoveIndex].miNumberOfTimesTriedToSend >=
-                        KI_MAX_NUMBER_OF_AGGRESSIVE_MOVE_SENDS)
+                    if (lpMove->miNumberOfTimesTriedToSend >= KI_MAX_NUMBER_OF_AGGRESSIVE_MOVE_SENDS)
                     {
                         RemoveAggressiveMove(liPlayerIndex, liMoveIndex);
                         --liMoveIndex;   // re-test the slot the tail shuffled into
+                        --lpMove;
                     }
                 }
             }
         }
 
         // Second pass: for players whose turn it is, bump retry counts and pack + send.
-        for (s32 liPlayerIndex = 0; liPlayerIndex < KI_MAX_NETWORK_PLAYERS; ++liPlayerIndex)
+        for (liPlayerIndex = 0; liPlayerIndex < KI_MAX_NETWORK_PLAYERS; ++liPlayerIndex)
         {
-            AggressiveDrivingData& lData = maAggressiveDrivingData[liPlayerIndex];
-            const NetworkPlayerID lPlayerID = lData.mPlayerID;
-            if (lPlayerID == -1)
+            lPlayerID = maAggressiveDrivingData[liPlayerIndex].mPlayerID;
+            if (lPlayerID != -1)
             {
-                continue;
-            }
+                if (mpPlayerManager->IsPlayerTurnToSendRoundRobinMessage(lPlayerID, true, 0))
+                {
+                    for (liMoveIndex = 0; liMoveIndex < maAggressiveDrivingData[liPlayerIndex].miBufferCount; ++liMoveIndex)
+                    {
+                        ++maAggressiveDrivingData[liPlayerIndex].maBuffer[liMoveIndex].miNumberOfTimesTriedToSend;
+                    }
 
-            if (!mpPlayerManager->IsPlayerTurnToSendRoundRobinMessage(lPlayerID, true, 0))
-            {
-                continue;
-            }
+                    if (maAggressiveDrivingData[liPlayerIndex].miBufferCount > KI_MAX_NUMBER_OF_AGGRESSIVE_MOVE_SENDS)
+                    {
+                        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                            << "WARNING: Sending " << maAggressiveDrivingData[liPlayerIndex].miBufferCount
+                            << " aggressive moves, which seems high!\n";
+                    }
 
-            for (s32 liMoveIndex = 0; liMoveIndex < lData.miBufferCount; ++liMoveIndex)
-            {
-                ++lData.maBuffer[liMoveIndex].miNumberOfTimesTriedToSend;
-            }
-
-            // (X360 logs "WARNING: Sending N aggressive moves, which seems high!" when the buffer
-            //  count exceeds KI_MAX_NUMBER_OF_AGGRESSIVE_MOVE_SENDS -- dev-only, omitted.)
-
-            if (lData.miBufferCount > 0)
-            {
-                lData.mAggressiveDrivingMessageSend.PrepareForSend(
-                    mpTimeManager->GetCurrentFrameNumber(), lData.miBufferCount, lData.maBuffer);
+                    liMovesToSendToPlayer = maAggressiveDrivingData[liPlayerIndex].miBufferCount;
+                    if (liMovesToSendToPlayer > 0)
+                    {
+                        maAggressiveDrivingData[liPlayerIndex].mAggressiveDrivingMessageSend.PrepareForSend(
+                            mpTimeManager->GetCurrentFrameNumber(), liMovesToSendToPlayer,
+                            maAggressiveDrivingData[liPlayerIndex].maBuffer);
+                    }
+                }
             }
         }
     }
@@ -944,5 +953,31 @@ namespace BrnNetwork
                 }
             }
         }
+    }
+
+    // ---------------------------------------------------------------------------------
+    // GetAggressiveDrivingDataEntry  (X360 @ 0x82543780; DWARF cpp:1169, locals :1171/:1172)
+    //   Linear search by mPlayerID; the not-found assert (ARTIST 0x825437E4, line 1183) lives in
+    //   the callee, which is why ARTIST's callers call it rather than inline it.
+    // ---------------------------------------------------------------------------------
+    NetworkAggressiveDrivingManager::AggressiveDrivingData*
+    NetworkAggressiveDrivingManager::GetAggressiveDrivingDataEntry(NetworkPlayerID lPlayerID)
+    {
+        AggressiveDrivingData* lpEntry = 0;
+        s32                    liIndex;
+
+        for (liIndex = 0; liIndex < KI_MAX_NETWORK_PLAYERS; ++liIndex)
+        {
+            if (maAggressiveDrivingData[liIndex].mPlayerID == lPlayerID)
+            {
+                lpEntry = &maAggressiveDrivingData[liIndex];
+                break;
+            }
+        }
+
+        CGS_ASSERT_AT(lpEntry != 0,
+            "lpEntry",
+            CGS_ARTIST_FILE, 1183 /* ARTIST 0x825437E4 */);
+        return lpEntry;
     }
 } // namespace BrnNetwork
