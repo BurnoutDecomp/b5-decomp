@@ -139,6 +139,27 @@ public:
     u32 mCpuTicks;                        // +0x1C  (was mState)
     u8 mInputChannels;                    // +0x20  (was mbFlag20)
     u8 mOutputChannels;                   // +0x21  (was mbFlag21)
+
+protected:
+    // Reference rwaudiocore 2.11.00 plugin.h:2151 (protected): the user-declared inline constructor.
+    PlugIn() {}
+
+    // Reference rwaudiocore 2.11.00 plugin.h:1776 (protected): placement-construct the plug-in
+    // (its vtable and member constructors), then point the attribute table at the first
+    // attribute. ARTIST keeps the instantiations out of line, e.g. PlugIn::Initialize<LowPassIir2>
+    // 0x82BA1480 (null-checked vtable store + six Iir2 constructors, then `if (offset)
+    // mpAttribute = this + offset`).
+    template<class TClass>
+    static void Initialize(TClass *pThis, uintptr_t attributeOffset)
+    {
+        new (pThis) TClass();
+
+        if (attributeOffset)
+        {
+            pThis->mpAttribute =
+                reinterpret_cast<Attribute_t *>((reinterpret_cast<uintptr_t>(pThis) + attributeOffset));
+        }
+    }
 };
 
 // (The former separate `PlugInCreateDesc` a4-record view is RETIRED -- the record

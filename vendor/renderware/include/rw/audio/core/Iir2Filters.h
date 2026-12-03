@@ -38,6 +38,7 @@
 
 #include "types.hpp" // f32, s32, u8, u16
 #include "rw/audio/core/Iir2.h"
+#include "rw/audio/core/PlugIn.h" // the shapes' polymorphic base
 #include "rw/audio/core/Mixer.h" // Mixer / SampleBuffer / MixerExecuteParams (the unified context types)
 
 namespace rw
@@ -144,164 +145,178 @@ typedef MixerExecuteParams AudioFormat;
 typedef Mixer AudioProcessContext;
 
 // -------------------------------------------------------------------------------------
-// Low-pass 2nd-order IIR. Layout grounded in CreateInstance @0x82BA3130, Process
-// @0x82B9E5C8, CalculateFilterCoefficients @0x82B97DC0.
-//   +0x28  mfCutoffFreq   (Hz)                         state[] +0x30..+0x8F
-//   +0x90  mCoeffs (5 f32)                             +0xA4  mfLastCutoffOmega
+// The six shapes, as the reference rwaudiocore 2.11.00 headers declare them
+// (plugins/lowpassiir2.h, highpassiir2.h, bandpassiir2.h, lowshelfiir2.h, highshelfiir2.h,
+// peakingiir2.h): `class X : public PlugIn` with `Attribute_t mAttribute[ATTRIBUTE_MAX];
+// Iir2 mIir2[MAX_CHANNELS]; [FilterState mFilterState;] Iir2::FilterCoefficients
+// mCoefficients; float mLastNormalizedFrequency; ...`. The X360 audio MAP lists a vftable for
+// each (??_7LowPassIir2@core@audio@rw@@6B@ .. ??_7PeakingIir2@...), and ARTIST's
+// PlugIn::Initialize<LowPassIir2> 0x82BA1480 installs it (stw 0x8217F464) before constructing
+// the six Iir2 slots. The X360 offsets (+0x28 attributes, the 8-byte Attribute_t stride) follow
+// from the PlugIn base (0x24 bytes) and the union's double.
+// The Process entry stays this tree's member form behind the descriptor thunk.
 // -------------------------------------------------------------------------------------
-class LowPassIir2
+class LowPassIir2 : public PlugIn
 {
 public:
+    enum Attribute
+    {
+        ATTRIBUTE_SETFREQUENCY = 0,
+        ATTRIBUTE_MAX = 1
+    };
+
     static char  **GetPlugInDescRunTime();                  // @0x82B97DB0
     static bool CreateInstance(PlugIn* instance, void* context);  // @0x82BA3130
     int  Process(AudioProcessContext *ctx);                 // @0x82B9E5C8
 
-    PlugInBaseView mBase;                     // +0x00 .. +0x23
-    char       mPad24[0x28 - 0x24];           // +0x24 .. +0x27
-    f32        mfCutoffFreq;                  // +0x28
-    char       mPad2C[0x30 - 0x2C];           // +0x2C .. +0x2F
-    Iir2  mState[KI_IIR2_MAX_CHANNELS];  // +0x30 .. +0x8F
-    Iir2::FilterCoefficients mCoeffs;                       // +0x90 .. +0xA3
-    f32        mfLastCutoffOmega;             // +0xA4
-
 private:
     void CalculateFilterCoefficients(f32 omega);            // @0x82B97DC0
+
+    Attribute_t mAttribute[ATTRIBUTE_MAX];                  // +0x28
+    Iir2 mIir2[KI_IIR2_MAX_CHANNELS];                       // +0x30 .. +0x8F
+    Iir2::FilterCoefficients mCoefficients;                 // +0x90 .. +0xA3
+    f32 mLastNormalizedFrequency;                           // +0xA4
 };
 
-// -------------------------------------------------------------------------------------
-// High-pass 2nd-order IIR. Same layout as LowPass; CalculateFilterCoefficients
-// @0x82B978C0, Process @0x82B9E0A0, CreateInstance @0x82BA2E40 (dossier re-exported
-// with the phase-E callback wave; the earlier "no CreateInstance in the export set"
-// note is retired).
-// -------------------------------------------------------------------------------------
-class HighPassIir2
+class HighPassIir2 : public PlugIn
 {
 public:
+    enum Attribute
+    {
+        ATTRIBUTE_SETFREQUENCY = 0,
+        ATTRIBUTE_MAX = 1
+    };
+
     static char **GetPlugInDescRunTime();                   // @0x82B978B0
     static bool CreateInstance(PlugIn* instance, void* context);       // @0x82BA2E40
     int  Process(AudioProcessContext *ctx);                 // @0x82B9E0A0
 
-    PlugInBaseView mBase;                     // +0x00 .. +0x23
-    char       mPad24[0x28 - 0x24];           // +0x24 .. +0x27
-    f32        mfCutoffFreq;                  // +0x28
-    char       mPad2C[0x30 - 0x2C];           // +0x2C .. +0x2F
-    Iir2  mState[KI_IIR2_MAX_CHANNELS];  // +0x30 .. +0x8F
-    Iir2::FilterCoefficients mCoeffs;                       // +0x90 .. +0xA3
-    f32        mfLastCutoffOmega;             // +0xA4
-
 private:
     void CalculateFilterCoefficients(f32 omega);            // @0x82B978C0
+
+    Attribute_t mAttribute[ATTRIBUTE_MAX];                  // +0x28
+    Iir2 mIir2[KI_IIR2_MAX_CHANNELS];                       // +0x30 .. +0x8F
+    Iir2::FilterCoefficients mCoefficients;                 // +0x90 .. +0xA3
+    f32 mLastNormalizedFrequency;                           // +0xA4
 };
 
-// -------------------------------------------------------------------------------------
-// Band-pass 2nd-order IIR. Layout grounded in CreateInstance @0x82BA2398, Process
-// @0x82B9D778, CalculateFilterCoefficients @0x82B96A50.
-//   +0x28 mfFreqLo  +0x30 mfFreqHi          state[] +0x38..+0x97
-//   +0x98 mCoeffs (5 f32)   +0xAC mfLastOmegaLo   +0xB0 mfLastOmegaHi
-// -------------------------------------------------------------------------------------
-class BandPassIir2
+class BandPassIir2 : public PlugIn
 {
 public:
+    enum Attribute
+    {
+        ATTRIBUTE_SETFREQUENCY = 0,
+        ATTRIBUTE_SETBANDWIDTH = 1,
+        ATTRIBUTE_MAX = 2
+    };
+
     static char **GetPlugInDescRunTime();                       // @0x82B96A40
     static bool CreateInstance(PlugIn* instance, void* context);    // @0x82BA2398
     void CalculateFilterCoefficients(f64 omegaLo, f64 omegaHi); // @0x82B96A50
     int  Process(AudioProcessContext *ctx);                     // @0x82B9D778
 
-    PlugInBaseView mBase;                     // +0x00 .. +0x23
-    char       mPad24[0x28 - 0x24];           // +0x24 .. +0x27
-    f32        mfFreqLo;                       // +0x28
-    char       mPad2C[0x30 - 0x2C];           // +0x2C .. +0x2F
-    f32        mfFreqHi;                       // +0x30
-    char       mPad34[0x38 - 0x34];           // +0x34 .. +0x37
-    Iir2  mState[KI_IIR2_MAX_CHANNELS];  // +0x38 .. +0x97
-    Iir2::FilterCoefficients mCoeffs;                       // +0x98 .. +0xAB
-    f32        mfLastOmegaLo;                  // +0xAC
-    f32        mfLastOmegaHi;                  // +0xB0
+private:
+    Attribute_t mAttribute[ATTRIBUTE_MAX];                  // +0x28, +0x30
+    Iir2 mIir2[KI_IIR2_MAX_CHANNELS];                       // +0x38 .. +0x97
+    Iir2::FilterCoefficients mCoefficients;                 // +0x98 .. +0xAB
+    f32 mLastNormalizedFrequency;                           // +0xAC
+    f32 mLastNormalizedBandwidth;                           // +0xB0
 };
 
-// -------------------------------------------------------------------------------------
-// Low-shelf 2nd-order IIR. Layout grounded in CreateInstance @0x82BA3198, Process
-// @0x82B9E720, CalculateFilterCoefficients @0x82B97E80.
-//   +0x28 mfCutoffFreq  +0x30 mfGain        state[] +0x38..+0x97
-//   +0x98 mbActive(int)  +0x9C mCoeffs (5 f32)  +0xB0 mfLastOmega  +0xB4 mfLastGain
-// -------------------------------------------------------------------------------------
-class LowShelfIir2
+class LowShelfIir2 : public PlugIn
 {
 public:
+    enum Attribute
+    {
+        ATTRIBUTE_SETFREQUENCY = 0,
+        ATTRIBUTE_SETGAIN = 1,
+        ATTRIBUTE_MAX = 2
+    };
+
     static char **GetPlugInDescRunTime();                            // @0x82B97E70
     static bool CreateInstance(PlugIn* instance, void* context);         // @0x82BA3198
     void CalculateFilterCoefficients(f64 omega, f64 gain);           // @0x82B97E80
     int  Process(AudioProcessContext *ctx);                          // @0x82B9E720
 
-    PlugInBaseView mBase;                     // +0x00 .. +0x23
-    char       mPad24[0x28 - 0x24];           // +0x24 .. +0x27
-    f32        mfCutoffFreq;                   // +0x28
-    char       mPad2C[0x30 - 0x2C];           // +0x2C .. +0x2F
-    f32        mfGain;                         // +0x30
-    char       mPad34[0x38 - 0x34];           // +0x34 .. +0x37
-    Iir2  mState[KI_IIR2_MAX_CHANNELS];  // +0x38 .. +0x97
-    s32        mbActive;                       // +0x98
-    Iir2::FilterCoefficients mCoeffs;                       // +0x9C .. +0xAF
-    f32        mfLastOmega;                    // +0xB0
-    f32        mfLastGain;                     // +0xB4
+private:
+    enum FilterState
+    {
+        FILTERSTATE_OFF = 0,
+        FILTERSTATE_ON = 1,
+        NUM_STATES = 2
+    };
+
+    Attribute_t mAttribute[ATTRIBUTE_MAX];                  // +0x28, +0x30
+    Iir2 mIir2[KI_IIR2_MAX_CHANNELS];                       // +0x38 .. +0x97
+    FilterState mFilterState;                               // +0x98
+    Iir2::FilterCoefficients mCoefficients;                 // +0x9C .. +0xAF
+    f32 mLastNormalizedFrequency;                           // +0xB0
+    f32 mLastGain;                                          // +0xB4
 };
 
-// -------------------------------------------------------------------------------------
-// High-shelf 2nd-order IIR. Same layout as LowShelf; CreateInstance @0x82BA2EA8,
-// Process @0x82B9E1F8, CalculateFilterCoefficients @0x82B97988.
-// -------------------------------------------------------------------------------------
-class HighShelfIir2
+class HighShelfIir2 : public PlugIn
 {
 public:
+    enum Attribute
+    {
+        ATTRIBUTE_SETFREQUENCY = 0,
+        ATTRIBUTE_SETGAIN = 1,
+        ATTRIBUTE_MAX = 2
+    };
+
     static char **GetPlugInDescRunTime();                            // @0x82B97978
     static bool CreateInstance(PlugIn* instance, void* context);       // @0x82BA2EA8
     void CalculateFilterCoefficients(f64 omega, f64 gain);           // @0x82B97988
     int  Process(AudioProcessContext *ctx);                          // @0x82B9E1F8
 
-    PlugInBaseView mBase;                     // +0x00 .. +0x23
-    char       mPad24[0x28 - 0x24];           // +0x24 .. +0x27
-    f32        mfCutoffFreq;                   // +0x28
-    char       mPad2C[0x30 - 0x2C];           // +0x2C .. +0x2F
-    f32        mfGain;                         // +0x30
-    char       mPad34[0x38 - 0x34];           // +0x34 .. +0x37
-    Iir2  mState[KI_IIR2_MAX_CHANNELS];  // +0x38 .. +0x97
-    s32        mbActive;                       // +0x98
-    Iir2::FilterCoefficients mCoeffs;                       // +0x9C .. +0xAF
-    f32        mfLastOmega;                    // +0xB0
-    f32        mfLastGain;                     // +0xB4
+private:
+    enum FilterState
+    {
+        FILTERSTATE_OFF = 0,
+        FILTERSTATE_ON = 1,
+        NUM_STATES = 2
+    };
+
+    Attribute_t mAttribute[ATTRIBUTE_MAX];                  // +0x28, +0x30
+    Iir2 mIir2[KI_IIR2_MAX_CHANNELS];                       // +0x38 .. +0x97
+    FilterState mFilterState;                               // +0x98
+    Iir2::FilterCoefficients mCoefficients;                 // +0x9C .. +0xAF
+    f32 mLastNormalizedFrequency;                           // +0xB0
+    f32 mLastGain;                                          // +0xB4
 };
 
-// -------------------------------------------------------------------------------------
-// Peaking (parametric) 2nd-order IIR. Layout grounded in CreateInstance @0x82BA3708,
-// Process @0x82B9F168, CalculateFilterCoefficients @0x82B9A470, GetSize @0x82B982D8.
-//   +0x28 mfCutoffFreq  +0x30 mfGain  +0x38 mfQ        state[] +0x40..+0x9F
-//   +0xA0 mbActive(int)  +0xA4 mCoeffs (5 f32)
-//   +0xB8 mfLastOmega  +0xBC mfLastGain  +0xC0 mfLastQ        sizeof = 200 (0xC8)
-// -------------------------------------------------------------------------------------
-class PeakingIir2
+class PeakingIir2 : public PlugIn
 {
 public:
+    enum Attribute
+    {
+        ATTRIBUTE_SETFREQUENCY = 0,
+        ATTRIBUTE_SETGAIN = 1,
+        ATTRIBUTE_SETQ = 2,
+        ATTRIBUTE_MAX = 3
+    };
+
     static char **GetPlugInDescRunTime();                             // @0x82B9A460
     static bool CreateInstance(PlugIn* instance, void* context);            // @0x82BA3708
     static int  GetSize();                                            // @0x82B982D8 -> 200
     void CalculateFilterCoefficients(f64 omega, f64 gain, f64 q);     // @0x82B9A470
     int  Process(AudioProcessContext *ctx);                           // @0x82B9F168
 
-    PlugInBaseView mBase;                     // +0x00 .. +0x23
-    char       mPad24[0x28 - 0x24];           // +0x24 .. +0x27
-    f32        mfCutoffFreq;                   // +0x28
-    char       mPad2C[0x30 - 0x2C];           // +0x2C .. +0x2F
-    f32        mfGain;                         // +0x30
-    char       mPad34[0x38 - 0x34];           // +0x34 .. +0x37
-    f32        mfQ;                            // +0x38
-    char       mPad3C[0x40 - 0x3C];           // +0x3C .. +0x3F
-    Iir2  mState[KI_IIR2_MAX_CHANNELS];  // +0x40 .. +0x9F
-    s32        mbActive;                       // +0xA0
-    Iir2::FilterCoefficients mCoeffs;                       // +0xA4 .. +0xB7
-    f32        mfLastOmega;                    // +0xB8
-    f32        mfLastGain;                     // +0xBC
-    f32        mfLastQ;                        // +0xC0
-    char       mPadC4[0xC8 - 0xC4];           // +0xC4 .. +0xC7  (sizeof 0xC8 = 200)
+private:
+    enum FilterState
+    {
+        FILTERSTATE_OFF = 0,
+        FILTERSTATE_ON = 1,
+        NUM_STATES = 2
+    };
+
+    Attribute_t mAttribute[ATTRIBUTE_MAX];                  // +0x28, +0x30, +0x38
+    Iir2 mIir2[KI_IIR2_MAX_CHANNELS];                       // +0x40 .. +0x9F
+    FilterState mFilterState;                               // +0xA0
+    Iir2::FilterCoefficients mCoefficients;                 // +0xA4 .. +0xB7
+    f32 mLastNormalizedFrequency;                           // +0xB8
+    f32 mLastGain;                                          // +0xBC
+    f32 mLastQ;                                             // +0xC0 (sizeof 0xC8 = 200)
 };
 
 } // namespace core

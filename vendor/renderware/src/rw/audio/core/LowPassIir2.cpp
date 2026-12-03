@@ -13,6 +13,7 @@
 // per-channel ClearBuffer live in rw::audio::core::Iir2 (Iir2.h/.cpp).
 // =====================================================================================
 
+#include <cstddef> // offsetof
 #include "rw/audio/core/Iir2Filters.h"
 #include "rw/audio/core/PlugIn.h"           // PlugInDescRunTime (the real descriptor record)
 #include "rw/audio/core/plugins/Limiter1.h" // Limiter1::GetSize (the ICF-shared GetSize body)
@@ -70,7 +71,7 @@ char **LowPassIir2::GetPlugInDescRunTime()
 // -------------------------------------------------------------------------------------
 // CalculateFilterCoefficients @0x82B97DC0
 // omega = pre-warped cutoff angular frequency (rad/sample). Computes the 5 biquad
-// coefficients into mCoeffs (block at +0x90). With s = sin(static_cast<f64>(omega)), c = cos(static_cast<f64>(omega)) and
+// coefficients into mCoefficients (block at +0x90). With s = sin(static_cast<f64>(omega)), c = cos(static_cast<f64>(omega)) and
 // k = 1 / (1 + s/2) the asm computes (a1[36..40] -> a1,a2,b0,b1,b2):
 //   a1 = -2*c * k
 //   a2 = (1 - s/2) * k
@@ -87,11 +88,11 @@ void LowPassIir2::CalculateFilterCoefficients(f32 omega)
     const f32 denominator = halfSine + 1.0f;
     const f32 reciprocal = 1.0f / denominator;
 
-    mCoeffs.a1 = (cosine * -2.0f) * reciprocal;
-    mCoeffs.a2 = (1.0f - halfSine) * reciprocal;
-    mCoeffs.b1 = (1.0f - cosine) * reciprocal;
-    mCoeffs.b0 = (1.0f - cosine) / (denominator * 2.0f);
-    mCoeffs.b2 = (1.0f - cosine) / (denominator * 2.0f);
+    mCoefficients.a1 = (cosine * -2.0f) * reciprocal;
+    mCoefficients.a2 = (1.0f - halfSine) * reciprocal;
+    mCoefficients.b1 = (1.0f - cosine) * reciprocal;
+    mCoefficients.b0 = (1.0f - cosine) / (denominator * 2.0f);
+    mCoefficients.b2 = (1.0f - cosine) / (denominator * 2.0f);
 }
 
 // -------------------------------------------------------------------------------------
@@ -105,23 +106,22 @@ void LowPassIir2::CalculateFilterCoefficients(f32 omega)
 // -------------------------------------------------------------------------------------
 bool LowPassIir2::CreateInstance(PlugIn* instance, void* /*context*/)
 {
-    LowPassIir2* self = reinterpret_cast<LowPassIir2*>(instance);
-    for (int i = 0; i < KI_IIR2_MAX_CHANNELS; ++i)
-        self->mState[i].ClearBuffer();
+    LowPassIir2* self = static_cast<LowPassIir2*>(instance);
+    // Reference plugin.h:1776 Initialize<T>: placement construction (vtable, six Iir2
+    // constructors) and the attribute table at +0x28 (ARTIST li r4,0x28 before the call).
+    Initialize(self, offsetof(LowPassIir2, mAttribute));
 
-    self->mBase.mpAttributes = &self->mfCutoffFreq;   // Initialize<T>(self, 0x28)
+    const f32 oldAttr = self->mDecaySamples;       // lfs 0x18
 
-    const f32 oldAttr = self->mBase.mDecaySamples;       // lfs 0x18
-
-    self->mfCutoffFreq = 1000000.0f;                  // stfs flt_820068C0 -> 0x28
-    self->mfLastCutoffOmega = 1000000.0f;             // stfs -> 0xA4
+    self->mAttribute[ATTRIBUTE_SETFREQUENCY].f32 = 1000000.0f;                  // stfs flt_820068C0 -> 0x28
+    self->mLastNormalizedFrequency = 1000000.0f;             // stfs -> 0xA4
 
     // Fold this shape's decay-tail delta into the owning voice's accumulator:
     // voice+0x28 == Voice::mfFadeStart, BY NAME (2026-08-25 wave 4; was a raw
     // reinterpret over the old void* mpInput misreading).  // *(*(self+8)+0x28)
-    self->mBase.mpVoice->mfFadeStart = (450.0f - oldAttr) + self->mBase.mpVoice->mfFadeStart;
+    self->mpVoice->mfFadeStart = (450.0f - oldAttr) + self->mpVoice->mfFadeStart;
 
-    self->mBase.mDecaySamples = 450.0f;                   // stfs flt_8203869C -> 0x18
+    self->mDecaySamples = 450.0f;                   // stfs flt_8203869C -> 0x18
     return true;
 }
 
@@ -142,35 +142,35 @@ int LowPassIir2::Process(AudioProcessContext *ctx)
     const f32 KF_OMEGA_HI = 3.1384511f;
     const f32 KF_OMEGA_LO = 0.003141593f;
 
-    f32 omega = (mfCutoffFreq / ctx->mpFormat->mfSampleRate) * KF_TWO_PI;
+    f32 omega = (mAttribute[ATTRIBUTE_SETFREQUENCY].f32 / ctx->mpFormat->mfSampleRate) * KF_TWO_PI;
 
     if (!(omega < KF_OMEGA_HI))
     {
-        if (mfLastCutoffOmega < KF_OMEGA_HI)
+        if (mLastNormalizedFrequency < KF_OMEGA_HI)
         {
-            for (u32 ch = 0; ch < mBase.mbChannelCount; ++ch)
-                mState[ch].ClearBuffer();
+            for (u32 ch = 0; ch < mOutputChannels; ++ch)
+                mIir2[ch].ClearBuffer();
         }
-        mfLastCutoffOmega = omega;
+        mLastNormalizedFrequency = omega;
     }
     else
     {
         if (omega < KF_OMEGA_LO)
             omega = KF_OMEGA_LO;
 
-        if (omega != mfLastCutoffOmega)
+        if (omega != mLastNormalizedFrequency)
         {
             CalculateFilterCoefficients(omega);
-            mfLastCutoffOmega = omega;
+            mLastNormalizedFrequency = omega;
         }
 
         AudioChannelBuffer *src = ctx->mpSrcBuffer;
         AudioChannelBuffer *dst = ctx->mpDstBuffer;
-        for (u32 ch = 0; ch < mBase.mbChannelCount; ++ch)
+        for (u32 ch = 0; ch < mOutputChannels; ++ch)
         {
-            mState[ch].Filter(dst->mpSamples + dst->muStride * ch,
+            mIir2[ch].Filter(dst->mpSamples + dst->muStride * ch,
                               src->mpSamples + src->muStride * ch,
-                              &mCoeffs);
+                              &mCoefficients);
         }
         // Ping-pong the source/destination buffer slots.
         ctx->SwapBuffers();

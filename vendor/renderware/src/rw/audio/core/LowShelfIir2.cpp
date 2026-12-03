@@ -12,6 +12,7 @@
 // Layout in Iir2Filters.h. Shared biquad kernel/state in rw::audio::core::Iir2.
 // =====================================================================================
 
+#include <cstddef> // offsetof
 #include "rw/audio/core/Iir2Filters.h"
 #include "rw/audio/core/PlugIn.h"        // PlugInDescRunTime (the real descriptor record)
 #include "rw/audio/core/plugins/Delay.h" // Delay::GetSize (the ICF-shared GetSize body)
@@ -92,11 +93,11 @@ void LowShelfIir2::CalculateFilterCoefficients(f64 omega, f64 gain)
     const f64 beta = (Fsqrts(A) * (s * 0.70710653)) * 2.0;
     const f64 k = 1.0 / ((beta + ((A - 1.0) * c)) + (A + 1.0));
 
-    mCoeffs.a2 = static_cast<f32>(-(beta - (((A - 1.0) * c) + (A + 1.0))) * k);
-    mCoeffs.a1 = static_cast<f32>((((A + 1.0) * c) + (A - 1.0)) * k * -2.0);
-    mCoeffs.b0 = static_cast<f32>(((beta - (((A - 1.0) * c) - (A + 1.0))) * k) * A);
-    mCoeffs.b2 = static_cast<f32>((-(beta - -(((A - 1.0) * c) - (A + 1.0))) * k) * A);
-    mCoeffs.b1 = static_cast<f32>(((-(((A + 1.0) * c) - (A - 1.0)) * k) * A) * 2.0);
+    mCoefficients.a2 = static_cast<f32>(-(beta - (((A - 1.0) * c) + (A + 1.0))) * k);
+    mCoefficients.a1 = static_cast<f32>((((A + 1.0) * c) + (A - 1.0)) * k * -2.0);
+    mCoefficients.b0 = static_cast<f32>(((beta - (((A - 1.0) * c) - (A + 1.0))) * k) * A);
+    mCoefficients.b2 = static_cast<f32>((-(beta - -(((A - 1.0) * c) - (A + 1.0))) * k) * A);
+    mCoefficients.b1 = static_cast<f32>(((-(((A + 1.0) * c) - (A - 1.0)) * k) * A) * 2.0);
 }
 
 // -------------------------------------------------------------------------------------
@@ -108,26 +109,25 @@ void LowShelfIir2::CalculateFilterCoefficients(f64 omega, f64 gain)
 // -------------------------------------------------------------------------------------
 bool LowShelfIir2::CreateInstance(PlugIn* instance, void* /*context*/)
 {
-    LowShelfIir2* self = reinterpret_cast<LowShelfIir2*>(instance);
-    for (int i = 0; i < KI_IIR2_MAX_CHANNELS; ++i)
-        self->mState[i].ClearBuffer();
+    LowShelfIir2* self = static_cast<LowShelfIir2*>(instance);
+    // Reference plugin.h:1776 Initialize<T>: placement construction (vtable, six Iir2
+    // constructors) and the attribute table at +0x28 (ARTIST li r4,0x28 before the call).
+    Initialize(self, offsetof(LowShelfIir2, mAttribute));
 
-    self->mBase.mpAttributes = &self->mfCutoffFreq;   // Initialize<T>(self, 0x28)
+    const f32 oldAttr = self->mDecaySamples;       // lfs 0x18
 
-    const f32 oldAttr = self->mBase.mDecaySamples;       // lfs 0x18
-
-    self->mbActive = 0;                               // stw 0 -> 0x98
-    self->mfCutoffFreq = 0.0f;                        // stfs flt_82001CC0 -> 0x28
-    self->mfLastOmega = 0.0f;                         // stfs -> 0xB0
-    self->mfGain = 1.0f;                              // stfs flt_82001C98 -> 0x30
-    self->mfLastGain = 1.0f;                          // stfs -> 0xB4
+    self->mFilterState = FILTERSTATE_OFF;                               // stw 0 -> 0x98
+    self->mAttribute[ATTRIBUTE_SETFREQUENCY].f32 = 0.0f;                        // stfs flt_82001CC0 -> 0x28
+    self->mLastNormalizedFrequency = 0.0f;                         // stfs -> 0xB0
+    self->mAttribute[ATTRIBUTE_SETGAIN].f32 = 1.0f;                              // stfs flt_82001C98 -> 0x30
+    self->mLastGain = 1.0f;                          // stfs -> 0xB4
 
     // Fold this shape's decay-tail delta into the owning voice's accumulator:
     // voice+0x28 == Voice::mfFadeStart, BY NAME (2026-08-25 wave 4; was a raw
     // reinterpret over the old void* mpInput misreading).
-    self->mBase.mpVoice->mfFadeStart = (700.0f - oldAttr) + self->mBase.mpVoice->mfFadeStart;
+    self->mpVoice->mfFadeStart = (700.0f - oldAttr) + self->mpVoice->mfFadeStart;
 
-    self->mBase.mDecaySamples = 700.0f;                   // stfs flt_8205820C -> 0x18
+    self->mDecaySamples = 700.0f;                   // stfs flt_8205820C -> 0x18
     return true;
 }
 
@@ -147,39 +147,39 @@ int LowShelfIir2::Process(AudioProcessContext *ctx)
     const f32 KF_OMEGA_HI = 3.1384511f;
     const f32 KF_OMEGA_LO = 0.003141593f;
 
-    f32 omega = (mfCutoffFreq / ctx->mpFormat->mfSampleRate) * KF_TWO_PI;
+    f32 omega = (mAttribute[ATTRIBUTE_SETFREQUENCY].f32 / ctx->mpFormat->mfSampleRate) * KF_TWO_PI;
 
-    if (omega <= KF_OMEGA_LO || mfGain == 1.0f)
+    if (omega <= KF_OMEGA_LO || mAttribute[ATTRIBUTE_SETGAIN].f32 == 1.0f)
     {
-        if (mbActive == 1)
+        if (mFilterState == FILTERSTATE_ON)
         {
-            for (u32 ch = 0; ch < mBase.mbChannelCount; ++ch)
-                mState[ch].ClearBuffer();
-            mbActive = 0;
+            for (u32 ch = 0; ch < mOutputChannels; ++ch)
+                mIir2[ch].ClearBuffer();
+            mFilterState = FILTERSTATE_OFF;
         }
-        mfLastOmega = omega;
-        mfLastGain = mfGain;
+        mLastNormalizedFrequency = omega;
+        mLastGain = mAttribute[ATTRIBUTE_SETGAIN].f32;
     }
     else
     {
-        if (!mbActive)
-            mbActive = 1;
+        if (mFilterState == FILTERSTATE_OFF)
+            mFilterState = FILTERSTATE_ON;
         if (omega > KF_OMEGA_HI)
             omega = KF_OMEGA_HI;
-        if (omega != mfLastOmega || mfGain != mfLastGain)
+        if (omega != mLastNormalizedFrequency || mAttribute[ATTRIBUTE_SETGAIN].f32 != mLastGain)
         {
-            CalculateFilterCoefficients(omega, mfGain);
-            mfLastGain = mfGain;
-            mfLastOmega = omega;
+            CalculateFilterCoefficients(omega, mAttribute[ATTRIBUTE_SETGAIN].f32);
+            mLastGain = mAttribute[ATTRIBUTE_SETGAIN].f32;
+            mLastNormalizedFrequency = omega;
         }
 
         AudioChannelBuffer *src = ctx->mpSrcBuffer;
         AudioChannelBuffer *dst = ctx->mpDstBuffer;
-        for (u32 ch = 0; ch < mBase.mbChannelCount; ++ch)
+        for (u32 ch = 0; ch < mOutputChannels; ++ch)
         {
-            mState[ch].Filter(dst->mpSamples + dst->muStride * ch,
+            mIir2[ch].Filter(dst->mpSamples + dst->muStride * ch,
                               src->mpSamples + src->muStride * ch,
-                              &mCoeffs);
+                              &mCoefficients);
         }
         ctx->SwapBuffers();
     }

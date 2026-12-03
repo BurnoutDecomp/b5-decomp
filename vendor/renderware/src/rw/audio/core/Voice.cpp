@@ -88,17 +88,6 @@ static bool ReleaseComposedStage(PlugIn *apStage, const PlugInDescRunTime *apDes
         Pan2D1::ScalarDeletingDestructor(reinterpret_cast<Pan2D1*>(apStage), 0);
         return true;
 
-    // The six Iir2 shapes have no owned teardown state.  Their ARTIST deleting
-    // destructors are the same flag-zero base-vtable restore; the enclosing Voice
-    // allocation is freed immediately after this loop, so the dead token store is
-    // the only elided operation.
-    case 0x42493230u: // 'BI20'
-    case 0x48493230u: // 'HI20'
-    case 0x48533230u: // 'HS20'
-    case 0x4C493230u: // 'LI20'
-    case 0x4C533230u: // 'LS20'
-    case 0x50493230u: // 'PI20'
-        return true;
     default:
         return false;
     }

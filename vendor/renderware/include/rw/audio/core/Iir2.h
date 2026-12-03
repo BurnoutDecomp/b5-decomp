@@ -39,6 +39,13 @@ public:
     // bytes, i.e. 256 single-precision samples (asm: r11 = r5 + 0x400; r5 += 0x20/iter).
     enum { KI_BLOCK_SAMPLES = 256 };
 
+    // Reference rwaudiocore 2.11.00 private/iir2.h: the inline constructor clears the history
+    // (PlugIn::Initialize<LowPassIir2> 0x82BA14B0 calls ClearBuffer 0x82B69F58 per slot).
+    Iir2()
+    {
+        ClearBuffer();
+    }
+
     void Filter(f32 *dst, const f32 *src, const FilterCoefficients *coeffs);
     void ClearBuffer();
 

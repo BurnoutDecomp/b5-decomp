@@ -12,6 +12,7 @@
 // Layout in Iir2Filters.h. Shared biquad kernel/state in rw::audio::core::Iir2.
 // =====================================================================================
 
+#include <cstddef> // offsetof
 #include "rw/audio/core/Iir2Filters.h"
 #include "rw/audio/core/PlugIn.h"        // PlugInDescRunTime (the real descriptor record)
 #include "rw/audio/core/plugins/Delay.h" // Delay::GetSize (the ICF-shared GetSize body)
@@ -87,11 +88,11 @@ void BandPassIir2::CalculateFilterCoefficients(f64 omegaLo, f64 omegaHi)
     const f64 k = 1.0 / (alpha + 1.0);
     const f64 c = cos(omegaLo);
 
-    mCoeffs.b0 = static_cast<f32>(k * alpha);
-    mCoeffs.b1 = 0.0f;
-    mCoeffs.a2 = static_cast<f32>((1.0 - alpha) * k);
-    mCoeffs.b2 = static_cast<f32>(-(k * alpha));
-    mCoeffs.a1 = static_cast<f32>((c * -2.0) * k);
+    mCoefficients.b0 = static_cast<f32>(k * alpha);
+    mCoefficients.b1 = 0.0f;
+    mCoefficients.a2 = static_cast<f32>((1.0 - alpha) * k);
+    mCoefficients.b2 = static_cast<f32>(-(k * alpha));
+    mCoefficients.a1 = static_cast<f32>((c * -2.0) * k);
 }
 
 // -------------------------------------------------------------------------------------
@@ -104,25 +105,24 @@ void BandPassIir2::CalculateFilterCoefficients(f64 omegaLo, f64 omegaHi)
 // -------------------------------------------------------------------------------------
 bool BandPassIir2::CreateInstance(PlugIn* instance, void* /*context*/)
 {
-    BandPassIir2* self = reinterpret_cast<BandPassIir2*>(instance);
-    for (int i = 0; i < KI_IIR2_MAX_CHANNELS; ++i)
-        self->mState[i].ClearBuffer();
+    BandPassIir2* self = static_cast<BandPassIir2*>(instance);
+    // Reference plugin.h:1776 Initialize<T>: placement construction (vtable, six Iir2
+    // constructors) and the attribute table at +0x28 (ARTIST li r4,0x28 before the call).
+    Initialize(self, offsetof(BandPassIir2, mAttribute));
 
-    self->mBase.mpAttributes = &self->mfFreqLo;       // Initialize<T>(self, 0x28)
+    const f32 oldAttr = self->mDecaySamples;       // lfs 0x18
 
-    const f32 oldAttr = self->mBase.mDecaySamples;       // lfs 0x18
-
-    self->mfFreqLo = 1000000.0f;                      // stfs flt_820068C0 -> 0x28
-    self->mfLastOmegaLo = 1000000.0f;                 // stfs -> 0xAC
-    self->mfFreqHi = 1000000.0f;                      // stfs -> 0x30
-    self->mfLastOmegaHi = 1000000.0f;                 // stfs -> 0xB0
+    self->mAttribute[ATTRIBUTE_SETFREQUENCY].f32 = 1000000.0f;                      // stfs flt_820068C0 -> 0x28
+    self->mLastNormalizedFrequency = 1000000.0f;                 // stfs -> 0xAC
+    self->mAttribute[ATTRIBUTE_SETBANDWIDTH].f32 = 1000000.0f;                      // stfs -> 0x30
+    self->mLastNormalizedBandwidth = 1000000.0f;                 // stfs -> 0xB0
 
     // Fold this shape's decay-tail delta into the owning voice's accumulator:
     // voice+0x28 == Voice::mfFadeStart, BY NAME (2026-08-25 wave 4; was a raw
     // reinterpret over the old void* mpInput misreading).
-    self->mBase.mpVoice->mfFadeStart = (1000.0f - oldAttr) + self->mBase.mpVoice->mfFadeStart;
+    self->mpVoice->mfFadeStart = (1000.0f - oldAttr) + self->mpVoice->mfFadeStart;
 
-    self->mBase.mDecaySamples = 1000.0f;                  // stfs flt_82009E10 -> 0x18
+    self->mDecaySamples = 1000.0f;                  // stfs flt_82009E10 -> 0x18
     return true;
 }
 
@@ -143,8 +143,8 @@ int BandPassIir2::Process(AudioProcessContext *ctx)
     const f32 KF_HALF_PI = 1.5707964f;
 
     const f32 invRate = 1.0f / ctx->mpFormat->mfSampleRate;
-    f32 omegaLo = (mfFreqLo * invRate) * KF_TWO_PI;
-    f32 omegaHi = (mfFreqHi * invRate) * KF_TWO_PI;
+    f32 omegaLo = (mAttribute[ATTRIBUTE_SETFREQUENCY].f32 * invRate) * KF_TWO_PI;
+    f32 omegaHi = (mAttribute[ATTRIBUTE_SETBANDWIDTH].f32 * invRate) * KF_TWO_PI;
 
     if (omegaLo < KF_OMEGA_LO)
         omegaLo = KF_OMEGA_LO;
@@ -159,20 +159,20 @@ int BandPassIir2::Process(AudioProcessContext *ctx)
 
     if (valid)
     {
-        if (omegaLo != mfLastOmegaLo || omegaHi != mfLastOmegaHi)
+        if (omegaLo != mLastNormalizedFrequency || omegaHi != mLastNormalizedBandwidth)
         {
             CalculateFilterCoefficients(omegaLo, omegaHi);
-            mfLastOmegaLo = omegaLo;
-            mfLastOmegaHi = omegaHi;
+            mLastNormalizedFrequency = omegaLo;
+            mLastNormalizedBandwidth = omegaHi;
         }
 
         AudioChannelBuffer *src = ctx->mpSrcBuffer;
         AudioChannelBuffer *dst = ctx->mpDstBuffer;
-        for (u32 ch = 0; ch < mBase.mbChannelCount; ++ch)
+        for (u32 ch = 0; ch < mOutputChannels; ++ch)
         {
-            mState[ch].Filter(dst->mpSamples + dst->muStride * ch,
+            mIir2[ch].Filter(dst->mpSamples + dst->muStride * ch,
                               src->mpSamples + src->muStride * ch,
-                              &mCoeffs);
+                              &mCoefficients);
         }
         AudioChannelBuffer *tmp = ctx->mpSrcBuffer;
         ctx->mpSrcBuffer = ctx->mpDstBuffer;
@@ -182,17 +182,17 @@ int BandPassIir2::Process(AudioProcessContext *ctx)
     {
         // The re-test on the cached omegas mirrors the asm (it gates the clear on the
         // previously-valid band) before parking the new omegas.
-        const f32 lastLo = mfLastOmegaLo;
+        const f32 lastLo = mLastNormalizedFrequency;
         const bool lastValid =
-            (lastLo > KF_HALF_PI || mfLastOmegaHi <= ((KF_PI - mfLastOmegaLo) * 2.0f)) &&
-            (lastLo <= KF_HALF_PI || mfLastOmegaHi <= (mfLastOmegaLo * 2.0f));
+            (lastLo > KF_HALF_PI || mLastNormalizedBandwidth <= ((KF_PI - mLastNormalizedFrequency) * 2.0f)) &&
+            (lastLo <= KF_HALF_PI || mLastNormalizedBandwidth <= (mLastNormalizedFrequency * 2.0f));
         if (lastValid)
         {
-            for (u32 ch = 0; ch < mBase.mbChannelCount; ++ch)
-                mState[ch].ClearBuffer();
+            for (u32 ch = 0; ch < mOutputChannels; ++ch)
+                mIir2[ch].ClearBuffer();
         }
-        mfLastOmegaLo = omegaLo;
-        mfLastOmegaHi = omegaHi;
+        mLastNormalizedFrequency = omegaLo;
+        mLastNormalizedBandwidth = omegaHi;
     }
     return 1;
 }

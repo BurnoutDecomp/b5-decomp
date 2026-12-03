@@ -13,6 +13,7 @@
 // Layout in Iir2Filters.h. Shared biquad kernel/state in rw::audio::core::Iir2.
 // =====================================================================================
 
+#include <cstddef> // offsetof
 #include "rw/audio/core/Iir2Filters.h"
 #include "rw/audio/core/PlugIn.h"  // PlugInDescRunTime (the real descriptor record)
 #include "rw/audio/core/Voice.h"   // the owning Voice (mfFadeStart decay accumulator)
@@ -96,11 +97,11 @@ void PeakingIir2::CalculateFilterCoefficients(f64 omega, f64 gain, f64 q)
     const f64 v13 = A * sOver2Q;
     const f64 k = 1.0 / (alpha + 1.0);
 
-    mCoeffs.a2 = static_cast<f32>((1.0 - alpha) * k);
-    mCoeffs.b0 = static_cast<f32>((v13 + 1.0) * k);
-    mCoeffs.a1 = static_cast<f32>(k * (c * -2.0));
-    mCoeffs.b1 = static_cast<f32>(k * (c * -2.0));
-    mCoeffs.b2 = static_cast<f32>((1.0 - v13) * k);
+    mCoefficients.a2 = static_cast<f32>((1.0 - alpha) * k);
+    mCoefficients.b0 = static_cast<f32>((v13 + 1.0) * k);
+    mCoefficients.a1 = static_cast<f32>(k * (c * -2.0));
+    mCoefficients.b1 = static_cast<f32>(k * (c * -2.0));
+    mCoefficients.b2 = static_cast<f32>((1.0 - v13) * k);
 }
 
 // -------------------------------------------------------------------------------------
@@ -112,31 +113,27 @@ void PeakingIir2::CalculateFilterCoefficients(f64 omega, f64 gain, f64 q)
 // -------------------------------------------------------------------------------------
 bool PeakingIir2::CreateInstance(PlugIn* instance, void* /*context*/)
 {
-    PeakingIir2* self = reinterpret_cast<PeakingIir2*>(instance);
-    for (int i = 0; i < KI_IIR2_MAX_CHANNELS; ++i)
-        self->mState[i].ClearBuffer();
+    PeakingIir2* self = static_cast<PeakingIir2*>(instance);
+    // Reference plugin.h:1776 Initialize<T>: placement construction (vtable, six Iir2
+    // constructors) and the attribute table at +0x28 (ARTIST li r4,0x28 before the call).
+    Initialize(self, offsetof(PeakingIir2, mAttribute));
 
-    // PlugIn::Initialize<T>(self, 0x28) stores self+0x28 in the base attribute-table
-    // slot (ARTIST helper @0x82BA1540, stw r11,0xC). The three authored attributes are
-    // deliberately eight bytes apart: cutoff +0x28, gain +0x30, Q +0x38.
-    self->mBase.mpAttributes = &self->mfCutoffFreq;
+    const f32 oldAttr = self->mDecaySamples;       // lfs 0x18
 
-    const f32 oldAttr = self->mBase.mDecaySamples;       // lfs 0x18
-
-    self->mbActive = 0;                               // stw 0 -> 0xA0
-    self->mfCutoffFreq = 96000.0f;                    // stfs flt_820AA8F0 -> 0x28
-    self->mfLastOmega = 96000.0f;                     // stfs -> 0xB8
-    self->mfGain = 1.0f;                              // stfs flt_82001C98 -> 0x30
-    self->mfLastGain = 1.0f;                          // stfs -> 0xBC
-    self->mfQ = 3.0f;                                 // stfs flt_82004270 -> 0x38
-    self->mfLastQ = 3.0f;                             // stfs -> 0xC0
+    self->mFilterState = FILTERSTATE_OFF;                               // stw 0 -> 0xA0
+    self->mAttribute[ATTRIBUTE_SETFREQUENCY].f32 = 96000.0f;                    // stfs flt_820AA8F0 -> 0x28
+    self->mLastNormalizedFrequency = 96000.0f;                     // stfs -> 0xB8
+    self->mAttribute[ATTRIBUTE_SETGAIN].f32 = 1.0f;                              // stfs flt_82001C98 -> 0x30
+    self->mLastGain = 1.0f;                          // stfs -> 0xBC
+    self->mAttribute[ATTRIBUTE_SETQ].f32 = 3.0f;                                 // stfs flt_82004270 -> 0x38
+    self->mLastQ = 3.0f;                             // stfs -> 0xC0
 
     // Fold this shape's decay-tail delta into the owning voice's accumulator:
     // voice+0x28 == Voice::mfFadeStart, BY NAME (2026-08-25 wave 4; was a raw
     // reinterpret over the old void* mpInput misreading).
-    self->mBase.mpVoice->mfFadeStart = (1500.0f - oldAttr) + self->mBase.mpVoice->mfFadeStart;
+    self->mpVoice->mfFadeStart = (1500.0f - oldAttr) + self->mpVoice->mfFadeStart;
 
-    self->mBase.mDecaySamples = 1500.0f;                  // stfs flt_820266C4 -> 0x18
+    self->mDecaySamples = 1500.0f;                  // stfs flt_820266C4 -> 0x18
     return true;
 }
 
@@ -158,51 +155,51 @@ int PeakingIir2::Process(AudioProcessContext *ctx)
     const f32 KF_Q_MIN = 0.2f;
     const f32 KF_Q_MAX = 20.0f;
 
-    f32 omega = (mfCutoffFreq / ctx->mpFormat->mfSampleRate) * KF_TWO_PI;
+    f32 omega = (mAttribute[ATTRIBUTE_SETFREQUENCY].f32 / ctx->mpFormat->mfSampleRate) * KF_TWO_PI;
     if (omega < KF_OMEGA_LO)
         omega = KF_OMEGA_LO;
     if (omega > KF_OMEGA_HI)
         omega = KF_OMEGA_HI;
 
-    if (mfGain == 1.0f)
+    if (mAttribute[ATTRIBUTE_SETGAIN].f32 == 1.0f)
     {
-        if (mbActive == 1)
+        if (mFilterState == FILTERSTATE_ON)
         {
-            for (u32 ch = 0; ch < mBase.mbChannelCount; ++ch)
-                mState[ch].ClearBuffer();
-            mbActive = 0;
+            for (u32 ch = 0; ch < mOutputChannels; ++ch)
+                mIir2[ch].ClearBuffer();
+            mFilterState = FILTERSTATE_OFF;
         }
-        mfLastOmega = omega;
-        mfLastGain = mfGain;
-        mfLastQ = mfQ;
+        mLastNormalizedFrequency = omega;
+        mLastGain = mAttribute[ATTRIBUTE_SETGAIN].f32;
+        mLastQ = mAttribute[ATTRIBUTE_SETQ].f32;
     }
     else
     {
-        if (!mbActive)
-            mbActive = 1;
+        if (mFilterState == FILTERSTATE_OFF)
+            mFilterState = FILTERSTATE_ON;
 
         // Clamp Q into [0.2, 20] (the asm reads Q, defaults the bound to 0.2, and only
-        // when Q < 0.2 or Q > 20 stores the bound back into mfQ).
-        if (mfQ < KF_Q_MIN)
-            mfQ = KF_Q_MIN;
-        else if (mfQ > KF_Q_MAX)
-            mfQ = KF_Q_MAX;
+        // when Q < 0.2 or Q > 20 stores the bound back into mAttribute[ATTRIBUTE_SETQ].f32).
+        if (mAttribute[ATTRIBUTE_SETQ].f32 < KF_Q_MIN)
+            mAttribute[ATTRIBUTE_SETQ].f32 = KF_Q_MIN;
+        else if (mAttribute[ATTRIBUTE_SETQ].f32 > KF_Q_MAX)
+            mAttribute[ATTRIBUTE_SETQ].f32 = KF_Q_MAX;
 
-        if (omega != mfLastOmega || mfGain != mfLastGain || mfQ != mfLastQ)
+        if (omega != mLastNormalizedFrequency || mAttribute[ATTRIBUTE_SETGAIN].f32 != mLastGain || mAttribute[ATTRIBUTE_SETQ].f32 != mLastQ)
         {
-            CalculateFilterCoefficients(omega, mfGain, mfQ);
-            mfLastOmega = omega;
-            mfLastGain = mfGain;
-            mfLastQ = mfQ;
+            CalculateFilterCoefficients(omega, mAttribute[ATTRIBUTE_SETGAIN].f32, mAttribute[ATTRIBUTE_SETQ].f32);
+            mLastNormalizedFrequency = omega;
+            mLastGain = mAttribute[ATTRIBUTE_SETGAIN].f32;
+            mLastQ = mAttribute[ATTRIBUTE_SETQ].f32;
         }
 
         AudioChannelBuffer *src = ctx->mpSrcBuffer;
         AudioChannelBuffer *dst = ctx->mpDstBuffer;
-        for (u32 ch = 0; ch < mBase.mbChannelCount; ++ch)
+        for (u32 ch = 0; ch < mOutputChannels; ++ch)
         {
-            mState[ch].Filter(dst->mpSamples + dst->muStride * ch,
+            mIir2[ch].Filter(dst->mpSamples + dst->muStride * ch,
                               src->mpSamples + src->muStride * ch,
-                              &mCoeffs);
+                              &mCoefficients);
         }
         ctx->SwapBuffers();
     }
