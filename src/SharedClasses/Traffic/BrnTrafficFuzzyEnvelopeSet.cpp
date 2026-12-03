@@ -7,7 +7,12 @@
 #include "SharedClasses/Traffic/BrnTrafficFuzzyEnvelopeSet.h"
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
+#include "GameShared/GameClasses/Development/CgsStrStream.h" // CgsDev::StrStream (streamed assert message)
 #include "rw/math/vpu/vector4_operation.h"           // Min / Max / Splat / GetComponent / operators
+
+// ARTIST's __FILE__ for this member of the traffic unity (string 0x820C1A58).
+static const char KAC_FUZZY_ENVELOPE_SET_ASSERT_FILE[] =
+    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../../SharedClasses/Traffic/BrnTrafficFuzzyEnvelopeSet.cpp";
 
 namespace BrnTraffic
 {
@@ -24,17 +29,23 @@ namespace BrnTraffic
     // corners the score subtracts from -- mAttackStart (0x827526EC) and mDecayStop (0x82752708),
     // note it is the STOP corner of the decay ramp -- plus the two reciprocal gradients
     // 1/(attackStop-attackStart) (0x827526C4) and 1/(decayStart-decayStop) (0x827526D4).
-    // FLAG (VMX->portable): vrefp + two Newton steps (0x8275270C..0x82752740) -> exact division.
-    void FuzzyEnvelopeSet4::SetEnvelope(s32 liEnvelope, VecFloat lfAttackStart, VecFloat lfAttackStop,
-                                        VecFloat lfDecayStart, VecFloat lfDecayStop)
+    // DWARF lists the inlined operator- / Reciprocal / Vector4::SetComponent(int, VecFloat) and
+    // no locals; the out-of-range assert streams at :63 (strings 0x820C1A24 / 0x820C1A0C /
+    // 0x8201DCC4). Each SetComponent is the swizzle-table permute (0x827526C8 lvx128 from
+    // 0x8327F140 + 64 * liEnvelope).
+    void FuzzyEnvelopeSet4::SetEnvelope(s32 liEnvelope, const VecFloat lfAttackStart, const VecFloat lfAttackStop,
+                                        const VecFloat lfDecayStart, const VecFloat lfDecayStop)
     {
-        CGS_ASSERT(liEnvelope >= 0, "liEnvelope >= 0");
-        CGS_ASSERT(liEnvelope < KI_MAX_ENVELOPES, "Tried to set out-of-range envelope ");
+        CGS_ASSERT_AT(liEnvelope >= 0, "liEnvelope >= 0", KAC_FUZZY_ENVELOPE_SET_ASSERT_FILE, 62);
+        CGS_ASSERT_STREAM_AT(liEnvelope < KI_MAX_ENVELOPES,
+                             "Tried to set out-of-range envelope " << liEnvelope
+                             << " in envelope set (max " << KI_MAX_ENVELOPES << ")",
+                             KAC_FUZZY_ENVELOPE_SET_ASSERT_FILE, 63);
 
-        mAttackStart.SetComponent(liEnvelope, lfAttackStart.mV.x);
-        mDecayStop.SetComponent(liEnvelope, lfDecayStop.mV.x);
-        mAttackGradient.SetComponent(liEnvelope, 1.0f / (lfAttackStop.mV.x  - lfAttackStart.mV.x));
-        mDecayGradient.SetComponent(liEnvelope, 1.0f / (lfDecayStart.mV.x - lfDecayStop.mV.x));
+        mAttackStart.SetComponent(liEnvelope, lfAttackStart);
+        mDecayStop.SetComponent(liEnvelope, lfDecayStop);
+        mAttackGradient.SetComponent(liEnvelope, rw::math::vpu::Reciprocal(lfAttackStop - lfAttackStart));
+        mDecayGradient.SetComponent(liEnvelope, rw::math::vpu::Reciprocal(lfDecayStart - lfDecayStop));
     }
 
     // Inline expansion: UpdateVehiclesJob::ProcessSwervingRules @0x82918828..0x829188EC evaluates

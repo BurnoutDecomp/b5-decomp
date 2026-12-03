@@ -4,7 +4,7 @@
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
 
-#include <math.h>                                    // sqrtf (rw::math::vpu::Normalize)
+#include <string.h>                                  // memset (ComputeFrameCoeffs 0x827C5378)
 
 // =============================================================================================
 // Reconstructed from BURNOUT_X360_ARTIST.XEX (semantic parity, not byte-matching):
@@ -69,324 +69,177 @@
 //                    0.315392 / 0.546274
 //   COMPUTE_MATRIX = the irradiance-matrix coefficients c1..c5
 //                    0.429043 / 0.511664 / 0.743125 / 0.886227 / 0.247708
-// [FLAG] The twelve initialiser blocks themselves were NOT disassembled (the region
-// 0x82C6AA08..0x82C6AC48 has no exported function -- IDA never made one there), so the byte
-// image of each source float is unconfirmed; see the CONDUCTOR DUMP REQUEST in the report.
+// The twelve initialiser blocks (0x82C6AA48..0x82C6AC48, no exported function) each lfs one
+// literal from 0x820CD6FC..0x820CD720 (KF_ONE the global 1.0 0x82001C98, KF_THREE a 3.0 at
+// 0x820CA5B0), splat it with lvlx + vspltw 0 and stvx it into the slot: VecFloat(const float&).
 //
-// ---------------------------------------------------------------------------------------------
-// PC DEVIATIONS
-// ---------------------------------------------------------------------------------------------
-// * The console bodies are pure VMX: every scalar is a broadcast lane register, every component
-//   read is an `lvsl`-built splat, and every matrix element write is a `vperm` insert through the
-//   rw::math::vpu 4x4 component-mask table at 0x8327F140. The tree's Vector3/Matrix44 are the
-//   portable POD lane structs (vendor/renderware/include/rw/math/vpu/types.h), so all of that
-//   lowers to named-member float math -- the same de-optimisation CgsTriangleBox.cpp and
-//   CgsPolygonSoupTests.cpp already use. NO permute-mask table is reconstructed here: it is MSVC
-//   codegen for `Matrix44::GetElem(i,j) = x` / `Vector3::Set(x,y,z)`, which the DWARF .cpp dump
-//   names explicitly, not data the algorithm reads.
-// * `Normalize` is the SDK's full-precision normalise (the console spells it vrsqrtefp + two
-//   Newton-Raphson refinements at 0x827C5310-0x827C5334 and 0x827C5350-0x827C5374); sqrtf here.
-// * The twelve constants are file-local `const f32` rather than external `const VecFloat`: they
-//   are only ever multiplied lane-wise against a splat, so the broadcast is redundant once the
-//   math is scalar, and internal linkage keeps them out of the link.
+// The bodies are the SDK's VMX forms the DWARF names: Vector3::operator[] / Matrix44::GetElem
+// (VecFloatRefIndex reads and swizzle-table stores), VecFloat and Vector3 operators, Normalize,
+// Cross, Vector3::Set.
 // =============================================================================================
 
 namespace BrnWorld
 {
 
-namespace
-{
-    // --- DWARF BrnGlobalIrradianceManager.cpp:37-41 -- the order-2 real SH basis normalisers.
-    // Console: const VecFloat, .data slots 0x8300F600 / F3A0 / F4C0 / FA60 / F650.
-    const f32 KF_UPDATE_COEFF_C1 = 0.28209479f; // Y00                     = C1  (image word 3E906EC1 @flt_820CD6FC, DUMP_REQUESTS.md)
-    const f32 KF_UPDATE_COEFF_C2 = 0.488603f;   // Y1-1 / Y10 / Y11        = C2 * {y, z, x}
-    const f32 KF_UPDATE_COEFF_C3 = 1.092548f;   // Y2-2 / Y2-1 / Y21       = C3 * {xy, yz, xz}
-    const f32 KF_UPDATE_COEFF_C4 = 0.315392f;   // Y20                     = C4 * (3z^2 - 1)
-    const f32 KF_UPDATE_COEFF_C5 = 0.546274f;   // Y22                     = C5 * (x^2 - y^2)
+// --- DWARF BrnGlobalIrradianceManager.cpp:37-51: twelve namespace-scope `const VecFloat`s, each
+// built by its own CRT dynamic initialiser (0x82C6AA48.., 0x28 apart, source order): lfs the
+// literal, lvlx + vspltw 0 (VecFloat(const float&)), stvx into the .bss slot. The literals are the
+// image words at 0x820CD6FC..0x820CD720 (KF_ONE reads the global 1.0 0x82001C98, KF_THREE a 3.0
+// at 0x820CA5B0).
+const VecFloat KF_UPDATE_COEFF_C1 = 0.282095f;  // 3E906EC1 @0x820CD6FC -> .bss 0x8300F600
+const VecFloat KF_UPDATE_COEFF_C2 = 0.488603f;  // 3EFA2A2C @0x820CD700 -> 0x8300F3A0
+const VecFloat KF_UPDATE_COEFF_C3 = 1.092548f;  // 3F8BD89D @0x820CD704 -> 0x8300F4C0
+const VecFloat KF_UPDATE_COEFF_C4 = 0.315392f;  // 3EA17B0F @0x820CD708 -> 0x8300FA60
+const VecFloat KF_UPDATE_COEFF_C5 = 0.546274f;  // 3F0BD89D @0x820CD70C -> 0x8300F650
 
-    // --- DWARF :43-44. Console: .data slots 0x8300F420 (ONE) and 0x8300E9E0 (THREE); they are
-    // separate named globals because on VMX they have to be materialised as lane registers.
-    const f32 KF_ONE   = 1.0f;
-    const f32 KF_THREE = 3.0f;
+const VecFloat KF_ONE   = 1.0f;                 // -> 0x8300F420
+const VecFloat KF_THREE = 3.0f;                 // -> 0x8300E9E0
 
-    // --- DWARF :47-51 -- Ramamoorthi's c1..c5. Console: .data slots
-    // 0x8300E210 / EA60 / FB10 / F5F0 / FAB0.
-    const f32 KF_COMPUTE_MATRIX_C1 = 0.429043f;
-    const f32 KF_COMPUTE_MATRIX_C2 = 0.511664f;
-    const f32 KF_COMPUTE_MATRIX_C3 = 0.743125f;
-    const f32 KF_COMPUTE_MATRIX_C4 = 0.886227f;
-    const f32 KF_COMPUTE_MATRIX_C5 = 0.247708f;
-
-    // ComputeFrameCoeffs' two sanity bounds on the key light. Console: flt_820224B0 (0.99f,
-    // 0x3F7D70A4) and flt_820CC338 (-0.99f, 0xBF7D70A4); the assert strings name the value.
-    // INFERRED name (the constant is unnamed in the DWARF).
-    const f32 KF_KEY_LIGHT_Y_LIMIT = 0.99f;
-
-    // rw::math::vpu::Normalize, lowered. The console does vmsum3fp128 (dot3) + vrsqrtefp with
-    // two Newton-Raphson steps; the refined reciprocal square root is full float precision.
-    inline Vector3 NormalizeIrradianceVector3( const Vector3& lrV )
-    {
-        const f32 lfLenSq = lrV.mV.x * lrV.mV.x + lrV.mV.y * lrV.mV.y + lrV.mV.z * lrV.mV.z;
-        const f32 lfInvLen = 1.0f / sqrtf( lfLenSq );
-        Vector3 lResult;
-        lResult.mV.x = lrV.mV.x * lfInvLen;
-        lResult.mV.y = lrV.mV.y * lfInvLen;
-        lResult.mV.z = lrV.mV.z * lfInvLen;
-        lResult.mV.w = lrV.mV.w * lfInvLen;   // the console multiplies the whole register
-        return lResult;
-    }
-
-    // rw::math::vpu::Cross, lowered (the console builds it out of two YZX vpermwi128 + a
-    // vnmsubfp at 0x827C52F8-0x827C5348, then re-permutes -- the classic 3-op VMX cross).
-    inline Vector3 CrossIrradianceVector3( const Vector3& lrA, const Vector3& lrB )
-    {
-        Vector3 lResult;
-        lResult.mV.x = lrA.mV.y * lrB.mV.z - lrA.mV.z * lrB.mV.y;
-        lResult.mV.y = lrA.mV.z * lrB.mV.x - lrA.mV.x * lrB.mV.z;
-        lResult.mV.z = lrA.mV.x * lrB.mV.y - lrA.mV.y * lrB.mV.x;
-        lResult.mV.w = 0.0f;
-        return lResult;
-    }
-
-    // Unary minus. The console flips the sign bit of all four lanes
-    // (`vspltisw v7,-1 ; vslw v0,v7,v7` builds 0x80000000, then vxor128).
-    inline Vector3 NegateIrradianceVector3( const Vector3& lrV )
-    {
-        Vector3 lResult;
-        lResult.mV.x = -lrV.mV.x;
-        lResult.mV.y = -lrV.mV.y;
-        lResult.mV.z = -lrV.mV.z;
-        lResult.mV.w = -lrV.mV.w;
-        return lResult;
-    }
-
-    // rw::math::vpu::Vector3::operator[] -- the console splats lane `liChannel` with an
-    // lvsl(4*liChannel)-derived permute control (0x827B1168 `slwi r10, r4, 2`, then
-    // `lvsl v0,0,r10 ; vspltw v,v0,0 ; vperm`).
-    inline f32 Component( const Vector3& lrV, s32 liChannel )
-    {
-        return ( liChannel == 0 ) ? lrV.mV.x
-             : ( liChannel == 1 ) ? lrV.mV.y
-                                  : lrV.mV.z;
-    }
-
-    // One `vmaddfp` of the accumulate loop: coeff += colour * basis, all four lanes.
-    inline void AccumulateCoefficient( Vector3& lrCoeff, const Vector3& lrColour, f32 lfBasis )
-    {
-        lrCoeff.mV.x += lrColour.mV.x * lfBasis;
-        lrCoeff.mV.y += lrColour.mV.y * lfBasis;
-        lrCoeff.mV.z += lrColour.mV.z * lfBasis;
-        lrCoeff.mV.w += lrColour.mV.w * lfBasis;
-    }
-}
+const VecFloat KF_COMPUTE_MATRIX_C1 = 0.429043f;  // 3EDBAB86 @0x820CD710 -> 0x8300E210
+const VecFloat KF_COMPUTE_MATRIX_C2 = 0.511664f;  // 3F02FC69 @0x820CD714 -> 0x8300EA60
+const VecFloat KF_COMPUTE_MATRIX_C3 = 0.743125f;  // 3F3E3D71 @0x820CD718 -> 0x8300FB10
+const VecFloat KF_COMPUTE_MATRIX_C4 = 0.886227f;  // 3F62DFC6 @0x820CD71C -> 0x8300F5F0
+const VecFloat KF_COMPUTE_MATRIX_C5 = 0.247708f;  // 3E7DA72A @0x820CD720 -> 0x8300FAB0
 
 // ---------------------------------------------------------------------------------------------
-// UpdateCoefficients @0x827BEF70
+// ComputeIrradiance @0x827CA978 (DWARF cpp:113)
 //
-// One directional radiance sample folded into the nine coefficients. Straight-line VMX, no
-// branches: three splats of the direction (`vspltw v12/v0/v13, v2, 0/1/2` = x/y/z), then nine
-// `lvx coeff ; <build basis> ; vmaddfp ; stvx coeff` groups at this+0xD0, +0xE0, +0xF0, +0x100,
-// +0x110, +0x120, +0x140, +0x130, +0x150 (note the asm emits index 7 before index 6, purely a
-// scheduling artefact -- both write their own slot).
-//
-// ORIENTATION. `lVector` is the direction the light arrives FROM, not the direction it travels.
-// Proof from the shipped data rather than from convention: ComputeFrameCoeffs pairs the fill at
-// LightingData+0x60 with (0,-1,0) and the fill at +0x70 with (0,+1,0), and in the noon keyframe
-// those two colours are (0.256, 0.247, 0.231) -- a dark ground bounce -- and
-// (0.693, 0.838, 0.895) -- sky blue. Only the "arrives from" reading puts the blue above.
-//
-// [FLAG] IDA prints the VA-form operands in ENCODING order (vD, vA, vB, vC) while the PPC
-// mnemonic is `vmaddfp vD,vA,vC,vB`; i.e. `vmaddfp v11, v1, v10, v11` is v11 = v1*v11 + v10 =
-// colour*basis + oldCoeff, NOT colour*oldCoeff + basis. Cross-checked on the vnmsubfp/vmaddfp
-// pair inside ComputeFrameCoeffs' Normalize, where only this reading yields the textbook
-// Newton-Raphson step y' = y + 0.5*y*(1 - x*y*y).
+// The coefficient pointer is set once (0x827CA990): the XDK knows ComputeIrradianceMatrix, compiled
+// earlier in this TU, leaves r5 alone. The tail is Vector3::Set(VecFloatRefIndex x3) of the three
+// matrices' GetElem(3, 3) (lvsl 12 splats, vperm 0x82CDA350, vrlimi128 2) into
+// mAverageIrradianceColour.
 // ---------------------------------------------------------------------------------------------
 void
-GlobalIrradianceManager::UpdateCoefficients( const Vector3& lColour, const Vector3& lVector )
-{
-    const f32 lfX = lVector.mV.x;
-    const f32 lfY = lVector.mV.y;
-    const f32 lfZ = lVector.mV.z;
-
-    // The nine order-2 real spherical harmonics evaluated at lVector, in the storage order the
-    // matrix builder expects (L00, L1-1, L10, L11, L2-2, L2-1, L20, L21, L22).
-    const f32 lafBasis[E_NUM_COEFFS] =
-    {
-        KF_UPDATE_COEFF_C1,
-        KF_UPDATE_COEFF_C2 * lfY,
-        KF_UPDATE_COEFF_C2 * lfZ,
-        KF_UPDATE_COEFF_C2 * lfX,
-        KF_UPDATE_COEFF_C3 * lfX * lfY,
-        KF_UPDATE_COEFF_C3 * lfY * lfZ,
-        KF_UPDATE_COEFF_C4 * ( KF_THREE * lfZ * lfZ - KF_ONE ),
-        KF_UPDATE_COEFF_C3 * lfX * lfZ,
-        KF_UPDATE_COEFF_C5 * ( lfX * lfX - lfY * lfY ),
-    };
-
-    for ( s32 liCoeff = 0; liCoeff < E_NUM_COEFFS; ++liCoeff )
-    {
-        AccumulateCoefficient( maFrameIrradianceCoeffs[liCoeff], lColour, lafBasis[liCoeff] );
-    }
-}
-
-// ---------------------------------------------------------------------------------------------
-// ComputeFrameCoeffs @0x827C5188
-//
-// Builds the fill rig and projects the six authored fill colours onto the SH basis.
-//   lUpDirection      = (0, 1, 0)                                    -- literal, cpp:215
-//   lSunFillDirection = Normalize(keyLight.x, 0, keyLight.z)         -- cpp:220
-//   lRightDirection   = Normalize(Cross(lUpDirection, lSunFillDirection))  -- cpp:225
-// then the coefficients are cleared (memset(this+0xD0, 0, 0x90) at 0x827C5378) and the six
-// samples are pushed in the console's own order, each axis once positive and once negated.
-//
-// The two asserts are the X360's, verbatim -- their file/line in the console image is
-// BrnGlobalIrradianceManager.cpp:218 / :219 (`li r5, 0xDA` / `0xDB`); CGS_ASSERT injects the PC
-// __FILE__/__LINE__ instead, exactly as every other reconstructed assert in this tree does.
-// They exist because a key light within 0.99 of straight up/down makes the horizontal
-// projection degenerate and Normalize would divide by ~0.
-// ---------------------------------------------------------------------------------------------
-void
-GlobalIrradianceManager::ComputeFrameCoeffs( const Vector3& lKeyLightDirection,
-                                             const Vector3& lSunFillColour,
-                                             const Vector3& lShadowFillColour,
-                                             const Vector3& lRightFillColour,
-                                             const Vector3& lLeftFillColour,
-                                             const Vector3& lUpFillColour,
-                                             const Vector3& lDownFillColour )
-{
-    CGS_ASSERT_AT( lKeyLightDirection.mV.y <  KF_KEY_LIGHT_Y_LIMIT, "lKeyLightDirection.Y() < 0.99f" , CGS_ARTIST_UNITY_BRNGLOBALIRRADIANCEMANAGER_CPP_FILE, 218);
-    CGS_ASSERT_AT( lKeyLightDirection.mV.y > -KF_KEY_LIGHT_Y_LIMIT, "lKeyLightDirection.Y() > -0.99f" , CGS_ARTIST_UNITY_BRNGLOBALIRRADIANCEMANAGER_CPP_FILE, 219);
-
-    const Vector3 lUpDirection(0.0f, 1.0f, 0.0f);
-
-    Vector3 lSunFillDirection(lKeyLightDirection.mV.x, 0.0f, lKeyLightDirection.mV.z);
-    lSunFillDirection = NormalizeIrradianceVector3( lSunFillDirection );
-
-    const Vector3 lRightDirection = NormalizeIrradianceVector3(
-        CrossIrradianceVector3( lUpDirection, lSunFillDirection ) );
-
-    for ( s32 liCoeff = 0; liCoeff < E_NUM_COEFFS; ++liCoeff )
-    {
-        maFrameIrradianceCoeffs[liCoeff].SetZero();
-    }
-
-    UpdateCoefficients( lSunFillColour,    NegateIrradianceVector3( lSunFillDirection ) );
-    UpdateCoefficients( lShadowFillColour, lSunFillDirection );
-    UpdateCoefficients( lUpFillColour,     NegateIrradianceVector3( lUpDirection ) );
-    UpdateCoefficients( lDownFillColour,   lUpDirection );
-    UpdateCoefficients( lRightFillColour,  NegateIrradianceVector3( lRightDirection ) );
-    UpdateCoefficients( lLeftFillColour,   lRightDirection );
-}
-
-// ---------------------------------------------------------------------------------------------
-// ComputeIrradianceMatrix @0x827B1160
-//
-// The Ramamoorthi & Hanrahan irradiance quadric for one colour channel, element for element as
-// the asm writes it (row 0 words 0..3, row 1 words 0..3, row 2 words 0..3, row 3 words 0..3 --
-// all sixteen are written, so assigning whole rows is equivalent to the vperm inserts):
-//
-//   [ c1*L22   c1*L2-2  c1*L21   c2*L11         ]
-//   [ c1*L2-2 -c1*L22   c1*L2-1  c2*L1-1        ]
-//   [ c1*L21   c1*L2-1  c3*L20   c2*L10         ]
-//   [ c2*L11   c2*L1-1  c2*L10   c4*L00-c5*L20  ]
-//
-// so that E(n) = [n 1] * M * [n 1]^T. The sign flip on M[1][1] is the console's
-// `vspltisw v0,-1 ; vslw v0,v0,v0 ; vxor v0,v12,v0` at 0x827B126C-0x827B12BC (build 0x80000000,
-// xor it into KF_COMPUTE_MATRIX_C1) -- a negation, not a different constant.
-// `this` is unused; the console overwrites r3 at 0x827B1170.
-// ---------------------------------------------------------------------------------------------
-void
-GlobalIrradianceManager::ComputeIrradianceMatrix( s32 liChannel,
-                                                  Vector3* lpIrradianceCoeffs,
-                                                  Matrix44& lrMatrixOut )
-{
-    const f32 lfL00  = Component( lpIrradianceCoeffs[0], liChannel );
-    const f32 lfL1m1 = Component( lpIrradianceCoeffs[1], liChannel );
-    const f32 lfL10  = Component( lpIrradianceCoeffs[2], liChannel );
-    const f32 lfL11  = Component( lpIrradianceCoeffs[3], liChannel );
-    const f32 lfL2m2 = Component( lpIrradianceCoeffs[4], liChannel );
-    const f32 lfL2m1 = Component( lpIrradianceCoeffs[5], liChannel );
-    const f32 lfL20  = Component( lpIrradianceCoeffs[6], liChannel );
-    const f32 lfL21  = Component( lpIrradianceCoeffs[7], liChannel );
-    const f32 lfL22  = Component( lpIrradianceCoeffs[8], liChannel );
-
-    lrMatrixOut.xAxis.mV.x =  KF_COMPUTE_MATRIX_C1 * lfL22;
-    lrMatrixOut.xAxis.mV.y =  KF_COMPUTE_MATRIX_C1 * lfL2m2;
-    lrMatrixOut.xAxis.mV.z =  KF_COMPUTE_MATRIX_C1 * lfL21;
-    lrMatrixOut.xAxis.mV.w =  KF_COMPUTE_MATRIX_C2 * lfL11;
-
-    lrMatrixOut.yAxis.mV.x =  KF_COMPUTE_MATRIX_C1 * lfL2m2;
-    lrMatrixOut.yAxis.mV.y = -KF_COMPUTE_MATRIX_C1 * lfL22;
-    lrMatrixOut.yAxis.mV.z =  KF_COMPUTE_MATRIX_C1 * lfL2m1;
-    lrMatrixOut.yAxis.mV.w =  KF_COMPUTE_MATRIX_C2 * lfL1m1;
-
-    lrMatrixOut.zAxis.mV.x =  KF_COMPUTE_MATRIX_C1 * lfL21;
-    lrMatrixOut.zAxis.mV.y =  KF_COMPUTE_MATRIX_C1 * lfL2m1;
-    lrMatrixOut.zAxis.mV.z =  KF_COMPUTE_MATRIX_C3 * lfL20;
-    lrMatrixOut.zAxis.mV.w =  KF_COMPUTE_MATRIX_C2 * lfL10;
-
-    lrMatrixOut.wAxis.mV.x =  KF_COMPUTE_MATRIX_C2 * lfL11;
-    lrMatrixOut.wAxis.mV.y =  KF_COMPUTE_MATRIX_C2 * lfL1m1;
-    lrMatrixOut.wAxis.mV.z =  KF_COMPUTE_MATRIX_C2 * lfL10;
-    lrMatrixOut.wAxis.mV.w =  KF_COMPUTE_MATRIX_C4 * lfL00 - KF_COMPUTE_MATRIX_C5 * lfL20;
-}
-
-// ---------------------------------------------------------------------------------------------
-// ComputeIrradiance @0x827CA978
-//
-// The public entry point. Note the console emits `addi r5, r31, 0xD0` only before the FIRST
-// ComputeIrradianceMatrix call: that callee never writes r5, so the coefficient pointer survives
-// into calls 2 and 3. All three therefore receive &maFrameIrradianceCoeffs[0].
-//
-// The tail is one splat-per-channel and a vperm/vrlimi128 merge that stores
-// (M0[3][3], M1[3][3], M2[3][3], M0[3][3]) to this+0xC0 -- i.e. the DWARF's
-// `mAverageIrradianceColour.Set(m0.GetElem(3,3), m1.GetElem(3,3), m2.GetElem(3,3))`, whose W
-// lane the permute happens to leave holding the RED value. That W is never read (the only
-// consumer splats channels 0..2), but it is reproduced here so the register matches the console.
-// ---------------------------------------------------------------------------------------------
-void
-GlobalIrradianceManager::ComputeIrradiance( const Vector3& lKeyLightDirection,
-                                            const Vector3& lSunFillColour,
-                                            const Vector3& lShadowFillColour,
-                                            const Vector3& lRightFillColour,
-                                            const Vector3& lLeftFillColour,
-                                            const Vector3& lTopFillColour,
-                                            const Vector3& lBottomFillColour )
+GlobalIrradianceManager::ComputeIrradiance( const Vector3 lKeyLightDirection,
+                                            const Vector3 lSunFillColour,
+                                            const Vector3 lShadowFillColour,
+                                            const Vector3 lRightFillColour,
+                                            const Vector3 lLeftFillColour,
+                                            const Vector3 lTopFillColour,
+                                            const Vector3 lBottomFillColour )
 {
     ComputeFrameCoeffs( lKeyLightDirection, lSunFillColour, lShadowFillColour,
                         lRightFillColour, lLeftFillColour, lTopFillColour, lBottomFillColour );
 
-    for ( s32 liColour = 0; liColour < E_NUM_COLOURS; ++liColour )
-    {
-        ComputeIrradianceMatrix( liColour, maFrameIrradianceCoeffs, maIrradianceMatrix[liColour] );
-    }
+    ComputeIrradianceMatrix( 0, maFrameIrradianceCoeffs, maIrradianceMatrix[0] );
+    ComputeIrradianceMatrix( 1, maFrameIrradianceCoeffs, maIrradianceMatrix[1] );
+    ComputeIrradianceMatrix( 2, maFrameIrradianceCoeffs, maIrradianceMatrix[2] );
 
-    mAverageIrradianceColour.mV.x = maIrradianceMatrix[0].wAxis.mV.w;
-    mAverageIrradianceColour.mV.y = maIrradianceMatrix[1].wAxis.mV.w;
-    mAverageIrradianceColour.mV.z = maIrradianceMatrix[2].wAxis.mV.w;
-    mAverageIrradianceColour.mV.w = maIrradianceMatrix[0].wAxis.mV.w;
+    mAverageIrradianceColour.Set( maIrradianceMatrix[0].GetElem(3, 3),
+                                  maIrradianceMatrix[1].GetElem(3, 3),
+                                  maIrradianceMatrix[2].GetElem(3, 3) );
 }
 
 // ---------------------------------------------------------------------------------------------
-// GetIrradianceMatrix @0x827B0500  -- UNCHANGED from the committed reconstruction apart from the
-// member rename (maIrradianceMatrices -> the DWARF's maIrradianceMatrix).
-//
-// The X360 body asserts the colour channel is in range, then copies the requested 64-byte
-// irradiance matrix out with four lvx128/stvx128 (16-byte vector) loads/stores. Those vector ops
-// are a straight memory copy of a Matrix44 (four 16-byte rows) -- there is no vmaddfp/vsel/permute
-// math -- so they lower faithfully to a scalar struct copy here. Called by
-// BrnWorld::EnvironmentSettings::EnvironmentManager::GenerateShaderConstants (three times, once
-// per channel, at 0x827D0630 / 0x827D0680 / 0x827D06C4).
+// GetIrradianceMatrix @0x827B0500 (DWARF h:57)
 // ---------------------------------------------------------------------------------------------
 Matrix44
 GlobalIrradianceManager::GetIrradianceMatrix( u8 lu8Colour ) const
 {
-    // X360: if (lu8Colour >= 3u) Begin/Fire/EndAssert("lu8Colour < 3", "...h", 100);
     CGS_ASSERT_AT( lu8Colour < E_NUM_COLOURS, "lu8Colour < 3" , CGS_ARTIST_BRNGLOBALIRRADIANCEMANAGER_H_FILE, 100);
 
-    // r11 = (lu8Colour << 6) + this  ->  &maIrradianceMatrix[lu8Colour]
-    // four lvx128/stvx128 == copy the 64-byte Matrix44 row-for-row.
     return maIrradianceMatrix[lu8Colour];
+}
+
+// ---------------------------------------------------------------------------------------------
+// ComputeFrameCoeffs @0x827C5188 (DWARF cpp:211; locals lUpDirection :215, lSunFillDirection :220,
+// lRightDirection :225)
+//
+// Builds the fill rig and projects the six authored fill colours onto the SH basis, each axis
+// once negated (the sign-mask vxor128 at 0x827C538C) and once as is. The two asserts guard the
+// horizontal projection against a key light within 0.99 of straight up or down (-0.99 is the
+// unity's literal 0x820CC338). The coefficients are cleared with memset(this+0xD0, 0, 0x90)
+// (0x827C5378).
+// ---------------------------------------------------------------------------------------------
+void
+GlobalIrradianceManager::ComputeFrameCoeffs( const Vector3 lKeyLightDirection,
+                                             const Vector3 lSunFillColour,
+                                             const Vector3 lShadowFillColour,
+                                             const Vector3 lRightFillColour,
+                                             const Vector3 lLeftFillColour,
+                                             const Vector3 lUpFillColour,
+                                             const Vector3 lDownFillColour )
+{
+    const Vector3 lUpDirection( 0.0f, 1.0f, 0.0f );
+
+    CGS_ASSERT_AT( lKeyLightDirection.Y() <  0.99f, "lKeyLightDirection.Y() < 0.99f" , CGS_ARTIST_UNITY_BRNGLOBALIRRADIANCEMANAGER_CPP_FILE, 218);
+    CGS_ASSERT_AT( lKeyLightDirection.Y() > -0.99f, "lKeyLightDirection.Y() > -0.99f" , CGS_ARTIST_UNITY_BRNGLOBALIRRADIANCEMANAGER_CPP_FILE, 219);
+
+    Vector3 lSunFillDirection;
+    lSunFillDirection.Set( lKeyLightDirection.X(), 0.0f, lKeyLightDirection.Z() );
+    lSunFillDirection = Normalize( lSunFillDirection );
+
+    const Vector3 lRightDirection = Normalize( Cross( lUpDirection, lSunFillDirection ) );
+
+    memset( maFrameIrradianceCoeffs, 0, sizeof(maFrameIrradianceCoeffs) );
+
+    UpdateCoefficients( lSunFillColour,    -lSunFillDirection );
+    UpdateCoefficients( lShadowFillColour,  lSunFillDirection );
+    UpdateCoefficients( lUpFillColour,     -lUpDirection );
+    UpdateCoefficients( lDownFillColour,    lUpDirection );
+    UpdateCoefficients( lRightFillColour,  -lRightDirection );
+    UpdateCoefficients( lLeftFillColour,    lRightDirection );
+}
+
+// ---------------------------------------------------------------------------------------------
+// ComputeIrradianceMatrix @0x827B1160 (DWARF cpp:266)
+//
+// The Ramamoorthi & Hanrahan irradiance quadric for one colour channel, so that
+// E(n) = [n 1] * M * [n 1]^T. Each element is Matrix44::GetElem(row, column) =
+// KF_COMPUTE_MATRIX_Cn * lpIrradianceCoeffs[k][liChannel] (VecFloat * VecFloatRefIndex, the
+// swizzle-table store 0x8327F140 + 64 * column), row by row as ARTIST writes them; M[1][1] negates
+// C1 with the sign mask (0x827B126C..0x827B12BC). `this` is unused.
+// ---------------------------------------------------------------------------------------------
+void
+GlobalIrradianceManager::ComputeIrradianceMatrix( s32 liChannel,
+                                                  Vector3* lpIrradianceCoeffs,
+                                                  Matrix44& lMatrixOut )
+{
+    lMatrixOut.GetElem(0, 0) =  KF_COMPUTE_MATRIX_C1 * lpIrradianceCoeffs[8][liChannel];
+    lMatrixOut.GetElem(0, 1) =  KF_COMPUTE_MATRIX_C1 * lpIrradianceCoeffs[4][liChannel];
+    lMatrixOut.GetElem(0, 2) =  KF_COMPUTE_MATRIX_C1 * lpIrradianceCoeffs[7][liChannel];
+    lMatrixOut.GetElem(0, 3) =  KF_COMPUTE_MATRIX_C2 * lpIrradianceCoeffs[3][liChannel];
+
+    lMatrixOut.GetElem(1, 0) =  KF_COMPUTE_MATRIX_C1 * lpIrradianceCoeffs[4][liChannel];
+    lMatrixOut.GetElem(1, 1) = -KF_COMPUTE_MATRIX_C1 * lpIrradianceCoeffs[8][liChannel];
+    lMatrixOut.GetElem(1, 2) =  KF_COMPUTE_MATRIX_C1 * lpIrradianceCoeffs[5][liChannel];
+    lMatrixOut.GetElem(1, 3) =  KF_COMPUTE_MATRIX_C2 * lpIrradianceCoeffs[1][liChannel];
+
+    lMatrixOut.GetElem(2, 0) =  KF_COMPUTE_MATRIX_C1 * lpIrradianceCoeffs[7][liChannel];
+    lMatrixOut.GetElem(2, 1) =  KF_COMPUTE_MATRIX_C1 * lpIrradianceCoeffs[5][liChannel];
+    lMatrixOut.GetElem(2, 2) =  KF_COMPUTE_MATRIX_C3 * lpIrradianceCoeffs[6][liChannel];
+    lMatrixOut.GetElem(2, 3) =  KF_COMPUTE_MATRIX_C2 * lpIrradianceCoeffs[2][liChannel];
+
+    lMatrixOut.GetElem(3, 0) =  KF_COMPUTE_MATRIX_C2 * lpIrradianceCoeffs[3][liChannel];
+    lMatrixOut.GetElem(3, 1) =  KF_COMPUTE_MATRIX_C2 * lpIrradianceCoeffs[1][liChannel];
+    lMatrixOut.GetElem(3, 2) =  KF_COMPUTE_MATRIX_C2 * lpIrradianceCoeffs[2][liChannel];
+    lMatrixOut.GetElem(3, 3) =  KF_COMPUTE_MATRIX_C4 * lpIrradianceCoeffs[0][liChannel]
+                             -  KF_COMPUTE_MATRIX_C5 * lpIrradianceCoeffs[6][liChannel];
+}
+
+// ---------------------------------------------------------------------------------------------
+// UpdateCoefficients @0x827BEF70 (DWARF cpp:304; locals lX :306, lY :307, lZ :308)
+//
+// One directional radiance sample folded into the nine coefficients (L00, L1-1, L10, L11, L2-2,
+// L2-1, L20, L21, L22 at this+0xD0..+0x150): coeff += colour * basis, one vmaddfp each. lVector
+// is the direction the light arrives FROM.
+// ---------------------------------------------------------------------------------------------
+void
+GlobalIrradianceManager::UpdateCoefficients( const Vector3 lColour, const Vector3 lVector )
+{
+    const VecFloat lX = lVector.X();
+    const VecFloat lY = lVector.Y();
+    const VecFloat lZ = lVector.Z();
+
+    maFrameIrradianceCoeffs[0] += lColour * KF_UPDATE_COEFF_C1;
+    maFrameIrradianceCoeffs[1] += lColour * ( KF_UPDATE_COEFF_C2 * lY );
+    maFrameIrradianceCoeffs[2] += lColour * ( KF_UPDATE_COEFF_C2 * lZ );
+    maFrameIrradianceCoeffs[3] += lColour * ( KF_UPDATE_COEFF_C2 * lX );
+    maFrameIrradianceCoeffs[4] += lColour * ( KF_UPDATE_COEFF_C3 * lX * lY );
+    maFrameIrradianceCoeffs[5] += lColour * ( KF_UPDATE_COEFF_C3 * lY * lZ );
+    maFrameIrradianceCoeffs[7] += lColour * ( KF_UPDATE_COEFF_C3 * lX * lZ );
+    maFrameIrradianceCoeffs[6] += lColour * ( KF_UPDATE_COEFF_C4 * ( KF_THREE * lZ * lZ - KF_ONE ) );
+    maFrameIrradianceCoeffs[8] += lColour * ( KF_UPDATE_COEFF_C5 * ( lX * lX - lY * lY ) );
 }
 
 }

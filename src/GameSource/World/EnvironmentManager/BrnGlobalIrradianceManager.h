@@ -66,13 +66,13 @@ public:
     // ComputeIrradiance @ 0x827CA978. DWARF :54.
     // Runs ComputeFrameCoeffs over the six fills, then builds one irradiance matrix per
     // colour channel and caches the constant (n-independent) term as the average colour.
-    void ComputeIrradiance( const Vector3& lKeyLightDirection,
-                            const Vector3& lSunFillColour,
-                            const Vector3& lShadowFillColour,
-                            const Vector3& lRightFillColour,
-                            const Vector3& lLeftFillColour,
-                            const Vector3& lTopFillColour,
-                            const Vector3& lBottomFillColour );
+    void ComputeIrradiance( Vector3 lKeyLightDirection,
+                            Vector3 lSunFillColour,
+                            Vector3 lShadowFillColour,
+                            Vector3 lRightFillColour,
+                            Vector3 lLeftFillColour,
+                            Vector3 lTopFillColour,
+                            Vector3 lBottomFillColour );
 
     // GetIrradianceMatrix @ 0x827B0500. DWARF :57 `Matrix44 GetIrradianceMatrix(uint8_t) const`, by
     // value: the X360 asm takes the return buffer in r3, `this` in r4 and the channel in r5.
@@ -89,7 +89,7 @@ protected:
     // Accumulates one directional sample into the nine SH coefficients:
     //   maFrameIrradianceCoeffs[i] += lColour * Y_i(lVector)
     // lVector is the direction the light arrives FROM (see the .cpp banner for the proof).
-    void UpdateCoefficients( const Vector3& lColour, const Vector3& lVector );
+    void UpdateCoefficients( Vector3 lColour, Vector3 lVector );
 
     // ComputeIrradianceMatrix @ 0x827B1160. DWARF :77.
     // Builds the Ramamoorthi irradiance matrix for one colour channel out of the nine
@@ -99,18 +99,18 @@ protected:
     // the body only reads through it; the DWARF's .cpp rendering of lMatrixOut as
     // `const Matrix44 &` is a dwarfdump artefact -- every one of its sixteen elements is stored.
     void ComputeIrradianceMatrix( s32 liChannel, Vector3* lpIrradianceCoeffs,
-                                  Matrix44& lrMatrixOut );
+                                  Matrix44& lMatrixOut );
 
     // ComputeFrameCoeffs @ 0x827C5188. DWARF :87.
     // Builds the three-axis fill rig from the key-light direction and projects the six fill
     // colours onto the SH basis (clearing the coefficients first).
-    void ComputeFrameCoeffs( const Vector3& lKeyLightDirection,
-                             const Vector3& lSunFillColour,
-                             const Vector3& lShadowFillColour,
-                             const Vector3& lRightFillColour,
-                             const Vector3& lLeftFillColour,
-                             const Vector3& lUpFillColour,
-                             const Vector3& lDownFillColour );
+    void ComputeFrameCoeffs( Vector3 lKeyLightDirection,
+                             Vector3 lSunFillColour,
+                             Vector3 lShadowFillColour,
+                             Vector3 lRightFillColour,
+                             Vector3 lLeftFillColour,
+                             Vector3 lUpFillColour,
+                             Vector3 lDownFillColour );
 
 protected:
     Matrix44 maIrradianceMatrix[E_NUM_COLOURS];      // +0x000  DWARF :90

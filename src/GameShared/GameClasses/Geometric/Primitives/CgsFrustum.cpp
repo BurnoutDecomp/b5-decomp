@@ -255,57 +255,8 @@ namespace CgsGeometric
         return rw::math::vpu::Negate(lrPlaneVector);
     }
 
-    // ------------------------------------------------------------------------
-    // GetPlaneByIndex @ 0x8274EFE8
-    //
-    // r3 = sret Plane buffer, r4 = this, r5 = luPlaneIndex. Asserts index < 8,
-    // then, on the batch chosen by (index >= 4), builds a permute from
-    // lvsl(4 * (index & 3)) and gathers the four SoA component lanes:
-    //   index < 4 : lanes at this+0x00 / +0x10 / +0x20 / +0x30
-    //   index >= 4: lanes at this+0x40 / +0x50 / +0x60 / +0x70
-    // The four broadcast components are packed [Nx, Ny, Nz, offset] into an AoS
-    // vector and handed to VectorToPlane. Lowered to the per-lane gather below.
-    // ------------------------------------------------------------------------
-    rw::collision::Plane Frustum::GetPlaneByIndex(u32 luPlaneIndex) const
-    {
-        CGS_ASSERT(luPlaneIndex < 8, "luPlaneIndex < 8");
-
-        const u32 luLane  = luPlaneIndex & 3;
-        const u32 luBatch = (luPlaneIndex >= 4) ? 4u : 0u;   // 4 SoA lanes per batch
-
-        Vector4 lPlaneVector;
-        lPlaneVector.mV.x = LaneGet(maSwizzledPlanes[luBatch + 0], luLane);   // Nx
-        lPlaneVector.mV.y = LaneGet(maSwizzledPlanes[luBatch + 1], luLane);   // Ny
-        lPlaneVector.mV.z = LaneGet(maSwizzledPlanes[luBatch + 2], luLane);   // Nz
-        lPlaneVector.mV.w = LaneGet(maSwizzledPlanes[luBatch + 3], luLane);   // signed offset
-        return VectorToPlane(lPlaneVector);
-    }
-
-    // ------------------------------------------------------------------------
-    // SetPlaneByIndex @ 0x827BAA48
-    //
-    // r3 = this, r4 = luPlaneIndex, r5 = lrPlane. Asserts index < 8, packs the
-    // plane into its stored (negated) AoS form via PlaneToVector, then, using a
-    // per-lane insert mask keyed by ((index & 3) << 6), scatters each component
-    // into float lane (index & 3) of the matching SoA vector -- the batch chosen
-    // by (index >= 4), the same +0x00/+0x40 split GetPlaneByIndex reads back.
-    // The register left in r3 by the asm is leftover mask-address scheduling, not
-    // a source-level return value; the setter returns void.
-    // ------------------------------------------------------------------------
-    void Frustum::SetPlaneByIndex(u32 luPlaneIndex, const rw::collision::Plane& lrPlane)
-    {
-        CGS_ASSERT(luPlaneIndex < 8, "luPlaneIndex < 8");
-
-        const Vector4 lPlaneVector = PlaneToVector(lrPlane);
-
-        const u32 luLane  = luPlaneIndex & 3;
-        const u32 luBatch = (luPlaneIndex >= 4) ? 4u : 0u;
-
-        LaneSet(maSwizzledPlanes[luBatch + 0], luLane, lPlaneVector.mV.x);   // Nx
-        LaneSet(maSwizzledPlanes[luBatch + 1], luLane, lPlaneVector.mV.y);   // Ny
-        LaneSet(maSwizzledPlanes[luBatch + 2], luLane, lPlaneVector.mV.z);   // Nz
-        LaneSet(maSwizzledPlanes[luBatch + 3], luLane, lPlaneVector.mV.w);   // signed offset
-    }
+    // GetPlaneByIndex @ 0x8274EFE8 and SetPlaneByIndex @ 0x827BAA48 are header-inline
+    // (CgsFrustum.h, their h:242 / h:296 asserts).
 
     // ------------------------------------------------------------------------
     // SetFromRwFrustum @ 0x82839FA8

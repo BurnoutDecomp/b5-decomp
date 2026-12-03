@@ -14,6 +14,9 @@
 #include "vendor/renderware/collision/Plane.hpp"  // rw::collision::Plane (VectorToPlane return)
 #include "GameShared/GameClasses/Geometric/Primitives/CgsSphere.h"  // CgsGeometric::Sphere (IsSphereInFrustum arg)
 
+// ARTIST's __FILE__ for this header's inline asserts (0x820C1058, through the GameShared include path).
+#define CGS_ARTIST_CGSFRUSTUM_FILE "..\\..\\..\\GameShared\\GameClasses\\Geometric/Primitives/CgsFrustum.h"
+
 namespace CgsGraphics
 {
     struct CameraRwFrustum;   // GameShared/GameClasses/Graphics/CgsCamera.h
@@ -57,19 +60,21 @@ namespace CgsGeometric
         {
             CGS_ASSERT_AT(lePlaneId >= PlaneLeft && lePlaneId <= PlaneNear,
                           "lePlaneId >= PlaneLeft && lePlaneId <= PlaneNear",
-                          "..\\..\\..\\GameShared\\GameClasses\\Geometric/Primitives/CgsFrustum.h", 320);
+                          CGS_ARTIST_CGSFRUSTUM_FILE, 320);
             return GetPlaneByIndex(static_cast<u32>(lePlaneId));
         }
 
         // GetPlaneByIndex @ 0x8274EFE8 (CgsFrustum.h:242 assert) -- gather the
         // plane at luPlaneIndex out of the swizzled SoA lanes into an AoS vector
         // and return it (via VectorToPlane). Asserts luPlaneIndex < 8.
+        // Header-inline: body below the class.
         rw::collision::Plane GetPlaneByIndex(u32 luPlaneIndex) const;
 
-        // SetPlaneByIndex @ 0x827BAA48 (CgsFrustum.h:296 assert) -- pack lrPlane
+        // SetPlaneByIndex @ 0x827BAA48 (CgsFrustum.h:296 assert) -- pack lPlane
         // (via PlaneToVector) and scatter its four components into the swizzled
-        // SoA lane for luPlaneIndex. Asserts luPlaneIndex < 8.
-        void SetPlaneByIndex(u32 luPlaneIndex, const rw::collision::Plane& lrPlane);
+        // SoA lane for luPlaneIndex. Asserts luPlaneIndex < 8. Header-inline: body
+        // below the class.
+        void SetPlaneByIndex(u32 luPlaneIndex, const rw::collision::Plane& lPlane);
 
         // IsSphereInFrustum @ 0x828AF020 -- true iff lrSphere is on the inside
         // half-space of all 8 stored planes (SoA per-plane signed-distance test).
@@ -105,4 +110,59 @@ namespace CgsGeometric
         // SetPlaneByIndex @ 0x827BAA48.
         Vector4 PlaneToVector(const rw::collision::Plane& lrPlane);
     };
+
+    // GetPlaneByIndex @ 0x8274EFE8 is header-inline in the original: its assert bakes the
+    // header path (0x820C1058) at line 242 (li r5,0xF2), DWARF lists it (locals lPlaneOut h:243,
+    // luComponent h:244) in the BrnTrafficUnity2, BrnWorldUnity, CgsGeometricUnity and
+    // CgsSceneManagerUnity CUs, and ARTIST calls VectorToPlane (CgsFrustum.cpp, 0x82840DB0) out
+    // of line from it. The four lane reads build
+    // the AoS vector through rwmath's Vector4(VecFloatRefIndex x4) (lvsl/vspltw splats, then the
+    // 0x82CDA3C0 / 0x82CDA400 permutes and vsldoi 8), one block per batch (cmplwi 4 / bge). Each
+    // arm hands the caller's return slot straight to VectorToPlane (mr r3,r30 at 0x8274F034, the
+    // same r3 at 0x8274F0A8), so each returns the call; DWARF's lPlaneOut is declared, unused.
+    inline rw::collision::Plane Frustum::GetPlaneByIndex(u32 luPlaneIndex) const
+    {
+        CGS_ASSERT_AT(luPlaneIndex < 8, "luPlaneIndex < 8", CGS_ARTIST_CGSFRUSTUM_FILE, 242);
+        rw::collision::Plane lPlaneOut;
+        u32 luComponent = luPlaneIndex & 3;
+        if (luPlaneIndex < 4)
+        {
+            return VectorToPlane(Vector4(maSwizzledPlanes[0][luComponent], maSwizzledPlanes[1][luComponent],
+                                         maSwizzledPlanes[2][luComponent], maSwizzledPlanes[3][luComponent]));
+        }
+        else
+        {
+            return VectorToPlane(Vector4(maSwizzledPlanes[4][luComponent], maSwizzledPlanes[5][luComponent],
+                                         maSwizzledPlanes[6][luComponent], maSwizzledPlanes[7][luComponent]));
+        }
+    }
+
+    // SetPlaneByIndex @ 0x827BAA48 is header-inline in the original: its assert bakes the
+    // header path (0x820C1058) at line 296 (li r5,0x128), DWARF lists it (locals lPlaneVec h:297,
+    // luComponent h:299) in the BrnWorldUnity CU only, and ARTIST's one out-of-line copy sits among that unity's members,
+    // calling PlaneToVector (CgsFrustum.cpp, 0x82839550) out of line. Each component goes into
+    // lane luComponent of its swizzled lane vector through the VecFloatRefIndex store
+    // (gSwizzleStoreConstants[luComponent * 4 + S], 0x8327F140; source lane S = x/y/z/w), one
+    // straight-line block per batch (cmplwi 4 / bge at 0x827BAAA0).
+    inline void Frustum::SetPlaneByIndex(u32 luPlaneIndex, const rw::collision::Plane& lPlane)
+    {
+        CGS_ASSERT_AT(luPlaneIndex < 8, "luPlaneIndex < 8", CGS_ARTIST_CGSFRUSTUM_FILE, 296);
+        Vector4 lPlaneVec = PlaneToVector(lPlane);
+
+        u32 luComponent = luPlaneIndex & 3;
+        if (luPlaneIndex < 4)
+        {
+            maSwizzledPlanes[0][luComponent] = lPlaneVec.X();
+            maSwizzledPlanes[1][luComponent] = lPlaneVec.Y();
+            maSwizzledPlanes[2][luComponent] = lPlaneVec.Z();
+            maSwizzledPlanes[3][luComponent] = lPlaneVec.W();
+        }
+        else
+        {
+            maSwizzledPlanes[4][luComponent] = lPlaneVec.X();
+            maSwizzledPlanes[5][luComponent] = lPlaneVec.Y();
+            maSwizzledPlanes[6][luComponent] = lPlaneVec.Z();
+            maSwizzledPlanes[7][luComponent] = lPlaneVec.W();
+        }
+    }
 }
