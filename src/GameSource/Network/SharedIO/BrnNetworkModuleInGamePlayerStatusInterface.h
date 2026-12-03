@@ -166,8 +166,8 @@ namespace BrnNetwork
                 {
                     maInGamePlayerData[i].Clear();
                 }
-                macGameName[0] = 0;
-                miNumPlayers = 0;
+                miNumPlayers = 0;      // the reference header's Clear (:211) ends here
+                macGameName[0] = 0;    // X360 addition: ARTIST 0x8237698C / 0x82376990 store +0x9E4 first
             }
             // Header-inline on the console: OutputPlayerStatusInfo stores the +0x9E4 word directly.
             void                          SetNumPlayers(s32 liNumPlayers) { miNumPlayers = liNumPlayers; }
