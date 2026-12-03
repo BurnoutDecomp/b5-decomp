@@ -292,36 +292,17 @@ namespace CgsPhysics
 
     // ===================== DriveData =======================================
 
-    // Inlined by the console into PhysicsSimulationModule::PhysicsSimulationModule
-    // @0x827DF250..0x827DF294 (KI_SIZE == 1, so it is fully unrolled there): the two
-    // 32-byte DriveDynamics records at mDriveData+0x40 (maDynamics[0]) and +0x60
-    // (maScaledDynamics[0]) are zeroed field by field -- `stfs 0.0f` at +0/+4/+8 and
-    // `stw 0` at +0xC for mLinear, then the same at +0x10/+0x14/+0x18/+0x1C for
-    // mAngular. f0 is flt_82001CC0 == 0.0f (image bytes 00000000); r9 == 0, and
-    // rw::physics::NO_DRIVE == 0. maFrames / maRWDrives / maGameIDs / mabUsedSlot are
-    // NOT written by the constructor.
-    DriveData::DriveData()
-    {
-        // ⚠️ THE EIGHT ZERO-STORES PER RECORD MOVED, THEY DID NOT DISAPPEAR (task #143).
-        // This loop used to spell them out by hand -- `lDynamics.mLinear.mfSpring = 0.0f;`
-        // and seven more, twice -- against the FORKED `CgsPhysics::DriveDynamics` that this
-        // header no longer declares. `DriveDynamics` is now the real rw::physics class, whose
-        // DWARF-declared `Params()` (drivedynamics.h:32) performs exactly those four stores
-        // per Params. So the console's `stfs 0.0f` x3 + `stw 0` at +0/+4/+8/+0xC, twice per
-        // record and twice over for the two arrays (@0x827DF250..0x827DF294), is now emitted
-        // BY THE TYPE THAT OWNS THE FIELDS -- which is what "default-construct every entry"
-        // in the banner above always claimed this was.
-        //
-        // ⚠️ The explicit re-assignment is kept rather than left to the array's own default
-        // construction: maFrames / maRWDrives / maGameIDs / mabUsedSlot are deliberately NOT
-        // touched by the console here, and relying on implicit construction of the whole
-        // object would be a different program.
-        for (s32 li = 0; li < KI_SIZE; ++li)
-        {
-            maDynamics[li]       = DriveDynamics();   // 0x827DF250.. per-Params zero stores
-            maScaledDynamics[li] = DriveDynamics();   // 0x827DF274.. the same four again
-        }
+    // DriveData has no user constructor (DWARF CgsPhysicsSimulationModule.h:197 declares none): the implicit
+    // one default-constructs maDynamics[] and maScaledDynamics[] -- DriveDynamics' own Params() (drivedynamics.h:32)
+    // stores `stfs 0.0f` x3 + `stw 0` per Params -- and leaves maFrames / maRWDrives / maGameIDs /
+    // mabUsedSlot alone, exactly what the console's inlined copy does in
+    // PhysicsSimulationModule::PhysicsSimulationModule @0x827DF250..0x827DF294 (KI_SIZE == 1, fully unrolled:
+    // mDriveData+0x40 = maDynamics[0], +0x60 = maScaledDynamics[0]).
 
+    // X360: inlined into PhysicsSimulationModule::Construct as the single
+    // `stb r11(=0), 0x47C0(r31)` (mDriveData + 0x90 == &mabUsedSlot[0]).
+    void DriveData::Clear()
+    {
         // ---- layout pins. Every one of these is X360-EXACT *and* host-invariant:
         // the single Drive* slot at +0x80 is followed by an 8-aligned DriveId, which
         // lands maGameIDs at +0x88 on both ABIs, so nothing here widens.
@@ -332,12 +313,7 @@ namespace CgsPhysics
         CGS_STATIC_ASSERT((offsetof(DriveData, maGameIDs)        == 136), "maGameIDs @+0x88 (8-aligned after the Drive* slot)");
         CGS_STATIC_ASSERT((offsetof(DriveData, mabUsedSlot)      == 144), "mabUsedSlot @+0x90 (asm stb 0, 0x47C0(r31) == mDriveData+0x90)");
         CGS_STATIC_ASSERT((sizeof(DriveData)                     == 160), "sizeof(DriveData) == 0xA0 == 0x47D0 - 0x4730");
-    }
 
-    // X360: inlined into PhysicsSimulationModule::Construct as the single
-    // `stb r11(=0), 0x47C0(r31)` (mDriveData + 0x90 == &mabUsedSlot[0]).
-    void DriveData::Clear()
-    {
         for (s32 li = 0; li < KI_SIZE; ++li)
         {
             mabUsedSlot[li] = false;

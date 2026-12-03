@@ -117,23 +117,10 @@ struct CpuMonitors
 
 struct Environment
 {
-    // Host-safety default state (the X360 has no distinct Environment ctor -- the
-    // owning Logic::Module's ctor stores + Construct() establish everything; this
-    // zero-init only guards the pre-Construct window on the host).
+    // No constructor: the X360 has no distinct Environment ctor and DWARF declares none. The owning
+    // Logic::Module's constructor (0x827E0FD0) builds the two members that have constructors in place
+    // (mMicrophoneSystem, mDynamicMixer) and nothing else; Construct() below establishes the rest.
     void SetModuleParams(const ModuleParams& arParams) { mModuleParams = arParams; }
-
-    Environment()
-        : mpAllocator(0)
-        , mu32StateManagerCount(0)
-        , mfGameTime(0.0f)
-    {
-        for (s32 liSlot = 0; liSlot < KI_MAX_NUMBER_OF_STATES; ++liSlot)
-            mapStateManagers[liSlot] = 0;
-        mModuleParams.mu16MaxVoiceProxies   = 0;
-        mModuleParams.mu16MaxContentProxies = 0;
-        mModuleParams.mu16MaxStateManagers  = 0;
-        mCpuMonitors.Construct();
-    }
 
     // @ 0x8268D050 (DWARF h:245). Adopt the spec (allocator asserted, cpp:66),
     // zero the manager map, wire + create the dynamic mixer, register the four

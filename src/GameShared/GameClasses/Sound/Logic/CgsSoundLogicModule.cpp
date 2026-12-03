@@ -55,14 +55,10 @@ namespace
 // ---------------------------------------------------------------------------
 Module::Module()
     : CgsModule::ModuleSingleBuffered()
-    , mpLogicInputBuffer(0)
-    , mpLogicOutputBuffer(0)
-    , muUniqueId(0)
-    , muInstanceIndex(0)
-    , mpAllocator(0)
-    , mePrepareStage(eModulePrepareStart)
-    , meReleaseStage(eModuleReleaseDone)
 {
+    // The console's constructor stores nothing for mpLogicInputBuffer / mpLogicOutputBuffer /
+    // muUniqueId / muInstanceIndex / mpAllocator / mePrepareStage / meReleaseStage: Construct()
+    // (0x826C4230) sets every one of them.
 }
 
 // ---------------------------------------------------------------------------

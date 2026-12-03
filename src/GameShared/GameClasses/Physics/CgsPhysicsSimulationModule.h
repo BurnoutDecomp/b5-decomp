@@ -342,13 +342,12 @@ namespace CgsPhysics
     public:
         static const s32 KI_SIZE = 1;
 
-        // Default-construct every maDynamics[]/maScaledDynamics[] entry. Inlined by
-        // the console into PhysicsSimulationModule::PhysicsSimulationModule
-        // @0x827DF1E0 (0x827DF250..0x827DF294), which zeroes the two 32-byte
-        // records at this+0x4770 and this+0x4790 -- i.e. mDriveData+0x40 and +0x60
-        // -- field by field: three `stfs 0.0f` + one `stw 0` per Params, twice per
-        // record. maFrames / maRWDrives / maGameIDs / mabUsedSlot are NOT touched.
-        DriveData();
+        // DWARF CgsPhysicsSimulationModule.h:197 declares no constructor: the implicit one default-constructs
+        // every maDynamics[] / maScaledDynamics[] entry (DriveDynamics' own Params() stores) and nothing else,
+        // inlined by the console into PhysicsSimulationModule::PhysicsSimulationModule @0x827DF1E0
+        // (0x827DF250..0x827DF294), which zeroes the two 32-byte records at this+0x4770 and this+0x4790 --
+        // i.e. mDriveData+0x40 and +0x60 -- field by field: three `stfs 0.0f` + one `stw 0` per Params, twice
+        // per record. maFrames / maRWDrives / maGameIDs / mabUsedSlot are NOT touched.
 
         // DWARF CgsPhysicsSimulationModule.h:202. No out-of-line symbol -- inlined
         // into PhysicsSimulationModule::Construct @0x828A1EE8 as the single
