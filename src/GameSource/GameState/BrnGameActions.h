@@ -519,6 +519,7 @@ enum EGameActionType
     E_ACTION_CANCEL_CRASH_BREAKER               = 136,   // debug info 128 (+8); size 4
     E_ACTION_AFTERTOUCH                         = 178,   // debug info 170 (+8); size 12
     E_ACTION_HUD_MESSAGE_PLAYER_CAN_SKIP_CRASH  = 261,   // debug info 254 (+7); size 1
+    E_ACTION_HUD_MESSAGE_JUMP_FAILED            = 265,   // DWARF 258 (+7); StuntManager::Update 0x8239F9A0 li r5 0x109, size 1
     // DWARF BrnGameActions.h:26, same value on the X360: EffectsModule::HandleGameActions
     // @0x82296FD8 handles it as `case 16` -- `(payload & 0x80) == 0x80 && payload[+28] != -1`
     // then the "Cannot find the RaceCarInterface" / "Invalid RaceCarIndex" asserts at
@@ -1154,6 +1155,11 @@ struct ProgressionProfileDataAction : public GameAction<E_ACTION_PROGRESSION_PRO
 // DWARF BrnGameActions.h: empty action; ARTIST case42 posts size1.
 struct PlayerCrashEndingSoonAction : public GameAction<E_ACTION_PLAYER_CRASH_ENDING_SOON> {};
 CGS_STATIC_ASSERT((sizeof(PlayerCrashEndingSoonAction) == 1), "empty crash-ending action");
+
+// DWARF BrnGameActions.h:4758 -- an empty action. StuntManager::Update @0x8239F99C posts it with
+// size 1 and no store to the record (the stack byte is never written).
+struct HUDMessageJumpFailedAction : public GameAction<E_ACTION_HUD_MESSAGE_JUMP_FAILED> {};
+CGS_STATIC_ASSERT((sizeof(HUDMessageJumpFailedAction) == 1), "empty jump-failed action");
 
 // [L4 WORLDVFX 2026-09-27] DWARF BrnGameActions.h:2959 -- an empty action. OnProfileLoaded @0x82397310
 // posts it with size 1 (`AddEvent(a3, v14, 194, 1)`, v14 an untouched stack byte): the world's answer is

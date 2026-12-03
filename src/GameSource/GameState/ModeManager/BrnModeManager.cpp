@@ -2135,11 +2135,10 @@ void ModeManager::SendFinishedModeAction(GameStateModuleIO::GameActionQueue* lpG
         return;
     }
 
-    // One byte, posted UNINITIALISED by the console (the stack slot is never written) -- the same
-    // shape GameStateModule::RequestUnpause uses; zeroed here so the queue image is deterministic.
-    u8 lacFinishedMode[1] = { 0 };
-    lpGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(lacFinishedMode),
-                                GameStateModuleIO::E_ACTION_FINISHED_MODE_NOTIFY, 1);
+    // The one-byte action-35 record, posted without a store (ARTIST 0x823436A0..0x823436B0: the
+    // stack slot is never written), through the typed post (DWARF AddGameAction<T>).
+    GameStateModuleIO::FinishedModeNotifyAction lFinishedModeAction;   // DWARF local name, cpp:3021
+    lpGameActionQueue->AddGameAction(lFinishedModeAction);
 }
 
 // ============================================================================

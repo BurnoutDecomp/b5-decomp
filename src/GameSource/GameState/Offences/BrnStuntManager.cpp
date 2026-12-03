@@ -61,9 +61,9 @@ namespace
 
 
     // Event-type ids posted onto the action queue (X360 li r5 immediates). These are slots of the
-    // GameStateModuleIO action-event enum; only the four this TU emits are named here.
+    // GameStateModuleIO action-event enum; only the ones this TU still posts raw are named here
+    // (Update's 265 is the typed DWARF HUDMessageJumpFailedAction now).
     // FLAG: enumerator NAMES not recovered (the X360 passes the raw integer); ids are asm-exact.
-    const s32 KI_EVENT_HUD_JUMP_FAILED = 265;   // Update          (size 1)
     const s32 KI_EVENT_ON_JUMP_START   = 56;    // UpdateJumps      (size 24)
     const s32 KI_EVENT_SHOW_JUMP_NAME  = 57;    // UpdateJumps      (size 8)
 
@@ -450,8 +450,8 @@ void StuntManager::Update(GameStateModuleIO::GameActionQueue* lpActionQueue,
     // (*(1120*idx + base + 1914), the RaceCarState crash bit). When crashing while a first-time jump
     // attempt was armed, latch the "need to send failure" flag; when no longer crashing, fire the
     // jump-failed HUD message once.
-    const bool lbPlayerCrashing = lpActiveRaceCarInterface->IsPlayerCarCrashing();
-    if (lbPlayerCrashing)
+    // No local: DWARF lists only lJumpFailedAction in Update (BrnStuntManager.cpp:291).
+    if (lpActiveRaceCarInterface->IsPlayerCarCrashing())
     {
         if (mbIsAttemptingJumpForFirstTime)
         {
@@ -461,19 +461,16 @@ void StuntManager::Update(GameStateModuleIO::GameActionQueue* lpActionQueue,
     }
     else if (mbNeedToSendJumpFailureMessage)
     {
-        // type 265, size 1: HUDMessageJumpFailedAction (a 1-byte payload).
-        // FLAG: payload contents not recovered (the X360 passes an uninitialised 1-byte stack slot);
-        // emitted as a single zero byte.
-        u8 lJumpFailedAction = 0;
-        lpActionQueue->AddEvent(
-            reinterpret_cast<const CgsModule::Event*>(&lJumpFailedAction), KI_EVENT_HUD_JUMP_FAILED, 1);
+        // DWARF HUDMessageJumpFailedAction (BrnGameActions.h:4758), empty: X360 id 265, size 1,
+        // the record byte never written (ARTIST 0x8239F99C..0x8239F9AC).
+        GameStateModuleIO::HUDMessageJumpFailedAction lJumpFailedAction;
+        lpActionQueue->AddGameAction(lJumpFailedAction);
         mbNeedToSendJumpFailureMessage = false;
     }
 
-    const bool lbPlayerActive = lpActiveRaceCarInterface->IsPlayerCarActive();
-    const bool lbPlayerCrashingNow = lpActiveRaceCarInterface->IsPlayerCarCrashing();
-
-    if (!lbPlayerActive || lbPlayerCrashingNow)
+    // No locals: ARTIST tests IsPlayerCarActive before it reads the crash state (0x8239F9FC);
+    // DWARF's call order is IsPlayerCarCrashing, IsPlayerCarActive, IsPlayerCarCrashing.
+    if (!lpActiveRaceCarInterface->IsPlayerCarActive() || lpActiveRaceCarInterface->IsPlayerCarCrashing())
     {
         // Player inactive / crashing -> drop the latched element + any active jump.
         mpLastStuntOrSmashElement = 0;   // v8[383]
