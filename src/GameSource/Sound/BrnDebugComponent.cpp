@@ -683,17 +683,21 @@ void DebugComponent::UpdateMaxRpmDisplay()
     if (!BrnSound::Vehicles::Engines::KI_MONITOR_MAX_RPM)
         return;
 
+    // DWARF (_compile/BrnSoundUnity.cpp) locals in order: liRpm cpp:712, lDebugInterface :714,
+    // lDebugRender :715, lMetrics :716, KF_POSITION_DISPLAY_SIZE :718, lacBuffer :720. ARTIST
+    // converts the RPM before the DebugInterface constructor (0x8268922C..0x82689234).
+    const s32 liRpm = static_cast<s32>(BrnSound::Vehicles::Engines::gfMaxRpmMonitor);
     CgsDev::DebugInterface lDebugInterface;
-    CgsDev::DebugRender& lRender = lDebugInterface.Get2dRender();
-    static_cast<void>(lDebugInterface.GetUI()); // present in the original call sequence
+    CgsDev::DebugRender& lDebugRender = lDebugInterface.Get2dRender();
+    static_cast<void>(lDebugInterface.GetUI()); // lMetrics :716 (only the GetUI call survives)
 
-    char lacText[32];
-    CgsCore::SPrintf(lacText, 32, "MAX RPM [%d]",
-                     static_cast<s32>(BrnSound::Vehicles::Engines::gfMaxRpmMonitor));
+    const f32 KF_POSITION_DISPLAY_SIZE = 12.0f;
+    char lacBuffer[32];
+    CgsCore::SPrintf(lacBuffer, 32, "MAX RPM [%d]", liRpm);
     const Vector2 lPosition(40.0f, 30.0f);
-    lRender.Draw2DTextJustified(lacText, lPosition,
-                                CgsDev::DebugRender::E_JUSTIFY_LEFT,
-                                12.0f, rw::RGBA(255, 255, 255, 255));
+    lDebugRender.Draw2DTextJustified(lacBuffer, lPosition,
+                                     CgsDev::DebugRender::E_JUSTIFY_LEFT,
+                                     KF_POSITION_DISPLAY_SIZE, rw::RGBA(255, 255, 255, 255));
 }
 
 // ARTIST 0x826A12C0. i=0..24 corresponds to the highest set bit of (1u << i) in

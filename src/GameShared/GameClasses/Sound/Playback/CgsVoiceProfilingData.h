@@ -4,6 +4,10 @@
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 
+// ARTIST's __FILE__ for this header's inline asserts (0x820AE0E8).
+#define CGS_VOICE_PROFILING_DATA_H_FILE \
+    "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsVoiceProfilingData.h"
+
 // ============================================================================
 // GameShared/GameClasses/Sound/Playback/CgsVoiceProfilingData.h  (DWARF home)
 //
@@ -112,7 +116,9 @@ namespace Playback
         f32 GetMostRecentTime() const         { return mfMostRecentTime; }
         f32 GetTimeByIndex(u32 au32Index) const
         {
-            CGS_ASSERT(au32Index < N, "luIndex < KU_AVERAGING_HISTORY_ENTRY");
+            // ARTIST Statistics::DrawGraph 0x826A1548: line 180 of this header (string 0x820AE0E8).
+            CGS_ASSERT_AT(au32Index < N, "luIndex < KU_AVERAGING_HISTORY_ENTRY",
+                CGS_VOICE_PROFILING_DATA_H_FILE, 180);
             return mafAveragingHistory[au32Index];
         }
 

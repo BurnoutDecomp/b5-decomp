@@ -107,7 +107,9 @@ namespace Deformation
 
         // X360 0x825B97F8. Mark the selected rig's "render car part" detach flag (the asm flags the
         // part matching giDebugOnlyRenderThisCarPart). The body's part-scan asserts "No longer works".
-        void DetachPart();
+        // DWARF BrnDeformationDebugComponent.h:173 `void DetachPart(void*)`: the registered callback
+        // itself (r3 = the component), no member wrapper.
+        static void DetachPart(void* lpData);
 
         // ---- debug-menu callbacks (registered as VariableCallbackFunction / DebugCallbackFunction).
         //      These are static so they can be taken as plain C function pointers; the X360 passes the
@@ -120,7 +122,6 @@ namespace Deformation
         static void OnSelectedPointChange(void* lpValue, void* lpUserData);        // X360 0x825DF688
         static void OnPointPositionChange(void* lpValue, void* lpUserData);        // X360 0x825B98F8
         static void OnSensorPositionChange(void* lpValue, void* lpUserData);       // sensor X/Y/Z/scratch edit
-        static void DetachPartCallback(void* lpUserData);                          // wraps DetachPart
 
         // The compression-tuning change forwards (registered for the joint penetration/force +
         // angular-velocity sliders); declared-only -- their bodies are separate TUs (the asm registers

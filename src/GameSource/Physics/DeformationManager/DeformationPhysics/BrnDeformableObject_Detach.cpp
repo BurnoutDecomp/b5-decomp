@@ -159,8 +159,11 @@ namespace BrnPhysics
 namespace Deformation
 {
     bool kbAllowRandomPartDetachment = true;          // ARTIST 0x82F2A344
-    f32  kfAngularVelocityDecay = 0.99000001f;        // initializer @0x82C5D6D8
-    f32  kfAngularVelocityForDetachment = 8.0f;       // initializer @0x82C5D6B0
+    // VecFloat tunables: ARTIST's dynamic initialisers 0x82C5D6D8 / 0x82C5D6B0 splat a rodata
+    // float into the 16-byte slots 0x82FB9BA0 / 0x82FB9AA0 (VecFloat(const float&): stfs, lvlx,
+    // vspltw), and the debug callback stores them through VecFloat::operator=(float) (0x825B9790).
+    VecFloat kfAngularVelocityDecay(0.99000001f);
+    VecFloat kfAngularVelocityForDetachment(8.0f);
 
     // MakeDetachedPart / TestJointForBreaking free hooks REMOVED 2026-08-27 -- both real bodies are
     // mounted and are now called by name on lpPartMgr (see the file header).
@@ -524,7 +527,7 @@ namespace Deformation
         // frame; at any other step it is the frame-rate-independent equivalent, which matters on a
         // host that does not hold 60.
         const f32 lfDecayFactor =
-            std::exp( std::log( kfAngularVelocityDecay ) * ( lfTimeStep * KF_ANGULAR_DECAY_REFERENCE_RATE ) );
+            std::exp( std::log( kfAngularVelocityDecay.GetFloat() ) * ( lfTimeStep * KF_ANGULAR_DECAY_REFERENCE_RATE ) );
         lfSum *= lfDecayFactor;
         {
             const VecFloat lAggregateValue(lfSum);
@@ -533,7 +536,7 @@ namespace Deformation
 
         // (2) over-threshold test: 0x8263A9A8 vcmpgtfp. sum > kfAngularVelocityForDetachment (8.0),
         // all-lanes bit. Below threshold returns (the sum is kept).
-        if ( !( lfSum > kfAngularVelocityForDetachment ) )
+        if ( !( lfSum > kfAngularVelocityForDetachment.GetFloat() ) )
             return;
 
         // (3) force a random attached jointed part to hinge off. 0x8263A9BC..0x8263AA08: ONE LCG

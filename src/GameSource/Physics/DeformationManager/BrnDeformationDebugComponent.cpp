@@ -59,6 +59,10 @@
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
 namespace renderengine { extern u32 guPresentCount; }
 
+// ARTIST compiled this file through the GameSource unity (string 0x820924B8).
+#define KAC_DEFORMATION_DEBUG_COMPONENT_FILE \
+    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/DeformationManager/BrnDeformationDebugComponent.cpp"
+
 namespace BrnPhysics
 {
 namespace Deformation
@@ -111,10 +115,10 @@ namespace Deformation
     extern f32 kfPartExtraGravity;
     extern f32 kfPartDynamicFriction;
     extern f32 kfPartStaticFriction;
-    extern f32 kfJointPenetrationMultiplier;
-    extern f32 kfJointForceMultiplier;
-    extern f32 kfAngularVelocityForDetachment;
-    extern f32 kfAngularVelocityDecay;
+    extern VecFloat kfJointPenetrationMultiplier;     // BrnPhysicalBodyPart.cpp (VecFloat slots)
+    extern VecFloat kfJointForceMultiplier;
+    extern VecFloat kfAngularVelocityForDetachment;   // BrnDeformableObject_Detach.cpp
+    extern VecFloat kfAngularVelocityDecay;
 
     extern bool kbAllowDeformationDebug;
     extern bool kbAllowRandomPartDetachment;
@@ -239,27 +243,31 @@ namespace Deformation
     {
         DeformationDebugComponent* lpThis = static_cast<DeformationDebugComponent*>(lpUserData);
 
-        DeformableObject* lpRig = lpThis->mpSelectedRig;
-        if ( lpRig == 0 )
+        // DWARF lists no rig local (lpThis :2221 only): the rig is read through lpThis.
+        if ( lpThis->mpSelectedRig == 0 )
         {
             return;
         }
 
-        const s32 liPoint        = lpThis->miSelectedPoint;
-        const s32 liNumTagPoints = lpRig->GetNumTagPointsDebug();
-        if ( liPoint >= liNumTagPoints )
+        // DWARF (_compile/BrnPhysicsUnity2.cpp): a TagPoint* lpPoint block (cpp:2228) then an
+        // IKDrivenPoint* lpPoint block (cpp:2236); ARTIST 0x825DF6A0 tests the tag range first and
+        // reads each lane in place through the const Vector3& GetPosition (lfs, no vector copy).
+        // The friend component reads miNumTagPoints / maTagPoints / maDrivenPoints directly: DWARF
+        // DeformableObject has no point accessors (the inline ones reorder the two loads).
+        if ( lpThis->miSelectedPoint < lpThis->mpSelectedRig->miNumTagPoints )
         {
-            const Vector3 lvPos = lpRig->GetDrivenPointDebug( liPoint - liNumTagPoints ).GetPosition();
-            lpThis->mfPointX = lvPos.mV.x;
-            lpThis->mfPointY = lvPos.mV.y;
-            lpThis->mfPointZ = lvPos.mV.z;
+            TagPoint* lpPoint = &lpThis->mpSelectedRig->maTagPoints[lpThis->miSelectedPoint];
+            lpThis->mfPointX = lpPoint->GetPosition().GetX();
+            lpThis->mfPointY = lpPoint->GetPosition().GetY();
+            lpThis->mfPointZ = lpPoint->GetPosition().GetZ();
         }
         else
         {
-            const Vector3& lvPos = lpRig->GetTagPointDebug( liPoint ).GetPosition();
-            lpThis->mfPointX = lvPos.mV.x;
-            lpThis->mfPointY = lvPos.mV.y;
-            lpThis->mfPointZ = lvPos.mV.z;
+            IKDrivenPoint* lpPoint = &lpThis->mpSelectedRig->maDrivenPoints[
+                lpThis->miSelectedPoint - lpThis->mpSelectedRig->miNumTagPoints];
+            lpThis->mfPointX = lpPoint->GetPosition().GetX();
+            lpThis->mfPointY = lpPoint->GetPosition().GetY();
+            lpThis->mfPointZ = lpPoint->GetPosition().GetZ();
         }
     }
 
@@ -273,24 +281,23 @@ namespace Deformation
     {
         DeformationDebugComponent* lpThis = static_cast<DeformationDebugComponent*>(lpUserData);
 
-        DeformableObject* lpRig = lpThis->mpSelectedRig;
-        const s32 liPoint        = lpThis->miSelectedPoint;
-        const s32 liNumTagPoints = lpRig->GetNumTagPointsDebug();
-
-        const Vector3 lvNewPos(lpThis->mfPointX, lpThis->mfPointY, lpThis->mfPointZ);
-
-        if ( liPoint >= liNumTagPoints )
+        // DWARF (_compile/BrnPhysicsUnity2.cpp) lists only lpThis (cpp:2199) and a Vector3
+        // temporary per arm: ARTIST 0x825B994C / 0x825B9958 / 0x825B9990 re-reads the rig through
+        // lpThis after each store; the tag range is tested first (bge to the driven arm).
+        if ( lpThis->miSelectedPoint < lpThis->mpSelectedRig->miNumTagPoints )
         {
-            // Driven point: keep the w lane (distance-to-A), overwrite xyz.
-            IKDrivenPoint& lrPoint = lpRig->GetDrivenPointDebug( liPoint - liNumTagPoints );
-            lrPoint.SetPosition( lvNewPos );
+            lpThis->mpSelectedRig->maTagPoints[lpThis->miSelectedPoint].SetPosition(
+                Vector3( lpThis->mfPointX, lpThis->mfPointY, lpThis->mfPointZ ) );
         }
         else
         {
-            lpRig->GetTagPointDebug( liPoint ).SetPosition( lvNewPos );
+            // Driven point: keep the w lane (distance-to-A), overwrite xyz.
+            lpThis->mpSelectedRig->maDrivenPoints[
+                lpThis->miSelectedPoint - lpThis->mpSelectedRig->miNumTagPoints].SetPosition(
+                Vector3( lpThis->mfPointX, lpThis->mfPointY, lpThis->mfPointZ ) );
         }
 
-        lpRig->SetDeformedThisFrameDebug();
+        lpThis->mpSelectedRig->SetDeformedThisFrameDebug();
     }
 
     // X360 0x825B9898.  The callback ignores the edited value pointer and writes the complete
@@ -337,30 +344,24 @@ namespace Deformation
             return;
         }
 
-        // ARTIST 826073CC/3D8 use cmplwi: negative stored bits are invalid.
-        const u32 luPreset = static_cast<u32>(lpThis->miCompressPreset);
-        f32 lfScale;
-        if ( luPreset == E_COMPRESS_NONE )
+        // ARTIST 0x826073C8..0x826073DC: a switch on the preset (cmplwi: an unsigned range test),
+        // the default arm a streamed assert (DWARF lStrStream cpp:2009).
+        switch ( lpThis->miCompressPreset )
         {
-            lfScale = 0.0f;
-        }
-        else if ( luPreset == E_COMPRESS_MAX_DRIVETIME )
-        {
+        case E_COMPRESS_NONE:
+            lpThis->CompressSelectedRig( 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f );
+            break;
+        case E_COMPRESS_MAX_DRIVETIME:
             lpThis->CompressSelectedRig( 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f );
             lpThis->CompressSelectedRig_MaxDrivetime();
-            return;
+            break;
+        case E_COMPRESS_MAX_TOTAL:
+            lpThis->CompressSelectedRig( 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f );
+            break;
+        default:
+            CGS_FAIL_STREAM_AT( "Invalid compression preset", KAC_DEFORMATION_DEBUG_COMPONENT_FILE, 2009 );
+            break;
         }
-        else if ( luPreset >= 3u )
-        {
-            CGS_FAIL( "Invalid compression preset" );   // BrnDeformationDebugComponent.cpp:2009
-            return;
-        }
-        else   // E_COMPRESS_MAX_TOTAL
-        {
-            lfScale = 1.0f;
-        }
-
-        lpThis->CompressSelectedRig( lfScale, lfScale, lfScale, lfScale, lfScale, lfScale );
     }
 
     // X360 0x825DF030.  Rebuild every local sensor position from its streamed rest position and
@@ -491,31 +492,29 @@ namespace Deformation
     // one matching giDebugOnlyRenderThisCarPart (and fires the legacy "No longer works" assert if found),
     // then sets the rig's detach flag. The scan is a no-op tripwire; the meaningful effect is the flag.
     // =============================================================================================
-    void DeformationDebugComponent::DetachPart()
+    // DWARF (_compile/BrnPhysicsUnity2.cpp) locals: lpThis :2055, liRenderIndexToDetach :2057,
+    // lpDeformationRig :2060, lHandlingBody :2066 (unused, no code), liPartIndex :2069, lpPart :2072.
+    // ARTIST reads the render index before the rig (0x825B9814) and re-reads the rig through
+    // lpThis for the final flag (0x825B9878).
+    void DeformationDebugComponent::DetachPart(void* lpData)
     {
-        DeformableObject* lpRig = mpSelectedRig;
-        if ( lpRig == 0 )
+        DeformationDebugComponent* lpThis = static_cast<DeformationDebugComponent*>(lpData);
+        const s32 liRenderIndexToDetach = giDebugOnlyRenderThisCarPart;
+        DeformableObject* lpDeformationRig = lpThis->mpSelectedRig;
+        if ( lpDeformationRig != 0 )
         {
-            return;
-        }
-
-        const s32 liNumParts = lpRig->GetNumIKPartsDebug();
-        for ( s32 liPart = 0; liPart < liNumParts; ++liPart )
-        {
-            if ( lpRig->GetIKPartDebug( liPart ).GetMeshId() == giDebugOnlyRenderThisCarPart )
+            for ( s32 liPartIndex = 0; liPartIndex < lpDeformationRig->GetNumIKPartsDebug(); ++liPartIndex )
             {
-                CGS_FAIL( "No longer works" );   // BrnDeformationDebugComponent.cpp:2075
-                break;
+                IKBodyPart* lpPart = &lpDeformationRig->GetIKPartDebug( liPartIndex );
+                if ( lpPart->GetMeshId() == liRenderIndexToDetach )
+                {
+                    CGS_FAIL_AT( "No longer works", KAC_DEFORMATION_DEBUG_COMPONENT_FILE, 2075 );
+                    break;
+                }
             }
+
+            lpThis->mpSelectedRig->SetDeformedThisFrameDebug();
         }
-
-        lpRig->SetDeformedThisFrameDebug();
-    }
-
-    // Static thunk so DetachPart can be registered as a DebugCallbackFunction (void(*)(void*)).
-    void DeformationDebugComponent::DetachPartCallback(void* lpUserData)
-    {
-        static_cast<DeformationDebugComponent*>(lpUserData)->DetachPart();
     }
 
     // X360 0x825B9708 / 0x825B9740.  The console stores a splat VecFloat; the PC physics
@@ -616,7 +615,7 @@ namespace Deformation
         RegisterVariable( &giDebugOnlyRenderThisCarPart,   KPC_GROUP_RENDER, "Render car part" );
 
         RegisterFunction( &ResetSensors,     this, "Reset Sensors" );
-        RegisterFunction( &DetachPartCallback, this, "Detach part" );
+        RegisterFunction( &DetachPart, this, "Detach part" );
         RegisterFunction( &ResetSelectedRig, this, "Reset selected rig" );
 
         RegisterVariable( &kbAllowDeformationDebug,     KPC_GROUP_FLAGS, "Allow deformation debug" );
@@ -1141,8 +1140,7 @@ namespace Deformation
         CgsDev::DebugComponent::Construct();
 
         CGS_ASSERT_AT(lpDeformationManager != 0, "lpDeformationManager != NULL",
-            "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
-            "../Physics/DeformationManager/BrnDeformationDebugComponent.cpp", 158 /* ARTIST 0x826064B0 */);
+            KAC_DEFORMATION_DEBUG_COMPONENT_FILE, 158 /* ARTIST 0x826064B0 */);
         mpDeformationManager = lpDeformationManager;
 
         mfCompressRightSide = 0.0f;
@@ -1253,6 +1251,12 @@ namespace Deformation
         DeformationSensor& lrSensor = lpRig->GetSensorDebug( liSensor );
         lpThis->mpSelectedSensor = &lrSensor;
 
+        // ARTIST 0x825DF36C..0x825DF3B0 re-reads the sphere pointer for each lane, copies the
+        // centre by value (Sphere::GetPosition, DWARF CgsSphere.h:37, inlined: lvx) and reads the
+        // lane through VecFloatRef<axis>::operator float: `GetLocalSpaceSphere()->GetPosition().GetX()`
+        // per lane. That form is exact only once GetPosition is header-inline in CgsSphere.h (out of
+        // this lane; logged as a conductor request); with the out-of-line copy it calls 0x825B27F8
+        // three times, so the direct lane reads stay until then.
         const Vector3Plus& lvCentre = lrSensor.GetLocalSpaceSphere()->mData;
         lpThis->mfSensorX       = lvCentre.mV.x;
         lpThis->mfSensorY       = lvCentre.mV.y;

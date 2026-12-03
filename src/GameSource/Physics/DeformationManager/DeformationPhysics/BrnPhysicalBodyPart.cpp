@@ -165,8 +165,10 @@ namespace Deformation
     f32 kfPartInertiaMultiplier   = 1.2f;          // RECOVERED 0x82F2A384
     f32 kfPartDynamicFriction     = 0.300000012f;  // RECOVERED 0x82F2A140
     f32 kfPartStaticFriction      = 0.300000012f;  // RECOVERED 0x82F2A144
-    f32 kfJointPenetrationMultiplier = 1.5f;       // dynamic initializer @0x82C5DD78
-    f32 kfJointForceMultiplier       = 0.40000001f;// dynamic initializer @0x82C5DDA0
+    // VecFloat tunables: the dynamic initialisers 0x82C5DD78 / 0x82C5DDA0 splat flt_820945DC /
+    // flt_8200473C into the 16-byte slots 0x82FB95D0 / 0x82FB96F0 (VecFloat(const float&)).
+    VecFloat kfJointPenetrationMultiplier(1.5f);
+    VecFloat kfJointForceMultiplier(0.40000001f);
 
     // ----- AddToSim's own three numeric inputs ----------------------------------------------------
     // The fat-box rounding margin AddToSim hands ComputeFatBoxInertia: `lfs f4, flt_82001CC0`
@@ -1825,7 +1827,7 @@ namespace Deformation
         {
             const f32 lfCensusMaxStress = lpActiveJoint->GetMaxStress();
             const f32 lfCensusPen = mLocalInitialJointPositionPlusLimitStress.GetPlus()
-                                  * kfJointPenetrationMultiplier;
+                                  * kfJointPenetrationMultiplier.GetFloat();
             ++gxJbPenHist[JbDecade(lfCensusMaxStress > 0.0f ? (lfCensusPen / lfCensusMaxStress) : 0.0f)];
         }
 
@@ -1937,7 +1939,7 @@ namespace Deformation
             if (lbAxisEngaged)
             {
                 const __vector4 vForce = __vmsum3fp(vDetach, vWorldAxis);
-                const __vector4 vScaledForce = __vmulfp(__vandc(vForce, vSign), XMVectorReplicate(kfJointForceMultiplier));
+                const __vector4 vScaledForce = __vmulfp(__vandc(vForce, vSign), kfJointForceMultiplier.mV);
                 unsigned int luForceCR = 0;
                 __vcmpgtfpR(vScaledForce, XMVectorReplicate(lfMaxStress), &luForceCR);
                 if (XMComparisonAllTrue(luForceCR))
@@ -1949,7 +1951,7 @@ namespace Deformation
         // scales by kfJointPenetrationMultiplier.
         {
             const f32 lfPenetration = mLocalInitialJointPositionPlusLimitStress.GetPlus();   // +400 w
-            const f32 lfScaledPenetration = lfPenetration * kfJointPenetrationMultiplier;
+            const f32 lfScaledPenetration = lfPenetration * kfJointPenetrationMultiplier.GetFloat();
             if ( lfScaledPenetration > lfMaxStress )
             {
                 lbBreak = true;   // v34 = 1

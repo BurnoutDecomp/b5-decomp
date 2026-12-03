@@ -679,12 +679,10 @@ namespace BrnPhysics
     // the queue arrives in the SECOND argument register and the first, the `this` slot, is dead
     // on entry, so there is exactly one parameter.)
     //
-    // AUDITED 2026-09-20, nothing dropped. The bucket index is the owner byte scaled to the s32
-    // stride (the console folds the shift and the *4 into one rotate-and-mask), both bound
-    // asserts are here with their own owner, the tally skips a zero-length queue, the report loop
-    // re-tests the message filter every row, and the width is 35 in all three places. The
-    // instruction-count gap is entirely the two inlined AppendFormat format-state dispatches
-    // (the "%d" vs "0x%X" selection the stream operators hide here) plus assert scaffolding.
+    // The bucket index is the owner byte scaled to the s32 stride (the console folds the shift
+    // and the *4 into one rotate-and-mask), both bound asserts are here with their own owner, the
+    // tally skips a zero-length queue, the report loop re-tests the message filter every row, and
+    // the width is 35 in all three places.
     // =================================================================================================
     void PhysicsModule::CheckContactQueueSize(
         const CgsPhysics::PhysicsSimulationIO::InputBuffer::InAddContactQueue* lpContactQueue )
@@ -694,38 +692,34 @@ namespace BrnPhysics
             return;   // queue not full -- nothing to report
         }
 
-        // Per-entity-type-owner contact histogram (each contact feeds two owner buckets).
-        s32 laOwnerCounts[KI_X360_ENTITYTYPE_HISTOGRAM_WIDTH] = { 0 };
-
-        for (s32 liIndex = 0; liIndex < lpContactQueue->GetLength(); ++liIndex)
+        // Per-entity-type-owner contact histogram (each contact feeds two owner buckets). DWARF
+        // (_compile/BrnPhysicsUnity.cpp) locals: laiContactCounts :559, liOwnerIndex :560 (the
+        // clearing loop; ARTIST 0x825A1124..0x825A1138 stores 35 zero words), liContactIndex :566,
+        // lpContactEvent :568. Each bucket is incremented unconditionally after its assert
+        // (ARTIST 0x825A11BC / 0x825A11F8): no bounds guard.
+        s32 laiContactCounts[KI_X360_ENTITYTYPE_HISTOGRAM_WIDTH];
+        for (s32 liOwnerIndex = 0; liOwnerIndex < KI_X360_ENTITYTYPE_HISTOGRAM_WIDTH; ++liOwnerIndex)
         {
-            const InAddPotentialContact& lrContactEvent = lpContactQueue->GetEvent(liIndex);
-
-            // Host bounds guard on the increments (the console's rlwinm masks the bucket to
-            // (owner & 0xFF)*4 and writes whatever stack byte that hits when the tripwire above
-            // has already fired; the host skips the out-of-bounds write instead -- diagnostics
-            // only, nothing live changes).
-            const u32 luOwnerA = GetIdOwner(lrContactEvent.mIDA);
-            CGS_ASSERT_AT(luOwnerA < static_cast<u32>(KI_X360_ENTITYTYPE_HISTOGRAM_WIDTH), "lpContactEvent->mIDA.GetEntityIDOwner() < BrnWorld::E_ENTITYTYPE_COUNT", KAC_BRIDGE_FUNCTIONS_FILE, 570);   // :570
-            if (luOwnerA < static_cast<u32>(KI_X360_ENTITYTYPE_HISTOGRAM_WIDTH))
-            {
-                ++laOwnerCounts[luOwnerA];
-            }
-
-            const u32 luOwnerB = GetIdOwner(lrContactEvent.mIDB);
-            CGS_ASSERT_AT(luOwnerB < static_cast<u32>(KI_X360_ENTITYTYPE_HISTOGRAM_WIDTH), "lpContactEvent->mIDB.GetEntityIDOwner() < BrnWorld::E_ENTITYTYPE_COUNT", KAC_BRIDGE_FUNCTIONS_FILE, 573);   // :573
-            if (luOwnerB < static_cast<u32>(KI_X360_ENTITYTYPE_HISTOGRAM_WIDTH))
-            {
-                ++laOwnerCounts[luOwnerB];
-            }
+            laiContactCounts[liOwnerIndex] = 0;
         }
 
-        for (s32 liOwner = 0; liOwner < KI_X360_ENTITYTYPE_HISTOGRAM_WIDTH; ++liOwner)
+        for (s32 liContactIndex = 0; liContactIndex < lpContactQueue->GetLength(); ++liContactIndex)
+        {
+            const InAddPotentialContact* lpContactEvent = &lpContactQueue->GetEvent(liContactIndex);
+
+            CGS_ASSERT_AT(GetIdOwner(lpContactEvent->mIDA) < static_cast<u32>(KI_X360_ENTITYTYPE_HISTOGRAM_WIDTH), "lpContactEvent->mIDA.GetEntityIDOwner() < BrnWorld::E_ENTITYTYPE_COUNT", KAC_BRIDGE_FUNCTIONS_FILE, 570);   // :570
+            laiContactCounts[GetIdOwner(lpContactEvent->mIDA)]++;
+
+            CGS_ASSERT_AT(GetIdOwner(lpContactEvent->mIDB) < static_cast<u32>(KI_X360_ENTITYTYPE_HISTOGRAM_WIDTH), "lpContactEvent->mIDB.GetEntityIDOwner() < BrnWorld::E_ENTITYTYPE_COUNT", KAC_BRIDGE_FUNCTIONS_FILE, 573);   // :573
+            laiContactCounts[GetIdOwner(lpContactEvent->mIDB)]++;
+        }
+
+        for (s32 liOwnerIndex = 0; liOwnerIndex < KI_X360_ENTITYTYPE_HISTOGRAM_WIDTH; ++liOwnerIndex)
         {
             if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
             {
-                *CgsDev::Log::gpDebugPrint << "Owner id: " << liOwner
-                                           << " Contact count: " << laOwnerCounts[liOwner] << "\n";
+                *CgsDev::Log::gpDebugPrint << "Owner id: " << liOwnerIndex
+                                           << " Contact count: " << laiContactCounts[liOwnerIndex] << "\n";
             }
         }
 

@@ -10,6 +10,10 @@
 #include <cstdio>
 #include <cmath>
 
+// ARTIST compiled this file as BrnSoundStatistics.cpp through the GameSource unity (0x820AFF28).
+#define BRN_SOUNDSTATISTICS_CPP_FILE \
+    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/BrnSoundStatistics.cpp"
+
 // BrnRootSoundModule.cpp owns the four real allocator wrappers (DecFIGS :57..60).
 extern CgsSound::TestBed::Allocator gRwacTestBedAlloc;
 extern CgsSound::TestBed::Allocator gCsisTestBedAlloc;
@@ -101,16 +105,20 @@ void Statistics::DrawGraph(CgsDev::Debug2DImmediateRender* lpRender,
                            CgsSound::Playback::VoiceProfilingData<128>* lpVoiceProfilingData,
                            rw::RGBA lColour)
 {
-    CGS_ASSERT(lpVoiceProfilingData, "lpVoiceProfilingData");
+    // ARTIST 0x826A14B0: BrnSoundStatistics.cpp:87 on the unity path (string 0x820AFF28); DWARF
+    // locals lfX :89, luHistoryIndex :92, lv2LineStart :94, then lfTime :99 / lv2LineEnd :101.
+    CGS_ASSERT_AT(lpVoiceProfilingData, "lpVoiceProfilingData", BRN_SOUNDSTATISTICS_CPP_FILE, 87);
+    f32 lfX = 126.875f;
+    u32 luHistoryIndex;
     Vector2 lv2LineStart(120.0f,
         700.0f - lpVoiceProfilingData->GetTimeByIndex(127) * 6.0f);
-    f32 lfX = 126.875f;
-    for (u32 luHistoryIndex = 128; luHistoryIndex != 0; --luHistoryIndex)
+    for (luHistoryIndex = 128; luHistoryIndex != 0; --luHistoryIndex)
     {
         const f32 lfTime = lpVoiceProfilingData->GetTimeByIndex(luHistoryIndex - 1);
         const Vector2 lv2LineEnd(lfX, 700.0f - lfTime * 6.0f);
+        // ARTIST lays the red arm first and branches to lColour on `blt` (0x826A158C).
         lpRender->DrawLine(lv2LineStart, lv2LineEnd,
-                           lfTime < 99.0f ? lColour : rw::RGBA(255, 0, 0, 255));
+                           lfTime >= 99.0f ? rw::RGBA(255, 0, 0, 255) : lColour);
         lv2LineStart = lv2LineEnd;
         lfX += 6.875f;
     }
