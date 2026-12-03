@@ -1236,7 +1236,7 @@ void HudMessageAnalyzer::HandleRoadRuleFailed(const GuiEventRoadRuleFail* lpEven
 
     // Unknown rule type -- assert then fall back to the time-rule presentation
     // (cpp:4887; streamed on the X360, folded static).
-    CGS_FAIL("Unknown road rule type failed:  Showing time by default");
+    CGS_FAIL_STREAM_AT("Unknown road rule type failed: " << lpEvent->meRuleType << " Showing time by default \n", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 4887);
 
     if (lpEvent->mbRoadRuledByLocalPlayer)
     {
@@ -1339,7 +1339,7 @@ void HudMessageAnalyzer::HandleChallengeEnded(const GuiChallengeEndEvent* lpEven
     default:
         // X360 streamed assert ("Unknown Challenge Status " << status << "\n"),
         // folded to a static tripwire (cpp:5280).
-        CGS_FAIL("Unknown Challenge Status ");
+        CGS_FAIL_STREAM_AT("Unknown Challenge Status " << lpEvent->meChallengeStatus << "\n", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 5280);
         break;
     }
 }
@@ -2150,7 +2150,7 @@ void HudMessageAnalyzer::ProcessInputEvent(const CgsModule::Event* lpEvent,
                                 default:
                                     // X360 streams "Invalid state : " + meMessageType (folded); the
                                     // release flow continues (lbValid untouched).
-                                    CGS_FAIL("Invalid state : ");   // cpp:1305
+                                    CGS_FAIL_STREAM_AT("Invalid state : " << lpHudMessageEvent->meMessageType << "\n", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 1305);   // cpp:1305
                                     break;
                             }
 
@@ -2886,7 +2886,7 @@ void HudMessageAnalyzer::HandleRivalryChangeEvent(const GuiRivalryStatusChange* 
 
     default:
         // X360 streamed assert (BeginAssert + StrStream + FireAssert @cpp:3229), folded.
-        CGS_FAIL("Undefined Rivalry Status");
+        CGS_FAIL_STREAM_AT("Undefined Rivalry Status ( " << lpEvent->meNewStatus << " ) \n", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3229);
         break;
     }
 }
@@ -4123,7 +4123,7 @@ void HudMessageAnalyzer::TriggerChallengeEndedMessage()
             // 7-entry table (the three in-range zero slots are filtered above). The console
             // streams the offending status into the assert buffer and, crucially, returns
             // WITHOUT firing and WITHOUT clearing the flag.
-            CGS_FAIL("Flag should not be set to trigger this in this state");  // cpp:5599
+            CGS_FAIL_STREAM_AT("Flag should not be set to trigger this in this state " << mChallengedEndedData.meChallengeStatus << "\n", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 5599);  // cpp:5599
             return;
     }
 

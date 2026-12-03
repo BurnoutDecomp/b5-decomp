@@ -116,7 +116,7 @@ void PreloadOverlayState::Update()
     default:
         // cpp:141 -- the X360 streams "Invalid State : " + meInternalState + " !";
         // folded static per convention.
-        CGS_FAIL("Invalid State : ");
+        CGS_FAIL_STREAM_AT("Invalid State : " << meInternalState << " !", CGS_ARTIST_FILE, 141);
         break;
     }
 

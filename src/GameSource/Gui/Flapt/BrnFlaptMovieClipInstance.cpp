@@ -574,7 +574,7 @@ void MovieClipInstance::FireTrigger(s32 leTriggerType, u16 luArg) const
         break;
 
     default:
-        CGS_FAIL("Invalid trigger type for FLApt");
+        CGS_FAIL_STREAM_AT("Invalid trigger type for FLApt: " << leTriggerType, CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 577);
         break;
     }
 }

@@ -37,11 +37,6 @@ namespace BrnGui
 
         typedef CgsModule::VariableEventQueue<18432, 16> BootInQueue;
 
-        // The event-64 record: the GUI module posts the cache pointer each frame.
-        struct GuiEventCacheReady : public CgsModule::Event
-        {
-            GuiCache* mpGuiCache;
-        };
 
         // The boot GUI sub-ids/channels the X360 uses (BootVideos::Update @0x82478778).
         const s32 KI_EVENT_APT_TRIGGER    = 21;    // Apt trigger (kind + unique id + component-name pointer)
@@ -209,7 +204,7 @@ namespace BrnGui
                 // and play the EA logo with the keep-memory byte set.
                 if (liEventId == KI_EVENT_CACHE_READY)
                 {
-                    GuiCache* lpCache = reinterpret_cast<const GuiEventCacheReady*>(lpEvent)->mpGuiCache;
+                    GuiCache* lpCache = reinterpret_cast<const GuiEventCache*>(lpEvent)->mpCachePointer;
                     CGS_ASSERT_STREAM_AT(lpCache != 0, "Invalid cache in BootVideos::Update", CGS_ARTIST_BRNBOOTVIDEOS_FILE, 197);
                     mpGuiCache = lpCache;
                     PlayVideoByName(mpStateInterface, "EAFranchise", /*keepMemory*/ true);

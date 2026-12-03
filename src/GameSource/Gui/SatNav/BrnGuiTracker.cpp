@@ -599,7 +599,7 @@ namespace BrnGui
             default:
                 // The console streams the icon type after the text into the assert buffer;
                 // the static head is passed through (the house convention for streamed asserts).
-                CGS_FAIL("Route request mechanism can't deal with items of type ");
+                CGS_FAIL_STREAM_AT("Route request mechanism can't deal with items of type " << lpInTrackedItem->meIconType << "\n", CGS_ARTIST_FILE, 457);
                 break;
         }
     }

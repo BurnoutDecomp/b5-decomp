@@ -110,10 +110,6 @@ namespace BrnGui
             f32 mfYAxis;   // +0x08
         };
 
-        struct GuiCachePayload : public CgsModule::Event
-        {
-            GuiCache* mpCache;   // +0x00
-        };
 
         // ---- out-queue wire records ------------------------------------------------------
         // { 4, 266, 12, the request }, channel 40, 16 bytes.
@@ -352,13 +348,13 @@ namespace BrnGui
     // ================================================================================
     void OnlineNews::HandleGuiCacheEvent(const CgsModule::Event* lpEvent)
     {
-        const GuiCachePayload* lpPayload = static_cast<const GuiCachePayload*>(lpEvent);
+        const GuiEventCache* lpCacheEvent = static_cast<const GuiEventCache*>(lpEvent);
 
-        CGS_ASSERT_STREAM_AT(lpPayload->mpCache != 0, "Invalid cache in OnlineNews::HandleGuiCacheEvent", CGS_ARTIST_FILE, 443);
+        CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer != 0, "Invalid cache in OnlineNews::HandleGuiCacheEvent", CGS_ARTIST_FILE, 443);
 
         if (mpGuiCache == 0)
         {
-            mpGuiCache = lpPayload->mpCache;
+            mpGuiCache = lpCacheEvent->mpCachePointer;
             mpGuiCache->AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mToggleText.GetName());
             mpGuiCache->AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mNewsText.GetName());
         }

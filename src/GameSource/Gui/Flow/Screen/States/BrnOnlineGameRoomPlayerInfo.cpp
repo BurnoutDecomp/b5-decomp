@@ -494,7 +494,7 @@ namespace BrnGui
                         // cpp:701 -- streamed as "Invalid car select type : " << type << "\n";
                         // lowered to the static text per project policy. Non-fatal: the X360
                         // falls straight through into the plain car-select transition.
-                        CGS_FAIL("Invalid car select type : ");
+                        CGS_FAIL_STREAM_AT("Invalid car select type : " << liEventId << "\n", CGS_ARTIST_FILE, 701);
                         SendStateEvent("TO_CSELECT");
                     }
                     break;
@@ -3315,7 +3315,7 @@ namespace BrnGui
             // << "\n" into CgsDev::Assert::gpcMessageBuffer before FireAssert; modelled
             // through CGS_ASSERT per this tree's assert-machinery convention (the live
             // value is not re-streamed). No ids are written on this path.
-            CGS_FAIL("Unknown security value");
+            CGS_FAIL_STREAM_AT("Unknown security value of " << mpGuiCache->GetOnlineGameModeOptions()->meSecurity << "\n", CGS_ARTIST_FILE, 3167);
             break;
         }
 
@@ -4889,14 +4889,6 @@ namespace BrnGui
         // ---- AddEvent channel (the out-queue selector word) ---------------------------
 
 
-        // ---- in-queue payload view -----------------------------------------------------
-        // The handler reads a single word at payload +0 and treats it as the GuiCache
-        // pointer (`lwz r11, 0(r27)` at 0x824A3DF0, re-read at 0x824A3E8C). DWARF param
-        // type is const GuiEventCache*.
-        struct GuiEventCachePayload : public CgsModule::Event
-        {
-            GuiCache* mpGuiCache;   // +0x00
-        };
 
         // ---- out-queue wire record -----------------------------------------------------
         // OutputGuiEvent<BrnGui::GuiEventNetworkGameOptionsRequest>: the request carries no
@@ -4934,18 +4926,18 @@ namespace BrnGui
     // ------------------------------------------------------ HandleGuiCacheEvent @0x824A3DD8
     void OnlineGameRoomPlayerInfo::HandleGuiCacheEvent(const CgsModule::Event* lpEvent)
     {
-        const GuiEventCachePayload* lpCacheEvent =
-            reinterpret_cast<const GuiEventCachePayload*>(lpEvent);
+        const GuiEventCache* lpCacheEvent =
+            reinterpret_cast<const GuiEventCache*>(lpEvent);
 
         // Non-fatal (BeginAssert / FireAssert / EndAssert, no early-out) -- the X360 falls
         // straight through into the body, so the null cache is latched as-is.
-        CGS_ASSERT_STREAM_AT(lpCacheEvent->mpGuiCache != 0,
+        CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer != 0,
     "Invalid cache in HandleGuiCacheEvent::Update", CGS_ARTIST_FILE, 924);   // cpp:924
 
         // ---- first arrival: latch the cache and open the lobby ------------------------
         if (mpGuiCache == 0)
         {
-            mpGuiCache = lpCacheEvent->mpGuiCache;
+            mpGuiCache = lpCacheEvent->mpCachePointer;
 
             // The two "we are mid online-game-start" gates the menu path set on the way in.
             mpGuiCache->mbOnlineStartPending            = false;   // GuiCache +0x4B53
@@ -6272,7 +6264,7 @@ namespace BrnGui
 
             default:
                 // The console streams the row after the text; lowered to the static text.
-                CGS_FAIL("Unknown option ");
+                CGS_FAIL_STREAM_AT("Unknown option " << liRow, CGS_ARTIST_FILE, 4619);
                 break;
         }
     }

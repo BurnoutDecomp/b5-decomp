@@ -373,7 +373,7 @@ void InGameMessageRenderer::ResetYPos()
             break;
 
         default:
-            CGS_FAIL("Invalid ticker mode  in InGameMessageRenderer::ResetYPos\n");  // :1925
+            CGS_FAIL_STREAM_AT("Invalid ticker mode " << meTickerMode << " in InGameMessageRenderer::ResetYPos\n", CGS_ARTIST_FILE, 1925);  // :1925
             break;
     }
 }

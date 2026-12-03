@@ -155,7 +155,7 @@ void PausedHudState::Update()
                 break;
             default:
                 // :128 -- the console streams the offending value after the text.
-                CGS_FAIL("Invalid state in event : ");
+                CGS_FAIL_STREAM_AT("Invalid state in event : " << lpiPayload[0] << "\n", CGS_ARTIST_BRNPAUSEDHUDSTATE_FILE, 128);
                 break;
             }
             continue;

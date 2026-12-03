@@ -480,7 +480,7 @@ void MainMapRenderer::UpdateAlphaForFadeState()
         break;
 
     default:
-        CGS_FAIL("Unhandled fade state in MainMapRenderer::GetAlphaForFadeState");
+        CGS_FAIL_STREAM_AT("Unhandled fade state " << meFadeState << " in MainMapRenderer::GetAlphaForFadeState\n", CGS_ARTIST_FILE, 1258);
         mu8Alpha = KU8_MAX_ALPHA;   // the assert arm falls into the FADESTATE_NONE store
         break;
     }
@@ -748,7 +748,7 @@ void MainMapRenderer::RenderComponent(CgsGui::ImRendererSet* lpRendererSet)
     {
         // Console line 492, streamed as "Unhandled map type <n> in
         // MainMapRenderer::RenderComponent()"; the arm still falls onto the background mask.
-        CGS_FAIL("Unhandled map type in MainMapRenderer::RenderComponent()");
+        CGS_FAIL_STREAM_AT("Unhandled map type " << mRenderMainMapEvent.meMapType << " in MainMapRenderer::RenderComponent()\n", CGS_ARTIST_FILE, 492);
     }
 
     // The mask covers the whole published view rect at the mask texture's full UV range

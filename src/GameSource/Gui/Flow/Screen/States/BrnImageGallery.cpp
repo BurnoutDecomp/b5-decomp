@@ -802,7 +802,7 @@ namespace BrnGui
         if (liSlot < 0 || liSlot >= 3)
         {
             // The console streams "Invalid slot index passed through from online : " << slot.
-            CGS_FAIL("Invalid slot index passed through from online : ");
+            CGS_FAIL_STREAM_AT("Invalid slot index passed through from online : " << liSlot << "\n", CGS_ARTIST_FILE, 1312);
             return;
         }
 
@@ -993,7 +993,7 @@ namespace BrnGui
             case E_GUI_IMAGE_CATEGORIES_RULEBREAKER:  return GameStateModuleIO::E_IMAGE_GALLERY_TYPE_ROAD_RULE_MUGSHOT;
             case E_GUI_IMAGE_CATEGORIES_PHOTO_FINISH: return GameStateModuleIO::E_IMAGE_GALLERY_TYPE_VICTORY_MUGSHOT;
             default:
-                CGS_FAIL("Invalid image category in Image Gallery : ");
+                CGS_FAIL_STREAM_AT("Invalid image category in Image Gallery : " << leImageCategory << "\n", CGS_ARTIST_FILE, 1217);
                 return GameStateModuleIO::E_IMAGE_GALLERY_TYPE_FREEBURN_MUGSHOT;
         }
     }

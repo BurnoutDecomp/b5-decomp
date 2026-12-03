@@ -152,10 +152,6 @@ namespace
         f32 mfYAxis;
     };
 
-    struct GuiCachePayload : public CgsModule::Event
-    {
-        GuiCache* mpCache;
-    };
 
     // The game-state cache mirrors the pointer-free 10 * 44 byte event array at +0xA800.
     // This is a typed view of that named storage member, matching OnlineGameOptionsSummary.
@@ -418,11 +414,11 @@ namespace
 
     void OnlineSelectRoute::HandleGuiCacheEvent(const CgsModule::Event* lpEvent)
     {
-        const GuiCachePayload* lpCacheEvent = static_cast<const GuiCachePayload*>(lpEvent);
-        CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCache, "Invalid cache in HandleGuiCacheEvent::Update", CGS_ARTIST_FILE, 1400);
+        const GuiEventCache* lpCacheEvent = static_cast<const GuiEventCache*>(lpEvent);
+        CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer, "Invalid cache in HandleGuiCacheEvent::Update", CGS_ARTIST_FILE, 1400);
         if (mpGuiCache == 0)
         {
-            mpGuiCache = lpCacheEvent->mpCache;
+            mpGuiCache = lpCacheEvent->mpCachePointer;
             CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 1405);
             mpIconManager = mpGuiCache->GetMapIconManager();
             CGS_ASSERT_AT(mpIconManager, "mpIconManager", CGS_ARTIST_FILE, 1408);
@@ -952,7 +948,7 @@ namespace
         }
         else
         {
-            CGS_FAIL("Invalid select round value");
+            CGS_FAIL_STREAM_AT("Invalid select round value of " << leDirection << "\n", CGS_ARTIST_FILE, 2342);
         }
 
         mSelectRoutes.SetCurrentRound(liNextRound);
@@ -1056,7 +1052,7 @@ namespace
                 break;
 
             default:
-                CGS_FAIL("Unhandled menu item type");
+                CGS_FAIL_STREAM_AT("Unhandled menu item type of " << leType << "\n", CGS_ARTIST_FILE, 1569);
                 break;
             }
 

@@ -49,10 +49,6 @@ namespace
         s32 miButtonId;   // +0x04 (EGameInputActions)
     };
 
-    struct GuiCachePayload : public CgsModule::Event
-    {
-        GuiCache* mpCache;   // +0x00
-    };
 
     // Event 244: the eight lobby rows, then the live count (+0x1C0).
     struct GuiEventNetworkLobbyPlayerListPayload
@@ -172,12 +168,12 @@ void OnlineTeamSelection::Update()
 
 void OnlineTeamSelection::HandleGuiCacheEvent(const CgsModule::Event* lpEvent)
 {
-    const GuiCachePayload* lpPayload = static_cast<const GuiCachePayload*>(lpEvent);
-    CGS_ASSERT_STREAM_AT(lpPayload->mpCache != 0, "Invalid cache in HandleGuiCacheEvent::Update", CGS_ARTIST_FILE, 248);
+    const GuiEventCache* lpCacheEvent = static_cast<const GuiEventCache*>(lpEvent);
+    CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer != 0, "Invalid cache in HandleGuiCacheEvent::Update", CGS_ARTIST_FILE, 248);
 
     if (mpGuiCache == 0)
     {
-        mpGuiCache = lpPayload->mpCache;
+        mpGuiCache = lpCacheEvent->mpCachePointer;
         SendStateEvent("TO_ON_CARSEL");
     }
 }

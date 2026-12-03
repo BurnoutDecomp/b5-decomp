@@ -75,10 +75,6 @@ namespace BrnGui
         // (the network's E_GAMESECURITY_ALLCOMERS).
         const s32 KI_GAME_SECURITY_ALLCOMERS = 0;
 
-        struct GuiCachePayload : public CgsModule::Event
-        {
-            GuiCache* mpCache;   // +0x00
-        };
 
         // ---- out-queue wire records ------------------------------------------------------
         // { 480, 256, 12, the 480-byte request }, channel 40, 492 bytes.
@@ -290,17 +286,17 @@ namespace BrnGui
     // ================================================================================
     void OnlineCreateFreeburn::HandleGuiCacheEvent(const CgsModule::Event* lpEvent)
     {
-        const GuiCachePayload* lpPayload = reinterpret_cast<const GuiCachePayload*>(lpEvent);
+        const GuiEventCache* lpCacheEvent = reinterpret_cast<const GuiEventCache*>(lpEvent);
 
         // Streamed on the console; non-fatal.
-        CGS_ASSERT_AT(lpPayload->mpCache != 0, "Invalid cache in HandleGuiCacheEvent::Update", CGS_ARTIST_FILE, 376);
+        CGS_ASSERT_AT(lpCacheEvent->mpCachePointer != 0, "Invalid cache in HandleGuiCacheEvent::Update", CGS_ARTIST_FILE, 376);
 
         if (mpGuiCache != 0)
         {
             return;
         }
 
-        mpGuiCache = lpPayload->mpCache;
+        mpGuiCache = lpCacheEvent->mpCachePointer;
 
         if (!CheckPrivileges())
         {

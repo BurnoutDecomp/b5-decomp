@@ -945,7 +945,7 @@ void CrashNavDriverDetails::UpdateStatsPanel()
         if (CgsDev::Log::gpDebugPrint != 0)
             *CgsDev::Log::gpDebugPrint << "Unhandled menu option index " << liHighlighted
                                        << " in CrashNavDriverDetails::UpdateStatsPanel()\n";
-        CGS_FAIL("Unhandled menu option index");   // cpp:1200
+        CGS_FAIL_STREAM_AT("Unhandled menu option index " << liHighlighted << " in CrashNavDriverDetails::UpdateStatsPanel()\n", CGS_ARTIST_FILE, 1200);   // cpp:1200
         return;
     }
 

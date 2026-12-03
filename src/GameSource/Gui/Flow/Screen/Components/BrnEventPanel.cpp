@@ -543,7 +543,7 @@ namespace BrnGui
 
         default:
             // X360 streamed "Unknown type of event currently selected: Type " + mode + "\n".
-            CGS_FAIL("Unknown type of event currently selected: Type ");   // cpp:612
+            CGS_FAIL_STREAM_AT("Unknown type of event currently selected: Type " << leGameMode << "\n", CGS_ARTIST_FILE, 612);   // cpp:612
             break;
         }
     }
@@ -573,7 +573,7 @@ namespace BrnGui
             break;
 
         default:
-            CGS_FAIL("Unknown type of event currently selected: Type ");   // cpp:658
+            CGS_FAIL_STREAM_AT("Unknown type of event currently selected: Type " << meCurrentGameMode << "\n", CGS_ARTIST_FILE, 658);   // cpp:658
             break;
         }
 
@@ -605,7 +605,7 @@ namespace BrnGui
                 break;
 
             default:
-                CGS_FAIL("Unknown type of event currently selected: Type ");
+                CGS_FAIL_STREAM_AT("Unknown type of event currently selected: Type " << meCurrentGameMode << "\n", CGS_ARTIST_FILE, 704);
                 break;
             }
         }

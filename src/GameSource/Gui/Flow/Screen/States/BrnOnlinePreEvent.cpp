@@ -65,12 +65,6 @@ namespace BrnGui
         // The overlay a lost connection raises.
 
 
-        // ---- in-queue payload views (the queue hands out the header-stripped payload) ----
-        // The gui-cache event (the assert text names its field mpCachePointer).
-        struct GuiEventCachePayload : public CgsModule::Event
-        {
-            GuiCache* mpCachePointer;   // +0x00
-        };
 
         // The fly-by event: how long the next message stays up.
         struct FlyByPayload : public CgsModule::Event
@@ -182,8 +176,8 @@ namespace BrnGui
         {
             if (liEventId == KI_EVENT_GUI_CACHE)
             {
-                const GuiEventCachePayload* lpCacheEvent =
-                    static_cast<const GuiEventCachePayload*>(lpEvent);
+                const GuiEventCache* lpCacheEvent =
+                    static_cast<const GuiEventCache*>(lpEvent);
                 CGS_ASSERT_AT(0 != lpCacheEvent->mpCachePointer,
                     "NULL != lpCacheEvent->mpCachePointer", KAC_BRN_ONLINE_PRE_EVENT_ASSERT_FILE, 198);
                 mpGuiCache = lpCacheEvent->mpCachePointer;

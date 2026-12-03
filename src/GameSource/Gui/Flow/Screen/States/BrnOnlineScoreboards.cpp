@@ -1061,7 +1061,7 @@ namespace BrnGui
                 // The X360 streams the offending state value into the message
                 // ("invalid request state : " << meLeaderboardRequestState << "\n"); project
                 // policy lowers a streamed assert to its static text. Non-fatal.
-                CGS_FAIL("invalid request state : ");
+                CGS_FAIL_STREAM_AT("invalid request state : " << meLeaderboardRequestState << "\n", CGS_ARTIST_FILE, 1155);
                 break;
         }
     }

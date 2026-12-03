@@ -112,7 +112,6 @@ namespace BrnGui
         }
 
         typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
-        struct CachePayload : CgsModule::Event { GuiCache* mpCache; };
         struct ControllerButtonPayload : CgsModule::Event { s32 miPadId; s32 miButtonId; };
         struct TimeInfoPayload : CgsModule::Event { f32 mfTimeStep; f32 mfTime; };
         struct OverlayCompletePayload : CgsModule::Event
@@ -596,7 +595,7 @@ namespace BrnGui
         case 12: case 14: case 17:
             mResultColumnHeading.SetText("$ONLINE_RESULTS_STUNT_RUN_RESULT_COLUMN_TITLE"); break;
         case 13: mResultColumnHeading.SetText("$ONLINE_RESULTS_BHR_RESULT_COLUMN_TITLE"); break;
-        default: CGS_FAIL("Invalid online game mode of:"); break;
+        default: CGS_FAIL_STREAM_AT("Invalid online game mode of: " << meCurrentGameMode << "\n", CGS_ARTIST_FILE, 1512); break;
         }
     }
 
@@ -776,7 +775,7 @@ namespace BrnGui
             case 64:
                 if (!mpGuiCache)
                 {
-                    mpGuiCache = static_cast<const CachePayload*>(lpEvent)->mpCache;
+                    mpGuiCache = static_cast<const GuiEventCache*>(lpEvent)->mpCachePointer;
                     meCurrentGameMode = static_cast<BrnGameState::GameStateModuleIO::EGameModeType>(
                         mpGuiCache->GetGameMode());
                     CGS_ASSERT_AT(meCurrentGameMode != BrnGameState::GameStateModuleIO::E_MODE_NONE,

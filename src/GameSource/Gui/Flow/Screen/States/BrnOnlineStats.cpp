@@ -89,11 +89,6 @@ namespace BrnGui
             s32 miButtonId;   // +0x04 (the input action id)
         };
 
-        // The gui-cache event (the assert text names its field mpCachePointer).
-        struct GuiEventCachePayload : public CgsModule::Event
-        {
-            GuiCache* mpCachePointer;   // +0x00
-        };
 
         // ---- out-queue wire records ------------------------------------------------------
         // { 1, 241, 12, <one byte> }, channel 40, 16 bytes: the stats request. The console
@@ -218,8 +213,8 @@ namespace BrnGui
         {
             if (liEventId == KI_EVENT_GUI_CACHE)
             {
-                const GuiEventCachePayload* lpCacheEvent =
-                    static_cast<const GuiEventCachePayload*>(lpEvent);
+                const GuiEventCache* lpCacheEvent =
+                    static_cast<const GuiEventCache*>(lpEvent);
                 CGS_ASSERT_AT(0 != lpCacheEvent->mpCachePointer,
                     "NULL != lpCacheEvent->mpCachePointer", KAC_BRN_ONLINE_STATS_ASSERT_FILE, 280);
                 mpGuiCache = lpCacheEvent->mpCachePointer;

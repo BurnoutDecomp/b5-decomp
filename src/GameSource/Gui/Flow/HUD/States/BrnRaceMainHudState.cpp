@@ -2334,7 +2334,7 @@ namespace BrnGui
                     }
                     break;
                 default:
-                    CGS_FAIL("Unknown freeburn challenge selector action");   // cpp:1478 (streamed)
+                    CGS_FAIL_STREAM_AT("Unknown freeburn challenge selector action " << lpSelected->meAction, CGS_ARTIST_FILE, 1478);   // cpp:1478 (streamed)
                     break;
                 }
                 break;

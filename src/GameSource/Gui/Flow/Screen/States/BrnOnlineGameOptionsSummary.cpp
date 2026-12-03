@@ -136,10 +136,6 @@ namespace BrnGui
             s32 miButtonId;   // +0x04 (the input action id)
         };
 
-        struct GuiCachePayload : public CgsModule::Event
-        {
-            GuiCache* mpCache;   // +0x00
-        };
 
         struct OverlayCompletePayload : public CgsModule::Event
         {
@@ -369,13 +365,13 @@ namespace BrnGui
     // ================================================================================
     void OnlineGameOptionsSummary::HandleGuiCacheEvent(const CgsModule::Event* lpEvent)
     {
-        const GuiCachePayload* lpPayload = static_cast<const GuiCachePayload*>(lpEvent);
+        const GuiEventCache* lpCacheEvent = static_cast<const GuiEventCache*>(lpEvent);
 
-        CGS_ASSERT_STREAM_AT(lpPayload->mpCache != 0, "Invalid cache in HandleGuiCacheEvent::Update", KAC_ARTIST_ASSERT_FILE, 688);
+        CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer != 0, "Invalid cache in HandleGuiCacheEvent::Update", KAC_ARTIST_ASSERT_FILE, 688);
 
         if (mpGuiCache == 0)
         {
-            mpGuiCache = lpPayload->mpCache;
+            mpGuiCache = lpCacheEvent->mpCachePointer;
             mMenuOptions.AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mpGuiCache);
             mRouteInfoDisplay.AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mpGuiCache);
             mHelpBar.AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mpGuiCache);

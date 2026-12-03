@@ -2955,7 +2955,7 @@ namespace BrnGui
                 case 7: return 7;
                 case 8: return 8;
                 default:
-                    CGS_FAIL("Team index out of range: ");
+                    CGS_FAIL_STREAM_AT("Team index out of range: " << lpLobbyRow->mePlayerTeam << "\n", CGS_ARTIST_FILE, 4333);
                     return 11;
                 }
             }
@@ -2971,7 +2971,7 @@ namespace BrnGui
             case 6: return 7;
             case 7: return 8;
             default:
-                CGS_FAIL("Colour index out of range: ");
+                CGS_FAIL_STREAM_AT("Colour index out of range: " << lpLobbyRow->miPlayerColourIndex << "\n", CGS_ARTIST_FILE, 4313);
                 return 0;
             }
         }

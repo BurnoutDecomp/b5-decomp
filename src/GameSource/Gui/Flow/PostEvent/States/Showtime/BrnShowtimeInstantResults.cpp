@@ -695,7 +695,7 @@ namespace BrnGui
             break;
 
         default:
-            CGS_FAIL("Invalid totalling substate - ");          // cpp:870
+            CGS_FAIL_STREAM_AT("Invalid totalling substate - " << meTotallingStage << "\n", CGS_ARTIST_FILE, 870);          // cpp:870
             break;
         }
 

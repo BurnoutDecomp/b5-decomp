@@ -903,7 +903,7 @@ void RoadRuleComponent::TransitionComplete(s32 liArg)
             mTargetCrashMC.GotoAndPlayLabel("nameToValue");
         break;
     default:
-        CGS_FAIL("Unexpected subcomponent identifier ( )");   // :1507 (non-gating)
+        CGS_FAIL_STREAM_AT("Unexpected subcomponent identifier (" << liArg << ")", CGS_ARTIST_FILE, 1507);   // :1507 (non-gating)
         break;
     }
 }

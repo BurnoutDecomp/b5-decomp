@@ -483,7 +483,7 @@ namespace BrnGui
             break;
 
         default:   // PLAYING_VIDEO(1) / WAITING_FOR_VIDEO(2) land here too -- see the file note.
-            CGS_FAIL("Unhandled introstate in Intro::SetupComponents()");   // cpp:685
+            CGS_FAIL_STREAM_AT("Unhandled introstate " << meIntroState << " in Intro::SetupComponents()\n", CGS_ARTIST_FILE, 685);   // cpp:685
             break;
         }
     }
@@ -742,7 +742,7 @@ namespace BrnGui
             break;
 
         default:
-            CGS_FAIL("Unhandled intro state in Intro::HandleControllerInput()");   // cpp:758
+            CGS_FAIL_STREAM_AT("Unhandled intro state " << meIntroState << " in Intro::HandleControllerInput()\n", CGS_ARTIST_FILE, 758);   // cpp:758
             break;
         }
     }
@@ -849,7 +849,7 @@ namespace BrnGui
             break;
 
         default:   // PLAYING_VIDEO(1) / WAITING_FOR_VIDEO(2) -- see the file note.
-            CGS_FAIL("Unhandled IntroState in Intro::Update()");   // cpp:330
+            CGS_FAIL_STREAM_AT("Unhandled IntroState " << meIntroState << " in Intro::Update()\n", CGS_ARTIST_FILE, 330);   // cpp:330
             break;
         }
 

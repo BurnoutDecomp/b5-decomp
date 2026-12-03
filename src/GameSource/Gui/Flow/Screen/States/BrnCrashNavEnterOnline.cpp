@@ -1368,14 +1368,6 @@ namespace BrnGui
 
     namespace
     {
-        // ---- in-queue payload view -----------------------------------------------------
-        // The gui-cache event (id 64). The queue hands the state the HEADER-STRIPPED
-        // payload, so the cache pointer sits at +0x00 -- the X360 reads it with a bare
-        // `lwz r11, 0(r27)` (@0x824BC43C) and again at @0x824BC4CC.
-        struct GuiCachePayload : public CgsModule::Event
-        {
-            GuiCache* mpCache;   // +0x00
-        };
     }
 
     // ================================================================================
@@ -1385,12 +1377,12 @@ namespace BrnGui
     // ================================================================================
     void CrashNavEnterOnlineBase::HandleGuiCacheEvent(const CgsModule::Event* lpEvent)
     {
-        const GuiCachePayload* lpPayload = reinterpret_cast<const GuiCachePayload*>(lpEvent);
+        const GuiEventCache* lpCacheEvent = reinterpret_cast<const GuiEventCache*>(lpEvent);
 
         // cpp:451 -- the streamed-message form of the assert in the X360 image. The test
         // is on the CACHE the event carries, not on the event pointer, and it is
         // non-fatal: the adoption below runs either way.
-        CGS_ASSERT_STREAM_AT(lpPayload->mpCache != 0, "Invalid cache in HandleGuiCacheEvent::Update", CGS_ARTIST_FILE, 451);
+        CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer != 0, "Invalid cache in HandleGuiCacheEvent::Update", CGS_ARTIST_FILE, 451);
 
         // Only the first cache offered is taken; a screen that already has one ignores
         // the event entirely (@0x824BC4C8 branches straight to the epilogue).
@@ -1399,7 +1391,7 @@ namespace BrnGui
             return;
         }
 
-        mpGuiCache = lpPayload->mpCache;
+        mpGuiCache = lpCacheEvent->mpCachePointer;
         mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
 
         // The nine name-taking registrations, in the X360's order (@0x824BC4DC onwards).

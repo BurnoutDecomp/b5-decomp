@@ -1130,7 +1130,7 @@ namespace BrnGui
                 // mode to E_MODE_OFFLINE_RACE for the rest of the body. The switch bound
                 // is the UNSIGNED `cmplwi cr6, r29, 8` / `bgt` at 0x824D624C, and the
                 // jumptable sends cases 1, 4 and 6 here as well.
-                CGS_FAIL("Unknown game mode ()\n");
+                CGS_FAIL_STREAM_AT("Unknown game mode (" << liGameMode << ")\n", CGS_ARTIST_FILE, 689);
                 liGameMode = GSM::E_MODE_OFFLINE_RACE;
                 break;
         }
@@ -1284,7 +1284,7 @@ void PreRaceFlyByState::SetEventIconResource()
 
         default:
             // cpp:1751. Non-fatal, same north-icon fallback.
-            CGS_FAIL("Invalid game mode (skippable) - ");
+            CGS_FAIL_STREAM_AT("Invalid game mode (skippable) - " << static_cast<GSM::EGameModeType>(mpGuiCache->GetGameMode()) << "\n", CGS_ARTIST_FILE, 1751);
             mLargeIconResource.muId = 105;                           // "DestN"
             break;
     }

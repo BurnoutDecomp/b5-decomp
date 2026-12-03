@@ -180,11 +180,6 @@ namespace BrnGui
 
     namespace
     {
-        // The event-64 connect payload (the GuiCache pointer), same shape BootProfile reads.
-        struct AacGuiEventCache : public CgsModule::Event
-        {
-            GuiCache* mpGuiCache;
-        };
     }
 
     // ARTIST82509B40..CC0: assert on overflow, then copy through NUL.
@@ -222,7 +217,7 @@ namespace BrnGui
         case 64:   // connect: latch the GuiCache (the far members the in-game cases read)
             if (!mpGuiCache)
             {
-                GuiCache* lpCache = static_cast<const AacGuiEventCache*>(lpEvent)->mpGuiCache;
+                GuiCache* lpCache = static_cast<const GuiEventCache*>(lpEvent)->mpCachePointer;
                 CGS_ASSERT(lpCache != 0, "Invalid cache in AlwaysAvailableComponentsManager::Update");
                 mpGuiCache = lpCache;
             }

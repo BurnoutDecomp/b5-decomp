@@ -1623,24 +1623,6 @@ namespace BrnGui
     }
 
     // -----------------------------------------------------------------------------------
-    // The X360 emits the same StrStream + FireAssert sequence four times inside
-    // HandleAptTriggers -- a fixed message, a stage/sub-state value, a suffix. Outlined once
-    // here (AGENTS.md "inlining reversal"; the same treatment IsAWinningResult gets above).
-    // The console streams into the global CgsDev::Assert::gpcMessageBuffer; building into a
-    // stack buffer is the committed BrnGuiFsmController.cpp / BrnTriggerData.cpp precedent.
-    // -----------------------------------------------------------------------------------
-    static void FireUnexpectedStateAssert(const char* lpacMessage, s32 liState,
-                                          const char* lpacSuffix)
-    {
-        char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-        CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-        lStrStream << lpacMessage << liState << lpacSuffix;
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);
-        CgsDev::Assert::EndAssert();
-    }
-
-    // -----------------------------------------------------------------------------------
     // HandleAptTriggers  @0x824BDAB8  (cpp:1005, 475 instructions)
     //
     // ⛔⛔ THIS IS NOT "HOW A PLAYER SKIPS THE PRESENTATION", AND CALLING IT THAT SENT THE
@@ -1841,10 +1823,8 @@ namespace BrnGui
                 break;
 
             default:
-                FireUnexpectedStateAssert(
-                    "InstantResultsState::HandleAptTriggers : Should not be receiving a "
-                    "transition complete when not expecting one (currently in state ",
-                    meNewRivalsPresentationStage, " )\n");                        // cpp:1126
+                CGS_FAIL_STREAM_AT("InstantResultsState::HandleAptTriggers : Should not be receiving a transition complete when not expecting one (currently in state " << meNewRivalsPresentationStage << " )\n",
+                    CGS_ARTIST_FILE, 1126);
                 break;
             }
             return;
@@ -1868,10 +1848,8 @@ namespace BrnGui
                     meCarUnlockPresentationStage = E_CAR_UNLOCK_PRESENTATION_CLEANING_UP;
                     break;
                 default:
-                    FireUnexpectedStateAssert(
-                        "InstantResultsState::HandleAptTriggers : Got a car unlock substate "
-                        "transition complete in state ",
-                        meCarUnlockPresentationStage, ".\n");                      // cpp:1156
+                    CGS_FAIL_STREAM_AT("InstantResultsState::HandleAptTriggers : Got a car unlock substate transition complete in state " << meCarUnlockPresentationStage << ".\n",
+                        CGS_ARTIST_FILE, 1156);
                     break;
                 }
             }
@@ -1888,19 +1866,15 @@ namespace BrnGui
                 default:
                     // ⚠️ the console streams the CAR-UNLOCK stage here, not the free-car one.
                     // See the banner: reproduced, not corrected.
-                    FireUnexpectedStateAssert(
-                        "InstantResultsState::HandleAptTriggers : Got a free car unlock "
-                        "substate transition complete in state ",
-                        meCarUnlockPresentationStage, ".\n");                      // cpp:1181
+                    CGS_FAIL_STREAM_AT("InstantResultsState::HandleAptTriggers : Got a free car unlock substate transition complete in state " << meCarUnlockPresentationStage << ".\n",
+                        CGS_ARTIST_FILE, 1181);
                     break;
                 }
             }
             else
             {
-                FireUnexpectedStateAssert(
-                    "InstantResultsState::HandleAptTriggers : Should not be receiving a car "
-                    "unlock transition complete when not expecting one (currently in state ",
-                    meActiveSubState, " )\n");                                     // cpp:1190
+                CGS_FAIL_STREAM_AT("InstantResultsState::HandleAptTriggers : Should not be receiving a car unlock transition complete when not expecting one (currently in state " << meActiveSubState << " )\n",
+                    CGS_ARTIST_FILE, 1190);
             }
             return;
         }
@@ -2105,8 +2079,8 @@ namespace BrnGui
         }
         if (meSubStateState != E_SUBSTATE_RUNNING)
         {
-            FireUnexpectedStateAssert("Should not be updating car unlock presentation when substate is in state ",
-                                      meSubStateState, ".\n");
+            CGS_FAIL_STREAM_AT("Should not be updating car unlock presentation when substate is in state " << meSubStateState << ".\n",
+                CGS_ARTIST_FILE, 2558);
             return;
         }
         switch (meCarUnlockPresentationStage)
@@ -2195,8 +2169,8 @@ namespace BrnGui
             }
             break;
         default:
-            FireUnexpectedStateAssert("Unknown car unlock presentation state (currently in state ",
-                                      meCarUnlockPresentationStage, " )\n");
+            CGS_FAIL_STREAM_AT("Unknown car unlock presentation state (currently in state " << meCarUnlockPresentationStage << " )\n",
+                CGS_ARTIST_FILE, 2550);
             break;
         }
     }
@@ -2227,8 +2201,8 @@ namespace BrnGui
         }
         if (meSubStateState != E_SUBSTATE_RUNNING)
         {
-            FireUnexpectedStateAssert("Should not be updating car unlock presentation when substate is in state ",
-                                      meSubStateState, ".\n");
+            CGS_FAIL_STREAM_AT("Should not be updating car unlock presentation when substate is in state " << meSubStateState << ".\n",
+                CGS_ARTIST_FILE, 2296);
             return;
         }
         switch (meFreeCarPresentationStages)
@@ -2320,8 +2294,8 @@ namespace BrnGui
             break;
         default:
             // The original diagnostic prints the XS-car stage even on this free-car path.
-            FireUnexpectedStateAssert("Unknown car unlock presentation state (currently in state ",
-                                      meCarUnlockPresentationStage, " )\n");
+            CGS_FAIL_STREAM_AT("Unknown car unlock presentation state (currently in state " << meCarUnlockPresentationStage << " )\n",
+                CGS_ARTIST_FILE, 2288);
             break;
         }
     }
@@ -2339,8 +2313,8 @@ namespace BrnGui
         }
         if (meSubStateState != E_SUBSTATE_RUNNING)
         {
-            FireUnexpectedStateAssert("Should not be updating license when substate is in state ",
-                                      meSubStateState, "\n");
+            CGS_FAIL_STREAM_AT("Should not be updating license when substate is in state " << meSubStateState << "\n",
+                CGS_ARTIST_FILE, 2865);
             return;
         }
         const CgsGui::sResourceTuple lPhotoMovie = { KU_PHOTO_MOVIE_RESOURCE, CgsGui::E_GUI_RESOURCETYPE_APT };
@@ -2485,8 +2459,8 @@ namespace BrnGui
         }
         if (meSubStateState != E_SUBSTATE_RUNNING)
         {
-            FireUnexpectedStateAssert("Should not be updating rival presentation when substate is in state ",
-                                      meSubStateState, "\n");
+            CGS_FAIL_STREAM_AT("Should not be updating rival presentation when substate is in state " << meSubStateState << "\n",
+                CGS_ARTIST_FILE, 3134);
             return;
         }
         switch (meNewRivalsPresentationStage)
@@ -2573,8 +2547,8 @@ namespace BrnGui
             meSubStateState = E_SUBSTATE_SET_UP_COMPONENTS;
             break;
         default:
-            FireUnexpectedStateAssert("Unknown rival presentation state (currently in state ",
-                                      meNewRivalsPresentationStage, " )");
+            CGS_FAIL_STREAM_AT("Unknown rival presentation state (currently in state " << meNewRivalsPresentationStage << " )",
+                CGS_ARTIST_FILE, 3126);
             break;
         }
     }

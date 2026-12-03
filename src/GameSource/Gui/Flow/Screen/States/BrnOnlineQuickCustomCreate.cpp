@@ -101,11 +101,6 @@ namespace BrnGui
             s32 miButtonId;   // +0x04 (the input action id)
         };
 
-        // The gui-cache event (the assert text names its field mpCachePointer).
-        struct GuiEventCachePayload : public CgsModule::Event
-        {
-            GuiCache* mpCachePointer;   // +0x00
-        };
 
         // { 2072, 537, 12, the ticker message }, channel 40, 2084 bytes.
         typedef CgsGui::GuiEventOut<GuiEventTickerCustomMessage> GuiEventTickerCustomMessageWire;
@@ -274,8 +269,8 @@ namespace BrnGui
         {
             if (liEventId == KI_EVENT_GUI_CACHE)
             {
-                const GuiEventCachePayload* lpCacheEvent =
-                    static_cast<const GuiEventCachePayload*>(lpEvent);
+                const GuiEventCache* lpCacheEvent =
+                    static_cast<const GuiEventCache*>(lpEvent);
                 CGS_ASSERT_AT(0 != lpCacheEvent->mpCachePointer,
                            "NULL != lpCacheEvent->mpCachePointer", CGS_ARTIST_FILE, 318);
 

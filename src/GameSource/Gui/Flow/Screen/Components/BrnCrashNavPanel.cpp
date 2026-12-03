@@ -433,7 +433,7 @@ namespace BrnGui
             default:
                 // Console: StrStream << "Unhandled panel type " << lePanelType << ".\n"
                 // (BrnCrashNavPanel.cpp:173).
-                CGS_FAIL("Unhandled panel type");
+                CGS_FAIL_STREAM_AT("Unhandled panel type " << lePanelType << ".\n", CGS_ARTIST_FILE, 173);
                 break;
             }
         }
@@ -897,7 +897,7 @@ namespace BrnGui
         default:
             // Console: "No filters set up for panel view of type" << type << "\n" (cpp:1030).
             // NOTE the console still runs the common tail on this arm.
-            CGS_FAIL("No filters set up for panel view of type");
+            CGS_FAIL_STREAM_AT("No filters set up for panel view of type" << leSelectedPanel << "\n", CGS_ARTIST_FILE, 1030);
             break;
         }
 
@@ -928,7 +928,7 @@ namespace BrnGui
 
         default:
             // Console: "No filters set up for panel of type " << mePanelType << "\n" (cpp:1086).
-            CGS_FAIL("No filters set up for panel of type ");
+            CGS_FAIL_STREAM_AT("No filters set up for panel of type " << mePanelType << "\n", CGS_ARTIST_FILE, 1086);
             break;
         }
     }

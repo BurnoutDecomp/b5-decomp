@@ -643,7 +643,7 @@ namespace BrnGui
             break;
 
         default:
-            CGS_FAIL("Unhandled game mode : ");
+            CGS_FAIL_STREAM_AT("Unhandled game mode : " << meGameMode << "\n", CGS_ARTIST_FILE, 627);
             lrfValue = 0.0f;
             break;
         }
@@ -685,7 +685,7 @@ namespace BrnGui
                 lpfnCompare = FunctionSortHighToLow;
             break;
         default:
-            CGS_FAIL("Unhandled game mode : ");
+            CGS_FAIL_STREAM_AT("Unhandled game mode : " << meGameMode << "\n", CGS_ARTIST_FILE, 753);
             lpfnCompare = FunctionSortHighToLow;
             break;
         }

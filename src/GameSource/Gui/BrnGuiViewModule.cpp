@@ -110,7 +110,7 @@ bool ViewModule::Prepare(CgsMemory::HeapMalloc* lpHeap, rw::IResourceAllocator* 
         meBrnReleaseStage = E_BRNRELEASESTAGE_START;
         return true;
     default:
-        CGS_FAIL("Get bad prepare stage in BrnGui::ViewModule::Prepare");
+        CGS_FAIL_STREAM_AT("Get bad prepare stage in BrnGui::ViewModule::Prepare: " << meBrnPrepareStage, CGS_ARTIST_FILE, 134);
         return false;
     }
 }
@@ -139,7 +139,7 @@ bool ViewModule::Release()
         meBrnPrepareStage = E_BRNPREPARESTAGE_START;
         return true;
     default:
-        CGS_FAIL("Get bad release stage in BrnGui::ViewModule::Release");
+        CGS_FAIL_STREAM_AT("Get bad release stage in BrnGui::ViewModule::Release: " << meBrnReleaseStage, CGS_ARTIST_FILE, 190);
         return false;
     }
 }

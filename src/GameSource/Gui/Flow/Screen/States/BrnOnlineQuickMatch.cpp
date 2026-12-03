@@ -118,10 +118,6 @@ namespace BrnGui
             s32 miButtonId;   // +0x04 (the input action id)
         };
 
-        struct GuiCachePayload : public CgsModule::Event
-        {
-            GuiCache* mpCache;   // +0x00
-        };
 
         // { 1, 533, 12, <one byte> }, channel 40, 16 bytes -- the record the screens post
         // when they hand the front end back (the pause screen and the online play screen
@@ -327,17 +323,17 @@ namespace BrnGui
     // ================================================================================
     void OnlineQuickMatch::HandleGuiCacheEvent(const CgsModule::Event* lpEvent)
     {
-        const GuiCachePayload* lpPayload = reinterpret_cast<const GuiCachePayload*>(lpEvent);
+        const GuiEventCache* lpCacheEvent = reinterpret_cast<const GuiEventCache*>(lpEvent);
 
         // Streamed on the console; non-fatal (the adoption below runs either way).
-        CGS_ASSERT_AT(lpPayload->mpCache != 0, "Invalid cache in HandleGuiCacheEvent::Update", CGS_ARTIST_FILE, 655);
+        CGS_ASSERT_AT(lpCacheEvent->mpCachePointer != 0, "Invalid cache in HandleGuiCacheEvent::Update", CGS_ARTIST_FILE, 655);
 
         if (mpGuiCache != 0)
         {
             return;
         }
 
-        mpGuiCache = lpPayload->mpCache;
+        mpGuiCache = lpCacheEvent->mpCachePointer;
 
         if (!CheckPrivileges())
         {

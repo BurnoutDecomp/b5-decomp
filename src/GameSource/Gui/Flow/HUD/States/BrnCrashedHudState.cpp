@@ -186,7 +186,7 @@ void CrashedHudState::Update()
         meInternalState = E_CRASHINTERNALSTATE_IDLE;
         break;
     default:
-        CGS_FAIL("Should never call update in the following state");
+        CGS_FAIL_STREAM_AT("Should never call update in the following state" << meInternalState, CGS_ARTIST_FILE, 337);
         break;
     }
     UpdatePermenant();

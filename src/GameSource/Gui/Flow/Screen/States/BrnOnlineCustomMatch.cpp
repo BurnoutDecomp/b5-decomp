@@ -1776,15 +1776,6 @@ namespace BrnGui
 
         // ---- the two state-machine events this handler can send -------------------------
 
-        // ---- in-queue payload view -----------------------------------------------------
-        // The DWARF types the parameter const GuiEventCache*, whose home header is one of
-        // the mutually-exclusive event-type-def pair, so this is the same file-local view
-        // the wave-H/I twins (BrnOnlineGameRoomPlayerInfo_wH_18.cpp,
-        // BrnOnlineGameOptions_wI_09.cpp) carry.
-        struct GuiEventCachePayload : public CgsModule::Event
-        {
-            GuiCache* mpGuiCache;   // +0x00
-        };
 
         // ---- out-queue wire record -----------------------------------------------------
         // The custom ticker message payload (0x818 bytes). Layout recovered store-for-store
@@ -1852,13 +1843,13 @@ namespace BrnGui
     // ---------------------------------------------------- HandleGuiCacheEvent @0x82497C50
     void OnlineCustomMatch::HandleGuiCacheEvent(const CgsModule::Event* lpEvent)
     {
-        const GuiEventCachePayload* lpCacheEvent =
-            reinterpret_cast<const GuiEventCachePayload*>(lpEvent);
+        const GuiEventCache* lpCacheEvent =
+            reinterpret_cast<const GuiEventCache*>(lpEvent);
 
         // Non-fatal (BeginAssert / FireAssert / EndAssert, no early-out) -- the X360 falls
         // straight through, so a null cache would be latched as-is. "::Update" is the
         // ORIGINAL's copy-paste, kept verbatim.
-        CGS_ASSERT_STREAM_AT(lpCacheEvent->mpGuiCache != 0,
+        CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer != 0,
     "Invalid cache in HandleGuiCacheEvent::Update", CGS_ARTIST_FILE, 955);   // cpp:955
 
         // ---- first arrival only: the whole page setup is a one-shot -------------------
@@ -1867,7 +1858,7 @@ namespace BrnGui
             return;
         }
 
-        mpGuiCache = lpCacheEvent->mpGuiCache;
+        mpGuiCache = lpCacheEvent->mpCachePointer;
 
         // ---- the ticker line ----------------------------------------------------------
         // Which of the three online blurbs runs along the ticker depends on how the match

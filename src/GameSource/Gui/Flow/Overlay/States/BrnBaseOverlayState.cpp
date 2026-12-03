@@ -224,7 +224,7 @@ void BaseOverlayState::Update()
     default:
         // cpp:305 -- the X360 streams "Invalid State : " + meInternalState + " !";
         // folded static per convention.
-        CGS_FAIL("Invalid State : ");
+        CGS_FAIL_STREAM_AT("Invalid State : " << meInternalState << " !", CGS_ARTIST_FILE, 305);
         break;
     }
 

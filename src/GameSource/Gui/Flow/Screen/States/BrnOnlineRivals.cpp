@@ -61,10 +61,6 @@ namespace BrnGui
             s32 miButtonId;   // +0x04 (the input action id)
         };
 
-        struct GuiCachePayload : public CgsModule::Event
-        {
-            GuiCache* mpCache;   // +0x00
-        };
     }
 
     // ================================================================================
@@ -203,13 +199,13 @@ namespace BrnGui
     // ================================================================================
     void OnlineRivals::HandleGuiCacheEvent(const CgsModule::Event* lpEvent)
     {
-        const GuiCachePayload* lpPayload = static_cast<const GuiCachePayload*>(lpEvent);
+        const GuiEventCache* lpCacheEvent = static_cast<const GuiEventCache*>(lpEvent);
 
-        CGS_ASSERT_STREAM_AT(lpPayload->mpCache != 0, "Invalid cache in HandleGuiCacheEvent::Update", CGS_ARTIST_FILE, 291);
+        CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer != 0, "Invalid cache in HandleGuiCacheEvent::Update", CGS_ARTIST_FILE, 291);
 
         if (mpGuiCache == 0)
         {
-            mpGuiCache = lpPayload->mpCache;
+            mpGuiCache = lpCacheEvent->mpCachePointer;
         }
     }
 }

@@ -360,7 +360,7 @@ bool CrashNavIconRenderer::Prepare(CgsGui::GuiEventQueueSmall* lpOutputEventQueu
     default:
         // The console streams "Unhandled prepare stage <n> in CrashNavIconRenderer::Prepare"
         // through StrStream; lowered to the static message (console line 321).
-        CGS_FAIL("Unhandled prepare stage in CrashNavIconRenderer::Prepare");
+        CGS_FAIL_STREAM_AT("Unhandled prepare stage " << mePrepareStage << " in CrashNavIconRenderer::Prepare\n", CGS_ARTIST_FILE, 321);
         return false;
     }
 }

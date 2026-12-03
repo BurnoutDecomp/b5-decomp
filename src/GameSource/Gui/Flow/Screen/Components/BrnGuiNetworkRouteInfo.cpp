@@ -37,10 +37,6 @@ namespace BrnGui
         // The GUI module's per-frame GuiCache post.
         const s32 KI_GUI_CACHE_EVENT_ID = 64;
 
-        struct GuiEventCachePayload : public CgsModule::Event
-        {
-            GuiCache* mpGuiCache;
-        };
 
         // The ARTIST build's online stunt co-op mode (one past the online-free-burn
         // showtime entry).
@@ -325,14 +321,14 @@ namespace BrnGui
     // ------------------------------------------------------------ HandleGuiCacheEvent
     void GuiNetworkRouteInfo::HandleGuiCacheEvent(const CgsModule::Event* lpEvent)
     {
-        const GuiEventCachePayload* lpCacheEvent = reinterpret_cast<const GuiEventCachePayload*>(lpEvent);
+        const GuiEventCache* lpCacheEvent = reinterpret_cast<const GuiEventCache*>(lpEvent);
 
-        CGS_ASSERT_STREAM_AT(lpCacheEvent->mpGuiCache != 0, "Invalid cache in HandleGuiCacheEvent::Update", CGS_ARTIST_FILE, 414);
+        CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer != 0, "Invalid cache in HandleGuiCacheEvent::Update", CGS_ARTIST_FILE, 414);
 
         if (mpGuiCache == 0)
         {
-            mpGuiCache = lpCacheEvent->mpGuiCache;
-            CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 422);
+            mpGuiCache = lpCacheEvent->mpCachePointer;
+            CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 419);
 
             mpIconManager = mpGuiCache->GetMapIconManager();
             CGS_ASSERT_AT(mpIconManager != 0, "mpIconManager", CGS_ARTIST_FILE, 422);

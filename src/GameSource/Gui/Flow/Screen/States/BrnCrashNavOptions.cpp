@@ -632,7 +632,7 @@ namespace BrnGui
         }
 
         default:
-            CGS_FAIL("Unknown option ");   // cpp:837
+            CGS_FAIL_STREAM_AT("Unknown option " << liRow, CGS_ARTIST_FILE, 837);   // cpp:837
             break;
         }
 
