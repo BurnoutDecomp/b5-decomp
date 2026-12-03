@@ -676,20 +676,22 @@ void DeveloperChallengeManager::UpdateBufferedCollectedBillboards()
 // ----------------------------------------------------------------------------
 // Threshold constants: twelve initialised data words, values read out of the image (big-endian;
 // the float words decoded as IEEE single). Nothing in the image stores to any of them, so the
-// initialised value is the value the console runs with.
+// initialised value is the value the console runs with. They are plain (non-const) globals: ARTIST
+// holds them in .data (0x82CDB97C..0x82CDB9A8, past the .rdata end 0x821BAE78), and a const here
+// let the XDK fold the equal-valued literals of the other members of the unity onto them.
 // ----------------------------------------------------------------------------
-const f32 KF_DEV_CHALLENGE_FLAT_SPIN_MIN_ANGLE     = 540.0f;     // 0x44070000
-const f32 KF_DEV_CHALLENGE_ROAD_RAGE_WINDOW        = 60.0f;      // 0x42700000
-const f32 KF_DEV_CHALLENGE_BILLBOARD_WINDOW        = 60.0f;      // 0x42700000
-const f32 KF_DEV_CHALLENGE_STUNT_OFFENCE_MIN_SCORE = 500.0f;     // 0x43FA0000
-const s32 KI_DEV_CHALLENGE_ROAD_RAGE_BURST_COUNT   = 10;
-const s32 KI_DEV_CHALLENGE_BILLBOARD_BURST_COUNT   = 5;
-const s32 KI_DEV_CHALLENGE_TAKEDOWN_CHAIN_MIN      = 30;
-const s32 KI_DEV_CHALLENGE_ROAD_RULE_SCORE_MIN     = 10000000;   // both OnSetRoadRule arms read this one word
-const s32 KI_DEV_CHALLENGE_STUNT_SCORE_MIN         = 100000000;
-const s32 KI_DEV_CHALLENGE_STUNT_SCORE_CAR_MIN     = 500000;
-const s32 KI_DEV_CHALLENGE_ROAD_RULE_TIME_MIN      = 15;
-const f32 KF_DEV_CHALLENGE_STUNT_COMBO_MIN         = 600.0f;     // 0x44160000
+f32 KF_DEV_CHALLENGE_FLAT_SPIN_MIN_ANGLE     = 540.0f;     // 0x44070000
+f32 KF_DEV_CHALLENGE_ROAD_RAGE_WINDOW        = 60.0f;      // 0x42700000
+f32 KF_DEV_CHALLENGE_BILLBOARD_WINDOW        = 60.0f;      // 0x42700000
+f32 KF_DEV_CHALLENGE_STUNT_OFFENCE_MIN_SCORE = 500.0f;     // 0x43FA0000
+s32 KI_DEV_CHALLENGE_ROAD_RAGE_BURST_COUNT   = 10;
+s32 KI_DEV_CHALLENGE_BILLBOARD_BURST_COUNT   = 5;
+s32 KI_DEV_CHALLENGE_TAKEDOWN_CHAIN_MIN      = 30;
+s32 KI_DEV_CHALLENGE_ROAD_RULE_SCORE_MIN     = 10000000;   // both OnSetRoadRule arms read this one word
+s32 KI_DEV_CHALLENGE_STUNT_SCORE_MIN         = 100000000;
+s32 KI_DEV_CHALLENGE_STUNT_SCORE_CAR_MIN     = 500000;
+s32 KI_DEV_CHALLENGE_ROAD_RULE_TIME_MIN      = 15;
+f32 KF_DEV_CHALLENGE_STUNT_COMBO_MIN         = 600.0f;     // 0x44160000
 
 }
 

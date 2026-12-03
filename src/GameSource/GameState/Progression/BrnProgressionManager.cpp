@@ -794,24 +794,25 @@ void ProgressionManager::SetVehicleList(const BrnResource::VehicleList* lpVehicl
 // --------------------------------------------------------------------------------------------
 // GetProgressionRank (X360 0x823701D8).
 // The cached rank byte at this+133484, CLAMPED into the loaded rank table:
-//   * read UNSIGNED and compared `>= 0x80` -- i.e. any signed-negative cache (the Profile seeds
-//     -2 for "not started") answers rank 0 without touching the resource;
+//   * a signed-negative cache (the Profile seeds -2 for "not started") answers rank 0 without
+//     touching the resource;
 //   * otherwise `min(rank, rankCount - 1)` against ProgressionData::muProgressionRankCount (+0x14).
+// DWARF returns int8_t (BrnProgressionManager.h:270): ARTIST ends the clamp arm with `extsb r3`
+// (0x8237023C). The member is re-read after the first resource access (ARTIST 0x82370218, and
+// the PS3 body re-reads it, 0x24D624), so there is no cached local.
 // --------------------------------------------------------------------------------------------
-s32 ProgressionManager::GetProgressionRank() const
+s8 ProgressionManager::GetProgressionRank() const
 {
-    if (static_cast<u8>(mi8ProgressionRank) >= 0x80u)
+    if (mi8ProgressionRank < 0)
     {
         return 0;
     }
 
-    const s32 liRank      = static_cast<s32>(static_cast<u8>(mi8ProgressionRank));
-    const s32 liRankCount = static_cast<s32>(mpProgressionData->GetProgressionRankCount());
-    if (liRank < liRankCount)
+    if (mi8ProgressionRank >= static_cast<s32>(mpProgressionData->GetProgressionRankCount()))
     {
-        return liRank;
+        return static_cast<s8>(mpProgressionData->GetProgressionRankCount() - 1);
     }
-    return liRankCount - 1;
+    return mi8ProgressionRank;
 }
 
 // ============================================================================================

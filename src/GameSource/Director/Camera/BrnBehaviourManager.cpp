@@ -847,7 +847,7 @@ namespace Camera
         lrSharedInfo.mfSpeedRatio = mSpeedResponder.GetSpeedRatio();
         if (lrControllerInfo.mbHandbrake)
             mfLastHandbrakeTime = 0.0f;
-        else if (mfLastHandbrakeTime < FLT_MAX)
+        else if (mfLastHandbrakeTime < rw::math::fpu::MAX_FLOAT)
             mfLastHandbrakeTime += lrSharedInfo.mTimestep.Get(Timestep::E_WORLD_NO_SLOMO);
         lrSharedInfo.mfLastHandbrakeTime = mfLastHandbrakeTime;
 

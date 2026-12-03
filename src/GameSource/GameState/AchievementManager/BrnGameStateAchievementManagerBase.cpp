@@ -258,15 +258,15 @@ void AchievementManagerBase::OnEventWin(GameStateModuleIO::EGameModeType leGameM
 //   Map the new license rank (1..6) to its achievement via KAE_LICENSE_ACHIEVEMENTS
 //   and fire it the first time.
 // ----------------------------------------------------------------------------
-void AchievementManagerBase::OnLicenseUpgrade(u8 luNewLicenseRank)
+void AchievementManagerBase::OnLicenseUpgrade(u8 liNewLicenseRank)
 {
-    CGS_ASSERT_AT(luNewLicenseRank > 0 && luNewLicenseRank <= 6,
+    CGS_ASSERT_AT(liNewLicenseRank > 0 && liNewLicenseRank <= 6,
                "liNewLicenseRank > 0 && liNewLicenseRank <= 6", CGS_ARTIST_FILE, 408);
 
     // No local: ARTIST re-reads the table entry for each call (lwz r4, -4(r31) at 0x8235AE30 / 0x8235AE50).
-    if (!IsAchievementEarnt(KAE_LICENSE_ACHIEVEMENTS[luNewLicenseRank - 1]))
+    if (!IsAchievementEarnt(KAE_LICENSE_ACHIEVEMENTS[liNewLicenseRank - 1]))
     {
-        AchievementEarnt(KAE_LICENSE_ACHIEVEMENTS[luNewLicenseRank - 1]);
+        AchievementEarnt(KAE_LICENSE_ACHIEVEMENTS[liNewLicenseRank - 1]);
     }
 }
 

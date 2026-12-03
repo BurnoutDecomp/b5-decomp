@@ -41,6 +41,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameSource/GameState/BrnGameStateModule.h"
 #include "GameSource/GameState/BrnGameStateModuleIO.h"
+#include "GameSource/GameState/BrnGameActions.h"
 #include "GameSource/GameState/Progression/BrnProgressionManager.h"
 #include "GameSource/GameState/Progression/BrnProfile.h"
 #include "GameSource/GameState/SharedIO/BrnGameStateModuleInputIOInterfaces.h"
@@ -55,64 +56,31 @@
 
 namespace BrnGameState
 {
+    // ---- DWARF BrnTrainingManager.cpp:40..85, the file-scope constants in DWARF order ----------------
+    // Values read from ARTIST's .rdata (the unity's TrainingManager block 0x8202AE3C..0x8202AE80);
+    // KU_TIMED_TIPS_COUNT and KI_NUM_ATOMIKA_CRASHFM_VOS are integers the compiler folds.
+    const f32 KF_DEFAULT_TIME_OUT = 16.0f;                                   // :40  0x8202AE3C
+    const BrnProgression::ETrainingType KAE_TIMED_TIPS[4] =                  // :43  0x8202AE40
+    {
+        BrnProgression::E_TRAINING_TYPE_MAP_INFORMATION,
+        BrnProgression::E_TRAINING_TYPE_INTRO_TO_ONLINE_1,
+        BrnProgression::E_TRAINING_TYPE_INTRO_TO_ONLINE_2,
+        BrnProgression::E_TRAINING_TYPE_INTRO_TO_ONLINE_3
+    };
+    const f32 KAF_TIME_UNTIL_EACH_TIMED_TIP[4] = { 600.0f, 2700.0f, 5400.0f, 10800.0f };   // :51  0x8202AE50
+    const u32 KAU_WINS_UNTIL_EACH_TIMED_TIP[4] = { 1, 8, 20, 40 };                          // :59  0x8202AE60
+    const u32 KU_TIMED_TIPS_COUNT = 4;                                                       // :67
+    const f32 KF_MIN_TIME_BETWEEN_TRAINING = 5.0f;                                           // :71  0x8202AE70
+    const f32 KF_MIN_TIME_BETWEEN_ATOMIKA_CRASHFM_VOS = 600.0f;                              // :74  0x8202AE74
+    const f32 KF_MIN_TIME_BETWEEN_BOOST_TRAINING = 600.0f;                                   // :77  0x8202AE78
+    const f32 KF_MIN_TIME_IN_EVENT_FOR_BOOST_TRAINING = 30.0f;                               // :80  0x8202AE7C
+    const s32 KI_NUM_ATOMIKA_CRASHFM_VOS = 108;                                              // :82
+    const f32 KF_MAX_TIMED_PLAYED_FOR_NOOB_TRAINING_TIPS = 2400.0f;                          // :85  0x8202AE80
+
 namespace
 {
-    // (invented queue cast retired: GameStateModuleIO::GameActionQueue is DWARF BaseGameActionQueue<13312>)
-
-
-
-
-
-
-
-
-    // ---- GameAction payload type ids the X360 passes to AddEvent (the liType immediates) ----
-    // These select which GameAction the gui/sound layer runs when it drains the queue. The records
-    // the TrainingManager pushes are all single-byte payloads (the X360 AddEvent liSize immediate
-    // is 1) -- a flag/discriminator byte. The full GameAction payload structs live in BrnGameActions.h;
-    // a 1-byte stack record matches the X360 image exactly for these queue writes.
-    const s32 KI_GAME_ACTION_TRAINING_UNPAUSE = 151;  // ForceUnpause                       (0x97)
-    const s32 KI_GAME_ACTION_SHOW_SATNAV      = 190;   // TriggerAnyFollowOnTrainingTips     (0xBE)
-    const s32 KI_GAME_ACTION_TRAINING_PAUSE   = 150;   // TriggerAnyFollowOnTrainingTips     (0x96)
-
-    // ⭐ THE TICKER ACTION. SendTrainingTickerMessage's AddEvent immediates are `li r5,0x94;
-    // li r6,4` -- type 148, size 4 -- and unlike the three flag actions above its payload is
-    // NOT a stack flag byte: it is the 4-byte ETrainingType itself (the asm stores
-    // *(this+4) into the stack slot it hands to AddEvent). The consumer is
-    // BrnGameModule::TranslateGameActionsToGuiEvents @0x823E9CE0 case 148, which reads that
-    // s32, maps it through BrnGame::ConvertTrainingTypeToStringId, and -- when the id is
-    // non-NULL -- publishes GUI event 537 (BrnGui::GuiEventTickerCustomMessage) carrying the
-    // string id with param type 2.
-    const s32 KI_GAME_ACTION_TRAINING_TICKER  = 148;   // SendTrainingTickerMessage          (0x94)
-
     // The X360 reason bitflag passed to GameStateModule::RequestPause for a training-driven pause.
     const s32 KI_PAUSE_REASON_TRAINING = 64;           // (0x40)
-
-    // [tut-ticker] Update posts the 48-byte "junkyard drive-thru" flag record (same id + size
-    // as CarSelectManager::UpdateExitState's post: dword[0] = the flag, rest of the record
-    // uninitialised on the console stack; zeroed here). Case 4 (waiting on LEAVES_JUNKYARD)
-    // posts it with 0 every tick; finishing the START_ENGINE tip (type 2) posts it with 1.
-    const s32 KI_GAME_ACTION_JUNKYARD_DRIVE_THRU = 7;  // size 48
-
-    // ------------------------------------------------------------------------
-    // ⭐ [tut-ticker] Update's rodata, READ FROM THE IMAGE (x360 id1 reader, 2026-08-24;
-    // range-0 placement verified byte-exact against the model -- see the wave log):
-    //   dword_8202AE40: the four ambient timed-tip ids
-    //   flt_8202AE50  : their in-car-time thresholds (seconds)
-    //   dword_8202AE60: their alternative medal-count triggers
-    //   dword_82032308: the per-progression-rank licence tips (rank 1..6 -> TRAFFIC_*_LICENSE)
-    // ------------------------------------------------------------------------
-    const s32 KAI_TIMED_TIP_TYPES[4]      = { 38, 41, 42, 43 };            // dword_8202AE40
-    const f32 KAF_TIMED_TIP_TIME[4]       = { 600.0f, 2700.0f, 5400.0f, 10800.0f }; // flt_8202AE50
-    const s32 KAI_TIMED_TIP_MEDALS[4]     = { 1, 8, 20, 40 };              // dword_8202AE60
-    const s32 KAI_RANK_LICENCE_TIPS[6]    = { 71, 72, 73, 74, 75, 76 };    // dword_82032308
-
-    // Single-byte GameAction record. The X360 builds a 1-byte stack buffer (the leading byte set to
-    // 1 == "active/enable") and hands its address + size 1 to AddEvent.
-    struct TrainingFlagGameAction
-    {
-        u8 mbFlag;   // +0x00 (set to 1 by the producer)
-    };
 }
 
 // ---------------------------------------------------------------------------
@@ -200,10 +168,8 @@ void TrainingManager::ForceUnpause(GameStateModuleIO::GameActionQueue* lpGameAct
 {
     if (DoesTrainingPauseGame(meCurrentTrainingType))
     {
-        TrainingFlagGameAction lAction;
-        lpGameActionQueue->AddEvent(
-            reinterpret_cast<const CgsModule::Event*>(&lAction),
-            KI_GAME_ACTION_TRAINING_UNPAUSE, (s32)sizeof(TrainingFlagGameAction));
+        GameStateModuleIO::GameTrainingUnpauseAction lAction;   // DWARF cpp:601; never written
+        lpGameActionQueue->AddGameAction(lAction);
     }
 }
 
@@ -226,10 +192,9 @@ void TrainingManager::TriggerAnyFollowOnTrainingTips(
     case BrnProgression::E_TRAINING_TYPE_LEAVES_JUNKYARD:
         {   // DWARF lexical block, BrnTrainingManager.cpp:891
             RequestTraining(BrnProgression::E_TRAINING_TYPE_MAP_APPEARS);
-            TrainingFlagGameAction lShowSatNavAction;
-            lShowSatNavAction.mbFlag = 1;
-            lpGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lShowSatNavAction),
-                                        KI_GAME_ACTION_SHOW_SATNAV, (s32)sizeof(TrainingFlagGameAction));
+            GameStateModuleIO::ShowSatNavAction lShowSatNavAction;
+            lShowSatNavAction.mbShow = true;
+            lpGameActionQueue->AddGameAction(lShowSatNavAction);
         }
         break;
     case BrnProgression::E_TRAINING_TYPE_MAP_APPEARS:
@@ -249,10 +214,8 @@ void TrainingManager::TriggerAnyFollowOnTrainingTips(
             {
                 mpGameStateModule->RequestPause(KI_PAUSE_REASON_TRAINING, lpGameActionQueue, 0, 0);
 
-                TrainingFlagGameAction lAction;
-                lpGameActionQueue->AddEvent(
-                    reinterpret_cast<const CgsModule::Event*>(&lAction),
-                    KI_GAME_ACTION_TRAINING_PAUSE, (s32)sizeof(TrainingFlagGameAction));
+                GameStateModuleIO::GameTrainingPauseAction lAction;   // DWARF cpp:927; never written
+                lpGameActionQueue->AddGameAction(lAction);
             }
         }
     }
@@ -281,11 +244,10 @@ void TrainingManager::TriggerAnyFollowOnTrainingTips(
 // ---------------------------------------------------------------------------
 void TrainingManager::SendTrainingTickerMessage(GameStateModuleIO::GameActionQueue* lpGameActionQueue)
 {
-    // The payload is the training type itself (4 bytes), not a flag record.
-    BrnProgression::ETrainingType leTrainingType = meCurrentTrainingType;
-    lpGameActionQueue->AddEvent(
-        reinterpret_cast<const CgsModule::Event*>(&leTrainingType),
-        KI_GAME_ACTION_TRAINING_TICKER, (s32)sizeof(leTrainingType));
+    // The payload is the training type itself (4 bytes), DWARF GameTrainingAction (cpp:786).
+    GameStateModuleIO::GameTrainingAction lAction;
+    lAction.meTrainingType = meCurrentTrainingType;
+    lpGameActionQueue->AddGameAction(lAction);
 
     BrnProgression::Profile* lpProfile = mpProgressionManager->GetProfile();
     CGS_ASSERT_AT(lpProfile, "lpProfile", CGS_ARTIST_FILE, 794);   // BrnTrainingManager.cpp:794
@@ -334,72 +296,93 @@ void TrainingManager::Construct(BrnProgression::ProgressionManager* lpProgressio
 }
 
 // ---------------------------------------------------------------------------
-// ⭐⭐ Update -- X360 0x823937D0. The training FSM tick; every arm transcribed from the
-// pseudocode/asm with the raw reads resolved to the named members listed in the file banner.
+// ⭐⭐ Update -- X360 0x823937D0 (DWARF BrnTrainingManager.cpp:144). The training FSM tick.
+// The case order is the source order DWARF's block lines give (:164 WAIT_FOR_MESSAGE, :181 INACTIVE,
+// :236 PENDING_MESSAGE, :301 PLAYING_MESSAGE) and ARTIST's jump table lays out the same way
+// (0x82393834, 0x82393894, 0x82393A34, 0x82393C6C).
 // ---------------------------------------------------------------------------
-void TrainingManager::Update(const GameStateModuleIO::PreWorldInputBuffer* lpInputBuffer,
+void TrainingManager::Update(const GameStateModuleIO::PreWorldInputBuffer* lpInput,
                              GameStateModuleIO::GameActionQueue* lpGameActionQueue,
                              BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface*
-                                 lpcActiveRaceCarInterface,
-                             f32 lfGameTimestep, bool lbAllowTimedTips)
+                                 lpActiveRaceCarInterface,
+                             f32 lfGameTimeStep, bool lbAllowTimedTutorialTips)
 {
-    // The console's interface parameter (r6 == gsm+235488) is carried but not read by this
-    // body's own arms (the reads go through mpGameStateModule); kept for the console signature.
-    (void)lpcActiveRaceCarInterface;
+    // The console's interface parameter (r6) is carried but not read by this body's own arms
+    // (the reads go through mpGameStateModule); kept for the console signature.
+    (void)lpActiveRaceCarInterface;
 
     // `v12 = a4 + *(this+16); *(this+16) = v12` -- accumulate first, and the case-2 test uses
     // the ALREADY-ACCUMULATED value.
-    mfStateTime += lfGameTimestep;
+    mfStateTime += lfGameTimeStep;
 
     switch (meTrainingState)
     {
+        case E_TRAINING_STATE_WAIT_FOR_MESSAGE:  // 4 -- the LEAVES_JUNKYARD settle wait
+        {
+            if (meCurrentTrainingType == BrnProgression::E_TRAINING_TYPE_LEAVES_JUNKYARD)
+            {
+                // DWARF lexical block, cpp:164. ARTIST 0x82393840..0x82393858 stores only the
+                // two fields the record needs (mbIsDriveThru at +0x2C, meCarControl at +0x00).
+                GameStateModuleIO::SetPlayerCarDriverAction lSetPlayerCarDriverAction;
+                lSetPlayerCarDriverAction.mbIsDriveThru = false;
+                lSetPlayerCarDriverAction.meCarControl  = BrnWorld::E_CAR_CONTROL_NONE;
+                lpGameActionQueue->AddGameAction(lSetPlayerCarDriverAction);
+
+                if (mpGameStateModule->GetModeManager()->GetTimeInFreeBurn() > 3.0f)
+                {
+                    meTrainingState = E_TRAINING_STATE_PENDING_MESSAGE;
+                }
+            }
+            break;
+        }
+
         case E_TRAINING_STATE_INACTIVE:   // 0 -- the ambient timed-tip scan
         {
-            BrnProgression::Profile* lpProfile = mpProgressionManager->GetProfile();
-            CGS_ASSERT(lpProfile, "lpProfile");   // BrnTrainingManager.cpp:184
+            const BrnProgression::Profile* lpProfile = mpProgressionManager->GetProfile();   // DWARF :181
+            CGS_ASSERT_AT(lpProfile, "lpProfile", CGS_ARTIST_FILE, 184);
 
-            // ARTIST 823938C4..823938D0 passes the active controller port as the user index.
-            const u32 luSigninState = XUserGetSigninState(static_cast<u32>(
-                lpInputBuffer->GetControllerToGameStateInterface()->GetActiveControllerPort()));
-            mbIsOnlinePossible = (luSigninState == 2);
+            UpdateOnlinePossible(lpInput);
 
-            // `v17 = ((mbInPictureParadise == 0) & a7) == 0; if (!v17) { ... }`
-            if (!mbInPictureParadise && lbAllowTimedTips)
+            // `((mbInPictureParadise ^ 1) & a6) != 0` (PS3 0x2C5724; ARTIST 0x823938D4..0x823938F4)
+            if (!mbInPictureParadise && lbAllowTimedTutorialTips)
             {
-                for (u32 luIndex = 0; luIndex < 4; ++luIndex)
+                for (u32 luIndex = 0; luIndex < KU_TIMED_TIPS_COUNT; ++luIndex)   // DWARF :194
                 {
-                    const BrnProgression::ETrainingType leTimedType =
-                        static_cast<BrnProgression::ETrainingType>(KAI_TIMED_TIP_TYPES[luIndex]);
-                    if (!lpProfile->HasPlayerSeenTrainingType(leTimedType) &&
-                        (lpProfile->GetInCarTimePlayed() > KAF_TIMED_TIP_TIME[luIndex] ||
-                         lpProfile->GetMedalCountFromTheStart() ==
-                             static_cast<u32>(KAI_TIMED_TIP_MEDALS[luIndex])))
+                    if (!lpProfile->HasPlayerSeenTrainingType(KAE_TIMED_TIPS[luIndex]) &&
+                        (lpProfile->GetInCarTimePlayed() > KAF_TIME_UNTIL_EACH_TIMED_TIP[luIndex] ||
+                         lpProfile->GetMedalCountFromTheStart() == KAU_WINS_UNTIL_EACH_TIMED_TIP[luIndex]))
                     {
-                        RequestTraining(leTimedType);
+                        RequestTraining(KAE_TIMED_TIPS[luIndex]);
                     }
                 }
 
-                // ARTIST 0x8239398C reads 600.0f from 0x8202AE78.
-                const f32 lfSinceLastTip =
-                    lpProfile->GetInCarTimePlayed() - mfLastMessageFinishedTime;
-                const f32 lfFreeBurnTime =
-                    mpGameStateModule->GetModeManager()->GetTimeInFreeBurn();
-                if (lfSinceLastTip > 600.0f && lfFreeBurnTime > 5.0f)
+                if ((lpProfile->GetInCarTimePlayed() - mfLastMessageFinishedTime) >
+                        KF_MIN_TIME_BETWEEN_ATOMIKA_CRASHFM_VOS &&
+                    mpGameStateModule->GetModeManager()->GetTimeInFreeBurn() > 5.0f)
                 {
                     PlayNewAtomikaFreeburnVO();
                 }
             }
 
-            // The per-rank licence tip (rank 1..6 -> TRAFFIC_D.._ELITE_LICENSE).
-            const s32 liRank = mpProgressionManager->GetProgressionRank();
-            if (liRank > 0)
+            // The per-rank licence tip (rank 1..6 -> TRAFFIC_D.._ELITE_LICENSE). DWARF :214;
+            // the PS3 names the table Update(...)::KAE_TRAFFIC_LICENSE_TICKERS (a function static).
+            if (mpProgressionManager->GetProgressionRank() > 0)
             {
-                const BrnProgression::ETrainingType leRankTip =
-                    static_cast<BrnProgression::ETrainingType>(KAI_RANK_LICENCE_TIPS[liRank - 1]);
-                if (!lpProfile->HasPlayerSeenTrainingType(leRankTip) &&
+                static const BrnProgression::ETrainingType KAE_TRAFFIC_LICENSE_TICKERS[6] =
+                {
+                    BrnProgression::E_TRAINING_TRAFFIC_LICENSE_D,
+                    BrnProgression::E_TRAINING_TRAFFIC_LICENSE_C,
+                    BrnProgression::E_TRAINING_TRAFFIC_LICENSE_B,
+                    BrnProgression::E_TRAINING_TRAFFIC_LICENSE_A,
+                    BrnProgression::E_TRAINING_TRAFFIC_LICENSE_BURNOUT,
+                    BrnProgression::E_TRAINING_TRAFFIC_LICENSE_ELITE
+                };
+                if (!lpProfile->HasPlayerSeenTrainingType(
+                        KAE_TRAFFIC_LICENSE_TICKERS[mpProgressionManager->GetProgressionRank() - 1]) &&
                     mpGameStateModule->GetModeManager()->GetTimeInFreeBurn() > 5.0f)
                 {
-                    RequestTraining(leRankTip);
+                    RequestTraining(
+                        KAE_TRAFFIC_LICENSE_TICKERS[mpProgressionManager->GetProgressionRank() - 1]);
                 }
             }
             break;
@@ -407,102 +390,79 @@ void TrainingManager::Update(const GameStateModuleIO::PreWorldInputBuffer* lpInp
 
         case E_TRAINING_STATE_PENDING_MESSAGE:   // 1 -- send the ticker (or swallow the tip)
         {
-            // The junkyard/licence intro tips force through even with tips disabled:
+            // DWARF :236. The junkyard/licence intro tips force through even with tips disabled:
             // jpt cases {0,1,2,0x46..0x4C} -> forced.
-            bool lbShowMessage = mbTipsEnabled;
+            bool lbTipsEnabled = mbTipsEnabled;
             switch (meCurrentTrainingType)
             {
                 case 0: case 1: case 2:
                 case 0x46: case 0x47: case 0x48: case 0x49: case 0x4A: case 0x4B: case 0x4C:
-                    lbShowMessage = true;
+                    lbTipsEnabled = true;
                     break;
                 default:
                     break;
             }
 
-            if (lbShowMessage)
+            if (lbTipsEnabled)
             {
                 SendTrainingTickerMessage(lpGameActionQueue);
                 meTrainingState = E_TRAINING_STATE_PLAYING_MESSAGE;
-                mfStateTime     = 0.0f;
+                ResetStateTimer();
 
                 if (!mpGameStateModule->IsAnythingPaused())
                 {
                     if (DoesTrainingPauseGame(meCurrentTrainingType))
                     {
-                        TrainingFlagGameAction lAction;   // 1 byte, console-uninitialised
-                        lpGameActionQueue->AddEvent(
-                            reinterpret_cast<const CgsModule::Event*>(&lAction),
-                            KI_GAME_ACTION_TRAINING_PAUSE, (s32)sizeof(TrainingFlagGameAction));
+                        GameStateModuleIO::GameTrainingPauseAction lAction;   // DWARF :273; never written
+                        lpGameActionQueue->AddGameAction(lAction);
                     }
                 }
             }
             else
             {
-                BrnProgression::Profile* lpProfile = mpProgressionManager->GetProfile();
-                CGS_ASSERT(lpProfile, "lpProfile");   // :283
+                BrnProgression::Profile* lpProfile = mpProgressionManager->GetProfile();   // DWARF :281
+                CGS_ASSERT_AT(lpProfile, "lpProfile", CGS_ARTIST_FILE, 283);
                 lpProfile->SetTrainingAlreadySeen(meCurrentTrainingType);
-                mfStateTime     = 0.0f;
+                ResetStateTimer();
                 meTrainingState = E_TRAINING_STATE_INACTIVE;
             }
             break;
         }
 
-        case E_TRAINING_STATE_PLAYING_MESSAGE:   // 2 -- wait for the voiceover / the 16s cap
+        case E_TRAINING_STATE_PLAYING_MESSAGE:   // 2 -- wait for the voiceover / the time-out
         {
-            if (mfStateTime > 16.0f || mbVoiceoverFinishedLastFrame)
+            if (mfStateTime > KF_DEFAULT_TIME_OUT || mbVoiceoverFinishedLastFrame)
             {
-                const BrnProgression::ETrainingType leFinishedType = meCurrentTrainingType;
+                const BrnProgression::ETrainingType leFinishedTrainingType = meCurrentTrainingType;   // DWARF :301
                 meTrainingState       = E_TRAINING_STATE_INACTIVE;
                 meCurrentTrainingType = static_cast<BrnProgression::ETrainingType>(-1);
 
-                TriggerAnyFollowOnTrainingTips(leFinishedType, lpGameActionQueue);
+                TriggerAnyFollowOnTrainingTips(leFinishedTrainingType, lpGameActionQueue);
 
                 // Unpause only when the finished tip paused and the tip the follow-on may have
                 // just latched does NOT pause (the console re-reads this+4 after the call).
-                if (DoesTrainingPauseGame(leFinishedType) &&
+                if (DoesTrainingPauseGame(leFinishedTrainingType) &&
                     !DoesTrainingPauseGame(meCurrentTrainingType))
                 {
-                    TrainingFlagGameAction lAction;
-                    lpGameActionQueue->AddEvent(
-                        reinterpret_cast<const CgsModule::Event*>(&lAction),
-                        KI_GAME_ACTION_TRAINING_UNPAUSE, (s32)sizeof(TrainingFlagGameAction));
+                    GameStateModuleIO::GameTrainingUnpauseAction lAction;   // DWARF :309; never written
+                    lpGameActionQueue->AddGameAction(lAction);
                 }
 
-                // Finishing the START_ENGINE tip closes the junkyard-drive-thru flag record.
-                if (leFinishedType == BrnProgression::E_TRAINING_TYPE_START_ENGINE)
+                // Finishing the START_ENGINE tip hands the car back to the entity module
+                // (DWARF :318; ARTIST 0x82393CF8..0x82393D14 stores mbIsDriveThru and meCarControl).
+                if (leFinishedTrainingType == BrnProgression::E_TRAINING_TYPE_START_ENGINE)
                 {
-                    u8 lacDriveThru[48];
-                    std::memset(lacDriveThru, 0, sizeof(lacDriveThru));
-                    *reinterpret_cast<s32*>(lacDriveThru) = 1;   // v28[0] = 1 (v29/byte 44 = 0)
-                    lpGameActionQueue->AddEvent(
-                        reinterpret_cast<const CgsModule::Event*>(lacDriveThru),
-                        KI_GAME_ACTION_JUNKYARD_DRIVE_THRU, 48);
+                    GameStateModuleIO::SetPlayerCarDriverAction lSetPlayerCarDriverAction;
+                    lSetPlayerCarDriverAction.mbIsDriveThru = false;
+                    lSetPlayerCarDriverAction.meCarControl  = BrnWorld::E_CAR_CONTROL_ENTITY_MODULE;
+                    lpGameActionQueue->AddGameAction(lSetPlayerCarDriverAction);
                 }
 
-                // *(this+24) = *(mpProgressionManager + 476) == the Profile's in-car time.
+                // ARTIST resets the timer before it reads the profile's in-car time (0x82393D18..).
+                ResetStateTimer();
                 mfLastMessageFinishedTime = mpProgressionManager->GetProfile()->GetInCarTimePlayed();
-                mfStateTime = 0.0f;
             }
             mbVoiceoverFinishedLastFrame = false;   // `*(v7+23) = 0`, every tick in this state
-            break;
-        }
-
-        case E_TRAINING_STATE_WAIT_FOR_MESSAGE:  // 4 -- the LEAVES_JUNKYARD settle wait
-        {
-            if (meCurrentTrainingType == BrnProgression::E_TRAINING_TYPE_LEAVES_JUNKYARD)
-            {
-                u8 lacDriveThru[48];
-                std::memset(lacDriveThru, 0, sizeof(lacDriveThru));   // v28[0] = 0, v29 = 0
-                lpGameActionQueue->AddEvent(
-                    reinterpret_cast<const CgsModule::Event*>(lacDriveThru),
-                    KI_GAME_ACTION_JUNKYARD_DRIVE_THRU, 48);
-
-                if (mpGameStateModule->GetModeManager()->GetTimeInFreeBurn() > 3.0f)
-                {
-                    meTrainingState = E_TRAINING_STATE_PENDING_MESSAGE;
-                }
-            }
             break;
         }
 
@@ -547,7 +507,7 @@ void TrainingManager::RequestTraining(BrnProgression::ETrainingType leTrainingTy
     if (luType == 50u)
     {
         // ---- the boost-tip eligibility gauntlet (all reads named; see the banner) ----
-        if ((lpProfile->GetInCarTimePlayed() - mfLastBoostMessagePlayTime) < 600.0f)
+        if ((lpProfile->GetInCarTimePlayed() - mfLastBoostMessagePlayTime) < KF_MIN_TIME_BETWEEN_BOOST_TRAINING)
         {
             return;
         }
@@ -575,11 +535,11 @@ void TrainingManager::RequestTraining(BrnProgression::ETrainingType leTrainingTy
         {
             return;
         }
-        if (mpGameStateModule->GetModeManager()->GetTimeInMode() < 30.0f)
+        if (mpGameStateModule->GetModeManager()->GetTimeInMode() < KF_MIN_TIME_IN_EVENT_FOR_BOOST_TRAINING)
         {
             return;
         }
-        if (lpProfile->GetInCarTimePlayed() > 2400.0f)
+        if (lpProfile->GetInCarTimePlayed() > KF_MAX_TIMED_PLAYED_FOR_NOOB_TRAINING_TIPS)
         {
             return;
         }
@@ -628,7 +588,7 @@ void TrainingManager::RequestTraining(BrnProgression::ETrainingType leTrainingTy
         case 0: case 1: case 2: case 7: case 17: case 33: case 39:
             break;
         default:
-            if ((lpProfile->GetInCarTimePlayed() - mfLastMessageFinishedTime) < 5.0f)
+            if ((lpProfile->GetInCarTimePlayed() - mfLastMessageFinishedTime) < KF_MIN_TIME_BETWEEN_TRAINING)
             {
                 return;
             }
@@ -791,7 +751,7 @@ void TrainingManager::PlayNewAtomikaFreeburnVO()
 {
     BrnProgression::Profile* lpProfile = mpProgressionManager->GetProfile();
 
-    if (miNextAtomikaFreeburnVoIndex < 108)
+    if (miNextAtomikaFreeburnVoIndex < KI_NUM_ATOMIKA_CRASHFM_VOS)
     {
         for (;;)
         {
@@ -803,12 +763,24 @@ void TrainingManager::PlayNewAtomikaFreeburnVO()
                 ++miNextAtomikaFreeburnVoIndex;
                 return;
             }
-            if (++miNextAtomikaFreeburnVoIndex >= 108)
+            if (++miNextAtomikaFreeburnVoIndex >= KI_NUM_ATOMIKA_CRASHFM_VOS)
             {
                 return;
             }
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// UpdateOnlinePossible -- DWARF BrnTrainingManager.cpp:808, local liConnectionStatus (:815).
+// ARTIST has no out-of-line copy: Update inlines it (0x823938C4..0x82393900). Latches whether
+// the active controller's profile is signed in to Live (XUSER_SIGNIN_STATE 2).
+// ---------------------------------------------------------------------------
+void TrainingManager::UpdateOnlinePossible(const GameStateModuleIO::PreWorldInputBuffer* lpInput)
+{
+    const s32 liConnectionStatus = XUserGetSigninState(static_cast<u32>(
+        lpInput->GetControllerToGameStateInterface()->GetActiveControllerPort()));
+    mbIsOnlinePossible = (liConnectionStatus == 2);
 }
 
 // ---------------------------------------------------------------------------

@@ -162,7 +162,7 @@ public:
     void OnSetAllRoadRules(BrnStreetData::ScoreType leScoreType);               // X360 0x8235ACF8
     void OnTakedown();                                                          // X360 0x8235AAE0
     void OnEventWin(GameStateModuleIO::EGameModeType leGameMode);               // X360 0x82372978
-    void OnLicenseUpgrade(u8 luNewLicenseRank);                                 // X360 0x8235ADC8
+    void OnLicenseUpgrade(u8 liNewLicenseRank);                                 // X360 0x8235ADC8
     void OnCollectStunt(StuntElementType leStuntType);                          // X360 0x82366EB8
     void OnFindAllDriveThrus();                                                 // X360 0x8235AE78
     void OnFindAllCarParks();                                                   // X360 0x8235AED8

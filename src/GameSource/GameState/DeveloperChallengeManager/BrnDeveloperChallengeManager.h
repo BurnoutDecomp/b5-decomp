@@ -101,18 +101,18 @@ enum EDeveloperChallenge : s32
 // Threshold config constants: initialised data words, only ever read. Declared extern here;
 // defined with their image values in the .cpp.
 // ----------------------------------------------------------------------------
-extern const f32 KF_DEV_CHALLENGE_FLAT_SPIN_MIN_ANGLE;        // flt_82CDB97C (OnFlatSpin gate)
-extern const f32 KF_DEV_CHALLENGE_ROAD_RAGE_WINDOW;           // flt_82CDB980 (UpdateBufferedRoadRageTakedowns window)
-extern const f32 KF_DEV_CHALLENGE_BILLBOARD_WINDOW;           // flt_82CDB984 (UpdateBufferedCollectedBillboards window)
-extern const f32 KF_DEV_CHALLENGE_STUNT_OFFENCE_MIN_SCORE;    // flt_82CDB988 (OnStuntOffenceComplete gate)
-extern const s32 KI_DEV_CHALLENGE_ROAD_RAGE_BURST_COUNT;      // dword_82CDB98C (OnTakedown road-rage burst count)
-extern const s32 KI_DEV_CHALLENGE_BILLBOARD_BURST_COUNT;      // dword_82CDB990 (OnCollectStunt billboard burst count)
-extern const s32 KI_DEV_CHALLENGE_TAKEDOWN_CHAIN_MIN;         // dword_82CDB994 (OnTakedownChain gate)
-extern const s32 KI_DEV_CHALLENGE_ROAD_RULE_SCORE_MIN;        // dword_82CDB998 (OnSetRoadRule gate)
-extern const s32 KI_DEV_CHALLENGE_STUNT_SCORE_MIN;            // dword_82CDB99C (OnEventWin stunt-score gate)
-extern const s32 KI_DEV_CHALLENGE_STUNT_SCORE_CAR_MIN;        // dword_82CDB9A0 (OnEventWin stunt-score-car gate)
-extern const s32 KI_DEV_CHALLENGE_ROAD_RULE_TIME_MIN;         // dword_82CDB9A4 (OnEventWin / road-rule gate)
-extern const f32 KF_DEV_CHALLENGE_STUNT_COMBO_MIN;            // flt_82CDB9A8 (OnStuntRunComboPerformed gate)
+extern f32 KF_DEV_CHALLENGE_FLAT_SPIN_MIN_ANGLE;        // flt_82CDB97C (OnFlatSpin gate)
+extern f32 KF_DEV_CHALLENGE_ROAD_RAGE_WINDOW;           // flt_82CDB980 (UpdateBufferedRoadRageTakedowns window)
+extern f32 KF_DEV_CHALLENGE_BILLBOARD_WINDOW;           // flt_82CDB984 (UpdateBufferedCollectedBillboards window)
+extern f32 KF_DEV_CHALLENGE_STUNT_OFFENCE_MIN_SCORE;    // flt_82CDB988 (OnStuntOffenceComplete gate)
+extern s32 KI_DEV_CHALLENGE_ROAD_RAGE_BURST_COUNT;      // dword_82CDB98C (OnTakedown road-rage burst count)
+extern s32 KI_DEV_CHALLENGE_BILLBOARD_BURST_COUNT;      // dword_82CDB990 (OnCollectStunt billboard burst count)
+extern s32 KI_DEV_CHALLENGE_TAKEDOWN_CHAIN_MIN;         // dword_82CDB994 (OnTakedownChain gate)
+extern s32 KI_DEV_CHALLENGE_ROAD_RULE_SCORE_MIN;        // dword_82CDB998 (OnSetRoadRule gate)
+extern s32 KI_DEV_CHALLENGE_STUNT_SCORE_MIN;            // dword_82CDB99C (OnEventWin stunt-score gate)
+extern s32 KI_DEV_CHALLENGE_STUNT_SCORE_CAR_MIN;        // dword_82CDB9A0 (OnEventWin stunt-score-car gate)
+extern s32 KI_DEV_CHALLENGE_ROAD_RULE_TIME_MIN;         // dword_82CDB9A4 (OnEventWin / road-rule gate)
+extern f32 KF_DEV_CHALLENGE_STUNT_COMBO_MIN;            // flt_82CDB9A8 (OnStuntRunComboPerformed gate)
 
 // ----------------------------------------------------------------------------
 // BrnGameState::DeveloperChallengeManager

@@ -321,9 +321,11 @@ void BehaviourGameplayExternal::Construct()
 bool BehaviourGameplayExternal::Prepare(const BehaviourSharedPrepareReleaseInfo& /*lrInfo*/)
 {
     mBoostShake.Construct();                  // CameraShakeICEController::Construct(this+704)
+    // ARTIST 0x822407D0..0x822407D8 stores the FOV before the identity rows are copied into
+    // this+2720 (0x822407EC..0x8224080C), so the statement precedes SetIdentity.
+    mfJumpFOV = 80.0f;                        // *(this + 2904)
     mLastPlayerTransform.SetIdentity();       // four vec stores at this+2720
 
-    mfJumpFOV = 80.0f;                        // *(this + 2904)
     SnapToCar(true);                          // *(this + 2909) = 1
 
     mCollisionPolicy.ResetRadiusSmoothing();  // *(this + 656) = FLT_MAX   (policy +0x240)

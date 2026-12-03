@@ -3,7 +3,7 @@
 
 #include "types.hpp"
 #include "GameSource/Director/Camera/BrnCameraValidityAccount.h"
-#include <cfloat>                                    // FLT_MAX (ResetRadiusSmoothing; XEX rodata @0x8200173C)
+#include "rw/math/fpu/constants.h"                  // rw::math::fpu::MAX_FLOAT (ResetRadiusSmoothing; XEX rodata @0x8200173C)
 #include <cstddef>                                   // offsetof (CollisionPolicyAttachedToVehicle::_AssertLayout)
 #include "BrnCommonTypes.h"                          // Matrix44Affine / Vector3 (SetTarget / SetVelocity)
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT (the policy sanity tripwires)
@@ -463,7 +463,9 @@ public:
     // (VERIFIED: the offset, the value, and that +0x240 is the radius -- UpdateRadius
     //  @0x8220E4D0 is the only other function in the image that touches it and it is
     //  IDB-named. The METHOD NAME is the DWARF's.)
-    void ResetRadiusSmoothing() { mfMaxRadius = FLT_MAX; }
+    // ARTIST loads the value from the rwmath constant block (lfs 0x173C(0x82000000) = MAX_FLOAT,
+    // Prepare 0x822407E8) rather than folding a literal: the rwmath scalar constant, not <cfloat>.
+    void ResetRadiusSmoothing() { mfMaxRadius = rw::math::fpu::MAX_FLOAT; }
 
     // ⭐ ResetTrafficCollision (DWARF BrnCollisionPolicyAttachedToVehicle.h:116) -- BODIED
     // 2026-08-01. Raise the one-shot that makes the next GenerateSceneQueries @0x82252798
@@ -643,7 +645,7 @@ inline void CollisionPolicyAttachedToVehicle::Construct(bool lbDoVehicleCollisio
     //   pair). Its shipped value is 0x3E19999A == 0.15f (read from the image); spelt as
     //   a literal here because the global has no home yet.
     //   FLAG: if that global is ever homed, take the value from it instead.
-    mfMaxRadius          = FLT_MAX;               // 0x82224934 stfs flt_8200173C, 0x240
+    mfMaxRadius          = rw::math::fpu::MAX_FLOAT;   // 0x82224934 stfs flt_8200173C, 0x240
     mfDesiredNearClip    = 0.15f;                 // 0x8222493C stfs flt_82CDA560, 0x23C
 }
 

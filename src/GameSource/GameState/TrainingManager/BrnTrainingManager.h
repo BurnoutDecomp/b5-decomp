@@ -161,6 +161,14 @@ public:
 
 private:
     friend class GameStateDebugComponent; // ARTIST PlayTrainingMessageCallback stores these two slots in order
+    // DWARF BrnTrainingManager.h:126. Neither ARTIST nor the PS3 symbol table holds an out-of-line
+    // ResetStateTimer; every call is the one store (Update 0x823937D0 `stfs 0.0, 0x10(r31)`).
+    void ResetStateTimer() { mfStateTime = 0.0f; }
+
+    // DWARF BrnTrainingManager.h:141 / .cpp:808. ARTIST has no out-of-line copy: Update inlines it
+    // (XUserGetSigninState on the active controller port, 0x823938C4..0x823938D0).
+    void UpdateOnlinePossible(const GameStateModuleIO::PreWorldInputBuffer* lpInput);
+
     // X360 0x82365FC8. Pick the next unseen Atomika free-burn VO tip (ids 128+miNext..); called
     // by Update's idle arm once the player has free-burned long enough. [tut-ticker] bodied.
     void PlayNewAtomikaFreeburnVO();

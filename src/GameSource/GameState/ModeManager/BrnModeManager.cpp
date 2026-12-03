@@ -2123,10 +2123,11 @@ void ModeManager::SendFinishedModeAction(GameStateModuleIO::GameActionQueue* lpG
 {
     CGS_ASSERT_AT(mpGameStateModule != 0, "mpGameStateModule", CGS_ARTIST_FILE, 3258);   // BrnModeManager.cpp:3258
 
-    // The console calls GetPlayerActiveRaceCarIndex here and leaves the answer in r3 (it becomes
-    // the suppressed path's return value; this method is void in the DWARF signature). The call
-    // itself is kept so the sequence of side-effect-free reads matches.
-    (void)mpGameStateModule->GetPlayerActiveRaceCarIndex();
+    // DWARF local leLocalPlayerRaceCarIndex (BrnModeManager.cpp:3020, declared ahead of
+    // lFinishedModeAction :3021). Nothing in the console body reads it; the call stays
+    // (ARTIST 0x82343640) and its answer is left in r3.
+    const ::EActiveRaceCarIndex leLocalPlayerRaceCarIndex = mpGameStateModule->GetPlayerActiveRaceCarIndex();
+    (void)leLocalPlayerRaceCarIndex;
 
     // Console: `lbzx 0x94F7` (mbFinishCurrentModeNextUpdate); if clear -> post. If set, `lwzx
     // 0x9518` (miDebugFinishPosition); if > 0 -> return without posting, else post.

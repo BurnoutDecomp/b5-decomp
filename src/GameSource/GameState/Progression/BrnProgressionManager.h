@@ -460,7 +460,7 @@ public:
     // table's end answers count-1. Compared against a car's required rank in
     // IsThisCarInCurrentUnlockSequence, and sign-extended from a byte by
     // GameStateModule::OnPlayerCarChange.
-    s32 GetProgressionRank() const;
+    s8 GetProgressionRank() const;   // DWARF BrnProgressionManager.h:270 int8_t; ARTIST ends `extsb r3` (0x8237023C)
 
     // DWARF BrnProgressionManager.h:580..586; inlined in ARTIST ShowModeResults
     // (0x82343CE4, 0x82343D08, 0x82343D90..94).

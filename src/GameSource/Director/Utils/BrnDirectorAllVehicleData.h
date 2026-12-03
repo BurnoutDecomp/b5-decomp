@@ -11,6 +11,7 @@
 #include "GameSource/Director/Camera/SharedIO/BrnPlayerInfo.h" // BrnDirector::Camera::VehicleInfo (mpRaceCars' real pointee)
 #include "GameSource/Director/Camera/Utils/CameraUtils.h"      // Camera::Utils::CreateLookAt (the heading-space frame)
 #include "rw/math/vpu/vector3_operation.h"                     // Cross / Normalize (the impact-space basis)
+#include "rw/math/fpu/constants.h"                          // rw::math::fpu::MAX_FLOAT (ARTIST loads 0x8200173C)
 #include "rw/math/vpu/matrix44affine_operation.h"              // SLerp / IsValid (the heading blend + the NaN cascade)
 
 #include <cfloat>   // FLT_MAX -- the no-opposing-car sentinel (XEX rodata flt_8200173C,
@@ -484,7 +485,7 @@ namespace BrnDirector
                 }
                 ++luRow;
             }
-            return FLT_MAX;   // flt_8200173C
+            return rw::math::fpu::MAX_FLOAT;   // flt_8200173C
         }
 
     private:
