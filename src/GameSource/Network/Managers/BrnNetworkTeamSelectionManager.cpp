@@ -48,8 +48,9 @@ namespace BrnNetwork
     // ---------------------------------------------------------------------------------
     void TeamSelectionManager::InitialiseUpdateArray()
     {
-        maUpdateFunctions[0] = 0;
-        maUpdateFunctions[1] = 0;
+        for (s32 liInit = 0; liInit < KI_NUM_UPDATE_FUNCTIONS; ++liInit)
+            maUpdateFunctions[liInit] = 0;
+
         maUpdateFunctions[0] = &TeamSelectionManager::UpdateNone;
         maUpdateFunctions[1] = &TeamSelectionManager::UpdateWaitIdle;
 

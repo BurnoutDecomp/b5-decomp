@@ -123,6 +123,22 @@ namespace BrnNetwork
         }
     }
 
+    // BrnNetwork::MarkedManManager::GetDataEntry  @ BrnNetworkMarkedManManager.cpp:251
+    // No standalone X360 symbol (the XDK inlines it into AddPlayer / RemovePlayer); DWARF declares only the
+    // loop index liPlayerIndex, so it is the bare linear scan of the slots: the entry with this id, else null
+    // (AddPlayer asserts on the result itself, once expecting null and once expecting a free slot).
+    MarkedManManager::DataEntry* MarkedManManager::GetDataEntry(NetworkPlayerID lPlayerID)
+    {
+        for (s32 liPlayerIndex = 0; liPlayerIndex < KI_MAX_MARKED_MAN_PLAYERS; ++liPlayerIndex)
+        {
+            if (maPlayers[liPlayerIndex].mPlayerID == lPlayerID)
+            {
+                return &maPlayers[liPlayerIndex];
+            }
+        }
+        return 0;
+    }
+
     // BrnNetwork::MarkedManManager::AddPlayer  @ 0x82553B78
     void MarkedManManager::AddPlayer(NetworkPlayerID lPlayerID)
     {
@@ -134,34 +150,11 @@ namespace BrnNetwork
             return;
         }
 
-        // The X360 inlines a linear scan for an existing slot with this id and asserts it is
-        // NOT already present ("Trying to add player <id> twice.").
-        DataEntry* lpExistingEntry = 0;
-        for (s32 liPlayerIndex = 0; liPlayerIndex < KI_MAX_MARKED_MAN_PLAYERS; ++liPlayerIndex)
-        {
-            if (maPlayers[liPlayerIndex].mPlayerID == lPlayerID)
-            {
-                lpExistingEntry = &maPlayers[liPlayerIndex];
-                break;
-            }
-        }
-        CGS_ASSERT_STREAM_AT(lpExistingEntry == 0, "Trying to add player " << lPlayerID << " twice.\n", CGS_ARTIST_FILE, 172);
+        // The id must not be present yet, and a free slot (id -1) must exist: two GetDataEntry scans.
+        CGS_ASSERT_STREAM_AT(GetDataEntry(lPlayerID) == 0, "Trying to add player " << lPlayerID << " twice.\n", CGS_ARTIST_FILE, 172);
 
-        // Find the first free slot (mPlayerID == -1) and assert there is one.
-        DataEntry* lpDataEntry = 0;
-        for (s32 liPlayerIndex = 0; liPlayerIndex < KI_MAX_MARKED_MAN_PLAYERS; ++liPlayerIndex)
-        {
-            if (maPlayers[liPlayerIndex].mPlayerID == KI_INVALID_PLAYER_ID)
-            {
-                lpDataEntry = &maPlayers[liPlayerIndex];
-                break;
-            }
-        }
+        DataEntry* lpDataEntry = GetDataEntry(KI_INVALID_PLAYER_ID);
         CGS_ASSERT_AT(lpDataEntry != 0, "No free entry for this player", CGS_ARTIST_FILE, 174);
-        if (lpDataEntry == 0)
-        {
-            return;
-        }
 
         lpDataEntry->mPlayerID = lPlayerID;
         lpNetworkPlayer->RegisterMessageType(KE_MESSAGE_TYPE_MARKED_MAN,
@@ -204,24 +197,27 @@ namespace BrnNetwork
     // BrnNetwork::MarkedManManager::SendMarkedManDataToAll  @ 0x82548D28
     void MarkedManManager::SendMarkedManDataToAll(bool lbIsFinalMarkDecision)
     {
-        NetworkPlayerID lLocalNetworkPlayerID = KI_INVALID_PLAYER_ID;
+        // Locals as DWARF BrnNetworkMarkedManManager.cpp:277-279; the frame is read per sent message.
+        s32                         liPlayerIndex;
+        BrnNetwork::PlayerMenuData* lpMenuData;
+        NetworkPlayerID             lLocalNetworkPlayerID = KI_INVALID_PLAYER_ID;
+
         const bool lbHasLocalPlayer =
             mpNetworkManager->GetPlayerManager()->GetNextLocalPlayerID(&lLocalNetworkPlayerID);
         CGS_ASSERT_AT(lbHasLocalPlayer,
             "mpNetworkManager->GetPlayerManager()->GetNextLocalPlayerID( &lLocalNetworkPlayerID )",
             CGS_ARTIST_FILE, 282 /* ARTIST 0x82548D84 */);
 
-        BrnNetwork::PlayerMenuData* lpLocalMenuData = static_cast<BrnNetwork::PlayerMenuData*>(
+        lpMenuData = static_cast<BrnNetwork::PlayerMenuData*>(
             mpNetworkManager->GetPlayerManager()->GetMenuDataByID(lLocalNetworkPlayerID));
 
-        const u16 lu16Frame = static_cast<u16>(mpNetworkManager->GetCurrentFrame() % 0xFFFFu);
-
-        for (s32 liPlayerIndex = 0; liPlayerIndex < KI_MAX_MARKED_MAN_PLAYERS; ++liPlayerIndex)
+        for (liPlayerIndex = 0; liPlayerIndex < KI_MAX_MARKED_MAN_PLAYERS; ++liPlayerIndex)
         {
             if (maPlayers[liPlayerIndex].mPlayerID != KI_INVALID_PLAYER_ID)
             {
                 maPlayers[liPlayerIndex].mMarkedManMessageSend.PrepareForSend(
-                    lu16Frame, lpLocalMenuData->mMarkedManID, lbIsFinalMarkDecision);
+                    static_cast<u16>(mpNetworkManager->GetCurrentFrame() % 0xFFFFu),
+                    lpMenuData->mMarkedManID, lbIsFinalMarkDecision);
             }
         }
     }
@@ -239,26 +235,6 @@ namespace BrnNetwork
     void MarkedManManager::MarkingFinished()
     {
         ++miNumberOfPlayersFinishedMarking;
-    }
-
-    // BrnNetwork::MarkedManManager::GetDataEntry  @ BrnNetworkMarkedManManager.cpp:251
-    // Inlined into AddPlayer/RemovePlayer in the ARTIST build; reconstructed from those inline
-    // searches (and the sibling NetworkDirtyTrickManager::GetDirtyTrickDataEntry idiom): linear
-    // scan the 7 slots for the matching id, assert on no match, return the entry (or null).
-    MarkedManManager::DataEntry* MarkedManManager::GetDataEntry(NetworkPlayerID lPlayerID)
-    {
-        DataEntry* lpDataEntry = 0;
-        for (s32 liPlayerIndex = 0; liPlayerIndex < KI_MAX_MARKED_MAN_PLAYERS; ++liPlayerIndex)
-        {
-            if (maPlayers[liPlayerIndex].mPlayerID == lPlayerID)
-            {
-                lpDataEntry = &maPlayers[liPlayerIndex];
-                break;
-            }
-        }
-
-        CGS_ASSERT(lpDataEntry != 0, "lpDataEntry");
-        return lpDataEntry;
     }
 
     // BrnNetwork::MarkedManManager::ResetRemotePlayers  @ BrnNetworkMarkedManManager.cpp:227

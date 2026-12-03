@@ -52,10 +52,10 @@ namespace BrnNetwork
     // then size through the reliable base.
     s32 HullSyncMessage::GetPackedMessageSize()
     {
-        const s32 KI_MAX_BUFFERED_HULLS = 7;
+        const u32 KU_MAX_BUFFERED_HULLS = 7;
 
         mBufferedHullActivates.Clear();
-        for (s32 liHull = KI_MAX_BUFFERED_HULLS; liHull != 0; --liHull)
+        for (u32 luHull = 0; luHull < KU_MAX_BUFFERED_HULLS; ++luHull)
         {
             HullToActivateInfo* lpInfo = mBufferedHullActivates.Grow();
             lpInfo->muHull                 = 0;

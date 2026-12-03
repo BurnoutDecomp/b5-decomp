@@ -238,13 +238,16 @@ namespace BrnNetwork
     // ---------------------------------------------------------------------------------------------
     void EventScoresManager::ProcessBeforeSimulation( f32 lfTimeStep )
     {
-        if ( meState == KI_STATE_LOGGED_IN )
+        switch ( meState )
         {
+        case KI_STATE_LOGGED_IN:
             UpdateLoggedIn();
-        }
-        else if ( meState == KI_STATE_UPLOADING )
-        {
+            break;
+        case KI_STATE_UPLOADING:
             UpdateUploadEventScores( lfTimeStep );
+            break;
+        default:
+            break;
         }
     }
 
