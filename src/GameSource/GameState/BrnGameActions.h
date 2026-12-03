@@ -603,6 +603,14 @@ enum EGameActionType
     // (size 8), the world and the director read its entering byte at +4.
     E_ACTION_CAR_SELECT_MODIFICATION_SCREEN = 76, // reference 71 (+5 on the console); size 8
     E_ACTION_REQUEST_GAME_TRAINING      = 149,   // size 4  -- the ETrainingType
+    // TrainingManager's own posts (DWARF h:140/:142/:143, +8 on the console): the ticker message
+    // (SendTrainingTickerMessage 0x82388940, `li r5,0x94`), the pause / unpause pair
+    // (TriggerAnyFollowOnTrainingTips 0x823889C8 `li r5,0x96`, ForceUnpause 0x823888F0 `li r5,0x97`)
+    // and SHOW_SATNAV (DWARF h:182, +8: TriggerAnyFollowOnTrainingTips `li r5,0xBE`).
+    E_ACTION_GAME_TRAINING              = 148,   // DWARF 140 (+8 X360); size 4
+    E_ACTION_GAME_TRAINING_PAUSE        = 150,   // DWARF 142 (+8 X360); size 1
+    E_ACTION_GAME_TRAINING_UNPAUSE      = 151,   // DWARF 143 (+8 X360); size 1
+    E_ACTION_SHOW_SATNAV                = 190,   // DWARF 182 (+8 X360); size 1
 
     // Freeburn-challenge action block (ChallengeManager keystone). X360-ATTESTED values:
     // the PS3-DWARF block is 145..153, but every ChallengeManager AddEvent callsite posts
@@ -3344,6 +3352,30 @@ struct RequestGameTrainingAction : public GameAction<E_ACTION_REQUEST_GAME_TRAIN
 };
 CGS_STATIC_ASSERT((sizeof(RequestGameTrainingAction) == 4),
               "X360 posts action 149 with size 4");
+
+// ---- 148 / 150 / 151 / 190 -----------------------------------------------------------------
+// TrainingManager's four actions, as DWARF declares them: GameTrainingAction (h:3509,
+// meTrainingType h:3511; SendTrainingTickerMessage 0x82388940 posts it with `li r6,4`),
+// GameTrainingPauseAction (h:3534) and GameTrainingUnpauseAction (h:3543), both empty (the
+// producers post one never-written stack byte, `li r6,1`), and ShowSatNavAction (h:2931,
+// `bool mbShow` h:2933; TriggerAnyFollowOnTrainingTips 0x823889C8 stores 1, posts `li r6,1`).
+struct GameTrainingAction : public GameAction<E_ACTION_GAME_TRAINING>
+{
+    BrnProgression::ETrainingType meTrainingType;   // +0x00  DWARF h:3511
+};
+CGS_STATIC_ASSERT((sizeof(GameTrainingAction) == 4), "X360 posts action 148 with size 4");
+
+struct GameTrainingPauseAction : public GameAction<E_ACTION_GAME_TRAINING_PAUSE> {};
+CGS_STATIC_ASSERT((sizeof(GameTrainingPauseAction) == 1), "empty training pause action");
+
+struct GameTrainingUnpauseAction : public GameAction<E_ACTION_GAME_TRAINING_UNPAUSE> {};
+CGS_STATIC_ASSERT((sizeof(GameTrainingUnpauseAction) == 1), "empty training unpause action");
+
+struct ShowSatNavAction : public GameAction<E_ACTION_SHOW_SATNAV>
+{
+    bool mbShow;   // +0x00  DWARF h:2933
+};
+CGS_STATIC_ASSERT((sizeof(ShowSatNavAction) == 1), "X360 posts action 190 with size 1");
 
 // ---- 47 ----------------------------------------------------------------------------------
 // Producer ModeManager::CheckCountdownDisplay @0x82342898: the single out-param of
