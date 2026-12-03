@@ -21,7 +21,8 @@
 #include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h" // active race cars
 #include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnPlayerVehicleControls.h" // PlayerVehicleControls
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
-#include <cmath>   // fmaf
+#include "GameShared/GameClasses/Network/ServerInterface/DirtySock/CgsServerInterfaceDirtySock.h" // mNetStreamLogChannelOutput (pause log)
+#include <cmath>  // fmaf
 #include "rw/core/stdc/util.h"   // rw::core::stdc::Min (UpdateLatencyValue, DWARF)
 #include "SDKs/EATech/include/rw/math/vpu/scalar.h"   // rw::math::vpu::Max<float> / Max<int32_t> (UpdateLatencyValue, DWARF)
 
@@ -366,8 +367,8 @@ namespace BrnNetwork
     }
 
     // Pause the player when nothing has arrived from it for the timeout, and drive the
-    // paused indicator's flash counter. The console also logs each pause / unpause edge to
-    // its debug stream (not reproduced).
+    // paused indicator's flash counter, and log each pause / unpause edge to the network log
+    // channel.
     void BrnNetworkPlayer::CheckForPlayerPausedTimeout(u16 lu16CurrentFrame)
     {
         const bool lbWasPaused = mbIsPaused;
@@ -390,11 +391,30 @@ namespace BrnNetwork
             }
         }
 
-        if (!lbWasPaused)
+        if (!lbWasPaused && mbIsPaused)
         {
-            if (mbIsPaused)
+            // ARTIST 0x82582518..0x825825AC (strings 0x8208786C / 0x82087840 / 0x82087828).
+            CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                << "Pausing player " << GetPlayerID() << " because their last packet recvd frame is "
+                << mu16LastPacketReceivedFrame;
+            if (mpTimeManager != 0)
             {
-                miFlashFrequency = 0;
+                CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                    << " and we are on frame " << mpTimeManager->GetU16FrameCount() << "\n";
+            }
+
+            miFlashFrequency = 0;
+        }
+        else if (lbWasPaused && !mbIsPaused)
+        {
+            // ARTIST 0x825825C8..0x82582658 (strings 0x82087814 / 0x820877E4 / 0x82087828).
+            CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                << "Unpausing player " << GetPlayerID() << " because their last packet recvd frame is now "
+                << mu16LastPacketReceivedFrame;
+            if (mpTimeManager != 0)
+            {
+                CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                    << " and we are on frame " << mpTimeManager->GetU16FrameCount() << "\n";
             }
         }
     }

@@ -1314,15 +1314,16 @@ namespace BrnNetwork
     // -----------------------------------------------------------------------------------
     void StateManager::HandleConnectEvent(const BrnGui::GuiEventNetworkConnect* lpConnectEvent)
     {
-        BrnServerInterface* lpServerInterface = mpNetworkManager->GetServerInterface();
-
-        if (lpServerInterface->GetConnectionComponent()->IsLoggedIn()
+        // DWARF (BrnNetworkStateManager.cpp:742 dump) lists no local here: every use re-reads the
+        // server interface through the network manager (ARTIST 0x82575ED4..0x82575F18).
+        if (mpNetworkManager->GetServerInterface()->GetConnectionComponent()->IsLoggedIn()
             && !mpNetworkManager->GetLoginManager()->IsSigningIn()
-            && !lpServerInterface->IsSuspended())
+            && !mpNetworkManager->GetServerInterface()->IsSuspended())
         {
-            // FLAG: the console also logs "HandleConnectEvent() - Already connected.
-            // SignInType=" <type> " Still Signing In=" <bool> "\n" to a network debug stream
-            // that has no home in this tree; the log line is not reproduced.
+            // ARTIST 0x82575F4C..0x82575F90: the progress line (strings 0x82085050 / 0x8208503C).
+            CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                << "HandleConnectEvent() - Already connected. SignInType=" << lpConnectEvent->meSignInType
+                << " Still Signing In=" << mpNetworkManager->GetLoginManager()->IsSigningIn() << "\n";
 
             CgsGui::GuiEventNetworkConnected lConnectedEvent;
             lConnectedEvent.maData[0] = mpNetworkManager->GetServerInterface()->GetConnectionComponent()->IsFirstLogin();
@@ -1347,8 +1348,10 @@ namespace BrnNetwork
             "lpConnectEvent",
             CGS_ARTIST_FILE, 5785 /* ARTIST 0x82576034 */);
 
-        // FLAG: the console logs "HandleConnectEvent() - NOT connected. SignInType=" <type>
-        // " Still Signing In=" "true"/"false" "\n" to the same unhomed debug stream here.
+        // ARTIST 0x8257605C..0x825760F4 (string 0x82084FF8); the bool is streamed inline here.
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+            << "HandleConnectEvent() - NOT connected. SignInType=" << lpConnectEvent->meSignInType
+            << " Still Signing In=" << mpNetworkManager->GetLoginManager()->IsSigningIn() << "\n";
 
         StartLogIn(lpConnectEvent->meSignInType);
     }
@@ -2232,7 +2235,8 @@ namespace BrnNetwork
             if (lbLoggedIn)
             {
                 // FLAG: the console logs "Finished Signing In. SignInType=" <type> "\n" to the
-                // unhomed network debug stream here; the log line is not reproduced.
+                // network log channel here; tried between the lbLoggedIn test and the memory check,
+                // UpdateLogin falls 87.8 -> 84.9 (the position is not pinned): not reproduced yet.
                 BRN_RESOURCE_MEMORY_CHECK_AT(luAvailableMemory, CGS_ARTIST_FILE, 4729);
 
                 CGS_ASSERT_AT(mpNetworkManager->GetVoIPManager()->Prepare(mpNetworkManager->GetPlayerManager(), mpNetworkManager->GetTimeManager(), mpNetworkManager->GetServerInterface(), mpNetworkManager->GetBuddyManager(), true ),

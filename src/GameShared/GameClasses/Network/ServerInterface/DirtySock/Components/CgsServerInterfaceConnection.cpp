@@ -50,9 +50,9 @@ ServerInterfaceConnection::~ServerInterfaceConnection()
 }
 
 // ---------------------------------------------------------------------------
-// The login state machine. The "DirtySock: ..." progress lines ConnectToServer /
-// LogInToServer stream to the network log channel are not reproduced: that stream
-// object has no home in the tree.
+// The login state machine. ConnectToServer and LogInToServer open with their
+// "DirtySock: ..." progress line on the network log channel
+// (ServerInterfaceDirtySock::mNetStreamLogChannelOutput).
 // ---------------------------------------------------------------------------
 
 namespace
@@ -253,6 +253,11 @@ void ServerInterfaceConnection::DisconnectFromServer()
 
 void ServerInterfaceConnection::ConnectToServer(const char* lpcServerIP, s32 liServerPort, s32 liTimeoutMs)
 {
+    // ARTIST 0x828910D4..0x82891170: "DirtySock: ConnectToServer <ip> <port>\n" before the action starts
+    // (strings 0x820EF90C / 0x82004094; a null address streams as <NULLSTRING>).
+    CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "DirtySock: ConnectToServer " << lpcServerIP
+        << " " << liServerPort << "\n";
+
     meCurrentAction = E_ACTION_CONNECTTOSERVER;
     StartActionCore(KAPC_CONNECTION_ACTION_NAMES[E_ACTION_CONNECTTOSERVER]);
     mbConnecting = true;
@@ -275,6 +280,10 @@ void ServerInterfaceConnection::ConnectToServer(const char* lpcServerIP, s32 liS
 
 void ServerInterfaceConnection::LogInToServer(const char* lpcUserName, const char* lpcPassword, void* /*lpUnused*/)
 {
+    // ARTIST 0x82886658..0x828866D0: the progress line goes out before the asserts
+    // (string 0x820EE020; a null name streams as <NULLSTRING>).
+    CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "DirtySock: LogInToServer " << lpcUserName << "\n";
+
     CGS_ASSERT_AT(mpServerInterface->GetLobbyLoginRef() != 0, "mpServerInterface->GetLobbyLoginRef() != NULL", CGS_ARTIST_FILE, 563);
     CGS_ASSERT_AT(lpcUserName, "lpcUsername", CGS_ARTIST_FILE, 564);
 

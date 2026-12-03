@@ -1,6 +1,7 @@
 #include "CgsServerInterfaceGameParams.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Network/ServerInterface/DirtySock/Components/CgsServerInterfaceGames.h"          // DirtySock::LobbyApiPlayT
+#include "GameShared/GameClasses/Network/ServerInterface/DirtySock/CgsServerInterfaceDirtySock.h"            // mNetStreamLogChannelOutput (IsRankedGame)
 #include "GameShared/GameClasses/Network/CgsNetworkConstants.h"   // EConversionFlags
 #include "lobbytagfield.h"   // TagFieldSet* / TagFieldGetStructure
 
@@ -35,18 +36,23 @@ namespace CgsNetwork
 {
     // IsRankedGame @ 0x825413E8.
     //
-    // The asm builds and emits a multi-line debug report through the global
-    // debug-message stream (off_82F335C8) before returning:
-    //     "Game flags: " << muGameFlags << " = " << (hex) muGameFlags << "\n"
-    //     "Game flags & Ranked: " << (hex) (muGameFlags & 0x400) << "\n"
-    //     "Server Interface thinks we are: " << ("RANKED MATCH"|"PLAYER MATCH")
-    //     "\n"
-    // FLAGGED: that stream output is a pure logging side effect (the same
-    // off_82F335C8 sink flagged in CgsMessage.cpp); it is not part of the
-    // observable contract and is intentionally not reproduced. The observable
-    // result is the ranked bit: `(muGameFlags >> 10) & 1`.
+    // The console writes a debug report to the network log channel
+    // (ServerInterfaceDirtySock::mNetStreamLogChannelOutput, 0x82F335C8) before returning:
+    //     "Game flags: " << muGameFlags << " = " << (hex-once) muGameFlags << "\n"
+    //     "Game flags & Ranked: " << (hex-once) (muGameFlags & 0x400) << "\n"
+    //     "Server Interface thinks we are: " << ("RANKED MATCH"|"PLAYER MATCH") << "\n"
+    // (ARTIST 0x825413F4..0x82541544, strings 0x8207C8AC..0x8207C90C). A body without the
+    // report is 12 B where ARTIST's is 360 B. The result is the ranked bit:
+    // `(muGameFlags >> 10) & 1`.
     bool ServerInterfaceGameParamsBase::IsRankedGame() const
     {
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Game flags: " << muGameFlags << " = "
+            << CgsDev::E_PRINTMODE_HEXONCE << muGameFlags << "\n";
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Game flags & Ranked: "
+            << CgsDev::E_PRINTMODE_HEXONCE << static_cast<s32>(muGameFlags & KU_GAMEPARAMS_RANKED_FLAG) << "\n";
+        const char* lpcMatchType = ((muGameFlags & KU_GAMEPARAMS_RANKED_FLAG) == KU_GAMEPARAMS_RANKED_FLAG)
+            ? "RANKED MATCH" : "PLAYER MATCH";
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Server Interface thinks we are: " << lpcMatchType << "\n";
         return ((muGameFlags >> 10) & 1u) != 0u;
     }
 

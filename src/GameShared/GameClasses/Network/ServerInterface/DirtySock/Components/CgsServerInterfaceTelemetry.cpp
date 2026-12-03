@@ -180,16 +180,32 @@ namespace CgsNetwork
 
     void ServerInterfaceTelemetry::EnableTemetry(bool lbEnable)
     {
-        const s32 liValue = lbEnable ? 1 : 0;
-
-        if (mpTelemetryFirstUsage != 0)
+        // One arm per value, each repeating the two calls with its own literal: ARTIST
+        // 0x82541980 tests the flag first and loads `li r5,1` / `li r5,0` in the arms (0x8254199C /
+        // 0x825419CC); a `lbEnable ? 1 : 0` local compiles to a branchless select instead.
+        if (lbEnable)
         {
-            TelemetryApiControl(mpTelemetryFirstUsage, KI_TELEMETRY_CONTROL_USER_ENABLE, liValue, 0);
+            if (mpTelemetryFirstUsage != 0)
+            {
+                TelemetryApiControl(mpTelemetryFirstUsage, KI_TELEMETRY_CONTROL_USER_ENABLE, 1, 0);
+            }
+
+            if (mpTelemetryNormalUsage != 0)
+            {
+                TelemetryApiControl(mpTelemetryNormalUsage, KI_TELEMETRY_CONTROL_USER_ENABLE, 1, 0);
+            }
         }
-
-        if (mpTelemetryNormalUsage != 0)
+        else
         {
-            TelemetryApiControl(mpTelemetryNormalUsage, KI_TELEMETRY_CONTROL_USER_ENABLE, liValue, 0);
+            if (mpTelemetryFirstUsage != 0)
+            {
+                TelemetryApiControl(mpTelemetryFirstUsage, KI_TELEMETRY_CONTROL_USER_ENABLE, 0, 0);
+            }
+
+            if (mpTelemetryNormalUsage != 0)
+            {
+                TelemetryApiControl(mpTelemetryNormalUsage, KI_TELEMETRY_CONTROL_USER_ENABLE, 0, 0);
+            }
         }
     }
 
