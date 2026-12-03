@@ -133,6 +133,18 @@ namespace vpu
         return ret;
     }
 
+    // |v0 - v1| <= tolerance in x, y and z: LegacySrc vector_intrinsic_operation_inline.h:394 (DecFIGS declares the same
+    // three-argument form). The difference's sign bit is cleared with the all-ones << all-ones mask (vspltisw -1, vslw,
+    // vandc), lane X is permuted into W (X0,Y0,Z0,X0; Xenon vrlimi mask 1, rotate 1, as _asmIsEqualV3), and the
+    // "any greater" predicate is inverted: vcmpgtfp. with CR6's "all false" bit read back. ARTIST
+    // EmitterState::IsAttachedToThis 0x826BAE28..0x826BAE60 (vsubfp, vandc, vrlimi128 1,1, vcmpgtfp128., extrwi 1,26).
+    __forceinline bool _asmIsSimilarV3(VectorIntrinsicInParam v0, VectorIntrinsicInParam v1, VectorIntrinsicInParam tolerance)
+    {
+        bool ret;
+        { ::rw::math::vpu::VectorIntrinsic difference = __vsubfp(v0, v1); { ::rw::math::vpu::VectorIntrinsic comparisonValue; { const ::rw::math::vpu::VectorIntrinsic mask = __vspltisw(-1); const ::rw::math::vpu::VectorIntrinsic signBitMask = __vslw(mask, mask); comparisonValue = __vandc(difference, signBitMask); }; comparisonValue = __vrlimi(comparisonValue, comparisonValue, 1, 1); { unsigned int cr = 0; __vcmpgtfpR(comparisonValue, tolerance, &cr); ret = ((cr & 0x20) == 0x20); }; }; };
+        return ret;
+    }
+
     // x and y only: each operand's x,y lanes are replicated into z,w (vrlimi mask 3,
     // rotate 2; PS3 permutes X0,Y0,X0,Y0) before the four-lane predicate.
     // ARTIST 0x827DD570..0x827DD594 (CrashNavMapIcon::SetPosition's Vector2 compare).

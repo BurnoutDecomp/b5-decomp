@@ -48,7 +48,7 @@ namespace detail
 
 // =====================================================================================
 //  Equality / validity / similarity -- DECLARATION-ONLY + FLAGGED
-//  (undecoded _asmIsEqualV3/_asmIsZeroV3/_asmIsSimilarV3 ; IsValid needs IsValid(VecFloat))
+//  (undecoded _asmIsZeroV3)
 // =====================================================================================
 
 // rwmath vector3_operation_inline.h:22 / :27 (DecFIGS the same): the three-lane predicate _asmIsEqualV3.
@@ -62,7 +62,11 @@ __forceinline bool operator != (Vector3::InParam a, Vector3::InParam b)
     return !_asmIsEqualV3(a.mV, b.mV);
 }
 bool IsZero(Vector3::InParam v, VecFloat::InParam tolerance);              // FLAGGED: _asmIsZeroV3
-bool IsSimilar(Vector3::InParam a, Vector3::InParam b, VecFloat::InParam epsilon); // FLAGGED: _asmIsSimilarV3
+// rwmath vector3_operation_inline.h:329 (DecFIGS IsSimilar(Vector3, Vector3, VecFloat)): always_inline in the SDK.
+__forceinline bool IsSimilar(Vector3::InParam a, Vector3::InParam b, VecFloat::InParam epsilon)
+{
+    return _asmIsSimilarV3(a.mV, b.mV, epsilon.mV);
+}
 // rwmath vector3_operation_inline.h: each lane splatted (VecFloat from VecFloatRef) and
 // tested by the scalar predicate -- CgsBox::IsValid's 3 vspltw + 3 vcmpeqfp. in ARTIST.
 inline bool IsValid(Vector3::InParam v)
