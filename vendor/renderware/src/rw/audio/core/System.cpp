@@ -320,10 +320,6 @@ void System::ExecuteCommandsUnlock()
 // PlugIn.h: the PDB prototypes them void()(), and ExecuteCommands' second lock site
 // dispatches them with a stale r3).
 // -------------------------------------------------------------------------------------
-#if defined(_XBOX) && defined(_MSC_VER)
-// Both Xbox 360 audio images use the shared-exit size form in this scope.
-#pragma optimize("s", on)
-#endif
 void System::Lock()
 {
     if (mpfnLock == 0)
@@ -339,9 +335,6 @@ void System::Unlock()
     else
         mpfnUnlock();
 }
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
-#endif
 
 // -------------------------------------------------------------------------------------
 // IsLocked @0x82B6BD10 -- query the "is locked" hook (@+0x3C); 0 when unset.
@@ -389,9 +382,6 @@ DecoderRegistry *System::GetDecoderRegistry(System *self)
     return self->mpDecoderRegistry;
 }
 
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
-#endif
 inline Profiler *Profiler::CreateInstance(System *system)
 {
     CGS_STATIC_ASSERT(sizeof(Profiler) == 0x38, "ARTIST profiler storage");
@@ -415,9 +405,6 @@ Profiler *System::GetProfiler()
         mpProfiler = Profiler::CreateInstance(this);
     return mpProfiler;
 }
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
-#endif
 
 // -------------------------------------------------------------------------------------
 // ExecuteCommands @0x82B6F6D0 -- the audio-frame pump. Four phases, in asm order (r31 =
@@ -434,10 +421,6 @@ Profiler *System::GetProfiler()
 // to Lock @0x82B6BCC8 / Unlock @0x82B6BCF0 -- restored to calls here (inlining reversal).
 // The X360 r3 return is the dead unlock-result passthrough, so this is void.
 // -------------------------------------------------------------------------------------
-#if defined(_XBOX) && defined(_MSC_VER)
-// Both Xbox 360 audio images use the shared-exit size form in this scope.
-#pragma optimize("s", on)
-#endif
 void System::ExecuteCommands()
 {
     // ---- A. timer phase 0, under the system lock -------------------------------------
@@ -508,9 +491,6 @@ void System::ExecuteCommands()
         GetCpuCycle() + luTimerPhase0Cost - luTimerPhase1Start; // +0x10D8
     Unlock();
 }
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
-#endif
 
 // -------------------------------------------------------------------------------------
 // ReleaseHandler @0x82B6EA50 -- deferred teardown: release every active voice, then every
@@ -518,10 +498,6 @@ void System::ExecuteCommands()
 // r3,8` IS sizeof(Command) on X360; ExecuteCommands advances the ring by
 // this return, so on the host it must be the HOST record size -- the record-stride rule).
 // -------------------------------------------------------------------------------------
-#if defined(_XBOX) && defined(_MSC_VER)
-// Both Xbox 360 audio images use the shared-exit size form in this scope.
-#pragma optimize("s", on)
-#endif
 int System::ReleaseHandler(Command *cmd)
 {
     System *self = static_cast<System *>(cmd->pObject);
@@ -541,9 +517,6 @@ int System::ReleaseHandler(Command *cmd)
     }
     return static_cast<int>(sizeof(Command));
 }
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
-#endif
 
 // -------------------------------------------------------------------------------------
 // Release @0x82B6F998 -- tear the audio sub-system down. Reconstructed store-for-store
@@ -731,11 +704,6 @@ System *System::VectorToCsisMutex(System *self)
     }
     return self;
 }
-
-#if defined(_XBOX) && defined(_MSC_VER)
-// Use the size form emitted by the original Xbox 360 rwAudio common object.
-#pragma optimize("s", on)
-#endif
 
 // New2<T> -- the templated allocate-and-default-construct helper. Reconstructed as ONE
 // uniform template body from its three exported X360 instantiations, which differ ONLY

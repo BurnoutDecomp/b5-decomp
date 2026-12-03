@@ -17,11 +17,6 @@
 // See AiffWriter.h for the byte-exact layout.
 // =====================================================================================
 
-#if defined(_XBOX) && defined(_MSC_VER)
-// Size optimization reproduces ARTIST IntToExtended at 0x82B96848 and ReleaseEvent at 0x82BA53F8.
-#pragma optimize("s", on)
-#endif
-
 #include "rw/audio/core/AiffWriter.h"
 #include "rw/audio/core/PlugIn.h"       // rw::audio::core::System (Alloc/Free/RemoveTimer, ring)
 #include "rw/audio/core/TimerManager.h" // rw::audio::core::TimerManager::AddTimer

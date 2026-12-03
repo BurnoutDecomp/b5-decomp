@@ -158,10 +158,6 @@ CombFilter::CombFilter()
 // the asm's loc_82B64C94 vs fall-through split. Returns the final state (fmr f1, f0);
 // the caller latches it into CombFilter::mfState.
 // -------------------------------------------------------------------------------------
-#if defined(_XBOX) && defined(_MSC_VER)
-// The original rwAudio common object uses the smaller instruction form here.
-#pragma optimize("s", on)
-#endif
 
 f32 CombFilterFunc(s32 count, f32 g1, f32 g2, f32 g3, f32 g4, f32 previousState,
                    f32 *base, f32 *work, f32 *accum, f32 *feedforward, IFilter::FilterOutputMode mode)
@@ -191,19 +187,11 @@ f32 CombFilterFunc(s32 count, f32 g1, f32 g2, f32 g3, f32 g4, f32 previousState,
     return state;
 }
 
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", off)
-#endif
-
 // -------------------------------------------------------------------------------------
 // CombFilter::CombFilterApplyFunc @0x82B64D00
 // Save the comb's damping state after applying a block. The crossfade
 // fallback clears the output without advancing that state.
 // -------------------------------------------------------------------------------------
-#if defined(_XBOX) && defined(_MSC_VER)
-// The Xbox 360 common audio object keeps the active path and clear path in one frame.
-#pragma optimize("s", on)
-#endif
 void CombFilter::CombFilterApplyFunc(IFilter *filter, s32 count, FilterOutputMode mode,
                                     s32, LocationParams *ctx)
 {
@@ -219,10 +207,6 @@ void CombFilter::CombFilterApplyFunc(IFilter *filter, s32 count, FilterOutputMod
         std::memset(ctx->pOutput, 0, static_cast<usize>(count) * sizeof(f32));
     }
 }
-
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", off)
-#endif
 
 // -------------------------------------------------------------------------------------
 // CombFilter::CombFilterResetFunc @0x82B64D88 -- clear the loop damping state.

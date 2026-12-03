@@ -8,8 +8,7 @@
 //   AdvanceDecodeState    @0x82B679D8
 //   Decode                @0x82B67A50
 //   GetCurrentRequestDesc @0x82B92050
-//   GetSamplesRemaining   @0x826914D0
-//   Release               @0x82691528
+//   (GetSamplesRemaining @0x826914D0 and Release @0x82691528 are header-inline in Decoder.h)
 //   ~Decoder / 'vector deleting destructor' @0x82B678D8 (compiler thunk; see below)
 //
 // The `_savegprlr_24` / `_restgprlr_24` calls in Decode's pseudocode are the compiler's
@@ -85,10 +84,6 @@ Decoder::~Decoder()
 // slot, clear that slot, step the ring cursor (wrapping at mucRequestCount), and reseed
 // the cursor from the next slot's start sample.
 // -------------------------------------------------------------------------------------
-#if defined(_XBOX) && defined(_MSC_VER)
-// Both Xbox 360 audio images retain the short exit from the completed-slot check.
-#pragma optimize("s", on)
-#endif
 void Decoder::AdvanceDecodeState(s32 count)
 {
     DecoderRequest *request = RequestAt(mucRequestDecodeIndex);
@@ -99,9 +94,6 @@ void Decoder::AdvanceDecodeState(s32 count)
     request->miEndSample = 0;
     miCurrentSampleOffset = AdvanceSlot(&mucRequestDecodeIndex)->miStartSample;
 }
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
-#endif
 
 // -------------------------------------------------------------------------------------
 // Decode @0x82B67A50
@@ -214,10 +206,6 @@ s32 Decoder::Decode(DecoderBuffer *pOutput, s32 iNumSamples)
 // cursor put); otherwise advance the read cursor (wrapping at mucRequestCount) and return
 // the (original) request.
 // -------------------------------------------------------------------------------------
-#if defined(_XBOX) && defined(_MSC_VER)
-// The independent audio archive uses the same compact cursor advance.
-#pragma optimize("s", on)
-#endif
 DecoderRequest *Decoder::GetCurrentRequestDesc()
 {
     DecoderRequest *request = RequestAt(mucRequestReadIndex);
@@ -226,25 +214,6 @@ DecoderRequest *Decoder::GetCurrentRequestDesc()
 
     AdvanceSlot(&mucRequestReadIndex);
     return request;
-}
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
-#endif
-
-// -------------------------------------------------------------------------------------
-// Release @0x82691528
-// Run the codec teardown callback (if any), free the codec's owned block (if any), then
-// free the Decoder instance itself -- all through the shared System allocator.
-// -------------------------------------------------------------------------------------
-void Decoder::Release()
-{
-    if (mpFinaliser)
-        mpFinaliser(this);
-
-    if (mpAllocatedBlock)
-        System::GetInstance()->Free(mpAllocatedBlock, 0);
-
-    System::GetInstance()->Free(this, 0);
 }
 
 // -------------------------------------------------------------------------------------
@@ -261,10 +230,6 @@ void Decoder::Release()
 // request handle" the players store in their feed descriptors and later pass to
 // GetSamplesRemaining.
 // -------------------------------------------------------------------------------------
-#if defined(_XBOX) && defined(_MSC_VER)
-// The two Xbox 360 images share the full-slot and completed-feed exit.
-#pragma optimize("s", on)
-#endif
 Decoder::RequestHandle Decoder::Feed(const void *data, s32 numSamples, FeedType feedType, s32 startSample,
                                      const u8 *seekData, s32 seekVersion)
 {

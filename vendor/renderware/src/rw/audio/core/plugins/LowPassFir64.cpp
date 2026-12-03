@@ -76,10 +76,6 @@ bool LowPassFir64::CreateInstance(PlugIn *plugIn, void *)
     return true;
 }
 
-#if defined(_XBOX) && defined(_MSC_VER)
-// Both Xbox 360 images use a scalar counted loop and a common return path.
-#pragma optimize("s", on)
-#endif
 void LowPassFir64::CalculateFilterCoefficients(f32 frequency)
 {
     int tap = -FILTER_ORDER / 2;
@@ -122,10 +118,6 @@ BufferStatus LowPassFir64::Process(PlugIn *plugIn, Mixer *mixer, bool)
 
     return BUFFERSTATUS_AVAILABLE;
 }
-
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
-#endif
 
 } // namespace core
 } // namespace audio

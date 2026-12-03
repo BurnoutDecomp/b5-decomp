@@ -8,11 +8,6 @@
 // them back with on this host.
 // =====================================================================================
 
-#if defined(_XBOX) && defined(_MSC_VER)
-// Size optimization reproduces ARTIST Flush and the deleting destructor at 0x82BA6E78 and 0x82BA7A90.
-#pragma optimize("s", on)
-#endif
-
 #include "rw/audio/core/Pcm16BigEnc.h"
 #include "rw/audio/core/PlugIn.h" // System::Alloc
 

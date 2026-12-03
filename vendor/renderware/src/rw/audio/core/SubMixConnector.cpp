@@ -12,10 +12,6 @@ namespace audio
 namespace core
 {
 
-#if defined(_XBOX) && defined(_MSC_VER)
-// ARTIST and the original Xbox 360 plug-in object use the scalar size form here.
-#pragma optimize("s", on)
-#endif
 // ARTIST 0x82B9C3C0
 void SubMixConnector::Disconnect(f32 *foldBackGains)
 {
@@ -61,10 +57,6 @@ int Route::ConnectByPointerHandler(Command *command)
     }
     return sizeof(RouteConnectCommand);
 }
-
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", off)
-#endif
 
 } // namespace core
 } // namespace audio

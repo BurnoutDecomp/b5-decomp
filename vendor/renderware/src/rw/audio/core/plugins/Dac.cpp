@@ -133,10 +133,6 @@ namespace
 // The X360 audio PDB declares a void return, and the ARTIST caller XenonDownMix
 // uses the updated samples directly.
 // =====================================================================================
-#if defined(_XBOX) && defined(_MSC_VER)
-// XDK size optimization preserves the original separate cursor and bound at 0x82B64B68.
-#pragma optimize("s", on)
-#endif
 
 void ClipFloats(f32 *apValues, f32 afMin, f32 afMax, int aiCount)
 {
@@ -151,10 +147,6 @@ void ClipFloats(f32 *apValues, f32 afMin, f32 afMax, int aiCount)
             *lpValue = afMax;
     }
 }
-
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
-#endif
 
 // =====================================================================================
 // ReOrderRwAudioCoreToWave @0x82B6B590 -- de-interleave the planar SampleBuffer into

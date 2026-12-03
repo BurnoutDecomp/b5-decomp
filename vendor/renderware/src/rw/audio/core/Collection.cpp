@@ -1,11 +1,6 @@
 // RenderWare audio collections allocate blocks through the shared System
 // allocator. ARTIST calls its virtual Alloc and Free directly.
 
-#if defined(_XBOX) && defined(_MSC_VER)
-// Size optimization reproduces the full ARTIST Release body at 0x82B6C5E8.
-#pragma optimize("s", on)
-#endif
-
 #include "rw/audio/core/Collection.h"
 #include "rw/audio/core/PlugIn.h"
 #include "coreallocator/icoreallocator_interface.h"

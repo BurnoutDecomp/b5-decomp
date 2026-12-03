@@ -1,8 +1,3 @@
-// XDK size optimization: ARTIST compiled this rw::audio::core file for size (record-form
-// cr0 null tests, e.g. Voice::ExpelAfterDecay 0x82B6BFDC `cmplwi r11,0`).
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
-#endif
 // =====================================================================================
 // rw::audio::core::Voice -- member-function bodies.
 //

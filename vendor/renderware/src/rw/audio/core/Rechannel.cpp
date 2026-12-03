@@ -111,10 +111,6 @@ int Rechannel::PreProcess(Rechannel * /*self*/, AudioProcessContext * /*ctx*/, i
 // clamped bound (v9) but passes the unclamped byte (v6). The swap + channel-count write run
 // whenever the count changed, even for a silent (n == 0) frame.
 // -------------------------------------------------------------------------------------
-#if defined(_XBOX) && defined(_MSC_VER)
-// The original rwAudio plug-in object emits these scalar loops in its size form.
-#pragma optimize("s", on)
-#endif
 BufferStatus Rechannel::Process(PlugIn* plugIn, Mixer* mixer, bool)
 {
     const unsigned numSamples = mixer->mNumSamples;
@@ -148,10 +144,6 @@ BufferStatus Rechannel::Process(PlugIn* plugIn, Mixer* mixer, bool)
     }
     return BUFFERSTATUS_AVAILABLE;
 }
-
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", off)
-#endif
 
 } // namespace core
 } // namespace audio

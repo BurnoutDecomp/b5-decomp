@@ -172,10 +172,6 @@ int Delay::CreateInstance(Delay *self, f32 *pMaxDelayTime)
 // and ping-pong the src/dst context buffers. Finally refresh the reported latency and
 // restore the scratch cursor. Always returns 1.
 // -------------------------------------------------------------------------------------
-#if defined(_XBOX) && defined(_MSC_VER)
-// The original rwAudio plug-in object uses the scalar size form at these entries.
-#pragma optimize("s", on)
-#endif
 BufferStatus Delay::Process(PlugIn *plugIn, Mixer *ctx, bool)
 {
     Delay *self = reinterpret_cast<Delay *>(plugIn);
@@ -252,10 +248,6 @@ BufferStatus Delay::Process(PlugIn *plugIn, Mixer *ctx, bool)
     return BUFFERSTATUS_AVAILABLE;
 }
 
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", off)
-#endif
-
 // -------------------------------------------------------------------------------------
 // UpdateLatencyAndDecay @0x82B9DE50 -- recompute the delay's latency (mLatencyInSamples,
 // +0x14: the raw delay length the mixer must pre-roll) and its DECAY-TAIL length
@@ -266,10 +258,6 @@ BufferStatus Delay::Process(PlugIn *plugIn, Mixer *ctx, bool)
 // (2026-08-25 wave 4: the "+0x28 latency word" naming here was WRONG -- the
 // accumulator is the fade/decay deadline System::UpdateExpellingVoices consumes.)
 // -------------------------------------------------------------------------------------
-#if defined(_XBOX) && defined(_MSC_VER)
-// The original rwAudio plug-in object uses the scalar size form at these entries.
-#pragma optimize("s", on)
-#endif
 void Delay::UpdateLatencyAndDecay()
 {
     f32 newDecay;   // v5
@@ -300,10 +288,6 @@ void Delay::UpdateLatencyAndDecay()
     mBase.mDecaySamples = newDecay; // *(this+0x18) = v5
 }
 
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", off)
-#endif
-
 // -------------------------------------------------------------------------------------
 // RwacTimerClient @0x82B972C8 -- the per-frame reconfigure timer callback. Clamp the max
 // delay time up to at least the live delay time, force the internal rate back to 48 kHz
@@ -333,10 +317,6 @@ void Delay::RwacTimerClient(void *context, f32)
 // and (if it was registered) remove the reconfigure timer through the shared System
 // singleton. The Xbox 360 audio PDB declares the hook void.
 // -------------------------------------------------------------------------------------
-#if defined(_XBOX) && defined(_MSC_VER)
-// The original rwAudio plug-in object uses the scalar size form at these entries.
-#pragma optimize("s", on)
-#endif
 void Delay::ReleaseEvent()
 {
     mDelayLine.Release();
@@ -345,10 +325,6 @@ void Delay::ReleaseEvent()
         System::RemoveTimer(System::GetInstance(), &mTimer);
 
 }
-
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", off)
-#endif
 
 } // namespace core
 } // namespace audio

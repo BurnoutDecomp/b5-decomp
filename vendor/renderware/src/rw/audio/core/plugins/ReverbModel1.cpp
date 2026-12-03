@@ -37,11 +37,6 @@
 // CombFilter / AllPassFilter sub-objects have their destructors elided, per the asm.
 // =====================================================================================
 
-#if defined(_XBOX) && defined(_MSC_VER)
-// The XDK size setting reproduces ARTIST's reverb bodies at 0x82B9ADB0, 0x82B9B1F8 and 0x82B9F6A8.
-#pragma optimize("s", on)
-#endif
-
 #include "rw/audio/core/plugins/ReverbModel1.h"
 #include <xtl.h>
 #include "rw/audio/core/Voice.h"   // the owning Voice (mfFadeStart decay accumulator)

@@ -11,11 +11,6 @@
 // See DelayFilter.h for the byte-exact layout.
 // =====================================================================================
 
-#if defined(_XBOX) && defined(_MSC_VER)
-// Size optimization reproduces the ARTIST apply and feedback bodies.
-#pragma optimize("s", on)
-#endif
-
 #include "rw/audio/core/DelayFilter.h"
 
 #include <cmath> // std::fabs (the fabs the feedback clamp uses)

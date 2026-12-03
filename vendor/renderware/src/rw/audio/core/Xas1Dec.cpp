@@ -85,10 +85,6 @@ DecoderDesc *Xas1Dec::GetDecoderDesc()
 // start; those are shifted out per channel. The first block of a request thus yields
 // (128 - iSkip) samples, every later block yields a full 128.
 // -------------------------------------------------------------------------------------
-#if defined(_XBOX) && defined(_MSC_VER)
-// Both Xbox 360 images keep the scalar block loop and the shared return path.
-#pragma optimize("s", on)
-#endif
 s32 Xas1Dec::DecodeEvent(Decoder *decoder, DecoderBuffer *output, s32)
 {
     Xas1Dec *self = static_cast<Xas1Dec *>(decoder);
@@ -122,9 +118,6 @@ s32 Xas1Dec::DecodeEvent(Decoder *decoder, DecoderBuffer *output, s32)
     self->mRemainingSamples -= produced;
     return produced;
 }
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
-#endif
 
 // -------------------------------------------------------------------------------------
 // XAS1 coefficient rodata -- the binary's per-TU DUPLICATE copies of the XAS tables

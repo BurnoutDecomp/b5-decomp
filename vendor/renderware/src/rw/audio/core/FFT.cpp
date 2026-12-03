@@ -24,11 +24,6 @@ namespace rw { namespace audio { namespace core
     CGS_STATIC_ASSERT(offsetof(FastFirEngine, mFFTInstance) == 0x6C, "ARTIST FFT allocation owner");
     CGS_STATIC_ASSERT(offsetof(FastFirEngine, miInputChannels) == 0x74, "ARTIST FFT allocation end");
 
-#if defined(_XBOX) && defined(_MSC_VER)
-// The original rwAudio common object uses the smaller instruction form here.
-#pragma optimize("s", on)
-#endif
-
     // ARTIST 0x82B6D550
     s32 FFT_Alloc(s32 sizeLog2, bool isComplex, DataDescriptor* allocation)
     {
@@ -61,10 +56,6 @@ namespace rw { namespace audio { namespace core
         allocation->pData = state;
         return 0;
     }
-
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", off)
-#endif
 
     // ARTIST 0x82B68888
     s32 FFT_Init(void* pContext)

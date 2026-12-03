@@ -33,9 +33,6 @@
 #include <xtl.h>
 #include <vectorintrinsics.h>
 
-// The native channel routing helpers use the size-optimized XDK build.
-#pragma optimize("s", on)
-
 #include <cmath>   // std::sin / std::sqrt (the X360 CRT sin / fsqrts)
 #include <cstring>
 

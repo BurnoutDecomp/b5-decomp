@@ -32,9 +32,30 @@ namespace core
 class BitGetter
 {
 public:
-    // @ 0x82680460 -- read `count` bits (MSB-first) starting at the current cursor,
-    // advance the cursor by `count`, and return them right-justified. count==0 -> 0.
-    u32 GetBits(u32 count);
+    // @ 0x82680460 -- read `numBits` bits (MSB-first) starting at the current cursor,
+    // advance the cursor by `numBits`, and return them right-justified. numBits==0 -> 0.
+    // Header-inline like its neighbours: the X360 audio MAP lists it as an inline COMDAT,
+    // DecFIGS emits its body (four unsigned locals) in the BrnSoundUnity compile unit, and
+    // ARTIST's only copy, 0x82680460, sits in the game's sound code; the reference header
+    // (bitgetter.h:46) defines it in the class.
+    u32 GetBits(u32 numBits)
+    {
+        u32 val = 0;
+        while (numBits)
+        {
+            const u32 index = mBitPosition >> 3;
+            const u32 bitpos = mBitPosition & 7;
+            u32 nbits = 8u - bitpos;
+            if (nbits > numBits)
+                nbits = numBits;
+            // ARTIST narrows this right shift to a byte at 0x826804AC.
+            val = (val << nbits) |
+                  ((mpBitBuffer[index] >> static_cast<u8>(8u - nbits - bitpos)) & ((1u << nbits) - 1u));
+            numBits -= nbits;
+            mBitPosition += nbits;
+        }
+        return val;
+    }
 
     void SetBitBuffer(void *apBuffer)
     {

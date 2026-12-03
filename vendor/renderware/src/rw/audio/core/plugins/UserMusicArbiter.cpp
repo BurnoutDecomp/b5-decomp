@@ -48,10 +48,6 @@ u32 UserMusicArbiter::GetSize(PlugInConfig *)
     return sizeof(UserMusicArbiter);
 }
 
-#if defined(_XBOX) && defined(_MSC_VER)
-// Both Xbox 360 builds keep one factory return and the scalar sample loop.
-#pragma optimize("s", on)
-#endif
 bool UserMusicArbiter::CreateInstance(PlugIn *plugIn, void *)
 {
     new (plugIn) UserMusicArbiter;
@@ -104,10 +100,6 @@ BufferStatus UserMusicArbiter::Process(PlugIn *plugIn, Mixer *mixer, bool)
     }
     return BUFFERSTATUS_AVAILABLE;
 }
-
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
-#endif
 
 } // namespace core
 } // namespace audio

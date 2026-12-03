@@ -134,10 +134,6 @@ bool HighShelfIir2::CreateInstance(PlugIn* instance, void* /*context*/)
 // deactivate) when omega is at/above the high edge OR gain == 1; otherwise activate,
 // clamp omega up to the low edge, recompute on a changed (omega, gain) and filter.
 // -------------------------------------------------------------------------------------
-#if defined(_XBOX) && defined(_MSC_VER)
-// ARTIST shares a single function epilogue between the filter and bypass paths.
-#pragma optimize("s", on)
-#endif
 int HighShelfIir2::Process(AudioProcessContext *ctx)
 {
     const f32 KF_TWO_PI = 6.2831855f;
@@ -182,10 +178,6 @@ int HighShelfIir2::Process(AudioProcessContext *ctx)
     }
     return 1;
 }
-
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
-#endif
 
 } // namespace core
 } // namespace audio

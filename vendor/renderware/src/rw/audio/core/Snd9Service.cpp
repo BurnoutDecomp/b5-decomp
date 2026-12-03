@@ -1,8 +1,3 @@
-// XDK size optimization: ARTIST compiled this rw::audio::core file for size (record-form
-// cr0 null tests, e.g. Snd9Service::ReleaseEvent 0x82B9BB6C `cmplwi r4,0`).
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
-#endif
 // =====================================================================================
 // rw::audio::core::Snd9Service bodies -- the Snd9 (Xbox/Win32) hardware audio service.
 //

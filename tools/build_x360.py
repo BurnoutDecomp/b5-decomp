@@ -95,6 +95,10 @@ FLAGS = [
 #   call (0x82BE1FF4, 0x82BE2000, 0x82BE200C), math_sin likewise (0x82BE159C, 0x82BE15A4), and none
 #   of its 666 functions holds a cr0 compare; db_debug calls the CRT's strcmp and strlen (0x82BE1168,
 #   0x82BE1188).
+#   vendor/renderware/src/rw/audio/: /Os. rw::audio::core (its common, plug-in and codec bulk
+#   objects), 0x82B64558..0x82BA7DD8: 151 of 510 functions, e.g. Collection::RemoveNode 0x82B64BC8,
+#   CpuLoadBalancer::FindLowestPriorityVoice 0x82B67678, Decoder::Decode 0x82B67A70,
+#   CpuLoadBalancer::CullVoices 0x82B6E450.
 PATH_FLAGS = {
     "vendor/dirtysdk/": ["/GF-", "/Os"],
     "src/GameShared/Jobs/PolygonSoupTester/": ["/Od", "/Ob0"],
@@ -107,6 +111,7 @@ PATH_FLAGS = {
     "src/SDKs/EATech/rwcore/filesys/": ["/Os"],
     "src/SDKs/Realmc/": ["/Os"],
     "vendor/lua/": ["/Od", "/Oi-"],
+    "vendor/renderware/src/rw/audio/": ["/Os"],
 }
 
 

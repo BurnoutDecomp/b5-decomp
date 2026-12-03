@@ -57,10 +57,6 @@ u32 ReverbIR1::GetSize(PlugInConfig *)
     return sizeof(ReverbIR1);
 }
 
-#if defined(_XBOX) && defined(_MSC_VER)
-// Both Xbox 360 audio images share exit paths and retain scalar buffer loops.
-#pragma optimize("s", on)
-#endif
 bool ReverbIR1::CreateInstance(PlugIn *plugIn, void *)
 {
     CGS_STATIC_ASSERT(sizeof(ReverbIR1) == 0xE4, "ARTIST ReverbIR instance size");
@@ -179,10 +175,6 @@ BufferStatus ReverbIR1::Process(PlugIn *plugIn, Mixer *mixer, bool)
     }
     return BUFFERSTATUS_AVAILABLE;
 }
-
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
-#endif
 
 } // namespace core
 } // namespace audio

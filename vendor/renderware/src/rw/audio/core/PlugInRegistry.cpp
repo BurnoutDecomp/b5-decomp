@@ -39,10 +39,6 @@ PlugInDescRunTime *PlugInRegistry::GetPlugInDescRunTimeFromNode(ListNode *node) 
 // non-zero console 24 must be replaced by the host expression rather than by 0 -- that
 // also preserves the asm's explicit-size call shape.
 // -------------------------------------------------------------------------------------
-#if defined(_XBOX) && defined(_MSC_VER)
-// Use the size form emitted by the original Xbox 360 rwAudio common object.
-#pragma optimize("s", on)
-#endif
 PlugInRegistry *PlugInRegistry::CreateInstance(System *system)
 {
     PlugInRegistry *instance;
@@ -89,10 +85,6 @@ PlugInRegistry::PlugInHandle PlugInRegistry::RegisterPlugInRunTime(PlugInDescRun
     info->mbSeq = mCurrentRegistryIndex++;
     return info;
 }
-
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", off)
-#endif
 
 } // namespace core
 } // namespace audio

@@ -22,12 +22,6 @@
 
 #include <xtl.h>
 
-#if defined(_XBOX) && defined(_MSC_VER)
-// The XDK size setting reproduces ARTIST's AllocateSynth at 0x82B8BFF0
-// and preserves GetHeader at 0x82B8F3F0.
-#pragma optimize("s", on)
-#endif
-
 namespace rw
 {
 namespace audio

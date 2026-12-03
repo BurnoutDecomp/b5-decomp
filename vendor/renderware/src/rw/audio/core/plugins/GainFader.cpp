@@ -150,10 +150,6 @@ void GainFader::EventEvent(int aiEventId, void *apParam)
 // is latched as the pending Request for the next Process to service. Both compares are
 // ordered (fcmpu + bne), so a NaN in either field takes the real-fade path.
 // -------------------------------------------------------------------------------------
-#if defined(_XBOX) && defined(_MSC_VER)
-// Both ARTIST branches share the request-flag store and return at 0x82B9DF78.
-#pragma optimize("s", on)
-#endif
 int GainFader::StartFadeHandler(Command *apCommand)
 {
     StartFadeCommand *lpCommand = static_cast<StartFadeCommand *>(apCommand);
@@ -177,10 +173,6 @@ int GainFader::StartFadeHandler(Command *apCommand)
     // The command consumer advances by the same record size as the producer.
     return sizeof(*lpCommand);
 }
-
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
-#endif
 
 // -------------------------------------------------------------------------------------
 // Process @0x82B97378 -- build this frame's per-sample gain vector and apply it.

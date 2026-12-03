@@ -17,11 +17,6 @@
 // the same singleton Collection.cpp / Decoder.cpp reach.
 // =====================================================================================
 
-#if defined(_XBOX) && defined(_MSC_VER)
-// Size optimization reproduces ARTIST Release at 0x82B6CC08 and preserves the other matches.
-#pragma optimize("s", on)
-#endif
-
 #include "rw/audio/core/DelayLine.h"
 #include "rw/audio/core/PlugIn.h"
 

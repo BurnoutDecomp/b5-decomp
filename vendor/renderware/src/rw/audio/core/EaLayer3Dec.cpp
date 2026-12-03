@@ -8,12 +8,6 @@
 #include <new>
 #include <xtl.h>
 
-#if defined(_XBOX) && defined(_MSC_VER)
-// The XDK size setting reproduces AllocateHybrid at 0x82B8C200 and the
-// MPEG destructor chain at 0x82B93B08, 0x82B94FB0, 0x82B95020 and 0x82B95348.
-#pragma optimize("s", on)
-#endif
-
 namespace rw
 {
 namespace audio

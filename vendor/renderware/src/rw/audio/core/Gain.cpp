@@ -1,10 +1,5 @@
 // RenderWare frame gain and de-clicking. The Legacy gain.h attests the native PlugIn owner.
 
-#if defined(_XBOX) && defined(_MSC_VER)
-// The XDK size setting reproduces Gain::Process's record-form discontinuity test.
-#pragma optimize("s", on)
-#endif
-
 #include "rw/audio/core/Gain.h"
 #include "rw/audio/core/PlugIn.h"      // PlugInDescRunTime (the real descriptor record)
 #include "rw/audio/core/MixKernels.h"

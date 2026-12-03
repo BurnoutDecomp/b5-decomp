@@ -92,11 +92,6 @@ StreamPool::StreamDesc *StreamPool::AllocateStream(StreamDesc *apStreamDesc,
 // null guard, and no guard is added: SndPlayer1 calls this with a pool that is ALWAYS
 // null in retail, so the console would fault here too. See the header banner.
 // -------------------------------------------------------------------------------------
-#if defined(_XBOX) && defined(_MSC_VER)
-// The native rwAudio common object uses the size form for these stream loops
-// and the refcount test (ARTIST 0x82B6BAB0 and 0x82B6BC48).
-#pragma optimize("s", on)
-#endif
 StreamPool::StreamHandle StreamPool::AcquireStream(f32 afPriority,
                                                    StreamLostCallback apfnStreamLost,
                                                    void *apStreamLostContext)
@@ -181,10 +176,6 @@ void StreamPool::ReleaseStream(StreamHandle apStreamHandle)
         lpStreamDesc->allocated = 0;           // @0x82B6BC7C
     }
 }
-
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", off)
-#endif
 
 // -------------------------------------------------------------------------------------
 // The vendor's two inline handle accessors. No ARTIST body of their own -- they are

@@ -36,12 +36,6 @@
 // has been replaced.
 // =====================================================================================
 
-#if defined(_XBOX) && defined(_MSC_VER)
-// XDK size optimization for the whole object: ARTIST's Send code uses the size form
-// throughout (cr0 null tests, e.g. ConnectByPointerHandler 0x82B9FF20 `cmplwi r10,0`); a
-// file-wide region measures 0 losses against the old per-function regions.
-#pragma optimize("s", on)
-#endif
 #include "rw/audio/core/Send.h"
 #include <new>
 #include "rw/audio/core/SubMix.h" // SubMix (the real class; moved out of SubMixConnector.h)

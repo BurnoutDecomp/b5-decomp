@@ -10,11 +10,6 @@
 //   FindLowestPriorityVoice @0x82B67658
 // =====================================================================================
 
-// ARTIST built the governor for size, like the other rw::audio::core members: CullVoices tests
-// FindLowestPriorityVoice's result with the record-form cr0 compare (0x82B6E450 `cmplwi r3,0`).
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
-#endif
 #include "rw/audio/core/CpuLoadBalancer.h"
 #include "rw/audio/core/PlugIn.h" // rw::audio::core::System (voice array + CPU-load fields)
 #include "rw/audio/core/Voice.h"  // rw::audio::core::Voice / VoiceActiveNode

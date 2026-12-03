@@ -348,10 +348,6 @@ int SndPlayer1::PreProcess(SndPlayer1 *self, AudioProcessContext * /*ctx*/,
 // ARTIST's nonpositive branch is taken when the stream-time comparison is
 // unordered at 0x82B9C160. A positive delay uses the ordered frame comparison.
 // -------------------------------------------------------------------------------------
-#if defined(_XBOX) && defined(_MSC_VER)
-// Match the compact ARTIST timing routine at 0x82B9C148.
-#pragma optimize("s", on)
-#endif
 bool SndPlayer1::WaitForStartTime(AudioProcessContext *ctx, f64 adStartTime,
                                   u32 *apuSamples)
 {
@@ -370,10 +366,6 @@ bool SndPlayer1::WaitForStartTime(AudioProcessContext *ctx, f64 adStartTime,
     }
     return true;
 }
-
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
-#endif
 
 // -------------------------------------------------------------------------------------
 // Declick @0x82B9C1C0 -- ramp every channel's last emitted sample down to silence, a slice
@@ -439,10 +431,6 @@ int SndPlayer1::Declick(AudioProcessContext *ctx)
 // The two COUNT caches are cleared unconditionally; the handle and sample rate are
 // refreshed ONLY for an active slot and are deliberately left STALE otherwise.
 // -------------------------------------------------------------------------------------
-#if defined(_XBOX) && defined(_MSC_VER)
-// The ARTIST request stride and final boolean test use mulli and clrlwi. at 0x82B9C318 and 0x82B9C348.
-#pragma optimize("s", on)
-#endif
 void SndPlayer1::AdvanceCurrentRequest()
 {
     ++mCurrentRequest;
@@ -461,17 +449,10 @@ void SndPlayer1::AdvanceCurrentRequest()
         mCurrentRequestNumSamples = lpRequest->numSamples;
     }
 }
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
-#endif
 
 // -------------------------------------------------------------------------------------
 // GetFeedSlot @0x82BA0380 -- claim the next feed slot, if it is free.
 // -------------------------------------------------------------------------------------
-#if defined(_XBOX) && defined(_MSC_VER)
-// Size optimization matches the ARTIST free-slot test at 0x82BA0394.
-#pragma optimize("s", on)
-#endif
 bool SndPlayer1::GetFeedSlot(s32 *apiOutSlot)
 {
     const u8 luSlot = mNextFeedSlotToFill;
@@ -486,10 +467,6 @@ bool SndPlayer1::GetFeedSlot(s32 *apiOutSlot)
     }
     return false;
 }
-
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
-#endif
 
 // -------------------------------------------------------------------------------------
 // GetPpuTicksEvent @0x82BDD2D0 (vt[2]) -- `lwz r3, 0x50(r3) ; blr`: the timer client's
@@ -837,10 +814,6 @@ fail:
     return command->recordSize;
 }
 
-#if defined(_XBOX) && defined(_MSC_VER)
-// Size optimization reproduces the ARTIST stop loop at 0x82BA44E0.
-#pragma optimize("s", on)
-#endif
 int SndPlayer1::StopHandler(Command *rawCommand)
 {
     SndPlayer1 *self = static_cast<SndPlayer1 *>(rawCommand->pObject);
@@ -860,14 +833,6 @@ int SndPlayer1::StopHandler(Command *rawCommand)
     return static_cast<int>(sizeof(Command));
 }
 
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
-#endif
-
-#if defined(_XBOX) && defined(_MSC_VER)
-// ARTIST tests the materialized state predicate with clrlwi. at 0x82BA041C.
-#pragma optimize("s", on)
-#endif
 int SndPlayer1::ModifyStartTimeHandler(Command *rawCommand)
 {
     const SndPlayer1ModifyStartTimeCommand *command =
@@ -886,14 +851,7 @@ int SndPlayer1::ModifyStartTimeHandler(Command *rawCommand)
     }
     return static_cast<int>(sizeof(SndPlayer1ModifyStartTimeCommand));
 }
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
-#endif
 
-#if defined(_XBOX) && defined(_MSC_VER)
-// ARTIST uses the compact chunk strides and record-form feed countdown at 0x82BA0478 and 0x82BA04FC.
-#pragma optimize("s", on)
-#endif
 void SndPlayer1::RemoveRequest(u32 index)
 {
     System *system = mpSystemUseGetSystemAccessor;
@@ -933,14 +891,7 @@ void SndPlayer1::RemoveRequest(u32 index)
     if (external.expelMode == 1)
         Voice::ExpelAfterDecay(mpVoice);
 }
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
-#endif
 
-#if defined(_XBOX) && defined(_MSC_VER)
-// Size optimization matches the ARTIST cleanup loops at 0x82BA4080 and 0x82BA4100.
-#pragma optimize("s", on)
-#endif
 void SndPlayer1::StreamLostCallback(void *context)
 {
     SndPlayer1 *self = static_cast<SndPlayer1 *>(context);
@@ -962,10 +913,6 @@ void SndPlayer1::RequestCleanup()
         mNextRequestToFree = AdvanceRequestIndex(mNextRequestToFree, mMaxRequests);
     }
 }
-
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
-#endif
 
 void SndPlayer1::FeedCleanup(SndPlayer1 *self)
 {
@@ -1030,10 +977,6 @@ rw::core::filesys::Stream::ParseReturnValue SndPlayer1::SndPlayer1ChunkParser(
     return rw::core::filesys::Stream::PARSE_RETURN_CHUNK;
 }
 
-#if defined(_XBOX) && defined(_MSC_VER)
-// ARTIST uses the compact request strides and record-form loop-byte test at 0x82B9BF18 and 0x82B9BFD0.
-#pragma optimize("s", on)
-#endif
 void SndPlayer1::UnpackHeader(u32 auRequestIndex, void *apPacked)
 {
     BitGetter bits;
@@ -1068,9 +1011,6 @@ void SndPlayer1::UnpackHeader(u32 auRequestIndex, void *apPacked)
 
     external.pSampleData = static_cast<char *>(apPacked) + (bits.GetBitPosition() >> 3);
 }
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
-#endif
 
 void SndPlayer1::SetSeekData(SndPlayer1 *self, u32 index,
                              const u8 *seekTable, s32 targetSample)

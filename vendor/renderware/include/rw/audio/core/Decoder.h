@@ -41,6 +41,7 @@
 // =====================================================================================
 
 #include "types.hpp" // s32, u32, u16, u8
+#include "rw/audio/core/PlugIn.h" // rw::audio::core::System (Release frees through it)
 
 namespace rw
 {
@@ -165,7 +166,19 @@ public:
     virtual ~Decoder();
 
     // @0x82691528 -- run the teardown callback, free the owned block, free `this`.
-    void Release();
+    // Header-inline, as the reference header defines it (decoder.h:222): the X360 audio MAP
+    // lists it as an inline COMDAT, DecFIGS emits its body in the BrnSoundUnity compile unit,
+    // and ARTIST's only copy sits in the game's sound code beside GetSamplesRemaining's.
+    void Release()
+    {
+        if (mpFinaliser)
+            mpFinaliser(this);
+
+        if (mpAllocatedBlock)
+            System::GetInstance()->Free(mpAllocatedBlock, 0);
+
+        System::GetInstance()->Free(this, 0);
+    }
 
     // @0x82B67A50 -- decode up to `iNumSamples` samples into `pOutput`; returns the
     // number actually produced.

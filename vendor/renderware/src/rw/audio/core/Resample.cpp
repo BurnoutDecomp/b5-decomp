@@ -13,12 +13,6 @@
 #include <new>
 #include <xtl.h>
 
-#if defined(_XBOX) && defined(_MSC_VER)
-// Size optimization reproduces ARTIST GetOutputSamples and GetSize at
-// 0x82B9A8D0 and 0x82B9F3D8.
-#pragma optimize("s", on)
-#endif
-
 namespace rw
 {
 namespace audio

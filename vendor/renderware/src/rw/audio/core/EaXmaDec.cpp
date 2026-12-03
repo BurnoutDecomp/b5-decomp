@@ -50,12 +50,6 @@
 #include <cstring> // memcpy
 #include <new>     // placement new
 
-#if defined(_XBOX) && defined(_MSC_VER)
-// The XDK size setting reproduces the unaligned copy and bit-window helper
-// at 0x82B8FA18 and 0x82B8FB20, and keeps ParseToNextFrame's two calls out of line.
-#pragma optimize("s", on)
-#endif
-
 namespace rw
 {
 namespace audio

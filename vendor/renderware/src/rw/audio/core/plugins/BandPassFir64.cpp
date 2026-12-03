@@ -82,10 +82,6 @@ bool BandPassFir64::CreateInstance(PlugIn *plugIn, void *)
     return true;
 }
 
-#if defined(_XBOX) && defined(_MSC_VER)
-// Both Xbox 360 images use the scalar counted loop and a common return path.
-#pragma optimize("s", on)
-#endif
 void BandPassFir64::CalculateFilterCoefficients(f32 frequency, f32 bandwidth)
 {
     Fir64 *fir = reinterpret_cast<Fir64 *>(reinterpret_cast<char *>(this) + mFir64Offset);
@@ -150,9 +146,6 @@ BufferStatus BandPassFir64::Process(PlugIn *plugIn, Mixer *mixer, bool)
 
     return BUFFERSTATUS_AVAILABLE;
 }
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
-#endif
 
 } // namespace core
 } // namespace audio

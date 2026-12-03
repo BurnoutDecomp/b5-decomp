@@ -65,10 +65,6 @@ DecoderRegistry *DecoderRegistry::CreateInstance(System *system)
 
 // -------------------------------------------------------------------------------------
 // DecoderRegistry::GetDecoderHandle @0x82B67C80
-#if defined(_XBOX) && defined(_MSC_VER)
-// Use the size form emitted by the original Xbox 360 rwAudio common object.
-#pragma optimize("s", on)
-#endif
 DecoderRegistry::DecoderHandle DecoderRegistry::GetDecoderHandle(u32 guid)
 {
     ListNode *node = mDecoderDescList.GetHead();
@@ -104,10 +100,6 @@ void DecoderRegistry::RegisterStandardRunTimeDecoders()
     RegisterDecoder(XasDec::GetDecoderDesc());
     RegisterDecoder(EaXmaDec::GetDecoderDesc());
 }
-
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", off)
-#endif
 
 // DecoderFactory @0x82B6C778 -- allocate one codec instance, its inline request ring,
 // and (for block codecs) its inline buffer descriptor plus separate sample storage.

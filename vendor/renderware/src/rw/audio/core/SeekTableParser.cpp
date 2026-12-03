@@ -8,10 +8,6 @@ namespace audio
 namespace core
 {
 
-#if defined(_XBOX) && defined(_MSC_VER)
-// ARTIST and the independent Xbox 360 SDK keep the same compact section walks.
-#pragma optimize("s", on)
-#endif
 bool SeekTableParser::ParseChunkSection0(void *records, s32 targetSample)
 {
     struct ChunkInfo

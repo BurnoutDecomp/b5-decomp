@@ -137,10 +137,6 @@ bool LowShelfIir2::CreateInstance(PlugIn* instance, void* /*context*/)
 // OR gain == 1; otherwise activate, clamp omega to the high edge, recompute on a
 // changed (omega, gain) and filter every channel, then ping-pong.
 // -------------------------------------------------------------------------------------
-#if defined(_XBOX) && defined(_MSC_VER)
-// ARTIST shares a single function epilogue between the filter and bypass paths.
-#pragma optimize("s", on)
-#endif
 int LowShelfIir2::Process(AudioProcessContext *ctx)
 {
     const f32 KF_TWO_PI = 6.2831855f;
@@ -185,10 +181,6 @@ int LowShelfIir2::Process(AudioProcessContext *ctx)
     }
     return 1;
 }
-
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
-#endif
 
 } // namespace core
 } // namespace audio

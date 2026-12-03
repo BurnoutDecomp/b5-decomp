@@ -214,10 +214,6 @@ SubMix *SubMix::EnumerateSubMix()
 // published source, and the copy then writes into it. This is an assignment, not an
 // accumulation -- the accumulation already happened upstream.
 // -------------------------------------------------------------------------------------
-#if defined(_XBOX) && defined(_MSC_VER)
-// ARTIST and the original Xbox 360 plug-in object use the scalar size form here.
-#pragma optimize("s", on)
-#endif
 BufferStatus SubMix::Process(PlugIn *plugIn, Mixer *mixer, bool)
 {
     SubMix *self = static_cast<SubMix *>(plugIn);
@@ -237,10 +233,6 @@ BufferStatus SubMix::Process(PlugIn *plugIn, Mixer *mixer, bool)
     XMemSet(self->mpSubMixBuffer, 0, self->mOutputChannels * KI_FRAME_SAMPLES * sizeof(f32));
     return BUFFERSTATUS_AVAILABLE;
 }
-
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", off)
-#endif
 
 // -------------------------------------------------------------------------------------
 // ReleaseEvent @0x82BA0C18 -- vt[0], modelled here as the destructor (the Dac precedent).

@@ -12,11 +12,6 @@
 //     and then replaces the running maximum).
 // =====================================================================================
 
-#if defined(_XBOX) && defined(_MSC_VER)
-// Size optimization reproduces the ARTIST deleting destructor at 0x82BA7AD8.
-#pragma optimize("s", on)
-#endif
-
 #include "rw/audio/core/XasEnc.h"
 #include "rw/audio/core/PlugIn.h" // System::Alloc
 

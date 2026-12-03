@@ -9,10 +9,6 @@ namespace audio
 namespace core
 {
 
-#if defined(_XBOX) && defined(_MSC_VER)
-// The separate Xbox 360 SDK image and ARTIST use the same shared exits.
-#pragma optimize("s", on)
-#endif
 void Profiler::Release()
 {
     this->~Profiler();
@@ -61,9 +57,6 @@ void Profiler::End()
         mWrapCount = 0;
     }
 }
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
-#endif
 
 } // namespace core
 } // namespace audio

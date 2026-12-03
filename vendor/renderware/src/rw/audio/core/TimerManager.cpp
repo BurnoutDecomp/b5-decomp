@@ -19,11 +19,6 @@
 
 #include "rw/audio/core/TimerManager.h"
 
-#if defined(_XBOX) && defined(_MSC_VER)
-// Size optimization reproduces ARTIST AddTimer at 0x82B6EB88 and Defragment at 0x82B6EC08.
-#pragma optimize("s", on)
-#endif
-
 namespace rw
 {
 namespace audio

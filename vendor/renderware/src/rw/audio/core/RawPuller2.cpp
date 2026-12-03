@@ -134,10 +134,6 @@ RawPuller2* RawPuller2::EventEvent(RawPuller2* self, int bStop, const RawPuller2
 // channel count via fctidz (round-toward-zero double->int, low byte taken). a1+0x10 /
 // a1+0x14 are the context and callback the Play event carried.
 // -------------------------------------------------------------------------------------
-#if defined(_XBOX) && defined(_MSC_VER)
-// The original rwAudio plug-in object emits these scalar loops in its size form.
-#pragma optimize("s", on)
-#endif
 int RawPuller2::PlayHandler(Command * cmd)
 {
     RawPuller2PlayCommand* lpCmd = static_cast<RawPuller2PlayCommand*>(cmd);
@@ -158,10 +154,6 @@ int RawPuller2::PlayHandler(Command * cmd)
     // EventEvent above, so both sides use the HOST sizeof (40 on x64).
     return static_cast<int>(sizeof(RawPuller2PlayCommand)); // X360: li r3,0x18 @0x82B9A580
 }
-
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", off)
-#endif
 
 // -------------------------------------------------------------------------------------
 // StopHandler @0x82B9A5B0 -- replay a queued Stop command:
@@ -233,10 +225,6 @@ namespace
     float skScratchBuffer[64 * 1024 / sizeof(float)];
 }
 
-#if defined(_XBOX) && defined(_MSC_VER)
-// The original rwAudio plug-in object emits these scalar loops in its size form.
-#pragma optimize("s", on)
-#endif
 BufferStatus RawPuller2::Process(PlugIn* plugIn, Mixer* mixer, bool)
 {
     RawPuller2* self = reinterpret_cast<RawPuller2*>(plugIn);
@@ -271,10 +259,6 @@ BufferStatus RawPuller2::Process(PlugIn* plugIn, Mixer* mixer, bool)
     }
     return BUFFERSTATUS_AVAILABLE;
 }
-
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", off)
-#endif
 
 } // namespace core
 } // namespace audio
