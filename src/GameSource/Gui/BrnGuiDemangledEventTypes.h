@@ -971,7 +971,7 @@ namespace BrnGui
     CGS_STATIC_ASSERT((offsetof(CalculateRoute, muJunctionIDs)    == 0x38), "junction ids at +0x38");
     CGS_STATIC_ASSERT((offsetof(CalculateRoute, maSectionIndices) == 0x40), "section indices at +0x40");
     CGS_STATIC_ASSERT((offsetof(CalculateRoute, mu16EventID)      == 0x44), "leg number at +0x44 (sth)");
-    struct CGS_ALIGN(8) GuiAudioEvent : public CgsGui::GuiEvent<456> { u8 maPayload[24]; };  // id 456 size 24 [8-aligned: OGE off16]
+    // GuiAudioEvent: homed in BrnGuiEventTypeDefs.h with its DWARF members (BrnGuiAudioEvent.h:102).
     // GuiAudioTriggerEvent: NO placeholder here -- the real hand-reconstructed home is
     // BrnGuiEventTypeDefs.h (macComponent/meAction/macLabel/macMovie, id 201, sizeof 112).
     // FLAG / OPEN: this catalogue read the id as 457 size 100 from the AddGuiEvent<T>

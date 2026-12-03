@@ -107,6 +107,42 @@ enum GuiFlow
     E_GUIFLOW_FIRST   = 0,
 };
 
+// BrnGuiAudioEvent.h:102 `struct BrnGui::GuiAudioEvent : public GuiEvent<451>` (DWARF, PS3 id;
+// the X360 id is 456, the same +5 the rest of this block carries). The private members (h:145..148)
+// are the audio cue's component type, action and extra word, and the HUD message the cue belongs to;
+// the 8-byte CgsID puts the payload at 24 bytes (ARTIST OutputGuiEvent<GuiAudioEvent> 0x824367D8
+// boxes it at offset 16 as {24, 456, 16}). Construct (h:109) stores the three words and no message:
+// RaceMainHudState's case 148 (ARTIST 0x824807A8..0x824807BC) stores {2, 0, -1} and a zero qword
+// before the post. ConstructHudMessage (h:123) adds the message id: InGameMessagesComponent::
+// StartMessage / EndMessage store {1, 0 | 1, 0} and the live slot's mHudMessageId.
+struct GuiAudioEvent : public CgsGui::GuiEvent<456>
+{
+private:
+    s32   miComponentType;           // h:145
+    s32   miAction;                  // h:146
+    s32   miAdditionalInformation;   // h:147
+    CgsID mHudMessageId;             // h:148
+
+public:
+    void Construct(s32 liComponentType, s32 liAction, s32 liAdditionalInformation)   // h:109
+    {
+        miComponentType         = liComponentType;
+        miAction                = liAction;
+        miAdditionalInformation = liAdditionalInformation;
+        mHudMessageId           = 0;
+    }
+
+    void ConstructHudMessage(s32 liComponentType, s32 liAction, s32 liAdditionalInformation,
+                             CgsID lHudMessageId)                                   // h:123
+    {
+        miComponentType         = liComponentType;
+        miAction                = liAction;
+        miAdditionalInformation = liAdditionalInformation;
+        mHudMessageId           = lHudMessageId;
+    }
+};
+CGS_STATIC_ASSERT((sizeof(GuiAudioEvent) == 24), "ARTIST OutputGuiEvent<GuiAudioEvent> boxes a 24-byte payload");
+
 // BrnGuiAudioEvent.cpp / ARTIST @0x824F6350. The native payload is exactly
 // { component[32], action, label[32], movie[32] } (100 bytes). The committed PC
 // GuiEvent<N> carries its 12-byte queue header explicitly, making this queued
@@ -1776,6 +1812,9 @@ struct GuiEventTriggerGetPlayerName : public CgsGui::GuiEvent<507>
 // `typedef GuiEvent<136> GuiEventShowLoadingScreenAsBackground` on PS3; X360 id 138
 // (BootProfile::Update 0x8247E6E0 queues the bare {1, 138, 12} header).
 typedef CgsGui::GuiEvent<138> GuiEventShowLoadingScreenAsBackground;
+// DWARF BrnGuiEventTypeDefs.h:5812 `typedef GuiEvent<155> GuiHudMessageControllerRequest` (X360 id 157): the bare tag
+// InGameMessagesComponent::Construct posts so the HUD message controller starts delivering (ARTIST 0x824370A4..0x824370C8).
+typedef CgsGui::GuiEvent<157> GuiHudMessageControllerRequest;
 
 class GuiDirtyTrickEndedEvent
 {
