@@ -102,6 +102,8 @@ namespace Attrib
         ClassPrivate(const ClassLoadData& lrLoad, Vault* lpSource); // @ 0x8280EC80
         ~ClassPrivate();                                            // @ 0x8280F4D8
         void Release() const;                                       // @ 0x8280C370
+        unsigned int GetRefs() const { return mLayoutTable.GetRefs(); }     // DWARF attribprivate.h:336
+        bool IsReferenced() const { return mLayoutTable.IsReferenced(); }  // DWARF attribprivate.h:337
 
         // In-place construction over an Attrib::Alloc'd block
         // (ClassExportPolicy::Initialize @0x8280EE38).

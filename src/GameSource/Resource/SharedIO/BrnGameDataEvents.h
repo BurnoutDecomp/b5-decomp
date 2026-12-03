@@ -399,8 +399,22 @@ namespace GameDataIO
     };
 
     struct LoadICEMovieResponse : public GameDataAssetEvent {};
-    struct GetVehicleAttribsResponse : public GameDataAssetEvent {};
-    struct GetSurfaceListResponse : public GameDataAssetEvent {};
+    // DWARF BrnGameDataEvents.h:463 / :482: Construct(eventId, poolId, id, failureFlag); the response's
+    // asset set is ATTRIBS (ARTIST 0x82666638: meType word 4, queue word 0).
+    struct GetVehicleAttribsResponse : public GameDataAssetEvent
+    {
+        void Construct(s32 liEventId, s32 liPoolId, CgsID lId, bool lbFailFlag)
+        {
+            GameDataAssetEvent::Construct(0, liEventId, liPoolId, lId, E_ASSETSET_ATTRIBS, lbFailFlag);
+        }
+    };
+    struct GetSurfaceListResponse : public GameDataAssetEvent
+    {
+        void Construct(s32 liEventId, s32 liPoolId, CgsID lId, bool lbFailFlag)
+        {
+            GameDataAssetEvent::Construct(0, liEventId, liPoolId, lId, E_ASSETSET_ATTRIBS, lbFailFlag);
+        }
+    };
     struct LoadWorldCollisionResponse : public GameDataAssetEvent {};
 
 }

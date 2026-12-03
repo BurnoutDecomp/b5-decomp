@@ -27,26 +27,14 @@ namespace Attrib
     static const char KAC_ARTIST_QUEUE_FILE[] =
         "..\\..\\..\\SDKs\\Packages\\AttribSys\\1.2.1.2\\AttribSys/runtime/common/attribdatabase.cpp";
 
-    namespace
-    {
-        bool IsReferenced(const Collection& lrObject)
-        {
-            return lrObject.GetRefCount() != 0;
-        }
-
-        bool IsReferenced(const Class& lrObject)
-        {
-            const ClassPrivate* lpPrivate = lrObject.GetPrivates();
-            return lpPrivate->mLayoutTable.GetRefCount() != 0;
-        }
-    }
-
-    // DecFIGS CgsAttribSysUnity.cpp identifies find and push_back on the two bags.
+    // DecFIGS CgsAttribSysUnity.cpp identifies find and push_back on the two bags. IsReferenced is
+    // Collection's (attribprivate.h:238) and Class's (attribclass.cpp:31) own member; ARTIST
+    // materialises its bool (0x8280BED0 / 0x8280BFA4: subfic/subfe/clrlwi) before the test.
     template <typename T>
     void DatabasePrivate::QueueForDelete(const T* lpObject,
                                          eastl::list<const T*, CgsAttribSys::AttribSysPackageAllocator>& lrQueue)
     {
-        CGS_ASSERT_AT(lpObject && !IsReferenced(*lpObject),
+        CGS_ASSERT_AT(lpObject && !lpObject->IsReferenced(),
             "Cannot queue NULL or referenced object for delete.",
             "..\\\\..\\\\..\\\\SDKs\\\\Packages\\\\AttribSys\\\\1.2.1.2\\\\AttribSys/runtime/common/attribdatabase.cpp",
             76 /* ARTIST 0x8280BEF0, 0x8280BFC4 */);
@@ -85,7 +73,7 @@ namespace Attrib
             CGS_ASSERT_AT(lpCollection != NULL, "NULL object found in garbage bag.",
                           KAC_ARTIST_QUEUE_FILE, 88);
 
-            if (lpCollection->GetRefCount() == 0)
+            if (lpCollection->GetRefs() == 0)
             {
                 lpCollection->~Collection();
                 HashMapTablePolicy::FreeWithCensus(lpCollection, sizeof(Collection), NULL);

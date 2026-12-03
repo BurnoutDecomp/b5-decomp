@@ -110,7 +110,9 @@ namespace Attrib
         // ---- shared-refcount + teardown accessors (the X360 inlines these raw
         //      +0x06/+0x08 field ops at the ClassPrivate/Collection sites; named
         //      here per the x64 semantic-parity rule) ----
-        u16  GetRefCount() const { return muRefCount; }
+        // DWARF attribhashmap.h:624 / :625.
+        unsigned int GetRefs() const { return muRefCount; }
+        bool IsReferenced() const { return muRefCount > 0; }
         u16  GetCount() const { return muCount; }
         // FAKEMATCH: Inlining keeps the shared guard in the ARTIST callers.
         __forceinline void AddRef() const

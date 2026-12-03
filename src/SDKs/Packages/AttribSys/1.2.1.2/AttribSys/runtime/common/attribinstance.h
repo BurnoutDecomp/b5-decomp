@@ -113,6 +113,9 @@ namespace Attrib
         // The native callers pass a 64-bit reference key (see ARTIST 0x8280C45C).
         // These refcount paths leave the key unused.
         void AddRef(u64 luReferenceKey = 0) const;    // @0x828028E0
+        // DWARF attribprivate.h:237 / :238 (the table is `HashMap mTable` there; here the base).
+        unsigned int GetRefs() const { return HashMap::GetRefs(); }
+        bool IsReferenced() const { return HashMap::IsReferenced(); }
         void Release(u64 luReferenceKey = 0) const;   // @0x8280C2E8
         // @0x8280C3F8 -- the real destructor: unregister from the owning class's
         // collection table, drop the class layout-table / parent-collection / source-vault

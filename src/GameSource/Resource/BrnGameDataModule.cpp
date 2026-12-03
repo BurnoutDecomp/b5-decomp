@@ -1324,20 +1324,17 @@ namespace BrnResource
     GameDataEventSlot* GameDataModule::GetGameDataEventSlot(
             const GameDataIO::GameDataAssetEvent* lpEvent, s32 liSlotIndex)
     {
-        GameDataEventSlot* lpSlot;
-        if (liSlotIndex >= 0)
-        {
-            lpSlot = mGameDataEventSlotPool.GetObject(static_cast<s16>(liSlotIndex));
-        }
-        else
+        GameDataEventSlot* lpSlot;   // DWARF BrnGameDataModule.cpp:2750 lpEventSlot
+        if (liSlotIndex < 0)
         {
             lpSlot = mGameDataEventSlotPool.Pop();
             CGS_ASSERT_STREAM_AT(lpSlot != 0,
                        "No space for new requests - extend size of game data event pool\n", CGS_ARTIST_FILE, 2819);
-            if (lpSlot == 0)
-                return 0;   // [marked deviation] the X360 assert is non-fatal and the next
-                            // store would fault on a full pool; guard the host instead.
             lpSlot->miResponseEventId = 69;   // fresh-slot sentinel (X360 `*(slot+40) = 69`)
+        }
+        else
+        {
+            lpSlot = mGameDataEventSlotPool.GetObject(static_cast<s16>(liSlotIndex));
         }
 
         // X360 store order: fail flag(+36)=0, meType(+32), mId(+24), miPoolId(+16),
@@ -1367,63 +1364,61 @@ namespace BrnResource
         CgsIDUnCompress(lpEvent->mId, lacName);
 
         GameDataEventSlot* lpSlot = GetGameDataEventSlot(lpEvent, liSlotIndex);
-        if (lpSlot == 0)
-            return;   // [marked deviation] full-pool guard (see GetGameDataEventSlot)
         const s32 liIndex = mGameDataEventSlotPool.GetObjectIndex(lpSlot);
         lpSlot->meStage = GameDataEventSlot::E_LOADING;
 
-        if (memcmp(lacName, "VEH_", 4) == 0)
+        if (CompareHashes32(lacName, "VEH_"))
         {
             ProcessLoadVehicleRequest(lpResourceInput, lpEvent, 27, liIndex);
         }
-        else if (memcmp(lacName, "WHE_", 4) == 0)
+        else if (CompareHashes32(lacName, "WHE_"))
         {
             ProcessLoadWheelRequest(lpResourceInput, lpEvent, 36, liIndex);
         }
-        else if (memcmp(lacName, "TVEH", 4) == 0)
+        else if (CompareHashes32(lacName, "TVEH"))
         {
             ProcessLoadTrafficVehicleRequest(lpResourceInput, lpEvent, 28, liIndex);
         }
-        else if (memcmp(lacName, "ICE_", 4) == 0)
+        else if (CompareHashes32(lacName, "ICE_"))
         {
             // X360: the ICE_ load id dispatches to NO handler (empty case -> fall out).
         }
-        else if (memcmp(lacName, "PRP_", 4) == 0)
+        else if (CompareHashes32(lacName, "PRP_"))
         {
-            if (memcmp(lacName + 4, "PHYS", 4) == 0)
+            if (CompareHashes32(lacName + 4, "PHYS"))
                 ProcessLoadPropPhysicsRequest(lpResourceInput, lpEvent, 34, liIndex);
-            else if (memcmp(lacName + 4, "INST", 4) == 0)
+            else if (CompareHashes32(lacName + 4, "INST"))
                 ProcessLoadPropInstancesRequest(lpResourceInput, lpEvent, 35, liIndex);
             else
-                CGS_FAIL("Invalid game data id: ");   // X360 streams the id (line 2899)
+                CGS_FAIL_STREAM_AT("Invalid game data id: " << lacName, CGS_ARTIST_FILE, 2899);
         }
-        else if (memcmp(lacName, "GD__", 4) == 0)
+        else if (CompareHashes32(lacName, "GD__"))
         {
-            if (memcmp(lacName + 8, "LANE", 4) == 0)
+            if (CompareHashes64(lacName + 4, "TRAFLANE"))
                 ProcessLoadTrafficLanesRequest(lpResourceInput, lpEvent, 30, liIndex);
-            else if (memcmp(lacName + 4, "AI__", 4) == 0)
+            else if (CompareHashes32(lacName + 4, "AI__"))
                 ProcessLoadAILanesRequest(lpResourceInput, lpEvent, 29, liIndex);
             else
-                CGS_FAIL("Invalid game data id: ");   // X360 streams the id (line 2914)
+                CGS_FAIL_STREAM_AT("Invalid game data id: " << lacName, CGS_ARTIST_FILE, 2914);
         }
-        else if (memcmp(lacName, "TRK_", 4) == 0)
+        else if (CompareHashes32(lacName, "TRK_"))
         {
-            if (memcmp(lacName + 4, "UNIT", 4) == 0)
+            if (CompareHashes32(lacName + 4, "UNIT"))
                 ProcessLoadWorldUnitRequest(lpResourceInput, lpEvent, 31, liIndex);
-            else if (memcmp(lacName + 4, "COLL", 4) == 0)
+            else if (CompareHashes32(lacName + 4, "COLL"))
                 ProcessLoadWorldCollisionRequest(lpResourceInput, lpEvent, 32, liIndex);
-            else if (memcmp(lacName + 4, "ZONE", 4) == 0)
+            else if (CompareHashes32(lacName + 4, "ZONE"))
                 ProcessLoadPVSRequest(lpResourceInput, lpEvent, 33, liIndex);
             else
-                CGS_FAIL("Invalid track data id: ");   // X360 streams the id (line 2933)
+                CGS_FAIL_STREAM_AT("Invalid track data id: " << lacName, CGS_ARTIST_FILE, 2933);
         }
-        else if (memcmp(lacName, "SURF", 4) == 0)
+        else if (CompareHashes32(lacName, "SURF"))
         {
             ProcessLoadSurfaceListRequest(lpResourceInput, lpEvent, 37, liIndex);
         }
         else
         {
-            CGS_FAIL("Invalid data id: ");   // X360 streams the id (line 2945)
+            CGS_FAIL_STREAM_AT("Invalid data id: " << lacName, CGS_ARTIST_FILE, 2945);
         }
     }
 
@@ -1440,32 +1435,30 @@ namespace BrnResource
         CgsIDUnCompress(lpEvent->mId, lacName);
 
         GameDataEventSlot* lpSlot = GetGameDataEventSlot(lpEvent, liSlotIndex);
-        if (lpSlot == 0)
-            return;   // [marked deviation] full-pool guard (see GetGameDataEventSlot)
         const s32 liIndex = mGameDataEventSlotPool.GetObjectIndex(lpSlot);
         lpSlot->meStage = GameDataEventSlot::E_AQUIRING;
 
-        if (memcmp(lacName, "VEH_", 4) == 0)
+        if (CompareHashes32(lacName, "VEH_"))
         {
             ProcessGetVehicleRequest(lpResourceInput, lpEvent, 50, liIndex);
         }
-        else if (memcmp(lacName, "ICE_", 4) == 0)
+        else if (CompareHashes32(lacName, "ICE_"))
         {
             ProcessGetICEMovieRequest(lpResourceInput, lpEvent, 65, liIndex);
         }
-        else if (memcmp(lacName, "WHE_", 4) == 0)
+        else if (CompareHashes32(lacName, "WHE_"))
         {
             ProcessGetWheelRequest(lpResourceInput, lpEvent, 60, liIndex);
         }
-        else if (memcmp(lacName, "TVEH", 4) == 0)
+        else if (CompareHashes32(lacName, "TVEH"))
         {
             ProcessGetTrafficVehicleRequest(lpResourceInput, lpEvent, 51, liIndex);
         }
-        else if (memcmp(lacName, "VL__", 4) == 0)
+        else if (CompareHashes32(lacName, "VL__"))
         {
             ProcessGetVehicleListRequest(lpResourceInput, lpEvent, 52, liIndex);
         }
-        else if (memcmp(lacName, "CL__", 4) == 0)
+        else if (CompareHashes32(lacName, "CL__"))
         {
             // [challenge-list wave 2026-08-27] UN-DEFERRED. The handler is only honest now that
             // Prepare stage 10 (PrepareFreeburnChallengeList) fills mChallengeList first --
@@ -1473,44 +1466,44 @@ namespace BrnResource
             // rule, and both land in this change.
             ProcessGetFreeburnChallengeListRequest(lpResourceInput, lpEvent, 53, liIndex);
         }
-        else if (memcmp(lacName, "IL__", 4) == 0)
+        else if (CompareHashes32(lacName, "IL__"))
         {
             ProcessGetICEListRequest(lpResourceInput, lpEvent, 64, liIndex);
         }
-        else if (memcmp(lacName, "PRP_", 4) == 0)
+        else if (CompareHashes32(lacName, "PRP_"))
         {
-            if (memcmp(lacName + 4, "PHYS", 4) == 0)
+            if (CompareHashes32(lacName + 4, "PHYS"))
                 ProcessGetPropPhysicsRequest(lpResourceInput, lpEvent, 61, liIndex);
-            else if (memcmp(lacName + 4, "GL__", 4) == 0)
+            else if (CompareHashes32(lacName + 4, "GL__"))
                 ProcessGetPropGraphicsListRequest(lpResourceInput, lpEvent, 63, liIndex);
-            else if (memcmp(lacName + 4, "INST", 4) == 0)
+            else if (CompareHashes32(lacName + 4, "INST"))
                 ProcessGetPropInstancesRequest(lpResourceInput, lpEvent, 62, liIndex);
             else
-                CGS_FAIL("Invalid id\n");   // X360 line 3114
+                CGS_FAIL_AT("Invalid id\n", CGS_ARTIST_FILE, 3114);
         }
-        else if (memcmp(lacName, "WL__", 4) == 0)
+        else if (CompareHashes32(lacName, "WL__"))
         {
             ProcessGetWheelListRequest(lpResourceInput, lpEvent, 59, liIndex);
         }
-        else if (memcmp(lacName, "GD__", 4) == 0)
+        else if (CompareHashes32(lacName, "GD__"))
         {
-            if (memcmp(lacName + 8, "LANE", 4) == 0)
+            if (CompareHashes64(lacName + 4, "TRAFLANE"))
                 ProcessGetTrafficLanesRequest(lpResourceInput, lpEvent, 55, liIndex);
-            else if (memcmp(lacName + 4, "AI__", 4) == 0)
+            else if (CompareHashes32(lacName + 4, "AI__"))
                 ProcessGetAILanesRequest(lpResourceInput, lpEvent, 54, liIndex);
             else
-                CGS_FAIL("Invalid id\n");   // X360 line 3133
+                CGS_FAIL_AT("Invalid id\n", CGS_ARTIST_FILE, 3133);
         }
-        else if (memcmp(lacName, "TRK_", 4) == 0)
+        else if (CompareHashes32(lacName, "TRK_"))
         {
-            if (memcmp(lacName + 4, "UNIT", 4) == 0)
+            if (CompareHashes32(lacName + 4, "UNIT"))
                 ProcessGetWorldUnitRequest(lpResourceInput, lpEvent, 56, liIndex);
-            else if (memcmp(lacName + 4, "COLL", 4) == 0)
+            else if (CompareHashes32(lacName + 4, "COLL"))
                 ProcessGetWorldCollisionRequest(lpResourceInput, lpEvent, 57, liIndex);
-            else if (memcmp(lacName + 4, "PVS_", 4) == 0)
+            else if (CompareHashes32(lacName + 4, "PVS_"))
                 ProcessGetPVSRequest(lpResourceInput, lpEvent, 58, liIndex);
             else
-                CGS_FAIL("Invalid id\n");   // X360 line 3152
+                CGS_FAIL_AT("Invalid id\n", CGS_ARTIST_FILE, 3152);
         }
         else
         {
@@ -1538,49 +1531,47 @@ namespace BrnResource
         CgsIDUnCompress(lpEvent->mId, lacName);
 
         GameDataEventSlot* lpSlot = GetGameDataEventSlot(lpEvent, liSlotIndex);
-        if (lpSlot == 0)
-            return;   // [marked deviation] full-pool guard (see GetGameDataEventSlot)
         const s32 liIndex = mGameDataEventSlotPool.GetObjectIndex(lpSlot);
         lpSlot->meStage = GameDataEventSlot::E_UNLOADING;
 
-        if (memcmp(lacName, "VEH_", 4) == 0)
+        if (CompareHashes32(lacName, "VEH_"))
         {
             ProcessUnloadVehicleRequest(lpResourceInput, lpEvent, 40, liIndex);
         }
-        else if (memcmp(lacName, "WHE_", 4) == 0)
+        else if (CompareHashes32(lacName, "WHE_"))
         {
             ProcessUnloadWheelRequest(lpResourceInput, lpEvent, 47, liIndex);
         }
-        else if (memcmp(lacName, "TVEH", 4) == 0)
+        else if (CompareHashes32(lacName, "TVEH"))
         {
             ProcessUnloadTrafficVehicleRequest(lpResourceInput, lpEvent, 41, liIndex);
         }
-        else if (memcmp(lacName, "GD__", 4) == 0)
+        else if (CompareHashes32(lacName, "GD__"))
         {
-            if (memcmp(lacName + 8, "LANE", 4) == 0)
+            if (CompareHashes64(lacName + 4, "TRAFLANE"))
                 ProcessUnloadTrafficLanesRequest(lpResourceInput, lpEvent, 43, liIndex);
-            else if (memcmp(lacName + 4, "AI__", 4) == 0)
+            else if (CompareHashes32(lacName + 4, "AI__"))
                 ProcessUnloadAILanesRequest(lpResourceInput, lpEvent, 42, liIndex);
             else
-                CGS_FAIL("Invalid id\n");   // X360 line 3003
+                CGS_FAIL_AT("Invalid id\n", CGS_ARTIST_FILE, 3003);
         }
-        else if (memcmp(lacName, "PRP_", 4) == 0)
+        else if (CompareHashes32(lacName, "PRP_"))
         {
-            if (memcmp(lacName + 4, "INST", 4) == 0)
+            if (CompareHashes32(lacName + 4, "INST"))
                 ProcessUnloadPropInstancesRequest(lpResourceInput, lpEvent, 48, liIndex);
             else
-                CGS_FAIL_AT("Invalid game data id: ", CGS_ARTIST_FILE, 3014);   // X360 streams the id (line 3014)
+                CGS_FAIL_STREAM_AT("Invalid game data id: " << lacName, CGS_ARTIST_FILE, 3014);
         }
-        else if (memcmp(lacName, "TRK_", 4) == 0)
+        else if (CompareHashes32(lacName, "TRK_"))
         {
-            if (memcmp(lacName + 4, "UNIT", 4) == 0)
+            if (CompareHashes32(lacName + 4, "UNIT"))
                 ProcessUnloadWorldUnitRequest(lpResourceInput, lpEvent, 44, liIndex);
-            else if (memcmp(lacName + 4, "COLL", 4) == 0)
+            else if (CompareHashes32(lacName + 4, "COLL"))
                 ProcessUnloadWorldCollisionRequest(lpResourceInput, lpEvent, 45, liIndex);
-            else if (memcmp(lacName + 4, "PVS_", 4) == 0)
+            else if (CompareHashes32(lacName + 4, "PVS_"))
                 ProcessUnloadPVSRequest(lpResourceInput, lpEvent, 46, liIndex);
             else
-                CGS_FAIL("Invalid id\n");   // X360 line 3033
+                CGS_FAIL_AT("Invalid id\n", CGS_ARTIST_FILE, 3033);
         }
         else
         {
@@ -1698,29 +1689,27 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
                        || lpEvent->meType == E_ASSETSET_ATTRIBS,
                    "Invalid asset type for vehicles\n", CGS_ARTIST_FILE, 3938);   // X360 line 3938
 
-        // X360 0x8266EC44: `if (meType == 1) bundleAssetSet = 4;` -- and the SOUND branch
-        // below tests the ORIGINAL meType, not the remapped one.
-        const u32 luBundleAssetSet =
-            (lpEvent->meType == E_ASSETSET_PHYSICS)
-                ? static_cast<u32>(E_ASSETSET_ATTRIBS)
-                : static_cast<u32>(lpEvent->meType);
+        // Function scope, not the DWARF's nested block (:3887): ARTIST keeps this buffer at +0x60 below the
+        // first assert's StrStream (+0x70, 0x8266EC10), so the two are not overlaid.
+        char lacEngineName[KI_CGSID_STRING_LEN];
+        char lacResourceName[128];   // DWARF BrnGameDataModule.cpp:3863
 
-        char lacResourceName[128];
+        // X360 0x8266EC44: `if (meType == 1) bundleAssetSet = 4;` (DWARF :3879 leBundleAssetSet)
+        // -- and the SOUND branch below tests the ORIGINAL meType, not the remapped one.
+        EAssetSet leBundleAssetSet = lpEvent->meType;
+        if (leBundleAssetSet == E_ASSETSET_PHYSICS)
+            leBundleAssetSet = E_ASSETSET_ATTRIBS;
 
         if (lpEvent->meType == E_ASSETSET_SOUND)
         {
             CGS_ASSERT_AT(strstr(lacVehicleID, "VEH_") != 0, "strstr( lacVehicleID, \"VEH_\" )", CGS_ARTIST_FILE, 3951);   // X360 line 3951
 
-            const VehicleListEntry* lpVehicleListEntry =
-                mVehicleList.GetVehicleData(CgsIDCompress(lacVehicleID + 4));
+            CgsID lVehicleID = CgsIDCompress(lacVehicleID + 4);   // DWARF :3890 (8 bytes in the frame)
+            const VehicleListEntry* lpVehicleListEntry = mVehicleList.GetVehicleData(lVehicleID);   // DWARF :3892
             CGS_ASSERT_AT(lpVehicleListEntry != 0, "lpVehicleListEntry", CGS_ARTIST_FILE, 3956);   // X360 line 3956
-            if (lpVehicleListEntry == 0)
-                return;   // [marked deviation] the X360 assert is non-fatal and the next
-                          // load would fault on the null entry; guard the host instead.
 
             muLoadedSoundBundlesCount = 0;
 
-            char lacEngineName[KI_CGSID_STRING_LEN];   // the X360 local name, for BOTH legs
             CgsIDConvertToString(lpVehicleListEntry->mExhaustName, lacEngineName);
             CgsCore::SPrintf(lacResourceName, 64, KPC_ENGINE_BUNDLE_FILE_FORMAT,
                              CgsResource::ID::HashString(
@@ -1728,10 +1717,7 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
         }
         else
         {
-            const char* lpcSuffix =
-                (luBundleAssetSet < (sizeof(KAPC_ASSET_SET_SUFFIXES) / sizeof(KAPC_ASSET_SET_SUFFIXES[0])))
-                    ? KAPC_ASSET_SET_SUFFIXES[luBundleAssetSet]
-                    : KAPC_ASSET_SET_SUFFIXES[0];
+            const char* lpcSuffix = KAPC_ASSET_SET_SUFFIXES[leBundleAssetSet];
             CgsCore::SPrintf(lacResourceName, 128, KPC_VEHICLE_FILE_FORMAT,
                              lacVehicleID, lpcSuffix);
         }
@@ -1766,14 +1752,17 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
     }
 
     // @ 0x82672DE0. Unregister attribs first; physics shares the AT bundle.
-    // Sound owns two bundles, in exhaust/engine order, matching the load chain.
+    // Sound owns two bundles, in exhaust/engine order, matching the load chain: ARTIST posts the
+    // exhaust bundle's UnloadBundleRequest inside the SOUND leg (0x82672FE8) and the engine bundle's
+    // through the tail the other legs share (0x82673090). DWARF BrnGameDataModule.cpp:4924..4999.
     void GameDataModule::ProcessUnloadVehicleRequest(
             CgsResource::ResourceIO::InputBuffer* lpResourceInput,
             const GameDataIO::GameDataAssetEvent* lpEvent, s32 liEventId, s32 liSlotIndex)
     {
         mGameDataEventSlotPool.GetObject(static_cast<s16>(liSlotIndex))->miResponseEventId = liEventId;
-        char lacVehicleID[KI_CGSID_STRING_LEN];
-        CgsIDConvertToString(lpEvent->mId, lacVehicleID);
+        char lacEngineName[KI_CGSID_STRING_LEN];   // function scope: ARTIST keeps it at +0x50, below lacString
+        char lacString[KI_CGSID_STRING_LEN];
+        CgsIDConvertToString(lpEvent->mId, lacString);
         CGS_ASSERT_STREAM_AT(lpEvent->meType == E_ASSETSET_GRAPHICS
                        || lpEvent->meType == E_ASSETSET_PHYSICS
                        || lpEvent->meType == E_ASSETSET_SOUND
@@ -1785,36 +1774,39 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
             return;
         }
 
-        const u32 luBundleAssetSet = lpEvent->meType == E_ASSETSET_PHYSICS
-            ? static_cast<u32>(E_ASSETSET_ATTRIBS) : static_cast<u32>(lpEvent->meType);
-        const VehicleListEntry* lpVehicle = 0;
+        char lacResourceName[128];
+        EAssetSet leBundleAssetSet = (lpEvent->meType == E_ASSETSET_PHYSICS) ? E_ASSETSET_ATTRIBS : lpEvent->meType;   // DWARF :4949
+        CgsResource::Events::UnloadBundleRequest lLoadBundleRequest;   // one object for every leg (DWARF :4979 / :4999)
+
         if (lpEvent->meType == E_ASSETSET_SOUND)
         {
-            CGS_ASSERT_AT(strstr(lacVehicleID, "VEH_") != 0, "strstr( lacVehicleID, \"VEH_\" )", CGS_ARTIST_FILE, 5026);
-            lpVehicle = mVehicleList.GetVehicleData(CgsIDCompress(lacVehicleID + 4));
-            CGS_ASSERT_AT(lpVehicle != 0, "lpVehicleListEntry", CGS_ARTIST_FILE, 5031);
+            CGS_ASSERT_AT(strstr(lacString, "VEH_") != 0, "strstr( lacVehicleID, \"VEH_\" )", CGS_ARTIST_FILE, 5026);
+            CgsID lVehicleID = CgsIDCompress(lacString + 4);
+            const VehicleListEntry* lpVehicleListEntry = mVehicleList.GetVehicleData(lVehicleID);
+            CGS_ASSERT_AT(lpVehicleListEntry != 0, "lpVehicleListEntry", CGS_ARTIST_FILE, 5031);
             CGS_ASSERT_AT(muLoadedSoundBundlesCount == 2, "muLoadedSoundBundlesCount == 2", CGS_ARTIST_FILE, 5034);
-        }
-        const u32 luBundleCount = lpEvent->meType == E_ASSETSET_SOUND ? 2 : 1;
-        for (u32 luBundle = 0; luBundle < luBundleCount; ++luBundle)
-        {
-            char lacFileName[128];
-            if (lpEvent->meType == E_ASSETSET_SOUND)
-            {
-                char lacEngineName[KI_CGSID_STRING_LEN];
-                CgsIDConvertToString(luBundle == 0 ? lpVehicle->mExhaustName : lpVehicle->mEngineName,
-                                     lacEngineName);
-                CgsCore::SPrintf(lacFileName, 64, KPC_ENGINE_BUNDLE_FILE_FORMAT,
-                    CgsResource::ID::HashString(reinterpret_cast<const u8*>(lacEngineName)));
-            }
-            else
-                CgsCore::SPrintf(lacFileName, 128, KPC_VEHICLE_FILE_FORMAT,
-                                 lacVehicleID, KAPC_ASSET_SET_SUFFIXES[luBundleAssetSet]);
 
-            CgsResource::Events::UnloadBundleRequest lRequest;
-            lRequest.Construct(&mReceiverQueue, liSlotIndex, lacFileName, lpEvent->miPoolId, false);
+            CgsIDConvertToString(lpVehicleListEntry->mExhaustName, lacEngineName);
+            CgsCore::SPrintf(lacResourceName, 64, KPC_ENGINE_BUNDLE_FILE_FORMAT,
+                CgsResource::ID::HashString(reinterpret_cast<const u8*>(lacEngineName)));
+            lLoadBundleRequest.Construct(&mReceiverQueue, liSlotIndex, lacResourceName, lpEvent->GetPoolId(), false);
             lpResourceInput->GetResourceQueue()->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lRequest), 3, sizeof(lRequest));
+                reinterpret_cast<const CgsModule::Event*>(&lLoadBundleRequest), 3, sizeof(lLoadBundleRequest));
+
+            CgsIDConvertToString(lpVehicleListEntry->mEngineName, lacEngineName);
+            CgsCore::SPrintf(lacResourceName, 64, KPC_ENGINE_BUNDLE_FILE_FORMAT,
+                CgsResource::ID::HashString(reinterpret_cast<const u8*>(lacEngineName)));
+            lLoadBundleRequest.Construct(&mReceiverQueue, liSlotIndex, lacResourceName, lpEvent->GetPoolId(), false);
+            lpResourceInput->GetResourceQueue()->AddEvent(
+                reinterpret_cast<const CgsModule::Event*>(&lLoadBundleRequest), 3, sizeof(lLoadBundleRequest));
+        }
+        else
+        {
+            CgsCore::SPrintf(lacResourceName, 128, KPC_VEHICLE_FILE_FORMAT,
+                             lacString, KAPC_ASSET_SET_SUFFIXES[leBundleAssetSet]);
+            lLoadBundleRequest.Construct(&mReceiverQueue, liSlotIndex, lacResourceName, lpEvent->GetPoolId(), false);
+            lpResourceInput->GetResourceQueue()->AddEvent(
+                reinterpret_cast<const CgsModule::Event*>(&lLoadBundleRequest), 3, sizeof(lLoadBundleRequest));
         }
     }
 
@@ -1842,10 +1834,7 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
         strncpy(lacTrafficVehicleID, "VEH_", 4);
 
         const u32 luBundleAssetSet = static_cast<u32>(lpEvent->meType);
-        const char* lpcSuffix =
-            (luBundleAssetSet < (sizeof(KAPC_ASSET_SET_SUFFIXES) / sizeof(KAPC_ASSET_SET_SUFFIXES[0])))
-                ? KAPC_ASSET_SET_SUFFIXES[luBundleAssetSet]
-                : KAPC_ASSET_SET_SUFFIXES[0];
+        const char* lpcSuffix = KAPC_ASSET_SET_SUFFIXES[luBundleAssetSet];
 
         char lacResourceName[128];
         CgsCore::SPrintf(lacResourceName, 128, KPC_VEHICLE_FILE_FORMAT,
@@ -1919,10 +1908,7 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
                    "Invalid asset type for vehicles\n", CGS_ARTIST_FILE, 4010);   // X360 line 4010
 
         const u32 luAssetSet = static_cast<u32>(lpEvent->meType);
-        const char* lpcSuffix =
-            (luAssetSet < (sizeof(KAPC_ASSET_SET_SUFFIXES) / sizeof(KAPC_ASSET_SET_SUFFIXES[0])))
-                ? KAPC_ASSET_SET_SUFFIXES[luAssetSet]
-                : KAPC_ASSET_SET_SUFFIXES[0];
+        const char* lpcSuffix = KAPC_ASSET_SET_SUFFIXES[luAssetSet];
 
         char lacFileName[128];
         CgsCore::SPrintf(lacFileName, 128, KPC_WHEEL_FILE_FORMAT, lacWheelID, lpcSuffix);
@@ -2026,7 +2012,19 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
 
         char lacResourceName[128];
 
-        if (lpEvent->meType == E_ASSETSET_SOUND)
+        if (lpEvent->meType == E_ASSETSET_GRAPHICS)
+        {
+            CgsCore::SPrintf(lacResourceName, 128, KPC_VEHICLE_RESOURCE_FORMAT,
+                             lacVehicleID + 4, "Graphics");
+        }
+        else if (lpEvent->meType == E_ASSETSET_ATTRIBS)
+        {
+            // X360: strncpy(dst, id+4, 9) then an inline StrCat of "_AttribSys" (with the
+            // CgsStringUtils.h:75 length tripwire the inline expansion carries).
+            strncpy(lacResourceName, lacVehicleID + 4, 9);
+            CgsCore::StrCat(lacResourceName, 128, "_AttribSys");
+        }
+        else if (lpEvent->meType == E_ASSETSET_SOUND)
         {
             ++muLoadedSoundBundlesCount;
 
@@ -2038,10 +2036,7 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
                 const VehicleListEntry* lpVehicleListEntry =
                     mVehicleList.GetVehicleData(CgsIDCompress(lacVehicleID + 4));
                 CGS_ASSERT_AT(lpVehicleListEntry != 0, "lpVehicleListEntry", CGS_ARTIST_FILE, 4689);   // X360 line 4689
-                if (lpVehicleListEntry == 0)
-                    return;   // [marked deviation] see ProcessLoadVehicleRequest
-
-                char lacEngineName[KI_CGSID_STRING_LEN];
+                char lacEngineName[KI_CGSID_STRING_LEN];   // DWARF :4620
                 CgsIDConvertToString(lpVehicleListEntry->mEngineName, lacEngineName);
                 CgsCore::SPrintf(lacResourceName, 64, KPC_ENGINE_BUNDLE_FILE_FORMAT,
                                  CgsResource::ID::HashString(
@@ -2062,8 +2057,11 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
 
             if (muLoadedSoundBundlesCount == 2)
             {
-                PostGameDataResponse(lpSlot, 50, lpSlot->mEvent.mbFailFlag,
-                                     static_cast<u32>(E_ASSETSET_SOUND), 0, 0);
+                GameDataIO::GameDataAssetEvent lResponse;   // DWARF BrnGameDataModule.cpp:4645
+                lResponse.Construct(0, lpSlot->mEvent.miEventId, lpSlot->mEvent.miPoolId, lpSlot->mEvent.mId,
+                                    E_ASSETSET_SOUND, lpSlot->mEvent.mbFailFlag);
+                lpSlot->mEvent.mpReceiverQueue->AddEvent(
+                    reinterpret_cast<const CgsModule::Event*>(&lResponse), 50, sizeof(lResponse));
                 mGameDataEventSlotPool.PushIndex(
                     static_cast<s16>(mGameDataEventSlotPool.GetObjectIndex(lpSlot)));
                 return;
@@ -2071,22 +2069,6 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
 
             CGS_FAIL_AT("Tried to load too many sound bundles", CGS_ARTIST_FILE, 4689);   // X360 line 4721
             return;
-        }
-
-        if (lpEvent->meType == E_ASSETSET_GRAPHICS)
-        {
-            CgsCore::SPrintf(lacResourceName, 128, KPC_VEHICLE_RESOURCE_FORMAT,
-                             lacVehicleID + 4, "Graphics");
-        }
-        else if (lpEvent->meType == E_ASSETSET_ATTRIBS)
-        {
-            // X360: strncpy(dst, id+4, 9) then an inline StrCat of "_AttribSys" (with the
-            // CgsStringUtils.h:75 length tripwire the inline expansion carries).
-            strncpy(lacResourceName, lacVehicleID + 4, 9);
-            lacResourceName[9] = '\0';
-            CGS_ASSERT_AT(strlen(lacResourceName) + 10 < 0x7F,
-                       "strlen(lpcDest) + strlen(lpcSrc) < liMaxLength", CGS_ARTIST_FILE, 4721);   // CgsStringUtils.h:75
-            strcat(lacResourceName, "_AttribSys");
         }
         else
         {
@@ -2123,11 +2105,7 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
         CGS_ASSERT_STREAM_AT(lpEvent->meType == E_ASSETSET_GRAPHICS,
                    "Invalid asset type for wheel\n", CGS_ARTIST_FILE, 4764);   // X360 line 4764
 
-        // [marked deviation] the X360 leaves lacResourceName UNINITIALISED when the (already
-        // asserted) meType is not GRAPHICS and hashes it anyway; terminate it so the host
-        // cannot walk off the stack down that dead branch.
-        char lacResourceName[128];
-        lacResourceName[0] = '\0';
+        char lacResourceName[128];   // DWARF BrnGameDataModule.cpp:4704
 
         if (lpEvent->meType == E_ASSETSET_GRAPHICS)
         {
@@ -2160,10 +2138,7 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
                    "Invalid asset type for track units\n", CGS_ARTIST_FILE, 4256);   // X360 line 4256
 
         const u32 luAssetSet = static_cast<u32>(lpEvent->meType);
-        const char* lpcSuffix =
-            (luAssetSet < (sizeof(KAPC_ASSET_SET_SUFFIXES) / sizeof(KAPC_ASSET_SET_SUFFIXES[0])))
-                ? KAPC_ASSET_SET_SUFFIXES[luAssetSet]
-                : KAPC_ASSET_SET_SUFFIXES[0];
+        const char* lpcSuffix = KAPC_ASSET_SET_SUFFIXES[luAssetSet];
 
         char lacFileName[128];
         CgsCore::SPrintf(lacFileName, 128, KPC_TRACK_UNIT_FILE_FORMAT, lacResourceName, lpcSuffix);
@@ -2209,13 +2184,13 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
             CgsResource::ResourceIO::InputBuffer* lpResourceInput,
             const GameDataIO::GameDataAssetEvent* lpEvent, s32 liEventId, s32 liSlotIndex)
     {
-        char lacFileName[128];
-        lacFileName[0] = '\0';
-        CgsDev::StrStream lStream(lacFileName, 100);
+        // DWARF BrnGameDataModule.cpp:5218..5220, as the load leg above.
+        char lacResourceName[KI_CGSID_STRING_LEN];
+        char lacFilename[100];
+        CgsDev::StrStream lFilenameStream(lacFilename, 100);
         CGS_ASSERT_STREAM_AT(lpEvent->meType == E_ASSETSET_PHYSICS, "Invalid asset type for prop instances\n",
             CGS_ARTIST_FILE, 5284);
         mGameDataEventSlotPool.GetObject(static_cast<s16>(liSlotIndex))->miResponseEventId = liEventId;
-        char lacResourceName[KI_CGSID_STRING_LEN];
         CgsIDConvertToString(lpEvent->mId, lacResourceName);
         if (strncmp(lacResourceName, "PRP_INST_", KU_STRING_INDEX_OF_ZONE_NUMBER) != 0)
         {
@@ -2233,9 +2208,9 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
             CgsDev::Assert::FireAssert("luZoneId < KU_MAX_ZONES", CGS_ASSERT_LOCATION(KAC_GAMEDATA_PREPARE_SOURCE, 5300));
             CgsDev::Assert::EndAssert();
         }
-        lStream << KPC_PROP_INSTANCES_BUNDLE_FILENAME << luZoneId << "_PropInstances.bundle";
+        lFilenameStream << KPC_PROP_INSTANCES_BUNDLE_FILENAME << luZoneId << "_PropInstances.bundle";
         CgsResource::Events::UnloadBundleRequest lLoadBundleRequest;   // DWARF local name
-        lLoadBundleRequest.Construct(&mReceiverQueue, liSlotIndex, lacFileName, lpEvent->GetPoolId(), false);
+        lLoadBundleRequest.Construct(&mReceiverQueue, liSlotIndex, lacFilename, lpEvent->GetPoolId(), false);
         lpResourceInput->GetResourceQueue()->AddEvent(
             reinterpret_cast<const CgsModule::Event*>(&lLoadBundleRequest), 3, sizeof(lLoadBundleRequest));
     }
@@ -2264,10 +2239,7 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
                    "Invalid asset type for track units\n", CGS_ARTIST_FILE, 5337);   // X360 line 5337
 
         const u32 luAssetSet = static_cast<u32>(lpEvent->meType);
-        const char* lpcSuffix =
-            (luAssetSet < (sizeof(KAPC_ASSET_SET_SUFFIXES) / sizeof(KAPC_ASSET_SET_SUFFIXES[0])))
-                ? KAPC_ASSET_SET_SUFFIXES[luAssetSet]
-                : KAPC_ASSET_SET_SUFFIXES[0];
+        const char* lpcSuffix = KAPC_ASSET_SET_SUFFIXES[luAssetSet];
 
         char lacFileName[128];
         CgsCore::SPrintf(lacFileName, 128, KPC_TRACK_UNIT_FILE_FORMAT, lacResourceName, lpcSuffix);
@@ -2325,23 +2297,23 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
                                                     const GameDataIO::GameDataAssetEvent* lpEvent,
                                                     s32 liEventId, s32 liSlotIndex)
     {
-        char lacResourceName[KI_CGSID_STRING_LEN];
-        CgsIDConvertToString(lpEvent->mId, lacResourceName);
+        char lacString[KI_CGSID_STRING_LEN];   // DWARF BrnGameDataModule.cpp:4826 char[13]
+        CgsIDConvertToString(lpEvent->mId, lacString);
 
         // X360: `if (event->meType) assert` -- track units are asset set 0 (GRAPHICS).
         CGS_ASSERT_STREAM_AT(lpEvent->meType == E_ASSETSET_GRAPHICS,
                    "Invalid asset type for track units\n", CGS_ARTIST_FILE, 4897);   // X360 line 4897
 
         // "<TRK_UNITn>_list" -- the unit's instance-list resource name (X360 SPrintf cap 128).
-        char lacListName[128];
-        CgsCore::SPrintf(lacListName, 128, "%s_list", lacResourceName);
+        char lacResourceName[128];             // DWARF :4827 char[128]
+        CgsCore::SPrintf(lacResourceName, 128, "%s_list", lacString);
 
         mGameDataEventSlotPool.GetObject(static_cast<s16>(liSlotIndex))->miResponseEventId = liEventId;
 
         // The X360 24-byte type-4 record: {mpUser = &mReceiverQueue, miEventId = the slot
         // index, miPoolId = the request's pool, mResourceId = ID::HashString(list name)}.
         CgsResource::Events::AcquireResourceRequest lAcquireRequest;
-        lAcquireRequest.Construct(&mReceiverQueue, liSlotIndex, lpEvent->GetPoolId(), lacListName);
+        lAcquireRequest.Construct(&mReceiverQueue, liSlotIndex, lpEvent->GetPoolId(), lacResourceName);
         lpResourceInput->GetResourceQueue()->AddEvent(
             reinterpret_cast<const CgsModule::Event*>(&lAcquireRequest),
             4 /*AcquireResource*/, static_cast<s32>(sizeof(lAcquireRequest)));
@@ -2520,16 +2492,15 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
                                                          const GameDataIO::GameDataAssetEvent* lpEvent,
                                                          s32 liEventId, s32 liSlotIndex)
     {
-        // X360: the stream is constructed over a 208-byte stack buffer with a 100-byte
-        // capacity argument, first byte pre-cleared, at function entry.
-        char lacFileName[128];
-        lacFileName[0] = '\0';
-        CgsDev::StrStream lStream(lacFileName, 100);
+        // DWARF BrnGameDataModule.cpp:4083..4085: char[13] lacResourceName, char[100] lacFilename and
+        // the stream over it (its constructor clears the first byte) at function entry.
+        char lacResourceName[KI_CGSID_STRING_LEN];
+        char lacFilename[100];
+        CgsDev::StrStream lFilenameStream(lacFilename, 100);
 
         CGS_ASSERT_STREAM_AT(lpEvent->meType == E_ASSETSET_PHYSICS,
                    "Invalid asset type for prop physics \n", CGS_ARTIST_FILE, 4149);   // X360 line 4149 (verbatim, incl. the space)
 
-        char lacResourceName[KI_CGSID_STRING_LEN];
         CgsIDConvertToString(lpEvent->mId, lacResourceName);
 
         // X360 line 4155 (message-less assert: the stringized condition is the message).
@@ -2542,12 +2513,12 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
         CGS_ASSERT_AT(luZoneId < KU_MAX_ZONES, "luZoneId < KU_MAX_ZONES", CGS_ARTIST_FILE, 4157);
         CGS_ASSERT_AT(luZoneId < KU_MAX_ZONES, "luZoneId < KU_MAX_ZONES", CGS_ARTIST_FILE, 4160);
 
-        lStream << KPC_PROP_INSTANCES_BUNDLE_FILENAME << luZoneId << "_PropInstances.bundle";
+        lFilenameStream << KPC_PROP_INSTANCES_BUNDLE_FILENAME << luZoneId << "_PropInstances.bundle";
 
         mGameDataEventSlotPool.GetObject(static_cast<s16>(liSlotIndex))->miResponseEventId = liEventId;
 
         CgsResource::Events::LoadBundleRequest lLoadBundleRequest;
-        lLoadBundleRequest.Construct(&mReceiverQueue, liSlotIndex, lacFileName, lpEvent->GetPoolId(), false,
+        lLoadBundleRequest.Construct(&mReceiverQueue, liSlotIndex, lacFilename, lpEvent->GetPoolId(), false,
                                      lpEvent->GetFailureFlag(), false);
         lpResourceInput->GetResourceQueue()->AddEvent(
             reinterpret_cast<const CgsModule::Event*>(&lLoadBundleRequest),
@@ -2672,7 +2643,7 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
             const GameDataIO::GameDataAssetEvent* lpEvent, s32 liEventId, s32 liSlotIndex)
     {
         mGameDataEventSlotPool.GetObject(static_cast<s16>(liSlotIndex))->miResponseEventId = liEventId;
-        char lacResourceName[KI_CGSID_STRING_LEN];
+        char lacResourceName[128];
         CgsIDConvertToString(lpEvent->mId, lacResourceName);
         CgsResource::Events::AcquireResourceRequest lAcquireRequest;
         lAcquireRequest.Construct(&mReceiverQueue, liSlotIndex, lpEvent->GetPoolId(), lacResourceName);
@@ -2689,7 +2660,7 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
     {
         mGameDataEventSlotPool.GetObject(static_cast<s16>(liSlotIndex))->miResponseEventId = liEventId;
 
-        char lacResourceName[KI_CGSID_STRING_LEN];
+        char lacResourceName[128];
         CgsIDConvertToString(lpEvent->mId, lacResourceName);
 
         CgsResource::Events::AcquireResourceRequest lAcquireRequest;
@@ -2719,7 +2690,7 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
     {
         mGameDataEventSlotPool.GetObject(static_cast<s16>(liSlotIndex))->miResponseEventId = liEventId;
 
-        char lacResourceName[KI_CGSID_STRING_LEN];
+        char lacResourceName[128];
         CgsIDConvertToString(lpEvent->mId, lacResourceName);
 
         CgsResource::Events::AcquireResourceRequest lAcquireRequest;
@@ -2752,7 +2723,7 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
 
         // Dead in the X360 too (see the banner) -- kept so the reconstruction has no side
         // effect the binary lacks and none the binary has.
-        char lacResourceName[KI_CGSID_STRING_LEN];
+        char lacResourceName[128];
         CgsIDConvertToString(lpEvent->mId, lacResourceName);
         (void)lacResourceName;
 
@@ -3373,22 +3344,39 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
             CgsResource::ResourceIO::InputBuffer* /*lpResourceInput*/,
             const CgsModule::Event* lpResponse)
     {
+        // DWARF BrnGameDataModule.cpp:3717..3739: liSlotIndex, lpSlot, then one inline response block per
+        // slot response id (GetVehicleAttribsResponse :3727, GetSurfaceListResponse :3739).
         const s32 liSlotIndex = *reinterpret_cast<const s32*>(lpResponse);
         GameDataEventSlot* lpSlot = mGameDataEventSlotPool.GetObject(static_cast<s16>(liSlotIndex));
 
-        const s32 liResponseId = lpSlot->miResponseEventId;
-        if (liResponseId != 50 && liResponseId != 66)
+        switch (lpSlot->miResponseEventId)
         {
+        case 50:
+            if (lpSlot->mEvent.meType == E_ASSETSET_ATTRIBS)   // X360: silent return, slot untouched
+            {
+                GameDataIO::GetVehicleAttribsResponse lResponse;
+                lResponse.Construct(lpSlot->mEvent.miEventId, lpSlot->mEvent.miPoolId, lpSlot->mEvent.mId, false);
+                lpSlot->mEvent.mpReceiverQueue->AddEvent(
+                    reinterpret_cast<const CgsModule::Event*>(&lResponse), 50, sizeof(lResponse));
+                mGameDataEventSlotPool.PushIndex(
+                    static_cast<s16>(mGameDataEventSlotPool.GetObjectIndex(lpSlot)));
+            }
+            break;
+        case 66:
+            if (lpSlot->mEvent.meType == E_ASSETSET_ATTRIBS)
+            {
+                GameDataIO::GetSurfaceListResponse lResponse;
+                lResponse.Construct(lpSlot->mEvent.miEventId, lpSlot->mEvent.miPoolId, lpSlot->mEvent.mId, false);
+                lpSlot->mEvent.mpReceiverQueue->AddEvent(
+                    reinterpret_cast<const CgsModule::Event*>(&lResponse), 66, sizeof(lResponse));
+                mGameDataEventSlotPool.PushIndex(
+                    static_cast<s16>(mGameDataEventSlotPool.GetObjectIndex(lpSlot)));
+            }
+            break;
+        default:
             CGS_FAIL_AT("Invalid event type received\n", CGS_ARTIST_FILE, 3817);   // X360 line 3817
-            return;
+            break;
         }
-        if (lpSlot->mEvent.meType != E_ASSETSET_ATTRIBS)
-            return;   // X360: silent return, slot untouched
-
-        PostGameDataResponse(lpSlot, liResponseId, false,
-                             static_cast<u32>(E_ASSETSET_ATTRIBS), 0, 0);
-        mGameDataEventSlotPool.PushIndex(
-            static_cast<s16>(mGameDataEventSlotPool.GetObjectIndex(lpSlot)));
     }
 
     // @ 0x8266EAA0 -- an AttribSys UnregisterVault completed (attrib receiver type 5): the
@@ -3400,20 +3388,23 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
             CgsResource::ResourceIO::InputBuffer* lpResourceInput,
             const CgsModule::Event* lpResponse)
     {
-        const s32 liSlotIndex = *reinterpret_cast<const s32*>(lpResponse);
-        GameDataEventSlot* lpSlot = mGameDataEventSlotPool.GetObject(static_cast<s16>(liSlotIndex));
-        CGS_ASSERT_AT(lpSlot->mEvent.meType == E_ASSETSET_ATTRIBS,
+        // DWARF BrnGameDataModule.cpp:3782..3785: liSlotIndex, lpSlot, lpEvent, leBundleAssetSet.
+        const s16 liSlotIndex = static_cast<s16>(*reinterpret_cast<const s32*>(lpResponse));
+        GameDataEventSlot* lpSlot = mGameDataEventSlotPool.GetObject(liSlotIndex);
+        GameDataIO::GameDataAssetEvent* lpEvent = &lpSlot->mEvent;
+        EAssetSet leBundleAssetSet = lpEvent->GetGameDataType();
+        CGS_ASSERT_AT(leBundleAssetSet == E_ASSETSET_ATTRIBS,
                    "leBundleAssetSet == E_ASSETSET_ATTRIBS", CGS_ARTIST_FILE, 3861);   // X360 line 3861
-        char lacVehicleID[KI_CGSID_STRING_LEN];
-        CgsIDConvertToString(lpSlot->mEvent.mId, lacVehicleID);
-        char lacFileName[128];
-        CgsCore::SPrintf(lacFileName, 128, KPC_VEHICLE_FILE_FORMAT,
-                         lacVehicleID, KAPC_ASSET_SET_SUFFIXES[lpSlot->mEvent.meType]);
-        CgsResource::Events::UnloadBundleRequest lRequest;
-        lRequest.Construct(&mReceiverQueue, static_cast<s16>(liSlotIndex), lacFileName, lpSlot->mEvent.miPoolId, false);
+        char lacString[KI_CGSID_STRING_LEN];
+        CgsIDConvertToString(lpEvent->GetGameDataId(), lacString);
+        char lacResourceName[128];
+        CgsCore::SPrintf(lacResourceName, 128, KPC_VEHICLE_FILE_FORMAT,
+                         lacString, KAPC_ASSET_SET_SUFFIXES[leBundleAssetSet]);
+        CgsResource::Events::UnloadBundleRequest lUnloadBundleRequest;
+        lUnloadBundleRequest.Construct(&mReceiverQueue, liSlotIndex, lacResourceName, lpEvent->GetPoolId(), false);
         lpResourceInput->LockForWrite();
         lpResourceInput->GetResourceQueue()->AddEvent(
-            reinterpret_cast<const CgsModule::Event*>(&lRequest), 3, sizeof(lRequest));
+            reinterpret_cast<const CgsModule::Event*>(&lUnloadBundleRequest), 3, sizeof(lUnloadBundleRequest));
         lpResourceInput->UnlockForWrite();
     }
 }

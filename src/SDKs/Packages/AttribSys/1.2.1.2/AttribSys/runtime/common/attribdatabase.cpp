@@ -634,7 +634,7 @@ void DatabasePrivate::CollectGarbageBag<Class>(ClassList& lrQueue)
                       KAC_ARTIST_DATABASE_FILE, 88);
         ClassPrivate* lpClass = lpOwner->GetPrivates();
 
-        if (lpClass->mLayoutTable.GetRefCount() == 0 && lpClass != NULL)
+        if (lpClass->mLayoutTable.GetRefs() == 0 && lpClass != NULL)
         {
             lpClass->~ClassPrivate();
             HashMapTablePolicy::FreeWithCensus(lpClass, sizeof(ClassPrivate), NULL);

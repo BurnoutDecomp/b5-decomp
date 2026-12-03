@@ -6,6 +6,7 @@
 #define CGS_RESOURCE_PTR_MATCH_ABSOLUTE_ASSERTS // ARTIST 0x828072E0 uses the absolute ResourcePtr assertion path.
 #include "CgsAttribSysModule.cpp"
 #include "CgsAttribSysModuleIO.cpp"
+#include "../../../../SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/vechashmap.cpp"  // holds the functions of attribclass.cpp (x360 tree split), member 2
 #include "CgsAttribSysMemoryManager.cpp"
 #include "../../../../SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribcollection.cpp"
 #include "../../../../SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribdatabase.cpp"

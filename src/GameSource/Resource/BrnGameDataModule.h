@@ -257,6 +257,18 @@ namespace BrnResource
                                      s32 liLoadReplyLine, s32 liAcquireReplyLine,
                                      s32 liAcquireIdLine, s32 liStageLine);
 
+        // DWARF BrnGameDataModule.h:1023 / :1038: the id-prefix tests the three dispatchers use. ARTIST
+        // reads each side as one 32-bit / 64-bit word (the dispatchers compare lacName against packed
+        // constants, e.g. 0x5645485F 'VEH_' at 0x82671F04, cmpld 'TRAFLANE' at 0x82672064).
+        bool CompareHashes32(const char* lpcFirst, const char* lpcSecond)
+        {
+            return *reinterpret_cast<const u32*>(lpcFirst) == *reinterpret_cast<const u32*>(lpcSecond);
+        }
+        bool CompareHashes64(const char* lpcFirst, const char* lpcSecond)
+        {
+            return *reinterpret_cast<const u64*>(lpcFirst) == *reinterpret_cast<const u64*>(lpcSecond);
+        }
+
         // Shared completion-post helper (the X360 inlines this 40-byte response build in
         // every acquire/load-fail case): post a GameDataAssetEvent built from the slot's
         // captured request (+ the resolved handle / fail flag) to the requester's queue.

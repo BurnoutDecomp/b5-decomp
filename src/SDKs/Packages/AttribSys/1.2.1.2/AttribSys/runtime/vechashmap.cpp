@@ -767,6 +767,13 @@ void CollectionHashMap::Clear()
 // Attrib::Class -- collection-table wrappers
 // ============================================================================
 
+// DWARF attribclass.cpp:31. A plain member there (ARTIST has no out-of-line copy: the unity
+// inlines it into DatabasePrivate::QueueForDelete<Class>, 0x8280BF78).
+bool Class::IsReferenced() const
+{
+    return GetPrivates()->IsReferenced();
+}
+
 // @ 0x82807DD0 -- GetCollectionWithDefault(key): look up the collection stored under
 // luKey; if absent, retry with the class's literal default-collection key. Both probes
 // hit the same table (ClassPrivate::mCollections @ mpPrivates+0x1C).

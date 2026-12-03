@@ -330,6 +330,9 @@ namespace Attrib
         // (HashMap::Remove @0x82807B4C inherited-payload arm; Collection::Clear phase 2).
         ClassPrivate* GetPrivates() const { return mpPrivates; }
 
+        // DWARF attribclass.cpp:31 (body beside ClassPrivate, attribclassprivate.h).
+        bool IsReferenced() const;
+
     protected:
         Class(u64 luKey, ClassPrivate* lpPrivates)
             : mKey(luKey), mpPrivates(lpPrivates) {}
