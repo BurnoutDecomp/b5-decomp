@@ -1675,15 +1675,15 @@ void BoostBarRenderer::RenderComponent(CgsGui::ImRendererSet* lpImRenderers)
     switch (meVisibilityFadeState)
     {
     case E_VISIBILITY_NONE:
-        CGS_ASSERT_AT(!mGuiEventBoostInfo.mbAllowedToBoost,
-            "Visibility is none but we are allowed to boost", CGS_ARTIST_FILE, 1073);
+        CGS_ASSERT_STREAM_AT(!mGuiEventBoostInfo.mbAllowedToBoost,
+    "Visibility is none but we are allowed to boost", CGS_ARTIST_FILE, 1073);
         lbRenderBody = false;
         break;
 
     case E_VISIBILITY_FADING_OUT:
     case E_VISIBILITY_FADING_IN:
-        CGS_ASSERT_AT((meVisibilityFadeState == E_VISIBILITY_FADING_IN && mGuiEventBoostInfo.mbAllowedToBoost) || (meVisibilityFadeState == E_VISIBILITY_FADING_OUT && !mGuiEventBoostInfo.mbAllowedToBoost),
-            "Visibility is fading in the wrong direction for what we expect", CGS_ARTIST_FILE, 1065);
+        CGS_ASSERT_STREAM_AT((meVisibilityFadeState == E_VISIBILITY_FADING_IN && mGuiEventBoostInfo.mbAllowedToBoost) || (meVisibilityFadeState == E_VISIBILITY_FADING_OUT && !mGuiEventBoostInfo.mbAllowedToBoost),
+    "Visibility is fading in the wrong direction for what we expect", CGS_ARTIST_FILE, 1065);
         lfBaseAlpha = mVisibilityInterpolator.GetCurrentValue(lfTimeNow);
         if (!(lfBaseAlpha > 0.0f))
             lbRenderBody = false;

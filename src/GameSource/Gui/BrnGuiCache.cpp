@@ -2180,8 +2180,8 @@ namespace BrnGui
                 // EGameModeType spells E_MODE_COUNT == 17 (aliased onto
                 // E_MODE_ONLINE_MODE_END); the console's is 18, or this assert would fire
                 // on its own last mode. Written as the asm's bound, not the enum's.
-                CGS_ASSERT(meGameModeType < 18,
-                           "BrnGameState::GameStateModuleIO::E_MODE_COUNT > meGameModeType"); // cpp:2227
+                CGS_ASSERT_AT(meGameModeType < 18,
+                           "BrnGameState::GameStateModuleIO::E_MODE_COUNT > meGameModeType", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 2189); // cpp:2227
 
                 meCurrentMedalTarget = lpScoreUpdate->meCurrentMedalTarget;        // stwx +0x9F28
                 if (lpScoreUpdate->mbTimerActive)

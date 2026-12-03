@@ -2051,7 +2051,7 @@ namespace BrnGui
             CGS_ASSERT_AT(lbFound, "IsXSCarInUnlockedArray( miCurrentCarUnlockIndex, &miCurrentCarUnlockIndex, &mCarUnlockId )", CGS_ARTIST_FILE, 2327);
             CGS_ASSERT_AT(mCarUnlockId != 0, "Couldn't find an XS (pattern livery) car in the unlocked car list!", CGS_ARTIST_FILE, 2330);
             mUnlockedXSCarComponent.SetCarInfo(mCarUnlockId, static_cast<BrnGuiResourceId>(122));
-            CGS_ASSERT(mpGuiCache != 0, "mpGuiCache");
+            CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 2341);
             const BrnResource::VehicleList* lpVehicles = mpGuiCache->GetWorldDataController()->GetVehicleList();
             CGS_ASSERT_AT(lpVehicles != 0, "lpVehicleList", CGS_ARTIST_FILE, 2343);
             const s32 liIndex = lpVehicles->GetVehicleIndex(mCarUnlockId);
@@ -2439,8 +2439,8 @@ namespace BrnGui
                    "E_ACTIVE_SUBSTATE_EVENT_RANK_UP_SHOWING_RIVALS == meActiveSubState", CGS_ARTIST_FILE, 2888);
         if (meSubStateState == E_SUBSTATE_SET_UP_COMPONENTS)
         {
-            CGS_ASSERT(meNewRivalsPresentationStage == E_NEW_RIVALS_PRESENTATION_WAITING,
-                       "E_NEW_RIVALS_PRESENTATION_WAITING == meNewRivalsPresentationStage");
+            CGS_ASSERT_AT(meNewRivalsPresentationStage == E_NEW_RIVALS_PRESENTATION_WAITING,
+                       "E_NEW_RIVALS_PRESENTATION_WAITING == meNewRivalsPresentationStage", CGS_ARTIST_FILE, 2894);
             mResultsIcon.SetState("Invisible");
             mPendingRivalId = mResults.mNewlyUnlockedRivalID;
             CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 2910);

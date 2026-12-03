@@ -707,7 +707,7 @@ namespace BrnGui
                 return false;
             }
             const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpStart = mpGuiCache->GetEventStartInfoFromLightTriggerID(lStart);
-            CGS_ASSERT_AT(lpStart, "lpEventStart", CGS_ARTIST_FILE, 611);
+            CGS_ASSERT_AT(lpStart, "lpEventStart", CGS_ARTIST_FILE, 616);
             maCheckpointData[0].maStartLightTriggerID[miCurrentRound] = lpStart->GetLightTriggerID();
             maCheckpointData[0].maeSelectedCounty[miCurrentRound] = static_cast<BrnWorld::ECounty>(lpStart->GetCounty());
             if (mpGuiCache->GetOnlineGameMode() == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE)

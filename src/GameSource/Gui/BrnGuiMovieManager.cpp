@@ -393,10 +393,10 @@ namespace BrnGui
     // ---- QueueNextMovie (ARTIST 0x824FF898) ----------------------------------------------------------
     bool MovieManager::QueueNextMovie()
     {
-        CGS_ASSERT_AT(mQueuedMovie.mVideoResourceId != 0,
-            " no movie queued, but we are attempting to queue one up?", CGS_ARTIST_FILE, 759);
-        CGS_ASSERT_AT(mMoviePlayer.IsFinished(),
-            " we're attempting to queue a movie when the current one has not finished playing!", CGS_ARTIST_FILE, 760);
+        CGS_ASSERT_STREAM_AT(mQueuedMovie.mVideoResourceId != 0,
+    " no movie queued, but we are attempting to queue one up?", CGS_ARTIST_FILE, 759);
+        CGS_ASSERT_STREAM_AT(mMoviePlayer.IsFinished(),
+    " we're attempting to queue a movie when the current one has not finished playing!", CGS_ARTIST_FILE, 760);
 
         mPlayingMovie.Copy(&mQueuedMovie);
         mQueuedMovie.Prepare();

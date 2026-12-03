@@ -376,7 +376,7 @@ void BaseOverlayState::SetupOverlayComponents(const char* lpcTransition)
 
     bool lbFound = lpTransitionMovieClipRef->TryFindChildComponentRecursively("helpItem0", &lHelpItem0);
     CGS_ASSERT_AT(true == lbFound,
-               "true == lpTransitionMovieClipRef->TryFindChildComponentRecursively( \"helpItem0\", &lHelpItem0 )", CGS_ARTIST_FILE, 611);
+               "true == lpTransitionMovieClipRef->TryFindChildComponentRecursively( \"helpItem0\", &lHelpItem0 )", CGS_ARTIST_FILE, 609);
 
     lbFound = lpTransitionMovieClipRef->TryFindChildComponentRecursively("helpItem1", &lHelpItem1);
     CGS_ASSERT_AT(true == lbFound,
