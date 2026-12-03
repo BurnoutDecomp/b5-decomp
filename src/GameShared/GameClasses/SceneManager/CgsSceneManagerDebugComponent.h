@@ -4,6 +4,7 @@
 #include "types.hpp"
 #include "BrnCommonTypes.h"                                                          // Vector3 / Matrix44Affine
 #include "GameShared/GameClasses/Development/DebugSystem/Core/CgsDebugComponent.h" // CgsDev::DebugComponent
+#include "GameShared/GameClasses/RenderWare/Math/RwMathVectorTemplates.h"            // rw::math::fpu::Vector3Template
 
 // CgsSceneManager::SceneManagerDebugComponent - the scene manager's debug component. Its member
 // names/types follow the X360-attested DecFIGS declaration; behavior is recovered from ARTIST.
@@ -62,7 +63,9 @@ namespace CgsSceneManager
         bool    mbDrawTriangleTest;
         bool    mbDrawPadding;
         Vector3 mInitialCameraPosition;
-        Vector3 mTriangleOffset;
+        // DWARF h:148: SceneManagerDebugComponent::Vector3 = Vector3Template<float> (vector3.h:125), 12 bytes: ARTIST's
+        // Construct stores its lanes at +0x30/+0x34/+0x38 and mfPadding at +0x3C (0x828B66B8..0x828B66C0, 0x828B6690).
+        rw::math::fpu::Vector3Template<f32> mTriangleOffset;
         f32     mfPadding;
         f32     mfTriangleScale;
         s32     miTestsToExecute;

@@ -391,14 +391,14 @@ namespace CgsSceneManager
         RegisterVariable(&mbDrawTriangleTest, "Draw Triangle Test");
         RegisterVariable(&mbDrawPadding, "Draw Padding");
 
-        RegisterVariable(&mTriangleOffset.mV.x, "TriX");
-        RegisterVariable(&mTriangleOffset.mV.y, "TriY");
-        RegisterVariable(&mTriangleOffset.mV.z, "TriZ");
+        RegisterVariable(&mTriangleOffset.X(), "TriX");
+        RegisterVariable(&mTriangleOffset.Y(), "TriY");
+        RegisterVariable(&mTriangleOffset.Z(), "TriZ");
         RegisterVariable(&mfTriangleScale, "TriScale");
         RegisterVariable(&mfPadding, "Padding");
-        SetStep(&mTriangleOffset.mV.x, 0.025f);
-        SetStep(&mTriangleOffset.mV.y, 0.025f);
-        SetStep(&mTriangleOffset.mV.z, 0.025f);
+        SetStep(&mTriangleOffset.X(), 0.025f);
+        SetStep(&mTriangleOffset.Y(), 0.025f);
+        SetStep(&mTriangleOffset.Z(), 0.025f);
         SetStep(&mfTriangleScale, 0.25f);
         SetStep(&mfPadding, 0.25f);
 

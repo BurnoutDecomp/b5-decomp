@@ -85,6 +85,16 @@ public:
     Type& X() { return mX; }
     Type& Y() { return mY; }
     Type& Z() { return mZ; }
+    // DecFIGS fpu/vector3.h:44..71 (SetX/SetY/SetZ, const and non-const GetX/GetY/GetZ).
+    void SetX(Type lX) { mX = lX; }
+    void SetY(Type lY) { mY = lY; }
+    void SetZ(Type lZ) { mZ = lZ; }
+    const Type& GetX() const { return mX; }
+    const Type& GetY() const { return mY; }
+    const Type& GetZ() const { return mZ; }
+    Type& GetX() { return mX; }
+    Type& GetY() { return mY; }
+    Type& GetZ() { return mZ; }
     void Set(Type lX, Type lY, Type lZ) { mX = lX; mY = lY; mZ = lZ; }
     void SetZero() { mX = static_cast<Type>(0); mY = static_cast<Type>(0); mZ = static_cast<Type>(0); }
 
