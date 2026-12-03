@@ -309,7 +309,7 @@ bool InGameMessageRenderer::Release()
 void InGameMessageRenderer::Destruct()
 {
     CgsGui::CustomRenderComponentInterface::Destruct();
-    mRoadRulesToShow = CgsContainers::BitArray<64u>();
+    mRoadRulesToShow.Destruct();
 }
 
 // ---------------------------------------------------------------------------
