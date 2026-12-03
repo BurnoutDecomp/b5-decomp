@@ -1247,21 +1247,6 @@ namespace BrnGui
         // "no xrefs" is NOT evidence that KA_HELPBAR_ITEMS is dead -- do not drop it.
 
         // ---- out-queue payload view -----------------------------------------------------
-        // GuiEventShowHideSatNav (wire id 213, payload 12 bytes). Its real home cannot be
-        // included here (see the banner) and models the type as an empty struct, so the
-        // three payload words are named as wave-H named them. FLAG: word roles not
-        // recovered; the receiving CustomRendererManager keys event 213 by a sub-mode word
-        // and a renderable flag.
-        struct GuiEventShowHideSatNavPayload
-        {
-            s32  miSubMode;    // +0x00  X360 stores 0
-            f32  mfValue;      // +0x04  X360 stores 0.0f (flt_82001CC0)
-            bool mbFlag;       // +0x08  X360 stores 0 here (ShowLoadScreen stores 1)
-            u8   maPad[3];     // +0x09  never written by the X360; modelled zeroed
-
-
-            s32 GetEventType() const { return 213; }
-        };
     }
 
     // ================================================================================
@@ -1388,10 +1373,8 @@ namespace BrnGui
         CgsGui::GuiStackEventQueue::GuiEventQueueLarge* lpOutQueue =
             mpStateInterface->GetOutputEventQueue();
 
-        GuiEventShowHideSatNavPayload lShowHideSatNav;
-        lShowHideSatNav.miSubMode = 0;
-        lShowHideSatNav.mfValue   = 0.0f;
-        lShowHideSatNav.mbFlag    = false;
+        GuiEventShowHideSatNav lShowHideSatNav;
+        lShowHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_MAIN, false, 0.0f);
 
         mpStateInterface->OutputViewState(lShowHideSatNav);
 

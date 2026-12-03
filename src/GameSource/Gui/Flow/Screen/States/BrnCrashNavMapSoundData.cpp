@@ -57,15 +57,6 @@ namespace BrnGui
         const f32 KF_MAP_SCROLL_MOVE_THRESHOLD = 0.29999998f;
     }
 
-    // ---------------------------------------------------- Construct (BrnCrashNavMap.h:61)
-    // Inlined by the X360 into CrashNavMap::OnEnter @0x824CB158 as a zero quad at
-    // this+0x6130 followed by a zero at this+0x6140.
-    void CrashNavMapSoundData::Construct()
-    {
-        mPrevCurPos.SetZero();
-        mbPrevIsScrolling = false;
-    }
-
     // ------------------------------------------------------ Prepare (BrnCrashNavMap.h:70)
     // "Has the cursor moved far enough since the last latch to count as scrolling?"
     // Inlined into UpdateSoundEvents @0x824CB8B0's E_CURSORMODE_PANNING arm.
@@ -76,14 +67,5 @@ namespace BrnGui
             rw::math::vpu::Magnitude(lv3CursorPos - mPrevCurPos);
 
         return lfDistanceMoved > KF_MAP_SCROLL_MOVE_THRESHOLD;
-    }
-
-    // ------------------------------------------------------- Update (BrnCrashNavMap.h:80)
-    // The tail latch, run unconditionally at the end of UpdateSoundEvents: it is what
-    // turns "is scrolling now" into an edge next frame.
-    void CrashNavMapSoundData::Update(Vector3 lv3CursorPos, bool lbIsScrolling)
-    {
-        mPrevCurPos       = lv3CursorPos;    // stvx128 v127, r0, r11 (this+0x6130)
-        mbPrevIsScrolling = lbIsScrolling;   // *(this + 24896) = v9
     }
 }

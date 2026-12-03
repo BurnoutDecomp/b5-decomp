@@ -258,7 +258,7 @@ namespace BrnGui
         // at 0x6082 and this override does not touch it (BrnCrashNavMap_wJ_04.cpp's own
         // banner records that offset triple).
         mbUseRoadSigns         = false;
-        meEventIconDisplayType = 0;   // GuiEventDrawEventIcons::EIconDisplayType 0
+        meEventIconDisplayType = GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_OFFLINE_EVENTS;   // 0
     }
 
     // =================================================================================

@@ -83,6 +83,7 @@
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiStateInterface.h"  // CgsGui::StateInterface (out-queue, PlayAptMovie, OutputViewState)
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"          // CgsModule::Event
 #include "GameSource/Gui/BrnGuiCache.h"                                   // BrnGui::GuiCache
+#include "GameSource/Gui/BrnGuiShared.h"                                      // gGuiResourceIdentifier
 #include "GameSource/Gui/BrnGuiDemangledEventTypes.h"                     // BrnGui::GuiEventFilterEventIcons
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                           // GuiFlow / GuiAudioTriggerEvent / SatNavIconInfo
 #include "GameSource/Gui/Flow/Screen/Components/BrnCrashNavPanel.h"       // BrnGui::CrashNavPanel
@@ -122,18 +123,9 @@ namespace BrnGui
         // r28 == &unk_820046A7, and the image byte at 0x820046A7 is 0x00, i.e. "".
         const s32  KI_APT_MOVIE_LEVEL     = 3;
 
-        // The map-scroll-end cue OnLeave fires when the debouncer is still latched
-        // scrolling. X360 off_82F26E7C; same string wJ_03's UpdateSoundEvents posts.
-        const char KPC_SOUND_MAP_SCROLL_END[] = "CodeMapScrollEnd";
-
         // The GuiAudioTriggerEvent action every map cue carries (`li r4, 7`). FLAG: the
         // action enum's name is not in the recovered DWARF slice -- same note wJ_03 makes.
         const s32 KI_AUDIO_ACTION_MAP_CUE = 7;
-
-        // HACK_FindABetterPlaceForMe_SetActiveLandmarksByEventID's animation parameter at
-        // this call site (flt_82001C98 == 1.0f, loaded into f1 @0x824CB5D8 -- the PPC float
-        // arg SKIPS its GPR slot, which is why Hex-Rays drops the trailing bool).
-        const f32  KF_LANDMARK_ANIM_T     = 1.0f;
 
         // The two apt view-state names PlaceCursorOnPlayer drives on the button-prompt
         // animation. They are entries [6] and [7] of the SAME @0x82F26EC8 table wJ_05's
@@ -158,21 +150,6 @@ namespace BrnGui
         // roles not recovered; the receiving CustomRendererManager keys event 213 by a
         // sub-mode word (0 == MainMap, 1 == SatNav) and a renderable flag.
         //
-        // The X360 leaves maPad as stack residue here (`lwz r26, var_158` picks up the 12
-        // written for the PREVIOUS record's payload-offset word and stores it whole at
-        // payload+8, so the flag byte -- the big-endian FIRST byte -- is the 0 the `stb`
-        // put there and the three pad bytes carry 0,0,0x0C). Modelled zeroed, same as wJ_03.
-        struct GuiEventShowHideSatNavPayload
-        {
-            s32  miSubMode;   // +0x00  X360 stores 0     (`stw r29`)
-            f32  mfValue;     // +0x04  X360 stores 0.0f  (`stfs f31`, flt_82001CC0)
-            bool mbFlag;      // +0x08  X360 stores 0     (`stb r29`)
-            u8   maPad[3];    // +0x09  stack residue on the console; modelled zeroed
-
-
-            s32 GetEventType() const { return 213; }
-        };
-
         // The record the inlined OutputGuiEvent<BrnGui::GuiAudioTriggerEvent> builds:
         // { 100, 457, 12, the 100-byte payload }, channel 40, 112 bytes. Verbatim from
         // BrnCrashNavMap_wJ_03.cpp -- the committed PC GuiAudioTriggerEvent already carries
@@ -213,6 +190,14 @@ namespace BrnGui
 
 
     }
+
+    // DWARF BrnCrashNavMap.cpp:40..43 `extern const char * KPC_SOUND_MAP_*`: file-scope pointer VARIABLES, not literals
+    // (ARTIST keeps them in .data, off_82F26E74 / E78 / E7C / E80, and loads the pointer at each use:
+    // `lwz r6, 0x6e7c(r11)` @0x824CB544).
+    const char* KPC_SOUND_MAP_MOVE_START   = "CodeMapMoveStart";
+    const char* KPC_SOUND_MAP_SCROLL_START = "CodeMapScrollStart";
+    const char* KPC_SOUND_MAP_SCROLL_END   = "CodeMapScrollEnd";
+    const char* KPC_SOUND_MAP_VIEW_EVENT   = "CodeMapViewEvent";
 
     // ================================================================================
     //  STATICS
@@ -294,10 +279,8 @@ namespace BrnGui
         // The hide pair. Same record shape as CheckForLoadComplete's show pair -- payload
         // { sub-mode 0, 0.0f, false } -- posted at 24 bytes on channel 41 and then again on
         // channel 42. Sizes are host sizeof expressions, never the console's 12 / 24.
-        GuiEventShowHideSatNavPayload lShowHideSatNav;
-        lShowHideSatNav.miSubMode = 0;
-        lShowHideSatNav.mfValue   = 0.0f;
-        lShowHideSatNav.mbFlag    = false;
+        GuiEventShowHideSatNav lShowHideSatNav;
+        lShowHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_MAIN, false, 0.0f);
 
         mpStateInterface->OutputViewState(lShowHideSatNav);
 
@@ -314,9 +297,7 @@ namespace BrnGui
 
         // Park the cursor. The X360 assembles a zero quad on the stack and passes it in v1
         // with r4 == 0, i.e. SetPosition({0,0,0,0}, /*clamp*/false).
-        Vector2 lv2CursorOrigin;
-        lv2CursorOrigin.SetZero();
-        mCursor.SetPosition(lv2CursorOrigin, false);
+        mCursor.SetPosition(Vector2(0.0f, 0.0f), false);
 
         if (mpGuiCache != 0)
         {
@@ -325,10 +306,10 @@ namespace BrnGui
             // at animation parameter 1.0 on the way out, so whatever comes next inherits a
             // finished set rather than a half-animated one. The X360 compares the byte
             // against 1, not against zero.
-            if (mpGuiCache->GetInEventColouringGate())
+            if (mpGuiCache->GetInEventColouringGate() == true)
             {
                 mpGuiCache->HACK_FindABetterPlaceForMe_SetActiveLandmarksByEventID(
-                    mpGuiCache->GetEventID(), KF_LANDMARK_ANIM_T, true);
+                    mpGuiCache->GetEventID(), 1.0f, true);
             }
 
             mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
@@ -351,10 +332,10 @@ namespace BrnGui
 
             mpIconManager->ReleaseResources(
                 mpStateInterface,
-                static_cast<MapIconManager::OwnerId>(mIconManagerOwnerId));
+                mIconManagerOwnerId);
         }
 
-        mIconManagerOwnerId = 0;
+        mIconManagerOwnerId = MapIconManager::E_OWNERID_INVALID;
         mbIsExiting         = true;
     }
 
@@ -607,7 +588,7 @@ namespace BrnGui
             mpIconManager->mbShowingCrashNavRoute   = false;  // stbx 0, +0xAA21
             mpIconManager->meIconFilterMode         = MapIconManager::E_ICONFILTER_ALL;  // stwx 0, +0xAA08
 
-            meEventIconDisplayType = GuiEventEnableSatNavIcons::E_ICON_DISPLAY_TYPE_OFFLINE_EVENTS;  // stw 0, +0x6084
+            meEventIconDisplayType = GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_OFFLINE_EVENTS;  // stw 0, +0x6084
 
             mpGuiCache->GetGuiTracker()->ClearTracker();
             mpIconManager->miNumUsedIcons = 0;            // stw 0, +0x990
@@ -624,7 +605,7 @@ namespace BrnGui
             mbSelectRivals     = false;
             mbSelectDriveThrus = true;
             meEventIconDisplayType =
-                GuiEventEnableSatNavIcons::E_ICON_DISPLAY_TYPE_COUNT;   // stw 5, +0x6084
+                GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_COUNT;   // stw 5, +0x6084
 
             mpGuiCache->GetGuiTracker()->ClearTracker();
             mpIconManager->miNumUsedIcons = 0;
@@ -642,7 +623,7 @@ namespace BrnGui
             mbSelectRivals     = false;
             mbSelectDriveThrus = false;
             meEventIconDisplayType =
-                GuiEventEnableSatNavIcons::E_ICON_DISPLAY_TYPE_COUNT;
+                GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_COUNT;
 
             mpGuiCache->GetGuiTracker()->ClearTracker();
             mpIconManager->miNumUsedIcons = 0;
@@ -674,7 +655,7 @@ namespace BrnGui
             mbDrawDriveThrus   = true;    // stb 1, +0x6082
             mbSelectDriveThrus = false;
             meEventIconDisplayType =
-                GuiEventEnableSatNavIcons::E_ICON_DISPLAY_TYPE_COUNT;
+                GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_COUNT;
 
             mpGuiCache->GetGuiTracker()->ClearTracker();
             mpIconManager->miNumUsedIcons = 0;
@@ -712,7 +693,7 @@ namespace BrnGui
         // last two arguments and flt_82065668 == 0.5f is the float.
         // [DIAG] NOT IN THE X360 BINARY -- [cnav-diag] the resolved filter.
         mpIconManager->SetUseEventIcons(
-            static_cast<GuiEventDrawEventIcons::EIconDisplayType>(meEventIconDisplayType),
+            meEventIconDisplayType,
             mpStateInterface, 0.5f, 0, 0);
         mpIconManager->SetUseRoadSigns(mbUseRoadSigns, mpStateInterface);
         mpIconManager->SetShowDrivethrus(mbDrawDriveThrus);
@@ -784,44 +765,27 @@ namespace BrnGui
     // number below -- every access is by member name, console values in comments only.
     void CrashNavMap::UpdateDrivethru()
     {
-        const GuiEventUpdateSatNav::SatNavIconInfo::SatNavIconType leIconType =
-            mLockedIconInfo.GetIconType();
-
-        if (leIconType == GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_PLAYER_CAR)
+        switch (mLockedIconInfo.GetIconType())
         {
-            // The local player's own car icon -> the "player" face of the rival panel.
+        case GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_PLAYER_CAR:
             mCrashNavPanel.SetRivalPanelData();
-        }
-        else if (leIconType >= GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_JUNKYARD &&
-                 leIconType <= GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_TIRE_SHOP)
-        {
-            // Any of the six drive-through / junkyard shop icons (types 7..12).
+            break;
+
+        case GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_JUNKYARD:
+        case GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_CAR_PARK:
+        case GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_BODYSHOP:
+        case GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_GAS_STATION:
+        case GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_PAINT_SHOP:
+        case GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_TIRE_SHOP:
             mCrashNavPanel.SetDrivethruPanelData(mHoveredDriveThruID);
-        }
-        else
-        {
-            // Non-fatal, and the panel is left untouched. The X360 opens the assert FIRST
-            // and only then builds the message, because it streams into the mutex-guarded
-            // global CgsDev::Assert::gpcMessageBuffer; the committed convention
-            // (BrnArbStateDriveThru.cpp) uses a stack buffer, so the ordering is cosmetic
-            // here and is kept to match the asm.
-            CgsDev::Assert::BeginAssert();
+            break;
 
-            char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-
-            // The X360 re-reads the icon type here (a second `bl SatNavI` at 0x824B7200)
-            // rather than reusing leIconType -- kept. The three string literals are
-            // verbatim rodata; there is no space before "while", so the composed message
-            // really does read "...of type 3while updating drivethrus".
-            lStream << "Should not be snapped to an icon of type "
-                    << static_cast<s32>(mLockedIconInfo.GetIconType())
-                    << "while updating drivethrus\n";
-
-            CgsDev::Assert::FireAssert(lacMessageBuffer,
-                                       CGS_ASSERT_LOCATION(CGS_ARTIST_FILE,
-                                       2000));   // `li r5, 0x7D0`
-            CgsDev::Assert::EndAssert();
+        default:
+            CGS_FAIL_STREAM_AT("Should not be snapped to an icon of type "
+                                   << static_cast<s32>(mLockedIconInfo.GetIconType())
+                                   << "while updating drivethrus\n",
+                               CGS_ARTIST_FILE, 2000);
+            break;
         }
     }
 }
@@ -863,14 +827,14 @@ namespace BrnGui
     {
         switch (mLockedIconInfo.GetIconType())
         {
-        // ---- the local player's own car icon -> the "player" face of the rival panel ----
-        case GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_PLAYER_CAR:
-            mCrashNavPanel.SetRivalPanelData();
-            break;
-
         // ---- a junction (= an event) icon -> the event panel, no score override ---------
         case GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_JUNCTION:
             mCrashNavPanel.SetEventPanelData(muHoveredEventID, NULL, true);
+            break;
+
+        // ---- the local player's own car icon -> the "player" face of the rival panel ----
+        case GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_PLAYER_CAR:
+            mCrashNavPanel.SetRivalPanelData();
             break;
 
         // ---- any of the six drive-through / junkyard shop icons ------------------------
@@ -885,32 +849,12 @@ namespace BrnGui
 
         // ---- every other icon type is a bug in the caller ------------------------------
         default:
-            {
-                // Non-fatal, and the panel is left untouched (BeginAssert / FireAssert /
-                // EndAssert, then straight to the epilogue). The X360 opens the assert
-                // FIRST and only then builds the message, because it streams into the
-                // mutex-guarded global CgsDev::Assert::gpcMessageBuffer; the committed
-                // convention (BrnArbStateDriveThru.cpp) uses a stack buffer instead, so the
-                // ordering is cosmetic here and is kept to match the asm.
-                CgsDev::Assert::BeginAssert();
-
-                char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                CgsDev::StrStream lStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-
-                // The X360 re-reads the icon type here (a second `bl SatNavI` at
-                // 0x824B74C4) rather than reusing the switch value -- kept. The three
-                // string literals are verbatim rodata; note there is no space before
-                // "while", so the composed message really does read "...of type 6while
-                // updating events".
-                lStream << "Should not be snapped to an icon of type "
-                        << static_cast<s32>(mLockedIconInfo.GetIconType())
-                        << "while updating events\n";
-
-                CgsDev::Assert::FireAssert(lacMessageBuffer,
-                                           CGS_ASSERT_LOCATION(CGS_ARTIST_FILE,
-                                           2091));   // `li r5, 0x82B`
-                CgsDev::Assert::EndAssert();
-            }
+            // Non-fatal, and the panel is left untouched. The message re-reads the icon type (a second
+            // GetIconType call); there is no space before "while".
+            CGS_FAIL_STREAM_AT("Should not be snapped to an icon of type "
+                                   << static_cast<s32>(mLockedIconInfo.GetIconType())
+                                   << "while updating events\n",
+                               CGS_ARTIST_FILE, 2091);
             break;
         }
     }
@@ -962,14 +906,14 @@ namespace BrnGui
             mCrashNavPanel.SetRivalPanelData();
             break;
 
-        // ---- a networked rival: the panel gets the cached lobby name as well -----------
-        case GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_NETWORKRIVAL:
-            mCrashNavPanel.SetRivalPanelData(&mPlayerName, mHoveringRivalId);
-            break;
-
         // ---- an offline rival: the car id alone identifies it --------------------------
         case GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_RIVAL:
             mCrashNavPanel.SetRivalPanelData(mHoveringRivalId);
+            break;
+
+        // ---- a networked rival: the panel gets the cached lobby name as well -----------
+        case GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_NETWORKRIVAL:
+            mCrashNavPanel.SetRivalPanelData(&mPlayerName, mHoveringRivalId);
             break;
 
         // ---- the panning placeholder type: leave the panel exactly as it is ------------
@@ -978,31 +922,12 @@ namespace BrnGui
 
         // ---- every other icon type is a bug in the caller ------------------------------
         default:
-            {
-                // Non-fatal, and the panel is left untouched. The X360 opens the assert
-                // FIRST and only then builds the message, because it streams into the
-                // mutex-guarded global CgsDev::Assert::gpcMessageBuffer; the committed
-                // convention (BrnArbStateDriveThru.cpp) uses a stack buffer, so the
-                // ordering is cosmetic here and is kept to match the asm.
-                CgsDev::Assert::BeginAssert();
-
-                char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                CgsDev::StrStream lStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-
-                // The X360 re-reads the icon type here (a second `bl SatNavI` at
-                // 0x824B7368) rather than reusing the switch value -- kept. The three
-                // string literals are verbatim rodata; there is no space before "while",
-                // so the composed message really does read "...of type 4while updating
-                // rivals".
-                lStream << "Should not be snapped to an icon of type "
-                        << static_cast<s32>(mLockedIconInfo.GetIconType())
-                        << "while updating rivals\n";
-
-                CgsDev::Assert::FireAssert(lacMessageBuffer,
-                                           CGS_ASSERT_LOCATION(CGS_ARTIST_FILE,
-                                           2047));   // `li r5, 0x7FF`
-                CgsDev::Assert::EndAssert();
-            }
+            // Non-fatal, and the panel is left untouched. The message re-reads the icon type (a second
+            // GetIconType call); there is no space before "while".
+            CGS_FAIL_STREAM_AT("Should not be snapped to an icon of type "
+                                   << static_cast<s32>(mLockedIconInfo.GetIconType())
+                                   << "while updating rivals\n",
+                               CGS_ARTIST_FILE, 2047);
             break;
         }
     }
@@ -1151,45 +1076,28 @@ namespace BrnGui
     {
         // The in-queue hands the state the HEADER-STRIPPED payload; id 64's payload is a
         // bare GuiCache pointer (X360 `lwz r11,0(r26)`).
-        struct GuiCachePayload : public CgsModule::Event
-        {
-            GuiCache* mpGuiCache;   // +0x00
-        };
-        const GuiCachePayload* lpPayload = static_cast<const GuiCachePayload*>(lpEvent);
+        const GuiEventCache* lpCacheEvent = static_cast<const GuiEventCache*>(lpEvent);   // cpp:1368
 
-        if (lpPayload->mpGuiCache == 0)
-        {
-            // Streamed diagnostic: the X360 composes it into CgsDev::Assert::
-            // gpcMessageBuffer through a StrStream, then fires it (Begin first, exactly as
-            // ordered here). Non-fatal -- the payload cache is dereferenced below anyway.
-            CgsDev::Assert::BeginAssert();
-            char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStrStream(lacMessage, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStrStream << "Invalid cache in GenericHudState::Update";
-            CgsDev::Assert::FireAssert(lacMessage, CGS_ASSERT_LOCATION(KAC_ASSERT_FILE, 1408));
-            CgsDev::Assert::EndAssert();
-        }
+        // Non-fatal -- the payload cache is dereferenced below anyway (cpp:1408).
+        CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer != 0, "Invalid cache in GenericHudState::Update",
+                             CGS_ARTIST_FILE, 1408);
 
         // The X360 re-reads the PAYLOAD's cache here, and stores the manager before it
         // tests it.
-        mpIconManager = lpPayload->mpGuiCache->GetMapIconManager();
+        mpIconManager = lpCacheEvent->mpCachePointer->GetMapIconManager();
         CGS_ASSERT_AT(mpIconManager != 0, "mpIconManager", CGS_ARTIST_FILE, 1411);   // cpp:1411 (non-fatal)
 
         // ...whereas the display-set gate reads the STATE's own cache (`lwz r11,0x48`),
-        // which Update latched from this same event just before calling in.
-        GuiEventDrawEventIcons::EIconDisplayType leIconDisplayType =
-            static_cast<GuiEventDrawEventIcons::EIconDisplayType>(meEventIconDisplayType);
-
-        const s32 liGameMode = mpGuiCache->GetGameMode();
-        if (liGameMode != GSM::E_MODE_NONE &&
-            liGameMode != GSM::E_MODE_ONLINE_FREE_BURN_LOBBY)
+        // which Update latched from this same event just before calling in. Any
+        // actually-running mode other than freeburn gets the one-past-the-end sentinel, i.e.
+        // no event-icon display set at all.
+        GuiEventDrawEventIcons::EIconDisplayType leEventIconDisplayType = meEventIconDisplayType;   // cpp:1375
+        if (!mpGuiCache->IsInFreeburn())
         {
-            // Any actually-running mode gets the one-past-the-end sentinel, i.e. no
-            // event-icon display set at all.
-            leIconDisplayType = GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_COUNT;
+            leEventIconDisplayType = GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_COUNT;
         }
 
-        const u32 luPreviousOwnerId = mIconManagerOwnerId;
+        const MapIconManager::OwnerId lPreviousId = mIconManagerOwnerId;                           // cpp:1390
 
         if ((CgsDev::Message::gxMessageFilterFlags & KX_MESSAGE_FILTER_BIT) != 0)
         {
@@ -1209,16 +1117,16 @@ namespace BrnGui
             mbUseRoadSigns,                     // X360 lbz +0x6081
             mbDrawDriveThrus,                   // X360 lbz +0x6082
             mbSelectDriveThrus,                 // X360 lbz +0x6083
-            leIconDisplayType,                  // X360 stack parameter 8 (sp+0x54)
+            leEventIconDisplayType,             // X360 stack parameter 8 (sp+0x54)
             0);                                 // X360 stack parameter 9 (sp+0x5C) == NULL
 
-        if (mIconManagerOwnerId != luPreviousOwnerId)
+        if (mIconManagerOwnerId != lPreviousId)
         {
-            // Console stores in this order: stb +0xAA1C, stw +0xAA08, stw +0xAA04. There is
-            // no setter for any of the three -- the state writes them directly.
-            mpIconManager->mbRotateSatNav   = false;
-            mpIconManager->meIconFilterMode = MapIconManager::E_ICONFILTER_ALL;
-            mpIconManager->meIconSizeMode   = MapIconManager::E_ICONSIZE_LARGE;
+            // The three display knobs the previous owner may have moved. ARTIST stores them as
+            // +0xAA1C (rotate), +0xAA08 (filter), +0xAA04 (size).
+            mpIconManager->SetRotateSatNav(false);
+            mpIconManager->SetIconFilter(MapIconManager::E_ICONFILTER_ALL);
+            mpIconManager->SetIconSize(MapIconManager::E_ICONSIZE_LARGE);
         }
     }
 }
@@ -1299,7 +1207,6 @@ namespace BrnGui
         // KF_MAP_FADE_IN_TIME; the rodata word carries no DWARF symbol of its own.
         const f32 KF_MAP_FADE_IN_TIME = 0.5f;
 
-// (fold: an identical definition of GuiEventShowHideSatNavPayload was dropped here -- this TU defines it once, above)
     }
 
     // --------------------------------------------- CheckForLoadComplete @ 0x824CB660
@@ -1325,7 +1232,7 @@ namespace BrnGui
             return;
         }
 
-        mpStateInterface->PlayAptMovie("BrnCrashNavMapMain", KI_APT_MOVIE_LEVEL);
+        mpStateInterface->PlayAptMovie(gGuiResourceIdentifier[E_GUI_RESOURCEID_APT_CRASHNAV_MAP_MAIN], KI_APT_MOVIE_LEVEL);
 
         mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
         mpGuiCache->ClearExpectedControlledAptComponentList();
@@ -1343,10 +1250,8 @@ namespace BrnGui
         CgsGui::GuiStackEventQueue::GuiEventQueueLarge* lpOutQueue =
             mpStateInterface->GetOutputEventQueue();
 
-        GuiEventShowHideSatNavPayload lShowHideSatNav;
-        lShowHideSatNav.miSubMode = 0;
-        lShowHideSatNav.mfValue   = KF_MAP_FADE_IN_TIME;
-        lShowHideSatNav.mbFlag    = true;
+        GuiEventShowHideSatNav lShowHideSatNav;
+        lShowHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_MAIN, true, KF_MAP_FADE_IN_TIME);
 
         mpStateInterface->OutputViewState(lShowHideSatNav);
 
@@ -1440,8 +1345,6 @@ namespace BrnGui
         // of the same table, KPC_SOUND_MAP_VIEW_EVENT (off_82F26E80,
         // "CodeMapViewEvent"), is used by group 06's UpdateEvent. Hoist all four into the
         // TU statics block rather than leaving a copy in each partfile.
-        const char KPC_SOUND_MAP_MOVE_START[]   = "CodeMapMoveStart";
-        const char KPC_SOUND_MAP_SCROLL_START[] = "CodeMapScrollStart";
 // (fold: an identical definition of KPC_SOUND_MAP_SCROLL_END was dropped here -- this TU defines it once, above)
 
 // (fold: an identical definition of KU_WIRE_ID_AUDIO_TRIGGER was dropped here -- this TU defines it once, above)
@@ -1459,45 +1362,56 @@ namespace BrnGui
     // it is measured directly from how far the cursor has travelled in world space.
     // The start pair fires on the rising edge and the end cue on the falling edge; the
     // debouncer's latch at the tail is what makes both edges detectable next frame.
-    void CrashNavMap::UpdateSoundEvents(bool lbIsScrolling)
+    void CrashNavMap::UpdateSoundEvents(bool lbMapIsScrolling)
     {
-        const Vector3 lv3CursorWorldPos = MapTransform::DeviceToWorld(mCursor.GetPosition());
+        const Vector2 lCursorDevicePos = mCursor.GetPosition();                       // cpp:1018
+        const Vector3 lCursorPos = MapTransform::DeviceToWorld(lCursorDevicePos);     // cpp:1019
 
-        bool lbIsMapScrolling = false;
+        bool lbIsScrolling = false;                                                   // cpp:1021
 
-        if (meCursorMode == E_CURSORMODE_SELECTING_ICONS)
+        switch (meCursorMode)
         {
+        case E_CURSORMODE_PANNING:
+            {
+                const Vector3 lCursorDelta = lCursorPos - mSoundData.mPrevCurPos;     // cpp:1027
+                if (rw::math::vpu::Magnitude(lCursorDelta) > 0.29999998f)   // 0x82069E68 == 0x3E999999 (not 0.3f == 0x3E99999A)
+                {
+                    lbIsScrolling = true;
+                }
+            }
+            break;
+
+        case E_CURSORMODE_SELECTING_ICONS:
             if (!mMainMapComponent.IsZooming())
             {
-                lbIsMapScrolling = lbIsScrolling;
+                lbIsScrolling = lbMapIsScrolling;
             }
-        }
-        else if (meCursorMode == E_CURSORMODE_PANNING)
-        {
-            lbIsMapScrolling = mSoundData.Prepare(lv3CursorWorldPos);
+            break;
         }
 
-        if (lbIsMapScrolling)
+        if (lbIsScrolling)
         {
             if (!mSoundData.mbPrevIsScrolling)
             {
-                GuiAudioTriggerEvent lMoveStartPayload;
-                lMoveStartPayload.Construct(KI_AUDIO_ACTION_MAP_CUE, "", KPC_SOUND_MAP_MOVE_START, "");
-                mpStateInterface->OutputGuiEvent(lMoveStartPayload);
-
-                GuiAudioTriggerEvent lScrollStartPayload;
-                lScrollStartPayload.Construct(KI_AUDIO_ACTION_MAP_CUE, "", KPC_SOUND_MAP_SCROLL_START, "");
-                mpStateInterface->OutputGuiEvent(lScrollStartPayload);
+                GuiAudioTriggerEvent lAudioTrigger;                                   // cpp:1055
+                lAudioTrigger.Construct(KI_AUDIO_ACTION_MAP_CUE, "", KPC_SOUND_MAP_MOVE_START, "");
+                mpStateInterface->OutputGuiEvent(lAudioTrigger);
+                lAudioTrigger.Construct(KI_AUDIO_ACTION_MAP_CUE, "", KPC_SOUND_MAP_SCROLL_START, "");
+                mpStateInterface->OutputGuiEvent(lAudioTrigger);
             }
         }
-        else if (mSoundData.mbPrevIsScrolling)
+
+        if (!lbIsScrolling)
         {
-            GuiAudioTriggerEvent lScrollEndPayload;
-            lScrollEndPayload.Construct(KI_AUDIO_ACTION_MAP_CUE, "", KPC_SOUND_MAP_SCROLL_END, "");
-            mpStateInterface->OutputGuiEvent(lScrollEndPayload);
+            if (mSoundData.mbPrevIsScrolling)
+            {
+                GuiAudioTriggerEvent lAudioTrigger;                                   // cpp:1067
+                lAudioTrigger.Construct(KI_AUDIO_ACTION_MAP_CUE, "", KPC_SOUND_MAP_SCROLL_END, "");
+                mpStateInterface->OutputGuiEvent(lAudioTrigger);
+            }
         }
 
-        mSoundData.Update(lv3CursorWorldPos, lbIsMapScrolling);
+        mSoundData.Update(lCursorPos, lbIsScrolling);
     }
 }
 
@@ -1578,10 +1492,11 @@ namespace BrnGui
 
         CgsGui::State::Construct(liId, lpFsm);
 
-        // The store walk, in raw-asm order (0x824B66B8..0x824B674C).
-        meEventIconDisplayType       = GuiEventEnableSatNavIcons::E_ICON_DISPLAY_TYPE_COUNT;  // 5
+        // Cold-start values. The statement order is the one that reproduces ARTIST's store sequence
+        // (0x824B66B8..0x824B674C) and its constant registers (5, 1, 12, 2) under the XDK scheduler.
+        meEventIconDisplayType       = GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_COUNT;  // 5
         mfInspectingEventTime        = 0.0f;                               // flt_82001CC0
-        mIconManagerOwnerId          = 0;
+        mIconManagerOwnerId          = MapIconManager::E_OWNERID_INVALID;
         mpIconManager                = 0;
         mbUseRoadSigns               = false;                              // stb 0, +0x6081
         mbDrawDriveThrus             = true;                               // stb 1, +0x6082
@@ -1589,9 +1504,9 @@ namespace BrnGui
         mbItemsLoaded                = false;
         mpLockedIconName             = 0;
         mpLockedIconNameLastFrame    = 0;
-        meTitleButtonsState          = E_VISIBLE_ANIMATION_STATES_COUNT;   // 2
         muHoveredEventID             = 0;
         muInspectingEventID          = 0;
+        meTitleButtonsState          = E_VISIBLE_ANIMATION_STATES_COUNT;   // 2
         mHoveredDriveThruID          = 0;                                  // std (8-byte CgsID)
         mHoveringRivalId             = 0;                                  // std (8-byte CgsID)
         meCursorMode                 = E_CURSORMODE_NONE;
@@ -1607,13 +1522,16 @@ namespace BrnGui
         // X360 measures the string with an inline `while (*p++);` and hands the length
         // (excluding the NUL) to the container CRC-32; CalculateHash takes a mutable
         // char* but never writes, so the buffer is passed straight through.
-        for (s32 liIcon = 0; liIcon < KAC_CRASHNAVMAP_NUMICONS; ++liIcon)
+        s32 liIndex;        // cpp:162
+        char lacText[16];   // cpp:163
+        for (liIndex = 0; liIndex < KAC_CRASHNAVMAP_NUMICONS; ++liIndex)
         {
-            char lacIconName[16];
-            CgsCore::SPrintf(lacIconName, sizeof(lacIconName), "%s%d",
-                             macSatNavIconBaseName, liIcon);
-            mauComponentHashIds[liIcon] = CgsContainers::CgsHash::CalculateHash(
-                lacIconName, static_cast<int>(std::strlen(lacIconName)));
+            // The stem is a literal here: ARTIST hoists the format (0x82050000) and then the stem
+            // (0x82066278, the pooled string ResetIconManager also passes) out of the loop in that order,
+            // which the named array macSatNavIconBaseName does not reproduce (it is hoisted first).
+            CgsCore::SPrintf(lacText, sizeof(lacText), "%s%d", "SatNavIcon", liIndex);
+            mauComponentHashIds[liIndex] = CgsContainers::CgsHash::CalculateHash(
+                lacText, static_cast<int>(std::strlen(lacText)));
         }
 
         mv2MapScrollVelocity.SetZero();          // stvx128 of a zero quad at +0x6070
@@ -1734,7 +1652,7 @@ namespace BrnGui
         mbUseRoadSigns           = false;                                  // stb 0, +0x6081
         mbDrawDriveThrus         = true;                                   // stb 1, +0x6082
         mbSelectDriveThrus       = false;                                  // stb 0, +0x6083
-        meEventIconDisplayType   = GuiEventEnableSatNavIcons::E_ICON_DISPLAY_TYPE_COUNT;  // 5
+        meEventIconDisplayType   = GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_COUNT;  // 5
         mbIsInEvent              = false;
         mbIsExiting              = false;
         meScreenType             = E_SCREEN_TYPE_OFFLINE;
@@ -2454,8 +2372,6 @@ namespace BrnGui
         const s32 KI_AUDIO_ACTION_VIEW_EVENT_START = 8;
         const s32 KI_AUDIO_ACTION_VIEW_EVENT_STOP  = 9;
 
-        // TU static, DWARF BrnCrashNavMap.cpp:43 -- rodata pointer off_82F26E80.
-        const char KPC_SOUND_MAP_VIEW_EVENT[] = "CodeMapViewEvent";
 
 // (fold: an identical definition of KAC_ASSERT_FILE was dropped here -- this TU defines it once, above)
 
@@ -2518,9 +2434,8 @@ namespace BrnGui
                     // A zero stamp means this is the first frame of the inspection.
                     if (mfInspectingEventTime == 0.0f)
                     {
-                        const f32 lfZoomFactor = CalculateEventZoomFactor();
                         mMainMapComponent.SetZoom(MainMapComponent::E_ZOOMFACTOR_CUSTOM,
-                                                  lfZoomFactor, false);
+                                                  CalculateEventZoomFactor(), false);
 
                         if (mpIconManager != 0)
                         {
@@ -2551,20 +2466,12 @@ namespace BrnGui
                 break;
 
             default:
-            {
-                // Streamed diagnostic: the X360 composes it into
-                // CgsDev::Assert::gpcMessageBuffer through a StrStream, then fires it.
-                // Non-fatal; the frame simply does nothing for the unknown mode.
-                CgsDev::Assert::BeginAssert();
-                char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                CgsDev::StrStream lStrStream(lacMessage, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-                lStrStream << "Unhandled cursor mode "
-                           << static_cast<s32>(meCursorMode)
-                           << " in CrashNavMap::UpdateEvent\n";
-                CgsDev::Assert::FireAssert(lacMessage, CGS_ASSERT_LOCATION(KAC_ASSERT_FILE, 1959));
-                CgsDev::Assert::EndAssert();
+                // Streamed diagnostic into CgsDev::Assert::gpcMessageBuffer (the X360 opens the
+                // assert first). Non-fatal; the frame simply does nothing for the unknown mode.
+                CGS_FAIL_STREAM_AT("Unhandled cursor mode " << static_cast<s32>(meCursorMode)
+                                       << " in CrashNavMap::UpdateEvent\n",
+                                   CGS_ARTIST_FILE, 1959);
                 break;
-            }
         }
     }
 }
@@ -2915,7 +2822,7 @@ namespace BrnGui
         {
             // `lwz r11, 0x6084` == 5 (the display-type sentinel) OR `lwz r11, 0x48` == 0
             // (no cache yet) routes away from the event panel. Kept in the console's order.
-            if (meEventIconDisplayType == GuiEventEnableSatNavIcons::E_ICON_DISPLAY_TYPE_COUNT ||
+            if (meEventIconDisplayType == GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_COUNT ||
                 mpGuiCache == 0)
             {
                 // Each of the three flags is `lbz` + `cmplwi ..., 1`, i.e. compared against
@@ -3455,7 +3362,7 @@ namespace BrnGui
                 {
                     // Nothing on the map at all.
                     if (meEventIconDisplayType !=
-                        GuiEventEnableSatNavIcons::E_ICON_DISPLAY_TYPE_OFFLINE_EVENTS)
+                        GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_OFFLINE_EVENTS)
                     {
                         mCrashNavPanel.ShowBlank();
                     }
@@ -3597,7 +3504,7 @@ namespace BrnGui
                         }
                     }
                     else if (meEventIconDisplayType ==
-                             GuiEventEnableSatNavIcons::E_ICON_DISPLAY_TYPE_COUNT)
+                             GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_COUNT)
                     {
                         // No event icons are being drawn at all, so every index in the set
                         // is a drive-through / junkyard -- no count check needed.

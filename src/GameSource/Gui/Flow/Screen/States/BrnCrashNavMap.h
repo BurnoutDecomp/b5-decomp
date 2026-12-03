@@ -68,6 +68,7 @@
 
 #include "types.hpp"
 #include "BrnCommonTypes.h"                                             // Vector2 / Vector3 / CgsID
+#include "rw/math/vpu/vector3_operation.h"                              // rw::math::vpu::GetVector3_Zero (CrashNavMapSoundData::Construct)
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiState.h"         // CgsGui::State (base)
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiComponent.h"     // CgsGui::GuiComponent (stopgap base)
 #include "GameSource/GameState/BrnCgsPlayerName.h"                      // CgsNetwork::PlayerName
@@ -77,6 +78,7 @@
 #include "GameSource/Gui/Flow/Screen/Components/BrnCursor.h"            // BrnGui::GuiCursor (by value)
 #include "GameSource/Gui/Flow/Shared/Components/BrnAnimationComponent.h" // BrnGui::AnimationComponent (by value)
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                          // BrnGui::GuiEventUpdateSatNav::SatNavIconInfo (mLockedIconInfo, by value)
+#include "GameSource/Gui/SatNav/BrnMapIconManager.h"                    // BrnGui::MapIconManager::OwnerId (mIconManagerOwnerId)
 
 #include <cstddef>   // offsetof (layout pins in _AssertLayout)
 
@@ -101,9 +103,21 @@ namespace BrnGui
         Vector3 mPrevCurPos;        // h:86 (16-aligned vector slot on X360)
         bool    mbPrevIsScrolling;  // h:87 (X360 +24896 word-stored 0 by the ctor)
 
-        void Construct();                              // h:61
+        // DWARF attests Construct / Prepare / Update at BrnCrashNavMap.h:61 / :70 / :80, between the
+        // struct (h:52) and its members (h:86 / h:87): in-class definitions. The X360 has no symbol for
+        // any of them; Construct and Update are inlined into CrashNavMap::Construct / OnEnter /
+        // UpdateSoundEvents (`stvx128 v, r0, +0x6130` + `stb flag, 0x10(+0x6130)`).
+        void Construct()                               // h:61
+        {
+            mPrevCurPos = rw::math::vpu::GetVector3_Zero();
+            mbPrevIsScrolling = false;
+        }
         bool Prepare(Vector3 lv3CursorPos);            // h:70
-        void Update(Vector3 lv3CursorPos, bool lbIsScrolling);  // h:80
+        void Update(Vector3 lv3CursorPos, bool lbIsScrolling)  // h:80
+        {
+            mPrevCurPos = lv3CursorPos;
+            mbPrevIsScrolling = lbIsScrolling;
+        }
     };
 
     // DWARF BrnCrashNavMap.h:102 -- struct tag per the DWARF (public inheritance).
@@ -208,7 +222,7 @@ namespace BrnGui
         void UpdateGuiCache(const CgsModule::Event* lpEvent);
 
         void UpdateMainMap();
-        void UpdateSoundEvents(bool lbIsScrolling);
+        void UpdateSoundEvents(bool lbMapIsScrolling);
         void ResetIconManager(const CgsModule::Event* lpEvent);   // @0x824B6BE0
         void UpdateIconManager();
         void MoveCursor(const CgsModule::Event* lpEvent);         // @0x824BF100
@@ -255,7 +269,7 @@ namespace BrnGui
         s8              mi8CurrentEventIndex;     // X360 +70
         GuiCache*       mpGuiCache;               // X360 +72
         MapIconManager* mpIconManager;            // X360 +76
-        u32             mIconManagerOwnerId;      // X360 +80 (MapIconManager::OwnerId)
+        MapIconManager::OwnerId mIconManagerOwnerId;      // X360 +80 (DWARF h:226)
         MainMapComponent mMainMapComponent;       // X360 +96
         CrashNavPanel   mCrashNavPanel;           // X360 +1760
         CrashNavLegend  mCrashNavLegend;          // X360 +22960
@@ -271,7 +285,7 @@ namespace BrnGui
         bool            mbUseRoadSigns;           // X360 +24705 (OGRPI::Construct stores false)
         bool            mbDrawDriveThrus;         // X360 +24706
         bool            mbSelectDriveThrus;       // X360 +24707
-        s32             meEventIconDisplayType;   // X360 +24708 (GuiEventDrawEventIcons::EIconDisplayType)
+        GuiEventDrawEventIcons::EIconDisplayType meEventIconDisplayType;   // X360 +24708 (DWARF h:257)
         bool            mbIsCursorLockedToIcon;   // X360 +24712
         const char*     mpLockedIconName;         // X360 +24716
         const char*     mpLockedIconNameLastFrame; // X360 +24720

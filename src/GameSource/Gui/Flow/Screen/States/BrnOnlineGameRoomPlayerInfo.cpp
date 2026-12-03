@@ -761,7 +761,7 @@ namespace BrnGui
 
         mbUseRoadSigns          = false;   // base, X360 +24705 (stb)
         mbFirstMapUpdate        = false;   // X360 +87532 (stb)
-        meEventIconDisplayType  = 0;       // base, X360 +24708 (stw)
+        meEventIconDisplayType  = GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_OFFLINE_EVENTS;   // base, X360 +24708 (stw) 0
     }
 
     // ------------------------------------------------ OnEnter @ 0x824A36E0
@@ -2867,25 +2867,6 @@ namespace BrnGui
         };
 
         // ---- out-queue payload view -------------------------------------------------
-        // GuiEventShowHideSatNav (wire id 213, payload 12 bytes -- the
-        // OutputViewState/OutputInternalState<GuiEventShowHideSatNav> instantiations
-        // @0x82476DD8 / @0x82476E38 record "id 213 size 12 off12 rec 24", which is
-        // exactly the record ShowViewEventOptions stack-builds). The real home
-        // (BrnGuiDemangledEventTypes.h) cannot be included here -- see the banner --
-        // and it models the type as an empty struct, so the three payload words are
-        // named generically. FLAG: word roles not recovered; the receiving
-        // CustomRendererManager keys event 213 by a sub-mode word (0 == MainMap,
-        // 1 == SatNav) and a renderable flag.
-        struct GuiEventShowHideSatNavPayload
-        {
-            s32 miSubMode;    // +0x00  X360 stores 0
-            f32 mfValue;      // +0x04  X360 stores 0.0f (flt_82001CC0)
-            bool mbFlag;      // +0x08  X360 stores 1
-            u8  maPad[3];     // +0x09  never written by the X360; modelled zeroed
-
-
-            s32 GetEventType() const { return 213; }
-        };
     }
 
     // ------------------------------------------- HandleControllerInputViewEventSubState
@@ -3011,10 +2992,8 @@ namespace BrnGui
         CgsGui::GuiStackEventQueue::GuiEventQueueLarge* lpOutQueue =
             mpStateInterface->GetOutputEventQueue();
 
-        GuiEventShowHideSatNavPayload lShowHideSatNav;
-        lShowHideSatNav.miSubMode = 0;
-        lShowHideSatNav.mfValue   = 0.0f;
-        lShowHideSatNav.mbFlag    = true;
+        GuiEventShowHideSatNav lShowHideSatNav;
+        lShowHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_MAIN, true, 0.0f);
 
         mpStateInterface->OutputViewState(lShowHideSatNav);
 
