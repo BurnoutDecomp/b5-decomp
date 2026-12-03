@@ -52,10 +52,11 @@ namespace CgsDev
 
         Window* CustomWindowMenuItem::OpenAsWindow()
         {
-            DebugUI& lrUI = GetUI();
-            if (!lrUI.IsWindowAdded(mpWindow))
-                lrUI.AddWindow(mpWindow);
-            lrUI.SetActiveWindow(mpWindow);
+            // ARTIST reloads DebugManager::mpInstance after the AddWindow call (0x82829FD8) and holds the
+            // global's address, not the UI pointer, across it: GetUI() is evaluated at each use.
+            if (!GetUI().IsWindowAdded(mpWindow))
+                GetUI().AddWindow(mpWindow);
+            GetUI().SetActiveWindow(mpWindow);
             return mpWindow;
         }
 

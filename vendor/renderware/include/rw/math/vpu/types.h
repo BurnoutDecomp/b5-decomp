@@ -39,6 +39,15 @@ namespace vpu
         Vector2(VectorIntrinsicInParam v) : mV(v) {}
         void SetZero() { mV = __vspltisw(0); }
 
+        // DecFIGS vector2_type_inline.h:224 (local `VectorIntrinsicUnion u`, :226): the same x/y fill as the
+        // two-float constructor above, applied to an existing vector (Debug2DImmediateRender::DrawBox's
+        // lPosition/lSize locals, CgsDebug2DImmediateRender.cpp:488/:489).
+        void Set(float x, float y)
+        {
+            const VectorIntrinsic lValue = { x, y };
+            mV = lValue;
+        }
+
         // DecFIGS vector2_type_inline.h:175, 241 and 268. A scalar assignment
         // keeps the other lanes of the existing vector.
         void SetComponent(int liComponent, float lfValue)

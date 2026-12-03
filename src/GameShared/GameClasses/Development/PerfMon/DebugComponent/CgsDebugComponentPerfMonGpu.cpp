@@ -195,28 +195,27 @@ namespace CgsDev
     void DebugComponentPerfMonGpu::RenderTableCallback( const PerfMonGpuMonitorData& lParameters,
                                                         void* lpUserData )
     {
-        RenderCallbackParameter* lpParameter = static_cast<RenderCallbackParameter*>( lpUserData );
+        RenderCallbackParameter* lpData = static_cast<RenderCallbackParameter*>( lpUserData );
 
-        const f32 lfRowHeight = DebugManager::GetInstance()->GetUI().GetMetrics().mfTextSize;   // metrics @ +0x5C
+        f32 lfFontSize = DebugManager::GetInstance()->GetUI().GetMetrics().mfTextSize;   // metrics @ +0x5C
 
         RGBA lRealColour;   // DWARF CgsDebugComponentPerfMonGpu.cpp:295; the CU lists rw::RGBA::SetAlpha
         if (lParameters.mbOverBudget) lRealColour = rw::RGBA(255, 0, 0, 255);                   // red - over budget
         else { lRealColour = lParameters.mColour; lRealColour.SetAlpha(255); }                  // monitor colour, opaque (oris 0xFF00)
 
         // The monitor name.
-        const Vector2 lv2NamePos(lpParameter->mfDrawX, lpParameter->mfDrawY);
-        lpParameter->mpRender->DrawText( lParameters.mpcName, lv2NamePos, lfRowHeight, lRealColour, false );
+        lpData->mpRender->DrawText( lParameters.mpcName, Vector2(lpData->mfDrawX, lpData->mfDrawY), lfFontSize,
+                                    lRealColour, false );
 
         // The cost value.
-        char lacValue[32];
-        CgsCore::SPrintf( lacValue, 32, "%.03f", lParameters.mfCurrentValue );
+        char lacBuffer[32];
+        CgsCore::SPrintf( lacBuffer, 32, "%.03f", lParameters.mfCurrentValue );
 
-        const Vector2 lv2ValuePos(lpParameter->mfDrawX + KF_TABLEVALUEOFFSET,
-                                  lpParameter->mfDrawY);
-        lpParameter->mpRender->DrawText( lacValue, lv2ValuePos, lfRowHeight, lRealColour, false );
+        lpData->mpRender->DrawText( lacBuffer, Vector2(lpData->mfDrawX + KF_TABLEVALUEOFFSET, lpData->mfDrawY),
+                                    lfFontSize, lRealColour, false );
 
         // Advance to the next row.
-        lpParameter->mfDrawY += lfRowHeight;
+        lpData->mfDrawY += lfFontSize;
     }
 
     // X360 CgsDev::DebugComponentPerfMonGpu::RenderGraphCallback @ 0x8281F250.
@@ -225,25 +224,25 @@ namespace CgsDev
     // writes that total to RenderCallbackParameter; the graph reads it afterward
     // to raise and cap the reference-bar maximum.
     // Static: ReportMonitors receives this as a plain FPerfMonGpuReportCallback*.
-    void DebugComponentPerfMonGpu::RenderGraphCallback( const PerfMonGpuMonitorData& lrData, void* lpUserData )
+    void DebugComponentPerfMonGpu::RenderGraphCallback( const PerfMonGpuMonitorData& lParameters, void* lpUserData )
     {
-        RenderCallbackParameter* lpParam = static_cast<RenderCallbackParameter*>( lpUserData );
+        RenderCallbackParameter* lpData = static_cast<RenderCallbackParameter*>( lpUserData );   // DWARF :332
 
-        // Percentage-of-frame -> pixels along the bar (flt_820DC614, word 0x403851EC).
-        const f32 lfBarLength = lrData.mfCurrentValue * KF_GRAPHSEGMENTSCALE;
-        RGBA lRealColour = lrData.mColour;   // DWARF CgsDebugComponentPerfMonGpu.cpp:335
-        lRealColour.SetAlpha(255);           // force the segment opaque (the CU lists rw::RGBA::SetAlpha)
+        RGBA lRealColour = lParameters.mColour;   // DWARF :335
+        lRealColour.SetAlpha(255);                // force the segment opaque (the CU lists rw::RGBA::SetAlpha)
 
-        const f32 lfX = lpParam->mfDrawX;
-        const f32 lfY = lpParam->mfDrawY;
+        // Percentage-of-frame -> pixels along the bar (flt_820DC614, word 0x403851EC); ARTIST keeps the
+        // product in f31 (0x8281F28C) for the box edge and the cursor advance, so it is a separate value.
+        f32 lfScaledValue = lParameters.mfCurrentValue * KF_GRAPHSEGMENTSCALE;   // DWARF :359
 
-        // ARTIST 8281F2C4/CC subtracts the origin to form the vector size.
-        const Vector2 lv2Min(lfX, lfY);
-        const Vector2 lv2Size((lfX + lfBarLength) - lfX,
-                              (lfY + KF_GRAPHBARHEIGHT) - lfY);
-        lpParam->mpRender->DrawBox( lv2Min, lv2Size, lRealColour );
+        // The segment box is the four-float DrawBox (CgsDebug2DImmediateRender.h:115), which the XDK inlines
+        // as DrawBox(Vector2(x0, y0), Vector2(x1 - x0, y1 - y0)): ARTIST 0x8281F2C4/CC form the size from
+        // the origin-relative subtractions.
+        lpData->mpRender->DrawBox( lpData->mfDrawX, lpData->mfDrawY,
+                                   lpData->mfDrawX + lfScaledValue,
+                                   lpData->mfDrawY + KF_GRAPHBARHEIGHT, lRealColour );
 
-        lpParam->mfDrawX    += lfBarLength;
-        lpParam->mfTotalGpu += lrData.mfCurrentValue;
+        lpData->mfDrawX    += lfScaledValue;
+        lpData->mfTotalGpu += lParameters.mfCurrentValue;
     }
 }

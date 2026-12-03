@@ -318,10 +318,16 @@ namespace CgsDev
         EmitQuad(lv2Position.mV.x, lv2Position.mV.y, lv2End.mV.x, lv2End.mV.y, lColour);
     }
 
-    // ARTIST export hole 8281C3E0: f3-f1 and f4-f2 produce the vector size.
+    // ARTIST export hole 8281C3E0: f3-f1 and f4-f2 produce the vector size. DWARF :486 lists the two locals
+    // lPosition (:488) and lSize (:489), each filled through Vector2::Set(float, float); ARTIST's inlined
+    // copies in the callers (e.g. RenderGraphCallback 0x8281F250) store the position first, then the size.
     void Debug2DImmediateRender::DrawBox(f32 lfX0, f32 lfY0, f32 lfX1, f32 lfY1, RGBA lColour)
     {
-        DrawBox(rw::math::vpu::Vector2(lfX0, lfY0), rw::math::vpu::Vector2(lfX1 - lfX0, lfY1 - lfY0), lColour);
+        Vector2 lPosition;
+        Vector2 lSize;
+        lPosition.Set(lfX0, lfY0);
+        lSize.Set(lfX1 - lfX0, lfY1 - lfY0);
+        DrawBox(lPosition, lSize, lColour);
     }
 
     // X360 @0x8281C960 (the bordered frame around (x0,y0)-(x1,y1)): four DrawBox strips - the
