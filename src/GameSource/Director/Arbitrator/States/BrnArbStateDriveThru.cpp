@@ -271,8 +271,6 @@ namespace BrnDirector
     // ------------------------------------------------------------------------
     void ArbStateDriveThru::Update(ArbStateSharedInfo& lrSharedInfo)
     {
-        Camera::Camera& lrCamera = GetNonConstCamera();
-
         switch (meState)
         {
         case E_STATE_INACTIVE:
@@ -300,7 +298,7 @@ namespace BrnDirector
             // `mState_uFlags |= 2` on the copied camera, citing "X360 mCamera.mState_uFlags |= 2";
             // Update @0x82235DB0 contains no such store -- the body goes straight from
             // Camera::operator= to `bl sub_821FCDA8`. Removed: it was invented behaviour.
-            lrCamera = mDriveThruBehaviourHandle.GetCamera();
+            GetNonConstCamera() = mDriveThruBehaviourHandle.GetCamera();
 
             Camera::Behaviour* lpBehaviour = mDriveThruBehaviourHandle.Get();
 
@@ -312,25 +310,20 @@ namespace BrnDirector
                 break;
             }
 
-            // X360: `!mpSharedCameraContainer->mbUseGameplayExternal || mpSharedCameraContainer->
-            // mbLookbackOverride` selects whether to skip straight to the hand-off (when the
-            // external gameplay camera is deselected or lookback-overridden, the flash has
-            // already played elsewhere -- go straight to CHANGING_TO_ROAMING); otherwise play
-            // the one-shot flash first and advance next frame. (DWARF member names,
+            // ARTIST 0x82235E58..0x82235E84: the hand-off is immediate only while the external
+            // gameplay camera is in use and no lookback overrides it (`use && !lookback`, materialised
+            // and tested `bne` -> ChangeToState 0x82235EB4); otherwise the one-shot "Car_Reset" flash
+            // plays first and the hand-off waits a frame (0x82235E88..0x82235EA8). (DWARF member names,
             // BrnDirectorArbitratorSharedCameraContainer.h:90/91.)
             const SharedCameraContainer& lrSharedCameraContainer = *lrSharedInfo.mpSharedCameraContainer;
-            const bool lbSkipFlash =
-                !lrSharedCameraContainer.mbUseGameplayExternal || lrSharedCameraContainer.mbLookbackOverride;
-
-            if (!lbSkipFlash)
+            if (!lrSharedCameraContainer.IsUsingGameplayExternal())
             {
-                Camera::EnsureEffectIsPlaying(lrCamera, *lrSharedInfo.mpEffectInterface,
+                Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lrSharedInfo.mpEffectInterface,
                                               "Car_Reset", 1.0f);
                 meState = E_STATE_CHANGING_TO_ROAMING;   // +0x1B8 = 3
                 break;
             }
 
-            // FALLTHROUGH (X360 goto LABEL_11): skip the flash and hand off immediately.
             ArbUtils::ChangeToState<EState>(
                 this, lrSharedInfo, ArbitratorStateContainer::E_STATE_ROAMING,
                 meState, E_STATE_CHANGING_TO_ROAMING);

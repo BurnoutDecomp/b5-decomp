@@ -90,6 +90,10 @@ namespace BrnDirector
         // BrnArbStateOnlineRaceIntro.cpp) can be touched -- suggested
         // `SnapPrimaryGameplayBehaviourToCar()`.
         void ForcePrimaryGameplayBehaviourToFinish();
+
+        // DWARF h:79, header-inline: the external gameplay camera is in use unless lookback
+        // overrides it. ArbStateDriveThru::Update 0x82235E58..0x82235E80 materialises its bool.
+        bool IsUsingGameplayExternal() const { return mbUseGameplayExternal && !mbLookbackOverride; }
     };
 
     // Pin only the size-stable offsets the X360 asm proves (the two selection-flag bytes).
