@@ -39,10 +39,9 @@ CGS_STATIC_ASSERT((offsetof(Dac, mpPacketEvent) == 0x304C), "ARTIST event offset
 CGS_STATIC_ASSERT((offsetof(Dac, maPacketDesc) == 0x3050), "ARTIST packet offset");
 CGS_STATIC_ASSERT((offsetof(Dac, mauPacketState) == 0x3100), "ARTIST packet-state offset");
 
-// The PPC timebase read (System.cpp owns the one definition; local declaration --
-// the Profiler.cpp / CpuLoadBalancer.cpp convention, link-merged).
-// Both Xbox 360 builds call the plug-in timing leaf from the audio common object.
-__declspec(noinline) u32 GetCpuCycle()
+// The PPC timebase read. The X360 audio MAP lists it in the plug-ins bulk object
+// (BB_runtime.rwaudiocore_plugins.cpp); the other common members declare it locally.
+u32 GetCpuCycle()
 {
     return __mftb32();
 }

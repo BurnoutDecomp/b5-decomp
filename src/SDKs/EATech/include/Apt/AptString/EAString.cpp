@@ -56,8 +56,10 @@ void EAStringC::IncreaseInternalRefCount()
             reinterpret_cast<volatile long*>(&m_pData->m_uRefCount), 0x10000);
 }
 
-// ARTIST's callers retain the string-data release entry point in the bulk build.
-__declspec(noinline) void EAStringC::DecreaseInternalRefCount(StringDataC* const pData)
+// Remaining difference (D19): ARTIST keeps this release out of line and inlines ~EAStringC's
+// call to it; the bulk TU at /O2 inlines it into ~EAStringC instead, which then stays out of
+// line in its callers. A whole-TU /Os build keeps every such caller exact (D10).
+void EAStringC::DecreaseInternalRefCount(StringDataC* const pData)
 {
     if (pData == reinterpret_cast<StringDataC*>(&s_EmptyInternalData))
         return;

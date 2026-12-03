@@ -35,6 +35,9 @@ namespace
                       "ARTIST thread pool slot alignment");
     CGS_STATIC_ASSERT((__alignof(gThreadDynamicDataPool) >= __alignof(EA::Thread::EAThreadDynamicData)),
                       "ARTIST thread pool base alignment");
+    // Busy words touched only through InterlockedCompareExchange / InterlockedExchange
+    // (LONG volatile*, XDK winbase.h:336/:355); EAThread's own atomic word is volatile too
+    // (DWARF eathread/powerpc/eathread_atomic_powerpc.h:5 `int32_t volatile mValue`).
     volatile LONG gThreadDynamicDataBusy[EA::Thread::KI_THREAD_DYNAMIC_DATA_COUNT];
 
     // X360 module data globals touched by EA::Thread::Thread:

@@ -307,10 +307,8 @@ namespace rw
                 // ARTIST 0x82BBED28. The X360 SDK MAP declares this worker helper private.
                 AsyncOp* CheckForOptimalReadOp(AsyncOp* lpOp);
 
-                // Start polls the worker at ARTIST 0x82BBF688. The worker
-                // also reads the stop request at 0x82BBF4F4 after waking.
-                volatile u8           mbThreadRunning;    // +0x004
-                volatile u8           mbStopRequested;    // +0x005
+                u8                    mbThreadRunning;    // +0x004
+                u8                    mbStopRequested;    // +0x005
                 u8                    mbExternalThread;   // +0x006
                 AsyncOpList           mOpList;            // +0x008 (head/tail/count)
                 EA::Thread::Mutex     mLock;              // +0x018

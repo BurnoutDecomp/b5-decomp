@@ -47,9 +47,9 @@ void ClusteredMeshCluster::GetGroupAndSurfaceId(u32 offset, const ClusterParams&
     surfaceID = surfaceIdTmp;
 }
 
-// DecFIGS clusteredmeshcluster_methods.h:605 and LegacySrc rwccore.h:4900.
-// ARTIST inlines the record size calculation into ClusteredMesh::GetUnitSize.
-__forceinline u32 ClusteredMeshCluster::GetUnitSize(u32 offset, const ClusterParams& clusterParams)
+// DecFIGS clusteredmeshcluster_methods.h:605 and LegacySrc rwccore.h:4900: an inline method
+// of the SDK's cluster header.
+inline u32 ClusteredMeshCluster::GetUnitSize(u32 offset, const ClusterParams& clusterParams)
 {
     const u8* data = UnitData() + offset;
     const u8 flags = data[0];

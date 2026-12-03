@@ -51,7 +51,9 @@ namespace Jobs
     {
         if (mDecrementerLocation)
         {
-            // Atomic decrement; fire only when we are the one that reaches zero.
+            // Atomic decrement; fire only when we are the one that reaches zero. DWARF types the
+            // counter uint32_t* (job_manager/event.h:102); the cast spells the XDK intrinsic's
+            // parameter, InterlockedDecrement(LONG volatile*) (winbase.h:329).
             const u32 uRemaining = static_cast<u32>(
                 _InterlockedDecrement(reinterpret_cast<volatile long*>(mDecrementerLocation)));
             if (uRemaining != 0)

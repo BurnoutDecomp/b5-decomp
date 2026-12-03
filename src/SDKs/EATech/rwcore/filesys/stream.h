@@ -169,6 +169,7 @@ namespace rw
                 u8*                mpBufferBase;         // X360 +0x64
                 u8*                mpWritePtr;           // X360 +0x68
                 u8*                mpBufferTop;          // X360 +0x6C
+                // DWARF rw/core/filesys/stream.h:97 declares `Stream::State volatile state`.
                 volatile State     miState;              // X360 +0x70  (idle, running, stopped)
                 s32                miNormalPriority;     // X360 +0x74
                 s32                miUrgentPriority;     // X360 +0x78

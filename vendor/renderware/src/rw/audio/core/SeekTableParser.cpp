@@ -21,8 +21,7 @@ bool SeekTableParser::ParseChunkSection0(void *records, s32 targetSample)
         s32 length;
         s32 flag;
 
-        // Both Xbox 360 images call the SDK's unaligned row reader out of line.
-        __declspec(noinline) void Read(void *data)
+        void Read(void *data)
         {
             const u8 *source = static_cast<const u8 *>(data);
             u8 *dest = reinterpret_cast<u8 *>(this);

@@ -31,8 +31,9 @@
 
 namespace
 {
-    // ARTIST inlines the SDK signed-byte case fold at 0x82BBEC5C.
-    __forceinline s32 StringNoCaseCompare(const char* lpcA, const char* lpcB)
+    // ARTIST inlines this signed-byte case fold at 0x82BBEC5C; the size-optimised filesys TU
+    // keeps it out of line here (D19: no source declares it forced inline).
+    s32 StringNoCaseCompare(const char* lpcA, const char* lpcB)
     {
 #include "rw/core/stdc/detail/string_compare.inl"
     }

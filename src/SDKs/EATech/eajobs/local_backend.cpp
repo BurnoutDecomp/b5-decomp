@@ -389,6 +389,9 @@ namespace LocalBackend
             }
 
             // Try to claim slot liSlot iff its queue word is still -1.
+            // The queue word is a CAS'd atomic: the XDK takes it as LONG64 volatile* (winbase.h:446)
+            // and EAThread's own 64-bit atomic word is volatile (DWARF
+            // eathread/powerpc/eathread_atomic_powerpc.h:65 `uint64_t volatile mValue`).
             volatile __int64* lpEntry =
                 reinterpret_cast<volatile __int64*>(&mpPriorityQueue[liSlot].mPacked);
             if (*lpEntry == static_cast<__int64>(-1))
@@ -588,6 +591,7 @@ namespace LocalBackend
 
             if (iBest >= 0)
             {
+                // Volatile atomic queue word: see the claim in AddNotReady.
                 volatile __int64* pEntry = reinterpret_cast<volatile __int64*>(&pQueue[iBest].mPacked);
                 // Take one qword snapshot. ARTIST 82BCC514..82BCC540 derives
                 // the ready and running high words from this same queue entry.
@@ -809,6 +813,7 @@ namespace LocalBackend
             s32 liSlot = liStart;
             for (;;)
             {
+                // Volatile atomic queue word: see the claim in AddNotReady.
                 volatile __int64* lpEntry =
                     reinterpret_cast<volatile __int64*>(&mpPriorityQueue[liSlot].mPacked);
                 u64 luCaptured = static_cast<u64>(*lpEntry);

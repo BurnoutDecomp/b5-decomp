@@ -53,14 +53,14 @@ public:
     Iterator Begin() { return Iterator(mHead); }
     Iterator End() { return Iterator(); }
 
-    __declspec(noinline) void PushFront(const T& value)
+    void PushFront(const T& value)
     {
         Node* node = new Node(value);
         node->mNext = mHead;
         mHead = node;
     }
 
-    __declspec(noinline) void PopFront()
+    void PopFront()
     {
         if (mHead)
         {
@@ -78,7 +78,7 @@ public:
         delete erased;
     }
 
-    __declspec(noinline) void Erase(Iterator& position)
+    void Erase(Iterator& position)
     {
         if (position.mNode == mHead)
         {

@@ -177,8 +177,7 @@ void DelayLine::Reset(s32 readPosition)
 // `channel` at write `offset`. The channel occupies [start, end) at a miCapacity stride;
 // the loop-end trims the guard tail; the cursor is the wrapped write position + guard.
 // -------------------------------------------------------------------------------------
-// ARTIST calls this helper out of line from both marshalling routines and Resize.
-__declspec(noinline) void DelayLine::CalcChannelPointers(ChannelPointers &out, s32 channel, s32 offset)
+void DelayLine::CalcChannelPointers(ChannelPointers &out, s32 channel, s32 offset)
 {
     out.mpStart = mpBuffer + channel * miCapacity;
     out.mpEnd = out.mpStart + miCapacity;

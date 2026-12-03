@@ -193,8 +193,9 @@ int AddQueryResult(VolumeLineQuery* lpQuery,
         && lpQuery->m_instVolCount != lpQuery->m_instVolMax;
 }
 
-// LegacySrc rwccore.h:4194 supplies the SIMD decode inlined at ARTIST 0x82BB16D0.
-__forceinline math::vpu::Vector3 ClusteredMeshCluster::GetVertex(u8 vertid, const f32& vertexGranularity)
+// LegacySrc rwccore.h:4194 supplies the SIMD decode inlined at ARTIST 0x82BB16D0; the SDK
+// declares it `inline`.
+inline math::vpu::Vector3 ClusteredMeshCluster::GetVertex(u8 vertid, const f32& vertexGranularity)
 {
     using namespace math::vpu;
     // The variable-length vertices follow the 16-byte cluster header.
@@ -250,7 +251,7 @@ u32 ClusteredMesh::NumVolumesInUnit(u32 index, u32 offset) const
 
 // Bulk decode follows LegacySrc rwccore.h:4267 and :4392, with ARTIST's
 // signed saturating bias addition and the native VMX multiply.
-__forceinline void ClusteredMeshCluster::Get3Vertices(math::vpu::Vector3* out, u8 v0, u8 v1, u8 v2, const f32& g)
+inline void ClusteredMeshCluster::Get3Vertices(math::vpu::Vector3* out, u8 v0, u8 v1, u8 v2, const f32& g)
 {
     using namespace math::vpu;
     if (muCompressionMode == VERTICES_16BIT_COMPRESSED)
@@ -310,7 +311,7 @@ __forceinline void ClusteredMeshCluster::Get3Vertices(math::vpu::Vector3* out, u
     }
 }
 
-__forceinline void ClusteredMeshCluster::Get4Vertices(math::vpu::Vector3* out, u8 v0, u8 v1, u8 v2, u8 v3, const f32& g)
+inline void ClusteredMeshCluster::Get4Vertices(math::vpu::Vector3* out, u8 v0, u8 v1, u8 v2, u8 v3, const f32& g)
 {
     using namespace math::vpu;
     if (muCompressionMode == VERTICES_16BIT_COMPRESSED)
