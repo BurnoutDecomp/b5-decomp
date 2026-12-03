@@ -7,6 +7,15 @@
 #include "GameShared/GameClasses/System/GameTalk/CgsGameTalkDebugComponent.h"
 #include "SDKs/EA/GameTalk/GameTalk.h"
 
+// <windows.h>'s A/W macro rewrites the SendMessage identifier to SendMessageA, which would rename
+// GameTalk::SendMessage (ARTIST: CgsGameTalk::GameTalk::SendMessage).
+#ifdef SendMessage
+#undef SendMessage
+#endif
+
+// ARTIST's file string for the asserts of this header's inline members (0x820DD17C).
+#define CGS_ARTIST_CGSGAMETALK_H_FILE "..\\..\\..\\GameShared\\GameClasses\\System/GameTalk/CgsGameTalk.h"
+
 // ============================================================================
 // GameShared/GameClasses/System/GameTalk/CgsGameTalk.h
 //
@@ -70,6 +79,31 @@ namespace CgsGameTalk
         EA::GameTalk::GameTalkManager* mpGameTalkManager; // +0x4030
         bool                        mbPrepared;         // +0x4034
     };
+
+    // The original defines these two inline in CgsGameTalk.h, and ARTIST's asserts name that header
+    // (..\..\..\GameShared\GameClasses\System/GameTalk/CgsGameTalk.h, lines 143-146 and 178-179).
+    // X360 0x828248D0 / 0x828DAEE8 are their out-of-line copies in the unity TUs that call them.
+    inline s32 GameTalk::RegisterMessageHandler(EA::GameTalk::MessageHandler lpHandlerFunc,
+                                                const char* lpacFilter)
+    {
+        CGS_ASSERT_AT(mbPrepared, "mbPrepared", CGS_ARTIST_CGSGAMETALK_H_FILE, 143);
+        CGS_ASSERT_AT(lpHandlerFunc != 0, "lpHandlerFunc != NULL", CGS_ARTIST_CGSGAMETALK_H_FILE, 144);
+        CGS_ASSERT_AT(lpacFilter != 0, "lpacFilter != NULL", CGS_ARTIST_CGSGAMETALK_H_FILE, 145);
+        CGS_ASSERT_AT(mpGameTalkManager != 0, "mpGameTalkManager != NULL", CGS_ARTIST_CGSGAMETALK_H_FILE, 146);
+
+        return EA::GameTalk::GameTalkManager::RegisterMessageHandler(
+            mpGameTalkManager, lpHandlerFunc, lpacFilter);
+    }
+
+    inline s32 GameTalk::SendMessage(const char* lpTarget, EA::GameTalk::GameTalkMessage* lpMessage)
+    {
+        CGS_ASSERT_AT(lpTarget != 0, "lpTarget", CGS_ARTIST_CGSGAMETALK_H_FILE, 178);
+        CGS_ASSERT_AT(lpMessage != 0, "lpMessage", CGS_ARTIST_CGSGAMETALK_H_FILE, 179);
+
+        return EA::GameTalk::GameTalkManager::SendMessage(lpTarget, lpMessage);
+    }
 }
+
+#undef CGS_ARTIST_CGSGAMETALK_H_FILE
 
 #endif // GAMESHARED_GAMECLASSES_SYSTEM_GAMETALK_CGSGAMETALK_H

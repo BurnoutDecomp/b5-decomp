@@ -24,23 +24,27 @@ void DebugGameTalkInterface::Construct(CgsGameTalk::GameTalk* lpGameTalk)
     mpGameTalk = lpGameTalk;
 }
 
-// X360 @0x82833E20.
+// The channel name Prepare registers the message handler on: a `const char*` variable in ARTIST's .data
+// (0x82F319F0 -> "DebugSystem"; Prepare lwz-loads it), not a literal.
+static const char* KAC_DEBUG_SYSTEM_CHANNEL = "DebugSystem";
+
+// X360 @0x82833E20. ARTIST switches on miStage (cmplwi 1 / blt / beq): stage 0 registers the handler,
+// stage 1 falls through, anything else is the "Invalid stage" failure.
 bool DebugGameTalkInterface::Prepare()
 {
-    if (miStage > 1)
+    switch (miStage)
     {
-        // Stage is neither 0 (unprepared) nor 1 (prepared): a misuse.
+    case 0:
+        // The asm stores 0 (r30, the register it also uses for miReserved) before the register call.
+        miStage = 0;
+        mpGameTalk->RegisterMessageHandler(&DebugGameTalkInterface::GameTalkMsgHandler,
+                                           KAC_DEBUG_SYSTEM_CHANNEL);
+        break;
+    case 1:
+        break;
+    default:
         CGS_FAIL_AT("Invalid stage\n", CGS_ARTIST_CGSDEBUGGAMETALKINTERFACE_FILE, 90);
         return false;
-    }
-
-    if (miStage == 0)
-    {
-        // First prepare: register the message handler on the "DebugSystem"
-        // channel. The asm clears miStage to 0 before the register call (it is
-        // already 0 here) then sets it to 1 in the shared tail below.
-        mpGameTalk->RegisterMessageHandler(&DebugGameTalkInterface::GameTalkMsgHandler,
-                                           "DebugSystem");
     }
 
     miReserved = 0;
@@ -64,15 +68,11 @@ void DebugGameTalkInterface::GameTalkMsgHandler(EA::GameTalk::GameTalkMessage* l
         return;
     }
 
-    // Run the script through the debug UI's script interface, holding the
-    // DebugManager lock around the call (the asm builds a stack DebugInterface
-    // over the acquired manager, reaches GetUI().mScriptInterface, and Executes).
-    DebugManager* lpManager = DebugManager::ThreadSafeAquire();
-    {
-        DebugInterface lInterface(lpManager);
-        lInterface.GetUI().GetScriptInterface().Execute(lpcScript);
-    }
-    DebugManager::ThreadSafeRelease(lpManager);
+    // Run the script through the debug UI's script interface. The automatic DebugInterface holds the
+    // DebugManager lock for the call: ARTIST stores the is-automatic flag (stb 1, 0x82833D64) before
+    // the inlined ThreadSafeAquire and releases through the destructor (0x82833D8C).
+    DebugInterface lInterface;
+    lInterface.GetUI().GetScriptInterface().Execute(lpcScript);
 }
 
 } // namespace CgsDev

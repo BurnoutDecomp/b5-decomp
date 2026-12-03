@@ -33,6 +33,7 @@
 #include "types.hpp"
 
 #include <cstring>   // std::memcpy (PushResults)
+#include <ppcintrinsics.h>   // __dcbz128 (BeginResultsBatch / PushResult)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT
 
 namespace CgsSceneManager
@@ -145,18 +146,20 @@ namespace CgsSceneManager
     template <u32 KU_MaxResults>
     void CoarseQueryResultBuffer<KU_MaxResults>::BeginResultsBatch()
     {
-        CGS_ASSERT(!mbInABatch,
-                   "BeginResultsBatch called inside a BeginResultsBatch/EndResultsBatch pair");
+        CGS_ASSERT_AT(!mbInABatch,
+                   "BeginResultsBatch called inside a BeginResultsBatch/EndResultsBatch pair",
+                   CGS_ARTIST_CGSCOARSEQUERYRESULTBUFFER_FILE, 219);
 
         ++miTotalBufferSize;
-        CGS_ASSERT(miTotalBufferSize < static_cast<s32>(KU_MaxResults),
-                   "miTotalBufferSize < BufferSize");
+        CGS_ASSERT_AT(miTotalBufferSize < static_cast<s32>(KU_MaxResults),
+                   "miTotalBufferSize < BufferSize", CGS_ARTIST_CGSCOARSEQUERYRESULTBUFFER_FILE, 223);
 
         miCurrentResultsStartPosition = miTotalBufferSize;
         miNumResultsAttemptedThisBatch = 0;
 
-        // X360 emitted a dcbz128 cache-line prezero of &mau16Buffer[miTotalBufferSize] here;
-        // no observable effect on the host, dropped.
+        // ARTIST 0x828AD9FC: `li r7,0x80 ; dcbzl r7,r10` with r10 = &mau16Buffer[miTotalBufferSize]:
+        // the XDK's __dcbz128(offset, base) zeroes the cache line 128 bytes past the next write.
+        __dcbz128(128, &mau16Buffer[miTotalBufferSize]);
         mbInABatch = true;
     }
 
@@ -180,20 +183,21 @@ namespace CgsSceneManager
     template <u32 KU_MaxResults>
     bool CoarseQueryResultBuffer<KU_MaxResults>::PushResult(u16 lu16Result)
     {
-        CGS_ASSERT(mbInABatch,
-                   "PushResult called outside of a BeginResultsBatch/EndResultsBatch pair");
+        CGS_ASSERT_AT(mbInABatch,
+                   "PushResult called outside of a BeginResultsBatch/EndResultsBatch pair",
+                   CGS_ARTIST_CGSCOARSEQUERYRESULTBUFFER_FILE, 270);
 
         ++miNumResultsAttemptedThisBatch;
-        if (miTotalBufferSize >= static_cast<s32>(KU_MaxResults))
+        if (miTotalBufferSize < static_cast<s32>(KU_MaxResults))
         {
-            return false;
+            // ARTIST 0x828ADB44: `li r9,0x80 ; dcbzl r9,r10` with r10 = &mau16Buffer[miTotalBufferSize].
+            __dcbz128(128, &mau16Buffer[miTotalBufferSize]);
+            mau16Buffer[miTotalBufferSize] = lu16Result;
+            ++miTotalBufferSize;
+            ++miTotalNumResults;
+            return true;
         }
-
-        // X360 emitted a dcbz128 cache-line prezero here; no observable effect on the host, dropped.
-        mau16Buffer[miTotalBufferSize] = lu16Result;
-        ++miTotalBufferSize;
-        ++miTotalNumResults;
-        return true;
+        return false;
     }
 
     // X360 0x828ADB98. Push a run of 16-bit results (capping at KU_MaxResults).

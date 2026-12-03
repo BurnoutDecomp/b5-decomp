@@ -33,37 +33,33 @@
 
 namespace CgsGameTalk
 {
-    namespace
-    {
-        // The "Core/GameTalk" debug log window: a file-scope static in the X360 build
-        // (the asm's off_82F32FD4). Construct sizes it to 20 lines and prepares it under
-        // the "Core/GameTalk" menu path with the "Log" caption (off_82F32FBC / off_82F32FB8).
-        CgsDev::DebugUI::LogWindow sLogWindow;
+    // The "Core/GameTalk" debug log window: a file-scope static in the X360 build
+    // (the asm's off_82F32FD4). Construct sizes it to 20 lines and prepares it under
+    // the "Core/GameTalk" menu path with the "Log" caption (off_82F32FBC / off_82F32FB8).
+    static CgsDev::DebugUI::LogWindow sLogWindow;
 
-        const char* KAC_LOG_WINDOW_PATH    = "Core/GameTalk"; // off_82F32FBC
-        const char* KAC_LOG_WINDOW_CAPTION = "Log";           // off_82F32FB8
-        const s32         KI_LOG_WINDOW_LINES     = 20;             // li r4, 0x14
+    // .data order 0x82F32FB4 / FB8 / FBC (ARTIST Construct addresses the caption and the path from one
+    // anchor, `lwz r5,-4(r11)` / `lwz r4,0(r11)`): the channel, then the caption, then the path.
+    static const char* KAC_ATTRIBSYS_CHANNEL  = "AttribSys.xenon"; // off_82F32FB4
+    static const char* KAC_LOG_WINDOW_CAPTION = "Log";             // off_82F32FB8
+    static const char* KAC_LOG_WINDOW_PATH    = "Core/GameTalk";   // off_82F32FBC
+    static const s32         KI_LOG_WINDOW_LINES     = 20;             // li r4, 0x14
 
-        // The GameTalk manager is created with a small fixed channel count and no flags
-        // (asm `li r4, 0xA; li r5, 0`).
-        const s32         KI_GAMETALK_MAX_CHANNELS = 10;            // li r4, 0xA
+    // The GameTalk manager is created with a small fixed channel count and no flags
+    // (asm `li r4, 0xA; li r5, 0`).
+    static const s32         KI_GAMETALK_MAX_CHANNELS = 10;            // li r4, 0xA
 
-        // The channel name the AttribSys GameTalk handler is registered on
-        // (off_82F32FB4 "AttribSys.xenon").
-        const char* KAC_ATTRIBSYS_CHANNEL = "AttribSys.xenon";
+    // The string pointers below are writable .data slots in ARTIST (each accessor lwz-loads its
+    // slot), so they are plain const char* variables, not const pointers the compiler folds.
+    // GameTalkDebugComponent's name/path, returned verbatim by GetName/GetPath. These are the
+    // .data const char* pointers the two accessors lwz through (off_82F30E90 -> "GameTalk",
+    // off_82F30E94 -> "Core"); distinct from the KAC_LOG_WINDOW_* pair Prepare uses.
+    static const char* KAC_DEBUG_COMPONENT_NAME = "GameTalk"; // off_82F30E90
+    static const char* KAC_DEBUG_COMPONENT_PATH = "Core";     // off_82F30E94
 
-        // The string pointers below are writable .data slots in ARTIST (each accessor lwz-loads its
-        // slot), so they are plain const char* variables, not const pointers the compiler folds.
-        // GameTalkDebugComponent's name/path, returned verbatim by GetName/GetPath. These are the
-        // .data const char* pointers the two accessors lwz through (off_82F30E90 -> "GameTalk",
-        // off_82F30E94 -> "Core"); distinct from the KAC_LOG_WINDOW_* pair Prepare uses.
-        const char* KAC_DEBUG_COMPONENT_NAME = "GameTalk"; // off_82F30E90
-        const char* KAC_DEBUG_COMPONENT_PATH = "Core";     // off_82F30E94
-
-        // The size OnActivate passes to Window::SetSize (flt_820DEDB8 / flt_820DEDBC).
-        const f32 KF_DEBUG_WINDOW_WIDTH  = 250.0f; // flt_820DEDB8
-        const f32 KF_DEBUG_WINDOW_HEIGHT = 60.0f;  // flt_820DEDBC
-    }
+    // The size OnActivate passes to Window::SetSize (flt_820DEDB8 / flt_820DEDBC).
+    static const f32 KF_DEBUG_WINDOW_WIDTH  = 250.0f; // flt_820DEDB8
+    static const f32 KF_DEBUG_WINDOW_HEIGHT = 60.0f;  // flt_820DEDBC
 
     // X360 @0x82837648.
     void GameTalk::Construct(bool lbInitialiseNetwork)
@@ -101,30 +97,6 @@ namespace CgsGameTalk
 
         mbPrepared = true;                  // stb 1, 0x4034
         return true;
-    }
-
-    // X360 @0x828248D0 (header-inline in the original CgsGameTalk.h:143-146).
-    s32 GameTalk::RegisterMessageHandler(EA::GameTalk::MessageHandler lpHandlerFunc,
-                                         const char* lpacFilter)
-    {
-        CGS_ASSERT(mbPrepared, "mbPrepared");
-        CGS_ASSERT(lpHandlerFunc != 0, "lpHandlerFunc != NULL");
-        CGS_ASSERT(lpacFilter != 0, "lpacFilter != NULL");
-        CGS_ASSERT(mpGameTalkManager != 0, "mpGameTalkManager != NULL");
-
-        return EA::GameTalk::GameTalkManager::RegisterMessageHandler(
-            mpGameTalkManager, lpHandlerFunc, lpacFilter);
-    }
-
-    // X360 @0x828DAEE8 (header-inline in the original CgsGameTalk.h:178-179).
-    s32 GameTalk::SendMessage(const char* lpTarget, EA::GameTalk::GameTalkMessage* lpMessage)
-    {
-        CGS_ASSERT_AT(lpTarget != 0,
-            "lpTarget", __FILE__, 178 /* ARTIST 0x828DAF14 */);
-        CGS_ASSERT_AT(lpMessage != 0,
-            "lpMessage", __FILE__, 179 /* ARTIST 0x828DAF38 */);
-
-        return EA::GameTalk::GameTalkManager::SendMessage(lpTarget, lpMessage);
     }
 
     // X360 @0x828376C0.

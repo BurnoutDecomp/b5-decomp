@@ -34,6 +34,7 @@
 #include "DebugSystem/Render/CgsDebug2DImmediateRender.cpp"
 #include "DebugSystem/Render/CgsDebug3DImmediateRender.cpp"
 #include "DebugSystem/Core/UI/Widgets/CgsWidgetLineGraph.cpp"
+#include "DebugSystem/GameTalk/CgsDebugGameTalkInterface.cpp"  // ARTIST 0x828249C8 (Construct), 0x82833D20, 0x82833E20; RegisterMessageHandler 0x828248D0 is its COMDAT
 #include "MessageSystem/DebugComponent/CgsDebugComponentMessageFilter.cpp"
 #include "PerfMon/Cpu/CgsPerfMonCpu.cpp"
 #include "PerfMon/Gpu/CgsPerfMonGpu.cpp"

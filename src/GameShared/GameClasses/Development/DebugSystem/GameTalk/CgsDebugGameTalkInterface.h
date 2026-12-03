@@ -64,7 +64,7 @@ namespace CgsDev
 
         CgsGameTalk::GameTalk* mpGameTalk;   // +0x00
         u8                     mPad04[4];    // +0x04 (unused by these methods)
-        s32                    miStage;      // +0x08
+        u32                    miStage;      // +0x08 (ARTIST compares it unsigned: cmplwi 1)
         s32                    miReserved;   // +0x0C
     };
 }
