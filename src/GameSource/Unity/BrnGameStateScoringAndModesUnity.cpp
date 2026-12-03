@@ -26,6 +26,7 @@
 #include "../GameState/ModeManager/Scoring/BrnStuntModeScoring_StuntTypes.cpp"  // holds functions of brnstuntmodescoring.cpp (x360 tree split)
 #include "../GameState/ModeManager/Scoring/BrnStuntModeScoring_Lifecycle.cpp"  // holds functions of brnstuntmodescoring.cpp (x360 tree split)
 #include "../GameState/ModeManager/Scoring/BrnStuntModeScoring_Combo.cpp"  // holds functions of brnstuntmodescoring.cpp (x360 tree split)
+#include "../GameState/ModeManager/Scoring/BrnStuntModeScoring_UpdatePass.cpp"  // holds functions of brnstuntmodescoring.cpp (x360 tree split)
 #include "../GameState/ModeManager/Scoring/BrnStuntModeScoringOnline.cpp"  // X360-only member: ARTIST __FILE__ 0x82023308 between StuntModeScoring and BaseOnlineModeScoring
 #include "../GameState/ModeManager/Scoring/BrnBaseOnlineModeScoring.cpp"
 #include "../GameState/ModeManager/Scoring/BrnRoadRageModeScoring.cpp"
@@ -67,6 +68,3 @@
 #include "../GameState/StreetData/BrnGameStateStreetManager.cpp"
 #include "../GameState/StreetData/BrnStreetManagerDebugComponent.cpp"
 #include "../GameState/StreetData/BrnChallengeHighScoreEntry.cpp"
-// Left out until StuntModeScoring's DWARF tunables are one block (BrnStuntModeScoring.cpp:26..71):
-// ModeManager/Scoring/BrnStuntModeScoring_UpdatePass.cpp (functions of BrnStuntModeScoring.cpp, x360 tree split)
-// repeats _StuntTypes.cpp's file-local copies (KF_STUNT_ATTACK_REVERSE_TAKEOFF_SCORE_MULTIPLIER, ...).

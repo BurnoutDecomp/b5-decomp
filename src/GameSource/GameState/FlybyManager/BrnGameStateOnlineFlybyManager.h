@@ -138,13 +138,13 @@ private:
 
 // The pre-race rivalry message tables: per stat and message style, up to KI_MAX_MESSAGES string-id
 // pairs, unused slots null. CountAvailable* count a row's leading non-null plural ids; the Add*
-// builders pick one entry at random. Defined in the .cpp with the image's contents.
+// builders pick one entry at random. Defined in the .cpp with the image's contents; non-const as DWARF declares them (h:171..173), so ARTIST holds them in .data (KA_NEW_RIVALRY_MESSAGES' first pointer at 0x82CDBA70).
 const s32 KI_MAX_MESSAGES = 5;
-extern const CombinedStringID KA_ONGOING_RIVALRY_MESSAGES
+extern CombinedStringID KA_ONGOING_RIVALRY_MESSAGES
     [OnlineFlybyManager::E_ONGOING_RIVALRY_COUNT][OnlineFlybyManager::E_MESSAGE_STYLE_COUNT][KI_MAX_MESSAGES];
-extern const CombinedStringID KA_NEW_RIVALRY_MESSAGES
+extern CombinedStringID KA_NEW_RIVALRY_MESSAGES
     [OnlineFlybyManager::E_NEW_RIVALRY_COUNT][OnlineFlybyManager::E_MESSAGE_STYLE_COUNT][KI_MAX_MESSAGES];
-extern const CombinedStringID KA_NO_RIVALRY_MESSAGES[OnlineFlybyManager::E_NO_RIVALRY_COUNT];
+extern CombinedStringID KA_NO_RIVALRY_MESSAGES[OnlineFlybyManager::E_NO_RIVALRY_COUNT];
 
 // Post-increment over the three stat enums, asserting the walk never passes the COUNT sentinel.
 inline OnlineFlybyManager::ENoRivalryCompare operator++(OnlineFlybyManager::ENoRivalryCompare& leEnumIndex, int)

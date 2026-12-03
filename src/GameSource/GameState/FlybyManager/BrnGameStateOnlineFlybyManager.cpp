@@ -39,7 +39,7 @@ static const s32 KI_RECENT_ACTIVITY_SECONDS          = 300;
 
 // ---- the pre-race rivalry message tables, as the image holds them. Rows the console leaves
 // short end in null pairs; CountAvailable* stop at the first null plural id. ----
-const CombinedStringID KA_NEW_RIVALRY_MESSAGES[4][OnlineFlybyManager::E_MESSAGE_STYLE_COUNT][KI_MAX_MESSAGES] =
+CombinedStringID KA_NEW_RIVALRY_MESSAGES[4][OnlineFlybyManager::E_MESSAGE_STYLE_COUNT][KI_MAX_MESSAGES] =
 {
     {   // E_NEW_RIVALRY_CURRENT_STATUS
         {   // E_MESSAGE_STYLE_POSITIVE
@@ -107,7 +107,7 @@ const CombinedStringID KA_NEW_RIVALRY_MESSAGES[4][OnlineFlybyManager::E_MESSAGE_
     },
 };
 
-const CombinedStringID KA_ONGOING_RIVALRY_MESSAGES[6][OnlineFlybyManager::E_MESSAGE_STYLE_COUNT][KI_MAX_MESSAGES] =
+CombinedStringID KA_ONGOING_RIVALRY_MESSAGES[6][OnlineFlybyManager::E_MESSAGE_STYLE_COUNT][KI_MAX_MESSAGES] =
 {
     {   // E_ONGOING_RIVALRY_MUGSHOTS_COLLECTED
         {   // E_MESSAGE_STYLE_POSITIVE
@@ -207,7 +207,7 @@ const CombinedStringID KA_ONGOING_RIVALRY_MESSAGES[6][OnlineFlybyManager::E_MESS
     },
 };
 
-const CombinedStringID KA_NO_RIVALRY_MESSAGES[OnlineFlybyManager::E_NO_RIVALRY_COUNT] =
+CombinedStringID KA_NO_RIVALRY_MESSAGES[OnlineFlybyManager::E_NO_RIVALRY_COUNT] =
 {
     { "PRERACE_THEY_TAKEDOWNS_AHEAD", "PRERACE_THEY_TAKEDOWNS_AHEAD_S" },   // E_NO_RIVALRY_TAKEDOWNS
     { "PRERACE_THEY_RIVALS_AHEAD", "PRERACE_THEY_RIVALS_AHEAD_S" },   // E_NO_RIVALRY_TOTAL_RIVALS

@@ -47,13 +47,9 @@
 
 namespace BrnGameState
 {
-    // DECLARE-ONLY: file-scope tunable DEFINED in BrnStuntModeScoring_UpdatePass.cpp as
-    // 1000.0f (X360 flt_82CDB784, VA 0x82CDB784, read big-endian from the decrypted image).
-    // The "pending-score timer not running" sentinel ClearData parks mfPendingScoreTimer at --
-    // a sentinel, not a duration: the consumer guard is `mfPendingScoreTimer >= NOT_STARTED`
-    // (asm 0x8232C19C), so it has to sit above every real timer value. `const` here matches the
-    // definition's linkage; a non-const extern would not bind to it.
-    extern const f32 KF_PENDING_SCORE_TIMER_NOT_STARTED;
+    // The StuntModeScoring tunables this split reads (defined once, in DWARF order, in
+    // BrnStuntModeScoring_Queries.cpp: BrnStuntModeScoring.cpp:26..71).
+    extern f32 KF_PENDING_SCORE_TIMER_NOT_STARTED;
 
     namespace
     {

@@ -78,6 +78,31 @@
 
 namespace BrnGameState
 {
+    // The StuntModeScoring tunables this split reads (defined once, in DWARF order, in
+    // BrnStuntModeScoring_Queries.cpp: BrnStuntModeScoring.cpp:26..71).
+    extern f32 KF_STUNT_ATTACK_SCORE_PER_BURNOUT_CHAINED;
+    extern f32 KF_STUNT_ATTACK_SCORE_PER_HANDBRAKE_TURN;
+    extern f32 KF_STUNT_ATTACK_SCORE_PER_SECOND_OF_AIR;
+    extern f32 KF_STUNT_ATTACK_SCORE_PER_SECOND_DRIFTING;
+    extern f32 KF_STUNT_ATTACK_SCORE_PER_SECOND_OF_BOOST;
+    extern f32 KF_STUNT_ATTACK_SCORE_PER_SECOND_OF_REVERSING;
+    extern f32 KF_STUNT_ATTACK_GOOD_SECONDS_OF_AIR;
+    extern f32 KF_STUNT_ATTACK_GOOD_DEGREES_SPUN;
+    extern f32 KF_STUNT_ATTACK_GOOD_DEGREES_ROLLED;
+    extern f32 KF_STUNT_ATTACK_AWESOME_SECONDS_OF_AIR;
+    extern f32 KF_STUNT_ATTACK_AWESOME_DEGREES_SPUN;
+    extern f32 KF_STUNT_ATTACK_AWESOME_DEGREES_ROLLED;
+    extern f32 KF_STUNT_ATTACK_MIN_SPIN_DEGREES;
+    extern f32 KF_STUNT_ATTACK_MIN_ROLL_DEGREES;
+    extern f32 KF_STUNT_ATTACK_MIN_AIR_TIME;
+    extern f32 KF_STUNT_ATTACK_MIN_DRIFT_TIME;
+    extern f32 KF_STUNT_ATTACK_MIN_BOOST_TIME;
+    extern f32 KF_STUNT_ATTACK_JUMP_REPETITION_RADIUS;
+    extern f32 KF_STUNT_ATTACK_REVERSE_TAKEOFF_SCORE_MULTIPLIER;
+    extern f32 KF_TIME_WITHOUT_STUNT_TO_LOSE_COMBO;
+    extern f32 KF_MIN_SPEED_FOR_REVERSING_STUNT;
+    extern f32 KF_HANDBRAKE_TURN_MIN_ANGLE;
+
     namespace
     {
         // --- StuntModeScoring tuning constants (BrnStuntModeScoring.cpp:40-71 anon ns) -------
@@ -87,42 +112,21 @@ namespace BrnGameState
         // Air / spin / barrel-roll rating thresholds (UpdateAirStunts).
         // NB: names recovered VERBATIM from the PS3 DecFIGS DWARF (BrnGameState:: globals;
         // 0x1E15F0 UpdateAirStunts) -- they replace the round-1 role-guessed spellings.
-        const f32 KF_STUNT_ATTACK_MIN_AIR_TIME            = 0.4f;   // flt_82CDB76C : air gate + AIR-rating input
-        const f32 KF_STUNT_ATTACK_GOOD_SECONDS_OF_AIR     = 0.7f;   // flt_82CDB74C : AIR "good" target
-        const f32 KF_STUNT_ATTACK_AWESOME_SECONDS_OF_AIR  = 1.0f;   // flt_82CDB758 : AIR "awesome" target
-        const f32 KF_STUNT_ATTACK_MIN_SPIN_DEGREES        = 45.0f;  // flt_82CDB764 : spin gate
-        const f32 KF_STUNT_ATTACK_GOOD_DEGREES_SPUN       = 80.0f;  // flt_82CDB750 : spin "good" target
-        const f32 KF_STUNT_ATTACK_AWESOME_DEGREES_SPUN    = 160.0f; // flt_82CDB75C : spin "awesome" target
-        const f32 KF_STUNT_ATTACK_MIN_ROLL_DEGREES        = 180.0f; // flt_82CDB768 : roll gate
-        const f32 KF_STUNT_ATTACK_GOOD_DEGREES_ROLLED     = 160.0f; // flt_82CDB754 : roll "good" target
-        const f32 KF_STUNT_ATTACK_AWESOME_DEGREES_ROLLED  = 320.0f; // flt_82CDB760 : roll "awesome" target
         // NB (not a transcription slip): the roll GATE (180) is above the roll "good" target
         // (160), so any roll that clears the gate is already at least "good" -- barrel rolls are
         // rated GOOD at one half-revolution past the gate and AWESOME at 320 degrees. Both values
         // re-read from the image; the spin triple (45/80/160) is ordered the way you would expect.
-        const f32 KF_STUNT_ATTACK_JUMP_REPETITION_RADIUS  = 4.0f;   // flt_82CDB77C : jump-repeat radius (metres)
-        const f32 KF_STUNT_ATTACK_SCORE_PER_SECOND_OF_AIR = 1000.0f;// flt_82CDB730 : air score rate (PS3 DWARF name)
-        const f32 KF_STUNT_ATTACK_REVERSE_TAKEOFF_SCORE_MULTIPLIER = 2.0f; // flt_82CDB780 : reverse-takeoff bonus mult
         // (X360 0x8232C640 uses this inline flt_82CDB780 multiplier; the PS3 branch refactored
         //  it into a GetTakeOffMultiplier() method -- we keep the X360-faithful inline form.)
 
         // Drift (UpdateDriftStunts).
-        const f32 KF_STUNT_ATTACK_MIN_DRIFT_TIME              = 1.0f;   // flt_82CDB770 : drift gate
-        const f32 KF_STUNT_ATTACK_SCORE_PER_SECOND_DRIFTING  = 300.0f;  // flt_82CDB734 : drift score rate (PS3 DWARF name)
 
         // Boost / burnout (UpdateBoostStunts).
-        const f32 KF_STUNT_ATTACK_MIN_BOOST_TIME             = 0.01f;   // flt_82CDB774 : boost-time gate
-        const f32 KF_STUNT_ATTACK_SCORE_PER_BURNOUT_CHAINED  = 1000.0f; // flt_82CDB724 : burnout (chain) score rate (PS3 DWARF name)
-        const f32 KF_STUNT_ATTACK_SCORE_PER_SECOND_OF_BOOST  = 120.0f;  // flt_82CDB738 : boost score rate (PS3 DWARF name)
 
         // Driving / reverse / handbrake (UpdateDrivingStunts).
         // The reverse-gear cap is NEGATIVE (-25): the gate is `mfSpeedMPH < -25.0f`, i.e. the
         // car must be travelling backwards faster than 25 mph, which is why the signed speed is
         // compared with `<` rather than a magnitude with `>`.
-        const f32 KF_MIN_SPEED_FOR_REVERSING_STUNT             = -25.0f; // flt_82CDB7A4 : reverse-gear speed cap
-        const f32 KF_HANDBRAKE_TURN_MIN_ANGLE                  = 160.0f; // flt_82CDB7A8 : handbrake-turn angle gate
-        const f32 KF_STUNT_ATTACK_SCORE_PER_SECOND_OF_REVERSING = 200.0f;// flt_82CDB740 : reverse-driving score rate (PS3 DWARF name)
-        const f32 KF_STUNT_ATTACK_SCORE_PER_HANDBRAKE_TURN     = 200.0f; // flt_82CDB72C : handbrake-turn flat award (PS3 DWARF name)
 
         // Reverse-takeoff direction test (UpdateAirStunts; the X360 VMX block normalises the
         // player velocity, then dots it with the car forward direction and compares vs a cos

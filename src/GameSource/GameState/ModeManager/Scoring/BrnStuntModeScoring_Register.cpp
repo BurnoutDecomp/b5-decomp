@@ -51,6 +51,17 @@
 
 namespace BrnGameState
 {
+    // The StuntModeScoring tunables this split reads (defined once, in DWARF order, in
+    // BrnStuntModeScoring_Queries.cpp: BrnStuntModeScoring.cpp:26..71).
+    extern f32 KF_STUNT_ATTACK_SCORE_PER_SUPER_JUMP;
+    extern f32 KF_STUNT_ATTACK_SCORE_PER_SUPER_SMASH;
+    extern f32 KF_STUNT_ATTACK_SCORE_PER_BILLBOARD;
+    extern f32 KF_STUNT_ATTACK_SCORE_PER_POWER_PARKING_POINT;
+    extern f32 KF_CONVOY_SLOT_SCORE_MULTIPLIER;
+    extern f32 KF_CONVOY_LEG_DISTANCE_THRESHOLD;
+    extern f32 KF_PENDING_SCORE_PENDING_TIME;
+    extern f32 KF_STUNT_TYPE_REPETITION_TIMEOUT;
+
 
 // ----------------------------------------------------------------------------
 // RegisterStunt -- X360 0x82313370.
@@ -76,7 +87,6 @@ bool StuntModeScoring::RegisterStunt()
             // RECOVERED: flt_82CDB788 (VA 0x82CDB788) == 0.5f -- the "pending time" window the
             // timer is armed with; stored into mfPendingScoreTimer. Same constant (and same value)
             // that UpdateBufferedScore re-arms the timer with in the sibling _UpdatePass.cpp.
-            const f32 KF_PENDING_SCORE_PENDING_TIME = 0.5f;   // flt_82CDB788
             mfPendingScoreTimer = KF_PENDING_SCORE_PENDING_TIME;
         }
         else
@@ -135,9 +145,6 @@ void StuntModeScoring::DealWithStunt(const GameStateModuleIO::WorldStuntAction* 
         // RECOVERED -- the base score each world-stunt element awards, read big-endian from the
         // decrypted X360 image at each flt_ VA. DealWithStunt's asm export (0x8232CEB0) references
         // exactly these three addresses and no other tuning float, which pins the mapping.
-        const f32 KF_SUPER_JUMP_STUNT_SCORE = 2000.0f;  // flt_82CDB718
-        const f32 KF_SUPER_SMASH_STUNT_SCORE = 100.0f;  // flt_82CDB71C
-        const f32 KF_BILLBOARD_STUNT_SCORE = 1000.0f;   // flt_82CDB720
 
         bool       lbScored = false;
         EStuntType leStuntType = E_STUNT_TYPE_INVALID;
@@ -147,7 +154,7 @@ void StuntModeScoring::DealWithStunt(const GameStateModuleIO::WorldStuntAction* 
             case E_STUNT_ELEMENT_TYPE_JUMP:   // 0
                 if (RegisterStunt())
                 {
-                    UpdateScore(KF_SUPER_JUMP_STUNT_SCORE, E_STUNT_TYPE_SUPER_JUMP, false);
+                    UpdateScore(KF_STUNT_ATTACK_SCORE_PER_SUPER_JUMP, E_STUNT_TYPE_SUPER_JUMP, false);
                     leStuntType = E_STUNT_TYPE_SUPER_JUMP;
                     UpdateStuntRating(leStuntType, 0.0f, 0.0f, 0.0f);
                     lbScored = true;
@@ -158,14 +165,14 @@ void StuntModeScoring::DealWithStunt(const GameStateModuleIO::WorldStuntAction* 
                 // SMASH does NOT rate or insert (the asm gotos LABEL_14 with v13 still false).
                 if (RegisterStunt())
                 {
-                    UpdateScore(KF_SUPER_SMASH_STUNT_SCORE, E_STUNT_TYPE_SUPER_SMASH, false);
+                    UpdateScore(KF_STUNT_ATTACK_SCORE_PER_SUPER_SMASH, E_STUNT_TYPE_SUPER_SMASH, false);
                 }
                 break;
 
             case E_STUNT_ELEMENT_TYPE_BILLBOARD:  // 2
                 if (RegisterStunt())
                 {
-                    UpdateScore(KF_BILLBOARD_STUNT_SCORE, E_STUNT_TYPE_BILLBOARD, false);
+                    UpdateScore(KF_STUNT_ATTACK_SCORE_PER_BILLBOARD, E_STUNT_TYPE_BILLBOARD, false);
                     leStuntType = E_STUNT_TYPE_BILLBOARD;
                     UpdateStuntRating(leStuntType, 0.0f, 0.0f, 0.0f);
                     lbScored = true;
@@ -233,8 +240,7 @@ void StuntModeScoring::DealWithPowerPark(const GameStateModuleIO::PowerParkResul
             // RECOVERED: flt_82CDB728 (VA 0x82CDB728) == 100.0f -- the per-rating-point score the
             // power-park award scales by. X360: score = (f32)miOverallRating * flt_82CDB728, and
             // flt_82CDB728 is the ONLY tuning float DealWithPowerPark's asm (0x82321530) references.
-            const f32 KF_POWER_PARK_SCORE_PER_RATING = 100.0f;   // flt_82CDB728
-            const f32 lfScore = static_cast<f32>(lpAction->miOverallRating) * KF_POWER_PARK_SCORE_PER_RATING;
+            const f32 lfScore = static_cast<f32>(lpAction->miOverallRating) * KF_STUNT_ATTACK_SCORE_PER_POWER_PARKING_POINT;
 
             UpdateScore(lfScore, E_STUNT_TYPE_POWER_PARK, true);
 
@@ -267,7 +273,6 @@ void StuntModeScoring::UpdateStuntRepetition(f32 lfDelta)
     // RECOVERED: flt_82CDB7A0 (VA 0x82CDB7A0) == 10.0f -- the repetition-decay timeout the "since
     // last" timer must cross before a stunt type's repetition penalty resets. It is the only
     // tuning float UpdateStuntRepetition's asm (0x82312F38) references.
-    const f32 KF_STUNT_TYPE_REPETITION_TIMEOUT = 10.0f;   // flt_82CDB7A0
 
     for (s32 liStuntTypeIndex = 0; liStuntTypeIndex < 18; ++liStuntTypeIndex)
     {
@@ -363,8 +368,6 @@ void StuntModeScoring::DealWithInProgressStunt(const GameStateModuleIO::OnStuntE
                                                f32 lfDelta, s32 liPlayerActiveRaceCarIndex)
 {
     // Rodata magnitudes recovered from the X360 image (see header note).
-    const f32 KF_CONVOY_LEG_DISTANCE_THRESHOLD = 1.0f;     // flt_82CDB778
-    const f32 KF_CONVOY_SLOT_SCORE_MULTIPLIER  = 100.0f;   // flt_82CDB73C
 
     // 0x28(this) gate: only score while the stunt mode is active.
     if (!mbStuntModeActive)

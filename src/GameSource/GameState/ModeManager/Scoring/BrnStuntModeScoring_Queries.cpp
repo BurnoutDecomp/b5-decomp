@@ -63,6 +63,67 @@
 namespace BrnGameState
 {
     // ------------------------------------------------------------------------
+    // The StuntModeScoring tunables: BrnStuntModeScoring.cpp:26..71 (DWARF), namespace-scope
+    // non-const float32_t in this order, defined ONCE here for every x360 split of the original
+    // file; the other splits redeclare the ones they read `extern`, which in the unity names these
+    // same internal-linkage objects. Internal linkage: ARTIST's readers address several of them
+    // from one anchor register (below), which the XDK does only for data it knows the layout of;
+    // as external globals the unity copies load each by its own symbol (UpdateDriftStunts 46.2 vs
+    // 74.0, UpdateDrivingStunts 43.5 vs 70.2). ARTIST holds them in .data,
+    // 0x82CDB718..0x82CDB7B0, in exactly this order, and the functions that read several of them
+    // address the block from one base register (UpdateAirStunts 0x8232C6B8 anchors on
+    // KF_STUNT_ATTACK_REVERSE_TAKEOFF_SCORE_MULTIPLIER). Two X360-only tunables sit in the block
+    // where the PS3 DWARF has none (0x82CDB73C, 0x82CDB778). KF_MIN_SCORE_AWARD_RECIPROCAL is
+    // initialised from KF_MIN_SCORE_AWARD at start-up (.bss 0x82FADD1C); the two VecFloat
+    // KVF_REVERSE_TAKEOFF_* (:70/:71) are BrnStuntModeScoring_StuntTypes.cpp's.
+    // ------------------------------------------------------------------------
+    static f32 KF_STUNT_ATTACK_SCORE_PER_SUPER_JUMP          = 2000.0f;   // :26  0x82CDB718
+    static f32 KF_STUNT_ATTACK_SCORE_PER_SUPER_SMASH         = 100.0f;    // :27  0x82CDB71C
+    static f32 KF_STUNT_ATTACK_SCORE_PER_BILLBOARD           = 1000.0f;   // :28  0x82CDB720
+    static f32 KF_STUNT_ATTACK_SCORE_PER_BURNOUT_CHAINED     = 1000.0f;   // :29  0x82CDB724
+    static f32 KF_STUNT_ATTACK_SCORE_PER_POWER_PARKING_POINT = 100.0f;    // :30  0x82CDB728
+    static f32 KF_STUNT_ATTACK_SCORE_PER_HANDBRAKE_TURN      = 200.0f;    // :31  0x82CDB72C
+    static f32 KF_STUNT_ATTACK_SCORE_PER_SECOND_OF_AIR       = 1000.0f;   // :32  0x82CDB730
+    static f32 KF_STUNT_ATTACK_SCORE_PER_SECOND_DRIFTING     = 300.0f;    // :33  0x82CDB734
+    static f32 KF_STUNT_ATTACK_SCORE_PER_SECOND_OF_BOOST     = 120.0f;    // :34  0x82CDB738
+    // PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x82CDB73C (DealWithInProgressStunt's per-convoy-slot score).
+    static f32 KF_CONVOY_SLOT_SCORE_MULTIPLIER               = 100.0f;    //      0x82CDB73C
+    static f32 KF_STUNT_ATTACK_SCORE_PER_SECOND_OF_REVERSING = 200.0f;    // :35  0x82CDB740
+    static f32 KF_STUNT_ATTACK_SCORE_PER_DEGREE_SPUN         = 15.0f;     // :36  0x82CDB744
+    static f32 KF_STUNT_ATTACK_SCORE_PER_DEGREE_ROLLED       = 20.0f;     // :37  0x82CDB748
+
+    static f32 KF_STUNT_ATTACK_GOOD_SECONDS_OF_AIR           = 0.7f;      // :40  0x82CDB74C
+    static f32 KF_STUNT_ATTACK_GOOD_DEGREES_SPUN             = 80.0f;     // :41  0x82CDB750
+    static f32 KF_STUNT_ATTACK_GOOD_DEGREES_ROLLED           = 160.0f;    // :42  0x82CDB754
+
+    static f32 KF_STUNT_ATTACK_AWESOME_SECONDS_OF_AIR        = 1.0f;      // :45  0x82CDB758
+    static f32 KF_STUNT_ATTACK_AWESOME_DEGREES_SPUN          = 160.0f;    // :46  0x82CDB75C
+    static f32 KF_STUNT_ATTACK_AWESOME_DEGREES_ROLLED        = 320.0f;    // :47  0x82CDB760
+
+    static f32 KF_STUNT_ATTACK_MIN_SPIN_DEGREES              = 45.0f;     // :50  0x82CDB764
+    static f32 KF_STUNT_ATTACK_MIN_ROLL_DEGREES              = 180.0f;    // :51  0x82CDB768
+    static f32 KF_STUNT_ATTACK_MIN_AIR_TIME                  = 0.4f;      // :52  0x82CDB76C
+    static f32 KF_STUNT_ATTACK_MIN_DRIFT_TIME                = 1.0f;      // :53  0x82CDB770
+    static f32 KF_STUNT_ATTACK_MIN_BOOST_TIME                = 0.01f;     // :54  0x82CDB774
+    // PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x82CDB778 (DealWithInProgressStunt's convoy leg-distance gate).
+    static f32 KF_CONVOY_LEG_DISTANCE_THRESHOLD              = 1.0f;      //      0x82CDB778
+    static f32 KF_STUNT_ATTACK_JUMP_REPETITION_RADIUS        = 4.0f;      // :55  0x82CDB77C
+    static f32 KF_STUNT_ATTACK_REVERSE_TAKEOFF_SCORE_MULTIPLIER = 2.0f;   // :56  0x82CDB780
+    static f32 KF_PENDING_SCORE_TIMER_NOT_STARTED            = 1000.0f;   // :57  0x82CDB784
+    static f32 KF_PENDING_SCORE_PENDING_TIME                 = 0.5f;      // :58  0x82CDB788
+    static f32 KF_TIME_WITHOUT_STUNT_TO_START_COMBO_WARNING  = 0.01f;     // :59  0x82CDB78C
+    static f32 KF_TIME_WITHOUT_STUNT_TO_LOSE_COMBO           = 5.0f;      // :60  0x82CDB790
+    static f32 KF_STUNT_TYPE_REPETITION_SCORE_FALLOFF        = 0.25f;     // :61  0x82CDB794
+    static f32 KF_STUNT_TYPE_BOOST_REPETITION_SCORE_FALLOFF  = 0.15f;     // :62  0x82CDB798
+    static f32 KF_STUNT_TYPE_MINIMUM_LEVEL                   = 0.01f;     // :63  0x82CDB79C
+    static f32 KF_STUNT_TYPE_REPETITION_TIMEOUT              = 10.0f;     // :64  0x82CDB7A0
+    static f32 KF_MIN_SPEED_FOR_REVERSING_STUNT              = -25.0f;    // :65  0x82CDB7A4
+    static f32 KF_HANDBRAKE_TURN_MIN_ANGLE                   = 160.0f;    // :66  0x82CDB7A8
+    static f32 KF_MIN_SCORE_AWARD                            = 5.0f;      // :67  0x82CDB7AC
+    static f32 KF_MIN_SCORE_AWARD_RECIPROCAL                 = 1.0f / KF_MIN_SCORE_AWARD;   // :68  .bss 0x82FADD1C
+    static f32 KF_TIME_DELAY_BEFORE_MODE_END                 = 3.0f;      // :69  0x82CDB7B0
+
+    // ------------------------------------------------------------------------
     // Reconstruction constants (named per CXX_NAMING_CONVENTIONS).
     // ------------------------------------------------------------------------
     namespace
@@ -81,26 +142,6 @@ namespace BrnGameState
         // score / display-score sign tests treat |x| <= this as zero (flt_82020B30 is
         // +eps, flt_82002514 is -eps).
         const f32 KF_SCORE_EPSILON = 1.1920929e-7f;
-
-        // ---- combo-warning tuning pair (the X360 .data float block at 0x82CDB7xx) --------
-        // Both are direct big-endian f32 reads of the decrypted ARTIST basefile at the two
-        // VAs the asm names (image VA - 0x82000000 == file offset), the same recovery route
-        // this TU family already used for flt_82CDB7D0 (== FLT_MAX, cross-checked against the
-        // PS3 export in BrnScoringSystem_Lookup.cpp).
-        //
-        // The warning fires once the combo has gone this long without a scoring stunt. The
-        // threshold is deliberately tiny -- one frame of no stunt arms the HUD warning.
-        const f32 KF_COMBO_WARNING_TIME_THRESHOLD = 0.01f;   // flt_82CDB78C (0x3C23D70A)
-        // ...and the warning's own display span: GetTimeSinceComboWarningActivated saturates
-        // at this value. CROSS-CHECKED: it is the SAME constant UpdateCombo (X360 0x82320FF0)
-        // compares mfTimeSinceLastStunt against to END the combo (`if (v5 > flt_82CDB790)`),
-        // so the HUD warning bar runs 0 -> 5 s and the combo drops exactly when it fills.
-        const f32 KF_COMBO_WARNING_DISPLAY_SPAN   = 5.0f;    // flt_82CDB790 (0x40A00000)
-
-        // TidyStuntScore's pair. The award is the rodata 5.0; the reciprocal is a .bss float the
-        // static initialiser fills with 1.0f / 5.0f before the game runs.
-        const f32 KF_MIN_SCORE_AWARD            = 5.0f;
-        const f32 KF_MIN_SCORE_AWARD_RECIPROCAL = 1.0f / KF_MIN_SCORE_AWARD;
     }
 
     // ------------------------------------------------------------------------
@@ -414,7 +455,7 @@ namespace BrnGameState
         {
             return false;
         }
-        return mfTimeSinceLastStunt >= KF_COMBO_WARNING_TIME_THRESHOLD;   // +0x58
+        return mfTimeSinceLastStunt >= KF_TIME_WITHOUT_STUNT_TO_START_COMBO_WARNING;   // +0x58
     }
 
     // ------------------------------------------------------------------------
@@ -440,8 +481,8 @@ namespace BrnGameState
             return 0.0f;                                        // flt_82001CC0
         }
 
-        const f32 lfElapsed = mfTimeSinceLastStunt - KF_COMBO_WARNING_TIME_THRESHOLD;
-        return (lfElapsed >= KF_COMBO_WARNING_DISPLAY_SPAN) ? KF_COMBO_WARNING_DISPLAY_SPAN
+        const f32 lfElapsed = mfTimeSinceLastStunt - KF_TIME_WITHOUT_STUNT_TO_START_COMBO_WARNING;
+        return (lfElapsed >= KF_TIME_WITHOUT_STUNT_TO_LOSE_COMBO) ? KF_TIME_WITHOUT_STUNT_TO_LOSE_COMBO
                                                             : lfElapsed;   // fsel == min()
     }
 }

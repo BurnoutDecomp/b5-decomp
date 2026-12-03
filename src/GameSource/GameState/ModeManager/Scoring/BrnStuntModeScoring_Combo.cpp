@@ -57,36 +57,11 @@
 
 namespace BrnGameState
 {
-    namespace
-    {
-        // RwMathFPU::IsZero's +/- dead-band (X360 epsilon 1.1920929e-7, the flt_82002514 /
-        // flt_82020B30 rodata pair). Matches the inline idiom the sibling
-        // BrnStuntModeScoring_Lifecycle.cpp / _Queries.cpp use for the same RwMathFPU::IsZero
-        // checks (RwMathFPU has no committed home; the comparison is reproduced inline).
-        // RwMathFPU::IsZero is rwmath's fpu::IsZero (fpu/scalar.h:390, EPSILON tolerance),
+    // The StuntModeScoring tunables this split reads (defined once, in DWARF order, in
+    // BrnStuntModeScoring_Queries.cpp: BrnStuntModeScoring.cpp:26..71).
+    extern f32 KF_TIME_WITHOUT_STUNT_TO_LOSE_COMBO;
+    extern f32 KF_TIME_DELAY_BEFORE_MODE_END;
 
-        // called directly as the assert text names it (ARTIST reads the EPSILON pair).
-        //
-        //
-        //
-
-        // --- StuntModeScoring combo tuning constants (BrnStuntModeScoring.cpp anon-ns block) -----
-        // Names are role-attested from the per-method semantics; the magnitudes are RECOVERED as
-        // direct big-endian f32 reads of the named flt_ addresses out of the decrypted X360 ARTIST
-        // basefile (image VA - 0x82000000 == file offset). Each address was cross-checked against
-        // the referencing method's own asm export: UpdateCombo (0x82320FF0) references flt_82CDB790
-        // and EndCombo (0x823215D8) references flt_82CDB7B0, and neither references the other's.
-        // These stay file-local: when the full BrnStuntModeScoring.cpp is reconstructed it owns the
-        // canonical anonymous-namespace block; delete these and let the shared constants resolve.
-
-        // X360 flt_82CDB790 (VA 0x82CDB790) -- UpdateCombo's "seconds without a scoring stunt
-        // before the combo is lost" threshold (mfTimeSinceLastStunt crossing it auto-ends the combo).
-        f32 KF_TIME_WITHOUT_STUNT_TO_LOSE_COMBO = 5.0f;
-
-        // X360 flt_82CDB7B0 (VA 0x82CDB7B0) -- the delay EndCombo parks mfTimeDelayBeforeModeEnd at
-        // when the combo ends with the time limit already expired (and the run is not endless).
-        f32 KF_TIME_DELAY_BEFORE_MODE_END = 3.0f;
-    }
 
 // ----------------------------------------------------------------------------
 // BeginCombo  --  X360 0x82313428
