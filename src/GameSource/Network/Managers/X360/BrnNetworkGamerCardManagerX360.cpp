@@ -70,6 +70,12 @@ namespace BrnNetwork
     // the idle/no-op update (COMDAT-folded with an empty Destruct in the image).
     void NetworkGamerCardManagerX360::InitialiseUpdateArray()
     {
+        // ARTIST 0x8255E85C..0x8255E86C: the slots are cleared first (three unrolled stores of zero).
+        for (s32 liClear = 0; liClear < KI_NUMBER_OF_SUBSTATES; ++liClear)
+        {
+            mapUpdateFunctions[liClear] = 0;
+        }
+
         mapUpdateFunctions[0] = &NetworkGamerCardManagerX360::UpdateIdle;            // result[20]
         mapUpdateFunctions[1] = &NetworkGamerCardManagerX360::UpdateWaitPlayerInfo;  // result[21]
         mapUpdateFunctions[2] = &NetworkGamerCardManagerX360::UpdateWaitSignInFinish;// result[22]
@@ -85,6 +91,11 @@ namespace BrnNetwork
     // X360 0x82557AC8 -- fill mapActionFunctions and assert every slot is non-null.
     void NetworkGamerCardManagerX360::InitialiseActionArray()
     {
+        for (s32 liClear = 0; liClear < KI_NUMBER_OF_ACTIONS; ++liClear)
+        {
+            mapActionFunctions[liClear] = 0;
+        }
+
         mapActionFunctions[0] = &NetworkGamerCardManagerX360::ActionReqXuidByName;   // result[23]
         mapActionFunctions[1] = &NetworkGamerCardManagerX360::ActionShowSignInUI;    // result[24]
         mapActionFunctions[2] = &NetworkGamerCardManagerX360::ActionShowGamercardUI; // result[25]
@@ -300,40 +311,48 @@ namespace BrnNetwork
         CGS_ASSERT_AT(mpServerInterface->GetPlayerInfoComponent() != 0,
                    "mpServerInterface->GetPlayerInfoComponent()", CGS_ARTIST_FILE, 519);
 
-        u32 luStatus = mpServerInterface->GetPlayerInfoComponent()->GetStatus();
-        if (luStatus == 0)
+        // ARTIST 0x8254CF48: the status compare chain of a switch over the component's EStatus
+        // (cmplwi 1 / blt busy / beq error / cmplwi 3 / blt idle / default).
+        switch (static_cast<u32>(mpServerInterface->GetPlayerInfoComponent()->GetStatus()))
         {
+        case CgsNetwork::ServerInterfaceDirtySock::E_STATUS_BUSY:
             // Busy: nothing to do yet.
-            return 0;
-        }
-        if (luStatus == 1)
-        {
-            // Error: report it, clear it, and abandon the request.
-            CGS_FAIL("ERROR running gamercard process");
+            break;
+        case CgsNetwork::ServerInterfaceDirtySock::E_STATUS_ERROR:
+            // Error: report it (process id and the component's last error code, ARTIST
+            // 0x8254CFDC..0x8254D084, strings 0x8207F894 / 0x8207F884 / 0x8202720C), clear it
+            // and abandon the request.
+            CGS_FAIL_STREAM_AT("ERROR running gamercard process: " << meProcess << ". ErrorCode: "
+                << mpServerInterface->GetPlayerInfoComponent()->GetLastError() << " \n",
+                CGS_ARTIST_FILE, 535);
             mpServerInterface->GetPlayerInfoComponent()->ClearLastError();
             ProcessComplete(0);
-            return 0;
-        }
-        if (luStatus < 3)
-        {
+            break;
+        case CgsNetwork::ServerInterfaceDirtySock::E_STATUS_IDLE:
             // Idle / complete: proceed.
             return 1;
+        default:
+            CGS_FAIL_STREAM_AT("Player info component is in a bad state.\n", CGS_ARTIST_FILE, 554);
+            break;
         }
-
-        CGS_FAIL_STREAM_AT("Player info component is in a bad state.\n", CGS_ARTIST_FILE, 554);
         return 0;
     }
 
     // X360 0x8254D0B0 -- poll the Live notification queue for the sign-in-completed event.
     bool NetworkGamerCardManagerX360::IsSignedInToLive()
     {
-        DWORD     luNotification = 0;
-        ULONG_PTR luParam[3]     = { 0, 0, 0 };
-        if (XNotifyGetNext(mNotifyListener, 0, &luNotification, luParam))
+        // XNotifyGetNext(handle, filter, PDWORD id, PULONG_PTR param): ARTIST passes id at
+        // sp+0x50 and the single param at sp+0x54, with no zero-initialisation of either.
+        DWORD     luNotification;
+        ULONG_PTR luParam;
+        if (XNotifyGetNext(mNotifyListener, 0, &luNotification, &luParam))
         {
-            if (luNotification == static_cast<u32>(KI_NOTIFY_SIGNIN_CHANGED))
+            // ARTIST tests the sign-in id (9) first and lays its body after the invite-id arm,
+            // the compare chain of a two-case switch.
+            switch (luNotification)
             {
-                if (!luParam[0])
+            case KI_NOTIFY_SIGNIN_CHANGED:
+                if (!luParam)
                 {
                     if (XUserGetSigninState(muRequestingControllerPort) == KI_SIGNIN_STATE_LIVE)
                     {
@@ -341,12 +360,12 @@ namespace BrnNetwork
                     }
                     ProcessComplete(0);
                 }
-            }
-            else if (luNotification == static_cast<u32>(KI_NOTIFY_INVITE_ACCEPTED))
-            {
+                break;
+            case KI_NOTIFY_INVITE_ACCEPTED:
                 CGS_FAIL_STREAM_AT("Invite notification processed by Online main menu screen. This could break cross game invites\n",
                     CGS_ARTIST_FILE,
                     605);
+                break;
             }
         }
         return 0;
@@ -380,10 +399,9 @@ namespace BrnNetwork
     }
 
     // X360 0x8254D1A0 -- show a remote player's gamer card by XUID. Only starts from idle.
-    s32 NetworkGamerCardManagerX360::ShowGamerCardForXuid(u32 luRequestingControllerPort,
-                                                          u64 lPlayerXuid)
+    void NetworkGamerCardManagerX360::ShowGamerCardForXuid(u32 luRequestingControllerPort,
+                                                           u64 lPlayerXuid)
     {
-        s32 liResult = 0;
         if (meProcess == KI_PROCESS_NONE)
         {
             CGS_ASSERT_AT(luRequestingControllerPort != KU_NUMBER_OF_PADS,
@@ -395,7 +413,7 @@ namespace BrnNetwork
 
             mRequestedGamerCardXUID    = lPlayerXuid;             // std r28, 0x78
             muRequestingControllerPort = luRequestingControllerPort; // stw r29, 0x80
-            liResult = XUserGetSigninState(luRequestingControllerPort);
+            const s32 liSigninState = XUserGetSigninState(luRequestingControllerPort);
 
             mpCompleteCallback = 0;             // stw 0, 0x98
             miCompleteUserData = 0;                   // stw 0, 0x9C
@@ -404,9 +422,13 @@ namespace BrnNetwork
 
             // Signed in to Live -> jump straight to the show-card process (2); otherwise the
             // sign-in-first process (3).
-            meProcess = (liResult == KI_SIGNIN_STATE_LIVE) ? 2 : 3;   // li 3 / li 2 ; stw 0x88
+            s32 liProcess = 3;
+            if (liSigninState == KI_SIGNIN_STATE_LIVE)
+            {
+                liProcess = 2;
+            }
+            meProcess = liProcess;   // li 3 / li 2 ; stw 0x88
         }
-        return liResult;
     }
 
     // X360 0x8256C9F0 -- show a remote player's gamer card, identifying them by name.
@@ -414,20 +436,18 @@ namespace BrnNetwork
     //     player-parameters host address and arm the show-card process (2).
     //   * Otherwise, when idle, latch the name, query the local sign-in state, and arm the
     //     show process (signed-in -> 0, else 1) keyed by the by-name path.
-    s32 NetworkGamerCardManagerX360::ShowGamerCard(u32 luRequestingControllerPort,
-                                                   const PlayerName* lpPlayerName)
+    void NetworkGamerCardManagerX360::ShowGamerCard(u32 luRequestingControllerPort,
+                                                    const PlayerName* lpPlayerName)
     {
         CgsNetwork::ServerInterfaceGames* lpGameComponent = mpServerInterface->GetGameComponent();
         CGS_ASSERT_AT(lpGameComponent != 0, "lpGameComponent", CGS_ARTIST_FILE, 630);
 
-        s32 liResult = lpGameComponent->IsLocalPlayerInGame();
-        if (liResult)
+        if (lpGameComponent->IsLocalPlayerInGame())
         {
             CGS_ASSERT_STREAM_AT(lpPlayerName->macName[0] != '\0',
                 "Trying to request gamercard for an empty player name\n", CGS_ARTIST_FILE, 636);
 
-            liResult = lpGameComponent->IsPlayerInGame(lpPlayerName->macName);
-            if (liResult)
+            if (lpGameComponent->IsPlayerInGame(lpPlayerName->macName))
             {
                 // Resolve the in-game player's host address (and thence XUID) through the
                 // games component's player parameters. The X360 builds a PlayerParams object
@@ -438,7 +458,7 @@ namespace BrnNetwork
                 lPlayerParams.Prepare();
                 lpGameComponent->GetPlayerParametersByPlayerName(lpPlayerName->macName, &lPlayerParams);
 
-                u64 lHostAddr = 0;
+                u64 lHostAddr;   // written by DirtyAddrToHostAddr: ARTIST does not zero it first
                 DirtyAddrToHostAddr(&lHostAddr, 8, static_cast<const DirtyAddrT*>(lPlayerParams.GetDirtyAddrT()));
 
                 muRequestingControllerPort = luRequestingControllerPort;  // stw r21, 0x80
@@ -449,7 +469,7 @@ namespace BrnNetwork
                 miCompleteUserData = 0;               // *(a1 + 156) = 0
                 miActionIndex      = 0;               // *(a1 + 140) = 0
                 meSubState         = 1;               // *(a1 + 132) = 1
-                return liResult;
+                return;
             }
         }
 
@@ -462,16 +482,21 @@ namespace BrnNetwork
             CGS_ASSERT_STREAM_AT(maRequestedPlayerName.macName[0] != '\0',
                 "Trying to request gamercard for an empty player name\n", CGS_ARTIST_FILE, 663);
 
-            liResult  = XUserGetSigninState(luRequestingControllerPort);
             // Signed in to Live -> process 0 (show), else process 1 (sign-in then show).
-            meProcess = (liResult != KI_SIGNIN_STATE_LIVE);              // *(a1+136) = result != 2
+            if (XUserGetSigninState(luRequestingControllerPort) == KI_SIGNIN_STATE_LIVE)
+            {
+                meProcess = 0;
+            }
+            else
+            {
+                meProcess = 1;
+            }
 
             mpCompleteCallback = 0;             // *(a1 + 152) = 0
             miCompleteUserData = 0;                   // *(a1 + 156) = 0
             miActionIndex      = 0;                   // *(a1 + 140) = 0
             meSubState         = 1;                   // *(a1 + 132) = 1
         }
-        return liResult;
     }
 }
 

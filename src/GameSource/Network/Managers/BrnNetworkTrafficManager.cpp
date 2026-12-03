@@ -1014,26 +1014,30 @@ namespace BrnNetwork
     // =========================================================================
     bool TrafficManager::IsMessageFromBeforeTrafficReset(u16 lu16MessageFrame, NetworkPlayerID lPlayerID)
     {
-        if (mu16LastTrafficResetFrame == CgsNetwork::KU16_INVALID_FRAME)
+        if (mu16LastTrafficResetFrame != CgsNetwork::KU16_INVALID_FRAME)
         {
-            return false;
+            CGS_ASSERT_AT(mpPlayerManager != 0,
+                "mpPlayerManager",
+                CGS_ARTIST_FILE, 1852 /* ARTIST 0x825464AC */);
+            CgsNetwork::NetworkPlayer* lpNetworkPlayer = mpPlayerManager->GetPlayerByID(lPlayerID);
+            CGS_ASSERT_AT(lpNetworkPlayer != 0,
+                "lpNetworkPlayer",
+                CGS_ARTIST_FILE, 1856 /* ARTIST 0x825464E0 */);
+
+            // DWARF BrnNetworkTrafficManager.cpp:1848-1850 declares leRemoteConsoleFrameRate and
+            // lu16MessageComparisonFrame; the local frame rate is read in the call (no local).
+            const CgsSystem::EFrameRate leRemoteConsoleFrameRate = lpNetworkPlayer->GetRemoteConsoleFrameRate();
+            const u16 lu16MessageComparisonFrame = ConvertLocalFrameToReceivedMessageFrame(
+                mu16LastTrafficResetFrame,
+                mpNetworkModule->GetNetworkManager()->GetLocalConsoleFrameRate(),
+                leRemoteConsoleFrameRate);
+
+            if (CgsNetwork::UInt16IsLargerWrapped(lu16MessageComparisonFrame, lu16MessageFrame))
+            {
+                return true;
+            }
         }
-
-        CGS_ASSERT_AT(mpPlayerManager != 0,
-            "mpPlayerManager",
-            CGS_ARTIST_FILE, 1852 /* ARTIST 0x825464AC */);
-        CgsNetwork::NetworkPlayer* lpNetworkPlayer = mpPlayerManager->GetPlayerByID(lPlayerID);
-        CGS_ASSERT_AT(lpNetworkPlayer != 0,
-            "lpNetworkPlayer",
-            CGS_ARTIST_FILE, 1856 /* ARTIST 0x825464E0 */);
-
-        const CgsSystem::EFrameRate leRemoteConsoleFrameRate = lpNetworkPlayer->GetRemoteConsoleFrameRate();
-        const CgsSystem::EFrameRate leLocalConsoleFrameRate  =
-            mpNetworkModule->GetNetworkManager()->GetLocalConsoleFrameRate();
-        const u16 lu16ResetFrameInSenderFrames = ConvertLocalFrameToReceivedMessageFrame(
-            mu16LastTrafficResetFrame, leLocalConsoleFrameRate, leRemoteConsoleFrameRate);
-
-        return CgsNetwork::UInt16IsLargerWrapped(lu16ResetFrameInSenderFrames, lu16MessageFrame);
+        return false;
     }
 
     // =========================================================================

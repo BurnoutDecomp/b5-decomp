@@ -156,14 +156,14 @@ namespace CgsNetwork
 
         if (liMessageType != 0)
         {
-            if (liMessageType == 44)
-            {
-                lStream << "HEADERS";
-            }
-            else
+            if (liMessageType != 44)
             {
                 Message* lpMessage = lpPlayer->GetRegisteredSendMessage(liMessageType);
                 lStream << lpMessage->GetName();
+            }
+            else
+            {
+                lStream << "HEADERS";
             }
         }
         else
@@ -173,8 +173,10 @@ namespace CgsNetwork
 
         lStream << " (kbps)\n";
 
+        const f32 lfBits = static_cast<f32>(liMaxBytes) * 8.0f;
+        const f32 lfKilobits = lfBits * 0.001f;
         DrawBar(liIndex, lacBuffer, KF_DRAWBAR_BASELINE, mfMaxBandwidth, mfMaxBandwidthForGraph,
-                static_cast<f32>(liMaxBytes) * KF_BITS_PER_BYTE * KF_BITS_TO_KILOBITS, lpRender);
+                lfKilobits, lpRender);
     }
 
     // ================================================================================================
@@ -201,24 +203,21 @@ namespace CgsNetwork
                 CompressionAndEncryptionUtils::E_SEND_BANDWIDTH,
                 CompressionAndEncryptionUtils::KI_ALL_PLAYERS,
                 CompressionAndEncryptionUtils::KE_ALL_MESSAGE_TYPES);
-            DrawBar(0, "CompAndEnc Application Bandwidth (kpbs)", KF_DRAWBAR_BASELINE,
-                    mfMaxBandwidth, mfMaxBandwidthForGraph,
-                    static_cast<f32>(liBytes) * KF_BITS_PER_BYTE * KF_BITS_TO_KILOBITS, lpRender);
+            const f32 lfBits0 = static_cast<f32>(liBytes) * 8.0f;
+            DrawBar(0, "CompAndEnc Application Bandwidth (kpbs)", 0.0f,
+                    mfMaxBandwidth, mfMaxBandwidthForGraph, lfBits0 * 0.001f, lpRender);
 
-            DrawBar(1, "DirtySock Application Bandwidth (kpbs)", KF_DRAWBAR_BASELINE,
-                    mfMaxBandwidth, mfMaxBandwidthForGraph,
-                    static_cast<f32>(static_cast<s32>(mpPlayerManager->GetTotalBytesSentToDirtySock()))
-                        * KF_BITS_PER_BYTE * KF_BITS_TO_KILOBITS, lpRender);
+            const f32 lfBits1 = static_cast<f32>(static_cast<s32>(mpPlayerManager->GetTotalBytesSentToDirtySock())) * 8.0f;
+            DrawBar(1, "DirtySock Application Bandwidth (kpbs)", 0.0f,
+                    mfMaxBandwidth, mfMaxBandwidthForGraph, lfBits1 * 0.001f, lpRender);
 
-            DrawBar(2, "DirtySock Actual Bandwidth (kbps)", KF_DRAWBAR_BASELINE,
-                    mfMaxBandwidth, mfMaxBandwidthForGraph,
-                    static_cast<f32>(static_cast<s32>(mpPlayerManager->GetTotalBytesSent()))
-                        * KF_BITS_PER_BYTE * KF_BITS_TO_KILOBITS, lpRender);
+            const f32 lfBits2 = static_cast<f32>(static_cast<s32>(mpPlayerManager->GetTotalBytesSent())) * 8.0f;
+            DrawBar(2, "DirtySock Actual Bandwidth (kbps)", 0.0f,
+                    mfMaxBandwidth, mfMaxBandwidthForGraph, lfBits2 * 0.001f, lpRender);
 
-            DrawBar(3, "DirtySock Estimated Bandwidth with estimated overhead (kbps)", KF_DRAWBAR_BASELINE,
-                    mfMaxBandwidth, mfMaxBandwidthForGraph,
-                    static_cast<f32>(static_cast<s32>(mpPlayerManager->GetTotalBytesSentWithOverhead()))
-                        * KF_BITS_PER_BYTE * KF_BITS_TO_KILOBITS, lpRender);
+            const f32 lfBits3 = static_cast<f32>(static_cast<s32>(mpPlayerManager->GetTotalBytesSentWithOverhead())) * 8.0f;
+            DrawBar(3, "DirtySock Estimated Bandwidth with estimated overhead (kbps)", 0.0f,
+                    mfMaxBandwidth, mfMaxBandwidthForGraph, lfBits3 * 0.001f, lpRender);
 
             liIndex = 4;
         }

@@ -20,7 +20,7 @@ namespace CgsNetwork
                       "liNumBits > 0 && liNumBits <= KI_MAX_BITS", CGS_ARTIST_FILE, 107);
 
         // A full-width field shifts the all-ones mask by zero.
-        const u64 luMask = ~0ull >> (KI_MAX_BITS - liNumBits);
+        const u64 luMask = (1ull << liNumBits) - 1;
         const u64 luMaskedValue = luValue & luMask;
         const s32 liEndPosition = miBitWritePosition + liNumBits;
         if (liEndPosition > miBufferSizeInBits)
@@ -51,6 +51,12 @@ namespace CgsNetwork
 
     u64 BitStream::GetBits(s32 liNumBits)
     {
+        // Locals as DWARF CgsBitStream.cpp:154-157 / :165-166 declares them.
+        u64 luFirstValue;
+        u64 luSecondValue;
+        s32 liBitsInFirstWord;
+        s32 liBitsInSecondWord;
+
         CGS_ASSERT_AT(liNumBits > 0 && liNumBits <= KI_MAX_BITS,
                       "liNumBits > 0 && liNumBits <= KI_MAX_BITS", CGS_ARTIST_FILE, 160);
         CGS_ASSERT_AT(miBitReadPosition + liNumBits <= miBufferSizeInBits,
@@ -58,21 +64,20 @@ namespace CgsNetwork
         CGS_ASSERT_AT(miBitReadPosition + liNumBits <= miBitWritePosition,
                       "miBitReadPosition + liNumBits <= miBitWritePosition", CGS_ARTIST_FILE, 164);
 
-        const s32 liReadPosition = miBitReadPosition;
-        const s32 liBitOffset = liReadPosition & 63;
-        const s32 liWordNum = liReadPosition >> 6;
-        const s32 liEndPosition = liReadPosition + liNumBits;
-        const s32 liBitsInFirstWord = 64 - liBitOffset;
-        const s32 liBitsInSecondWord = liNumBits - liBitsInFirstWord;
+        s32 liBitOffset = miBitReadPosition & 63;
+        s32 liWordNum = miBitReadPosition >> 6;
+        const s32 liEndPosition = miBitReadPosition + liNumBits;
+        liBitsInFirstWord = 64 - liBitOffset;
+        liBitsInSecondWord = liNumBits - liBitsInFirstWord;
         miBitReadPosition = liEndPosition;
 
         if (liBitsInSecondWord > 0)
         {
-            const u64 luFirstValue = mpuBuffer[liWordNum] & ((1ull << liBitsInFirstWord) - 1);
-            const u64 luSecondValue = mpuBuffer[liWordNum + 1] >> (64 - liBitsInSecondWord);
+            luFirstValue = mpuBuffer[liWordNum] & ((1ull << liBitsInFirstWord) - 1);
+            luSecondValue = mpuBuffer[liWordNum + 1] >> (64 - liBitsInSecondWord);
             return (luFirstValue << liBitsInSecondWord) + luSecondValue;
         }
-        const u64 luMask = ~0ull >> (KI_MAX_BITS - liNumBits);
+        const u64 luMask = (1ull << liNumBits) - 1;
         return (mpuBuffer[liWordNum] >> (liBitsInFirstWord - liNumBits)) & luMask;
     }
 }

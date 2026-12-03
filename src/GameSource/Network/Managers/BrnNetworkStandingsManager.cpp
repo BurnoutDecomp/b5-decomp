@@ -263,7 +263,7 @@ namespace BrnNetwork
         else
         {
             lpStandingsData->mEliminatorNetworkPlayerID =
-                mpNetworkModule->GetGameStateToNetworkInterface()->GetNetworkPlayerID(
+                mpNetworkModule->GetNetworkPlayerID(
                     lpFinishedModeAction->meEliminatorIndex);
         }
 
@@ -452,7 +452,7 @@ namespace BrnNetwork
 
         lpResultsData->mbValid = true;
         lpResultsData->meActiveRaceCarIndex =
-            mpNetworkModule->GetGameStateToNetworkInterface()->GetActiveRaceCarIndex(lPlayerID);
+            mpNetworkModule->GetActiveRaceCarIndex(lPlayerID);
 
         lpResultsData->mFinishTime        = lpStandingsData->mFinishTime;
         lpResultsData->mfDistanceToFinish = lpStandingsData->mfDistanceFromFinish;
@@ -466,7 +466,7 @@ namespace BrnNetwork
         else
         {
             lpResultsData->meEliminatorIndex =
-                mpNetworkModule->GetGameStateToNetworkInterface()->GetActiveRaceCarIndex(
+                mpNetworkModule->GetActiveRaceCarIndex(
                     lpStandingsData->mEliminatorNetworkPlayerID);
         }
 

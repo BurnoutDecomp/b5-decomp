@@ -106,12 +106,14 @@ namespace BrnNetwork
 
         // X360 0x8256C9F0 -- show a remote player's gamer card, identifying them by name. If
         // the player is in the current game their XUID is resolved through the games component;
-        // otherwise their XUID is resolved by-name. Called by BrnNetwork::StateManager.
-        s32 ShowGamerCard(u32 luRequestingControllerPort, const PlayerName* lpPlayerName);
+        // otherwise their XUID is resolved by-name. Called by BrnNetwork::StateManager, which
+        // drops the result. void: ARTIST's epilogue (0x8256CBC4) leaves r3 as the last callee
+        // returned it on every path, with no move of a result into r3.
+        void ShowGamerCard(u32 luRequestingControllerPort, const PlayerName* lpPlayerName);
 
         // X360 0x8254D1A0 -- show a remote player's gamer card, identifying them directly by
         // XUID. Called by BrnNetwork::StateManager.
-        s32 ShowGamerCardForXuid(u32 luRequestingControllerPort, u64 lPlayerXuid);
+        void ShowGamerCardForXuid(u32 luRequestingControllerPort, u64 lPlayerXuid);
 
     private:
         // -- dispatch-table builders (called by Construct) ----------------------------------

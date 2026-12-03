@@ -169,10 +169,14 @@ namespace CgsNetwork
     {
         CGS_ASSERT_AT(mpLobbyRank != 0, "mpLobbyRank", CGS_ARTIST_FILE, 326);
 
-        const s32 liNoOfCategories = LobbyRankCategoryCount(mpLobbyRank);
-        CGS_ASSERT_STREAM_AT(liNoOfCategories >= 0,
-            "Error getting categories, likely not connected to server. Error code: " << liNoOfCategories << "\n", CGS_ARTIST_FILE, 332);
-        return (liNoOfCategories < 0) ? 0 : liNoOfCategories;
+        const s32 liNumberOfCategories = LobbyRankCategoryCount(mpLobbyRank);
+        if (liNumberOfCategories < 0)
+        {
+            CGS_FAIL_STREAM_AT(
+                "Error getting categories, likely not connected to server. Error code: " << liNumberOfCategories << "\n", CGS_ARTIST_FILE, 332);
+            return 0;
+        }
+        return liNumberOfCategories;
     }
 
     s32 ServerInterfaceRankings::GetNumberOfIndexes(s32 liCategory)
