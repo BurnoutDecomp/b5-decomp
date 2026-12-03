@@ -35,7 +35,7 @@ namespace CgsMemory { class HeapMalloc; }   // GameShared/GameClasses/Memory/Cgs
 namespace renderengine { class Texture; }   // ParticleRenderData::mpEnvironmentMap (pointer-only)
 namespace BrnResource { namespace GameDataIO { class AllocatorList; } }   // Prepare's allocator list (pointer-only)
 namespace BrnGame { struct DispatchThreadInputBuffer; }                  // GenerateRenderRequests / PreRenderUpdate target (pointer-only)
-namespace BrnDirector { namespace Camera { class Camera; } }              // Update's camera (pointer-only)
+namespace BrnDirector { namespace Camera { struct Camera; } }              // Update's camera (pointer-only)
 struct cTime;   // Lion SDK time (mpLionCurrentTime, pointer-only).
                 // ⚠ `struct`, NOT `class`: cTime.h defines it as a struct, and MSVC mangles the two
                 // class-keys differently (U vs V) -- the same trap ParticleRender.h documents for

@@ -52,7 +52,7 @@ struct VehicleRef;
 namespace Camera
 {
 
-class Camera;   // the camera being driven (its mEffects.mfSimTimeScale is the slow-motion slot)
+struct Camera;  // the camera being driven (its mEffects.mfSimTimeScale is the slow-motion slot)
 
 // ----------------------------------------------------------------------------
 // BrnDirector::Camera::ImpactSlomoController (DWARF BehaviourBystanderCam.h:44)

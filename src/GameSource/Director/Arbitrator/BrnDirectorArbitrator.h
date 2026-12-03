@@ -55,7 +55,7 @@ namespace BrnDirector
     // state headers above through Camera::Camera).
     namespace Camera
     {
-        class Camera;
+        struct Camera;
         // The three special-cam behaviours the arbitrator's debug + final-elite handles own.
         // Forward-declared (the handles only need the type name to be embeddable; the bodies
         // that touch the live behaviour live in the declaration-only Update / UpdateDebugCameras).
