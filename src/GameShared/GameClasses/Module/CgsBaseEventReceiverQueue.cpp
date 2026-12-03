@@ -12,13 +12,6 @@ namespace
     const char KAC_RECEIVER_QUEUE_FILE[] =
         "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\module\\CgsEventReceiverQueue.h";
 
-    struct CBufferEntry
-    {
-        s32 miID;
-        s32 miSize;
-    };
-    CGS_STATIC_ASSERT(sizeof(CBufferEntry) == 8, "ARTIST event entry header");
-
     s32 GetEventPaddingSize(s32 liTotalEventSize, s32 liAlignment)
     {
         const s32 liRemainder = liTotalEventSize % liAlignment;
@@ -58,6 +51,8 @@ BaseEventReceiverQueue* BaseEventReceiverQueue::Clear()
 // ARTIST 82663928 writes the entry header before advancing to the payload.
 bool BaseEventReceiverQueue::AddEvent(const Event* lpEvent, s32 liType, s32 liSize)
 {
+    CGS_STATIC_ASSERT(sizeof(CBufferEntry) == 8, "ARTIST event entry header");
+
     const s32 liTotalEventSize = liSize + static_cast<s32>(sizeof(CBufferEntry));
     const s32 liPadding = GetEventPaddingSize(liTotalEventSize, miAlignment);
 
@@ -72,21 +67,6 @@ bool BaseEventReceiverQueue::AddEvent(const Event* lpEvent, s32 liType, s32 liSi
     miWriteOffset += liPadding + liSize;
     ++miCount;
     return true;
-}
-
-// Read the first queued event at miStartOffset (the X360 ProcessReceiverQueue inlines this).
-s32 BaseEventReceiverQueue::GetFirstEvent(const Event** lppEventData, s32* lpiSize) const
-{
-    if (miCount <= 0)
-    {
-        *lppEventData = 0;
-        *lpiSize = 0;
-        return -1;
-    }
-    const CBufferEntry* lpEntry = reinterpret_cast<const CBufferEntry*>(mpBuffer + miStartOffset);
-    *lppEventData = reinterpret_cast<const Event*>(lpEntry + 1);
-    *lpiSize = lpEntry->miSize;
-    return lpEntry->miID;
 }
 
 // ARTIST 82204690 validates and advances the caller's previous payload position.

@@ -35,8 +35,22 @@ namespace CgsModule
         // @ 0x82663928 - append an event (copies liSize payload bytes); record = [type][size][payload][pad].
         bool AddEvent(const Event* lpEvent, s32 liType, s32 liSize);
 
-        // Read the first queued event (X360 ProcessReceiverQueue inlines this at miStartOffset).
-        s32 GetFirstEvent(const Event** lppEventData, s32* lpiSize) const;
+        // Read the first queued event at miStartOffset. DWARF CgsEventReceiverQueue.h:51 declares it in the
+        // header and ARTIST has no out-of-line copy: every caller inlines it (e.g. GuiModule::
+        // UpdateCarPoolValidation 0x825143C4..0x825143E0).
+        s32 GetFirstEvent(const Event** lppEventData, s32* lpiSize) const
+        {
+            if (miCount <= 0)
+            {
+                *lppEventData = 0;
+                *lpiSize = 0;
+                return -1;
+            }
+            const CBufferEntry* lpEntry = reinterpret_cast<const CBufferEntry*>(mpBuffer + miStartOffset);
+            *lppEventData = reinterpret_cast<const Event*>(lpEntry + 1);
+            *lpiSize = lpEntry->miSize;
+            return lpEntry->miID;
+        }
 
         // @ 0x82204690 - given the previous event's payload pointer, return the next event (-1 at end).
         s32 GetNextEvent(const Event* lpPrevData, const Event** lppNextData, s32* lpiSize) const;
@@ -49,6 +63,13 @@ namespace CgsModule
         s32 GetLength() const { return miCount; }
 
     protected:
+        // DWARF CgsEventReceiverQueue.h:87 -- the per-record header.
+        struct CBufferEntry
+        {
+            s32 miID;     // h:89
+            s32 miSize;   // h:90
+        };
+
         u8*  mpBuffer;        // [0] backing buffer base address (set by Construct)
         s32  miWriteOffset;   // [1] current write byte-offset (also the drain end)
         s32  miCount;         // [2] queued event count
