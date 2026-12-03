@@ -84,6 +84,10 @@ FLAGS = [
 #   src/SDKs/EATech/rwcore/filesys/: /Os. The RenderWare core filesys library (BB_filesys.cpp),
 #   0x82BBD3E0..0x82BC0A50: 44 of 82 functions, e.g. DeviceDriver::DeviceDriver 0x82BBD564,
 #   Handle::~Handle 0x82BBD6B8, Stream::getfreerequest 0x82BBD730, Stream::queuerequest 0x82BBD7BC.
+#   src/SDKs/Realmc/: /Os. Realmc: RealmcIface 0x82B51928..0x82B57CE8, 44 of 123 functions, e.g.
+#   SaveCheckParams::SaveCheckParams 0x82B51E98, MemcardInterfaceImpl::Update 0x82B52494; RealmcCore
+#   0x82C447C0..0x82C478A4, 14 of 73, e.g. Locale::GetString 0x82C449E4, MessageQueue::Initialize
+#   0x82C44C68.
 PATH_FLAGS = {
     "vendor/dirtysdk/": ["/GF-"],
     "src/GameShared/Jobs/PolygonSoupTester/": ["/Od", "/Ob0"],
@@ -94,6 +98,7 @@ PATH_FLAGS = {
     "src/vendor/renderware/physics/": ["/Os"],
     "vendor/renderware/src/rw/physics/": ["/Os"],
     "src/SDKs/EATech/rwcore/filesys/": ["/Os"],
+    "src/SDKs/Realmc/": ["/Os"],
 }
 
 
