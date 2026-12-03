@@ -22,12 +22,17 @@ Unresolved (LNK2001/LNK2019) and duplicate (LNK2005) symbols are never stubbed:
 they are grouped by source folder in diagnostics.json and the script exits 1.
 
 Usage (from anywhere; paths relative to the tree unless absolute):
-  python -B tools/x360/build_xex.py --compile --jobs 4 --out build/x360/xex
-  python -B tools/x360/build_xex.py --objects build/x360/xex/objects --out build/x360/xex
+  python -B tools/x360/build_xex.py --compile --jobs 6
+  python -B tools/x360/build_xex.py --objects <out>/objects
+Output: <out>/<commit-date>_<head12>/default.xex (plus the PE, map, link inputs and the
+verification), and <out>/latest/ refreshed with the newest verified build. The default <out>
+is build/x360/xex in the workflow checkout (the folder holding the nearest build.config.toml
+above the tree), beside the PC build's build/game/; a tree with no such folder above it uses
+its own build/x360/xex.
 Options:
   --sdk DIR          extracted XDK root; else BRN_XDK, else [x360].xdk from the nearest
                      build.config.toml above the tree, else XEDK
-  --out DIR          output root: objects/ (with --compile) and link-<head12>/
+  --out DIR          output root: objects/ (with --compile), <date>_<head12>/ and latest/
   --objects DIR      folder holding compile-results.json (default <out>/objects)
   --exclusions FILE  JSON {"exclusions": {source: reason}} of sources never linked
   --xex-config FILE  /XEXCONFIG input (default the r161 execution-id-raw.xml)
@@ -87,6 +92,19 @@ def find_sdk(arg):
     if os.environ.get("XEDK"):
         return Path(os.environ["XEDK"]).resolve()
     raise SystemExit("No XDK: pass --sdk, set BRN_XDK or [x360].xdk in build.config.toml")
+
+
+def workflow_root():
+    """The checkout holding build.config.toml above the tree (the PC build's build/ lives there)."""
+    for folder in TREE.parents:
+        if (folder / "build.config.toml").is_file():
+            return folder
+    return None
+
+
+def default_out():
+    root = workflow_root()
+    return (root or TREE) / "build" / "x360" / "xex"
 
 
 def native_sources():
@@ -158,7 +176,7 @@ def diagnostics(text, object_source):
 def main():
     cli = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     cli.add_argument("--sdk")
-    cli.add_argument("--out", default="build/x360/xex")
+    cli.add_argument("--out")
     cli.add_argument("--objects")
     cli.add_argument("--compile", action="store_true")
     cli.add_argument("--jobs", type=int, default=4)
@@ -170,10 +188,12 @@ def main():
     args = cli.parse_args()
 
     sdk = find_sdk(args.sdk)
-    if git("status", "--porcelain", "--untracked-files=no").strip() and not args.allow_dirty:
+    dirty = bool(git("status", "--porcelain", "--untracked-files=no").strip())
+    if dirty and not args.allow_dirty:
         raise SystemExit("Tracked changes in the tree; commit nothing, pass --allow-dirty to link anyway")
     head = git("rev-parse", "HEAD").strip()
-    out_root = resolve(args.out)
+    commit_date = git("log", "-1", "--format=%cs", head).strip()
+    out_root = resolve(args.out) if args.out else default_out()
     objects = resolve(args.objects) if args.objects else out_root / "objects"
     sources = native_sources()
 
@@ -211,7 +231,7 @@ def main():
     image_tool = sdk / "bin/win32/imagexex.exe"
     config = resolve(args.xex_config)
 
-    out = out_root / f"link-{head[:12]}"
+    out = out_root / f"{commit_date}_{head[:12]}{'_dirty' if dirty else ''}"
     if out.exists():
         raise SystemExit(f"Output already exists: {out}")
     temp = out / "temp"
@@ -264,6 +284,15 @@ def main():
     verified = json.loads(verification.read_bytes())
     if verified.get("status") != "pass" or sha(out / "default.xex") != verified["xex_sha256"]:
         raise SystemExit("Verification failed or default.xex hash mismatch")
+    if not dirty:
+        # latest/ always holds the newest verified build of a pushed-state tree, never a dirty one.
+        latest = out_root / "latest"
+        latest.mkdir(parents=True, exist_ok=True)
+        for name in ("default.xex", "result.json", "mapped-image-verification.json"):
+            shutil.copyfile(out / name, latest / name)
+        (latest / "BUILD.txt").write_text(
+            f"x360 {head}\ncommit date {commit_date}\nbuild folder {out.name}\n"
+            f"default.xex sha256 {verified['xex_sha256']}\n", encoding="utf-8")
     print(out / "default.xex")
     return 0
 
