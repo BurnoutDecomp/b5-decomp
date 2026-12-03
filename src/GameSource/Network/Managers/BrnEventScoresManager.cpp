@@ -404,13 +404,12 @@ namespace BrnNetwork
             for ( u32 luIndex = 0; luIndex < luCount; ++luIndex )
             {
                 ++miUploadCount;
-                LocalEventScoreUploadData& lrRecord = maPendingUploads[luIndex];
-                const s32 liScoreboardIndex = GetScoreboardIndexForEvent( lrRecord.mu64EventID,
-                                                                          lrRecord.meGameMode );
+                const s32 liScoreboardIndex = GetScoreboardIndexForEvent( maPendingUploads[luIndex].mu64EventID,
+                                                                          maPendingUploads[luIndex].meGameMode );
                 // SetScoreData(scoreboardIndex, score, gameMode); stops once the batch is full.
                 if ( lEventScoreUploadData.SetScoreData( liScoreboardIndex,
-                                                         static_cast<s32>( lrRecord.muScore ),
-                                                         lrRecord.meGameMode ) )
+                                                         static_cast<s32>( maPendingUploads[luIndex].muScore ),
+                                                         maPendingUploads[luIndex].meGameMode ) )
                 {
                     break;
                 }

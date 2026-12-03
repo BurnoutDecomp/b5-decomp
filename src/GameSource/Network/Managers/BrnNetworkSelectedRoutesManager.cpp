@@ -57,16 +57,15 @@ namespace BrnNetwork
 
         for (s32 liPlayerIndex = 0; liPlayerIndex < KI_MAX_PLAYERS; ++liPlayerIndex)
         {
-            SelectedRoutesData& lData = maSelectedRoutesData[liPlayerIndex];
 
             for (s32 liRoundNum = 0; liRoundNum < KI_MAX_ROUNDS; ++liRoundNum)
-                lData.mau16FrameNumRoundSent[liRoundNum] = 0;
+                maSelectedRoutesData[liPlayerIndex].mau16FrameNumRoundSent[liRoundNum] = 0;
 
-            lData.mPlayerID = KI_INVALID_PLAYER_ID;
-            lData.mMessageSend.Construct();
-            lData.mMessageRecv.Construct();
-            lData.mRoundsSent.UnSetAll();
-            lData.mRoundsReceived.UnSetAll();
+            maSelectedRoutesData[liPlayerIndex].mPlayerID = KI_INVALID_PLAYER_ID;
+            maSelectedRoutesData[liPlayerIndex].mMessageSend.Construct();
+            maSelectedRoutesData[liPlayerIndex].mMessageRecv.Construct();
+            maSelectedRoutesData[liPlayerIndex].mRoundsSent.UnSetAll();
+            maSelectedRoutesData[liPlayerIndex].mRoundsReceived.UnSetAll();
         }
     }
 
@@ -107,16 +106,15 @@ namespace BrnNetwork
     {
         for (s32 liPlayerIndex = 0; liPlayerIndex < KI_MAX_PLAYERS; ++liPlayerIndex)
         {
-            SelectedRoutesData& lData = maSelectedRoutesData[liPlayerIndex];
 
             for (s32 liRoundNum = 0; liRoundNum < KI_MAX_ROUNDS; ++liRoundNum)
-                lData.mau16FrameNumRoundSent[liRoundNum] = 0;
+                maSelectedRoutesData[liPlayerIndex].mau16FrameNumRoundSent[liRoundNum] = 0;
 
-            lData.mPlayerID = KI_INVALID_PLAYER_ID;
-            lData.mMessageSend.Construct();
-            lData.mMessageRecv.Construct();
-            lData.mRoundsSent.UnSetAll();
-            lData.mRoundsReceived.UnSetAll();
+            maSelectedRoutesData[liPlayerIndex].mPlayerID = KI_INVALID_PLAYER_ID;
+            maSelectedRoutesData[liPlayerIndex].mMessageSend.Construct();
+            maSelectedRoutesData[liPlayerIndex].mMessageRecv.Construct();
+            maSelectedRoutesData[liPlayerIndex].mRoundsSent.UnSetAll();
+            maSelectedRoutesData[liPlayerIndex].mRoundsReceived.UnSetAll();
         }
 
         mpNetworkModule = 0;

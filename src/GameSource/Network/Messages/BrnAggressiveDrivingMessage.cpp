@@ -68,13 +68,12 @@ namespace BrnNetwork
 
         for (s32 liIndex = 0; liIndex < miNumberOfAggressiveMoves; ++liIndex)
         {
-            AggressiveMoveData& lrRecord = maAggressiveMoveDataArray[liIndex];
-            lrRecord.meAggressiveMoveType      = E_AGGRESSIVE_MOVE_TAKE_DOWN;   // 0
-            lrRecord.meTakedownType            = BrnGameState::E_TAKEDOWN_NONE; // -1
-            lrRecord.mAggressorNetworkPlayerID = 0;
-            lrRecord.mVictimNetworkPlayerID    = 0;
-            lrRecord.mbMarkedMan               = false;
-            lrRecord.mbSettledScore            = false;
+            maAggressiveMoveDataArray[liIndex].meAggressiveMoveType      = E_AGGRESSIVE_MOVE_TAKE_DOWN;   // 0
+            maAggressiveMoveDataArray[liIndex].meTakedownType            = BrnGameState::E_TAKEDOWN_NONE; // -1
+            maAggressiveMoveDataArray[liIndex].mAggressorNetworkPlayerID = 0;
+            maAggressiveMoveDataArray[liIndex].mVictimNetworkPlayerID    = 0;
+            maAggressiveMoveDataArray[liIndex].mbMarkedMan               = false;
+            maAggressiveMoveDataArray[liIndex].mbSettledScore            = false;
         }
 
         return CgsNetwork::Message::GetPackedMessageSize();

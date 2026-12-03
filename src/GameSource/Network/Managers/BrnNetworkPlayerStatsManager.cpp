@@ -1044,37 +1044,36 @@ namespace BrnNetwork
     {
         for (s32 liEntryIndex = 0; liEntryIndex < KI_NUMBER_OF_STATS_UPDATE_ENTRIES; ++liEntryIndex)
         {
-            StatsUpdateEntry& lEntry = maStatsUpdateEntry[liEntryIndex];
-            if (lEntry.mPlayerID == CgsNetwork::K_INVALID_PLAYER_ID)
+            if (maStatsUpdateEntry[liEntryIndex].mPlayerID == CgsNetwork::K_INVALID_PLAYER_ID)
             {
                 continue;
             }
 
-            if (lEntry.mbOutOfDate
-                && mpNetworkManager->GetPlayerManager()->IsPlayerTurnToSendRoundRobinMessage(lEntry.mPlayerID, true, 0))
+            if (maStatsUpdateEntry[liEntryIndex].mbOutOfDate
+                && mpNetworkManager->GetPlayerManager()->IsPlayerTurnToSendRoundRobinMessage(maStatsUpdateEntry[liEntryIndex].mPlayerID, true, 0))
             {
                 const NetworkPlayerStats* lpLocalPlayerStats = GetLocalPlayerStats();
                 CGS_ASSERT_AT(lpLocalPlayerStats != 0,
                     "lpLocalPlayerStats",
                     CGS_ARTIST_FILE, 1156 /* ARTIST 0x8255A280 */);
 
-                lEntry.mSendMessage.PrepareForSend(
+                maStatsUpdateEntry[liEntryIndex].mSendMessage.PrepareForSend(
                     mpNetworkManager->GetTimeManager()->GetU16FrameCount(),
                     *lpLocalPlayerStats->GetStatValuePtr(NetworkPlayerStats::E_STATS_VALUE_CHALLENGES_COMPLETED),
                     *lpLocalPlayerStats->GetStatValuePtr(NetworkPlayerStats::E_STATS_VALUE_NUMBER_OF_RIVALS),
                     *lpLocalPlayerStats->GetStatValuePtr(NetworkPlayerStats::E_STATS_VALUE_ACHIEVEMENTS_EARNT),
                     *lpLocalPlayerStats->GetStatValuePtr(NetworkPlayerStats::E_STATS_VALUE_TAKEDOWNS));
-                lEntry.mbOutOfDate = false;
+                maStatsUpdateEntry[liEntryIndex].mbOutOfDate = false;
             }
 
             s32 liRemoteNumberOfChallenges;
             s32 liRemoteNumberOfRivals;
             s32 liRemoteNumberOfAchievements;
             s32 liRemoteNumberOfTakedowns;
-            if (lEntry.mRecieveMessage.Retrieve(&liRemoteNumberOfChallenges, &liRemoteNumberOfRivals,
+            if (maStatsUpdateEntry[liEntryIndex].mRecieveMessage.Retrieve(&liRemoteNumberOfChallenges, &liRemoteNumberOfRivals,
                                                 &liRemoteNumberOfAchievements, &liRemoteNumberOfTakedowns))
             {
-                UpdatePlayersStats(lEntry.mPlayerID, liRemoteNumberOfChallenges, liRemoteNumberOfRivals,
+                UpdatePlayersStats(maStatsUpdateEntry[liEntryIndex].mPlayerID, liRemoteNumberOfChallenges, liRemoteNumberOfRivals,
                                    liRemoteNumberOfAchievements, liRemoteNumberOfTakedowns);
             }
         }
