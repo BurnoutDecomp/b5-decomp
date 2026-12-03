@@ -1181,26 +1181,26 @@ const BrnResource::ChallengeListEntry* ChallengeManager::GetChallengeFromID(CgsI
 {
     CGS_ASSERT_AT(mpFreeburnChallengeList != 0, "mpFreeburnChallengeList", CGS_ARTIST_FILE, 2542);
 
-    const BrnResource::ChallengeListEntry* lpChallenge = 0;
-    const s32 liChallengeIndex = mpFreeburnChallengeList->GetChallengeIndex(lChallengeID);
+    // DWARF local lpResult (cpp:2339 on PS3). ARTIST reads the list pointer once after the assert and
+    // keeps it in r31 across both calls (0x8233B194), so the source holds it in a local.
+    const BrnResource::ChallengeList* lpList = mpFreeburnChallengeList;
+    const BrnResource::ChallengeListEntry* lpResult;
+    const s32 liChallengeIndex = lpList->GetChallengeIndex(lChallengeID);
     if (liChallengeIndex >= 0)
     {
-        lpChallenge = mpFreeburnChallengeList->GetChallengeData(liChallengeIndex);
+        lpResult = lpList->GetChallengeData(liChallengeIndex);
     }
-
-    if (lpChallenge == 0)
+    else
     {
-        char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-        CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-        lStrStream << "Could not find challenge " << static_cast<u64>(lChallengeID)
-                   << " from list of " << static_cast<s32>(mpFreeburnChallengeList->GetChallengeCount())
-                   << " challenges";
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);
-        CgsDev::Assert::EndAssert();
+        lpResult = 0;
     }
 
-    return lpChallenge;
+    CGS_ASSERT_STREAM_AT(lpResult != 0,
+                         "Could not find challenge " << static_cast<u64>(lChallengeID)
+                         << " from list of " << static_cast<s32>(mpFreeburnChallengeList->GetChallengeCount())
+                         << " challenges", CGS_ARTIST_FILE, 2546);
+
+    return lpResult;
 }
 
 // ----------------------------------------------------------------------------
@@ -3583,18 +3583,9 @@ void ChallengeManager::BeginChallenge(
 void ChallengeManager::TriggerFreeburnChallenge(CgsID lChallengeID, TGameActionQueue* lpActionQueue,
                                                 bool lbRemote)
 {
-    if (meChallengeManagerStatus != E_CHALLENGE_MANAGER_STATUS_PENDING)   // lwz +0xE08; cmpwi 1
-    {
-        // Runtime-valued diagnostic (the X360 streams the status into the assert message buffer
-        // through the global StrStream at off_82000D08); reproduced with the committed
-        // local-StrStream idiom. X360 file/line: BrnChallengeManager.cpp:2098.
-        char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-        CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-        lStrStream << "Status is " << static_cast<s32>(meChallengeManagerStatus);
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);
-        CgsDev::Assert::EndAssert();
-    }
+    // lwz +0xE08; cmpwi 1. The status streams into the global assert buffer (ARTIST BrnChallengeManager.cpp:2098).
+    CGS_ASSERT_STREAM_AT(meChallengeManagerStatus == E_CHALLENGE_MANAGER_STATUS_PENDING,
+                         "Status is " << static_cast<s32>(meChallengeManagerStatus), CGS_ARTIST_FILE, 2098);
 
     meChallengeManagerStatus = E_CHALLENGE_MANAGER_STATUS_RUNNING;   // stw 2, +0xE08
     CGS_ASSERT_AT(mpGameStateModule, "mpGameStateModule", CGS_ARTIST_FILE, 2102);              // :2102
@@ -4126,15 +4117,8 @@ void ChallengeManager::UpdateArbitration(
 
             default:
             {
-                // X360 streams the co-op type into the assert message buffer (:1568).
-                char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-                lStrStream << "Can't deal with challenges coop type: "
-                           << static_cast<s32>(leCoopType)
-                           << "\n";
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);
-                CgsDev::Assert::EndAssert();
+                CGS_FAIL_STREAM_AT("Can't deal with challenges coop type: " << static_cast<s32>(leCoopType) << "\n",
+                                   CGS_ARTIST_FILE, 1568);
                 break;
             }
         }
@@ -4748,20 +4732,10 @@ bool ChallengeManager::IsPointInTriggerRegion(const Vector3* lpPoint, CgsID lTri
         return false;                                                    // scan exhausted: no such armed trigger
     }
 
-    if (lpTriggerRegion->GetType() != BrnTrigger::TriggerRegion::E_TYPE_GENERIC_REGION)  // lbz +0x2A; cmplwi 2
-    {
-        // Runtime-valued diagnostic: the X360 streams the trigger id into the assert message
-        // buffer through the global StrStream (the `sub_82203EE8` call is
-        // StrStreamBase::operator<<(u64)). Reproduced with the committed local-StrStream idiom.
-        // X360 file/line: BrnChallengeManager.cpp:2642.
-        char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-        CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-        lStrStream << "Trigger " << lTriggerID << " is not a generic region";
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);
-        CgsDev::Assert::EndAssert();
-        return false;
-    }
+    // lbz +0x2A; cmplwi 2. The trigger id streams into the global assert buffer (ARTIST BrnChallengeManager.cpp:2642;
+    // the u64 insertion is StrStreamBase::operator<<(u64) at 0x82203EE8).
+    CGS_ASSERT_STREAM_AT(lpTriggerRegion->GetType() == BrnTrigger::TriggerRegion::E_TYPE_GENERIC_REGION,
+                         "Trigger " << lTriggerID << " is not a generic region", CGS_ARTIST_FILE, 2642);
 
     const BrnTrigger::GenericRegion* lpGenericRegion =
         static_cast<const BrnTrigger::GenericRegion*>(lpTriggerRegion);
@@ -4884,17 +4858,10 @@ bool ChallengeManager::CheckCurrentLocation(
 
         default:
         {
-            // Runtime-valued diagnostic (the X360 re-reads the type byte through the same inlined
-            // accessor to stream it). Committed local-StrStream idiom; the default case does NOT
-            // return -- it falls through to the next location. X360 file/line:
-            // BrnChallengeManager.cpp:2791.
-            char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStrStream << "Unknown location type "
-                       << static_cast<s32>(lpAction->GetLocationType(lu8LocationIndex));
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);
-            CgsDev::Assert::EndAssert();
+            // ARTIST re-reads the type byte through the same inlined accessor to stream it (BrnChallengeManager.cpp:2791);
+            // the default case does not return, it falls through to the next location.
+            CGS_FAIL_STREAM_AT("Unknown location type " << static_cast<s32>(lpAction->GetLocationType(lu8LocationIndex)),
+                               CGS_ARTIST_FILE, 2791);
             break;
         }
         }
@@ -5653,17 +5620,9 @@ void ChallengeManager::ProcessEvent(GameStateModuleIO::EGameEventType leEventTyp
                         ++liPlayerPosition;
                     }
 
-                    if (liPlayerPosition < 0)
-                    {
-                        // Runtime-valued diagnostic; X360 file/line BrnChallengeManager.cpp:5607.
-                        char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                        CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-                        lStrStream << "Player in longest convoy but has an invalid position"
-                                   << liPlayerPosition << "\n";
-                        CgsDev::Assert::BeginAssert();
-                        CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);
-                        CgsDev::Assert::EndAssert();
-                    }
+                    CGS_ASSERT_STREAM_AT(liPlayerPosition >= 0,
+                                         "Player in longest convoy but has an invalid position" << liPlayerPosition << "\n",
+                                         CGS_ARTIST_FILE, 5607);
 
                     // X360-drift skill 19 (unnamed enumerator; attested numeric id).
                     SetCurrentSkillScore(static_cast<EFreeburnSkill>(19),
@@ -5896,39 +5855,25 @@ void ChallengeManager::UpdateChallenge(f32 lfTimeStep, s32 liFramesSinceNetworkS
                     {
                         if (lfCurrentActionScore >= maafCumulativeContributions[leActiveRaceCarIndex][liActionIndex])
                         {
-                            if (lfCurrentActionScore < 0.0f)
-                            {
-                                // X360 file/line BrnChallengeManager.cpp:4337.
-                                char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                                CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-                                lStrStream << "We have banked an action score but have not set a valid current score: "
-                                           << lfCurrentActionScore
-                                           << " Challenge ID: " << mpCurrentChallenge->GetChallengeID()
-                                           << " Action Index: " << liActionIndex
-                                           << "/" << mpCurrentChallenge->GetNumActions() << "\n";
-                                CgsDev::Assert::BeginAssert();
-                                CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);
-                                CgsDev::Assert::EndAssert();
-                            }
+                            CGS_ASSERT_STREAM_AT(lfCurrentActionScore >= 0.0f,
+                                                 "We have banked an action score but have not set a valid current score: "
+                                                 << lfCurrentActionScore
+                                                 << " Challenge ID: " << mpCurrentChallenge->GetChallengeID()
+                                                 << " Action Index: " << liActionIndex
+                                                 << "/" << mpCurrentChallenge->GetNumActions() << "\n",
+                                                 CGS_ARTIST_FILE, 4337);
                             lbPostSuccessAction = true;
                         }
                     }
                     else
                     {
-                        if (lfCurrentActionScore < 0.0f)
-                        {
-                            // X360 file/line BrnChallengeManager.cpp:4348.
-                            char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                            CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-                            lStrStream << "We have banked an action score but have not set a valid current score: "
-                                       << lfCurrentActionScore
-                                       << " Challenge ID: " << mpCurrentChallenge->GetChallengeID()
-                                       << " Action Index: " << liActionIndex
-                                       << "/" << mpCurrentChallenge->GetNumActions() << "\n";
-                            CgsDev::Assert::BeginAssert();
-                            CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);
-                            CgsDev::Assert::EndAssert();
-                        }
+                        CGS_ASSERT_STREAM_AT(lfCurrentActionScore >= 0.0f,
+                                             "We have banked an action score but have not set a valid current score: "
+                                             << lfCurrentActionScore
+                                             << " Challenge ID: " << mpCurrentChallenge->GetChallengeID()
+                                             << " Action Index: " << liActionIndex
+                                             << "/" << mpCurrentChallenge->GetNumActions() << "\n",
+                                             CGS_ARTIST_FILE, 4348);
                         lbPostSuccessAction = true;
                     }
                 }
@@ -5937,20 +5882,13 @@ void ChallengeManager::UpdateChallenge(f32 lfTimeStep, s32 liFramesSinceNetworkS
         else if (lSuccessAction.mabSuccessfulActions[liActionIndex])
         {
             const f32 lfCurrentActionScore = maafCurrentActionsScores[leActiveRaceCarIndex][liActionIndex];
-            if (lfCurrentActionScore < 0.0f)
-            {
-                // X360 file/line BrnChallengeManager.cpp:4290.
-                char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-                lStrStream << "We have banked an action score but have not set a valid current score: "
-                           << lfCurrentActionScore
-                           << " Challenge ID: " << mpCurrentChallenge->GetChallengeID()
-                           << " Action Index: " << liActionIndex
-                           << "/" << mpCurrentChallenge->GetNumActions() << "\n";
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);
-                CgsDev::Assert::EndAssert();
-            }
+            CGS_ASSERT_STREAM_AT(lfCurrentActionScore >= 0.0f,
+                                 "We have banked an action score but have not set a valid current score: "
+                                 << lfCurrentActionScore
+                                 << " Challenge ID: " << mpCurrentChallenge->GetChallengeID()
+                                 << " Action Index: " << liActionIndex
+                                 << "/" << mpCurrentChallenge->GetNumActions() << "\n",
+                                 CGS_ARTIST_FILE, 4290);
             lbPostSuccessAction = true;
         }
         else if (lpAction->GetCoopType() ==
@@ -5962,20 +5900,13 @@ void ChallengeManager::UpdateChallenge(f32 lfTimeStep, s32 liFramesSinceNetworkS
                 mabBankedSkillThisFrame[liFreeburnSkill])
             {
                 const f32 lfCurrentActionScore = maafCurrentActionsScores[leActiveRaceCarIndex][liActionIndex];
-                if (lfCurrentActionScore < 0.0f)
-                {
-                    // X360 file/line BrnChallengeManager.cpp:4308.
-                    char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                    CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-                    lStrStream << "We have banked an action score but have not set a valid current score: "
-                               << lfCurrentActionScore
-                               << " Challenge ID: " << mpCurrentChallenge->GetChallengeID()
-                               << " Action Index: " << liActionIndex
-                               << "/" << mpCurrentChallenge->GetNumActions() << "\n";
-                    CgsDev::Assert::BeginAssert();
-                    CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);
-                    CgsDev::Assert::EndAssert();
-                }
+                CGS_ASSERT_STREAM_AT(lfCurrentActionScore >= 0.0f,
+                                     "We have banked an action score but have not set a valid current score: "
+                                     << lfCurrentActionScore
+                                     << " Challenge ID: " << mpCurrentChallenge->GetChallengeID()
+                                     << " Action Index: " << liActionIndex
+                                     << "/" << mpCurrentChallenge->GetNumActions() << "\n",
+                                     CGS_ARTIST_FILE, 4308);
                 lbPostSuccessAction = true;
                 lSuccessAction.mabAccumulationThisFrame[liActionIndex] = true;
             }
@@ -6135,20 +6066,13 @@ void ChallengeManager::UpdateChallenge(f32 lfTimeStep, s32 liFramesSinceNetworkS
 
         for (s32 liScoreIndex = 0; liScoreIndex < KI_MAX_CHALLENGE_ACTIONS; ++liScoreIndex)
         {
-            if (lSuccessAction.mafActionScores[liScoreIndex] < 0.0f)
-            {
-                // X360 file/line BrnChallengeManager.cpp:4519.
-                char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-                lStrStream << "Negative successful action score reported: "
-                           << lSuccessAction.mafActionScores[liScoreIndex]
-                           << " Challenge ID: " << mpCurrentChallenge->GetChallengeID()
-                           << " Action Index: " << liScoreIndex
-                           << "/" << mpCurrentChallenge->GetNumActions() << "\n";
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);
-                CgsDev::Assert::EndAssert();
-            }
+            CGS_ASSERT_STREAM_AT(lSuccessAction.mafActionScores[liScoreIndex] >= 0.0f,
+                                 "Negative successful action score reported: "
+                                 << lSuccessAction.mafActionScores[liScoreIndex]
+                                 << " Challenge ID: " << mpCurrentChallenge->GetChallengeID()
+                                 << " Action Index: " << liScoreIndex
+                                 << "/" << mpCurrentChallenge->GetNumActions() << "\n",
+                                 CGS_ARTIST_FILE, 4519);
         }
 
         CGS_ASSERT(lpActionQueue, "lpActionQueue");   // :4523

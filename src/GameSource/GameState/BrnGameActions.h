@@ -1078,6 +1078,9 @@ enum EGameActionType
     E_ACTION_CAR_SELECT_ONLINE_SELECT_CAR                = 84,
     //   93 / 95  band +5: GameStateModule::ProcessGameEvents posts 93 (size 1) and 95 (the 0x9C-byte
     //   InviteOrJoinParams) from consecutive arms, with 94 (size 4) between them.
+    //   92  band +5 (DWARF 87): GameStateInviteManager::Update posts it, the 0x9C-byte InviteOrJoinParams
+    //   (li r5,0x5c ; li r6,0x9c at ARTIST 0x8239AE90).
+    E_ACTION_START_PREPARE_FOR_INVITE                    = 92,
     E_ACTION_UPDATE_PREPARE_FOR_INVITE                   = 93,
     E_ACTION_PERFORM_INVITE                              = 95,
     //   112 band +5 (between 111 and 113): the bridge copies the 8-byte WorldRegion into event 43.
@@ -3824,6 +3827,14 @@ struct PerformInviteAction : public GameAction<E_ACTION_PERFORM_INVITE>
     ::BrnNetwork::BrnNetworkModuleIO::InviteOrJoinParams mInviteParams;   // +0x00
 };
 CGS_STATIC_ASSERT((sizeof(PerformInviteAction) == 0x9C), "action 95 is posted with size 0x9C");
+
+// Hand the invite to the other modules to prepare for it: GameStateInviteManager::Update posts the manager's
+// whole 0x9C-byte parameter block (DWARF BrnGameActions.h:1922, member mInviteParams :1924).
+struct StartPrepareForInviteAction : public GameAction<E_ACTION_START_PREPARE_FOR_INVITE>
+{
+    ::BrnNetwork::BrnNetworkModuleIO::InviteOrJoinParams mInviteParams;   // +0x00
+};
+CGS_STATIC_ASSERT((sizeof(StartPrepareForInviteAction) == 0x9C), "action 92 is posted with size 0x9C");
 
 // The achievement count after a write. The console record is the count alone (4 bytes): the
 // reference's earned-bit array is not carried; the achievement manager's WriteAchievements posts

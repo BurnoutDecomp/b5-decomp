@@ -19,6 +19,8 @@
 
 #include "GameSource/GameState/InviteManager/BrnGameStateInviteManager.h"
 #include "GameSource/GameState/SharedIO/BrnGameStateModuleInputIOInterfaces.h"
+#include "GameSource/GameState/BrnGameActions.h"                                       // StartPrepareForInviteAction
+#include "GameSource/GameState/BrnGameEvents.h"                                        // PerformInviteEvent
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"                                     // CgsDev::Assert::Begin/Fire/EndAssert
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
@@ -88,11 +90,10 @@ namespace BrnGameState
     // The verbatim X360-baked assert source path for this file (preserved exactly).
     #define KAC_INVITE_MANAGER_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/InviteManager/BrnGameStateInviteManager.cpp"
 
-    // The ids Update posts: the game action that hands the invite to the other modules (reference
-    // E_ACTION_START_PREPARE_FOR_INVITE 87, +5 on the console) and the two game events this
-    // manager queues for the game state (reference E_EVENT_UPDATE_PREPARE_FOR_INVITE 60 and
-    // E_EVENT_PERFORM_INVITE 62, one below on the console like E_EVENT_PREPARED_FOR_INVITE).
-    static const s32 KI_ACTION_START_PREPARE_FOR_INVITE = 92;
+    // The ids Update posts: the two game events this manager queues for the game state (reference
+    // E_EVENT_UPDATE_PREPARE_FOR_INVITE 60 and E_EVENT_PERFORM_INVITE 62, one below on the console like
+    // E_EVENT_PREPARED_FOR_INVITE). The game action that hands the invite to the other modules is
+    // GameStateModuleIO::StartPrepareForInviteAction (E_ACTION_START_PREPARE_FOR_INVITE 92).
     static const s32 KI_EVENT_UPDATE_PREPARE_FOR_INVITE = 59;
     static const s32 KI_EVENT_PERFORM_INVITE            = 61;
 
@@ -296,13 +297,9 @@ namespace BrnGameState
 
             default:
             {
-                char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-                lStrStream << "Unknown state in GameStateInviteManager::UpdatePrepareForInvite: "
-                           << static_cast<s32>(mePrepareInviteSubstate) << "\n";
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), CGS_ASSERT_LOCATION(KAC_INVITE_MANAGER_FILE, 296));
-                CgsDev::Assert::EndAssert();
+                CGS_FAIL_STREAM_AT("Unknown state in GameStateInviteManager::UpdatePrepareForInvite: "
+                                   << static_cast<s32>(mePrepareInviteSubstate) << "\n",
+                                   KAC_INVITE_MANAGER_FILE, 296);
                 break;
             }
         }
@@ -345,10 +342,9 @@ namespace BrnGameState
         {
             case E_INVITE_STATE_START_INVITE:
             {
-                const BrnNetwork::BrnNetworkModuleIO::InviteOrJoinParams lParams = mInviteOrJoinParams;
-                lpOutputBuffer->GetGameActionQueue()->AddEvent(
-                    reinterpret_cast<const CgsModule::Event*>(&lParams),
-                    KI_ACTION_START_PREPARE_FOR_INVITE, sizeof(lParams));
+                GameStateModuleIO::StartPrepareForInviteAction lStartPrepareForInviteAction;   // DWARF :167
+                lStartPrepareForInviteAction.mInviteParams = mInviteOrJoinParams;
+                lpOutputBuffer->GetGameActionQueue()->AddGameAction(lStartPrepareForInviteAction);
                 meInviteState = E_INVITE_STATE_PREPARE_FOR_INVITE;
                 break;
             }
@@ -356,8 +352,9 @@ namespace BrnGameState
             case E_INVITE_STATE_PREPARE_FOR_INVITE:
             {
                 RenderDebugText(KAC_INVITE_MANAGER_PREPARE_INVITE_TEXT, K_INVITE_MANAGER_PREPARE_INVITE_TEXT_POS);
-                // A one-byte event the console posts without writing its payload.
-                const u8 lu8UpdatePrepareForInvite = 0;
+                // A one-byte event the console posts without writing its payload (ARTIST 0x8239AEC8..0x8239AED8:
+                // no store to the stack byte before AddEvent).
+                u8 lu8UpdatePrepareForInvite;
                 mGameEventQueue.AddEvent(reinterpret_cast<const CgsModule::Event*>(&lu8UpdatePrepareForInvite),
                                          KI_EVENT_UPDATE_PREPARE_FOR_INVITE, sizeof(lu8UpdatePrepareForInvite));
                 UpdatePrepareForInvite();
@@ -367,9 +364,10 @@ namespace BrnGameState
 
             case E_INVITE_STATE_START_PERFORM_INVITE:
             {
-                const BrnNetwork::BrnNetworkModuleIO::InviteOrJoinParams lParams = mInviteOrJoinParams;
-                mGameEventQueue.AddEvent(reinterpret_cast<const CgsModule::Event*>(&lParams),
-                                         KI_EVENT_PERFORM_INVITE, sizeof(lParams));
+                GameStateModuleIO::PerformInviteEvent lPerformInviteEvent;   // DWARF :192
+                lPerformInviteEvent.mInviteParams = mInviteOrJoinParams;
+                mGameEventQueue.AddEvent(reinterpret_cast<const CgsModule::Event*>(&lPerformInviteEvent),
+                                         KI_EVENT_PERFORM_INVITE, sizeof(lPerformInviteEvent));
                 meInviteState = E_INVITE_STATE_PERFORM_INVITE;
                 break;
             }
@@ -383,12 +381,8 @@ namespace BrnGameState
 
             default:
             {
-                char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-                lStrStream << "Unknown state in GameStateInviteManager: " << static_cast<s32>(meInviteState) << "\n";
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), CGS_ASSERT_LOCATION(KAC_INVITE_MANAGER_FILE, 209));
-                CgsDev::Assert::EndAssert();
+                CGS_FAIL_STREAM_AT("Unknown state in GameStateInviteManager: " << static_cast<s32>(meInviteState) << "\n",
+                                   KAC_INVITE_MANAGER_FILE, 209);
                 break;
             }
         }

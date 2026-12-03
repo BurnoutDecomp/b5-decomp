@@ -2,7 +2,8 @@
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/BrnGameStateSharedIO.cpp"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Network/CgsNetworkConstants.h"   // CgsNetwork::K_INVALID_PLAYER_ID
-#include "GameShared/GameClasses/Development/CgsStrStream.h"  // CgsDev::StrStream (AddMessage dynamic assert text)
+#include "GameShared/GameClasses/Development/CgsStrStream.h"  // CgsDev::StrStream (the streamed asserts)
+#include "GameShared/GameClasses/Core/CgsStringUtils.h"        // CgsCore::StrnCpy (AddMessage's inlined bounds check)
 #include <cstring>  // memcpy, memset, strncpy, strlen
 #define CGS_ARTIST_FILE_BRNGAMESTATESHAREDIO "..\\..\\..\\GameSource\\GameState/BrnGameStateSharedIO.h"
 // (the file-path array is the CGS_ARTIST_FILE macro above: one definition per path)
@@ -300,65 +301,40 @@ void FlybyData::AddCar(EActiveRaceCarIndex leRaceCarIndex, const CgsNetwork::Pla
 // added rival (index miNumberOfCars-1). Guards (verbatim baked file/line): at least one car added,
 // not over capacity, the message id fits KI_MAX_MESSAGE_ID_BUFFER, the per-rival message slot is
 // free (< KI_MAX_MESSAGES), and -- when a parameter is supplied -- it fits KI_USERNAME_LENGTH and
-// the per-message parameter count stays <= KI_MAX_PARAMETERS. The over-length asserts build their
-// text through the committed CgsDev::StrStream (the X360 streams into the global assert buffer; a
-// local buffer is used here since that global has no committed home). The two CgsStringUtils.h:55
-// asserts are the inlined StrnCpy bounds check. Returns void (the X360 `return result` is a
-// calling-convention artifact).
+// the per-message parameter count stays <= KI_MAX_PARAMETERS. The two over-length asserts stream
+// their text into the global assert buffer (ARTIST 0x8235712C.., 0x823572F8..: BeginAssert, a
+// StrStream over gpcMessageBuffer, FireAssert), the macro form CGS_ASSERT_STREAM_AT writes; the
+// two CgsStringUtils.h:55 asserts are CgsCore::StrnCpy's own inlined bounds check. Returns void
+// (the X360 `return result` is a calling-convention artifact).
 void FlybyData::AddMessage(const char* lpcMessage, const char* lpcParameter)
 {
     CGS_ASSERT_AT(miNumberOfCars > 0, "miNumberOfCars > 0", CGS_ARTIST_FILE, 267);
     CGS_ASSERT_AT(miNumberOfCars <= FlybyRivalData::KI_MAX_CARS_IN_FLYBY, "miNumberOfCars <= FlybyRivalData::KI_MAX_CARS_IN_FLYBY", CGS_ARTIST_FILE, 268);
-    if (std::strlen(lpcMessage) >= static_cast<u32>(FlybyRivalData::KI_MAX_MESSAGE_ID_BUFFER))
-    {
-        char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-        CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-        lStrStream << "String ID " << (lpcMessage ? lpcMessage : "<NULLSTRING>") << " too long\n";
-        CGS_FAIL(lacMessageBuffer);
-    }
+    CGS_ASSERT_STREAM_AT(std::strlen(lpcMessage) < static_cast<u32>(FlybyRivalData::KI_MAX_MESSAGE_ID_BUFFER),
+                         "String ID " << lpcMessage << " too long\n", CGS_ARTIST_FILE, 269);
 
+    // The array element is indexed at every use, as the assert text at :287 spells it (ARTIST computes
+    // idx * 0xC4 once, 0x823571D0, and adds the member offsets to it at each use).
     const s32 liFlybyCarIndex = miNumberOfCars - 1;
-    FlybyRivalData& lRival = mRivalsToShow[liFlybyCarIndex];
-    const s32 liCurrentMessageIndex = lRival.miNumberOfMessages;
+    const s32 liCurrentMessageIndex = mRivalsToShow[liFlybyCarIndex].miNumberOfMessages;
 
     CGS_ASSERT_AT(liCurrentMessageIndex < FlybyRivalData::KI_MAX_MESSAGES, "liCurrentMessageIndex < GameStateModuleIO::FlybyRivalData::KI_MAX_MESSAGES", CGS_ARTIST_FILE, 273);
 
-    // Inlined StrnCpy<KI_MAX_MESSAGE_ID_BUFFER>(maacMessageIDs[idx], lpcMessage) bounds check.
-    if (std::strlen(lpcMessage) >= static_cast<u32>(FlybyRivalData::KI_MAX_MESSAGE_ID_BUFFER))
-    {
-        char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-        CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-        lStrStream << "String too long: " << (lpcMessage ? lpcMessage : "<NULLSTRING>");
-        CGS_FAIL(lacMessageBuffer);
-    }
-    std::strncpy(lRival.maacMessageIDs[liCurrentMessageIndex], lpcMessage,
-                 FlybyRivalData::KI_MAX_MESSAGE_ID_BUFFER);
+    CgsCore::StrnCpy(mRivalsToShow[liFlybyCarIndex].maacMessageIDs[liCurrentMessageIndex], lpcMessage,
+                     FlybyRivalData::KI_MAX_MESSAGE_ID_BUFFER);
 
     if (lpcParameter)
     {
-        if (std::strlen(lpcParameter) >= static_cast<u32>(FlybyRivalData::KI_MAX_PARAMTER_LENGTH))
-        {
-            char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStrStream << "Param " << lpcParameter << " too long \n";
-            CGS_FAIL(lacMessageBuffer);
-        }
-        // Inlined StrnCpy<KI_MAX_PARAMTER_LENGTH>(maacMessageParameter[idx], lpcParameter) bounds check.
-        if (std::strlen(lpcParameter) >= static_cast<u32>(FlybyRivalData::KI_MAX_PARAMTER_LENGTH))
-        {
-            char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStrStream << "String too long: " << lpcParameter;
-            CGS_FAIL(lacMessageBuffer);
-        }
-        std::strncpy(lRival.maacMessageParameter[liCurrentMessageIndex], lpcParameter,
-                     FlybyRivalData::KI_MAX_PARAMTER_LENGTH);
+        CGS_ASSERT_STREAM_AT(std::strlen(lpcParameter) < static_cast<u32>(FlybyRivalData::KI_MAX_PARAMTER_LENGTH),
+                             "Param " << lpcParameter << " too long \n", CGS_ARTIST_FILE, 279);
+        CgsCore::StrnCpy(mRivalsToShow[liFlybyCarIndex].maacMessageParameter[liCurrentMessageIndex], lpcParameter,
+                         FlybyRivalData::KI_MAX_PARAMTER_LENGTH);
 
-        ++lRival.maiNumberOfParameters[liCurrentMessageIndex];
-        CGS_ASSERT_AT(lRival.maiNumberOfParameters[liCurrentMessageIndex] <= FlybyRivalData::KI_MAX_PARAMETERS, "mRivalsToShow[liFlybyCarIndex].maiNumberOfParameters[liCurrentMessageIndex] <= GameStateModuleIO::FlybyRivalData::KI_MAX_PARAMETERS", CGS_ARTIST_FILE, 287);
+        ++mRivalsToShow[liFlybyCarIndex].maiNumberOfParameters[liCurrentMessageIndex];
+        CGS_ASSERT_AT(mRivalsToShow[liFlybyCarIndex].maiNumberOfParameters[liCurrentMessageIndex] <= FlybyRivalData::KI_MAX_PARAMETERS, "mRivalsToShow[liFlybyCarIndex].maiNumberOfParameters[liCurrentMessageIndex] <= GameStateModuleIO::FlybyRivalData::KI_MAX_PARAMETERS", CGS_ARTIST_FILE, 287);
     }
 
-    ++lRival.miNumberOfMessages;
+    ++mRivalsToShow[liFlybyCarIndex].miNumberOfMessages;
 }
 
 // X360 0x821F2A90. Indexed accessor for one of the (KI_MAX_CARS_IN_FLYBY == 3) per-rival records.

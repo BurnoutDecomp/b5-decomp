@@ -1516,48 +1516,32 @@ bool PointWillLeaveFrustrum(const Matrix44Affine& lTransform, Vector3 lPoint,
 
 // ----------------------------------------------------------------------------
 // PointsWillPassEachOther -- called by BehaviourAftertouchCam::AssignIfBetterRival.
-// The relative velocity A - B and the gap B - A (vsubfp each), then:
-//   the gap is not closing (Dot(gap, relative velocity) > 0 fails, NaN included) -> false;
-//   |gap|^2 (vmsum3fp128, rule 1), the vrsqrtefp estimate refined by two Newton steps
-//   (e2 = e * e ; h = e * 0.5 ; r = -(|gap|^2 * e2 - 1) fused ; e = h * r + e fused), the unit gap
-//   (gap * e, vmulfp) and the length (|gap|^2 * e, vsel to 0 for a zero gap);
-//   the closing speed Dot(relative velocity, unit gap) (vmsum3fp128) not above 1e-5 (NaN included)
-//   -> false; else the time out is length / closing speed (fdivs) -> true.
-// FLAG (model, rule 5): the hardware estimate is taken as the correctly rounded 1 / sqrt(x).
+// DWARF _compile/BrnDirectorUnity.cpp (CameraUtils.cpp:334..341): lRelativeVelocityA :334, lAToB :335, and inside the
+// closing block llAToBNormalized :339, lfDistanceAToB :340, lfSpeedAToB :341, through rwmath's operator-,
+// NormalizeReturnMagnitude, Dot and VecFloat > float. ARTIST 0x821F8788: the gap is not closing (Dot(gap, relative
+// velocity) > 0 fails, NaN included) -> false; else the gap's distance and unit vector (NormalizeReturnMagnitude),
+// the closing speed Dot(relative velocity, unit gap) not above 9.99999975e-06 (0x82004884; NaN included) -> false;
+// else the time out is the distance over the closing speed (fdivs) -> true.
 // ----------------------------------------------------------------------------
 bool PointsWillPassEachOther(Vector3 lPointA, Vector3 lVelocityA, Vector3 lPointB,
                              Vector3 lVelocityB, f32& lfEstimatedTimeOut)
 {
-    const f32 KF_MIN_CLOSING_SPEED = 9.99999975e-06f;   // 0x3727C5AC
+    const Vector3 lRelativeVelocityA = lVelocityA - lVelocityB;   // :334
+    const Vector3 lAToB              = lPointB - lPointA;         // :335
 
-    const Vector3 lRelativeVelocity(__vsubfp(lVelocityA.mV, lVelocityB.mV));
-    const Vector3 lGap(__vsubfp(lPointB.mV, lPointA.mV));
-
-    if (!(ConsoleVpu::Dot3(lGap, lRelativeVelocity) > 0.0f))
+    if (rw::math::vpu::Dot(lAToB, lRelativeVelocityA) > 0.0f)
     {
-        return false;
-    }
+        Vector3 llAToBNormalized;                                  // :339
+        const f32 lfDistanceAToB = rw::math::vpu::NormalizeReturnMagnitude(lAToB, llAToBNormalized);   // :340
+        const f32 lfSpeedAToB    = rw::math::vpu::Dot(lRelativeVelocityA, llAToBNormalized);           // :341
 
-    const f32 lfGapSquared = ConsoleVpu::Dot3(lGap, lGap);
-    f32 lfEstimate = static_cast<f32>(1.0 / std::sqrt(static_cast<f64>(lfGapSquared)));
-    for (s32 liStep = 0; liStep < 2; ++liStep)
-    {
-        const f32 lfEstimateSquared = lfEstimate * lfEstimate;
-        const f32 lfHalfEstimate    = lfEstimate * 0.5f;
-        const f32 lfResidual = ConsoleVpu::NegativeMultiplySubtract(lfGapSquared, lfEstimateSquared, 1.0f);
-        lfEstimate = ConsoleVpu::MultiplyAdd(lfHalfEstimate, lfResidual, lfEstimate);
+        if (lfSpeedAToB > 9.99999975e-06f)
+        {
+            lfEstimatedTimeOut = lfDistanceAToB / lfSpeedAToB;
+            return true;
+        }
     }
-    const Vector3 lDirection(__vmulfp(lGap.mV, XMVectorReplicate(lfEstimate)));
-    const f32 lfDistance = (lfGapSquared == 0.0f) ? 0.0f : lfGapSquared * lfEstimate;
-
-    const f32 lfClosingSpeed = ConsoleVpu::Dot3(lRelativeVelocity, lDirection);
-    if (!(lfClosingSpeed > KF_MIN_CLOSING_SPEED))
-    {
-        return false;
-    }
-
-    lfEstimatedTimeOut = lfDistance / lfClosingSpeed;
-    return true;
+    return false;
 }
 
 // ============================================================================

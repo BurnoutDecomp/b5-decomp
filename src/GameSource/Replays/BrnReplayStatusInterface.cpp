@@ -2,6 +2,7 @@
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
+#include "GameShared/GameClasses/Core/CgsStringUtils.h"
 
 #include <cstring>
 
@@ -62,34 +63,18 @@ namespace ReplayIO
     StatusInterface& StatusInterface::operator=(const StatusInterface& rOther)
     {
         mxStatusFlags = rOther.mxStatusFlags;
+        miCurrentPlaybackReel = rOther.miCurrentPlaybackReel;
+        miCurrentRecordReel   = rOther.miCurrentRecordReel;
+        mfPlaybackTimeRemaining = rOther.mfPlaybackTimeRemaining;
 
         for (s32 liReel = 0; liReel < KI_NUMREELS; ++liReel)
         {
             const char* lpcSrcName = rOther.maReels[liReel].macName;
 
-            if (std::strlen(lpcSrcName) >= sizeof(maReels[liReel].macName))
-            {
-                CgsDev::Assert::BeginAssert();
-                char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-                lStrStream << "String " << (lpcSrcName ? lpcSrcName : "<NULLSTRING>")
-                           << " is too long. Buffer size = " << static_cast<s32>(sizeof(maReels[liReel].macName))
-                           << ", string length = " << static_cast<s32>(std::strlen(lpcSrcName))
-                           << "\n";
-                CgsDev::Assert::FireAssert(
-                    lacMessageBuffer,
-                    CGS_ASSERT_LOCATION("..\\..\\..\\GameShared\\GameClasses\\Core/CgsStringUtils.h",
-                    65));
-                CgsDev::Assert::EndAssert();
-            }
-
-            std::strcpy(maReels[liReel].macName, lpcSrcName);
             maReels[liReel].mbUsed = rOther.maReels[liReel].mbUsed;
+            // CgsCore::StrCpy: the CgsStringUtils.h:65 length assert, then the strcpy.
+            CgsCore::StrCpy(maReels[liReel].macName, sizeof(maReels[liReel].macName), lpcSrcName);
         }
-
-        miCurrentRecordReel   = rOther.miCurrentRecordReel;
-        miCurrentPlaybackReel = rOther.miCurrentPlaybackReel;
-        mfPlaybackTimeRemaining       = rOther.mfPlaybackTimeRemaining;
 
         return *this;
     }

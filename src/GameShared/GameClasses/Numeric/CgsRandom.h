@@ -243,10 +243,8 @@ private:
     // the ring buffer's next slot.
     void AddRandomFloatToBuffer()
     {
-        const u32 luRandomFloatBits = ConvertUnsignedFixed32ToFloatRepresentation(static_cast<u32>(muSeed >> 32));
-        muSeed              = muSeed * KU_RANDOM_MULTIPLIER + 1;
         muOldestBufferIndex = (muOldestBufferIndex + 1) & (KU_FLOAT_BUFFER_SIZE - 1);
-        mauIntegerBuffer[muOldestBufferIndex] = luRandomFloatBits;
+        mauIntegerBuffer[muOldestBufferIndex] = ConvertUnsignedFixed32ToFloatRepresentation(RandomUInt());
     }
 };
 

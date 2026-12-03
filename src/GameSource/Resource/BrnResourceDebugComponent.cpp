@@ -2,6 +2,7 @@
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebug2DImmediateRender.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
+#include "GameShared/GameClasses/Core/CgsStringUtils.h"
 #include "GameSource/Resource/BrnGameDataModule.h"
 #include "rw/rwcore_general_alloc.h"
 
@@ -57,35 +58,7 @@ namespace BrnResource
         // with the original NUL-terminated byte copy after the non-fatal assert.
         void CopyAllocatorName(char (&lacDestination)[128], const char* lpcName)
         {
-            u32 luLength = 0;
-            while (lpcName[luLength] != '\0')
-                ++luLength;
-
-            if (luLength >= 128u)
-            {
-                CgsDev::Assert::BeginAssert();
-                char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                CgsDev::StrStream lStrStream(
-                    lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-                lStrStream << "String " << (lpcName ? lpcName : "<NULLSTRING>")
-                           << " is too long. Buffer size = ";
-                lStrStream.AppendFormat("0x%X", 128u);
-                lStrStream << ", string length = ";
-                lStrStream.AppendFormat("%u", luLength);
-                lStrStream << "\n";
-                CgsDev::Assert::FireAssert(
-                    lacMessageBuffer,
-                    CGS_ASSERT_LOCATION("..\\..\\..\\GameShared\\GameClasses\\Core/CgsStringUtils.h",
-                    65));
-                CgsDev::Assert::EndAssert();
-            }
-
-            u32 luIndex = 0;
-            do
-            {
-                lacDestination[luIndex] = lpcName[luIndex];
-            }
-            while (lpcName[luIndex++] != '\0');
+            CgsCore::StrCpy(lacDestination, sizeof(lacDestination), lpcName);   // CgsStringUtils.h:65
         }
 
         void FadeAllocatorInfo(DebugComponent::MemTypeInfo& lrInfo)

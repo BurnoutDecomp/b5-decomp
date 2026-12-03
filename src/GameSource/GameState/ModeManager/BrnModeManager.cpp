@@ -8385,7 +8385,7 @@ void ModeManager::MarkedManLoaded(GameStateModuleIO::GameActionQueue* lpGameActi
 // against checkpoint liCheckpointIndex, through the module's last active-car snapshot.
 void ModeManager::RemoteRaceCarHitsCheckpoint(BrnNetwork::NetworkPlayerID lNetworkPlayerID, s32 liCheckpointIndex)
 {
-    if (!IsOnlineGameMode() || GameStateModuleIO::IsOnlineFreeBurnLobby(meCurrentGameModeType))
+    if (IsOnlineGameMode() != true || GameStateModuleIO::IsOnlineFreeBurnLobby(meCurrentGameModeType))
     {
         return;
     }
@@ -8396,15 +8396,9 @@ void ModeManager::RemoteRaceCarHitsCheckpoint(BrnNetwork::NetworkPlayerID lNetwo
     CGS_ASSERT_AT(leRemotePlayersRaceCarIndex < ::E_ACTIVE_RACE_CAR_INDEX_COUNT,
                "leRemotePlayersRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 2546);
 
-    if (!(liCheckpointIndex < static_cast<s32>(muNumLandmarks)))
-    {
-        char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-        CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-        lStrStream << "muNumLandmarks=" << muNumLandmarks << "liCheckpointIndex=" << liCheckpointIndex;
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);
-        CgsDev::Assert::EndAssert();
-    }
+    CGS_ASSERT_STREAM_AT(liCheckpointIndex < static_cast<s32>(muNumLandmarks),
+                         "muNumLandmarks=" << muNumLandmarks << "liCheckpointIndex=" << liCheckpointIndex,
+                         CGS_ARTIST_FILE, 2548);
 
     const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpActiveRaceCarOutput =
         mpGameStateModule->GetLastActiveRaceCarInterface();

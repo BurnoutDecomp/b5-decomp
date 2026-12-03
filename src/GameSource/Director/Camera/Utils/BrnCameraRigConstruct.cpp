@@ -61,12 +61,10 @@ namespace Camera
 namespace Utils
 {
 
-namespace
-{
-    // KF_DEGREES_TO_RADIANS: rwmath's DEGREES_TO_RADIANS (fpu/constants.h:56; the unity's copy 0x82001744)
-    // KF_HALF: the pooled literal 0.5f at its uses (ARTIST __real 0x82001DA0; one name could not be defined in several unity members)
-    const f32 KF_MIRROR             = -1.0f;          // flt_820037C8 == 0xBF800000 (lbReverse)
-}
+// KF_DEGREES_TO_RADIANS: rwmath's DEGREES_TO_RADIANS (fpu/constants.h:56; the unity's copy 0x82001744)
+// KF_HALF: the pooled literal 0.5f at its uses (ARTIST __real 0x82001DA0; one name could not be defined in several unity members)
+// KF_MIRROR: the pooled literal -1.0f at its uses (ARTIST __real 0x820037C8, which AssignIfBetterRival and the other unity
+// members load too; a named const here took that literal's symbol in every one of them, DWARF has no such name)
 
 void CameraRig::Construct(const Params& lrData, const AABBox& lrAABB, bool lbReverse)
 {
@@ -106,11 +104,11 @@ void CameraRig::Construct(const Params& lrData, const AABBox& lrAABB, bool lbRev
     if (lbReverse)
     {
         // Mirror in X, one lane at a time in the console's order.
-        mRigTransform.Right().mV.v[1] = mRigTransform.Right().mV.v[1] * KF_MIRROR;
-        mRigTransform.Right().mV.v[2] = mRigTransform.Right().mV.v[2] * KF_MIRROR;
-        mRigTransform.Up().mV.v[0]    = mRigTransform.Up().mV.v[0] * KF_MIRROR;
-        mRigTransform.At().mV.v[0]    = mRigTransform.At().mV.v[0] * KF_MIRROR;
-        mRigTransform.Pos().mV.v[0]   = mRigTransform.Pos().mV.v[0] * KF_MIRROR;
+        mRigTransform.Right().mV.v[1] = mRigTransform.Right().mV.v[1] * -1.0f;
+        mRigTransform.Right().mV.v[2] = mRigTransform.Right().mV.v[2] * -1.0f;
+        mRigTransform.Up().mV.v[0]    = mRigTransform.Up().mV.v[0] * -1.0f;
+        mRigTransform.At().mV.v[0]    = mRigTransform.At().mV.v[0] * -1.0f;
+        mRigTransform.Pos().mV.v[0]   = mRigTransform.Pos().mV.v[0] * -1.0f;
     }
 }
 

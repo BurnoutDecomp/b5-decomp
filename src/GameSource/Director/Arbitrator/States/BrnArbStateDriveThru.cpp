@@ -167,10 +167,10 @@ namespace BrnDirector
 
         meState = E_STATE_PREPARING;   // +0x1B8 = 1
 
-        GameState& lrGameState = *lrSharedInfo.mpGameState;
-
-        CGS_ASSERT_AT(lrGameState.mbDriveThruActive, "lSharedInfo.mpGameState->mbDriveThruActive", CGS_ARTIST_FILE, 54);
-        CGS_ASSERT_AT(lrGameState.meDriveThruType != GameState::E_DRIVETHRU_INVALID,
+        // ARTIST re-reads mpGameState from the shared info at every use (0x8226E960, 0x8226E994, ...): no local
+        // alias of the snapshot.
+        CGS_ASSERT_AT(lrSharedInfo.mpGameState->mbDriveThruActive, "lSharedInfo.mpGameState->mbDriveThruActive", CGS_ARTIST_FILE, 54);
+        CGS_ASSERT_AT(lrSharedInfo.mpGameState->meDriveThruType != GameState::E_DRIVETHRU_INVALID,
                    "lSharedInfo.mpGameState->meDriveThruType != GameState::E_DRIVETHRU_INVALID", CGS_ARTIST_FILE, 55);
 
         // ---- resolve whether the bay approach is reversed ---------------------------------
@@ -179,14 +179,22 @@ namespace BrnDirector
             *lrSharedInfo.mpPlayerCarTransform;
 
         const rw::math::vpu::Vector3 lv3BayToPlayer =
-            lrGameState.mDriveThruTransform.Pos() - lrPlayerTransform.Pos();
+            lrSharedInfo.mpGameState->mDriveThruTransform.Pos() - lrPlayerTransform.Pos();
 
-        mbIsReversed =
-            rw::math::vpu::Dot(lv3BayToPlayer, lrGameState.mDriveThruTransform.At()) < 0.0f;
+        // ARTIST branches on the compare and stores true / false in two arms (0x8226EA28..0x8226EA34), with the
+        // splatted zero on the left of the VecFloat compare (vcmpgtfp zero > dot).
+        if (0.0f > rw::math::vpu::Dot(lv3BayToPlayer, lrSharedInfo.mpGameState->mDriveThruTransform.At()))
+        {
+            mbIsReversed = true;
+        }
+        else
+        {
+            mbIsReversed = false;
+        }
 
         // The gas-station bay is approached from the opposite side, so its reversed sense is
         // inverted (X360: `if (meDriveThruType == 3) mbIsReversed = !mbIsReversed;`).
-        if (lrGameState.meDriveThruType == GameState::E_DRIVETHRU_GAS_STATION)
+        if (lrSharedInfo.mpGameState->meDriveThruType == GameState::E_DRIVETHRU_GAS_STATION)
         {
             mbIsReversed = !mbIsReversed;
         }
@@ -194,45 +202,31 @@ namespace BrnDirector
         // ---- allocate the shop-shot camera behaviour (only once) --------------------------
         if (!mDriveThruBehaviourHandle.IsAllocated())   // +0x180 block
         {
-            const DirectorResourceManager& lrResourceManager = *lrSharedInfo.mpDirectorResourceManager;
-
             // Resolve the shop-specific shot-group (X360: a switch on meDriveThruType that
             // reads one of five manager-embedded shotgroups, one per shop kind).
             const Attrib::Gen::shotgroup* lpShotGroup = 0;
-            switch (lrGameState.meDriveThruType)
+            switch (lrSharedInfo.mpGameState->meDriveThruType)
             {
             case GameState::E_DRIVETHRU_AUTO_PARTS:
-                lpShotGroup = &lrResourceManager.GetDriveThruAutoPartsGroup();
+                lpShotGroup = &lrSharedInfo.mpDirectorResourceManager->GetDriveThruAutoPartsGroup();
                 break;
             case GameState::E_DRIVETHRU_BODY_SHOP:
-                lpShotGroup = &lrResourceManager.GetDriveThruBodyShopGroup();
+                lpShotGroup = &lrSharedInfo.mpDirectorResourceManager->GetDriveThruBodyShopGroup();
                 break;
             case GameState::E_DRIVETHRU_GAS_STATION:
-                lpShotGroup = &lrResourceManager.GetDriveThruGasStationsGroup();
+                lpShotGroup = &lrSharedInfo.mpDirectorResourceManager->GetDriveThruGasStationsGroup();
                 break;
             case GameState::E_DRIVETHRU_TUNING_SHOP:
-                lpShotGroup = &lrResourceManager.GetDriveThruTuningShopGroup();
-                break;
-            case GameState::E_DRIVETHRU_TIRE_SHOP:
-                lpShotGroup = &lrResourceManager.GetDriveThruTyreShopGroup();
+                lpShotGroup = &lrSharedInfo.mpDirectorResourceManager->GetDriveThruTuningShopGroup();
                 break;
             default:
-            {
-                // X360 streams "unhandled drivethru type: <n>\n" into the assert buffer (same
-                // idiom as BrnRouteRequestManager.cpp's default-case assert).
-                char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                CgsDev::StrStream lStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-                lStream << "unhandled drivethru type: " << static_cast<s32>(lrGameState.meDriveThruType);
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert(lacMessageBuffer,
-                                           CGS_ASSERT_LOCATION(CGS_ARTIST_FILE,
-                                           111));
-                CgsDev::Assert::EndAssert();
-
-                // X360 falls through to the E_DRIVETHRU_TIRE_SHOP slot on any unhandled value.
-                lpShotGroup = &lrResourceManager.GetDriveThruTyreShopGroup();
+                // ARTIST streams "unhandled drivethru type: <n>" (no newline) into the global assert buffer (:111) and
+                // falls into the E_DRIVETHRU_TIRE_SHOP arm, which sits after it (0x8226EAD8 falls to 0x8226EB28).
+                CGS_FAIL_STREAM_AT("unhandled drivethru type: " << static_cast<s32>(lrSharedInfo.mpGameState->meDriveThruType),
+                                   CGS_ARTIST_FILE, 111);
+            case GameState::E_DRIVETHRU_TIRE_SHOP:
+                lpShotGroup = &lrSharedInfo.mpDirectorResourceManager->GetDriveThruTyreShopGroup();
                 break;
-            }
             }
 
             const Attrib::Gen::shotgroup& lrShotGroup = *lpShotGroup;
