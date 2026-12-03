@@ -29,7 +29,8 @@
 #include "rw/audio/core/PlugIn.h"   // PlugInDescRunTime (the real descriptor record)
 #include "rw/audio/core/Mixer.h"    // the process context (mpFormat -> mfSampleRate)
 
-#include <cmath> // std::pow (the console's sub_82C09970 == the CRT pow core)
+#include <cmath>
+#include <cstddef> // offsetof // std::pow (the console's sub_82C09970 == the CRT pow core)
 
 namespace rw
 {
@@ -38,13 +39,6 @@ namespace audio
 namespace core
 {
 
-// off_820AA810 -- the base PlugIn v-table the deleting destructor reinstalls before any
-// free (shared with Gain / ReverbModel1), and the Limiter1 v-table that
-// PlugIn::Initialize<Limiter1> installs. The host never dispatches through mBase.mpVTable
-// (every call goes through the descriptor's function pointers), so both words are null on
-// the host, the convention every composition-view plug-in in this directory follows.
-static void *const KLM_BasePlugInVTable = 0;   // off_820AA810
-static void *const KLM_Limiter1VTable = 0;     // the Limiter1 v-table (Initialize<Limiter1>)
 
 // CreateInstance immediates. The first two are the vendor's INIT_THRESHOLD (120 dB) and
 // INIT_RELEASETIME; the third is CHANNELMODE_GROUPED as a float.
@@ -126,22 +120,6 @@ int Limiter1::GetSize()
 }
 
 // -------------------------------------------------------------------------------------
-// `scalar deleting destructor' @0x82BA18C0 -- reinstall the base PlugIn v-table, then
-// conditionally free. (~Limiter1 is trivial and folded away -- the asm performs no member
-// teardown, only the vtable reinstall.)
-//   self->mBase.mpVTable = off_820AA810;
-//   if (flags & 1) operator delete(self);
-//   return self;
-// -------------------------------------------------------------------------------------
-void *Limiter1::ScalarDeletingDestructor(Limiter1 *self, char flags)
-{
-    self->mBase.mpVTable = KLM_BasePlugInVTable; // off_820AA810
-    if ((flags & 1) != 0)
-        ::operator delete(self);
-    return self;
-}
-
-// -------------------------------------------------------------------------------------
 // CreateInstance @0x82BA2F28 -- placement-init a Limiter1 over `self`.
 //
 // First PlugIn::Initialize<Limiter1>(self, 0x28), the out-of-line template instance the
@@ -158,14 +136,9 @@ void *Limiter1::ScalarDeletingDestructor(Limiter1 *self, char flags)
 // -------------------------------------------------------------------------------------
 bool Limiter1::CreateInstance(PlugIn* instance, void* /*context*/)
 {
-    Limiter1* self = reinterpret_cast<Limiter1*>(instance);
-    // PlugIn::Initialize<Limiter1>(self, 0x28).
-    if (self)
-    {
-        self->mBase.mpVTable = KLM_Limiter1VTable;                    // the Limiter1 v-table
-        self->mCompressorLimiter1.ClearBuffer();  // XMemSet(+0x40, 0, 0x30)
-    }
-    self->mBase.mpAttributes = &self->mAttribute[0];                  // attribute table @ +0x28
+    Limiter1* self = static_cast<Limiter1*>(instance);
+    // Reference plugin.h:1776; ARTIST calls the out-of-line instance (li r4,0x28; bl 0x82BA1418).
+    Initialize(self, offsetof(Limiter1, mAttribute));
 
     // Each attribute's initial value is ALSO written to its Process-side cache (+0x90..) so
     // the first Process sees "unchanged" only if the sample rate matches too -- the caches
@@ -286,7 +259,7 @@ BufferStatus Limiter1::Process(PlugIn *pPlugIn, Mixer *ctx, bool /*discontinuity
         // ITSELF -- which is exactly why this body does not swap (the two must stay distinct
         // while the gain curve is being built in the destination).
         CompressorLimiter1::Process(&self->mCompressorLimiter1, ctx,
-                                    self->mBase.mbChannelCount); // lbz +0x21
+                                    self->mOutputChannels); // lbz +0x21
     }
     return BUFFERSTATUS_AVAILABLE;
 }

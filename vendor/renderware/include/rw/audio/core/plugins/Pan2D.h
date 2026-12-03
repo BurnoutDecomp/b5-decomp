@@ -33,6 +33,7 @@
 // =====================================================================================
 
 #include "types.hpp" // f32, u8, u16, s32
+#include "rw/audio/core/PlugIn.h"
 #include "rw/audio/core/Iir2Filters.h" // PlugInBaseView / AudioProcessContext / AudioChannelBuffer
 
 namespace rw
@@ -54,9 +55,19 @@ namespace core
 // ComputeZeroRadiusLevels) and the final per-output-channel levels (+0xD4.., written by
 // ComputeLevels) complete the record.
 // -------------------------------------------------------------------------------------
-class Pan2D
+class Pan2D : public PlugIn
 {
 public:
+    enum Attribute
+    {
+        ATTRIBUTE_SETAZIMUTH = 0,
+        ATTRIBUTE_SETRADIUS = 1,
+        ATTRIBUTE_SETCENTERLEVEL = 2,
+        ATTRIBUTE_SETMAINLEVEL = 3,
+        ATTRIBUTE_SETLFELEVEL = 4,
+        ATTRIBUTE_MAX = 5
+    };
+
     static int    GetSize();                                                 // @0x82B982C0 -> 240
     static char **GetPlugInDescRunTime();                                    // @0x82B984E8
     static bool CreateInstance(PlugIn* instance, void* context);           // @0x82BA34A0
@@ -66,21 +77,10 @@ public:
                                 const f32 *pOldLevel);                       // @0x82B99D18
     static int    Process(Pan2D *self, AudioProcessContext *ctx,
                           char recompute);                                   // @0x82B99ED8
-    static void  *VectorDeletingDestructor(Pan2D *self, char flags);         // @0x82BA1AB8
 
-    PlugInBaseView mBase;                     // +0x00 .. +0x23 (mbChannelCount @+0x21)
-    char       mPad24[0x28 - 0x24];           // +0x24 .. +0x27
-    // ---- input attributes (8-byte stride attribute table; base = &mfAzimuth) ----
-    f32        mfAzimuth;                      // +0x28 -- pan azimuth (degrees)
-    char       mPad2C[0x30 - 0x2C];           // +0x2C
-    f32        mfRadius;                       // +0x30 -- point-source vs omni blend (0..1)
-    char       mPad34[0x38 - 0x34];           // +0x34
-    f32        mfSpread;                       // +0x38 -- centre/divergence spread (6-ch fold)
-    char       mPad3C[0x40 - 0x3C];           // +0x3C
-    f32        mfGain;                         // +0x40 -- master output level
-    char       mPad44[0x48 - 0x44];           // +0x44
-    f32        mfLfeSend;                      // +0x48 -- direct LFE/6th-channel level
-    char       mPad4C[0x50 - 0x4C];           // +0x4C
+    // PlugIn base +0x00 .. +0x23 (the X360 audio MAP lists ??_7Pan2D@core@audio@rw@@6B@); the five
+    // attributes as the reference rwaudiocore 2.11.00 plugins/pan2d.h declares them.
+    Attribute_t mAttribute[ATTRIBUTE_MAX];     // +0x28 .. +0x4F (8-byte stride)
     // ---- cached last-applied input snapshot (packed f32[5]) ----
     f32        mfLastAzimuthRad;              // +0x50 -- last azimuth (radians)
     f32        mfLastRadius;                  // +0x54
@@ -101,7 +101,6 @@ public:
     // ---- final per-output-channel levels (ComputeLevels; [0..4] spatial, [5] LFE) ----
     f32        mfLevel[6];                    // +0xD4 .. +0xEB
     u8         mbHasConfig;                   // +0xEC -- an explicit speaker config was supplied
-    char       mPadED[0xF0 - 0xED];           // +0xED (X360 sizeof 0xF0 == 240; GetSize is hard-coded)
 
 private:
     void SpeakerConfig();                                // @0x82B985D0

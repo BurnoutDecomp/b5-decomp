@@ -36,6 +36,7 @@
 // =====================================================================================
 
 #include "types.hpp"                     // f32, f64, s32, u32
+#include "rw/audio/core/PlugIn.h"
 #include "rw/audio/core/Iir2Filters.h"   // PlugInBaseView, AudioChannelBuffer, AudioProcessContext
 
 namespace rw
@@ -72,9 +73,21 @@ namespace core
 // The +0x24../+0x2C../.. gaps are alignment padding preserved so the named members land at
 // the observed X360 offsets; only the ORDER is load-bearing (see header note).
 // -------------------------------------------------------------------------------------
-class Pan2D1
+class Pan2D1 : public PlugIn
 {
 public:
+    enum Attribute
+    {
+        ATTRIBUTE_SETPANANGLE = 0,
+        ATTRIBUTE_SETPANDISTANCE = 1,
+        ATTRIBUTE_SETPANSIZE = 2,
+        ATTRIBUTE_SETPANTWIST = 3,
+        ATTRIBUTE_SETCENTERLEVEL = 4,
+        ATTRIBUTE_SETMAINLEVEL = 5,
+        ATTRIBUTE_SETLFELEVEL = 6,
+        ATTRIBUTE_MAX = 7
+    };
+
     // Plug-in registration id from the DecFIGS DWARF (pan2d1.h:48).
     enum { KU_GUID = 1349399089u };
 
@@ -126,8 +139,6 @@ public:
     static char **GetPlugInDescRunTime();                       // @0x82B98748
     static int    GetSize();                                    // @0x82B982C8 -> 440
     static bool CreateInstance(PlugIn* instance, void* context); // @0x82BA3540
-    static void  *ScalarDeletingDestructor(Pan2D1 *self,
-                                           char flags);         // @0x82BA1B00
 
     int  SpeakerConfig();                                       // @0x82B98758
     int  EmitterConfig();                                       // @0x82B98900
@@ -144,22 +155,9 @@ public:
     int  ComputeInteriorTerm(int index);
 
     // ---- layout (X360 sizeof 0x1B8 == 440; offsets documentary, order load-bearing) ----
-    PlugInBaseView mBase;                     // +0x00 .. +0x23
-    char  mPad24[0x28 - 0x24];                // +0x24
-    f32   mfAzimuthDeg;                        // +0x28
-    char  mPad2C[0x30 - 0x2C];                // +0x2C
-    f32   mfRadius;                            // +0x30
-    char  mPad34[0x38 - 0x34];                // +0x34
-    f32   mfWidth;                             // +0x38
-    char  mPad3C[0x40 - 0x3C];                // +0x3C
-    f32   mfSpreadDeg;                         // +0x40
-    char  mPad44[0x48 - 0x44];                // +0x44
-    f32   mfFocus;                             // +0x48
-    char  mPad4C[0x50 - 0x4C];                // +0x4C
-    f32   mfLevel;                             // +0x50
-    char  mPad54[0x58 - 0x54];                // +0x54
-    f32   mfCentreLevel;                       // +0x58
-    char  mPad5C[0x60 - 0x5C];                // +0x5C
+    // PlugIn base +0x00 .. +0x23 (the X360 audio MAP lists ??_7Pan2D1@core@audio@rw@@6B@); the seven
+    // attributes as the reference rwaudiocore 2.11.00 plugins/pan2d1.h declares them.
+    Attribute_t mAttribute[ATTRIBUTE_MAX];     // +0x28 .. +0x5F (8-byte stride)
     f32   mfCached[7];                         // +0x60 .. +0x7B -- attribute change-guard snapshot
     f32   mfSpeakerAngle0;                     // +0x7C
     f32   mfSpeakerAngle1;                     // +0x80
@@ -172,7 +170,6 @@ public:
     f32   mfCentreGain;                        // +0x138
     Speaker   mSpeakerDir[5];                  // +0x13C .. +0x163
     PanTarget mPanTarget[5];                   // +0x164 .. +0x1B3
-    char  mPad1B4[0x1B8 - 0x1B4];             // +0x1B4 (X360 sizeof 0x1B8 == 440; GetSize hard-coded)
 };
 
 } // namespace core

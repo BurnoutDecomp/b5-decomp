@@ -14,7 +14,7 @@
 // Configure was previously left BLOCKED on two claims, both of which the asm refutes:
 //   (a) "sub_82C09970 has an unrecoverable register-level argument shape". It does not: the
 //       call site @0x82B96BB8..0x82B96BD0 loads ONLY f1 = dbl_8202D7F8 (10.0) and
-//       f2 = fmuls(mfThreshold, flt_820047C8 = 0.05) -- no GPR is set for the call at all --
+//       f2 = fmuls(mAttribute[ATTRIBUTE_SETTHRESHOLD].f32, flt_820047C8 = 0.05) -- no GPR is set for the call at all --
 //       and sub_82C09970's own xrefs_from are _decomp / _d_inttype / _copysign / _get_exp /
 //       _set_exp / log / _powhlp, with the symbol `pow` @0x82674CD0 among its callers. It is
 //       the CRT pow(double,double); BrnMathUtils.cpp @0x82361600 already identifies it as such.
@@ -29,7 +29,8 @@
 
 #include "rw/audio/core/plugins/Compressor1.h"
 
-#include <cmath> // std::pow (the X360 sub_82C09970)
+#include <cmath>
+#include <cstddef> // offsetof // std::pow (the X360 sub_82C09970)
 
 namespace rw
 {
@@ -45,8 +46,6 @@ namespace core
 // storage here rather than fabricating an address. These are opaque data symbols in the XEX
 // (no exported contents); modelled as placeholders so the bodies below link without fabricating
 // their contents.
-static void *const KCM_BasePlugInVTable = 0;   // off_820AA810
-static void *const KCM_Compressor1VTable = 0;  // the Compressor1 v-table (installed by Initialize)
 
 // CreateInstance immediates.
 static const f32 KF_THRESHOLD_DEFAULT = 120.0f; // flt_82004A28
@@ -88,26 +87,10 @@ int Compressor1::GetSize()
 }
 
 // -------------------------------------------------------------------------------------
-// `scalar deleting destructor' @0x82BA1680 -- reinstall the base PlugIn v-table, then
-// conditionally free. (~Compressor1 is trivial and folded away -- the asm performs no member
-// teardown, only the vtable reinstall.)
-//   self->mBase.mpVTable = off_820AA810;
-//   if (flags & 1) operator delete(self);
-//   return self;
-// -------------------------------------------------------------------------------------
-void *Compressor1::ScalarDeletingDestructor(Compressor1 *self, char flags)
-{
-    self->mBase.mpVTable = KCM_BasePlugInVTable; // off_820AA810
-    if ((flags & 1) != 0)
-        ::operator delete(self);
-    return self;
-}
-
-// -------------------------------------------------------------------------------------
 // CreateInstance @0x82BA2408 -- placement-init a Compressor1 over `self`.
 //
 // PlugIn::Initialize<Compressor1>(self, 0x28) constructs the plug-in base and bases its
-// attribute table at the first graph attribute (console self+0x28 == &mfThreshold; the 0x28
+// attribute table at the first graph attribute (console self+0x28 == &mAttribute[ATTRIBUTE_SETTHRESHOLD].f32; the 0x28
 // is a CONSOLE immediate, so the host form is the address-of, not the literal). The templated
 // PlugIn::Initialize helper lives in another (separate) TU; its locally-observable effect
 // (v-table install + attribute-base wiring) is reproduced inline here, exactly as the
@@ -115,28 +98,28 @@ void *Compressor1::ScalarDeletingDestructor(Compressor1 *self, char flags)
 // mpSystem/mpVoice wiring from the owning voice/factory.
 //
 // Then the compressor latches its five graph-attribute defaults, mirrors them into the
-// "last-configured" snapshot block, seeds mfLastSampleRate to 0 and clears the active flag.
+// "last-configured" snapshot block, seeds mLastSampleRate to 0 and clears the active flag.
 // The store order below matches the asm. Returns 1.
 // -------------------------------------------------------------------------------------
-int Compressor1::CreateInstance(Compressor1 *self)
+bool Compressor1::CreateInstance(PlugIn *instance, void * /*context*/)
 {
-    // PlugIn::Initialize<Compressor1>(self, 0x28) -- observable effect reproduced inline.
-    self->mBase.mpVTable = KCM_Compressor1VTable;  // installed by Initialize (symbol hidden)
-    self->mBase.mpAttributes = &self->mfThreshold; // attribute table base (console self+0x28)
+    Compressor1 *self = static_cast<Compressor1 *>(instance);
+    // Reference plugin.h:1776; ARTIST calls the out-of-line instance 0x82BA12A0 with r4 = 0x28.
+    Initialize(self, offsetof(Compressor1, mAttribute));
 
-    self->mfThreshold         = KF_THRESHOLD_DEFAULT; // stfs console +0x28 (120.0)
-    self->mfLastThreshold     = KF_THRESHOLD_DEFAULT; // stfs console +0xA0 (120.0)
+    self->mAttribute[ATTRIBUTE_SETTHRESHOLD].f32         = KF_THRESHOLD_DEFAULT; // stfs console +0x28 (120.0)
+    self->mLastThreshold     = KF_THRESHOLD_DEFAULT; // stfs console +0xA0 (120.0)
     self->mState              = STATE_OFF;           // stw  console +0xB8
-    self->mfRelease           = KF_RELEASE_DEFAULT;   // stfs console +0x40 (0.5)
-    self->mfRatio             = KF_ONE;               // stfs console +0x30 (1.0)
-    self->mfChannelLink       = KF_ONE;               // stfs console +0x48 (1.0)
-    self->mfLastRatio         = KF_ONE;               // stfs console +0xA4 (1.0)
-    self->mfLastRelease       = KF_RELEASE_DEFAULT;   // stfs console +0xAC (0.5)
-    self->mfLastAttack        = KF_ATTACK_DEFAULT;    // stfs console +0xA8 (0.1)
-    self->mfAttack            = KF_ATTACK_DEFAULT;    // stfs console +0x38 (0.1)
-    self->mfLastChannelLink   = KF_ONE;               // stfs console +0xB0 (1.0)
-    self->mfLastSampleRate    = KF_ZERO;              // stfs console +0xB4 (0.0)
-    return 1;
+    self->mAttribute[ATTRIBUTE_SETRELEASETIME].f32           = KF_RELEASE_DEFAULT;   // stfs console +0x40 (0.5)
+    self->mAttribute[ATTRIBUTE_SETRATIO].f32             = KF_ONE;               // stfs console +0x30 (1.0)
+    self->mAttribute[ATTRIBUTE_SETCHANNELMODE].f32       = KF_ONE;               // stfs console +0x48 (1.0)
+    self->mLastRatio         = KF_ONE;               // stfs console +0xA4 (1.0)
+    self->mLastReleaseTime       = KF_RELEASE_DEFAULT;   // stfs console +0xAC (0.5)
+    self->mLastAttackTime        = KF_ATTACK_DEFAULT;    // stfs console +0xA8 (0.1)
+    self->mAttribute[ATTRIBUTE_SETATTACKTIME].f32            = KF_ATTACK_DEFAULT;    // stfs console +0x38 (0.1)
+    self->mLastChannelMode   = KF_ONE;               // stfs console +0xB0 (1.0)
+    self->mLastSampleRate    = KF_ZERO;              // stfs console +0xB4 (0.0)
+    return true;
 }
 
 // -------------------------------------------------------------------------------------
@@ -146,19 +129,19 @@ int Compressor1::CreateInstance(Compressor1 *self)
 // r3 = self, f1 = the output sample-rate (Hz); no other incoming argument register is read.
 //
 // ASM walk-through (0x82B96B28..0x82B96CAC):
-//   0x82B96B4C..0x82B96B74  clamp mfAttack  into [0.0, 10.0]  (flt_82001CC0 / flt_8215BF14)
-//   0x82B96B78..0x82B96B9C  clamp mfRelease into [0.0, 30.0]  (flt_82001CC0 / flt_8215BF18)
-//   0x82B96BA0..0x82B96BB4  clamp mfThreshold to >= -500.0    (flt_8217F31C)
+//   0x82B96B4C..0x82B96B74  clamp mAttribute[ATTRIBUTE_SETATTACKTIME].f32  into [0.0, 10.0]  (flt_82001CC0 / flt_8215BF14)
+//   0x82B96B78..0x82B96B9C  clamp mAttribute[ATTRIBUTE_SETRELEASETIME].f32 into [0.0, 30.0]  (flt_82001CC0 / flt_8215BF18)
+//   0x82B96BA0..0x82B96BB4  clamp mAttribute[ATTRIBUTE_SETTHRESHOLD].f32 to >= -500.0    (flt_8217F31C)
 //     -- all three clamps write BACK into the live attribute, which is why Process re-reads
 //        the attributes when it refreshes its snapshot after this call.
-//   0x82B96BB8..0x82B96BE0  f1 = frsp(pow(10.0, mfThreshold * 0.05f))  -- dB -> linear "on"
+//   0x82B96BB8..0x82B96BE0  f1 = frsp(pow(10.0, mAttribute[ATTRIBUTE_SETTHRESHOLD].f32 * 0.05f))  -- dB -> linear "on"
 //                           threshold (sub_82C09970 == the CRT pow, see the header note).
-//   0x82B96BD8/BF0/BF8      f3 = 1.0f / mfRatio - 1.0f       (fdivs then fsubs)
+//   0x82B96BD8/BF0/BF8      f3 = 1.0f / mAttribute[ATTRIBUTE_SETRATIO].f32 - 1.0f       (fdivs then fsubs)
 //   0x82B96BFC/C04          f2 = thresholdOn * 0.95f         (flt_82004FDC)
-//   0x82B96BE4..0x82B96C3C  r7 = round-half-away(sampleRate * mfAttack), 0 mapped to 1
+//   0x82B96BE4..0x82B96C3C  r7 = round-half-away(sampleRate * mAttribute[ATTRIBUTE_SETATTACKTIME].f32), 0 mapped to 1
 //                           (fadds/fsubs 0.5 chosen on the sign, then fctiwz = truncate)
-//   0x82B96C40..0x82B96C74  r8 = round-half-away(mfRelease * sampleRate), 0 mapped to 1
-//   0x82B96C78..0x82B96C88  r9 = (mfChannelLink == 1.0f)
+//   0x82B96C40..0x82B96C74  r8 = round-half-away(mAttribute[ATTRIBUTE_SETRELEASETIME].f32 * sampleRate), 0 mapped to 1
+//   0x82B96C78..0x82B96C88  r9 = (mAttribute[ATTRIBUTE_SETCHANNELMODE].f32 == 1.0f)
 //   0x82B96C8C/C90          tail into CompressorLimiter1::Configure(self + 0x50, ...)
 //
 // ARGUMENT COUNT: the bl sets r3, f1, f2, f3, r7, r8, r9 and NOTHING else. Under the Xenon
@@ -181,47 +164,47 @@ void Compressor1::Configure(f32 lfSampleRate)
     // from the floor store on the console -- it is left unclamped, not floored. The C++ `>=`
     // and `<=` forms are false for NaN and would store the floor, so each lower-bound test is
     // written as the NEGATED ordered predicate, which reproduces the console's unordered path.
-    const f32 lfAttack = mfAttack;
+    const f32 lfAttack = mAttribute[ATTRIBUTE_SETATTACKTIME].f32;
     if (!(lfAttack < KF_ZERO)) // fcmpu/bge @0x82B96B54: NaN branches here, no floor store
     {
         if (lfAttack > KF_ATTACK_MAX)
-            mfAttack = KF_ATTACK_MAX;
+            mAttribute[ATTRIBUTE_SETATTACKTIME].f32 = KF_ATTACK_MAX;
     }
     else
     {
-        mfAttack = KF_ZERO;
+        mAttribute[ATTRIBUTE_SETATTACKTIME].f32 = KF_ZERO;
     }
 
-    const f32 lfRelease = mfRelease;
+    const f32 lfRelease = mAttribute[ATTRIBUTE_SETRELEASETIME].f32;
     if (!(lfRelease < KF_ZERO)) // fcmpu/bge @0x82B96B7C: same unordered shape as the attack clamp
     {
         if (lfRelease > KF_RELEASE_MAX)
-            mfRelease = KF_RELEASE_MAX;
+            mAttribute[ATTRIBUTE_SETRELEASETIME].f32 = KF_RELEASE_MAX;
     }
     else
     {
-        mfRelease = KF_ZERO;
+        mAttribute[ATTRIBUTE_SETRELEASETIME].f32 = KF_ZERO;
     }
 
-    if (mfThreshold < KF_THRESHOLD_MIN) // fcmpu/bge @0x82B96BAC: NaN skips the store
-        mfThreshold = KF_THRESHOLD_MIN;
+    if (mAttribute[ATTRIBUTE_SETTHRESHOLD].f32 < KF_THRESHOLD_MIN) // fcmpu/bge @0x82B96BAC: NaN skips the store
+        mAttribute[ATTRIBUTE_SETTHRESHOLD].f32 = KF_THRESHOLD_MIN;
 
     // dB -> linear: 10^(threshold/20). The exponent multiply is a single-precision fmuls, the
     // pow itself runs in double, and frsp narrows the result back to f32 before it is used.
     const f32 lfThresholdOn = static_cast<f32>(
-        std::pow(KD_DB_LOG_BASE, static_cast<f64>(mfThreshold * KF_DB_EXP_SCALE)));
+        std::pow(KD_DB_LOG_BASE, static_cast<f64>(mAttribute[ATTRIBUTE_SETTHRESHOLD].f32 * KF_DB_EXP_SCALE)));
 
     // Attack length in samples: round half away from zero (fctiwz truncates, so the console
     // biases by +/-0.5 on the sign first), with 0 promoted to 1 so the engine never divides
     // by zero when it derives mCompExponentStepOn.
-    const f32 lfAttackSamples = lfSampleRate * mfAttack; // fmuls f0, f30, f0
+    const f32 lfAttackSamples = lfSampleRate * mAttribute[ATTRIBUTE_SETATTACKTIME].f32; // fmuls f0, f30, f0
     s32 liAttackSamples = static_cast<s32>(lfAttackSamples < KF_ZERO
                                                ? lfAttackSamples - KF_ROUND_HALF
                                                : lfAttackSamples + KF_ROUND_HALF);
     if (liAttackSamples == 0)
         liAttackSamples = 1;
 
-    const f32 lfReleaseSamples = mfRelease * lfSampleRate; // fmuls f0, f0, f30
+    const f32 lfReleaseSamples = mAttribute[ATTRIBUTE_SETRELEASETIME].f32 * lfSampleRate; // fmuls f0, f0, f30
     s32 liReleaseSamples = static_cast<s32>(lfReleaseSamples < KF_ZERO
                                                 ? lfReleaseSamples - KF_ROUND_HALF
                                                 : lfReleaseSamples + KF_ROUND_HALF);
@@ -229,10 +212,10 @@ void Compressor1::Configure(f32 lfSampleRate)
         liReleaseSamples = 1;
 
     // li r9, 1 / fcmpu vs 1.0 / beq keeps it, else li r9, 0.
-    const bool groupChannels = mfChannelLink == KF_ONE;
+    const bool groupChannels = mAttribute[ATTRIBUTE_SETCHANNELMODE].f32 == KF_ONE;
 
-    mCompressorLimiter.Configure(lfThresholdOn, lfThresholdOn * KF_THRESHOLD_OFF_MUL,
-                                 KF_ONE / mfRatio - KF_ONE, liAttackSamples,
+    mCompressorLimiter1.Configure(lfThresholdOn, lfThresholdOn * KF_THRESHOLD_OFF_MUL,
+                                 KF_ONE / mAttribute[ATTRIBUTE_SETRATIO].f32 - KF_ONE, liAttackSamples,
                                  liReleaseSamples, groupChannels);                       // r9
 }
 
@@ -249,18 +232,18 @@ void Compressor1::Configure(f32 lfSampleRate)
 //
 // The snapshot stores after the Configure call RE-READ the attributes from the object (asm
 // 0x82B9DA54..0x82B9DA78) rather than reusing the values compared above -- that is load-bearing,
-// because Configure clamps mfAttack / mfRelease / mfThreshold in place.
+// because Configure clamps mAttribute[ATTRIBUTE_SETATTACKTIME].f32 / mAttribute[ATTRIBUTE_SETRELEASETIME].f32 / mAttribute[ATTRIBUTE_SETTHRESHOLD].f32 in place.
 // -------------------------------------------------------------------------------------
 BufferStatus Compressor1::Process(PlugIn *pPlugIn, Mixer *ctx, bool /*discontinuity*/)
 {
     // The existing layout places the PlugIn view at offset zero.
     Compressor1 *self = reinterpret_cast<Compressor1 *>(pPlugIn);
-    const f32 lfThreshold = self->mfThreshold;
+    const f32 lfThreshold = self->mAttribute[ATTRIBUTE_SETTHRESHOLD].f32;
     f32 lfRatio;
 
     // The ordered comparisons keep an unordered threshold or ratio bypassed.
     // ARTIST loads the 20 dB threshold at 0x820054CC and unity at 0x82001C98.
-    if (lfThreshold < 20.0f && (lfRatio = self->mfRatio) > 1.0f)
+    if (lfThreshold < 20.0f && (lfRatio = self->mAttribute[ATTRIBUTE_SETRATIO].f32) > 1.0f)
     {
         if (self->mState == STATE_OFF)
             self->mState = STATE_ON;
@@ -269,35 +252,35 @@ BufferStatus Compressor1::Process(PlugIn *pPlugIn, Mixer *ctx, bool /*discontinu
 
         // Re-Configure the engine only when a live attribute (or the sample-rate) has drifted
         // from the last-configured snapshot.
-        if (lfThreshold != self->mfLastThreshold
-            || lfRatio != self->mfLastRatio
-            || self->mfAttack != self->mfLastAttack
-            || self->mfRelease != self->mfLastRelease
-            || self->mfChannelLink != self->mfLastChannelLink
-            || lfSampleRate != self->mfLastSampleRate)
+        if (lfThreshold != self->mLastThreshold
+            || lfRatio != self->mLastRatio
+            || self->mAttribute[ATTRIBUTE_SETATTACKTIME].f32 != self->mLastAttackTime
+            || self->mAttribute[ATTRIBUTE_SETRELEASETIME].f32 != self->mLastReleaseTime
+            || self->mAttribute[ATTRIBUTE_SETCHANNELMODE].f32 != self->mLastChannelMode
+            || lfSampleRate != self->mLastSampleRate)
         {
             self->Configure(lfSampleRate);
-            self->mfLastThreshold   = self->mfThreshold;
-            self->mfLastRatio       = self->mfRatio;
-            self->mfLastAttack      = self->mfAttack;
-            self->mfLastRelease     = self->mfRelease;
-            self->mfLastChannelLink = self->mfChannelLink;
-            self->mfLastSampleRate  = lfSampleRate;
+            self->mLastThreshold   = self->mAttribute[ATTRIBUTE_SETTHRESHOLD].f32;
+            self->mLastRatio       = self->mAttribute[ATTRIBUTE_SETRATIO].f32;
+            self->mLastAttackTime      = self->mAttribute[ATTRIBUTE_SETATTACKTIME].f32;
+            self->mLastReleaseTime     = self->mAttribute[ATTRIBUTE_SETRELEASETIME].f32;
+            self->mLastChannelMode = self->mAttribute[ATTRIBUTE_SETCHANNELMODE].f32;
+            self->mLastSampleRate  = lfSampleRate;
         }
 
-        CompressorLimiter1::Process(&self->mCompressorLimiter, ctx,
-                                    self->mBase.mbChannelCount);
+        CompressorLimiter1::Process(&self->mCompressorLimiter1, ctx,
+                                    self->mOutputChannels);
     }
     else
     {
         // Disengaged: clear the engine buffer exactly once on the active->bypass edge.
         if (self->mState == STATE_ON)
         {
-            self->mCompressorLimiter.ClearBuffer();
+            self->mCompressorLimiter1.ClearBuffer();
             self->mState = STATE_OFF;
         }
-        self->mfLastThreshold = self->mfThreshold;
-        self->mfLastRatio     = self->mfRatio;
+        self->mLastThreshold = self->mAttribute[ATTRIBUTE_SETTHRESHOLD].f32;
+        self->mLastRatio     = self->mAttribute[ATTRIBUTE_SETRATIO].f32;
     }
     return BUFFERSTATUS_AVAILABLE;
 }

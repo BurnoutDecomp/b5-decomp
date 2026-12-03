@@ -86,7 +86,7 @@ namespace core
 //   +0xA0  mState (State)           -- STATE_OFF / STATE_ON (the active-limiting latch).
 // The +0x24 gap is alignment padding preserved so mAttribute lands at the observed offset.
 // -------------------------------------------------------------------------------------
-class Limiter1
+class Limiter1 : public PlugIn
 {
 public:
     // Vendor enums (limiter1.h). ATTRIBUTE_* index mAttribute[]; MAX_THRESHOLD is the dB
@@ -120,24 +120,20 @@ public:
 
     static char **GetPlugInDescRunTime();                            // @0x82B97AA0
     static int    GetSize();                                         // @0x82B97DA8 -> 168
-    static void  *ScalarDeletingDestructor(Limiter1 *self,
-                                           char flags);              // @0x82BA18C0
     static bool CreateInstance(PlugIn* instance, void* context);                    // @0x82BA2F28
 
     // @0x82B9E3A0 -- the registered Process callback. r5 (the discontinuity flag) is never
     // read; every path returns BUFFERSTATUS_AVAILABLE (1).
     static BufferStatus Process(PlugIn *pPlugIn, Mixer *ctx, bool discontinuity);
 
-    PlugInBaseView      mBase;                 // +0x00 .. +0x23
-    char                mPad24[0x28 - 0x24];   // +0x24 .. +0x27
-    PlugIn::Attribute_t mAttribute[ATTRIBUTE_MAX]; // +0x28 .. +0x3F (8-byte stride)
+    // PlugIn base +0x00 .. +0x23 (the X360 audio MAP lists ??_7Limiter1@core@audio@rw@@6B@).
+    Attribute_t         mAttribute[ATTRIBUTE_MAX]; // +0x28 .. +0x3F (8-byte stride)
     CompressorLimiter1  mCompressorLimiter1;   // +0x40 .. +0x8F (X360 sizeof 0x50)
     f32                 mLastThreshold;        // +0x90
     f32                 mLastReleaseTime;      // +0x94
     f32                 mLastChannelMode;      // +0x98
     f32                 mLastSampleRate;       // +0x9C
     State               mState;                // +0xA0 (State; stored/compared as a word)
-    char                mPadA4[0xA8 - 0xA4];   // +0xA4 (X360 sizeof 0xA8 == 168)
 private:
     void Configure(f32 sampleRate); // @0x82B97AB0
 

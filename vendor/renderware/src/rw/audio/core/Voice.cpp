@@ -74,18 +74,9 @@ static bool ReleaseComposedStage(PlugIn *apStage, const PlugInDescRunTime *apDes
         HighPassButterworth::VectorDeletingDestructor(
             reinterpret_cast<HighPassButterworth*>(apStage), 0);
         return true;
-    case 0x4C693130u: // 'Li10'
-        Limiter1::ScalarDeletingDestructor(reinterpret_cast<Limiter1*>(apStage), 0);
-        return true;
     case 0x4C504230u: // 'LPB0'
         LowPassButterworth::VectorDeletingDestructor(
             reinterpret_cast<LowPassButterworth*>(apStage), 0);
-        return true;
-    case 0x506E3230u: // 'Pn20'
-        Pan2D::VectorDeletingDestructor(reinterpret_cast<Pan2D*>(apStage), 0);
-        return true;
-    case 0x506E3231u: // 'Pn21'
-        Pan2D1::ScalarDeletingDestructor(reinterpret_cast<Pan2D1*>(apStage), 0);
         return true;
 
     default:

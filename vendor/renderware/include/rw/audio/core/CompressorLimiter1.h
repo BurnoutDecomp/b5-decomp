@@ -23,6 +23,7 @@
 // =====================================================================================
 
 #include "types.hpp" // f32, s32, u32, u8
+#include <xtl.h>     // XMemSet (the constructor's clear)
 
 namespace rw
 {
@@ -65,6 +66,16 @@ public:
         f32 lpfDelay1;            // +0x00
         f32 compExponentCurrent;  // +0x04
     };
+
+    // The SDK declares a default constructor (reference private/compressorlimiter1.h:24); the PS3
+    // build's (C1/C2, DecFIGS 0xE2E9D4) zeroes the same 48 bytes ClearBuffer does. ARTIST has no
+    // out-of-line copy and inlines it, as XMemSet(+0x40, 0, 0x30), into PlugIn::Initialize<Limiter1>
+    // 0x82BA143C..0x82BA1454 (and Initialize<Compressor1> 0x82BA12A0) in the plug-ins object, so
+    // Burnout's header carried its body.
+    CompressorLimiter1()
+    {
+        XMemSet(mChannelHistory, 0, sizeof(mChannelHistory));
+    }
 
     // @0x82B671F0 -- zero the 48-byte per-channel envelope/gain scratch.
     void ClearBuffer();

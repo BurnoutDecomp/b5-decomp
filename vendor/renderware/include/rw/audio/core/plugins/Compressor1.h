@@ -55,6 +55,7 @@
 #include <cstddef> // offsetof
 
 #include "types.hpp" // f32, u32, u8
+#include "rw/audio/core/PlugIn.h"
 #include "rw/audio/core/Iir2Filters.h"       // PlugInBaseView, AudioProcessContext
 #include "rw/audio/core/CompressorLimiter1.h" // CompressorLimiter1 (embedded by value)
 
@@ -90,8 +91,20 @@ namespace core
 // cannot -- mBase is wider here). They exist to preserve the 8-byte spacing of the five graph
 // attributes and the attribute-block-to-engine adjacency; _AssertLayout() enforces exactly that.
 // -------------------------------------------------------------------------------------
-class Compressor1
+class Compressor1 : public PlugIn
 {
+public:
+    enum Attribute
+    {
+        ATTRIBUTE_SETTHRESHOLD = 0,
+        ATTRIBUTE_SETRATIO = 1,
+        ATTRIBUTE_SETATTACKTIME = 2,
+        ATTRIBUTE_SETRELEASETIME = 3,
+        ATTRIBUTE_SETCHANNELMODE = 4,
+        ATTRIBUTE_MAX = 5
+    };
+
+private:
     enum State
     {
         STATE_OFF = 0,
@@ -101,69 +114,23 @@ class Compressor1
 
 public:
     static int    GetSize();                                         // @0x82B96B20
-    static int    CreateInstance(Compressor1 *self);                 // @0x82BA2408
+    static bool   CreateInstance(PlugIn *instance, void *context);                 // @0x82BA2408
     static BufferStatus Process(PlugIn *pPlugIn, Mixer *ctx, bool discontinuity); // @0x82B9D988
-    static void  *ScalarDeletingDestructor(Compressor1 *self,
-                                           char flags);              // @0x82BA1680
 
-    PlugInBaseView     mBase;                 // console +0x00 .. +0x23
-    char               mPad24[0x28 - 0x24];   // console +0x24 .. +0x27
-    f32                mfThreshold;           // console +0x28  (attribute a1[10])
-    char               mPad2C[0x30 - 0x2C];   // console +0x2C .. +0x2F
-    f32                mfRatio;               // console +0x30  (attribute a1[12])
-    char               mPad34[0x38 - 0x34];   // console +0x34 .. +0x37
-    f32                mfAttack;              // console +0x38  (attribute a1[14])
-    char               mPad3C[0x40 - 0x3C];   // console +0x3C .. +0x3F
-    f32                mfRelease;             // console +0x40  (attribute a1[16])
-    char               mPad44[0x48 - 0x44];   // console +0x44 .. +0x47
-    f32                mfChannelLink;         // console +0x48  (attribute a1[18])
-    char               mPad4C[0x50 - 0x4C];   // console +0x4C .. +0x4F
-    CompressorLimiter1 mCompressorLimiter;    // console +0x50 .. +0x9F (sizeof 0x50)
-    f32                mfLastThreshold;       // console +0xA0
-    f32                mfLastRatio;           // console +0xA4
-    f32                mfLastAttack;          // console +0xA8
-    f32                mfLastRelease;         // console +0xAC
-    f32                mfLastChannelLink;     // console +0xB0
-    f32                mfLastSampleRate;      // console +0xB4
+    // PlugIn base +0x00 .. +0x23 (the X360 audio MAP lists ??_7Compressor1@core@audio@rw@@6B@);
+    // members as the reference rwaudiocore 2.11.00 plugins/compressor1.h declares them.
+    Attribute_t        mAttribute[ATTRIBUTE_MAX]; // console +0x28 .. +0x4F (8-byte stride)
+    CompressorLimiter1 mCompressorLimiter1;   // console +0x50 .. +0x9F (sizeof 0x50)
+    f32                mLastThreshold;        // console +0xA0
+    f32                mLastRatio;            // console +0xA4
+    f32                mLastAttackTime;       // console +0xA8
+    f32                mLastReleaseTime;      // console +0xAC
+    f32                mLastChannelMode;      // console +0xB0
+    f32                mLastSampleRate;       // console +0xB4
     State              mState;                // console +0xB8
-    char               mPadBC[0xC0 - 0xBC];   // console +0xBC (tail pad up to the console 0xC0)
 
 private:
     void Configure(f32 sampleRate); // @0x82B96B28
-
-    // Never called and never defined-out-of-line: a member-function body is a complete-class
-    // context (and has private access), which is what lets these compile in-class. Pins ONLY
-    // the pointer-width-invariant facts -- absolute console offsets are deliberately NOT pinned
-    // because mBase widens on x64 and pinning them would be false.
-    static void _AssertLayout()
-    {
-        // The five graph attributes keep the console attribute-table stride of 8 bytes;
-        // CreateInstance points mBase.mpAttributes at &mfThreshold and the console Configure
-        // indexes that table as a1[10]/a1[12]/a1[14]/a1[16]/a1[18].
-        CGS_STATIC_ASSERT((offsetof(Compressor1, mfRatio) - offsetof(Compressor1, mfThreshold) == 8),
-                      "attribute stride");
-        CGS_STATIC_ASSERT((offsetof(Compressor1, mfAttack) - offsetof(Compressor1, mfRatio) == 8),
-                      "attribute stride");
-        CGS_STATIC_ASSERT((offsetof(Compressor1, mfRelease) - offsetof(Compressor1, mfAttack) == 8),
-                      "attribute stride");
-        CGS_STATIC_ASSERT((offsetof(Compressor1, mfChannelLink) - offsetof(Compressor1, mfRelease) == 8),
-                      "attribute stride");
-
-        // The engine has no pointer members, so its console sizeof survives on the host.
-        CGS_STATIC_ASSERT((sizeof(CompressorLimiter1) == 0x50), "engine sizeof");
-
-        // The snapshot block starts immediately after the embedded engine, and its six words
-        // are contiguous with mState last (the console +0xA0..+0xB8 run).
-        CGS_STATIC_ASSERT((offsetof(Compressor1, mfLastThreshold)
-                          == offsetof(Compressor1, mCompressorLimiter) + sizeof(CompressorLimiter1)),
-                      "engine/snapshot adjacency");
-        CGS_STATIC_ASSERT((offsetof(Compressor1, mfLastSampleRate)
-                          - offsetof(Compressor1, mfLastThreshold) == 20),
-                      "snapshot block contiguity");
-        CGS_STATIC_ASSERT((offsetof(Compressor1, mState)
-                          - offsetof(Compressor1, mfLastSampleRate) == 4),
-                      "active flag follows the snapshot block");
-    }
 };
 
 } // namespace core

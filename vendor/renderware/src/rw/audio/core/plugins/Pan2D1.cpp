@@ -14,6 +14,7 @@
 #include "rw/audio/core/PlugIn.h"     // PlugInDescRunTime (the real descriptor record)
 
 #include <cmath>
+#include <cstddef> // offsetof
 #include <cstring> // memcpy (the X360 blkmov intrinsic)
 
 namespace rw
@@ -54,8 +55,6 @@ const s32 KI_FRAME       = 256;          // MIXER_FRAME_SIZE (r6/r7 == 0x100 at 
 // PlugIn v-table the deleting destructor reinstalls (shared with Gain / Limiter1 /
 // ReverbModel1). These are opaque data symbols in the XEX; modelled as honest placeholders
 // so the bodies link without fabricating their contents.
-void *const KPAN_PAN2D1_VTAB  = 0; // off_8217F4B4
-void *const KBASE_PLUGIN_VTAB = 0; // off_820AA810
 
 // The CreateInstance defaults (rodata, re-read big-endian from the decrypted XEX):
 const f32 KF_DEG2RAD          = 0.017453292f; // flt_8217F364
@@ -144,25 +143,20 @@ int Pan2D1::GetSize()
 // ---------------------------------------------------------------------------
 bool Pan2D1::CreateInstance(PlugIn* instance, void* context)
 {
-    Pan2D1* self = reinterpret_cast<Pan2D1*>(instance);
+    Pan2D1* self = static_cast<Pan2D1*>(instance);
     const ConstructorParams* params = static_cast<const ConstructorParams*>(context);
-    if (self)
-        self->mBase.mpVTable = KPAN_PAN2D1_VTAB;   // off_8217F4B4 (skipped only for a null
-                                                   // self; every following access still
-                                                   // dereferences it -- null is NOT a
-                                                   // supported input, matching the console)
-
-    // Point the base attribute-table slot at the seven-attribute block at self+0x28.
-    self->mBase.mpAttributes = &self->mfAzimuthDeg;
+    // Reference plugin.h:1776 Initialize<T>, inlined here by ARTIST (vtable under the null test,
+    // then the attribute table at +0x28).
+    Initialize(self, offsetof(Pan2D1, mAttribute));
 
     // The two counts are clamped SEPARATELY (the asm does two independent lbz + test pairs).
     // Six input channels pan as five emitters; six output channels drive five speakers.
-    s32 liEmitters = self->mBase.mbFlag20;         // lbz +0x20 (input channels)
+    s32 liEmitters = self->mInputChannels;         // lbz +0x20 (input channels)
     if (liEmitters == 6)
         liEmitters = 5;
     self->miNumSources = liEmitters;               // stw +0xCC
 
-    s32 liSpeakers = self->mBase.mbChannelCount;   // lbz +0x21 (output channels)
+    s32 liSpeakers = self->mOutputChannels;   // lbz +0x21 (output channels)
     if (liSpeakers == 6)
         liSpeakers = 5;
     self->miNumSpeakers = liSpeakers;              // stw +0xD0
@@ -201,32 +195,16 @@ bool Pan2D1::CreateInstance(PlugIn* instance, void* context)
 
     // The seven attribute/cache pairs, in the console's exact store order (cache first,
     // then the live value, for each).
-    self->mfCached[0] = static_cast<f32>(KF_ZERO); self->mfAzimuthDeg  = static_cast<f32>(KF_ZERO); // +0x60/+0x28
-    self->mfCached[1] = static_cast<f32>(KF_ONE);  self->mfRadius      = static_cast<f32>(KF_ONE);  // +0x64/+0x30
-    self->mfCached[2] = static_cast<f32>(KF_ONE);  self->mfWidth       = static_cast<f32>(KF_ONE);  // +0x68/+0x38
-    self->mfCached[3] = static_cast<f32>(KF_ZERO); self->mfSpreadDeg   = static_cast<f32>(KF_ZERO); // +0x6C/+0x40
-    self->mfCached[4] = static_cast<f32>(KF_ONE);  self->mfFocus       = static_cast<f32>(KF_ONE);  // +0x70/+0x48
-    self->mfCached[5] = static_cast<f32>(KF_ONE);  self->mfLevel       = static_cast<f32>(KF_ONE);  // +0x74/+0x50
-    self->mfCached[6] = static_cast<f32>(KF_ZERO); self->mfCentreLevel = static_cast<f32>(KF_ZERO); // +0x78/+0x58
+    self->mfCached[0] = static_cast<f32>(KF_ZERO); self->mAttribute[ATTRIBUTE_SETPANANGLE].f32  = static_cast<f32>(KF_ZERO); // +0x60/+0x28
+    self->mfCached[1] = static_cast<f32>(KF_ONE);  self->mAttribute[ATTRIBUTE_SETPANDISTANCE].f32      = static_cast<f32>(KF_ONE);  // +0x64/+0x30
+    self->mfCached[2] = static_cast<f32>(KF_ONE);  self->mAttribute[ATTRIBUTE_SETPANSIZE].f32       = static_cast<f32>(KF_ONE);  // +0x68/+0x38
+    self->mfCached[3] = static_cast<f32>(KF_ZERO); self->mAttribute[ATTRIBUTE_SETPANTWIST].f32   = static_cast<f32>(KF_ZERO); // +0x6C/+0x40
+    self->mfCached[4] = static_cast<f32>(KF_ONE);  self->mAttribute[ATTRIBUTE_SETCENTERLEVEL].f32       = static_cast<f32>(KF_ONE);  // +0x70/+0x48
+    self->mfCached[5] = static_cast<f32>(KF_ONE);  self->mAttribute[ATTRIBUTE_SETMAINLEVEL].f32       = static_cast<f32>(KF_ONE);  // +0x74/+0x50
+    self->mfCached[6] = static_cast<f32>(KF_ZERO); self->mAttribute[ATTRIBUTE_SETLFELEVEL].f32 = static_cast<f32>(KF_ZERO); // +0x78/+0x58
 
     self->SpeakerConfig();   // result discarded
     return true;
-}
-
-// ---------------------------------------------------------------------------
-// `scalar deleting destructor' @0x82BA1B00 -- reinstall the base PlugIn v-table, then
-// conditionally free. (~Pan2D1 is trivial and folded away -- the asm performs no member
-// teardown, only the vtable reinstall.)
-//   self->mBase.mpVTable = off_820AA810;
-//   if (flags & 1) operator delete(self);
-//   return self;
-// ---------------------------------------------------------------------------
-void *Pan2D1::ScalarDeletingDestructor(Pan2D1 *self, char flags)
-{
-    self->mBase.mpVTable = KBASE_PLUGIN_VTAB; // off_820AA810
-    if ((flags & 1) != 0)
-        ::operator delete(self);
-    return self;
 }
 
 // ---------------------------------------------------------------------------
@@ -296,10 +274,10 @@ int Pan2D1::SpeakerConfig()
 // ---------------------------------------------------------------------------
 int Pan2D1::EmitterConfig()
 {
-    f64 azRad         = mfAzimuthDeg * KF_NEG_DEG2RAD; // v1
-    const f64 radius  = mfRadius;                       // v2
-    const f64 spread  = mfSpreadDeg * KF_NEG_DEG2RAD;   // v3
-    const f64 width   = mfWidth;                         // v4
+    f64 azRad         = mAttribute[ATTRIBUTE_SETPANANGLE].f32 * KF_NEG_DEG2RAD; // v1
+    const f64 radius  = mAttribute[ATTRIBUTE_SETPANDISTANCE].f32;                       // v2
+    const f64 spread  = mAttribute[ATTRIBUTE_SETPANTWIST].f32 * KF_NEG_DEG2RAD;   // v3
+    const f64 width   = mAttribute[ATTRIBUTE_SETPANSIZE].f32;                         // v4
     const f64 baseX   = std::cos(azRad) * radius;        // v5
     const f64 baseY   = std::sin(azRad) * radius;        // v8 (= sin(azRad) * radius)
 
@@ -433,7 +411,7 @@ void Pan2D1::ComputePerimeterTerm(int index)
         if (miNumSpeakers == 5)
         {
             const f64 lesser = (u >= v) ? v : u;                   // v12
-            const f64 fold   = mfFocus * lesser;                   // v13
+            const f64 fold   = mAttribute[ATTRIBUTE_SETCENTERLEVEL].f32 * lesser;                   // v13
             u    -= fold;
             v    -= fold;
             focus = mfSpeakerScale * fold;                          // v9
@@ -483,7 +461,7 @@ int Pan2D1::ComputeInteriorTerm(int index)
         const f32 dx1 = mSpeakerDir[1].x - x;
         const f32 dy1 = mSpeakerDir[1].y - y;
         volatile f32 x1sq = dx1 * dx1;
-        center = (1.0f - 0.5f * std::sqrt(dy1 * dy1 + x1sq)) * mfFocus;
+        center = (1.0f - 0.5f * std::sqrt(dy1 * dy1 + x1sq)) * mAttribute[ATTRIBUTE_SETCENTERLEVEL].f32;
         volatile f32 p0 = front0 * front0;
         const f32 sum01 = front2 * front2 + p0;
         const f32 scale = std::sqrt(frontWeight / (center * center + sum01));
@@ -513,9 +491,9 @@ int Pan2D1::ComputeInteriorTerm(int index)
 // ---------------------------------------------------------------------------
 int Pan2D1::ComputeLevels()
 {
-    const f64 level = mfLevel;         // v2
+    const f64 level = mAttribute[ATTRIBUTE_SETMAINLEVEL].f32;         // v2
     const int count = miNumSources;    // v4
-    mfCentreGain = mfCentreLevel;      // *(this+312) = *(this+88)
+    mfCentreGain = mAttribute[ATTRIBUTE_SETLFELEVEL].f32;      // *(this+312) = *(this+88)
 
     if (miNumSpeakers == 2)
     {
@@ -597,11 +575,11 @@ int Pan2D1::PanOutput(AudioChannelBuffer *pDst, AudioChannelBuffer *pSrc)
     }
 
     // Centre/LFE fold when the output layout has 6 channels.
-    if (mBase.mbChannelCount == 6)
+    if (mOutputChannels == 6)
     {
         const f32 centre = mfCentreGain;          // v18
         f32 *pLfe = pDst->mpSamples + pDst->muStride * 5;
-        if (mBase.mbFlag20 == 6)
+        if (mInputChannels == 6)
         {
             CopyWithGain(pLfe, pSrc->mpSamples + pSrc->muStride * 5, centre, KI_FRAME);
         }
@@ -672,10 +650,10 @@ int Pan2D1::RampPanOutput(AudioChannelBuffer *pDst, AudioChannelBuffer *pSrc,
     }
 
     // Centre/LFE fold (ramping) when the output layout has 6 channels.
-    if (mBase.mbChannelCount == 6)
+    if (mOutputChannels == 6)
     {
         f32 *pLfe = pDst->mpSamples + pDst->muStride * 5;
-        if (mBase.mbFlag20 == 6)
+        if (mInputChannels == 6)
         {
             CopyWithGainRamp(pLfe, pSrc->mpSamples + pSrc->muStride * 5,
                              fOldCentreGain, centreStep, KI_FRAME);
@@ -706,13 +684,13 @@ int Pan2D1::Process(AudioProcessContext *ctx, bool bImmediate)
     AudioChannelBuffer  *pSrc = *ppSrcSlot;             // v7
     AudioChannelBuffer  *pDst = *ppDstSlot;             // v9
 
-    const bool same = (mfAzimuthDeg  == mfCached[0]) &&
-                      (mfRadius      == mfCached[1]) &&
-                      (mfWidth       == mfCached[2]) &&
-                      (mfSpreadDeg   == mfCached[3]) &&
-                      (mfFocus       == mfCached[4]) &&
-                      (mfLevel       == mfCached[5]) &&
-                      (mfCentreLevel == mfCached[6]);
+    const bool same = (mAttribute[ATTRIBUTE_SETPANANGLE].f32  == mfCached[0]) &&
+                      (mAttribute[ATTRIBUTE_SETPANDISTANCE].f32      == mfCached[1]) &&
+                      (mAttribute[ATTRIBUTE_SETPANSIZE].f32       == mfCached[2]) &&
+                      (mAttribute[ATTRIBUTE_SETPANTWIST].f32   == mfCached[3]) &&
+                      (mAttribute[ATTRIBUTE_SETCENTERLEVEL].f32       == mfCached[4]) &&
+                      (mAttribute[ATTRIBUTE_SETMAINLEVEL].f32       == mfCached[5]) &&
+                      (mAttribute[ATTRIBUTE_SETLFELEVEL].f32 == mfCached[6]);
 
     if (same)
     {
@@ -734,13 +712,13 @@ int Pan2D1::Process(AudioProcessContext *ctx, bool bImmediate)
         EmitterConfig();
         ComputeLevels();
 
-        mfCached[0] = mfAzimuthDeg;
-        mfCached[1] = mfRadius;
-        mfCached[2] = mfWidth;
-        mfCached[3] = mfSpreadDeg;
-        mfCached[4] = mfFocus;
-        mfCached[5] = mfLevel;
-        mfCached[6] = mfCentreLevel;
+        mfCached[0] = mAttribute[ATTRIBUTE_SETPANANGLE].f32;
+        mfCached[1] = mAttribute[ATTRIBUTE_SETPANDISTANCE].f32;
+        mfCached[2] = mAttribute[ATTRIBUTE_SETPANSIZE].f32;
+        mfCached[3] = mAttribute[ATTRIBUTE_SETPANTWIST].f32;
+        mfCached[4] = mAttribute[ATTRIBUTE_SETCENTERLEVEL].f32;
+        mfCached[5] = mAttribute[ATTRIBUTE_SETMAINLEVEL].f32;
+        mfCached[6] = mAttribute[ATTRIBUTE_SETLFELEVEL].f32;
 
         if (!bImmediate)
             RampPanOutput(pDst, pSrc, oldGains, oldCentreGain);

@@ -15,6 +15,7 @@
 #include "rw/audio/core/MixKernels.h" // CopyWithGain, CopyWithGainRamp
 
 #include <cmath>   // sin, cos, floor, sqrtf
+#include <cstddef> // offsetof
 #include <cstring> // memcpy (the X360 `blkmov` intrinsic)
 
 namespace rw
@@ -29,8 +30,6 @@ namespace core
 // registered run-time descriptor record (its +0x00 label is the string "Pan2D"). These are
 // opaque data symbols in the XEX (no exported contents); modelled as honest placeholder
 // storage so the bodies below link without fabricating their contents (same idiom as Gain).
-static void *const KP2_Pan2DVTable      = 0; // off_8217F4A4
-static void *const KP2_BasePlugInVTable = 0; // off_820AA810
 // off_82F8EFB8 -- the "Pan2D" runtime descriptor, REAL (descriptor-record wave).
 // Metadata FLAG'd null.
 static PlugInDescRunTime g_Pan2DDesc = {
@@ -146,8 +145,8 @@ void Pan2D::SpeakerConfig()
 void Pan2D::ComputeZeroRadiusLevels()
 {
     f32 centre = 0.0f;
-    if (mBase.mbChannelCount == 6)
-        centre = mfSpread; // +0x38
+    if (mOutputChannels == 6)
+        centre = mAttribute[ATTRIBUTE_SETCENTERLEVEL].f32; // +0x38
 
     const f32 front = (1.0f - centre) / mfFrontWidth;     // +0x74
     const f32 rear  = 1.0f / mfRearWidth;                 // +0x78
@@ -169,23 +168,23 @@ void Pan2D::ComputeZeroRadiusLevels()
 // -------------------------------------------------------------------------------------
 void Pan2D::ComputeLevels(Pan2D *self)
 {
-    const u8  channels    = self->mBase.mbChannelCount; // +0x21
-    const f32 radius      = self->mfRadius;             // +0x30
-    const f32 spread      = self->mfSpread;             // +0x38
-    const f32 masterLevel = self->mfGain;              // +0x40
+    const u8  channels    = self->mOutputChannels; // +0x21
+    const f32 radius      = self->mAttribute[ATTRIBUTE_SETRADIUS].f32;             // +0x30
+    const f32 spread      = self->mAttribute[ATTRIBUTE_SETCENTERLEVEL].f32;             // +0x38
+    const f32 masterLevel = self->mAttribute[ATTRIBUTE_SETMAINLEVEL].f32;              // +0x40
 
     if (channels == 2)
     {
-        const f32 pan = static_cast<f32>(sin(self->mfAzimuth * KF_DEG2RAD));
+        const f32 pan = static_cast<f32>(sin(self->mAttribute[ATTRIBUTE_SETAZIMUTH].f32 * KF_DEG2RAD));
         self->mfLevel[0] = sqrtf(1.0f - ((pan + 1.0f) * 0.5f)) * masterLevel;
         self->mfLevel[1] = sqrtf((pan + 1.0f) * 0.5f) * masterLevel;
         return;
     }
 
-    const f32 azimuthRad = self->mfAzimuth * KF_DEG2RAD;
+    const f32 azimuthRad = self->mAttribute[ATTRIBUTE_SETAZIMUTH].f32 * KF_DEG2RAD;
 
     // Direct LFE/6th-channel pass-through and the sqrt(1-radius^2) omnidirectional blend.
-    self->mfLevel[5] = self->mfLfeSend;                  // +0xE8 = +0x48
+    self->mfLevel[5] = self->mAttribute[ATTRIBUTE_SETLFELEVEL].f32;                  // +0xE8 = +0x48
     const f32 dirScale = sqrtf(1.0f - (radius * radius));
     self->mfLevel[0] = self->mfZeroRadiusLevel[0] * dirScale;
     self->mfLevel[1] = self->mfZeroRadiusLevel[1] * dirScale;
@@ -285,7 +284,7 @@ void Pan2D::ComputeLevels(Pan2D *self)
 int Pan2D::RampPanOutput(Pan2D *self, AudioChannelBuffer *dstBuffer,
                          AudioChannelBuffer *srcBuffer, const f32 *pOldLevel)
 {
-    const u32 channelCount = self->mBase.mbChannelCount; // +0x21
+    const u32 channelCount = self->mOutputChannels; // +0x21
 
     f32 step[6];
     for (u32 i = 0; i < channelCount; ++i)
@@ -334,12 +333,12 @@ int Pan2D::Process(Pan2D *self, AudioProcessContext *ctx, char recompute)
         ComputeLevels(self);
     }
 
-    const u8  channels    = self->mBase.mbChannelCount;        // +0x21
-    const f32 azimuthRad  = self->mfAzimuth * KF_DEG2RAD;      // +0x28
-    const f32 radius      = self->mfRadius;                    // +0x30
-    const f32 spread      = self->mfSpread;                    // +0x38
-    const f32 gain        = self->mfGain;                     // +0x40
-    const f32 lfe         = self->mfLfeSend;                  // +0x48
+    const u8  channels    = self->mOutputChannels;        // +0x21
+    const f32 azimuthRad  = self->mAttribute[ATTRIBUTE_SETAZIMUTH].f32 * KF_DEG2RAD;      // +0x28
+    const f32 radius      = self->mAttribute[ATTRIBUTE_SETRADIUS].f32;                    // +0x30
+    const f32 spread      = self->mAttribute[ATTRIBUTE_SETCENTERLEVEL].f32;                    // +0x38
+    const f32 gain        = self->mAttribute[ATTRIBUTE_SETMAINLEVEL].f32;                     // +0x40
+    const f32 lfe         = self->mAttribute[ATTRIBUTE_SETLFELEVEL].f32;                  // +0x48
 
     AudioChannelBuffer *srcBuffer = ctx->mpSrcBuffer; // +0x3000C
     AudioChannelBuffer *dstBuffer = ctx->mpDstBuffer; // +0x30010
@@ -407,13 +406,11 @@ int Pan2D::Process(Pan2D *self, AudioProcessContext *ctx, char recompute)
 // -------------------------------------------------------------------------------------
 bool Pan2D::CreateInstance(PlugIn* instance, void* context)
 {
-    Pan2D* self = reinterpret_cast<Pan2D*>(instance);
+    Pan2D* self = static_cast<Pan2D*>(instance);
     const f32* pConfig = static_cast<const f32*>(context);
-    if (self)
-        self->mBase.mpVTable = KP2_Pan2DVTable; // off_8217F4A4
-
-    // Point the base attribute-table slot at the first live input attribute (self+0x28).
-    self->mBase.mpAttributes = &self->mfAzimuth; // +0x0C = self+0x28
+    // Reference plugin.h:1776 Initialize<T>, inlined here by ARTIST (vtable under the null test,
+    // then the attribute table at +0x28).
+    Initialize(self, offsetof(Pan2D, mAttribute));
 
     if (pConfig)
     {
@@ -428,30 +425,18 @@ bool Pan2D::CreateInstance(PlugIn* instance, void* context)
 
     // Inputs and their cached snapshot: azimuth/LFE start at 0, radius/spread/gain at 1.
     self->mfLastAzimuthRad = 0.0f; // +0x50
-    self->mfAzimuth        = 0.0f; // +0x28
+    self->mAttribute[ATTRIBUTE_SETAZIMUTH].f32        = 0.0f; // +0x28
     self->mfLastLfeSend    = 0.0f; // +0x60
-    self->mfLfeSend        = 0.0f; // +0x48
+    self->mAttribute[ATTRIBUTE_SETLFELEVEL].f32        = 0.0f; // +0x48
     self->mfLastRadius     = 1.0f; // +0x54
-    self->mfRadius         = 1.0f; // +0x30
+    self->mAttribute[ATTRIBUTE_SETRADIUS].f32         = 1.0f; // +0x30
     self->mfLastSpread     = 1.0f; // +0x58
-    self->mfSpread         = 1.0f; // +0x38
+    self->mAttribute[ATTRIBUTE_SETCENTERLEVEL].f32         = 1.0f; // +0x38
     self->mfLastGain       = 1.0f; // +0x5C
-    self->mfGain           = 1.0f; // +0x40
+    self->mAttribute[ATTRIBUTE_SETMAINLEVEL].f32           = 1.0f; // +0x40
 
     self->SpeakerConfig();
     return true;
-}
-
-// -------------------------------------------------------------------------------------
-// `vector deleting destructor' @0x82BA1AB8 -- reinstall the base PlugIn vtable, then free
-// the instance when the deleting bit (flags & 1) is set.
-// -------------------------------------------------------------------------------------
-void *Pan2D::VectorDeletingDestructor(Pan2D *self, char flags)
-{
-    self->mBase.mpVTable = KP2_BasePlugInVTable; // off_820AA810
-    if ((flags & 1) != 0)
-        ::operator delete(self);
-    return self;
 }
 
 } // namespace core
