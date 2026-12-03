@@ -856,8 +856,8 @@ namespace BrnNetwork
     //   one. While a capture or show is running it is checked against the photo finish: a
     //   capture that is not the local winner's victory mugshot, or any mugshot being shown, is
     //   aborted next frame. *lpbAlreadyShowingPhotoFinish reports that the machine is busy.
-    //   The console also writes "[IMAGE MGR]: Aborting photo finish capture ..." / "... show
-    //   ..." to the network dev-log stream on each abort; that stream has no home in this tree.
+    //   Each abort also writes "[IMAGE MGR]: Aborting photo finish capture ..." / "... show ..."
+    //   to the network log channel (ARTIST 0x8254AD90 / 0x8254ADB0).
     // ----------------------------------------------------------------------------------
     CgsNetwork::NetworkTexture* NetworkImageManager::GetPhotoFinishImageByRoundWinner(NetworkPlayerID lRoundWinnerID,
                                                                                       bool* lpbAlreadyShowingPhotoFinish)
@@ -885,11 +885,15 @@ namespace BrnNetwork
                  meImageTypeToSend != BrnGameState::GameStateModuleIO::E_IMAGE_TYPE_VICTORY_MUGSHOT )
             {
                 mbAbortCaptureThisFrame = true;
+                CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                    << "[IMAGE MGR]: Aborting photo finish capture as we are not the round winner or are capturing the wrong mugshot type\n";
             }
 
             if ( meState == E_IMAGE_MANAGER_STATE_SHOW_MUGSHOT )
             {
                 mbAbortShowThisFrame = true;
+                CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                    << "[IMAGE MGR]: Aborting photo finish show as we are showing the wrong mugshot type\n";
             }
         }
 

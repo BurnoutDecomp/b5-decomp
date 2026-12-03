@@ -166,24 +166,21 @@ namespace BrnNetwork
 
             ServerInterfaceCustomCommands* lpCustomCommands =
                 mpNetworkManager->GetServerInterface()->GetCustomCommandsComponent();
-            switch (lpCustomCommands->GetStatus())
+            // ARTIST 0x8256D924..0x8256D984 tests IDLE first, then ERROR; both finish the process
+            // (the error arm logs the code and clears the error first).
+            if (lpCustomCommands->GetStatus() == CgsNetwork::ServerInterfaceDirtySock::E_STATUS_IDLE)
             {
-            case CgsNetwork::ServerInterfaceDirtySock::E_STATUS_ERROR:
-                // FLAG: the error code is also written to the network log stream ("Could not
-                // upload live revenge data, error code: <n>"), which has no home in this tree.
-                lpCustomCommands->GetAndClearLastError();
-                lpCustomCommands->ClearLastError();
                 meLiveRevengeUploadStatus = E_LIVE_REVENGE_UPLOAD_STATUS_IDLE;
                 mpNetworkManager->OnAutoLoginProcessComplete(1);
-                break;
-
-            case CgsNetwork::ServerInterfaceDirtySock::E_STATUS_IDLE:
+            }
+            else if (lpCustomCommands->GetStatus() == CgsNetwork::ServerInterfaceDirtySock::E_STATUS_ERROR)
+            {
+                const s32 liLastError = lpCustomCommands->GetAndClearLastError();
+                CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                    << "Could not upload live revenge data, error code: " << liLastError;
+                mpNetworkManager->GetServerInterface()->GetCustomCommandsComponent()->ClearLastError();
                 meLiveRevengeUploadStatus = E_LIVE_REVENGE_UPLOAD_STATUS_IDLE;
                 mpNetworkManager->OnAutoLoginProcessComplete(1);
-                break;
-
-            default:
-                break;
             }
         }
 

@@ -71,16 +71,17 @@ namespace BrnNetwork
     // ---- KickUnNATablePlayer @ 0x82566860 -------------------------------------
     void ConnectionManager::KickUnNATablePlayer(NetworkPlayerID liPlayerID)
     {
+        // Declared first: ARTIST 0x82566880 stores the PlayerParams vftable before anything else.
+        PlayerParams lPlayerParams;
+
         // Stamp the time of this kick attempt (asm: read the manager time, store into
         // mLastKickTime's seconds@+0 / fraction@+4).
         mLastKickTime = mpNetworkManager->GetTime();
 
-        BrnServerInterface* lpServerInterface = mpNetworkManager->GetServerInterface();
-
         CgsNetwork::ServerInterfaceGames* lpGames =
-            reinterpret_cast<CgsNetwork::ServerInterfaceGames*>(lpServerInterface->GetGameComponent());
+            reinterpret_cast<CgsNetwork::ServerInterfaceGames*>(mpNetworkManager->GetServerInterface()->GetGameComponent());
         CgsNetwork::ServerInterfaceUsersets* lpUsersets =
-            reinterpret_cast<CgsNetwork::ServerInterfaceUsersets*>(lpServerInterface->GetUsersetsComponent());
+            reinterpret_cast<CgsNetwork::ServerInterfaceUsersets*>(mpNetworkManager->GetServerInterface()->GetUsersetsComponent());
 
         CGS_ASSERT_AT(lpGames,
             "lpGames",
@@ -90,7 +91,6 @@ namespace BrnNetwork
             CGS_ARTIST_FILE, 227 /* ARTIST 0x825668EC */);
 
         // Fetch the target player's lobby parameters (fills the name we kick by).
-        PlayerParams lPlayerParams;
         lPlayerParams.Prepare();
         lpGames->GetPlayerParametersByPlayerID(liPlayerID, &lPlayerParams);
 
@@ -100,28 +100,36 @@ namespace BrnNetwork
 
         if (lpGames->IsLocalPlayerInGame())
         {
-            const char* lpcPlayerName = lPlayerParams.GetName();
-
-            if (lpUsersets->IsPlayerInOurUserset(lpcPlayerName))
+            // No name local: ARTIST re-reads the name word (0x94(r1)) at each of the three uses.
+            if (lpUsersets->IsPlayerInOurUserset(lPlayerParams.GetName()))
             {
-                // The player is in our userset -- kick through the userset component.
-                if (lpServerInterface->GetStatus(CgsNetwork::E_COMPONENTS_USERSETS)
-                        != BrnServerInterface::E_STATUS_BUSY)
+                // The player is in our userset -- kick through the userset component, or say so
+                // when it is busy (ARTIST 0x82566970..0x82566994: the busy arm is laid out first).
+                if (mpNetworkManager->GetServerInterface()->GetStatus(CgsNetwork::E_COMPONENTS_USERSETS)
+                        == BrnServerInterface::E_STATUS_BUSY)
                 {
-                    lpUsersets->KickPlayer(lpcPlayerName, CgsNetwork::E_KICKREASON_UNNATABLE);
+                    CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                        << "Not kicking because userset server interface component is busy\n";
                 }
-                // else: userset component busy -- skip the kick this frame (X360 logs a
-                // diagnostic to the un-homed debug stream; dropped).
+                else
+                {
+                    lpUsersets->KickPlayer(lPlayerParams.GetName(), CgsNetwork::E_KICKREASON_UNNATABLE);
+                }
             }
             else
             {
-                // The player is in the game (not our userset) -- kick through the game component.
-                if (lpServerInterface->GetStatus(CgsNetwork::E_COMPONENTS_GAMES)
-                        != BrnServerInterface::E_STATUS_BUSY)
+                // The player is in the game (not our userset) -- kick through the game component,
+                // or say so when it is busy (ARTIST 0x825669B4..0x825669F0).
+                if (mpNetworkManager->GetServerInterface()->GetStatus(CgsNetwork::E_COMPONENTS_GAMES)
+                        == BrnServerInterface::E_STATUS_BUSY)
                 {
-                    lpGames->KickPlayer(lpcPlayerName, CgsNetwork::E_KICKREASON_UNNATABLE, 0);
+                    CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                        << "Not kicking because game server interface component is busy\n";
                 }
-                // else: game component busy -- skip the kick this frame (debug log dropped).
+                else
+                {
+                    lpGames->KickPlayer(lPlayerParams.GetName(), CgsNetwork::E_KICKREASON_UNNATABLE, 0);
+                }
             }
         }
     }

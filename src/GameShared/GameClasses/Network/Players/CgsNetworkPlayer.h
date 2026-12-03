@@ -264,7 +264,10 @@ namespace CgsNetwork
         // (vptr occupies +0x00)
         NetworkAdapter*       mpNetworkAdapter;          // +0x004
         NetworkPlayerID       mPlayerID;                 // +0x008
+    protected:
+        // Protected per DWARF (CgsNetworkPlayer.h:173): derived players read it by name.
         PlayerManager*        mpPlayerManager;           // +0x00C
+    private:
         u16                   mu16CurrentFrame;          // +0x010
         u16                   mu16Pad012;                // +0x012 (align Time to +0x14)
         CgsSystem::Time       mTimeLastPacketReceived;   // +0x014 (8B)

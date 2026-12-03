@@ -667,11 +667,11 @@ namespace BrnNetwork
             "( leLocalConsoleFrameRate == CgsSystem::E_FRAMERATE_50HZ ) || " "( leLocalConsoleFrameRate == CgsSystem::E_FRAMERATE_60HZ )",
             CGS_ARTIST_FILE, 1636 /* ARTIST 0x82593EA4 */);
 
-        CGS_ASSERT_AT(GetPlayerManager() != 0,
+        CGS_ASSERT_AT(mpPlayerManager,
             "mpPlayerManager",
             CGS_ARTIST_FILE, 1638 /* ARTIST 0x82593ECC */);
         CgsNetwork::NetworkPlayer* lpNetworkPlayer =
-            GetPlayerManager()->GetPlayerByID(lNetworkPlayerID);
+            mpPlayerManager->GetPlayerByID(lNetworkPlayerID);
         CGS_ASSERT_AT(lpNetworkPlayer != 0,
             "lpNetworkPlayer",
             CGS_ARTIST_FILE, 1640 /* ARTIST 0x82593F00 */);
