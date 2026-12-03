@@ -237,14 +237,14 @@ namespace BrnGui
     // byte is 7, the same value every GuiAudioTriggerEvent::Construct site uses.
     void PlayerPositionTableComponent::SetTitleText(const char* lpcText)
     {
-        const BrnFlapt::MovieClipRef lTitleTextClip =
-            mTitleBarMCR.FindChildMovieClipOnFrame("TitleText");
+        BrnFlapt::MovieClipRef lTextFieldParent;                                         // cpp:1284
+        lTextFieldParent = mTitleBarMCR.FindChildMovieClipOnFrame("TitleText");
 
-        mTitleText = lTitleTextClip.FindChildTextField("titleText_txt");
+        mTitleText = lTextFieldParent.FindChildTextField("titleText_txt");
 
-        GuiAudioTriggerEvent lAudio;
-        lAudio.Construct(7, "", "CodeTodaysBestFlips", "");
-        mpStateInterface->OutputGuiEvent<GuiAudioTriggerEvent>(lAudio);
+        GuiAudioTriggerEvent lAudioTrigger;                                              // cpp:1290
+        lAudioTrigger.Construct(7, "", "CodeTodaysBestFlips", "");
+        mpStateInterface->OutputGuiEvent<GuiAudioTriggerEvent>(lAudioTrigger);
 
         mTitleText.SetText(lpcText, false);
     }
@@ -254,10 +254,10 @@ namespace BrnGui
     // inside it) into mSkillzText, then set the text. No audio trigger on this one.
     void PlayerPositionTableComponent::SetSkillsText(const char* lpcText)
     {
-        const BrnFlapt::MovieClipRef lSkillsTextClip =
-            mTitleBarMCR.FindChildMovieClipOnFrame("SkillzText");
+        BrnFlapt::MovieClipRef lTextFieldParent;                                         // cpp:1314
+        lTextFieldParent = mTitleBarMCR.FindChildMovieClipOnFrame("SkillzText");
 
-        mSkillzText = lSkillsTextClip.FindChildTextField("skillz_txt");
+        mSkillzText = lTextFieldParent.FindChildTextField("skillz_txt");
 
         mSkillzText.SetText(lpcText, false);
     }

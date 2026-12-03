@@ -258,10 +258,7 @@ void CrashNavMapIcon::Update()
     const s32 liState = static_cast<s32>(meState);
     s32 liLabelIndex  = liState;
 
-    const bool lbForcedInvisibleLabel = ((liState <= 25 && liState != 0)
-                                         || (liState >= 36 && liState <= 39));
-
-    if (lbForcedInvisibleLabel)
+    if ((liState <= 25 && liState != 0) || (liState >= 36 && liState <= 39))
     {
         liLabelIndex      = 0;                 // 0x8244F60C: mr r28, r27 (r27 == 0)
         mbDirtyIconState  = true;              // 0x8244F61C: stb 1, 0x15D(this)

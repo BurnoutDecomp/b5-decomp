@@ -640,7 +640,7 @@ namespace BrnGui
     // BrnCrashNavPanel.cpp:760, the DWARF's own line for this overload).
     void CrashNavPanel::SetRivalPanelData(CgsID lRivalId)
     {
-        CGS_ASSERT(mePanelType == E_PANEL_RIVALS, "E_PANEL_RIVALS == mePanelType");   // cpp:760
+        CGS_ASSERT_AT(mePanelType == E_PANEL_RIVALS, "E_PANEL_RIVALS == mePanelType", CGS_ARTIST_FILE, 760);
 
         // A null id is a no-op (the console skips the whole tail on `cmpldi r4, 0`).
         if (lRivalId != 0)
@@ -653,7 +653,7 @@ namespace BrnGui
     // @ 0x8243ABF0 (unnamed sub_8243ABF0; assert at BrnCrashNavPanel.cpp:787).
     void CrashNavPanel::SetRivalPanelData(const CgsNetwork::PlayerName* lpName, CgsID lRivalId)
     {
-        CGS_ASSERT(mePanelType == E_PANEL_RIVALS, "E_PANEL_RIVALS == mePanelType");   // cpp:787
+        CGS_ASSERT_AT(mePanelType == E_PANEL_RIVALS, "E_PANEL_RIVALS == mePanelType", CGS_ARTIST_FILE, 787);
 
         ChangeVisiblePanelState(E_PANEL_RIVALS, RivalMapPanel::E_RIVAL_TYPE_ONLINE_RIVAL);
         mRivalPanel.SetRivalData(lpName, lRivalId, mpGuiCache);

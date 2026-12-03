@@ -599,31 +599,12 @@ namespace BrnGui
                 GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_JUNCTION);   // stb 5, +0x6128
             break;
 
-        case CrashNavPanel::E_PANEL_DRIVETHRU:
-            mbDrawDriveThrus   = true;    // stb 1, +0x6082
-            mbUseRoadSigns     = false;
-            mbSelectRivals     = false;
-            mbSelectDriveThrus = true;
-            meEventIconDisplayType =
-                GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_COUNT;   // stw 5, +0x6084
-
-            mpGuiCache->GetGuiTracker()->ClearTracker();
-            mpIconManager->miNumUsedIcons = 0;
-
-            muHoveredEventID    = 0;
-            muInspectingEventID = 0;
-            mLockedIconInfo.SetIconType(
-                GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_JUNKYARD);   // stb 7, +0x6128
-            mpIconManager->meIconFilterMode = MapIconManager::E_ICONFILTER_ALL;
-            break;
-
         case CrashNavPanel::E_PANEL_ROADSIGN:
-            mbDrawDriveThrus   = false;   // stb 0, +0x6082
             mbUseRoadSigns     = true;    // stb 1, +0x6081
-            mbSelectRivals     = false;
-            mbSelectDriveThrus = false;
-            meEventIconDisplayType =
-                GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_COUNT;
+            mbDrawDriveThrus   = false;   // stb 0, +0x6082
+            meEventIconDisplayType = GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_COUNT;   // stw 5, +0x6084
+            mbSelectRivals     = false;   // stb 0, +0x6080
+            mbSelectDriveThrus = false;   // stb 0, +0x6083
 
             mpGuiCache->GetGuiTracker()->ClearTracker();
             mpIconManager->miNumUsedIcons = 0;
@@ -649,13 +630,29 @@ namespace BrnGui
                 mCrashNavPanel.GetPanelActiveRoadRuleType());
             break;
 
+        case CrashNavPanel::E_PANEL_DRIVETHRU:
+            meEventIconDisplayType = GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_COUNT;   // stw 5, +0x6084
+            mbDrawDriveThrus   = true;    // stb 1, +0x6082
+            mbUseRoadSigns     = false;   // stb 0, +0x6081
+            mbSelectRivals     = false;   // stb 0, +0x6080
+            mbSelectDriveThrus = true;    // stb 1, +0x6083
+
+            mpGuiCache->GetGuiTracker()->ClearTracker();
+            mpIconManager->miNumUsedIcons = 0;
+
+            muHoveredEventID    = 0;
+            muInspectingEventID = 0;
+            mLockedIconInfo.SetIconType(
+                GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_JUNKYARD);   // stb 7, +0x6128
+            mpIconManager->meIconFilterMode = MapIconManager::E_ICONFILTER_ALL;
+            break;
+
         case CrashNavPanel::E_PANEL_RIVALS:
             mbSelectRivals     = true;    // stb 1, +0x6080
-            mbUseRoadSigns     = false;
+            mbUseRoadSigns     = false;   // stb 0, +0x6081
+            meEventIconDisplayType = GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_COUNT;   // stw 5, +0x6084
             mbDrawDriveThrus   = true;    // stb 1, +0x6082
-            mbSelectDriveThrus = false;
-            meEventIconDisplayType =
-                GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_COUNT;
+            mbSelectDriveThrus = false;   // stb 0, +0x6083
 
             mpGuiCache->GetGuiTracker()->ClearTracker();
             mpIconManager->miNumUsedIcons = 0;
@@ -668,19 +665,9 @@ namespace BrnGui
             break;
 
         default:
-            {
-                // The X360 composes this into CgsDev::Assert::gpcMessageBuffer through a
-                // StrStream (Begin first, then the two `operator<<` calls with the panel
-                // type between them), then fires it. Non-fatal -- the shared tail runs
-                // regardless, which is why the switch has no early return.
-                CgsDev::Assert::BeginAssert();
-                char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                CgsDev::StrStream lStrStream(lacMessage, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-                lStrStream << "Unknown selection in panel (" << static_cast<s32>(lePanelType)
-                           << ") \n";
-                CgsDev::Assert::FireAssert(lacMessage, CGS_ASSERT_LOCATION(KAC_ASSERT_FILE, 1720));   // li r5, 0x6B8
-                CgsDev::Assert::EndAssert();
-            }
+            // Non-fatal -- the shared tail runs regardless, which is why the switch has no early return.
+            CGS_FAIL_STREAM_AT("Unknown selection in panel (" << static_cast<s32>(lePanelType) << ") \n",
+                               CGS_ARTIST_FILE, 1720);
             break;
         }
 
@@ -1933,27 +1920,14 @@ namespace BrnGui
             // `cmplwi cr6, r11, 3` + `bge` -- anything from 3 up (unsigned) gets here and
             // leaves BOTH locals at their COUNT sentinel, which is why the X360 emits the
             // two asserts below unconditionally on this path.
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("Unknown screen type!\n", CGS_ASSERT_LOCATION(KPC_ASSERT_FILE, 1010));   // li r5, 0x3F2
-            CgsDev::Assert::EndAssert();
+            CGS_FAIL_AT("Unknown screen type!\n", CGS_ARTIST_FILE, 1010);
             break;
         }
 
-        if (E_VISIBLE_ANIMATION_STATES_COUNT == leTitleButtonsState)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("E_VISIBLE_ANIMATION_STATES_COUNT != leTitleButtonsState",
-                                       CGS_ASSERT_LOCATION(KPC_ASSERT_FILE, 1015));   // li r5, 0x3F7
-            CgsDev::Assert::EndAssert();
-        }
-
-        if (E_BUTTON_PROMPT_ANIMATION_STATES_COUNT == leNavigationButtonsState)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("E_BUTTON_PROMPT_ANIMATION_STATES_COUNT != leNavigationButtonsState",
-                                       CGS_ASSERT_LOCATION(KPC_ASSERT_FILE, 1016));   // li r5, 0x3F8, loc_824B6928
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_AT(E_VISIBLE_ANIMATION_STATES_COUNT != leTitleButtonsState,
+                      "E_VISIBLE_ANIMATION_STATES_COUNT != leTitleButtonsState", CGS_ARTIST_FILE, 1015);
+        CGS_ASSERT_AT(E_BUTTON_PROMPT_ANIMATION_STATES_COUNT != leNavigationButtonsState,
+                      "E_BUTTON_PROMPT_ANIMATION_STATES_COUNT != leNavigationButtonsState", CGS_ARTIST_FILE, 1016);
 
         // Latch + push. Both comparisons are SIGNED (`cmpw`), and the index used to pick
         // the view-state string is the NEW value, stored first (stw then lwzx).

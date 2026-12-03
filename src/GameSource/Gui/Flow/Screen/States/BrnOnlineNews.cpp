@@ -441,16 +441,15 @@ namespace BrnGui
             && meCurrentToggleItem == E_TOGGLE_ITEM_NEWS
             && maeDownloadState[E_TOGGLE_ITEM_NEWS] == E_DOWNLOAD_STATE_DONE)
         {
-            GuiAutosaveRequestEvent lAutosaveEvent;
-            lAutosaveEvent.mbForceAutosave = false;
+            GuiAutosaveRequestEvent lAutoSaveEvent;
+            lAutoSaveEvent.mbForceAutosave = false;
 
-            OptionsDataProfile* lpOptions = mpGuiCache->GetMenuOptionsData();
-            if (lpOptions->IsThereUnreadNews())
+            if (mpGuiCache->GetMenuOptionsData()->IsThereUnreadNews())
             {
-                lpOptions->SetUnreadNews(false);
+                mpGuiCache->GetMenuOptionsData()->SetUnreadNews(false);
 
                 CGS_ASSERT_AT(mpStateInterface != 0, "mpStateInterface", CGS_ARTIST_FILE, 531);
-                mpStateInterface->OutputGuiEvent(lAutosaveEvent);
+                mpStateInterface->OutputGuiEvent(lAutoSaveEvent);
             }
         }
     }
