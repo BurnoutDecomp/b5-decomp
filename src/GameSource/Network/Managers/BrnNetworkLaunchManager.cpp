@@ -57,14 +57,14 @@ namespace BrnNetwork
         // literal 2 (`cmpwi 2; blt`), and the DWARF lists no constant for it (this file's only
         // file-scope constant is KF_LAUNCH_WAIT_TIME).
 
-        // The X360 routes the launch-manager progress lines through the shared network debug
-        // StrStream (off_82F335C8). Modelled as a free no-op helper, matching the established
-        // CgsServerInterfaceGames.cpp DirtySockDebugLog convention; the real sink lives in the
-        // development log subsystem (not reconstructed here).
-        void DebugLog(const char* /*lpcText*/)
-        {
-        }
     }
+
+    // The launch-manager progress lines go to the shared network log channel
+    // (ServerInterfaceDirtySock::mNetStreamLogChannelOutput, 0x82F335C8) as three stream calls:
+    // the tag, the message and a newline (ARTIST Stop 0x825442FC..0x82544354, strings
+    // 0x8207D66C / 0x8207D6E4 / 0x82001CC4).
+    #define BRN_LAUNCH_LOG(lpcText) \
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "[LAUNCH MGR]: " << lpcText << "\n"
 
     // -- lifecycle --------------------------------------------------------------
 
@@ -94,13 +94,11 @@ namespace BrnNetwork
 
         mpNetworkManager       = lpNetworkManager;
         meSubState             = E_SUBSTATE_NONE;
-        mTimeToStopWaiting     = CgsSystem::Time(0.0f);
+        mTimeToStopWaiting     = 0.0f;
         miNumPlayersSetPlaying = 0;
 
         // X360 inlines Stop()'s log here.
-        DebugLog("[LAUNCH MGR]: ");
-        DebugLog("Stopping launch\n");
-        DebugLog("\n");
+        BRN_LAUNCH_LOG("Stopping launch\n");
     }
 
     bool LaunchManager::Prepare()
@@ -134,19 +132,15 @@ namespace BrnNetwork
         meSubState             = E_SUBSTATE_RUNNING;
         miNumPlayersSetPlaying = 0;
 
-        DebugLog("[LAUNCH MGR]: ");
-        DebugLog("Starting launch\n");
-        DebugLog("\n");
+        BRN_LAUNCH_LOG("Starting launch\n");
     }
 
     void LaunchManager::Stop()
     {
         meSubState         = E_SUBSTATE_NONE;
-        mTimeToStopWaiting = CgsSystem::Time(0.0f);
+        mTimeToStopWaiting = 0.0f;
 
-        DebugLog("[LAUNCH MGR]: ");
-        DebugLog("Stopping launch\n");
-        DebugLog("\n");
+        BRN_LAUNCH_LOG("Stopping launch\n");
     }
 
     void LaunchManager::Reset()
@@ -186,11 +180,13 @@ namespace BrnNetwork
         const BrnServerInterface::EStatus leStatus =
             mpNetworkManager->GetServerInterface()->GetStatus(CgsNetwork::E_COMPONENTS_GAMES);
 
-        if (leStatus == BrnServerInterface::E_STATUS_BUSY)
+        // A switch (ARTIST 0x82544390: cmplwi 1 / blt / beq / cmplwi 3 / blt, the default arm asserts).
+        switch (leStatus)
+        {
+        case BrnServerInterface::E_STATUS_BUSY:
             return false;
 
-        if (leStatus == BrnServerInterface::E_STATUS_ERROR)
-        {
+        case BrnServerInterface::E_STATUS_ERROR:
             // A "kick" error (33) just means a player left; clear it and treat as idle.
             if (mpNetworkManager->GetServerInterface()->GetLastError(CgsNetwork::E_COMPONENTS_GAMES) == 33)
             {
@@ -199,19 +195,18 @@ namespace BrnNetwork
             }
 
             meSubState = E_SUBSTATE_ERROR;
-            DebugLog("[LAUNCH MGR]: ");
-            DebugLog("Error detected\n");
-            DebugLog("\n");
+            BRN_LAUNCH_LOG("Error detected\n");
             return false;
-        }
 
-        if (leStatus < BrnServerInterface::E_STATUS_COUNT)   // E_STATUS_IDLE
+        case BrnServerInterface::E_STATUS_IDLE:
             return true;
 
-        CGS_FAIL_AT(
-            "Invalid state returned by mpNetworkManager->GetServerInterface()->GetStatus() in LaunchManager::ServerInterfaceIdle",
-            CGS_ARTIST_FILE, 662 /* ARTIST 0x825443BC */);
-        return false;
+        default:
+            CGS_FAIL_AT(
+                "Invalid state returned by mpNetworkManager->GetServerInterface()->GetStatus() in LaunchManager::ServerInterfaceIdle",
+                CGS_ARTIST_FILE, 662 /* ARTIST 0x825443BC */);
+            return false;
+        }
     }
 
     // -- per-substate handlers --------------------------------------------------
@@ -224,45 +219,46 @@ namespace BrnNetwork
 
     LaunchManager::EStatus LaunchManager::UpdateRunning()
     {
+        // One result variable that starts at "waiting for launch" and becomes "launching" on the
+        // success path (ARTIST 0x82543F30: li r29, 2 / mr r30, r29 ... li r30, 3 / mr r3, r30);
+        // the error returns leave directly.
+        EStatus leStatus = E_STATUS_WAITING_FOR_LAUNCH;
+
         if (mpNetworkManager->GetServerInterface()->GetStatus(CgsNetwork::E_COMPONENTS_GAMES)
-                != BrnServerInterface::E_STATUS_IDLE)
-            return E_STATUS_WAITING_FOR_LAUNCH;
-
-        CgsNetwork::ServerInterfaceGames* lpGames =
-            mpNetworkManager->GetServerInterface()->GetGameComponent();
-
-        if (!lpGames->IsLocalPlayerInGame())
+                == BrnServerInterface::E_STATUS_IDLE)
         {
-            DebugLog("[LAUNCH MGR]: ");
-            DebugLog("LAUNCH ERROR Local player not in the game\n");
-            DebugLog("\n");
-            return E_STATUS_ERROR;
+            CgsNetwork::ServerInterfaceGames* lpGames =
+                mpNetworkManager->GetServerInterface()->GetGameComponent();
+
+            if (!lpGames->IsLocalPlayerInGame())
+            {
+                BRN_LAUNCH_LOG("LAUNCH ERROR Local player not in the game\n");
+                return E_STATUS_ERROR;
+            }
+
+            if (mpNetworkManager->GetPlayerManager()->GetTotalNumberPlayers(
+                    CgsNetwork::PlayerManager::E_CONSIDER_PLAYERS_WHO_HAVE_FINALISED)
+                < 2)
+            {
+                BRN_LAUNCH_LOG("LAUNCH ERROR Not enough players\n");
+                return E_STATUS_ERROR;
+            }
+
+            if (!mpNetworkManager->GetPlayersConnectionManager()->AreAllConnectionsSuccessful())
+            {
+                BRN_LAUNCH_LOG("LAUNCH ERROR A connection has failed\n");
+                return E_STATUS_ERROR;
+            }
+
+            if (lpGames->IsLocalPlayerHost())
+                lpGames->LockGame();
+
+            meSubState             = E_SUBSTATE_LOCKING;
+            miNumPlayersSetPlaying = 0;
+            leStatus               = E_STATUS_LAUNCHING;
         }
 
-        if (mpNetworkManager->GetPlayerManager()->GetTotalNumberPlayers(
-                CgsNetwork::PlayerManager::E_CONSIDER_PLAYERS_WHO_HAVE_FINALISED)
-            < 2)
-        {
-            DebugLog("[LAUNCH MGR]: ");
-            DebugLog("LAUNCH ERROR Not enough players\n");
-            DebugLog("\n");
-            return E_STATUS_ERROR;
-        }
-
-        if (!mpNetworkManager->GetPlayersConnectionManager()->AreAllConnectionsSuccessful())
-        {
-            DebugLog("[LAUNCH MGR]: ");
-            DebugLog("LAUNCH ERROR A connection has failed\n");
-            DebugLog("\n");
-            return E_STATUS_ERROR;
-        }
-
-        if (lpGames->IsLocalPlayerHost())
-            lpGames->LockGame();
-
-        meSubState             = E_SUBSTATE_LOCKING;
-        miNumPlayersSetPlaying = 0;
-        return E_STATUS_LAUNCHING;
+        return leStatus;
     }
 
     LaunchManager::EStatus LaunchManager::UpdateLocking()
@@ -283,9 +279,7 @@ namespace BrnNetwork
                    < 2)
         {
             lpGames->UnlockGame();
-            DebugLog("[LAUNCH MGR]: ");
-            DebugLog("Update locking failed as players left\n");
-            DebugLog("\n");
+            BRN_LAUNCH_LOG("Update locking failed as players left\n");
             meSubState = E_SUBSTATE_UNLOCK_FROM_ERROR;
             return E_STATUS_BUSY;
         }
@@ -294,9 +288,7 @@ namespace BrnNetwork
         {
             mpNetworkManager->GetServerInterface()->ClearLastError(CgsNetwork::E_COMPONENTS_GAMES);
             lpGames->UnlockGame();
-            DebugLog("[LAUNCH MGR]: ");
-            DebugLog("Update locking failed as not everyone is finalised\n");
-            DebugLog("\n");
+            BRN_LAUNCH_LOG("Update locking failed as not everyone is finalised\n");
             meSubState = E_SUBSTATE_UNLOCK_FROM_ERROR;
             return E_STATUS_BUSY;
         }
@@ -304,9 +296,7 @@ namespace BrnNetwork
         if (!mpNetworkManager->GetStateManager()->GameModeHasEnoughTeams())
         {
             lpGames->UnlockGame();
-            DebugLog("[LAUNCH MGR]: ");
-            DebugLog("Update locking failed as not enough teams\n");
-            DebugLog("\n");
+            BRN_LAUNCH_LOG("Update locking failed as not enough teams\n");
             meSubState = E_SUBSTATE_UNLOCK_FROM_ERROR;
             return E_STATUS_BUSY;
         }
@@ -332,9 +322,7 @@ namespace BrnNetwork
                    < 2)
         {
             lpGames->UnlockGame();
-            DebugLog("[LAUNCH MGR]: ");
-            DebugLog("Update set players to playing failed as not enough players\n");
-            DebugLog("\n");
+            BRN_LAUNCH_LOG("Update set players to playing failed as not enough players\n");
             meSubState = E_SUBSTATE_UNLOCK_FROM_ERROR;
             return E_STATUS_BUSY;
         }
@@ -343,9 +331,7 @@ namespace BrnNetwork
         {
             mpNetworkManager->GetServerInterface()->ClearLastError(CgsNetwork::E_COMPONENTS_GAMES);
             lpGames->UnlockGame();
-            DebugLog("[LAUNCH MGR]: ");
-            DebugLog("Update set players to playing failed as not everyone has finalised\n");
-            DebugLog("\n");
+            BRN_LAUNCH_LOG("Update set players to playing failed as not everyone has finalised\n");
             meSubState = E_SUBSTATE_UNLOCK_FROM_ERROR;
             return E_STATUS_BUSY;
         }
@@ -358,9 +344,13 @@ namespace BrnNetwork
         {
             PlayerParams lPlayerParams;
             lPlayerParams.Prepare();
-            lpGames->GetPlayerParametersByIndex(miNumPlayersSetPlaying, &lPlayerParams);
+            // ARTIST 0x825666A4 / 0x825666C0 re-read the games component for each call here
+            // (no lpGames reuse inside this block).
+            mpNetworkManager->GetServerInterface()->GetGameComponent()->GetPlayerParametersByIndex(
+                miNumPlayersSetPlaying, &lPlayerParams);
             lPlayerParams.SetPlaying(true);
-            lpGames->UpdatePlayerParameters(lPlayerParams.GetID(), &lPlayerParams);
+            mpNetworkManager->GetServerInterface()->GetGameComponent()->UpdatePlayerParameters(
+                lPlayerParams.GetID(), &lPlayerParams);
             ++miNumPlayersSetPlaying;
             return E_STATUS_BUSY;
         }
@@ -377,9 +367,7 @@ namespace BrnNetwork
             "lpGames",
             CGS_ARTIST_FILE, 364 /* ARTIST 0x82566740 */);
 
-        DebugLog("[LAUNCH MGR]: ");
-        DebugLog("Updating unlock from error\n");
-        DebugLog("\n");
+        BRN_LAUNCH_LOG("Updating unlock from error\n");
 
         if (!ServerInterfaceIdle())
             return E_STATUS_BUSY;
@@ -441,9 +429,7 @@ namespace BrnNetwork
         // Lost finalisation while host -> roll back to the error-unlock path.
         if (!lbNATFinalised && lpGames->IsLocalPlayerHost())
         {
-            DebugLog("[LAUNCH MGR]: ");
-            DebugLog("Update launching failed to launch as players are not finalised\n");
-            DebugLog("\n");
+            BRN_LAUNCH_LOG("Update launching failed to launch as players are not finalised\n");
             mpNetworkManager->GetServerInterface()->ClearLastError(CgsNetwork::E_COMPONENTS_GAMES);
             lpGames->UnlockGame();
             meSubState = E_SUBSTATE_UNLOCK_FROM_ERROR;
@@ -454,13 +440,15 @@ namespace BrnNetwork
 
     LaunchManager::EStatus LaunchManager::UpdateSuspending()
     {
+        // The result starts as "launching" and is returned by the host-unlock and the fall-through
+        // paths (ARTIST 0x82558B78: li r28, 3 ... mr r3, r28).
+        const EStatus leStatus = E_STATUS_LAUNCHING;
+
         mpNetworkManager->GetSuspensionManager()->Update();
         CgsNetwork::ServerInterfaceGames* lpGames =
             mpNetworkManager->GetServerInterface()->GetGameComponent();
 
-        DebugLog("[LAUNCH MGR]: ");
-        DebugLog("Update suspending\n");
-        DebugLog("\n");
+        BRN_LAUNCH_LOG("Update suspending\n");
 
         // SuspensionFinishedCallback sets meSubState to WAITING (success) or
         // UNLOCK_FROM_ERROR (failure); until then it stays SUSPENDING (the asm `if (v6)` test
@@ -474,7 +462,7 @@ namespace BrnNetwork
             {
                 mpNetworkManager->GetServerInterface()->ClearLastError(CgsNetwork::E_COMPONENTS_GAMES);
                 lpGames->UnlockGame();
-                return E_STATUS_LAUNCHING;
+                return leStatus;
             }
 
             CGS_ASSERT_AT(mpNetworkManager != 0,
@@ -492,7 +480,7 @@ namespace BrnNetwork
             meSubState = E_SUBSTATE_WAITING;
         }
 
-        return E_STATUS_LAUNCHING;
+        return leStatus;
     }
 
     LaunchManager::EStatus LaunchManager::UpdateWaiting()
@@ -518,10 +506,8 @@ namespace BrnNetwork
 
     LaunchManager::EStatus LaunchManager::UpdateError()
     {
-        // FLAGGED: the maUpdateFunctions[E_SUBSTATE_ERROR] slot was not emitted with disassembly
-        // into the recovery export (only a DecFIGS hint suggesting a DebugLog triplet, which is a
-        // no-op stub anyway). Only the return value is grounded -- E_STATUS_ERROR is the sole
-        // EStatus consistent with the error sub-state; the speculative logging is not reconstructed.
+        // ARTIST 0x82544180 (132 B): the "Update error" progress line, then E_STATUS_ERROR (5).
+        BRN_LAUNCH_LOG("Update error\n");
         return E_STATUS_ERROR;
     }
 
@@ -537,9 +523,7 @@ namespace BrnNetwork
         }
         else
         {
-            DebugLog("[LAUNCH MGR]: ");
-            DebugLog("Error suspending server interface for launch\n");
-            DebugLog("\n");
+            BRN_LAUNCH_LOG("Error suspending server interface for launch\n");
             lpLaunchManager->meSubState = E_SUBSTATE_UNLOCK_FROM_ERROR;
         }
     }

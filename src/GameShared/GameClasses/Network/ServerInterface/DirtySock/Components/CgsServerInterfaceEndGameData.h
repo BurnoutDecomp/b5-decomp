@@ -36,10 +36,14 @@ namespace CgsNetwork
     struct ServerInterfaceEndGameDataBase
     {
     public:
-        ServerInterfaceEndGameDataBase();
+        // Implicit constructor and header-defined virtual destructor per DWARF (the class and
+        // the destructor are both at CgsServerInterfaceEndGameData.h lines 48 / 52). Both are
+        // inline: PostRoundManager::ActionEndGame (ARTIST 0x82567B18) stores only the leaf
+        // vftable (0x8208165C) for its stack copy and calls neither a constructor nor a destructor.
+        ServerInterfaceEndGameDataBase() {}
 
         // CgsServerInterfaceEndGameData.h:52
-        virtual ~ServerInterfaceEndGameDataBase();
+        virtual ~ServerInterfaceEndGameDataBase() {}
 
         // Base virtual; the X360 leaf override ServerInterfaceEndGameDataX360::Prepare @0x82877130
         // is the one bodied in this group.
@@ -61,7 +65,7 @@ namespace CgsNetwork
         // The number of player records the payload holds.
         static const s32 KI_MAX_PLAYER_RECORDS = 8;
 
-        ServerInterfaceEndGameDataX360();
+        ServerInterfaceEndGameDataX360() {}
 
         // X360 @ 0x82877130 -- zero the whole result payload, return true.
         virtual bool Prepare();

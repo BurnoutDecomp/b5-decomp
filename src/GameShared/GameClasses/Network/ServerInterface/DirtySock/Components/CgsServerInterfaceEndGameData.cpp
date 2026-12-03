@@ -34,24 +34,14 @@
 
 namespace CgsNetwork
 {
-    ServerInterfaceEndGameDataBase::ServerInterfaceEndGameDataBase()
-    {
-    }
-
-    // Virtual; emitting it as virtual makes the compiler synthesise the scalar deleting
-    // destructor thunk at the X360 @0x82558ED8 (vptr restore + conditional operator delete).
-    ServerInterfaceEndGameDataBase::~ServerInterfaceEndGameDataBase()
-    {
-    }
+    // The constructors and the virtual destructor are header-inline (see the header); the
+    // virtual destructor still makes the compiler synthesise the scalar deleting destructor
+    // thunk at the X360 @0x82558ED8 (vptr restore + conditional operator delete) in each TU.
 
     // The base vtable's Prepare slot is a folded `return true` body.
     bool ServerInterfaceEndGameDataBase::Prepare()
     {
         return true;
-    }
-
-    ServerInterfaceEndGameDataX360::ServerInterfaceEndGameDataX360()
-    {
     }
 
     // Each loop pass clears one record: the name at +0x04 + 8i, the id at +0x08 + 8i.

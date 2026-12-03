@@ -26,6 +26,7 @@
 #include "GameShared/GameClasses/Network/ServerInterface/DirtySock/Components/CgsServerInterfaceEndGameData.h" // ServerInterfaceEndGameData
 #include "GameShared/GameClasses/Network/Players/CgsPlayerManager.h"  // PlayerManager
 #include "GameShared/GameClasses/Network/CgsNetworkConstants.h"       // NetworkPlayerID / KU_INVALID_NETWORK_PLAYER_ID
+#include "GameShared/GameClasses/Network/ServerInterface/DirtySock/CgsServerInterfaceDirtySock.h" // mNetStreamLogChannelOutput (action log)
 
 namespace BrnNetwork
 {
@@ -38,6 +39,13 @@ namespace BrnNetwork
     // -----------------------------------------------------------------------
     void PostRoundManager::InitialiseUpdateArray()
     {
+        // ARTIST 0x82573DCC..0x82573E08 clears the five slots before filling them (the
+        // sibling InitialiseActionArray clears its table the same way).
+        for (s32 liIndex = 0; liIndex < E_SUBSTATE_COUNT; ++liIndex)
+        {
+            maUpdateFunctions[liIndex] = 0;
+        }
+
         maUpdateFunctions[E_SUBSTATE_NONE]              = &PostRoundManager::UpdateNone;
         maUpdateFunctions[E_SUBSTATE_WAIT_IDLE]         = &PostRoundManager::UpdateWaitIdle;
         maUpdateFunctions[E_SUBSTATE_WAIT_CALLBACK]     = &PostRoundManager::UpdateWaitCallback;
@@ -233,11 +241,12 @@ namespace BrnNetwork
     // -----------------------------------------------------------------------
     void PostRoundManager::Update()
     {
-        const UpdateFunction lpfUpdate = maUpdateFunctions[meSubState];
-        CGS_ASSERT_AT(lpfUpdate != 0,
+        // No local: ARTIST 0x82544DEC / 0x82544E24 reads the table slot once for the assert and
+        // again for the call.
+        CGS_ASSERT_AT(maUpdateFunctions[meSubState] != 0,
             "No update function supplied for the current substate",
             CGS_ARTIST_FILE, 265 /* ARTIST 0x82544E1C */);
-        (this->*lpfUpdate)();
+        (this->*maUpdateFunctions[meSubState])();
     }
 
     // -----------------------------------------------------------------------
@@ -315,14 +324,14 @@ namespace BrnNetwork
 
         case BrnServerInterface::E_STATUS_ERROR:
             // The action that errored is the one we just advanced past.
-            if (maProcessActions[meCurrentProcess].maeAction[mun8CurrentAction - 1] != E_ACTION_SEND_RESULTS)
+            if (maProcessActions[meCurrentProcess].maeAction[mun8CurrentAction - 1] == E_ACTION_SEND_RESULTS)
             {
-                meSubState = E_SUBSTATE_NONE;
-                ProcessComplete(false);
-                return false;
+                mpNetworkManager->GetServerInterface()->ClearLastError(CgsNetwork::E_COMPONENTS_GAMES);
+                return true;
             }
-            mpNetworkManager->GetServerInterface()->ClearLastError(CgsNetwork::E_COMPONENTS_GAMES);
-            return true;
+            meSubState = E_SUBSTATE_NONE;
+            ProcessComplete(false);
+            return false;
 
         case BrnServerInterface::E_STATUS_IDLE:
             return true;
@@ -372,22 +381,20 @@ namespace BrnNetwork
     //   the process, reset the action cursor and begin waiting for the server
     //   interface to go idle so the first action can run.
     //
-    //   FLAGGED: this function's decompiled body was NOT present in the available
-    //   X360 export (only its symbol/address and the inlined StrStream logging are
-    //   recovered). The body below is reconstructed from the firm state-machine
-    //   invariants: it is the only entry point that arms the machine, and every
-    //   caller (StartEndOfRound / StartEndOfGame) hands it (process, callback,
-    //   userData); the resulting (meCurrentProcess, mun8CurrentAction == 0,
-    //   meSubState == WAIT_IDLE) state is what UpdateWaitIdle / SetNextAction require
-    //   to run the process. No magic constants are introduced.
+    //   ARTIST 0x82544E58 (284 B): the callback assert (429), the streamed "already started"
+    //   assert (431, strings 0x8207D980 / 0x8207D95C) and the five state stores. There is no
+    //   range assert on the process (the sibling MatchMakingManager::StartProcess has the same
+    //   two asserts).
     // -----------------------------------------------------------------------
-    void PostRoundManager::StartProcess(EProcess leProcess, Callback lpfCallback, void* lpCallbackUserData)
+    void PostRoundManager::StartProcess(EProcess leProcess, Callback lCallback, void* lpCallbackUserData)
     {
-        CGS_ASSERT(lpfCallback != 0, "lCallback");
-        CGS_ASSERT(leProcess >= E_PROCESS_END_ROUND && leProcess < E_PROCESS_COUNT,
-                   "(leProcess >= E_PROCESS_END_ROUND) && (leProcess < E_PROCESS_COUNT)");
+        CGS_ASSERT_AT(lCallback != 0, "lCallback", CGS_ARTIST_FILE, 429);
+        CGS_ASSERT_STREAM_AT(mCallback == 0,
+            "Process already started! meCurrentProcess=" << static_cast<s32>(meCurrentProcess)
+            << " when trying to start leProcess=" << static_cast<s32>(leProcess),
+            CGS_ARTIST_FILE, 431);
 
-        mCallback          = lpfCallback;
+        mCallback          = lCallback;
         mpCallbackUserData = lpCallbackUserData;
         meCurrentProcess   = leProcess;
         mun8CurrentAction  = 0;
@@ -424,24 +431,39 @@ namespace BrnNetwork
             "mpNetworkManager->GetServerInterface()->GetConnectionComponent()",
             CGS_ARTIST_FILE, 564 /* ARTIST 0x82567764 */);
 
-        if (mpNetworkManager->GetServerInterface()->GetConnectionComponent()->IsLoggedIn())
-        {
-            if (mpNetworkManager->GetServerInterface()->GetGameComponent()->IsLocalPlayerHost())
-            {
-                StartProcess(lbLeaveGame ? E_PROCESS_END_GAME_LEAVE_HOST : E_PROCESS_END_GAME_HOST,
-                             lpfCallback, lpCallbackUserData);
-            }
-            else
-            {
-                StartProcess(lbLeaveGame ? E_PROCESS_END_GAME_LEAVE_CLIENT : E_PROCESS_END_GAME_CLIENT,
-                             lpfCallback, lpCallbackUserData);
-            }
-        }
-        else
+        // ARTIST lays the not-logged-in arm first (0x82567784..0x8256779C), then the host arm
+        // (two calls: li 3 / li 1 before separate tail calls) and the client arm (`li 4 / bne /
+        // li 2` before one tail-merged call).
+        if (!mpNetworkManager->GetServerInterface()->GetConnectionComponent()->IsLoggedIn())
         {
             mCallback          = lpfCallback;
             mpCallbackUserData = lpCallbackUserData;
             ProcessComplete(true);
+        }
+        else
+        {
+            if (mpNetworkManager->GetServerInterface()->GetGameComponent()->IsLocalPlayerHost())
+            {
+                if (lbLeaveGame)
+                {
+                    StartProcess(E_PROCESS_END_GAME_LEAVE_HOST, lpfCallback, lpCallbackUserData);
+                }
+                else
+                {
+                    StartProcess(E_PROCESS_END_GAME_HOST, lpfCallback, lpCallbackUserData);
+                }
+            }
+            else
+            {
+                if (lbLeaveGame)
+                {
+                    StartProcess(E_PROCESS_END_GAME_LEAVE_CLIENT, lpfCallback, lpCallbackUserData);
+                }
+                else
+                {
+                    StartProcess(E_PROCESS_END_GAME_CLIENT, lpfCallback, lpCallbackUserData);
+                }
+            }
         }
     }
 
@@ -452,9 +474,17 @@ namespace BrnNetwork
     // -----------------------------------------------------------------------
     void PostRoundManager::ProcessComplete(bool lbSuccess)
     {
+        // Declared first: ARTIST 0x82567490 stores the PlayerParams vftable ahead of the first
+        // assert (one store; a block-local declaration stores the base and derived vftables).
+        PlayerParams lLocalPlayerParams;
+
         CGS_ASSERT_AT(mCallback != 0,
             "mCallback",
             CGS_ARTIST_FILE, 460 /* ARTIST 0x825674B8 */);
+
+        // ARTIST 0x825674C0..0x82567530: "ProcessComplete " << true/false << "\n".
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+            << "ProcessComplete " << lbSuccess << "\n";
 
         BrnServerInterface* lpServerInterface = mpNetworkManager->GetServerInterface();
         CGS_ASSERT_AT(lpServerInterface != 0,
@@ -472,7 +502,6 @@ namespace BrnNetwork
 
         if (lbHaveLocalPlayer && lpServerInterfaceGames->IsLocalPlayerInGame())
         {
-            PlayerParams lLocalPlayerParams;
             lLocalPlayerParams.Prepare();
             lpServerInterfaceGames->GetPlayerParametersByPlayerID(lLocalNetworkPlayerID, &lLocalPlayerParams);
         }
@@ -507,18 +536,29 @@ namespace BrnNetwork
             "lpPostRoundManager->mpNetworkManager->GetServerInterface()",
             CGS_ARTIST_FILE, 886 /* ARTIST 0x82567CF4 */);
 
-        BrnServerInterface* lpServerInterface =
-            lpPostRoundManager->mpNetworkManager->GetServerInterface();
+        // Failure diagnostics (ARTIST 0x82567CFC..0x82567DA8; no local, each use re-reads the
+        // server interface through the manager): the overall interface status (component index
+        // 12, the count/overall slot the suspension flow also queries) is checked for an error
+        // and its last error logged, then a "not logged in" line.
+        if (lpPostRoundManager->mpNetworkManager->GetServerInterface()->GetStatus(CgsNetwork::E_COMPONENTS_COUNT)
+            == BrnServerInterface::E_STATUS_ERROR)
+        {
+            const s32 liLastError =
+                lpPostRoundManager->mpNetworkManager->GetServerInterface()->GetLastError(CgsNetwork::E_COMPONENTS_COUNT);
+            CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                << "[NETWORK POSTROUND MGR]: Failed to resume server interface after game. Error: "
+                << liLastError << "\n";
+        }
 
-        // Failure diagnostics (the X360 build polls the overall interface status --
-        // component index 12, the count/overall slot the suspension flow also queries --
-        // and logs the last error / not-logged-in through the debug stream; the asserts
-        // below preserve the contract).
-        lpServerInterface->GetStatus(CgsNetwork::E_COMPONENTS_COUNT);
-
-        CGS_ASSERT_AT(lpServerInterface->GetConnectionComponent() != 0,
+        CGS_ASSERT_AT(lpPostRoundManager->mpNetworkManager->GetServerInterface()->GetConnectionComponent() != 0,
             "lpPostRoundManager->mpNetworkManager->GetServerInterface()->GetConnectionComponent()",
             CGS_ARTIST_FILE, 900 /* ARTIST 0x82567D7C */);
+
+        if (!lpPostRoundManager->mpNetworkManager->GetServerInterface()->GetConnectionComponent()->IsLoggedIn())
+        {
+            CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                << "[NETWORK POSTROUND MGR]: Failed to resume server interface after game as we are not logged in\n";
+        }
 
         lpPostRoundManager->meSubState = E_SUBSTATE_NONE;
         lpPostRoundManager->ProcessComplete(false);
@@ -545,6 +585,9 @@ namespace BrnNetwork
     // ActionSendResults  (X360 @ 0x82545040)
     bool PostRoundManager::ActionSendResults()
     {
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+            << "Starting action " << __FUNCTION__ << "\n";
+
         BrnServerInterface* lpServerInterface = mpNetworkManager->GetServerInterface();
         CGS_ASSERT_AT(lpServerInterface != 0,
             "lpServerInterface",
@@ -560,41 +603,46 @@ namespace BrnNetwork
         return true;
     }
 
-    // ActionResume  (X360 @ 0x825FD24C)
-    //   FLAGGED: this function's decompiled body was NOT in the available X360 export
-    //   (func_files span_count == 5, dominant/only-inlined file == CgsStrStream.h),
-    //   i.e. the recovered footprint is purely the "Starting action" debug logging
-    //   followed by `return true`. The resume sequencing proper is owned by the
-    //   suspension manager (driven via the WAIT_RESUME substate / ResumeCompleteCallback).
-    //   Returning true (advance) without an un-groundable substate store is reproduced
-    //   here; no behaviour is invented.
+    // ActionResume  (X360 @ 0x8256D498, 176 B)
+    //   Log the action, switch to the WAIT_RESUME substate and ask the suspension manager to
+    //   resume the server interface; ResumeCompleteCallback (0x82567C78) fires when it is done
+    //   (ARTIST 0x8256D50C..0x8256D528: li 4 / stw 0xb4, then SuspensionManager::Resume
+    //   (0x82544C88) with that callback and `this`).
     bool PostRoundManager::ActionResume()
     {
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+            << "Starting action " << __FUNCTION__ << "\n";
+
+        meSubState = E_SUBSTATE_WAIT_RESUME;
+        mpNetworkManager->GetSuspensionManager()->Resume(ResumeCompleteCallback, this);
         return true;
     }
 
     // ActionLeaveGame  (X360 @ 0x82544F78)
     bool PostRoundManager::ActionLeaveGame()
     {
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+            << "Starting action " << __FUNCTION__ << "\n";
+
         meSubState = E_SUBSTATE_WAIT_IDLE;
 
-        CgsNetwork::ServerInterfaceGames* lpServerInterfaceGames =
-            mpNetworkManager->GetServerInterface()->GetGameComponent();
-        if (lpServerInterfaceGames->IsLocalPlayerInGame())
+        // ARTIST re-reads the manager and the games component for each call (no local).
+        if (mpNetworkManager->GetServerInterface()->GetGameComponent()->IsLocalPlayerInGame())
         {
-            lpServerInterfaceGames->LeaveGame(0, 1);
+            mpNetworkManager->GetServerInterface()->GetGameComponent()->LeaveGame(0, 1);
         }
         return true;
     }
 
-    // ActionUnstartGame  (X360 @ 0x825FDACC)
-    //   FLAGGED: as with ActionResume, the decompiled body was NOT in the available
-    //   X360 export (func_files span_count == 5, only-inlined file == CgsStrStream.h):
-    //   the recovered footprint is the debug logging + `return true`. The actual
-    //   un-start wait is handled by the WAIT_GAME_UNSTART substate. Reproduced as
-    //   return true; no behaviour is invented.
+    // ActionUnstartGame  (X360 @ 0x82545128, 152 B)
+    //   Log the action and switch to the WAIT_GAME_UNSTART substate (UpdateWaitGameUnstart
+    //   advances once the game has been un-started): ARTIST 0x8254519C li 3 / stw 0xb4.
     bool PostRoundManager::ActionUnstartGame()
     {
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+            << "Starting action " << __FUNCTION__ << "\n";
+
+        meSubState = E_SUBSTATE_WAIT_GAME_UNSTART;
         return true;
     }
 
@@ -605,15 +653,20 @@ namespace BrnNetwork
     //   player count keeps them within the eight the payload holds.
     bool PostRoundManager::ActionEndGame()
     {
+        // Declared first: ARTIST 0x82567B48 stores the end-game data's vftable ahead of the log.
         CgsNetwork::ServerInterfaceEndGameData lEndGameData;
+
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+            << "Starting action " << __FUNCTION__ << "\n";
+
         lEndGameData.Prepare();
 
         {
-            CgsNetwork::PlayerManager* lpPlayerManager = mpNetworkManager->GetPlayerManager();
+            // No PlayerManager local: ARTIST 0x82567C04 re-reads the manager for every call.
             PlayerParams lPlayerParams;
             CgsNetwork::NetworkPlayerID lPlayerID = static_cast<CgsNetwork::NetworkPlayerID>(-1);
             s32 liRecord = 0;
-            while (lpPlayerManager->GetNextPlayerID(&lPlayerID,
+            while (mpNetworkManager->GetPlayerManager()->GetNextPlayerID(&lPlayerID,
                        CgsNetwork::PlayerManager::E_CONSIDER_PLAYERS_WHO_HAVE_FINALISED))
             {
                 lPlayerParams.Prepare();
@@ -631,9 +684,16 @@ namespace BrnNetwork
     }
 
     // ActionChangePlayerParams  (X360 @ 0x82567810)
-    //   Re-push the local player's params with the "playing" flag cleared at game end.
+    //   Re-push the local player's params with the ready flag cleared and the marked player
+    //   reset to none at game end.
     bool PostRoundManager::ActionChangePlayerParams()
     {
+        // Declared first: ARTIST 0x82567838 stores the PlayerParams vftable before the log.
+        PlayerParams lLocalPlayerParams;
+
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+            << "Starting action " << __FUNCTION__ << "\n";
+
         BrnServerInterface* lpServerInterface = mpNetworkManager->GetServerInterface();
         CGS_ASSERT_AT(lpServerInterface != 0,
             "lpServerInterface",
@@ -649,10 +709,12 @@ namespace BrnNetwork
             CgsNetwork::NetworkPlayerID lLocalNetworkPlayerID = static_cast<CgsNetwork::NetworkPlayerID>(-1);
             if (mpNetworkManager->GetPlayerManager()->GetNextLocalPlayerID(&lLocalNetworkPlayerID))
             {
-                PlayerParams lLocalPlayerParams;
                 lLocalPlayerParams.Prepare();
                 lpServerInterfaceGames->GetPlayerParametersByPlayerID(lLocalNetworkPlayerID, &lLocalPlayerParams);
-                lLocalPlayerParams.SetPlaying(false);
+                // ARTIST 0x8256793C..0x8256795C: clear the ready bit (rlwinm 0,30 on mxFlags, 1)
+                // and store -1 into the marked-player word (+0x94), not the playing bit.
+                lLocalPlayerParams.SetMarkedPlayerID(CgsNetwork::K_INVALID_PLAYER_ID);
+                lLocalPlayerParams.SetReady(false);
                 lpServerInterfaceGames->UpdatePlayerParameters(lLocalNetworkPlayerID, &lLocalPlayerParams);
             }
         }
@@ -666,6 +728,13 @@ namespace BrnNetwork
     //   lobby mode (15), stashing the previous mode first.
     bool PostRoundManager::ActionChangeGameParams()
     {
+        // Declared first: ARTIST 0x82567984..0x825679B4 constructs the GameParams (vftable and the
+        // six PlayerParams records) before the log; the destructor chain runs at the exit.
+        GameParams lGameParams;
+
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+            << "Starting action " << __FUNCTION__ << "\n";
+
         BrnServerInterface* lpServerInterface = mpNetworkManager->GetServerInterface();
         CGS_ASSERT_AT(lpServerInterface != 0,
             "lpServerInterface",
@@ -678,13 +747,13 @@ namespace BrnNetwork
 
         if (lpServerInterfaceGames->IsLocalPlayerInGame())
         {
-            GameParams lGameParams;
             lGameParams.Prepare();
             lpServerInterfaceGames->GetGameParameters(&lGameParams);
 
             const s32 liGameMode = lGameParams.GameMode();
             lGameParams.SetPreviousGameMode(liGameMode);
             lGameParams.SetGameMode(15);
+            lGameParams.UnlockGame();
 
             lpServerInterfaceGames->UpdateGameParameters(&lGameParams);
         }

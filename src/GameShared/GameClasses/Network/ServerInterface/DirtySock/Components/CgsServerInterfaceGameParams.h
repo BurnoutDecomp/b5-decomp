@@ -107,6 +107,11 @@ namespace CgsNetwork
                 muGameFlags &= ~KU_GAME_FLAGS_PERSISTENT;
         }
 
+        // Header-inline per DWARF (CgsServerInterfaceGameParams.h:464): clear the locked bit.
+        // Attested inlined in PostRoundManager::ActionChangeGameParams (ARTIST 0x82567AB8:
+        // lwz / rlwinm 27,25 / stw on muGameFlags, 0x20).
+        void UnlockGame() { muGameFlags &= ~KU_GAME_FLAGS_LOCKED; }
+
         // CgsServerInterfaceGameParams.h:443 -- true if muGameFlags bit 10 set.
         bool IsRankedGame() const;
 

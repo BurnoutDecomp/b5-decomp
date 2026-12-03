@@ -1196,18 +1196,19 @@ namespace BrnNetwork
         const char* lpcUrlToUse =
             "http://sdevbesl01.online.ea.com/easo/editorial/common/2006/tos/tos.jsp?style=accept&lang=%25s&platform=xbl2";
 
-        char lacTosURL[256] = {};
+        // `{ 0 }` (a byte store plus a 255-byte memset) and a fresh read of the network manager's
+        // server interface at each use: ARTIST 0x82549740..0x82549790 holds no local for it.
+        char lacTosURL[256] = { 0 };
 
-        BrnServerInterface* lpServerInterface = mpNetworkManager->GetServerInterface();
-        lpServerInterface->GetServerInfoComponent()->GetTosUrl(lacTosURL, sizeof(lacTosURL));
+        mpNetworkManager->GetServerInterface()->GetServerInfoComponent()->GetTosUrl(lacTosURL, sizeof(lacTosURL));
         if (lacTosURL[0] != '\0')
         {
             lpcUrlToUse = lacTosURL;
         }
 
-        lpServerInterface->GetHttpComponent()->StartHttpsDownload(
+        mpNetworkManager->GetServerInterface()->GetHttpComponent()->StartHttpsDownload(
             lpcUrlToUse,
-            lpServerInterface->GetDownloadableConfigComponent()->TOSBufferSize(),
+            mpNetworkManager->GetServerInterface()->GetDownloadableConfigComponent()->TOSBufferSize(),
             CgsNetwork::ServerInterfaceHttp::KI_SERVER_INTERFACE_HTTP_DOWNLOAD_TIMEOUT);
 
         meState = E_STATE_WAIT_DOWNLOAD_TOS;
@@ -1784,18 +1785,18 @@ namespace BrnNetwork
         const char* lpcUrlToUse =
             "http://sdevbesl01.online.ea.com/easo/editorial/common/2006/tos/tos.jsp?style=accept&lang=%25s&platform=xbl2";
 
-        char lacNewsURL[256] = {};
+        // Same shape as StartTOSDownload (ARTIST 0x825496A8..0x825496F8).
+        char lacNewsURL[256] = { 0 };
 
-        BrnServerInterface* lpServerInterface = mpNetworkManager->GetServerInterface();
-        lpServerInterface->GetServerInfoComponent()->GetNewsUrl(lacNewsURL, sizeof(lacNewsURL));
+        mpNetworkManager->GetServerInterface()->GetServerInfoComponent()->GetNewsUrl(lacNewsURL, sizeof(lacNewsURL));
         if (lacNewsURL[0] != '\0')
         {
             lpcUrlToUse = lacNewsURL;
         }
 
-        lpServerInterface->GetHttpComponent()->StartHttpsDownload(
+        mpNetworkManager->GetServerInterface()->GetHttpComponent()->StartHttpsDownload(
             lpcUrlToUse,
-            lpServerInterface->GetDownloadableConfigComponent()->NewsBufferSize(),
+            mpNetworkManager->GetServerInterface()->GetDownloadableConfigComponent()->NewsBufferSize(),
             CgsNetwork::ServerInterfaceHttp::KI_SERVER_INTERFACE_HTTP_DOWNLOAD_TIMEOUT);
 
         meState = E_STATE_WAIT_DOWNLOAD_NEWS;
