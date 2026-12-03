@@ -3213,7 +3213,9 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
             --miCollisionWorldRefCount;
         }
 
-        if (lpSlot->mEvent.mpReceiverQueue == 0)
+        // ARTIST 0x8266E520 tests the queue through the signed accessor compare (cmpwi), the form of
+        // `GetReceiverQueue() == NULL` (DWARF BrnGameDataEvents.h:64).
+        if (lpSlot->mEvent.GetReceiverQueue() == 0)
         {
             mGameDataEventSlotPool.PushIndex(mGameDataEventSlotPool.GetObjectIndex(lpSlot));
             return;
@@ -3222,23 +3224,18 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
         if (lpSlot->mEvent.meType == E_ASSETSET_SOUND)
         {
             CGS_ASSERT_AT(muLoadedSoundBundlesCount != 0, "muLoadedSoundBundlesCount != 0", CGS_ARTIST_FILE, 3618);   // line 3618
-            if (muLoadedSoundBundlesCount-- != 1)
+            if (--muLoadedSoundBundlesCount != 0)
                 return;   // more sound bundles still unloading -- keep the slot alive
         }
 
-        // ARTIST 8266E57C copies the captured pool id from slot+0x10.
+        // DWARF BrnGameDataModule.cpp:3567 UnloadGameDataResponse::Construct(eventId, poolId, id, type).
         {
-            GameDataIO::UnloadGameDataResponse lReply;
-            memset(&lReply, 0, sizeof(lReply));
-            lReply.miEventId       = lpSlot->mEvent.miEventId;
-            lReply.mpReceiverQueue = 0;
-            lReply.miPoolId        = lpSlot->mEvent.miPoolId;
-            lReply.mId             = lpSlot->mEvent.mId;
-            lReply.meType          = lpSlot->mEvent.meType;
-            lReply.mbFailFlag      = false;
+            GameDataIO::UnloadGameDataResponse lResponse;
+            lResponse.Construct(lpSlot->mEvent.miEventId, lpSlot->mEvent.miPoolId, lpSlot->mEvent.mId,
+                                lpSlot->mEvent.meType);
             lpSlot->mEvent.mpReceiverQueue->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lReply), lpSlot->miResponseEventId,
-                static_cast<s32>(sizeof(lReply)));
+                reinterpret_cast<const CgsModule::Event*>(&lResponse), lpSlot->miResponseEventId,
+                static_cast<s32>(sizeof(lResponse)));
         }
         mGameDataEventSlotPool.PushIndex(mGameDataEventSlotPool.GetObjectIndex(lpSlot));
     }

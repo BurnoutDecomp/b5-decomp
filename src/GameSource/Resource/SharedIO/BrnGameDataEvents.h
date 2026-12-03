@@ -133,6 +133,12 @@ namespace GameDataIO
             mpReceiverQueue = lpReceiverQueue;
             miEventId       = liEventId;
         }
+
+        // DWARF BrnGameDataEvents.h:55 / :58 / :61 / :64.
+        void SetEventId(s32 liEventId)                                        { miEventId = liEventId; }
+        void SetReceiverQueue(CgsModule::BaseEventReceiverQueue* lpQueue)     { mpReceiverQueue = lpQueue; }
+        s32 GetEventId() const                                                { return miEventId; }
+        CgsModule::BaseEventReceiverQueue* GetReceiverQueue() const           { return mpReceiverQueue; }
     };
 
     // DWARF: BrnGameDataEvents.h:86. sizeof == 0x20 (the X360 typed-AddEvent size arg).
@@ -195,7 +201,15 @@ namespace GameDataIO
     // GetGameDataId() (e.g. RaceCarAudioStreamer::OnUnloadComplete @0x822A55C0
     // `ld r10,0x10(event)`). ADDITIVE GROW of this header's event family; the BrnBaseStreamer
     // forward-decl stays compatible. GROW with its Construct when the GameDataEvents TU lands.
-    struct UnloadGameDataResponse : public GameDataAssetEvent {};
+    struct UnloadGameDataResponse : public GameDataAssetEvent
+    {
+        // DWARF BrnGameDataEvents.h:637 Construct(int, int, CgsID, EAssetSet): the queue is null and the
+        // failure flag clear (ARTIST 0x8266E5A4 / 0x8266E5A8 store the zeros).
+        void Construct(s32 liEventId, s32 liPoolId, CgsID lId, EAssetSet leType)
+        {
+            GameDataAssetEvent::Construct(0, liEventId, liPoolId, lId, leType, false);
+        }
+    };
 
     // ADDITIVE GROW (VEQ typed-AddEvent family): three more typed GameData request events the
     // per-N RequestInterface builders push via VariableEventQueue<N,16>::AddEvent<EventT>.

@@ -78,32 +78,6 @@ namespace CgsDev
             }
         }
 
-        // Geometry accessors (X360 CgsWindow.h:164-179, always inlined).
-        f32  Window::GetX() const      { return mfX; }
-        f32  Window::GetY() const      { return mfY; }
-        f32  Window::GetWidth() const  { return mfWidth; }
-        f32  Window::GetHeight() const { return mfHeight; }
-
-        // Caption / flag accessors (X360 CgsWindow.h:184-214, always inlined).
-        //
-        // GetCaption is attested by CalcCaptionWidth 0x82829224/0x82829264: the value asserted under
-        // the expression string "GetCaption()" is the window's +0x04 word == mpcCaption.
-        const char* Window::GetCaption() const { return mpcCaption; }
-        s32         Window::GetFlags() const   { return mxFlags; }
-
-        // Pin state (X360 CgsWindow.h:194 -- always inlined, so there is no out-of-line address; the
-        // test is attested by the two inlined sites: `extrwi r11,r10,1,26` (bit 26 big-endian == the
-        // 0x20 mask == KX_FLAGPINNED) inside ScriptCommand_Window @0x82831A64 and SaveState @0x82832DA0.
-        bool Window::IsPinned() const { return (mxFlags & KX_FLAGPINNED) != 0; }
-
-        bool Window::IsHidden() const  { return (mxFlags & KX_FLAGHIDDEN) != 0; }
-        bool Window::IsEnabled() const { return (mxFlags & KX_FLAGDISABLED) == 0; }
-
-        // KX_FLAGMODAL (0x80) -- attested by DebugUI::SetActiveWindow @0x82822834-0x82822844, which
-        // refuses to change the active window while the current one is modal: `lwz r11,8(r4)` then
-        // `extrwi r11,r11,1,24` (bit 24 big-endian == 0x80).
-        bool Window::IsModal() const { return (mxFlags & KX_FLAGMODAL) != 0; }
-
         // The window is the UI's active one. X360 Window::Render @0x82828F90-0x82828FA4 inlines this:
         // `lwz r10,0x140(r10)` (the UI) -> `lwz r10,0(r10)` (mpActiveWindow, the UI's first member)
         // -> `cmplw r10,r31` against `this`, choosing the active-caption colour when they match.
@@ -111,21 +85,6 @@ namespace CgsDev
         {
             return DebugManager::GetInstance()->GetUI().GetActiveWindow() == this;
         }
-
-        // A window can take focus unless it is disabled, hidden, or explicitly refuses focus.
-        // The mask is attested twice: DebugUI::SetActiveWindow @0x828227E8 asserts
-        // "lpWindow->CanActivate()" (CgsDebugUI.cpp:672) on `andi. r11,r11,0x51`, and
-        // DebugUI::GetNextActiveWindow @0x8281AEA0 walks the list skipping windows with those bits.
-        // 0x51 == KX_FLAGDISABLED | KX_FLAGHIDDEN | KX_FLAGNOFOCUS.
-        bool Window::CanActivate() const
-        {
-            return (mxFlags & (KX_FLAGDISABLED | KX_FLAGHIDDEN | KX_FLAGNOFOCUS)) == 0;
-        }
-
-        // Flip the pin bit (X360 CgsWindow.h:219, inlined). Attested by `xori r11,r10,0x20` followed by
-        // `stw r11,8(r3)` (mxFlags) inside ScriptCommand_Window @0x82831A70-0x82831A74 -- an XOR, not a
-        // set: the *WINDOW handler guards it with `if (lbPinned && !IsPinned())`.
-        void Window::TogglePin() { mxFlags ^= KX_FLAGPINNED; }
 
         void Window::ApplyMovement(f32 lfDeltaX, f32 lfDeltaY)
         {
@@ -277,19 +236,18 @@ namespace CgsDev
         RGBA Window::ScaleColour(RGBA lColour) const
         {
             // ARTIST 828160D0..82816124 rounds each scalar operation in f32:
-            // normalize the alpha, apply state/opacity, then multiply by 255.
+            // normalize the alpha, apply state/opacity, then multiply by 255. The disabled test reads the
+            // flag word directly (0x828160EC clrlwi/cmpwi: no IsEnabled() bool is materialised).
             f32 lfAlpha = static_cast<f32>(lColour.GetAlpha()) * 0.0039215689f;
             if (!IsActiveWindow())
                 lfAlpha *= 0.9f;
-            if (!IsEnabled())
+            if ((mxFlags & KX_FLAGDISABLED) != 0)
                 lfAlpha *= 0.25f;
             lfAlpha *= 1.0f - mfTransparency;
             lfAlpha *= 255.0f;
 
-            // fctidz then lbz retains the low byte, without saturation. Finite
-            // s64-representable inputs are modeled here; invalid conversion and
-            // hardware floating status remain outside this scalar lowering.
-            lColour.SetAlpha(static_cast<u8>(static_cast<u64>(static_cast<s64>(lfAlpha))));   // rlwimi, 0x82816134
+            // f32 -> u8: fctidz, stfd, then lbz of the low byte (0x82816128..0x82816130).
+            lColour.SetAlpha(static_cast<u8>(lfAlpha));   // rlwimi, 0x82816134
             return lColour;
         }
 

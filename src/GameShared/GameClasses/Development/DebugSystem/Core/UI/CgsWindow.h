@@ -59,19 +59,32 @@ namespace CgsDev
             virtual void OnGetFocus();
             virtual void OnLostFocus();
 
-            f32         GetX() const;
-            f32         GetY() const;
-            f32         GetWidth() const;
-            f32         GetHeight() const;
-            const char* GetCaption() const;
-            s32         GetFlags() const;
-            bool        IsPinned() const;
-            bool        IsHidden() const;
-            bool        IsEnabled() const;
-            bool        IsModal() const;
+            // In-class in the DWARF (CgsWindow.h:164..219; no out-of-line ARTIST copy of any of these).
+            f32         GetX() const      { return mfX; }
+            f32         GetY() const      { return mfY; }
+            f32         GetWidth() const  { return mfWidth; }
+            f32         GetHeight() const { return mfHeight; }
+            // GetCaption is attested by CalcCaptionWidth 0x82829224/0x82829264: the value asserted under
+            // the expression string "GetCaption()" is the window's +0x04 word == mpcCaption.
+            const char* GetCaption() const { return mpcCaption; }
+            s32         GetFlags() const   { return mxFlags; }
+            // The test bits are attested by the inlined sites: IsPinned `extrwi r11,r10,1,26` (0x20) in
+            // ScriptCommand_Window @0x82831A64 and SaveState @0x82832DA0; IsModal `extrwi r11,r11,1,24` (0x80)
+            // in DebugUI::SetActiveWindow @0x82822834.
+            bool        IsPinned() const  { return (mxFlags & KX_FLAGPINNED) != 0; }
+            bool        IsHidden() const  { return (mxFlags & KX_FLAGHIDDEN) != 0; }
+            bool        IsEnabled() const { return (mxFlags & KX_FLAGDISABLED) == 0; }
+            bool        IsModal() const   { return (mxFlags & KX_FLAGMODAL) != 0; }
             bool        IsActiveWindow() const;
-            bool        CanActivate() const;
-            void        TogglePin();
+            // A window can take focus unless it is disabled, hidden, or explicitly refuses focus:
+            // 0x51 == KX_FLAGDISABLED | KX_FLAGHIDDEN | KX_FLAGNOFOCUS (DebugUI::SetActiveWindow
+            // @0x828227E8 `andi. r11,r11,0x51`; GetNextActiveWindow @0x8281AEA0).
+            bool        CanActivate() const
+            {
+                return (mxFlags & (KX_FLAGDISABLED | KX_FLAGHIDDEN | KX_FLAGNOFOCUS)) == 0;
+            }
+            // Flip the pin bit: `xori r11,r10,0x20; stw r11,8(r3)` in ScriptCommand_Window @0x82831A70.
+            void        TogglePin() { mxFlags ^= KX_FLAGPINNED; }
             void        ApplyMovement(f32 lfDeltaX, f32 lfDeltaY);
             void        SetSize(f32 lfWidth, f32 lfHeight);
             void        SetPosition(f32 lfX, f32 lfY);
