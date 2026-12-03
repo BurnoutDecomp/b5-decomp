@@ -161,11 +161,11 @@ public:
 
     // @0x82B6DF38 -- tear down every stage PlugIn, unlink from the active/expelled lists
     // (unless keepInList), and free the voice block through the System allocator.
-    static Voice *ReleaseImmediate(Voice *self, u8 keepInList);
+    static void ReleaseImmediate(Voice *self, u8 keepInList);   // DWARF voice.h:156 returns void
 
     // @0x82B6C1A8 -- remove the voice from the active list (compacting it) and from the
     // expulsion-candidate list. Returns 1 if it was present, 0 otherwise.
-    static int RemoveActiveVoice(Voice *self);
+    static bool RemoveActiveVoice(Voice *self);  // DWARF voice.h:184 returns bool
 
     // @0x82B6EED0 -- queue a set-priority command (SetPriorityHandler) into the System ring.
     static Voice *SetPriority(Voice *self, f32 priority);

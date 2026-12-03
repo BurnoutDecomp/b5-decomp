@@ -29,8 +29,6 @@ namespace core
 // off_8217F444 -- the LowPassButterworth v-table installed at construction; off_820AA810 --
 // the base PlugIn v-table the deleting destructor reinstalls. Opaque data symbols in the
 // XEX; modelled as honest placeholders so the bodies link without fabricating contents.
-static void *const KLB_BasePlugInVTable = 0;          // off_820AA810
-static void *const KLB_LowPassButterworthVTable = 0;  // off_8217F444
 
 // CreateInstance immediates, re-read big-endian from the decrypted XEX:
 static const f32 KF_INIT_CUTOFF = 96000.0f;      // flt_820AA8F0 -- ⭐ the high-pass seeds 0.0
@@ -93,17 +91,6 @@ u32 LowPassButterworth::GetSize(PlugInConfig *config)
 }
 
 // -------------------------------------------------------------------------------------
-// `vector deleting destructor' @0x82BA1908 -- reinstall the base v-table, conditional free.
-// -------------------------------------------------------------------------------------
-void *LowPassButterworth::VectorDeletingDestructor(LowPassButterworth *self, char flags)
-{
-    self->mBase.mpVTable = KLB_BasePlugInVTable; // off_820AA810
-    if ((flags & 1) != 0)
-        ::operator delete(self);
-    return self;
-}
-
-// -------------------------------------------------------------------------------------
 // CreateInstance @0x82BA2FA0 -- placement-init. Seeds the three design attributes and the
 // cutoff-history guard, lays the embedded Butterworth kernel out over mButterworth
 // (recording its relative offset), then folds this node's decay-tail delta into the owning
@@ -112,16 +99,16 @@ void *LowPassButterworth::VectorDeletingDestructor(LowPassButterworth *self, cha
 // -------------------------------------------------------------------------------------
 bool LowPassButterworth::CreateInstance(PlugIn *pPlugIn, void * /*pConstructorParams*/)
 {
-    LowPassButterworth *const self = reinterpret_cast<LowPassButterworth *>(pPlugIn);
-    if (self)
-        self->mBase.mpVTable = KLB_LowPassButterworthVTable; // off_8217F444
+    LowPassButterworth *const self = static_cast<LowPassButterworth *>(pPlugIn);
+    // Reference plugin.h:1776 Initialize<T>, inlined here by ARTIST (vtable under the null test,
+    // attribute table at +0x28).
+    Initialize(self, offsetof(LowPassButterworth, mAttribute));
 
-    const u8 lu8Channels = self->mBase.mbChannelCount;  // lbz +0x21
+    const u8 lu8Channels = self->mOutputChannels;  // lbz +0x21
 
-    self->mfCutoffFreq = KF_INIT_CUTOFF;                // stfs +0x28 (96000.0 -- wide open)
-    self->mBase.mpAttributes = &self->mfCutoffFreq;     // stw  +0x0C -> &+0x28
-    self->mfFilterOrder = KF_FILTER_ORDER;              // stfs +0x30 (4.0)
-    self->mfParam3 = KF_PARAM3;                         // stfs +0x38 (1.0)
+    self->mAttribute[ATTRIBUTE_CUTOFFFREQUENCY].f32 = KF_INIT_CUTOFF;                // stfs +0x28 (96000.0 -- wide open)
+    self->mAttribute[ATTRIBUTE_FILTERORDER].f32 = KF_FILTER_ORDER;              // stfs +0x30 (4.0)
+    self->mAttribute[ATTRIBUTE_PARAM3].f32 = KF_PARAM3;                         // stfs +0x38 (1.0)
     self->mfLastCutoffFreq = KF_LAST_CUTOFF_INIT;       // stfs +0x40 (15000.0)
 
     // The console evaluates Butterworth::GetSize here and DISCARDS the result (a size query
@@ -132,16 +119,16 @@ bool LowPassButterworth::CreateInstance(PlugIn *pPlugIn, void * /*pConstructorPa
     const u32 baseAddress = reinterpret_cast<u32>(self);
     const u32 carveAddress =
         (baseAddress + offsetof(LowPassButterworth, mButterworth) + 7u) & ~7u;
-    Butterworth::CreateInstance(static_cast<System*>(self->mBase.mpSystem),
+    Butterworth::CreateInstance(self->mpSystemUseGetSystemAccessor,
                                 lu8Channels, carveAddress);
     self->muButterworthOffset = static_cast<u16>(carveAddress - baseAddress);
 
     // Fold this node's decay-tail delta into the owning voice's accumulator (voice+0x28),
     // then park mDecaySamples at 450 -- the family's decay-rebase idiom.
-    const f32 lfOldDecay = self->mBase.mDecaySamples;   // lfs +0x18
-    self->mBase.mpVoice->mfFadeStart =
-        (KF_LATENCY - lfOldDecay) + self->mBase.mpVoice->mfFadeStart;
-    self->mBase.mDecaySamples = KF_LATENCY;             // stfs +0x18 (450.0)
+    const f32 lfOldDecay = self->mDecaySamples;   // lfs +0x18
+    self->mpVoice->mfFadeStart =
+        (KF_LATENCY - lfOldDecay) + self->mpVoice->mfFadeStart;
+    self->mDecaySamples = KF_LATENCY;             // stfs +0x18 (450.0)
     return true;
 }
 
@@ -157,11 +144,11 @@ bool LowPassButterworth::CreateInstance(PlugIn *pPlugIn, void * /*pConstructorPa
 // -------------------------------------------------------------------------------------
 BufferStatus LowPassButterworth::Process(PlugIn *pPlugIn, Mixer *ctx, bool /*discontinuity*/)
 {
-    LowPassButterworth *const self = reinterpret_cast<LowPassButterworth *>(pPlugIn);
+    LowPassButterworth *const self = static_cast<LowPassButterworth *>(pPlugIn);
     Butterworth *lpButterworth = reinterpret_cast<Butterworth *>(
         reinterpret_cast<char *>(self) + self->muButterworthOffset);  // self + *(self+0x58)
 
-    const f32 lfCutoff = self->mfCutoffFreq;                          // lfs +0x28
+    const f32 lfCutoff = self->mAttribute[ATTRIBUTE_CUTOFFFREQUENCY].f32;                          // lfs +0x28
     const f32 lfSampleRate = ctx->mpFormat->mfSampleRate;             // lfs 0xC(+0x30018)
     const f32 lfNyquist = lfSampleRate * KF_HALF;
     const f32 lfLowGuard = lfNyquist * KF_MARGIN;
@@ -175,27 +162,27 @@ BufferStatus LowPassButterworth::Process(PlugIn *pPlugIn, Mixer *ctx, bool /*dis
         // cutoff DOES flush the state.
         if (!(self->mfLastCutoffFreq > lfHighGuard))
             lpButterworth->ClearBuffer();
-        self->mfLastCutoffFreq = self->mfCutoffFreq;                  // stfs +0x40
+        self->mfLastCutoffFreq = self->mAttribute[ATTRIBUTE_CUTOFFFREQUENCY].f32;                  // stfs +0x40
         return BUFFERSTATUS_AVAILABLE;
     }
 
     // Clamp the live cutoff UP into the low guard band (the high-pass clamps DOWN instead).
     // Again the negated ordered form, so NaN is left unclamped exactly as the console does.
     if (!(lfCutoff >= lfLowGuard))
-        self->mfCutoffFreq = lfLowGuard;                              // stfs +0x28
+        self->mAttribute[ATTRIBUTE_CUTOFFFREQUENCY].f32 = lfLowGuard;                              // stfs +0x28
 
     // Recompute the cascade only when a design parameter actually changed.
-    if (self->mfCutoffFreq != self->mfLastCutoffFreq ||
-        self->mfFilterOrder != self->mfLastFilterOrder ||
-        self->mfParam3 != self->mfLastParam3)
+    if (self->mAttribute[ATTRIBUTE_CUTOFFFREQUENCY].f32 != self->mfLastCutoffFreq ||
+        self->mAttribute[ATTRIBUTE_FILTERORDER].f32 != self->mfLastFilterOrder ||
+        self->mAttribute[ATTRIBUTE_PARAM3].f32 != self->mfLastParam3)
     {
         // ARTIST: cutoff/order/rate/type/shape use f1/r5/f2/r7/f3.
         lpButterworth->CalculateFilterCoefficients(
-            self->mfCutoffFreq, static_cast<u32>(self->mfFilterOrder), lfSampleRate,
-            Butterworth::KFILTER_LOWPASS, self->mfParam3);
+            self->mAttribute[ATTRIBUTE_CUTOFFFREQUENCY].f32, static_cast<u32>(self->mAttribute[ATTRIBUTE_FILTERORDER].f32), lfSampleRate,
+            Butterworth::KFILTER_LOWPASS, self->mAttribute[ATTRIBUTE_PARAM3].f32);
 
-        self->mfLastCutoffFreq = self->mfCutoffFreq;      // stfs +0x40
-        self->mfLastFilterOrder = self->mfFilterOrder;    // stfs +0x48
+        self->mfLastCutoffFreq = self->mAttribute[ATTRIBUTE_CUTOFFFREQUENCY].f32;      // stfs +0x40
+        self->mfLastFilterOrder = self->mAttribute[ATTRIBUTE_FILTERORDER].f32;    // stfs +0x48
         // FAITHFUL OMISSION: the console never re-latches mfLastParam3 (+0x50), so a change
         // to the third attribute alone re-triggers the redesign every frame. Same in the
         // high-pass sibling; reproduced rather than "fixed".

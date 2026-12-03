@@ -37,6 +37,7 @@
 // =====================================================================================
 
 #include "types.hpp" // f32, s32, u8, u16
+#include "rw/audio/core/PlugIn.h"
 #include "rw/audio/core/Iir2Filters.h" // PlugInBaseView / AudioProcessContext
 #include "rw/audio/core/Butterworth.h" // Butterworth (embedded by value at the tail)
 #include "rw/audio/core/Voice.h"       // PlugInConfig (GetSize's config argument)
@@ -65,22 +66,25 @@ class PlugInDescRunTime;
 struct ChannelMapPair;
 struct ParameterDescRunTime;
 
-class LowPassButterworth
+class LowPassButterworth : public PlugIn
 {
 public:
+    // PROVISIONAL NAME: no reference header or DWARF for this plug-in; slot meanings from
+    // CreateInstance / Process (ARTIST LowPassButterworth::CreateInstance stores +0x28 / +0x30 / +0x38).
+    enum Attribute
+    {
+        ATTRIBUTE_CUTOFFFREQUENCY = 0,
+        ATTRIBUTE_FILTERORDER = 1,
+        ATTRIBUTE_PARAM3 = 2,
+        ATTRIBUTE_MAX = 3
+    };
+
     static PlugInDescRunTime *GetPlugInDescRunTime(); // @0x82B97BF0
     static BufferStatus Process(PlugIn *pPlugIn, Mixer *ctx, bool discontinuity); // @0x82B97C00
-    static void  *VectorDeletingDestructor(LowPassButterworth *self,
-                                           char flags);                    // @0x82BA1908
 
-    PlugInBaseView mBase;                     // +0x00 .. +0x23
-    char        mPad24[0x28 - 0x24];          // +0x24 .. +0x27
-    f32         mfCutoffFreq;                  // +0x28
-    char        mPad2C[0x30 - 0x2C];          // +0x2C .. +0x2F
-    f32         mfFilterOrder;                 // +0x30
-    char        mPad34[0x38 - 0x34];          // +0x34 .. +0x37
-    f32         mfParam3;                      // +0x38
-    char        mPad3C[0x40 - 0x3C];          // +0x3C .. +0x3F
+    // PlugIn base +0x00 .. +0x23 (the X360 audio MAP lists ??_7LowPassButterworth@core@audio@rw@@6B@).
+    // The three design attributes: the 8-byte Attribute_t table CreateInstance points mpAttribute at.
+    Attribute_t mAttribute[ATTRIBUTE_MAX];     // +0x28 .. +0x3F
     f32         mfLastCutoffFreq;              // +0x40
     char        mPad44[0x48 - 0x44];          // +0x44 .. +0x47
     f32         mfLastFilterOrder;             // +0x48

@@ -55,35 +55,6 @@ static inline uintptr_t AlignUp(uintptr_t v, uintptr_t a)
 // console's generic dispatch is.)
 typedef u32 (*VoiceStageGetSizeFn)(const PlugInConfig *config);
 
-// The console stores callable PPC vtables in every stage.  Several reconstructed
-// vendor plug-ins deliberately retain their original composition layout through
-// PlugInBaseView, whose first word is a console-vtable token rather than a native
-// C++ vptr.  Dispatch those stages by their canonical descriptor identity while
-// preserving ReleaseImmediate's exact vt[0], then vt[3](flags=0), sequence.
-static bool ReleaseComposedStage(PlugIn *apStage, const PlugInDescRunTime *apDesc)
-{
-    if (!apDesc)
-        return false;
-
-    switch (apDesc->muId)
-    {
-
-    // These stages' vt[0] is the shared trivial hook; vt[3] only restores the
-    // base token when flags==0.  Invoke the recovered deleting-destructor body.
-    case 0x48504230u: // 'HPB0'
-        HighPassButterworth::VectorDeletingDestructor(
-            reinterpret_cast<HighPassButterworth*>(apStage), 0);
-        return true;
-    case 0x4C504230u: // 'LPB0'
-        LowPassButterworth::VectorDeletingDestructor(
-            reinterpret_cast<LowPassButterworth*>(apStage), 0);
-        return true;
-
-    default:
-        return false;
-    }
-}
-
 // The deferred-command records the Voice methods push into the System ring buffer. Each is
 // { handler, voice[, payload] }; replayed later by the matching *Handler.
 //
@@ -339,19 +310,17 @@ int Voice::ReleaseHandler(Command *cmd)
 // -------------------------------------------------------------------------------------
 // Voice::ReleaseImmediate @0x82B6DF38
 // -------------------------------------------------------------------------------------
-Voice *Voice::ReleaseImmediate(Voice *self, u8 keepInList)
+void Voice::ReleaseImmediate(Voice *self, u8 keepInList)
 {
-    for (u8 i = 0; i < self->mucNumStages; ++i)
+    // ARTIST 0x82B6DF4C..0x82B6DFA8: a signed int index (cmpw against the stage count), the slot
+    // re-read for each virtual call (ReleaseEvent through slot 0, then the virtual destructor
+    // through slot 3 with flags 0).
+    for (int i = 0; i < self->mucNumStages; ++i)
     {
-        PlugIn *stage = self->mpPlugIns[i];
-        if (stage)
+        if (self->mpPlugIns[i])
         {
-            PlugInDescRunTime *lpDesc = stage->mpPlugInDescRunTime;
-            if (!ReleaseComposedStage(stage, lpDesc))
-            {
-                stage->ReleaseEvent();
-                stage->~PlugIn();
-            }
+            self->mpPlugIns[i]->ReleaseEvent();
+            self->mpPlugIns[i]->~PlugIn();
         }
     }
 
@@ -372,24 +341,23 @@ Voice *Voice::ReleaseImmediate(Voice *self, u8 keepInList)
     // Free the voice block back through the System allocator (the X360 r3 return is the
     // untouched allocator pointer, unused by every caller).
     self->mpSystem->mpAllocator->Free(self, 0);
-    return self;
 }
 
 // -------------------------------------------------------------------------------------
 // Voice::RemoveActiveVoice @0x82B6C1A8
 // -------------------------------------------------------------------------------------
-int Voice::RemoveActiveVoice(Voice *self)
+bool Voice::RemoveActiveVoice(Voice *self)
 {
     System *system = self->mpSystem;
     if (!system->muActiveVoiceCount)
-        return 0;
+        return false;
 
     u32 index = 0;
     VoiceActiveNode *nodes = system->mppVoiceListNodes;
     while (nodes[index].mpVoice != self)
     {
         if (++index >= system->muActiveVoiceCount)
-            return 0;
+            return false;
     }
 
     System::RemoveVoiceFromExpulsionCandidateList(system, self);
@@ -398,7 +366,7 @@ int Voice::RemoveActiveVoice(Voice *self)
     VoiceActiveNode *base = system->mppVoiceListNodes;
     std::memmove(&base[index], &base[index + 1],
                  sizeof(VoiceActiveNode) * (system->muActiveVoiceCount - index));
-    return 1;
+    return true;
 }
 
 // -------------------------------------------------------------------------------------
