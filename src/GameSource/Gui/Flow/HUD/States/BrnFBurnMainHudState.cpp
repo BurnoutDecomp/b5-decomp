@@ -1290,9 +1290,10 @@ namespace BrnGui
                 }
                 else
                 {
-                    // X360: OutputGuiEvent<GuiAudioEvent>{2,0,-1,-1} then PAUSE.
-                    // FLAG deferred (Slice B): the GuiAudioEvent record type is not
-                    // yet homed; the pause transition is the load-bearing effect.
+                    // ARTIST 0x82481160..0x82481178: the audio cue {2, 0, -1} (no HUD message), then PAUSE.
+                    GuiAudioEvent lAudioEvent;
+                    lAudioEvent.Construct(2, 0, -1);
+                    mpStateInterface->OutputGuiEvent(lAudioEvent);
                     SendStateEvent("PAUSE");
                 }
                 break;

@@ -1690,13 +1690,10 @@ namespace BrnGui
                 // cues and then pauses; anything else is ignored entirely.
                 if (lpu8Payload[0] == 0)
                 {
-                    // X360 @0x824807C0: OutputGuiEvent<GuiAudioEvent> with { 2, 0, -1 } and a
-                    // zeroed qword tail. FLAG deferred: the GuiAudioEvent record's field
-                    // layout is not homed (BrnGuiDemangledEventTypes.h carries only an opaque
-                    // 24-byte placeholder), and BrnFBurnMainHudState.cpp:1252 already parked
-                    // the identical post for the identical reason. The PAUSE below is the
-                    // load-bearing half and is NOT deferred.
-                    // DELETE-WHEN: BrnGui::GuiAudioEvent gets real fields.
+                    // ARTIST 0x824807A8..0x824807C0: the audio cue {2, 0, -1} (no HUD message), then PAUSE.
+                    GuiAudioEvent lAudioEvent;
+                    lAudioEvent.Construct(2, 0, -1);
+                    mpStateInterface->OutputGuiEvent(lAudioEvent);
                     SendStateEvent("PAUSE");
                 }
                 break;

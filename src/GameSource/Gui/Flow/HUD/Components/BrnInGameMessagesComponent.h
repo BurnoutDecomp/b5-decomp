@@ -165,7 +165,7 @@ namespace BrnGui
 
         // @ 0x8241F248 -- h:289. Rebuild the message banner clip/text/icon and publish the
         // named transition animation. [gateui r3] BODIED.
-        void SendGameMessage(const char* lpcAnimName, bool lbNewIcon);
+        void SendGameMessage(const char* lpcStartPoint, bool lbNewIcon);
 
         // [gateui r3] @ 0x82410E30 -- h:292. Drive the bound Icon_mc clip to a named label;
         // the literal "EventSpecific" selects the icon for the live game mode instead.
@@ -213,5 +213,18 @@ namespace BrnGui
         const BrnResource::HudMessageController* mpMessageController;   // +0x440 (h:278)
         const HudMessageDirector*   mpDirector;                 // +0x444 (h:279)
         BrnGameState::GameStateModuleIO::EGameModeType meCurrentGameMode; // +0x448 (h:281)
+
+    private:
+        // DWARF h:252..269, private statics. The three string tables are arrays of non-const
+        // pointers (ARTIST keeps them in .data: 0x82F24838 icon labels, 0x82F2482C text-field
+        // clips, 0x82F24884 text fields, each addressed from its own base); the parameter-type
+        // conversion is const data (0x8204B83C, raw ParameterFormatType values by this tree's
+        // house style).
+        static const s32 KI_STRING_ID_LENGTH = 64;                  // h:254
+        static const s32 KI_MAX_NUM_STRINGS  = 3;                   // h:260
+        static const s32 KAE_PREFORMAT_PARAM_TYPE_CONVERSION[7];    // h:252
+        static const char* KAPC_GAMEMODE_ICON_NAMES[19];            // h:256 (indexed from E_MODE_NONE == -1)
+        static const char* KAPC_TEXTFIELD_NAMES[KI_MAX_NUM_STRINGS];        // h:261
+        static const char* KAPC_TEXTFIELD_FIELD_NAMES[KI_MAX_NUM_STRINGS];  // h:269
     };
 }

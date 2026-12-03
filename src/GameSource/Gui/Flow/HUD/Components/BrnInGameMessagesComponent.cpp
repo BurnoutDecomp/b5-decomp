@@ -1,81 +1,62 @@
 #include "GameSource/Gui/Flow/HUD/Components/BrnInGameMessagesComponent.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/HUD/Components/BrnInGameMessagesComponent.cpp"
-#include <cstring>   // std::memcpy (models the Xbox XMemCpy block-copy intrinsic)
-#include <stdlib.h>  // [gateui r5] getenv (the BRN_PROP_DIAG probe in RefreshString)
+// The header-inline asserts (GetCurrentIndex / GetNextIndex / SwitchCurrentIndex, and every site that
+// inlines them) carry the header's own path; SetController / SetDirector / SetGameMode /
+// SetInGameMessagesQueue another spelling of it.
 #define CGS_ARTIST_BRNINGAMEMESSAGESCOMPONENT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gui\\flow\\hud\\components\\BrnInGameMessagesComponent.h"
-#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"      // CGS_ASSERT
-#include "GameShared/GameClasses/Core/CgsID.h"           // [gateui r3] CgsIDUnCompress (StartMessage's log line)
-#include "GameShared/GameClasses/Development/Log/CgsLog.h" // [gateui r3] gpDebugPrint / gxMessageFilterFlags
-
-namespace
-{
-    // [hudmsg] PC witness (BRN_HUDMSG_DIAG): the in-game message queue state machine.
-}
-#include "GameShared/GameClasses/Gui/CgsGuiEvent.h"      // [gateui r3] CgsGui::GuiEvent<N> (the two output records)
-#include "GameSource/Gui/Flapt/BrnFlaptFileRef.h"        // BrnFlapt::FileRef::FindComponent (Prepare)
+#define CGS_ARTIST_BRNINGAMEMESSAGESCOMPONENT_HEADER "..\\..\\..\\GameSource\\Gui/Flow/Hud/Components/BrnInGameMessagesComponent.h"
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Core/CgsID.h"            // CgsIDUnCompress (StartMessage's log line)
+#include "GameShared/GameClasses/Development/Log/CgsLog.h" // gpDebugPrint / gxMessageFilterFlags
+#include "GameShared/GameClasses/Gui/CgsGuiEvent.h"       // CgsGui::GuiEvent<N> (Construct's post)
+#include "GameSource/Gui/Flapt/BrnFlaptFileRef.h"         // BrnFlapt::FileRef::FindComponent (Prepare)
 #include "GameSource/Gui/Flapt/BrnFlaptMovieClipInstance.h" // BrnFlapt::MovieClipInstance::ResetTimeline
-#include "GameSource/Gui/BrnGuiHudMessageDirector.h"     // BrnGui::HudMessageDirector::IsMessageAllowed (TerminateMessages)
+#include "GameSource/Gui/BrnGuiHudMessageDirector.h"      // BrnGui::HudMessageDirector::IsMessageAllowed (TerminateMessages)
 #include "GameShared/GameClasses/Gui/CgsGuiShared.h"                     // CgsGui::GuiAccessPointers
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiStateInterface.h" // CgsGui::StateInterface::GetAccessPointers
-#include "GameSource/Replays/BrnReplayGuiModuleStaticLayout.h"          // BrnReplays::GuiModuleStaticLayout (UpdateInPlace tail)
-
-// Thin wrappers over the platform high-resolution timer (CgsTimeUtils.cpp); declared
-// locally per the house style rather than through a header (there is none).
-// [gateui r2] The 64-BIT pair. Both X360 bodies (@0x828D75A0 / @0x828D75C8) end
-// `ld r3, var_10(r1)` -- a full 8-byte load of the LARGE_INTEGER -- and muCurrentEventEndTime
-// is a u64 that is STORED now and COMPARED several seconds later. The host's u32 entry point
-// truncates to the QPC low word, which wraps ~every 7 minutes at 10 MHz: a message whose end
-// time is computed just before a wrap gets an end stamp far ABOVE the post-wrap `now`, so
-// `now >= end` never holds and that HUD message never ends -- it sits on screen until the
-// counter catches up. Same defect class as HudMessageDirector's repeat-rate gate; same fix.
-static const char KAC_ARTIST_ASSERT_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gui\\flow\\hud\\components\\BrnInGameMessagesComponent.h";
-static const char KAC_ARTIST_ASSERT_HEADER[] =
-    "..\\..\\..\\GameSource\\Gui/Flow/Hud/Components/BrnInGameMessagesComponent.h";
-
-namespace CgsSystem { u64 GetSystemTimerBaseTime(); u64 GetSystemTimerFrequency(); }
-
+#include "GameShared/GameClasses/System/Timer/CgsTimeUtils.h"            // CgsSystem::GetSystemTimerBaseTime / Frequency
+#include "GameSource/Replays/BrnReplayGuiModuleStaticLayout.h"          // BrnReplays::GuiModuleStaticLayout
 #include "GameSource/Replays/Serialisers/BrnReplayGuiModuleSerialiser.h"
+#include "GameSource/Gui/BrnGuiEventTypeDefs.h"   // BrnGui::GuiAudioEvent (StartMessage / EndMessage)
+#include <xtl.h>   // XMemCpy: every ARTIST copy of a message is the XDK call (xbox.h)
 
 // BrnGui::InGameMessagesComponent -- the HUD in-game message queue driver, reconstructed from
-// BURNOUT_X360_ARTIST.XEX. Seven X360-emitted functions: the double-buffered slot accessors
-// (GetCurrentIndex/GetNextIndex/SwitchCurrentIndex), the controller/director/game-mode
-// latches (SetController/SetDirector/SetGameMode) and the queue adopt-and-reconcile
-// (SetInGameMessagesQueue).
+// BURNOUT_X360_ARTIST.XEX: the double-buffered slot accessors (GetCurrentIndex / GetNextIndex /
+// SwitchCurrentIndex), the controller / director / game-mode latches, the queue adopt-and-reconcile
+// (SetInGameMessagesQueue) and the message state machine (Add / Queue / Start / Update / End).
 
 namespace BrnGui
 {
 namespace
 {
-    // ===================================================================================
-    // [gateui r3] The four .rodata tables SendGameMessage / SetIcon index. NONE of them is
-    // in the JSON export set (they are pointer/word tables, not functions); every value
-    // below was DUMPED from a private copy of IDA Files/BURNOUT_X360_ARTIST.XEX.i64 with
-    // headless idat, per the wave preamble's rodata rule.
-    // ===================================================================================
+    // Index offset of KAPC_GAMEMODE_ICON_NAMES: SetIcon indexes it with meCurrentGameMode + 1
+    // (E_MODE_NONE == -1, ARTIST 0x82410EE4 `addi r11, r11, 0x4838` / 0x82410EEC `addi r11, r11, 4`).
+    const s32 KI_GAME_MODE_ICON_BIAS = 1;
 
-    // off_82F2482C[3] -- the three per-string container clips SendGameMessage hides before
-    // it binds their text fields.
-    const char* const KAPC_STRING_CLIP_NAMES[3] =
+    // The localised-string id TYPE the component looks its strings up with (the X360 passes
+    // the literal 9 at every SetLocalisedText call site in RefreshString).
+    const s32 KI_STRING_ID_TYPE = 9;
+
+    // The two bounds SetIcon's game-mode guard tests, spelled as the console does
+    // (GsmIO::E_MODE_NONE == -1, GsmIO::E_MODE_COUNT == 18).
+    const s32 KI_GAME_MODE_NONE  = -1;
+    const s32 KI_GAME_MODE_COUNT = 18;
+}
+
+    // The text-field clips SendGameMessage hides and the field names inside each clip's parent
+    // (ARTIST 0x82F2482C / 0x82F24884, .data: non-const pointers).
+    const char* InGameMessagesComponent::KAPC_TEXTFIELD_NAMES[KI_MAX_NUM_STRINGS] =
     {
         "String1_mc", "String2_mc", "String3_mc",
     };
 
-    // off_82F24884[3] -- the text field inside each of those clips' PARENT.
-    const char* const KAPC_STRING_FIELD_NAMES[3] =
+    const char* InGameMessagesComponent::KAPC_TEXTFIELD_FIELD_NAMES[KI_MAX_NUM_STRINGS] =
     {
         "String1_txt", "String2_txt", "String3_txt",
     };
 
-    // off_82F2483C[meCurrentGameMode] -- the icon label per game mode. ⚠ THE CONSOLE
-    // INDEXES THIS TABLE FROM -1: SetIcon's own guard is
-    // `(GsmIO::E_MODE_NONE <= meCurrentGameMode) && (GsmIO::E_MODE_COUNT > meCurrentGameMode)`
-    // with E_MODE_NONE == -1, and `off_82F2483C[-1]` is the pointer at 0x82F24838, which the
-    // dump shows is "PosMessIcon" (it is also off_82F2482C[3] -- the two tables are
-    // contiguous in .rodata, which is exactly why the -1 index is legal on the console and
-    // is NOT an out-of-bounds read). Modelled here as a 19-entry table biased by +1 so the
-    // same nineteen values are reachable without a negative subscript.
-    const char* const KAPC_GAME_MODE_ICONS[19] =
+    // The icon label per game mode, from E_MODE_NONE (-1): ARTIST 0x82F24838 (.data).
+    const char* InGameMessagesComponent::KAPC_GAMEMODE_ICON_NAMES[19] =
     {
         /* -1 E_MODE_NONE */ "PosMessIcon",
         /*  0 */ "RaceIcon",       /*  1 */ "invisible",     /*  2 */ "PosMessIcon",
@@ -85,94 +66,17 @@ namespace
         /* 12 */ "StuntIcon",      /* 13 */ "invisible",     /* 14 */ "StuntIcon",
         /* 15 */ "PosMessIcon",    /* 16 */ "PosMessIcon",   /* 17 */ "StuntIcon",
     };
-    const s32 KI_GAME_MODE_ICON_BIAS = 1;   // index = meCurrentGameMode + 1
 
-    // dword_8204B83C[CgsGui::HudMessageParamTypes] -- the message-parameter type -> the
-    // language manager's ParameterFormatType. Seven entries, one per
-    // E_HUDMESSAGEPARAMTYPES_* (UNUSED/STRING/INT/FLOAT/MONEY/TIME/STRINGID).
-    const s32 KAI_PARAM_FORMAT_TYPES[7] = { 0, 0, 11, 11, 14, 6, 9 };
-
-    // The localised-string id TYPE the component looks its strings up with (the X360 passes
-    // the literal 9 at every SetLocalisedText call site in RefreshString).
-    const s32 KI_STRING_ID_TYPE = 9;
-
-    // The state's output-event channel (40 == GuiEventOut; the same constant
-    // BrnFBurnMainHudState.cpp names KI_CHANNEL_GUI_OUT).
-    const s32 KI_CHANNEL_GUI_OUT = 40;
-
-    // The two bounds SetIcon's game-mode guard tests, spelled as the console does
-    // (GsmIO::E_MODE_NONE == -1, GsmIO::E_MODE_COUNT == 18).
-    const s32 KI_GAME_MODE_NONE  = -1;
-    const s32 KI_GAME_MODE_COUNT = 18;
-
-    // The GUI replay serialiser's static layout, reached the way the console reaches it:
-    // StateInterface -> GuiAccessPointers -> mpSerialiser (guest +0x14) -> GetStaticLayout().
-    // Both asserts are the console's own (CgsGuiStateInterface.h:344 / CgsGuiShared.h:216)
-    // and fire in this order in StartMessage/EndMessage/RefreshString/UpdateInPlace.
-    BrnReplays::GuiModuleStaticLayout* GetGuiModuleStaticLayout(
-        CgsGui::StateInterface* lpStateInterface)
-    {
-        // Existing PC boundary: the contained GuiModuleSerialiser is now
-        // reachable through GuiAccessPointers::GetSerialiser(), but Construct
-        // deliberately leaves its static buffer null. Original event595 must
-        // reach BridgeGuiToReplay_PostSim and the prepared replay owner's
-        // StoreSerialisers before this replay mirror can be restored. The
-        // selected host path currently adopts only the effects serialiser.
-        // Keep the existing parked mirror until that transport is recovered.
-        (void)lpStateInterface;
-        return 0;
-    }
-
-    // ---- the two output records ------------------------------------------------------
-    // The house "consumers that need the exact X360 wire record build it themselves and post
-    // it through GetOutputEventQueue()->AddEvent()" accommodation, documented at
-    // CgsGuiStateInterface.h:135 and already used by BrnCarSelectMain_wG_02.cpp and
-    // BrnFBurnMainHudState.cpp (GuiCommandEvent16<N> / GuiShowHideEvent24).
-
-    // Construct's own post: {1, 157, 12} + one trailing word, 16 bytes, channel 40.
-    // No data: the 1-byte record payload is the empty GuiEvent<157> tag itself;
-    // ARTIST copies it without writing it.
-    struct GuiCommandEvent16_157 : public CgsGui::GuiEvent<157>
-    {
-    };
-
-    // StartMessage / EndMessage's post: the 40-byte OutputGuiEvent<BrnGui::GuiAudioEvent>
-    // WRAPPER record -- header {sizeof(payload)=24, type=456, payload offset=16} then the
-    // 24-byte GuiAudioEvent payload at +0x10. X360 stores, verbatim:
-    //   StartMessage @0x824373D8..0x82437424 : payload {1, 0, 0} + maMessages[cur].mHudMessageId
-    //   EndMessage   @0x824375F0..0x8243765C : payload {1, 1, 0} + the same id
-    // ⚠ FLAG payload field NAMES: BrnGui::GuiAudioEvent is still `u8 maPayload[12]` in
-    // BrnGuiDemangledEventTypes.h (fix3gui's lane), so the three leading words have no
-    // recovered names -- they are spelled by role here and NOT forked into that header. The
-    // decode above is the outstanding shared-header request for that file; it is recorded in
-    // scratch/gateui_wave/verify_r3_fix3hud/VERDICT.md (the round-3 banner pointed at a
-    // "gateui r3 report" that was never written).
-    struct CGS_ALIGN(8) GuiAudioEventRecord40
-    {
-        s32   miOutEventSize;     // +0x00 = 24  (sizeof the GuiAudioEvent payload)
-        s32   miOutEventType;     // +0x04 = 456
-        s32   miOutEventOffset;   // +0x08 = 16  (offsetof the payload in this record)
-        s32   miHeaderPad;        // +0x0C (the console leaves this word uninitialised)
-        s32   miAudioParam0;      // +0x10 = 1 in both callers
-        s32   miAudioParam1;      // +0x14 = 0 (start) / 1 (end)
-        s32   miAudioParam2;      // +0x18 = 0 in both callers
-        s32   miPayloadPad;       // +0x1C (uninitialised on the console)
-        CgsID mHudMessageId;      // +0x20
-
-        GuiAudioEventRecord40(s32 liParam1, CgsID lMessageId)
-            : miOutEventSize(24), miOutEventType(456), miOutEventOffset(16), miHeaderPad(0)
-            , miAudioParam0(1), miAudioParam1(liParam1), miAudioParam2(0), miPayloadPad(0)
-            , mHudMessageId(lMessageId)
-        {
-        }
-    };
-}
+    // The message-parameter type -> the language manager's ParameterFormatType, one entry per
+    // CgsGui::HudMessageParamTypes (UNUSED / STRING / INT / FLOAT / MONEY / TIME / STRINGID):
+    // ARTIST 0x8204B83C (.rdata).
+    const s32 InGameMessagesComponent::KAE_PREFORMAT_PARAM_TYPE_CONVERSION[7] = { 0, 0, 11, 11, 14, 6, 9 };
 
     // @ 0x8240EA80 -- h:310. Return the queue's live message slot index.
     u8 InGameMessagesComponent::GetCurrentIndex() const
     {
         CGS_ASSERT_AT(mpInGameMessagesQueue != 0,
-            "mpInGameMessagesQueue != NULL", KAC_ARTIST_ASSERT_FILE, 397 /* ARTIST 0x8240EAA8 */);
+            "mpInGameMessagesQueue != NULL", CGS_ARTIST_BRNINGAMEMESSAGESCOMPONENT_FILE, 397 /* ARTIST 0x8240EAA8 */);
 
         return mpInGameMessagesQueue->muCurrentMessageIndex;
     }
@@ -181,7 +85,7 @@ namespace
     u8 InGameMessagesComponent::GetNextIndex() const
     {
         CGS_ASSERT_AT(mpInGameMessagesQueue != 0,
-            "mpInGameMessagesQueue != NULL", KAC_ARTIST_ASSERT_FILE, 413 /* ARTIST 0x8240EB08 */);
+            "mpInGameMessagesQueue != NULL", CGS_ARTIST_BRNINGAMEMESSAGESCOMPONENT_FILE, 413 /* ARTIST 0x8240EB08 */);
 
         return static_cast<u8>(1 - mpInGameMessagesQueue->muCurrentMessageIndex);
     }
@@ -193,7 +97,7 @@ namespace
     void InGameMessagesComponent::SwitchCurrentIndex()
     {
         CGS_ASSERT_AT(mpInGameMessagesQueue != NULL,
-            "mpInGameMessagesQueue != NULL", KAC_ARTIST_ASSERT_FILE, 429 /* ARTIST 0x8240EB70 */);
+            "mpInGameMessagesQueue != NULL", CGS_ARTIST_BRNINGAMEMESSAGESCOMPONENT_FILE, 429 /* ARTIST 0x8240EB70 */);
 
 
         mpInGameMessagesQueue->muCurrentMessageIndex =
@@ -204,7 +108,7 @@ namespace
     void InGameMessagesComponent::SetController(const BrnResource::HudMessageController* lpController)
     {
         CGS_ASSERT_AT(lpController != 0,
-            "lpController", KAC_ARTIST_ASSERT_HEADER, 487 /* ARTIST 0x82472C14 */);
+            "lpController", CGS_ARTIST_BRNINGAMEMESSAGESCOMPONENT_HEADER, 487 /* ARTIST 0x82472C14 */);
         mpMessageController = lpController;
     }
 
@@ -212,7 +116,7 @@ namespace
     void InGameMessagesComponent::SetDirector(const HudMessageDirector* lpDirector)
     {
         CGS_ASSERT_AT(lpDirector != 0,
-            "lpDirector", KAC_ARTIST_ASSERT_HEADER, 504 /* ARTIST 0x82472C74 */);
+            "lpDirector", CGS_ARTIST_BRNINGAMEMESSAGESCOMPONENT_HEADER, 504 /* ARTIST 0x82472C74 */);
         mpDirector = lpDirector;
     }
 
@@ -224,7 +128,7 @@ namespace
     {
         CGS_ASSERT_AT((BrnGameState::GameStateModuleIO::E_MODE_NONE <= leCurrentGameMode) && (leCurrentGameMode < 18),
             "(GsmIO::E_MODE_NONE <= leCurrentGameMode) && (GsmIO::E_MODE_COUNT > leCurrentGameMode)",
-                KAC_ARTIST_ASSERT_HEADER, 469 /* ARTIST 0x82472BB4 */);
+                CGS_ARTIST_BRNINGAMEMESSAGESCOMPONENT_HEADER, 469 /* ARTIST 0x82472BB4 */);
 
         meCurrentGameMode = leCurrentGameMode;
     }
@@ -236,7 +140,7 @@ namespace
     // &maeMessageState[idx]).
     void InGameMessagesComponent::SetInGameMessagesQueue(InGameMessagesQueue* lInGameInMessagesQueue)
     {
-        CGS_ASSERT_AT(lInGameInMessagesQueue != 0, "lInGameInMessagesQueue != NULL", "..\\..\\..\\GameSource\\Gui/Flow/Hud/Components/BrnInGameMessagesComponent.h", 356 /* ARTIST 0x82475BBC */);
+        CGS_ASSERT_AT(lInGameInMessagesQueue != 0, "lInGameInMessagesQueue != NULL", CGS_ARTIST_BRNINGAMEMESSAGESCOMPONENT_HEADER, 356 /* ARTIST 0x82475BBC */);
 
         mpInGameMessagesQueue = lInGameInMessagesQueue;
 
@@ -288,22 +192,19 @@ namespace
     // a VISIBLE one is ended once the current base time reaches its latched end-time.
     void InGameMessagesComponent::Update()
     {
-        CGS_ASSERT_AT(mpInGameMessagesQueue != NULL, "mpInGameMessagesQueue != NULL", CGS_ARTIST_BRNINGAMEMESSAGESCOMPONENT_FILE, 397 /* ARTIST 0x8243DE1C */);
+        switch (mpInGameMessagesQueue->maeMessageState[GetCurrentIndex()])
+        {
+        case E_MESSAGESTATE_WAITING:
+            StartMessage(&mpInGameMessagesQueue->maMessages[GetCurrentIndex()]);
+            break;
 
-        const MessageState leState =
-            mpInGameMessagesQueue->maeMessageState[mpInGameMessagesQueue->muCurrentMessageIndex];
-        if (leState == E_MESSAGESTATE_WAITING)
-        {
-            CGS_ASSERT_AT(mpInGameMessagesQueue != NULL, "mpInGameMessagesQueue != NULL", CGS_ARTIST_BRNINGAMEMESSAGESCOMPONENT_FILE, 397 /* ARTIST 0x8243DE88 */);
-            StartMessage(&mpInGameMessagesQueue->maMessages[mpInGameMessagesQueue->muCurrentMessageIndex]);
-        }
-        else if (leState == E_MESSAGESTATE_VISIBLE)
-        {
-            if (CgsSystem::GetSystemTimerBaseTime() >=
-                mpInGameMessagesQueue->muCurrentEventEndTime)
-            {
+        case E_MESSAGESTATE_VISIBLE:
+            if (CgsSystem::GetSystemTimerBaseTime() >= mpInGameMessagesQueue->muCurrentEventEndTime)
                 EndMessage();
-            }
+            break;
+
+        default:
+            break;
         }
     }
 
@@ -312,29 +213,26 @@ namespace
     // a TRANSOUT slot is cleared to NOMESSAGE and the double buffer flipped.
     void InGameMessagesComponent::EndTransition()
     {
-        CGS_ASSERT(mpInGameMessagesQueue != NULL, "mpInGameMessagesQueue != NULL");
-
-        const MessageState leState =
-            mpInGameMessagesQueue->maeMessageState[mpInGameMessagesQueue->muCurrentMessageIndex];
-        if (leState == E_MESSAGESTATE_TRANSIN)
+        switch (mpInGameMessagesQueue->maeMessageState[GetCurrentIndex()])
         {
-            CGS_ASSERT(mpInGameMessagesQueue != NULL, "mpInGameMessagesQueue != NULL");
-            const u8 luIndex = mpInGameMessagesQueue->muCurrentMessageIndex;
-            const f32 lfDuration = mpInGameMessagesQueue->maMessages[luIndex].mfDuration;
-            const f32 lfTicks =
-                static_cast<f32>(static_cast<f64>(CgsSystem::GetSystemTimerFrequency())) * lfDuration;
-            const u64 luEndTime =
-                CgsSystem::GetSystemTimerBaseTime() + static_cast<s64>(lfTicks);
-            mpInGameMessagesQueue->muCurrentEventEndTime = luEndTime;
-
-            CGS_ASSERT(mpInGameMessagesQueue != NULL, "mpInGameMessagesQueue != NULL");
-            mpInGameMessagesQueue->maeMessageState[mpInGameMessagesQueue->muCurrentMessageIndex] =
-                E_MESSAGESTATE_VISIBLE;
+        case E_MESSAGESTATE_TRANSIN:
+        {
+            const f32 lfTimeToAdd =   // DWARF cpp:558
+                static_cast<f32>(static_cast<f64>(CgsSystem::GetSystemTimerFrequency())) *
+                mpInGameMessagesQueue->maMessages[GetCurrentIndex()].mfDuration;
+            mpInGameMessagesQueue->muCurrentEventEndTime =
+                CgsSystem::GetSystemTimerBaseTime() + static_cast<s64>(lfTimeToAdd);
+            mpInGameMessagesQueue->maeMessageState[GetCurrentIndex()] = E_MESSAGESTATE_VISIBLE;
+            break;
         }
-        else if (leState == E_MESSAGESTATE_TRANSOUT)
-        {
+
+        case E_MESSAGESTATE_TRANSOUT:
             mpInGameMessagesQueue->maeMessageState[GetCurrentIndex()] = E_MESSAGESTATE_NOMESSAGE;
             SwitchCurrentIndex();
+            break;
+
+        default:
+            break;
         }
     }
 
@@ -343,25 +241,22 @@ namespace
     // WAITING message the incoming one only replaces it when it is higher priority.
     void InGameMessagesComponent::QueueMessage(BrnResource::HudMessageEvent* lpEvent)
     {
-        CGS_ASSERT(mpInGameMessagesQueue != NULL, "mpInGameMessagesQueue != NULL");
+        const u8 liNextIndex = GetNextIndex();   // DWARF cpp:472
 
-        const u8 luNextIndex = static_cast<u8>(1 - mpInGameMessagesQueue->muCurrentMessageIndex);
-        CGS_ASSERT(mpInGameMessagesQueue->maeMessageState[luNextIndex] == E_MESSAGESTATE_NOMESSAGE
-                       || mpInGameMessagesQueue->maeMessageState[luNextIndex] == E_MESSAGESTATE_WAITING,
-                   "Invalid state for filling out the next message");
+        CGS_ASSERT_STREAM_AT(mpInGameMessagesQueue->maeMessageState[liNextIndex] == E_MESSAGESTATE_NOMESSAGE ||
+                                 mpInGameMessagesQueue->maeMessageState[liNextIndex] == E_MESSAGESTATE_WAITING,
+                             "Invalid state for filling out the next message", CGS_ARTIST_FILE, 482);   // cpp:482
 
-        BrnResource::HudMessageEvent* lpNext = &mpInGameMessagesQueue->maMessages[luNextIndex];
-        if (mpInGameMessagesQueue->maeMessageState[luNextIndex] != E_MESSAGESTATE_NOMESSAGE)
+        if (mpInGameMessagesQueue->maeMessageState[liNextIndex] == E_MESSAGESTATE_NOMESSAGE)
         {
-            if (lpEvent->miPriority > lpNext->miPriority)
-            {
-                std::memcpy(lpNext, lpEvent, sizeof(BrnResource::HudMessageEvent));
-            }
+            XMemCpy(&mpInGameMessagesQueue->maMessages[liNextIndex], lpEvent,
+                    sizeof(BrnResource::HudMessageEvent));
+            mpInGameMessagesQueue->maeMessageState[liNextIndex] = E_MESSAGESTATE_WAITING;
         }
-        else
+        else if (lpEvent->miPriority > mpInGameMessagesQueue->maMessages[liNextIndex].miPriority)
         {
-            std::memcpy(lpNext, lpEvent, sizeof(BrnResource::HudMessageEvent));
-            mpInGameMessagesQueue->maeMessageState[luNextIndex] = E_MESSAGESTATE_WAITING;
+            XMemCpy(&mpInGameMessagesQueue->maMessages[liNextIndex], lpEvent,
+                    sizeof(BrnResource::HudMessageEvent));
         }
     }
 
@@ -386,34 +281,29 @@ namespace
     // decision; reproduced verbatim.
     void InGameMessagesComponent::AddMessage(const CgsModule::Event* lpEvent)
     {
-        CGS_ASSERT(lpEvent != NULL, "Invalid event passed in");
-        // [hudmsg] PC witness (BRN_HUDMSG_DIAG): the consumer end of the HUD message chain.
+        CGS_ASSERT_STREAM_AT(lpEvent != NULL, "Invalid event passed in", CGS_ARTIST_FILE, 186);   // cpp:186
 
-        if (mpMessageController != NULL)
+        const GuiHudMessage* lpInHudMessage = reinterpret_cast<const GuiHudMessage*>(lpEvent);   // DWARF cpp:190
+        BrnResource::HudMessageEvent lMessageEvent;                                              // DWARF cpp:192
+        if (mpMessageController != NULL && mpMessageController->GetMessage(lpInHudMessage, &lMessageEvent))
         {
-            BrnResource::HudMessageEvent lOutMessage;
-            if (mpMessageController
-                    ->GetMessage(reinterpret_cast<const GuiHudMessage*>(lpEvent), &lOutMessage))
+            if (mpInGameMessagesQueue->maeMessageState[GetCurrentIndex()] == E_MESSAGESTATE_NOMESSAGE)
             {
-                const u8 luIndex = GetCurrentIndex();
-                if (mpInGameMessagesQueue->maeMessageState[luIndex] != E_MESSAGESTATE_NOMESSAGE)
-                {
-                    if (lOutMessage.mHudMessageId ==
-                            mpInGameMessagesQueue->maMessages[GetCurrentIndex()].mHudMessageId
-                        && IsMessageUpdatable(lOutMessage.mHudMessageId))
-                    {
-                        UpdateInPlace(&lOutMessage);
-                        return;
-                    }
-                    if (lOutMessage.miForceRemoveThreshold <
-                            mpInGameMessagesQueue->maMessages[GetCurrentIndex()].miPriority)
-                    {
-                        QueueMessage(&lOutMessage);
-                        return;
-                    }
-                }
-                StartMessage(&lOutMessage);
+                StartMessage(&lMessageEvent);
+                return;
             }
+            if (lMessageEvent.mHudMessageId == mpInGameMessagesQueue->maMessages[GetCurrentIndex()].mHudMessageId &&
+                IsMessageUpdatable(lMessageEvent.mHudMessageId))
+            {
+                UpdateInPlace(&lMessageEvent);
+                return;
+            }
+            if (lMessageEvent.miForceRemoveThreshold >= mpInGameMessagesQueue->maMessages[GetCurrentIndex()].miPriority)
+            {
+                StartMessage(&lMessageEvent);
+                return;
+            }
+            QueueMessage(&lMessageEvent);
         }
     }
 
@@ -424,51 +314,31 @@ namespace
     // animation. Finally re-raise the GUI-module static-layout StartMessage flags.
     void InGameMessagesComponent::UpdateInPlace(BrnResource::HudMessageEvent* lpEvent)
     {
-        CGS_ASSERT(mpInGameMessagesQueue != NULL, "mpInGameMessagesQueue != NULL");
+        CGS_ASSERT_STREAM_AT(lpEvent->mHudMessageId ==
+                                 mpInGameMessagesQueue->maMessages[GetCurrentIndex()].mHudMessageId,
+                             "Trying to update a different message type", CGS_ARTIST_FILE, 599);   // cpp:599
 
-        CGS_ASSERT(lpEvent->mHudMessageId ==
-                       mpInGameMessagesQueue->maMessages[mpInGameMessagesQueue->muCurrentMessageIndex].mHudMessageId,
-                   "Trying to update a different message type");
+        CGS_ASSERT_STREAM_AT(mpInGameMessagesQueue->maeMessageState[GetCurrentIndex()] != E_MESSAGESTATE_NOMESSAGE,
+                             "Invalid state to update a message in", CGS_ARTIST_FILE, 601);        // cpp:601
 
-        CGS_ASSERT(mpInGameMessagesQueue != NULL, "mpInGameMessagesQueue != NULL");
-        CGS_ASSERT(mpInGameMessagesQueue->maeMessageState[mpInGameMessagesQueue->muCurrentMessageIndex] !=
-                       E_MESSAGESTATE_NOMESSAGE,
-                   "Invalid state to update a message in");
+        if (&mpInGameMessagesQueue->maMessages[GetCurrentIndex()] != lpEvent)
+            XMemCpy(&mpInGameMessagesQueue->maMessages[GetCurrentIndex()], lpEvent,
+                    sizeof(BrnResource::HudMessageEvent));
 
-        CGS_ASSERT(mpInGameMessagesQueue != NULL, "mpInGameMessagesQueue != NULL");
-        if (&mpInGameMessagesQueue->maMessages[mpInGameMessagesQueue->muCurrentMessageIndex] != lpEvent)
+        if (mpInGameMessagesQueue->maeMessageState[GetCurrentIndex()] != E_MESSAGESTATE_WAITING)
         {
-            CGS_ASSERT(mpInGameMessagesQueue != NULL, "mpInGameMessagesQueue != NULL");
-            std::memcpy(&mpInGameMessagesQueue->maMessages[mpInGameMessagesQueue->muCurrentMessageIndex],
-                        lpEvent, sizeof(BrnResource::HudMessageEvent));
-        }
-
-        CGS_ASSERT(mpInGameMessagesQueue != NULL, "mpInGameMessagesQueue != NULL");
-        if (mpInGameMessagesQueue->maeMessageState[mpInGameMessagesQueue->muCurrentMessageIndex] !=
-            E_MESSAGESTATE_WAITING)
-        {
-            CGS_ASSERT(mpInGameMessagesQueue != NULL, "mpInGameMessagesQueue != NULL");
-            const u8 luIndex = mpInGameMessagesQueue->muCurrentMessageIndex;
-            const f32 lfDuration = mpInGameMessagesQueue->maMessages[luIndex].mfDuration;
-            const f32 lfTicks =
-                static_cast<f32>(static_cast<f64>(CgsSystem::GetSystemTimerFrequency())) * lfDuration;
+            const f32 lfTimeToAdd =   // DWARF cpp:611
+                static_cast<f32>(static_cast<f64>(CgsSystem::GetSystemTimerFrequency())) *
+                mpInGameMessagesQueue->maMessages[GetCurrentIndex()].mfDuration;
             mpInGameMessagesQueue->muCurrentEventEndTime =
-                CgsSystem::GetSystemTimerBaseTime() + static_cast<s64>(lfTicks);
+                CgsSystem::GetSystemTimerBaseTime() + static_cast<s64>(lfTimeToAdd);
 
-            CGS_ASSERT(mpInGameMessagesQueue != NULL, "mpInGameMessagesQueue != NULL");
-            mpInGameMessagesQueue->maeMessageState[mpInGameMessagesQueue->muCurrentMessageIndex] =
-                E_MESSAGESTATE_VISIBLE;
+            mpInGameMessagesQueue->maeMessageState[GetCurrentIndex()] = E_MESSAGESTATE_VISIBLE;
 
             SendGameMessage("updateAnim", false);
         }
 
-        CgsGui::GuiAccessPointers* lpAccessPointers = mpStateInterface->GetAccessPointers();
-        CGS_ASSERT(lpAccessPointers != 0, "mpAccessPointers != NULL");   // CgsGuiStateInterface.h:344
-
-        // Replay-mirror leg: parked, see the FLAG in GetGuiModuleStaticLayout (the raw
-        // guest +0x14 serialiser read was a live host corruption).
-        if (BrnReplays::GuiModuleStaticLayout* lpStaticLayout = GetGuiModuleStaticLayout(mpStateInterface))
-            lpStaticLayout->StartMessage();
+        mpStateInterface->GetAccessPointers()->GetSerialiser()->GetStaticLayout()->StartMessage();
     }
 
     // @ 0x824376F0 -- h:248. Retire the director-disallowed messages from each double-buffer
@@ -527,7 +397,7 @@ namespace
     // @ 0x82437050 -- h:252. Store map, in the console's order:
     //   +0x00  mpStateInterface = lpStateInterface   (assert BrnGuiFlaptComponent.h:113)
     //   +0x04  mAptRef          = invalid            (a1[1] = a1[2] = 0)
-    //          post GuiEvent<157> {1,157,12} on the state's output queue, channel 40, 16 B
+    //          post GuiHudMessageControllerRequest {1,157,12} on the state's output queue, channel 40, 16 B
     //   +0x0C  mpInGameMessagesQueue = 0
     //   +0x440 mpMessageController   = 0
     //   +0x444 mpDirector            = 0
@@ -546,8 +416,8 @@ namespace
         BrnFlaptComponent::Construct(lpStateInterface);
 
         {
-            GuiCommandEvent16_157 lEvent;
-            mpStateInterface->OutputGuiEvent(lEvent);
+            GuiHudMessageControllerRequest lRequestEvent;   // DWARF cpp:100
+            mpStateInterface->OutputGuiEvent(lRequestEvent);
         }
 
         mpInGameMessagesQueue = NULL;
@@ -572,77 +442,61 @@ namespace
     }
 
     // @ 0x82410E30 -- h:292. Drive the icon clip to the named label. The literal
-    // "EventSpecific" means "use the icon for the live game mode" -- see the -1 bias note on
-    // KAPC_GAME_MODE_ICONS.
+    // "EventSpecific" means "use the icon for the live game mode": KAPC_GAMEMODE_ICON_NAMES is
+    // read from E_MODE_NONE (-1), so the live mode indexes it biased by one.
     void InGameMessagesComponent::SetIcon(const char* lacIconTypeName)
     {
         CGS_ASSERT_AT(lacIconTypeName != NULL, "NULL != lacIconTypeName", CGS_ARTIST_FILE, 438 /* ARTIST 0x82410E68 */);   // cpp:438
 
-        if (std::strcmp(lacIconTypeName, "EventSpecific") != 0)
+        if (std::strcmp("EventSpecific", lacIconTypeName) == 0)
+        {
+            CGS_ASSERT_AT(static_cast<s32>(meCurrentGameMode) >= KI_GAME_MODE_NONE &&
+                           static_cast<s32>(meCurrentGameMode) < KI_GAME_MODE_COUNT,
+                       "(GsmIO::E_MODE_NONE <= meCurrentGameMode) && (GsmIO::E_MODE_COUNT > meCurrentGameMode)",
+                       CGS_ARTIST_FILE, 444 /* ARTIST 0x82410ED0 */);   // cpp:444
+
+            mIconRef.GotoAndPlayLabel(
+                KAPC_GAMEMODE_ICON_NAMES[static_cast<s32>(meCurrentGameMode) + KI_GAME_MODE_ICON_BIAS]);
+        }
+        else
         {
             mIconRef.GotoAndPlayLabel(lacIconTypeName);
-            return;
         }
-
-        CGS_ASSERT_AT(static_cast<s32>(meCurrentGameMode) >= KI_GAME_MODE_NONE &&
-                       static_cast<s32>(meCurrentGameMode) < KI_GAME_MODE_COUNT,
-                   "(GsmIO::E_MODE_NONE <= meCurrentGameMode) && (GsmIO::E_MODE_COUNT > meCurrentGameMode)", CGS_ARTIST_FILE, 444 /* ARTIST 0x82410ED0 */
-);          // cpp:444
-
-        mIconRef.GotoAndPlayLabel(
-            KAPC_GAME_MODE_ICONS[static_cast<s32>(meCurrentGameMode) + KI_GAME_MODE_ICON_BIAS]);
     }
 
     // @ 0x82411210 -- h:273. Push the liIndex'th cached string into its bound text field: the
     // parameterised overload when the string takes parameters, the plain id lookup when it
     // does not. Nothing happens at all when that field was never bound (the whole body sits
     // inside `if (maTextFields[liIndex] is valid)`).
-    void InGameMessagesComponent::RefreshString(s32 liIndex)
+    void InGameMessagesComponent::RefreshString(s32 liStringIndex)
     {
-        // [DIAG] NOT IN THE X360 BINARY. [gateui r5] The writer/reader agreement probe for the
-        // HUD-message parameter path -- this is the hop the r4 build died on (the format-11
-        // integer leaf was a __debugbreak trap). Prints the exact tuple the language manager is
-        // about to be handed: which display string, its localised-string id, how many
-        // parameters, and each parameter's TEXT plus the ParameterFormatType RefreshString
-        // mapped it to. A wrong slot/stride in the GuiHudMessage writer shows up here as an
-        // empty or garbage parameter text; a wrong type mapping shows up as an unexpected fmt.
-        // Same knob as the rest of the ladder (BRN_PROP_DIAG), first 6 refreshes only.
+        if (maTextFields[liStringIndex].IsValid())
         {
-            static s32        siDiagPrinted = 0;
+            if (maiCurrentStringParamCount[liStringIndex] != 0)
+            {
+                char* lapcTempArray[4];   // DWARF cpp:737
+                for (s32 liIter = 0; liIter < maiCurrentStringParamCount[liStringIndex]; ++liIter)   // cpp:738
+                    lapcTempArray[liIter] = maaacCurrentStringParams[liStringIndex][liIter];
+
+                maTextFields[liStringIndex].SetLocalisedText(maacCurrentStringStringId[liStringIndex],
+                                                             KI_STRING_ID_TYPE,
+                                                             maiCurrentStringParamCount[liStringIndex],
+                                                             lapcTempArray,
+                                                             maaeCurrentStringParamTypes[liStringIndex]);
+            }
+            else
+            {
+                maTextFields[liStringIndex].SetLocalisedText(maacCurrentStringStringId[liStringIndex],
+                                                             KI_STRING_ID_TYPE);
+            }
+
+            // The replay mirror: the field's rendered text, 128 bytes per message slot
+            // (ARTIST 0x82411328..0x82411350).
+            XMemCpy(&mpStateInterface->GetAccessPointers()->GetSerialiser()->GetStaticLayout()
+                         ->maMessageSlots[liStringIndex],
+                    maTextFields[liStringIndex].GetText(),
+                    sizeof(BrnReplays::GuiModuleMessageSlot));
         }
-
-        if (!maTextFields[liIndex].IsValid())
-            return;
-
-        const s32 liNumParams = maiCurrentStringParamCount[liIndex];
-        if (liNumParams != 0)
-        {
-            // The X360 builds the pointer array on its own stack, one entry per parameter,
-            // straight off maaacCurrentStringParams[liIndex][liParam].
-            const char* lapcParams[BrnResource::HudMessageEvent::KI_MAX_PARAMS_PER_STRING];
-            for (s32 liParam = 0; liParam < liNumParams; ++liParam)
-                lapcParams[liParam] = maaacCurrentStringParams[liIndex][liParam];
-
-            maTextFields[liIndex].SetLocalisedText(maacCurrentStringStringId[liIndex],
-                                                   KI_STRING_ID_TYPE, liNumParams,
-                                                   lapcParams,
-                                                   maaeCurrentStringParamTypes[liIndex]);
-        }
-        else
-        {
-            maTextFields[liIndex].SetLocalisedText(maacCurrentStringStringId[liIndex],
-                                                   KI_STRING_ID_TYPE);
-        }
-
-        // FLAG deferred (ONE leg, replay-recording only): the console then mirrors the
-        // field's rendered text into the GUI replay static layout --
-        //   memcpy(&GetStaticLayout()->maMessageSlots[liIndex], GetText(), 128)
-        // (@0x82411300..0x82411340; the 128-byte stride the GuiModuleStaticLayout header
-        // already models). BrnFlapt::TextFieldRef::GetText @0x8246E0C0 IS in the X360 ledger
-        // but is NOT DECLARED in BrnFlaptTextFieldRef.h -- an outstanding shared-header
-        // request, recorded in scratch/gateui_wave/verify_r3_fix3hud/VERDICT.md (the round-3
-        // banner pointed at a "gateui r3 report" that was never written). This leg feeds
-        // replay recording only; the on-screen text set above is the load-bearing half.
     }
 
     // @ 0x8241F248 -- h:289. Re-bind the whole message banner against the live slot and run
@@ -654,78 +508,63 @@ namespace
     // WARNING lbNewIcon is DEAD in the ARTIST build: its parameter register is never read
     // (SetIcon runs unconditionally). Kept because the DWARF declares it (h:289) and both
     // callers pass it; reproduced as written rather than "cleaned up".
-    void InGameMessagesComponent::SendGameMessage(const char* lpcAnimName, bool /*lbNewIcon*/)
+    void InGameMessagesComponent::SendGameMessage(const char* lpcStartPoint, bool /*lbNewIcon*/)
     {
-        CGS_ASSERT(mpInGameMessagesQueue != NULL, "mpInGameMessagesQueue != NULL");   // h:397
+        BrnResource::HudMessageEvent* lpCurrentMessage =   // DWARF cpp:333
+            &mpInGameMessagesQueue->maMessages[GetCurrentIndex()];
 
-        BrnResource::HudMessageEvent* lpMessage =
-            &mpInGameMessagesQueue->maMessages[mpInGameMessagesQueue->muCurrentMessageIndex];
-
-        // [DIAG] NOT IN THE X360 BINARY. [gateui r6] The banner-identity probe: which
-        // hudMessages_mc timeline label the popup drives, which animation label runs on the
-        // SpecificMessage_mc it selects, and which icon label. Pins the popup to a known
-        // frame of the FLAPTHUD data (HUDMESSAGES.HM gives StuntPartSma style="JSSMessage"
-        // icon="JSSIcon" -- NOT the "ShowSmashMessage" label the name suggests), so a
-        // frame-dump comparison can be checked against the authored layout rather than
-        // guessed. Same knob as the rest of the ladder; first 6 sends only.
-        {
-            static s32        siDiagPrinted = 0;
-        }
-
-        mAptRef.GotoAndPlayLabel(lpMessage->macMessageStyle);
+        mAptRef.GotoAndPlayLabel(lpCurrentMessage->macMessageStyle);
 
         mAnimationRef = mAptRef.FindChildMovieClipOnFrame("SpecificMessage_mc");
-        mAnimationRef.GotoAndPlayLabel(lpcAnimName);
+        mAnimationRef.GotoAndPlayLabel(lpcStartPoint);
         mIconRef = mAnimationRef.FindChildMovieClip("Icon_mc");
 
-        s32 liIter = 0;
-        BrnFlapt::MovieClipRef lFound;
-        while (liIter < 3 &&
-               mAnimationRef.TryFindChildComponentRecursively(KAPC_STRING_CLIP_NAMES[liIter],
-                                                              &lFound))
+        s32 liIndex = 0;                          // DWARF cpp:360
+        BrnFlapt::MovieClipRef lTextComponent;    // DWARF cpp:358
+        while (liIndex < KI_MAX_NUM_STRINGS &&
+               mAnimationRef.TryFindChildComponentRecursively(KAPC_TEXTFIELD_NAMES[liIndex], &lTextComponent))
         {
-            lFound.SetVisible(false);
+            lTextComponent.SetVisible(false);
 
-            BrnFlapt::MovieClipRef lParent;
-            lParent = lFound.GetParent();
-            maTextFields[liIter] = lParent.FindChildTextField(KAPC_STRING_FIELD_NAMES[liIter]);
+            BrnFlapt::MovieClipRef lTextFieldParent = lTextComponent.GetParent();   // DWARF cpp:371
+            maTextFields[liIndex] = lTextFieldParent.FindChildTextField(KAPC_TEXTFIELD_FIELD_NAMES[liIndex]);
 
-            if (liIter == 0)
+            if (liIndex == 0)
                 maTextFields[0].SetAutoSize(true);
 
-            ++liIter;
+            ++liIndex;
         }
         // Every container the message does not use leaves its field unbound.
-        for (; liIter < 3; ++liIter)
-            maTextFields[liIter].SetInvalid();
+        for (; liIndex < KI_MAX_NUM_STRINGS; ++liIndex)
+            maTextFields[liIndex].SetInvalid();
 
-        SetIcon(lpMessage->macIcon);
+        SetIcon(lpCurrentMessage->macIcon);
 
-        for (s32 liString = 0; liString < 3; ++liString)
+        for (s32 liIter = 0; liIter < KI_MAX_NUM_STRINGS; ++liIter)   // DWARF cpp:391
         {
-            maiCurrentStringParamCount[liString] = lpMessage->maiStringParamCount[liString];
+            maiCurrentStringParamCount[liIter] = lpCurrentMessage->maiStringParamCount[liIter];
 
-            CGS_ASSERT_AT(maiCurrentStringParamCount[liString] >= 0,
+            CGS_ASSERT_AT(maiCurrentStringParamCount[liIter] >= 0,
                        "maiCurrentStringParamCount[liIter] >= 0", CGS_ARTIST_FILE, 403);                    // cpp:403
-            CGS_ASSERT_AT(maiCurrentStringParamCount[liString] <=
+            CGS_ASSERT_AT(maiCurrentStringParamCount[liIter] <=
                            BrnResource::HudMessageEvent::KI_MAX_PARAMS_PER_STRING,
                        "maiCurrentStringParamCount[liIter] <= "
                        "BrnResource::HudMessageEvent::KI_MAX_PARAMS_PER_STRING", CGS_ARTIST_FILE, 404);     // cpp:404
 
-            std::memcpy(maacCurrentStringStringId[liString], lpMessage->maacString[liString],
-                        sizeof(maacCurrentStringStringId[liString]));
+            XMemCpy(maacCurrentStringStringId[liIter], lpCurrentMessage->maacString[liIter],
+                    sizeof(maacCurrentStringStringId[liIter]));
 
-            for (s32 liParam = 0; liParam < maiCurrentStringParamCount[liString]; ++liParam)
+            for (s32 liIter2 = 0; liIter2 < maiCurrentStringParamCount[liIter]; ++liIter2)   // DWARF cpp:392
             {
-                const CgsGui::HudMessageParameter& lrParam =
-                    lpMessage->maacStringParam[liString][liParam];
-                std::memcpy(maaacCurrentStringParams[liString][liParam], lrParam.macParameter,
-                            sizeof(maaacCurrentStringParams[liString][liParam]));
-                maaeCurrentStringParamTypes[liString][liParam] =
-                    KAI_PARAM_FORMAT_TYPES[static_cast<s32>(lrParam.meParamType)];
+                XMemCpy(maaacCurrentStringParams[liIter][liIter2],
+                        lpCurrentMessage->maacStringParam[liIter][liIter2].macParameter,
+                        sizeof(maaacCurrentStringParams[liIter][liIter2]));
+                maaeCurrentStringParamTypes[liIter][liIter2] =
+                    KAE_PREFORMAT_PARAM_TYPE_CONVERSION[static_cast<s32>(
+                        lpCurrentMessage->maacStringParam[liIter][liIter2].meParamType)];
             }
 
-            RefreshString(liString);
+            RefreshString(liIter);
         }
     }
 
@@ -735,57 +574,33 @@ namespace
     // message flags and run the "transin" animation.
     void InGameMessagesComponent::StartMessage(BrnResource::HudMessageEvent* lpEvent)
     {
-        CGS_ASSERT(mpInGameMessagesQueue != NULL, "mpInGameMessagesQueue != NULL");   // h:397
-
-        if (mpInGameMessagesQueue->maeMessageState[mpInGameMessagesQueue->muCurrentMessageIndex] !=
-            E_MESSAGESTATE_NOMESSAGE)
+        if (mpInGameMessagesQueue->maeMessageState[GetCurrentIndex()] != E_MESSAGESTATE_NOMESSAGE)
         {
-            CGS_ASSERT(mpInGameMessagesQueue != NULL, "mpInGameMessagesQueue != NULL");
             // NOTE the asymmetry, and that it is the console's: the INCOMING event's
             // miForceRemoveThreshold (+0x0C) is compared against the RESIDENT message's
             // miPriority (+0x08), not against its own priority.
-            CGS_ASSERT_AT(mpInGameMessagesQueue
-                               ->maeMessageState[mpInGameMessagesQueue->muCurrentMessageIndex] ==
-                               E_MESSAGESTATE_WAITING ||
-                           lpEvent->miForceRemoveThreshold >=
-                               mpInGameMessagesQueue->maMessages[GetCurrentIndex()].miPriority,
-                       "Invalid state to start a message in", CGS_ARTIST_FILE, 290);                        // cpp:290
+            CGS_ASSERT_STREAM_AT(mpInGameMessagesQueue->maeMessageState[GetCurrentIndex()] == E_MESSAGESTATE_WAITING ||
+                                     lpEvent->miForceRemoveThreshold >=
+                                         mpInGameMessagesQueue->maMessages[GetCurrentIndex()].miPriority,
+                                 "Invalid state to start a message in", CGS_ARTIST_FILE, 290);   // cpp:290
         }
 
-        char lacMessageName[24];
-        CgsIDUnCompress(lpEvent->mHudMessageId, lacMessageName);
-        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0 && CgsDev::Log::gpDebugPrint != 0)
-        {
-            *CgsDev::Log::gpDebugPrint << "\nHUD MSGS : STARTING MESSAGE NAMED \""
-                                       << lacMessageName << "\"\n\n";
-        }
+        char lacMsgName[KI_CGSID_STRING_LEN];   // DWARF cpp:291
+        CgsIDUnCompress(lpEvent->mHudMessageId, lacMsgName);
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            *CgsDev::Log::gpDebugPrint << "\nHUD MSGS : STARTING MESSAGE NAMED \"" << lacMsgName << "\"\n\n";
 
-        CGS_ASSERT(mpInGameMessagesQueue != NULL, "mpInGameMessagesQueue != NULL");
-        if (&mpInGameMessagesQueue->maMessages[mpInGameMessagesQueue->muCurrentMessageIndex] !=
-            lpEvent)
-        {
-            CGS_ASSERT(mpInGameMessagesQueue != NULL, "mpInGameMessagesQueue != NULL");
-            std::memcpy(
-                &mpInGameMessagesQueue->maMessages[mpInGameMessagesQueue->muCurrentMessageIndex],
-                lpEvent, sizeof(BrnResource::HudMessageEvent));
-        }
+        if (&mpInGameMessagesQueue->maMessages[GetCurrentIndex()] != lpEvent)
+            XMemCpy(&mpInGameMessagesQueue->maMessages[GetCurrentIndex()], lpEvent,
+                    sizeof(BrnResource::HudMessageEvent));
 
-        CGS_ASSERT(mpInGameMessagesQueue != NULL, "mpInGameMessagesQueue != NULL");
-        mpInGameMessagesQueue->maeMessageState[mpInGameMessagesQueue->muCurrentMessageIndex] =
-            E_MESSAGESTATE_TRANSIN;
+        mpInGameMessagesQueue->maeMessageState[GetCurrentIndex()] = E_MESSAGESTATE_TRANSIN;
 
-        CGS_ASSERT(mpInGameMessagesQueue != NULL, "mpInGameMessagesQueue != NULL");
-        {
-            GuiAudioEventRecord40 lAudio(
-                0,
-                mpInGameMessagesQueue
-                    ->maMessages[mpInGameMessagesQueue->muCurrentMessageIndex].mHudMessageId);
-            mpStateInterface->GetOutputEventQueue()->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lAudio), KI_CHANNEL_GUI_OUT, 40);
-        }
+        GuiAudioEvent lAudioEvent;   // DWARF cpp:307
+        lAudioEvent.ConstructHudMessage(1, 0, 0, mpInGameMessagesQueue->maMessages[GetCurrentIndex()].mHudMessageId);
+        mpStateInterface->OutputGuiEvent(lAudioEvent);
 
-        if (BrnReplays::GuiModuleStaticLayout* lpStaticLayout = GetGuiModuleStaticLayout(mpStateInterface))
-            lpStaticLayout->StartMessage();   // replay mirror parked -- FLAG at the helper
+        mpStateInterface->GetAccessPointers()->GetSerialiser()->GetStaticLayout()->StartMessage();
 
         SendGameMessage("transin", true);
     }
@@ -795,32 +610,22 @@ namespace
     // "transout" animation, then drop the replay static-layout message flags.
     void InGameMessagesComponent::EndMessage()
     {
-        CGS_ASSERT(mpInGameMessagesQueue != NULL, "mpInGameMessagesQueue != NULL");   // h:397
-        CGS_ASSERT(
-            mpInGameMessagesQueue->maeMessageState[mpInGameMessagesQueue->muCurrentMessageIndex] ==
-                E_MESSAGESTATE_VISIBLE,
-            "In Game Messages can only be removed when in the visible state.\n");     // cpp:521
+        CGS_ASSERT_STREAM_AT(mpInGameMessagesQueue->maeMessageState[GetCurrentIndex()] == E_MESSAGESTATE_VISIBLE,
+                             "In Game Messages can only be removed when in the visible state.\n",
+                             CGS_ARTIST_FILE, 521);   // cpp:521
 
-        CGS_ASSERT(mpInGameMessagesQueue != NULL, "mpInGameMessagesQueue != NULL");
-        mpInGameMessagesQueue->maeMessageState[mpInGameMessagesQueue->muCurrentMessageIndex] =
-            E_MESSAGESTATE_TRANSOUT;
+        mpInGameMessagesQueue->maeMessageState[GetCurrentIndex()] = E_MESSAGESTATE_TRANSOUT;
 
-        CGS_ASSERT(mpInGameMessagesQueue != NULL, "mpInGameMessagesQueue != NULL");
-        {
-            GuiAudioEventRecord40 lAudio(
-                1,
-                mpInGameMessagesQueue
-                    ->maMessages[mpInGameMessagesQueue->muCurrentMessageIndex].mHudMessageId);
-            mpStateInterface->GetOutputEventQueue()->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lAudio), KI_CHANNEL_GUI_OUT, 40);
-        }
+        GuiAudioEvent lAudioEvent;   // DWARF cpp:530
+        lAudioEvent.ConstructHudMessage(1, 1, 0, mpInGameMessagesQueue->maMessages[GetCurrentIndex()].mHudMessageId);
+        mpStateInterface->OutputGuiEvent(lAudioEvent);
 
         SendGameMessage("transout", false);
 
-        if (BrnReplays::GuiModuleStaticLayout* lpStaticLayout = GetGuiModuleStaticLayout(mpStateInterface))
-            lpStaticLayout->EndMessage();     // replay mirror parked -- FLAG at the helper
+        mpStateInterface->GetAccessPointers()->GetSerialiser()->GetStaticLayout()->EndMessage();
     }
 }
 
 #undef CGS_ARTIST_FILE
 #undef CGS_ARTIST_BRNINGAMEMESSAGESCOMPONENT_FILE
+#undef CGS_ARTIST_BRNINGAMEMESSAGESCOMPONENT_HEADER
