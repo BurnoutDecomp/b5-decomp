@@ -73,12 +73,16 @@ FLAGS = [
 #   src/SDKs/EATech/include/Common/vp6/: /Os. The On2 VP6 decoder, 0x82B57F28..0x82B60730: 26 of 80
 #   functions, e.g. VP6_StartDecoder 0x82B57F88, VP6_DecodeFrameToYUV 0x82B581DC, VP6_StopDecoder
 #   0x82B5852C, VP6_AllocateTmpBuffers 0x82B58780.
+#   vendor/PPMalloc/: /Os. PPMalloc's GeneralAllocator, 0x82B4D730..0x82B51924: 19 of 52 functions,
+#   e.g. SetNewTopChunk 0x82B4D98C, FreeCore 0x82B4DE3C, MMapAllocInternal 0x82B4DEBC, SetOption
+#   0x82B4DFD8.
 PATH_FLAGS = {
     "vendor/dirtysdk/": ["/GF-"],
     "src/GameShared/Jobs/PolygonSoupTester/": ["/Od", "/Ob0"],
     "src/SDKs/EATech/eajobs/": ["/Os"],
     "src/SDKs/EATech/eathread/": ["/Os"],
     "src/SDKs/EATech/include/Common/vp6/": ["/Os"],
+    "vendor/PPMalloc/": ["/Os"],
 }
 
 
