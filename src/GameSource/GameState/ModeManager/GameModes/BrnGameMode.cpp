@@ -58,8 +58,7 @@ static const f32 KF_VISIBLE_DISTANCE_AHEAD  = 150.0f;
 static const f32 KF_VISIBLE_DISTANCE_BEHIND = 10.0f;
 
 // Source path baked into the X360 asserts of this TU; reused verbatim for parity.
-static const char* const KPC_SOURCE_FILE =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\modemanager\\gamemodes\\BrnGameMode.cpp";
+#define KPC_SOURCE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\modemanager\\gamemodes\\BrnGameMode.cpp"
 
 // ===========================================================================
 // GameMode::GameMode() -- the console body is INLINED in ModeManager::ModeManager @0x827E38B0

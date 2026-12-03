@@ -173,10 +173,6 @@ namespace BrnEffects { namespace EffectsIO { struct InputBuffer; struct Dispatch
 #include "GameSource/Replays/Serialisers/BrnReplayGameModuleSerialiser.h"
 #include "GameSource/Network/BrnNetworkModule.h"
 
-// BrnGameModule.cpp:137 (DecFIGS), byte_82FAE28D (ARTIST). NetworkPreSim publishes
-// the online state used by QueryRequestDoStepFrame before it locks the input buffer.
-extern bool _gbHACKIsOnline;
-
 namespace BrnGame
 {
     // BrnGameModule.cpp:92 (DecFIGS) / byte_82FAE28A (ARTIST). PVSDebugComponent registers

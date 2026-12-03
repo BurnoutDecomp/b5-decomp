@@ -50,15 +50,12 @@
 namespace BrnGameState
 {
 // The verbatim X360-baked source path every assert in this TU references.
-static const char* const KAC_GSM_FILE =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/BrnGameStateModule.cpp";
-static const char* const KAC_OPPONENTDATA_FILE =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\sharedclasses\\progression\\BrnOpponentData.h";
+#define KAC_GSM_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/BrnGameStateModule.cpp"
+#define KAC_OPPONENTDATA_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\sharedclasses\\progression\\BrnOpponentData.h"
 // [L4 boot order 2026-09-28] The path the inlined Profile accessor's "mSpawnCarId != 0" assert names
 // (BrnProfile.h:1903) at both of its console sites here: GetSpawnCar @0x82376414 and OnProfileLoaded
 // @0x8239743C (`lis r11, aGamesourceGame_13@ha` -- the literal as the ARTIST export prints it).
-static const char* const KAC_PROFILE_H_FILE =
-    "..\\..\\..\\GameSource\\GameState/Progression/BrnProfile.h";
+#define KAC_PROFILE_H_FILE "..\\..\\..\\GameSource\\GameState/Progression/BrnProfile.h"
 // OnProfileLoaded @0x823974C4..0x823974DC: `lfs f0, flt_82005450` -- the image word is 0x3F666666
 // (tools/re/x360rd.py 82005450), i.e. 0.9f: the traffic scale posted (action 28) for a rank-0 player.
 static const f32 KF_ONPROFILELOADED_RANK_ZERO_TRAFFIC_SCALE = 0.9f;   // flt_82005450 == 0x3F666666
@@ -6043,10 +6040,8 @@ namespace BrnGameState
 namespace
 {
     // Verbatim baked assert paths for this function's asserts.
-    const char* const KAC_RACE_EVENT_DATA_H =
-        "..\\..\\..\\SharedClasses\\Progression/BrnRaceEventData.h";
-    const char* const KAC_GAMESTATEMODULE_CPP =
-        "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/BrnGameStateModule.cpp";
+    #define KAC_RACE_EVENT_DATA_H "..\\..\\..\\SharedClasses\\Progression/BrnRaceEventData.h"
+    #define KAC_GAMESTATEMODULE_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/BrnGameStateModule.cpp"
 
     // The ">= 10" split between the junction's offline and online event slot. 10 is the
     // first online id ProgressionManager::GetOnlin answers with.

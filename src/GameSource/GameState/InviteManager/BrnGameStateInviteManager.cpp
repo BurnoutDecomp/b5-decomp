@@ -64,6 +64,21 @@ namespace BrnGameState
     static const CgsDev::RGBA KU_INVITE_MANAGER_TEXT_COLOUR(255, 0, 0, 255);
     static const f32          KF_INVITE_MANAGER_TEXT_SIZE   = 26.0f;
 
+    // The two status-line texts and their positions, DWARF BrnGameStateInviteManager.cpp:30..38 in
+    // this order: `const char[17]` / `const char[18]` arrays (the text sits inline in the unity's
+    // .rdata block, ARTIST 0x8202ACxx..: not pooled string literals) and the X / Y floats the
+    // Vector2 positions are built from (rodata pairs 614.8,64 / 606.35,64).
+    static const char KAC_INVITE_MANAGER_PREPARE_INVITE_TEXT[17] = "Preparing Invite";            // :30
+    static const f32  KF_INVITE_MANAGER_PREPARE_INVITE_POS_X     = 614.8f;                        // :31
+    static const f32  KF_INVITE_MANAGER_PREPARE_INVITE_POS_Y     = 64.0f;                         // :32
+    static const Vector2 K_INVITE_MANAGER_PREPARE_INVITE_TEXT_POS(KF_INVITE_MANAGER_PREPARE_INVITE_POS_X,
+                                                                  KF_INVITE_MANAGER_PREPARE_INVITE_POS_Y); // :33
+    static const char KAC_INVITE_MANAGER_PERFORM_INVITE_TEXT[18] = "Performing Invite";           // :35
+    static const f32  KF_INVITE_MANAGER_PERFORM_INVITE_POS_X     = 606.35f;                       // :36
+    static const f32  KF_INVITE_MANAGER_PERFORM_INVITE_POS_Y     = 64.0f;                         // :37
+    static const Vector2 K_INVITE_MANAGER_PERFORM_INVITE_TEXT_POS(KF_INVITE_MANAGER_PERFORM_INVITE_POS_X,
+                                                                  KF_INVITE_MANAGER_PERFORM_INVITE_POS_Y); // :38
+
     // The two re-bind controller-event player indices (DWARF :41/:42). The unbind request
     // targets player 0 with the "no port" sentinel (-1); the bind request targets player 0
     // and is given the invited user's controller port from the invite params.
@@ -71,12 +86,7 @@ namespace BrnGameState
     static const s32 KI_PLAYER_TO_BIND   = 0;
 
     // The verbatim X360-baked assert source path for this file (preserved exactly).
-    static const char* const KAC_INVITE_MANAGER_FILE =
-        "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/InviteManager/BrnGameStateInviteManager.cpp";
-
-    // Update's on-screen status lines: text and position (rodata pairs 614.8,64 / 606.35,64).
-    static const Vector2 KV2_PREPARING_INVITE_TEXT_POSITION  = Vector2(614.8f, 64.0f);
-    static const Vector2 KV2_PERFORMING_INVITE_TEXT_POSITION = Vector2(606.35f, 64.0f);
+    #define KAC_INVITE_MANAGER_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/InviteManager/BrnGameStateInviteManager.cpp"
 
     // The ids Update posts: the game action that hands the invite to the other modules (reference
     // E_ACTION_START_PREPARE_FOR_INVITE 87, +5 on the console) and the two game events this
@@ -345,7 +355,7 @@ namespace BrnGameState
 
             case E_INVITE_STATE_PREPARE_FOR_INVITE:
             {
-                RenderDebugText("Preparing Invite", KV2_PREPARING_INVITE_TEXT_POSITION);
+                RenderDebugText(KAC_INVITE_MANAGER_PREPARE_INVITE_TEXT, K_INVITE_MANAGER_PREPARE_INVITE_TEXT_POS);
                 // A one-byte event the console posts without writing its payload.
                 const u8 lu8UpdatePrepareForInvite = 0;
                 mGameEventQueue.AddEvent(reinterpret_cast<const CgsModule::Event*>(&lu8UpdatePrepareForInvite),
@@ -365,7 +375,7 @@ namespace BrnGameState
             }
 
             case E_INVITE_STATE_PERFORM_INVITE:
-                RenderDebugText("Performing Invite", KV2_PERFORMING_INVITE_TEXT_POSITION);
+                RenderDebugText(KAC_INVITE_MANAGER_PERFORM_INVITE_TEXT, K_INVITE_MANAGER_PERFORM_INVITE_TEXT_POS);
                 break;
 
             case E_INVITE_STATE_COUNT:

@@ -29,13 +29,33 @@ namespace BrnGameState
 {
 
 // ---- weighting constants (BrnGameStateOnlineFlybyManager.cpp:29..) ----
-static const s32 KI_WEIGHTING_MARK_TARGET            = 40;
-static const s32 KI_WEIGHTING_MARK_MARKED_ME         = 30; // +0x1E added when *this* player is the local player's target
-static const s32 KI_WEIGHTING_POINTS_LEADER          = 50;
-static const s32 KI_WEIGHTING_NEW_RELATIONSHIP       = 9;  // E_NEW (no live activity yet)
-static const s32 KI_WEIGHTING_LIVE_RELATIONSHIP      = 8;  // E_ONGOING (has live activity)
-static const s32 KI_WEIGHTING_RECENT                 = 3;
-static const s32 KI_RECENT_ACTIVITY_SECONDS          = 300;
+// ---- weighting constants: OnlineFlybyManager static const members (DWARF .h:146..150, .cpp:29..49).
+// Definition order = ARTIST's .rdata order (0x8202ACA4..0x8202ACE0). The word 20 between MARK_NONE and
+// SQUARE_RELATIONSHIP has no DWARF name (the cpp line :32 is its slot): CalculateTeamRating adds it for a
+// different team (ARTIST 0x823646E8).
+const s32 OnlineFlybyManager::KI_WEIGHTING_MARK_TARGET = 40;   // h:146 / cpp:29
+const s32 OnlineFlybyManager::KI_WEIGHTING_MARK_MARKED_ME = 30;   // h:147 / cpp:30 (the DWARF value is 20; ARTIST holds 30 at 0x8202ACA8)
+const s32 OnlineFlybyManager::KI_WEIGHTING_MARK_NONE = 0;   // h:148 / cpp:31
+const s32 OnlineFlybyManager::KI_WEIGHTING_DIFFERENT_TEAM = 20;   // PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x8202ACB0 (CalculateTeamRating's different-team weight)
+const s32 OnlineFlybyManager::KI_WEIGHTING_SQUARE_RELATIONSHIP = 9;   // cpp:33
+const s32 OnlineFlybyManager::KI_WEIGHTING_LIVE_RELATIONSHIP = 8;   // cpp:34
+const s32 OnlineFlybyManager::KI_WEIGHTING_NO_RELATIONSHIP_HIGHEST = 7;   // cpp:35
+const s32 OnlineFlybyManager::KI_WEIGHTING_NO_RELATIONSHIP_LOWEST = 0;   // cpp:36
+const s32 OnlineFlybyManager::KI_WEIGHTING_RANK_LEADER = 3;   // cpp:38
+const s32 OnlineFlybyManager::KI_WEIGHTING_RANK_OUTSIDER = 2;   // cpp:39
+const s32 OnlineFlybyManager::KI_WEIGHTING_RANK_BEGINNER = 1;   // cpp:40
+const s32 OnlineFlybyManager::KI_WEIGHTING_POINTS_LEADER = 50;   // cpp:42
+const s32 OnlineFlybyManager::KI_WEIGHTING_RECENT = 3;   // cpp:44
+const s32 OnlineFlybyManager::KI_WEIGHTING_NO_RECENT = 0;   // cpp:45
+const s32 OnlineFlybyManager::KI_RECENT_ACTIVITY_SECONDS = 300;   // cpp:47
+const s32 OnlineFlybyManager::KI_MAX_STRING_ID_SIZE = 32;   // h:150 / cpp:49
+
+// DWARF BrnGameStateOnlineFlybyManager.cpp:53..55: `const char[N]` arrays, so the message ids sit
+// inline in the unity's .rdata block (ARTIST 0x8202AC..: "PRERACE_NO_RIVALRY_RANK_NONE",
+// "PRERACE_POINTS_LEADER"), not as pooled string literals. KAC_MARKED_MAN[19] (:55) has no reader
+// in this tree yet.
+static const char KAC_NO_RIVAL_RANK_NONE[29] = "PRERACE_NO_RIVALRY_RANK_NONE";   // :53
+static const char KAC_POINTS_LEADER[22]      = "PRERACE_POINTS_LEADER";          // :54
 
 // ---- the pre-race rivalry message tables, as the image holds them. Rows the console leaves
 // short end in null pairs; CountAvailable* stop at the first null plural id. ----
@@ -273,7 +293,7 @@ void OnlineFlybyManager::CalculateTeamRating(FlybyManager::RivalRating* lpRating
     lpCarData = lpScoringSystem->GetCarData(lpRating->mPlayerID);
     CGS_ASSERT_AT(lpCarData, "lpCarData", CGS_ARTIST_FILE, 1294);   // ARTIST li r5, 0x50E @0x823647EC
     if (leLocalTeam != lpCarData->GetTeam())
-        lpRating->miRivalWeighting += 20;
+        lpRating->miRivalWeighting += KI_WEIGHTING_DIFFERENT_TEAM;
 }
 
 // ---------------------------------------------------------------------------
@@ -339,7 +359,7 @@ void OnlineFlybyManager::CalculateNewOrOngoingRivalryRating(FlybyManager::RivalR
     if (!lpRelationship->IsCurrentRelationshipEqual())
         lpRating->miRivalWeighting += KI_WEIGHTING_LIVE_RELATIONSHIP;
     else
-        lpRating->miRivalWeighting += KI_WEIGHTING_NEW_RELATIONSHIP;
+        lpRating->miRivalWeighting += KI_WEIGHTING_SQUARE_RELATIONSHIP;
 
     CgsSystem::DateAndTime lNow;
     lNow.SetLocal(false); // ARTIST 0x823580B4 sets UTC before Update.
@@ -660,7 +680,7 @@ void OnlineFlybyManager::CalculateOnlineRivals()
 
         if (lpRating->mPlayerID == GetScoringSystem()->GetPointsLeader())
         {
-            lpFlybyData->AddMessage("PRERACE_POINTS_LEADER", NULL);
+            lpFlybyData->AddMessage(KAC_POINTS_LEADER, NULL);
             // The X360 then re-validates the car count and tags the just-added car as the
             // style 2; bounds asserts preserved verbatim.
             CGS_ASSERT_AT(lpFlybyData->miNumberOfCars > 0, "miNumberOfCars > 0", CGS_ARTIST_FILE_BRNGAMESTATESHAREDIO, 305);
@@ -717,7 +737,7 @@ void OnlineFlybyManager::AddNoRivalryFlybyMessage(FlybyManager::RivalRating* lpR
     if (lNotZeroMessage.IsZero())
     {
         GameStateModuleIO::FlybyData* lpFlybyData = GetFlybyData();
-        lpFlybyData->AddMessage("PRERACE_NO_RIVALRY_RANK_NONE", NULL);
+        lpFlybyData->AddMessage(KAC_NO_RIVAL_RANK_NONE, NULL);
         CGS_ASSERT_AT(lpFlybyData->miNumberOfCars > 0, "miNumberOfCars > 0", CGS_ARTIST_FILE_BRNGAMESTATESHAREDIO, 305);
         CGS_ASSERT_AT(lpFlybyData->miNumberOfCars <= 3,
                    "miNumberOfCars <= FlybyRivalData::KI_MAX_CARS_IN_FLYBY", CGS_ARTIST_FILE_BRNGAMESTATESHAREDIO, 306);

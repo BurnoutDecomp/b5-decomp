@@ -590,8 +590,7 @@ namespace BrnDirector
             GetNonConstCamera().ClearCrashNavEffectGate();     // stb 0, camera +0x11F
             Camera::StopCurrentEffect(GetNonConstCamera(), *lrSharedInfo.mpEffectInterface);
 
-            if (lrContainer.GetState(ArbitratorStateContainer::E_STATE_CRASH_MODE)
-                    ->Prepare(lrSharedInfo))
+            if (lrContainer.mArbStateCrashMode.Prepare(lrSharedInfo))
             {
                 if (mMomentSelector.HasSelectedMoment())
                 {
@@ -607,7 +606,7 @@ namespace BrnDirector
                 }
 
                 // container +13772 (mpCurrentState) = container +13744 (state table[4]).
-                lrContainer.SetCurrentState(ArbitratorStateContainer::E_STATE_CRASH_MODE);
+                lrContainer.ChangeToState(ArbitratorStateContainer::E_STATE_CRASH_MODE);
                 Release(lrSharedInfo);          // the console dispatches vtable slot 3
                 *lpbHasChangedState = true;
             }
@@ -801,8 +800,7 @@ namespace BrnDirector
             GetNonConstCamera() =
                 lrSharedInfo.mpSharedCameraContainer->GetSelectedGameplayCamera();
 
-            if (lrContainer.GetState(ArbitratorStateContainer::E_STATE_ROAMING)
-                    ->Prepare(lrSharedInfo))
+            if (lrContainer.mArbStateRoaming.Prepare(lrSharedInfo))
             {
                 // Only this arm drops a lingering selection before handing over.
                 if (mMomentSelector.HasSelectedMoment())
@@ -810,7 +808,7 @@ namespace BrnDirector
                     mMomentSelector.CancelSelection();
                 }
 
-                lrContainer.SetCurrentState(ArbitratorStateContainer::E_STATE_ROAMING);
+                lrContainer.ChangeToState(ArbitratorStateContainer::E_STATE_ROAMING);
                 Release(lrSharedInfo);
             }
             break;
@@ -973,12 +971,12 @@ namespace BrnDirector
     bool ArbStateCrashing::ChangeToRoaming(ArbStateSharedInfo& lrSharedInfo,
                                            ArbitratorStateContainer& lrContainer)
     {
-        if (!lrContainer.GetState(ArbitratorStateContainer::E_STATE_ROAMING)->Prepare(lrSharedInfo))
+        if (!lrContainer.mArbStateRoaming.Prepare(lrSharedInfo))
         {
             return false;
         }
 
-        lrContainer.SetCurrentState(ArbitratorStateContainer::E_STATE_ROAMING);
+        lrContainer.ChangeToState(ArbitratorStateContainer::E_STATE_ROAMING);
         Release(lrSharedInfo);
         return true;
     }

@@ -462,10 +462,7 @@ namespace BrnDirector
 
             // container +0x1C60 is the CRASHING state, NOT crash-mode: ConstructAll @0x8224F020
             // seeds the pointer table at +0x35A0 with +0x35A8 -> +0x1C60 -> E_STATE_CRASHING.
-            ArbitratorState* lpCrashingState =
-                lrSharedInfo.mpStateContainer->GetState(ArbitratorStateContainer::E_STATE_CRASHING);
-
-            if (lpCrashingState->CanRun(lrSharedInfo))          // vtable slot 5 (+0x14) @0x8226521C
+            if (lrSharedInfo.mpStateContainer->mArbStateCrashing.CanRun(lrSharedInfo))          // vtable slot 5 (+0x14) @0x8226521C
             {
                 ArbUtils::ChangeToStateWithoutRelease<EState>(
                     lrSharedInfo, ArbitratorStateContainer::E_STATE_CRASHING,
@@ -474,7 +471,7 @@ namespace BrnDirector
             else
             {
                 meState = E_STATE_DRIVING;                     // 0x82265260
-                lpCrashingState->Release(lrSharedInfo);        // vtable slot 3 (+0x0C) @0x82265278
+                lrSharedInfo.mpStateContainer->mArbStateCrashing.Release(lrSharedInfo);        // vtable slot 3 (+0x0C) @0x82265278
                 ProcessPossibleStateChanges(lrSharedInfo);     // 0x82265284
             }
             break;
@@ -905,7 +902,7 @@ namespace BrnDirector
         // FLAG: console +0xF9 -> mbCrashActive (Clear stores 0 here; this gate enters crash mode).
         const bool lbCrashModeCandidate =
             lrGameState.mbCrashActive && !lbCrashFlagSet && !lbTakedownBit &&
-            lrContainer.GetState(ArbitratorStateContainer::E_STATE_CRASH_MODE)->CanRun(lrSharedInfo);
+            lrContainer.mArbStateCrashMode.CanRun(lrSharedInfo);
 
         // [diag] BRN_CRASHCAM_DIAG -- NOT IN THE X360 BINARY. The crash edge has FOUR
         // conjuncts and three of them are silent; printing the whole tuple once per change is
@@ -963,7 +960,7 @@ namespace BrnDirector
                 ArbitratorStateContainer::EState leTarget =
                     lbOnlineRaceIntro ? ArbitratorStateContainer::E_STATE_ONLINE_RACE_INTRO
                                       : ArbitratorStateContainer::E_STATE_RACE_INTRO;
-                lrContainer.GetState(leTarget)->Release(lrSharedInfo);
+                lrContainer.GetArrayOfStatePointers()[leTarget]->Release(lrSharedInfo);
             }
             else
             {

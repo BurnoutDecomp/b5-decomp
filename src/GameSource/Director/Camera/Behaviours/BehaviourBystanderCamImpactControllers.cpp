@@ -55,7 +55,9 @@ namespace
     // ---- ImpactSlomoController constants, read from the X360 .rdata ----------------------
     const f32 KF_SLOMO_DURATION          = 2.0f;        // flt_82CDAD34 -- burst length, seconds
     const f32 KF_MIN_TIME_BETWEEN_SLOMOS = 2.0f;        // flt_82CDAD30 -- cool-down, seconds
-    const f32 KF_SLOMO_TIME_SCALE        = 0.2857143f;  // flt_8200177C -- the in-burst sim-time scale
+    // The in-burst sim-time scale 0.2857143 is a bare literal at its two uses: ARTIST reads it from the
+    // literal pool (0x8200177C, next to ArbStateCrashMode::DoCloseup's 1/30 at 0x82001778), and the
+    // dump lists no file-scope constant of that value for this file.
     const f32 KF_REAL_TIME_SCALE         = 1.0f;        // flt_82001C98 -- normal real time
     const f32 KF_MIN_AIR_HEIGHT_M        = 1.0f;        // flt_82001C98 -- the vertical-distance gate
 
@@ -153,7 +155,7 @@ void ImpactSlomoController::Update(Camera& lrCamera, f32 lfTimestep,
         if (mfTimeSinceLastSlomo >= KF_MIN_TIME_BETWEEN_SLOMOS && lbShouldDoSlomo)
         {
             mfTimeInSlomo += lfTimestep;                                  // stfs ..., 4(this)
-            lrCamera.GetEffects().mfSimTimeScale = KF_SLOMO_TIME_SCALE;   // stfs, 0x104(camera)
+            lrCamera.GetEffects().mfSimTimeScale = 0.2857143f;   // stfs, 0x104(camera)
             mbFirstFrameOfSlomo = true;                                   // stb 1, 8(this)
         }
         else if (!lbDontSetRealTime)
@@ -166,7 +168,7 @@ void ImpactSlomoController::Update(Camera& lrCamera, f32 lfTimestep,
     else if (mfTimeInSlomo < KF_SLOMO_DURATION)        // sustaining the burst
     {
         mfTimeInSlomo += lfTimestep;
-        lrCamera.GetEffects().mfSimTimeScale = KF_SLOMO_TIME_SCALE;
+        lrCamera.GetEffects().mfSimTimeScale = 0.2857143f;
     }
     else                                               // the burst has expired
     {

@@ -85,11 +85,9 @@ namespace BrnDirector
         {
             GetNonConstCamera() = mCam.GetCamera();
 
-            ArbitratorState* lpRoamingState =
-                lrSharedInfo.mpStateContainer->GetState(ArbitratorStateContainer::E_STATE_ROAMING);
-            if (lpRoamingState->Prepare(lrSharedInfo))
+            if (lrSharedInfo.mpStateContainer->mArbStateRoaming.Prepare(lrSharedInfo))
             {
-                lrSharedInfo.mpStateContainer->SetCurrentState(ArbitratorStateContainer::E_STATE_ROAMING);
+                lrSharedInfo.mpStateContainer->ChangeToState(ArbitratorStateContainer::E_STATE_ROAMING);
                 Release(lrSharedInfo);
             }
             break;

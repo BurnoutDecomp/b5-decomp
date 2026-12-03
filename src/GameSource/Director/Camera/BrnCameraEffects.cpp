@@ -18,6 +18,10 @@ namespace BrnDirector
 {
 namespace Camera
 {
+    // DWARF BrnCameraEffects.h:293: the letterbox amount SetShowBlackBars(true) applies. A writable
+    // .data word in ARTIST (0x82CDA5E0 = 0x3E19999A).
+    f32 CameraEffects::KF_BLACK_BAR_SIZE = 0.15f;
+
     static f32 Lerp(f32 lfStart, f32 lfEnd, f32 lfT)
     {
         return lfStart + ((lfEnd - lfStart) * lfT);

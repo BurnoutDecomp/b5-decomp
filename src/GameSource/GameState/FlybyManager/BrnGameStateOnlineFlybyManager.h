@@ -134,6 +134,27 @@ private:
     friend class GameStateModule;
     BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusInterface mPlayerInputInterface;       // console +0x2A0
     CgsContainers::FastBitArray<5>                              mAvailableNoRivalryMessages; // console +0xC90
+
+    // The weighting constants, DWARF BrnGameStateOnlineFlybyManager.h:146..150 (values at .cpp:29..49):
+    // static const members with EXTERNAL linkage, so each is emitted in the unity's .rdata block with
+    // its value, in definition order, whether or not an expression folds it (ARTIST
+    // 0x8202ACA4..0x8202ACE0 = 40, 30, 0, 20, 9, 8, 7, 0, 3, 2, 1, 50, 3, 0, 300, 32).
+    static const s32 KI_WEIGHTING_MARK_TARGET;
+    static const s32 KI_WEIGHTING_MARK_MARKED_ME;
+    static const s32 KI_WEIGHTING_MARK_NONE;
+    static const s32 KI_WEIGHTING_DIFFERENT_TEAM;
+    static const s32 KI_WEIGHTING_SQUARE_RELATIONSHIP;
+    static const s32 KI_WEIGHTING_LIVE_RELATIONSHIP;
+    static const s32 KI_WEIGHTING_NO_RELATIONSHIP_HIGHEST;
+    static const s32 KI_WEIGHTING_NO_RELATIONSHIP_LOWEST;
+    static const s32 KI_WEIGHTING_RANK_LEADER;
+    static const s32 KI_WEIGHTING_RANK_OUTSIDER;
+    static const s32 KI_WEIGHTING_RANK_BEGINNER;
+    static const s32 KI_WEIGHTING_POINTS_LEADER;
+    static const s32 KI_WEIGHTING_RECENT;
+    static const s32 KI_WEIGHTING_NO_RECENT;
+    static const s32 KI_RECENT_ACTIVITY_SECONDS;
+    static const s32 KI_MAX_STRING_ID_SIZE;
 };
 
 // The pre-race rivalry message tables: per stat and message style, up to KI_MAX_MESSAGES string-id

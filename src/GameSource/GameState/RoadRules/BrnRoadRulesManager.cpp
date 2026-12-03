@@ -185,11 +185,13 @@ namespace BrnGameState
     // unity's other mutable file globals, cf. KF_ROAD_RULE_RESET_TIME 0x82CDB7CC below) and
     // UpdateTimeRule loads it at run time (0x8235299C lwz). The PS3 DWARF (cpp:55) has the const
     // form, which MSVC folds to an immediate; the console's load is the merge-window delta.
-    int32_t KI_NUM_TIME_WARNINGS = 6;
+    // `static`: DWARF prints it as a `const` without `extern` (cpp:55), i.e. internal linkage.
+    static int32_t KI_NUM_TIME_WARNINGS = 6;
 
-    // Not const in the original: a mutable global in writable data, initialised to 32.0f, read
-    // only by OnStartRule.
-    f32 KF_ROAD_RULE_RESET_TIME = 32.0f;
+    // Not const in this build: a mutable global in writable data, initialised to 32.0f, read
+    // only by OnStartRule. `static`: the DWARF dump prints it (BrnRoadRulesManager.cpp:1011)
+    // without `extern`, the form it prints for every variable with internal linkage.
+    static f32 KF_ROAD_RULE_RESET_TIME = 32.0f;
 
     // -----------------------------------------------------------------------------------------
     // SendRoadRuleModeSwitchMessage: action 286, one byte, "the active rule is an online rule".

@@ -94,12 +94,6 @@ namespace
     // the same constant the console build re-uses for the start-hook blend amount below).
     // KF_BLEND_DURATION: the literal at its uses: no DWARF name, ARTIST loads the value from the shared literal pool, and one name could not be defined in several unity members (0x82001C98)
 
-    // The border post-FX amount stamped on the moment's camera every frame it is
-    // past PREPARING. FLAG: the console reads a mutable data-segment global
-    // (initial value 0.15f, read from the console image); its owning static's home is not
-    // recovered, so it is mirrored here as a local constant -- exactly the
-    // MomentPlayerJumping::KF_JUMP_BORDER_POSTFX_AMOUNT precedent.
-    const f32 KF_BORDER_POSTFX_AMOUNT = 0.15f;
 
     // The slow-mo the join camera requests (0.2857143f == 2/7 --
     // the same scale ArbStateTakedown writes).
@@ -326,7 +320,7 @@ void MomentNewCarJoined::Update(f32 /*lfTimeStep -- dead arg, see the banner*/,
     }
 
     // the common tail (runs on the release frame too -- the console build falls through) ----
-    GetNonConstCamera().SetRequestedBorderPostFX(KF_BORDER_POSTFX_AMOUNT);      // mEffects +0xA8
+    GetNonConstCamera().GetEffects().SetShowBlackBars(true);      // mEffects +0xA8 = CameraEffects::KF_BLACK_BAR_SIZE
     GetNonConstCamera().SetRequestedTimeDilation(KF_JOIN_SLOWMO_TIME_SCALE);    // mEffects +0x9C
     // The single float compare in this function skips the hook when the value is
     // greater-or-equal or unordered, i.e. the hook runs on strictly-less-than -- which

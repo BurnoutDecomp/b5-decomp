@@ -46,9 +46,6 @@ namespace
     // flt_82001C98 == 0x3F800000: the Jump_Effect start hook's blend amount (0x82275ABC).
     const f32 KF_JUMP_EFFECT_BLEND = 1.0f;
 
-    // flt_82CDA5E0 == 0x3E19999A (0.15f), a .data word: the border post-FX amount VALID stamps on the camera
-    // (0x82275B30). All eight references in the image are loads (findinit), so the image value is the value.
-    const f32 KF_JUMP_BORDER_POSTFX_AMOUNT = 0.15f;
 
     // GameState::miThisFramesActionFlags bit 3: "the player is jumping with no authored camera" (`rlwinm r10, r10,
     // 0,28,28` @0x82275C2C). The producer is MainDirector::ProcessInputQueue's jump arms (case 56 / 58, `|= 0x8`).
@@ -530,7 +527,7 @@ void MomentPlayerJumping::Update(f32 lfTimeStep, Camera::BehaviourManager& lrBeh
         SetState(E_STATE_INVALID_SEARCHING);
     }
 
-    lCamera.SetRequestedBorderPostFX(KF_JUMP_BORDER_POSTFX_AMOUNT);
+    lCamera.GetEffects().SetShowBlackBars(true);   // CameraEffects::KF_BLACK_BAR_SIZE (.data 0x82CDA5E0, all eight references are loads)
     lCamera.mState.SetFlag(Camera::CameraState::E_FLAG_JUMP_CAMERA, true);
     lCamera.mState.SetFlag(Camera::CameraState::E_FLAG_VALID, true);
     SetCamera(lCamera);

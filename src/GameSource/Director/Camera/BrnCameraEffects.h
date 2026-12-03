@@ -323,6 +323,17 @@ struct CameraEffects
         mbHasStopHookNameString = true;
     }
     void SetRequestedPostFX(u32 luPostFX) { muRequestedPostFxId = luPostFX; }
+
+    // DWARF BrnCameraEffects.h:130, header-inline: the letterbox amount is KF_BLACK_BAR_SIZE when
+    // the bars are on and 0 when off. Its readers load the static from memory (ARTIST .data
+    // 0x82CDA5E0 = 0.15, eight references: ArbStateCrashMode::Update 0x82235904 and the moments'
+    // Update tails).
+    void SetShowBlackBars(bool lbShow) { mfBlackBarAmount = lbShow ? KF_BLACK_BAR_SIZE : 0.0f; }
+
+private:
+    // DWARF BrnCameraEffects.h:293 (`extern float32_t`, a private static member), defined in
+    // BrnCameraEffects.cpp.
+    static f32 KF_BLACK_BAR_SIZE;
 };
 
 } // namespace Camera

@@ -66,10 +66,16 @@ namespace BrnGameState
     // The StuntModeScoring tunables: BrnStuntModeScoring.cpp:26..71 (DWARF), namespace-scope
     // non-const float32_t in this order, defined ONCE here for every x360 split of the original
     // file; the other splits redeclare the ones they read `extern`, which in the unity names these
-    // same internal-linkage objects. Internal linkage: ARTIST's readers address several of them
-    // from one anchor register (below), which the XDK does only for data it knows the layout of;
-    // as external globals the unity copies load each by its own symbol (UpdateDriftStunts 46.2 vs
-    // 74.0, UpdateDrivingStunts 43.5 vs 70.2). ARTIST holds them in .data,
+    // same internal-linkage objects.
+    //
+    // LINKAGE EVIDENCE (DWARF): references/DecFIGS/dwarfdump/GameSource/GameState/ModeManager/
+    // Scoring/BrnStuntModeScoring.cpp prints this block, BrnStuntModeScoring.cpp:26..71, in its
+    // `namespace BrnGameState` WITHOUT `extern` (the same dump prints `extern` before
+    // TidyStuntScore at :88 and before every variable with external linkage), so each tunable had
+    // internal linkage: `static`. Effect, which confirms but is not the evidence: ARTIST's readers
+    // address several of them from one anchor register (below), which the XDK does only for data
+    // the TU owns; as external globals the unity copies load each by its own symbol
+    // (UpdateDriftStunts 46.2 vs 74.0, UpdateDrivingStunts 43.5 vs 70.2). ARTIST holds them in .data,
     // 0x82CDB718..0x82CDB7B0, in exactly this order, and the functions that read several of them
     // address the block from one base register (UpdateAirStunts 0x8232C6B8 anchors on
     // KF_STUNT_ATTACK_REVERSE_TAKEOFF_SCORE_MULTIPLIER). Two X360-only tunables sit in the block

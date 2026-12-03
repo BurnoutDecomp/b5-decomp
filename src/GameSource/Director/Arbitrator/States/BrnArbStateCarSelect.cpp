@@ -1324,9 +1324,9 @@ namespace BrnDirector
             // container only switches when roaming has actually prepared, and Release runs on the
             // same frame, exactly as the console sequences it.
             if (lrSharedInfo.mpStateContainer
-                    ->GetState(ArbitratorStateContainer::E_STATE_ROAMING)->Prepare(lrSharedInfo))
+                    ->mArbStateRoaming.Prepare(lrSharedInfo))
             {
-                lrSharedInfo.mpStateContainer->SetCurrentState(
+                lrSharedInfo.mpStateContainer->ChangeToState(
                     ArbitratorStateContainer::E_STATE_ROAMING);
                 // The virtual (X360 `(*(*this + 12))(this, info)`): ArbStateCarSelect::Release
                 // @0x82236050, which drops meState to INACTIVE as its FIRST store and hands the

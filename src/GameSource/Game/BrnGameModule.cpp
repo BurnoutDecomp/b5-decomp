@@ -68,9 +68,22 @@ namespace BrnGame
     static bool         _lbForceAssert = false;
     static volatile s32 sbSimUpdateComplete = 0;
     bool                sbShowStreamStallMessage = false; // byte_82FAE28A
-    // Mutable UI latch from ARTIST byte_82FAE28C. Its original symbol and startup writer are
-    // unresolved; findinit finds only the BridgeGuiToGame read/clear sites.
-    static bool         sbForceQuitToStartMenu;
+}
+
+// BrnGameModule.cpp:135..137 (DWARF), the three file-scope bools of the global namespace, in
+// DWARF order and with INTERNAL linkage: the dump prints them without `extern`, while the same
+// dump prints `extern` before BrnGame::sbShowStreamStallMessage (BrnGameModule.h:103). ARTIST
+// holds them in .bss at 0x82FAE28B / 0x82FAE28C / 0x82FAE28D, adjacent to sbShowStreamStallMessage
+// (0x82FAE28A). sbHasInitialInputMapping is the once-only latch of the default input-mapping
+// post (ARTIST 0x823BCF40); _gbForceQuitToStartMenu is the mutable UI latch BridgeGuiToGame reads
+// and clears (findinit finds no startup writer); _gbHACKIsOnline is the online state
+// DoUpdate_NetworkPreSim publishes and QueryRequestDoStepFrame reads.
+static bool sbHasInitialInputMapping;
+static bool _gbForceQuitToStartMenu;
+static bool _gbHACKIsOnline;
+
+namespace BrnGame
+{
     // ARTIST 0x823BCF40 passes the exact 28-row console table at 0x82CDBEB8 to
     // PostMappingRequest(port=-1). These bytes match the recovered rows in CgsInputPadsPC.cpp;
     // keep them typed as the ActionMapping records consumed by the real IO.
@@ -91,7 +104,6 @@ namespace BrnGame
         { { 0, 41, -1, 30 } }, { { 1, 42, -1, 31 } },
         { { -1, 43, -1, 32 } }, { { -1, 44, -1, 33 } }
     };
-    static bool sbInitialInputMappingPosted = false; // ARTIST byte_82FAE28B, BSS-zeroed.
     static char sacMapFileName[512]; // ARTIST82FAE990.
     // The three native data homes below are only named by address in ARTIST.
     // These exact initialization/store sites have no other exported references.
@@ -355,7 +367,7 @@ namespace BrnGame
         mDebugManager.Construct(&lParams);
         {
             CgsDev::DebugInterface lDebug;
-            lDebug.RegisterVariable(&sbForceQuitToStartMenu, "", "Force Quit to Start Menu");
+            lDebug.RegisterVariable(&_gbForceQuitToStartMenu, "", "Force Quit to Start Menu");
         }
         CgsDev::Assert::gAssertManager.SetThreadLayout(&mThreadLayout);
         CgsCore::SPrintf(sacMapFileName, sizeof(sacMapFileName), "%sMAP_ARTIST.BIN",
@@ -598,9 +610,9 @@ namespace BrnGame
         const CgsModule::Event* lpEvent = 0;
         s32 liSize = 0;
         s32 liType = lpQueue->GetFirstEvent(&lpEvent, &liSize);
-        if (sbForceQuitToStartMenu)
+        if (_gbForceQuitToStartMenu)
         {
-            sbForceQuitToStartMenu = false;
+            _gbForceQuitToStartMenu = false;
             mbGameOver = true;
         }
         while (lpEvent)
@@ -3097,10 +3109,10 @@ namespace BrnGame
             lpInputBufferStack, "InputPostWorld");
         CgsInput::InputIO::PostWorldInputBuffer* lpPostWorldInputBuffer = lpPostWorldInput;
 
-        if (!sbInitialInputMappingPosted)
+        if (!sbHasInitialInputMapping)
         {
             PrepareInitialInputMapping(lpPostWorldInputBuffer);
-            sbInitialInputMappingPosted = true;
+            sbHasInitialInputMapping = true;
         }
 
         if (miInputModuleState == 2)
@@ -3776,10 +3788,6 @@ namespace BrnGame
 #include "GameSource/Network/BrnNetworkOutEventTypeDefs.h"           // the network OUT-event records the world translator reads
 #include "GameSource/GameState/BrnGameActions.h"                     // LocalPlayer*Action / RestartTrafficAction
 #include <cstring>   // std::memcpy (the restart-traffic hull copy)
-
-// BrnGameModule.cpp:137 (DecFIGS), byte_82FAE28D (ARTIST): the one online latch
-// shared by DoUpdate_NetworkPreSim and QueryRequestDoStepFrame.
-bool _gbHACKIsOnline = false;
 
 namespace BrnGame
 {

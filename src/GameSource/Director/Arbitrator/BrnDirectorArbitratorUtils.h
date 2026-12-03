@@ -56,7 +56,7 @@ namespace BrnDirector
         //
         //   0x821FE2D0  addi r11, r26, 0xD68 ; slwi r11,r11,2 ; lwzx r31, r11, r10
         //               -- r10 == sharedInfo+0x14 (mpStateContainer); the container's state
-        //               pointer table lives at +0xD68*4 == +0x35A0, so this is GetState(target).
+        //               pointer table lives at +0xD68*4 == +0x35A0, so this is GetArrayOfStatePointers()[target].
         //   0x821FE2F4  lwz  r11, 0x14(vtable)   -- slot 5 == CanRun (base vtable order:
         //               0 Construct, 1 Prepare, 2 Update, 3 Release, 4 Destruct, 5 CanRun,
         //               6 GetName). Non-gating: the assert falls through into Prepare either way.
@@ -70,7 +70,7 @@ namespace BrnDirector
                                          TFromState leFromStateWhenBlocked,
                                          TFromState leFromStateWhenSwitched)
         {
-            ArbitratorState* lpTargetState = lrSharedInfo.mpStateContainer->GetState(leTargetState);
+            ArbitratorState* lpTargetState = lrSharedInfo.mpStateContainer->GetArrayOfStatePointers()[leTargetState];
 
             // :83 -- non-gating tripwire. The console streams
             // "Trying to switch to state " << lpTargetState->GetName() << " when it can't be run"
@@ -82,7 +82,7 @@ namespace BrnDirector
 
             if (lpTargetState->Prepare(lrSharedInfo))
             {
-                lrSharedInfo.mpStateContainer->SetCurrentState(leTargetState);
+                lrSharedInfo.mpStateContainer->ChangeToState(leTargetState);
                 lreFromStateField = leFromStateWhenSwitched;
             }
             else
@@ -109,7 +109,7 @@ namespace BrnDirector
                            TFromState& lreFromStateField,
                            TFromState leFromStateWhenBlocked)
         {
-            ArbitratorState* lpTargetState = lrSharedInfo.mpStateContainer->GetState(leTargetState);
+            ArbitratorState* lpTargetState = lrSharedInfo.mpStateContainer->GetArrayOfStatePointers()[leTargetState];
 
             // :53 -- same non-gating tripwire as above.
             CGS_ASSERT(lpTargetState->CanRun(lrSharedInfo),
@@ -117,7 +117,7 @@ namespace BrnDirector
 
             if (lpTargetState->Prepare(lrSharedInfo))
             {
-                lrSharedInfo.mpStateContainer->SetCurrentState(leTargetState);
+                lrSharedInfo.mpStateContainer->ChangeToState(leTargetState);
                 lprCallingState->Release(lrSharedInfo);
             }
             else

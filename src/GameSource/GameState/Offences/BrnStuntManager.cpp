@@ -50,8 +50,7 @@ namespace BrnGameState
 namespace
 {
     // Verbatim X360-baked source path for this TU's asserts.
-    const char* const KAC_FILE =
-        "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/Offences/BrnStuntManager.cpp";
+    #define KAC_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/Offences/BrnStuntManager.cpp"
 
     // (invented queue cast retired: GameStateModuleIO::GameActionQueue is DWARF BaseGameActionQueue<13312>)
 
@@ -72,8 +71,8 @@ namespace
     //   case 2  AcquireResource(..., HashString("Districts"))
     // Identical spelling to StreetManager::LoadDistrictMap @0x8234FB98 and
     // BrnWorldModule::LoadDistrictMap @0x827D11D8 for the same file/resource.
-    const char* const KPC_DISTRICT_MAP_BUNDLE_NAME   = "Districts.dat";
-    const char* const KPC_DISTRICT_MAP_RESOURCE_NAME = "Districts";
+    #define KPC_DISTRICT_MAP_BUNDLE_NAME "Districts.dat"
+    #define KPC_DISTRICT_MAP_RESOURCE_NAME "Districts"
     const s32         KI_DISTRICT_MAP_EVENT_ID       = 1;
     const s32         KI_DISTRICT_MAP_POOL_ID        = 5;
 
@@ -1197,8 +1196,7 @@ namespace
 
 
     // Source path baked into the inlined TrainingManager::GetProfile assert (the tip arm).
-    const char* const KAC_TRAINING_MANAGER_FILE =
-        "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/TrainingManager/BrnTrainingManager.cpp";
+    #define KAC_TRAINING_MANAGER_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/TrainingManager/BrnTrainingManager.cpp"
 
     // The 5.0 s gap a new training tip waits after the last one finished (the value
     // BrnDriveThruManager.cpp and GameStateModule_gRR_00.cpp name the same way).

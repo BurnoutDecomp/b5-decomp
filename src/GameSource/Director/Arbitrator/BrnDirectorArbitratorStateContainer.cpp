@@ -18,12 +18,6 @@
 
 namespace BrnDirector
 {
-    // [HARNESS -- NOT X360] see BrnDirectorHarness.h. Written only by SetCurrentState below.
-    namespace Harness
-    {
-        bool gbArbitratorInRoaming = false;
-    }
-
     // X360 0x827E2D18. The source build's synthesized constructor: it default-constructs
     // every embedded subobject -- writing each ArbitratorState subobject's vtable pointer
     // (the off_820C... loads) and initialising its interior members to the -1 sentinel
@@ -42,41 +36,6 @@ namespace BrnDirector
     // (BrnDirectorArbitratorStateContainer.h:131 "mpCurrentState != NULL"). The source
     // reads/returns the +0x35CC word; here that is mpCurrentState, accessed by name.
     // GetCurrentState is header-inline (DWARF h:101/:104): BrnDirectorArbitratorStateContainer.h.
-    //
-    //
-    //
-    //
-    //
-    //
-    //
-
-    // The state registered for a given EState index. The X360 reaches a sibling state either
-    // through this table (`container + 0x35A0 + 4*index`) or by its fixed interior offset when
-    // the index is a compile-time constant -- e.g. ArbStateAttractMode::Update's hand-off reads
-    // `container + 0x1890` for ROAMING, which is table slot 1's pointee. Both spellings resolve
-    // to the same object; the table form is the one modelled here.
-    ArbitratorState* ArbitratorStateContainer::GetState(EState leState) const
-    {
-        CGS_ASSERT(leState >= 0 && leState < E_NUM_STATES, "leState < E_NUM_STATES");
-        CGS_ASSERT(mArrayOfStatePointers[leState] != 0, "mArrayOfStatePointers[leState] != NULL");
-        return mArrayOfStatePointers[leState];
-    }
-
-    // Make the given EState the active state. The X360 spells it as the +0x35A0 table load
-    // followed by the +0x35CC store (e.g. Arbitrator::Update's PRE_NORMAL case does exactly
-    // `*(container + 0x35CC) = *(container + 0x35A4)`, i.e. SetCurrentState(E_STATE_ROAMING);
-    // ArbStateAttractMode::Update does the same on its roaming hand-off).
-    void ArbitratorStateContainer::SetCurrentState(EState leState)
-    {
-        // [diag] BRN_CRASHCAM_DIAG -- NOT IN THE X360 BINARY. This function is the SINGLE writer
-        // of mpCurrentState, i.e. the one place that decides which arbitrator state owns the
-        // frame, and nothing in the build reported it. Off unless the variable is set.
-
-        mpCurrentState = GetState(leState);
-
-        // [HARNESS -- NOT X360] the crash sweep's opt-in BRN_SWEEP_WAIT_ROAMING gate reads this.
-        Harness::gbArbitratorInRoaming = (leState == E_STATE_ROAMING);
-    }
 
     void ArbitratorStateContainer::ConstructAll()
     {

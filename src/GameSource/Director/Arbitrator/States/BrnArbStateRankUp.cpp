@@ -229,9 +229,9 @@ namespace BrnDirector
                     {
                         // "Checkpoint" is live: hand the frame back to the roaming state.
                         ArbitratorStateContainer& lrContainer = *lrSharedInfo.mpStateContainer;
-                        if (lrContainer.GetState(ArbitratorStateContainer::E_STATE_ROAMING)->Prepare(lrSharedInfo))
+                        if (lrContainer.mArbStateRoaming.Prepare(lrSharedInfo))
                         {
-                            lrContainer.SetCurrentState(ArbitratorStateContainer::E_STATE_ROAMING);
+                            lrContainer.ChangeToState(ArbitratorStateContainer::E_STATE_ROAMING);
                             Release(lrSharedInfo);   // this->Release (vtable slot 3)
                         }
                         else
@@ -253,9 +253,9 @@ namespace BrnDirector
             lrCamera.mState_uFlags |= (1 << Camera::CameraState::E_FLAG_VALID);
 
             ArbitratorStateContainer& lrContainer = *lrSharedInfo.mpStateContainer;
-            if (lrContainer.GetState(ArbitratorStateContainer::E_STATE_ROAMING)->Prepare(lrSharedInfo))
+            if (lrContainer.mArbStateRoaming.Prepare(lrSharedInfo))
             {
-                lrContainer.SetCurrentState(ArbitratorStateContainer::E_STATE_ROAMING);
+                lrContainer.ChangeToState(ArbitratorStateContainer::E_STATE_ROAMING);
                 Release(lrSharedInfo);   // this->Release (vtable slot 3)
             }
             break;

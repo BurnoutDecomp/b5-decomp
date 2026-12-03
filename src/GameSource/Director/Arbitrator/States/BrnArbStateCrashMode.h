@@ -70,13 +70,6 @@ namespace BrnDirector
         // blend and pick the time-dilation the camera requests.
         void DoCloseup(ArbStateSharedInfo& lrSharedInfo);
 
-        // The ACTIVE-state per-frame body. The console inlines this whole block into Update's case 2
-        // (it is reached both from case 2 directly and via the case-1 PREPARING success
-        // fall-through); de-inlined here to a named helper so Update's PREPARING edge can call it
-        // without the switch falling through into a declaration scope. Not a separate console
-        // function (it is inlined into Update).
-        void TickActive(ArbStateSharedInfo& lrSharedInfo);
-
         // ---- members, in declaration order; console offsets in comments -------------------
         // The handle is the SHARED BrnDirector::Camera::BehaviourHandle<TBehaviour> (the same
         // five-word block the console has: mbAllocated +0x00, muAllocationKey +0x04, the owning
@@ -110,6 +103,13 @@ namespace BrnDirector
         bool mbDoingCloseup;        // +0x1CC  a close-up is currently running
         bool mbAllowCloseup;        // +0x1CD  close-ups may start (Construct: true)
         bool mbSuperSloMoCloseUp;   // +0x1CE  the current close-up is the deeper slow-mo variant
+
+        // The close-up tunables: static data members, non-const (DWARF BrnArbStateCrashMode.h class
+        // body, BrnArbStateCrashMode.cpp:41..43, printed `extern float32_t`); ARTIST .data
+        // 0x82CDA4D4 / 0x82CDA4D8 / 0x82CDA4DC, loaded from memory by Update.
+        static f32 KF_MIN_TIME_BETWEEN_CLOSEUPS;
+        static f32 KF_CLOSEUP_DURATION;
+        static f32 KF_CLOSEUP_BLEND_IN_DURATION;
     };
 }
 

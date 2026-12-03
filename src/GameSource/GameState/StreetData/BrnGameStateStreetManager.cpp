@@ -132,21 +132,20 @@ namespace
     // The console's bundle / resource names, read off the X360 rodata LoadStreetData's
     // switch loads (0x8234F630: `lis/addi` of the "STREETDATA.DAT" and "StreetData"
     // literals). Both legs use event id 1 (`li r?, 1`); pool 5 == the GameData pool.
-    const char* const KPC_STREET_DATA_FILE_NAME     = "STREETDATA.DAT";
-    const char* const KPC_STREET_DATA_RESOURCE_NAME = "StreetData";
+    #define KPC_STREET_DATA_FILE_NAME "STREETDATA.DAT"
+    #define KPC_STREET_DATA_RESOURCE_NAME "StreetData"
     const s32         KI_STREET_DATA_EVENT_ID       = 1;
     const s32         KI_STREET_DATA_POOL_ID        = 5;
 
     // LoadDistrictMap's own literals (asm 0x8234FBF8-FC28: the "Districts" rodata string,
     // `li r10, 1` == the event id, `li r10, 5` == the GameData pool). Same pool/event id as
     // the street-data leg above; named separately because they are that function's operands.
-    const char* const KPC_DISTRICT_MAP_RESOURCE_NAME = "Districts";
+    #define KPC_DISTRICT_MAP_RESOURCE_NAME "Districts"
     const s32         KI_DISTRICT_MAP_EVENT_ID       = 1;
     const s32         KI_DISTRICT_MAP_POOL_ID        = 5;
 
     // The X360 baked assert path/line for the meLoadStage default case.
-    const char* const KPC_STREET_MANAGER_FILE =
-        "..\\..\\..\\GameSource\\Gamestate/StreetData/BrnGameStateStreetManager.cpp";
+    #define KPC_STREET_MANAGER_FILE "..\\..\\..\\GameSource\\Gamestate/StreetData/BrnGameStateStreetManager.cpp"
 }
 
 namespace BrnGameState

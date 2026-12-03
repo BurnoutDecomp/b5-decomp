@@ -114,19 +114,12 @@ namespace BrnDirector
         ArbitratorState& GetCurrentState();
         const ArbitratorState& GetCurrentState() const;
 
-        // The state registered for a given EState index. The X360 reaches the embedded
-        // sub-states by their fixed interior offsets (e.g. container+0x1C60 == the crash-mode
-        // state) when a transition needs to query/hand-off a sibling; here that is the pointer
-        // table indexed by EState (seeded by ConstructAll). Declaration-only -- body forwards
-        // to mArrayOfStatePointers[leState].
-        ArbitratorState* GetState(EState leState) const;
-
-        // Make the given EState the active state (mpCurrentState = mArrayOfStatePointers[leState]
-        // == the source build's +0x35CC word store from the +0x35A0 pointer table). A state's
-        // Update inlines this after successfully Prepare()-ing the destination sibling, to hand
-        // the frame over (BrnArbStateCrashMode::Update's ACTIVE->post-event and
-        // CHANGING_TO_ROAMING->roaming edges). Declaration-only -- body forwards to the table.
-        void SetCurrentState(EState leState);
+        // DWARF h:98 / h:108 (header-inline): the pointer table by reference, and the hand-off
+        // store the arbitrator states inline after a successful Prepare() of the destination
+        // (ARTIST 0x82235984: `lwz r10,0x35B4(container)` / `stw r10,0x35CC(container)` with no
+        // check, i.e. mpCurrentState = mArrayOfStatePointers[leState]).
+        ArbitratorState* (&GetArrayOfStatePointers())[E_NUM_STATES] { return mArrayOfStatePointers; }
+        void ChangeToState(EState leState) { mpCurrentState = mArrayOfStatePointers[leState]; }
 
         // The shared ICE take-lists (race intro / post race / the three pause lists) this
         // container owns. ADDITIVE GROW (ArbStateCrashNav::Prepare @0x822660A8): the console
@@ -138,13 +131,11 @@ namespace BrnDirector
               SharedPlaylists& GetSharedPlaylists()       { return mSharedPlaylists; }
         const SharedPlaylists& GetSharedPlaylists() const { return mSharedPlaylists; }
 
-    private:
-        // The debug page registers per-state tweakables.
-        friend class DebugComponent;
-
         // Embedded BY VALUE, in the DWARF member order (which is the source build's
         // memory order). The pointer table indexes these by EState, NOT by declaration
-        // order (e.g. DriveThru is EState 0 but is declared near the end).
+        // order (e.g. DriveThru is EState 0 but is declared near the end). PUBLIC, as the DWARF
+        // places them (BrnDirectorArbitratorStateContainer.h:50..63 precede its `private:`): the
+        // states reach a sibling through the member (`mArbStatePostEvent.Prepare`), not a lookup.
         SharedPlaylists       mSharedPlaylists;
 
         ArbStateRoaming       mArbStateRoaming;
@@ -158,6 +149,10 @@ namespace BrnDirector
         ArbStateCarSelect     mArbStateCarSelect;
         ArbStateRankUp        mArbStateRankUp;
         ArbStateOnlineCarSelect mArbStateOnlineCarSelect;
+
+    private:
+        // The debug page registers per-state tweakables.
+        friend class DebugComponent;
 
         ArbitratorState*      mArrayOfStatePointers[E_NUM_STATES];
         ArbitratorState*      mpCurrentState;

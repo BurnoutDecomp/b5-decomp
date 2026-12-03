@@ -30,8 +30,7 @@ namespace
 const u32 KU_MAX_ACTIVE_RACE_CARS = 8u;
 
 // Assert source path baked into the X360 build for the start-location bounds checks.
-const char* const KPC_PARAMS_FILE =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\ModeManager/GameModes/BrnGameModeParams.h";
+#define KPC_PARAMS_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\ModeManager/GameModes/BrnGameModeParams.h"
 }
 
 // -----------------------------------------------------------------------------

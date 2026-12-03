@@ -52,14 +52,12 @@ namespace BrnGameState
 namespace
 {
     // The console's baked __FILE__ for this TU's asserts.
-    const char* const KAC_TQM_FILE =
-        "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
-        "../GameState/TriggerQueryManager/BrnTriggerQueryManager.cpp";
+    #define KAC_TQM_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\" "../GameState/TriggerQueryManager/BrnTriggerQueryManager.cpp"
 
     // The bundle + resource names, read straight out of the asm (`aTriggersDat` @0x823982A8,
     // `aTriggerdata` @0x823982F8). Both are the console's exact spellings.
-    const char* const KPC_TRIGGERS_FILE_NAME     = "Triggers.dat";
-    const char* const KPC_TRIGGER_RESOURCE_NAME  = "TriggerData";
+    #define KPC_TRIGGERS_FILE_NAME "Triggers.dat"
+    #define KPC_TRIGGER_RESOURCE_NAME "TriggerData"
 
     // The X360 immediates. The trigger legs use event id 1 (`li r28,1` at the top, reused as
     // both the LoadBundle and the acquire event id); the traffic leg uses 2 (`li r5,2`), which

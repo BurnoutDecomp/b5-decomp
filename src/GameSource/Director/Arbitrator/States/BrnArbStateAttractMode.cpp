@@ -20,7 +20,7 @@
 // the roaming state accepts a Prepare -- switches the arbitrator's current state to roaming and
 // releases itself. All member access is BY NAME; the camera copy goes through the road-runner
 // handle's named GetCamera() accessor (mirrors ArbStateRoaming / ArbStateCrashNav), and
-// the roaming hand-off goes through the state container's named GetState()/SetCurrentState().
+// the roaming hand-off goes through the container's embedded roaming state and ChangeToState().
 // ----------------------------------------------------------------------------
 
 namespace BrnDirector
@@ -142,14 +142,11 @@ namespace BrnDirector
 
             // X360: mpStateContainer + 0x1890 -> the embedded roaming state sub-object; virtual
             // call at vtable slot +4 (Prepare).
-            ArbitratorState* lpRoamingState =
-                lrSharedInfo.mpStateContainer->GetState(ArbitratorStateContainer::E_STATE_ROAMING);
-
-            if (lpRoamingState->Prepare(lrSharedInfo))
+            if (lrSharedInfo.mpStateContainer->mArbStateRoaming.Prepare(lrSharedInfo))
             {
                 // X360: lwz +0x35A4(mpStateContainer) -> stw +0x35CC(mpStateContainer) -- makes
                 // roaming the arbitrator's current state.
-                lrSharedInfo.mpStateContainer->SetCurrentState(ArbitratorStateContainer::E_STATE_ROAMING);
+                lrSharedInfo.mpStateContainer->ChangeToState(ArbitratorStateContainer::E_STATE_ROAMING);
                 // X360 tail: (*(*this+0xC))(this, info) -- the virtual Release call.
                 Release(lrSharedInfo);
             }

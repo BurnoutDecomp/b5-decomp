@@ -1857,8 +1857,7 @@ namespace BrnGameState
 // The verbatim X360-baked source path every assert in this class shares (the string the exports
 // show as aDP4B5MainBurno_70). Kept for the record; CGS_ASSERT supplies __FILE__/__LINE__ itself,
 // and the console's own line number is quoted at each site.
-static const char* const KAC_MODEMANAGER_FILE =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/ModeManager/BrnModeManager.cpp";
+#define KAC_MODEMANAGER_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/ModeManager/BrnModeManager.cpp"
 
 // ---------------------------------------------------------------------------
 // The per-mode pre-race countdown table. GetCountdownTimeForMode @0x82327D10 indexes

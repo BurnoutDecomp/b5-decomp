@@ -48,8 +48,7 @@
 namespace BrnProgression
 {
 // The verbatim X360-baked source path this TU's asserts reference.
-static const char* const KAC_PROGMGR_FILE =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/Progression/BrnProgressionManager.cpp";
+#define KAC_PROGMGR_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/Progression/BrnProgressionManager.cpp"
 
 // [stuntrace waveB CLOSURE round] GetStuntRunScoreTarget's rounding precision. X360 @0x8237BDF4
 // `lfs f31, flt_82001D9C` feeds it as the second argument to
@@ -95,9 +94,9 @@ ProgressionManager::ProgressionManager()
 namespace
 {
     // The console's bundle/resource names, read off the X360 rodata the switch loads.
-    const char* const KPC_PROGRESSION_FILE_NAME     = "Progression.dat";
-    const char* const KPC_BTT_PROGRESSION_FILE_NAME = "BttProgression.dat";
-    const char* const KPC_PROGRESSION_RESOURCE_NAME = "ProgressionData";
+    #define KPC_PROGRESSION_FILE_NAME "Progression.dat"
+    #define KPC_BTT_PROGRESSION_FILE_NAME "BttProgression.dat"
+    #define KPC_PROGRESSION_RESOURCE_NAME "ProgressionData"
 
     // Both legs use event id 1 (`li r28, 1`); pool 5 == the GameData pool.
     const s32 KI_PROGRESSION_EVENT_ID = 1;
@@ -2003,8 +2002,7 @@ void ProgressionManager::SendGameCompletionResults(CgsModule::VariableEventQueue
 
 // The console's baked assert path for BrnProgressionManager.cpp (this partfile's console home),
 // so the file/line in the log stay the binary's rather than this TU's.
-static const char* const KAC_COMPLETION_FILE =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/Progression/BrnProgressionManager.cpp";
+#define KAC_COMPLETION_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/Progression/BrnProgressionManager.cpp"
 
 namespace
 {
@@ -2456,8 +2454,7 @@ namespace
 {
 // The verbatim X360-baked source path this TU's asserts reference (identical spelling to
 // BrnProgressionManager.cpp's own KAC_PROGMGR_FILE -- the console homes these functions there).
-const char* const KAC_PROGMGR_FILE =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/Progression/BrnProgressionManager.cpp";
+#define KAC_PROGMGR_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/Progression/BrnProgressionManager.cpp"
 
 // ---------------------------------------------------------------------------------------
 // Action ids posted by OnEventFinishUpdateProfile (X360 `li r5` immediates + the byte size
@@ -3046,10 +3043,8 @@ namespace
     // The console's own baked assert locations (BeginAssert/FireAssert/EndAssert is called
     // directly rather than through CGS_ASSERT so the file/line stay the binary's, not this
     // TU's -- the same treatment BrnGameActionData.cpp's Construct uses).
-    const char* const KAC_PROGRESSION_MANAGER_CPP =
-        "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/Progression/BrnProgressionManager.cpp";
-    const char* const KAC_STUNT_MANAGER_H =
-        "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\offences\\BrnStuntManager.h";
+    #define KAC_PROGRESSION_MANAGER_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/Progression/BrnProgressionManager.cpp"
+    #define KAC_STUNT_MANAGER_H "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\offences\\BrnStuntManager.h"
 }
 
 // ===================================================================================
@@ -3557,8 +3552,8 @@ namespace
     // header documents at length, and the reason the 5-parameter overload is the console's real
     // signature. IMAGE-CITED: image.bin (offset == VA - 0x82000000, big-endian) at 0x1C98 reads
     // 3F 80 00 00 == 1.0f, the CPU budget in milliseconds. Page 5 is `li r4, 5`.
-    const char* const KPC_PRE_WORLD_MONITOR_NAME   = "Prog: Pre-World Up";
-    const char* const KPC_POST_WORLD_MONITOR_NAME  = "Prog: Post-World Up";
+    #define KPC_PRE_WORLD_MONITOR_NAME "Prog: Pre-World Up"
+    #define KPC_POST_WORLD_MONITOR_NAME "Prog: Post-World Up"
     const f32         KF_PROGRESSION_CPU_BUDGET_MS = 1.0f;              // flt_82001C98
 
     // ---- the two zero-seeded float holds ----------------------------------------------------
@@ -5413,8 +5408,7 @@ namespace
 {
     // The console's own baked assert location (BeginAssert/FireAssert/EndAssert called directly
     // so the file/line stay the binary's -- the _PreWorldUpdate / _GameStats treatment).
-    const char* const KAC_PROGRESSION_MANAGER_CPP_R =
-        "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/Progression/BrnProgressionManager.cpp";
+    #define KAC_PROGRESSION_MANAGER_CPP_R "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/Progression/BrnProgressionManager.cpp"
 
     // One-shot park reporter (campaign house rule: a park must be visible, not silent).
     void ParkOnceRivals(bool& lrbAlreadySaid, const char* lpcMessage)
@@ -5950,8 +5944,7 @@ namespace BrnProgression
 namespace GsmIO = BrnGameState::GameStateModuleIO;
 
 // The console's baked assert path for BrnProgressionManager.cpp (this partfile's console home).
-static const char* const KAC_UNLOCKS_FILE =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/Progression/BrnProgressionManager.cpp";
+#define KAC_UNLOCKS_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/Progression/BrnProgressionManager.cpp"
 
 // flt_82001CC0 == 0.0f -- the "this car has never been deformed" comparand in UnlockSpecialCars.
 static const f32 KF_NO_UNLOCK_DEFORMATION = 0.0f;

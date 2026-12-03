@@ -36,12 +36,9 @@ namespace BrnGameState
 
 
 // The verbatim X360-baked source path the asserts reference (every assert in this TU shares it).
-static const char* const KAC_CSM_FILE =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/CarSelect/BrnCarSelectManager.cpp";
-static const char* const KAC_SPAWNLOC_FILE =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\sharedclasses\\trigger\\BrnSpawnLocation.h";
-static const char* const KAC_BRNPROFILE_FILE =
-    "..\\..\\..\\GameSource\\GameState/Progression/BrnProfile.h";
+#define KAC_CSM_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/CarSelect/BrnCarSelectManager.cpp"
+#define KAC_SPAWNLOC_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\sharedclasses\\trigger\\BrnSpawnLocation.h"
+#define KAC_BRNPROFILE_FILE "..\\..\\..\\GameSource\\GameState/Progression/BrnProfile.h"
 
 // flt_82029BB8 == 0.85: the deform DEBUG_UnlockCarsForTesting stamps onto a force-unlocked trophy car.
 static const f32 KF_DEBUG_TROPHY_CAR_DEFORM = 0.85f;

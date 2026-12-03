@@ -263,7 +263,7 @@ namespace BrnDirector
         case E_STATE_PRE_NORMAL:
             // X360: `*(arb+14556) = *(arb+14516)` -- container +0x35CC = container +0x35A4,
             // i.e. mpCurrentState = mArrayOfStatePointers[1] == the ROAMING slot.
-            mStateContainer.SetCurrentState(ArbitratorStateContainer::E_STATE_ROAMING);
+            mStateContainer.ChangeToState(ArbitratorStateContainer::E_STATE_ROAMING);
             meState = E_STATE_NORMAL;
             // fall through -- the X360 jumps straight into the NORMAL body this same frame.
             // Fall through.
@@ -302,7 +302,7 @@ namespace BrnDirector
             // ends the startup cover. ConstructAll @0x8224F088/0x8224F0B0 maps
             // container+0x2F70 to pointer-table slot8, E_STATE_CAR_SELECT.
             if (&mStateContainer.GetCurrentState() ==
-                    mStateContainer.GetState(ArbitratorStateContainer::E_STATE_CAR_SELECT) &&
+                    &mStateContainer.mArbStateCarSelect &&
                 GetNormalCamera().GetState().IsFlagSet(Camera::CameraState::E_FLAG_VALID))
             {
                 mbStartOfGame = false;
