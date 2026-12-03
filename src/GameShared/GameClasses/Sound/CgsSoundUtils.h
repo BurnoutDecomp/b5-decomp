@@ -103,14 +103,16 @@ struct Average
 
     T GetAverage() const { return mfAverage; }
 
-    void Flush(const T& lValue)
+    // ARTIST's inlined copies (HybridExhaustControl::UpdateDeltaRPM 0x826B35A4..0x826B35C0): the average is
+    // stored first, then the points through a u8 counter, then the cursor reset.
+    void Flush(T lValue)   // by value (DWARF `Flush(float)`, :640): the sample is not reloaded in the loop
     {
-        for (u32 lu = 0; lu < tuNumPoints; ++lu)
+        mfAverage = lValue;
+        for (u8 lu8 = 0; lu8 < tuNumPoints; ++lu8)
         {
-            maPoints[lu] = lValue;
+            maPoints[lu8] = lValue;
         }
         muNextPoint = 0;
-        mfAverage   = lValue;
     }
 
     // Record a new sample and refresh the cached window mean. ARTIST-anchored
