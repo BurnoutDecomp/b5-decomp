@@ -33,6 +33,36 @@ namespace vpu
         return __vrlimi(packed, z, 2, (ZAXIS + 2) & 3);
     }
 
+    // LegacySrc vector_intrinsic_operation_inline.h:183 (DecFIGS DWARF :186), the four-lane create:
+    // temp0 = vperm(x, y, {X0, X0, X, Y+4}), temp1 = vperm(z, w, {Z, W+4, X0, X0}), vsldoi(temp0, temp1, 8).
+    // Xenon form: ARTIST Frustum::GetPlaneByIndex 0x8274EFE8 (controls 0x82CDA3C0 = 00010203 00010203
+    // 00010203 14151617 and 0x82CDA400 = 08090A0B 1C1D1E1F 00010203 00010203, vsldoi 8 at 0x8274F09C).
+    template<VectorAxis XAXIS, VectorAxis YAXIS, VectorAxis ZAXIS, VectorAxis WAXIS>
+    inline VectorIntrinsic _asmCreateVectorAxis(VectorIntrinsicInParam x,
+                                               VectorIntrinsicInParam y,
+                                               VectorIntrinsicInParam z,
+                                               VectorIntrinsicInParam w)
+    {
+        const uint32_t byteStride = 0x04040404;
+        static const CGS_ALIGN(16) uint32_t xy[] =
+        {
+            0x00010203,
+            0x00010203,
+            0x00010203 + byteStride * XAXIS,
+            0x10111213 + byteStride * YAXIS,
+        };
+        static const CGS_ALIGN(16) uint32_t zw[] =
+        {
+            0x00010203 + byteStride * ZAXIS,
+            0x10111213 + byteStride * WAXIS,
+            0x00010203,
+            0x00010203,
+        };
+        const VectorIntrinsic temp0 = __vperm(x, y, __lvx(xy, 0));
+        const VectorIntrinsic temp1 = __vperm(z, w, __lvx(zw, 0));
+        return __vsldoi(temp0, temp1, 8);
+    }
+
     // rwmath vpu/detail/<platform>/vector_intrinsic_operation_macros.h (DecFIGS ps3/ppu :11, LegacySrc
     // ps3/ppu/vector_intrinsic_operation_macros.h): the scalar broadcast the Vector3 operators call. The PPU
     // body is a union fill; the Xenon one stores { f } with three zero words, loads it and splats lane 0

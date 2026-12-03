@@ -39,7 +39,8 @@ inline void Vector4::Set(VecFloat::InParam x, VecFloat::InParam y, VecFloat::InP
 inline void Vector4::Set(VecFloatRefIndex::InParam x, VecFloatRefIndex::InParam y,
                          VecFloatRefIndex::InParam z, VecFloatRefIndex::InParam w)
 {
-    // broadcast each referenced lane then the same assemble.
+    // broadcast each referenced lane then the same assemble. Still scalar: no DWARF function lists this
+    // Set inlined, so no ARTIST site attests its Xenon form (the constructor below has one).
     mV.v[0] = x.mV.v[x.mIndex];
     mV.v[1] = y.mV.v[y.mIndex];
     mV.v[2] = z.mV.v[z.mIndex];
@@ -201,10 +202,15 @@ inline Vector4::Vector4(VecFloat::InParam x, VecFloat::InParam y, VecFloat::InPa
 inline Vector4::Vector4(VecFloatRefIndex::InParam x, VecFloatRefIndex::InParam y,
                         VecFloatRefIndex::InParam z, VecFloatRefIndex::InParam w)
 {
-    mV.v[0] = x.mV.v[x.mIndex];
-    mV.v[1] = y.mV.v[y.mIndex];
-    mV.v[2] = z.mV.v[z.mIndex];
-    mV.v[3] = w.mV.v[w.mIndex];
+    // rwmath vector4_type_inline.h:190 (LegacySrc 1.02.00 text; DecFIGS DWARF :203, locals xV..wV :206): the
+    // four lvsl/vspltw splats + vperm, then the four-lane _asmCreateVectorAxis<X, Y, Z, W>. ARTIST Frustum::GetPlaneByIndex 0x8274EFE8 (lvsl 0x8274F058,
+    // vspltw, four vperm splats, controls 0x82CDA400 / 0x82CDA3C0, vsldoi 8).
+    VectorIntrinsic xV, yV, zV, wV;
+    { VectorIntrinsic permConstant = __vspltw(__lvsl(0, (4*(int)(x.mIndex))), 0); xV = __vperm(x.mV, x.mV, permConstant); }
+    { VectorIntrinsic permConstant = __vspltw(__lvsl(0, (4*(int)(y.mIndex))), 0); yV = __vperm(y.mV, y.mV, permConstant); }
+    { VectorIntrinsic permConstant = __vspltw(__lvsl(0, (4*(int)(z.mIndex))), 0); zV = __vperm(z.mV, z.mV, permConstant); }
+    { VectorIntrinsic permConstant = __vspltw(__lvsl(0, (4*(int)(w.mIndex))), 0); wV = __vperm(w.mV, w.mV, permConstant); }
+    mV = _asmCreateVectorAxis<VectorAxisX, VectorAxisY, VectorAxisZ, VectorAxisW>(xV, yV, zV, wV);
 }
 
 template<VectorAxis XSRC_INDEX, VectorAxis YSRC_INDEX, VectorAxis ZSRC_INDEX, VectorAxis WSRC_INDEX>
