@@ -5,6 +5,9 @@
 #include "GameSource/BurnoutConstants.h"                  // EActiveRaceCarIndex
 #include "GameShared/GameClasses/Module/CgsEventQueue.h"  // CgsModule::EventQueue<T,N>
 #include "SharedClasses/Traffic/BrnTrafficSharedConstants.h"  // BrnTraffic::KU_MAX_HULLS_IN_PVS
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT_AT
+
+#define CGS_ARTIST_BRNTRAFFICNETWORKINTERFACES_H_FILE "..\\..\\..\\GameSource\\World/EntityModules/TrafficEntityModule/SharedIO/BrnTrafficNetworkInterfaces.h"
 
 namespace BrnTraffic
 {
@@ -94,5 +97,30 @@ namespace BrnTrafficIO
         u16               muHash;                                   // :181 (offset 0x80)
         u32               muHashUpdateFrame;                        // :182 (offset 0x84)
     };
+
+    // :407/:421/:434 -- the three asserting getters are defined in this header (their assertions
+    // name it, not the .cpp), so ARTIST inlines them into TrafficManager (0x825512E0 and
+    // 0x825515F4 read the table at this+0x6C after the mbActiveHullsValid check) and keeps one
+    // out-of-line copy of each (0x82542438 / 0x82542490 / 0x825424E8).
+    inline u16 TrafficNetworkOutputInterface::GetDataHash() const
+    {
+        CGS_ASSERT_AT(mbHashValid,
+            "mbHashValid", CGS_ARTIST_BRNTRAFFICNETWORKINTERFACES_H_FILE, 407 /* ARTIST 0x82542460 */);
+        return muHash;
+    }
+
+    inline u32 TrafficNetworkOutputInterface::GetUpdateFrameForHash() const
+    {
+        CGS_ASSERT_AT(mbHashValid,
+            "mbHashValid", CGS_ARTIST_BRNTRAFFICNETWORKINTERFACES_H_FILE, 421 /* ARTIST 0x825424B8 */);
+        return muHashUpdateFrame;
+    }
+
+    inline const u16* TrafficNetworkOutputInterface::GetActiveHulls() const
+    {
+        CGS_ASSERT_AT(mbActiveHullsValid,
+            "mbActiveHullsValid", CGS_ARTIST_BRNTRAFFICNETWORKINTERFACES_H_FILE, 434 /* ARTIST 0x82542510 */);
+        return mau16ActiveHulls;
+    }
 }
 }

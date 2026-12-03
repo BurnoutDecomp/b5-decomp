@@ -23,14 +23,6 @@
 namespace CgsNetwork
 {
 
-ServerInterfaceQuickJoinParamsBase::ServerInterfaceQuickJoinParamsBase()
-{
-}
-
-ServerInterfaceQuickJoinParamsBase::~ServerInterfaceQuickJoinParamsBase()
-{
-}
-
 bool ServerInterfaceQuickJoinParamsBase::Prepare()
 {
     miNumParameters = 0;
@@ -63,10 +55,6 @@ void ServerInterfaceQuickJoinParamsBase::SerialiseToString(char* lpcRecord, s32 
         TagFieldSetNumber(lpcRecord, liRecLen, "SET", 1);
     }
     TagFieldSetNumber(lpcRecord, liRecLen, "FORCE_LEAVE", 1);
-}
-
-ServerInterfaceQuickJoinParamsX360::ServerInterfaceQuickJoinParamsX360()
-{
 }
 
 bool ServerInterfaceQuickJoinParamsX360::Prepare()

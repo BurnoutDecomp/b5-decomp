@@ -112,9 +112,9 @@ namespace BrnNetwork
         static void _SelectedRoutesMessageArrivedCallback( CgsNetwork::ReliableMessage* lpMessage,
                                                            NetworkPlayerID lSendingPlayerID,
                                                            void* lpUserData );
-        static void _SelectedRoutesMessageDeliveredCallback( bool lbDelivered, bool lbWasReliable,
-                                                            CgsNetwork::SignalMessage* lpMessage,
-                                                            NetworkPlayerID lToPlayerID,
+        static void _SelectedRoutesMessageDeliveredCallback( bool lbSuccess, bool lbFakeNack,
+                                                            CgsNetwork::SignalMessage* lpAck,
+                                                            NetworkPlayerID lRecvingPlayerID,
                                                             void* lpUserData );
 
         // --- members (DWARF-ordered) ---------------------------------------------------

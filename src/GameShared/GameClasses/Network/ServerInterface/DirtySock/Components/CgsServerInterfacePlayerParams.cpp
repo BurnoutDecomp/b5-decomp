@@ -53,11 +53,9 @@ void ServerInterfacePlayerParamsBase::SerialiseToString(char* lpcRecord, s32 liR
         "strlen( GetPattern() ) < (size_t) GetPatternLength()",
         CGS_ARTIST_FILE, 108 /* ARTIST 0x8287A19C */);
 
-    const char* lpcPattern = GetPattern();
-    const u32   luDataSize = GetDataSize();
-    const void* lpData     = const_cast<ServerInterfacePlayerParamsBase*>(this)->GetData();
-    TagFieldSetStructure(lpcRecord, liRecLen, "USERPARAMS",
-                         lpData, static_cast<s32>(luDataSize), lpcPattern);
+    // This function is const, so the const GetData() overload (vtable slot +0x10, ARTIST 0x8287A1DC)
+    // is the one called; the arguments evaluate right to left.
+    TagFieldSetStructure(lpcRecord, liRecLen, "USERPARAMS", GetData(), GetDataSize(), GetPattern());
 
     TagFieldSetNumber(lpcRecord, liRecLen, "USERFLAGS", static_cast<s32>(muFlags));
 }

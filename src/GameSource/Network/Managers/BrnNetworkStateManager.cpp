@@ -816,7 +816,7 @@ namespace BrnNetwork
                             if (lFreeBurnCarID != mNewCarData.mCarModelId)
                             {
                                 lLocalPlayerParams.SetFreeBurnCarID(mNewCarData.mCarModelId);
-                                lLocalPlayerParams.SetIsCarDeformed(!(mNewCarData.mfDeformAmount < 0.85f));
+                                lLocalPlayerParams.SetIsCarDeformed(mNewCarData.mfDeformAmount);
                                 lbParamsUpdated = true;
                             }
                             mNewCarData.mbValid = false;
@@ -1094,9 +1094,14 @@ namespace BrnNetwork
                                            NetworkPlayerID lNewHostID,
                                            void* lpUserData)
     {
+        // Function-scope locals as DWARF BrnNetworkStateManager.cpp:5404-5406 declares them.
+        StateManager*                                  lpStateManager;
+        BrnNetworkModuleIO::NetworkOutHostChangedEvent lNewHostEvent;
+        NetworkPlayerID                                lNetworkPlayerID;
+
         (void)lpTimerStatus;
 
-        StateManager* lpStateManager = static_cast<StateManager*>(lpUserData);
+        lpStateManager = static_cast<StateManager*>(lpUserData);
         CGS_ASSERT_AT(lpStateManager != 0,
             "lpStateManager",
             CGS_ARTIST_FILE, 5589 /* ARTIST 0x82563354 */);
@@ -1107,13 +1112,19 @@ namespace BrnNetwork
             "lpStateManager->mpNetworkManager->GetPlayerManager()",
             CGS_ARTIST_FILE, 5591 /* ARTIST 0x825633A4 */);
 
-        const NetworkPlayerID lLocalPlayerID =
-            lpStateManager->mpNetworkManager->GetPlayerManager()->GetLocalPlayerID();
-        const bool lbHaveLocalPlayer = (lLocalPlayerID != CgsNetwork::K_INVALID_PLAYER_ID);
-
-        BrnNetworkModuleIO::NetworkOutHostChangedEvent lHostChangedEvent;
-        lHostChangedEvent.mbIsLocalPlayerNowHost = lbHaveLocalPlayer && (lNewHostID == lLocalPlayerID);
-        lHostChangedEvent.mbIsFirstHost          = (lOldHostID == CgsNetwork::K_INVALID_PLAYER_ID);
+        // The inlined GetNextLocalPlayerID (ARTIST 0x825633B4..0x825633E8: id seeded -1, then the bool).
+        lNetworkPlayerID = CgsNetwork::KI_INVALID_PLAYER_ID;
+        const bool lbHaveLocalPlayer =
+            lpStateManager->mpNetworkManager->GetPlayerManager()->GetNextLocalPlayerID(&lNetworkPlayerID);
+        if (lbHaveLocalPlayer)
+        {
+            lNewHostEvent.mbIsLocalPlayerNowHost = (lNetworkPlayerID == lNewHostID);
+        }
+        else
+        {
+            lNewHostEvent.mbIsLocalPlayerNowHost = false;
+        }
+        lNewHostEvent.mbIsFirstHost          = (lOldHostID == CgsNetwork::K_INVALID_PLAYER_ID);
 
         CGS_ASSERT_AT(lpStateManager->mpNetworkModule != 0,
             "lpStateManager->mpNetworkModule",
@@ -1121,7 +1132,7 @@ namespace BrnNetwork
         CGS_ASSERT_AT(lpStateManager->mpNetworkModule->GetNetworkEventQueue() != 0,
             "lpStateManager->mpNetworkModule->GetNetworkEventQueue()",
             CGS_ARTIST_FILE, 5612 /* ARTIST 0x8256344C */);
-        lpStateManager->mpNetworkModule->GetNetworkEventQueue()->AddEvent(lHostChangedEvent);
+        lpStateManager->mpNetworkModule->GetNetworkEventQueue()->AddEvent(lNewHostEvent);
     }
 
     // -----------------------------------------------------------------------------------
@@ -1551,7 +1562,46 @@ namespace BrnNetwork
             "lpStateManager->mpNetworkManager",
             CGS_ARTIST_FILE, 3402 /* ARTIST 0x8256E7C8 */);
 
-        if (!lbSuccess)
+        if (lbSuccess)
+        {
+            lpStateManager->mpNetworkManager->OnLeaveGame();
+
+            BrnGui::GuiEventNetworkPlayerImage lNetworkPlayerImageEvent;
+            lNetworkPlayerImageEvent.mpTexture      = 0;
+            lNetworkPlayerImageEvent.miTextureIndex = -1;
+            lpStateManager->mpNetworkModule->AddOutputGuiEvent(lNetworkPlayerImageEvent);
+
+            lpStateManager->mpNetworkManager->GetCamera()->RequestFeed(CgsNetwork::K_INVALID_PLAYER_ID);
+
+            CGS_ASSERT_AT(lpStateManager->mpNetworkModule != 0,
+                "lpStateManager->mpNetworkModule",
+                CGS_ARTIST_FILE, 3418 /* ARTIST 0x8256E834 */);
+            CGS_ASSERT_AT(lpStateManager->mpNetworkModule->GetGameStateToNetworkInterface() != 0,
+                "lpStateManager->mpNetworkModule->GetGameStateToNetworkInterface()",
+                CGS_ARTIST_FILE, 3419 /* ARTIST 0x8256E860 */);
+
+            if (!GsmIO::IsOnlineFreeBurnLobby(lpStateManager->mpNetworkModule->GetGameStateToNetworkInterface()->GetCurrentGameMode()))
+            {
+                const GsmIO::EGameModeType leGameMode =
+                    lpStateManager->mpNetworkModule->GetGameStateToNetworkInterface()->GetCurrentGameMode();
+                if (GsmIO::IsOnlineEvent(leGameMode))
+                {
+                    GsmIO::ChangePlayerCarEvent lChangeCarEvent;
+                    lChangeCarEvent.mCarModelId         = lpStateManager->mpNetworkManager->GetFreeBurnCarID();
+                    lChangeCarEvent.mWheelModelId       = lpStateManager->mpNetworkManager->GetFreeBurnWheelID();
+                    lChangeCarEvent.mbResetPlayerCamera = false;
+                    lChangeCarEvent.mbKeepResetSection  = true;
+                    lpStateManager->mpNetworkModule->GetGameEventQueue()->AddGameEvent(lChangeCarEvent);
+                }
+            }
+
+            lpStateManager->mpNetworkManager->CaptureTelemetryEvent(E_TELEMETRY_NETWORK_GAME_LEFT, 0);
+            lpStateManager->mpNetworkManager->GetVersionDisplay()->SetGameServerGame(false);
+            lpStateManager->mpNetworkManager->GetStartTimeManager()->PrepareStartTime();
+
+            lpStateManager->SuspendToLeaveGame(E_LEFT_GAME_REASON_LEFT, CgsNetwork::E_KICKREASON_COUNT);
+        }
+        else
         {
             lpStateManager->mpNetworkManager->GetServerInterface()->ClearLastError(CgsNetwork::E_COMPONENTS_GAMES);
 
@@ -1559,45 +1609,7 @@ namespace BrnNetwork
             lpStateManager->mpNetworkModule->AddOutputGuiEvent(lLeavingFailedEvent);
 
             lpStateManager->meState = E_STATE_COUNT;
-            return;
         }
-
-        lpStateManager->mpNetworkManager->OnLeaveGame();
-
-        BrnGui::GuiEventNetworkPlayerImage lNetworkPlayerImageEvent;
-        lNetworkPlayerImageEvent.mpTexture      = 0;
-        lNetworkPlayerImageEvent.miTextureIndex = -1;
-        lpStateManager->mpNetworkModule->AddOutputGuiEvent(lNetworkPlayerImageEvent);
-
-        lpStateManager->mpNetworkManager->GetCamera()->RequestFeed(CgsNetwork::K_INVALID_PLAYER_ID);
-
-        CGS_ASSERT_AT(lpStateManager->mpNetworkModule != 0,
-            "lpStateManager->mpNetworkModule",
-            CGS_ARTIST_FILE, 3418 /* ARTIST 0x8256E834 */);
-        CGS_ASSERT_AT(lpStateManager->mpNetworkModule->GetGameStateToNetworkInterface() != 0,
-            "lpStateManager->mpNetworkModule->GetGameStateToNetworkInterface()",
-            CGS_ARTIST_FILE, 3419 /* ARTIST 0x8256E860 */);
-
-        if (!GsmIO::IsOnlineFreeBurnLobby(lpStateManager->mpNetworkModule->GetGameStateToNetworkInterface()->GetCurrentGameMode()))
-        {
-            const GsmIO::EGameModeType leGameMode =
-                lpStateManager->mpNetworkModule->GetGameStateToNetworkInterface()->GetCurrentGameMode();
-            if (leGameMode >= GsmIO::E_MODE_ONLINE_MODE_START && leGameMode <= GsmIO::E_MODE_ONLINE_MODE_END)
-            {
-                GsmIO::ChangePlayerCarEvent lChangeCarEvent;
-                lChangeCarEvent.mCarModelId         = lpStateManager->mpNetworkManager->GetFreeBurnCarID();
-                lChangeCarEvent.mWheelModelId       = lpStateManager->mpNetworkManager->GetFreeBurnWheelID();
-                lChangeCarEvent.mbResetPlayerCamera = false;
-                lChangeCarEvent.mbKeepResetSection  = true;
-                lpStateManager->mpNetworkModule->GetGameEventQueue()->AddGameEvent(lChangeCarEvent);
-            }
-        }
-
-        lpStateManager->mpNetworkManager->CaptureTelemetryEvent(E_TELEMETRY_NETWORK_GAME_LEFT, 0);
-        lpStateManager->mpNetworkManager->GetVersionDisplay()->SetGameServerGame(false);
-        lpStateManager->mpNetworkManager->GetStartTimeManager()->PrepareStartTime();
-
-        lpStateManager->SuspendToLeaveGame(E_LEFT_GAME_REASON_LEFT, CgsNetwork::E_KICKREASON_COUNT);
     }
 
     // -----------------------------------------------------------------------------------
@@ -1988,8 +2000,8 @@ namespace BrnNetwork
         // The reference's inline StartNetworkGameEvent::SetLocalNetworkPlayerID (assert, then
         // store); BrnGameEvents.h does not declare it yet.
         const NetworkPlayerID lLocalNetworkPlayerID = mpNetworkManager->GetPlayerManager()->GetLocalPlayerID();
-        CGS_ASSERT(lLocalNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
-                   "lLocalNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID");
+        CGS_ASSERT_AT(lLocalNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
+                   "lLocalNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 1991);
         lEvent.mLocalNetworkPlayerID = lLocalNetworkPlayerID;
 
         s32             liGridPosition = 0;
@@ -3139,7 +3151,7 @@ namespace BrnNetwork
                     const GsmIO::EGameModeType leGameMode = lpPrepareForModeAction->GetGameModeParams()->GetGameModeType();
                     const bool lbLobbyModeSwitch =
                         lpPrepareForModeAction->IsMovingBetweenOnlineLobbyModes() &&
-                        (leGameMode == GsmIO::E_MODE_ONLINE_FREE_BURN_LOBBY || leGameMode == GsmIO::E_MODE_ONLINE_SHOWTIME);
+                        GsmIO::IsOnlineFreeBurnLobby(leGameMode);
 
                     if (!lbLobbyModeSwitch)
                     {
@@ -3159,7 +3171,7 @@ namespace BrnNetwork
 
                         // The lobby modes start at once; every other mode leaves the configured gap.
                         const GsmIO::EGameModeType leStartMode = lpPrepareForModeAction->GetGameModeParams()->GetGameModeType();
-                        if (leStartMode == GsmIO::E_MODE_ONLINE_FREE_BURN_LOBBY || leStartMode == GsmIO::E_MODE_ONLINE_SHOWTIME)
+                        if (GsmIO::IsOnlineFreeBurnLobby(leStartMode))
                         {
                             mpNetworkManager->GetStartTimeManager()->SetGapTillStartTime(CgsSystem::Time(0.0f));
                         }
@@ -3190,7 +3202,7 @@ namespace BrnNetwork
                 // Online showtime holds the traffic restart; every other mode releases it.
                 const GsmIO::EGameModeType leModeType = lpPrepareForModeAction->GetGameModeParams()->GetGameModeType();
                 if ((leModeType == GsmIO::E_MODE_OFFLINE_SHOWTIME || leModeType == GsmIO::E_MODE_ONLINE_SHOWTIME) &&
-                    leModeType >= GsmIO::E_MODE_ONLINE_MODE_START && leModeType <= GsmIO::E_MODE_ONLINE_MODE_END)
+                    GsmIO::IsOnlineEvent(leModeType))
                 {
                     mpNetworkManager->GetTrafficManager()->SuppressTrafficRestart(true);
                 }
@@ -3211,7 +3223,7 @@ namespace BrnNetwork
                 if (lpStartModeIntro->meGameMode == GsmIO::E_MODE_ONLINE_FUGITIVE)
                 {
                     CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 1872);
-                    CGS_ASSERT(mpNetworkManager->GetVoIPManager() != 0, "mpNetworkManager->GetVoIPManager()");
+                    CGS_ASSERT_AT(mpNetworkManager->GetVoIPManager() != 0, "mpNetworkManager->GetVoIPManager()", CGS_ARTIST_FILE, 3214);
                     CGS_ASSERT_AT(mpNetworkManager->GetPlayerManager() != 0, "mpNetworkManager->GetPlayerManager()", CGS_ARTIST_FILE, 1956);
 
                     const NetworkPlayerID lLocalPlayerID = mpNetworkManager->GetPlayerManager()->GetLocalPlayerID();
@@ -3252,8 +3264,7 @@ namespace BrnNetwork
             {
                 const GsmIO::StopModeIntroAction* lpStopIntroAction =
                     reinterpret_cast<const GsmIO::StopModeIntroAction*>(lpAction);
-                if (lpStopIntroAction->meGameMode >= GsmIO::E_MODE_ONLINE_MODE_START &&
-                    lpStopIntroAction->meGameMode <= GsmIO::E_MODE_ONLINE_MODE_END)
+                if (GsmIO::IsOnlineEvent(lpStopIntroAction->meGameMode))
                 {
                     IntroStopped(lpStopIntroAction);
                 }
@@ -3264,8 +3275,7 @@ namespace BrnNetwork
             {
                 const GsmIO::MarkedManLoadedAction* lpMarkedManLoadedAction =
                     reinterpret_cast<const GsmIO::MarkedManLoadedAction*>(lpAction);
-                if (lpMarkedManLoadedAction->meGameMode >= GsmIO::E_MODE_ONLINE_MODE_START &&
-                    lpMarkedManLoadedAction->meGameMode <= GsmIO::E_MODE_ONLINE_MODE_END)
+                if (GsmIO::IsOnlineEvent(lpMarkedManLoadedAction->meGameMode))
                 {
                     MarkedManLoaded(lpMarkedManLoadedAction);
                 }
@@ -3298,8 +3308,7 @@ namespace BrnNetwork
                 // The console also writes two progress lines to the network debug log here;
                 // that log stream has no home in the tree, so only the behaviour is kept.
                 if (lpFinishedModeAction->mbIsOnlineGameMode &&
-                    lpFinishedModeAction->meFinishedGameModeType != GsmIO::E_MODE_ONLINE_FREE_BURN_LOBBY &&
-                    lpFinishedModeAction->meFinishedGameModeType != GsmIO::E_MODE_ONLINE_SHOWTIME)
+                    !GsmIO::IsOnlineFreeBurnLobby(lpFinishedModeAction->meFinishedGameModeType))
                 {
                     const NetworkPlayerID lLocalNetworkPlayerID = mpNetworkManager->GetPlayerManager()->GetLocalPlayerID();
                     if (lLocalNetworkPlayerID != -1)
@@ -3318,8 +3327,7 @@ namespace BrnNetwork
                 CGS_ASSERT_AT(lpShowModeResultsAction != 0, "lpShowModeResultsAction", CGS_ARTIST_FILE, 1856);
 
                 if (lpShowModeResultsAction->mbIsOnlinePostEvent &&
-                    lpShowModeResultsAction->meGameModeType != GsmIO::E_MODE_ONLINE_FREE_BURN_LOBBY &&
-                    lpShowModeResultsAction->meGameModeType != GsmIO::E_MODE_ONLINE_SHOWTIME)
+                    !GsmIO::IsOnlineFreeBurnLobby(lpShowModeResultsAction->meGameModeType))
                 {
                     meState = E_STATE_WAIT_POST_ROUND;
                     mpNetworkManager->GetPostRoundManager()->StartProcess(PostRoundManager::E_PROCESS_END_ROUND,
@@ -3332,7 +3340,7 @@ namespace BrnNetwork
                 if (lpShowModeResultsAction->meGameModeType == GsmIO::E_MODE_ONLINE_FUGITIVE)
                 {
                     CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 1954);
-                    CGS_ASSERT(mpNetworkManager->GetVoIPManager() != 0, "mpNetworkManager->GetVoIPManager()");
+                    CGS_ASSERT_AT(mpNetworkManager->GetVoIPManager() != 0, "mpNetworkManager->GetVoIPManager()", CGS_ARTIST_FILE, 3335);
                     mpNetworkManager->GetVoIPManager()->EnableAllComms();
                 }
                 break;
@@ -3344,8 +3352,7 @@ namespace BrnNetwork
                 CGS_ASSERT_AT(lpStopModeAction != 0, "lpStopModeAction", CGS_ARTIST_FILE, 1883);
 
                 if (lpStopModeAction->mu8Field10 &&
-                    lpStopModeAction->meGameModeType != GsmIO::E_MODE_ONLINE_FREE_BURN_LOBBY &&
-                    lpStopModeAction->meGameModeType != GsmIO::E_MODE_ONLINE_SHOWTIME)
+                    !GsmIO::IsOnlineFreeBurnLobby(lpStopModeAction->meGameModeType))
                 {
                     if (lpStopModeAction->mu8Field12 || lpStopModeAction->mu8Field11 || lpStopModeAction->mu8Field13)
                     {
@@ -3454,15 +3461,14 @@ namespace BrnNetwork
                 CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 2100);
                 CGS_ASSERT_AT(mpNetworkManager->GetStatsManager() != 0, "mpNetworkManager->GetStatsManager()", CGS_ARTIST_FILE, 2101);
 
-                if (lpResults->miEventType == GsmIO::E_MODE_ONLINE_FREE_BURN_LOBBY ||
-                    lpResults->miEventType == GsmIO::E_MODE_ONLINE_SHOWTIME)
+                if (GsmIO::IsOnlineFreeBurnLobby(static_cast<GsmIO::EGameModeType>(lpResults->miEventType)))
                 {
                     mpNetworkManager->GetStatsManager()->UploadFreeBurnLobbyStats(lpResults);
                 }
                 else
                 {
                     CGS_ASSERT_AT(mpNetworkManager->GetPostRoundManager() != 0, "mpNetworkManager->GetPostRoundManager()", CGS_ARTIST_FILE, 2110);
-                    CGS_ASSERT(mpNetworkManager->GetLiveRevengeManager() != 0, "mpNetworkManager->GetLiveRevengeManager()");
+                    CGS_ASSERT_AT(mpNetworkManager->GetLiveRevengeManager() != 0, "mpNetworkManager->GetLiveRevengeManager()", CGS_ARTIST_FILE, 3465);
                     mpNetworkManager->GetPostRoundManager()->ProcessRaceResults(lpResults);
                     mpNetworkManager->GetStatsManager()->HandleGameResults(lpResults);
                 }
@@ -3474,7 +3480,7 @@ namespace BrnNetwork
                 const GsmIO::OnlineRoundResults* lpRoundResults = reinterpret_cast<const GsmIO::OnlineRoundResults*>(lpAction);
                 CGS_ASSERT_AT(lpRoundResults != 0, "lpRoundResults", CGS_ARTIST_FILE, 2124);
                 CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 2126);
-                CGS_ASSERT(mpNetworkManager->GetLiveRevengeManager() != 0, "mpNetworkManager->GetLiveRevengeManager()");
+                CGS_ASSERT_AT(mpNetworkManager->GetLiveRevengeManager() != 0, "mpNetworkManager->GetLiveRevengeManager()", CGS_ARTIST_FILE, 3477);
                 mpNetworkManager->GetLiveRevengeManager()->HandleRoundResults(lpRoundResults);
                 mpNetworkManager->GetNetworkImageManager()->HandleRoundResults(lpRoundResults);
                 break;
@@ -3875,8 +3881,7 @@ namespace BrnNetwork
         if (mpNetworkManager->GetServerInterface()->GetConnectionComponent()->IsLoggedIn())
         {
             if (!lpStopIntroAction->mbMovingBetweenLobbyModes
-                && (lpStopIntroAction->meGameMode == GsmIO::E_MODE_ONLINE_FREE_BURN_LOBBY
-                    || lpStopIntroAction->meGameMode == GsmIO::E_MODE_ONLINE_SHOWTIME)
+                && GsmIO::IsOnlineFreeBurnLobby(lpStopIntroAction->meGameMode)
                 && mpNetworkManager->IsDoingFreeBurnLobby())
             {
                 CGS_ASSERT_AT(!GsmIO::IsShowtimeGameMode(lpStopIntroAction->meGameMode),
@@ -3889,10 +3894,8 @@ namespace BrnNetwork
             }
         }
         else if (!lpStopIntroAction->mbMovingBetweenLobbyModes
-                 && !(lpStopIntroAction->meGameMode == GsmIO::E_MODE_ONLINE_FREE_BURN_LOBBY
-                      || lpStopIntroAction->meGameMode == GsmIO::E_MODE_ONLINE_SHOWTIME)
-                 && lpStopIntroAction->meGameMode >= GsmIO::E_MODE_ONLINE_MODE_START
-                 && lpStopIntroAction->meGameMode <= GsmIO::E_MODE_ONLINE_MODE_END)
+                 && !GsmIO::IsOnlineFreeBurnLobby(lpStopIntroAction->meGameMode)
+                 && GsmIO::IsOnlineEvent(lpStopIntroAction->meGameMode))
         {
             mpNetworkManager->GetStartTimeManager()->ForceStartTime(mpNetworkManager->GetTimerStatus());
             meState = E_STATE_SYNC_TIME;
@@ -4061,8 +4064,7 @@ namespace BrnNetwork
             const GsmIO::EGameModeType leGameMode =
                 mpNetworkModule->GetGameStateToNetworkInterface()->GetCurrentGameMode();
             // ARTIST 0x8256EDB8-0x8256EDD8 preserves the car in the lobby and online showtime.
-            const bool lbInOnlineLobby = leGameMode == GsmIO::E_MODE_ONLINE_FREE_BURN_LOBBY
-                || leGameMode == GsmIO::E_MODE_ONLINE_SHOWTIME;
+            const bool lbInOnlineLobby = GsmIO::IsOnlineFreeBurnLobby(leGameMode);
             if (!lbInOnlineLobby)
             {
                 GsmIO::ChangePlayerCarEvent lChangeCarEvent;
@@ -4300,8 +4302,8 @@ namespace BrnNetwork
         lEvent.mfTimeLimit                = lfTimeLimit * KF_SECONDS_PER_MINUTE;
 
         mpNetworkManager->GetPlayerManager()->GetNextLocalPlayerID(&lLocalPlayerID);
-        CGS_ASSERT(lLocalPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
-                   "lLocalNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID");
+        CGS_ASSERT_AT(lLocalPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
+                   "lLocalNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 4303);
         lEvent.mLocalNetworkPlayerID = lLocalPlayerID;
 
         lPlayerID      = mpNetworkManager->GetPlayerManager()->GetHostPlayerID();

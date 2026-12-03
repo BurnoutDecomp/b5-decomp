@@ -18,6 +18,7 @@
 #include "GameSource/Network/BrnNetworkModuleIO.h"                            // OutputBuffer / PostSimulationInputBuffer typed-queue accessors
 #include "GameSource/Network/SharedIO/BrnNetworkModuleGameStateIOInterfaces.h" // GameStateToNetworkInterface
 #include "GameShared/GameClasses/Network/Players/CgsPlayerManager.h"          // PlayerManager
+#include "GameSource/Network/BrnNetworkPlayerMenuData.h"                       // PlayerMenuData (mMarkedManID)
 #include "GameShared/GameClasses/Network/Players/CgsNetworkPlayer.h"          // NetworkPlayer::RegisterMessageType / UnRegisterMessageType
 #include "GameShared/GameClasses/Network/Time/CgsTimeManager.h"              // TimeManager::GetCurrentFrameNumber
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
@@ -681,23 +682,23 @@ namespace BrnNetwork
     }
 
     // ---------------------------------------------------------------------------------
-    // UpdateMarkedPlayersOnMarkedManTakeDown  (X360 @ 0x82542xxx)
-    //   On a marked-man takedown by leAggressor, clear the marked-man flag for affected players.
-    //   The X360 body resolves the aggressor's network player id and resets marked-man menu state;
-    //   the menu-data subsystem (BrnNetwork::PlayerMenuData) is not yet reconstructed, so the reset
-    //   is modelled as the boolean result the caller consumes (true == a marked man was reset).
+    // UpdateMarkedPlayersOnMarkedManTakeDown  (X360 @ 0x8256CBD0)
+    //   On a marked-man takedown by leAggressor, forget the marked man the aggressor's menu data
+    //   holds: resolve the aggressor's network player id, fetch its menu data (asserted, cpp:665),
+    //   and reset the stored marked-man id to invalid. The result says whether a marked man was
+    //   set. DWARF locals (cpp:659..661): lPlayerID, lbResetMarkedMan, lpPlayerMenuData.
+    //   (A silent-drop stub on dev: it returned whether the aggressor id was valid.)
     // ---------------------------------------------------------------------------------
     bool NetworkAggressiveDrivingManager::UpdateMarkedPlayersOnMarkedManTakeDown(
             EActiveRaceCarIndex leAggressorActiveRaceCarIndex)
     {
-        BrnNetworkModuleIO::GameStateToNetworkInterface* lpInterface =
-            mpNetworkModule->GetGameStateToNetworkInterface();
-        const NetworkPlayerID lPlayerID = lpInterface->GetNetworkPlayerID(leAggressorActiveRaceCarIndex);
-
-        // The X360 walks the player-menu table resetting the marked-man flag for lPlayerID; that
-        // PlayerMenuData table is un-reconstructed. Report whether a valid aggressor was resolved
-        // (the only value HandleReceivingMessages/AddTakedownEvent branch on).
-        return lPlayerID != -1;
+        NetworkPlayerID lPlayerID = mpNetworkModule->GetNetworkPlayerID(leAggressorActiveRaceCarIndex);
+        bool lbResetMarkedMan;
+        PlayerMenuData* lpPlayerMenuData = static_cast<PlayerMenuData*>(mpPlayerManager->GetMenuDataByID(lPlayerID));
+        CGS_ASSERT_AT(lpPlayerMenuData, "lpPlayerMenuData", CGS_ARTIST_FILE, 665);
+        lbResetMarkedMan = lpPlayerMenuData->mMarkedManID != CgsNetwork::K_INVALID_PLAYER_ID;
+        lpPlayerMenuData->mMarkedManID = CgsNetwork::K_INVALID_PLAYER_ID;
+        return lbResetMarkedMan;
     }
 
     // ---------------------------------------------------------------------------------

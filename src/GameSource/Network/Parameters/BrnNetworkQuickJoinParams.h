@@ -34,7 +34,7 @@ namespace BrnNetwork
     class QuickJoinParams : public CgsNetwork::ServerInterfaceQuickJoinParams
     {
     public:
-        virtual ~QuickJoinParams();
+        // The constructor and destructor are implicit (DWARF lists both at the class line, h:56).
 
         // Platform prepare, then publish the default Xbox LIVE search contexts (game type 1,
         // game mode 0).

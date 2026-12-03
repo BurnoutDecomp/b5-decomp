@@ -6,8 +6,8 @@
 //   BrnNetwork::QuickJoinParams::`vector deleting destructor'  @ 0x8255EB38
 //
 // The vector deleting destructor stores the class vptr (off_8207C91C) at this+0
-// and conditionally calls operator delete. That is precisely the thunk a virtual
-// destructor compiles to; reconstructed here as the out-of-line virtual dtor.
+// and conditionally calls operator delete: the compiler-generated thunk of the implicit
+// virtual destructor (DWARF lists the constructor and destructor at the class line, h:56).
 //
 // The search-context list of the platform record is a list of { id, value } pairs with the
 // count after it; the game-side context helpers take it as a MatchmakingContext array and an
@@ -17,10 +17,6 @@
 
 namespace BrnNetwork
 {
-    QuickJoinParams::~QuickJoinParams()
-    {
-    }
-
     // Platform prepare (clears the parameter list and the context list), then publish the
     // default contexts: game type 1, game mode 0.
     bool QuickJoinParams::Prepare()

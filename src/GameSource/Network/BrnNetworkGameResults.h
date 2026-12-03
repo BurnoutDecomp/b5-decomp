@@ -5,6 +5,7 @@
 
 #include "types.hpp"
 #include "GameShared/GameClasses/Network/ServerInterface/DirtySock/Components/CgsServerInterfaceGameResults.h"
+#include "GameSource/Network/Shared Server Types/BrnNetworkSharedServerTypes.h"   // ServerGeneratedTypes::GameDataT
 
 // ===========================================================================
 // BrnNetwork::GameResults
@@ -23,15 +24,14 @@
 // GetData, Prepare, SerialiseToString. SendGameResult calls SerialiseToString through
 // slot +0x1C; the four pattern/data accessors are dead redirects that assert.
 //
-// The payload mGameData is console +0x04..+0xE0 (ClearGameData zeroes exactly that span):
-//   +0x04  GEN block, 3 longs: entry count, a scalar, the event type
+// The payload mGameData (DWARF h:99, type GameDataT) is console +0x04..+0xE0 (ClearGameData
+// zeroes exactly that span):
+//   +0x04  GEN block, 3 longs: round count, player count, the event type
 //   +0x10  STAT block, 8 longs + the 13-char car name at +0x30
 //   +0x40  ten RACE records, 8 bytes each (+0x40..+0x90)
 //   +0x90  ten STUNT records, 8 bytes each (+0x90..+0xE0)
-// The bodies address payload fields by their console offsets from GetPayloadBase() (the
-// object start as the console lays it out), which keeps every field on the right byte
-// although the host vptr is wider. The console record layout is not the reference
-// GameDataT shape, so the payload stays a byte block.
+// The record type is BrnNetworkSharedServerTypes.h's ServerGeneratedTypes::GameDataT, in
+// ARTIST's layout (see there).
 // ===========================================================================
 
 namespace BrnGameState
@@ -98,15 +98,13 @@ namespace BrnNetwork
         // (the asm treats it as int). (DWARF cpp:266)
         EEventType GameModeToEvent(s32 liGameMode);
 
-        // The payload's console base: its +0x04 is mGameData[0] (see the header note).
-        u8* GetPayloadBase() { return mGameData - 0x04; }
-        const u8* GetPayloadBase() const { return mGameData - 0x04; }
-
         // Console layout, pinned in a 32-bit build; inert on the x64 host.
         static void _AssertLayout();
 
+        typedef ServerGeneratedTypes::GameDataT GameDataT;   // DWARF h:22
+
         // The whole result payload, console +0x04..+0xE0 (see the header note).
-        CGS_ALIGN(4) u8 mGameData[0xDC];   // +0x04
+        GameDataT mGameData;   // +0x04, DWARF h:99
     };
 
     inline void GameResults::_AssertLayout()

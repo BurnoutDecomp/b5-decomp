@@ -1082,6 +1082,15 @@ namespace BrnGameState
                 || (leGameMode == E_MODE_ONLINE_SHOWTIME);
         }
 
+        // True for the online event modes E_MODE_ONLINE_MODE_START..E_MODE_ONLINE_MODE_END. Header-inline:
+        // DWARF BrnGameStateSharedIO.h:1017 (BrnNetworkManagerUnity lists it with no out-of-line body);
+        // ARTIST's callers (StateManager::LeaveGameForOfflineGameFinishedCallback 0x8256E8A4) materialise
+        // it as `(mode - 10) <= 7` into a bool.
+        inline bool IsOnlineEvent(EGameModeType leGameModeType)
+        {
+            return leGameModeType >= E_MODE_ONLINE_MODE_START && leGameModeType <= E_MODE_ONLINE_MODE_END;
+        }
+
         // Offline or online showtime. There is no out-of-line body: GameStateModule::
         // IsShowtimeGameMode compares its mode against 2 and 16 in place.
         inline bool IsShowtimeGameMode(EGameModeType leGameMode)

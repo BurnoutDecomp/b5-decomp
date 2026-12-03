@@ -33,9 +33,11 @@ MessageWithPlayerIDs::NetworkPlayerID MessageWithPlayerIDs::GetRecvingPlayerID()
 {
     if (mRecvingPlayerID < 0)
     {
-        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "We have received a message with recv player index "
-                                   << mRecvingPlayerID << ", the message is of type "
-                                   << static_cast<s32>(mi8Type) << "\n";
+        const EMessageType leMessageType = GetType();
+        ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+            << "We have received a message with recv player index "
+            << mRecvingPlayerID << ", the message is of type "
+            << static_cast<s32>(leMessageType) << "\n";
     }
     CGS_ASSERT_AT(mRecvingPlayerID >= 0, "mRecvingPlayerID >= 0", CGS_ARTIST_CGSMESSAGEWITHPLAYERIDS_H_FILE, 209);
     return mRecvingPlayerID;

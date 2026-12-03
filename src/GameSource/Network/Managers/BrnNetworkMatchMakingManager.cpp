@@ -586,37 +586,37 @@ namespace BrnNetwork
         lPlayerParams.SetConsoleFrameRate(mpNetworkManager->GetLocalConsoleFrameRate());
         lPlayerParams.SetRank(lPlayerInfo.GetRank());
         lPlayerParams.SetFreeBurnCarID(mpNetworkManager->GetFreeBurnCarID());
-        lPlayerParams.SetIsCarDeformed(!(mpNetworkManager->GetFreeBurnCarDeformation() < 0.85f));
+        lPlayerParams.SetIsCarDeformed(mpNetworkManager->GetFreeBurnCarDeformation());
         lPlayerParams.SetCarColourIndex(mpNetworkManager->GetCurrentCarColourIndex());
         lPlayerParams.SetPaintFinishIndex(mpNetworkManager->GetCurrentPaintFinishIndex());
         lPlayerParams.SetHasFever(mpNetworkManager->HasFever());
         lPlayerParams.SetIsDeveloper(mpNetworkManager->IsDeveloper());
 
-        CgsNetwork::ServerInterfaceGames* lpGames = mpNetworkManager->GetServerInterface()->GetGameComponent();
         if (mbCreateGameServerGame)
         {
             // One extra slot for the game server.
             mGameParameters.SetMaxPlayers(mGameParameters.GetMaxPlayers() + 1);
             mGameParameters.SetTotalSlots(mGameParameters.GetMaxPlayers(), 0);
-            lpGames->SetGameServerConnectionType(
+            mpNetworkManager->GetServerInterface()->GetGameComponent()->SetGameServerConnectionType(
                 mpNetworkManager->GetServerInterface()->GetDebugComponent()->GetConnectionType());
         }
         else
         {
-            lpGames->SetGameServerConnectionType(CgsNetwork::ServerInterfaceGames::E_GAME_SERVER_CONNECTION_TYPE_NONE);
+            mpNetworkManager->GetServerInterface()->GetGameComponent()->SetGameServerConnectionType(
+                CgsNetwork::ServerInterfaceGames::E_GAME_SERVER_CONNECTION_TYPE_NONE);
             mGameParameters.SetMaxPlayers(6);
             mGameParameters.SetTotalSlots(6, 0);
         }
 
         // A closed game (security 2) takes the extra session flag.
-        static_cast<CgsNetwork::ServerInterfaceGamesX360*>(lpGames)->SetSessionFlags(
+        static_cast<CgsNetwork::ServerInterfaceGamesX360*>(mpNetworkManager->GetServerInterface()->GetGameComponent())->SetSessionFlags(
             mGameParameters.Security() == 2 ? 0x600 : 0x400);
 
         CGS_ASSERT_STREAM_AT(lPlayerParams.GetPaintFinishIndex() < KU16_NUM_PAINT_FINISHES,
             "Invalid Paint Finish: " << static_cast<s32>(lPlayerParams.GetPaintFinishIndex()) << "\n",
             CGS_ARTIST_FILE, 853);
 
-        lpGames->CreateGame(&mGameParameters, &lPlayerParams);
+        mpNetworkManager->GetServerInterface()->GetGameComponent()->CreateGame(&mGameParameters, &lPlayerParams);
         meSubState = E_SUBSTATE_WAIT_IDLE;
         return true;
     }
@@ -631,7 +631,7 @@ namespace BrnNetwork
         lPlayerParams.SetConsoleFrameRate(mpNetworkManager->GetLocalConsoleFrameRate());
         lPlayerParams.SetRank(lPlayerInfo.GetRank());
         lPlayerParams.SetFreeBurnCarID(mpNetworkManager->GetFreeBurnCarID());
-        lPlayerParams.SetIsCarDeformed(!(mpNetworkManager->GetFreeBurnCarDeformation() < 0.85f));
+        lPlayerParams.SetIsCarDeformed(mpNetworkManager->GetFreeBurnCarDeformation());
         lPlayerParams.SetCarColourIndex(mpNetworkManager->GetCurrentCarColourIndex());
         lPlayerParams.SetPaintFinishIndex(mpNetworkManager->GetCurrentPaintFinishIndex());
         lPlayerParams.SetHasFever(mpNetworkManager->HasFever());
@@ -640,15 +640,14 @@ namespace BrnNetwork
         mGameParameters.SetJoinUserset(static_cast<CgsNetwork::ServerInterfaceUsersets*>(
             mpNetworkManager->GetServerInterface()->GetUsersetsComponent())->IsLocalPlayerInUserset());
 
-        CgsNetwork::ServerInterfaceGames* lpGames = mpNetworkManager->GetServerInterface()->GetGameComponent();
-        lpGames->SetGameServerConnectionType(
+        mpNetworkManager->GetServerInterface()->GetGameComponent()->SetGameServerConnectionType(
             mpNetworkManager->GetServerInterface()->GetDebugComponent()->GetConnectionType());
 
         CGS_ASSERT_STREAM_AT(lPlayerParams.GetPaintFinishIndex() < KU16_NUM_PAINT_FINISHES,
             "Invalid Paint Finish: " << static_cast<s32>(lPlayerParams.GetPaintFinishIndex()) << "\n",
             CGS_ARTIST_FILE, 899);
 
-        lpGames->JoinGame(&mGameParameters, &lPlayerParams);
+        mpNetworkManager->GetServerInterface()->GetGameComponent()->JoinGame(&mGameParameters, &lPlayerParams);
         meSubState = E_SUBSTATE_WAIT_IDLE;
         return true;
     }
@@ -676,21 +675,20 @@ namespace BrnNetwork
         lPlayerParams.SetConsoleFrameRate(mpNetworkManager->GetLocalConsoleFrameRate());
         lPlayerParams.SetRank(lPlayerInfo.GetRank());
         lPlayerParams.SetFreeBurnCarID(mpNetworkManager->GetFreeBurnCarID());
-        lPlayerParams.SetIsCarDeformed(!(mpNetworkManager->GetFreeBurnCarDeformation() < 0.85f));
+        lPlayerParams.SetIsCarDeformed(mpNetworkManager->GetFreeBurnCarDeformation());
         lPlayerParams.SetCarColourIndex(mpNetworkManager->GetCurrentCarColourIndex());
         lPlayerParams.SetPaintFinishIndex(mpNetworkManager->GetCurrentPaintFinishIndex());
         lPlayerParams.SetHasFever(mpNetworkManager->HasFever());
         lPlayerParams.SetIsDeveloper(mpNetworkManager->IsDeveloper());
 
-        CgsNetwork::ServerInterfaceGames* lpGames = mpNetworkManager->GetServerInterface()->GetGameComponent();
-        lpGames->SetGameServerConnectionType(
+        mpNetworkManager->GetServerInterface()->GetGameComponent()->SetGameServerConnectionType(
             mpNetworkManager->GetServerInterface()->GetDebugComponent()->GetConnectionType());
 
         CGS_ASSERT_STREAM_AT(lPlayerParams.GetPaintFinishIndex() < KU16_NUM_PAINT_FINISHES,
             "Invalid Paint Finish: " << static_cast<s32>(lPlayerParams.GetPaintFinishIndex()) << "\n",
             CGS_ARTIST_FILE, 974);
 
-        lpGames->QuickJoinGame(&lQuickJoinParams, &lPlayerParams);
+        mpNetworkManager->GetServerInterface()->GetGameComponent()->QuickJoinGame(&lQuickJoinParams, &lPlayerParams);
         meSubState = E_SUBSTATE_WAIT_IDLE;
         return true;
     }

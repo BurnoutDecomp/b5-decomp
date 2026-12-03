@@ -54,9 +54,6 @@ namespace BrnNetwork
         // Frames after a traffic reset during which messages are still compared against it.
         const u16 KU16_RESET_FRAME_LIFETIME         = 2000;
 
-        // Per-hash decay of the "running in the past" amount.
-        const f32 KF_IN_THE_PAST_DECAY              = 0.8f;
-
         // The debug overlay: text size, the three lines' screen positions and colours, and the
         // print buffer. The lag is reported (in seconds, one traffic update per tenth of a
         // second) only once it exceeds two updates.
@@ -109,6 +106,8 @@ namespace BrnNetwork
                                    CgsNetwork::PlayerManager* lpPlayerManager,
                                    CgsNetwork::TimeManager* lpTimeManager)
     {
+        s32 liIndex;   // DWARF BrnNetworkTrafficManager.cpp:104
+
         mpNetworkModule = lpNetworkModule;
         mpPlayerManager = lpPlayerManager;
         mpTimeManager   = lpTimeManager;
@@ -119,35 +118,35 @@ namespace BrnNetwork
         mbHasRoundStarted        = false;
         mbSuppressTrafficRestart = false;
         mbRestartNetworkTraffic  = false;
-        // The console clears the single 64-bit field twice back to back.
+        // ARTIST stores the single 64-bit zero twice back to back (0x82558FA8, 0x82559100): the source
+        // clears the array twice.
+        mPendingTrafficResetBitArray.UnSetAll();
         mPendingTrafficResetBitArray.UnSetAll();
         mbSuppressingHullSyncsUntilReset = false;
 
         ClearCrashingTraffic();
         ResetData();
 
-        for (s32 liIndex = 0; liIndex < ::KI_MAX_NETWORK_PLAYERS; ++liIndex)
+        for (liIndex = 0; liIndex < ::KI_MAX_NETWORK_PLAYERS; ++liIndex)
         {
-            TrafficSyncData& lrData = maTrafficData[liIndex];
-
-            lrData.mPlayerID = CgsNetwork::KI_INVALID_PLAYER_ID;
-            lrData.mHullSyncMessageSend.Construct();
-            lrData.mHullSyncMessageRecv.Construct();
-            lrData.mCrashingTrafficMessageSend.Construct();
-            lrData.mCrashingTrafficMessageRecv.Construct();
-            lrData.mRestartTrafficMessageSend.Construct();
-            lrData.mRestartTrafficMessageRecv.Construct();
-            lrData.mBufferedHullActivates.Construct();
-            lrData.mTrafficHashMessageSend.Construct();
-            lrData.mTrafficHashMessageRecv.Construct();
-            lrData.mbIsThereCrashingTrafficToSend = false;
+            maTrafficData[liIndex].mPlayerID = CgsNetwork::KI_INVALID_PLAYER_ID;
+            maTrafficData[liIndex].mHullSyncMessageSend.Construct();
+            maTrafficData[liIndex].mHullSyncMessageRecv.Construct();
+            maTrafficData[liIndex].mCrashingTrafficMessageSend.Construct();
+            maTrafficData[liIndex].mCrashingTrafficMessageRecv.Construct();
+            maTrafficData[liIndex].mRestartTrafficMessageSend.Construct();
+            maTrafficData[liIndex].mRestartTrafficMessageRecv.Construct();
+            maTrafficData[liIndex].mBufferedHullActivates.Construct();
+            maTrafficData[liIndex].mTrafficHashMessageSend.Construct();
+            maTrafficData[liIndex].mTrafficHashMessageRecv.Construct();
+            maTrafficData[liIndex].mbIsThereCrashingTrafficToSend = false;
         }
 
         mbLastHashDataValid      = false;
         mbShowTrafficDivergence  = true;
         mbHasTrafficDiverged     = false;
-        miInThePastAmount        = 0;
         mbIsThisMachineInThePast = false;
+        miInThePastAmount        = 0;
         maStoredTrafficHashes.Construct();
         muCurrentTrafficUpdateFrame = 0;
         mbSyncingTime = false;
@@ -176,31 +175,33 @@ namespace BrnNetwork
     // =========================================================================
     void TrafficManager::Destruct()
     {
+        s32 liIndex;   // DWARF BrnNetworkTrafficManager.cpp:165
+
         miNumMessagesBuffered   = 0;
         mu16LastBufferReadFrame = CgsNetwork::KU16_INVALID_FRAME;
         mbHasRoundStarted        = false;
         mbSuppressTrafficRestart = false;
-        // The console clears the single 64-bit field twice back to back.
+        // ARTIST stores the single 64-bit zero twice back to back (0x82558FA8, 0x82559100): the source
+        // clears the array twice.
+        mPendingTrafficResetBitArray.UnSetAll();
         mPendingTrafficResetBitArray.UnSetAll();
 
         ClearCrashingTraffic();
         ResetData();
 
-        for (s32 liIndex = 0; liIndex < ::KI_MAX_NETWORK_PLAYERS; ++liIndex)
+        for (liIndex = 0; liIndex < ::KI_MAX_NETWORK_PLAYERS; ++liIndex)
         {
-            TrafficSyncData& lrData = maTrafficData[liIndex];
-
-            lrData.mPlayerID = CgsNetwork::KI_INVALID_PLAYER_ID;
-            lrData.mHullSyncMessageSend.Construct();
-            lrData.mHullSyncMessageRecv.Construct();
-            lrData.mCrashingTrafficMessageSend.Construct();
-            lrData.mCrashingTrafficMessageRecv.Construct();
-            lrData.mRestartTrafficMessageSend.Construct();
-            lrData.mRestartTrafficMessageRecv.Construct();
-            lrData.mBufferedHullActivates.Construct();
-            lrData.mTrafficHashMessageSend.Construct();
-            lrData.mTrafficHashMessageRecv.Construct();
-            lrData.mbIsThereCrashingTrafficToSend = false;
+            maTrafficData[liIndex].mPlayerID = CgsNetwork::KI_INVALID_PLAYER_ID;
+            maTrafficData[liIndex].mHullSyncMessageSend.Construct();
+            maTrafficData[liIndex].mHullSyncMessageRecv.Construct();
+            maTrafficData[liIndex].mCrashingTrafficMessageSend.Construct();
+            maTrafficData[liIndex].mCrashingTrafficMessageRecv.Construct();
+            maTrafficData[liIndex].mRestartTrafficMessageSend.Construct();
+            maTrafficData[liIndex].mRestartTrafficMessageRecv.Construct();
+            maTrafficData[liIndex].mBufferedHullActivates.Construct();
+            maTrafficData[liIndex].mTrafficHashMessageSend.Construct();
+            maTrafficData[liIndex].mTrafficHashMessageRecv.Construct();
+            maTrafficData[liIndex].mbIsThereCrashingTrafficToSend = false;
         }
 
         mbSyncingTime = false;
@@ -446,7 +447,9 @@ namespace BrnNetwork
     // =========================================================================
     void TrafficManager::SuppressTrafficRestart(bool lbSuppress)
     {
-        // The console logs "ONLINE TRAFFIC MANAGER: suppressing allowed to " + true/false.
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+            << "ONLINE TRAFFIC MANAGER: suppressing allowed to "
+            << lbSuppress << "\n";
         mbSuppressTrafficRestart = lbSuppress;
     }
 
@@ -588,29 +591,60 @@ namespace BrnNetwork
     // =========================================================================
     // BufferRestartTrafficMessage -- keeps the latest-frame restart request.
     // =========================================================================
-    void TrafficManager::BufferRestartTrafficMessage(BufferedRestartMessage lRestartMessage)
+    void TrafficManager::BufferRestartTrafficMessage(BufferedRestartMessage lBufferedRestartMessage)
     {
-        const u16 lu16RestartFrame = lRestartMessage.mu16RestartFrame;
-
+        // DWARF cpp:1126: the new request replaces the buffered one when none is buffered or its frame
+        // is later (wrapped); the log lines (ARTIST 0x82545C9C..0x82545E78, 0x82545F68..0x82546050)
+        // print the frame and the eight hull ids of each request, comma separated.
         if (miNumRestartMessagesBuffered == 0
-            || CgsNetwork::UInt16IsLargerWrapped(lu16RestartFrame, mBufferedRestartTrafficMessage.mu16RestartFrame))
+            || CgsNetwork::UInt16IsLargerWrapped(lBufferedRestartMessage.mu16RestartFrame,
+                                                 mBufferedRestartTrafficMessage.mu16RestartFrame))
         {
-            // The console logs "NWTRAF: Setting reset message to fr=..., hulls=...".
-            mBufferedRestartTrafficMessage = lRestartMessage;
-            miNumRestartMessagesBuffered   = 1;
-            return;
-        }
-
-        // The console logs "NWTRAF: IGNORING reset message fr=... in favour of reset message fr=...".
-        CGS_ASSERT_AT(mBufferedRestartTrafficMessage.mu16RestartFrame != CgsNetwork::KU16_INVALID_FRAME,
-                   "mBufferedRestartTrafficMessage.mu16RestartFrame != KU16_INVALID_FRAME", CGS_ARTIST_FILE, 1164);
-
-        if (lu16RestartFrame == mBufferedRestartTrafficMessage.mu16RestartFrame)
-        {
-            for (s32 liIndex = 0; liIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liIndex)
+            u32 luPlayer;
+            CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                << "NWTRAF: Setting reset message to fr=" << lBufferedRestartMessage.mu16RestartFrame << ", hulls=";
+            for (luPlayer = 0; luPlayer < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++luPlayer)
             {
-                CGS_ASSERT_STREAM_AT(mBufferedRestartTrafficMessage.mau16ActiveHulls[liIndex] == lRestartMessage.mau16ActiveHulls[liIndex],
-                           "We've been told to restart the traffic twice on the same frame, but the hulls to activate are different", CGS_ARTIST_FILE, 1172);
+                CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                    << lBufferedRestartMessage.mau16ActiveHulls[luPlayer] << ",";
+            }
+            CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "\n";
+
+            mBufferedRestartTrafficMessage = lBufferedRestartMessage;
+            miNumRestartMessagesBuffered   = 1;
+        }
+        else
+        {
+            u32 luPlayer;
+            CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                << "NWTRAF: IGNORING reset message fr=" << lBufferedRestartMessage.mu16RestartFrame << ", hulls=";
+            for (luPlayer = 0; luPlayer < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++luPlayer)
+            {
+                CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                    << lBufferedRestartMessage.mau16ActiveHulls[luPlayer] << ",";
+            }
+            CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "\n";
+            CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                << "NWTRAF: ...in favour of reset message fr=" << mBufferedRestartTrafficMessage.mu16RestartFrame
+                << ", hulls=";
+            for (luPlayer = 0; luPlayer < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++luPlayer)
+            {
+                CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                    << mBufferedRestartTrafficMessage.mau16ActiveHulls[luPlayer] << ",";
+            }
+            CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "\n";
+
+            CGS_ASSERT_AT(mBufferedRestartTrafficMessage.mu16RestartFrame != CgsNetwork::KU16_INVALID_FRAME,
+                       "mBufferedRestartTrafficMessage.mu16RestartFrame != KU16_INVALID_FRAME", CGS_ARTIST_FILE, 1164);
+
+            if (lBufferedRestartMessage.mu16RestartFrame == mBufferedRestartTrafficMessage.mu16RestartFrame)
+            {
+                for (luPlayer = 0; luPlayer < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++luPlayer)
+                {
+                    CGS_ASSERT_STREAM_AT(mBufferedRestartTrafficMessage.mau16ActiveHulls[luPlayer]
+                                             == lBufferedRestartMessage.mau16ActiveHulls[luPlayer],
+                               "We've been told to restart the traffic twice on the same frame, but the hulls to activate are different", CGS_ARTIST_FILE, 1172);
+                }
             }
         }
     }
@@ -688,11 +722,14 @@ namespace BrnNetwork
     void TrafficManager::_HullSyncMessageArrivedCallback(CgsNetwork::ReliableMessage* lpMessage,
                                                          NetworkPlayerID lPlayerID, void* lpUserData)
     {
-        TrafficManager*   lpTrafficManager  = static_cast<TrafficManager*>(lpUserData);
-        HullSyncMessage*  lpHullSyncMessage = static_cast<HullSyncMessage*>(lpMessage);
-        BrnNetworkModule* lpNetworkModule   = lpTrafficManager->mpNetworkModule;
-
-        BufferedHullsToActivate lBufferedHullActivates;
+        // Locals as DWARF BrnNetworkTrafficManager.cpp:840-846 declares them, in that order.
+        BufferedHullsToActivate       lBufferedHullActivates;
+        EActiveRaceCarIndex           lePlayerActiveRaceCarIndex;
+        TrafficManager*               lpTrafficSyncManager = static_cast<TrafficManager*>(lpUserData);
+        HullSyncMessage*              lpHullSyncMessage    = static_cast<HullSyncMessage*>(lpMessage);
+        BrnNetworkModule*             lpNetworkModule      = lpTrafficSyncManager->mpNetworkModule;
+        BrnTraffic::BrnTrafficIO::TrafficNetworkInputInterface* lpTrafficInputInterface;
+        u32                           luMessage;
         lBufferedHullActivates.MarkUnconstructed();
 
         CGS_ASSERT_AT(lpHullSyncMessage != 0, "lpHullSyncMessage", CGS_ARTIST_FILE, 853);
@@ -702,44 +739,52 @@ namespace BrnNetwork
         const bool lbRetrieved = lpHullSyncMessage->Retrieve(&lBufferedHullActivates);
         CGS_ASSERT_AT(lbRetrieved, "lpHullSyncMessage->Retrieve(&lBufferedHullActivates)", CGS_ARTIST_FILE, 858);
 
-        if (lpTrafficManager->mbSyncingTime
-            || lpTrafficManager->IsTrafficSystemResetPending()
-            || lpTrafficManager->mbSuppressingHullSyncsUntilReset)
+        if (lpTrafficSyncManager->mbSyncingTime
+            || lpTrafficSyncManager->IsTrafficSystemResetPending()
+            || lpTrafficSyncManager->mbSuppressingHullSyncsUntilReset)
         {
             return;
         }
 
-        for (u32 luIndex = 0; luIndex < lBufferedHullActivates.GetLength(); ++luIndex)
+        for (luMessage = 0; luMessage < lBufferedHullActivates.GetLength(); ++luMessage)
         {
-            const HullToActivateInfo* lpActivate = &lBufferedHullActivates.Ge(luIndex);
+            const HullToActivateInfo* lpActivate = &lBufferedHullActivates.Ge(luMessage);
             CGS_ASSERT_AT(lpActivate->muHull < BrnTraffic::KU_MAX_HULLS, "lpActivate->muHull < BrnTraffic::KU_MAX_HULLS", CGS_ARTIST_FILE, 868);
 
-            if (lpTrafficManager->IsMessageFromBeforeTrafficReset(lpActivate->muFramesSinceStart, lPlayerID))
+            if (lpTrafficSyncManager->IsMessageFromBeforeTrafficReset(lpActivate->muFramesSinceStart, lPlayerID))
             {
-                // The console logs "NWTRAF: Ditching hull sync message from before reset: arc=..."
-                // with the sender's active race car index, which it looks up for the line.
+                // ARTIST 0x82559500: the sender's active race car index is looked up first, then the line
+                // is streamed (arc, fr, lastreset, hull, update).
                 const EActiveRaceCarIndex leDitchedActiveRaceCarIndex =
                     lpNetworkModule->GetActiveRaceCarIndex(lpHullSyncMessage->GetSendingPlayerID());
-                (void)leDitchedActiveRaceCarIndex;
-                continue;
+                CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                    << "NWTRAF: Ditching hull sync message from before reset: arc=" << leDitchedActiveRaceCarIndex
+                    << ", fr=" << lpActivate->muFramesSinceStart
+                    << ", lastreset=" << lpTrafficSyncManager->mu16LastTrafficResetFrame
+                    << ", hull=" << lpActivate->muHull
+                    << ", update=" << lpActivate->muTrafUpdateToActivate << "\n";
             }
-
-            const EActiveRaceCarIndex lePlayerActiveRaceCarIndex =
-                lpNetworkModule->GetActiveRaceCarIndex(lpHullSyncMessage->GetSendingPlayerID());
-            if (lePlayerActiveRaceCarIndex == E_ACTIVE_RACE_CAR_INDEX_INVALID)
+            else
             {
-                // The console logs "WARNING: We are going to lose a Hull Activate Message.".
-                continue;
+                lePlayerActiveRaceCarIndex =
+                    lpNetworkModule->GetActiveRaceCarIndex(lpHullSyncMessage->GetSendingPlayerID());
+                if (lePlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
+                {
+                    CGS_ASSERT_AT(lePlayerActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+                               "lePlayerActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 889);
+                    CGS_ASSERT_AT(lePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                               "lePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 890);
+
+                    lpTrafficInputInterface = lpNetworkModule->GetTrafficInputInterface();
+                    lpTrafficInputInterface->ActivateHull(lePlayerActiveRaceCarIndex, lpActivate->muHull,
+                                                          lpActivate->muTrafUpdateToActivate);
+                }
+                else
+                {
+                    CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                        << "WARNING: We are going to lose a Hull Activate Message.  This needs to be fixed!\n";
+                }
             }
-
-            CGS_ASSERT_AT(lePlayerActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-                       "lePlayerActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 889);
-            CGS_ASSERT_AT(lePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                       "lePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 890);
-
-            lpNetworkModule->GetTrafficInputInterface()->ActivateHull(lePlayerActiveRaceCarIndex,
-                                                                      lpActivate->muHull,
-                                                                      lpActivate->muTrafUpdateToActivate);
         }
     }
 
@@ -812,12 +857,14 @@ namespace BrnNetwork
         {
             if (mpPlayerManager->IsPlayerTurnToSendRoundRobinMessage(lPlayerID, true, 0))
             {
-                TrafficSyncData& lrData = maTrafficData[GetIndexOfPlayerInTrafficData(lPlayerID)];
-                if (lrData.mBufferedHullActivates.GetLength() > 0)
+                // DWARF BrnNetworkTrafficManager.cpp:1967 liIndex; the slot is indexed afresh at
+                // each use (ARTIST 0x82552390 folds the array base into the field offsets).
+                s32 liIndex = GetIndexOfPlayerInTrafficData(lPlayerID);
+                if (maTrafficData[liIndex].mBufferedHullActivates.GetLength() > 0)
                 {
-                    lrData.mHullSyncMessageSend.PrepareForSend(mpTimeManager->GetU16FrameCount(),
-                                                               &lrData.mBufferedHullActivates);
-                    lrData.mBufferedHullActivates.Clear();
+                    maTrafficData[liIndex].mHullSyncMessageSend.PrepareForSend(
+                        mpTimeManager->GetU16FrameCount(), &maTrafficData[liIndex].mBufferedHullActivates);
+                    maTrafficData[liIndex].mBufferedHullActivates.Clear();
                 }
             }
         }
@@ -858,25 +905,32 @@ namespace BrnNetwork
     // =========================================================================
     bool TrafficManager::GetCrashingTrafficData(CrashingTrafficData* lpaCrashingTrafficData, s32* lpiCount)
     {
+        // Function-scope locals as DWARF BrnNetworkTrafficManager.cpp:1450-1454 declares them.
+        BrnWorld::CrashIO::CrashingTrafficUpdateEvent lCrashingTrafficEvent;
+        s32                                           liIndex;
+        s32                                           liNumCrashingTrafficEvents;
+        const BrnWorld::CrashIO::NetworkOutputInterface::CrashingTrafficUpdateQueue* lpOwnedCrashingTrafficQueue;
+        const BrnWorld::CrashIO::NetworkOutputInterface* lpCrashOutputInterface;
+
         CGS_ASSERT_AT(mpNetworkModule != 0,
             "mpNetworkModule",
             CGS_ARTIST_FILE, 1456 /* ARTIST 0x82551AA4 */);
 
-        const BrnWorld::CrashIO::NetworkOutputInterface::CrashingTrafficUpdateQueue* lpOwnedCrashingTrafficQueue =
-            mpNetworkModule->GetCrashOutputInterface()->GetCrashingTrafficUpdateQueue();
+        lpCrashOutputInterface      = mpNetworkModule->GetCrashOutputInterface();
+        lpOwnedCrashingTrafficQueue = lpCrashOutputInterface->GetCrashingTrafficUpdateQueue();
         CGS_ASSERT_AT(lpOwnedCrashingTrafficQueue->GetLength() < KI_MAX_CRASHING_TRAFFIC_IN_MESSAGE,
             "lpOwnedCrashingTrafficQueue->GetLength() < KI_MAX_CRASHING_TRAFFIC_IN_MESSAGE",
             CGS_ARTIST_FILE, 1461 /* ARTIST 0x82551AD8 */);
 
-        const s32 liCount = lpOwnedCrashingTrafficQueue->GetLength();
-        for (s32 liIndex = 0; liIndex < liCount; ++liIndex)
+        liNumCrashingTrafficEvents = lpOwnedCrashingTrafficQueue->GetLength();
+        for (liIndex = 0; liIndex < liNumCrashingTrafficEvents; ++liIndex)
         {
-            const BrnWorld::CrashIO::CrashingTrafficUpdateEvent& lrEvent = lpOwnedCrashingTrafficQueue->GetEvent(liIndex);
-            lpaCrashingTrafficData[liIndex].mMatrix       = lrEvent.mTransform;
-            lpaCrashingTrafficData[liIndex].mu16VehicleID = lrEvent.muVehicleId;
+            lCrashingTrafficEvent                         = lpOwnedCrashingTrafficQueue->GetEvent(liIndex);
+            lpaCrashingTrafficData[liIndex].mMatrix       = lCrashingTrafficEvent.mTransform;
+            lpaCrashingTrafficData[liIndex].mu16VehicleID = lCrashingTrafficEvent.muVehicleId;
         }
 
-        *lpiCount = liCount;
+        *lpiCount = liNumCrashingTrafficEvents;
         return true;
     }
 
@@ -886,19 +940,30 @@ namespace BrnNetwork
     // =========================================================================
     void TrafficManager::SendCrashingTrafficMessages(bool lbInGame)
     {
+        // Function-scope locals as DWARF BrnNetworkTrafficManager.cpp:1366-1373 declares them.
+        s32                    liIndex;
+        s32                    liNumNetworkPlayers;
+        s32                    liCrashingTrafficDataCount;
+        NetworkPlayerID        lPlayerID;
+        u16                    lu16CurrentFrame;
+        u16                    lu16FramesSinceRoundStart;
+        CrashingTrafficMessage* lpCrashingTrafficMessage;
+        CrashingTrafficData    laCrashingTrafficData[KI_MAX_CRASHING_TRAFFIC_IN_MESSAGE];
+
         CGS_ASSERT_AT(mpPlayerManager != 0,
             "mpPlayerManager",
             CGS_ARTIST_FILE, 1375 /* ARTIST 0x825596C4 */);
 
-        const u16 lu16Frame            = mpTimeManager->GetU16FrameCount();
-        const u16 lu16FramesSinceStart = mpTimeManager->GetU16FrameCountSinceStart();
-        // Queried and unused by the console body.
-        (void)mpPlayerManager->GetNumberNetworkPlayers(CgsNetwork::PlayerManager::E_CONSIDER_PLAYERS_WHO_HAVE_FINALISED);
+        lu16CurrentFrame          = mpTimeManager->GetU16FrameCount();
+        lu16FramesSinceRoundStart = mpTimeManager->GetU16FrameCountSinceStart();
+        // Queried and unused by the console body (ARTIST 0x8255970C).
+        liNumNetworkPlayers =
+            mpPlayerManager->GetNumberNetworkPlayers(CgsNetwork::PlayerManager::E_CONSIDER_PLAYERS_WHO_HAVE_FINALISED);
 
-        for (s32 liIndex = 0; liIndex < ::KI_MAX_NETWORK_PLAYERS; ++liIndex)
+        for (liIndex = 0; liIndex < ::KI_MAX_NETWORK_PLAYERS; ++liIndex)
         {
-            TrafficSyncData& lrData    = maTrafficData[liIndex];
-            const NetworkPlayerID lPlayerID = lrData.mPlayerID;
+            lPlayerID                = maTrafficData[liIndex].mPlayerID;
+            lpCrashingTrafficMessage = &maTrafficData[liIndex].mCrashingTrafficMessageSend;
             if (lPlayerID == CgsNetwork::KI_INVALID_PLAYER_ID)
             {
                 continue;
@@ -919,22 +984,20 @@ namespace BrnNetwork
                 continue;
             }
 
-            CrashingTrafficData laCrashingTrafficData[KI_MAX_CRASHING_TRAFFIC_IN_MESSAGE];
-            s32 liCount;
-            GetCrashingTrafficData(laCrashingTrafficData, &liCount);
+            GetCrashingTrafficData(laCrashingTrafficData, &liCrashingTrafficDataCount);
 
-            if (liCount > 0)
+            if (liCrashingTrafficDataCount > 0)
             {
-                lrData.mbIsThereCrashingTrafficToSend = true;
+                maTrafficData[liIndex].mbIsThereCrashingTrafficToSend = true;
             }
 
-            if (lrData.mbIsThereCrashingTrafficToSend)
+            if (maTrafficData[liIndex].mbIsThereCrashingTrafficToSend)
             {
-                lrData.mCrashingTrafficMessageSend.PrepareForSend(lu16Frame, lu16FramesSinceStart,
-                                                                  liCount, laCrashingTrafficData);
-                if (liCount == 0)
+                lpCrashingTrafficMessage->PrepareForSend(lu16CurrentFrame, lu16FramesSinceRoundStart,
+                                                         liCrashingTrafficDataCount, laCrashingTrafficData);
+                if (liCrashingTrafficDataCount == 0)
                 {
-                    lrData.mbIsThereCrashingTrafficToSend = false;
+                    maTrafficData[liIndex].mbIsThereCrashingTrafficToSend = false;
                 }
             }
         }
@@ -967,10 +1030,10 @@ namespace BrnNetwork
             }
         }
 
-        BufferedMessage& lrBufferedMessage = maBufferedCrashingTrafficMessages[miNumMessagesBuffered];
-        lpMsg->Retrieve(&lrBufferedMessage.miCrashingTrafficDataCount, lrBufferedMessage.maCrashingTrafficData);
-        lrBufferedMessage.mOwningNetworkPlayerID     = lNetworkPlayerID;
-        lrBufferedMessage.mu16FramesSinceRoundStart  = lu16MessageFrameToCompare;
+        lpMsg->Retrieve(&maBufferedCrashingTrafficMessages[miNumMessagesBuffered].miCrashingTrafficDataCount,
+                        maBufferedCrashingTrafficMessages[miNumMessagesBuffered].maCrashingTrafficData);
+        maBufferedCrashingTrafficMessages[miNumMessagesBuffered].mOwningNetworkPlayerID    = lNetworkPlayerID;
+        maBufferedCrashingTrafficMessages[miNumMessagesBuffered].mu16FramesSinceRoundStart = lu16MessageFrameToCompare;
 
         CGS_ASSERT_AT(lNetworkPlayerID != CgsNetwork::KI_INVALID_PLAYER_ID,
             "lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID",
@@ -989,7 +1052,8 @@ namespace BrnNetwork
         ++miNumMessagesBuffered;
         if (miNumMessagesBuffered >= KI_MAX_BUFFERED_CRASHING_TRAFFIC_MESSAGES)
         {
-            // The console logs "WARNING: Filled up crashing traffic message data buffer".
+            CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                << "WARNING: Filled up crashing traffic message data buffer\n";
             miNumMessagesBuffered = KI_MAX_BUFFERED_CRASHING_TRAFFIC_MESSAGES - 1;
         }
     }
@@ -997,18 +1061,29 @@ namespace BrnNetwork
     // =========================================================================
     // RetrieveBufferedMessage -- the first buffered message due at or before lu16Frame.
     // =========================================================================
-    TrafficManager::BufferedMessage* TrafficManager::RetrieveBufferedMessage(u16 lu16Frame)
+    TrafficManager::BufferedMessage* TrafficManager::RetrieveBufferedMessage(u16 lu16MessageFrameToCompare)
     {
-        for (s32 liIndex = 0; liIndex < miNumMessagesBuffered; ++liIndex)
+        // Function-scope locals as DWARF BrnNetworkTrafficManager.cpp:1697-1699 declares them; the
+        // slot is indexed afresh at each use and the result is a variable (ARTIST 0x825461D0 keeps it
+        // in r26, the found return recomputes the slot address, 0x82546230).
+        s32              liIndex;
+        u16              lu16MessageFramesSinceStart;
+        BufferedMessage* lpBufferedMessage;
+
+        lpBufferedMessage = 0;
+        for (liIndex = 0; liIndex < miNumMessagesBuffered; ++liIndex)
         {
-            BufferedMessage& lrMessage = maBufferedCrashingTrafficMessages[liIndex];
-            if (lrMessage.mOwningNetworkPlayerID != CgsNetwork::KI_INVALID_PLAYER_ID
-                && CgsNetwork::UInt16IsLargerOrEqualWrapped(lu16Frame, lrMessage.mu16FramesSinceRoundStart))
+            if (maBufferedCrashingTrafficMessages[liIndex].mOwningNetworkPlayerID != CgsNetwork::KI_INVALID_PLAYER_ID)
             {
-                return &lrMessage;
+                lu16MessageFramesSinceStart = maBufferedCrashingTrafficMessages[liIndex].mu16FramesSinceRoundStart;
+                if (CgsNetwork::UInt16IsLargerOrEqualWrapped(lu16MessageFrameToCompare, lu16MessageFramesSinceStart))
+                {
+                    lpBufferedMessage = &maBufferedCrashingTrafficMessages[liIndex];
+                    break;
+                }
             }
         }
-        return 0;
+        return lpBufferedMessage;
     }
 
     // =========================================================================
@@ -1140,6 +1215,13 @@ namespace BrnNetwork
     // =========================================================================
     void TrafficManager::SendTrafficHashingMessage(bool /*lbInGame*/)
     {
+        // Function-scope locals as DWARF BrnNetworkTrafficManager.cpp:2066-2070 declares them.
+        TrafficHashMessage* lpTrafficHashMessage;
+        s32                 liIndex;
+        s32                 liNumNetworkPlayers;
+        NetworkPlayerID     lPlayerID;
+        u16                 lu16CurrentFrame;
+
         CGS_ASSERT_AT(mpPlayerManager != 0,
             "mpPlayerManager",
             CGS_ARTIST_FILE, 2072 /* ARTIST 0x8254659C */);
@@ -1149,26 +1231,27 @@ namespace BrnNetwork
             return;
         }
 
-        const s32 liNumNetworkPlayers =
+        liNumNetworkPlayers =
             mpPlayerManager->GetNumberNetworkPlayers(CgsNetwork::PlayerManager::E_CONSIDER_PLAYERS_WHO_HAVE_FINALISED);
         if (liNumNetworkPlayers <= 0)
         {
             return;
         }
 
-        const u16 lu16Frame = mpTimeManager->GetU16FrameCount();
-        for (s32 liIndex = 0; liIndex < liNumNetworkPlayers; ++liIndex)
+        lu16CurrentFrame = mpTimeManager->GetU16FrameCount();
+        for (liIndex = 0; liIndex < liNumNetworkPlayers; ++liIndex)
         {
-            TrafficSyncData& lrData = maTrafficData[liIndex];
-            if (lrData.mPlayerID == CgsNetwork::KI_INVALID_PLAYER_ID
-                || !mpPlayerManager->IsPlayerFinalised(lrData.mPlayerID)
-                || !mpPlayerManager->IsPlayerTurnToSendRoundRobinMessage(lrData.mPlayerID, false, 0))
+            lPlayerID = maTrafficData[liIndex].mPlayerID;
+            if (lPlayerID == CgsNetwork::KI_INVALID_PLAYER_ID
+                || !mpPlayerManager->IsPlayerFinalised(lPlayerID)
+                || !mpPlayerManager->IsPlayerTurnToSendRoundRobinMessage(lPlayerID, false, 0))
             {
                 continue;
             }
 
-            lrData.mTrafficHashMessageSend.PrepareForSend(lu16Frame, mpTimeManager->GetU16FrameCountSinceStart(),
-                                                          muLastHashUpdate10HzFrame, muLastTrafficHash);
+            lpTrafficHashMessage = &maTrafficData[liIndex].mTrafficHashMessageSend;
+            lpTrafficHashMessage->PrepareForSend(lu16CurrentFrame, mpTimeManager->GetU16FrameCountSinceStart(),
+                                                 muLastHashUpdate10HzFrame, muLastTrafficHash);
         }
     }
 
@@ -1178,25 +1261,29 @@ namespace BrnNetwork
     // =========================================================================
     void TrafficManager::ReceiveTrafficHashingMessages()
     {
+        // Function-scope locals as DWARF BrnNetworkTrafficManager.cpp:2120-2125 declares them; no
+        // record reference (the loop indexes maTrafficData).
+        s32  liIndex;
+        u16  lu16FramesSinceStartOnMessageSend;
+        u16  lu16TrafficHash;
+        u16  lu16Update10HzFrame;
+        u16  lu16OurHash;
+        bool lbNewMessage;
+
         CGS_ASSERT_AT(mpPlayerManager != 0,
             "mpPlayerManager",
             CGS_ARTIST_FILE, 2127 /* ARTIST 0x825599C4 */);
 
-        for (s32 liIndex = 0; liIndex < ::KI_MAX_NETWORK_PLAYERS; ++liIndex)
+        for (liIndex = 0; liIndex < ::KI_MAX_NETWORK_PLAYERS; ++liIndex)
         {
-            TrafficSyncData& lrData = maTrafficData[liIndex];
-
-            u16 lu16SyncedFrameSinceStart;
-            u16 lu16Update10HzFrame;
-            u16 lu16TheirHash;
-            const bool lbReceived = lrData.mTrafficHashMessageRecv.Retrieve(&lu16SyncedFrameSinceStart,
-                                                                            &lu16Update10HzFrame,
-                                                                            &lu16TheirHash);
+            lbNewMessage = maTrafficData[liIndex].mTrafficHashMessageRecv.Retrieve(&lu16FramesSinceStartOnMessageSend,
+                                                                                    &lu16Update10HzFrame,
+                                                                                    &lu16TrafficHash);
 
             if (mbSyncingTime
-                || !lbReceived
+                || !lbNewMessage
                 || liIndex >= mpPlayerManager->GetNumberNetworkPlayers(CgsNetwork::PlayerManager::E_CONSIDER_PLAYERS_WHO_HAVE_FINALISED)
-                || IsMessageFromBeforeTrafficReset(lu16SyncedFrameSinceStart, lrData.mPlayerID)
+                || IsMessageFromBeforeTrafficReset(lu16FramesSinceStartOnMessageSend, maTrafficData[liIndex].mPlayerID)
                 || IsTrafficSystemResetPending()
                 || mbSuppressingHullSyncsUntilReset
                 || mbHasTrafficDiverged)
@@ -1209,21 +1296,24 @@ namespace BrnNetwork
 
             if (liFrameDifference < 0)
             {
-                // The console logs "DIVERGENCE: Warning: Received traffic hash from the future on
-                // our frame ... with update frame ..., when our update frame is ...".
+                CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                    << "DIVERGENCE: Warning: Received traffic hash from the future on our frame "
+                    << mpTimeManager->GetU16FrameCount()
+                    << " with update frame " << lu16Update10HzFrame
+                    << ", when our update frame is " << muCurrentTrafficUpdateFrame << "\n";
                 mbIsThisMachineInThePast = true;
-                miInThePastAmount = static_cast<s32>(static_cast<f32>(miInThePastAmount) * KF_IN_THE_PAST_DECAY);
+                miInThePastAmount = static_cast<s32>(static_cast<f32>(miInThePastAmount) * 0.8f);
                 miInThePastAmount = CgsNumeric::Max(miInThePastAmount, -liFrameDifference);
             }
             else
             {
-                u16 lu16OurHash;
-                if (FindHashForFrame(lu16Update10HzFrame, &lu16OurHash) && lu16OurHash != lu16TheirHash)
+                if (FindHashForFrame(lu16Update10HzFrame, &lu16OurHash) && lu16OurHash != lu16TrafficHash)
                 {
-                    // The console logs "DIVERGENCE: Traffic diverged on frame ... with update
-                    // frame ..., our hash=..., their hash=...".
+                    CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                        << "DIVERGENCE: Traffic diverged on frame " << mpTimeManager->GetU16FrameCount()
+                        << " with update frame " << lu16Update10HzFrame
+                        << ", our hash=" << lu16OurHash << ", their hash=" << lu16TrafficHash << "\n";
                     mbHasTrafficDiverged = true;
-
                 }
             }
         }
@@ -1361,13 +1451,22 @@ namespace BrnNetwork
             return lu16Frame;
         }
 
-        const u16 lu16NumWraps     = static_cast<u16>(mpTimeManager->GetFrameWrapCountSinceStart());
-        const u16 lu16CurrentFrame = mpTimeManager->GetU16FrameCountSinceStart();
+        // The two arms each read the time manager themselves (ARTIST 0x825462E4 / 0x8254630C: the wrap
+        // count first, then the frame count, per argument evaluation order).
+        u16 lu16MessageFrameToCompare;   // DWARF cpp:1736
         if (leLocalConsoleFrameRate == CgsSystem::E_FRAMERATE_50HZ)
         {
-            return CgsNetwork::TranslateFrame60HzTo50Hz(lu16Frame, lu16CurrentFrame, lu16NumWraps);
+            lu16MessageFrameToCompare = CgsNetwork::TranslateFrame60HzTo50Hz(
+                lu16Frame, mpTimeManager->GetU16FrameCountSinceStart(),
+                static_cast<u16>(mpTimeManager->GetFrameWrapCountSinceStart()));
         }
-        return CgsNetwork::TranslateFrame50HzTo60Hz(lu16Frame, lu16CurrentFrame, lu16NumWraps);
+        else
+        {
+            lu16MessageFrameToCompare = CgsNetwork::TranslateFrame50HzTo60Hz(
+                lu16Frame, mpTimeManager->GetU16FrameCountSinceStart(),
+                static_cast<u16>(mpTimeManager->GetFrameWrapCountSinceStart()));
+        }
+        return lu16MessageFrameToCompare;
     }
 
     // =========================================================================
@@ -1459,98 +1558,105 @@ namespace BrnNetwork
     // =========================================================================
     void TrafficManager::ReceiveCrashingTrafficMessages()
     {
+        // Function-scope locals as DWARF BrnNetworkTrafficManager.cpp:1486-1497 declares them.
+        s32                                      liIndex;
+        s32                                      liCrashingTrafficDataCount;
+        EActiveRaceCarIndex                      leActiveRaceCarIndex;
+        EActiveRaceCarIndex                      leOwningActiveRaceCarIndex;
+        u16                                      lu16FrameToGetMessage;
+        CgsSystem::EFrameRate                    leLocalConsoleFrameRate;
+        CgsSystem::EFrameRate                    leRemoteConsoleFrameRate;
+        CrashingTrafficData*                     lpaCrashingTrafficData;
+        CrashingTrafficMessage*                  lpReceivedMessage;
+        BufferedMessage*                         lpBufferedMessage;
+        BrnWorld::CrashIO::NetworkInputInterface* lpCrashInputInterface;
+
         CGS_ASSERT_AT(mpTimeManager, "mpTimeManager", CGS_ARTIST_FILE, 1499);
         CGS_ASSERT_AT(mpPlayerManager, "mpPlayerManager", CGS_ARTIST_FILE, 1500);
         CGS_ASSERT_AT(mpNetworkModule, "mpNetworkModule", CGS_ARTIST_FILE, 1501);
         CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager()->GetServerInterface()->GetGameComponent(),
                    "lpServerInterfaceGames", CGS_ARTIST_FILE, 1504);
 
-        const CgsSystem::EFrameRate leLocalConsoleFrameRate =
-            mpNetworkModule->GetNetworkManager()->GetLocalConsoleFrameRate();
+        leLocalConsoleFrameRate = mpNetworkModule->GetNetworkManager()->GetLocalConsoleFrameRate();
 
-        for (s32 liIndex = 0; liIndex < ::KI_MAX_NETWORK_PLAYERS; ++liIndex)
+        for (liIndex = 0; liIndex < ::KI_MAX_NETWORK_PLAYERS; ++liIndex)
         {
-            TrafficSyncData& lrData = maTrafficData[liIndex];
-            CrashingTrafficMessage* lpMessage = &lrData.mCrashingTrafficMessageRecv;
-            if (!lpMessage->IsMessageValid())
+            lpReceivedMessage = &maTrafficData[liIndex].mCrashingTrafficMessageRecv;
+            if (!lpReceivedMessage->IsMessageValid())
             {
                 continue;
             }
 
-            bool lbBuffered = false;
             if (!mbSyncingTime
                 && liIndex < mpPlayerManager->GetNumberNetworkPlayers(CgsNetwork::PlayerManager::E_CONSIDER_PLAYERS_WHO_HAVE_FINALISED))
             {
-                CGS_ASSERT_AT(lrData.mPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
+                CGS_ASSERT_AT(maTrafficData[liIndex].mPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
                            "maTrafficData[liIndex].mPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 1519);
 
-                if (mpNetworkModule->GetActiveRaceCarIndex(lrData.mPlayerID) != -1)
+                if (mpNetworkModule->GetActiveRaceCarIndex(maTrafficData[liIndex].mPlayerID) != -1)
                 {
-                    CgsNetwork::NetworkPlayer* lpNetworkPlayer = mpPlayerManager->GetPlayerByID(lrData.mPlayerID);
-                    const NetworkPlayerID lPlayerID = lrData.mPlayerID;
-                    if (!IsMessageFromBeforeTrafficReset(lpMessage->GetFramesSinceStart(), lPlayerID)
+                    CgsNetwork::NetworkPlayer* lpNetworkPlayer = mpPlayerManager->GetPlayerByID(maTrafficData[liIndex].mPlayerID);
+                    const NetworkPlayerID lSendingPlayerID = maTrafficData[liIndex].mPlayerID;
+                    if (!IsMessageFromBeforeTrafficReset(lpReceivedMessage->GetFramesSinceStart(), lSendingPlayerID)
                         && !IsTrafficSystemResetPending()
                         && !mbSuppressingHullSyncsUntilReset)
                     {
                         CGS_ASSERT_AT(leLocalConsoleFrameRate == lpNetworkPlayer->GetLocalConsoleFrameRate(),
                                    "leLocalConsoleFrameRate == lpNetworkPlayer->GetLocalConsoleFrameRate()", CGS_ARTIST_FILE, 1537);
-                        StoreBufferedMessage(lPlayerID, lpMessage, leLocalConsoleFrameRate,
-                                             lpNetworkPlayer->GetRemoteConsoleFrameRate());
-                        lbBuffered = true;
+                        leRemoteConsoleFrameRate = lpNetworkPlayer->GetRemoteConsoleFrameRate();
+                        StoreBufferedMessage(lSendingPlayerID, lpReceivedMessage, leLocalConsoleFrameRate,
+                                             leRemoteConsoleFrameRate);
+                        continue;
                     }
                 }
             }
 
-            if (!lbBuffered)
-            {
-                lpMessage->SetMessageInvalid();
-            }
+            lpReceivedMessage->SetMessageInvalid();
         }
 
         // Updates are applied one second behind the local frame.
-        u16 lu16Frame;
-        if (leLocalConsoleFrameRate == CgsSystem::E_FRAMERATE_50HZ)
+        switch (leLocalConsoleFrameRate)
         {
-            lu16Frame = static_cast<u16>(mpTimeManager->GetU16FrameCountSinceStart() - KI_REPORT_CRASHING_TRAFFIC_DELAY_50HZ);
-        }
-        else if (leLocalConsoleFrameRate == CgsSystem::E_FRAMERATE_60HZ)
-        {
-            lu16Frame = static_cast<u16>(mpTimeManager->GetU16FrameCountSinceStart() - KI_REPORT_CRASHING_TRAFFIC_DELAY_60HZ);
-        }
-        else
-        {
+        case CgsSystem::E_FRAMERATE_50HZ:
+            lu16FrameToGetMessage = static_cast<u16>(mpTimeManager->GetU16FrameCountSinceStart() - KI_REPORT_CRASHING_TRAFFIC_DELAY_50HZ);
+            break;
+        case CgsSystem::E_FRAMERATE_60HZ:
+            lu16FrameToGetMessage = static_cast<u16>(mpTimeManager->GetU16FrameCountSinceStart() - KI_REPORT_CRASHING_TRAFFIC_DELAY_60HZ);
+            break;
+        default:
             CGS_FAIL_STREAM_AT("Invalid frame rate " << static_cast<s32>(leLocalConsoleFrameRate), CGS_ARTIST_FILE, 1577);
-            lu16Frame = CgsNetwork::KU16_INVALID_FRAME;
+            lu16FrameToGetMessage = CgsNetwork::KU16_INVALID_FRAME;
+            break;
         }
 
-        if (lu16Frame == CgsNetwork::KU16_INVALID_FRAME)
+        if (lu16FrameToGetMessage == CgsNetwork::KU16_INVALID_FRAME)
         {
             return;
         }
 
-        DeleteOutOfDateBufferedMesssages(lu16Frame);
-        BufferedMessage* lpBufferedMessage = RetrieveBufferedMessage(lu16Frame);
-        BrnWorld::CrashIO::NetworkInputInterface* lpCrashInput = mpNetworkModule->GetCrashInputInterface();
+        DeleteOutOfDateBufferedMesssages(lu16FrameToGetMessage);
+        lpBufferedMessage = RetrieveBufferedMessage(lu16FrameToGetMessage);
+        lpCrashInputInterface = mpNetworkModule->GetCrashInputInterface();
 
         while (lpBufferedMessage != 0)
         {
-            const EActiveRaceCarIndex leActiveRaceCarIndex =
-                mpNetworkModule->GetActiveRaceCarIndex(lpBufferedMessage->mOwningNetworkPlayerID);
-            if (leActiveRaceCarIndex != -1 && !lpCrashInput->IsRaceCarMarkedForUpdate(leActiveRaceCarIndex))
+            leOwningActiveRaceCarIndex = mpNetworkModule->GetActiveRaceCarIndex(lpBufferedMessage->mOwningNetworkPlayerID);
+            if (leOwningActiveRaceCarIndex != -1 && !lpCrashInputInterface->IsRaceCarMarkedForUpdate(leOwningActiveRaceCarIndex))
             {
-                lpCrashInput->MarkRaceCarForUpdate(leActiveRaceCarIndex);
-                for (s32 liData = 0; liData < lpBufferedMessage->miCrashingTrafficDataCount; ++liData)
+                lpCrashInputInterface->MarkRaceCarForUpdate(leOwningActiveRaceCarIndex);
+                liCrashingTrafficDataCount = lpBufferedMessage->miCrashingTrafficDataCount;
+                lpaCrashingTrafficData     = lpBufferedMessage->maCrashingTrafficData;
+                for (liIndex = 0; liIndex < liCrashingTrafficDataCount; ++liIndex)
                 {
-                    const CrashingTrafficData& lrCrashingTraffic = lpBufferedMessage->maCrashingTrafficData[liData];
-                    lpCrashInput->AddTrafficUpdate(lrCrashingTraffic.mu16VehicleID,
-                                                   static_cast<u32>(leActiveRaceCarIndex),
-                                                   lrCrashingTraffic.mMatrix);
+                    lpCrashInputInterface->AddTrafficUpdate(lpaCrashingTrafficData[liIndex].mu16VehicleID,
+                                                            static_cast<u32>(leOwningActiveRaceCarIndex),
+                                                            lpaCrashingTrafficData[liIndex].mMatrix);
                 }
             }
 
             RemoveBufferedMessage(lpBufferedMessage);
-            mu16LastBufferReadFrame = lu16Frame;
-            lpBufferedMessage = RetrieveBufferedMessage(lu16Frame);
+            mu16LastBufferReadFrame = lu16FrameToGetMessage;
+            lpBufferedMessage = RetrieveBufferedMessage(lu16FrameToGetMessage);
         }
     }
 }

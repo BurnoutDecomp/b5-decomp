@@ -20,19 +20,6 @@ namespace CrashIO
 // single bound (the sibling KI_MAX_ACTIVE_RACE_CARS precedent in the network IO header).
 const u32 KU_MAX_TOTAL_TRAFFIC = 600;
 
-// (Re)construct the queue against its inline storage (EventQueue<T,24>::Construct points the
-// base queue at its maEvents buffer, sets miMaxLength = 24, miLength = 0).
-void NetworkOutputInterface::Construct()
-{
-    mCrashingTrafficUpdateQueue.Construct();
-}
-
-// Drop all queued updates (queue length reset; the backing buffer is untouched).
-void NetworkOutputInterface::Clear()
-{
-    mCrashingTrafficUpdateQueue.Clear();
-}
-
 // Build a CrashingTrafficUpdateEvent{ (u16)luVehicleIndex, lTransform } and append it to the
 // queue. The X360 body (1) asserts luVehicleIndex < KU_MAX_TOTAL_TRAFFIC, (2) asserts the
 // transform is finite via the inlined per-row rw::math::IsValid( lTransform ) (each of the 4
@@ -57,13 +44,6 @@ void NetworkOutputInterface::AddOwnedTrafficUpdate(u32 luVehicleIndex, Matrix44A
     lEvent.mTransform  = lTransform;
 
     mCrashingTrafficUpdateQueue.AddEvent(lEvent);
-}
-
-// Read-only access to the queued updates.
-const NetworkOutputInterface::CrashingTrafficUpdateQueue*
-NetworkOutputInterface::GetCrashingTrafficUpdateQueue() const
-{
-    return &mCrashingTrafficUpdateQueue;
 }
 
 }

@@ -19,8 +19,8 @@
 //   GetSelectedRoutesDataEntry / ClearReceivedRounds / _SelectedRoutesMessageDeliveredCallback
 //   have no standalone X360 symbol (folded into their callers). Their bodies are reconstructed
 //   from the DWARF declaration intent + the inlined logic visible in the callers that DO have
-//   pseudocode (AddPlayer/RemovePlayer/OnLeaveGame). The delivered-ack callback has no
-//   recovered body and is a no-op (FLAGGED below).
+//   pseudocode (AddPlayer/RemovePlayer/OnLeaveGame). The delivered-ack callback is the exception:
+//   it has a standalone X360 body (0x825537A0), transcribed below.
 // ===================================================================================
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Network/Managers/BrnNetworkSelectedRoutesManager.cpp"
 #include "GameSource/Network/Managers/BrnNetworkSelectedRoutesManager.h"
@@ -29,6 +29,8 @@
 #include "GameShared/GameClasses/Network/Players/CgsPlayerManager.h"        // CgsNetwork::PlayerManager
 #include "GameShared/GameClasses/Network/Players/CgsNetworkPlayer.h"        // CgsNetwork::NetworkPlayer
 #include "GameShared/GameClasses/Core/CgsAssert.h"                          // CGS_ASSERT
+#include "GameShared/GameClasses/Network/ServerInterface/DirtySock/CgsServerInterfaceDirtySock.h" // mNetStreamLogChannelOutput
+#include "GameShared/GameClasses/Network/Packeting/Messages/CgsSignalMessage.h"
 
 namespace BrnNetwork
 {
@@ -141,12 +143,16 @@ namespace BrnNetwork
     SelectedRoutesManager::SelectedRoutesData*
     SelectedRoutesManager::GetSelectedRoutesDataEntry(NetworkPlayerID lPlayerID)
     {
+        SelectedRoutesData* lpData = 0;
         for (s32 liIndex = 0; liIndex < KI_MAX_PLAYERS; ++liIndex)
         {
             if (maSelectedRoutesData[liIndex].mPlayerID == lPlayerID)
-                return &maSelectedRoutesData[liIndex];
+            {
+                lpData = &maSelectedRoutesData[liIndex];
+                break;
+            }
         }
-        return 0;
+        return lpData;
     }
 
     // ---------------------------------------------------------------------------------
@@ -461,15 +467,45 @@ namespace BrnNetwork
     }
 
     // ---------------------------------------------------------------------------------
-    // _SelectedRoutesMessageDeliveredCallback  (inlined-only; no recovered body -- DWARF :167)
-    //   The reliable-send ack/nack handler. No standalone X360 symbol and no recovered body;
-    //   reproduced as a no-op. FLAGGED: body not attested -- the empty handler is the
-    //   conventional default for a delivered callback this manager registers but does not act
-    //   on (the round-resend is driven by the round bit sets, not the ack).
+    // _SelectedRoutesMessageDeliveredCallback @ 0x825537A0   (DWARF cpp:533)
+    //   The reliable-send ack/nack handler. A fake nack is logged; the acked frame is matched
+    //   against the frames this player was sent to find the round, and the round is then marked
+    //   received on success, or un-marked as sent (so SendRouteData sends it again) on a failure.
+    //   (A no-op on dev: the body was not recovered there.)
     // ---------------------------------------------------------------------------------
     void SelectedRoutesManager::_SelectedRoutesMessageDeliveredCallback(
-        bool /*lbDelivered*/, bool /*lbWasReliable*/, CgsNetwork::SignalMessage* /*lpMessage*/,
-        NetworkPlayerID /*lToPlayerID*/, void* /*lpUserData*/)
+        bool lbSuccess, bool lbFakeNack, CgsNetwork::SignalMessage* lpAck,
+        NetworkPlayerID lRecvingPlayerID, void* lpUserData)
     {
+        if (lbFakeNack)
+        {
+            CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "WARNING: Fack Nack found in ";
+            CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << __FUNCTION__;
+            CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "\n";
+        }
+
+        SelectedRoutesManager* lpManager = static_cast<SelectedRoutesManager*>(lpUserData);
+        SelectedRoutesData* lpData = lpManager->GetSelectedRoutesDataEntry(lRecvingPlayerID);
+        CGS_ASSERT_AT(lpData, "lpData", CGS_ARTIST_FILE, 574);
+
+        u32 luRoundNum;
+        for (luRoundNum = 0; luRoundNum < KI_MAX_ROUNDS; ++luRoundNum)
+        {
+            if (lpData->mau16FrameNumRoundSent[luRoundNum] == lpAck->GetU16Frame())
+            {
+                break;
+            }
+        }
+        if (luRoundNum != KI_MAX_ROUNDS)
+        {
+            if (lbSuccess)
+            {
+                lpData->mRoundsReceived.SetBit(luRoundNum);
+            }
+            else
+            {
+                lpData->mRoundsSent.UnSetBit(luRoundNum);
+            }
+        }
     }
 } // namespace BrnNetwork

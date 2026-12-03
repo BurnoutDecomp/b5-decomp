@@ -27,35 +27,30 @@ namespace BrnNetwork
 {
     void GameResults::SerialiseToString(char* lpcRecord, s32 liRecLen) const
     {
-        // The GEN header block: 3 longs at +0x04 (first long is the entry count that
-        // bounds the per-mode loop below). The X360 reads this word raw from `this`.
-        u8* lpBytes = const_cast<u8*>(GetPayloadBase());
-        TagFieldSetStructure(lpcRecord, liRecLen, "GEN", lpBytes + 0x04, -1, "lll");
+        // The GEN header block: 3 longs at +0x04 (the first long is the round count that
+        // bounds the per-mode loop below, re-read from the record each iteration).
+        TagFieldSetStructure(lpcRecord, liRecLen, "GEN", &mGameData.miNumberOfRounds, -1, "lll");
 
-        const s32 liCount = *reinterpret_cast<const s32*>(lpBytes + 0x04);
-        for (s32 liIndex = 0; liIndex < liCount; ++liIndex)
+        for (s32 liIndex = 0; liIndex < mGameData.miNumberOfRounds; ++liIndex)
         {
-            // Wire game-mode type (re-read each iteration in the asm) selects which
-            // custom per-entry record is serialised.
-            const s32 liGameModeType = *reinterpret_cast<const s32*>(lpBytes + 0x0C);
-            u8* lpEntry = lpBytes + 0x40 + liIndex * 8;
-
-            switch (liGameModeType)
+            // The event type (re-read each iteration in the asm) selects which custom
+            // per-round record is serialised.
+            switch (mGameData.miEventType)
             {
-                case 0:
-                {
-                    char lacTag[16];
-                    CgsCore::SPrintf(lacTag, 9, "RACE%d", liIndex);
-                    TagFieldSetStructure(lpcRecord, liRecLen, lacTag, lpEntry, -1, "ll");
-                    break;
-                }
                 case 2:
                 case 4:
                 case 7:
                 {
                     char lacTag[16];
                     CgsCore::SPrintf(lacTag, 9, "STUNT%d", liIndex);
-                    TagFieldSetStructure(lpcRecord, liRecLen, lacTag, lpEntry + 0x50, -1, "ll");
+                    TagFieldSetStructure(lpcRecord, liRecLen, lacTag, &mGameData.maStuntResults[liIndex], -1, "ll");
+                    break;
+                }
+                case 0:
+                {
+                    char lacTag[16];
+                    CgsCore::SPrintf(lacTag, 9, "RACE%d", liIndex);
+                    TagFieldSetStructure(lpcRecord, liRecLen, lacTag, &mGameData.maRaceResults[liIndex], -1, "ll");
                     break;
                 }
                 default:
@@ -64,7 +59,7 @@ namespace BrnNetwork
             }
         }
 
-        TagFieldSetStructure(lpcRecord, liRecLen, "STAT", lpBytes + 0x10, -1, "llllllll13s");
+        TagFieldSetStructure(lpcRecord, liRecLen, "STAT", &mGameData.miSecondsSpentInEvent, -1, "llllllll13s");
     }
 
     // X360 @ 0x827DFB60 (`scalar deleting destructor'). The Xenon deleting thunk
@@ -79,14 +74,13 @@ namespace BrnNetwork
     // Called by Prepare and SetGameStats.
     void GameResults::ClearGameData()
     {
-        u8* lpBytes = GetPayloadBase();
-        CgsCore::MemSet(lpBytes + 0x04, 0, 12);
-        CgsCore::MemSet(lpBytes + 0x10, 0, 48);
+        CgsCore::MemSet(&mGameData.miNumberOfRounds, 0, 12);
+        CgsCore::MemSet(&mGameData.miSecondsSpentInEvent, 0, 48);
 
         for (s32 liIndex = 0; liIndex < 10; ++liIndex)
         {
-            CgsCore::MemSet(lpBytes + 0x40 + liIndex * 8, 0, 8);
-            CgsCore::MemSet(lpBytes + 0x90 + liIndex * 8, 0, 8);
+            CgsCore::MemSet(&mGameData.maRaceResults[liIndex], 0, 8);
+            CgsCore::MemSet(&mGameData.maStuntResults[liIndex], 0, 8);
         }
     }
 
@@ -97,60 +91,29 @@ namespace BrnNetwork
     // clamped, to EEventType. Mirrors the committed sibling EventScoreData streamed-assert.
     GameResults::EEventType GameResults::GameModeToEvent(s32 liGameMode)
     {
-        if (liGameMode < 10)
-        {
-            char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStream(lacMessage, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStream << "Trying to serialise mode type: " << liGameMode << "\n";
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lacMessage, __FILE__, __LINE__);
-            CgsDev::Assert::EndAssert();
-        }
-        if (liGameMode >= 18)
-        {
-            char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStream(lacMessage, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStream << "Trying to serialise mode type: " << liGameMode << "\n";
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lacMessage, __FILE__, __LINE__);
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_STREAM_AT(liGameMode >= 10, "Trying to serialise mode type: " << liGameMode << "\n", CGS_ARTIST_FILE, 333);
+        CGS_ASSERT_STREAM_AT(liGameMode < 18, "Trying to serialise mode type: " << liGameMode << "\n", CGS_ARTIST_FILE, 334);
         return static_cast<EEventType>(liGameMode - 10);
     }
 
-    // X360 @ 0x8258A9F8. Stamp the end-of-game result payload from one round's
-    // OnlineGameResults record plus the online-rival count. Clears the payload, converts the
-    // wire game-mode to the event index (+0x0C), copies the loop-bound entry count (+0x04) and
-    // an assorted-offset scalar (+0x08), then -- per entry -- writes either a RACE record
-    // (time in centiseconds / distance*100 at +0x40+8i) or a STUNT record (score / multiplier
-    // at +0x90+8i), selected by the raw wire mode; finally stamps the STAT block
-    // (car-name string @ +0x30, meters-driven truncated to int, takedown tallies, rival count).
-    //
-    // Payload fields are reached by console offset from GetPayloadBase() (as in the sibling
-    // SerialiseToString -- no per-field member names on the leaf payload are asserted).
-    // Absolute-offset stores into the serialized end-of-game result WIRE byte-stream.
-    static inline void WirePutS32(void* lpBase, u32 luOffset, s32 liValue)
-    {
-        *reinterpret_cast<s32*>(reinterpret_cast<u8*>(lpBase) + luOffset) = liValue;   // serialized byte-stream store
-    }
-
+    // X360 @ 0x8258A9F8. Stamp the end-of-game result record from one round's
+    // OnlineGameResults plus the online-rival count. Clears the record, converts the wire
+    // game-mode to the event index, copies the player and round counts, then -- per round --
+    // writes either a RACE record (time in centiseconds / distance * 100) or a STUNT record
+    // (score / multiplier), selected by the raw wire mode; finally stamps the STAT block
+    // (car-name string, meters driven truncated to int, takedown tallies, rival count). The
+    // loop bound is the record's own round count, re-read each iteration (ARTIST 0x8258ABF4).
     void GameResults::SetGameStats(const BrnGameState::GameStateModuleIO::OnlineGameResults* lpResults,
                                    s32 liNumberOfRivals)
     {
         ClearGameData();
 
-        u8* lpBytes = GetPayloadBase();
-        WirePutS32(lpBytes, 0x0C, GameModeToEvent(lpResults->miEventType));
-        WirePutS32(lpBytes, 0x08, lpResults->miNumberOfPlayers);
+        mGameData.miEventType = GameModeToEvent(lpResults->miEventType);
+        mGameData.miNumberOfPlayers = lpResults->miNumberOfPlayers;
+        mGameData.miNumberOfRounds = lpResults->miNumberOfRoundsPlayed;
 
-        // The per-entry loop bound is OnlineGameResults::miNumberOfRoundsPlayed (+0x2C), which
-        // the X360 stores into the GEN count word (+0x04) SerialiseToString later re-reads.
-        const s32 liEntryCount = lpResults->miNumberOfRoundsPlayed;
-        WirePutS32(lpBytes, 0x04, liEntryCount);
-
-        for (s32 liIndex = 0; liIndex < liEntryCount; ++liIndex)
+        for (s32 liIndex = 0; liIndex < mGameData.miNumberOfRounds; ++liIndex)
         {
-            u8* lpEntry = lpBytes + 0x40 + liIndex * 8;
             switch (lpResults->miEventType)
             {
                 case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_RACE:   // 10
@@ -164,13 +127,13 @@ namespace BrnNetwork
                     const f32 lfFraction = lRoundTime.GetFraction();
                     if (static_cast<f32>(liSeconds) + lfFraction > 0.0f)
                     {
-                        WirePutS32(lpEntry, 4, 0);
-                        WirePutS32(lpEntry, 0, liSeconds * 100 - static_cast<s32>(lfFraction * -100.0f));
+                        mGameData.maRaceResults[liIndex].miRoundDistance = 0;
+                        mGameData.maRaceResults[liIndex].miRoundTime = liSeconds * 100 - static_cast<s32>(lfFraction * -100.0f);
                     }
                     else
                     {
-                        WirePutS32(lpEntry, 0, 0);
-                        WirePutS32(lpEntry, 4, static_cast<s32>(lfRoundDistance * 100.0f));
+                        mGameData.maRaceResults[liIndex].miRoundTime = 0;
+                        mGameData.maRaceResults[liIndex].miRoundDistance = static_cast<s32>(lfRoundDistance * 100.0f);
                     }
                     break;
                 }
@@ -178,11 +141,11 @@ namespace BrnNetwork
                 case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN:  // 14
                 case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_MODE_END:   // 17
                 {
-                    s32 liScore      = 0;
                     s32 liMultiplier = 0;
+                    s32 liScore      = 0;
                     lpResults->GetStuntResults(liIndex, &liScore, &liMultiplier);
-                    WirePutS32(lpEntry, 0x50, liScore);
-                    WirePutS32(lpEntry, 0x54, liMultiplier);
+                    mGameData.maStuntResults[liIndex].miScore = liScore;
+                    mGameData.maStuntResults[liIndex].miMultiplier = liMultiplier;
                     break;
                 }
                 default:
@@ -191,15 +154,15 @@ namespace BrnNetwork
             }
         }
 
-        CgsIDConvertToString(lpResults->mCarUsed, reinterpret_cast<char*>(lpBytes + 0x30));
-        WirePutS32(lpBytes, 0x1C, lpResults->miMarkedManTakedownsFor);
-        WirePutS32(lpBytes, 0x18, liNumberOfRivals);
-        WirePutS32(lpBytes, 0x14, static_cast<s32>(lpResults->mfMetersDriven));
-        WirePutS32(lpBytes, 0x10, lpResults->mSecondsInEvent.GetSeconds());
-        WirePutS32(lpBytes, 0x20, lpResults->miTakedownsFor);
-        WirePutS32(lpBytes, 0x24, lpResults->miTakedownsAgainst);
-        WirePutS32(lpBytes, 0x28, lpResults->miTraitorousTakedownsFor);
-        WirePutS32(lpBytes, 0x2C, lpResults->miTraitorousTakedownsAgainst);
+        CgsIDConvertToString(lpResults->mCarUsed, mGameData.macCarUsed);
+        mGameData.miMarkedManTakedownsFor = lpResults->miMarkedManTakedownsFor;
+        mGameData.miMetersDriven = static_cast<s32>(lpResults->mfMetersDriven);
+        mGameData.miNumberOfRivals = liNumberOfRivals;
+        mGameData.miSecondsSpentInEvent = lpResults->mSecondsInEvent.GetSeconds();
+        mGameData.miTakedownsFor = lpResults->miTakedownsFor;
+        mGameData.miTakedownsAgainst = lpResults->miTakedownsAgainst;
+        mGameData.miTraitorousTakedownsFor = lpResults->miTraitorousTakedownsFor;
+        mGameData.miTraitorousTakedownsAgainst = lpResults->miTraitorousTakedownsAgainst;
     }
 
     // X360 0x825842F0. Reset the game-data block ahead of a fresh fill, then report ready.
@@ -241,14 +204,14 @@ namespace BrnNetwork
     void* GameResults::GetData()
     {
         CGS_FAIL_STREAM_AT("These results are serialised differently.  You should be using SeraliseToString!!!", CGS_ARTIST_FILE, 142);
-        return mGameData;
+        return &mGameData;
     }
 
     // Const twin of GetData: the same redirect assert, then the payload address (+0x04).
     const void* GameResults::GetData() const
     {
         CGS_FAIL("These results are serialised differently.  You should be using SeraliseToString!!!");
-        return mGameData;
+        return &mGameData;
     }
 }
 

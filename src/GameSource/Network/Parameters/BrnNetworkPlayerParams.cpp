@@ -69,14 +69,14 @@ namespace BrnNetwork
 
         // X360 @ 0x8258A85C..0x8258A88C, by named field:
         //   stb 0  -> +0x91   mi8PlayerTeam = 0
-        //   stw 0  -> +0x98   miRank = 0                       (full word)
         //   stw -1 -> +0x94   mMarkedPlayer = -1               (full word)
+        //   stw 0  -> +0x98   miRank = 0                       (full word)
         //   stb    -> +0x92   mxFlags &= ~(READY|PLAYING|50HZ) (clrrwi ..,3 == clear bits 0..2)
         //   sth 0  -> +0x9E   muCarColourIndex &= KU_HIGH_BITS_MASK (the BE low half-word)
         //   stb -1 -> +0x93   mi8PlayerColourIndex = -1
         mData.mi8PlayerTeam = 0;
-        mData.miRank        = 0;
         mData.mMarkedPlayer = -1;
+        mData.miRank        = 0;
         mData.mxFlags       = static_cast<s8>(mData.mxFlags
                                               & ~(CLobbyPlayerParamsData::KX_IS_READY
                                                 | CLobbyPlayerParamsData::KX_IS_PLAYING

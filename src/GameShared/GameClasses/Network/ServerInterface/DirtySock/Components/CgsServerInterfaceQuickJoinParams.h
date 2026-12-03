@@ -39,10 +39,10 @@ namespace CgsNetwork
     struct ServerInterfaceQuickJoinParamsBase
     {
     public:
-        ServerInterfaceQuickJoinParamsBase();
-
-        // CgsServerInterfaceQuickJoinParams.h:59
-        virtual ~ServerInterfaceQuickJoinParamsBase();
+        // The constructor is implicit (DWARF lists it at the class line, h:55) and the destructor is
+        // defined in the class body (DWARF h:59, no .cpp definition): both are header-inline, which is
+        // why ARTIST's quick-join action constructs and destroys its local without a call.
+        virtual ~ServerInterfaceQuickJoinParamsBase() {}
 
         // its own TU
         virtual bool Prepare();
@@ -78,8 +78,6 @@ namespace CgsNetwork
     struct ServerInterfaceQuickJoinParamsX360 : public ServerInterfaceQuickJoinParamsBase
     {
     public:
-        ServerInterfaceQuickJoinParamsX360();
-
         // X360 @ 0x8287A4A8 -- reset the base list + zero the X360 payload, return true.
         virtual bool Prepare();
 

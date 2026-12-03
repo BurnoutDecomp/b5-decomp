@@ -214,11 +214,14 @@ namespace BrnNetwork
         CGS_ASSERT_AT(lpDebugComponent->mpLiveRevengeManager->GetProfile() != 0,
                    "lpDebugComponent->mpLiveRevengeManager->mpLiveRevengeProfile", CGS_ARTIST_BRNNETWORKLIVEREVENGEDEBUGCOMPONENT_FILE, 280);
 
-        LiveRevengeProfile* lpProfile = lpDebugComponent->mpLiveRevengeManager->GetProfile();
-        const s32 liCount = static_cast<s32>(lpProfile->maRelationshipTable.GetLength());
+        // The profile is re-read at each use (ARTIST 0x825913F0 reloads mpLiveRevengeManager and its
+        // profile every iteration); only the table length and the slot pointer are held.
+        const s32 liCount =
+            static_cast<s32>(lpDebugComponent->mpLiveRevengeManager->GetProfile()->maRelationshipTable.GetLength());
         for (s32 liIndex = 0; liIndex < liCount; ++liIndex)
         {
-            LiveRevengeRelationship* lpRelationship = &lpProfile->maRelationshipTable[liIndex];
+            LiveRevengeRelationship* lpRelationship =
+                &lpDebugComponent->mpLiveRevengeManager->GetProfile()->maRelationshipTable[liIndex];
             lpDebugComponent->UnregisterVariable(&lpRelationship->miCurrentScoreForPlayersPointOfView);
             lpDebugComponent->UnregisterVariable(&lpRelationship->miTotalEvents);
             lpDebugComponent->UnregisterRelationship(&lpRelationship->mOverallStats);

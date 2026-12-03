@@ -163,7 +163,7 @@ namespace BrnNetwork
         void StoreBufferedMessage(NetworkPlayerID lPlayerID, CrashingTrafficMessage* lpMessage,
                                   CgsSystem::EFrameRate leLocalConsoleFrameRate,
                                   CgsSystem::EFrameRate leRemoteConsoleFrameRate);
-        BufferedMessage* RetrieveBufferedMessage(u16 lu16Frame);
+        BufferedMessage* RetrieveBufferedMessage(u16 lu16MessageFrameToCompare);
         u16  ConvertReceivedMessageFrameToLocalFrame(u16 lu16Frame,
                                                      CgsSystem::EFrameRate leLocalConsoleFrameRate,
                                                      CgsSystem::EFrameRate leRemoteConsoleFrameRate);
@@ -173,13 +173,13 @@ namespace BrnNetwork
         bool IsMessageFromBeforeTrafficReset(u16 lu16MessageFrame, NetworkPlayerID lPlayerID);
         bool IsTrafficSystemResetPending();
         void RemoveBufferedMessage(BufferedMessage* lpBufferedMessage);
-        void DeleteOutOfDateBufferedMesssages(u16 lu16Frame);
+        void DeleteOutOfDateBufferedMesssages(u16 lu16MessageFrameToCompare);
 
         void UpdateRestartTraffic();
         void OnTrafficRestarted();
         void HandleSendingRestartTrafficMessages();
         void ProcessBufferedRestartTrafficMessages();
-        void BufferRestartTrafficMessage(BufferedRestartMessage lRestartMessage);
+        void BufferRestartTrafficMessage(BufferedRestartMessage lBufferedRestartMessage);
         bool IsTrafficRestartRequired(u16* lpauOutActiveHulls, u16* lpuOutRestartFrame);
 
         static void _HullSyncMessageArrivedCallback(CgsNetwork::ReliableMessage* lpMessage,
@@ -199,19 +199,21 @@ namespace BrnNetwork
         void ReceiveTrafficHashingMessages();
         bool FindHashForFrame(u16 lu16Update10HzFrame, u16* lpu16OutHash) const;
 
-        // Inlined at its call site: the signed distance between two 16-bit update frames,
-        // unwrapping whichever one lags the other by more than the wrap margin.
-        s32 CalcWrappedUpdateFrameDifference(s32 liFrameA, s32 liFrameB) const
+        // DWARF h:437 / cpp:2255. ARTIST has no out-of-line copy: the one call site (the 10 Hz hash
+        // check in ReceiveTrafficHashingMessages) inlines it, so it is `inline` here: the signed
+        // distance between two 16-bit update frames, unwrapping whichever one lags the other by more
+        // than the wrap margin.
+        s32 CalcWrappedUpdateFrameDifference(s32 liUpdate10HzFrameA, s32 liUpdate10HzFrameB) const
         {
-            if (liFrameA + KI_UPDATE_FRAME_WRAP_MARGIN < liFrameB)
+            if (liUpdate10HzFrameA + KI_UPDATE_FRAME_WRAP_MARGIN < liUpdate10HzFrameB)
             {
-                liFrameA += 0x10000;
+                liUpdate10HzFrameA += 0x10000;
             }
-            else if (liFrameB + KI_UPDATE_FRAME_WRAP_MARGIN < liFrameA)
+            else if (liUpdate10HzFrameB + KI_UPDATE_FRAME_WRAP_MARGIN < liUpdate10HzFrameA)
             {
-                liFrameB += 0x10000;
+                liUpdate10HzFrameB += 0x10000;
             }
-            return liFrameA - liFrameB;
+            return liUpdate10HzFrameA - liUpdate10HzFrameB;
         }
 
         // Console offsets pinned in a 32-bit build; inert on the x64 host.

@@ -129,12 +129,16 @@ namespace BrnNetwork
 
         // mxFlags bit 0x20: set when the chosen freeburn car's deformation amount is not
         // below 0.85; readers turn it back into a menu deformation of 0.85 or 0.0.
-        // FLAG: the bit and both accessor names are ours (no reference name).
+        // The setter takes the amount and tests it itself: ARTIST's three matchmaking actions
+        // and StateManager's car update inline it with the compare AFTER the flag clear
+        // (0x82566EB0..0x82566EDC), the shape of a body that tests its argument.
+        // PROVISIONAL NAME: the bit and both accessor names are ours (no DWARF name: the DWARF
+        // flag set stops at KX_DEVELOPER).
         bool IsCarDeformed() const { return (mData.mxFlags & CLobbyPlayerParamsData::KX_CAR_DEFORMED) != 0; }
-        void SetIsCarDeformed(bool lbIsCarDeformed)
+        void SetIsCarDeformed(f32 lfDeformAmount)
         {
             mData.mxFlags = static_cast<s8>(mData.mxFlags & ~CLobbyPlayerParamsData::KX_CAR_DEFORMED);
-            if (lbIsCarDeformed)
+            if (lfDeformAmount >= 0.85f)
                 mData.mxFlags = static_cast<s8>(mData.mxFlags | CLobbyPlayerParamsData::KX_CAR_DEFORMED);
         }
 
