@@ -12,6 +12,7 @@
 #include "GameShared/GameClasses/Network/CgsNetworkManager.h"               // CgsNetwork::NetworkManager (base)
 #include "GameShared/GameClasses/Network/Players/CgsNetworkPlayer.h"        // CgsSystem::EFrameRate
 #include "GameShared/GameClasses/Network/ServerInterface/DirtySock/Components/CgsServerInterfaceConnection.h"
+#include "GameShared/GameClasses/Network/ServerInterface/DirtySock/Components/CgsServerInterfaceGames.h"      // IsDoingFreeBurnLobby
 #include "GameShared/Jobs/DXTCompress/CgsNetworkTextureDXTCompress.h"       // mTextureCompressor
 #include "GameSource/GameState/BrnCgsPlayerName.h"                          // CgsNetwork::PlayerName
 #include "GameSource/Network/SharedIO/BrnNetworkSharedIO.h"                 // NetworkPlayerID, ETelemetryHook, EActiveRaceCarIndex
@@ -251,7 +252,14 @@ namespace BrnNetwork
         // ---- queries ---------------------------------------------------------------------
         CgsSystem::EFrameRate GetLocalConsoleFrameRate();
         bool IsLocalPlayer(NetworkPlayerID lPlayerID);
-        bool IsDoingFreeBurnLobby();
+        // In a game whose session has not started: the free-burn lobby. Header-inline (DWARF
+        // BrnNetworkManager.h:368; BrnNetworkManagerUnity and BrnNetworkUnity both define it, and ARTIST
+        // inlines it into StateManager::UpdateSyncTime 0x8256AB48 while keeping an out-of-line copy).
+        bool IsDoingFreeBurnLobby()
+        {
+            CgsNetwork::ServerInterfaceGames* lpGameComponent = GetServerInterface()->GetGameComponent();
+            return lpGameComponent->IsLocalPlayerInGame() && !lpGameComponent->IsGameStarted();
+        }
         EActiveRaceCarIndex GetActiveRaceCarIndex(NetworkPlayerID lPlayerID);
 
         // ---- GUI output ------------------------------------------------------------------

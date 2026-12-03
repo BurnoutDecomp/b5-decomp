@@ -463,7 +463,14 @@ namespace BrnNetwork
 
             const bool lbDoingFreeBurnLobby = mpNetworkManager->IsDoingFreeBurnLobby();
             mpNetworkManager->GetVoIPManager()->SetGameSendingHeadsetStatus(true);
-            meState = lbDoingFreeBurnLobby ? E_STATE_COUNT : E_STATE_RACING;
+            if (lbDoingFreeBurnLobby)
+            {
+                meState = E_STATE_COUNT;
+            }
+            else
+            {
+                meState = E_STATE_RACING;
+            }
         }
     }
 

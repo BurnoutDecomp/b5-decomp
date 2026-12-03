@@ -1143,12 +1143,12 @@ namespace BrnNetwork
         return lPlayerID == lPlayerInfo.GetID();   // ARTIST 0x82593CB0 subf ID - lPlayerID
     }
 
-    // In a game whose session has not started: the free-burn lobby.
-    bool BrnNetworkManager::IsDoingFreeBurnLobby()
-    {
-        CgsNetwork::ServerInterfaceGames* lpGameComponent = GetServerInterface()->GetGameComponent();
-        return lpGameComponent->IsLocalPlayerInGame() && !lpGameComponent->IsGameStarted();
-    }
+    // IsDoingFreeBurnLobby: header-inline (DWARF BrnNetworkManager.h:368; both unity CUs define it, and
+    // ARTIST inlines it into StateManager::UpdateSyncTime). See BrnNetworkManager.h.
+    //
+    //
+    //
+    //
 
     // ----------------------------------------------------------------------------------------
     // The largest message size over every message type, or over the reliable ones only.
