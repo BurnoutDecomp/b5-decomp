@@ -36,15 +36,12 @@ namespace BrnNetwork
 
     CgsNetwork::PackOrUnpackResult StuntMultiplierMessage::PackOrUnpack()
     {
-        const CgsNetwork::PackOrUnpackResult lxBase = CgsNetwork::ReliableMessage::PackOrUnpack();
-        const CgsNetwork::PackOrUnpackResult lxTypes =
-            CgsNetwork::PackOrUnpackUInt(this, &mMultiplierInfo.muMultiplierStuntTypes, 1, 0x3FFFF) | lxBase;
-        const CgsNetwork::PackOrUnpackResult lxBarrelRolls =
-            CgsNetwork::Message::PackOrUnpack(&mMultiplierInfo.mu16BarrelRolls, 0, 8) | lxTypes;
-        const CgsNetwork::PackOrUnpackResult lxFlatSpins =
-            CgsNetwork::Message::PackOrUnpack(&mMultiplierInfo.mu16FlatSpins, 0, 16);
-        return CgsNetwork::Message::PackOrUnpack(&miFramesSinceStart, 0, 0x7FFFFFFF)
-             | (lxFlatSpins | lxBarrelRolls);
+        CgsNetwork::PackOrUnpackResult lxResult = CgsNetwork::ReliableMessage::PackOrUnpack();
+        lxResult |= CgsNetwork::PackOrUnpackUInt(this, &mMultiplierInfo.muMultiplierStuntTypes, 1, 0x3FFFF);
+        lxResult |= CgsNetwork::Message::PackOrUnpack(&mMultiplierInfo.mu16BarrelRolls, 0, 8);
+        lxResult |= CgsNetwork::Message::PackOrUnpack(&mMultiplierInfo.mu16FlatSpins, 0, 16);
+        lxResult |= CgsNetwork::Message::PackOrUnpack(&miFramesSinceStart, 0, 0x7FFFFFFF);
+        return lxResult;
     }
 
     void StuntMultiplierMessage::PrepareForSend(u16 lu16FrameCount, s32 liFramesSinceStart,

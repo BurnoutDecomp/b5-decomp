@@ -28,14 +28,13 @@ namespace BrnNetwork
 
     CgsNetwork::PackOrUnpackResult CameraStatusMessage::PackOrUnpack()
     {
-        const CgsNetwork::PackOrUnpackResult lxBase = CgsNetwork::Message::PackOrUnpack();
+        CgsNetwork::PackOrUnpackResult lxResult = CgsNetwork::Message::PackOrUnpack();
 
         // The enum travels through the int primitive via a stack temporary.
         s32 liCameraStatus = static_cast<s32>(meCameraStatus);
-        const CgsNetwork::PackOrUnpackResult lxStatus =
-            CgsNetwork::Message::PackOrUnpack(&liCameraStatus, 0, E_CAMERA_STATUS_COUNT);
+        lxResult |= CgsNetwork::Message::PackOrUnpack(&liCameraStatus, 0, E_CAMERA_STATUS_COUNT);
         meCameraStatus = static_cast<ECameraStatus>(liCameraStatus);
 
-        return lxStatus | lxBase;
+        return lxResult;
     }
 } // namespace BrnNetwork

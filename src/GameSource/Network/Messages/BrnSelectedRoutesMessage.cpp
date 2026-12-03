@@ -171,36 +171,45 @@ namespace BrnNetwork
     // ---------------------------------------------------------------------------------
     CgsNetwork::PackOrUnpackResult SelectedRoutesMessage::PackOrUnpack()
     {
-        BrnTraffic::LightTriggerId lTriggerID = mEvent.GetTrafficLightTriggerId();
-        s32       liHull         = static_cast<s32>(lTriggerID.GetHull());              // bits 8..23
-        s32       liLightTrigger = static_cast<s32>(lTriggerID.GetLightTriggerIndex()); // bits 0..7
-        u8        lu8NumLandmarks = static_cast<u8>(mEvent.GetNumLandmarks());
-        s32       liEventID       = mEvent.GetEventID();
+        // DWARF BrnSelectedRoutesMessage.cpp:156..168: ten function-scope locals in this order. The ARTIST
+        // stack holds the three scalar copies, lu8NumLandmarks (0x50) as the first loop's bound re-read each
+        // iteration (0x8257B0E8) and the GetLandmark result slot (0x52) before the wire buffer (0x60).
+        s32                         liEventID;
+        s32                         liLandmarkIndex;
+        u8                          lu8NumLandmarks;
+        s32                         liHull;
+        s32                         liLightTrigger;
+        BrnTraffic::LightTriggerId  lTriggerID;
+        s16                         la16LandmarkIndices[KI_MAX_NUM_LANDMARKS];
+        BrnGameState::LandmarkIndex laLandmarkIndex[KI_MAX_NUM_LANDMARKS];
+        BrnGameState::LandmarkIndex lLandmarkIndex;
+        CgsNetwork::PackOrUnpackResult lxResult;
+
+        lTriggerID      = mEvent.GetTrafficLightTriggerId();
+        liHull          = static_cast<s32>(lTriggerID.GetHull());              // bits 8..23
+        liLightTrigger  = static_cast<s32>(lTriggerID.GetLightTriggerIndex()); // bits 0..7
+        lu8NumLandmarks = static_cast<u8>(mEvent.GetNumLandmarks());
+        liEventID       = mEvent.GetEventID();
 
         // Pull the current landmark set out into the s16 wire buffer (on pack this is the
         // payload to send; on unpack it is overwritten by the field pass below).
-        s16 la16LandmarkIndices[KI_MAX_NUM_LANDMARKS];
+        for (liLandmarkIndex = 0; liLandmarkIndex < lu8NumLandmarks; ++liLandmarkIndex)
         {
-            const s32 liCount = mEvent.GetNumLandmarks();
-            for (s32 liLandmarkIndex = 0; liLandmarkIndex < liCount; ++liLandmarkIndex)
-            {
-                const BrnGameState::LandmarkIndex lLandmarkIndex = mEvent.GetLandmark(liLandmarkIndex);
-                la16LandmarkIndices[liLandmarkIndex] = static_cast<s16>(static_cast<s32>(lLandmarkIndex));
-            }
+            lLandmarkIndex = mEvent.GetLandmark(liLandmarkIndex);
+            la16LandmarkIndices[liLandmarkIndex] = static_cast<s16>(static_cast<s32>(lLandmarkIndex));
         }
 
-        CgsNetwork::PackOrUnpackResult lxResult = CgsNetwork::ReliableMessage::PackOrUnpack();
-        lxResult = CgsNetwork::Message::PackOrUnpack(&miRoundNumber, KI_MIN_ROUND_NUM, KI_MAX_ROUND_NUM) | lxResult;
-        lxResult = CgsNetwork::Message::PackOrUnpack(&lu8NumLandmarks, 0, 255) | lxResult;
-        lxResult = CgsNetwork::Message::PackOrUnpack(&liEventID, 0, 0x7FFFFFFF) | lxResult;
-        lxResult = CgsNetwork::Message::PackOrUnpack(&liHull, 0, 0x7FFFFFFF) | lxResult;
-        lxResult = CgsNetwork::Message::PackOrUnpack(&liLightTrigger, 0, 0x7FFFFFFF) | lxResult;
+        lxResult = CgsNetwork::ReliableMessage::PackOrUnpack();
+        lxResult |= CgsNetwork::Message::PackOrUnpack(&miRoundNumber, KI_MIN_ROUND_NUM, KI_MAX_ROUND_NUM);
+        lxResult |= CgsNetwork::Message::PackOrUnpack(&lu8NumLandmarks, 0, 255);
+        lxResult |= CgsNetwork::Message::PackOrUnpack(&liEventID, 0, 0x7FFFFFFF);
+        lxResult |= CgsNetwork::Message::PackOrUnpack(&liHull, 0, 0x7FFFFFFF);
+        lxResult |= CgsNetwork::Message::PackOrUnpack(&liLightTrigger, 0, 0x7FFFFFFF);
 
         // The Event rebuild buffer (LandmarkIndex wrappers over the s16 wire values).
-        BrnGameState::LandmarkIndex laLandmarkIndex[KI_MAX_NUM_LANDMARKS];
-        for (s32 liLandmarkIndex = 0; liLandmarkIndex < lu8NumLandmarks; ++liLandmarkIndex)
+        for (liLandmarkIndex = 0; liLandmarkIndex < lu8NumLandmarks; ++liLandmarkIndex)
         {
-            lxResult = CgsNetwork::Message::PackOrUnpack(&la16LandmarkIndices[liLandmarkIndex], 0, 0xFFFF) | lxResult;
+            lxResult |= CgsNetwork::Message::PackOrUnpack(&la16LandmarkIndices[liLandmarkIndex], 0, 0xFFFF);
             laLandmarkIndex[liLandmarkIndex] =
                 BrnGameState::LandmarkIndex(static_cast<s32>(la16LandmarkIndices[liLandmarkIndex]));
         }

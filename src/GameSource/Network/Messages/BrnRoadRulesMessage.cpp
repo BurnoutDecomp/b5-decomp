@@ -123,29 +123,27 @@ namespace BrnNetwork
     {
         CgsNetwork::PackOrUnpackResult lxResult = CgsNetwork::ReliableMessage::PackOrUnpack();
 
-        lxResult = CgsNetwork::Message::PackOrUnpack(&miNumRoadRulesScores,
+        lxResult |= CgsNetwork::Message::PackOrUnpack(&miNumRoadRulesScores,
                                                KI_MIN_ROAD_RULES_MESSAGE_ENTRIES,
-                                               KI_MAX_ROAD_RULES_MESSAGE_ENTRIES) | lxResult;
+                                               KI_MAX_ROAD_RULES_MESSAGE_ENTRIES);
 
         for (s32 liIndex = 0; liIndex < miNumRoadRulesScores; ++liIndex)
         {
-            RoadRulesMessageData& lrRecord = maRoadRulesMessageData[liIndex];
-
-            for (s32 liScoreType = 0; liScoreType < BrnStreetData::E_SCORE_TYPE_COUNT; ++liScoreType)
+            for (s32 liScoreIndex = 0; liScoreIndex < BrnStreetData::E_SCORE_TYPE_COUNT; ++liScoreIndex)
             {
-                lxResult = CgsNetwork::Message::PackOrUnpack(&lrRecord.maScores[liScoreType],
-                                                       BrnStreetData::ScoreList::KAI_MIN_SCORES[liScoreType],
-                                                       BrnStreetData::ScoreList::KAI_MAX_SCORES[liScoreType]) | lxResult;
+                lxResult |= CgsNetwork::Message::PackOrUnpack(&maRoadRulesMessageData[liIndex].maScores[liScoreIndex],
+                                                       BrnStreetData::ScoreList::KAI_MIN_SCORES[liScoreIndex],
+                                                       BrnStreetData::ScoreList::KAI_MAX_SCORES[liScoreIndex]);
             }
 
-            lxResult = CgsNetwork::Message::PackOrUnpack(&lrRecord.mChallengeIndex,
+            lxResult |= CgsNetwork::Message::PackOrUnpack(&maRoadRulesMessageData[liIndex].mChallengeIndex,
                                                    KI_MIN_ROAD_RULES_ROAD_INDEX,
-                                                   KI_MAX_ROAD_RULES_ROAD_INDEX) | lxResult;
+                                                   KI_MAX_ROAD_RULES_ROAD_INDEX);
         }
 
-        lxResult = CgsNetwork::Message::PackOrUnpack(&miStreetDataVersion,
+        lxResult |= CgsNetwork::Message::PackOrUnpack(&miStreetDataVersion,
                                                KI_MIN_STREET_DATA_VERSION,
-                                               KI_MAX_STREET_DATA_VERSION) | lxResult;
+                                               KI_MAX_STREET_DATA_VERSION);
 
         CGS_ASSERT_STREAM_AT(miStreetDataVersion == KI_EXPECTED_STREET_DATA_VERSION,
                    "Received street data from player with different street data version. You need to play the same versions of the game!\n", CGS_ARTIST_FILE, 200);

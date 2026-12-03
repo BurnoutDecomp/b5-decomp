@@ -552,20 +552,22 @@ namespace BrnNetwork
                     "mpNetworkModule->GetNetworkManager()",
                     CGS_ARTIST_FILE, 163 /* ARTIST 0x8256B49C */);
 
-                CgsSystem::Time lElapsed = mTimeUntilRetryAfterFailedBuddyUpload
-                    - mpNetworkModule->GetNetworkManager()->GetTime();
+                // ARTIST 0x8256B4A4..0x8256B4D4 (DWARF: GetNetworkManager, GetTimeStep, Time::Time,
+                // Time::operator-=): the retry countdown is stepped in place by the manager's time step.
+                CgsSystem::Time lTimeStep(mpNetworkModule->GetNetworkManager()->GetTimeStep());
+                mTimeUntilRetryAfterFailedBuddyUpload -= lTimeStep;
 
-                BrnServerInterface* lpServerInterface = AsBrnServerInterface(mpServerInterface);
-                CGS_ASSERT_AT(lpServerInterface,
+                // ARTIST 0x8256B4D8..0x8256B534 reloads mpServerInterface (+0x10) at every use: no cached local.
+                CGS_ASSERT_AT(mpServerInterface,
                     "mpServerInterface",
                     CGS_ARTIST_FILE, 168 /* ARTIST 0x8256B4F8 */);
-                CGS_ASSERT_AT(lpServerInterface->GetGameComponent(),
+                CGS_ASSERT_AT(AsBrnServerInterface(mpServerInterface)->GetGameComponent(),
                     "mpServerInterface->GetGameComponent()",
                     CGS_ARTIST_FILE, 169 /* ARTIST 0x8256B524 */);
 
-                if (!lpServerInterface->GetGameComponent()->IsLocalPlayerInGame())
+                if (!AsBrnServerInterface(mpServerInterface)->GetGameComponent()->IsLocalPlayerInGame())
                 {
-                    if (lElapsed.GetFloatVal() < 0.0f)
+                    if (mTimeUntilRetryAfterFailedBuddyUpload.GetFloatVal() < 0.0f)
                     {
                         meState = E_BUDDY_MANAGER_STATE_START_GET_SERVER_BUDDIES;
                     }

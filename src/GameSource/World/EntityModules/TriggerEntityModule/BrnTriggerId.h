@@ -42,7 +42,7 @@ public:
     // :69
     void Set(u8 luOwner, u32 luIndex)
     {
-        mID = (static_cast<u32>(luOwner) << 24) | (luIndex & 0x00FFFFFFu);
+        mID = (static_cast<u32>(luOwner) << 24) | luIndex;
     }
 
     // :73

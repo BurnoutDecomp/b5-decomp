@@ -53,11 +53,10 @@ namespace BrnNetwork
 
     CgsNetwork::PackOrUnpackResult MarkedManMessage::PackOrUnpack()
     {
-        const CgsNetwork::PackOrUnpackResult lxMarkedMan =
-            CgsNetwork::Message::PackOrUnpack(&mMarkedMan, -1, 0x7FFFFFFF);
-        const CgsNetwork::PackOrUnpackResult lxFinalAnswer =
-            CgsNetwork::Message::PackOrUnpack(&mbFinalAnswer);
-        return CgsNetwork::ReliableMessage::PackOrUnpack() | (lxFinalAnswer | lxMarkedMan);
+        CgsNetwork::PackOrUnpackResult lxResult = CgsNetwork::Message::PackOrUnpack(&mMarkedMan, -1, 0x7FFFFFFF);
+        lxResult |= CgsNetwork::Message::PackOrUnpack(&mbFinalAnswer);
+        lxResult |= CgsNetwork::ReliableMessage::PackOrUnpack();
+        return lxResult;
     }
 
     void MarkedManMessage::PrepareForSend(u16 lu16Frame, NetworkPlayerID lMarkedMan,

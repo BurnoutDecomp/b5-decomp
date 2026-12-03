@@ -106,9 +106,8 @@ namespace BrnNetwork
     const f32 KF_COL_VOIP_CONN_TYPE = 890.0f;
 
     // @ 0x82585700. Initialise the component for the server interface it debugs, then register it
-    // with the debug manager. The X360 emits a `bl` to an empty (blr-only) function @ 0x8284CB38
-    // here (decompiled as BaseCollisionGenerator::Destruct via COMDAT folding of identical empty
-    // bodies); it is a no-op and carries no observable effect, so it is dropped.
+    // with the debug manager. ARTIST calls the folded empty 0x8284CB38 at 0x82585770 between the
+    // member stores and Register: the base DebugComponent::Construct, as every sibling does.
     void ServerInterfaceDebugComponent::Construct(BrnServerInterfaceBase* lpServerInterfaceBase)
     {
         CGS_ASSERT_AT(lpServerInterfaceBase != 0,
@@ -123,6 +122,7 @@ namespace BrnNetwork
         mpNetworkManager            = 0;
         miServerType                = CgsNetwork::E_SERVER_TYPE_COUNT; // 7 (sentinel: no server type yet)
 
+        DebugComponent::Construct();
         Register();
     }
 

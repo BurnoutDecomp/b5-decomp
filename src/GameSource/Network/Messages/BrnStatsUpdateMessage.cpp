@@ -65,15 +65,12 @@ namespace BrnNetwork
 
     CgsNetwork::PackOrUnpackResult StatsUpdateMessage::PackOrUnpack()
     {
-        const CgsNetwork::PackOrUnpackResult lxBase = CgsNetwork::Message::PackOrUnpack();
-        const CgsNetwork::PackOrUnpackResult lxChallenges =
-            CgsNetwork::Message::PackOrUnpack(&miNumberOfChallenges, 0, 2000) | lxBase;
-        const CgsNetwork::PackOrUnpackResult lxRivals =
-            CgsNetwork::Message::PackOrUnpack(&miNumberOfRivals, 0, 250) | lxChallenges;
-        const CgsNetwork::PackOrUnpackResult lxAchievements =
-            CgsNetwork::Message::PackOrUnpack(&miNumberOfAchievements, 0, 50);
-        return CgsNetwork::Message::PackOrUnpack(&miNumberOfTakedowns, 0, 0x7FFFFFFF)
-               | (lxAchievements | lxRivals);
+        CgsNetwork::PackOrUnpackResult lxResult = CgsNetwork::Message::PackOrUnpack();
+        lxResult |= CgsNetwork::Message::PackOrUnpack(&miNumberOfChallenges, 0, 2000);
+        lxResult |= CgsNetwork::Message::PackOrUnpack(&miNumberOfRivals, 0, 250);
+        lxResult |= CgsNetwork::Message::PackOrUnpack(&miNumberOfAchievements, 0, 50);
+        lxResult |= CgsNetwork::Message::PackOrUnpack(&miNumberOfTakedowns, 0, 0x7FFFFFFF);
+        return lxResult;
     }
 
     void StatsUpdateMessage::PrepareForSend(u16 lu16Frame,

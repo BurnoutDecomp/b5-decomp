@@ -107,7 +107,7 @@ namespace CgsNetwork
         bool            Prepare(PlayerManager* lpPlayerManager,
                                 CgsSystem::EFrameRate leLocalConsoleFrameRate,
                                 u16 lu16CurrentFrame);
-        bool            Update(const CgsSystem::TimerStatus* lpTimerStatus, u16 lu16CurrentFrame);
+        void            Update(const CgsSystem::TimerStatus* lpTimerStatus, u16 lu16CurrentFrame);
         bool            Release();
         void            Destruct();
 

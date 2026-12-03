@@ -840,65 +840,68 @@ namespace CgsNetwork
     }
 
     // -------------------------------------------------------------------------------
-    bool HostMigrationManager::Update(const CgsSystem::TimerStatus* lpTimerStatus, u16 lu16CurrentFrame)
+    void HostMigrationManager::Update(const CgsSystem::TimerStatus* lpTimerStatus, u16 lu16CurrentFrame)
     {
-        bool lbResult = false;
-
-        if (mHostPlayerID == KI_INVALID_PLAYER_ID)
-            return lbResult;
-
-        // Consume any host keep-alive we received this frame.
-        NetworkPlayer* lpHostPlayer = mpPlayerManager->GetPlayerByID(mHostPlayerID);
-        if (lpHostPlayer != 0)
-        {
-            HostKeepAliveMessage* lpKeepAlive = static_cast<HostKeepAliveMessage*>(
-                lpHostPlayer->GetRegisteredRecvMessage(KI_MESSAGE_TYPE_HOST_KEEP_ALIVE));
-            if (lpKeepAlive->Retrieve())
-                mu16LastHostKeepAliveReceivedTime = lu16CurrentFrame;
-        }
-
-        // Elect the best host from all received messages.
-        NetworkPlayerID liBestKeepAliveHostID = KI_INVALID_PLAYER_ID;
-        NetworkPlayerID liBestNewHostID       = KI_INVALID_PLAYER_ID;
+        // DWARF CgsHostMigrationManager.cpp:634..639: `void Update`, six function-scope locals (the three ids
+        // are not initialised: ARTIST stores nothing before FindBestHostIDs; `li r26, 0` for lbChangedHost
+        // sits before the host-known test at 0x828999B0).
         NetworkPlayerID laBestReceivedClientsIDs[KI_MAX_PLAYERS];
-        FindBestHostIDs(&liBestKeepAliveHostID, &liBestNewHostID, laBestReceivedClientsIDs);
+        NetworkPlayerID lBestKeepAliveHostID;
+        NetworkPlayerID lBestNewHostID;
+        NetworkPlayerID lNewHostIDToSet;
+        NetworkPlayer*  lpHostPlayer;
+        bool            lbChangedHost = false;
 
-        CGS_ASSERT_AT(liBestKeepAliveHostID != KI_INVALID_PLAYER_ID,
-            "lBestKeepAliveHostID != K_INVALID_PLAYER_ID",
-            CGS_ARTIST_FILE, 669 /* ARTIST 0x82899A2C */);
-        CGS_ASSERT_AT(liBestNewHostID != KI_INVALID_PLAYER_ID,
-            "lBestNewHostID != K_INVALID_PLAYER_ID",
-            CGS_ARTIST_FILE, 670 /* ARTIST 0x82899A54 */);
-
-        SendNewHostMessageIfRequired(lu16CurrentFrame, liBestNewHostID, laBestReceivedClientsIDs);
-
-        // The keep-alive winner overrides the new-host winner if it ranks earlier.
-        NetworkPlayerID liChosenHostID = liBestNewHostID;
-        if (ABecomesHostBeforeB(liBestNewHostID, liBestKeepAliveHostID))
-            liChosenHostID = liBestKeepAliveHostID;
-
-        if (ABecomesHostBeforeB(mHostPlayerID, liChosenHostID))
+        if (mHostPlayerID != KI_INVALID_PLAYER_ID)
         {
-            lbResult = true;
-            SetNewHost(liChosenHostID, lpTimerStatus, lu16CurrentFrame);
-            CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "[HOST MIGRATION] Set host to "
-                                       << static_cast<s32>(liChosenHostID) << "\n";
-        }
-
-        if (lpHostPlayer != 0)
-        {
-            if (!lbResult)
+            // Consume any host keep-alive we received this frame.
+            lpHostPlayer = mpPlayerManager->GetPlayerByID(mHostPlayerID);
+            if (lpHostPlayer != 0)
             {
-                if (!IsHostAlive(lu16CurrentFrame))
-                    FindNextHostAndSend(lpTimerStatus, lu16CurrentFrame);
+                HostKeepAliveMessage* lpHostKeepAliveMsg = static_cast<HostKeepAliveMessage*>(
+                    lpHostPlayer->GetRegisteredRecvMessage(KI_MESSAGE_TYPE_HOST_KEEP_ALIVE));
+                if (lpHostKeepAliveMsg->Retrieve())
+                    mu16LastHostKeepAliveReceivedTime = lu16CurrentFrame;
+            }
+
+            // Elect the best host from all received messages.
+            FindBestHostIDs(&lBestKeepAliveHostID, &lBestNewHostID, laBestReceivedClientsIDs);
+
+            CGS_ASSERT_AT(lBestKeepAliveHostID != KI_INVALID_PLAYER_ID,
+                "lBestKeepAliveHostID != K_INVALID_PLAYER_ID",
+                CGS_ARTIST_FILE, 669 /* ARTIST 0x82899A2C */);
+            CGS_ASSERT_AT(lBestNewHostID != KI_INVALID_PLAYER_ID,
+                "lBestNewHostID != K_INVALID_PLAYER_ID",
+                CGS_ARTIST_FILE, 670 /* ARTIST 0x82899A54 */);
+
+            SendNewHostMessageIfRequired(lu16CurrentFrame, lBestNewHostID, laBestReceivedClientsIDs);
+
+            // The keep-alive winner overrides the new-host winner if it ranks earlier.
+            lNewHostIDToSet = lBestNewHostID;
+            if (ABecomesHostBeforeB(lBestNewHostID, lBestKeepAliveHostID))
+                lNewHostIDToSet = lBestKeepAliveHostID;
+
+            if (ABecomesHostBeforeB(mHostPlayerID, lNewHostIDToSet))
+            {
+                lbChangedHost = true;
+                SetNewHost(lNewHostIDToSet, lpTimerStatus, lu16CurrentFrame);
+                CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "[HOST MIGRATION] Set host to "
+                                           << static_cast<s32>(lNewHostIDToSet) << "\n";
+            }
+
+            if (lpHostPlayer != 0)
+            {
+                if (!lbChangedHost)
+                {
+                    if (!IsHostAlive(lu16CurrentFrame))
+                        FindNextHostAndSend(lpTimerStatus, lu16CurrentFrame);
+                }
+            }
+            else
+            {
+                // We are the host: keep broadcasting our heartbeat.
+                UpdateSendingOfHostKeepAliveMessage(lu16CurrentFrame);
             }
         }
-        else
-        {
-            // We are the host: keep broadcasting our heartbeat.
-            UpdateSendingOfHostKeepAliveMessage(lu16CurrentFrame);
-        }
-
-        return lbResult;
     }
 } // namespace CgsNetwork

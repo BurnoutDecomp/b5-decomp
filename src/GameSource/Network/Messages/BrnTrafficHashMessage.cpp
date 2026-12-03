@@ -35,13 +35,11 @@ namespace BrnNetwork
 
     CgsNetwork::PackOrUnpackResult TrafficHashMessage::PackOrUnpack()
     {
-        const CgsNetwork::PackOrUnpackResult lxBase = CgsNetwork::Message::PackOrUnpack();
-
-        const CgsNetwork::PackOrUnpackResult lxSynced =
-            CgsNetwork::Message::PackOrUnpack(&mu16SyncedFrameSinceStart, 0, 0xFFFF) | lxBase;
-        const CgsNetwork::PackOrUnpackResult lxUpdate =
-            CgsNetwork::Message::PackOrUnpack(&mu16Update10HzFrame, 0, 0xFFFF);
-        return CgsNetwork::Message::PackOrUnpack(&mu16TrafficHash, 0, 0xFFFF) | (lxUpdate | lxSynced);
+        CgsNetwork::PackOrUnpackResult lxResult = CgsNetwork::Message::PackOrUnpack();
+        lxResult |= CgsNetwork::Message::PackOrUnpack(&mu16SyncedFrameSinceStart, 0, 0xFFFF);
+        lxResult |= CgsNetwork::Message::PackOrUnpack(&mu16Update10HzFrame, 0, 0xFFFF);
+        lxResult |= CgsNetwork::Message::PackOrUnpack(&mu16TrafficHash, 0, 0xFFFF);
+        return lxResult;
     }
 
     void TrafficHashMessage::PrepareForSend(u16 lu16FrameCount,

@@ -34,11 +34,6 @@ namespace BrnNetwork
 
     static const s32 KI_CRASHING_TRAFFIC_MESSAGE_TYPE = 16;        // li r4,0x10 in PrepareForSend
 
-    static const rw::math::vpu::VectorIntrinsic KV_CRASHING_TRAFFIC_POS_MIN_LANES = { -20000.0f, -2000.0f, -20000.0f, 0.0f };
-    static const rw::math::vpu::Vector3 KV_CRASHING_TRAFFIC_POS_MIN(KV_CRASHING_TRAFFIC_POS_MIN_LANES);
-    static const rw::math::vpu::VectorIntrinsic KV_CRASHING_TRAFFIC_POS_MAX_LANES = { 20000.0f, 2000.0f, 20000.0f, 0.0f };
-    static const rw::math::vpu::Vector3 KV_CRASHING_TRAFFIC_POS_MAX(KV_CRASHING_TRAFFIC_POS_MAX_LANES);
-
     s32 CrashingTrafficMessage::GetPackedMessageSize()
     {
         // The X360 build sizes for the worst case: every record slot gets an identity affine
@@ -57,48 +52,51 @@ namespace BrnNetwork
 
     CgsNetwork::PackOrUnpackResult CrashingTrafficMessage::PackOrUnpack()
     {
-        // Base Message::PackOrUnpack() status seeds the OR accumulator.
-        const CgsNetwork::PackOrUnpackResult lxBase = CgsNetwork::Message::PackOrUnpack();
+        // DWARF BrnCrashingTrafficMessage.cpp:160..164: the wire box is a pair of Vector3 locals built with
+        // Vector3::Set (ARTIST 0x8257A680..0x8257A6D4: four stfs/stw per vector; -20000/-2000/-20000 and
+        // 20000/2000/20000 from 0x82085680 / 0x820543C8 / 0x820468AC / 0x82004D08), and a single lxResult
+        // that every field status is OR-ed into.
+        rw::math::vpu::Vector3 lMinPosition;
+        rw::math::vpu::Vector3 lMaxPosition;
+        s32 liIndex;
+        CgsNetwork::PackOrUnpackResult lxResult;
 
-        const rw::math::vpu::Vector3 lPosMin = KV_CRASHING_TRAFFIC_POS_MIN;
-        const rw::math::vpu::Vector3 lPosMax = KV_CRASHING_TRAFFIC_POS_MAX;
+        // Base Message::PackOrUnpack() status seeds the accumulator (0 == KX_PACK_OR_UNPACK_SUCCESS);
+        // ARTIST calls it at 0x8257A670, before the box is built.
+        lxResult = CgsNetwork::Message::PackOrUnpack();
 
-        // Record count [KI_MIN, KI_MAX], then the frame counter [0, 0xFFFF]. Each per-field
-        // status is OR-accumulated (0 == KX_PACK_OR_UNPACK_SUCCESS == all succeeded).
-        CgsNetwork::PackOrUnpackResult lxResult =
-            CgsNetwork::Message::PackOrUnpack(&miCrashingTrafficDataCount,
-                                        KI_MIN_CRASHING_TRAFFIC_IN_MESSAGE,
-                                        KI_MAX_CRASHING_TRAFFIC_IN_MESSAGE) | lxBase;
-        lxResult =
-            CgsNetwork::Message::PackOrUnpack(&mu16FramesSinceRoundStart,
-                                        KU16_CRASHING_TRAFFIC_MIN_FRAMES_SINCE_SRT,
-                                        KU16_CRASHING_TRAFFIC_MAX_FRAMES_SINCE_SRT) | lxResult;
+        lMinPosition.Set(-20000.0f, -2000.0f, -20000.0f);
+        lMaxPosition.Set(20000.0f, 2000.0f, 20000.0f);
 
-        for (s32 liIndex = 0; liIndex < miCrashingTrafficDataCount; ++liIndex)
+        lxResult |= CgsNetwork::Message::PackOrUnpack(&miCrashingTrafficDataCount,
+                                                      KI_MIN_CRASHING_TRAFFIC_IN_MESSAGE,
+                                                      KI_MAX_CRASHING_TRAFFIC_IN_MESSAGE);
+        lxResult |= CgsNetwork::Message::PackOrUnpack(&mu16FramesSinceRoundStart,
+                                                      KU16_CRASHING_TRAFFIC_MIN_FRAMES_SINCE_SRT,
+                                                      KU16_CRASHING_TRAFFIC_MAX_FRAMES_SINCE_SRT);
+
+        for (liIndex = 0; liIndex < miCrashingTrafficDataCount; ++liIndex)
         {
-            CrashingTrafficData& lrRecord = maCrashingTrafficData[liIndex];
-
-            // Clamp the translation row into the wire AABB (asm: vminfp against max then
-            // vmaxfp against min, stored back in place = Max(Min(pos, max), min)).
-            rw::math::vpu::Vector3& lrPos = lrRecord.mMatrix.wAxis;
-            lrPos = rw::math::vpu::Max(rw::math::vpu::Min(lrPos, lPosMax), lPosMin);
+            // Clamp the translation row into the wire box: ARTIST stores after the vminfp and again after
+            // the vmaxfp (0x8257A75C / 0x8257A764), so the two clamps are two statements.
+            rw::math::vpu::Vector3& lrW = maCrashingTrafficData[liIndex].mMatrix.wAxis;
+            lrW = rw::math::vpu::Min(lrW, lMaxPosition);
+            lrW = rw::math::vpu::Max(lrW, lMinPosition);
 
             // Quantised affine (roll 10 / pitch 11 / yaw 10 bits; position 20 bits/axis).
-            const CgsNetwork::PackOrUnpackResult lxMatrix =
-                CgsNetwork::PackOrUnpackMatrix(this, &lrRecord.mMatrix,
-                                               KI_CRASHING_TRAFFIC_MATRIX_ROLL_BITS,
-                                               KI_CRASHING_TRAFFIC_MATRIX_PITCH_BITS,
-                                               KI_CRASHING_TRAFFIC_MATRIX_YAW_BITS,
-                                               lPosMin, lPosMax,
-                                               KI_CRASHING_TRAFFIC_POSITIONX_BITS,
-                                               KI_CRASHING_TRAFFIC_POSITIONY_BITS,
-                                               KI_CRASHING_TRAFFIC_POSITIONZ_BITS) | lxResult;
+            lxResult |= CgsNetwork::PackOrUnpackMatrix(this, &maCrashingTrafficData[liIndex].mMatrix,
+                                                       KI_CRASHING_TRAFFIC_MATRIX_ROLL_BITS,
+                                                       KI_CRASHING_TRAFFIC_MATRIX_PITCH_BITS,
+                                                       KI_CRASHING_TRAFFIC_MATRIX_YAW_BITS,
+                                                       lMinPosition, lMaxPosition,
+                                                       KI_CRASHING_TRAFFIC_POSITIONX_BITS,
+                                                       KI_CRASHING_TRAFFIC_POSITIONY_BITS,
+                                                       KI_CRASHING_TRAFFIC_POSITIONZ_BITS);
 
             // Vehicle id in [0, 1024].
-            lxResult =
-                CgsNetwork::Message::PackOrUnpack(&lrRecord.mu16VehicleID,
-                                            KU16_CRASHING_TRAFFIC_MIN_VEHICLE_INDEX,
-                                            KU16_CRASHING_TRAFFIC_MAX_VEHICLE_INDEX) | lxMatrix;
+            lxResult |= CgsNetwork::Message::PackOrUnpack(&maCrashingTrafficData[liIndex].mu16VehicleID,
+                                                          KU16_CRASHING_TRAFFIC_MIN_VEHICLE_INDEX,
+                                                          KU16_CRASHING_TRAFFIC_MAX_VEHICLE_INDEX);
         }
 
         return lxResult;

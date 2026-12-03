@@ -40,11 +40,10 @@ namespace BrnNetwork
 
     CgsNetwork::PackOrUnpackResult ShowtimeSwitchMessage::PackOrUnpack()
     {
-        const CgsNetwork::PackOrUnpackResult lxBase = CgsNetwork::ReliableMessage::PackOrUnpack();
-        const CgsNetwork::PackOrUnpackResult lxEntering =
-            CgsNetwork::Message::PackOrUnpack(&mbEnteringShowtime);
-        return CgsNetwork::Message::PackOrUnpack(&miFinalShowtimeScore, 0, 0x7FFFFFFF)
-             | (lxEntering | lxBase);
+        CgsNetwork::PackOrUnpackResult lxResult = CgsNetwork::ReliableMessage::PackOrUnpack();
+        lxResult |= CgsNetwork::Message::PackOrUnpack(&mbEnteringShowtime);
+        lxResult |= CgsNetwork::Message::PackOrUnpack(&miFinalShowtimeScore, 0, 0x7FFFFFFF);
+        return lxResult;
     }
 
     void ShowtimeSwitchMessage::PrepareForSend(u16 lu16FrameCount, s32 liFinalShowtimeScore,

@@ -623,11 +623,11 @@ namespace BrnNetwork
     s32 LiveRevengeManager::GetNumberOfRelationships()
     {
         LiveRevengeProfile* lpProfile = GetProfile();
-        if (!lpProfile)
+        if (lpProfile)
         {
-            return 0;
+            return static_cast<s32>(lpProfile->maRelationshipTable.GetLength());
         }
-        return static_cast<s32>(lpProfile->maRelationshipTable.GetLength());
+        return 0;
     }
 
     // A rival is a relationship with at least one takedown either way.
