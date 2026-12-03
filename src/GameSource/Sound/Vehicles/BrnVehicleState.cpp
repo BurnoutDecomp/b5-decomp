@@ -12,7 +12,7 @@
 #include <cstring>
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Sound/Vehicles/BrnVehicleState.h"
 s32 KI_PRINT_CAR_LOADING_STATES = 0; // X360 dword_82FFB830; menu bool tag aliases this word
-
+#define CGS_ARTIST_BRNVEHICLESTATE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Vehicles/BrnVehicleState.cpp"
 // =============================================================================
 // BrnSound::Vehicles::VehicleState out-of-line bodies.
 //
@@ -120,7 +120,7 @@ void VehicleState::UpdateParams(f32 af32DeltaTime)
     {
         const BrnWorld::RaceCarEntityModuleIO::BoostOutputInfo* lpBoost =
             lpVehicles->GetBoostOutputInfoN(leIndex);
-        CGS_ASSERT(lpBoost != 0, "lpBoostInfo");
+        CGS_ASSERT_AT(lpBoost != 0, "lpBoostInfo", CGS_ARTIST_BRNVEHICLESTATE_FILE, 88);
         mVehiclePhysicsData = *lpState;
         if (lpBoost)
             std::memcpy(mauVehicleBoostInfo, lpBoost, sizeof(mauVehicleBoostInfo));
@@ -129,8 +129,8 @@ void VehicleState::UpdateParams(f32 af32DeltaTime)
         {
             const BrnResource::VehicleListEntry* lpVehicle =
                 static_cast<const BrnResource::VehicleListEntry*>(mAttachInfo.mpVehicleAsset);
-            CGS_ASSERT(lpVehicle != 0 && lpVehicle->GetAttribCollectionKeyHash() != 0,
-                       "mAttachInfo.mpVehicleAsset->GetAttribCollectionKey()->GetHashKey()");
+            CGS_ASSERT_AT(lpVehicle != 0 && lpVehicle->GetAttribCollectionKeyHash() != 0,
+                       "mAttachInfo.mpVehicleAsset->GetAttribCollectionKey()->GetHashKey()", CGS_ARTIST_BRNVEHICLESTATE_FILE, 132);
             if (lpVehicle)
             {
                 Attrib::Gen::burnoutcarasset lCarAsset(lpVehicle->GetAttribCollectionKeyHash(), 0);

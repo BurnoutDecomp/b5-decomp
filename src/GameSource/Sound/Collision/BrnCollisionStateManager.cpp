@@ -570,7 +570,7 @@ void CollisionStateManager::SetCollisionBinList(
     u64 luPropsMappingKey)
 {
     mCrashBinList.ChangeWithDefault(luCollisionBinListKey);
-    CGS_ASSERT(mCrashBinList.mNumCrashBins() != 0, "mCrashBinList.mNumCrashBins() != 0");
+    CGS_ASSERT_AT(mCrashBinList.mNumCrashBins() != 0, "mCrashBinList.mNumCrashBins() != 0", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 3511);
     for (u32 luIndex = 0; luIndex < mCrashBinList.mNumCrashBins(); ++luIndex)
     {
         Attrib::Gen::crashbin lBin(
@@ -582,8 +582,8 @@ void CollisionStateManager::SetCollisionBinList(
     }
 
     mPropsCrashBinList.ChangeWithDefault(luPropsCollisionBinListKey);
-    CGS_ASSERT(mPropsCrashBinList.mNumCrashBins() != 0,
-               "mPropsCrashBinList.mNumCrashBins() != 0");
+    CGS_ASSERT_AT(mPropsCrashBinList.mNumCrashBins() != 0,
+               "mPropsCrashBinList.mNumCrashBins() != 0", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 3529);
     for (u32 luIndex = 0; luIndex < mPropsCrashBinList.mNumCrashBins(); ++luIndex)
     {
         Attrib::Gen::propscrashbin lBin(
@@ -647,8 +647,8 @@ bool CollisionStateManager::MapPropTypeToMaterial(
     {
         const BrnPhysics::Props::PropPhysicsDataHeader* lpPhysics =
             *static_cast<BrnPhysics::Props::PropPhysicsDataHeader* const*>(mPropDataResourceHandle.mpResourceMemory);
-        CGS_ASSERT(luPropType < lpPhysics->GetNumberOfPropTypes(),
-                   "luPropTypeFromSpy < lpPhysics->GetNumberOfPropTypes()");
+        CGS_ASSERT_AT(luPropType < lpPhysics->GetNumberOfPropTypes(),
+                   "luPropTypeFromSpy < lpPhysics->GetNumberOfPropTypes()", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 3389);
         const BrnPhysics::Props::PropTypeData* lpType = lpPhysics->GetType(luPropType);
         if (lpType && KI_DEBUG_SPEW_PROP_LOOKUP_FAULTS)
         {
@@ -725,8 +725,8 @@ EeMaterialType MapEntityIdToMaterial(EntityId lEntityId, s32 liPlayerIndex,
     if (lpEntity)
     {
         leSize = Traffic::TrafficStateManager::TrafficClassToSize(lpEntity->muVehicleClass);
-        CGS_ASSERT(leSize < Traffic::E_MAX_SIZES,
-                   "leSize < BrnSound::Logic::Traffic::E_MAX_SIZES");
+        CGS_ASSERT_AT(leSize < Traffic::E_MAX_SIZES,
+                   "leSize < BrnSound::Logic::Traffic::E_MAX_SIZES", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 3735);
     }
     return KAE_TRAFFIC_CAR_SIZE_TO_MATERIAL_TABLE[leSize];
 }
@@ -895,8 +895,8 @@ bool MapPositionToOrientation(Matrix44Affine /*lTransform*/, Vector3 lPosition, 
     if (GetEntityOwner(lVehicleIdA) == KU_ENTITY_OWNER_RACE_CAR)
     {
         const u32 luIndex = GetEntityIndex(lVehicleIdA);
-        CGS_ASSERT(luIndex < RaceCarCache::KU_MAX_NUM_RACE_CARS,
-                   "lVehicleIdA.GetEntityIndex() < BrnPhysics::Vehicle::ku8MaxNumRaceCars");
+        CGS_ASSERT_AT(luIndex < RaceCarCache::KU_MAX_NUM_RACE_CARS,
+                   "lVehicleIdA.GetEntityIndex() < BrnPhysics::Vehicle::ku8MaxNumRaceCars", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 327);
         const RaceCarCache::RaceCarCacheNode* lpCar = lMgr.GetRaceCarCache().GetRaceCar(luIndex);
         if (lpCar && lpCar->mbActive.GetPrevious())
         {
@@ -1305,7 +1305,7 @@ bool CollisionStateManager::FindEntity(const EntityId& lEntityId, GenericEntity&
 {
     const LogicInputBuffer* lpInputBuffer =
         static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())->GetBrnInputStructure();
-    CGS_ASSERT(lpInputBuffer != 0, "lpInputBuffer");
+    CGS_ASSERT_AT(lpInputBuffer != 0, "lpInputBuffer", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 3100);
 
     const u32 luOwner = GetEntityOwner(lEntityId);
     if (luOwner == KU_ENTITY_OWNER_WORLD)
@@ -1395,10 +1395,10 @@ void CollisionStateManager::UpdateScrapeHistory(const BrnSound::Logic::FrameInfo
         lrScrape.mRelativeVelocity.GetVector().y = lEntityB.mVelocity.GetVector().y - lEntityA.mVelocity.GetVector().y;
         lrScrape.mRelativeVelocity.GetVector().z = lEntityB.mVelocity.GetVector().z - lEntityA.mVelocity.GetVector().z;
         lrScrape.mRelativeVelocity.GetVector().w = lEntityB.mVelocity.GetVector().w - lEntityA.mVelocity.GetVector().w;
-        CGS_ASSERT(lrScrape.mRelativeVelocity.GetVector().x == lrScrape.mRelativeVelocity.GetVector().x &&
+        CGS_ASSERT_AT(lrScrape.mRelativeVelocity.GetVector().x == lrScrape.mRelativeVelocity.GetVector().x &&
                    lrScrape.mRelativeVelocity.GetVector().y == lrScrape.mRelativeVelocity.GetVector().y &&
                    lrScrape.mRelativeVelocity.GetVector().z == lrScrape.mRelativeVelocity.GetVector().z,
-                   "maScrapeHistory[ i ].mRelativeVelocity == maScrapeHistory[ i ].mRelativeVelocity");
+                   "maScrapeHistory[ i ].mRelativeVelocity == maScrapeHistory[ i ].mRelativeVelocity", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 3040);
 
         lrScrape.mbCrashing = (lEntityA.mbPlayer && lEntityA.mbCrashing) ||
                               (lEntityB.mbPlayer && lEntityB.mbCrashing);
@@ -1542,7 +1542,7 @@ void CollisionStateManager::UpdateScrapes(const BrnSound::Logic::FrameInformatio
             FindEntity(lpInput->mScrapeInfo.mEntityIdB, lEntityB))
         {
             BrnSound::Logic::Collision::ScrapeInfo* lpScrape = FindOldestScrapeInHistory();
-            CGS_ASSERT(lpScrape != 0, "lpScrape");
+            CGS_ASSERT_AT(lpScrape != 0, "lpScrape", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 2930);
             *lpScrape = lpInput->mScrapeInfo;
             // [DIAG] NOT IN THE X360 BINARY (BRN_COLLISION_AUDIO_DIAG): a scrape enters the history.
         }
@@ -1957,7 +1957,7 @@ void CollisionStateManager::UpdateGlass(const BrnPhysics::Deformation::Deformati
 {
     const BrnPhysics::Deformation::DeformationOutputInterface::GlassSmashOrCrackQueue* lpQueue =
         &lrDeformation.mGlassSmashOrCrackQueue;
-    CGS_ASSERT(lpQueue != 0, "lpQueue");
+    CGS_ASSERT_AT(lpQueue != 0, "lpQueue", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 3569);
     const u32 lu32Count = static_cast<u32>(lpQueue->GetLength());
     u32 lu32LastVehicle = 0xFFFFFFFFu;
     GenericEntity lEntity;
@@ -1999,7 +1999,7 @@ void CollisionStateManager::UpdateHingingBodyParts(
     // writable .data (flt_82F2FD30 = 0x3DA3D70A), i.e. a function-scope static.
     static f32 KF_HINGE_ORIENTATION_TOLERANCE = 0.08f;
 
-    CGS_ASSERT(lpQueue != 0, "lpQueue");
+    CGS_ASSERT_AT(lpQueue != 0, "lpQueue", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 3187);
     mHingeCache.Update(mfCurrentTime);
 
     const u32 lu32Count = static_cast<u32>(lpQueue->GetLength());
@@ -2059,7 +2059,7 @@ void CollisionStateManager::UpdateHingingBodyParts(
 
         if (lpCached)
         {
-            CGS_ASSERT(lpCached->mbValid, "lpCached->mbValid");
+            CGS_ASSERT_AT(lpCached->mbValid, "lpCached->mbValid", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 3290);
             lpCached->mEvent = lrEvent;
             lpCached->mbHingeOpen = lbOpen;
             lpCached->mbHingeClose = lbClosed;

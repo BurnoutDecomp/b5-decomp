@@ -5,7 +5,7 @@
 
 #include <algorithm>   // std::sort (SelectionHistory::FindRandomOldest)
 #include <cmath>
-
+#define CGS_ARTIST_CGSSOUNDUTILS_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/CgsSoundUtils.cpp"
 // CgsSound::Utils::Slope::Slope(const SlopeParams&) @ 0x826A1F70.
 //
 // Reconstructed from the X360 pseudocode/asm (member access by name -- no offset
@@ -134,8 +134,8 @@ f32 Curve::GetOutput(f32 lfFraction, ECurveType leCurve)
 {
     // `fcmpu f31,1.0 ; bgt -> fire ; fcmpu f31,0.0 ; bge -> past` (0x826896CC..0x826896D8): the
     // assert fires for an input above 1 or below 0 only -- a NaN passes it on the console.
-    CGS_ASSERT(!(lfFraction > 1.0f || lfFraction < 0.0f),
-               "( lfInput <= 1.0f ) && ( lfInput >= 0.0f )");
+    CGS_ASSERT_AT(!(lfFraction > 1.0f || lfFraction < 0.0f),
+               "( lfInput <= 1.0f ) && ( lfInput >= 0.0f )", CGS_ARTIST_CGSSOUNDUTILS_FILE, 161);
 
     switch (leCurve)
     {

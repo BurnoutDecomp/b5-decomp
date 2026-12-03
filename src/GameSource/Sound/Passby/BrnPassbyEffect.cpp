@@ -301,10 +301,10 @@ bool PassbyEffect::Prepare(CgsSound::Logic::State* apState)
             return false;
 
         PassbyState* lpPassbyState = static_cast<PassbyState*>(GetStateBase());
-        CGS_ASSERT(lpPassbyState != 0, "lpPassbyState");
+        CGS_ASSERT_AT(lpPassbyState != 0, "lpPassbyState", BRN_PASSBYEFFECT_CPP_FILE, 190);
         PassbyStateManager* lpStateManager =
             static_cast<PassbyStateManager*>(lpPassbyState->GetStateManager());
-        CGS_ASSERT(lpStateManager != 0, "lpStateManager");
+        CGS_ASSERT_AT(lpStateManager != 0, "lpStateManager", BRN_PASSBYEFFECT_CPP_FILE, 193);
 
         mVoice.Attach(static_cast<s32>(CgsSound::Playback::Name::MakeHash("~SplicerPlayerVoice::Slot~")),
                       lpStateManager->GetSplicerBank());
@@ -332,7 +332,7 @@ bool PassbyEffect::Prepare(CgsSound::Logic::State* apState)
 const PassbyStateManager::Passby& PassbyEffect::GetPassbyData() const
 {
     const PassbyState* lpState = static_cast<const PassbyState*>(GetStateBase());
-    CGS_ASSERT(lpState != 0, "lpState");
+    CGS_ASSERT_AT(lpState != 0, "lpState", BRN_PASSBYEFFECT_CPP_FILE, 616);
     return lpState->GetPassbyData();
 }
 
@@ -359,8 +359,8 @@ bool PassbyEffect::Attach()
 {
     CgsSound::Logic::EffectBase::Attach();
     const PassbyStateManager::Passby& lrPassby = GetPassbyData();
-    CGS_ASSERT(lrPassby.meType >= 0 && lrPassby.meType < AttribSys::Enums::ePassbyTypes::PassbyBoostOffset,
-               "lPassby.meType >= 0 && lPassby.meType < AttribSys::Enums::ePassbyTypes::PassbyBoostOffset");
+    CGS_ASSERT_AT(lrPassby.meType >= 0 && lrPassby.meType < AttribSys::Enums::ePassbyTypes::PassbyBoostOffset,
+               "lPassby.meType >= 0 && lPassby.meType < AttribSys::Enums::ePassbyTypes::PassbyBoostOffset", BRN_PASSBYEFFECT_CPP_FILE, 441);
 
     BrnSound::Module::SoundLogicModule* lpModule =
         static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule());

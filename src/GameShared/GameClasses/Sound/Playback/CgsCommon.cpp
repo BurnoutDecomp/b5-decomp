@@ -95,7 +95,7 @@ void Name::HashTable::Store(uintptr_t luHash, const char* lkpacName)
                 // Static-message assert (X360 baked file/line 124; CGS_ASSERT
                 // supplies __FILE__/__LINE__ -- do NOT bake the literal line for
                 // static-message asserts). FLAG.
-                CGS_ASSERT(liDelta == 0, "HASH COLLISION");
+                CGS_ASSERT_AT(liDelta == 0, "HASH COLLISION", CGS_COMMON_CPP_FILE, 124);
                 return;
             }
 

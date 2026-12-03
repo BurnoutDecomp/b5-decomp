@@ -30,7 +30,7 @@
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebug2DImmediateRender.h"
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebug3DImmediateRender.h"
 #include "rw/math/vpu/vector3_operation.h"                                           // vpu::Add / Subtract / Mult / Normalize
-
+#define CGS_ARTIST_BRNVEHICLEMANAGERDEBUGCOMPONENT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnVehicleManagerDebugComponent.cpp"
 namespace BrnPhysics
 {
 namespace Vehicle
@@ -77,7 +77,7 @@ namespace Vehicle
         // this at the very top of a Construct, it is the base component's own Construct.
 
         // 0x825B5A90..0x825B5AB4, BrnVehicleManagerDebugComponent.cpp:92
-        CGS_ASSERT(lpVehicleManager != 0, "lpVehicleManager != NULL");
+        CGS_ASSERT_AT(lpVehicleManager != 0, "lpVehicleManager != NULL", CGS_ARTIST_BRNVEHICLEMANAGERDEBUGCOMPONENT_FILE, 92);
 
         mbDisplayWorldContactSpies      = false;             // stb 0, 0x1D4(r31)
         mpVehicleManager                = lpVehicleManager;  // stw r29, 0x1D8(r31)
@@ -649,7 +649,7 @@ namespace Vehicle
     void VehicleManagerDebugComponent::DrawLastRaceCarTrafficContact(
         CgsDev::Debug3DImmediateRender* lpRender)
     {
-        CGS_ASSERT(lpRender != 0, "lpDisplay != NULL"); // :934
+        CGS_ASSERT_AT(lpRender != 0, "lpDisplay != NULL", CGS_ARTIST_BRNVEHICLEMANAGERDEBUGCOMPONENT_FILE, 934); // :934
 
         const Vector3 lvRaceCarHalfExtent = mLastTrafficContact_RaceCarHalfExt;
         const Vector3 lvTrafficHalfExtent = mLastTrafficContact_TrafficHalfExt;
@@ -689,7 +689,7 @@ namespace Vehicle
     // ========================================================================================
     void VehicleManagerDebugComponent::DrawLastCrashContact(CgsDev::Debug3DImmediateRender* lpRender)
     {
-        CGS_ASSERT(lpRender != 0, "lpDisplay != NULL"); // :1006
+        CGS_ASSERT_AT(lpRender != 0, "lpDisplay != NULL", CGS_ARTIST_BRNVEHICLEMANAGERDEBUGCOMPONENT_FILE, 1006); // :1006
 
         const Vector3 lvHalfExtent = mLastCrashContact_RaceCarHalfExt;
         const Vector3 lvMinimum = MakeVector3FromLanes(
@@ -712,7 +712,7 @@ namespace Vehicle
     // ========================================================================================
     void VehicleManagerDebugComponent::DrawCatchupTargets(CgsDev::Debug3DImmediateRender* lpRender)
     {
-        CGS_ASSERT(lpRender != 0, "lpDisplay != NULL"); // :1093
+        CGS_ASSERT_AT(lpRender != 0, "lpDisplay != NULL", CGS_ARTIST_BRNVEHICLEMANAGERDEBUGCOMPONENT_FILE, 1093); // :1093
 
         const VehicleManager& lrManager = *mpVehicleManager;
         for (s32 liCar = lrManager.mUsedRaceCars.GetFirstNonZeroBit(); liCar >= 0;
@@ -753,7 +753,7 @@ namespace Vehicle
     void VehicleManagerDebugComponent::DrawPlayerStuckInCollisionLineTests(
         CgsDev::Debug3DImmediateRender* lpRender)
     {
-        CGS_ASSERT(lpRender != 0, "lpDisplay != NULL"); // :782
+        CGS_ASSERT_AT(lpRender != 0, "lpDisplay != NULL", CGS_ARTIST_BRNVEHICLEMANAGERDEBUGCOMPONENT_FILE, 782); // :782
 
         const VehicleManager& lrManager = *mpVehicleManager;
         const s32 liPlayerIndex = static_cast<s32>(lrManager.mePlayerActiveRaceCarIndex);
@@ -855,7 +855,7 @@ namespace Vehicle
 
         if (lpClosingVelocity != 0)
         {
-            CGS_ASSERT(lpCarVelocity != NULL, "lpCarVelocity != NULL");
+            CGS_ASSERT_AT(lpCarVelocity != NULL, "lpCarVelocity != NULL", CGS_ARTIST_BRNVEHICLEMANAGERDEBUGCOMPONENT_FILE, 619);
 
             const rw::math::vpu::Vector2 lv2Centre =
                 MakeVector2(lrPosition.mV.x + KF_CAR_WIDTH * 0.5f, lrPosition.mV.y + KF_CAR_LENGTH * 0.5f);
@@ -884,10 +884,10 @@ namespace Vehicle
 
         const u32 luEntityIdA = static_cast<u32>(lpPotentialContact->muVolumeInstanceIdA.muId >> 32);
         const u32 luEntityIdB = static_cast<u32>(lpPotentialContact->muVolumeInstanceIdB.muId >> 32);
-        CGS_ASSERT((luEntityIdA >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_RACECAR),
-                   "lEntityIdA.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR"); // :845
-        CGS_ASSERT((luEntityIdB >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE),
-                   "lEntityIdB.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE"); // :846
+        CGS_ASSERT_AT((luEntityIdA >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_RACECAR),
+                   "lEntityIdA.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR", CGS_ARTIST_BRNVEHICLEMANAGERDEBUGCOMPONENT_FILE, 845); // :845
+        CGS_ASSERT_AT((luEntityIdB >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE),
+                   "lEntityIdB.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNVEHICLEMANAGERDEBUGCOMPONENT_FILE, 846); // :846
 
         const u32 luLastEntityIdA =
             static_cast<u32>(mLastTrafficContact_Contact.muVolumeInstanceIdA.muId >> 32);
@@ -895,9 +895,9 @@ namespace Vehicle
             static_cast<u32>(mLastTrafficContact_Contact.muVolumeInstanceIdB.muId >> 32);
         if (luEntityIdA != luLastEntityIdA || luEntityIdB != luLastEntityIdB)
         {
-            CGS_ASSERT(luEntityIdB != luLastEntityIdA || luEntityIdA != luLastEntityIdB,
+            CGS_ASSERT_AT(luEntityIdB != luLastEntityIdA || luEntityIdA != luLastEntityIdB,
                        "lEntityIdB != mLastTrafficContact_Contact.muVolumeInstanceIdA.GetEntityId() || "
-                       "lEntityIdA != mLastTrafficContact_Contact.muVolumeInstanceIdB.GetEntityId()"); // :854
+                       "lEntityIdA != mLastTrafficContact_Contact.muVolumeInstanceIdB.GetEntityId()", CGS_ARTIST_BRNVEHICLEMANAGERDEBUGCOMPONENT_FILE, 854); // :854
 
             const RaceCarPhysics& lrRaceCar = mpVehicleManager->maRaceCarVehicles[liRaceCarIndex];
             const PhysicalTrafficVehicle* const lpTrafficVehicle =
@@ -976,13 +976,13 @@ namespace Vehicle
     void VehicleManagerDebugComponent::RecordCrashContact(
         const CgsSceneManager::SceneManagerIO::PotentialContact* lpPotentialContact)
     {
-        CGS_ASSERT(lpPotentialContact != 0, "lpPotentialContact != NULL");   // :1045
+        CGS_ASSERT_AT(lpPotentialContact != 0, "lpPotentialContact != NULL", CGS_ARTIST_BRNVEHICLEMANAGERDEBUGCOMPONENT_FILE, 1045);   // :1045
 
         const u32 luEntityIdA = static_cast<u32>(lpPotentialContact->muVolumeInstanceIdA.muId >> 32);   // r28
         const u32 luEntityIdB = static_cast<u32>(lpPotentialContact->muVolumeInstanceIdB.muId >> 32);   // r27
 
-        CGS_ASSERT((luEntityIdA >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_RACECAR),
-                   "lEntityIdA.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR");   // :1053
+        CGS_ASSERT_AT((luEntityIdA >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_RACECAR),
+                   "lEntityIdA.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR", CGS_ARTIST_BRNVEHICLEMANAGERDEBUGCOMPONENT_FILE, 1053);   // :1053
 
         // 0x825B7904: a race-car-vs-non-world contact is simply not recorded here.
         if ((luEntityIdB >> 24) != static_cast<u32>(BrnWorld::E_ENTITYTYPE_WORLD))
@@ -998,10 +998,10 @@ namespace Vehicle
             return;
 
         // 0x825B793C..0x825B797C (:1065) -- the same pair, mirrored, must not already be the record.
-        CGS_ASSERT(luEntityIdB != static_cast<u32>(mLastCrashContact_Contact.muVolumeInstanceIdA.muId >> 32)
+        CGS_ASSERT_AT(luEntityIdB != static_cast<u32>(mLastCrashContact_Contact.muVolumeInstanceIdA.muId >> 32)
                    || luEntityIdA != static_cast<u32>(mLastCrashContact_Contact.muVolumeInstanceIdB.muId >> 32),
                    "lEntityIdB != mLastCrashContact_Contact.muVolumeInstanceIdA.GetEntityId() || "
-                   "lEntityIdA != mLastCrashContact_Contact.muVolumeInstanceIdB.GetEntityId()");
+                   "lEntityIdA != mLastCrashContact_Contact.muVolumeInstanceIdB.GetEntityId()", CGS_ARTIST_BRNVEHICLEMANAGERDEBUGCOMPONENT_FILE, 1065);
 
         mLastCrashContact_RaceCarTransform = lrRaceCar.GetTransform();                     // rec +0x10 -> +0x370
 

@@ -287,7 +287,7 @@ bool SpeechEffect::GetSpeechMapping(u32 auMappingName, Attrib::RefSpec& arConfig
 {
     const BrnSound::Module::SoundLogicModule* lpModule =
         static_cast<const BrnSound::Module::SoundLogicModule*>(mpLogicModule);
-    CGS_ASSERT(lpModule != 0, "lpLogicModule");
+    CGS_ASSERT_AT(lpModule != 0, "lpLogicModule", BRN_SPEECHEFFECT_CPP_FILE, 986);
     Attrib::Gen::streammappings lMappings(lpModule->GetGlobalData().StreamMappings());
     return lMappings.Find(auMappingName, arConfiguration);
 }
@@ -307,7 +307,7 @@ bool SpeechEffect::PlaySpeechMapping(u32 auMappingName, bool abFirstTimeTip)
 bool SpeechEffect::PlaySpeech(const Attrib::RefSpec& arRefSpec, bool abFirstTimeTip)
 {
     Attrib::Gen::languagestreamconfiguration lLanguageStream(arRefSpec);
-    CGS_ASSERT(lLanguageStream.IsValid(), "lLanguageStream.IsValid()");
+    CGS_ASSERT_AT(lLanguageStream.IsValid(), "lLanguageStream.IsValid()", BRN_SPEECHEFFECT_CPP_FILE, 924);
     return PlaySpeech(lLanguageStream, abFirstTimeTip);
 }
 
@@ -327,9 +327,9 @@ bool SpeechEffect::PlaySpeech(const Attrib::Gen::languagestreamconfiguration& ar
 bool SpeechEffect::PlayRandomSpeechVariation(
     const Attrib::Gen::languagestreamcollection& arVariations, bool abFirstTimeTip)
 {
-    CGS_ASSERT(arVariations.IsValid(), "lSpeechVariations.IsValid()");
+    CGS_ASSERT_AT(arVariations.IsValid(), "lSpeechVariations.IsValid()", BRN_SPEECHEFFECT_CPP_FILE, 900);
     const u32 luCount = arVariations.Num_Items();
-    CGS_ASSERT(luCount > 0, "lSpeechVariations.Num_Items() > 0");
+    CGS_ASSERT_AT(luCount > 0, "lSpeechVariations.Num_Items() > 0", BRN_SPEECHEFFECT_CPP_FILE, 901);
     if (!luCount)
         return false;
     BrnSound::Module::SoundLogicModule* lpModule =
@@ -462,8 +462,8 @@ bool SpeechEffect::IsLocalPlayerRunner() const
         lpInput->GetScoringInterface();
     const BrnSound::Module::Io::RootInputBuffer::OnlineScoringOutputInterface* lpcOnline =
         lpInput->GetOnlineScoringInterface();
-    CGS_ASSERT(lpcScoring != 0 && lpcOnline != 0,
-               "lpScoringInterface && lpOnlineScoringInterface");
+    CGS_ASSERT_AT(lpcScoring != 0 && lpcOnline != 0,
+               "lpScoringInterface && lpOnlineScoringInterface", BRN_SPEECHEFFECT_CPP_FILE, 431);
     if (!lpcScoring || !lpcOnline)
         return false;
     const u32 luLocalPlayer = reinterpret_cast<const u8*>(lpcScoring)[653];
@@ -497,7 +497,7 @@ s32 SpeechEffect::GetLanguage(s32 aeCgsLanguage)
 // =====================================================================================
 void SpeechEffect::Notify(const CgsSound::Io::MessageHeader* apMessage)
 {
-    CGS_ASSERT(apMessage != 0, "lpMessageHeader");
+    CGS_ASSERT_AT(apMessage != 0, "lpMessageHeader", BRN_SPEECHEFFECT_CPP_FILE, 456);
     if (!apMessage)
         return;
 
@@ -710,8 +710,8 @@ void SpeechEffect::Notify(const CgsSound::Io::MessageHeader* apMessage)
         if (!lpBank)
             break;
         Attrib::Gen::languagestreamcollection lVoiceOvers(*lpBank);
-        CGS_ASSERT(lVoiceOvers.IsValid(), "lVoiceOvers.IsValid()");
-        CGS_ASSERT(liLosses > 0, "lpMessage->mData.miNumLossesForGameMode > 0");
+        CGS_ASSERT_AT(lVoiceOvers.IsValid(), "lVoiceOvers.IsValid()", BRN_SPEECHEFFECT_CPP_FILE, 722);
+        CGS_ASSERT_AT(liLosses > 0, "lpMessage->mData.miNumLossesForGameMode > 0", BRN_SPEECHEFFECT_CPP_FILE, 723);
         if (liLosses <= 0)
             break;
         PlaySpeech(lVoiceOvers.Items(static_cast<u32>(liLosses - 1)), false);
@@ -786,7 +786,7 @@ void SpeechEffect::Notify(const CgsSound::Io::MessageHeader* apMessage)
             static_cast<Streaming::StreamingStateManager*>(
                 static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule)
                     ->GetEnvironment().GetStateManager(6));
-        CGS_ASSERT(lpStreamingStateMan != 0, "lpStreamingStateMan");   // 826E83C8.. (cpp:757)
+        CGS_ASSERT_AT(lpStreamingStateMan != 0, "lpStreamingStateMan", BRN_SPEECHEFFECT_CPP_FILE, 757);   // 826E83C8.. (cpp:757)
 
         // 826E83E4..826E841C -- unconditional.
         lpStreamingStateMan->PostStreamRequest(
@@ -795,7 +795,7 @@ void SpeechEffect::Notify(const CgsSound::Io::MessageHeader* apMessage)
     }
 
     default:
-        CGS_FAIL("Unexpected sound message.");
+        CGS_FAIL_AT("Unexpected sound message.", BRN_SPEECHEFFECT_CPP_FILE, 879);
         break;
     }
 }

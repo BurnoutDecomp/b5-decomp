@@ -1,7 +1,7 @@
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnStreamedDeformationSpec.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "SharedClasses/Physics/Deformation/BrnBodyPartBBoxSpec.h"   // BodyPartBBoxSpec::HackCheckHandedness (FixUp)
-
+#define CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/DeformationManager/DeformationPhysics/BrnStreamedDeformationSpec.cpp"
 // BrnPhysics::Deformation::StreamedDeformationSpec.
 //
 // Reconstructed store-for-store from BURNOUT_X360_ARTIST.XEX. This file owns the two checked
@@ -508,8 +508,8 @@ namespace Deformation
             {
                 const s16 li16IkPartIndex =
                     *reinterpret_cast<const s16*>(lpBase + KU_LOCATOR_STRIDE * luLoop + KU_LOCATOR_IKPART_OFFSET);
-                CGS_ASSERT(li16IkPartIndex < miNumberOfIKParts,
-                           "lpSpecList->GetLocatorSpec(liLoop)->miIkPartIndex < miNumberOfIKParts");
+                CGS_ASSERT_AT(li16IkPartIndex < miNumberOfIKParts,
+                           "lpSpecList->GetLocatorSpec(liLoop)->miIkPartIndex < miNumberOfIKParts", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_FILE, 340);
             }
         }
         {
@@ -518,8 +518,8 @@ namespace Deformation
             {
                 const s16 li16IkPartIndex =
                     *reinterpret_cast<const s16*>(lpBase + KU_LOCATOR_STRIDE * luLoop + KU_LOCATOR_IKPART_OFFSET);
-                CGS_ASSERT(li16IkPartIndex < miNumberOfIKParts,
-                           "lpSpecList->GetLocatorSpec(liLoop)->miIkPartIndex < miNumberOfIKParts");
+                CGS_ASSERT_AT(li16IkPartIndex < miNumberOfIKParts,
+                           "lpSpecList->GetLocatorSpec(liLoop)->miIkPartIndex < miNumberOfIKParts", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_FILE, 347);
             }
         }
         {
@@ -528,8 +528,8 @@ namespace Deformation
             {
                 const s16 li16IkPartIndex =
                     *reinterpret_cast<const s16*>(lpBase + KU_LOCATOR_STRIDE * luLoop + KU_LOCATOR_IKPART_OFFSET);
-                CGS_ASSERT(li16IkPartIndex < miNumberOfIKParts,
-                           "lpSpecList->GetLocatorSpec(liLoop)->miIkPartIndex < miNumberOfIKParts");
+                CGS_ASSERT_AT(li16IkPartIndex < miNumberOfIKParts,
+                           "lpSpecList->GetLocatorSpec(liLoop)->miIkPartIndex < miNumberOfIKParts", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_FILE, 354);
             }
         }
     }

@@ -2,7 +2,6 @@
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
 
-#include <cstring>
 
 // ARTIST compiled this file through the GameSource unity file; its asserts carry this path.
 #define BRN_EMITTERSTATE_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/World/BrnEmitterState.cpp"
@@ -31,15 +30,6 @@ namespace
 // BrnRacingLineGenerator.cpp cite at their own copies of 0x37800000. (FX-EMITTER
 // 2026-09-24: was an invented 0.01f placeholder, 655x the console tolerance.)
 const f32 KF_ATTACH_POSITION_EPSILON = 1.52587890625e-05f;   // @0x820AA0E0 = 0x37800000 (2^-16)
-
-// The entity type lives in the HIGH 16 bits of the mPosPlus w component (a float
-// slot reinterpreted as bits, then >>16 -- exactly the X360 `srwi rN, rN, 16`).
-inline u16 EntityTypeHighWord(f32 lfPackedW)
-{
-    u32 luBits;
-    std::memcpy(&luBits, &lfPackedW, sizeof(luBits));
-    return static_cast<u16>(luBits >> 16);
-}
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -132,58 +122,32 @@ void EmitterState::UpdateParams(f32 lfDeltaTime)
 }
 
 // ---------------------------------------------------------------------------
-// IsAttachedToThis  @ 0x826BADA0
+// IsAttachedToThis  @ 0x826BADA0 (DWARF BrnEmitterState.cpp:112; local lpEntity :117)
 //
-//   cmplwi cr6, r4, 0                       ; if (lpvTestAttachment == 0)
-//   ... BeginAssert/FireAssert("lpvTestAttachment",...)/EndAssert
-//   lvlx   v0, unk_820AA0E0 ; vspltw128 v127, v0, 0   ; v127 = eps splat (2^-16, rodata 0x37800000)
-//   lbz    r10, 0x48(this)  ; if (!mbIsAttached) assert("IsAttached()")  ; GetSoundEntity()
-//   lvx128 v13, r0, r28      ; v13 = *(StaticSoundEntity*)lpvTestAttachment
-//   lvx128 v12, this, 0x60   ; v12 = mEntity
-//   vsubfp v13, v13, v12                    ; diff = test - mine
-//   vspltisw v0,-1 ; vslw v0,v0,v0 ; vandc v0,v13,v0 ; vmr v13,v0   ; v13 = abs(diff)
-//   vrlimi128 v13, v0, 1, 1                 ; neutralise the w lane (packed type)
-//   vcmpgtfp128. v0, v13, v127              ; per-lane abs(diff) > eps ; test CR6 "none-true"
-//   beq    <return 0>                       ; some xyz lane exceeds eps -> not attached
-//   lfs    f0, 0xC(r28)                     ; test.w
-//   lbz    r11, 0x48(this)  ; if (!mbIsAttached) assert("IsAttached()")  ; GetSoundEntity()
-//   lfs    f0, 0x6C(this)                   ; mine.w  (mEntity + 0xC)
-//   srwi ; srwi ; cmplw    ; li r3,1 ; beq <keep> ; li r3,0   ; return HIWORD(test.w)==HIWORD(mine.w)
-//
-// "Is the (position, type) of the passed StaticSoundEntity the same one I'm attached
-// to?" Two inlined GetSoundEntity() reads (each asserting IsAttached()) yield mEntity:
-// first for the XYZ position compare against the splatted tolerance (the packed w
-// lane is masked out of that compare by vrlimi128), then for the packed type in the
-// high 16 bits of the w component, which must match exactly. CGS_ASSERT folds each
-// Begin/Fire/End; baked file/line dropped. The position tolerance is the image's
-// 2^-16 (KF_ATTACH_POSITION_EPSILON, rodata 0x820AA0E0).
+// Is the (position, type) of the passed StaticSoundEntity the one this state is attached to? The
+// position compare is rwmath's IsSimilar(Vector3, Vector3, VecFloat) (DWARF lists IsSimilar, GetPos and
+// VecFloat::VecFloat) with the 2^-16 tolerance read from 0x820AA0E0 (lvlx + vspltw128); the type is the
+// packed w's high half (StaticSoundEntity::GetType, which re-reads the float lane as bits through
+// the stack: lfs/stfs/lwz/srwi at 0x826BAE6C..0x826BAEA8). Both GetSoundEntity() reads assert
+// IsAttached() (BrnEmitterState.h:157, the two 0x9D asserts); the first assert, at cpp:116, names
+// the unity path. The nested `if` with explicit returns is the form whose epilogue shares ARTIST's
+// single `li r3,0` between the failed position test and the failed type test.
 // ---------------------------------------------------------------------------
 bool EmitterState::IsAttachedToThis(void* lpvTestAttachment)
 {
-    CGS_ASSERT(lpvTestAttachment != 0, "lpvTestAttachment");
+    CGS_ASSERT_AT(lpvTestAttachment != 0, "lpvTestAttachment", BRN_EMITTERSTATE_CPP_FILE, 116);
+    const BrnSound::World::StaticSoundEntity* lpEntity =
+        static_cast<const BrnSound::World::StaticSoundEntity*>(lpvTestAttachment);   // DWARF cpp:117
 
-    const f32* lpTest = static_cast<const f32*>(lpvTestAttachment);      // test entity mPosPlus xyzw
-    const f32* lpMine = reinterpret_cast<const f32*>(&mEntity);          // GetSoundEntity().mPosPlus
-
-    // GetSoundEntity() asserts IsAttached() before yielding mEntity (position read).
-    CGS_ASSERT(IsAttached(), "IsAttached()");
-
-    const f32 lfDx = lpTest[0] - lpMine[0];
-    const f32 lfDy = lpTest[1] - lpMine[1];
-    const f32 lfDz = lpTest[2] - lpMine[2];
-    const f32 lfAbsDx = (lfDx < 0.0f) ? -lfDx : lfDx;   // vandc sign-bit clear == fabs
-    const f32 lfAbsDy = (lfDy < 0.0f) ? -lfDy : lfDy;
-    const f32 lfAbsDz = (lfDz < 0.0f) ? -lfDz : lfDz;
-    if (lfAbsDx > KF_ATTACH_POSITION_EPSILON ||
-        lfAbsDy > KF_ATTACH_POSITION_EPSILON ||
-        lfAbsDz > KF_ATTACH_POSITION_EPSILON)
+    if (rw::math::vpu::IsSimilar(lpEntity->GetPos(), GetSoundEntity().GetPos(),
+                                 rw::math::vpu::VecFloat(KF_ATTACH_POSITION_EPSILON)))
     {
-        return false;
+        if (lpEntity->GetType() == GetSoundEntity().GetType())
+        {
+            return true;
+        }
     }
-
-    // Second GetSoundEntity() (again asserts IsAttached()) for the packed type match.
-    CGS_ASSERT(IsAttached(), "IsAttached()");
-    return EntityTypeHighWord(lpTest[3]) == EntityTypeHighWord(lpMine[3]);
+    return false;
 }
 
 } // namespace World

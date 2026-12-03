@@ -9,7 +9,7 @@
 #include "GameShared/GameClasses/Sound/Logic/CgsMicrophone.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "rw/math/vpu/vector3_operation.h"
-
+#define CGS_ARTIST_BRNTRAFFICCONTROL_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Vehicles/Traffic/BrnTrafficControl.cpp"
 // ARTIST 0x820AF128: the assert file (__FILE__) of this unity member, a literal.
 #define KAC_ARTIST_ASSERT_FILE \
     "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\" \
@@ -146,7 +146,7 @@ void TrafficControl::UpdateParams( f32 /*lfTimeStep*/ )
     }
 
     CgsSound::Logic::Module* lpLogicModule = GetLogicModule();
-    CGS_ASSERT( lpLogicModule != 0, "lpLogicModule" );
+    CGS_ASSERT_AT( lpLogicModule != 0, "lpLogicModule", CGS_ARTIST_BRNTRAFFICCONTROL_FILE, 217);
     Passby::PassbyStateManager* lpPassbyStateManager =
         static_cast<Passby::PassbyStateManager*>( lpLogicModule->GetEnvironment().GetStateManager( 4 ) );
 

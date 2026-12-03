@@ -384,9 +384,9 @@ namespace BrnPhysics
         const __vector4 inverseB = __vmulfp(ReciprocalTwice(body.mfMass.mV), one);
         const __vector4 denominator = __vaddfp(__vaddfp(inverseA, inverseB), __vmsum3fp(__vaddfp(apart, bpart), normal.mV));
         const __vector4 numerator = __vmulfp(FlipSigns(__vaddfp(one, restitution.mV)), __vmsum3fp(normal.mV, impactVelocity.mV));
-        CGS_ASSERT(inverseAOut != 0, "lpfInvInertiaAOut != NULL");
+        CGS_ASSERT_AT(inverseAOut != 0, "lpfInvInertiaAOut != NULL", KAC_EXTERNALPHYSICSBODY_CPP, 622);
         inverseAOut->mV = __vaddfp(inverseA, __vmsum3fp(apart, normal.mV));
-        CGS_ASSERT(inverseBOut != 0, "lpfInvInertiaBOut != NULL");
+        CGS_ASSERT_AT(inverseBOut != 0, "lpfInvInertiaBOut != NULL", KAC_EXTERNALPHYSICSBODY_CPP, 625);
         __vector4 reciprocal = __vrefp(denominator);
         reciprocal = __vmaddfp(reciprocal, __vnmsubfp(reciprocal, denominator, one), reciprocal);
         inverseBOut->mV = __vaddfp(inverseB, __vmsum3fp(bpart, normal.mV));

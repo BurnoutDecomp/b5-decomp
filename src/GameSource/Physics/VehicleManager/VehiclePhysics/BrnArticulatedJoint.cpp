@@ -7,7 +7,7 @@
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"
 
 #include <cstddef>                                       // offsetof (layout gate)
-
+#define CGS_ARTIST_BRNARTICULATEDJOINT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/VehiclePhysics/BrnArticulatedJoint.cpp"
 // BrnPhysics::Vehicle::ArticulatedJoint::Set -- reconstructed store-for-store from
 // BURNOUT_X360_ARTIST.XEX @ 0x825D7BC0.
 //
@@ -117,11 +117,11 @@ namespace Vehicle
     void ArticulatedJoint::Set(const rw::math::vpu::Matrix44Affine& lrParentToJointTransform,
                                ArticulatedJointId lJointId)
     {
-        CGS_ASSERT(rw::math::vpu::IsValid(lrParentToJointTransform.xAxis)
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lrParentToJointTransform.xAxis)
                    && rw::math::vpu::IsValid(lrParentToJointTransform.yAxis)
                    && rw::math::vpu::IsValid(lrParentToJointTransform.zAxis)
                    && rw::math::vpu::IsValid(lrParentToJointTransform.wAxis),
-                   "RwMathVPU::IsValid( lParentToJointTransform )");
+                   "RwMathVPU::IsValid( lParentToJointTransform )", CGS_ARTIST_BRNARTICULATEDJOINT_FILE, 70);
 
         mParentToJointTransform = lrParentToJointTransform;  // 4x 16B row copy (lvx128/stvx128)
         mJointId = lJointId;                                 // std r26, 0x40(r28) -- full u64

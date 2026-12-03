@@ -7,7 +7,7 @@
 #include "GameShared/GameClasses/Core/CgsID.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include <cstring>
-
+#define CGS_ARTIST_BRNPLAYERVEHICLESTATE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Vehicles/BrnPlayerVehicleState.cpp"
 // =============================================================================
 // BrnSound::Vehicles::PlayerVehicleState -- out-of-line deleting-destructor body.
 // Reconstructed from BURNOUT_X360_ARTIST.XEX. See BrnPlayerVehicleState.h for the
@@ -69,8 +69,8 @@ void PlayerVehicleState::Attach(void* apvAttachment)
     std::memset(mauVehicleBoostInfo, 0, sizeof(mauVehicleBoostInfo));
     const BrnResource::VehicleListEntry* lpVehicle =
         static_cast<const BrnResource::VehicleListEntry*>(mAttachInfo.mpVehicleAsset);
-    CGS_ASSERT(lpVehicle != 0 && lpVehicle->GetAttribCollectionKeyHash() != 0,
-               "mAttachInfo.mpVehicleAsset->GetAttribCollectionKey()");
+    CGS_ASSERT_AT(lpVehicle != 0 && lpVehicle->GetAttribCollectionKeyHash() != 0,
+               "mAttachInfo.mpVehicleAsset->GetAttribCollectionKey()", CGS_ARTIST_BRNPLAYERVEHICLESTATE_FILE, 105);
     if (lpVehicle)
     {
         CgsIDConvertToString(lpVehicle->GetEngineName(),

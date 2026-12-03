@@ -13,7 +13,7 @@
 
 #include "rw/math/fpu/scalar_operation.h"  // rw::math::fpu::Min / Max / Clamp
 #include <cmath>
-
+#define CGS_ARTIST_BRNSKIDEFFECT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Vehicles/Wheels/BrnSkidEffect.cpp"
 namespace BrnSound
 {
 namespace Vehicles
@@ -152,7 +152,7 @@ bool SkidEffect::Attach()
         const CgsSound::Playback::Name lContentName("Skids.abi");
         lpSkidsContent = GetStateBase()->GetStateManager()->GetContent(lContentName);
     }
-    CGS_ASSERT(lpSkidsContent != 0, "lpSkidsContent");
+    CGS_ASSERT_AT(lpSkidsContent != 0, "lpSkidsContent", CGS_ARTIST_BRNSKIDEFFECT_FILE, 355);
 
     CgsSound::Logic::VoiceWrapper::CreateParams lParams;
     lParams.mpLogicModule = GetLogicModule();

@@ -1,5 +1,5 @@
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnDeformableObject.h"
-
+#define CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/DeformationManager/DeformationPhysics/BrnDeformableObject.cpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"          // CGS_ASSERT
 #include "GameShared/GameClasses/Numeric/CgsRandom.h"       // CgsNumeric::Random
 #include "rw/math/vpu/vector3_operation.h"                  // rw::math::vpu::{Dot, Cross, Subtract, ...}
@@ -48,8 +48,8 @@ namespace Deformation
                                               const CgsNumeric::Random& lRandom)
     {
         // The contact must reference the other car + the sensor on it that owns the contact.
-        CGS_ASSERT(lContact.mpOtherSensor  != 0, "lContact.mpOtherSensor");
-        CGS_ASSERT(lContact.mpOtherVehicle != 0, "lContact.mpOtherVehicle");
+        CGS_ASSERT_AT(lContact.mpOtherSensor  != 0, "lContact.mpOtherSensor", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 1149);
+        CGS_ASSERT_AT(lContact.mpOtherVehicle != 0, "lContact.mpOtherVehicle", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 1150);
 
         ExternalPhysicsBody&       lThisBody  = GetVehicleBody();
         DeformableObject&          lOtherCar  = *lContact.mpOtherVehicle;

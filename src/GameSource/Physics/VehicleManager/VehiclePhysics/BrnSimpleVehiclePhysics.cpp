@@ -9,7 +9,7 @@
 #include <cmath>                                        // std::sqrt (AddTractionPoint's line distance)
 #include "rw/math/vpu/vector3_operation.h"             // rw::math::vpu::{IsValid, operator+/-, Mult, Dot}
 #include "rw/math/vpu/matrix44affine_operation.h"      // rw::math::vpu::IsValid(Matrix44Affine) (Prepare's :98 assert)
-
+#define CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/VehiclePhysics/BrnSimpleVehiclePhysics.cpp"
 // BrnPhysics::Vehicle::SimpleVehiclePhysics -- the 3 functions owned by the BrnPhysics-bodies
 // group. The X360 build is VMX128 inline asm; these are the DE-SIMD'd named-member equivalents
 // (no __asm), recovered store-for-store from the asm at 0x825BF158 / .618 / .870.
@@ -253,8 +253,8 @@ namespace Vehicle
     void SimpleVehiclePhysics::SetAboveGroundTestResult(Vector3 lvPosition, Vector3 lvNormal,
                                                         u16 lu16TagHi, u16 lu16TagLo)
     {
-        CGS_ASSERT(vpu::IsValid(lvPosition), "RwMathVPU::IsValid( lLineTestResultPosition )");
-        CGS_ASSERT(vpu::IsValid(lvNormal),   "RwMathVPU::IsValid( lLineTestResultNormal )");
+        CGS_ASSERT_AT(vpu::IsValid(lvPosition), "RwMathVPU::IsValid( lLineTestResultPosition )", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 607);
+        CGS_ASSERT_AT(vpu::IsValid(lvNormal),   "RwMathVPU::IsValid( lLineTestResultNormal )", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 608);
 
         mAboveGroundTestResult.mIntersectionPosition = lvPosition;   // +348
         mAboveGroundTestResult.mIntersectionNormal   = lvNormal;     // +364
@@ -493,8 +493,8 @@ namespace Vehicle
                                                Vector3& lOutSusLineEnd) const
     {
         // 0x825D85E8 / 0x825D8610 -- the two range tripwires, baked lines 501 and 502.
-        CGS_ASSERT(leWheel >= eFrontLeftWheel,  "leWheel >= eFrontLeftWheel");     // :501
-        CGS_ASSERT(leWheel <  eNumDrivenWheels, "leWheel < eNumDrivenWheels");     // :502
+        CGS_ASSERT_AT(leWheel >= eFrontLeftWheel,  "leWheel >= eFrontLeftWheel", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 501);     // :501
+        CGS_ASSERT_AT(leWheel <  eNumDrivenWheels, "leWheel < eNumDrivenWheels", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 502);     // :502
 
         const Wheel& lrWheel = maWheels[leWheel];
 
@@ -506,7 +506,7 @@ namespace Vehicle
                    "Invalid wheel position: , please tell Graham D.");
 
         // 0x825D8774 `lbz r9, 1668(r26)` == mSimpleAttribs (+0x5A0) + mbIsValid (+0xE4).
-        CGS_ASSERT(GetSimpleAttribs()->IsValid(), "GetSimpleAttribs()->IsValid()");  // :511
+        CGS_ASSERT_AT(GetSimpleAttribs()->IsValid(), "GetSimpleAttribs()->IsValid()", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 511);  // :511
 
         // 0x825D8778..0x825D8798 -- worldWheelPos = mTransform * wheel.mPosition. Same cascade
         // as AddTractionPoint (three rows scaled by the local lanes, seeded with the wAxis row).
@@ -951,14 +951,14 @@ namespace Vehicle
             const VecFloat lAggregateValue(lfMass);
             mfMass = lAggregateValue;
         }   // stvx128 -> +0xE0 (base mfMass)
-        CGS_ASSERT(lfMass > 0.0f, "mfMass > 0.0f");            // console line 0xA5
+        CGS_ASSERT_AT(lfMass > 0.0f, "mfMass > 0.0f", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 165);            // console line 0xA5
 
         // ---- phase 2: the solid-box inverse inertia --------------------------------------------
         const Vector3 lBoxExtent = vpu::Mult(mHalfExtent, 2.0f);   // flt_82001D9C
-        CGS_ASSERT(vpu::IsValid(lBoxExtent), "RwMath::IsValid( lBoxExtent )");   // 0xAB
-        CGS_ASSERT(lBoxExtent.mV.v[0] > 0.0f, "lBoxExtent.X() > 0.0f");                // 0xAD
-        CGS_ASSERT(lBoxExtent.mV.v[1] > 0.0f, "lBoxExtent.Y() > 0.0f");                // 0xAE
-        CGS_ASSERT(lBoxExtent.mV.v[2] > 0.0f, "lBoxExtent.Z() > 0.0f");                // 0xAF
+        CGS_ASSERT_AT(vpu::IsValid(lBoxExtent), "RwMath::IsValid( lBoxExtent )", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 171);   // 0xAB
+        CGS_ASSERT_AT(lBoxExtent.mV.v[0] > 0.0f, "lBoxExtent.X() > 0.0f", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 173);                // 0xAD
+        CGS_ASSERT_AT(lBoxExtent.mV.v[1] > 0.0f, "lBoxExtent.Y() > 0.0f", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 174);                // 0xAE
+        CGS_ASSERT_AT(lBoxExtent.mV.v[2] > 0.0f, "lBoxExtent.Z() > 0.0f", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 175);                // 0xAF
 
         {
             const f32 lfMassOver12 = lfMass * KF_ONE_TWELFTH;   // v126 = splat(1/12) * splat(mass)
@@ -982,10 +982,10 @@ namespace Vehicle
                 mLocalInverseInertia.zAxis = lAggregateValue;
             }   // -> +0xA0
         }
-        CGS_ASSERT(vpu::IsValid(mLocalInverseInertia.xAxis) &&
+        CGS_ASSERT_AT(vpu::IsValid(mLocalInverseInertia.xAxis) &&
                    vpu::IsValid(mLocalInverseInertia.yAxis) &&
                    vpu::IsValid(mLocalInverseInertia.zAxis),
-                   "RwMath::IsValid( mLocalInverseInertia )");                   // 0xB9
+                   "RwMath::IsValid( mLocalInverseInertia )", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 185);                   // 0xB9
 
         // ---- phase 3: the per-wheel re-seat, deltas computed against the OLD simple set --------
         // COM delta: old - new (`vsubfp v0, [this+0x670], [attribs+0x20]`).
@@ -1099,8 +1099,8 @@ namespace Vehicle
         static const f32 KF_MIN_SUSPENSION_TRAVEL_DOWN = 0.025f;
         static const f32 KF_ONE_TWELFTH = 0.0833333358f;   // flt_82094724
 
-        CGS_ASSERT(lpaWheelPositions != NULL, "lpaWheelPositions");   // 0x149
-        CGS_ASSERT(lpafWheelRadii != NULL,    "lpafWheelRadii");      // 0x14A
+        CGS_ASSERT_AT(lpaWheelPositions != NULL, "lpaWheelPositions", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 329);   // 0x149
+        CGS_ASSERT_AT(lpafWheelRadii != NULL,    "lpafWheelRadii", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 330);      // 0x14A
 
         // ---- the mass, with the console's zero-mass diagnostic --------------------------------
         // On mass <= 0 the X360 dumps the vault array through a stack StrStream into
@@ -1111,8 +1111,8 @@ namespace Vehicle
             const VecFloat lAggregateValue(lfMass);
             mfMass = lAggregateValue;
         }          // stvx128 -> +0xE0
-        CGS_ASSERT(lfMass > 0.0f,
-                   "\n\nZero vehicle mass. Please tell Graham D and include the TTY!");
+        CGS_ASSERT_STREAM_AT(lfMass > 0.0f,
+            "\n\nZero vehicle mass. Please tell Graham D and include the TTY!", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 338);
 
         // ---- the solid-box inverse inertia (identical machinery to SwitchAttribs) -------------
         // ⭐⭐ THIS IS THE TENSOR THE CAR ACTUALLY SPINS ON -- confirmed against the live probe
@@ -1127,10 +1127,10 @@ namespace Vehicle
         // lBoxExtent. Do not "restore" a CoM term -- see the banner in
         // BrnVehicleManager_ProcessCreateEvents.cpp.
         const Vector3 lBoxExtent = vpu::Mult(mHalfExtent, 2.0f);      // flt_82001D9C
-        CGS_ASSERT(vpu::IsValid(lBoxExtent), "RwMath::IsValid( lBoxExtent )");   // 0x15A
-        CGS_ASSERT(lBoxExtent.mV.v[0] > 0.0f, "lBoxExtent.X() > 0.0f");                // 0x15C
-        CGS_ASSERT(lBoxExtent.mV.v[1] > 0.0f, "lBoxExtent.Y() > 0.0f");                // 0x15D
-        CGS_ASSERT(lBoxExtent.mV.v[2] > 0.0f, "lBoxExtent.Z() > 0.0f");                // 0x15E
+        CGS_ASSERT_AT(vpu::IsValid(lBoxExtent), "RwMath::IsValid( lBoxExtent )", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 346);   // 0x15A
+        CGS_ASSERT_AT(lBoxExtent.mV.v[0] > 0.0f, "lBoxExtent.X() > 0.0f", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 348);                // 0x15C
+        CGS_ASSERT_AT(lBoxExtent.mV.v[1] > 0.0f, "lBoxExtent.Y() > 0.0f", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 349);                // 0x15D
+        CGS_ASSERT_AT(lBoxExtent.mV.v[2] > 0.0f, "lBoxExtent.Z() > 0.0f", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 350);                // 0x15E
         {
             const f32 lfMassOver12 = lfMass * KF_ONE_TWELFTH;
             const f32 lfX2 = lBoxExtent.mV.v[0] * lBoxExtent.mV.v[0];
@@ -1153,10 +1153,10 @@ namespace Vehicle
                 mLocalInverseInertia.zAxis = lAggregateValue;
             }   // -> +0xA0
         }
-        CGS_ASSERT(vpu::IsValid(mLocalInverseInertia.xAxis) &&
+        CGS_ASSERT_AT(vpu::IsValid(mLocalInverseInertia.xAxis) &&
                    vpu::IsValid(mLocalInverseInertia.yAxis) &&
                    vpu::IsValid(mLocalInverseInertia.zAxis),
-                   "RwMath::IsValid( mLocalInverseInertia )");                   // 0x168
+                   "RwMath::IsValid( mLocalInverseInertia )", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 360);                   // 0x168
 
         // ---- the per-wheel prepare, from the NEW mSimpleAttribs -------------------------------
         // Local position copy (the 8 x ld/std loop), then the height-offset raise on the y lane
@@ -1297,18 +1297,18 @@ namespace Vehicle
                                        VehicleAttribs* lpAttribs, const Vector3* lpWheelPositions,
                                        const f32* lpafWheelRadii)
     {
-        CGS_ASSERT(vpu::IsValid(lTransform),          "RwMathVPU::IsValid( lTransform )");          // :98
-        CGS_ASSERT(vpu::IsValid(lLinearVelocity),     "RwMathVPU::IsValid( lLinearVelocity )");     // :99
-        CGS_ASSERT(vpu::IsValid(lAngularVelocity),    "RwMathVPU::IsValid( lAngularVelocity )");    // :100
-        CGS_ASSERT(vpu::IsValid(lHandlingBodyOffset), "RwMathVPU::IsValid( lHandlingBodyOffset )"); // :101
-        CGS_ASSERT(vpu::IsValid(lHalfExtent),         "RwMathVPU::IsValid( lHalfExtent )");         // :102
-        CGS_ASSERT(lpAttribs != 0,                    "lpAttribs != NULL");                         // :103
-        CGS_ASSERT(lpWheelPositions != 0,             "lpaWheelPositions != NULL");                 // :104
-        CGS_ASSERT(lpafWheelRadii != 0,               "lpafWheelRadii != NULL");                    // :105
+        CGS_ASSERT_AT(vpu::IsValid(lTransform),          "RwMathVPU::IsValid( lTransform )", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 98);          // :98
+        CGS_ASSERT_AT(vpu::IsValid(lLinearVelocity),     "RwMathVPU::IsValid( lLinearVelocity )", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 99);     // :99
+        CGS_ASSERT_AT(vpu::IsValid(lAngularVelocity),    "RwMathVPU::IsValid( lAngularVelocity )", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 100);    // :100
+        CGS_ASSERT_AT(vpu::IsValid(lHandlingBodyOffset), "RwMathVPU::IsValid( lHandlingBodyOffset )", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 101); // :101
+        CGS_ASSERT_AT(vpu::IsValid(lHalfExtent),         "RwMathVPU::IsValid( lHalfExtent )", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 102);         // :102
+        CGS_ASSERT_AT(lpAttribs != 0,                    "lpAttribs != NULL", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 103);                         // :103
+        CGS_ASSERT_AT(lpWheelPositions != 0,             "lpaWheelPositions != NULL", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 104);                 // :104
+        CGS_ASSERT_AT(lpafWheelRadii != 0,               "lpafWheelRadii != NULL", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 105);                    // :105
         for (s32 liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)
         {
-            CGS_ASSERT(vpu::IsValid(lpWheelPositions[liWheel]),
-                       "RwMathVPU::IsValid( lpaWheelPositions[lu8Wheel] )");                        // :110
+            CGS_ASSERT_AT(vpu::IsValid(lpWheelPositions[liWheel]),
+                       "RwMathVPU::IsValid( lpaWheelPositions[lu8Wheel] )", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 110);                        // :110
         }
 
         ExternalPhysicsBody::Prepare();          // bl @0x8262FB94, r3 = this + 0x10
@@ -1333,14 +1333,14 @@ namespace Vehicle
         mDeformableAABB = lrAABB;                // +0x6D0, four ld/std out of lAABB
         mOriginalAABB   = lrAABB;                // +0x6F0, the SAME source
 
-        CGS_ASSERT(lpAttribs != 0, "lpAttribs");                                                    // :299
+        CGS_ASSERT_AT(lpAttribs != 0, "lpAttribs", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 299);                                                    // :299
         mSimpleAttribs.SetupAttribs(lpAttribs);            // bl @0x8262FCB4 -- the second call
         SetAttributes(lpWheelPositions, lpafWheelRadii);   // bl @0x8262FCC4
 
-        CGS_ASSERT(vpu::IsValid(mLocalInverseInertia.xAxis) &&
+        CGS_ASSERT_AT(vpu::IsValid(mLocalInverseInertia.xAxis) &&
                    vpu::IsValid(mLocalInverseInertia.yAxis) &&
                    vpu::IsValid(mLocalInverseInertia.zAxis),
-                   "RwMathVPU::IsValid( mLocalInverseInertia )");                                   // :134
+                   "RwMathVPU::IsValid( mLocalInverseInertia )", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 134);                                   // :134
 
         mbCrashing         = false;              // stb 0, +0x710
         mbStartedDeforming = false;              // stb 0, +0x712

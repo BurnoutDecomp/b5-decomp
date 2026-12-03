@@ -19,7 +19,7 @@
 #include "SharedClasses/DataLists/VehicleListEntry.h"
 #include <cstdio>
 #include <cstring>
-
+#define CGS_ARTIST_BRNAIVEHICLESTATEMANAGER_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Vehicles/BrnAIVehicleStateManager.cpp"
 // =============================================================================
 // BrnSound::Vehicles::AIVehicleStateManager -- out-of-line bodies.
 //
@@ -337,8 +337,8 @@ bool AIVehicleStateManager::PrepareAIEngineLoading()
             CgsResource::ResourcePtr<BrnSound::Vehicles::Engines::LoopModelData> lLoopModel( lHandle );
             const BrnSound::Vehicles::Engines::LoopModelData* lpLoopModel = lLoopModel.GetMemoryResource();
             const u32 luNumberOfLoops = lpLoopModel ? lpLoopModel->muNumOfPartials : 0;
-            CGS_ASSERT( luNumberOfLoops <= static_cast<u32>( KI_MAX_LOOPS ),
-                        "liNumberOfLoops <= BrnSound::Vehicles::Engines::DualGinsuEffect::KI_MAX_LOOPS" );
+            CGS_ASSERT_AT( luNumberOfLoops <= static_cast<u32>( KI_MAX_LOOPS ),
+                        "liNumberOfLoops <= BrnSound::Vehicles::Engines::DualGinsuEffect::KI_MAX_LOOPS", CGS_ARTIST_BRNAIVEHICLESTATEMANAGER_FILE, 272);
             for ( u32 luLoop = 0; luLoop < luNumberOfLoops && luLoop < static_cast<u32>( KI_MAX_LOOPS ); ++luLoop )
             {
                 maLoopContentSpecs[liEngine][luLoop].Construct(
@@ -449,7 +449,7 @@ void AIVehicleStateManager::UpdateParams( f32 /*af32DeltaTime*/ )
     CGS_ASSERT( lpInput != 0, "mpBrnLogicInputBuffer" );
     const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpVehicles =
         lpInput->GetVehicleInterface();
-    CGS_ASSERT( lpVehicles != 0, "lpInput" );
+    CGS_ASSERT_AT( lpVehicles != 0, "lpInput", CGS_ARTIST_BRNAIVEHICLESTATEMANAGER_FILE, 397);
 
     const s32 liPlayer = lpVehicles->IsPlayerCarActive()
         ? static_cast<s32>( lpVehicles->GetPlayerActiveRaceCarIndex() ) : -1;

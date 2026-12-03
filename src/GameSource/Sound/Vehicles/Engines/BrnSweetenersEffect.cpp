@@ -44,6 +44,10 @@ f32 VectorElement(const Vector4& arValue, s32 aiIndex)
 CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectObject> SweetenersEffect::sTypeInfo(
     0x10100, "SweetenersEffect", &BrnSound::Logic::BrnEffectObject::sTypeInfo, &SweetenersEffect::CreateObject);
 
+// CreateObject  @ 0x826CF5A0 (ARTIST's export name is truncated to `CreateObjec`; the ClassTypeInfo
+// create slot 0x82F2F67C points at it). The 800-byte (0x320) block is allocated through
+// CgsSound::MemBase::operator new(size, tag, flavour); the EffectObject* result is the +4
+// base view (addi r3,r3,4 after the null test).
 CgsSound::Logic::EffectObject* SweetenersEffect::CreateObject(u32 luAllocator)
 {
     if (luAllocator == 0)
@@ -101,11 +105,6 @@ SweetenersEffect::SweetenersEffect()
 
 SweetenersEffect::~SweetenersEffect()
 {
-}
-
-BrnSound::Logic::IResourceRequester* SweetenersEffect::CreateObjec(u32 flavour)
-{
-    return static_cast<BrnSound::Logic::IResourceRequester*>(new (sTypeInfo.typeName, flavour != 0) SweetenersEffect());
 }
 
 s32 SweetenersEffect::GetController(s32 aiSlot)
@@ -237,7 +236,7 @@ bool SweetenersEffect::Attach()
         static_cast<BrnSound::Logic::GlobalStateManager*>(
             lpModule->GetEnvironment().GetStateManager(0));
     mpFXBank = lpGlobal ? &lpGlobal->GetFxSpliceBank() : 0;
-    CGS_ASSERT(mpFXBank != 0, "mpFXBank");
+    CGS_ASSERT_AT(mpFXBank != 0, "mpFXBank", BRN_SWEETENERSEFFECT_CPP_FILE, 618);
 
     const Attrib::Gen::vehicleengine& lrEngineAttributes =
         mpPhysicsControl->GetVehicleEngineAttributes();
@@ -479,7 +478,7 @@ void SweetenersEffect::UpdateCarStart(f32 afTimeStep)
 
 void SweetenersEffect::Notify(const CgsSound::Io::MessageHeader* apMessage)
 {
-    CGS_ASSERT(apMessage != 0, "lpMessageHeader");
+    CGS_ASSERT_AT(apMessage != 0, "lpMessageHeader", BRN_SWEETENERSEFFECT_CPP_FILE, 168);
     if (!apMessage || apMessage->GetEventId() != E_SOUND_MESSAGE_PLAY_BANG)
         return;
 
@@ -666,8 +665,8 @@ void SweetenersEffect::ProcessUpdate()
         maSweetenerInfo[E_SWEETENER_BANK_ELEMENT_EXHAUST_POP].mfVolume *
         GetRWACMixerOutputValue(4, Nicotine::DMixIO::DMX_VOL) * 4.0f);
 
-    CGS_ASSERT(GetCurrentBankElement() < E_SWEETENER_BANK_ELEMENT_COUNT,
-               "E_SWEETENER_BANK_ELEMENT_COUNT > GetCurrentBankElement()");
+    CGS_ASSERT_AT(GetCurrentBankElement() < E_SWEETENER_BANK_ELEMENT_COUNT,
+               "E_SWEETENER_BANK_ELEMENT_COUNT > GetCurrentBankElement()", BRN_SWEETENERSEFFECT_CPP_FILE, 528);
     if (GetCurrentBankElement() < E_SWEETENER_BANK_ELEMENT_COUNT)
     {
         lUpdateVoice(mSweetenerVoice,

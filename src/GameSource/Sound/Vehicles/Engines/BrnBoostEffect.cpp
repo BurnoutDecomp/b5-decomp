@@ -146,8 +146,8 @@ void BoostEffect::SetupLoadData()
         return;
 
     const char* lpcBank = mpPhysicsControl->GetVehicleEngineAttributes().BoostBank();
-    CGS_ASSERT(lpcBank != 0, "mpPhysicsControl->GetVehicleEngineAttributes().mBoostBank()");
-    CGS_ASSERT(lpcBank && *lpcBank, "strcmp(mpPhysicsControl->GetVehicleEngineAttributes().mBoostBank(),\"\") != 0");
+    CGS_ASSERT_AT(lpcBank != 0, "mpPhysicsControl->GetVehicleEngineAttributes().mBoostBank()", BRN_BOOSTEFFECT_CPP_FILE, 163);
+    CGS_ASSERT_AT(lpcBank && *lpcBank, "strcmp(mpPhysicsControl->GetVehicleEngineAttributes().mBoostBank(),\"\") != 0", BRN_BOOSTEFFECT_CPP_FILE, 164);
     if (!lpcBank || !*lpcBank)
         return;
 

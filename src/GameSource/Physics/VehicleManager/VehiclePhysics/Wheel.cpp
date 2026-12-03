@@ -278,7 +278,7 @@ namespace Vehicle
     {
         Clear();
 
-        CGS_ASSERT(lpTireAttribs != 0, "lpTireAttribs != NULL");        // X360 Wheel.cpp:478
+        CGS_ASSERT_AT(lpTireAttribs != 0, "lpTireAttribs != NULL", CGS_ARTIST_WHEEL_SOURCE, 478);        // X360 Wheel.cpp:478
         mpTireAttribs = lpTireAttribs;                                  // stw r30, 0xD0(r31)
 
         // +0x60: the suspension bounds around the streamed hub height (see the asm quote above).
@@ -317,7 +317,7 @@ namespace Vehicle
                               f32 lfSuspensionTravelUp, f32 lfSuspensionTravelDown,
                               const TireAttribs* lpTireAttribs)
     {
-        CGS_ASSERT(lpTireAttribs != NULL, "lpTireAttribs != NULL");     // Wheel.cpp:516 (0x204)
+        CGS_ASSERT_AT(lpTireAttribs != NULL, "lpTireAttribs != NULL", CGS_ARTIST_WHEEL_SOURCE, 516);     // Wheel.cpp:516 (0x204)
         mpTireAttribs = lpTireAttribs;                                  // stw r30, 0xD0(r31)
 
         // The new streamed hub height, from the running +0x90 register minus the delta.

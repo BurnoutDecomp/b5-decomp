@@ -18,7 +18,7 @@
 #include "GameShared/GameClasses/Sound/Playback/RWAC/CgsGenericRwacFactory.h"
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\""../Sound/Module/BrnRootSoundModule.cpp"
 #include <cstring>
-
+#define CGS_ARTIST_BRNROOTSOUNDMODULE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Module/BrnRootSoundModule.cpp"
 // BrnSound::Module::RootSoundModule -- see the header. Reconstructed from BURNOUT_X360_ARTIST.XEX
 // (ctor 0x827E4808, Construct 0x826AF350, Prepare 0x826FABF8), cross-checked against the DecFIGS
 // PS3 build (0x8D0570) whose symbols name every store this TU makes.
@@ -260,15 +260,15 @@ namespace Module
             case 22: luLanguageIndex = 4; break;
             case 16: luLanguageIndex = 5; break;
             default:
-                CGS_FAIL(
-                    "Unhandled Language when loading Sound Streams Registry.\n");
+                CGS_FAIL_STREAM_AT("Unhandled Language when loading Sound Streams Registry.\n",
+                    CGS_ARTIST_BRNROOTSOUNDMODULE_FILE, 1148);
                 return false;
             }
             lpInfo = &skaLocalizedRegistryInfo[luLanguageIndex];
         }
         else
         {
-            CGS_FAIL("RootSoundModule::LoadLoopModelResouces in a weird state");
+            CGS_FAIL_AT("RootSoundModule::LoadLoopModelResouces in a weird state", CGS_ARTIST_BRNROOTSOUNDMODULE_FILE, 1300);
             return false;
         }
 
@@ -357,8 +357,8 @@ namespace Module
                     }
                     else if (luRegistryId >= 4)
                     {
-                        CGS_FAIL(
-                            "RootSoundModule::RegistryLoad have received a resource with an ID that wasn't requested");
+                        CGS_FAIL_AT(
+                            "RootSoundModule::RegistryLoad have received a resource with an ID that wasn't requested", CGS_ARTIST_BRNROOTSOUNDMODULE_FILE, 1277);
                     }
 
                     const CgsModule::Event* lpNext = 0;
@@ -398,10 +398,10 @@ namespace Module
                                   Io::RootOutputBuffer* lpSoundModuleOutputBuffer)
     {
         // X360 BrnRootSoundModule.cpp:256-259.
-        CGS_ASSERT(lpInputBufferStack != 0, "lpInputBufferStack != NULL");
-        CGS_ASSERT(lpOutputBufferStack != 0, "lpOutputBufferStack != NULL");
-        CGS_ASSERT(lpSoundModuleInputBuffer != 0, "lpSoundModuleInputBuffer != NULL");
-        CGS_ASSERT(lpSoundModuleOutputBuffer != 0, "lpSoundModuleOutputBuffer != NULL");
+        CGS_ASSERT_AT(lpInputBufferStack != 0, "lpInputBufferStack != NULL", CGS_ARTIST_BRNROOTSOUNDMODULE_FILE, 256);
+        CGS_ASSERT_AT(lpOutputBufferStack != 0, "lpOutputBufferStack != NULL", CGS_ARTIST_BRNROOTSOUNDMODULE_FILE, 257);
+        CGS_ASSERT_AT(lpSoundModuleInputBuffer != 0, "lpSoundModuleInputBuffer != NULL", CGS_ARTIST_BRNROOTSOUNDMODULE_FILE, 258);
+        CGS_ASSERT_AT(lpSoundModuleOutputBuffer != 0, "lpSoundModuleOutputBuffer != NULL", CGS_ARTIST_BRNROOTSOUNDMODULE_FILE, 259);
 
         // Sample the optional diagnostic switch before creating the System/device callbacks.
 
@@ -467,7 +467,7 @@ namespace Module
             //   Paradise ICoreAllocator-derived interface, so the same testbed object is passed.
             //   byte_82FFBF89 = 1 == the testbed's rwac-locked test toggle.
             mpSystem = rw::audio::core::System::CreateInstance(&gRwacTestBedAlloc, 196608);
-            CGS_ASSERT(mpSystem != 0, "mpSystem");
+            CGS_ASSERT_AT(mpSystem != 0, "mpSystem", CGS_ARTIST_BRNROOTSOUNDMODULE_FILE, 336);
             gRwacTestBedAlloc.EnableRwacLockedTest(true);
 
             // Bring-up trace (host log line; the console has no equivalent print).
@@ -617,7 +617,7 @@ namespace Module
             break;
         default:
             // X360 BrnRootSoundModule.cpp:576.
-            CGS_FAIL("Invalid Stage\n");
+            CGS_FAIL_AT("Invalid Stage\n", CGS_ARTIST_BRNROOTSOUNDMODULE_FILE, 576);
             break;
         }
 
@@ -640,10 +640,10 @@ namespace Module
         Io::RootInputBuffer* lpSoundModuleInputBuffer,
         Io::RootOutputBuffer* lpSoundModuleOutputBuffer)
     {
-        CGS_ASSERT(lpInputBufferStack != 0, "lpInputBufferStack != NULL");
-        CGS_ASSERT(lpOutputBufferStack != 0, "lpOutputBufferStack != NULL");
-        CGS_ASSERT(lpSoundModuleInputBuffer != 0, "lpSoundModuleInputBuffer != NULL");
-        CGS_ASSERT(lpSoundModuleOutputBuffer != 0, "lpSoundModuleOutputBuffer != NULL");
+        CGS_ASSERT_AT(lpInputBufferStack != 0, "lpInputBufferStack != NULL", CGS_ARTIST_BRNROOTSOUNDMODULE_FILE, 609);
+        CGS_ASSERT_AT(lpOutputBufferStack != 0, "lpOutputBufferStack != NULL", CGS_ARTIST_BRNROOTSOUNDMODULE_FILE, 610);
+        CGS_ASSERT_AT(lpSoundModuleInputBuffer != 0, "lpSoundModuleInputBuffer != NULL", CGS_ARTIST_BRNROOTSOUNDMODULE_FILE, 611);
+        CGS_ASSERT_AT(lpSoundModuleOutputBuffer != 0, "lpSoundModuleOutputBuffer != NULL", CGS_ARTIST_BRNROOTSOUNDMODULE_FILE, 612);
 
         Io::LogicOutputBuffer* lpLogicOutputBuffer = 0;
         CgsSound::Playback::Module::Io::InputBuffer* lpPlaybackInputBuffer = 0;
@@ -762,10 +762,10 @@ namespace Module
                                  Io::RootOutputBuffer* lpSoundModuleOutputBuffer,
                                  BrnUpdateSet leUpdateSet)
     {
-        CGS_ASSERT(lpInputBufferStack != 0, "lpInputBufferStack != NULL");
-        CGS_ASSERT(lpOutputBufferStack != 0, "lpOutputBufferStack != NULL");
-        CGS_ASSERT(lpSoundModuleInputBuffer != 0, "lpSoundModuleInputBuffer != NULL");
-        CGS_ASSERT(lpSoundModuleOutputBuffer != 0, "lpSoundModuleOutputBuffer != NULL");
+        CGS_ASSERT_AT(lpInputBufferStack != 0, "lpInputBufferStack != NULL", CGS_ARTIST_BRNROOTSOUNDMODULE_FILE, 880);
+        CGS_ASSERT_AT(lpOutputBufferStack != 0, "lpOutputBufferStack != NULL", CGS_ARTIST_BRNROOTSOUNDMODULE_FILE, 881);
+        CGS_ASSERT_AT(lpSoundModuleInputBuffer != 0, "lpSoundModuleInputBuffer != NULL", CGS_ARTIST_BRNROOTSOUNDMODULE_FILE, 882);
+        CGS_ASSERT_AT(lpSoundModuleOutputBuffer != 0, "lpSoundModuleOutputBuffer != NULL", CGS_ARTIST_BRNROOTSOUNDMODULE_FILE, 883);
 
         Io::LogicOutputBuffer* lpLogicOutputBuffer = 0;
         CgsSound::Playback::Module::Io::InputBuffer* lpPlaybackInputBuffer = 0;

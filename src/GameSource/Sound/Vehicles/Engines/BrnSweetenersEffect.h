@@ -79,8 +79,6 @@ struct SweetenersEffect : public BrnSound::Logic::BrnEffectObject
     virtual bool Detach();
     virtual void Notify(const CgsSound::Io::MessageHeader* apMessage);
 
-    static BrnSound::Logic::IResourceRequester* CreateObjec(u32 auFlavour);
-
 private:
     f32 UpdatePopingDuration(f32 afTimeStep);
     bool SelectSampleIndex(eSweetenerBankElement aeElement, s32& ariSampleIndex);

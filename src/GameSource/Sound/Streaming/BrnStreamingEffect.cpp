@@ -7,7 +7,7 @@
 #include "GameShared/GameClasses/Sound/Playback/CgsSubmixVoice.h" // K_DefaultSendName
 #include "rw/math/fpu/scalar_operation.h"                // rw::math::fpu::Clamp (Detach's fsel clamp)
 #include <algorithm>
-
+#define CGS_ARTIST_BRNSTREAMINGEFFECT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Streaming/BrnStreamingEffect.cpp"
 // =============================================================================
 // BrnSound::Logic::Streaming::StreamingEffect -- out-of-line bodies for the
 // functions owned by this TU (ledger id class:BrnSound::Logic::Streaming):
@@ -207,7 +207,7 @@ void StreamingEffect::UpdateParams(f32 af32DeltaTime)
 void StreamingEffect::ProcessUpdate()
 {
     const StreamRequest lRequest = GetRequest();
-    CGS_ASSERT(lRequest.mpAttachment != 0, "GetRequest().mpAttachment");
+    CGS_ASSERT_AT(lRequest.mpAttachment != 0, "GetRequest().mpAttachment", CGS_ARTIST_BRNSTREAMINGEFFECT_FILE, 88);
     if (!lRequest.mpAttachment)
         return;
 
@@ -232,7 +232,7 @@ void StreamingEffect::ProcessUpdate()
 f32 StreamingEffect::GetFadeOut() const
 {
     const StreamingState* lpState = static_cast<const StreamingState*>(mpState);
-    CGS_ASSERT(lpState != 0, "lpState");
+    CGS_ASSERT_AT(lpState != 0, "lpState", CGS_ARTIST_BRNSTREAMINGEFFECT_FILE, 287);
     CGS_ASSERT(lpState && lpState->GetUpdateState().GetCurrent() == CgsSound::Logic::State::E_UPDATE_DETATCHING,
                "lpState->GetUpdateState() == E_UPDATE_DETATCHING");
     return lpState ? lpState->GetFadeOut() : 0.0f;
@@ -309,11 +309,11 @@ bool StreamingEffect::Detach()
 
 void StreamingEffect::Notify(const CgsSound::Io::MessageHeader* apkMessage)
 {
-    CGS_ASSERT(apkMessage != 0, "lpMessageHeader");
+    CGS_ASSERT_AT(apkMessage != 0, "lpMessageHeader", CGS_ARTIST_BRNSTREAMINGEFFECT_FILE, 240);
     if (!apkMessage)
         return;
-    CGS_ASSERT(apkMessage->GetEventId() == 16,
-               "lpMessageHeader->GetEventId() == E_SOUNDMESSAGE_QUEUE_ELEMENT");
+    CGS_ASSERT_AT(apkMessage->GetEventId() == 16,
+               "lpMessageHeader->GetEventId() == E_SOUNDMESSAGE_QUEUE_ELEMENT", CGS_ARTIST_BRNSTREAMINGEFFECT_FILE, 241);
     const CgsSound::Io::Message<CgsSound::Io::QueueElement>* lpMessage =
         static_cast<const CgsSound::Io::Message<CgsSound::Io::QueueElement>*>(apkMessage);
     if (lpMessage->mData == mVoiceId)

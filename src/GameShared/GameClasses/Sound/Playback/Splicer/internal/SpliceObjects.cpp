@@ -8,7 +8,7 @@
 #include <math.h>   // cos, fabsf
 #include <new>
 #include <stdlib.h> // rand
-
+#define CGS_ARTIST_SPLICEOBJECTS_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/Splicer/internal/SpliceObjects.cpp"
 // The audio-core System unlock engine entry (X360 rw::audio::core::System::Unlock),
 // declared BY NAME here exactly as CgsEnvironment.cpp does (its lock twin lives in
 // CgsGenericRwacFactory.h); bodied in the RWAC System TU.
@@ -537,7 +537,7 @@ void SpliceSample::Update( rw::audio::core::System* apRwacSystem,
                            f32 afVol, f32 afPitch, f32 afAzimuth,
                            f32 afTimeDelta, f32 afSpread )
 {
-    CGS_ASSERT( apRwacSystem != 0, "lpRwacSystem" );
+    CGS_ASSERT_AT( apRwacSystem != 0, "lpRwacSystem", CGS_ARTIST_SPLICEOBJECTS_FILE, 396);
 
     if ( !mpVoicePluginPair && mtTimeToTrigger < 0.0f )
         return;
@@ -587,8 +587,8 @@ void SpliceSample::Update( rw::audio::core::System* apRwacSystem,
                         mpPanningPlugIn, 0, lfAzimuth );
                 }
 
-                CGS_ASSERT( mpSendPlugIn != 0, "mpSendPlugIn" );
-                CGS_ASSERT( mpResamplePlugIn != 0, "mpResamplePlugIn" );
+                CGS_ASSERT_AT( mpSendPlugIn != 0, "mpSendPlugIn", CGS_ARTIST_SPLICEOBJECTS_FILE, 462);
+                CGS_ASSERT_AT( mpResamplePlugIn != 0, "mpResamplePlugIn", CGS_ARTIST_SPLICEOBJECTS_FILE, 463);
                 if ( mpSendPlugIn && mfPreviousVol != lfVolume )
                 {
                     mfPreviousVol = lfVolume;
@@ -641,8 +641,8 @@ void SpliceSample::Update( rw::audio::core::System* apRwacSystem,
         rw::audio::core::PlugIn::SetAttribute( lppPlugIns[2], 0, 0.0f );
     }
 
-    CGS_ASSERT( mpSendPlugIn != 0, "mpSendPlugIn" );
-    CGS_ASSERT( mpResamplePlugIn != 0, "mpResamplePlugIn" );
+    CGS_ASSERT_AT( mpSendPlugIn != 0, "mpSendPlugIn", CGS_ARTIST_SPLICEOBJECTS_FILE, 570);
+    CGS_ASSERT_AT( mpResamplePlugIn != 0, "mpResamplePlugIn", CGS_ARTIST_SPLICEOBJECTS_FILE, 571);
     if ( mpResamplePlugIn )
     {
         rw::audio::core::PlugIn::SetAttribute(

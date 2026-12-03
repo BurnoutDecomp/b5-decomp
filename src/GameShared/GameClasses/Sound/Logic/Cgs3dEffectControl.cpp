@@ -27,7 +27,7 @@
 
 #include <vectorintrinsics.h>
 #include <cmath>
-
+#define CGS_ARTIST_CGS3DEFFECTCONTROL_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Logic/Cgs3dEffectControl.cpp"
 namespace CgsSound
 {
 namespace Logic
@@ -89,7 +89,7 @@ void Cgs3dEffectControl::AttachEmitterDirection(
 
 void Cgs3dEffectControl::Notify(const CgsSound::Io::MessageHeader* apMessageHeader)
 {
-    CGS_ASSERT(apMessageHeader != 0, "lpMessageHeader");
+    CGS_ASSERT_AT(apMessageHeader != 0, "lpMessageHeader", CGS_ARTIST_CGS3DEFFECTCONTROL_FILE, 293);
     if (apMessageHeader)
     {
         const f32* lpfPayload = reinterpret_cast<const f32*>(apMessageHeader + 1);
@@ -315,7 +315,7 @@ void Cgs3dEffectControl::SetMixerInputValueUnbound(s32 aiSlot, s32 aiValue)
 // ---------------------------------------------------------------------------
 void Cgs3dEffectControl::Generate3DParams(s32 /*aiUnused*/)
 {
-    CGS_ASSERT(mpEmitterPosition, "mpEmitterPosition");
+    CGS_ASSERT_AT(mpEmitterPosition, "mpEmitterPosition", CGS_ARTIST_CGS3DEFFECTCONTROL_FILE, 127);
 
     MicrophoneSystem& lrMicSystem =
         GetLogicModule()->GetEnvironment().GetMicrophoneSystem();

@@ -90,7 +90,7 @@ namespace BrnPhysics
     void PhysicsModule::FixUpVehicleContacts(
         PhysicsModuleIO::PotentialContactInterface* lpPotentialContactsInterface)
     {
-        CGS_ASSERT(lpPotentialContactsInterface != 0, "lpPotentialContactsInterface != NULL");   // :915
+        CGS_ASSERT_AT(lpPotentialContactsInterface != 0, "lpPotentialContactsInterface != NULL", KAC_PHYSICS_UPDATE_FUNCTIONS_FILE, 915);   // :915
 
         typedef PhysicsModuleIO::PotentialContactInterface::CustomPotentialContactQueue Queue;
         typedef CgsSceneManager::SceneManagerIO::PotentialContact                       PotentialContact;
@@ -105,10 +105,10 @@ namespace BrnPhysics
                 const CgsSceneManager::VolumeInstanceId lRaceCarVolInstId = lrContact.muVolumeInstanceIdA;
                 CgsSceneManager::VolumeInstanceId       lTrafficVolInstId = lrContact.muVolumeInstanceIdB;
 
-                CGS_ASSERT(GetVolumeInstanceOwner(lRaceCarVolInstId) == 1u &&
+                CGS_ASSERT_AT(GetVolumeInstanceOwner(lRaceCarVolInstId) == 1u &&
                            GetVolumeInstanceOwner(lTrafficVolInstId) == 2u,
                            "lRaceCarVolInstId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR && "
-                           "lTrafficVolInstId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE");   // :947
+                           "lTrafficVolInstId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", KAC_PHYSICS_UPDATE_FUNCTIONS_FILE, 947);   // :947
 
                 // The Fixup* id-rewrite: the traffic car's GLOBAL entity id -> its LOCAL PHYSICS id.
                 const CgsSceneManager::EntityId lPhysicsId =
@@ -128,10 +128,10 @@ namespace BrnPhysics
             {
                 PotentialContact& lrContact = const_cast<PotentialContact&>(lrQueue.GetEvent(liContact));
 
-                CGS_ASSERT(GetVolumeInstanceOwner(lrContact.muVolumeInstanceIdA) == 1u &&
+                CGS_ASSERT_AT(GetVolumeInstanceOwner(lrContact.muVolumeInstanceIdA) == 1u &&
                            GetVolumeInstanceOwner(lrContact.muVolumeInstanceIdB) == 1u,
                            "lPotentialContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR"
-                           " && lPotentialContact.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR");   // :975
+                           " && lPotentialContact.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR", KAC_PHYSICS_UPDATE_FUNCTIONS_FILE, 975);   // :975
 
                 mDeformationManager.FixUpVehicleContactByInterpolation(lrContact,
                                                                        lrContact.muVolumeInstanceIdA,
@@ -223,10 +223,10 @@ namespace BrnPhysics
                                 PhysicsModuleIO::OutputBuffer* lpPhysicsModuleOutputBuffer,
                                 BrnUpdateSet lUpdateSet )
     {
-        CGS_ASSERT(lpInputBufferStack  != 0, "lpInputBufferStack != NULL");          // :244
-        CGS_ASSERT(lpOutputBufferStack != 0, "lpOutputBufferStack != NULL");         // :245
-        CGS_ASSERT(lpPhysicsModuleInputBuffer  != 0, "lpPhysicsModuleInputBuffer != NULL");   // :246
-        CGS_ASSERT(lpPhysicsModuleOutputBuffer != 0, "lpPhysicsModuleOutputBuffer != NULL");  // :247
+        CGS_ASSERT_AT(lpInputBufferStack  != 0, "lpInputBufferStack != NULL", KAC_PHYSICS_UPDATE_FUNCTIONS_FILE, 244);          // :244
+        CGS_ASSERT_AT(lpOutputBufferStack != 0, "lpOutputBufferStack != NULL", KAC_PHYSICS_UPDATE_FUNCTIONS_FILE, 245);         // :245
+        CGS_ASSERT_AT(lpPhysicsModuleInputBuffer  != 0, "lpPhysicsModuleInputBuffer != NULL", KAC_PHYSICS_UPDATE_FUNCTIONS_FILE, 246);   // :246
+        CGS_ASSERT_AT(lpPhysicsModuleOutputBuffer != 0, "lpPhysicsModuleOutputBuffer != NULL", KAC_PHYSICS_UPDATE_FUNCTIONS_FILE, 247);  // :247
 
         const bool lbNetworkCatchup = (lUpdateSet & 1) != 0;   // r30 = lUpdateSet & 1
 
@@ -868,10 +868,10 @@ namespace BrnPhysics
         CgsDev::PerfMonCpu::StartMonitor(miPhysicsPreSceneUpdatePM);                     // +433096
 
 
-        CGS_ASSERT(lpInputBufferStack  != 0, "lpInputBufferStack != NULL");              // :68
-        CGS_ASSERT(lpOutputBufferStack != 0, "lpOutputBufferStack != NULL");             // :69
-        CGS_ASSERT(lpPhysicsModuleInputBuffer  != 0, "lpInput != NULL");                 // :70
-        CGS_ASSERT(lpPhysicsModuleOutputBuffer != 0, "lpOutput != NULL");                // :71
+        CGS_ASSERT_AT(lpInputBufferStack  != 0, "lpInputBufferStack != NULL", KAC_PHYSICS_UPDATE_FUNCTIONS_FILE, 68);              // :68
+        CGS_ASSERT_AT(lpOutputBufferStack != 0, "lpOutputBufferStack != NULL", KAC_PHYSICS_UPDATE_FUNCTIONS_FILE, 69);             // :69
+        CGS_ASSERT_AT(lpPhysicsModuleInputBuffer  != 0, "lpInput != NULL", KAC_PHYSICS_UPDATE_FUNCTIONS_FILE, 70);                 // :70
+        CGS_ASSERT_AT(lpPhysicsModuleOutputBuffer != 0, "lpOutput != NULL", KAC_PHYSICS_UPDATE_FUNCTIONS_FILE, 71);                // :71
 
         mVehicleManager.CheckState();
 

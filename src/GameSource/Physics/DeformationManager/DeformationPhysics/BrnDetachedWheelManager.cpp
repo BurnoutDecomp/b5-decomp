@@ -232,7 +232,7 @@ namespace Deformation
                 *CgsDev::Log::gpDebugPrint << "Run out of space for detached wheels\n";
             return;
         }
-        CGS_ASSERT(!mUsedWheels.IsBitSet(static_cast<u32>(liSlot)), "!mUsedWheels.IsBitSet(liSlot)");   // :103
+        CGS_ASSERT_AT(!mUsedWheels.IsBitSet(static_cast<u32>(liSlot)), "!mUsedWheels.IsBitSet(liSlot)", KAC_DETACHED_WHEEL_MANAGER_FILE, 103);   // :103
 
         // :106 -- the packed wheel id. The owning-vehicle word is the entity half of the handling
         // id (its HIGH dword -- `srdi r11, r15, 32 ; clrlwi r31, r11, 0`).
@@ -384,7 +384,7 @@ namespace Deformation
     // ============================================================================================
     void DetachedWheelManager::UpdateTriangleCache(CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneUpdateInterface)
     {
-        CGS_ASSERT(lpSceneUpdateInterface != 0, "lpSceneUpdateInterface != NULL");
+        CGS_ASSERT_AT(lpSceneUpdateInterface != 0, "lpSceneUpdateInterface != NULL", KAC_DETACHED_WHEEL_MANAGER_FILE, 174);
 
         for (s32 liSlot = mUsedWheels.GetFirstNonZeroBit();
              liSlot != CgsContainers::BitArray<KI_MAX_DETACHED_WHEELS>::KI_INVALID_BITINDEX;

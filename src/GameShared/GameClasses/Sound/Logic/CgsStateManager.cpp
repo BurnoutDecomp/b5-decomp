@@ -2,7 +2,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Sound/Logic/CgsState.h"
 #include "GameShared/GameClasses/Sound/Logic/CgsEffectBase.h"
-
+#define CGS_ARTIST_CGSSTATEMANAGER_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Logic/CgsStateManager.cpp"
 // CgsSound::Logic::StateManager -- owning keystone base bodies.
 //
 // Reconstructed from BURNOUT_X360_ARTIST.XEX. This TU homes:
@@ -232,7 +232,7 @@ bool StateManager::PrepareStates(s32 liStateMask,
         for (s32 liInstance = 0; liInstance < liInstancesPerState; ++liInstance)
         {
             State* lpState = CreateState(0);
-            CGS_ASSERT(lpState != 0, "lpState");
+            CGS_ASSERT_AT(lpState != 0, "lpState", CGS_ARTIST_CGSSTATEMANAGER_FILE, 690);
             if (lpState)
                 lpState->ForceCreateEffectControls(liStartState);
         }
@@ -523,8 +523,8 @@ StateManager* StateManager::CreateStateMan(u32 liStateManId, void* apModule)
         {
             // A second match for the same id is the "two StateManagers registered to
             // the same ID" programmer error the X360 asserts (CgsStateManager.cpp:436).
-            CGS_ASSERT(lpMatch == 0,
-                       "There are two StateManagers registered to the same ID.");
+            CGS_ASSERT_STREAM_AT(lpMatch == 0,
+                "There are two StateManagers registered to the same ID.", CGS_ARTIST_CGSSTATEMANAGER_FILE, 436);
             if (lpMatch == 0)
             {
                 lpMatch = lpDescriptor;

@@ -728,7 +728,7 @@ namespace Deformation
     // =============================================================================================
     void DeformationDebugComponent::DrawDetachedWheels(CgsDev::Debug3DImmediateRender* lpRender)
     {
-        CGS_ASSERT( lpRender != 0, "lpDisplay != NULL" );   // BrnDeformationDebugComponent.cpp:536
+        CGS_ASSERT_AT( lpRender != 0, "lpDisplay != NULL", KAC_DEFORMATION_DEBUG_COMPONENT_FILE, 536);   // BrnDeformationDebugComponent.cpp:536
 
         DeformableObject* lpRig = mpSelectedRig;
         if ( lpRig == 0 )
@@ -754,10 +754,10 @@ namespace Deformation
                 // EVehicleDrivenWheel is a NAMESPACE-scope enum (BrnSimpleVehiclePhysics.h:52), not
                 // nested in VehiclePhysics -- the nested copy retired with the re-parenting.
                 lpPhysics->GetWheel( static_cast<BrnPhysics::Vehicle::EVehicleDrivenWheel>(liWheel) );
-            CGS_ASSERT( &lrWheel != 0, "lpWheel" );   // BrnDeformationDebugComponent.cpp:556 (non-gating)
+            CGS_ASSERT_AT( &lrWheel != 0, "lpWheel", KAC_DEFORMATION_DEBUG_COMPONENT_FILE, 556);   // BrnDeformationDebugComponent.cpp:556 (non-gating)
 
             const WheelSpec* lpWheelSpec = lpSpec->GetW( liWheel );
-            CGS_ASSERT( lpWheelSpec != 0, "lpWheelSpec" );   // BrnDeformationDebugComponent.cpp:560
+            CGS_ASSERT_AT( lpWheelSpec != 0, "lpWheelSpec", KAC_DEFORMATION_DEBUG_COMPONENT_FILE, 560);   // BrnDeformationDebugComponent.cpp:560
 
             if ( lpWheelSpec->liTagPointIndex == -1 )
             {
@@ -880,7 +880,7 @@ namespace Deformation
     // =============================================================================================
     void DeformationDebugComponent::RenderWorld(CgsDev::Debug3DImmediateRender* lpRender)
     {
-        CGS_ASSERT( mpDeformationManager != 0, "mpDeformationManager != NULL" );   // BrnDeformationDebugComponent.cpp:266
+        CGS_ASSERT_AT( mpDeformationManager != 0, "mpDeformationManager != NULL", KAC_DEFORMATION_DEBUG_COMPONENT_FILE, 266);   // BrnDeformationDebugComponent.cpp:266
 
         const s32 liSelectedPart = giDebugOnlyRenderThisCarPart;   // -1 == all parts
 
@@ -914,7 +914,7 @@ namespace Deformation
             if ( mbRenderTagPoints )
             {
                 const s32 liNumTagPoints = lpRig->GetNumTagPointsDebug();
-                CGS_ASSERT( liNumTagPoints < 128, "liNumTagPoints < 128" );   // BrnDeformationDebugComponent.cpp:295
+                CGS_ASSERT_AT( liNumTagPoints < 128, "liNumTagPoints < 128", KAC_DEFORMATION_DEBUG_COMPONENT_FILE, 295);   // BrnDeformationDebugComponent.cpp:295
                 for ( s32 liTag = 0; liTag < liNumTagPoints; ++liTag )
                 {
                     TagPoint& lrTag = lpRig->GetTagPointDebug( liTag );
@@ -954,7 +954,7 @@ namespace Deformation
             if ( mbRenderDrivenPoints )
             {
                 const s32 liNumDrivenPoints = lpRig->GetNumDrivenPointsDebug();
-                CGS_ASSERT( liNumDrivenPoints < 128, "liNumDrivenPoints < 128" );   // BrnDeformationDebugComponent.cpp:362
+                CGS_ASSERT_AT( liNumDrivenPoints < 128, "liNumDrivenPoints < 128", KAC_DEFORMATION_DEBUG_COMPONENT_FILE, 362);   // BrnDeformationDebugComponent.cpp:362
                 // The highlight index subtracts the SELECTED rig's tag-point count (asm reads
                 // *(mpSelectedRig+19216), not the iterated rig's), so cache it once when a rig is
                 // selected. Left at 0 when there is no selection (the highlight gate is off anyway).

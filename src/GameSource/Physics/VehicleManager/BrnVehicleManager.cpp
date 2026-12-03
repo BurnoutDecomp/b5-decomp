@@ -1592,7 +1592,7 @@ void VehicleManager::ReadSurfaceProperties(u64 luSurfaceListKey)
             || (std::fabs(lpfSampleQuad[1]) > KF_SURFACE_LIST_MIN_MAGNITUDE)
             || (std::fabs(lpfSampleQuad[2]) > KF_SURFACE_LIST_MIN_MAGNITUDE)
             || (std::fabs(lpfSampleQuad[3]) > KF_SURFACE_LIST_MIN_MAGNITUDE);
-        CGS_ASSERT(lbSurfaceListLooksSane, "Surface list appears to be corrupt");
+        CGS_ASSERT_STREAM_AT(lbSurfaceListLooksSane, "Surface list appears to be corrupt", CGS_ARTIST_FILE, 9431);
     }
 
     // ---- the count, then the per-surface walk ---------------------------------------------
@@ -2068,8 +2068,8 @@ namespace Vehicle
         // is where the member's DWARF name came from.
         miRaceCarWorldContactValidationPM = CgsDev::PerfMonCpu::AddMonitor(
             "PHYS ValidateRCWorldContact", CgsDev::E_PMP_6, false, KF_VMAN_PERFMON_BUDGET, true);
-        CGS_ASSERT(miRaceCarWorldContactValidationPM >= 0,
-                   "miRaceCarWorldContactValidationPM >= 0");
+        CGS_ASSERT_AT(miRaceCarWorldContactValidationPM >= 0,
+                   "miRaceCarWorldContactValidationPM >= 0", CGS_ARTIST_FILE, 778);
 
         miNumTrafficSphereWorldTests = 0;;  // +172580 (renamed at the 2026-08-06 carve; DWARF :1072)
 
@@ -2259,12 +2259,12 @@ namespace Vehicle
                 lrRaceCar.SetWrittenIntoRWInSlowMo( false );   // 0x82619520 `stb 0, 0x1B75`
             }
 
-            CGS_ASSERT( vpu::IsValid( lUpdateEvent.mAngularVel ),
-                        "rw::math::IsValid( lUpdateEvent.mAngularVel )" );            // :4188 (0x105C)
-            CGS_ASSERT( vpu::IsValid( lUpdateEvent.mVel ),
-                        "rw::math::IsValid( lUpdateEvent.mVel )" );                   // :4189 (0x105D)
-            CGS_ASSERT( vpu::IsValid( lUpdateEvent.mTransform ),
-                        "rw::math::IsValid( lUpdateEvent.mTransform )" );             // :4190 (0x105E)
+            CGS_ASSERT_AT( vpu::IsValid( lUpdateEvent.mAngularVel ),
+                        "rw::math::IsValid( lUpdateEvent.mAngularVel )", CGS_ARTIST_FILE, 4188);            // :4188 (0x105C)
+            CGS_ASSERT_AT( vpu::IsValid( lUpdateEvent.mVel ),
+                        "rw::math::IsValid( lUpdateEvent.mVel )", CGS_ARTIST_FILE, 4189);                   // :4189 (0x105D)
+            CGS_ASSERT_AT( vpu::IsValid( lUpdateEvent.mTransform ),
+                        "rw::math::IsValid( lUpdateEvent.mTransform )", CGS_ARTIST_FILE, 4190);             // :4190 (0x105E)
 
             // DWARF :4187/:4189 -- the dummy race car: the handling-body handle with its
             // EntityId owner re-stamped to the PROP_COLLISION_RACECAR proxy (0x826197C8..
@@ -2713,10 +2713,10 @@ namespace Vehicle
             const u32 luOwner      = luEntityWord >> 24;
             const u32 luRaceCar    = lrEvent.mVolumeInstanceID.GetEntityIDEntityIndex();
 
-            CGS_ASSERT(luOwner == 1u,
-                "lRaceCarEvent.mVolumeInstanceID.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR"); // :1202
-            CGS_ASSERT(mUsedRaceCars.IsBitSet(luRaceCar),
-                       "Trying to remove an unused race car");                                          // :1203
+            CGS_ASSERT_AT(luOwner == 1u,
+                "lRaceCarEvent.mVolumeInstanceID.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR", CGS_ARTIST_FILE, 1202); // :1202
+            CGS_ASSERT_AT(mUsedRaceCars.IsBitSet(luRaceCar),
+                       "Trying to remove an unused race car", CGS_ARTIST_FILE, 1203);                                          // :1203
 
             // ---- the inlined VehicleDriver::ClearControls (see the banner) --------------------
             // DELETE-WHEN HONOURED 2026-08-11 (merge of the two create-drain waves). The 28-store
@@ -2768,9 +2768,9 @@ namespace Vehicle
 
             // The console's inlined VehicleManager::RemoveRaceCarDeformationModel -- its two
             // asserts are the give-away, and they sit AFTER the deactivate post, exactly here.
-            CGS_ASSERT(lpDeformationInterface != 0, "NULL != lpDeformationInterface");             // :1639
-            CGS_ASSERT(static_cast<s32>(luRaceCar) >= 0 && static_cast<s32>(luRaceCar) < 8,
-                       "(liVehicleIndex >= 0) && (liVehicleIndex < ku8MaxNumRaceCars)");           // :1640
+            CGS_ASSERT_AT(lpDeformationInterface != 0, "NULL != lpDeformationInterface", CGS_ARTIST_FILE, 1639);             // :1639
+            CGS_ASSERT_AT(static_cast<s32>(luRaceCar) >= 0 && static_cast<s32>(luRaceCar) < 8,
+                       "(liVehicleIndex >= 0) && (liVehicleIndex < ku8MaxNumRaceCars)", CGS_ARTIST_FILE, 1640);           // :1640
             {
                 // `0x826164B4 std r11, var_E8(r1)` -- the whole 8-byte handle (see the deactivate
                 // post above; both were narrowed through the stand-in until 2026-08-11).
@@ -2979,11 +2979,11 @@ namespace Vehicle
         f32 lfInitialDamageAmount,
         Deformation::DeformationResetType leBaseDeformationType)
     {
-        CGS_ASSERT(lpDeformationInterface != 0, "NULL != lpDeformationInterface");           // :1606
-        CGS_ASSERT(liVehicleIndex >= 0 && liVehicleIndex < 8,
-                   "(liVehicleIndex >= 0) && (liVehicleIndex < ku8MaxNumRaceCars)");         // :1607
-        CGS_ASSERT(maRaceCarModelHandles[liVehicleIndex].mpResourceMemory != 0,
-            "maRaceCarModelHandles[liVehicleIndex].GetResource()->GetMemoryResource() != NULL"); // :1611
+        CGS_ASSERT_AT(lpDeformationInterface != 0, "NULL != lpDeformationInterface", CGS_ARTIST_FILE, 1606);           // :1606
+        CGS_ASSERT_AT(liVehicleIndex >= 0 && liVehicleIndex < 8,
+                   "(liVehicleIndex >= 0) && (liVehicleIndex < ku8MaxNumRaceCars)", CGS_ARTIST_FILE, 1607);         // :1607
+        CGS_ASSERT_AT(maRaceCarModelHandles[liVehicleIndex].mpResourceMemory != 0,
+            "maRaceCarModelHandles[liVehicleIndex].GetResource()->GetMemoryResource() != NULL", CGS_ARTIST_FILE, 1611); // :1611
 
         const CgsPhysics::RigidBodyId lHandlingBodyId(maRaceCarHandlingBodyIDs[liVehicleIndex]);
         const EntityId lGlobalEntityId = GetEntityId(lHandlingBodyId);   // BrnVehicleManager.h:1985 lives inside
@@ -3407,8 +3407,8 @@ namespace Vehicle
             }
 
             const u32 luIndex = (luIdHigh >> 10) & 0x3FFFu;   // extrwi 14,8
-            CGS_ASSERT(luIndex < static_cast<u32>(KI_MAX_ACTIVE_RACE_CARS),
-                       "Received invalid entity index for race car body");   // :4321
+            CGS_ASSERT_STREAM_AT(luIndex < static_cast<u32>(KI_MAX_ACTIVE_RACE_CARS),
+                "Received invalid entity index for race car body", CGS_ARTIST_FILE, 4321);   // :4321
 
             if (lEvent.mID == maRaceCarHandlingBodyIDs[luIndex])
             {
@@ -3909,8 +3909,8 @@ namespace Vehicle
             // EntityId here is the physics-side `{ u32 muValue; }` word (BrnCommonTypes.h), so the
             // owner/index reads are spelled on the word exactly as HandleRaceCarRaceCarContact does:
             // owner == the top byte (`>> 24`), index == bits 10..23 (`(>> 10) & 0x3FFF`).
-            CGS_ASSERT(static_cast<u8>(lSpy.mEntityIdA.muValue >> 24) == BrnWorld::E_ENTITYTYPE_RACECAR,
-                       "lSpy.mEntityIdA.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR");   // :4457
+            CGS_ASSERT_AT(static_cast<u8>(lSpy.mEntityIdA.muValue >> 24) == BrnWorld::E_ENTITYTYPE_RACECAR,
+                       "lSpy.mEntityIdA.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR", CGS_ARTIST_FILE, 4457);   // :4457
 
             const u8 luOwnerB = static_cast<u8>(lSpy.mEntityIdB.muValue >> 24);   // 0x82646D3C lbz 4(spy)
 
@@ -4182,12 +4182,12 @@ namespace Vehicle
             maRaceCarModelHandles[luRaceCar]         = lEvent.mModelHandle;
             maRaceCarGraphicsModelHandles[luRaceCar] = lEvent.mGraphicsHandle;
 
-            CGS_ASSERT(luOwner == 1u,
-                "lEvent.mVolumeInstanceID.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR"); // :1303
-            CGS_ASSERT(luRaceCar < 8u, "leActiveRaceCarIndex < ku8MaxNumRaceCars");               // :1304
-            CGS_ASSERT(!mUsedRaceCars.IsBitSet(luRaceCar), "Race Car Index Already Used");
-            CGS_ASSERT(lEvent.mModelHandle.mpResourceMemory != 0,
-                       "lEvent.mModelHandle.GetResource() != NULL");
+            CGS_ASSERT_AT(luOwner == 1u,
+                "lEvent.mVolumeInstanceID.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR", CGS_ARTIST_FILE, 1303); // :1303
+            CGS_ASSERT_AT(luRaceCar < 8u, "leActiveRaceCarIndex < ku8MaxNumRaceCars", CGS_ARTIST_FILE, 1304);               // :1304
+            CGS_ASSERT_AT(!mUsedRaceCars.IsBitSet(luRaceCar), "Race Car Index Already Used", CGS_ARTIST_FILE, 1305);
+            CGS_ASSERT_AT(lEvent.mModelHandle.mpResourceMemory != 0,
+                       "lEvent.mModelHandle.GetResource() != NULL", CGS_ARTIST_FILE, 1307);
 
             // ---- the player arm -----------------------------------------------------------
             // `lwz r11,[this+172204] ; cmpw r27,r11 ; bne` then the OR of 0x20 into the stunt
@@ -4221,14 +4221,14 @@ namespace Vehicle
             // ---- the deformation spec -----------------------------------------------------
             // `lwzx r11,r28,r24 ; lwz r28,0(r11)` -- the SafeResourceHandle double deref
             // (mpResourceMemory, then the SmallResource's main-memory pointer).
-            CGS_ASSERT(maRaceCarModelHandles[luRaceCar].mpResourceMemory != 0,
-                       "maRaceCarModelHandles[leActiveRaceCarIndex].GetResource() != NULL");
+            CGS_ASSERT_AT(maRaceCarModelHandles[luRaceCar].mpResourceMemory != 0,
+                       "maRaceCarModelHandles[leActiveRaceCarIndex].GetResource() != NULL", CGS_ARTIST_FILE, 1324);
             Deformation::StreamedDeformationSpec* lpSpec =
                 *reinterpret_cast<Deformation::StreamedDeformationSpec* const*>(
                      maRaceCarModelHandles[luRaceCar].mpResourceMemory);
 
             lpSpec->TransformToNewCOMSpace(lVehicleAttribs.mBaseAttribs.mCOMOffset);
-            CGS_ASSERT(lpSpec != 0, "lpDeformationModel != NULL");
+            CGS_ASSERT_AT(lpSpec != 0, "lpDeformationModel != NULL", CGS_ARTIST_FILE, 1329);
 
             // ---- the wheel walk (skipped when the event disables the physics-state reset) ---
             Vector3 lvHandlingBodyOffset;
@@ -4564,10 +4564,10 @@ void VehicleManager::HandleTrafficCarTrafficCarPotentialContact(
     const u32 luTrafficAGlobalWord = EntityWordOf(lContact.muVolumeInstanceIdA);
     const u32 luTrafficBGlobalWord = EntityWordOf(lContact.muVolumeInstanceIdB);
 
-    CGS_ASSERT((luTrafficAGlobalWord >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE),
-               "lTrafficAEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE");   // :6690
-    CGS_ASSERT((luTrafficBGlobalWord >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE),
-               "lTrafficBEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE");   // :6691
+    CGS_ASSERT_AT((luTrafficAGlobalWord >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE),
+               "lTrafficAEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_FILE, 6690);   // :6690
+    CGS_ASSERT_AT((luTrafficBGlobalWord >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE),
+               "lTrafficBEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_FILE, 6691);   // :6691
 
     // 0x8263ED2C..0x8263EE54: GetTrafficPhysicsEntityIDFromGlobalEntityID_Safe, inlined twice (its
     // h:944 bound assert and the EntityId ctor's < 0x4000 tripwire included). A 0x7F map slot on
@@ -4714,10 +4714,10 @@ void VehicleManager::HandleTrafficCarWorldPotentialContact(
         lvNormal            = rw::math::vpu::Negate(lContact.mNormal);
     }
 
-    CGS_ASSERT((luTrafficGlobalWord >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE),
-               "lTrafficEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE");   // :6831
-    CGS_ASSERT((luWorldWord >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_WORLD),
-               "lWorldEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_WORLD");               // :6832
+    CGS_ASSERT_AT((luTrafficGlobalWord >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE),
+               "lTrafficEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_FILE, 6831);   // :6831
+    CGS_ASSERT_AT((luWorldWord >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_WORLD),
+               "lWorldEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_WORLD", CGS_ARTIST_FILE, 6832);               // :6832
 
     // 0x8263F204..0x8263F29C: the inlined _Safe lookup; a 0x7F slot ends it without an assert.
     ::EntityId lTrafficPhysicsID;
@@ -4728,7 +4728,7 @@ void VehicleManager::HandleTrafficCarWorldPotentialContact(
 
     const PhysicalTrafficVehicle* lpTraffic =
         static_cast<const PhysicalTrafficManager&>(mPhysicalTrafficManager).GetTrafficVehicle(static_cast<s32>(lu16TrafficIndex));
-    CGS_ASSERT(lpTraffic != 0, "lpTraffic");                                       // :6848
+    CGS_ASSERT_AT(lpTraffic != 0, "lpTraffic", CGS_ARTIST_FILE, 6848);                                       // :6848
 
     // ---- 0x8263F2E0..0x8263F38C: the separating test, the same shape as the race-car arm's.
     //      vP = w x (pTraffic - pos) + v ; (pTraffic + vP*dt - pWorld) . n > 0 -> moving APART.
@@ -5149,7 +5149,7 @@ namespace Vehicle
             }
             else
             {
-                CGS_FAIL("Received result for an unknown line test request");  // :2759
+                CGS_FAIL_STREAM_AT("Received result for an unknown line test request", CGS_ARTIST_FILE, 2759);  // :2759
             }
         }
     }
@@ -5283,13 +5283,13 @@ namespace Vehicle
         bool lbIsOnlineGameMode,
         CgsSceneManager::EntityId lWorldEntityId)
     {
-        CGS_ASSERT(lpInputBufferStack != NULL, "lpInputBufferStack != NULL");                      // :2443
-        CGS_ASSERT(lpOutputBufferStack != NULL, "lpOutputBufferStack != NULL");                    // :2444
-        CGS_ASSERT(lpInputInterface != NULL, "lpInputInterface != NULL");                          // :2445
-        CGS_ASSERT(lpVehicleOutputInterface != NULL, "lpVehicleOutputInterface != NULL");          // :2446
-        CGS_ASSERT(lpRequestOutputInterface != NULL, "lpRequestOutputInterface != NULL");          // :2447
-        CGS_ASSERT(lpVehicleManagerOutputInterface != NULL, "lpVehicleManagerOutputInterface != NULL"); // :2448
-        CGS_ASSERT(lpDeformationInterface != NULL, "lpDeformationInterface != NULL");              // :2449
+        CGS_ASSERT_AT(lpInputBufferStack != NULL, "lpInputBufferStack != NULL", CGS_ARTIST_FILE, 2443);                      // :2443
+        CGS_ASSERT_AT(lpOutputBufferStack != NULL, "lpOutputBufferStack != NULL", CGS_ARTIST_FILE, 2444);                    // :2444
+        CGS_ASSERT_AT(lpInputInterface != NULL, "lpInputInterface != NULL", CGS_ARTIST_FILE, 2445);                          // :2445
+        CGS_ASSERT_AT(lpVehicleOutputInterface != NULL, "lpVehicleOutputInterface != NULL", CGS_ARTIST_FILE, 2446);          // :2446
+        CGS_ASSERT_AT(lpRequestOutputInterface != NULL, "lpRequestOutputInterface != NULL", CGS_ARTIST_FILE, 2447);          // :2447
+        CGS_ASSERT_AT(lpVehicleManagerOutputInterface != NULL, "lpVehicleManagerOutputInterface != NULL", CGS_ARTIST_FILE, 2448); // :2448
+        CGS_ASSERT_AT(lpDeformationInterface != NULL, "lpDeformationInterface != NULL", CGS_ARTIST_FILE, 2449);              // :2449
 
         // ---- STAGE: impacts (dword_82F2A14C) -------------------------------------------
         CgsDev::PerfMonCpu::StartMonitor(gs_iUpdateVehicleImpactsPM);
@@ -5333,8 +5333,8 @@ namespace Vehicle
             ForceRaceCarCrash(lpRequestOutputInterface, lpVehicleManagerOutputInterface,
                               lpVehicleOutputInterface, lpDeformationInterface,
                               mePlayerActiveRaceCarIndex);
-            CGS_ASSERT(IsRaceCarCrashing(mePlayerActiveRaceCarIndex),
-                       "Couldn't force player car to crash - this could have nasty consequences.");  // :2499
+            CGS_ASSERT_AT(IsRaceCarCrashing(mePlayerActiveRaceCarIndex),
+                       "Couldn't force player car to crash - this could have nasty consequences.", CGS_ARTIST_FILE, 2499);  // :2499
             mbCrashPlayerNextUpdate = false;
 
         }
@@ -6029,15 +6029,15 @@ namespace Vehicle
         static const f32 kvfWallNormalMaxHeight             = 0.3f;   // bit3, flt_82004740 (f30)
         static const f32 KVF_CAR_BOTTOM_PLANE_MODIFIER      = 0.0f;   // bit4, flt_82001CC0
 
-        CGS_ASSERT(lpInOutContact != 0, "lpInOutContact != NULL");           // :7419
-        CGS_ASSERT(lpTriCacheInterface != 0, "lpTriCacheInterface != NULL"); // :7420
+        CGS_ASSERT_AT(lpInOutContact != 0, "lpInOutContact != NULL", CGS_ARTIST_FILE, 7428);           // :7419
+        CGS_ASSERT_AT(lpTriCacheInterface != 0, "lpTriCacheInterface != NULL", CGS_ARTIST_FILE, 7429); // :7420
 
-        CGS_ASSERT(IsValidVec3Lanes(lpInOutContact->mNormal),
-                   "Normal invalid on entry to validate\n");                       // :7421
-        CGS_ASSERT(fabsf(lpInOutContact->mNormal.mV.v[0]) > KF_NORMAL_ZERO_EPSILON
+        CGS_ASSERT_AT(IsValidVec3Lanes(lpInOutContact->mNormal),
+                   "Normal invalid on entry to validate\n", CGS_ARTIST_FILE, 7430);                       // :7421
+        CGS_ASSERT_AT(fabsf(lpInOutContact->mNormal.mV.v[0]) > KF_NORMAL_ZERO_EPSILON
                        || fabsf(lpInOutContact->mNormal.mV.v[1]) > KF_NORMAL_ZERO_EPSILON
                        || fabsf(lpInOutContact->mNormal.mV.v[2]) > KF_NORMAL_ZERO_EPSILON,
-                   "Normal zero on entry to validate\n");                          // :7422
+                   "Normal zero on entry to validate\n", CGS_ARTIST_FILE, 7431);                          // :7422
 
 
         // ---- the wall-normal flatten: near-horizontal normals become PURE horizontal ----------
@@ -6046,14 +6046,14 @@ namespace Vehicle
             Vector3 lFlat = lpInOutContact->mNormal;
             lFlat.mV.v[1] = 0.0f;                              // vrlimi zero-insert on lane 1
             lpInOutContact->mNormal = vpu::Normalize(lFlat);   // vmsum3fp + vrsqrtefp 2-Newton
-            CGS_ASSERT(IsValidVec3Lanes(lpInOutContact->mNormal),
-                       "Normal invalid after clearing Y component\n");             // :7432
+            CGS_ASSERT_AT(IsValidVec3Lanes(lpInOutContact->mNormal),
+                       "Normal invalid after clearing Y component\n", CGS_ARTIST_FILE, 7441);             // :7432
         }
 
-        CGS_ASSERT((lpInOutContact->muVolumeInstanceIdA.muId >> 56) == 1u,
-                   "lpInOutContact->muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR"); // :7436
-        CGS_ASSERT((lpInOutContact->muVolumeInstanceIdB.muId >> 56) == 0u,
-                   "lpInOutContact->muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_WORLD");   // :7437
+        CGS_ASSERT_AT((lpInOutContact->muVolumeInstanceIdA.muId >> 56) == 1u,
+                   "lpInOutContact->muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR", CGS_ARTIST_FILE, 7445); // :7436
+        CGS_ASSERT_AT((lpInOutContact->muVolumeInstanceIdB.muId >> 56) == 0u,
+                   "lpInOutContact->muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_WORLD", CGS_ARTIST_FILE, 7446);   // :7437
 
         const u32 luRaceCarIndex =
             static_cast<u32>(lpInOutContact->muVolumeInstanceIdA.muId >> 42) & 0x3FFFu;
@@ -6204,8 +6204,8 @@ namespace Vehicle
             lpInOutContact->mPointOnA.mV.v[2] = lPointOnCar.mV.v[2] - lUpAxis.mV.v[2] * lfHeightAbovePlane;
             lpInOutContact->mPointOnA.mV.v[3] = lPointOnCar.mV.v[3] - lUpAxis.mV.v[3] * lfHeightAbovePlane;
 
-            CGS_ASSERT(IsValidVec3Lanes(lpInOutContact->mNormal),
-                       "Normal invalid after setting to wheel plane normal\n");    // :7615
+            CGS_ASSERT_AT(IsValidVec3Lanes(lpInOutContact->mNormal),
+                       "Normal invalid after setting to wheel plane normal\n", CGS_ARTIST_FILE, 7624);    // :7615
         }
 
         // ---- the final acceptance: is the world point inside the car's (deformable) AABB, ------
@@ -6357,7 +6357,7 @@ namespace Vehicle
     void VehicleManager::ValidateSimulationContacts(
         const CgsModule::EventQueue<CgsPhysics::PhysicsSimulationIO::InAddPotentialContact, 1024>* lpContactQueue )
     {
-        CGS_ASSERT(lpContactQueue != 0, "lpContactQueue != NULL");   // :9877
+        CGS_ASSERT_AT(lpContactQueue != 0, "lpContactQueue != NULL", CGS_ARTIST_FILE, 9877);   // :9877
 
         for (s32 liIndex = 0; liIndex < lpContactQueue->GetLength(); ++liIndex)
         {
@@ -6539,10 +6539,10 @@ void VehicleManager::HandleRaceCarWorldPotentialContact(
     const u32 luRaceCarEntityWord = EntityWordOf(lContact.muVolumeInstanceIdA);   // r25
     const u32 luWorldEntityWord   = EntityWordOf(lContact.muVolumeInstanceIdB);   // r24
 
-    CGS_ASSERT((luRaceCarEntityWord >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_RACECAR),
-               "lContact.muVolumeInstanceIdA.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR");  // :5963
-    CGS_ASSERT((luWorldEntityWord >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_WORLD),
-               "lContact.muVolumeInstanceIdB.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_WORLD");    // :5964
+    CGS_ASSERT_AT((luRaceCarEntityWord >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_RACECAR),
+               "lContact.muVolumeInstanceIdA.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR", CGS_ARTIST_FILE, 5963);  // :5963
+    CGS_ASSERT_AT((luWorldEntityWord >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_WORLD),
+               "lContact.muVolumeInstanceIdB.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_WORLD", CGS_ARTIST_FILE, 5964);    // :5964
 
     // 0x8263E460..0x8263E5A0 (:5965). The console streams the offending normal after the prefix;
     // message-buffer streaming is lowered to the static prefix per the standing rule.
@@ -6550,10 +6550,10 @@ void VehicleManager::HandleRaceCarWorldPotentialContact(
     CGS_ASSERT(IsUnitLength(lContactNormal), "Bad normal in HandleRaceCarWorldPotentialContact: ");
 
     // 0x8263E5AC / 0x8263E5DC -- the same two owner tests again on the extracted words (:5976/:5977).
-    CGS_ASSERT((luRaceCarEntityWord >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_RACECAR),
-               "lRaceCarEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR");   // :5976
-    CGS_ASSERT((luWorldEntityWord >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_WORLD),
-               "lWorldEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_WORLD");       // :5977
+    CGS_ASSERT_AT((luRaceCarEntityWord >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_RACECAR),
+               "lRaceCarEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR", CGS_ARTIST_FILE, 5976);   // :5976
+    CGS_ASSERT_AT((luWorldEntityWord >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_WORLD),
+               "lWorldEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_WORLD", CGS_ARTIST_FILE, 5977);       // :5977
 
     // 0x8263E60C..0x8263E620: `extrwi r4, r25, 14,8 ; lwzx maeRaceCarTypes[r4] ; cmpwi 2`.
     // A NETWORK car's world contacts are never crash-predicted locally.
@@ -6719,10 +6719,10 @@ VecFloat VehicleManager::PredictCarWorldContactTime(const CgsSceneManager::Scene
     const u32 luRaceCarEntityWord = EntityWordOf(lContact.muVolumeInstanceIdA);
     const u32 luWorldEntityWord   = EntityWordOf(lContact.muVolumeInstanceIdB);
 
-    CGS_ASSERT((luRaceCarEntityWord >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_RACECAR),
-               "lContact.muVolumeInstanceIdA.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR");  // :2839
-    CGS_ASSERT((luWorldEntityWord >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_WORLD),
-               "lContact.muVolumeInstanceIdB.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_WORLD");    // :2840
+    CGS_ASSERT_AT((luRaceCarEntityWord >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_RACECAR),
+               "lContact.muVolumeInstanceIdA.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR", CGS_ARTIST_FILE, 2839);  // :2839
+    CGS_ASSERT_AT((luWorldEntityWord >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_WORLD),
+               "lContact.muVolumeInstanceIdB.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_WORLD", CGS_ARTIST_FILE, 2840);    // :2840
 
     // 0x825B53A0 / 0x825B53E4: `extrwi r9, r9, 14,8 ; mulli r11, r9, 0x1460 ; add r11, r11, this`.
     const u16 lu16RaceCarIndex = EntityIndexOfWord(luRaceCarEntityWord);

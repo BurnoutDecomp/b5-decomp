@@ -16,7 +16,7 @@
 #include "GameShared/GameClasses/Sound/Logic/CgsState.h"
 #include "GameSource/GameState/BrnGameEvents.h"   // GameStateModuleIO::VehicleImpactEvent (game event 31)
 #include "GameShared/GameClasses/Sound/Playback/RWAC/CgsGenericRwacFactory.h" // GenericRwacFactory::SK_NAME (ARTIST reads the static, 0x83008650)
-
+#define CGS_ARTIST_BRNSOUNDLOGICMODULE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Module/LogicModule/BrnSoundLogicModule.cpp"
 // BrnSound::Module::SoundLogicModule -- accessor bodies recovered from
 // BURNOUT_X360_ARTIST.XEX. See BrnSoundLogicModule.h for the layout/slice notes.
 
@@ -437,8 +437,8 @@ bool SoundLogicModule::PrepareOnEnteringGameplay(rw::IResourceAllocator* apAlloc
                                                   CgsModule::IOBuffer* apOutputBuffer)
 {
     mpBrnAllocator = apAllocator;
-    CGS_ASSERT(apInputBuffer, "lpInputBuffer");
-    CGS_ASSERT(apOutputBuffer, "lpOutputBuffer");
+    CGS_ASSERT_AT(apInputBuffer, "lpInputBuffer", CGS_ARTIST_BRNSOUNDLOGICMODULE_FILE, 380);
+    CGS_ASSERT_AT(apOutputBuffer, "lpOutputBuffer", CGS_ARTIST_BRNSOUNDLOGICMODULE_FILE, 381);
     AttachBuffers(apInputBuffer, apOutputBuffer);
     apOutputBuffer->LockForWrite();
     const bool lbPrepared = PrepareStateManagersOnEnteringGameplay(4);
@@ -609,7 +609,7 @@ void SoundLogicModule::ProcessGuiEvents(
         // ---- the twelve cases this function used to drop ---------------------------
         case 31:  // GuiEventSetLanguage -- to the speech effect AND the music effect.
         {
-            CGS_ASSERT(lpEvent != 0, "lpLanguageEvent");
+            CGS_ASSERT_AT(lpEvent != 0, "lpLanguageEvent", CGS_ARTIST_BRNSOUNDLOGICMODULE_FILE, 2042);
             const s32 leLanguage = EventS32At(lpEvent, 0);
             PostSoundMessage(mMessageQueue, 33, 0, 0, 5,
                              CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT, leLanguage);
@@ -620,7 +620,7 @@ void SoundLogicModule::ProcessGuiEvents(
 
         case 33:  // GuiEventLoadingScreenState -- bit 1 of the dispatch flags word
                   // (X360 @0x826EDCCC: `ld` / `ori 2` or `clrrdi`-style clear / `std`).
-            CGS_ASSERT(lpEvent != 0, "lpLoadingScreenEvent");
+            CGS_ASSERT_AT(lpEvent != 0, "lpLoadingScreenEvent", CGS_ARTIST_BRNSOUNDLOGICMODULE_FILE, 2060);
             if (EventU8At(lpEvent, 0))
                 mFrameInformation.maPaused.SetBit(1);
             else
@@ -706,7 +706,7 @@ void SoundLogicModule::ProcessGuiEvents(
 
         case 460:  // GuiEventAudioTraxPreview.
         {
-            CGS_ASSERT(lpEvent != 0, "lpPreviewEvent");
+            CGS_ASSERT_AT(lpEvent != 0, "lpPreviewEvent", CGS_ARTIST_BRNSOUNDLOGICMODULE_FILE, 1954);
             GuiAudioTraxPreviewPayload lPayload;
             std::memcpy(lPayload.maData, lpuPayload, sizeof(lPayload.maData));
             PostSoundMessage(mMessageQueue, 9, 0, 0, 2,
@@ -720,7 +720,7 @@ void SoundLogicModule::ProcessGuiEvents(
             break;
 
         case 462:  // GuiEventAudioTraxPlayOrder.
-            CGS_ASSERT(lpEvent != 0, "lpPlayOrderEvent");
+            CGS_ASSERT_AT(lpEvent != 0, "lpPlayOrderEvent", CGS_ARTIST_BRNSOUNDLOGICMODULE_FILE, 1976);
             PostSoundMessage(mMessageQueue, 11, 0, 0, 2,
                              CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT,
                              EventS32At(lpEvent, 0));
@@ -728,7 +728,7 @@ void SoundLogicModule::ProcessGuiEvents(
 
         case 463:  // GuiEventAudioSettings -> the mixer CONTROL (effect id 0).
         {
-            CGS_ASSERT(lpEvent != 0, "lpSettingsEvent");
+            CGS_ASSERT_AT(lpEvent != 0, "lpSettingsEvent", CGS_ARTIST_BRNSOUNDLOGICMODULE_FILE, 2007);
             // The console (0x826EE508: `ld r11,0(r30); std r11,var_1E0`) copies the
             // payload's EIGHT bytes {music, sfx} into Message<GuiEventAudioSettings>
             // (AddEvent size 12 words == 16 + 8). MixerControl::Notify @0x826D2480 reads
@@ -743,7 +743,7 @@ void SoundLogicModule::ProcessGuiEvents(
 
         case 464:  // GuiEventAudioEventIntros -> speech.
         {
-            CGS_ASSERT(lpEvent != 0, "lpIntroEvent");
+            CGS_ASSERT_AT(lpEvent != 0, "lpIntroEvent", CGS_ARTIST_BRNSOUNDLOGICMODULE_FILE, 2020);
             GuiAudioEventIntrosPayload lPayload;
             std::memcpy(lPayload.maData, lpuPayload, sizeof(lPayload.maData));
             PostSoundMessage(mMessageQueue, 31, 0, 0, 5,
@@ -754,7 +754,7 @@ void SoundLogicModule::ProcessGuiEvents(
         case 465:  // GuiEventAudioResults: the event's two words into the attached input
                    // buffer's GuiAudioEventResults, the slot HUDEffect reads.
         {
-            CGS_ASSERT(lpEvent != 0, "lpResultsEvent");
+            CGS_ASSERT_AT(lpEvent != 0, "lpResultsEvent", CGS_ARTIST_BRNSOUNDLOGICMODULE_FILE, 2034);
             Io::RootInputBuffer::GuiAudioEventResults lResults;
             std::memcpy(&lResults, lpuPayload, sizeof(lResults));
             mpBrnLogicInputBuffer->SetGuiAudioEventResults(lResults);
@@ -796,9 +796,9 @@ void SoundLogicModule::ProcessCarDataLoadingQueue(
     for (s32 liEvent = 0; liEvent < arEvents.GetLength(); ++liEvent)
     {
         const AudioCarDataLoadedEvent& lrEvent = arEvents.GetEvent(liEvent);
-        CGS_ASSERT(lrEvent.meMessageType == AudioCarDataLoadedEvent::E_REQUEST_LOAD_DATA ||
+        CGS_ASSERT_AT(lrEvent.meMessageType == AudioCarDataLoadedEvent::E_REQUEST_LOAD_DATA ||
                    lrEvent.meMessageType == AudioCarDataLoadedEvent::E_REQUEST_UNLOAD_DATA,
-                   "lAudioCarDataLoadedEvent.GetMessageType() == AudioCarDataLoadedEvent::E_REQUEST_LOAD_DATA || lAudioCarDataLoadedEvent.GetMessageType() == AudioCarDataLoadedEvent::E_REQUEST_UNLOAD_DATA");
+                   "lAudioCarDataLoadedEvent.GetMessageType() == AudioCarDataLoadedEvent::E_REQUEST_LOAD_DATA || lAudioCarDataLoadedEvent.GetMessageType() == AudioCarDataLoadedEvent::E_REQUEST_UNLOAD_DATA", CGS_ARTIST_BRNSOUNDLOGICMODULE_FILE, 1808);
         // [DIAG] NOT IN THE X360 BINARY -- BRN_ENGINE_DIAG car-audio request witness.
         if (lrEvent.meMessageType == AudioCarDataLoadedEvent::E_REQUEST_LOAD_DATA)
         {
@@ -1316,8 +1316,8 @@ void SoundLogicModule::Update(f32 af32GameDt, f32 af32SimDt,
                               CgsModule::IOBuffer* apOutputBuffer,
                               BrnUpdateSet aeUpdateSet)
 {
-    CGS_ASSERT(apInputBuffer != 0, "lpInputBuffer");
-    CGS_ASSERT(apOutputBuffer != 0, "lpOutputBuffer");
+    CGS_ASSERT_AT(apInputBuffer != 0, "lpInputBuffer", CGS_ARTIST_BRNSOUNDLOGICMODULE_FILE, 527);
+    CGS_ASSERT_AT(apOutputBuffer != 0, "lpOutputBuffer", CGS_ARTIST_BRNSOUNDLOGICMODULE_FILE, 528);
 
     AttachBuffers(apInputBuffer, apOutputBuffer);
 

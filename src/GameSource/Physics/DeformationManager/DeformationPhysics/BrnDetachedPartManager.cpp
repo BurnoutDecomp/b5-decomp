@@ -11,7 +11,7 @@
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnIKBodyPart.h"   // IKBodyPart::GetPartType -- [part-rest] type join, DIAG only
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnDeformableObject.h"   // GetSensorDebug / GetIKPartDebug -- [jb-exit] indices, DIAG only
 #include "SharedClasses/Physics/Deformation/BrnDeformationJointSpec.h"                     // DeformationJointSpec::GetMaxStress -- [jb-exit], DIAG only
-
+#define CGS_ARTIST_BRNDETACHEDPARTMANAGER_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/DeformationManager/DeformationPhysics/BrnDetachedPartManager.cpp"
 
 // ============================================================================
 // GameSource/Physics/DeformationManager/DeformationPhysics/BrnDetachedPartManager.cpp
@@ -367,7 +367,7 @@ namespace Deformation
     void DetachedPartManager::UpdateTriangleCache(
         CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneUpdateInterface)
     {
-        CGS_ASSERT(lpSceneUpdateInterface != 0, "lpSceneUpdateInterface != NULL");   // :161
+        CGS_ASSERT_AT(lpSceneUpdateInterface != 0, "lpSceneUpdateInterface != NULL", CGS_ARTIST_BRNDETACHEDPARTMANAGER_FILE, 161);   // :161
         if ( lpSceneUpdateInterface == 0 )
         {
             return;   // PC-safety guard (the console asserts and dereferences anyway)

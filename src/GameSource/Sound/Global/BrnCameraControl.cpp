@@ -15,7 +15,7 @@ static const char KAC_BRN_CAMERA_CONTROL_ASSERT_FILE[] = "d:\\p4\\b5_main\\burno
 // This TU's recon'd function set is exactly ONE entry:
 //   `vector deleting destructor' adjustor{4}  @ 0x826BB438
 // =============================================================================
-
+#define CGS_ARTIST_BRNCAMERACONTROL_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Global/BrnCameraControl.cpp"
 namespace BrnSound
 {
 namespace Logic
@@ -285,13 +285,13 @@ void CameraControl::Notify(const CgsSound::Io::MessageHeader* lpMessageHeader)
     using namespace BrnGameState::GameStateModuleIO;   // EGameActionType
 
     // 8269C574..8269C58C -- string .rdata 0x820ABF40, BrnCameraControl.cpp line 0x119 == 281
-    CGS_ASSERT(lpMessageHeader != 0, "lpMessageHeader");
+    CGS_ASSERT_AT(lpMessageHeader != 0, "lpMessageHeader", CGS_ARTIST_BRNCAMERACONTROL_FILE, 281);
 
     // 8269C5A8..8269C5C0 -- the console's own expression string, read from .rdata
     // 0x820AF858, line 0x11D == 285. Message ids 3 and 0x2C are the only two accepted.
-    CGS_ASSERT(lpMessageHeader->GetEventId() == 3 || lpMessageHeader->GetEventId() == 44,
+    CGS_ASSERT_AT(lpMessageHeader->GetEventId() == 3 || lpMessageHeader->GetEventId() == 44,
                "lpMessageHeader->GetEventId() == E_SOUNDMESSAGE_GAMEACTION || "
-               "lpMessageHeader->GetEventId() == E_SOUNDMESSAGE_100PERCENT");
+               "lpMessageHeader->GetEventId() == E_SOUNDMESSAGE_100PERCENT", CGS_ARTIST_BRNCAMERACONTROL_FILE, 285);
 
     if (lpMessageHeader->GetEventId() == 3)            // 8269C5C4  E_SOUNDMESSAGE_GAMEACTION
     {
@@ -364,7 +364,7 @@ void CameraControl::UpdateParams(f32 /*af32DeltaTime*/)
     const CameraState& lrCameraState = lpInputBuffer->GetDirectorCamera()->GetState();  // 826F6588
     const BrnSound::Module::Io::RootInputBuffer::GameModeOutputInterface* lpGameModeInterface =
         lpInputBuffer->GetGameModeInterface();                                          // 826F6598
-    CGS_ASSERT(lpGameModeInterface != 0, "lpGameModeInterface");   // 826F65A8.. (cpp:83)
+    CGS_ASSERT_AT(lpGameModeInterface != 0, "lpGameModeInterface", CGS_ARTIST_BRNCAMERACONTROL_FILE, 83);   // 826F65A8.. (cpp:83)
 
     // ---- camera mode -> the dynamic mixer's camera state ----------------------
     // 826F65D4 lwz 0x34 (old current) ; 826F65E0 stw -> 0x38 (previous) ;

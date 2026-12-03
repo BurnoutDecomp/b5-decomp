@@ -187,7 +187,7 @@ bool StreamingStateManager::Prepare()
         case 16: lpacBundle = "sound\\streams\\StreamHeaders_JP.bundle"; break;
         case 22: lpacBundle = "sound\\streams\\StreamHeaders_ES.bundle"; break;
         default:
-            CGS_FAIL("Unhandled Language when loading Sound Stream Headers.");
+            CGS_FAIL_STREAM_AT("Unhandled Language when loading Sound Stream Headers.\n", KAC_STREAMING_STATE_MANAGER_FILE, 102);
             lpacBundle = "sound\\streams\\StreamHeaders.bundle";
             break;
         }
@@ -362,8 +362,8 @@ void StreamingStateManager::RemoveRequestsForUser(const StreamStopRequest& arReq
 
 void StreamingStateManager::CheckForDuplicates(u32 auSourceIndex) const
 {
-    CGS_ASSERT(auSourceIndex < muPlayRequestCount,
-               "luSourceIndex < muPlayRequestCount");
+    CGS_ASSERT_AT(auSourceIndex < muPlayRequestCount,
+               "luSourceIndex < muPlayRequestCount", KAC_STREAMING_STATE_MANAGER_FILE, 478);
     if (auSourceIndex >= muPlayRequestCount)
         return;
     for (u32 luIndex = 0; luIndex < muPlayRequestCount; ++luIndex)
@@ -405,8 +405,8 @@ void StreamingStateManager::ProcessStopRequests()
                         laReposts[luIndex].mpAttachment == lrStop.mpAttachment;
                 if (!lbAlreadyReposted)
                 {
-                    CGS_ASSERT(luRepostCount < E_MAX_REQUEST_RE_POSTS,
-                               "luNumRePosts < E_MAX_REQUEST_RE_POSTS");
+                    CGS_ASSERT_AT(luRepostCount < E_MAX_REQUEST_RE_POSTS,
+                               "luNumRePosts < E_MAX_REQUEST_RE_POSTS", KAC_STREAMING_STATE_MANAGER_FILE, 402);
                     if (luRepostCount < E_MAX_REQUEST_RE_POSTS)
                         laReposts[luRepostCount++] = lrStop;
                 }
@@ -423,7 +423,7 @@ void StreamingStateManager::ProcessStopRequests()
 CgsSound::Logic::State* StreamingStateManager::GetFreeState(void* apRequest)
 {
     const StreamRequest* lpRequest = static_cast<const StreamRequest*>(apRequest);
-    CGS_ASSERT(lpRequest != 0, "lpvObjectPtr");
+    CGS_ASSERT_AT(lpRequest != 0, "lpvObjectPtr", KAC_STREAMING_STATE_MANAGER_FILE, 293);
     if (!lpRequest)
         return 0;
 
@@ -444,7 +444,7 @@ CgsSound::Logic::State* StreamingStateManager::GetFreeState(void* apRequest)
          lpBase = lpBase->GetNextState())
     {
         StreamingState* lpState = static_cast<StreamingState*>(lpBase);
-        CGS_ASSERT(lpState->IsAttached(), "lpStreamingState->IsAttached()");
+        CGS_ASSERT_AT(lpState->IsAttached(), "lpStreamingState->IsAttached()", KAC_STREAMING_STATE_MANAGER_FILE, 304);
         if (lpState->GetRequest().mu32Priority < lpRequest->mu32Priority &&
             (!lpVictim || lpState->GetRequest().mu32Priority < lpVictim->GetRequest().mu32Priority))
             lpVictim = lpState;

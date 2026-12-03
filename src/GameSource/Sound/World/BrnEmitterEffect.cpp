@@ -126,7 +126,7 @@ bool EmitterEffect::Attach()
 
     BrnSound::Module::SoundLogicModule* lpLogicModule =
         static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule);
-    CGS_ASSERT(lpLogicModule != 0, "lpLogicModule");
+    CGS_ASSERT_AT(lpLogicModule != 0, "lpLogicModule", BRN_EMITTEREFFECT_CPP_FILE, 231);
 
     // ARTIST 0x826F57E4..0x826F57F8: the entity's packed W lane read as one u32, high half
     // (`srwi r29,r11,16`). The count is the list's SCALAR mNumWorldEmitters at layout +0x4B8
@@ -205,7 +205,7 @@ void EmitterEffect::ProcessUpdate()
 {
     BrnSound::Module::SoundLogicModule* lpModule =
         static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule);
-    CGS_ASSERT(lpModule != 0, "lpModule");
+    CGS_ASSERT_AT(lpModule != 0, "lpModule", BRN_EMITTEREFFECT_CPP_FILE, 165);
 
     const BrnSound::World::StaticSoundEntity& lrEntity = GetSoundEntity();
     const rw::math::vpu::Vector3 lListener =
@@ -220,8 +220,8 @@ void EmitterEffect::ProcessUpdate()
     const f32 lfDistanceGain = CgsSound::Utils::Curve::GetOutput(
         1.0f - lfFraction, CgsSound::Utils::Curve::E_ONE_MINUS_EQPWR);
 
-    CGS_ASSERT(mi16PitchOutput < E_WORLD_EMITTER_EFFECT_OUTPUT_AZIMUTH,
-               "mi16PitchOutput < E_WORLD_EMITTER_EFFECT_OUTPUT_AZIMUTH");
+    CGS_ASSERT_AT(mi16PitchOutput < E_WORLD_EMITTER_EFFECT_OUTPUT_AZIMUTH,
+               "mi16PitchOutput < E_WORLD_EMITTER_EFFECT_OUTPUT_AZIMUTH", BRN_EMITTEREFFECT_CPP_FILE, 185);
     const f32 lfPitch = GetRWACMixerOutputValue(mi16PitchOutput, Nicotine::DMixIO::DMX_PITCH);
     const f32 lfAzimuth = GetRWACMixerOutputValue(3, Nicotine::DMixIO::DMX_AZIM);
 

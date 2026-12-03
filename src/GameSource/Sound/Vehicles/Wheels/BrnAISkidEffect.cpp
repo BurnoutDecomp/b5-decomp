@@ -17,7 +17,7 @@
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebugRender.h"
 #include "GameSource/Sound/BrnDebugComponent.h"
 #include "SDKs/EATech/include/Nicotine/DMixIO.hpp"
-
+#define CGS_ARTIST_BRNAISKIDEFFECT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Vehicles/Wheels/BrnAISkidEffect.cpp"
 // =============================================================================
 // BrnSound::Vehicles::Wheels::AISkidEffect -- out-of-line bodies.
 //
@@ -155,14 +155,14 @@ bool AISkidEffect::Attach()
     BrnSound::Module::SoundLogicModule* lpModule =
         static_cast<BrnSound::Module::SoundLogicModule*>( GetLogicModule() );
     CgsSound::Logic::StateManager* lpPlayerStateMan = lpModule->GetEnvironment().GetStateManager( 1 );
-    CGS_ASSERT( lpPlayerStateMan != 0, "lpPlayerStateMan" );
+    CGS_ASSERT_AT( lpPlayerStateMan != 0, "lpPlayerStateMan", CGS_ARTIST_BRNAISKIDEFFECT_FILE, 276);
     CgsSound::Logic::Content* lpSkidsContent = 0;
     if ( lpPlayerStateMan )
     {
         const CgsSound::Playback::Name lContentName( "Skids.abi" );
         lpSkidsContent = lpPlayerStateMan->GetContent( lContentName );
     }
-    CGS_ASSERT( lpSkidsContent != 0, "lpSkidsContent" );
+    CGS_ASSERT_AT( lpSkidsContent != 0, "lpSkidsContent", CGS_ARTIST_BRNAISKIDEFFECT_FILE, 279);
 
     CgsSound::Logic::VoiceWrapper::CreateParams lParams;
     lParams.mpLogicModule       = GetLogicModule();

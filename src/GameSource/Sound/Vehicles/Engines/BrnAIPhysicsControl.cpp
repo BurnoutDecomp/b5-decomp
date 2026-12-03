@@ -14,7 +14,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include <cmath>
 #include <cstring>
-
+#define CGS_ARTIST_BRNAIPHYSICSCONTROL_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Vehicles/Engines/BrnAIPhysicsControl.cpp"
 // =============================================================================
 // BrnSound::Vehicles::Engines::AIPhysicsControl -- out-of-line bodies.
 //
@@ -326,12 +326,12 @@ void AIPhysicsControl::UpdateStartLineReving( f32 afTimeStep )
 {
     BrnSound::Module::SoundLogicModule* lpModule =
         static_cast<BrnSound::Module::SoundLogicModule*>( GetLogicModule() );
-    CGS_ASSERT( lpModule != 0, "lpLogicModule" );
+    CGS_ASSERT_AT( lpModule != 0, "lpLogicModule", CGS_ARTIST_BRNAIPHYSICSCONTROL_FILE, 514);
     BrnSound::Module::Io::LogicInputBuffer* lpInput = lpModule->GetBrnInputStructure();
     CGS_ASSERT( lpInput != 0, "mpBrnLogicInputBuffer" );
     const BrnSound::Module::Io::RootInputBuffer::GameModeOutputInterface* lpGameModeInterface =
         lpInput->GetGameModeInterface();
-    CGS_ASSERT( lpGameModeInterface != 0, "lpGameModeInterface" );
+    CGS_ASSERT_AT( lpGameModeInterface != 0, "lpGameModeInterface", CGS_ARTIST_BRNAIPHYSICSCONTROL_FILE, 517);
     const s32 liModeState = lpGameModeInterface->miCurrentGameModeState;
 
     PhysicsData& lrData = mProcessedPhysicsData;
@@ -469,7 +469,7 @@ void AIPhysicsControl::PlayPassBy( f32 afRelativeVelocityMagnitude, bool abNearM
 {
     BrnSound::Module::SoundLogicModule* lpModule =
         static_cast<BrnSound::Module::SoundLogicModule*>( GetLogicModule() );
-    CGS_ASSERT( lpModule != 0, "lpLogicModule" );
+    CGS_ASSERT_AT( lpModule != 0, "lpLogicModule", CGS_ARTIST_BRNAIPHYSICSCONTROL_FILE, 366);
     BrnSound::Logic::Passby::PassbyStateManager* lpPassbyStateManager =
         static_cast<BrnSound::Logic::Passby::PassbyStateManager*>(
             lpModule->GetEnvironment().GetStateManager( 4 ) );

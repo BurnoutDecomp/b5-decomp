@@ -23,7 +23,7 @@
 #include "GameSource/Physics/ContactSpies/BrnContactSpyData.h"                                  // ContactSpy::ContactSpyData::AddContact (AddContactSpy's sink)
 #include "GameSource/Physics/ContactSpies/BrnContactSpyEvents.h"                                // ContactSpy::HingedPartContact (the record AddContactSpy builds)
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnDetachedPartManager.h"   // guDiagDeformationStep ([joint-int] step stamp, DIAG only)
-
+#define CGS_ARTIST_BRNPHYSICALBODYPART_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/DeformationManager/DeformationPhysics/BrnPhysicalBodyPart.cpp"
 #include <cstring>   // memset (matching the X360 memset of the BBox scratch tail)
 #include <xboxmath.h>
 #include <cmath>     // std::sqrt / std::fabs (the vrsqrtefp magnitude refinements + the skin self-check)
@@ -599,7 +599,7 @@ namespace Deformation
                 rw::math::vpu::Cross(mBBoxOrientation.xAxis, mBBoxOrientation.yAxis),
                 mBBoxOrientation.zAxis);
             const rw::math::vpu::MaskScalar valid(__vcmpgefp(handed.mV, zero));
-            CGS_ASSERT(valid.GetBool(), "CgsNumeric::IsRightHanded( mBBoxOrientation ).GetBool()");
+            CGS_ASSERT_AT(valid.GetBool(), "CgsNumeric::IsRightHanded( mBBoxOrientation ).GetBool()", CGS_ARTIST_BRNPHYSICALBODYPART_FILE, 83);
         }
 
         // Seed the local graphics row (+368) from the graphics transform's position relative to the
@@ -839,7 +839,7 @@ namespace Deformation
         CGS_ASSERT(mpIKPart->GetActiveJointIndex() != IKBodyPart::KU8_NO_ACTIVE_JOINT,
                    "mu8ActiveJointIndex != KU8_NO_ACTIVE_JOINT");
         // mpIKPart->GetActiveJointSpec() != NULL (asserted; the spec is NOT otherwise dereferenced here).
-        CGS_ASSERT(mpIKPart->GetActiveJointSpec() != 0, "mpIKPart->GetActiveJointSpec() != NULL");
+        CGS_ASSERT_AT(mpIKPart->GetActiveJointSpec() != 0, "mpIKPart->GetActiveJointSpec() != NULL", CGS_ARTIST_BRNPHYSICALBODYPART_FILE, 119);
 
         // +400 mLocalInitialJointPositionPlusLimitStress: xyz = localJointPos; w (limit stress) is the
         // OLD lane PRESERVED -- the asm never writes it (no limit-stress arg exists).
@@ -915,10 +915,10 @@ namespace Deformation
         const f32 lfMaxAngVel = __fsel(KF_MAX_ANG_VEL_AT_INF - lfAngSel, lfAngSel, KF_MAX_ANG_VEL_AT_INF);
 
         // Range tripwires (non-gating).
-        CGS_ASSERT(lfMaxLinVel >= 0.0f && lfMaxLinVel <= KF_MAX_LIN_VEL_AT_INF,
-                   "lfMaxLinVel >= 0.0f && lfMaxLinVel <= kfMAX_LIN_VEL_AT_INF");
-        CGS_ASSERT(lfMaxAngVel >= 0.0f && lfMaxAngVel <= KF_MAX_ANG_VEL_AT_INF,
-                   "lfMaxAngVel >= 0.0f && lfMaxAngVel <= kfMAX_ANG_VEL_AT_INF");
+        CGS_ASSERT_AT(lfMaxLinVel >= 0.0f && lfMaxLinVel <= KF_MAX_LIN_VEL_AT_INF,
+                   "lfMaxLinVel >= 0.0f && lfMaxLinVel <= kfMAX_LIN_VEL_AT_INF", CGS_ARTIST_BRNPHYSICALBODYPART_FILE, 613);
+        CGS_ASSERT_AT(lfMaxAngVel >= 0.0f && lfMaxAngVel <= KF_MAX_ANG_VEL_AT_INF,
+                   "lfMaxAngVel >= 0.0f && lfMaxAngVel <= kfMAX_ANG_VEL_AT_INF", CGS_ARTIST_BRNPHYSICALBODYPART_FILE, 614);
 
         const f32 lfMaxLinVelSquared = lfMaxLinVel * lfMaxLinVel;   // v51 = _FP31 * _FP31
         const f32 lfMaxAngVelSquared = lfMaxAngVel * lfMaxAngVel;   // v55 = _FP29 * _FP29
@@ -999,9 +999,9 @@ namespace Deformation
     {
         // `ld r11, 0x30(contact) ; srdi 32 ; srwi 24` -- the id's top byte.
         const u32 luOwnerA = static_cast<u32>(lContact.muVolumeInstanceIdA.muId >> 56) & 0xFFu;
-        CGS_ASSERT(luOwnerA == 6 || luOwnerA == 7,
+        CGS_ASSERT_AT(luOwnerA == 6 || luOwnerA == 7,
                    "lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR_DEFORMABLE_PART || "
-                   "lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART");
+                   "lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART", CGS_ARTIST_BRNPHYSICALBODYPART_FILE, 678);
 
         // The owning vehicle's per-frame transform delta (`*(*(this+0x1E0)+0x194C)`).
         const Matrix44Affine lVehicleDeltaTransform =
@@ -1116,8 +1116,8 @@ namespace Deformation
         // ---- the hand-vectorised blend: weights fetched ONCE, the three lanes splatted ---------
         // `clrlwi r10, r20, 28` / `cmplwi r10, 0` @0x825E26EC-0x825E2720 -- the record base, hence
         // mafWeights at +0x10, must be 16-byte aligned for the single unaligned-vector weight load.
-        CGS_ASSERT((reinterpret_cast<uintptr_t>(&lrPoint) & 0xFu) == 0u,
-                   "Expected lPoint.mafWeights to be 16 byte aligned\n");
+        CGS_ASSERT_STREAM_AT((reinterpret_cast<uintptr_t>(&lrPoint) & 0xFu) == 0u,
+            "Expected lPoint.mafWeights to be 16 byte aligned\n", CGS_ARTIST_BRNPHYSICALBODYPART_FILE, 218);
 
         const __vector4 lWeights = __lvlx(lrPoint.mafWeights, 0);
         const Vector3 lvBoneOffset0 = ResolveSkinBoneOffset(mpIKPart, lrPoint.GetBoneIndex(0));
@@ -1188,10 +1188,10 @@ namespace Deformation
             Vector3(__vsubfp(lvBoundingBoxMax.mV, lvBoundingBoxMin.mV)));
         const rw::math::vpu::MaskScalar lAboveMinimum(
             __vcmpgtfp(lMagnitude.mV, XMVectorReplicate(KF_MIN_BBOX_MAGNITUDE)));
-        CGS_ASSERT(lAboveMinimum.GetBool(), "Magnitude(lBoundingBoxMax - lBoundingBoxMin) > 0.00001f");
+        CGS_ASSERT_AT(lAboveMinimum.GetBool(), "Magnitude(lBoundingBoxMax - lBoundingBoxMin) > 0.00001f", CGS_ARTIST_BRNPHYSICALBODYPART_FILE, 374);
         const rw::math::vpu::MaskScalar lBelowMaximum(
             __vcmpgtfp(XMVectorReplicate(KF_BIG_VECTOR_X), lMagnitude.mV));
-        CGS_ASSERT(lBelowMaximum.GetBool(), "Magnitude(lBoundingBoxMax - lBoundingBoxMin) < KV_BIG_VECTOR.GetX()");
+        CGS_ASSERT_AT(lBelowMaximum.GetBool(), "Magnitude(lBoundingBoxMax - lBoundingBoxMin) < KV_BIG_VECTOR.GetX()", CGS_ARTIST_BRNPHYSICALBODYPART_FILE, 375);
     }
 
     // =========================================================================================
@@ -1472,7 +1472,7 @@ namespace Deformation
         CGS_ASSERT(mpIKPart->GetActiveJointIndex() != IKBodyPart::KU8_NO_ACTIVE_JOINT,
                    "mu8ActiveJointIndex != KU8_NO_ACTIVE_JOINT");
         const DeformationJointSpec* lpActiveJointSpec = mpIKPart->GetActiveJointSpec();
-        CGS_ASSERT(mbJoinedToVehicle, "IsJoinedToVehicle()");
+        CGS_ASSERT_AT(mbJoinedToVehicle, "IsJoinedToVehicle()", CGS_ARTIST_BRNPHYSICALBODYPART_FILE, 746);
 
         // ---- (2) the vehicle's world frame + the two frame changes it supplies --------------------
         const ExternalPhysicsBody& lrVehicleBody     = mpDeformableObject->GetVehicleBody();
@@ -1502,7 +1502,7 @@ namespace Deformation
         CalcBoundingBox(lVehicleTransform);
 
         // ---- (4) the hinge anchor follows its own tag point's deformation -------------------------
-        CGS_ASSERT(mi8ActiveJointsTagPointIndex != -1, "mi8ActiveJointsTagPointIndex != -1");
+        CGS_ASSERT_AT(mi8ActiveJointsTagPointIndex != -1, "mi8ActiveJointsTagPointIndex != -1", CGS_ARTIST_BRNPHYSICALBODYPART_FILE, 756);
         const TagPoint* lpActiveTagPoint = mpIKPart->GetTagPoint(mi8ActiveJointsTagPointIndex);
         const Vector3   lTagPointOffset  = lpActiveTagPoint->GetOffsetFromInitialPosition();
         const Vector3 lLocalJointPosition(__vaddfp(mLocalInitialJointPositionPlusLimitStress.mV, lTagPointOffset.mV));
@@ -1898,9 +1898,9 @@ namespace Deformation
         const Vector3 lDetachVelocity(vDetach);
 
         // These tripwires precede both stress tests at8260C294..8260C304.
-        CGS_ASSERT(mbJoinedToVehicle, "IsJoinedToVehicle()");
-        CGS_ASSERT(mpIKPart != 0, "mpIKPart != NULL");
-        CGS_ASSERT(mpIKPart->GetActiveJointSpec() != 0, "mpIKPart->GetActiveJointSpec() != NULL");
+        CGS_ASSERT_AT(mbJoinedToVehicle, "IsJoinedToVehicle()", CGS_ARTIST_BRNPHYSICALBODYPART_FILE, 949);
+        CGS_ASSERT_AT(mpIKPart != 0, "mpIKPart != NULL", CGS_ARTIST_BRNPHYSICALBODYPART_FILE, 950);
+        CGS_ASSERT_AT(mpIKPart->GetActiveJointSpec() != 0, "mpIKPart->GetActiveJointSpec() != NULL", CGS_ARTIST_BRNPHYSICALBODYPART_FILE, 951);
 
         // (4) break predicate. Compute the joint force vector (the asm builds it from the body's velocity
         // /transform and the joint's rotation axis -- GetActiveJointSpec()'s rotation-axis lane). The

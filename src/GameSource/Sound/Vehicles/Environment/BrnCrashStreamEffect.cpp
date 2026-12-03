@@ -167,12 +167,12 @@ void CrashStreamEffect::UpdateParams(f32 /*afTimeStep*/)
 
     if (mePrepareState < E_PREPARE_STATE_DONE)
     {
-        CGS_ASSERT(E_PREPARE_STATE_CONNECT_VOICE == mePrepareState,
-                   "E_PREPARE_STATE_CONNECT_VOICE == mePrepareState");
+        CGS_ASSERT_AT(E_PREPARE_STATE_CONNECT_VOICE == mePrepareState,
+                   "E_PREPARE_STATE_CONNECT_VOICE == mePrepareState", BRN_CRASHSTREAMEFFECT_CPP_FILE, 200);
         BrnSound::Logic::GlobalStateManager* lpMgr =
             static_cast<BrnSound::Logic::GlobalStateManager*>(
                 lpModule->GetEnvironment().GetStateManager(0));
-        CGS_ASSERT(lpMgr != 0, "lpMgr");
+        CGS_ASSERT_AT(lpMgr != 0, "lpMgr", BRN_CRASHSTREAMEFFECT_CPP_FILE, 206);
         const u32 luSendName = static_cast<u32>(CgsSound::Playback::Name::MakeHash("Send01"));
         mSubmix.Connect(luSendName,
                         static_cast<u32>(lpMgr->GetSubmixVoice(
@@ -207,7 +207,7 @@ void CrashStreamEffect::UpdateParams(f32 /*afTimeStep*/)
     BrnSound::Logic::Streaming::StreamingStateManager* lpStreamingStateMgr =
         static_cast<BrnSound::Logic::Streaming::StreamingStateManager*>(
             lpModule->GetEnvironment().GetStateManager(6));
-    CGS_ASSERT(lpStreamingStateMgr != 0, "lpStreamingStateMgr");
+    CGS_ASSERT_AT(lpStreamingStateMgr != 0, "lpStreamingStateMgr", BRN_CRASHSTREAMEFFECT_CPP_FILE, 242);
     lpStreamingStateMgr->PostStreamRequest(
         BrnSound::Logic::Streaming::StreamStopRequest(this, 0.0f));
 

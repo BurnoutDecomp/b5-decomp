@@ -1,7 +1,7 @@
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnDeformationSensor.h"
 #include "GameShared/GameClasses/Physics/CgsPhysicsSimulationModuleIO.h"
 #include "GameSource/Physics/BrnPhysicsModuleIO_PotentialContactInterface.h"
-
+#define CGS_ARTIST_BRNDEFORMATIONSENSOR_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/DeformationManager/DeformationPhysics/BrnDeformationSensor.cpp"
 #include "GameShared/GameClasses/Geometric/Primitives/CgsSphere.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnAbsorptionTable.h"     // AbsorptionTable
@@ -856,9 +856,9 @@ namespace Deformation
 			const StoredContact& lContact = maStoredContacts[li];
 
 			// IsValid tripwires on the three contact vectors (non-gating; per-lane self-compare).
-			CGS_ASSERT(IsValid3(lContact.mLocalPointOnA), "RwMathVPU::IsValid(lContact.mLocalPointOnA)");  // *(slot+0)  line 733
-			CGS_ASSERT(IsValid3(lContact.mLocalPointOnB), "RwMathVPU::IsValid(lContact.mLocalPointOnB)");  // *(slot+16) line 734
-			CGS_ASSERT(IsValid3(lContact.mNormal),        "RwMathVPU::IsValid(lContact.mNormal)");         // *(slot+32) line 735
+			CGS_ASSERT_AT(IsValid3(lContact.mLocalPointOnA), "RwMathVPU::IsValid(lContact.mLocalPointOnA)", CGS_ARTIST_BRNDEFORMATIONSENSOR_FILE, 733);  // *(slot+0)  line 733
+			CGS_ASSERT_AT(IsValid3(lContact.mLocalPointOnB), "RwMathVPU::IsValid(lContact.mLocalPointOnB)", CGS_ARTIST_BRNDEFORMATIONSENSOR_FILE, 734);  // *(slot+16) line 734
+			CGS_ASSERT_AT(IsValid3(lContact.mNormal),        "RwMathVPU::IsValid(lContact.mNormal)", CGS_ARTIST_BRNDEFORMATIONSENSOR_FILE, 735);         // *(slot+32) line 735
 
 			// The asm's *_R30 discriminator is mpOtherVehicle (contact +52): non-zero -> the VEHICLE
 			// list (*v18), zero -> the WORLD list (*v17). (Inverted vs the prior reconstruction.)
@@ -928,8 +928,8 @@ namespace Deformation
 		{
 			const StoredContact& lContact = maStoredContacts[lauWorldContacts[li]];
 
-			CGS_ASSERT(liNumWorldContacts < KI_MAX_PENETRATION_CONTACTS,
-			           "liNumWorldContacts < KI_MAX_PENETRATION_CONTACTS");   // line 816
+			CGS_ASSERT_AT(liNumWorldContacts < KI_MAX_PENETRATION_CONTACTS,
+    			           "liNumWorldContacts < KI_MAX_PENETRATION_CONTACTS", CGS_ARTIST_BRNDEFORMATIONSENSOR_FILE, 816);   // line 816
 
 			// The console RE-ADDS this sensor's
 			// LOCAL sphere centre to the stored point (PS3 @0x6C11A8 `vaddfp v31, v0, v29`, v29 ==
@@ -955,9 +955,9 @@ namespace Deformation
 			const StoredContact& lContact = maStoredContacts[lauVehicleContacts[li]];
 
 			// asm order: lbz +0x3C (mbValid), lwz +0x38 (mpOtherSensor), lwz +0x34 (mpOtherVehicle).
-			CGS_ASSERT(lContact.mbValid, "lContact.mbValid");                          // line 842
-			CGS_ASSERT(lContact.mpOtherSensor != 0, "lContact.mpOtherSensor");    // line 843
-			CGS_ASSERT(lContact.mpOtherVehicle != 0, "lContact.mpOtherVehicle");  // line 844
+			CGS_ASSERT_AT(lContact.mbValid, "lContact.mbValid", CGS_ARTIST_BRNDEFORMATIONSENSOR_FILE, 842);                          // line 842
+			CGS_ASSERT_AT(lContact.mpOtherSensor != 0, "lContact.mpOtherSensor", CGS_ARTIST_BRNDEFORMATIONSENSOR_FILE, 843);    // line 843
+			CGS_ASSERT_AT(lContact.mpOtherVehicle != 0, "lContact.mpOtherVehicle", CGS_ARTIST_BRNDEFORMATIONSENSOR_FILE, 844);  // line 844
 
 			// (mpOtherVehicle - lpDefObjBase) / sizeof(DeformableObject) -- the other car's index into
 			// the solver's body array.
@@ -1264,8 +1264,8 @@ namespace Deformation
 		// zero-dot vsel guard reproduces 0x825E1858 (a zero normal still fails: |0 - 1| > 0.01).
 		const f32 lfNormalMag   = rw::math::vpu::Magnitude(lNormal);
 		const f32 lfNormalDelta = lfNormalMag - 1.0f;
-		CGS_ASSERT((lfNormalDelta < 0.0f ? -lfNormalDelta : lfNormalDelta) <= KF_NORMAL_TOLERANCE,
-		           "RwMathVPU::IsZero( RwMath::Magnitude( lNormal ) - RwMathVPU::GetVecFloat_One(), 0.01f )");
+		CGS_ASSERT_AT((lfNormalDelta < 0.0f ? -lfNormalDelta : lfNormalDelta) <= KF_NORMAL_TOLERANCE,
+    		           "RwMathVPU::IsZero( RwMath::Magnitude( lNormal ) - RwMathVPU::GetVecFloat_One(), 0.01f )", CGS_ARTIST_BRNDEFORMATIONSENSOR_FILE, 473);
 
 		// --- (2) build the candidate contact ------------------------------------------------------
 		// ⭐⭐ REWRITTEN 2026-08-14 (walls leg 4, at-rest probe): the old model transformed pointA

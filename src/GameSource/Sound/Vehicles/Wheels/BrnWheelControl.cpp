@@ -246,7 +246,7 @@ f32 WheelControl::LerpedNormalise(const rw::math::fpu::Vector2Template<f32>& arS
 
 void WheelControl::UpdateSkidValues(f32)
 {
-    CGS_ASSERT(mpPhysicsControl != 0, "mpPhysicsControl");
+    CGS_ASSERT_AT(mpPhysicsControl != 0, "mpPhysicsControl", BRN_WHEELCONTROL_CPP_FILE, 717);
     const BrnSound::Vehicles::VehicleData* lpRaw = mpPhysicsControl->GetRawPhysicsData();
     CGS_ASSERT(lpRaw != 0, "mpVehiclePhysicsData");
     const Engines::PhysicsControl::PhysicsData& lrPhysics = mpPhysicsControl->GetPhysicsData();

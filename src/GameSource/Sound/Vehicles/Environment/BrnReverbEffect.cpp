@@ -224,7 +224,7 @@ void ReverbEffect::UpdateParams(f32 afTimeStep)
     if (meReverbState == E_REVERB_STATE_INTERPOLATING && mInterpolateReverb.IsFinished())
     {
         BrnSound::Module::SoundLogicModule* lpLogicModule = static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule);
-        CGS_ASSERT(lpLogicModule != 0, "lpLogicModule");
+        CGS_ASSERT_AT(lpLogicModule != 0, "lpLogicModule", BRN_REVERBEFFECT_CPP_FILE, 226);
         const Attrib::Gen::reverbparams lParams(lpLogicModule->GetGlobalData().ReverbSettings(leReverb));
         mfTime = lParams.Time();
         mfSpaceSize = lParams.SpaceSize();
@@ -239,7 +239,7 @@ void ReverbEffect::UpdateParams(f32 afTimeStep)
     if (KB_DEBUG_REVERB_ZONE)
     {
         BrnSound::Module::SoundLogicModule* lpLogicModule = static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule);
-        CGS_ASSERT(lpLogicModule != 0, "lpLogicModule");
+        CGS_ASSERT_AT(lpLogicModule != 0, "lpLogicModule", BRN_REVERBEFFECT_CPP_FILE, 253);
         const Attrib::Gen::reverbparams lParams(lpLogicModule->GetGlobalData().ReverbSettings(mReverbType.GetCurrent()));
         mfTime = lParams.Time();
         mfSpaceSize = lParams.SpaceSize();

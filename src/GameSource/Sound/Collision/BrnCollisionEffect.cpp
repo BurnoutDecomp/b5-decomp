@@ -305,7 +305,7 @@ f32 CollisionEffect::CalculateIntensity(const OutputCollision& arCollision)
             lrLog << "ducking: InputCollision::E_PROP" << " " << lfIntensity << "\n";
         return lfIntensity;
     }
-    CGS_ASSERT(arCollision.mePipeline == InputCollision::E_REGULAR, "Bad pipeline");
+    CGS_ASSERT_AT(arCollision.mePipeline == InputCollision::E_REGULAR, "Bad pipeline", BRN_COLLISIONEFFECT_CPP_FILE, 453);
 
     const u32 luTypeA = arCollision.maEntityID[0].muValue >> 24;   // lbz +0x18: the owner byte
     const u32 luTypeB = arCollision.maEntityID[1].muValue >> 24;   // lbz +0x1C
@@ -392,7 +392,7 @@ bool CollisionEffect::Attach()
     if (mpCollisionControl->GetCollisionFinished())
         return true;
 
-    CGS_ASSERT(mCrashVoice.GetVoiceObject() != 0, "mCrashVoice.IsCreated()");
+    CGS_ASSERT_AT(mCrashVoice.GetVoiceObject() != 0, "mCrashVoice.IsCreated()", BRN_COLLISIONEFFECT_CPP_FILE, 383);
     CollisionState* lpState = static_cast<CollisionState*>(GetStateBase());
     const OutputCollision& lrCollision = lpState->GetOutputCollision();
     switch (lrCollision.mePipeline)
@@ -404,7 +404,7 @@ bool CollisionEffect::Attach()
         InitWork<Attrib::Gen::propscrashbin>(lpState, lrCollision);
         break;
     default:
-        CGS_FAIL("Bad pipeline");
+        CGS_FAIL_AT("Bad pipeline", BRN_COLLISIONEFFECT_CPP_FILE, 390);
         InitWork<Attrib::Gen::crashbin>(lpState, lrCollision);
         break;
     }

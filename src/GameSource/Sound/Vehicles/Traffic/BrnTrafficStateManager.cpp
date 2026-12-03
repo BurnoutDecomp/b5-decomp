@@ -13,7 +13,7 @@
 
 #include <algorithm>
 #include <cmath>
-
+#define CGS_ARTIST_BRNTRAFFICSTATEMANAGER_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Vehicles/Traffic/BrnTrafficStateManager.cpp"
 // =============================================================================
 // BrnSound::Logic::Traffic::TrafficStateManager -- out-of-line bodies.
 //
@@ -203,7 +203,7 @@ void TrafficStateManager::UpdateParams( f32 /*lfTimeStep*/ )
     BrnSound::Module::SoundLogicModule* lpModule =
         static_cast<BrnSound::Module::SoundLogicModule*>( GetLogicModule() );
     const BrnSound::Module::Io::LogicInputBuffer* lpInput = lpModule->GetBrnInputStructure();
-    CGS_ASSERT( lpInput != 0, "lpInput" );
+    CGS_ASSERT_AT( lpInput != 0, "lpInput", CGS_ARTIST_BRNTRAFFICSTATEMANAGER_FILE, 207);
     const BrnTraffic::BrnTrafficIO::TrafficSoundOutputInterface& lrTraffic =
         lpInput->GetTrafficOutputInterface();
 
@@ -224,8 +224,8 @@ void TrafficStateManager::UpdateParams( f32 /*lfTimeStep*/ )
         if ( !lrActiveSlot.mbActive )
             continue;
 
-        CGS_ASSERT( lrActiveSlot.mpAttachedState != 0 && lrActiveSlot.mpAttachedState->IsAttached(),
-                    "( maSlots[ luActiveIndex ].mpAttachedState ) && ( maSlots[ luActiveIndex ].mpAttachedState->IsAttached() )" );
+        CGS_ASSERT_AT( lrActiveSlot.mpAttachedState != 0 && lrActiveSlot.mpAttachedState->IsAttached(),
+                    "( maSlots[ luActiveIndex ].mpAttachedState ) && ( maSlots[ luActiveIndex ].mpAttachedState->IsAttached() )", CGS_ARTIST_BRNTRAFFICSTATEMANAGER_FILE, 251);
 
         u16 lu16Matches = 0;
         for ( u16 luEntry = 0; luEntry < lu16EntityCount; ++luEntry )
@@ -243,7 +243,7 @@ void TrafficStateManager::UpdateParams( f32 /*lfTimeStep*/ )
             }
         }
 
-        CGS_ASSERT( lu16Matches <= 1, "More than one item in list with same ID!" );
+        CGS_ASSERT_AT( lu16Matches <= 1, "More than one item in list with same ID!", CGS_ARTIST_BRNTRAFFICSTATEMANAGER_FILE, 305);
         if ( lu16Matches == 0 )
         {
             DetachEntity( lrActiveSlot );
@@ -312,7 +312,7 @@ bool TrafficStateManager::AttachEntity( Slot::TrafficSoundEntity lEntity )
 
 bool TrafficStateManager::DetachEntity( Slot& lrActiveSlot )
 {
-    CGS_ASSERT( lrActiveSlot.mbActive, "lActiveSlot.mbActive" );
+    CGS_ASSERT_AT( lrActiveSlot.mbActive, "lActiveSlot.mbActive", CGS_ARTIST_BRNTRAFFICSTATEMANAGER_FILE, 408);
     if ( lrActiveSlot.mpAttachedState )
     {
         const bool lbDetached = lrActiveSlot.mpAttachedState->Detach();

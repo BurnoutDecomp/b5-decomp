@@ -228,9 +228,9 @@ DualGinsuEffect::DualGinsuEffect()
 bool DualGinsuEffect::LoopOutputs::UpdateGainGraph( f64 afInput,
                                                     const BrnSound::Vehicles::Engines::Graph* apGraph )
 {
-    CGS_ASSERT(apGraph->mu8NumOfPoints > 1, "lGraph.mu8NumOfPoints > 1");
-    CGS_ASSERT(apGraph->mi8XAxis != LoopInputs::E_UNKNOWN, "lGraph.mi8XAxis != LoopInputs::E_UNKNOWN");
-    CGS_ASSERT(apGraph->mi8YAxis != E_UNKNOWN, "lGraph.mi8YAxis != E_UNKNOWN");
+    CGS_ASSERT_AT(apGraph->mu8NumOfPoints > 1, "lGraph.mu8NumOfPoints > 1", BRN_DUALGINSUEFFECT_CPP_FILE, 1070);
+    CGS_ASSERT_AT(apGraph->mi8XAxis != LoopInputs::E_UNKNOWN, "lGraph.mi8XAxis != LoopInputs::E_UNKNOWN", BRN_DUALGINSUEFFECT_CPP_FILE, 1071);
+    CGS_ASSERT_AT(apGraph->mi8YAxis != E_UNKNOWN, "lGraph.mi8YAxis != E_UNKNOWN", BRN_DUALGINSUEFFECT_CPP_FILE, 1072);
 
     const BrnSound::Vehicles::Engines::Point* lpaPoints = apGraph->mpaPoints;
     const s32 liNumPoints = apGraph->mu8NumOfPoints;
@@ -262,21 +262,21 @@ bool DualGinsuEffect::LoopOutputs::UpdateGainGraph( f64 afInput,
     // Linear interpolation across the chosen segment.
     const f32 lfX0 = lpaPoints[liSeg].mfXpos;
     const f32 lfDeltaX = lpaPoints[liSeg + 1].mfXpos - lfX0;
-    CGS_ASSERT(!IsZero(lfDeltaX), "!RwMathFPU::IsZero( lfDeltaX )");
+    CGS_ASSERT_AT(!IsZero(lfDeltaX), "!RwMathFPU::IsZero( lfDeltaX )", BRN_DUALGINSUEFFECT_CPP_FILE, 1093);
 
     const f32 lfY0 = lpaPoints[liSeg].mfYpos;
     const f32 lfDeltaY = lpaPoints[liSeg + 1].mfYpos - lfY0;
     const f32 lfGain = (((lfClamped - lfX0) / lfDeltaX) * lfDeltaY) + lfY0;
 
-    CGS_ASSERT(apGraph->mi8YAxis == E_GAIN, "lGraph.mi8YAxis == E_GAIN");
+    CGS_ASSERT_AT(apGraph->mi8YAxis == E_GAIN, "lGraph.mi8YAxis == E_GAIN", BRN_DUALGINSUEFFECT_CPP_FILE, 1101);
 
     // Multiply the GAIN output in place (mafOutputs[+4] == mafOutputs[E_GAIN]).
     mafOutputs[E_GAIN] *= lfGain;
 
     // Range-check the just-written output (indexed by the graph's output axis).
     const f32 lfOut = mafOutputs[apGraph->mi8YAxis];
-    CGS_ASSERT(lfOut >= KF_ZERO && lfOut <= KF_ONE,
-        "Volume out of range?! You got your data right?!");
+    CGS_ASSERT_AT(lfOut >= KF_ZERO && lfOut <= KF_ONE,
+        "Volume out of range?! You got your data right?!", BRN_DUALGINSUEFFECT_CPP_FILE, 1108);
 
     return !IsZero(lfGain);
 }
@@ -284,9 +284,9 @@ bool DualGinsuEffect::LoopOutputs::UpdateGainGraph( f64 afInput,
 void DualGinsuEffect::LoopOutputs::UpdatePitchGraph(
     f64 afInput, const BrnSound::Vehicles::Engines::Graph* apGraph)
 {
-    CGS_ASSERT(apGraph->mu8NumOfPoints == 2, "lGraph.mu8NumOfPoints == 2");
-    CGS_ASSERT(apGraph->mi8YAxis == E_PITCH,
-               "lGraph.mi8YAxis == E_PITCH");
+    CGS_ASSERT_AT(apGraph->mu8NumOfPoints == 2, "lGraph.mu8NumOfPoints == 2", BRN_DUALGINSUEFFECT_CPP_FILE, 1126);
+    CGS_ASSERT_AT(apGraph->mi8YAxis == E_PITCH,
+               "lGraph.mi8YAxis == E_PITCH", BRN_DUALGINSUEFFECT_CPP_FILE, 1143);
 
     const BrnSound::Vehicles::Engines::Point* lpaPoints = apGraph->mpaPoints;
     const f32 lfInput = static_cast<f32>(afInput);
@@ -296,7 +296,7 @@ void DualGinsuEffect::LoopOutputs::UpdatePitchGraph(
 
     const f32 lfX0 = lpaPoints[0].mfXpos;
     const f32 lfDX = lpaPoints[1].mfXpos - lfX0;
-    CGS_ASSERT(!IsZero(lfDX), "!RwMathFPU::IsZero( lfDeltaX )");
+    CGS_ASSERT_AT(!IsZero(lfDX), "!RwMathFPU::IsZero( lfDeltaX )", BRN_DUALGINSUEFFECT_CPP_FILE, 1135);
     const f32 lfT = (lfValue - lfX0) / lfDX;
     mafOutputs[E_PITCH] = lpaPoints[0].mfYpos +
         lfT * (lpaPoints[1].mfYpos - lpaPoints[0].mfYpos);
@@ -313,24 +313,24 @@ s32 DualGinsuEffect::LoopOutputs::Update( f64 aRpm, f64 aAccelerator,
     mafOutputs[E_GAIN]    = KF_ONE;
     mafOutputs[E_PITCH]   = KF_ONE;
 
-    CGS_ASSERT(apPartial->mu8NumOfGraphs == 3, "lPartial.mu8NumOfGraphs == 3");
+    CGS_ASSERT_AT(apPartial->mu8NumOfGraphs == 3, "lPartial.mu8NumOfGraphs == 3", BRN_DUALGINSUEFFECT_CPP_FILE, 1034);
 
     const BrnSound::Vehicles::Engines::Graph* lpaGraphs = apPartial->mpaGraphs;
 
     // graph[1]: RPM -> GAIN.
-    CGS_ASSERT(lpaGraphs[1].mi8XAxis == LoopInputs::E_RPM, "lPartial.mpaGraphs[1].mi8XAxis == LoopInputs::E_RPM");
-    CGS_ASSERT(lpaGraphs[1].mi8YAxis == E_GAIN, "lPartial.mpaGraphs[1].mi8YAxis == LoopOutputs::E_GAIN");
+    CGS_ASSERT_AT(lpaGraphs[1].mi8XAxis == LoopInputs::E_RPM, "lPartial.mpaGraphs[1].mi8XAxis == LoopInputs::E_RPM", BRN_DUALGINSUEFFECT_CPP_FILE, 1035);
+    CGS_ASSERT_AT(lpaGraphs[1].mi8YAxis == E_GAIN, "lPartial.mpaGraphs[1].mi8YAxis == LoopOutputs::E_GAIN", BRN_DUALGINSUEFFECT_CPP_FILE, 1036);
 
     if ( UpdateGainGraph(aRpm, &lpaGraphs[1]) )
     {
         // graph[2]: ACCELERATOR -> GAIN.
-        CGS_ASSERT(lpaGraphs[2].mi8XAxis == LoopInputs::E_ACCELERATOR, "lPartial.mpaGraphs[2].mi8XAxis == LoopInputs::E_ACCELERATOR");
-        CGS_ASSERT(lpaGraphs[2].mi8YAxis == E_GAIN, "lPartial.mpaGraphs[2].mi8YAxis == LoopOutputs::E_GAIN");
+        CGS_ASSERT_AT(lpaGraphs[2].mi8XAxis == LoopInputs::E_ACCELERATOR, "lPartial.mpaGraphs[2].mi8XAxis == LoopInputs::E_ACCELERATOR", BRN_DUALGINSUEFFECT_CPP_FILE, 1041);
+        CGS_ASSERT_AT(lpaGraphs[2].mi8YAxis == E_GAIN, "lPartial.mpaGraphs[2].mi8YAxis == LoopOutputs::E_GAIN", BRN_DUALGINSUEFFECT_CPP_FILE, 1042);
         UpdateGainGraph(aAccelerator, &lpaGraphs[2]);
 
         // graph[0]: RPM -> PITCH.
-        CGS_ASSERT(lpaGraphs[0].mi8XAxis == LoopInputs::E_RPM, "lPartial.mpaGraphs[0].mi8XAxis == LoopInputs::E_RPM");
-        CGS_ASSERT(lpaGraphs[0].mi8YAxis == E_PITCH, "lPartial.mpaGraphs[0].mi8YAxis == LoopOutputs::E_PITCH");
+        CGS_ASSERT_AT(lpaGraphs[0].mi8XAxis == LoopInputs::E_RPM, "lPartial.mpaGraphs[0].mi8XAxis == LoopInputs::E_RPM", BRN_DUALGINSUEFFECT_CPP_FILE, 1045);
+        CGS_ASSERT_AT(lpaGraphs[0].mi8YAxis == E_PITCH, "lPartial.mpaGraphs[0].mi8YAxis == LoopOutputs::E_PITCH", BRN_DUALGINSUEFFECT_CPP_FILE, 1046);
         UpdatePitchGraph(aRpm, &lpaGraphs[0]);
 
         return 1;
@@ -626,8 +626,8 @@ bool DualGinsuEffect::Attach()
             return false;
         const LoopModelData* lpLoopModel = lLoopModel.GetMemoryResource();
         miNumberOfLoops = lpLoopModel->muNumOfPartials;
-        CGS_ASSERT(miNumberOfLoops > 0 && miNumberOfLoops <= KI_MAX_LOOPS,
-                   "miNumberOfLoops <= KI_MAX_LOOPS && miNumberOfLoops > 0");
+        CGS_ASSERT_AT(miNumberOfLoops > 0 && miNumberOfLoops <= KI_MAX_LOOPS,
+                   "miNumberOfLoops <= KI_MAX_LOOPS && miNumberOfLoops > 0", BRN_DUALGINSUEFFECT_CPP_FILE, 629);
         if (!miNumberOfLoops || miNumberOfLoops > KI_MAX_LOOPS)
             return false;
 
@@ -907,8 +907,8 @@ void DualGinsuEffect::UpdateLoopModelParams()
         GetRWACMixerOutputValue(2, Nicotine::DMixIO::DMX_VOL) *
         mpHybridControl->GetFinalEngineVolume().Loop;
 
-    CGS_ASSERT(miNumberOfLoops == KI_MAX_LOOPS,
-               "miNumberOfLoops == KI_MAX_LOOPS");
+    CGS_ASSERT_AT(miNumberOfLoops == KI_MAX_LOOPS,
+               "miNumberOfLoops == KI_MAX_LOOPS", BRN_DUALGINSUEFFECT_CPP_FILE, 846);
     const u32 luLoopCount = miNumberOfLoops < KI_MAX_LOOPS
         ? miNumberOfLoops : static_cast<u32>(KI_MAX_LOOPS);
     for (u32 liPartial = 0; liPartial < luLoopCount; ++liPartial)

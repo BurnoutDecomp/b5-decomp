@@ -4,7 +4,7 @@
 #include <cstddef>
 #include <cstring>
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"   // gpDebugPrint ([registry-stale])
-
+#define CGS_ARTIST_CGSREGISTRY_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsRegistry.cpp"
 // CgsSound::Playback::Registry out-of-line members.
 //
 // Reconstructed store-for-store from the X360:
@@ -214,8 +214,8 @@ Registry& Registry::operator+=(Registry& arOther)
 {
     arOther.Resolve(*this);
 
-    CGS_ASSERT(mpu8Data != 0, "mpu8Data");
-    CGS_ASSERT(arOther.mpu8Data != 0, "lOther.mpu8Data");
+    CGS_ASSERT_AT(mpu8Data != 0, "mpu8Data", CGS_ARTIST_CGSREGISTRY_FILE, 45);
+    CGS_ASSERT_AT(arOther.mpu8Data != 0, "lOther.mpu8Data", CGS_ARTIST_CGSREGISTRY_FILE, 46);
     CGS_ASSERT(arOther.mu32EntityCount <=
                    (mu32EntityCapacity - mu32EntityCount),
                "The Registry has overgrown it's entity limits");

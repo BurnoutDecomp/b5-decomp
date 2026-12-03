@@ -29,7 +29,7 @@
 #include "GameSource/AttribSys/Generated/classes/burnoutglobaldata.h"   // SongList()
 #include "GameSource/AttribSys/Generated/classes/songlist.h"            // Songs / Num_Songs
 #include "GameSource/AttribSys/Generated/classes/song.h"                // Name/Artist/Album
-
+#define CGS_ARTIST_BRNPREUPDATESHAREDIO_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Module/SharedIO/BrnPreUpdateSharedIo.cpp"
 namespace BrnSound
 {
 namespace Module
@@ -43,7 +43,7 @@ namespace Io
     // ---- GetNumSongs @0x82697A20 --------------------------------------------------
     s32 EaTraxHelper::GetNumSongs() const
     {
-        CGS_ASSERT(mGlobalDataKey != 0, "0 != mGlobalDataKey");   // cpp:135
+        CGS_ASSERT_AT(mGlobalDataKey != 0, "0 != mGlobalDataKey", CGS_ARTIST_BRNPREUPDATESHAREDIO_FILE, 135);   // cpp:135
 
         Attrib::Gen::burnoutglobaldata lGlobalData;
         lGlobalData.ResolveLoadedCollection();
@@ -60,14 +60,14 @@ namespace Io
     // here as the accessor it is.
     const Attrib::RefSpec& EaTraxHelper::GetSongRefSpec(s32 liSongIndex) const
     {
-        CGS_ASSERT(mGlobalDataKey != 0, "0 != mGlobalDataKey");   // cpp:181
+        CGS_ASSERT_AT(mGlobalDataKey != 0, "0 != mGlobalDataKey", CGS_ARTIST_BRNPREUPDATESHAREDIO_FILE, 181);   // cpp:181
 
         Attrib::Gen::burnoutglobaldata lGlobalData;
         lGlobalData.ResolveLoadedCollection();
         Attrib::Gen::songlist lSongList(lGlobalData.SongList(), 0);
 
-        CGS_ASSERT(liSongIndex < lSongList.Num_Songs(),
-                   "liSongIndex < lSongList.NumSongs()");         // cpp:190
+        CGS_ASSERT_AT(liSongIndex < lSongList.Num_Songs(),
+                   "liSongIndex < lSongList.NumSongs()", CGS_ARTIST_BRNPREUPDATESHAREDIO_FILE, 190);         // cpp:190
 
         // Never null: out of range falls back to the songlist's 0x18-byte default block.
         return lSongList.Songs(static_cast<u32>(liSongIndex));

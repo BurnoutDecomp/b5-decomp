@@ -333,11 +333,11 @@ s32 FxEffect::FindFreeVoice() const
 // ---------------------------------------------------------------------------
 void FxEffect::Notify(const CgsSound::Io::MessageHeader* apMessageHeader)
 {
-    CGS_ASSERT(apMessageHeader != 0, "lpMessageHeader");
+    CGS_ASSERT_AT(apMessageHeader != 0, "lpMessageHeader", BRN_FXEFFECT_CPP_FILE, 268);
     if (!apMessageHeader)
         return;
-    CGS_ASSERT(apMessageHeader->GetEventId() == 4,
-               "lpMessageHeader->GetEventId() == E_SOUNDMESSAGE_FXMESSAGE");
+    CGS_ASSERT_AT(apMessageHeader->GetEventId() == 4,
+               "lpMessageHeader->GetEventId() == E_SOUNDMESSAGE_FXMESSAGE", BRN_FXEFFECT_CPP_FILE, 269);
     if (apMessageHeader->GetEventId() != 4)
         return;
 
@@ -453,8 +453,8 @@ void FxEffect::Notify(const CgsSound::Io::MessageHeader* apMessageHeader)
         return;
 
     // 826F7630..826F7674 (BrnFxEffect.cpp:483 / :484).
-    CGS_ASSERT(liSlot >= 0, "liIndexToUse >= 0");
-    CGS_ASSERT(liSlot < KI_NUM_VOICES, "liIndexToUse < KI_NUMBER_OF_FX_VOICES");
+    CGS_ASSERT_AT(liSlot >= 0, "liIndexToUse >= 0", BRN_FXEFFECT_CPP_FILE, 483);
+    CGS_ASSERT_AT(liSlot < KI_NUM_VOICES, "liIndexToUse < KI_NUMBER_OF_FX_VOICES", BRN_FXEFFECT_CPP_FILE, 484);
 
     CgsSound::Logic::VoiceWrapper::CreateParams lParams;
     lParams.Clear();

@@ -188,7 +188,7 @@ void PresentationEffect::PlayStream(CgsSound::Logic::Command::QueueElement auCon
     Streaming::StreamingStateManager* lpStreamingStateMan =
         static_cast<Streaming::StreamingStateManager*>(
             lpModule->GetEnvironment().GetStateManager(6));
-    CGS_ASSERT(lpStreamingStateMan != 0, "lpStreamingStateMan");
+    CGS_ASSERT_AT(lpStreamingStateMan != 0, "lpStreamingStateMan", BRN_PRESENTATIONEFFECT_CPP_FILE, 700);
 
     // ARTIST 0x8269E418 initializes only the live fields in CreateParams, in this
     // order. Its constructor's cleared post-init/content/reverb fields remain intact.
@@ -339,7 +339,7 @@ void PresentationEffect::UpdateParams(f32 afDeltaTime)
         lpModule->GetBrnInputStructure();
     const BrnSound::Module::Io::RootInputBuffer::GameModeOutputInterface* lpGameMode =
         lpInput->GetGameModeInterface();
-    CGS_ASSERT(lpGameMode != 0, "lpGameModeInterface");
+    CGS_ASSERT_AT(lpGameMode != 0, "lpGameModeInterface", BRN_PRESENTATIONEFFECT_CPP_FILE, 94);
 
     const eMode leOldMode = mMode.GetCurrent();
     mMode.mCurrentValue = GetMode(lpGameMode);

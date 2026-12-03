@@ -234,8 +234,8 @@ s32 MusicEffect::EaTraxData::SelectSong(s32 aiNumSongs, s32 aeMusicType)
 // X360 0x8269DF30.
 void MusicEffect::EaTraxData::SetCurrentSong(s32 aiSong)
 {
-    CGS_ASSERT(mRemainingSongs.IsBitSet(static_cast<u32>(aiSong)),
-               "mRemainingSongs.IsBitSet( liSong )");
+    CGS_ASSERT_AT(mRemainingSongs.IsBitSet(static_cast<u32>(aiSong)),
+               "mRemainingSongs.IsBitSet( liSong )", BRN_MUSICEFFECT_CPP_FILE, 1889);
     mRemainingSongs.UnSetBit(static_cast<u32>(aiSong));
     miCurrentSong = aiSong;
 }
@@ -286,7 +286,7 @@ void MusicEffect::JumpHpf::Construct()
 // Every arm returns true.
 bool MusicEffect::JumpHpf::Prepare(f32 afTargetFrequency, f32 afTime)
 {
-    CGS_ASSERT(afTargetFrequency > 0.0f, "lfTargetFrequency > 0.0f");
+    CGS_ASSERT_AT(afTargetFrequency > 0.0f, "lfTargetFrequency > 0.0f", BRN_MUSICEFFECT_CPP_FILE, 1949);
     switch (meState)
     {
     case E_JUMPHPFSTATE_CONSTRUCTED:
@@ -295,7 +295,7 @@ bool MusicEffect::JumpHpf::Prepare(f32 afTargetFrequency, f32 afTime)
         // fall through
     case E_JUMPHPFSTATE_CLOSING:
         mfStartFrequency = mfCurrentFrequency;
-        CGS_ASSERT(!JumpHpfIsZero(mfStartFrequency), "!RwMathFPU::IsZero(mfStartFrequency)");
+        CGS_ASSERT_AT(!JumpHpfIsZero(mfStartFrequency), "!RwMathFPU::IsZero(mfStartFrequency)", BRN_MUSICEFFECT_CPP_FILE, 1963);
         mfFrequencyGain = afTargetFrequency / mfStartFrequency;
         mfTime          = afTime;
         mfTimeThrough   = 0.0f;
@@ -330,7 +330,7 @@ bool MusicEffect::JumpHpf::Release(f32 afTime)
     case E_JUMPHPFSTATE_OPENING:
     case E_JUMPHPFSTATE_OPEN:
         mfStartFrequency = mfCurrentFrequency;
-        CGS_ASSERT(!JumpHpfIsZero(mfStartFrequency), "!RwMathFPU::IsZero(mfStartFrequency)");
+        CGS_ASSERT_AT(!JumpHpfIsZero(mfStartFrequency), "!RwMathFPU::IsZero(mfStartFrequency)", BRN_MUSICEFFECT_CPP_FILE, 2021);
         mfFrequencyGain = KF_JUMP_HPF_REST_FREQUENCY / mfStartFrequency;
         mfTime          = afTime;
         mfTimeThrough   = 0.0f;
@@ -460,7 +460,7 @@ bool MusicEffect::Attach()
     // X360 Attach @0x8269CC60 asserts BOTH: cpp:514 "mpStreamingStateManager" and
     // cpp:515 "mpMixerControl" -- the controller must already have been attached by
     // State::CreateSFXCtrls before the effect attaches.
-    CGS_ASSERT(mpMixerControl != 0, "mpMixerControl");
+    CGS_ASSERT_AT(mpMixerControl != 0, "mpMixerControl", BRN_MUSICEFFECT_CPP_FILE, 515);
     // X360 @0x8269CC60: `stw 0, +4/+8` on each of the four streams (the voice-stage
     // pair) right before the inlined MusicStream::Prepare of each.
     mSecondaryStream.ResetVoiceStages();
@@ -503,7 +503,7 @@ u32 MusicEffect::GetStreamFromVideoName(u32 auName) const
     if (!lMappings.Find(auName, lConfiguration))
         return auName;
     Attrib::Gen::languagestreamconfiguration lLanguageStream(lConfiguration);
-    CGS_ASSERT(lLanguageStream.IsValid(), "lLanguageStream.IsValid()");
+    CGS_ASSERT_AT(lLanguageStream.IsValid(), "lLanguageStream.IsValid()", BRN_MUSICEFFECT_CPP_FILE, 1021);
     // (The console's second assert, Num_ContentSpecs() == eLanguage::Count (6), is the
     // bound ContentSpec() applies itself: an out-of-range index reads the zeroed default.)
     const u32 luContentSpec = lLanguageStream.ContentSpec(static_cast<u32>(meLanguage));
@@ -696,7 +696,7 @@ void MusicEffect::UpdatePreviewTrack(bool abCustomSoundtrack)
 // X360 0x8269CFC0.
 u32 MusicEffect::GetEventStartContentSpec(const void* apGameModeInterface)
 {
-    CGS_ASSERT(apGameModeInterface != 0, "lpGameModeInterface");
+    CGS_ASSERT_AT(apGameModeInterface != 0, "lpGameModeInterface", BRN_MUSICEFFECT_CPP_FILE, 1455);
     s32 liGameMode = -1;
     if (apGameModeInterface)
         std::memcpy(&liGameMode, static_cast<const u8*>(apGameModeInterface) + 8,
@@ -711,7 +711,7 @@ u32 MusicEffect::GetEventStartContentSpec(const void* apGameModeInterface)
     case 7:  lpcName = "StuntStart";       break;
     case 8:  lpcName = "marked_man";       break;
     case 10:
-        CGS_FAIL("online race is a special case");
+        CGS_FAIL_AT("online race is a special case", BRN_MUSICEFFECT_CPP_FILE, 1492);
         lpcName = "RaceStartOnline";
         break;
     default: break;
@@ -722,7 +722,7 @@ u32 MusicEffect::GetEventStartContentSpec(const void* apGameModeInterface)
 // X360 0x8269D0F0. mbEventWon picks the win/lose family; the mode picks the variant.
 u32 MusicEffect::GetEventEndContentSpec(const void* apGameModeInterface) const
 {
-    CGS_ASSERT(apGameModeInterface != 0, "lpGameModeInterface");
+    CGS_ASSERT_AT(apGameModeInterface != 0, "lpGameModeInterface", BRN_MUSICEFFECT_CPP_FILE, 1533);
     s32 liGameMode = -1;
     if (apGameModeInterface)
         std::memcpy(&liGameMode, static_cast<const u8*>(apGameModeInterface) + 8,
@@ -749,7 +749,7 @@ void MusicEffect::UpdateParams(f32 afDeltaTime)
 
     Module::SoundLogicModule* lpModule =
         static_cast<Module::SoundLogicModule*>(mpLogicModule);
-    CGS_ASSERT(lpModule != 0, "lpLogicModule");
+    CGS_ASSERT_AT(lpModule != 0, "lpLogicModule", BRN_MUSICEFFECT_CPP_FILE, 600);
     if (!lpModule)
         return;
     Module::Io::LogicInputBuffer* lpInput = lpModule->GetBrnInputStructure();
@@ -757,7 +757,7 @@ void MusicEffect::UpdateParams(f32 afDeltaTime)
     if (!lpInput)
         return;
     const void* lpGameMode = lpInput->GetGameModeInterface();
-    CGS_ASSERT(lpGameMode != 0, "lpGameModeInterface");
+    CGS_ASSERT_AT(lpGameMode != 0, "lpGameModeInterface", BRN_MUSICEFFECT_CPP_FILE, 603);
 
     mePrevMusicType = meMusicType;
     meMusicType = GetMusicType(lpGameMode);
@@ -1114,7 +1114,7 @@ void MusicEffect::ProcessUpdate()
 // 7..40); every other id asserts "Notify : Unexpected event".
 void MusicEffect::Notify(const CgsSound::Io::MessageHeader* apMessage)
 {
-    CGS_ASSERT(apMessage != 0, "lpMessageHeader");
+    CGS_ASSERT_AT(apMessage != 0, "lpMessageHeader", BRN_MUSICEFFECT_CPP_FILE, 1052);
     if (!apMessage)
         return;
 

@@ -247,22 +247,22 @@ namespace Deformation
 
             // `ld r11, 0x30(contact) ; srdi 32 ; srwi 24` -- the id's TOP byte.
             const u32 luOwner = static_cast<u32>(lContact.muVolumeInstanceIdA.muId >> 56) & 0xFFu;
-            CGS_ASSERT(luOwner == KU_OWNER_RACECAR_DEFORMABLE_PART
+            CGS_ASSERT_AT(luOwner == KU_OWNER_RACECAR_DEFORMABLE_PART
                        || luOwner == KU_OWNER_TRAFFIC_DEFORMABLE_PART,
                        "lContact.muVolumeInstanceIdA.GetEntityIDOwner() == "
                        "BrnWorld::E_ENTITYTYPE_RACECAR_DEFORMABLE_PART || "
                        "lContact.muVolumeInstanceIdA.GetEntityIDOwner() == "
-                       "BrnWorld::E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART");
+                       "BrnWorld::E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART", KAC_BRNPHYSICALBODYPARTPOOL_CPP, 246);
 
             // ⭐ 2026-09-05: the destination slot is the record's byte +64 -- muPolyTagA -- which
             // is what `lwz r29, 0x40(r27)` reads and what `cmpwi r29, 0x32` bounds against 50.
             // It used to be a member named muPartIndex on a 48-byte fork, at byte +12. See the
             // banner over the retired fork in BrnPhysicalBodyPartPool.h.
             const s32 liPartIndex = static_cast<s32>(lContact.muPolyTagA);
-            CGS_ASSERT(liPartIndex < static_cast<s32>(KU_MAX_DETACHED_PARTS),
-                       "liPartIndex < (int32_t)KU_MAX_DETACHED_PARTS");
-            CGS_ASSERT(mUsedParts.IsBitSet(static_cast<u32>(liPartIndex)),
-                       "mUsedParts.IsBitSet( liPartIndex )");
+            CGS_ASSERT_AT(liPartIndex < static_cast<s32>(KU_MAX_DETACHED_PARTS),
+                       "liPartIndex < (int32_t)KU_MAX_DETACHED_PARTS", KAC_BRNPHYSICALBODYPARTPOOL_CPP, 248);
+            CGS_ASSERT_AT(mUsedParts.IsBitSet(static_cast<u32>(liPartIndex)),
+                       "mUsedParts.IsBitSet( liPartIndex )", KAC_BRNPHYSICALBODYPARTPOOL_CPP, 249);
 
             maParts[liPartIndex].AddContact(lContact);
         }
@@ -280,12 +280,12 @@ namespace Deformation
             PotentialContact lContact = *lpCarContactQueue->GetContact(liCarContactIndex);
 
             const u32 luOwner = static_cast<u32>(lContact.muVolumeInstanceIdA.muId >> 56) & 0xFFu;
-            CGS_ASSERT(luOwner == KU_OWNER_RACECAR_DEFORMABLE_PART
+            CGS_ASSERT_AT(luOwner == KU_OWNER_RACECAR_DEFORMABLE_PART
                        || luOwner == KU_OWNER_TRAFFIC_DEFORMABLE_PART,
                        "lContact.muVolumeInstanceIdA.GetEntityIDOwner() == "
                        "BrnWorld::E_ENTITYTYPE_RACECAR_DEFORMABLE_PART || "
                        "lContact.muVolumeInstanceIdA.GetEntityIDOwner() == "
-                       "BrnWorld::E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART");
+                       "BrnWorld::E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART", KAC_BRNPHYSICALBODYPARTPOOL_CPP, 261);
 
             const s32 liPartIndex = static_cast<s32>(lContact.muPolyTagA);
 
@@ -300,10 +300,10 @@ namespace Deformation
             const VecFloat lvfNegativeOne(-1.0f);
             lContact.mNormal.SetVector(__vmulfp(lContact.mNormal.mV, lvfNegativeOne.mV));
 
-            CGS_ASSERT(liPartIndex < static_cast<s32>(KU_MAX_DETACHED_PARTS),
-                       "liPartIndex < (int32_t)KU_MAX_DETACHED_PARTS");
-            CGS_ASSERT(mUsedParts.IsBitSet(static_cast<u32>(liPartIndex)),
-                       "mUsedParts.IsBitSet( liPartIndex )");
+            CGS_ASSERT_AT(liPartIndex < static_cast<s32>(KU_MAX_DETACHED_PARTS),
+                       "liPartIndex < (int32_t)KU_MAX_DETACHED_PARTS", KAC_BRNPHYSICALBODYPARTPOOL_CPP, 266);
+            CGS_ASSERT_AT(mUsedParts.IsBitSet(static_cast<u32>(liPartIndex)),
+                       "mUsedParts.IsBitSet( liPartIndex )", KAC_BRNPHYSICALBODYPARTPOOL_CPP, 267);
 
             maParts[liPartIndex].AddContact(lContact);
         }

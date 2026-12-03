@@ -332,32 +332,32 @@ namespace BrnPhysics
             if ((luEntityTypeA == 0u && luEntityTypeB == 1u) || (luEntityTypeB == 0u && luEntityTypeA == 1u))
             {
                 // world<->racecar (either order): full entity-word equality. Lines :1151/:1152.
-                CGS_ASSERT(luRawIdAHi == luPotIdAHi,
-                           "lRawContact.mIDA.GetEntityId() == lPotentialContact.muVolumeInstanceIdA.GetEntityId()");
+                CGS_ASSERT_AT(luRawIdAHi == luPotIdAHi,
+                           "lRawContact.mIDA.GetEntityId() == lPotentialContact.muVolumeInstanceIdA.GetEntityId()", KAC_BRIDGE_FUNCTIONS_FILE, 1151);
                 CGS_ASSERT(luRawIdBHi == luPotIdBHi,
                            "lRawContact.mIDB.GetEntityId() == lPotentialContact.muVolumeInstanceIdB.GetEntityId()");
             }
             else if (luEntityTypeA == 1u && luEntityTypeB == 1u)
             {
                 // racecar<->racecar: full entity-word equality. Lines :1156/:1157.
-                CGS_ASSERT(luRawIdAHi == luPotIdAHi,
-                           "lRawContact.mIDA.GetEntityId() == lPotentialContact.muVolumeInstanceIdA.GetEntityId()");
+                CGS_ASSERT_AT(luRawIdAHi == luPotIdAHi,
+                           "lRawContact.mIDA.GetEntityId() == lPotentialContact.muVolumeInstanceIdA.GetEntityId()", KAC_BRIDGE_FUNCTIONS_FILE, 1156);
                 CGS_ASSERT(luRawIdBHi == luPotIdBHi,
                            "lRawContact.mIDB.GetEntityId() == lPotentialContact.muVolumeInstanceIdB.GetEntityId()");
             }
             else if (luEntityTypeA == 2u && luEntityTypeB == 0u)
             {
                 // traffic<->world: owner-byte equality. Lines :1161/:1162.
-                CGS_ASSERT((luRawIdAHi >> 24) == (luPotIdAHi >> 24),
-                           "lRawContact.mIDA.GetEntityIDOwner() == lPotentialContact.muVolumeInstanceIdA.GetEntityIDOwner()");
+                CGS_ASSERT_AT((luRawIdAHi >> 24) == (luPotIdAHi >> 24),
+                           "lRawContact.mIDA.GetEntityIDOwner() == lPotentialContact.muVolumeInstanceIdA.GetEntityIDOwner()", KAC_BRIDGE_FUNCTIONS_FILE, 1161);
                 CGS_ASSERT((luRawIdBHi >> 24) == (luPotIdBHi >> 24),
                            "lRawContact.mIDB.GetEntityIDOwner() == lPotentialContact.muVolumeInstanceIdB.GetEntityIDOwner()");
             }
             else if (luEntityTypeA == 1u && luEntityTypeB == 2u)
             {
                 // racecar<->traffic: owner-byte equality. Lines :1166/:1167.
-                CGS_ASSERT((luRawIdAHi >> 24) == (luPotIdAHi >> 24),
-                           "lRawContact.mIDA.GetEntityIDOwner() == lPotentialContact.muVolumeInstanceIdA.GetEntityIDOwner()");
+                CGS_ASSERT_AT((luRawIdAHi >> 24) == (luPotIdAHi >> 24),
+                           "lRawContact.mIDA.GetEntityIDOwner() == lPotentialContact.muVolumeInstanceIdA.GetEntityIDOwner()", KAC_BRIDGE_FUNCTIONS_FILE, 1166);
                 CGS_ASSERT((luRawIdBHi >> 24) == (luPotIdBHi >> 24),
                            "lRawContact.mIDB.GetEntityIDOwner() == lPotentialContact.muVolumeInstanceIdB.GetEntityIDOwner()");
             }

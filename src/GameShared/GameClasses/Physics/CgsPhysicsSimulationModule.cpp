@@ -230,8 +230,8 @@ namespace CgsPhysics
         {
             if (mabUsedSlot[li])
             {
-                CGS_ASSERT(maGameIDs[li].muId != lGameID.muId, "maGameIDs[liIndex] != lGameID");   // .cpp:2661
-                CGS_ASSERT(maRWJoints[li] != lpJoint, "maRWJoints[liIndex] != lpJoint");           // .cpp:2662
+                CGS_ASSERT_AT(maGameIDs[li].muId != lGameID.muId, "maGameIDs[liIndex] != lGameID", KAC_ARTIST_ASSERT_SOURCE, 2661);   // .cpp:2661
+                CGS_ASSERT_AT(maRWJoints[li] != lpJoint, "maRWJoints[liIndex] != lpJoint", KAC_ARTIST_ASSERT_SOURCE, 2662);           // .cpp:2662
             }
         }
 
@@ -712,10 +712,10 @@ namespace CgsPhysics
         {
             // The console re-reads the slot and re-checks it on the hit path, which is
             // only reachable when the table was mutated under it.
-            CGS_ASSERT(static_cast<u64>(maGameIDs[liIndex]) == static_cast<u64>(lId),
-                       "ID's dont match: Andy H has meesed up the indexing \n");   // :2544
-            CGS_ASSERT(!maGameIDs[liIndex].IsInvalid(),
-                       "Slot not used: Andy H has meesed up the indexing \n");     // :2545
+            CGS_ASSERT_STREAM_AT(static_cast<u64>(maGameIDs[liIndex]) == static_cast<u64>(lId),
+                "ID's dont match: Andy H has meesed up the indexing \n", KAC_ARTIST_ASSERT_SOURCE, 2544);   // :2544
+            CGS_ASSERT_STREAM_AT(!maGameIDs[liIndex].IsInvalid(),
+                "Slot not used: Andy H has meesed up the indexing \n", KAC_ARTIST_ASSERT_SOURCE, 2545);     // :2545
             return liIndex;
         }
 
@@ -1346,7 +1346,7 @@ namespace CgsPhysics
                 0,
                 lrEvent.mID,
                 lInertia);
-            CGS_ASSERT(liBodyIndex != -1, "liBodyIndex != -1");   // .cpp:1065
+            CGS_ASSERT_AT(liBodyIndex != -1, "liBodyIndex != -1", KAC_ARTIST_ASSERT_SOURCE, 1065);   // .cpp:1065
 
             // ⚠️ THE POINTER HANDED OVER IS THE TABLE'S OWN SLOT, NOT `lInertia`. AddBody
             // COPIED the stack block into maInertias[liBodyIndex]; the body must point at
@@ -1451,8 +1451,8 @@ namespace CgsPhysics
             rw::physics::RigidBody* const lpParentBody = mBodyData.GetRigidBody(liParentIndex);
             rw::physics::RigidBody* const lpChildBody  = mBodyData.GetRigidBody(liChildIndex);
 
-            CGS_ASSERT(lpParentBody != 0, "lpParentBody");   // .cpp:1858 tripwire
-            CGS_ASSERT(lpChildBody  != 0, "lpChildBody");    // .cpp:1859 tripwire
+            CGS_ASSERT_AT(lpParentBody != 0, "lpParentBody", KAC_ARTIST_ASSERT_SOURCE, 1858);   // .cpp:1858 tripwire
+            CGS_ASSERT_AT(lpChildBody  != 0, "lpChildBody", KAC_ARTIST_ASSERT_SOURCE, 1859);    // .cpp:1859 tripwire
 
             // The console copies both payloads out of the queue element into its own frame
             // first (four lvx128 from event+0x20, four ld/std from event+0x60) and passes
@@ -1472,7 +1472,7 @@ namespace CgsPhysics
                 lDynamics,
                 lGameId,
                 mpSimulation->GetTimeStep());                               // `lfs f1, 0xA0(r9)`
-            CGS_ASSERT(liDriveIndex != -1, "liDriveIndex != -1");           // .cpp:1868 tripwire
+            CGS_ASSERT_AT(liDriveIndex != -1, "liDriveIndex != -1", KAC_ARTIST_ASSERT_SOURCE, 1868);           // .cpp:1868 tripwire
 
             // `bl LinkParts` with r4=parent index, r5=child index, r6=0. The two INDICES,
             // not the bodies' tags -- the remove side uses the tags instead, which is an
@@ -1692,13 +1692,13 @@ namespace CgsPhysics
 
             const s32 liParentBodyIndex = mBodyData.GetIndexFromGameID(RigidBodyId(lrEvent.mu64ParentBodyId));
             const s32 liChildBodyIndex  = mBodyData.GetIndexFromGameID(RigidBodyId(lrEvent.mu64ChildBodyId));
-            CGS_ASSERT(liParentBodyIndex != -1, "liParentBodyIndex != -1");   // .cpp:1506
-            CGS_ASSERT(liChildBodyIndex  != -1, "liChildBodyIndex != -1");    // .cpp:1507
+            CGS_ASSERT_AT(liParentBodyIndex != -1, "liParentBodyIndex != -1", KAC_ARTIST_ASSERT_SOURCE, 1506);   // .cpp:1506
+            CGS_ASSERT_AT(liChildBodyIndex  != -1, "liChildBodyIndex != -1", KAC_ARTIST_ASSERT_SOURCE, 1507);    // .cpp:1507
 
             rw_physics::RigidBody* const lpParentBody = mBodyData.GetRigidBody(liParentBodyIndex);
             rw_physics::RigidBody* const lpChildBody  = mBodyData.GetRigidBody(liChildBodyIndex);
-            CGS_ASSERT(lpParentBody != 0, "lpParentBody");             // .cpp:1516
-            CGS_ASSERT(lpChildBody  != 0, "lpChildBody");              // .cpp:1517
+            CGS_ASSERT_AT(lpParentBody != 0, "lpParentBody", KAC_ARTIST_ASSERT_SOURCE, 1516);             // .cpp:1516
+            CGS_ASSERT_AT(lpChildBody  != 0, "lpChildBody", KAC_ARTIST_ASSERT_SOURCE, 1517);              // .cpp:1517
 
             // The console copies both payloads out of the queue element onto the stack first
             // (8x ld/std from event+0x70, then 5x lvx128 from event+0x20) and passes those
@@ -1709,7 +1709,7 @@ namespace CgsPhysics
             const JointId lGameId = { lrEvent.mu64Id };
             const s32 liJointIndex = mJointData.AddJoint(0, lFrames, lLimits,
                                                          lGameId);
-            CGS_ASSERT(liJointIndex != -1, "liJointIndex != -1");            // .cpp:1521
+            CGS_ASSERT_AT(liJointIndex != -1, "liJointIndex != -1", KAC_ARTIST_ASSERT_SOURCE, 1521);            // .cpp:1521
 
             // ⚠️ mpJointedPairs (+0x47D0), not mpDrivenPairs (+0x47D4). The console reads
             // `lwz r3, 0x47D0(r23)` here and the same slot again in ProcessRemoveJointQueue.
@@ -1721,17 +1721,17 @@ namespace CgsPhysics
             // The eleven validation tripwires, in the console's own order. The inlined lane
             // counts type each one: four `vspltw` for a Quaternion, three for a Vector3, one
             // for an f32.
-            CGS_ASSERT(rw::math::vpu::IsValid(lpFrames->GetChildAngularFrame()),   "RwMathVPU::IsValid( lpFrames->GetChildAngularFrame() )");   // .cpp:1529
-            CGS_ASSERT(rw::math::vpu::IsValid(lpFrames->GetParentAngularFrame()),  "RwMathVPU::IsValid( lpFrames->GetParentAngularFrame() )");  // .cpp:1530
-            CGS_ASSERT(rw::math::vpu::IsValid(lpFrames->GetParentLinearFrame()),   "RwMathVPU::IsValid( lpFrames->GetParentLinearFrame() )");   // .cpp:1531
-            CGS_ASSERT(rw::math::vpu::IsValid(lpFrames->GetParentPosition()),      "RwMathVPU::IsValid( lpFrames->GetParentPosition() )");      // .cpp:1532
-            CGS_ASSERT(rw::math::vpu::IsValid(lpLimits->GetAngularVelocityLimit()), "RwMathVPU::IsValid( lpLimits->GetAngularVelocityLimit() )"); // .cpp:1535
-            CGS_ASSERT(rw::math::vpu::IsValid(lpLimits->GetLinearVelocityLimit()),  "RwMathVPU::IsValid( lpLimits->GetLinearVelocityLimit() )");  // .cpp:1536
-            CGS_ASSERT(rw::math::vpu::IsValid(lpLimits->GetPositionLimit()),        "RwMathVPU::IsValid( lpLimits->GetPositionLimit() )");        // .cpp:1537
-            CGS_ASSERT(rw::math::fpu::IsValid(lpLimits->GetTwistLimit()),           "RwMathVPU::IsValid( lpLimits->GetTwistLimit() )");           // .cpp:1538
-            CGS_ASSERT(rw::math::fpu::IsValid(lpLimits->GetTwistAngle()),           "RwMathVPU::IsValid( lpLimits->GetTwistAngle() )");           // .cpp:1539
-            CGS_ASSERT(rw::math::fpu::IsValid(lpLimits->GetSwingLimit()),           "RwMathVPU::IsValid( lpLimits->GetSwingLimit() )");           // .cpp:1540
-            CGS_ASSERT(rw::math::fpu::IsValid(lpLimits->GetSwingAngle()),           "RwMathVPU::IsValid( lpLimits->GetSwingAngle() )");           // .cpp:1541
+            CGS_ASSERT_AT(rw::math::vpu::IsValid(lpFrames->GetChildAngularFrame()),   "RwMathVPU::IsValid( lpFrames->GetChildAngularFrame() )", KAC_ARTIST_ASSERT_SOURCE, 1529);   // .cpp:1529
+            CGS_ASSERT_AT(rw::math::vpu::IsValid(lpFrames->GetParentAngularFrame()),  "RwMathVPU::IsValid( lpFrames->GetParentAngularFrame() )", KAC_ARTIST_ASSERT_SOURCE, 1530);  // .cpp:1530
+            CGS_ASSERT_AT(rw::math::vpu::IsValid(lpFrames->GetParentLinearFrame()),   "RwMathVPU::IsValid( lpFrames->GetParentLinearFrame() )", KAC_ARTIST_ASSERT_SOURCE, 1531);   // .cpp:1531
+            CGS_ASSERT_AT(rw::math::vpu::IsValid(lpFrames->GetParentPosition()),      "RwMathVPU::IsValid( lpFrames->GetParentPosition() )", KAC_ARTIST_ASSERT_SOURCE, 1532);      // .cpp:1532
+            CGS_ASSERT_AT(rw::math::vpu::IsValid(lpLimits->GetAngularVelocityLimit()), "RwMathVPU::IsValid( lpLimits->GetAngularVelocityLimit() )", KAC_ARTIST_ASSERT_SOURCE, 1535); // .cpp:1535
+            CGS_ASSERT_AT(rw::math::vpu::IsValid(lpLimits->GetLinearVelocityLimit()),  "RwMathVPU::IsValid( lpLimits->GetLinearVelocityLimit() )", KAC_ARTIST_ASSERT_SOURCE, 1536);  // .cpp:1536
+            CGS_ASSERT_AT(rw::math::vpu::IsValid(lpLimits->GetPositionLimit()),        "RwMathVPU::IsValid( lpLimits->GetPositionLimit() )", KAC_ARTIST_ASSERT_SOURCE, 1537);        // .cpp:1537
+            CGS_ASSERT_AT(rw::math::fpu::IsValid(lpLimits->GetTwistLimit()),           "RwMathVPU::IsValid( lpLimits->GetTwistLimit() )", KAC_ARTIST_ASSERT_SOURCE, 1538);           // .cpp:1538
+            CGS_ASSERT_AT(rw::math::fpu::IsValid(lpLimits->GetTwistAngle()),           "RwMathVPU::IsValid( lpLimits->GetTwistAngle() )", KAC_ARTIST_ASSERT_SOURCE, 1539);           // .cpp:1539
+            CGS_ASSERT_AT(rw::math::fpu::IsValid(lpLimits->GetSwingLimit()),           "RwMathVPU::IsValid( lpLimits->GetSwingLimit() )", KAC_ARTIST_ASSERT_SOURCE, 1540);           // .cpp:1540
+            CGS_ASSERT_AT(rw::math::fpu::IsValid(lpLimits->GetSwingAngle()),           "RwMathVPU::IsValid( lpLimits->GetSwingAngle() )", KAC_ARTIST_ASSERT_SOURCE, 1541);           // .cpp:1541
 
             rw_physics::Joint* const lpJoint =
                 mpSimulation->AddJoint(lpParentBody, lpChildBody, lpFrames, lpLimits);
@@ -2022,7 +2022,7 @@ namespace CgsPhysics
                            "Attempting to remove a body which is going to be updated ");   // .cpp:1197
             }
 
-            CGS_ASSERT(lpBody != NULL, "lpRwBody");   // .cpp:1202
+            CGS_ASSERT_AT(lpBody != NULL, "lpRwBody", KAC_ARTIST_ASSERT_SOURCE, 1202);   // .cpp:1202
 
             mpSimulation->RemoveRigidBody(lpBody);
             mBodyData.SetFree(liBodyIndex);   // inlined on the console: .cpp:2504 + the sentinel store
@@ -2122,7 +2122,7 @@ namespace CgsPhysics
 
             // Inlined checked accessor (h:594/h:595 fire from this frame on the console).
             rw_physics::RigidBody* const lpBody = mBodyData.GetRigidBody(liBodyIndex);
-            CGS_ASSERT(lpBody != NULL, "lpBody");   // .cpp:1466
+            CGS_ASSERT_AT(lpBody != NULL, "lpBody", KAC_ARTIST_ASSERT_SOURCE, 1466);   // .cpp:1466
 
             lpBody->SetTransform(lrEvent.mTransform);           // 0x828A3E28..0x828A3FAC
             if (lpBody->GetInertia() != NULL)                   // `lwz 0x5C` guard, 0x828A3FB0
@@ -2227,7 +2227,7 @@ namespace CgsPhysics
             }
 
             rw_physics::RigidBody* const lpBody = mBodyData.GetRigidBody(liBodyIndex);   // called @0x8289D020
-            CGS_ASSERT(lpBody != NULL, "lpBody");   // .cpp:1405
+            CGS_ASSERT_AT(lpBody != NULL, "lpBody", KAC_ARTIST_ASSERT_SOURCE, 1405);   // .cpp:1405
 
             lpBody->AddForce(lrEvent.mForce, rw_physics::WORLD_SPACE);   // 0x828A6C1C..0x828A6C7C
 
@@ -2465,11 +2465,11 @@ namespace CgsPhysics
             {
                 CGS_ASSERT(lbEitherActive, "Rigid Body A: ");   // .cpp:1302 -- fire-and-continue
             }
-            CGS_ASSERT(lpBodyB != NULL, "lpBodyB");             // .cpp:1307 -- fire-and-continue
+            CGS_ASSERT_AT(lpBodyB != NULL, "lpBodyB", KAC_ARTIST_ASSERT_SOURCE, 1307);             // .cpp:1307 -- fire-and-continue
 
             // Bump-allocate the record (the inlined Simulation::GetFreeContact, 0x828A36B0).
             rw_physics::Contact* const lpContact = mpSimulation->GetFreeContact();
-            CGS_ASSERT(lpContact != NULL, "lpContact");         // .cpp:1312 -- fire-and-continue,
+            CGS_ASSERT_AT(lpContact != NULL, "lpContact", KAC_ARTIST_ASSERT_SOURCE, 1312);         // .cpp:1312 -- fire-and-continue,
                                                                 // straight into the fill, as shipped
 
             // The ~200-instruction VMX fill, 0x828A3708..0x828A39B4 -- transcribed as the
@@ -2718,7 +2718,7 @@ namespace CgsPhysics
             const rw_physics::JointJacobianSpy* const lpSpy = mpSimulation->GetJointSpy(liSpy);
 
             const s32 liJointIndex = static_cast<s32>(lpSpy->mpJoint->GetTag());   // `lwz 0x18(joint)`
-            CGS_ASSERT(liJointIndex != -1, "liJointIndex != -1");       // .cpp:2220 -- fire-and-continue
+            CGS_ASSERT_AT(liJointIndex != -1, "liJointIndex != -1", KAC_ARTIST_ASSERT_SOURCE, 2220);       // .cpp:2220 -- fire-and-continue
 
             // Streamed on the console (" Joint ptr: <p> Joint Index: <i> Child ptr: <c>
             // Parent ptr: <p>\n" -- the two body pointers read but only streamed);
@@ -2793,7 +2793,7 @@ namespace CgsPhysics
             // tripwires are provably true under the IsSlotUsed guard (the GetJoint folding
             // precedent in ProcessRemoveRigidBodyQueue above).
             rw_physics::RigidBody* const lpBody = mBodyData.GetRigidBody(liSlot);
-            CGS_ASSERT(lpBody != NULL, "lpRigidBody != NULL");          // .cpp:2371 -- fire-and-continue
+            CGS_ASSERT_AT(lpBody != NULL, "lpRigidBody != NULL", KAC_ARTIST_ASSERT_SOURCE, 2371);          // .cpp:2371 -- fire-and-continue
 
             rw::math::vpu::Vector3 lPosition = lpBody->GetPosition();   // `lvx128 body+0x10` (mCom row)
             lPosition.mV = __vminfp(__vmaxfp(lPosition.mV, KV_MIN_POSITION.mV), KV_MAX_POSITION.mV);
@@ -2844,8 +2844,8 @@ namespace CgsPhysics
             const s32 liTag = static_cast<s32>(lpBody->GetTag());          // `lwz 0x6C(body)`
 
             // The slot table and the simulation must agree about who lives where.
-            CGS_ASSERT(mBodyData.GetRigidBody(liTag) == lpBody, "Rigid Body Mapping Error!\n");   // .cpp:2940
-            CGS_ASSERT(liTag < RigidBodyData::KI_SIZE, "Body tag is not a valid part index.");    // .cpp:2941 (streamed; plain-literal)
+            CGS_ASSERT_AT(mBodyData.GetRigidBody(liTag) == lpBody, "Rigid Body Mapping Error!\n", KAC_ARTIST_ASSERT_SOURCE, 2940);   // .cpp:2940
+            CGS_ASSERT_STREAM_AT(liTag < RigidBodyData::KI_SIZE, "Body tag is not a valid part index.", KAC_ARTIST_ASSERT_SOURCE, 2941);    // .cpp:2941 (streamed; plain-literal)
 
             if (lpBody->GetCoolDown() < luCoolDown)      // `lwz 0xAC(body)` -- still warm
             {
@@ -2909,7 +2909,7 @@ namespace CgsPhysics
 
         while (liCursor != -1)
         {
-            CGS_ASSERT(liDepth != liMaxDepth - 1, "About to run out of depth\n");   // .cpp:3021 -- fire-and-continue
+            CGS_ASSERT_AT(liDepth != liMaxDepth - 1, "About to run out of depth\n", KAC_ARTIST_ASSERT_SOURCE, 3021);   // .cpp:3021 -- fire-and-continue
             s32 liPendingHead = -1;    // var_1A8 -- the next pass's chain
 
             do
@@ -2919,7 +2919,7 @@ namespace CgsPhysics
                 {
                     if (liDepth > 0)
                     {
-                        CGS_ASSERT(liNumBodies <= liMaxBodies, "Body limit reached\n");   // .cpp:3030
+                        CGS_ASSERT_AT(liNumBodies <= liMaxBodies, "Body limit reached\n", KAC_ARTIST_ASSERT_SOURCE, 3030);   // .cpp:3030
                         return;
                     }
                 }
@@ -2957,7 +2957,7 @@ namespace CgsPhysics
                     ++liNumPairs;
                     if (liNumPairs > liMaxPairs)
                     {
-                        CGS_ASSERT(liNumPairs <= liMaxPairs, "Pair limit reached\n");   // .cpp:3075
+                        CGS_ASSERT_AT(liNumPairs <= liMaxPairs, "Pair limit reached\n", KAC_ARTIST_ASSERT_SOURCE, 3075);   // .cpp:3075
                         return;
                     }
                     mpContactPairs->SetPairFlags(lIt.GetPairIndex(), 0);   // `stw 0` on link0's flags

@@ -90,7 +90,7 @@ void SpeedStreamEffect::AttachController(CgsSound::Logic::EffectBase* apControll
 // ---------------------------------------------------------------------------
 void SpeedStreamEffect::UpdateParams(f32 /*afTimeStep*/)
 {
-    CGS_ASSERT(mpSpeedStreamControl != 0, "mpSpeedStreamControl");
+    CGS_ASSERT_AT(mpSpeedStreamControl != 0, "mpSpeedStreamControl", BRN_SPEEDSTREAMEFFECT_CPP_FILE, 350);
 
     const CgsSound::Utils::DataPoint<bool>& lrSpeedStream =
         mpSpeedStreamControl->GetSpeedStreamStatus();
@@ -119,7 +119,7 @@ void SpeedStreamEffect::UpdateParams(f32 /*afTimeStep*/)
         BrnSound::Logic::Streaming::StreamingStateManager* lpStreamingStateMan =
             static_cast<BrnSound::Logic::Streaming::StreamingStateManager*>(
                 lpModule->GetEnvironment().GetStateManager(6));
-        CGS_ASSERT(lpStreamingStateMan != 0, "lpStreamingStateMan");
+        CGS_ASSERT_AT(lpStreamingStateMan != 0, "lpStreamingStateMan", BRN_SPEEDSTREAMEFFECT_CPP_FILE, 375);
         lpStreamingStateMan->PostStreamRequest(
             BrnSound::Logic::Streaming::StreamRequest(this, 1, 0.1f));
 
@@ -130,7 +130,7 @@ void SpeedStreamEffect::UpdateParams(f32 /*afTimeStep*/)
         BrnSound::Logic::Streaming::StreamingStateManager* lpStreamingStateMan =
             static_cast<BrnSound::Logic::Streaming::StreamingStateManager*>(
                 lpModule->GetEnvironment().GetStateManager(6));
-        CGS_ASSERT(lpStreamingStateMan != 0, "lpStreamingStateMan");
+        CGS_ASSERT_AT(lpStreamingStateMan != 0, "lpStreamingStateMan", BRN_SPEEDSTREAMEFFECT_CPP_FILE, 386);
         lpStreamingStateMan->PostStreamRequest(
             BrnSound::Logic::Streaming::StreamStopRequest(this, 0.0f));
 

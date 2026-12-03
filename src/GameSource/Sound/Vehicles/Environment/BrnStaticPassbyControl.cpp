@@ -227,7 +227,7 @@ void StaticPassbyControl::ProcessPassbys(Vector3 lvPosition, f32 afSpeed,
 void StaticPassbyControl::TriggerPassby(const BrnSound::World::StaticSoundEntity& arEntity)
 {
     const s32 liType = arEntity.GetType();
-    CGS_ASSERT(liType < 19, "lePassbyType < ePassbyTypes::MaxPassbyTypes");
+    CGS_ASSERT_AT(liType < 19, "lePassbyType < ePassbyTypes::MaxPassbyTypes", BRN_STATICPASSBYCONTROL_CPP_FILE, 247);
     const Vector3 lPosition = arEntity.GetPos();
     if (mafHistoryTimeouts[liType].Record(lPosition))
     {

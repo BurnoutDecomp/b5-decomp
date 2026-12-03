@@ -939,8 +939,8 @@ namespace Vehicle
                 }
                 else
                 {
-                    CGS_ASSERT(vpu::IsValid(GetLinearVelocity()),
-                               "IsValid(GetLinearVelocity())");             // :1298
+                    CGS_ASSERT_AT(vpu::IsValid(GetLinearVelocity()),
+                               "IsValid(GetLinearVelocity())", KAC_RACECARPHYSICS_FILE, 1298);             // :1298
 
                     // launch direction: the flattened heading, transform-forward fallback at a
                     // standstill, unit .y forced to flt_82FB7E28 (== 0.0, dev-watch slot).
@@ -953,12 +953,12 @@ namespace Vehicle
 
                     Vector3 lvPush = vpu::Normalize(lvDir);            // vrsqrte + 2 NR steps
                     lvPush.mV.y = KF_BOUNCE_AIRRAM_FACTOR_DEV /* flt_82FB7E28 == 0.0 */;
-                    CGS_ASSERT(vpu::IsValid(lvPush), "IsValid(lPush)"); // :1310
+                    CGS_ASSERT_AT(vpu::IsValid(lvPush), "IsValid(lPush)", KAC_RACECARPHYSICS_FILE, 1310); // :1310
 
                     lvPush = vpu::Mult(lvPush, KF_LAUNCH_PUSH_SPEED);  // * flt_82F2A2A0 (20.0)
                     SetLinearVelocity(lvPush);   // stvx128 -> +0x50 (overwrite: the "double impulse")
-                    CGS_ASSERT(vpu::IsValid(GetLinearVelocity()),
-                               "IsValid(GetLinearVelocity())");         // :1314
+                    CGS_ASSERT_AT(vpu::IsValid(GetLinearVelocity()),
+                               "IsValid(GetLinearVelocity())", KAC_RACECARPHYSICS_FILE, 1314);         // :1314
 
                     // AddAirRam: input-space 5130 when the ANGULAR velocity's .y is >= 0, 3082
                     // otherwise. 6-arg DWARF form: flags, factor, decay, customImpulse,
@@ -979,8 +979,8 @@ namespace Vehicle
         msPlayerParams.mbDisableShowtime  = false;               // byte_82FB84B0 = 0
         msPlayerParams.mfPlayerCarStrength = lfPlayerCarStrength; // lfShowtimePlayerCarStrength = param_1
 
-        CGS_ASSERT(lfPlayerCarDamageLimit > 0.0f && lfPlayerCarDamageLimit < 100.0f,
-                   "lfPlayerCarDamageLimit > 0.0f && lfPlayerCarDamageLimit < 100.0f");   // :1356
+        CGS_ASSERT_AT(lfPlayerCarDamageLimit > 0.0f && lfPlayerCarDamageLimit < 100.0f,
+                   "lfPlayerCarDamageLimit > 0.0f && lfPlayerCarDamageLimit < 100.0f", KAC_RACECARPHYSICS_FILE, 1356);   // :1356
         msPlayerParams.mfDamageBudget = KF_DAMAGE_BUDGET_SCALE * lfPlayerCarDamageLimit;   // flt_82F2A2C8 * limit
     }
 
@@ -1107,8 +1107,8 @@ namespace Vehicle
                                                bool lbUnused)
     {
         (void)lbUnused;   // r5: saved by the prologue, never read (register census @0x825FFBD8)
-        CGS_ASSERT(IsPlayerVehicleActuallyInShowtime(),
-                   "IsPlayerVehicleActuallyInShowtime()");   // :754 (vcall vtbl+0x14)
+        CGS_ASSERT_AT(IsPlayerVehicleActuallyInShowtime(),
+                   "IsPlayerVehicleActuallyInShowtime()", KAC_RACECARPHYSICS_FILE, 754);   // :754 (vcall vtbl+0x14)
 
         // "bouncing" = the aftertouch enable released (0 >= enable) OR speed below 3.0 m/s.
         bool lbBouncing = false;
@@ -1178,7 +1178,7 @@ namespace Vehicle
         {
             Vector3 lvAirRamDir = vpu::GetVector3_YAxis();   // v127 default = unk_82181510
             f32 lfAirRamFactor  = KF_BOUNCE_AIRRAM_FACTOR_DEV;   // flt_82FB7E2C (0.0 -> no ram)
-            CGS_ASSERT(mbPlayerCarInShowtime, "mbPlayerCarInShowtime");   // :1499
+            CGS_ASSERT_AT(mbPlayerCarInShowtime, "mbPlayerCarInShowtime", KAC_RACECARPHYSICS_FILE, 1499);   // :1499
 
             if (msPlayerParams.mbBounceBoosting)   // lbBounceBoosting
             {
@@ -1266,7 +1266,7 @@ namespace Vehicle
     {
         (void)lpControls;   // r4: in the DWARF signature, never read by the body
         (void)lvfEnable;    // v2: in the DWARF signature, never read by the body
-        CGS_ASSERT(mbPlayerCarInShowtime, "mbPlayerCarInShowtime");   // :1036
+        CGS_ASSERT_AT(mbPlayerCarInShowtime, "mbPlayerCarInShowtime", KAC_RACECARPHYSICS_FILE, 1036);   // :1036
 
         s32 liBest = -1;
         f32 lfBestWeight = FLT_MAX;   // FLT_MAX seed
@@ -1448,12 +1448,12 @@ namespace Vehicle
         // the aftertouch force a vertical component the console never applies.)
         Vector3 lvCameraX = lpCameraMatrix->xAxis;
         lvCameraX.mV.y = 0.0f;                                        // @0x8262EC70
-        CGS_ASSERT(vpu::MagnitudeSquared(lvCameraX) > 0.0f,
-                   "RwMath::MagnitudeSquared(lCameraX) > 0.0f");
+        CGS_ASSERT_AT(vpu::MagnitudeSquared(lvCameraX) > 0.0f,
+                   "RwMath::MagnitudeSquared(lCameraX) > 0.0f", KAC_RACECARPHYSICS_FILE, 519);
         Vector3 lvCameraZ = lpCameraMatrix->zAxis;
         lvCameraZ.mV.y = 0.0f;                                        // @0x8262ED14
-        CGS_ASSERT(vpu::MagnitudeSquared(lvCameraZ) > 0.0f,
-                   "RwMath::MagnitudeSquared(lCameraZ) > 0.0f");
+        CGS_ASSERT_AT(vpu::MagnitudeSquared(lvCameraZ) > 0.0f,
+                   "RwMath::MagnitudeSquared(lCameraZ) > 0.0f", KAC_RACECARPHYSICS_FILE, 527);
         lvCameraX = vpu::Normalize(lvCameraX);                     // v122 @0x8262ED5C
         lvCameraZ = vpu::Normalize(lvCameraZ);                     // v123 @0x8262EDD8
 
@@ -1758,8 +1758,8 @@ namespace Vehicle
         static const f32 KF_CRUSH_BAND_LO = 0.4f;   // flt_82F2A2B8
         static const f32 KF_CRUSH_BAND_HI = 1.0f;   // flt_82F2A2BC
 
-        CGS_ASSERT(mbPlayerCarInShowtime, "mbPlayerCarInShowtime");   // :1157
-        CGS_ASSERT(lpDeformationState != 0, "lpDeformationState");   // :1158
+        CGS_ASSERT_AT(mbPlayerCarInShowtime, "mbPlayerCarInShowtime", KAC_RACECARPHYSICS_FILE, 1157);   // :1157
+        CGS_ASSERT_AT(lpDeformationState != 0, "lpDeformationState", KAC_RACECARPHYSICS_FILE, 1158);   // :1158
 
         const u8 luNumSensors = lpDeformationState->mu8NumSensors;    // lbz +0x6A4
         msPlayerParams.mu8NumBounceSensors = luNumSensors;                        // byte_82FB8590

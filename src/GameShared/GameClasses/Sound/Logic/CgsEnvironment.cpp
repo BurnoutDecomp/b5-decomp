@@ -220,7 +220,7 @@ static void NotifyStateAndEffects(State* apState,
 
 void Environment::Notify(const CgsSound::Io::MessageHeader* apkMessage) const
 {
-    CGS_ASSERT(apkMessage != 0, "lpMessageHeader");
+    CGS_ASSERT_AT(apkMessage != 0, "lpMessageHeader", CGS_ENVIRONMENT_CPP_FILE, 234);
     if (!apkMessage)
         return;
 

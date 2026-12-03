@@ -39,7 +39,7 @@
 
 #include <cstring>
 #include <new>      // placement new (the in-carve construct)
-
+#define CGS_ARTIST_CGSAEMSFACTORY_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/AEMS/CgsAemsFactory.cpp"
 namespace CgsSound
 {
 namespace Playback
@@ -116,7 +116,7 @@ AemsFactory::AemsFactory(Environment& arEnvironment, const AemsFactorySpec& akrS
     // The CSIS integration tail:
     //  1. Csis::System::IsInited @0x82B10040, asserted (console fires when the
     //     low byte is zero).
-    CGS_ASSERT(Csis::System::IsInited() != 0, "Csis::System::IsInited()");
+    CGS_ASSERT_AT(Csis::System::IsInited() != 0, "Csis::System::IsInited()", CGS_ARTIST_CGSAEMSFACTORY_FILE, 74);
     //  2. The console materializes &CsisPrint (the static one-arg callback --
     //     the ABI-corrected shape) and calls 0x82B0F1B8 with it. That callee's
     //     own dossier is a two-instruction `li r3,0; blr` leaf: it neither

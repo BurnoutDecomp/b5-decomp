@@ -11,7 +11,7 @@
 
 #include <cmath>   // std::fabs (the vandc sign-mask lowering)
 #include <vectorintrinsics.h>
-
+#define CGS_ARTIST_BRNVEHICLEDRIVER_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/VehiclePhysics/BrnVehicleDriver.cpp"
 namespace BrnPhysics
 {
 namespace Vehicle
@@ -197,8 +197,8 @@ namespace Vehicle
             const f32 lfD1 = vpu::MagnitudeSquared(lvRow1) - 1.0f;
             const f32 lfD2 = vpu::MagnitudeSquared(lvRow2) - 1.0f;
             const f32 lfError = lfD0 * lfD0 + lfD1 * lfD1 + lfD2 * lfD2;
-            CGS_ASSERT(!(std::fabs(lfError) > KF_NORMALISED_TOLERANCE),
-                       "Slerped race car transform is not normalised");
+            CGS_ASSERT_STREAM_AT(!(std::fabs(lfError) > KF_NORMALISED_TOLERANCE),
+                "Slerped race car transform is not normalised", CGS_ARTIST_BRNVEHICLEDRIVER_FILE, 219);
         }
 
         // ----- tripwire 2: the 3x3 is orthogonal, i.e. M*M^T == I (BrnVehicleDriver.cpp:220) -----
@@ -220,8 +220,8 @@ namespace Vehicle
             const f32 lfError = (lfP00 * lfP00 + lfP01 * lfP01 + lfP02 * lfP02)
                               + (lfP10 * lfP10 + lfP11 * lfP11 + lfP12 * lfP12)
                               + (lfP20 * lfP20 + lfP21 * lfP21 + lfP22 * lfP22);
-            CGS_ASSERT(!(std::fabs(lfError) > KF_ORTHOGONAL_TOLERANCE),
-                       "Slerped race car transform is not orthogonal");
+            CGS_ASSERT_STREAM_AT(!(std::fabs(lfError) > KF_ORTHOGONAL_TOLERANCE),
+                "Slerped race car transform is not orthogonal", CGS_ARTIST_BRNVEHICLEDRIVER_FILE, 220);
         }
 
         --mi8NumOfInterpSteps;
@@ -296,13 +296,13 @@ namespace Vehicle
                                                   const Vector3 lCatchupAngularVelocity,
                                                   bool lbSnap)
     {
-        CGS_ASSERT(lpVehicle != NULL, "lpVehicle != NULL");                                   // :249
-        CGS_ASSERT(vpu::IsValid(lCatchupTransformGraphicsSpace),
-                   "RwMathVPU::IsValid( lCatchupTransformGraphicsSpace )");                   // :250
-        CGS_ASSERT(vpu::IsValid(lCatchupLinearVelocity),
-                   "RwMathVPU::IsValid( lCatchupLinearVelocity )");                           // :251
-        CGS_ASSERT(vpu::IsValid(lCatchupAngularVelocity),
-                   "RwMathVPU::IsValid( lCatchupAngularVelocity )");                          // :252
+        CGS_ASSERT_AT(lpVehicle != NULL, "lpVehicle != NULL", CGS_ARTIST_BRNVEHICLEDRIVER_FILE, 249);                                   // :249
+        CGS_ASSERT_AT(vpu::IsValid(lCatchupTransformGraphicsSpace),
+                   "RwMathVPU::IsValid( lCatchupTransformGraphicsSpace )", CGS_ARTIST_BRNVEHICLEDRIVER_FILE, 250);                   // :250
+        CGS_ASSERT_AT(vpu::IsValid(lCatchupLinearVelocity),
+                   "RwMathVPU::IsValid( lCatchupLinearVelocity )", CGS_ARTIST_BRNVEHICLEDRIVER_FILE, 251);                           // :251
+        CGS_ASSERT_AT(vpu::IsValid(lCatchupAngularVelocity),
+                   "RwMathVPU::IsValid( lCatchupAngularVelocity )", CGS_ARTIST_BRNVEHICLEDRIVER_FILE, 252);                          // :252
 
         bool lbSnapToPosition = lbSnap;                                                       // `mr r7, r26`
 
@@ -350,9 +350,9 @@ namespace Vehicle
             const Matrix44Affine lCurrentVehicleTransform = lpVehicle->GetTransform();
             mSlerpTransform = vpu::Mult(mCatchupTargetTransform,
                                         vpu::InverseOfMatrixWithOrthonormal3x3(lCurrentVehicleTransform));
-            CGS_ASSERT(vpu::IsValid(mSlerpTransform), "RwMathVPU::IsValid( mSlerpTransform )");     // :310
-            CGS_ASSERT(vpu::IsValid(lCurrentVehicleTransform),
-                       "RwMathVPU::IsValid( lCurrentVehicleTransform )");                           // :311
+            CGS_ASSERT_AT(vpu::IsValid(mSlerpTransform), "RwMathVPU::IsValid( mSlerpTransform )", CGS_ARTIST_BRNVEHICLEDRIVER_FILE, 310);     // :310
+            CGS_ASSERT_AT(vpu::IsValid(lCurrentVehicleTransform),
+                       "RwMathVPU::IsValid( lCurrentVehicleTransform )", CGS_ARTIST_BRNVEHICLEDRIVER_FILE, 311);                           // :311
 
             mi8NumOfInterpSteps = ki8NumNetworkSlerpSteps;
 
@@ -363,13 +363,13 @@ namespace Vehicle
                                          1.0f / static_cast<f32>(ki8NumNetworkSlerpSteps),
                                          &lUnusedAngle);                                            // 0x825FF6C4
             mSlerpTransform = vpu::OrthoNormalize3x3(mSlerpTransform);                              // 0x825FF6F4
-            CGS_ASSERT(vpu::IsValid(mSlerpTransform), "RwMathVPU::IsValid( mSlerpTransform )");     // :325
+            CGS_ASSERT_AT(vpu::IsValid(mSlerpTransform), "RwMathVPU::IsValid( mSlerpTransform )", CGS_ARTIST_BRNVEHICLEDRIVER_FILE, 325);     // :325
         }
 
-        CGS_ASSERT(vpu::IsNormal3x3(mSlerpTransform, KF_SLERP_NORMALISED_TOLERANCE),
-                   "Slerp transform is not normalised");                                            // :328
-        CGS_ASSERT(vpu::IsOrthogonal3x3(mSlerpTransform, KF_SLERP_ORTHOGONAL_TOLERANCE),
-                   "Slerp transform is not orthogonal");                                            // :329
+        CGS_ASSERT_STREAM_AT(vpu::IsNormal3x3(mSlerpTransform, KF_SLERP_NORMALISED_TOLERANCE),
+            "Slerp transform is not normalised", CGS_ARTIST_BRNVEHICLEDRIVER_FILE, 328);                                            // :328
+        CGS_ASSERT_STREAM_AT(vpu::IsOrthogonal3x3(mSlerpTransform, KF_SLERP_ORTHOGONAL_TOLERANCE),
+            "Slerp transform is not orthogonal", CGS_ARTIST_BRNVEHICLEDRIVER_FILE, 329);                                            // :329
     }
 }
 }

@@ -91,7 +91,7 @@ namespace Playback
         std::memset(mpPannerVoice, 0, sizeof(mpPannerVoice));
         std::memset(mpPan2D, 0, sizeof(mpPan2D));
         std::memset(mafPreviousAzimuths, 0, sizeof(mafPreviousAzimuths));
-        CGS_ASSERT(mpPlayerVoice, "mpPlayerVoice");
+        CGS_ASSERT_AT(mpPlayerVoice, "mpPlayerVoice", CGS_ARTIST_FILE, 97);
         mpPlayerVoice->AddSamplePlayer(this);
     }
 

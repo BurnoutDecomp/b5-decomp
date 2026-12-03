@@ -165,7 +165,7 @@
 // containers\./CgsBitArray.h, e.g. PropManager::HasPartJustBeenRemoved 0x825DE930): see CgsBitArray.h.
 #define CGS_ARTIST_CGSBITARRAY_NESTED_INCLUDE
 #include "GameSource/Physics/PropManager/BrnPropManager.h"
-
+#define CGS_ARTIST_BRNPROPMANAGER_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/PropManager/BrnPropManager.cpp"
 #include "GameSource/Resource/BrnResourceAllocator.h"   // BrnResource::GetDebugAllocator
 #include "rw/rwcore_structs.h"                          // rw::Resource / rw::ResourceDescriptor
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"               // CGS_ASSERT + ARTIST locations
@@ -1227,8 +1227,8 @@ PropManager::SetupAndValidatePropContact(
                 }
                 else
                 {
-                    CGS_ASSERT( lpType->GetJointType() == KU8_JOINT_TYPE_TILT,
-                                "lpType->mu8JointType == BrnPhysics::Props::PropTypeData::E_TILT" ); // :1592
+                    CGS_ASSERT_AT( lpType->GetJointType() == KU8_JOINT_TYPE_TILT,
+                                "lpType->mu8JointType == BrnPhysics::Props::PropTypeData::E_TILT", CGS_ARTIST_BRNPROPMANAGER_FILE, 1592); // :1592
                     HandleContactWithTiltProp( lpPropInstance, liPhysicsIndex, lpType, lpRaceCar,
                                                lNormal, lPointOnProp, lPointOnOtherRigidBody,
                                                lpOutContact, lbPropIsEntityA, lfTimeStep );
@@ -2952,12 +2952,12 @@ const Vector3 K_EPSILON3 = Vector3( 0.001f, 0.001f, 0.001f );
             // tripwire, distinct from the `li r5,0x146` IsJointed() assert that GetJointIndex()
             // bakes in and that rides the by-name calls bracketing it
             // (0x82610674 / 0x826106C0).
-            CGS_ASSERT( liJointIndex != 0xff, "lpPropInstance->GetJointIndex() != 0xff" );
+            CGS_ASSERT_AT( liJointIndex != 0xff, "lpPropInstance->GetJointIndex() != 0xff", CGS_ARTIST_BRNPROPMANAGER_FILE, 1877);
 
             // .cpp:1878 (`li r5,0x756`). The CgsBitArray.h:203 "invalid index : i < 15" tripwire
             // around it is IsBitSet's own baked assert and rides the by-name call.
-            CGS_ASSERT( mUsedPropJoints.IsBitSet( static_cast<u32>( liJointIndex ) ),
-                        "mUsedPropJoints.IsBitSet( lpPropInstance->GetJointIndex() )" );
+            CGS_ASSERT_AT( mUsedPropJoints.IsBitSet( static_cast<u32>( liJointIndex ) ),
+                        "mUsedPropJoints.IsBitSet( lpPropInstance->GetJointIndex() )", CGS_ARTIST_BRNPROPMANAGER_FILE, 1878);
 
             // `addi r25, r18, 0x678` + the sld/or/stdx set @0x826107F4/0x8261088C..0x826108A0 ==
             // mBreakPropJoints.SetBit(jointIndex).
@@ -3151,11 +3151,11 @@ const Vector3 K_EPSILON3 = Vector3( 0.001f, 0.001f, 0.001f );
             // aDP4B5MainBurno_225 == BrnPropManager.cpp) -- the Tilt twin of the Lean body's
             // .cpp:1877 tripwire; again distinct from the `li r5,0x146` IsJointed() asserts that
             // bracket it (0x826110FC / 0x82611148).
-            CGS_ASSERT( liJointIndex != 0xff, "lpPropInstance->GetJointIndex() != 0xff" );
+            CGS_ASSERT_AT( liJointIndex != 0xff, "lpPropInstance->GetJointIndex() != 0xff", CGS_ARTIST_BRNPROPMANAGER_FILE, 1994);
 
             // .cpp:1995 (`li r5,0x7CB`).
-            CGS_ASSERT( mUsedPropJoints.IsBitSet( static_cast<u32>( liJointIndex ) ),
-                        "mUsedPropJoints.IsBitSet( lpPropInstance->GetJointIndex() )" );
+            CGS_ASSERT_AT( mUsedPropJoints.IsBitSet( static_cast<u32>( liJointIndex ) ),
+                        "mUsedPropJoints.IsBitSet( lpPropInstance->GetJointIndex() )", CGS_ARTIST_BRNPROPMANAGER_FILE, 1995);
 
             // `addi r23, r18, 0x678` + sld/or/stdx @0x8261127C/0x82611314..0x82611328.
             mBreakPropJoints.SetBit( static_cast<u32>( liJointIndex ) );
@@ -4612,20 +4612,20 @@ void PropManager::ReadUpdatedBodies(
             // :1041
             const s32 liPartIndex = static_cast<s32>( lRigidBodyId.GetIndex() );
 
-            CGS_ASSERT( liPartIndex != KI_PROP_INDEX_NOT_FOUND,
-                        "liPartIndex != KI_PROP_INDEX_NOT_FOUND" );                       // :1042
-            CGS_ASSERT( liPartIndex >= 0
+            CGS_ASSERT_AT( liPartIndex != KI_PROP_INDEX_NOT_FOUND,
+                        "liPartIndex != KI_PROP_INDEX_NOT_FOUND", CGS_ARTIST_BRNPROPMANAGER_FILE, 1042);                       // :1042
+            CGS_ASSERT_AT( liPartIndex >= 0
                         && liPartIndex < static_cast<int32_t>( KU_MAX_PHYSICAL_PROP_PARTS ),
-                        "liPartIndex >= 0 && liPartIndex < static_cast<int32_t>( KU_MAX_PHYSICAL_PROP_PARTS )" ); // :1043
+                        "liPartIndex >= 0 && liPartIndex < static_cast<int32_t>( KU_MAX_PHYSICAL_PROP_PARTS )", CGS_ARTIST_BRNPROPMANAGER_FILE, 1043); // :1043
 
             // :1045  `slwi r11,r27,6` == index * 64 == the CONSOLE PropPartInstance stride; the
             // slot is reached by NAME, not by that constant (AGENTS.md gotcha 1).
             PropPartInstance* lpPart = &mpaPartInstances[ liPartIndex ];
 
             // Owner tripwire #3 rides GetEntityId().GetValue().
-            CGS_ASSERT( static_cast<u32>( lRigidBodyId.GetEntityId() )
+            CGS_ASSERT_AT( static_cast<u32>( lRigidBodyId.GetEntityId() )
                             == lpPart->GetEntityId().GetValue(),
-                        "lpUpdateBodyEvent->mID.GetEntityId() == lpPart->GetEntityId().GetValue()" ); // :1047
+                        "lpUpdateBodyEvent->mID.GetEntityId() == lpPart->GetEntityId().GetValue()", CGS_ARTIST_BRNPROPMANAGER_FILE, 1047); // :1047
 
             lUpdatePropEvent.miTypeId = static_cast<s16>( lpPart->GetType() );
 
@@ -4657,11 +4657,11 @@ void PropManager::ReadUpdatedBodies(
             // :1078
             const s32 liPropIndex = static_cast<s32>( lRigidBodyId.GetIndex() );
 
-            CGS_ASSERT( liPropIndex != KI_PROP_INDEX_NOT_FOUND,
-                        "liPropIndex != KI_PROP_INDEX_NOT_FOUND" );                       // :1079
-            CGS_ASSERT( liPropIndex >= 0
+            CGS_ASSERT_AT( liPropIndex != KI_PROP_INDEX_NOT_FOUND,
+                        "liPropIndex != KI_PROP_INDEX_NOT_FOUND", CGS_ARTIST_BRNPROPMANAGER_FILE, 1079);                       // :1079
+            CGS_ASSERT_AT( liPropIndex >= 0
                         && liPropIndex < static_cast<int32_t>( KU_MAX_PHYSICAL_PROPS ),
-                        "liPropIndex >= 0 && liPropIndex < static_cast<int32_t>( KU_MAX_PHYSICAL_PROPS )" ); // :1080
+                        "liPropIndex >= 0 && liPropIndex < static_cast<int32_t>( KU_MAX_PHYSICAL_PROPS )", CGS_ARTIST_BRNPROPMANAGER_FILE, 1080); // :1080
 
             // :1082  `mulli r11,r27,0x70` == index * 112 == the CONSOLE PropInstance stride;
             // reached by name (AGENTS.md gotcha 1).
@@ -4731,9 +4731,9 @@ void PropManager::ReadUpdatedBodies(
             }
 
             // Owner tripwire #4 rides GetEntityId().GetValue().
-            CGS_ASSERT( static_cast<u32>( lRigidBodyId.GetEntityId() )
+            CGS_ASSERT_AT( static_cast<u32>( lRigidBodyId.GetEntityId() )
                             == lpProp->GetEntityId().GetValue(),
-                        "lpUpdateBodyEvent->mID.GetEntityId() == lpProp->GetEntityId().GetValue()" ); // :1109
+                        "lpUpdateBodyEvent->mID.GetEntityId() == lpProp->GetEntityId().GetValue()", CGS_ARTIST_BRNPROPMANAGER_FILE, 1109); // :1109
 
             // `lbz r11,0x6E(prop) ; cmplwi r11,1 ; blt / bne` -- a three-way on the movement
             // state: 0 promotes to 1 only once the body actually has velocity, 1 promotes to 2
@@ -5245,9 +5245,9 @@ void PropManager::AddContactResultsToQueue(
 
     // :2813 -- non-gating. s32 member against a u16 accessor under the console's SIGNED compare;
     // the cast keeps that signedness rather than letting the comparison go unsigned.
-    CGS_ASSERT( miNumPropsAddedToContactGen
+    CGS_ASSERT_AT( miNumPropsAddedToContactGen
                     == static_cast<s32>( lpCollisionGenerator->GetNumUsedResultLists() ),
-                "miNumPropsAddedToContactGen == lpContactGenerator->GetNumUsedResultLists()" );
+                "miNumPropsAddedToContactGen == lpContactGenerator->GetNumUsedResultLists()", CGS_ARTIST_BRNPROPMANAGER_FILE, 2813);
 
     // The bound is re-read every iteration (lhz through r29 at 0x82612F7C and 0x826131B4).
     for ( s32 liResultsList = 0;
@@ -5486,14 +5486,14 @@ void PropManager::DoPartWorldContactGeneration(
     typedef CgsSceneManager::CgsCollision::TriangleList             TriangleList;
 
     // BrnPropManager.cpp:2449 -- non-gating tripwire (the asm falls through).
-    CGS_ASSERT( lpContactGenerator != NULL, "lpContactGenerator != NULL" );
+    CGS_ASSERT_AT( lpContactGenerator != NULL, "lpContactGenerator != NULL", CGS_ARTIST_BRNPROPMANAGER_FILE, 2449);
 
     // lhz +0x64 / extsh: the event's slot member is s16, SIGN-extended into an s32 local.
     const s32 liPartIndex = lUpdatePartEvent.miPhysicsSlot;
 
-    CGS_ASSERT( liPartIndex >= 0, "liPartIndex >= 0" );                                   // :2466
-    CGS_ASSERT( liPartIndex < static_cast<s32>( KU_MAX_PHYSICAL_PROP_PARTS ),
-                "liPartIndex < static_cast< int32_t > ( KU_MAX_PHYSICAL_PROP_PARTS )" );  // :2467
+    CGS_ASSERT_AT( liPartIndex >= 0, "liPartIndex >= 0", CGS_ARTIST_BRNPROPMANAGER_FILE, 2466);                                   // :2466
+    CGS_ASSERT_AT( liPartIndex < static_cast<s32>( KU_MAX_PHYSICAL_PROP_PARTS ),
+                "liPartIndex < static_cast< int32_t > ( KU_MAX_PHYSICAL_PROP_PARTS )", CGS_ARTIST_BRNPROPMANAGER_FILE, 2467);  // :2467
 
     if ( HasPartJustBeenRemoved( lUpdatePartEvent.mEntityId, liPartIndex ) )
     {
@@ -5660,14 +5660,14 @@ void PropManager::DoPropInstanceWorldContactGeneration(
     typedef CgsSceneManager::CgsCollision::TriangleList             TriangleList;
 
     // BrnPropManager.cpp:2574 -- non-gating tripwire (the asm falls through).
-    CGS_ASSERT( lpContactGenerator != NULL, "lpContactGenerator != NULL" );
+    CGS_ASSERT_AT( lpContactGenerator != NULL, "lpContactGenerator != NULL", CGS_ARTIST_BRNPROPMANAGER_FILE, 2574);
 
     // lhz +0x64 / extsh: the event's slot member is s16, SIGN-extended into an s32 local.
     const s32 liPropIndex = lUpdatePropEvent.miPhysicsSlot;                       // DWARF :2576
 
-    CGS_ASSERT( liPropIndex >= 0, "liPropIndex >= 0" );                           // :2588
-    CGS_ASSERT( liPropIndex < static_cast<s32>( KU_MAX_PHYSICAL_PROPS ),
-                "liPropIndex < static_cast< int32_t > ( KU_MAX_PHYSICAL_PROPS )" ); // :2589
+    CGS_ASSERT_AT( liPropIndex >= 0, "liPropIndex >= 0", CGS_ARTIST_BRNPROPMANAGER_FILE, 2588);                           // :2588
+    CGS_ASSERT_AT( liPropIndex < static_cast<s32>( KU_MAX_PHYSICAL_PROPS ),
+                "liPropIndex < static_cast< int32_t > ( KU_MAX_PHYSICAL_PROPS )", CGS_ARTIST_BRNPROPMANAGER_FILE, 2589); // :2589
 
     if ( HasPropJustBeenRemoved( lUpdatePropEvent.mEntityId, liPropIndex ) )
     {
@@ -5958,11 +5958,11 @@ bool PropManager::GetTriangleCacheSlotAndRadius( PropEntityID lPropEntityId,
         s32 liPartIndex = liPhysicalPropIndex;                                  // DWARF :2198
 
         // :2202 / :2205 -- both non-gating (the asm falls through into the body either way).
-        CGS_ASSERT( liPartIndex != KI_PROP_INDEX_NOT_FOUND,
-                    "liPartIndex != KI_PROP_INDEX_NOT_FOUND" );
-        CGS_ASSERT( liPartIndex >= 0
+        CGS_ASSERT_AT( liPartIndex != KI_PROP_INDEX_NOT_FOUND,
+                    "liPartIndex != KI_PROP_INDEX_NOT_FOUND", CGS_ARTIST_BRNPROPMANAGER_FILE, 2202);
+        CGS_ASSERT_AT( liPartIndex >= 0
                         && liPartIndex < static_cast<s32>( KU_MAX_PHYSICAL_PROP_PARTS ),
-                    "liPartIndex >= 0 && liPartIndex < static_cast<int32_t>( KU_MAX_PHYSICAL_PROP_PARTS )" );
+                    "liPartIndex >= 0 && liPartIndex < static_cast<int32_t>( KU_MAX_PHYSICAL_PROP_PARTS )", CGS_ARTIST_BRNPROPMANAGER_FILE, 2205);
 
         if ( HasPartJustBeenRemoved( lPropEntityId, liPartIndex ) )
         {
@@ -5970,11 +5970,11 @@ bool PropManager::GetTriangleCacheSlotAndRadius( PropEntityID lPropEntityId,
         }
 
         // :2212. mUsedParts is the BitArray<30> at console this+0x90; reached by name.
-        CGS_ASSERT( mUsedParts.IsBitSet( static_cast<u32>( liPartIndex ) ),
-                    "mUsedParts.IsBitSet( liPartIndex )" );
+        CGS_ASSERT_AT( mUsedParts.IsBitSet( static_cast<u32>( liPartIndex ) ),
+                    "mUsedParts.IsBitSet( liPartIndex )", CGS_ARTIST_BRNPROPMANAGER_FILE, 2212);
 
         PropPartInstance* lpPart = &mpaPartInstances[liPartIndex];              // DWARF :2200
-        CGS_ASSERT( lpPart != NULL, "lpPart != NULL" );                        // :2217
+        CGS_ASSERT_AT( lpPart != NULL, "lpPart != NULL", CGS_ARTIST_BRNPROPMANAGER_FILE, 2217);                        // :2217
 
         const u32 luTypeId = lpPart->GetType();                                 // DWARF :2220 (lwz 0x34)
         const u32 luPartId = lpPart->GetPartId();                               // DWARF :2221 (lbz 0x38)
@@ -5994,11 +5994,11 @@ bool PropManager::GetTriangleCacheSlotAndRadius( PropEntityID lPropEntityId,
         s32 liPropIndex = liPhysicalPropIndex;                                  // DWARF :2231
 
         // :2235 / :2238 -- both non-gating.
-        CGS_ASSERT( liPropIndex != KI_PROP_INDEX_NOT_FOUND,
-                    "liPropIndex != KI_PROP_INDEX_NOT_FOUND" );
-        CGS_ASSERT( liPropIndex >= 0
+        CGS_ASSERT_AT( liPropIndex != KI_PROP_INDEX_NOT_FOUND,
+                    "liPropIndex != KI_PROP_INDEX_NOT_FOUND", CGS_ARTIST_BRNPROPMANAGER_FILE, 2235);
+        CGS_ASSERT_AT( liPropIndex >= 0
                         && liPropIndex < static_cast<s32>( KU_MAX_PHYSICAL_PROPS ),
-                    "liPropIndex >= 0 && liPropIndex < static_cast<int32_t>( KU_MAX_PHYSICAL_PROPS )" );
+                    "liPropIndex >= 0 && liPropIndex < static_cast<int32_t>( KU_MAX_PHYSICAL_PROPS )", CGS_ARTIST_BRNPROPMANAGER_FILE, 2238);
 
         if ( HasPropJustBeenRemoved( lPropEntityId, liPropIndex ) )
         {
@@ -6006,7 +6006,7 @@ bool PropManager::GetTriangleCacheSlotAndRadius( PropEntityID lPropEntityId,
         }
 
         PropInstance* lpProp = &mpaPropInstances[liPropIndex];                  // DWARF :2233
-        CGS_ASSERT( lpProp != NULL, "lpProp != NULL" );                        // :2248
+        CGS_ASSERT_AT( lpProp != NULL, "lpProp != NULL", CGS_ARTIST_BRNPROPMANAGER_FILE, 2248);                        // :2248
 
         // DWARF :2251. `lwz 0x64(lpProp)` is muTypeId; the type id is loaded before the
         // operator-> call clobbers r3, which is emission order, not a second statement.
@@ -6017,13 +6017,13 @@ bool PropManager::GetTriangleCacheSlotAndRadius( PropEntityID lPropEntityId,
     }
 
     // :2258 -- non-gating. The console re-reads the slot back through the out-reference.
-    CGS_ASSERT( liOutCacheSlotIndex >= KI_PROP_CACHE_START_INDEX
+    CGS_ASSERT_AT( liOutCacheSlotIndex >= KI_PROP_CACHE_START_INDEX
                     && liOutCacheSlotIndex < KI_PROP_CACHE_START_INDEX
                            + static_cast<s32>( KU_MAX_PHYSICAL_PROPS
                                                + KU_MAX_PHYSICAL_PROP_PARTS ),
                 "liOutCacheSlotIndex >= KI_PROP_CACHE_START_INDEX && liOutCacheSlotIndex < "
                 "KI_PROP_CACHE_START_INDEX + static_cast<int32_t>( KU_MAX_PHYSICAL_PROPS + "
-                "KU_MAX_PHYSICAL_PROP_PARTS )" );
+                "KU_MAX_PHYSICAL_PROP_PARTS )", CGS_ARTIST_BRNPROPMANAGER_FILE, 2258);
 
     // :2259 -- non-gating, and the one assert in this function whose message is BUILT, not baked.
     // See the NaN-polarity note in the banner before touching the condition.
@@ -6157,8 +6157,8 @@ void PropManager::BeginPropWorldContactGeneration(
 
     mpPrimitiveWithTriangleStream =
         lpCollisionGenerator->CreateCollidePrimitiveListWithTriangleListStream( 100 );  // li r4,0x64
-    CGS_ASSERT( mpPrimitiveWithTriangleStream != NULL,
-                "mpPrimitiveWithTriangleStream" );                          // :2346, non-gating
+    CGS_ASSERT_AT( mpPrimitiveWithTriangleStream != NULL,
+                "mpPrimitiveWithTriangleStream", CGS_ARTIST_BRNPROPMANAGER_FILE, 2346);                          // :2346, non-gating
 
     miNumPropsAddedToContactGen = 0;                                        // stw 0x6570
 
@@ -6263,8 +6263,8 @@ void PropManager::EndPropWorldContactGeneration(
     mpPrimitiveWithTriangleStream = NULL;                               // stw 0xA0, BEFORE the assert
 
     // :2416 -- non-gating. Halfword read, SIGNED compare against the s32 job counter.
-    CGS_ASSERT( miNumJobsAdded == static_cast<s32>( lpCollisionGenerator->GetNumUsedResultLists() ),
-                "miNumJobsAdded == lpContactGenerator->GetNumUsedResultLists()" );
+    CGS_ASSERT_AT( miNumJobsAdded == static_cast<s32>( lpCollisionGenerator->GetNumUsedResultLists() ),
+                "miNumJobsAdded == lpContactGenerator->GetNumUsedResultLists()", CGS_ARTIST_BRNPROPMANAGER_FILE, 2416);
 
     miNumDebugWorldContacts = 0;                                        // stw 0x64B4
 
@@ -6696,11 +6696,11 @@ void PropManager::CreatePart( PropEntityID                                      
     // identical and the owner is asserted twelve instructions later anyway (see the RigidBodyId
     // build below), so this is a note, not a bug. The DWARF-declared `bool IsPart() const`
     // (BrnPropEntityID.h:27) is what this line wants; it is not declared in this tree yet.
-    CGS_ASSERT( lEntityId.GetPartIndex() != 0u, "lEntityId.IsPart()" );
+    CGS_ASSERT_AT( lEntityId.GetPartIndex() != 0u, "lEntityId.IsPart()", CGS_ARTIST_BRNPROPMANAGER_FILE, 851);
 
     // :856. 0x82627964 `cmpwi cr6, r30, -1` -- SIGNED, against the class's own
     // KI_PROP_INDEX_NOT_FOUND == -1.
-    CGS_ASSERT( liPropPartIndex != KI_PROP_INDEX_NOT_FOUND, "liPropPartIndex != -1" );
+    CGS_ASSERT_AT( liPropPartIndex != KI_PROP_INDEX_NOT_FOUND, "liPropPartIndex != -1", CGS_ARTIST_BRNPROPMANAGER_FILE, 856);
 
     // :857. mUsedParts is the BitArray<30> at console this+0x90; reached by name.
     // The console emits IsBitSet's OWN bound tripwire inline first (0x826279A8..0x82627A30:
@@ -6711,8 +6711,8 @@ void PropManager::CreatePart( PropEntityID                                      
     // Note the console's compare is `cmplwi ... 0x1E` -- UNSIGNED -- which is why a -1 index falls
     // straight through the :856 assert into this one (the emission literally branches from the
     // :856 assert into the bound-assert block at 0x8262799C).
-    CGS_ASSERT( !mUsedParts.IsBitSet( static_cast<u32>( liPropPartIndex ) ),
-                "!mUsedParts.IsBitSet( liPropPartIndex )" );
+    CGS_ASSERT_AT( !mUsedParts.IsBitSet( static_cast<u32>( liPropPartIndex ) ),
+                "!mUsedParts.IsBitSet( liPropPartIndex )", CGS_ARTIST_BRNPROPMANAGER_FILE, 857);
 
     // :858. SetBit's own bound tripwire first (0x82627A94..0x82627B1C: StrStream "Index: " <<
     // liPropPartIndex << ", Number of bits: " << 30, fired at CgsBitArray.h:222 -- a DIFFERENT
@@ -6796,7 +6796,7 @@ void PropManager::CreatePart( PropEntityID                                      
     lpPropPart->SetLinearVelocity( lLinearVelocity );
 
     // :874. `cmplwi cr6, r19, 0x1F4` == 500 == KU_MAX_PROP_TYPES.
-    CGS_ASSERT( luPropTypeIndex < KU_MAX_PROP_TYPES, "luPropTypeIndex < KU_MAX_PROP_TYPES" );
+    CGS_ASSERT_AT( luPropTypeIndex < KU_MAX_PROP_TYPES, "luPropTypeIndex < KU_MAX_PROP_TYPES", CGS_ARTIST_BRNPROPMANAGER_FILE, 874);
 
     // :847. 0x82627C28 `addi r3, r16, 0x54` -> CgsResource::ResourcePtr<T>::operator-> (0x822868E0,
     // identified by its baked assert "Can not instance resource pointer..." at CgsResourcePtr.h:544,
@@ -6806,14 +6806,14 @@ void PropManager::CreatePart( PropEntityID                                      
 
     // :876. `extsh r31, r15` (li16PartIndex SIGN-extended) vs `lbz r11, 0x5D(r29)`
     // (muNumberOfParts, zero-extended), compared with `cmpw` -- a SIGNED compare of the two.
-    CGS_ASSERT( static_cast<s32>( li16PartIndex ) < static_cast<s32>( lpType->GetNumberOfParts() ),
-                "li16PartIndex < lpType->muNumberOfParts" );
+    CGS_ASSERT_AT( static_cast<s32>( li16PartIndex ) < static_cast<s32>( lpType->GetNumberOfParts() ),
+                "li16PartIndex < lpType->muNumberOfParts", CGS_ARTIST_BRNPROPMANAGER_FILE, 876);
 
     // :880 / :881. The same two conditions again, on two further source lines. Both are in the
     // emission in full (0x82627C6C..0x82627CAC) and both re-load `lbz 0x5D(r29)`.
-    CGS_ASSERT( luPropTypeIndex < KU_MAX_PROP_TYPES, "luPropTypeIndex < KU_MAX_PROP_TYPES" );
-    CGS_ASSERT( static_cast<s32>( li16PartIndex ) < static_cast<s32>( lpType->GetNumberOfParts() ),
-                "li16PartIndex < lpType->muNumberOfParts" );
+    CGS_ASSERT_AT( luPropTypeIndex < KU_MAX_PROP_TYPES, "luPropTypeIndex < KU_MAX_PROP_TYPES", CGS_ARTIST_BRNPROPMANAGER_FILE, 880);
+    CGS_ASSERT_AT( static_cast<s32>( li16PartIndex ) < static_cast<s32>( lpType->GetNumberOfParts() ),
+                "li16PartIndex < lpType->muNumberOfParts", CGS_ARTIST_BRNPROPMANAGER_FILE, 881);
 
     // :848. `lwz r10, 0x40(r29)` == PropTypeData::maParts (console +0x40, host +0x48) and
     // partIdx*48 == the CONSOLE PropPartTypeData stride; indexed by name here.
@@ -7088,7 +7088,7 @@ void PropManager::RemoveProp( PropEntityID                                      
 
     // IsBitSet's bound tripwire (CgsBitArray.h:203, bound 0xF == 15 == mUsedProps' capacity).
     // :767. 0x8260F634..0x8260F690.
-    CGS_ASSERT( mUsedProps.IsBitSet( luPropIndex ), "mUsedProps.IsBitSet( luPropIndex )" );
+    CGS_ASSERT_AT( mUsedProps.IsBitSet( luPropIndex ), "mUsedProps.IsBitSet( luPropIndex )", CGS_ARTIST_BRNPROPMANAGER_FILE, 767);
 
     // UnSetBit's bound tripwire (CgsBitArray.h:241), then ld/andc/std at 0x8260F6C0..0x8260F6D4.
     mUsedProps.UnSetBit( luPropIndex );
@@ -7175,8 +7175,8 @@ void PropManager::RemoveProp( PropEntityID                                      
         //    the whole block is guarded by IsJointed()), which is why the spelling stands.
         //    GetJointIndex()'s committed body (BrnPropInstance.cpp:66) carries that same assert.
         // :783.
-        CGS_ASSERT( mUsedPropJoints.IsBitSet( static_cast<u32>( lpProp->GetJointIndex() ) ),
-                    "mUsedPropJoints.IsBitSet( lpProp->GetJointIndex() )" );
+        CGS_ASSERT_AT( mUsedPropJoints.IsBitSet( static_cast<u32>( lpProp->GetJointIndex() ) ),
+                    "mUsedPropJoints.IsBitSet( lpProp->GetJointIndex() )", CGS_ARTIST_BRNPROPMANAGER_FILE, 783);
 
         // 0x8260F948..0x8260F960 -- `rlwinm r11, r31, 29,3,28` is (idx>>6)*8, the field index.
         mUsedPropJoints.UnSetBit( static_cast<u32>( lpProp->GetJointIndex() ) );
@@ -7678,7 +7678,7 @@ void PropManager::BreakJoint( PropEntityID                                  lEnt
     // GetJointIndex() (BrnPropInstance.cpp:66, which carries that exact assert) and then the
     // separate CGS_ASSERT reproduces both, in order.
     const s32 liJointIndex = lpProp->GetJointIndex();
-    CGS_ASSERT( lpProp->IsJointed(), "lpProp->IsJointed()" );
+    CGS_ASSERT_AT( lpProp->IsJointed(), "lpProp->IsJointed()", CGS_ARTIST_BRNPROPMANAGER_FILE, 2066);
 
     // UnSetBit's own bound tripwire (CgsBitArray.h:241, `cmplwi cr6, r31, 0xF` at 0x82628B64 --
     // 15 == mUsedPropJoints' capacity), then the ld/andc/std at 0x82628BB8..0x82628BC4. The message
@@ -7842,8 +7842,8 @@ void PropManager::UpdateJointedProps( CgsPhysics::PhysicsSimulationIO::InputBuff
             // The second CgsBitArray.h:203 copy, this one on the prop index (`cmplwi cr6, r28, 0xF`
             // at 0x826314BC), then :359 itself at 0x826315D4..0x82631620 --
             // `(liPropIndex>>6 + 0x10)*8 + this`, 0x10*8 == 0x80 == &mUsedProps.
-            CGS_ASSERT( mUsedProps.IsBitSet( static_cast<u32>( liPropIndex ) ),
-                        "mUsedProps.IsBitSet( liPropIndex )" );
+            CGS_ASSERT_AT( mUsedProps.IsBitSet( static_cast<u32>( liPropIndex ) ),
+                        "mUsedProps.IsBitSet( liPropIndex )", CGS_ARTIST_BRNPROPMANAGER_FILE, 359);
 
             // :360. `lwz r10, 0x7C(r22)` + `mulli r11, r28, 0x70` == mpaPropInstances + idx*112.
             PropInstance* lpProp = &mpaPropInstances[ liPropIndex ];
@@ -8497,15 +8497,15 @@ void PropManager::ProcessAddPropInstanceEvents(
         // -1 test below is the SIGNED cmpwi and not a cmplwi.
         const s32 liPropInstanceIndex = lpAddPropEvent->miSlot;
 
-        CGS_ASSERT( liPropInstanceIndex != KI_PROP_INDEX_NOT_FOUND,
-                    "liPropInstanceIndex != -1" );                                    // :494
-        CGS_ASSERT( !mUsedProps.IsBitSet( static_cast<u32>( liPropInstanceIndex ) ),
-                    "!mUsedProps.IsBitSet( liPropInstanceIndex )" );                   // :495
+        CGS_ASSERT_AT( liPropInstanceIndex != KI_PROP_INDEX_NOT_FOUND,
+                    "liPropInstanceIndex != -1", CGS_ARTIST_BRNPROPMANAGER_FILE, 494);                                    // :494
+        CGS_ASSERT_AT( !mUsedProps.IsBitSet( static_cast<u32>( liPropInstanceIndex ) ),
+                    "!mUsedProps.IsBitSet( liPropInstanceIndex )", CGS_ARTIST_BRNPROPMANAGER_FILE, 495);                   // :495
 
         mUsedProps.SetBit( static_cast<u32>( liPropInstanceIndex ) );
 
-        CGS_ASSERT( liPropInstanceIndex < static_cast<s32>( KU_MAX_PHYSICAL_PROPS ),
-                    "liPropInstanceIndex < static_cast<int32_t>(KU_MAX_PHYSICAL_PROPS)" );  // :499
+        CGS_ASSERT_AT( liPropInstanceIndex < static_cast<s32>( KU_MAX_PHYSICAL_PROPS ),
+                    "liPropInstanceIndex < static_cast<int32_t>(KU_MAX_PHYSICAL_PROPS)", CGS_ARTIST_BRNPROPMANAGER_FILE, 499);  // :499
 
         PropInstance* lpProp = &mpaPropInstances[liPropInstanceIndex];
 
@@ -8547,9 +8547,9 @@ void PropManager::ProcessAddPropInstanceEvents(
         lpProp->SetTransform( lpAddPropEvent->mTransform );
         lpProp->SetLinearVelocity( lZeroVelocity );
 
-        CGS_ASSERT( static_cast<s32>( lpAddPropEvent->miPropTypeId )
+        CGS_ASSERT_AT( static_cast<s32>( lpAddPropEvent->miPropTypeId )
                         < static_cast<s32>( KU_MAX_PROP_TYPES ),
-                    "lpAddPropEvent->miPropTypeId < static_cast<int32_t>(KU_MAX_PROP_TYPES)" );  // :508
+                    "lpAddPropEvent->miPropTypeId < static_cast<int32_t>(KU_MAX_PROP_TYPES)", CGS_ARTIST_BRNPROPMANAGER_FILE, 508);  // :508
 
         // 0x8263258C `addi r3, this, 0x54` == &mpPhysicsData, into ResourcePtr<T>::operator->
         // (0x822868E0 -- IDA truncates that symbol to "BrnPhysics::Props::Prop"; I dumped its body
@@ -8599,8 +8599,8 @@ void PropManager::ProcessAddPropInstanceEvents(
             // reaches tuNumBits).
             const s32 liLampostJointIndex = mUsedPropJoints.GetFirstClearBit();
 
-            CGS_ASSERT( liLampostJointIndex != KI_PROP_INDEX_NOT_FOUND,
-                        "liLampostJointIndex != -1" );                                  // :522
+            CGS_ASSERT_AT( liLampostJointIndex != KI_PROP_INDEX_NOT_FOUND,
+                        "liLampostJointIndex != -1", CGS_ARTIST_BRNPROPMANAGER_FILE, 522);                                  // :522
 
             lpProp->SetJointIndex( liLampostJointIndex );                      // 0x826326AC stb +0x6C
             mBreakPropJoints.UnSetBit( static_cast<u32>( liLampostJointIndex ) );  // 0x826326D0 andc on +0x678

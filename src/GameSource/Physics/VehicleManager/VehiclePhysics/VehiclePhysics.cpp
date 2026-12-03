@@ -311,11 +311,11 @@ namespace Vehicle
     // @0x825D51B8  GetSurfaceGrip: result = 1 - (1 - gripTable[id]) * blend  (a lerp toward 1.0).
     VecFloat VehiclePhysics::GetSurfaceGrip(EVehicleDrivenWheel leWheel) const
     {
-        CGS_ASSERT(gbReadSurfaceProperties,
-                   "Trying to read surface grip before properties have been loaded");
+        CGS_ASSERT_STREAM_AT(gbReadSurfaceProperties,
+            "Trying to read surface grip before properties have been loaded", CGS_ARTIST_SURFACE_FILE, 7304);
         const s32 liSurfaceId = GetWheel(leWheel).GetRoadContact().mCollisionTag.GetSurfaceId();
-        CGS_ASSERT(liSurfaceId < KI_NUM_USED_SURFACES,
-                   "static_cast<int32_t>( luSurfaceId ) < KI_NUM_USED_SURFACES");
+        CGS_ASSERT_AT(liSurfaceId < KI_NUM_USED_SURFACES,
+                   "static_cast<int32_t>( luSurfaceId ) < KI_NUM_USED_SURFACES", CGS_ARTIST_SURFACE_FILE, 7312);
         const f32 lfGrip = KAVF_SURFACE_GRIP[liSurfaceId].mV.x;
 
         // FRONT wheels (index < eRearLeftWheel) use lane .x, REAR wheels lane .y (asm: if a3<2).
@@ -341,13 +341,13 @@ namespace Vehicle
     // @0x825D50A8  GetSurfaceLinearDrag = dragTable[id] * blend.w  (single representative contact).
     VecFloat VehiclePhysics::GetSurfaceLinearDrag() const
     {
-        CGS_ASSERT(gbReadSurfaceProperties,
-                   "Trying to read surface linear drag before properties have been loaded");
+        CGS_ASSERT_STREAM_AT(gbReadSurfaceProperties,
+            "Trying to read surface linear drag before properties have been loaded", CGS_ARTIST_SURFACE_FILE, 7279);
         // +0x596 is the BE-LOW halfword of mAboveGroundTestResult.mCollisionTag; taken by shift
         // (never by byte offset -- the halves swap position on a little-endian host).
         const s32 liSurfaceId = static_cast<s32>((GetAboveGroundTagLo() >> 4) & 0x3Fu);
-        CGS_ASSERT(liSurfaceId < KI_NUM_USED_SURFACES,
-                   "static_cast<int32_t>( luSurfaceId ) < KI_NUM_USED_SURFACES");
+        CGS_ASSERT_AT(liSurfaceId < KI_NUM_USED_SURFACES,
+                   "static_cast<int32_t>( luSurfaceId ) < KI_NUM_USED_SURFACES", CGS_ARTIST_SURFACE_FILE, 7284);
         const f32 lfDrag = KAVF_SURFACE_LINEAR_DRAG[liSurfaceId].mV.x;
 
         const f32 lfResult = lfDrag * mpAttribs->mBaseAttribs.mvFrontSurfaceGripFactor_RearSurfaceGripFactor_SurfaceRoughnessFactor_SurfaceLinearDragFactor.mV.w;
@@ -1000,7 +1000,7 @@ namespace Vehicle
 
         (void)lvfTimeStep;
 
-        CGS_ASSERT(IsCrashing(), "IsCrashing()");   // :5724
+        CGS_ASSERT_AT(IsCrashing(), "IsCrashing()", CGS_ARTIST_SURFACE_FILE, 5724);   // :5724
 
         Wheel& lrWheel = maWheels[leWheel];
 
@@ -1076,8 +1076,8 @@ namespace Vehicle
                                  lWheelLatDirection.mV.y * lfFrictionMagnitude,
                                  lWheelLatDirection.mV.z * lfFrictionMagnitude, 0.0f ).mV);
 
-        CGS_ASSERT(lvfLinearForceMultiplier == lvfLinearForceMultiplier,
-                   "RwMathVPU::IsValid( lvfLinearForceMultiplier )");
+        CGS_ASSERT_AT(lvfLinearForceMultiplier == lvfLinearForceMultiplier,
+                   "RwMathVPU::IsValid( lvfLinearForceMultiplier )", CGS_ARTIST_SURFACE_FILE, 5803);
         CGS_ASSERT(lFriction.mV.x == lFriction.mV.x && lFriction.mV.y == lFriction.mV.y
                        && lFriction.mV.z == lFriction.mV.z,
                    "RwMathVPU::IsValid( lFriction )");
@@ -1959,21 +1959,21 @@ namespace Vehicle
     void VehiclePhysics::AddAirRam(u32 luFlags, f32 lfFactor, f32 lfDecay,
                                    Vector3 lvCustomImpulse, Vector3 lvCustomPosition, f32 lfTimerTillFire)
     {
-        CGS_ASSERT(((luFlags & 0x1u) != 0) != ((luFlags & 0x3Au) != 0),
-                   "Air ram must either have a world-space impulse or a body-space impulse");
+        CGS_ASSERT_STREAM_AT(((luFlags & 0x1u) != 0) != ((luFlags & 0x3Au) != 0),
+            "Air ram must either have a world-space impulse or a body-space impulse", CGS_ARTIST_SURFACE_FILE, 6674);
         // ----- direction + impulse-space -----
         rw::physics::InputSpace leImpulseSpace = rw::physics::BODY_SPACE;
         Vector3 lvDirection(Vector4( 0.0f, 0.0f, 0.0f, 0.0f ).mV);
 
         if (luFlags & 0x1u)            // custom WORLD-space impulse
         {
-            CGS_ASSERT(vpu::IsValid(lvCustomImpulse), "IsValid( lCustomImpulse )");
+            CGS_ASSERT_AT(vpu::IsValid(lvCustomImpulse), "IsValid( lCustomImpulse )", CGS_ARTIST_SURFACE_FILE, 6682);
             lvDirection    = lvCustomImpulse;
             leImpulseSpace = rw::physics::WORLD_SPACE;
         }
         else if (luFlags & 0x4u)       // custom BODY-space impulse
         {
-            CGS_ASSERT(vpu::IsValid(lvCustomImpulse), "IsValid( lCustomImpulse )");
+            CGS_ASSERT_AT(vpu::IsValid(lvCustomImpulse), "IsValid( lCustomImpulse )", CGS_ARTIST_SURFACE_FILE, 6690);
             lvDirection    = lvCustomImpulse;
             leImpulseSpace = rw::physics::BODY_SPACE;
         }
@@ -1985,8 +1985,8 @@ namespace Vehicle
             if (luFlags & 0x10u)  lvDirection.mV.x += 1.0f; // rw::math::vpu::detail::gIVector
             if (luFlags & 0x20u)  lvDirection.mV.z += 1.0f; // unk_82181520
 
-            CGS_ASSERT((luFlags & 0x38u) != 0,
-                       "Body-space airram impulse must specify at least one axis");
+            CGS_ASSERT_STREAM_AT((luFlags & 0x38u) != 0,
+                "Body-space airram impulse must specify at least one axis", CGS_ARTIST_SURFACE_FILE, 6710);
             // 0x825FE3FC..438 has no zero-vector select after the reciprocal square root.
             const f32 lfInverseLength = 1.0f / std::sqrt(vpu::MagnitudeSquared(lvDirection));
             lvDirection = vpu::Mult(lvDirection, lfInverseLength);
@@ -2005,7 +2005,7 @@ namespace Vehicle
         Vector3 lvPosition(Vector4( 0.0f, 0.0f, 0.0f, 0.0f ).mV);
         if (luFlags & 0x100u)          // custom position
         {
-            CGS_ASSERT(vpu::IsValid(lvCustomPosition), "IsValid( lCustomPosition )");
+            CGS_ASSERT_AT(vpu::IsValid(lvCustomPosition), "IsValid( lCustomPosition )", CGS_ARTIST_SURFACE_FILE, 6724);
             lvPosition = lvCustomPosition;
         }
         else
@@ -2033,13 +2033,13 @@ namespace Vehicle
             f32 lfMinMagSq = FLT_MAX;   // asm v81 seed
             for (u32 lu = 0; lu < KU_MAX_AIR_RAMS; ++lu)
             {
-                CGS_ASSERT(mUsedAirRams.IsBitSet(lu), "mUsedAirRams.IsBitSet(luCheckIndex)");
+                CGS_ASSERT_AT(mUsedAirRams.IsBitSet(lu), "mUsedAirRams.IsBitSet(luCheckIndex)", CGS_ARTIST_SURFACE_FILE, 6760);
                 const f32 lfMagSq = vpu::MagnitudeSquared(mAirRamEffect[lu].mImpulse);
                 if (lfMagSq < lfMinMagSq) { lfMinMagSq = lfMagSq; liSlot = static_cast<s32>(lu); }
             }
         }
 
-        CGS_ASSERT(liSlot >= 0, "liIndex >= 0");
+        CGS_ASSERT_AT(liSlot >= 0, "liIndex >= 0", CGS_ARTIST_SURFACE_FILE, 6771);
         // ----- store into the slot + mark it used -----
         AirRamEffect& lrRam   = mAirRamEffect[liSlot];
         lrRam.mImpulse        = lvImpulse;
@@ -2260,8 +2260,8 @@ namespace Vehicle
             // The second and third stream their values through CgsDev::StrStream over
             // gpcMessageBuffer -- lowered to the literal message per house style; the streamed
             // operands are noted so the text still reads as the console's.
-            CGS_ASSERT(lvfPitchDamping.mV.x >= 0.0f && lvfPitchDamping.mV.x <= 1.0f,
-                       "lvfPitchDamping >= 0.0f && lvfPitchDamping <= 1.0f");            // :2497 (0x9C1)
+            CGS_ASSERT_AT(lvfPitchDamping.mV.x >= 0.0f && lvfPitchDamping.mV.x <= 1.0f,
+                       "lvfPitchDamping >= 0.0f && lvfPitchDamping <= 1.0f", CGS_ARTIST_SURFACE_FILE, 2497);            // :2497 (0x9C1)
             CGS_ASSERT(lvfYawDamping.mV.x >= 0.0f && lvfYawDamping.mV.x <= 1.0f,
                        "Excessive yaw damping on take-off: YawVelocity = ");             // :2498 (0x9C2)
                        // streams: lvfYawVelocity, ", MinYawDamping = " GetYawDampingOnTakeOff(), ", YawDamping = " lvfYawDamping, "\n"
@@ -6087,9 +6087,9 @@ namespace Vehicle
     // -------------------------------------------------------------------------------------------
     void VehiclePhysics::SetTransformFromPositionOnRoad(const Matrix44Affine& lrTransform)
     {
-        CGS_ASSERT(rw::math::vpu::IsValid(lrTransform), "rw::math::IsValid( lTransform )"); // :3364
-        CGS_ASSERT(mpAttribs != 0,                      "mpAttribs != NULL");               // :3365
-        CGS_ASSERT(mpAttribs->IsValid(),                "mpAttribs->IsValid()");            // :3366
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lrTransform), "rw::math::IsValid( lTransform )", CGS_ARTIST_SURFACE_FILE, 3364); // :3364
+        CGS_ASSERT_AT(mpAttribs != 0,                      "mpAttribs != NULL", CGS_ARTIST_SURFACE_FILE, 3365);               // :3365
+        CGS_ASSERT_AT(mpAttribs->IsValid(),                "mpAttribs->IsValid()", CGS_ARTIST_SURFACE_FILE, 3366);            // :3366
 
         const f32 lfWheel1Radius = maWheels[1].mSlipVariables.mV.w;                        // +0x250.w
         const f32 lfWheel1LocalY = maWheels[1].mStreamedPositionPlusTwistAmount.mV.y;      // +0x2A0.y
@@ -6606,7 +6606,7 @@ namespace Vehicle
         static const f32 KF_FRONT_SPIN_GATE  = 70.0f;   // unk_82FB90E0 <- flt_820051BC
         static const f32 KF_REAR_SPIN_SCALE  = 1.03f;   // unk_82FB8DD0 <- flt_8209D724
 
-        CGS_ASSERT(lpControls != NULL, "lpControls != NULL");   // VehiclePhysics.cpp:2139
+        CGS_ASSERT_AT(lpControls != NULL, "lpControls != NULL", CGS_ARTIST_SURFACE_FILE, 2139);   // VehiclePhysics.cpp:2139
 
         const f32 lfFrontLeft  = maWheels[eFrontLeftWheel ].mIntegrationVariables.mV.x;
         const f32 lfFrontRight = maWheels[eFrontRightWheel].mIntegrationVariables.mV.x;
@@ -7001,10 +7001,10 @@ namespace Vehicle
 
             const Vector4& lvMagic = mpAttribs->mBaseAttribs
                 .mvDownForceZOffset_MagicBrakeFactorTurning_MagicBrakeFactorStraightLine_BrakeScaleToLockWheels;
-            CGS_ASSERT(lvMagic.mV.z == lvMagic.mV.z,
-                       "IsValid( mpAttribs->mBaseAttribs.GetMagicBrakeFactorStraightLine() )");   // :1928
-            CGS_ASSERT(lvMagic.mV.y == lvMagic.mV.y,
-                       "IsValid( mpAttribs->mBaseAttribs.GetMagicBrakeFactorTurning() )");        // :1929
+            CGS_ASSERT_AT(lvMagic.mV.z == lvMagic.mV.z,
+                       "IsValid( mpAttribs->mBaseAttribs.GetMagicBrakeFactorStraightLine() )", CGS_ARTIST_SURFACE_FILE, 1928);   // :1928
+            CGS_ASSERT_AT(lvMagic.mV.y == lvMagic.mV.y,
+                       "IsValid( mpAttribs->mBaseAttribs.GetMagicBrakeFactorTurning() )", CGS_ARTIST_SURFACE_FILE, 1929);        // :1929
             const f32 lfBlend = lvMagic.mV.z + lfT * (lvMagic.mV.y - lvMagic.mV.z);   // lerp(Straight, Turning, t)
 
             // sign(mfSpeedMPH) as the {+1, 0, -1} vsel chain.
@@ -7236,8 +7236,8 @@ namespace Vehicle
             }
         }
 
-        CGS_ASSERT(mpAttribs != NULL,     "mpAttribs != NULL");       // console line 0x17A
-        CGS_ASSERT(mpAttribs->IsValid(),  "mpAttribs->IsValid()");    // console line 0x17B
+        CGS_ASSERT_AT(mpAttribs != NULL,     "mpAttribs != NULL", CGS_ARTIST_SURFACE_FILE, 378);       // console line 0x17A
+        CGS_ASSERT_AT(mpAttribs->IsValid(),  "mpAttribs->IsValid()", CGS_ARTIST_SURFACE_FILE, 379);    // console line 0x17B
 
         // ---- the AttribSys handling re-stream -------------------------------------------------
         {
@@ -7480,7 +7480,7 @@ namespace Vehicle
                                                                      // the 3 is asm-literal, the
                                                                      // NAME has no console witness.
 
-        CGS_ASSERT(lpAttribs != 0, "lpAttribs != NULL");                                    // :538
+        CGS_ASSERT_AT(lpAttribs != 0, "lpAttribs != NULL", CGS_ARTIST_SURFACE_FILE, 538);                                    // :538
 
         // Take a private copy of the incoming set and point the live pointer at it.
         mPlayerVehicleAttribs = *lpAttribs;          // bl VehicleAttribs::operator= @0x82637CF4
@@ -7493,18 +7493,18 @@ namespace Vehicle
                                       lHandlingBodyOffset, lHalfExtent, lrAABB,
                                       lpAttribs, lpaWheelPositions, lpafWheelRadii);   // @0x82637D24
 
-        CGS_ASSERT(vpu::IsValid(mHandlingBodyOffset),
-                   "rw::math::IsValid( mHandlingBodyOffset )");                             // :555
+        CGS_ASSERT_AT(vpu::IsValid(mHandlingBodyOffset),
+                   "rw::math::IsValid( mHandlingBodyOffset )", CGS_ARTIST_SURFACE_FILE, 555);                             // :555
 
         SetAttributes(&mPlayerVehicleAttribs, lpaWheelPositions, lpafWheelRadii);   // @0x82637DC8
 
-        CGS_ASSERT(vpu::IsValid(mLocalInverseInertia.xAxis) &&
+        CGS_ASSERT_AT(vpu::IsValid(mLocalInverseInertia.xAxis) &&
                    vpu::IsValid(mLocalInverseInertia.yAxis) &&
                    vpu::IsValid(mLocalInverseInertia.zAxis),
-                   "rw::math::IsValid( mLocalInverseInertia )");                            // :560
-        CGS_ASSERT(rw::math::fpu::IsValid(mfMass.mV.x) && rw::math::fpu::IsValid(mfMass.mV.y) &&
+                   "rw::math::IsValid( mLocalInverseInertia )", CGS_ARTIST_SURFACE_FILE, 560);                            // :560
+        CGS_ASSERT_AT(rw::math::fpu::IsValid(mfMass.mV.x) && rw::math::fpu::IsValid(mfMass.mV.y) &&
                    rw::math::fpu::IsValid(mfMass.mV.z) && rw::math::fpu::IsValid(mfMass.mV.w),
-                   "rw::math::IsValid( mfMass )");                                          // :561
+                   "rw::math::IsValid( mfMass )", CGS_ARTIST_SURFACE_FILE, 561);                                          // :561
 
         mAIVehicleAttribs.Construct();                                            // @0x82637F90
         mAIVehicleAttribs.SetupAttribsForAI(lpAttribs);                           // @0x82637F9C

@@ -8,7 +8,7 @@
 #include "GameShared/GameClasses/Development/DebugSystem/Interface/CgsDebugInterface.h"
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebugRender.h"
 #include "SDKs/EATech/include/Nicotine/DMixIO.hpp"
-
+#define CGS_ARTIST_BRNTRAFFICHORN_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Vehicles/Traffic/BrnTrafficHorn.cpp"
 // =============================================================================
 // BrnSound::Logic::Traffic::TrafficHorn -- out-of-line bodies.
 //
@@ -224,10 +224,10 @@ bool TrafficHorn::Attach()
     mbPrevHornState = false;
 
     TrafficState* lpTrafficState = static_cast<TrafficState*>( GetStateBase() );
-    CGS_ASSERT( lpTrafficState != 0, "lpTrafficState" );
-    CGS_ASSERT( lpTrafficState->GetTrafficStateManager() != 0, "lpTrafficState->GetTrafficStateManager()" );
-    CGS_ASSERT( mpTrafficControl != 0, "mpTrafficControl" );
-    CGS_ASSERT( mpTrafficControl->GetTrafficEntity() != 0, "mpTrafficControl->GetTrafficEntity()" );
+    CGS_ASSERT_AT( lpTrafficState != 0, "lpTrafficState", CGS_ARTIST_BRNTRAFFICHORN_FILE, 335);
+    CGS_ASSERT_AT( lpTrafficState->GetTrafficStateManager() != 0, "lpTrafficState->GetTrafficStateManager()", CGS_ARTIST_BRNTRAFFICHORN_FILE, 336);
+    CGS_ASSERT_AT( mpTrafficControl != 0, "mpTrafficControl", CGS_ARTIST_BRNTRAFFICHORN_FILE, 338);
+    CGS_ASSERT_AT( mpTrafficControl->GetTrafficEntity() != 0, "mpTrafficControl->GetTrafficEntity()", CGS_ARTIST_BRNTRAFFICHORN_FILE, 339);
 
     CgsSound::Logic::VoiceWrapper::CreateParams lParams;
     lParams.mpLogicModule        = GetLogicModule();

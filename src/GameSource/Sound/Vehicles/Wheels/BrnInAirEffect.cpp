@@ -22,7 +22,7 @@
 #include "SDKs/EATech/include/Nicotine/DMixIO.hpp"
 
 #include "rw/math/fpu/scalar_operation.h"  // rw::math::fpu::Min / Max / Clamp
-
+#define CGS_ARTIST_BRNINAIREFFECT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Vehicles/Wheels/BrnInAirEffect.cpp"
 namespace BrnSound
 {
 namespace Vehicles
@@ -269,9 +269,9 @@ bool InAirEffect::Attach()
             lpModule->GetEnvironment().GetStateManager(5));
         mBin.ChangeWithDefault(lpModule->GetGlobalData().InAirCrashBin());
     }
-    CGS_ASSERT(mpCollisionMgr != 0, "mpCollisionMgr");
-    CGS_ASSERT(mBin.mNumCollisionsMedium() > 0,
-               "mBin.mNumCollisionsMedium() > 0");
+    CGS_ASSERT_AT(mpCollisionMgr != 0, "mpCollisionMgr", CGS_ARTIST_BRNINAIREFFECT_FILE, 815);
+    CGS_ASSERT_AT(mBin.mNumCollisionsMedium() > 0,
+               "mBin.mNumCollisionsMedium() > 0", CGS_ARTIST_BRNINAIREFFECT_FILE, 818);
 
     for (u32 luWheel = 0; luWheel < 4; ++luWheel)
         mSuspensionStatus[luWheel].Clear();
@@ -367,7 +367,7 @@ void InAirEffect::UpdateParams(f32 afTimeStep)
         static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule());
     BrnSound::Module::Io::LogicInputBuffer* lpInput =
         lpModule ? lpModule->GetBrnInputStructure() : 0;
-    CGS_ASSERT(lpInput != 0, "lpInput");
+    CGS_ASSERT_AT(lpInput != 0, "lpInput", CGS_ARTIST_BRNINAIREFFECT_FILE, 205);
     if (GetStateId() == 1 && lpInput && lpInput->GetDirectorCamera() &&
         (lpInput->GetDirectorCamera()->mState_uFlags & 0x80) != 0)
     {
@@ -625,7 +625,7 @@ void InAirEffect::PlayJumpCamLanding()
         ? static_cast<BrnSound::Logic::GlobalStateManager*>(
               lpModule->GetEnvironment().GetStateManager(0))
         : 0;
-    CGS_ASSERT(lpGlobal != 0, "lpGlobalStateMgr");
+    CGS_ASSERT_AT(lpGlobal != 0, "lpGlobalStateMgr", CGS_ARTIST_BRNINAIREFFECT_FILE, 640);
     if (!lpGlobal || mPhysicsData.mfTimeSinceReset <= KF_MIN_TIME_SINCE_RESET)
         return;
 
@@ -733,7 +733,7 @@ void TrafficInAir::UpdatePhysicsData(f32 afTimeStep)
             static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule());
         const BrnSound::Module::Io::LogicInputBuffer* lpInputBuffer =
             lpModule->GetBrnInputStructure();
-        CGS_ASSERT(lpInputBuffer != 0, "lpInputBuffer");
+        CGS_ASSERT_AT(lpInputBuffer != 0, "lpInputBuffer", CGS_ARTIST_BRNINAIREFFECT_FILE, 1205);
         const BrnSound::Module::Io::RootInputBuffer::PhysicalTrafficStateQueue*
             lpPhysicalTrafficStates = lpInputBuffer->GetPhysicalTrafficStates();
 

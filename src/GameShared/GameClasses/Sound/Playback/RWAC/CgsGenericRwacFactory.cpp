@@ -62,7 +62,7 @@
 
 #include "types.hpp" // intptr_t (the RwacPlugInEvent r5 ride-through)
 #include <new>   // placement new (the in-carve construct)
-
+#define CGS_ARTIST_CGSGENERICRWACFACTORY_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/RWAC/CgsGenericRwacFactory.cpp"
 namespace rw
 {
 namespace audio
@@ -355,7 +355,7 @@ GenericRwacVoiceConfig* GenericRwacFactory::SetupConfig(
         lpConfig->SetProcessingStage(255);
         break;
     default:
-        CGS_FAIL("Invalid Voice Type");
+        CGS_FAIL_AT("Invalid Voice Type", CGS_ARTIST_CGSGENERICRWACFACTORY_FILE, 595);
         break;
     }
 
@@ -403,7 +403,7 @@ GenericRwacVoiceConfig* GenericRwacFactory::SetupConfig(
                 lrImplementation.GetPluginInfoOutputChannels(luPlugin));
             if (luOutputChannels == 0)
             {
-                CGS_ASSERT(luChannels > 0, "lu8Channels > 0");
+                CGS_ASSERT_AT(luChannels > 0, "lu8Channels > 0", CGS_ARTIST_CGSGENERICRWACFACTORY_FILE, 645);
                 luOutputChannels = luChannels;
             }
             lpConfig->SetConfig(luCurrentPlugin++,
@@ -567,8 +567,8 @@ void GenericRwacFactory::HandlePluginEvent(
             static_cast<u32>(luParamCount),
             *reinterpret_cast<const RwacCommandPlayerPlayParameters*>(
                 lauParamWords));
-        CGS_ASSERT(lParameters.mpRequestHandle != 0,
-                   "lParameters.GetRequestHandleAddress()");
+        CGS_ASSERT_AT(lParameters.mpRequestHandle != 0,
+                   "lParameters.GetRequestHandleAddress()", CGS_ARTIST_CGSGENERICRWACFACTORY_FILE, 346);
         CGS_ASSERT(lParameters.mpWaveContent != 0, "mpObject");
 
         char lacStreamPath[128] = {};
@@ -614,7 +614,7 @@ void GenericRwacFactory::HandlePluginEvent(
         break;
     }
     default:
-        CGS_FAIL("Invalid Command");
+        CGS_FAIL_AT("Invalid Command", CGS_ARTIST_CGSGENERICRWACFACTORY_FILE, 338);
         break;
     }
 }
@@ -689,7 +689,7 @@ void GenericRwacFactory::DoUpdate(f32 /*af32DeltaTime*/)
                 static_cast<int>(lauWords[2]), reinterpret_cast<f32*>(lauWords[3]));
             break;
         default:
-            CGS_FAIL("Invalid Command");
+            CGS_FAIL_AT("Invalid Command", CGS_ARTIST_CGSGENERICRWACFACTORY_FILE, 463);
             break;
         }
     }

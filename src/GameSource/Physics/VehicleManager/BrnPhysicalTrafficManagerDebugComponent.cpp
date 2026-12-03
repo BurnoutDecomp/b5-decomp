@@ -15,7 +15,7 @@
 
 #include <cstddef>   // offsetof (layout asserts)
 #include <cmath>
-
+#define CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnPhysicalTrafficManagerDebugComponent.cpp"
 // BrnPhysics::Vehicle::PhysicalTrafficManagerDebugComponent - Construct, the debug menu page, and
 // the ARTIST-attested world-render path for physical traffic.
 
@@ -125,8 +125,8 @@ namespace Vehicle
         Vector3 lvPosition, const BrnPlayerDriverControls* lpControls,
         CgsDev::Debug3DImmediateRender* lpDisplay)
     {
-        CGS_ASSERT(lpControls != 0, "lpControls"); // :695
-        CGS_ASSERT(lpDisplay != 0, "lpDisplay");   // :696
+        CGS_ASSERT_AT(lpControls != 0, "lpControls", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 695); // :695
+        CGS_ASSERT_AT(lpDisplay != 0, "lpDisplay", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 696);   // :696
 
         const Vector3 lvCentre = ControlsAdd(lvPosition, Vector3(0.0f, 2.5f, 0.0f));
         const Matrix44 lViewProjection = lpDisplay->GetViewProjectionMatrix();
@@ -341,9 +341,9 @@ namespace Vehicle
         const VehiclePhysics::AirRamEffect* lpAirRam, const VehiclePhysics* lpVehicle,
         CgsDev::Debug3DImmediateRender* lpDisplay) const
     {
-        CGS_ASSERT(lpAirRam != 0, "lpAirRam"); // :562
-        CGS_ASSERT(lpVehicle != 0, "lpVehicle"); // :563
-        CGS_ASSERT(lpDisplay != 0, "lpDisplay"); // :564
+        CGS_ASSERT_AT(lpAirRam != 0, "lpAirRam", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 562); // :562
+        CGS_ASSERT_AT(lpVehicle != 0, "lpVehicle", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 563); // :563
+        CGS_ASSERT_AT(lpDisplay != 0, "lpDisplay", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 564); // :564
 
         const Matrix44Affine lVehicleTransform = lpVehicle->GetTransform();
         Vector3 lImpulse = lpAirRam->mImpulse;
@@ -355,8 +355,8 @@ namespace Vehicle
         }
         else
         {
-            CGS_ASSERT(lpAirRam->meImpulseSpace == rw::physics::WORLD_SPACE,
-                       "lpAirRam->meImpulseSpace == rw::physics::WORLD_SPACE"); // :577
+            CGS_ASSERT_AT(lpAirRam->meImpulseSpace == rw::physics::WORLD_SPACE,
+                       "lpAirRam->meImpulseSpace == rw::physics::WORLD_SPACE", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 577); // :577
         }
 
         // 0x825EDBD4..0x825EDC40: vmsum3fp128, two rsqrt refinements,
@@ -401,16 +401,16 @@ namespace Vehicle
         u32 luColour, VecFloat lvfTheta,
         CgsDev::Debug3DImmediateRender* lpDisplay) const
     {
-        CGS_ASSERT(rw::math::vpu::IsValid(lvConeStart), "IsValid( lConeStart )"); // :618
-        CGS_ASSERT(rw::math::vpu::IsValid(lvConeDirection), "IsValid( lConeDir )"); // :619
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lvConeStart), "IsValid( lConeStart )", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 618); // :618
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lvConeDirection), "IsValid( lConeDir )", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 619); // :619
         // 0x825C9FD4/0x825CA008 compare the WHOLE VecFloat register with itself.
-        CGS_ASSERT(lvfConeLength.GetVector().x == lvfConeLength.GetVector().x && lvfConeLength.GetVector().y == lvfConeLength.GetVector().y
+        CGS_ASSERT_AT(lvfConeLength.GetVector().x == lvfConeLength.GetVector().x && lvfConeLength.GetVector().y == lvfConeLength.GetVector().y
                    && lvfConeLength.GetVector().z == lvfConeLength.GetVector().z && lvfConeLength.GetVector().w == lvfConeLength.GetVector().w,
-                   "IsValid( lfConeLength )"); // :620
-        CGS_ASSERT(lvfTheta.GetVector().x == lvfTheta.GetVector().x && lvfTheta.GetVector().y == lvfTheta.GetVector().y
+                   "IsValid( lfConeLength )", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 620); // :620
+        CGS_ASSERT_AT(lvfTheta.GetVector().x == lvfTheta.GetVector().x && lvfTheta.GetVector().y == lvfTheta.GetVector().y
                    && lvfTheta.GetVector().z == lvfTheta.GetVector().z && lvfTheta.GetVector().w == lvfTheta.GetVector().w,
-                   "IsValid( lfTheta )"); // :621
-        CGS_ASSERT(lpDisplay != 0, "lpDisplay"); // :622
+                   "IsValid( lfTheta )", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 621); // :621
+        CGS_ASSERT_AT(lpDisplay != 0, "lpDisplay", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 622); // :622
 
         // The original tests the absolute direction dot with global Y against 0.9. It uses Y as
         // the first basis when the direction is not near vertical and X in the near-parallel arm.
@@ -454,8 +454,8 @@ namespace Vehicle
     void PhysicalTrafficManagerDebugComponent::RenderDriverControls(
         CgsDev::Debug3DImmediateRender* lpDisplay)
     {
-        CGS_ASSERT(mpTrafficManager->mpaTrafficDrivers != 0,
-                   "mpTrafficManager->mpaTrafficDrivers"); // :668
+        CGS_ASSERT_AT(mpTrafficManager->mpaTrafficDrivers != 0,
+                   "mpTrafficManager->mpaTrafficDrivers", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 668); // :668
         CGS_ASSERT(lpDisplay != 0, "lpDisplay != NULL"); // :696
 
         for (s32 liTraffic = mpTrafficManager->mUsedTrafficVehicles.GetFirstNonZeroBit();
@@ -501,8 +501,8 @@ namespace Vehicle
         const PhysicalTrafficVehicle* lpTrafficVehicle,
         CgsDev::Debug3DImmediateRender* lpDisplay, bool lbDrawWheels)
     {
-        CGS_ASSERT(lpTrafficVehicle != 0, "lpTrafficVehicle != NULL");
-        CGS_ASSERT(lpDisplay != 0, "lpDisplay != NULL");
+        CGS_ASSERT_AT(lpTrafficVehicle != 0, "lpTrafficVehicle != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 485);
+        CGS_ASSERT_AT(lpDisplay != 0, "lpDisplay != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 486);
 
         const SimpleVehiclePhysics* const lpTrafficPhysics = lpTrafficVehicle->mpVehicleBody;
         CgsGeometric::Box lSimpleTrafficBox;
@@ -641,7 +641,7 @@ namespace Vehicle
     void PhysicalTrafficManagerDebugComponent::DrawCatchupTargets(
         CgsDev::Debug3DImmediateRender* lpDisplay)
     {
-        CGS_ASSERT(lpDisplay != 0, "lpDisplay != NULL");
+        CGS_ASSERT_AT(lpDisplay != 0, "lpDisplay != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 267);
         for (s32 liTraffic = mpTrafficManager->mUsedTrafficVehicles.GetFirstNonZeroBit();
              liTraffic >= 0;
              liTraffic = mpTrafficManager->mUsedTrafficVehicles.GetNextNonZeroBit(liTraffic))

@@ -149,7 +149,7 @@ void Module::Construct(s32 li32PoolId)
 bool Module::Prepare(rw::IResourceAllocator* apAllocator,
                      CgsMemory::LinearMalloc* apLinearMalloc)
 {
-    CGS_ASSERT(apAllocator != 0, "lpAllocator");
+    CGS_ASSERT_AT(apAllocator != 0, "lpAllocator", CGS_ARTIST_PLAYBACK_MODULE_CPP, 132);
 
     switch (mePrepareStage)
     {
@@ -179,7 +179,7 @@ bool Module::Prepare(rw::IResourceAllocator* apAllocator,
         // Assign the created handle (operator= takes a reference and drops the old
         // one); the temporary's destructor then drops its own (ARTIST 0x826E91E8..F8).
         mhEnvironment = Environment::Create(lSpec);
-        CGS_ASSERT(mhEnvironment.GetObject() != 0, "mhEnvironment");
+        CGS_ASSERT_AT(mhEnvironment.GetObject() != 0, "mhEnvironment", CGS_ARTIST_PLAYBACK_MODULE_CPP, 177);
 
         if ((CgsDev::Message::gxMessageFilterFlags & 1u) != 0)
         {
@@ -210,7 +210,7 @@ bool Module::Prepare(rw::IResourceAllocator* apAllocator,
             lRwacSpec.mRegistrySpec.muDataSize = 32384;
             lRwacSpec.mRegistrySpec.muStringTableSize = 0;
             mhRwacFactory = GenericRwacFactory::Create(*mhEnvironment, lRwacSpec);
-            CGS_ASSERT(!!mhRwacFactory, "mhRwacFactory");
+            CGS_ASSERT_AT(!!mhRwacFactory, "mhRwacFactory", CGS_ARTIST_PLAYBACK_MODULE_CPP, 196);
         }
         // [2/3] AEMS -- REAL (AemsFactory::Create @0x826DAC28, cascade slice 2):
         // spec {the RWAC handle, 128, 32384, 0} passed by reference; the temp
@@ -225,7 +225,7 @@ bool Module::Prepare(rw::IResourceAllocator* apAllocator,
             lAemsSpec.mu32DataSize        = 32384;
             lAemsSpec.mu32StringTableSize = 0;
             mhAemsFactory = AemsFactory::Create(*mhEnvironment, lAemsSpec);
-            CGS_ASSERT(!!mhAemsFactory, "mhAemsFactory");
+            CGS_ASSERT_AT(!!mhAemsFactory, "mhAemsFactory", CGS_ARTIST_PLAYBACK_MODULE_CPP, 207);
         }
         // [3/3] SPLICER -- REAL (SplicerFactory::Create @0x826DB130, cascade
         // slice 3): spec {the RWAC handle, 128, 32384, 0}; the temp assigned
@@ -241,7 +241,7 @@ bool Module::Prepare(rw::IResourceAllocator* apAllocator,
             lSplicerSpec.mu32DataSize        = 32384;
             lSplicerSpec.mu32StringTableSize = 0;
             mhSplicerFactory = SplicerFactory::Create(*mhEnvironment, lSplicerSpec);
-            CGS_ASSERT(!!mhSplicerFactory, "mhSplicerFactory");
+            CGS_ASSERT_AT(!!mhSplicerFactory, "mhSplicerFactory", CGS_ARTIST_PLAYBACK_MODULE_CPP, 219);
 
             // DWARF: SndPlayer1_CgsStreamMod::SetStreamProvider inlined here (BrnSoundUnity);
             // the store to spStreamProvider (X360 off_82FFBA0C) of `&this->+0x228`.
@@ -275,7 +275,7 @@ bool Module::Prepare(rw::IResourceAllocator* apAllocator,
                                                   "SndPlayer1_CgsStreamMod Stream Buffer");
             else
                 lpBuffer = apLinearMalloc->Malloc(muStreamBufferSize);
-            CGS_ASSERT(lpBuffer != 0, "lpBuffer");
+            CGS_ASSERT_AT(lpBuffer != 0, "lpBuffer", CGS_ARTIST_PLAYBACK_MODULE_CPP, 1303);
             maStreamBuffers[lu].mpBuffer      = lpBuffer;
             maStreamBuffers[lu].mBufferStatus = StreamBuffer::E_FREE_BUFFER;
         }
@@ -314,7 +314,7 @@ bool Module::Prepare(rw::IResourceAllocator* apAllocator,
         meReleaseStage = E_RELEASESTAGE_START;
         return true;
     default:
-        CGS_FAIL("Invalid Prepare Stage");
+        CGS_FAIL_AT("Invalid Prepare Stage", CGS_ARTIST_PLAYBACK_MODULE_CPP, 283);
         return false;
     }
 }
@@ -370,7 +370,7 @@ bool Module::Release()
             maStreamBuffers[lu].mpBuffer    = 0;
             if (mbStreamsUsingMainAllocator)
             {
-                CGS_ASSERT(lpMainAllocator != 0, "lpMainAllocator");
+                CGS_ASSERT_AT(lpMainAllocator != 0, "lpMainAllocator", CGS_ARTIST_PLAYBACK_MODULE_CPP, 359);
                 rw::Resource lResource;
                 lResource.m_baseResources[0] = lpBuffer;
                 for (u32 luI = 1; luI < rw::KU_RESOURCE_LANE_COUNT; ++luI)
@@ -392,7 +392,7 @@ bool Module::Release()
         mePrepareStage = E_PREPARESTAGE_START;
         return true;
     default:
-        CGS_FAIL("Invalid Release Stage");
+        CGS_FAIL_AT("Invalid Release Stage", CGS_ARTIST_PLAYBACK_MODULE_CPP, 402);
         return false;
     }
 }
@@ -770,8 +770,8 @@ void Module::ProcessResourceReceiverQueue()
                 mStreamMutex.Lock();
 
                 const u32 luIndex = static_cast<u32>(lpResponse->GetEventId());
-                CGS_ASSERT(luIndex < SKU_NUMBER_OF_STREAM_BUFFERS,
-                           "( liIndex >= 0 ) && ( liIndex < SKU_NUMBER_OF_STREAM_BUFFERS )");
+                CGS_ASSERT_AT(luIndex < SKU_NUMBER_OF_STREAM_BUFFERS,
+                           "( liIndex >= 0 ) && ( liIndex < SKU_NUMBER_OF_STREAM_BUFFERS )", CGS_ARTIST_PLAYBACK_MODULE_CPP, 611);
                 StreamBuffer& lrBuffer = maStreamBuffers[luIndex];
                 CGS_ASSERT(lrBuffer.GetStatus() == StreamBuffer::E_USING_BUFFER,
                            "E_USING_BUFFER == GetStatus()");
@@ -793,11 +793,11 @@ void Module::ProcessResourceReceiverQueue()
                 mStreamMutex.Lock();
 
                 const u32 luIndex = static_cast<u32>(lpResponse->GetEventId());
-                CGS_ASSERT(luIndex < SKU_NUMBER_OF_STREAM_BUFFERS,
-                           "( lIndex >= 0 ) && ( lIndex < SKU_NUMBER_OF_STREAM_BUFFERS )");
+                CGS_ASSERT_AT(luIndex < SKU_NUMBER_OF_STREAM_BUFFERS,
+                           "( lIndex >= 0 ) && ( lIndex < SKU_NUMBER_OF_STREAM_BUFFERS )", CGS_ARTIST_PLAYBACK_MODULE_CPP, 632);
                 StreamBuffer& lrBuffer = maStreamBuffers[luIndex];
-                CGS_ASSERT(lrBuffer.GetStatus() == StreamBuffer::E_WAITING_FOR_CLOSE,
-                           "StreamBuffer::E_WAITING_FOR_CLOSE == mStreamBuffers[ lIndex ].GetStatus()");
+                CGS_ASSERT_AT(lrBuffer.GetStatus() == StreamBuffer::E_WAITING_FOR_CLOSE,
+                           "StreamBuffer::E_WAITING_FOR_CLOSE == mStreamBuffers[ lIndex ].GetStatus()", CGS_ARTIST_PLAYBACK_MODULE_CPP, 633);
                 std::memset(lrBuffer.mpBuffer, 0xF0, muStreamBufferSize);   // the scrub pattern
                 lrBuffer.SetStatus(StreamBuffer::E_WAITING_GRACE_PERIOD);
 
@@ -937,14 +937,14 @@ CgsFileSystem::ReadStream* Module::DoOpenStream(IStreamProvider::StreamSpec& lrS
     }
     if (liIndex < 0)
     {
-        CGS_FAIL("We've run out of Audio Stream Buffers.");
+        CGS_FAIL_STREAM_AT("We've run out of Audio Stream Buffers.", CGS_ARTIST_PLAYBACK_MODULE_CPP, 1219);
         return 0;
     }
 
     // Resolve the requesting plug-in's owning voice out of the environment.
     Handle<Voice> lHandle =
         GetEnvironment().GetRwacVoiceByPlugin(lrSpec.mpPlugin);
-    CGS_ASSERT(lHandle.GetObject() != 0, "lHandle");
+    CGS_ASSERT_AT(lHandle.GetObject() != 0, "lHandle", CGS_ARTIST_PLAYBACK_MODULE_CPP, 1227);
 
     // Seed the record and hand the carve buffer back through the spec.
     StreamBuffer& lrBuffer = maStreamBuffers[liIndex];
@@ -968,7 +968,7 @@ CgsFileSystem::ReadStream* Module::DoOpenStream(IStreamProvider::StreamSpec& lrS
     if (!mDeferredResourceRequestQueue.AddEvent(
             reinterpret_cast<const CgsModule::Event*>(&lRequest), 16, sizeof(lRequest)))
     {
-        CGS_FAIL("mDeferredResourceRequestQueue.OpenReadStream( lRequest )");
+        CGS_FAIL_AT("mDeferredResourceRequestQueue.OpenReadStream( lRequest )", CGS_ARTIST_PLAYBACK_MODULE_CPP, 1240);
     }
 
     // lHandle releases the voice, then lAutoMutex unlocks (ARTIST 0x826FA250..0x826FA2A8).

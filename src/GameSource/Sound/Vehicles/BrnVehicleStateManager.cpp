@@ -12,7 +12,7 @@
 #include "GameShared/GameClasses/Sound/Playback/CgsRegistry.h"
 #include <cstdio>
 #include <cstring>
-
+#define CGS_ARTIST_BRNVEHICLESTATEMANAGER_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Vehicles/BrnVehicleStateManager.cpp"
 // =============================================================================
 // BrnSound::Vehicles::VehicleStateManager -- out-of-line body for the single
 // ledger function owned by this TU:
@@ -54,8 +54,8 @@ u8 VehicleStateManager::msaAIEngineAssignement[VehicleStateManager::KI_ACTIVE_RA
 
 void VehicleStateManager::AddRegistry(const char* lpcEngineName, bool lbUseFilePath)
 {
-    CGS_ASSERT(std::strlen(lpcEngineName) < 13,
-               "static_cast<int32_t>(strlen(lpcEngineName)) < KI_CGSID_STRING_LEN");
+    CGS_ASSERT_AT(std::strlen(lpcEngineName) < 13,
+               "static_cast<int32_t>(strlen(lpcEngineName)) < KI_CGSID_STRING_LEN", CGS_ARTIST_BRNVEHICLESTATEMANAGER_FILE, 428);
 
     const u64 luName = static_cast<u32>(CgsResource::ID::HashString(
         reinterpret_cast<const u8*>(lpcEngineName)));
@@ -65,7 +65,7 @@ void VehicleStateManager::AddRegistry(const char* lpcEngineName, bool lbUseFileP
             return;
     }
 
-    CGS_ASSERT(guAddedRegistryCount < 128, "muAddedRegistryCount < KU_MAXIMUM_ADDED_REGISTRIES");
+    CGS_ASSERT_AT(guAddedRegistryCount < 128, "muAddedRegistryCount < KU_MAXIMUM_ADDED_REGISTRIES", CGS_ARTIST_BRNVEHICLESTATEMANAGER_FILE, 441);
     if (guAddedRegistryCount >= 128)
         return;
     gauAddedRegistries[guAddedRegistryCount++] = luName;
@@ -117,8 +117,8 @@ u8 VehicleStateManager::GenerateAIEngineAssignment(
     if (luPrimary == 0)
         return 1;
 
-    CGS_ASSERT(luPrimary < 6,
-               "laiAttempts[0] > E_INVALID && laiAttempts[0] < E_MAX_CAR_INDECIES");
+    CGS_ASSERT_AT(luPrimary < 6,
+               "laiAttempts[0] > E_INVALID && laiAttempts[0] < E_MAX_CAR_INDECIES", CGS_ARTIST_BRNVEHICLESTATEMANAGER_FILE, 349);
     if (luPrimary >= 6)
         return 1;
 
@@ -160,8 +160,8 @@ bool VehicleStateManager::AddEntry(CgsID lAssetId,
                                    const BrnResource::VehicleListEntry* lpVehicleEntry,
                                    u64 luUserId, bool lbIsPlayer)
 {
-    CGS_ASSERT(luUserId < KI_ACTIVE_RACE_CAR_COUNT,
-               "luUserId >= 0 && luUserId < static_cast<uint64_t>(BrnWorld::KI_MAX_ACTIVE_RACE_CARS)");
+    CGS_ASSERT_AT(luUserId < KI_ACTIVE_RACE_CAR_COUNT,
+               "luUserId >= 0 && luUserId < static_cast<uint64_t>(BrnWorld::KI_MAX_ACTIVE_RACE_CARS)", CGS_ARTIST_BRNVEHICLESTATEMANAGER_FILE, 127);
     const u32 luIndex = static_cast<u32>(luUserId);
     gapLoadedVehicleEntries[luIndex] = lpVehicleEntry;
     gaDesiredAssetIds[luIndex] = lAssetId;
@@ -178,8 +178,8 @@ bool VehicleStateManager::AddEntry(CgsID lAssetId,
 
 bool VehicleStateManager::RemoveEntry(CgsID lAssetId, u64 luUserId)
 {
-    CGS_ASSERT(luUserId < KI_ACTIVE_RACE_CAR_COUNT,
-               "luUserId >= 0 && luUserId < static_cast<uint64_t>(BrnWorld::KI_MAX_ACTIVE_RACE_CARS)");
+    CGS_ASSERT_AT(luUserId < KI_ACTIVE_RACE_CAR_COUNT,
+               "luUserId >= 0 && luUserId < static_cast<uint64_t>(BrnWorld::KI_MAX_ACTIVE_RACE_CARS)", CGS_ARTIST_BRNVEHICLESTATEMANAGER_FILE, 173);
     const u32 luIndex = static_cast<u32>(luUserId);
     CGS_ASSERT(gaDesiredAssetIds[luIndex] == lAssetId,
                "Removing a different asset from a racecar from the one that was added");

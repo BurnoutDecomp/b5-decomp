@@ -45,7 +45,7 @@ struct DualGinsuExhaustEffect : public DualGinsuEffect
     virtual CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectObject>* GetTypeInfo() const;
     virtual const char* GetTypeName() const;
     static CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectObject>* GetStaticTypeInfo();
-    static CgsSound::Logic::EffectObject* CreateObject(u32 luAllocator);
+    static CgsSound::Logic::EffectObject* CreateObject(u32 luAllocator);   // @ 0x826E4178 (ARTIST export name truncated to `Creat`)
     static CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectObject> sTypeInfo;   // DWARF static data member (ARTIST 0x82F2F5F8)
 
     virtual s32 GetController(s32 aiSlot); // @ 0x82684F88
@@ -53,9 +53,6 @@ struct DualGinsuExhaustEffect : public DualGinsuEffect
     virtual bool Attach(); // @ 0x826F2690
     virtual bool Detach(); // @ 0x826F27C8
     virtual void ProcessUpdate(); // @ 0x826FCDA0
-
-    // @ 0x826E4178 -- RTTI factory hook. Returns the +4 IResourceRequester base view.
-    static BrnSound::Logic::IResourceRequester* Creat( s32 aiFlavour );
 
     EState                        meState;             // h:319 (@ +0x2EC, default E_CONSTRUCTED)
     CgsSound::Logic::VoiceWrapper mReverseWhineVoice;  // h:321 (@ +0x2F0)

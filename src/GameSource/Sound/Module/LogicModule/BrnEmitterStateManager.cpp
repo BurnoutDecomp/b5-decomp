@@ -181,7 +181,7 @@ bool EmitterStateManager::Prepare()
         mePrepareState = E_PREPARE_BEGIN;
         BrnSound::Module::SoundLogicModule* lpLogicModule =
             static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule);
-        CGS_ASSERT(lpLogicModule != 0, "lpLogicModule");
+        CGS_ASSERT_AT(lpLogicModule != 0, "lpLogicModule", BRN_EMITTERSTATEMANAGER_CPP_FILE, 72);
         mSoundScene.Construct();
         mSoundScene.Prepare(lpLogicModule, "_Emitter");
         LoadAsset("sound\\world\\emitters.bundle", 0,
@@ -261,7 +261,7 @@ void EmitterStateManager::UpdateParams(f32 lfDeltaTime)
 
     BrnSound::Module::SoundLogicModule* lpLogicModule =
         static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule);
-    CGS_ASSERT(lpLogicModule != 0, "GetLogicModule()");
+    CGS_ASSERT_AT(lpLogicModule != 0, "GetLogicModule()", BRN_EMITTERSTATEMANAGER_CPP_FILE, 140);
     mCameraPos = lpLogicModule->GetFrameInformation().mPlayerTransform.Pos();
 
     BrnSound::World::StaticSoundEntity laEntities[8];

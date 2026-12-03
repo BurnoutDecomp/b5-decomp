@@ -288,7 +288,7 @@ void ScrapeEffect::UpdateParams(f32 /*afDeltaTime*/)
 {
     mScrapeVoice.Update();
     CollisionState* lpState = mpCollisionControl->GetCollisionState();
-    CGS_ASSERT(lpState != 0, "lpCollisionState");
+    CGS_ASSERT_AT(lpState != 0, "lpCollisionState", BRN_SCRAPEEFFECT_CPP_FILE, 237);
 
     const CollisionState::ELifetime leCurrent =
         lpState->GetLifetime().GetCurrent();

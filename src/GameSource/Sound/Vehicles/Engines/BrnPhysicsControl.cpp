@@ -356,7 +356,7 @@ void PhysicsControl::SetupLoadData()
         return;
 
     mpVehiclePhysicsData = lpVehicleState->GetVehicleData();
-    CGS_ASSERT(mpVehiclePhysicsData != 0, "mpVehiclePhysicsData");
+    CGS_ASSERT_AT(mpVehiclePhysicsData != 0, "mpVehiclePhysicsData", BRN_PHYSICSCONTROL_CPP_FILE, 470);
 
     if (GetStateId() != 1)
     {
@@ -408,7 +408,7 @@ bool PhysicsControl::Attach()
         BrnSound::Vehicles::VehicleStateManager* lpManager =
             static_cast<BrnSound::Vehicles::VehicleStateManager*>(
                 lpVehicleState->GetStateManager());
-        CGS_ASSERT(lpManager != 0, "lpVehicleStateManager");
+        CGS_ASSERT_AT(lpManager != 0, "lpVehicleStateManager", BRN_PHYSICSCONTROL_CPP_FILE, 552);
         if (lpManager)
         {
             lpManager->AddRegistry(GetEngineComponentName(BrnSound::Vehicles::VehicleState::E_ENGINE), false);
@@ -600,7 +600,7 @@ void PhysicsControl::UpdateParams(f32 afTimeStep)
     CGS_ASSERT(lpBrnInput != 0, "mpBrnLogicInputBuffer");
     const BrnSound::Module::Io::RootInputBuffer::GameModeOutputInterface*
         lpGameModeInterface = lpBrnInput->GetGameModeInterface();
-    CGS_ASSERT(lpGameModeInterface != 0, "lpGameModeInterface");
+    CGS_ASSERT_AT(lpGameModeInterface != 0, "lpGameModeInterface", BRN_PHYSICSCONTROL_CPP_FILE, 804);
     const s32 liModeState = lpGameModeInterface->miCurrentGameModeState;
 
     // 0x826CBD20/0x826CBD70/0x826CBDB4/0x826CBDFC -- four speed ramps off
@@ -962,10 +962,10 @@ void PhysicsControl::UpdateStartLineReving(f32 afTimeStep)
 {
     BrnSound::Module::SoundLogicModule* lpModule =
         static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule());
-    CGS_ASSERT(lpModule != 0, "lpLogicModule");
+    CGS_ASSERT_AT(lpModule != 0, "lpLogicModule", BRN_PHYSICSCONTROL_CPP_FILE, 1007);
     const BrnSound::Module::Io::RootInputBuffer::GameModeOutputInterface*
         lpGameModeInterface = lpModule->GetBrnInputStructure()->GetGameModeInterface();
-    CGS_ASSERT(lpGameModeInterface != 0, "lpGameModeInterface");
+    CGS_ASSERT_AT(lpGameModeInterface != 0, "lpGameModeInterface", BRN_PHYSICSCONTROL_CPP_FILE, 1010);
     const s32 liModeState = lpGameModeInterface->miCurrentGameModeState;
 
     PhysicsData& lrData = mProcessedPhysicsData;

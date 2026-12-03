@@ -149,10 +149,10 @@ bool TrafficSkid::Attach()
     mfTimeAsPhysical = 0.0f;
 
     CgsSound::Logic::StateManager* lpPlayerStateMan = GetLogicModule()->GetEnvironment().GetStateManager( 1 );
-    CGS_ASSERT( lpPlayerStateMan != 0, "lpPlayerStateMan" );
+    CGS_ASSERT_AT( lpPlayerStateMan != 0, "lpPlayerStateMan", KAC_TRAFFIC_SKID_FILE, 166);
     const CgsSound::Playback::Name lSkidsContentName( "Skids.abi" );
     CgsSound::Logic::Content* lpSkidsContent = lpPlayerStateMan->GetContent( lSkidsContentName );
-    CGS_ASSERT( lpSkidsContent != 0, "lpSkidsContent" );
+    CGS_ASSERT_AT( lpSkidsContent != 0, "lpSkidsContent", KAC_TRAFFIC_SKID_FILE, 169);
 
     CgsSound::Logic::VoiceWrapper::CreateParams lParams;
     lParams.mpLogicModule        = GetLogicModule();
@@ -221,7 +221,7 @@ void TrafficSkid::UpdateParams( f32 lf32TimeStep )
 void TrafficSkid::ProcessUpdate()
 {
     const BrnTraffic::BrnTrafficIO::TrafficSoundEntity* lpTrafficSoundEntity = mpTrafficControl->GetTrafficEntity();
-    CGS_ASSERT( lpTrafficSoundEntity != 0, "lpTrafficSoundEntity" );
+    CGS_ASSERT_AT( lpTrafficSoundEntity != 0, "lpTrafficSoundEntity", KAC_TRAFFIC_SKID_FILE, 277);
 
     const CgsSound::Logic::VoiceWrapper::E_UPDATE_STAGE leStageBefore = mSkidVoice.GetUpdateStage();
     mSkidVoice.Update();

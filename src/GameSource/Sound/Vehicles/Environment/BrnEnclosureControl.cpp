@@ -88,7 +88,7 @@ bool EnclosureControl::Attach()
 // region 31 is not examined. The last changed region wins on both enter and exit.
 BrnTrigger::GenericRegion::Type EntityTriggerInfo::GetChangeType() const
 {
-    CGS_ASSERT(HasChanged(), "EntityTriggerInfo : Has not changed.");
+    CGS_ASSERT_AT(HasChanged(), "EntityTriggerInfo : Has not changed.", BRN_ENCLOSURECONTROL_CPP_FILE, 100);
     s32 liFound = 19;
     const u32 luChanged = muActiveTriggers ^ muPrevTriggers;
     for (s32 liType = 19; liType < 31; ++liType)
@@ -106,7 +106,7 @@ void EnclosureControl::UpdateParams(f32 afTimeStep)
     using BrnGameState::GameStateModuleIO::SoundTriggerAction;
     BrnSound::Module::SoundLogicModule* lpLogicModule = static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule);
     mfTimeSinceTrigger += afTimeStep;
-    CGS_ASSERT(lpLogicModule != 0, "lpLogicModule");
+    CGS_ASSERT_AT(lpLogicModule != 0, "lpLogicModule", BRN_ENCLOSURECONTROL_CPP_FILE, 200);
     const EntityId leEntity = mpPhysicsControl->GetRawPhysicsData()->mEntityId;
     const SoundTriggerAction* lpAction = lpLogicModule->GetSoundTriggerAction(
         leEntity, SoundTriggerAction::E_TYPE_AT_ENTITY);
@@ -140,7 +140,7 @@ void EnclosureControl::ProcessTriggerAction(
     const BrnGameState::GameStateModuleIO::SoundTriggerAction& arAction,
     eTriggerPosition aePosition)
 {
-    CGS_ASSERT(aePosition < E_TRIGGER_POSITION_COUNT, "lePosition < E_TRIGGER_POSITION_COUNT");
+    CGS_ASSERT_AT(aePosition < E_TRIGGER_POSITION_COUNT, "lePosition < E_TRIGGER_POSITION_COUNT", BRN_ENCLOSURECONTROL_CPP_FILE, 266);
     EntityTriggerInfo& lrInfo = maTriggerInfo[aePosition];
     lrInfo.muPrevTriggers = lrInfo.muActiveTriggers;
     lrInfo.muActiveTriggers = arAction.muActiveTriggers;

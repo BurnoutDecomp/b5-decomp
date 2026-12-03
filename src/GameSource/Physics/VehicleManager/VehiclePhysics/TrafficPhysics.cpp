@@ -1,5 +1,5 @@
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/TrafficPhysics.h"
-
+#define CGS_ARTIST_TRAFFICPHYSICS_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/VehiclePhysics/TrafficPhysics.cpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"     // CGS_ASSERT
 #include "rw/math/vpu/vector3_operation.h"             // rw::math::vpu::{Add, Mult}
 #include "rw/math/vpu/matrix44affine_operation.h"      // rw::math::vpu::TransformPoint (COM spawn seat)
@@ -41,10 +41,10 @@ namespace Vehicle
                                          const StreamedDeformationSpec* lpDeformSpec,
                                          const Vector3* lpWheelPositions, const f32* lpafWheelRadii)
     {
-        CGS_ASSERT(lpEvent != 0,          "lpEvent != NULL");
-        CGS_ASSERT(lpAttribs != 0,        "lpAttribs != NULL");
-        CGS_ASSERT(lpWheelPositions != 0, "lpWheelPositions != NULL");
-        CGS_ASSERT(lpafWheelRadii != 0,   "lpafWheelRadii != NULL");
+        CGS_ASSERT_AT(lpEvent != 0,          "lpEvent != NULL", CGS_ARTIST_TRAFFICPHYSICS_FILE, 115);
+        CGS_ASSERT_AT(lpAttribs != 0,        "lpAttribs != NULL", CGS_ARTIST_TRAFFICPHYSICS_FILE, 116);
+        CGS_ASSERT_AT(lpWheelPositions != 0, "lpWheelPositions != NULL", CGS_ARTIST_TRAFFICPHYSICS_FILE, 117);
+        CGS_ASSERT_AT(lpafWheelRadii != 0,   "lpafWheelRadii != NULL", CGS_ARTIST_TRAFFICPHYSICS_FILE, 118);
 
         // Sum the four streamed wheel positions (the `do { v12 += lvx128 } while (v15<4)` loop).
         Vector3 lvWheelPosSum(0.0f, 0.0f, 0.0f);
@@ -447,7 +447,7 @@ namespace Vehicle
             break;
 
         default:
-            CGS_ASSERT(false, "false");   // the X360 asserts on an out-of-range state
+            CGS_ASSERT_AT(false, "false", CGS_ARTIST_TRAFFICPHYSICS_FILE, 284);   // the X360 asserts on an out-of-range state
             lfNewFreakOutTime = mfFreakOutTime + lfTimeStep;
             break;
         }

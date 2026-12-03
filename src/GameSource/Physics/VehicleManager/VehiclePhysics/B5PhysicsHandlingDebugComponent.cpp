@@ -16,7 +16,7 @@
 #include <cstddef>   // offsetof
 #include <cmath>
 #include <cstring>
-
+#define CGS_ARTIST_B5PHYSICSHANDLINGDEBUGCOMPONENT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/VehiclePhysics/B5PhysicsHandlingDebugComponent.cpp"
 // BrnPhysics::Vehicle::DebugComponent -- original per-car construction, active/simulation ticks,
 // menu and grip-window lifecycle, and complete world/HUD display consumers.
 //
@@ -301,7 +301,7 @@ namespace Vehicle
     // when it has not received a collision yet; there is no validity gate.
     void DebugComponent::DrawLastWallTriangle(CgsDev::Debug3DImmediateRender* lpDisplay)
     {
-        CGS_ASSERT(lpDisplay != 0, "lpDisplay != NULL");
+        CGS_ASSERT_AT(lpDisplay != 0, "lpDisplay != NULL", CGS_ARTIST_B5PHYSICSHANDLINGDEBUGCOMPONENT_FILE, 1532);
         static const f32 K_OFFSET = 0.04f; // splat at 82FB9FA0
         const Vector3 lOffset = HandlingScale(mLastWallTriangle.mNormal, K_OFFSET);
         const Vector3 lVertex0 = HandlingAdd(mLastWallTriangle.mVertex0, lOffset);
@@ -320,7 +320,7 @@ namespace Vehicle
     // retain the two reciprocal refinements and the fused endpoint offset.
     void DebugComponent::DrawSuspensionForces(CgsDev::Debug3DImmediateRender* lpDisplay)
     {
-        CGS_ASSERT(lpDisplay != 0, "lpDisplay != NULL");
+        CGS_ASSERT_AT(lpDisplay != 0, "lpDisplay != NULL", CGS_ARTIST_B5PHYSICSHANDLINGDEBUGCOMPONENT_FILE, 1369);
         for (s32 liWheel = 0; liWheel < 4; ++liWheel)
         {
             if (mabSuspensionForceApplied[liWheel])
@@ -340,7 +340,7 @@ namespace Vehicle
     // world-space titles. ARTIST directly calls Debug3D primitives here.
     void DebugComponent::DrawAngularVelocity(CgsDev::Debug3DImmediateRender* lpDisplay)
     {
-        CGS_ASSERT(lpDisplay != 0, "lpDisplay != NULL");
+        CGS_ASSERT_AT(lpDisplay != 0, "lpDisplay != NULL", CGS_ARTIST_B5PHYSICSHANDLINGDEBUGCOMPONENT_FILE, 1409);
         const Vector3 lPosition = mpRaceCarPhysics->GetGraphicsVehicleTransform().wAxis;
         Vector4 lDeterminant;
         const rw::math::vpu::Matrix44 lInverse = rw::math::vpu::Inverse(
@@ -724,7 +724,7 @@ namespace Vehicle
     //   manager lives in static storage on both sides) and their writers are elsewhere.
     void DebugComponent::Construct(RaceCarPhysics* lpRaceCarPhysics)
     {
-        CGS_ASSERT(lpRaceCarPhysics != 0, "lpRaceCarPhysics != NULL");
+        CGS_ASSERT_AT(lpRaceCarPhysics != 0, "lpRaceCarPhysics != NULL", CGS_ARTIST_B5PHYSICSHANDLINGDEBUGCOMPONENT_FILE, 52);
 
         mpRaceCarPhysics = lpRaceCarPhysics;
         mfLastFrameRpm   = 0.0f;

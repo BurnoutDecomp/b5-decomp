@@ -3,7 +3,7 @@
 #define CGS_ARTIST_CGSBITARRAY_NESTED_INCLUDE
 #include "GameSource/Physics/DeformationManager/BrnDeformationManager.h"
 #include "GameSource/Physics/DeformationManager/BrnDeformationDebugComponent.h"
-
+#define CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/DeformationManager/BrnDeformationManager.cpp"
 // ============================================================================
 // BrnPhysics::Deformation::DeformationManager -- manager lifecycle + per-frame event
 // ingress (mgr-core group).
@@ -215,7 +215,7 @@ namespace Deformation
         // The static debug component joins the debug menu tree (DebugComponent::Register).
         DeformationDebugComponent_Register(&mDebugComponent);
 
-        CGS_ASSERT(lpAllocator != 0, "lpAllocator != NULL");
+        CGS_ASSERT_AT(lpAllocator != 0, "lpAllocator != NULL", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 147);
 
         // (X360 logs "DeformationManager: array of deformation models required <bytes> bytes" when
         // the message filter bit is set -- a developer-only trace, no observable state.)
@@ -236,7 +236,7 @@ namespace Deformation
             }
         }
 
-        CGS_ASSERT(mpaModels != 0, "mpaModels != NULL");
+        CGS_ASSERT_AT(mpaModels != 0, "mpaModels != NULL", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 166);
         // [marked deviation, 2026-08-14] the console has no null path here (its carve cannot
         // fail); on the host a failed carve would fall through into the ClearVariables loop and
         // AV (boot-measured before the rw-linear host headroom landed in BrnGameDataModule.cpp).
@@ -304,7 +304,7 @@ namespace Deformation
         if (lpInputInterface->ShouldResetPlayerScratches())
         {
             DeformableObject* lpPlayerModel = GetPlayerCarModel();
-            CGS_ASSERT(lpPlayerModel != 0, "lpPlayerModel");
+            CGS_ASSERT_AT(lpPlayerModel != 0, "lpPlayerModel", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 586);
 
             // Zero every deformation sensor's scratch, then re-blend (crash parity G24-D1,
             // 2026-09-23): 0x82644ED0..0x82644F04 is the inlined DeformableObject::ResetScratching
@@ -365,8 +365,8 @@ namespace Deformation
 
             // Claim the first free model slot.
             const s32 liModelIndex = mModelsAdded.GetFirstClearBit();
-            CGS_ASSERT(liModelIndex != static_cast<s32>(CgsContainers::BitArray<28u>::KI_INVALID_BITINDEX),
-                       "Ran out of slots to add deformation model");
+            CGS_ASSERT_STREAM_AT(liModelIndex != static_cast<s32>(CgsContainers::BitArray<28u>::KI_INVALID_BITINDEX),
+                "Ran out of slots to add deformation model", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 264);
 
             // Resolve the streamed deformation spec from the event's resource handle and re-express
             // it in the event's centre-of-mass frame (the X360 resolves + transforms unconditionally
@@ -419,12 +419,12 @@ namespace Deformation
 
             // The handling body must be a race car or a traffic vehicle.
             const u32 luHandlingOwner = lrEvent.mHandlingBodyID.GetEntityIDOwner();
-            CGS_ASSERT(luHandlingOwner == KU_ENTITYTYPE_RACECAR || luHandlingOwner == KU_ENTITYTYPE_TRAFFIC_VEHICLE,
+            CGS_ASSERT_AT(luHandlingOwner == KU_ENTITYTYPE_RACECAR || luHandlingOwner == KU_ENTITYTYPE_TRAFFIC_VEHICLE,
                        "lHandlingBodyEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR || "
-                       "lHandlingBodyEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE");
+                       "lHandlingBodyEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 278);
 
-            CGS_ASSERT(liModelIndex >= 0,
-                       "lModelIndex >= 0 && lModelIndex < static_cast<int32_t>( KU_MAX_DEFORMATION_MODELS )");
+            CGS_ASSERT_AT(liModelIndex >= 0,
+                       "lModelIndex >= 0 && lModelIndex < static_cast<int32_t>( KU_MAX_DEFORMATION_MODELS )", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 280);
 
             // Map the per-class index -> this model slot. Race cars use the handling-body index
             // (the global id is asserted to be a race car); traffic vehicles use BOTH the physics
@@ -432,22 +432,22 @@ namespace Deformation
             if (luHandlingOwner == KU_ENTITYTYPE_RACECAR)
             {
                 const u32 lu16RaceCarIndex = lrEvent.mHandlingBodyID.GetEntityId().GetEntityIndex();
-                CGS_ASSERT(lu16RaceCarIndex < static_cast<u32>(KI_MAX_NUM_RACE_CARS),
-                           "lu16RaceCarIndex < Vehicle::ku8MaxNumRaceCars");
+                CGS_ASSERT_AT(lu16RaceCarIndex < static_cast<u32>(KI_MAX_NUM_RACE_CARS),
+                           "lu16RaceCarIndex < Vehicle::ku8MaxNumRaceCars", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 287);
                 ma8RaceCarToModelIndex[lu16RaceCarIndex] = static_cast<s8>(liModelIndex);
             }
             else
             {
                 const u32 luGlobalOwner = lrEvent.mGlobalEntityId.muValue >> 24;
-                CGS_ASSERT(luGlobalOwner == KU_ENTITYTYPE_TRAFFIC_VEHICLE,
-                           "lEvent.mGlobalEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE");
+                CGS_ASSERT_AT(luGlobalOwner == KU_ENTITYTYPE_TRAFFIC_VEHICLE,
+                           "lEvent.mGlobalEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 293);
 
                 const u32 lu16TrafficPhysicsIndex = lrEvent.mHandlingBodyID.GetEntityId().GetEntityIndex();
                 const u32 lu16TrafficGlobalIndex  = (lrEvent.mGlobalEntityId.muValue >> 10) & 0x3FFFu;
-                CGS_ASSERT(lu16TrafficPhysicsIndex < static_cast<u32>(KI_MAX_NUM_PHYSICAL_TRAFFIC),
-                           "lu16TrafficPhysicsIndex < Vehicle::ku8TotalMaxNumPhysicalTraffic");
-                CGS_ASSERT(lu16TrafficGlobalIndex < static_cast<u32>(KI_MAX_TOTAL_TRAFFIC),
-                           "lu16TrafficGlobalIndex < BrnTraffic::KU_MAX_TOTAL_TRAFFIC");
+                CGS_ASSERT_AT(lu16TrafficPhysicsIndex < static_cast<u32>(KI_MAX_NUM_PHYSICAL_TRAFFIC),
+                           "lu16TrafficPhysicsIndex < Vehicle::ku8TotalMaxNumPhysicalTraffic", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 298);
+                CGS_ASSERT_AT(lu16TrafficGlobalIndex < static_cast<u32>(KI_MAX_TOTAL_TRAFFIC),
+                           "lu16TrafficGlobalIndex < BrnTraffic::KU_MAX_TOTAL_TRAFFIC", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 299);
                 ma8TrafficToModelIndex[lu16TrafficPhysicsIndex]      = static_cast<s8>(liModelIndex);
                 ma8GlobalTrafficToModelIndex[lu16TrafficGlobalIndex] = static_cast<s8>(liModelIndex);
             }
@@ -526,8 +526,8 @@ namespace Deformation
             if (liModelIndex == -1)
                 continue;
 
-            CGS_ASSERT(liModelIndex >= 0 && liModelIndex < static_cast<s32>(KU_MAX_DEFORMATION_MODELS),
-                       "liModelIndex >= 0 && liModelIndex < static_cast<int32_t>( KU_MAX_DEFORMATION_MODELS )");
+            CGS_ASSERT_AT(liModelIndex >= 0 && liModelIndex < static_cast<s32>(KU_MAX_DEFORMATION_MODELS),
+                       "liModelIndex >= 0 && liModelIndex < static_cast<int32_t>( KU_MAX_DEFORMATION_MODELS )", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 358);
 
             // Tear the model's sim + scene presence down.
             mpaModels[liModelIndex].Release(lpSimInput, lpSceneInterface,
@@ -549,17 +549,17 @@ namespace Deformation
             if (luHandlingOwner == KU_ENTITYTYPE_RACECAR)
             {
                 const u32 lu16RaceCarIndex = lrEvent.mHandlingBodyID.GetEntityId().GetEntityIndex();
-                CGS_ASSERT(lu16RaceCarIndex < static_cast<u32>(KI_MAX_NUM_RACE_CARS),
-                           "lu16RaceCarIndex < Vehicle::ku8MaxNumRaceCars");
+                CGS_ASSERT_AT(lu16RaceCarIndex < static_cast<u32>(KI_MAX_NUM_RACE_CARS),
+                           "lu16RaceCarIndex < Vehicle::ku8MaxNumRaceCars", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 381);
                 ma8RaceCarToModelIndex[lu16RaceCarIndex] = -1;
             }
             else
             {
                 const u32 lu16TrafficPhysicsIndex = lrEvent.mHandlingBodyID.GetEntityId().GetEntityIndex();
-                CGS_ASSERT(lu16TrafficPhysicsIndex < static_cast<u32>(KI_MAX_NUM_PHYSICAL_TRAFFIC),
-                           "lu16TrafficPhysicsIndex < Vehicle::ku8TotalMaxNumPhysicalTraffic");
-                CGS_ASSERT(luPriorGlobalIndex < static_cast<u32>(KI_MAX_TOTAL_TRAFFIC),
-                           "lu16VehicleGlobalIndex < BrnTraffic::KU_MAX_TOTAL_TRAFFIC");
+                CGS_ASSERT_AT(lu16TrafficPhysicsIndex < static_cast<u32>(KI_MAX_NUM_PHYSICAL_TRAFFIC),
+                           "lu16TrafficPhysicsIndex < Vehicle::ku8TotalMaxNumPhysicalTraffic", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 389);
+                CGS_ASSERT_AT(luPriorGlobalIndex < static_cast<u32>(KI_MAX_TOTAL_TRAFFIC),
+                           "lu16VehicleGlobalIndex < BrnTraffic::KU_MAX_TOTAL_TRAFFIC", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 390);
                 ma8TrafficToModelIndex[lu16TrafficPhysicsIndex] = -1;
                 ma8GlobalTrafficToModelIndex[luPriorGlobalIndex] = -1;
             }
@@ -845,10 +845,10 @@ namespace Deformation
             {
                 miLastBodyToHaveIKUpdate = lUpdatedModels.GetFirstNonZeroBit();   // wrap
             }
-            CGS_ASSERT(miLastBodyToHaveIKUpdate != -1,
-                       "miLastBodyToHaveIKUpdate != -1");                         // :788
-            CGS_ASSERT(miLastBodyToHaveIKUpdate != miPlayerModelIndex,
-                       "miLastBodyToHaveIKUpdate != miPlayerModelIndex");         // :789
+            CGS_ASSERT_AT(miLastBodyToHaveIKUpdate != -1,
+                       "miLastBodyToHaveIKUpdate != -1", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 788);                         // :788
+            CGS_ASSERT_AT(miLastBodyToHaveIKUpdate != miPlayerModelIndex,
+                       "miLastBodyToHaveIKUpdate != miPlayerModelIndex", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 789);         // :789
             if ( miLastBodyToHaveIKUpdate == -1 )
             {
                 break;   // host guard behind the fire-and-continue tripwire (empty set)
@@ -873,7 +873,7 @@ namespace Deformation
                 ++liNumModels;
             }
         }
-        CGS_ASSERT(miNumUsedModels == liNumModels, "miNumUsedModels == liNumModels");   // :817
+        CGS_ASSERT_AT(miNumUsedModels == liNumModels, "miNumUsedModels == liNumModels", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 817);   // :817
 
         CgsDev::PerfMonCpu::StopMonitor(miUpdatePerfMon);
         CgsDev::PerfMonCpu::StopMonitor(miTotalDeformationPerfMon);
@@ -961,10 +961,10 @@ namespace Deformation
             const u32 luCabWord     = static_cast<u32>(lrEvent.muVolumeInstanceIdA.muId >> 32);
             const u32 luTrailerWord = static_cast<u32>(lrEvent.muVolumeInstanceIdB.muId >> 32);
 
-            CGS_ASSERT((luCabWord >> 24) == 2u,
-                       "lCabEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE");      // :1033
-            CGS_ASSERT((luTrailerWord >> 24) == 2u,
-                       "lTrailerEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE");  // :1034
+            CGS_ASSERT_AT((luCabWord >> 24) == 2u,
+                       "lCabEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1033);      // :1033
+            CGS_ASSERT_AT((luTrailerWord >> 24) == 2u,
+                       "lTrailerEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1034);  // :1034
 
             const EntityId lCabEntity = { luCabWord };
             const EntityId lTrailerEntity = { luTrailerWord };
@@ -1046,7 +1046,7 @@ namespace Deformation
     {
         const s32 liModelIndex = FindModelIndexByEntityID(lEntityId);
 
-        CGS_ASSERT(liModelIndex != -1, "Failed to find deformation model to deactivate");
+        CGS_ASSERT_STREAM_AT(liModelIndex != -1, "Failed to find deformation model to deactivate", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 505);
         if (liModelIndex == -1)
             return;                 // FLAG: see the banner -- the console has no branch here.
 
@@ -1498,7 +1498,7 @@ namespace Deformation
         // the sensor and a NaN point with a valid normal was dropped.)
         if (!IsValidVec3Lanes(lrPotentialContact.mNormal))
         {
-            CGS_FAIL("Invalid contact added to deformation. Ignoring...\n");
+            CGS_FAIL_AT("Invalid contact added to deformation. Ignoring...\n", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1173);
             return;
         }
 
@@ -1508,17 +1508,17 @@ namespace Deformation
         const s32 liModelIndexA = FindModelIndexByGlobalEntityID(lEntityA);
         if (liModelIndexA == -1)
         {
-            CGS_FAIL("liModelIndexA != -1");
+            CGS_FAIL_AT("liModelIndexA != -1", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1179);
             return;
         }
 
         // Owner-tag tripwires (non-gating): A must be a racecar / traffic vehicle, B must be world.
         const u32 luOwnerA = GetVolumeInstanceOwner(lrPotentialContact.muVolumeInstanceIdA);
-        CGS_ASSERT(luOwnerA == KU_OWNER_RACECAR || luOwnerA == KU_OWNER_TRAFFIC_VEHICLE,
+        CGS_ASSERT_AT(luOwnerA == KU_OWNER_RACECAR || luOwnerA == KU_OWNER_TRAFFIC_VEHICLE,
                    "lPotentialContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR || "
-                   "lPotentialContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE");
-        CGS_ASSERT(GetVolumeInstanceOwner(lrPotentialContact.muVolumeInstanceIdB) == 0u,
-                   "lPotentialContact.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_WORLD");
+                   "lPotentialContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1189);
+        CGS_ASSERT_AT(GetVolumeInstanceOwner(lrPotentialContact.muVolumeInstanceIdB) == 0u,
+                   "lPotentialContact.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_WORLD", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1190);
 
         DeformableObject& lrModel = mpaModels[liModelIndexA];
 
@@ -1641,8 +1641,8 @@ namespace Deformation
         const s32 liModelIndexA = FindModelIndexByEntityID(lEntityA);
         const s32 liModelIndexB = FindModelIndexByEntityID(lEntityB);
 
-        CGS_ASSERT(liModelIndexA != -1, "liModelIndexA != -1");   // :1885
-        CGS_ASSERT(liModelIndexB != -1, "liModelIndexB != -1");   // :1886
+        CGS_ASSERT_AT(liModelIndexA != -1, "liModelIndexA != -1", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1885);   // :1885
+        CGS_ASSERT_AT(liModelIndexB != -1, "liModelIndexB != -1", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1886);   // :1886
         DeformableObject& lrModelA = mpaModels[liModelIndexA];
         DeformableObject& lrModelB = mpaModels[liModelIndexB];
 
@@ -1724,19 +1724,19 @@ namespace Deformation
             lAddContactEvent.mRestitution     = KF_PART_CAR_RESTITUTION;
 
             const u32 luOwnerA = GetVolumeInstanceOwner(lContact.muVolumeInstanceIdA);
-            CGS_ASSERT(luOwnerA == KU_OWNER_RACECAR_DEFORMABLE_PART
+            CGS_ASSERT_AT(luOwnerA == KU_OWNER_RACECAR_DEFORMABLE_PART
                            || luOwnerA == KU_OWNER_TRAFFIC_DEFORMABLE_PART,
                        "lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR_DEFORMABLE_PART || "
-                       "lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART");   // :2366
+                       "lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2366);   // :2366
 
             const u32 luOwnerB = GetVolumeInstanceOwner(lContact.muVolumeInstanceIdB);
-            CGS_ASSERT(luOwnerB == KU_OWNER_RACECAR || luOwnerB == KU_OWNER_TRAFFIC_VEHICLE,
+            CGS_ASSERT_AT(luOwnerB == KU_OWNER_RACECAR || luOwnerB == KU_OWNER_TRAFFIC_VEHICLE,
                        "lContact.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR || "
-                       "lContact.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE");           // :2369
+                       "lContact.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2369);           // :2369
 
             const u32 luPartSlot = lContact.muPolyTagA;
-            CGS_ASSERT(luPartSlot < KU_MAX_DETACHED_PARTS,
-                       "lContact.muPolyTagA < KU_MAX_DETACHED_PARTS");                                                         // :2373
+            CGS_ASSERT_AT(luPartSlot < KU_MAX_DETACHED_PARTS,
+                       "lContact.muPolyTagA < KU_MAX_DETACHED_PARTS", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2373);                                                         // :2373
 
             // A dead pool slot drops the contact -- the console's `beq` jumps straight to the
             // loop increment.
@@ -1752,10 +1752,10 @@ namespace Deformation
 
             // The contacted car's deformable-model slot.
             const u32 luModelIndex = lContact.muPolyTagB;
-            CGS_ASSERT(luModelIndex < KU_MAX_DEFORMATION_MODELS,
-                       "lContact.muPolyTagB < BrnPhysics::Deformation::KU_MAX_DEFORMATION_MODELS");                            // :2381
-            CGS_ASSERT(mModelsAdded.IsBitSet(luModelIndex),
-                       "mModelsAdded.IsBitSet(lContact.muPolyTagB)");                                                          // :2382
+            CGS_ASSERT_AT(luModelIndex < KU_MAX_DEFORMATION_MODELS,
+                       "lContact.muPolyTagB < BrnPhysics::Deformation::KU_MAX_DEFORMATION_MODELS", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2381);                            // :2381
+            CGS_ASSERT_AT(mModelsAdded.IsBitSet(luModelIndex),
+                       "mModelsAdded.IsBitSet(lContact.muPolyTagB)", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2382);                                                          // :2382
 
             lAddContactEvent.mIDB =
                 BuildProxyCarBodyId(mpaModels[luModelIndex].GetHandlingBodyVolumeInstanceId().muId);
@@ -1776,10 +1776,10 @@ namespace Deformation
             lAddContactEvent.muTag = static_cast<u32>(
                 BrnPhysics::ContactId((static_cast<u32>(liEventIndex) & 0xFFFFu) | 0x03000000u));
 
-            CGS_ASSERT(lpSimInput->GetAddContactQueue()->GetLength() + 1
+            CGS_ASSERT_AT(lpSimInput->GetAddContactQueue()->GetLength() + 1
                            < lpSimInput->GetAddContactQueue()->GetMaxLength(),
                        "lpSimModuleInputBuffer->GetAddContactQueue()->GetLength() + 1 < "
-                       "lpSimModuleInputBuffer->GetAddContactQueue()->GetMaxLength()");                                        // :2412
+                       "lpSimModuleInputBuffer->GetAddContactQueue()->GetMaxLength()", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2412);                                        // :2412
             lpSimInput->GetAddContactQueue()->AddEventSafe(lAddContactEvent);
         }
     }
@@ -1829,18 +1829,18 @@ namespace Deformation
             lAddContactEvent.mRestitution     = KF_WHEEL_CAR_RESTITUTION;
 
             const u32 luOwnerA = GetVolumeInstanceOwner(lContact.muVolumeInstanceIdA);
-            CGS_ASSERT(luOwnerA == KU_OWNER_DETACHED_RACECAR_WHEEL
+            CGS_ASSERT_AT(luOwnerA == KU_OWNER_DETACHED_RACECAR_WHEEL
                            || luOwnerA == KU_OWNER_DETACHED_TRAFFIC_WHEEL,
                        "lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_DETACHED_RACECAR_WHEEL || "
-                       "lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_DETACHED_TRAFFIC_WHEEL");    // :2458
+                       "lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_DETACHED_TRAFFIC_WHEEL", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2458);    // :2458
 
             const u32 luOwnerB = GetVolumeInstanceOwner(lContact.muVolumeInstanceIdB);
-            CGS_ASSERT(luOwnerB == KU_OWNER_RACECAR || luOwnerB == KU_OWNER_TRAFFIC_VEHICLE,
+            CGS_ASSERT_AT(luOwnerB == KU_OWNER_RACECAR || luOwnerB == KU_OWNER_TRAFFIC_VEHICLE,
                        "lContact.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR || "
-                       "lContact.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE");           // :2461
+                       "lContact.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2461);           // :2461
 
-            CGS_ASSERT(lContact.muPolyTagA < KU_MAX_DETACHED_WHEELS,
-                       "lContact.muPolyTagA < KU_MAX_DETACHED_WHEELS");                                                        // :2465
+            CGS_ASSERT_AT(lContact.muPolyTagA < KU_MAX_DETACHED_WHEELS,
+                       "lContact.muPolyTagA < KU_MAX_DETACHED_WHEELS", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2465);                                                        // :2465
 
             const u16 lu16WheelSlot = static_cast<u16>(lContact.muPolyTagA);
             if (!mDetachedWheelManager.IsSlotUsed(lu16WheelSlot))
@@ -1854,8 +1854,8 @@ namespace Deformation
             lAddContactEvent.mIDA = lpWheel->GetVolumeInstanceId().muId;
 
             const u32 luModelIndex = lContact.muPolyTagB;
-            CGS_ASSERT(mModelsAdded.IsBitSet(luModelIndex),
-                       "mModelsAdded.IsBitSet(lContact.muPolyTagB)");                                                          // :2473
+            CGS_ASSERT_AT(mModelsAdded.IsBitSet(luModelIndex),
+                       "mModelsAdded.IsBitSet(lContact.muPolyTagB)", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2473);                                                          // :2473
 
             DeformableObject& lrCarModel = mpaModels[luModelIndex];
             lAddContactEvent.mIDB = BuildProxyCarBodyId(lrCarModel.GetHandlingBodyVolumeInstanceId().muId);
@@ -1899,10 +1899,10 @@ namespace Deformation
             lAddContactEvent.muTag = static_cast<u32>(
                 BrnPhysics::ContactId((static_cast<u32>(liEventIndex) & 0xFFFFu) | 0x04000000u));
 
-            CGS_ASSERT(lpSimInput->GetAddContactQueue()->GetLength() + 1
+            CGS_ASSERT_AT(lpSimInput->GetAddContactQueue()->GetLength() + 1
                            < lpSimInput->GetAddContactQueue()->GetMaxLength(),
                        "lpSimModuleInputBuffer->GetAddContactQueue()->GetLength() + 1 < "
-                       "lpSimModuleInputBuffer->GetAddContactQueue()->GetMaxLength()");                                        // :2513
+                       "lpSimModuleInputBuffer->GetAddContactQueue()->GetMaxLength()", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2513);                                        // :2513
             lpSimInput->GetAddContactQueue()->AddEventSafe(lAddContactEvent);
         }
     }
@@ -1958,8 +1958,8 @@ namespace Deformation
         mpaModels[liModelIndex].GetAlignedDeformedBoundingBox(&lCarBox);
 
         const u8 lu8PartIndex = lpPart->GetPoolIndex();
-        CGS_ASSERT(lu8PartIndex < PhysicalBodyPartPool::KU_MAX_DETACHED_PARTS,
-                   "luPartIndex < (int32_t)KU_MAX_DETACHED_PARTS");                            // :2186
+        CGS_ASSERT_AT(lu8PartIndex < PhysicalBodyPartPool::KU_MAX_DETACHED_PARTS,
+                   "luPartIndex < (int32_t)KU_MAX_DETACHED_PARTS", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2186);                            // :2186
         // The streamed value tail is lowered to the static prefix per the standing project rule.
         CGS_ASSERT(mDetachedPartManager.IsPartIndexUsed(lu8PartIndex), "Bad Part index: ");    // :2187
 
@@ -2392,7 +2392,7 @@ namespace Deformation
                                                                   Vector3* lpOutWorldPos,
                                                                   Vector3* lpInOutNormal)
     {
-        CGS_ASSERT(IsValid3(*lpInOutNormal), "RwMathVPU::IsValid(*lpInOutNormal)");   // :1238
+        CGS_ASSERT_AT(IsValid3(*lpInOutNormal), "RwMathVPU::IsValid(*lpInOutNormal)", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1238);   // :1238
 
         const Matrix44Affine& lTransform = lpModel->GetVehiclePhysics()->GetTransform();
         const Matrix44Affine  lInverse   = rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(lTransform);
@@ -2487,7 +2487,7 @@ namespace Deformation
         *lpOutWorldPos  = rw::math::vpu::TransformPoint(lTransform, lLocalPoint);
         *lpInOutNormal  = rw::math::vpu::TransformVector(lTransform, lLocalNormal);
 
-        CGS_ASSERT(IsValid3(*lpInOutNormal), "RwMathVPU::IsValid(*lpInOutNormal)");   // :1337
+        CGS_ASSERT_AT(IsValid3(*lpInOutNormal), "RwMathVPU::IsValid(*lpInOutNormal)", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1337);   // :1337
         return lbInterpolated;
     }
 
@@ -2520,8 +2520,8 @@ namespace Deformation
         const s32 liRaceCarModelIndex = FindModelIndexByEntityID(lEntityRaceCarModelIndex);
         const EntityId lEntityTrafficModelIndex = { static_cast<u32>(lTrafficVolInstId.muId >> 32) };
         const s32 liTrafficModelIndex = FindModelIndexByEntityID(lEntityTrafficModelIndex);
-        CGS_ASSERT(liRaceCarModelIndex != -1, "liRaceCarModelIndex != -1");   // :1631
-        CGS_ASSERT(liTrafficModelIndex != -1, "liTrafficModelIndex != -1");   // :1632
+        CGS_ASSERT_AT(liRaceCarModelIndex != -1, "liRaceCarModelIndex != -1", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1631);   // :1631
+        CGS_ASSERT_AT(liTrafficModelIndex != -1, "liTrafficModelIndex != -1", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1632);   // :1632
 
         DeformableObject* lpRaceCarModel = &mpaModels[liRaceCarModelIndex];
         DeformableObject* lpTrafficModel = &mpaModels[liTrafficModelIndex];
@@ -2566,7 +2566,7 @@ namespace Deformation
                                                           &lTrafficPoint, &lTrafficNormal))
                 {
                     lTrafficNormal = NormalizeFlattened(lTrafficNormal);
-                    CGS_ASSERT(IsValid3(lTrafficNormal), "RwMathVPU::IsValid(lTrafficNormal)");   // :1685
+                    CGS_ASSERT_AT(IsValid3(lTrafficNormal), "RwMathVPU::IsValid(lTrafficNormal)", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1685);   // :1685
                 }
             }
         }
@@ -2587,7 +2587,7 @@ namespace Deformation
                                                           &lRaceCarPoint, &lRaceCarNormal))
                 {
                     lRaceCarNormal = NormalizeFlattened(lRaceCarNormal);
-                    CGS_ASSERT(IsValid3(lRaceCarNormal), "RwMathVPU::IsValid(lRaceCarNormal)");   // :1710
+                    CGS_ASSERT_AT(IsValid3(lRaceCarNormal), "RwMathVPU::IsValid(lRaceCarNormal)", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1710);   // :1710
                 }
             }
         }
@@ -2653,16 +2653,16 @@ namespace Deformation
     {
         const u32 luOwnerA = static_cast<u32>(lRaceCarVolInstId.muId >> 56) & 0xFFu;
         const u32 luOwnerB = static_cast<u32>(lTrafficVolInstId.muId >> 56) & 0xFFu;
-        CGS_ASSERT(luOwnerA == 1u && (luOwnerB == 2u || luOwnerB == 1u),
+        CGS_ASSERT_AT(luOwnerA == 1u && (luOwnerB == 2u || luOwnerB == 1u),
                    "lRaceCarVolInstId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR && (lTrafficVolInstId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE || "
-                   "lTrafficVolInstId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR)");   // :1456
+                   "lTrafficVolInstId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR)", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1456);   // :1456
 
         const EntityId lEntityRaceCarModelIndex = { static_cast<u32>(lRaceCarVolInstId.muId >> 32) };
         const s32 liRaceCarModelIndex = FindModelIndexByEntityID(lEntityRaceCarModelIndex);
         const EntityId lEntityTrafficModelIndex = { static_cast<u32>(lTrafficVolInstId.muId >> 32) };
         const s32 liTrafficModelIndex = FindModelIndexByEntityID(lEntityTrafficModelIndex);
-        CGS_ASSERT(liRaceCarModelIndex != -1, "liRaceCarModelIndex != -1");   // :1484
-        CGS_ASSERT(liTrafficModelIndex != -1, "liTrafficModelIndex != -1");   // :1485
+        CGS_ASSERT_AT(liRaceCarModelIndex != -1, "liRaceCarModelIndex != -1", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1484);   // :1484
+        CGS_ASSERT_AT(liTrafficModelIndex != -1, "liTrafficModelIndex != -1", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1485);   // :1485
 
         DeformableObject* lpRaceCarModel = &mpaModels[liRaceCarModelIndex];
         DeformableObject* lpTrafficModel = &mpaModels[liTrafficModelIndex];
@@ -2765,8 +2765,8 @@ namespace Deformation
         const s32 liCarAModelIndex = FindModelIndexByEntityID(lEntityCarAModelIndex);
         const EntityId lEntityCarBModelIndex = { static_cast<u32>(lCarBVolInstId.muId >> 32) };
         const s32 liCarBModelIndex = FindModelIndexByEntityID(lEntityCarBModelIndex);
-        CGS_ASSERT(liCarAModelIndex != -1, "liCarAModelIndex != -1");   // :1798
-        CGS_ASSERT(liCarBModelIndex != -1, "liCarBModelIndex != -1");   // :1799
+        CGS_ASSERT_AT(liCarAModelIndex != -1, "liCarAModelIndex != -1", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1798);   // :1798
+        CGS_ASSERT_AT(liCarBModelIndex != -1, "liCarBModelIndex != -1", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1799);   // :1799
 
         DeformableObject* lpCarAModel = &mpaModels[liCarAModelIndex];
         DeformableObject* lpCarBModel = &mpaModels[liCarBModelIndex];

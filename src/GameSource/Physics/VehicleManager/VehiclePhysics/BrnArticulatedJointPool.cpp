@@ -18,6 +18,9 @@
 #include <cmath>
 #include <vectorintrinsics.h>
 
+// This file's path as ARTIST's asserts spell it (string 0x82094F08).
+#define KAC_ARTICULATED_JOINT_POOL_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/VehiclePhysics/BrnArticulatedJointPool.cpp"
+
 // BrnPhysics::Vehicle::ArticulatedJointPool -- the bodies. The class itself moved to
 // BrnArticulatedJointPool.h this wave (2026-08-03, task #113); read that header's banner for WHY
 // (it was a second, forked declaration of a class BrnPhysicalTrafficManager.h also declared, and
@@ -255,12 +258,12 @@ s32 ArticulatedJointPool::CreateJoint(
     Vector3 lArticulationPointWorldSpace)
 {
     CGS_ASSERT(lpJointWorkingBuffer != 0, "lpAddJointEvent != NULL"); // :149
-    CGS_ASSERT(rw::math::vpu::IsValid(lrCabWorldTransform),
-               "RwMathVPU::IsValid( lCabWorldTransform )");
-    CGS_ASSERT(rw::math::vpu::IsValid(lrTrailerWorldTransform),
-               "RwMathVPU::IsValid( lTrailerWorldTransform )");
-    CGS_ASSERT(rw::math::vpu::IsValid(lArticulationPointWorldSpace),
-               "RwMathVPU::IsValid( lArticulationPointWorldSpace )");
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lrCabWorldTransform),
+               "RwMathVPU::IsValid( lCabWorldTransform )", KAC_ARTICULATED_JOINT_POOL_FILE, 150);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lrTrailerWorldTransform),
+               "RwMathVPU::IsValid( lTrailerWorldTransform )", KAC_ARTICULATED_JOINT_POOL_FILE, 151);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lArticulationPointWorldSpace),
+               "RwMathVPU::IsValid( lArticulationPointWorldSpace )", KAC_ARTICULATED_JOINT_POOL_FILE, 152);
 
     const s32 liNewJointIndex = mUsedJoints.GetFirstZeroBit();
     CGS_ASSERT(liNewJointIndex < KI_NUM_JOINTS,
@@ -293,8 +296,8 @@ void ArticulatedJointPool::ConstructArticulatedJoint(
     const Matrix44Affine& lrTrailerWorldTransform,
     Vector3 lWorldSpaceJointPos)
 {
-    CGS_ASSERT(lpOutAddJointEvent != 0, "lpOutAddJointEvent != NULL"); // :223
-    CGS_ASSERT(mfSwingAngleDegrees > 0.0f, "mfSwingAngleDegrees > 0.0f");   // :224
+    CGS_ASSERT_AT(lpOutAddJointEvent != 0, "lpOutAddJointEvent != NULL", KAC_ARTICULATED_JOINT_POOL_FILE, 223); // :223
+    CGS_ASSERT_AT(mfSwingAngleDegrees > 0.0f, "mfSwingAngleDegrees > 0.0f", KAC_ARTICULATED_JOINT_POOL_FILE, 224);   // :224
 
     lpOutAddJointEvent->mu64Id = lJointId.mu64RawId;
     lpOutAddJointEvent->mu64ParentBodyId = static_cast<u64>(lCabRigidBodyId);
@@ -410,8 +413,8 @@ void ArticulatedJointPool::SendCreateRemoveJointEvents(
         VehicleOutputRequestInterface* lpRequestInterface,
         const ArticulatedJointCreateBuffer* lpJointWorkingBuffer)
 {
-    CGS_ASSERT(lpRequestInterface != 0, "lpRequestInterface != NULL");        // :431
-    CGS_ASSERT(lpJointWorkingBuffer != 0, "lpJointWorkingBuffer != NULL");    // :432
+    CGS_ASSERT_AT(lpRequestInterface != 0, "lpRequestInterface != NULL", KAC_ARTICULATED_JOINT_POOL_FILE, 431);        // :431
+    CGS_ASSERT_AT(lpJointWorkingBuffer != 0, "lpJointWorkingBuffer != NULL", KAC_ARTICULATED_JOINT_POOL_FILE, 432);    // :432
 
     const ArticulatedJointCreateBuffer::CreatedJointBitArray* lpCreatedJoints =
         lpJointWorkingBuffer->GetCreatedJointBitArray();
@@ -451,9 +454,9 @@ void ArticulatedJointPool::SendCreateRemoveJointEvents(
 // ---------------------------------------------------------------------------------------
 void ArticulatedJointPool::RemoveJoint(ArticulatedJointCreateBuffer* lpJointWorkingBuffer, s32 liJointIndex)
 {
-    CGS_ASSERT(lpJointWorkingBuffer != 0, "lpJointWorkingBuffer != NULL");          // :322
-    CGS_ASSERT(liJointIndex >= 0 && liJointIndex < KI_NUM_JOINTS,
-               "liJointIndex >= 0 && liJointIndex < kiMaxArticulatedTrafficVehicles");    // :323
+    CGS_ASSERT_AT(lpJointWorkingBuffer != 0, "lpJointWorkingBuffer != NULL", KAC_ARTICULATED_JOINT_POOL_FILE, 322);          // :322
+    CGS_ASSERT_AT(liJointIndex >= 0 && liJointIndex < KI_NUM_JOINTS,
+               "liJointIndex >= 0 && liJointIndex < kiMaxArticulatedTrafficVehicles", KAC_ARTICULATED_JOINT_POOL_FILE, 323);    // :323
     CGS_ASSERT(mUsedJoints.IsBitSet(static_cast<u32>(liJointIndex)),
                "Trying to remove articulated joint ");   // :324, streamed "<i> that isn't in use"
 
@@ -476,7 +479,7 @@ void ArticulatedJointPool::RemoveJoint(ArticulatedJointCreateBuffer* lpJointWork
 // ---------------------------------------------------------------------------------------
 void ArticulatedJointPool::RemoveBrokenJointsFromSimulation(ArticulatedJointCreateBuffer* lpJointWorkingBuffer)
 {
-    CGS_ASSERT(lpJointWorkingBuffer != 0, "lpJointWorkingBuffer != NULL");
+    CGS_ASSERT_AT(lpJointWorkingBuffer != 0, "lpJointWorkingBuffer != NULL", KAC_ARTICULATED_JOINT_POOL_FILE, 393);
 
     for (s32 liJointIndex = mJointsBrokenThisFrame.GetFirstNonZeroBit();
          liJointIndex >= 0;
@@ -520,9 +523,6 @@ void ArticulatedJointPool::RemoveBrokenJointsFromSimulation(ArticulatedJointCrea
 // fetch the joint twice.
 // ============================================================================
 
-
-// This file's path as ARTIST's asserts spell it (string 0x82094F08).
-#define KAC_ARTICULATED_JOINT_POOL_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/VehiclePhysics/BrnArticulatedJointPool.cpp"
 
 namespace BrnPhysics
 {
@@ -578,4 +578,3 @@ namespace Vehicle
 }
 }
 
-#undef KAC_ARTICULATED_JOINT_POOL_FILE

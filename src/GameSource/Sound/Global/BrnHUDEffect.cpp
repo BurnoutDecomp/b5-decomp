@@ -18,7 +18,7 @@
 #include "GameSource/GameState/BrnGameStateSharedIO.h" // EGameModeType values (12/14/17 gate)
 #include "rw/math/vpu/vector3_operation.h"   // rw::math::vpu::Dot + operator-(Vec,Vec) + operator*(Vec,float)
 #include <xboxmath.h>                         // native XMVectorCos/XMVectorReplicate initializer
-
+#define CGS_ARTIST_BRNHUDEFFECT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Global/BrnHUDEffect.cpp"
 // =============================================================================
 // BrnSound::Logic::HUDEffect::GameModeData -- out-of-line bodies.
 // Reconstructed from BURNOUT_X360_ARTIST.XEX. See BrnHUDEffect.h for the layout
@@ -449,13 +449,13 @@ void HUDEffect::UpdateSlipStreaming(f32 afDeltaTime)
             lrVehicles.IsRaceCarActive(static_cast<EActiveRaceCarIndex>(liFrontCarIndex)) &&
             !lrVehicles.GetPlayerRaceCarState()->mbCrashing)
         {
-            CGS_ASSERT(liFrontCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                       "Invalid RaceCarIndex");
+            CGS_ASSERT_AT(liFrontCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                       "Invalid RaceCarIndex", CGS_ARTIST_BRNHUDEFFECT_FILE, 888);
             const BrnPhysics::Vehicle::RaceCarState* lpFrontCar =
                 lrVehicles.GetRaceCarState(
                     static_cast<EActiveRaceCarIndex>(liFrontCarIndex));
-            CGS_ASSERT(lpFrontCar != 0,
-                       "Cannot find the RaceCarState for the Car in front of the player in the convoy");
+            CGS_ASSERT_AT(lpFrontCar != 0,
+                       "Cannot find the RaceCarState for the Car in front of the player in the convoy", CGS_ARTIST_BRNHUDEFFECT_FILE, 890);
 
             const Vector3 lFrontVelocity = lpFrontCar->mLinearVelocity;
             const Vector3 lFrontDirection = rw::math::vpu::NormalizeFast(lFrontVelocity);
@@ -639,7 +639,7 @@ void HUDEffect::UpdateShowtime()
     Module::SoundLogicModule* lpModule =
         static_cast<Module::SoundLogicModule*>(mpLogicModule);
     Module::Io::RootInputBuffer* lpInputBuffer = lpModule->GetBrnInputStructure();
-    CGS_ASSERT(lpInputBuffer, "lpInputBuffer");   // cpp:718
+    CGS_ASSERT_AT(lpInputBuffer, "lpInputBuffer", CGS_ARTIST_BRNHUDEFFECT_FILE, 718);   // cpp:718
 
     // The player's live boost bar, or zero when there is no player car this frame.
     f32 lfBoostAmount = 0.0f;
@@ -869,7 +869,7 @@ void HUDEffect::UpdateStuntRun(const Module::Io::RootInputBuffer::ScoringOutputI
 // +0x00 is the mode the block was last reset for.
 void HUDEffect::UpdateGameModeHud(Module::SoundLogicModule* apModule)
 {
-    CGS_ASSERT(apModule != 0, "lpLogicModule");                       // cpp:542
+    CGS_ASSERT_AT(apModule != 0, "lpLogicModule", CGS_ARTIST_BRNHUDEFFECT_FILE, 542);                       // cpp:542
     CGS_ASSERT(apModule->GetBrnInputStructure(), "mpBrnLogicInputBuffer");
 
     Module::Io::RootInputBuffer* lpInputBuffer = apModule->GetBrnInputStructure();
@@ -877,8 +877,8 @@ void HUDEffect::UpdateGameModeHud(Module::SoundLogicModule* apModule)
         lpInputBuffer->GetGameModeInterface();
     const Module::Io::RootInputBuffer::ScoringOutputInterface* lpScoring =
         lpInputBuffer->GetScoringInterface();
-    CGS_ASSERT(lpGameMode && lpScoring,
-               "( lpGameModeInterface ) && ( lpScoringInterface )");   // cpp:547
+    CGS_ASSERT_AT(lpGameMode && lpScoring,
+               "( lpGameModeInterface ) && ( lpScoringInterface )", CGS_ARTIST_BRNHUDEFFECT_FILE, 547);   // cpp:547
     if (!lpGameMode || !lpScoring)
     {
         return;
@@ -976,8 +976,8 @@ void HUDEffect::ProcessUpdate()
             liState == CgsSound::Logic::VoiceWrapper::E_UPDATE_STAGE_IDLE)
             continue;
 
-        CGS_ASSERT(mau8MixerOutputs[liVoice] <= 0x12,
-                   "mau8MixerOutputs[ liVoice ] <= AttribSys::Enums::HudOutput::KI_MAX_VALUE");
+        CGS_ASSERT_AT(mau8MixerOutputs[liVoice] <= 0x12,
+                   "mau8MixerOutputs[ liVoice ] <= AttribSys::Enums::HudOutput::KI_MAX_VALUE", CGS_ARTIST_BRNHUDEFFECT_FILE, 129);
         const f32 lfGain = GetMixerOutputValue(mau8MixerOutputs[liVoice],
                                                Nicotine::DMixIO::DMX_VOL) / 32767.0f;
         if (lrVoice.HasLiveVoice())
@@ -995,8 +995,8 @@ void HUDEffect::ProcessUpdate()
             liState == CgsSound::Logic::VoiceWrapper::E_UPDATE_STAGE_IDLE)
             continue;
 
-        CGS_ASSERT(lrHudVoice.mu8MixerOutput <= 0x12,
-                   "lHudVoice.mu8MixerOutput <= AttribSys::Enums::HudOutput::KI_MAX_VALUE");
+        CGS_ASSERT_AT(lrHudVoice.mu8MixerOutput <= 0x12,
+                   "lHudVoice.mu8MixerOutput <= AttribSys::Enums::HudOutput::KI_MAX_VALUE", CGS_ARTIST_BRNHUDEFFECT_FILE, 143);
         const f32 lfGain = GetMixerOutputValue(lrHudVoice.mu8MixerOutput,
                                                Nicotine::DMixIO::DMX_VOL) / 32767.0f;
         if (lrHudVoice.mVoice.HasLiveVoice())
@@ -1033,7 +1033,7 @@ void HUDEffect::ProcessUpdate()
 // ---------------------------------------------------------------------------
 bool HUDEffect::IsReTrigger(const GuiAudioEventRecord* apAudioEvent) const
 {
-    CGS_ASSERT(apAudioEvent != 0, "lpAudioEvent");
+    CGS_ASSERT_AT(apAudioEvent != 0, "lpAudioEvent", CGS_ARTIST_BRNHUDEFFECT_FILE, 371);
     if (!apAudioEvent)
         return false;
 
@@ -1082,7 +1082,7 @@ bool HUDEffect::FindEventMapping(const Attrib::Gen::presentationcomponent& arCom
                                  s32& ariSpliceIndex, u8& aru8MixerOutput,
                                  u8& aru8ChokeGroup)
 {
-    CGS_ASSERT(apAudioEvent != 0, "lpAudioEvent");
+    CGS_ASSERT_AT(apAudioEvent != 0, "lpAudioEvent", CGS_ARTIST_BRNHUDEFFECT_FILE, 422);
     if (!apAudioEvent)
         return false;
 
@@ -1202,11 +1202,11 @@ s32 HUDEffect::GetFreeVoice(u8 au8ChokeGroup)
 // ---------------------------------------------------------------------------
 void HUDEffect::Notify(const CgsSound::Io::MessageHeader* apMessageHeader)
 {
-    CGS_ASSERT(apMessageHeader != 0, "lpMessageHeader");
+    CGS_ASSERT_AT(apMessageHeader != 0, "lpMessageHeader", CGS_ARTIST_BRNHUDEFFECT_FILE, 256);
     if (!apMessageHeader)
         return;
-    CGS_ASSERT(apMessageHeader->GetEventId() == 5,
-               "lpMessageHeader->GetEventId() == E_SOUNDMESSAGE_GUIAUDIO_EVENT");
+    CGS_ASSERT_AT(apMessageHeader->GetEventId() == 5,
+               "lpMessageHeader->GetEventId() == E_SOUNDMESSAGE_GUIAUDIO_EVENT", CGS_ARTIST_BRNHUDEFFECT_FILE, 257);
     if (apMessageHeader->GetEventId() != 5)
         return;
 
@@ -1268,8 +1268,8 @@ void HUDEffect::Notify(const CgsSound::Io::MessageHeader* apMessageHeader)
 
         return;
     }
-    CGS_ASSERT(liFreeVoice >= 0, "liFreeVoice >= 0");
-    CGS_ASSERT(liFreeVoice < E_NUM_VOICES, "liFreeVoice < E_NUM_VOICES");
+    CGS_ASSERT_AT(liFreeVoice >= 0, "liFreeVoice >= 0", CGS_ARTIST_BRNHUDEFFECT_FILE, 315);
+    CGS_ASSERT_AT(liFreeVoice < E_NUM_VOICES, "liFreeVoice < E_NUM_VOICES", CGS_ARTIST_BRNHUDEFFECT_FILE, 316);
 
     mLastPlayedEvent       = lrEvent;
     mfTimeSinceLastTrigger = 0.0f;

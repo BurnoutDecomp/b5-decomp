@@ -16,7 +16,7 @@
 // BrnSound::Vehicles::Engines::DualGinsuExhaustEffect -- out-of-line bodies.
 // Reconstructed from BURNOUT_X360_ARTIST.XEX. DWARF: DualGinsuExhaustEffect : public
 // DualGinsuEffect. Recon'd function set:
-//   Creat(s32)                     @ 0x826E4178  (the factory hook)
+//   CreateObject(u32)              @ 0x826E4178  (the factory hook; export name truncated to `Creat`)
 //   DualGinsuExhaustEffect()       @ 0x826E0E90  (leaf ctor)
 //   `vector deleting destructor'   @ 0x826EC000  (-> ~DualGinsuExhaustEffect anchor)
 // =============================================================================
@@ -31,27 +31,6 @@ namespace Engines
 f32 KF_MAX_REVERSE_SPEED = 200.0f; // ARTIST flt_82F2CD04
 f32 KF_MIN_REVERSE_PITCH = 0.8f;   // ARTIST flt_82F2CD08
 f32 KF_MAX_REVERSE_PITCH = 1.2f;   // ARTIST flt_82F2CD0C
-
-// ---------------------------------------------------------------------------
-// DualGinsuExhaustEffect::Creat  @ 0x826E4178   (the factory hook)
-//
-// The X360 allocates an 832-byte (0x340) block through CgsSound::MemBase::operator
-// new(size, tag, flavour) tagged "DualGinsuExhaustEffect" and placement-constructs a
-// DualGinsuExhaustEffect, handing it back as the +4 IResourceRequester sub-object view.
-// `a1` only selects the operator-new flavour (0/1); both arms use the same size + ctor.
-//
-// Allocation uses the shared sound allocator with its original tag and flavour.
-// ---------------------------------------------------------------------------
-BrnSound::Logic::IResourceRequester* DualGinsuExhaustEffect::Creat(s32 flavour)
-{
-    DualGinsuExhaustEffect* lpEffect = new (sTypeInfo.typeName, flavour != 0) DualGinsuExhaustEffect();
-    if ( lpEffect == 0 )
-    {
-        return 0;
-    }
-    // addi r3, r3, 4 -- hand the object back as its IResourceRequester sub-object.
-    return static_cast<BrnSound::Logic::IResourceRequester*>(lpEffect);
-}
 
 // ---------------------------------------------------------------------------
 // DualGinsuExhaustEffect::DualGinsuExhaustEffect  @ 0x826E0E90  (leaf ctor)
@@ -73,6 +52,10 @@ BrnSound::Logic::IResourceRequester* DualGinsuExhaustEffect::Creat(s32 flavour)
 CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectObject> DualGinsuExhaustEffect::sTypeInfo(
     0x10030, "DualGinsuExhaustEffect", &BrnSound::Vehicles::Engines::DualGinsuEffect::sTypeInfo, &DualGinsuExhaustEffect::CreateObject);
 
+// CreateObject  @ 0x826E4178 (ARTIST's export name is truncated to `Creat`; the ClassTypeInfo
+// create slot 0x82F2F604 points at it). The 832-byte (0x340) block is allocated through
+// CgsSound::MemBase::operator new(size, tag, flavour); the EffectObject* result is the +4
+// base view (addi r3,r3,4 after the null test).
 CgsSound::Logic::EffectObject* DualGinsuExhaustEffect::CreateObject(u32 luAllocator)
 {
     if (luAllocator == 0)

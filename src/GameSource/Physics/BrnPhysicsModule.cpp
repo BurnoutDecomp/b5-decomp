@@ -18,7 +18,7 @@
 #include "GameSource/Physics/DeformationManager/BrnDeformationManager.h"   // the 97 arm's consumer
 #include "GameSource/GameState/BrnGameStateSharedIO.h"                     // GameActionQueue
 #include "GameSource/GameState/BrnGameActions.h"                           // EGameActionType wire ids
-
+#define CGS_ARTIST_BRNPHYSICSMODULE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/BrnPhysicsModule.cpp"
 // ================================================================================================
 // BrnPhysics::PhysicsModule -- constructor (X360 @0x827E5400) + Construct (X360 @0x825AE308).
 //
@@ -598,7 +598,7 @@ namespace BrnPhysics
     bool PhysicsModule::PrepareWorldRigidBody(
             CgsPhysics::PhysicsSimulationIO::InputBuffer* lpSimulationModuleInputBuffer )
     {
-        CGS_ASSERT( lpSimulationModuleInputBuffer != 0, "lpSimulationModuleInputBuffer != NULL" );  // :474
+        CGS_ASSERT_AT( lpSimulationModuleInputBuffer != 0, "lpSimulationModuleInputBuffer != NULL", CGS_ARTIST_BRNPHYSICSMODULE_FILE, 474);  // :474
 
         // ---- the two module-level ids (see the banner's derivation) ----------------------------
         CgsSceneManager::EntityId lWorldEntityId( 0u );   // owner 0 == BrnWorld::E_ENTITYTYPE_WORLD
