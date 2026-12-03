@@ -480,11 +480,8 @@ void RaceCarStreamer::AddVehicleData( s32 liActiveRaceCar, CgsID lModelId, CgsID
     if( ( maxLoadFlags[liActiveRaceCar] & E_LOADFLAG_ACTIVE ) != 0
         && ( maxLoadFlags[liActiveRaceCar] & E_LOADFLAG_UNUSED ) == 0 )
     {
-        char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-        CgsDev::StrStream lStrStream( lacMessage, CgsDev::Assert::KI_MESSAGEBUFFERSIZE );
-        lStrStream << "Flags = " << static_cast<u32>( maxLoadFlags[liActiveRaceCar] )
-                   << " Car index = " << liActiveRaceCar << "\n";
-        CGS_FAIL_AT( lStrStream.GetBuffer() , KAC_ARTIST_ASSERT_SOURCE, 146);
+        CGS_FAIL_STREAM_AT( "Flags = " << static_cast<s32>( maxLoadFlags[liActiveRaceCar] )
+                            << " Car index = " << liActiveRaceCar << "\n", KAC_ARTIST_ASSERT_SOURCE, 146);
     }
 
     mfTimeSinceLastLoad                  = 0.0f;
