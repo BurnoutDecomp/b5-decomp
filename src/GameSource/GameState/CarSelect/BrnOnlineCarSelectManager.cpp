@@ -10,7 +10,7 @@
 #include "GameSource/GameState/Progression/BrnProgressionManager.h" // ProgressionManager::GetProfile
 #include "GameSource/GameState/Progression/BrnProfile.h"        // Profile::GetChosenLiveryIdForBaseCar
 #include "GameSource/GameState/Progression/BrnDerivedCars.h"    // BrnProgression::DerivedCarArray
-#include "SharedClasses/DataLists/VehicleList.h"                // VehicleList::GetVehicleData / GetVehicleFromId
+#include "SharedClasses/DataLists/VehicleList.h"                // VehicleList::GetVehicleData
 #include "SharedClasses/DataLists/VehicleListEntry.h"           // IsLiveryColour / GetParentId / GetUnlockRank
 #define CGS_ARTIST_BRNONLINECARSELECTMANAGER_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\CarSelect/BrnOnlineCarSelectManager.h"
 namespace BrnGameState
@@ -378,7 +378,7 @@ void OnlineCarSelectManager::RequestChangeCar(GameStateModuleIO::GameActionQueue
         if (meInternalState == E_INTERNAL_STATE_WAIT_FOR_HOST_TO_CHOOSE)
         {
             const BrnResource::VehicleListEntry* lpVehicleListEntry =
-                mpVehicleList->GetVehicleFromId(lBaseCarID);
+                mpVehicleList->GetVehicleData(lBaseCarID);
             CGS_ASSERT_AT(lpVehicleListEntry, "lpVehicleListEntry", CGS_ARTIST_FILE, 470);
             if (lpVehicleListEntry->IsLiveryColour())
             {

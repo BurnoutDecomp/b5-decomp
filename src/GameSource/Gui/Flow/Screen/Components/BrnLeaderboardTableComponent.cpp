@@ -209,7 +209,7 @@ namespace BrnGui
             {
                 CgsID lCarId = CgsIDCompress(lpcData);
                 const BrnResource::VehicleListEntry* lpVehicleData =
-                    mpVehicleList->GetVehicleFromId(lCarId);
+                    mpVehicleList->GetVehicleData(lCarId);
                 CGS_ASSERT_AT(lpVehicleData != 0, "lpVehicleData", CGS_ARTIST_FILE, 295);
 
                 // A derived/livery variant displays under its parent car's id.

@@ -130,13 +130,6 @@ public:
     void SetVehicleContentBought(s32 liIndex, bool lbBought);  // :128
     void SetVehicleContentBought(CgsID lID, bool lbBought);    // :131
 
-    // X360 0x82233A28 (unnamed export). Resolve a vehicle record straight from its car id --
-    // GetVehicleData(GetVehicleIndex(lCarId)) -- returning nullptr when the id is not present.
-    // This is the committed name for the DWARF's GetVehicleData(CgsID) overload at :109; kept
-    // as its own declaration so the existing callers (BrnGui::LeaderboardTableComponent::SetCell)
-    // are unaffected by the grow. Declaration-only.
-    const VehicleListEntry* GetVehicleFromId(CgsID lCarId) const;
-
 private:
     void SetSponserVehicleAvailable(CgsID lCarId);   // :136 [sic -- DWARF spelling]
 

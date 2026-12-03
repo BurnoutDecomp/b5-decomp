@@ -271,7 +271,7 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
 #include "GameSource/GameState/Progression/BrnProgressionCarData.h"      // BrnProgression::CarData
 #include "GameSource/GameState/Progression/BrnProgressionLiveryData.h"   // BrnProgression::LiveryData
 #include "GameSource/GameState/Progression/BrnDerivedCars.h"             // DerivedCarArray
-#include "SharedClasses/DataLists/VehicleList.h"                         // VehicleList::GetVehicleFromId
+#include "SharedClasses/DataLists/VehicleList.h"                         // VehicleList::GetVehicleData
 #include "SharedClasses/DataLists/VehicleListEntry.h"                    // IsLiveryColour / GetParentId
 
 namespace BrnGameState
@@ -530,7 +530,7 @@ void GameStateModule::ProcessGameEvents_Group1(s32 liEventType, const CgsModule:
             const CgsID lCarId = lDerivedCars.GetItem(luCar);
             if (mProgressionManager.IsCarUnlocked(lCarId) ||
                 (mOnlineCarSelectManager.IsInOnlineCarSelect() &&
-                 mpVehicleList->GetVehicleFromId(lCarId)->GetParentId() == 0))
+                 mpVehicleList->GetVehicleData(lCarId)->GetParentId() == 0))
             {
                 lUnlockedLiveryResponseAction.maCars.Append(lCarId);
             }
@@ -581,7 +581,7 @@ void GameStateModule::ProcessGameEvents_Group1(s32 liEventType, const CgsModule:
             // Driven: the livery choice of the car's base car has distance on it. A colour
             // livery is keyed on its parent.
             const BrnResource::VehicleListEntry* lpVehicleListEntry =
-                mpVehicleList->GetVehicleFromId(lCarSelectionResponseAction.maCars.GetItem(luCar));
+                mpVehicleList->GetVehicleData(lCarSelectionResponseAction.maCars.GetItem(luCar));
             CGS_ASSERT(lpVehicleListEntry, "lpVehicleListEntry");
             const CgsID lBaseCarId = lpVehicleListEntry->IsLiveryColour()
                                          ? lpVehicleListEntry->GetParentId()
