@@ -1740,8 +1740,8 @@ void GuiModule::Destruct()
     {
         lpOutput->LockForRead();
 
-        const CgsModule::Event* lpEvent = 0;
-        s32 liEventSize = 0;
+        const CgsModule::Event* lpEvent;   // set by GetFirstEvent / GetNextEvent (ARTIST has no initialising stores)
+        s32 liEventSize;
         s32 liEventType = lpOutput->GetOutEventQueue()->GetFirstEvent(&lpEvent, &liEventSize);
         while (lpEvent != 0)
         {
