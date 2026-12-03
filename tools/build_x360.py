@@ -76,6 +76,11 @@ FLAGS = [
 #   vendor/PPMalloc/: /Os. PPMalloc's GeneralAllocator, 0x82B4D730..0x82B51924: 19 of 52 functions,
 #   e.g. SetNewTopChunk 0x82B4D98C, FreeCore 0x82B4DE3C, MMapAllocInternal 0x82B4DEBC, SetOption
 #   0x82B4DFD8.
+#   src/vendor/renderware/physics/, vendor/renderware/src/rw/physics/: /Os. RenderWare rwphysics (one
+#   library; the tree splits its sources over two folders), 0x82BC0FA8..0x82BC70AC: 8 of 39
+#   functions, e.g. Simulation::Anubis_Pipeline 0x82BC11CC, Simulation::ContactBatchBuild 0x82BC14DC,
+#   Simulation::AddRigidBody 0x82BC3324, PairSet::ClearAll 0x82BC6DC0 (its large VMX solver builders, e.g.
+#   DriveJacobian::Build 0x82BC5590, compare into cr6 at /Os too).
 PATH_FLAGS = {
     "vendor/dirtysdk/": ["/GF-"],
     "src/GameShared/Jobs/PolygonSoupTester/": ["/Od", "/Ob0"],
@@ -83,6 +88,8 @@ PATH_FLAGS = {
     "src/SDKs/EATech/eathread/": ["/Os"],
     "src/SDKs/EATech/include/Common/vp6/": ["/Os"],
     "vendor/PPMalloc/": ["/Os"],
+    "src/vendor/renderware/physics/": ["/Os"],
+    "vendor/renderware/src/rw/physics/": ["/Os"],
 }
 
 
