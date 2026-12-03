@@ -81,6 +81,9 @@ FLAGS = [
 #   functions, e.g. Simulation::Anubis_Pipeline 0x82BC11CC, Simulation::ContactBatchBuild 0x82BC14DC,
 #   Simulation::AddRigidBody 0x82BC3324, PairSet::ClearAll 0x82BC6DC0 (its large VMX solver builders, e.g.
 #   DriveJacobian::Build 0x82BC5590, compare into cr6 at /Os too).
+#   src/SDKs/EATech/rwcore/filesys/: /Os. The RenderWare core filesys library (BB_filesys.cpp),
+#   0x82BBD3E0..0x82BC0A50: 44 of 82 functions, e.g. DeviceDriver::DeviceDriver 0x82BBD564,
+#   Handle::~Handle 0x82BBD6B8, Stream::getfreerequest 0x82BBD730, Stream::queuerequest 0x82BBD7BC.
 PATH_FLAGS = {
     "vendor/dirtysdk/": ["/GF-"],
     "src/GameShared/Jobs/PolygonSoupTester/": ["/Od", "/Ob0"],
@@ -90,6 +93,7 @@ PATH_FLAGS = {
     "vendor/PPMalloc/": ["/Os"],
     "src/vendor/renderware/physics/": ["/Os"],
     "vendor/renderware/src/rw/physics/": ["/Os"],
+    "src/SDKs/EATech/rwcore/filesys/": ["/Os"],
 }
 
 

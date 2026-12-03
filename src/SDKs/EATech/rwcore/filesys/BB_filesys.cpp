@@ -17,12 +17,8 @@
 // linear order that keeps the most adjacent member transitions of ARTIST's layout forward (17 of
 // 24, scratch bulkorder.py), first member asyncop.cpp (the object's first function,
 // AsyncOp::AsyncOp 0x82BBD3E0).
-// Optimisation: the whole library is size-optimised (each member's file-level
-// #pragma optimize("s", on) stands in for the library flag), so the members share one region
-// here and none closes it: MSVC compiles template members (ListSingle<T>::Pop) with the state in
-// effect at the end of the TU, and a size-optimised caller does not inline a callee compiled
-// otherwise (a closing #pragma optimize("", on) leaves Device::ThreadEntry calling Pop where
-// ARTIST inlines it, 0x82BBF420). devicedriver.cpp has no pragma of its own and is covered too.
+// Optimisation: the whole library is size-optimised, through the /Os entry for this folder in
+// tools/build_x360.py PATH_FLAGS: one flag set for the bulk TU and each member.
 
 #include "asyncop.cpp"
 #include "stream.cpp"
