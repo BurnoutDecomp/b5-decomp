@@ -503,17 +503,17 @@ void PropManager::ConstructContactGenerationPerfMonitors()
 //     blr
 //
 // The store ORDER is add-prop, add-part, remove-prop, remove-part; the DECLARATION order in
-// the DWARF is remove-prop, remove-part, add-prop, add-part. Assignments to independent
-// scalars are order-immaterial, so the source order is not recoverable from the asm; the
-// DWARF declaration order is used here. Note the fifth pre-scene-looking id,
+// the DWARF is remove-prop, remove-part, add-prop, add-part. The XDK keeps the source order of
+// independent stores, so the original wrote them in the asm's order (measured: the declaration
+// order scores 66.7, this order is exact). Note the fifth pre-scene-looking id,
 // miProcessBreakPropPM (+0xB8), is written by NEITHER constructor -- that is a fact of the
 // shipped image, and nothing is added to "tidy" it.
 void PropManager::ConstructPreScenePerfMonitors()
 {
-    miProcessRemovePropPM      = 0;
-    miProcessRemovePartPM      = 0;
     miProcessAddPropInstancePM = 0;
     miProcessAddPartInstancePM = 0;
+    miProcessRemovePropPM      = 0;
+    miProcessRemovePartPM      = 0;
 }
 
 // =========================================================================================

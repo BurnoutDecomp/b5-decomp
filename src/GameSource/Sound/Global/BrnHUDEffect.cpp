@@ -159,6 +159,12 @@ void HUDEffect::GameModeData::Reset()
 static f32 gfSlipstreamConeCos = XMVectorCos(XMVectorReplicate(0.346f)).x; // flt_830060C0
 static f32 gfSlipstreamScale   = 1.0f / (1.0f - gfSlipstreamConeCos); // flt_830083E4
 
+// PROVISIONAL NAMES: no DWARF/PS3/SDK name found (GetSlipstreamAmount is X360-only); ARTIST
+// 0x82686BA8 loads both from one anchor (`addi r11,r11,-0x5ac0; lfs f0,-4(r11); lfs f13,0(r11)`),
+// so they are adjacent named .rdata consts: 25.0 at 0x820AA53C, 1/15 (0x3D888889) at 0x820AA540.
+static const f32 KF_SLIPSTREAM_SPEED_FACTOR_START = 25.0f;
+static const f32 KF_SLIPSTREAM_SPEED_FACTOR_SCALE = 1.0f / 15.0f;
+
 // ---------------------------------------------------------------------------
 // HUDEffect::HUDEffect (Construct)  @ 0x826E1940
 //
@@ -227,7 +233,7 @@ f64 HUDEffect::GetSlipstreamAmount(Vector3 lPlayerPosition,
     const f32 lfProjRaw = rw::math::vpu::Dot(lNegatedFrontDirection, lRelativePosition); // vmsum3fp128 v10,v3,v0
 
     // t1 = 1.0 - (projRaw - 25.0) * (1/15), then saturate to [0,1] (two fsel).
-    f32 lfSpeedFactor = 1.0f - (lfProjRaw - 25.0f) * 0.06666667f;
+    f32 lfSpeedFactor = 1.0f - (lfProjRaw - KF_SLIPSTREAM_SPEED_FACTOR_START) * KF_SLIPSTREAM_SPEED_FACTOR_SCALE;
     lfSpeedFactor = ((-lfSpeedFactor) >= 0.0f) ? 0.0f : lfSpeedFactor;                 // fsel: lower clamp -> 0
     lfSpeedFactor = ((1.0f - lfSpeedFactor) >= 0.0f) ? lfSpeedFactor : 1.0f;           // fsel: upper clamp -> 1
 

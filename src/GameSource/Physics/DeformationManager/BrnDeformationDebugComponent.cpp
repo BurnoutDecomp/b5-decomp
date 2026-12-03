@@ -311,59 +311,6 @@ namespace Deformation
         lpThis->mpSelectedRig->SetDeformedThisFrameDebug();
     }
 
-    // =============================================================================================
-    // OnCompressionChange  @ 0x825DF2E0  (registered VariableCallbackFunction; static)
-    //
-    // Any of the six compression sliders changed: re-apply the whole compression set to the selected rig
-    // (a tail call -- the asm forwards straight to CompressSelectedRig with the six current slider values).
-    // =============================================================================================
-    void DeformationDebugComponent::OnCompressionChange(void* /*lpValue*/, void* lpUserData)
-    {
-        DeformationDebugComponent* lpThis = static_cast<DeformationDebugComponent*>(lpUserData);
-
-        if ( lpThis->mpSelectedRig != 0 )
-        {
-            lpThis->CompressSelectedRig( lpThis->mfCompressRightSide, lpThis->mfCompressLeftSide,
-                                         lpThis->mfCompressFloor,     lpThis->mfCompressRoof,
-                                         lpThis->mfCompressRear,      lpThis->mfCompressFront );
-        }
-    }
-
-    // =============================================================================================
-    // OnCompressionPresetChange  @ 0x826073A8  (registered VariableCallbackFunction; static)
-    //
-    // The "Preset" selector changed. None -> uncompress; Max drivetime -> compress fully then sweep each
-    // axis to its drive-time limit; Max total -> compress fully; anything >= 3 -> assert (invalid preset).
-    // =============================================================================================
-    void DeformationDebugComponent::OnCompressionPresetChange(void* /*lpValue*/, void* lpUserData)
-    {
-        DeformationDebugComponent* lpThis = static_cast<DeformationDebugComponent*>(lpUserData);
-
-        if ( lpThis->mpSelectedRig == 0 )
-        {
-            return;
-        }
-
-        // ARTIST 0x826073C8..0x826073DC: a switch on the preset (cmplwi: an unsigned range test),
-        // the default arm a streamed assert (DWARF lStrStream cpp:2009).
-        switch ( lpThis->miCompressPreset )
-        {
-        case E_COMPRESS_NONE:
-            lpThis->CompressSelectedRig( 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f );
-            break;
-        case E_COMPRESS_MAX_DRIVETIME:
-            lpThis->CompressSelectedRig( 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f );
-            lpThis->CompressSelectedRig_MaxDrivetime();
-            break;
-        case E_COMPRESS_MAX_TOTAL:
-            lpThis->CompressSelectedRig( 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f );
-            break;
-        default:
-            CGS_FAIL_STREAM_AT( "Invalid compression preset", KAC_DEFORMATION_DEBUG_COMPONENT_FILE, 2009 );
-            break;
-        }
-    }
-
     // X360 0x825DF030.  Rebuild every local sensor position from its streamed rest position and
     // the six signed-axis compression limits, then transform the updated centre into world space.
     void DeformationDebugComponent::CompressSelectedRig(f32 lfRightSide, f32 lfLeftSide,
@@ -485,6 +432,59 @@ namespace Deformation
         lpRig->UpdateDeformedBBoxDebug();
     }
 
+
+    // =============================================================================================
+    // OnCompressionChange  @ 0x825DF2E0  (registered VariableCallbackFunction; static)
+    //
+    // Any of the six compression sliders changed: re-apply the whole compression set to the selected rig
+    // (a tail call -- the asm forwards straight to CompressSelectedRig with the six current slider values).
+    // =============================================================================================
+    void DeformationDebugComponent::OnCompressionChange(void* /*lpValue*/, void* lpUserData)
+    {
+        DeformationDebugComponent* lpThis = static_cast<DeformationDebugComponent*>(lpUserData);
+
+        if ( lpThis->mpSelectedRig != 0 )
+        {
+            lpThis->CompressSelectedRig( lpThis->mfCompressRightSide, lpThis->mfCompressLeftSide,
+                                         lpThis->mfCompressFloor,     lpThis->mfCompressRoof,
+                                         lpThis->mfCompressRear,      lpThis->mfCompressFront );
+        }
+    }
+
+    // =============================================================================================
+    // OnCompressionPresetChange  @ 0x826073A8  (registered VariableCallbackFunction; static)
+    //
+    // The "Preset" selector changed. None -> uncompress; Max drivetime -> compress fully then sweep each
+    // axis to its drive-time limit; Max total -> compress fully; anything >= 3 -> assert (invalid preset).
+    // =============================================================================================
+    void DeformationDebugComponent::OnCompressionPresetChange(void* /*lpValue*/, void* lpUserData)
+    {
+        DeformationDebugComponent* lpThis = static_cast<DeformationDebugComponent*>(lpUserData);
+
+        if ( lpThis->mpSelectedRig == 0 )
+        {
+            return;
+        }
+
+        // ARTIST 0x826073C8..0x826073DC: a switch on the preset (cmplwi: an unsigned range test),
+        // the default arm a streamed assert (DWARF lStrStream cpp:2009).
+        switch ( lpThis->miCompressPreset )
+        {
+        case E_COMPRESS_NONE:
+            lpThis->CompressSelectedRig( 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f );
+            break;
+        case E_COMPRESS_MAX_DRIVETIME:
+            lpThis->CompressSelectedRig( 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f );
+            lpThis->CompressSelectedRig_MaxDrivetime();
+            break;
+        case E_COMPRESS_MAX_TOTAL:
+            lpThis->CompressSelectedRig( 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f );
+            break;
+        default:
+            CGS_FAIL_STREAM_AT( "Invalid compression preset", KAC_DEFORMATION_DEBUG_COMPONENT_FILE, 2009 );
+            break;
+        }
+    }
     // =============================================================================================
     // DetachPart  @ 0x825B97F8
     //
@@ -885,16 +885,16 @@ namespace Deformation
         const s32 liSelectedPart = giDebugOnlyRenderThisCarPart;   // -1 == all parts
 
         // Walk every live model slot via the manager's active-rig bit array (the asm's next-set-bit
-        // scan over mModelsAdded). IsDeformableObjectActive(i) is exactly the bit the scan tests, so
+        // scan over mModelsAdded). IsBitSet(i) is exactly the bit the scan tests, so
         // iterating 0..27 and skipping inactive slots reproduces the same rig set in index order.
         for ( s32 liRigIndex = 0; liRigIndex < 28; ++liRigIndex )
         {
-            if ( mpDeformationManager == 0 || !mpDeformationManager->IsDeformableObjectActive( liRigIndex ) )
+            if ( mpDeformationManager == 0 || !mpDeformationManager->mModelsAdded.IsBitSet( liRigIndex ) )
             {
                 continue;
             }
 
-            DeformableObject* lpRig = mpDeformationManager->GetDeformableObject( liRigIndex );
+            DeformableObject* lpRig = &mpDeformationManager->mpaModels[liRigIndex];
 
             // The rig must be live (asm rig+26402 == mbActive) before any of its points draw.
             if ( !lpRig->IsActiveDebug() )
@@ -1116,16 +1116,13 @@ namespace Deformation
     // BrnDeformationDebugComponent.cpp).
     extern bool kbAllowDeformationDebug;
 
-    // Out-of-line bodies for two accessors declared (but not defined) in headers that keep their operand
-    // types opaque/forward-declared. Bodied here, where the full layouts are in scope.
-
     // The manager's model-slot accessor (declared-only in BrnDeformationManager.h, which keeps
-    // DeformableObject forward-declared). &mpaModels[liIndex] from the pool base.
+    // DeformableObject forward-declared). &mpaModels[liIndex] from the pool base. The component itself
+    // indexes mpaModels directly (OnSelectedRigChange, RenderWorld); the callers outside it use this.
     DeformableObject* DeformationManager::GetDeformableObject(s32 liIndex)
     {
         return &mpaModels[liIndex];
     }
-
 
     // =============================================================================================
     // Construct  @ 0x82606480
@@ -1180,16 +1177,15 @@ namespace Deformation
     // =============================================================================================
     void DeformationDebugComponent::OnSelectedRigChange(void* /*lpValue*/, void* lpUserData)
     {
+        // DWARF (_compile/BrnPhysicsUnity2.cpp) lists only lpThis (cpp:2126): every field is re-read
+        // through it, as ARTIST re-loads the manager and the index (0x825DF518 / 0x825DF524) after
+        // the inlined IsBitSet's assert. ARTIST 0x825DF408 tests the rig bit with no null test of the
+        // manager; the only assert is IsBitSet's own bound (CgsBitArray.h:203, nested containers path).
         DeformationDebugComponent* lpThis = static_cast<DeformationDebugComponent*>(lpUserData);
 
-        const s32 liRig = lpThis->miSelectedRig;
-
-        // ARTIST 0x825DF408 tests the rig bit with no null test of the manager; the only assert is
-        // the accessor's own IsBitSet bound (CgsBitArray.h:203, nested containers path).
-        DeformationManager* lpMgr = lpThis->mpDeformationManager;
-        if ( lpMgr->IsDeformableObjectActive(liRig) )
+        if ( lpThis->mpDeformationManager->mModelsAdded.IsBitSet( lpThis->miSelectedRig ) )
         {
-            lpThis->mpSelectedRig = lpMgr->GetDeformableObject(liRig);
+            lpThis->mpSelectedRig = &lpThis->mpDeformationManager->mpaModels[lpThis->miSelectedRig];
 
             lpThis->SetReadOnly( &lpThis->mfCompressRightSide, false );
             lpThis->SetReadOnly( &lpThis->mfCompressLeftSide,  false );
@@ -1252,15 +1248,11 @@ namespace Deformation
         lpThis->mpSelectedSensor = &lrSensor;
 
         // ARTIST 0x825DF36C..0x825DF3B0 re-reads the sphere pointer for each lane, copies the
-        // centre by value (Sphere::GetPosition, DWARF CgsSphere.h:37, inlined: lvx) and reads the
-        // lane through VecFloatRef<axis>::operator float: `GetLocalSpaceSphere()->GetPosition().GetX()`
-        // per lane. That form is exact only once GetPosition is header-inline in CgsSphere.h (out of
-        // this lane; logged as a conductor request); with the out-of-line copy it calls 0x825B27F8
-        // three times, so the direct lane reads stay until then.
-        const Vector3Plus& lvCentre = lrSensor.GetLocalSpaceSphere()->mData;
-        lpThis->mfSensorX       = lvCentre.mV.x;
-        lpThis->mfSensorY       = lvCentre.mV.y;
-        lpThis->mfSensorZ       = lvCentre.mV.z;
+        // centre by value (Sphere::GetPosition, DWARF CgsSphere.h:37, header-inline: lvx) and reads
+        // the lane through VecFloatRef<axis>::operator float.
+        lpThis->mfSensorX       = lrSensor.GetLocalSpaceSphere()->GetPosition().GetX();
+        lpThis->mfSensorY       = lrSensor.GetLocalSpaceSphere()->GetPosition().GetY();
+        lpThis->mfSensorZ       = lrSensor.GetLocalSpaceSphere()->GetPosition().GetZ();
         lpThis->mfSensorScratch = lrSensor.GetScratchAmount();
 
         lpThis->SetReadOnly( &lpThis->miSelectedSensor, false );

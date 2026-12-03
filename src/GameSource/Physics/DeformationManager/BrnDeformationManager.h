@@ -300,6 +300,14 @@ namespace Deformation
     // ========================================================================
     struct DeformationManager
     {
+        // The deformation debug component reads the private model pool directly: ARTIST
+        // DeformationDebugComponent::OnSelectedRigChange 0x825DF408 tests mModelsAdded with the
+        // inlined BitArray<28u>::IsBitSet (CgsBitArray.h:203's streamed assert, 0x825DF434..0x825DF4D8)
+        // and takes &mpaModels[miSelectedRig] (0x825DF518..0x825DF534); DWARF's call list for the
+        // callback names IsBitSet itself, and declares no accessor on the manager. Same friendship
+        // DeformableObject grants the component.
+        friend class DeformationDebugComponent;
+
     public:
 
         // ====================================================================
@@ -564,13 +572,11 @@ namespace Deformation
         // :383. The static debug component (the file-scope mDebugComponent below) by reference.
         static DeformationDebugComponent& GetDebugComponentStatic();
 
-        // DEBUG: the deformation debug component's rig-picker reads the live-model bit array + model pool
-        // to bind the selected rig (asm OnSelectedRigChange: mModelsAdded.IsBitSet(i) gate, then
-        // &mpaModels[i]). Exposed by name so the (non-friend) component can resolve a slot.
-        // GetDeformableObject is declared-only here (the DeformableObject layout is deliberately NOT
-        // pulled into this header -- see the forward declaration above); its one-line body lives in the
-        // manager TU where the full type is in scope.
-        bool              IsDeformableObjectActive(s32 liIndex) const { return mModelsAdded.IsBitSet(static_cast<u32>(liIndex)); }
+        // The model-slot accessor VehicleManager / PhysicalTrafficManager call from OUTSIDE this class
+        // (ContactGeneration, CrashState, TrafficEvents). Not a DWARF member: declared-only here (the
+        // DeformableObject layout is deliberately NOT pulled into this header -- see the forward
+        // declaration above); its one-line body lives in BrnDeformationDebugComponent.cpp where the full
+        // type is in scope. &mpaModels[liIndex] from the pool base.
         DeformableObject* GetDeformableObject(s32 liIndex);
 
     private:

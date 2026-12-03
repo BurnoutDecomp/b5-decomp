@@ -8,6 +8,11 @@
 #include <cfloat>    // FLT_MAX
 #include <cstddef>   // offsetof
 
+// ARTIST compiled this file as RaceCarPhysics.cpp through the BrnPhysicsUnity2 unity (string 0x820920D0), so
+// the showtime accessors' asserts name the unity path (RaceCarPhysics.cpp:1196..1534 below).
+#define KAC_RACECARPHYSICS_FILE \
+    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/VehiclePhysics/RaceCarPhysics.cpp"
+
 // BrnPhysics::Vehicle::RaceCarPhysics -- the two out-of-line ledger funcs owned by the
 // Vehicle-physics group (IsCrashingNormally @0x827E42B8, GetHeightAboveRoad @0x825B3998), PLUS the
 // C10 showtime / aftertouch / target-assist / bounce-boost group (Update, UpdateShowtimePhysics,
@@ -27,7 +32,7 @@ namespace Vehicle
     // mbLaunchActive (PlayerParameters +0x32; base lbBounceBoosting @0x82FB8480; the layout is
     // committed in RaceCarPhysics.h with that exact address on the member). One console byte,
     // two PC names -- IsCrashingNormally read the extern while every writer stores
-    // MS.mbLaunchActive, so the moment this TU mounted, the read and the writes would have
+    // msPlayerParams.mbLaunchActive, so the moment this TU mounted, the read and the writes would have
     // silently diverged (the invisible wrong-but-plausible class). IsCrashingNormally now reads
     // the singleton member; the extern (and its tentative definition in the embed check) is gone.
 
@@ -36,11 +41,8 @@ namespace Vehicle
     // ---------------------------------------------------------------------------------------
     bool RaceCarPhysics::IsCrashingNormally() const
     {
-        if (!mbPlayerCarInShowtime)
-            return true;
-        if (!msPlayerParams.mbLaunchActive)   // byte_82FB84B2 (was the forked extern -- see above)
-            return true;
-        return false;
+        // ARTIST 0x827E42D4..0x827E42E0 materialises the bool of one negated expression.
+        return !(mbPlayerCarInShowtime && msPlayerParams.mbLaunchActive);   // byte_82FB84B2 (was the forked extern -- see above)
     }
 
     // ---------------------------------------------------------------------------------------
@@ -208,7 +210,6 @@ namespace Vehicle
     // FIX 2026-08-24: this TU is MOUNTED (build_game_exe.bat mounts both it and the slice); the
     // "fold the definition back here when this TU mounts" note aged out -- the split stands because
     // both TUs link today and folding would be churn, not because of any mount gap.
-    namespace { PlayerParameters& MS = msPlayerParams; }   // short alias for the bodies below
 
     // =========================================================================================
     // -----------------------------------------------------------------------------------------
@@ -539,8 +540,8 @@ namespace Vehicle
         // Decay the uncapped-speed window timer while it is positive.
         // v1, NOT v2: asm 0x826418CC stores v127 (the sim timestep, slow-mo scaled) into the
         // scratch it then subtracts at 0x826418D4. Was lfDT (v2) while the scaling was elided.
-        if (mbPlayerCarInShowtime && MS.mfUncappedSpeedTimer > 0.0f)
-            MS.mfUncappedSpeedTimer -= lvfSimTimeStep.mV.x;
+        if (mbPlayerCarInShowtime && msPlayerParams.mfUncappedSpeedTimer > 0.0f)
+            msPlayerParams.mfUncappedSpeedTimer -= lvfSimTimeStep.mV.x;
 
         // RE-POINTED 2026-08-03. This store is at +0x1400 (asm 0x826418E0: `lfs f0,0x1400(r31)`
         // / 0x826418F8: `stfs f0,0x1400(r31)`), i.e. mfTimeSinceTookDownPlayer -- the post-takedown
@@ -599,13 +600,11 @@ namespace Vehicle
     // ---------------------------------------------------------------------------------------
     bool RaceCarPhysics::IsPlayerVehicleInShowtime() const
     {
-        if (!mbPlayerCarInShowtime)
-            return false;
-        if (MS.mbDisableShowtime)            // byte_82FB84B0
-            return false;
-        if (MS.mfTimeUntilPush > 0.0f)       // still in the launch-push delay
-            return false;
-        return true;
+        // ARTIST 0x825D7B68..0x825D7BBC: the two early outs share the `li r11,0` result and the last test is
+        // materialised as a bool and negated (`> 0` then `cmplwi / beq`).
+        return mbPlayerCarInShowtime
+            && !msPlayerParams.mbDisableShowtime            // byte_82FB84B0
+            && !(msPlayerParams.mfTimeUntilPush > 0.0f);    // still in the launch-push delay
     }
 
     // ---------------------------------------------------------------------------------------
@@ -613,8 +612,9 @@ namespace Vehicle
     // ---------------------------------------------------------------------------------------
     bool RaceCarPhysics::IsPlayerVehicleWithUncappedShowtimeSpeed() const
     {
-        // assert(mbPlayerCarInShowtime) -- debug-only, elided.
-        return MS.mfUncappedSpeedTimer > 0.0f;   // flt_82FB84BC > 0
+        CGS_ASSERT_AT(mbPlayerCarInShowtime, "mbPlayerCarInShowtime",
+                      KAC_RACECARPHYSICS_FILE, 1467 /* ARTIST 0x825B8C38 */);
+        return msPlayerParams.mfUncappedSpeedTimer > 0.0f;   // flt_82FB84BC > 0
     }
 
     // ---------------------------------------------------------------------------------------
@@ -622,8 +622,9 @@ namespace Vehicle
     // ---------------------------------------------------------------------------------------
     f32 RaceCarPhysics::GetShowtimePlayerCarStrength() const
     {
-        // assert(mbPlayerCarInShowtime) -- elided.
-        return MS.mfPlayerCarStrength;   // lfShowtimePlayerCarStrength
+        CGS_ASSERT_AT(mbPlayerCarInShowtime, "mbPlayerCarInShowtime",
+                      KAC_RACECARPHYSICS_FILE, 1412 /* ARTIST 0x825B8BE0 */);
+        return msPlayerParams.mfPlayerCarStrength;   // lfShowtimePlayerCarStrength
     }
 
     // ---------------------------------------------------------------------------------------
@@ -631,8 +632,9 @@ namespace Vehicle
     // ---------------------------------------------------------------------------------------
     bool RaceCarPhysics::IsBounceBoosting() const
     {
-        // assert(mbPlayerCarInShowtime) -- elided.
-        return MS.mbBounceBoosting;   // lbBounceBoosting
+        CGS_ASSERT_AT(mbPlayerCarInShowtime, "mbPlayerCarInShowtime",
+                      KAC_RACECARPHYSICS_FILE, 1499 /* ARTIST 0x825B8CB0 */);
+        return msPlayerParams.mbBounceBoosting;   // lbBounceBoosting
     }
 
     // ---------------------------------------------------------------------------------------
@@ -640,8 +642,9 @@ namespace Vehicle
     // ---------------------------------------------------------------------------------------
     bool RaceCarPhysics::ShouldBounceBoostNextImpact() const
     {
-        // assert(mbPlayerCarInShowtime) -- elided.
-        return MS.mbBounceBoostPending;   // byte_82FB8489
+        CGS_ASSERT_AT(mbPlayerCarInShowtime, "mbPlayerCarInShowtime",
+                      KAC_RACECARPHYSICS_FILE, 1514 /* ARTIST 0x825B8D00 */);
+        return msPlayerParams.mbBounceBoostPending;   // byte_82FB8489
     }
 
     // ---------------------------------------------------------------------------------------
@@ -653,9 +656,9 @@ namespace Vehicle
     //   audit agents and again this wave. The +0x20 slot is now the named mAimDirection, and
     //   its console reader (the UpdateShowtimePhysics launch pop @0x82600030) reads it below.
     // ---------------------------------------------------------------------------------------
-    void RaceCarPhysics::SetShowtimeAimDirection(const Vector3& lvAimDirection)
+    void RaceCarPhysics::SetShowtimeAimDirection(Vector3 lvAimDirection)   // DWARF RaceCarPhysics.cpp:1008: Vector3 by value (ARTIST: v1)
     {
-        MS.mAimDirection = lvAimDirection;   // stvx128 v1, (lbBounceBoosting + 0x20)
+        msPlayerParams.mAimDirection = lvAimDirection;   // stvx128 v1, (lbBounceBoosting + 0x20)
     }
 
     // ---------------------------------------------------------------------------------------
@@ -666,12 +669,13 @@ namespace Vehicle
     void RaceCarPhysics::SetJustBounced(Vector3 lvBounceDirection, bool lbFirstBounce,
                                         bool lbOverMinStress, EntityId lOtherEntityId)
     {
-        // assert(mbPlayerCarInShowtime) -- elided.
-        MS.mbJustBounced     = true;                  // byte_82FB8481 = 1
-        MS.mBounceDirection  = lvBounceDirection;     // stvx128 v127 @ +0x10
-        MS.mbCarBounce       = lbFirstBounce;         // byte_82FB8483 = a2
-        MS.mbGoodImpactReport = lbOverMinStress;      // byte_82FB848B = a3
-        MS.miOtherEntityId   = (s32)lOtherEntityId.muValue;   // dword_82FB848C = a4
+        CGS_ASSERT_AT(mbPlayerCarInShowtime, "mbPlayerCarInShowtime",
+                      KAC_RACECARPHYSICS_FILE, 1534 /* ARTIST 0x825B8D70 */);
+        msPlayerParams.mbJustBounced     = true;                  // byte_82FB8481 = 1
+        msPlayerParams.mBounceDirection  = lvBounceDirection;     // stvx128 v127 @ +0x10
+        msPlayerParams.mbCarBounce       = lbFirstBounce;         // byte_82FB8483 = a2
+        msPlayerParams.mbGoodImpactReport = lbOverMinStress;      // byte_82FB848B = a3
+        msPlayerParams.miOtherEntityId   = (s32)lOtherEntityId.muValue;   // dword_82FB848C = a4
     }
 
     // ---------------------------------------------------------------------------------------
@@ -682,19 +686,20 @@ namespace Vehicle
                                          bool* lpbBoostedBounce, bool* lpbGoodImpact,
                                          EntityId* lpidImpactEntityId, Vector3* lpContactPoint)
     {
-        // assert(mbPlayerCarInShowtime) -- elided.
-        *lpiBounceChain       = MS.muBounceChainCount;    // lhz word_82FB8486 ; extsh ; stw -> r4
-        *lpbFromStationary    = MS.mbBounceWasGood;       // lbz byte_82FB84B1 -> r5
-        *lpbOnCar             = MS.mbCarBounce;           // lbz byte_82FB8483 -> r6
-        *lpbBoostedBounce     = MS.mbGoodImpact;          // lbz byte_82FB8484 -> r7
-        *lpbGoodImpact        = MS.mbGoodImpactReport;    // lbz byte_82FB848B -> r8
-        lpidImpactEntityId->muValue = static_cast<u32>(MS.miOtherEntityId);   // lwz dword_82FB848C ; stw -> r9
-        *lpContactPoint       = MS.mBounceDirection;      // lvx128 (+0x10) ; stvx128 -> r10
+        CGS_ASSERT_AT(mbPlayerCarInShowtime, "mbPlayerCarInShowtime",
+                      KAC_RACECARPHYSICS_FILE, 1196 /* ARTIST 0x825B8B44 */);
+        *lpiBounceChain       = msPlayerParams.muBounceChainCount;   // lhz word_82FB8486 ; extsh ; stw -> r4
+        *lpbFromStationary    = msPlayerParams.mbBounceWasGood;       // lbz byte_82FB84B1 -> r5
+        *lpbOnCar             = msPlayerParams.mbCarBounce;           // lbz byte_82FB8483 -> r6
+        *lpbBoostedBounce     = msPlayerParams.mbGoodImpact;          // lbz byte_82FB8484 -> r7
+        *lpbGoodImpact        = msPlayerParams.mbGoodImpactReport;    // lbz byte_82FB848B -> r8
+        lpidImpactEntityId->muValue = static_cast<u32>(msPlayerParams.miOtherEntityId);   // lwz dword_82FB848C ; stw -> r9
+        *lpContactPoint       = msPlayerParams.mBounceDirection;      // lvx128 (+0x10) ; stvx128 -> r10
 
-        const bool lbBounced = MS.mbBouncedThisFrame;  // result = byte_82FB8482
-        MS.mbBouncedThisFrame = false;                 // byte_82FB8482 = 0
-        MS.mbGoodImpact       = false;                 // byte_82FB8484 = 0
-        MS.mbCarBounce        = false;                 // byte_82FB8483 = 0
+        const bool lbBounced = msPlayerParams.mbBouncedThisFrame;  // result = byte_82FB8482
+        msPlayerParams.mbBouncedThisFrame = false;                 // byte_82FB8482 = 0
+        msPlayerParams.mbGoodImpact       = false;                 // byte_82FB8484 = 0
+        msPlayerParams.mbCarBounce        = false;                 // byte_82FB8483 = 0
         return lbBounced;
     }
 
@@ -839,7 +844,7 @@ namespace Vehicle
     // REWRITTEN 2026-08-24 (showtime wave) from the full raw asm (0x82600558..0x8260077C).
     //   The committed form was wrong in all three terms and in the signature:
     //     * a2/r4 is THIS (the caller passes `mr r4, r28` = the car), not a "target body";
-    //       v1 is the chosen TARGET POSITION -- the old body read MS.mBounceDirection instead;
+    //       v1 is the chosen TARGET POSITION -- the old body read msPlayerParams.mBounceDirection instead;
     //     * the divisor is clamp(speed2D, 5.0, 20.0) (two scalar fsels @0x826005C0/0x826005E0:
     //       max(speed, 5.0) then min(., 20.0)) -- not "5.0 - speed";
     //     * horizontal = unit2D * clampedSpeed (`vmulfp128 v0, v0, v9` @0x82600750, v9 =
@@ -923,7 +928,7 @@ namespace Vehicle
     {
         if (lbInShowtime)
         {
-            MS.Reset();   // BrnPhysics::Vehicle::PlayerParameters::Reset(&lbBounceBoosting)
+            msPlayerParams.Reset();   // BrnPhysics::Vehicle::PlayerParameters::Reset(&lbBounceBoosting)
 
             if (!mbPlayerCarInShowtime)   // !_R30[5132]
             {
@@ -963,20 +968,20 @@ namespace Vehicle
                               Vector3(0.0f, 0.0f, 0.0f), Vector3(0.0f, 0.0f, 0.0f), 0.0f);
 
                     lfTimeUntilPush = KF_TIMEUNTILPUSH_DELAY;   // flt_82F2A2A4 (0.4, image-read)
-                    MS.mbLaunchActive = true;                   // byte_82FB84B2 = 1
+                    msPlayerParams.mbLaunchActive = true;                   // byte_82FB84B2 = 1
 
                 }
-                MS.mfTimeUntilPush = lfTimeUntilPush;   // flt_82FB84C4 = v68
+                msPlayerParams.mfTimeUntilPush = lfTimeUntilPush;   // flt_82FB84C4 = v68
             }
         }
 
         mbPlayerCarInShowtime = lbInShowtime;        // _R30[5132] = v7
-        MS.mbDisableShowtime  = false;               // byte_82FB84B0 = 0
-        MS.mfPlayerCarStrength = lfPlayerCarStrength; // lfShowtimePlayerCarStrength = param_1
+        msPlayerParams.mbDisableShowtime  = false;               // byte_82FB84B0 = 0
+        msPlayerParams.mfPlayerCarStrength = lfPlayerCarStrength; // lfShowtimePlayerCarStrength = param_1
 
         CGS_ASSERT(lfPlayerCarDamageLimit > 0.0f && lfPlayerCarDamageLimit < 100.0f,
                    "lfPlayerCarDamageLimit > 0.0f && lfPlayerCarDamageLimit < 100.0f");   // :1356
-        MS.mfDamageBudget = KF_DAMAGE_BUDGET_SCALE * lfPlayerCarDamageLimit;   // flt_82F2A2C8 * limit
+        msPlayerParams.mfDamageBudget = KF_DAMAGE_BUDGET_SCALE * lfPlayerCarDamageLimit;   // flt_82F2A2C8 * limit
     }
 
     // ---------------------------------------------------------------------------------------
@@ -1007,13 +1012,13 @@ namespace Vehicle
     // ---------------------------------------------------------------------------------------
     void RaceCarPhysics::CapShowtimeVelocities()
     {
-        if (!MS.mbLaunchActive)   // byte_82FB84B2
+        if (!msPlayerParams.mbLaunchActive)   // byte_82FB84B2
             return;
 
         // assert(mbPlayerCarInShowtime) -- elided.
         f32 lfAngularCap = KF_CAP_ANGULAR;   // flt_82F2A2D8
         f32 lfLinearCap  = KF_CAP_LINEAR;    // flt_82F2A2E0
-        if (MS.mbBounceBoosting)             // lbBounceBoosting
+        if (msPlayerParams.mbBounceBoosting)             // lbBounceBoosting
         {
             lfAngularCap = KF_CAP_ANGULAR_BOOST;   // flt_82F2A2DC
             lfLinearCap  = KF_CAP_LINEAR_BOOST;    // flt_82F2A2E4
@@ -1119,31 +1124,31 @@ namespace Vehicle
         }
 
         bool lbDidBounce = false;
-        MS.mbBouncedThisFrame = false;   // byte_82FB8482 = 0
-        MS.mbBounceWasGood    = false;   // byte_82FB84B1 = 0
-        MS.mbDisableShowtime  = lbBouncing;   // byte_82FB84B0 = v15 (the bouncing flag)
+        msPlayerParams.mbBouncedThisFrame = false;   // byte_82FB8482 = 0
+        msPlayerParams.mbBounceWasGood    = false;   // byte_82FB84B1 = 0
+        msPlayerParams.mbDisableShowtime  = lbBouncing;   // byte_82FB84B0 = v15 (the bouncing flag)
 
-        if (MS.mbJustBounced)   // byte_82FB8481
+        if (msPlayerParams.mbJustBounced)   // byte_82FB8481
         {
             // settle mbBounceBoosting from the pending flag + the launch-push timer
             bool lbBoost = false;
-            if (MS.mbBounceBoostPending /* byte_82FB8489 */
-                || (mbPlayerCarInShowtime && MS.mfTimeUntilPush > 0.0f))
+            if (msPlayerParams.mbBounceBoostPending /* byte_82FB8489 */
+                || (mbPlayerCarInShowtime && msPlayerParams.mfTimeUntilPush > 0.0f))
                 lbBoost = true;
-            MS.mbBounceBoosting    = lbBoost;   // lbBounceBoosting = v20
-            MS.mbJustBounced       = false;     // byte_82FB8481 = 0
-            MS.mbBouncedThisFrame  = true;      // byte_82FB8482 = 1
-            MS.mbShouldBounceBoost = false;     // byte_82FB8488 = 0
-            MS.mbLaunchActive      = true;      // byte_82FB84B2 = 1
-            MS.mbLaunchSpin        = true;      // byte_82FB84B3 = 1
+            msPlayerParams.mbBounceBoosting    = lbBoost;   // lbBounceBoosting = v20
+            msPlayerParams.mbJustBounced       = false;     // byte_82FB8481 = 0
+            msPlayerParams.mbBouncedThisFrame  = true;      // byte_82FB8482 = 1
+            msPlayerParams.mbShouldBounceBoost = false;     // byte_82FB8488 = 0
+            msPlayerParams.mbLaunchActive      = true;      // byte_82FB84B2 = 1
+            msPlayerParams.mbLaunchSpin        = true;      // byte_82FB84B3 = 1
 
             if (lbBouncing || !IsBounceBoosting())
-                MS.muBounceChainCount = 0;      // word_82FB8486 = 0
+                msPlayerParams.muBounceChainCount = 0;      // word_82FB8486 = 0
             else
             {
                 lbDidBounce = true;
-                MS.mbGoodImpact = true;         // byte_82FB8484 = 1
-                ++MS.muBounceChainCount;        // ++word_82FB8486
+                msPlayerParams.mbGoodImpact = true;         // byte_82FB8484 = 1
+                ++msPlayerParams.muBounceChainCount;        // ++word_82FB8486
             }
         }
 
@@ -1156,18 +1161,18 @@ namespace Vehicle
                  && mAboveGroundTestResult.mfVerticalDistance < KF_FORCESET_HEIGHT)  // +0x590 < 2.5
                 || miNumCollisions > static_cast<s32>(mi8NumWorldCollisions)))       // +0x1354 > sext(+0x1353)
         {
-            MS.mbBounceBoosting = true;
+            msPlayerParams.mbBounceBoosting = true;
             lbDidBounce = true;
-            MS.mbGoodImpact = true;
-            MS.mbBounceWasGood = true;
-            MS.mbBouncedThisFrame = true;
-            MS.mbShouldBounceBoost = false;
+            msPlayerParams.mbGoodImpact = true;
+            msPlayerParams.mbBounceWasGood = true;
+            msPlayerParams.mbBouncedThisFrame = true;
+            msPlayerParams.mbShouldBounceBoost = false;
         }
 
         // the pending latch (asm 0x825FFE74-98): should-boost sticks while the button is UP;
         // pending mirrors the button.
-        MS.mbShouldBounceBoost = MS.mbShouldBounceBoost || !lpControls->GetButton63();
-        MS.mbBounceBoostPending = lpControls->GetButton63();   // byte_82FB8489 = *(controls+0x3F)
+        msPlayerParams.mbShouldBounceBoost = msPlayerParams.mbShouldBounceBoost || !lpControls->GetButton63();
+        msPlayerParams.mbBounceBoostPending = lpControls->GetButton63();   // byte_82FB8489 = *(controls+0x3F)
 
         if (lbDidBounce)
         {
@@ -1175,9 +1180,9 @@ namespace Vehicle
             f32 lfAirRamFactor  = KF_BOUNCE_AIRRAM_FACTOR_DEV;   // flt_82FB7E2C (0.0 -> no ram)
             CGS_ASSERT(mbPlayerCarInShowtime, "mbPlayerCarInShowtime");   // :1499
 
-            if (MS.mbBounceBoosting)   // lbBounceBoosting
+            if (msPlayerParams.mbBounceBoosting)   // lbBounceBoosting
             {
-                if (MS.mbBounceWasGood)   // byte_82FB84B1 (set only by the force-set arm)
+                if (msPlayerParams.mbBounceWasGood)   // byte_82FB84B1 (set only by the force-set arm)
                 {
                     lfAirRamFactor = KF_BOUNCE_AIRRAM_FACTOR;   // flt_82F2A2F4 (0.004)
 
@@ -1206,24 +1211,24 @@ namespace Vehicle
         }
 
         // launch-push timer expiry: fire the launch pop + extra spin, then set bounce-boost.
-        if (MS.mfTimeUntilPush > 0.0f)
+        if (msPlayerParams.mfTimeUntilPush > 0.0f)
         {
-            MS.mfTimeUntilPush -= lvfTimeStep.mV.x;   // v3/v124 -- the TIMESTEP (asm 0x8260000C-18)
-            if (MS.mfTimeUntilPush <= 0.0f)
+            msPlayerParams.mfTimeUntilPush -= lvfTimeStep.mV.x;   // v3/v124 -- the TIMESTEP (asm 0x8260000C-18)
+            if (msPlayerParams.mfTimeUntilPush <= 0.0f)
             {
-                if (MS.mbLaunchActive)   // byte_82FB84B2
+                if (msPlayerParams.mbLaunchActive)   // byte_82FB84B2
                 {
                     // pop: AddAirRam along normalize(worldUp + mAimDirection) -- the +0x20 slot
                     // SetShowtimeAimDirection stores (asm 0x82600030-94).
-                    Vector3 lvDir = vpu::Normalize(vpu::Add(vpu::GetVector3_YAxis(), MS.mAimDirection));
+                    Vector3 lvDir = vpu::Normalize(vpu::Add(vpu::GetVector3_YAxis(), msPlayerParams.mAimDirection));
                     AddAirRam(1u, KF_PUSH_AIRRAM_FACTOR, KF_PUSH_AIRRAM_ARG,
                               lvDir, Vector3(0.0f, 0.0f, 0.0f), 0.0f);
                     // pop spin: cameraX * splat(flt_82F2A2A8 = 500).
                     AddWorldSpaceAngularImpulse(vpu::Mult(lvCameraX, KF_PUSH_SPIN_SCALE));
 
                 }
-                MS.mbBounceBoosting = true;   // lbBounceBoosting = 1
-                MS.mbShouldBounceBoost = false;
+                msPlayerParams.mbBounceBoosting = true;   // lbBounceBoosting = 1
+                msPlayerParams.mbShouldBounceBoost = false;
             }
         }
 
@@ -1266,7 +1271,7 @@ namespace Vehicle
         s32 liBest = -1;
         f32 lfBestWeight = FLT_MAX;   // FLT_MAX seed
 
-        if (MS.miNumTargets <= 0)   // dword_82FB8570
+        if (msPlayerParams.miNumTargets <= 0)   // dword_82FB8570
             return;
 
 
@@ -1278,9 +1283,9 @@ namespace Vehicle
 
         const Vector3 lvPosition = mTransform.Pos();   // lvx128 [this+0x40]
 
-        for (s32 liT = 0; liT < MS.miNumTargets; ++liT)
+        for (s32 liT = 0; liT < msPlayerParams.miNumTargets; ++liT)
         {
-            Vector3 lvToTarget = vpu::Subtract(MS.maTargetPositions[liT], lvPosition);
+            Vector3 lvToTarget = vpu::Subtract(msPlayerParams.maTargetPositions[liT], lvPosition);
             lvToTarget.mV.y = 0.0f;   // stfs f11(0.0) -> lane y @0x82620078 (crash parity G37-D3)
             const f32 lfDistSq = vpu::MagnitudeSquared(lvToTarget);
             const f32 lfDist   = (lfDistSq > 0.0f) ? std::sqrt(lfDistSq) : 0.0f;
@@ -1293,7 +1298,7 @@ namespace Vehicle
             {
                 f32 lfWeight = (2.0f - lfDot) * lfDist;   // aligned-and-close argmin
                 // the console compares the raw dwords (maTargetIds is EntityId-typed here).
-                if (static_cast<s32>(MS.maTargetIds[liT].muValue) == MS.miCurrentTargetId)
+                if (static_cast<s32>(msPlayerParams.maTargetIds[liT].muValue) == msPlayerParams.miCurrentTargetId)
                     lfWeight *= KF_TARGET_STICKINESS;     // x 0.5 (flt_82F2A32C)
 
                 // 0x82620104 fcmpu weight, best ; 0x82620108 bgt 0x82620114 (skip), else 0x8262010C
@@ -1307,32 +1312,32 @@ namespace Vehicle
             }
         }
 
-        MS.miCurrentTargetId =
-            (liBest >= 0) ? static_cast<s32>(MS.maTargetIds[liBest].muValue) : 0;  // dword_82FB8574
+        msPlayerParams.miCurrentTargetId =
+            (liBest >= 0) ? static_cast<s32>(msPlayerParams.maTargetIds[liBest].muValue) : 0;  // dword_82FB8574
 
         // maintain the assist-strength envelope (+0x100): fresh seed on a bounce, else decay
         // toward the floor (asm 0x82620144-98; all three vectors' static-init writers decoded).
-        if (MS.mbJustBounced)   // byte_82FB8481
+        if (msPlayerParams.mbJustBounced)   // byte_82FB8481
         {
             {
                 const Vector3 lAggregateValue(Vector4(KF_ASSIST_SEED, KF_ASSIST_SEED, KF_ASSIST_SEED, KF_ASSIST_SEED).mV);
-                MS.mAssistStrength = lAggregateValue;
+                msPlayerParams.mAssistStrength = lAggregateValue;
             }
         }
         else
         {
             const f32 lfDecay = lvfTimeStep.mV.x * KF_ASSIST_DECAY_PER_S;
-            Vector3 lvEnv = MS.mAssistStrength;
+            Vector3 lvEnv = msPlayerParams.mAssistStrength;
             lvEnv.mV.x = std::max(lvEnv.mV.x - lfDecay, KF_ASSIST_FLOOR);   // vmaxfp lane-wise
             lvEnv.mV.y = std::max(lvEnv.mV.y - lfDecay, KF_ASSIST_FLOOR);
             lvEnv.mV.z = std::max(lvEnv.mV.z - lfDecay, KF_ASSIST_FLOOR);
             lvEnv.mV.w = std::max(lvEnv.mV.w - lfDecay, KF_ASSIST_FLOOR);
-            MS.mAssistStrength = lvEnv;
+            msPlayerParams.mAssistStrength = lvEnv;
         }
 
         if (liBest >= 0)
         {
-            Vector3 lvToTarget = vpu::Subtract(MS.maTargetPositions[liBest], lvPosition);
+            Vector3 lvToTarget = vpu::Subtract(msPlayerParams.maTargetPositions[liBest], lvPosition);
             lvToTarget.mV.y = 0.0f;   // stfs f11(0.0) -> lane y @0x826201DC (crash parity G37-D3)
             const f32 lfDistSq = vpu::MagnitudeSquared(lvToTarget);
             const f32 lfDist   = (lfDistSq > 0.0f) ? std::sqrt(lfDistSq) : 0.0f;
@@ -1346,12 +1351,12 @@ namespace Vehicle
                 // the intercept: 2D speed via BrnMath::Magnitude2D(mLinearVelocity).
                 const f32 lfSpeed2D = BrnMath::Magnitude2D(GetLinearVelocity());
                 Vector3 lvIdeal;
-                ComputeIdealVelocity(&lvIdeal, MS.maTargetPositions[liBest], lfSpeed2D);
+                ComputeIdealVelocity(&lvIdeal, msPlayerParams.maTargetPositions[liBest], lfSpeed2D);
 
                 // 0x826202DC, raw 0x1BC407DC: mask 4 writes direction.y and
                 // rotate 3 takes product.x. The envelope is normally a splat,
                 // but the original lane selection is x even for unequal lanes.
-                lvUnit.mV.y = MS.mAssistStrength.mV.x * (lvIdeal.mV.y - GetLinearVelocity().mV.y);
+                lvUnit.mV.y = msPlayerParams.mAssistStrength.mV.x * (lvIdeal.mV.y - GetLinearVelocity().mV.y);
 
                 // magnitude: min(dist * 4000, 14000) (the fsel pair @0x826202BC-C4).
                 f32 lfForce = lfDist * KF_ASSIST_FORCE_PER_METRE;
@@ -1481,7 +1486,7 @@ namespace Vehicle
                     // fsel sign: exactly 0 for a zero tilt, else +/-1 (0x8262EEA4-BC).
                     const f32 lfSign = (lfTilt == 0.0f) ? 0.0f : ((lfTilt >= 0.0f) ? 1.0f : -1.0f);
                     lfYaw += lfSign * KF_AT_TILT_GAIN;             // flt_82F2A318 (0.2)
-                    MS.mbSixaxisTiltApplied = true;                // byte_82FB848A = 1
+                    msPlayerParams.mbSixaxisTiltApplied = true;                // byte_82FB848A = 1
                 }
             }
 
@@ -1757,14 +1762,14 @@ namespace Vehicle
         CGS_ASSERT(lpDeformationState != 0, "lpDeformationState");   // :1158
 
         const u8 luNumSensors = lpDeformationState->mu8NumSensors;    // lbz +0x6A4
-        MS.mu8NumBounceSensors = luNumSensors;                        // byte_82FB8590
+        msPlayerParams.mu8NumBounceSensors = luNumSensors;                        // byte_82FB8590
 
         for (u8 luSensor = 0; luSensor < luNumSensors; ++luSensor)
         {
             CGS_ASSERT(luSensor < lpDeformationState->mu8NumSensors,
                        "luSensorIndex < mu8NumSensors");              // BrnDeformationState.h:62
             const Deformation::CarSensorState& lrSensor = lpDeformationState->maSensors[luSensor];
-            PlayerParameters::BounceSensor& lrOut = MS.maBounceSensors[luSensor];
+            PlayerParameters::BounceSensor& lrOut = msPlayerParams.maBounceSensors[luSensor];
 
             lrOut.mWorldScalarVector = lrSensor.mWorldScalarVector;   // lvx rec+0x10 -> scratch+0
             lrOut.mfSpecScalar       = lrSensor.mfSpecScalar;         // lfs rec+0x40 -> scratch+0x10
@@ -1780,7 +1785,7 @@ namespace Vehicle
         // global deformation scale = sqrt(summed displacement^2) / numSensors. The console does
         // the integer->double convert unguarded (fcfid @0x825D7AF8); a zero-sensor record yields
         // the same IEEE 0/0 result on both machines, so no guard is invented.
-        MS.mfDeformationScale =
+        msPlayerParams.mfDeformationScale =
             std::sqrt(lpDeformationState->mfSummedDisplacementSquared)
             / static_cast<f32>(luNumSensors);                         // flt_82FB84B4
     }

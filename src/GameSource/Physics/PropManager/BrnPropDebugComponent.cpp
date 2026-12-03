@@ -252,57 +252,53 @@ namespace Props
     // ------------------------------------------------------------------------------------
     // The seven change callbacks. Each is the same fourteen instructions: load the member the
     // debug UI just edited out of lpUserData (which SetChangeCallback was handed as `this`),
-    // splat it into all four lanes, and store the whole vector over the tuning global.
+    // splat it into all four lanes, and store the whole vector over the tuning global. The global is a
+    // VecFloat, so the store is VecFloat::operator=(const float&) (SetFloat: the zero-filled stack
+    // vector + lvx + vspltw ARTIST shows); building a temporary VecFloat(float) first takes the lvlx
+    // path instead (52.2).
     // lpValue -- the pointer the UI passes as the first argument -- is READ BY NONE OF THEM;
     // that is the console's, and no use is invented for it.
     // ------------------------------------------------------------------------------------
     void PropDebugComponent::OnChangeGravityScale(void* /*lpValue*/, void* lpUserData)
     {
         const PropDebugComponent* lpThis = static_cast<const PropDebugComponent*>(lpUserData);
-        const f32 lfValue = lpThis->mfGravityScale;
-        KVF_GRAVITY_SCALE = ::VecFloat( lfValue );
+        KVF_GRAVITY_SCALE = lpThis->mfGravityScale;   // VecFloat::operator=(const float&) -> SetFloat
     }
 
     void PropDebugComponent::OnChangeInertiaScale(void* /*lpValue*/, void* lpUserData)
     {
         const PropDebugComponent* lpThis = static_cast<const PropDebugComponent*>(lpUserData);
-        const f32 lfValue = lpThis->mfInertiaScale;
-        KVF_INERTIA_SCALE = ::VecFloat( lfValue );
+        KVF_INERTIA_SCALE = lpThis->mfInertiaScale;   // VecFloat::operator=(const float&) -> SetFloat
     }
 
     void PropDebugComponent::OnChangeAntiHerdUpwardScale(void* /*lpValue*/, void* lpUserData)
     {
         const PropDebugComponent* lpThis = static_cast<const PropDebugComponent*>(lpUserData);
-        const f32 lfValue = lpThis->mfAntiHerdUpwardScale;
-        KVF_ANTI_HERD_UPWARD_SCALE = ::VecFloat( lfValue );
+        KVF_ANTI_HERD_UPWARD_SCALE = lpThis->mfAntiHerdUpwardScale;   // VecFloat::operator=(const float&) -> SetFloat
     }
 
     void PropDebugComponent::OnChangeAntiHerdSideScale(void* /*lpValue*/, void* lpUserData)
     {
         const PropDebugComponent* lpThis = static_cast<const PropDebugComponent*>(lpUserData);
-        const f32 lfValue = lpThis->mfAntiHerdSideScale;
-        KVF_ANTI_HERD_SIDE_SCALE = ::VecFloat( lfValue );
+        KVF_ANTI_HERD_SIDE_SCALE = lpThis->mfAntiHerdSideScale;   // VecFloat::operator=(const float&) -> SetFloat
     }
 
     void PropDebugComponent::OnChangeAntiHerdHighSpeedSideScale(void* /*lpValue*/, void* lpUserData)
     {
         const PropDebugComponent* lpThis = static_cast<const PropDebugComponent*>(lpUserData);
-        const f32 lfValue = lpThis->mfAntiHerdHighSpeedSideScale;
-        KVF_ANTI_HERD_HIGH_SPEED_SIDE_SCALE = ::VecFloat( lfValue );
+        KVF_ANTI_HERD_HIGH_SPEED_SIDE_SCALE = lpThis->mfAntiHerdHighSpeedSideScale;   // VecFloat::operator=(const float&) -> SetFloat
     }
 
     void PropDebugComponent::OnChangeMaxSpeedForSideForce(void* /*lpValue*/, void* lpUserData)
     {
         const PropDebugComponent* lpThis = static_cast<const PropDebugComponent*>(lpUserData);
-        const f32 lfValue = lpThis->mfMaxSpeedForSideForce;
-        KVF_MAX_SPEED_FOR_SIDE_FORCE = ::VecFloat( lfValue );
+        KVF_MAX_SPEED_FOR_SIDE_FORCE = lpThis->mfMaxSpeedForSideForce;   // VecFloat::operator=(const float&) -> SetFloat
     }
 
     void PropDebugComponent::OnChangeAntiHerdSpeedClamp(void* /*lpValue*/, void* lpUserData)
     {
         const PropDebugComponent* lpThis = static_cast<const PropDebugComponent*>(lpUserData);
-        const f32 lfValue = lpThis->mfAntiHerdSpeedClamp;
-        KVF_SPEED_CLAMP = ::VecFloat( lfValue );
+        KVF_SPEED_CLAMP = lpThis->mfAntiHerdSpeedClamp;   // VecFloat::operator=(const float&) -> SetFloat
     }
 }
 }

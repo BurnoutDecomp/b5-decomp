@@ -116,9 +116,20 @@ void Statistics::DrawGraph(CgsDev::Debug2DImmediateRender* lpRender,
     {
         const f32 lfTime = lpVoiceProfilingData->GetTimeByIndex(luHistoryIndex - 1);
         const Vector2 lv2LineEnd(lfX, 700.0f - lfTime * 6.0f);
-        // ARTIST lays the red arm first and branches to lColour on `blt` (0x826A158C).
-        lpRender->DrawLine(lv2LineStart, lv2LineEnd,
-                           lfTime >= 99.0f ? rw::RGBA(255, 0, 0, 255) : lColour);
+        // Two calls, one per colour: ARTIST sets r3 / v1 / v2 before the `blt` (0x826A158C) and only
+        // r4 per arm, the red arm first; a ternary colour argument selects before the vectors.
+        // The 99.0 is a pooled literal (__real@42c60000, .rdata 0x820AFF04 between 6.875 and 126.875)
+        // although DWARF declares the file-scope const KF_RED_ALERT_THRESHOLD (BrnSoundStatistics.cpp:22,
+        // _compile/BrnSoundUnity.cpp [66,198,0,0]): the XDK loads a named const from its own symbol
+        // (tried: 71.4), so the tests keep the literal.
+        if (lfTime >= 99.0f)
+        {
+            lpRender->DrawLine(lv2LineStart, lv2LineEnd, rw::RGBA(255, 0, 0, 255));
+        }
+        else
+        {
+            lpRender->DrawLine(lv2LineStart, lv2LineEnd, lColour);
+        }
         lv2LineStart = lv2LineEnd;
         lfX += 6.875f;
     }

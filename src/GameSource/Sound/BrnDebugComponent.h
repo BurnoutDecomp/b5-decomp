@@ -24,10 +24,7 @@ namespace Debug
     // ARTIST debug globals shared with their original consumers. DecFIGS calls the
     // max-RPM menu cell KI_MONITOR_MAX_RPM (s32), and names its adjacent read-only
     // value gfMaxRpmMonitor (f32); ARTIST image data is 0.0 and has no writer.
-    extern bool gbShowStatistics;
     extern bool gbResetStatistics;
-    extern bool gbStatisticsDrawDacGraph;
-    extern s32 KI_SPEW_SPLICE_USAGES;
 
     void ConsoleChangeCallback(void* lpValue, void* lpUserData);
 

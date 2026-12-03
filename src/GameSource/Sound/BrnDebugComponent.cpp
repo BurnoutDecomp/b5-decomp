@@ -143,10 +143,15 @@ CgsDev::Log::LogCombined DebugComponent::mLogCombined; // ARTIST 0x82F2F9BC
 
 // ARTIST/DecFIGS menu globals; the max-RPM value cell is read-only in the X360
 // exports (image value 0.0; no writer), so do not derive a live maximum here.
-bool gbShowStatistics = false;             // byte_82FFB93D
-bool gbResetStatistics = false;            // byte_82FFB93E
-bool gbStatisticsDrawDacGraph = false;      // byte_82FFB93F
-s32 KI_SPEW_SPLICE_USAGES = 0;             // dword_82FFB950
+// DWARF BrnDebugComponent.cpp:47..50: only gbResetStatistics is external (Statistics::Update reads it);
+// the other three are file-local, which is why ARTIST reaches gbShowStatistics / gbStatisticsDrawDacGraph
+// from one base (RenderHUD 0x826BF8D0: `addi r11,r11,-0x46c1 ; lbz -2(r11) ; lbz 0(r11)`). Left: ARTIST's
+// anchor is gbStatisticsDrawDacGraph with gbResetStatistics between the two (one unity TU); ours anchors on
+// gbShowStatistics (55.6).
+static bool gbShowStatistics;             // byte_82FFB93D
+bool gbResetStatistics;                    // byte_82FFB93E
+static bool gbStatisticsDrawDacGraph;      // byte_82FFB93F
+static s32 KI_SPEW_SPLICE_USAGES;          // dword_82FFB950
 
 // ARTIST 0x827E0720: only base/member construction; Construct seeds state.
 DebugComponent::DebugComponent()

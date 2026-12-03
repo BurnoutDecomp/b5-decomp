@@ -488,7 +488,7 @@ namespace Vehicle
         // in practice the player car, implying a per-car aim slot the singleton design does not
         // have, and requiring a player index the arm never reads. Existing `obj.Set...(v)` call
         // syntax still compiles against a static member, so this is source-compatible.
-        static void SetShowtimeAimDirection(const Vector3& lvAimDirection);
+        static void SetShowtimeAimDirection(Vector3 lvAimDirection);   // DWARF RaceCarPhysics.cpp:1008
 
         // @0x8262EBE8: camera-relative air-steer. Normalizes the camera matrix's X and Z axes, reads
         // stick deflection via GetAftertouchValues (yaw/pitch/scalar, + optional SIXAXIS tilt), and

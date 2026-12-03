@@ -339,14 +339,16 @@ void EngineControl::UpdateThrottle(f32 /*afTimeStep*/)
 
 void EngineControl::UpdateVolume(f32 /*afTimeStep*/)
 {
-    f32 lfVolume = 1.0f;
-    if (mpWheelControl && mpWheelControl->IsActive())
-        lfVolume = mpWheelControl->GetModifiedVolume();
-    else if (mpShiftControl && mpShiftControl->IsActive())
-        lfVolume = mpShiftControl->GetShiftingVolume();
-    else if (mpClutchControl && mpClutchControl->IsActive())
-        lfVolume = mpClutchControl->GetClutchVolume();
-    mfAudioEngineVolume.Update(mfRedlingVolumeScale * lfVolume * (mfVOL_LFO + 1.0f));
+    // DWARF local lfCurrentVolume (BrnEngineControl.cpp:792). ARTIST 0x826994D8..0x82699540 dereferences the three controls with no null test.
+    f32 lfCurrentVolume = 1.0f;
+    if (mpWheelControl->IsActive())
+        lfCurrentVolume = mpWheelControl->GetModifiedVolume();
+    else if (mpShiftControl->IsActive())
+        lfCurrentVolume = mpShiftControl->GetShiftingVolume();
+    else if (mpClutchControl->IsActive())
+        lfCurrentVolume = mpClutchControl->GetClutchVolume();
+    lfCurrentVolume *= mfRedlingVolumeScale;
+    mfAudioEngineVolume.Update(lfCurrentVolume * (mfVOL_LFO + 1.0f));
 }
 
 void EngineControl::UpdateEnginePitch(f32 /*afTimeStep*/)
