@@ -41,7 +41,7 @@
 #include "SDKs/EATech/rwcollision/volume_debug_access.h"                                  // rw::collision::Volume::GetBBox (through the per-type descriptor)
 #include "rw/math/fpu/scalar_operation.h"                                                 // rw::math::fpu::IsZero (the box tripwires' epsilon)
 #include "rw/math/vpu/vector3_operation.h"                                                // rw::math::vpu::Clamp (the transform leg's padding clamp)
-
+#define CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsSceneManagerBridgeFunctions.cpp"
 #include <stdlib.h>   // getenv (BRN_PROP_DIAG, host-only bring-up diagnostic)
 
 // includes folded in from the CgsSceneManagerModule_w*.cpp partfiles (2026-09-15)
@@ -773,8 +773,8 @@ void SceneManagerModule::BridgeInputSceneUpdateInterfaceToSubModules(
     // legs straight to the partition rather than restaging them through a
     // SpatialPartitionIO::InputBuffer_Update, so UpdateScene never creates that buffer and
     // asserting on it would fire every frame. See UpdateScene's own FLAG.
-    CGS_ASSERT(lpOverlapGenerationInput != NULL, "lpOverlapGenerationInputBuffer != NULL");
-    CGS_ASSERT(lpSceneInputBuffer != NULL, "lpSceneInputBuffer != NULL");
+    CGS_ASSERT_AT(lpOverlapGenerationInput != NULL, "lpOverlapGenerationInputBuffer != NULL", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 60);
+    CGS_ASSERT_AT(lpSceneInputBuffer != NULL, "lpSceneInputBuffer != NULL", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 62);
     if (lpSceneInputBuffer == NULL)
     {
         return;
@@ -941,7 +941,7 @@ void SceneManagerModule::BridgeInputSceneUpdateInterfaceToSubModules(
                 lpScene->mAddDynamicVolumeQueue.GetEvent(liEvent);
 
             const VolRef::Volume* lpVolume = lrEvent.mVolumeBuffer.GetVolume();
-            CGS_ASSERT(lpVolume != NULL, "lpVolume != NULL");
+            CGS_ASSERT_AT(lpVolume != NULL, "lpVolume != NULL", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 206);
 
             mVolumeManager.AddDynamicVolume(lrEvent.mVolumeId, lrEvent.mxVolumeTypeID, lpVolume);
         }
@@ -1004,7 +1004,7 @@ void SceneManagerModule::BridgeInputSceneUpdateInterfaceToSubModules(
                 lpScene->mReplaceDynamicVolumeQueue.GetEvent(liEvent);
 
             const VolRef::Volume* lpVolume = lrEvent.mVolumeBuffer.GetVolume();
-            CGS_ASSERT(lpVolume != NULL, "lpVolume != NULL");   // BridgeFunctions.cpp:280
+            CGS_ASSERT_AT(lpVolume != NULL, "lpVolume != NULL", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 280);   // BridgeFunctions.cpp:280
 
             mVolumeManager.ReplaceDynamicVolume(lrEvent.mVolumeId, lpVolume);
         }
@@ -1037,8 +1037,8 @@ void SceneManagerModule::BridgeInputSceneUpdateInterfaceToSubModules(
         const s32 liCount = lpScene->mClearCullingTableQueue.GetLength();
         // Console message read out of .rdata (0x820F6B90) rather than copied from IDA's
         // 39-char-truncated listing comment -- including its own typo and trailing newline.
-        CGS_ASSERT(liCount <= 1,
-                   "Scene manager recieved multiple clear culling table events in one frame\n");
+        CGS_ASSERT_AT(liCount <= 1,
+                   "Scene manager recieved multiple clear culling table events in one frame\n", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 298);
         for (s32 liEvent = 0; liEvent < liCount; ++liEvent)
         {
             const SceneManagerIO::InEventClearCullingTable& lrEvent =
@@ -2804,10 +2804,10 @@ namespace CgsSceneManager
         FineIntersectionTestIO::OutputBuffer*      lpFineTestOutputBuffer,
         SceneManagerIO::OutputBuffer*              lpSceneOutputBuffer)
     {
-        CGS_ASSERT(lpSceneInputBuffer != NULL,             "lpSceneInputBuffer != NULL");              // :579
-        CGS_ASSERT(lpSpatialPartitionOutputBuffer != NULL, "lpSpatialPartitionOutputBuffer != NULL");  // :580
-        CGS_ASSERT(lpFineTestOutputBuffer != NULL,         "lpFineTestOutputBuffer != NULL");          // :581
-        CGS_ASSERT(lpSceneOutputBuffer != NULL,            "lpSceneOutputBuffer != NULL");             // :582
+        CGS_ASSERT_AT(lpSceneInputBuffer != NULL,             "lpSceneInputBuffer != NULL", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 579);              // :579
+        CGS_ASSERT_AT(lpSpatialPartitionOutputBuffer != NULL, "lpSpatialPartitionOutputBuffer != NULL", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 580);  // :580
+        CGS_ASSERT_AT(lpFineTestOutputBuffer != NULL,         "lpFineTestOutputBuffer != NULL", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 581);          // :581
+        CGS_ASSERT_AT(lpSceneOutputBuffer != NULL,            "lpSceneOutputBuffer != NULL", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 582);             // :582
 
         lpTriCacheQueryBuffer->LockForWrite();
 
@@ -3021,10 +3021,10 @@ namespace CgsSceneManager
             // :1198 -- "Entity not found (LineTestNearest): <id>" (the console streams the id).
             CGS_ASSERT(lu16ExcludeEntityIndex != 0xFFFF, "Entity not found (LineTestNearest)");
         }
-        CGS_ASSERT(lpQuery->mQueryId.mId == lCoarseQueryId.mId,
-                   "lpInputQuery->mQueryId == lpCoarseResult->mQueryId");                        // :1201
-        CGS_ASSERT(liNumResultsAttempted == liNumResultsWritten,
-                   "lpCoarseResult->miActualNumResults == lpCoarseResult->miNumResultsStored");   // :1203
+        CGS_ASSERT_AT(lpQuery->mQueryId.mId == lCoarseQueryId.mId,
+                   "lpInputQuery->mQueryId == lpCoarseResult->mQueryId", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1201);                        // :1201
+        CGS_ASSERT_AT(liNumResultsAttempted == liNumResultsWritten,
+                   "lpCoarseResult->miActualNumResults == lpCoarseResult->miNumResultsStored", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1203);   // :1203
 
         // ---- 4. the fine module over the candidates -------------------------------------------
         FineIntersectionTestIO::OutEventLineTestNearestResult  lFineResult;
@@ -3354,8 +3354,8 @@ namespace CgsSceneManager
                 }
                 if (((16u << liSeat) & lrQuery.mxQueryFlags) != 0)
                 {
-                    CGS_ASSERT(lpaPreviousNumResults[liSeat] != -1,
-                               "Bad subset index. No matching union test found");
+                    CGS_ASSERT_AT(lpaPreviousNumResults[liSeat] != -1,
+                               "Bad subset index. No matching union test found", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 787);
 
                     // The narrowing form: re-test seat i's published result run against this
                     // query's frustum instead of walking the tree. The run still lives in the
@@ -3642,10 +3642,10 @@ namespace CgsSceneManager
             // :1048 -- "Entity not found (LineTestFine): <id>" (the console streams the id in hex).
             CGS_ASSERT(lu16ExcludeEntityIndex != 0xFFFF, "Entity not found (LineTestFine)");
         }
-        CGS_ASSERT(lpQuery->mQueryId.mId == lCoarseQueryId.mId,
-                   "lpInputQuery->mQueryId == lpCoarseResult->mQueryId");                        // :1052
-        CGS_ASSERT(liNumResultsAttempted == liNumResultsWritten,
-                   "lpCoarseResult->miActualNumResults == lpCoarseResult->miNumResultsStored");   // :1054
+        CGS_ASSERT_AT(lpQuery->mQueryId.mId == lCoarseQueryId.mId,
+                   "lpInputQuery->mQueryId == lpCoarseResult->mQueryId", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1052);                        // :1052
+        CGS_ASSERT_AT(liNumResultsAttempted == liNumResultsWritten,
+                   "lpCoarseResult->miActualNumResults == lpCoarseResult->miNumResultsStored", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1054);   // :1054
 
         // ---- 4. the fine module over the candidates -------------------------------------------
         s32                         liNumEntityResults = 0;   // r14
@@ -3736,7 +3736,7 @@ namespace CgsSceneManager
             // in the id word's low half; it is resolved back to the public id on the way out.
             const u16      lu16EntityIndex = static_cast<u16>(static_cast<u32>(lrSource.mEntityId));
             const EntityId lId             = mEntityManager.GetEntityIdByIndex(lu16EntityIndex);
-            CGS_ASSERT(lId != K_INVALID_ENTITY_ID, "lID != K_INVALID_ENTITY_ID");   // :1134
+            CGS_ASSERT_AT(lId != K_INVALID_ENTITY_ID, "lID != K_INVALID_ENTITY_ID", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1134);   // :1134
 
             LineTestIntersection& lrRecord = lpaIntersections[liNumWorldResults + liEntity];
             lrRecord           = lrSource;   // 8 x ld/std -- the whole 64-byte record
@@ -3821,10 +3821,10 @@ namespace CgsSceneManager
             }
             CGS_ASSERT(lu16ExcludeEntityIndex != 0xFFFF, "Entity not found (LineTestFastDoubleSided): ");
         }
-        CGS_ASSERT(lpQuery->mQueryId.mId == lCoarseQueryId.mId,
-                   "lpInputQuery->mQueryId == lpCoarseResult->mQueryId");
-        CGS_ASSERT(liNumResultsAttempted == liNumResultsWritten,
-                   "lpCoarseResult->miActualNumResults == lpCoarseResult->miNumResultsStored");
+        CGS_ASSERT_AT(lpQuery->mQueryId.mId == lCoarseQueryId.mId,
+                   "lpInputQuery->mQueryId == lpCoarseResult->mQueryId", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1386);
+        CGS_ASSERT_AT(liNumResultsAttempted == liNumResultsWritten,
+                   "lpCoarseResult->miActualNumResults == lpCoarseResult->miNumResultsStored", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1388);
 
         // ---- 4. the fine module's nearest test over the candidates --------------------------------
         bool lbIntersection = false;
@@ -3950,7 +3950,7 @@ namespace CgsSceneManager
         }
 
         // ---- 2. the coarse octree pass over the entities --------------------------------------------------------
-        CGS_ASSERT(lpVolume != 0, "lpVolume != NULL");                                               // :1594
+        CGS_ASSERT_AT(lpVolume != 0, "lpVolume != NULL", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1594);                                               // :1594
 
         CoarseQueryResultBuffer<16384>* lpCoarseResults = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer();
         lpCoarseResults->BeginResultsBatch();
@@ -3980,10 +3980,10 @@ namespace CgsSceneManager
             // :1626 -- "Entity not found (VolumeTestDeepest): <id>" (the console streams the id after the text).
             CGS_ASSERT(lu16ExcludeEntityIndex != 0xFFFF, "Entity not found (VolumeTestDeepest): ");
         }
-        CGS_ASSERT(lQueryId.mId == lCoarseQueryId.mId,
-                   "lpInputQuery->mQueryId == lpCoarseResult->mQueryId");                             // :1629
-        CGS_ASSERT(liNumResultsAttempted == liNumResultsWritten,
-                   "lpCoarseResult->miActualNumResults == lpCoarseResult->miNumResultsStored");       // :1632
+        CGS_ASSERT_AT(lQueryId.mId == lCoarseQueryId.mId,
+                   "lpInputQuery->mQueryId == lpCoarseResult->mQueryId", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1629);                             // :1629
+        CGS_ASSERT_AT(liNumResultsAttempted == liNumResultsWritten,
+                   "lpCoarseResult->miActualNumResults == lpCoarseResult->miNumResultsStored", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1632);       // :1632
 
         // ---- 4. the fine module over the candidates, or the empty answer --------------------------------------
         SceneManagerIO::OutEventVolumeTestDeepestResult lResult;                                     // var_1A0
@@ -4061,7 +4061,7 @@ namespace CgsSceneManager
         const Matrix44Affine& lrTransform = *reinterpret_cast<const Matrix44Affine*>(lpQuery->mTransform);
         const rw::collision::Volume* lpVolume =
             reinterpret_cast<const rw::collision::Volume*>(&lpQuery->mVolumeBuffer);
-        CGS_ASSERT(lpVolume != 0, "lpVolume != NULL");
+        CGS_ASSERT_AT(lpVolume != 0, "lpVolume != NULL", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1681);
 
         // ---- 2. the coarse octree pass --------------------------------------------------------
         lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->BeginResultsBatch();
@@ -4090,10 +4090,10 @@ namespace CgsSceneManager
             }
             CGS_ASSERT(lu16ExcludeEntityIndex != 0xFFFF, "Entity not found (FineVolumeTest): ");
         }
-        CGS_ASSERT(lpQuery->mQueryId.mId == lCoarseQueryId.mId,
-                   "lpInputQuery->mQueryId == lpCoarseResult->mQueryId");
-        CGS_ASSERT(liNumResultsAttempted == liNumResultsWritten,
-                   "lpCoarseResult->miActualNumResults == lpCoarseResult->miNumResultsStored");
+        CGS_ASSERT_AT(lpQuery->mQueryId.mId == lCoarseQueryId.mId,
+                   "lpInputQuery->mQueryId == lpCoarseResult->mQueryId", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1716);
+        CGS_ASSERT_AT(liNumResultsAttempted == liNumResultsWritten,
+                   "lpCoarseResult->miActualNumResults == lpCoarseResult->miNumResultsStored", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1719);
 
         // ---- 4. publish -----------------------------------------------------------------------
         if (liNumResultsWritten == 0 ||
@@ -4138,7 +4138,7 @@ namespace CgsSceneManager
             CGS_ASSERT(lu16Index < KI_MAX_NUM_ENTITIES, "lu16Index < KI_MAX_NUM_ENTITIES");
 
             const EntityId lId = mEntityManager.GetEntityIdByIndex(lu16Index);
-            CGS_ASSERT(lId != K_INVALID_ENTITY_ID, "lID != K_INVALID_ENTITY_ID");
+            CGS_ASSERT_AT(lId != K_INVALID_ENTITY_ID, "lID != K_INVALID_ENTITY_ID", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1761);
 
             lpIds[liEntity] = lId;
         }
@@ -4363,7 +4363,7 @@ namespace CgsSceneManager
         lTransform.wAxis.mV.z = lpQuery->mSpherePosPlusRadius.mV.z;
         lTransform.wAxis.mV.w = lpQuery->mSpherePosPlusRadius.mV.w;
 
-        CGS_ASSERT(lpVolume != 0, "lpVolume != NULL");
+        CGS_ASSERT_AT(lpVolume != 0, "lpVolume != NULL", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1475);
 
         // ---- 3. the coarse octree pass ------------------------------------------------------------
         lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->BeginResultsBatch();
@@ -4392,10 +4392,10 @@ namespace CgsSceneManager
             CGS_ASSERT(lu16ExcludeEntityIndex != KU16_NO_EXCLUDE_ENTITY_INDEX,
                        "Entity not found (SphereTestFast): ");
         }
-        CGS_ASSERT(lpQuery->mQueryId.mId == lCoarseQueryId.mId,
-                   "lRequest.mQueryId == lpCoarseResult->mQueryId");
-        CGS_ASSERT(liNumResultsAttempted == liNumResultsWritten,
-                   "lpCoarseResult->miActualNumResults == lpCoarseResult->miNumResultsStored");
+        CGS_ASSERT_AT(lpQuery->mQueryId.mId == lCoarseQueryId.mId,
+                   "lRequest.mQueryId == lpCoarseResult->mQueryId", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1509);
+        CGS_ASSERT_AT(liNumResultsAttempted == liNumResultsWritten,
+                   "lpCoarseResult->miActualNumResults == lpCoarseResult->miNumResultsStored", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1512);
 
         // ---- 5. the fine module's deepest test over the candidates --------------------------------
         bool lbIntersection = false;

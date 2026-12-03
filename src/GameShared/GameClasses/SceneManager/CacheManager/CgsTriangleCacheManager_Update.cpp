@@ -16,7 +16,7 @@
 #include "SDKs/EATech/eajobs/job.h"   // EA::Jobs::Job::WaitOn
 
 #include <stdio.h>  // sprintf -- the console's CRT formatter @0x82C0CB70 (overflow overlay)
-
+#define CGS_ARTIST_CGSTRIANGLECACHEMANAGER_UPDATE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CacheManager/CgsTriangleCacheManager.cpp"
 // =================================================================================================
 // GameShared/GameClasses/SceneManager/CacheManager/CgsTriangleCacheManager_Update.cpp
 //
@@ -121,8 +121,8 @@ namespace CgsSceneManager
     {
         // Baked lines 0x169 / 0x16A of CgsTriangleCacheManager.cpp. The misspelling in the second
         // message is the console's own.
-        CGS_ASSERT(lpCollisionGenerator != NULL, "lpCollisionGenerator != NULL");
-        CGS_ASSERT(lpPolySoupListSpacialMap != NULL, "lpPolySoupListSpacialMap != NULL");
+        CGS_ASSERT_AT(lpCollisionGenerator != NULL, "lpCollisionGenerator != NULL", CGS_ARTIST_CGSTRIANGLECACHEMANAGER_UPDATE_FILE, 361);
+        CGS_ASSERT_AT(lpPolySoupListSpacialMap != NULL, "lpPolySoupListSpacialMap != NULL", CGS_ARTIST_CGSTRIANGLECACHEMANAGER_UPDATE_FILE, 362);
 
         // 0x828BED68: no spatial partition built -> nothing to query against, so no stream is
         // created and no command is posted. The matching End then takes ITS null guard.
