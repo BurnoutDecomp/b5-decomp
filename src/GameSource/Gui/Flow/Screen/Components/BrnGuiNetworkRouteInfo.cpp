@@ -501,7 +501,7 @@ namespace BrnGui
         {
             mbShowingMap = true;
             meSelectedCounty = static_cast<BrnWorld::ECounty>(
-                mpGuiCache->GetPresetEventDisplayInfo(mEvent.GetTrafficLightTriggerId())->muCounty);
+                mpGuiCache->GetEventStartInfoFromLightTriggerID(mEvent.GetTrafficLightTriggerId())->GetCounty());
             SetupMap();
         }
         else
@@ -581,11 +581,11 @@ namespace BrnGui
     // rectangle, and aim the map at the middle of that box.
     f32 GuiNetworkRouteInfo::CalculateZoomFactor()
     {
-        const SatNavEventDisplayInfo* const lpEventStart =
-            mpGuiCache->GetPresetEventDisplayInfo(mEvent.GetTrafficLightTriggerId());
+        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* const lpEventStart =
+            mpGuiCache->GetEventStartInfoFromLightTriggerID(mEvent.GetTrafficLightTriggerId());
         CGS_ASSERT_AT(lpEventStart != 0, "lpEventStart", CGS_ARTIST_FILE, 744);
 
-        Vector2 lv2Min = MapTransform::Flatten(lpEventStart->mv3Position);
+        Vector2 lv2Min = MapTransform::Flatten(lpEventStart->GetPosition());
         Vector2 lv2Max = lv2Min;
 
         for (s32 liLandmark = 0; liLandmark < mEvent.GetNumLandmarks(); ++liLandmark)

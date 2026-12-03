@@ -2001,10 +2001,8 @@ namespace BrnGui
                 {
                     PostCommand16<543>(mpStateInterface);
                     GuiEventRoadRuleModeRequest lModeRequest;
-                    lModeRequest.maData[0] = 0; lModeRequest.maData[1] = 0;
-                    lModeRequest.maData[2] = 0; lModeRequest.maData[3] = 0;
-                    lModeRequest.maData[4] = 0; lModeRequest.maData[5] = 0;
-                    lModeRequest.maData[6] = 0; lModeRequest.maData[7] = 0;
+                    lModeRequest.mbRoadRulesOn = false;
+                    lModeRequest.meNewMode = BrnStreetData::E_SCORE_TYPE_TIME;
                     typedef CgsGui::GuiEventOut<GuiEventRoadRuleModeRequest> RoadRuleModeOutRecord;
                     CGS_STATIC_ASSERT((sizeof(RoadRuleModeOutRecord) == 20),
                                   "ARTIST channel-40 event 326 is {8,326,12}+8");

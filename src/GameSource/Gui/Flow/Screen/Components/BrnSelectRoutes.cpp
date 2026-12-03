@@ -110,14 +110,14 @@ namespace BrnGui
             {
                 lrCheckpoint.maStartLightTriggerID[liRound] = lpEvent->GetTrafficLightTriggerId();
 
-                const SatNavEventDisplayInfo* lpEventStart =
-                    mpGuiCache->GetPresetEventDisplayInfo(lrCheckpoint.maStartLightTriggerID[liRound]);
+                const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =
+                    mpGuiCache->GetEventStartInfoFromLightTriggerID(lrCheckpoint.maStartLightTriggerID[liRound]);
                 CGS_ASSERT_AT(lpEventStart, "lpEventStart", CGS_ARTIST_FILE, 1204);
 
-                lrCheckpoint.maeSelectedCounty[liRound] = static_cast<BrnWorld::ECounty>(lpEventStart->muCounty);
+                lrCheckpoint.maeSelectedCounty[liRound] = static_cast<BrnWorld::ECounty>(lpEventStart->GetCounty());
                 if (mpGuiCache->GetOnlineGameMode() == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE)
                 {
-                    lrCheckpoint.maeSelectedCounty[liRound + 1] = static_cast<BrnWorld::ECounty>(lpEventStart->muCounty);
+                    lrCheckpoint.maeSelectedCounty[liRound + 1] = static_cast<BrnWorld::ECounty>(lpEventStart->GetCounty());
                 }
             }
             else
@@ -178,10 +178,10 @@ namespace BrnGui
                                                                      s32 liCheckpointItem,
                                                                      BrnWorld::ECounty leCounty)
     {
-        const SatNavEventDisplayInfo* lpEventStart =
-            mpGuiCache->GetPresetEventDisplayInfo(maCheckpointData[0].maStartLightTriggerID[miCurrentRound]);
+        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =
+            mpGuiCache->GetEventStartInfoFromLightTriggerID(maCheckpointData[0].maStartLightTriggerID[miCurrentRound]);
         CGS_ASSERT_AT(lpEventStart, "lpEventStart", CGS_ARTIST_FILE, 715);
-        const Vector3 lv3StartPosition = lpEventStart->mv3Position;
+        const Vector3 lv3StartPosition = lpEventStart->GetPosition();
 
         CGS_ASSERT_AT(liCheckpointItem > 0, "liCheckpointItem > 0", CGS_ARTIST_FILE, 719);
 
@@ -266,10 +266,10 @@ namespace BrnGui
                                                                         s32 liCheckpointItem,
                                                                         BrnWorld::ECounty leCounty)
     {
-        const SatNavEventDisplayInfo* lpEventStart =
-            mpGuiCache->GetPresetEventDisplayInfo(maCheckpointData[0].maStartLightTriggerID[miCurrentRound]);
+        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =
+            mpGuiCache->GetEventStartInfoFromLightTriggerID(maCheckpointData[0].maStartLightTriggerID[miCurrentRound]);
         CGS_ASSERT_AT(lpEventStart, "lpEventStart", CGS_ARTIST_FILE, 827);
-        const Vector3 lv3StartPosition = lpEventStart->mv3Position;
+        const Vector3 lv3StartPosition = lpEventStart->GetPosition();
 
         CGS_ASSERT_AT(liCheckpointItem > 0, "liCheckpointItem > 0", CGS_ARTIST_FILE, 831);
 
@@ -380,12 +380,12 @@ namespace BrnGui
         u32 luNumSelected = 0;
         for (u32 luIndex = 0; luIndex < luNumEventStarts; ++luIndex)
         {
-            const SatNavEventDisplayInfo* lpEventStart = mpGuiCache->GetEventStart(luIndex);
+            const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart = mpGuiCache->GetEventStartInfoFromIndex(luIndex);
             CGS_ASSERT(lpEventStart, "lpEventStart");
 
-            if ((static_cast<s32>(lpEventStart->muCounty) == static_cast<s32>(leCounty) ||
+            if ((static_cast<s32>(lpEventStart->GetCounty()) == static_cast<s32>(leCounty) ||
                  leCounty == BrnWorld::E_COUNTY_COUNT) &&
-                Distance3(lpEventStart->mv3Position, lv4FirstCheckpoint) >= KF_MIN_CHECKPOINT_DISTANCE)
+                Distance3(lpEventStart->GetPosition(), lv4FirstCheckpoint) >= KF_MIN_CHECKPOINT_DISTANCE)
             {
                 ++luNumSelected;
                 lSelectedEvents.SetBit(luIndex);
@@ -403,10 +403,10 @@ namespace BrnGui
         {
             if (luCandidate == luPick)
             {
-                const SatNavEventDisplayInfo* lpEventStart =
-                    mpGuiCache->GetEventStart(static_cast<u32>(lIt.GetIndex()));
+                const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =
+                    mpGuiCache->GetEventStartInfoFromIndex(static_cast<u32>(lIt.GetIndex()));
                 CGS_ASSERT(lpEventStart, "lpEventStart");
-                luStartLightTriggerID = lpEventStart->muLightTriggerId;
+                luStartLightTriggerID = lpEventStart->GetLightTriggerID();
                 break;
             }
             ++luCandidate;
@@ -550,8 +550,8 @@ namespace BrnGui
         uint32_t luNumEvents = mpGuiCache->GetNumPresetEvents();
         for (luEventIndex = 0; luEventIndex < luNumEvents; ++luEventIndex)
         {
-            const SatNavEventDisplayInfo* lpEventStart =
-                mpGuiCache->GetPresetEventDisplayInfo(mpGuiCache->GetPresetEvent(luEventIndex)->GetTrafficLightTriggerId());
+            const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =
+                mpGuiCache->GetEventStartInfoFromLightTriggerID(mpGuiCache->GetPresetEvent(luEventIndex)->GetTrafficLightTriggerId());
             CGS_ASSERT_AT(lpEventStart, "lpEventStart", CGS_ARTIST_FILE, 574);
             if (mpGuiCache->GetPresetEvent(luEventIndex)->GetTrafficLightTriggerId() ==
                 maCheckpointData[0].maStartLightTriggerID[liRoundNumber])
@@ -660,9 +660,9 @@ namespace BrnGui
                     const u32 luStart = lbUseRequested ? lrRequested.GetTrafficLightTriggerId()
                                                        : lpPreset->GetTrafficLightTriggerId();
                     lrCheckpoint.maStartLightTriggerID[liRound] = luStart;
-                    const SatNavEventDisplayInfo* lpEventStart = mpGuiCache->GetPresetEventDisplayInfo(luStart);
+                    const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart = mpGuiCache->GetEventStartInfoFromLightTriggerID(luStart);
                     CGS_ASSERT(lpEventStart, "lpEventStart");
-                    lrCheckpoint.maeSelectedCounty[liRound] = static_cast<BrnWorld::ECounty>(lpEventStart->muCounty);
+                    lrCheckpoint.maeSelectedCounty[liRound] = static_cast<BrnWorld::ECounty>(lpEventStart->GetCounty());
                 }
                 else
                 {
@@ -708,14 +708,14 @@ namespace BrnGui
                 CGS_FAIL("Couldn't find startpoint for county");
                 return false;
             }
-            const SatNavEventDisplayInfo* lpStart = mpGuiCache->GetPresetEventDisplayInfo(luStart);
+            const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpStart = mpGuiCache->GetEventStartInfoFromLightTriggerID(luStart);
             CGS_ASSERT_AT(lpStart, "lpEventStart", CGS_ARTIST_FILE, 611);
-            maCheckpointData[0].maStartLightTriggerID[miCurrentRound] = lpStart->muLightTriggerId;
-            maCheckpointData[0].maeSelectedCounty[miCurrentRound] = static_cast<BrnWorld::ECounty>(lpStart->muCounty);
+            maCheckpointData[0].maStartLightTriggerID[miCurrentRound] = lpStart->GetLightTriggerID();
+            maCheckpointData[0].maeSelectedCounty[miCurrentRound] = static_cast<BrnWorld::ECounty>(lpStart->GetCounty());
             if (mpGuiCache->GetOnlineGameMode() == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE)
             {
-                maCheckpointData[0].maStartLightTriggerID[miCurrentRound + 1] = lpStart->muLightTriggerId;
-                maCheckpointData[0].maeSelectedCounty[miCurrentRound + 1] = static_cast<BrnWorld::ECounty>(lpStart->muCounty);
+                maCheckpointData[0].maStartLightTriggerID[miCurrentRound + 1] = lpStart->GetLightTriggerID();
+                maCheckpointData[0].maeSelectedCounty[miCurrentRound + 1] = static_cast<BrnWorld::ECounty>(lpStart->GetCounty());
             }
         }
         else
@@ -748,16 +748,16 @@ namespace BrnGui
     // ARTIST 82483878; round is the argument, not miCurrentRound.
     void SelectRoutes::SetStartLightTriggerID(s32 liRoundNumber, u32 luStartLightTriggerID)
     {
-        const SatNavEventDisplayInfo* lpStart = mpGuiCache->GetPresetEventDisplayInfo(luStartLightTriggerID);
+        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpStart = mpGuiCache->GetEventStartInfoFromLightTriggerID(luStartLightTriggerID);
         CGS_ASSERT_AT(lpStart,
             "lpEventStart",
                 "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnSelectRoutes.h", 360 /* ARTIST 0x824838B0 */);
 
-        maCheckpointData[0].maeSelectedCounty[liRoundNumber] = static_cast<BrnWorld::ECounty>(lpStart->muCounty);
+        maCheckpointData[0].maeSelectedCounty[liRoundNumber] = static_cast<BrnWorld::ECounty>(lpStart->GetCounty());
         maCheckpointData[0].maStartLightTriggerID[liRoundNumber] = luStartLightTriggerID;
         if (mpGuiCache->GetOnlineGameMode() == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE)
         {
-            maCheckpointData[0].maeSelectedCounty[liRoundNumber + 1] = static_cast<BrnWorld::ECounty>(lpStart->muCounty);
+            maCheckpointData[0].maeSelectedCounty[liRoundNumber + 1] = static_cast<BrnWorld::ECounty>(lpStart->GetCounty());
             maCheckpointData[0].maStartLightTriggerID[liRoundNumber + 1] = luStartLightTriggerID;
         }
     }

@@ -425,9 +425,9 @@ namespace BrnGui
                 // `bl sub_824F8AF0` == GuiCache::GetProfileEventDisplayInfo (the +0x18
                 // event-instance matcher); the console then lifts the record's +0x14 word,
                 // which BrnGuiCache.h names muJunctionId off exactly this call pair.
-                const SatNavEventDisplayInfo* lpEventStart =
-                    mpGuiCache->GetProfileEventDisplayInfo(mpGuiCache->GetEventID());
-                mpIconManager->muSelectedJunctionID = lpEventStart->muJunctionId;
+                const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =
+                    mpGuiCache->GetEventStartInfoFromEventID(mpGuiCache->GetEventID());
+                mpIconManager->muSelectedJunctionID = lpEventStart->GetJunctionID();
 
                 mpGuiCache->HACK_FindABetterPlaceForMe_SetActiveLandmarksByEventID(
                     mpGuiCache->GetEventID(), KF_ACTIVE_LANDMARKS_T, false);

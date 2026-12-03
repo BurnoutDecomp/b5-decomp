@@ -55,6 +55,7 @@
 #include "SharedClasses/StreetData/BrnStreetData.h"     // BrnStreetData::RoadIndex (road-rules events)
 #include "SharedClasses/StreetData/BrnChallengeData.h"  // BrnStreetData::ScoreType / E_SCORE_TYPE_COUNT (road-rules events)
 #include "GameSource/GameState/BrnGameStateSharedIO.h"  // BrnGameState::GameStateModuleIO::EGameModeType (GuiEventJunctionInfo)
+#include "GameSource/GameState/Progression/BrnProfile.h" // BrnProgression::ProfileEvent (GuiEventEventStateResponse's Array<ProfileEvent,175>)
 #include "GameSource/GameState/BrnTakedownType.h"       // BrnGameState::ETakedownType (GuiTakedownEvent)
 #include "GameSource/GameState/BrnGameActions.h"        // [gateui r3] BrnWorld::EPowerParkOutcome (GuiPowerParkResult) -- it has no
                                                         // fixed underlying type, so the opaque-enum idiom below cannot carry it
@@ -2738,6 +2739,78 @@ public:
 };
 CGS_STATIC_ASSERT((sizeof(GuiEventUpdateEventStarts) == 0x20E0),
               "X360 AddGuiEvent size 8416 (id 203) @0x823D1394 == the bridge memcpy 0x20E0 @0x823EF1C0");
+
+// DWARF BrnGuiEventTypeDefs.h:2783 (id 541 on the PS3 build, 556 on the X360): the game state's
+// Array<ProfileEvent,175> of discovered events, queued whole (ARTIST AddGuiEvent<
+// GuiEventEventStateResponse> 0x823D85F8 posts sizeof == 1404 == 175 * 8 + the count word). GuiEvent<N>
+// is an empty base, so the record is the array alone. GuiCache::RecEvent case 556 assigns it to
+// mProfileEventState (ARTIST memcpy of 1404 bytes onto this+0x135DC).
+struct GuiEventEventStateResponse : public CgsGui::GuiEvent<556>
+{
+    CgsContainers::Array<BrnProgression::ProfileEvent, 175> maEvents;   // DWARF :2783
+};
+CGS_STATIC_ASSERT((sizeof(GuiEventEventStateResponse) == 1404),
+              "X360 AddGuiEvent<GuiEventEventStateResponse> posts 1404 bytes (id 556)");
+
+// DWARF BrnGuiEventTypeDefs.h:1064/1065 (GuiEvent<324> on the PS3 build, 326 here). The road-rules mode
+// switch the friends list's shortcut menu posts. The DWARF lists mbRoadRulesOn first; ARTIST's
+// stores (HandleBranchDPadRightShortcuts 0x82438E54/58) put the mode word at +0 and the bool at
+// +4, so the X360 declaration order is meNewMode first (size 8 either way).
+struct GuiEventRoadRuleModeRequest : public CgsGui::GuiEvent<326>
+{
+    BrnStreetData::ScoreType meNewMode;   // +0x00
+    bool mbRoadRulesOn;                    // +0x04
+};
+CGS_STATIC_ASSERT((sizeof(GuiEventRoadRuleModeRequest) == 8), "X360 event 326 is {8,326,12}+8");
+
+// DWARF BrnGuiEventTypeDefs.h:5502 (GuiEvent<282> on the PS3 build, 284 here).
+struct GuiEventPerformOnlineMainMenuOption : public CgsGui::GuiEvent<284>
+{
+    enum EMainMenuOptions
+    {
+        E_MAIN_MENU_OPTIONS_FREEBURN_PLAY_NOW = 0,
+        E_MAIN_MENU_OPTIONS_FREEBURN_CUSTOM_MATCH = 1,
+        E_MAIN_MENU_OPTIONS_FREEBURN_CREATE = 2,
+        E_MAIN_MENU_OPTIONS_IMAGE_GALLERY = 3,
+        E_MAIN_MENU_OPTIONS_VIEW_CHALLENGES = 4,
+        E_MAIN_MENU_OPTIONS_UNRANKED_PLAY_NOW = 5,
+        E_MAIN_MENU_OPTIONS_UNRANKED_CUSTOM_MATCH = 6,
+        E_MAIN_MENU_OPTIONS_UNRANKED_CREATE = 7,
+        E_MAIN_MENU_OPTIONS_RANKED_PLAY_NOW = 8,
+        E_MAIN_MENU_OPTIONS_RANKED_CUSTOM_MATCH = 9,
+        E_MAIN_MENU_OPTIONS_RANKED_CREATE = 10,
+        E_MAIN_MENU_OPTIONS_SCOREBOARDS = 11,
+        E_MAIN_MENU_OPTIONS_NEWS = 12,
+        E_MAIN_MENU_OPTIONS_COUNT = 13
+    };
+    EMainMenuOptions meMainMenuOption;   // DWARF :5502
+};
+CGS_STATIC_ASSERT((sizeof(GuiEventPerformOnlineMainMenuOption) == 4), "X360 event 284 carries one word");
+
+// DWARF BrnGuiEventTypeDefs.h:5541 (GuiEvent<281> on the PS3 build, 283 here).
+struct GuiEventPerformOnlinePauseOption : public CgsGui::GuiEvent<283>
+{
+    enum EPauseOptions
+    {
+        E_PAUSE_OPTIONS_LAUNCH = 0,
+        E_PAUSE_OPTIONS_CREATE_EVENT = 1,
+        E_PAUSE_OPTIONS_CHANGE_TEAMS = 2,
+        E_PAUSE_OPTIONS_VIEW_LOBBY = 3,
+        E_PAUSE_OPTIONS_LEAVE_GAME = 4,
+        E_PAUSE_OPTIONS_VIEW_CHALLENGES = 5,
+        E_PAUSE_OPTIONS_VIEW_EVENT = 6,
+        E_PAUSE_OPTIONS_CANCEL_EVENT = 7,
+        E_PAUSE_OPTIONS_VIEW_MAP = 8,
+        E_PAUSE_OPTIONS_CHANGE_SECURITY = 9,
+        E_PAUSE_OPTIONS_SECURITY_ALLCOMERS = 10,
+        E_PAUSE_OPTIONS_SECURITY_FRIENDS_ONLY = 11,
+        E_PAUSE_OPTIONS_SECURITY_INVITE_ONLY = 12,
+        E_PAUSE_OPTIONS_SETTINGS = 13,
+        E_PAUSE_OPTIONS_COUNT = 14
+    };
+    EPauseOptions mePauseOption;   // DWARF :5541
+};
+CGS_STATIC_ASSERT((sizeof(GuiEventPerformOnlinePauseOption) == 4), "X360 event 283 carries one word");
 
 // [E1 event-status wave 2026-08-26] RECOVERED (was the opaque `GuiEvent<424> + u8[8]`
 // shell). THE RECORD IS RAW: AddGuiEvent<GuiEventScoreUpdate> @0x823D0EA8 ends

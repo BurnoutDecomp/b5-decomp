@@ -1204,7 +1204,7 @@ void GuiModule::Destruct()
                 break;
             case 95:
                 if (mFsmController.IsTransitionPending(1u))
-                    mGuiCache.muFriendsPanelBranchMirror = 0;
+                    mGuiCache.SetFriendsListWaitReason(GuiCache::E_FRIENDS_LIST_WAIT_REASON_NONE);
                 break;
             case 109:
                 mbStartLobbyDueToPlayerJoin = true;

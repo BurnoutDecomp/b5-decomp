@@ -124,8 +124,6 @@ namespace BrnGui
     struct OnlineTeamSelection;      // friend of GuiCache (reads the lobby mirror rows by name)
     struct OnlineLoading;            // friend of GuiCache (reads the params mirror by name)
     struct OnlineGameOptionsSummary; // friend of GuiCache (reads the params mirror by name)
-    // Defined later in this header (the record the inlined event-display helpers return).
-    struct SatNavEventDisplayInfo;
     // [p0 map-event wave, 2026-09-08] `PresetRace` IS `BrnProgression::Race` -- it is not an
     // un-homed record. The recovered declaration outline of every consumer spells the result
     // of GetPresetRace `const Race *` (CrashNavMapEvent::{SetTracker, SetEventData,
@@ -316,45 +314,20 @@ namespace BrnGui
         u32                        muPendingUnloadCount;
     };
 
-    // Boundary record returned by the two event-display helpers (GetProfileEventDisplayInfo /
-    // GetPresetEventDisplayInfo). [H3b] Now ALSO the ELEMENT of the cache's embedded
-    // maEventStarts array (mSetUpAllEventStartsInterface @0x5690): the X360 accessors walk
-    // interface + 0x30*i with the count at interface+0x20D0 (GetAt @0x824F7688 -> the
-    // stride-48 indexer @0x824F65E0 `return 48*i + base`), so the record stride is 0x30 and
-    // the type moved ABOVE the class to serve as the member element type.
-    //   +0x10 muLightTriggerId -- the preset matcher (@0x824F8838 compares element+0x10;
-    //          its assert names it "light trigger id", masked &0xFFFFFF in the print).
-    //   +0x14 muJunctionId -- MEASURED: CrashNavMap::UpdateEvent @0x824CC594 `lwz r9,0x14(r3)`
-    //          straight after `bl sub_824F8AF0`, stored into muSelectedJunctionID.
-    //   +0x18 muEventInstanceId -- the profile matcher (@0x824F8AF0 compares element+0x18)
-    //          and the preset path's WDC lookup id.
-    //   +0x1C muCounty / +0x20 mi16AISectionIndex -- ⭐ CARVED 2026-08-27 out of the old
-    //          mPad_1C, and NOT consumer-named: the PRODUCER names them. This record is the
-    //          GUI's copy of BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::
-    //          EventStart, and GameStateModule::SendSetUpAllEventStartsMessage @0x823759D0
-    //          fills those two words with DistrictToCounty(WorldMap2D::GetValue(pos)) and
-    //          AISectionsData::FindNearestAISection(pos, map) (its AddEventStart args r7/r8
-    //          @0x82375C94/@0x82375C9C). No GUI consumer reads them yet -- the console's own
-    //          copy is a whole-interface memcpy, so they ride along either way -- but they are
-    //          real data and modelling them is what keeps the member-wise copy in
-    //          GuiCache::RecEvent's case-203 arm lossless.
-    // FLAG: the record has no DWARF row; the field names above +0x18 are the producer's.
-    struct SatNavEventDisplayInfo
-    {
-        Vector3 mv3Position;        // +0x00 (16-byte VMX lane copied to the cached icon)
-        u32     muLightTriggerId;   // +0x10 (preset display-info matcher)
-        u32     muJunctionId;       // +0x14
-        u32     muEventInstanceId;  // +0x18 (profile matcher + preset WDC lookup id)
-        u32     muCounty;           // +0x1C (BrnWorld::ECounty of the junction position)
-        s16     mi16AISectionIndex; // +0x20 (nearest AI section; 0x7FFF == invalid)
-        u8      mPad_22[0x30 - 0x22]; // +0x22..+0x2F (array stride pad)
-    };
-    CGS_STATIC_ASSERT((sizeof(SatNavEventDisplayInfo) == 0x30),
-                  "maEventStarts element stride (X360 indexer @0x824F65E0: 48*i)");
-
     class GuiCache
     {
     public:
+        // DWARF BrnGuiCache.h:477. Why the friends panel is waiting on the network (meFriendListWaitReason
+        // below): the invite / revoke / decline in flight, or the instant-freeburn request.
+        enum EFriendsListWaitReason
+        {
+            E_FRIENDS_LIST_WAIT_REASON_NONE = 0,
+            E_FRIENDS_LIST_WAIT_REASON_INVITE_IN_PROGRESS = 1,
+            E_FRIENDS_LIST_WAIT_REASON_REVOKE_IN_PROGRESS = 2,
+            E_FRIENDS_LIST_WAIT_REASON_DECLINE_IN_PROGRESS = 3,
+            E_FRIENDS_LIST_WAIT_INSTANT_FREEBURN = 4
+        };
+
         // @ 0x82505860 -- the cache Construct.
         //
         // ⭐⭐ SIGNATURE RESTORED 2026-09-07 (sat-nav tracker bind). This used to take NO
@@ -519,6 +492,14 @@ namespace BrnGui
         // name for that consumer; both accessors hit the one @0xAC74 member.
         u32 GetFriendsListCachedField() const { return muNumActivePlayers; }   // X360 far member @0xAC74
 
+        // DWARF h:1319/1326, header-inline: ARTIST holds no standalone copy (the friends list inlines
+        // the dword access at +0xB868 through the far-member offset register).
+        EFriendsListWaitReason GetFriendsListWaitReason() const { return meFriendListWaitReason; }
+        void SetFriendsListWaitReason(EFriendsListWaitReason leFriendListWaitReason)
+        {
+            meFriendListWaitReason = leFriendListWaitReason;
+        }
+
         // ADDITIVE GROW (BrnGuiBurnoutSkillsManager TU): the active-player count the
         // burnout-skills manager gates its HUD-message emission on. Same far member as
         // GetFriendsListCachedField (X360 lwzx r,this,0xAC74). Body links from the GuiCache TU.
@@ -597,42 +578,21 @@ namespace BrnGui
         void HandleSpecificPreSetRacesEvent(
             const BrnGameState::GameStateModuleIO::SpecificGameModeEventInterface* lpEvent);
 
-        // DWARF BrnGuiCache.h:801 -- the live count of registered event-start records.
-        // ⚠️ ADDRESS CORRECTION 2026-08-29 (crash-nav FIX2). This comment used to name
-        // @0x824F8830 as GetNumEventStarts "tail-forwarding to GetNumEventStarts @0x824F7688".
-        // Neither half holds, and the real addresses are attested by the same caller:
-        //   * CrashNavIconRenderer::GetNumIcons @0x82456C68 calls
-        //     BrnGui::GuiCache::GetNumEventStarts @0x8241E4C8 (an xref by name in the export),
-        //     so THAT is the count.
-        //   * 0x824F7688 is the bounds-checked element GetAt -- its own assert strings are
-        //     "Array used before Construct/Clear was called" (CgsArray.h:336) and
-        //     "luEventStartIndex < maEventStarts.GetLength()" (BrnGameStateSharedIO.h:1766),
-        //     and it tail-calls the stride-48 indexer @0x824F65E0.
-        //   * 0x824F8830 is therefore `GetEventStart(index)` -- `return GetAt(this + 22160,
-        //     index)`, 22160 == 0x5690 == mSetUpAllEventStartsInterface. IDA prints it with
-        //     one argument because it never typed the second; the call site
-        //     (CrashNavIconRenderer::GetIconInformation @0x82457028: `mr r4,r30 / lwz r3,0x90 /
-        //     bl`) passes two and uses the returned RECORD.
-        u32                  GetNumEventStarts() const;   // X360 @0x8241E4C8
-
-        // ADDITIVE GROW (crash-nav FIX2): the indexed twin of GetNumEventStarts. X360
-        // @0x824F8830, consumed by CrashNavIconRenderer::GetIconInformation's
-        // ONLINE_EVENT_STARTS arm, which reads the record's leading 16-byte position lane,
-        // its muJunctionId (+0x14, the ignore-list key) and its muEventInstanceId (+0x18).
-        // Bodied INLINE over the already-carved member rather than declared-only, because the
-        // console body is just the array GetAt and a declaration-only accessor would only move
-        // the missing symbol somewhere else. Carries the console's two asserts.
-        // ARTIST sub_824F8988; DecFIGS BrnGuiCache.h names this lookup.
-        const SatNavEventDisplayInfo* GetEventStartInfoFromJunctionID(u32 luJunctionID) const;
-
-        const SatNavEventDisplayInfo* GetEventStart(u32 luEventStartIndex) const
-        {
-            CGS_ASSERT(miEventStartsCount != -1,
-                       "Array used before Construct/Clear was called");   // CgsArray.h:336
-            CGS_ASSERT(static_cast<s32>(luEventStartIndex) < miEventStartsCount,
-                       "luEventStartIndex < maEventStarts.GetLength()");  // BrnGameStateSharedIO.h:1766
-            return &maEventStarts[luEventStartIndex];
-        }
+        // DWARF BrnGuiCache.h:548..:564 -- the event-start lookups over mCachedEventStarts (the
+        // cache's copy of the game state's SetUpAllEventStartsInterface, RecEvent case 203).
+        // GetNumEventStarts is ARTIST 0x8241E4C8; the four GetEventStartInfoFrom* are 0x824F8830
+        // (index), 0x824F8838 (light trigger id), 0x824F8988 (junction id) and 0x824F8AF0 (event
+        // id), each calling SetUpAllEventStartsInterface::GetEventStart 0x824F7688 per element.
+        // Bodies: BrnGuiCache.cpp.
+        u32 GetNumEventStarts() const;
+        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart*
+            GetEventStartInfoFromIndex(u32 luIndex) const;
+        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart*
+            GetEventStartInfoFromLightTriggerID(u32 lLightTriggerID) const;   // LightTriggerId (== u32 here)
+        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart*
+            GetEventStartInfoFromJunctionID(u32 luJunctionID) const;
+        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart*
+            GetEventStartInfoFromEventID(s32 liEventID) const;
 
         void GetLandmarkInfoAtPositionInList(s32 liIndex,
             GuiEventUpdateSatNav::SatNavIconInfo* lpOutIconInfo) const; // ARTIST 0x825063C8
@@ -683,14 +643,6 @@ namespace BrnGui
         // DECLARATION-ONLY per the far-member convention; body links from the GuiCache TU.
         void GetLandmarkInfoFromID(CgsID lLandmarkID,
                                    GuiEventUpdateSatNav::SatNavIconInfo* lpOutIconInfo) const;
-
-        // X360 inlined cache helpers (sub_824F8838 / sub_824F8AF0): resolve an event id to its
-        // on-map display record. The record's leading 16-byte lane is the world-space icon
-        // position (the renderer VMX-copies it into the cached icon's mv3Position); its +0x18 word
-        // is the event-instance id the renderer feeds to GetEventInfoFromEventId in the preset
-        // path. Two flavours for the two event lists (profile vs preset).
-        const SatNavEventDisplayInfo* GetProfileEventDisplayInfo(u32 luEventId) const; // X360 @0x824F8AF0
-        const SatNavEventDisplayInfo* GetPresetEventDisplayInfo(u32 luEventId) const;  // X360 @0x824F8838
 
         // ====================================================================
         //  Scalar / pointer snapshot accessors recovered in the GuiCache TU.
@@ -1853,12 +1805,11 @@ namespace BrnGui
         // No member is shifted (1 + 1024 + 8 == 0x409, the pad's former size).
         u16 mau16ActiveLandmarks[512];                   // +0x5288 (21128)
         u8  mPad_5688[8];                                // +0x5688..+0x568F
-        // [H3b ADDITIVE CARVE] the embedded mSetUpAllEventStartsInterface's event-start
-        // array (X360 @0x5690, 175 x 0x30 == 0x20D0 bytes -- ends EXACTLY at the count
-        // word miEventStartsCount @0x7760 the accessors read at interface+0x20D0).
-        SatNavEventDisplayInfo maEventStarts[175];       // +0x5690..+0x775F
-        s32 miEventStartsCount;                          // +0x7760 (30560) mSetUpAllEventStartsInterface CgsArray count (ctor -1; GetNumEventStarts sentinel/count @+0x20D0 of the interface)
-        u8  mPad_7764[12];                               // +0x7764..+0x776F
+        // DWARF BrnGuiCache.h:1714 -- the cache's copy of the game state's
+        // SetUpAllEventStartsInterface (X360 @0x5690, 175 x 0x30 + the count word == 0x20E0
+        // bytes, the 0x20D0 offset every GetEventStartInfoFrom* reads). RecEvent case 203 assigns
+        // it whole (ARTIST memcpys 0x20E0 bytes onto this+0x5690).
+        GuiEventUpdateEventStarts mCachedEventStarts;    // +0x5690..+0x776F
         // 256-bit online finish-point set (4 doublewords), DWARF
         // `BitArray<256u> mEventsWithUniqueFinishPoints`. GetNumOnlineFinishPoints
         // @0x8241E7D8 loads each 64-bit word (ld @0x7770/0x7778/0x7780/0x7788), 64-bit
@@ -2186,13 +2137,11 @@ namespace BrnGui
         // question / host pause options / kick option / change-options entry). FLAG:
         // consumer-named (no standalone DWARF for this byte).
         bool mbIsOnlineHost;                             // +0xB864 (47204)
-        // ADDITIVE CARVE (friends wave 2026-08-26): the EasyDrive friends panel's
-        // branch-state mirror. The X360 inlines dword reads/writes here from
-        // ShowFriendsListBranch (@0x82422E34 switch), HandleDPadRightFriends
-        // (@0x824386F0 test / @0x82438728 store 4), HandleBranchDPadRightFriends
-        // (stores 1/2/3), EndWait (@0x82443018 clear) -- no DWARF accessor row;
-        // consumer-named. Exposed by friendship below.
-        u32 muFriendsPanelBranchMirror;                  // +0xB868 (47208)
+        // DWARF BrnGuiCache.h:1849 (enum :477). The X360 inlines Get/SetFriendsListWaitReason
+        // (h:1319/1326) as dword reads/writes here: ShowFriendsListBranch (@0x82422E34 switch),
+        // HandleDPadRightFriends (@0x824386F0 test / @0x82438728 store 4), HandleBranchDPadRightFriends
+        // (stores 1/2/3), EndWait (@0x82443018 clear).
+        EFriendsListWaitReason meFriendListWaitReason;   // +0xB868 (47208)
         // ADDITIVE CARVE ([stuntrace wS2] wave, 2026-08-27) from the HEAD of the former
         // mPad_B86C[12] -- the two friends-list gate bytes the RACE_MAIN HUD state reads.
         // Both are `lbzx` through a materialised offset (the far-member idiom):
@@ -2203,7 +2152,7 @@ namespace BrnGui
         //            cmplwi cr6, r11, 1` -> FriendsListChangeIconComponent::ShowNow
         //            (@0x824805CC), i.e. "a friends-list change arrived while the HUD was
         //            down -- pop the change icon straight away, no animate-in".
-        // Note the mirrored neighbour muFriendsPanelBranchMirror at +0xB868 above: this whole
+        // Note the neighbour meFriendListWaitReason at +0xB868 above: this whole
         // cluster is the cache's friends-panel mirror, which is what makes the carve safe.
         // No member is shifted (1 + 1 + 10 == 12). FLAG: consumer-named -- neither producer
         // is recovered, so both read 0 on this build (no panel, no pending change).
@@ -2248,8 +2197,7 @@ namespace BrnGui
         // ---- mPreRaceData: fly-by pre-event messages (GetPreEventInfo @0x824827D8) ----
         GuiEventPreRaceMessages mPreRaceData;            // +0x12F0C: three580B rows, count+0x135D8
         // ---- mProfileEventState: offline profile-event CgsArray ----
-        u8  mProfileEventStateStorage[1400];             // +0x135DC (79324) GetProfileEvent @0x82449880 forwards 79324; count is miProfileEventsCount @+1400
-        s32 miProfileEventsCount;                         // +0x13B54 (80724) GetNumProfileEvents count / CgsArray sentinel (ctor -1)
+        GuiEventEventStateResponse mProfileEventState;   // +0x135DC (79324) DWARF h:1880: Array<ProfileEvent,175> + its count word (+0x578); ARTIST GetProfileEvent 0x82449880 / GetNumProfileEvents 0x82449820
         // ---- the latched Live Vision camera status ----
         // +0x13B58 (80728). Written in exactly two places: GuiCache::Construct @0x82506204
         // seeds it 0 (stwx of the zero register through r9 = 0x13B58), and GuiCache::RecEvent
@@ -2470,6 +2418,22 @@ namespace BrnGui
     inline int32_t GuiCache::GetNumPresetEvents() const
     {
         return mEvents.mEvents.GetNumEvents();
+    }
+
+    // DWARF h:1386; header-inline: ARTIST's COMDAT 0x82449820 is the inlined Array::GetLength
+    // (CgsArray.h:336) of mProfileEventState.maEvents.
+    inline u32 GuiCache::GetNumProfileEvents() const
+    {
+        return mProfileEventState.maEvents.GetLength();
+    }
+
+    // DWARF h:1389; ARTIST's COMDAT 0x82449880 asserts h:4622 and calls Array<ProfileEvent,175>::
+    // operator[] const 0x824489F8.
+    inline const BrnProgression::ProfileEvent* GuiCache::GetProfileEvent(u32 luIndex) const
+    {
+        CGS_ASSERT_AT(luIndex < mProfileEventState.maEvents.GetLength(),
+                      "luIndex < mProfileEventState.maEvents.GetLength()", CGS_ARTIST_BRNGUICACHE_H_FILE, 4622);
+        return &mProfileEventState.maEvents[luIndex];
     }
 
     // @ 0x8240F890  ( maPlayerInfo @+0xAC80, stride 312 == sizeof(InGamePlayerStatusData) )

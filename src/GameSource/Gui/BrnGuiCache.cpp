@@ -152,10 +152,8 @@ namespace BrnGui
     // sentinels and Time defaults. Leave every other byte untouched.
     GuiCache::GuiCache()
     {
-        miEventStartsCount = -1;
-        // mEvents: its Array ctor (implicit).
+        // mCachedEventStarts / mEvents / mProfileEventState: their Array ctors (implicit).
         // mOfflinePostEventData: its DerivedCarArray's two Array ctors (implicit).
-        miProfileEventsCount = -1;
     }
 
     // @ 0x824FD978 (per-slot body inlined there) -- one watched slot to its reset state:
@@ -402,7 +400,7 @@ namespace BrnGui
         //  icon path reads.)
         mEvents.mEvents.Construct();   // X360 `*(v47 + 40532) = 0`  (mEvents / GetNumPresetEvents)
         mPreRaceData.Construct();   // ARTIST Construct count+0x135D8.
-        miProfileEventsCount = 0;   // X360 `*(v47 + 80724) = 0`  (GetNumProfileEvents)
+        mProfileEventState.maEvents.Construct();   // X360 `*(v47 + 80724) = 0`  (GetNumProfileEvents)
 
         // ⭐⭐ [minimap blips, issue #9, 2026-09-07] THE SAT-NAV EVENT-FILTER SEED, and it was the
         // reason the minimap showed no EVENT icons. The console's Construct, in the same far-member
@@ -1191,21 +1189,6 @@ namespace BrnGui
             mStateLoadingHelper.AppendExpectedAptComponent(leFlow, lpauComponentNameHashes[luIndex]);
     }
 
-    // @ 0x8250DDF0 -- the three event families used by the reconstructed module:
-    // resource load/unload completions and Apt ONLOAD component triggers.
-    // ARTIST 0x824F8988: search the authored event-start table by junction ID.
-    const SatNavEventDisplayInfo* GuiCache::GetEventStartInfoFromJunctionID(u32 luJunctionID) const
-    {
-        for (u32 luIndex = 0; luIndex < GetNumEventStarts(); ++luIndex)
-        {
-            const SatNavEventDisplayInfo* lpStart = GetEventStart(luIndex);
-            if (lpStart->muJunctionId == luJunctionID)
-                return lpStart;
-        }
-        CGS_FAIL("Unable to find event start with junction id");
-        return 0;
-    }
-
     namespace
     {
         // The 12-byte payload GuiEventStopMode (id 322) carries -- GameBridgeGameStateToX's copy of
@@ -1669,54 +1652,13 @@ namespace BrnGui
             break;
 
         case 203:
-            // ⭐⭐ [event-starts producer wave 2026-08-27] THE EVENT-START TABLE, consumer half.
             // X360 case 203 @0x8250DDF0: `memcpy(this + 22160, payload, 8416)` -- 22160 == 0x5690,
-            // the base of this cache's embedded mSetUpAllEventStartsInterface (maEventStarts[175]
-            // + miEventStartsCount @+0x7760, BrnGuiCache.h), and 8416 == the whole interface.
-            // The payload IS a BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface with
-            // no GuiEvent header in front of it (see GuiEventUpdateEventStarts in
-            // BrnGuiEventTypeDefs.h for the asm that settles that).
-            //
-            // ⭐ THIS ARM IS WHAT SILENCES "Unable to find event start with event id: ". Before it
-            // landed, NOTHING anywhere wrote maEventStarts: the whole producer chain
-            // (SendSetUpAllEventStartsMessage -> the output interface -> the bridge -> here) was
-            // missing at its first link, so miEventStartsCount stayed 0 and BOTH display-info
-            // lookups walked a zero-length array and fell through to their console asserts on
-            // every sat-nav refresh. The assert was never wrong; it was reporting this gap.
-            //
-            // ⚠️ REPRODUCED MEMBER-WISE, not as the console's byte blit -- the same call the
-            // case-207 arm below makes, and for the same reason. The two ends are two names for
-            // ONE console record (BrnGameState's EventStart / BrnGui's SatNavEventDisplayInfo)
-            // and their host layouts agree field for field, but a raw memcpy would couple them
-            // silently. Each side's own _AssertLayout/static_assert pins the 0x30 stride, so a
-            // future drift on either side becomes a compile error here instead of a wrong icon.
-            // The count is CLAMPED to the cache's capacity: the source array cannot exceed 175
-            // (AddEventStart asserts it) but the clamp costs nothing and keeps a corrupt length
-            // out of a 175-element array.
-            {
-                const BrnGui::GuiEventUpdateEventStarts* lpEventStarts =
-                    reinterpret_cast<const BrnGui::GuiEventUpdateEventStarts*>(lpEvent);
-
-                s32 liCount = static_cast<s32>(lpEventStarts->mEventStarts.GetNumEventStarts());
-                if (liCount > 175)
-                    liCount = 175;
-
-                for (s32 liIndex = 0; liIndex < liCount; ++liIndex)
-                {
-                    const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart&
-                        lrSource = lpEventStarts->mEventStarts.GetEventStart(
-                                       static_cast<u32>(liIndex));
-
-                    SatNavEventDisplayInfo& lrDest = maEventStarts[liIndex];
-                    lrDest.mv3Position       = lrSource.GetPosition();              // +0x00
-                    lrDest.muLightTriggerId  = lrSource.GetLightTriggerId();         // +0x10
-                    lrDest.muJunctionId      = static_cast<u32>(lrSource.GetEventIndex()); // +0x14
-                    lrDest.muEventInstanceId = static_cast<u32>(lrSource.GetEventID());    // +0x18
-                    lrDest.muCounty          = static_cast<u32>(lrSource.GetCounty());     // +0x1C
-                    lrDest.mi16AISectionIndex = lrSource.GetAISectionIndex();              // +0x20
-                }
-                miEventStartsCount = liCount;                                        // +0x7760
-            }
+            // mCachedEventStarts (DWARF h:1714), and 8416 == the whole GuiEventUpdateEventStarts
+            // (the game state's SetUpAllEventStartsInterface, queued with no GuiEvent header in
+            // front of it: see BrnGuiEventTypeDefs.h for the asm that settles that). THIS ARM IS
+            // WHAT SILENCES "Unable to find event start with event id: ": the GetEventStartInfoFrom*
+            // lookups walk what it copies in.
+            mCachedEventStarts = *reinterpret_cast<const BrnGui::GuiEventUpdateEventStarts*>(lpEvent);
             break;
 
         case 204:
@@ -1811,15 +1753,8 @@ namespace BrnGui
         // SatNavRenderer and CrashNavIconRenderer refresh their icon caches on the same event id.
         // LANDED 2026-09-10 -- see E_EVENT_EVENT_STATE_REQUEST for the whole chain.
         case 556:
-        {
-            const CgsContainers::Array<BrnProgression::ProfileEvent, 175>* lpEvents =
-                reinterpret_cast<const CgsContainers::Array<BrnProgression::ProfileEvent, 175>*>(lpEvent);
-            CGS_STATIC_ASSERT((sizeof(*lpEvents) == 1404), "the event-state payload is 1404 bytes");
-            CGS_STATIC_ASSERT((sizeof(mProfileEventStateStorage) == 1400), "175 x 8-byte ProfileEvent");
-            std::memcpy(mProfileEventStateStorage, lpEvents, sizeof(mProfileEventStateStorage));
-            miProfileEventsCount = static_cast<s32>(lpEvents->GetLength());
+            mProfileEventState = *reinterpret_cast<const BrnGui::GuiEventEventStateResponse*>(lpEvent);
             break;
-        }
 
         case 292:
             // X360 case 292: the post-event teardown. If more than one car is queued in the
@@ -2047,7 +1982,7 @@ namespace BrnGui
             }
             mbRoadRuleFriendScoresAvailable = false;                       // stb 0,  +0x4B50
             mGameOptions.meSecurity         = 0;                           // stwx 0, +0xA9C0
-            muFriendsPanelBranchMirror      = 0;                           // stwx 0, +0xB868
+            meFriendListWaitReason          = E_FRIENDS_LIST_WAIT_REASON_NONE;   // stwx 0, +0xB868
             break;
 
         // GUI 58: the game launched -- nobody is disconnected or eliminated yet.
@@ -3144,28 +3079,7 @@ namespace BrnGui
 
 namespace BrnGui
 {
-    // @ 0x82449820 -- live count of mProfileEventState.maEvents. The X360 asserts the
-    // embedded CgsArray was Construct/Clear'd (count word @0x13B54 != the -1 sentinel),
-    // then returns that count word (asm: *(this + 79324 + 1400) == miProfileEventsCount).
-    u32 GuiCache::GetNumProfileEvents() const
-    {
-        CGS_ASSERT(miProfileEventsCount != -1, "Array used before Construct/Clear was called");
-        return static_cast<u32>(miProfileEventsCount);
-    }
-
-    // @ 0x82449880 -- index mProfileEventState.maEvents. The X360 loads &maEvents
-    // (mProfileEventStateStorage @0x135DC), asserts the array was Construct/Clear'd
-    // (count word @0x13B54 != -1) and that luIndex is in range, then tail-forwards to the
-    // Array<ProfileEvent,175>::operator[] which returns &maElements[luIndex]. The element
-    // stride is 8 (ProfileEvent = { u32 muEventID; u16 muFlags; } + pad; 1400/175 == 8).
-    const BrnProgression::ProfileEvent* GuiCache::GetProfileEvent(u32 luIndex) const
-    {
-        CGS_ASSERT(miProfileEventsCount != -1, "Array used before Construct/Clear was called");
-        CGS_ASSERT(luIndex < static_cast<u32>(miProfileEventsCount),
-                   "luIndex < mProfileEventState.maEvents.GetLength()");
-        return reinterpret_cast<const BrnProgression::ProfileEvent*>(
-            mProfileEventStateStorage + 8 * luIndex);
-    }
+    // GetNumProfileEvents / GetProfileEvent are header-inline (BrnGuiCache.h, DWARF h:1386/1389).
 }
 
 // ============================================================================
@@ -3340,91 +3254,88 @@ namespace BrnGui
 // BrnGuiCache_wH3b.cpp -- the sat-nav minimap slice's GuiCache leg (HUD H3b, 2026-08-25).
 // The "bodies link from the GuiCache TU" rows the SatNavRenderer / MapIconManager mounts
 // pulled onto the link closure:
-//   GetPresetEventDisplayInfo        @ 0x824F8838   GetProfileEventDisplayInfo @ 0x824F8AF0
+//   GetEventStartInfoFromIndex/LightTriggerID/JunctionID/EventID @ 0x824F8830/8838/8988/8AF0
 //   GetDriveThrough                  (X360-inlined; offsets from GetDriveThroughOrJunkyard-
 //   GetNumberOfDriveThroughs          AtIndex @0x824FAC10: entries cache+0x7790 stride 0x30,
 //                                     count cache+0x8030, bound assert BrnGuiCache.h:5164)
 //   GetOnlineLandmarkInfoAtPositionInList
 //   PresetEvent::GetPositionLookupId / GetEventId (word +0x20 / +0x28 of the 0x2C record)
 //
-// Recon: scratch h3b_dump8/9/10.txt (decomp + asm; the maEventStarts stride-48 indexer
+// Recon: scratch h3b_dump8/9/10.txt (decomp + asm; the mCachedEventStarts stride-48 indexer
 // @0x824F65E0 pins the display-record stride, the mEvents 7700-byte storage / 175 cap
 // pins the preset stride 0x2C).
 
 namespace BrnGui
 {
 
-// @ 0x824F8838 -- resolve a PRESET event id to its display record: walk the embedded
-// maEventStarts array (count == miEventStartsCount, the word the X360 reads at
-// interface+0x20D0) matching the +0x10 light-trigger id. The X360's failure path
-// builds "Unable to find event start with light trigger id: 0x%X" through the
-// StrStream; lowered to the static-message assert per convention.
-const SatNavEventDisplayInfo* GuiCache::GetPresetEventDisplayInfo(u32 luEventId) const
+// DWARF BrnGuiCache.cpp:3640..3731 (ARTIST asserts 3772 / 3801 / 3831). The four event-start lookups
+// over mCachedEventStarts, in DWARF order: 0x824F8830 (index), 0x824F8838 (light trigger id),
+// 0x824F8988 (junction id), 0x824F8AF0 (event id). Each loops `luIndex < GetNumEventStarts()` with
+// the interface's GetNumEventStarts inlined (the CgsArray.h:336 guard repeats every iteration) and
+// calls SetUpAllEventStartsInterface::GetEventStart 0x824F7688 out of line; a miss streams
+// "Unable to find event start with <key>: " and returns NULL.
+//
+// The console's first two keys are compared the way their DWARF types are: LightTriggerId
+// (+0x10) and the junction id (+0x14) unsigned (cmplw), the event id (+0x18) signed (cmpw). The
+// light-trigger id is printed through BrnWorld::TriggerId::GetIndex (DWARF), the low 24 bits
+// (`clrlwi r31, r28, 8` @0x824F8900).
+// REMAINING DIFFERENCE (0x824F8838, 89.2): ARTIST evaluates that GetIndex() BEFORE the first
+// operator<< call (kept in r31, `mr r5, r31` in both format arms); the plain mask below is
+// scheduled after it. A probe with a struct member `GetIndex()` call (mID & 0xFFFFFF) gives the
+// exact bytes, so the parameter is DWARF's LightTriggerId STRUCT (BrnTraffic::LightTriggerId :
+// BrnWorld::TriggerId, BrnTrafficLightTrigger.h:55). The tree models it as `typedef u32` in 25
+// files across lanes (BrnGameModeParams.h:87), a type wave the conductor owns.
+//
+// On this build the table is filled by RecEvent's case 203 from the game state's
+// SendSetUpAllEventStartsMessage, as on the console.
+const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart*
+GuiCache::GetEventStartInfoFromIndex(u32 luIndex) const
 {
-    CGS_ASSERT(miEventStartsCount != -1,
-               "Array used before Construct/Clear was called");   // CgsArray.h:336 (non-gating)
-    for (s32 liIndex = 0; liIndex < miEventStartsCount; ++liIndex)
+    return mCachedEventStarts.mEventStarts.GetEventStart(luIndex);
+}
+
+const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart*
+GuiCache::GetEventStartInfoFromLightTriggerID(u32 lLightTriggerID) const
+{
+    for (u32 luIndex = 0; luIndex < mCachedEventStarts.mEventStarts.GetNumEventStarts(); ++luIndex)
     {
-        if (maEventStarts[liIndex].muLightTriggerId == luEventId)
-            return &maEventStarts[liIndex];
+        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =
+            mCachedEventStarts.mEventStarts.GetEventStart(luIndex);
+        if (lpEventStart->GetLightTriggerID() == lLightTriggerID)
+            return lpEventStart;
     }
-    CGS_FAIL("Unable to find event start with light trigger id: ");   // BrnGuiCache.cpp:3772 (non-gating)
+    CGS_FAIL_STREAM_AT("Unable to find event start with light trigger id: "
+                       << (lLightTriggerID & 0x00FFFFFFu), CGS_ARTIST_FILE, 3772);
     return 0;
 }
 
-// @ 0x824F8AF0 -- the PROFILE flavour: same walk, matching the +0x18 event-instance id
-// ("Unable to find event start with event id: " on the X360 failure path).
-//
-// ⭐⭐ THIS ASSERT FIRES ON THIS BUILD, AND IT IS **FAITHFUL** -- SETTLED 2026-08-27, NOT SILENCED.
-// The X360 body @0x824F8AF0 is structurally identical: the same `!= -1` constructed-guard, the
-// same linear walk over the count at interface+0x20D0, and the same fall-through that opens an
-// assert and streams "Unable to find event start with event id: " before AppendFormat'ing the id.
-// (Ours drops the id only because CGS_ASSERT takes a plain `const char*`; that is this tree's
-// standing lowering convention, applied here as everywhere else.) So the assert is the console's,
-// at the console's site, on the console's condition.
-//
-// ⛔ WHY IT FIRES HERE AND NOT ON THE CONSOLE, named precisely rather than guessed:
-// `maEventStarts` is NEVER POPULATED on this build. Its only producer is
-// SetUpAllEventStartsInterface::AddEventStart @0x82361398 (Interface_SetUpAllEventStarts.cpp),
-// whose only caller is the console's GameStateModule::SendSetUpAllEventStartsMessage -- and that
-// function is UNRECONSTRUCTED (flagged at BrnGameStateModule.cpp, in ProcessGameEvents' latch
-// tail). The array is Construct'd, so the `!= -1` guard above passes and stays silent; the count
-// is simply 0, so EVERY profile lookup walks an empty array and falls through. The assert is
-// therefore reporting exactly what is true: this build cannot resolve any profile event id.
-// ⇒ There is nothing to fix IN THIS FUNCTION. Silencing it here -- a null-return without the
-// assert, an early `if (miEventStartsCount == 0) return 0;`, anything -- would delete the only
-// runtime report that a real producer is missing, which is the silent-drop-stub class.
-// The fix is to reconstruct SendSetUpAllEventStartsMessage (and the WDC progression binding its
-// consumer also needs); that is the progression/WDC wave's work, not the GuiCache's.
-//
-// ⚠️ NON-GATING, and checked rather than assumed: the sole live caller,
-// SatNavRenderer::RefreshSatNavIconInfo, already carries a FLAG'd PC bring-up guard
-// (BrnSatNavRenderer.cpp: `if (lpDisplay == 0 || lpRaceEventData == 0 || ...) return;`) with its
-// own DELETE-WHEN. No null is dereferenced; the run completes with the HUD up.
-// ⚠️ REACHABILITY CHANGED 2026-08-26 WITHOUT THIS CODE CHANGING: once the HUD began surviving
-// crashes, FBurnMain's sat-nav pre-pass kept running for the rest of a drive instead of stopping
-// at the first crash, so the lookup is now attempted far more often. Un-gating a consumer makes a
-// pre-existing fault reachable; it does not create it. (Control-run proven, endcrash wave §06.)
-//
-// ⭐⭐ THE PER-TICK STORM WAS A SEPARATE, CALLER-SIDE DEFECT -- FOUND AND FIXED 2026-08-27.
-// A run measured 3,178 fires of the assert below (12,712 across the four-site chain). That was
-// NOT this function repeating a legitimate report: SatNavRenderer::RefreshSatNavIconInfo's PC
-// bring-up guard was returning BEFORE the console's unconditional slot claim + count increment,
-// so its own "already cached" scan could never hit and every repost of the same event id redid
-// the lookup. The console's producer reposts action 201 -> GUI 311 EVERY SIM TICK while the
-// player car sits in a traffic-light trigger region, so one unresolvable id became an unbounded
-// storm. With the console's stores restored this assert fires ONCE PER DISTINCT EVENT ID, which
-// is the console's own shape. See BrnSatNavRenderer.cpp for the full measurement.
-const SatNavEventDisplayInfo* GuiCache::GetProfileEventDisplayInfo(u32 luEventId) const
+const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart*
+GuiCache::GetEventStartInfoFromJunctionID(u32 luJunctionID) const
 {
-    CGS_ASSERT(miEventStartsCount != -1,
-               "Array used before Construct/Clear was called");   // CgsArray.h:336 (non-gating)
-    for (s32 liIndex = 0; liIndex < miEventStartsCount; ++liIndex)
+    for (u32 luIndex = 0; luIndex < mCachedEventStarts.mEventStarts.GetNumEventStarts(); ++luIndex)
     {
-        if (maEventStarts[liIndex].muEventInstanceId == luEventId)
-            return &maEventStarts[liIndex];
+        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =
+            mCachedEventStarts.mEventStarts.GetEventStart(luIndex);
+        if (lpEventStart->GetJunctionID() == luJunctionID)
+            return lpEventStart;
     }
-    CGS_FAIL("Unable to find event start with event id: ");   // BrnGuiCache.cpp (non-gating)
+    CGS_FAIL_STREAM_AT("Unable to find event start with junction id: " << luJunctionID << "\n",
+                       CGS_ARTIST_FILE, 3801);
+    return 0;
+}
+
+const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart*
+GuiCache::GetEventStartInfoFromEventID(s32 liEventID) const
+{
+    for (u32 luIndex = 0; luIndex < mCachedEventStarts.mEventStarts.GetNumEventStarts(); ++luIndex)
+    {
+        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =
+            mCachedEventStarts.mEventStarts.GetEventStart(luIndex);
+        if (lpEventStart->GetEventID() == liEventID)
+            return lpEventStart;
+    }
+    CGS_FAIL_STREAM_AT("Unable to find event start with event id: " << liEventID << "\n",
+                       CGS_ARTIST_FILE, 3831);
     return 0;
 }
 
@@ -4112,37 +4023,14 @@ namespace BrnGui
         return liNumTracked;
     }
 
-    // =============================================================================================
-    // @0x8241E4C8 -- GuiCache::GetNumEventStarts. The live count of registered event-start
-    // records, read by CrashNavIconRenderer::GetNumIcons @0x82456C68 and by
-    // OnlineSelectRoute::UpdateAfterToggleChange @0x8249E558.
-    //
-    // ⭐ ADDRESS + SHAPE CORRECTION (this wave). An earlier split-out TU carried this as a
-    // tail-FORWARDER to SetUpAllEventStartsInterface::GetNumEventStarts, on the strength of
-    // a 0x824F8830 attribution the header has since retired. The real export
-    // at 0x8241E4C8 forwards to nothing at all -- it is four instructions plus the array
-    // guard:
-    //     addi r31, r3, 0x5690      ; &mSetUpAllEventStartsInterface
-    //     lwz  r11, 0x20D0(r31)     ; interface + 0x20D0 == cache + 0x7760 == miEventStartsCount
-    //     cmpwi r11, -1 / bne       ; the CgsArray "not constructed" sentinel
-    //     <BeginAssert / FireAssert("Array used before Construct/Clear was called",
-    //                               "..\..\..\GameShared\GameClasses\Containers/CgsArray.h", 336)
-    //      / EndAssert>
-    //     lwz  r3, 0x20D0(r31)      ; and return it (RE-LOADED after the assert, not cached)
-    // i.e. the count member is read BY NAME here, exactly as the already-inline
-    // GetEventStart(index) twin next to it in the header reads it. That also removes the
-    // include clash the forwarder was split into its own TU for: this body needs no
-    // BrnGameStateSharedIO.h type at all, so it belongs in this partfile.
-    //
-    // The assert is non-gating in this build (CGS_ASSERT), and the console likewise falls
-    // through and returns the sentinel -- reproduced rather than "fixed": a -1 answer is the
-    // console's own report that nothing ever called Construct on the array.
-    // =============================================================================================
+    // @0x8241E4C8 -- GuiCache::GetNumEventStarts (DWARF h:548): the live count of registered
+    // event-start records, read by CrashNavIconRenderer::GetNumIcons @0x82456C68 and by
+    // OnlineSelectRoute::UpdateAfterToggleChange @0x8249E558. ARTIST forms &mCachedEventStarts
+    // (`addi r31, r3, 0x5690`), runs the interface's inlined GetNumEventStarts (the CgsArray.h:336
+    // guard, then the count word at +0x20D0, re-loaded after the assert).
     u32 GuiCache::GetNumEventStarts() const
     {
-        CGS_ASSERT(miEventStartsCount != -1,
-                   "Array used before Construct/Clear was called");   // CgsArray.h:336
-        return static_cast<u32>(miEventStartsCount);
+        return mCachedEventStarts.mEventStarts.GetNumEventStarts();
     }
 
     // =============================================================================================

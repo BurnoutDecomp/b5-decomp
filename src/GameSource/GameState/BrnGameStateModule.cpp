@@ -6527,12 +6527,14 @@ void GameStateModule::SendSetUpAllEventStartsMessage(GameStateModuleIO::OutputBu
 
             // 0x82375CAC -- the record. See the ⚠️ in the banner: the POSITION is the junction's
             // (+0x110), not the trigger's.
-            lEventStarts.AddEventStart(lpJunctionLogicBox->GetPosition(),
-                                       static_cast<s32>(lpJunctionLogicBox->GetID()),
+            // DWARF argument order (BrnGameStateSharedIO.h:844): junction id, event id, light
+            // trigger id, position (the vector argument rides v1), county, section index.
+            lEventStarts.AddEventStart(static_cast<u32>(lpJunctionLogicBox->GetID()),
                                        static_cast<s32>(lpJunctionLogicBox->GetEventJunctionID()),
                                        luLightTriggerId,
-                                       static_cast<s32>(leCounty),
-                                       li16AISectionIndex);
+                                       lpJunctionLogicBox->GetPosition(),
+                                       leCounty,
+                                       static_cast<u16>(li16AISectionIndex));
         }
     }
 

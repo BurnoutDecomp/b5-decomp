@@ -78,6 +78,27 @@ namespace BrnGui
             E_SHORTCUT_OPTIONS_COUNT            = 21,
         };
 
+        // DWARF BrnFriendsList.h:149 -- the choices a shortcut's branch menu offers.
+        enum EShortcutBranchOptions
+        {
+            E_SHORTCUT_BRANCHOPTION_ROAD_RULE_OFF = 0,
+            E_SHORTCUT_BRANCHOPTION_ROAD_RULE_TIME = 1,
+            E_SHORTCUT_BRANCHOPTION_ROAD_RULE_CRASH = 2,
+            E_SHORTCUT_BRANCHOPTION_FREEBURN_PLAY_NOW = 3,
+            E_SHORTCUT_BRANCHOPTION_FREEBURN_CUSTOM_MATCH = 4,
+            E_SHORTCUT_BRANCHOPTION_FREEBURN_CREATE = 5,
+            E_SHORTCUT_BRANCHOPTION_UNRANKED_PLAY_NOW = 6,
+            E_SHORTCUT_BRANCHOPTION_UNRANKED_CUSTOM_MATCH = 7,
+            E_SHORTCUT_BRANCHOPTION_UNRANKED_CREATE = 8,
+            E_SHORTCUT_BRANCHOPTION_RANKED_PLAY_NOW = 9,
+            E_SHORTCUT_BRANCHOPTION_RANKED_CUSTOM_MATCH = 10,
+            E_SHORTCUT_BRANCHOPTION_RANKED_CREATE = 11,
+            E_SHORTCUT_BRANCHOPTION_SECURITY_ALLCOMERS = 12,
+            E_SHORTCUT_BRANCHOPTION_SECURITY_FRIENDS_ONLY = 13,
+            E_SHORTCUT_BRANCHOPTION_SECURITY_INVITE_ONLY = 14,
+            E_SHORTCUT_BRANCHOPTION_COUNT = 15
+        };
+
         // DWARF BrnFriendsList.h:306.
         enum EListType
         {
@@ -106,6 +127,37 @@ namespace BrnGui
             E_FRIENDLISTBRANCH_SECOND_OF_THREE = 11,
             E_FRIENDLISTBRANCH_THIRD_OF_THREE  = 12,
             E_FRIENDLISTBRANCH_COUNT           = 13,
+        };
+
+        // DWARF BrnFriendsList.h:98 -- the choices a friend's branch menu offers.
+        enum EBranchOptions
+        {
+            E_BRANCHOPTION_INVISIBLE         = 0,
+            E_BRANCHOPTION_FRIEND_IN_LOBBY   = 1,
+            E_BRANCHOPTION_SIGNIN            = 2,
+            E_BRANCHOPTION_GAMERPROFILE      = 3,
+            E_BRANCHOPTION_SENDINVITE        = 4,
+            E_BRANCHOPTION_JOINGAME          = 5,
+            E_BRANCHOPTION_REVOKEINVITE      = 6,
+            E_BRANCHOPTION_ACCEPTINVITE      = 7,
+            E_BRANCHOPTION_CANTINVITE        = 8,
+            E_BRANCHOPTION_DECLINEINVITE     = 9,
+            E_BRANCHOPTION_INVITEINPROGRESS  = 10,
+            E_BRANCHOPTION_REVOKEINPROGRESS  = 11,
+            E_BRANCHOPTION_DECLINEINPROGRESS = 12,
+            E_BRANCHOPTION_COUNT             = 13
+        };
+
+        // DWARF BrnFriendsList.h:317 -- meCurrentState (the stored word stays s32 below).
+        enum EFriendListState
+        {
+            E_FRIENDLIST_INVISIBLE     = 0,
+            E_FRIENDLIST_TRANSIN       = 1,
+            E_FRIENDLIST_IDLE          = 2,
+            E_FRIENDLIST_NEXT_PAGE     = 3,
+            E_FRIENDLIST_PREVIOUS_PAGE = 4,
+            E_FRIENDLIST_TRANSOUT      = 5,
+            E_FRIENDLIST_COUNT         = 6
         };
 
         // DWARF BrnFriendsList.h:115 -- the scroll-arrow indicator SetDirty snapshots.
@@ -207,7 +259,7 @@ namespace BrnGui
         s32   miPlayerCount;                                        // +0x870 (SetGuiCachePointer: cache +0xAC74)
         EListType meListType;                                       // +0x874 (DWARF h:389)
         s32   meCurrentState;                                       // +0x878 EFriendListState: 0 invisible / 1 transin / 2 idle / 5 transout
-        s32   meBranchState;                                        // +0x87C EFriendListBranchState
+        EFriendListBranchState meBranchState;                       // +0x87C (DWARF h:391)
         s8    miCurrentlyActiveSlots;                               // +0x880
         s8    miCurrentlyHighlightedSlot;                           // +0x881
         s8    miCurrentlyHighlightedOption;                         // +0x882 (signed; drives the scroll indicator)
@@ -236,7 +288,7 @@ namespace BrnGui
         bool  mbTriggerHideFriendsList;                             // +0x4104 (TransitionCompleteCallback)
         // ---- the dirty snapshot the renderer picks up (SetDirty) ----
         s32   meDirtyCurrentState;                                  // +0x4108
-        s32   meDirtyBranchState;                                   // +0x410C
+        EFriendListBranchState meDirtyBranchState;                  // +0x410C (DWARF h:431)
         EListType meDirtyListType;                                  // +0x4110 (DWARF h:432)
         EArrowConfigurations meDirtyArrowConfiguration;             // +0x4114 (DWARF type)
         bool  mbDirty;                                              // +0x4118

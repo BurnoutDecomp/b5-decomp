@@ -39,21 +39,20 @@ SetUpAllEventStartsInterface::AppendEventStart(const EventStart& lrEventStart)
     return reinterpret_cast<EventStart*>(this);
 }
 
-// X360 0x82361398 - linear-scan AddEventStart.
-// [2026-08-27 event-starts producer wave] The six parameters are named by role now that the ONE
-// caller (GameStateModule::SendSetUpAllEventStartsMessage @0x823759D0) is bodied and its call setup
-// @0x82375C7C..0x82375CAC names every argument -- see the EventStart banner in
-// BrnGameStateSharedIO.h. No behaviour changed; only the spelling of the arguments.
+// X360 0x82361398 - linear-scan AddEventStart (DWARF BrnGameStateSharedIO.h:844, asserts :1723 /
+// :1728). Its ONE caller, GameStateModule::SendSetUpAllEventStartsMessage @0x823759D0, names every
+// argument at its call setup 0x82375C7C..0x82375CAC (see the EventStart banner in
+// BrnGameStateSharedIO.h).
 SetUpAllEventStartsInterface::EventStart*
-SetUpAllEventStartsInterface::AddEventStart(Vector3 lv3Position, s32 liEventIndex, s32 liEventID,
-                                            u32 luLightTriggerId, s32 liCounty, s16 li16AISectionIndex)
+SetUpAllEventStartsInterface::AddEventStart(u32 luJunctionID, s32 liEventID, u32 lLightTriggerID,
+                                            Vector3 lPosition, BrnWorld::ECounty leCounty, u16 lu16SectionIndex)
 {
-    // Linear scan of the live elements for a record already keyed to this event index.
+    // Linear scan of the live elements for a record already keyed to this junction id.
     const u32 luCount = maEventStarts.GetLength();
     for (u32 luIndex = 0; luIndex < luCount; ++luIndex)
     {
         EventStart& lrExisting = maEventStarts.GetItem(luIndex);
-        if (lrExisting.GetEventIndex() == liEventIndex)
+        if (lrExisting.GetJunctionID() == luJunctionID)
         {
             // Found: the event id must match the one already recorded.
             CGS_ASSERT_AT(liEventID == lrExisting.GetEventID(),
@@ -67,26 +66,11 @@ SetUpAllEventStartsInterface::AddEventStart(Vector3 lv3Position, s32 liEventInde
                "maEventStarts.GetLength() < maEventStarts.GetCapacity()", CGS_ARTIST_FILE, 1728);
 
     EventStart lEventStart;
-    // The X360 stack-builds the record at var_90 in exactly this order: `stvx128 v127` (the
-    // position lane) then the five scalars at +0x10/+0x14/+0x18/+0x1C/+0x20.
-    lEventStart.mv3Position        = lv3Position;
-    lEventStart.muLightTriggerId   = luLightTriggerId;
-    lEventStart.miEventIndex       = liEventIndex;
-    lEventStart.miEventID          = liEventID;
-    lEventStart.miCounty           = liCounty;
-    lEventStart.mi16AISectionIndex = li16AISectionIndex;
+    lEventStart.Construct(luJunctionID, liEventID, lLightTriggerID, lPosition, leCounty, lu16SectionIndex);
     // X360-authoritative: the not-found path returns whatever AppendEventStart/EventSta
     // returns (0x823614E8 -> LABEL_15 falls straight through to the epilogue with r3
     // untouched), which per AppendEventStart above is `this`, not the new element.
     return AppendEventStart(lEventStart);
-}
-
-// X360 0x824F7688 - live count of registered event-start records. The constructed-guard
-// assert lives inside CgsArray.h::GetLength(). BrnGui::GuiCache::GetNumEventStarts
-// (@0x824F8830) is a pure tail-forwarder to this via the embedded interface @GuiCache+0x5690.
-u32 SetUpAllEventStartsInterface::GetNumEventStarts() const
-{
-    return maEventStarts.GetLength();
 }
 
 } // namespace GameStateModuleIO

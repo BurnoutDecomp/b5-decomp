@@ -252,7 +252,7 @@ namespace BrnGui
     };
     class GuiEventEnterEventStartLocation { public: u8 maData[8]; s32 GetEventType() const { return 166; } };  // id 166 size 8 (raw; size not GuiEvent-shaped)
     class GuiEventEnterLandmarkArea { public: u8 maData[2]; s32 GetEventType() const { return 165; } };  // id 165 size 2 (raw; size not GuiEvent-shaped)
-    class GuiEventEventStateResponse : public CgsGui::GuiEvent<556> { public: u8 maPayload[1404]; };  // id 556 size 1404 (opaque payload)
+    // GuiEventEventStateResponse (id 556) is owned by BrnGuiEventTypeDefs.h (DWARF Array<ProfileEvent,175> maEvents).
     class GuiEventFburnChallengeEveryPlayerStatus : public CgsGui::GuiEvent<581> { public: u8 maPayload[2104]; };  // id 581 size 2104 (opaque payload)
     class GuiEventFinishedModeResults { public: u8 maData[1]; s32 GetEventType() const { return 321; } };  // id 321 size 1 (raw; size not GuiEvent-shaped)
     class GuiEventGameCompleted { public: u8 maData[2]; s32 GetEventType() const { return 309; } };  // id 309 size 2 (raw; size not GuiEvent-shaped)
@@ -1244,7 +1244,19 @@ namespace BrnGui
     };  // id 246 size 8
     struct GuiEventOnlineInviteEvent
     {
-        s32 meRequestedAction;
+        // DWARF BrnGuiEventTypeDefs.h:588.
+        enum EInviteRequestedAction
+        {
+            E_INVITEACTION_SEND = 0,
+            E_INVITEACTION_REVOKE = 1,
+            E_INVITEACTION_ACCEPT = 2,
+            E_INVITEACTION_DECLINE = 3,
+            E_INVITEACTION_JOIN = 4,
+            E_INVITEACTION_SIGN_IN = 5,
+            E_INVITEACTION_INSTANT_FREEBURN = 6,
+            E_INVITEACTION_COUNT = 7
+        };
+        EInviteRequestedAction meRequestedAction;
         CgsNetwork::PlayerName mFriendToAddress;
         bool mbHasOnlineGameBeenStarted;
         s32 GetEventType() const { return 100; }
@@ -1276,7 +1288,7 @@ namespace BrnGui
     // { 4, 572, 12, 9 } -- the suggested-road transin fires training message 9.
     struct GuiEventRequestTraining { s32 meTrainingType; s32 GetEventType() const { return 572; } };  // id 572 size 4
     struct CGS_ALIGN(8) GuiEventRoadRuleDataRequest { u8 maData[8]; s32 GetEventType() const { return 327; } };  // id 327 size 8 [8-aligned: OGE off16]
-    struct GuiEventRoadRuleModeRequest { u8 maData[8]; s32 GetEventType() const { return 326; } };  // id 326 size 8
+    // GuiEventRoadRuleModeRequest (id 326) is owned by BrnGuiEventTypeDefs.h (DWARF mbRoadRulesOn / meNewMode).
     // X360 instantiation @0x82493F88: record { 36, 121, 12, score, category, index,
     // variation, name[16], isCurrentTarget, pad[3] }, ch40, 48 bytes (GameBridgeGUIToX
     // case 121 "36-byte record": words 0..3, name @+16, byte @+32).
@@ -1397,8 +1409,8 @@ namespace BrnGui
     // reused; GuiEventRenderMainMap has its real field-layout home in BrnMainMap.h and is NOT
     // duplicated here.)
     // ============================================================================
-    struct GuiEventPerformOnlineMainMenuOption { u8 maData[4]; s32 GetEventType() const { return 284; } };  // id 284 size 4
-    struct GuiEventPerformOnlinePauseOption { u8 maData[4]; s32 GetEventType() const { return 283; } };  // id 283 size 4
+    // GuiEventPerformOnlineMainMenuOption (id 284) and GuiEventPerformOnlinePauseOption (id 283) are owned by
+    // BrnGuiEventTypeDefs.h (DWARF meMainMenuOption / mePauseOption).
     struct GuiEventFilterEventIcons { u8 maData[4]; s32 GetEventType() const { return 557; } };  // id 557 size 4
     struct GuiEventSetInspectedEventIcon { u8 maData[4]; s32 GetEventType() const { return 558; } };  // id 558 size 4 (OutputViewState + OutputInternalState)
     // DWARF BrnGuiEventTypeDefs.h:2049..2051: GuiEvent<212> on PS3, id 214 on the X360.

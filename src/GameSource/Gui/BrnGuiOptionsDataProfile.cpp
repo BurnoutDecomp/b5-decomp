@@ -562,9 +562,9 @@ void OptionsDataProfile::OnlineSaveRoute::SetFromGameParams(
             laLandmarkIds[liLandmark] = lInfo.GetCgsId();
         }
         const s32 liNumLandmarks = lrEvent.GetNumLandmarks();
-        const SatNavEventDisplayInfo* lpStart =
-            lpCache->GetPresetEventDisplayInfo(lrEvent.GetTrafficLightTriggerId());
-        maEvents[liRound].Construct(lrEvent.GetEventID(), lpStart->muJunctionId,
+        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpStart =
+            lpCache->GetEventStartInfoFromLightTriggerID(lrEvent.GetTrafficLightTriggerId());
+        maEvents[liRound].Construct(lrEvent.GetEventID(), lpStart->GetJunctionID(),
                                     laLandmarkIds, liNumLandmarks);
     }
 
@@ -596,9 +596,9 @@ void OptionsDataProfile::OnlineSaveRoute::SetToGameParams(
             laLandmarks[liLandmark] = BrnGameState::LandmarkIndex(lInfo.GetLandmarkIndexHalf());
         }
         const s32 liNumLandmarks = lrEvent.GetNumLandmarks();
-        const SatNavEventDisplayInfo* lpStart =
+        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpStart =
             lpCache->GetEventStartInfoFromJunctionID(lrEvent.GetJunctionID());
-        lpParams->maEvents[liRound].Construct(lrEvent.GetEventID(), lpStart->muLightTriggerId,
+        lpParams->maEvents[liRound].Construct(lrEvent.GetEventID(), lpStart->GetLightTriggerID(),
                                              laLandmarks, liNumLandmarks);
     }
 

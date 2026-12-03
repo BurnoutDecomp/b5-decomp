@@ -1778,8 +1778,8 @@ namespace
     {
         const u32 luEventId = mpGuiCache->GetEventID();
 
-        const SatNavEventDisplayInfo* const lpEventStart =
-            mpGuiCache->GetProfileEventDisplayInfo(luEventId);
+        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* const lpEventStart =
+            mpGuiCache->GetEventStartInfoFromEventID(luEventId);
 
         const BrnProgression::RaceEventData* const lpRaceEventData =
             mpGuiCache->GetWorldDataController()->GetEventInfoFromEventId(luEventId);
@@ -1789,7 +1789,7 @@ namespace
 
         // Seed the bounding rectangle with the event's start position, flattened onto the
         // map plane ({x, z}).
-        Vector2 lv2Min(lpEventStart->mv3Position.mV.x, lpEventStart->mv3Position.mV.z);
+        Vector2 lv2Min(lpEventStart->GetPosition().mV.x, lpEventStart->GetPosition().mV.z);
         Vector2 lv2Max = lv2Min;
 
         for (s32 liCheckpointIndex = 0;

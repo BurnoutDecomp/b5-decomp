@@ -1500,8 +1500,8 @@ void CrashNavIconRenderer::GetIconInformation(u32 luIndex, bool* lpbFiltered,
 
         const u32 luEventId = lpProfileEvent->GetID();
 
-        const SatNavEventDisplayInfo* lpDisplayInfo =
-            mpGuiCache->GetProfileEventDisplayInfo(luEventId);
+        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpDisplayInfo =
+            mpGuiCache->GetEventStartInfoFromEventID(luEventId);
         const BrnProgression::RaceEventData* lpEventInfo =
             mpGuiCache->GetWorldDataController()->GetEventInfoFromEventId(luEventId);
 
@@ -1565,7 +1565,7 @@ void CrashNavIconRenderer::GetIconInformation(u32 luIndex, bool* lpbFiltered,
             *lpuEventTypeIndex = 10;
         }
 
-        lrv3Position = lpDisplayInfo->mv3Position;   // lvx128 r27 -> stvx128 r23
+        lrv3Position = lpDisplayInfo->GetPosition();   // lvx128 r27 -> stvx128 r23
 
         // ---- the MINI-icon arm -------------------------------------------------------------
         // An icon that is neither the hovered one nor inside a mode-filtered view draws as the
@@ -1595,22 +1595,22 @@ void CrashNavIconRenderer::GetIconInformation(u32 luIndex, bool* lpbFiltered,
 
     case GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_ONLINE_EVENT_STARTS:
     {
-        const SatNavEventDisplayInfo* lpEventStart = mpGuiCache->GetEventStart(luIndex);
+        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart = mpGuiCache->GetEventStartInfoFromIndex(luIndex);
 
         // The console makes the online-event lookup for its asserts and drops the result.
         mpGuiCache->GetWorldDataController()->GetOnlineEventInfoFromEventId(
-            lpEventStart->muEventInstanceId);
+            lpEventStart->GetEventID());
 
-        *lpuEventID        = lpEventStart->muEventInstanceId;
+        *lpuEventID        = lpEventStart->GetEventID();
         *lpeIconType       = E_CRASHNAVICON_EVENT_NOTATTEMPTED;
         *lpuEventTypeIndex = KU_ICON_EVENT_TYPE_ONLINE_OFFSET;   // li r10, 6
 
         // The five authored start-points Construct appended are keyed on the JUNCTION id
         // (`lwz r11, 0x14(r29)` -> the Array<unsigned int,5>::Contains stack argument).
-        *lpbFiltered    = mOnlineStartpointsToIgnore.Contains(lpEventStart->muJunctionId);
+        *lpbFiltered    = mOnlineStartpointsToIgnore.Contains(lpEventStart->GetJunctionID());
         *lpbUseMiniIcon = false;
 
-        lrv3Position = lpEventStart->mv3Position;
+        lrv3Position = lpEventStart->GetPosition();
         break;
     }
 
@@ -1648,12 +1648,12 @@ void CrashNavIconRenderer::GetIconInformation(u32 luIndex, bool* lpbFiltered,
     case GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_ONLINE_EVENT_PRESETS:
     {
         const BrnGameState::GameStateModuleIO::SpecificGameModeEventInterface::Event* lpPresetEvent = mpGuiCache->GetPresetEvent(static_cast<s32>(luIndex));
-        const SatNavEventDisplayInfo* lpDisplayInfo =
-            mpGuiCache->GetPresetEventDisplayInfo(lpPresetEvent->GetTrafficLightTriggerId());
+        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpDisplayInfo =
+            mpGuiCache->GetEventStartInfoFromLightTriggerID(lpPresetEvent->GetTrafficLightTriggerId());
 
         // Again made for its asserts; the result is dropped.
         mpGuiCache->GetWorldDataController()->GetOnlineEventInfoFromEventId(
-            lpDisplayInfo->muEventInstanceId);
+            lpDisplayInfo->GetEventID());
 
         // The console re-fetches the preset record for the id store (`bl GetPresetEvent`
         // twice); reproduced through the one pointer -- the accessor is pure.
@@ -1663,7 +1663,7 @@ void CrashNavIconRenderer::GetIconInformation(u32 luIndex, bool* lpbFiltered,
         *lpbUseMiniIcon    = false;
         *lpuEventTypeIndex = KU_ICON_EVENT_TYPE_ONLINE_OFFSET;
 
-        lrv3Position = lpDisplayInfo->mv3Position;
+        lrv3Position = lpDisplayInfo->GetPosition();
         break;
     }
 

@@ -4,6 +4,7 @@
 #include "BrnCommonTypes.h"
 #include "GameSource/GameState/SharedIO/BrnChainableMultiplierInfo.h"
 #include "GameSource/GameState/BrnGameStateTypes.h"             // BrnGameState::LandmarkIndex
+#include "SharedClasses/World/BrnWorldRegion.h"                 // BrnWorld::ECounty (SetUpAllEventStartsInterface::EventStart::meCounty, DWARF h:830)
 #include "GameSource/Network/SharedIO/BrnNetworkSharedIO.h"     // BrnNetwork::NetworkPlayerID
 #include "GameShared/GameClasses/Containers/CgsBitArray.h"      // CgsContainers::BitArray<N> (CarCheckpointData)
 #include "GameShared/GameClasses/Containers/CgsFastBitArray.h"  // CgsContainers::FastBitArray<60> (LastSecondChallengeSuccess)
@@ -418,14 +419,16 @@ namespace BrnGameState
             CgsContainers::Array<Event, KU_MAX_EVENTS> maEvents; // +0x00 (Event stride 44; miCount @ +0x1E14 == 175*44)
         };
 
-        // DWARF/X360 BrnGameStateSharedIO.h:1700-1728. The per-mode "set up all event starts"
-        // interface: a fixed Array<EventStart,175> of per-event start records keyed by an event
-        // index. Direct twin of SpecificGameModeEventInterface above (same 175 capacity, same
-        // linear-scan-then-Append AddXxx shape) but the EventStart element is 48 bytes wide.
-        // Grown by the SetUpAllEventStartsInterface TU:
+        // DWARF BrnGameStateSharedIO.h:790 (X360 asserts :1723/:1728/:1766). The per-mode "set up
+        // all event starts" interface: a fixed Array<EventStart,175> of per-event start records
+        // keyed by the junction id. Twin of SpecificGameModeEventInterface above (same 175
+        // capacity, same linear-scan-then-Append AddXxx shape) but the EventStart element is 48
+        // bytes wide.
         //   AddEventStart        X360 0x82361398 (BrnGameStateSharedIO.h:1700)
         //   the per-element push X360 0x8235B7D8 (the inlined generic Array<EventStart,175>::Append;
         //                        Hex-Rays truncated the symbol to "...::EventSta")
+        //   GetEventStart        X360 0x824F7688 (COMDAT: asserts :1766 then Array::operator[] const
+        //                        0x824F65E0; GuiCache's four lookups call it)
         // The X360 over-capacity guard compares the live length against 0xAF == 175
         // (BrnGameStateSharedIO.h:1728, inlined CgsArray.h:226).
         class SetUpAllEventStartsInterface
@@ -435,15 +438,14 @@ namespace BrnGameState
             // against 0xAF == 175 (BrnGameStateSharedIO.h:1728 + the inlined CgsArray.h:226).
             static const u32 KU_MAX_EVENT_STARTS = 175;
 
-            // One per-event start record. 48-byte stride (X360-authoritative: AddEventStart builds
-            // the record then the append copies 6 QWORDs == 48 bytes into &maElements[miCount], and
-            // 175 * 48 == 0x20D0 == the miCount offset).
+            // One per-event start record, DWARF BrnGameStateSharedIO.h:794. 48-byte stride
+            // (X360-authoritative: AddEventStart builds the record then the append copies 6 QWORDs ==
+            // 48 bytes into &maElements[miCount], and 175 * 48 == 0x20D0 == the miCount offset).
             //
-            // ⭐ EVERY FIELD IS NAMED BY ROLE NOW (2026-08-27, the event-starts producer wave). The
-            // earlier pass could only spell the five scalars by their source register because the
-            // ONE producer -- GameStateModule::SendSetUpAllEventStartsMessage @0x823759D0 -- was
-            // unreconstructed. It is bodied now, and its AddEventStart call setup
-            // (0x82375C7C..0x82375CAC) names all six arguments outright:
+            // Member names and getters are DWARF's (mPosition :826 .. mu16SectionIndex :831). The
+            // roles come from the ONE producer, GameStateModule::SendSetUpAllEventStartsMessage
+            // @0x823759D0, whose AddEventStart call setup (0x82375C7C..0x82375CAC) names all six
+            // arguments:
             //     v1 = lvx128 v127, r30, 0x110   -> JunctionLogicBox::mPosition   -> +0x00
             //     r6 = r29                        -> the packed LightTriggerId     -> +0x10
             //     r4 = lwz r27, 0(r30)            -> JunctionLogicBox::muID        -> +0x14
@@ -451,57 +453,68 @@ namespace BrnGameState
             //     r7 = WorldRegion::DistrictToCounty(WorldMap2D::GetValue(pos))    -> +0x1C
             //     r8 = AISectionsData::FindNearestAISection(pos, pointMap)         -> +0x20
             // and the console's own WARNING print in the miss arm labels r27 "junction id" and r28
-            // "event junction id", which is what makes the +0x14/+0x18 pair unambiguous.
+            // "event junction id". GuiCache::RecEvent's case 203 copies the whole interface into
+            // its mCachedEventStarts.
             //
-            // The GUI cache models the SAME console record as BrnGui::SatNavEventDisplayInfo
-            // (BrnGuiEventTypeDefs.h) -- GuiCache::RecEvent's case-203 arm memcpys this whole
-            // interface over the cache's own copy at GuiCache+0x5690.
-            //
-            // ⚠️ mv3Position IS 16-BYTE ALIGNED AND THAT IS LOAD-BEARING: it is what makes
+            // ⚠️ mPosition IS 16-BYTE ALIGNED AND THAT IS LOAD-BEARING: it is what makes
             // sizeof(EventStart) == 0x30 and sizeof(SetUpAllEventStartsInterface) == 0x20E0 (8416),
             // the two literals the console bakes into the bridge memcpy and AddEvent size. The
             // static_asserts at the bottom of this class pin both.
             class EventStart
             {
             public:
-                // Inline reads. No standalone X360 symbols -- every one renders as a bare load at
-                // its consumer (AddEventStart's compare/assert sites, the bridge's record copy).
-                s32     GetEventIndex() const     { return miEventIndex; }
-                s32     GetEventID() const        { return miEventID; }
-                Vector3 GetPosition() const       { return mv3Position; }
-                u32     GetLightTriggerId() const { return muLightTriggerId; }
-                s32     GetCounty() const         { return miCounty; }
-                s16     GetAISectionIndex() const { return mi16AISectionIndex; }
+                // DWARF :804. AddEventStart builds the record field-by-field from its arguments.
+                void Construct(u32 luJunctionID, s32 liEventID, u32 lLightTriggerID,
+                               Vector3 lPosition, BrnWorld::ECounty leCounty, u16 lu16SectionIndex)
+                {
+                    mPosition = lPosition;
+                    mTrafficLightTriggerId = lLightTriggerID;
+                    muJunctionID = luJunctionID;
+                    miEventID = liEventID;
+                    meCounty = leCounty;
+                    mu16SectionIndex = lu16SectionIndex;
+                }
+
+                // DWARF :807..:822, header-inline: no standalone X360 symbol, every one renders as
+                // a bare load at its consumer.
+                u32               GetJunctionID() const     { return muJunctionID; }
+                s32               GetEventID() const        { return miEventID; }
+                u32               GetLightTriggerID() const { return mTrafficLightTriggerId; }   // LightTriggerId (== u32 here)
+                Vector3           GetPosition() const       { return mPosition; }
+                BrnWorld::ECounty GetCounty() const         { return meCounty; }
+                u16               GetSectionIndex() const   { return mu16SectionIndex; }
 
             private:
-                // AddEventStart builds a record field-by-field from the caller's args.
-                friend class SetUpAllEventStartsInterface;
-
-                Vector3 mv3Position;        // +0x00  JunctionLogicBox::GetPosition() (the v1 lane)
-                u32     muLightTriggerId;   // +0x10  the packed BrnTraffic LightTriggerId (arg a4/r6)
-                s32     miEventIndex;       // +0x14  JunctionLogicBox::GetID(); AddEventStart's scan key
-                s32     miEventID;          // +0x18  JunctionLogicBox::GetEventJunctionID(); GetEventID()
-                s32     miCounty;           // +0x1C  BrnWorld::ECounty of the junction position
-                s16     mi16AISectionIndex; // +0x20  nearest AI section (u16 answer, stored as __int16)
-                u8      maPad0x22[0x30 - 0x22]; // pad the record to its 0x30 (48-byte) stride
+                Vector3           mPosition;               // +0x00  DWARF :826
+                u32               mTrafficLightTriggerId;  // +0x10  DWARF :827 (LightTriggerId)
+                u32               muJunctionID;            // +0x14  DWARF :828 JunctionLogicBox::GetID(); AddEventStart's scan key
+                s32               miEventID;               // +0x18  DWARF :829 JunctionLogicBox::GetEventJunctionID()
+                BrnWorld::ECounty meCounty;                // +0x1C  DWARF :830
+                u16               mu16SectionIndex;        // +0x20  DWARF :831 nearest AI section
+                u8                maPad0x22[0x30 - 0x22];  // pad the record to its 0x30 (48-byte) stride
             };
 
-            // X360 0x82361398. Find the EventStart whose event index == liEventIndex (linear scan
-            // of maEventStarts by EventStart::GetEventIndex); if found, assert its event id matches
+            // X360 0x82361398. Find the EventStart whose junction id == luJunctionID (linear scan of
+            // maEventStarts by EventStart::GetJunctionID); if found, assert its event id matches
             // liEventID and return that record. Otherwise assert the over-capacity guard
             // (maEventStarts.GetLength() < maEventStarts.GetCapacity(), :1728), build a fresh
             // EventStart from the supplied fields and Append it, returning the new record.
-            EventStart* AddEventStart(Vector3 lv3Position, s32 liEventIndex, s32 liEventID,
-                                      u32 luLightTriggerId, s32 liCounty, s16 li16AISectionIndex);
+            EventStart* AddEventStart(u32 luJunctionID, s32 liEventID, u32 lLightTriggerID,
+                                      Vector3 lPosition, BrnWorld::ECounty leCounty, u16 lu16SectionIndex);
 
-            // X360 0x824F7688. The live count of registered event-start records; returns
-            // maEventStarts.GetLength() (BrnGuiCache::GetNumEventStarts forwards to this).
-            u32 GetNumEventStarts() const;
+            // DWARF :847, header-inline: GuiCache::GetNumEventStarts 0x8241E4C8 and the four lookups
+            // inline it (the CgsArray.h:336 guard inside GetLength) and ARTIST holds no copy.
+            u32 GetNumEventStarts() const { return maEventStarts.GetLength(); }
 
-            // The read side the GameState->Gui bridge walks (X360: the bridge memcpys the whole
-            // interface, so it emits no accessor; de-inlined here because the host copy is
-            // member-wise, not a byte blit -- see GameBridgeGameStateToX_EventStartsGuiEvents.cpp).
-            const EventStart& GetEventStart(u32 luIndex) const { return maEventStarts.GetItem(luIndex); }
+            // DWARF :851, X360 0x824F7688 (an out-of-line COMDAT where the GuiCache lookups call
+            // it): the index assert BrnGameStateSharedIO.h:1766, then Array<EventStart,175>::
+            // operator[] const 0x824F65E0.
+            const EventStart* GetEventStart(u32 luEventStartIndex) const
+            {
+                CGS_ASSERT_AT(luEventStartIndex < maEventStarts.GetLength(), "luEventStartIndex < maEventStarts.GetLength()",
+                              "..\\..\\..\\GameSource\\GameState/BrnGameStateSharedIO.h", 1766);
+                return &maEventStarts[luEventStartIndex];
+            }
 
             // The console's own `stw r11, var_C0(r1)` with r11 == 0 @0x82375A94 -- the local
             // interface SendSetUpAllEventStartsMessage builds is Construct'd (count -1 -> 0)

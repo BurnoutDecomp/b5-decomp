@@ -2368,8 +2368,8 @@ namespace BrnGui
     // ================================================================================
     f32 CrashNavMap::CalculateEventZoomFactor()
     {
-        const SatNavEventDisplayInfo* lpEventStart =
-            mpGuiCache->GetProfileEventDisplayInfo(muInspectingEventID);
+        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =
+            mpGuiCache->GetEventStartInfoFromEventID(muInspectingEventID);
 
         // GetWorldDataController() is X360-inlined here and carries its own
         // "mpWorldDataController" assert (BrnGuiCache.h:2324) -- do not repeat it.
@@ -2385,7 +2385,7 @@ namespace BrnGui
         // world -> map-plane swizzle with one vperm (see the mask note in the banner);
         // lanes 2/3 are the redundant copy of lane 0 that mask produces.
         Vector2 lv2Min;
-        lv2Min.mV = __vpermwi(lpEventStart->mv3Position.mV, VPERMWI_CONST(0, 2, 0, 0));
+        lv2Min.mV = __vpermwi(lpEventStart->GetPosition().mV, VPERMWI_CONST(0, 2, 0, 0));
         Vector2 lv2Max = lv2Min;
 
         // The count is re-read every pass on the console; GetCheckpointCount() in the
@@ -2527,8 +2527,8 @@ namespace BrnGui
                             mpIconManager->mbShowingCrashNavRoute = true;
                             mpIconManager->miSelectedCheckpoint   = 0;
                             mpIconManager->muSelectedJunctionID   =
-                                mpGuiCache->GetProfileEventDisplayInfo(muInspectingEventID)
-                                    ->muJunctionId;   // lwz record+0x14 @0x824CC594
+                                mpGuiCache->GetEventStartInfoFromEventID(muInspectingEventID)
+                                    ->GetJunctionID();   // lwz record+0x14 @0x824CC594
                         }
 
                         mfInspectingEventTime = mpGuiCache->GetTime();
@@ -3668,7 +3668,7 @@ namespace BrnGui
                         // world position (X360 `lvx128 v0, r0, r3` on the returned
                         // pointer, @0x824CBF7C). The committed record names it mv3Position.
                         mLockedIconInfo.SetPositionLane(LaneAsVector4(
-                            mpGuiCache->GetProfileEventDisplayInfo(luEventId)->mv3Position));
+                            mpGuiCache->GetEventStartInfoFromEventID(luEventId)->GetPosition()));
                         mLockedIconInfo.SetIconType(
                             GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_JUNCTION);
                     }

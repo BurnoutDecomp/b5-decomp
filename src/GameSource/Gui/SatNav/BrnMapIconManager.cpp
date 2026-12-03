@@ -1405,12 +1405,12 @@ void MapIconManager::UpdateSatNavIcons()
     if (mbShowingOnlineRoute && lbLightTriggerValid && miSelectedCheckpoint > 0)
     {
         // ARTIST 0x825227F4: route-head marker, resolved by the selected light-trigger id.
-        const SatNavEventDisplayInfo* lpStart =
-            mpGuiCache->GetPresetEventDisplayInfo(mSelectedLightTriggerID);
+        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpStart =
+            mpGuiCache->GetEventStartInfoFromLightTriggerID(mSelectedLightTriggerID);
         SatNavMapIcon& lrStartIcon = mSatNavMapIcons[0].mIcon;
         lrStartIcon.SetAlpha(mbIsActive ? 100.0f : KF_INACTIVE_ALPHA);
         lrStartIcon.SetRotation(0.0f);
-        lrStartIcon.SetPosition(MapTransform::WorldToDevice(lpStart->mv3Position, true));
+        lrStartIcon.SetPosition(MapTransform::WorldToDevice(lpStart->GetPosition(), true));
         lrStartIcon.SetState(MapIconBrnBase::E_ICONSTATE_CRASHNAV_ONLINE_START_POINT);
         lrStartIcon.Update();
         liExtraIcons = 1;
@@ -1418,12 +1418,12 @@ void MapIconManager::UpdateSatNavIcons()
     else if ((mbShowingPreRaceRoute || mbShowingCrashNavRoute) && muSelectedJunctionID != 0)
     {
         // ARTIST 0x825228D8: the separate junction-backed pre-race / crash-nav start marker.
-        const SatNavEventDisplayInfo* lpStart =
+        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpStart =
             mpGuiCache->GetEventStartInfoFromJunctionID(muSelectedJunctionID);
         SatNavMapIcon& lrStartIcon = mSatNavMapIcons[0].mIcon;
         lrStartIcon.SetAlpha(mbIsActive ? 100.0f : KF_INACTIVE_ALPHA);
         lrStartIcon.SetRotation(0.0f);
-        lrStartIcon.SetPosition(MapTransform::WorldToDevice(lpStart->mv3Position, true));
+        lrStartIcon.SetPosition(MapTransform::WorldToDevice(lpStart->GetPosition(), true));
         lrStartIcon.SetState(MapIconBrnBase::E_ICONSTATE_CRASHNAV_PRERACE_START_POINT);
         lrStartIcon.Update();
         liExtraIcons = 1;
@@ -1718,14 +1718,14 @@ void MapIconManager::UpdateSatNavIcons()
     if (mbShowingOnlineRoute && lbLightTriggerValid && miSelectedCheckpoint == 0)
     {
         // ARTIST 0x82523680: while editing the start, append that same marker after route records.
-        const SatNavEventDisplayInfo* lpStart =
-            mpGuiCache->GetPresetEventDisplayInfo(mSelectedLightTriggerID);
+        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpStart =
+            mpGuiCache->GetEventStartInfoFromLightTriggerID(mSelectedLightTriggerID);
         CGS_ASSERT(liUsedComponents < miMaxNumberIcons,
                    "Run out of icons to show the start point");
         SatNavMapIcon& lrStartIcon = mSatNavMapIcons[liUsedComponents].mIcon;
         lrStartIcon.SetAlpha(mbIsActive ? 100.0f : KF_INACTIVE_ALPHA);
         lrStartIcon.SetRotation(0.0f);
-        lrStartIcon.SetPosition(MapTransform::WorldToDevice(lpStart->mv3Position, true));
+        lrStartIcon.SetPosition(MapTransform::WorldToDevice(lpStart->GetPosition(), true));
         lrStartIcon.SetState(MapIconBrnBase::E_ICONSTATE_CRASHNAV_ONLINE_START_POINT);
         lrStartIcon.Update();
         ++liUsedComponents;
@@ -1794,24 +1794,24 @@ void MapIconManager::UpdateCrashNavIcons()
     if (mbShowingOnlineRoute && lbLightTriggerValid && miSelectedCheckpoint > 0)
     {
         // ARTIST 0x82521528: route-head marker, resolved by the selected light-trigger id.
-        const SatNavEventDisplayInfo* lpStart =
-            mpGuiCache->GetPresetEventDisplayInfo(mSelectedLightTriggerID);
+        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpStart =
+            mpGuiCache->GetEventStartInfoFromLightTriggerID(mSelectedLightTriggerID);
         CrashNavMapIcon& lrStartIcon = mCrashNavIcons[0].mIcon;
         lrStartIcon.SetAlpha(mbIsActive ? 100.0f : KF_INACTIVE_ALPHA);
         lrStartIcon.SetRotation(0.0f);
-        lrStartIcon.SetPosition(MapTransform::WorldToDevice(lpStart->mv3Position, true));
+        lrStartIcon.SetPosition(MapTransform::WorldToDevice(lpStart->GetPosition(), true));
         lrStartIcon.SetState(MapIconBrnBase::E_ICONSTATE_CRASHNAV_ONLINE_START_POINT);
         lrStartIcon.Update();
         liExtraIcons = 1;
     }
     else if ((mbShowingPreRaceRoute || mbShowingCrashNavRoute) && muSelectedJunctionID != 0)
     {
-        const SatNavEventDisplayInfo* lpStart =
+        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpStart =
             mpGuiCache->GetEventStartInfoFromJunctionID(muSelectedJunctionID);
         CrashNavMapIcon& lrStartIcon = mCrashNavIcons[0].mIcon;
         lrStartIcon.SetAlpha(mbIsActive ? 100.0f : KF_INACTIVE_ALPHA);
         lrStartIcon.SetRotation(0.0f);
-        lrStartIcon.SetPosition(MapTransform::WorldToDevice(lpStart->mv3Position, true));
+        lrStartIcon.SetPosition(MapTransform::WorldToDevice(lpStart->GetPosition(), true));
         lrStartIcon.SetState(mbShowingCrashNavRoute
             ? MapIconBrnBase::E_ICONSTATE_CRASHNAV_CUSTOMRENDERED_START_POINT
             : MapIconBrnBase::E_ICONSTATE_CRASHNAV_PRERACE_START_POINT);
@@ -2119,14 +2119,14 @@ void MapIconManager::UpdateCrashNavIcons()
     if (mbShowingOnlineRoute && lbLightTriggerValid && miSelectedCheckpoint == 0)
     {
         // ARTIST 0x82522398: while editing the start, append that marker after route records.
-        const SatNavEventDisplayInfo* lpStart =
-            mpGuiCache->GetPresetEventDisplayInfo(mSelectedLightTriggerID);
+        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpStart =
+            mpGuiCache->GetEventStartInfoFromLightTriggerID(mSelectedLightTriggerID);
         CGS_ASSERT(liUsedComponents < miMaxNumberIcons,
                    "Run out of icons to show the start point");
         CrashNavMapIcon& lrStartIcon = mCrashNavIcons[liUsedComponents].mIcon;
         lrStartIcon.SetAlpha(mbIsActive ? 100.0f : KF_INACTIVE_ALPHA);
         lrStartIcon.SetRotation(0.0f);
-        lrStartIcon.SetPosition(MapTransform::WorldToDevice(lpStart->mv3Position, true));
+        lrStartIcon.SetPosition(MapTransform::WorldToDevice(lpStart->GetPosition(), true));
         lrStartIcon.SetState(MapIconBrnBase::E_ICONSTATE_CRASHNAV_ONLINE_START_POINT);
         lrStartIcon.Update();
         ++liUsedComponents;

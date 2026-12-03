@@ -1156,10 +1156,10 @@ namespace
             if (liSelectedIndex == -1 || liSelectedIndex == 0)
             {
                 const OnlineModeEvent* lpPreset = mpGuiCache->GetPresetEvent(liIndex);
-                const SatNavEventDisplayInfo* lpEventStart =
-                    mpGuiCache->GetPresetEventDisplayInfo(lpPreset->GetTrafficLightTriggerId());
+                const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =
+                    mpGuiCache->GetEventStartInfoFromLightTriggerID(lpPreset->GetTrafficLightTriggerId());
                 CGS_ASSERT_AT(lpEventStart != 0, "lpEventStart", CGS_ARTIST_FILE, 1995);
-                lv3Position = lpEventStart->mv3Position;
+                lv3Position = lpEventStart->GetPosition();
             }
             else
             {
@@ -1174,18 +1174,18 @@ namespace
         if (meSubState == E_SUBSTATE_SELECTING_PRESET_EVENT)
         {
             const OnlineModeEvent* lpPreset = mpGuiCache->GetPresetEvent(liIndex);
-            const SatNavEventDisplayInfo* lpEventStart =
-                mpGuiCache->GetPresetEventDisplayInfo(lpPreset->GetTrafficLightTriggerId());
+            const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =
+                mpGuiCache->GetEventStartInfoFromLightTriggerID(lpPreset->GetTrafficLightTriggerId());
             CGS_ASSERT_AT(lpEventStart != 0, "lpEventStart", CGS_ARTIST_FILE, 2012);
-            return lpEventStart->mv3Position;
+            return lpEventStart->GetPosition();
         }
 
         if (liIndex == 0)
         {
-            const SatNavEventDisplayInfo* lpEventStart = mpGuiCache->GetPresetEventDisplayInfo(
+            const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart = mpGuiCache->GetEventStartInfoFromLightTriggerID(
                 mSelectRoutes.GetStartLightTriggerID(mSelectRoutes.GetCurrentRound()));
             CGS_ASSERT_AT(lpEventStart != 0, "lpEventStart", CGS_ARTIST_FILE, 2023);
-            return lpEventStart->mv3Position;
+            return lpEventStart->GetPosition();
         }
 
         GuiEventUpdateSatNav::SatNavIconInfo lIconInfo;
@@ -1238,10 +1238,10 @@ namespace
             const SelectRoutes::EMenuItemType leMenuType = mSelectRoutes.GetCurrentMenuItemType();
             if (leMenuType == SelectRoutes::E_MENU_ITEM_TYPE_START_POINT)
             {
-                const SatNavEventDisplayInfo* lpEventStart = mpGuiCache->GetPresetEventDisplayInfo(
+                const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart = mpGuiCache->GetEventStartInfoFromLightTriggerID(
                     mSelectRoutes.GetStartLightTriggerID(mSelectRoutes.GetCurrentRound()));
                 CGS_ASSERT_AT(lpEventStart != 0, "lpEventStart", CGS_ARTIST_FILE, 2189);
-                lv3WorldPosition = lpEventStart->mv3Position;
+                lv3WorldPosition = lpEventStart->GetPosition();
                 mCursor.SetActive();
                 lbPlaceCursor = true;
             }
@@ -1266,10 +1266,10 @@ namespace
         {
             const OnlineModeEvent* lpPreset = mpGuiCache->GetPresetEventFromEventID(muCurrentPresetEventID);
             CGS_ASSERT(lpPreset != 0, "lpPresetEvent");
-            const SatNavEventDisplayInfo* lpEventStart =
-                mpGuiCache->GetPresetEventDisplayInfo(lpPreset->GetTrafficLightTriggerId());
+            const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =
+                mpGuiCache->GetEventStartInfoFromLightTriggerID(lpPreset->GetTrafficLightTriggerId());
             CGS_ASSERT(lpEventStart != 0, "lpEventStart");
-            lv3WorldPosition = lpEventStart->mv3Position;
+            lv3WorldPosition = lpEventStart->GetPosition();
             lbPlaceCursor = true;
         }
 
@@ -1313,8 +1313,8 @@ namespace
 
         CGS_ASSERT(liNumTrackedItems <= 64,
                    "lSetTrackerEvent.miNumTrackedItems <= GuiTracker::KI_TRACKER_STACK_SIZE");
-        const SatNavEventDisplayInfo* lpEventStart =
-            mpGuiCache->GetPresetEventDisplayInfo(luStartTriggerId);
+        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =
+            mpGuiCache->GetEventStartInfoFromLightTriggerID(luStartTriggerId);
         CGS_ASSERT(lpEventStart != 0, "lpEventStart");
 
         GuiEventSetActiveLandmarks lActiveLandmarks;
@@ -1325,9 +1325,9 @@ namespace
 
         GuiTracker::TrackerInformation& lrStart = lSetTrackerEvent.mTrackedDataInfo[0];
         lrStart.meIconType = GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_JUNCTION;
-        lrStart.mv3Position = lpEventStart->mv3Position;
-        lrStart.muTargetSectionId = static_cast<u16>(lpEventStart->mi16AISectionIndex);
-        lrStart.mTargetJunctionId = lpEventStart->muJunctionId;
+        lrStart.mv3Position = lpEventStart->GetPosition();
+        lrStart.muTargetSectionId = static_cast<u16>(lpEventStart->GetSectionIndex());
+        lrStart.mTargetJunctionId = lpEventStart->GetJunctionID();
         lrStart.mTargetLandmarkIndex = 0;
 
         for (s32 liCheckpoint = 1; liCheckpoint < liNumTrackedItems; ++liCheckpoint)
@@ -1400,13 +1400,13 @@ namespace
             }
             else
             {
-                const SatNavEventDisplayInfo* lpEventStart =
-                    mpGuiCache->GetProfileEventDisplayInfo(luEventId);
-                if (lpEventStart->muLightTriggerId !=
+                const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =
+                    mpGuiCache->GetEventStartInfoFromEventID(luEventId);
+                if (lpEventStart->GetLightTriggerID() !=
                     mSelectRoutes.GetStartLightTriggerID(mSelectRoutes.GetCurrentRound()))
                 {
                     mSelectRoutes.SetStartLightTriggerID(mSelectRoutes.GetCurrentRound(),
-                                                         lpEventStart->muLightTriggerId);
+                                                         lpEventStart->GetLightTriggerID());
                     SetActiveLandmarks();
                     PostAudio(mpStateInterface, "CodeMapScrollEnd");
                 }
@@ -1535,11 +1535,11 @@ namespace
                 u32 luEventStart = 0;
                 do
                 {
-                    const SatNavEventDisplayInfo* lpEventStart = mpGuiCache->GetEventStart(luEventStart);
+                    const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart = mpGuiCache->GetEventStartInfoFromIndex(luEventStart);
                     CGS_ASSERT_AT(lpEventStart, "lpEventStart", CGS_ARTIST_FILE, 1096);
-                    if (IsWithinRouteExclusion(&lpEventStart->mv3Position, &lFirstCheckpointInfo.GetPositionLane()))
+                    if (IsWithinRouteExclusion(&lpEventStart->GetPosition(), &lFirstCheckpointInfo.GetPositionLane()))
                     {
-                        lauIconsToIgnore[liNumIconsToIgnore++] = lpEventStart->muEventInstanceId;
+                        lauIconsToIgnore[liNumIconsToIgnore++] = lpEventStart->GetEventID();
                         CGS_ASSERT(liNumIconsToIgnore <= GuiEventDrawEventIcons::KI_MAX_ICONS_TO_IGNORE,
                             "liNumIconsToIgnore <= GuiEventDrawEventIcons::KI_MAX_ICONS_TO_IGNORE");
                     }
@@ -1602,7 +1602,7 @@ namespace
             if (leMenuType == SelectRoutes::E_MENU_ITEM_TYPE_FINISH_POINT)
             {
                 // Finish-point editing additionally hides finish points near the start.
-                const SatNavEventDisplayInfo* lpEventStart = mpGuiCache->GetPresetEventDisplayInfo(
+                const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart = mpGuiCache->GetEventStartInfoFromLightTriggerID(
                     mSelectRoutes.GetStartLightTriggerID(mSelectRoutes.GetCurrentRound()));
                 CGS_ASSERT_AT(lpEventStart, "lpEventStart", CGS_ARTIST_FILE, 1154);
                 if (static_cast<s32>(mpGuiCache->GetNumOnlineFinishPoints()) > 0)
@@ -1612,7 +1612,7 @@ namespace
                     {
                         GuiEventUpdateSatNav::SatNavIconInfo lFinishInfo;
                         mpGuiCache->GetOnlineFinishPoint(liFinishPoint, &lFinishInfo);
-                        if (IsWithinRouteExclusion(&lFinishInfo.GetPositionLane(), &lpEventStart->mv3Position))
+                        if (IsWithinRouteExclusion(&lFinishInfo.GetPositionLane(), &lpEventStart->GetPosition()))
                         {
                             lauIconsToIgnore[liNumIconsToIgnore++] = static_cast<u32>(static_cast<s32>(lFinishInfo.GetLandmarkIndexHalf()));
                             CGS_ASSERT_AT(liNumIconsToIgnore <= GuiEventDrawEventIcons::KI_MAX_ICONS_TO_IGNORE,
@@ -1628,7 +1628,7 @@ namespace
             else if (mSelectRoutes.GetCurrentlySelectedCheckpointIndex() == liPreviousCheckpointOffset)
             {
                 // The first checkpoint additionally excludes every landmark near the start.
-                const SatNavEventDisplayInfo* lpEventStart = mpGuiCache->GetPresetEventDisplayInfo(
+                const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart = mpGuiCache->GetEventStartInfoFromLightTriggerID(
                     mSelectRoutes.GetStartLightTriggerID(mSelectRoutes.GetCurrentRound()));
                 CGS_ASSERT_AT(lpEventStart, "lpEventStart", CGS_ARTIST_FILE, 1186);
                 if (mpGuiCache->GetWorldDataController()->GetTotalNumberOfLandmarks() > 0)
@@ -1638,7 +1638,7 @@ namespace
                     {
                         GuiEventUpdateSatNav::SatNavIconInfo lLandmarkInfo;
                         mpGuiCache->GetLandmarkInfoAtPositionInList(liLandmark, &lLandmarkInfo);
-                        if (IsWithinRouteExclusion(&lLandmarkInfo.GetPositionLane(), &lpEventStart->mv3Position))
+                        if (IsWithinRouteExclusion(&lLandmarkInfo.GetPositionLane(), &lpEventStart->GetPosition()))
                         {
                             lauIconsToIgnore[liNumIconsToIgnore++] = static_cast<u32>(static_cast<s32>(lLandmarkInfo.GetLandmarkIndexHalf()));
                             CGS_ASSERT_AT(liNumIconsToIgnore <= GuiEventDrawEventIcons::KI_MAX_ICONS_TO_IGNORE,

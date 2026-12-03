@@ -465,12 +465,12 @@ void SatNavRenderer::GetIconInformation(u32 luIndex, IconRendererSatNavIconInfo*
         const BrnProgression::ProfileEvent* const lpProfileEvent = mpGuiCache->GetProfileEvent(luIndex);
         const u32 luEventId = lpProfileEvent->GetID();
 
-        const SatNavEventDisplayInfo* const lpDisplay = mpGuiCache->GetProfileEventDisplayInfo(luEventId);
+        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* const lpDisplay = mpGuiCache->GetEventStartInfoFromEventID(luEventId);
 
         WorldDataController* const lpWdc = mpGuiCache->GetWorldDataController();
         const BrnProgression::RaceEventData* const lpEventInfo = lpWdc->GetEventInfoFromEventId(luEventId);
 
-        lpInfo->mv3Position = lpDisplay->mv3Position;
+        lpInfo->mv3Position = lpDisplay->GetPosition();
         lpInfo->miEventId   = static_cast<s32>(luEventId);
 
         const u32 luIconRow = KAU_EVENTTYPE_TO_ICONROW[lpEventInfo->GetEventTypeByte()];
@@ -501,15 +501,15 @@ void SatNavRenderer::GetIconInformation(u32 luIndex, IconRendererSatNavIconInfo*
         const BrnGameState::GameStateModuleIO::SpecificGameModeEventInterface::Event* const lpPresetEvent = mpGuiCache->GetPresetEvent(static_cast<s32>(luIndex));
         const u32 luLookupId = lpPresetEvent->GetTrafficLightTriggerId();          // presetEvent[+0x20]
 
-        const SatNavEventDisplayInfo* const lpDisplay = mpGuiCache->GetPresetEventDisplayInfo(luLookupId);
+        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* const lpDisplay = mpGuiCache->GetEventStartInfoFromLightTriggerID(luLookupId);
 
         // The WDC lookup uses the display record's own event-instance id (X360 reads
         // display[+0x18]), NOT the preset event's position-lookup id.
         WorldDataController* const lpWdc = mpGuiCache->GetWorldDataController();
         const BrnProgression::RaceEventData* const lpEventInfo =
-            lpWdc->GetEventInfoFromEventId(lpDisplay->muEventInstanceId);
+            lpWdc->GetEventInfoFromEventId(lpDisplay->GetEventID());
 
-        lpInfo->mv3Position      = lpDisplay->mv3Position;
+        lpInfo->mv3Position      = lpDisplay->GetPosition();
         lpInfo->miEventId        = lpPresetEvent->GetEventID();     // presetEvent[+0x28]
         lpInfo->meSatNavIconType = E_SATNAVICON_EVENT_NOTATTEMPTED;
         break;
@@ -649,8 +649,8 @@ void SatNavRenderer::RefreshSatNavIconInfo(s32 liEventId)
     }
 
     // Not cached -> append a fresh entry.
-    const SatNavEventDisplayInfo* const lpDisplay =
-        mpGuiCache->GetProfileEventDisplayInfo(static_cast<u32>(liEventId));
+    const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* const lpDisplay =
+        mpGuiCache->GetEventStartInfoFromEventID(static_cast<u32>(liEventId));
 
     WorldDataController* const lpWdc = mpGuiCache->GetWorldDataController();
     if (lpWdc == 0)
@@ -729,7 +729,7 @@ void SatNavRenderer::RefreshSatNavIconInfo(s32 liEventId)
 
     if (lpDisplay != 0)
     {
-        lIcon.mv3Position = lpDisplay->mv3Position;
+        lIcon.mv3Position = lpDisplay->GetPosition();
     }
     else
     {

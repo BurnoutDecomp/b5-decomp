@@ -130,7 +130,7 @@ void FriendsListComponent::Construct(const char* /*lacName*/, CgsGui::StateInter
         maeAvailableShortcutOptions[i] = E_SHORTCUT_OPTIONS_COUNT;
 
     maeAvailableShortcutBranchOptions[0] = maeAvailableShortcutBranchOptions[1] = maeAvailableShortcutBranchOptions[2] = 15;
-    meListType = E_LIST_TYPE_FRIENDS;   meCurrentState = 0;   meBranchState = 0;
+    meListType = E_LIST_TYPE_FRIENDS;   meCurrentState = 0;   meBranchState = E_FRIENDLISTBRANCH_INVISIBLE;
     miCurrentlyActiveSlots = 0;   miCurrentlyHighlightedSlot = 0;   miCurrentlyHighlightedOption = 0;
     miCurrentlyHighlightedBranch = 0;
     miTotalOptions = 0;
@@ -199,7 +199,7 @@ void FriendsListComponent::TransitionCompleteCallback(void* lpUserData)
     {
         lrSelf.miCurrentlyHighlightedSlot = 0;
         lrSelf.miCurrentlyHighlightedOption = 0;
-        lrSelf.meBranchState = 0;
+        lrSelf.meBranchState = FriendsListComponent::E_FRIENDLISTBRANCH_INVISIBLE;
         lrSelf.mbTriggerHideFriendsList = 1;
         lrSelf.meCurrentState = 0;
     }
@@ -288,7 +288,7 @@ bool FriendsListComponent::MoveHighlightDueToBranchOpen()
         return true;
     }
 
-    meBranchState = 0;
+    meBranchState = E_FRIENDLISTBRANCH_INVISIBLE;
     mCurrentlySelectedName.Clear();
     if (miCurrentlyHighlightedOption >= static_cast<s32>(miTotalOptions))
         miCurrentlyHighlightedOption = static_cast<s8>(miTotalOptions - 1);
@@ -373,21 +373,33 @@ void FriendsListComponent::BuildShortcutOptions()
 // @0x824234B8 WithdrawBranches ---------------------------------------------------------
 void FriendsListComponent::WithdrawBranches()
 {
-    s32 leTarget;
-    switch (meBranchState)                                          // switch(me-7) @0x824234DC
+    // ARTIST 0x824234DC: switch (meBranchState - FIRST_OF_ONE); each arm retires the branch the way it
+    // came in (ONE/TWO/THREE_OUT) with a dirty snapshot in between, and every path clears the
+    // selected name (0x82423538; DWARF h:396 mCurrentlySelectedName at +0x884).
+    switch (meBranchState)
     {
-        case E_FRIENDLISTBRANCH_FIRST_OF_ONE:    leTarget = E_FRIENDLISTBRANCH_ONE_OUT;   break;
-        case E_FRIENDLISTBRANCH_FIRST_OF_TWO:
-        case E_FRIENDLISTBRANCH_SECOND_OF_TWO:   leTarget = E_FRIENDLISTBRANCH_TWO_OUT;   break;
-        case E_FRIENDLISTBRANCH_FIRST_OF_THREE:
-        case E_FRIENDLISTBRANCH_SECOND_OF_THREE:
-        case E_FRIENDLISTBRANCH_THIRD_OF_THREE:  leTarget = E_FRIENDLISTBRANCH_THREE_OUT; break;
-        default: return;
+    case E_FRIENDLISTBRANCH_FIRST_OF_ONE:
+        meBranchState = E_FRIENDLISTBRANCH_ONE_OUT;
+        SetDirty();
+        meBranchState = E_FRIENDLISTBRANCH_INVISIBLE;
+        break;
+    case E_FRIENDLISTBRANCH_FIRST_OF_TWO:
+    case E_FRIENDLISTBRANCH_SECOND_OF_TWO:
+        meBranchState = E_FRIENDLISTBRANCH_TWO_OUT;
+        SetDirty();
+        meBranchState = E_FRIENDLISTBRANCH_INVISIBLE;
+        break;
+    case E_FRIENDLISTBRANCH_FIRST_OF_THREE:
+    case E_FRIENDLISTBRANCH_SECOND_OF_THREE:
+    case E_FRIENDLISTBRANCH_THIRD_OF_THREE:
+        meBranchState = E_FRIENDLISTBRANCH_THREE_OUT;
+        SetDirty();
+        meBranchState = E_FRIENDLISTBRANCH_INVISIBLE;
+        break;
+    default:
+        break;
     }
-    meBranchState = leTarget;                                       // @0x8242352C
-    SetDirty();
-    meBranchState = E_FRIENDLISTBRANCH_INVISIBLE;                   // @0x82423534
-    miCurrentlyHighlightedBranch = 0;                              // @0x82423538
+    mCurrentlySelectedName.Clear();
 }
 
 // @0x82422CB0 SetEntryData ---------------------------------------------------------------
@@ -469,7 +481,7 @@ void FriendsListComponent::HandleNotConnected()
     miCurrentlyHighlightedSlot = 0;                                     // @0x8242B970
     miCurrentlyActiveSlots = 1;                                    // @0x8242B978
     miCurrentlyHighlightedOption = 0;                                        // @0x8242B97C
-    meBranchState = 0;                                           // @0x8242B980
+    meBranchState = E_FRIENDLISTBRANCH_INVISIBLE;                                           // @0x8242B980
     SetEntryData(0, "FRIENDSLIST_NOT_CONNECTED",
                  FriendsListEntry::E_FRIENDLISTENTRYSTATE_YOUOFFLINE,
                  true);                                          // status 1 (`li r6, 1` @0x8242B96C)
@@ -935,7 +947,7 @@ const char* const KAPC_SHORTCUT_TEXT[] = {
     "ONLINE_EASY_DRIVE_SHORTCUTS_SETTINGS",
 };
 // ARTIST 0x82f24dd0
-const char* const KAPC_SHORTCUT_BRANCH_TEXT[] = {
+const char* KAPC_SHORTCUT_BRANCH_TEXT[] = {
     "$ONLINE_EASY_DRIVE_SHORTCUTS_RR_OFF",
     "$ONLINE_EASY_DRIVE_SHORTCUTS_RR_TIME",
     "$ONLINE_EASY_DRIVE_SHORTCUTS_RR_CRASH",
@@ -1053,7 +1065,7 @@ void FriendsListComponent::ShowShortcutList()
     miCurrentlyHighlightedOption = 0;
     meListType = E_LIST_TYPE_SHORTCUTS;
     meCurrentState = 1;
-    meBranchState = 0;
+    meBranchState = E_FRIENDLISTBRANCH_INVISIBLE;
     SetDirty();
     GuiEventFriendListShowing lFriendListShowingEvent;   // DWARF local (e.g. cpp:2069)
     lFriendListShowingEvent.mbNowShowing = true;
@@ -1075,7 +1087,7 @@ void FriendsListComponent::ShowChallengesList()
     miCurrentlyHighlightedOption = 0;
     meListType = E_LIST_TYPE_CHALLENGES;
     meCurrentState = 1;
-    meBranchState = 0;
+    meBranchState = E_FRIENDLISTBRANCH_INVISIBLE;
     SetDirty();
     GuiEventFriendListShowing lFriendListShowingEvent;   // DWARF local (e.g. cpp:2069)
     lFriendListShowingEvent.mbNowShowing = true;
@@ -1349,15 +1361,15 @@ void FriendsListComponent::ReshowShortcuts()
 // ARTIST 0x82442FF0.
 void FriendsListComponent::EndWait()
 {
-    mpGuiCache->muFriendsPanelBranchMirror = 0;
+    mpGuiCache->SetFriendsListWaitReason(GuiCache::E_FRIENDS_LIST_WAIT_REASON_NONE);
     if (meBranchState != 0)
     {
-        meBranchState = 0;
+        meBranchState = E_FRIENDLISTBRANCH_INVISIBLE;
         HandleTableInteraction(40);
     }
     if (meCurrentState != 0 && miTotalOptions == 0 && !mpGuiCache->IsOnlineStartInProgress())
     {
-        meBranchState = 0;
+        meBranchState = E_FRIENDLISTBRANCH_INVISIBLE;
         miCurrentlyHighlightedSlot = 1;
         miCurrentlyActiveSlots = 2;
         miCurrentlyHighlightedOption = 1;
@@ -1368,8 +1380,9 @@ void FriendsListComponent::EndWait()
 }
 
 namespace {
-// ARTIST 0x82F24D9C / 0x82F24E88 (17 friend-entry states).
-const char* const KAPC_FRIEND_BRANCH_TEXT[] = {
+// ARTIST 0x82F24D9C: the branch menu's labels, a .data table of string pointers (ARTIST reloads each
+// pointer, `lwzx r4, r10, r29` @0x824230F8): non-const pointers, as the DWARF `const char *[]` form.
+const char* KAPC_FRIEND_BRANCH_TEXT[] = {
     "",
     "$FRIENDSLIST_ALREADY_IN_GAME",
     "$FRIENDSLIST_SIGN_IN",
@@ -1384,126 +1397,338 @@ const char* const KAPC_FRIEND_BRANCH_TEXT[] = {
     "$FRIENDSLIST_REVOKE_IN_PROGRESS",
     "$FRIENDSLIST_DECLINE_IN_PROGRESS",
 };
-const s32 KAA_FRIEND_BRANCHES[17][3] = {
-    {0, 0, 0},
-    {2, 0, 0},
-    {0, 0, 0},
-    {3, 0, 0},
-    {3, 1, 0},
-    {3, 0, 0},
-    {4, 5, 3},
-    {4, 3, 0},
-    {5, 3, 0},
-    {3, 0, 0},
-    {7, 9, 3},
-    {8, 3, 0},
-    {5, 8, 3},
-    {3, 0, 0},
-    {10, 0, 0},
-    {11, 0, 0},
-    {12, 0, 0},
+
+// ARTIST 0x82F24E88 (.data, 17 entries, one per FriendsListEntry state up to DECLINEINPROGRESS): an
+// array of POINTERS to the per-state option rows (ARTIST loads the row pointer, then the option:
+// `lwzx r9, r27, r28 / lwzx r10, r10, r9` @0x82422F78), so the rows are separate arrays, not a 2D
+// table. They sit in .rdata at 0x8204C0F8.. (12 bytes each, definition order); states DISABLED,
+// FRIENDOFFLINE and NOMULTIPLAYERPRIVILEGE share the row at 0x8204C128, the others have their own.
+// PROVISIONAL NAME: no DWARF/PS3/SDK name found for the table or its rows; ARTIST 0x8204C0F8..0x8204C1A0.
+const FriendsListComponent::EBranchOptions KAA_FRIEND_BRANCHES_INVISIBLE[3] =
+    { FriendsListComponent::E_BRANCHOPTION_INVISIBLE, FriendsListComponent::E_BRANCHOPTION_INVISIBLE, FriendsListComponent::E_BRANCHOPTION_INVISIBLE };            // 0x8204C0F8
+const FriendsListComponent::EBranchOptions KAA_FRIEND_BRANCHES_YOUOFFLINE[3] =
+    { FriendsListComponent::E_BRANCHOPTION_SIGNIN, FriendsListComponent::E_BRANCHOPTION_INVISIBLE, FriendsListComponent::E_BRANCHOPTION_INVISIBLE };               // 0x8204C104
+const FriendsListComponent::EBranchOptions KAA_FRIEND_BRANCHES_NOFRIENDS[3] =
+    { FriendsListComponent::E_BRANCHOPTION_INVISIBLE, FriendsListComponent::E_BRANCHOPTION_INVISIBLE, FriendsListComponent::E_BRANCHOPTION_INVISIBLE };            // 0x8204C110
+const FriendsListComponent::EBranchOptions KAA_FRIEND_BRANCHES_FRIENDINLOBBY[3] =
+    { FriendsListComponent::E_BRANCHOPTION_GAMERPROFILE, FriendsListComponent::E_BRANCHOPTION_FRIEND_IN_LOBBY, FriendsListComponent::E_BRANCHOPTION_INVISIBLE }; // 0x8204C11C
+const FriendsListComponent::EBranchOptions KAA_FRIEND_BRANCHES_PROFILE_ONLY[3] =
+    { FriendsListComponent::E_BRANCHOPTION_GAMERPROFILE, FriendsListComponent::E_BRANCHOPTION_INVISIBLE, FriendsListComponent::E_BRANCHOPTION_INVISIBLE };        // 0x8204C128
+const FriendsListComponent::EBranchOptions KAA_FRIEND_BRANCHES_FRIENDJOINABLE[3] =
+    { FriendsListComponent::E_BRANCHOPTION_SENDINVITE, FriendsListComponent::E_BRANCHOPTION_JOINGAME, FriendsListComponent::E_BRANCHOPTION_GAMERPROFILE };       // 0x8204C134
+const FriendsListComponent::EBranchOptions KAA_FRIEND_BRANCHES_FRIENDNOTJOINABLE[3] =
+    { FriendsListComponent::E_BRANCHOPTION_SENDINVITE, FriendsListComponent::E_BRANCHOPTION_GAMERPROFILE, FriendsListComponent::E_BRANCHOPTION_INVISIBLE };     // 0x8204C140
+const FriendsListComponent::EBranchOptions KAA_FRIEND_BRANCHES_FRIENDSENTJOINABLE[3] =
+    { FriendsListComponent::E_BRANCHOPTION_JOINGAME, FriendsListComponent::E_BRANCHOPTION_GAMERPROFILE, FriendsListComponent::E_BRANCHOPTION_INVISIBLE };       // 0x8204C14C
+const FriendsListComponent::EBranchOptions KAA_FRIEND_BRANCHES_FRIENDSENTNOTJOINABLE[3] =
+    { FriendsListComponent::E_BRANCHOPTION_GAMERPROFILE, FriendsListComponent::E_BRANCHOPTION_INVISIBLE, FriendsListComponent::E_BRANCHOPTION_INVISIBLE };        // 0x8204C158
+const FriendsListComponent::EBranchOptions KAA_FRIEND_BRANCHES_FRIENDRECEIVED[3] =
+    { FriendsListComponent::E_BRANCHOPTION_ACCEPTINVITE, FriendsListComponent::E_BRANCHOPTION_DECLINEINVITE, FriendsListComponent::E_BRANCHOPTION_GAMERPROFILE }; // 0x8204C164
+const FriendsListComponent::EBranchOptions KAA_FRIEND_BRANCHES_FRIENDNOTINVITABLENOTJOINABLE[3] =
+    { FriendsListComponent::E_BRANCHOPTION_CANTINVITE, FriendsListComponent::E_BRANCHOPTION_GAMERPROFILE, FriendsListComponent::E_BRANCHOPTION_INVISIBLE };     // 0x8204C170
+const FriendsListComponent::EBranchOptions KAA_FRIEND_BRANCHES_FRIENDNOTINVITABLEJOINABLE[3] =
+    { FriendsListComponent::E_BRANCHOPTION_JOINGAME, FriendsListComponent::E_BRANCHOPTION_CANTINVITE, FriendsListComponent::E_BRANCHOPTION_GAMERPROFILE };      // 0x8204C17C
+const FriendsListComponent::EBranchOptions KAA_FRIEND_BRANCHES_INVITEINPROGRESS[3] =
+    { FriendsListComponent::E_BRANCHOPTION_INVITEINPROGRESS, FriendsListComponent::E_BRANCHOPTION_INVISIBLE, FriendsListComponent::E_BRANCHOPTION_INVISIBLE };   // 0x8204C188
+const FriendsListComponent::EBranchOptions KAA_FRIEND_BRANCHES_REVOKEINPROGRESS[3] =
+    { FriendsListComponent::E_BRANCHOPTION_REVOKEINPROGRESS, FriendsListComponent::E_BRANCHOPTION_INVISIBLE, FriendsListComponent::E_BRANCHOPTION_INVISIBLE };   // 0x8204C194
+const FriendsListComponent::EBranchOptions KAA_FRIEND_BRANCHES_DECLINEINPROGRESS[3] =
+    { FriendsListComponent::E_BRANCHOPTION_DECLINEINPROGRESS, FriendsListComponent::E_BRANCHOPTION_INVISIBLE, FriendsListComponent::E_BRANCHOPTION_INVISIBLE }; // 0x8204C1A0
+
+const FriendsListComponent::EBranchOptions* KAA_FRIEND_BRANCHES[17] = {
+    KAA_FRIEND_BRANCHES_INVISIBLE,               // E_FRIENDLISTENTRYSTATE_INVISIBLE
+    KAA_FRIEND_BRANCHES_YOUOFFLINE,              // YOUOFFLINE
+    KAA_FRIEND_BRANCHES_NOFRIENDS,               // NOFRIENDS
+    KAA_FRIEND_BRANCHES_PROFILE_ONLY,            // DISABLED
+    KAA_FRIEND_BRANCHES_FRIENDINLOBBY,           // FRIENDINLOBBY
+    KAA_FRIEND_BRANCHES_PROFILE_ONLY,            // FRIENDOFFLINE
+    KAA_FRIEND_BRANCHES_FRIENDJOINABLE,          // FRIENDJOINABLE
+    KAA_FRIEND_BRANCHES_FRIENDNOTJOINABLE,       // FRIENDNOTJOINABLE
+    KAA_FRIEND_BRANCHES_FRIENDSENTJOINABLE,      // FRIENDSENTJOINABLE
+    KAA_FRIEND_BRANCHES_FRIENDSENTNOTJOINABLE,   // FRIENDSENTNOTJOINABLE
+    KAA_FRIEND_BRANCHES_FRIENDRECEIVED,          // FRIENDRECEIVED
+    KAA_FRIEND_BRANCHES_FRIENDNOTINVITABLENOTJOINABLE, // FRIENDNOTINVITABLENOTJOINABLE
+    KAA_FRIEND_BRANCHES_FRIENDNOTINVITABLEJOINABLE,    // FRIENDNOTINVITABLEJOINABLE
+    KAA_FRIEND_BRANCHES_PROFILE_ONLY,            // NOMULTIPLAYERPRIVILEGE
+    KAA_FRIEND_BRANCHES_INVITEINPROGRESS,        // INVITEINPROGRESS
+    KAA_FRIEND_BRANCHES_REVOKEINPROGRESS,        // REVOKEINPROGRESS
+    KAA_FRIEND_BRANCHES_DECLINEINPROGRESS,       // DECLINEINPROGRESS
 };
 }
 
 // ARTIST 0x82423120.
 void FriendsListComponent::ShowShortcutsBranch()
 {
+    s8 liCurrentBranch;
+    s8 liValidBranchCount = 0;
     CGS_ASSERT_AT(miCurrentlyHighlightedOption < E_SHORTCUT_OPTIONS_COUNT, "miCurrentlyHighlightedOption < E_SHORTCUT_OPTIONS_COUNT", CGS_ARTIST_FILE, 1835);
-    const s32 option = maeAvailableShortcutOptions[miCurrentlyHighlightedOption];
-    CGS_ASSERT_AT(option < E_SHORTCUT_OPTIONS_COUNT, "maeAvailableShortcutOptions[ miCurrentlyHighlightedOption ] < E_SHORTCUT_OPTIONS_COUNT", CGS_ARTIST_FILE, 1836);
-    s32 count = 0;
-    s32 first = -1;
-    switch (option)
+    CGS_ASSERT_AT(maeAvailableShortcutOptions[miCurrentlyHighlightedOption] < E_SHORTCUT_OPTIONS_COUNT, "maeAvailableShortcutOptions[ miCurrentlyHighlightedOption ] < E_SHORTCUT_OPTIONS_COUNT", CGS_ARTIST_FILE, 1836);
+    switch (maeAvailableShortcutOptions[miCurrentlyHighlightedOption])
     {
-    case 1: first = 0; break;
-    case 2: first = 3; break;
-    case 5: first = 6; break;
-    case 6: first = 9; break;
-    case 19:
-        CGS_ASSERT(mpGuiCache->GetOnlineGameModeOptions()->meSecurity >= 0 && mpGuiCache->GetOnlineGameModeOptions()->meSecurity < 3, "Unknown security value");
-        count = 2;
-        maeAvailableShortcutBranchOptions[0] = mpGuiCache->GetOnlineGameModeOptions()->meSecurity == 0 ? 13 : 12;
-        maeAvailableShortcutBranchOptions[1] = mpGuiCache->GetOnlineGameModeOptions()->meSecurity == 2 ? 13 : 14;
+    case E_SHORTCUT_OPTIONS_ROAD_RULES:
+        liValidBranchCount = 3;
+        maeAvailableShortcutBranchOptions[0] = E_SHORTCUT_BRANCHOPTION_ROAD_RULE_OFF;
+        maeAvailableShortcutBranchOptions[1] = E_SHORTCUT_BRANCHOPTION_ROAD_RULE_TIME;
+        maeAvailableShortcutBranchOptions[2] = E_SHORTCUT_BRANCHOPTION_ROAD_RULE_CRASH;
         break;
-    default: CGS_FAIL_AT("Shortcut option doesn't have branches", CGS_ARTIST_FILE, 1952); break;
+    case E_SHORTCUT_OPTIONS_FREEBURN:
+        liValidBranchCount = 3;
+        maeAvailableShortcutBranchOptions[0] = E_SHORTCUT_BRANCHOPTION_FREEBURN_PLAY_NOW;
+        maeAvailableShortcutBranchOptions[1] = E_SHORTCUT_BRANCHOPTION_FREEBURN_CUSTOM_MATCH;
+        maeAvailableShortcutBranchOptions[2] = E_SHORTCUT_BRANCHOPTION_FREEBURN_CREATE;
+        break;
+    case E_SHORTCUT_OPTIONS_UNRANKED:
+        liValidBranchCount = 3;
+        maeAvailableShortcutBranchOptions[0] = E_SHORTCUT_BRANCHOPTION_UNRANKED_PLAY_NOW;
+        maeAvailableShortcutBranchOptions[1] = E_SHORTCUT_BRANCHOPTION_UNRANKED_CUSTOM_MATCH;
+        maeAvailableShortcutBranchOptions[2] = E_SHORTCUT_BRANCHOPTION_UNRANKED_CREATE;
+        break;
+    case E_SHORTCUT_OPTIONS_RANKED:
+        liValidBranchCount = 3;
+        maeAvailableShortcutBranchOptions[0] = E_SHORTCUT_BRANCHOPTION_RANKED_PLAY_NOW;
+        maeAvailableShortcutBranchOptions[1] = E_SHORTCUT_BRANCHOPTION_RANKED_CUSTOM_MATCH;
+        maeAvailableShortcutBranchOptions[2] = E_SHORTCUT_BRANCHOPTION_RANKED_CREATE;
+        break;
+    case E_SHORTCUT_OPTIONS_CHANGE_SECURITY:
+        switch (mpGuiCache->GetOnlineGameModeOptions()->meSecurity)
+        {
+        case 0:   // BrnNetwork::E_GAME_SECURITY_ALLCOMERS
+            maeAvailableShortcutBranchOptions[0] = E_SHORTCUT_BRANCHOPTION_SECURITY_FRIENDS_ONLY;
+            maeAvailableShortcutBranchOptions[1] = E_SHORTCUT_BRANCHOPTION_SECURITY_INVITE_ONLY;
+            liValidBranchCount = 2;
+            break;
+        case 1:   // FRIENDS_ONLY
+            maeAvailableShortcutBranchOptions[0] = E_SHORTCUT_BRANCHOPTION_SECURITY_ALLCOMERS;
+            maeAvailableShortcutBranchOptions[1] = E_SHORTCUT_BRANCHOPTION_SECURITY_INVITE_ONLY;
+            liValidBranchCount = 2;
+            break;
+        case 2:   // INVITE_ONLY
+            maeAvailableShortcutBranchOptions[0] = E_SHORTCUT_BRANCHOPTION_SECURITY_ALLCOMERS;
+            maeAvailableShortcutBranchOptions[1] = E_SHORTCUT_BRANCHOPTION_SECURITY_FRIENDS_ONLY;
+            liValidBranchCount = 2;
+            break;
+        default:
+            CGS_FAIL_STREAM_AT("Unknown security value of " << mpGuiCache->GetOnlineGameModeOptions()->meSecurity << "\n",
+                               CGS_ARTIST_FILE, 1902);
+            break;
+        }
+        break;
+    default:
+        CGS_FAIL_AT("Shortcut option doesn't have branches\n", CGS_ARTIST_FILE, 1910);
+        break;
     }
-    if (first >= 0)
+    switch (liValidBranchCount)
     {
-        count = 3;
-        for (s32 i = 0; i < 3; ++i) maeAvailableShortcutBranchOptions[i] = first + i;
+    case 1:
+        meBranchState = E_FRIENDLISTBRANCH_ONE_IN;
+        SetDirty();
+        meBranchState = E_FRIENDLISTBRANCH_FIRST_OF_ONE;
+        break;
+    case 2:
+        meBranchState = E_FRIENDLISTBRANCH_TWO_IN;
+        SetDirty();
+        meBranchState = E_FRIENDLISTBRANCH_FIRST_OF_TWO;
+        break;
+    case 3:
+        meBranchState = E_FRIENDLISTBRANCH_THREE_IN;
+        SetDirty();
+        meBranchState = E_FRIENDLISTBRANCH_FIRST_OF_THREE;
+        break;
+    default:
+        CGS_FAIL_AT("Invalid number of shortcut branches\n", CGS_ARTIST_FILE, 1952);
+        return;
     }
-    CGS_ASSERT(count >= 1 && count <= 3, "Invalid number of shortcut branches");
-    meBranchState = count * 2 - 1;
-    SetDirty();
-    meBranchState = count == 1 ? 7 : count == 2 ? 8 : 10;
-    mCurrentlySelectedName.macName[0] = 0;
-    for (s32 i = 0; i < 3; ++i)
-        mBranchTextfields[i].SetText(i < count ? KAPC_SHORTCUT_BRANCH_TEXT[maeAvailableShortcutBranchOptions[i]] : "", false);
+    mCurrentlySelectedName.Clear();
+    for (liCurrentBranch = 0; liCurrentBranch < liValidBranchCount; ++liCurrentBranch)
+        mBranchTextfields[liCurrentBranch].SetText(
+            KAPC_SHORTCUT_BRANCH_TEXT[maeAvailableShortcutBranchOptions[liCurrentBranch]], false);
+    for (; liCurrentBranch < 3; ++liCurrentBranch)
+        mBranchTextfields[liCurrentBranch].SetText("", false);
     miCurrentlyHighlightedBranch = 0;
 }
 
 // ARTIST 0x82439040.
-void FriendsListComponent::HandleBranchInteraction(s32 action)
+void FriendsListComponent::HandleBranchInteraction(s32 liButtonId)
 {
-    CGS_ASSERT_AT(meBranchState != 0, "E_FRIENDLISTBRANCH_INVISIBLE != meBranchState", CGS_ARTIST_FILE, 2109);
-    if (action == 37 && (meBranchState == 9 || meBranchState == 11 || meBranchState == 12))
+    CGS_ASSERT_AT(meBranchState != E_FRIENDLISTBRANCH_INVISIBLE, "E_FRIENDLISTBRANCH_INVISIBLE != meBranchState", CGS_ARTIST_FILE, 2109);
+    switch (liButtonId)
     {
-        --meBranchState;
-        --miCurrentlyHighlightedBranch;
-        SetDirty();
-        FriendsAudio(mpStateInterface);
-    }
-    else if (action == 38 && (meBranchState == 8 || meBranchState == 10 || meBranchState == 11))
-    {
-        ++meBranchState;
-        ++miCurrentlyHighlightedBranch;
-        SetDirty();
-        FriendsAudio(mpStateInterface);
-    }
-    else if (action == 39) WithdrawBranches();
-    else if (action == 40)
-    {
+    case 37:   // controller left
+        switch (meBranchState)
+        {
+        case E_FRIENDLISTBRANCH_SECOND_OF_TWO:
+        case E_FRIENDLISTBRANCH_SECOND_OF_THREE:
+        case E_FRIENDLISTBRANCH_THIRD_OF_THREE:
+        {
+            meBranchState--;
+            miCurrentlyHighlightedBranch--;
+            SetDirty();
+            GuiAudioTriggerEvent lAudioTrigger;   // DWARF cpp:2125
+            lAudioTrigger.Construct(2, "", "EasyDriveEntry", "");
+            mpStateInterface->OutputGuiEvent(lAudioTrigger);
+            break;
+        }
+        default:
+            break;
+        }
+        break;
+    case 38:   // controller right
+        switch (meBranchState)
+        {
+        case E_FRIENDLISTBRANCH_FIRST_OF_TWO:
+        case E_FRIENDLISTBRANCH_FIRST_OF_THREE:
+        case E_FRIENDLISTBRANCH_SECOND_OF_THREE:
+        {
+            meBranchState++;
+            miCurrentlyHighlightedBranch++;
+            SetDirty();
+            GuiAudioTriggerEvent lAudioTrigger;   // DWARF cpp:2152
+            lAudioTrigger.Construct(2, "", "EasyDriveEntry", "");
+            mpStateInterface->OutputGuiEvent(lAudioTrigger);
+            break;
+        }
+        default:
+            break;
+        }
+        break;
+    case 39:
+        WithdrawBranches();
+        break;
+    case 40:
         switch (meListType)
         {
         case E_LIST_TYPE_FRIENDS: HandleBranchDPadRightFriends(); break;
         case E_LIST_TYPE_SHORTCUTS: HandleBranchDPadRightShortcuts(); break;
         case E_LIST_TYPE_CHALLENGES: break;
-        default: CGS_FAIL_AT("unknown list type", CGS_ARTIST_FILE, 2197); break;
+        default: CGS_FAIL_AT("unknown list type\n", CGS_ARTIST_FILE, 2197); break;
         }
+        break;
+    default:
+        break;
     }
-    CGS_ASSERT_AT(miCurrentlyHighlightedBranch >= 0 && miCurrentlyHighlightedBranch < 3,
-               "miCurrentlyHighlightedBranch in range", CGS_ARTIST_FILE, 2211);
+    CGS_ASSERT_AT(miCurrentlyHighlightedBranch >= 0, "miCurrentlyHighlightedBranch >= 0", CGS_ARTIST_FILE, 2210);
+    CGS_ASSERT_AT(miCurrentlyHighlightedBranch < 3, "miCurrentlyHighlightedBranch < KI_NUM_BRANCHES", CGS_ARTIST_FILE, 2211);
 }
 
 // ARTIST 0x82438DC0.
 void FriendsListComponent::HandleBranchDPadRightShortcuts()
 {
-    const s32 branch = maeAvailableShortcutBranchOptions[miCurrentlyHighlightedBranch];
-    if (branch >= 0 && branch <= 2)
+    switch (maeAvailableShortcutBranchOptions[miCurrentlyHighlightedBranch])
     {
-        GuiEventRoadRuleModeRequest event = {};
-        const s32 type = branch == 2 ? 1 : 0;
-        memcpy(event.maData, &type, sizeof(type));
-        event.maData[4] = branch != 0;
-        mpStateInterface->OutputGuiEvent(event);
-    }
-    else if (branch >= 3 && branch <= 11)
+    case E_SHORTCUT_BRANCHOPTION_ROAD_RULE_OFF:
     {
-        static const s32 options[] = {0, 1, 2, 5, 6, 7, 8, 9, 10};
-        GuiEventPerformOnlineMainMenuOption event = {};
-        memcpy(event.maData, &options[branch - 3], 4);
-        mpStateInterface->OutputInternalState(event);
+        GuiEventRoadRuleModeRequest lRoadRuleOffRequest;   // DWARF :1545
+        lRoadRuleOffRequest.mbRoadRulesOn = false;
+        lRoadRuleOffRequest.meNewMode = BrnStreetData::E_SCORE_TYPE_TIME;
+        mpStateInterface->OutputGuiEvent(lRoadRuleOffRequest);
+        break;
     }
-    else if (branch >= 12 && branch <= 14)
+    case E_SHORTCUT_BRANCHOPTION_ROAD_RULE_TIME:
     {
-        GuiEventPerformOnlinePauseOption event = {};
-        const s32 option = branch - 2;
-        memcpy(event.maData, &option, 4);
-        mpStateInterface->OutputInternalState(event);
+        GuiEventRoadRuleModeRequest lRoadRuleOffRequest;   // DWARF :1554
+        lRoadRuleOffRequest.mbRoadRulesOn = true;
+        lRoadRuleOffRequest.meNewMode = BrnStreetData::E_SCORE_TYPE_TIME;
+        mpStateInterface->OutputGuiEvent(lRoadRuleOffRequest);
+        break;
     }
-    else CGS_FAIL_AT("Unknown branch option", CGS_ARTIST_FILE, 1669);
+    case E_SHORTCUT_BRANCHOPTION_ROAD_RULE_CRASH:
+    {
+        GuiEventRoadRuleModeRequest lRoadRuleOffRequest;   // DWARF :1563
+        lRoadRuleOffRequest.mbRoadRulesOn = true;
+        lRoadRuleOffRequest.meNewMode = BrnStreetData::E_SCORE_TYPE_CRASH;
+        mpStateInterface->OutputGuiEvent(lRoadRuleOffRequest);
+        break;
+    }
+    case E_SHORTCUT_BRANCHOPTION_FREEBURN_PLAY_NOW:
+    {
+        GuiEventPerformOnlineMainMenuOption lEvent;   // DWARF :1572
+        lEvent.meMainMenuOption = GuiEventPerformOnlineMainMenuOption::E_MAIN_MENU_OPTIONS_FREEBURN_PLAY_NOW;
+        mpStateInterface->OutputInternalState(lEvent);
+        break;
+    }
+    case E_SHORTCUT_BRANCHOPTION_FREEBURN_CUSTOM_MATCH:
+    {
+        GuiEventPerformOnlineMainMenuOption lEvent;   // DWARF :1580
+        lEvent.meMainMenuOption = GuiEventPerformOnlineMainMenuOption::E_MAIN_MENU_OPTIONS_FREEBURN_CUSTOM_MATCH;
+        mpStateInterface->OutputInternalState(lEvent);
+        break;
+    }
+    case E_SHORTCUT_BRANCHOPTION_FREEBURN_CREATE:
+    {
+        GuiEventPerformOnlineMainMenuOption lEvent;   // DWARF :1588
+        lEvent.meMainMenuOption = GuiEventPerformOnlineMainMenuOption::E_MAIN_MENU_OPTIONS_FREEBURN_CREATE;
+        mpStateInterface->OutputInternalState(lEvent);
+        break;
+    }
+    case E_SHORTCUT_BRANCHOPTION_UNRANKED_PLAY_NOW:
+    {
+        GuiEventPerformOnlineMainMenuOption lEvent;   // DWARF :1596
+        lEvent.meMainMenuOption = GuiEventPerformOnlineMainMenuOption::E_MAIN_MENU_OPTIONS_UNRANKED_PLAY_NOW;
+        mpStateInterface->OutputInternalState(lEvent);
+        break;
+    }
+    case E_SHORTCUT_BRANCHOPTION_UNRANKED_CUSTOM_MATCH:
+    {
+        GuiEventPerformOnlineMainMenuOption lEvent;
+        lEvent.meMainMenuOption = GuiEventPerformOnlineMainMenuOption::E_MAIN_MENU_OPTIONS_UNRANKED_CUSTOM_MATCH;
+        mpStateInterface->OutputInternalState(lEvent);
+        break;
+    }
+    case E_SHORTCUT_BRANCHOPTION_UNRANKED_CREATE:
+    {
+        GuiEventPerformOnlineMainMenuOption lEvent;
+        lEvent.meMainMenuOption = GuiEventPerformOnlineMainMenuOption::E_MAIN_MENU_OPTIONS_UNRANKED_CREATE;
+        mpStateInterface->OutputInternalState(lEvent);
+        break;
+    }
+    case E_SHORTCUT_BRANCHOPTION_RANKED_PLAY_NOW:
+    {
+        GuiEventPerformOnlineMainMenuOption lEvent;
+        lEvent.meMainMenuOption = GuiEventPerformOnlineMainMenuOption::E_MAIN_MENU_OPTIONS_RANKED_PLAY_NOW;
+        mpStateInterface->OutputInternalState(lEvent);
+        break;
+    }
+    case E_SHORTCUT_BRANCHOPTION_RANKED_CUSTOM_MATCH:
+    {
+        GuiEventPerformOnlineMainMenuOption lEvent;
+        lEvent.meMainMenuOption = GuiEventPerformOnlineMainMenuOption::E_MAIN_MENU_OPTIONS_RANKED_CUSTOM_MATCH;
+        mpStateInterface->OutputInternalState(lEvent);
+        break;
+    }
+    case E_SHORTCUT_BRANCHOPTION_RANKED_CREATE:
+    {
+        GuiEventPerformOnlineMainMenuOption lEvent;
+        lEvent.meMainMenuOption = GuiEventPerformOnlineMainMenuOption::E_MAIN_MENU_OPTIONS_RANKED_CREATE;
+        mpStateInterface->OutputInternalState(lEvent);
+        break;
+    }
+    case E_SHORTCUT_BRANCHOPTION_SECURITY_ALLCOMERS:
+    {
+        GuiEventPerformOnlinePauseOption lEvent;
+        lEvent.mePauseOption = GuiEventPerformOnlinePauseOption::E_PAUSE_OPTIONS_SECURITY_ALLCOMERS;
+        mpStateInterface->OutputInternalState(lEvent);
+        break;
+    }
+    case E_SHORTCUT_BRANCHOPTION_SECURITY_FRIENDS_ONLY:
+    {
+        GuiEventPerformOnlinePauseOption lEvent;
+        lEvent.mePauseOption = GuiEventPerformOnlinePauseOption::E_PAUSE_OPTIONS_SECURITY_FRIENDS_ONLY;
+        mpStateInterface->OutputInternalState(lEvent);
+        break;
+    }
+    case E_SHORTCUT_BRANCHOPTION_SECURITY_INVITE_ONLY:
+    {
+        GuiEventPerformOnlinePauseOption lEvent;
+        lEvent.mePauseOption = GuiEventPerformOnlinePauseOption::E_PAUSE_OPTIONS_SECURITY_INVITE_ONLY;
+        mpStateInterface->OutputInternalState(lEvent);
+        break;
+    }
+    default:
+        CGS_FAIL_AT("Unknown branch option\n", CGS_ARTIST_FILE, 1669);
+        break;
+    }
     WithdrawBranches();
-    meCurrentState = 5;
+    meCurrentState = E_FRIENDLIST_TRANSOUT;
     SetDirty();
     Invalidate();
 }
@@ -1511,46 +1736,144 @@ void FriendsListComponent::HandleBranchDPadRightShortcuts()
 // ARTIST 0x82442938.
 void FriendsListComponent::HandleDPadRightShortcuts()
 {
+    bool lbCloseList = true;   // DWARF cpp:1123
     CGS_ASSERT_AT(miCurrentlyHighlightedOption < E_SHORTCUT_OPTIONS_COUNT, "miCurrentlyHighlightedOption < E_SHORTCUT_OPTIONS_COUNT", CGS_ARTIST_FILE, 1125);
-    const s32 option = maeAvailableShortcutOptions[miCurrentlyHighlightedOption];
-    CGS_ASSERT_AT(option < E_SHORTCUT_OPTIONS_COUNT, "maeAvailableShortcutOptions[ miCurrentlyHighlightedOption ] < E_SHORTCUT_OPTIONS_COUNT", CGS_ARTIST_FILE, 1126);
-    if (!CgsSystem::HardwareInit::IsHardDiskAvailable() && option >= 2 && option <= 6) return;
-    switch (option)
+    CGS_ASSERT_AT(maeAvailableShortcutOptions[miCurrentlyHighlightedOption] < E_SHORTCUT_OPTIONS_COUNT, "maeAvailableShortcutOptions[ miCurrentlyHighlightedOption ] < E_SHORTCUT_OPTIONS_COUNT", CGS_ARTIST_FILE, 1126);
+    // Without a hard disk the online entries do nothing (ARTIST 0x824429DC: five compares, not a range test).
+    if (!CgsSystem::HardwareInit::IsHardDiskAvailable()
+        && (maeAvailableShortcutOptions[miCurrentlyHighlightedOption] == E_SHORTCUT_OPTIONS_FREEBURN
+            || maeAvailableShortcutOptions[miCurrentlyHighlightedOption] == E_SHORTCUT_OPTIONS_IMAGE_GALLERY
+            || maeAvailableShortcutOptions[miCurrentlyHighlightedOption] == E_SHORTCUT_OPTIONS_VIEW_CHALLENGES
+            || maeAvailableShortcutOptions[miCurrentlyHighlightedOption] == E_SHORTCUT_OPTIONS_UNRANKED
+            || maeAvailableShortcutOptions[miCurrentlyHighlightedOption] == E_SHORTCUT_OPTIONS_RANKED))
+        return;
+    switch (maeAvailableShortcutOptions[miCurrentlyHighlightedOption])
     {
-    case 0: ShowFriendsList(); return;
-    case 1: case 2: case 5: case 6: case 19: ShowShortcutsBranch(); return;
-    case 3: case 4: case 7: case 8:
+    case E_SHORTCUT_OPTIONS_SHOW_FRIENDS:
+        ShowFriendsList();
+        lbCloseList = false;
+        break;
+    case E_SHORTCUT_OPTIONS_ROAD_RULES:
+    case E_SHORTCUT_OPTIONS_FREEBURN:
+    case E_SHORTCUT_OPTIONS_UNRANKED:
+    case E_SHORTCUT_OPTIONS_RANKED:
+    case E_SHORTCUT_OPTIONS_CHANGE_SECURITY:
+        ShowShortcutsBranch();
+        lbCloseList = false;
+        break;
+    case E_SHORTCUT_OPTIONS_IMAGE_GALLERY:
     {
-        const s32 value = option <= 4 ? option : option + 4;
-        GuiEventPerformOnlineMainMenuOption event = {};
-        memcpy(event.maData, &value, 4);
-        mpStateInterface->OutputInternalState(event);
+        GuiEventPerformOnlineMainMenuOption lEvent;
+        lEvent.meMainMenuOption = GuiEventPerformOnlineMainMenuOption::E_MAIN_MENU_OPTIONS_IMAGE_GALLERY;
+        mpStateInterface->OutputInternalState(lEvent);
         break;
     }
-    case 9: case 10: case 11: case 12: case 13: case 16: case 17: case 18: case 20:
+    case E_SHORTCUT_OPTIONS_VIEW_CHALLENGES:
     {
-        const s32 value = option <= 13 ? option - 9 : option == 20 ? 13 : option - 10;
-        GuiEventPerformOnlinePauseOption event = {};
-        memcpy(event.maData, &value, 4);
-        mpStateInterface->OutputInternalState(event);
+        GuiEventPerformOnlineMainMenuOption lEvent;
+        lEvent.meMainMenuOption = GuiEventPerformOnlineMainMenuOption::E_MAIN_MENU_OPTIONS_VIEW_CHALLENGES;
+        mpStateInterface->OutputInternalState(lEvent);
         break;
     }
-    case 14:
+    case E_SHORTCUT_OPTIONS_SCOREBOARDS:
+    {
+        GuiEventPerformOnlineMainMenuOption lEvent;
+        lEvent.meMainMenuOption = GuiEventPerformOnlineMainMenuOption::E_MAIN_MENU_OPTIONS_SCOREBOARDS;
+        mpStateInterface->OutputInternalState(lEvent);
+        break;
+    }
+    case E_SHORTCUT_OPTIONS_NEWS:
+    {
+        GuiEventPerformOnlineMainMenuOption lEvent;
+        lEvent.meMainMenuOption = GuiEventPerformOnlineMainMenuOption::E_MAIN_MENU_OPTIONS_NEWS;
+        mpStateInterface->OutputInternalState(lEvent);
+        break;
+    }
+    case E_SHORTCUT_OPTIONS_LAUNCH:
+    {
+        GuiEventPerformOnlinePauseOption lEvent;
+        lEvent.mePauseOption = GuiEventPerformOnlinePauseOption::E_PAUSE_OPTIONS_LAUNCH;
+        mpStateInterface->OutputInternalState(lEvent);
+        break;
+    }
+    case E_SHORTCUT_OPTIONS_CREATE_EVENT:
+    {
+        GuiEventPerformOnlinePauseOption lEvent;
+        lEvent.mePauseOption = GuiEventPerformOnlinePauseOption::E_PAUSE_OPTIONS_CREATE_EVENT;
+        mpStateInterface->OutputInternalState(lEvent);
+        break;
+    }
+    case E_SHORTCUT_OPTIONS_CHANGE_TEAMS:
+    {
+        GuiEventPerformOnlinePauseOption lEvent;
+        lEvent.mePauseOption = GuiEventPerformOnlinePauseOption::E_PAUSE_OPTIONS_CHANGE_TEAMS;
+        mpStateInterface->OutputInternalState(lEvent);
+        break;
+    }
+    case E_SHORTCUT_OPTIONS_VIEW_LOBBY:
+    {
+        GuiEventPerformOnlinePauseOption lEvent;
+        lEvent.mePauseOption = GuiEventPerformOnlinePauseOption::E_PAUSE_OPTIONS_VIEW_LOBBY;
+        mpStateInterface->OutputInternalState(lEvent);
+        break;
+    }
+    case E_SHORTCUT_OPTIONS_LEAVE_GAME:
+    {
+        GuiEventPerformOnlinePauseOption lEvent;
+        lEvent.mePauseOption = GuiEventPerformOnlinePauseOption::E_PAUSE_OPTIONS_LEAVE_GAME;
+        mpStateInterface->OutputInternalState(lEvent);
+        break;
+    }
+    case E_SHORTCUT_OPTIONS_CANCEL_CHALLENGE:
     {
         const BrnResource::ChallengeListEntry* entry = mpGuiCache->GetFreeburnChallengeManager()->GetCurrentChallenge();
         GuiChallengeSelectedEvent event = {entry->GetChallengeID(), 1, static_cast<s32>(entry->GetChallengeStyle())};
         mpStateInterface->OutputGuiEvent(event);
         break;
     }
-    case 15:
-        meCurrentState = 0;
+    case E_SHORTCUT_OPTIONS_SELECT_CHALLENGE:
+        lbCloseList = false;
+        meCurrentState = E_FRIENDLIST_INVISIBLE;
         ShowSpecificChallenge(sStoredChallenge);
-        return;
-    default: CGS_FAIL_AT("Unknown shortcut option", CGS_ARTIST_FILE, 1313); break;
+        break;
+    case E_SHORTCUT_OPTIONS_VIEW_EVENT:
+    {
+        GuiEventPerformOnlinePauseOption lEvent;
+        lEvent.mePauseOption = GuiEventPerformOnlinePauseOption::E_PAUSE_OPTIONS_VIEW_EVENT;
+        mpStateInterface->OutputInternalState(lEvent);
+        break;
     }
-    meCurrentState = 5;
-    SetDirty();
-    Invalidate();
+    case E_SHORTCUT_OPTIONS_CANCEL_EVENT:
+    {
+        GuiEventPerformOnlinePauseOption lEvent;
+        lEvent.mePauseOption = GuiEventPerformOnlinePauseOption::E_PAUSE_OPTIONS_CANCEL_EVENT;
+        mpStateInterface->OutputInternalState(lEvent);
+        break;
+    }
+    case E_SHORTCUT_OPTIONS_VIEW_MAP:
+    {
+        GuiEventPerformOnlinePauseOption lEvent;
+        lEvent.mePauseOption = GuiEventPerformOnlinePauseOption::E_PAUSE_OPTIONS_VIEW_MAP;
+        mpStateInterface->OutputInternalState(lEvent);
+        break;
+    }
+    case E_SHORTCUT_OPTIONS_SETTINGS:
+    {
+        GuiEventPerformOnlinePauseOption lEvent;
+        lEvent.mePauseOption = GuiEventPerformOnlinePauseOption::E_PAUSE_OPTIONS_SETTINGS;
+        mpStateInterface->OutputInternalState(lEvent);
+        break;
+    }
+    default:
+        CGS_FAIL_AT("Unknown shortcut option\n", CGS_ARTIST_FILE, 1313);
+        break;
+    }
+    if (lbCloseList)
+    {
+        meCurrentState = E_FRIENDLIST_TRANSOUT;
+        SetDirty();
+        Invalidate();
+    }
 }
 
 // ARTIST 0x8242B498.
@@ -1700,7 +2023,7 @@ void FriendsListComponent::ProcessNewEntryData(const GuiEventOnlineReceiveFriend
     if (meBranchState != 0)
         lbShouldAnimateOut = MoveHighlightDueToBranchOpen();
     UpdateAllEntryData();
-    if (lbShouldAnimateOut) { meBranchState = 0; HandleTableInteraction(40); }
+    if (lbShouldAnimateOut) { meBranchState = E_FRIENDLISTBRANCH_INVISIBLE; HandleTableInteraction(40); }
     else if (sbRestoreDataAvailable && seStoredListType == E_LIST_TYPE_FRIENDS)
     {
         ShowSpecificFriend(&sStoredFriend);
@@ -1709,28 +2032,65 @@ void FriendsListComponent::ProcessNewEntryData(const GuiEventOnlineReceiveFriend
     }
 }
 
-// ARTIST 0x82422E18.
+// ARTIST 0x82422E18; DWARF cpp:1704 (locals leEntryStatus :1707, liCurrentBranch :1749,
+// liValidBranchCount :1750, the streamed assert :1743 -> ARTIST line 1744).
 void FriendsListComponent::ShowFriendsListBranch()
 {
-    s32 status;
-    switch (mpGuiCache->muFriendsPanelBranchMirror)
+    FriendsListEntry::EFriendListEntryState leEntryStatus;
+    switch (mpGuiCache->GetFriendsListWaitReason())
     {
-    case 0: status = maEntries[miCurrentlyHighlightedSlot].GetEntryStatus(); break;
-    case 1: status = 14; break;
-    case 2: status = 15; break;
-    case 3: status = 16; break;
-    case 4: status = 0; break;
-    default: CGS_FAIL("Invalid case in switch"); status = maEntries[miCurrentlyHighlightedSlot].GetEntryStatus(); break;
+    case GuiCache::E_FRIENDS_LIST_WAIT_REASON_NONE:
+        leEntryStatus = maEntries[miCurrentlyHighlightedSlot].GetEntryStatus();
+        break;
+    case GuiCache::E_FRIENDS_LIST_WAIT_REASON_INVITE_IN_PROGRESS:
+        leEntryStatus = FriendsListEntry::E_FRIENDLISTENTRYSTATE_INVITEINPROGRESS;
+        break;
+    case GuiCache::E_FRIENDS_LIST_WAIT_REASON_REVOKE_IN_PROGRESS:
+        leEntryStatus = FriendsListEntry::E_FRIENDLISTENTRYSTATE_REVOKEINPROGRESS;
+        break;
+    case GuiCache::E_FRIENDS_LIST_WAIT_REASON_DECLINE_IN_PROGRESS:
+        leEntryStatus = FriendsListEntry::E_FRIENDLISTENTRYSTATE_DECLINEINPROGRESS;
+        break;
+    case GuiCache::E_FRIENDS_LIST_WAIT_INSTANT_FREEBURN:
+        leEntryStatus = FriendsListEntry::E_FRIENDLISTENTRYSTATE_INVISIBLE;
+        break;
+    default:
+        CGS_FAIL_STREAM_AT("Invialid case in switch : " << mpGuiCache->GetFriendsListWaitReason() << "\n",
+                           CGS_ARTIST_FILE, 1744);
+        leEntryStatus = maEntries[miCurrentlyHighlightedSlot].GetEntryStatus();
+        break;
     }
-    if (!CgsSystem::HardwareInit::IsHardDiskAvailable() && status != 2) status = 3;
-    s32 count = 0;
-    for (s32 i = 0; i < 3; ++i) if (KAA_FRIEND_BRANCHES[status][i]) ++count;
-    if (count == 0) return;
-    meBranchState = count * 2 - 1;
-    SetDirty();
-    meBranchState = count == 1 ? 7 : count == 2 ? 8 : 10;
+    s8 liValidBranchCount = 0;
+    if (!CgsSystem::HardwareInit::IsHardDiskAvailable() && leEntryStatus != FriendsListEntry::E_FRIENDLISTENTRYSTATE_NOFRIENDS)
+        leEntryStatus = FriendsListEntry::E_FRIENDLISTENTRYSTATE_DISABLED;
+    s8 liCurrentBranch;
+    for (liCurrentBranch = 0; liCurrentBranch < 3; ++liCurrentBranch)
+        if (KAA_FRIEND_BRANCHES[leEntryStatus][liCurrentBranch] != E_BRANCHOPTION_INVISIBLE)
+            ++liValidBranchCount;
+    switch (liValidBranchCount)
+    {
+    case 1:
+        meBranchState = E_FRIENDLISTBRANCH_ONE_IN;
+        SetDirty();
+        meBranchState = E_FRIENDLISTBRANCH_FIRST_OF_ONE;
+        break;
+    case 2:
+        meBranchState = E_FRIENDLISTBRANCH_TWO_IN;
+        SetDirty();
+        meBranchState = E_FRIENDLISTBRANCH_FIRST_OF_TWO;
+        break;
+    case 3:
+        meBranchState = E_FRIENDLISTBRANCH_THREE_IN;
+        SetDirty();
+        meBranchState = E_FRIENDLISTBRANCH_FIRST_OF_THREE;
+        break;
+    default:
+        return;
+    }
     mCurrentlySelectedName.Construct(maFullBuddyList[miCurrentlyHighlightedOption].mPlayerName.macName);
-    for (s32 i = 0; i < 3; ++i) mBranchTextfields[i].SetText(KAPC_FRIEND_BRANCH_TEXT[KAA_FRIEND_BRANCHES[status][i]], false);
+    for (liCurrentBranch = 0; liCurrentBranch < 3; ++liCurrentBranch)
+        mBranchTextfields[liCurrentBranch].SetText(
+            KAPC_FRIEND_BRANCH_TEXT[KAA_FRIEND_BRANCHES[leEntryStatus][liCurrentBranch]], false);
     miCurrentlyHighlightedBranch = 0;
 }
 
@@ -1739,11 +2099,14 @@ void FriendsListComponent::HandleDPadRightFriends()
 {
     if (meBranchState != 0) return;
     if (miTotalOptions != 0 || miCurrentlyHighlightedSlot != 1) { ShowFriendsListBranch(); return; }
-    if (mpGuiCache->muFriendsPanelBranchMirror != 0) return;
-    GuiEventOnlineInviteEvent event = {};
-    event.meRequestedAction = 6;
-    mpStateInterface->OutputGuiEvent(event);
-    mpGuiCache->muFriendsPanelBranchMirror = 4;
+    if (mpGuiCache->GetFriendsListWaitReason() != GuiCache::E_FRIENDS_LIST_WAIT_REASON_NONE) return;
+    // DWARF lInvite (cpp:1090): ARTIST stores only the action word and the cleared name byte
+    // (0x82438708..10); mbHasOnlineGameBeenStarted stays unwritten.
+    GuiEventOnlineInviteEvent lInvite;
+    lInvite.meRequestedAction = GuiEventOnlineInviteEvent::E_INVITEACTION_INSTANT_FREEBURN;
+    lInvite.mFriendToAddress.Clear();
+    mpStateInterface->OutputGuiEvent(lInvite);
+    mpGuiCache->SetFriendsListWaitReason(GuiCache::E_FRIENDS_LIST_WAIT_INSTANT_FREEBURN);
     miCurrentlyActiveSlots = 1;
     miCurrentlyHighlightedSlot   = 0;
     miCurrentlyHighlightedOption = 0;
@@ -1751,45 +2114,120 @@ void FriendsListComponent::HandleDPadRightFriends()
     SetDirty();
 }
 
-// ARTIST 0x82438938.
+// ARTIST 0x82438938; DWARF cpp:1374 (locals leEntryStatus :1377, lbHideEasyDrive :1378, the streamed
+// asserts :1414 -> ARTIST 1415 and :1514 -> ARTIST 1515, lInvite :1450).
 void FriendsListComponent::HandleBranchDPadRightFriends()
 {
-    s32 status;
-    switch (mpGuiCache->muFriendsPanelBranchMirror)
+    FriendsListEntry::EFriendListEntryState leEntryStatus;
+    bool lbHideEasyDrive = false;
+    switch (mpGuiCache->GetFriendsListWaitReason())
     {
-    case 0: status = maEntries[miCurrentlyHighlightedSlot].GetEntryStatus(); break;
-    case 1: status = 14; break;
-    case 2: status = 15; break;
-    case 3: status = 16; break;
-    case 4: status = 0; break;
-    default: CGS_FAIL("Invalid case in switch"); status = maEntries[miCurrentlyHighlightedSlot].GetEntryStatus(); break;
+    case GuiCache::E_FRIENDS_LIST_WAIT_REASON_NONE:
+        leEntryStatus = maEntries[miCurrentlyHighlightedSlot].GetEntryStatus();
+        break;
+    case GuiCache::E_FRIENDS_LIST_WAIT_REASON_INVITE_IN_PROGRESS:
+        leEntryStatus = FriendsListEntry::E_FRIENDLISTENTRYSTATE_INVITEINPROGRESS;
+        break;
+    case GuiCache::E_FRIENDS_LIST_WAIT_REASON_REVOKE_IN_PROGRESS:
+        leEntryStatus = FriendsListEntry::E_FRIENDLISTENTRYSTATE_REVOKEINPROGRESS;
+        break;
+    case GuiCache::E_FRIENDS_LIST_WAIT_REASON_DECLINE_IN_PROGRESS:
+        leEntryStatus = FriendsListEntry::E_FRIENDLISTENTRYSTATE_DECLINEINPROGRESS;
+        break;
+    case GuiCache::E_FRIENDS_LIST_WAIT_INSTANT_FREEBURN:
+        leEntryStatus = FriendsListEntry::E_FRIENDLISTENTRYSTATE_INVISIBLE;
+        break;
+    default:
+        CGS_FAIL_STREAM_AT("Invialid case in switch : " << mpGuiCache->GetFriendsListWaitReason() << "\n",
+                           CGS_ARTIST_FILE, 1415);
+        leEntryStatus = maEntries[miCurrentlyHighlightedSlot].GetEntryStatus();
+        break;
     }
-    const s32 branch = KAA_FRIEND_BRANCHES[status][miCurrentlyHighlightedBranch];
-    bool close = false;
-    if (branch == 3)
+    switch (KAA_FRIEND_BRANCHES[leEntryStatus][miCurrentlyHighlightedBranch])
     {
-        GuiEventOnlineShowProfile event;
-        event.mFriendToView.Construct(maEntries[miCurrentlyHighlightedSlot].GetNameField().GetText());
-        mpStateInterface->OutputGuiEvent(event);
+    case E_BRANCHOPTION_GAMERPROFILE:
+    {
+        GuiEventOnlineShowProfile lShowProfile;
+        lShowProfile.mFriendToView.Construct(maEntries[miCurrentlyHighlightedSlot].GetNameField().GetText());
+        mpStateInterface->OutputGuiEvent(lShowProfile);
+        break;
     }
-    else if (branch == 2 || branch == 4 || branch == 5 || branch == 6 || branch == 7 || branch == 9)
-    {
-        if (branch != 4 || mbCanSendInvites)
+    case E_BRANCHOPTION_SENDINVITE:
+        if (mbCanSendInvites)
         {
-            GuiEventOnlineInviteEvent event = {};
-            event.mFriendToAddress.Construct(branch == 2 ? "" : maEntries[miCurrentlyHighlightedSlot].GetNameField().GetText());
-            event.meRequestedAction = branch == 2 ? 5 : branch == 4 ? 0 : branch == 5 ? 4 : branch == 6 ? 1 : branch == 7 ? 2 : 3;
-            if (branch == 6) event.mbHasOnlineGameBeenStarted = mpGuiCache->IsOnlineStartInProgress();
-            mpStateInterface->OutputGuiEvent(event);
-            if (branch == 4) { mpGuiCache->muFriendsPanelBranchMirror = 1; mpGuiCache->mbOnlineGameOptionsChanged = true; }
-            else if (branch == 6) mpGuiCache->muFriendsPanelBranchMirror = 2;
-            else if (branch == 9) mpGuiCache->muFriendsPanelBranchMirror = 3;
+            GuiEventOnlineInviteEvent lInvite;
+            lInvite.mFriendToAddress.Construct(maEntries[miCurrentlyHighlightedSlot].GetNameField().GetText());
+            lInvite.meRequestedAction = GuiEventOnlineInviteEvent::E_INVITEACTION_SEND;
+            mpStateInterface->OutputGuiEvent(lInvite);
+            mpGuiCache->SetFriendsListWaitReason(GuiCache::E_FRIENDS_LIST_WAIT_REASON_INVITE_IN_PROGRESS);
+            mpGuiCache->mbOnlineGameOptionsChanged = true;
         }
-        close = branch == 4;
+        // ARTIST 0x82438B78: the flag is set whether or not the invite could be sent.
+        lbHideEasyDrive = true;
+        break;
+    case E_BRANCHOPTION_SIGNIN:
+    {
+        GuiEventOnlineInviteEvent lInvite;
+        lInvite.mFriendToAddress.Construct("");
+        lInvite.meRequestedAction = GuiEventOnlineInviteEvent::E_INVITEACTION_SIGN_IN;
+        mpStateInterface->OutputGuiEvent(lInvite);
+        break;
     }
-    else CGS_ASSERT(branch == 1 || branch == 8 || branch == 10 || branch == 11 || branch == 12, "Invalid branch option used");
+    case E_BRANCHOPTION_ACCEPTINVITE:
+    {
+        GuiEventOnlineInviteEvent lInvite;
+        lInvite.mFriendToAddress.Construct(maEntries[miCurrentlyHighlightedSlot].GetNameField().GetText());
+        lInvite.meRequestedAction = GuiEventOnlineInviteEvent::E_INVITEACTION_ACCEPT;
+        mpStateInterface->OutputGuiEvent(lInvite);
+        break;
+    }
+    case E_BRANCHOPTION_DECLINEINVITE:
+    {
+        GuiEventOnlineInviteEvent lInvite;
+        lInvite.mFriendToAddress.Construct(maEntries[miCurrentlyHighlightedSlot].GetNameField().GetText());
+        lInvite.meRequestedAction = GuiEventOnlineInviteEvent::E_INVITEACTION_DECLINE;
+        mpStateInterface->OutputGuiEvent(lInvite);
+        mpGuiCache->SetFriendsListWaitReason(GuiCache::E_FRIENDS_LIST_WAIT_REASON_DECLINE_IN_PROGRESS);
+        break;
+    }
+    case E_BRANCHOPTION_REVOKEINVITE:
+    {
+        GuiEventOnlineInviteEvent lInvite;
+        lInvite.mFriendToAddress.Construct(maEntries[miCurrentlyHighlightedSlot].GetNameField().GetText());
+        lInvite.meRequestedAction = GuiEventOnlineInviteEvent::E_INVITEACTION_REVOKE;
+        lInvite.mbHasOnlineGameBeenStarted = mpGuiCache->IsOnlineStartInProgress();
+        mpStateInterface->OutputGuiEvent(lInvite);
+        mpGuiCache->SetFriendsListWaitReason(GuiCache::E_FRIENDS_LIST_WAIT_REASON_REVOKE_IN_PROGRESS);
+        break;
+    }
+    case E_BRANCHOPTION_JOINGAME:
+    {
+        GuiEventOnlineInviteEvent lInvite;
+        lInvite.mFriendToAddress.Construct(maEntries[miCurrentlyHighlightedSlot].GetNameField().GetText());
+        lInvite.meRequestedAction = GuiEventOnlineInviteEvent::E_INVITEACTION_JOIN;
+        mpStateInterface->OutputGuiEvent(lInvite);
+        break;
+    }
+    case E_BRANCHOPTION_FRIEND_IN_LOBBY:
+    case E_BRANCHOPTION_CANTINVITE:
+    case E_BRANCHOPTION_INVITEINPROGRESS:
+    case E_BRANCHOPTION_REVOKEINPROGRESS:
+    case E_BRANCHOPTION_DECLINEINPROGRESS:
+        break;
+    default:
+        CGS_FAIL_STREAM_AT("Invalid branch option used ["
+                           << leEntryStatus << "][" << miCurrentlyHighlightedBranch << "] : "
+                           << KAA_FRIEND_BRANCHES[leEntryStatus][miCurrentlyHighlightedBranch],
+                           CGS_ARTIST_FILE, 1515);
+        break;
+    }
     WithdrawBranches();
-    if (close) { meCurrentState = 5; SetDirty(); Invalidate(); }
+    if (lbHideEasyDrive == true)
+    {
+        meCurrentState = E_FRIENDLIST_TRANSOUT;
+        SetDirty();
+        Invalidate();
+    }
 }
 
 // ARTIST 0x82439350.
