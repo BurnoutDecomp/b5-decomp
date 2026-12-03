@@ -52,9 +52,7 @@ namespace CgsDev
         void LogWindow::Construct(s32 liMaxLines)
         {
             miLineCount = static_cast<s8>(liMaxLines);   // +72 (the ring capacity store)
-            mpLinesArray = static_cast<CConsoleTextLine*>(
-                ::operator new[](Internal::DebugArrayAllocationSize(static_cast<u32>(miLineCount), sizeof(CConsoleTextLine)),
-                                 GetAllocator(), Internal::E_ALLOCATION_NORMAL));
+            mpLinesArray = new (GetAllocator(), Internal::E_ALLOCATION_NORMAL) CConsoleTextLine[miLineCount];
             mfCurrentWidth     = 100.0f;   // +84
             mbAutosize         = true;     // +88
             mfHorizontalIndent = 0.0f;     // +76

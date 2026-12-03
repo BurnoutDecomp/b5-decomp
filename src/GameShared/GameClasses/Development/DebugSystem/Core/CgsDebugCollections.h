@@ -51,14 +51,11 @@ namespace CgsDev
 {
     namespace Internal
     {
-        // ARTIST array-new callers saturate overflowing 32-bit byte counts.
-        inline size_t DebugArrayAllocationSize(u32 luCount, size_t luElementSize)
-        {
-            const u32 luMaxSize = 0xffffffffu;
-            return luCount > luMaxSize / luElementSize
-                ? static_cast<size_t>(luMaxSize)
-                : static_cast<size_t>(luCount) * luElementSize;
-        }
+        // The bodies below follow LegacySrc's CgsDebugCollections.h (the partial source this header's
+        // line layout and ARTIST's baked assert lines agree with: pool overflow :209, item not found :235,
+        // DebugLinkedList :338..:499, DebugStaticPool::Free :672). Its asserts are PrintStringed blocks
+        // (a bare block for an unconditional failure, `if (!(cond))` otherwise); here they are the
+        // matching CGS_FAIL_AT / CGS_ASSERT_AT forms with ARTIST's file string and lines.
 
         // Fixed-capacity array of T* (DWARF CgsDebugCollections.h:87).
         template <class T>
@@ -68,65 +65,85 @@ namespace CgsDev
             s16 miCount;
             T** mppItems;
 
-            // X360 (DebugStaticArray<T>::Construct): allocate the T* slot array from the allocator,
-            // set capacity, start empty, null the slots.
-            void Construct(int liMaxSize, rw::IResourceAllocator* lpAllocator)
+            // DWARF :185. `new(lpAllocator, E_ALLOCATION_NORMAL) T*[n]` is the placement array-new the
+            // XDK expands with its own overflow saturation (ARTIST 0x8281A970).
+            void Construct(int liSize, rw::IResourceAllocator* lpAllocator)
             {
-                mppItems  = static_cast<T**>(::operator new[](DebugArrayAllocationSize(static_cast<u32>(liMaxSize), sizeof(T*)), lpAllocator, E_ALLOCATION_NORMAL));
-                miMaxSize = static_cast<s16>(liMaxSize);
-                miCount   = 0;
-                for (s32 liIndex = 0; liIndex < miMaxSize; ++liIndex)
-                    mppItems[liIndex] = 0;
+                mppItems = new (lpAllocator, E_ALLOCATION_NORMAL) T*[liSize];
+                miMaxSize = static_cast<s16>(liSize);
+                Clear();
             }
 
-            void Clear() { miCount = 0; }
-
-            // X360 0x82821588: bounds-checked append. Overflow fires CGS_ASSERT("pool overflow") and
-            // stores nothing (the store + increment live solely on the miCount < miMaxSize branch).
-            void Add(T* lpItem)
+            void Clear()
             {
-                CGS_ASSERT(miCount < miMaxSize, "pool overflow");
-                if (miCount < miMaxSize)
+                miCount = 0;
+
+                s32 liIndex;
+                for (liIndex = 0; liIndex < miMaxSize; liIndex++)
                 {
-                    mppItems[miCount] = lpItem;
-                    ++miCount;
+                    mppItems[liIndex] = 0;
                 }
             }
 
-            // X360 0x82821620: linear-scan for the slot, then COMPACT the tail down over it (preserving
-            // order), zero the vacated last slot and decrement. A missing item fires
-            // CGS_ASSERT("item not found") and leaves the array untouched.
+            // DWARF :205; the failure arm leaves without storing (ARTIST 0x828213D8).
+            void Add(T* lpItem)
+            {
+                if (miCount >= miMaxSize)
+                {
+                    CGS_FAIL_AT("pool overflow", CGS_ARTIST_DEBUG_COLLECTIONS_H_FILE, 209);
+                    return;
+                }
+
+                mppItems[miCount++] = lpItem;
+            }
+
+            // DWARF :217; compacts the tail over the removed slot (ARTIST 0x82821470).
             void Remove(T* lpItem)
             {
-                s32 liIndex = 0;
-                while (liIndex < miCount && mppItems[liIndex] != lpItem)
-                    ++liIndex;
-
-                CGS_ASSERT(liIndex < miCount, "item not found");
-                if (liIndex >= miCount)
-                    return;
-
-                for (s32 liShift = liIndex; liShift < miCount - 1; ++liShift)
-                    mppItems[liShift] = mppItems[liShift + 1];
-                mppItems[miCount - 1] = 0;
-                --miCount;
+                s32 liIndex;
+                for (liIndex = 0; liIndex < miCount; liIndex++)
+                {
+                    if (mppItems[liIndex] == lpItem)
+                    {
+                        for (; liIndex < miCount - 1; liIndex++)
+                        {
+                            mppItems[liIndex] = mppItems[liIndex + 1];
+                        }
+                        mppItems[liIndex] = 0;
+                        miCount--;
+                        return;
+                    }
+                }
+                CGS_FAIL_AT("item not found", CGS_ARTIST_DEBUG_COLLECTIONS_H_FILE, 235);
             }
 
-            // X360-inlined LIFO pop (used by DebugStaticPool::Allocate @0x82827908): decrement the
-            // count and return the formerly-last entry. The caller guards miCount > 0.
-            T* PopBack()
+            T* GetFirst() const
             {
-                --miCount;
-                return mppItems[miCount];
+                if (miCount == 0)
+                {
+                    return 0;
+                }
+                else
+                {
+                    return mppItems[0];
+                }
             }
 
-            T*   GetFree();
-            T*   GetFirst() const  { return (miCount > 0) ? mppItems[0] : 0; }
-            bool IsEmpty() const   { return miCount == 0; }
-            s32  GetMaxSize() const{ return miMaxSize; }
-            s32  GetCount() const  { return miCount; }
-            T*   GetAt(int liIndex) const       { return mppItems[liIndex]; }
-            T*   operator[](int liIndex) const  { return mppItems[liIndex]; }
+            T* GetFree()
+            {
+                if (miCount <= 0)
+                {
+                    return 0;
+                }
+
+                return mppItems[--miCount];
+            }
+
+            bool IsEmpty() const    { return miCount == 0; }
+            s32  GetMaxSize() const { return miMaxSize; }
+            s32  GetCount() const   { return miCount; }
+            T*   GetAt(s32 liIndex) const      { return mppItems[liIndex]; }
+            T*   operator[](int liIndex) const { return mppItems[liIndex]; }
         };
 
         // Free-list pool of T (DWARF CgsDebugCollections.h:147), built on two DebugStaticArray<T>.
@@ -137,81 +154,66 @@ namespace CgsDev
             DebugStaticArray<T> mFree;
             T*                  mpItemsArray;
 
-            // X360 (DebugStaticPool<T>::Construct, sub_8281B1C0): allocate the backing T[] block from
-            // the allocator, then build the active + free index arrays over it.
-            void Construct(int liMaxSize, rw::IResourceAllocator* lpAllocator)
+            void Construct(int liSize, rw::IResourceAllocator* lpAllocator)
             {
-                mpItemsArray = static_cast<T*>(::operator new[](DebugArrayAllocationSize(static_cast<u32>(liMaxSize), sizeof(T)), lpAllocator, E_ALLOCATION_NORMAL));
-                // The X360 allocates the backing block with array-new, which default-constructs every
-                // element (CgsVariableManager.cpp:60 / CgsMenuManager.cpp:59 list the element ctor -
-                // Variable()/Menu()/MenuItemVariable()/MenuWindow()/... - inside Construct). The
-                // menu-item element types carry a vtable and the managers invoke their virtual Prepare
-                // on a freshly pooled element, so the elements MUST be constructed here, not merely
-                // allocated.
-                if (mpItemsArray)
-                {
-                    // The original array-construction loop decrements a 32-bit count
-                    // before its signed test, including its wrap at INT_MIN.
-                    u32 luRemaining = static_cast<u32>(liMaxSize) - 1u;
-                    T* lpItem = mpItemsArray;
-                    while (static_cast<s32>(luRemaining) >= 0)
-                    {
-                        ::new (static_cast<void*>(lpItem)) T();
-                        ++lpItem;
-                        --luRemaining;
-                    }
-                }
-                mActive.Construct(liMaxSize, lpAllocator);
-                mFree.Construct(liMaxSize, lpAllocator);
+                mpItemsArray = new (lpAllocator, E_ALLOCATION_NORMAL) T[liSize];
+                mActive.Construct(liSize, lpAllocator);
+                mFree.Construct(liSize, lpAllocator);
             }
 
-            // Reset to all-free: empty the active list and push every backing item onto free (the X360
-            // manager Construct calls Construct then Clear; Construct leaves free empty, Clear fills it).
             void Clear()
             {
                 mActive.Clear();
                 mFree.Clear();
-                const s32 liMaxSize = mActive.GetMaxSize();
-                for (s32 liIndex = 0; liIndex < liMaxSize; ++liIndex)
+
+                s32 liIndex;
+                for (liIndex = 0; liIndex < GetMaxSize(); liIndex++)
+                {
                     mFree.Add(&mpItemsArray[liIndex]);
+                }
             }
 
             s32 GetMaxSize() const { return mActive.GetMaxSize(); }
 
-            // X360 0x82827908: pop the last free item (free is a LIFO stack) onto the active list.
-            // The asm decrement-pops mFree inline (it does NOT scan/Remove) and null-checks the slot.
             T* Allocate()
             {
-                if (mFree.GetCount() <= 0)
+                T* lpNew = mFree.GetFree();
+                if (lpNew == 0)
+                {
                     return 0;
+                }
 
-                T* lpItem = mFree.PopBack();
-                if (!lpItem)
-                    return 0;
-
-                mActive.Add(lpItem);
-                return lpItem;
+                mActive.Add(lpNew);
+                return lpNew;
             }
 
-            // X360 0x82827780: assert the item belongs to this pool, then move it active -> free.
             void Free(T* lpItem)
             {
-                // ARTIST line 672 (DebugStaticPool<VariableMetadata>::Free 0x82827E10).
                 CGS_ASSERT_AT(IsFromPool(lpItem), "IsFromPool(lpItem)", CGS_ARTIST_DEBUG_COLLECTIONS_H_FILE, 672);
+
                 mActive.Remove(lpItem);
                 mFree.Add(lpItem);
             }
 
-            T*   GetFirstFree() const          { return mFree.GetFirst(); }
-            T*   GetFreeAt(int liIndex) const  { return mFree.GetAt(liIndex); }
-            s32  GetFreeCount() const          { return mFree.GetCount(); }
-            T*   GetFirstActive() const        { return mActive.GetFirst(); }
-            T*   GetActiveAt(int liIndex) const{ return mActive.GetAt(liIndex); }
-            s32  GetActiveCount() const        { return mActive.GetCount(); }
+            T*  GetFreeAt(s32 liIndex) const { return mFree.GetAt(liIndex); }
+            T*  GetFirstFree() const         { return mFree.GetFirst(); }
+            s32 GetFreeCount() const         { return mFree.GetCount(); }
+
+            T*  GetActiveAt(s32 liIndex) const { return mActive.GetAt(liIndex); }
+            T*  GetFirstActive() const         { return mActive.GetFirst(); }
+            s32 GetActiveCount() const         { return mActive.GetCount(); }
 
             bool IsFromPool(T* lpItem) const
             {
-                return lpItem >= mpItemsArray && lpItem < (mpItemsArray + mActive.GetMaxSize());
+                s32 liIndex;
+                for (liIndex = 0; liIndex < GetMaxSize(); liIndex++)
+                {
+                    if (&mpItemsArray[liIndex] == lpItem)
+                    {
+                        return true;
+                    }
+                }
+                return false;
             }
         };
 
@@ -223,53 +225,34 @@ namespace CgsDev
         {
             T* mpList;
 
-            void Clear() { mpList = 0; }
-
-            bool IsEmpty() const  { return mpList == 0; }
-            T*   GetFirst() const { return mpList; }
-            // DecFIGS CgsDebugCollections.h:463. ARTIST 828179DC uses the head for a null item.
-            T*   GetNext(const T* lpItem) const { return !lpItem ? GetFirst() : lpItem->mpDebugLinkedListNext; }
-
-            T* GetLast() const
+            void Clear()
             {
-                T* lpNode = mpList;
-                if (lpNode)
-                    while (lpNode->mpDebugLinkedListNext)
-                        lpNode = lpNode->mpDebugLinkedListNext;
-                return lpNode;
+                mpList = 0;
             }
 
-            s32 GetCount() const
-            {
-                s32 liCount = 0;
-                for (const T* lpNode = mpList; lpNode; lpNode = lpNode->mpDebugLinkedListNext)
-                    ++liCount;
-                return liCount;
-            }
-
-            bool IsAdded(const T* lpItem) const
-            {
-                for (const T* lpNode = mpList; lpNode; lpNode = lpNode->mpDebugLinkedListNext)
-                    if (lpNode == lpItem)
-                        return true;
-                return false;
-            }
-
-            // X360 0x828211B8: append to the tail; the new item terminates the list.
             void Add(T* lpItem)
             {
-                // ARTIST lines 338/339 (DebugLinkedList<Window>::Add 0x82820FD0 / 0x82821028).
                 CGS_ASSERT_AT(lpItem, "lpItem", CGS_ARTIST_DEBUG_COLLECTIONS_H_FILE, 338);
                 CGS_ASSERT_AT(!IsAdded(lpItem), "!IsAdded( lpItem )", CGS_ARTIST_DEBUG_COLLECTIONS_H_FILE, 339);
 
-                if (IsEmpty())
+                if (mpList == 0)
+                {
                     mpList = lpItem;
+                }
                 else
-                    GetLast()->mpDebugLinkedListNext = lpItem;
+                {
+                    T* lpTemp = mpList;
+                    CGS_ASSERT_AT(lpTemp, "lpTemp", CGS_ARTIST_DEBUG_COLLECTIONS_H_FILE, 351);
+                    while (lpTemp->mpDebugLinkedListNext != 0)
+                    {
+                        lpTemp = lpTemp->mpDebugLinkedListNext;
+                    }
+                    CGS_ASSERT_AT(lpTemp, "lpTemp", CGS_ARTIST_DEBUG_COLLECTIONS_H_FILE, 358);
+                    lpTemp->mpDebugLinkedListNext = lpItem;
+                }
                 lpItem->mpDebugLinkedListNext = 0;
             }
 
-            // X360 0x828282B0: splice lpItem in directly after lpItemReference.
             void AddAfter(T* lpItemReference, T* lpItem)
             {
                 CGS_ASSERT_AT(lpItem, "lpItem", CGS_ARTIST_DEBUG_COLLECTIONS_H_FILE, 372);
@@ -278,70 +261,155 @@ namespace CgsDev
                 CGS_ASSERT_AT(IsAdded(lpItemReference), "IsAdded(lpItemReference)", CGS_ARTIST_DEBUG_COLLECTIONS_H_FILE, 375);
 
                 if (IsAdded(lpItem))
+                {
                     Remove(lpItem);
+                }
 
                 lpItem->mpDebugLinkedListNext = lpItemReference->mpDebugLinkedListNext;
                 lpItemReference->mpDebugLinkedListNext = lpItem;
             }
 
-            // ARTIST 0x82821090 and 0x828212B0 validate the item and its predecessor.
             void Remove(T* lpItem)
             {
                 CGS_ASSERT_AT(lpItem, "lpItem", CGS_ARTIST_DEBUG_COLLECTIONS_H_FILE, 392);
                 CGS_ASSERT_AT(IsAdded(lpItem), "IsAdded( lpItem )", CGS_ARTIST_DEBUG_COLLECTIONS_H_FILE, 393);
 
-                T* lpTemp = mpList;
-                if (lpTemp == lpItem)
+                if (mpList == lpItem)
                 {
                     mpList = lpItem->mpDebugLinkedListNext;
-                    lpItem->mpDebugLinkedListNext = 0;
-                    return;
-                }
-
-                while (lpTemp && lpTemp->mpDebugLinkedListNext != lpItem)
-                    lpTemp = lpTemp->mpDebugLinkedListNext;
-                CGS_ASSERT_AT(lpTemp, "lpTemp", CGS_ARTIST_DEBUG_COLLECTIONS_H_FILE, 409);
-                lpTemp->mpDebugLinkedListNext = lpItem->mpDebugLinkedListNext;
-                lpItem->mpDebugLinkedListNext = 0;
-            }
-
-            void Replace(T* lpOld, T* lpNew)
-            {
-                if (mpList == lpOld)
-                {
-                    lpNew->mpDebugLinkedListNext = lpOld->mpDebugLinkedListNext;
-                    mpList = lpNew;
                 }
                 else
                 {
-                    T* lpPrevious = GetPrevious(lpOld);
-                    if (lpPrevious)
+                    T* lpTemp = mpList;
+                    while (lpTemp != 0 && lpTemp->mpDebugLinkedListNext != lpItem)
                     {
-                        lpNew->mpDebugLinkedListNext = lpOld->mpDebugLinkedListNext;
-                        lpPrevious->mpDebugLinkedListNext = lpNew;
+                        lpTemp = lpTemp->mpDebugLinkedListNext;
+                    }
+                    CGS_ASSERT_AT(lpTemp, "lpTemp", CGS_ARTIST_DEBUG_COLLECTIONS_H_FILE, 409);
+                    lpTemp->mpDebugLinkedListNext = lpItem->mpDebugLinkedListNext;
+                }
+                lpItem->mpDebugLinkedListNext = 0;
+            }
+
+            void Replace(T* lpItemOld, T* lpItemNew)
+            {
+                lpItemNew->mpDebugLinkedListNext = lpItemOld->mpDebugLinkedListNext;
+                lpItemOld->mpDebugLinkedListNext = 0;
+
+                if (lpItemOld == mpList)
+                {
+                    mpList = lpItemNew;
+                }
+                else
+                {
+                    T* lpOldPrev = GetPrevious(lpItemOld);
+                    CGS_ASSERT_AT(lpOldPrev, "lpOldPrev", CGS_ARTIST_DEBUG_COLLECTIONS_H_FILE, 438);
+                    lpOldPrev->mpDebugLinkedListNext = lpItemNew;
+                }
+            }
+
+            bool IsAdded(const T* lpItem) const
+            {
+                T* lpTemp;
+                for (lpTemp = mpList; lpTemp != 0; lpTemp = lpTemp->mpDebugLinkedListNext)
+                {
+                    if (lpTemp == lpItem)
+                    {
+                        return true;
                     }
                 }
-                lpOld->mpDebugLinkedListNext = 0;
+                return false;
+            }
+
+            T* GetNext(const T* lpItem) const
+            {
+                if (lpItem == 0)
+                {
+                    return mpList;
+                }
+                return lpItem->mpDebugLinkedListNext;
             }
 
             T* GetPrevious(const T* lpItem) const
             {
-                for (T* lpNode = mpList; lpNode; lpNode = lpNode->mpDebugLinkedListNext)
-                    if (lpNode->mpDebugLinkedListNext == lpItem)
-                        return lpNode;
-                return 0;
+                if (lpItem == 0)
+                {
+                    return mpList;
+                }
+
+                CGS_ASSERT_AT(IsAdded(lpItem), "IsAdded( lpItem )", CGS_ARTIST_DEBUG_COLLECTIONS_H_FILE, 484);
+
+                if (lpItem == mpList)
+                {
+                    return 0;
+                }
+                else
+                {
+                    T* lpTemp = mpList;
+                    while (lpTemp && lpTemp->mpDebugLinkedListNext != lpItem)
+                    {
+                        lpTemp = lpTemp->mpDebugLinkedListNext;
+                    }
+                    CGS_ASSERT_AT(lpTemp, "lpTemp", CGS_ARTIST_DEBUG_COLLECTIONS_H_FILE, 499);
+                    return lpTemp;
+                }
             }
 
             T* GetNextWrap(const T* lpItem) const
             {
-                T* lpNext = lpItem->mpDebugLinkedListNext;
-                return lpNext ? lpNext : mpList;
+                T* lpNext = GetNext(lpItem);
+                if (lpNext == 0)
+                {
+                    return GetFirst();
+                }
+                else
+                {
+                    return lpNext;
+                }
             }
 
             T* GetPreviousWrap(const T* lpItem) const
             {
-                T* lpPrevious = GetPrevious(lpItem);
-                return lpPrevious ? lpPrevious : GetLast();
+                T* lpNext = GetPrevious(lpItem);
+                if (lpNext == 0)
+                {
+                    return GetLast();
+                }
+                else
+                {
+                    return lpNext;
+                }
+            }
+
+            T* GetFirst() const
+            {
+                return mpList;
+            }
+
+            T* GetLast() const
+            {
+                T* lpTemp = mpList;
+                while (lpTemp && lpTemp->mpDebugLinkedListNext != 0)
+                {
+                    lpTemp = lpTemp->mpDebugLinkedListNext;
+                }
+                return lpTemp;
+            }
+
+            bool IsEmpty() const
+            {
+                return (mpList == 0);
+            }
+
+            s32 GetCount() const
+            {
+                s32 liCount = 0;
+                T* lpTemp;
+                for (lpTemp = mpList; lpTemp != 0; lpTemp = lpTemp->mpDebugLinkedListNext)
+                {
+                    liCount++;
+                }
+                return liCount;
             }
         };
     }
