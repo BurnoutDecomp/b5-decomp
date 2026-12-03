@@ -79,6 +79,27 @@ void* AttribSysPackageAllocator::Malloc(size_t lnSize, int /*liFlags*/)
     return lpResult;
 }
 
+// DWARF CgsAttribSysPackageAllocator.h:122 (members :300..:304). ARTIST holds no copy of this function
+// and no out-of-line eastl::allocate_memory<AttribSysPackageAllocator> (allocator.h:115) either: the
+// package allocator refuses aligned requests, allocate_memory reaches it only for alignment > 8, and
+// ARTIST's calls are inlined with their constant alignment, so the aligned branch never survives to the
+// image. The body is the DecFIGS PS3 build's, inlined in its allocate_memory (0xB035F8): the allocator-live
+// assert (:300), then an always-failing assert naming the package (:302), then a null return (DWARF local
+// lpNull, :304). Our objects emit allocate_memory's COMDAT, which references this symbol; a strict link
+// without the body reports it unresolved (CgsAttribSysUnity.cpp).
+void* AttribSysPackageAllocator::MallocAligned(size_t /*liSize*/, size_t /*liAlignment*/, size_t /*liOffset*/,
+                                                int /*liFlags*/)
+{
+    CGS_ASSERT_AT(mbHasAllocator, "mbHasAllocator",
+        "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\attribsys\\CgsAttribSysPackageAllocator.h",
+        300);
+    CGS_FAIL_STREAM_AT(GetUserPackageName() << " tried to make an aligned allocation.\n",
+        "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\attribsys\\CgsAttribSysPackageAllocator.h",
+        302);
+    void* lpNull = NULL;
+    return lpNull;
+}
+
 // ARTIST 0x82802138. The tagged overload accounts for the supplied size.
 void AttribSysPackageAllocator::Free(void* lpBlock, s32 liSize, const char* /*lpcTag*/)
 {
