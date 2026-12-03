@@ -182,7 +182,7 @@ struct OptionsDataProfile
     const BrnDirector::GameState::DirectorProfileData* GetDirectorProfileData() const;
     void SetCreatedOnlineGameOptions(s32 liIndex, GuiCache* lpCache, const GuiEventNetworkGameParams* lpParams);
     void AddReceivedOnlineGameOptions(GuiCache* lpCache, const GuiEventNetworkGameParams* lpParams);
-    void SetUnreadNews(bool lbUnread);
+    void SetUnreadNews(bool lbUnread) { mbIsNewsUnread = lbUnread; }   // DWARF h:362, header-inline (no ARTIST copy; OnlineNews::ShowText 0x824A0514 stores the flag in line)
     void SetDirectorProfileData(const BrnDirector::GameState::DirectorProfileData* lpData);
     bool IsThereUnreadNews() const { return mbIsNewsUnread; }   // DWARF h:294, header-inline (no ARTIST copy)
 
