@@ -12,6 +12,7 @@
 #include <cstring>                                   // memcpy (PreRenderUpdate's batch publish)
 #include <cmath>                                     // cos / sin ([diag] BRN_SPARK_TEST)
 #include "GameSource/Effects/Particles/ParticleModuleIO.h"   // BrnParticle::ParticleIO::DispatchInputBuffer
+#include "SharedClasses/Graphics/ParticleDescriptionResourceType.h"  // ParticleDescriptionCollection (the handle target ResumePlayingEffects walks)
 #include "GameSource/Game/BrnDispatchThreadInputBuffer.h"    // BrnGame::DispatchThreadInputBuffer
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionFX.h"   // cLionFX::Update / Render / Dispatch -- the Lion core
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/ParticleRender/LionBatch.h"  // LionBatchArray
@@ -348,39 +349,40 @@ namespace BrnParticle
             // same way LionEffect::Construct clears it (the two pad words at +0x04/+0x08
             // are the hashed name / description slots; only +0x08 is cleared here).
             LionEffect& lrEffect = maPlayingEffects[luSlot];
-            lrEffect.mpDescription = 0;
+            lrEffect.mpLionEffectDefinition = 0;
         }
     }
 
     // =========================================================================
     // ResumePlayingEffects  @0x8228A320
     //   Walk all 128 slots; for every slot still IN_USE, re-resolve its description
-    //   from mDescriptionCollection by the slot's hashed name (LionEffect +0x04) into
-    //   the description lane (+0x08), then flag it CHANGED|CREATE (0xC) so the dispatch
+    //   from the collection by the slot's hashed name (LionEffect +0x04) into
+    //   the definition lane (+0x08), then flag it CHANGED|CREATE (0xC) so the dispatch
     //   pass re-creates it. Finally drop the suspended latch.
-    //   ASM: v3 = this+21492 (maPlayingEffects[i]+4) stepping 112, test `*(v3+96) & 1`
-    //   (== muFlags & ePPEFlagInUse), linear search over the collection's entry array
-    //   (*coll -> entries, *(coll+4) -> count) for `**entry == *v3`, store `entry[1]`
-    //   into `*(v3+4)`, then `*(v3+96) |= 0xC`; tail `*(this+36340) = 0`.
+    //   DWARF (_compile/BrnEffectsUnity.cpp, ParticleModule.cpp:1926..:1935): luCount,
+    //   lpLionEffect, the const table pointer lpTable / luTableSize (two operator->
+    //   calls on the collection handle, 0x822867E0) and the search index luIndex.
     // =========================================================================
     void ParticleModule::ResumePlayingEffects()
     {
-        for (u32 luSlot = 0; luSlot < KU_MAX_PLAYING_EFFECTS; ++luSlot)
+        for (u32 luCount = 0; luCount < KU_MAX_PLAYING_EFFECTS; ++luCount)
         {
-            LionEffect& lrEffect = maPlayingEffects[luSlot];
-            if ((lrEffect.muFlags & LionEffect::EPPE_FLAG_IN_USE) == 0)
+            LionEffect* const lpLionEffect = &maPlayingEffects[luCount];
+            if ((lpLionEffect->muFlags & LionEffect::EPPE_FLAG_IN_USE) == 0)
                 continue;
 
-            // The description re-resolve (the linear search through
-            // mDescriptionCollection's entry array, storing the found entry's second word
-            // into the slot's +0x08 description lane) is NOT RECONSTRUCTED:
-            // BrnParticle::ParticleDescriptionCollection has no committed layout in the
-            // tree (it is a forward declaration only), so there are no named members to
-            // walk. The flag store below IS reproduced, so a resumed slot is still marked
-            // for re-creation -- it just re-creates from a null description until the
-            // collection's layout lands. Announced once.
+            const ParticleDescription* const* const lpTable = mDescriptionCollection->GetTable();
+            const u32 luTableSize = mDescriptionCollection->GetTableSize();
+            for (u32 luIndex = 0; luIndex < luTableSize; ++luIndex)
+            {
+                if (lpTable[luIndex]->muHashedGDBURI == lpLionEffect->muHashedName)
+                {
+                    lpLionEffect->mpLionEffectDefinition = lpTable[luIndex]->mpLionEffectDefinition;
+                    break;
+                }
+            }
 
-            lrEffect.muFlags |= (LionEffect::EPPE_FLAG_CHANGED | LionEffect::EPPE_FLAG_CREATE);   // 0xC
+            lpLionEffect->muFlags |= (LionEffect::EPPE_FLAG_CHANGED | LionEffect::EPPE_FLAG_CREATE);   // 0xC
         }
 
         mbPlayingEffectsSuspended = false;
@@ -506,7 +508,7 @@ namespace BrnParticle
     //     from mRenderData.mCgsCamera +0x00 / +0x40);
     //   * reset the changed-effect count, then walk all 128 playing slots and, for each one
     //     that is IN_USE:
-    //       - EXPIRE it first: if its mfExpiryTime has passed and it is not already flagged
+    //       - EXPIRE it first: if its mfEffectDeathTime has passed and it is not already flagged
     //         KILL, StopLionEffect(&slot) -- which is what raises KILL and CHANGED, so an
     //         expiring effect is published as a kill in the SAME pass that noticed it;
     //       - if CHANGED, copy the WHOLE 112-byte record into maChangedLionEffects[count++]
@@ -520,7 +522,7 @@ namespace BrnParticle
     // 0xFFE3. Recycling before the copy would publish a zeroed record; masking KILL out would
     // leak the slot for ever.
     //
-    // ⚠ AND THE EXPIRY TEST IS `mfExpiryTime < mfCurrentTime`, read off THIS FRAME'S published
+    // ⚠ AND THE EXPIRY TEST IS `mfEffectDeathTime < mfCurrentTime`, read off THIS FRAME'S published
     // time (`lfs f13, 0(r23)` with r23 == &mRenderData.mfCurrentTime), not off the Lion clock.
     // StartLionEffect stamps 1.0e10 for an EMITTER_LIFE_INFINITE descriptor, which is what
     // keeps a boost plume alive; a finite one gets `lionTime * (1/3000) + durationMax`.
@@ -555,7 +557,7 @@ namespace BrnParticle
                     continue;
 
                 // The expiry sweep (asm 0x82294848..0x8229486C).
-                if (lrSlot.mfExpiryTime < mRenderData.mfCurrentTime
+                if (lrSlot.mfEffectDeathTime < mRenderData.mfCurrentTime
                     && (lrSlot.muFlags & LionEffect::EPPE_FLAG_KILL) == 0)
                 {
                     StopLionEffect(&lrSlot);
@@ -677,7 +679,7 @@ namespace BrnParticle
     // Under the dispatch buffer's READ lock, for every record PreRenderUpdate published:
     //   KILL   -> cLionFX::EffectDestroy(mapDispatchThreadLionEffects[slot]); clear the slot.
     //   CREATE -> TriggerRegister(0) / ScalerRegister(0) / LocatorRegister(0), then
-    //             cLionFX::EffectCreate(record.mpDescription, locator, scaler, trigger, 0).
+    //             cLionFX::EffectCreate(record.mpLionEffectDefinition, locator, scaler, trigger, 0).
     //             ⭐ THAT CALL IS THE WHOLE POINT OF THIS FUNCTION: EffectCreate ->
     //             cLionEffectManager::EffectCreate -> cLionParticleEffectManager::
     //             BindingsAttach -> cParticleEmitterManager::Register is the ONLY thing in
@@ -688,7 +690,7 @@ namespace BrnParticle
     //             LocatorUpdate(locator, transform, time)          -- the record's 3x4 widened
     //                                                                 to a 4x4 with w = 0,0,0,1
     //             if OVERRIDE_VELOCITY: locator->mVel = record velocity; locator flag bit 1
-    //             ScalerUpdate(scaler, record.mfStateBlend)
+    //             ScalerUpdate(scaler, record.mfStateBlendFactor)
     //             EffectSetWorldIndex(instance, record.muWorldIndex)
     //
     // ⚠ THE TIME IS THE **PUBLISHED** ONE, CONVERTED TO TICKS ONCE FOR THE WHOLE LOOP
@@ -764,7 +766,7 @@ namespace BrnParticle
             {
                 CGS_ASSERT(mapDispatchThreadLionEffects[luArrayIndex] == 0,
                            "mapDispatchThreadLionEffects[luArrayIndex] == NULL");
-                CGS_ASSERT(lrRecord.mpDescription != 0,
+                CGS_ASSERT(lrRecord.mpLionEffectDefinition != 0,
                            "lChangedEffect.mpLionEffectDefinition != NULL");
 
                 cParticleTrigger* const lpTrigger = cLionFX::TriggerRegister(0);
@@ -773,7 +775,7 @@ namespace BrnParticle
 
                 mapDispatchThreadLionEffects[luArrayIndex] = cLionFX::EffectCreate(
                     const_cast<cLionEffectDefinition*>(
-                        static_cast<const cLionEffectDefinition*>(lrRecord.mpDescription)),
+                        static_cast<const cLionEffectDefinition*>(lrRecord.mpLionEffectDefinition)),
                     lpLocator, lpScaler, lpTrigger, 0);
 
             }
@@ -823,7 +825,7 @@ namespace BrnParticle
                 lpLocator->mFlags |= cParticleLocator::E_FLAG_EXTERNAL_VELOCITY;   // `|= 2`
             }
 
-            cLionFX::ScalerUpdate(lrBindings.GetpScaler(), lrRecord.mfStateBlend, lTime);
+            cLionFX::ScalerUpdate(lrBindings.GetpScaler(), lrRecord.mfStateBlendFactor, lTime);
             cLionFX::EffectSetWorldIndex(lpInstance, lrRecord.muWorldIndex);
         }
 

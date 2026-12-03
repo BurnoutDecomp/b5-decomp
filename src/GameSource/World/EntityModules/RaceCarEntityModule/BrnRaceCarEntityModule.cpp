@@ -6219,50 +6219,37 @@ void RaceCarEntityModule::SetPaddingForResetRaceCars(
 void RaceCarEntityModule::UpdateCurrentWorldRegion(
         RaceCarEntityModuleIO::GameEventQueue* lpGameEventQueue )
 {
-    ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar( mePlayerActiveRaceCarIndex );
-    if( !lpActiveRaceCar->IsActive() )
+    // DWARF (_compile/BrnEntityModuleUnity.cpp, BrnRaceCarEntityModule.cpp:3006..:3031): lWorldRegion,
+    // lpPlayerActiveRaceCar (const, from GetPlayerActiveRaceCar), lPosition, lValue and the event
+    // local lWorldRegionChangeEvent in the change arm.
+    const ActiveRaceCar* lpPlayerActiveRaceCar = GetActiveRaceCar( mePlayerActiveRaceCarIndex );
+    if( lpPlayerActiveRaceCar->IsActive() )
     {
-        return;
-    }
+        const Vector3 lPosition = lpPlayerActiveRaceCar->GetPosition();
 
-    const Vector3 lSamplePosition = lpActiveRaceCar->GetPosition();
+        const char* const lpcSourceFile =
+            "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/RaceCarEntityModule/BrnRaceCarEntityModule.cpp";
+        // The asserts test the handle's inline accessors directly (ARTIST re-reads the handle at each:
+        // lwz 0x23C / cmpwi, then lwz 0(r11) / cmplwi), at lines 3075 / 3076.
+        CGS_ASSERT_AT( mDistrictMapResourceHandle.GetResource() != 0,
+            "mDistrictMapResourceHandle.GetResource() != NULL", lpcSourceFile, 3075 );
+        CGS_ASSERT_AT( mDistrictMapResourceHandle.GetResource()->GetMemoryResource() != 0,
+            "mDistrictMapResourceHandle.GetResource()->GetMemoryResource() != NULL", lpcSourceFile, 3076 );
 
-    const char* const lpcSourceFile =
-        "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/RaceCarEntityModule/BrnRaceCarEntityModule.cpp";
-    if( mDistrictMapResourceHandle.mpResourceMemory == 0 )
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(
-            "mDistrictMapResourceHandle.GetResource() != NULL", CGS_ASSERT_LOCATION(lpcSourceFile, 3075));
-        CgsDev::Assert::EndAssert();
-    }
+        const u8 lValue = mWorldMap2D.GetValue( lPosition );
+        if( lValue != CgsWorld::KU_INVALID_WORLD_MAP_VALUE )
+        {
+            BrnWorld::WorldRegion lWorldRegion;
+            lWorldRegion.Construct( static_cast<BrnWorld::EDistrict>( lValue ) );
 
-    const CgsResource::SmallResource* const lpDistrictMapResource =
-        static_cast<const CgsResource::SmallResource*>( mDistrictMapResourceHandle.mpResourceMemory );
-    if( lpDistrictMapResource->m_baseResources[CgsResource::E_MEMTYPE_MAINMEMORY] == 0 )
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(
-            "mDistrictMapResourceHandle.GetResource()->GetMemoryResource() != NULL", CGS_ASSERT_LOCATION(lpcSourceFile, 3076));
-        CgsDev::Assert::EndAssert();
-    }
-
-    const u8 luValue = mWorldMap2D.GetValue( lSamplePosition );
-    if( luValue == CgsWorld::KU_INVALID_WORLD_MAP_VALUE )
-    {
-        return;
-    }
-
-    BrnWorld::WorldRegion lRegion;
-    lRegion.Construct( static_cast<BrnWorld::EDistrict>( luValue ) );
-
-    if( lRegion.GetDistrict() != mCurrentWorldRegion.GetDistrict() )
-    {
-        mCurrentWorldRegion = lRegion;
-        lpGameEventQueue->AddEvent(
-            reinterpret_cast<const CgsModule::Event*>( &lRegion ),
-            BrnGameState::GameStateModuleIO::E_EVENT_CHANGE_WORLD_REGION,
-            static_cast<s32>( sizeof( lRegion ) ) );
+            if( lWorldRegion.GetDistrict() != mCurrentWorldRegion.GetDistrict() )
+            {
+                mCurrentWorldRegion = lWorldRegion;
+                BrnGameState::GameStateModuleIO::WorldRegionChangeEvent lWorldRegionChangeEvent;
+                lWorldRegionChangeEvent.mNewWorldRegion = lWorldRegion;
+                lpGameEventQueue->AddGameEvent( lWorldRegionChangeEvent );
+            }
+        }
     }
 }
 

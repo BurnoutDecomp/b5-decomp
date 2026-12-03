@@ -1902,7 +1902,7 @@ void EffectsModule::HandleConvoySlipStream(f32 lfBlend, u32 luUnused,
     lpEffect->mTransform = lrTransform;
     const f32 lfClampedBlend = (lfBlend >= 1.0f) ? 1.0f : lfBlend;   // fsel(blend - 1, 1, blend)
     lpEffect->muFlags |= BrnParticle::LionEffect::EPPE_FLAG_CHANGED;
-    lpEffect->mfStateBlend = lfClampedBlend;
+    lpEffect->mfStateBlendFactor = lfClampedBlend;
 }
 
 // =============================================================================

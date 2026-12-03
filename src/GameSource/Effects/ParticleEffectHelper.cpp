@@ -11,7 +11,7 @@
 //   StopEffect            @ 0x8228F220
 //
 // Reconstructed store-for-store from the X360 asm. Slot offsets (muHandle +0x00,
-// mfStateBlend +0x0C, mTransform +0x10, muFlags +0x64; maPlayingEffects base
+// mfStateBlendFactor +0x0C, mTransform +0x10, muFlags +0x64; maPlayingEffects base
 // +0x53F0, stride 0x70) verified against ParticleModule.h. Mirrors the inlined
 // siblings in BoostStateMachine.cpp (SetBlendValue / StopEffects).
 // =============================================================================
@@ -60,7 +60,7 @@ void ParticleEffectHelper::SetEffectStateBlend(const u32* lpuHandles, u32 luCoun
         BrnParticle::LionEffect* lpEffect = lModule.GetLionEffect(luHandle);
         if (lpEffect != NULL)
         {
-            lpEffect->mfStateBlend = lfBlend;
+            lpEffect->mfStateBlendFactor = lfBlend;
             lpEffect->muFlags |= BrnParticle::LionEffect::EPPE_FLAG_CHANGED;
         }
     }

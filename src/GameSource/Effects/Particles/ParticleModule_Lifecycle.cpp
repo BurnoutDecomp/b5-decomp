@@ -96,38 +96,10 @@ namespace
     // BrnResource::E_POOL_PHYSICS -- the same pool PropEntityModule::Prepare asks for.
     const s32   KI_PROP_PHYSICS_POOL       = 1;
 
-    // ---- Update's float constants (read out of the image, not chosen) ----------------
-    const f32 KF_LION_TIME_TICKS_PER_SECOND = 3000.0f;    // flt_8200DCD4
-    // StartLionEffect's two expiry-stamp literals, read out of the image:
-    //   flt_82CDB018 == 0.00033333332976326346 -- exactly 1/3000, the inverse of the
-    //     ticks-per-second above, so the stamp is "the Lion clock, back in seconds".
-    //   flt_82011E3C == 1.0e10 -- the "this effect never expires" stamp.
-    const f32 KF_LION_SECONDS_PER_TICK      = 0.00033333332976326346f;  // flt_82CDB018
-    const f32 KF_LION_EFFECT_NEVER_EXPIRES  = 1.0e10f;                  // flt_82011E3C
-
-    // ARTIST 0x82289F50: both failures are streamed into the shared assert buffer.
-    void LogEffectLookupMiss(u32, const char* name)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::StrStream stream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-        stream << "ParticleModule: Couldn't locate lion effect description " << name
-               << "Does the Particles Bundle need rebuilding ?\r\n";
-        CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer,
-            CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 1777));
-        CgsDev::Assert::EndAssert();
-    }
-
-    void LogNoFreeSlot(const char* name)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::StrStream stream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-        stream << "ParticleModule: No free effect instances available to play effect: " << name << "\r\n";
-        CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer,
-            CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 1821));
-        CgsDev::Assert::EndAssert();
-    }
+    // ---- Update's slow-motion thresholds (read out of the image, not chosen) ---------
     const f32 KF_SLOWMO_LOWER               = 0.03333333507180214f;  // flt_8200DB9C (1/30)
     const f32 KF_SLOWMO_UPPER               = 0.2857142984867096f;   // flt_8200DBA0 (2/7)
+
 
     // The camera-state flag indices Update tests. `ld r11,0x140(r30)` reads the state's
     // current 64-bit flag set (camera +0x138 + 8); `rlwinm rX,rX,0,29,29` masks bit 2 and
@@ -735,13 +707,13 @@ bool ParticleModule::LoadFXBundle(ParticleIO::PrepareOutputBuffer* lpOutput)
         miResourceCount = 0;
         // One acquire per TextureNameMap entry, its event id being the entry index (that
         // index is what stage 12 keys the trail-texture test on).
-        const TextureNameMap* lpMap = TextureNameMapOrNull();
-        const u32 luEntryCount = (lpMap != 0) ? lpMap->GetEntryCount() : 0u;
-        for (u32 luEntry = 0; luEntry < luEntryCount; ++luEntry)
+        // The map is reached through the handle's operator-> (ARTIST calls 0x82286698 for each access,
+        // no null test; the handle's own assert guards it).
+        for (u32 luEntry = 0; luEntry < mTextureNameMap->GetEntryCount(); ++luEntry)
         {
             lpOutput->GetResourceRequestInterface()->AcquireResource(
                 &mReceiverQueue, miResourceCount++, KI_FX_BUNDLE_POOL,
-                lpMap->GetEntries()[luEntry].GDBTextureName());
+                mTextureNameMap->GetEntries()[luEntry].GDBTextureName());
         }
         mReceiverQueue.Clear();
         // fall through
@@ -752,8 +724,7 @@ bool ParticleModule::LoadFXBundle(ParticleIO::PrepareOutputBuffer* lpOutput)
         if (mReceiverQueue.GetCount() < miResourceCount)
             break;
 
-        const TextureNameMap* lpMap = TextureNameMapOrNull();
-        const u32 luEntryCount = (lpMap != 0) ? lpMap->GetEntryCount() : 0u;
+        const u32 luEntryCount = mTextureNameMap->GetEntryCount();
         const u32 luTrailNameHash = TextureNameMap::Entry::HashString(KAC_TRAIL_TEXTURE_NAME);
 
         for (const AcquireResponse* lpReply = NextAcquireResponse(mReceiverQueue, 0);
@@ -764,7 +735,7 @@ bool ParticleModule::LoadFXBundle(ParticleIO::PrepareOutputBuffer* lpOutput)
             if (luEntryIndex >= luEntryCount)
                 continue;
 
-            const u32 luEntryHash = lpMap->GetEntries()[luEntryIndex].muHashedLionTextureName;
+            const u32 luEntryHash = mTextureNameMap->GetEntries()[luEntryIndex].muHashedLionTextureName;
 
             // The console's "descriptor" is the reply's 8-byte {resource memory, source
             // entry} pair -- i.e. a ResourceHandle. On the host that is the same pair,
@@ -905,12 +876,9 @@ void ParticleModule::Update(f32 lfTimeStep, f32 lfTime, f32 lfTimeStepMultiplier
     const f32 lfScaledTime     = mfSimulationRate * lfTime;       // f31
     const f32 lfScaledTimeStep = mfSimulationRate * lfTimeStep;   // f29
 
-    // `*mpLionCurrentTime = (s32)(lfScaledTime * 3000.0f)` -- fmuls/fctiwz/stfiwx.
-    if (mpLionCurrentTime != 0)
-    {
-        *reinterpret_cast<s32*>(mpLionCurrentTime) =
-            static_cast<s32>(lfScaledTime * KF_LION_TIME_TICKS_PER_SECOND);
-    }
+    // `*mpLionCurrentTime = (s32)(lfScaledTime * 3000.0f)` -- fmuls/fctiwz/stfiwx, no null test
+    // (ARTIST 0x822817F8..0x82281834): cTime::SetTimeSeconds, DWARF cTime.h:59.
+    mpLionCurrentTime->SetTimeSeconds(lfScaledTime);
 
     lpCamera->CopyToCgsCamera(&mRenderData.mCgsCamera);
     mRenderData.mfTimeStepMultiplier = lfTimeStepMultiplier;   // +0x8E10
@@ -945,10 +913,11 @@ void ParticleModule::Update(f32 lfTimeStep, f32 lfTime, f32 lfTimeStepMultiplier
     // CORRECTED 2026-09-25 (FX-CRASHVFX): this read `!(p1) || scale <= 1/30` -- the band INVERTED, so the bit was set
     // at every scale above 2/7 (normal driving: every [spark] ladder line showed flags 0xBE) and cleared in takedown
     // slow motion (flags 0x3E at rdt 0.00476, scratch/bugtest/runs/fxcrashvfx_showers_noframes/20260925_065746).
-    const f32 lfCameraTimeScale = lpCamera->GetEffects().GetSimTimeScale();   // camera +0x104
-    const bool lbInSlowMotion      = (lfCameraTimeScale > KF_SLOWMO_LOWER) && (lfCameraTimeScale <= KF_SLOWMO_UPPER);
-    const bool lbInUltraSlowMotion = !(lfCameraTimeScale > KF_SLOWMO_LOWER);
-    if (lbInSlowMotion || lbInUltraSlowMotion)
+    // The scale (camera +0x104) is read again for the second predicate (lfs at 0x822819D0), so the
+    // accessor is evaluated in each expression. 1/30 and 2/7 are flt_8200DB9C / flt_8200DBA0.
+    const bool lbInSlowMotion = (lpCamera->GetEffects().GetSimTimeScale() > KF_SLOWMO_LOWER)
+                             && (lpCamera->GetEffects().GetSimTimeScale() <= KF_SLOWMO_UPPER);
+    if (lbInSlowMotion || !(lpCamera->GetEffects().GetSimTimeScale() > KF_SLOWMO_LOWER))
     {
         mRenderData.muFlags |= ParticleRenderData::eRenderDataFlagInSlowMotion;   // 0x80
     }
@@ -961,105 +930,88 @@ void ParticleModule::Update(f32 lfTimeStep, f32 lfTime, f32 lfTimeStepMultiplier
 //   handle. Returns KU_HANDLE_INVALID when the module is suspended, the description is
 //   missing, or every slot is in use.
 // =========================================================================================
-u32 ParticleModule::StartLionEffect(u32 luNameHash, const char* lpcEffectName, u32 luWorldIndex)
+u32 ParticleModule::StartLionEffect(const u32 luHashedName, const char* const lpNameForDebug, const u32 luWorldIndex)
 {
-    // `if ( *(a1 + 36340) ) return -1;`  -- mbPlayingEffectsSuspended.
+    // `lbzx r11, r30, 0x8DF4 ; bne` straight to the `li r3, -1` exit (ARTIST 0x82289F78..0x82289F80).
     if (mbPlayingEffectsSuspended)
         return LionEffect::KU_HANDLE_INVALID;
 
-    // ---- the description lookup ---------------------------------------------------
-    // `v8 = *P(a1 + 16980); v9 = *(P(a1 + 16980) + 4);` -- the collection through the
-    // resource handle (BrnParticle::P @0x822867E0 is CgsResourceHandle's inlined
-    // "instance the pointer" accessor plus its own assert), then a linear walk comparing
-    // each entry's first word against the caller's hash. A miss fires the console's
-    // "Couldn't locate lion effect description <name> Does the Particles Bundle need
-    // rebuilding ?" assert at ParticleModule.cpp:1777 and returns -1.
-    const ParticleDescriptionCollection* lpCollection = mDescriptionCollection.Get();
-    CGS_ASSERT(lpCollection != 0,
-               "Can not instance resource pointer - it has no main memory resource\n");
+    // ---- the description lookup: DWARF ParticleModule.cpp:1809 lpChosenDescription, :1811 pTable,
+    // :1812 luTableSize, :1813 uIndex. GetTable() / GetTableSize() each go through the handle's
+    // operator-> (two calls to 0x822867E0 at 0x82289F8C / 0x82289F9C).
+    cLionEffectDefinition* lpChosenDescription = 0;
 
-    cLionEffectDefinition* lpDefinition = 0;
-    if (lpCollection != 0)
+    ParticleDescription** pTable = mDescriptionCollection->GetTable();
+    u32 luTableSize = mDescriptionCollection->GetTableSize();
+    for (u32 uIndex = 0; uIndex < luTableSize; ++uIndex)
     {
-        const u32 luCount = lpCollection->GetCount();
-        for (u32 lu = 0; lu < luCount; ++lu)
+        if (pTable[uIndex]->muHashedGDBURI == luHashedName)
         {
-            ParticleDescription* lpDescription = lpCollection->GetDescription(lu);
-            if (lpDescription != 0 && lpDescription->muNameHash == luNameHash)
-            {
-                lpDefinition = lpDescription->GetDefinition();
-                break;
-            }
+            lpChosenDescription = pTable[uIndex]->mpLionEffectDefinition;
+            break;
         }
     }
 
-    if (lpDefinition == 0)
+    // A miss fires the streamed assert (ARTIST bakes ParticleModule.cpp:1777; DWARF has the stream
+    // at :1823, the older line numbering) and returns -1. The name goes through the stream's own
+    // null-to-"<NULLSTRING>" operator<<(const char*) (inline at 0x8228A04C).
+    if (lpChosenDescription == 0)
     {
-        CGS_FAIL("ParticleModule: Couldn't locate lion effect description ");
-        LogEffectLookupMiss(luNameHash, lpcEffectName);
+        CGS_FAIL_STREAM_AT("ParticleModule: Couldn't locate lion effect description " << lpNameForDebug
+                           << "Does the Particles Bundle need rebuilding ?\r\n",
+                           CGS_ARTIST_FILE, 1777);
         return LionEffect::KU_HANDLE_INVALID;
     }
 
     // ---- claim a playing-effect slot ----------------------------------------------
-    // Round-robin from muUpdateThreadNextLionEffect over the 128 slots, skipping any
-    // whose ePPEFlagInUse bit is set; the cursor wraps with `& 0x7F` and 128 failed
-    // tries fires "No free effect instances available to play effect: " (line 1821).
-    u32 luTries = 0;
-    while ((maPlayingEffects[muUpdateThreadNextLionEffect].muFlags
-            & LionEffect::EPPE_FLAG_IN_USE) != 0)
+    // Round-robin from muUpdateThreadNextLionEffect over the 128 slots, skipping any whose
+    // ePPEFlagInUse bit is set; the cursor wraps with `& 0x7F` (ARTIST 0x8228A09C..0x8228A0D8).
+    // The claim returns from inside the scan (ARTIST lays the stamp out after the exhausted-scan
+    // assert and has two epilogues in it); an exhausted scan falls into the assert (:1821).
+    for (u32 luTries = 0; luTries < KU_MAX_PLAYING_EFFECTS; ++luTries)
     {
-        ++luTries;
+        LionEffect& lrSlot = maPlayingEffects[muUpdateThreadNextLionEffect];
+        if ((lrSlot.muFlags & LionEffect::EPPE_FLAG_IN_USE) == 0)
+        {
+            // The stamp, store for store (asm 0x8228A14C..):
+            //   slot+0x08 = the resolved definition,  slot+0x04 = the name hash,
+            //   slot+0x5C = the world index,          slot+0x64 = 15 == InUse|Enabled|Changed|Create
+            lrSlot.mpLionEffectDefinition = lpChosenDescription;
+            lrSlot.muHashedName           = luHashedName;
+            lrSlot.muWorldIndex           = luWorldIndex;
+            lrSlot.muFlags                = static_cast<u16>(LionEffect::EPPE_FLAG_IN_USE
+                                                           | LionEffect::EPPE_FLAG_ENABLED
+                                                           | LionEffect::EPPE_FLAG_CHANGED
+                                                           | LionEffect::EPPE_FLAG_CREATE);
+
+            // ---- the death time ------------------------------------------------------
+            // `f1 = 0.0; r3 = *(definition + 0x48); if (r3) f1 = cLionParticleEffect::GetDurationMax(r3);`
+            // A negative duration is the "never ends" sentinel (an EMITTER_LIFE_INFINITE descriptor)
+            // and takes the 1.0e10 branch; otherwise the death time is the Lion clock in seconds plus
+            // the duration (cTime::GetTimeSeconds, DWARF cTime.h:64, inline at 0x8228A1B0..0x8228A1C8).
+            f32 lfDurationMax = 0.0f;   // flt_82001CC0
+            cLionParticleEffect* lpEffect = lpChosenDescription->mpParticles.Get();
+            if (lpEffect != 0)
+                lfDurationMax = lpEffect->GetDurationMax();
+
+            if (lpEffect != 0 && lfDurationMax < 0.0f)
+            {
+                lrSlot.mfEffectDeathTime = 1.0e10f;   // flt_82011E3C: a literal in .rdata (DWARF names no constant); the factor flt_82CDB018 is cTime::msfOneOverTicksPerSecond
+                return lrSlot.muHandle;
+            }
+
+            lrSlot.mfEffectDeathTime = mpLionCurrentTime->GetTimeSeconds() + lfDurationMax;
+            return lrSlot.muHandle;
+        }
+
         muUpdateThreadNextLionEffect =
             (muUpdateThreadNextLionEffect + 1) & LionEffect::KU_HANDLE_INDEX_MASK;
-        if (luTries >= KU_MAX_PLAYING_EFFECTS)
-        {
-            CGS_FAIL("ParticleModule: No free effect instances available to play effect: ");
-            LogNoFreeSlot(lpcEffectName);
-            return LionEffect::KU_HANDLE_INVALID;
-        }
     }
 
-    LionEffect& lrSlot = maPlayingEffects[muUpdateThreadNextLionEffect];
-
-    // The stamp, store for store (asm 0x8228A14C..):
-    //   slot+0x08 = the resolved definition,  slot+0x04 = the name hash,
-    //   slot+0x5C = the world index,          slot+0x64 = 15 == InUse|Enabled|Changed|Create
-    lrSlot.mpDescription = lpDefinition;
-    lrSlot.muNameHash    = luNameHash;
-    lrSlot.muWorldIndex  = luWorldIndex;
-    lrSlot.muFlags       = static_cast<u16>(LionEffect::EPPE_FLAG_IN_USE
-                                          | LionEffect::EPPE_FLAG_ENABLED
-                                          | LionEffect::EPPE_FLAG_CHANGED
-                                          | LionEffect::EPPE_FLAG_CREATE);
-
-    // ---- the expiry stamp ----------------------------------------------------------
-    // `f1 = 0.0; r3 = *(definition + 0x48); if (r3) f1 = cLionParticleEffect::
-    //  GetDurationMax(r3);` -- note the argument is the definition's EFFECT pointer, not
-    // the definition. A negative duration is the "never ends" sentinel
-    // cParticleDescriptor::GetDurationMax returns for an EMITTER_LIFE_INFINITE
-    // descriptor, and it takes the 1.0e10 branch; otherwise the expiry is
-    // `*mpLionCurrentTime * (1/3000) + duration`, i.e. the Lion clock (which
-    // ParticleModule::Update writes as `simTime * 3000` ticks) converted back to seconds.
-    f32 lfDurationMax = 0.0f;   // flt_82001CC0
-    cLionParticleEffect* lpEffect = lpDefinition->mpParticles.Get();
-    if (lpEffect != 0)
-        lfDurationMax = lpEffect->GetDurationMax();
-
-    if (lpEffect != 0 && lfDurationMax < 0.0f)
-    {
-        lrSlot.mfExpiryTime = KF_LION_EFFECT_NEVER_EXPIRES;   // flt_82011E3C == 1.0e10
-    }
-    else
-    {
-        const s32 liLionTicks = (mpLionCurrentTime != 0)
-                              ? *reinterpret_cast<const s32*>(mpLionCurrentTime)
-                              : 0;
-        lrSlot.mfExpiryTime =
-            static_cast<f32>(liLionTicks) * KF_LION_SECONDS_PER_TICK + lfDurationMax;
-    }
-
-
-    return lrSlot.muHandle;
+    CGS_FAIL_STREAM_AT("ParticleModule: No free effect instances available to play effect: "
+                       << lpNameForDebug << "\r\n",
+                       CGS_ARTIST_FILE, 1821);
+    return LionEffect::KU_HANDLE_INVALID;
 }
 
 // =========================================================================================

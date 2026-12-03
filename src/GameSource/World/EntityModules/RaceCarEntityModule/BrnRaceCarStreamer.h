@@ -96,9 +96,8 @@ public:
 
     static const s32 KI_MAX_ACTIVE_RACE_CARS = 8;
 
-    // @ 0x827E4BC8. Default ctor: install the contained streamers + zero the resource
-    // tables and scalar bookkeeping (bodied by THIS TU).
-    RaceCarStreamer();
+    // @ 0x827E4BC8: the constructor is implicit (DWARF declares no constructor; Construct() below
+    // sets the scalars), so its out-of-line copy is generated where a RaceCarStreamer is built.
 
     // ---- declared for home completeness; bodied by their own TUs ----
     void Construct();

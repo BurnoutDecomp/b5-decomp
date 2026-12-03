@@ -109,8 +109,8 @@ namespace BrnParticle
     void ParticleDescriptionResourceType::FixUp(void* lpResource, const rw::Resource&) const
     {
         ParticleDescription* lpDescription = static_cast<ParticleDescription*>(lpResource);
-        lpDescription->muDefinition +=
-            static_cast<u32>(reinterpret_cast<uintptr_t>(lpResource));
+        lpDescription->mpLionEffectDefinition = reinterpret_cast<cLionEffectDefinition*>(
+            reinterpret_cast<u32>(lpDescription->mpLionEffectDefinition) + reinterpret_cast<u32>(lpResource));
     }
 
     // DeSerialise @0x82675868, in full:
@@ -125,8 +125,7 @@ namespace BrnParticle
     bool ParticleDescriptionResourceType::DeSerialise(void* lpResource) const
     {
         ParticleDescription* lpDescription = static_cast<ParticleDescription*>(lpResource);
-        void* lpBlobIn = lpDescription->GetDefinition();
-        lpDescription->SetDefinition(cLionFX::BinLoad(lpBlobIn));
+        lpDescription->mpLionEffectDefinition = cLionFX::BinLoad(lpDescription->mpLionEffectDefinition);
 
         // The inherited DeSerialise slot in BrnVehicle::GraphicsSpecResourceType
         // at 0x820A1648 identifies the ICF body called at 0x8267589C.
@@ -163,10 +162,10 @@ namespace BrnParticle
         };
 
         u8* lpDestination = reinterpret_cast<u8*>(lpDst) + 16;
-        lpDst->muNameHash = lpSrc->muNameHash;
+        lpDst->muHashedGDBURI = lpSrc->muHashedGDBURI;
         SerialMemoryWriter lWriter(lpDestination);
-        lpDst->SetDefinition(lpDestination);
-        cLionFX::BinSave(lpSrc->GetDefinition(), 1, &lWriter);
+        lpDst->mpLionEffectDefinition = reinterpret_cast<cLionEffectDefinition*>(lpDestination);
+        cLionFX::BinSave(lpSrc->mpLionEffectDefinition, 1, &lWriter);
         // ARTIST 0x8267C26C re-reads the destination from the resource after the call.
         return lrDest.GetMemoryResource();
     }

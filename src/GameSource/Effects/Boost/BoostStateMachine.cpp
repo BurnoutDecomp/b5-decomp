@@ -187,7 +187,7 @@ void BoostStateMachine::SetBlendValue(ParticleEffectHelper& lParticleEffectHelpe
         BrnParticle::LionEffect* lpEffect = lModule.GetLionEffect(mEffects[lu].muHandle);
         if (lpEffect != NULL)
         {
-            lpEffect->mfStateBlend = lfBlend;
+            lpEffect->mfStateBlendFactor = lfBlend;
             lpEffect->muFlags |= BrnParticle::LionEffect::EPPE_FLAG_CHANGED;
         }
     }

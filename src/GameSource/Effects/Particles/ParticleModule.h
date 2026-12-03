@@ -41,6 +41,7 @@ struct cTime;   // Lion SDK time (mpLionCurrentTime, pointer-only).
                 // class-keys differently (U vs V) -- the same trap ParticleRender.h documents for
                 // its own cTime forward declaration, which cost three LNK2019s on 2026-09-03.
 struct cLionEffectInstance;   // LionEffect.h -- mapDispatchThreadLionEffects (pointer-only here)
+struct cLionEffectDefinition; // LionEffect.h -- LionEffect::mpLionEffectDefinition (pointer-only here)
 namespace BrnParticle { namespace ParticleIO { struct PrepareOutputBuffer; } }   // ParticleModuleIO.h (the prepare payload; pointer-only here)
 namespace BrnParticle { namespace ParticleIO { struct DispatchInputBuffer; } }    // ParticleModuleIO.h (the dispatch payload; pointer-only here)
 
@@ -137,7 +138,7 @@ namespace BrnParticle
         // X360 0x82289908 (called per slot by ParticleModule::Construct @0x82294220 and by
         // StopLionEffect @0x8228A238 for a CREATE-flagged slot). Store-for-store: the four
         // identity rows into mTransform (+0x10..+0x4F), then +0x50/+0x54/+0x58 = 0.0 (the
-        // velocity), +0x5C = 0 (muWorldIndex), +0x0C = 0.0 (mfStateBlend), +0x64 = 0
+        // velocity), +0x5C = 0 (muWorldIndex), +0x0C = 0.0 (mfStateBlendFactor), +0x64 = 0
         // (muFlags), +0x04/+0x08 = 0 (the name hash / definition slots). muHandle (+0x00)
         // is NOT touched -- the caller stamps it.
         void Construct()
@@ -145,10 +146,10 @@ namespace BrnParticle
             mTransform.SetIdentity();
             mVelocity.SetZero();  // +0x50..+0x58 (DWARF ParticleModule.cpp: fpu::Vector3Template<float>::SetZero)
             muWorldIndex = 0;
-            mfStateBlend = 0.0f;
+            mfStateBlendFactor = 0.0f;
             muFlags      = 0;
-            muNameHash   = 0;   // +0x04
-            mpDescription = 0;  // +0x08
+            muHashedName   = 0;   // +0x04
+            mpLionEffectDefinition = 0;  // +0x08
         }
 
         // Set the effect's world transform and mark it CHANGED so the render pass re-reads it
@@ -175,21 +176,17 @@ namespace BrnParticle
         // muFlags |= CHANGED.
         void SetStateBlendFactor(f32 lfStateBlendFactor)
         {
-            mfStateBlend = lfStateBlendFactor;
+            mfStateBlendFactor = lfStateBlendFactor;
             muFlags     |= EPPE_FLAG_CHANGED;
         }
 
-        u32 muHandle;                              // +0x00 - the handle this slot holds
-        // +0x04 / +0x08 -- NAMED 2026-09-02 (tyre-mark wave) from StartLionEffect @0x82289F50:
-        //   `*(v19 + 21492) = a2`  == slot+0x04, the ParticleDescription name hash
-        //   `*(v19 + 21496) = v12` == slot+0x08, the resolved cLionParticleEffect description
-        // (they were a `u8 mPad04[8]` blob; ResumePlayingEffects cleared the +0x08 lane
-        // byte-by-byte through it). The description is a Lion-core object with no committed
-        // layout, so it is carried as an opaque host pointer -- it widens to 8 bytes here,
-        // which is the ordinary host widening: every reader reaches it BY NAME.
-        u32 muNameHash;                            // +0x04
-        const void* mpDescription;                 // +0x08 - cLionParticleEffect (opaque)
-        f32 mfStateBlend;                          // +0x0C - state blend factor (BoostStateMachine
+        u32 muHandle;                              // +0x00 - the handle this slot holds (DWARF :191)
+        // +0x04 / +0x08 -- DWARF :193 uint32_t muHashedName and :194 cLionEffectDefinition*
+        // mpLionEffectDefinition; ARTIST StartLionEffect @0x82289F50 stores the hash and the
+        // description's definition there (stw r29, 0x53F4 / stw r7, 0x53F8).
+        u32 muHashedName;                          // +0x04
+        cLionEffectDefinition* mpLionEffectDefinition; // +0x08
+        f32 mfStateBlendFactor;                    // +0x0C - DWARF :196 (BoostStateMachine
                                                    //         SetBlendValue stores here; +0x53FC)
         rw::math::vpu::Matrix44Affine mTransform;  // +0x10 - the effect's world transform
         // +0x50 -- NAMED 2026-09-05 from the DWARF (ParticleModule.h:200), which types it
@@ -203,7 +200,7 @@ namespace BrnParticle
                                                    //         here; slot +0x5C / module +0x544C)
         // +0x60 -- StartLionEffect's expiry stamp (`*(v19 + 21584) = 1.0e10` for an endless
         // effect, else `lionCurrentTime * flt_82CDB018 + GetDurationMax()`).
-        f32 mfExpiryTime;                          // +0x60
+        f32 mfEffectDeathTime;                          // +0x60
         u16 muFlags;                               // +0x64 - ePPEFlag* bitmask
         u8  mPad66[0x0A];                          // +0x66 - pad to the 0x70 array stride
     };
@@ -327,7 +324,7 @@ namespace BrnParticle
         // which is the independent check that the member list is complete.
         //
         // ⚠ THE HOST RECORD IS BIGGER, AND THAT IS FINE HERE: LionEffect carries a pointer
-        // (mpDescription), so it is 0x80 on the host against the console's 0x70, and this record
+        // (mpLionEffectDefinition), so it is 0x80 on the host against the console's 0x70, and this record
         // is 0x4090 rather than 0x3890. Nothing outside this pair addresses it -- both ends are
         // ours, both reach it BY NAME, and the enclosing buffer pins no byte offsets (see
         // BrnDispatchThreadInputBuffer.h's own note).
@@ -588,18 +585,6 @@ namespace BrnParticle
         bool                            IsSuspended() const      { return mbPlayingEffectsSuspended; }
         bool                            IsFXBundleLoaded() const { return meInitialLoadStage == E_LOADSTAGE_DONE; }
         EInitialLoadStage               GetInitialLoadStage() const { return meInitialLoadStage; }
-
-        // The acquired TextureNameMap, or null while the FX bundle's stage-4 reply has not
-        // landed. SafeResourceHandle::operator-> asserts the double-deref, so LoadFXBundle
-        // needs a form that can ask "is it bound yet" without firing that assert -- the
-        // console reaches the same object as `*(this + 16988)` and is inside the ladder that
-        // just bound it. This is the guard, not an invented arm.
-        const TextureNameMap* TextureNameMapOrNull() const
-        {
-            if (mTextureNameMap.mpResourceMemory == 0)
-                return 0;
-            return *reinterpret_cast<TextureNameMap* const*>(mTextureNameMap.mpResourceMemory);
-        }
 
     public:
         // ===================================================================

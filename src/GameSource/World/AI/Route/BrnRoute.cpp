@@ -128,20 +128,12 @@ bool Route::Prepare(s32 liDefaultStartNode)
         // Route+8 == maNodes[0].mfDistanceLeft == node[0].mfDistanceLeft (whole-route length).
         maNodes[0].SetDistanceLeft(lfAccum);
 
-        if (liDefaultStartNode >= liNodeCount)
-        {
-            // X360 streams the diagnostic into the global assert message buffer
-            // via StrStream operator<< overloads; build it into a local buffer
-            // (committed AISectionsResourceType.cpp::GetMiddle precedent).
-            char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStream << "Can't default to node " << liDefaultStartNode
-                    << " in a route with " << liNodeCount << " sections\n";
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lacMessageBuffer,
-                                       CGS_ASSERT_LOCATION("..\\..\\..\\GameSource\\World/AI/Route/BrnRoute.cpp", 89));
-            CgsDev::Assert::EndAssert();
-        }
+        // The diagnostic is streamed into the shared assert buffer (ARTIST 0x82767B98 inlines the
+        // StrStream and its operator<< calls); BrnRoute.cpp:89.
+        CGS_ASSERT_STREAM_AT(liDefaultStartNode < liNodeCount,
+            "Can't default to node " << liDefaultStartNode << " in a route with " << liNodeCount
+            << " sections\n",
+            "..\\..\\..\\GameSource\\World/AI/Route/BrnRoute.cpp", 89);
     }
 
     miDefaultStartNode = liDefaultStartNode;   // stw r26, 0x1404(r27)

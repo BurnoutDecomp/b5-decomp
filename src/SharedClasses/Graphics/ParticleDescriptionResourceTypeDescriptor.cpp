@@ -10,7 +10,7 @@ CgsResource::ResourceDescriptor BrnParticle::ParticleDescriptionResourceType::Ge
     cLionSerialiser lSerialiser;
     lSerialiser.Init();
     const ParticleDescription* lpDescription = static_cast<const ParticleDescription*>(lpResource);
-    cLionEffectDefinition* lpDefinition = lpDescription->GetDefinition();
+    cLionEffectDefinition* lpDefinition = lpDescription->mpLionEffectDefinition;
     if (lpDefinition)
     {
         lSerialiser.DataSizeUpdate(84);

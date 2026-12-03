@@ -573,23 +573,27 @@ void LionParticleRender::RenderGroupBeginLite(const cParticleMaterial& arMateria
 // ----------------------------------------------------------------------------
 renderengine::Texture* LionParticleRender::FindTexture(U32 auTextureMapHandle) const
 {
-    CGS_ASSERT(auTextureMapHandle != 0, "aTextureMapHandle != NULL");
+    // Assert lines and locals: ARTIST 0x822895FC / 0x8228968C bake LionParticleRender.cpp:355 / :377;
+    // DWARF LionParticleRender.cpp:361 lpTexture, :363 lpEntries, :365 texture_count, :367 uIndex.
+    CGS_ASSERT_AT(auTextureMapHandle != 0, "aTextureMapHandle != NULL",
+        CGS_ARTIST_UNITY_LIONPARTICLERENDER_CPP_FILE, 355);
 
     renderengine::Texture* lpTexture = 0;
 
     const BrnParticle::TextureNameMap::Entry* lpEntries = mTextureNameMap->GetEntries();
-    const u32 luEntryCount = mTextureNameMap->GetEntryCount();
+    const u32 texture_count = mTextureNameMap->GetEntryCount();
 
-    for (u32 luIndex = 0; luIndex < luEntryCount; ++luIndex)
+    for (u32 uIndex = 0; uIndex < texture_count; ++uIndex)
     {
-        if (lpEntries[luIndex].muHashedLionTextureName == auTextureMapHandle)
+        if (lpEntries[uIndex].muHashedLionTextureName == auTextureMapHandle)
         {
-            lpTexture = saTextures[luIndex];
+            lpTexture = saTextures[uIndex];
             break;
         }
     }
 
-    CGS_ASSERT(lpTexture != 0, "lpTexture != NULL");
+    CGS_ASSERT_AT(lpTexture != 0, "lpTexture != NULL",
+        CGS_ARTIST_UNITY_LIONPARTICLERENDER_CPP_FILE, 377);
     return lpTexture;
 }
 

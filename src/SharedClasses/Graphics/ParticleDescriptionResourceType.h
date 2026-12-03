@@ -9,45 +9,41 @@ namespace BrnParticle
 // ============================================================================
 // BrnParticle::ParticleDescriptionCollection -- the serialised .lef import table
 // PARTICLES.BUNDLE carries, and the table BrnParticle::ParticleModule::StartLionEffect
-// @0x82289F50 searches by effect-name hash.
+// @0x82289F50 searches by effect-name hash. Declaration from the DecFIGS DWARF
+// (ParticleDescriptionResourceType.h:69): the private members mpTable (:107) and
+// muTableSize (:110) behind GetTable() const (:82) / SetTable (:87) / GetTableSize() (:92) /
+// SetTableSize (:97).
 //
-// LAYOUT, from the three handlers below (which are the only code that shapes it):
+// LAYOUT, from the three handlers (which are the only code that shapes it):
 //   Serialise @0x826782B8      lpDst[1] = lpSrc[1] (the count); lpDst[0] = lpDst + 2, i.e.
 //                              the table pointer is written to point at +8; then `count`
 //                              4-byte entries are copied there.
 //   FixUp @0x8267DF40          `*(u32*)res += (u32)res` -- the +0 word is stored
-//                              file-relative and rebased in place, so it stays a 32-bit
-//                              slot on the host (the project's low-4 GB convention).
+//                              file-relative and rebased in place.
 //   GetImportPointer @0x826757E8  entry i is `*(u32*)(table + 4*i)` and its patch offset is
 //                              `4*(i + 2)` -- confirming 4-byte entries starting at +8.
-//   StartLionEffect @0x82289F50   `v8 = *collection; v9 = *(collection + 4);` then walks
-//                              `**v11` (entry i's first word == ParticleDescription::
-//                              muNameHash) with a stride of one entry.
+//   StartLionEffect @0x82289F50   GetTable() = `*collection`, GetTableSize() =
+//                              `*(collection + 4)`, then `**entry` (entry i's first word
+//                              == ParticleDescription::muHashedGDBURI).
 //
-//   +0x00  u32 muEntries   -- byte address of the entry table (== this + 8 after FixUp)
-//   +0x04  u32 muCount     -- number of entries
-//   +0x08  u32 [muCount]   -- one import slot per .lef, each a ParticleDescription*
-//
-// The entries are IMPORT SLOTS: the bundle loader patches each one with the resolved
-// address of the ParticleDescription resource it names, so after fix-up every slot is a
-// (below-4 GB) ParticleDescription pointer. They are 32-bit on the host by construction --
-// widening them would break the serialised layout the porter emits.
+//   +0x00 mpTable      -- byte address of the entry table (== this + 8 after FixUp)
+//   +0x04 muTableSize  -- number of entries
+//   +0x08 ParticleDescription* [muTableSize] -- one import slot per .lef
 // ============================================================================
 struct ParticleDescriptionCollection
 {
-    u32 muEntries;   // +0x00
-    u32 muCount;     // +0x04
-    // +0x08: u32 maEntries[muCount] -- reached through muEntries, not by member, because
-    // the array is variable-length serialised data.
+private:
+    ParticleDescription** mpTable;   // +0x00 (DWARF :107)
+    uint32_t muTableSize;            // +0x04 (DWARF :110)
 
-    u32 GetCount() const { return muCount; }
+public:
+    // :72 -- declared in the header; nothing in the image calls it.
+    ~ParticleDescriptionCollection() {}
 
-    // Entry luIndex as the ParticleDescription the import fix-up resolved it to.
-    ParticleDescription* GetDescription(u32 luIndex) const
-    {
-        const u32* lpTable = reinterpret_cast<const u32*>(static_cast<uintptr_t>(muEntries));
-        return reinterpret_cast<ParticleDescription*>(static_cast<uintptr_t>(lpTable[luIndex]));
-    }
+    ParticleDescription** GetTable() const { return mpTable; }                // :82
+    void SetTable(ParticleDescription** lpTable) { mpTable = lpTable; }       // :87
+    uint32_t GetTableSize() { return muTableSize; }                           // :92
+    void SetTableSize(uint32_t luTableSize) { muTableSize = luTableSize; }    // :97
 };
 
 // Resource-type handlers for particle descriptions, deriving from CgsResource::Type.

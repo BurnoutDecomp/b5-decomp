@@ -47,26 +47,10 @@ static const u64 KX_FILTER_GLOBAL = 1;
 // Hex-Rays-resolved float literal is 7.0). Seconds.
 const f32 KF_TIME_BETWEEN_DESIRED_LOADS = 7.0f;
 
-// @ 0x827E4BC8. Default ctor. The ARTIST asm installs the five contained streamers'
-// vtables and zeroes the three intrusively-linked resource-pointer tables (each slot's
-// next/prev/this self-links); in human C++ that is exactly the contained members'
-// own default construction (each RaceCar*Streamer ctor + each ResourcePtr() zeroing its
-// BaseResourcePtr), plus clearing the scalar bookkeeping the asm leaves at 0.
-RaceCarStreamer::RaceCarStreamer()
-    : mpVehicleList( 0 )
-    , mfTimeSinceLastLoad( 0.0f )
-    , mbHACK_WaitingForAudioAfterCarSelect( false )
-{
-    for( s32 liActiveRaceCar = 0; liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS; liActiveRaceCar++ )
-    {
-        maxLoadFlags[liActiveRaceCar]      = 0;
-        mabAttribsLoaded[liActiveRaceCar]  = false;
-        mabAudioLoaded[liActiveRaceCar]    = false;
-        maDesiredCarIds[liActiveRaceCar]   = 0;
-        maDesiredWheelIds[liActiveRaceCar] = 0;
-        maDesiredPriorities[liActiveRaceCar] = 0;
-    }
-}
+// @ 0x827E4BC8: the constructor is implicit (DWARF declares only Construct(), h:68). ARTIST's body
+// installs the five contained streamers' vtables and default-constructs the three
+// intrusively-linked resource-pointer tables; it stores nothing for the scalar members, which
+// RaceCarStreamer::Construct() sets.
 
 // @ 0x822A13C8. True iff every bit in leFlag is set in this car's load-flag byte.
 bool RaceCarStreamer::IsFlagSet( s32 liActiveRaceCar, ELoadFlags leFlag ) const

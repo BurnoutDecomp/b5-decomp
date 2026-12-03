@@ -86,34 +86,28 @@ namespace Native
     void BrnDebrisRenderer::Construct(rw::IResourceAllocator* lpAllocator,
                                       BrnGraphics::Im3dTexPlusLighting* lpRenderer)
     {
-        renderengine::BlendStateParameters lParameters;
-        lParameters.maBlendFactor[0] = 0x07060701u;
-        lParameters.maBlendFactor[1] = 0x07060706u;
-        lParameters.maBlendFactor[2] = 0x07060706u;
-        lParameters.maBlendFactor[3] = 0x07060706u;
-        lParameters.muState15 = 4u;
-        lParameters.muState4  = 15u;
-        lParameters.muState5  = 15u;
-        lParameters.muState6  = 15u;
-        lParameters.muState7  = 15u;
-        lParameters.muState8  = 135u;        // 0x87
-        lParameters.muState17 = 1u;
-        lParameters.muState9  = 0xFFFFFFFFu;  // -1
-        lParameters.mbHasCustomBlendFactors = 1u;
-        lParameters.mbState10 = 0u;
-        lParameters.mbState11 = 0u;
-        lParameters.mbState12 = 0u;
-        lParameters.mbState13 = 0u;
-        lParameters.mbState14 = 0u;
-        lParameters.mbState16 = 1u;
+        // DWARF BrnDebrisRenderer.cpp:437 lBlendStateParams, :446 lBlendStateResDesc, :447
+        // lBlendStateResource; the setters are the DWARF call list (ARTIST 0x82281DBC..0x82281E4C
+        // holds their inlined stores). Colour target 0 blends ONE / INVSRCALPHA (word 0 = 0x0701 in its
+        // low halfword) with an alpha test of GREATER 1. The last four setters run in ARTIST's store
+        // order (the flag bytes +0xD0 / +0xD6, the reference +0xC8, the function +0xB0): the PS3
+        // list orders them function, reference, enable, which ARTIST's stores contradict.
+        renderengine::BlendState::Parameters lBlendStateParams;
+        lBlendStateParams.SetOperation(renderengine::RenderTargetState::TARGETID_COLOR0, D3DBLENDOP_ADD);
+        lBlendStateParams.SetDestination(renderengine::RenderTargetState::TARGETID_COLOR0, D3DBLEND_INVSRCALPHA);
+        lBlendStateParams.SetSource(renderengine::RenderTargetState::TARGETID_COLOR0, D3DBLEND_ONE);
+        lBlendStateParams.SetBlendEnable(true);
+        lBlendStateParams.SetAlphaTestEnable(true);
+        lBlendStateParams.SetAlphaTestReference(1);
+        lBlendStateParams.SetAlphaTestFunction(D3DCMP_GREATER);
 
         // Cache the borrowed Im3d renderer (this[0]).
         mpRenderer = lpRenderer;
 
-        const rw::ResourceDescriptor descriptor =
-            renderengine::BlendState::GetResourceDescriptor(lParameters);
-        const rw::Resource resource = lpAllocator->DoAllocate(descriptor, 0);
-        mpBlendState = renderengine::BlendState::Initialize(resource, lParameters);
+        const rw::ResourceDescriptor lBlendStateResDesc =
+            renderengine::BlendState::GetResourceDescriptor(lBlendStateParams);
+        const rw::Resource lBlendStateResource = lpAllocator->Allocate(lBlendStateResDesc, 0);
+        mpBlendState = renderengine::BlendState::Initialize(lBlendStateResource, lBlendStateParams);
 
         CGS_ASSERT_AT( mpBlendState, "mpBlendState" , CGS_ARTIST_UNITY_BRNDEBRISRENDERER_CPP_FILE, 449);
     }
