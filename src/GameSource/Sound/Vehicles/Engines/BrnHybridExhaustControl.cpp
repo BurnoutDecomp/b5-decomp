@@ -35,6 +35,9 @@ namespace Engines
 // ARTIST menu storage shared with DebugComponent::OnActivate. These are live
 // backing cells; the three zero-valued hard-code controls intentionally remain
 // disabled until a developer sets one non-zero.
+// PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x82F2CC5C (a plain file-scope float, read by
+// UpdateDeltaRPM at 0x826B365C when a shift-up engages).
+f32 KF_SHIFT_UP_DELTA_RPM_SCALE = 0.7f;
 f32 KF_DEBUG_ACCEL_GINSU_VOL = 0.0f;   // X360 flt_82FFB870
 f32 KF_DEBUG_DECEL_GINSU_VOL = 0.0f;   // X360 flt_82FFB874
 f32 KF_DEBUG_LOOP_VOL = 0.0f;         // X360 flt_82FFB878
@@ -271,12 +274,7 @@ void HybridExhaustControl::UpdateParams(f32 afTimeStep)
 
 void HybridExhaustControl::UpdateDeltaRPM()
 {
-    CGS_ASSERT(mpEngineControl != 0, "mpEngineControl");
-    CGS_ASSERT(mpShiftControl != 0, "mpShiftControl");
-    CGS_ASSERT(mpClutchControl != 0, "mpClutchControl");
-    if (!mpEngineControl || !mpShiftControl || !mpClutchControl)
-        return;
-
+    // No pointer asserts or early returns: ARTIST 0x826B3548 reads the three controls directly.
     const PhysicsControl::PhysicsData& lrPhysics = mpPhysicsControl->GetPhysicsData();
     mPhysicsDeltaRpm.Update(lrPhysics.mNormalizedRpm.GetCurrent() -
                             lrPhysics.mNormalizedRpm.GetPrevious());
@@ -307,12 +305,12 @@ void HybridExhaustControl::UpdateDeltaRPM()
                  ShiftControl::E_SHFT_UP_ENGAGING)
         {
             mAverageDeltaRPM.Flush(
-                std::fabs(mPhysicsDeltaRpm.GetCurrent() * 0.7f));
+                rw::math::vpu::Abs<f32>(mPhysicsDeltaRpm.GetCurrent() * KF_SHIFT_UP_DELTA_RPM_SCALE));
         }
         else if (leShiftState == ShiftControl::E_SHFT_UP_ENGAGING ||
                  leShiftState == ShiftControl::E_SHFT_UP_LFO)
         {
-            mAverageDeltaRPM.Record(std::fabs(mAudioDeltaRpm.GetCurrent()));
+            mAverageDeltaRPM.Record(rw::math::vpu::Abs<f32>(mAudioDeltaRpm.GetCurrent()));
         }
         else
         {
@@ -331,14 +329,18 @@ void HybridExhaustControl::UpdateDeltaRPM()
 
 void HybridExhaustControl::UpdateGinsuRPM()
 {
-    const f32 lfAudioRpm = mpEngineControl
-        ? mpEngineControl->GetAudioRPM().GetCurrent()
-        : mpPhysicsControl->GetPhysicsData().mNormalizedRpm.GetCurrent();
-    const f32 lfUnity = ((std::max)(1000.0f, (std::min)(10000.0f, lfAudioRpm)) -
-                         1000.0f) * (1.0f / 9000.0f);
-    const f32 lfIdleRpm = mVehicleEngineAttributes.IdleRpm();
-    const f32 lfMaxRpm = mVehicleEngineAttributes.MaxRpm();
-    mGinsuRpm.Update(lfIdleRpm + (lfMaxRpm - lfIdleRpm) * lfUnity);
+    namespace vpu = rw::math::vpu;
+    // DWARF: local lfFinalStretchedRPM (BrnHybridEngineControl.cpp:235); calls Clamp, Lerp, three VecFloat
+    // constructors, DataPoint::Update and VecFloat::operator float. ARTIST 0x826999F0 has no null test of
+    // mpEngineControl; the audio rpm is clamped to 1000..10000 (fsel pair), normalised by 1/9000 and drives a
+    // VMX Lerp between the idle and max rpm. Left (46.4): ARTIST loads the max rpm lane (lvlx 0x18c) before the idle
+    // one, ours the reverse; named VecFloat locals in either order do not change it.
+    const f32 lfUnityRpm = (vpu::Clamp(mpEngineControl->GetAudioRPM().GetCurrent(), 1000.0f, 10000.0f) - 1000.0f)
+                         * (1.0f / 9000.0f);
+    const f32 lfFinalStretchedRPM = vpu::Lerp(vpu::VecFloat(mVehicleEngineAttributes.IdleRpm()),
+                                              vpu::VecFloat(mVehicleEngineAttributes.MaxRpm()),
+                                              vpu::VecFloat(lfUnityRpm));
+    mGinsuRpm.Update(lfFinalStretchedRPM);
 }
 
 void HybridExhaustControl::UpdateIdleVolume(f32& arfVolume)
@@ -372,20 +374,24 @@ void HybridExhaustControl::UpdateRotationVolume(f32& arfVolume)
     if ((GetId() & 0xFF0000) != 0x10000)
         return;
 
-    const f32 lfDrifting = mpPhysicsControl->GetPhysicsData().mDrifting.GetCurrent();
-    f32 lfRearMix = mMasterVehicleEngineComponentAttributes.RotationMixRear();
-    f32 lfFrontMix = mMasterVehicleEngineComponentAttributes.RotationMixFront();
+    // DWARF locals (BrnHybridEngineControl.cpp:842 / :843 / :851 / :853 / :859): the mixes are inverted for
+    // effect id 6; lfRotation is PhysicsData::mfRotation (ARTIST 0x210, the float before mDrifting). Left: ARTIST
+    // multiplies the mix scale in before it evaluates the volume Lerp (0x82699AD4) and stores once; the XDK
+    // reassociates this product whatever the spelling (three forms tried).
+    f32 lfRotationMixFront = mMasterVehicleEngineComponentAttributes.RotationMixFront();
+    f32 lfRotationMixRear = mMasterVehicleEngineComponentAttributes.RotationMixRear();
     if (GetEffectID() == 6)
     {
-        lfRearMix = 1.0f - lfRearMix;
-        lfFrontMix = 1.0f - lfFrontMix;
+        lfRotationMixFront = 1.0f - lfRotationMixFront;
+        lfRotationMixRear = 1.0f - lfRotationMixRear;
     }
-    const f32 lfMix = Lerp(lfRearMix, lfFrontMix, lfDrifting);
-    const f32 lfVolume = Lerp(
+    const f32 lfRotation = mpPhysicsControl->GetPhysicsData().mfRotation;   // ARTIST 0x82699AC4 `lfs 0x210(physics)`
+    const f32 lfRotationMixScale = Lerp(lfRotationMixRear, lfRotationMixFront, lfRotation);
+    const f32 lfrotationVolScale = Lerp(
         mMasterVehicleEngineComponentAttributes.RotationVolRear(),
         mMasterVehicleEngineComponentAttributes.RotationVolFront(),
-        lfDrifting);
-    arfVolume *= lfMix * lfVolume;
+        lfRotation);
+    arfVolume *= lfRotationMixScale * lfrotationVolScale;
 }
 
 void HybridExhaustControl::UpdateMix(f32 /*afTimeStep*/)

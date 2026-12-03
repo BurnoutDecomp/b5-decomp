@@ -12,7 +12,7 @@
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribinstance.h"
 #include "BrnCommonTypes.h"
 
-#include <cstring>
+#include <cstddef>   // offsetof
 
 namespace Attrib
 {
@@ -26,142 +26,151 @@ namespace Gen
         void Change(Collection* lpCollection) { Instance::Change(lpCollection); }
         u64 CollectionKey() const { return Instance::GetCollection(); }
 
-        // These accessors are inlined in ARTIST.  Their consumer instructions read the
-        // generated layout directly (for example HybridExhaustControl::Attach
-        // @0x82699848 and DualGinsuEffect::UpdateParams @0x826B37A0); there is no
-        // Collection::GetData/hash lookup on this path.
-        const char* LoopModel() const { return Text(0x15Cu); }
-        const char* GinsuFileDecel() const { return Text(0x160u); }
-        const char* GinsuFileAccel() const { return Text(0x164u); }
-        const char* SweetenersAssetName() const { return Text(0x140u); }
-        const char* WhineAssetName() const { return Text(0x150u); }
-        const char* TurboAssetName() const { return Text(0x154u); }
-        const char* BoostBank() const { return Text(0x158u); }
-
-        u64 SweetenersAsset() const
-        {
-            if (!mpAttributeData)
-                return 0;
-            u64 luAsset = 0;
-            const u8* lpData = static_cast<const u8*>(mpAttributeData);
-            std::memcpy(&luAsset, lpData + 0x148u, sizeof(luAsset));
-            return luAsset;
-        }
-
-        // ARTIST vehicleengine BinData layout.  These offsets are consumed directly
-        // by the vehicle-audio code (for example DualGinsuExhaustEffect::UpdateParams
-        // @ 0x826B3770 and HybridExhaustControl::UpdateMix @ 0x826CC878).
-        Matrix44 VolumeOverRPM() const { return Matrix(0x000u); }
-        Matrix44 PhysicsRpmMap() const { return Matrix(0x040u); }
-
-        Vector4 INF_TimeMulti() const { return Vector(0x0E0u); }
-        Vector4 INF_TimeBeforeReachingMaxSpeed() const { return Vector(0x0F0u); }
-        Vector4 INF_RpmDropPercentage() const { return Vector(0x100u); }
-        Vector4 INF_RpmDrop() const { return Vector(0x110u); }
-        Vector4 INF_MaxRpmBeforeStart() const { return Vector(0x120u); }
-        Vector4 INF_MaxRpmBeforeShift() const { return Vector(0x130u); }
-
-        // ARTIST SweetenersEffect::UpdateSweetenerInfo @ 0x826F33C0 loads the
-        // two four-element count vectors and their matching gain vectors directly
-        // from these generated-layout offsets.
-        Vector4 SweetenerVolumes1() const { return Vector(0x090u); }
-        Vector4 SweetenerVolumes0() const { return Vector(0x0A0u); }
-        Vector4 SweetenerCounts1() const { return Vector(0x0C0u); }
-        Vector4 SweetenerCounts0() const { return Vector(0x0D0u); }
-
-        f32 RotationVolRear() const { return Float(0x174u); }
-        f32 RotationVolFront() const { return Float(0x178u); }
-        f32 RotationMixRear() const { return Float(0x17Cu); }
-        f32 RotationMixFront() const { return Float(0x180u); }
-
-        s32 ShiftPatternType() const { return Int32(0x170u); }
-
-        f32 MinRpm() const { return Float(0x188u); }
-        f32 MaxRpm() const { return Float(0x18Cu); }
-        f32 MasterGain() const { return Float(0x190u); }
-        f32 MasterCarVolume() const { return Float(0x194u); }
-        f32 LoopModelDecelSmallRpmGain() const { return Float(0x198u); }
-        f32 LoopModelDecelLargeRpmGain() const { return Float(0x19Cu); }
-        f32 LoopModelDecelGain() const { return Float(0x1A0u); }
-        f32 LoopModelAccelSmallRpmGain() const { return Float(0x1A4u); }
-        f32 LoopModelAccelLargeRpmGain() const { return Float(0x1A8u); }
-        f32 LoopModelAccelGain() const { return Float(0x1ACu); }
-        f32 IdleRpm() const { return Float(0x1B0u); }
-        f32 IdleGain() const { return Float(0x1B4u); }
-        s32 GinsuSampleRate() const { return Int32(0x1B8u); }
-        f32 GinsuDecelSmallRpmGain() const { return Float(0x1BCu); }
-        f32 GinsuDecelLargeRpmGain() const { return Float(0x1C0u); }
-        f32 GinsuDecelGain() const { return Float(0x1C4u); }
-        f32 GinsuAccelSmallRpmGain() const { return Float(0x1C8u); }
-        f32 GinsuAccelNegSmallRpmGain() const { return Float(0x1CCu); }
-        f32 GinsuAccelNegLargeRpmGain() const { return Float(0x1D0u); }
-        f32 GinsuAccelLargeRpmGain() const { return Float(0x1D4u); }
-        f32 GinsuAccelGain() const { return Float(0x1D8u); }
-        f32 EQ_Peaking_Q() const { return Float(0x1DCu); }
-        f32 EQ_Peaking_Gain() const { return Float(0x1E0u); }
-        f32 EQ_Peaking_Freq() const { return Float(0x1E4u); }
-        f32 EQ_LowShelf_Gain() const { return Float(0x1E8u); }
-        f32 EQ_LowShelf_Freq() const { return Float(0x1ECu); }
-        f32 EQ_HighShelf_Gain() const { return Float(0x1F0u); }
-        f32 EQ_HighShelf_Freq() const { return Float(0x1F4u); }
-        f32 DecelMinRpm() const { return Float(0x210u); }
-        f32 DecelMaxRpm() const { return Float(0x214u); }
-        s32 DecelGinsuSampleRate() const { return Int32(0x218u); }
-        f32 DecelDeltaRpmThreshold() const { return Float(0x21Cu); }
-        f32 AccelDeltaRpmThreshold() const { return Float(0x220u); }
+        // The accessors are inlined in ARTIST: the consumers read the generated layout directly
+        // (HybridExhaustControl::Attach @0x82699848, UpdateParams @0x826E3DE0, UpdateRotationVolume
+        // @0x82699A78, DualGinsuEffect::UpdateParams @0x826B37A0) with a plain `lfs` / `lwz` off the
+        // data pointer and no null test.
+        Matrix44 const& VolumeOverRPM() const { return Data()->mVolumeOverRPM; }
+        Matrix44 const& PhysicsRpmMap() const { return Data()->mPhysicsRpmMap; }
+        Vector4 const& SweetenerVolumes1() const { return Data()->mSweetenerVolumes1; }
+        Vector4 const& SweetenerVolumes0() const { return Data()->mSweetenerVolumes0; }
+        Vector4 const& SweetenerCounts1() const { return Data()->mSweetenerCounts1; }
+        Vector4 const& SweetenerCounts0() const { return Data()->mSweetenerCounts0; }
+        Vector4 const& INF_TimeMulti() const { return Data()->mINF_TimeMulti; }
+        Vector4 const& INF_TimeBeforeReachingMaxSpeed() const { return Data()->mINF_TimeBeforeReachingMaxSpeed; }
+        Vector4 const& INF_RpmDropPercentage() const { return Data()->mINF_RpmDropPercentage; }
+        Vector4 const& INF_RpmDrop() const { return Data()->mINF_RpmDrop; }
+        Vector4 const& INF_MaxRpmBeforeStart() const { return Data()->mINF_MaxRpmBeforeStart; }
+        Vector4 const& INF_MaxRpmBeforeShift() const { return Data()->mINF_MaxRpmBeforeShift; }
+        const char* const& SweetenersAssetName() const { return Data()->mSweetenersAssetName; }
+        u64 const& SweetenersAsset() const { return Data()->mSweetenersAsset; }
+        const char* const& WhineAssetName() const { return Data()->mWhineAssetName; }
+        const char* const& TurboAssetName() const { return Data()->mTurboAssetName; }
+        const char* const& BoostBank() const { return Data()->mBoostBank; }
+        const char* const& LoopModel() const { return Data()->mLoopModel; }
+        const char* const& GinsuFileDecel() const { return Data()->mGinsuFileDecel; }
+        const char* const& GinsuFileAccel() const { return Data()->mGinsuFileAccel; }
+        s32 const& ShiftPatternType() const { return Data()->mShiftPatternType; }
+        f32 const& RotationVolRear() const { return Data()->mRotationVolRear; }
+        f32 const& RotationVolFront() const { return Data()->mRotationVolFront; }
+        f32 const& RotationMixRear() const { return Data()->mRotationMixRear; }
+        f32 const& RotationMixFront() const { return Data()->mRotationMixFront; }
+        f32 const& MinRpm() const { return Data()->mMinRpm; }
+        f32 const& MaxRpm() const { return Data()->mMaxRpm; }
+        f32 const& MasterGain() const { return Data()->mMasterGain; }
+        f32 const& MasterCarVolume() const { return Data()->mMasterCarVolume; }
+        f32 const& LoopModelDecelSmallRpmGain() const { return Data()->mLoopModelDecelSmallRpmGain; }
+        f32 const& LoopModelDecelLargeRpmGain() const { return Data()->mLoopModelDecelLargeRpmGain; }
+        f32 const& LoopModelDecelGain() const { return Data()->mLoopModelDecelGain; }
+        f32 const& LoopModelAccelSmallRpmGain() const { return Data()->mLoopModelAccelSmallRpmGain; }
+        f32 const& LoopModelAccelLargeRpmGain() const { return Data()->mLoopModelAccelLargeRpmGain; }
+        f32 const& LoopModelAccelGain() const { return Data()->mLoopModelAccelGain; }
+        f32 const& IdleRpm() const { return Data()->mIdleRpm; }
+        f32 const& IdleGain() const { return Data()->mIdleGain; }
+        s32 const& GinsuSampleRate() const { return Data()->mGinsuSampleRate; }
+        f32 const& GinsuDecelSmallRpmGain() const { return Data()->mGinsuDecelSmallRpmGain; }
+        f32 const& GinsuDecelLargeRpmGain() const { return Data()->mGinsuDecelLargeRpmGain; }
+        f32 const& GinsuDecelGain() const { return Data()->mGinsuDecelGain; }
+        f32 const& GinsuAccelSmallRpmGain() const { return Data()->mGinsuAccelSmallRpmGain; }
+        f32 const& GinsuAccelNegSmallRpmGain() const { return Data()->mGinsuAccelNegSmallRpmGain; }
+        f32 const& GinsuAccelNegLargeRpmGain() const { return Data()->mGinsuAccelNegLargeRpmGain; }
+        f32 const& GinsuAccelLargeRpmGain() const { return Data()->mGinsuAccelLargeRpmGain; }
+        f32 const& GinsuAccelGain() const { return Data()->mGinsuAccelGain; }
+        f32 const& EQ_Peaking_Q() const { return Data()->mEQ_Peaking_Q; }
+        f32 const& EQ_Peaking_Gain() const { return Data()->mEQ_Peaking_Gain; }
+        f32 const& EQ_Peaking_Freq() const { return Data()->mEQ_Peaking_Freq; }
+        f32 const& EQ_LowShelf_Gain() const { return Data()->mEQ_LowShelf_Gain; }
+        f32 const& EQ_LowShelf_Freq() const { return Data()->mEQ_LowShelf_Freq; }
+        f32 const& EQ_HighShelf_Gain() const { return Data()->mEQ_HighShelf_Gain; }
+        f32 const& EQ_HighShelf_Freq() const { return Data()->mEQ_HighShelf_Freq; }
+        f32 const& DecelMinRpm() const { return Data()->mDecelMinRpm; }
+        f32 const& DecelMaxRpm() const { return Data()->mDecelMaxRpm; }
+        s32 const& DecelGinsuSampleRate() const { return Data()->mDecelGinsuSampleRate; }
+        f32 const& DecelDeltaRpmThreshold() const { return Data()->mDecelDeltaRpmThreshold; }
+        f32 const& AccelDeltaRpmThreshold() const { return Data()->mAccelDeltaRpmThreshold; }
 
     private:
-        const char* Text(u32 auOffset) const
+        // The serialised vehicleengine layout (DefaultDataArea 0x230): every field the accessors
+        // above name, at its offset, with the gaps spelled as byte runs. Pointer slots are the
+        // console's 32-bit words.
+        struct Layout
         {
-            // The ARTIST vehicleengine data area retains its 32-bit generated layout on
-            // disk.  Vault::Initialize resolves each PtrN entry into one of these four-byte
-            // pointer slots.  The PC resource arena is deliberately allocated below 4 GiB;
-            // widen the resolved slot only after reading it, so adjacent generated fields
-            // keep their original offsets.
-            u32 luAddress = 0;
-            const u8* lpData = static_cast<const u8*>(mpAttributeData);
-            std::memcpy(&luAddress, lpData + auOffset, sizeof(luAddress));
-            return reinterpret_cast<const char*>(static_cast<uintptr_t>(luAddress));
-        }
+            Matrix44 mVolumeOverRPM;   // +0x000
+            Matrix44 mPhysicsRpmMap;   // +0x040
+            u8 mau8Unlisted080[0x10];
+            Vector4 mSweetenerVolumes1;   // +0x090
+            Vector4 mSweetenerVolumes0;   // +0x0A0
+            u8 mau8Unlisted0B0[0x10];
+            Vector4 mSweetenerCounts1;   // +0x0C0
+            Vector4 mSweetenerCounts0;   // +0x0D0
+            Vector4 mINF_TimeMulti;   // +0x0E0
+            Vector4 mINF_TimeBeforeReachingMaxSpeed;   // +0x0F0
+            Vector4 mINF_RpmDropPercentage;   // +0x100
+            Vector4 mINF_RpmDrop;   // +0x110
+            Vector4 mINF_MaxRpmBeforeStart;   // +0x120
+            Vector4 mINF_MaxRpmBeforeShift;   // +0x130
+            const char* mSweetenersAssetName;   // +0x140
+            u8 mau8Unlisted144[0x4];
+            u64 mSweetenersAsset;   // +0x148
+            const char* mWhineAssetName;   // +0x150
+            const char* mTurboAssetName;   // +0x154
+            const char* mBoostBank;   // +0x158
+            const char* mLoopModel;   // +0x15C
+            const char* mGinsuFileDecel;   // +0x160
+            const char* mGinsuFileAccel;   // +0x164
+            u8 mau8Unlisted168[0x8];
+            s32 mShiftPatternType;   // +0x170
+            f32 mRotationVolRear;   // +0x174
+            f32 mRotationVolFront;   // +0x178
+            f32 mRotationMixRear;   // +0x17C
+            f32 mRotationMixFront;   // +0x180
+            u8 mau8Unlisted184[0x4];
+            f32 mMinRpm;   // +0x188
+            f32 mMaxRpm;   // +0x18C
+            f32 mMasterGain;   // +0x190
+            f32 mMasterCarVolume;   // +0x194
+            f32 mLoopModelDecelSmallRpmGain;   // +0x198
+            f32 mLoopModelDecelLargeRpmGain;   // +0x19C
+            f32 mLoopModelDecelGain;   // +0x1A0
+            f32 mLoopModelAccelSmallRpmGain;   // +0x1A4
+            f32 mLoopModelAccelLargeRpmGain;   // +0x1A8
+            f32 mLoopModelAccelGain;   // +0x1AC
+            f32 mIdleRpm;   // +0x1B0
+            f32 mIdleGain;   // +0x1B4
+            s32 mGinsuSampleRate;   // +0x1B8
+            f32 mGinsuDecelSmallRpmGain;   // +0x1BC
+            f32 mGinsuDecelLargeRpmGain;   // +0x1C0
+            f32 mGinsuDecelGain;   // +0x1C4
+            f32 mGinsuAccelSmallRpmGain;   // +0x1C8
+            f32 mGinsuAccelNegSmallRpmGain;   // +0x1CC
+            f32 mGinsuAccelNegLargeRpmGain;   // +0x1D0
+            f32 mGinsuAccelLargeRpmGain;   // +0x1D4
+            f32 mGinsuAccelGain;   // +0x1D8
+            f32 mEQ_Peaking_Q;   // +0x1DC
+            f32 mEQ_Peaking_Gain;   // +0x1E0
+            f32 mEQ_Peaking_Freq;   // +0x1E4
+            f32 mEQ_LowShelf_Gain;   // +0x1E8
+            f32 mEQ_LowShelf_Freq;   // +0x1EC
+            f32 mEQ_HighShelf_Gain;   // +0x1F0
+            f32 mEQ_HighShelf_Freq;   // +0x1F4
+            u8 mau8Unlisted1F8[0x18];
+            f32 mDecelMinRpm;   // +0x210
+            f32 mDecelMaxRpm;   // +0x214
+            s32 mDecelGinsuSampleRate;   // +0x218
+            f32 mDecelDeltaRpmThreshold;   // +0x21C
+            f32 mAccelDeltaRpmThreshold;   // +0x220
+            u8 mau8Unlisted224[0xC];
+        };
 
-        f32 Float(u32 auOffset) const
-        {
-            f32 lfValue = 0.0f;
-            const u8* lpData = static_cast<const u8*>(mpAttributeData);
-            std::memcpy(&lfValue, lpData + auOffset, sizeof(lfValue));
-            return lfValue;
-        }
+        const Layout* Data() const { return static_cast<const Layout*>(mpAttributeData); }
 
-        s32 Int32(u32 auOffset) const
+        // The layout is exactly the DefaultDataArea size, with the 64-bit and 128-bit members on their offsets.
+        static void AssertLayout()
         {
-            s32 liValue = 0;
-            const u8* lpData = static_cast<const u8*>(mpAttributeData);
-            std::memcpy(&liValue, lpData + auOffset, sizeof(liValue));
-            return liValue;
-        }
-
-        Matrix44 Matrix(u32 auOffset) const
-        {
-            Matrix44 lValue;
-            lValue.SetZero();
-            if (mpAttributeData)
-            {
-                const u8* lpData = static_cast<const u8*>(mpAttributeData);
-                std::memcpy(&lValue, lpData + auOffset, sizeof(lValue));
-            }
-            return lValue;
-        }
-
-        Vector4 Vector(u32 auOffset) const
-        {
-            Vector4 lValue;
-            lValue.SetZero();
-            if (mpAttributeData)
-            {
-                const u8* lpData = static_cast<const u8*>(mpAttributeData);
-                std::memcpy(&lValue, lpData + auOffset, sizeof(lValue));
-            }
-            return lValue;
+            char lacSize[sizeof(Layout) == 0x230 ? 1 : -1];
+            char lacAsset[offsetof(Layout, mSweetenersAsset) == 0x148 ? 1 : -1];
+            char lacDecel[offsetof(Layout, mDecelMinRpm) == 0x210 ? 1 : -1];
+            (void)lacSize; (void)lacAsset; (void)lacDecel;
         }
     };
 
