@@ -54,10 +54,10 @@ namespace BrnNetwork
         void      Destruct();                                             // own TU
         void      Clear()
         {
-            meDataType  = static_cast<EDataType>(KI_DATATYPE_NONE);
             macTitle[0] = 0;
             miWidth     = 0;
             miStyle     = 0;
+            meDataType  = static_cast<EDataType>(KI_DATATYPE_NONE);
         }
         const char* GetTitle() const { return macTitle; }
         s32       GetWidth() const;                                       // own TU

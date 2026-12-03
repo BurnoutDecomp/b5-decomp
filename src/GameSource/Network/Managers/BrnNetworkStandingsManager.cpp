@@ -75,12 +75,12 @@ namespace BrnNetwork
             StandingsData& lData = maStandingsData[liPlayerIndex];
             lData.mFinishTime.SetFloatVal(0.0f);
             lData.mfDistanceFromFinish       = -1.0f;
+            lData.mbTimedOut                 = false;
             lData.mEliminatorNetworkPlayerID = K_INVALID_PLAYER_ID;
             lData.miEliminations             = 0;
             lData.miReserved0x98             = 0;
-            lData.mbTimedOut                 = false;
-            lData.mbWonRound                 = false;
             lData.mbResultsReceived          = false;
+            lData.mbWonRound                 = false;
         }
     }
 
@@ -151,16 +151,18 @@ namespace BrnNetwork
     // ---------------------------------------------------------------------------------
     void StandingsManager::AddPlayer(NetworkPlayerID lPlayerID)
     {
-        CgsNetwork::PlayerManager* lpPlayerManager = mpNetworkManager->GetPlayerManager();
-        CGS_ASSERT_AT(lpPlayerManager != 0,
+        // Locals as DWARF BrnNetworkStandingsManager.cpp:229-231 declares them (no PlayerManager local).
+        s32 liIndex;
+        StandingsData* lpDataEntry = 0;
+        CgsNetwork::NetworkPlayer* lpNetworkPlayer;
+
+        CGS_ASSERT_AT(mpNetworkManager->GetPlayerManager() != 0,
             "mpNetworkManager->GetPlayerManager()",
             CGS_ARTIST_FILE, 165 /* ARTIST 0x825509C0 */);
 
-        CgsNetwork::NetworkPlayer* lpNetworkPlayer = lpPlayerManager->GetPlayerByID(lPlayerID);
+        lpNetworkPlayer = mpNetworkManager->GetPlayerManager()->GetPlayerByID(lPlayerID);
 
-        StandingsData* lpDataEntry = 0;
-        s32 liIndex = 0;
-        for (; liIndex < KI_MAX_PLAYERS; ++liIndex)
+        for (liIndex = 0; liIndex < KI_MAX_PLAYERS; ++liIndex)
         {
             if (maStandingsData[liIndex].mPlayerID == K_INVALID_PLAYER_ID)
             {
@@ -193,12 +195,11 @@ namespace BrnNetwork
     // ---------------------------------------------------------------------------------
     void StandingsManager::RemovePlayer(NetworkPlayerID lPlayerID)
     {
-        CgsNetwork::PlayerManager* lpPlayerManager = mpNetworkManager->GetPlayerManager();
-        CGS_ASSERT_AT(lpPlayerManager != 0,
+        CGS_ASSERT_AT(mpNetworkManager->GetPlayerManager() != 0,
             "mpNetworkManager->GetPlayerManager()",
             CGS_ARTIST_FILE, 211 /* ARTIST 0x82550AC4 */);
 
-        CgsNetwork::NetworkPlayer* lpNetworkPlayer = lpPlayerManager->GetPlayerByID(lPlayerID);
+        CgsNetwork::NetworkPlayer* lpNetworkPlayer = mpNetworkManager->GetPlayerManager()->GetPlayerByID(lPlayerID);
         if (lpNetworkPlayer != 0)
         {
             lpNetworkPlayer->UnRegisterMessageType(KI_PLAYER_FINISHED_ROUND_MESSAGE_TYPE);
@@ -283,7 +284,18 @@ namespace BrnNetwork
     // ---------------------------------------------------------------------------------
     void StandingsManager::SendPlayerFinishedRoundMessage()
     {
-        CgsNetwork::PlayerManager* lpPlayerManager = mpNetworkManager->GetPlayerManager();
+        // Locals as DWARF BrnNetworkStandingsManager.cpp:540-546 declares them; lu8CurrentRound lives in
+        // the loop body's own scope (:579) and both it and the frame are read per iteration (ARTIST
+        // 0x825454A8..0x825454FC reloads the time manager and the round for every message).
+        u16                            lu16CurrentFrame;
+        CgsNetwork::PlayerManager*     lpPlayerManager;
+        CgsNetwork::NetworkPlayer*     lpNetPlayer;
+        PlayerFinishedRoundMessage*    lpMessage;
+        NetworkPlayerID                lPlayerID;
+        NetworkPlayerID                lLocalPlayerID;
+        StandingsData*                 lpLocalPlayerStandingsData;
+
+        lpPlayerManager = mpNetworkManager->GetPlayerManager();
         CGS_ASSERT_AT(lpPlayerManager != 0, "lpPlayerManager", CGS_ARTIST_FILE, 388);
 
         // Only relay once the round's start frame has been set (mu16StartFrame != 0xFFFF).
@@ -292,28 +304,28 @@ namespace BrnNetwork
             return;
         }
 
-        NetworkPlayerID lLocalPlayerID = K_INVALID_PLAYER_ID;
+        lLocalPlayerID = K_INVALID_PLAYER_ID;
         bool lbHaveLocalPlayer = lpPlayerManager->GetNextLocalPlayerID(&lLocalPlayerID);
         CGS_ASSERT_AT(lbHaveLocalPlayer, "lpPlayerManager->GetNextLocalPlayerID( &lLocalPlayerID )", CGS_ARTIST_FILE, 405);
         CGS_ASSERT_AT(lLocalPlayerID != K_INVALID_PLAYER_ID, "lLocalPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 406);
 
-        StandingsData* lpLocalPlayerStandingsData = GetStandingsDataEntry(lLocalPlayerID);
+        lpLocalPlayerStandingsData = GetStandingsDataEntry(lLocalPlayerID);
         CGS_ASSERT_AT(lpLocalPlayerStandingsData != 0, "lpLocalPlayerStandingsData", CGS_ARTIST_FILE, 408);
 
         CGS_ASSERT_STREAM_AT(lpLocalPlayerStandingsData->mfDistanceFromFinish >= KF_INVALID_DISTANCE_FROM_FINISH,
             "Bad distance reported #1, dist from finish=" << lpLocalPlayerStandingsData->mfDistanceFromFinish, CGS_ARTIST_FILE, 410);
 
-        const u16 lu16CurrentFrame   = mpTimeManager->GetU16FrameCount();
-        const u8  lu8CurrentRound     = static_cast<u8>(mpNetworkManager->GetRound());
-
-        NetworkPlayerID lPlayerID = K_INVALID_PLAYER_ID;
+        lPlayerID = K_INVALID_PLAYER_ID;
         while (lpPlayerManager->GetNextPlayerID(&lPlayerID, CgsNetwork::PlayerManager::E_CONSIDER_PLAYERS_WHO_HAVE_FINALISED))
         {
-            CgsNetwork::NetworkPlayer* lpNetPlayer = lpPlayerManager->GetPlayerByID(lPlayerID);
+            lpNetPlayer = lpPlayerManager->GetPlayerByID(lPlayerID);
             if (lpNetPlayer != 0)
             {
-                PlayerFinishedRoundMessage* lpMessage = static_cast<PlayerFinishedRoundMessage*>(
+                lpMessage = static_cast<PlayerFinishedRoundMessage*>(
                     lpNetPlayer->GetRegisteredSendMessage(KI_PLAYER_FINISHED_ROUND_MESSAGE_TYPE));
+
+                lu16CurrentFrame = mpTimeManager->GetU16FrameCount();
+                const u8 lu8CurrentRound = static_cast<u8>(mpNetworkManager->GetRound());
 
                 lpMessage->PrepareForSend(lu16CurrentFrame,
                                           lu8CurrentRound,
@@ -362,38 +374,42 @@ namespace BrnNetwork
             return;
         }
 
-        u8              lu8RoundIndex            = 0;
-        Time            lFinishTime;
-        f32             lfDistanceFromFinish      = 0.0f;
-        NetworkPlayerID lEliminatorNetworkPlayerID = K_INVALID_PLAYER_ID;
-        s32             liEliminations            = 0;
-        bool            lbTimedOut                = false;
-        bool            lbWonRound                = false;
-
-        lpPlayerFinishedRoundMessage->Retrieve(&lu8RoundIndex, &lFinishTime, &lfDistanceFromFinish,
-                                               &lEliminatorNetworkPlayerID, &liEliminations,
-                                               &lbTimedOut, &lbWonRound);
-
-        // Only accept the result if it is for the round we are currently running.
-        if (lu8RoundIndex == lpStandingsManager->mpNetworkManager->GetRound())
         {
-            lpStandings->mFinishTime                = lFinishTime;
-            lpStandings->mfDistanceFromFinish       = lfDistanceFromFinish;
-            lpStandings->mEliminatorNetworkPlayerID = lEliminatorNetworkPlayerID;
-            lpStandings->miEliminations             = liEliminations;
-            lpStandings->mbTimedOut                 = lbTimedOut;
-            lpStandings->mbWonRound                 = lbWonRound;
-            lpStandings->mbResultsReceived          = true;
+            // Locals as DWARF BrnNetworkStandingsManager.cpp:629-634 declares them (lbWonRound is the
+            // X360's seventh Retrieve out-parameter); Retrieve fills them, ARTIST zeroes only the Time.
+            u8              lu8RoundIndex;
+            Time            lFinishTime;
+            f32             lfDistanceFromFinish;
+            NetworkPlayerID lEliminatorNetworkPlayerID;
+            bool            lbTimedOut;
+            s32             liEliminations;
+            bool            lbWonRound;
 
-            if (lbWonRound)
+            lpPlayerFinishedRoundMessage->Retrieve(&lu8RoundIndex, &lFinishTime, &lfDistanceFromFinish,
+                                                   &lEliminatorNetworkPlayerID, &liEliminations,
+                                                   &lbTimedOut, &lbWonRound);
+
+            // Only accept the result if it is for the round we are currently running.
+            if (lu8RoundIndex == lpStandingsManager->mpNetworkManager->GetRound())
             {
-                // The session registry stores BrnNetwork::BrnNetworkPlayer-derived peers; the X360
-                // sets the won-round flag at the derived +0x2232 (this+8754).
-                BrnNetworkPlayer* lpNetPlayer =
-                    static_cast<BrnNetworkPlayer*>(lpPlayerManager->GetPlayerByID(lSendingPlayerID));
-                if (lpNetPlayer != 0)
+                lpStandings->mFinishTime                = lFinishTime;
+                lpStandings->mfDistanceFromFinish       = lfDistanceFromFinish;
+                lpStandings->mEliminatorNetworkPlayerID = lEliminatorNetworkPlayerID;
+                lpStandings->mbTimedOut                 = lbTimedOut;
+                lpStandings->miEliminations             = liEliminations;
+                lpStandings->mbWonRound                 = lbWonRound;
+                lpStandings->mbResultsReceived          = true;
+
+                if (lbWonRound)
                 {
-                    lpNetPlayer->SetEliminated(true);
+                    // The session registry stores BrnNetwork::BrnNetworkPlayer-derived peers; the X360
+                    // sets the won-round flag at the derived +0x2232 (this+8754).
+                    BrnNetworkPlayer* lpNetPlayer =
+                        static_cast<BrnNetworkPlayer*>(lpPlayerManager->GetPlayerByID(lSendingPlayerID));
+                    if (lpNetPlayer != 0)
+                    {
+                        lpNetPlayer->SetEliminated(true);
+                    }
                 }
             }
         }

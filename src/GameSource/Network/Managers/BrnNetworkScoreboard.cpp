@@ -24,8 +24,10 @@
 #include <cstring>   // std::strlen / std::strncpy (the cell and title copies)
 
 // Asserts pass __FILE__; ARTIST's reads "..\\..\\..\\GameSource\\Network/Managers/BrnNetworkScoreboard.h".
-static const char KAC_ARTIST_ASSERT_SOURCE[] =
-    "..\\..\\..\\GameSource\\Network/Managers/BrnNetworkScoreboard.cpp";
+// A literal, not a named array: ARTIST's assert file string is a pooled literal (0x8207E1F0) shared with
+// the inlined AddRow copies in ScoreboardManager, and a named array changes the order the unity hoists
+// the loop-invariant strings in (ARTIST: message first, then file).
+#define KAC_ARTIST_ASSERT_SOURCE "..\\..\\..\\GameSource\\Network/Managers/BrnNetworkScoreboard.cpp"
 
 namespace BrnNetwork
 {
@@ -100,8 +102,10 @@ namespace BrnNetwork
     // Copy a finished row into the next free row slot.
     void Scoreboard::AddRow(ScoreboardRow* lpRow)
     {
-        CGS_ASSERT(miNumberOfRows < KI_MAX_SCOREBOARD_ROWS, "miNumberOfRows < KI_MAX_SCOREBOARD_ROWS");
-        maRows[miNumberOfRows] = *lpRow;
+        CGS_ASSERT_AT(miNumberOfRows < KI_MAX_SCOREBOARD_ROWS,
+            "miNumberOfRows < KI_MAX_SCOREBOARD_ROWS",
+            KAC_ARTIST_ASSERT_SOURCE, 180 /* ARTIST 0x8255A568, inlined in AddRowDataToScoreboard */);
+        XMemCpy(&maRows[miNumberOfRows], lpRow, sizeof(*lpRow));
         ++miNumberOfRows;
     }
 
@@ -170,3 +174,5 @@ namespace BrnNetwork
         return miWidth;
     }
 }
+
+#undef KAC_ARTIST_ASSERT_SOURCE

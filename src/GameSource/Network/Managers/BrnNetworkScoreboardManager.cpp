@@ -34,6 +34,7 @@
 #include "GameSource/Network/Parameters/BrnNetworkEventScoreData.h"                      // KAU64_*_SCOREBOARD_EVENT_IDS / KI_NUM_*_EVENT_SCOREBOARDS
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"                              // CgsDev::Log::gpDebugPrint
 
+#include "rw/core/stdc/util.h"                                                      // rw::core::stdc::Min / Max (DWARF OffsetScoreboard)
 #include <cstdlib>   // atoi, qsort
 #include "types.hpp"   // uintptr_t (this <-> s32 user-data round-trip)
 
@@ -77,7 +78,8 @@ namespace BrnNetwork
     // downloadable-content leaderboards. FLAG: identifiers are ours; the strings are the image's.
     static const s32 KI_RANK_VIEW_BASE = 0;
     static const s32 KI_RANK_VIEW_DLC  = 1;
-    static const char* const KAPC_RANK_VIEWS[] = { "PS2", "DLC" };
+    // ARTIST reads the entries from .data (0x82F2F8FC: lwz r4,-0x6704(r11) / 4(r11)), so the pointers are not const.
+    static const char* KAPC_RANK_VIEWS[] = { "PS2", "DLC" };
 
     // The rankings user type of a friends-only scoreboard ('budd'), and the room for its user
     // list: every buddy plus the local player.
@@ -144,6 +146,10 @@ namespace BrnNetwork
         miCurrentViewOffset = 0;
 
         mScoreboardEventQueue.Construct();
+        // ARTIST 0x8255A430..0x8255A43C also clears the score-target working state.
+        mScoreTargetScoreboard = 0;
+        miScoreTargetValue     = 0;
+        mScoreTargetPlayerID.Clear();
         mDebugComponent.Construct(this);
     }
 
@@ -229,10 +235,17 @@ namespace BrnNetwork
             "mpRankings->IsBusy() == false",
             CGS_ARTIST_FILE, 751 /* ARTIST 0x825472BC */);
 
-        const bool lbLeaderboardContent =
-            BrnResource::g_DLCFeatureAvailability.IsFeatureAvailable(BrnResource::E_DLC_FEATURE_LEADERBOARDS_BURNING_ROUTE)
-            && BrnResource::g_DLCFeatureAvailability.IsFeatureAvailable(BrnResource::E_DLC_FEATURE_LEADERBOARDS_STUNT_RUN);
-        const char* lpcView = KAPC_RANK_VIEWS[lbLeaderboardContent ? KI_RANK_VIEW_DLC : KI_RANK_VIEW_BASE];
+        // ARTIST branches between the two table entries (0x82547308 / 0x82547318) instead of indexing.
+        const char* lpcView;
+        if (BrnResource::g_DLCFeatureAvailability.IsFeatureAvailable(BrnResource::E_DLC_FEATURE_LEADERBOARDS_BURNING_ROUTE)
+            && BrnResource::g_DLCFeatureAvailability.IsFeatureAvailable(BrnResource::E_DLC_FEATURE_LEADERBOARDS_STUNT_RUN))
+        {
+            lpcView = KAPC_RANK_VIEWS[KI_RANK_VIEW_DLC];
+        }
+        else
+        {
+            lpcView = KAPC_RANK_VIEWS[KI_RANK_VIEW_BASE];
+        }
 
         mpRankings->DownloadHeadings(lpcView);
         meCurrentState = E_STATE_GETTING_HEADINGS;
@@ -245,23 +258,17 @@ namespace BrnNetwork
     // -------------------------------------------------------------------------------------------
     void ScoreboardManager::OffsetScoreboard(s32 liNumberOfRows)
     {
+        // DWARF :628 liLastRow; its call list is rw::core::stdc::Max / Min / Max. ARTIST clamps the
+        // last row with a plain `< 0` test (a Max call compiles to the other compare polarity), keeps
+        // the unclamped `+=` store, then Min / Max (0 as the first operand: `bge`, not `bgt`).
         s32 liLastRow = mpRankings->GetNumberOfRows() - 9;
         if (liLastRow < 0)
         {
             liLastRow = 0;
         }
 
-        s32 liNewOffset = miCurrentViewOffset + liNumberOfRows;
-        if (liNewOffset > liLastRow)
-        {
-            liNewOffset = liLastRow;
-        }
-        if (liNewOffset < 0)
-        {
-            liNewOffset = 0;
-        }
-
-        miCurrentViewOffset = liNewOffset;
+        miCurrentViewOffset += liNumberOfRows;
+        miCurrentViewOffset = rw::core::stdc::Max(0, rw::core::stdc::Min(miCurrentViewOffset, liLastRow));
         meCurrentState      = E_STATE_GETTING_SCOREBOARD;   // rebuild the page at the new offset
     }
 
@@ -271,8 +278,8 @@ namespace BrnNetwork
     // -------------------------------------------------------------------------------------------
     s32 ScoreboardManager::GetColumnIndexOfType(s32 liType)
     {
-        s32 liColumnCount = mpRankings->GetNumberOfColumns();
-        for (s32 liColumnIndex = 0; liColumnIndex < liColumnCount; ++liColumnIndex)
+        // DWARF :978 declares only liColumnIndex: the column count is read in the loop condition.
+        for (s32 liColumnIndex = 0; liColumnIndex < mpRankings->GetNumberOfColumns(); ++liColumnIndex)
         {
             if (mpRankings->GetColumnType(liColumnIndex) == liType)
             {
@@ -280,6 +287,49 @@ namespace BrnNetwork
             }
         }
         return -1;
+    }
+
+    // -------------------------------------------------------------------------------------------
+    // DirtySockColumnTypeToEDataType  @ 0x825474F8 (DWARF :1027)
+    // Map a server column type tag ('~num', '~rnk', '~pts', '~pct', '~nam', '~str', '~cid') to the
+    // scoreboard's data type through the seven-entry table at 0x8207C69C (type, EDataType) pairs; an
+    // unknown tag fires the streamed assert (cpp:1216, "Bad dirtysock data type " << type) and
+    // answers KI_DATATYPE_NONE (9).
+    // -------------------------------------------------------------------------------------------
+    namespace
+    {
+        struct DirtySockColumnTypeEntry
+        {
+            s32                         miDirtySockType;
+            ScoreboardColumn::EDataType meDataType;
+        };
+
+        // ARTIST .rdata 0x8207C69C..0x8207C6D4, in this order. The values 0x7E6E756D .. 0x7E636964 are the
+        // four-character tags '~num', '~rnk', '~pts', '~pct', '~nam', '~str', '~cid'; '~rnk' maps to 8.
+        const DirtySockColumnTypeEntry KA_DIRTYSOCK_COLUMN_TYPES[7] =
+        {
+            { 0x7E6E756D, ScoreboardColumn::E_DATATYPE_NUMBER     },
+            { 0x7E726E6B, ScoreboardColumn::E_DATATYPE_COUNT      },
+            { 0x7E707473, ScoreboardColumn::E_DATATYPE_NUMBER     },
+            { 0x7E706374, ScoreboardColumn::E_DATATYPE_PERCENT    },
+            { 0x7E6E616D, ScoreboardColumn::E_DATATYPE_NAME       },
+            { 0x7E737472, ScoreboardColumn::E_DATATYPE_STRING     },
+            { 0x7E636964, ScoreboardColumn::E_DATATYPE_CAR_CGS_ID },
+        };
+    }
+
+    ScoreboardColumn::EDataType ScoreboardManager::DirtySockColumnTypeToEDataType(s32 liDSType)
+    {
+        for (s32 liLoopCounter = 0; liLoopCounter < 7; ++liLoopCounter)
+        {
+            if (liDSType == KA_DIRTYSOCK_COLUMN_TYPES[liLoopCounter].miDirtySockType)
+            {
+                return KA_DIRTYSOCK_COLUMN_TYPES[liLoopCounter].meDataType;
+            }
+        }
+
+        CGS_FAIL_STREAM_AT("Bad dirtysock data type " << liDSType << "\n", CGS_ARTIST_FILE, 1216);
+        return static_cast<ScoreboardColumn::EDataType>(ScoreboardColumn::KI_DATATYPE_NONE);
     }
 
     // -------------------------------------------------------------------------------------------
@@ -363,11 +413,13 @@ namespace BrnNetwork
             "miCurrentVariation >= 0",
             CGS_ARTIST_FILE, 838 /* ARTIST 0x8255F9F8 */);
 
-        bool lbAreCategoryIndexAndVariationValid =
-            (miCurrentCategory  < mpRankings->GetNumberOfCategories()) &&
-            (miCurrentIndex     < mpRankings->GetNumberOfIndexes(miCurrentCategory)) &&
-            (miCurrentVariation < mpRankings->GetNumberOfVariations(miCurrentCategory,
-                                                                    miCurrentIndex));
+        // ARTIST evaluates all three counts and ands the compares into a bool that starts true
+        // (0x8255FA10..0x8255FA74: the first partial is masked to one bit), not a short-circuit chain.
+        bool lbAreCategoryIndexAndVariationValid = true;
+        lbAreCategoryIndexAndVariationValid &= (miCurrentCategory < mpRankings->GetNumberOfCategories());
+        lbAreCategoryIndexAndVariationValid &= (miCurrentIndex < mpRankings->GetNumberOfIndexes(miCurrentCategory));
+        lbAreCategoryIndexAndVariationValid &= (miCurrentVariation < mpRankings->GetNumberOfVariations(miCurrentCategory,
+                                                                                                        miCurrentIndex));
 
         if (lbAreCategoryIndexAndVariationValid)
         {
@@ -402,20 +454,7 @@ namespace BrnNetwork
             }
 
             ScoreboardColumn::EDataType leDataType;
-            if (mpRankings->GetColumnType(liColumnCounter) != KI_COLUMN_TYPE_POINTS)
-            {
-                s32 liColumnTypeCode = mpRankings->GetColumnType(liColumnCounter);
-                leDataType = DirtySockColumnTypeToEDataType(liColumnTypeCode);
-                // X360 tests the DirtySock->EDataType mapping against the literal 9 (the
-                // out-of-enum "unknown" sentinel DirtySockColumnTypeToEDataType returns);
-                // there is no E_DATATYPE value == 9, so don't use E_DATATYPE_COUNT (==8).
-                if (static_cast<s32>(leDataType) == 9)
-                {
-                    CGS_FAIL_STREAM_AT("Unknown scoreboard datatype recieved from server", CGS_ARTIST_FILE, 923);
-                    leDataType = ScoreboardColumn::E_DATATYPE_STRING;
-                }
-            }
-            else
+            if (mpRankings->GetColumnType(liColumnCounter) == KI_COLUMN_TYPE_POINTS)
             {
                 // The synthesised "points" column type depends on which scoreboard params are set.
                 if (mpRankings->ScoreboardHasParam(KI_SCOREBOARD_PARAM_FRIENDS_ONLY) ||
@@ -430,6 +469,19 @@ namespace BrnNetwork
                 else
                 {
                     leDataType = ScoreboardColumn::E_DATATYPE_CURRENCY;
+                }
+            }
+            else
+            {
+                s32 liColumnTypeCode = mpRankings->GetColumnType(liColumnCounter);
+                leDataType = DirtySockColumnTypeToEDataType(liColumnTypeCode);
+                // X360 tests the DirtySock->EDataType mapping against the literal 9 (the
+                // out-of-enum "unknown" sentinel DirtySockColumnTypeToEDataType returns);
+                // there is no E_DATATYPE value == 9, so don't use E_DATATYPE_COUNT (==8).
+                if (static_cast<s32>(leDataType) == 9)
+                {
+                    CGS_FAIL_STREAM_AT("Unknown scoreboard datatype recieved from server", CGS_ARTIST_FILE, 923);
+                    leDataType = ScoreboardColumn::E_DATATYPE_STRING;
                 }
             }
 
@@ -451,26 +503,26 @@ namespace BrnNetwork
     // -------------------------------------------------------------------------------------------
     void ScoreboardManager::AddRowDataToScoreboard(Scoreboard* lpScoreboard)
     {
+        // Locals as DWARF BrnNetworkScoreboardManager.cpp:775-776; the view offset is re-read in the
+        // loop condition (ARTIST 0x8255A5A0).
+        s32 liColumnCounter;
+        s32 liRowCounter;
+
         if (miCurrentViewOffset == KI_INVALID_HEADING)
         {
             s32 liLocalPlayerIndex = mpRankings->GetRowThatContainsLocalUser();
-            if (liLocalPlayerIndex < 0)
+            if (liLocalPlayerIndex >= 0)
             {
-                miCurrentViewOffset = 0;
+                miCurrentViewOffset = liLocalPlayerIndex - 4;
+                miCurrentViewOffset = rw::core::stdc::Max(0, miCurrentViewOffset);
             }
             else
             {
-                s32 liOffset = liLocalPlayerIndex - 4;
-                if (liOffset < 0)
-                {
-                    liOffset = 0;
-                }
-                miCurrentViewOffset = liOffset;
+                miCurrentViewOffset = 0;
             }
         }
 
-        const s32 liLastRow = miCurrentViewOffset + KI_MAX_SCOREBOARD_ROWS;
-        for (s32 liRowCounter = miCurrentViewOffset; liRowCounter < liLastRow; ++liRowCounter)
+        for (liRowCounter = miCurrentViewOffset; liRowCounter < miCurrentViewOffset + KI_MAX_SCOREBOARD_ROWS; ++liRowCounter)
         {
             if (liRowCounter >= mpRankings->GetNumberOfRows())
             {
@@ -480,7 +532,7 @@ namespace BrnNetwork
             ScoreboardRow lRow;
             lRow.Clear();
 
-            for (s32 liColumnCounter = 0;
+            for (liColumnCounter = 0;
                  liColumnCounter < lpScoreboard->GetNumberOfColumns();
                  ++liColumnCounter)
             {
@@ -508,27 +560,29 @@ namespace BrnNetwork
         CGS_ASSERT_AT(mpRankings->GetNumberOfRows() < 101,
                    "mpRankings->GetNumberOfRows() < CgsNetwork::KI_MAX_BUDDIES + 1", CGS_ARTIST_FILE, 1032);
 
+        // Locals as DWARF BrnNetworkScoreboardManager.cpp:847-852; the view offset is re-read in the
+        // loop condition and the score lands in its slot before it is tested (ARTIST 0x8255A6CC).
+        ScoreboardRowSortData lacSortData[101];
         s32 liPointsColumnIndex = GetColumnIndexOfType(KI_COLUMN_TYPE_POINTS);
         s32 liRankColumnIndex   = GetColumnIndexOfType(KI_COLUMN_TYPE_RANK);
+        s32 liRowCount;
+        s32 liRowIndex;
+        s32 liColumnIndex;
         CGS_ASSERT_AT(liPointsColumnIndex != -1, "liPointsColumnIndex != -1", CGS_ARTIST_FILE, 1039);
         CGS_ASSERT_AT(liRankColumnIndex   != -1, "liRankColumnIndex != -1", CGS_ARTIST_FILE, 1040);
 
-        ScoreboardRowSortData lacSortData[101];
-        s32 liRowCount = 0;
-
-        for (s32 liRowIndex = 0; liRowIndex < mpRankings->GetNumberOfRows(); ++liRowIndex)
+        liRowCount = 0;
+        for (liRowIndex = 0; liRowIndex < mpRankings->GetNumberOfRows(); ++liRowIndex)
         {
             char lacBuffer[KI_CELL_BUFFER_SIZE];
             mpRankings->GetCell(liPointsColumnIndex, liRowIndex, lacBuffer, KI_CELL_BUFFER_SIZE);
-            s32 liScore = atoi(lacBuffer);
+            lacSortData[liRowCount].miScore = atoi(lacBuffer);
 
-            if (liScore > 0)
+            if (lacSortData[liRowCount].miScore > 0)
             {
-                bool lbAscending = mpRankings->ScoreboardHasParam(KI_SCOREBOARD_PARAM_FRIENDS_ONLY) ||
-                                   mpRankings->ScoreboardHasParam(KI_SCOREBOARD_PARAM_GROUP);
+                lacSortData[liRowCount].mbAscending = mpRankings->ScoreboardHasParam(KI_SCOREBOARD_PARAM_FRIENDS_ONLY) ||
+                                                      mpRankings->ScoreboardHasParam(KI_SCOREBOARD_PARAM_GROUP);
                 lacSortData[liRowCount].miRowIndex  = liRowIndex;
-                lacSortData[liRowCount].miScore     = liScore;
-                lacSortData[liRowCount].mbAscending = lbAscending;
                 ++liRowCount;
             }
         }
@@ -540,8 +594,7 @@ namespace BrnNetwork
             miCurrentViewOffset = 0;
         }
 
-        const s32 liLastRow = miCurrentViewOffset + KI_MAX_SCOREBOARD_ROWS;
-        for (s32 liViewRow = miCurrentViewOffset; liViewRow < liLastRow; ++liViewRow)
+        for (s32 liViewRow = miCurrentViewOffset; liViewRow < miCurrentViewOffset + KI_MAX_SCOREBOARD_ROWS; ++liViewRow)
         {
             ScoreboardRow lScoreboardRow;
             lScoreboardRow.Clear();
@@ -551,20 +604,20 @@ namespace BrnNetwork
                 break;
             }
 
-            for (s32 liColumnIndex = 0;
+            for (liColumnIndex = 0;
                  liColumnIndex < mpRankings->GetNumberOfColumns();
                  ++liColumnIndex)
             {
                 char lacBuffer[KI_CELL_BUFFER_SIZE];
-                if (liColumnIndex == liRankColumnIndex)
-                {
-                    // The rank column is synthesised from the (1-based) sorted position.
-                    CgsCore::SPrintf(lacBuffer, KI_CELL_BUFFER_SIZE, "%d", liViewRow + 1);
-                }
-                else
+                if (liColumnIndex != liRankColumnIndex)
                 {
                     mpRankings->GetCell(liColumnIndex, lacSortData[liViewRow].miRowIndex,
                                         lacBuffer, KI_CELL_BUFFER_SIZE);
+                }
+                else
+                {
+                    // The rank column is synthesised from the (1-based) sorted position.
+                    CgsCore::SPrintf(lacBuffer, KI_CELL_BUFFER_SIZE, "%d", liViewRow + 1);
                 }
                 PostProcessColumnData(lacBuffer, liColumnIndex);
                 lScoreboardRow.AddCell(lacBuffer);
@@ -574,35 +627,6 @@ namespace BrnNetwork
         }
 
         AddNumberBeforeAndAfter(lpScoreboard, static_cast<s8>(liRowCount));
-    }
-
-    // -------------------------------------------------------------------------------------------
-    // DirtySockColumnTypeToEDataType  @ 0x825474F8
-    // Map a DirtySock column type-code onto the scoreboard's logical EDataType. The X360 body
-    // linear-scans a paired file-scope rodata lookup table (unk_8207C69C key words / dword_8207C6A0
-    // result words, stride 8 == {type,EDataType} pairs); the first pair whose key matches liDSType
-    // yields that pair's EDataType. An unrecognised code asserts "Bad dirtysock data type" and
-    // returns the out-of-enum "unknown" sentinel 9 (the value AddColumnInfoToScoreboard tests
-    // against; there is no EDataType == 9).
-    //
-    // FLAGGED rodata gap (per project rule: never fabricate un-recovered rodata): the paired
-    // {DirtySock-type, EDataType} lookup table (unk_8207C69C / dword_8207C6A0) is file-scope rodata
-    // NOT recovered in this slice, so the individual type->EDataType mappings cannot be
-    // reconstructed without fabricating data. The recoverable structure -- the linear scan, the
-    // not-found assert and the `return 9` sentinel -- is reconstructed; the table walk is left as a
-    // documented placeholder that always reports "not found" until that rodata is homed.
-    // -------------------------------------------------------------------------------------------
-    ScoreboardColumn::EDataType ScoreboardManager::DirtySockColumnTypeToEDataType(s32 liDSType)
-    {
-        // FLAGGED placeholder: scan the un-recovered {type,EDataType} lookup table for liDSType.
-        // for (each {liKey, leResult} pair in the table)
-        //     if (liDSType == liKey) return leResult;
-        (void)liDSType;
-
-        // No matching column type: report the bad type and return the out-of-enum "unknown"
-        // sentinel (== 9; see AddColumnInfoToScoreboard, which routes 9 to E_DATATYPE_STRING).
-        CGS_FAIL("Bad dirtysock data type");
-        return static_cast<ScoreboardColumn::EDataType>(9);
     }
 
     // -------------------------------------------------------------------------------------------
@@ -886,9 +910,14 @@ namespace BrnNetwork
         // shared break) and the rankings status through a second switch (0x8256868C: busy breaks,
         // error and idle have their arms, anything else is the bad-state assert at 318). Each
         // challengeable-event arm builds and posts its own event (asserts 278/282/283, 291/295/296).
-        // Remaining difference: our XDK lowers the three-case state switch to compares.
+        // The table's entry 0 is the shared exit: the idle state is a fourth case. An empty `case: break;`
+        // is merged into the default before the XDK picks a lowering (three cases stay a compare
+        // chain), a `return` keeps the label, so the table is emitted as in ARTIST.
         switch (meCurrentState)
         {
+        case E_STATE_IDLE:
+            return;
+
         case E_STATE_WAITING_FOR_EVENTS:
             ProcessEventQueue();
             break;

@@ -151,41 +151,49 @@ bool PlayersConnectionManager::HavePlayersFailedToConnect(NetworkPlayerID lPlaye
 // ---- AreAllConnectionsSuccessful -----------------------------------------------------
 // Every known player must be E_CONNECTION_SUCCESS from our side, and every known player's
 // last reported state for every other known player must be E_CONNECTION_SUCCESS too. The
-// first gap is logged and fails the check. (The console also scans the registry's active
-// players for each id in the inner loop; the scan's result is never used.)
+// first gap is logged and fails the check. (The console also looks up each id's NetworkPlayer
+// in the inner loop, DWARF :973 lpNetPlayer; the result is never used but the XDK keeps the
+// inlined registry scan, ARTIST 0x82874524.)
 bool PlayersConnectionManager::AreAllConnectionsSuccessful() const
 {
+    // Locals as DWARF CgsPlayersConnectionManager.cpp:931-942 declares them.
+    s32             liPlayer1;
+    s32             liPlayersInGame = 0;
     NetworkPlayerID laPlayerID[KI_MAX_CONNECTION_ENTRIES];
     s32             laEntryIndex[KI_MAX_CONNECTION_ENTRIES];
-    s32             liNumPlayers = 0;
+    s32&            liNumPlayers = liPlayersInGame;
 
-    for (s32 liIndex = 0; liIndex < KI_MAX_CONNECTION_ENTRIES; ++liIndex)
+    for (liPlayer1 = 0; liPlayer1 < KI_MAX_CONNECTION_ENTRIES; ++liPlayer1)
     {
-        const PlayerConnectionData& lData = maConnectionDataEntry[liIndex].mPlayerConnectionData;
-        if (lData.mPlayerID == K_INVALID_PLAYER_ID)
+        const NetworkPlayerID lPlayerID = maConnectionDataEntry[liPlayer1].mPlayerConnectionData.mPlayerID;
+        if (lPlayerID != K_INVALID_PLAYER_ID)
         {
-            continue;
-        }
+            laPlayerID[liPlayersInGame]   = lPlayerID;
+            laEntryIndex[liPlayersInGame] = liPlayer1;
+            ++liPlayersInGame;
 
-        laPlayerID[liNumPlayers]   = lData.mPlayerID;
-        laEntryIndex[liNumPlayers] = liIndex;
-        ++liNumPlayers;
-
-        if (lData.meConnectionStatus != E_CONNECTION_SUCCESS)
-        {
-            CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
-                << "PlayersConnectionManager::AreAllConnectionsSuccessful: We haven't connected to player "
-                << laPlayerID[liNumPlayers - 1] << "\n";
-            return false;
+            if (maConnectionDataEntry[liPlayer1].mPlayerConnectionData.meConnectionStatus != E_CONNECTION_SUCCESS)
+            {
+                CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                    << "PlayersConnectionManager::AreAllConnectionsSuccessful: We haven't connected to player "
+                    << laPlayerID[liPlayersInGame - 1] << "\n";
+                return false;
+            }
         }
     }
 
     for (s32 liPlayerA = 0; liPlayerA < liNumPlayers; ++liPlayerA)
     {
-        const ConnectionDataEntry& lEntryA = maConnectionDataEntry[laEntryIndex[liPlayerA]];
+        // DWARF :963 lpConnData1: the player's last-reported state table (the array decays to a pointer).
+        const PlayerConnectionData* lpConnData1 = maConnectionDataEntry[laEntryIndex[liPlayerA]].maLastFinaliseStateRecvd;
         for (s32 liPlayerB = 0; liPlayerB < liNumPlayers; ++liPlayerB)
         {
-            if (laPlayerID[liPlayerB] == lEntryA.mPlayerConnectionData.mPlayerID)
+            // DWARF CgsPlayersConnectionManager.cpp:973 lpNetPlayer: ARTIST inlines the registry scan
+            // here (0x82874524..0x82874544); its result is never used.
+            NetworkPlayer* lpNetPlayer = mpPlayerManager->GetPlayerByID(laPlayerID[liPlayerB]);
+            (void)lpNetPlayer;
+
+            if (laPlayerID[liPlayerB] == maConnectionDataEntry[laEntryIndex[liPlayerA]].mPlayerConnectionData.mPlayerID)
             {
                 continue;
             }
@@ -193,9 +201,9 @@ bool PlayersConnectionManager::AreAllConnectionsSuccessful() const
             s32 liIndex = 0;
             for (; liIndex < KI_CONNECTION_STATUS_PLAYER_COUNT; ++liIndex)
             {
-                if (lEntryA.maLastFinaliseStateRecvd[liIndex].mPlayerID == laPlayerID[liPlayerB])
+                if (lpConnData1[liIndex].mPlayerID == laPlayerID[liPlayerB])
                 {
-                    if (lEntryA.maLastFinaliseStateRecvd[liIndex].meConnectionStatus != E_CONNECTION_SUCCESS)
+                    if (lpConnData1[liIndex].meConnectionStatus != E_CONNECTION_SUCCESS)
                     {
                         CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
                             << "PlayersConnectionManager::AreAllConnectionsSuccessful: "
