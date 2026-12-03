@@ -3200,6 +3200,32 @@ struct GuiEventPostEventNewRivalSequenceStart : public CgsGui::GuiEvent<298>
 };
 CGS_STATIC_ASSERT((sizeof(GuiEventPostEventNewRivalSequenceStart) == 16), "rival sequence payload size");
 
+// DWARF BrnGuiEventTypeDefs.h:2441 `Attribute::Key mVoiceOver` (GuiEvent<300> on PS3); ARTIST posts it as id 302
+// with an 8-byte, 8-aligned payload (OutputGuiEvent<> 0x824C2DF8).
+struct GuiEventPostEventFreeCarSequenceStart : public CgsGui::GuiEvent<302>
+{
+    u64 mVoiceOver;   // h:2442
+};
+CGS_STATIC_ASSERT((sizeof(GuiEventPostEventFreeCarSequenceStart) == 8), "free car sequence payload size");
+
+// DWARF BrnGuiEventTypeDefs.h:2445 `GuiEventPostEventRankUpSequenceStart : GuiEvent<301>` with
+// `int32_t miPlayerNewRank` (h:2447) and `bool mbIsOneHundredPercentComplete` (h:2448); ARTIST posts it
+// as id 303 with an 8-byte payload (OutputGuiEvent<> 0x824C2E48: {8, 303, 12} + 8 on channel 40).
+struct GuiEventPostEventRankUpSequenceStart : public CgsGui::GuiEvent<303>
+{
+    s32  miPlayerNewRank;                // h:2447
+    bool mbIsOneHundredPercentComplete;  // h:2448
+};
+CGS_STATIC_ASSERT((sizeof(GuiEventPostEventRankUpSequenceStart) == 8), "rank up sequence payload size");
+
+// DWARF BrnGuiEventTypeDefs.h:4222 `Name mStreamName` (GuiEvent<463> on PS3); ARTIST id 468, 4-byte payload
+// (OutputGuiEvent<> 0x824C2DA8: {4, 468, 12} + 4 on channel 40).
+struct GuiEventAudioGenericSequence : public CgsGui::GuiEvent<468>
+{
+    u32 mStreamName;   // h:4222 (Playback::Name hash)
+};
+CGS_STATIC_ASSERT((sizeof(GuiEventAudioGenericSequence) == 4), "audio generic sequence payload size");
+
 // The other platform numbers it GuiEvent<315>; console id 317. The online finishing order: the active
 // race-car index in each finish position. GuiCache::RecEvent copies the record word for
 // word into GuiCache::mOnlineFinishingOrder (8 words, no event header).

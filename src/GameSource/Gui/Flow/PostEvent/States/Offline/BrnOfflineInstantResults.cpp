@@ -244,8 +244,8 @@ namespace BrnGui
         // meCurrentMainMovie with it). 218 is the movie the rank-up/photo page swaps in
         // (UpdateTakePhotoPage @0x824C3E28 `li r11, 0xDA` -> meCurrentMainMovie); the same two
         // literals appear in the asm as 0xD9 / 0xDA. Named here so the swap reads as a swap.
-        const BrnGuiResourceId KU_RESULTS_MOVIE_RESOURCE = 217;   // "Results"
-        const BrnGuiResourceId KU_PHOTO_MOVIE_RESOURCE   = 218;
+        const BrnGuiResourceId KU_RESULTS_MOVIE_RESOURCE = E_GUI_RESOURCEID_APT_PE_INSTANTRESULTS;   // "Results"
+        const BrnGuiResourceId KU_PHOTO_MOVIE_RESOURCE   = E_GUI_RESOURCEID_APT_PE_UPGRADERANK;
     }
 
     // ---- static resource list -------------------------------------------------------------
@@ -2041,7 +2041,9 @@ namespace BrnGui
     {
         CGS_ASSERT_AT(meActiveSubState == E_ACTIVE_SUBSTATE_EVENT_CAR_UNLOCK,
                    "E_ACTIVE_SUBSTATE_EVENT_CAR_UNLOCK == meActiveSubState", CGS_ARTIST_FILE, 2315);
-        if (meSubStateState == E_SUBSTATE_SET_UP_COMPONENTS)
+        switch (meSubStateState)
+        {
+        case E_SUBSTATE_SET_UP_COMPONENTS:
         {
             CGS_ASSERT_AT(meCarUnlockPresentationStage == E_CAR_UNLOCK_PRESENTATION_WAITING,
                        "E_CAR_UNLOCK_PRESENTATION_WAITING == meCarUnlockPresentationStage", CGS_ARTIST_FILE, 2321);
@@ -2050,22 +2052,20 @@ namespace BrnGui
                 miCurrentCarUnlockIndex, &miCurrentCarUnlockIndex, &mCarUnlockId);
             CGS_ASSERT_AT(lbFound, "IsXSCarInUnlockedArray( miCurrentCarUnlockIndex, &miCurrentCarUnlockIndex, &mCarUnlockId )", CGS_ARTIST_FILE, 2327);
             CGS_ASSERT_AT(mCarUnlockId != 0, "Couldn't find an XS (pattern livery) car in the unlocked car list!", CGS_ARTIST_FILE, 2330);
-            mUnlockedXSCarComponent.SetCarInfo(mCarUnlockId, static_cast<BrnGuiResourceId>(122));
+            mUnlockedXSCarComponent.SetCarInfo(mCarUnlockId, E_GUI_RESOURCEID_APT_COMPONENT_LARGE_XS_CAR_ICON);
             CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 2341);
             const BrnResource::VehicleList* lpVehicles = mpGuiCache->GetWorldDataController()->GetVehicleList();
             CGS_ASSERT_AT(lpVehicles != 0, "lpVehicleList", CGS_ARTIST_FILE, 2343);
-            const s32 liIndex = lpVehicles->GetVehicleIndex(mCarUnlockId);
-            const BrnResource::VehicleListEntry* lpVehicle = liIndex < 0 ? 0 : lpVehicles->GetVehicleData(liIndex);
+            const BrnResource::VehicleListEntry* lpVehicle = lpVehicles->GetVehicleData(mCarUnlockId);
             CGS_ASSERT_AT(lpVehicle != 0, "lpVehicleListEntry", CGS_ARTIST_FILE, 2345);
 
             GuiEventAudioGenericSequence lAudio;
-            std::memcpy(lAudio.maData, &lpVehicle->mRivalUnlockName, sizeof(lAudio.maData));
+            lAudio.mStreamName = lpVehicle->mRivalUnlockName;
             mpStateInterface->OutputGuiEvent(lAudio);
             if (mpGuiCache->GetProfile()->HasPlayerSeenTrainingType(BrnProgression::E_TRAINING_TYPE_LIVERY_WIN))
             {
                 GuiEventPostEventFreeCarSequenceStart lSequence;
-                const u64 luVoiceOver = lpVehicle->GetWonCarVoiceOverKeyHash();
-                std::memcpy(lSequence.maData, &luVoiceOver, sizeof(lSequence.maData));
+                lSequence.mVoiceOver = lpVehicle->GetWonCarVoiceOverKey().GetHashKey();
                 mpStateInterface->OutputGuiEvent(lSequence);
             }
             else
@@ -2075,14 +2075,10 @@ namespace BrnGui
                 mpStateInterface->OutputGuiEvent(lTraining);
             }
             meSubStateState = E_SUBSTATE_RUNNING;
-            return;
+            break;
         }
-        if (meSubStateState != E_SUBSTATE_RUNNING)
-        {
-            CGS_FAIL_STREAM_AT("Should not be updating car unlock presentation when substate is in state " << meSubStateState << ".\n",
-                CGS_ARTIST_FILE, 2558);
-            return;
-        }
+
+        case E_SUBSTATE_RUNNING:
         switch (meCarUnlockPresentationStage)
         {
         case E_CAR_UNLOCK_PRESENTATION_WAITING:
@@ -2100,12 +2096,15 @@ namespace BrnGui
         {
             CGS_ASSERT_AT(mCarUnlockId != 0, "mCarUnlockId != kCGSID_NULL", CGS_ARTIST_FILE, 2406);
             mCarUnlockIcon.SetState(0u);
-            char lacCar[16], lacText[64];
-            CgsIDConvertToString(mCarUnlockId, lacCar);
-            CgsCore::SnPrintf(lacText, 63, "CAR_CAPS_%s", lacCar);
-            lacText[63] = 0;
+            // DWARF :2408 KI_TEMP_STRING_LENGTH, :2409 char[13] lacCarUnlockId, :2410 char[64] lacCarStringID.
+            const s32 KI_TEMP_STRING_LENGTH = 64;
+            char lacCarUnlockId[13];
+            char lacCarStringID[KI_TEMP_STRING_LENGTH];
+            CgsIDConvertToString(mCarUnlockId, lacCarUnlockId);
+            CgsCore::SnPrintf(lacCarStringID, KI_TEMP_STRING_LENGTH - 1, "CAR_CAPS_%s", lacCarUnlockId);
+            lacCarStringID[KI_TEMP_STRING_LENGTH - 1] = 0;
             mCarUnlockManuIcon.Set(mpGuiCache->GetWorldDataController()->GetVehicleList(), mCarUnlockId);
-            mCarUnlockText.SetLocalisedText(lacText, CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
+            mCarUnlockText.SetLocalisedText(lacCarStringID, CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
             mCarUnlockDescText.SetLocalisedText("POSTRACE_NEW_CAR_DESC1", CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
             meCarUnlockPresentationStage = E_CAR_UNLOCK_PRESENTATION_SHOWING_CAR_SET_UP_ICON;
             break;
@@ -2173,6 +2172,13 @@ namespace BrnGui
                 CGS_ARTIST_FILE, 2550);
             break;
         }
+        break;
+
+        default:
+            CGS_FAIL_STREAM_AT("Should not be updating car unlock presentation when substate is in state " << meSubStateState << ".\n",
+                CGS_ARTIST_FILE, 2558);
+            break;
+        }
     }
 
     // ARTIST 0x824C41B0. The free-car award uses resource slot 121 and one car ID.
@@ -2180,31 +2186,29 @@ namespace BrnGui
     {
         CGS_ASSERT_AT(meActiveSubState == E_ACTIVE_SUBSTATE_EVENT_FREE_CAR_UNLOCK,
                    "E_ACTIVE_SUBSTATE_EVENT_FREE_CAR_UNLOCK == meActiveSubState", CGS_ARTIST_FILE, 2079);
-        if (meSubStateState == E_SUBSTATE_SET_UP_COMPONENTS)
+        switch (meSubStateState)
+        {
+        case E_SUBSTATE_SET_UP_COMPONENTS:
         {
             mResultsIcon.SetState("Invisible");
             CGS_ASSERT_AT(mResults.mNewlyUnlockedFreeCarID != 0,
                        "Couldn't find an free car in the unlocked free car list!", CGS_ARTIST_FILE, 2089);
             mPendingFreeCarId = mResults.mNewlyUnlockedFreeCarID;
-            mUnlockedFreeCarComponent.SetCarInfo(mPendingFreeCarId, static_cast<BrnGuiResourceId>(121));
+            mUnlockedFreeCarComponent.SetCarInfo(mPendingFreeCarId, E_GUI_RESOURCEID_APT_COMPONENT_LARGE_FREE_CAR_ICON);
             CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 2100);
             const BrnResource::VehicleList* lpVehicles = mpGuiCache->GetWorldDataController()->GetVehicleList();
             CGS_ASSERT_AT(lpVehicles != 0, "lpVehicleList", CGS_ARTIST_FILE, 2102);
-            const s32 liIndex = lpVehicles->GetVehicleIndex(mPendingFreeCarId);
-            const BrnResource::VehicleListEntry* lpVehicle = liIndex < 0 ? 0 : lpVehicles->GetVehicleData(liIndex);
+            const BrnResource::VehicleListEntry* lpVehicle = lpVehicles->GetVehicleData(mPendingFreeCarId);
             CGS_ASSERT_AT(lpVehicle != 0, "lpVehicleListEntry", CGS_ARTIST_FILE, 2104);
             GuiEventAudioGenericSequence lAudio;
-            std::memcpy(lAudio.maData, &lpVehicle->mRivalUnlockName, sizeof(lAudio.maData));
+            lAudio.mStreamName = lpVehicle->mRivalUnlockName;
             mpStateInterface->OutputGuiEvent(lAudio);
             meSubStateState = E_SUBSTATE_RUNNING;
-            return;
+            break;
         }
-        if (meSubStateState != E_SUBSTATE_RUNNING)
+
+        case E_SUBSTATE_RUNNING:
         {
-            CGS_FAIL_STREAM_AT("Should not be updating car unlock presentation when substate is in state " << meSubStateState << ".\n",
-                CGS_ARTIST_FILE, 2296);
-            return;
-        }
         switch (meFreeCarPresentationStages)
         {
         case E_FREE_CAR_UNLOCK_PRESENTATION_WAITING:
@@ -2224,22 +2228,23 @@ namespace BrnGui
         {
             CGS_ASSERT_AT(mPendingFreeCarId != 0, "mPendingFreeCarId != kCGSID_NULL", CGS_ARTIST_FILE, 2149);
             mCarUnlockIcon.SetState(0u);
-            char lacCar[16], lacText[64];
-            CgsIDConvertToString(mPendingFreeCarId, lacCar);
-            CgsCore::SnPrintf(lacText, 63, "CAR_CAPS_%s", lacCar);
-            lacText[63] = 0;
+            // DWARF :2151 KI_TEMP_STRING_LENGTH, :2152 char[13] lacCarUnlockId, :2153 char[64] lacCarStringID.
+            const s32 KI_TEMP_STRING_LENGTH = 64;
+            char lacCarUnlockId[13];
+            char lacCarStringID[KI_TEMP_STRING_LENGTH];
+            CgsIDConvertToString(mPendingFreeCarId, lacCarUnlockId);
+            CgsCore::SnPrintf(lacCarStringID, KI_TEMP_STRING_LENGTH - 1, "CAR_CAPS_%s", lacCarUnlockId);
+            lacCarStringID[KI_TEMP_STRING_LENGTH - 1] = 0;
             mCarUnlockManuIcon.Set(mpGuiCache->GetWorldDataController()->GetVehicleList(), mPendingFreeCarId);
-            mCarUnlockText.SetLocalisedText(lacText, CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
+            mCarUnlockText.SetLocalisedText(lacCarStringID, CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
             mCarUnlockDescText.SetLocalisedText("POSTRACE_NEW_CAR_DESC1", CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
             CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 2185);
             const BrnResource::VehicleList* lpVehicles = mpGuiCache->GetWorldDataController()->GetVehicleList();
             CGS_ASSERT_AT(lpVehicles != 0, "lpVehicleList", CGS_ARTIST_FILE, 2187);
-            const s32 liIndex = lpVehicles->GetVehicleIndex(mPendingFreeCarId);
-            const BrnResource::VehicleListEntry* lpVehicle = liIndex < 0 ? 0 : lpVehicles->GetVehicleData(liIndex);
+            const BrnResource::VehicleListEntry* lpVehicle = lpVehicles->GetVehicleData(mPendingFreeCarId);
             CGS_ASSERT_AT(lpVehicle != 0, "lpVehicleListEntry", CGS_ARTIST_FILE, 2189);
             GuiEventPostEventFreeCarSequenceStart lSequence;
-            const u64 luVoiceOver = lpVehicle->GetWonCarVoiceOverKeyHash();
-            std::memcpy(lSequence.maData, &luVoiceOver, sizeof(lSequence.maData));
+            lSequence.mVoiceOver = lpVehicle->GetWonCarVoiceOverKey().GetHashKey();
             mpStateInterface->OutputGuiEvent(lSequence);
             meFreeCarPresentationStages = E_FREE_CAR_UNLOCK_PRESENTATION_SHOWING_CAR_SET_UP_ICON;
             break;
@@ -2298,6 +2303,14 @@ namespace BrnGui
                 CGS_ARTIST_FILE, 2288);
             break;
         }
+            break;
+        }
+
+        default:
+            CGS_FAIL_STREAM_AT("Should not be updating car unlock presentation when substate is in state " << meSubStateState << ".\n",
+                CGS_ARTIST_FILE, 2296);
+            break;
+        }
     }
 
     // ARTIST 0x824C4F98. Swap the results movie for the licence upgrade, then resume it.
@@ -2305,20 +2318,17 @@ namespace BrnGui
     {
         CGS_ASSERT_AT(meActiveSubState == E_ACTIVE_SUBSTATE_EVENT_RANK_UP_LICENSE,
                    "E_ACTIVE_SUBSTATE_EVENT_RANK_UP_LICENSE == meActiveSubState", CGS_ARTIST_FILE, 2618);
-        if (meSubStateState == E_SUBSTATE_SET_UP_COMPONENTS)
+        switch (meSubStateState)
+        {
+        case E_SUBSTATE_SET_UP_COMPONENTS:
         {
             meSubStateState = E_SUBSTATE_RUNNING;
             meRankUpPresentationStage = E_RANKUP_PRESENTATION_WAITING_FOR_CLEANUP_ONE;
-            return;
+            break;
         }
-        if (meSubStateState != E_SUBSTATE_RUNNING)
+
+        case E_SUBSTATE_RUNNING:
         {
-            CGS_FAIL_STREAM_AT("Should not be updating license when substate is in state " << meSubStateState << "\n",
-                CGS_ARTIST_FILE, 2865);
-            return;
-        }
-        const CgsGui::sResourceTuple lPhotoMovie = { KU_PHOTO_MOVIE_RESOURCE, CgsGui::E_GUI_RESOURCETYPE_APT };
-        const CgsGui::sResourceTuple lResultsMovie = { KU_RESULTS_MOVIE_RESOURCE, CgsGui::E_GUI_RESOURCETYPE_APT };
         switch (meRankUpPresentationStage)
         {
         case E_RANKUP_PRESENTATION_WAITING_FOR_CLEANUP_ONE:
@@ -2332,7 +2342,12 @@ namespace BrnGui
             if (meCurrentMainMovie == KU_RESULTS_MOVIE_RESOURCE)
             {
                 mpStateInterface->PlayAptMovie("", 3);
-                if (mpGuiCache->EnsureResourceIsUnloaded(lResultsMovie))
+                // DWARF BrnOfflineInstantResults.cpp:2661 `sResourceTuple lResourceTuple`; ARTIST
+                // 0x824C5138 builds it on the stack from meCurrentMainMovie.
+                CgsGui::sResourceTuple lResourceTuple;
+                lResourceTuple.muId   = meCurrentMainMovie;
+                lResourceTuple.meType = CgsGui::E_GUI_RESOURCETYPE_APT;
+                if (mpGuiCache->EnsureResourceIsUnloaded(lResourceTuple) == true)
                 {
                     meCurrentMainMovie = KU_PHOTO_MOVIE_RESOURCE;
                     meRankUpPresentationStage = E_RANKUP_PRESENTATION_LOADING;
@@ -2342,7 +2357,12 @@ namespace BrnGui
                 meRankUpPresentationStage = E_RANKUP_PRESENTATION_INITIALISING;
             break;
         case E_RANKUP_PRESENTATION_LOADING:
-            if (mpGuiCache->EnsureResourceIsLoaded(lPhotoMovie))
+        {
+            // DWARF :2680 `sResourceTuple lResourceTuple` (ARTIST 0x824C5178: {0xDA, APT}).
+            CgsGui::sResourceTuple lResourceTuple;
+            lResourceTuple.muId   = KU_PHOTO_MOVIE_RESOURCE;
+            lResourceTuple.meType = CgsGui::E_GUI_RESOURCETYPE_APT;
+            if (mpGuiCache->EnsureResourceIsLoaded(lResourceTuple) == true)
             {
                 mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
                 mpGuiCache->AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mUpgradeText.GetName());
@@ -2351,23 +2371,31 @@ namespace BrnGui
                 meRankUpPresentationStage = E_RANKUP_PRESENTATION_INITIALISING;
             }
             break;
+        }
         case E_RANKUP_PRESENTATION_INITIALISING:
             if (mpGuiCache->AreAllAptComponentsInitialised(E_GUIFLOW_SCREEN))
             {
                 mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
-                const s32 liBurnoutLicenseRank = static_cast<s32>(
-                    mpGuiCache->GetWorldDataController()->GetProgressionData()->GetProgressionRankCount()) - 1;
+                // DWARF :2706 lbShowPoints, :2708 liRankCount, :2709 liBurnoutLicenseRank, :2722
+                // lCommencingRankUpSequence. ARTIST 0x824C5224 sets lbShowPoints to 1 before the rank
+                // count is read, then clears it (0x824C5280) when the rank is the burnout rank on either
+                // side of the up-rank or the last rank is completed (`cmplwi r11, 1`).
+                bool lbShowPoints = true;
+                const s32 liRankCount = static_cast<s32>(
+                    mpGuiCache->GetWorldDataController()->GetProgressionData()->GetProgressionRankCount());
+                const s32 liBurnoutLicenseRank = liRankCount - 1;
                 CGS_ASSERT_AT(liBurnoutLicenseRank > 0, "liBurnoutLicenseRank > 0", CGS_ARTIST_FILE, 2710);
-                const bool lbShowPoints = liBurnoutLicenseRank != mResults.miPlayerNewRank
-                    && liBurnoutLicenseRank != mResults.miPlayerOldRank && !mResults.mbCompletedLastRank;
+                if (liBurnoutLicenseRank == mResults.miPlayerNewRank
+                    || liBurnoutLicenseRank == mResults.miPlayerOldRank
+                    || mResults.mbCompletedLastRank == true)
+                    lbShowPoints = false;
                 mLicense.RankUp(3.0f, 0.0f, lbShowPoints);
-                const s32 liSequenceRank = mResults.miPlayerNewRank < 1 || mResults.miPlayerNewRank > 6
+                GuiEventPostEventRankUpSequenceStart lCommencingRankUpSequence;
+                // ARTIST 0x824C52A0: `cmpwi 6 / bgt` then `cmpwi 1 / bge`, else the rank falls to 6.
+                lCommencingRankUpSequence.miPlayerNewRank = mResults.miPlayerNewRank > 6 || mResults.miPlayerNewRank < 1
                     ? 6 : mResults.miPlayerNewRank;
-                GuiEventPostEventRankUpSequenceStart lSequence;
-                std::memset(lSequence.maData, 0, sizeof(lSequence.maData));
-                std::memcpy(lSequence.maData, &liSequenceRank, sizeof(liSequenceRank));
-                lSequence.maData[4] = mpGuiCache->GetProfile()->AreGoldCarsUnlocked();
-                mpStateInterface->OutputGuiEvent(lSequence);
+                lCommencingRankUpSequence.mbIsOneHundredPercentComplete = mpGuiCache->GetProfile()->AreGoldCarsUnlocked();
+                mpStateInterface->OutputGuiEvent(lCommencingRankUpSequence);
                 meRankUpPresentationStage = E_RANKUP_PRESENTATION_RUNNING;
             }
             break;
@@ -2386,7 +2414,7 @@ namespace BrnGui
                     const s32 liBurnoutLicenseRank = static_cast<s32>(
                         mpGuiCache->GetWorldDataController()->GetProgressionData()->GetProgressionRankCount()) - 1;
                     CGS_ASSERT_AT(liBurnoutLicenseRank > 0, "liBurnoutLicenseRank > 0", CGS_ARTIST_FILE, 2767);
-                    const char* lpacTransition = mResults.mbCompletedLastRank ? "upgradeEliteOut"
+                    const char* lpacTransition = mResults.mbCompletedLastRank == true ? "upgradeEliteOut"
                         : liBurnoutLicenseRank == mResults.miPlayerNewRank ? "upgradeBurnoutOut" : "upgradeOut";
                     mUpgradeStateAnimator.AddOutputAptViewState("apt_Transition", lpacTransition, false);
                 }
@@ -2402,25 +2430,37 @@ namespace BrnGui
             }
             break;
         case E_RANKUP_PRESENTATION_CLEANING_UP:
-            if (mpGuiCache->EnsureResourceIsUnloaded(lPhotoMovie))
+        {
+            // DWARF :2813 `sResourceTuple lResourceTuple` (ARTIST 0x824C541C: {0xDA, APT}).
+            CgsGui::sResourceTuple lResourceTuple;
+            lResourceTuple.muId   = KU_PHOTO_MOVIE_RESOURCE;
+            lResourceTuple.meType = CgsGui::E_GUI_RESOURCETYPE_APT;
+            if (mpGuiCache->EnsureResourceIsUnloaded(lResourceTuple) == true)
             {
                 meCurrentMainMovie = KU_RESULTS_MOVIE_RESOURCE;
                 meRankUpPresentationStage = E_RANKUP_PRESENTATION_RESTORING_STATE;
             }
             break;
+        }
         case E_RANKUP_PRESENTATION_RESTORING_STATE:
-            if (mpGuiCache->EnsureResourceIsLoaded(lResultsMovie))
+        {
+            // DWARF :2826 `sResourceTuple lResourceTuple` (ARTIST 0x824C5444: {0xD9, APT}).
+            CgsGui::sResourceTuple lResourceTuple;
+            lResourceTuple.muId   = KU_RESULTS_MOVIE_RESOURCE;
+            lResourceTuple.meType = CgsGui::E_GUI_RESOURCETYPE_APT;
+            if (mpGuiCache->EnsureResourceIsLoaded(lResourceTuple) == true)
             {
                 mpStateInterface->PlayAptMovie(gGuiResourceIdentifier[meCurrentMainMovie], 3);
                 mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
                 AppendExpectedScreenComponents();
                 meCurrentState = E_RESULTS_STATE_LOADING_COMPONENTS;
                 if ((CgsDev::Message::gxMessageFilterFlags & CgsDev::Message::KX_FILTER_GLOBAL) != 0)
-                    *CgsDev::Log::gpDebugPrint << "INSTANT RESULTS DEBUG: UpdateLicense (meCurrentState = "
-                                               << meCurrentState << ")\n";
+                    *CgsDev::Log::gpDebugPrint << "INSTANT RESULTS DEBUG: " << "UpdateLicense"
+                                               << " (meCurrentState = " << meCurrentState << ")\n";
                 meRankUpPresentationStage = E_RANKUP_PRESENTATION_DONE;
             }
             break;
+        }
         case E_RANKUP_PRESENTATION_DONE:
             meActiveSubState = GetNextSubstate();
             ResetStateTimer();
@@ -2430,6 +2470,14 @@ namespace BrnGui
             CGS_FAIL_AT("Invalid substate when upgrading license", CGS_ARTIST_FILE, 2857);
             break;
         }
+            break;
+        }
+
+        default:
+            CGS_FAIL_STREAM_AT("Should not be updating license when substate is in state " << meSubStateState << "\n",
+                CGS_ARTIST_FILE, 2865);
+            break;
+        }
     }
 
     // ARTIST0x824C5598. Present the newly unlocked rival, then resume results teardown.
@@ -2437,7 +2485,9 @@ namespace BrnGui
     {
         CGS_ASSERT_AT(meActiveSubState == E_ACTIVE_SUBSTATE_EVENT_RANK_UP_SHOWING_RIVALS,
                    "E_ACTIVE_SUBSTATE_EVENT_RANK_UP_SHOWING_RIVALS == meActiveSubState", CGS_ARTIST_FILE, 2888);
-        if (meSubStateState == E_SUBSTATE_SET_UP_COMPONENTS)
+        switch (meSubStateState)
+        {
+        case E_SUBSTATE_SET_UP_COMPONENTS:
         {
             CGS_ASSERT_AT(meNewRivalsPresentationStage == E_NEW_RIVALS_PRESENTATION_WAITING,
                        "E_NEW_RIVALS_PRESENTATION_WAITING == meNewRivalsPresentationStage", CGS_ARTIST_FILE, 2894);
@@ -2451,18 +2501,15 @@ namespace BrnGui
             CGS_ASSERT_AT(entry != 0, "lpVehicleListEntry", CGS_ARTIST_FILE, 2914);
             GuiEventPostEventNewRivalSequenceStart sequence;
             sequence.mRivalUnlockName = entry->mRivalUnlockName;
-            sequence.mVoiceOver = entry->GetRivalReleasedVoiceOverKeyHash();
+            sequence.mVoiceOver = entry->GetRivalReleasedVoiceOverKey().GetHashKey();
             mpStateInterface->OutputGuiEvent(sequence);
-            mUnlockedRivalCarComponent.SetCarInfo(mPendingRivalId, static_cast<BrnGuiResourceId>(123));
+            mUnlockedRivalCarComponent.SetCarInfo(mPendingRivalId, E_GUI_RESOURCEID_APT_COMPONENT_LARGE_RIVAL_CAR_ICON);
             meSubStateState = E_SUBSTATE_RUNNING;
-            return;
+            break;
         }
-        if (meSubStateState != E_SUBSTATE_RUNNING)
+
+        case E_SUBSTATE_RUNNING:
         {
-            CGS_FAIL_STREAM_AT("Should not be updating rival presentation when substate is in state " << meSubStateState << "\n",
-                CGS_ARTIST_FILE, 3134);
-            return;
-        }
         switch (meNewRivalsPresentationStage)
         {
         case E_NEW_RIVALS_PRESENTATION_WAITING:
@@ -2490,16 +2537,23 @@ namespace BrnGui
         {
             CGS_ASSERT_STREAM_AT(mPendingRivalId != 0, "Cannot display a rival if we don't know who they are!", CGS_ARTIST_FILE, 2984);
             mNewRivalsIcon.SetState(2u);
-            char car[24], text[32];
-            CgsIDConvertToString(mPendingRivalId, car);
-            car[12] = 0;
-            CgsCore::SPrintf(text, sizeof(text), "$CAR_CAPS_%s", car);
-            text[31] = 0;
-            mNewRivalCarText.SetText(text);
+            // DWARF :2990 char[13] lacCarId, :2995 KI_MAX_CAR_NAME_LENGTH, :2996 char[32] lacCarName.
+            char lacCarId[13];
+            CgsIDConvertToString(mPendingRivalId, lacCarId);
+            lacCarId[12] = 0;
+            const s32 KI_MAX_CAR_NAME_LENGTH = 32;
+            char lacCarName[KI_MAX_CAR_NAME_LENGTH];
+            CgsCore::SPrintf(lacCarName, KI_MAX_CAR_NAME_LENGTH, "$CAR_CAPS_%s", lacCarId);
+            lacCarName[KI_MAX_CAR_NAME_LENGTH - 1] = 0;
+            mNewRivalCarText.SetText(lacCarName);
             mNewRivalManuIcon.Set(mpGuiCache->GetWorldDataController()->GetVehicleList(), mPendingRivalId);
             mNewRivalDescText.SetLocalisedText("POSTRACE_NEW_RIVALS_DESCRIPTION_SUBTITLE", CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
             mPendingRivalId = 0;
             meNewRivalsPresentationStage = E_NEW_RIVALS_PRESENTATION_SHOWING_RIVAL_SET_UP_ICON;
+            if (CgsDev::Message::gxMessageFilterFlags & 1)
+            {
+                *CgsDev::Log::gpDebugPrint << "\n\n\n**********Entering showing rivals stage (done setting up rival reveal)\n\n\n";
+            }
             break;
         }
         case E_NEW_RIVALS_PRESENTATION_SHOWING_RIVAL_SET_UP_ICON:
@@ -2549,6 +2603,14 @@ namespace BrnGui
         default:
             CGS_FAIL_STREAM_AT("Unknown rival presentation state (currently in state " << meNewRivalsPresentationStage << " )",
                 CGS_ARTIST_FILE, 3126);
+            break;
+        }
+            break;
+        }
+
+        default:
+            CGS_FAIL_STREAM_AT("Should not be updating rival presentation when substate is in state " << meSubStateState << "\n",
+                CGS_ARTIST_FILE, 3134);
             break;
         }
     }

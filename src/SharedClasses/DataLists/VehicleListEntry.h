@@ -157,8 +157,12 @@ struct VehicleListEntry
     // AttribSysCollectionKey (blocked today: that type's Destruct() is declaration-only, and
     // VehicleListResourceType::FixUp calls Destruct on this member).
     // WIDENED to 64 bits 2026-08-01 (physics wave 1) -- see CgsAttribSysCollectionKey.cpp.
-    u64 GetRivalReleasedVoiceOverKeyHash() const; // ARTIST0x824C5BC4..0x824C5BD4
-    u64 GetWonCarVoiceOverKeyHash() const; // ARTIST 0x824C4F64..0x824C4F70
+    // DWARF VehicleListEntry.h:170 / :173: header-inline accessors returning the key BY VALUE (ARTIST
+    // 0x824C4F64..0x824C4F70 in InstantResultsState::UpdateCarUnlock copies the key at +0xD0 into a
+    // stack temporary and calls AttribSysCollectionKey::GetHashKey on it; 0x824C5BC4..0x824C5BD4 does
+    // the same for +0xD8); ARTIST has no out-of-line copy of either.
+    CgsAttribSys::AttribSysCollectionKey GetWonCarVoiceOverKey() const { return mWonCarVoiceOverKey; }
+    CgsAttribSys::AttribSysCollectionKey GetRivalReleasedVoiceOverKey() const { return mRivalReleasedVoiceOverKey; }
     u64 GetAttribCollectionKeyHash() const;
 
     // ADDITIVE GROW (drivable wave 2026-08-01). The car's STRENGTH RATING byte at +0x9B.

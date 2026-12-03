@@ -21,7 +21,7 @@
 //                                     names ARE the enum suffixes ("397134", ...); the
 //                                     table is DEFINED by this header's data TU
 //                                     (BrnGuiShared.cpp / off_82F27C98), declared here.
-//   - BrnGui::EGuiResourceId       -- the GUI resource-id enum (slice), and
+//   - BrnGui::BrnGuiResourceId     -- the GUI resource-id enum (slice), and
 //   - gGuiResourceIdentifier[]     -- the parallel resource-NAME table (X360 off_82F278E0).
 //   - BrnGui::ECompassPoints       -- the 8-point compass PreRaceFlyByState::FindEventDirection
 //                                     (X360 @0x824B4EC8) returns.
@@ -41,8 +41,15 @@ namespace BrnGui
     // are the DWARF's; the VALUES are gated on the X360 ledger (each was read back out
     // of gGuiResourceIdentifier[] at that index -- see the trailing comments).
     // ------------------------------------------------------------------------
-    enum EGuiResourceId
+    enum BrnGuiResourceId
     {
+        // The four large car icons (DWARF values == X360 values: the X360 table drifts only
+        // past id 154). The post-event car-unlock screens hand one to LargeCarComponent::SetCarInfo.
+        E_GUI_RESOURCEID_APT_COMPONENT_LARGE_FREE_CAR_ICON   = 121,
+        E_GUI_RESOURCEID_APT_COMPONENT_LARGE_XS_CAR_ICON     = 122,
+        E_GUI_RESOURCEID_APT_COMPONENT_LARGE_RIVAL_CAR_ICON  = 123,
+        E_GUI_RESOURCEID_APT_COMPONENT_LARGE_CARBON_CAR_ICON = 124,
+
         // PhotoBoothComponent::SetVisualStyle picks one of these three by EPhotoBoothStyle.
         E_GUI_RESOURCEID_APT_COMPONENT_PHOTOBOOTH_BASIC       = 91,   // "B5PhotoBoothComponent"
         E_GUI_RESOURCEID_APT_COMPONENT_PHOTOBOOTH_DMV         = 92,   // "B5PhotoBoothComponentDMV"
@@ -99,6 +106,11 @@ namespace BrnGui
         E_GUI_RESOURCEID_APT_HUD_CRASHED = 193,        // "B5CrashedHud" (PS3 184)
         E_GUI_RESOURCEID_APT_HUD_CRASHED_STUNT = 194,  // "B5CrashedStuntHud" (PS3 185)
 
+        // The two apt movies the instant-results screen swaps between (PS3 208 / 209): their
+        // names are read back from gGuiResourceIdentifier[217] "Results" / [218] "BrnUpgrade".
+        E_GUI_RESOURCEID_APT_PE_INSTANTRESULTS = 217,   // "Results" (PS3 208)
+        E_GUI_RESOURCEID_APT_PE_UPGRADERANK    = 218,   // "BrnUpgrade" (PS3 209)
+
         // The post-fx hook bundle and its six colour cubes (PS3 219..225); EffectsArbitrator
         // requests and receives them (ResourceUpdate's switch, ARTIST 0x82517910/0x82517918).
         E_GUI_RESOURCEID_PFX_HOOKS = 228,              // "pfxhooks"
@@ -114,13 +126,13 @@ namespace BrnGui
     };
 
     // BrnGuiShared.h:473 (DWARF) -- the resource-NAME table, one entry per
-    // EGuiResourceId, in id order (X360 off_82F278E0). It is a SHARED global, not a
+    // BrnGuiResourceId, in id order (X360 off_82F278E0). It is a SHARED global, not a
     // file-static: GuiCache's own load/unload pump indexes it, and so do
     // PhotoBoothComponent::OnLoad @0x8243CD68, LicenseComponent::OnLoad @0x82440AC0 and
     // LicenseComponent::Update @0x8243C0B8, each of which turns its resource tuple's id
     // straight into the apt movie name it asks StateInterface::PlayAptMovie for.
     // DEFINED by BrnGuiCache.cpp (the TU that owns the resource pump).
-    extern const char* const gGuiResourceIdentifier[E_GUI_RESOURCEID_NUM];
+    extern const char* gGuiResourceIdentifier[E_GUI_RESOURCEID_NUM];   // DWARF BrnGuiShared.h:455 `const char *[]`: non-const pointers, in .data (ARTIST 0x82F278E0)
 
     // BrnGuiShared.h:416 (DWARF) -- the 8-sector compass the pre-race fly-by resolves an
     // event's bearing into. The order is counter-clockwise from north (N, NW, W, SW, S,

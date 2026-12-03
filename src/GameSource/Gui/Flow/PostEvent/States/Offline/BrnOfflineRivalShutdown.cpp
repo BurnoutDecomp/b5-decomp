@@ -60,7 +60,7 @@
 #include "GameSource/Gui/BrnGuiShared.h"                                  // gGuiResourceIdentifier
 #include "GameSource/Gui/BrnGuiWorldDataController.h"                     // GetVehicleList
 #include "SharedClasses/DataLists/VehicleList.h"                          // GetVehicleIndex / GetVehicleData
-#include "SharedClasses/DataLists/VehicleListEntry.h"                     // mRivalUnlockName / GetWonCarVoiceOverKeyHash
+#include "SharedClasses/DataLists/VehicleListEntry.h"                     // mRivalUnlockName / GetWonCarVoiceOverKey
 #include "SharedClasses/Progression/BrnTrainingTypes.h"                   // E_TRAINING_TYPE_RIVAL_SHUTDOWN
 
 namespace BrnGui
@@ -102,7 +102,7 @@ namespace
     const s32 KI_MOVIE_LEVEL                   = 3;    // `li r5, 3` (and OnLeave's empty movie)
 
     // The resource id-type the shut-down car is shown with: SetCarInfo's `li r5, 0x7B`.
-    const BrnGuiResourceId KU_SHUTDOWN_CAR_RESOURCE_ID_TYPE = 123;
+    const BrnGuiResourceId KU_SHUTDOWN_CAR_RESOURCE_ID_TYPE = E_GUI_RESOURCEID_APT_COMPONENT_LARGE_RIVAL_CAR_ICON;
 
     // SetupComponents' "CAR_CAPS_<id>" buffer: SnPrintf `li r4, 0x40`, then `stb 0` at [63].
     const s32 KI_CAR_CAPS_TEXT_LENGTH = 64;
@@ -414,15 +414,14 @@ void OfflineRivalShutdown::SetupComponents()
     CGS_ASSERT_AT(lpVehicleListEntry, "lpVehicleListEntry", CGS_ARTIST_FILE, 439);   // cpp:439
 
     GuiEventAudioGenericSequence lAudio;
-    std::memcpy(lAudio.maData, &lpVehicleListEntry->mRivalUnlockName, sizeof(lAudio.maData));
+    lAudio.mStreamName = lpVehicleListEntry->mRivalUnlockName;
     mpStateInterface->OutputGuiEvent(lAudio);
 
     if (mpGuiCache->GetProfile()->HasPlayerSeenTrainingType(
             BrnProgression::E_TRAINING_TYPE_RIVAL_SHUTDOWN))
     {
         GuiEventPostEventFreeCarSequenceStart lSequence;
-        const u64 luVoiceOver = lpVehicleListEntry->GetWonCarVoiceOverKeyHash();
-        std::memcpy(lSequence.maData, &luVoiceOver, sizeof(lSequence.maData));
+        lSequence.mVoiceOver = lpVehicleListEntry->GetWonCarVoiceOverKey().GetHashKey();
         mpStateInterface->OutputGuiEvent(lSequence);
     }
     else

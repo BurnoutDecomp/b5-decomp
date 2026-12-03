@@ -66,7 +66,7 @@ namespace BrnGui
         // therefore a shared global with its declaration in BrnGuiShared.h
         // (DWARF name: gGuiResourceIdentifier, BrnGuiShared.h:473) and its single
         // definition here, in the TU that owns the resource pump.
-        const char* const gGuiResourceIdentifier[E_GUI_RESOURCEID_NUM] =
+        const char* gGuiResourceIdentifier[E_GUI_RESOURCEID_NUM] =
         {
             "<LANG DATABASE>", "boostbarmask", "boostfirebody", "boostbarbackground",
             "boostbarbackgroundendcap", "boostfireover", "boostbarendcap", "boostbarendglow",
@@ -128,25 +128,6 @@ namespace BrnGui
         };
         CGS_STATIC_ASSERT((sizeof(gGuiResourceIdentifier) / sizeof(gGuiResourceIdentifier[0]) == 237),
                       "ARTIST GUI resource-name table must contain 237 entries");
-
-    namespace
-    {
-        u32 CountRealPendingUnloads(const StateLoadingHelper::ResourceInfo* lpResources, u32 luCount)
-        {
-            u32 luRealPending = 0;
-            for (u32 i = 0; i < luCount; ++i)
-            {
-                StateLoadingHelper::EResourceState leState = lpResources[i].meState;
-                if (leState == StateLoadingHelper::E_STATE_LOAD_CANCELLED
-                    || leState == StateLoadingHelper::E_STATE_UNLOAD_REQUESTED
-                    || leState == StateLoadingHelper::E_STATE_UNLOADING)
-                {
-                    ++luRealPending;
-                }
-            }
-            return luRealPending;
-        }
-    }
 
     // ARTIST827E05B8: member constructors provide queue markers, Array
     // sentinels and Time defaults. Leave every other byte untouched.
@@ -488,50 +469,45 @@ namespace BrnGui
     // @0x8250DC30 -- publish the queue selected on the previous frame, clear it,
     // rotate the two-queue index, then turn each dirty cache slot into the exact
     // resource request described by its state, indexing ARTIST's off_82F278E0 table.
+    // DWARF BrnGuiCache.cpp:123 liRequestQueueToFill, :130 luIndex, :132 luId, :133 lResourceInfo,
+    // :135 lLoadRequest (a record the posters fill field by field, DWARF CgsGuiResourceModuleIO.h:162).
     void StateLoadingHelper::Update(CgsGui::ModelIO::InputBuffer* lpInputBuffer)
     {
-        CGS_ASSERT(lpInputBuffer != 0, "Invalid ModelIO input buffer");
+        s32 liRequestQueueToFill;
 
-        const s32 liQueue = miCurrentLoadRequestQueue;
-        CgsGui::GuiEventQueueSmall& lrQueue = mLoadRequestQueues[liQueue];
-        lpInputBuffer->GetLoadRequests()->Append(lrQueue);
-        lrQueue.Clear();
-        miCurrentLoadRequestQueue = (liQueue + 1) % KI_NUM_LOAD_REQUEST_QUEUES;
+        lpInputBuffer->GetLoadRequests()->Append(mLoadRequestQueues[miCurrentLoadRequestQueue]);
+        mLoadRequestQueues[miCurrentLoadRequestQueue].Clear();
+        liRequestQueueToFill = miCurrentLoadRequestQueue;
+        miCurrentLoadRequestQueue = (miCurrentLoadRequestQueue + 1) % KI_NUM_LOAD_REQUEST_QUEUES;
 
-        const u32 luDirtyCount = maRequestDirtyList.GetLength();
-        for (u32 luDirty = 0; luDirty < luDirtyCount; ++luDirty)
+        for (u32 luIndex = 0; luIndex < maRequestDirtyList.GetLength(); ++luIndex)
         {
-            const u32 luResourceId = maRequestDirtyList.GetItem(luDirty);
-            ResourceInfo& lrInfo = maResources[luResourceId];
+            u32 luId = maRequestDirtyList.GetItem(luIndex);
+            ResourceInfo& lResourceInfo = maResources[luId];
 
-            const char* lpacResourceName = gGuiResourceIdentifier[luResourceId];
+            CgsGui::GuiEventLoadRequest lLoadRequest;
+            lLoadRequest.meRequestType   = lResourceInfo.meType;
+            lLoadRequest.mpacFileToLoad  = gGuiResourceIdentifier[luId];
+            lLoadRequest.muLoadRequestId = luId;
+            switch (lResourceInfo.meState)
+            {
+            case E_STATE_UNLOAD_REQUESTED:
+                lLoadRequest.meLoadUnload = CgsGui::E_GUI_RESOURCEREQUEST_UNLOAD;
+                lResourceInfo.meState = E_STATE_UNLOADING;
+                break;
 
-            CgsGui::GuiEventLoadRequest lRequest;
-            if (lrInfo.meState == E_STATE_LOAD_REQUESTED)
-            {
-                lRequest.meRequestType   = lrInfo.meType;
-                lRequest.meLoadUnload    = CgsGui::E_GUI_RESOURCEREQUEST_LOAD;
-                lRequest.mpacFileToLoad  = lpacResourceName;
-                lRequest.muLoadRequestId = luResourceId;
-                lRequest.muResourceId    = 0;
-                lrInfo.meState = E_STATE_LOADING;
-            }
-            else if (lrInfo.meState == E_STATE_UNLOAD_REQUESTED)
-            {
-                lRequest.meRequestType   = lrInfo.meType;
-                lRequest.meLoadUnload    = CgsGui::E_GUI_RESOURCEREQUEST_UNLOAD;
-                lRequest.mpacFileToLoad  = lpacResourceName;
-                lRequest.muLoadRequestId = luResourceId;
-                lRequest.muResourceId    = 0;
-                lrInfo.meState = E_STATE_UNLOADING;
-            }
-            else
-            {
+            case E_STATE_LOAD_REQUESTED:
+                lLoadRequest.meLoadUnload = CgsGui::E_GUI_RESOURCEREQUEST_LOAD;
+                lResourceInfo.meState = E_STATE_LOADING;
+                break;
+
+            default:
                 continue;
             }
 
-            lrQueue.AddEvent(reinterpret_cast<const CgsModule::Event*>(&lRequest), 39,
-                             static_cast<s32>(sizeof(lRequest)));
+            mLoadRequestQueues[liRequestQueueToFill].AddEvent(
+                reinterpret_cast<const CgsModule::Event*>(&lLoadRequest), 39,
+                static_cast<s32>(sizeof(lLoadRequest)));
         }
         maRequestDirtyList.Clear();
     }
@@ -545,118 +521,133 @@ namespace BrnGui
     // @0x824FE3D0 -- direct resource-module loads that bypassed the cache are only
     // warned about in ARTIST (state UNLOADED). Cached LOADING transitions to LOADED;
     // a load which completed after cancellation is immediately scheduled to unload.
-    void StateLoadingHelper::OnLoadNotification(
-        const CgsGui::GuiEventLoadNotification* lpEvent)
+    // DWARF BrnGuiCache.cpp:581 luId, :582 lResourceInfo, :607 lResourceTuple; the asserts fire
+    // at :576 / :579 / :593 / :602 / :620 / :628 / :633. The arms are in ARTIST's code order.
+    void StateLoadingHelper::OnLoadNotification(const CgsGui::GuiEventLoadNotification* lpLoadEvent)
     {
-        CGS_ASSERT(lpEvent != 0,
-                   "Invalid load event sent to StateLoadingHelper::OnLoadNotification");
-        if (lpEvent == 0)
-            return;
+        CGS_ASSERT_STREAM_AT(lpLoadEvent != 0, "Invalid load event sent to StateLoadingHelper::OnLoadNotification",
+                             CGS_ARTIST_FILE, 576);
+        CGS_ASSERT_STREAM_AT(lpLoadEvent->muLoadRequestId < KU_MAX_RESOURCES_TO_WATCH,
+                             "Invalid resource id to mark as loaded in StateLoadingHelper::OnLoadNotification",
+                             CGS_ARTIST_FILE, 579);
 
-        const u32 luResourceId = lpEvent->muLoadRequestId;
-        CGS_ASSERT(luResourceId < KU_MAX_RESOURCES_TO_WATCH,
-                   "Invalid resource id to mark as loaded in StateLoadingHelper::OnLoadNotification");
-        if (luResourceId >= KU_MAX_RESOURCES_TO_WATCH)
-            return;
+        u32 luId = lpLoadEvent->muLoadRequestId;
+        ResourceInfo& lResourceInfo = maResources[luId];
 
-        ResourceInfo& lrInfo = maResources[luResourceId];
-        switch (lrInfo.meState)
+        switch (lResourceInfo.meState)
         {
         case E_STATE_UNLOADED:
-            break; // A direct StateInterface request bypassed the cache.
+            // A direct StateInterface request bypassed the cache.
+            if (CgsDev::Message::gxMessageFilterFlags & 1)
+            {
+                *CgsDev::Log::gpDebugPrint << "GuiCache: warning: load of resource Id=" << luId << " (\""
+                                           << gGuiResourceIdentifier[luId] << "\") bypassed the cache\n";
+            }
+            break;
+
+        case E_STATE_LOADING:
+            CGS_ASSERT_STREAM_AT(lpLoadEvent->mResourceHandle.GetResource()->GetMemoryResource() != 0,
+                                 "Invalid resource pointer", CGS_ARTIST_FILE, 593);
+            lResourceInfo.meState = E_STATE_LOADED;
+            lResourceInfo.mpResource = lpLoadEvent->mResourceHandle.GetResource()->GetMemoryResource();
+            break;
+
+        case E_STATE_LOAD_CANCELLED:
+        {
+            CGS_ASSERT_STREAM_AT(lpLoadEvent->mResourceHandle.GetResource()->GetMemoryResource() != 0,
+                                 "Invalid resource pointer", CGS_ARTIST_FILE, 602);
+            CgsGui::sResourceTuple lResourceTuple;
+            lResourceTuple.muId = luId;
+            lResourceTuple.meType = lResourceInfo.meType;
+            lResourceInfo.meState = E_STATE_LOADED;
+            lResourceInfo.mpResource = lpLoadEvent->mResourceHandle.GetResource()->GetMemoryResource();
+            DecrementUnloadPending();
+            UnloadResource(lResourceTuple);
+            break;
+        }
+
+        case E_STATE_LOADED:
+            CGS_FAIL_STREAM_AT("GuiCache: StateInterface::Request() called directly on a resource already in the GuiCache, Id="
+                               << luId << " (\"" << gGuiResourceIdentifier[luId] << "\")\n",
+                               CGS_ARTIST_FILE, 620);
+            break;
 
         case E_STATE_LOAD_REQUESTED:
         case E_STATE_UNLOAD_REQUESTED:
         case E_STATE_UNLOADING:
         case E_STATE_UNLOAD_CANCELLED:
-            CGS_FAIL("GuiCache: bad state transition");
-            break;
-
-        case E_STATE_LOADING:
-        case E_STATE_LOAD_CANCELLED:
-        {
-            void* lpResource = 0;
-            if (lpEvent->mResourceHandle.mpResourceMemory != 0)
-            {
-                lpResource = *reinterpret_cast<void* const*>(
-                    lpEvent->mResourceHandle.mpResourceMemory);
-            }
-
-            const bool lbWasCancelled = lrInfo.meState == E_STATE_LOAD_CANCELLED;
-            lrInfo.meState = E_STATE_LOADED;
-            lrInfo.mpResource = lpResource;
-            if (lbWasCancelled)
-            {
-                const CgsGui::sResourceTuple lTuple = { luResourceId, lrInfo.meType };
-                DecrementUnloadPending();
-                UnloadResource(lTuple);
-            }
-            break;
-        }
-
-        case E_STATE_LOADED:
-            CGS_FAIL(
-                       "GuiCache: StateInterface::Request() called directly on a resource already in the GuiCache");
+            CGS_FAIL_AT("GuiCache: bad state transition", CGS_ARTIST_FILE, 628);
             break;
 
         default:
-            CGS_FAIL("StateLoadingHelper::OnLoadNotification: unknown state");
+            CGS_FAIL_STREAM_AT("StateLoadingHelper::OnLoadNotification: unknown state! Resource "
+                               << gGuiResourceIdentifier[luId] << " is in state " << lResourceInfo.meState << "\n",
+                               CGS_ARTIST_FILE, 633);
             break;
         }
     }
 
     // @0x824FE7E0 -- mirror completion for unloads. A cancelled unload returns to
-    // UNLOADED, decrements the pending count, then re-requests the resource.
-    void StateLoadingHelper::OnUnloadNotification(
-        const CgsGui::GuiEventUnloadNotification* lpEvent)
+    // UNLOADED, decrements the pending count, then re-requests the resource. DWARF
+    // BrnGuiCache.cpp:657 luId, :658 lResourceInfo (the arms are in ARTIST's code order); the
+    // asserts fire at :652 / :655 / :691 / :699 / :704.
+    void StateLoadingHelper::OnUnloadNotification(const CgsGui::GuiEventUnloadNotification* lpUnloadEvent)
     {
-        CGS_ASSERT(lpEvent != 0,
-                   "Invalid unload event sent to StateLoadingHelper::OnUnloadNotification");
-        if (lpEvent == 0)
-            return;
+        CGS_ASSERT_STREAM_AT(lpUnloadEvent != 0, "Invalid unload event sent to StateLoadingHelper::OnUnloadNotification",
+                             CGS_ARTIST_FILE, 652);
+        CGS_ASSERT_STREAM_AT(lpUnloadEvent->muLoadRequestId < KU_MAX_RESOURCES_TO_WATCH,
+                             "Invalid resource id to mark as loaded in StateLoadingHelper::OnUnloadNotification",
+                             CGS_ARTIST_FILE, 655);
 
-        const u32 luResourceId = lpEvent->muLoadRequestId;
-        CGS_ASSERT(luResourceId < KU_MAX_RESOURCES_TO_WATCH,
-                   "Invalid resource id to mark as loaded in StateLoadingHelper::OnUnloadNotification");
-        if (luResourceId >= KU_MAX_RESOURCES_TO_WATCH)
-            return;
+        u32 luId = lpUnloadEvent->muLoadRequestId;
+        ResourceInfo& lResourceInfo = maResources[luId];
 
-        ResourceInfo& lrInfo = maResources[luResourceId];
-        switch (lrInfo.meState)
+        switch (lResourceInfo.meState)
         {
         case E_STATE_UNLOADED:
-            break; // A direct StateInterface unload bypassed the cache.
-
-        case E_STATE_LOAD_REQUESTED:
-        case E_STATE_LOADING:
-        case E_STATE_LOAD_CANCELLED:
-        case E_STATE_UNLOAD_REQUESTED:
-            CGS_FAIL("GuiCache: bad state transition");
-            break;
-
-        case E_STATE_LOADED:
-            CGS_FAIL(
-                       "GuiCache: StateInterface::UnloadResource() called directly on a resource already in the GuiCache");
+            // A direct StateInterface unload bypassed the cache.
+            if (CgsDev::Message::gxMessageFilterFlags & 1)
+            {
+                *CgsDev::Log::gpDebugPrint << "GuiCache: warning: unload of resource Id=" << luId << " (\""
+                                           << gGuiResourceIdentifier[luId] << "\") bypassed the cache\n";
+            }
             break;
 
         case E_STATE_UNLOADING:
-            lrInfo.meState = E_STATE_UNLOADED;
-            lrInfo.mpResource = 0;
+            lResourceInfo.meState = E_STATE_UNLOADED;
+            lResourceInfo.mpResource = 0;
             DecrementUnloadPending();
             break;
 
         case E_STATE_UNLOAD_CANCELLED:
         {
-            const CgsGui::sResourceTuple lTuple = { luResourceId, lrInfo.meType };
-            lrInfo.meState = E_STATE_UNLOADED;
-            lrInfo.mpResource = 0;
+            lResourceInfo.meState = E_STATE_UNLOADED;
+            lResourceInfo.mpResource = 0;
             DecrementUnloadPending();
-            EnsureResourceIsLoaded(lTuple);
+            CgsGui::sResourceTuple lResourceTuple;
+            lResourceTuple.muId = luId;
+            lResourceTuple.meType = lResourceInfo.meType;
+            EnsureResourceIsLoaded(lResourceTuple);
             break;
         }
 
+        case E_STATE_LOADED:
+            CGS_FAIL_STREAM_AT("GuiCache: StateInterface::UnloadResource() called directly on a resource already in the GuiCache, Id="
+                               << luId << " (\"" << gGuiResourceIdentifier[luId] << "\")\n",
+                               CGS_ARTIST_FILE, 691);
+            break;
+
+        case E_STATE_LOAD_REQUESTED:
+        case E_STATE_LOADING:
+        case E_STATE_LOAD_CANCELLED:
+        case E_STATE_UNLOAD_REQUESTED:
+            CGS_FAIL_AT("GuiCache: bad state transition", CGS_ARTIST_FILE, 699);
+            break;
+
         default:
-            CGS_FAIL("StateLoadingHelper::OnUnloadNotification: unknown state");
+            CGS_FAIL_STREAM_AT("StateLoadingHelper::OnUnloadNotification: unknown state! Resource "
+                               << gGuiResourceIdentifier[luId] << " is in state " << lResourceInfo.meState << "\n",
+                               CGS_ARTIST_FILE, 704);
             break;
         }
     }
@@ -666,29 +657,31 @@ namespace BrnGui
     // check against the recorded type -- 23 is the wildcard "unset" type); the three
     // pending-unload states step back to their load-side counterparts; the transit
     // states (LOAD_REQUESTED / LOADING / LOADED / UNLOAD_CANCELLED) are left alone;
-    // anything else is the streamed unknown-state assert (folded static). Any state
-    // change re-appends the resource id to the dirty list (erase-then-append keeps
-    // it unique). Returns whether the resource is now LOADED. (The console's assert
-    // streams the resource's name from the GUI resource-name table; the streamed
-    // decoration is dropped per the project assert rule.)
-    bool StateLoadingHelper::EnsureResourceIsLoaded(const CgsGui::sResourceTuple& lResource)
+    // anything else is the streamed unknown-state assert. Any state change re-appends
+    // the resource id to the dirty list (erase-then-append keeps it unique). Returns
+    // whether the resource is now LOADED. Locals and lines follow the DWARF scopes
+    // (BrnGuiCache.cpp:197 luId, :198 lResourceInfo, :199 lePreviousState; the three
+    // asserts stream at :195 / :211 / :258).
+    bool StateLoadingHelper::EnsureResourceIsLoaded(const CgsGui::sResourceTuple& lResourceTuple)
     {
-        CGS_ASSERT_STREAM_AT(lResource.muId < KU_MAX_RESOURCES_TO_WATCH,
+        CGS_ASSERT_STREAM_AT(lResourceTuple.muId < KU_MAX_RESOURCES_TO_WATCH,
     "lResourceTuple.muId out of bounds in StateLoadingHelper::EnsureResourceIsLoaded", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 195);
 
-        ResourceInfo&        lrResourceInfo = maResources[lResource.muId];
-        const EResourceState leOldState     = lrResourceInfo.meState;
+        u32 luId = lResourceTuple.muId;
+        ResourceInfo& lResourceInfo = maResources[luId];
+        EResourceState lePreviousState = lResourceInfo.meState;
 
-        switch (leOldState)
+        switch (lResourceInfo.meState)
         {
         case E_STATE_UNLOADED:
-            CGS_ASSERT_AT(lrResourceInfo.mpResource == 0, "lResourceInfo.mpResource==NULL", CGS_ARTIST_FILE, 207);
+            CGS_ASSERT_AT(lResourceInfo.mpResource == 0, "lResourceInfo.mpResource==NULL", CGS_ARTIST_FILE, 207);
             // 23 is the wildcard "no type recorded yet" value the X360 admits alongside
-            // an exact match ("GuiCache: inconsistent type used for resource Id=" fold).
-            CGS_ASSERT(lrResourceInfo.meType == 23 || lrResourceInfo.meType == lResource.meType,
-                       "GuiCache: inconsistent type used for resource Id=");
-            lrResourceInfo.meState = E_STATE_LOAD_REQUESTED;
-            lrResourceInfo.meType  = lResource.meType;
+            // an exact match.
+            CGS_ASSERT_STREAM_AT(lResourceInfo.meType == 23 || lResourceInfo.meType == lResourceTuple.meType,
+                       "GuiCache: inconsistent type used for resource Id=" << luId << " (\"" << gGuiResourceIdentifier[luId] << "\")\n",
+                       CGS_ARTIST_FILE, 211);
+            lResourceInfo.meState = E_STATE_LOAD_REQUESTED;
+            lResourceInfo.meType  = lResourceTuple.meType;
             break;
 
         case E_STATE_LOAD_REQUESTED:
@@ -698,64 +691,75 @@ namespace BrnGui
             break;
 
         case E_STATE_LOAD_CANCELLED:
-            lrResourceInfo.meState = E_STATE_LOADING;
+            lResourceInfo.meState = E_STATE_LOADING;
             break;
 
         case E_STATE_UNLOAD_REQUESTED:
-            lrResourceInfo.meState = E_STATE_LOADED;
+            lResourceInfo.meState = E_STATE_LOADED;
             break;
 
         case E_STATE_UNLOADING:
-            lrResourceInfo.meState = E_STATE_UNLOAD_CANCELLED;
+            lResourceInfo.meState = E_STATE_UNLOAD_CANCELLED;
             break;
 
         default:
-            // cpp:258 -- streamed "StateLoadingHelper::EnsureResourceIsLoaded: unknown
-            // state! Resource <name> is in state <state>"; folded static.
-            CGS_FAIL("StateLoadingHelper::EnsureResourceIsLoaded: unknown state! Resource ");
+            CGS_FAIL_STREAM_AT("StateLoadingHelper::EnsureResourceIsLoaded: unknown state! Resource "
+                               << gGuiResourceIdentifier[luId] << " is in state " << lResourceInfo.meState << "\n",
+                               CGS_ARTIST_FILE, 258);
             break;
         }
 
-        if (lrResourceInfo.meState != leOldState)
+        if (lResourceInfo.meState != lePreviousState)
         {
-            maRequestDirtyList.EraseInstancesOf(lResource.muId);
-            maRequestDirtyList.Append(lResource.muId);
+            maRequestDirtyList.EraseInstancesOf(luId);
+            maRequestDirtyList.Append(luId);
         }
 
-        return lrResourceInfo.meState == E_STATE_LOADED;
+        return lResourceInfo.meState == E_STATE_LOADED;
     }
 
-    // @ 0x824FDD20 -- recount the really-pending unloads (LOAD_CANCELLED /
-    // UNLOAD_REQUESTED / UNLOADING), assert the latched count agreed (streamed
-    // expected/actual dropped per the assert rule), and re-latch it. While ANY
-    // unload is pending nothing loads (returns false); otherwise step every tuple
-    // and report whether all of them reached LOADED.
-    bool StateLoadingHelper::EnsureResourcesAreLoaded(const CgsGui::sResourceTuple* lpResources,
-                                                      u32 luCount)
+    // @ 0x824FDD20 -- recount the really-pending unloads (UNLOADING / LOAD_CANCELLED /
+    // UNLOAD_REQUESTED), assert the latched count agreed and re-latch it. While ANY unload is
+    // pending nothing loads (returns false); otherwise step every tuple and report whether all
+    // of them reached LOADED. DWARF BrnGuiCache.cpp:292 luActualUnloadPendingCount, :293 luIndex,
+    // :320 lbAllResourcesLoaded, :322 luIndex; the asserts fire at :288 and :308.
+    bool StateLoadingHelper::EnsureResourcesAreLoaded(const CgsGui::sResourceTuple* laResourceTuples,
+                                                      u32 luNumberOfResources)
     {
         CGS_ASSERT_AT(muPendingUnloadCount <= KU_MAX_RESOURCES_TO_WATCH,
                    "muPendingUnloadCount <= KU_MAX_RESOURCES_TO_WATCH", CGS_ARTIST_FILE, 288);
 
-        const u32 luRealPending = CountRealPendingUnloads(maResources, KU_MAX_RESOURCES_TO_WATCH);
-        CGS_ASSERT(muPendingUnloadCount == luRealPending,
-                   "Pending Unload count does not equal real pending unload count. "
-                   "This is skipable but might crash with out of memory");
-        muPendingUnloadCount = luRealPending;
+        u32 luActualUnloadPendingCount = 0;
+        for (u32 luIndex = 0; luIndex < KU_MAX_RESOURCES_TO_WATCH; ++luIndex)
+        {
+            if (maResources[luIndex].meState == E_STATE_UNLOADING
+                || maResources[luIndex].meState == E_STATE_LOAD_CANCELLED
+                || maResources[luIndex].meState == E_STATE_UNLOAD_REQUESTED)
+            {
+                ++luActualUnloadPendingCount;
+            }
+        }
 
-        if (luRealPending != 0)
+        CGS_ASSERT_STREAM_AT(muPendingUnloadCount == luActualUnloadPendingCount,
+                             "Pending Unload count does not equal real pending unload count. This is skipable but might crash with out of memory error. Expected unload count: "
+                             << muPendingUnloadCount << " Actual unload count: " << luActualUnloadPendingCount << "\n",
+                             CGS_ARTIST_FILE, 308);
+        muPendingUnloadCount = luActualUnloadPendingCount;
+
+        if (luActualUnloadPendingCount != 0)
         {
             return false;
         }
 
-        bool lbAllLoaded = true;
-        for (u32 luResource = 0; luResource < luCount; ++luResource)
+        bool lbAllResourcesLoaded = true;
+        for (u32 luIndex = 0; luIndex < luNumberOfResources; ++luIndex)
         {
-            if (!EnsureResourceIsLoaded(lpResources[luResource]))
+            if (!EnsureResourceIsLoaded(laResourceTuples[luIndex]))
             {
-                lbAllLoaded = false;
+                lbAllResourcesLoaded = false;
             }
         }
-        return lbAllLoaded;
+        return lbAllResourcesLoaded;
     }
 
     // @ 0x824FDF58 -- step one watched resource's state machine towards UNLOADED
@@ -763,15 +767,15 @@ namespace BrnGui
     // LOADING becomes LOAD_CANCELLED (+pending), LOADED becomes UNLOAD_REQUESTED
     // (+pending, after the live-resource and type-consistency asserts),
     // UNLOAD_CANCELLED resumes UNLOADING; the already-unloading states are left
-    // alone. Any change re-appends the id to the dirty list. (The console's asserts
-    // stream the resource's name from the GUI resource-name table; streamed
-    // decoration dropped per the project assert rule.)
-    void StateLoadingHelper::UnloadResource(const CgsGui::sResourceTuple& lResource)
+    // alone. Any change re-appends the id to the dirty list. DWARF scopes: luId :365,
+    // lResourceInfo :366, lePreviousState :367; the asserts fire at :376 / :380 / :429.
+    void StateLoadingHelper::UnloadResource(const CgsGui::sResourceTuple& lResourceTuple)
     {
-        ResourceInfo&        lrResourceInfo = maResources[lResource.muId];
-        const EResourceState leOldState     = lrResourceInfo.meState;
+        u32 luId = lResourceTuple.muId;
+        ResourceInfo& lResourceInfo = maResources[luId];
+        EResourceState lePreviousState = lResourceInfo.meState;
 
-        switch (leOldState)
+        switch (lResourceInfo.meState)
         {
         case E_STATE_UNLOADED:
         case E_STATE_LOAD_CANCELLED:
@@ -779,59 +783,66 @@ namespace BrnGui
         case E_STATE_UNLOADING:
             break;
 
-        case E_STATE_LOAD_REQUESTED:
-            lrResourceInfo.meState = E_STATE_UNLOADED;
-            break;
-
-        case E_STATE_LOADING:
-            lrResourceInfo.meState = E_STATE_LOAD_CANCELLED;
-            IncrementUnloadPending();
-            break;
-
         case E_STATE_LOADED:
-            CGS_ASSERT_AT(lrResourceInfo.mpResource != 0, "lResourceInfo.mpResource!=NULL", CGS_ARTIST_FILE, 376);
-            CGS_ASSERT(lrResourceInfo.meType == 23 || lrResourceInfo.meType == lResource.meType,
-                       "GuiCache: inconsistent type used for resource Id=");
-            lrResourceInfo.meState = E_STATE_UNLOAD_REQUESTED;
-            lrResourceInfo.meType  = lResource.meType;
+            CGS_ASSERT_AT(lResourceInfo.mpResource != 0, "lResourceInfo.mpResource!=NULL", CGS_ARTIST_FILE, 376);
+            CGS_ASSERT_STREAM_AT(lResourceInfo.meType == 23 || lResourceInfo.meType == lResourceTuple.meType,
+                       "GuiCache: inconsistent type used for resource Id=" << luId << " (\"" << gGuiResourceIdentifier[luId] << "\")\n",
+                       CGS_ARTIST_FILE, 380);
+            lResourceInfo.meState = E_STATE_UNLOAD_REQUESTED;
+            lResourceInfo.meType  = lResourceTuple.meType;
             IncrementUnloadPending();
             break;
 
         case E_STATE_UNLOAD_CANCELLED:
-            lrResourceInfo.meState = E_STATE_UNLOADING;
+            lResourceInfo.meState = E_STATE_UNLOADING;
+            break;
+
+        case E_STATE_LOAD_REQUESTED:
+            lResourceInfo.meState = E_STATE_UNLOADED;
+            break;
+
+        case E_STATE_LOADING:
+            lResourceInfo.meState = E_STATE_LOAD_CANCELLED;
+            IncrementUnloadPending();
             break;
 
         default:
-            // cpp:429 -- streamed "StateLoadingHelper::UnloadResource: unknown state!
-            // Resource <name> is in state <state>"; folded static.
-            CGS_FAIL("StateLoadingHelper::UnloadResource: unknown state! Resource ");
+            CGS_FAIL_STREAM_AT("StateLoadingHelper::UnloadResource: unknown state! Resource "
+                               << gGuiResourceIdentifier[luId] << " is in state " << lResourceInfo.meState << "\n",
+                               CGS_ARTIST_FILE, 429);
             break;
         }
 
-        if (lrResourceInfo.meState != leOldState)
+        if (lResourceInfo.meState != lePreviousState)
         {
-            maRequestDirtyList.EraseInstancesOf(lResource.muId);
-            maRequestDirtyList.Append(lResource.muId);
+            maRequestDirtyList.EraseInstancesOf(luId);
+            maRequestDirtyList.Append(luId);
         }
     }
 
     // @ 0x824FE258 -- the unload-side mirror of EnsureResourceIsLoaded. The X360 body is
     // the bounds assert (BrnGuiCache.cpp:505, same message text as the load side but with
     // the Unloaded verb), then: if the slot is not already UNLOADED, step it with
-    // UnloadResource and report NOT-yet-unloaded; otherwise report unloaded.
-    bool StateLoadingHelper::EnsureResourceIsUnloaded(const CgsGui::sResourceTuple& lResource)
+    // UnloadResource and report NOT-yet-unloaded; otherwise report unloaded. DWARF
+    // :507 lbIsUnloaded, :509 lResourceInfo.
+    bool StateLoadingHelper::EnsureResourceIsUnloaded(const CgsGui::sResourceTuple& lResourceTuple)
     {
-        CGS_ASSERT_STREAM_AT(lResource.muId < KU_MAX_RESOURCES_TO_WATCH,
+        CGS_ASSERT_STREAM_AT(lResourceTuple.muId < KU_MAX_RESOURCES_TO_WATCH,
                              "lResourceTuple.muId out of bounds in StateLoadingHelper::EnsureResourceIsUnloaded",
                              CGS_ARTIST_FILE, 505);
 
-        // ARTIST tests for UNLOADED first and returns true in the fall-through (bne @0x824FE308).
-        if (maResources[lResource.muId].meState == E_STATE_UNLOADED)
+        bool lbIsUnloaded;
+        const ResourceInfo& lResourceInfo = maResources[lResourceTuple.muId];
+        if (lResourceInfo.meState == E_STATE_UNLOADED)
         {
-            return true;
+            lbIsUnloaded = true;
         }
-        UnloadResource(lResource);
-        return false;
+        else
+        {
+            UnloadResource(lResourceTuple);
+            lbIsUnloaded = false;
+        }
+        return lbIsUnloaded;
     }
 
     // @ 0x824FE330 -- the unload-side mirror of EnsureResourcesAreLoaded. The X360 walks
@@ -841,28 +852,33 @@ namespace BrnGui
     // counterpart of the load side's pending-unload gate. Only then does it step every
     // tuple and report whether ALL of them reached UNLOADED. (Note the X360 tests the
     // three states directly here; there is no latched counter on this side.)
-    bool StateLoadingHelper::EnsureResourcesAreUnloaded(const CgsGui::sResourceTuple* lpResources,
-                                                        u32 luCount)
+    bool StateLoadingHelper::EnsureResourcesAreUnloaded(const CgsGui::sResourceTuple* laResourceTuples,
+                                                        u32 luNumberOfResources)
     {
-        for (u32 luWatched = 0; luWatched < KU_MAX_RESOURCES_TO_WATCH; ++luWatched)
+        // DWARF BrnGuiCache.cpp:539 int32_t liIndex (both loops), :550 lbAllResourcesUnloaded; the
+        // bounds are the DWARF's uint32_t KU_MAX_RESOURCES_TO_WATCH and luNumberOfResources, and ARTIST
+        // compares them with the SIGNED forms (cmpwi r9, 0xED at 0x824FE36C, cmpwi r5, 0 at 0x824FE378),
+        // which a signed index against an unsigned bound only gives through the conversions below.
+        s32 liIndex;
+        for (liIndex = 0; liIndex < static_cast<s32>(KU_MAX_RESOURCES_TO_WATCH); ++liIndex)
         {
-            const EResourceState leState = maResources[luWatched].meState;
-            if (leState == E_STATE_LOADING || leState == E_STATE_UNLOAD_CANCELLED
-                || leState == E_STATE_LOAD_REQUESTED)
+            if (maResources[liIndex].meState == E_STATE_LOADING
+                || maResources[liIndex].meState == E_STATE_UNLOAD_CANCELLED
+                || maResources[liIndex].meState == E_STATE_LOAD_REQUESTED)
             {
                 return false;
             }
         }
 
-        bool lbAllUnloaded = true;
-        for (u32 luResource = 0; luResource < luCount; ++luResource)
+        bool lbAllResourcesUnloaded = true;
+        for (liIndex = 0; liIndex < static_cast<s32>(luNumberOfResources); ++liIndex)
         {
-            if (!EnsureResourceIsUnloaded(lpResources[luResource]))
+            if (!EnsureResourceIsUnloaded(laResourceTuples[liIndex]))
             {
-                lbAllUnloaded = false;
+                lbAllResourcesUnloaded = false;
             }
         }
-        return lbAllUnloaded;
+        return lbAllResourcesUnloaded;
     }
 
     // @ 0x824FE1F8 -- request the unload of every watched slot of the given type
@@ -2640,32 +2656,55 @@ namespace BrnGui
 
 
 
-    // @ 0x824EC008
+    // @ 0x824EC008. DWARF BrnGuiCache.h:399 luActualUnloadPendingCount / :400 luIndex, the stream
+    // at :415; ARTIST asserts at :397 and fires the streamed count mismatch at :417.
     void StateLoadingHelper::IncrementUnloadPending()
     {
         ++muPendingUnloadCount;
-        CGS_ASSERT(muPendingUnloadCount <= KU_MAX_RESOURCES_TO_WATCH,
-                   "muPendingUnloadCount <= KU_MAX_RESOURCES_TO_WATCH");
+        CGS_ASSERT_AT(muPendingUnloadCount <= KU_MAX_RESOURCES_TO_WATCH,
+                      "muPendingUnloadCount <= KU_MAX_RESOURCES_TO_WATCH", KAC_ARTIST_ASSERT_FILE, 397);
 
-        const u32 luRealPending = CountRealPendingUnloads(maResources, KU_MAX_RESOURCES_TO_WATCH);
-        CGS_ASSERT(muPendingUnloadCount == luRealPending,
-                   "Pending Unload count does not equal real pending unload count. "
-                   "This is skipable but might crash with out of memory");
-        (void)luRealPending;
+        u32 luActualUnloadPendingCount = 0;
+        for (u32 luIndex = 0; luIndex < KU_MAX_RESOURCES_TO_WATCH; ++luIndex)
+        {
+            if (maResources[luIndex].meState == E_STATE_UNLOADING
+                || maResources[luIndex].meState == E_STATE_LOAD_CANCELLED
+                || maResources[luIndex].meState == E_STATE_UNLOAD_REQUESTED)
+            {
+                ++luActualUnloadPendingCount;
+            }
+        }
+
+        CGS_ASSERT_STREAM_AT(muPendingUnloadCount == luActualUnloadPendingCount,
+                             "Pending Unload count does not equal real pending unload count. This is skipable but might crash with out of memory error. Expected unload count: "
+                             << muPendingUnloadCount << " Actual unload count: " << luActualUnloadPendingCount << "\n",
+                             KAC_ARTIST_ASSERT_FILE, 417);
+        muPendingUnloadCount = luActualUnloadPendingCount;
     }
 
-    // @ 0x824EC1E8
+    // @ 0x824EC1E8. DWARF BrnGuiCache.h:441 / :442 locals, stream at :457; asserts at :439 and :459.
     void StateLoadingHelper::DecrementUnloadPending()
     {
         --muPendingUnloadCount;
-        CGS_ASSERT(muPendingUnloadCount <= KU_MAX_RESOURCES_TO_WATCH,
-                   "muPendingUnloadCount <= KU_MAX_RESOURCES_TO_WATCH");
+        CGS_ASSERT_AT(muPendingUnloadCount <= KU_MAX_RESOURCES_TO_WATCH,
+                      "muPendingUnloadCount <= KU_MAX_RESOURCES_TO_WATCH", KAC_ARTIST_ASSERT_FILE, 439);
 
-        const u32 luRealPending = CountRealPendingUnloads(maResources, KU_MAX_RESOURCES_TO_WATCH);
-        CGS_ASSERT(muPendingUnloadCount == luRealPending,
-                   "Pending Unload count does not equal real pending unload count. "
-                   "This is skipable but might crash with out of memory");
-        (void)luRealPending;
+        u32 luActualUnloadPendingCount = 0;
+        for (u32 luIndex = 0; luIndex < KU_MAX_RESOURCES_TO_WATCH; ++luIndex)
+        {
+            if (maResources[luIndex].meState == E_STATE_UNLOADING
+                || maResources[luIndex].meState == E_STATE_LOAD_CANCELLED
+                || maResources[luIndex].meState == E_STATE_UNLOAD_REQUESTED)
+            {
+                ++luActualUnloadPendingCount;
+            }
+        }
+
+        CGS_ASSERT_STREAM_AT(muPendingUnloadCount == luActualUnloadPendingCount,
+                             "Pending Unload count does not equal real pending unload count. This is skipable but might crash with out of memory error. Expected unload count: "
+                             << muPendingUnloadCount << " Actual unload count: " << luActualUnloadPendingCount << "\n",
+                             KAC_ARTIST_ASSERT_FILE, 459);
+        muPendingUnloadCount = luActualUnloadPendingCount;
     }
 
     // =====================================================================

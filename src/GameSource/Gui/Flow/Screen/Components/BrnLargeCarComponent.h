@@ -3,6 +3,7 @@
 
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsID.h"                          // CgsID (== u64)
+#include "GameSource/Gui/BrnGuiShared.h"                                 // BrnGui::BrnGuiResourceId (DWARF BrnGuiShared.h:30)
 #include "GameSource/Gui/Flow/Shared/Components/BrnIcon.h"              // BrnGui::IconComponent (base) + SetState(const char*)
 #include "GameShared/GameClasses/Gui/View/AptInterface/CgsAptCommunicator.h"      // CgsGui::GuiEventAptTrigger
 #include "GameShared/GameClasses/Gui/Model/Resources/CgsGuiResourceModuleIO.h"    // CgsGui::GuiEventLoad/UnloadNotification
@@ -26,9 +27,6 @@ namespace BrnGui { class GuiCache; }
 
 namespace BrnGui
 {
-    // The apt view-state resource id-type handed to SetCarInfo (guest passes a u32).
-    typedef u32 BrnGuiResourceId;
-
     class LargeCarComponent : public IconComponent
     {
     public:

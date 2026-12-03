@@ -1016,7 +1016,8 @@ namespace BrnGui
         BrnGameState::GameStateModuleIO::ECarSelectState meState;
         BrnGameState::GameStateModuleIO::ECarSelectType meCarSelectType;
     };
-    struct GuiEventAudioGenericSequence { u8 maData[4]; s32 GetEventType() const { return 468; } };  // id 468 size 4
+    // GuiEventAudioGenericSequence (468) / GuiEventPostEventFreeCarSequenceStart (302): DWARF mStreamName / mVoiceOver,
+    // homed in BrnGuiEventTypeDefs.h.
     // BrnGui::GuiEventAudioSettings -- genuinely un-homed here (the same-named type in
     // BrnMixerControl.h is BrnSound::Logic::GuiEventAudioSettings, a different type). id 463 size 8,
     // OutputGuiEvent offset 12 (payload 4-aligned per @0x82493728).
@@ -1268,8 +1269,8 @@ namespace BrnGui
         s32 GetEventType() const { return 99; }
     }; // ARTIST 0x82436B30: 16-byte payload
 
-    struct CGS_ALIGN(8) GuiEventPostEventFreeCarSequenceStart { u8 maData[8]; s32 GetEventType() const { return 302; } };  // id 302 size 8 [8-aligned: OGE off16]
-    struct GuiEventPostEventRankUpSequenceStart { u8 maData[8]; s32 GetEventType() const { return 303; } };  // id 303 size 8
+    // GuiEventPostEventRankUpSequenceStart (303): DWARF miPlayerNewRank / mbIsOneHundredPercentComplete, homed in
+    // BrnGuiEventTypeDefs.h.
     // Ask the network camera for a compressed still. OutputGuiEvent wraps it as
     // { 12, 568, 12 } + three payload words; the third is a pointer (4-byte slot on the
     // console, native width here).

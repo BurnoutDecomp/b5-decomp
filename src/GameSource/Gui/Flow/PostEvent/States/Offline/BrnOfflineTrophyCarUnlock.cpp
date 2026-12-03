@@ -74,7 +74,7 @@ namespace
     const s32 KI_MOVIE_LEVEL                      = 3;   // and OnLeave's empty movie
 
     // The resource id-type the trophy car is shown with (the rival screen's car uses 123).
-    const BrnGuiResourceId KU_TROPHY_CAR_RESOURCE_ID_TYPE = 124;
+    const BrnGuiResourceId KU_TROPHY_CAR_RESOURCE_ID_TYPE = E_GUI_RESOURCEID_APT_COMPONENT_LARGE_CARBON_CAR_ICON;
 
     // SetupComponents' "CAR_CAPS_<id>" buffer: SnPrintf is handed one byte less than the
     // buffer, then the last byte is cleared.
