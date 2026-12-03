@@ -3,6 +3,7 @@
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"      // CgsCore::StrnCpy (over-length assert)
 #include "lobbyapi.h"                                         // LobbyApiUserT
 #include "lobbytagfield.h"                                    // DirtySDK TagFieldGetStructure
+#include "GameShared/GameClasses/Core/X360/CgsCoreX360.h"   // CgsCore::MemSet / MemCpy (ARTIST calls XMemSet / XMemCpy)
 #include <cstring>                                            // std::strlen / std::strncpy
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
@@ -87,11 +88,11 @@ bool ServerInterfacePlayerInfoDataBase::Prepare()
 {
     // Zero the string / colour buffers, then reset each scalar in member order.
     // The ident starts at -1.
-    std::memset(macName,          0, sizeof(macName));           // +0x04, 16
-    std::memset(macAuxiliaryData, 0, sizeof(macAuxiliaryData));  // +0x14, 132
-    std::memset(macClubID,        0, sizeof(macClubID));         // +0x98, 20
-    std::memset(macClubTag,       0, sizeof(macClubTag));        // +0xAC, 8
-    std::memset(macPing,          0, sizeof(macPing));           // +0xB4, 8
+    CgsCore::MemSet(macName,          0, sizeof(macName));           // +0x04, 16
+    CgsCore::MemSet(macAuxiliaryData, 0, sizeof(macAuxiliaryData));  // +0x14, 132
+    CgsCore::MemSet(macClubID,        0, sizeof(macClubID));         // +0x98, 20
+    CgsCore::MemSet(macClubTag,       0, sizeof(macClubTag));        // +0xAC, 8
+    CgsCore::MemSet(macPing,          0, sizeof(macPing));           // +0xB4, 8
 
     maColour[0]  = 0;   // +0xBC
     maColour[1]  = 0;   // +0xBD

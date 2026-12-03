@@ -4,7 +4,7 @@
 #include "SharedClasses/StreetData/BrnChallengeData.h"                                    // BrnStreetData::ScoreList::KAI_MIN/MAX_SCORES, E_SCORE_TYPE_COUNT
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameSource/GameState/StreetData/BrnChallengeHighScoreEntry.h"                  // ChallengeHighScoreEntry::Construct / SetScore (Retrieve)
-#include <cstring>                                                                       // std::memset (PrepareForSend)
+#include "GameShared/GameClasses/Core/X360/CgsCoreX360.h"                                // CgsCore::MemSet (PrepareForSend; ARTIST calls XMemSet 0x825805F0)
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   BrnNetwork::RoadRulesPersonalBestMessage::Construct             @ 0x8257B988
@@ -44,7 +44,7 @@ namespace BrnNetwork
         }
 
         mChallengeIndex = lChallengeIndex;
-        std::memset(maiScores, 0, sizeof(maiScores));
+        CgsCore::MemSet(maiScores, 0, sizeof(maiScores));
         for (BrnStreetData::ScoreType leScoreType = BrnStreetData::E_SCORE_TYPE_START;
              leScoreType < BrnStreetData::E_SCORE_TYPE_COUNT; leScoreType++)
         {

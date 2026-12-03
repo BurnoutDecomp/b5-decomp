@@ -25,6 +25,7 @@
 #include "lobbyname.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"       // CGS_ASSERT_AT (IPAddressIntToString)
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"  // CgsCore::SPrintf
+#include "GameShared/GameClasses/Core/CgsID.h"           // KI_CGSID_STRING_LEN (NetworkEncodeUncompressedCgsID)
 
 namespace CgsNetwork
 {
@@ -81,8 +82,21 @@ namespace CgsNetwork
         return ::LobbyNameCmp(lpacName1, lpacName2);
     }
 
-    // In-place (de)compression of an uncompressed CgsID string. Bodies live in their
-    // own TUs; declared here so callers can reference them by name.
-    void NetworkEncodeUncompressedCgsID(char* lpacCgsID);
+    // DWARF CgsNetworkUtils.h:177: header-inline (no ARTIST or PS3 body; ARTIST's inline copy sits
+    // right after CgsIDUnCompress in ServerInterfaceCustomCommands::SetRoadRulesForLocalPlayer
+    // 0x8258F5B8: a 13-step loop turning each ' ' into KC_CGS_ID_REPLACE_CHAR). DWARF's
+    // SetRoadRulesForLocalPlayer lists it as a callee and declares no loop counter of its own.
+    inline void NetworkEncodeUncompressedCgsID(char* lpacCgsID)
+    {
+        for (s32 liIndex = 0; liIndex < KI_CGSID_STRING_LEN; ++liIndex)
+        {
+            if (lpacCgsID[liIndex] == ' ')
+            {
+                lpacCgsID[liIndex] = KC_CGS_ID_REPLACE_CHAR;
+            }
+        }
+    }
+
+    // In-place decompression of an uncompressed CgsID string (DWARF :199). Body not recovered.
     void NetworkDecodeUncompressedCgsID(char* lpacCgsID);
 }

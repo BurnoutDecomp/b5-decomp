@@ -456,57 +456,75 @@ namespace BrnNetwork
     // =======================================================================
     void BuddyManagerBase::UploadServerFriends()
     {
-        BrnServerInterface* lpServerInterface = AsBrnServerInterface(mpServerInterface);
+        CGS_ASSERT_AT(mpServerInterface, "mpServerInterface", CGS_ARTIST_FILE, 450);
+        CGS_ASSERT_AT(AsBrnServerInterface(mpServerInterface)->GetConnectionComponent(), "mpServerInterface->GetConnectionComponent()", CGS_ARTIST_FILE, 451);
 
-        CGS_ASSERT_AT(lpServerInterface, "mpServerInterface", CGS_ARTIST_FILE, 450);
-        CGS_ASSERT_AT(lpServerInterface->GetConnectionComponent(), "mpServerInterface->GetConnectionComponent()", CGS_ARTIST_FILE, 451);
-
-        if (!lpServerInterface->GetConnectionComponent()->IsLoggedIn())
+        if (!AsBrnServerInterface(mpServerInterface)->GetConnectionComponent()->IsLoggedIn())
         {
             return;
         }
 
-        if (lpServerInterface->GetStatus(CgsNetwork::E_COMPONENTS_CUSTOM_COMMANDS)
+        if (AsBrnServerInterface(mpServerInterface)->GetStatus(CgsNetwork::E_COMPONENTS_CUSTOM_COMMANDS)
             != BrnServerInterface::E_STATUS_IDLE)
         {
             return;
         }
 
-        CgsNetwork::PlayerName laPlayerNamesToAdd[KI_MAX_BUDDIES];
-        CgsNetwork::PlayerName laPlayerNamesToRemove[KI_MAX_BUDDIES];
-        s32  liNumToAdd = 0;
-        s32  liNumToRemove = 0;
-        bool lbOverwriteRequired = false;
+        // DWARF (_compile/BrnNetworkManagerUnity.cpp, cpp:443..448): the six function-scope locals.
+        CgsNetwork::PlayerName laBuddiesToAdd[KI_MAX_BUDDIES];
+        CgsNetwork::PlayerName laBuddiesToRemove[KI_MAX_BUDDIES];
+        s32  liNumPlayersToAdd;
+        s32  liNumPlayersToRemove;
+        ServerInterfaceCustomCommands* lpCustomCommandsComponent;
+        bool lbOverwriteServerFriends = false;
 
-        GetBuddiesToAddAndRemoveFromServer(laPlayerNamesToAdd, laPlayerNamesToRemove,
-                                           &liNumToAdd, &liNumToRemove, &lbOverwriteRequired);
+        GetBuddiesToAddAndRemoveFromServer(laBuddiesToAdd, laBuddiesToRemove,
+                                           &liNumPlayersToAdd, &liNumPlayersToRemove, &lbOverwriteServerFriends);
 
-        if (lbOverwriteRequired || mbOverwriteFriendsList)
+        if (lbOverwriteServerFriends || mbOverwriteFriendsList)
         {
-            CGS_ASSERT_AT(lpServerInterface->GetCustomCommandsComponent(), "mpServerInterface->GetCustomCommandsComponent()", CGS_ARTIST_FILE, 470);
-            ServerInterfaceCustomCommands* lpCustomCommandsComponent = lpServerInterface->GetCustomCommandsComponent();
+            CGS_ASSERT_AT(AsBrnServerInterface(mpServerInterface)->GetCustomCommandsComponent(), "mpServerInterface->GetCustomCommandsComponent()", CGS_ARTIST_FILE, 470);
+            lpCustomCommandsComponent = AsBrnServerInterface(mpServerInterface)->GetCustomCommandsComponent();
             CGS_ASSERT_AT(lpCustomCommandsComponent, "lpCustomCommandsComponent", CGS_ARTIST_FILE, 472);
 
             lpCustomCommandsComponent->OverWriteServerFriendsRecord(maBuddyListAtUpload, miNumBuddiesAtUpload);
 
-            memcpy(maServerBuddyList, maBuddyListAtUpload, sizeof(maBuddyListAtUpload));
+            CgsCore::MemCpy(maServerBuddyList, maBuddyListAtUpload, sizeof(maBuddyListAtUpload));
             mbOverwriteFriendsList = false;
             miNumServerBuddies = miNumBuddiesAtUpload;
             meState = E_BUDDY_MANAGER_STATE_SERVER_BUDDIES_UPDATED;
         }
-        else if (liNumToAdd > 0 || liNumToRemove > 0)
+        else if (liNumPlayersToAdd > 0 || liNumPlayersToRemove > 0)
         {
-            CGS_ASSERT_STREAM_AT(!(laPlayerNamesToAdd[0].macName[0] == 0 && laPlayerNamesToRemove[0].macName[0] == 0),
-                                 "We are trying to change the server buddy list but haven't got any names!",
-                                 CGS_ARTIST_FILE, 507);
+            if (laBuddiesToAdd[0].IsEmpty() && laBuddiesToRemove[0].IsEmpty())
+            {
+                // Dump both lists, then fail (ARTIST 0x8255C53C..0x8255C6B8: the log lines come before
+                // BeginAssert, which follows with no test of its own).
+                s32 liBuddyIndex;
+                for (liBuddyIndex = 0; liBuddyIndex < GetNumBuddies(); ++liBuddyIndex)
+                {
+                    CgsNetwork::PlayerName lPlayerName;
+                    CGS_ASSERT_AT(GetBuddyName(liBuddyIndex, &lPlayerName), "GetBuddyName( liBuddyIndex, &lPlayerName )",
+                                  CGS_ARTIST_FILE, 498);
+                    CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                        << "Buddy[" << liBuddyIndex << "]: " << lPlayerName.GetPlayerName() << "\n";
+                }
+                for (liBuddyIndex = 0; liBuddyIndex < miNumServerBuddies; ++liBuddyIndex)
+                {
+                    CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                        << "ServerBuddy[" << liBuddyIndex << "]: " << maServerBuddyList[liBuddyIndex].GetPlayerName() << "\n";
+                }
+                CGS_FAIL_STREAM_AT("We are trying to change the server buddy list but haven't got any names!",
+                                   CGS_ARTIST_FILE, 507);
+            }
 
-            CGS_ASSERT_AT(lpServerInterface->GetCustomCommandsComponent(), "mpServerInterface->GetCustomCommandsComponent()", CGS_ARTIST_FILE, 510);
-            ServerInterfaceCustomCommands* lpCustomCommandsComponent = lpServerInterface->GetCustomCommandsComponent();
+            CGS_ASSERT_AT(AsBrnServerInterface(mpServerInterface)->GetCustomCommandsComponent(), "mpServerInterface->GetCustomCommandsComponent()", CGS_ARTIST_FILE, 510);
+            lpCustomCommandsComponent = AsBrnServerInterface(mpServerInterface)->GetCustomCommandsComponent();
             CGS_ASSERT_AT(lpCustomCommandsComponent, "lpCustomCommandsComponent", CGS_ARTIST_FILE, 512);
 
             lpCustomCommandsComponent->UpdateServerFriendsRecord(
-                laPlayerNamesToAdd, laPlayerNamesToRemove,
-                liNumToAdd, liNumToRemove,
+                laBuddiesToAdd, laBuddiesToRemove,
+                liNumPlayersToAdd, liNumPlayersToRemove,
                 _UploadFriendsToServerComplete, this);
             meState = E_BUDDY_MANAGER_STATE_UPLOADING_SERVER_BUDDIES;
         }

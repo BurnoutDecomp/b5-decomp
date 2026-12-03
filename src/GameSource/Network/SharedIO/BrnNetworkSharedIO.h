@@ -5,6 +5,13 @@
 #include "GameSource/BurnoutConstants.h"   // ::EActiveRaceCarIndex (the one and only)
 #include "GameShared/GameClasses/Module/CgsEventQueue.h"   // CgsModule::EventQueue<T,N> (the road-rules queue typedefs)
 #include "GameSource/GameState/BrnCgsPlayerName.h"          // CgsNetwork::PlayerName (the records' 16-byte name)
+// CgsCore::MemSet (RoadRulesMessageData::Construct). The header pulls in <xtl.h>, whose windows.h min / max
+// macros would break every includer that spells std::min / std::max (DECISIONS D11): keep their state.
+#pragma push_macro("min")
+#pragma push_macro("max")
+#include "GameShared/GameClasses/Core/X360/CgsCoreX360.h"
+#pragma pop_macro("max")
+#pragma pop_macro("min")
 
 namespace CgsSystem { class Time; }   // GameShared/GameClasses/System/Timer/CgsTime.h (TelemetryData::AddParameter by value)
 
@@ -89,7 +96,14 @@ namespace BrnNetwork
     class RoadRulesMessageData
     {
     public:
-        void Construct();                       // DWARF :327 (ARTIST has no out-of-line copy: inlined)
+        // DWARF :327. Header-inline: neither ARTIST nor the PS3 build holds an out-of-line copy, and the XDK
+        // inlines it into every caller (ARTIST 0x8254E6DC: mChallengeIndex = 0, then XMemSet(maScores, 0, 8);
+        // mu64RoadRulesID is left alone).
+        void Construct()
+        {
+            mChallengeIndex = 0;
+            CgsCore::MemSet(maScores, 0, sizeof(maScores));
+        }
         s32 maScores[2];
         u64 mu64RoadRulesID;
         Road::ChallengeIndex mChallengeIndex;

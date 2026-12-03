@@ -10,6 +10,7 @@
 #include "GameShared/GameClasses/System/Timer/CgsTime.h"    // CgsSystem::Time (SetGameStats round-time buffer)
 
 #include <cstring>   // std::memset (stands in for the X360 XMemSet in ClearGameData)
+#include "GameShared/GameClasses/Core/X360/CgsCoreX360.h"   // CgsCore::MemSet / MemCpy (ARTIST calls XMemSet / XMemCpy)
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   BrnNetwork::GameResults::SerialiseToString              @ 0x82584600
@@ -79,13 +80,13 @@ namespace BrnNetwork
     void GameResults::ClearGameData()
     {
         u8* lpBytes = GetPayloadBase();
-        std::memset(lpBytes + 0x04, 0, 12);
-        std::memset(lpBytes + 0x10, 0, 48);
+        CgsCore::MemSet(lpBytes + 0x04, 0, 12);
+        CgsCore::MemSet(lpBytes + 0x10, 0, 48);
 
         for (s32 liIndex = 0; liIndex < 10; ++liIndex)
         {
-            std::memset(lpBytes + 0x40 + liIndex * 8, 0, 8);
-            std::memset(lpBytes + 0x90 + liIndex * 8, 0, 8);
+            CgsCore::MemSet(lpBytes + 0x40 + liIndex * 8, 0, 8);
+            CgsCore::MemSet(lpBytes + 0x90 + liIndex * 8, 0, 8);
         }
     }
 

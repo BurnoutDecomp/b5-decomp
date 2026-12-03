@@ -473,9 +473,6 @@ namespace BrnNetwork
     // Paint finishes a lobby player may carry (the create / join / quick-join assert).
     const u16 KU16_NUM_PAINT_FINISHES = 4;
 
-    // A free-burn car at least this deformed is advertised as deformed.
-    const f32 KF_CAR_DEFORMED_THRESHOLD = 0.85f;
-
     // Reset the requests' state, seed the parameter blocks (the search block asks for any game
     // waiting for players), register the search-result sort callback and set the connection type.
     bool MatchMakingManager::Prepare()
@@ -589,7 +586,7 @@ namespace BrnNetwork
         lPlayerParams.SetConsoleFrameRate(mpNetworkManager->GetLocalConsoleFrameRate());
         lPlayerParams.SetRank(lPlayerInfo.GetRank());
         lPlayerParams.SetFreeBurnCarID(mpNetworkManager->GetFreeBurnCarID());
-        lPlayerParams.SetIsCarDeformed(!(mpNetworkManager->GetFreeBurnCarDeformation() < KF_CAR_DEFORMED_THRESHOLD));
+        lPlayerParams.SetIsCarDeformed(!(mpNetworkManager->GetFreeBurnCarDeformation() < 0.85f));
         lPlayerParams.SetCarColourIndex(mpNetworkManager->GetCurrentCarColourIndex());
         lPlayerParams.SetPaintFinishIndex(mpNetworkManager->GetCurrentPaintFinishIndex());
         lPlayerParams.SetHasFever(mpNetworkManager->HasFever());
@@ -634,7 +631,7 @@ namespace BrnNetwork
         lPlayerParams.SetConsoleFrameRate(mpNetworkManager->GetLocalConsoleFrameRate());
         lPlayerParams.SetRank(lPlayerInfo.GetRank());
         lPlayerParams.SetFreeBurnCarID(mpNetworkManager->GetFreeBurnCarID());
-        lPlayerParams.SetIsCarDeformed(!(mpNetworkManager->GetFreeBurnCarDeformation() < KF_CAR_DEFORMED_THRESHOLD));
+        lPlayerParams.SetIsCarDeformed(!(mpNetworkManager->GetFreeBurnCarDeformation() < 0.85f));
         lPlayerParams.SetCarColourIndex(mpNetworkManager->GetCurrentCarColourIndex());
         lPlayerParams.SetPaintFinishIndex(mpNetworkManager->GetCurrentPaintFinishIndex());
         lPlayerParams.SetHasFever(mpNetworkManager->HasFever());
@@ -679,7 +676,7 @@ namespace BrnNetwork
         lPlayerParams.SetConsoleFrameRate(mpNetworkManager->GetLocalConsoleFrameRate());
         lPlayerParams.SetRank(lPlayerInfo.GetRank());
         lPlayerParams.SetFreeBurnCarID(mpNetworkManager->GetFreeBurnCarID());
-        lPlayerParams.SetIsCarDeformed(!(mpNetworkManager->GetFreeBurnCarDeformation() < KF_CAR_DEFORMED_THRESHOLD));
+        lPlayerParams.SetIsCarDeformed(!(mpNetworkManager->GetFreeBurnCarDeformation() < 0.85f));
         lPlayerParams.SetCarColourIndex(mpNetworkManager->GetCurrentCarColourIndex());
         lPlayerParams.SetPaintFinishIndex(mpNetworkManager->GetCurrentPaintFinishIndex());
         lPlayerParams.SetHasFever(mpNetworkManager->HasFever());

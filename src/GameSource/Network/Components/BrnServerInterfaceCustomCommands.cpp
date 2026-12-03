@@ -6,6 +6,9 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"      // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsStringUtils.h" // CgsCore::SPrintf
 #include "GameShared/GameClasses/Core/CgsID.h"          // CgsIDUnCompress
+#include "GameShared/GameClasses/Core/X360/CgsCoreX360.h" // CgsCore::MemSet (DWARF)
+#include "GameShared/GameClasses/Network/CgsNetworkUtils.h" // NetworkEncodeUncompressedCgsID
+#include "SharedClasses/StreetData/BrnChallengeData.h"      // BrnStreetData::ScoreType, operator++ (HandleIncomingMessage)
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"          // CgsDev::Log::gpDebugPrint (ConvertEventScoreUploadError)
 #include "GameSource/Network/Parameters/BrnNetworkEventScoreData.h" // EventScoreData::SerialiseToString (UploadEventScoreData)
 #include "GameSource/GameState/BrnGameActions.h"                    // GameStateModuleIO::OnlineGameResults (UploadFreeBurnLobbyStats)
@@ -48,6 +51,22 @@ namespace
 {
     // Message-buffer length the X360 inlines as the literal 2048 at every TagField* site.
     const s32 KI_MESSAGE_BUFFER_LENGTH = CgsNetwork::KI_MESSAGE_BUFFER_SIZE;  // 2048
+
+    // BrnServerInterfaceCustomCommands.cpp:86..94 (DWARF; file-scope without `extern`, so internal
+    // linkage). The first six are the sizes ARTIST uses (SetRoadRulesForLocalPlayer 0x8258F3E0 clears
+    // 0xa5 / 0x3c / 0xc3 bytes, GetRoadRulesHighScores 0x8258F900 0x78). The two friends-list sizes
+    // read 23 / 2300 in the PS3 DWARF (20-character names); ARTIST's names are 16 bytes wide:
+    // OverWriteServerFriendsRecord 0x825902B0 formats into 19 bytes (SPrintf 0x13) and clears 1900
+    // (XMemSet 0x76c), so the X360 values are 19 / 1900.
+    const s32 KI_CAR_ID_LENGTH                       = 13;
+    const s32 KI_MAX_CHAR_PER_SCORE                  = 11;
+    const s32 KI_MAX_CHAR_PER_RECORD_INDEX           = 4;
+    const s32 KI_ROAD_RULES_SCORE_ARRAY_SIZE         = 165;
+    const s32 KI_ROAD_RULES_RECORD_INDEX_ARRAY_SIZE  = 60;
+    const s32 KI_ROAD_RULES_CAR_ID_ARRAY_SIZE        = 195;
+    const s32 KI_ROAD_RULES_DOWNLOAD_ROADS_ARRAY_SIZE = 120;
+    const s32 KI_APPEND_NAME_MAX_LENGTH              = 19;
+    const s32 KI_FRIENDS_LIST_MAX_LENGTH             = 1900;
 
     // BrnServerInterfaceCustomCommands.cpp:46 -- per-action label, indexed by EAction; passed to
     // StartActionCore and the net-stream log. DWARF declares `const char *[N]` (non-const pointers):
@@ -367,33 +386,37 @@ void ServerInterfaceCustomCommands::UploadOfflineProgress(
 // ---------------------------------------------------------------------------
 // GetRoadRulesHighScores @ 0x8258F900 -- build a comma-separated "R" road list [start, end)
 // (capped at 64 roads), set it, then post the request inline (StartActionCore + LobbyApiRequestCB).
-void ServerInterfaceCustomCommands::GetRoadRulesHighScores(u32 luTimeStamp, s32 liNumScores,
-                                                           s32 liStartIndex,
+void ServerInterfaceCustomCommands::GetRoadRulesHighScores(u32 luTimeStampOfLastDownload,
+                                                           s32 liNumScoresToDownload,
+                                                           s32 liNextRoadIndexToDownload,
                                                            CustomCommandCallback lCallback, void* lpData)
 {
-    (void)luTimeStamp;  // a2 in the asm names the kind family; not stored by this path.
+    (void)luTimeStampOfLastDownload;  // unused: the request names only the road list
 
     mpCallbackData = lpData;     // a1[10]
     mpCallback     = lCallback;  // a1[9]
 
     mpServerInterface->GetMessageBuffer()[0] = 0;
 
-    // DWARF BrnServerInterfaceCustomCommands.cpp:722..725. The two clears are CgsCore::MemSet in
-    // DWARF (no home in this tree); ARTIST calls XMemSet (0x8258F970 / 0x8258F980).
-    char lacRoadIndex[4];
-    char lacRoadsToGetScoresFor[120];
-    XMemSet(lacRoadIndex, 0, sizeof(lacRoadIndex));
-    XMemSet(lacRoadsToGetScoresFor, 0, sizeof(lacRoadsToGetScoresFor));
+    // DWARF BrnServerInterfaceCustomCommands.cpp:722..725. ARTIST passes the table size 120 as the
+    // SPrintf / strncat bound for both buffers (0x8258F9B4 / 0x8258F9C0).
+    char lacRoadIndex[KI_MAX_CHAR_PER_RECORD_INDEX];
+    char lacRoadsToGetScoresFor[KI_ROAD_RULES_DOWNLOAD_ROADS_ARRAY_SIZE];
+    s32 liIndex;
+    s32 liEndRoadIndex;
+    CgsCore::MemSet(lacRoadIndex, 0, sizeof(lacRoadIndex));
+    CgsCore::MemSet(lacRoadsToGetScoresFor, 0, sizeof(lacRoadsToGetScoresFor));
 
-    s32 liEndRoadIndex = rw::core::stdc::Min(liStartIndex + liNumScores, 64);
+    liEndRoadIndex = rw::core::stdc::Min(liNextRoadIndexToDownload + liNumScoresToDownload, 64);
 
-    for (s32 liIndex = liStartIndex; liIndex < liEndRoadIndex; )
+    for (liIndex = liNextRoadIndexToDownload; liIndex < liEndRoadIndex; ++liIndex)
     {
-        CgsCore::SPrintf(lacRoadIndex, 120, "%d", liIndex);
-        std::strncat(lacRoadsToGetScoresFor, lacRoadIndex, 120);
-        if (++liIndex == liEndRoadIndex)
-            break;
-        std::strncat(lacRoadsToGetScoresFor, ",", 120);
+        CgsCore::SPrintf(lacRoadIndex, KI_ROAD_RULES_DOWNLOAD_ROADS_ARRAY_SIZE, "%d", liIndex);
+        std::strncat(lacRoadsToGetScoresFor, lacRoadIndex, KI_ROAD_RULES_DOWNLOAD_ROADS_ARRAY_SIZE);
+        if (liIndex + 1 != liEndRoadIndex)
+        {
+            std::strncat(lacRoadsToGetScoresFor, ",", KI_ROAD_RULES_DOWNLOAD_ROADS_ARRAY_SIZE);
+        }
     }
 
     CGS_ASSERT_AT(TagFieldSetRaw(mpServerInterface->GetMessageBuffer(),
@@ -402,14 +425,16 @@ void ServerInterfaceCustomCommands::GetRoadRulesHighScores(u32 luTimeStamp, s32 
                   "mpServerInterface->GetMessageBufferLength(), \"R\", lacRoadsToGetScoresFor )",
                   CGS_ARTIST_FILE, 787);
 
-    // ARTIST inlines SendCustomCommand here (its lpcMessageData assert, line 578 at 0x8258FAD0).
     SendCustomCommand(E_ACTION_GET_ROAD_RULES_SCORES, mpServerInterface->GetMessageBuffer());
 }
 
 // ---------------------------------------------------------------------------
 // SetRoadRulesForLocalPlayer @ 0x8258F3E0 -- serialise the upload table into comma-separated
 // "V" (scores), "R" (record indices) and "C" (car ids) fields, plus SKEY and the 64-bit "U"
-// unique id, then post inline.
+// unique id, then send. DWARF (_compile/BrnNetworkUnity.cpp, cpp:626) lists seven function-scope
+// locals, four CgsCore::MemSet calls (the three tables and lacCarID), GetScoreValue / GetRecordIndex /
+// GetCarID and NetworkEncodeUncompressedCgsID, and six GetMessageBuffer calls (the clear, the five
+// tag writes); the seventh is SendCustomCommand's argument.
 void ServerInterfaceCustomCommands::SetRoadRulesForLocalPlayer(RoadRulesUploadData* lpRoadRulesData,
                                                                const char* lpcRoadRulesServerKey,
                                                                CustomCommandCallback lCallback, void* lpData)
@@ -420,81 +445,69 @@ void ServerInterfaceCustomCommands::SetRoadRulesForLocalPlayer(RoadRulesUploadDa
     CGS_ASSERT_AT(lpRoadRulesData != 0, "lpRoadRulesData", CGS_ARTIST_FILE, 671);
     CGS_ASSERT_AT(lpRoadRulesData->GetNumScores() > 0, "lpRoadRulesData->GetNumScores() > 0", CGS_ARTIST_FILE, 672);
 
-    char* lpcBuffer = mpServerInterface->GetMessageBuffer();
-    lpcBuffer[0] = 0;
+    mpServerInterface->GetMessageBuffer()[0] = 0;
 
-    char lacRecordValues[176];   // "V" field text (KI_ROAD_RULES_SCORE_ARRAY_SIZE 165)
-    char lacRecordIndices[64];   // "R" field text (KI_ROAD_RULES_RECORD_INDEX_ARRAY_SIZE 60)
-    char lacRecordCarIDs[336];   // "C" field text (KI_ROAD_RULES_CAR_ID_ARRAY_SIZE 195)
-    std::memset(lacRecordValues, 0, 165);
-    std::memset(lacRecordIndices, 0, 60);
-    std::memset(lacRecordCarIDs, 0, 195);
+    char lacRecordValues[KI_ROAD_RULES_SCORE_ARRAY_SIZE];
+    char lacRecordIndices[KI_ROAD_RULES_RECORD_INDEX_ARRAY_SIZE];
+    char lacRecordCarIDs[KI_ROAD_RULES_CAR_ID_ARRAY_SIZE];
+    char lacRecordValue[KI_MAX_CHAR_PER_SCORE];
+    char lacRecordIndex[KI_MAX_CHAR_PER_RECORD_INDEX];
+    char lacCarID[KI_CAR_ID_LENGTH];
+    s32 liIndex;
 
-    const s32 liNumScores = lpRoadRulesData->GetNumScores();
-    for (s32 liIndex = 0; liIndex < liNumScores; ++liIndex)
+    CgsCore::MemSet(lacRecordValues, 0, sizeof(lacRecordValues));
+    CgsCore::MemSet(lacRecordIndices, 0, sizeof(lacRecordIndices));
+    CgsCore::MemSet(lacRecordCarIDs, 0, sizeof(lacRecordCarIDs));
+
+    for (liIndex = 0; liIndex < lpRoadRulesData->GetNumScores(); ++liIndex)
     {
-        char lacScore[11];   // "%d" of the quantised score (KI_MAX_CHAR_PER_SCORE 11)
-        char lacIndex[4];    // "%d" of the record index   (KI_MAX_CHAR_PER_RECORD_INDEX 4)
-        char lacCarID[16];   // un-compressed car id        (KI_CAR_ID_LENGTH 13)
-        std::memset(lacCarID, 0, 13);
-
-        CGS_ASSERT(liIndex < liNumScores, "liIndex < miNumScores");
-        CgsCore::SPrintf(lacScore, 11, "%d", lpRoadRulesData->GetScoreValue(liIndex));
-
-        CGS_ASSERT(liIndex < liNumScores, "liIndex < miNumScores");
-        CgsCore::SPrintf(lacIndex, 4, "%d", lpRoadRulesData->GetRecordIndex(liIndex));
-
-        CGS_ASSERT(liIndex < liNumScores, "liIndex < miNumScores");
+        CgsCore::MemSet(lacCarID, 0, sizeof(lacCarID));
+        CgsCore::SPrintf(lacRecordValue, KI_MAX_CHAR_PER_SCORE, "%d", lpRoadRulesData->GetScoreValue(liIndex));
+        CgsCore::SPrintf(lacRecordIndex, KI_MAX_CHAR_PER_RECORD_INDEX, "%d", lpRoadRulesData->GetRecordIndex(liIndex));
         CgsIDUnCompress(lpRoadRulesData->GetCarID(liIndex), lacCarID);
-        // Spaces in the printable car id are written as '?' on the wire.
-        for (s32 liChar = 0; liChar < 13; ++liChar)
-        {
-            if (lacCarID[liChar] == ' ')
-                lacCarID[liChar] = '?';
-        }
+        CgsNetwork::NetworkEncodeUncompressedCgsID(lacCarID);
 
-        std::strncat(lacRecordValues, lacScore, 165);
-        std::strncat(lacRecordIndices, lacIndex, 60);
-        std::strncat(lacRecordCarIDs, lacCarID, 195);
-        if (liIndex + 1 != liNumScores)
+        std::strncat(lacRecordValues, lacRecordValue, KI_ROAD_RULES_SCORE_ARRAY_SIZE);
+        std::strncat(lacRecordIndices, lacRecordIndex, KI_ROAD_RULES_RECORD_INDEX_ARRAY_SIZE);
+        std::strncat(lacRecordCarIDs, lacCarID, KI_ROAD_RULES_CAR_ID_ARRAY_SIZE);
+        if (liIndex + 1 != lpRoadRulesData->GetNumScores())
         {
-            std::strncat(lacRecordValues, ",", 165);
-            std::strncat(lacRecordIndices, ",", 60);
-            std::strncat(lacRecordCarIDs, ",", 195);
+            std::strncat(lacRecordValues, ",", KI_ROAD_RULES_SCORE_ARRAY_SIZE);
+            std::strncat(lacRecordIndices, ",", KI_ROAD_RULES_RECORD_INDEX_ARRAY_SIZE);
+            std::strncat(lacRecordCarIDs, ",", KI_ROAD_RULES_CAR_ID_ARRAY_SIZE);
         }
     }
 
-    bool lbOk;
-    lbOk = TagFieldSetRaw(mpServerInterface->GetMessageBuffer(), KI_MESSAGE_BUFFER_LENGTH,
-                          "SKEY", lpcRoadRulesServerKey) != 0;
-    CGS_ASSERT(lbOk, "TagFieldSetRaw SKEY");
-    lbOk = TagFieldSetRaw(mpServerInterface->GetMessageBuffer(), KI_MESSAGE_BUFFER_LENGTH,
-                          "R", lacRecordIndices) != 0;
-    CGS_ASSERT(lbOk, "TagFieldSetRaw R");
-    lbOk = TagFieldSetRaw(mpServerInterface->GetMessageBuffer(), KI_MESSAGE_BUFFER_LENGTH,
-                          "V", lacRecordValues) != 0;
-    CGS_ASSERT(lbOk, "TagFieldSetRaw V");
-    lbOk = TagFieldSetRaw(mpServerInterface->GetMessageBuffer(), KI_MESSAGE_BUFFER_LENGTH,
-                          "C", lacRecordCarIDs) != 0;
-    CGS_ASSERT(lbOk, "TagFieldSetRaw C");
+    // The assert texts quote each call (read from the image: ARTIST 0x8208A778 / 0x8208A6E0 /
+    // 0x8208A648 / 0x8208A5B0 / 0x8208A508), lines 712 / 718 / 723 / 728 / 733.
+    CGS_ASSERT_AT(TagFieldSetRaw(mpServerInterface->GetMessageBuffer(),
+                                 mpServerInterface->GetMessageBufferLength(), "SKEY", lpcRoadRulesServerKey),
+                  "CgsNetwork::DirtySock::TagFieldSetRaw( mpServerInterface->GetMessageBuffer(), "
+                  "mpServerInterface->GetMessageBufferLength(), \"SKEY\", lpcRoadRulesServerKey )",
+                  CGS_ARTIST_FILE, 712);
+    CGS_ASSERT_AT(TagFieldSetRaw(mpServerInterface->GetMessageBuffer(),
+                                 mpServerInterface->GetMessageBufferLength(), "R", lacRecordIndices),
+                  "CgsNetwork::DirtySock::TagFieldSetRaw( mpServerInterface->GetMessageBuffer(), "
+                  "mpServerInterface->GetMessageBufferLength(), \"R\", lacRecordIndices )",
+                  CGS_ARTIST_FILE, 718);
+    CGS_ASSERT_AT(TagFieldSetRaw(mpServerInterface->GetMessageBuffer(),
+                                 mpServerInterface->GetMessageBufferLength(), "V", lacRecordValues),
+                  "CgsNetwork::DirtySock::TagFieldSetRaw( mpServerInterface->GetMessageBuffer(), "
+                  "mpServerInterface->GetMessageBufferLength(), \"V\", lacRecordValues )",
+                  CGS_ARTIST_FILE, 723);
+    CGS_ASSERT_AT(TagFieldSetRaw(mpServerInterface->GetMessageBuffer(),
+                                 mpServerInterface->GetMessageBufferLength(), "C", lacRecordCarIDs),
+                  "CgsNetwork::DirtySock::TagFieldSetRaw( mpServerInterface->GetMessageBuffer(), "
+                  "mpServerInterface->GetMessageBufferLength(), \"C\", lacRecordCarIDs )",
+                  CGS_ARTIST_FILE, 728);
+    CGS_ASSERT_AT(TagFieldSetNumber64(mpServerInterface->GetMessageBuffer(),
+                                      mpServerInterface->GetMessageBufferLength(), "U",
+                                      lpRoadRulesData->GetUniqueID()),
+                  "CgsNetwork::DirtySock::TagFieldSetNumber64( mpServerInterface->GetMessageBuffer(), "
+                  "mpServerInterface->GetMessageBufferLength(), \"U\", lpRoadRulesData->GetUniqueID() )",
+                  CGS_ARTIST_FILE, 733);
 
-    const u64 lu64UniqueID = lpRoadRulesData->GetUniqueID();
-    lbOk = TagFieldSetNumber64(mpServerInterface->GetMessageBuffer(), KI_MESSAGE_BUFFER_LENGTH,
-                               "U", static_cast<s64>(lu64UniqueID)) != 0;
-    CGS_ASSERT(lbOk, "TagFieldSetNumber64 U");
-
-    char* lpcMessageData = mpServerInterface->GetMessageBuffer();
-
-    meCurrentAction = E_ACTION_SET_ROAD_RULES_SCORES;          // a1[8] = 0
-    StartActionCore(KPC_ACTION_NAMES[E_ACTION_SET_ROAD_RULES_SCORES]);
-
-    CGS_ASSERT_AT(lpcMessageData != 0, "lpcMessageData", CGS_ARTIST_FILE, 578);
-
-    LobbyApiRequestCB(mpServerInterface->GetLobbyAPIRef(),
-                      KI_ACTIONS_TO_MESSAGE_CODES[meCurrentAction],
-                      lpcMessageData,
-                      &ServerInterfaceCustomCommands::_CustomCommandSentCallback,
-                      this);
+    SendCustomCommand(E_ACTION_SET_ROAD_RULES_SCORES, mpServerInterface->GetMessageBuffer());
 }
 
 // ---------------------------------------------------------------------------
@@ -522,23 +535,31 @@ void ServerInterfaceCustomCommands::OverWriteServerFriendsRecord(
 
     if (liNumBuddies > 0)
     {
-        // DWARF BrnServerInterfaceCustomCommands.cpp:961..963 (the PS3 list is 2300 bytes; ARTIST's
-        // is the 1900 it clears and appends to: frame 0x840, list at +0x70). The clear is
-        // CgsCore::MemSet in DWARF (no home in this tree), XMemSet in ARTIST (0x82590434).
-        char lacFriendsList[1900];
-        char lacAppendPlayerName[23];
-        XMemSet(lacFriendsList, 0, 1900);
+        // DWARF BrnServerInterfaceCustomCommands.cpp:961..963 (PS3 sizes 2300 / 23; ARTIST's are the 1900
+        // it clears and appends to and the 19 it formats into: frame 0x840, list at +0x70). The clear is
+        // CgsCore::MemSet in DWARF (XMemSet in ARTIST, 0x82590434).
+        char lacFriendsList[KI_FRIENDS_LIST_MAX_LENGTH];
+        char lacAppendPlayerName[KI_APPEND_NAME_MAX_LENGTH];
+        s32 liFriendIndex;
+        CgsCore::MemSet(lacFriendsList, 0, sizeof(lacFriendsList));
 
-        for (s32 liFriendIndex = 0; liFriendIndex < liNumBuddies; )
+        for (liFriendIndex = 0; liFriendIndex < liNumBuddies; ++liFriendIndex)
         {
             // Names with embedded spaces are quoted; others are written bare.
-            const char* lpcFormat = (std::strchr(lpaFriendsNames[liFriendIndex].GetPlayerName(), ' ') != 0)
-                                        ? "\"%s\"" : "%s";
-            CgsCore::SPrintf(lacAppendPlayerName, 19, lpcFormat, lpaFriendsNames[liFriendIndex].GetPlayerName());
-            std::strncat(lacFriendsList, lacAppendPlayerName, 1900);
-            if (++liFriendIndex != liNumBuddies)
+            if (std::strchr(lpaFriendsNames[liFriendIndex].GetPlayerName(), ' ') != 0)
             {
-                std::strncat(lacFriendsList, ",", 1900);
+                CgsCore::SPrintf(lacAppendPlayerName, KI_APPEND_NAME_MAX_LENGTH, "\"%s\"",
+                                 lpaFriendsNames[liFriendIndex].GetPlayerName());
+            }
+            else
+            {
+                CgsCore::SPrintf(lacAppendPlayerName, KI_APPEND_NAME_MAX_LENGTH, "%s",
+                                 lpaFriendsNames[liFriendIndex].GetPlayerName());
+            }
+            std::strncat(lacFriendsList, lacAppendPlayerName, KI_FRIENDS_LIST_MAX_LENGTH);
+            if (liFriendIndex + 1 != liNumBuddies)
+            {
+                std::strncat(lacFriendsList, ",", KI_FRIENDS_LIST_MAX_LENGTH);
             }
         }
 
@@ -554,7 +575,9 @@ void ServerInterfaceCustomCommands::OverWriteServerFriendsRecord(
 
 // ---------------------------------------------------------------------------
 // UpdateServerFriendsRecord @ 0x8258FE78 -- build TAG=F plus an "ADD" and/or "DELETE"
-// comma-separated quoted-name list, then post the 'upload friends' request inline.
+// comma-separated quoted-name list, then send the 'upload friends' request. DWARF (cpp:849) lists
+// the three function-scope locals once: the one list and name buffer serve both lists (ARTIST
+// clears the same stack list, r1+0x70, for each).
 void ServerInterfaceCustomCommands::UpdateServerFriendsRecord(
     const CgsNetwork::PlayerName* lpaPlayerNamesToAdd,
     const CgsNetwork::PlayerName* lpaPlayerNamesToRemove,
@@ -562,74 +585,90 @@ void ServerInterfaceCustomCommands::UpdateServerFriendsRecord(
     CustomCommandCallback lCallback, void* lpData)
 {
     CGS_ASSERT_AT((liNumPlayersToAdd > 0) || (liNumPlayersToRemove > 0),
-               "( liNumPlayersToAdd > 0 ) || ( liNumPlayersToRemove > 0 )", CGS_ARTIST_FILE, 888);
-    CGS_ASSERT_AT((lpaPlayerNamesToAdd[0].GetPlayerName()[0] != 0) ||
-               (lpaPlayerNamesToRemove[0].GetPlayerName()[0] != 0),
-               "( !lpaPlayerNamesToAdd[0].IsEmpty() ) || ( !lpaPlayerNamesToRemove[0].IsEmpty() )", CGS_ARTIST_FILE, 890);
+                  "( liNumPlayersToAdd > 0 ) || ( liNumPlayersToRemove > 0 )", CGS_ARTIST_FILE, 888);
+    CGS_ASSERT_AT((!lpaPlayerNamesToAdd[0].IsEmpty()) || (!lpaPlayerNamesToRemove[0].IsEmpty()),
+                  "( !lpaPlayerNamesToAdd[0].IsEmpty() ) || ( !lpaPlayerNamesToRemove[0].IsEmpty() )",
+                  CGS_ARTIST_FILE, 890);
 
     mpCallbackData = lpData;     // a1[10]
     mpCallback     = lCallback;  // a1[9]
 
-    char* lpcBuffer = mpServerInterface->GetMessageBuffer();
-    lpcBuffer[0] = 0;
+    // ARTIST 0x8258FF14..0x8258FFE4: GetMessageBuffer at each use, the fields inside their asserts.
+    CGS_ASSERT_AT(mpServerInterface->GetMessageBuffer(), "mpServerInterface->GetMessageBuffer()",
+                  CGS_ARTIST_FILE, 895);
+    mpServerInterface->GetMessageBuffer()[0] = 0;
+    CGS_ASSERT_AT(TagFieldSetRaw(mpServerInterface->GetMessageBuffer(),
+                                 mpServerInterface->GetMessageBufferLength(), "TAG", "F"),
+                  "CgsNetwork::DirtySock::TagFieldSetRaw( mpServerInterface->GetMessageBuffer(), "
+                  "mpServerInterface->GetMessageBufferLength(), \"TAG\", \"F\" )",
+                  CGS_ARTIST_FILE, 905);
 
-    bool lbOk = TagFieldSetRaw(lpcBuffer, KI_MESSAGE_BUFFER_LENGTH, "TAG", "F") != 0;
-    CGS_ASSERT(lbOk, "TagFieldSetRaw TAG F");
-
-    char lacFriendsList[2016];
+    char lacFriendsList[KI_FRIENDS_LIST_MAX_LENGTH];
+    char lacAppendPlayerName[KI_APPEND_NAME_MAX_LENGTH];
+    s32 liFriendIndex;
 
     if (liNumPlayersToAdd > 0)
     {
-        std::memset(lacFriendsList, 0, 1900);
-        const CgsNetwork::PlayerName* lpName = lpaPlayerNamesToAdd;
-        for (s32 liPlayer = 0; liPlayer < liNumPlayersToAdd; ++liPlayer)
+        CgsCore::MemSet(lacFriendsList, 0, sizeof(lacFriendsList));
+
+        for (liFriendIndex = 0; liFriendIndex < liNumPlayersToAdd; ++liFriendIndex)
         {
-            char lacFormatted[32];
-            const char* lpcFormat = (std::strchr(lpName->GetPlayerName(), ' ') != 0)
-                                        ? "\"%s\"" : "%s";
-            CgsCore::SPrintf(lacFormatted, 19, lpcFormat, lpName->GetPlayerName());
-            std::strncat(lacFriendsList, lacFormatted, 1900);
-            if (liPlayer + 1 != liNumPlayersToAdd)
-                std::strncat(lacFriendsList, ",", 1900);
-            ++lpName;
+            // Names with embedded spaces are quoted; others are written bare.
+            if (std::strchr(lpaPlayerNamesToAdd[liFriendIndex].GetPlayerName(), ' ') != 0)
+            {
+                CgsCore::SPrintf(lacAppendPlayerName, KI_APPEND_NAME_MAX_LENGTH, "\"%s\"",
+                                 lpaPlayerNamesToAdd[liFriendIndex].GetPlayerName());
+            }
+            else
+            {
+                CgsCore::SPrintf(lacAppendPlayerName, KI_APPEND_NAME_MAX_LENGTH, "%s",
+                                 lpaPlayerNamesToAdd[liFriendIndex].GetPlayerName());
+            }
+            std::strncat(lacFriendsList, lacAppendPlayerName, KI_FRIENDS_LIST_MAX_LENGTH);
+            if (liFriendIndex + 1 != liNumPlayersToAdd)
+            {
+                std::strncat(lacFriendsList, ",", KI_FRIENDS_LIST_MAX_LENGTH);
+            }
         }
-        lbOk = TagFieldSetRaw(mpServerInterface->GetMessageBuffer(), KI_MESSAGE_BUFFER_LENGTH,
-                              "ADD", lacFriendsList) != 0;
-        CGS_ASSERT(lbOk, "TagFieldSetRaw ADD");
+
+        CGS_ASSERT_AT(TagFieldSetRaw(mpServerInterface->GetMessageBuffer(),
+                                     mpServerInterface->GetMessageBufferLength(), "ADD", lacFriendsList),
+                      "CgsNetwork::DirtySock::TagFieldSetRaw( mpServerInterface->GetMessageBuffer(), "
+                      "mpServerInterface->GetMessageBufferLength(), \"ADD\", lacFriendsList )",
+                      CGS_ARTIST_FILE, 938);
     }
 
     if (liNumPlayersToRemove > 0)
     {
-        std::memset(lacFriendsList, 0, 1900);
-        const CgsNetwork::PlayerName* lpName = lpaPlayerNamesToRemove;
-        for (s32 liPlayer = 0; liPlayer < liNumPlayersToRemove; ++liPlayer)
+        CgsCore::MemSet(lacFriendsList, 0, sizeof(lacFriendsList));
+
+        for (liFriendIndex = 0; liFriendIndex < liNumPlayersToRemove; ++liFriendIndex)
         {
-            char lacFormatted[32];
-            const char* lpcFormat = (std::strchr(lpName->GetPlayerName(), ' ') != 0)
-                                        ? "\"%s\"" : "%s";
-            CgsCore::SPrintf(lacFormatted, 19, lpcFormat, lpName->GetPlayerName());
-            std::strncat(lacFriendsList, lacFormatted, 1900);
-            if (liPlayer + 1 != liNumPlayersToRemove)
-                std::strncat(lacFriendsList, ",", 1900);
-            ++lpName;
+            if (std::strchr(lpaPlayerNamesToRemove[liFriendIndex].GetPlayerName(), ' ') != 0)
+            {
+                CgsCore::SPrintf(lacAppendPlayerName, KI_APPEND_NAME_MAX_LENGTH, "\"%s\"",
+                                 lpaPlayerNamesToRemove[liFriendIndex].GetPlayerName());
+            }
+            else
+            {
+                CgsCore::SPrintf(lacAppendPlayerName, KI_APPEND_NAME_MAX_LENGTH, "%s",
+                                 lpaPlayerNamesToRemove[liFriendIndex].GetPlayerName());
+            }
+            std::strncat(lacFriendsList, lacAppendPlayerName, KI_FRIENDS_LIST_MAX_LENGTH);
+            if (liFriendIndex + 1 != liNumPlayersToRemove)
+            {
+                std::strncat(lacFriendsList, ",", KI_FRIENDS_LIST_MAX_LENGTH);
+            }
         }
-        lbOk = TagFieldSetRaw(mpServerInterface->GetMessageBuffer(), KI_MESSAGE_BUFFER_LENGTH,
-                              "DELETE", lacFriendsList) != 0;
-        CGS_ASSERT(lbOk, "TagFieldSetRaw DELETE");
+
+        CGS_ASSERT_AT(TagFieldSetRaw(mpServerInterface->GetMessageBuffer(),
+                                     mpServerInterface->GetMessageBufferLength(), "DELETE", lacFriendsList),
+                      "CgsNetwork::DirtySock::TagFieldSetRaw( mpServerInterface->GetMessageBuffer(), "
+                      "mpServerInterface->GetMessageBufferLength(), \"DELETE\", lacFriendsList )",
+                      CGS_ARTIST_FILE, 972);
     }
 
-    char* lpcMessageData = mpServerInterface->GetMessageBuffer();
-
-    meCurrentAction = E_ACTION_UPLOAD_FRIENDS;                 // a1[8] = 4
-    StartActionCore(KPC_ACTION_NAMES[E_ACTION_UPLOAD_FRIENDS]); // off_82F29F40
-
-    CGS_ASSERT_AT(lpcMessageData != 0, "lpcMessageData", CGS_ARTIST_FILE, 578);
-
-    LobbyApiRequestCB(mpServerInterface->GetLobbyAPIRef(),
-                      KI_ACTIONS_TO_MESSAGE_CODES[meCurrentAction],
-                      lpcMessageData,
-                      &ServerInterfaceCustomCommands::_CustomCommandSentCallback,
-                      this);
+    SendCustomCommand(E_ACTION_UPLOAD_FRIENDS, mpServerInterface->GetMessageBuffer());
 }
 
 // ---------------------------------------------------------------------------
@@ -845,171 +884,15 @@ void ServerInterfaceCustomCommands::_CustomCommandSentCallback(::LobbyApiRefT* /
 }
 
 // ---------------------------------------------------------------------------
-// HandleIncomingMessage @ 0x82589C70 -- parse the completed lobby reply: dispatch on the
-// message kind fourcc, build the appropriate result blob, end the action with the converted
-// error, then run the stored callback and clear it.
-void ServerInterfaceCustomCommands::HandleIncomingMessage(::LobbyApiMsgT* lpMsg)
+// EndAction (DWARF cpp:1035, private, void EndAction(int32_t liMessageCode, int32_t liErrorCode); no
+// ARTIST copy: inlined into HandleIncomingMessage). The reply is converted by the CURRENT action's
+// converter (the event-score upload has its own, every other action uses ConvertError) and handed to
+// the component's EndActionCore, which ARTIST calls directly (0x8258A754, not through the vtable). The
+// converters are static members (kind in r3, code in r4, no `this`) and ARTIST 0x820872D0 holds their
+// table right after KI_ACTIONS_TO_MESSAGE_CODES.
+void ServerInterfaceCustomCommands::EndAction(s32 liMessageCode, s32 liErrorCode)
 {
-    CGS_ASSERT_AT(mpServerInterface != 0, "mpServerInterface", CGS_ARTIST_FILE, 318);
-    CGS_ASSERT_AT(lpMsg != 0, "lpMsg", CGS_ARTIST_FILE, 319);
-
-    bool  lbSuccess = false;   // v4
-    void* lpResult  = 0; // v5
-
-    // The X360 result buffers are all function-scope stack frames so they stay alive until
-    // the (synchronous) callback runs in the common tail: the two road-rules result objects
-    // and the 16-byte-per-name friends list blob.
-    RoadRulesDownloadData                lDownloadData;     // v90 (1088 bytes)
-    RoadRulesLocalPlayerDownloadedScores lLocalScores;      // v87 (320-byte frame)
-    char                                 lacFriendsList[1760] = {};  // v91
-
-    const s32   liKind = lpMsg->kind;   // a2[2]
-    const s32   liCode = lpMsg->code;   // a2[3]
-    const char* lpcData = lpMsg->pData; // a2[4]
-
-    if (liKind == KI_ACTIONS_TO_MESSAGE_CODES[E_ACTION_GET_ROAD_RULES_SCORES]) // 'rrgt'
-    {
-        if (liCode == 0)
-        {
-            lDownloadData.Construct();
-            char* lpcBuffer = mpServerInterface->GetMessageBuffer();
-            lpcBuffer[0] = 0;
-            std::strncpy(lpcBuffer, lpcData, KI_MESSAGE_BUFFER_LENGTH);
-
-            s32 liScoreType = 0;  // v21
-            for (char* lpToken = std::strtok(mpServerInterface->GetMessageBuffer(), ",");
-                 lpToken; lpToken = std::strtok(0, ","))
-            {
-                char lacName[16];   // v85
-                char lacScore[16];  // v83
-                std::strncpy(lacName, lpToken, 16);
-
-                char* lpScoreToken = std::strtok(0, ",");
-                std::strncpy(lacScore, lpScoreToken, 11);
-
-                // A {"0","0"} name/score pair decodes to an empty record.
-                if (std::strncmp(lacName, "0", 16) == 0 && std::strncmp(lacScore, "0", 16) == 0)
-                {
-                    std::memset(lacName, 0, 16);
-                    std::memset(lacScore, 0, 11);
-                }
-
-                lDownloadData.SetDownloadedRoadRulesData(lacName, liScoreType, std::atoi(lacScore));
-                ++liScoreType;
-                CGS_ASSERT(liScoreType <= 2, "leEnumIndex <= E_SCORE_TYPE_COUNT");
-                if (liScoreType == 2)
-                    liScoreType = 0;
-            }
-            lpResult = &lDownloadData;
-            lbSuccess = true;
-        }
-    }
-    else if (liKind == KI_ACTIONS_TO_MESSAGE_CODES[E_ACTION_GET_LOCAL_ROAD_RULES_SCORES]) // 'rrlc'
-    {
-        if (liCode == 0)
-        {
-            char* lpcBuffer = mpServerInterface->GetMessageBuffer();
-            lpcBuffer[0] = 0;
-            std::strncpy(lpcBuffer, lpcData, KI_MESSAGE_BUFFER_LENGTH);
-
-            // The first two comma fields are the low / high 32-bit halves of the 64-bit
-            // road-rules id; the X360 packs them as ((u64)second << 32) | (u32)first and
-            // stamps the local-scores table with that id (miNumScores reset to 0). This is
-            // exactly RoadRulesLocalPlayerDownloadedScores::Construct(id).
-            char lacField[16];  // v84
-            char* lpToken = std::strtok(mpServerInterface->GetMessageBuffer(), ",");
-            std::strncpy(lacField, lpToken, 13);
-            const s32 liIdLow = std::atoi(lacField);
-
-            lpToken = std::strtok(0, ",");
-            std::strncpy(lacField, lpToken, 13);
-            const s32 liIdHigh = std::atoi(lacField);
-
-            lLocalScores.Construct((static_cast<u64>(static_cast<u32>(liIdHigh)) << 32) |
-                                   static_cast<u32>(liIdLow));
-
-            s32 liScoreType = 0;  // v47
-            for (char* lpScore = std::strtok(0, ","); lpScore;
-                 lpScore = std::strtok(0, ","))
-            {
-                char lacScore[16];  // v86
-                std::strncpy(lacScore, lpScore, 11);
-                lLocalScores.SetDownloadedRoadRulesData(liScoreType, std::atoi(lacScore));
-                ++liScoreType;
-                CGS_ASSERT(liScoreType <= 2, "leEnumIndex <= E_SCORE_TYPE_COUNT");
-                if (liScoreType == 2)
-                    liScoreType = 0;
-            }
-            lpResult = &lLocalScores;
-            lbSuccess = true;
-        }
-    }
-    else if (liKind == KI_ACTIONS_TO_MESSAGE_CODES[E_ACTION_GET_ELO]) // 'gelo'
-    {
-        if (liCode == 0)
-        {
-            CGS_ASSERT(mpiRaceElo != 0, "mpiRaceElo");
-            CGS_ASSERT(mpiRoadRageElo != 0, "mpiRoadRageElo");
-            CGS_ASSERT(mpiBurningHomeRunElo != 0, "mpiBurningHomeRunElo");
-
-            *mpiRaceElo          = TagFieldGetNumber(TagFieldFind(lpcData, "RACE"), 0);
-            *mpiRoadRageElo      = TagFieldGetNumber(TagFieldFind(lpcData, "ROADRAGE"), 0);
-            *mpiBurningHomeRunElo = TagFieldGetNumber(TagFieldFind(lpcData, "BURNINGHOMERUN"), 0);
-            lbSuccess = true;
-        }
-        mpiRaceElo           = 0;
-        mpiRoadRageElo       = 0;
-        mpiBurningHomeRunElo = 0;
-    }
-    else if (liKind == KI_ACTIONS_TO_MESSAGE_CODES[E_ACTION_GET_FRIENDS]) // 'fget'
-    {
-        if (liCode == 0)
-        {
-            CGS_ASSERT_AT(mpServerInterface != 0, "mpServerInterface", CGS_ARTIST_FILE, 495);
-            CGS_ASSERT_AT(mpServerInterface->GetMessageBuffer() != 0,
-                       "mpServerInterface->GetMessageBuffer()", CGS_ARTIST_FILE, 496);
-
-            const char* lpcFriends = TagFieldFind(lpcData, "F");
-            std::memset(lacFriendsList, 0, 1600);
-
-            s32 liFriend = 0;
-            char* lpName = lacFriendsList;
-            while (TagFieldGetDelim(lpcFriends, lpName, 16, "", liFriend, ',') > 0)
-            {
-                ++liFriend;
-                lpName += 16;
-            }
-            lpResult = lacFriendsList;
-            lbSuccess = true;
-        }
-    }
-    else if (liKind == KI_ACTIONS_TO_MESSAGE_CODES[E_ACTION_SET_ROAD_RULES_SCORES] ||   // 'rrup'
-             liKind == KI_ACTIONS_TO_MESSAGE_CODES[E_ACTION_UPLOAD_FRIENDS]        ||   // 'fupd'
-             liKind == KI_ACTIONS_TO_MESSAGE_CODES[E_ACTION_UPLOAD_EVENT_SCORE_DATA])   // 'evup'
-    {
-        // Plain upload acks (X360 LABEL_20): success with no result payload when code == 0;
-        // otherwise the action failed and the callback is told so.
-        if (liCode == 0)
-            lbSuccess = true;
-    }
-    else if (liKind == KI_ACTIONS_TO_MESSAGE_CODES[E_ACTION_SET_ELO]) // 'selo'
-    {
-        if (liCode == 0)
-        {
-            lbSuccess = true;
-        }
-        else if (liCode == KI_CODE_NO_STATS)
-        {
-            // The server reports the local player has no stats yet -- log it, fail quietly.
-            // (X360 streams the note into the global net log; modelled as a no-op success=false.)
-            lbSuccess = false;
-        }
-    }
-
-    // Common tail: the reply is converted by the CURRENT action's converter (read before the
-    // action is reset below): the event-score upload has its own, every other action uses
-    // ConvertError.
-    typedef int (*ErrorConverter)(int, int);      // static members: ARTIST calls them with the kind in r3, no `this`
+    typedef int (*ErrorConverter)(int, int);
     static const ErrorConverter KA_ACTION_ERROR_CONVERTERS[E_ACTION_COUNT] =
     {
         &ServerInterfaceCustomCommands::ConvertError,                  // [0]
@@ -1024,15 +907,197 @@ void ServerInterfaceCustomCommands::HandleIncomingMessage(::LobbyApiMsgT* lpMsg)
         &ServerInterfaceCustomCommands::ConvertError,                  // [9]
         &ServerInterfaceCustomCommands::ConvertError,                  // [10]
     };
-    const int liError = KA_ACTION_ERROR_CONVERTERS[meCurrentAction](liKind, liCode);
-    EndActionCore(liError);
+    CgsNetwork::ServerInterfaceComponent::EndActionCore(KA_ACTION_ERROR_CONVERTERS[meCurrentAction](liMessageCode, liErrorCode));
+}
 
-    CustomCommandCallback lCallback = mpCallback;  // v75 = a1[9]
-    meCurrentAction = E_ACTION_COUNT;               // a1[8] = 11
-    if (lCallback)
-        lCallback(mpCallbackData, lpResult, lbSuccess);
-    mpCallback     = 0;  // a1[9] = 0
-    mpCallbackData = 0;  // a1[10] = 0
+// ---------------------------------------------------------------------------
+// HandleIncomingMessage @ 0x82589C70 -- parse the completed lobby reply: dispatch on the
+// message kind fourcc, build the appropriate result blob, end the action with the converted
+// error, then run the stored callback and clear it. DWARF (cpp:288, _compile/BrnNetworkUnity.cpp)
+// lists the function-scope laServerPlayerNames / lbSuccess / lpParamData and one block per reply
+// kind; the console's compare tree over lpMsg->kind (ARTIST 0x82589CE8) is a switch.
+void ServerInterfaceCustomCommands::HandleIncomingMessage(::LobbyApiMsgT* lpMsg)
+{
+    char laServerPlayerNames[100][KI_ROAD_RULES_NAME_LENGTH];  // PS3 DWARF char[100][20]; ARTIST strides 16 (XMemSet 0x640)
+    bool lbSuccess = false;
+    void* lpParamData = 0;
+
+    CGS_ASSERT_AT(mpServerInterface != 0, "mpServerInterface", CGS_ARTIST_FILE, 318);
+    CGS_ASSERT_AT(lpMsg != 0, "lpMsg", CGS_ARTIST_FILE, 319);
+
+    switch (lpMsg->kind)
+    {
+    case 'gelo':  // E_ACTION_GET_ELO
+        if (lpMsg->code == 0)
+        {
+            CGS_ASSERT_AT(mpiRaceElo != 0, "mpiRaceElo", CGS_ARTIST_FILE, 329);
+            CGS_ASSERT_AT(mpiRoadRageElo != 0, "mpiRoadRageElo", CGS_ARTIST_FILE, 330);
+            CGS_ASSERT_AT(mpiBurningHomeRunElo != 0, "mpiBurningHomeRunElo", CGS_ARTIST_FILE, 331);
+
+            *mpiRaceElo           = TagFieldGetNumber(TagFieldFind(lpMsg->pData, "RACE"), 0);
+            *mpiRoadRageElo       = TagFieldGetNumber(TagFieldFind(lpMsg->pData, "ROADRAGE"), 0);
+            *mpiBurningHomeRunElo = TagFieldGetNumber(TagFieldFind(lpMsg->pData, "BURNINGHOMERUN"), 0);
+            lbSuccess = true;
+        }
+        mpiRaceElo           = 0;
+        mpiRoadRageElo       = 0;
+        mpiBurningHomeRunElo = 0;
+        break;
+
+    case 'rrgt':  // E_ACTION_GET_ROAD_RULES_SCORES
+        if (lpMsg->code == 0)
+        {
+            RoadRulesDownloadData lDownloadData;
+            BrnStreetData::ScoreType leScoreType;
+            char lacPlayerName[KI_ROAD_RULES_NAME_LENGTH];
+            char lacScoreValue[KI_MAX_CHAR_PER_SCORE];
+            char* lpcToken;
+
+            lDownloadData.Construct();
+            mpServerInterface->GetMessageBuffer()[0] = 0;
+            CgsCore::StrnCpy(mpServerInterface->GetMessageBuffer(), lpMsg->pData, KI_MESSAGE_BUFFER_LENGTH);
+
+            leScoreType = BrnStreetData::E_SCORE_TYPE_START;
+            lpcToken = std::strtok(mpServerInterface->GetMessageBuffer(), ",");
+            while (lpcToken != 0)
+            {
+                CgsCore::StrnCpy(lacPlayerName, lpcToken, KI_ROAD_RULES_NAME_LENGTH);
+                lpcToken = std::strtok(0, ",");
+                CgsCore::StrnCpy(lacScoreValue, lpcToken, KI_MAX_CHAR_PER_SCORE);
+
+                // A {"0","0"} name/score pair decodes to an empty record.
+                if (_strnicmp(lacPlayerName, "0", KI_ROAD_RULES_NAME_LENGTH) == 0 &&
+                    _strnicmp(lacScoreValue, "0", KI_ROAD_RULES_NAME_LENGTH) == 0)
+                {
+                    CgsCore::MemSet(lacPlayerName, 0, KI_ROAD_RULES_NAME_LENGTH);
+                    CgsCore::MemSet(lacScoreValue, 0, KI_MAX_CHAR_PER_SCORE);
+                }
+
+                lDownloadData.SetDownloadedRoadRulesData(lacPlayerName, leScoreType, std::atoi(lacScoreValue));
+                leScoreType++;
+                if (leScoreType == BrnStreetData::E_SCORE_TYPE_COUNT)
+                {
+                    leScoreType = BrnStreetData::E_SCORE_TYPE_START;
+                }
+                lpcToken = std::strtok(0, ",");
+            }
+            lpParamData = &lDownloadData;
+            lbSuccess = true;
+        }
+        break;
+
+    case 'rrlc':  // E_ACTION_GET_LOCAL_ROAD_RULES_SCORES
+        if (lpMsg->code == 0)
+        {
+            RoadRulesLocalPlayerDownloadedScores lDownloadData;
+            BrnStreetData::ScoreType leScoreType;
+            u64 lu64UniqueID;
+            u32 luUniqueIDLowBits;
+            u32 luUniqueIDHighBits;
+            char lacUniqueID[KI_CAR_ID_LENGTH];
+            char lacScoreValue[KI_MAX_CHAR_PER_SCORE];
+            char* lpcToken;
+
+            mpServerInterface->GetMessageBuffer()[0] = 0;
+            CgsCore::StrnCpy(mpServerInterface->GetMessageBuffer(), lpMsg->pData, KI_MESSAGE_BUFFER_LENGTH);
+
+            leScoreType = BrnStreetData::E_SCORE_TYPE_START;
+            lpcToken = std::strtok(mpServerInterface->GetMessageBuffer(), ",");
+            CgsCore::StrnCpy(lacUniqueID, lpcToken, KI_CAR_ID_LENGTH);
+            luUniqueIDLowBits = std::atoi(lacUniqueID);
+            lpcToken = std::strtok(0, ",");
+            CgsCore::StrnCpy(lacUniqueID, lpcToken, KI_CAR_ID_LENGTH);
+            luUniqueIDHighBits = std::atoi(lacUniqueID);
+            lu64UniqueID = (static_cast<u64>(luUniqueIDHighBits) << 32) + luUniqueIDLowBits;
+            lDownloadData.Construct(lu64UniqueID);
+
+            lpcToken = std::strtok(0, ",");
+            while (lpcToken != 0)
+            {
+                CgsCore::StrnCpy(lacScoreValue, lpcToken, KI_MAX_CHAR_PER_SCORE);
+                lDownloadData.SetDownloadedRoadRulesData(leScoreType, std::atoi(lacScoreValue));
+                leScoreType++;
+                if (leScoreType == BrnStreetData::E_SCORE_TYPE_COUNT)
+                {
+                    leScoreType = BrnStreetData::E_SCORE_TYPE_START;
+                }
+                lpcToken = std::strtok(0, ",");
+            }
+            lpParamData = &lDownloadData;
+            lbSuccess = true;
+        }
+        break;
+
+    case 'fget':  // E_ACTION_GET_FRIENDS
+        if (lpMsg->code == 0)
+        {
+            s32 liFriendIndex;
+            {
+                const char* lpcFriends;
+
+                CGS_ASSERT_AT(mpServerInterface != 0, "mpServerInterface", CGS_ARTIST_FILE, 495);
+                CGS_ASSERT_AT(mpServerInterface->GetMessageBuffer(), "mpServerInterface->GetMessageBuffer()",
+                              CGS_ARTIST_FILE, 496);
+
+                lpcFriends = TagFieldFind(lpMsg->pData, "F");
+                CgsCore::MemSet(laServerPlayerNames, 0, sizeof(laServerPlayerNames));
+
+                liFriendIndex = 0;
+                while (TagFieldGetDelim(lpcFriends, laServerPlayerNames[liFriendIndex],
+                                        KI_ROAD_RULES_NAME_LENGTH, "", liFriendIndex, ',') > 0)
+                {
+                    ++liFriendIndex;
+                }
+            }
+            lpParamData = laServerPlayerNames;
+            lbSuccess = true;
+        }
+        break;
+
+    case 'fupd':  // E_ACTION_UPLOAD_FRIENDS
+        if (lpMsg->code == 0)
+        {
+            lbSuccess = true;
+        }
+        break;
+
+    case 'evup':  // E_ACTION_UPLOAD_EVENT_SCORE_DATA
+        if (lpMsg->code == 0)
+        {
+            lbSuccess = true;
+        }
+        break;
+
+    case 'rrup':  // E_ACTION_SET_ROAD_RULES_SCORES
+        if (lpMsg->code == 0)
+        {
+            lbSuccess = true;
+        }
+        break;
+
+    case 'selo':  // E_ACTION_SET_ELO
+        if (lpMsg->code == 0)
+        {
+            lbSuccess = true;
+        }
+        else if (lpMsg->code == KI_CODE_NO_STATS)
+        {
+            CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                << "Note: Setting of stats failed as the local player nas not stats!";
+            lbSuccess = false;
+        }
+        break;
+    }
+
+    EndAction(lpMsg->kind, lpMsg->code);
+
+    meCurrentAction = E_ACTION_COUNT;
+    if (mpCallback)
+    {
+        mpCallback(mpCallbackData, lpParamData, lbSuccess);
+    }
+    mpCallback     = 0;
+    mpCallbackData = 0;
 }
 
 }  // namespace BrnNetwork

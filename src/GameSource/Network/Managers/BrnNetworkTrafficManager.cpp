@@ -16,6 +16,7 @@
 
 #include <cstring>                                                                        // std::memcpy / std::memset
 #include <xtl.h>                                                                          // XMemSet
+#include "GameShared/GameClasses/Core/X360/CgsCoreX360.h"                                   // CgsCore::MemSet / MemCpy (ARTIST calls XMemSet / XMemCpy)
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"                                        // CGS_ASSERT
 #include "GameShared/GameClasses/Numeric/CgsBranchlessOperations.h"                       // CgsNumeric::Max
@@ -228,12 +229,12 @@ namespace BrnNetwork
     // =========================================================================
     void TrafficManager::ResetData()
     {
+        miNumRestartMessagesBuffered = 0;
         mu16LastTrafficResetFrame   = CgsNetwork::KU16_INVALID_FRAME;
         mu16NumFramesSinceLastReset = CgsNetwork::KU16_INVALID_FRAME;
         mBufferedRestartTrafficMessage.mu16RestartFrame = CgsNetwork::KU16_INVALID_FRAME;
-        miNumRestartMessagesBuffered = 0;
-        std::memset(mBufferedRestartTrafficMessage.mau16ActiveHulls, 0xFF,
-                    sizeof(mBufferedRestartTrafficMessage.mau16ActiveHulls));
+        CgsCore::MemSet(mBufferedRestartTrafficMessage.mau16ActiveHulls, -1,
+                        sizeof(mBufferedRestartTrafficMessage.mau16ActiveHulls));
 
         mbLastHashDataValid      = false;
         mbHasTrafficDiverged     = false;
@@ -539,7 +540,7 @@ namespace BrnNetwork
         }
 
         u16 lau16ActiveHulls[E_ACTIVE_RACE_CAR_INDEX_COUNT];
-        std::memcpy(lau16ActiveHulls, lpTrafficOutput->GetActiveHulls(), sizeof(lau16ActiveHulls));
+        CgsCore::MemCpy(lau16ActiveHulls, lpTrafficOutput->GetActiveHulls(), sizeof(lau16ActiveHulls));
 
         NetworkPlayerID laPlayerIDsForActiveHulls[E_ACTIVE_RACE_CAR_INDEX_COUNT];
         for (EActiveRaceCarIndex leIndex = E_ACTIVE_RACE_CAR_INDEX_0; leIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leIndex++)
@@ -576,8 +577,8 @@ namespace BrnNetwork
 
         BufferedRestartMessage lRestartMessage;
         lRestartMessage.mu16RestartFrame = lu16RestartFrame;
-        std::memcpy(lRestartMessage.mau16ActiveHulls, lpTrafficOutput->GetActiveHulls(),
-                    sizeof(lRestartMessage.mau16ActiveHulls));
+        CgsCore::MemCpy(lRestartMessage.mau16ActiveHulls, lpTrafficOutput->GetActiveHulls(),
+                        sizeof(lRestartMessage.mau16ActiveHulls));
         BufferRestartTrafficMessage(lRestartMessage);
 
         mbRestartNetworkTraffic = false;
@@ -640,10 +641,12 @@ namespace BrnNetwork
             return false;
         }
 
-        // The console logs "NWTRAF: Telling traffic system to reset on frame: ... we wanted
-        // to restart on ...".
-        std::memcpy(lpauOutActiveHulls, mBufferedRestartTrafficMessage.mau16ActiveHulls,
-                    sizeof(mBufferedRestartTrafficMessage.mau16ActiveHulls));
+        // ARTIST 0x825517AC..0x825517F0: the log line comes before the active-hull copy.
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+            << "NWTRAF: Telling traffic system to reset on frame: " << lu16FramesSinceStart
+            << " we wanted to restart on " << mBufferedRestartTrafficMessage.mu16RestartFrame << "\n";
+        CgsCore::MemCpy(lpauOutActiveHulls, mBufferedRestartTrafficMessage.mau16ActiveHulls,
+                        sizeof(mBufferedRestartTrafficMessage.mau16ActiveHulls));
         *lpuOutRestartFrame = mBufferedRestartTrafficMessage.mu16RestartFrame;
         mBufferedRestartTrafficMessage.mu16RestartFrame = CgsNetwork::KU16_INVALID_FRAME;
         miNumRestartMessagesBuffered = 0;

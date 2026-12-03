@@ -26,6 +26,9 @@
 #include "BrnCommonTypes.h"   // committed home of `typedef u64 CgsID`
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT (inline row accessors)
 
+// ARTIST's recorded path of this header (found through an include directory: ..\..\..\GameSource\...).
+#define CGS_ARTIST_BRNNETWORKROADRULESDATA_H_FILE "..\\..\\..\\GameSource\\Network/Parameters/BrnNetworkRoadRulesData.h"
+
 namespace BrnNetwork
 {
     // BrnNetworkRoadRulesData.h:31 -- max score rows the upload table holds.
@@ -66,21 +69,26 @@ namespace BrnNetwork
         // fire the "liIndex < miNumScores" range assert before each per-row read.
         s32 GetNumScores() { return miNumScores; }
 
+        // The asserts read the lines ARTIST records for them (SetRoadRulesForLocalPlayer 0x8258F3E0:
+        // 269 / 289 / 309, the header's own path); the PS3 DWARF places the accessors at :69 / :74 / :79.
         s32 GetScoreValue(s32 liIndex)
         {
-            CGS_ASSERT(liIndex < miNumScores, "liIndex < miNumScores");
+            CGS_ASSERT_AT(liIndex < miNumScores, "liIndex < miNumScores",
+                          CGS_ARTIST_BRNNETWORKROADRULESDATA_H_FILE, 269);
             return maiQuantisedScore[liIndex];
         }
 
         s32 GetRecordIndex(s32 liIndex)
         {
-            CGS_ASSERT(liIndex < miNumScores, "liIndex < miNumScores");
+            CGS_ASSERT_AT(liIndex < miNumScores, "liIndex < miNumScores",
+                          CGS_ARTIST_BRNNETWORKROADRULESDATA_H_FILE, 289);
             return maiRecordIndices[liIndex];
         }
 
         CgsID GetCarID(s32 liIndex)
         {
-            CGS_ASSERT(liIndex < miNumScores, "liIndex < miNumScores");
+            CGS_ASSERT_AT(liIndex < miNumScores, "liIndex < miNumScores",
+                          CGS_ARTIST_BRNNETWORKROADRULESDATA_H_FILE, 309);
             return maCarIDs[liIndex];
         }
 
@@ -184,3 +192,5 @@ namespace BrnNetwork
     CGS_STATIC_ASSERT((sizeof(RoadRulesLocalPlayerDownloadedScores) == 0x150),
                   "RoadRulesLocalPlayerDownloadedScores layout (miNumScores @ +0x148)");
 }
+
+#undef CGS_ARTIST_BRNNETWORKROADRULESDATA_H_FILE

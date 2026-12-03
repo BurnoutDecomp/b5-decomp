@@ -206,6 +206,7 @@ bool ReliableMessageManager::MessageIsDuplicate(Message* lpMessage)
 #include "GameShared/GameClasses/Network/Players/CgsReliableMessageManager.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT at ARTIST locations
 #include "GameShared/GameClasses/Network/Players/CgsPlayerManager.h"                  // GetPlayerByID / GetNextLocalPlayerID
+#include "GameShared/GameClasses/Core/X360/CgsCoreX360.h"   // CgsCore::MemSet / MemCpy (ARTIST calls XMemSet / XMemCpy)
 #include "GameShared/GameClasses/Network/Players/CgsNetworkPlayer.h"                  // NetworkPlayer::ReceiveAckOrNack
 #include "GameShared/GameClasses/Network/Packeting/Messages/CgsMessage.h"            // GetFrameDiffWrapped16
 #include "GameShared/GameClasses/Network/Packeting/Messages/CgsSignalMessage.h"      // SignalMessage::PrepareNack
@@ -309,7 +310,7 @@ void ReliableMessageManager::AddBufferedReliableMessage(NetworkPlayerID lPlayerI
     }
 
     mabValidSendData.SetBit(static_cast<u32>(miReliableMessageSendIndex));
-    memcpy(lpFreeSlot->mpMsg, lpMsg, liLength);
+    CgsCore::MemCpy(lpFreeSlot->mpMsg, lpMsg, liLength);
     lpFreeSlot->miLength           = liLength;
     lpFreeSlot->mPlayerID          = lPlayerID;
     lpFreeSlot->mu16FrameFirstSent = 0xFFFF;

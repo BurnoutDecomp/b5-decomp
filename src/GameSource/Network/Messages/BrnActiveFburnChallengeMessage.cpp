@@ -3,6 +3,7 @@
 #include "GameSource/Network/Messages/BrnActiveFburnChallengeMessage.h"
 #include "GameSource/Network/BrnNetworkManager.h"        // BrnNetwork::BrnNetworkManager::PackOrUnpack (player-id field primitive)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Core/X360/CgsCoreX360.h"   // CgsCore::MemSet (ARTIST calls XMemSet)
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   BrnNetwork::ActiveFburnChallengeMessage::Construct             @ 0x8257CBD8
@@ -44,8 +45,7 @@ namespace BrnNetwork
 
         mChallengeID            = 0;
         miNumPlayersInChallenge = 0;
-        for (s32 liPlayer = 0; liPlayer < KI_MAX_NETWORK_PLAYERS; ++liPlayer)
-            maPlayersInChallengeIDs[liPlayer] = 0;
+        CgsCore::MemSet(maPlayersInChallengeIDs, 0, sizeof(maPlayersInChallengeIDs));   // ARTIST 0x8257CC14: XMemSet(+0x28, 0, 0x1c)
     }
 
     const char* ActiveFburnChallengeMessage::GetName() const
@@ -58,8 +58,7 @@ namespace BrnNetwork
         // Reset the payload to its empty/default state before the base reports the size.
         mChallengeID            = 0;
         miNumPlayersInChallenge = 0;
-        for (s32 liPlayer = 0; liPlayer < KI_MAX_NETWORK_PLAYERS; ++liPlayer)
-            maPlayersInChallengeIDs[liPlayer] = 0;
+        CgsCore::MemSet(maPlayersInChallengeIDs, 0, sizeof(maPlayersInChallengeIDs));   // ARTIST 0x8257CC5C
         return CgsNetwork::ReliableMessage::GetPackedMessageSize();
     }
 

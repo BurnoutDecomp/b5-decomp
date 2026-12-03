@@ -5,6 +5,7 @@
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
 #include "GameShared/GameClasses/Network/CgsNetworkUtils.h"   // IPAddressIntToString
+#include "GameShared/GameClasses/Core/X360/CgsCoreX360.h"   // CgsCore::MemSet / MemCpy (ARTIST calls XMemSet / XMemCpy)
 #define CGS_ARTIST_FILE "..\\..\\..\\GameShared\\GameClasses\\Network\\Packeting\\CgsNetworkAdapterBase.cpp"
 #include <cstring>
 
@@ -136,28 +137,28 @@ bool NetworkAdapterBase::SendTo(void* lpData, s32 liLength, ConnectionData lConn
         "(liLength) <= static_cast<int32_t>( sizeof(lPacket.body.data) )",
         CGS_ARTIST_FILE, 208 /* ARTIST 0x82871110 */);
 
-    std::memset(&lPacket, 0, sizeof(lPacket));
+    CgsCore::MemSet(&lPacket, 0, sizeof(lPacket));
     lPacket.head.len  = static_cast<u16>(liLength);
     lPacket.head.kind = KU8_GAME_PACKET_KIND;
-    std::memcpy(lPacket.body.data, lpData, static_cast<size_t>(liLength));
+    CgsCore::MemCpy(lPacket.body.data, lpData, static_cast<size_t>(liLength));
 
     CgsDev::PerfMonCpu::StartMonitor(miSendPerfMon);
     const s32 liSent = NetGameLinkSend(lConnectionData.mpNetGameLink, &lPacket, 1);
     CgsDev::PerfMonCpu::StopMonitor(miSendPerfMon);
 
-    if (liSent > 0)
+    if (liSent <= 0)
     {
-        if (mpMessageSentCallbackFunction != 0)
-        {
-            reinterpret_cast<void (*)(void*)>(mpMessageSentCallbackFunction)(lpData);
-        }
-        return true;
+        char lacIPAddress[32];
+        IPAddressIntToString(lacIPAddress, lConnectionData.miIPAddress);
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "NetGameLinkSend failed to " << lacIPAddress << "\n";
+        return false;
     }
 
-    char lacIPAddress[32];
-    IPAddressIntToString(lacIPAddress, lConnectionData.miIPAddress);
-    CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "NetGameLinkSend failed to " << lacIPAddress << "\n";
-    return false;
+    if (mpMessageSentCallbackFunction != 0)
+    {
+        reinterpret_cast<void (*)(void*)>(mpMessageSentCallbackFunction)(lpData);
+    }
+    return true;
 }
 
 // ---- ReceiveFrom ---------------------------------------------------------------------

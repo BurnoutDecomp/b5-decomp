@@ -133,8 +133,8 @@ namespace BrnNetwork
         void SetRoadRulesForLocalPlayer(RoadRulesUploadData* lpRoadRulesData,  // @ 0x8258F3E0
                                         const char* lpcRoadRulesServerKey,
                                         CustomCommandCallback lCallback, void* lpData);
-        void GetRoadRulesHighScores(u32 luTimeStamp, s32 liNumScores,          // @ 0x8258F900
-                                    s32 liStartIndex,
+        void GetRoadRulesHighScores(u32 luTimeStampOfLastDownload,             // @ 0x8258F900
+                                    s32 liNumScoresToDownload, s32 liNextRoadIndexToDownload,
                                     CustomCommandCallback lCallback, void* lpData);
         void GetLocalRoadRulesHighScores(s32 liNumScoresToDownload,            // @ 0x8258FB10
                                          s32 liNextRoadIndexToDownload,
@@ -171,8 +171,9 @@ namespace BrnNetwork
         // its message kind, then run the stored CustomCommandCallback.
         void HandleIncomingMessage(::LobbyApiMsgT* lpMsg);
 
-        // EndAction @ 0x... (declared-only; bodied in another TU).
-        void EndAction(s32 liError, s32 liArg2);
+        // EndAction (DWARF BrnServerInterfaceCustomCommands.cpp:1035): convert the reply's {kind, code}
+        // for the current action and end it. Inlined into HandleIncomingMessage (no ARTIST copy).
+        void EndAction(s32 liMessageCode, s32 liErrorCode);
 
         // ConvertError @ 0x82583888 -- map a {kind, code} fourcc pair to a server-interface
         // error value using the static KA_CUSTOM_COMMAND_ERROR_MAPPING table. A static member:

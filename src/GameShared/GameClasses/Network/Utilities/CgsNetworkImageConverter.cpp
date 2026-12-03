@@ -237,7 +237,7 @@ namespace CgsNetwork
         char*     lpcDstBase    = lpDstTexture->GetTexture();
 
         // Clear the destination buffer.
-        std::memset(lpcDstBase, 0, lpDstTexture->GetStride() * liDstHeight);
+        XMemSet(lpcDstBase, 0, lpDstTexture->GetStride() * liDstHeight);
 
         const bool lbPointSample = (liSrcWidth  > liDstWidth)  ||
                                    (liSrcHeight > liDstHeight) ||

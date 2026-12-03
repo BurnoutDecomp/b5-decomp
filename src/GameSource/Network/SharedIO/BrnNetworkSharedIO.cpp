@@ -24,13 +24,7 @@
 
 namespace BrnNetwork
 {
-    // ARTIST (inlined into RoadRulesDownloadEvent::Construct, 0x8254E6DC..0x8254E6E8): mChallengeIndex = 0
-    // (stw +0x10 off the member pointer), then XMemSet(maScores, 0, 8); mu64RoadRulesID is left alone.
-    void RoadRulesMessageData::Construct()
-    {
-        mChallengeIndex = 0;
-        XMemSet(maScores, 0, sizeof(maScores));
-    }
+    // RoadRulesMessageData::Construct is header-inline (BrnNetworkSharedIO.h).
 
     void RoadRulesDownloadEvent::Construct()
     {

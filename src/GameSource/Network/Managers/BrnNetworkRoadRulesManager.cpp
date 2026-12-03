@@ -603,6 +603,7 @@ namespace BrnNetwork
 
 #include <xtl.h>
 #include <cstring>                                                                  // memset / memcpy
+#include "GameShared/GameClasses/Core/X360/CgsCoreX360.h"                          // CgsCore::MemSet (ARTIST calls XMemSet)
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                                  // CGS_ASSERT
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"                          // CgsDev::Log::gpDebugPrint (fake-nack warning)
@@ -718,7 +719,7 @@ namespace BrnNetwork
         mPersonalBestToSendBuffer.Clear();
         mu64RoadRulesID = 0;
         mbForceOverwriteServerRecords = false;
-        memset( macRoadRulesServerKey, 0, sizeof( macRoadRulesServerKey ) );
+        CgsCore::MemSet( macRoadRulesServerKey, 0, sizeof( macRoadRulesServerKey ) );
         mbBufferRoadRulesReceived = true;
         mRoadRulesPersonalBestBuffer.Clear();
         mBufferedRoadRulesRecvQueue.Clear();
@@ -1071,20 +1072,19 @@ namespace BrnNetwork
             const Road::ChallengeIndex liNumChallengesWalked =
                 GetRoadRulesDataToSend( laRoadRulesMessageData, &liNumScores, lpData->mIndexOfNextChallengeToSend );
 
-            if ( liNumScores <= 0 )
+            if ( liNumScores > 0 )
+            {
+                if ( !lpData->mRoadRulesMessageSend.IsMessageValid() )
+                {
+                    lpData->mRoadRulesMessageSend.PrepareForSend( lu16Frame, liNumScores, laRoadRulesMessageData );
+                    lpData->mIndexOfNextChallengeToSend += liNumChallengesWalked;
+                    return;
+                }
+            }
+            else
             {
                 lpData->mIndexOfNextChallengeToSend = KI_NUMBER_OF_LOCAL_CHALLENGE_SLOTS;
-                continue;
             }
-
-            if ( lpData->mRoadRulesMessageSend.IsMessageValid() )
-            {
-                continue;
-            }
-
-            lpData->mRoadRulesMessageSend.PrepareForSend( lu16Frame, liNumScores, laRoadRulesMessageData );
-            lpData->mIndexOfNextChallengeToSend += liNumChallengesWalked;
-            return;
         }
     }
 
@@ -1121,8 +1121,7 @@ namespace BrnNetwork
             }
 
             RoadRulesMessageData& lRecord = lpRoadRulesMessageData[liNumScores];
-            lRecord.mChallengeIndex = 0;
-            memset( lRecord.maScores, 0, sizeof( lRecord.maScores ) );
+            lRecord.Construct();
 
             for ( s32 liScoreType = BrnStreetData::E_SCORE_TYPE_START;
                   liScoreType < BrnStreetData::E_SCORE_TYPE_COUNT; ++liScoreType )
@@ -1542,20 +1541,17 @@ namespace BrnNetwork
                 static_cast<RoadRulesLocalPlayerDownloadedScores*>( lpResult );
             CGS_ASSERT_AT( lpDownloadedData != 0, "lpDownloadedData" , CGS_ARTIST_FILE, 2144);
 
-            Road::ChallengeIndex lEndDownloadIndex =
-                lpRoadRulesManager->mIndexOfNextLocalChallengeToDownload + KI_NUM_CHALLENGES_PER_DOWNLOAD_BATCH;
-            if ( lEndDownloadIndex >= KI_NUMBER_OF_LOCAL_CHALLENGE_SLOTS )
-            {
-                lEndDownloadIndex = KI_NUMBER_OF_LOCAL_CHALLENGE_SLOTS;
-            }
+            // DWARF cpp:2186 lEndChallengeIndex, filled through rw::core::stdc::Min.
+            Road::ChallengeIndex lEndDownloadIndex = rw::core::stdc::Min(
+                lpRoadRulesManager->mIndexOfNextLocalChallengeToDownload + KI_NUM_CHALLENGES_PER_DOWNLOAD_BATCH,
+                static_cast<s32>( KI_NUMBER_OF_LOCAL_CHALLENGE_SLOTS ) );
 
             s32 liDownloadIndex = 0;
             for ( Road::ChallengeIndex lChallengeIndex = lpRoadRulesManager->mIndexOfNextLocalChallengeToDownload;
                   lChallengeIndex < lEndDownloadIndex; ++lChallengeIndex )
             {
                 RoadRulesMessageData lScoreData;
-                lScoreData.mChallengeIndex = 0;
-                memset( lScoreData.maScores, 0, sizeof( lScoreData.maScores ) );
+                lScoreData.Construct();
 
                 for ( BrnStreetData::ScoreType leScoreType = BrnStreetData::E_SCORE_TYPE_START;
                       leScoreType < BrnStreetData::E_SCORE_TYPE_COUNT; leScoreType++ )
