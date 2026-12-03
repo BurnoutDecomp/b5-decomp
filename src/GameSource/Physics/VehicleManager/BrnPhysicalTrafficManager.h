@@ -187,6 +187,9 @@
 #include "GameShared/GameClasses/System/Resource/CgsResourceHandle.h" // CgsResource::ResourceHandle
 #include "GameSource/BurnoutConstants.h"                              // EActiveRaceCarIndex
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
+#include "GameShared/GameClasses/Core/CgsAssert.h"             // CGS_ASSERT_AT (the header-inline Safe lookup)
+// The path ARTIST's asserts bake for this header (h:943 / :944 ...): d:\p4\b5_main\...\physics\vehiclemanager\.
+#define CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\BrnPhysicalTrafficManager.h"
 // TestForNearMissFreakOut takes a PotentialContact BY
 // VALUE (DWARF :386, and the X360 splits the 80-byte record across r4..r10 + three stack slots),
 // so the complete type is needed here -- the pointer-only forward declaration below no longer
@@ -781,6 +784,13 @@ public:
     // X360 0x825B4980: pack a physics-traffic EntityId from a traffic index.
     CgsSceneManager::EntityId GetPhysicsEntityId(s32 liTrafficIndex) const;
 
+    // DWARF BrnPhysicalTrafficManager.h:303 `bool GetPhysicsEntityIDFromGlobalEntityID_Safe(EntityId,
+    // EntityId*) const`, defined in this header after the class (its asserts name h:943 / :944 on
+    // ARTIST), so every caller can inline it: VehicleManager's wrapper (0x825B4DE0) and
+    // ValidateTrafficContact (0x825CAD58) carry its body.
+    bool GetPhysicsEntityIDFromGlobalEntityID_Safe(CgsSceneManager::EntityId lGlobalEntityId,
+                                                   CgsSceneManager::EntityId* lpOutPhysicsEntityId) const;
+
     // ADDITIVE (G45-D1, crash parity FX-NETCRASH 2026-09-24). X360 0x825F37F0 (220 insns); DWARF
     // BrnPhysicalTrafficManager.h:391 `void ClearSnappedNetworkTrafficContacts(DeformationManager*)`
     // (public). The traffic twin of VehicleManager::ClearSnappedNetworkCarContacts, which tail-calls
@@ -1111,6 +1121,29 @@ private:
     VecFloat                      mavfLowestPointWorldSpace[20];            // :432
     PhysicalTrafficManagerDebugComponent mDebugComponent;                   // :435
 };
+
+// DWARF BrnPhysicalTrafficManager.h:303, defined in the header (ARTIST's asserts name this file at
+// :943 and :944, ARTIST 0x825B4E08..0x825B4E4C in VehicleManager's wrapper 0x825B4DE0 and again in
+// ValidateTrafficContact 0x825CAD58). A traffic car with no physical body keeps the 0x7F map slot
+// (KU8_INVALID_MAP, h:428) and ends the lookup without an assert; the id is built by EntityId::Set.
+inline bool PhysicalTrafficManager::GetPhysicsEntityIDFromGlobalEntityID_Safe(
+    CgsSceneManager::EntityId lGlobalEntityId,
+    CgsSceneManager::EntityId* lpOutPhysicsEntityId) const
+{
+    CGS_ASSERT_AT(lpOutPhysicsEntityId != 0, "lpOutPhysicsEntityId != NULL",
+                  CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 943);
+    CGS_ASSERT_AT(lGlobalEntityId.GetEntityIndex() < sizeof(mu8GlobalToPhysicalEntityIndexMap),
+                  "lGlobalEntityId.GetEntityIndex() < sizeof(mu8GlobalToPhysicalEntityIndexMap)",
+                  CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 944);
+
+    const u8 lu8PhysicalIndex = mu8GlobalToPhysicalEntityIndexMap[lGlobalEntityId.GetEntityIndex()];
+    if (lu8PhysicalIndex != KU8_INVALID_MAP)
+    {
+        lpOutPhysicsEntityId->Set(KU_ENTITYTYPE_TRAFFIC_VEHICLE, lu8PhysicalIndex, 0);
+        return true;
+    }
+    return false;
+}
 
 }   // namespace Vehicle
 }   // namespace BrnPhysics

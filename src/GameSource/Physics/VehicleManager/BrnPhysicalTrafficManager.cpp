@@ -15,7 +15,6 @@
 #define KAC_BRNPHYSICALTRAFFICVEHICLE_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnPhysicalTrafficVehicle.cpp"  // 0x82092028; this unit's own asserts: 0x820945F0
 #define BRN_PHYSICALTRAFFICMANAGER_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnPhysicalTrafficManager.cpp"
 #include "GameSource/Physics/VehicleManager/BrnPhysicalTrafficManager.h"
-#define CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\BrnPhysicalTrafficManager.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                        // CGS_ASSERT
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/VehiclePhysics.h"  // VehiclePhysics::AddAirRam / GetTransform / SetCrashing (full-physics body)
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"  // CreatePhysicalTrafficEvent (real layout) + ETrafficType
@@ -922,7 +921,7 @@ void PhysicalTrafficVehicle::SetArticulated(const CreatePhysicalTrafficEvent& lr
 //
 // Read off the asm, in order:
 //   0x825CAD28  assert idA's owner is TRAFFIC_VEHICLE (.cpp:3594)
-//   0x825CAD98  GetTrafficPhysicsEntityIDFromGlobalEntityID_Safe INLINED (its own h:944 bound
+//   0x825CAD98  GetPhysicsEntityIDFromGlobalEntityID_Safe INLINED (its own h:944 bound
 //               assert + the CgsEntityId.h:116 index assert): global index -> the physical slot
 //               through mu8GlobalToPhysicalEntityIndexMap. KU8_INVALID_MAP -> reject.
 //   0x825CAE28  `srwi r11, idBHigh, 24 ; bne -> return 1` -- when B is NOT the world, accept
@@ -953,23 +952,12 @@ bool PhysicalTrafficManager::ValidateTrafficContact(
     CGS_ASSERT_AT(lpContact->muVolumeInstanceIdA.GetEntityIDOwner() == KU_ENTITYTYPE_TRAFFIC_VEHICLE,
                "lpContact->muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 3594); // .cpp:3594
 
-    // The traffic manager's header-inline Safe lookup (DWARF h:239) as ARTIST inlines it here
-    // (0x825CAD58..0x825CADF4); the locals are DWARF's (cpp:3597 / :3598 / :3605).
+    // The locals are DWARF's (cpp:3597 / :3598 / :3605); the Safe lookup is the traffic manager's own
+    // header-inline member (DWARF h:303), which ARTIST inlines here (0x825CAD58..0x825CADF4).
     const CgsSceneManager::EntityId lTrafficGlobalEntityId = lpContact->muVolumeInstanceIdA.GetEntityId();   // cpp:3597
     CgsSceneManager::EntityId lTrafficPhysicsEntityId = CgsSceneManager::K_INVALID_ENTITY_ID;                // cpp:3598
-    bool lbTrafficIsAlive;                                                                                    // cpp:3605
-    CGS_ASSERT_AT(lTrafficGlobalEntityId.GetEntityIndex() < sizeof(mu8GlobalToPhysicalEntityIndexMap),
-                  "lGlobalEntityId.GetEntityIndex() < sizeof(mu8GlobalToPhysicalEntityIndexMap)", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 944);
-    const u8 lu8PhysicalIndex = mu8GlobalToPhysicalEntityIndexMap[lTrafficGlobalEntityId.GetEntityIndex()];
-    if (lu8PhysicalIndex != KU8_INVALID_MAP)
-    {
-        lTrafficPhysicsEntityId.Set(KU_ENTITYTYPE_TRAFFIC_VEHICLE, lu8PhysicalIndex, 0);
-        lbTrafficIsAlive = true;
-    }
-    else
-    {
-        lbTrafficIsAlive = false;
-    }
+    const bool lbTrafficIsAlive =
+        GetPhysicsEntityIDFromGlobalEntityID_Safe(lTrafficGlobalEntityId, &lTrafficPhysicsEntityId);          // cpp:3605
     if (!lbTrafficIsAlive)
     {
         return false;
@@ -1000,9 +988,6 @@ bool PhysicalTrafficManager::ValidateTrafficContact(
     // CalculateNewWheelPlane then sets the flag.
     if (lpBody->AreAnyWheelsDetatched())
     {
-        // [DIAG] BRN_TRAFFIC_DIAG -- NOT IN THE X360 BINARY. Capped dispatch witness for the
-        // G32-D1 arm (tests/FxTraffic2WheelsDetachedLive.ps1). DELETE-WHEN-STABLE.
-        static s32 siDiagLinesLeft = 8;
         return true;
     }
 

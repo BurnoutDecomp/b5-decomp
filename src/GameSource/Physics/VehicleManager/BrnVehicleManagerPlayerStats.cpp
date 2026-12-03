@@ -29,7 +29,6 @@
 // All member access is BY NAME against the §7 layout in BrnVehicleManager.h (offsets there are
 // asm-proven). Every literal/constant below is taken from the X360 asm (a stored immediate / cmp
 // operand) -- no fabricated constants.
-#define CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\BrnPhysicalTrafficManager.h"
 static const char KAC_ARTIST_ASSERT_FILE[] =
     "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnVehicleManager.cpp";
 static const char KAC_ARTIST_ASSERT_HEADER[] =
@@ -44,18 +43,9 @@ namespace Vehicle
     // pseudocode renders the multiplier as the literal 0.1, which is the recovered rodata value.
     static const f32 KF_STAT_STRENGTH_SCALE = 0.1f;   // X360 flt_82004014 == 0.1f
 
-    // The "no physical vehicle" sentinel stored in the global->physical index map (asm cmplwi 0x7F).
-    static const unsigned char KU8_NO_PHYSICAL_VEHICLE = 127;   // 0x7F
-
-    // The largest valid GLOBAL traffic entity index (asm cmplwi 0x258 -> assert idx < 600).
-    static const u32 KU_MAX_GLOBAL_TRAFFIC_ENTITY_INDEX = 600;  // sizeof(map) == 0x258
-
     // EntityId packing: the entity index occupies bits 10..23, the owner/type occupies bits 24..31.
-    // GetTrafficPhysicsEntityIDFromGlobalEntityID_Safe re-encodes (physicalIndex << 10) | 0x2000000;
-    // the 0x2000000 type bits == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE (owner byte 2). Matches the
-    // owner-byte tests (HIBYTE == 1 racecar, == 2 traffic) used by GetVehiclePhysi.
-    static const u32 KU_ENTITYTYPE_TRAFFIC_VEHICLE_BITS = 0x2000000u;  // asm oris r11, r11, 0x200
-    static const u32 KU_ENTITY_INDEX_SHIFT              = 10;
+    // Matches the owner-byte tests (HIBYTE == 1 racecar, == 2 traffic) used by GetVehiclePhysi.
+    static const u32 KU_ENTITY_INDEX_SHIFT             = 10;
     static const u32 KU_ENTITY_INDEX_MASK               = 0x3FFFu;     // 14 bits
     static const u32 KU_ENTITY_OWNER_RACECAR            = 1;           // HIBYTE == 1
     static const u32 KU_ENTITY_OWNER_TRAFFIC_VEHICLE    = 2;           // HIBYTE == 2
@@ -131,23 +121,10 @@ namespace Vehicle
     bool VehicleManager::GetTrafficPhysicsEntityIDFromGlobalEntityID_Safe(CgsSceneManager::EntityId lGlobalEntityId,
                                                                           CgsSceneManager::EntityId* lpOutPhysicsEntityId)
     {
-        // DWARF BrnVehicleManager.h:554. ARTIST's asserts name BrnPhysicalTrafficManager.h:943 / :944: the
-        // traffic manager's header-inline Safe lookup (DWARF h:239) is expanded here (as a member call the XDK
-        // keeps the 216 B body out of line, with its asserts removed it inlines it), its index built by
-        // EntityId::Set (CgsEntityId.h:116 at 0x825B4E6C). No local: the entity index is read through
-        // GetEntityIndex() at both uses.
-        CGS_ASSERT_AT(lpOutPhysicsEntityId != 0, "lpOutPhysicsEntityId != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 943);
-        CGS_ASSERT_AT(lGlobalEntityId.GetEntityIndex() < sizeof(mPhysicalTrafficManager.mu8GlobalToPhysicalEntityIndexMap),
-                      "lGlobalEntityId.GetEntityIndex() < sizeof(mu8GlobalToPhysicalEntityIndexMap)", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 944);
-
-        const unsigned char lu8PhysicalIndex =
-            mPhysicalTrafficManager.mu8GlobalToPhysicalEntityIndexMap[lGlobalEntityId.GetEntityIndex()];
-        if (lu8PhysicalIndex != KU8_NO_PHYSICAL_VEHICLE)
-        {
-            lpOutPhysicsEntityId->Set(KU_ENTITYTYPE_TRAFFIC_VEHICLE_BITS >> 24, lu8PhysicalIndex, 0);
-            return true;
-        }
-        return false;
+        // DWARF BrnVehicleManager.h:554: a forward to the traffic manager's header-inline lookup (DWARF
+        // BrnPhysicalTrafficManager.h:303; its asserts name that header at :943 / :944). ARTIST inlines the
+        // body here (0x825B4DE0..0x825B4EB4); the call below is the DWARF member.
+        return mPhysicalTrafficManager.GetPhysicsEntityIDFromGlobalEntityID_Safe(lGlobalEntityId, lpOutPhysicsEntityId);
     }
 
     // -------------------------------------------------------------------------------------------
