@@ -6,16 +6,7 @@ namespace CgsResource
 {
     // BaseResourcePtr::BaseResourcePtr (ARTIST 0x82204E20) is header-inline: CgsResourcePtr.h.
 
-    // ARTIST821F1E18.
-    BaseResourcePtr::~BaseResourcePtr()
-    {
-        BaseResourcePtr* lpNext = mpNext;
-        if (lpNext != 0) lpNext->mpPrev = mpPrev;
-        BaseResourcePtr* lpPrev = mpPrev;
-        if (lpPrev != 0) lpPrev->mpNext = mpNext;
-        mpNext = this;
-        mpPrev = this;
-    }
+    // BaseResourcePtr::~BaseResourcePtr (ARTIST 0x821F1E18) is header-inline: CgsResourcePtr.h.
 
     void BaseResourcePtr::GetResource(SmallResource* lpResource) const
     {
