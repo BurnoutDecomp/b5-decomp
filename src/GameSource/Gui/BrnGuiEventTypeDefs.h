@@ -3285,6 +3285,21 @@ CGS_STATIC_ASSERT((offsetof(GuiEventOfflinePostEvent::OfflinePostEventData, mBea
               "OfflinePostEventData slot drift vs the X360 loads (0x2278/0x2288/0x2290/0x2298/"
               "0x22A8/0x2318/0x2328/0x2330 with the record based at 0x2278)");
 
+// DWARF BrnGuiEventTypeDefs.h:2795 / :2809: the crash-nav map's two icon-selection events,
+// GuiEvent<542> / GuiEvent<543> on the PS3 and ids 557 / 558 on the X360 (the explicit
+// OutputViewState / OutputInternalState instances 0x824C2FA0 / 0x82493D98 / 0x82493DE8 queue a
+// 4-byte payload, record 16, under those ids). The empty GuiEvent<N> base adds no storage, so
+// each is its single member.
+struct GuiEventFilterEventIcons : public CgsGui::GuiEvent<557>
+{
+    BrnProgression::RaceEventData::EModeType meModeToFilter;   // h:2797
+};
+
+struct GuiEventSetInspectedEventIcon : public CgsGui::GuiEvent<558>
+{
+    u32 muInspectedEventID;   // h:2811
+};
+
 // ===================================================================================
 // The CRASH-NAV MAP status payloads -- ids 560 / 561 / 562. DWARF home:
 // BrnGuiEventTypeDefs.h:2840 / :2856 / :2871 (this file), so they are homed here rather

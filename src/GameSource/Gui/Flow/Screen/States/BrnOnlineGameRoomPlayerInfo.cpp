@@ -1675,6 +1675,7 @@ namespace BrnGui
 #include "GameShared/GameClasses/Gui/CgsGuiEvent.h"                       // CgsGui::GuiEvent<N>
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiStateInterface.h"  // StateInterface out-queue
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"          // CgsModule::Event / AddEvent
+#include "GameSource/Gui/BrnGuiEventTypeDefs.h"                           // BrnGui::GuiEventSetInspectedEventIcon
 
 namespace BrnGui
 {
@@ -1705,31 +1706,11 @@ namespace BrnGui
             s32 miButtonId;   // +0x04
         };
 
-        // ---- out-queue wire record ----------------------------------------------------
-        // The X360 stack-builds { 4, 558, 12, 0 } and AddEvent()s it with size 16 on
-        // channels 41 and 42. Event 558 is the "set inspected event icon" view-state
-        // event (a single 4-byte payload word == the event id being inspected, zero here
-        // to clear it) -- its declaration lives in BrnGuiDemangledEventTypes.h, which
-        // cannot be included alongside BrnGuiEventTypeDefs.h (they hard-collide on four
-        // types), so this TU carries the file-local wire view, the same accommodation
-        // BrnInGame.cpp and BrnCarSelectMain_wG_02.cpp make.
-        //
-        // The two header words are HOST expressions, not the console's baked immediates:
-        // the payload size is sizeof(the payload word) and the payload offset is the host
-        // sizeof of the 3-word GuiEvent header (12 on the X360, and 12 here too because
-        // CgsModule::Event is empty -- but written as sizeof so it tracks the host layout).
-        typedef CgsGui::GuiEvent<558> SetInspectedEventIconHeader;
-
-        struct GuiEventSetInspectedEventIconWire : public SetInspectedEventIconHeader
-        {
-            u32 muEventID;   // +0x0C (X360 stores 0)
-
-            explicit GuiEventSetInspectedEventIconWire(u32 luEventID)
-                : muEventID(luEventID)
-            {
-            }
-            GuiEventSetInspectedEventIconWire() {}
-        };
+        // ---- out-queue event ----------------------------------------------------------
+        // The map-substate zoom-out release posts GuiEventSetInspectedEventIcon (id 558, DWARF
+        // BrnGuiEventTypeDefs.h:2809, local lInspectedIconEvent at BrnOnlineGameRoomPlayerInfo.cpp:2352)
+        // on the view-state and the internal-state channels; the type is homed in
+        // BrnGuiEventTypeDefs.h.
     }
 
     // ---- HandleControllerInputPressed @ 0x824AF018 ---------------------------------
@@ -1810,10 +1791,11 @@ namespace BrnGui
         {
             muInspectingEventID = 0;
 
-            GuiEventSetInspectedEventIconWire lClearInspected(0);
-            mpStateInterface->OutputViewState(lClearInspected);      // X360 record size 16
+            GuiEventSetInspectedEventIcon lInspectedIconEvent;
+            lInspectedIconEvent.muInspectedEventID = 0;
+            mpStateInterface->OutputViewState(lInspectedIconEvent);      // X360 record size 16
 
-            mpStateInterface->OutputInternalState(lClearInspected);      // X360 record size 16
+            mpStateInterface->OutputInternalState(lInspectedIconEvent);      // X360 record size 16
         }
 
         // r4 == 1 == E_ZOOMFACTOR_MEDIUM, f1 == flt_82001CC0 == 0.0f, r6 == 0.

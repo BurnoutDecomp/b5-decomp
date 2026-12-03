@@ -94,7 +94,7 @@
 #include "GameSource/Network/SharedIO/BrnNetworkModuleInGamePlayerStatusInterface.h"  // InGamePlayerStatusData
 #include "SharedClasses/Gui/SatNav/BrnMapUtils.h"                         // BrnGui::MapTransform
 
-#include <cstring>   // std::memcpy (the GuiEventFilterEventIcons payload word)
+#include <cstring>   // std::memcpy
 
 // includes folded in from the BrnCrashNavMap_w*.cpp partfiles (2026-09-15)
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiComponent.h"       // GuiComponent::GetName
@@ -566,16 +566,12 @@ namespace BrnGui
             mbSelectDriveThrus = true;    // stb 1, +0x6083
 
             {
-                // The only arm that publishes a filter event. GuiEventFilterEventIcons is
-                // wire id 557 with a FOUR-BYTE payload (the homed catalogue type models it
-                // as `u8 maData[4]`), and the X360 stores the game-mode word straight into
-                // it (`stw r3, var_50` @0x824CC148) before handing the object to
-                // OutputViewState. Copied in by name rather than by a fork of the payload
-                // type; FLAG: the catalogue entry has no field names.
+                // The only arm that publishes a filter event: DWARF lFilterEvent
+                // (BrnCrashNavMap.cpp:1590), GuiEventFilterEventIcons::meModeToFilter
+                // (BrnGuiEventTypeDefs.h:2797), stored before OutputViewState
+                // (`stw r3, var_50` @0x824CC148).
                 GuiEventFilterEventIcons lFilterEvent;
-                const s32 liGameModeType =
-                    static_cast<s32>(mCrashNavPanel.GetPanelActiveGameModeType());
-                std::memcpy(lFilterEvent.maData, &liGameModeType, sizeof(liGameModeType));
+                lFilterEvent.meModeToFilter = mCrashNavPanel.GetPanelActiveGameModeType();
                 mpStateInterface->OutputViewState(lFilterEvent);
             }
 

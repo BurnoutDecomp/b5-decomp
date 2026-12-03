@@ -49,7 +49,7 @@
 #include "GameSource/Gui/SatNav/BrnMainMap.h"                             // MainMapComponent::SetZoom / SnapToLocation
 #include "GameSource/Gui/SatNav/BrnMapIconManager.h"                      // BrnGui::MapIconManager
 
-#include <cstring>   // std::memcpy (the id-457 audio re-post + the inspected-icon payload)
+#include <cstring>   // std::memcpy (the id-457 audio re-post)
 
 namespace BrnGui
 {
@@ -554,10 +554,10 @@ namespace BrnGui
 
                 // Wire id 558, 4-byte payload, posted on BOTH the view-state (41) and the
                 // internal-state (42) channels from the same stack word.
-                GuiEventSetInspectedEventIcon lInspected;
-                std::memcpy(lInspected.maData, &luEventId, sizeof(luEventId));
-                mpStateInterface->OutputViewState<GuiEventSetInspectedEventIcon>(lInspected);
-                mpStateInterface->OutputInternalState<GuiEventSetInspectedEventIcon>(lInspected);
+                GuiEventSetInspectedEventIcon lInspectedIconEvent;
+                lInspectedIconEvent.muInspectedEventID = luEventId;
+                mpStateInterface->OutputViewState<GuiEventSetInspectedEventIcon>(lInspectedIconEvent);
+                mpStateInterface->OutputInternalState<GuiEventSetInspectedEventIcon>(lInspectedIconEvent);
 
                 meCursorMode = E_CURSORMODE_INSPECTING_ICONS;   // `li r11, 2 ; stw 0x5F50`
             }
@@ -614,11 +614,10 @@ namespace BrnGui
             // the same { 4, 558, 12, 0 } record on channel 41 and again on channel 42.
             muInspectingEventID = 0;
 
-            GuiEventSetInspectedEventIcon lInspected;
-            const u32 luNone = 0;
-            std::memcpy(lInspected.maData, &luNone, sizeof(luNone));
-            mpStateInterface->OutputViewState<GuiEventSetInspectedEventIcon>(lInspected);
-            mpStateInterface->OutputInternalState<GuiEventSetInspectedEventIcon>(lInspected);
+            GuiEventSetInspectedEventIcon lInspectedIconEvent;
+            lInspectedIconEvent.muInspectedEventID = 0;
+            mpStateInterface->OutputViewState<GuiEventSetInspectedEventIcon>(lInspectedIconEvent);
+            mpStateInterface->OutputInternalState<GuiEventSetInspectedEventIcon>(lInspectedIconEvent);
 
             mMainMapComponent.SetZoom(MainMapComponent::E_ZOOMFACTOR_MEDIUM,
                                       KF_MAP_ZOOM_UNUSED_CUSTOM, false);

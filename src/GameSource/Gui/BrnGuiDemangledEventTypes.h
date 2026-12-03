@@ -1411,8 +1411,8 @@ namespace BrnGui
     // ============================================================================
     // GuiEventPerformOnlineMainMenuOption (id 284) and GuiEventPerformOnlinePauseOption (id 283) are owned by
     // BrnGuiEventTypeDefs.h (DWARF meMainMenuOption / mePauseOption).
-    struct GuiEventFilterEventIcons { u8 maData[4]; s32 GetEventType() const { return 557; } };  // id 557 size 4
-    struct GuiEventSetInspectedEventIcon { u8 maData[4]; s32 GetEventType() const { return 558; } };  // id 558 size 4 (OutputViewState + OutputInternalState)
+    // GuiEventFilterEventIcons (557) / GuiEventSetInspectedEventIcon (558): DWARF BrnGuiEventTypeDefs.h:2795 / :2809,
+    // homed in BrnGuiEventTypeDefs.h.
     // DWARF BrnGuiEventTypeDefs.h:2049..2051: GuiEvent<212> on PS3, id 214 on the X360.
     struct GuiEventShowHideBoostBar : public CgsGui::GuiEvent<214>
     {

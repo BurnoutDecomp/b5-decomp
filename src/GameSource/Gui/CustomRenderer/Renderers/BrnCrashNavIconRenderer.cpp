@@ -737,14 +737,22 @@ void CrashNavIconRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEven
     }
 
     case KI_EVENT_FILTER_EVENT_ICONS:
-        // GuiEventFilterEventIcons -- a single mode word into +0x3034.
-        meGameModeFilter = static_cast<s32>(*reinterpret_cast<const u32*>(lpEvent));
+    {
+        // DWARF lpFilterEventIcons (cpp:428): the mode word into +0x3034.
+        const GuiEventFilterEventIcons* lpFilterEventIcons =
+            reinterpret_cast<const GuiEventFilterEventIcons*>(lpEvent);
+        meGameModeFilter = lpFilterEventIcons->meModeToFilter;
         break;
+    }
 
     case KI_EVENT_SET_INSPECTED_ICON:
-        // GuiEventSetInspectedEventIcon -- a single id word into +0x148.
-        muInspectedEventID = *reinterpret_cast<const u32*>(lpEvent);
+    {
+        // DWARF lpInspectedEventIcon (cpp:436): the id word into +0x148.
+        const GuiEventSetInspectedEventIcon* lpInspectedEventIcon =
+            reinterpret_cast<const GuiEventSetInspectedEventIcon*>(lpEvent);
+        muInspectedEventID = lpInspectedEventIcon->muInspectedEventID;
         break;
+    }
 
     case KI_EVENT_SET_HOVERED_ICON:
     {
