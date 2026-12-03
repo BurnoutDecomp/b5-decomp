@@ -1,0 +1,26 @@
+#pragma once
+
+// rwmath 1.02.00 rw/math/vpu/detail/trig_operation_inline.h (LegacySrc ps3/ppu/trig_operation_inline.h:48 returns
+// VecFloat(acosf4(a.mV)); DecFIGS trig_operation_inline.h:48 declares ACos(VecFloat)). The Xenon platform maths
+// function for the same four-lane arc cosine is the XDK's XMVectorACos: ARTIST BehaviourFailsafe::Update clamps the
+// dot product with vmaxfp128 / vminfp128 into v1 and branches `bl XMVectorACos` (0x821F0980) with no float round trip,
+// then keeps the VecFloat result in a vector register (vmr128 at 0x822297F4, negated by vxor128 at 0x82229814).
+// The SDK declares the operation always_inline.
+
+#include <xboxmath.h>
+
+#include "SDKs/EATech/include/rw/math/vpu/vec_float.h"
+
+namespace rw
+{
+namespace math
+{
+namespace vpu
+{
+    __forceinline VecFloat ACos(VecFloat::InParam a)
+    {
+        return VecFloat(::XMVectorACos(a.mV));
+    }
+}
+}
+}
