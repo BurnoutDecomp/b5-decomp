@@ -29,6 +29,9 @@ Name::HashNode* Name::HashTable::sapHashNode[32] = { 0 };
 Name::HashNode  Name::HashTable::saNodes[2048]   = { };
 u32             Name::HashTable::su32CurrentNode = 0;
 
+// CgsCommon.h:729. ARTIST 0x82C64F20: the static initializer calls MakeHash on the empty literal.
+const Name K_NULL_NAME("");
+
 // ---- Interning-table sizing constants ---------------------------------------
 // FLAG: KU_HASH_NODES_AVAILABLE (2048) is the node-pool cap -- the X360 `cmplwi
 // r8, 0x800` guard and the `== 2048` overflow test. The overflow message names

@@ -9,6 +9,7 @@
 #include "GameSource/Gui/BrnGuiCache.h"                                   // BrnGui::GuiCache
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                           // BrnGui::GuiOverlayRequest
 #include "GameSource/Gui/BrnGuiVideoEvents.h"                             // BrnGui::GuiEventPlayVideo/StopVideo (508/509, the attract loop)
+#include "GameSource/Gui/BrnGuiShared.h"                                   // KPC_MENU_MUSIC_STREAM_NAME
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"                // CgsDev::Log (diag probe)
 #include "GameSource/Game/BrnGameModule.hpp"
 #include "GameSource/Game/X360/BrnSystemHWX360.h"
@@ -466,7 +467,7 @@ namespace BrnGui
             {
                 // GuiEventPlayMusicOnMenuStream { hash = MakeHash("GunsAndRoses") } (ch via OutputGuiEvent).
                 CgsGui::GuiEventPlayMusicOnMenuStream lMusic;
-                lMusic.muStreamNameHash = CgsSound::Playback::Name::MakeHash("Guns_And_Roses");
+                lMusic.muStreamNameHash = CgsSound::Playback::Name::MakeHash(KPC_MENU_MUSIC_STREAM_NAME);
                 lMusic.mbFlagA = false;
                 lMusic.mbFlagB = false;
                 mpStateInterface->OutputGuiEvent(lMusic);
@@ -556,12 +557,10 @@ namespace BrnGui
                 CGS_ASSERT_AT(muCurrentAttractMovieIdx < 1u, "muCurrentAttractMovieIdx<ATTRACT_MOVIE_COUNT", CGS_ARTIST_FILE, 453);
                 BrnGui::GuiEventPlayVideo lPlay;
                 lPlay.mVideo.Prepare();
-                lPlay.mVideo.mVideoResourceId = static_cast<u32>(CgsResource::ID::HashString(
-                    reinterpret_cast<const u8*>(KAAC_ATTRACT_MOVIE[muCurrentAttractMovieIdx])));
+                lPlay.mVideo.mVideoResourceId.Construct(KAAC_ATTRACT_MOVIE[muCurrentAttractMovieIdx]);
                 // ARTIST 0x82477B48..50 stores the sound-name hash alongside the
                 // resource id. A null sound name requests a stop instead of audio.
-                lPlay.mVideo.mSoundStreamName = static_cast<u32>(CgsSound::Playback::Name::MakeHash(
-                    KAAC_ATTRACT_MOVIE[muCurrentAttractMovieIdx]));
+                lPlay.mVideo.mSoundStreamName = CgsSound::Playback::Name(KAAC_ATTRACT_MOVIE[muCurrentAttractMovieIdx]);
                 lPlay.mVideo.mbKeepMemoryWhenFinished = false;
                 mpStateInterface->OutputGuiEvent<BrnGui::GuiEventPlayVideo>(lPlay);
             }

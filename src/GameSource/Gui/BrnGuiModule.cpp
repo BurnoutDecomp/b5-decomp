@@ -1663,7 +1663,7 @@ void GuiModule::Destruct()
             lVideo.Copy(&mMovieManager.GetPlayingMovieDefinition());
             mMovieManager.SetState(MovieManager::E_MOVIEMANAGERSTATE_WAITING_FOR_AUDIO);
             CgsGui::GuiEventPlayMusicOnMenuStream lMusic;
-            lMusic.muStreamNameHash = lVideo.mSoundStreamName;
+            lMusic.muStreamNameHash = static_cast<u32>(lVideo.mSoundStreamName.GetValue());
             lMusic.mbFlagA = false;
             lMusic.mbFlagB = lVideo.mbDisableCustomSoundtracks;
             lpOutput->AddGuiOutEvent(lMusic);

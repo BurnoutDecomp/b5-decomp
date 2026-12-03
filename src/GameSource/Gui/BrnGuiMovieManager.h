@@ -7,6 +7,8 @@
 #include "GameShared/GameClasses/Graphics/Resources/CgsVideoDataResource.h"  // CgsResource::VideoDataResource
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"           // CgsResource::ResourcePtr
 #include "GameShared/GameClasses/System/Resource/CgsResourcePool.h"          // CgsResource::Pool (holds VIDEOLIST.BUNDLE)
+#include "GameShared/GameClasses/System/Resource/CgsResourceID.h"            // CgsResource::ID (VideoDefinition::mVideoResourceId)
+#include "GameShared/GameClasses/Sound/Playback/CgsCommon.h"                  // CgsSound::Playback::Name (VideoDefinition::mSoundStreamName)
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"             // CgsModule::Event, VariableEventQueue
 #include "GameSource/Gui/BrnGuiMovieAllocator.h"
 #include "GameShared/GameClasses/Module/CgsBaseEventReceiverQueue.h" // original reply receiver
@@ -46,8 +48,11 @@ namespace BrnGui
             // crossfade, and "muField20" was the second. Harmless while nothing wrote a
             // sound name; not harmless since the producers started (F-P8b-5).
             rw::math::vpu::Vector4 mv4Rectangle;   // +0x00 (left/top/right/bottom)
-            u64  mVideoResourceId;                // +0x10 VideoDataResource id, 64-bit (0 = none)
-            u32  mSoundStreamName;                // +0x18 CgsSound::Playback::Name::MakeHash of the video name
+            // DWARF BrnGuiMovieManager.h:173 / :174 type these as the classes ID and Name, not integers: Name has a
+            // user copy constructor, so the implicit VideoDefinition copy is member-wise (vector, id, name, ...) as
+            // ARTIST's OutputGuiEvent<GuiEventPlayVideo / StopVideo> 0x82476C68 / 0x82476CF8 copy it, not one block copy.
+            CgsResource::ID mVideoResourceId;     // +0x10 VideoDataResource id, 64-bit (0 = none)
+            CgsSound::Playback::Name mSoundStreamName;   // +0x18 CgsSound::Playback::Name::MakeHash of the video name
             s32  miCrossfadeInFrames;             // +0x1C
             s32  miCrossfadeOutFrames;            // +0x20
             bool mbPreload;                       // +0x24
@@ -56,6 +61,21 @@ namespace BrnGui
 
             void Construct();
             void Prepare();                       // X360 VideoDefinition::Prepare = reset to defaults
+            // DWARF BrnGuiMovieManager.h:161: the eight-argument overload, header-inline (ARTIST has no out-of-line
+            // copy; Copy 0x824EAFD8 loads all eight values first and stores them in this body's order).
+            void Prepare(CgsResource::ID lVideoResourceId, CgsSound::Playback::Name lSoundStreamName, bool lbPreload,
+                bool lbKeepMemoryWhenFinished, bool lbDisableCustomSoundtracks, rw::math::vpu::Vector4 lv4Rectangle,
+                s32 liCrossfadeInFrames, s32 liCrossfadeOutFrames)
+            {
+                mVideoResourceId = lVideoResourceId;
+                mSoundStreamName = lSoundStreamName;
+                mv4Rectangle = lv4Rectangle;
+                miCrossfadeOutFrames = liCrossfadeOutFrames;
+                miCrossfadeInFrames = liCrossfadeInFrames;
+                mbDisableCustomSoundtracks = lbDisableCustomSoundtracks;
+                mbKeepMemoryWhenFinished = lbKeepMemoryWhenFinished;
+                mbPreload = lbPreload;
+            }
             void Release();
             void Copy(const VideoDefinition* lpOther);
         };
@@ -117,9 +137,9 @@ namespace BrnGui
         void Render(CgsGraphics::Im2dRenderBuffer* lpIm2dRenderBuffer);
         void RecvEvent(const CgsModule::Event* lpEvent, s32 liEventId);
 
-        u64  GetPlayingMovie() const { return mPlayingMovie.mVideoResourceId; }
-        u64  GetQueuedMovie() const  { return mQueuedMovie.mVideoResourceId; }
-        bool IsMovieQueued() const   { return mQueuedMovie.mVideoResourceId != 0; }
+        u64  GetPlayingMovie() const { return mPlayingMovie.mVideoResourceId.GetHash(); }
+        u64  GetQueuedMovie() const  { return mQueuedMovie.mVideoResourceId.GetHash(); }
+        bool IsMovieQueued() const   { return mQueuedMovie.mVideoResourceId.GetHash() != 0; }
         // ARTIST @0x824F7808: the GuiModule polls this (PreWorldUpdate) while the manager is in
         // REQUESTING_MOVIEDATARESOURCE -- it advances the state to WAITING_FOR_MOVIEDATARESOURCE and
         // returns the queued video's resource ID (else a default-name hash). NON-const (mutates state).

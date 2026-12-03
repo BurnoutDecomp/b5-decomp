@@ -1597,29 +1597,32 @@ namespace BrnGui
     {
         CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 3433);     // cpp:3433
 
-        if (!mResults.mbHasRankedUp)
-            return false;
+        // DWARF :3435 lbShowCredits (ARTIST 0x824C5C7C `li r28, 0`, returned at 0x824C5D0C / 0x824C5D18).
+        bool lbShowCredits = false;
+        if (mResults.mbHasRankedUp && !mpGuiCache->IsPostEventPresentationSuppressed())
+        {
+            // The last rank's index: the rank table's length minus one (`lwz r11, 0x14(r3)` on the
+            // ProgressionData -- the same word ProgressionManager::GetProgressionRank clamps with,
+            // which is what pins it as muProgressionRankCount rather than a rank value).
+            // DWARF :3442 liRankCount, :3443 liBurnoutLicenseRank, :3448 lbJustHitOneHundred.
+            const s32 liRankCount = static_cast<s32>(
+                mpGuiCache->GetWorldDataController()->GetProgressionData()->GetProgressionRankCount());
+            const s32 liBurnoutLicenseRank = liRankCount - 1;
+            CGS_ASSERT_AT(liBurnoutLicenseRank > 0, "liBurnoutLicenseRank > 0", CGS_ARTIST_FILE, 3444);   // cpp:3444
 
-        if (mpGuiCache->IsPostEventPresentationSuppressed())
-            return false;
-
-        // The last rank's index: the rank table's length minus one (`lwz r11, 0x14(r3)` on the
-        // ProgressionData -- the same word ProgressionManager::GetProgressionRank clamps with,
-        // which is what pins it as muProgressionRankCount rather than a rank value).
-        const s32 liBurnoutLicenseRank = static_cast<s32>(
-            mpGuiCache->GetWorldDataController()->GetProgressionData()
-                ->GetProgressionRankCount()) - 1;
-        CGS_ASSERT_AT(liBurnoutLicenseRank > 0, "liBurnoutLicenseRank > 0", CGS_ARTIST_FILE, 3444);   // cpp:3444
-
-        if (mResults.miPlayerNewRank != liBurnoutLicenseRank && !mResults.mbCompletedLastRank)
-            return false;
-
-        CgsGui::GuiEventPlayMusicOnMenuStream lMusicEvent;
-        lMusicEvent.muStreamNameHash = static_cast<u32>(CgsSound::Playback::Name::MakeHash("Guns_And_Roses"));
-        lMusicEvent.mbFlagA = true;
-        lMusicEvent.mbFlagB = false;
-        mpStateInterface->OutputGuiEvent(lMusicEvent);
-        return true;
+            const bool lbJustHitOneHundred = mResults.mbCompletedLastRank;
+            if (mResults.miPlayerNewRank == liBurnoutLicenseRank || lbJustHitOneHundred == true)
+            {
+                lbShowCredits = true;
+                CgsGui::GuiEventPlayMusicOnMenuStream lPlayStartScreenMusicEvent;   // DWARF :3460
+                lPlayStartScreenMusicEvent.muStreamNameHash =
+                    static_cast<u32>(CgsSound::Playback::Name::MakeHash(KPC_MENU_MUSIC_STREAM_NAME));
+                lPlayStartScreenMusicEvent.mbFlagA = true;
+                lPlayStartScreenMusicEvent.mbFlagB = false;
+                mpStateInterface->OutputGuiEvent(lPlayStartScreenMusicEvent);
+            }
+        }
+        return lbShowCredits;
     }
 
     // -----------------------------------------------------------------------------------

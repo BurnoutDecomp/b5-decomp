@@ -174,7 +174,7 @@ void CreditsTextRenderer::RecalculateParagraphs()
             }
             else
             {
-                CGS_FAIL("Invalid type of credits to render : ");
+                CGS_FAIL_STREAM_AT("Invalid type of credits to render : " << meCreditsType << "\n", CGS_ARTIST_FILE, 475);
                 lpcTitleFmtSel  = lpcTitleFmt;
                 lpcDetailFmtSel = lpcDetailFmt;
             }

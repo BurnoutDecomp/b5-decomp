@@ -51,6 +51,11 @@ public:
     // CgsCommon.h:140; a named copy preserves the X360 by-value pointer ABI.
     Name(const Name& lkrOther) : mHash(lkrOther.mHash) {}
 
+    // CgsCommon.h:148. The DWARF declares the copy assignment (the compiler-made one would be trivial), so a
+    // struct holding a Name copies member by member: ARTIST's OutputGuiEvent<GuiEventPlayVideo / StopVideo>
+    // (0x82476C68 / 0x82476CF8) copy the VideoDefinition vector, id, name, ... one at a time.
+    Name& operator=(const Name& lkrOther) { mHash = lkrOther.mHash; return *this; }
+
     // CgsCommon.h. Construct a Name directly from a raw interned value (a 32-bit
     // Ident). FLAG: ADDITIVE home-grow for the sound-playback Module CreateVoice TU,
     // which builds a Name from a raw submix-name word (the X360 passes the raw u32 as
@@ -149,6 +154,11 @@ private:
 
 // CgsCommon.h:389. Stream a Name as its hash (hex) followed by its interned string.
 CgsDev::StrStreamBase& operator<<(CgsDev::StrStreamBase& lrStream, const Name& lkrName);
+
+// CgsCommon.h:729 (DWARF `extern const Name K_NULL_NAME`). ARTIST's dynamic initializer 0x82C64F20 stores
+// Name::MakeHash("") (the empty literal 0x820046A7) in 0x830082A8; the GUI loads it where it means "no stream"
+// (PostTitleScreenLoad::Update 0x8247E488, MovieManager::VideoDefinition::Prepare 0x824729C8).
+extern const Name K_NULL_NAME;
 
 }
 }

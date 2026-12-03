@@ -99,9 +99,8 @@ namespace BrnGui
             // returns s32, and letting that widen directly turns every hash with bit 31 set
             // into 0xFFFFFFFF........ -- which matches nothing in the pool. (EAFranchise,
             // 0xF4DE3E5C, is exactly such a hash.)
-            lPlayEvent.mVideo.mVideoResourceId = static_cast<u64>(static_cast<u32>(
-                CgsResource::ID::HashString(reinterpret_cast<const u8*>(lpcName))));
-            lPlayEvent.mVideo.mSoundStreamName  = static_cast<u32>(CgsSound::Playback::Name::MakeHash(lpcName));
+            lPlayEvent.mVideo.mVideoResourceId.Construct(lpcName);
+            lPlayEvent.mVideo.mSoundStreamName  = CgsSound::Playback::Name(lpcName);
             lPlayEvent.mVideo.mbKeepMemoryWhenFinished = lbKeepMemoryWhenFinished;
             lpStateInterface->OutputGuiEvent<BrnGui::GuiEventPlayVideo>(lPlayEvent);
         }

@@ -95,9 +95,8 @@ void Video::Update()
         {
             GuiEventPlayVideo lPlayVideo;
             lPlayVideo.mVideo.Prepare();
-            lPlayVideo.mVideo.mVideoResourceId = static_cast<u64>(static_cast<u32>(
-                CgsResource::ID::HashString(reinterpret_cast<const u8*>(KPC_VIDEO_NAME))));
-            lPlayVideo.mVideo.mSoundStreamName = static_cast<u32>(CgsSound::Playback::Name::MakeHash(KPC_VIDEO_NAME));
+            lPlayVideo.mVideo.mVideoResourceId.Construct(KPC_VIDEO_NAME);
+            lPlayVideo.mVideo.mSoundStreamName = CgsSound::Playback::Name(KPC_VIDEO_NAME);
             lPlayVideo.mVideo.mbKeepMemoryWhenFinished = false;
             mpStateInterface->OutputGuiEvent<GuiEventPlayVideo>(lPlayVideo);
             meSubState = E_SUBSTATE_VIDEO_PLAYING;

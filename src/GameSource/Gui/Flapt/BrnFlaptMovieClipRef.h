@@ -55,6 +55,14 @@ namespace BrnFlapt
         // paired zero stores of BaseOverlayState's reset path; DWARF declares both
         // on MovieClipRef -- BrnFlaptMovieClipRef.h:15). A ref is valid when it
         // points at a live instance; SetInvalid clears both handles.
+        // DWARF BrnFlaptMovieClipRef.h:61: header-inline (the finders inline it); its null assert is ARTIST's
+        // line 217 of this header under the baked absolute path (FindChildMovieClip 0x8246B9FC).
+        void Construct(BrnFlapt::MovieClipInstance* lpMovieClipInst, CgsGraphics::Im2dTransform* lpTransform)
+        {
+            CGS_ASSERT_AT(lpMovieClipInst != 0, "lpMovieClipInst", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gui\\flapt\\BrnFlaptMovieClipRef.h", 217);
+            mpMovieClipInst = lpMovieClipInst;
+            mpTransform = lpTransform;
+        }
         bool IsValid() const   { return NULL != mpMovieClipInst; }
         void SetInvalid()      { mpMovieClipInst = NULL; mpTransform = NULL; }
 

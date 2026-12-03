@@ -66,6 +66,8 @@ namespace BrnGui
         // therefore a shared global with its declaration in BrnGuiShared.h
         // (DWARF name: gGuiResourceIdentifier, BrnGuiShared.h:473) and its single
         // definition here, in the TU that owns the resource pump.
+        const char* KPC_MENU_MUSIC_STREAM_NAME = "Guns_And_Roses";   // ARTIST 0x82F2CE5C -> 0x820A9ADC
+
         const char* gGuiResourceIdentifier[E_GUI_RESOURCEID_NUM] =
         {
             "<LANG DATABASE>", "boostbarmask", "boostfirebody", "boostbarbackground",
@@ -3224,14 +3226,16 @@ namespace BrnGui
         // The cached slot->reel entry is the reel's address; find the reel index whose
         // StatusInterface::GetReel address matches it.
         const BrnReplays::Reel* lpReelForSlot = maReplayReelForSlot[liSlotIndex];
-        s32 liReelIndex = 0;
-        while (lpReelForSlot != mReplayStatusInterface.GetReel(liReelIndex))
+        s32 liReelIndex;
+        for (liReelIndex = 0; liReelIndex < 6; ++liReelIndex)
         {
-            if (++liReelIndex >= 6)
-            {
-                CGS_FAIL("Didn't find the reel thats requested");
+            if (lpReelForSlot == mReplayStatusInterface.GetReel(liReelIndex))
                 break;
-            }
+        }
+        if (liReelIndex >= 6)
+        {
+            CGS_FAIL_STREAM_AT("Didn't find the reel thats requested : " << liSlotIndex << "\n",
+                CGS_ARTIST_FILE, 4434);
         }
         return liReelIndex;
     }

@@ -1,12 +1,15 @@
 #include "GameSource/Gui/Flow/HUD/States/BrnPostTitleScreenLoad.h"
 
-#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT
+#include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_FAIL_AT / CGS_FAIL_STREAM_AT
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiStateInterface.h"
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"
 #include "GameSource/Gui/BrnGuiCache.h"            // BrnGui::GuiCache (the intro-video gate at +0x4B78)
 #include "GameSource/Gui/BrnGuiVideoEvents.h"
+#include "GameSource/Gui/BrnGuiShared.h"            // KPC_MENU_MUSIC_STREAM_NAME
 #include "GameShared/GameClasses/System/Resource/CgsResourceID.h"   // CgsResource::ID::HashString (video id)
 #include "GameShared/GameClasses/Sound/Playback/CgsCommon.h"        // CgsSound::Playback::Name::MakeHash
+
+#define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/HUD/States/BrnPostTitleScreenLoad.cpp"
 
 // BrnGui::PostTitleScreenLoad::GetResourcesToLoad, reconstructed from BURNOUT_X360_ARTIST.XEX
 // @ 0x825080B0 (semantic parity, not byte match).
@@ -59,11 +62,12 @@ namespace BrnGui
 
     void PostTitleScreenLoad::HandleIncomingEvents()
     {
+        // DWARF BrnPostTitleScreenLoad.cpp:203 lpEvent, :204 liEventSize, :205 liEventId.
         const CgsModule::Event* lpEvent;
         s32 liEventSize;
+        s32 liEventId;
 
-
-        for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+        for (liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
              lpEvent != 0;
              liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
         {
@@ -88,7 +92,7 @@ namespace BrnGui
                 break;
 
             default:
-                CGS_FAIL("Unhandled event");
+                CGS_FAIL_STREAM_AT("Unhandled event " << liEventId << "\n", CGS_ARTIST_FILE, 246);
                 break;
             }
         }
@@ -155,29 +159,33 @@ namespace BrnGui
             {
                 BrnGui::GuiEventPlayVideo lPlayEvent;
                 lPlayEvent.mVideo.Prepare();
-                lPlayEvent.mVideo.mVideoResourceId = static_cast<u32>(
-                    CgsResource::ID::HashString(reinterpret_cast<const u8*>("intro")));
+                lPlayEvent.mVideo.mVideoResourceId.Construct("intro");
                 // X360 @0x8247E430..438 stores MakeHash("intro") into the
                 // VideoDefinition sound-stream slot before posting event 508.
-                lPlayEvent.mVideo.mSoundStreamName = static_cast<u32>(
-                    CgsSound::Playback::Name::MakeHash("intro"));
+                lPlayEvent.mVideo.mSoundStreamName = CgsSound::Playback::Name("intro");
+                lPlayEvent.mVideo.mbKeepMemoryWhenFinished = false;
                 lPlayEvent.mVideo.mbDisableCustomSoundtracks = true;
 
-                PostCommand16<20>(mpStateInterface);   // loading screen down
+                // DWARF :107 lStopAptLoadingMovieEvent (ARTIST 0x8247E3B8..0x8247E3DC, inline {1, 20, 12}).
+                CgsGui::GuiEventStopAptLoadingMovie lStopAptLoadingMovieEvent;
+                mpStateInterface->OutputGuiEvent(lStopAptLoadingMovieEvent);
                 // X360 @0x8247E474..490 posts dword_830082A8. Its sole dynamic
                 // initializer hashes the empty string, which MakeHash returns as 0:
                 // stop the title/menu stream while the movie-owned stream is active.
-                MusicOnMenuStreamEvent lMusic; lMusic.muStreamNameHash = 0; lMusic.mbFlagA = false; lMusic.mbFlagB = false;
+                MusicOnMenuStreamEvent lMusic;
+                lMusic.muStreamNameHash = static_cast<u32>(CgsSound::Playback::K_NULL_NAME.GetValue());
+                lMusic.mbFlagA = false;
+                lMusic.mbFlagB = false;
                 mpStateInterface->OutputGuiEvent<MusicOnMenuStreamEvent>(lMusic);
                 mbVideoFinished = false;
                 mpStateInterface->OutputGuiEvent<BrnGui::GuiEventPlayVideo>(lPlayEvent);
                 meState = E_PLAYING_VIDEO;
-                if (mpInGuiEventQueue != 0)
-                    mpInGuiEventQueue->Clear();
+                mpInGuiEventQueue->Clear();
                 return;
             }
-            // No intro video: the phase completes immediately.
-            PostCommand16<70>(mpStateInterface);
+            // No intro video: the phase completes immediately (DWARF :125 GuiEvent<70> lEvent).
+            CgsGui::GuiEvent<70> lEvent;
+            mpStateInterface->OutputGuiEvent(lEvent);
             meState = E_FINISHED_VIDEO;
             break;
         }
@@ -186,12 +194,16 @@ namespace BrnGui
             if (!mbVideoFinished)
                 break;
             {
-                MusicOnMenuStreamEvent lMusic; lMusic.muStreamNameHash = CgsSound::Playback::Name::MakeHash("Guns_And_Roses");
+                MusicOnMenuStreamEvent lMusic;
+                lMusic.muStreamNameHash = CgsSound::Playback::Name::MakeHash(KPC_MENU_MUSIC_STREAM_NAME);
                 lMusic.mbFlagA = false; lMusic.mbFlagB = false;
                 mpStateInterface->OutputGuiEvent<MusicOnMenuStreamEvent>(lMusic);
             }
-            PostCommand16<19>(mpStateInterface);   // loading screen up
-            PostCommand16<70>(mpStateInterface);   // phase complete
+            // DWARF :149 lPlayAptLoadingMovieEvent, :153 GuiEvent<70> lEvent.
+            CgsGui::GuiEventPlayAptLoadingMovie lPlayAptLoadingMovieEvent;
+            mpStateInterface->OutputGuiEvent(lPlayAptLoadingMovieEvent);   // loading screen up
+            CgsGui::GuiEvent<70> lEvent;
+            mpStateInterface->OutputGuiEvent(lEvent);   // phase complete
             meState = E_FINISHED_VIDEO;
             break;
 
@@ -199,11 +211,10 @@ namespace BrnGui
             break;
 
         default:
-            CGS_FAIL("Invalid state");
+            CGS_FAIL_STREAM_AT("Invalid state " << meState << "\n", CGS_ARTIST_FILE, 167);
             break;
         }
 
-        if (mpInGuiEventQueue != 0)
-            mpInGuiEventQueue->Clear();
+        mpInGuiEventQueue->Clear();
     }
 }

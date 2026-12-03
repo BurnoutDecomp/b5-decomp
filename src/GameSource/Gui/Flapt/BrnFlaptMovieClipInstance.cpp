@@ -182,8 +182,7 @@ void MovieClipInstance::GetNthChild(u32 luChild, MovieClipRef* lpOutRef) const
     CGS_ASSERT_AT(luChild < mpMovieClip->muNumChildren,
                "luChild < mpMovieClip->muNumChildren", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1264);
 
-    lpOutRef->mpMovieClipInst = &mpaChildInstances[luChild];
-    lpOutRef->mpTransform     = &mpaTransforms[luChild];
+    lpOutRef->Construct(&mpaChildInstances[luChild], &mpaTransforms[luChild]);
 }
 
 void MovieClipInstance::FindChildMovieClip(u32 luNameHash,
@@ -200,14 +199,14 @@ void MovieClipInstance::FindChildMovieClip(u32 luNameHash,
     {
         if (mpMovieClip->mpaChildNames[luChild].muHash == luNameHash)
         {
-            lpOutRef->mpMovieClipInst = &mpaChildInstances[luChild];
-            lpOutRef->mpTransform = &mpaTransforms[luChild];
+            const u32 luTransform = luChild;   // DWARF :1060
+            lpOutRef->Construct(&mpaChildInstances[luChild], &mpaTransforms[luTransform]);
             return;
         }
     }
 
-    (void)lpcName;
-    CGS_FAIL("Unable to find child movieclip");
+    CGS_FAIL_STREAM_AT("Unable to find child movieclip with hash " << luNameHash << ", name " << lpcName
+                       << " in movieclip", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1065);
 }
 
 void MovieClipInstance::FindChildMovieClipOnFrame(u32 luNameHash,
@@ -228,14 +227,14 @@ void MovieClipInstance::FindChildMovieClipOnFrame(u32 luNameHash,
         if (mpMovieClip->mpaChildNames[luChild].muHash == luNameHash
             && (maxPlacedChildren[luChild / 32u] & luMask) != 0)
         {
-            lpOutRef->mpMovieClipInst = &mpaChildInstances[luChild];
-            lpOutRef->mpTransform = &mpaTransforms[luChild];
+            const u32 luTransform = luChild;   // DWARF :1134
+            lpOutRef->Construct(&mpaChildInstances[luChild], &mpaTransforms[luTransform]);
             return;
         }
     }
 
-    (void)lpcName;
-    CGS_FAIL("Unable to find child movieclip on frame");
+    CGS_FAIL_STREAM_AT("Unable to find child movieclip with hash " << luNameHash << ", name " << lpcName
+                       << " in movieclip", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1165);
 }
 
 void MovieClipInstance::FindChildTextField(u32 luNameHash,
@@ -264,8 +263,8 @@ void MovieClipInstance::FindChildTextField(u32 luNameHash,
         }
     }
 
-    (void)lpcName;
-    CGS_FAIL("Unable to find child textfield");
+    CGS_FAIL_STREAM_AT("Unable to find child textfield with hash " << luNameHash << ", name " << lpcName
+                       << " in movieclip", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1126);
 }
 
 bool MovieClipInstance::TryFindChildComponentRecursively(
@@ -276,19 +275,19 @@ bool MovieClipInstance::TryFindChildComponentRecursively(
 
     for (u32 luChild = 0; luChild < mpMovieClip->muNumChildren; ++luChild)
     {
-        MovieClipInstance& lrChild = mpaChildInstances[luChild];
         if (mpMovieClip->mpaChildNames[luChild].muHash == luNameHash)
         {
-            CGS_ASSERT((lrChild.mpMovieClip->mxFlags & 1u) != 0,
-                       "Found matching movieclip which is not a component");
-            lpOutRef->mpMovieClipInst = &lrChild;
-            lpOutRef->mpTransform = &mpaTransforms[luChild];
+            CGS_ASSERT_STREAM_AT((mpaChildInstances[luChild].mpMovieClip->mxFlags & 1u) != 0,
+                "Found a child movieclip with the right component name '" << lpcName
+                    << "', but it isn't a component.", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1203);
+            const u32 luTransform = luChild;   // DWARF :1180
+            lpOutRef->Construct(&mpaChildInstances[luChild], &mpaTransforms[luTransform]);
             return true;
         }
 
-        if ((lrChild.mpMovieClip->mxFlags & 1u) == 0
-            && lrChild.TryFindChildComponentRecursively(luNameHash,
-                                                        lpOutRef, lpcName))
+        if ((mpaChildInstances[luChild].mpMovieClip->mxFlags & 1u) == 0
+            && mpaChildInstances[luChild].TryFindChildComponentRecursively(luNameHash,
+                                                                           lpOutRef, lpcName))
         {
             return true;
         }
@@ -305,21 +304,22 @@ void MovieClipInstance::GetParent(MovieClipRef* lpOutRef)
     CGS_ASSERT_STREAM_AT(mpParentInstance->mpParentInstance != 0,
     "Tried to get the grandparent movieclip for a top-level movieclip", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1228);
 
-    MovieClipInstance* lpGrandParent = mpParentInstance->mpParentInstance;
-    CGS_ASSERT_AT(lpGrandParent->mpMovieClip != 0,
+    CGS_ASSERT_AT(mpParentInstance->mpParentInstance->mpMovieClip != 0,
                "mpParentInstance->mpParentInstance->mpMovieClip", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1229);
 
-    u32 luParentIndex = 0;
-    while (luParentIndex < lpGrandParent->mpMovieClip->muNumChildren
-           && &lpGrandParent->mpaChildInstances[luParentIndex] != mpParentInstance)
+    // DWARF :1206 luParentIndex, :1207 lpGrandParent, :1208 lpGrandParentClip.
+    MovieClipInstance* lpGrandParent = mpParentInstance->mpParentInstance;
+    const MovieClip* lpGrandParentClip = lpGrandParent->mpMovieClip;
+    u32 luParentIndex;
+    for (luParentIndex = 0; luParentIndex < lpGrandParentClip->muNumChildren; ++luParentIndex)
     {
-        ++luParentIndex;
+        if (&lpGrandParent->mpaChildInstances[luParentIndex] == mpParentInstance)
+            break;
     }
-    CGS_ASSERT_AT(luParentIndex != lpGrandParent->mpMovieClip->muNumChildren,
+    CGS_ASSERT_AT(luParentIndex != lpGrandParentClip->muNumChildren,
                "luParentIndex != lpGrandParentClip->muNumChildren", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1244);
 
-    lpOutRef->mpMovieClipInst = mpParentInstance;
-    lpOutRef->mpTransform = &lpGrandParent->mpaTransforms[luParentIndex];
+    lpOutRef->Construct(mpParentInstance, &lpGrandParent->mpaTransforms[luParentIndex]);
 }
 
 MovieClipInstance* MovieClipInstance::GetNthChild(u32 luChild) const

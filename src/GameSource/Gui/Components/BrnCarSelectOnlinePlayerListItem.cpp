@@ -18,6 +18,8 @@
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"
 #include <cstring>
 
+#define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnCarSelectOnlinePlayerListItem.cpp"
+
 namespace BrnGui
 {
     // BrnCarSelectOnlinePlayerListItem.cpp:23/24 (DWARF-named clip-name constants).
@@ -86,7 +88,7 @@ namespace BrnGui
         }
         else
         {
-            CGS_FAIL("Unhandled load notification : ");
+            CGS_FAIL_STREAM_AT("Unhandled load notification : " << lpacName << "\n", CGS_ARTIST_FILE, 147);
         }
     }
 

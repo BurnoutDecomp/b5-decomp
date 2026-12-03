@@ -132,6 +132,12 @@ namespace BrnGui
     // LicenseComponent::Update @0x8243C0B8, each of which turns its resource tuple's id
     // straight into the apt movie name it asks StateInterface::PlayAptMovie for.
     // DEFINED by BrnGuiCache.cpp (the TU that owns the resource pump).
+    // PROVISIONAL NAME (no DWARF or PS3 name found; the DWARF BrnGuiShared.h lists only the KPC_ globals above):
+    // ARTIST .data 0x82F2CE5C is a non-const `const char*` holding "Guns_And_Roses" (0x820A9ADC), loaded by three
+    // GUI functions in three translation units (PostTitleScreenLoad::Update 0x8247E38C, BootLegal::Update 0x82477830,
+    // InstantResultsState::WillShowCredits 0x824C5CEC) and handed to Name::MakeHash for the menu music event. Defined
+    // in BrnGuiCache.cpp beside gGuiResourceIdentifier.
+    extern const char* KPC_MENU_MUSIC_STREAM_NAME;
     extern const char* gGuiResourceIdentifier[E_GUI_RESOURCEID_NUM];   // DWARF BrnGuiShared.h:455 `const char *[]`: non-const pointers, in .data (ARTIST 0x82F278E0)
 
     // BrnGuiShared.h:416 (DWARF) -- the 8-sector compass the pre-race fly-by resolves an

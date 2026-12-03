@@ -1130,8 +1130,8 @@ void InGameMessageRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEve
                 }
                 else
                 {
-                    CGS_FAIL(
-                               "Unhandled string type  handling message E_GUI_TICKER_CUSTOM_MESSAGE\n"); // :528
+                    CGS_FAIL_STREAM_AT("Unhandled string type " << liStringType << " handling message E_GUI_TICKER_CUSTOM_MESSAGE\n",
+                                       CGS_ARTIST_FILE, 528);
                     lbResolved = false;
                     break;
                 }

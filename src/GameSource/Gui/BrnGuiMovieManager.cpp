@@ -11,6 +11,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"                                // CGS_ASSERT (VideoDefinition::Copy)
 #include "GameSource/Sound/Global/BrnMusicEffect.h"                                // MusicEffect::IsCustomSoundtrackActive (Update @0x82507A98)
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/BrnGuiMovieManager.cpp"
+#define CGS_ARTIST_MOVIEMANAGER_H_FILE "..\\..\\..\\GameSource\\Gui/BrnGuiMovieManager.h"
 #include <cstring>   // strlen / memset (X360 QueueNextMovie path construction)
 #include <xtl.h>
 #include <xmp.h>
@@ -48,14 +49,6 @@ namespace BrnGui
             } while (lpcDest[-1] != 0);
         }
 
-        // The DEFAULT VIDEO SOUND NAME that VideoDefinition::Prepare seeds +0x18 from.
-        // It is mutable data on the console, and its image initialiser is 0. Its ONE
-        // writer is the static-initialiser thunk, whose whole body is
-        // `gsuDefaultVideoSoundName = CgsSound::Playback::Name::MakeHash("")`; the empty
-        // string hashes to 0, so the value is 0 both in the image and at run time. Every
-        // other reference to the word is a load. Kept as a named mutable global rather
-        // than folded into Prepare because the console's is mutable data.
-        u32 gsuDefaultVideoSoundName = 0u;
     }
 
     // ---- VideoDefinition -----------------------------------------------------------------------------
@@ -74,36 +67,34 @@ namespace BrnGui
     // name; and the two crossfades are +0x1C/+0x20. See the header for the full store list.
     void MovieManager::VideoDefinition::Prepare()
     {
-        mv4Rectangle = rw::math::vpu::Vector4(0.0f, 0.0f, 1.0f, 1.0f);
         // zero-extended, matching the console's `clrldi r3,r11,32` tail (see BrnBootVideos).
-        mVideoResourceId = static_cast<u64>(static_cast<u32>(CgsResource::ID::HashString(
-            reinterpret_cast<const u8*>(""))));   // the "" literal @0x820046A7
-        mSoundStreamName = gsuDefaultVideoSoundName;
+        mVideoResourceId.SetHash(CgsResource::ID::HashString(
+            reinterpret_cast<const u8*>("")));   // the "" literal @0x820046A7
+        // The default sound name is the null name: ARTIST loads 0x830082A8, the word Name::MakeHash("") fills in
+        // (CgsCommon.h:729 K_NULL_NAME; initializer 0x82C64F20).
+        mSoundStreamName = CgsSound::Playback::K_NULL_NAME;
+        mbPreload = false;
         miCrossfadeInFrames = 0;
         miCrossfadeOutFrames = 0;
-        mbPreload = false;
         mbKeepMemoryWhenFinished = false;
         mbDisableCustomSoundtracks = false;
+        mv4Rectangle = rw::math::vpu::Vector4(0.0f, 0.0f, 1.0f, 1.0f);   // ARTIST 0x824729F8: the vector is built last
     }
 
-    void MovieManager::VideoDefinition::Release() { mVideoResourceId = 0; }
+    void MovieManager::VideoDefinition::Release() { mVideoResourceId.SetHash(0); }
 
-    // VideoDefinition::Copy -- X360 ARTIST @0x824EAFD8. Asserts src non-null, then copies the
-    // VMX rectangle (+0x00, 16B), the 64-bit id (+0x10, std), +0x18/+0x1C/+0x20 (stw), and the
-    // 3 bool bytes (+0x24/+0x25/+0x26). ARTIST swaps the two crossfade words.
+    // VideoDefinition::Copy -- X360 ARTIST @0x824EAFD8. Asserts src non-null (the streamed assert carries the
+    // header's path and line 961), then copies member by member in ARTIST's store order: id, name, vector,
+    // the two crossfade words swapped, then the three bools from the last to the first.
     void MovieManager::VideoDefinition::Copy(const VideoDefinition* lpOther)
     {
-        CGS_ASSERT(lpOther != 0, "null src defined");
-        mv4Rectangle.mV = lpOther->mv4Rectangle.mV;
-        mVideoResourceId = lpOther->mVideoResourceId;
-        mSoundStreamName = lpOther->mSoundStreamName;
-        const s32 liSourceCrossfadeIn = lpOther->miCrossfadeInFrames;
-        const s32 liSourceCrossfadeOut = lpOther->miCrossfadeOutFrames;
-        miCrossfadeInFrames = liSourceCrossfadeOut;
-        miCrossfadeOutFrames = liSourceCrossfadeIn;
-        mbPreload = lpOther->mbPreload;
-        mbKeepMemoryWhenFinished = lpOther->mbKeepMemoryWhenFinished;
-        mbDisableCustomSoundtracks = lpOther->mbDisableCustomSoundtracks;
+        if (lpOther == 0)
+        {
+            CGS_FAIL_STREAM_AT("null src defined", CGS_ARTIST_MOVIEMANAGER_H_FILE, 961);
+        }
+        Prepare(lpOther->mVideoResourceId, lpOther->mSoundStreamName, lpOther->mbPreload,
+            lpOther->mbKeepMemoryWhenFinished, lpOther->mbDisableCustomSoundtracks, lpOther->mv4Rectangle,
+            lpOther->miCrossfadeOutFrames, lpOther->miCrossfadeInFrames);
     }
 
     // ---- constructor (ARTIST MovieManager::MovieManager @0x827DEFF0) ----------------------------------
@@ -372,7 +363,7 @@ namespace BrnGui
             meState = E_MOVIEMANAGERSTATE_WAITING_FOR_MOVIEDATARESOURCE;
             CGS_ASSERT_AT(IsMovieQueued(),
                 "IsMovieQueued()", CGS_ARTIST_FILE, 641);
-            lId.SetHash(mQueuedMovie.mVideoResourceId);
+            lId.SetHash(mQueuedMovie.mVideoResourceId.GetHash());
         }
         else
         {
@@ -386,7 +377,7 @@ namespace BrnGui
     // ---- QueueNextMovie (ARTIST 0x824FF898) ----------------------------------------------------------
     bool MovieManager::QueueNextMovie()
     {
-        CGS_ASSERT_STREAM_AT(mQueuedMovie.mVideoResourceId != 0,
+        CGS_ASSERT_STREAM_AT(mQueuedMovie.mVideoResourceId.GetHash() != 0,
     " no movie queued, but we are attempting to queue one up?", CGS_ARTIST_FILE, 759);
         CGS_ASSERT_STREAM_AT(mMoviePlayer.IsFinished(),
     " we're attempting to queue a movie when the current one has not finished playing!", CGS_ARTIST_FILE, 760);
