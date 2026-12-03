@@ -175,8 +175,9 @@ namespace Playback
                                                         const Snd9::AemsPlayerInputAccessor* apAccessor);
         virtual void Release();                                        // own TU
 
-        // CgsAemsInterfaceImplementation.h:48 @ 0x826C2848 (scalar-deleting dtor).
-        virtual ~AemsRWSampleFactory();
+        // DWARF lists `virtual ~AemsRWSampleFactory()` with no declaration line: an IMPLICIT destructor
+        // (ARTIST 0x82689E18 stores neither class's own vtable before the inlined ~Factory / ~Object, whose assert
+        // names CgsObject.h:104; its scalar deleting destructor 0x826C2848 wraps it).
 
     protected:
         // Layout faithful to DWARF (CgsAemsInterfaceImplementation.h:84..95).

@@ -124,11 +124,10 @@ namespace Snd9
     protected:
         // Subclass-only construction (abstract interface base).
         IAemsSamplePlayerFactory() {}
-        // 0x82681998. Polymorphic base destructor; defined OUT-OF-LINE in sndo.cpp so
-        // it owns a real .cpp definition home. Empty body (the interface holds no
-        // members); the compiler emits the off_820AB168 vtable store + (for the
-        // deleting variant) the operator-delete tail.
-        virtual ~IAemsSamplePlayerFactory();
+        // Polymorphic base destructor (vtable slot 2 of off_820AB168). Empty and header-inline: ARTIST's
+        // AemsRWSampleFactory::~AemsRWSampleFactory 0x82689E18 inlines it (a bare vtable store at +0), and its
+        // deleting variant 0x82681998 is the COMDAT every vtable emitter shares.
+        virtual ~IAemsSamplePlayerFactory() {}
     };
 } // namespace Snd9
 
