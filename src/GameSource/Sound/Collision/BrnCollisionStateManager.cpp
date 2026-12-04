@@ -448,15 +448,13 @@ void CollisionStateManager::ResourcesAreReady()
 
 void CollisionStateManager::Notify(const CgsSound::Io::MessageHeader* apkMessage)
 {
-    CGS_ASSERT(apkMessage != 0, "lpkMessage");
-    if (!apkMessage)
-        return;
+    CGS_ASSERT_AT(apkMessage != 0, "lpkMessage", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 840);
 
     if (apkMessage->GetEventId() ==
             BrnSound::E_SOUNDMESSAGE_COLLISION_BIND_TO_PROPS &&
         !mbBoundToProps)
     {
-        char lacResourceName[KI_CGSID_STRING_LEN] = {};
+        char lacResourceName[KI_CGSID_STRING_LEN];
         CgsIDUnCompress(0xA773D7113DF454BFull, lacResourceName);
         LoadAsset(lacResourceName, E_PHYSICS_DATA_POOL,
                   ResourceRegistrar::E_DATA);
@@ -2297,11 +2295,11 @@ void CollisionStateManager::SetCameraInfo(
     mCameraInfo.mf32CosineHalfFov = static_cast<f32>(std::cos(
         static_cast<f64>(mCameraInfo.mf32FieldOfView * 0.0087266462f)));
     mCameraInfo.mf32AspectRatio =
-        lrCamera.GetState().IsFlagSet(BrnDirector::Camera::CameraState::E_FLAG_WIDESCREEN)
-            ? SKF32_CAMERA_ASPECT_RATIO_WIDESCREEN.GetFloat()
-            : SKF32_CAMERA_ASPECT_RATIO_NORMAL.GetFloat();
+        (lrCamera.GetState().IsFlagSet(BrnDirector::Camera::CameraState::E_FLAG_WIDESCREEN)
+            ? SKF32_CAMERA_ASPECT_RATIO_WIDESCREEN
+            : SKF32_CAMERA_ASPECT_RATIO_NORMAL).GetFloat();
     mCameraInfo.mf32Zoom = BrnDirector::Camera::Utils::GetZoomFromFOVDegs(
-        mCameraInfo.mf32FieldOfView);
+        lrCamera.GetFOV());
 }
 
 u32 CollisionStateManager::MapCameraStateToBinFlags(
