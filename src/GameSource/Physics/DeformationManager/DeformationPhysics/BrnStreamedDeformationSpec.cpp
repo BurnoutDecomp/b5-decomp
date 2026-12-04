@@ -1,6 +1,7 @@
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnStreamedDeformationSpec.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "SharedClasses/Physics/Deformation/BrnBodyPartBBoxSpec.h"   // BodyPartBBoxSpec::HackCheckHandedness (FixUp)
+#include "rw/math/vpu/vector3_operation.h"                            // GetVector3_Zero / Min / Max (GetBoundingBox)
 #define CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/DeformationManager/DeformationPhysics/BrnStreamedDeformationSpec.cpp"
 // BrnPhysics::Deformation::StreamedDeformationSpec.
 //
@@ -207,43 +208,30 @@ namespace Deformation
         return &mpaLocatorPoints[luTag].mLocatorMatrix;
     }
 
-    // X360 @ 0x825BA9E8. Fill an axis-aligned bounding box that encloses every deformation-sensor
-    // sphere. The asm seeds two SIMD accumulators (max = +0, min = +0) then, for each of the
-    // mu8NumDeformationSensors sensors, expands them by the sensor's offset +/- its radius:
-    //     vaddfp v10 = offset + radius;  vsubfp v0 = offset - radius
-    //     vmaxfp v12 = max(v12, v10);    vminfp v11 = min(v11, v0)
-    // Finally it stores min -> box+0 (mMin) and max -> box+16 (mMax).
-    //
-    // MODELLED-vs-asm: the X360 splats the per-iteration radius from a stack slot (the Hex-Rays
-    // `&back_chain` artefact). The radius is the per-sensor mfRadius (the only per-sensor scalar the
-    // dossier's lfSensorRadius hint names); it is read here from maDeformationSensorSpecs[i].mfRadius.
+    // X360 @ 0x825BA9E8 (DWARF BrnStreamedDeformationSpec.cpp:576..586). Fill an axis-aligned bounding box that
+    // encloses every deformation-sensor sphere: both accumulators start at GetVector3_Zero(); each sensor expands
+    // them by its offset +/- its radius (vaddfp / vsubfp, then vmaxfp / vminfp); min -> box+0, max -> box+16.
+    // The sensor index is DWARF's `uint8_t lu8Index` (ARTIST re-masks it `clrlwi 24` and addresses the sensor by
+    // index * 64), so the loop is not strength-reduced to a pointer walk.
     void StreamedDeformationSpec::GetBoundingBox(CgsGeometric::AxisAlignedBox& lBoxOut) const
     {
-        // vspltisw v12,0 ; vmr v11,v12 -- both accumulators start at the zero vector.
-        Vector4 lvMaxPositions(__vspltisw(0));
-        Vector4 lvMinPositions(__vspltisw(0));
+        const u8 lu8NumSensors = mu8NumDeformationSensors;                    // DWARF :576
+        Vector3 lvMaxPositions = rw::math::vpu::GetVector3_Zero();            // DWARF :579
+        Vector3 lvMinPositions = rw::math::vpu::GetVector3_Zero();            // DWARF :580
 
-        if ( mu8NumDeformationSensors )
+        for ( u8 lu8Index = 0; lu8Index < lu8NumSensors; ++lu8Index )         // DWARF :582
         {
-            u32 lu8Index = 0;
-            do
-            {
-                const SensorSpec& lSensor = maDeformationSensorSpecs[lu8Index];
-                ++lu8Index;
-
-                const Vector3& lvOffset = lSensor.mInitialOffset;
-                const f32      lfRadius = lSensor.mfRadius;          // vspltw of the radius scalar
-
-                const __vector4 vRadius = __vspltw(__lvlx(&lfRadius, 0), 0);
-                lvMaxPositions = __vmaxfp(lvMaxPositions.mV, __vaddfp(lvOffset.mV, vRadius));
-                lvMinPositions = __vminfp(lvMinPositions.mV, __vsubfp(lvOffset.mV, vRadius));
-            }
-            while ( lu8Index < mu8NumDeformationSensors );
+            const SensorSpec& lSensor = maDeformationSensorSpecs[lu8Index];
+            const VecFloat lfSensorRadius = lSensor.GetRadius();              // DWARF :586 (SensorSpec.h:102, by value)
+            const Vector3 lvSensorMaxValue = lSensor.GetInitialOffset() + lfSensorRadius;   // DWARF :585
+            const Vector3 lvSensorMinValue = lSensor.GetInitialOffset() - lfSensorRadius;   // DWARF :584
+            lvMaxPositions = rw::math::vpu::Max( lvMaxPositions, lvSensorMaxValue );
+            lvMinPositions = rw::math::vpu::Min( lvMinPositions, lvSensorMinValue );
         }
 
         // stvx128 v11 -> box+0 (min) ; stvx128 v12 -> box+16 (max)
-        lBoxOut.mMin = lvMinPositions.mV;
-        lBoxOut.mMax = lvMaxPositions.mV;
+        lBoxOut.mMin = lvMinPositions;
+        lBoxOut.mMax = lvMaxPositions;
     }
 
     // X360 @ 0x825E3148. Re-express every streamed geometry point in a new centre-of-mass frame.
