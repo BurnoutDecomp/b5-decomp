@@ -66,9 +66,14 @@ __forceinline VecFloatRefIndex::VecFloatRefIndex(const VecFloatRefIndex &v)
 
 }
 
+// DecFIGS vec_float_type_inline.h:34 (the local `VectorIntrinsicUnion temp` at :39): the runtime-lane read copies the register
+// into the union and reads the lane from the copy. ARTIST VehicleAttribs::SetupAttribs 0x825F4D18..0x825F4D4C /
+// 0x825F57D0..0x825F57FC reads the three lanes of a `const Vector3&` through stack copies (lvx128; stvx128; lfs).
 __forceinline float VecFloatRefIndex::GetFloat() const
 {
-    return mV.v[mIndex];
+    detail::VectorIntrinsicUnion temp;
+    temp.vector = mV;
+    return temp.scalarFloat[mIndex];
 }
 
 __forceinline void VecFloatRefIndex::SetFloat(float f)
@@ -110,9 +115,12 @@ __forceinline VecFloatRefIndex& VecFloatRefIndex::operator=(VecFloat::InParam rh
     return *this;
 }
 
+// DecFIGS vec_float_type_inline.h:91 (`VectorIntrinsicUnion temp` at :96), the same union copy as GetFloat above.
 __forceinline VecFloatRefIndex::operator float() const
 {
-    return mV.v[mIndex];
+    detail::VectorIntrinsicUnion temp;
+    temp.vector = mV;
+    return temp.scalarFloat[mIndex];
 }
 
 __forceinline VecFloatRefIndex &VecFloatRefIndex::operator =(float f)
