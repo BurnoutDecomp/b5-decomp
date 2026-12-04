@@ -1,7 +1,3 @@
-// XDK size optimization: ARTIST's RenderWare collision objects use the compact native code form.
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
-#endif
 #include "vendor/renderware/collision/AABBox.hpp"
 #include "rw/math/vpu/matrix44affine_operation.h"
 

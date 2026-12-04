@@ -109,5 +109,47 @@ inline u8* ClusteredMeshCluster::UnitData()
     return reinterpret_cast<u8*>(this) + (static_cast<u32>(muUnitDataStart) + 1) * 16;
 }
 
+// ARTIST 0x828A9C70 and DecFIGS clusteredmeshcluster_methods.h:660.
+// The ID payloads store their low byte first. The signed shifts preserve
+// ARTIST's all-bits mask convention for unit kinds and edge-angle data.
+inline void ClusteredMeshCluster::GetGroupAndSurfaceId(u32 offset, const ClusterParams& clusterParams,
+                                              u32& groupID, u32& surfaceID)
+{
+    const u8* dataStream = reinterpret_cast<const u8*>(this)
+                         + ((static_cast<u32>(muUnitDataStart) + 1) * 16 + offset);
+    u8 unitType = dataStream[0]; // ARTIST copies the original byte before dropping its flags.
+    const u32 unitFlags = unitType;
+    unitType &= 0x0f;
+    const u32 groupFlag = unitFlags & 0x40u;
+    const s32 edgeAngleBits = -static_cast<s32>(unitFlags & 0x20u);
+    const u32 triangleMask = ~(-(static_cast<s32>(unitType ^ 1)) >> 31);
+    const u32 quadMask = ~(-(static_cast<s32>(unitType ^ 2)) >> 31);
+    const u32 triListMask = ~(-(static_cast<s32>(unitType ^ 3)) >> 31);
+    const u32 triCount = (quadMask & 2) + (triangleMask & 1) + (triListMask & dataStream[1]);
+    const u8* vIndex = dataStream + 1 + (triListMask & 1);
+    const u8* edge = vIndex + triCount + 2;
+    const u32 edgeAngleMask = edgeAngleBits >> 31;
+    const u8* misc = edge + ((triCount + 2) & edgeAngleMask);
+
+    u32 groupIdTmp = 0;
+    u32 surfaceIdTmp = 0;
+    if (groupFlag != 0)
+    {
+        const u8 groupSize = clusterParams.mGroupIdSize;
+        const u32 low = *misc++;
+        const u32 high = (groupSize == 2) ? (static_cast<u32>(*misc++) << 8) : 0;
+        groupIdTmp = high + low;
+    }
+    if (unitFlags & 0x80)
+    {
+        const u8 surfaceSize = clusterParams.mSurfaceIdSize;
+        const u32 low = *misc;
+        const u32 high = (surfaceSize == 2) ? (static_cast<u32>(misc[1]) << 8) : 0;
+        surfaceIdTmp = high + low;
+    }
+    groupID = groupIdTmp;
+    surfaceID = surfaceIdTmp;
+}
+
 } // namespace collision
 } // namespace rw

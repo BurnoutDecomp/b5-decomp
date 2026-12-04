@@ -99,6 +99,15 @@ FLAGS = [
 #   objects), 0x82B64558..0x82BA7DD8: 151 of 510 functions, e.g. Collection::RemoveNode 0x82B64BC8,
 #   CpuLoadBalancer::FindLowestPriorityVoice 0x82B67678, Decoder::Decode 0x82B67A70,
 #   CpuLoadBalancer::CullVoices 0x82B6E450.
+#   src/vendor/renderware/collision/: /Os. RenderWare rwcollision, 0x82BA7F38..0x82BBC118: 31 of 143
+#   functions, e.g. BitTable::Initialize 0x82BA7F3C, SphereVolume::Initialize 0x82BA84EC,
+#   BoxVolume::Initialize 0x82BAA18C, GPInstanceBatchIntersectNx1 0x82BAAE7C. Three files host
+#   inline functions whose copy ARTIST keeps from a GAME object (the game range, /Ot like the game):
+#   KdTreeBBoxQuery::KdTreeBBoxQuery 0x828A9C08 (100 B), ClusteredMesh::GetUnitSize 0x828A9D90 (160 B)
+#   and KdTreeLineQuery::KdTreeLineQuery 0x828AEE80 (416 B, called by ComputeLineTestFine 0x828C7D70).
+#   They stay /Ot until a game object of this tree constructs the queries (no function of ours builds a
+#   KdTreeBBoxQuery, and the XDK inlines the line-query constructor into our shorter
+#   ComputeLineTestFine); a later /Ot after /Os is what restores /O2's speed setting.
 PATH_FLAGS = {
     "vendor/dirtysdk/": ["/GF-", "/Os"],
     "src/GameShared/Jobs/PolygonSoupTester/": ["/Od", "/Ob0"],
@@ -112,6 +121,10 @@ PATH_FLAGS = {
     "src/SDKs/Realmc/": ["/Os"],
     "vendor/lua/": ["/Od", "/Oi-"],
     "vendor/renderware/src/rw/audio/": ["/Os"],
+    "src/vendor/renderware/collision/": ["/Os"],
+    "src/vendor/renderware/collision/KdTreeBBoxQuery.cpp": ["/Ot"],
+    "src/vendor/renderware/collision/KdTreeLineQuery.cpp": ["/Ot"],
+    "src/vendor/renderware/collision/ClusteredMeshCluster.cpp": ["/Ot"],
 }
 
 
