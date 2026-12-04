@@ -4,6 +4,8 @@
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/programbuffer.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/meshhelper.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/device.h"
+#include "SDKs/RenderEngineClub/MAIN/components/src/texture.h"                    // SetResource converts Texture* to D3DBaseTexture*
+#include "GameShared/GameClasses/Core/CgsAssert.h"                                      // the header-inline binders' index asserts
 
 struct RenderableMesh;                                   // renderablemesh.h
 namespace CgsGraphics { struct MaterialTechniqueView; struct ImRendererBase; }  // CgsDispatcherCommands.h
@@ -27,8 +29,15 @@ namespace renderengine
     class  TextureState;      // pc/gcm/renderengine/renderstates.h -- the whole-unit bind (SetState overload)
 }
 
+// ARTIST bakes the header's own path into the asserts of the header-inline binders below (SetState(sampler) :889,
+// SetResource :1093): reached through the GameShared include root, as in ARTIST 0x822769E0 / 0x82276C70.
+#define CGS_ARTIST_SHADOWINGDEVICE_FILE "..\\..\\..\\GameShared\\GameClasses\\Graphics/Dispatch/shadowingdevice.h"
+
 namespace shadow
 {
+    // ARTIST 0x827E8950 (CgsShadowSamplerX360.cpp): applies one sampler state to the device.
+    void ApplyNativeSamplerState(const renderengine::SamplerState* lpState, u32 luSampler, bool lbWasUnset);
+
     class Device
     {
         friend struct CgsGraphics::ImRendererBase;
@@ -88,11 +97,42 @@ namespace shadow
             }
         }
 
-        // Bind a sampler state object through the shadow cache (X360 0x822769E0).
-        static void SetState(const renderengine::SamplerState* lpState, u32 luSamplerId);
+        // Bind a sampler state object through the shadow cache. DWARF shadowingdevice.h:487 declares it and
+        // shadowingdevice.cpp's DWARF has no definition: it is header-inline, which is why ARTIST's assert bakes
+        // the HEADER path with line 889. ARTIST inlines it (the unit-0 assert folded) into SparkRenderer::
+        // Dispatch 0x8228BC48, BrnSimpleParticleRenderer::Dispatch, BrnDebrisRenderer::BeginRender,
+        // cParticleRender::Dispatch and BrnPostFxShader::Render, and keeps one out-of-line copy (0x822769E0, called
+        // only from Im3dSkyDome::SetConstants 0x823FFEF0).
+        static void SetState(const renderengine::SamplerState* lpState, u32 luSamplerId)
+        {
+            CGS_ASSERT_AT(luSamplerId < KU_MAX_TEXTURE_STATES, "luSamplerId < MaxTextureStates",
+                          CGS_ARTIST_SHADOWINGDEVICE_FILE, 889);
 
-        // Bind a texture (resource) through the shadow cache (X360 0x82276C70).
-        static void SetResource(renderengine::Texture* lpTexture, u32 luSamplerId);
+            const renderengine::SamplerState* const lpPrevious = m_Shadow.m_apSamplerStates[luSamplerId];
+            if (lpPrevious != lpState)
+            {
+                // X360 passes (lpPrevious == 0) as the "no previous state" flag to the sub-setter.
+                ApplyNativeSamplerState(lpState, luSamplerId, 0 == lpPrevious);
+                m_Shadow.m_apSamplerStates[luSamplerId] = lpState;
+                m_Shadow.m_apTextureStates[luSamplerId] = 0;   // a bare-sampler bind invalidates the whole-unit key
+            }
+        }
+
+        // Bind a texture (resource) through the shadow cache. Header-inline like the sampler binder above
+        // (DWARF shadowingdevice.h:512; the assert bakes the header path, line 1093); ARTIST's out-of-line copy
+        // is 0x82276C70 (called from Im3dSkyDome::SetConstants and 0x82276F88) and SparkRenderer::Dispatch inlines it.
+        static void SetResource(renderengine::Texture* lpTexture, u32 luSamplerId)
+        {
+            CGS_ASSERT_AT(luSamplerId < KU_MAX_TEXTURE_STATES, "luSamplerId < MaxTextureStates",
+                          CGS_ARTIST_SHADOWINGDEVICE_FILE, 1093);
+
+            if (m_Shadow.m_apTextures[luSamplerId] != lpTexture)
+            {
+                D3DDevice_SetTexture_Inline(gpD3DDevice, luSamplerId, lpTexture);
+                m_Shadow.m_apTextures[luSamplerId] = lpTexture;
+                m_Shadow.m_apTextureStates[luSamplerId] = 0;
+            }
+        }
 
         // Bind a WHOLE TextureState (sampler block + its raster) at one unit through the shadow
         // cache (X360 0x8227D158; the DecFIGS DWARF names it SetState(const TextureState*, u32),
@@ -151,6 +191,16 @@ namespace shadow
 
         // Rebind the dirty vertex-program / stream sources to D3D (X360 0x827E7A10).
         static void FlushVertexProgramState();
+
+        // DWARF shadowingdevice.h:375 (void Draw(const DrawParameters&)), no .cpp body: header-inline, flush then draw.
+        // ARTIST has no out-of-line copy; SparkRenderer::Dispatch 0x8228BE04..0x8228BE18 shows it inlined (the batch
+        // fields are read before the flush).
+        static void Draw(const renderengine::DrawParameters& lrParameters)
+        {
+            FlushVertexProgramState();
+            D3DDevice_DrawVertices(gpD3DDevice, static_cast<D3DPRIMITIVETYPE>(lrParameters.GetPrimitiveType()),
+                                   lrParameters.GetStartVertex(), lrParameters.GetVertexCount());
+        }
 
         // Force-stencil-write window (X360 0x823F3250 / 0x823F32E0).
         static void BeginForceStencilWrite(u32 luStencilValueToWrite);
@@ -211,10 +261,44 @@ namespace shadow
         //
         // Return type is void (DWARF). The standalone bodies appear to return r3 because the tail
         // applier leaves something there; no caller reads it and the expanded forms discard it.
-        // Bodies: shadowingdevice.cpp, immediately after Xbox2SetRasterizerStateLowLevelShadowed.
-        static void SetState(const renderengine::DepthStencilState* lpState);   // @0x82276AD0
-        static void SetState(const renderengine::RasterizerState* lpState);     // @0x82276B38
-        static void SetState(const renderengine::BlendMaterialState* lpState);  // @0x82276A68
+        //
+        // DWARF shadowingdevice.h:496 / :499 / :503 declare them and no .cpp dump defines them: header-inline. ARTIST keeps
+        // one out-of-line copy of each (0x82276A68 / 0x82276AD0 / 0x82276B38, called once per state from straight-line
+        // code such as SparkRenderer::Dispatch) and inlines the call that sits inside a loop (BrnSimpleParticleRenderer::
+        // Dispatch 0x8228CCA0, the per-batch blend state). `0 == cached` is the constant-first form ARTIST shows
+        // (`addi r11,r11,0 ; cntlzw` at 0x82276B0C). No null guard, deliberately: the unconditional write-back of a null
+        // wanted state IS the cache invalidation. The three lock gates are DWARF :775..:777 (blend's is the byte at
+        // 0x83010907, found by elimination: logs/world.md).
+        static void SetState(const renderengine::DepthStencilState* lpState)   // @0x82276AD0
+        {
+            if (!mbDepthStencilStateLocked && m_Shadow.m_pDepthStencilState != lpState)
+            {
+                const bool lbWasUnset = (0 == m_Shadow.m_pDepthStencilState);
+                Xbox2SetDepthStencilStateLowLevelShadowed(
+                    const_cast<renderengine::DepthStencilState*>(lpState), lbWasUnset);
+                m_Shadow.m_pDepthStencilState = lpState;
+            }
+        }
+        static void SetState(const renderengine::RasterizerState* lpState)     // @0x82276B38
+        {
+            if (!mbRasteriserStateLocked && m_Shadow.m_pRasterizerState != lpState)
+            {
+                const bool lbWasUnset = (0 == m_Shadow.m_pRasterizerState);
+                Xbox2SetRasterizerStateLowLevelShadowed(
+                    const_cast<renderengine::RasterizerState*>(lpState), lbWasUnset);
+                m_Shadow.m_pRasterizerState = lpState;
+            }
+        }
+        static void SetState(const renderengine::BlendMaterialState* lpState)  // @0x82276A68
+        {
+            if (!mbBlendStateLocked && m_Shadow.m_pBlendState != lpState)
+            {
+                const bool lbWasUnset = (0 == m_Shadow.m_pBlendState);
+                Xbox2SetStateLowLevelShadowed(
+                    const_cast<renderengine::BlendMaterialState*>(lpState), lbWasUnset);
+                m_Shadow.m_pBlendState = lpState;
+            }
+        }
 
         // Set a low-level render state through the shadow cache (the immediate-mode SetState path,
         // X360 0x82276D08 calls this). lbWasUnset is true when no state had been set yet (the X360

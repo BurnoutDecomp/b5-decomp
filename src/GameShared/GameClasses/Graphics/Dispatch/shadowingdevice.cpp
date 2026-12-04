@@ -25,11 +25,6 @@
 #include "SDKs/RenderEngineClub/MAIN/components/src/vertexbuffer.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/indexbuffer.h"
 
-namespace shadow
-{
-    void ApplyNativeSamplerState(const renderengine::SamplerState* lpState, u32 luSampler, bool lbWasUnset);
-}
-
 namespace
 {
     // X360 stream-source flag: (1<<63) >> (((21846*(95-stream))>>16)+32), taken as its low 32 bits.
@@ -241,35 +236,7 @@ namespace shadow
         return true;
     }
 
-    // @0x822769E0: bind a sampler-state object through the shadow.
-    void Device::SetState(const renderengine::SamplerState* lpState, u32 luSamplerId)
-    {
-        CGS_ASSERT_AT(luSamplerId < KU_MAX_TEXTURE_STATES, "luSamplerId < MaxTextureStates",
-                      KAC_ARTIST_SHADOW_HEADER, 889);
-
-        const renderengine::SamplerState* const lpPrevious = m_Shadow.m_apSamplerStates[luSamplerId];
-        if (lpPrevious != lpState)
-        {
-            // X360 passes (lpPrevious == 0) as the "no previous state" flag to the sub-setter.
-            ApplyNativeSamplerState(lpState, luSamplerId, lpPrevious == 0);
-            m_Shadow.m_apSamplerStates[luSamplerId] = lpState;
-            m_Shadow.m_apTextureStates[luSamplerId] = 0;   // a bare-sampler bind invalidates the whole-unit key
-        }
-    }
-
-    // @0x82276C70: bind a texture (resource) through the shadow.
-    void Device::SetResource(renderengine::Texture* lpTexture, u32 luSamplerId)
-    {
-        CGS_ASSERT_AT(luSamplerId < KU_MAX_TEXTURE_STATES, "luSamplerId < MaxTextureStates",
-                      KAC_ARTIST_SHADOW_HEADER, 1093);
-
-        if (m_Shadow.m_apTextures[luSamplerId] != lpTexture)
-        {
-            D3DDevice_SetTexture_Inline(gpD3DDevice, luSamplerId, lpTexture);
-            m_Shadow.m_apTextures[luSamplerId] = lpTexture;
-            m_Shadow.m_apTextureStates[luSamplerId] = 0;
-        }
-    }
+    // SetState(const SamplerState*, u32) and SetResource(Texture*, u32) are header-inline (shadowingdevice.h).
 
     // @0x8227D158: bind a whole TextureState (its 32-byte sampler block + the raster it samples)
     // at one unit through the shadow. Keyed on the whole-unit shadow m_Shadow.m_apTextureStates (dword_83010968):
@@ -291,8 +258,11 @@ namespace shadow
         const renderengine::TextureState* const lpPrevious = m_Shadow.m_apTextureStates[luSamplerId];
         if (lpPrevious == lpState)
         {
-            CGS_ASSERT(m_Shadow.m_apTextures[luSamplerId] == lpState->mpRaster,
-                       "m_Shadow.m_apTextures[id] == textureState->NativeGetTexture()");   // shadowingdevice.h:918
+            // ARTIST 0x8227D1A4: li r5,0x396 with the header path (0x8200F5E8); a recorded location, so the
+            // .cpp's own __LINE__ no longer matters.
+            CGS_ASSERT_AT(m_Shadow.m_apTextures[luSamplerId] == lpState->mpRaster,
+                          "m_Shadow.m_apTextures[id] == textureState->NativeGetTexture()",
+                          KAC_ARTIST_SHADOW_HEADER, 918);
         }
         else
         {
@@ -704,16 +674,7 @@ namespace shadow
     // `cntlzw r11, r11` @0x82276B10 / `extrwi r4, r11, 1, 26` @0x82276B14: the addi of 0 is a copy,
     // cntlzw yields 32 exactly when the cached pointer was zero, and bit 26 of a 32-bit word is the
     // 0x20 bit -- so r4 is 1 iff the cache was null. Not arithmetic.
-    void Device::SetState(const renderengine::DepthStencilState* lpState)
-    {
-        if (!mbDepthStencilStateLocked && m_Shadow.m_pDepthStencilState != lpState)
-        {
-            const bool lbWasUnset = (m_Shadow.m_pDepthStencilState == 0);
-            Xbox2SetDepthStencilStateLowLevelShadowed(
-                const_cast<renderengine::DepthStencilState*>(lpState), lbWasUnset);
-            m_Shadow.m_pDepthStencilState = lpState;
-        }
-    }
+    // (header-inline in shadowingdevice.h: SetState(const renderengine::DepthStencilState*))
 
     // =================================================================================
     // shadow::Device::SetState(const renderengine::RasterizerState*)  @ 0x82276B38
@@ -735,16 +696,7 @@ namespace shadow
     // "false == mbRasteriserStateLocked" (`addi r3, r11, aFalseMbrasteri@l` @0x823F31C4). Its
     // depth/stencil sibling is named the same way. That asymmetry is what leaves the blend third's
     // gate an unnamed byte; see the blend overload.
-    void Device::SetState(const renderengine::RasterizerState* lpState)
-    {
-        if (!mbRasteriserStateLocked && m_Shadow.m_pRasterizerState != lpState)
-        {
-            const bool lbWasUnset = (m_Shadow.m_pRasterizerState == 0);
-            Xbox2SetRasterizerStateLowLevelShadowed(
-                const_cast<renderengine::RasterizerState*>(lpState), lbWasUnset);
-            m_Shadow.m_pRasterizerState = lpState;
-        }
-    }
+    // (header-inline in shadowingdevice.h: SetState(const renderengine::RasterizerState*))
 
     // =================================================================================
     // shadow::Device::SetState(const renderengine::BlendMaterialState*)  @ 0x82276A68
@@ -782,16 +734,7 @@ namespace shadow
     // no internal null check, so the guard belongs THERE -- see the FLAGGED early-out in
     // Xbox2SetStateLowLevelShadowed.
     //
-    void Device::SetState(const renderengine::BlendMaterialState* lpState)
-    {
-        if (!mbBlendStateLocked && m_Shadow.m_pBlendState != lpState)
-        {
-            const bool lbWasUnset = (m_Shadow.m_pBlendState == 0);
-            Xbox2SetStateLowLevelShadowed(
-                const_cast<renderengine::BlendMaterialState*>(lpState), lbWasUnset);
-            m_Shadow.m_pBlendState = lpState;
-        }
-    }
+    // (header-inline in shadowingdevice.h: SetState(const renderengine::BlendMaterialState*))
 
     // ============================================================================
     // The mesh-dispatch flush seam (DispatchList::DispatchAllMeshes).

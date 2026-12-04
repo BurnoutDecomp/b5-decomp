@@ -351,12 +351,12 @@ void SparkArray::AcquireTexture(CgsResource::SafeResourceHandle<renderengine::Te
     maTextures[leArrayId] = lTexture;
 }
 
-renderengine::Texture* SparkArray::GetTexture(ESparkArrayID leArrayId)
-{
-    CGS_ASSERT((leArrayId >= 0) && (leArrayId < eSparkArray_Max),
-               "( leArrayId >= 0 ) && ( leArrayId < eSparkArray_Max )");
-    return maTextures[leArrayId];
-}
+// SparkArray::GetTexture is header-inline (BrnSparkRenderer.h:240, DWARF :221).
+
+
+
+
+
 
 // =============================================================================================
 // SparkArray::UpdateParams -- inlined into EffectsModule::Prepare @0x8229E910..0x8229E9E0 and

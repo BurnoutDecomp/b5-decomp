@@ -86,4 +86,8 @@ void NativeParticleVertex::VertexIterator::Write(
     *reinterpret_cast<float*>( lpWrite ) = lpUv[1];
 }
 
+// DWARF BrnNativeParticleVertex.h:100 `extern VertexDescriptor* mpVertexDescriptor` (ARTIST global 0x82FAB6A4).
+// Written by NativeParticleVertex::Construct (:62, not recovered here); zero until then.
+renderengine::VertexDescriptorData* NativeParticleVertex::mpVertexDescriptor = 0;
+
 } // namespace BrnParticle

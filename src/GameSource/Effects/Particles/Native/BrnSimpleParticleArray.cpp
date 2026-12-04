@@ -344,12 +344,12 @@ namespace Native
         }
     }
 
-    // DWARF :366 -- inlined into BrnSimpleParticleRenderer::Dispatch (`&unk_82FAC150 + 8 * type`
-    // through the SafeResourceHandle conversion operator).
-    renderengine::Texture* BrnSimpleParticleArray::GetTexture(ENativeParticleType leParticleType)
-    {
-        return maTextures[leParticleType];
-    }
+    // DWARF :366 GetTexture is header-inline (BrnSimpleParticleArray.h): `&unk_82FAC150 + 8 * type`
+    // through the SafeResourceHandle conversion operator, inlined into BrnSimpleParticleRenderer::Dispatch.
+
+
+
+
 
     // DWARF :278.
     CB4ParticleArrayStandardParams* BrnSimpleParticleArray::GetStandardParams(ENativeParticleType leParticleType)

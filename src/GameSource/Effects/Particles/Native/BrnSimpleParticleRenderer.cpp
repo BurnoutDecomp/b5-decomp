@@ -26,7 +26,12 @@
 #include "GameShared/GameClasses/Graphics/ImmediateMode/CgsImRenderer.h"    // ImRendererBase::mgpActiveRenderer
 #include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsBasicColouredTexturedVertex.h"  // the 24-byte stride
 #include "GameShared/GameClasses/Graphics/Dispatch/shadowingdevice.h"      // shadow::Device
+#include "GameShared/GameClasses/Graphics/CgsRenderTarget.h"                    // CgsRenderTarget::GetRenderTarget
+#include "SDKs/RenderEngineClub/MAIN/components/include/postfx/rwgpfxrendertarget.h"  // GetDepthStencilTextureState / GetHalfPixelOffset
 #include <cstdlib>   // malloc
+
+// The unity path ARTIST bakes into this file's tripwires (0x82010C38).
+#define CGS_ARTIST_UNITY_BRNSIMPLEPARTICLERENDERER_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Effects/Particles/Native/BrnSimpleParticleRenderer.cpp"
 
 // The device surface Dispatch binds through -- the same minimal extern surface SparkRenderer::Dispatch
 // (BrnSparkRenderer_Render.cpp) and the Lion dispatch declare.
@@ -123,104 +128,97 @@ namespace Native
     }
 
     // =============================================================================================
-    // Dispatch @0x8228CA18. Instruction by instruction:
-    //   0x8228CA4C  first == last -> return (nothing else runs)
-    //   0x8228CA54  the blend table on the stack, indexed by meBlendMode:
-    //                 [0] Normal = +0x04 mpStandardBlend   [1] Subtractive = +0x0C mpSubtractiveBlend
-    //                 [2] Additive = +0x08 mpAdditiveBlend
-    //   0x8228CA78..0x8228CAE8  asserts "luFirstBatch < luLastBatch" (:1336), the Array
-    //               constructed-assert, "luLastBatch <= lBatchArray.GetLength()" (:1337)
-    //   0x8228CAEC  shadow::Device::ResetShadowing()
-    //   0x8228CAF8  rasteriser dword_83010F3C (cull none), depth-stencil dword_83010F4C (test on,
-    //               write off) -- the spark pass's pair
-    //   0x8228CB08  the library sampler dword_83010F60 on unit 0
-    //   0x8228CB48  the z-fade byte: clear -> BeginRendering(1) (SansZFade); set -> BeginRendering(0),
-    //               the depth target's texture state on sampler 1, its half-pixel offset, and
-    //               SetConstants(offset, near, far, 0.3)
-    //   0x8228CBB0  the stream: SetStreamSource(0, vb, 0, 0) then again with the descriptor stride
-    //   per batch:  assert GetVertexCount() > 0 (:1389), assert blend < 3 (:1390), bind the blend
-    //               state through the shadow (skipped when the blend lock byte is set), bind the
-    //               type's texture on sampler 0 through the shadow, FlushVertexProgramState,
-    //               DrawVertices(QUADLIST, start, count)
-    //   0x8228CD48  the EndRendering fold: assert mgpActiveRenderer == renderer, clear it
+    // Dispatch @0x8228CA18 (DWARF BrnSimpleParticleRenderer.cpp:1318; locals lapBlendStates :1329, lStateLibrary
+    // :1346, lDrawParams :1351, lfFadeDistance :1367, lvDepthUVOffset :1369, lpVertexDescriptor :1374, luCount
+    // :1386, lBatch :1388, lpBlendState :1393, lpTexture :1396). Draws batches [luFirstBatch, luLastBatch):
+    //   - the blend table on the stack, indexed by meBlendMode: [0] Normal +0x04, [1] Subtractive +0x0C,
+    //     [2] Additive +0x08 (0x8228CA54..0x8228CA68);
+    //   - the two range tripwires (:1336 / :1337 of the unity), the rasteriser / depth-stencil states and the
+    //     library sampler, then the z-fade byte: clear -> BeginRendering(1) (SansZFade); set -> BeginRendering(0), the
+    //     depth target's texture state on sampler 1, its half-pixel offset and SetConstants(offset, near, far, 0.3);
+    //   - the vertex descriptor and the doubled SetStreamSource (see SparkRenderer::Dispatch);
+    //   - per batch: the vertex-count and blend-range tripwires (:1389 / :1390), the blend state (inlined inside the
+    //     loop: ARTIST's out-of-line copy is 0x82276A68), the type's texture on sampler 0, and the QUADLIST draw
+    //     (primitive 13: four vertices per particle, as Render writes them);
+    //   - ImRenderer<>::EndRendering inlined (CgsImRenderer.h:645).
     // =============================================================================================
-    void BrnSimpleParticleRenderer::Dispatch(renderengine::VertexBuffer* lpVertexBuffer,
-                                             const SimpleParticleBatchArray& lrBatches,
-                                             u32 luFirstBatch,
-                                             u32 luLastBatch,
-                                             CgsRenderTarget* lpDepthTarget,
-                                             f32 lfNearPlane,
-                                             f32 lfFarPlane,
-                                             bool lbZFade)
+    void BrnSimpleParticleRenderer::Dispatch(renderengine::VertexBuffer* const lpVertexBuffer,
+                                             const SimpleParticleBatchArray& lBatchArray,
+                                             const u32 luFirstBatch,
+                                             const u32 luLastBatch,
+                                             CgsRenderTarget* const lpZFadeRenderTarget,
+                                             const f32 lfNearPlane,
+                                             const f32 lfFarPlane,
+                                             const bool lbEnableZFade)
     {
-        if (luFirstBatch == luLastBatch)
-            return;
-
-        renderengine::BlendMaterialState* const lapBlendStates[eParticleBlendMax] =
+        if (luFirstBatch != luLastBatch)
         {
-            mpStandardBlend,      // eParticleBlendNormal
-            mpSubtractiveBlend,   // eParticleBlendSubtractive
-            mpAdditiveBlend,      // eParticleBlendAdditive
-        };
+            renderengine::BlendMaterialState* const lapBlendStates[eParticleBlendMax] =
+            {
+                mpStandardBlend,      // eParticleBlendNormal
+                mpSubtractiveBlend,   // eParticleBlendSubtractive
+                mpAdditiveBlend,      // eParticleBlendAdditive
+            };
 
-        CGS_ASSERT(luFirstBatch < luLastBatch, "luFirstBatch < luLastBatch");
-        CGS_ASSERT(lrBatches.GetCount() != -1, "Array used before Construct/Clear was called");
-        CGS_ASSERT(luLastBatch <= static_cast<u32>(lrBatches.GetCount()),
-                   "luLastBatch <= lBatchArray.GetLength()");
+            CGS_ASSERT_AT(luFirstBatch < luLastBatch, "luFirstBatch < luLastBatch",
+                          CGS_ARTIST_UNITY_BRNSIMPLEPARTICLERENDERER_CPP_FILE, 1336);
+            CGS_ASSERT_AT(luLastBatch <= lBatchArray.GetLength(), "luLastBatch <= lBatchArray.GetLength()",
+                          CGS_ARTIST_UNITY_BRNSIMPLEPARTICLERENDERER_CPP_FILE, 1337);
 
-        // ⛔ The renderer is the one thing Dispatch cannot do without: its BeginRendering binds the
-        // program pair and the vertex declaration. A null one is a crash, not a missing effect.
-        if (mpRenderer == 0)
-        {
-            return;
+            shadow::Device::ResetShadowing();
+
+            const CgsGraphics::ImRendererBase::StateLibrary& lStateLibrary = CgsGraphics::ImRendererBase::GetStateLibrary();
+            shadow::Device::SetState(lStateLibrary.mpRasterizerState_CullNone);
+            shadow::Device::SetState(lStateLibrary.mpDepthStencilState_ZBufferOnWriteOff);
+            shadow::Device::SetState(lStateLibrary.mpSamplerState_Linear_MipNearest_ClampUV, 0);
+
+            renderengine::DrawParameters lDrawParams;
+            lDrawParams.SetPrimitiveType(static_cast<renderengine::PrimitiveType>(KU_XENOS_QUADLIST));
+
+            if (!lbEnableZFade)
+            {
+                mpRenderer->BeginRendering(BrnGraphics::Im3dSmokeRenderer::KI8_PROGRAM_SANS_ZFADE);
+            }
+            else
+            {
+                // flt_82004740 (0x8228CBA8: `lfs f3, 0x4740(r10)`).
+                const f32 lfFadeDistance = KF_ZFADE_DISTANCE;
+
+                mpRenderer->BeginRendering(BrnGraphics::Im3dSmokeRenderer::KI8_PROGRAM_ZFADE);
+                mpRenderer->SetState(lpZFadeRenderTarget->GetRenderTarget()->GetDepthStencilTextureState(), 1);
+                const rw::math::vpu::Vector2 lvDepthUVOffset = lpZFadeRenderTarget->GetRenderTarget()->GetHalfPixelOffset();
+                mpRenderer->SetConstants(lvDepthUVOffset, lfNearPlane, lfFarPlane, lfFadeDistance);
+            }
+
+            renderengine::VertexDescriptorData* const lpVertexDescriptor = NativeParticleVertex::GetVertexDescriptor();
+            shadow::Device::SetVertexDescriptor(lpVertexDescriptor);
+            D3DDevice_SetStreamSource(gpD3DDevice, 0, static_cast<D3DVertexBuffer*>(lpVertexBuffer), 0, 0, 1);
+            D3DDevice_SetStreamSource(gpD3DDevice, 0, static_cast<D3DVertexBuffer*>(lpVertexBuffer), 0,
+                                      lpVertexDescriptor->GetElementStrides()[0], 1);
+
+            for (u32 luCount = luFirstBatch; luCount < luLastBatch; ++luCount)
+            {
+                const SimpleParticleBatch& lBatch = lBatchArray[luCount];
+                CGS_ASSERT_AT(lBatch.GetVertexCount() > 0, "lBatch.GetVertexCount() > 0",
+                              CGS_ARTIST_UNITY_BRNSIMPLEPARTICLERENDERER_CPP_FILE, 1389);
+                CGS_ASSERT_AT(lBatch.meBlendMode < eParticleBlendMax,
+                              "lBatch.meBlendMode < AttribSys::Enums::ParticleBlend::eParticleBlendMax",
+                              CGS_ARTIST_UNITY_BRNSIMPLEPARTICLERENDERER_CPP_FILE, 1390);
+
+                renderengine::BlendMaterialState* const lpBlendState = lapBlendStates[lBatch.meBlendMode];
+                shadow::Device::SetState(lpBlendState);
+
+                renderengine::Texture* const lpTexture =
+                    BrnSimpleParticleArray::GetTexture(static_cast<ENativeParticleType>(lBatch.meParticleType));
+                shadow::Device::SetResource(lpTexture, 0);
+
+                lDrawParams.SetStartVertex(lBatch.GetStartVertex());
+                lDrawParams.SetVertexCount(lBatch.GetVertexCount());
+                shadow::Device::Draw(lDrawParams);
+            }
+
+            mpRenderer->EndRendering();
         }
-
-        shadow::Device::ResetShadowing();
-        shadow::Device::SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpRasterizerState_CullNone);     // dword_83010F3C (cull none)
-        shadow::Device::SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpDepthStencilState_ZBufferOnWriteOff); // dword_83010F4C (test on, write off)
-          // dword_83010F60 on unit 0
-
-        (void)lfNearPlane;
-        (void)lfFarPlane;
-        (void)KF_ZFADE_DISTANCE;
-
-        const bool lbUseZFade = false;
-        mpRenderer->BeginRendering(BrnGraphics::Im3dSmokeRenderer::KI8_PROGRAM_SANS_ZFADE);
-
-        // The stream. The console reads the stride out of the descriptor off_82FAB6A4's own element
-        // table; that descriptor IS the 24-byte BasicColouredTexturedVertex stream the renderer
-        // declares (and NativeParticleVertex::VertexIterator::Write fills), so use its packed
-        // GPU stride. The separate BasicColouredTexturedVertex CPU record is32 bytes.
-        const u32 luVertexStride = NativeParticleVertex::GetStride();
-        D3DDevice_SetStreamSource(gpD3DDevice, 0, static_cast<D3DVertexBuffer*>(lpVertexBuffer), 0, 0, 1);
-        D3DDevice_SetStreamSource(gpD3DDevice, 0, static_cast<D3DVertexBuffer*>(lpVertexBuffer), 0, luVertexStride, 1);
-
-        for (u32 luBatch = luFirstBatch; luBatch < luLastBatch; ++luBatch)
-        {
-            const SimpleParticleBatch& lrBatch = lrBatches[luBatch];
-            CGS_ASSERT(lrBatch.GetVertexCount() > 0, "lBatch.GetVertexCount() > 0");
-            CGS_ASSERT(lrBatch.meBlendMode < static_cast<u32>(eParticleBlendMax),
-                       "lBatch.meBlendMode < AttribSys::Enums::ParticleBlend::eParticleBlendMax");
-
-            shadow::Device::SetState(lapBlendStates[lrBatch.meBlendMode]);
-
-            renderengine::Texture* const lpTexture =
-                BrnSimpleParticleArray::GetTexture(static_cast<ENativeParticleType>(lrBatch.meParticleType));
-            shadow::Device::SetResource(lpTexture, 0);
-
-
-
-            shadow::Device::FlushVertexProgramState();
-            D3DDevice_DrawVertices(gpD3DDevice, static_cast<D3DPRIMITIVETYPE>(KU_XENOS_QUADLIST),
-                                   lrBatch.GetStartVertex(), lrBatch.GetVertexCount());
-
-        }
-
-        // The EndRendering fold at 0x8228CD48.
-        CgsGraphics::ImRendererBase* const lpBase =
-            static_cast<CgsGraphics::ImRendererBase*>(mpRenderer);
-        CGS_ASSERT(CgsGraphics::ImRendererBase::mgpActiveRenderer == lpBase, "mgpActiveRenderer == this");
-        CgsGraphics::ImRendererBase::mgpActiveRenderer = 0;
     }
 }
 }

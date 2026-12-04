@@ -257,7 +257,13 @@ namespace Native
 
         // :221 -- the same bounds assert, then the table read. Inlined into
         // SparkRenderer::Dispatch (BrnSparkRenderer.h:240 there).
-        static renderengine::Texture* GetTexture(ESparkArrayID leArrayId);
+        static renderengine::Texture* GetTexture(ESparkArrayID leArrayId)
+        {
+            CGS_ASSERT_AT((leArrayId >= 0) && (leArrayId < eSparkArray_Max),
+                          "( leArrayId >= 0 ) && ( leArrayId < eSparkArray_Max )",
+                          "..\\..\\..\\GameSource\\Effects/Particles/Native/BrnSparkRenderer.h", 240);
+            return maTextures[leArrayId];
+        }
 
         // :230 -- the name LoadFXBundle hashes against the FX bundle's texture-name map.
         const char* GetTextureName() const { return mpcSparkTextureName; }

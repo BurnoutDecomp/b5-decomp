@@ -150,10 +150,10 @@ renderengine::Texture* RenderTarget::GetTexture(u32 index)
     return maColourTargets[index].mpTexture;
 }
 
-renderengine::TextureState* RenderTarget::GetDepthTextureState()
-{
-    return mDepthTarget.mpTextureState;
-}
+// RenderTarget::GetDepthStencilTextureState is header-inline (rwgpfxrendertarget.h).
+
+
+
 
 // ARTIST 823F9250.
 void RenderTarget::Begin(u32 section)

@@ -150,13 +150,13 @@ void ImRenderer<V>::BeginRendering()
         reinterpret_cast<const renderengine::VertexDescriptorData*>(mpVertexDescriptor));
 }
 
-template <typename V>
-void ImRenderer<V>::EndRendering()
-{
-    CGS_ASSERT_AT(mgpActiveRenderer == static_cast<ImRendererBase*>(this),
-        "mgpActiveRenderer == this", KAC_IM_RENDERER_ASSERT_FILE, 645);
-    mgpActiveRenderer = 0;
-}
+// ImRenderer<V>::EndRendering is header-inline (CgsImRenderer.h, DWARF :645 assert).
+
+
+
+
+
+
 
 template <typename V>
 void ImRenderer<V>::Render(renderengine::PrimitiveType lePrimitiveType, const V* lpVertices, u32 luCount)

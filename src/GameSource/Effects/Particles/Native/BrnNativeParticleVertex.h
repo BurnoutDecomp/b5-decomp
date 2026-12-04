@@ -36,7 +36,7 @@
 #include "rw/math/vpu/types.h" // rw::math::vpu::Vector4
 #include "GameSource/Effects/Particles/EffectsVertexBuffer.h" // EffectsVertexBufferIterator
 
-namespace renderengine { class VertexDescriptor; }
+namespace renderengine { class VertexDescriptor; struct VertexDescriptorData; }
 namespace rw { class IResourceAllocator; }
 
 // The shared vertex-iterator base (EATech cmn/renderengine/vertexiterator.h). Only the
@@ -62,10 +62,14 @@ namespace BrnParticle {
 // BrnNativeParticleVertex.h:45 (DWARF).
 struct NativeParticleVertex
 {
-    renderengine::VertexDescriptor* mpVertexDescriptor; // BrnNativeParticleVertex.h:100
+    // BrnNativeParticleVertex.h:100 -- DWARF `extern VertexDescriptor* mpVertexDescriptor`, a STATIC: ARTIST
+    // reads it from one global (0x82FAB6A4) in SparkRenderer::Dispatch / BrnSimpleParticleRenderer::Dispatch.
+    // The native descriptor object is renderengine::VertexDescriptorData (states/vertexdescriptor.h).
+    static renderengine::VertexDescriptorData* mpVertexDescriptor;
 
     void Construct(rw::IResourceAllocator* lpAllocator);      // :62
-    renderengine::VertexDescriptor* GetVertexDescriptor();    // :65
+    // :65 -- header-inline (no .cpp line in DWARF; ARTIST has no out-of-line copy): the static's value.
+    static renderengine::VertexDescriptorData* GetVertexDescriptor() { return mpVertexDescriptor; }
 
     // BrnNativeParticleVertex.h:69 -- the on-disk vertex stride (asserted 24 in Write).
     static u32 GetStride() { return 24u; }

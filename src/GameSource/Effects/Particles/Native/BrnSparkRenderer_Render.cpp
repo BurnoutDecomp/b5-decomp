@@ -611,114 +611,66 @@ void SparkVertexBufferBuilder::BuildDispatchData(EffectsVertexBufferLocked* lpLo
 }
 
 // ===============================================================================================
-// SparkRenderer::Dispatch  @0x8228BBC8  (172 instructions)
+// SparkRenderer::Dispatch  @0x8228BBC8  (DWARF BrnSparkRenderer.cpp:1151; locals lStateLibrary :1166,
+// lDrawParams :1172, lpVertexDescriptor :1182, luCount :1194, lBatch :1196, lpTexture :1201)
 //
 // The DEVICE half of the spark pass: replay the frame batch list that
-// SparkVertexBufferBuilder::BuildDispatchData filled, one DrawVertices per batch.
-// Instruction by instruction:
-//   0x8228BBE4-0x8228BC20  GetCount() (its own "Array used before Construct/Clear" assert on the
-//                          -1 sentinel), then return when the list is empty.
-//   0x8228BC24             shadow::Device::ResetShadowing()
-//   0x8228BC30-0x8228BC44  three state binds out of the shared library at dword_83010F20:
-//                            +0x04 dword_83010F24  mpBlendState_Additive
-//                            +0x1C dword_83010F3C  mpRasterizerState_CullNone
-//                            +0x2C dword_83010F4C  mpDepthStencilState_ZBufferOnWriteOff
-//                          (ConstructOnceOnly @0x827F1C20 builds them as ConstructBlendState(6,1,0),
-//                          ConstructRasteriserState(0) and ConstructDepthStencilState(1,0,3) --
-//                          so a spark is ADDITIVE, cull-none, depth-tested and depth-WRITE-OFF.
-//                          Those three are the console own answer to "why do sparks not occlude".)
-//   0x8228BC48-0x8228BC80  bind the library sampler at +0x40 dword_83010F60
-//                          (mpSamplerState_Linear_MipNearest_ClampUV) on unit 0, shadow-cached at
-//                          dword_830109A8, and clear the unit-0 texture-state cache.
-//   0x8228BC84             mpRenderer->BeginRendering()      ImRenderer<BasicColouredTexturedVertex> @0x8227B730
-//   0x8228BC90             mpRenderer->SetTransform(viewProj) @0x8227B8A0
-//   0x8228BC98-0x8228BCB4  shadow-compare the spark vertex descriptor off_82FAB6A4 against the
-//                          bound one and mark the vertex-program state dirty on a change.
-//   0x8228BCB8-0x8228BCFC  D3DDevice_SetStreamSource(dev, 0, vb, 0, 0) and then AGAIN with the
-//                          descriptor stride read out of its own per-element stride table
-//                          (`lhz +8` element count, `(count + 1) << 4`, `lbzx`).
-//   0x8228BD2C-0x8228BE20  per batch: assert GetVertexCount() > 0 (BrnSparkRenderer.cpp:1193),
-//                          assert 0 <= meArrayId < 4 (BrnSparkRenderer.h:240), take the texture
-//                          from the four-entry table at unk_82FAC230 indexed by meArrayId, bind it
-//                          on sampler 0 when it differs from the cached one (flags 0x80000000),
-//                          shadow::Device::FlushVertexProgramState(), then
-//                          D3DDevice_DrawVertices(dev, 6, GetStartVertex(), GetVertexCount()).
-//                          Primitive type 6 is the Xenos TRIANGLESTRIP -- which is why RenderBank
-//                          emits its ribbons with duplicated end vertices.
-//   0x8228BE24-0x8228BE6C  the EndRendering fold: assert mgpActiveRenderer == this+4, clear it.
-//
-// TWO FLAGGED PC SUBSTITUTIONS, both LAYOUT facts rather than behavioural ones:
-//  (1) THE STRIDE. The console reads it out of off_82FAB6A4 own per-element stride table. That
-//      global is the spark stream descriptor and the stream IS
-//      CgsGraphics::BasicColouredTexturedVertex (FLOAT3 position, packed RGBA8, FLOAT2 UV --
-//      ImRenderer<BasicColouredTexturedVertex>::Construct declares exactly those three elements),
-//      so the number it reads is NativeParticleVertex::GetStride() == 24. The CPU
-//      BasicColouredTexturedVertex record is32 bytes; its iterator packs this24-byte stream.
-//      The native stream's stride is used rather than re-homing a second descriptor global, and
-//      NativeParticleVertex::VertexIterator::Write -- which is what filled the buffer -- writes
-//      those same 24 bytes.
-//  (2) THE SAMPLER. The library sampler object is not built on this build (ConstructOnceOnly
-//      home is unmounted); LionParticleSampler_ApplyState installs exactly
-//      ConstructSamplerState(alloc, 1, 0, 2, 2) -- min/mag LINEAR, mip NONE, address U/V CLAMP --
-//      which is the same object the Lion particle pass binds for the same reason. Same words,
-//      different home. DELETE-WHEN ConstructOnceOnly lands.
+// SparkVertexBufferBuilder::BuildDispatchData filled, one draw per batch.
+//   - GetLength() inlined (CgsArray.h:336 tripwire, 0x8228BC00) and the empty list returns;
+//   - ResetShadowing, then the state library's blend / rasteriser / depth-stencil states through the out-of-line
+//     shadow::Device::SetState overloads (0x82276A68 / 0x82276B38 / 0x82276AD0) and its sampler (+0x40) through the
+//     header-inline SetState(const SamplerState*, 0) (shadowingdevice.h:487, ApplyNativeSamplerState 0x827E8950);
+//   - BeginRendering, SetTransform, then the vertex descriptor NativeParticleVertex::mpVertexDescriptor
+//     (0x82FAB6A4) through the header-inline SetVertexDescriptor and the two D3DDevice_SetStreamSource calls (the
+//     second carries the stride read from the descriptor's own table, as BrnSkyDomeManager's streams do);
+//   - per batch: the vertex-count tripwire (BrnSparkRenderer.cpp:1193 in the unity), SparkArray::GetTexture's own
+//     bounds tripwire (BrnSparkRenderer.h:240, header-inline), SetResource(texture, 0) (shadowingdevice.h:512,
+//     header-inline), FlushVertexProgramState and the triangle-strip draw;
+//   - ImRenderer<>::EndRendering inlined (CgsImRenderer.h:645).
 // ===============================================================================================
-// The Xenos primitive type Dispatch passes to D3DDevice_DrawVertices (X360 `li r4, 6`).
-// 6 == TRIANGLESTRIP, which the PC shim MapPrimitive translates -- and which is why RenderBank
-// emits each ribbon with duplicated end vertices.
-static const u32 KU_SPARK_PRIMITIVE_TYPE = 6u;
-
-void SparkRenderer::Dispatch(rw::math::vpu::Matrix44::InParam lViewProjectionMatrix,
+#define CGS_ARTIST_UNITY_BRNSPARKRENDERER_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Effects/Particles/Native/BrnSparkRenderer.cpp"
+void SparkRenderer::Dispatch(rw::math::vpu::Matrix44::InParam lProjectionMatrix,
                              renderengine::VertexBuffer* lpVertexBuffer,
-                             const SparkBatchArray& lrBatches)
+                             const SparkBatchArray& lBatchArray)
 {
-    const s32 lnBatches = lrBatches.GetCount();
-    CGS_ASSERT(lnBatches != -1, "Array used before Construct/Clear was called");
-    if (lnBatches <= 0)
+    if (lBatchArray.GetLength() != 0)
     {
-        return;
-    }
+        renderengine::DrawParameters lDrawParams;
+        lDrawParams.SetPrimitiveType(static_cast<renderengine::PrimitiveType>(D3DPT_TRIANGLESTRIP));   // X360 `li r4, 6`
 
-    shadow::Device::ResetShadowing();
-    shadow::Device::SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Additive);            // dword_83010F24
-    shadow::Device::SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpRasterizerState_CullNone);     // dword_83010F3C (cull none)
-    shadow::Device::SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpDepthStencilState_ZBufferOnWriteOff); // dword_83010F4C (test on, write off)
-          // dword_83010F60 on unit 0
+        shadow::Device::ResetShadowing();
 
-    mpRenderer->BeginRendering();
-    mpRenderer->SetTransform(lViewProjectionMatrix);
+        const CgsGraphics::ImRendererBase::StateLibrary& lStateLibrary = CgsGraphics::ImRendererBase::GetStateLibrary();
+        shadow::Device::SetState(lStateLibrary.mpBlendState_Additive);
+        shadow::Device::SetState(lStateLibrary.mpRasterizerState_CullNone);
+        shadow::Device::SetState(lStateLibrary.mpDepthStencilState_ZBufferOnWriteOff);
+        shadow::Device::SetState(lStateLibrary.mpSamplerState_Linear_MipNearest_ClampUV, 0);
 
-    const u32 luVertexStride = NativeParticleVertex::GetStride();   // packed GPU24, CPU record32
-    D3DDevice_SetStreamSource(gpD3DDevice, 0, static_cast<D3DVertexBuffer*>(lpVertexBuffer), 0, 0, 1);
-    D3DDevice_SetStreamSource(gpD3DDevice, 0, static_cast<D3DVertexBuffer*>(lpVertexBuffer), 0, luVertexStride, 1);
+        mpRenderer->BeginRendering();
+        mpRenderer->SetTransform(lProjectionMatrix);
 
-    const renderengine::Texture* lpCachedTexture = 0;
-    for (s32 lnBatch = 0; lnBatch < lrBatches.GetCount(); ++lnBatch)
-    {
-        const SparkBatch& lrBatch = lrBatches[static_cast<u32>(lnBatch)];
-        CGS_ASSERT(lrBatch.muVertexCount > 0, "lBatch.GetVertexCount() > 0");
-        CGS_ASSERT(lrBatch.meArrayId >= 0 && lrBatch.meArrayId < eSparkArray_Max,
-                   "( leArrayId >= 0 ) && ( leArrayId < eSparkArray_Max )");
+        renderengine::VertexDescriptorData* const lpVertexDescriptor = NativeParticleVertex::GetVertexDescriptor();
+        shadow::Device::SetVertexDescriptor(lpVertexDescriptor);
+        D3DDevice_SetStreamSource(gpD3DDevice, 0, static_cast<D3DVertexBuffer*>(lpVertexBuffer), 0, 0, 1);
+        D3DDevice_SetStreamSource(gpD3DDevice, 0, static_cast<D3DVertexBuffer*>(lpVertexBuffer), 0,
+                                  lpVertexDescriptor->GetElementStrides()[0], 1);
 
-        renderengine::Texture* const lpTexture = SparkArray::GetTexture(lrBatch.meArrayId);
-
-        if (lpTexture != lpCachedTexture)
+        for (u32 luCount = 0; luCount < lBatchArray.GetLength(); ++luCount)
         {
-            D3DDevice_SetTexture(gpD3DDevice, 0, lpTexture, 0x80000000u);
-            lpCachedTexture = lpTexture;
+            const SparkBatch& lBatch = lBatchArray[luCount];
+            CGS_ASSERT_AT(lBatch.GetVertexCount() > 0, "lBatch.GetVertexCount() > 0",
+                          CGS_ARTIST_UNITY_BRNSPARKRENDERER_CPP_FILE, 1193);
+
+            renderengine::Texture* const lpTexture = SparkArray::GetTexture(lBatch.meArrayId);
+            shadow::Device::SetResource(lpTexture, 0);
+
+            lDrawParams.SetStartVertex(lBatch.GetStartVertex());
+            lDrawParams.SetVertexCount(lBatch.GetVertexCount());
+            shadow::Device::Draw(lDrawParams);
         }
 
-        shadow::Device::FlushVertexProgramState();
-        D3DDevice_DrawVertices(gpD3DDevice, static_cast<D3DPRIMITIVETYPE>(KU_SPARK_PRIMITIVE_TYPE),
-                               lrBatch.muStartVertex, lrBatch.muVertexCount);
-
+        mpRenderer->EndRendering();
     }
-
-    // The EndRendering fold at 0x8228BE24.
-    CgsGraphics::ImRendererBase* const lpBase =
-        static_cast<CgsGraphics::ImRendererBase*>(mpRenderer);
-    CGS_ASSERT(CgsGraphics::ImRendererBase::mgpActiveRenderer == lpBase, "mgpActiveRenderer == this");
-    CgsGraphics::ImRendererBase::mgpActiveRenderer = 0;
 }
 
 } // namespace Native

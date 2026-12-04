@@ -96,13 +96,13 @@ void ImRenderer<V>::Construct(rw::IResourceAllocator* lpAllocator,
 
 #include "GameShared/GameClasses/Graphics/ImmediateMode/CgsImRendererBindPrograms.inl"
 
-template <typename V>
-void ImRenderer<V>::EndRendering()
-{
-    CGS_ASSERT_AT(mgpActiveRenderer == static_cast<ImRendererBase*>(this),
-        "mgpActiveRenderer == this", KAC_IM_RENDERER_ASSERT_FILE, 645);
-    mgpActiveRenderer = 0;
-}
+// ImRenderer<V>::EndRendering is header-inline (CgsImRenderer.h, DWARF :645 assert).
+
+
+
+
+
+
 
 template void ImRenderer<PositionOnlyVertex>::Construct(
     rw::IResourceAllocator*, const void* const*, const u32*, const void* const*, const u32*, s8);

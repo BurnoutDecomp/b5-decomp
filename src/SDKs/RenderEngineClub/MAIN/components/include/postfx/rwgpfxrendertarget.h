@@ -112,6 +112,7 @@ namespace postfx
         renderengine::PixelBuffer*                mpPixelBuffer;   // +0x04  PixelBuffer::Initialize result
         renderengine::Texture*       mpTexture;       // +0x08  AllocateAndInitializeTexture result
         renderengine::TextureState*  mpTextureState;  // +0x0C  TextureState::Initialize result
+        renderengine::TextureState* GetTextureState() const { return mpTextureState; }   // DWARF h:385
         renderengine::Texture*       mpHiZTexture;    // +0x10  depth path: hierarchical-Z companion
         // THE SECTION COUNT AT +0x14 -- renamed from `mu8Format` 2026-08-17 (reflections step 2,
         // closing pre-audit F6; the step-1 delivery could only banner it because the two writers
@@ -245,8 +246,11 @@ namespace postfx
         // The resolved depth/stencil texture (the depth target sampled as a texture).
         renderengine::Texture* GetDepthStencilTexture();
 
-        // ARTIST 8240A5E4 reads the depth Target sampler at +0x8C.
-        renderengine::TextureState* GetDepthTextureState();
+        // DWARF rwgpfxrendertarget.h:497 GetDepthStencilTextureState (:488 GetDepthStencilTarget, :385 Target::GetTextureState),
+        // header-inline: ARTIST reads the depth Target sampler at +0x8C where it is used (8240A5E4, and BrnSimpleParticleRenderer::
+        // Dispatch 0x8228CB7C). Replaces this tree's invented GetDepthTextureState.
+        Target* GetDepthStencilTarget() { return &mDepthTarget; }
+        renderengine::TextureState* GetDepthStencilTextureState() { return GetDepthStencilTarget()->GetTextureState(); }
 
         // The per-section D3D surface state to bind (Device::SetState). luSection selects the
         // section; the wrapper binds section 0.

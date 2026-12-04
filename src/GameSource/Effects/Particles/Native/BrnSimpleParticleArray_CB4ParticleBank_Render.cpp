@@ -439,8 +439,8 @@ namespace Native
 
             if (lBatch.muVertexCount != 0)
             {
-                lBatch.meBlendMode = static_cast<u32>(lrArray.mpStandardParams->meBlendMode);
-                CGS_ASSERT(lBatch.meBlendMode < static_cast<u32>(eParticleBlendMax),
+                lBatch.meBlendMode = lrArray.mpStandardParams->meBlendMode;
+                CGS_ASSERT(lBatch.meBlendMode < eParticleBlendMax,
                            "lBatch.meBlendMode < AttribSys::Enums::ParticleBlend::eParticleBlendMax");   // :1300
                 lBatch.meParticleType = luParticleType;
                 lrBatches.Append(lBatch);

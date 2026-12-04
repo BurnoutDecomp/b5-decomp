@@ -75,14 +75,7 @@ namespace Native
         eParticleArray_Max              = 13
     };
 
-    // AttribSys::Enums::ParticleBlend (DecFIGS ParticleBlend.h:12).
-    enum EParticleBlend
-    {
-        eParticleBlendNormal      = 0,
-        eParticleBlendSubtractive = 1,
-        eParticleBlendAdditive    = 2,
-        eParticleBlendMax         = 3
-    };
+    // EParticleBlend (DecFIGS ParticleBlend.h:12) is defined in BrnSimpleParticleBatch.h with its batch.
 
     // BrnSimpleParticleRenderer.h:168 -- one spawn record. Nothing ever moves it: the renderer
     // evaluates the particle at render time from these three quads.
@@ -217,7 +210,11 @@ namespace Native
 
         // DWARF :278 / :366 -- the two table reads (inlined on the console).
         static CB4ParticleArrayStandardParams* GetStandardParams(ENativeParticleType leParticleType);
-        static renderengine::Texture*          GetTexture(ENativeParticleType leParticleType);
+        // DWARF :366 -- header-inline (no .cpp line): an unchecked read of the static table.
+        static renderengine::Texture*          GetTexture(ENativeParticleType leParticleType)
+        {
+            return maTextures[leParticleType];
+        }
 
         bool IsReady() const { return mbIsReady; }
 

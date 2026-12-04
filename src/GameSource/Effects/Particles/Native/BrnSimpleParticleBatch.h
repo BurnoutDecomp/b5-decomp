@@ -49,14 +49,24 @@ namespace Native
     // EffectsVertexBufferBatch &"). The console has ONE type; so does the tree now.
     using ::EffectsVertexBufferBatch;
 
+    // AttribSys::Enums::ParticleBlend (DecFIGS ParticleBlend.h:12).
+    enum EParticleBlend
+    {
+        eParticleBlendNormal      = 0,
+        eParticleBlendSubtractive = 1,
+        eParticleBlendAdditive    = 2,
+        eParticleBlendMax         = 3
+    };
+
     // BrnSimpleParticleRenderer.h:125 (DWARF). sizeof == 16 (== Array element stride,
     // X360-attested by Array<SimpleParticleBatch,13>::Append slwi-by-4 and operator[]).
     struct SimpleParticleBatch : public EffectsVertexBufferBatch
     {
         // AttribSys::Enums::NativeParticleType::NativeParticleType (BrnSimpleParticleRenderer.h:130)
         u32 meParticleType;   // enum word @ +0x08
-        // CB4ParticleArrayStandardParams::EParticleBlend (BrnSimpleParticleRenderer.h:131)
-        u32 meBlendMode;      // enum word @ +0x0C
+        // AttribSys::Enums::ParticleBlend::EParticleBlend (BrnSimpleParticleRenderer.h:131). Typed as the enum:
+        // ARTIST compares it SIGNED (`cmpwi r11,3` at BrnSimpleParticleRenderer::Dispatch 0x8228CC78).
+        EParticleBlend meBlendMode;   // enum word @ +0x0C
     };
 
     // BrnSimpleParticleRenderer.h:136 (DWARF) -- the frame's simple-particle batch list plus the

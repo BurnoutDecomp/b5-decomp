@@ -35,6 +35,28 @@ namespace renderengine
     class RenderTargetState;
     enum PrimitiveType;
 
+    // DWARF device.h:54 (the PS3 dump of renderengine::DrawParameters: m_startVertex, m_vertexCount, m_primitiveType; SetStartVertex
+    // :57, SetVertexCount :58, GetStartVertex :60, GetVertexCount :61, SetPrimitiveType :63, GetPrimitiveType :64). The particle
+    // dispatches keep one as a local (SparkRenderer::Dispatch lDrawParams, BrnSparkRenderer.cpp:1172) that ARTIST folds into
+    // registers, so only the accessors are load-bearing here; the native member order follows D3DDevice_DrawVertices
+    // (primitive, start, count) as DrawIndexedParameters follows its call.
+    struct DrawParameters
+    {
+        DrawParameters() : m_primitiveType(0), m_startVertex(0), m_vertexCount(0) {}
+
+        void SetStartVertex(u32 value) { m_startVertex = value; }
+        void SetVertexCount(u32 value) { m_vertexCount = value; }
+        void SetPrimitiveType(PrimitiveType value) { m_primitiveType = static_cast<u32>(value); }
+        u32 GetStartVertex() const { return m_startVertex; }
+        u32 GetVertexCount() const { return m_vertexCount; }
+        PrimitiveType GetPrimitiveType() const { return static_cast<PrimitiveType>(m_primitiveType); }
+
+    protected:
+        u32 m_primitiveType;
+        u32 m_startVertex;
+        u32 m_vertexCount;
+    };
+
     // Native X360 descriptor: SkyRender82400540..554 passes these four words
     // directly as primitive,base vertex,start index,index count. The PS3 form
     // omits the base-vertex word; its smaller shape does not apply here.

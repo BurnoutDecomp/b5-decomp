@@ -169,4 +169,16 @@ namespace CgsGraphics
                       CGS_ARTIST_CGSIMRENDERER_H_FILE, 570);
         return mapVertexProgramBuffer[li8Program];
     }
+
+    // DWARF CgsImRenderer.h declares EndRendering (:644) and no .cpp dump defines it: it is header-inline, which
+    // is why ARTIST's assert bakes this header's path with line 645. SparkRenderer::Dispatch 0x8228BE24 and the
+    // other particle renderers inline it; the out-of-line copies (0x8227B830 BasicColouredTexturedVertex, 0x823ABFD8,
+    // 0x823F9A38, 0x82459738, 0x827EB0F0) come from each vertex type's explicit instantiation.
+    template <typename V>
+    inline void ImRenderer<V>::EndRendering()
+    {
+        CGS_ASSERT_AT(mgpActiveRenderer == static_cast<ImRendererBase*>(this), "mgpActiveRenderer == this",
+                      CGS_ARTIST_CGSIMRENDERER_H_FILE, 645);
+        mgpActiveRenderer = 0;
+    }
 }
