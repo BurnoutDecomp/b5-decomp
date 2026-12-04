@@ -261,7 +261,13 @@ namespace BrnGui
     // GuiEventEventStateResponse (id 556) is owned by BrnGuiEventTypeDefs.h (DWARF Array<ProfileEvent,175> maEvents).
     class GuiEventFburnChallengeEveryPlayerStatus : public CgsGui::GuiEvent<581> { public: u8 maPayload[2104]; };  // id 581 size 2104 (opaque payload)
     class GuiEventFinishedModeResults { public: u8 maData[1]; s32 GetEventType() const { return 321; } };  // id 321 size 1 (raw; size not GuiEvent-shaped)
-    class GuiEventGameCompleted { public: u8 maData[2]; s32 GetEventType() const { return 309; } };  // id 309 size 2 (raw; size not GuiEvent-shaped)
+    // DWARF BrnGuiEventTypeDefs.h:2470 `struct GuiEventGameCompleted : GuiEvent<307>` with the two bools of :2472 / :2473
+    // (X360 id 309: CrashedHudState::UpdatePermenant 0x824812A0 tests byte 0 == 1 and byte 1 == 0 of the 2-byte record).
+    struct GuiEventGameCompleted : public CgsGui::GuiEvent<309>
+    {
+        bool mbComplete;                  // h:2472
+        bool mbCompletionSequenceShown;   // h:2473
+    };
     class GuiEventGameCompletedOnline { public: u8 maData[2]; s32 GetEventType() const { return 310; } };  // id 310 size 2 (raw; size not GuiEvent-shaped)
     class GuiEventHideDriveThru { public: u8 maData[8]; s32 GetEventType() const { return 201; } };  // id 201 size 8 (raw; size not GuiEvent-shaped)
     class GuiEventInviteComplete { public: u8 maData[1]; s32 GetEventType() const { return 132; } };  // id 132 size 1 (raw; size not GuiEvent-shaped)

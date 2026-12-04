@@ -324,14 +324,14 @@ namespace BrnGui
     // once the cache is in hand, which is what advances the ladder.
     bool CrashNavOptions::UpdateInitSetup()
     {
-        bool lbGotCache = false;
+        bool lbReturnValue = false;   // DWARF cpp:305
 
-
-        const CgsModule::Event* lpEvent;
-        s32                     liSize;
-        for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
+        const CgsModule::Event* lpEvent;   // cpp:309 / :310 / :311
+        s32                     liEventSize;
+        s32                     liEventId;
+        for (liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
              lpEvent != 0;
-             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
         {
             if (liEventId == KI_EVENT_GUI_CACHE)
             {
@@ -339,12 +339,12 @@ namespace BrnGui
                     reinterpret_cast<const GuiEventCache*>(lpEvent);
                 CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer != 0,
     "Invalid cache in CrashNavOptions::OnEnter", CGS_ARTIST_FILE, 320);   // cpp:320
-                lbGotCache = true;
+                lbReturnValue = true;
                 mpGuiCache = lpCacheEvent->mpCachePointer;
             }
         }
 
-        return lbGotCache;
+        return lbReturnValue;
     }
 
     // ---- UpdateLoading @0x824CDC00 -------------------------------------------------

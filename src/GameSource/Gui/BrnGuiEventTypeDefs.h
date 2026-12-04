@@ -1820,6 +1820,20 @@ struct GuiEventTriggerGetPlayerName : public CgsGui::GuiEvent<507>
 // `typedef GuiEvent<136> GuiEventShowLoadingScreenAsBackground` on PS3; X360 id 138
 // (BootProfile::Update 0x8247E6E0 queues the bare {1, 138, 12} header).
 typedef CgsGui::GuiEvent<138> GuiEventShowLoadingScreenAsBackground;
+// DWARF BrnGuiEventTypeDefs.h:793 `struct GuiEventTriggerCrashMud : GuiEvent<138>` (PS3 138; X360 140 on the same +2
+// offset as the loading-screen events above: CrashedHudState::UpdateRunning 0x824767D8 dispatches case 0x8C), one member
+// (h:804) of the enum declared at h:796. The record is the payload alone, one word.
+struct GuiEventTriggerCrashMud : public CgsGui::GuiEvent<140>
+{
+    enum TriggerType                        // DWARF h:796
+    {
+        E_TRIGGERTYPE_SHOW  = 0,
+        E_TRIGGERTYPE_HIDE  = 1,
+        E_TRIGGERTYPE_COUNT = 2,
+    };
+    TriggerType meTriggerType;              // DWARF h:804
+};
+CGS_STATIC_ASSERT((sizeof(GuiEventTriggerCrashMud) == 4), "ARTIST UpdateRunning reads one word of the id-140 record");
 // DWARF BrnGuiEventTypeDefs.h:5812 `typedef GuiEvent<155> GuiHudMessageControllerRequest` (X360 id 157): the bare tag
 // InGameMessagesComponent::Construct posts so the HUD message controller starts delivering (ARTIST 0x824370A4..0x824370C8).
 typedef CgsGui::GuiEvent<157> GuiHudMessageControllerRequest;

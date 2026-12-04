@@ -151,17 +151,8 @@ namespace BrnGui
         case BrnGameState::GameStateModuleIO::E_MUGSHOT_RESPONSE_CAPTURE:
         {
             mMugshotDIARRHiderComponent.Run("invisible");
-            const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpOpponent = 0;
-            for (s32 liPlayer = 0; liPlayer < 8; ++liPlayer)
-            {
-                const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpInfo =
-                    &mpCache->maPlayerInfo[liPlayer];
-                if (lpInfo->meActiveRaceCarIndex == lpEvent->meOpponentARCI)
-                {
-                    lpOpponent = lpInfo;
-                    break;
-                }
-            }
+            const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpOpponent =
+                mpCache->GetOnlinePlayerInfo(lpEvent->meOpponentARCI);
             mMugshotOpponentGamertag.SetLocalisedText(
                 KAPC_MUGSHOT_STRING_IDS_CAPTURING[lpEvent->meImageType], 9, 1,
                 lpOpponent->mPlayerName.GetPlayerName(), 0);
@@ -189,34 +180,36 @@ namespace BrnGui
         switch (lpEvent->meResponse)
         {
         case E_MUGSHOT_RESPONSE_CAPTURE:
-        case E_MUGSHOT_RESPONSE_SHOW:
         {
-            const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpOpponent = 0;
-            for (s32 liPlayer = 0; liPlayer < 8; ++liPlayer)
+            const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpOpponentStatusData =
+                mpCache->GetOnlinePlayerInfo(lpEvent->meOpponentARCI);
+            if (lpOpponentStatusData != 0)
             {
-                const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpInfo =
-                    &mpCache->maPlayerInfo[liPlayer];
-                if (lpInfo->meActiveRaceCarIndex == lpEvent->meOpponentARCI)
-                {
-                    lpOpponent = lpInfo;
-                    break;
-                }
-            }
-            if (lpOpponent == 0)
-                return;
-            mRoadRuleShotComponent.SetupComponent(
-                RoadRuleShotComponent::E_PLAYER_STATE_RACING, !lpEvent->mbLocalAggressor,
-                lpOpponent->mPlayerName.GetPlayerName(), lpEvent->mRoadId,
-                lpEvent->meImageType == E_IMAGE_TYPE_ROAD_RULE_TIME_MUGSHOT);
-            if (lpEvent->meResponse == E_MUGSHOT_RESPONSE_CAPTURE)
+                mRoadRuleShotComponent.SetupComponent(
+                    RoadRuleShotComponent::E_PLAYER_STATE_RACING, !lpEvent->mbLocalAggressor,
+                    lpOpponentStatusData->mPlayerName.GetPlayerName(), lpEvent->mRoadId,
+                    lpEvent->meImageType == E_IMAGE_TYPE_ROAD_RULE_TIME_MUGSHOT);
                 mRoadRuleShotComponent.Show(false);
-            else
-                mRoadRuleShotComponent.Snap(false);
+            }
             break;
         }
         case E_MUGSHOT_RESPONSE_TAKE:
             mRoadRuleShotComponent.Snap(false);
             break;
+        case E_MUGSHOT_RESPONSE_SHOW:
+        {
+            const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpOpponentStatusData =
+                mpCache->GetOnlinePlayerInfo(lpEvent->meOpponentARCI);
+            if (lpOpponentStatusData != 0)
+            {
+                mRoadRuleShotComponent.SetupComponent(
+                    RoadRuleShotComponent::E_PLAYER_STATE_RACING, !lpEvent->mbLocalAggressor,
+                    lpOpponentStatusData->mPlayerName.GetPlayerName(), lpEvent->mRoadId,
+                    lpEvent->meImageType == E_IMAGE_TYPE_ROAD_RULE_TIME_MUGSHOT);
+                mRoadRuleShotComponent.Snap(false);
+            }
+            break;
+        }
         case E_MUGSHOT_RESPONSE_STOP_MY_MUGSHOT:
         case E_MUGSHOT_RESPONSE_STOP_THEIR_MUGSHOT:
             mRoadRuleShotComponent.Hide();
@@ -237,8 +230,7 @@ namespace BrnGui
             DoMugshot(lpEvent);
 
         CGS_ASSERT_AT(mpCache != 0, "mpCache", CGS_ARTIST_FILE, 3844 /* ARTIST 0x82475D38 */);
-        const s32 liGameMode = mpCache->GetGameMode();
-        if ((liGameMode == 15 || liGameMode == 16) &&
+        if (BrnGameState::GameStateModuleIO::IsOnlineFreeBurnLobby(mpCache->GetGameMode()) &&
             (lpEvent->meResponse == E_MUGSHOT_RESPONSE_STOP_MY_MUGSHOT ||
              lpEvent->meResponse == E_MUGSHOT_RESPONSE_STOP_THEIR_MUGSHOT))
         {

@@ -1,13 +1,15 @@
 // Crash HUD lifecycle and offline presentation, recovered from ARTIST.
 #include "GameSource/Replays/BrnReplayGuiModuleStaticLayout.h"
 #include "GameSource/Replays/Serialisers/BrnReplayGuiModuleSerialiser.h"
-// Online mugshot and road-rule-shot dispatch remain un-reconstructed.
 #include "GameSource/Gui/Flow/HUD/States/BrnCrashedHudState.h"
 #include "GameShared/GameClasses/Containers/CgsHash.h"
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiStateInterface.h"
 #include "GameShared/GameClasses/Gui/View/AptInterface/CgsAptCommunicator.h"
 #include "GameShared/GameClasses/Gui/CgsGuiShared.h"
+#include "GameSource/Gui/Events/BrnGuiChallengeEvents.h"                // GuiChallengeStartEvent
+#include "GameShared/GameClasses/Gui/CgsGuiEventTypeDefs.h"            // GuiEventControllerInputPressed / Released
+#include "GameSource/Input/GameInputActions.h"                            // E_GAMEINPUTACTIONS_GUI_SELECT
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
 #include "GameSource/Gui/BrnGuiShared.h"   // gGuiResourceIdentifier / EGuiResourceId
@@ -65,6 +67,37 @@ CgsGui::sResourceTuple       CrashedHudState::maResourcesToLoad[] =
 };
 u32       CrashedHudState::muNumResourcesToLoad = 4;
 
+// The class statics DWARF lists for this header (cpp lines in the header comments). The name arrays' sizes are the
+// literals' own (OnEnter's strings, 20/16/16/19/19/16/16/16/12/13/11 with the NUL).
+const char  CrashedHudState::macHudMessagesName[20]                  = "crashHudMessages_mc";
+const char  CrashedHudState::macImpactTimePageChangerName[16]        = "ImpactOption_mc";
+const char  CrashedHudState::macImpactTimeButtonName[16]             = "ImpactButton_mc";
+const char  CrashedHudState::macShowTimeButton1Name[19]              = "ShowTimeButton1_mc";
+const char  CrashedHudState::macShowTimeButton2Name[19]              = "ShowTimeButton2_mc";
+const char  CrashedHudState::macShowTimeAnimatorName[16]             = "ShowHideComp_mc";
+const char  CrashedHudState::macMudAnimatorName[16]                  = "DirtAnimator_mc";
+const char  CrashedHudState::macMugShotComponentName[16]             = "CrashMugShot_mc";
+const char  CrashedHudState::KAC_MUGSHOT_COMPONENT_GAMERTAG_NAME[12] = "Gamertag_mc";
+const char  CrashedHudState::KAC_SKIP_PROMPT_ANIM_NAME[13]           = "skipAnim_cpt";
+const char  CrashedHudState::KAC_SKIP_PROMPT_HELP_NAME[11]           = "skipButton";
+
+// ARTIST .data 0x82F263C4 (the pointer variable, loaded from memory by OnEnter), 0x82F263C8 (6 rows of 6 words; rows
+// 3..5 are zero), 0x82F26458 and 0x82F26470 (6 words each); the strings are read from the image.
+const char* CrashedHudState::KPC_ROAD_RULE_SHOT_COMPONENT_NAME = "CrashRoadRuleShot_mc";
+const char* CrashedHudState::KAAPC_MUGSHOT_FRAME_LABELS[6][6] =
+{
+    { 0, "TdVicStart", "TdVicClick", 0,            "invisible", "invisible" },
+    { 0, "EMVicStart", "EMVicClick", 0,            "invisible", "invisible" },
+    { 0, "PbAggStart", 0,            "PbAggClick", "invisible", "invisible" },
+    { 0, 0, 0, 0, 0, 0 },
+    { 0, 0, 0, 0, 0, 0 },
+    { 0, 0, 0, 0, 0, 0 },
+};
+const char* CrashedHudState::KAPC_MUGSHOT_STRING_IDS_CAPTURING[6] =
+{ "MUGSHOT_SENDING_TO", "EVENT_MUGSHOT_SENDING_TO", "", "", "", "" };
+const char* CrashedHudState::KAPC_MUGSHOT_STRING_IDS_TAKE[6] =
+{ "MUGSHOT_CAPTURED", "EVENT_MUGSHOT_CAPTURED", "", "", "", "" };
+
     // @ 0x82473780 -- hash the component name and append it to the expected-apt-component id list.
     // DWARF declares this void; the X360 leaves the hash in r3 (the id it just stored). The
     // observable effect is the store into mauExpectedComponentIds[count] + count++.
@@ -111,25 +144,31 @@ void CrashedHudState::OnEnter()
     mpStateInterface->GetAccessPointers()->GetSerialiser()->GetStaticLayout()->EndMessage();
     mCrashHudAnimator = lFile.GetRootMovieClip().FindChildMovieClip("CrashHUD_mc");
     mCrashHudAnimator.ResetTimeline();
-    mHudMessageComponent.Construct("crashHudMessages_mc", mpStateInterface, 0);
+    mHudMessageComponent.Construct(macHudMessagesName, mpStateInterface, 0);
     GuiCache* lpCache = mpStateInterface->GetAccessPointers()->GetGuiCache();
     mHudMessageComponent.SetInGameMessagesQueue(lpCache->GetInGameMessagesQueue());
-    mHudMessageComponent.Prepare("crashHudMessages_mc", lFile);
-    mImpactTimePageChanger.Construct("ImpactOption_mc", mpStateInterface, 0);
-    mImpactTimeButton.Construct("ImpactButton_mc", mpStateInterface, 0);
-    mShowTimeButton1.Construct("ShowTimeButton1_mc", mpStateInterface, 0);
-    mShowTimeButton2.Construct("ShowTimeButton2_mc", mpStateInterface, 0);
-    mShowTimeAnimator.Construct("ShowHideComp_mc", mpStateInterface, 0);
-    mMudAnimator.Construct("DirtAnimator_mc", mpStateInterface, 0);
-    mMugShotComponent.Construct("CrashMugShot_mc", mpStateInterface, 0);
-    mMugShotComponent.Prepare("CrashMugShot_mc", lFile, 0);
-    mMugshotOpponentGamertag = BrnFlapt::TextFieldRef();
-    mMugshotOpponentGamertag = AttachToTextFieldComponent("Gamertag_txt", "Gamertag_mc", "CrashMugShot_mc", lFile);
-    // FLAG deferred: online RoadRuleShotComponent name/data and mugshot event handlers.
-    mSkipPromptAnimator.Construct("skipAnim_cpt", mpStateInterface, 0);
-    mSkipPromptButton.Construct("skipButton", mpStateInterface, 0);
-    mSkipPromptAnimator.Prepare("skipAnim_cpt", lFile, 0);
-    mSkipPromptButton.Prepare("skipButton", lFile);
+    mHudMessageComponent.Prepare(macHudMessagesName, lFile);
+    mImpactTimePageChanger.Construct(macImpactTimePageChangerName, mpStateInterface, 0);
+    mImpactTimeButton.Construct(macImpactTimeButtonName, mpStateInterface, 0);
+    mShowTimeButton1.Construct(macShowTimeButton1Name, mpStateInterface, 0);
+    mShowTimeButton2.Construct(macShowTimeButton2Name, mpStateInterface, 0);
+    mShowTimeAnimator.Construct(macShowTimeAnimatorName, mpStateInterface, 0);
+    mMudAnimator.Construct(macMudAnimatorName, mpStateInterface, 0);
+    mMugShotComponent.Construct(macMugShotComponentName, mpStateInterface, 0);
+    mMugShotComponent.Prepare(macMugShotComponentName, lFile, 0);
+    // ARTIST 0x82476100..0x8247615C: the three gamertag handle words are cleared, then
+    // AttachToTextFieldComponent's result is copied over them (as RaceMainHudState::OnEnter does).
+    mMugshotOpponentGamertag.SetInvalid();
+    {
+        mMugshotOpponentGamertag = AttachToTextFieldComponent(
+            "Gamertag_txt", KAC_MUGSHOT_COMPONENT_GAMERTAG_NAME, macMugShotComponentName, lFile);
+    }
+    mRoadRuleShotComponent.RoadRuleShotComponent::Construct(KPC_ROAD_RULE_SHOT_COMPONENT_NAME, mpStateInterface, 0);
+    mRoadRuleShotComponent.Prepare(KPC_ROAD_RULE_SHOT_COMPONENT_NAME, lFile);
+    mSkipPromptAnimator.Construct(KAC_SKIP_PROMPT_ANIM_NAME, mpStateInterface, 0);
+    mSkipPromptButton.Construct(KAC_SKIP_PROMPT_HELP_NAME, mpStateInterface, 0);
+    mSkipPromptAnimator.Prepare(KAC_SKIP_PROMPT_ANIM_NAME, lFile, 0);
+    mSkipPromptButton.Prepare(KAC_SKIP_PROMPT_HELP_NAME, lFile);
     mbSkipPrompt = false;
     mbCrashIsSkippable = false;
     mbHudMessages = true;
@@ -188,17 +227,19 @@ void CrashedHudState::Update()
 void CrashedHudState::UpdateGetCache()
 {
 
-    const CgsModule::Event* lpEvent;
-    s32 liSize;
+    const CgsModule::Event* lpEvent;   // DWARF cpp:351 / :352 / :353
+    s32 liEventSize;
+    s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
     CGS_ASSERT_AT(mpCache == 0, "mpCache == NULL", CGS_ARTIST_FILE, 367);
-    for (s32 liId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize); lpEvent;
-         liId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+    for (; lpEvent != 0; liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
     {
-        if (liId == 64)
+        if (liEventId == 64)
         {
-            GuiCache* lpCache = *reinterpret_cast<GuiCache* const*>(lpEvent);
-            CGS_ASSERT_STREAM_AT(lpCache != 0, "Invalid cache in CrashedHudState::Update", CGS_ARTIST_FILE, 374);
-            mpCache = lpCache;
+            // DWARF local lpCacheEvent (cpp:364): the pointer is read from the record at each use (ARTIST 0x82476728 /
+            // 0x8247679C load it twice).
+            const GuiEventCache* lpCacheEvent = reinterpret_cast<const GuiEventCache*>(lpEvent);
+            CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer != 0, "Invalid cache in CrashedHudState::Update", CGS_ARTIST_FILE, 374);
+            mpCache = lpCacheEvent->mpCachePointer;
             break;
         }
     }
@@ -300,126 +341,277 @@ bool CrashedHudState::UpdateSetupState()
     return true;
 }
 
-// ARTIST 0x824767D8.
-void CrashedHudState::UpdateRunning()
+// ARTIST 0x824767D8 (DWARF cpp:590, `bool`; the locals are lpEvent / liEventSize / liEventId / lbReturnValue, cpp:593..596).
+bool CrashedHudState::UpdateRunning()
 {
+    bool lbReturnValue = false;
 
     const CgsModule::Event* lpEvent;
-    s32 liSize;
-    for (s32 liId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize); lpEvent;
-         liId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+    s32 liEventSize;
+    for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize); lpEvent != 0;
+         liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
     {
-        const s32* lpiPayload = reinterpret_cast<const s32*>(lpEvent);
-        switch (liId)
+        switch (liEventId)
         {
-        case 154: if (mbHudMessages) mHudMessageComponent.AddMessage(lpEvent); break;
-        case 156: if (mbHudMessages) mHudMessageComponent.TerminateMessages(); break;
-        case 140:
-            if (lpiPayload[0] == 0) mMudAnimator.AddOutputAptViewState("apt_Transition", "transin", false);
-            else if (lpiPayload[0] == 1) mMudAnimator.AddOutputAptViewState("apt_Transition", "invisible", false);
-            break;
-        case 6: if (mbImpactTimer && lpiPayload[1] == 49) EnterSteerWreckScreen(); break;
-        case 7: if (mbImpactTimer && lpiPayload[1] == 49) EnterImpactTimeScreen(); break;
         case 21:
         {
-            const CgsGui::GuiEventAptTriggerPayload* lpTrigger =
+            // DWARF local lpAptTrigger (cpp:624): ONLOAD is handled by UpdateWFInit, TRANSITION_COMPLETE of the
+            // HUD message component ends its transition, anything else is reported (ARTIST 0x8247686C).
+            const CgsGui::GuiEventAptTriggerPayload* lpAptTrigger =
                 reinterpret_cast<const CgsGui::GuiEventAptTriggerPayload*>(lpEvent);
-            if (lpTrigger->meEventType == 4 && mbHudMessages && std::strcmp(lpTrigger->mpacComponentName, "crashHudMessages_mc") == 0)
-                mHudMessageComponent.EndTransition();
+            switch (lpAptTrigger->meEventType)
+            {
+            case CgsGui::GuiEventAptTrigger::E_APT_EVENT_ONLOAD:
+                break;
+            case CgsGui::GuiEventAptTrigger::E_APT_EVENT_TRANSITION_COMPLETE:
+                if (mbHudMessages)
+                {
+                    if (std::strcmp(lpAptTrigger->mpacComponentName, macHudMessagesName) == 0)
+                        mHudMessageComponent.EndTransition();
+                }
+                break;
+            default:
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                    *CgsDev::Log::gpDebugPrint << "Unexpected Apt Trigger in CrashedHudState::Update_Permenant\n";
+                break;
+            }
             break;
         }
-        // FLAG deferred: GUI325 online mugshot sequence, original HandleMugshotEvent.
-        default: break;
+        case 7:
+        {
+            const CgsGui::GuiEventControllerInputReleased* lpReleasedEvent =
+                reinterpret_cast<const CgsGui::GuiEventControllerInputReleased*>(lpEvent);
+            if (mbImpactTimer)
+            {
+                if (lpReleasedEvent->miButtonId == E_GAMEINPUTACTIONS_GUI_SELECT)
+                    EnterImpactTimeScreen();
+            }
+            break;
+        }
+        case 6:
+        {
+            const CgsGui::GuiEventControllerInputPressed* lpPressedEvent =
+                reinterpret_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
+            if (mbImpactTimer)
+            {
+                if (lpPressedEvent->miButtonId == E_GAMEINPUTACTIONS_GUI_SELECT)
+                    EnterSteerWreckScreen();
+            }
+            break;
+        }
+        case 140:
+        {
+            const GuiEventTriggerCrashMud* lpMudEvent = reinterpret_cast<const GuiEventTriggerCrashMud*>(lpEvent);
+            // AnimationComponent::Run is header-inline (BrnAnimationComponent.h:64; DWARF lists it in UpdateRunning).
+            if (lpMudEvent->meTriggerType == GuiEventTriggerCrashMud::E_TRIGGERTYPE_SHOW)
+                mMudAnimator.Run("transin");
+            else if (lpMudEvent->meTriggerType == GuiEventTriggerCrashMud::E_TRIGGERTYPE_HIDE)
+                mMudAnimator.Run("invisible");
+            break;
+        }
+        case 325:
+            HandleMugshotEvent(reinterpret_cast<const GuiMugshotControlEvent*>(lpEvent));
+            break;
+        case 156:
+            if (mbHudMessages)
+                mHudMessageComponent.TerminateMessages();
+            break;
+        case 154:
+            if (mbHudMessages)
+                mHudMessageComponent.AddMessage(lpEvent);
+            break;
         }
     }
-    if (mbHudMessages) mHudMessageComponent.Update();
+    if (mbHudMessages)
+        mHudMessageComponent.Update();
+    return lbReturnValue;
 }
 
+// ARTIST 0x824754F8 (DWARF cpp:1053, local lpcFrameLabel cpp:1055): the frame label is looked up from the image type
+// and the response before anything else.
+void CrashedHudState::DoMugshot(const GuiMugshotControlEvent* lpEvent)
+{
+    using namespace BrnGameState::GameStateModuleIO;
+    const char* lpcFrameLabel = KAAPC_MUGSHOT_FRAME_LABELS[lpEvent->meImageType][lpEvent->meResponse];
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+    {
+        *CgsDev::Log::gpDebugPrint
+            << "Setting a mugshot state (Crashed hud)\nImage type : "
+            << static_cast<s32>(lpEvent->meImageType)
+            << "\nMugshot response : " << static_cast<s32>(lpEvent->meResponse) << "\n";
+    }
+    if (lpcFrameLabel != 0)
+    {
+        mMugShotComponent.SetState(lpcFrameLabel);
+        switch (lpEvent->meResponse)
+        {
+        case E_MUGSHOT_RESPONSE_CAPTURE:
+        {
+            const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpOpponent =
+                mpCache->GetOnlinePlayerInfo(lpEvent->meOpponentARCI);
+            mMugshotOpponentGamertag.SetLocalisedText(
+                KAPC_MUGSHOT_STRING_IDS_CAPTURING[lpEvent->meImageType], 9, 1,
+                lpOpponent->mPlayerName.GetPlayerName(), 0);
+            break;
+        }
+        case E_MUGSHOT_RESPONSE_TAKE:
+            mMugshotOpponentGamertag.SetLocalisedText(
+                KAPC_MUGSHOT_STRING_IDS_TAKE[lpEvent->meImageType], 9);
+            break;
+        default:
+            mMugshotOpponentGamertag.ClearText();
+            break;
+        }
+    }
+}
+
+// ARTIST 0x824756A0 (DWARF cpp:1109; the two lpOpponentStatusData scopes are cpp:1115 / :1138): one arm per response,
+// the opponent scan (GuiCache::GetOnlinePlayerInfo, inlined) repeated in the CAPTURE and SHOW arms.
+void CrashedHudState::DoRoadRuleShot(const GuiMugshotControlEvent* lpEvent)
+{
+    using namespace BrnGameState::GameStateModuleIO;
+    switch (lpEvent->meResponse)
+    {
+    case E_MUGSHOT_RESPONSE_CAPTURE:
+    {
+        const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpOpponentStatusData =
+            mpCache->GetOnlinePlayerInfo(lpEvent->meOpponentARCI);
+        if (lpOpponentStatusData != 0)
+        {
+            mRoadRuleShotComponent.SetupComponent(
+                RoadRuleShotComponent::E_PLAYER_STATE_CRASHING, !lpEvent->mbLocalAggressor,
+                lpOpponentStatusData->mPlayerName.GetPlayerName(), lpEvent->mRoadId,
+                lpEvent->meImageType == E_IMAGE_TYPE_ROAD_RULE_TIME_MUGSHOT);
+            mRoadRuleShotComponent.Show(false);
+        }
+        break;
+    }
+    case E_MUGSHOT_RESPONSE_TAKE:
+        mRoadRuleShotComponent.Snap(false);
+        break;
+    case E_MUGSHOT_RESPONSE_SHOW:
+    {
+        const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpOpponentStatusData =
+            mpCache->GetOnlinePlayerInfo(lpEvent->meOpponentARCI);
+        if (lpOpponentStatusData != 0)
+        {
+            mRoadRuleShotComponent.SetupComponent(
+                RoadRuleShotComponent::E_PLAYER_STATE_CRASHING, !lpEvent->mbLocalAggressor,
+                lpOpponentStatusData->mPlayerName.GetPlayerName(), lpEvent->mRoadId,
+                lpEvent->meImageType == E_IMAGE_TYPE_ROAD_RULE_TIME_MUGSHOT);
+            mRoadRuleShotComponent.Snap(false);
+        }
+        break;
+    }
+    case E_MUGSHOT_RESPONSE_STOP_MY_MUGSHOT:
+    case E_MUGSHOT_RESPONSE_STOP_THEIR_MUGSHOT:
+        mRoadRuleShotComponent.Hide();
+        break;
+    default:
+        break;
+    }
+}
+
+// ARTIST 0x82476218 (DWARF cpp:1027); the response shutdown runs after the image-specific handler.
+void CrashedHudState::HandleMugshotEvent(const GuiMugshotControlEvent* lpEvent)
+{
+    using namespace BrnGameState::GameStateModuleIO;
+    if (lpEvent->meImageType == E_IMAGE_TYPE_ROAD_RULE_TIME_MUGSHOT ||
+        lpEvent->meImageType == E_IMAGE_TYPE_ROAD_RULE_CRASH_MUGSHOT)
+        DoRoadRuleShot(lpEvent);
+    else
+        DoMugshot(lpEvent);
+
+    CGS_ASSERT_AT(mpCache != 0, "mpCache", CGS_ARTIST_FILE, 1071 /* ARTIST 0x82476280 */);
+    if (IsOnlineFreeBurnLobby(mpCache->GetGameMode()) &&
+        (lpEvent->meResponse == E_MUGSHOT_RESPONSE_STOP_MY_MUGSHOT ||
+         lpEvent->meResponse == E_MUGSHOT_RESPONSE_STOP_THEIR_MUGSHOT))
+    {
+        mMugShotComponent.SetState("invisible");
+        mMugshotOpponentGamertag.ClearText();
+        mRoadRuleShotComponent.Hide();
+    }
+}
+
+    // ARTIST 0x824812A0 (DWARF cpp:768). The locals are lpEvent / liEventSize / liEventId (cpp:771..773) and one typed
+    // pointer per arm (lpCompleteEvent :784, lpCache :786, lpControllerEvent :799, lpPlayerCrashingStateChangeEvent :810,
+    // lpHideHudMsg :822, lpChallengeEvent :839, lClearTicker :861 / :919, lpChallengeManager :870, lpSelectEvent :880).
     void CrashedHudState::UpdatePermenant()
     {
-
-        if (mpInGuiEventQueue == 0)
-            return;
-
         const CgsModule::Event* lpEvent;
-        s32 liSize;
-        for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
+        s32 liEventSize;
+        for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
              lpEvent != 0;
-             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
         {
-            const s32* lpiPayload = reinterpret_cast<const s32*>(lpEvent);
             switch (liEventId)
             {
-            case 5:
-                if (lpiPayload[1] == 49) mbInImpactTime = true;
+            case 148:
+            {
+                const GuiEventShowHideHud* lpHideHudMsg = reinterpret_cast<const GuiEventShowHideHud*>(lpEvent);
+                if (lpHideHudMsg->mbShow == false)
+                    SendStateEvent("PAUSE");
                 break;
+            }
+
+            case 5:
+            {
+                const CgsGui::GuiEventControllerInputDown* lpControllerEvent =
+                    reinterpret_cast<const CgsGui::GuiEventControllerInputDown*>(lpEvent);
+                if (lpControllerEvent->miButtonId == E_GAMEINPUTACTIONS_GUI_SELECT)
+                    mbInImpactTime = true;
+                break;
+            }
+
+            case 309:
+            {
+                // The access pointers and the cache are fetched through their header-inline accessors first (ARTIST
+                // 0x824813A4..0x824813F0 run both asserts before the flag tests).
+                const GuiEventGameCompleted* lpCompleteEvent = reinterpret_cast<const GuiEventGameCompleted*>(lpEvent);
+                const GuiCache* lpCache = mpStateInterface->GetAccessPointers()->GetGuiCache();
+                if (lpCompleteEvent->mbComplete == true && lpCompleteEvent->mbCompletionSequenceShown == false &&
+                    lpCache->GetGameMode() == BrnGameState::GameStateModuleIO::E_MODE_NONE)
+                    SendStateEvent("PAUSE");
+                break;
+            }
+
+            case 291:
+            case 320:
+                SendStateEvent("PAUSE");
+                break;
+
+            case 377:
+            {
+                const GuiPlayerCrashingStateChangeEvent* lpPlayerCrashingStateChangeEvent =
+                    reinterpret_cast<const GuiPlayerCrashingStateChangeEvent*>(lpEvent);
+                if (lpPlayerCrashingStateChangeEvent->meCurrentState == GuiPlayerCrashingStateChangeEvent::E_CRASHBARSTATE_LEAVE_CRASHED ||
+                    lpPlayerCrashingStateChangeEvent->meCurrentState == GuiPlayerCrashingStateChangeEvent::E_CRASHBARSTATE_LEAVE_TAKEDOWN)
+                    SendStateEvent("END_CRASH");
+                break;
+            }
+
             case 547:
                 mbCrashIsSkippable = true;
                 if (meInternalState > E_CRASHINTERNALSTATE_SETUPSTATE)
                     mSkipPromptAnimator.Run("transIn");
                 break;
-            case 377:
-                // 0x82481C74: `cmpwi r11, 1 / beq` + `cmpwi r11, 3 / beq` -> "END_CRASH".
-                // The producer (GameBridgeWorldToGui) posts 1 == E_CRASHBARSTATE_LEAVE_CRASHED on
-                // the falling edge; 3 is the showtime-side spelling of the same leave.
-                if (lpiPayload[0] == 1 || lpiPayload[0] == 3)
-                {
-                    SendStateEvent("END_CRASH");
-                }
-                // 0|2 (START_CRASHED) is a no-op here: the state is already crashed. The console
-                // has no arm for it either -- its test is `== 1 || == 3` and nothing else.
-                break;
 
-            case 320:
-            case 291:
-                SendStateEvent("PAUSE");
-                break;
-
-            case 148:
-                // ARTIST 0x82481374 reads the controller flag as one byte.
-                if (*reinterpret_cast<const u8*>(lpEvent) == 0)
-                    SendStateEvent("PAUSE");
-                break;
-
-            case 309:
-                // ARTIST: two byte flags and the current game-mode gate.
-                if (reinterpret_cast<const u8*>(lpEvent)[0] == 1 &&
-                    reinterpret_cast<const u8*>(lpEvent)[1] == 0 &&
-                    mpStateInterface->GetAccessPointers()->GetGuiCache()->GetGameMode() == -1)
-                    SendStateEvent("PAUSE");
-                break;
-
-            // The free-burn challenge arms. 573 carries the selector action word at +8:
-            // action 2 restarts the ticker, 0/1/3 do nothing, anything else asserts.
-            case 573:
+            case 574:
             {
-                const s32 liSelectorAction = lpiPayload[2];
-                if (liSelectorAction == 2)
-                {
+                const GuiChallengeStartEvent* lpChallengeEvent = reinterpret_cast<const GuiChallengeStartEvent*>(lpEvent);
+                CGS_ASSERT_AT(lpChallengeEvent != 0, "lpChallengeEvent", CGS_ARTIST_FILE, 869);
+                if (lpChallengeEvent->mbIsLocalHost == false)
                     StartFreeburnChallengeTicker();
-                }
-                else if (static_cast<u32>(liSelectorAction) > 3u)
-                {
-                    CGS_FAIL_STREAM_AT("Unknown freeburn challenge selector action " << liSelectorAction, "..\\..\\..\\GameSource\\Gui/Flow/HUD/States/BrnCrashedHudState.cpp", 937);
-                }
                 break;
             }
-
-            // 574 (challenge start): the local-host byte at +8; only a zero byte restarts it.
-            case 574:
-                CGS_ASSERT_AT(lpEvent != 0, "lpChallengeEvent", CGS_ARTIST_FILE, 869);
-                if (reinterpret_cast<const u8*>(lpEvent)[8] == 0)
-                    StartFreeburnChallengeTicker();
-                break;
 
             case 576:
                 StartFreeburnChallengeTicker();
                 break;
 
             case 578:
-            case 579:
             {
-                // DWARF local cpp:919.
+                // DWARF local lClearTicker (cpp:861).
                 GuiEventTickerClearMessages lClearTicker;
                 lClearTicker.mbForceFadeOut = false;
                 lClearTicker.mbDeleteChallengeMessages = true;
@@ -428,13 +620,43 @@ void CrashedHudState::UpdateRunning()
             }
 
             case 581:
-                if (mpCache->GetFreeburnChallengeManager()->IsActive())
+            {
+                const FreeburnChallengeManager* lpChallengeManager = mpCache->GetFreeburnChallengeManager();
+                if (lpChallengeManager->IsActive() == true)
                     StartFreeburnChallengeTicker();
                 break;
+            }
+
+            case 573:
+            {
+                const GuiChallengeSelectedEvent* lpSelectEvent = reinterpret_cast<const GuiChallengeSelectedEvent*>(lpEvent);
+                switch (lpSelectEvent->meAction)
+                {
+                case GuiChallengeSelectedEvent::E_ACTION_CHOSEN:
+                case GuiChallengeSelectedEvent::E_ACTION_CANCELED:
+                case GuiChallengeSelectedEvent::E_ACTION_HIDDEN:
+                    break;
+                case GuiChallengeSelectedEvent::E_ACTION_SHOWN:
+                    StartFreeburnChallengeTicker();
+                    break;
+                default:
+                    CGS_FAIL_STREAM_AT("Unknown freeburn challenge selector action " << lpSelectEvent->meAction, CGS_ARTIST_FILE, 937);
+                    break;
+                }
+                break;
+            }
+
+            case 579:
+            {
+                // DWARF local lClearTicker (cpp:919).
+                GuiEventTickerClearMessages lClearTicker;
+                lClearTicker.mbForceFadeOut = false;
+                lClearTicker.mbDeleteChallengeMessages = true;
+                mpStateInterface->OutputGuiEvent(lClearTicker);
+                break;
+            }
 
             default:
-                // The registered-but-undispatched ids land here. The console has no assert on
-                // its default path in this function, so neither does this.
                 break;
             }
         }

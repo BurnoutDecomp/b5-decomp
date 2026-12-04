@@ -16,6 +16,7 @@
 namespace BrnGui
 {
     class GuiCache;
+    class GuiMugshotControlEvent;   // BrnGuiMugshotControlEvent.h
     struct CrashedHudState : public CgsGui::State
     {
         // The internal update state machine (DWARF BrnCrashedHudState.h:80).
@@ -72,7 +73,12 @@ namespace BrnGui
         bool UpdateLoading();
         bool UpdateWFInit();
         bool UpdateSetupState();
-        void UpdateRunning();
+        bool UpdateRunning();   // DWARF cpp:590 `bool`; ARTIST 0x824767D8 ends `li r3,0` (lbReturnValue, cpp:596)
+
+        // DWARF BrnCrashedHudState.cpp:1027 / :1053 / :1109 (ARTIST 0x82476218 / 0x824754F8 / 0x824756A0).
+        void HandleMugshotEvent(const GuiMugshotControlEvent* lpEvent);
+        void DoMugshot(const GuiMugshotControlEvent* lpEvent);
+        void DoRoadRuleShot(const GuiMugshotControlEvent* lpEvent);
         void SetExpectedAptComponentList();
 
         // DWARF BrnCrashedHudState.h:291 (local luIter h:293), header-inline: no ARTIST copy,
@@ -108,6 +114,26 @@ namespace BrnGui
         // tuples end at 0x82F263C0, which is where the count word (reading 4) begins.
         static CgsGui::sResourceTuple       maResourcesToLoad[];   // @ 0x82F263A0 (.rdata)
         static u32                          muNumResourcesToLoad;  // @ 0x82F263C0 (.rdata)
+
+        // The component names and mugshot tables DWARF declares as class statics (BrnCrashedHudState.h's dump
+        // gives each its defining .cpp line). KPC_ROAD_RULE_SHOT_COMPONENT_NAME is a pointer variable ARTIST
+        // loads from memory (0x82F263C4, OnEnter 0x8247615C); the two string-id tables sit at 0x82F26458 /
+        // 0x82F26470 and the frame-label table at 0x82F263C8.
+        static const char  macHudMessagesName[20];                   // cpp:59
+        static const char  macImpactTimePageChangerName[16];         // cpp:60
+        static const char  macImpactTimeButtonName[16];              // cpp:61
+        static const char  macShowTimeButton1Name[19];               // cpp:62
+        static const char  macShowTimeButton2Name[19];               // cpp:63
+        static const char  macShowTimeAnimatorName[16];              // cpp:64
+        static const char  macMudAnimatorName[16];                   // cpp:65
+        static const char  macMugShotComponentName[16];              // cpp:69
+        static const char  KAC_MUGSHOT_COMPONENT_GAMERTAG_NAME[12];  // cpp:72
+        static const char* KAAPC_MUGSHOT_FRAME_LABELS[6][6];         // cpp:74
+        static const char* KAPC_MUGSHOT_STRING_IDS_CAPTURING[6];     // cpp:137
+        static const char* KAPC_MUGSHOT_STRING_IDS_TAKE[6];          // cpp:147
+        static const char* KPC_ROAD_RULE_SHOT_COMPONENT_NAME;        // cpp:160
+        static const char  KAC_SKIP_PROMPT_ANIM_NAME[13];            // cpp:163
+        static const char  KAC_SKIP_PROMPT_HELP_NAME[11];            // cpp:164
 
         // --- members (DWARF order; base CgsGui::State occupies guest +0x00..+0x38) ---
 
