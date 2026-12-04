@@ -566,13 +566,15 @@ namespace BrnGui
         s8 mi8NumStrings;
         bool mbLoopMessage, mbTrainingMessage, mbAllowDuplicates, mbIsChallengeMessage;
         s32 GetEventType() const { return 537; }
+        // The stores follow ARTIST's order (QuickCustomCreate::UpdateGetCache 0x824A16FC..0x824A1720): the count and the
+        // four flags first, then the 2048-byte string block cleared (memset), then the 16-byte type array.
         void Construct(bool loop, bool training, bool duplicates, bool challenge)
         {
-            std::memset(maeStringTypes, 0, sizeof(maeStringTypes));
-            std::memset(macMessageStrings, 0, sizeof(macMessageStrings));
-            mi8NumStrings = 0;
             mbLoopMessage = loop; mbTrainingMessage = training;
             mbAllowDuplicates = duplicates; mbIsChallengeMessage = challenge;
+            mi8NumStrings = 0;
+            std::memset(macMessageStrings, 0, sizeof(macMessageStrings));
+            std::memset(maeStringTypes, 0, sizeof(maeStringTypes));
         }
         void AddString(const char* text, s32 type)
         {
@@ -1518,12 +1520,14 @@ namespace BrnGui
 
         // DWARF :2015 -- the parameter order is (map type, show, fade time) while the payload
         // order is (map type, fade time, show). Keep the DWARF order: call sites read as
-        // Construct(E_MAPTYPE_MAIN, false, 0.0f) == "hide the main map, no fade".
+        // Construct(E_MAPTYPE_MAIN, false, 0.0f) == "hide the main map, no fade". The stores follow the
+        // parameter order too: ARTIST writes the show byte before the fade float (OnlineSelectRoute::
+        // CheckForCompletedLoads 0x8249DE80: `li r11,1 ; stb r11,0x58(r1)` ahead of the `lfs`/`stfs`).
         void Construct(MapType leMapType, bool lbShow, f32 lfFadeTime)
         {
             meMapType  = leMapType;
-            mfFadeTime = lfFadeTime;
             mbShow     = lbShow;
+            mfFadeTime = lfFadeTime;
         }
 
         MapType GetMapType()  const { return meMapType; }    // DWARF :2023

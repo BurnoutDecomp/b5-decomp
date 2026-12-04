@@ -10,6 +10,7 @@
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                           // BrnGui::GuiEventActivateCrashNav / GuiFlow
 #include "GameSource/Input/GameInputActions.h"                       // EGameInputActions (the controller action vocabulary)
 #include "GameSource/Gui/BrnGuiProvisionalConstants.h"
+#include "GameSource/Gui/BrnGuiShared.h"                                  // gGuiResourceIdentifier
 #define CGS_ARTIST_BRNPAUSESCREEN_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnPauseScreen.cpp"
 // BrnGui::PauseScreen -- reconstructed from BURNOUT_X360_ARTIST.XEX:
 //   OnEnter               @0x824CFCE0
@@ -179,9 +180,8 @@ void PauseScreen::Update()
                     lpCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
                     lpCache->AppendExpectedAptComponent(E_GUIFLOW_SCREEN, "Option_0");
                     // The X360 reads the movie name out of the GUI resource-name table
-                    // (off_82F27B44 == entry 153, "BrnGeneralPause"); reconstructed as the
-                    // literal that entry holds (the BrnPreloadOverlayState idiom).
-                    mpStateInterface->PlayAptMovie("BrnGeneralPause", 3);
+                    // (off_82F27B44 == entry 153, "BrnGeneralPause").
+                    mpStateInterface->PlayAptMovie(gGuiResourceIdentifier[E_GUI_RESOURCEID_APT_GENERAL_PAUSE], 3);
                     meSubState = E_SUBSTATE_INITIALISING;
                 }
                 break;

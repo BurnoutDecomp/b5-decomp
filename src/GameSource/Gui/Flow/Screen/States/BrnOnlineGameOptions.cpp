@@ -4,6 +4,7 @@
 #include "GameSource/Gui/BrnGuiDemangledEventTypes.h"   // GuiEventTickerClearMessages / GuiEventTickerCustomMessage
 #include "GameShared/GameClasses/Gui/CgsGuiEventTypeDefs.h"   // CgsGui::GuiEventControllerInputPressed
 #include "GameSource/Gui/BrnGuiProvisionalConstants.h"
+#include "GameSource/Gui/BrnGuiShared.h"                                  // gGuiResourceIdentifier
 #include "GameSource/Input/GameInputActions.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnOnlineGameOptions.cpp"
 namespace BrnGui
@@ -493,13 +494,15 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT(lpEvent != 0,
     "Invalid event sent to OnlineGameOptions::HandleControllerInput", CGS_ARTIST_FILE, 457);   // cpp:457 (non-fatal)
 
-        if (meSubState == E_SUBSTATE_SELECTING_PARAMS)
+        switch (meSubState)
         {
+        case E_SUBSTATE_SELECTING_PARAMS:
             HandleControllerInputCreateGame(lpEvent);
-        }
-        else if (meSubState == E_SUBSTATE_LOAD_OPTIONS)
-        {
+            break;
+
+        case E_SUBSTATE_LOAD_OPTIONS:
             HandleControllerInputLoadOptions(lpEvent);
+            break;
         }
     }
 
@@ -947,43 +950,38 @@ namespace BrnGui
     {
         CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 413 /* ARTIST 0x824A779C */);   // cpp:413 (non-fatal)
 
-        switch (meSubState)
+        if (meSubState == E_SUBSTATE_LOADING_SCREEN)
         {
-            case E_SUBSTATE_LOADING_SCREEN:
-                // The screen's own resource list (the header's GetResourcesToLoad pair);
-                // the X360 folds miNumResourcesToLoad to its value here.
-                if (mpGuiCache->EnsureResourcesAreLoaded(maResourceTuplesToLoad,
-                                                         static_cast<u32>(miNumResourcesToLoad)))
-                {
-                    mpStateInterface->PlayAptMovie("ON_CREA", KI_APT_MOVIE_LEVEL);
-                    meSubState = E_SUBSTATE_LOADING_COMPONENTS;
-                }
-                break;
+            // The screen's own resource list (the header's GetResourcesToLoad pair);
+            // the X360 folds miNumResourcesToLoad to its value here.
+            if (mpGuiCache->EnsureResourcesAreLoaded(maResourceTuplesToLoad,
+                                                     static_cast<u32>(miNumResourcesToLoad)))
+            {
+                mpStateInterface->PlayAptMovie(gGuiResourceIdentifier[E_GUI_RESOURCEID_APT_ONLINE_CREATE_GAME], KI_APT_MOVIE_LEVEL);
+                meSubState = E_SUBSTATE_LOADING_COMPONENTS;
+            }
+        }
+        else if (meSubState == E_SUBSTATE_LOADING_COMPONENTS)
+        {
+            // The X360 re-loads and re-tests mpGuiCache on this arm (the assert above is
+            // non-fatal, so the pointer really can still be null here).
+            if (mpGuiCache != 0 &&
+                mpGuiCache->AreAllAptComponentsInitialised(E_GUIFLOW_SCREEN))
+            {
+                mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
 
-            case E_SUBSTATE_LOADING_COMPONENTS:
-                // The X360 re-loads and re-tests mpGuiCache on this arm (the assert above is
-                // non-fatal, so the pointer really can still be null here).
-                if (mpGuiCache != 0 &&
-                    mpGuiCache->AreAllAptComponentsInitialised(E_GUIFLOW_SCREEN))
-                {
-                    mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
+                // The route panel's components came up with the rest of the screen, so
+                // mark it fully loaded rather than counting them again.
+                mRouteInfoDisplay.miNumComponentsLoaded =
+                    GuiNetworkRouteInfo::KI_NUM_COMPONENTS_TO_LOAD;
 
-                    // The route panel's components came up with the rest of the screen, so
-                    // mark it fully loaded rather than counting them again.
-                    mRouteInfoDisplay.miNumComponentsLoaded =
-                        GuiNetworkRouteInfo::KI_NUM_COMPONENTS_TO_LOAD;
+                mHelpBar.SetupComponent();
 
-                    mHelpBar.SetupComponent();
+                // The always-present half of the option list (just the game-mode row).
+                mpCommonOptions = KAE_COMMON_OPTIONS;
 
-                    // The always-present half of the option list (just the game-mode row).
-                    mpCommonOptions = KAE_COMMON_OPTIONS;
-
-                    ShowGameOptionsScreen();
-                }
-                break;
-
-            default:
-                break;
+                ShowGameOptionsScreen();
+            }
         }
     }
 
@@ -2315,29 +2313,46 @@ namespace BrnGui
         // Which of the three online blurbs runs along the ticker depends on how the match
         // was entered: ranked, free-burn, or plain unranked.
         {
-            const char* lpacTickerText;
+            // ARTIST builds the record first (flags, string block memset, type array) and tests the entry kind
+            // afterwards, with the literal in each arm (OnlineQuickCustomCreate::UpdateGetCache 0x824A16FC onwards).
+            GuiEventTickerCustomMessage lTicker;
+            lTicker.Construct(true, false, true, false);
             if (mpGuiCache->mbOnlineMatchRanked)             // GuiCache +0x4B51
             {
-                lpacTickerText = "ONLINE_RANKED_TICKER_TEXT";
+                lTicker.AddString("ONLINE_RANKED_TICKER_TEXT", GuiEventTickerCustomMessage::E_STRINGTYPE_STRINGID);
             }
             else if (mpGuiCache->mbOnlineMatchUnranked)      // GuiCache +0x4B52
             {
-                lpacTickerText = "ONLINE_FREEBURN_TICKER_TEXT";
+                lTicker.AddString("ONLINE_FREEBURN_TICKER_TEXT", GuiEventTickerCustomMessage::E_STRINGTYPE_STRINGID);
             }
             else
             {
-                lpacTickerText = "ONLINE_UNRANKED_TICKER_TEXT";
+                lTicker.AddString("ONLINE_UNRANKED_TICKER_TEXT", GuiEventTickerCustomMessage::E_STRINGTYPE_STRINGID);
             }
-
-            GuiEventTickerCustomMessage lTicker;
-            lTicker.Construct(true, false, true, false);
-            lTicker.AddString(lpacTickerText, GuiEventTickerCustomMessage::E_STRINGTYPE_STRINGID);
 
             mpStateInterface->OutputGuiEvent(lTicker);   // record size 0x824
         }
 
         // ---- either arm the page, or back straight out --------------------------------
-        if (CheckPrivileges())
+        if (!CheckPrivileges())
+        {
+            if (mpGuiCache->mbOnlineStartPending)          // GuiCache +0x4B53
+            {
+                // No multiplayer privilege, and this screen owns the pending online start:
+                // lift the network suspension it armed, then back out on the quiet path.
+                CgsGui::GuiEventNetworkSuspension lNetworkSuspension;
+                lNetworkSuspension.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
+                mpStateInterface->OutputGuiEvent(lNetworkSuspension);   // record size 16
+
+                mpGuiCache->mbOnlineStartPending = false;
+                SendStateEvent("GO_BACK_EASY");
+            }
+            else
+            {
+                SendStateEvent("GO_BACK");
+            }
+        }
+        else
         {
             // Tell the cache which apt components this page has to wait on before it can
             // report the screen flow ready. The four components with their own helper go
@@ -2354,21 +2369,6 @@ namespace BrnGui
             mpGuiCache->AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mTitleText.GetName());
             // The map border comes LAST on the console, out of declaration order.
             mpGuiCache->AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mMapBorderAnimator.GetName());
-        }
-        else if (mpGuiCache->mbOnlineStartPending)          // GuiCache +0x4B53
-        {
-            // No multiplayer privilege, and this screen owns the pending online start:
-            // lift the network suspension it armed, then back out on the quiet path.
-            CgsGui::GuiEventNetworkSuspension lNetworkSuspension;
-            lNetworkSuspension.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
-            mpStateInterface->OutputGuiEvent(lNetworkSuspension);   // record size 16
-
-            mpGuiCache->mbOnlineStartPending = false;
-            SendStateEvent("GO_BACK_EASY");
-        }
-        else
-        {
-            SendStateEvent("GO_BACK");
         }
 
         // ---- take a working copy of the cache's params mirror -------------------------

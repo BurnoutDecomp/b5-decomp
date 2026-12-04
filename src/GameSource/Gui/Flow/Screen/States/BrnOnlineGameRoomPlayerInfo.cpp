@@ -3,6 +3,7 @@
 #include "GameSource/Gui/Flow/Screen/States/BrnOnlineGameRoomPlayerInfo.h"
 #include "GameSource/Gui/BrnGuiDemangledEventTypes.h"
 #include "GameSource/Gui/BrnGuiProvisionalConstants.h"
+#include "GameSource/Gui/BrnGuiShared.h"                                  // gGuiResourceIdentifier
 #include "GameSource/Input/GameInputActions.h"
 static const char KAC_BRN_ONLINE_GAME_ROOM_PLAYER_INFO_ASSERT_FILE[] = "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnOnlineGameRoomPlayerInfo.cpp"; // ARTIST filename 0x820607A0
 // ===================================================================================
@@ -972,7 +973,7 @@ namespace BrnGui
                                                      static_cast<u32>(miNumLobbyResourcesToLoad)))
             {
                 SetExpectedLobbyComponents();
-                mpStateInterface->PlayAptMovie("ON_GR_PI", KI_APT_MOVIE_LEVEL);
+                mpStateInterface->PlayAptMovie(gGuiResourceIdentifier[E_GUI_RESOURCEID_APT_GAME_ROOM], KI_APT_MOVIE_LEVEL);
                 meSubState = E_SUBSTATE_LOADING_COMPONENTS;
             }
             break;
@@ -982,7 +983,7 @@ namespace BrnGui
                                                      static_cast<u32>(miNumPauseResourcesToLoad)))
             {
                 SetExpectedPauseComponents();
-                mpStateInterface->PlayAptMovie("ON_PAUSE", KI_APT_MOVIE_LEVEL);
+                mpStateInterface->PlayAptMovie(gGuiResourceIdentifier[E_GUI_RESOURCEID_APT_ONLINE_PAUSE], KI_APT_MOVIE_LEVEL);
                 meSubState = E_SUBSTATE_LOADING_PAUSE_COMPONENTS;
             }
             break;
@@ -1001,7 +1002,7 @@ namespace BrnGui
                                                      static_cast<u32>(miNumChallengeResourcesToLoad)))
             {
                 SetExpectedChallengesComponents();
-                mpStateInterface->PlayAptMovie("ON_CHAL", KI_APT_MOVIE_LEVEL);
+                mpStateInterface->PlayAptMovie(gGuiResourceIdentifier[E_GUI_RESOURCEID_APT_ONLINE_CHALLENGES], KI_APT_MOVIE_LEVEL);
                 meSubState = E_SUBSTATE_LOADING_CHALLENGES_COMPONENTS;
             }
             break;
@@ -1020,7 +1021,7 @@ namespace BrnGui
                                                      static_cast<u32>(miNumSettingsResourcesToLoad)))
             {
                 SetExpectedSettingsComponents();
-                mpStateInterface->PlayAptMovie("BrnCrashNavOptions", KI_APT_MOVIE_LEVEL);
+                mpStateInterface->PlayAptMovie(gGuiResourceIdentifier[E_GUI_RESOURCEID_APT_CRASHNAV_OPTIONS], KI_APT_MOVIE_LEVEL);
                 meSubState = E_SUBSTATE_LOADING_SETTINGS_COMPONENTS;
             }
             break;
@@ -1041,7 +1042,7 @@ namespace BrnGui
                                                      static_cast<u32>(miNumViewEventResourcesToLoad)))
             {
                 SetExpectedViewEventComponents();
-                mpStateInterface->PlayAptMovie("ON_VWOPT", KI_APT_MOVIE_LEVEL);
+                mpStateInterface->PlayAptMovie(gGuiResourceIdentifier[E_GUI_RESOURCEID_APT_ONLINE_VIEW_EVENT], KI_APT_MOVIE_LEVEL);
                 meSubState = E_SUBSTATE_LOADING_VIEW_EVENT_COMPONENTS;
             }
             break;
@@ -2205,31 +2206,6 @@ namespace BrnGui
         // two are carried as file-local wire views -- the same accommodation BrnInGame.cpp,
         // BrnCarSelectMain_wG_02.cpp and BrnOnlineGameRoomPlayerInfo_wH_05.cpp make.
 
-        // Id 533 -- the screen-flow command the online back-out paths post (the committed
-        // BrnOnlinePlay.cpp posts the identical { 1, 533, 12, <payload byte> } record on
-        // channel 40 from its own GO_BACK path). Payload size 1.
-        typedef CgsGui::GuiEvent<533> ScreenFlowCommandHeader;
-        struct GuiScreenFlowCommandWire : public ScreenFlowCommandHeader
-        {
-            // The X360 posts this record WITHOUT writing the payload byte: its block
-            // (0x82499D88..0x82499DAC) stores only record+0 = 1, record+4 = 0x215 and
-            // record+8 = 12 before AddEvent(..., 40, 16). The byte is still DETERMINISTIC,
-            // because the preceding id-191 record left it: 0x82499D58 stw r29(=1) -> [+0],
-            // 0x82499D64 stw r26 -> [+4], 0x82499D68 ld r11 <- [+0], 0x82499D78 std r11 ->
-            // [+0x0C], i.e. the big-endian word 0x00000001 lands at [+0x0C..+0x0F] and the
-            // byte AT +0x0C is 0x00. The published value is therefore 0.
-            //
-            // That 0 is an ENDIANNESS artefact of the console, not a stored constant: the
-            // identical little-endian aliasing on the host would leave 0x01 there. So the
-            // byte is written explicitly to reproduce what the X360 publishes, rather than
-            // left to inherit whatever the host's stack reuse happens to put in it.
-            u8 muPayload;   // +0x0C (never stored by the X360; inherited value is 0)
-
-            GuiScreenFlowCommandWire()
-                : muPayload(0)
-            {
-            }
-        };
 
 
 
@@ -2341,9 +2317,8 @@ namespace BrnGui
                 break;
 
             default:
-                // cpp:3776 -- streamed as "Substate " << meSubState << " should not be
-                // leaving the menus.\n"; lowered to the static text per project policy.
-                CGS_FAIL("Substate  should not be leaving the menus.\n");
+                // cpp:3776, the streamed form (ARTIST 0x82499C28..0x82499CA8).
+                CGS_FAIL_STREAM_AT("Substate " << meSubState << " should not be leaving the menus.\n", CGS_ARTIST_FILE, 3776);
                 break;
         }
 
@@ -2367,7 +2342,8 @@ namespace BrnGui
         mpStateInterface->OutputGuiEvent(lActivateCrashNav);
 
         // 4. The id-533 screen-flow command (X360 record size 16, channel 40).
-        GuiScreenFlowCommandWire lScreenFlowCommand;
+        // X360-only tag, no DWARF type: ARTIST stores the header only (0x82499D88..0x82499DAC), no payload byte.
+        CgsGui::GuiEvent<533> lScreenFlowCommand;
         mpStateInterface->OutputGuiEvent(lScreenFlowCommand);
 
         // 5. Show the HUD again (X360 record size 16, channel 40).
@@ -4073,31 +4049,25 @@ namespace BrnGui
 
         // The X360 splits this into two shapes: the same-game arm has the
         // OutputGuiEvent<GuiOverlayRequest> body inlined (construct + memcpy + AddEvent),
-        // the other two call the out-of-line instantiation. Both produce the identical
-        // record, so both are posted the same way here.
-        const char* lpcOverlayId = 0;
+        // the other two call the out-of-line instantiation (ARTIST 0x82498BF4..0x82498C78): one
+        // Construct + OutputGuiEvent pair per reason on the one DWARF local (cpp:2723).
+        GuiOverlayRequest lInviteFailedOverlayRequest;
 
         if (liReason == KI_INVITE_FAILED_SAME_GAME)
         {
-            lpcOverlayId = "CNInvSmGame";
+            lInviteFailedOverlayRequest.Construct("CNInvSmGame");
+            mpStateInterface->OutputGuiEvent(lInviteFailedOverlayRequest);
         }
         else if (liReason == KI_INVITE_FAILED_SAME_MACHINE)
         {
-            lpcOverlayId = "CNInvSmMach";
+            lInviteFailedOverlayRequest.Construct("CNInvSmMach");
+            mpStateInterface->OutputGuiEvent(lInviteFailedOverlayRequest);
         }
         else if (liReason == KI_INVITE_FAILED_HOST)
         {
-            lpcOverlayId = "CNInvHost";
+            lInviteFailedOverlayRequest.Construct("CNInvHost");
+            mpStateInterface->OutputGuiEvent(lInviteFailedOverlayRequest);
         }
-        else
-        {
-            return;
-        }
-
-        GuiOverlayRequest lWire;
-        lWire.Construct(lpcOverlayId);
-
-        mpStateInterface->OutputGuiEvent(lWire);
     }
 
     // ---- HandleOverlayComplete @ 0x824A56A0 ----------------------------------------
@@ -4345,12 +4315,13 @@ namespace BrnGui
 
         // Two independent tests in the asm (the reason word is re-read at 0x82498448),
         // not an if/else chain.
+        GuiOverlayRequest lLeftGameOverlayRequest;   // DWARF cpp:2394, function scope
+
         if (lpPayload->miReason == KI_LEFT_GAME_REASON_LOBBY_DELETED && !mbKicked)
         {
-            GuiOverlayRequest lWire;
-            lWire.Construct("CNLobbyDlted");
+            lLeftGameOverlayRequest.Construct("CNLobbyDlted");
 
-            mpStateInterface->OutputGuiEvent(lWire);
+            mpStateInterface->OutputGuiEvent(lLeftGameOverlayRequest);
         }
 
         if (lpPayload->miReason == KI_LEFT_GAME_REASON_KICKED)
@@ -4358,28 +4329,23 @@ namespace BrnGui
             // Tear down both outstanding "are you sure you want to leave" questions
             // before the kick overlay goes up.
             {
-                GuiOverlayWaitFinishRequest lWaitGame;
-                lWaitGame.Construct("CNOnlLvGmQn");
+                GuiOverlayWaitFinishRequest lLeaveGameQuestionFinishEvent;   // DWARF cpp:2413
+                lLeaveGameQuestionFinishEvent.Construct("CNOnlLvGmQn");
 
-                mpStateInterface->OutputGuiEvent(lWaitGame);
-            }
-            {
-                GuiOverlayWaitFinishRequest lWaitChallenge;
-                lWaitChallenge.Construct("CNOnlLvChaQn");
+                mpStateInterface->OutputGuiEvent(lLeaveGameQuestionFinishEvent);
 
-                mpStateInterface->OutputGuiEvent(lWaitChallenge);
+                lLeaveGameQuestionFinishEvent.Construct("CNOnlLvChaQn");
+
+                mpStateInterface->OutputGuiEvent(lLeaveGameQuestionFinishEvent);
             }
 
-            // cpp:2433 -- SIGNED bound check (asm: blt on 0, then blt on 5). The X360
-            // streams "Invalid kick reason of " << miKickReason << "\n" into the assert
-            // buffer; collapsed to the static text per project policy.
-            CGS_ASSERT(lpPayload->miKickReason >= 0 && lpPayload->miKickReason < KI_KICK_REASON_COUNT,
-                       "Invalid kick reason of ");
+            // cpp:2433 -- SIGNED bound check (asm: blt on 0, then blt on 5), the message streamed with the value.
+            CGS_ASSERT_STREAM_AT(lpPayload->miKickReason >= 0 && lpPayload->miKickReason < KI_KICK_REASON_COUNT,
+                                 "Invalid kick reason of " << lpPayload->miKickReason << "\n", CGS_ARTIST_FILE, 2433);
 
-            GuiOverlayRequest lWire;
-            lWire.Construct(KAPC_KICKED_POPUP[lpPayload->miKickReason]);
+            lLeftGameOverlayRequest.Construct(KAPC_KICKED_POPUP[lpPayload->miKickReason]);
 
-            mpStateInterface->OutputGuiEvent(lWire);
+            mpStateInterface->OutputGuiEvent(lLeftGameOverlayRequest);
 
             mbKicked = true;
         }
@@ -5180,16 +5146,6 @@ namespace BrnGui
             OutputGuiEventRecord(lpStateInterface, lCommand);
         }
 
-        // The main-map view-state reset (213 { main map, no fade, hidden }) on the
-        // view-state channel and then on the internal channel.
-        void PostHideMainMap(CgsGui::StateInterface* lpStateInterface)
-        {
-            GuiEventShowHideSatNav lShowHideSatNav;
-            lShowHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_MAIN, false, 0.0f);
-            lpStateInterface->OutputViewState(lShowHideSatNav);
-            lpStateInterface->OutputInternalState(lShowHideSatNav);
-        }
-
         // Id 264: the player-texture feed; the lobby turns it to the player image on
         // entry and off on exit, with no particular player (-1).
         void PostPlayerTexture(CgsGui::StateInterface* lpStateInterface,
@@ -5238,7 +5194,12 @@ namespace BrnGui
         PostScreenFlowCommand(mpStateInterface);
         PostShowHideHud(mpStateInterface, true);
         PostCarControlChange(mpStateInterface, true);
-        PostHideMainMap(mpStateInterface);
+        // The main-map view-state reset: 213 { main map, no fade, hidden } on the view-state channel, then the
+        // internal one.
+        GuiEventShowHideSatNav lShowHideSatNav;
+        lShowHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_MAIN, false, 0.0f);
+        mpStateInterface->OutputViewState(lShowHideSatNav);
+        mpStateInterface->OutputInternalState(lShowHideSatNav);
     }
 
     // ------------------------------------------------------------ HideHUDAndEnterMenus
@@ -5255,7 +5216,12 @@ namespace BrnGui
 
         PostActivateCrashNav(mpStateInterface, false);
         PostShowHideHud(mpStateInterface, false);
-        PostHideMainMap(mpStateInterface);
+        // The main-map view-state reset: 213 { main map, no fade, hidden } on the view-state channel, then the
+        // internal one.
+        GuiEventShowHideSatNav lShowHideSatNav;
+        lShowHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_MAIN, false, 0.0f);
+        mpStateInterface->OutputViewState(lShowHideSatNav);
+        mpStateInterface->OutputInternalState(lShowHideSatNav);
         PostCarControlChange(mpStateInterface, false);
     }
 
@@ -5381,7 +5347,12 @@ namespace BrnGui
         PostScreenFlowCommand(mpStateInterface);
         PostShowHideHud(mpStateInterface, true);
         PostCarControlChange(mpStateInterface, true);
-        PostHideMainMap(mpStateInterface);
+        // The main-map view-state reset: 213 { main map, no fade, hidden } on the view-state channel, then the
+        // internal one.
+        GuiEventShowHideSatNav lShowHideSatNav;
+        lShowHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_MAIN, false, 0.0f);
+        mpStateInterface->OutputViewState(lShowHideSatNav);
+        mpStateInterface->OutputInternalState(lShowHideSatNav);
     }
 
     // ------------------------------------------------------------ UnloadViewEventResources
@@ -5389,7 +5360,12 @@ namespace BrnGui
     // panel, unmount the movie, and hand the page's resource tuples back to the cache.
     void OnlineGameRoomPlayerInfo::UnloadViewEventResources()
     {
-        PostHideMainMap(mpStateInterface);
+        // The main-map view-state reset: 213 { main map, no fade, hidden } on the view-state channel, then the
+        // internal one.
+        GuiEventShowHideSatNav lShowHideSatNav;
+        lShowHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_MAIN, false, 0.0f);
+        mpStateInterface->OutputViewState(lShowHideSatNav);
+        mpStateInterface->OutputInternalState(lShowHideSatNav);
 
         mRouteInfoDisplay.Destruct();
 

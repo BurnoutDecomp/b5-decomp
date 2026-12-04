@@ -136,14 +136,6 @@ namespace BrnGui
             lpStateInterface->OutputGuiEvent(lAudio);   // {100, 457, 12} + 100 on channel 40
         }
 
-        // Show / hide the main map on both the view and the internal channels.
-        void ShowHideMainMap(CgsGui::StateInterface* lpStateInterface, bool lbShow)
-        {
-            GuiEventShowHideSatNav lSatNav;
-            lSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_MAIN, lbShow, 0.0f);
-            lpStateInterface->OutputViewState(lSatNav);
-            lpStateInterface->OutputInternalState(lSatNav);
-        }
     }
 
     // ================================================================================
@@ -191,7 +183,10 @@ namespace BrnGui
 
         mMenuOptions.Clear();
         mRouteInfoDisplay.Destruct();
-        ShowHideMainMap(mpStateInterface, false);
+        GuiEventShowHideSatNav lShowHideSatNav;
+        lShowHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_MAIN, false, 0.0f);
+        mpStateInterface->OutputViewState(lShowHideSatNav);
+        mpStateInterface->OutputInternalState(lShowHideSatNav);
         mHelpBar.Destruct();
     }
 
@@ -362,7 +357,10 @@ namespace BrnGui
         mRouteInfoDisplay.SetInfo(miCurrentRound,
                                   mpGuiCache->GetOnlineGameModeOptions());
 
-        ShowHideMainMap(mpStateInterface, true);
+        GuiEventShowHideSatNav lShowHideSatNav;
+        lShowHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_MAIN, true, 0.0f);
+        mpStateInterface->OutputViewState(lShowHideSatNav);
+        mpStateInterface->OutputInternalState(lShowHideSatNav);
 
         mDownArrowAnimator.AddOutputAptViewState("apt_Transition",
                                                  KPC_ARROW_ANIMATION_STATES[KI_ARROW_INVISIBLE], false);
@@ -421,7 +419,10 @@ namespace BrnGui
 
         SetupHelpBar(false);
         mTitleText.SetText(KAC_SAVE_OPTIONS_TITLE_STRING_ID);
-        ShowHideMainMap(mpStateInterface, true);
+        GuiEventShowHideSatNav lShowHideSatNav;
+        lShowHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_MAIN, true, 0.0f);
+        mpStateInterface->OutputViewState(lShowHideSatNav);
+        mpStateInterface->OutputInternalState(lShowHideSatNav);
     }
 
     // ================================================================================
@@ -512,7 +513,10 @@ namespace BrnGui
         // Clear apt level 3, hide the main map, raise the CrashNav flow again and hand the
         // front end back.
         mpStateInterface->PlayAptMovie("", KI_APT_MOVIE_LEVEL);
-        ShowHideMainMap(mpStateInterface, false);
+        GuiEventShowHideSatNav lShowHideSatNav;
+        lShowHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_MAIN, false, 0.0f);
+        mpStateInterface->OutputViewState(lShowHideSatNav);
+        mpStateInterface->OutputInternalState(lShowHideSatNav);
         {
             GuiEventActivateCrashNav lActivate;
             lActivate.muActivate = 1u;
@@ -628,13 +632,15 @@ namespace BrnGui
     {
         CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid event sent to OnlineGameOptionsSummary::HandleControllerInput", CGS_ARTIST_FILE, 328);
 
-        if (meSubState == E_SUBSTATE_SELECTING_PARAMS)
+        switch (meSubState)
         {
+        case E_SUBSTATE_SELECTING_PARAMS:
             HandleControllerInputCreateGame(lpEvent);
-        }
-        else if (meSubState == E_SUBSTATE_SAVE_OPTIONS)
-        {
+            break;
+
+        case E_SUBSTATE_SAVE_OPTIONS:
             HandleControllerInputSaveOptions(lpEvent);
+            break;
         }
     }
 

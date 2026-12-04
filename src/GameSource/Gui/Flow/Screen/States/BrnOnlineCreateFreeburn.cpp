@@ -29,6 +29,7 @@
 #include "GameSource/Gui/BrnGuiCache.h"                                   // BrnGui::GuiCache
 #include "GameSource/Gui/BrnGuiDemangledEventTypes.h"                     // GuiEventShowHideSatNav
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                           // overlay requests, GuiEventActivateCrashNav, GuiFlow
+#include "GameSource/Gui/BrnGuiShared.h"                                  // gGuiResourceIdentifier
 #include "GameSource/Gui/Events/BrnGuiEventNetworkCreateGame.h"           // BrnGui::GuiEventNetworkCreateGame
 #include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 
@@ -72,16 +73,11 @@ namespace BrnGui
 
 
 
-        // { 1, 533, 12, <one byte> }, channel 40, 16 bytes -- the record the screens post
-        // when they hand the front end back. The console never writes the payload byte.
+        // { 1, 533, 12 }, channel 40, 16 bytes -- the record the screens post when they hand the front end
+        // back: the X360-only 533 record has no DWARF type and ARTIST never writes a payload (0x824A0984..0x824A09A0
+        // store only the header words), so the struct is empty and its OutputGuiEvent is inlined.
         struct GuiEvent533Wire_OnlineCreateFreeburn : public CgsGui::GuiEvent<533>
         {
-            u8 muUnwrittenPayload;   // +0x0C
-
-            GuiEvent533Wire_OnlineCreateFreeburn()
-                : muUnwrittenPayload(0)
-            {
-            }
         };
 
         CGS_STATIC_ASSERT((sizeof(GuiEventNetworkCreateGame) == 480), "create-game payload is 480 bytes");
@@ -192,10 +188,13 @@ namespace BrnGui
 
         if (meSubState == E_SUBSTATE_LOADING_SCREEN)
         {
-            if (mpGuiCache->EnsureResourcesAreLoaded(maResourceTuplesToLoad,
-                                                     static_cast<u32>(miNumResourcesToLoad)))
+            // DWARF local lbAllResourcesLoaded (cpp:219). ARTIST reads the movie name from the resource table
+            // (`lwz r4,0x2C0(r11)` off 0x82F278E0 = gGuiResourceIdentifier[176] "ON_CREA").
+            const bool lbAllResourcesLoaded = mpGuiCache->EnsureResourcesAreLoaded(maResourceTuplesToLoad,
+                                                     static_cast<u32>(miNumResourcesToLoad));
+            if (lbAllResourcesLoaded)
             {
-                mpStateInterface->PlayAptMovie("ON_CREA", KI_APT_MOVIE_LEVEL);
+                mpStateInterface->PlayAptMovie(gGuiResourceIdentifier[E_GUI_RESOURCEID_APT_ONLINE_CREATE_GAME], KI_APT_MOVIE_LEVEL);
                 meSubState = E_SUBSTATE_LOADING_COMPONENTS;
             }
         }
@@ -207,18 +206,24 @@ namespace BrnGui
                 mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
 
                 // The default online game, turned into an unranked free-burn lobby open to
-                // all comers.
-                GuiEventNetworkCreateGame lCreateGame;
-                lCreateGame.Construct();
-                lCreateGame.meGameMode = BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY;
-                lCreateGame.mbRanked   = false;
-                lCreateGame.meSecurity = KI_GAME_SECURITY_ALLCOMERS;
+                // all comers. DWARF locals (cpp:242 / :243 / :268 / :275). ARTIST gives the create-game record
+                // and the overlay request one stack slot (0x60, the later records 0x50), which the XDK only does
+                // for locals of sibling scopes (declared together in one scope they get 0x60 and 0x240).
+                {
+                    GuiEventNetworkCreateGame lGameOptions;
+                    lGameOptions.Construct();
+                    lGameOptions.meGameMode = BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY;
+                    lGameOptions.mbRanked   = false;
+                    lGameOptions.meSecurity = KI_GAME_SECURITY_ALLCOMERS;
 
-                mpStateInterface->OutputGuiEvent(lCreateGame);
+                    mpStateInterface->OutputGuiEvent(lGameOptions);
+                }
 
-                GuiOverlayRequest lEnterGameOverlay;
-                lEnterGameOverlay.Construct("CNOnlEntGame");
-                mpStateInterface->OutputGuiEvent(lEnterGameOverlay);
+                {
+                    GuiOverlayRequest lEnterGameOverlayRequest;
+                    lEnterGameOverlayRequest.Construct("CNOnlEntGame");
+                    mpStateInterface->OutputGuiEvent(lEnterGameOverlayRequest);
+                }
 
                 meSubState = E_SUBSTATE_WAIT_IN_GAME;
 
@@ -226,10 +231,10 @@ namespace BrnGui
                 // channels, raise the CrashNav flow again and hand the front end back.
                 mpStateInterface->PlayAptMovie("", KI_APT_MOVIE_LEVEL);
 
-                GuiEventShowHideSatNav lHideSatNav;
-                lHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_MAIN, false, 0.0f);
-                mpStateInterface->OutputViewState(lHideSatNav);
-                mpStateInterface->OutputInternalState(lHideSatNav);
+                GuiEventShowHideSatNav lShowHideSatNav;
+                lShowHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_MAIN, false, 0.0f);
+                mpStateInterface->OutputViewState(lShowHideSatNav);
+                mpStateInterface->OutputInternalState(lShowHideSatNav);
 
                 GuiEventActivateCrashNav lActivateCrashNav;
                 lActivateCrashNav.muActivate = 1u;
@@ -259,8 +264,9 @@ namespace BrnGui
     {
         const GuiEventCache* lpCacheEvent = reinterpret_cast<const GuiEventCache*>(lpEvent);
 
-        // Streamed on the console; non-fatal.
-        CGS_ASSERT_AT(lpCacheEvent->mpCachePointer != 0, "Invalid cache in HandleGuiCacheEvent::Update", CGS_ARTIST_FILE, 376);
+        // ARTIST 0x8248DE78: the streamed form at line 311 (0x137); the line-376 assert that follows the adoption
+        // below is CheckPrivileges' own, inlined (0x8248DEAC).
+        CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer != 0, "Invalid cache in HandleGuiCacheEvent::Update", CGS_ARTIST_FILE, 311);
 
         if (mpGuiCache != 0)
         {

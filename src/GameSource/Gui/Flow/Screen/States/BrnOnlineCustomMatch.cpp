@@ -51,6 +51,7 @@
 #include "GameSource/Gui/Flow/Shared/Components/BrnMenuToggleGroup.h"     // MenuToggleGroupVarSize<3>::Update (SelectableGroup)
 #include "GameSource/Gui/Flow/Shared/Components/BrnMenuComponent.h"       // MenuComponent::Update (SelectableGroup)
 #include "GameSource/Gui/BrnGuiProvisionalConstants.h"
+#include "GameSource/Gui/BrnGuiShared.h"                                  // gGuiResourceIdentifier
 #include "GameSource/Input/GameInputActions.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnOnlineCustomMatch.cpp"
 // ============================================================================
@@ -1629,20 +1630,19 @@ namespace BrnGui
         // Non-fatal (BeginAssert / FireAssert / EndAssert, no early-out).
         CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 432);   // cpp:432
 
-        switch (meSubState)
+        if (meSubState == E_SUBSTATE_LOADING_SCREEN)
         {
-        case E_SUBSTATE_LOADING_SCREEN:
             // Nothing can be shown until the screen's own resource list is resident; the
             // moment it is, kick the apt movie off and move to waiting on its components.
             if (mpGuiCache->EnsureResourcesAreLoaded(maResourceTuplesToLoad,
                                                      static_cast<u32>(miNumResourcesToLoad)))
             {
-                mpStateInterface->PlayAptMovie("ON_CUSTM", KI_APT_MOVIE_LEVEL);
+                mpStateInterface->PlayAptMovie(gGuiResourceIdentifier[E_GUI_RESOURCEID_APT_ONLINE_CUSTOM_MATCH], KI_APT_MOVIE_LEVEL);
                 meSubState = E_SUBSTATE_LOADING_COMPONENTS;
             }
-            break;
-
-        case E_SUBSTATE_LOADING_COMPONENTS:
+        }
+        else if (meSubState == E_SUBSTATE_LOADING_COMPONENTS)
+        {
             // Wait for every expected apt component; bind the table exactly once (the
             // HasData test is what makes this a one-shot), then start the screen proper.
             if (mpGuiCache != 0 &&
@@ -1653,10 +1653,6 @@ namespace BrnGui
                 mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
                 ShowInitialScreen();
             }
-            break;
-
-        default:
-            break;
         }
     }
 }
@@ -1774,23 +1770,22 @@ namespace BrnGui
         // Which of the three online blurbs runs along the ticker depends on how the match
         // was entered: ranked, free-burn, or plain unranked.
         {
-            const char* lpacTickerText;
+            // ARTIST builds the record first (flags, string block memset, type array) and tests the entry kind
+            // afterwards, with the literal in each arm (OnlineQuickCustomCreate::UpdateGetCache 0x824A16FC onwards).
+            GuiEventTickerCustomMessage lTicker;
+            lTicker.Construct(true, false, true, false);
             if (mpGuiCache->mbOnlineMatchRanked)             // GuiCache +0x4B51
             {
-                lpacTickerText = "ONLINE_RANKED_TICKER_TEXT";
+                lTicker.AddString("ONLINE_RANKED_TICKER_TEXT", GuiEventTickerCustomMessage::E_STRINGTYPE_STRINGID);
             }
             else if (mpGuiCache->mbOnlineMatchUnranked)      // GuiCache +0x4B52
             {
-                lpacTickerText = "ONLINE_FREEBURN_TICKER_TEXT";
+                lTicker.AddString("ONLINE_FREEBURN_TICKER_TEXT", GuiEventTickerCustomMessage::E_STRINGTYPE_STRINGID);
             }
             else
             {
-                lpacTickerText = "ONLINE_UNRANKED_TICKER_TEXT";
+                lTicker.AddString("ONLINE_UNRANKED_TICKER_TEXT", GuiEventTickerCustomMessage::E_STRINGTYPE_STRINGID);
             }
-
-            GuiEventTickerCustomMessage lTicker;
-            lTicker.Construct(true, false, true, false);
-            lTicker.AddString(lpacTickerText, GuiEventTickerCustomMessage::E_STRINGTYPE_STRINGID);
 
             mpStateInterface->OutputGuiEvent(lTicker);   // X360 record size 0x824
         }
@@ -1798,7 +1793,26 @@ namespace BrnGui
         CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1340);   // cpp:1340
 
         // ---- either arm the page, or back straight out --------------------------------
-        if (mpGuiCache->IsMultiplayerAllowed())
+        // ARTIST 0x82497DF0: the privilege test falls into the back-out arm, the registration arm follows it.
+        if (!mpGuiCache->IsMultiplayerAllowed())
+        {
+            if (mpGuiCache->IsOnlineStartPending())        // GuiCache +0x4B53
+            {
+                // No multiplayer privilege, and this screen owns the pending online start:
+                // lift the network suspension it armed, then back out on the quiet path.
+                CgsGui::GuiEventNetworkSuspension lNetworkSuspension;
+                lNetworkSuspension.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
+                mpStateInterface->OutputGuiEvent(lNetworkSuspension);   // X360 record size 16
+
+                mpGuiCache->SetOnlineStartPending(false);
+                SendStateEvent("GO_BACK_EASY");
+            }
+            else
+            {
+                SendStateEvent("GO_BACK");
+            }
+        }
+        else
         {
             // Tell the cache which apt components this page has to wait on before it can
             // report the screen flow ready. The two composite components have their own
@@ -1815,33 +1829,18 @@ namespace BrnGui
             mpGuiCache->AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mButtonPromptAnimation.GetName());
 
             // ...then every cell component of the found-games table.
-            for (s32 liTextField = 0; liTextField < KI_NUM_ONLINE_FOUND_GAMES_TEXT_FIELDS;
+            for (s8 liTextField = 0; liTextField < KI_NUM_ONLINE_FOUND_GAMES_TEXT_FIELDS;
                  ++liTextField)
             {
                 mpGuiCache->AppendExpectedAptComponent(E_GUIFLOW_SCREEN,
                                                        maTextFields[liTextField].GetName());
             }
 
-            for (s32 liIcon = 0; liIcon < KI_NUM_ONLINE_FOUND_GAMES_ICONS; ++liIcon)
+            for (s8 liIcon = 0; liIcon < KI_NUM_ONLINE_FOUND_GAMES_ICONS; ++liIcon)
             {
                 mpGuiCache->AppendExpectedAptComponent(E_GUIFLOW_SCREEN,
                                                        maIcons[liIcon].GetName());
             }
-        }
-        else if (mpGuiCache->IsOnlineStartPending())        // GuiCache +0x4B53
-        {
-            // No multiplayer privilege, and this screen owns the pending online start:
-            // lift the network suspension it armed, then back out on the quiet path.
-            CgsGui::GuiEventNetworkSuspension lNetworkSuspension;
-            lNetworkSuspension.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
-            mpStateInterface->OutputGuiEvent(lNetworkSuspension);   // X360 record size 16
-
-            mpGuiCache->SetOnlineStartPending(false);
-            SendStateEvent("GO_BACK_EASY");
-        }
-        else
-        {
-            SendStateEvent("GO_BACK");
         }
     }
 }

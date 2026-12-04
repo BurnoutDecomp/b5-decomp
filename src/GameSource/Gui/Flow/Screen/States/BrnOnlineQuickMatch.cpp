@@ -304,8 +304,9 @@ namespace BrnGui
     {
         const GuiEventCache* lpCacheEvent = reinterpret_cast<const GuiEventCache*>(lpEvent);
 
-        // Streamed on the console; non-fatal (the adoption below runs either way).
-        CGS_ASSERT_AT(lpCacheEvent->mpCachePointer != 0, "Invalid cache in HandleGuiCacheEvent::Update", CGS_ARTIST_FILE, 655);
+        // ARTIST 0x824A0070: the streamed form at line 535 (0x217), non-fatal (the adoption below runs either way); the
+        // line-655 assert after it is CheckPrivileges' own, inlined (0x824A00A4).
+        CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer != 0, "Invalid cache in HandleGuiCacheEvent::Update", CGS_ARTIST_FILE, 535);
 
         if (mpGuiCache != 0)
         {
@@ -368,13 +369,15 @@ namespace BrnGui
     {
         CGS_ASSERT_STREAM_AT(lpControllerEvent != 0, "Invalid event sent to OnlineQuickMatch::HandleControllerInput", CGS_ARTIST_FILE, 316);
 
-        if (meSubState == E_SUBSTATE_NO_GAMES_FOUND)
+        switch (meSubState)
         {
+        case E_SUBSTATE_NO_GAMES_FOUND:
             HandleControllerInputNoGames(lpControllerEvent);
-        }
-        else if (meSubState == E_SUBSTATE_NO_GAMES_FOUND_IN_GAME)
-        {
+            break;
+
+        case E_SUBSTATE_NO_GAMES_FOUND_IN_GAME:
             HandleControllerInputNoGamesInGame(lpControllerEvent);
+            break;
         }
     }
 

@@ -156,6 +156,11 @@ namespace BrnGui
         static const char* KAPC_MAIN_MENU_TEXT[E_MAIN_MENU_OPTIONS_COUNT];              // @0x82F267E4
         static const char* KAPC_MAIN_MENU_STATE_ACTIONS_TEXT[E_MAIN_MENU_OPTIONS_COUNT];// @0x82F26800
 
+        // The "new news" transition's two view states: [0] visible (unread news), [1] invisible. DWARF
+        // BrnOnlinePlay.cpp:85 `const char *[2] KAPC_ANIMATION_STATES`; X360 @0x82F2681C, read by
+        // CheckForCompletedLoads (`lwz r5,0x681c(r11)` / `lwz r5,4(r11)`).
+        static const char* KAPC_ANIMATION_STATES[2];
+
         // ---- data members (DWARF names + order; guest 32-bit offsets documentary) ------
         // The "new news" transition animation component (console +0x38).
         AnimationComponent    mNewNewsAnimation;   // console +0x38

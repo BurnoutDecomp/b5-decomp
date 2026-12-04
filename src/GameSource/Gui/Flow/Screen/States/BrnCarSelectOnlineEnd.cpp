@@ -271,7 +271,30 @@ namespace BrnGui
              lpEvent != 0;
              liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
         {
-            if (liEventId == KI_EVENT_APT_TRIGGER)
+            // ARTIST 0x8248FC10..0x8248FC28 compares 0x15, 0x2C, 0x118 in turn and lays the arms out 0x118, 0x2C,
+            // 0x15: the switch, its cases in the layout order (an if / else-if chain is laid out the other way).
+            switch (liEventId)
+            {
+            case KI_EVENT_ADVANCE:
+                if (CgsDev::Message::gxMessageFilterFlags & 1)
+                {
+                    *CgsDev::Log::gpDebugPrint << "RG :: CSE : SendStateEvent( \"ADVANCE\" )\n";
+                }
+                SendStateEvent("ADVANCE");
+                break;
+
+            case KI_EVENT_NETWORK_DISCONNECTED:
+                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 318);
+                mpGuiCache->SetDoDisconnectPopup(lpEvent);
+
+                if (CgsDev::Message::gxMessageFilterFlags & 1)
+                {
+                    *CgsDev::Log::gpDebugPrint << "RG :: CSE : SendStateEvent( \"DISCONNECT\" )\n";
+                }
+                SendStateEvent("DISCONNECT");
+                break;
+
+            case KI_EVENT_APT_TRIGGER:
             {
                 // A player-table row finished loading: let the table re-push it.
                 const CgsGui::GuiEventAptTriggerPayload* lpTrigger =
@@ -281,25 +304,8 @@ namespace BrnGui
                 {
                     mOnlinePlayerList.HandleLoadNotification(lpTrigger->mpacComponentName);
                 }
+                break;
             }
-            else if (liEventId == KI_EVENT_NETWORK_DISCONNECTED)
-            {
-                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 318);
-                mpGuiCache->SetDoDisconnectPopup(lpEvent);
-
-                if (CgsDev::Message::gxMessageFilterFlags & 1)
-                {
-                    *CgsDev::Log::gpDebugPrint << "RG :: CSE : SendStateEvent( \"DISCONNECT\" )\n";
-                }
-                SendStateEvent("DISCONNECT");
-            }
-            else if (liEventId == KI_EVENT_ADVANCE)
-            {
-                if (CgsDev::Message::gxMessageFilterFlags & 1)
-                {
-                    *CgsDev::Log::gpDebugPrint << "RG :: CSE : SendStateEvent( \"ADVANCE\" )\n";
-                }
-                SendStateEvent("ADVANCE");
             }
         }
     }

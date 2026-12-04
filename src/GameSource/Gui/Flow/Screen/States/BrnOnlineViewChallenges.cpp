@@ -63,15 +63,17 @@ void OnlineViewChallenges::OnLeave()
 // ARTIST 0x82487A30.
 void OnlineViewChallenges::HandleGuiCacheEvent(const CgsModule::Event* event)
 {
-    GuiCache* cache = *reinterpret_cast<GuiCache* const*>(event);
-    CGS_ASSERT_STREAM_AT(cache != 0, "Invalid cache in OnlineViewChallenges::HandleGuiCacheEvent", CGS_ARTIST_FILE, 411);
+    // The typed event is read twice and the adopted cache is reached through the member (ARTIST 0x82487AD4..0x82487B14:
+    // `lwz r5,0(r27)` stored to the member, then `lwz r3,0x1978(r28)` before each registration); no cache local.
+    const GuiEventCache* lpCacheEvent = static_cast<const GuiEventCache*>(event);
+    CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer != 0, "Invalid cache in OnlineViewChallenges::HandleGuiCacheEvent", CGS_ARTIST_FILE, 411);
     if (mpGuiCache == 0)
     {
-        mpGuiCache = cache;
-        mChallengeToggle.AppendExpectedAptComponent(E_GUIFLOW_SCREEN, cache, true);
-        cache->AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mChallengeListComponent.GetName());
-        cache->AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mUpArrowAnimation.GetName());
-        cache->AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mDownArrowAnimation.GetName());
+        mpGuiCache = lpCacheEvent->mpCachePointer;
+        mChallengeToggle.AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mpGuiCache, true);
+        mpGuiCache->AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mChallengeListComponent.GetName());
+        mpGuiCache->AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mUpArrowAnimation.GetName());
+        mpGuiCache->AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mDownArrowAnimation.GetName());
     }
 }
 

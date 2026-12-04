@@ -265,16 +265,18 @@ namespace BrnGui
                 GuiEventTickerCustomMessage lTicker;
                 lTicker.Construct(true, false, true, false);
 
-                const char* lpacTickerText = "ONLINE_UNRANKED_TICKER_TEXT";
                 if (mpGuiCache->GetDoJoinOnlineRankedGame())
                 {
-                    lpacTickerText = "ONLINE_RANKED_TICKER_TEXT";
+                    lTicker.AddString("ONLINE_RANKED_TICKER_TEXT", GuiEventTickerCustomMessage::E_STRINGTYPE_STRINGID);
                 }
                 else if (mpGuiCache->GetDoJoinOnlineFreeburnGame())
                 {
-                    lpacTickerText = "ONLINE_FREEBURN_TICKER_TEXT";
+                    lTicker.AddString("ONLINE_FREEBURN_TICKER_TEXT", GuiEventTickerCustomMessage::E_STRINGTYPE_STRINGID);
                 }
-                lTicker.AddString(lpacTickerText, GuiEventTickerCustomMessage::E_STRINGTYPE_STRINGID);
+                else
+                {
+                    lTicker.AddString("ONLINE_UNRANKED_TICKER_TEXT", GuiEventTickerCustomMessage::E_STRINGTYPE_STRINGID);
+                }
 
                 mpStateInterface->OutputGuiEvent(lTicker);
                 break;
@@ -360,16 +362,20 @@ namespace BrnGui
              lpEvent != 0;
              liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
         {
-            if (liEventId == KI_EVENT_NETWORK_DISCONNECTED)
+            // ARTIST 0x82492778..0x82492788: `cmpwi 0x2C ; beq`, `cmpwi 0x1ED ; bne` with the 0x1ED arm laid out
+            // first: a two-case switch.
+            switch (liEventId)
             {
+            case KI_EVENT_NETWORK_DISCONNECTED:
                 CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 543);
                 mpGuiCache->SetDoDisconnectPopup(lpEvent);
                 SendStateEvent("GO_BACK");
-            }
-            else if (liEventId == KI_EVENT_COLLISION_WORLD)
-            {
+                break;
+
+            case KI_EVENT_COLLISION_WORLD:
                 // The collision-world request handler, inlined: only its event assert remains.
                 CGS_ASSERT_AT(lpEvent != 0, "lpEvent", CGS_ARTIST_FILE, 597);
+                break;
             }
         }
     }

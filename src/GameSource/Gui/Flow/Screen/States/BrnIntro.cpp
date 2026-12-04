@@ -53,6 +53,7 @@
 // ===================================================================================
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnIntro.cpp"
 #include "GameSource/Gui/Flow/Screen/States/BrnIntro.h"
+#include "GameSource/Gui/BrnGuiShared.h"                                  // gGuiResourceIdentifier
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameSource/Input/GameInputActions.h"                       // EGameInputActions (the controller action vocabulary)
 
@@ -775,8 +776,9 @@ namespace BrnGui
                 mLicenseComponent.EnsureResourcesAreLoaded() &&
                 mPhotoBoothComponent.EnsureResourcesAreLoaded())
             {
-                // off_82F27B2C[0] == "BrnIntro", apt level 3.
-                mpStateInterface->PlayAptMovie("BrnIntro", 3);
+                // ARTIST reads the name from the resource table (`lwz r4,0x24C(r11)` off 0x82F278E0 ==
+                // gGuiResourceIdentifier[147] "BrnIntro"), apt level 3.
+                mpStateInterface->PlayAptMovie(gGuiResourceIdentifier[E_GUI_RESOURCEID_APT_INTRO], 3);
                 mLicenseComponent.OnLoad();
                 mPhotoBoothComponent.OnLoad();
                 mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);

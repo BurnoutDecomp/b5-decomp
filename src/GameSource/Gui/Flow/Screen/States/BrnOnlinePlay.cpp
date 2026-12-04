@@ -63,17 +63,6 @@ namespace
     // GuiEventNetworkNewsAndTOS::E_EVENT_TYPE_RELEASE.
     const u32 KU_NEWS_AND_TOS_RELEASE = 6;
 
-    // The overlay waits CheckForCompletedLoads finishes once the screen is up.
-    const char* const KAPC_OVERLAYS_TO_FINISH[] =
-    {
-        "CNOnlLvgGame", "CNOnlEntGame", "CNOnlLchGame", "CNOnlLchGmH",
-        "OnHReturnOn",  "OnCReturnOn",  "OnHEnterOn",   "OnCEnterOn",
-    };
-
-    // The news transition's view states (unread news / none).
-    const char* const KPC_NEWS_VISIBLE   = "Visible";
-    const char* const KPC_NEWS_INVISIBLE = "Invisible";
-
 }   // anonymous namespace
 
 // ---- statics ------------------------------------------------------------------------
@@ -126,6 +115,12 @@ const char* OnlinePlay::KAPC_MAIN_MENU_STATE_ACTIONS_TEXT[E_MAIN_MENU_OPTIONS_CO
     "TO_RANKED",    // [4] RANKED          -> 0x8205CA20 (XEX-attested)
     "TO_SCOREB",    // [5] SCOREBOARDS     -> 0x8205CA14 (XEX-attested)
     "TO_NEWS",      // [6] NEWS            -> 0x8205CA0C (XEX-attested)
+};
+
+const char* OnlinePlay::KAPC_ANIMATION_STATES[2] =
+{
+    "Visible",      // @0x82F2681C -> 0x8205C31C
+    "Invisible",    // @0x82F26820 -> 0x8204B13C
 };
 
 // ------------------------------------------------ OnEnter @ 0x8249BC18
@@ -546,8 +541,9 @@ void OnlinePlay::CheckForCompletedLoads()
 
     if (meSubState == E_SUBSTATE_LOADING_SCREEN)
     {
-        if (mpGuiCache->EnsureResourcesAreLoaded(maResourceTuplesToLoad,
-                                                 static_cast<u32>(miNumResourcesToLoad)))
+        const bool lbAllResourcesLoaded = mpGuiCache->EnsureResourcesAreLoaded(   // DWARF cpp:360
+            maResourceTuplesToLoad, static_cast<u32>(miNumResourcesToLoad));
+        if (lbAllResourcesLoaded)
         {
             ShowMainMenuScreen();
         }
@@ -557,14 +553,25 @@ void OnlinePlay::CheckForCompletedLoads()
         if (mpGuiCache == NULL || !mpGuiCache->AreAllAptComponentsInitialised(E_GUIFLOW_SCREEN))
             return;
 
-        for (u32 luOverlay = 0;
-             luOverlay < sizeof(KAPC_OVERLAYS_TO_FINISH) / sizeof(KAPC_OVERLAYS_TO_FINISH[0]);
-             ++luOverlay)
-        {
-            GuiOverlayWaitFinishRequest lWaitFinish;
-            lWaitFinish.Construct(KAPC_OVERLAYS_TO_FINISH[luOverlay]);
-            mpStateInterface->OutputGuiEvent(lWaitFinish);
-        }
+        // The overlay waits finished once the screen is up: eight straight-line requests in ARTIST
+        // (0x824A7298..0x824A7370, each string its own literal; the DWARF local is lOverlayFinished, cpp:379).
+        GuiOverlayWaitFinishRequest lOverlayFinished;
+        lOverlayFinished.Construct("CNOnlLvgGame");
+        mpStateInterface->OutputGuiEvent(lOverlayFinished);
+        lOverlayFinished.Construct("CNOnlEntGame");
+        mpStateInterface->OutputGuiEvent(lOverlayFinished);
+        lOverlayFinished.Construct("CNOnlLchGame");
+        mpStateInterface->OutputGuiEvent(lOverlayFinished);
+        lOverlayFinished.Construct("CNOnlLchGmH");
+        mpStateInterface->OutputGuiEvent(lOverlayFinished);
+        lOverlayFinished.Construct("OnHReturnOn");
+        mpStateInterface->OutputGuiEvent(lOverlayFinished);
+        lOverlayFinished.Construct("OnCReturnOn");
+        mpStateInterface->OutputGuiEvent(lOverlayFinished);
+        lOverlayFinished.Construct("OnHEnterOn");
+        mpStateInterface->OutputGuiEvent(lOverlayFinished);
+        lOverlayFinished.Construct("OnCEnterOn");
+        mpStateInterface->OutputGuiEvent(lOverlayFinished);
 
         mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
         meSubState = E_SUBSTATE_MAIN;
@@ -572,33 +579,37 @@ void OnlinePlay::CheckForCompletedLoads()
 
         mNewNewsAnimation.AddOutputAptViewState(
             "apt_Transition",
-            mpGuiCache->GetMenuOptionsData()->IsThereUnreadNews() ? KPC_NEWS_VISIBLE
-                                                                      : KPC_NEWS_INVISIBLE,
+            mpGuiCache->GetMenuOptionsData()->IsThereUnreadNews() ? KAPC_ANIMATION_STATES[0]
+                                                                      : KAPC_ANIMATION_STATES[1],
             false);
 
         // A lobby disconnect latched while away: show its popup now, then forget it.
+        // DWARF local lDisconnnectOverlayRequest (cpp:422); ARTIST reads the error twice off the cache (no local).
         const s32 liDisconnectReason = mpGuiCache->GetDoDisconnectPopupError();
         if (liDisconnectReason != 0)
         {
-            GuiOverlayRequest lRequest;
-            lRequest.Construct(liDisconnectReason == KI_DISCONNECT_REASON_DEDICATED_POPUP
+            GuiOverlayRequest lDisconnnectOverlayRequest;
+            lDisconnnectOverlayRequest.Construct(liDisconnectReason == KI_DISCONNECT_REASON_DEDICATED_POPUP
                                             ? "CNLobbyDiscD"
                                             : "CNLobbyDisc");
-            mpStateInterface->OutputGuiEvent(lRequest);
+            mpStateInterface->OutputGuiEvent(lDisconnnectOverlayRequest);
             mpGuiCache->SetDoDisconnectPopup(NULL);
         }
 
+        // The hard-disk request builds its record through the inlined Construct(CgsID) (ARTIST 0x824A7430..0x824A744C:
+        // CgsIDCompress("OnReqHDD"), then the id store and the three zeroing stores in the slot the popup used).
         if (!CgsSystem::HardwareInit::IsHardDiskAvailable())
         {
-            GuiOverlayRequest lRequest;
-            lRequest.Construct("OnReqHDD");
-            mpStateInterface->OutputGuiEvent(lRequest);
+            GuiOverlayRequest lHardDiskOverlayRequest;
+            lHardDiskOverlayRequest.Construct(CgsIDCompress("OnReqHDD"));
+            mpStateInterface->OutputGuiEvent(lHardDiskOverlayRequest);
         }
 
         ShowMainMenuOptions();
 
-        GuiEventNetworkNewsAndTOSWire lRelease(KU_NEWS_AND_TOS_RELEASE);
-        mpStateInterface->OutputGuiEvent(lRelease);
+        GuiEventNetworkNewsAndTOS lNewsAndTOSEvent;
+        lNewsAndTOSEvent.meEventType = GuiEventNetworkNewsAndTOS::E_EVENT_TYPE_RELEASE;
+        mpStateInterface->OutputGuiEvent(lNewsAndTOSEvent);
     }
 }
 

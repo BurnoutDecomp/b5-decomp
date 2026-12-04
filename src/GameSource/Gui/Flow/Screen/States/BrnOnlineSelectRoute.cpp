@@ -337,10 +337,11 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
         CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 451);
         if (meSubState == E_SUBSTATE_LOADING_SCREEN)
         {
-            if (mpGuiCache->EnsureResourcesAreLoaded(
-                    maResourceTuplesToLoad, static_cast<u32>(miNumResourcesToLoad)))
+            const bool lbAllResourcesLoaded = mpGuiCache->EnsureResourcesAreLoaded(   // DWARF cpp:428
+                maResourceTuplesToLoad, static_cast<u32>(miNumResourcesToLoad));
+            if (lbAllResourcesLoaded)
             {
-                mpStateInterface->PlayAptMovie(gGuiResourceIdentifier[178], 3);
+                mpStateInterface->PlayAptMovie(gGuiResourceIdentifier[E_GUI_RESOURCEID_APT_ONLINE_SELECT_ROUTE], 3);
                 meSubState = E_SUBSTATE_LOADING_COMPONENTS;
             }
             return;
@@ -363,17 +364,18 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
             mSelectRoutes.Setup(lpParams, mpGuiCache);
             ShowMainMenu();
 
-            const s32 liRound = mSelectRoutes.GetCurrentRound();
-            if (mpGuiCache->GetOnlineGameMode() ==
-                BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE)
+            // ARTIST 0x8249DEF4..0x8249DF38: the road-rage test and the round test are one condition (the
+            // mode compare is repeated after the plain round test fails), one HighlightId call.
+            if ((mpGuiCache->GetOnlineGameMode() != BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE &&
+                 mSelectRoutes.GetCurrentRound() < mpGuiCache->GetOnlineGameModeOptions()->miNumRounds - 1) ||
+                (mpGuiCache->GetOnlineGameMode() == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE &&
+                 mSelectRoutes.GetCurrentRound() < mpGuiCache->GetOnlineGameModeOptions()->miNumRounds - 2))
             {
-                mMenuOptions.HighlightId(liRound >= mpGuiCache->GetOnlineGameModeOptions()->miNumRounds - 2
-                    ? E_MAIN_MENU_OPTION_FINISHED : E_MAIN_MENU_OPTION_NEXT);
+                mMenuOptions.HighlightId(E_MAIN_MENU_OPTION_NEXT);
             }
             else
             {
-                mMenuOptions.HighlightId(liRound >= mpGuiCache->GetOnlineGameModeOptions()->miNumRounds - 1
-                    ? E_MAIN_MENU_OPTION_FINISHED : E_MAIN_MENU_OPTION_NEXT);
+                mMenuOptions.HighlightId(E_MAIN_MENU_OPTION_FINISHED);
             }
         }
     }
