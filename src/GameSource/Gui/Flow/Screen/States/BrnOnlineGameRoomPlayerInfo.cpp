@@ -1,6 +1,8 @@
 #include "GameSource/Gui/Events/BrnGuiEventNetworkPlayerStats.h"
 #include "GameSource/Gui/Flow/Screen/States/BrnOnlineGameRoomPlayerInfo.h"
 #include "GameSource/Gui/BrnGuiDemangledEventTypes.h"
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
+#include "GameSource/Input/GameInputActions.h"
 static const char KAC_BRN_ONLINE_GAME_ROOM_PLAYER_INFO_ASSERT_FILE[] = "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnOnlineGameRoomPlayerInfo.cpp"; // ARTIST filename 0x820607A0
 // ===================================================================================
 // BrnGui::OnlineGameRoomPlayerInfo -- reconstructed from BURNOUT_X360_ARTIST.XEX
@@ -220,31 +222,21 @@ namespace BrnGui
         typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
 
         // ---- AddEvent channels (the out-queue selector word) ---------------------------
-        const s32 KI_CHANNEL_GUI_OUT      = 40;   // OutputGuiEvent
 
-        const s32 KI_CHANNEL_GUI_INTERNAL = 42;   // OutputInternalState
 
         // ---- observed wire ids (the class's maiEventToObserve[33] set) ------------------
         // Named where the role is attested by the handler this arm calls or by the assert
         // string the arm fires; FLAG marks the ones whose producer-side name is not in the
         // recovered DWARF slice and which are named for what THIS screen does with them.
-        const s32 KI_EVENT_CONTROLLER_PRESSED   = 6;
         const s32 KI_EVENT_CONTROLLER_RELEASED  = 7;
-        const s32 KI_EVENT_NETWORK_DISCONNECTED = 44;
-        const s32 KI_EVENT_IN_GAME              = 50;   // assert string "lpInGameEvent"
         const s32 KI_EVENT_LEAVING_GAME         = 53;
         const s32 KI_EVENT_ASK_TO_LAUNCH        = 55;
         const s32 KI_EVENT_ONLINE_LAUNCHING     = 57;
         const s32 KI_EVENT_ONLINE_LAUNCHED      = 58;
-        const s32 KI_EVENT_GUI_CACHE            = 64;
-        const s32 KI_EVENT_CAR_SELECT_START     = 81;
         const s32 KI_EVENT_RETURN_TO_HUD        = 85;   // FLAG: named for this arm's action
-        const s32 KI_EVENT_INVITE_FAILED        = 133;
         const s32 KI_EVENT_INVITE_COMPLETE      = 134;  // FLAG: named for this arm's action (posts id 135)
-        const s32 KI_EVENT_OVERLAY_COMPLETE     = 189;
         const s32 KI_EVENT_TO_CAR_SELECT        = 229;  // FLAG: named for this arm's action
         const s32 KI_EVENT_PLAYER_LOBBY_LIST    = 244;
-        const s32 KI_EVENT_PLAYER_STATS         = 248;
         const s32 KI_EVENT_GAME_PARAMS_CHANGED  = 257;
         const s32 KI_EVENT_SPLASH_SCREEN        = 269;
         const s32 KI_EVENT_NETWORK_LEFT_GAME    = 273;
@@ -267,7 +259,7 @@ namespace BrnGui
         // the producer's first payload field (BrnInGame.cpp / wave-H 05 precedent).
 
         // Id 44: the server-interface error the disconnect popup shows (`lwz 0(r27)`).
-        struct NetworkDisconnectedPayload : public CgsModule::Event
+        struct NetworkDisconnectedPayload_OnlineGameRoomPlayerInfo : public CgsModule::Event
         {
             s32 meError;   // +0x00
         };
@@ -367,7 +359,7 @@ namespace BrnGui
         {
             switch (liEventId)
             {
-                case KI_EVENT_CONTROLLER_PRESSED:
+                case KI_EVENT_CONTROLLER_INPUT_PRESSED:
                     HandleControllerInputPressed(lpEvent);
                     break;
 
@@ -404,7 +396,7 @@ namespace BrnGui
                         if (lpEvent != 0)
                         {
                             lpGuiCache->meLastDisconnectedError =
-                                reinterpret_cast<const NetworkDisconnectedPayload*>(lpEvent)->meError;
+                                reinterpret_cast<const NetworkDisconnectedPayload_OnlineGameRoomPlayerInfo*>(lpEvent)->meError;
                         }
                         else
                         {
@@ -735,7 +727,6 @@ namespace BrnGui
     {
         // ---- AddEvent channels (the out-queue selector word) ------------------------
 
-        const s32 KI_CHANNEL_VIEW_STATE   = 41;   // GuiOutViewState
 
 
         // The apt-component name buffer the OnEnter icon loop formats into. X360:
@@ -975,7 +966,6 @@ namespace BrnGui
         // off_82F27B84 / off_82F27BCC / off_82F27B14 / off_82F27BD0).
 
         // The apt level PlayAptMovie is called with on every rung (li r5, 3).
-        const s32 KI_APT_MOVIE_LEVEL = 3;
 
         // The live row count SetupGroup activates on the 4-slot settings toggle group
         // (li r4, 4 at 0x824A4464 -- the group's item count, not a layout constant).
@@ -1690,8 +1680,6 @@ namespace BrnGui
         // buttons coming back UP. FLAG: the producer-side enum name for these is not in
         // the recovered DWARF slice, so they are named after the role the handler gives
         // them (the map-substate press handler owns the matching 0x36/0x37 down ids).
-        const s32 KI_ACTION_ZOOM_IN_RELEASE  = 56;   // 0x38
-        const s32 KI_ACTION_ZOOM_OUT_RELEASE = 57;   // 0x39
 
         // ---- in-queue payload view ----------------------------------------------------
         // ARTIST controller event payload: pad id at +0x00, the button/action id at +0x04.
@@ -1778,12 +1766,12 @@ namespace BrnGui
         const s32 liAction =
             reinterpret_cast<const ControllerInputPayload*>(lpEvent)->miButtonId;
 
-        if (liAction != KI_ACTION_ZOOM_IN_RELEASE && liAction != KI_ACTION_ZOOM_OUT_RELEASE)
+        if (liAction != E_GAMEINPUTACTIONS_GUI_LTRIGGER && liAction != E_GAMEINPUTACTIONS_GUI_RTRIGGER)
         {
             return;
         }
 
-        if (liAction == KI_ACTION_ZOOM_OUT_RELEASE)
+        if (liAction == E_GAMEINPUTACTIONS_GUI_RTRIGGER)
         {
             muInspectingEventID = 0;
 
@@ -2204,10 +2192,6 @@ namespace BrnGui
         // does with each id, nothing else. All four literals appear exactly once in the
         // whole TU (this switch); no other handler in the TU compares the action word
         // against them, so their meaning outside this function is not attested here.
-        const s32 KI_ACTION_PAUSE          = 0x2D;   // '-'
-        const s32 KI_ACTION_MAP            = 0x2E;   // '.'
-        const s32 KI_ACTION_EA_TRACK_HOLD  = 0x36;   // '6' -- arms mfTimeToDisableNextEATrack
-        const s32 KI_ACTION_EA_TRACK_SKIP  = 0x37;   // '7' -- arms mfTimeUntilNextEATrack
 
         // The EA-trax debounce window both cases load (X360 flt_8205E5E0 == 0.30000001f);
         // the zero the skip case compares against is flt_82001CC0 == 0.0f.
@@ -2292,7 +2276,7 @@ namespace BrnGui
 
         switch (liAction)
         {
-            case KI_ACTION_PAUSE:
+            case E_GAMEINPUTACTIONS_GUI_START:
                 if (!mpGuiCache->mbFreeBurnMenuLocked)
                 {
                     HideHUDAndEnterMenus();
@@ -2300,7 +2284,7 @@ namespace BrnGui
                 }
                 break;
 
-            case KI_ACTION_MAP:
+            case E_GAMEINPUTACTIONS_GUI_BACK:
                 if (!mpGuiCache->mbFreeBurnMenuLocked)
                 {
                     ShowMapScreen();
@@ -2308,11 +2292,11 @@ namespace BrnGui
                 }
                 break;
 
-            case KI_ACTION_EA_TRACK_HOLD:
+            case E_GAMEINPUTACTIONS_GUI_LSHOULDER:
                 mfTimeToDisableNextEATrack = KF_EA_TRACK_DEBOUNCE_TIME;
                 break;
 
-            case KI_ACTION_EA_TRACK_SKIP:
+            case E_GAMEINPUTACTIONS_GUI_RSHOULDER:
                 if (mfTimeUntilNextEATrack <= 0.0f)
                 {
                     mfTimeUntilNextEATrack = KF_EA_TRACK_DEBOUNCE_TIME;
@@ -2467,21 +2451,10 @@ namespace BrnGui
         // 0x29..0x2C half is dispatched by this screen's settings handler, so only that
         // half's prev/next direction is attested (by the vtable slot each case calls);
         // 0x25..0x28 are known by family only.
-        const s32 KI_ACTION_MENU_MOVE_A = 0x25;   // '%'  row-move family, direction unattested
-        const s32 KI_ACTION_MENU_MOVE_B = 0x26;   // '&'  row-move family, direction unattested
-        const s32 KI_ACTION_ITEM_MOVE_A = 0x27;   // '\'' value-move family, direction unattested
-        const s32 KI_ACTION_ITEM_MOVE_B = 0x28;   // '('  value-move family, direction unattested
-        const s32 KI_ACTION_MENU_PREVIOUS = 0x29; // ')'  -> SelectableGroup::HighlightPrevious
-        const s32 KI_ACTION_MENU_NEXT     = 0x2A; // '*'  -> SelectableGroup::HighlightNext
-        const s32 KI_ACTION_ITEM_PREVIOUS = 0x2B; // '+'  -> HighlightPreviousItem
-        const s32 KI_ACTION_ITEM_NEXT     = 0x2C; // ','  -> HighlightNextItem
-        const s32 KI_ACTION_SELECT        = 0x31; // '1'  accept the page
-        const s32 KI_ACTION_BACK          = 0x32; // '2'  back out of the page
 
         // The GuiAudioTriggerEvent::meAction value every menu cue in the GUI flow uses
         // (X360 `li r4, 7`; the same literal the committed BrnBootProfile.cpp passes).
         // FLAG: the action enum's name is not in the recovered DWARF slice.
-        const s32 KI_AUDIO_ACTION_MENU_CUE = 7;
 
         // The two audio labels the X360 selects between (rodata literals).
 
@@ -2512,7 +2485,6 @@ namespace BrnGui
         // the payload size and id 457. This view restores them without forking the payload
         // type. (Cross-TU finding: 201 is GuiEventHideDriveThru's id; 457 is the id both
         // this record and BrnGuiDemangledEventTypes.h attest for the audio trigger.)
-        const u32 KU_WIRE_ID_AUDIO_TRIGGER = 457;
 
         typedef CgsGui::GuiEventOut<GuiAudioTriggerEvent> GuiAudioTriggerWire;
 
@@ -2555,11 +2527,11 @@ namespace BrnGui
         // <pad>, the 288-byte request }, channel 40, 304 bytes (identical shape to
         // BrnInGame.cpp's / BrnCarSelectMain_wG_02.cpp's; the payload is 8-aligned, so the
         // payload-offset word is 16, not 12).
-        struct GuiOverlayRequestWire
+        struct GuiOverlayRequestWire_OnlineGameRoomPlayerInfo
         {
             GuiOverlayRequest mRequest;   // the OutputGuiEvent payload
 
-            GuiOverlayRequestWire()
+            GuiOverlayRequestWire_OnlineGameRoomPlayerInfo()
             {
             }
         };
@@ -2593,17 +2565,17 @@ namespace BrnGui
 
         switch (leGameInputAction)
         {
-            case KI_ACTION_MENU_MOVE_A:
-            case KI_ACTION_MENU_MOVE_B:
-            case KI_ACTION_MENU_PREVIOUS:
-            case KI_ACTION_MENU_NEXT:
+            case E_GAMEINPUTACTIONS_GUI_DPAD_UP:
+            case E_GAMEINPUTACTIONS_GUI_DPAD_DOWN:
+            case E_GAMEINPUTACTIONS_GUI_UP:
+            case E_GAMEINPUTACTIONS_GUI_DOWN:
                 lpcLabel = "MenuToggleDefault";
                 break;
 
-            case KI_ACTION_ITEM_MOVE_A:
-            case KI_ACTION_ITEM_MOVE_B:
-            case KI_ACTION_ITEM_PREVIOUS:
-            case KI_ACTION_ITEM_NEXT:
+            case E_GAMEINPUTACTIONS_GUI_DPAD_LEFT:
+            case E_GAMEINPUTACTIONS_GUI_DPAD_RIGHT:
+            case E_GAMEINPUTACTIONS_GUI_LEFT:
+            case E_GAMEINPUTACTIONS_GUI_RIGHT:
                 lpcLabel = "MenuItemToggleDefault";
                 break;
 
@@ -2665,21 +2637,21 @@ namespace BrnGui
 
         switch (liAction)
         {
-            case KI_ACTION_MENU_PREVIOUS:
+            case E_GAMEINPUTACTIONS_GUI_UP:
                 if (mSettingToggle.HighlightPrevious(false))
                 {
                     TriggerSound(liAction);
                 }
                 break;
 
-            case KI_ACTION_MENU_NEXT:
+            case E_GAMEINPUTACTIONS_GUI_DOWN:
                 if (mSettingToggle.HighlightNext(false))
                 {
                     TriggerSound(liAction);
                 }
                 break;
 
-            case KI_ACTION_ITEM_PREVIOUS:
+            case E_GAMEINPUTACTIONS_GUI_LEFT:
                 if (mSettingToggle.HighlightPreviousItem())
                 {
                     HandleSettingChanged();
@@ -2687,7 +2659,7 @@ namespace BrnGui
                 }
                 break;
 
-            case KI_ACTION_ITEM_NEXT:
+            case E_GAMEINPUTACTIONS_GUI_RIGHT:
                 if (mSettingToggle.HighlightNextItem())
                 {
                     HandleSettingChanged();
@@ -2695,7 +2667,7 @@ namespace BrnGui
                 }
                 break;
 
-            case KI_ACTION_SELECT:
+            case E_GAMEINPUTACTIONS_GUI_SELECT:
                 mCrashNavOptionsData.SetToProfile(mpGuiCache->GetMenuOptionsData());
                 mCrashNavOptionsData.OutputEvents(mpGuiCache->GetMenuOptionsData(),
                                                   mpStateInterface);
@@ -2716,10 +2688,10 @@ namespace BrnGui
                 }
                 break;
 
-            case KI_ACTION_BACK:
+            case E_GAMEINPUTACTIONS_GUI_CANCEL:
                 if (mbSettingsChanged)
                 {
-                    GuiOverlayRequestWire lWire;
+                    GuiOverlayRequestWire_OnlineGameRoomPlayerInfo lWire;
                     lWire.mRequest.Construct("CNCnclCnfrm");
 
                     mpStateInterface->OutputGuiEvent(lWire.mRequest);
@@ -2814,8 +2786,6 @@ namespace BrnGui
 
 
         // ---- controller actions this sub-state answers (event-6 payload word +4) ----
-        const s32 KI_ACTION_ROUND_PREVIOUS = 0x2B;   // '+'
-        const s32 KI_ACTION_ROUND_NEXT     = 0x2C;   // ','
 
 
 
@@ -2866,7 +2836,7 @@ namespace BrnGui
 
         switch (lpInput->miButtonId)
         {
-        case KI_ACTION_ROUND_PREVIOUS:
+        case E_GAMEINPUTACTIONS_GUI_LEFT:
             if (miCurrentRoundDisplayed > 0)
             {
                 const s32 liStep =
@@ -2879,7 +2849,7 @@ namespace BrnGui
             }
             break;
 
-        case KI_ACTION_ROUND_NEXT:
+        case E_GAMEINPUTACTIONS_GUI_RIGHT:
         {
             const s32 liStep =
                 (mpGuiCache->GetOnlineGameModeOptions()->meGameMode
@@ -2894,7 +2864,7 @@ namespace BrnGui
             break;
         }
 
-        case KI_ACTION_SELECT:
+        case E_GAMEINPUTACTIONS_GUI_SELECT:
             if (mpGuiCache->mbIsOnlineHost)
             {
                 UnloadViewEventResources();
@@ -2906,7 +2876,7 @@ namespace BrnGui
             }
             break;
 
-        case KI_ACTION_BACK:
+        case E_GAMEINPUTACTIONS_GUI_CANCEL:
         {
             GuiAudioTriggerEvent lAudioEventPayload;
             lAudioEventPayload.Construct(KI_AUDIO_ACTION_BACK, "", "GO_BACK", "");
@@ -3347,20 +3317,20 @@ namespace BrnGui
 
         switch (lpInput->miButtonId)
         {
-        case KI_ACTION_MENU_PREVIOUS:
+        case E_GAMEINPUTACTIONS_GUI_UP:
             mPauseComponent.HighlightPrevious();   // component vtable slot 14
             break;
 
-        case KI_ACTION_MENU_NEXT:
+        case E_GAMEINPUTACTIONS_GUI_DOWN:
             mPauseComponent.HighlightNext();       // component vtable slot 13
             break;
 
-        case KI_ACTION_SELECT:
+        case E_GAMEINPUTACTIONS_GUI_SELECT:
             PerformPauseOption(static_cast<s32>(mPauseComponent.GetHighlightedId()));
             ShowPauseScreen();
             break;
 
-        case KI_ACTION_BACK:
+        case E_GAMEINPUTACTIONS_GUI_CANCEL:
         {
             GuiAudioTriggerEvent lAudioEventPayload;
             lAudioEventPayload.Construct(KI_AUDIO_ACTION_BACK, "",
@@ -3462,7 +3432,6 @@ namespace BrnGui
         // no home header in the tree yet, so the three X360 immediates are named here after
         // the pause options that write them -- 0 all-comers / 1 friends-only / 2 invite-only,
         // the same ordering BrnGuiCache.h records for the cached mirror field).
-        const s32 KI_GAME_SECURITY_ALLCOMERS    = 0;
         const s32 KI_GAME_SECURITY_FRIENDS_ONLY = 1;
         const s32 KI_GAME_SECURITY_INVITE_ONLY  = 2;
 
@@ -3499,7 +3468,7 @@ namespace BrnGui
         // { 288, 184, 16, <pad>, the 288-byte request }, channel 40, 304 bytes -- the same
         // record BrnInGame.cpp's PostOverlayRequest builds. The two header words are HOST
         // expressions (sizeof / the 16-aligned payload offset), not the console immediates.
-        // GuiOverlayRequestWire is declared above in this translation unit.
+        // GuiOverlayRequestWire_OnlineGameRoomPlayerInfo is declared above in this translation unit.
 
 
 
@@ -3666,7 +3635,7 @@ namespace BrnGui
         // The X360 constructs the request into a scratch stack slot and memcpy's the 288
         // bytes into the wire record (the inlined OutputGuiEvent<GuiOverlayRequest> copy);
         // constructed in place here, the same way BrnInGame.cpp posts its overlays.
-        GuiOverlayRequestWire lWire;
+        GuiOverlayRequestWire_OnlineGameRoomPlayerInfo lWire;
         lWire.mRequest.Construct(lpacOverlayId);
 
         mpStateInterface->OutputGuiEvent(lWire.mRequest);   // X360 record size 304
@@ -4020,7 +3989,7 @@ namespace BrnGui
         // The record OutputGuiEvent<BrnGui::GuiOverlayRequest> @0x82436BE0 builds:
         // { 288, 184, 16, <pad>, the 288-byte request }, channel 40, 304 bytes. The
         // payload is 8-aligned on the console, so its offset word is 16 rather than 12.
-        // GuiOverlayRequestWire is declared above in this translation unit.
+        // GuiOverlayRequestWire_OnlineGameRoomPlayerInfo is declared above in this translation unit.
 
 
 
@@ -4112,7 +4081,7 @@ namespace BrnGui
         // The X360 constructs the request in a scratch stack slot and memcpy's it into the
         // record (the inlined OutputGuiEvent<GuiOverlayRequest> copy); constructed in
         // place here.
-        GuiOverlayRequestWire lWire;
+        GuiOverlayRequestWire_OnlineGameRoomPlayerInfo lWire;
         lWire.mRequest.Construct("CNLobbyLchQn");
 
         mpStateInterface->OutputGuiEvent(lWire.mRequest);
@@ -4151,7 +4120,7 @@ namespace BrnGui
             return;
         }
 
-        GuiOverlayRequestWire lWire;
+        GuiOverlayRequestWire_OnlineGameRoomPlayerInfo lWire;
         lWire.mRequest.Construct(lpcOverlayId);
 
         mpStateInterface->OutputGuiEvent(lWire.mRequest);
@@ -4222,7 +4191,7 @@ namespace BrnGui
         {
             if (lpOverlayCompleteEvent->miLeaveMethod == KI_LEAVE_METHOD_CONFIRMED)
             {
-                GuiOverlayRequestWire lWire;
+                GuiOverlayRequestWire_OnlineGameRoomPlayerInfo lWire;
                 lWire.mRequest.Construct("CNOnlLvgGame");
                 mpStateInterface->OutputGuiEvent(lWire.mRequest);
 
@@ -4343,7 +4312,7 @@ namespace BrnGui
 
         // The OutputGuiEvent<BrnGui::GuiOverlayRequest> record: { 288, 184, 16, <pad>,
         // the 288-byte request }, channel 40, 304 bytes.
-        // GuiOverlayRequestWire is declared above in this translation unit.
+        // GuiOverlayRequestWire_OnlineGameRoomPlayerInfo is declared above in this translation unit.
 
 
 
@@ -4406,7 +4375,7 @@ namespace BrnGui
         // not an if/else chain.
         if (lpPayload->miReason == KI_LEFT_GAME_REASON_LOBBY_DELETED && !mbKicked)
         {
-            GuiOverlayRequestWire lWire;
+            GuiOverlayRequestWire_OnlineGameRoomPlayerInfo lWire;
             lWire.mRequest.Construct("CNLobbyDlted");
 
             mpStateInterface->OutputGuiEvent(lWire.mRequest);
@@ -4435,7 +4404,7 @@ namespace BrnGui
             CGS_ASSERT(lpPayload->miKickReason >= 0 && lpPayload->miKickReason < KI_KICK_REASON_COUNT,
                        "Invalid kick reason of ");
 
-            GuiOverlayRequestWire lWire;
+            GuiOverlayRequestWire_OnlineGameRoomPlayerInfo lWire;
             lWire.mRequest.Construct(KAPC_KICKED_POPUP[lpPayload->miKickReason]);
 
             mpStateInterface->OutputGuiEvent(lWire.mRequest);
@@ -4473,7 +4442,7 @@ namespace BrnGui
             // The X360 builds the request in a scratch stack slot and memcpy's the 288
             // bytes into the record (the inlined OutputGuiEvent<GuiOverlayRequest> copy);
             // constructed in place here.
-            GuiOverlayRequestWire lWire;
+            GuiOverlayRequestWire_OnlineGameRoomPlayerInfo lWire;
             lWire.mRequest.Construct("CNOnlLchFail");
             lWire.mRequest.AddMessageParam(KU_LAUNCH_FAILED_MESSAGE_PARAM,
                                            KPC_LAUNCH_FAILED_STRINGIDS[lpPayload->miResult]);
@@ -4861,37 +4830,8 @@ namespace BrnGui
 
 
 
-        // ---- out-queue wire record -----------------------------------------------------
-        // OutputGuiEvent<BrnGui::GuiEventNetworkGameOptionsRequest>: the request carries no
-        // fields, so the boxed payload is an empty type and the header's size word is 1.
-        // The X360 writes { 1, 260, 12 } and AddEvent()s 16 bytes on channel 40; the
-        // payload byte itself is never written (0x824A3ED0..0x824A3EEC).
-        //
-        // Event id: the asm bakes `li r11, 0x104` == 260. The Dec-2007 DWARF typedefs
-        // GuiEventNetworkGameOptionsRequest as GuiEvent<258>; ARTIST is the later build and
-        // its literal is what the queue actually carries (the same id drift the committed
-        // BrnGuiEventTypeDefs.h records for GuiNewBurnoutSkillzEvent, 526 -> 541).
-        struct GuiEventNetworkGameOptionsRequest
-        {
-        };
-
-        typedef CgsGui::GuiEvent<260> NetworkGameOptionsRequestHeader;
-
-        struct GuiEventNetworkGameOptionsRequestWire : public NetworkGameOptionsRequestHeader
-        {
-            GuiEventNetworkGameOptionsRequest mRequest;   // +0x0C (never written)
-
-            GuiEventNetworkGameOptionsRequestWire()
-            {
-            }
-        };
-
-        // Layout pins for the record above: the console posts a 16-byte record whose size
-        // word is 1 and whose payload offset word is 12. All three survive on the host.
-        typedef char KAC_ASSERT_REQUEST_PAYLOAD_SIZE[
-            sizeof(GuiEventNetworkGameOptionsRequest) == 1 ? 1 : -1];
-        typedef char KAC_ASSERT_REQUEST_WIRE_SIZE[
-            sizeof(CgsGui::GuiEventOut<GuiEventNetworkGameOptionsRequestWire>) == 16 ? 1 : -1];
+        // OutputGuiEvent<GuiEventNetworkGameOptionsRequest> posts the header typedef GuiEvent<260> (BrnGuiEventTypeDefs.h):
+        // { 1, 260, 12 }, 16 bytes on channel 40, the payload byte never written (ARTIST 0x824A3ED0..0x824A3EEC).
     }
 
     // ------------------------------------------------------ HandleGuiCacheEvent @0x824A3DD8
@@ -4921,7 +4861,7 @@ namespace BrnGui
                 ClearSplashScreenOverlay(&mOverlayCompleteEvent);
             }
 
-            GuiEventNetworkGameOptionsRequestWire lGameOptionsRequest;
+            GuiEventNetworkGameOptionsRequest lGameOptionsRequest;
             mpStateInterface->OutputGuiEvent(lGameOptionsRequest);
         }
 
@@ -5537,10 +5477,6 @@ namespace BrnGui
         // KI_CHANNEL_GUI_OUT is declared above in this translation unit.
 
         // ---- controller actions this sub-state answers (event-6 payload word +4) --------
-        const s32 KI_ACTION_LIST_PREVIOUS   = 0x29;   // ')' challenge list up
-        const s32 KI_ACTION_LIST_NEXT       = 0x2A;   // '*' challenge list down
-        const s32 KI_ACTION_PLAYERS_PREVIOUS = 0x2B;  // '+' player-count toggle back
-        const s32 KI_ACTION_PLAYERS_NEXT    = 0x2C;   // ',' player-count toggle forward
 
 
 
@@ -5681,15 +5617,15 @@ namespace BrnGui
 
         switch (liAction)
         {
-            case KI_ACTION_LIST_PREVIOUS:
+            case E_GAMEINPUTACTIONS_GUI_UP:
                 lbListChanged = mChallengeListComponent.HighlightPrevious();
                 break;
 
-            case KI_ACTION_LIST_NEXT:
+            case E_GAMEINPUTACTIONS_GUI_DOWN:
                 lbListChanged = mChallengeListComponent.HighlightNext();
                 break;
 
-            case KI_ACTION_PLAYERS_PREVIOUS:
+            case E_GAMEINPUTACTIONS_GUI_LEFT:
                 if (mChallengeToggle.HighlightPrevious())
                 {
                     const bool lbShowButton = ShouldShowButton();
@@ -5700,7 +5636,7 @@ namespace BrnGui
                 }
                 break;
 
-            case KI_ACTION_PLAYERS_NEXT:
+            case E_GAMEINPUTACTIONS_GUI_RIGHT:
                 if (mChallengeToggle.HighlightNext())
                 {
                     const bool lbShowButton = ShouldShowButton();
@@ -5711,7 +5647,7 @@ namespace BrnGui
                 }
                 break;
 
-            case KI_ACTION_SELECT:
+            case E_GAMEINPUTACTIONS_GUI_SELECT:
             {
                 GuiChallengeSelectedEvent lChallengeSelected;
                 lChallengeSelected.mChallengeID     = mChallengeListComponent.GetHighlightedChallengeID();
@@ -5742,7 +5678,7 @@ namespace BrnGui
                 break;
             }
 
-            case KI_ACTION_BACK:
+            case E_GAMEINPUTACTIONS_GUI_CANCEL:
             {
                 PostAudioTrigger(mpStateInterface, KI_AUDIO_ACTION_MENU_CUE, "GO_BACK");
 
@@ -5856,8 +5792,6 @@ namespace BrnGui
 
 
 
-        const s32 KI_ACTION_GAMERCARD     = 0x33;   // '3'
-        const s32 KI_ACTION_ZOOM_OUT      = 0x38;   // '8' (released by the map-release handler)
 
         // The pause option that stays on the pause page (the security menu reuses the
         // pause component, so its resources are not unloaded).
@@ -5928,7 +5862,7 @@ namespace BrnGui
 
         // ---- out-queue wire records -------------------------------------------------
         // { 288, 184, 16, <pad>, the 288-byte request }, 304 bytes.
-        // GuiOverlayRequestWire is declared above in this translation unit.
+        // GuiOverlayRequestWire_OnlineGameRoomPlayerInfo is declared above in this translation unit.
 
 
 
@@ -5963,7 +5897,7 @@ namespace BrnGui
         CGS_STATIC_ASSERT((sizeof(GuiAudioTriggerPayload457) == 100), "audio trigger payload is 100 bytes");
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiEventScoreboardRequestGamercardEvent>) == 28), "gamercard record is 28 bytes");
 
-        void PostOverlayRequest(CgsGui::StateInterface* lpStateInterface, GuiOverlayRequestWire& lrWire)
+        void PostOverlayRequest(CgsGui::StateInterface* lpStateInterface, GuiOverlayRequestWire_OnlineGameRoomPlayerInfo& lrWire)
         {
             lpStateInterface->OutputGuiEvent(lrWire.mRequest);   // {288, 184, 16} + 288 on channel 40
         }
@@ -6024,7 +5958,7 @@ namespace BrnGui
 
         CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 2578);
 
-        GuiOverlayRequestWire lWire;
+        GuiOverlayRequestWire_OnlineGameRoomPlayerInfo lWire;
         if (mpGuiCache != 0 && mpGuiCache->IsLocalPlayerHost())
         {
             lWire.mRequest.Construct("CNOnlLchGmH");
@@ -6069,7 +6003,7 @@ namespace BrnGui
         CGS_ASSERT_AT(lpcSplashScreenID != 0, "lpcSplashScreenID != NULL",
                       KAC_BRN_ONLINE_GAME_ROOM_PLAYER_INFO_ASSERT_FILE, 3888);
 
-        GuiOverlayRequestWire lWire;
+        GuiOverlayRequestWire_OnlineGameRoomPlayerInfo lWire;
         lWire.mRequest.Construct(lpcSplashScreenID);
         PostOverlayRequest(mpStateInterface, lWire);
 
@@ -6086,15 +6020,15 @@ namespace BrnGui
 
         switch (liAction)
         {
-            case KI_ACTION_MENU_PREVIOUS:
+            case E_GAMEINPUTACTIONS_GUI_UP:
                 mPauseComponent.HighlightPrevious();
                 break;
 
-            case KI_ACTION_MENU_NEXT:
+            case E_GAMEINPUTACTIONS_GUI_DOWN:
                 mPauseComponent.HighlightNext();
                 break;
 
-            case KI_ACTION_SELECT:
+            case E_GAMEINPUTACTIONS_GUI_SELECT:
                 if (static_cast<s32>(mPauseComponent.GetHighlightedId()) != KI_PAUSE_OPTION_SECURITY)
                 {
                     UnloadPauseResources();
@@ -6103,13 +6037,13 @@ namespace BrnGui
                 PostLeavingGameFailureAudioTrigger(mpStateInterface, KI_AUDIO_ACTION_MENU_ITEM, "B5MenuItem");
                 break;
 
-            case KI_ACTION_BACK:
+            case E_GAMEINPUTACTIONS_GUI_CANCEL:
                 PostLeavingGameFailureAudioTrigger(mpStateInterface, KI_AUDIO_ACTION_MENU_CUE, "GO_BACK");
                 UnloadPauseResources();
                 HideMenusAndReturnToHUD();
                 break;
 
-            case KI_ACTION_PAUSE:
+            case E_GAMEINPUTACTIONS_GUI_START:
                 UnloadPauseResources();
                 HideMenusAndReturnToHUD();
                 break;
@@ -6129,7 +6063,7 @@ namespace BrnGui
 
         switch (liAction)
         {
-            case KI_ACTION_SELECT:
+            case E_GAMEINPUTACTIONS_GUI_SELECT:
                 if (mCrashNavPanel.GetPanelActiveFilterMode() == CrashNavPanel::E_PANEL_ROADSIGN)
                 {
                     if (mCrashNavPanel.ToggleRoadPanelScores())
@@ -6139,7 +6073,7 @@ namespace BrnGui
                 }
                 break;
 
-            case KI_ACTION_BACK:
+            case E_GAMEINPUTACTIONS_GUI_CANCEL:
                 PostLeavingGameFailureAudioTrigger(mpStateInterface, KI_AUDIO_ACTION_MENU_CUE, "GO_BACK");
                 if (mbShownFromPause)
                 {
@@ -6154,7 +6088,7 @@ namespace BrnGui
                 }
                 break;
 
-            case KI_ACTION_GAMERCARD:
+            case E_GAMEINPUTACTIONS_GUI_OPTION0:
                 if (mCrashNavPanel.GetPanelActiveFilterMode() == CrashNavPanel::E_PANEL_ROADSIGN)
                 {
                     if (mpLockedIconName != 0 &&
@@ -6174,7 +6108,7 @@ namespace BrnGui
                 }
                 break;
 
-            case KI_ACTION_ZOOM_OUT:
+            case E_GAMEINPUTACTIONS_GUI_LTRIGGER:
                 mMainMapComponent.SetZoom(MainMapComponent::E_ZOOMFACTOR_CUSTOM, KF_MAP_ZOOM_OUT, false);
                 mMainMapComponent.SetDesiredWorldCentre(KV2_ZOOMED_OUT_MAP_CENTRE());
                 meCursorMode = E_CURSORMODE_ZOOMEDOUT;

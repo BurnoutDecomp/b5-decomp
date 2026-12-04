@@ -52,6 +52,7 @@
 #include "SharedClasses/Progression/BrnProgressionData.h"                         // BrnProgression::ProgressionData
 #define CGS_ARTIST_BRNCRASHNAVPANEL_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gui\\flow\\screen\\components\\BrnCrashNavPanel.h"
 #include <cstring>   // std::strstr / std::strcmp
+#include "GameSource/Input/GameInputActions.h"
 
 // Asserts pass __FILE__; ARTIST's reads "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnCrashNavPanel.cpp".
 
@@ -65,18 +66,18 @@ namespace BrnGui
     // DWARF cpp:41..:48 -- the apt component names Construct wires. Each declared length
     // matches its literal exactly (13/14/18/13/14/16/9/9 incl. the terminator), which is
     // what corroborates the strings the X360 asm comments give.
-    static const char KAC_OPTION_NAME[13]              = "filterToggle";
-    static const char KAC_EVENT_INFO_PANEL_NAME[14]    = "eventPanel_mc";
-    static const char KAC_DRIVETHRU_PANEL_NAME[18]     = "drivethruPanel_mc";
-    static const char KAC_ROAD_RULE_PANEL_NAME[13]     = "roadPanel_mc";
-    static const char KAC_RIVAL_PANEL_NAME[14]         = "rivalPanel_mc";
-    static const char KAC_GENERIC_PANEL_NAME[16]       = "genericPanel_mc";
-    static const char KAC_GENERIC_PANEL_TEXT_1_NAME[9] = "Generic1";
-    static const char KAC_GENERIC_PANEL_TEXT_2_NAME[9] = "Generic2";
+    const char CrashNavPanel::KAC_OPTION_NAME[13] = "filterToggle";
+    const char CrashNavPanel::KAC_EVENT_INFO_PANEL_NAME[14] = "eventPanel_mc";
+    const char CrashNavPanel::KAC_DRIVETHRU_PANEL_NAME[18] = "drivethruPanel_mc";
+    const char CrashNavPanel::KAC_ROAD_RULE_PANEL_NAME[13] = "roadPanel_mc";
+    const char CrashNavPanel::KAC_RIVAL_PANEL_NAME[14] = "rivalPanel_mc";
+    const char CrashNavPanel::KAC_GENERIC_PANEL_NAME[16] = "genericPanel_mc";
+    const char CrashNavPanel::KAC_GENERIC_PANEL_TEXT_1_NAME[9] = "Generic1";
+    const char CrashNavPanel::KAC_GENERIC_PANEL_TEXT_2_NAME[9] = "Generic2";
 
     // DWARF cpp:58 -- the apt variable the panel drives its animation phase through
     // (`AddOutputAptViewState("apt_label", ...)` @0x824408A8; char[10] == 9 + terminator).
-    static const char macAnimationVarName[10] = "apt_label";
+    const char CrashNavPanel::macAnimationVarName[10] = "apt_label";
 
     // DWARF cpp:25 -- the two toggle-row captions (X360 off_82F251E0, 3 pointers).
     // RECOVERED 2026-09-10 from the .rdata pointer table @0x82F251E0 (tools/re/x360rd.py): entries [0] and [1] were attested (the asm comments them as
@@ -119,27 +120,19 @@ namespace BrnGui
     // DWARF cpp:61..:64 -- the defaults StoreSettings(true) writes (X360 immediates
     // @0x82418724..0x82418734: 0, 5, 0) and the online override RestoreSettings applies
     // (`if (onlineStart && mePanelType == 0) mePanelType = 3` @0x824402F8).
-    static const CrashNavPanel::PanelType    K_DEFAULT_PANELTYPE        = CrashNavPanel::E_PANEL_EVENT;   // 0
-    static const CrashNavPanel::PanelType    K_DEFAULT_PANELTYPE_ONLINE = CrashNavPanel::E_PANEL_RIVALS;  // 3
-    static const EventPanel::EEventType      K_DEFAULT_EVENTMODE        = EventPanel::E_EVENT_TYPE_ALL;   // 5
-    static const BrnStreetData::ScoreType    K_DEFAULT_RR_SCORETYPE     = static_cast<BrnStreetData::ScoreType>(0);
+    const BrnGui::CrashNavPanel::PanelType CrashNavPanel::K_DEFAULT_PANELTYPE = CrashNavPanel::E_PANEL_EVENT;   // 0
+    const BrnGui::CrashNavPanel::PanelType CrashNavPanel::K_DEFAULT_PANELTYPE_ONLINE = CrashNavPanel::E_PANEL_RIVALS;   // 3
+    const BrnGui::EventPanel::EEventType CrashNavPanel::K_DEFAULT_EVENTMODE = EventPanel::E_EVENT_TYPE_ALL;   // 5
+    const BrnStreetData::ScoreType CrashNavPanel::K_DEFAULT_RR_SCORETYPE = static_cast<BrnStreetData::ScoreType>(0);
 
     // ---------------------------------------------------------------------------------
-    // FILE-LOCAL CONSTANTS recovered from the X360 immediates. The tree has no shared
-    // header for EGameInputActions (every GUI TU re-declares the ids it consumes), so the
-    // four this panel reads are spelled out here with their DecFIGS-DWARF names
-    // (references/DecFIGS/dwarfdump/GameSource/Input/GameInputActions.h:24).
+    // FILE-LOCAL CONSTANTS recovered from the X360 immediates. The action ids this panel
+    // reads are EGameInputActions enumerators (GameSource/Input/GameInputActions.h, DWARF
+    // references/DecFIGS/dwarfdump/GameSource/Input/GameInputActions.h:24), used by name.
     // ---------------------------------------------------------------------------------
-    static const s32 KI_ACTION_GUI_DPAD_UP    = 37;
-    static const s32 KI_ACTION_GUI_DPAD_DOWN  = 38;
-    static const s32 KI_ACTION_GUI_DPAD_LEFT  = 39;
-    static const s32 KI_ACTION_GUI_DPAD_RIGHT = 40;
-    // TriggerSound's second sound bucket also covers these four (the analogue-stick menu
-    // family), which never reach this panel's own switch but do reach its sound helper.
-    static const s32 KI_ACTION_GUI_UP         = 41;
-    static const s32 KI_ACTION_GUI_DOWN       = 42;
-    static const s32 KI_ACTION_GUI_LEFT       = 43;
-    static const s32 KI_ACTION_GUI_RIGHT      = 44;
+    // TriggerSound's second sound bucket also covers GUI_UP / DOWN / LEFT / RIGHT (the
+    // analogue-stick menu family), which never reach this panel's own switch but do reach
+    // its sound helper.
 
     // The two toggle rows' indices inside mFilterToggles, and the in-event single row.
     static const s32 KI_TOGGLE_TOP_LEVEL   = 0;
@@ -161,7 +154,7 @@ namespace BrnGui
     static const s32  KI_AUDIO_TRIGGER_ACTION              = 7;
 
     // The build's shared empty string literal (X360 `&unk_820046A7`).
-    static const char KAC_EMPTY_STRING[] = "";
+    static const char KAC_EMPTY_STRING_CrashNavPanel[] = "";
 
     // The "not in an event" GsmIO::EGameModeType values SetupComponent and
     // RefreshSecondLevelFilter both branch on (`cmpwi -1` / `cmpwi 15`).
@@ -786,7 +779,7 @@ namespace BrnGui
 
         switch (liAction)
         {
-        case KI_ACTION_GUI_DPAD_UP:      // 37 -- group vtable slot 11
+        case E_GAMEINPUTACTIONS_GUI_DPAD_UP:      // 37 -- group vtable slot 11
             if (!mFilterToggles.HighlightPrevious(false))
             {
                 return false;
@@ -795,7 +788,7 @@ namespace BrnGui
             // ⚠️ MEASURED: the console returns FALSE here even though it acted.
             return false;
 
-        case KI_ACTION_GUI_DPAD_DOWN:    // 38 -- group vtable slot 10
+        case E_GAMEINPUTACTIONS_GUI_DPAD_DOWN:    // 38 -- group vtable slot 10
             if (!mFilterToggles.HighlightNext(false))
             {
                 return false;
@@ -803,14 +796,14 @@ namespace BrnGui
             TriggerSound(liAction);
             return false;                // as above -- console `result = 0`
 
-        case KI_ACTION_GUI_DPAD_LEFT:    // 39 -- group vtable slot 14
+        case E_GAMEINPUTACTIONS_GUI_DPAD_LEFT:    // 39 -- group vtable slot 14
             if (!mFilterToggles.HighlightPreviousItem())
             {
                 return false;
             }
             break;
 
-        case KI_ACTION_GUI_DPAD_RIGHT:   // 40 -- group vtable slot 13
+        case E_GAMEINPUTACTIONS_GUI_DPAD_RIGHT:   // 40 -- group vtable slot 13
             if (!mFilterToggles.HighlightNextItem())
             {
                 return false;
@@ -940,17 +933,17 @@ namespace BrnGui
 
         switch (leAction)
         {
-        case KI_ACTION_GUI_DPAD_UP:      // 37
-        case KI_ACTION_GUI_DPAD_DOWN:    // 38
-        case KI_ACTION_GUI_UP:           // 41
-        case KI_ACTION_GUI_DOWN:         // 42
+        case E_GAMEINPUTACTIONS_GUI_DPAD_UP:      // 37
+        case E_GAMEINPUTACTIONS_GUI_DPAD_DOWN:    // 38
+        case E_GAMEINPUTACTIONS_GUI_UP:           // 41
+        case E_GAMEINPUTACTIONS_GUI_DOWN:         // 42
             lpacLabel = KAC_SOUND_MENU_TOGGLE_DEFAULT;
             break;
 
-        case KI_ACTION_GUI_DPAD_LEFT:    // 39
-        case KI_ACTION_GUI_DPAD_RIGHT:   // 40
-        case KI_ACTION_GUI_LEFT:         // 43
-        case KI_ACTION_GUI_RIGHT:        // 44
+        case E_GAMEINPUTACTIONS_GUI_DPAD_LEFT:    // 39
+        case E_GAMEINPUTACTIONS_GUI_DPAD_RIGHT:   // 40
+        case E_GAMEINPUTACTIONS_GUI_LEFT:         // 43
+        case E_GAMEINPUTACTIONS_GUI_RIGHT:        // 44
             lpacLabel = KAC_SOUND_MENU_ITEM_TOGGLE_DEFAULT;
             break;
 
@@ -966,7 +959,7 @@ namespace BrnGui
         // X360 wire id is 457; that DWARF-vs-X360 id delta is the tree-wide convention (see
         // the "GuiEvent<450>; X360 id 455" note in BrnGuiEventTypeDefs.h), not a defect here.
         GuiAudioTriggerEvent lAudioEvent;
-        lAudioEvent.Construct(KI_AUDIO_TRIGGER_ACTION, KAC_EMPTY_STRING, lpacLabel);
+        lAudioEvent.Construct(KI_AUDIO_TRIGGER_ACTION, KAC_EMPTY_STRING_CrashNavPanel, lpacLabel);
         mpStateInterface->OutputGuiEvent(lAudioEvent);
     }
 

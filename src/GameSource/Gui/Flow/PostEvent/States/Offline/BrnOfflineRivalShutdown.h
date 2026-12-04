@@ -101,5 +101,15 @@ namespace BrnGui
         TextField                  mCongratTextDesc;              // +0x34C (h:164)
         f32                        mfScreenStartTime;             // +0x474 (h:167)
         f32                        mfNewTextStartTime;            // +0x478 (h:168)
+
+    private:
+        static const char KAC_STATE_CPT_NAME[14];   // DWARF BrnOfflineRivalShutdown.cpp:55
+        static const char KAC_SCREENANIM_NAME[15];   // DWARF BrnOfflineRivalShutdown.cpp:57
+        static const char KAC_SHUTDOWNCAR_COMPNAME[13];   // DWARF BrnOfflineRivalShutdown.cpp:59
+        static const char KAC_MANU_ICON_NAME[20];   // DWARF BrnOfflineRivalShutdown.cpp:62
+        static const char KAC_CONGRATTEXT_CAR_NAME[19];   // DWARF BrnOfflineRivalShutdown.cpp:63
+        static const char KAC_CONGRATTEXT_DESC_NAME[20];   // DWARF BrnOfflineRivalShutdown.cpp:64
+        static const f32 KF_SCREEN_DISPLAY_TIME;   // DWARF BrnOfflineRivalShutdown.cpp:66
+        static const f32 KF_NEWTEXT_DISPLAY_TIME;   // DWARF BrnOfflineRivalShutdown.cpp:67
     };
 }

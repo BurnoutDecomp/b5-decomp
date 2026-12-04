@@ -56,6 +56,8 @@
 #include "SharedClasses/Progression/BrnProgressionData.h"                   // ProgressionData::GetProgressionRankCount
 #include <stdlib.h>                                                  // getenv (the [DIAG] stat-text gate)
 #include "GameSource/GameState/Progression/BrnProfile.h"                           // BrnProgression::Profile (mpProfile / the finished-game byte)
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
+#include "GameSource/Input/GameInputActions.h"
 
 namespace BrnGui
 {
@@ -80,13 +82,8 @@ const u32 CrashNavDriverDetails::muNumResourcesToLoad = 2;
 namespace
 {
     // ---- out-queue channels (the AddEvent selector word) --------------------------
-    const s32 KI_CHANNEL_GUI_OUT   = 40;   // GuiEventOut
-    const s32 KI_CHANNEL_VIEW_STATE = 41;  // OutputViewState (the apt-movie record)
 
     // ---- observed event ids (the table above, by name at the dispatch sites) ------
-    const s32 KI_EVENT_CONTROLLER_PRESSED = 6;
-    const s32 KI_EVENT_APT_TRIGGER        = 21;
-    const s32 KI_EVENT_GUI_CACHE          = 64;
     const s32 KI_EVENT_PROFILE_POINTER    = 350;
     const s32 KI_EVENT_STATS_RESPONSE     = 436;
     const s32 KI_EVENT_RANK_PROGRESS      = 438;
@@ -95,21 +92,9 @@ namespace
     // ---- controller action sub-ids (payload word +4). Roles are this switch's; the
     //      ids are the console vocabulary (GameInputActions.h: 41/42 the menu pair,
     //      45 GUI_START, 49 GUI_SELECT, 50 GUI_CANCEL, 54/55 the shoulder pair). ----
-    const s32 KI_ACTION_MENU_41    = 41;   // -> menu vtable +0x38 == HighlightPrevious
-    const s32 KI_ACTION_MENU_42    = 42;   // -> menu vtable +0x34 == HighlightNext
-    const s32 KI_ACTION_START      = 45;   // -> leave the pause screen (resume)
-    const s32 KI_ACTION_SELECT     = 49;   // -> photo-booth confirm
-    const s32 KI_ACTION_CANCEL     = 50;   // -> leave the pause screen (resume) / photo cancel
-    const s32 KI_ACTION_TAKE_PHOTO = 52;   // -> open the photo booth
-    const s32 KI_ACTION_TOGGLE_L   = 54;   // -> "TOGGLE_LEFT"  (the CrashNav tab shuffle)
-    const s32 KI_ACTION_TOGGLE_R   = 55;   // -> "TOGGLE_RIGHT"
 
     // ---- the menu rows the licence/records/discover tabs drive (@0x82F2701C) ------
     const s32 KI_NUM_MENU_ROWS = 3;
-    const char* KAPC_MENU_TEXT[KI_NUM_MENU_ROWS] =
-    {
-        "$DDETAILS_LICENSE", "$DDETAILS_RECORDS", "$DDETAILS_DISCOVER",
-    };
 
     // The apt view-state each menu row transitions the stats panel to (the three
     // literals UpdateStatsPanel pushes at "apt_Transition").
@@ -118,37 +103,10 @@ namespace
     const char* const KPC_STATS_PANEL_DISCOVER = "Discover";
 
     // ---- apt component names (@0x82F271B8 and the three district tables) ----------
-    const char* KAPC_STAT_TEXTFIELD_NAMES[CrashNavDriverDetails::KI_NUM_STAT_TEXTFIELDS] =
-    {
-        "hoursPlayed_cpt",        "percentageComplete_cpt", "totalMileage_cpt",
-        "carsWon_cpt",            "carsToShutdown_cpt",     "roadsRuledAmount_cpt",
-        "roadRulesTime_cpt",      "roadRulesShowtime_cpt",  "eventsFound_cpt",
-        "driveThrusFound_cpt",    "smashes_cpt",            "stunts_cpt",
-        "jumps_cpt",              "racesOne_cpt",           "roadRagesOne_cpt",
-        "markedManOne_cpt",       "challengesOne_cpt",      "stuntRunsOne_cpt",
-        "bestShowtime_cpt",       "bestStuntRun_cpt",       "totalTakedowns_cpt",
-        "bestDrift_cpt",          "bestBoostChain_cpt",     "bestOncoming_cpt",
-        "bestAirTime_cpt",        "bestSpin_cpt",           "bestBarrelRoll_cpt",
-        "bestPowerParking_cpt",   "bestRoadRage_cpt",       "bodyShopsFound_cpt",
-        "gasStationsFound_cpt",   "paintShopsFound_cpt",    "carParksFound_cpt",
-    };
 
-    const char* KAPC_DISTRICT_BILLBOARD_TEXTFIELD_NAMES[CrashNavDriverDetails::KI_NUM_DISTRICTS] =
-        { "bbPBH_cpt",  "bbSL_cpt",  "bbHT_cpt",  "bbWM_cpt",  "bbDTP_cpt"  };
-    const char* KAPC_DISTRICT_JUMPS_TEXTFIELD_NAMES[CrashNavDriverDetails::KI_NUM_DISTRICTS] =
-        { "jmpPBH_cpt", "jmpSL_cpt", "jmpHT_cpt", "jmpWM_cpt", "jmpDTP_cpt" };
-    const char* KAPC_DISTRICT_SMASHES_TEXTFIELD_NAMES[CrashNavDriverDetails::KI_NUM_DISTRICTS] =
-        { "smhPBH_cpt", "smhSL_cpt", "smhHT_cpt", "smhWM_cpt", "smhDTP_cpt" };
 
-    const char KAC_MENU_COMPONENT[]         = "MenuItem";                 // DWARF cpp:56
-    const char KAC_LICENSECOMP_NAME[]       = "License_cpt";              // DWARF cpp:58
-    const char KAC_PHOTOBOOTHCOMP_NAME[]    = "PhotoBooth_cpt";           // DWARF cpp:64
-    const char KAC_STATSPANEL_ANIM_NAME[]   = "statsPanelAnimator_cpt";   // DWARF cpp:66
-    const char KAC_TAKEPHOTO_PROMPT_NAME[]  = "TakePhotoPrompt_cpt";      // DWARF cpp:148
-    const char KAC_ACHIEVEMENTS_PROMPT_NAME[] = "AchievementPrompt_cpt";  // DWARF cpp:68
 
     // The screen's own apt movie and the level it plays on (@0x82F27B20 / `li 3`).
-    const s32  KI_APT_MOVIE_LEVEL         = 3;
 
     // ⛔⛔ BANNER CORRECTION (2026-08-29) -- THESE WERE NOT ZERO, AND THE OLD NOTE SAID SO
     // WITH CONFIDENCE. It read: "both read all-zero in the image, and a whole-image scan of
@@ -186,7 +144,6 @@ namespace
 
     // The HelpItem button-icon slot the console passes for "no button" (`li 15`); the
     // empty text is X360 unk_820046A7, the image's shared "" literal.
-    const char* const KPC_EMPTY_STRING = "";
 
     // The take-photo prompt's localisation key and its button slot (`li 7`).
     const char* const KPC_TAKE_PHOTO_STRINGID = "$CAPS_BUTTON_TAKE_PHOTO";
@@ -255,6 +212,32 @@ namespace
     // field, one line per field, so a live run reads the screen's values without OCR. Called
     // once per stats response (one per screen entry, plus the elite licence card's re-request).
 }
+const char* CrashNavDriverDetails::KAPC_MENU_TEXT[3] = {
+        "$DDETAILS_LICENSE", "$DDETAILS_RECORDS", "$DDETAILS_DISCOVER",
+    };
+const char* CrashNavDriverDetails::KAPC_STAT_TEXTFIELD_NAMES[33] = {
+        "hoursPlayed_cpt",        "percentageComplete_cpt", "totalMileage_cpt",
+        "carsWon_cpt",            "carsToShutdown_cpt",     "roadsRuledAmount_cpt",
+        "roadRulesTime_cpt",      "roadRulesShowtime_cpt",  "eventsFound_cpt",
+        "driveThrusFound_cpt",    "smashes_cpt",            "stunts_cpt",
+        "jumps_cpt",              "racesOne_cpt",           "roadRagesOne_cpt",
+        "markedManOne_cpt",       "challengesOne_cpt",      "stuntRunsOne_cpt",
+        "bestShowtime_cpt",       "bestStuntRun_cpt",       "totalTakedowns_cpt",
+        "bestDrift_cpt",          "bestBoostChain_cpt",     "bestOncoming_cpt",
+        "bestAirTime_cpt",        "bestSpin_cpt",           "bestBarrelRoll_cpt",
+        "bestPowerParking_cpt",   "bestRoadRage_cpt",       "bodyShopsFound_cpt",
+        "gasStationsFound_cpt",   "paintShopsFound_cpt",    "carParksFound_cpt",
+    };
+const char* CrashNavDriverDetails::KAPC_DISTRICT_BILLBOARD_TEXTFIELD_NAMES[5] = { "bbPBH_cpt",  "bbSL_cpt",  "bbHT_cpt",  "bbWM_cpt",  "bbDTP_cpt"  };
+const char* CrashNavDriverDetails::KAPC_DISTRICT_JUMPS_TEXTFIELD_NAMES[5] = { "jmpPBH_cpt", "jmpSL_cpt", "jmpHT_cpt", "jmpWM_cpt", "jmpDTP_cpt" };
+const char* CrashNavDriverDetails::KAPC_DISTRICT_SMASHES_TEXTFIELD_NAMES[5] = { "smhPBH_cpt", "smhSL_cpt", "smhHT_cpt", "smhWM_cpt", "smhDTP_cpt" };
+const char CrashNavDriverDetails::KAC_MENU_COMPONENT[9] = "MenuItem";   // DWARF cpp:56
+const char CrashNavDriverDetails::KAC_LICENSECOMP_NAME[12] = "License_cpt";   // DWARF cpp:58
+const char CrashNavDriverDetails::KAC_PHOTOBOOTHCOMP_NAME[15] = "PhotoBooth_cpt";   // DWARF cpp:64
+const char CrashNavDriverDetails::KAC_STATSPANEL_ANIM_NAME[23] = "statsPanelAnimator_cpt";   // DWARF cpp:66
+const char CrashNavDriverDetails::KAC_TAKEPHOTO_PROMPT_NAME[20] = "TakePhotoPrompt_cpt";   // DWARF cpp:148
+const char CrashNavDriverDetails::KAC_ACHIEVEMENTS_PROMPT_NAME[22] = "AchievementPrompt_cpt";   // DWARF cpp:68
+
 
 // ---------------------------------------------------------------- OnEnter @0x824CEC80
 // Register the 8 observed ids, POST THE PAUSE (the deactivate pair), build every apt
@@ -356,7 +339,7 @@ void CrashNavDriverDetails::OnLeave()
     // UpdateLoadResources posts, with the EMPTY name and level 3 -- exactly what
     // StateInterface::PlayAptMovie("", 3) builds (CrashNavStats::OnLeave posts the
     // identical pair through the named helper).
-    mpStateInterface->PlayAptMovie(KPC_EMPTY_STRING, KI_APT_MOVIE_LEVEL);
+    mpStateInterface->PlayAptMovie(KAC_EMPTY, KI_APT_MOVIE_LEVEL);
 
     meInternalState = E_INTERNALSTATE_LEAVING;
 }
@@ -665,7 +648,7 @@ bool CrashNavDriverDetails::UpdateWFInit()
     // Unconditional, outside the gate (the X360 runs it on the fall-through too): blank
     // the achievements prompt.
     // `li r5,15; li r6,15` -- E_PADBUTTON_INVISIBLE on both slots, i.e. text only.
-    mAchievementsPrompt.SetItem(KPC_EMPTY_STRING,
+    mAchievementsPrompt.SetItem(KAC_EMPTY,
                                 ButtonIconComponent::E_PADBUTTON_INVISIBLE,
                                 ButtonIconComponent::E_PADBUTTON_INVISIBLE);
     return lbReturnValue;
@@ -686,7 +669,7 @@ bool CrashNavDriverDetails::UpdateRunning()
         // `li r5,7` / `li r5,15` -- E_PADBUTTON_OPTION1 offers the glyph, and
         // E_PADBUTTON_INVISIBLE blanks it.
         mTakePhotoPrompt.SetItem(
-            lbOfferTakePhoto ? KPC_TAKE_PHOTO_STRINGID : KPC_EMPTY_STRING,
+            lbOfferTakePhoto ? KPC_TAKE_PHOTO_STRINGID : KAC_EMPTY,
             lbOfferTakePhoto ? ButtonIconComponent::E_PADBUTTON_OPTION1
                              : ButtonIconComponent::E_PADBUTTON_INVISIBLE,
             ButtonIconComponent::E_PADBUTTON_INVISIBLE);
@@ -742,7 +725,7 @@ bool CrashNavDriverDetails::UpdatePermanent()
     {
         switch (liEventId)
         {
-        case KI_EVENT_CONTROLLER_PRESSED:
+        case KI_EVENT_CONTROLLER_INPUT_PRESSED:
             if (meInternalState == E_INTERNALSTATE_RUNNING)
                 HandleControllerInputPressed(lpEvent);
             break;
@@ -826,7 +809,7 @@ void CrashNavDriverDetails::HandleControllerInputPressed(const CgsModule::Event*
 
     switch (liAction)
     {
-    case KI_ACTION_MENU_41:
+    case E_GAMEINPUTACTIONS_GUI_UP:
         // Menu vtable +0x38 == MenuComponent::HighlightPrevious (@0x824E4DE8, which tail-
         // calls SelectableGroup::HighlightPrevious with lbQuiet false). Verified against
         // the vtable at off_82074068, NOT against slot order.
@@ -838,7 +821,7 @@ void CrashNavDriverDetails::HandleControllerInputPressed(const CgsModule::Event*
         }
         break;
 
-    case KI_ACTION_MENU_42:
+    case E_GAMEINPUTACTIONS_GUI_DOWN:
         // Menu vtable +0x34 == HighlightNext (@0x824E4DE0).
         if (!mPhotoBoothComponent.IsActive())
         {
@@ -848,8 +831,8 @@ void CrashNavDriverDetails::HandleControllerInputPressed(const CgsModule::Event*
         }
         break;
 
-    case KI_ACTION_START:
-    case KI_ACTION_CANCEL:
+    case E_GAMEINPUTACTIONS_GUI_START:
+    case E_GAMEINPUTACTIONS_GUI_CANCEL:
         if (mPhotoBoothComponent.IsActive())
         {
             // Inside the photo booth these two back OUT of the booth, not out of the
@@ -882,7 +865,7 @@ void CrashNavDriverDetails::HandleControllerInputPressed(const CgsModule::Event*
         }
         break;
 
-    case KI_ACTION_SELECT:
+    case E_GAMEINPUTACTIONS_GUI_SELECT:
         if (mPhotoBoothComponent.IsActive()
             && mLicenseComponent.IsFirstResourceLoaded()
             && mPhotoBoothComponent.Select())
@@ -891,7 +874,7 @@ void CrashNavDriverDetails::HandleControllerInputPressed(const CgsModule::Event*
         }
         break;
 
-    case KI_ACTION_TAKE_PHOTO:
+    case E_GAMEINPUTACTIONS_GUI_OPTION1:
         if (mMenuComponent.miHighlightedIndex == 0
             && !mPhotoBoothComponent.IsActive()
             && mpGuiCache->GetCamStatus() != 0)
@@ -901,11 +884,11 @@ void CrashNavDriverDetails::HandleControllerInputPressed(const CgsModule::Event*
         }
         break;
 
-    case KI_ACTION_TOGGLE_L:
+    case E_GAMEINPUTACTIONS_GUI_LSHOULDER:
         SendStateEvent("TOGGLE_LEFT");
         break;
 
-    case KI_ACTION_TOGGLE_R:
+    case E_GAMEINPUTACTIONS_GUI_RSHOULDER:
         SendStateEvent("TOGGLE_RIGHT");
         break;
 

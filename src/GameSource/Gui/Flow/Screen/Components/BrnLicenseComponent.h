@@ -246,6 +246,26 @@ namespace BrnGui
         f32                      mfTimeToShowNextRank;         // h:271  +0x7C0
         f32                      mfTimeToNextWinIncrement;     // h:272  +0x7C4
         bool                     mbShowingProfilePicture;      // h:274  +0x7C8
+
+    private:
+        static const f32 KF_REQUIRED_WINS_TICK_UP_RATE;   // DWARF BrnLicenseComponent.cpp:30
+        static CgsGui::sResourceTuple KA_ELITE_LICENSE_RESOURCE;   // DWARF BrnLicenseComponent.cpp:42
+        static CgsGui::sResourceTuple KA_FINISHED_ELITE_LICENSE_RESOURCE;   // DWARF BrnLicenseComponent.cpp:43
+        static s32 KI_NUM_LICENSE_RESOURCES;   // DWARF BrnLicenseComponent.cpp:45
+        static const char KAC_UPGRADE_STRINGID[16];   // DWARF BrnLicenseComponent.cpp:48
+        static const char KAC_ONE_UPGRADE_STRINGID[25];   // DWARF BrnLicenseComponent.cpp:49
+        static const char KAC_ELITE_UPGRADE_STRINGID[22];   // DWARF BrnLicenseComponent.cpp:51
+        static const char KAC_ONE_ELITE_UPGRADE_STRINGID[31];   // DWARF BrnLicenseComponent.cpp:52
+        static const char KAC_PERCENTAGE_COMPLETE_STRINGID[24];   // DWARF BrnLicenseComponent.cpp:54
+        static const char KAC_RANK_BASE_TEMPLATE[7];   // DWARF BrnLicenseComponent.cpp:58
+        static const char KAC_RANK_UP_BASE_TEMPLATE[9];   // DWARF BrnLicenseComponent.cpp:59
+        static const char KAC_PLAYERNAME_TEXTFIELD_NAME[11];   // DWARF BrnLicenseComponent.cpp:61
+        static const char KAC_NEXT_RANK_TEXTFIELD_NAME[14];   // DWARF BrnLicenseComponent.cpp:62
+        static const char KAC_DATE_ISSUED_TEXTFIELD_NAME[17];   // DWARF BrnLicenseComponent.cpp:63
+        static const char KAC_DIRT_CONTROL_VAR[14];   // DWARF BrnLicenseComponent.cpp:56
+        static const char KAC_COMPLETIONMONTHFIELD_NAME[14];   // DWARF BrnLicenseComponent.cpp:65
+        static const char KAC_COMPLETIONDATEFIELD_NAME[13];   // DWARF BrnLicenseComponent.cpp:66
+        static const char KAC_COMPLETIONYEARFIELD_NAME[13];   // DWARF BrnLicenseComponent.cpp:67
     };
 }
 

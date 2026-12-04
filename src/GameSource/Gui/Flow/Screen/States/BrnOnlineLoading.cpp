@@ -37,6 +37,7 @@
 #include "GameSource/Gui/BrnGuiShared.h"                                  // gGuiResourceIdentifier
 #include "GameSource/Network/SharedIO/BrnNetworkModuleInGamePlayerStatusInterface.h"      // InGamePlayerStatusData
 #include "GameSource/Network/SharedIO/BrnNetworkModuleOnlineLobbyPlayerStatusInterface.h" // LobbyPlayerStatusData
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 
 namespace BrnGui
 {
@@ -70,24 +71,14 @@ namespace BrnGui
     {
         typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;   // mpInGuiEventQueue's real type
 
-        const s32 KI_CHANNEL_GUI_OUT = 40;
 
-        const s32 KI_EVENT_APT_TRIGGER          = 21;
-        const s32 KI_EVENT_FRAME_TICK           = 26;
-        const s32 KI_EVENT_NETWORK_DISCONNECTED = 44;
-        const s32 KI_EVENT_GUI_CACHE            = 64;
         const s32 KI_EVENT_91                   = 91;
         const s32 KI_EVENT_ROUND_TO_DISPLAY     = 93;
-        const s32 KI_EVENT_INVITE_FAILED        = 133;
-        const s32 KI_EVENT_ADVANCE              = 137;
-        const s32 KI_EVENT_SHOW_HIDE_SATNAV     = 213;   // observed, no arm
-        const s32 KI_EVENT_LOBBY_PLAYER_LIST    = 244;
+        const s32 KI_EVENT_ADVANCE_OnlineLoading              = 137;
         const s32 KI_EVENT_GAME_PARAMS          = 257;
 
         // The movie CheckForCompletedLoads plays: the screen's own package.
         const u32 KU_LOADING_MOVIE_RESOURCE = 168;
-        const s32 KI_APT_MOVIE_LEVEL        = 3;
-        const char* const KPC_EMPTY_STRING  = "";
 
         // The route info shows the big map.
         const s32 KI_ROUTE_INFO_MAP_TYPE = 2;
@@ -159,7 +150,7 @@ namespace BrnGui
 
         // Start the online bed music.
         GuiAudioTriggerEvent lBedMusic;
-        lBedMusic.Construct(0, KPC_EMPTY_STRING, "OnlineBedLoop", KPC_EMPTY_STRING);
+        lBedMusic.Construct(0, KAC_EMPTY, "OnlineBedLoop", KAC_EMPTY);
         mpStateInterface->OutputGuiEvent(lBedMusic);   // {100, 457, 12} + 100 on channel 40
     }
 
@@ -170,7 +161,7 @@ namespace BrnGui
     {
         // The console inlines StateInterface::PlayAptMovie here: the empty name at level 3
         // clears the level.
-        mpStateInterface->PlayAptMovie(KPC_EMPTY_STRING, KI_APT_MOVIE_LEVEL);
+        mpStateInterface->PlayAptMovie(KAC_EMPTY, KI_APT_MOVIE_LEVEL);
 
         mpStateInterface->UnRegisterForEvents(maiEventToObserve, miNumEventsObserved);
 
@@ -252,7 +243,7 @@ namespace BrnGui
                 break;
             }
 
-            case KI_EVENT_ADVANCE:
+            case KI_EVENT_ADVANCE_OnlineLoading:
                 if (mbDisconnected)
                 {
                     CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 230);
@@ -442,7 +433,7 @@ namespace BrnGui
             lrPlayer.Hide();
             lrPlayer.SetCameraConnected(false);
             lrPlayer.SetCrown(false);
-            lrPlayer.SetGamertag(KPC_EMPTY_STRING);
+            lrPlayer.SetGamertag(KAC_EMPTY);
             lrPlayer.SetLiveRevenge(0);
             lrPlayer.SetTeam(BrnGameState::GameStateModuleIO::E_PLAYER_TEAM_NONE);
             lrPlayer.SetVOIPActive(false);

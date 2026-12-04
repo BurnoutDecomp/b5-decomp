@@ -54,7 +54,6 @@ namespace BrnGui
         {
             { 236u, static_cast<CgsGui::ResourceRequestTypes>(11) },   // ARTIST type 11 == texture
         };
-        const u32 muNumResourcesToLoad = 1u;
 
         renderengine::Texture2D* AllocateTexture(rw::IResourceAllocator* allocator,
             const renderengine::Texture2D::ResourceDescriptor& descriptor,
@@ -73,6 +72,8 @@ namespace BrnGui
         // The renderer's component CgsID (GetID @0x82445CA8 returns this 64-bit constant).
         const CgsID KID_NETWORK_PLAYER_IMAGE = 0xA6864CCE2CE23B68ULL;
     }
+    u32 NetworkPlayerImageRenderer::muNumResourcesToLoad = 1u;
+
 
     // ---- Construct @ 0x82445A50 --------------------------------------------------
     // Chain the base construct, then clear the whole buffer/locked/flag set and seed the

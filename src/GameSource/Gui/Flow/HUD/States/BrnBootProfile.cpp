@@ -8,6 +8,7 @@
 #include "GameShared/GameClasses/Language/CgsLanguageManager.h"           // CgsLanguage::LanguageManager (no-space formatting)
 #include "GameSource/Gui/BrnGuiCache.h"                                   // BrnGui::GuiCache (resource/watcher surface)
 #include "GameSource/Gui/BrnGuiShared.h"                                  // gGuiResourceIdentifier
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"                    // KI_EVENT_GUI_CACHE / KI_EVENT_OVERLAY_COMPLETE
 #include "GameShared/GameClasses/Development/CgsStrStream.h"              // CGS_ASSERT_STREAM_AT
 #include "GameSource/Input/GameInputActions.h"                       // EGameInputActions (the controller action vocabulary)
 
@@ -33,22 +34,14 @@ namespace BrnGui
 {
     namespace
     {
-        const s32 KI_EVENT_CONTROLLER     = 6;    // controller action (sub-id @+4)
-        const s32 KI_EVENT_GUI_CACHE      = 64;   // per-frame cache event (GuiCache* payload)
-        const s32 KI_EVENT_OVERLAY_RESULT = 189;  // overlay result (the profile message choices)
 
         // Named from the DWARF vocabulary (GameSource/Input/GameInputActions.h).
-        const s32 KI_ACTION_GUI_SELECT = E_GAMEINPUTACTIONS_GUI_SELECT;   // 49 accept
-        const s32 KI_ACTION_GUI_CANCEL = E_GAMEINPUTACTIONS_GUI_CANCEL;   // 50 back
         // ⛔ DELETED (input-vocabulary wave, 2026-08-29): `KI_ACTION_ACCEPT_PC = 45`, an
         // INVENTED COMPENSATING ARM. It existed only because KA_BINDINGS bound the accept key
         // to 45 GUI_START instead of 49 GUI_SELECT. Checked against the console body --
         // BrnGui::BootProfile::HandleControllerInput @0x82478610 tests `v2 == 49` and
         // `v2 == 50` and nothing else -- so the arm was pure divergence. KA_BINDINGS now puts
         // Enter/Space/pad-A on 49, which is what this handler has always wanted.
-
-        const s32 KI_CHANNEL_GUI_OUT    = 40;  // GuiEventOut
-        const s32 KI_CHANNEL_VIEW_STATE = 41;  // GuiOutViewState
 
         typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
 
@@ -59,40 +52,6 @@ namespace BrnGui
         {
             s32 miPadId;
             s32 miButtonId;
-        };
-
-        // 16-byte GuiEvent<N> command { 1, N, 12 } (the shared boot-state channel record).
-        template <s32 N>
-        struct GuiCommandEvent16 : public CgsGui::GuiEvent<N>
-        {
-            u8 mu8Flag;
-            GuiCommandEvent16(u8 lu8Flag = 0) : mu8Flag(lu8Flag) {}
-        };
-
-        template <s32 N>
-        void PostCommand16(CgsGui::StateInterface* lpInterface)
-        {
-            GuiCommandEvent16<N> lEvent(0);
-            lpInterface->OutputGuiEvent(lEvent);
-        }
-
-        // 20-byte GuiEvent<25> "set option" command { 8, 25, 12, reserved, 1.0f } on the
-        // view channel (the X360 OnEnter posts reserved=1; same record BrnBootLegal posts).
-        struct GuiOptionEvent20 : public CgsGui::GuiEvent<25>
-        {
-            s32 miReserved;   // +0x0C
-            f32 mfValue;      // +0x10 (1.0f)
-            explicit GuiOptionEvent20(s32 liReserved)
-                : miReserved(liReserved), mfValue(1.0f) {}
-            GuiOptionEvent20() {}
-        };
-
-        // 20-byte GuiEvent<18> "apt name + flag" record { 8, 18, 12, name, 1 } on the view
-        // channel -- the OnLeave unload post (empty-name sentinel; same as BrnBootLegal's).
-        struct GuiAptNameFlagEvent20 : public CgsGui::GuiEvent<18>
-        {
-            const char* mpacAptName;   // payload +0x00 ("" sentinel)
-            s32         miFlag;        // payload +0x04 (1)
         };
 
         // The cache watcher is the ARTIST component-initialisation handshake:
@@ -330,7 +289,7 @@ namespace BrnGui
     // Update/HandleControllerInput dispatch (64 at GETCACHE, 6 at RUNNING) and the
     // profile message choices' overlay-result feedback.
     const s32 BootProfile::maiEventToObserve[] =
-        { KI_EVENT_GUI_CACHE, KI_EVENT_CONTROLLER, KI_EVENT_OVERLAY_RESULT };
+        { KI_EVENT_GUI_CACHE, KI_EVENT_CONTROLLER_INPUT_PRESSED, KI_EVENT_OVERLAY_COMPLETE };
     const s32 BootProfile::miNumEventsObserved = 3;
 
     // ARTIST .rdata @0x82F25F78: { id 127, type 4 }; the count at 0x82F25F80 is 1.
@@ -363,8 +322,11 @@ namespace BrnGui
         mpStateInterface->RegisterForEvents(maiEventToObserve, miNumEventsObserved);
         mProfileMessage.Construct(mpStateInterface);
         mpProfileManager->AttachMessageDisplay(&mProfileMessage);
-        GuiOptionEvent20 lOption(1);
-        mpStateInterface->OutputViewState(lOption);
+        // DWARF lClearScreen (cpp:319): the record { 8, 25, 12, 1, 1.0f }, meClearScreen = 1.
+        CgsGui::GuiEventClearScreenSet lClearScreen;
+        lClearScreen.meClearScreen = CgsGui::GuiEventClearScreenSet::E_CLEAR_SCREEN_INACTIVE;
+        lClearScreen.mfAlpha       = 1.0f;
+        mpStateInterface->OutputViewState(lClearScreen);
     }
 
     // @ 0x824784F8 -- detach the message display, unregister, unload the save/load apt
@@ -411,7 +373,7 @@ namespace BrnGui
             reinterpret_cast<const ControllerInputPressedPayload*>(lpEvent);
         switch (lpControllerEvent->miButtonId)
         {
-        case KI_ACTION_GUI_SELECT:
+        case E_GAMEINPUTACTIONS_GUI_SELECT:
             if (mProfileMessage.GetNumOptions() >= 1)
             {
                 // DWARF cpp:545 lAudioTrigger.
@@ -430,7 +392,7 @@ namespace BrnGui
             }
             break;
 
-        case KI_ACTION_GUI_CANCEL:
+        case E_GAMEINPUTACTIONS_GUI_CANCEL:
             if (mProfileMessage.GetNumOptions() == 2)
             {
                 mpProfileManager->HandleMessageChoice(0);
@@ -544,7 +506,7 @@ namespace BrnGui
             s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
             while (lpEvent != NULL)
             {
-                if (liEventId == KI_EVENT_CONTROLLER)
+                if (liEventId == KI_EVENT_CONTROLLER_INPUT_PRESSED)
                 {
                     HandleControllerInput(lpEvent);
                 }

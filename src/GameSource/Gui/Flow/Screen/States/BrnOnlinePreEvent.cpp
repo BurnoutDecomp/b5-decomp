@@ -24,6 +24,7 @@
 #include "GameSource/Gui/BrnGuiCache.h"                                   // BrnGui::GuiCache
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                           // GuiOverlayRequest
 #include "GameSource/Gui/BrnGuiShared.h"                                  // gGuiResourceIdentifier
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 static const char KAC_BRN_ONLINE_PRE_EVENT_ASSERT_FILE[] = "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnOnlinePreEvent.cpp"; // ARTIST filename 0x82061F00
 namespace BrnGui
 {
@@ -49,18 +50,12 @@ namespace BrnGui
     {
         typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;   // mpInGuiEventQueue's real type
 
-        const s32 KI_CHANNEL_GUI_OUT = 40;
 
-        const s32 KI_EVENT_APT_TRIGGER          = 21;
-        const s32 KI_EVENT_NETWORK_DISCONNECTED = 44;
-        const s32 KI_EVENT_GUI_CACHE            = 64;
         const s32 KI_EVENT_PRE_EVENT_FLY_BY     = 160;
         const s32 KI_EVENT_PRE_EVENT_ADVANCE    = 164;
 
         // The movie UpdateLoadResources plays: the screen's own package.
         const u32 KU_PRE_EVENT_MOVIE_RESOURCE = 185;
-        const s32 KI_APT_MOVIE_LEVEL          = 3;
-        const char* const KPC_EMPTY_STRING    = "";
 
         // The overlay a lost connection raises.
 
@@ -74,11 +69,11 @@ namespace BrnGui
 
         // ---- out-queue wire records ------------------------------------------------------
         // { 288, 184, 16, <pad>, the 288-byte request }, channel 40, 304 bytes.
-        struct GuiOverlayRequestWire
+        struct GuiOverlayRequestWire_OnlinePreEvent
         {
             GuiOverlayRequest mRequest;   // the OutputGuiEvent payload
 
-            GuiOverlayRequestWire()
+            GuiOverlayRequestWire_OnlinePreEvent()
             {
             }
         };
@@ -110,7 +105,7 @@ namespace BrnGui
 
         // The console inlines StateInterface::PlayAptMovie here: the empty name at level 3
         // clears the level.
-        mpStateInterface->PlayAptMovie(KPC_EMPTY_STRING, KI_APT_MOVIE_LEVEL);
+        mpStateInterface->PlayAptMovie(KAC_EMPTY, KI_APT_MOVIE_LEVEL);
 
         meInternalState = E_INTERNALSTATE_LEFT;
     }
@@ -251,7 +246,7 @@ namespace BrnGui
                 CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 303);
                 if (mpGuiCache->IsOnline())
                 {
-                    GuiOverlayRequestWire lLostConnectionOverlay;
+                    GuiOverlayRequestWire_OnlinePreEvent lLostConnectionOverlay;
                     lLostConnectionOverlay.mRequest.Construct("OnLostConn");
                     mpStateInterface->OutputGuiEvent(lLostConnectionOverlay.mRequest);
                 }

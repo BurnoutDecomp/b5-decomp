@@ -80,7 +80,7 @@ namespace
     // set is); nothing reads them by index, so the order is inert.
     const u32 KU_RESOURCETYPE_TEXTURE = 11u;   // E_GUI_RESOURCETYPE_TEXTURE
 
-    const CgsGui::sResourceTuple KA_RESOURCES_TO_LOAD[6] =
+    const CgsGui::sResourceTuple KA_RESOURCES_TO_LOAD_CrashNavIconRenderer[6] =
     {
         { 204u, static_cast<CgsGui::ResourceRequestTypes>(KU_RESOURCETYPE_TEXTURE) },
         { 205u, static_cast<CgsGui::ResourceRequestTypes>(KU_RESOURCETYPE_TEXTURE) },
@@ -89,7 +89,7 @@ namespace
         { 202u, static_cast<CgsGui::ResourceRequestTypes>(KU_RESOURCETYPE_TEXTURE) },
         { 235u, static_cast<CgsGui::ResourceRequestTypes>(KU_RESOURCETYPE_TEXTURE) },
     };
-    const u32 KU_NUM_RESOURCES_TO_LOAD = 6u;   // dword_82F25898
+    const u32 KU_NUM_RESOURCES_TO_LOAD_CrashNavIconRenderer = 6u;   // dword_82F25898
 
     // The five texture ids InitResources fetches by literal.
     const u32 KU_TEXTURE_ID_CRASHNAV_ICONS   = 206u;
@@ -110,16 +110,9 @@ namespace
     // a 4x4 grid of 64px cells in a 256px page). The INDEXING/zoom algorithm below is
     // X360-proven; only these twelve floats are unverified against this build's .rdata.
     // -----------------------------------------------------------------------
-    const f32 KAF_TEXTURE_WIDTH   [CrashNavIconRenderer::E_CRASHNAVICON_NUM] = { 256.0f, 256.0f }; // flt_8205502C
-    const f32 KAF_TEXTURE_HEIGHT  [CrashNavIconRenderer::E_CRASHNAVICON_NUM] = { 256.0f, 256.0f }; // flt_82055034
-    const f32 KAF_ICON_WIDTH      [CrashNavIconRenderer::E_CRASHNAVICON_NUM] = {  64.0f,  64.0f }; // flt_8205503C
-    const f32 KAF_ICON_HEIGHT     [CrashNavIconRenderer::E_CRASHNAVICON_NUM] = {  64.0f,  64.0f }; // flt_82055044
-    const f32 KAF_MINI_ICON_WIDTH [CrashNavIconRenderer::E_CRASHNAVICON_NUM] = {  32.0f,  32.0f }; // flt_82055054
-    const f32 KAF_MINI_ICON_HEIGHT[CrashNavIconRenderer::E_CRASHNAVICON_NUM] = {  32.0f,  32.0f }; // flt_8205505C
 
     // DWARF cpp:134 -- the V offset the mini-icon rows sit at inside the same page. The
     // X360 adds this literal to each generated mini-icon V (InitEventTypeUvs @0x824566F0).
-    const f32 KF_MINI_ICON_TEXTURE_OFFSET = 0.75f;
 
     // The event-type column -> atlas frame map InitEventTypeUvs' switch encodes. Columns 4
     // and 5 are DELIBERATELY crossed on the console (column 4 -> frame 6, column 5 ->
@@ -132,9 +125,9 @@ namespace
     // -----------------------------------------------------------------------
     enum
     {
-        KI_EVENT_LOAD_NOTIFICATION      = 14,   // 0x00E  adopt the road-sign font
-        KI_EVENT_SET_CACHE              = 64,   // 0x040  latch the GuiCache pointer
-        KI_EVENT_RENDER_MAIN_MAP        = 223,  // 0x0DF  the per-frame map view record
+        KI_EVENT_LOAD_NOTIFICATION_CrashNavIconRenderer      = 14,   // 0x00E  adopt the road-sign font
+        KI_EVENT_SET_CACHE_CrashNavIconRenderer              = 64,   // 0x040  latch the GuiCache pointer
+        KI_EVENT_RENDER_MAIN_MAP_CrashNavIconRenderer        = 223,  // 0x0DF  the per-frame map view record
         KI_EVENT_DRAW_EVENT_ICONS       = 554,  // 0x22A  display type + fade + ignore list
         KI_EVENT_FILTER_EVENT_ICONS     = 557,  // 0x22D  game-mode filter
         KI_EVENT_SET_INSPECTED_ICON     = 558,  // 0x22E  the inspected event id
@@ -167,6 +160,14 @@ namespace
         return renderengine::TextureState::Initialize(*lpBacking, lParams);
     }
 }
+const f32 CrashNavIconRenderer::KAF_TEXTURE_WIDTH[2] = { 256.0f, 256.0f };   // flt_8205502C
+const f32 CrashNavIconRenderer::KAF_TEXTURE_HEIGHT[2] = { 256.0f, 256.0f };   // flt_82055034
+const f32 CrashNavIconRenderer::KAF_ICON_WIDTH[2] = {  64.0f,  64.0f };   // flt_8205503C
+const f32 CrashNavIconRenderer::KAF_ICON_HEIGHT[2] = {  64.0f,  64.0f };   // flt_82055044
+const f32 CrashNavIconRenderer::KAF_MINI_ICON_WIDTH[2] = {  32.0f,  32.0f };   // flt_82055054
+const f32 CrashNavIconRenderer::KAF_MINI_ICON_HEIGHT[2] = {  32.0f,  32.0f };   // flt_8205505C
+const f32 CrashNavIconRenderer::KF_MINI_ICON_TEXTURE_OFFSET = 0.75f;
+
 
 // ---------------------------------------------------------------------------
 // @0x827E0B28 -- the C++ constructor. On the console this is entirely compiler-generated:
@@ -341,7 +342,7 @@ bool CrashNavIconRenderer::Prepare(CgsGui::GuiEventQueueSmall* lpOutputEventQueu
         // The console tests the cache pointer first and falls through to "not ready" when
         // it is still null -- an assert here would fire every frame before the cache bind.
         if (mpGuiCache != 0 &&
-            mpGuiCache->EnsureResourcesAreLoaded(KA_RESOURCES_TO_LOAD, KU_NUM_RESOURCES_TO_LOAD))
+            mpGuiCache->EnsureResourcesAreLoaded(KA_RESOURCES_TO_LOAD_CrashNavIconRenderer, KU_NUM_RESOURCES_TO_LOAD_CrashNavIconRenderer))
         {
             mePrepareStage = E_PREPARESTAGE_INIT;
         }
@@ -462,7 +463,7 @@ void CrashNavIconRenderer::SetRenderEnabled(bool lbRenderEnabled)
 // ---------------------------------------------------------------------------
 void CrashNavIconRenderer::InitResources()
 {
-    CGS_ASSERT(KU_NUM_RESOURCES_TO_LOAD >= static_cast<u32>(E_CRASHNAVICON_NUM),
+    CGS_ASSERT(KU_NUM_RESOURCES_TO_LOAD_CrashNavIconRenderer >= static_cast<u32>(E_CRASHNAVICON_NUM),
                "muNumResourcesToLoad >= E_CRASHNAVICON_NUM");   // console line 621
 
     // The loop's console bound is the constant-folded end pointer &maResourcesToLoad[2],
@@ -470,7 +471,7 @@ void CrashNavIconRenderer::InitResources()
     for (s32 liTextureIndex = 0; liTextureIndex < E_CRASHNAVICON_NUM; ++liTextureIndex)
     {
         const void* const lpTexture =
-            mpGuiCache->GetLoadedResource(KA_RESOURCES_TO_LOAD[liTextureIndex].muId);
+            mpGuiCache->GetLoadedResource(KA_RESOURCES_TO_LOAD_CrashNavIconRenderer[liTextureIndex].muId);
         CGS_ASSERT_AT(lpTexture != 0, "lpTexture!=NULL", CGS_ARTIST_FILE, 631);   // console line 631
 
         mapIconTextureStates[liTextureIndex] =
@@ -610,19 +611,19 @@ void CrashNavIconRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEven
         s32 liSlot = -1;
         switch (liEventType)
         {
-        case KI_EVENT_RENDER_MAIN_MAP:       liSlot = 0; break;
+        case KI_EVENT_RENDER_MAIN_MAP_CrashNavIconRenderer:       liSlot = 0; break;
         case KI_EVENT_DRAW_EVENT_ICONS:      liSlot = 1; break;
         case KI_EVENT_FILTER_EVENT_ICONS:    liSlot = 2; break;
         case KI_EVENT_MAP_CURSOR_STATUS:     liSlot = 3; break;
         case KI_EVENT_MAP_ICON_STATUS:       liSlot = 4; break;
         case KI_EVENT_ROAD_SIGN_ICON_STATUS: liSlot = 5; break;
-        case KI_EVENT_SET_CACHE:             liSlot = 6; break;
+        case KI_EVENT_SET_CACHE_CrashNavIconRenderer:             liSlot = 6; break;
         default: break;
         }
     }
     switch (liEventType)
     {
-    case KI_EVENT_SET_CACHE:
+    case KI_EVENT_SET_CACHE_CrashNavIconRenderer:
     {
         // The payload carries a NATIVE-WIDTH cache pointer on this host; a word-0 read
         // would truncate it to 32 bits (the SatNavRenderer H3b boot-AV lesson). Typed read.
@@ -632,7 +633,7 @@ void CrashNavIconRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEven
         break;
     }
 
-    case KI_EVENT_LOAD_NOTIFICATION:
+    case KI_EVENT_LOAD_NOTIFICATION_CrashNavIconRenderer:
     {
         // Adopt the road-sign font. The console's assert text names the ticker
         // ("InGameMessageRenderer::RecvEvent") -- a copy-paste in the shipped source that
@@ -695,7 +696,7 @@ void CrashNavIconRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEven
         break;
     }
 
-    case KI_EVENT_RENDER_MAIN_MAP:
+    case KI_EVENT_RENDER_MAIN_MAP_CrashNavIconRenderer:
         // The console memcpy's 48 bytes into +0x60. On this host the record is
         // native-width (it carries a pointer), so a literal 48-byte copy would truncate it
         // -- typed assignment instead (the PlayAptMovie / SatNav-212 width precedent).
@@ -1116,14 +1117,12 @@ namespace
     // RenderCursor all inline the same two literals). DWARF h:371/372 names them
     // KF_SELECTED_GROW_TIME / KF_SELECTED_SHRINK_TIME; the reciprocals 4.0 and 10.0 are
     // what the console actually multiplies by.
-    const f32 KF_SELECTED_GROW_TIME    = 0.25f;   // 1/4.0
-    const f32 KF_SELECTED_SHRINK_TIME  = 0.1f;    // 1/10.0
     const f32 KF_SELECTED_GROW_RATE    = 4.0f;
     const f32 KF_SELECTED_SHRINK_RATE  = 10.0f;
 
     // ---- small shared helpers (all X360-inlined) ---------------------------
 
-    f32 Clamp01(f32 lfValue)
+    f32 Clamp01_CrashNavIconRenderer(f32 lfValue)
     {
         if (lfValue < 0.0f) return 0.0f;
         if (lfValue > 1.0f) return 1.0f;
@@ -1167,7 +1166,7 @@ namespace
         return lColour;
     }
 
-    CgsGraphics::Vector2 MakeV2(f32 lfX, f32 lfY)
+    CgsGraphics::Vector2 MakeV2_CrashNavIconRenderer(f32 lfX, f32 lfY)
     {
         CgsGraphics::Vector2 lv2;
         lv2.x = lfX;
@@ -1175,7 +1174,7 @@ namespace
         return lv2;
     }
 
-    Vector4 MakeV4(f32 lfX, f32 lfY, f32 lfZ, f32 lfW)
+    Vector4 MakeV4_CrashNavIconRenderer(f32 lfX, f32 lfY, f32 lfZ, f32 lfW)
     {
         return Vector4(lfX, lfY, lfZ, lfW);
     }
@@ -1184,7 +1183,7 @@ namespace
     // i.e. the splatted 1.0 vector every RenderQuad call site but RenderRivals passes.
     Vector4 OpaqueWhite()
     {
-        return MakeV4(1.0f, 1.0f, 1.0f, 1.0f);
+        return MakeV4_CrashNavIconRenderer(1.0f, 1.0f, 1.0f, 1.0f);
     }
 
     // Resolve the 2D command buffer out of the renderer set. Identical to
@@ -1269,6 +1268,9 @@ namespace
     // half-width, so it inherits that constant's FLAG and nothing more).
     const f32 KF_DRIVETHROUGH_OFFSET_Y = 0.0f;   // flt_82FB37E8
 }
+const f32 CrashNavIconRenderer::KF_SELECTED_GROW_TIME = 0.25f;   // 1/4.0
+const f32 CrashNavIconRenderer::KF_SELECTED_SHRINK_TIME = 0.1f;   // 1/10.0
+
 
 // ---------------------------------------------------------------------------
 // @0x8245DD28 -- RotatateRect (DWARF spelling, sic). Rotate the axis-aligned screen rect
@@ -1333,19 +1335,19 @@ void CrashNavIconRenderer::RenderQuad(Im2dCommandBuffer* lpRenderBuffer,
 
     laVertices[0].mv2Pos    = lrv2TopLeft;
     laVertices[0].mv4Colour = lColour;
-    laVertices[0].mv2Tex0UV = MakeV2(lrv4UvRect.GetX().GetFloat(), lrv4UvRect.GetY().GetFloat());
+    laVertices[0].mv2Tex0UV = MakeV2_CrashNavIconRenderer(lrv4UvRect.GetX().GetFloat(), lrv4UvRect.GetY().GetFloat());
 
     laVertices[1].mv2Pos    = lrv2BottomLeft;
     laVertices[1].mv4Colour = lColour;
-    laVertices[1].mv2Tex0UV = MakeV2(lrv4UvRect.GetX().GetFloat(), lrv4UvRect.GetW().GetFloat());
+    laVertices[1].mv2Tex0UV = MakeV2_CrashNavIconRenderer(lrv4UvRect.GetX().GetFloat(), lrv4UvRect.GetW().GetFloat());
 
     laVertices[2].mv2Pos    = lrv2TopRight;
     laVertices[2].mv4Colour = lColour;
-    laVertices[2].mv2Tex0UV = MakeV2(lrv4UvRect.GetZ().GetFloat(), lrv4UvRect.GetY().GetFloat());
+    laVertices[2].mv2Tex0UV = MakeV2_CrashNavIconRenderer(lrv4UvRect.GetZ().GetFloat(), lrv4UvRect.GetY().GetFloat());
 
     laVertices[3].mv2Pos    = lrv2BottomRight;
     laVertices[3].mv4Colour = lColour;
-    laVertices[3].mv2Tex0UV = MakeV2(lrv4UvRect.GetZ().GetFloat(), lrv4UvRect.GetW().GetFloat());
+    laVertices[3].mv2Tex0UV = MakeV2_CrashNavIconRenderer(lrv4UvRect.GetZ().GetFloat(), lrv4UvRect.GetW().GetFloat());
 
     lpRenderBuffer->SetState(lpTextureState);   // X360 Basic2dColouredTexturedVertex_::SetState
     lpRenderBuffer->SetState(lpBlendState);     // X360 sub_82458EC0
@@ -1382,10 +1384,10 @@ void CrashNavIconRenderer::CalculateUVsForIndex(s32 liIndex,
     const f32 lfU1 = lfU0 + lfIconWidth  * lfInvW;
     const f32 lfV1 = lfV0 + lfIconHeight * lfInvH;
 
-    lrv2TopLeft     = MakeV2(lfU0, lfV0);
-    lrv2BottomLeft  = MakeV2(lfU0, lfV1);
-    lrv2TopRight    = MakeV2(lfU1, lfV0);
-    lrv2BottomRight = MakeV2(lfU1, lfV1);
+    lrv2TopLeft     = MakeV2_CrashNavIconRenderer(lfU0, lfV0);
+    lrv2BottomLeft  = MakeV2_CrashNavIconRenderer(lfU0, lfV1);
+    lrv2TopRight    = MakeV2_CrashNavIconRenderer(lfU1, lfV0);
+    lrv2BottomRight = MakeV2_CrashNavIconRenderer(lfU1, lfV1);
 }
 
 // ---------------------------------------------------------------------------
@@ -1718,7 +1720,7 @@ void CrashNavIconRenderer::RenderCursor(Im2dCommandBuffer* lpRenderBuffer)
         if (mfHoveredIconScaleEndTime > lfNow && mfHoveredIconGrowing)
         {
             // lerp(0.5, 1.0, clamp01(1 - (end - now) * 4))
-            const f32 lfT = Clamp01(1.0f - (mfHoveredIconScaleEndTime - lfNow) * KF_SELECTED_GROW_RATE);
+            const f32 lfT = Clamp01_CrashNavIconRenderer(1.0f - (mfHoveredIconScaleEndTime - lfNow) * KF_SELECTED_GROW_RATE);
             mfCursorScaleFactor = 0.5f + (1.0f - 0.5f) * lfT;
         }
         else
@@ -1749,14 +1751,14 @@ void CrashNavIconRenderer::RenderCursor(Im2dCommandBuffer* lpRenderBuffer)
     const f32 lfBottom = lfCentreY + lfHalfHeight;
 
     CgsGraphics::Basic2dColouredTexturedVertex laVertices[4];
-    laVertices[0].mv2Pos = MakeV2(lfLeft,  lfTop);
-    laVertices[1].mv2Pos = MakeV2(lfLeft,  lfBottom);
-    laVertices[2].mv2Pos = MakeV2(lfRight, lfTop);
-    laVertices[3].mv2Pos = MakeV2(lfRight, lfBottom);
-    laVertices[0].mv2Tex0UV = MakeV2(KAF_CURSOR_UV[0], KAF_CURSOR_UV[1]);
-    laVertices[1].mv2Tex0UV = MakeV2(KAF_CURSOR_UV[0], KAF_CURSOR_UV[3]);
-    laVertices[2].mv2Tex0UV = MakeV2(KAF_CURSOR_UV[2], KAF_CURSOR_UV[1]);
-    laVertices[3].mv2Tex0UV = MakeV2(KAF_CURSOR_UV[2], KAF_CURSOR_UV[3]);
+    laVertices[0].mv2Pos = MakeV2_CrashNavIconRenderer(lfLeft,  lfTop);
+    laVertices[1].mv2Pos = MakeV2_CrashNavIconRenderer(lfLeft,  lfBottom);
+    laVertices[2].mv2Pos = MakeV2_CrashNavIconRenderer(lfRight, lfTop);
+    laVertices[3].mv2Pos = MakeV2_CrashNavIconRenderer(lfRight, lfBottom);
+    laVertices[0].mv2Tex0UV = MakeV2_CrashNavIconRenderer(KAF_CURSOR_UV[0], KAF_CURSOR_UV[1]);
+    laVertices[1].mv2Tex0UV = MakeV2_CrashNavIconRenderer(KAF_CURSOR_UV[0], KAF_CURSOR_UV[3]);
+    laVertices[2].mv2Tex0UV = MakeV2_CrashNavIconRenderer(KAF_CURSOR_UV[2], KAF_CURSOR_UV[1]);
+    laVertices[3].mv2Tex0UV = MakeV2_CrashNavIconRenderer(KAF_CURSOR_UV[2], KAF_CURSOR_UV[3]);
     for (s32 li = 0; li < 4; ++li)
         laVertices[li].mv4Colour = lColour;
 
@@ -1887,7 +1889,7 @@ void CrashNavIconRenderer::RenderDriveThrough(Im2dCommandBuffer* lpRenderBuffer,
         else if (mfHoveredIconGrowing)
         {
             // Growing: the icon lifts off the map as it swells 2.2 -> 1.0.
-            const f32 lfT = Clamp01(1.0f - (mfHoveredIconScaleEndTime - lfNow) * KF_SELECTED_GROW_RATE);
+            const f32 lfT = Clamp01_CrashNavIconRenderer(1.0f - (mfHoveredIconScaleEndTime - lfNow) * KF_SELECTED_GROW_RATE);
             lfLift = (KF_DRIVETHROUGH_HOVER_LIFT - KF_DRIVETHROUGH_HOVER_LIFT * lfT) * lfScale;
             mfHoveredIconScaleFactor = 2.2f - lfT * 1.2f;
             lfCentreY += lfLift;
@@ -1896,7 +1898,7 @@ void CrashNavIconRenderer::RenderDriveThrough(Im2dCommandBuffer* lpRenderBuffer,
         {
             // Settling: already lifted, easing 2.2 -> 2.0.
             lfCentreY += KF_DRIVETHROUGH_HOVER_LIFT * lfScale;
-            const f32 lfT = Clamp01(1.0f - (mfHoveredIconScaleEndTime - lfNow) * KF_SELECTED_SHRINK_RATE);
+            const f32 lfT = Clamp01_CrashNavIconRenderer(1.0f - (mfHoveredIconScaleEndTime - lfNow) * KF_SELECTED_SHRINK_RATE);
             mfHoveredIconScaleFactor = 2.0f + lfT * 0.20000005f;
         }
 
@@ -1910,10 +1912,10 @@ void CrashNavIconRenderer::RenderDriveThrough(Im2dCommandBuffer* lpRenderBuffer,
     const f32 lfBottom = lfCentreY + lfHalfHeight;
 
     RenderQuad(lpRenderBuffer,
-               MakeV2(lfLeft,  lfTop),      // TL
-               MakeV2(lfLeft,  lfBottom),   // BL
-               MakeV2(lfRight, lfTop),      // TR
-               MakeV2(lfRight, lfBottom),   // BR
+               MakeV2_CrashNavIconRenderer(lfLeft,  lfTop),      // TL
+               MakeV2_CrashNavIconRenderer(lfLeft,  lfBottom),   // BL
+               MakeV2_CrashNavIconRenderer(lfRight, lfTop),      // TR
+               MakeV2_CrashNavIconRenderer(lfRight, lfBottom),   // BR
                OpaqueWhite(),
                mpIconsTextureState,
                CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard,   // X360 dword_83010F20
@@ -1998,10 +2000,10 @@ void CrashNavIconRenderer::RenderStartFinish(Im2dCommandBuffer* lpRenderBuffer)
                              KF_DEVICE_TO_NORMALISED_Y;
 
         RenderQuad(lpRenderBuffer,
-                   MakeV2(lfLeft,  lfTop),      // TL
-                   MakeV2(lfLeft,  lfBottom),   // BL
-                   MakeV2(lfRight, lfTop),      // TR
-                   MakeV2(lfRight, lfBottom),   // BR
+                   MakeV2_CrashNavIconRenderer(lfLeft,  lfTop),      // TL
+                   MakeV2_CrashNavIconRenderer(lfLeft,  lfBottom),   // BL
+                   MakeV2_CrashNavIconRenderer(lfRight, lfTop),      // TR
+                   MakeV2_CrashNavIconRenderer(lfRight, lfBottom),   // BR
                    OpaqueWhite(),
                    // ⭐ ATLAS CORRECTED 2026-08-29 (FIX2). This bound mpIconsTextureState
                    // (member +0x110, GUITEXTURES id 206). The console loads
@@ -2034,12 +2036,12 @@ void CrashNavIconRenderer::RenderRivals(Im2dCommandBuffer* lpRenderBuffer)
     // ARTIST @0x824654C8..0x82465518 copies these atlas cells into the
     // two stack rects passed to RenderQuad. Row0 is atlas204; main is
     // top-left+0x28 / bottom-right+0x28 (column5), halo is+0x38 (column7).
-    const Vector4 lv4PlayerUV = MakeV4(
+    const Vector4 lv4PlayerUV = MakeV4_CrashNavIconRenderer(
         mav2IconUvTopLeft[E_CRASHNAVICON_EVENT_NOTATTEMPTED][KI_PLAYER_ICON_INDEX].x,
         mav2IconUvTopLeft[E_CRASHNAVICON_EVENT_NOTATTEMPTED][KI_PLAYER_ICON_INDEX].y,
         mav2IconUvBottomRight[E_CRASHNAVICON_EVENT_NOTATTEMPTED][KI_PLAYER_ICON_INDEX].x,
         mav2IconUvBottomRight[E_CRASHNAVICON_EVENT_NOTATTEMPTED][KI_PLAYER_ICON_INDEX].y);
-    const Vector4 lv4PlayerOverlayUV = MakeV4(
+    const Vector4 lv4PlayerOverlayUV = MakeV4_CrashNavIconRenderer(
         mav2IconUvTopLeft[E_CRASHNAVICON_EVENT_NOTATTEMPTED][KI_PLAYER_ICON_OVERLAY_INDEX].x,
         mav2IconUvTopLeft[E_CRASHNAVICON_EVENT_NOTATTEMPTED][KI_PLAYER_ICON_OVERLAY_INDEX].y,
         mav2IconUvBottomRight[E_CRASHNAVICON_EVENT_NOTATTEMPTED][KI_PLAYER_ICON_OVERLAY_INDEX].x,
@@ -2101,7 +2103,7 @@ void CrashNavIconRenderer::RenderRivals(Im2dCommandBuffer* lpRenderBuffer)
                 // The halo expands 1.0 -> 2.5 across the period...
                 // 82465B74..90 clamps the REMAINING fraction, then
                 // fnmsubs f0,f0,f22(1.5),f21(2.5): 1 ->2.5 over the pulse.
-                const f32 lfRemaining = Clamp01(
+                const f32 lfRemaining = Clamp01_CrashNavIconRenderer(
                     (mfPlayerIconPulseEndTime - lfNow) / KF_PLAYER_ICON_PULSE_PERIOD);
                 mfPlayerIconPulseScale = 2.5f - lfRemaining * 1.5f;
             }
@@ -2113,7 +2115,7 @@ void CrashNavIconRenderer::RenderRivals(Im2dCommandBuffer* lpRenderBuffer)
             const f32 lfHaloHalfWidth  = mfPlayerIconPulseScale * KF_RIVAL_HALFWIDTH;
             const f32 lfHaloHalfHeight = mfPlayerIconPulseScale * KF_RIVAL_HALFHEIGHT;
 
-            RotatateRect(MakeV4(lv2Position.mV.v[0] - lfHaloHalfWidth,
+            RotatateRect(MakeV4_CrashNavIconRenderer(lv2Position.mV.v[0] - lfHaloHalfWidth,
                                 lv2Position.mV.v[1] - lfHaloHalfHeight,
                                 lv2Position.mV.v[0] + lfHaloHalfWidth,
                                 lv2Position.mV.v[1] + lfHaloHalfHeight),
@@ -2134,7 +2136,7 @@ void CrashNavIconRenderer::RenderRivals(Im2dCommandBuffer* lpRenderBuffer)
         }
 
         // ---- the icon itself -------------------------------------------------------
-        RotatateRect(MakeV4(lfLeft, lfTop, lfRight, lfBottom),
+        RotatateRect(MakeV4_CrashNavIconRenderer(lfLeft, lfTop, lfRight, lfBottom),
                      lrIcon.GetRotation(), lv2TL, lv2BL, lv2TR, lv2BR);
 
         lv2TL.x *= KF_DEVICE_TO_NORMALISED_X;  lv2TL.y *= KF_DEVICE_TO_NORMALISED_Y;
@@ -2214,14 +2216,14 @@ void CrashNavIconRenderer::RenderEventIcon(Im2dCommandBuffer* lpRenderBuffer,
         else if (mfHoveredIconGrowing)
         {
             // lerp(1.1, 0.5, ...) run the console's way round: base 1.1, delta (0.5 - 1.1).
-            const f32 lfT = Clamp01(1.0f -
+            const f32 lfT = Clamp01_CrashNavIconRenderer(1.0f -
                 (mfHoveredIconScaleEndTime - lfNow) * KF_SELECTED_GROW_RATE);
             mfHoveredIconScaleFactor = 1.1f + (0.5f - 1.1f) * (1.0f - lfT);
         }
         else
         {
             // Settling back: base 1.0, delta (1.1 - 1.0).
-            const f32 lfT = Clamp01(1.0f -
+            const f32 lfT = Clamp01_CrashNavIconRenderer(1.0f -
                 (mfHoveredIconScaleEndTime - lfNow) * KF_SELECTED_SHRINK_RATE);
             mfHoveredIconScaleFactor = 1.0f + (1.1f - 1.0f) * (1.0f - lfT);
         }
@@ -2285,10 +2287,10 @@ void CrashNavIconRenderer::RenderEventIcon(Im2dCommandBuffer* lpRenderBuffer,
     const CgsGraphics::RGBA8 lColour = UnpackConsoleColour(luColour);
 
     CgsGraphics::Basic2dColouredTexturedVertex laVertices[4];
-    laVertices[0].mv2Pos = MakeV2(lfLeft,  lfTop);     laVertices[0].mv2Tex0UV = lv2UvTL;
-    laVertices[1].mv2Pos = MakeV2(lfLeft,  lfBottom);  laVertices[1].mv2Tex0UV = lv2UvBL;
-    laVertices[2].mv2Pos = MakeV2(lfRight, lfTop);     laVertices[2].mv2Tex0UV = lv2UvTR;
-    laVertices[3].mv2Pos = MakeV2(lfRight, lfBottom);  laVertices[3].mv2Tex0UV = lv2UvBR;
+    laVertices[0].mv2Pos = MakeV2_CrashNavIconRenderer(lfLeft,  lfTop);     laVertices[0].mv2Tex0UV = lv2UvTL;
+    laVertices[1].mv2Pos = MakeV2_CrashNavIconRenderer(lfLeft,  lfBottom);  laVertices[1].mv2Tex0UV = lv2UvBL;
+    laVertices[2].mv2Pos = MakeV2_CrashNavIconRenderer(lfRight, lfTop);     laVertices[2].mv2Tex0UV = lv2UvTR;
+    laVertices[3].mv2Pos = MakeV2_CrashNavIconRenderer(lfRight, lfBottom);  laVertices[3].mv2Tex0UV = lv2UvBR;
     for (s32 li = 0; li < 4; ++li)
         laVertices[li].mv4Colour = lColour;
 
@@ -2380,7 +2382,7 @@ void CrashNavIconRenderer::RenderIcons(Im2dCommandBuffer* lpRenderBuffer)
                 // second arm's fsel pair is garbled -- Hex-Rays splits it across a reused
                 // f0 -- but the two legs are unambiguous: fade IN when the incoming set is
                 // being switched on, OUT otherwise.)
-                const f32 lfAlpha = (mbRenderEventStarts ? Clamp01(lfT) : (1.0f - Clamp01(lfT))) * 255.0f;
+                const f32 lfAlpha = (mbRenderEventStarts ? Clamp01_CrashNavIconRenderer(lfT) : (1.0f - Clamp01_CrashNavIconRenderer(lfT))) * 255.0f;
                 luIconColour = (luIconColour & 0xFFFFFF00u) |
                                static_cast<u32>(static_cast<s32>(lfAlpha));
             }
@@ -2538,7 +2540,7 @@ void CrashNavIconRenderer::RenderComponent(CgsGui::ImRendererSet* lpRendererSet)
     // The mask covers the whole published view rect at the mask texture's full UV range
     // (the `vspltisw 1 / vcfsx / vperm / vsldoi` block builds exactly {0,0,1,1}).
     SetMaskRect(*lpRenderBuffer, lpMaskTextureState,
-                mRenderMainMapEvent.mv4ViewRect, MakeV4(0.0f, 0.0f, 1.0f, 1.0f));
+                mRenderMainMapEvent.mv4ViewRect, MakeV4_CrashNavIconRenderer(0.0f, 0.0f, 1.0f, 1.0f));
 
     RenderIcons(lpRenderBuffer);
 
@@ -2691,10 +2693,10 @@ void CrashNavIconRenderer::RenderRoadSign(Im2dCommandBuffer* lpRenderBuffer, s32
         const f32 lfBottom = lv2Device.mV.v[1] + lfScale * (lrSign.mvPoleOffset.y + KF_SIGN_POLE_HALFHEIGHT);
 
         RenderQuad(lpRenderBuffer,
-                   MakeV2(lfLeft  * KF_DEVICE_TO_NORMALISED_X, lfTop    * KF_DEVICE_TO_NORMALISED_Y),
-                   MakeV2(lfLeft  * KF_DEVICE_TO_NORMALISED_X, lfBottom * KF_DEVICE_TO_NORMALISED_Y),
-                   MakeV2(lfRight * KF_DEVICE_TO_NORMALISED_X, lfTop    * KF_DEVICE_TO_NORMALISED_Y),
-                   MakeV2(lfRight * KF_DEVICE_TO_NORMALISED_X, lfBottom * KF_DEVICE_TO_NORMALISED_Y),
+                   MakeV2_CrashNavIconRenderer(lfLeft  * KF_DEVICE_TO_NORMALISED_X, lfTop    * KF_DEVICE_TO_NORMALISED_Y),
+                   MakeV2_CrashNavIconRenderer(lfLeft  * KF_DEVICE_TO_NORMALISED_X, lfBottom * KF_DEVICE_TO_NORMALISED_Y),
+                   MakeV2_CrashNavIconRenderer(lfRight * KF_DEVICE_TO_NORMALISED_X, lfTop    * KF_DEVICE_TO_NORMALISED_Y),
+                   MakeV2_CrashNavIconRenderer(lfRight * KF_DEVICE_TO_NORMALISED_X, lfBottom * KF_DEVICE_TO_NORMALISED_Y),
                    OpaqueWhite(),                    // vmr128 v1, v126 (the 1.0 splat)
                    mpRoadSignsTextureState,          // lwz r9, 0x128(r31)
                    CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard,  // dword_83010F20
@@ -2725,10 +2727,10 @@ void CrashNavIconRenderer::RenderRoadSign(Im2dCommandBuffer* lpRenderBuffer, s32
     const f32 lfPlateBottom = lv2Device.mV.v[1] + lfScale * (lrSign.mvSignOffset.y + lrv2HalfExtents.y);
 
     RenderQuad(lpRenderBuffer,
-               MakeV2(lfPlateLeft  * KF_DEVICE_TO_NORMALISED_X, lfPlateTop    * KF_DEVICE_TO_NORMALISED_Y),
-               MakeV2(lfPlateLeft  * KF_DEVICE_TO_NORMALISED_X, lfPlateBottom * KF_DEVICE_TO_NORMALISED_Y),
-               MakeV2(lfPlateRight * KF_DEVICE_TO_NORMALISED_X, lfPlateTop    * KF_DEVICE_TO_NORMALISED_Y),
-               MakeV2(lfPlateRight * KF_DEVICE_TO_NORMALISED_X, lfPlateBottom * KF_DEVICE_TO_NORMALISED_Y),
+               MakeV2_CrashNavIconRenderer(lfPlateLeft  * KF_DEVICE_TO_NORMALISED_X, lfPlateTop    * KF_DEVICE_TO_NORMALISED_Y),
+               MakeV2_CrashNavIconRenderer(lfPlateLeft  * KF_DEVICE_TO_NORMALISED_X, lfPlateBottom * KF_DEVICE_TO_NORMALISED_Y),
+               MakeV2_CrashNavIconRenderer(lfPlateRight * KF_DEVICE_TO_NORMALISED_X, lfPlateTop    * KF_DEVICE_TO_NORMALISED_Y),
+               MakeV2_CrashNavIconRenderer(lfPlateRight * KF_DEVICE_TO_NORMALISED_X, lfPlateBottom * KF_DEVICE_TO_NORMALISED_Y),
                OpaqueWhite(),                    // vmr128 v1, v126 again -- the PLATE is white;
                mpRoadSignsTextureState,          // the sign colour drives the TEXT, not this quad
                CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard,

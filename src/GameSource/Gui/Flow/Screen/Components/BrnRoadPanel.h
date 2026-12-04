@@ -213,5 +213,8 @@ namespace BrnGui
         s32           meCurrentRule;               // +0x0D9C  (DWARF h:174)
         s32           meCurrentScoreMode;          // +0x0DA0  (DWARF h:175)
         bool          mbActive;                    // +0x0DA4  (DWARF h:177)
+
+    private:
+        static const char KAC_TARGET_CAPTION_NAME[14];   // DWARF BrnRoadPanel.cpp:49
     };
 }

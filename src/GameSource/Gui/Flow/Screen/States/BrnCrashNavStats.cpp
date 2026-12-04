@@ -21,6 +21,7 @@
 #include "GameSource/Gui/Events/BrnGuiEventStatsResponse.h"  // GuiEventStatsResponse (id 436)
 
 #include <cstring>   // std::strcpy
+#include "GameSource/Input/GameInputActions.h"
 
 namespace BrnGui
 {
@@ -93,7 +94,6 @@ namespace BrnGui
 
     // Stats apt-movie level (UpdateLoading PlayAptMovie record).
     static const s32         KI_STATS_MOVIE_LEVEL = 3;    // channel-41 level word
-    static const s32         KI_ACTION_GO_BACK    = 50;   // UpdatePermanent id-6 sub-action
 
     // ---- OnEnter @ 0x824B5BE0 -----------------------------------------------------
     void CrashNavStats::OnEnter()
@@ -389,7 +389,7 @@ namespace BrnGui
                 {
                     const s32 liAction =
                         *reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(lpEvent) + 4);
-                    if (liAction == KI_ACTION_GO_BACK)
+                    if (liAction == E_GAMEINPUTACTIONS_GUI_CANCEL)
                         SendStateEvent("GO_BACK");
                     break;
                 }

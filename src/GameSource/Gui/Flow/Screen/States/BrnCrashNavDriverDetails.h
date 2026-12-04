@@ -191,5 +191,18 @@ namespace BrnGui
         bool                  mbIsCameraConnected;                               // +0x56C1
         E_ACHIEVEMENTS_TICKER meAchievementsTickerState;                         // +0x56C4
         HelpItem              mAchievementsPrompt;                               // +0x56C8
+
+    private:
+        static const char KAC_MENU_COMPONENT[9];   // DWARF BrnCrashNavDriverDetails.cpp:56
+        static const char KAC_LICENSECOMP_NAME[12];   // DWARF BrnCrashNavDriverDetails.cpp:58
+        static const char KAC_PHOTOBOOTHCOMP_NAME[15];   // DWARF BrnCrashNavDriverDetails.cpp:64
+        static const char* KAPC_MENU_TEXT[3];   // DWARF BrnCrashNavDriverDetails.cpp:72
+        static const char* KAPC_STAT_TEXTFIELD_NAMES[33];   // DWARF BrnCrashNavDriverDetails.cpp:79
+        static const char* KAPC_DISTRICT_BILLBOARD_TEXTFIELD_NAMES[5];   // DWARF BrnCrashNavDriverDetails.cpp:121
+        static const char* KAPC_DISTRICT_JUMPS_TEXTFIELD_NAMES[5];   // DWARF BrnCrashNavDriverDetails.cpp:130
+        static const char* KAPC_DISTRICT_SMASHES_TEXTFIELD_NAMES[5];   // DWARF BrnCrashNavDriverDetails.cpp:139
+        static const char KAC_STATSPANEL_ANIM_NAME[23];   // DWARF BrnCrashNavDriverDetails.cpp:66
+        static const char KAC_TAKEPHOTO_PROMPT_NAME[20];   // DWARF BrnCrashNavDriverDetails.cpp:148
+        static const char KAC_ACHIEVEMENTS_PROMPT_NAME[22];   // DWARF BrnCrashNavDriverDetails.cpp:68
     };
 }

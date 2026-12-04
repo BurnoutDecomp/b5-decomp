@@ -10,6 +10,7 @@
 #include "GameSource/Gui/BrnGuiOptionsDataProfile.h"                      // BrnGui::OptionsDataProfile
 
 #include <cstring>   // memcpy (the trax repost payload copies)
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 
 // BrnGui::ScreenLoading -- reconstructed from BURNOUT_X360_ARTIST.XEX:
 //   OnEnter @0x824D0CA8   OnLeave @0x824B8FD0   Update @0x824DA770
@@ -26,11 +27,8 @@ namespace BrnGui
     namespace
     {
         // ---- observed-event ids (the 2-entry registered table below) ----------------
-        const s32 KI_EVENT_GUI_CACHE           = 64;   // per-frame cache event (GuiCache* payload)
         const s32 KI_EVENT_WORLD_LOAD_COMPLETE = 137;  // world loading finished
 
-        const s32 KI_CHANNEL_GUI_OUT    = 40;  // GuiEventOut
-        const s32 KI_CHANNEL_VIEW_STATE = 41;  // GuiOutViewState
 
         typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
 

@@ -43,18 +43,16 @@
 #include "GameSource/Gui/BrnGuiShared.h"                                  // gGuiResourceIdentifier (the apt movie name)
 
 #include <cstddef>   // offsetof (the record-layout pins below)
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
+#include "GameSource/Input/GameInputActions.h"
 
 namespace BrnGui
 {
     namespace
     {
         // ---- AddEvent channels ---------------------------------------------------
-        const s32 KI_CHANNEL_GUI_OUT    = 40;   // X360 `li r5, 0x28` -- GuiEventOut
-        const s32 KI_CHANNEL_VIEW_STATE = 41;   // X360 `li r5, 0x29` -- GuiOutViewState
 
         // ---- observed / consumed event ids ---------------------------------------
-        const s32 KI_EVENT_CONTROLLER_INPUT = 6;    // controller action (sub-id @ payload +4)
-        const s32 KI_EVENT_GUI_CACHE        = 64;   // per-frame cache event (GuiCache* payload)
 
         // ---- the ids this screen POSTS (every one read off the asm) ---------------
         // ShowCalibrationCard @0x824CE7A8: `li r11, 0x202` (show) / `li r11, 0x203` (hide)
@@ -79,7 +77,6 @@ namespace BrnGui
         // Same file-local wire view BrnOnlineGameOptions_wI_02.cpp / BrnCarSelectLivery.cpp
         // carry; id 457 is homed only in BrnGuiDemangledEventTypes.h, which hard-collides
         // with the BrnGuiEventTypeDefs.h this TU needs.
-        const u32 KU_WIRE_ID_AUDIO_TRIGGER = 457;
 
         // ---- controller action ids (the action event's payload word +4) ------------
         // BrnGui::EGameInputActions (DWARF GameSource/Input/GameInputActions.h:24; no
@@ -87,14 +84,9 @@ namespace BrnGui
         // BrnOnlineGameOptions_wI_02.cpp:44 gives). The X360 switch is `r4 - 0x2B`
         // against 8 cases, i.e. the contiguous block 43..50; 45..48 fall to the silent
         // default arm.
-        const s32 KI_ACTION_GUI_LEFT   = 0x2B;   // 43 GUI_LEFT   -> HighlightPrevious
-        const s32 KI_ACTION_GUI_RIGHT  = 0x2C;   // 44 GUI_RIGHT  -> HighlightNext
-        const s32 KI_ACTION_GUI_SELECT = 0x31;   // 49 GUI_SELECT -> accept (save + leave)
-        const s32 KI_ACTION_GUI_CANCEL = 0x32;   // 50 GUI_CANCEL -> revert + leave
 
         // The GuiAudioTriggerEvent::meAction value every menu cue in the GUI flow uses
         // (X360 `li r4, 7`); the label is the shared menu-toggle cue.
-        const s32  KI_AUDIO_ACTION_MENU_CUE     = 7;
 
         // The brightness row's bounds. The X360 bakes the pair as `cmpwi r11, 1` on the
         // GUI_RIGHT arm and `cmpwi r11, 0x64` on the GUI_LEFT arm -- which are exactly the
@@ -112,7 +104,6 @@ namespace BrnGui
         // `off_82F278E0 + 143*4` == gGuiResourceIdentifier[143] == "BrnCrashNavColourCalibrate";
         // 143 is also maResourcesToLoad[0].muId below).
         const s32 KI_RESOURCE_ID_COLOUR_CALIBRATE = 143;
-        const s32 KI_APT_DISPLAY_LEVEL            = 3;    // X360 `li r11, 3`
 
         // THE CARD'S TWO COLOURS -- recorded, deliberately NOT defined as code. The DWARF
         // for this TU declares two namespace-scope constants that no recovered X360 body
@@ -135,7 +126,7 @@ namespace BrnGui
 
         // The event-6 payload view: the action sub-id rides in the payload's +4 word
         // (`lwz r11, 4(r27)`) -- the same idiom BrnPauseScreen.cpp / BrnBootLegal.cpp use.
-        struct ControllerButtonPayload : public CgsModule::Event
+        struct ControllerButtonPayload_CrashNavColourCalibrate : public CgsModule::Event
         {
             s32 miPadId;      // +0x00
             s32 miButtonId;   // +0x04 (EGameInputActions)
@@ -208,7 +199,7 @@ namespace BrnGui
     // maiEventToObserve @0x82066660 == {6, 64} (BrnPauseScreen.h:49), which registers the
     // same two ids. See CONDUCTOR DUMP REQUEST in the report.
     const s32 CrashNavColourCalibrate::maiEventToObserve[2] =
-        { KI_EVENT_CONTROLLER_INPUT, KI_EVENT_GUI_CACHE };
+        { KI_EVENT_CONTROLLER_INPUT_PRESSED, KI_EVENT_GUI_CACHE };
     const s32 CrashNavColourCalibrate::miNumEventsObserved = 2;   // X360 `li r5, 2`
 
     // The apt component names the X360 passes to MenuToggle::Construct / HelpItem::Construct
@@ -460,7 +451,7 @@ namespace BrnGui
              lpEvent != 0;
              liEventId = lpInQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
         {
-            if (liEventId == KI_EVENT_CONTROLLER_INPUT)
+            if (liEventId == KI_EVENT_CONTROLLER_INPUT_PRESSED)
             {
                 HandleControllerInput(lpEvent);
             }
@@ -553,12 +544,12 @@ namespace BrnGui
         // X360 cpp:516 -- the streamed form.
         CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid event in CrashNavColourCalibrate::HandleControllerInput", CGS_ARTIST_FILE, 516);
 
-        const ControllerButtonPayload* lpInput =
-            reinterpret_cast<const ControllerButtonPayload*>(lpEvent);
+        const ControllerButtonPayload_CrashNavColourCalibrate* lpInput =
+            reinterpret_cast<const ControllerButtonPayload_CrashNavColourCalibrate*>(lpEvent);
 
         switch (lpInput->miButtonId)
         {
-        case KI_ACTION_GUI_LEFT:
+        case E_GAMEINPUTACTIONS_GUI_LEFT:
         {
             if (meCurrentState != E_INTERNALSCREENSTATE_RUNNING ||
                 mCurrentlySelectedOption != E_CCOPTION_BRIGHTNESS)
@@ -588,7 +579,7 @@ namespace BrnGui
             break;
         }
 
-        case KI_ACTION_GUI_RIGHT:
+        case E_GAMEINPUTACTIONS_GUI_RIGHT:
         {
             if (meCurrentState != E_INTERNALSCREENSTATE_RUNNING ||
                 mCurrentlySelectedOption != E_CCOPTION_BRIGHTNESS)
@@ -617,7 +608,7 @@ namespace BrnGui
             break;
         }
 
-        case KI_ACTION_GUI_SELECT:
+        case E_GAMEINPUTACTIONS_GUI_SELECT:
             // The X360 does NOTHING at all when nothing has changed -- it does not even
             // leave the screen (the arm branches to the function epilogue).
             if (!mbSettingsChanged)
@@ -629,7 +620,7 @@ namespace BrnGui
             SendStateEvent("GO_BACK");
             break;
 
-        case KI_ACTION_GUI_CANCEL:
+        case E_GAMEINPUTACTIONS_GUI_CANCEL:
             GetSettingsFromProfile();
             ApplySettings();
             ShowCalibrationCard(false);

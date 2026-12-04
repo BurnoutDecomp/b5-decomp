@@ -62,6 +62,7 @@
 #include "SharedClasses/DataLists/VehicleList.h"                          // GetVehicleIndex / GetVehicleData
 #include "SharedClasses/DataLists/VehicleListEntry.h"                     // mRivalUnlockName / GetWonCarVoiceOverKey
 #include "SharedClasses/Progression/BrnTrainingTypes.h"                   // E_TRAINING_TYPE_RIVAL_SHUTDOWN
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 
 namespace BrnGui
 {
@@ -73,42 +74,26 @@ namespace
 
     // ---- the five observed event ids (maiEventToObserve below; jpt_824C245C answers exactly
     //      these five and sends the other 54 slots of its 6..64 range to the default assert) --
-    const s32 KI_EVENT_CONTROLLER_INPUT_PRESSED = 6;    // jt case 0  -> HandleControllerInput
-    const s32 KI_EVENT_LOAD_NOTIFICATION        = 14;   // jt case 8  -> LargeCarComponent
-    const s32 KI_EVENT_UNLOAD_NOTIFICATION      = 16;   // jt case 10 -> LargeCarComponent
-    const s32 KI_EVENT_APT_TRIGGER              = 21;   // jt case 15 -> HandleAptTriggers
-    const s32 KI_EVENT_GUI_CACHE                = 64;   // jt case 58 -> latch mpGuiCache
 
     // ---- component names (DWARF cpp:55..64). Read out of the image's string pool, which sits
     //      right after miNumEventsObserved in DWARF declaration order; every length + NUL is
     //      the DWARF's declared array size.
-    const char KAC_STATE_CPT_NAME[]        = "ScreenAnim_mc";         // char[14] @0x820668B4
-    const char KAC_SCREENANIM_NAME[]       = "ScreenAnim_cpt";        // char[15] @0x820668C4
-    const char KAC_SHUTDOWNCAR_COMPNAME[]  = "carLarge_cpt";          // char[13] @0x820668D4
-    const char KAC_MANU_ICON_NAME[]        = "ManufacturerIcon_mc";   // char[20] @0x820668E4
-    const char KAC_CONGRATTEXT_CAR_NAME[]  = "CongratTextCar_cpt";    // char[19] @0x820668F8
-    const char KAC_CONGRATTEXT_DESC_NAME[] = "CongratTextDesc_cpt";   // char[20] @0x8206690C
 
     // ---- the two page durations (DWARF cpp:66/67), .rdata floats read at the addresses
     //      Update loads them from (both are pooled literals the build shares).
-    const f32 KF_SCREEN_DISPLAY_TIME  = 3.0f;   // flt_82065654 (Update case 3)
-    const f32 KF_NEWTEXT_DISPLAY_TIME = 2.0f;   // flt_82065670 (Update case 6)
 
     // The apt clip every animation below is driven through.
 
     // The movie Update plays: `lwz r4, (off_82F27C60 - off_82F278E0)(gGuiResourceIdentifier)`
     // == gGuiResourceIdentifier[224] == "BrnRivalShutdown", the same id as maResourcesToLoad[0].
     const u32 KU_RIVAL_SHUTDOWN_MOVIE_RESOURCE = 224;
-    const s32 KI_MOVIE_LEVEL                   = 3;    // `li r5, 3` (and OnLeave's empty movie)
 
     // The resource id-type the shut-down car is shown with: SetCarInfo's `li r5, 0x7B`.
     const BrnGuiResourceId KU_SHUTDOWN_CAR_RESOURCE_ID_TYPE = E_GUI_RESOURCEID_APT_COMPONENT_LARGE_RIVAL_CAR_ICON;
 
     // SetupComponents' "CAR_CAPS_<id>" buffer: SnPrintf `li r4, 0x40`, then `stb 0` at [63].
-    const s32 KI_CAR_CAPS_TEXT_LENGTH = 64;
 
     // The state-output channel every OutputGuiEvent<T> record is posted on (`li r5, 0x28`).
-    const s32 KI_CHANNEL_GUI_OUT = 40;
 
     // OnLeave's second post: {1, 295, 12} on channel 40, size 16 (@0x824D30E8..0x824D3108). The
     // one payload byte is never written by the console (its stack slot still holds the previous
@@ -125,6 +110,13 @@ namespace
                   "the console posts a 16-byte record for GUI 295 (`li r6, 0x10`)");
 
 }
+const char OfflineRivalShutdown::KAC_STATE_CPT_NAME[14] = "ScreenAnim_mc";   // char[14] @0x820668B4
+const char OfflineRivalShutdown::KAC_SCREENANIM_NAME[15] = "ScreenAnim_cpt";   // char[15] @0x820668C4
+const char OfflineRivalShutdown::KAC_SHUTDOWNCAR_COMPNAME[13] = "carLarge_cpt";   // char[13] @0x820668D4
+const char OfflineRivalShutdown::KAC_MANU_ICON_NAME[20] = "ManufacturerIcon_mc";   // char[20] @0x820668E4
+const char OfflineRivalShutdown::KAC_CONGRATTEXT_CAR_NAME[19] = "CongratTextCar_cpt";   // char[19] @0x820668F8
+const char OfflineRivalShutdown::KAC_CONGRATTEXT_DESC_NAME[20] = "CongratTextDesc_cpt";   // char[20] @0x8206690C
+
 
 // ---- static resource list (DWARF cpp:32/40) ---------------------------------------------
 // GetResourcesToLoad @0x825008D0 pins both addresses; the image reads {224,4},{59,4},{29,4},
@@ -152,6 +144,9 @@ const s32 OfflineRivalShutdown::maiEventToObserve[] =
     KI_EVENT_GUI_CACHE,                  // 64
 };
 const s32 OfflineRivalShutdown::miNumEventsObserved = 5;
+const f32 OfflineRivalShutdown::KF_SCREEN_DISPLAY_TIME = 3.0f;   // flt_82065654 (Update case 3)
+const f32 OfflineRivalShutdown::KF_NEWTEXT_DISPLAY_TIME = 2.0f;   // flt_82065670 (Update case 6)
+
 
 // ---- Construct  @0x824B94D0 -------------------------------------------------------------
 // cpp:86 -- assert the fsm pointer (the StrStream "Invalid ScriptedFsm ptr", cpp:88 `li r5,0x58`),

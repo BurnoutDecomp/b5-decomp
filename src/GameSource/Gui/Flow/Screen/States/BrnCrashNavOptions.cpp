@@ -17,6 +17,8 @@
 #include "GameShared/GameClasses/Gui/CgsGuiEvent.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"   // getenv ([opt])
 #include <cstdlib>                                           // getenv ([opt])
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
+#include "GameSource/Input/GameInputActions.h"
 
 namespace BrnGui
 {
@@ -159,30 +161,16 @@ namespace BrnGui
         // 64 == the GuiCache publish, 6 == controller input, 21 == apt trigger,
         // 189 == overlay complete -- the four UpdateInitSetup/UpdatePermanent switch on.
         const s32 KAI_EVENTS_TO_OBSERVE[] = { 64, 6, 21, 189 };
-        const s32 KI_NUM_EVENTS_OBSERVED = 4;
+        const s32 KI_NUM_EVENTS_OBSERVED_CrashNavOptions = 4;
 
-        const s32 KI_EVENT_GUI_CACHE        = 64;
-        const s32 KI_EVENT_CONTROLLER_INPUT = 6;
-        const s32 KI_EVENT_APT_TRIGGER      = 21;
-        const s32 KI_EVENT_OVERLAY_COMPLETE = 189;
 
         // EGameInputActions, exactly the six arms the X360 switch has.
-        const s32 KI_ACTION_TOGGLE_PREV = 41;   // 0x29 -- previous option ROW
-        const s32 KI_ACTION_TOGGLE_NEXT = 42;   // 0x2A -- next option ROW
-        const s32 KI_ACTION_OPTION_PREV = 43;   // 0x2B -- previous OPTION within the row
-        const s32 KI_ACTION_OPTION_NEXT = 44;   // 0x2C -- next OPTION within the row
-        const s32 KI_ACTION_ACCEPT      = 49;   // 0x31 -- GUI_SELECT: apply + save + leave
-        const s32 KI_ACTION_BACK        = 50;   // 0x32 -- GUI_CANCEL: confirm, then discard
 
-        const s32 KI_CHANNEL_GUI_OUT  = 40;
         const s32 KI_CHANNEL_GUI_VIEW = 41;
 
         // The confirm-discard overlay the CANCEL arm raises when something was edited.
-        const char* const KAC_CANCEL_CONFIRM_OVERLAY = "CNCnclCnfrm";
         const char* const KAC_OPTION_TOGGLE_NAME     = "optionToggle";
         const char* const KAC_HELP_ITEM_NAME         = "HelpItemAccept_mc";
-        const char* const KAC_EMPTY                  = "";
-        const s32         KI_APT_DISPLAY_LEVEL       = 3;
 
         // type 474 (0x1DA), record 16: the VOIP volume restored from the profile.
         // (The five records CrashNavOptionsData::OutputEvents posts live in the header;
@@ -193,7 +181,6 @@ namespace BrnGui
         };
 
         // X360 `li r8, -1 ; clrldi r8, r8, 32` -- Selectable::K_INVALID_ID.
-        const u64 KU_INVALID_APT_ID = 0xFFFFFFFFull;
 
         // The screen's one resource tuple is { id 0x8D, type 4 } (maResourcesToLoad below),
         // and UpdateLoading plays that same identifier's movie.
@@ -207,7 +194,7 @@ namespace BrnGui
         // type has no committed home yet).
 
         // The event-6 payload view: the action sub-id rides in the payload's +4 word.
-        struct ControllerButtonPayload : public CgsModule::Event
+        struct ControllerButtonPayload_CrashNavOptions : public CgsModule::Event
         {
             s32 miPadId;      // +0x00
             s32 miButtonId;   // +0x04 (EGameInputActions)
@@ -228,7 +215,7 @@ namespace BrnGui
     {
         // ⭐ REGISTER FIRST. Without this the state observes nothing, receives nothing, and
         // every arm below is dead code -- which is precisely the state this tab was in.
-        mpStateInterface->RegisterForEvents(KAI_EVENTS_TO_OBSERVE, KI_NUM_EVENTS_OBSERVED);
+        mpStateInterface->RegisterForEvents(KAI_EVENTS_TO_OBSERVE, KI_NUM_EVENTS_OBSERVED_CrashNavOptions);
 
         meState    = E_STATE_INIT_SETUP;   // `stw r11, 0x38`
         mpGuiCache = 0;                    // `stw r11, 0x3C`
@@ -261,7 +248,7 @@ namespace BrnGui
 
         // Symmetric with OnEnter: the observer table is only KI_MAX_OBSERVERS wide, so a
         // state that registers on every entry without releasing runs it out.
-        mpStateInterface->UnRegisterForEvents(KAI_EVENTS_TO_OBSERVE, KI_NUM_EVENTS_OBSERVED);
+        mpStateInterface->UnRegisterForEvents(KAI_EVENTS_TO_OBSERVE, KI_NUM_EVENTS_OBSERVED_CrashNavOptions);
 
         // The apt UNLOAD sentinel: the EMPTY movie name at the display level.
         mpStateInterface->PlayAptMovie(KAC_EMPTY, KI_APT_DISPLAY_LEVEL);
@@ -421,7 +408,7 @@ namespace BrnGui
         {
             switch (liEventId)
             {
-            case KI_EVENT_CONTROLLER_INPUT:
+            case KI_EVENT_CONTROLLER_INPUT_PRESSED:
                 // One consumer per frame: the console latches the first arm that claims it.
                 if (!mbInputHandled)
                 {
@@ -467,12 +454,12 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT(lpEvent != 0,
     "Invalid event in CrashNavOptions::HandleControllerInput", CGS_ARTIST_FILE, 509);   // cpp:509
 
-        const ControllerButtonPayload* lpInput =
-            reinterpret_cast<const ControllerButtonPayload*>(lpEvent);
+        const ControllerButtonPayload_CrashNavOptions* lpInput =
+            reinterpret_cast<const ControllerButtonPayload_CrashNavOptions*>(lpEvent);
 
         switch (lpInput->miButtonId)
         {
-        case KI_ACTION_TOGGLE_PREV:
+        case E_GAMEINPUTACTIONS_GUI_UP:
             if (meState < E_STATE_MAIN || !mMenuToggleGroup.HighlightPrevious(false))
             {
                 return true;
@@ -490,7 +477,7 @@ namespace BrnGui
             // cursor moves, not part of navigation, applying or saving.
             return true;
 
-        case KI_ACTION_TOGGLE_NEXT:
+        case E_GAMEINPUTACTIONS_GUI_DOWN:
             if (meState < E_STATE_MAIN || !mMenuToggleGroup.HighlightNext(false))
             {
                 return true;
@@ -499,7 +486,7 @@ namespace BrnGui
             // [FLAG] see the preview/trigger note on the TOGGLE_PREV arm above.
             return true;
 
-        case KI_ACTION_OPTION_PREV:
+        case E_GAMEINPUTACTIONS_GUI_LEFT:
             if (meState < E_STATE_MAIN || !mMenuToggleGroup.HighlightPreviousItem())
             {
                 return true;
@@ -508,7 +495,7 @@ namespace BrnGui
             TriggerSound(lpInput->miButtonId);
             return true;
 
-        case KI_ACTION_OPTION_NEXT:
+        case E_GAMEINPUTACTIONS_GUI_RIGHT:
             if (meState < E_STATE_MAIN || !mMenuToggleGroup.HighlightNextItem())
             {
                 return true;
@@ -517,7 +504,7 @@ namespace BrnGui
             TriggerSound(lpInput->miButtonId);
             return true;
 
-        case KI_ACTION_ACCEPT:
+        case E_GAMEINPUTACTIONS_GUI_SELECT:
             // ⭐ THE SAVE. Persist the model into the profile block and publish it, then
             // tear the group down and leave the tab.
             ApplyAndSaveSettings();
@@ -525,7 +512,7 @@ namespace BrnGui
             SendStateEvent("GO_BACK");
             return true;
 
-        case KI_ACTION_BACK:
+        case E_GAMEINPUTACTIONS_GUI_CANCEL:
             // Discarding edited settings asks first; an untouched tab just leaves.
             if (mbSettingsChanged)
             {
@@ -737,15 +724,15 @@ namespace BrnGui
         {
         case 0x25:   // 37
         case 0x26:   // 38
-        case KI_ACTION_TOGGLE_PREV:
-        case KI_ACTION_TOGGLE_NEXT:
+        case E_GAMEINPUTACTIONS_GUI_UP:
+        case E_GAMEINPUTACTIONS_GUI_DOWN:
             lpacLabel = "MenuToggleDefault";
             break;
 
         case 0x27:   // 39
         case 0x28:   // 40
-        case KI_ACTION_OPTION_PREV:
-        case KI_ACTION_OPTION_NEXT:
+        case E_GAMEINPUTACTIONS_GUI_LEFT:
+        case E_GAMEINPUTACTIONS_GUI_RIGHT:
             lpacLabel = "MenuItemToggleDefault";
             break;
 

@@ -1,6 +1,7 @@
 #include "GameSource/Gui/Flow/HUD/States/BrnBootLoading.h"
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiStateInterface.h"  // CgsGui::StateInterface
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"          // CgsModule::VariableEventQueue (in-queue)
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"                    // KI_EVENT_GUI_CACHE
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX (BootLoading OnEnter 0x82474508 / Update 0x82478DC0 /
 // OnLeave 0x82478E88). BootLoading is the boot loading-screen GUI state: it registers for the two
@@ -20,7 +21,6 @@ namespace BrnGui
     namespace
     {
         const s32 KI_EVENT_LOADING_COMPLETE = 137;   // the loading sequence finished -> proceed
-        const s32 KI_EVENT_CACHE_READY      = 64;    // the boot resource/cache is ready -> show the screen
         // CgsGui::State stores its input queue as the opaque InputBuffer::GuiEventQueue; the concrete
         // type is the GUI VariableEventQueue<18432,16> (matches BootVideos / the X360 a1+24 GetFirstEvent).
         typedef CgsModule::VariableEventQueue<18432, 16> BootInQueue;
@@ -48,7 +48,7 @@ namespace BrnGui
             // compare falls through (the layout of a switch, not an if / else if chain).
             switch (liEventId)
             {
-            case KI_EVENT_CACHE_READY:
+            case KI_EVENT_GUI_CACHE:   // the boot resource/cache is ready -> show the screen
                 if (!mbScreenPlaying)
                 {
                     mpStateInterface->PlayLoadingScreen();   // X360: event 40 / GuiEventPlayAptLoadingMovie (19)

@@ -104,6 +104,7 @@
 #include "SharedClasses/Progression/BrnRaceEventData.h"                   // BrnProgression::RaceEventData
 #include "GameShared/GameClasses/Gui/CgsGuiEventTypeDefs.h" // CgsGui::GuiEventControllerAxis
 #include "rw/math/vpu/vector2_operation.h"                  // rw::math::vpu::Dot (MagnitudeSquared)
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 
 // LobbyNameCmp @0x82B10050 -- the DirtySock collation-table string compare. Declared
 // per-cpp exactly as BrnCrashNavMap_wJ_08.cpp and CgsServerInterfaceGames.cpp:47 do.
@@ -114,14 +115,10 @@ namespace BrnGui
     namespace
     {
         // ---- AddEvent channels (the out-queue selector word) ------------------------
-        const s32 KI_CHANNEL_GUI_OUT      = 40;   // `li r5,0x28`
-        const s32 KI_CHANNEL_VIEW_STATE   = 41;   // `li r5,0x29`
-        const s32 KI_CHANNEL_GUI_INTERNAL = 42;   // `li r5,0x2A`
 
         // OnLeave's apt-movie stop: the SAME level word CheckForLoadComplete starts the
         // screen's movie with (`li r11, 3` @0x824CB478), with an EMPTY movie name --
         // r28 == &unk_820046A7, and the image byte at 0x820046A7 is 0x00, i.e. "".
-        const s32  KI_APT_MOVIE_LEVEL     = 3;
 
         // The GuiAudioTriggerEvent action every map cue carries (`li r4, 7`). FLAG: the
         // action enum's name is not in the recovered DWARF slice -- same note wJ_03 makes.
@@ -155,7 +152,6 @@ namespace BrnGui
         // BrnCrashNavMap_wJ_03.cpp -- the committed PC GuiAudioTriggerEvent already carries
         // the 12-byte queue header, but its GuiEvent<201> base seeds the payload-size word 0
         // and the id 201 while the X360 wire words are 100 and 457.
-        const u32 KU_WIRE_ID_AUDIO_TRIGGER = 457;
 
         typedef CgsGui::GuiEventOut<GuiAudioTriggerEvent> GuiAudioTriggerWire;
 
@@ -194,10 +190,10 @@ namespace BrnGui
     // DWARF BrnCrashNavMap.cpp:40..43 `extern const char * KPC_SOUND_MAP_*`: file-scope pointer VARIABLES, not literals
     // (ARTIST keeps them in .data, off_82F26E74 / E78 / E7C / E80, and loads the pointer at each use:
     // `lwz r6, 0x6e7c(r11)` @0x824CB544).
-    const char* KPC_SOUND_MAP_MOVE_START   = "CodeMapMoveStart";
-    const char* KPC_SOUND_MAP_SCROLL_START = "CodeMapScrollStart";
-    const char* KPC_SOUND_MAP_SCROLL_END   = "CodeMapScrollEnd";
-    const char* KPC_SOUND_MAP_VIEW_EVENT   = "CodeMapViewEvent";
+    const char* CrashNavMap::KPC_SOUND_MAP_MOVE_START = "CodeMapMoveStart";
+    const char* CrashNavMap::KPC_SOUND_MAP_SCROLL_START = "CodeMapScrollStart";
+    const char* CrashNavMap::KPC_SOUND_MAP_SCROLL_END = "CodeMapScrollEnd";
+    const char* CrashNavMap::KPC_SOUND_MAP_VIEW_EVENT = "CodeMapViewEvent";
 
     // ================================================================================
     //  STATICS
@@ -961,7 +957,6 @@ namespace BrnGui
 
         // The log-category bit every debug print in this TU is gated on
         // (`ld` + `clrldi r11,r11,63`).
-        const u64 KX_MESSAGE_FILTER_BIT = 1;
 
         // The crash-nav map's per-icon apt component budget (X360 `li r6,0x32` at both
         // 0x824B67F8 and 0x824B6D60).
@@ -1041,10 +1036,11 @@ namespace BrnGui
 
         // TU static, rodata (DWARF macSatNavIconBaseName): the stem the 50 per-icon apt
         // component names are built from, and the base name the manager is handed.
-        const char macSatNavIconBaseName[] = "SatNavIcon";
 
 // (fold: an identical definition of KAC_ASSERT_FILE was dropped here -- this TU defines it once, above)
     }
+    const char CrashNavMap::macSatNavIconBaseName[11] = "SatNavIcon";
+
 
     // ================================================================================
     //  ResetIconManager  @ 0x824B6BE0  (cpp:1408)
@@ -1188,9 +1184,10 @@ namespace BrnGui
         // (headless IDA dump, scratchpad/waveJ/prfb_init.txt line 146 and
         // scratchpad/waveJ/g03_flt.txt). FLAG consumer-named -- the wave-J spec calls it
         // KF_MAP_FADE_IN_TIME; the rodata word carries no DWARF symbol of its own.
-        const f32 KF_MAP_FADE_IN_TIME = 0.5f;
 
     }
+    const f32 CrashNavMap::KF_MAP_FADE_IN_TIME = 0.5f;
+
 
     // --------------------------------------------- CheckForLoadComplete @ 0x824CB660
     // Per-frame poll while the screen is coming up: once the cache reports every one of
@@ -1540,11 +1537,6 @@ namespace BrnGui
 
         // DWARF BrnCrashNavMap.cpp:34/:36/:37 (char[10]/[17]/[18]) and cpp:90/:91 -- the
         // apt component names this state constructs. All five are X360 rodata strings.
-        const char mCursorName[10]           = "cursor_mc";
-        const char macCrashNavPanelName[17]  = "CrashNavPanel_mc";
-        const char macCrashNavLegendName[18] = "CrashNavLegend_mc";
-        const char KAC_TITLE_BUTTONS_ANIMATION_COMPONENT[22]  = "TitleButtonsAnimation";
-        const char KAC_BUTTON_PROMPTS_ANIMATION_COMPONENT[17] = "ButtonsAnimation";
 
         // The AddEvent channel word (`li r5, 0x28`).
         const s32 KI_CHANNEL_GUI_EVENT_OUT = 40;
@@ -1561,6 +1553,12 @@ namespace BrnGui
         const f32 KF_CURSOR_START_Y         = 0.0f;  // flt_82001CC0, f31
 
     }
+    const char CrashNavMap::mCursorName[10] = "cursor_mc";
+    const char CrashNavMap::macCrashNavPanelName[17] = "CrashNavPanel_mc";
+    const char CrashNavMap::macCrashNavLegendName[18] = "CrashNavLegend_mc";
+    const char CrashNavMap::KAC_TITLE_BUTTONS_ANIMATION_COMPONENT[22] = "TitleButtonsAnimation";
+    const char CrashNavMap::KAC_BUTTON_PROMPTS_ANIMATION_COMPONENT[17] = "ButtonsAnimation";
+
 
     // ---------------------------------------------------------------- OnEnter @0x824CB158
     // Entering the crash-nav map screen: build and construct the main map view, announce
@@ -1976,7 +1974,6 @@ namespace BrnGui
         // @0x820662C4 -- which scoreboard box each score type is drawn in. DWARF
         // BrnCrashNavMap.cpp:47. Dumped big-endian: { 0, 1 }
         // (scratchpad/waveJ/crashnav_consts.txt).
-        const s32 KAI_ROAD_RULE_DISPLAY_POS[BrnStreetData::E_SCORE_TYPE_COUNT] = { 0, 1 };
 
         // @0x8204D370 -- the one numeric format this function uses, for every score of
         // both score types.
@@ -2001,6 +1998,8 @@ namespace BrnGui
         // this partfile concatenates two functions that each carried their own
         // file-local block; one definition per TU is enough.
     }
+    const s32 CrashNavMap::KAI_ROAD_RULE_DISPLAY_POS[2] = { 0, 1 };
+
 
     // ------------------------------------------------------- UpdateRoadRule @0x824B6DC0
     //
@@ -2452,11 +2451,6 @@ namespace BrnGui
 
         // Pan / snap constants. Names are DWARF-attested (BrnCrashNavMap.h:32/35/38/80/83);
         // values are the measured big-endian rodata words.
-        const f32 KF_PAN_INPUT_FILTER_FACTOR     = 0.40000001f;  // flt_820662EC
-        const f32 KF_PAN_Y_BORDER                = 200.0f;       // flt_820662F0
-        const f32 FK_PAN_CURSOR_MOVEMENT_RADIUS  = 60.0f;        // flt_820662F4
-        const f32 KF_PANNING_STOP_RESETTIME      = 0.20000000f;  // flt_820662F8
-        const f32 KF_MAX_SNAP_SCREEN_DISTANCE    = 2500.0f;      // flt_820662FC
 
         // DWARF BrnCrashNavMap.cpp:1452 -- the on-stack snap-target list this screen hands
         // to the cursor. Corroborated by the X360 frame (see the banner).
@@ -2465,13 +2459,19 @@ namespace BrnGui
         // CgsGui::GuiEventControllerAxis, minus the 12-byte GuiEvent header -- the in-queue
         // hands the state the stripped payload. Identical view to the one the committed
         // sibling BrnCrashNavEnterOnline_wI_05.cpp carries for the same event.
-        struct ControllerAxisPayload : public CgsModule::Event
+        struct ControllerAxisPayload_CrashNavMap : public CgsModule::Event
         {
             s32 miAxis;    // +0x00
             f32 mfXAxis;   // +0x04
             f32 mfYAxis;   // +0x08
         };
     }
+    const f32 CrashNavMap::KF_PAN_INPUT_FILTER_FACTOR = 0.40000001f;   // flt_820662EC
+    const f32 CrashNavMap::KF_PAN_Y_BORDER = 200.0f;   // flt_820662F0
+    const f32 CrashNavMap::FK_PAN_CURSOR_MOVEMENT_RADIUS = 60.0f;   // flt_820662F4
+    const f32 CrashNavMap::KF_PANNING_STOP_RESETTIME = 0.20000000f;   // flt_820662F8
+    const f32 CrashNavMap::KF_MAX_SNAP_SCREEN_DISTANCE = 2500.0f;   // flt_820662FC
+
 
     // --------------------------------------------------------------- MoveCursor @0x824BF100
     //
@@ -2501,8 +2501,8 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid event in CrashNavMapMain::MoveCursor", CGS_ARTIST_FILE, 1470);
 
         // cpp:1432.
-        const ControllerAxisPayload* lpAxisData =
-            reinterpret_cast<const ControllerAxisPayload*>(lpEvent);
+        const ControllerAxisPayload_CrashNavMap* lpAxisData =
+            reinterpret_cast<const ControllerAxisPayload_CrashNavMap*>(lpEvent);
 
         if (lpAxisData->miAxis == KI_AXIS_LEFT_STICK ||
             lpAxisData->miAxis == KI_AXIS_ALTERNATE_STICK)
@@ -2662,11 +2662,12 @@ namespace BrnGui
     {
         // Scroll integrator constants. Names are DWARF-attested (BrnCrashNavMap.h:59/62/65);
         // values are the measured big-endian rodata words (see the banner).
-        const f32 KF_MAP_SCROLL_TOLERANCE = 10.0f;          // flt_82065B68
-        const f32 KF_MAP_SCROLL_ACCEL     = 0.029999999f;   // flt_820662E0 (0x3CF5C28F)
-        const f32 KF_MAX_SCROLL_SPEED     = 0.80000001f;    // unk_820662E4 (0x3F4CCCCD),
                                                             // negated form flt_8200D564
     }
+    const f32 CrashNavMap::KF_MAP_SCROLL_TOLERANCE = 10.0f;   // flt_82065B68
+    const f32 CrashNavMap::KF_MAP_SCROLL_ACCEL = 0.029999999f;   // flt_820662E0 (0x3CF5C28F)
+    const f32 CrashNavMap::KF_MAX_SCROLL_SPEED = 0.80000001f;   // unk_820662E4 (0x3F4CCCCD),
+
 
     // ----------------------------------------------------------- UpdateMainMap @0x824D8CB0
     //
@@ -2875,16 +2876,12 @@ namespace BrnGui
         //   OutputGuiEvent<GuiEventRoadRuleDataRequest>        @0x82476EE8  `li r5,0x28`
         //   OutputGuiEvent<GuiEventChallengedEventDataRequest> @0x824C2F50  `li r5,0x28`
         //   OutputViewState<GuiEventSetHoveredEventIcon>       @0x824C2EE8  `li r5,0x29`
-        const s32 KI_CHANNEL_GUI_EVENT  = 40;   // GuiEventOut
 // (fold: an identical definition of KI_CHANNEL_VIEW_STATE was dropped here -- this TU defines it once, above)
 
         // ---- the in-queue wire ids Update dispatches on -----------------------------
         // (the jump-table base is `addi r11, r28, -6` @0x824DD774, and the three
         //  above-199 ids come from the `cmpwi` chain at 0x824DD9A8..0x824DD9BC)
-        const s32 KI_EVENT_CONTROLLER_INPUT_PRESSED       = 6;
         const s32 KI_EVENT_CONTROLLER_INPUT_RELEASED      = 7;
-        const s32 KI_EVENT_CONTROLLER_AXIS                = 8;
-        const s32 KI_EVENT_GUI_CACHE                      = 64;
         const s32 KI_EVENT_UPDATE_SATNAV                  = 199;   // 0xC7
         const s32 KI_EVENT_CHALLENGED_EVENT_DATA_RESPONSE = 332;   // 0x14C
         const s32 KI_EVENT_ROAD_RULE_DATA                 = 334;   // 0x14E

@@ -42,6 +42,10 @@ namespace BrnGui
                                 u32* lpuNumberOfResources) const ;
 
     private:
+        // DWARF BrnBootVideos.cpp:35 / :43 (extern const members, defined in the .cpp).
+        static const s32 maiEventToObserve[4];
+        static const s32 miNumEventsObserved;
+
         EUpdateStage meUpdateStage;
         f32          mfHDVideoStartTime;
         f32          mfLogoVideoStartTime;

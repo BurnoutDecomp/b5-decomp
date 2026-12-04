@@ -35,6 +35,8 @@
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnOnlineQuickMatch.cpp"                                   // BrnGui::GuiCache
 #include "GameSource/Gui/BrnGuiDemangledEventTypes.h"                     // GuiEventNetworkQuickMatch / GuiEventNetworkCustomMatchResults
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                           // GuiEventActivateCrashNav, GuiFlow
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
+#include "GameSource/Input/GameInputActions.h"
 
 namespace BrnGui
 {
@@ -78,42 +80,25 @@ namespace BrnGui
     {
         typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;   // mpInGuiEventQueue's real type
 
-        const s32 KI_CHANNEL_GUI_OUT = 40;
 
         // The observed events Update dispatches on.
-        const s32 KI_EVENT_CONTROLLER_INPUT      = 6;
-        const s32 KI_EVENT_OBSERVED_NO_ARM_14    = 14;
-        const s32 KI_EVENT_APT_ONLOAD            = 21;   // observed, no arm
-        const s32 KI_EVENT_NETWORK_DISCONNECTED  = 44;
-        const s32 KI_EVENT_ENTER_GAME            = 50;
-        const s32 KI_EVENT_GUI_CACHE             = 64;
-        const s32 KI_EVENT_CUSTOM_MATCH_RESULTS  = 254;
 
         // The controller actions the two message pages react to (the press payload's
         // second word).
-        const s32 KI_ACTION_GUI_UP     = 41;
-        const s32 KI_ACTION_GUI_DOWN   = 42;
-        const s32 KI_ACTION_GUI_SELECT = 49;
-        const s32 KI_ACTION_GUI_CANCEL = 50;
 
         // Row 0 of the two message menus: YES on the "search again?" page, OK on the
         // in-game page (the assert text names it E_OK_BUTTON_OK).
-        const s32 KI_MESSAGE_BUTTON_AFFIRMATIVE = 0;
 
         const s32 KI_NUM_MESSAGE_BUTTONS = 2;
         // The "no apt id" value the button menu is constructed with (the 32-bit -1,
         // zero-extended).
-        const u64 KU64_NO_APT_ID = 0xFFFFFFFFull;
+        const u64 KU64_NO_APT_ID_OnlineQuickMatch = 0xFFFFFFFFull;
 
-        const s32  KI_APT_MOVIE_LEVEL        = 3;
-        const char* const KPC_EMPTY_STRING   = "";
 
-        const s32  KI_ANIMATION_STATE_VISIBLE   = 0;
-        const s32  KI_ANIMATION_STATE_INVISIBLE = 1;
 
 
         // ---- in-queue payload views (the queue hands out the header-stripped payload) ----
-        struct ControllerButtonPayload : public CgsModule::Event
+        struct ControllerButtonPayload_OnlineQuickMatch : public CgsModule::Event
         {
             s32 miPadId;      // +0x00
             s32 miButtonId;   // +0x04 (the input action id)
@@ -152,7 +137,7 @@ namespace BrnGui
         mMessageAnimation.Construct(KAC_MESSAGE_ANIMATION_COMPONENT, mpStateInterface, 0);
         mMessageButtonsAnimation.Construct(KAC_MESSAGE_BUTTONS_ANIMATION_COMPONENT, mpStateInterface, 0);
         mMessageButtons.Construct(KAC_MESSAGE_BUTTONS_COMPONENT, mpStateInterface,
-                                  KI_NUM_MESSAGE_BUTTONS, 0, KU64_NO_APT_ID);
+                                  KI_NUM_MESSAGE_BUTTONS, 0, KU64_NO_APT_ID_OnlineQuickMatch);
         mMessageText.Construct(KAC_MESSAGE_TEXT_COMPONENT, mpStateInterface, 0);
 
         meSubState = E_SUBSTATE_LOADING_SCREEN;
@@ -179,7 +164,7 @@ namespace BrnGui
 
         // The console inlines StateInterface::PlayAptMovie here: the empty name at level 3
         // clears the level ({ 8, 18, 12, name, level } on channel 41).
-        mpStateInterface->PlayAptMovie(KPC_EMPTY_STRING, KI_APT_MOVIE_LEVEL);
+        mpStateInterface->PlayAptMovie(KAC_EMPTY, KI_APT_MOVIE_LEVEL);
 
         // Stop any search still in flight.
         GuiEventNetworkCancelSearch lCancelSearch;
@@ -206,7 +191,7 @@ namespace BrnGui
         {
             switch (liEventId)
             {
-            case KI_EVENT_CONTROLLER_INPUT:
+            case KI_EVENT_CONTROLLER_INPUT_PRESSED:
                 HandleControllerInput(reinterpret_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent));
                 break;
 
@@ -411,7 +396,7 @@ namespace BrnGui
 
         switch (lpControllerEvent->miButtonId)
         {
-        case KI_ACTION_GUI_SELECT:
+        case E_GAMEINPUTACTIONS_GUI_SELECT:
             if (mMessageButtons.GetHighlightedIndex() == KI_MESSAGE_BUTTON_AFFIRMATIVE)
             {
                 SendStateEvent("TO_GAME_OPT");
@@ -420,7 +405,7 @@ namespace BrnGui
             // NO leaves the way cancel does (the console branches into the cancel arm).
             // fall through
 
-        case KI_ACTION_GUI_CANCEL:
+        case E_GAMEINPUTACTIONS_GUI_CANCEL:
             if (mpGuiCache->IsOnlineStartPending())
             {
                 CgsGui::GuiEventNetworkSuspension lNetworkSuspension;
@@ -436,11 +421,11 @@ namespace BrnGui
             }
             break;
 
-        case KI_ACTION_GUI_UP:
+        case E_GAMEINPUTACTIONS_GUI_UP:
             mMessageButtons.HighlightPrevious();   // virtual slot +0x38
             break;
 
-        case KI_ACTION_GUI_DOWN:
+        case E_GAMEINPUTACTIONS_GUI_DOWN:
             mMessageButtons.HighlightNext();       // virtual slot +0x34
             break;
 
@@ -462,12 +447,12 @@ namespace BrnGui
 
         switch (lpControllerEvent->miButtonId)
         {
-        case KI_ACTION_GUI_SELECT:
+        case E_GAMEINPUTACTIONS_GUI_SELECT:
             CGS_ASSERT_AT(mMessageButtons.GetHighlightedIndex() == KI_MESSAGE_BUTTON_AFFIRMATIVE,
                        "mMessageButtons.GetHighlightedIndex() == E_OK_BUTTON_OK", CGS_ARTIST_FILE, 440);
             // fall through
 
-        case KI_ACTION_GUI_CANCEL:
+        case E_GAMEINPUTACTIONS_GUI_CANCEL:
             if (mpGuiCache->IsOnlineStartPending())
             {
                 CgsGui::GuiEventNetworkSuspension lNetworkSuspension;
@@ -483,11 +468,11 @@ namespace BrnGui
             }
             break;
 
-        case KI_ACTION_GUI_UP:
+        case E_GAMEINPUTACTIONS_GUI_UP:
             mMessageButtons.HighlightPrevious();   // virtual slot +0x38
             break;
 
-        case KI_ACTION_GUI_DOWN:
+        case E_GAMEINPUTACTIONS_GUI_DOWN:
             mMessageButtons.HighlightNext();       // virtual slot +0x34
             break;
 

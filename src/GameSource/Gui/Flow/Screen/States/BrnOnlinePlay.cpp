@@ -27,6 +27,7 @@
 #include "GameSource/Gui/BrnGuiCache.h"                                   // BrnGui::GuiCache, GuiFlow
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                           // GuiOverlayRequest, GuiEventActivateCrashNav
 #include "GameSource/Gui/BrnGuiOptionsDataProfile.h"                      // OptionsDataProfile::IsThereUnreadNews
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 
 namespace BrnGui
 {
@@ -36,16 +37,10 @@ namespace
     typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
 
     // The in-queue event ids Update routes.
-    const s32 KI_EVENT_CONTROLLER       = 6;
-    const s32 KI_EVENT_OVERLAY_COMPLETE = 189;
-    const s32 KI_EVENT_PLAYER_STATS     = 248;
-    const s32 KI_EVENT_GUI_CACHE        = 64;
 
     // The GUI out-queue channel.
-    const s32 KI_CHANNEL_GUI_OUT = 40;
 
     // XNotify ids and the sign-in state Update / ShowFriendsMenu test.
-    const u32 KU_SIGNIN_UI_PANES                   = 1;
     const u32 KU_SIGNIN_UI_ONLINE_ENABLED          = 2;
 
     // The disconnect reason that has its own popup.
@@ -53,11 +48,11 @@ namespace
 
 
     // { 8, 188, 16, <pad>, the compressed overlay id }, channel 40, 24 bytes.
-    struct GuiOverlayWaitFinishWire
+    struct GuiOverlayWaitFinishWire_OnlinePlay
     {
         GuiOverlayWaitFinishRequest mRequest;   // the OutputGuiEvent payload
 
-        GuiOverlayWaitFinishWire()
+        GuiOverlayWaitFinishWire_OnlinePlay()
         {
         }
     };
@@ -93,12 +88,12 @@ namespace
     //   memcpy(record+0x10, &request, 0x120); header {0x120=288, 0xB8=184, 0x10=16};
     //   AddEvent(iface+0xC, record, 40, 0x130=304)
     // (headless-IDA disasm, 2026-08-04). This wire mirrors the committed sibling
-    // GuiOverlayRequestWire in BrnOnlineCustomMatch_wJ_04.cpp / BrnCarSelectMain_wG_02.cpp.
-    struct GuiOverlayRequestWire
+    // GuiOverlayRequestWire_OnlinePlay in BrnOnlineCustomMatch_wJ_04.cpp / BrnCarSelectMain_wG_02.cpp.
+    struct GuiOverlayRequestWire_OnlinePlay
     {
         GuiOverlayRequest mRequest;   // the OutputGuiEvent payload
 
-        GuiOverlayRequestWire()
+        GuiOverlayRequestWire_OnlinePlay()
         {
         }
     };
@@ -293,7 +288,7 @@ void OnlinePlay::HandleControllerInputMainMenu(const GuiEventControllerInputPres
             {
                 // OutputGuiEvent<GuiOverlayRequest> @0x824A76D0: wire {288, 184, 16, request},
                 // channel 40, 304 bytes.
-                GuiOverlayRequestWire lRequest;
+                GuiOverlayRequestWire_OnlinePlay lRequest;
                 lRequest.mRequest.Construct("CNOnlPrivErr");
                 mpStateInterface->OutputGuiEvent(lRequest.mRequest);
                 break;
@@ -314,7 +309,7 @@ void OnlinePlay::HandleControllerInputMainMenu(const GuiEventControllerInputPres
                 {
                     // OutputGuiEvent<GuiOverlayRequest> @0x824A7698: wire {288, 184, 16, request},
                     // channel 40, 304 bytes.
-                    GuiOverlayRequestWire lRequest;
+                    GuiOverlayRequestWire_OnlinePlay lRequest;
                     lRequest.mRequest.Construct("CNOnlStrtQn");
                     mpStateInterface->OutputGuiEvent(lRequest.mRequest);
                 }
@@ -488,7 +483,7 @@ void OnlinePlay::Update()
     {
         switch (liEventId)
         {
-            case KI_EVENT_CONTROLLER:
+            case KI_EVENT_CONTROLLER_INPUT_PRESSED:
                 // No menu input while an invite is being set up or carried out.
                 if (!mbInviteInProgress && !mbPerformingInvite)
                     HandleControllerInput(lpEvent);
@@ -590,7 +585,7 @@ void OnlinePlay::CheckForCompletedLoads()
              luOverlay < sizeof(KAPC_OVERLAYS_TO_FINISH) / sizeof(KAPC_OVERLAYS_TO_FINISH[0]);
              ++luOverlay)
         {
-            GuiOverlayWaitFinishWire lWaitFinish;
+            GuiOverlayWaitFinishWire_OnlinePlay lWaitFinish;
             lWaitFinish.mRequest.Construct(KAPC_OVERLAYS_TO_FINISH[luOverlay]);
             mpStateInterface->OutputGuiEvent(lWaitFinish.mRequest);
         }
@@ -609,7 +604,7 @@ void OnlinePlay::CheckForCompletedLoads()
         const s32 liDisconnectReason = mpGuiCache->GetDoDisconnectPopupError();
         if (liDisconnectReason != 0)
         {
-            GuiOverlayRequestWire lRequest;
+            GuiOverlayRequestWire_OnlinePlay lRequest;
             lRequest.mRequest.Construct(liDisconnectReason == KI_DISCONNECT_REASON_DEDICATED_POPUP
                                             ? "CNLobbyDiscD"
                                             : "CNLobbyDisc");
@@ -619,7 +614,7 @@ void OnlinePlay::CheckForCompletedLoads()
 
         if (!CgsSystem::HardwareInit::IsHardDiskAvailable())
         {
-            GuiOverlayRequestWire lRequest;
+            GuiOverlayRequestWire_OnlinePlay lRequest;
             lRequest.mRequest.Construct("OnReqHDD");
             mpStateInterface->OutputGuiEvent(lRequest.mRequest);
         }

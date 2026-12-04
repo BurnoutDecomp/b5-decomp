@@ -27,12 +27,12 @@ namespace BrnGui
 
 // BrnCarouselSliderBar.cpp:23/:24 -- the apt-view-state ids the bar extents are published to
 // (off_82F253D4 / off_82F253D8).
-static const char* const mspacBarStartID = "BarStart";
-static const char* const mspacBarEndID   = "BarEnd";
+const char* CarouselSliderBar::mspacBarStartID = "BarStart";
+const char* CarouselSliderBar::mspacBarEndID = "BarEnd";
 
 // BrnCarouselSliderBar.cpp:27 -- number of items visible at once, in float form, used in
 // the end-extent calculation (X360 flt_82F25648). Matches KI_NUM_VISIBLE_ITEMS (= 5).
-static const f32 KF_NUM_VISIBLE_ITEMS = 5.0f;
+const f32 CarouselSliderBar::KF_NUM_VISIBLE_ITEMS = 5.0f;
 
 // Generic engine .rdata floats the X360 build shares across TUs.
 static const f32 KF_PERCENT_SCALE = 100.0f;   // flt_820049E0

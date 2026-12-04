@@ -40,6 +40,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"       // CGS_ASSERT
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnPhotoBoothComponent.cpp"
 #include <cstddef>   // offsetof (the x64 payload-offset words of the wire records)
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 
 // Asserts pass __FILE__; ARTIST's reads "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnPhotoBoothComponent.h".
 static const char KAC_ARTIST_ASSERT_SOURCE[] =
@@ -105,8 +106,6 @@ namespace BrnGui
         const s32 KI_PHOTOBOOTH_APT_LEVEL = 5;
 
         // The queue channels the X360 AddEvent calls name.
-        const s32 KI_CHANNEL_GUI_OUT    = 40;   // GuiEventOut     (OutputGuiEvent<T>)
-        const s32 KI_CHANNEL_VIEW_STATE = 41;   // GuiOutViewState (OutputViewState<T>)
 
         // The empty-string literal the X360 passes as `&unk_820046A7` (a bare "" in .rodata)
         // wherever a prompt is being blanked rather than indexed out of a table.

@@ -43,12 +43,13 @@
 #include "SharedClasses/Progression/BrnProgressionRankData.h"             // BrnProgression::ProgressionRankData
 
 #include <cmath>   // std::floor
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 
 // Asserts pass __FILE__; ARTIST's reads "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gui\\flow\\screen\\components\\BrnEventPanel.h".
 
 namespace BrnGui
 {
-    typedef CgsLanguage::LanguageManager        LM;
+    typedef CgsLanguage::LanguageManager        LM_EventPanel;
     typedef BrnProgression::RaceEventData       RaceEventData;
     typedef BrnProgression::ProgressionData     ProgressionData;
     typedef BrnProgression::ProgressionRankData ProgressionRankData;
@@ -71,8 +72,7 @@ namespace BrnGui
     // The six child text fields' apt clip names. IMAGE-CITED: the table Construct walks lives
     // at VA 0x82F251B0 and its loop bound is the NEXT table (off_82F251C8, the "Star0".."Star3"
     // names), which is what fixes the count at six.
-    static const char* KAPC_TEXTFIELD_NAMES[EventPanel::E_TEXTFIELD_COUNT] =
-    {
+    const char* EventPanel::KAPC_TEXTFIELD_NAMES[6] = {
         "EventName", "EventStart", "GoalTitle", "GoalText", "AdditionalTitle", "AdditionalBody",
     };
 
@@ -90,8 +90,8 @@ namespace BrnGui
         "pursuit",       // E_MODE_PURSUIT
     };
 
-    static const char KAC_MODE_LOGO_NAME[] = "modeLogo_cpt";
-    static const char KAC_CAR_ICON_NAME[]  = "carIcon_cpt";
+    const char EventPanel::KAC_MODE_LOGO_NAME[13] = "modeLogo_cpt";
+    const char EventPanel::KAC_CAR_ICON_NAME[12] = "carIcon_cpt";
 
     // Named apt states the panel pushes on ITSELF (all through IconComponent::SetState).
     static const char KAC_STATE_NONE[]              = "none";
@@ -109,7 +109,7 @@ namespace BrnGui
     static const char KAC_EVENT_NAME_KEY_FORMAT[]  = "EV_%06u";
     static const char KAC_EVENT_START_KEY_FORMAT[] = "ST_%06u";
     static const char KAC_LANDMARK_KEY_FORMAT[]    = "LM_LOWER_%llu";
-    static const char KAC_CAR_STATE_FORMAT[]       = "CAR_%s";
+    static const char KAC_CAR_STATE_FORMAT_EventPanel[]       = "CAR_%s";
     static const char KAC_GOAL_END[]               = "CN_PANEL_EVENTS_END";
     static const char KAC_GOAL_TAKEDOWNS[]         = "CN_PANEL_EVENTS_TAKEDOWNS";
     static const char KAC_GOAL_SCORE[]             = "CN_PANEL_EVENTS_SCORE";
@@ -119,7 +119,6 @@ namespace BrnGui
 
     // The scratch capacity the console hard-codes (SPrintf is always called with 32 and the
     // buffer's byte 31 is cleared right after).
-    static const s32 KI_SCRATCH_LEN = 32;
 
     // Milliseconds -> seconds, for a challenged-event time score (`fmuls` against
     // flt_820DB5CC @0x824312CC; IMAGE-CITED: image.bin @0xDB5CC == 3A 83 12 6F == 0.001f).
@@ -151,7 +150,6 @@ namespace BrnGui
     struct GuiEventRankProgressRequest : public CgsGui::GuiEvent<437>
     {
     };
-    static const s32 KI_OUT_CHANNEL_GUI_EVENT = 40;
     static const s32 KI_REQUEST_RECORD_SIZE   = 16;
 
     // The sentinel Construct parks every rank/win slot and the current event id at
@@ -255,11 +253,11 @@ namespace BrnGui
 
         CgsCore::SPrintf(lacScratch, KI_SCRATCH_LEN, KAC_EVENT_NAME_KEY_FORMAT, luEventId);
         lacScratch[KI_SCRATCH_LEN - 1] = 0;
-        maTextfields[E_TEXTFIELD_EVENT_NAME].SetLocalisedText(lacScratch, LM::E_FORMAT_ID_LOOKUP);
+        maTextfields[E_TEXTFIELD_EVENT_NAME].SetLocalisedText(lacScratch, LM_EventPanel::E_FORMAT_ID_LOOKUP);
 
         CgsCore::SPrintf(lacScratch, KI_SCRATCH_LEN, KAC_EVENT_START_KEY_FORMAT, luEventId);
         lacScratch[KI_SCRATCH_LEN - 1] = 0;
-        maTextfields[E_TEXTFIELD_EVENT_START].SetLocalisedText(lacScratch, LM::E_FORMAT_ID_LOOKUP);
+        maTextfields[E_TEXTFIELD_EVENT_START].SetLocalisedText(lacScratch, LM_EventPanel::E_FORMAT_ID_LOOKUP);
 
         CGS_ASSERT_AT(lpGuiCache->GetWorldDataController() != 0,
                    "lpGuiCache->GetWorldDataController()", CGS_ARTIST_FILE, 211);   // cpp:211
@@ -278,7 +276,7 @@ namespace BrnGui
         case RaceEventData::E_MODE_SURVIVOR:
         {
             // Both "get from A to B" modes show the END LANDMARK's lower-case name as the goal.
-            maTextfields[E_TEXTFIELD_GOAL_TITLE].SetLocalisedText(KAC_GOAL_END, LM::E_FORMAT_ID_LOOKUP);
+            maTextfields[E_TEXTFIELD_GOAL_TITLE].SetLocalisedText(KAC_GOAL_END, LM_EventPanel::E_FORMAT_ID_LOOKUP);
 
             const BrnProgression::CheckpointData* const lpEndCheckpoint =
                 lpEventData->GetCheckpointData(lpEventData->GetCheckpointCount() - 1);
@@ -290,7 +288,7 @@ namespace BrnGui
             CgsCore::SPrintf(lacScratch, KI_SCRATCH_LEN, KAC_LANDMARK_KEY_FORMAT,
                              lLandmarkInfo.GetCgsId());
             lacScratch[KI_SCRATCH_LEN - 1] = 0;
-            maTextfields[E_TEXTFIELD_GOAL_TEXT].SetLocalisedText(lacScratch, LM::E_FORMAT_ID_LOOKUP);
+            maTextfields[E_TEXTFIELD_GOAL_TEXT].SetLocalisedText(lacScratch, LM_EventPanel::E_FORMAT_ID_LOOKUP);
 
             maTextfields[E_TEXTFIELD_ADDITIONAL_TITLE].ClearText();
             maTextfields[E_TEXTFIELD_ADDITIONAL_BODY].ClearText();
@@ -302,7 +300,7 @@ namespace BrnGui
             CGS_ASSERT_AT(miCurrentRoadRageRank >= 0, "0 <= miCurrentRoadRageRank", CGS_ARTIST_FILE, 269);   // cpp:269
 
             maTextfields[E_TEXTFIELD_GOAL_TITLE].SetLocalisedText(KAC_GOAL_TAKEDOWNS,
-                                                                 LM::E_FORMAT_ID_LOOKUP);
+                                                                 LM_EventPanel::E_FORMAT_ID_LOOKUP);
 
             // The console re-resolves the rank record purely to assert it before asking for the
             // target; the target helper resolves it again for itself.
@@ -315,7 +313,7 @@ namespace BrnGui
                              GetRoadRageTakedownScore(lpWorldDataController));
             lacScratch[KI_SCRATCH_LEN - 1] = 0;
             maTextfields[E_TEXTFIELD_GOAL_TEXT].SetLocalisedText(
-                KAC_VALUE_TD_COUNT, LM::E_FORMAT_ID_LOOKUP, 1, lacScratch, LM::E_FORMAT_INTEGER);
+                KAC_VALUE_TD_COUNT, LM_EventPanel::E_FORMAT_ID_LOOKUP, 1, lacScratch, LM_EventPanel::E_FORMAT_INTEGER);
 
             maTextfields[E_TEXTFIELD_ADDITIONAL_TITLE].ClearText();
             maTextfields[E_TEXTFIELD_ADDITIONAL_BODY].ClearText();
@@ -327,7 +325,7 @@ namespace BrnGui
             CGS_ASSERT_AT(miCurrentStuntAttackRank >= 0, "0 <= miCurrentStuntAttackRank", CGS_ARTIST_FILE, 297); // cpp:297
 
             maTextfields[E_TEXTFIELD_GOAL_TITLE].SetLocalisedText(KAC_GOAL_SCORE,
-                                                                 LM::E_FORMAT_ID_LOOKUP);
+                                                                 LM_EventPanel::E_FORMAT_ID_LOOKUP);
 
             // A challenged event carries the score to beat in its record's leading word; without
             // one the panel computes the rank-interpolated target itself.
@@ -338,7 +336,7 @@ namespace BrnGui
             CgsCore::SPrintf(lacScratch, KI_SCRATCH_LEN, "%d", liScore);
             lacScratch[KI_SCRATCH_LEN - 1] = 0;
             maTextfields[E_TEXTFIELD_GOAL_TEXT].SetLocalisedText(
-                KAC_VALUE_SCORE, LM::E_FORMAT_ID_LOOKUP, 1, lacScratch, LM::E_FORMAT_INTEGER);
+                KAC_VALUE_SCORE, LM_EventPanel::E_FORMAT_ID_LOOKUP, 1, lacScratch, LM_EventPanel::E_FORMAT_INTEGER);
 
             maTextfields[E_TEXTFIELD_ADDITIONAL_TITLE].ClearText();
             maTextfields[E_TEXTFIELD_ADDITIONAL_BODY].ClearText();
@@ -349,7 +347,7 @@ namespace BrnGui
         {
             // The only DETAILED arm: destination + target time + the required car.
             maTextfields[E_TEXTFIELD_GOAL_TITLE].SetLocalisedText(KAC_GOAL_END,
-                                                                  LM::E_FORMAT_ID_LOOKUP);
+                                                                  LM_EventPanel::E_FORMAT_ID_LOOKUP);
 
             const BrnProgression::CheckpointData* const lpEndCheckpoint =
                 lpEventData->GetCheckpointData(lpEventData->GetCheckpointCount() - 1);
@@ -361,10 +359,10 @@ namespace BrnGui
             CgsCore::SPrintf(lacScratch, KI_SCRATCH_LEN, KAC_LANDMARK_KEY_FORMAT,
                              lLandmarkInfo.GetCgsId());
             lacScratch[KI_SCRATCH_LEN - 1] = 0;
-            maTextfields[E_TEXTFIELD_GOAL_TEXT].SetLocalisedText(lacScratch, LM::E_FORMAT_ID_LOOKUP);
+            maTextfields[E_TEXTFIELD_GOAL_TEXT].SetLocalisedText(lacScratch, LM_EventPanel::E_FORMAT_ID_LOOKUP);
 
             maTextfields[E_TEXTFIELD_ADDITIONAL_TITLE].SetLocalisedText(KAC_GOAL_TIME,
-                                                                        LM::E_FORMAT_ID_LOOKUP);
+                                                                        LM_EventPanel::E_FORMAT_ID_LOOKUP);
 
             // A challenged time arrives in MILLISECONDS in the record's leading word; the
             // event's own limit is already a float in seconds (`lfs f1, 0x24(event)`).
@@ -376,12 +374,12 @@ namespace BrnGui
             CgsCore::SPrintf(lacScratch, KI_SCRATCH_LEN, "%f", lfTargetTime);
             lacScratch[KI_SCRATCH_LEN - 1] = 0;
             maTextfields[E_TEXTFIELD_ADDITIONAL_BODY].SetLocalisedText(
-                lacScratch, LM::E_FORMAT_MINUTES_SECONDS);
+                lacScratch, LM_EventPanel::E_FORMAT_MINUTES_SECONDS);
 
             // The car the burning route must be driven in (`ld r3, 0x10(event)`).
             CgsIDConvertToString(lpEventData->GetSpecialEventCarId(), lacCarId);
             lacCarId[KI_SCRATCH_LEN - 1] = 0;
-            CgsCore::SPrintf(lacScratch, KI_SCRATCH_LEN, KAC_CAR_STATE_FORMAT, lacCarId);
+            CgsCore::SPrintf(lacScratch, KI_SCRATCH_LEN, KAC_CAR_STATE_FORMAT_EventPanel, lacCarId);
             lacScratch[KI_SCRATCH_LEN - 1] = 0;
             mCarIcon.SetState(lacScratch);
             break;

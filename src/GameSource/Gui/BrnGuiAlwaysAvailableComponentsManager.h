@@ -112,6 +112,12 @@ namespace BrnGui
         ::InputBuffer::GuiEventQueue* mpInGuiEventQueue;      // +0x101BC
         GuiCache*                   mpGuiCache;             // +0x101C0
         bool                        mbFlaptPrepared;        // +0x101C4
+
+    private:
+        static const s32 maiEventToObserve[19];   // DWARF BrnGuiAlwaysAvailableComponentsManager.cpp:39
+        static const char KAC_ACHIEVEMENT_POPUP_COMPONENT_NAME[20];   // DWARF BrnGuiAlwaysAvailableComponentsManager.cpp:32
+        static const char KAC_SAVE_ICON_COMPONENT_NAME[12];   // DWARF BrnGuiAlwaysAvailableComponentsManager.cpp:35
+        static const char KAC_SHOWTIME_MESSAGE_CPT_NAME[16];   // DWARF BrnGuiAlwaysAvailableComponentsManager.cpp:37
     };
 }
 

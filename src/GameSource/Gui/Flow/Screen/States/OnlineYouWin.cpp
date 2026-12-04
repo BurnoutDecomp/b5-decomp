@@ -22,6 +22,7 @@
 
 #include <cmath>     // ceil
 #include <cstring>   // strcmp
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 static const char KAC_ONLINE_YOU_WIN_ASSERT_FILE[] = "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/OnlineYouWin.cpp"; // ARTIST filename 0x8206126C
 namespace BrnGui
 {
@@ -30,13 +31,8 @@ namespace
     // The state in-queue is an 18KB variable event queue.
     typedef CgsModule::VariableEventQueue<18432, 16> YouWinInQueue;
 
-    const s32 KI_CHANNEL_GUI_OUT  = 40;
-    const s32 KI_EVENT_APT_TRIGGER = 21;
-    const s32 KI_EVENT_GUI_CACHE   = 64;
 
     const u32 KU_YOU_WIN_RESOURCE_ID = 171;   // "ON_YOU_WIN"
-    const s32 KI_MOVIE_LEVEL         = 3;
-    const char* const KPC_NO_MOVIE_NAME = "";
 
     // The online stunt-run game modes (the three the mark-man screen gives its stunt-run
     // waiting line); this screen has nothing to show for them. Spelled as values because the

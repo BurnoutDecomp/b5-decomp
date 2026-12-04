@@ -37,6 +37,7 @@
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"          // CgsModule::Event / AddEvent
 #include "GameShared/GameClasses/Development/CgsStrStream.h"              // CgsDev::StrStreamBase (debug print)
 #include <cstdlib>                                                         // std::getenv (BRN_CARSEL_DIAG)
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 
 namespace BrnGui
 {
@@ -316,8 +317,6 @@ namespace BrnGui
     namespace
     {
         // ---- AddEvent channels (the out-queue selector word) --------------------------
-        const s32 KI_CHANNEL_GUI_OUT      = 40;   // GuiEventOut
-        const s32 KI_CHANNEL_GUI_INTERNAL = 42;   // internal/HUD-component channel
 
         // ---- out-queue wire records (the GuiEventWrapper shape: { payload size, event
         //      type, payload offset } then the payload; same idiom as BrnInGame.cpp's
@@ -787,15 +786,11 @@ namespace BrnGui
         //      CarSelectMain::maiEventToObserve[21], defined in _wG_01) ------------------
         const s32 KI_EVENT_CONTROLLER_FIRST        = 5;    // 5..8: one id per controller port
         const s32 KI_EVENT_CONTROLLER_LAST         = 8;
-        const s32 KI_EVENT_NETWORK_DISCONNECTED    = 44;
         const s32 KI_EVENT_ONLINE_LAUNCHING        = 57;
         const s32 KI_EVENT_ONLINE_LAUNCHED         = 58;
-        const s32 KI_EVENT_GUI_CACHE               = 64;
-        const s32 KI_EVENT_CAR_SELECT_START        = 81;   // GuiCarSelectStartEvent
         const s32 KI_EVENT_CAR_SELECT_EXIT         = 83;
         const s32 KI_EVENT_CAR_SELECT_ABORT        = 84;   // GuiCarSelectAbortEvent
         const s32 KI_EVENT_PREPARE_FOR_MODE_START  = 93;   // GuiEventPrepareForModeStart
-        const s32 KI_EVENT_OVERLAY_COMPLETE        = 189;  // registered (maiEventToObserve[15]); handled as a no-op
         const s32 KI_EVENT_TO_CAR_SELECT           = 271;
         const s32 KI_EVENT_NETWORK_LEFT_GAME       = 273;  // GuiEventNetworkLeftGame
         const s32 KI_EVENT_PLAYER_INFO_RESPONSE    = 406;  // GuiPlayerInfoResponse

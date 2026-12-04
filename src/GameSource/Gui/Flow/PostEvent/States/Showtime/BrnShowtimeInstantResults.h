@@ -180,5 +180,17 @@ namespace BrnGui
         s32   miBankingDistanceDollars;            // +0x0B60 (h:186)
         s32   miBankingScoreMultiplier;            // +0x0B64 (h:187)
         s32   miCurrentMultiplier;                 // +0x0B68 (h:189, last member)
+
+    private:
+        static const char KAC_RESULTS_ICON_NAME[6];   // DWARF BrnShowtimeInstantResults.cpp:85
+        static const char* KAC_HELPITEM_NAMES[3];   // DWARF BrnShowtimeInstantResults.cpp:75
+        static const char KAC_FINISHED_TEXT_NAME[9];   // DWARF BrnShowtimeInstantResults.cpp:82
+        static const char KAC_MULTIPLIER_TEXT_NAME[13];   // DWARF BrnShowtimeInstantResults.cpp:83
+        static const char KAC_MULTIPLIER_SYMBOL_NAME[11];   // DWARF BrnShowtimeInstantResults.cpp:84
+        static const char KAC_TOTAL_SCORE_TEXT_NAME[13];   // DWARF BrnShowtimeInstantResults.cpp:86
+        static const char KAC_SHOWTIME_OVER[18];   // DWARF BrnShowtimeInstantResults.cpp:88
+        static const char KAC_SHOWTIME_SCORE[19];   // DWARF BrnShowtimeInstantResults.cpp:89
+        static const char KAC_SHOWTIME_DAMAGE_WITHOUT_MULTIPLIER[39];   // DWARF BrnShowtimeInstantResults.cpp:91
+        static const char KAC_SHOWTIME_DISTANCE_IN_METRES[32];   // DWARF BrnShowtimeInstantResults.cpp:92
     };
 }

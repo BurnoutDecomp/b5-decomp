@@ -31,6 +31,7 @@
 #include "SharedClasses/DataLists/ChallengeList.h"                        // BrnResource::ChallengeList
 #include "SharedClasses/DataLists/ChallengeListEntry.h"                   // BrnResource::ChallengeListEntry(Action)
 #include <cstring>   // std::strstr / std::strcmp / std::strncpy / std::memset
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX -- BrnGui::RaceMainHudState, the RACE_MAIN
 // slot of the BrnHudFlow 14-state pool (the in-event main HUD). Landed here:
@@ -57,49 +58,11 @@ namespace BrnGui
 {
     namespace
     {
-        // ---- the three output channels (same ids the FBurn sibling names) -----------
-        const s32 KI_CHANNEL_GUI_OUT    = 40;  // GuiEventOut
-        const s32 KI_CHANNEL_VIEW_STATE = 41;  // GuiOutViewState
-
         typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
 
-        // ARTIST event-64 payload (the cache hand-off event UpdateSetupState waits on).
-
-        // The 12-byte id-213 show/hide PAYLOAD (GuiEventShowHideSatNav's real body:
-        // meMapType / mfFadeTime / mbShow -- BrnGuiDemangledEventTypes.h:744). Both
-        // UpdateSetupState arms build {E_MAPTYPE_GPS(1), 0.0f, false}: `stw r30(=1)` at
-        // payload+0, `stfs flt_82001CC0(=0.0f)` at payload+4, `stb r29(=0)` at payload+8
-        // (@0x8247A108..0x8247A114 and @0x8247A148..0x8247A15C).
-        struct SatNavShowHidePayload
-        {
-            s32 miMapType;
-            f32 mfFadeTime;
-            u8  mu8Show;
-            u8  mau8Pad[3];
-            SatNavShowHidePayload(s32 liMapType, f32 lfFadeTime, u8 lu8Show)
-                : miMapType(liMapType), mfFadeTime(lfFadeTime), mu8Show(lu8Show)
-            { mau8Pad[0] = mau8Pad[1] = mau8Pad[2] = 0; }
-            SatNavShowHidePayload() {}
-        };
-
-        // The 24-byte wire record StateInterface::OutputViewState<GuiEventShowHideSatNav>
-        // @0x82476DD8 emits: { 12, 213, 12 } + the 12-byte payload, channel 41. Built by
-        // hand for the same reason BrnFBurnMainHudState.cpp:97 does -- the wrapped-channel
-        // template is header-only and the record is byte-identical.
-        struct GuiShowHideEvent24 : public CgsGui::GuiEvent<213>
-        {
-            SatNavShowHidePayload mPayload;
-            GuiShowHideEvent24(const SatNavShowHidePayload& lPayload)
-                : mPayload(lPayload) {}
-            GuiShowHideEvent24() {}
-        };
-
-        void PostShowHideSatNav24(CgsGui::StateInterface* lpInterface,
-                                  const SatNavShowHidePayload& lPayload)
-        {
-            GuiShowHideEvent24 lEvent(lPayload);
-            lpInterface->OutputViewState(lEvent);
-        }
+        // (Both UpdateSetupState arms build the GuiEventShowHideSatNav record {E_MAPTYPE_GPS(1), 0.0f, false}:
+        // `stw r30(=1)` at payload+0, `stfs flt_82001CC0(=0.0f)` at payload+4, `stb r29(=0)` at payload+8,
+        // @0x8247A108..0x8247A114 and @0x8247A148..0x8247A15C.)
 
         // The OutputGuiEvent<BrnGui::GuiOverlayWaitFinishRequest> wire record OnLeave
         // stack-builds inline (@0x82479894..0x824798B8): { 8, 188, 16, <pad>, CgsID },
@@ -698,12 +661,13 @@ namespace BrnGui
 
         // The 24-byte id-213 hide, then the same 12-byte payload handed to the component.
         {
-            const SatNavShowHidePayload lHide(1, 0.0f, 0);
-            PostShowHideSatNav24(mpStateInterface, lHide);
+            GuiEventShowHideSatNav lShowHideSatNav;   // DWARF OnLeave local
+            lShowHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_GPS, false, 0.0f);
+            mpStateInterface->OutputViewState(lShowHideSatNav);
             if (mbSatNav)
             {
                 mSatNavComponent.RecvEvent(
-                    reinterpret_cast<const CgsModule::Event*>(&lHide), 213);
+                    reinterpret_cast<const CgsModule::Event*>(&lShowHideSatNav), 213);
                 mSatNavComponent.Destruct();
             }
         }
@@ -1062,16 +1026,17 @@ namespace BrnGui
 
         // Both arms post the SAME record -- {E_MAPTYPE_GPS, 0.0f, show=false}; the sat-nav
         // arm additionally binds the component and hands it the same payload.
-        const SatNavShowHidePayload lSatNavRecord(1, 0.0f, 0);
+        GuiEventShowHideSatNav lShowHideSatNav;   // DWARF UpdateSetupState local
+        lShowHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_GPS, false, 0.0f);
         if (lbSatNav)
         {
             mSatNavComponent.SetEventType(
                 static_cast<BrnGameState::GameStateModuleIO::EGameModeType>(
                     mpCache->GetGameMode()));
             mSatNavComponent.SetCachePointer(mpCache);
-            PostShowHideSatNav24(mpStateInterface, lSatNavRecord);
+            mpStateInterface->OutputViewState(lShowHideSatNav);
             mSatNavComponent.RecvEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lSatNavRecord), 213);
+                reinterpret_cast<const CgsModule::Event*>(&lShowHideSatNav), 213);
 
             // X360 @0x8247A12C: `lwz r11, 0x4060(cache)` (== mpMapIconManager) then
             // `stwx r29(=0), r11, 0xAA08` -- a zero store 0xAA08 bytes into the map-icon
@@ -1082,7 +1047,7 @@ namespace BrnGui
         }
         else
         {
-            PostShowHideSatNav24(mpStateInterface, lSatNavRecord);
+            mpStateInterface->OutputViewState(lShowHideSatNav);
         }
 
         if (mbHudMessages)
@@ -1223,8 +1188,6 @@ namespace BrnGui
 {
     namespace
     {
-// (fold: an identical definition of KI_CHANNEL_GUI_OUT was dropped here -- this TU defines it once, above)
-// (fold: an identical definition of KI_CHANNEL_VIEW_STATE was dropped here -- this TU defines it once, above)
 
         typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
 
@@ -1848,10 +1811,6 @@ namespace BrnGui
 {
     namespace
     {
-// (fold: an identical definition of KI_CHANNEL_GUI_OUT was dropped here -- this TU defines it once, above)
-// (fold: an identical definition of KI_CHANNEL_VIEW_STATE was dropped here -- this TU defines it once, above)
-        const s32 KI_CHANNEL_INTERNAL_STATE = 42;  // the internal-state mirror channel
-
         typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
 
         // The black-bar / letterbox threshold the case-221 arm compares against
@@ -1901,9 +1860,11 @@ namespace BrnGui
         void PostCountdownAudio(CgsGui::StateInterface* lpInterface, s32 liStep)
         {
             // X360 @0x8247A734/A79C/A834/A8FC: { 0, 6, liStep } + an 8-byte zero tail.
+            // Channel 40 is GuiEventOut's id (CgsGuiStateInterface.h); the record is hand-built (see above).
+            const s32 liGuiOutChannel = 40;
             GuiAudioEventRecord40 lAudio(0, 6, liStep);
             lpInterface->GetOutputEventQueue()->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lAudio), KI_CHANNEL_GUI_OUT, 40);
+                reinterpret_cast<const CgsModule::Event*>(&lAudio), liGuiOutChannel, 40);
         }
 
     }
@@ -2736,7 +2697,6 @@ namespace BrnGui
 {
     namespace
     {
-// (fold: an identical definition of KI_CHANNEL_GUI_OUT was dropped here -- this TU defines it once, above)
 
         // ---- the id-537 custom ticker message ---------------------------------------
         // The 0x818-byte payload + its GuiEvent<537> wire header. TU-local model of
@@ -2757,8 +2717,6 @@ namespace BrnGui
         // DWARF declaration order; only their VALUES are X360-attested here.
         struct GuiTickerCustomMessagePayload537
         {
-            static const s32 KI_MAX_NUM_STRINGS   = 4;
-            static const s32 KI_MAX_STRING_LENGTH = 512;
 
             // -- BrnGuiEventTypeDefs.h:313 (DWARF) --
             enum EStringType
@@ -2822,21 +2780,16 @@ namespace BrnGui
         // Both tickers queue the SAME finished record FOUR times (four byte-identical
         // memcpy+AddEvent groups; the console unrolled the loop). Not a Hex-Rays artefact --
         // the asm carries all four, 0x8247AE58..0x8247AF2C and 0x8247B004..0x8247B0D8.
-        const s32 KI_TICKER_MESSAGE_POST_COUNT = 4;
-
         void PostTickerCustomMessage537(CgsGui::StateInterface* lpInterface,
                                         const GuiTickerCustomMessagePayload537& lMessage)
         {
-            for (s32 li = 0; li < KI_TICKER_MESSAGE_POST_COUNT; ++li)
+            for (s32 li = 0; li < 4; ++li)
             {
                 GuiTickerCustomMessageWire537 lWire;
                 lWire.mMessage = lMessage;   // the console's `memcpy(dst, src, 0x818)`
                 lpInterface->OutputGuiEvent(lWire);
             }
         }
-
-        const s32 KI_TICKER_MAX_PARAMS = 1 + BrnResource::ChallengeListEntry::KI_MAX_ACTIONS_PER_CHALLENGE;
-        const u32 KU_TICKER_PARAM_TEXT_LEN = 64;   // `li r4, 0x40` into both SnPrintf calls
 
     }
 
@@ -2984,23 +2937,23 @@ namespace BrnGui
         const BrnResource::ChallengeListEntry* lpChallenge = lpManager->GetCurrentChallenge();
 
         // ---- the positional parameters (@0x8247AAA8..0x8247AB94) -----------------------
-        char lacParamText[KI_TICKER_MAX_PARAMS][KU_TICKER_PARAM_TEXT_LEN];
+        char lacParamBuffers[4][64];
         CgsLanguage::LanguageManager::ParameterFormatType
-             laeParamFormat[KI_TICKER_MAX_PARAMS];
-        for (s32 liSlot = 0; liSlot < KI_TICKER_MAX_PARAMS; ++liSlot)
+             laeParamTypes[4];
+        for (s32 liSlot = 0; liSlot < 4; ++liSlot)
         {
-            lacParamText[liSlot][0] = 0;
-            laeParamFormat[liSlot]  = CgsLanguage::LanguageManager::E_FORMAT_TEXT;
+            lacParamBuffers[liSlot][0] = 0;
+            laeParamTypes[liSlot]  = CgsLanguage::LanguageManager::E_FORMAT_TEXT;
         }
 
         // Parameter 0 is always the challenge's player count. @0x8247AAC0 reads the byte at
         // +0xD3 and masks it with `clrlwi r6, r11, 28` (== & 0xF) -- that mask IS
         // GetNumPlayers()'s body (muNumPlayers packs the current count in the low nibble;
         // BrnChallengeManager_wB_03.cpp:118 records the same read).
-        CgsCore::SnPrintf(lacParamText[0], KU_TICKER_PARAM_TEXT_LEN, "%d",
+        CgsCore::SnPrintf(lacParamBuffers[0], sizeof(lacParamBuffers[0]), "%d",
                           lpChallenge->GetNumPlayers());
-        lacParamText[0][KU_TICKER_PARAM_TEXT_LEN - 1] = 0;
-        laeParamFormat[0] = CgsLanguage::LanguageManager::E_FORMAT_INTEGER;   // `li r23, 0xB`
+        lacParamBuffers[0][sizeof(lacParamBuffers[0]) - 1] = 0;
+        laeParamTypes[0] = CgsLanguage::LanguageManager::E_FORMAT_INTEGER;   // `li r23, 0xB`
 
         s32 liNumParams = 1;
         for (s32 liActionIndex = 0;
@@ -3013,10 +2966,10 @@ namespace BrnGui
                 lpChallenge->GetAction(liActionIndex);
             if (lpAction->GetNumTargets() != 0)                             // lbz action+0x30
             {
-                CgsCore::SnPrintf(lacParamText[liNumParams], KU_TICKER_PARAM_TEXT_LEN, "%d",
+                CgsCore::SnPrintf(lacParamBuffers[liNumParams], sizeof(lacParamBuffers[0]), "%d",
                                   lpAction->GetTargetValue(0));             // lwz action+0x34
-                lacParamText[liNumParams][KU_TICKER_PARAM_TEXT_LEN - 1] = 0;
-                laeParamFormat[liNumParams] = CgsLanguage::LanguageManager::E_FORMAT_INTEGER;
+                lacParamBuffers[liNumParams][sizeof(lacParamBuffers[0]) - 1] = 0;
+                laeParamTypes[liNumParams] = CgsLanguage::LanguageManager::E_FORMAT_INTEGER;
                 ++liNumParams;
             }
         }
@@ -3032,10 +2985,10 @@ namespace BrnGui
             lpChallenge->GetDescriptionStringID(),                          // entry + 0xA0
             CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP,
             liNumParams,
-            lacParamText[0], laeParamFormat[0],
-            lacParamText[1], laeParamFormat[1],
-            lacParamText[2], laeParamFormat[2],
-            lacParamText[3], laeParamFormat[3]);
+            lacParamBuffers[0], laeParamTypes[0],
+            lacParamBuffers[1], laeParamTypes[1],
+            lacParamBuffers[2], laeParamTypes[2],
+            lacParamBuffers[3], laeParamTypes[3]);
 
         // @0x8247ABFC: `ld r31, 0xC0(r20)` -- a FULL 64-bit CgsID load (mChallengeID), then
         // the list lookup that turns it into a dense challenge index.

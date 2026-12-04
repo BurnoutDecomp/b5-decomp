@@ -17,6 +17,7 @@
 #include "GameSource/Gui/BrnGuiCache.h"                                   // GuiCache::GetOnlinePlayerInfo / GetRandomNumberGenerator
 #include "GameSource/Gui/BrnGuiDemangledEventTypes.h"                     // GuiEventTickerClearMessages / GuiEventTickerCustomMessage
 #include "GameSource/Network/SharedIO/BrnNetworkModuleInGamePlayerStatusInterface.h"  // InGamePlayerStatusData
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 
 namespace BrnGui
 {
@@ -79,17 +80,6 @@ namespace BrnGui
     namespace
     {
         // Exact ARTIST XEX tables: evidence/original_data_receipt.json.
-        const s32 maiEventToObserve[12] = { 21, 64, 318, 26, 321, 133, 322, 189, 6, 269, 44, 274 };
-        const TableCell::TableCellComponentTypes maTableRowComponentTypes[6] =
-        {
-            TableCell::E_TABLECELLCOMPONENTTYPES_TEXTFIELD,
-            TableCell::E_TABLECELLCOMPONENTTYPES_ICON,
-            TableCell::E_TABLECELLCOMPONENTTYPES_TEXTFIELD,
-            TableCell::E_TABLECELLCOMPONENTTYPES_TEXTFIELD,
-            TableCell::E_TABLECELLCOMPONENTTYPES_TEXTFIELD,
-            TableCell::E_TABLECELLCOMPONENTTYPES_TEXTFIELD
-        };
-        const char* const maIconStates[3] = { "Red", "Blue", "Invisible" };
         const u32 KAU_TEAM_COLOURS[9] = { 0x00000000u, 0x00FF1000u, 0x000094FFu, 0x00FFFC00u, 0x00FD75FFu, 0x0060E924u, 0x00F47F18u, 0x00973AE1u, 0x001BF9E2u };
         const char* KAPC_ANIMATION_STATES[6] =
         { "instant", "current", "final", "StuntRun_Instant", "StuntRun_Current", "StuntRun_Current" };
@@ -97,12 +87,6 @@ namespace BrnGui
         { "", "$TEAM_RED", "$TEAM_BLUE", "$TEAM_YELLOW", "$TEAM_PINK", "$TEAM_GREEN", "$TEAM_ORANGE", "$TEAM_PURPLE", "$TEAM_CYAN" };
         const char* KAPC_BUTTON_ANIMATION_STATES[4] =
         { "visible_no_continue", "visible_continue", "visible_all", "invisible" };
-        const char* KAC_POSITION_NAMES[9] =
-        { "EVENT_POSITION_INVALID", "$EVENT_POSITION_FIRST", "$EVENT_POSITION_SECOND", "$EVENT_POSITION_THIRD", "$EVENT_POSITION_FOURTH", "$EVENT_POSITION_FIFTH", "$EVENT_POSITION_SIXTH", "$EVENT_POSITION_SEVENTH", "$EVENT_POSITION_EIGHTH" };
-        const char* KAPC_FINISH_STAT_STRINGID[8] =
-        { "$FINISH_STAT_0", "$FINISH_STAT_1", "$FINISH_STAT_2", "$FINISH_STAT_3", "$FINISH_STAT_4", "$FINISH_STAT_5", "$FINISH_STAT_6", "$FINISH_STAT_7" };
-        const f32 KF_STANDINGS_UPDATE_TIMEOUT = 2.0f;       // 8205FB74
-        const f32 KF_UNORDERED_RESULTS_TIMEOUT = 15.0f;     // 8205EED0
         const f32 KF_TABLE_DATA_MIN_DURATION = 0.5f;         // 82001DA0
 
         bool IsStuntRunResultsMode(s32 liMode)
@@ -167,7 +151,6 @@ namespace BrnGui
         }
 
         // The GUI output channel the state's out-queue events go on.
-        const s32 KI_CHANNEL_GUI_OUT = 40;
 
         // The ticker string kinds AddString tags each line with.
         const s32 KI_TICKER_STRING_PARAMETER = 1;
@@ -187,6 +170,21 @@ namespace BrnGui
         // so GuiEventOut seats it at offset 16 in the 304-byte record.
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiOverlayRequest>) == 304), "ARTIST184 wrapper");
     }
+    const s32 OnlineInstantResultsState::maiEventToObserve[12] = { 21, 64, 318, 26, 321, 133, 322, 189, 6, 269, 44, 274 };
+    const BrnGui::TableCell::TableCellComponentTypes OnlineInstantResultsState::maTableRowComponentTypes[6] = {
+            TableCell::E_TABLECELLCOMPONENTTYPES_TEXTFIELD,
+            TableCell::E_TABLECELLCOMPONENTTYPES_ICON,
+            TableCell::E_TABLECELLCOMPONENTTYPES_TEXTFIELD,
+            TableCell::E_TABLECELLCOMPONENTTYPES_TEXTFIELD,
+            TableCell::E_TABLECELLCOMPONENTTYPES_TEXTFIELD,
+            TableCell::E_TABLECELLCOMPONENTTYPES_TEXTFIELD
+        };
+    const char* OnlineInstantResultsState::maIconStates[3] = { "Red", "Blue", "Invisible" };
+    const char* OnlineInstantResultsState::KAC_POSITION_NAMES[9] = { "EVENT_POSITION_INVALID", "$EVENT_POSITION_FIRST", "$EVENT_POSITION_SECOND", "$EVENT_POSITION_THIRD", "$EVENT_POSITION_FOURTH", "$EVENT_POSITION_FIFTH", "$EVENT_POSITION_SIXTH", "$EVENT_POSITION_SEVENTH", "$EVENT_POSITION_EIGHTH" };
+    const char* OnlineInstantResultsState::KAPC_FINISH_STAT_STRINGID[8] = { "$FINISH_STAT_0", "$FINISH_STAT_1", "$FINISH_STAT_2", "$FINISH_STAT_3", "$FINISH_STAT_4", "$FINISH_STAT_5", "$FINISH_STAT_6", "$FINISH_STAT_7" };
+    const f32 OnlineInstantResultsState::KF_STANDINGS_UPDATE_TIMEOUT = 2.0f;   // 8205FB74
+    const f32 OnlineInstantResultsState::KF_UNORDERED_RESULTS_TIMEOUT = 15.0f;   // 8205EED0
+
 
     // Clear the ticker. In the standings-update sub-state, post one looping ticker message per
     // award given: one of the award's interchangeable string ids picked at random (the singular

@@ -5,6 +5,7 @@
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"
 #include "GameSource/Gui/BrnGuiCache.h"            // BrnGui::GuiCache (the intro-video gate at +0x4B78)
 #include "GameSource/Gui/BrnGuiVideoEvents.h"
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"   // KI_EVENT_GUI_CACHE / KI_EVENT_VIDEO_FINISHED
 #include "GameSource/Gui/BrnGuiShared.h"            // KPC_MENU_MUSIC_STREAM_NAME
 #include "GameShared/GameClasses/System/Resource/CgsResourceID.h"   // CgsResource::ID::HashString (video id)
 #include "GameShared/GameClasses/Sound/Playback/CgsCommon.h"        // CgsSound::Playback::Name::MakeHash
@@ -33,8 +34,6 @@ namespace BrnGui
         enum
         {
             KI_EVENT_UNLOAD_OR_STOP = 6,
-            KI_EVENT_GUI_CACHE      = 64,
-            KI_EVENT_VIDEO_FINISHED = 510,
         };
 
 
@@ -109,27 +108,6 @@ namespace BrnGui
 
     namespace
     {
-        // 16-byte GuiEvent<N> command with header { 1, N, 12 } (the shared boot-state
-        // channel-command record; same shape as BrnBootLegal.cpp's GuiCommandEvent16).
-        template <s32 N>
-        struct GuiCommandEvent16 : public CgsGui::GuiEvent<N>
-        {
-            u8 mu8Flag;   // payload +0x00 (sizeof 1: the {1, N, 12} channel-40 record)
-
-            GuiCommandEvent16(u8 lu8Flag = 0) : mu8Flag(lu8Flag)
-            {}
-        };
-
-        // OutputGuiEvent boxes the one-byte payload in its channel-40 wrapper.
-        template <s32 N>
-        void PostCommand16(CgsGui::StateInterface* lpInterface)
-        {
-            GuiCommandEvent16<N> lEvent(0);
-            lpInterface->OutputGuiEvent(lEvent);
-
-        }
-
-
         // ARTIST 0x8247E474..490 calls OutputGuiEvent<GuiEventPlayMusicOnMenuStream>.
         typedef CgsGui::GuiEventPlayMusicOnMenuStream MusicOnMenuStreamEvent;
     }

@@ -86,5 +86,15 @@ namespace BrnGui
         TextField                    mCongratTextDesc;                // +0x34C
         f32                          mfScreenStartTime;               // +0x474
         f32                          mfNewTextStartTime;              // +0x478
+
+    private:
+        static const char KAC_STATE_CPT_NAME[14];   // DWARF BrnOfflineTrophyCarUnlock.cpp:56
+        static const char KAC_SCREENANIM_NAME[15];   // DWARF BrnOfflineTrophyCarUnlock.cpp:58
+        static const char KAC_SHUTDOWNCAR_COMPNAME[19];   // DWARF BrnOfflineTrophyCarUnlock.cpp:60
+        static const char KAC_MANU_ICON_NAME[20];   // DWARF BrnOfflineTrophyCarUnlock.cpp:63
+        static const char KAC_CONGRATTEXT_CAR_NAME[19];   // DWARF BrnOfflineTrophyCarUnlock.cpp:64
+        static const char KAC_CONGRATTEXT_DESC_NAME[20];   // DWARF BrnOfflineTrophyCarUnlock.cpp:65
+        static const f32 KF_SCREEN_DISPLAY_TIME;   // DWARF BrnOfflineTrophyCarUnlock.cpp:67
+        static const f32 KF_NEWTEXT_DISPLAY_TIME;   // DWARF BrnOfflineTrophyCarUnlock.cpp:68
     };
 }

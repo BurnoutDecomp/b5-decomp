@@ -109,5 +109,8 @@ namespace BrnGui
         AnimationComponent      mSaveLoadMessageAnimation;  // +0x1670
         GuiCache*               mpGuiCache;                 // +0x16FC
         ProfileManager*         mpProfileManager;           // +0x1700
+
+    private:
+        static const char* KAPC_PROFILE_MENU_TEXT[2];   // DWARF BrnCrashNavProfile.cpp:59
     };
 }

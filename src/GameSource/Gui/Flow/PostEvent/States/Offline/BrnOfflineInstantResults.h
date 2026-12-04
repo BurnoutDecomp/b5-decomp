@@ -311,5 +311,38 @@ namespace BrnGui
         GuiEventOfflinePostEvent::OfflinePostEventData mResults;  // +0x2278 (h:458), 192 bytes
         const char*                  mpcAnimatingComponentName;   // +0x2338 (h:460)
         f32                          mfTimeRemaining;             // +0x233C (h:462, last member)
+
+    private:
+        static const f32 KF_SHOW_LICENSE_PAUSE;   // DWARF BrnOfflineInstantResults.cpp:51
+        static const f32 KF_WIN_INCREMENT_PAUSE;   // DWARF BrnOfflineInstantResults.cpp:52
+        static const char KAC_SHUTDOWN_CAR_TEXT_NAME[12];   // DWARF BrnOfflineInstantResults.cpp:97
+        static const char KAC_RESULTS_ICON_NAME[6];   // DWARF BrnOfflineInstantResults.cpp:130
+        static const char KAC_SECOND_RESULTS_ICON_NAME[18];   // DWARF BrnOfflineInstantResults.cpp:98
+        static const char KAC_CAR_UNLOCK_MANUFACTURER_ICON_NAME[21];   // DWARF BrnOfflineInstantResults.cpp:100
+        static const char KAC_CAR_UNLOCK_TEXT_NAME[10];   // DWARF BrnOfflineInstantResults.cpp:101
+        static const char KAC_CAR_UNLOCK_DESC_NAME[22];   // DWARF BrnOfflineInstantResults.cpp:102
+        static const char KAC_CAR_UNLOCK_ICON_NAME[8];   // DWARF BrnOfflineInstantResults.cpp:103
+        static const char KAC_RANK_UP_ICON_NAME[9];   // DWARF BrnOfflineInstantResults.cpp:104
+        static const char KAC_LICENSE_COMPONENT_NAME[12];   // DWARF BrnOfflineInstantResults.cpp:105
+        static const char KAC_NEW_RIVAL_MANUFACTURER_ICON_NAME[17];   // DWARF BrnOfflineInstantResults.cpp:109
+        static const char KAC_NEW_RIVAL_CAR_TEXT_NAME[14];   // DWARF BrnOfflineInstantResults.cpp:110
+        static const char KAC_NEW_RIVAL_DESC_TEXT_NAME[9];   // DWARF BrnOfflineInstantResults.cpp:111
+        static const char KAC_PHOTO_COMPONENT_NAME[15];   // DWARF BrnOfflineInstantResults.cpp:106
+        static const char KAC_LARGE_EVENT_ICON_NAME[13];   // DWARF BrnOfflineInstantResults.cpp:107
+        static const char KAC_NEW_RIVAL_ICON_NAME[10];   // DWARF BrnOfflineInstantResults.cpp:112
+        static const char KAC_NEW_XS_CAR_LARGE_ICON_NAME[15];   // DWARF BrnOfflineInstantResults.cpp:113
+        static const char KAC_NEW_RIVAL_CAR_LARGE_ICON_NAME[13];   // DWARF BrnOfflineInstantResults.cpp:114
+        static const char* KAC_HELPITEM_NAMES[3];   // DWARF BrnOfflineInstantResults.cpp:117
+        static const char KAC_FINISHED_TEXT_NAME[9];   // DWARF BrnOfflineInstantResults.cpp:124
+        static const char KAC_TARGET_RESULT_TEXT_NAME[13];   // DWARF BrnOfflineInstantResults.cpp:125
+        static const char KAC_UPGRADE_STATE_ANIMATOR[18];   // DWARF BrnOfflineInstantResults.cpp:127
+        static const char KAC_UPGRADE_TEXTFIELD[19];   // DWARF BrnOfflineInstantResults.cpp:128
+        static const char* KAC_RESULTS_FRAMES[6];   // DWARF BrnOfflineInstantResults.cpp:132
+        static const char* KAC_SECOND_RESULTS_FRAMES[3];   // DWARF BrnOfflineInstantResults.cpp:142
+        static const char* KAC_RANK_TEXT_FRAMES[3];   // DWARF BrnOfflineInstantResults.cpp:149
+        static const char* KAC_CAR_TEXT_FRAMES[5];   // DWARF BrnOfflineInstantResults.cpp:156
+        static const char* KAC_NEW_RIVALS_TEXT_FRAMES[6];   // DWARF BrnOfflineInstantResults.cpp:165
+        static const char* KAC_FINISH_POS_STRINGIDS[8];   // DWARF BrnOfflineInstantResults.cpp:177
+        static const s32 KI_NUM_FINISH_POS_STRINGS;   // DWARF BrnOfflineInstantResults.cpp:189
     };
 }

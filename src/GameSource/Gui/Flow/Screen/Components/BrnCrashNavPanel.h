@@ -420,5 +420,20 @@ namespace BrnGui
         static const char* KAPC_OPTION_HEADINGS[3];
         static const char* KAPC_TOP_LEVEL_OPTION_LABELS[4];
         static const char* mpacAnimationStrings[E_ANIMSTATE_COUNT];
+
+    private:
+        static const char KAC_OPTION_NAME[13];   // DWARF BrnCrashNavPanel.cpp:41
+        static const char KAC_EVENT_INFO_PANEL_NAME[14];   // DWARF BrnCrashNavPanel.cpp:42
+        static const char KAC_DRIVETHRU_PANEL_NAME[18];   // DWARF BrnCrashNavPanel.cpp:43
+        static const char KAC_ROAD_RULE_PANEL_NAME[13];   // DWARF BrnCrashNavPanel.cpp:44
+        static const char KAC_RIVAL_PANEL_NAME[14];   // DWARF BrnCrashNavPanel.cpp:45
+        static const char KAC_GENERIC_PANEL_NAME[16];   // DWARF BrnCrashNavPanel.cpp:46
+        static const char KAC_GENERIC_PANEL_TEXT_1_NAME[9];   // DWARF BrnCrashNavPanel.cpp:47
+        static const char KAC_GENERIC_PANEL_TEXT_2_NAME[9];   // DWARF BrnCrashNavPanel.cpp:48
+        static const char macAnimationVarName[10];   // DWARF BrnCrashNavPanel.cpp:58
+        static const BrnGui::CrashNavPanel::PanelType K_DEFAULT_PANELTYPE;   // DWARF BrnCrashNavPanel.cpp:61
+        static const BrnGui::CrashNavPanel::PanelType K_DEFAULT_PANELTYPE_ONLINE;   // DWARF BrnCrashNavPanel.cpp:62
+        static const BrnGui::EventPanel::EEventType K_DEFAULT_EVENTMODE;   // DWARF BrnCrashNavPanel.cpp:63
+        static const BrnStreetData::ScoreType K_DEFAULT_RR_SCORETYPE;   // DWARF BrnCrashNavPanel.cpp:64
     };
 }

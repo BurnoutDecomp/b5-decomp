@@ -65,19 +65,16 @@
 #include <cstdio>   // std::snprintf (the one-shot parked-leaf logs)
 
 #include <xtl.h>   // XUserGetSigninState and XUSER_SIGNIN_STATE
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
+#include "GameSource/Input/GameInputActions.h"
 
 namespace BrnGui
 {
     namespace
     {
         // ---- AddEvent channels -----------------------------------------------------
-        const s32 KI_CHANNEL_GUI_OUT = 40;   // X360 `li r5, 0x28` -- GuiEventOut
 
         // ---- observed event ids (.rdata @0x820663A8, five words) -------------------
-        const s32 KI_EVENT_CONTROLLER_INPUT   = 6;     // controller action (sub-id @ payload +4)
-        const s32 KI_EVENT_APT_TRIGGER        = 21;    // apt-movie trigger
-        const s32 KI_EVENT_GUI_CACHE          = 64;    // per-frame cache event (GuiCache* payload)
-        const s32 KI_EVENT_KEYBOARD_RESPONSE  = 142;   // 0x8E -- carries the BrnGuiKeyboard*
         const s32 KI_EVENT_493_CONSUMED       = 493;   // 0x1ED -- observed and DELIBERATELY dropped
                                                        //   (the X360 arm is empty: it exists only to
                                                        //   keep the id off the "Unexpected event" log)
@@ -101,20 +98,11 @@ namespace BrnGui
         // BrnGui::EGameInputActions (DWARF GameSource/Input/GameInputActions.h:24; no
         // committed home yet, so they stay s32 -- the same reason
         // BrnCrashNavColourCalibrate.cpp / BrnOnlineGameOptions_wI_02.cpp give).
-        const s32 KI_ACTION_MENU_UP    = 0x29;   // 41 -> MenuComponent vtable +0x38 HighlightPrevious
-        const s32 KI_ACTION_MENU_DOWN  = 0x2A;   // 42 -> MenuComponent vtable +0x34 HighlightNext
-        const s32 KI_ACTION_START      = 0x2D;   // 45 GUI_START
-        const s32 KI_ACTION_SELECT     = 0x31;   // 49 GUI_SELECT
-        const s32 KI_ACTION_CANCEL     = 0x32;   // 50 GUI_CANCEL
-        const s32 KI_ACTION_TOGGLE_L   = 0x36;   // 54 -> "TOGGLE_LEFT"  (CN_SETTINGS -> CN_D_DETAIL)
-        const s32 KI_ACTION_TOGGLE_R   = 0x37;   // 55 -> "TOGGLE_RIGHT" (CN_SETTINGS -> ON_PLAY)
 
         // The credit-unlock cheat sequence, .rdata @0x820663D8 (nine words, -1 terminated):
         // up, down, left, left, up, down, right, right. HandleControllerInput advances the
         // stage only while the action is in the 41..44 block, and the terminator being
         // reached is what sets Profile::mbHasUnlockedCredits.
-        const s32 KI_ACTION_CREDITS_SEQUENCE_FIRST = 41;
-        const s32 KI_ACTION_CREDITS_SEQUENCE_LAST  = 44;
         const s32 KI_CREDITS_SEQUENCE_END          = -1;
         const s32 KAI_CREDITS_UNLOCK_SEQUENCE[9] = { 41, 42, 43, 43, 41, 42, 44, 44, -1 };
 
@@ -130,7 +118,6 @@ namespace BrnGui
 
         // The apt component name every row is built from (X360 aMenuitem_5; DWARF
         // BrnCrashNavSettings.h:130 `const char KAC_MENU_COMPONENT[9]`).
-        const char KAC_MENU_COMPONENT[9] = "MenuItem";
 
         // off_82F26EFC .. off_82F26F18 (.rdata, exactly seven pointers): the localisation
         // keys ShowMenu pushes into the seven rows.
@@ -145,11 +132,9 @@ namespace BrnGui
         // gGuiResourceIdentifier[139] == "BrnCrashNavSettings"; 139 is also
         // maResourceTuplesToLoad[0].muId below.
         const s32 KI_RESOURCE_ID_SETTINGS = 139;
-        const s32 KI_APT_DISPLAY_LEVEL    = 3;     // X360 `li r5, 3`
 
         // X360 `li r8, -1 ; clrldi r8, r8, 32` -- the 32-bit -1 zero-extended into the
         // 64-bit apt-id slot, i.e. Selectable::K_INVALID_ID.
-        const u64 KU_INVALID_APT_ID = 0xFFFFFFFFull;
 
         // The state's in-event queue (CgsGui::State +0x18) is the DWARF
         // InputBuffer::GuiEventQueue, an incomplete alias for the concrete queue
@@ -162,7 +147,7 @@ namespace BrnGui
 
         // The event-6 payload view: the action sub-id rides in the payload's +4 word
         // (`lwz r9, 4(r4)`).
-        struct ControllerButtonPayload : public CgsModule::Event
+        struct ControllerButtonPayload_CrashNavSettings : public CgsModule::Event
         {
             s32 miPadId;      // +0x00
             s32 miButtonId;   // +0x04 (EGameInputActions)
@@ -203,12 +188,14 @@ namespace BrnGui
                       "ARTIST overlay request output record size");
 
     }
+    const char CrashNavSettings::KAC_MENU_COMPONENT[9] = "MenuItem";
+
 
     // ---- static data ---------------------------------------------------------------
     // .rdata @0x820663A8 (five words) -- exactly the five ids Update dispatches on.
     const s32 CrashNavSettings::maiEventToObserve[5] =
     {
-        KI_EVENT_CONTROLLER_INPUT, KI_EVENT_APT_TRIGGER, KI_EVENT_GUI_CACHE,
+        KI_EVENT_CONTROLLER_INPUT_PRESSED, KI_EVENT_APT_TRIGGER, KI_EVENT_GUI_CACHE,
         KI_EVENT_KEYBOARD_RESPONSE, KI_EVENT_493_CONSUMED
     };
     const s32 CrashNavSettings::miNumEventsObserved = 5;   // X360 `li r5, 5`
@@ -409,14 +396,14 @@ namespace BrnGui
     // screen cannot be left.
     void CrashNavSettings::HandleControllerInput(const CgsModule::Event* lpEvent)
     {
-        const ControllerButtonPayload* lpInput =
-            reinterpret_cast<const ControllerButtonPayload*>(lpEvent);
+        const ControllerButtonPayload_CrashNavSettings* lpInput =
+            reinterpret_cast<const ControllerButtonPayload_CrashNavSettings*>(lpEvent);
         const s32 liAction = lpInput->miButtonId;
 
         // The credits cheat: only the four d-pad actions advance (or reset) the stage, and
         // reaching the terminator sets the profile flag. `stbx r30, ...` with r30 == 1.
-        if (liAction >= KI_ACTION_CREDITS_SEQUENCE_FIRST &&
-            liAction <= KI_ACTION_CREDITS_SEQUENCE_LAST)
+        if (liAction >= E_GAMEINPUTACTIONS_GUI_UP &&
+            liAction <= E_GAMEINPUTACTIONS_GUI_RIGHT)
         {
             const s32 liStage    = miCreditsButtonSequenceStage;
             const s32 liExpected = KAI_CREDITS_UNLOCK_SEQUENCE[liStage];
@@ -432,8 +419,8 @@ namespace BrnGui
 
         switch (liAction)
         {
-        case KI_ACTION_START:
-        case KI_ACTION_CANCEL:
+        case E_GAMEINPUTACTIONS_GUI_START:
+        case E_GAMEINPUTACTIONS_GUI_CANCEL:
         {
             // ⭐ THE RESUME, in the console's own order: the state event FIRST, then the
             // two records that restart the simulation, then the "screen done" marker.
@@ -453,11 +440,11 @@ namespace BrnGui
             break;
         }
 
-        case KI_ACTION_TOGGLE_L:
+        case E_GAMEINPUTACTIONS_GUI_LSHOULDER:
             SendStateEvent("TOGGLE_LEFT");             // CN_SETTINGS(8) -> CN_D_DETAIL(111)
             break;
 
-        case KI_ACTION_TOGGLE_R:
+        case E_GAMEINPUTACTIONS_GUI_RSHOULDER:
             SendStateEvent("TOGGLE_RIGHT");            // CN_SETTINGS(8) -> ON_PLAY(12)
             break;
 
@@ -469,15 +456,15 @@ namespace BrnGui
 
             switch (liAction)
             {
-            case KI_ACTION_MENU_UP:
+            case E_GAMEINPUTACTIONS_GUI_UP:
                 mMenuComponent.HighlightPrevious();    // menu vtable +0x38
                 break;
 
-            case KI_ACTION_MENU_DOWN:
+            case E_GAMEINPUTACTIONS_GUI_DOWN:
                 mMenuComponent.HighlightNext();        // menu vtable +0x34
                 break;
 
-            case KI_ACTION_SELECT:
+            case E_GAMEINPUTACTIONS_GUI_SELECT:
                 // `lbz r11, 0xE5(r31) ; extsb ; cmplwi 6` -- the compare is UNSIGNED after
                 // the sign-extend, so the "no highlight" -1 falls to the default arm.
                 switch (mMenuComponent.miHighlightedIndex)
@@ -560,7 +547,7 @@ namespace BrnGui
         {
             switch (liEventId)
             {
-            case KI_EVENT_CONTROLLER_INPUT:
+            case KI_EVENT_CONTROLLER_INPUT_PRESSED:
                 HandleControllerInput(lpEvent);
                 break;
 

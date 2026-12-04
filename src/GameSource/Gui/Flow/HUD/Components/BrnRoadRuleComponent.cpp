@@ -20,6 +20,7 @@
 #include "GameSource/Gui/Flow/Shared/FlaptComponents/BrnGuiFlaptComponentUtils.h" // AttachToTextFieldComponent
 #include "GameSource/Gui/Flow/Shared/FlaptComponents/BrnGuiFlaptRoadSignIconComponent.h" // FlaptRoadSignIconComponent
 #include "SharedClasses/StreetData/BrnStreetData.h"                    // KI_INVALID_ROAD_INDEX (dword_820A766C)
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 
 // ============================================================================
 // BrnGui::RoadRuleComponent -- reconstructed from BURNOUT_X360_ARTIST.XEX.
@@ -145,7 +146,6 @@ namespace
 
     // The EXIT road's CgsID (the X360 builds the literal inline in GetRoadSignColour
     // @0x82422A80; same constant as the road-sign component's special case).
-    const CgsID KID_ROAD_EXIT = 0x684561A168000000ULL;
 
     // CgsStringUtils.h:55 -- the X360's inlined fixed-buffer string copy: measure,
     // assert "String too long: ", strncpy 32. Reproduced as the file-local helper the

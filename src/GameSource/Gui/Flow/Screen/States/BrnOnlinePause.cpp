@@ -17,6 +17,8 @@
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                           // GuiOverlayRequest, GuiEventActivateCrashNav, GuiFlow
 #include "GameSource/Gui/BrnGuiShared.h"                                  // gGuiResourceIdentifier
 #include "GameSource/Gui/SatNav/BrnGuiTracker.h"                          // GuiTracker::ClearTracker
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
+#include "GameSource/Input/GameInputActions.h"
 
 namespace BrnGui
 {
@@ -43,23 +45,12 @@ namespace BrnGui
     {
         typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;   // mpInGuiEventQueue's real type
 
-        const s32 KI_CHANNEL_GUI_OUT      = 40;
-        const s32 KI_CHANNEL_GUI_INTERNAL = 42;
 
         // The in-queue events Update dispatches on (the maiEventToObserve set).
-        const s32 KI_EVENT_CONTROLLER_INPUT     = 6;
-        const s32 KI_EVENT_NETWORK_DISCONNECTED = 44;
-        const s32 KI_EVENT_GUI_CACHE            = 64;
-        const s32 KI_EVENT_OVERLAY_COMPLETE     = 189;
         const s32 KI_EVENT_ROUND_FINISHED       = 320;
         const s32 KI_EVENT_LEAVE_GAME           = 322;
 
         // The controller actions HandleControllerInput reacts to (payload word +4 of event 6).
-        const s32 KI_ACTION_MENU_UP   = 41;
-        const s32 KI_ACTION_MENU_DOWN = 42;
-        const s32 KI_ACTION_BACK      = 45;
-        const s32 KI_ACTION_SELECT    = 49;
-        const s32 KI_ACTION_BACK_ALT  = 50;
 
         // The menu rows (KAPC_PAUSE_OPTION_STRING_IDS order).
         const s32 KI_OPTION_CONTINUE     = 0;
@@ -69,7 +60,6 @@ namespace BrnGui
         // The out-queue ids: car control on/off, show/hide HUD, the leave-game-confirmed
         // request and the front-end-screen-closed record.
         const s32 KI_GUI_EVENT_CAR_CONTROL_CHANGE = 65;
-        const s32 KI_GUI_EVENT_SHOW_HIDE_HUD      = 148;
         const s32 KI_GUI_EVENT_LEAVE_GAME         = 250;
         const s32 KI_GUI_EVENT_SCREEN_CLOSED      = 533;
 
@@ -82,11 +72,8 @@ namespace BrnGui
         // "ON_PAUSE", the same id as maResourceTuplesToLoad[0]); level 3. OnLeave unbinds the
         // level with the empty name.
         const s32         KI_RESOURCE_ID_ONLINE_PAUSE = 169;
-        const s32         KI_APT_MOVIE_LEVEL          = 3;
-        const char* const KPC_NO_MOVIE_NAME           = "";
 
         // The menu component's apt id argument (no parent, unset id).
-        const u64 KU_NO_APT_ID = 0xFFFFFFFFull;
     }
 
     // Subscribe, start loading the screen, hide the HUD (internal channel), stand the crash
@@ -160,7 +147,7 @@ namespace BrnGui
                     break;
                 }
 
-                case KI_EVENT_CONTROLLER_INPUT:
+                case KI_EVENT_CONTROLLER_INPUT_PRESSED:
                     HandleControllerInput(lpEvent);
                     break;
 
@@ -261,12 +248,12 @@ namespace BrnGui
             reinterpret_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
         switch (lpControllerEvent->miButtonId)
         {
-            case KI_ACTION_BACK:
-            case KI_ACTION_BACK_ALT:
+            case E_GAMEINPUTACTIONS_GUI_START:
+            case E_GAMEINPUTACTIONS_GUI_CANCEL:
                 SendStateEvent("GO_BACK");
                 break;
 
-            case KI_ACTION_SELECT:
+            case E_GAMEINPUTACTIONS_GUI_SELECT:
                 switch (mPauseOptions.GetHighlightedIndex())
                 {
                     case KI_OPTION_CONTINUE:
@@ -295,11 +282,11 @@ namespace BrnGui
                 }
                 break;
 
-            case KI_ACTION_MENU_UP:
+            case E_GAMEINPUTACTIONS_GUI_UP:
                 mPauseOptions.HighlightPrevious();
                 break;
 
-            case KI_ACTION_MENU_DOWN:
+            case E_GAMEINPUTACTIONS_GUI_DOWN:
                 mPauseOptions.HighlightNext();
                 break;
 

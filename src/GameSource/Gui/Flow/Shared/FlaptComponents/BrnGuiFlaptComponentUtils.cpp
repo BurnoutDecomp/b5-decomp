@@ -24,6 +24,7 @@
 #include "GameSource/Gui/Flapt/BrnFlaptTextFieldRef.h"   // BrnFlapt::TextFieldRef
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"  // CgsCore::SnPrintf
 #include "GameShared/GameClasses/Core/CgsAssert.h"       // CGS_ASSERT
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 
 namespace BrnGui
 {
@@ -33,7 +34,6 @@ namespace BrnGui
 
     // Longest composite component key formatted on the stack (127 usable chars +
     // the hard NUL terminator written at index 127).
-    static const s32 KI_COMPONENT_PATH_LENGTH = 128;
 
     // @ 0x8241CE78 ---------------------------------------------------------------
     // Resolve the apt movie component keyed "<lpcParentName>_<lpcComponentName>"

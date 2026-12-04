@@ -12,6 +12,7 @@
 #include "rw/math/vpu/vector2_operation.h"          // rw::math::vpu::Magnitude (SnapToLocation cpp:405)
 
 #include <cmath>                                    // ::fabsf (ApplyZoom's zoom-delta test)
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 
 // BrnGui::MainMapComponent - the sat-nav main-map screen component bodies.
 //
@@ -90,7 +91,6 @@ namespace BrnGui
         const f32 KF_WORLD_RECT_ASPECT = 1.7777778f;
         // The GuiAudioTriggerEvent action enum every menu/map cue in the family uses
         // (X360 `li r4, 7` at every Construct call site).
-        const s32 KI_AUDIO_ACTION_MENU_CUE = 7;
 
         // ---- ApplyZoom's animation constants, ALL read from the raw image ----------------
         // (scratch/postfx_step9_final/envfix/work/image.bin, file offset = VA - 0x82000000,

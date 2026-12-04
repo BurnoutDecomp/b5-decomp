@@ -8,6 +8,7 @@
 #include "GameSource/Gui/BrnGuiCache.h"                                   // BrnGui::GuiCache
 #include "GameSource/Gui/BrnGuiShared.h"                                  // gGuiResourceIdentifier / E_GUI_RESOURCEID_APT_CREDITS
 #include "GameShared/GameClasses/Sound/Playback/CgsCommon.h"              // CgsSound::Playback::Name::MakeHash
+#include "GameSource/Input/GameInputActions.h"
 
 CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventWrapper<CgsGui::GuiEventPlayMusicOnMenuStream, 40>) == 20),
               "X360 channel-40 menu-music record is {8,23,12}+8");
@@ -68,7 +69,6 @@ namespace
 
     // The controller action sub-id that advances the credits (payload word +4 of action
     // event 6; the same sub-id BrnBootLegal names KI_ACTION_STOP).
-    const s32 KI_ACTION_ADVANCE_CREDITS = 49;
 
     // The apt movie level the running credits bind.
     const s32   KI_CREDITS_MOVIE_LEVEL = 3;
@@ -210,7 +210,7 @@ void Credits::UpdateRunning()
         {
             const s32 liAction =
                 *reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(lpEvent) + 4);
-            if (liAction == KI_ACTION_ADVANCE_CREDITS)
+            if (liAction == E_GAMEINPUTACTIONS_GUI_SELECT)
                 SendStateEvent("ADVANCE");
         }
 

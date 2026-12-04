@@ -103,5 +103,10 @@ namespace BrnGui
         EAwardTypes                  meActualPayback;            // +0xDC
         ::EActiveRaceCarIndex        meVictimRaceCarIndex;       // +0xE0
         BrnGui::HelpItem             mHelpItem;                  // +0xE4
+
+    private:
+        static const char* KAPC_AWARD_STRINGS[4];   // DWARF BrnPaybackComponent.cpp:29
+        static const BrnGui::PaybackComponent::EAwardTypes KAE_PAYBACKS_TO_AWARD_TYPE[4];   // DWARF BrnPaybackComponent.cpp:41
+        static const char* msacHelpItemInstanceName;   // DWARF BrnPaybackComponent.cpp:54
     };
 }

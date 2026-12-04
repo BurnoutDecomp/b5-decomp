@@ -18,6 +18,7 @@
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                          // GuiAudioTriggerEvent
 
 #include <cstring>   // std::memcpy
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 
 namespace BrnGui
 {
@@ -63,8 +64,6 @@ namespace BrnGui
 
     namespace
     {
-        const char* const KAC_EMPTY = "";
-        const s32 KI_CHANNEL_GUI_OUT = 40;
 
         // The menu cue this component raises when the list SCROLLS (see HandleInput).
         // The X360 posts it through OutputGuiEvent<GuiAudioTriggerEvent> @0x82436890,

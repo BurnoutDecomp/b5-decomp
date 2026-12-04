@@ -16,6 +16,8 @@
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                           // GuiEventActivateCrashNav
 #include "GameSource/Gui/BrnGuiDemangledEventTypes.h"                     // GuiEventShowHideHud (id 148)
 #include "GameSource/Gui/BrnGuiVideoEvents.h"                             // GuiEventPlayVideo / GuiEventStopVideo
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
+#include "GameSource/Input/GameInputActions.h"
 
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnVideo.cpp"
 
@@ -26,26 +28,20 @@ namespace
     // The state IN-queue is an 18KB variable event queue (VariableEventQueue<18432,16>).
     typedef CgsModule::VariableEventQueue<18432, 16> VideoInQueue;
 
-    const s32 KI_CHANNEL_GUI_OUT      = 40;
-    const s32 KI_CHANNEL_GUI_INTERNAL = 42;
 
     // The two input events this state handles.
     const s32 KI_EVENT_CONTROLLER_ACTION = 6;
-    const s32 KI_EVENT_VIDEO_FINISHED    = 510;
 
     // The controller action (payload word +4 of event 6) that skips the movie.
-    const s32 KI_ACTION_SKIP_VIDEO = 49;
 
     // OnLeave unbinds the apt movie by re-issuing PlayAptMovie with the empty name.
-    const char* const KPC_NO_MOVIE_NAME = "";
-    const s32         KI_MOVIE_LEVEL    = 3;
 
     // { 1, 533, 12 }: the "front-end screen closed" record. The console leaves the payload
     // word unwritten.
-    struct GuiEventScreenClosed : public CgsGui::GuiEvent<533>
+    struct GuiEventScreenClosed_Video : public CgsGui::GuiEvent<533>
     {
 
-        GuiEventScreenClosed() {}
+        GuiEventScreenClosed_Video() {}
     };
 }
 
@@ -115,7 +111,7 @@ void Video::Update()
         {
             const CgsGui::GuiEventControllerInputPressed* lpControllerEvent =   // DWARF :117
                 reinterpret_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
-            if (lpControllerEvent->miButtonId == KI_ACTION_SKIP_VIDEO)
+            if (lpControllerEvent->miButtonId == E_GAMEINPUTACTIONS_GUI_SELECT)
             {
                 GuiEventStopVideo lStopVideoEvent;
                 lStopVideoEvent.mVideo.Prepare();
@@ -130,7 +126,7 @@ void Video::Update()
             lActivateCrashNav.muParam = 0;
             mpStateInterface->OutputGuiEvent(lActivateCrashNav);
 
-            GuiEventScreenClosed lScreenClosed;
+            GuiEventScreenClosed_Video lScreenClosed;
             mpStateInterface->OutputGuiEvent(lScreenClosed);
 
             SendStateEvent("GO_BACK");

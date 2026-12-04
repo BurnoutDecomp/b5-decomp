@@ -6,6 +6,7 @@
 #include "GameSource/Gui/BrnGuiVideoEvents.h"                             // BrnGui::GuiEventPlayVideo (508)
 #include "GameSource/Gui/BrnGuiCache.h"                                    // GuiCache::GetTime (the EA-logo dwell)
 #include "GameSource/Gui/BrnGuiShared.h"                                   // gGuiResourceIdentifier (the marketing screen name)
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"                     // KI_EVENT_GUI_CACHE / KI_EVENT_VIDEO_FINISHED
 #include "GameSource/Game/BrnGameModule.hpp"                          // gpBurnoutGame (soft-reboot query)
 #include "GameShared/GameClasses/Core/CgsAssert.h"                     // CGS_ASSERT
 #include "GameShared/GameClasses/Sound/Playback/CgsCommon.h"               // CgsSound::Playback::Name::MakeHash (the video sound name)
@@ -28,23 +29,12 @@ namespace BrnGui
 {
     namespace
     {
-        // X360 boot GUI event ids (BootVideos::Update 0x82478778).
-        const s32 KI_EVENT_CACHE_READY    = 64;    // the boot resource/cache is ready
-        const s32 KI_EVENT_VIDEO_FINISHED = 510;   // 0x1FE: a video finished playing (MovieManager -> state)
-
-        // The events this state observes (registered in OnEnter).
-        const s32 KAI_OBSERVED_EVENTS[] = { KI_EVENT_CACHE_READY, KI_EVENT_VIDEO_FINISHED, 6, 21 };
-        const s32 KI_NUM_OBSERVED_EVENTS = 4;
-
         typedef CgsModule::VariableEventQueue<18432, 16> BootInQueue;
 
 
         // The boot GUI sub-ids/channels the X360 uses (BootVideos::Update @0x82478778).
-        const s32 KI_EVENT_APT_TRIGGER    = 21;    // Apt trigger (kind + unique id + component-name pointer)
         const s32 KI_EVENT_VIDEO_TICK     = 6;     // per-tick video notification (sub-id 49 = skip request)
         const s32 KI_VIDEO_TICK_SKIP_SUB  = 49;    // payload+4 == 49 -> the player asked to stop
-        const s32 KI_CHANNEL_GUI_OUT      = 40;
-        const s32 KI_CHANNEL_VIEW_STATE   = 41;
         const f32 KF_EA_LOGO_MIN_DWELL    = 4.5f;  // flt_8205ABF4 -- the EA logo cannot be skipped sooner
 
         // The X360 payload of a GuiEventPlayVideo carries THREE things (boot audit F-P8b-5): the 64-bit
@@ -53,6 +43,10 @@ namespace BrnGui
         // allocator down between the two logos. ID::HashString ends `clrldi r3,r11,32`, so the id is
         // zero-extended (EAFranchise, 0xF4DE3E5C, has bit 31 set). Update builds each event in line, as DWARF does.
     }
+
+    // The events this state observes (registered in OnEnter): DWARF BrnBootVideos.cpp:35 / :43.
+    const s32 BootVideos::maiEventToObserve[4] = { KI_EVENT_GUI_CACHE, KI_EVENT_VIDEO_FINISHED, 6, 21 };
+    const s32 BootVideos::miNumEventsObserved = 4;
 
     void BootVideos::Construct(CgsID liId, CgsFsm::ScriptedFsm* lpFsm)
     {
@@ -73,7 +67,7 @@ namespace BrnGui
         // No null guard (ARTIST calls straight through). The id-20 record is the header-inline
         // StopLoadingScreen; then the DWARF lClearScreen (cpp:100): black clear ON under the
         // loading screen's hide fade, so the logo fades in from black.
-        mpStateInterface->RegisterForEvents(KAI_OBSERVED_EVENTS, KI_NUM_OBSERVED_EVENTS);
+        mpStateInterface->RegisterForEvents(maiEventToObserve, miNumEventsObserved);
         mpStateInterface->StopLoadingScreen();
         CgsGui::GuiEventClearScreenSet lClearScreen;
         lClearScreen.meClearScreen = CgsGui::GuiEventClearScreenSet::E_CLEAR_SCREEN_ACTIVE;
@@ -87,7 +81,7 @@ namespace BrnGui
     // level 1; the old "unresolved -> unposted" FLAG is paid off).
     void BootVideos::OnLeave()
     {
-        mpStateInterface->UnRegisterForEvents(KAI_OBSERVED_EVENTS, KI_NUM_OBSERVED_EVENTS);
+        mpStateInterface->UnRegisterForEvents(maiEventToObserve, miNumEventsObserved);
         mpStateInterface->PlayAptMovie("", 1);   // {8,18,12,"",1} @0x82478D60-A8
     }
 
@@ -141,7 +135,7 @@ namespace BrnGui
                 case KI_EVENT_VIDEO_TICK:
                 case KI_EVENT_APT_TRIGGER:
                     break;
-                case KI_EVENT_CACHE_READY:
+                case KI_EVENT_GUI_CACHE:
                 {
                     // Boot resource/cache ready -> latch the cache (the dwell clock lives on it) and
                     // play the EA logo with the keep-memory byte set. DWARF :196 lpCacheEvent, :219
@@ -178,7 +172,7 @@ namespace BrnGui
             {
                 switch (liEventId)
                 {
-                case KI_EVENT_CACHE_READY:
+                case KI_EVENT_GUI_CACHE:
                 case KI_EVENT_VIDEO_TICK:
                 case KI_EVENT_APT_TRIGGER:
                     break;
@@ -216,7 +210,7 @@ namespace BrnGui
             {
                 switch (liEventId)
                 {
-                case KI_EVENT_CACHE_READY:
+                case KI_EVENT_GUI_CACHE:
                     break;
                 case KI_EVENT_VIDEO_TICK:
                     // @0x82478B0C-48 -- the EA logo may only be skipped once it has been up for
@@ -262,7 +256,7 @@ namespace BrnGui
             {
                 switch (liEventId)
                 {
-                case KI_EVENT_CACHE_READY:
+                case KI_EVENT_GUI_CACHE:
                 case KI_EVENT_VIDEO_TICK:
                     break;
                 case KI_EVENT_APT_TRIGGER:

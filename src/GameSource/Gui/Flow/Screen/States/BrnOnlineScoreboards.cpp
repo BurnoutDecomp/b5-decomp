@@ -2,6 +2,8 @@
 // scratchpad/waveI/scoreboards_rodata.txt) and the constructor.
 #include "GameSource/Gui/Flow/Screen/States/BrnOnlineScoreboards.h"
 #include <xtl.h>   // XMemSet
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
+#include "GameSource/Input/GameInputActions.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnOnlineScoreboards.cpp"
 namespace BrnGui
 {
@@ -56,8 +58,6 @@ namespace BrnGui
     namespace
     {
         // ---- AddEvent channels (the out-queue selector word) --------------------------
-        const s32 KI_CHANNEL_GUI_OUT = 40;   // X360 `li r5, 0x28`
-        const s32 KI_APT_MOVIE_LEVEL = 3;
         // ---- apt view-state names (rodata literals) ------------------------------------
         // Every component transition on this screen is pushed down the one "apt_Transition"
         // channel (aAptTransition_1 -- the same string all three call sites load).
@@ -81,19 +81,10 @@ namespace BrnGui
         // committed twins (BrnOnlineGameRoomPlayerInfo_wH_08.cpp, BrnOnlineGameOptions
         // group 02): 0x25/0x26/0x29/0x2A are ROW moves, 0x27/0x28/0x2B/0x2C are toggle-
         // VALUE moves.
-        const s32 KI_ACTION_MENU_MOVE_A   = 0x25;   // '%'  row-move family
-        const s32 KI_ACTION_MENU_MOVE_B   = 0x26;   // '&'  row-move family
-        const s32 KI_ACTION_ITEM_MOVE_A   = 0x27;   // '\'' value-move family
-        const s32 KI_ACTION_ITEM_MOVE_B   = 0x28;   // '('  value-move family
-        const s32 KI_ACTION_MENU_PREVIOUS = 0x29;   // ')'  row-move family
-        const s32 KI_ACTION_MENU_NEXT     = 0x2A;   // '*'  row-move family
-        const s32 KI_ACTION_ITEM_PREVIOUS = 0x2B;   // '+'  value-move family
-        const s32 KI_ACTION_ITEM_NEXT     = 0x2C;   // ','  value-move family
 
         // The GuiAudioTriggerEvent::meAction value every menu cue in the GUI flow uses
         // (X360 `li r4, 7`). FLAG: the action enum's name is not in the recovered DWARF
         // slice.
-        const s32 KI_AUDIO_ACTION_MENU_CUE = 7;
 
         // The two audio labels the X360 selects between (rodata literals).
 
@@ -107,7 +98,6 @@ namespace BrnGui
         // the X360 wire words are the payload size and the id 457. This view restores them
         // without forking the payload type (BrnOnlineGameRoomPlayerInfo_wH_08.cpp carries
         // the identical view).
-        const u32 KU_WIRE_ID_AUDIO_TRIGGER = 457;   // X360 `li r11, 0x1C9`
 
         typedef CgsGui::GuiEventOut<GuiAudioTriggerEvent> GuiAudioTriggerWire;
 
@@ -183,17 +173,17 @@ namespace BrnGui
 
         switch (leGameInputAction)
         {
-            case KI_ACTION_MENU_MOVE_A:
-            case KI_ACTION_MENU_MOVE_B:
-            case KI_ACTION_MENU_PREVIOUS:
-            case KI_ACTION_MENU_NEXT:
+            case E_GAMEINPUTACTIONS_GUI_DPAD_UP:
+            case E_GAMEINPUTACTIONS_GUI_DPAD_DOWN:
+            case E_GAMEINPUTACTIONS_GUI_UP:
+            case E_GAMEINPUTACTIONS_GUI_DOWN:
                 lpcLabel = "MenuToggleDefault";
                 break;
 
-            case KI_ACTION_ITEM_MOVE_A:
-            case KI_ACTION_ITEM_MOVE_B:
-            case KI_ACTION_ITEM_PREVIOUS:
-            case KI_ACTION_ITEM_NEXT:
+            case E_GAMEINPUTACTIONS_GUI_DPAD_LEFT:
+            case E_GAMEINPUTACTIONS_GUI_DPAD_RIGHT:
+            case E_GAMEINPUTACTIONS_GUI_LEFT:
+            case E_GAMEINPUTACTIONS_GUI_RIGHT:
                 lpcLabel = "MenuItemToggleDefault";
                 break;
 
@@ -248,7 +238,6 @@ namespace BrnGui
         // ---- observed wire ids ---------------------------------------------------------
         // The only in-queue id UpdateRunning acts on; every other observed event is handled
         // by UpdatePermanent, which the owning Update() runs alongside this pump.
-        const s32 KI_EVENT_CONTROLLER_PRESSED = 6;
 
         // A leaderboard page is this many rows, so a page step lands the highlight on the
         // far end of the page that is coming in (both pagers `cmpwi cr6, r9, 8`).
@@ -341,7 +330,7 @@ namespace BrnGui
              lpEvent != 0;
              liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
         {
-            if (liEventId == KI_EVENT_CONTROLLER_PRESSED)
+            if (liEventId == KI_EVENT_CONTROLLER_INPUT_PRESSED)
             {
                 if (mbUsingFilters)
                 {
@@ -396,7 +385,6 @@ namespace BrnGui
 
         // The GuiCache handoff event: id 64, maiEventToObserve[5]. Its payload is the bare
         // cache pointer (the queue delivers header-stripped payloads).
-        const s32 KI_EVENT_GUI_CACHE = 64;
     }
 
     // ---- ClearExpectedComponent @ 0x82486928 (DWARF cpp:420) ----------------------
@@ -836,7 +824,6 @@ namespace BrnGui
         // An earlier draft of this banner claimed they were absent from the DWARF slice --
         // that was false; do not reinstate it.
         const s32 KI_EVENT_TIME_INFO                        = 26;
-        const s32 KI_EVENT_NETWORK_DISCONNECTED             = 44;
         const s32 KI_EVENT_SCOREBOARD_CATEGORY_LIST         = 116;
         const s32 KI_EVENT_SCOREBOARD_INDEX_LIST            = 117;
         const s32 KI_EVENT_SCOREBOARD_VARIATION_LIST        = 118;
@@ -1235,7 +1222,7 @@ namespace BrnGui
         // at the pad id and the pressed-button id is the second word (X360 `lwz r11, 4(r27)`).
         // DWARF names the parameter of this handler `const GuiEventControllerInputPressed*`;
         // that type has no committed home yet, so the two words it carries are viewed locally.
-        struct ControllerInputPayload : public CgsModule::Event
+        struct ControllerInputPayload_OnlineScoreboards : public CgsModule::Event
         {
             s32 miPadId;     // +0x00
             s32 miButtonId;  // +0x04
@@ -1270,8 +1257,8 @@ namespace BrnGui
         // that is lowered to the static text. Non-fatal: the body reads the event either way.
         CGS_ASSERT_STREAM_AT(lpEvent, "Invalid event sent to OnlineScoreboards::HandleControllerInput", CGS_ARTIST_FILE, 761);
 
-        const ControllerInputPayload* lpControllerEvent =
-            reinterpret_cast<const ControllerInputPayload*>(lpEvent);
+        const ControllerInputPayload_OnlineScoreboards* lpControllerEvent =
+            reinterpret_cast<const ControllerInputPayload_OnlineScoreboards*>(lpEvent);
 
         switch (lpControllerEvent->miButtonId)
         {
@@ -1428,7 +1415,7 @@ namespace BrnGui
         const s32 KI_LIST_NAME_LENGTH = 31;
 
         // Controller event payload: the action id rides in the second word.
-        struct ControllerButtonPayload : public CgsModule::Event
+        struct ControllerButtonPayload_OnlineScoreboards : public CgsModule::Event
         {
             s32 miDevice;     // +0x00
             s32 miButtonId;   // +0x04
@@ -1640,7 +1627,7 @@ namespace BrnGui
     {
         CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid event sent to OnlineScoreboards::HandleControllerInput", CGS_ARTIST_FILE, 872);
 
-        const s32 leAction = static_cast<const ControllerButtonPayload*>(lpEvent)->miButtonId;
+        const s32 leAction = static_cast<const ControllerButtonPayload_OnlineScoreboards*>(lpEvent)->miButtonId;
 
         switch (leAction)
         {

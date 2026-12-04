@@ -164,5 +164,18 @@ namespace BrnGui
 
         GuiCache*                mpGuiCache;
         BrnProgression::Profile* mpProfile;
+
+    private:
+        static const char KAC_LICENSE_COMPONENT_NAME[12];   // DWARF BrnCompletedGame.cpp:46
+        static const char KAC_PHOTO_COMPONENT_NAME[15];   // DWARF BrnCompletedGame.cpp:47
+        static const char KAC_UPGRADE_ANIM_NAME[18];   // DWARF BrnCompletedGame.cpp:49
+        static const char KAC_UPGRADE_TEXTFIELD_NAME[19];   // DWARF BrnCompletedGame.cpp:50
+        static const char KAC_CARS_ANIM_NAME[18];   // DWARF BrnCompletedGame.cpp:52
+        static const char KAC_CARS_TEXTFIELD_NAME[19];   // DWARF BrnCompletedGame.cpp:53
+        static const f32 KF_NEXT_STEP_DURATION;   // DWARF BrnCompletedGame.cpp:56
+        static const f32 KF_CARS_UNLOCKED_DURATION;   // DWARF BrnCompletedGame.cpp:57
+        static const f32 KF_FINAL_UPGRADED_DURATION;   // DWARF BrnCompletedGame.cpp:58
+        static const f32 KF_LICENSE_TICK_UP_DURATION;   // DWARF BrnCompletedGame.cpp:59
+        static const f32 KF_BACKGROUND_HEADSTART;   // DWARF BrnCompletedGame.cpp:60
     };
 }

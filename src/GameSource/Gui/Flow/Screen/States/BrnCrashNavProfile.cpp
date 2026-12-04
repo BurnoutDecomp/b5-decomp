@@ -36,23 +36,16 @@
 #include "GameSource/Gui/BrnGuiCache.h"                                   // BrnGui::GuiCache
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                           // BrnGui::GuiFlow
 #include "GameSource/Gui/BrnGuiShared.h"                                  // gGuiResourceIdentifier (the apt movie name)
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
+#include "GameSource/Input/GameInputActions.h"
 
 namespace BrnGui
 {
     namespace
     {
         // ---- observed event ids -- exactly the three Update dispatches on ------------
-        const s32 KI_EVENT_CONTROLLER_INPUT = 6;    // controller action (sub-id at payload +0x04)
-        const s32 KI_EVENT_APT_TRIGGER      = 21;   // apt-movie trigger
-        const s32 KI_EVENT_GUI_CACHE        = 64;   // per-frame cache event (GuiCache* payload)
 
         // ---- controller action ids (the action event's payload word at +0x04) -------
-        const s32 KI_ACTION_MENU_UP   = 0x29;   // 41 -> MenuComponent HighlightPrevious
-        const s32 KI_ACTION_MENU_DOWN = 0x2A;   // 42 -> MenuComponent HighlightNext
-        const s32 KI_ACTION_SELECT    = 0x31;   // 49 GUI_SELECT
-        const s32 KI_ACTION_CANCEL    = 0x32;   // 50 GUI_CANCEL
-        const s32 KI_ACTION_TOGGLE_L  = 0x36;   // 54 -> "TOGGLE_LEFT"
-        const s32 KI_ACTION_TOGGLE_R  = 0x37;   // 55 -> "TOGGLE_RIGHT"
 
         // ---- the prompt option indices the two-option / one-option prompts take -----
         const u32 KU_MESSAGE_CHOICE_FIRST  = 0;
@@ -62,18 +55,12 @@ namespace BrnGui
         // than re-spelled: the recovered load reads gGuiResourceIdentifier[140] ==
         // "BrnCrashNavProfile", and 140 is also maResourceTuplesToLoad[0].muId below.
         const s32 KI_RESOURCE_ID_PROFILE = 140;
-        const s32 KI_APT_DISPLAY_LEVEL   = 3;
 
 
         // The two localisation keys ShowMenu pushes into the rows, in highlight order.
-        const char* KAPC_PROFILE_MENU_TEXT[CrashNavProfile::KI_NUM_MENU_ITEMS] =
-        {
-            "$PROFILE_MENU_SAVE", "$PROFILE_MENU_LOAD"
-        };
 
         // The 32-bit -1 zero-extended into the 64-bit apt-id slot, i.e. the group's
         // "no id" value -- the same spelling the sibling crash-nav states use.
-        const u64 KU_INVALID_APT_ID = 0xFFFFFFFFull;
 
         // The state's in-event queue is the concrete queue instantiation the flow drains.
         typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
@@ -81,17 +68,21 @@ namespace BrnGui
         // The event-64 payload view (the queue delivers the header-stripped payload).
 
         // The event-6 payload view: the action sub-id rides in the payload's +0x04 word.
-        struct ControllerButtonPayload : public CgsModule::Event
+        struct ControllerButtonPayload_CrashNavProfile : public CgsModule::Event
         {
             s32 miPadId;      // +0x00
             s32 miButtonId;   // +0x04
         };
     }
+    const char* CrashNavProfile::KAPC_PROFILE_MENU_TEXT[2] = {
+            "$PROFILE_MENU_SAVE", "$PROFILE_MENU_LOAD"
+        };
+
 
     // ---- static data ---------------------------------------------------------------
     const s32 CrashNavProfile::maiEventToObserve[3] =
     {
-        KI_EVENT_CONTROLLER_INPUT, KI_EVENT_APT_TRIGGER, KI_EVENT_GUI_CACHE
+        KI_EVENT_CONTROLLER_INPUT_PRESSED, KI_EVENT_APT_TRIGGER, KI_EVENT_GUI_CACHE
     };
     const s32 CrashNavProfile::miNumEventsObserved = 3;
 
@@ -204,41 +195,41 @@ namespace BrnGui
     void CrashNavProfile::HandleControllerInput(const CgsModule::Event* lpEvent)
     {
         const s32 liAction =
-            reinterpret_cast<const ControllerButtonPayload*>(lpEvent)->miButtonId;
+            reinterpret_cast<const ControllerButtonPayload_CrashNavProfile*>(lpEvent)->miButtonId;
 
         switch (liAction)
         {
         // Case order as ARTIST lays the arms out (0x824B7C2C TOGGLE_LEFT, 0x824B7C4C TOGGLE_RIGHT, then
         // UP / DOWN / SELECT / CANCEL).
-        case KI_ACTION_TOGGLE_L:
+        case E_GAMEINPUTACTIONS_GUI_LSHOULDER:
             if (meState == E_STATE_MAIN)
             {
                 SendStateEvent("TOGGLE_LEFT");
             }
             break;
 
-        case KI_ACTION_TOGGLE_R:
+        case E_GAMEINPUTACTIONS_GUI_RSHOULDER:
             if (meState == E_STATE_MAIN)
             {
                 SendStateEvent("TOGGLE_RIGHT");
             }
             break;
 
-        case KI_ACTION_MENU_UP:
+        case E_GAMEINPUTACTIONS_GUI_UP:
             if (meState == E_STATE_MAIN)
             {
                 mProfileMenuComponent.HighlightPrevious();
             }
             break;
 
-        case KI_ACTION_MENU_DOWN:
+        case E_GAMEINPUTACTIONS_GUI_DOWN:
             if (meState == E_STATE_MAIN)
             {
                 mProfileMenuComponent.HighlightNext();
             }
             break;
 
-        case KI_ACTION_SELECT:
+        case E_GAMEINPUTACTIONS_GUI_SELECT:
             if (meState == E_STATE_MAIN)
             {
                 // The highlighted row IS the task: row 0 saves, row 1 loads, anything
@@ -273,7 +264,7 @@ namespace BrnGui
             }
             break;
 
-        case KI_ACTION_CANCEL:
+        case E_GAMEINPUTACTIONS_GUI_CANCEL:
             if (meState == E_STATE_MAIN)
             {
                 SendStateEvent("GO_BACK");
@@ -326,7 +317,7 @@ namespace BrnGui
         {
             switch (liEventId)
             {
-            case KI_EVENT_CONTROLLER_INPUT:
+            case KI_EVENT_CONTROLLER_INPUT_PRESSED:
                 HandleControllerInput(lpEvent);
                 break;
 

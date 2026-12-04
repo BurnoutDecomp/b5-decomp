@@ -49,7 +49,7 @@
 // ⚠ 8 -> 9 IS A CONTROLLER PRESS. The PC input bridge used to deliver the accept as action
 // 45 rather than the console's 49 GUI_SELECT, which parked this state in PHOTOBOOTH forever
 // (boot-measured). That is fixed at the source now -- CgsInputPadsPC's KA_BINDINGS -- and the
-// compensating 45 arm this file carried is deleted; see the note at KI_ACTION_CONFIRM below.
+// compensating 45 arm this file carried is deleted; see the note at E_GAMEINPUTACTIONS_GUI_SELECT below.
 // ===================================================================================
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnIntro.cpp"
 #include "GameSource/Gui/Flow/Screen/States/BrnIntro.h"
@@ -75,6 +75,8 @@
 
 #include <cstring>   // std::strcmp (the X360 inlines the apt-trigger name compares)
 #include <cstddef>   // offsetof (the x64 payload-offset word of the voice-over record)
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
+#include "GameSource/Input/GameInputActions.h"
 
 namespace BrnGui
 {
@@ -144,9 +146,6 @@ namespace BrnGui
     namespace
     {
         // ---- observed / posted event ids ------------------------------------------
-        const s32 KI_EVENT_CONTROLLER        = 6;
-        const s32 KI_EVENT_APT_TRIGGER       = 21;
-        const s32 KI_EVENT_GUI_CACHE         = 64;
         const s32 KI_EVENT_PROFILE           = 350;
         const s32 KI_EVENT_VOICEOVER_STARTED = 466;
         const s32 KI_EVENT_VOICEOVER_STOPPED = 467;
@@ -155,8 +154,6 @@ namespace BrnGui
         // Controller action sub-ids (the action event's payload word @+4). Roles from
         // Intro's own switch: 49 confirms, 50 backs out. Same producer vocabulary the
         // committed BrnPauseScreen / BrnInGame slices use.
-        const s32 KI_ACTION_CONFIRM = 49;
-        const s32 KI_ACTION_BACK    = 50;
         // + ROOT CAUSE FIXED ELSEWHERE, COMPENSATING ARM DELETED (input-vocabulary wave,
         // 2026-08-29). The local `KI_ACTION_CONFIRM_PC` (45) used to sit here because
         // KA_BINDINGS bound the accept key to 45 GUI_START rather than 49 GUI_SELECT. Both
@@ -167,8 +164,6 @@ namespace BrnGui
         // console's own id and 50 GUI_CANCEL (Escape / pad B) reaches PhotoBoothComponent::
         // Cancel for the first time on PC.
 
-        const s32 KI_CHANNEL_GUI_OUT      = 40;  // GuiEventOut
-        const s32 KI_CHANNEL_GUI_INTERNAL = 42;  // internal/HUD-component channel
 
         // The two fly-by commands the intro hands the director through
         // BrnGame::BrnGameModule::BridgeGuiToDirector (@0x823CBF70 on X360; case 477 sets
@@ -203,7 +198,7 @@ namespace BrnGui
         // ---- in-queue payload views (the queue delivers the header-stripped payload;
         //      the committed consumer idiom -- see BrnInGame.cpp) ---------------------
 
-        struct GuiEventProfilePointer : public CgsModule::Event
+        struct GuiEventProfilePointer_Intro : public CgsModule::Event
         {
             BrnProgression::Profile* mpProfile;
         };
@@ -546,9 +541,9 @@ namespace BrnGui
         {
             switch (liEventType)
             {
-            case KI_EVENT_CONTROLLER:
+            case KI_EVENT_CONTROLLER_INPUT_PRESSED:
                 // X360: virtual dispatch through vtable slot 9.
-                HandleControllerInput(lpEvent, KI_EVENT_CONTROLLER);
+                HandleControllerInput(lpEvent, KI_EVENT_CONTROLLER_INPUT_PRESSED);
                 break;
 
             case KI_EVENT_APT_TRIGGER:
@@ -618,7 +613,7 @@ namespace BrnGui
             case KI_EVENT_PROFILE:
                 if (mpProfile == 0)
                 {
-                    mpProfile = reinterpret_cast<const GuiEventProfilePointer*>(lpEvent)->mpProfile;
+                    mpProfile = reinterpret_cast<const GuiEventProfilePointer_Intro*>(lpEvent)->mpProfile;
                     mpProfile->SetLicenceIssuedDateAsNow();
                     mLicenseComponent.SetProfilePointer(mpProfile);
                     mPhotoBoothComponent.SetProfilePointer(mpProfile);
@@ -688,7 +683,7 @@ namespace BrnGui
     {
         CGS_ASSERT_AT(lpEvent != 0, "lpEvent", CGS_ARTIST_FILE, 704);   // cpp:704
 
-        if (leEventType != KI_EVENT_CONTROLLER)
+        if (leEventType != KI_EVENT_CONTROLLER_INPUT_PRESSED)
             return;
 
         switch (meIntroState)
@@ -709,7 +704,7 @@ namespace BrnGui
             // "press A to skip the intro video" path, kept because the console kept it.
             const s32 liVideoAction =
                 reinterpret_cast<const GuiEventControllerAction*>(lpEvent)->miAction;
-            if (liVideoAction == KI_ACTION_CONFIRM)
+            if (liVideoAction == E_GAMEINPUTACTIONS_GUI_SELECT)
             {
                 GuiEventStopVideo lStopVideo;
                 lStopVideo.mVideo.Prepare();
@@ -743,11 +738,11 @@ namespace BrnGui
             const s32 liAction =
                 reinterpret_cast<const GuiEventControllerAction*>(lpEvent)->miAction;
 
-            if (liAction == KI_ACTION_CONFIRM)
+            if (liAction == E_GAMEINPUTACTIONS_GUI_SELECT)
             {
                 lbAdvance = mPhotoBoothComponent.Select();
             }
-            else if (liAction == KI_ACTION_BACK)
+            else if (liAction == E_GAMEINPUTACTIONS_GUI_CANCEL)
             {
                 lbAdvance = mPhotoBoothComponent.Cancel();
             }

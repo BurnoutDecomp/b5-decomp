@@ -14,6 +14,7 @@
 #include "GameSource/Gui/Flow/Screen/States/Shared/BrnScreenShared.h"     // GetSplashScreenIDForGameMode (+ GsmIO::EGameModeType)
 #include "GameSource/GameState/Progression/BrnProfile.h"                  // BrnProgression::Profile::GetIsNewProfile (the intro gate)
 #include "GameSource/Input/GameInputActions.h"                       // EGameInputActions (the controller action vocabulary)
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 
 // BrnGui::InGame -- reconstructed from BURNOUT_X360_ARTIST.XEX (addresses in the
 // header). The SCREEN flow's in-game root state: it owns the pause / main-map /
@@ -42,10 +43,7 @@ namespace BrnGui
 
         // ---- observed-event ids (roles from the Update dispatch / assert strings; the
         //      full 30-entry registered table is the static below) ----------------------
-        const s32 KI_EVENT_CONTROLLER          = 6;    // controller action (sub-id @+4)
         const s32 KI_EVENT_PAD_DISCONNECTED    = 9;    // per-frame pad-disconnect tick
-        const s32 KI_EVENT_GUI_CACHE           = 64;   // per-frame cache event (GuiCache* payload)
-        const s32 KI_EVENT_OVERLAY_COMPLETE    = 189;  // GuiOverlayCompleteEvent payload
         const s32 KI_EVENT_NETWORK_SPLASH      = 269;  // GuiEventNetworkSplashEvent payload
         const s32 KI_EVENT_PERFORM_MENU_OPTION = 284;  // GuiEventPerformOnlineMainMenuOption payload
 
@@ -56,11 +54,6 @@ namespace BrnGui
         //      here -- a local invention. The ROLE was right (Back opens the map) but the id
         //      is E_GAMEINPUTACTIONS_GUI_BACK, and that misnomer is part of why the PC
         //      binding table went years without a Back button. -------------------------
-        const s32 KI_ACTION_GUI_START         = E_GAMEINPUTACTIONS_GUI_START;         // 45 -> driver details
-        const s32 KI_ACTION_GUI_BACK          = E_GAMEINPUTACTIONS_GUI_BACK;          // 46 -> main map
-        const s32 KI_ACTION_GUI_LSHOULDER     = E_GAMEINPUTACTIONS_GUI_LSHOULDER;     // 54 -> suppress a pending next-track
-        const s32 KI_ACTION_GUI_RSHOULDER     = E_GAMEINPUTACTIONS_GUI_RSHOULDER;     // 55 -> arm the next-EA-track debounce
-        const s32 KI_ACTION_GUI_EVENT_DETAILS = E_GAMEINPUTACTIONS_GUI_EVENT_DETAILS; // 58 -> open the event map
 
         const f32 KF_EA_TRAX_DEBOUNCE = 0.3f;   // flt_82066050 (.rodata, 0x3E99999A)
 
@@ -75,9 +68,6 @@ namespace BrnGui
         // CgsNetwork::EServerInterfaceError enumerator name is not recovered.
         const s32 KI_SERVER_ERROR_LOBBY_DISCONNECT_D = 19;
 
-        const s32 KI_CHANNEL_GUI_OUT      = 40;  // GuiEventOut
-        const s32 KI_CHANNEL_VIEW_STATE   = 41;  // GuiOutViewState
-        const s32 KI_CHANNEL_GUI_INTERNAL = 42;  // internal/HUD-component channel
 
         // DWARF GuiEventNetworkSplashEvent::ESplashState (BrnGuiEventTypeDefs.h:5462);
         // local until that header's TU grows the event type.
@@ -90,7 +80,7 @@ namespace BrnGui
         // ---- in-queue payload views (the queue delivers the header-stripped payload;
         //      same idiom as BrnGuiOverlaysDirector.cpp's notification views) -----------
 
-        struct GuiEventProfilePointer : public CgsModule::Event   // event 350 payload
+        struct GuiEventProfilePointer_InGame : public CgsModule::Event   // event 350 payload
         {
             BrnProgression::Profile* mpProfile;
         };
@@ -152,15 +142,15 @@ namespace BrnGui
 
         // The OutputGuiEvent<BrnGui::GuiOverlayRequest> wire record (@0x82436BE0):
         // { 288, 184, 16, <pad>, the 288-byte request }, channel 40, 304 bytes.
-        struct GuiOverlayRequestWire
+        struct GuiOverlayRequestWire_InGame
         {
             GuiOverlayRequest mRequest;   // the OutputGuiEvent payload
-            GuiOverlayRequestWire() {}
+            GuiOverlayRequestWire_InGame() {}
         };
 
         void PostOverlayRequest(CgsGui::StateInterface* lpInterface, const char* lpcOverlayId)
         {
-            GuiOverlayRequestWire lWire;
+            GuiOverlayRequestWire_InGame lWire;
             lWire.mRequest.Construct(lpcOverlayId);
             lpInterface->OutputGuiEvent(lWire.mRequest);
         }
@@ -221,7 +211,7 @@ namespace BrnGui
     const s32 InGame::maiEventToObserve[30] =
     {
         2,                              // per-frame tick (ignored)
-        KI_EVENT_CONTROLLER,            // 6
+        KI_EVENT_CONTROLLER_INPUT_PRESSED,            // 6
         KI_EVENT_PAD_DISCONNECTED,      // 9
         50,                             // invite join go-ahead -> ENTER_GAME
         44,                             // network in-game failed -> "OnLostConn"
@@ -387,24 +377,24 @@ namespace BrnGui
             reinterpret_cast<const u8*>(lpEvent) + 4);
         switch (liAction)
         {
-        case KI_ACTION_GUI_START:
+        case E_GAMEINPUTACTIONS_GUI_START:
             PauseGame(true, true);
             break;
 
-        case KI_ACTION_GUI_BACK:
+        case E_GAMEINPUTACTIONS_GUI_BACK:
             PauseGame(true, false);
             break;
 
-        case KI_ACTION_GUI_LSHOULDER:
+        case E_GAMEINPUTACTIONS_GUI_LSHOULDER:
             mfTimeToDisableNextEATrack = KF_EA_TRAX_DEBOUNCE;
             break;
 
-        case KI_ACTION_GUI_RSHOULDER:
+        case E_GAMEINPUTACTIONS_GUI_RSHOULDER:
             if (mfTimeUntilNextEATrack <= 0.0f)
                 mfTimeUntilNextEATrack = KF_EA_TRAX_DEBOUNCE;
             break;
 
-        case KI_ACTION_GUI_EVENT_DETAILS:
+        case E_GAMEINPUTACTIONS_GUI_EVENT_DETAILS:
             OpenEventMap();
             break;
 
@@ -771,7 +761,7 @@ namespace BrnGui
             case KI_EVENT_GUI_CACHE:     // consumed by pass 1
                 break;
 
-            case KI_EVENT_CONTROLLER:
+            case KI_EVENT_CONTROLLER_INPUT_PRESSED:
                 if (!mpGuiCache->IsPreparingForInvite() &&
                     !mpGuiCache->IsPerformInviteReceived())
                 {
@@ -945,7 +935,7 @@ namespace BrnGui
                 break;
 
             case 350:  // the profile object arrives by pointer
-                mpProfile = reinterpret_cast<const GuiEventProfilePointer*>(lpEvent)->mpProfile;
+                mpProfile = reinterpret_cast<const GuiEventProfilePointer_InGame*>(lpEvent)->mpProfile;
                 break;
 
             case 373:  // rival event finished

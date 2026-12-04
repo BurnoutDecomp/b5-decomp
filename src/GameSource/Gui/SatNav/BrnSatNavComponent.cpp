@@ -32,6 +32,7 @@
 #include <cmath>     // sinf/cosf (the XMMatrixRotationY fold)
 
 #include <cstring>   // strncmp / memset
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 
 namespace BrnGui
 {
@@ -53,7 +54,6 @@ namespace
 
     // The sat-nav GUI event ids this component consumes (the X360 RecvEvent branch
     // table @0x82457DBC: base 21 + offsets 0/178/179/192).
-    const s32 KI_EVENT_APT_TRIGGER    = 21;
     const s32 KI_EVENT_SATNAV_DATA    = 199;
     const s32 KI_EVENT_SATNAV_PARAMS  = 200;
     const s32 KI_EVENT_SHOW_HIDE      = 213;

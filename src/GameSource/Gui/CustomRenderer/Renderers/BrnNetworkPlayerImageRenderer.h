@@ -225,6 +225,9 @@ namespace BrnGui
         s32  miClearTexturesFrameCount;     // +0x2E8
         bool mbRenderTexture;               // +0x2EC
         bool mbUseDefaultTexture;           // +0x2ED
+
+    private:
+        static u32 muNumResourcesToLoad;   // DWARF BrnNetworkPlayerImageRenderer.cpp:45
     };
     CGS_STATIC_ASSERT((sizeof(NetworkPlayerImageRenderer) == 0x2F0), "ARTIST network player image renderer");
 }

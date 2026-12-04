@@ -50,6 +50,8 @@
 #include "GameSource/Gui/SatNav/BrnMapIconManager.h"                      // BrnGui::MapIconManager
 
 #include <cstring>   // std::memcpy (the id-457 audio re-post)
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
+#include "GameSource/Input/GameInputActions.h"
 
 namespace BrnGui
 {
@@ -62,7 +64,6 @@ namespace BrnGui
         // ---- AddEvent channels (the out-queue selector word) ------------------------
         // Same legend as BrnCrashNavMap_wJ_08.cpp: 40 == OutputGuiEvent, 41 ==
         // OutputViewState, 42 == OutputInternalState.
-        const s32 KI_CHANNEL_GUI_EVENT = 40;
 
         // ---- the state input queue --------------------------------------------------
         // CgsGui::State::mpInGuiEventQueue is an opaque InputBuffer::GuiEventQueue*; the
@@ -86,16 +87,6 @@ namespace BrnGui
         // (0x824CCAFC..0x824CCB1C), so the ids are 43..57. Names are the DWARF
         // EGameInputActions spellings (references/DecFIGS/dwarfdump/GameSource/Input/
         // GameInputActions.h:24) -- see scratch/mainmenu_wave/s3_input.md §1.1.
-        const s32 KI_ACTION_GUI_LEFT      = 43;
-        const s32 KI_ACTION_GUI_RIGHT     = 44;
-        const s32 KI_ACTION_GUI_START     = 45;
-        const s32 KI_ACTION_GUI_SELECT    = 49;
-        const s32 KI_ACTION_GUI_CANCEL    = 50;
-        const s32 KI_ACTION_GUI_OPTION0   = 51;
-        const s32 KI_ACTION_GUI_LSHOULDER = 54;
-        const s32 KI_ACTION_GUI_RSHOULDER = 55;
-        const s32 KI_ACTION_GUI_LTRIGGER  = 56;
-        const s32 KI_ACTION_GUI_RTRIGGER  = 57;
 
         // ---- the FSM script events this screen sends --------------------------------
         // X360 rodata aGoBack / aToggleLeft / aToggleRight.
@@ -136,7 +127,7 @@ namespace BrnGui
         const f32 KF_ACTIVE_LANDMARKS_T = 1.0f;
 
         // The X360 assert-site file string, verbatim (aGamesourceGuiF_xx).
-        const char KAC_ASSERT_FILE[] =
+        const char KAC_ASSERT_FILE_CrashNavMapMain[] =
             "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnCrashNavMapMain.cpp";
 
         // ---- in-queue payload view --------------------------------------------------
@@ -453,7 +444,7 @@ namespace BrnGui
 
         switch (liAction)
         {
-        case KI_ACTION_GUI_LEFT:      // 43 -- legend previous
+        case E_GAMEINPUTACTIONS_GUI_LEFT:      // 43 -- legend previous
             // `lwz r11, 0x38(r31) ; cmpwi 2` -- +56 is meMapState, 2 is E_MAPSTATE_LEGEND.
             if (meMapState == E_MAPSTATE_LEGEND)
             {
@@ -461,20 +452,20 @@ namespace BrnGui
             }
             break;
 
-        case KI_ACTION_GUI_RIGHT:     // 44 -- legend next
+        case E_GAMEINPUTACTIONS_GUI_RIGHT:     // 44 -- legend next
             if (meMapState == E_MAPSTATE_LEGEND)
             {
                 mCrashNavLegend.HighlightNext();
             }
             break;
 
-        case KI_ACTION_GUI_START:     // 45
-        case KI_ACTION_GUI_CANCEL:    // 50 -- both exit the map and resume the world
+        case E_GAMEINPUTACTIONS_GUI_START:     // 45
+        case E_GAMEINPUTACTIONS_GUI_CANCEL:    // 50 -- both exit the map and resume the world
             PostExitToInGame(mpStateInterface);
             SendStateEvent("GO_BACK");
             break;
 
-        case KI_ACTION_GUI_SELECT:    // 49 -- flip the road panel between the score modes
+        case E_GAMEINPUTACTIONS_GUI_SELECT:    // 49 -- flip the road panel between the score modes
             // `clrlwi r11, r3, 24 ; cmplwi 1` -- an explicit compare against 1 on the
             // returned byte, not a truthiness test.
             if (mCrashNavPanel.ToggleRoadPanelScores())
@@ -483,7 +474,7 @@ namespace BrnGui
             }
             break;
 
-        case KI_ACTION_GUI_OPTION0:   // 51 -- gamercard for the highlighted road-rule friend
+        case E_GAMEINPUTACTIONS_GUI_OPTION0:   // 51 -- gamercard for the highlighted road-rule friend
             // Five nested gates, in the console's order (0x824CCD18..0x824CCD84):
             //   mCrashNavPanel.mePanelType == E_PANEL_ROADSIGN   (`lwz 0x770` == 1760+0x90)
             //   mpLockedIconName != 0                            (`lwz 0x608C` == 24716)
@@ -508,15 +499,15 @@ namespace BrnGui
             }
             break;
 
-        case KI_ACTION_GUI_LSHOULDER: // 54 -- tab left across the CrashNav screens
+        case E_GAMEINPUTACTIONS_GUI_LSHOULDER: // 54 -- tab left across the CrashNav screens
             SendStateEvent("TOGGLE_LEFT");
             break;
 
-        case KI_ACTION_GUI_RSHOULDER: // 55 -- tab right
+        case E_GAMEINPUTACTIONS_GUI_RSHOULDER: // 55 -- tab right
             SendStateEvent("TOGGLE_RIGHT");
             break;
 
-        case KI_ACTION_GUI_LTRIGGER:  // 56 -- hold to zoom the map out
+        case E_GAMEINPUTACTIONS_GUI_LTRIGGER:  // 56 -- hold to zoom the map out
             if (mpGuiCache != 0)
             {
                 // `lbz r11, 0x4B49(cache)` -- the cache high-definition byte. SET picks
@@ -545,7 +536,7 @@ namespace BrnGui
             }
             break;
 
-        case KI_ACTION_GUI_RTRIGGER:  // 57 -- inspect the hovered event icon
+        case E_GAMEINPUTACTIONS_GUI_RTRIGGER:  // 57 -- inspect the hovered event icon
             {
                 // `lwz r11, 0x6094(r31)` (+24724 muHoveredEventID) -> the stack payload
                 // AND `stw r11, 0x609C(r31)` (+24732 muInspectingEventID).
@@ -587,7 +578,7 @@ namespace BrnGui
         // A switch: ARTIST tests 56 first and branches to that arm placed last (0x824CCDA8).
         switch (liAction)
         {
-        case KI_ACTION_GUI_LTRIGGER:          // 56
+        case E_GAMEINPUTACTIONS_GUI_LTRIGGER:          // 56
         {
             mMainMapComponent.SetZoom(MainMapComponent::E_ZOOMFACTOR_MEDIUM,
                                       KF_MAP_ZOOM_UNUSED_CUSTOM, false);
@@ -608,7 +599,7 @@ namespace BrnGui
             meCursorMode = E_CURSORMODE_SELECTING_ICONS;   // `li r11, 1 ; stw 0x5F50`
             break;
         }
-        case KI_ACTION_GUI_RTRIGGER:     // 57
+        case E_GAMEINPUTACTIONS_GUI_RTRIGGER:     // 57
         {
             // `stw r30(=0), 0x609C(r31)` -- clear muInspectingEventID FIRST, then post
             // the same { 4, 558, 12, 0 } record on channel 41 and again on channel 42.

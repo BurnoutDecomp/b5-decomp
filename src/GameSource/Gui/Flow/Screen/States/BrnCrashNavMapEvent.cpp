@@ -88,6 +88,7 @@
 #include "SharedClasses/Progression/BrnRace.h"                            // BrnProgression::Race (== GuiCache::PresetRace)
 
 #include <cstring>   // std::memset (the empty tracker record)
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 
 namespace BrnGui
 {
@@ -95,7 +96,6 @@ namespace BrnGui
     {
         // The out-queue selector word (40 == OutputGuiEvent), same legend as
         // BrnCrashNavMap_wJ_08.cpp.
-        const s32 KI_CHANNEL_GUI_EVENT = 40;
 
         // The wire id OnEnter posts alongside the crash-nav deactivate: { 1, 141, 12 }
         // ch 40, 16 bytes (`li r11, 0x8D` @0x824CC748). FLAG consumer-named: 141 has no
@@ -108,7 +108,7 @@ namespace BrnGui
         const s32 KI_EVENT_CRASHNAV_DONE = 533;     // 0x215
 
         // The X360 assert-site file string, verbatim.
-        const char KAC_ASSERT_FILE[] =
+        const char KAC_ASSERT_FILE_CrashNavMapEvent[] =
             "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnCrashNavMapEvent.cpp";
 
         // ---- the state input queue --------------------------------------------------
@@ -121,15 +121,10 @@ namespace BrnGui
         // ---- the wire ids Update's own walk dispatches on ---------------------------
         // Read from the console's compare chain. Both are members of maiEventToObserve
         // below, so they are ids this state is registered for.
-        const s32 KI_EVENT_CONTROLLER_INPUT_PRESSED = 6;     // registered; see the fenced arm
-        const s32 KI_EVENT_KEYBOARD_RESPONSE        = 142;   // 0x8E
-        const s32 KI_EVENT_OVERLAY_COMPLETE         = 189;   // 0xBD
 
         // ---- the GUI ACTION ids the fenced bring-up arm looks at --------------------
         // Names are the recovered EGameInputActions spellings, the same table
         // CrashNavMapMain's input map switches on.
-        const s32 KI_ACTION_GUI_START  = 45;
-        const s32 KI_ACTION_GUI_CANCEL = 50;
 
         // SetEventData's upper bound, named by its own assert string
         // ("lAcceptEventStart.muNumLandmarks <= KI_MAX_LANDMARKS_IN_MODE"); the console
@@ -329,7 +324,7 @@ namespace BrnGui
 
         if (mpGuiCache->GetGuiTracker() == 0)
         {
-            CGS_FAIL_STREAM_AT("Invalid tracker pointer", KAC_ASSERT_FILE, 616);
+            CGS_FAIL_STREAM_AT("Invalid tracker pointer", KAC_ASSERT_FILE_CrashNavMapEvent, 616);
         }
 
         // The console re-loads mpGuiCache and derefs the tracker AFTER the assert -- an
@@ -353,7 +348,7 @@ namespace BrnGui
     {
         if (mpGuiCache == 0)
         {
-            CGS_FAIL_STREAM_AT("Invalid cache in CrashNavMapEvent::HandleControllerInput", KAC_ASSERT_FILE, 635);
+            CGS_FAIL_STREAM_AT("Invalid cache in CrashNavMapEvent::HandleControllerInput", KAC_ASSERT_FILE_CrashNavMapEvent, 635);
         }
 
         CGS_ASSERT_AT(mpGuiCache->GetNumPresetRaces() > 0,
@@ -420,7 +415,7 @@ namespace BrnGui
     {
         if (mpGuiCache == 0)
         {
-            CGS_FAIL_STREAM_AT("Invalid cache in CrashNavMapEvent::SetTracker", KAC_ASSERT_FILE, 532);
+            CGS_FAIL_STREAM_AT("Invalid cache in CrashNavMapEvent::SetTracker", KAC_ASSERT_FILE_CrashNavMapEvent, 532);
         }
 
         u8 luNumLandmarks = 0;
@@ -479,7 +474,7 @@ namespace BrnGui
 
         if (mpGuiCache->GetGuiTracker() == 0)
         {
-            CGS_FAIL_STREAM_AT("Invalid tracker pointer", KAC_ASSERT_FILE, 573);
+            CGS_FAIL_STREAM_AT("Invalid tracker pointer", KAC_ASSERT_FILE_CrashNavMapEvent, 573);
         }
 
         mpGuiCache->GetGuiTracker()->RecEvent(
@@ -524,7 +519,7 @@ namespace BrnGui
             GuiEventUpdateSatNav::SatNavIconInfo lLandmarkInfo;             // cpp:466
             mpGuiCache->GetLandmarkInfoFromIndex(mpGuiCache->GetCurrentLandmarkIndex(),
                                                  &lLandmarkInfo);           // cpp:465
-            CGS_FAIL_AT("I was really hoping we weren't using this - IWL", KAC_ASSERT_FILE, 474);
+            CGS_FAIL_AT("I was really hoping we weren't using this - IWL", KAC_ASSERT_FILE_CrashNavMapEvent, 474);
             break;
         }
 

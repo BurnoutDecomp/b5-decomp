@@ -144,5 +144,10 @@ namespace BrnGui
         bool                    mbWaitingForRoute;        // +0x5A0C
         bool                    mbEditingNewCheckpoint;   // +0x5A0D
         bool                    mbRouteEdited;            // +0x5A0E
+
+    private:
+        static const s32 maiEventToObserve[10];   // DWARF BrnOnlineSelectRoute.cpp:34
+        static const f32 KF_EVENT_ICON_FADE_TIME;   // DWARF BrnOnlineSelectRoute.cpp:83
+        static const f32 KF_SECONDS_ROUND_VALUE;   // DWARF BrnOnlineSelectRoute.cpp:84
     };
 }

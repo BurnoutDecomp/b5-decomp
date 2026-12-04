@@ -12,6 +12,7 @@
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"                          // CgsDev::Log::gpDebugPrint (the [junction-panel] diag)
 #include <cstring>                                                                  // std::strncpy / std::memset (the ticker wire)
 #include <stdlib.h>                                                                 // getenv (the [junction-panel] diag guard)
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 
 // BrnGui::JunctionInfoComponent -- the in-race junction/event-start HUD panel,
 // reconstructed from BURNOUT_X360_ARTIST.XEX. COMPLETE as of 2026-08-25: all ten ledger
@@ -26,7 +27,6 @@ namespace BrnGui
 {
     namespace
     {
-        const s32 KI_CHANNEL_GUI_OUT = 40;   // GuiEventOut (the OutputGuiEvent channel)
 
         // The 0x818-byte custom ticker message + its GuiEvent<537> wire header -- the
         // TU-local model of BrnGui::GuiEventTickerCustomMessage's on-queue record (the
@@ -40,8 +40,6 @@ namespace BrnGui
         // {1,0,1,0} seed.
         struct GuiTickerCustomMessagePayload537
         {
-            static const s32 KI_MAX_NUM_STRINGS   = 4;
-            static const s32 KI_MAX_STRING_LENGTH = 512;
 
             s32  maiStringTypes[KI_MAX_NUM_STRINGS];                       // +0x000
             char maacStrings[KI_MAX_NUM_STRINGS][KI_MAX_STRING_LENGTH];    // +0x010

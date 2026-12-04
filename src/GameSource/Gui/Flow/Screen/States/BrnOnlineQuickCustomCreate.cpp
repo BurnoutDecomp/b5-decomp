@@ -30,6 +30,7 @@
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                           // GuiEventActivateCrashNav, GuiFlow
 #include "GameSource/Gui/BrnGuiShared.h"                                  // gGuiResourceIdentifier
 #include "GameSource/Input/GameInputActions.h"                            // EGameInputActions
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 
 namespace BrnGui
 {
@@ -68,34 +69,26 @@ namespace BrnGui
     {
         typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;   // mpInGuiEventQueue's real type
 
-        const s32 KI_CHANNEL_GUI_OUT = 40;
 
-        const s32 KI_EVENT_CONTROLLER_INPUT       = 6;
-        const s32 KI_EVENT_NETWORK_DISCONNECTED   = 44;
-        const s32 KI_EVENT_GUI_CACHE              = 64;
         const s32 KI_EVENT_COLLISION_WORLD        = 493;
 
         // The movie UpdateLoadResources plays: the screen's own package.
         const u32 KU_MAIN_MENU_MOVIE_RESOURCE = 173;
-        const s32 KI_APT_MOVIE_LEVEL          = 3;
-        const char* const KPC_EMPTY_STRING    = "";
 
-        const u64 KU64_NO_APT_ID = 0xFFFFFFFFull;   // the menu's "no apt id" (32-bit -1, zero-extended)
+        const u64 KU64_NO_APT_ID_OnlineQuickCustomCreate = 0xFFFFFFFFull;   // the menu's "no apt id" (32-bit -1, zero-extended)
 
 
 
         // The ticker line, by the kind of online game being joined; ticker string type 2.
-        const s32  KI_TICKER_STRING_TYPE      = 2;
 
         // The guide: system notification areas, the sign-in states, the "UI closed" notice
         // and the invite-accepted notice; the sign-in panel shows one pane, online-enabled
         // profiles only.
         const unsigned long long KU64_NOTIFY_AREA_SYSTEM = 1;
-        const u32 KU_SIGNIN_UI_PANES                     = 1;
         const u32 KU_SIGNIN_UI_ONLINE_ENABLED_ONLY       = 2;
 
         // ---- in-queue payload views (the queue hands out the header-stripped payload) ----
-        struct ControllerButtonPayload : public CgsModule::Event
+        struct ControllerButtonPayload_OnlineQuickCustomCreate : public CgsModule::Event
         {
             s32 miPadId;      // +0x00
             s32 miButtonId;   // +0x04 (the input action id)
@@ -105,11 +98,11 @@ namespace BrnGui
         // { 2072, 537, 12, the ticker message }, channel 40, 2084 bytes.
         typedef CgsGui::GuiEventOut<GuiEventTickerCustomMessage> GuiEventTickerCustomMessageWire;
         // { 2, 536, 12, <two zero bytes> }, channel 40, 16 bytes.
-        typedef CgsGui::GuiEventOut<GuiEventTickerClearMessages> GuiEventTickerClearMessagesWire;
+        typedef CgsGui::GuiEventOut<GuiEventTickerClearMessages> GuiEventTickerClearMessagesWire_OnlineQuickCustomCreate;
 
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiEventActivateCrashNav>) == 20), "activate-crashnav record is 20 bytes");
         CGS_STATIC_ASSERT((sizeof(GuiEventTickerCustomMessageWire) == 2084), "ticker record is 2084 bytes");
-        CGS_STATIC_ASSERT((sizeof(GuiEventTickerClearMessagesWire) == 16), "ticker-clear record is 16 bytes");
+        CGS_STATIC_ASSERT((sizeof(GuiEventTickerClearMessagesWire_OnlineQuickCustomCreate) == 16), "ticker-clear record is 16 bytes");
     }
 
     // ================================================================================
@@ -120,7 +113,7 @@ namespace BrnGui
         mpStateInterface->RegisterForEvents(maiEventToObserve, miNumEventsObserved);
 
         mMainMenuComponent.Construct(KAC_MAIN_MENU_COMPONENT, mpStateInterface,
-                                     E_MAIN_MENU_OPTIONS_COUNT, 0, KU64_NO_APT_ID);
+                                     E_MAIN_MENU_OPTIONS_COUNT, 0, KU64_NO_APT_ID_OnlineQuickCustomCreate);
         mNewNewsAnimation.Construct(KAC_NEW_NEWS_ANIMATION_COMPONENT, mpStateInterface, 0);
 
         mpGuiCache      = 0;
@@ -148,7 +141,7 @@ namespace BrnGui
 
         // The console inlines StateInterface::PlayAptMovie here: the empty name at level 3
         // clears the level.
-        mpStateInterface->PlayAptMovie(KPC_EMPTY_STRING, KI_APT_MOVIE_LEVEL);
+        mpStateInterface->PlayAptMovie(KAC_EMPTY, KI_APT_MOVIE_LEVEL);
 
         meInternalState = E_INTERNALSTATE_LEFT;
         mMainMenuComponent.Clear();
@@ -355,7 +348,7 @@ namespace BrnGui
              lpEvent != 0;
              liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
         {
-            if (liEventId == KI_EVENT_CONTROLLER_INPUT)
+            if (liEventId == KI_EVENT_CONTROLLER_INPUT_PRESSED)
             {
                 HandleControllerInputPressed(lpEvent);
             }
@@ -399,7 +392,7 @@ namespace BrnGui
             return;
         }
 
-        const ControllerButtonPayload* lpInput = static_cast<const ControllerButtonPayload*>(lpEvent);
+        const ControllerButtonPayload_OnlineQuickCustomCreate* lpInput = static_cast<const ControllerButtonPayload_OnlineQuickCustomCreate*>(lpEvent);
         switch (lpInput->miButtonId)
         {
         case E_GAMEINPUTACTIONS_GUI_UP:

@@ -40,6 +40,7 @@
 #include "SharedClasses/DataLists/VehicleListEntry.h"                     // BrnResource::VehicleListEntry
 
 #include <cstring>   // std::strstr
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 
 namespace BrnGui
 {
@@ -47,7 +48,6 @@ namespace BrnGui
     {
         // The AddEvent channel every out-queue record below uses (GuiEventOut). Same
         // constant the sibling screen states carry.
-        const s32 KI_CHANNEL_GUI_OUT = 40;
 
         // The state's inbound GUI queue: CgsGui::State holds it as an opaque
         // InputBuffer::GuiEventQueue*, the X360 drains it through
@@ -56,9 +56,6 @@ namespace BrnGui
         typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
 
         // ---- the five observed event ids (maiEventToObserve, dispatched by Update) ------
-        const s32 KI_EVENT_APT_TRIGGER          = 21;
-        const s32 KI_EVENT_COUNTDOWN_TIME       = 82;
-        const s32 KI_EVENT_LOBBY_PLAYER_LIST    = 244;
         const s32 KI_EVENT_VOICE_OVER_STARTED   = 466;
         const s32 KI_EVENT_VOICE_OVER_FINISHED  = 467;
 
@@ -87,7 +84,7 @@ namespace BrnGui
         // ---- in-queue payload views (the queue delivers the header-stripped payload) ----
 
         // Event 82 (online countdown time): one float at +0x00.
-        struct GuiCountdownTimePayload : public CgsModule::Event
+        struct GuiCountdownTimePayload_CarSelectVehicle : public CgsModule::Event
         {
             f32 mfTimeLeft;   // +0x00
         };
@@ -314,7 +311,7 @@ namespace BrnGui
 
             case KI_EVENT_COUNTDOWN_TIME:
                 mOnlineCountdown.SetTimeLeft(
-                    reinterpret_cast<const GuiCountdownTimePayload*>(lpEvent)->mfTimeLeft);
+                    reinterpret_cast<const GuiCountdownTimePayload_CarSelectVehicle*>(lpEvent)->mfTimeLeft);
                 break;
 
             case KI_EVENT_LOBBY_PLAYER_LIST:
@@ -569,11 +566,11 @@ namespace BrnGui
 
         // The two-flag ticker command SetupComponents posts as id 536:
         // { 2, 536, 12, u8 1, u8 0 } on channel 40, 16 bytes.
-        struct GuiTickerFlagsWire536 : public CgsGui::GuiEvent<536>
+        struct GuiTickerFlagsWire536_CarSelectVehicle : public CgsGui::GuiEvent<536>
         {
             u8 mbFlagA;   // +0x0C
             u8 mbFlagB;   // +0x0D
-            GuiTickerFlagsWire536()
+            GuiTickerFlagsWire536_CarSelectVehicle()
                 : mbFlagA(1), mbFlagB(0) {}
         };
     }
@@ -656,7 +653,7 @@ namespace BrnGui
         // artefact; the base is the cache.
         if (mpGuiCache->GetCarSelectTransitionAlreadyShown())
         {
-            GuiTickerFlagsWire536 lTickerFlags;
+            GuiTickerFlagsWire536_CarSelectVehicle lTickerFlags;
             mpStateInterface->OutputGuiEvent(lTickerFlags);
         }
         else
@@ -1109,9 +1106,7 @@ namespace BrnGui
 
         // ---- observed input event kinds (CgsGuiEventTypeDefs.h) ---------------------
         const s32 KI_EVENT_CONTROLLER_DOWN     = 5;
-        const s32 KI_EVENT_CONTROLLER_PRESSED  = 6;
         const s32 KI_EVENT_CONTROLLER_RELEASED = 7;
-        const s32 KI_EVENT_CONTROLLER_AXIS     = 8;
 
         // ---- the five action ids this screen reacts to ------------------------------
         // EGameInputActions now has a home (GameSource/Input/GameInputActions.h); the names
@@ -1119,11 +1114,6 @@ namespace BrnGui
         // "_ALT" ids are the dpad family (39/40 GUI_DPAD_LEFT/RIGHT, the DOWN/RELEASED
         // hold-to-scroll arms) and the plain pair are the generic-nav family (43/44 GUI_LEFT/
         // GUI_RIGHT, the PRESSED single-step arms).
-        const s32 KI_ACTION_CAROUSEL_PREV_ALT = 39;   // 0x27
-        const s32 KI_ACTION_CAROUSEL_NEXT_ALT = 40;   // 0x28
-        const s32 KI_ACTION_CAROUSEL_PREV     = 43;   // 0x2B
-        const s32 KI_ACTION_CAROUSEL_NEXT     = 44;   // 0x2C
-        const s32 KI_ACTION_ACCEPT            = 49;   // 0x31 (EGameInputActions GUI_SELECT)
 
         // ✅ ROOT CAUSE FIXED ELSEWHERE, COMPENSATING ARM DELETED (input-vocabulary wave,
         // 2026-08-29). `KI_ACTION_ACCEPT_PC = 45` used to sit here because KA_BINDINGS bound
@@ -1150,7 +1140,7 @@ namespace BrnGui
         // ---- in-queue payload views (the queue delivers the HEADER-STRIPPED payload) ----
 
         // CgsGui::GuiEventControllerInputDown / ...Pressed / ...Released, minus the header.
-        struct ControllerButtonPayload : public CgsModule::Event
+        struct ControllerButtonPayload_CarSelectVehicle : public CgsModule::Event
         {
             s32 miPadId;      // +0x00
             s32 miButtonId;   // +0x04 (EGameInputActions)
@@ -1188,7 +1178,7 @@ namespace BrnGui
         // record's real home, BrnNetworkModuleOnlineLobbyPlayerStatusInterface.h -- no forked
         // layout here. Identical view to the sibling consumers, BrnCarSelectLivery_wJ_01.cpp:31
         // and BrnOnlineGameRoomPlayerInfo_wH_15.cpp:60.
-        struct GuiEventNetworkLobbyPlayerListPayload
+        struct GuiEventNetworkLobbyPlayerListPayload_CarSelectVehicle
         {
             BrnNetwork::BrnNetworkModuleIO::LobbyPlayerStatusData
                 maPlayers[CarSelectOnlinePlayerList::KI_MAX_PLAYERS];   // +0x000
@@ -1207,21 +1197,21 @@ namespace BrnGui
         // The "activate car select" record HandleLobbyPlayerList's non-host arm posts:
         // { 8, 192, 12, 2, 2 }, channel 40, 20 bytes. Same wire shape (and the same reason for
         // building it by hand rather than through StateInterface::OutputGuiEvent) as
-        // BrnCarSelectMain_wG_01.cpp's GuiEventActivateCarSelect20 -- see the call site.
+        // BrnCarSelectMain_wG_01.cpp's GuiEventActivateCarSelect20_CarSelectVehicle -- see the call site.
         // The two payload words are (ACTION, TYPE), recovered from the consumer
         // GameStateModule::ProcessGameEvents @0x823A0A18 case 94.
-        struct GuiEventActivateCarSelect20 : public CgsGui::GuiEvent<192>
+        struct GuiEventActivateCarSelect20_CarSelectVehicle : public CgsGui::GuiEvent<192>
         {
             u32 muWord0;   // +0x0C -- the ACTION
             u32 muWord1;   // +0x10 -- the TYPE (2 == E_CAR_SELECT_TYPE_ONLINE_EVENT_START)
 
-            GuiEventActivateCarSelect20(u32 luWord0, u32 luWord1)
+            GuiEventActivateCarSelect20_CarSelectVehicle(u32 luWord0, u32 luWord1)
                 : muWord0(luWord0), muWord1(luWord1) {}
-            GuiEventActivateCarSelect20() {}
+            GuiEventActivateCarSelect20_CarSelectVehicle() {}
         };
 
         // The "clear the ticker" command: { 2, 536, 12, u8 1, u8 0 }, channel 40, 16 bytes.
-        // GuiTickerFlagsWire536 is declared above in this translation unit.
+        // GuiTickerFlagsWire536_CarSelectVehicle is declared above in this translation unit.
 
 
 
@@ -1240,10 +1230,8 @@ namespace BrnGui
         // has an opaque twin in BrnGuiDemangledEventTypes.h (`GuiEvent<537>` + a 2060-byte
         // blob) and the two headers are mutually exclusive by construction, so a second
         // definition would be a live ODR fork.
-        struct GuiTickerCustomMessagePayload
+        struct GuiTickerCustomMessagePayload_CarSelectVehicle
         {
-            static const s32 KI_MAX_NUM_STRINGS   = 4;     // AddString's bound (h:391)
-            static const s32 KI_MAX_STRING_LENGTH = 512;   // AddString's strncpy count
 
             s32  maiStringTypes[KI_MAX_NUM_STRINGS];                       // +0x000
             char maacStrings[KI_MAX_NUM_STRINGS][KI_MAX_STRING_LENGTH];    // +0x010
@@ -1270,10 +1258,10 @@ namespace BrnGui
         };
 
         // { 0x818, 537, 12, <the message> }, channel 40, 0x824 bytes.
-        struct GuiTickerCustomMessageWire : public CgsGui::GuiEvent<537>
+        struct GuiTickerCustomMessageWire_CarSelectVehicle : public CgsGui::GuiEvent<537>
         {
-            GuiTickerCustomMessagePayload mMessage;   // +0x0C
-            GuiTickerCustomMessageWire()
+            GuiTickerCustomMessagePayload_CarSelectVehicle mMessage;   // +0x0C
+            GuiTickerCustomMessageWire_CarSelectVehicle()
             {
                 std::memset(&mMessage, 0, sizeof(mMessage));
                 mMessage.maFlags[2] = 1;   // the one non-zero seed (+0x813)
@@ -1302,10 +1290,10 @@ namespace BrnGui
             // A held direction nudges the strip by KC_X_FRAME_CAROUSEL_ADJUST per sample,
             // but only after the press has been seen at least twice (the ref count the
             // PRESSED arm raises), so a single tap does not double-step.
-            const ControllerButtonPayload* lpInput =
-                reinterpret_cast<const ControllerButtonPayload*>(lpEvent);
+            const ControllerButtonPayload_CarSelectVehicle* lpInput =
+                reinterpret_cast<const ControllerButtonPayload_CarSelectVehicle*>(lpEvent);
 
-            if (lpInput->miButtonId == KI_ACTION_CAROUSEL_PREV_ALT)
+            if (lpInput->miButtonId == E_GAMEINPUTACTIONS_GUI_DPAD_LEFT)
             {
                 if (muCarouselControllerLeftPressedRefCount > 1u)
                 {
@@ -1314,7 +1302,7 @@ namespace BrnGui
                         mfCarouselXOffset += KC_X_FRAME_CAROUSEL_ADJUST;
                 }
             }
-            else if (lpInput->miButtonId == KI_ACTION_CAROUSEL_NEXT_ALT)
+            else if (lpInput->miButtonId == E_GAMEINPUTACTIONS_GUI_DPAD_RIGHT)
             {
                 if (muCarouselControllerRightPressedRefCount > 1u)
                 {
@@ -1326,12 +1314,12 @@ namespace BrnGui
             break;
         }
 
-        case KI_EVENT_CONTROLLER_PRESSED:
+        case KI_EVENT_CONTROLLER_INPUT_PRESSED:
         {
-            const ControllerButtonPayload* lpInput =
-                reinterpret_cast<const ControllerButtonPayload*>(lpEvent);
+            const ControllerButtonPayload_CarSelectVehicle* lpInput =
+                reinterpret_cast<const ControllerButtonPayload_CarSelectVehicle*>(lpEvent);
 
-            if (lpInput->miButtonId == KI_ACTION_CAROUSEL_PREV)
+            if (lpInput->miButtonId == E_GAMEINPUTACTIONS_GUI_LEFT)
             {
                 // A fresh press while the strip is still coasting the other way is flushed
                 // out first, one step at a time.
@@ -1355,7 +1343,7 @@ namespace BrnGui
 
                 mCarouselOverviewSelectableGroup.HighlightIndex(2);   // group slot 12
             }
-            else if (lpInput->miButtonId == KI_ACTION_CAROUSEL_NEXT)
+            else if (lpInput->miButtonId == E_GAMEINPUTACTIONS_GUI_RIGHT)
             {
                 if (muCarouselControllerRightPressedRefCount == 0u && mfCarouselXOffsetDecay != 0.0f)
                 {
@@ -1377,7 +1365,7 @@ namespace BrnGui
 
                 mCarouselOverviewSelectableGroup.HighlightIndex(2);
             }
-            else if (lpInput->miButtonId == KI_ACTION_ACCEPT && !IsLoading())
+            else if (lpInput->miButtonId == E_GAMEINPUTACTIONS_GUI_SELECT && !IsLoading())
             {
                 // ⭐ THE VALIDATE PRESS. IsLoading() is dispatched through this class's own
                 // vtable slot +0x2C, so a car change still in flight swallows the press.
@@ -1393,12 +1381,12 @@ namespace BrnGui
         {
             // A release stops the strip: either it starts a final decay step (when there is
             // travel left to unwind and the highlight can still move) or it snaps to rest.
-            const ControllerButtonPayload* lpInput =
-                reinterpret_cast<const ControllerButtonPayload*>(lpEvent);
+            const ControllerButtonPayload_CarSelectVehicle* lpInput =
+                reinterpret_cast<const ControllerButtonPayload_CarSelectVehicle*>(lpEvent);
 
             switch (lpInput->miButtonId)
             {
-            case KI_ACTION_CAROUSEL_PREV_ALT:
+            case E_GAMEINPUTACTIONS_GUI_DPAD_LEFT:
                 if (mfCarouselXOffset != 0.0f && mCarSelector.HighlightPrevious(true))
                     mfCarouselXOffsetDecay = KC_X_FRAME_CAROUSEL_DECAY_ADJUST;
                 else
@@ -1406,7 +1394,7 @@ namespace BrnGui
                 muCarouselControllerLeftPressedRefCount = 0u;
                 break;
 
-            case KI_ACTION_CAROUSEL_NEXT_ALT:
+            case E_GAMEINPUTACTIONS_GUI_DPAD_RIGHT:
                 if (mfCarouselXOffset != 0.0f && mCarSelector.HighlightNext(true))
                     mfCarouselXOffsetDecay = -KC_X_FRAME_CAROUSEL_DECAY_ADJUST;
                 else
@@ -1414,7 +1402,7 @@ namespace BrnGui
                 muCarouselControllerRightPressedRefCount = 0u;
                 break;
 
-            case KI_ACTION_CAROUSEL_PREV:
+            case E_GAMEINPUTACTIONS_GUI_LEFT:
                 // The stick-driven pair only unwind when the axis actually drove them.
                 if (!mbControllerAxisActive)
                     break;
@@ -1426,7 +1414,7 @@ namespace BrnGui
                 mbControllerAxisActive = false;
                 break;
 
-            case KI_ACTION_CAROUSEL_NEXT:
+            case E_GAMEINPUTACTIONS_GUI_RIGHT:
                 if (!mbControllerAxisActive)
                     break;
                 if (mfCarouselXOffset != 0.0f && mCarSelector.HighlightNext(true))
@@ -1525,7 +1513,7 @@ namespace BrnGui
         // comes from a stand-in producer (shape (b) in BrnCarSelectVehicle.h).
 
         {
-            GuiTickerFlagsWire536 lTickerClear;
+            GuiTickerFlagsWire536_CarSelectVehicle lTickerClear;
             mpStateInterface->OutputGuiEvent(lTickerClear);
         }
 
@@ -1534,7 +1522,7 @@ namespace BrnGui
         if (lpVehicleData == 0)
             return;
 
-        GuiTickerCustomMessageWire lTicker;
+        GuiTickerCustomMessageWire_CarSelectVehicle lTicker;
 
         // A livery variant advertises its PARENT car's blurb.
         CgsID lBlurbCarId = lCarId;
@@ -1652,8 +1640,8 @@ namespace BrnGui
             return;
         }
 
-        const GuiEventNetworkLobbyPlayerListPayload* lpPlayerList =
-            reinterpret_cast<const GuiEventNetworkLobbyPlayerListPayload*>(lpEvent);
+        const GuiEventNetworkLobbyPlayerListPayload_CarSelectVehicle* lpPlayerList =
+            reinterpret_cast<const GuiEventNetworkLobbyPlayerListPayload_CarSelectVehicle*>(lpEvent);
 
         if (mpGuiCache->GetOnlineHostGameState() == KI_VEHICLE_CHOICE_HOST_PICKS)
         {

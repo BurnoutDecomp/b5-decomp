@@ -53,6 +53,7 @@
 #include "SharedClasses/DataLists/VehicleListEntry.h"
 #include <cstring>   // strcmp / strstr (HandleAptTriggers' component-name matching)
 #include <cstdlib>   // getenv (the BRN_LOSE_DIAG witness)
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 
 CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventPlayMusicOnMenuStream) == 8),
               "ARTIST menu-music payload is eight bytes");
@@ -134,74 +135,15 @@ namespace BrnGui
         //
         // Getting one of these wrong shows an EMPTY MOVIE rather than an error, so they were
         // read, never guessed.
-        const char* KAC_HELPITEM_NAMES[3] =                    // @0x82F26B10, DWARF cpp:117
-        {
-            "HelpItem1", "HelpItem2", "HelpItem3"
-        };
-        const char* KAC_RESULTS_FRAMES[6] =                    // @0x82F26B1C, DWARF cpp:132
-        {
-            "WinWithDetails",    // E_RESULTS_DETAILED_WIN      = 0
-            "WinWithTargets",    // E_RESULTS_WIN_WITH_TARGETS  = 1
-            "MiscTextPos",       // E_RESULTS_PLAIN_WIN         = 2
-            "LoseWithDetails",   // E_RESULTS_DETAILED_LOSS     = 3
-            "LoseWithTargets",   // E_RESULTS_LOSS_WITH_TARGETS = 4
-            "MiscTextNeg",       // E_RESULTS_PLAIN_LOSS        = 5
-        };
-        const char* KAC_SECOND_RESULTS_FRAMES[3] =             // @0x82F26B34, DWARF cpp:142
-        {
-            "transIn", "transOut", "invisible"
-        };
-        const char* KAC_RANK_TEXT_FRAMES[3] =                  // @0x82F26B40, DWARF cpp:149
-        {
-            "transIn", "transOut", "invisible"
-        };
-        const char* KAC_CAR_TEXT_FRAMES[5] =                   // @0x82F26B4C, DWARF cpp:156
-        {
-            "transIn", "fadeOutText", "fadeInText", "transOut", "invisible"
-        };
-        const char* KAC_NEW_RIVALS_TEXT_FRAMES[6] =            // @0x82F26B60, DWARF cpp:165
-        {
-            "transInIntro", "transOutIntro", "transInName",
-            "transOutName", "transInOutro", "transOutOutro"
-        };
 
         // The SEVENTH table, recovered with the six above and self-evident in a way none of
         // them is: it reads FIRST..EIGHTH in order, and the DWARF declares both
         // `const char*[8] KAC_FINISH_POS_STRINGIDS` and `KI_NUM_FINISH_POS_STRINGS = 8`
         // beside it. SetupComponents indexes it with (miPlayerFinishPosition - 1) and asserts
         // that index against the count, which is a third check on the extent.
-        const s32 KI_NUM_FINISH_POS_STRINGS = 8;                     // DWARF cpp:189
-        const char* KAC_FINISH_POS_STRINGIDS[KI_NUM_FINISH_POS_STRINGS] =  // @0x82F26B78
-        {
-            "HUDMESSAGE_GAME_FINISH_FIRST",   "HUDMESSAGE_GAME_FINISH_SECOND",
-            "HUDMESSAGE_GAME_FINISH_THIRD",   "HUDMESSAGE_GAME_FINISH_FOURTH",
-            "HUDMESSAGE_GAME_FINISH_FIFTH",   "HUDMESSAGE_GAME_FINISH_SIXTH",
-            "HUDMESSAGE_GAME_FINISH_SEVENTH", "HUDMESSAGE_GAME_FINISH_EIGHTH",
-        };
 
         // ---- component names (DWARF cpp:97..128; the image strings, lengths cross-checked
         //      against the DWARF's declared array sizes as described above) -----------------
-        const char KAC_SHUTDOWN_CAR_TEXT_NAME[]             = "CarShutdown";           // [12]
-        const char KAC_SECOND_RESULTS_ICON_NAME[]           = "SecondResultsIcon";     // [18]
-        const char KAC_CAR_UNLOCK_MANUFACTURER_ICON_NAME[]  = "CarUnlockManuIcon_mc";  // [21]
-        const char KAC_CAR_UNLOCK_TEXT_NAME[]               = "CarUnlock";             // [10]
-        const char KAC_CAR_UNLOCK_DESC_NAME[]               = "CarUnlockDescText_cpt"; // [22]
-        const char KAC_CAR_UNLOCK_ICON_NAME[]               = "CarIcon";               // [8]
-        const char KAC_RANK_UP_ICON_NAME[]                  = "RankIcon";              // [9]
-        const char KAC_LICENSE_COMPONENT_NAME[]             = "License_cpt";           // [12]
-        const char KAC_PHOTO_COMPONENT_NAME[]               = "PhotoBooth_cpt";        // [15]
-        const char KAC_LARGE_EVENT_ICON_NAME[]              = "postModeIcon";          // [13]
-        const char KAC_NEW_RIVAL_MANUFACTURER_ICON_NAME[]   = "RivalManuIcon_mc";      // [17]
-        const char KAC_NEW_RIVAL_CAR_TEXT_NAME[]            = "NewRivalModel";         // [14]
-        const char KAC_NEW_RIVAL_DESC_TEXT_NAME[]           = "NewRival";              // [9]
-        const char KAC_NEW_RIVAL_ICON_NAME[]                = "NewRivals";             // [10]
-        const char KAC_NEW_XS_CAR_LARGE_ICON_NAME[]         = "carLargeXs_cpt";        // [15]
-        const char KAC_NEW_RIVAL_CAR_LARGE_ICON_NAME[]      = "carLarge_cpt";          // [13]
-        const char KAC_RESULTS_ICON_NAME[]                  = "Medal";                 // [6]
-        const char KAC_FINISHED_TEXT_NAME[]                 = "Finished";              // [9]
-        const char KAC_TARGET_RESULT_TEXT_NAME[]            = "TargetResult";          // [13]
-        const char KAC_UPGRADE_STATE_ANIMATOR[]             = "mainStateAnimator";     // [18]
-        const char KAC_UPGRADE_TEXTFIELD[]                  = "upgradeTextOne_cpt";    // [19]
 
         // The apt clip HandleAptTriggers drives the licence-upgrade animation on (the X360's
         // aAptTransition_1, shared with HandleControllerInput's "takePhotoOut" post).
@@ -212,29 +154,18 @@ namespace BrnGui
 
         // ---- durations (.rdata floats read at the addresses OnEnter/ResetStateTimer load
         //      them from; DWARF names from BrnOfflineInstantResults.cpp:41..57) -------------
-        const f32 KF_SHOW_LICENSE_PAUSE  = 4.5f;   // flt_82F2740C
         // ARTIST CRT initializer 0x82C54BB0..0x82C54BC8 writes flt_82FB4C10:
         // flt_82F2740C (4.5f) + flt_82065670 (2.0f). The raw BSS zero is not
         // the runtime value: the card appears first, then increments the win two seconds later.
-        const f32 KF_WIN_INCREMENT_PAUSE = KF_SHOW_LICENSE_PAUSE + 2.0f;
 
         // ---- GUI event ids used by name below --------------------------------------------
-        const s32 KI_EVENT_APT_TRIGGER              = 21;
-        const s32 KI_EVENT_CONTROLLER_INPUT_PRESSED = 6;
-        const s32 KI_EVENT_LOAD_NOTIFICATION        = 14;
-        const s32 KI_EVENT_UNLOAD_NOTIFICATION      = 16;
-        const s32 KI_EVENT_GUI_CACHE                = 64;
         const s32 KI_EVENT_SETUP_COMPONENTS         = 307;
-        const s32 KI_EVENT_PROGRESSION_PROFILE      = 350;
-        const s32 KI_EVENT_PERCENTAGE_COMPLETE      = 436;
-        const s32 KI_EVENT_COMPRESSED_STILL_IMAGE   = 569;
 
         // ---- what TriggerExitResults posts on its way out --------------------------------
         // GuiEventLeavePostEvent (292, 0x124) is the post-event TEARDOWN: GuiCache::RecEvent
         // case 292 clears mOfflinePostEventData and drops mbSuppressPostEventPresentation, and
         // BridgeGuiToGameState's case 292 turns it into game event 26.
         // The state-output channel every OutputGuiEvent<T> body passes (`li r5, 0x28`).
-        const s32 KI_CHANNEL_GUI_OUT                = 40;
         // The FSM this screen hands the HUD flow back to. Spelled exactly as the image's
         // literal at the CgsIDCompress call site; BrnGameModule::BridgeGameToGui's stage-5
         // twin spells it "BrnFBFsm", and CgsIDCompress is case-folding, so the two agree.
@@ -247,6 +178,68 @@ namespace BrnGui
         const BrnGuiResourceId KU_RESULTS_MOVIE_RESOURCE = E_GUI_RESOURCEID_APT_PE_INSTANTRESULTS;   // "Results"
         const BrnGuiResourceId KU_PHOTO_MOVIE_RESOURCE   = E_GUI_RESOURCEID_APT_PE_UPGRADERANK;
     }
+    const char* InstantResultsState::KAC_HELPITEM_NAMES[3] = // @0x82F26B10, DWARF cpp:117
+        {
+            "HelpItem1", "HelpItem2", "HelpItem3"
+        };
+    const char* InstantResultsState::KAC_RESULTS_FRAMES[6] = // @0x82F26B1C, DWARF cpp:132
+        {
+            "WinWithDetails",    // E_RESULTS_DETAILED_WIN      = 0
+            "WinWithTargets",    // E_RESULTS_WIN_WITH_TARGETS  = 1
+            "MiscTextPos",       // E_RESULTS_PLAIN_WIN         = 2
+            "LoseWithDetails",   // E_RESULTS_DETAILED_LOSS     = 3
+            "LoseWithTargets",   // E_RESULTS_LOSS_WITH_TARGETS = 4
+            "MiscTextNeg",       // E_RESULTS_PLAIN_LOSS        = 5
+        };
+    const char* InstantResultsState::KAC_SECOND_RESULTS_FRAMES[3] = // @0x82F26B34, DWARF cpp:142
+        {
+            "transIn", "transOut", "invisible"
+        };
+    const char* InstantResultsState::KAC_RANK_TEXT_FRAMES[3] = // @0x82F26B40, DWARF cpp:149
+        {
+            "transIn", "transOut", "invisible"
+        };
+    const char* InstantResultsState::KAC_CAR_TEXT_FRAMES[5] = // @0x82F26B4C, DWARF cpp:156
+        {
+            "transIn", "fadeOutText", "fadeInText", "transOut", "invisible"
+        };
+    const char* InstantResultsState::KAC_NEW_RIVALS_TEXT_FRAMES[6] = // @0x82F26B60, DWARF cpp:165
+        {
+            "transInIntro", "transOutIntro", "transInName",
+            "transOutName", "transInOutro", "transOutOutro"
+        };
+    const s32 InstantResultsState::KI_NUM_FINISH_POS_STRINGS = 8;   // DWARF cpp:189
+    const char* InstantResultsState::KAC_FINISH_POS_STRINGIDS[8] = // @0x82F26B78
+        {
+            "HUDMESSAGE_GAME_FINISH_FIRST",   "HUDMESSAGE_GAME_FINISH_SECOND",
+            "HUDMESSAGE_GAME_FINISH_THIRD",   "HUDMESSAGE_GAME_FINISH_FOURTH",
+            "HUDMESSAGE_GAME_FINISH_FIFTH",   "HUDMESSAGE_GAME_FINISH_SIXTH",
+            "HUDMESSAGE_GAME_FINISH_SEVENTH", "HUDMESSAGE_GAME_FINISH_EIGHTH",
+        };
+    const char InstantResultsState::KAC_SHUTDOWN_CAR_TEXT_NAME[12] = "CarShutdown";   // [12]
+    const char InstantResultsState::KAC_SECOND_RESULTS_ICON_NAME[18] = "SecondResultsIcon";   // [18]
+    const char InstantResultsState::KAC_CAR_UNLOCK_MANUFACTURER_ICON_NAME[21] = "CarUnlockManuIcon_mc";   // [21]
+    const char InstantResultsState::KAC_CAR_UNLOCK_TEXT_NAME[10] = "CarUnlock";   // [10]
+    const char InstantResultsState::KAC_CAR_UNLOCK_DESC_NAME[22] = "CarUnlockDescText_cpt";   // [22]
+    const char InstantResultsState::KAC_CAR_UNLOCK_ICON_NAME[8] = "CarIcon";   // [8]
+    const char InstantResultsState::KAC_RANK_UP_ICON_NAME[9] = "RankIcon";   // [9]
+    const char InstantResultsState::KAC_LICENSE_COMPONENT_NAME[12] = "License_cpt";   // [12]
+    const char InstantResultsState::KAC_PHOTO_COMPONENT_NAME[15] = "PhotoBooth_cpt";   // [15]
+    const char InstantResultsState::KAC_LARGE_EVENT_ICON_NAME[13] = "postModeIcon";   // [13]
+    const char InstantResultsState::KAC_NEW_RIVAL_MANUFACTURER_ICON_NAME[17] = "RivalManuIcon_mc";   // [17]
+    const char InstantResultsState::KAC_NEW_RIVAL_CAR_TEXT_NAME[14] = "NewRivalModel";   // [14]
+    const char InstantResultsState::KAC_NEW_RIVAL_DESC_TEXT_NAME[9] = "NewRival";   // [9]
+    const char InstantResultsState::KAC_NEW_RIVAL_ICON_NAME[10] = "NewRivals";   // [10]
+    const char InstantResultsState::KAC_NEW_XS_CAR_LARGE_ICON_NAME[15] = "carLargeXs_cpt";   // [15]
+    const char InstantResultsState::KAC_NEW_RIVAL_CAR_LARGE_ICON_NAME[13] = "carLarge_cpt";   // [13]
+    const char InstantResultsState::KAC_RESULTS_ICON_NAME[6] = "Medal";   // [6]
+    const char InstantResultsState::KAC_FINISHED_TEXT_NAME[9] = "Finished";   // [9]
+    const char InstantResultsState::KAC_TARGET_RESULT_TEXT_NAME[13] = "TargetResult";   // [13]
+    const char InstantResultsState::KAC_UPGRADE_STATE_ANIMATOR[18] = "mainStateAnimator";   // [18]
+    const char InstantResultsState::KAC_UPGRADE_TEXTFIELD[19] = "upgradeTextOne_cpt";   // [19]
+    const f32 InstantResultsState::KF_SHOW_LICENSE_PAUSE = 4.5f;   // flt_82F2740C
+    const f32 InstantResultsState::KF_WIN_INCREMENT_PAUSE = KF_SHOW_LICENSE_PAUSE + 2.0f;
+
 
     // ---- static resource list -------------------------------------------------------------
     // GetResourcesToLoad's asm @0x82500808 pins both addresses (`lis/addi unk_82F26AFC` -> *r4,

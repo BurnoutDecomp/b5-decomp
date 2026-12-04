@@ -21,6 +21,7 @@
 #include "GameSource/Gui/SatNav/BrnGuiTracker.h"                            // GuiEventCachePointer (event 64)
 
 #include <cstring>   // strcmp
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 static const char KAC_BRN_ONLINE_MARK_MAN_ASSERT_FILE[] = "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnOnlineMarkMan.cpp"; // ARTIST filename 0x82061050
 namespace BrnGui
 {
@@ -29,19 +30,14 @@ namespace
     // The state IN-queue is an 18KB variable event queue (VariableEventQueue<18432,16>).
     typedef CgsModule::VariableEventQueue<18432, 16> MarkManInQueue;
 
-    const s32 KI_CHANNEL_GUI_OUT = 40;
 
     // The input events this state handles (the screen listens on these five).
     const s32 KI_EVENT_CONTROLLER_ACTION    = 6;
-    const s32 KI_EVENT_APT_TRIGGER          = 21;
     const s32 KI_EVENT_CONNECTION_LOST      = 44;
-    const s32 KI_EVENT_GUI_CACHE            = 64;
     const s32 KI_EVENT_ONLINE_SCREEN_ADVANCE = 269;
 
     // The screen's apt package (its resource id; the movie name is that id's identifier).
     const u32 KU_MARK_MAN_RESOURCE_ID = 184;
-    const s32 KI_MOVIE_LEVEL          = 3;
-    const char* const KPC_NO_MOVIE_NAME = "";
 
     // The console's game-mode count (the waiting-text table has one row per mode); the
     // tree's GameStateModuleIO::E_MODE_COUNT is one short of it.
@@ -75,10 +71,10 @@ namespace
 
     // The overlay request as the out-queue carries it: the GuiEvent<184> header sized to the
     // request, a pad word, then the request itself.
-    struct GuiOverlayRequestWire
+    struct GuiOverlayRequestWire_OnlineMarkMan
     {
         GuiOverlayRequest mRequest;   // the OutputGuiEvent payload
-        GuiOverlayRequestWire() {}
+        GuiOverlayRequestWire_OnlineMarkMan() {}
     };
 
     void PostOnlineScreenAdvance(CgsGui::StateInterface* lpStateInterface)
@@ -339,7 +335,7 @@ const s32 OnlineMarkMan::miNumEventsObserved = 5;
             {
                 if (mpGuiCache != 0 && mpGuiCache->IsOnline())
                 {
-                    GuiOverlayRequestWire lWire;
+                    GuiOverlayRequestWire_OnlineMarkMan lWire;
                     lWire.mRequest.Construct("OnLostConn");
                     mpStateInterface->OutputGuiEvent(lWire.mRequest);
 

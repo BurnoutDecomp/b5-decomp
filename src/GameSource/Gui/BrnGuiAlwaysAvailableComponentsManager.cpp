@@ -63,11 +63,10 @@ namespace BrnGui
     // (2026-07-16; the table sits right after the "ShowtimeMsg_cpt" string literal), in
     // the authored order. The Update switch @0x82509338 handles fifteen of them; 21 / 94 /
     // 96 / 192 are observed-but-unhandled there (online-invite family).
-    const s32 maiEventToObserve[19] =
-    {
+    const s32 AlwaysAvailableComponentsManager::maiEventToObserve[19] = {
         26, 21, 43, 44, 9, 64, 105, 175, 502, 586,
         503, 72, 94, 192, 96, 392, 516, 191, 355,
-    }; // ARTIST dword_8206F760 (IDA-dump attested)
+    };   // ARTIST dword_8206F760 (IDA-dump attested)
 
     namespace
     {
@@ -75,11 +74,12 @@ namespace BrnGui
 
         // The movie-clip / component names the X360 binds each always-available component to.
         const char* const KAC_EATRAX_COMPONENT_MOVIE_CLIP        = "EATrax_mc";
-        const char* const KAC_ACHIEVEMENT_POPUP_COMPONENT_NAME   = "AchievementPopup_mc";
         const char* const KAC_ONLINE_NOTIFICATION_COMPONENT_NAME = "OnlineInvite_mc";
-        const char* const KAC_SAVE_ICON_COMPONENT_NAME           = "SaveIcon_mc";
-        const char* const KAC_SHOWTIME_MESSAGE_CPT_NAME          = "ShowtimeMsg_cpt";
     }
+    const char AlwaysAvailableComponentsManager::KAC_ACHIEVEMENT_POPUP_COMPONENT_NAME[20] = "AchievementPopup_mc";
+    const char AlwaysAvailableComponentsManager::KAC_SAVE_ICON_COMPONENT_NAME[12] = "SaveIcon_mc";
+    const char AlwaysAvailableComponentsManager::KAC_SHOWTIME_MESSAGE_CPT_NAME[16] = "ShowtimeMsg_cpt";
+
 
     // @0x824F3628 -- construct the EventObserver base and the five always-available
     // components in place, then clear the manager's flags / pointers.

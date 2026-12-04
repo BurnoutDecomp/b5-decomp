@@ -223,6 +223,19 @@ namespace BrnGui
         f32  mfZoomLevel;                    // h:301
         bool mbDrawRoute;                    // h:303
         s32  miSatNavRendererPM;             // h:306 perf-monitor handle
+
+    private:
+        static const f32 KAF_TEXTURE_WIDTH[2];   // DWARF BrnSatNavRenderer.cpp:31
+        static const f32 KAF_TEXTURE_HEIGHT[2];   // DWARF BrnSatNavRenderer.cpp:37
+        static const f32 KAF_ICON_WIDTH[2];   // DWARF BrnSatNavRenderer.cpp:43
+        static const f32 KAF_ICON_HEIGHT[2];   // DWARF BrnSatNavRenderer.cpp:49
+        static f32 KAF_ICON_HALFWIDTH_SCREENSPACE[2];   // DWARF BrnSatNavRenderer.cpp:55
+        static f32 KAF_ICON_HALFHEIGHT_SCREENSPACE[2];   // DWARF BrnSatNavRenderer.cpp:61
+        static f32 KAF_ICON_HALFWIDTH_WORLDSIZE[2];   // DWARF BrnSatNavRenderer.cpp:69
+        static f32 KAF_ICON_HALFHEIGHT_WORLDSIZE[2];   // DWARF BrnSatNavRenderer.cpp:75
+        static const f32 KAF_MINI_ICON_WIDTH[2];   // DWARF BrnSatNavRenderer.cpp:87
+        static const f32 KAF_MINI_ICON_HEIGHT[2];   // DWARF BrnSatNavRenderer.cpp:93
+        static const f32 KF_MINI_ICON_TEXTURE_OFFSET;   // DWARF BrnSatNavRenderer.cpp:136
     };
 }
 

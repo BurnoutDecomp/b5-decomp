@@ -31,7 +31,7 @@
 
 // EasyDrive lifecycle, navigation and row population restored from ARTIST.
 
-static const char KAC_ARTIST_ASSERT_FILE[] = "..\\..\\..\\GameSource\\Gui/Flow/HUD/Components/BrnFriendsList.h";
+static const char KAC_ARTIST_ASSERT_FILE_FriendsList[] = "..\\..\\..\\GameSource\\Gui/Flow/HUD/Components/BrnFriendsList.h";
 
 namespace BrnGui
 {
@@ -81,7 +81,7 @@ operator++(FriendsListComponent::EFriendListBranchState& lreEnumIndex, int)
     lreEnumIndex = static_cast<FriendsListComponent::EFriendListBranchState>(lreEnumIndex + 1);
     CGS_ASSERT_AT(lreEnumIndex <= FriendsListComponent::E_FRIENDLISTBRANCH_THIRD_OF_THREE,
         "leEnumIndex <= FriendsListComponent::E_FRIENDLISTBRANCH_THIRD_OF_THREE",
-            KAC_ARTIST_ASSERT_FILE, 603 /* ARTIST 0x82410984 */);
+            KAC_ARTIST_ASSERT_FILE_FriendsList, 603 /* ARTIST 0x82410984 */);
 
     return leOld;
 }
@@ -96,7 +96,7 @@ operator--(FriendsListComponent::EFriendListBranchState& lreEnumIndex, int)
     lreEnumIndex = static_cast<FriendsListComponent::EFriendListBranchState>(lreEnumIndex - 1);
     CGS_ASSERT_AT(lreEnumIndex >= FriendsListComponent::E_FRIENDLISTBRANCH_FIRST_OF_ONE,
         "leEnumIndex >= FriendsListComponent::E_FRIENDLISTBRANCH_FIRST_OF_ONE",
-            KAC_ARTIST_ASSERT_FILE, 603 /* ARTIST 0x824109E4 */);
+            KAC_ARTIST_ASSERT_FILE_FriendsList, 603 /* ARTIST 0x824109E4 */);
 
     return leOld;
 }

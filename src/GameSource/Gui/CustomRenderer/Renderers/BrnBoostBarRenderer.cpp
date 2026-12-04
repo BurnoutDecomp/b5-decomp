@@ -69,8 +69,7 @@ static const Vector3 KV3_BOOSTTYPE_STUNT_OUTER_COLOUR( 0.925f, 0.575f, 0.575f );
 // cpp:124/140 -- the GUI-cache resource table Prepare waits on (X360 rodata @0x82F25728, count
 // @0x82F25788): the twelve boost-bar textures, sequential cache ids 1..12, all request type 11.
 // InitResources fetches each back with GuiCache::GetLoadedResource(<id>).
-static const CgsGui::sResourceTuple maResourcesToLoad[12] =
-{
+CgsGui::sResourceTuple BoostBarRenderer::maResourcesToLoad[12] = {
     { 1,  static_cast<CgsGui::ResourceRequestTypes>(11) },
     { 2,  static_cast<CgsGui::ResourceRequestTypes>(11) },
     { 3,  static_cast<CgsGui::ResourceRequestTypes>(11) },
@@ -84,7 +83,7 @@ static const CgsGui::sResourceTuple maResourcesToLoad[12] =
     { 11, static_cast<CgsGui::ResourceRequestTypes>(11) },
     { 12, static_cast<CgsGui::ResourceRequestTypes>(11) },
 };
-static const u32 muNumResourceToLoad = 12;
+u32 BoostBarRenderer::muNumResourceToLoad = 12;
 
 // ---------------------------------------------------------------------------------------------
 // The render-half class statics (declared in the header; the consoles initialise every one of

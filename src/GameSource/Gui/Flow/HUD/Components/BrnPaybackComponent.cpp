@@ -36,7 +36,7 @@
 namespace BrnGui
 {
 // The embedded help-item instance name (X360 off_82F24984[0], asm-attested). DWARF cpp:54.
-static const char* const msacHelpItemInstanceName = "PaybackButton";
+const char* PaybackComponent::msacHelpItemInstanceName = "PaybackButton";
 
 // DWARF cpp:25/26. KU_NUM_RANDOM_TO_SHOW is consumed by EnterState (other TU); the delay is
 // flt_8204C554 == 1.5 (asm-attested: RespondToTransitionComplete adds it to the current time).
@@ -47,8 +47,7 @@ static const f32 KF_TIME_TO_DELAY_SHOWING_ICON   = 1.5f;
 // holds THREE entries, read out of the image: "SlashDown", "LockDown", "PowerDown"; the next
 // word is already the help item's "PaybackButton". Three matches SetDisplayedIcon's `< 3` bound.
 static const s32 KI_NUM_AWARD_STRINGS = 3;
-static const char* KAPC_AWARD_STRINGS[KI_NUM_AWARD_STRINGS] =
-{
+const char* PaybackComponent::KAPC_AWARD_STRINGS[4] = {
     "SlashDown",     // E_AT_SLASHDOWN
     "LockDown",      // E_AT_LOCKDOWN
     "PowerDown",     // E_AT_TAKEOVERDOWN
@@ -56,8 +55,7 @@ static const char* KAPC_AWARD_STRINGS[KI_NUM_AWARD_STRINGS] =
 
 // Payback-type -> award-icon map. Indexed by BrnNetwork::EPaybackType in
 // ShowAvailableInstantly (bounded to < 3). The image table reads {0, 1, 2}, the identity map.
-static const PaybackComponent::EAwardTypes KAE_PAYBACKS_TO_AWARD_TYPE[KI_NUM_AWARD_STRINGS] =
-{
+const BrnGui::PaybackComponent::EAwardTypes PaybackComponent::KAE_PAYBACKS_TO_AWARD_TYPE[4] = {
     PaybackComponent::E_AT_SLASHDOWN,    // E_PAYBACK_TYPE_REVERSE_STEERING
     PaybackComponent::E_AT_LOCKDOWN,     // E_PAYBACK_TYPE_BOOST_LOCK
     PaybackComponent::E_AT_TAKEOVERDOWN, // E_PAYBACK_TYPE_AGGRESSORS_CONTROLS_AFFECTS_VICTIM

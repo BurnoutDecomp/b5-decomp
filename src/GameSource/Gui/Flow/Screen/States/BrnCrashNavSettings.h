@@ -146,5 +146,8 @@ namespace BrnGui
         CrashNavProductCodeKeyboardListener mKeyboardListener; // +0x1288
         bool          mbCreditsUnlockedOnEnter;               // +0x12A4
         s32           miCreditsButtonSequenceStage;           // +0x12A8
+
+    private:
+        static const char KAC_MENU_COMPONENT[9];   // DWARF BrnCrashNavSettings.cpp:51
     };
 }

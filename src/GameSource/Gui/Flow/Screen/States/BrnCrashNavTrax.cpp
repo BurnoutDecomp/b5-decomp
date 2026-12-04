@@ -34,6 +34,8 @@
 #include "GameSource/Gui/BrnGuiCache.h"                   // BrnGui::GuiCache
 #include "GameSource/Gui/BrnGuiOptionsDataProfile.h"   // OptionsDataProfile (the save path)
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"           // GuiOverlayRequest
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
+#include "GameSource/Input/GameInputActions.h"
 
 namespace BrnGui
 {
@@ -63,29 +65,12 @@ namespace BrnGui
         // mpInGuiEventQueue -- the committed BrnCrashNavStats / BrnCredits idiom.
         typedef CgsModule::VariableEventQueue<18432, 16> CrashNavTraxInQueue;
 
-        const s32 KI_EVENT_CONTROLLER_INPUT = 6;
-        const s32 KI_EVENT_APT_TRIGGER      = 21;
-        const s32 KI_EVENT_GUI_CACHE        = 64;
-        const s32 KI_EVENT_OVERLAY_COMPLETE = 189;
 
         // The controller actions this screen answers. 41/42 move the highlight, 43/44
         // change the highlighted track's state, 51 changes EVERY track's state, 52 flips
         // the play order, 55 auditions the highlighted track, 49/50 accept and cancel.
-        const s32 KI_ACTION_TOGGLE_PREV    = 41;   // 0x29
-        const s32 KI_ACTION_TOGGLE_NEXT    = 42;   // 0x2A
-        const s32 KI_ACTION_OPTION_PREV    = 43;   // 0x2B
-        const s32 KI_ACTION_OPTION_NEXT    = 44;   // 0x2C
-        const s32 KI_ACTION_ACCEPT         = 49;   // 0x31
-        const s32 KI_ACTION_BACK           = 50;   // 0x32
-        const s32 KI_ACTION_CHANGE_ALL     = 51;   // 0x33
-        const s32 KI_ACTION_TOGGLE_ORDER   = 52;   // 0x34
-        const s32 KI_ACTION_PREVIEW_TRACK  = 55;   // 0x37
 
-        const s32 KI_CHANNEL_GUI_OUT = 40;
 
-        const char* const KAC_CANCEL_CONFIRM_OVERLAY = "CNCnclCnfrm";
-        const char* const KAC_EMPTY                  = "";
-        const s32         KI_APT_DISPLAY_LEVEL       = 3;
 
         // "no track" for the preview channel -- the value ACCEPT and the cancel flow both
         // post to stop whatever is auditioning (`li r11, -1` @0x824D9E5C).
@@ -317,7 +302,7 @@ namespace BrnGui
         {
             switch (liEventId)
             {
-            case KI_EVENT_CONTROLLER_INPUT:
+            case KI_EVENT_CONTROLLER_INPUT_PRESSED:
                 HandleControllerInput(lpEvent);
                 break;
             case KI_EVENT_APT_TRIGGER:
@@ -349,7 +334,7 @@ namespace BrnGui
 
         switch (liAction)
         {
-        case KI_ACTION_TOGGLE_PREV:
+        case E_GAMEINPUTACTIONS_GUI_UP:
             if (lbRunning)
             {
                 mEATraxMenuComponent.HandleInput(
@@ -357,7 +342,7 @@ namespace BrnGui
             }
             break;
 
-        case KI_ACTION_TOGGLE_NEXT:
+        case E_GAMEINPUTACTIONS_GUI_DOWN:
             if (lbRunning)
             {
                 mEATraxMenuComponent.HandleInput(
@@ -365,7 +350,7 @@ namespace BrnGui
             }
             break;
 
-        case KI_ACTION_OPTION_PREV:
+        case E_GAMEINPUTACTIONS_GUI_LEFT:
             if (lbRunning)
             {
                 mEATraxMenuComponent.HandleInput(
@@ -374,7 +359,7 @@ namespace BrnGui
             }
             break;
 
-        case KI_ACTION_OPTION_NEXT:
+        case E_GAMEINPUTACTIONS_GUI_RIGHT:
             if (lbRunning)
             {
                 mEATraxMenuComponent.HandleInput(
@@ -383,7 +368,7 @@ namespace BrnGui
             }
             break;
 
-        case KI_ACTION_CHANGE_ALL:
+        case E_GAMEINPUTACTIONS_GUI_OPTION0:
             if (lbRunning)
             {
                 mEATraxMenuComponent.HandleInput(
@@ -392,14 +377,14 @@ namespace BrnGui
             }
             break;
 
-        case KI_ACTION_PREVIEW_TRACK:
+        case E_GAMEINPUTACTIONS_GUI_RSHOULDER:
             if (lbRunning)
             {
                 PreviewTrack(mEATraxMenuComponent.GetHighlightedTrackIndex());
             }
             break;
 
-        case KI_ACTION_TOGGLE_ORDER:
+        case E_GAMEINPUTACTIONS_GUI_OPTION1:
             // (mode + 1) % 2 -- the selector only has SEQUENTIAL and RANDOM.
             meTraxPlayOrderMode = static_cast<GuiEventAudioTraxPlayOrder::ETraxPlayOrderMode>(
                 (static_cast<s32>(meTraxPlayOrderMode) + 1) %
@@ -407,14 +392,14 @@ namespace BrnGui
             OnUpdatePlayOrderMode();
             break;
 
-        case KI_ACTION_ACCEPT:
+        case E_GAMEINPUTACTIONS_GUI_SELECT:
             // Stop any audition, commit, leave.
             PreviewTrack(KI_PREVIEW_STOP);
             ApplyAndSaveSettings();
             SendStateEvent("GO_BACK");
             break;
 
-        case KI_ACTION_BACK:
+        case E_GAMEINPUTACTIONS_GUI_CANCEL:
             // Discarding edited settings asks first; an untouched tab just leaves.
             if (mEATraxMenuComponent.SettingsChanged())
             {

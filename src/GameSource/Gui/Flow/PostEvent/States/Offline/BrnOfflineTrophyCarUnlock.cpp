@@ -37,6 +37,7 @@
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                           // GuiEventProgressionProfileData
 #include "GameSource/Gui/BrnGuiShared.h"                                  // gGuiResourceIdentifier
 #include "GameSource/Gui/BrnGuiWorldDataController.h"                     // GetVehicleList
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 
 namespace BrnGui
 {
@@ -46,42 +47,25 @@ namespace
     typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
 
     // ---- the six observed event ids (maiEventToObserve below) --------------------------------
-    const s32 KI_EVENT_CONTROLLER_INPUT_PRESSED = 6;     // -> HandleControllerInput
-    const s32 KI_EVENT_LOAD_NOTIFICATION        = 14;    // -> LargeCarComponent
-    const s32 KI_EVENT_UNLOAD_NOTIFICATION      = 16;    // -> LargeCarComponent
-    const s32 KI_EVENT_APT_TRIGGER              = 21;    // -> HandleAptTriggers
-    const s32 KI_EVENT_GUI_CACHE                = 64;    // latch mpGuiCache
-    const s32 KI_EVENT_PROGRESSION_PROFILE      = 350;   // latch mpProfile
 
     // ---- component names, read out of the image's string pool (each length + NUL is the
     //      declared array size of its constant).
-    const char KAC_STATE_CPT_NAME[]        = "ScreenAnim_mc";         // char[14]
-    const char KAC_SCREENANIM_NAME[]       = "ScreenAnim_cpt";        // char[15]
-    const char KAC_SHUTDOWNCAR_COMPNAME[]  = "carLargeCarbon_cpt";    // char[19]
-    const char KAC_MANU_ICON_NAME[]        = "ManufacturerIcon_mc";   // char[20]
-    const char KAC_CONGRATTEXT_CAR_NAME[]  = "CongratTextCar_cpt";    // char[19]
-    const char KAC_CONGRATTEXT_DESC_NAME[] = "CongratTextDesc_cpt";   // char[20]
 
     // ---- the two page durations (image floats 3.0f / 2.0f, the pooled literals Update loads).
-    const f32 KF_SCREEN_DISPLAY_TIME  = 3.0f;
-    const f32 KF_NEWTEXT_DISPLAY_TIME = 2.0f;
 
     // The apt clip every animation below is driven through.
 
     // The movie Update plays: gGuiResourceIdentifier[225] == "BrnTrophyCarUnlock", the same
     // id as maResourcesToLoad[0].
     const u32 KU_TROPHY_CAR_UNLOCK_MOVIE_RESOURCE = 225;
-    const s32 KI_MOVIE_LEVEL                      = 3;   // and OnLeave's empty movie
 
     // The resource id-type the trophy car is shown with (the rival screen's car uses 123).
     const BrnGuiResourceId KU_TROPHY_CAR_RESOURCE_ID_TYPE = E_GUI_RESOURCEID_APT_COMPONENT_LARGE_CARBON_CAR_ICON;
 
     // SetupComponents' "CAR_CAPS_<id>" buffer: SnPrintf is handed one byte less than the
     // buffer, then the last byte is cleared.
-    const s32 KI_CAR_CAPS_TEXT_LENGTH = 64;
 
     // The state-output channel the GUI-out records are posted on.
-    const s32 KI_CHANNEL_GUI_OUT = 40;
 
     // GUI 470, GuiEventCarbonCarSequence { bool mbEntered }: {1, 470, 12, entered} on channel
     // 40, 16 bytes. OnEnter posts entered = 1, OnLeave entered = 0; the GUI->game-state bridge
@@ -108,6 +92,13 @@ namespace
     }
 
 }
+const char OfflineTrophyCarUnlock::KAC_STATE_CPT_NAME[14] = "ScreenAnim_mc";   // char[14]
+const char OfflineTrophyCarUnlock::KAC_SCREENANIM_NAME[15] = "ScreenAnim_cpt";   // char[15]
+const char OfflineTrophyCarUnlock::KAC_SHUTDOWNCAR_COMPNAME[19] = "carLargeCarbon_cpt";   // char[19]
+const char OfflineTrophyCarUnlock::KAC_MANU_ICON_NAME[20] = "ManufacturerIcon_mc";   // char[20]
+const char OfflineTrophyCarUnlock::KAC_CONGRATTEXT_CAR_NAME[19] = "CongratTextCar_cpt";   // char[19]
+const char OfflineTrophyCarUnlock::KAC_CONGRATTEXT_DESC_NAME[20] = "CongratTextDesc_cpt";   // char[20]
+
 
 // ---- observed events ----------------------------------------------------------------------
 // Read out of the image: {6, 21, 14, 16, 64, 350}, followed by the count word 6 (OnEnter and
@@ -129,6 +120,9 @@ CgsGui::sResourceTuple       OfflineTrophyCarUnlock::maResourcesToLoad[] =
     { { 225, CgsGui::E_GUI_RESOURCETYPE_APT }, { 59, CgsGui::E_GUI_RESOURCETYPE_APT },
       {  29, CgsGui::E_GUI_RESOURCETYPE_APT }, { 55, CgsGui::E_GUI_RESOURCETYPE_APT } };
 const u32 OfflineTrophyCarUnlock::muNumResourcesToLoad = 4;
+const f32 OfflineTrophyCarUnlock::KF_SCREEN_DISPLAY_TIME = 3.0f;   // flt_82065654 (Update case 3)
+const f32 OfflineTrophyCarUnlock::KF_NEWTEXT_DISPLAY_TIME = 2.0f;   // flt_82065670 (Update case 6)
+
 
 // ---- Construct ----------------------------------------------------------------------------
 // Assert the fsm pointer, run the base Construct, then zero the state word, the cache

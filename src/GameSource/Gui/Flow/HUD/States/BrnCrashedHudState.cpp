@@ -30,15 +30,6 @@ namespace BrnGui {
 namespace {
     typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/HUD/States/BrnCrashedHudState.cpp"
-    // The ticker records go out on the GUI-out channel, boxed in the 12-byte wrapper header.
-    const s32 KI_CHANNEL_GUI_OUT = 40;
-
-    // StartFreeburnChallengeTicker's four positional-parameter slots (64 characters each).
-    const s32 KI_TICKER_MAX_PARAMS     = 4;
-    const u32 KU_TICKER_PARAM_TEXT_LEN = 64;
-
-    // The console queues the finished ticker message four times.
-    const s32 KI_TICKER_MESSAGE_POST_COUNT = 4;
 }
 const s32 CrashedHudState::maiEventToObserve[21] =
 {
@@ -467,17 +458,17 @@ void CrashedHudState::UpdateRunning()
 
         // The console hands all four (text, format) pairs to FormatAndAddText but fills only
         // liNumParams of them; the rest are zero-seeded here (never read past liNumParams).
-        char lacParamText[KI_TICKER_MAX_PARAMS][KU_TICKER_PARAM_TEXT_LEN];
-        CgsLanguage::LanguageManager::ParameterFormatType laeParamFormat[KI_TICKER_MAX_PARAMS];
-        for (s32 liSlot = 0; liSlot < KI_TICKER_MAX_PARAMS; ++liSlot)
+        char lacParamBuffers[4][64];
+        CgsLanguage::LanguageManager::ParameterFormatType laeParamTypes[4];
+        for (s32 liSlot = 0; liSlot < 4; ++liSlot)
         {
-            lacParamText[liSlot][0] = 0;
-            laeParamFormat[liSlot]  = CgsLanguage::LanguageManager::E_FORMAT_TEXT;
+            lacParamBuffers[liSlot][0] = 0;
+            laeParamTypes[liSlot]  = CgsLanguage::LanguageManager::E_FORMAT_TEXT;
         }
 
-        CgsCore::SnPrintf(lacParamText[0], KU_TICKER_PARAM_TEXT_LEN, "%d", lpChallenge->GetNumPlayers());
-        lacParamText[0][KU_TICKER_PARAM_TEXT_LEN - 1] = 0;
-        laeParamFormat[0] = CgsLanguage::LanguageManager::E_FORMAT_INTEGER;
+        CgsCore::SnPrintf(lacParamBuffers[0], sizeof(lacParamBuffers[0]), "%d", lpChallenge->GetNumPlayers());
+        lacParamBuffers[0][sizeof(lacParamBuffers[0]) - 1] = 0;
+        laeParamTypes[0] = CgsLanguage::LanguageManager::E_FORMAT_INTEGER;
 
         s32 liNumParams = 1;
         for (s32 liActionIndex = 0; liActionIndex < lpChallenge->GetNumActions(); ++liActionIndex)
@@ -485,10 +476,10 @@ void CrashedHudState::UpdateRunning()
             const BrnResource::ChallengeListEntryAction* lpAction = lpChallenge->GetAction(liActionIndex);
             if (lpAction->GetNumTargets() != 0)
             {
-                CgsCore::SnPrintf(lacParamText[liNumParams], KU_TICKER_PARAM_TEXT_LEN, "%d",
+                CgsCore::SnPrintf(lacParamBuffers[liNumParams], sizeof(lacParamBuffers[0]), "%d",
                                   lpAction->GetTargetValue(0));
-                lacParamText[liNumParams][KU_TICKER_PARAM_TEXT_LEN - 1] = 0;
-                laeParamFormat[liNumParams] = CgsLanguage::LanguageManager::E_FORMAT_INTEGER;
+                lacParamBuffers[liNumParams][sizeof(lacParamBuffers[0]) - 1] = 0;
+                laeParamTypes[liNumParams] = CgsLanguage::LanguageManager::E_FORMAT_INTEGER;
                 ++liNumParams;
             }
         }
@@ -498,10 +489,10 @@ void CrashedHudState::UpdateRunning()
             lpChallenge->GetDescriptionStringID(),
             CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP,
             liNumParams,
-            lacParamText[0], laeParamFormat[0],
-            lacParamText[1], laeParamFormat[1],
-            lacParamText[2], laeParamFormat[2],
-            lacParamText[3], laeParamFormat[3]);
+            lacParamBuffers[0], laeParamTypes[0],
+            lacParamBuffers[1], laeParamTypes[1],
+            lacParamBuffers[2], laeParamTypes[2],
+            lacParamBuffers[3], laeParamTypes[3]);
 
         const CgsID lChallengeID = lpChallenge->GetChallengeID();
         const s32 liChallengeIndex = mpCache->GetFreeburnChallengeList()->GetChallengeIndex(lChallengeID);
@@ -518,7 +509,7 @@ void CrashedHudState::UpdateRunning()
         lMessage.AddString(lpChallenge->GetTitleStringID(), 2);
         lMessage.AddString("CHALLENGE_TICKER_STRING_DESCRIPTION", 2);
 
-        for (s32 liPost = 0; liPost < KI_TICKER_MESSAGE_POST_COUNT; ++liPost)
+        for (s32 liPost = 0; liPost < 4; ++liPost)
         {
             CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiEventTickerCustomMessage>) == 0x824), "the ticker message record is 0x824 bytes");
             mpStateInterface->OutputGuiEvent(lMessage);

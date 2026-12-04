@@ -5,6 +5,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameSource/Gui/BrnGuiCache.h"                                   // GuiCache::EnsureResourcesAreLoaded (the stage gates)
 #include "GameSource/Gui/BrnGuiShared.h"                                  // gGuiResourceIdentifier / E_GUI_RESOURCEID_APT_MAIN
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"                    // KI_EVENT_GUI_CACHE
 #define CGS_ARTIST_BRNBOOTPRELOAD_FILE "..\\..\\..\\GameSource\\Gui/Flow/HUD/States/BrnBootPreload.cpp"
 // BrnGui::BootPreload -- reconstructed from BURNOUT_X360_ARTIST.XEX
 //   (OnEnter @0x82473A10, OnLeave @0x82473A60, Update @0x82477F28,
@@ -19,11 +20,6 @@
 // 72 on channels 42 and 40.
 namespace BrnGui
 {
-    namespace
-    {
-        const s32 KI_EVENT_GUI_CACHE = 64;   // the per-frame cache event (GuiCache* payload)
-    }
-
     // The one event this state observes (X360 .rdata table the OnEnter registration
     // points at; the Update body dispatches only 64).
     const s32 BootPreload::maiEventToObserve[] = { KI_EVENT_GUI_CACHE };

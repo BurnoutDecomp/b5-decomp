@@ -74,6 +74,7 @@
 #include "GameSource/GameState/Progression/BrnDerivedCars.h"              // BrnProgression::DerivedCarArray
 #include "GameSource/GameState/BrnGameStateSharedIO.h"                   // GSM::EGameModeType
 #include "GameSource/GameState/ModeManager/Scoring/BrnScoringSystem.h"   // BrnGameState::ECurrentMedalTargetTime
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/PreEvent/States/BrnPreRaceFlyBy.cpp"
 // ============================================================================
 // FOLDED FROM BrnPreRaceFlyBy_wJ_01.cpp (wave J) on 2026-09-15 by tools/work/fold_partfiles.py.
@@ -522,10 +523,8 @@ namespace BrnGui
     namespace
     {
         // ---- AddEvent channels (the out-queue selector word) ----------------------------
-        const s32 KI_CHANNEL_GUI_OUT = 40;   // 0x28
 
         // The log-category bit the debug print is gated on (`clrldi r11,r11,63`).
-        const u64 KX_MESSAGE_FILTER_BIT = 1;
 
         // id 532 -- the "pre-race fly-by entered" GUI-out notification. X360 OnEnter builds
         // { 1, 532, 12 } at 0x824C64E4..0x824C64F0 and posts a 16-byte record on channel 40
@@ -859,9 +858,6 @@ namespace BrnGui
         //      == {6, 21, 64, 159, 160, 162, 164, 213}; the array is declared in the
         //      header and defined in partfile 01) --------------------------------------
         // ATTESTED names -- each id is owned by a type already homed in the tree:
-        const s32 KI_EVENT_CONTROLLER_INPUT_PRESSED = 6;    // CgsGui::GuiEventControllerInputPressed
-        const s32 KI_EVENT_APT_TRIGGER              = 21;   // CgsGui::GuiEventAptTrigger (payload == GuiEventAptTriggerPayload)
-        const s32 KI_EVENT_GUI_CACHE                = 64;   // the GuiCache refresh event (BrnCarSelectMain_wG_03.cpp)
         const s32 KI_EVENT_PRERACE_MESSAGES         = 159;  // BrnGui::GuiEventPreRaceMessages
         const s32 KI_EVENT_PRERACE_TRIGGER          = 160;  // BrnGui::GuiEventPreraceTrigger
         const s32 KI_EVENT_SHOW_HIDE_SAT_NAV        = 213;  // BrnGui::GuiEventShowHideSatNav

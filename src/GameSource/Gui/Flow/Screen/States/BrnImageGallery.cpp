@@ -18,6 +18,7 @@
 #include "SharedClasses/World/BrnWorldRegion.h"                           // BrnWorld::WorldRegion (image capture district)
 
 #include <cstring>   // std::strstr / std::strcmp
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 
 // BrnGui::ImageGalleryState -- the image-gallery screen state.
 //
@@ -73,19 +74,14 @@ namespace BrnGui
         typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;   // mpInGuiEventQueue's real type
         typedef CgsLanguage::LanguageManager             LanguageManager;
 
-        const s32 KI_CHANNEL_GUI_OUT = 40;
 
         // The in-queue events Update's steps dispatch on (the maiEventToObserve set).
-        const s32 KI_EVENT_CONTROLLER_INPUT  = 6;
-        const s32 KI_EVENT_APT_TRIGGER       = 21;
-        const s32 KI_EVENT_OVERLAY_COMPLETE  = 189;
         const s32 KI_EVENT_IMAGE_INFO        = 518;
         const s32 KI_EVENT_COLLECTED_COUNT   = 520;
         const s32 KI_EVENT_COLLECTED_DATA    = 522;
         const s32 KI_EVENT_IMAGE_LOAD_DONE   = 523;
 
         // The out-queue ids this screen posts.
-        const s32 KI_GUI_EVENT_SHOW_HIDE_HUD               = 148;
         const s32 KI_GUI_EVENT_IMAGE_EXPORT_REQUESTED      = 361;
         const s32 KI_GUI_EVENT_AUDIO_TRIGGER               = 457;
         const s32 KI_GUI_EVENT_IMAGE_GALLERY_REQUEST       = 517;
@@ -95,14 +91,11 @@ namespace BrnGui
         // The apt movie the screen plays (gGuiResourceIdentifier[164] == "ON_IMG_GAL", the
         // resource list's id) on display level 3; OnLeave unbinds the level with "".
         const s32         KI_RESOURCE_ID_IMAGE_GALLERY = 164;
-        const s32         KI_APT_MOVIE_LEVEL           = 3;
         const char* const KPC_EMPTY                    = "";
 
         // The component apt id argument (no parent, unset id).
-        const u64 KU_NO_APT_ID = 0xFFFFFFFFull;
 
         // GuiAudioTriggerEvent::meAction for every menu cue.
-        const s32 KI_AUDIO_ACTION_MENU_CUE = 7;
 
         // The overlay ids the screen raises / reacts to.
 
@@ -116,13 +109,13 @@ namespace BrnGui
         };
 
         // ---- in-queue payload views (the queue hands out the header-stripped payload) ----
-        struct ControllerButtonPayload : public CgsModule::Event
+        struct ControllerButtonPayload_ImageGallery : public CgsModule::Event
         {
             s32 miPadId;      // +0x00
             s32 miButtonId;   // +0x04
         };
 
-        struct OverlayCompletePayload : public CgsModule::Event
+        struct OverlayCompletePayload_ImageGallery : public CgsModule::Event
         {
             CgsID                                mOverlayId;     // +0x00
             GuiOverlayCompleteEvent::LeaveMethod meLeaveMethod;  // +0x08
@@ -451,7 +444,7 @@ namespace BrnGui
         {
             switch (liEventId)
             {
-                case KI_EVENT_CONTROLLER_INPUT:
+                case KI_EVENT_CONTROLLER_INPUT_PRESSED:
                     HandleControllerInputPressed(lpEvent);
                     break;
 
@@ -602,7 +595,7 @@ namespace BrnGui
         }
 
         const EGameInputActions leAction =
-            static_cast<EGameInputActions>(reinterpret_cast<const ControllerButtonPayload*>(lpEvent)->miButtonId);
+            static_cast<EGameInputActions>(reinterpret_cast<const ControllerButtonPayload_ImageGallery*>(lpEvent)->miButtonId);
         switch (leAction)
         {
             case E_GAMEINPUTACTIONS_GUI_UP:
@@ -762,8 +755,8 @@ namespace BrnGui
     {
         CGS_ASSERT_AT(lpOverlayCompleteEvent != 0, "lpOverlayCompleteEvent", CGS_ARTIST_FILE, 996);
 
-        const OverlayCompletePayload* lpPayload =
-            reinterpret_cast<const OverlayCompletePayload*>(lpOverlayCompleteEvent);
+        const OverlayCompletePayload_ImageGallery* lpPayload =
+            reinterpret_cast<const OverlayCompletePayload_ImageGallery*>(lpOverlayCompleteEvent);
 
         if (lpPayload->mOverlayId == CgsIDCompress("LineUpDelete"))
         {
@@ -867,7 +860,7 @@ namespace BrnGui
                 // The last image went: step the carousel left as if the player had pressed
                 // left (the pad id word is left unset by the console).
                 miRequestsLeftPending = 0;
-                ControllerButtonPayload lPress;
+                ControllerButtonPayload_ImageGallery lPress;
                 lPress.miPadId    = 0;
                 lPress.miButtonId = E_GAMEINPUTACTIONS_GUI_LEFT;
                 HandleControllerInputPressed(&lPress);

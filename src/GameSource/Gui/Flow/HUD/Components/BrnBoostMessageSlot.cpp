@@ -4,6 +4,7 @@
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"     // CgsCore::SPrintf
 #include "GameSource/Gui/Flapt/BrnFlaptFileRef.h"           // BrnFlapt::FileRef
 #include "GameSource/Gui/Flapt/BrnFlaptMovieClipInstance.h" // MovieClipInstance::GetCurrentFrameOneBased
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 
 // BrnGui::BoostMessageSlot -- reconstructed from BURNOUT_X360_ARTIST.XEX (the
 // asserts name the original source
@@ -42,7 +43,6 @@ namespace
 
     // The composite key buffer the X360 formats the item name into: SPrintf is
     // capped at 128 and the hard NUL lands at index 127 (stb @0x82420D4C).
-    const s32 KI_COMPONENT_PATH_LENGTH = 128;
 
     // The shuffle label buffer ("<from>-<to>"): SPrintf capped at 0x20.
     const s32 KI_SHUFFLE_LABEL_LENGTH = 32;                     // li r4, 0x20 @0x824120A8 / @0x82412250

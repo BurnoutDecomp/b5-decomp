@@ -31,18 +31,18 @@
 #include "SharedClasses/DataLists/VehicleListEntry.h"                     // BrnResource::VehicleListEntry
 
 #include <cstring>   // memcpy, memset
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 
 namespace BrnGui
 {
-    typedef CgsLanguage::LanguageManager LM;
+    typedef CgsLanguage::LanguageManager LM_RivalMapPanel;
 
     // The four child text fields' apt clip names. IMAGE-CITED: image.bin (file offset ==
     // VA - 0x82000000, big-endian) -- the table Construct walks lives at VA 0x82F25170 and
     // holds four pointers, 0x820494B4/0x820494A8/0x8204949C/0x82049490, which resolve to the
     // strings below. Construct's loop bound is the NEXT table (off_82F25180, the event-filter
     // options), which is what fixes the count at four.
-    static const char* KAPC_TEXTFIELD_NAMES[RivalMapPanel::E_TEXTFIELD_COUNT] =
-    {
+    const char* RivalMapPanel::KAPC_TEXTFIELD_NAMES[4] = {
         "RivalName",
         "RivalText1",
         "RivalText2",
@@ -50,7 +50,7 @@ namespace BrnGui
     };
 
     // Apt clip name + parked state of the embedded car-image icon (@0x8243A230 / @0x8243A250).
-    static const char KAC_CAR_ICON_NAME[]  = "rivalCarIcon_cpt";
+    const char RivalMapPanel::KAC_CAR_ICON_NAME[17] = "rivalCarIcon_cpt";
     static const char KAC_STATE_INVISIBLE[] = "invisible";
 
     // The named apt states this panel pushes (all through sub_824E2B90 ==
@@ -67,7 +67,6 @@ namespace BrnGui
 
     // The scratch capacities the console hard-codes: SPrintf is always called with 32 and the
     // stack buffer's byte 31 is cleared right after (`stb 0, var_XX+31`).
-    static const s32 KI_SCRATCH_LEN = 32;
 
     // Localisation keys the panel formats for the rival's car.
     static const char KAC_CAR_CAPS_KEY_FORMAT[] = "CAR_CAPS_%s";   // -> the car-name text field
@@ -87,7 +86,6 @@ namespace BrnGui
     struct GuiEventSetupDone : public CgsGui::GuiEvent<435>
     {
     };
-    static const s32 KI_OUT_CHANNEL_GUI_EVENT = 40;   // the AddEvent channel (OutputGuiEvent)
     static const s32 KI_SETUP_DONE_RECORD_SIZE = 16;  // `li r6, 0x10`
 
     // ---------------------------------------------------------------------------------
@@ -191,17 +189,17 @@ namespace BrnGui
         CgsCore::SPrintf(lacScratch, KI_SCRATCH_LEN, "%d",
                          RivalStats::Word(maStatsResponse, RivalStats::KU_OFFSET_PERCENTAGE));
         lacScratch[KI_SCRATCH_LEN - 1] = 0;
-        maTextfields[E_TEXTFIELD_TEXT1].SetLocalisedText(lacScratch, LM::E_FORMAT_PERCENTAGE);  // li r5, 13
+        maTextfields[E_TEXTFIELD_TEXT1].SetLocalisedText(lacScratch, LM_RivalMapPanel::E_FORMAT_PERCENTAGE);  // li r5, 13
 
         CgsCore::SPrintf(lacScratch, KI_SCRATCH_LEN, "%d",
                          RivalStats::Word(maStatsResponse, RivalStats::KU_OFFSET_DISTANCE));
         lacScratch[KI_SCRATCH_LEN - 1] = 0;
-        maTextfields[E_TEXTFIELD_TEXT3].SetLocalisedText(lacScratch, LM::E_FORMAT_AUTO_DISTANCE_LONG); // li r5, 16
+        maTextfields[E_TEXTFIELD_TEXT3].SetLocalisedText(lacScratch, LM_RivalMapPanel::E_FORMAT_AUTO_DISTANCE_LONG); // li r5, 16
 
         CgsCore::SPrintf(lacScratch, KI_SCRATCH_LEN, "%d",
                          RivalStats::Word(maStatsResponse, RivalStats::KU_OFFSET_TIME));
         lacScratch[KI_SCRATCH_LEN - 1] = 0;
-        maTextfields[E_TEXTFIELD_TEXT2].SetLocalisedText(lacScratch, LM::E_FORMAT_HOURS_MINUTES_SECONDS); // li r5, 1
+        maTextfields[E_TEXTFIELD_TEXT2].SetLocalisedText(lacScratch, LM_RivalMapPanel::E_FORMAT_HOURS_MINUTES_SECONDS); // li r5, 1
 
         // The name row is blanked (`stb 0, 0xA4(this + 0x94)` -- macText[0]) and re-pushed, and
         // the car image is hidden: in offline-player mode there is no rival car to show.
@@ -291,7 +289,7 @@ namespace BrnGui
         char lacTempString[TEMP_STRING_LENGTH];
         CgsCore::SPrintf(lacTempString, TEMP_STRING_LENGTH, "CAR_CAPS_%s", lacCarIdString);
         lacTempString[TEMP_STRING_LENGTH - 1] = 0;
-        maTextfields[E_TEXTFIELD_RIVAL_NAME].SetLocalisedText(lacTempString, LM::E_FORMAT_ID_LOOKUP);
+        maTextfields[E_TEXTFIELD_RIVAL_NAME].SetLocalisedText(lacTempString, LM_RivalMapPanel::E_FORMAT_ID_LOOKUP);
 
         CgsCore::SPrintf(lacTempString, TEMP_STRING_LENGTH, "CAR_%s", lacCarIdString);
         lacTempString[TEMP_STRING_LENGTH - 1] = 0;
@@ -355,7 +353,7 @@ namespace BrnGui
 
         CgsCore::SPrintf(lacScratch, KI_SCRATCH_LEN, KAC_CAR_CAPS_KEY_FORMAT, lacCarId);
         lacScratch[KI_SCRATCH_LEN - 1] = 0;
-        maTextfields[E_TEXTFIELD_RIVAL_NAME].SetLocalisedText(lacScratch, LM::E_FORMAT_ID_LOOKUP);
+        maTextfields[E_TEXTFIELD_RIVAL_NAME].SetLocalisedText(lacScratch, LM_RivalMapPanel::E_FORMAT_ID_LOOKUP);
 
         CgsCore::SPrintf(lacScratch, KI_SCRATCH_LEN, KAC_CAR_STATE_FORMAT, lacCarId);
         lacScratch[KI_SCRATCH_LEN - 1] = 0;

@@ -51,6 +51,7 @@
 #include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsBasic2dColouredTexturedVertex.h" // CgsGraphics::Vector2 (the shard lattice)
 #include "GameShared/GameClasses/Numeric/CgsRandom.h"                              // CgsNumeric::Random (shard velocity/rotation rolls)
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                                    // GuiEventBoostInfo (two by-value members)
+#include "GameShared/GameClasses/Gui/Model/Resources/CgsGuiResourceModuleIO.h"        // CgsGui::sResourceTuple (maResourcesToLoad)
 #include "GameSource/Gui/CustomRenderer/Renderers/BrnInterpolator.h"               // Interpolator<f32> / DeltaInterpolator
 #include "GameSource/World/EntityModules/RaceCarEntityModule/Boost/BrnBoostType.h" // BrnWorld::EBoostType
 #include "rw/rwcore_structs.h"                                                     // rw::Resource / rw::IResourceAllocator
@@ -352,6 +353,10 @@ namespace BrnGui
         GuiCache*            mpGuiCache;                     // guest +53520 (event 64 publishes it)
         bool                 mbShowDebugScreen;              // guest +53524
         s32                  miBoostBarPM;                   // guest +53528 ("BoostBar" perfmon handle)
+
+    private:
+        static CgsGui::sResourceTuple maResourcesToLoad[12];   // DWARF BrnBoostBarRenderer.cpp:124
+        static u32 muNumResourceToLoad;   // DWARF BrnBoostBarRenderer.cpp:140
     };
 
 }

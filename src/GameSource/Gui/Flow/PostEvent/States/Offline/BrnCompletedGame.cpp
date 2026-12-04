@@ -49,6 +49,8 @@
 #include "GameSource/Gui/BrnGuiWorldDataController.h"                     // GetProgressionData
 #include "SharedClasses/Progression/BrnProgressionData.h"                 // GetProgressionRankCount
 #include "GameSource/Gui/Flow/Shared/Components/BrnButtonIcon.h"         // ButtonIconComponent::EPadButton
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
+#include "GameSource/Input/GameInputActions.h"
 
 typedef CgsGui::GuiEventOut<BrnGui::GuiEvent100PerCentComplete>
     GuiEvent100PerCentCompleteRecord40;
@@ -83,20 +85,8 @@ namespace
     typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
 
     // ---- the six observed event ids (cpp:32; the same set the switch below answers) ----
-    const s32 KI_EVENT_APT_TRIGGER              = 21;
-    const s32 KI_EVENT_CONTROLLER_INPUT_PRESSED = 6;
-    const s32 KI_EVENT_GUI_CACHE                = 64;
-    const s32 KI_EVENT_PROGRESSION_PROFILE      = 350;
-    const s32 KI_EVENT_PERCENTAGE_COMPLETE      = 436;
-    const s32 KI_EVENT_COMPRESSED_STILL_IMAGE   = 569;
 
     // ---- component names (cpp:46..53; the reference array lengths match each literal) -----
-    const char KAC_LICENSE_COMPONENT_NAME[]  = "License_cpt";         // char[12]
-    const char KAC_PHOTO_COMPONENT_NAME[]    = "PhotoBooth_cpt";      // char[15]
-    const char KAC_UPGRADE_ANIM_NAME[]       = "mainStateAnimator";   // char[18]
-    const char KAC_UPGRADE_TEXTFIELD_NAME[]  = "upgradeTextOne_cpt";  // char[19]
-    const char KAC_CARS_ANIM_NAME[]          = "moveStateAnim_cpt";   // char[18]
-    const char KAC_CARS_TEXTFIELD_NAME[]     = "congratTextOne_cpt";  // char[19]
 
     // ---- page durations (cpp:56..60). The reference names five floats in this order and the
     // asm supplies five distinct literals, each used exactly where its name says:
@@ -105,11 +95,6 @@ namespace
     //  11.0 on the final rank-up,
     //   2.0 as ShowUpgradedLicense's time-to-show-next-rank,
     //   1.0 as the head start the background transition-out gets over the page end.
-    const f32 KF_NEXT_STEP_DURATION      = 4.0f;
-    const f32 KF_CARS_UNLOCKED_DURATION  = 8.0f;
-    const f32 KF_FINAL_UPGRADED_DURATION = 11.0f;
-    const f32 KF_LICENSE_TICK_UP_DURATION = 2.0f;
-    const f32 KF_BACKGROUND_HEADSTART    = 1.0f;
 
     // ---- the apt movies each presentation mounts. The asm reads them out of
     // gGuiResourceIdentifier at exactly the index it has just written into
@@ -117,13 +102,10 @@ namespace
     const u32 KU_UPGRADE_MOVIE_RESOURCE  = 218;   // "BrnUpgrade"
     const u32 KU_GOLD_MOVIE_RESOURCE     = 222;   // "goldCarUnlock"
     const u32 KU_PLATINUM_MOVIE_RESOURCE = 223;   // "platinumCarUnlock"
-    const s32 KI_MOVIE_LEVEL             = 3;
 
     // The apt component/parameter names the animators are driven through.
 
     // The controller action sub-ids the photo booth answers (cpp:1122).
-    const s32 KI_ACTION_SELECT = 49;
-    const s32 KI_ACTION_BACK   = 50;
 
     // TriggerExitState posts {1, 304, 12} on channel 40 (ARTIST @0x824D3018: `li r11, 0x130`).
     // GuiCache::RecEvent case 304 only RAISES the presentation-suppressed byte (+19319); it
@@ -137,7 +119,6 @@ namespace
     struct GuiEventSuppressPostEventPresentation : public CgsGui::GuiEvent<304>
     {
     };
-    const s32 KI_CHANNEL_GUI_OUT = 40;
 
     // The four presentation ladders share ONE malformed-substate diagnostic: all four
     // stream meBurnoutSubstate, even the three that switched on a different substate
@@ -145,6 +126,18 @@ namespace
     // reproduced rather than "corrected" -- correcting it would make our log disagree
     // with a real console log for the same frame.
 }
+const char CompletedGame::KAC_LICENSE_COMPONENT_NAME[12] = "License_cpt";   // char[12]
+const char CompletedGame::KAC_PHOTO_COMPONENT_NAME[15] = "PhotoBooth_cpt";   // char[15]
+const char CompletedGame::KAC_UPGRADE_ANIM_NAME[18] = "mainStateAnimator";   // char[18]
+const char CompletedGame::KAC_UPGRADE_TEXTFIELD_NAME[19] = "upgradeTextOne_cpt";   // char[19]
+const char CompletedGame::KAC_CARS_ANIM_NAME[18] = "moveStateAnim_cpt";   // char[18]
+const char CompletedGame::KAC_CARS_TEXTFIELD_NAME[19] = "congratTextOne_cpt";   // char[19]
+const f32 CompletedGame::KF_NEXT_STEP_DURATION = 4.0f;
+const f32 CompletedGame::KF_CARS_UNLOCKED_DURATION = 8.0f;
+const f32 CompletedGame::KF_FINAL_UPGRADED_DURATION = 11.0f;
+const f32 CompletedGame::KF_LICENSE_TICK_UP_DURATION = 2.0f;
+const f32 CompletedGame::KF_BACKGROUND_HEADSTART = 1.0f;
+
 
 // cpp:32 / cpp:43 -- read out of the image at the RegisterForEvents call site.
 const s32 CompletedGame::maiEventToObserve[] =
@@ -989,7 +982,7 @@ void CompletedGame::HandleControllerInput(const CgsModule::Event* lpEvent, s32 l
             *reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(lpEvent) + 4);
 
         bool lbHandled = false;
-        if (liAction == KI_ACTION_SELECT)
+        if (liAction == E_GAMEINPUTACTIONS_GUI_SELECT)
         {
             if (meFirstFinishedSubstate != E_FINISHED_FIRST_TAKING_PHOTO)
             {
@@ -999,7 +992,7 @@ void CompletedGame::HandleControllerInput(const CgsModule::Event* lpEvent, s32 l
         }
         else
         {
-            if (liAction != KI_ACTION_BACK
+            if (liAction != E_GAMEINPUTACTIONS_GUI_CANCEL
                 || meFirstFinishedSubstate != E_FINISHED_FIRST_TAKING_PHOTO)
             {
                 return;

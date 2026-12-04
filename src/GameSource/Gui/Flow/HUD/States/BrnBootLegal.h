@@ -88,6 +88,10 @@ namespace BrnGui
 
         BrnGui::MenuComponent mSelectionMenu;         // [c:0x318] the "MenuItem" 2-entry menu
 
+        // DWARF BrnBootLegal.cpp:42 / :54 (extern const members, defined in the .cpp; the table is .rdata 0x8205AAD0).
+        static const s32                    maiEventToObserve[7];
+        static const s32                    miNumEventsObserved;
+
         static CgsGui::sResourceTuple       maResourcesToLoad[];  // @ 0x82F25CEC (.rdata)
         static u32                          muNumResourcesToLoad; // @ 0x82F25CF4 (.rdata)
     };

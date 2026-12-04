@@ -41,6 +41,7 @@
 
 #include <cstddef>   // offsetof (the x64 payload-offset words of the wire records)
 #include <cstring>   // std::strcmp (the X360 inlines the apt-trigger name compares)
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 
 static const char KAC_ARTIST_ASSERT_FILE[] =
     "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnLicenseComponent.cpp";
@@ -56,7 +57,7 @@ namespace BrnGui
 
     // cpp:30 -- flt @0x8204CC88 region; Construct seeds mfRequiredWinsTickUpRate /
     // mfTimeToNextWinIncrement with it and Update/RankUp/ShowUpgradedLicense clamp to it.
-    static const f32 KF_REQUIRED_WINS_TICK_UP_RATE = 0.08f;
+    const f32 LicenseComponent::KF_REQUIRED_WINS_TICK_UP_RATE = 0.08f;
 
     // cpp:32/:42/:43 @0x82F25360 / 0x82F25390 / 0x82F25398 -- the licence artwork bundles.
     // The ids index gGuiResourceIdentifier: 97..102 = "B5LicenseRank0".."B5LicenseRank5",
@@ -70,35 +71,33 @@ namespace BrnGui
         { 101u, CgsGui::E_GUI_RESOURCETYPE_APT },   // B5LicenseRank4
         { 102u, CgsGui::E_GUI_RESOURCETYPE_APT },   // B5LicenseRank5
     };
-    static const CgsGui::sResourceTuple KA_ELITE_LICENSE_RESOURCE =
-        { 103u, CgsGui::E_GUI_RESOURCETYPE_APT };            // B5LicenseElite
-    static const CgsGui::sResourceTuple KA_FINISHED_ELITE_LICENSE_RESOURCE =
-        { 104u, CgsGui::E_GUI_RESOURCETYPE_APT };            // B5LicenseEliteFinal
+    CgsGui::sResourceTuple LicenseComponent::KA_ELITE_LICENSE_RESOURCE = { 103u, CgsGui::E_GUI_RESOURCETYPE_APT };   // B5LicenseElite
+    CgsGui::sResourceTuple LicenseComponent::KA_FINISHED_ELITE_LICENSE_RESOURCE = { 104u, CgsGui::E_GUI_RESOURCETYPE_APT };   // B5LicenseEliteFinal
 
     // cpp:45 @0x82F253A0 -- the total number of licence bundles (6 ranks + elite + finished).
-    static const s32 KI_NUM_LICENSE_RESOURCES = 8;
+    s32 LicenseComponent::KI_NUM_LICENSE_RESOURCES = 8;
 
     // h:207 -- the cap SetPlayerInfo asserts miNumResourcesToLoad against.
     static const s32 KI_MAX_REQUIRED_RANKS = 2;
 
     // cpp:48..:67 -- localisation string ids / apt sub-component names (widths are the DWARF's).
-    static const char KAC_UPGRADE_STRINGID[16]             = "LICENSE_UPGRADE";
-    static const char KAC_ONE_UPGRADE_STRINGID[25]         = "LICENSE_UPGRADE_SINGULAR";
-    static const char KAC_ELITE_UPGRADE_STRINGID[22]       = "ELITE_LICENSE_UPGRADE";
-    static const char KAC_ONE_ELITE_UPGRADE_STRINGID[31]   = "ELITE_LICENSE_UPGRADE_SINGULAR";
-    static const char KAC_PERCENTAGE_COMPLETE_STRINGID[24] = "LICENSE_UPGRADE_PERCENT";
-    static const char KAC_DIRT_CONTROL_VAR[14]             = "apt_dirtLevel";
+    const char LicenseComponent::KAC_UPGRADE_STRINGID[16] = "LICENSE_UPGRADE";
+    const char LicenseComponent::KAC_ONE_UPGRADE_STRINGID[25] = "LICENSE_UPGRADE_SINGULAR";
+    const char LicenseComponent::KAC_ELITE_UPGRADE_STRINGID[22] = "ELITE_LICENSE_UPGRADE";
+    const char LicenseComponent::KAC_ONE_ELITE_UPGRADE_STRINGID[31] = "ELITE_LICENSE_UPGRADE_SINGULAR";
+    const char LicenseComponent::KAC_PERCENTAGE_COMPLETE_STRINGID[24] = "LICENSE_UPGRADE_PERCENT";
+    const char LicenseComponent::KAC_DIRT_CONTROL_VAR[14] = "apt_dirtLevel";
     // cpp:58/:59 @0x8204CD4C / 0x8204CD54. Present in .rdata and DWARF-declared, but NO
     // recovered LicenseComponent body references either -- every apt state this TU pushes is
     // an inline literal. Kept because they are this TU's own attested statics.
-    static const char KAC_RANK_BASE_TEMPLATE[7]            = "rank%d";
-    static const char KAC_RANK_UP_BASE_TEMPLATE[9]         = "rankUp%d";
-    static const char KAC_PLAYERNAME_TEXTFIELD_NAME[11]    = "playerName";
-    static const char KAC_NEXT_RANK_TEXTFIELD_NAME[14]     = "playerUpgrade";
-    static const char KAC_DATE_ISSUED_TEXTFIELD_NAME[17]   = "IssuedOnText_cpt";
-    static const char KAC_COMPLETIONMONTHFIELD_NAME[14]    = "MonthText_cpt";
-    static const char KAC_COMPLETIONDATEFIELD_NAME[13]     = "DateText_cpt";
-    static const char KAC_COMPLETIONYEARFIELD_NAME[13]     = "YearText_cpt";
+    const char LicenseComponent::KAC_RANK_BASE_TEMPLATE[7] = "rank%d";
+    const char LicenseComponent::KAC_RANK_UP_BASE_TEMPLATE[9] = "rankUp%d";
+    const char LicenseComponent::KAC_PLAYERNAME_TEXTFIELD_NAME[11] = "playerName";
+    const char LicenseComponent::KAC_NEXT_RANK_TEXTFIELD_NAME[14] = "playerUpgrade";
+    const char LicenseComponent::KAC_DATE_ISSUED_TEXTFIELD_NAME[17] = "IssuedOnText_cpt";
+    const char LicenseComponent::KAC_COMPLETIONMONTHFIELD_NAME[14] = "MonthText_cpt";
+    const char LicenseComponent::KAC_COMPLETIONDATEFIELD_NAME[13] = "DateText_cpt";
+    const char LicenseComponent::KAC_COMPLETIONYEARFIELD_NAME[13] = "YearText_cpt";
 
     namespace
     {
@@ -116,8 +115,6 @@ namespace BrnGui
         const s32 KI_LICENSE_APT_LEVEL = 4;
 
         // Queue channels the X360 AddEvent calls name.
-        const s32 KI_CHANNEL_GUI_OUT    = 40;   // GuiEventOut     (OutputGuiEvent<T>)
-        const s32 KI_CHANNEL_VIEW_STATE = 41;   // GuiOutViewState (OutputViewState<T>)
 
         // The LanguageManager::ParameterFormatType literals the X360 passes: 9 for a database
         // string id, 12 for a plain integer field, 11 / 13 for the two positional-parameter

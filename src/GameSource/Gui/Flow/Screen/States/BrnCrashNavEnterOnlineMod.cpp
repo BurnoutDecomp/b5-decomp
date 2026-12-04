@@ -3,6 +3,7 @@
 #include "GameSource/Gui/BrnGuiDemangledEventTypes.h"                    // GuiEventShowHideHud (id 148)
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiStateInterface.h"
 #include "GameShared/GameClasses/Gui/CgsGuiEvent.h"
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 
 // BrnGui::CrashNavEnterOnlineNoTitle / CrashNavEnterOnlineFull -- reconstructed from
 // BURNOUT_X360_ARTIST.XEX.
@@ -23,7 +24,6 @@ namespace BrnGui
 {
 namespace
 {
-    const s32 KI_CHANNEL_GUI_OUT = 40;
 }
 
 // @ 0x824CB0A8 -- the FULL (titled) sign-in screen's entry.

@@ -148,5 +148,14 @@ namespace BrnGui
         bool mbLeaveNextUpdate;
         bool mbCachedDisconnectEvent;
         bool mbReceivedFinishedModeResults;
+
+    private:
+        static const char* KAPC_FINISH_STAT_STRINGID[8];   // DWARF BrnOnlineInstantResults.cpp:282
+        static const s32 maiEventToObserve[12];   // DWARF BrnOnlineInstantResults.cpp:34
+        static const BrnGui::TableCell::TableCellComponentTypes maTableRowComponentTypes[6];   // DWARF BrnOnlineInstantResults.cpp:79
+        static const char* maIconStates[3];   // DWARF BrnOnlineInstantResults.cpp:87
+        static const char* KAC_POSITION_NAMES[9];   // DWARF BrnOnlineInstantResults.cpp:88
+        static const f32 KF_STANDINGS_UPDATE_TIMEOUT;   // DWARF BrnOnlineInstantResults.cpp:297
+        static const f32 KF_UNORDERED_RESULTS_TIMEOUT;   // DWARF BrnOnlineInstantResults.cpp:300
     };
 }

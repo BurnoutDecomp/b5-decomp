@@ -11,6 +11,7 @@
 #include "GameSource/Gui/Flapt/BrnFlaptFileRef.h"                         // FileRef::FindComponent
 #include "GameSource/Gui/Flapt/BrnFlaptMovieClipInstance.h"               // MovieClipInstance::ResetTimeline
 #include "GameSource/Gui/Flow/Shared/FlaptComponents/BrnGuiFlaptComponentUtils.h" // AttachToTextFieldComponent
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 
 // BrnGui::PlayerPositionSingleComponent -- reconstructed from BURNOUT_X360_ARTIST.XEX.
 //
@@ -35,11 +36,9 @@ namespace
     // TextFieldRef house style): 2 = minutes:seconds.hundredths, 11 = integer,
     // 13 = percentage, 14 = money, 15 = auto distance, 17 = small distance.
     const s32 KI_FORMAT_MINS_SECS_HUNDREDTHS = 2;
-    const s32 KI_FORMAT_INTEGER              = 11;
     const s32 KI_FORMAT_PERCENTAGE           = 13;
     const s32 KI_FORMAT_MONEY                = 14;
     const s32 KI_FORMAT_AUTO_DISTANCE        = 15;
-    const s32 KI_FORMAT_SMALL_DISTANCE       = 17;
 
     // The loc-string id type every lookup here uses.
     const s32 KI_STRINGID_TYPE = 9;

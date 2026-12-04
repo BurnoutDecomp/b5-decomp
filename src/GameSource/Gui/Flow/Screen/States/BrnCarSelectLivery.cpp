@@ -45,13 +45,13 @@
 #include "GameSource/Gui/Flow/Screen/Components/BrnCarSelectOnlinePlayerList.h"           // the list component
 #include "GameSource/Network/SharedIO/BrnNetworkModuleOnlineLobbyPlayerStatusInterface.h" // LobbyPlayerStatusData
 #include "GameSource/Network/SharedIO/BrnNetworkModuleInGamePlayerStatusInterface.h"      // InGamePlayerStatusData
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 
 namespace BrnGui
 {
     namespace
     {
         // The AddEvent channel every out-queue record in this class uses (GuiEventOut).
-        const s32 KI_CHANNEL_GUI_OUT = 40;
         // PlayAptMovie's channel (the same one CgsGui::StateInterface::PlayAptMovie posts on).
         const s32 KI_CHANNEL_GUI_APT = 41;
 
@@ -61,9 +61,6 @@ namespace BrnGui
         // ---- the three observed event ids Update dispatches itself -------------------
         // (the other eight in maiEventToObserve are handled by CarSelectMain's own
         //  ProcesssIncomingEvents ladder: 6/7/8 controller, 64 cache, 412/406/413/414.)
-        const s32 KI_EVENT_APT_TRIGGER       = 21;
-        const s32 KI_EVENT_COUNTDOWN_TIME    = 82;
-        const s32 KI_EVENT_LOBBY_PLAYER_LIST = 244;
 
         // The two game modes CanCarBePainted refuses to paint in (X360 `cmpwi 12` / `cmpwi 17`
         // against the params-mirror meGameMode). FLAG: the mode names are not in the recovered
@@ -651,8 +648,6 @@ namespace BrnGui
         // BrnGuiEventTypeDefs.h:390/391/392). Same TU-local model as the sibling screen's.
         struct GuiTickerCustomMessagePayload
         {
-            static const s32 KI_MAX_NUM_STRINGS   = 4;
-            static const s32 KI_MAX_STRING_LENGTH = 512;
 
             s32  maiStringTypes[KI_MAX_NUM_STRINGS];                       // +0x000
             char maacStrings[KI_MAX_NUM_STRINGS][KI_MAX_STRING_LENGTH];    // +0x010
@@ -1144,18 +1139,10 @@ namespace BrnGui
         // KI_CHANNEL_GUI_OUT is declared above in this translation unit.
 
         // ---- observed input event kinds (CgsGuiEventTypeDefs.h) ---------------------
-        const s32 KI_EVENT_CONTROLLER_PRESSED = 6;
 
         // ---- the seven action ids this screen reacts to -----------------------------
         // EGameInputActions now has a home (GameSource/Input/GameInputActions.h); the four
         // cursor ids stay role-named for what THIS handler does with them.
-        const s32 KI_ACTION_TOGGLE_PREV  = 41;   // 0x29 -- step to the previous toggle ROW
-        const s32 KI_ACTION_TOGGLE_NEXT  = 42;   // 0x2A -- step to the next toggle ROW / enter it
-        const s32 KI_ACTION_OPTION_PREV  = 43;   // 0x2B -- previous option within the row
-        const s32 KI_ACTION_OPTION_NEXT  = 44;   // 0x2C -- next option within the row
-        const s32 KI_ACTION_ACCEPT       = 49;   // 0x31 -- ⭐ EGameInputActions GUI_SELECT
-        const s32 KI_ACTION_BACK         = 50;   // 0x32 -- GUI_CANCEL
-        const s32 KI_ACTION_RESTORE      = 52;   // 0x34 -- restore the factory paint
 
         // + ROOT CAUSE FIXED ELSEWHERE, COMPENSATING ARM DELETED (input-vocabulary wave,
         // 2026-08-29). The local `KI_ACTION_ACCEPT_PC` (45) used to sit here because
@@ -1232,7 +1219,7 @@ namespace BrnGui
         CarSelectMain::HandleControllerInput(lpEvent, liEventKind);
 
         // Only PRESSED reaches this screen's own ladder.
-        if (liEventKind != KI_EVENT_CONTROLLER_PRESSED)
+        if (liEventKind != KI_EVENT_CONTROLLER_INPUT_PRESSED)
         {
             return;
         }
@@ -1242,7 +1229,7 @@ namespace BrnGui
 
         switch (lpInput->miButtonId)
         {
-        case KI_ACTION_TOGGLE_PREV:
+        case E_GAMEINPUTACTIONS_GUI_UP:
         {
             if (mbDisableCarModifyInteraction)
                 break;
@@ -1270,7 +1257,7 @@ namespace BrnGui
             break;
         }
 
-        case KI_ACTION_TOGGLE_NEXT:
+        case E_GAMEINPUTACTIONS_GUI_DOWN:
         {
             if (mbDisableCarModifyInteraction || IsLoading() || !mOptionToggles.IsHighlighted())
                 break;
@@ -1304,7 +1291,7 @@ namespace BrnGui
             break;
         }
 
-        case KI_ACTION_OPTION_PREV:
+        case E_GAMEINPUTACTIONS_GUI_LEFT:
         {
             if (mbDisableCarModifyInteraction)
                 break;
@@ -1344,7 +1331,7 @@ namespace BrnGui
             break;
         }
 
-        case KI_ACTION_OPTION_NEXT:
+        case E_GAMEINPUTACTIONS_GUI_RIGHT:
         {
             if (mbDisableCarModifyInteraction)
                 break;
@@ -1381,7 +1368,7 @@ namespace BrnGui
             break;
         }
 
-        case KI_ACTION_ACCEPT:
+        case E_GAMEINPUTACTIONS_GUI_SELECT:
         {
             // ⭐⭐ THE VALIDATE PRESS -- the last user action of the Junkyard flow.
             // mbExiting latches it so a second press cannot re-enter ExitCarSelection, and
@@ -1397,7 +1384,7 @@ namespace BrnGui
             break;
         }
 
-        case KI_ACTION_BACK:
+        case E_GAMEINPUTACTIONS_GUI_CANCEL:
         {
             // Back is only offered when there is more than one car to go back to (the same
             // shared carousel counter UpdateComponents gates the prompt on).
@@ -1413,7 +1400,7 @@ namespace BrnGui
             break;
         }
 
-        case KI_ACTION_RESTORE:
+        case E_GAMEINPUTACTIONS_GUI_OPTION1:
         {
             // Put the factory paint back: re-seat whichever of the two toggles differs from
             // the car's default pair, then re-publish.

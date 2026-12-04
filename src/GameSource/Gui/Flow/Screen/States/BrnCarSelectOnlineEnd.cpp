@@ -31,6 +31,7 @@
 #include "GameSource/Gui/BrnGuiShared.h"                                  // gGuiResourceIdentifier
 #include "GameSource/Network/SharedIO/BrnNetworkModuleInGamePlayerStatusInterface.h"      // InGamePlayerStatusData
 #include "GameSource/Network/SharedIO/BrnNetworkModuleOnlineLobbyPlayerStatusInterface.h" // LobbyPlayerStatusData
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 
 namespace BrnGui
 {
@@ -59,18 +60,11 @@ namespace BrnGui
     {
         typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;   // mpInGuiEventQueue's real type
 
-        const s32 KI_CHANNEL_GUI_OUT = 40;
 
-        const s32 KI_EVENT_APT_TRIGGER          = 21;
-        const s32 KI_EVENT_NETWORK_DISCONNECTED = 44;
-        const s32 KI_EVENT_COUNTDOWN_TIME       = 82;
-        const s32 KI_EVENT_LOBBY_PLAYER_LIST    = 244;
         const s32 KI_EVENT_ADVANCE              = 280;
 
         // The movie UpdateLoadResources plays: the screen's own package.
         const u32 KU_CAR_SELECT_ONLINE_END_MOVIE_RESOURCE = 151;
-        const s32 KI_APT_MOVIE_LEVEL                      = 3;
-        const char* const KPC_EMPTY_STRING                = "";
 
         // The online-host-game state (GuiCache::GetOnlineHostGameState) of a game whose host
         // picks the car for everyone.
@@ -147,7 +141,7 @@ namespace BrnGui
 
         // The console inlines StateInterface::PlayAptMovie here: the empty name at level 3
         // clears the level.
-        mpStateInterface->PlayAptMovie(KPC_EMPTY_STRING, KI_APT_MOVIE_LEVEL);
+        mpStateInterface->PlayAptMovie(KAC_EMPTY, KI_APT_MOVIE_LEVEL);
 
         // DWARF local GuiEventActivateCarSelect lActivateEvent (cpp:175).
         GuiEventActivateCarSelect lActivateEvent;

@@ -138,5 +138,9 @@ namespace BrnGui
         u8                 maStatsResponse[KI_STATS_RESPONSE_SIZE];  // +0x05F0 (DWARF h:135)
         bool               mbHasPlayerInfo;                  // +0x07A0 (DWARF h:136)
         bool               mbActive;                         // +0x07A1 (DWARF h:138)
+
+    private:
+        static const char* KAPC_TEXTFIELD_NAMES[4];   // DWARF BrnRivalMapPanel.cpp:26
+        static const char KAC_CAR_ICON_NAME[17];   // DWARF BrnRivalMapPanel.cpp:34
     };
 }

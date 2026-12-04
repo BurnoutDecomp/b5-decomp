@@ -48,6 +48,8 @@
 #include "GameSource/Gui/Flow/Shared/Components/BrnTable.h"               // Table::Update
 #include "GameSource/Gui/Flow/Shared/Components/BrnMenuToggleGroup.h"     // MenuToggleGroupVarSize<3>::Update (SelectableGroup)
 #include "GameSource/Gui/Flow/Shared/Components/BrnMenuComponent.h"       // MenuComponent::Update (SelectableGroup)
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
+#include "GameSource/Input/GameInputActions.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnOnlineCustomMatch.cpp"
 // ============================================================================
 // FOLDED FROM BrnOnlineCustomMatch_wJ_01.cpp (wave J) on 2026-09-15 by tools/work/fold_partfiles.py.
@@ -65,11 +67,8 @@ namespace BrnGui
         // Indices into OnlineCustomMatch::KAPC_ANIMATION_STATES @0x82F266B0
         // == { "Visible", "Invisible", "Refresh" }. The asm reaches them as
         // off_82F266B0[0] / off_82F266B4[0], i.e. slots 0 and 1 of that pointer table.
-        const s32  KI_ANIMATION_STATE_VISIBLE   = 0;   // KAPC_ANIMATION_STATES[0] == "Visible"
-        const s32  KI_ANIMATION_STATE_INVISIBLE = 1;   // KAPC_ANIMATION_STATES[1] == "Invisible"
 
         // The out-queue channel selector (X360 `li r5, 0x28` at 0x82497250).
-        const s32 KI_CHANNEL_GUI_OUT = 40;
 
         // The BrnNetwork::ESearchGameModes value this screen forces when it enters
         // straight into a freeburn-lobby search (X360 `li r30, 4` at 0x824971F4; the same
@@ -356,12 +355,6 @@ namespace BrnGui
         // (GameSource/Input/GameInputActions.h:24) but has no committed home under
         // b5-decomp/src yet, which is why these stay s32. Same names/values the wave-I
         // partfiles use.
-        const s32 KI_ACTION_GUI_UP     = 0x29;   // 41 GUI_UP
-        const s32 KI_ACTION_GUI_DOWN   = 0x2A;   // 42 GUI_DOWN
-        const s32 KI_ACTION_GUI_LEFT   = 0x2B;   // 43 GUI_LEFT
-        const s32 KI_ACTION_GUI_RIGHT  = 0x2C;   // 44 GUI_RIGHT
-        const s32 KI_ACTION_GUI_SELECT = 0x31;   // 49 GUI_SELECT
-        const s32 KI_ACTION_GUI_CANCEL = 0x32;   // 50 GUI_CANCEL
 
 // (fold: an identical definition of "apt_Transition" was dropped here -- this TU defines it once, above)
 // (fold: an identical definition of KI_ANIMATION_STATE_INVISIBLE was dropped here -- this TU defines it once, above)
@@ -375,7 +368,7 @@ namespace BrnGui
         // The state in-queue hands handlers the HEADER-STRIPPED payload; this handler reads
         // only the second word (`lwz r11, 4(r25)` at 0x82497368). Same view the wave-I
         // siblings carry for CgsGui::GuiEventControllerInput*.
-        struct ControllerButtonPayload : public CgsModule::Event
+        struct ControllerButtonPayload_OnlineCustomMatch : public CgsModule::Event
         {
             s32 miPadId;      // +0x00
             s32 miButtonId;   // +0x04 (the input action id)
@@ -394,13 +387,13 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT(lpEvent != 0,
     "Invalid event sent to OnlineCustomMatch::HandleControllerInputSelectParams", CGS_ARTIST_FILE, 551);   // cpp:551
 
-        const ControllerButtonPayload* lpInput =
-            reinterpret_cast<const ControllerButtonPayload*>(lpEvent);
+        const ControllerButtonPayload_OnlineCustomMatch* lpInput =
+            reinterpret_cast<const ControllerButtonPayload_OnlineCustomMatch*>(lpEvent);
 
         switch (lpInput->miButtonId)
         {
         // ---- fire the search ----------------------------------------------------------
-        case KI_ACTION_GUI_SELECT:
+        case E_GAMEINPUTACTIONS_GUI_SELECT:
             {
                 // Non-fatal (no early-out): the cache is dereferenced either way.
                 CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 557);   // cpp:557
@@ -442,7 +435,7 @@ namespace BrnGui
         // ---- back out of the screen ---------------------------------------------------
         // NOTE: unlike the three sibling handlers in this TU, this arm does NOT gate on
         // mbOnlineMatchUnranked -- it goes straight to the pending-start test.
-        case KI_ACTION_GUI_CANCEL:
+        case E_GAMEINPUTACTIONS_GUI_CANCEL:
             if (mpGuiCache->IsOnlineStartPending())   // cache +0x4B53
             {
                 // This flow armed the online start: lift the network suspension it put in
@@ -461,20 +454,20 @@ namespace BrnGui
             break;
 
         // ---- change the highlighted row's value ---------------------------------------
-        case KI_ACTION_GUI_LEFT:
+        case E_GAMEINPUTACTIONS_GUI_LEFT:
             mSearchParms.HighlightPreviousItem();
             break;
 
-        case KI_ACTION_GUI_RIGHT:
+        case E_GAMEINPUTACTIONS_GUI_RIGHT:
             mSearchParms.HighlightNextItem();
             break;
 
         // ---- move between the two parameter rows --------------------------------------
-        case KI_ACTION_GUI_UP:
+        case E_GAMEINPUTACTIONS_GUI_UP:
             mSearchParms.HighlightPrevious(false);
             break;
 
-        case KI_ACTION_GUI_DOWN:
+        case E_GAMEINPUTACTIONS_GUI_DOWN:
             mSearchParms.HighlightNext(false);
             break;
 
@@ -741,8 +734,6 @@ namespace
     // { "Visible", "Invisible", "Refresh" }; the asm reaches the three slots as
     // off_82F266B0 / off_82F266B4 / off_82F266B8). Shared with the other wave-J partfiles
     // of this TU -- keep exactly one copy on merge.
-    const s32  KI_ANIMATION_STATE_VISIBLE   = 0;
-    const s32  KI_ANIMATION_STATE_INVISIBLE = 1;
     const s32  KI_ANIMATION_STATE_REFRESH   = 2;
 }
 
@@ -1089,18 +1080,17 @@ namespace BrnGui
     {
 // (fold: an identical definition of KI_CHANNEL_GUI_OUT was dropped here -- this TU defines it once, above)
 
-// (fold: an identical definition of KI_ACTION_GUI_UP was dropped here -- this TU defines it once, above)
-// (fold: an identical definition of KI_ACTION_GUI_DOWN was dropped here -- this TU defines it once, above)
-// (fold: an identical definition of KI_ACTION_GUI_SELECT was dropped here -- this TU defines it once, above)
-// (fold: an identical definition of KI_ACTION_GUI_CANCEL was dropped here -- this TU defines it once, above)
+// (fold: an identical definition of E_GAMEINPUTACTIONS_GUI_UP was dropped here -- this TU defines it once, above)
+// (fold: an identical definition of E_GAMEINPUTACTIONS_GUI_DOWN was dropped here -- this TU defines it once, above)
+// (fold: an identical definition of E_GAMEINPUTACTIONS_GUI_SELECT was dropped here -- this TU defines it once, above)
+// (fold: an identical definition of E_GAMEINPUTACTIONS_GUI_CANCEL was dropped here -- this TU defines it once, above)
 
         // The message-button row this page treats as the affirmative answer. The X360 tests
         // the highlighted index against 0, and the sibling in-game handler's assert text
         // names the row E_OK_BUTTON_OK. FLAG: the enum itself is not in the recovered DWARF
         // slice, so the value is carried as a named constant rather than an invented enum.
-        const s32 KI_MESSAGE_BUTTON_AFFIRMATIVE = 0;
 
-// (fold: an identical definition of ControllerButtonPayload was dropped here -- this TU defines it once, above)
+// (fold: an identical definition of ControllerButtonPayload_OnlineCustomMatch was dropped here -- this TU defines it once, above)
     }
 
     // ================================================================================
@@ -1116,8 +1106,8 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT(lpEvent != 0,
     "Invalid event sent to OnlineCustomMatch::HandleControllerInputNoGames", CGS_ARTIST_FILE, 738);   // cpp:738
 
-        const ControllerButtonPayload* lpInput =
-            reinterpret_cast<const ControllerButtonPayload*>(lpEvent);
+        const ControllerButtonPayload_OnlineCustomMatch* lpInput =
+            reinterpret_cast<const ControllerButtonPayload_OnlineCustomMatch*>(lpEvent);
 
         switch (lpInput->miButtonId)
         {
@@ -1129,7 +1119,7 @@ namespace BrnGui
         // screen unconditionally, without consulting the unranked flag. The X360 shares the
         // tail by branching into it; it is written out in both arms here (gotos are not
         // preserved).
-        case KI_ACTION_GUI_SELECT:
+        case E_GAMEINPUTACTIONS_GUI_SELECT:
             if (mMessageButtons.miHighlightedIndex == KI_MESSAGE_BUTTON_AFFIRMATIVE)
             {
                 SendStateEvent("TO_GAME_OPT");
@@ -1150,7 +1140,7 @@ namespace BrnGui
             break;
 
         // ---- back out ------------------------------------------------------------------
-        case KI_ACTION_GUI_CANCEL:
+        case E_GAMEINPUTACTIONS_GUI_CANCEL:
             CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 772);                     // cpp:772
 
             if (mpGuiCache->mbOnlineMatchUnranked)
@@ -1177,11 +1167,11 @@ namespace BrnGui
             }
             break;
 
-        case KI_ACTION_GUI_UP:
+        case E_GAMEINPUTACTIONS_GUI_UP:
             mMessageButtons.HighlightPrevious();   // virtual slot +0x38
             break;
 
-        case KI_ACTION_GUI_DOWN:
+        case E_GAMEINPUTACTIONS_GUI_DOWN:
             mMessageButtons.HighlightNext();       // virtual slot +0x34
             break;
 
@@ -1227,8 +1217,8 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT(lpEvent != 0,
     "Invalid event sent to OnlineCustomMatch::HandleControllerInputNoGamesInGame", CGS_ARTIST_FILE, 830);   // cpp:830
 
-        const ControllerButtonPayload* lpInput =
-            reinterpret_cast<const ControllerButtonPayload*>(lpEvent);
+        const ControllerButtonPayload_OnlineCustomMatch* lpInput =
+            reinterpret_cast<const ControllerButtonPayload_OnlineCustomMatch*>(lpEvent);
 
         switch (lpInput->miButtonId)
         {
@@ -1237,7 +1227,7 @@ namespace BrnGui
         // highlighted index is, the handler falls into the leave path (0x82497B78 follows
         // the assert block unconditionally, and 0x82497B7C is the same
         // `lbz mbOnlineStartPending` the cancel arm branches back to).
-        case KI_ACTION_GUI_SELECT:
+        case E_GAMEINPUTACTIONS_GUI_SELECT:
             // Assert text kept VERBATIM from the X360 image. GetHighlightedIndex() and
             // E_OK_BUTTON_OK are named by the original source only -- neither exists in the
             // committed SelectableGroup, so the check reads the member the console reads
@@ -1261,7 +1251,7 @@ namespace BrnGui
             break;
 
         // ---- back out ------------------------------------------------------------------
-        case KI_ACTION_GUI_CANCEL:
+        case E_GAMEINPUTACTIONS_GUI_CANCEL:
             CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 858);                     // cpp:858
 
             if (mpGuiCache->mbOnlineMatchUnranked)
@@ -1288,11 +1278,11 @@ namespace BrnGui
             }
             break;
 
-        case KI_ACTION_GUI_UP:
+        case E_GAMEINPUTACTIONS_GUI_UP:
             mMessageButtons.HighlightPrevious();   // virtual slot +0x38
             break;
 
-        case KI_ACTION_GUI_DOWN:
+        case E_GAMEINPUTACTIONS_GUI_DOWN:
             mMessageButtons.HighlightNext();       // virtual slot +0x34
             break;
 
@@ -1341,11 +1331,11 @@ namespace BrnGui
         // OutputGuiEvent<BrnGui::GuiOverlayRequest> (instantiation @0x82436BE0): the record is
         // { 288, 184, 16, <pad>, the 288-byte request }, channel 40, 304 bytes -- the same
         // wire BrnCarSelectMain_wG_02.cpp builds for its overlay posts.
-        struct GuiOverlayRequestWire
+        struct GuiOverlayRequestWire_OnlineCustomMatch
         {
             GuiOverlayRequest mRequest;   // the OutputGuiEvent payload
 
-            GuiOverlayRequestWire()
+            GuiOverlayRequestWire_OnlineCustomMatch()
             {
             }
         };
@@ -1371,15 +1361,15 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT(lpEvent != 0,
     "Invalid event sent to OnlineCustomMatch::HandleControllerInputSelectGame", CGS_ARTIST_FILE, 634);   // cpp:634
 
-        const ControllerButtonPayload* lpInput =
-            reinterpret_cast<const ControllerButtonPayload*>(lpEvent);
+        const ControllerButtonPayload_OnlineCustomMatch* lpInput =
+            reinterpret_cast<const ControllerButtonPayload_OnlineCustomMatch*>(lpEvent);
 
         switch (lpInput->miButtonId)
         {
         // ---- join the highlighted game --------------------------------------------------
         // The window's first row plus the in-window highlight index give the result slot;
         // both are s8 and the X360 sign-extends both (`extsb`) before adding.
-        case KI_ACTION_GUI_SELECT:
+        case E_GAMEINPUTACTIONS_GUI_SELECT:
             {
                 const s32 liSelectedGame = miFirstRow + mTable.miHighlightedIndex;
 
@@ -1389,7 +1379,7 @@ namespace BrnGui
                 mpStateInterface->OutputGuiEvent(lJoin);                      // X360 record size 16
 
                 // Raise the "entering game" overlay over the top of the list.
-                GuiOverlayRequestWire lRequest;
+                GuiOverlayRequestWire_OnlineCustomMatch lRequest;
                 lRequest.mRequest.Construct("CNOnlEntGame");
                 mpStateInterface->OutputGuiEvent(lRequest.mRequest);                   // X360 record size 304
 
@@ -1401,7 +1391,7 @@ namespace BrnGui
             break;
 
         // ---- back out ------------------------------------------------------------------
-        case KI_ACTION_GUI_CANCEL:
+        case E_GAMEINPUTACTIONS_GUI_CANCEL:
             CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 659);                     // cpp:659
 
             if (mpGuiCache->mbOnlineMatchUnranked)
@@ -1441,7 +1431,7 @@ namespace BrnGui
         // BOTH window edges step back together.
         //   0x82497798  lbz r11, 0x44BD(r31)   ; mTable.miHighlightedIndex, tested == 0
         //   0x824977AC  lbz + extsb miFirstRow ; then `cmpwi 0` + `ble` -> SIGNED > 0 test
-        case KI_ACTION_GUI_UP:
+        case E_GAMEINPUTACTIONS_GUI_UP:
             if (mTable.miHighlightedIndex == 0 && miFirstRow > 0)
             {
                 --miFirstRow;
@@ -1457,7 +1447,7 @@ namespace BrnGui
         // ---- move down / scroll the window down ----------------------------------------
         //   0x82497804  lbz r11, 0x44BD(r31)   ; tested == 4 (the bottom window slot)
         //   0x82497824  lbz + extsb miLastRow  ; `cmpw` + `bge` vs the s32 result count
-        case KI_ACTION_GUI_DOWN:
+        case E_GAMEINPUTACTIONS_GUI_DOWN:
             if (mTable.miHighlightedIndex == KI_LAST_VISIBLE_TABLE_ROW &&
                 miLastRow < mSearchResults.miNumGames)
             {
@@ -1644,7 +1634,6 @@ namespace BrnGui
         // The apt movie's layer/level argument (X360 `li r5, 3` @0x824A3514). FLAG: the
         // parameter is `s32 liLevelNum` (CgsGuiStateInterface.h:136); nothing in the image
         // names the 3, so it stays a bare measured constant.
-        const s32 KI_APT_MOVIE_LEVEL = 3;
     }
 
     // ------------------------------------------------- CheckForCompletedLoads @0x824A34A0
@@ -1760,7 +1749,6 @@ namespace BrnGui
 
         // The ticker string's format/kind selector (X360 `li r5, 2` @0x82497D70) -- the same
         // word BrnGui::CarSelectVehicle::SetTicker and OnlineGameOptions pass to AddString.
-        const s32 KI_TICKER_STRING_TYPE = 2;
 
         // ---- the three ticker lines (rodata literals @0x82497D44/D5C/D68) ---------------
 
@@ -1782,8 +1770,6 @@ namespace BrnGui
         // BrnCarSelectVehicle_Input.cpp and BrnOnlineGameOptions_wI_09.cpp carry.
         struct GuiTickerCustomMessagePayload
         {
-            static const s32 KI_MAX_NUM_STRINGS   = 4;     // AddString's bound (h:391)
-            static const s32 KI_MAX_STRING_LENGTH = 512;   // AddString's strncpy count
 
             s32  maiStringTypes[KI_MAX_NUM_STRINGS];                       // +0x000
             char maacStrings[KI_MAX_NUM_STRINGS][KI_MAX_STRING_LENGTH];    // +0x010
@@ -1994,7 +1980,6 @@ namespace BrnGui
         // the trailing Table::Construct stack argument: the 32-bit all-ones apt id
         // ZERO-EXTENDED into the u64 parameter -- NOT a 64-bit -1. Same literal as
         // BrnOnlineGameOptions_wI_05.cpp / BrnOnlinePlay.cpp.
-        const u64 KU_INVALID_APT_ID = 0xFFFFFFFFull;
 
         // ---- plain string literals the X360 pools (they are NOT class statics) ----------
         // aSD_2 / aCellcomponent / aCell: ordinary literals in the rodata string pool, unlike
@@ -2317,18 +2302,10 @@ namespace BrnGui
         // The observed event ids this screen's Update dispatches on (maiEventToObserve ==
         // { 14, 21, 6, 64, 254, 50, 51, 44 }). Named by their consumers; 14 and 21 are
         // observed but have no arm (the jump table sends both straight to the loop tail).
-        const s32 KI_EVENT_CONTROLLER_INPUT       = 6;
-        const s32 KI_EVENT_OBSERVED_NO_ARM_14     = 14;
         const s32 KI_EVENT_OBSERVED_NO_ARM_21     = 21;
-        const s32 KI_EVENT_NETWORK_DISCONNECTED   = 44;
-        const s32 KI_EVENT_ENTER_GAME             = 50;
-        const s32 KI_EVENT_IN_GAME_FAILED         = 51;
-        const s32 KI_EVENT_GUI_CACHE              = 64;
-        const s32 KI_EVENT_CUSTOM_MATCH_RESULTS   = 254;   // == GuiEventNetworkCustomMatchResults::GetEventType()
 
         // OnLeave's apt-level clear (the inlined PlayAptMovie): the shared empty rodata
         // byte unk_820046A7 at level 3, as every sibling OnLeave spells it.
-        const char* const KPC_EMPTY_STRING   = "";
 // (fold: an identical definition of KI_APT_MOVIE_LEVEL was dropped here -- this TU defines it once, above)
 
 // (fold: an identical definition of "CNOnlEntGame" was dropped here -- this TU defines it once, above)
@@ -2357,7 +2334,7 @@ namespace BrnGui
 
         // The X360 inlines StateInterface::PlayAptMovie here (record { 8, 18, 12, name,
         // level } on channel 41, 20 bytes). An empty name at level 3 is "clear level 3".
-        mpStateInterface->PlayAptMovie(KPC_EMPTY_STRING, KI_APT_MOVIE_LEVEL);
+        mpStateInterface->PlayAptMovie(KAC_EMPTY, KI_APT_MOVIE_LEVEL);
 
         // Stop any custom-match search still in flight.
         GuiEventNetworkCancelSearch lCancelSearch;
@@ -2385,7 +2362,7 @@ namespace BrnGui
         {
             switch (liEventId)
             {
-            case KI_EVENT_CONTROLLER_INPUT:
+            case KI_EVENT_CONTROLLER_INPUT_PRESSED:
                 HandleControllerInput(lpEvent);
                 break;
 

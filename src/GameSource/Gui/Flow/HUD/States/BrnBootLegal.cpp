@@ -17,6 +17,7 @@
 #include "GameShared/GameClasses/System/Resource/CgsResourceID.h"         // CgsResource::ID::HashString (the attract video resource id)
 #include "GameShared/GameClasses/Sound/Playback/CgsCommon.h"             // CgsSound::Playback::Name::MakeHash
 #include "GameSource/Input/GameInputActions.h"                       // EGameInputActions (the controller action vocabulary)
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"                // KI_EVENT_GUI_CACHE / KI_EVENT_OVERLAY_COMPLETE / KI_EVENT_VIDEO_FINISHED
 
 // BrnGui::BootLegal -- the boot legal / title-screen state (BF_LEGAL), reconstructed from
 // BURNOUT_X360_ARTIST.XEX (OnEnter 0x82477028 / Update 0x82477270 / OnLeave 0x82477E28 /
@@ -51,18 +52,11 @@ namespace
     // ---- The state IN-queue is an 18KB variable event queue (X360 VariableEventQueue<18432,16>). ----
     typedef CgsModule::VariableEventQueue<18432, 16> BootInQueue;
 
-    // ---- Observed GUI event ids (dword_8205AAD0, OnEnter registers all 7). ----
-    const s32 KAI_OBSERVED_EVENTS[] = { 6, 143, 510, 64, 567, 190, 189 };
-    const s32 KI_NUM_OBSERVED_EVENTS = 7;
-
     // ---- Update in-queue event ids (read off GetFirstEvent/GetNextEvent). ----
     const s32 KI_EVENT_ACTION_A        = 6;    // controller action (sub-id at payload+4)
     const s32 KI_EVENT_ACTION_B        = 21;   // controller action (alternate channel)
-    const s32 KI_EVENT_CACHE_READY     = 64;   // the GuiCache is ready (payload = GuiCache*)
     const s32 KI_EVENT_START           = 143;  // "press start" feedback
-    const s32 KI_EVENT_OVERLAY_RESULT  = 189;  // sign-out overlay result (id + button)
     const s32 KI_EVENT_OVERLAY_OPENED  = 190;  // sign-out overlay opened (id)
-    const s32 KI_EVENT_VIDEO_FINISHED  = 510;  // attract video finished
     const s32 KI_EVENT_RESOURCE_READY  = 567;  // boot resources ready
 
     // ---- Controller action sub-ids (payload word +4 of action events 6/21). Named from the
@@ -72,19 +66,11 @@ namespace
     // those names, so Down moved every menu highlight UP across the game. 45 was called
     // "BACK" and 49 "STOP"; 45 is GUI_START (the START button, which is why it ALSO feeds
     // the press-start path below) and 49 is GUI_SELECT (accept).
-    const s32 KI_ACTION_GUI_UP     = E_GAMEINPUTACTIONS_GUI_UP;     // 41 -> HighlightPrevious
-    const s32 KI_ACTION_GUI_DOWN   = E_GAMEINPUTACTIONS_GUI_DOWN;   // 42 -> HighlightNext
-    const s32 KI_ACTION_GUI_START  = E_GAMEINPUTACTIONS_GUI_START;  // 45 -> accept + press-start
-    const s32 KI_ACTION_GUI_SELECT = E_GAMEINPUTACTIONS_GUI_SELECT; // 49 -> accept / stop the attract video
 
     // ---- Stage timing constants (rodata floats). ----
     const f32 KF_WAIT_START_DWELL    = 3.0f;   // flt_8205AAF0
     const f32 KF_ATTRACT_IDLE_TIMEOUT = 25.0f; // flt_8205AB7C
     const f32 KF_ACCEPT_DWELL        = 0.5f;   // flt_82001DA0
-
-    // ---- Out-queue channel ids (the X360 `liType` passed to AddEvent on mpStateInterface+0xC). ----
-    const s32 KI_CHANNEL_GUI_OUT    = 40;  // GuiEventOut
-    const s32 KI_CHANNEL_VIEW_STATE = 41;  // GuiOutViewState
 
     // ---- The apt / view-state / movie strings (rodata). ----
     const char* const KAC_TITLE_MOVIE = "Title_Screen02";  // off_82F27AE0[0]
@@ -108,33 +94,6 @@ namespace
     const char* const KAAC_ATTRACT_MOVIE[] =
     {
         "attract",  // off 82F25D08 -> 8205A62C
-    };
-
-    // ----------------------------------------------------------------------------------
-    // The GuiEvent<N> command records the X360 posts onto the StateInterface out-queue.
-    // Each reproduces the exact bytes the disasm stores into its stack record before the
-    // AddEvent(out, &record, channel, size) call (header { muHeader0, muEventType, muHeader2 }
-    // then the trailing payload words). Modelled like BrnPausedHudState::GuiEventPausedHudEnter.
-    // ----------------------------------------------------------------------------------
-
-    // 20-byte GuiEvent<25> "set option" command: header { 8, 25, 12 } then a 1.0f payload word
-    // (the X360 OnEnter posts { 8, 25, 12, 0, 1.0f } on channel 41, size 20; OnLeave's first
-    // post is the same header/shape but with miReserved=1 -- 0x82477E3C li r28,1 / stw r28,var_50).
-    struct GuiOptionEvent20 : public CgsGui::GuiEvent<25>
-    {
-        s32 miReserved;     // +0x0C (0 in OnEnter, 1 in OnLeave's first post)
-        f32 mfValue;        // +0x10 (1.0f)
-        explicit GuiOptionEvent20(s32 liReserved = 0) : miReserved(liReserved), mfValue(1.0f) {}
-    };
-
-    // 20-byte GuiEvent<18> "apt name + flag" command: header { 8, 18, 12 } then a (const char*,
-    // s32) payload. The X360 OnLeave posts { 8, 18, 12, &unk_820046A7 ("" sentinel), 1 } on
-    // channel 41, size 20 (0x82477EAC-0x82477EE8) -- NOT the GuiOptionEvent20/{reserved,float}
-    // shape (event type 18, not 25).
-    struct GuiAptNameFlagEvent20 : public CgsGui::GuiEvent<18>
-    {
-        const char* mpacAptName;   // payload +0x00 (&unk_820046A7, the empty-name sentinel)
-        s32         miFlag;        // payload +0x04 (1)
     };
 
     // ----------------------------------------------------------------------------------
@@ -171,6 +130,10 @@ namespace BrnGui
     };
     u32                          BootLegal::muNumResourcesToLoad  = 1u;
 
+    // The seven events OnEnter registers (DWARF BrnBootLegal.cpp:42 / :54): dword_8205AAD0.
+    const s32                    BootLegal::maiEventToObserve[7] = { 6, 143, 510, 64, 567, 190, 189 };
+    const s32                    BootLegal::miNumEventsObserved  = 7;
+
     // ------------------------------------------------------------------ OnEnter @ 0x82477028
     void BootLegal::OnEnter()
     {
@@ -179,7 +142,7 @@ namespace BrnGui
         mpGuiCache    = 0;
 
         // Observe the 7 boot GUI events.
-        mpStateInterface->RegisterForEvents(KAI_OBSERVED_EVENTS, KI_NUM_OBSERVED_EVENTS);
+        mpStateInterface->RegisterForEvents(maiEventToObserve, miNumEventsObserved);
 
         // Post the three boot-setup command records onto the out-queue (mpStateInterface+0xC):
         //   ch 41 (view-state) GuiEvent<214> { 1, 214, 12 } flag 0     (16 bytes)
@@ -233,25 +196,17 @@ namespace BrnGui
         // tear down the menu component (menu vtable +0x18 == slot 6 == MenuComponent::Clear), then
         // unregister the observed events.
         {
-            GuiOptionEvent20 lOption(1);
-            mpStateInterface->OutputViewState(lOption);
-
+            CgsGui::GuiEventClearScreenSet lClearScreen;   // DWARF cpp:543
+            lClearScreen.meClearScreen = CgsGui::GuiEventClearScreenSet::E_CLEAR_SCREEN_INACTIVE;
+            lClearScreen.mfAlpha       = 1.0f;
+            mpStateInterface->OutputViewState(lClearScreen);
         }
         mSelectionMenu.Clear();
-        mpStateInterface->UnRegisterForEvents(KAI_OBSERVED_EVENTS, KI_NUM_OBSERVED_EVENTS);
+        mpStateInterface->UnRegisterForEvents(maiEventToObserve, miNumEventsObserved);
 
-        // Post the second leave command (GuiEvent<18> { 8, 18, 12, "", 1 }, ch 41 -- the
-        // X360 packs the empty apt-name pointer + a 1 flag at size 20 with 4-byte
-        // pointers; on the PC/x64 gate the name pointer widens, so the copied payload is
-        // sizeof(GuiAptNameFlagEvent20) -- the standard x64 record-width rule (a 20-byte
-        // copy truncates the pointer and drops the level word, which the view-module
-        // dispatch then reads as garbage).
-        {
-            GuiAptNameFlagEvent20 lOption; lOption.mpacAptName = ""; lOption.miFlag = 1;
-            mpStateInterface->OutputViewState(lOption);
-
-
-        }
+        // Post the second leave command, StateInterface::PlayAptMovie("", 1): the GuiEventPlayAptMovie record
+        // { 8, 18, 12, "", 1 } on the view-state channel (DWARF OnLeave calls PlayAptMovie, as BootVideos does).
+        mpStateInterface->PlayAptMovie("", 1);
 
         // Unload the legal screen's resources from the cache and clear its expected apt list.
         if (mpGuiCache != 0)
@@ -284,9 +239,9 @@ namespace BrnGui
         // MenuComponent consumer BrnGui::CrashNavEnterOnline (BrnCrashNavEnterOnline_wI_04
         // .cpp:171, same slots, same class) and consistent with every other 41/42 consumer
         // (41 == previous). It was invisible because this menu has TWO rows and wraps.
-        if (liAction == KI_ACTION_GUI_UP)
+        if (liAction == E_GAMEINPUTACTIONS_GUI_UP)
             mSelectionMenu.HighlightPrevious();          // vtable slot 14 (lwz 0x38)
-        else if (liAction == KI_ACTION_GUI_DOWN)
+        else if (liAction == E_GAMEINPUTACTIONS_GUI_DOWN)
             mSelectionMenu.HighlightNext();              // vtable slot 13 (lwz 0x34)
 
         // Read the highlighted row straight off the menu's SelectableGroup (the X360 reads its
@@ -322,21 +277,21 @@ namespace BrnGui
             {
             case KI_EVENT_ACTION_A:
             case KI_EVENT_ACTION_B:
-                if (liSubId == KI_ACTION_GUI_START || liSubId == KI_ACTION_GUI_SELECT)
+                if (liSubId == E_GAMEINPUTACTIONS_GUI_START || liSubId == E_GAMEINPUTACTIONS_GUI_SELECT)
                 {
                     lbBackRequested = true;
                 }
-                else if ((liSubId == KI_ACTION_GUI_UP || liSubId == KI_ACTION_GUI_DOWN) &&
+                else if ((liSubId == E_GAMEINPUTACTIONS_GUI_UP || liSubId == E_GAMEINPUTACTIONS_GUI_DOWN) &&
                          meUpdateStage == E_STAGE_MENU_ACTIVE)
                 {
                     UpdateSelectionMenu(liSubId);
                 }
-                if (liSubId == KI_ACTION_GUI_START)
+                if (liSubId == E_GAMEINPUTACTIONS_GUI_START)
                     lbStartPressed = true;   // X360: a 45 IS the START button, so it also
                                              // falls through to the "press start" path
                 break;
 
-            case KI_EVENT_CACHE_READY:
+            case KI_EVENT_GUI_CACHE:
                 if (meUpdateStage == E_STAGE_WAIT_CACHE)
                 {
                     GuiCache* lpCache = *reinterpret_cast<GuiCache* const*>(lpPayload);
@@ -369,7 +324,7 @@ namespace BrnGui
                     mbSignOutPending = true;
                 break;
 
-            case KI_EVENT_OVERLAY_RESULT:
+            case KI_EVENT_OVERLAY_COMPLETE:
                 // 189: the SignOut overlay closed -- clear the flag and reset the stage timer.
                 // X360: ld r11,0(r29); cmpld r3,r11 -- compares the 8-byte hash at payload+0
                 // (same offset as the 190/OVERLAY_OPENED case), not payload+4.

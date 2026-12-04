@@ -27,6 +27,8 @@
 
 #include <cstdlib>   // getenv ([acct])
 #include <cstring>   // memcpy (the 112-byte audio-trigger record)
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
+#include "GameSource/Input/GameInputActions.h"
 
 namespace BrnGui
 {
@@ -39,14 +41,9 @@ namespace BrnGui
         // (44 is "connection lost" -- BrnOnlinePreEvent.cpp:150, BrnInGame.cpp:869 and the
         //  CrashNavEnterOnline siblings' HandleDisconnectedEvent all read it that way, and
         //  the arm below agrees: it raises the lobby-DISCONNECT overlay.)
-        const s32 KAI_EVENTS_TO_OBSERVE[] = { 6, 21, 64, 266, 44, 8, 26, 127, 125 };
-        const s32 KI_NUM_EVENTS_OBSERVED = 9;
+        const s32 KAI_EVENTS_TO_OBSERVE_CrashNavAccountManagement[] = { 6, 21, 64, 266, 44, 8, 26, 127, 125 };
+        const s32 KI_NUM_EVENTS_OBSERVED_CrashNavAccountManagement = 9;
 
-        const s32 KI_EVENT_CONTROLLER_INPUT   = 6;
-        const s32 KI_EVENT_CONTROLLER_AXIS    = 8;
-        const s32 KI_EVENT_APT_TRIGGER        = 21;
-        const s32 KI_EVENT_FRAME_TICK         = 26;
-        const s32 KI_EVENT_GUI_CACHE          = 64;
         const s32 KI_EVENT_ACCOUNT_SETTINGS   = 125;
         const s32 KI_EVENT_ACCOUNT_UPDATE_END = 127;
         const s32 KI_EVENT_DISCONNECTED       = 44;
@@ -54,25 +51,15 @@ namespace BrnGui
 
         // EGameInputActions -- the six arms HandleControllerInput's jump table
         // (@0x824D9754, cases 41..50) actually carries; 45..48 fall to the default.
-        const s32 KI_ACTION_TOGGLE_PREV = 41;   // 0x29 -- previous ROW
-        const s32 KI_ACTION_TOGGLE_NEXT = 42;   // 0x2A -- next ROW
-        const s32 KI_ACTION_OPTION_PREV = 43;   // 0x2B -- previous OPTION within the row
-        const s32 KI_ACTION_OPTION_NEXT = 44;   // 0x2C -- next OPTION within the row
-        const s32 KI_ACTION_ACCEPT      = 49;   // 0x31 -- GUI_SELECT: apply + save
-        const s32 KI_ACTION_BACK        = 50;   // 0x32 -- GUI_CANCEL: leave, discarding
 
-        const s32 KI_CHANNEL_GUI_OUT = 40;
 
         const char* const KAC_TOGGLE_NAME   = "optionToggle";       // @0x820664A0
         const char* const KAC_TOS_TEXT_NAME = "TOSText";            // @0x820664B0
-        const char* const KAC_EMPTY         = "";                   // @0x820046A7
         const char* const KAC_OVERLAY_ACCT  = "CNOnlAcctMan";       // @0x8206A09C
         const char* const KAC_OVERLAY_DISC  = "CNLobbyDisc";        // @0x82062190
-        const s32         KI_APT_DISPLAY_LEVEL = 3;
         const s32         KI_RESOURCE_ID_ACCT  = 142;               // 0x8E, the tuple's id
 
         // X360 `li r8, -1 ; clrldi r8, r8, 32` -- Selectable::K_INVALID_ID.
-        const u64 KU_INVALID_APT_ID = 0xFFFFFFFFull;
 
         // ---- the row tables (X360 .rdata, image-read) --------------------------------
         // @0x82F26FE8 -- every row offers the same YES/NO pair.
@@ -118,7 +105,7 @@ namespace BrnGui
         // The event-64 payload view.
 
         // The event-6 payload view: the action sub-id rides in the payload's +4 word.
-        struct ControllerButtonPayload : public CgsModule::Event
+        struct ControllerButtonPayload_CrashNavAccountManagement : public CgsModule::Event
         {
             s32 miPadId;      // +0x00
             s32 miButtonId;   // +0x04 (EGameInputActions)
@@ -126,7 +113,7 @@ namespace BrnGui
 
         // The event-8 payload view. HandleControllerAxis reads the axis id at +0x00 and
         // the axis value at +0x08 (`lwz r11, 0(a2)` / `lfs f0, 8(a2)`).
-        struct ControllerAxisPayload : public CgsModule::Event
+        struct ControllerAxisPayload_CrashNavAccountManagement : public CgsModule::Event
         {
             s32 miAxisId;     // +0x00
             s32 miPad04;      // +0x04
@@ -134,7 +121,7 @@ namespace BrnGui
         };
 
         // The event-26 payload view: the frame delta is the payload's first float.
-        struct FrameTickPayload : public CgsModule::Event
+        struct FrameTickPayload_CrashNavAccountManagement : public CgsModule::Event
         {
             f32 mfDeltaTime;  // +0x00
         };
@@ -175,17 +162,17 @@ namespace BrnGui
 
         // The OutputGuiEvent<GuiOverlayRequest> wire record: { 288, 184, 16, <pad>, request },
         // channel 40, 304 bytes -- the shape BrnRaceMainHudState.cpp already posts.
-        struct GuiOverlayRequestWire
+        struct GuiOverlayRequestWire_CrashNavAccountManagement
         {
             GuiOverlayRequest mRequest;   // the OutputGuiEvent payload
-            GuiOverlayRequestWire() {}
+            GuiOverlayRequestWire_CrashNavAccountManagement() {}
         };
 
         // The wait-finish wire record: { 8, 188, 16, <pad>, id }, channel 40, 24 bytes.
-        struct GuiOverlayWaitFinishWire
+        struct GuiOverlayWaitFinishWire_CrashNavAccountManagement
         {
             GuiOverlayWaitFinishRequest mRequest;  // the OutputGuiEvent payload
-            GuiOverlayWaitFinishWire() {}
+            GuiOverlayWaitFinishWire_CrashNavAccountManagement() {}
         };
 
         // The state's in-event queue (CgsGui::State +0x18).
@@ -211,7 +198,7 @@ namespace BrnGui
     // dead code -- which is precisely the state this tab was in.
     void CrashNavAccountManagement::OnEnter()
     {
-        mpStateInterface->RegisterForEvents(KAI_EVENTS_TO_OBSERVE, KI_NUM_EVENTS_OBSERVED);
+        mpStateInterface->RegisterForEvents(KAI_EVENTS_TO_OBSERVE_CrashNavAccountManagement, KI_NUM_EVENTS_OBSERVED_CrashNavAccountManagement);
 
         // The entry seeding, in the X360's own store order (`stw r11, 0x38` / `0x3C`,
         // `stfs f0(0.0), 0x2F78` / `0x2F74`, `stw r11(0), 0x2F70`, then the three `stb 1`).
@@ -254,7 +241,7 @@ namespace BrnGui
         meState = E_STATE_LEAVING;
 
         // Symmetric with OnEnter: the observer table is only KI_MAX_OBSERVERS wide.
-        mpStateInterface->UnRegisterForEvents(KAI_EVENTS_TO_OBSERVE, KI_NUM_EVENTS_OBSERVED);
+        mpStateInterface->UnRegisterForEvents(KAI_EVENTS_TO_OBSERVE_CrashNavAccountManagement, KI_NUM_EVENTS_OBSERVED_CrashNavAccountManagement);
 
         // The apt UNLOAD sentinel: the EMPTY movie name at the display level.
         mpStateInterface->PlayAptMovie(KAC_EMPTY, KI_APT_DISPLAY_LEVEL);
@@ -424,7 +411,7 @@ namespace BrnGui
         {
             switch (liEventId)
             {
-            case KI_EVENT_CONTROLLER_INPUT:   HandleControllerInput(lpEvent);       break;
+            case KI_EVENT_CONTROLLER_INPUT_PRESSED:   HandleControllerInput(lpEvent);       break;
             case KI_EVENT_CONTROLLER_AXIS:    HandleControllerAxis(lpEvent);        break;
             case KI_EVENT_APT_TRIGGER:        HandleTriggers(lpEvent);              break;
             case KI_EVENT_FRAME_TICK:         UpdateTOSScroll(lpEvent);             break;
@@ -436,11 +423,11 @@ namespace BrnGui
                 // The online session dropped out from under the tab: stop waiting on the
                 // account-management overlay and raise the lobby-disconnect one instead.
                 {
-                    GuiOverlayWaitFinishWire lWait;
+                    GuiOverlayWaitFinishWire_CrashNavAccountManagement lWait;
                     lWait.mRequest.Construct(KAC_OVERLAY_ACCT);
                     mpStateInterface->OutputGuiEvent(lWait.mRequest);
 
-                    GuiOverlayRequestWire lRequest;
+                    GuiOverlayRequestWire_CrashNavAccountManagement lRequest;
                     lRequest.mRequest.Construct(KAC_OVERLAY_DISC);
                     mpStateInterface->OutputGuiEvent(lRequest.mRequest);
                 }
@@ -463,40 +450,40 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT(lpEvent != 0,
     "Invalid event in CrashNavAccountManagement::HandleControllerInput", CGS_ARTIST_FILE, 565);   // cpp:565
 
-        const ControllerButtonPayload* lpInput =
-            reinterpret_cast<const ControllerButtonPayload*>(lpEvent);
+        const ControllerButtonPayload_CrashNavAccountManagement* lpInput =
+            reinterpret_cast<const ControllerButtonPayload_CrashNavAccountManagement*>(lpEvent);
 
         switch (lpInput->miButtonId)
         {
-        case KI_ACTION_TOGGLE_PREV:
+        case E_GAMEINPUTACTIONS_GUI_UP:
             if (meState == E_STATE_MAIN && mMenuToggleGroup.HighlightPrevious(false))
             {
                 TriggerSound(lpInput->miButtonId);
             }
             break;
 
-        case KI_ACTION_TOGGLE_NEXT:
+        case E_GAMEINPUTACTIONS_GUI_DOWN:
             if (meState == E_STATE_MAIN && mMenuToggleGroup.HighlightNext(false))
             {
                 TriggerSound(lpInput->miButtonId);
             }
             break;
 
-        case KI_ACTION_OPTION_PREV:
+        case E_GAMEINPUTACTIONS_GUI_LEFT:
             if (meState == E_STATE_MAIN && mMenuToggleGroup.HighlightPreviousItem())
             {
                 TriggerSound(lpInput->miButtonId);
             }
             break;
 
-        case KI_ACTION_OPTION_NEXT:
+        case E_GAMEINPUTACTIONS_GUI_RIGHT:
             if (meState == E_STATE_MAIN && mMenuToggleGroup.HighlightNextItem())
             {
                 TriggerSound(lpInput->miButtonId);
             }
             break;
 
-        case KI_ACTION_ACCEPT:
+        case E_GAMEINPUTACTIONS_GUI_SELECT:
             // ⭐ THE SAVE. Publish the three answers and wait for the service to confirm.
             if (meState == E_STATE_MAIN)
             {
@@ -504,7 +491,7 @@ namespace BrnGui
             }
             break;
 
-        case KI_ACTION_BACK:
+        case E_GAMEINPUTACTIONS_GUI_CANCEL:
             // Leaving discards: nothing is published and nothing is waited on.
             if (meState == E_STATE_MAIN)
             {
@@ -528,8 +515,8 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT(lpEvent != 0,
     "Invalid event in SelectRoutes::HandleControllerAxis", CGS_ARTIST_FILE, 688);   // cpp:688
 
-        const ControllerAxisPayload* lpAxis =
-            reinterpret_cast<const ControllerAxisPayload*>(lpEvent);
+        const ControllerAxisPayload_CrashNavAccountManagement* lpAxis =
+            reinterpret_cast<const ControllerAxisPayload_CrashNavAccountManagement*>(lpEvent);
 
         if (meState < E_STATE_MAIN)
         {
@@ -561,7 +548,7 @@ namespace BrnGui
             return;
         }
 
-        const FrameTickPayload* lpTick = reinterpret_cast<const FrameTickPayload*>(lpEvent);
+        const FrameTickPayload_CrashNavAccountManagement* lpTick = reinterpret_cast<const FrameTickPayload_CrashNavAccountManagement*>(lpEvent);
 
         // X360 `fmadds f0, dt, axis, accumulator`.
         mfScrollAccumulator = lpTick->mfDeltaTime * mfScrollAxis + mfScrollAccumulator;
@@ -640,7 +627,7 @@ namespace BrnGui
     "Invalid event in CrashNavAccountManagement::HandleAccountUpdateComplete", CGS_ARTIST_FILE, 773);   // cpp:773
         (void)lpEvent;
 
-        GuiOverlayWaitFinishWire lWait;
+        GuiOverlayWaitFinishWire_CrashNavAccountManagement lWait;
         lWait.mRequest.Construct(KAC_OVERLAY_ACCT);
         mpStateInterface->OutputGuiEvent(lWait.mRequest);
 
@@ -678,7 +665,7 @@ namespace BrnGui
         }
 
         {
-            GuiOverlayRequestWire lRequest;
+            GuiOverlayRequestWire_CrashNavAccountManagement lRequest;
             lRequest.mRequest.Construct(KAC_OVERLAY_ACCT);
             mpStateInterface->OutputGuiEvent(lRequest.mRequest);
         }
@@ -698,15 +685,15 @@ namespace BrnGui
         {
         case 0x25:   // 37
         case 0x26:   // 38
-        case KI_ACTION_TOGGLE_PREV:
-        case KI_ACTION_TOGGLE_NEXT:
+        case E_GAMEINPUTACTIONS_GUI_UP:
+        case E_GAMEINPUTACTIONS_GUI_DOWN:
             lpacLabel = "MenuToggleDefault";
             break;
 
         case 0x27:   // 39
         case 0x28:   // 40
-        case KI_ACTION_OPTION_PREV:
-        case KI_ACTION_OPTION_NEXT:
+        case E_GAMEINPUTACTIONS_GUI_LEFT:
+        case E_GAMEINPUTACTIONS_GUI_RIGHT:
             lpacLabel = "MenuItemToggleDefault";
             break;
 

@@ -53,16 +53,9 @@ namespace
 // ---------------------------------------------------------------------------
 
 // Per-texture-resolution atlas dimensions (index 0 = SD, 1 = HD). DWARF h:213-216.
-const f32 KAF_TEXTURE_WIDTH[2]  = { 256.0f, 256.0f };   // flt_82054E10
-const f32 KAF_TEXTURE_HEIGHT[2] = { 256.0f, 256.0f };   // flt_82054E18
-const f32 KAF_ICON_WIDTH[2]     = {  64.0f,  64.0f };   // flt_82054E20
-const f32 KAF_ICON_HEIGHT[2]    = {  64.0f,  64.0f };   // flt_82054E28
-const f32 KAF_MINI_ICON_WIDTH[2]  = { 32.0f, 32.0f };   // flt_82054E38 (DWARF h:229)
-const f32 KAF_MINI_ICON_HEIGHT[2] = { 32.0f, 32.0f };   // flt_82054E40 (DWARF h:230)
 
 // Mini-icon atlas V offset added to the second texture row. flt_82054E64. The asm adds the
 // literal 0.875 to each generated mini-icon V; DWARF names it KF_MINI_ICON_TEXTURE_OFFSET (h:236).
-const f32 KF_MINI_ICON_TEXTURE_OFFSET = 0.875f;
 
 // RenderIconsForSatNav clamp band. flt_82054E68 == 0.025; its complement 0.975 (flt_82057F5C) is
 // the upper edge. The visible-range gate compares against 0.0 (flt_82001CC0) / 1.0 (flt_82001C98).
@@ -83,10 +76,6 @@ const f32 KF_VISIBLE_MAX    = 1.0f;          // flt_82001C98
 // ⭐ H3b values from their cinit thunks (0x82C51224..0x82C512F0): each lane is a
 // stored ratio x a world-size scale (0.0125*3000, 0.044444446*2500, 0.025*3000,
 // 0.022222223*2500). Both lanes of each pair are identical on the image.
-const f32 KAF_ICON_HALFWIDTH_WORLDSIZE[SatNavRenderer::E_SATNAVICON_NUM]   = { 37.5f, 37.5f };             // flt_82FB36F0
-const f32 KAF_ICON_HALFWIDTH_SCREENSPACE[SatNavRenderer::E_SATNAVICON_NUM] = { 111.11112f, 111.11112f };   // flt_82FB3708
-const f32 KAF_ICON_HALFHEIGHT_SCREENSPACE[SatNavRenderer::E_SATNAVICON_NUM]= { 75.0f, 75.0f };             // flt_82FB3720
-const f32 KAF_ICON_HALFHEIGHT_WORLDSIZE[SatNavRenderer::E_SATNAVICON_NUM]  = { 55.555557f, 55.555557f };   // flt_82FB3728
 
 // Event-type-byte -> sat-nav mini-icon index map (dword_82054E48, 6 entries read off
 // the image: {3,1,5,4,2,4} = RACE/ROADRAGE/STUNT/MARKEDMAN/BURNINGROUTE/MARKEDMAN per
@@ -163,6 +152,18 @@ void CalculateUVsForIndex(s32 liFrameNumber,
 }
 
 } // anonymous namespace
+const f32 SatNavRenderer::KAF_TEXTURE_WIDTH[2] = { 256.0f, 256.0f };   // flt_82054E10
+const f32 SatNavRenderer::KAF_TEXTURE_HEIGHT[2] = { 256.0f, 256.0f };   // flt_82054E18
+const f32 SatNavRenderer::KAF_ICON_WIDTH[2] = {  64.0f,  64.0f };   // flt_82054E20
+const f32 SatNavRenderer::KAF_ICON_HEIGHT[2] = {  64.0f,  64.0f };   // flt_82054E28
+const f32 SatNavRenderer::KAF_MINI_ICON_WIDTH[2] = { 32.0f, 32.0f };   // flt_82054E38 (DWARF h:229)
+const f32 SatNavRenderer::KAF_MINI_ICON_HEIGHT[2] = { 32.0f, 32.0f };   // flt_82054E40 (DWARF h:230)
+const f32 SatNavRenderer::KF_MINI_ICON_TEXTURE_OFFSET = 0.875f;
+f32 SatNavRenderer::KAF_ICON_HALFWIDTH_WORLDSIZE[2] = { 37.5f, 37.5f };   // flt_82FB36F0
+f32 SatNavRenderer::KAF_ICON_HALFWIDTH_SCREENSPACE[2] = { 111.11112f, 111.11112f };   // flt_82FB3708
+f32 SatNavRenderer::KAF_ICON_HALFHEIGHT_SCREENSPACE[2] = { 75.0f, 75.0f };   // flt_82FB3720
+f32 SatNavRenderer::KAF_ICON_HALFHEIGHT_WORLDSIZE[2] = { 55.555557f, 55.555557f };   // flt_82FB3728
+
 
 // ===========================================================================
 // SatNavRenderer

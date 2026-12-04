@@ -30,6 +30,7 @@
 #include "GameSource/Gui/BrnGuiDemangledEventTypes.h"                     // GuiEventShowHideSatNav
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                           // overlay requests, GuiEventActivateCrashNav, GuiFlow
 #include "GameSource/Gui/Events/BrnGuiEventNetworkCreateGame.h"           // BrnGui::GuiEventNetworkCreateGame
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 
 namespace BrnGui
 {
@@ -54,26 +55,15 @@ namespace BrnGui
     {
         typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;   // mpInGuiEventQueue's real type
 
-        const s32 KI_CHANNEL_GUI_OUT = 40;
 
         // The observed events Update dispatches on.
-        const s32 KI_EVENT_CONTROLLER_INPUT      = 6;
-        const s32 KI_EVENT_OBSERVED_NO_ARM_14    = 14;
-        const s32 KI_EVENT_APT_ONLOAD            = 21;   // observed, no arm
-        const s32 KI_EVENT_NETWORK_DISCONNECTED  = 44;
-        const s32 KI_EVENT_IN_GAME               = 50;
-        const s32 KI_EVENT_IN_GAME_FAILED        = 51;
-        const s32 KI_EVENT_GUI_CACHE             = 64;
 
-        const s32  KI_APT_MOVIE_LEVEL        = 3;
-        const char* const KPC_EMPTY_STRING   = "";
 
         // The "entering game" overlay the create request runs behind.
 
 
         // The create request's security word: the first option, open to all comers
         // (the network's E_GAMESECURITY_ALLCOMERS).
-        const s32 KI_GAME_SECURITY_ALLCOMERS = 0;
 
 
         // ---- out-queue wire records ------------------------------------------------------
@@ -81,21 +71,21 @@ namespace BrnGui
         typedef CgsGui::GuiEventOut<GuiEventNetworkCreateGame> GuiEventNetworkCreateGameWire;
 
         // { 288, 184, 16, <pad>, the 288-byte request }, channel 40, 304 bytes.
-        struct GuiOverlayRequestWire
+        struct GuiOverlayRequestWire_OnlineCreateFreeburn
         {
             GuiOverlayRequest mRequest;   // the OutputGuiEvent payload
 
-            GuiOverlayRequestWire()
+            GuiOverlayRequestWire_OnlineCreateFreeburn()
             {
             }
         };
 
         // { 8, 188, 16, <pad>, the compressed overlay id }, channel 40, 24 bytes.
-        struct GuiOverlayWaitFinishWire
+        struct GuiOverlayWaitFinishWire_OnlineCreateFreeburn
         {
             GuiOverlayWaitFinishRequest mRequest;   // the OutputGuiEvent payload
 
-            explicit GuiOverlayWaitFinishWire(const char* lpcOverlayName)
+            explicit GuiOverlayWaitFinishWire_OnlineCreateFreeburn(const char* lpcOverlayName)
             {
                 mRequest.Construct(lpcOverlayName);
             }
@@ -103,11 +93,11 @@ namespace BrnGui
 
         // { 1, 533, 12, <one byte> }, channel 40, 16 bytes -- the record the screens post
         // when they hand the front end back. The console never writes the payload byte.
-        struct GuiEvent533Wire : public CgsGui::GuiEvent<533>
+        struct GuiEvent533Wire_OnlineCreateFreeburn : public CgsGui::GuiEvent<533>
         {
             u8 muUnwrittenPayload;   // +0x0C
 
-            GuiEvent533Wire()
+            GuiEvent533Wire_OnlineCreateFreeburn()
                 : muUnwrittenPayload(0)
             {
             }
@@ -117,7 +107,7 @@ namespace BrnGui
         CGS_STATIC_ASSERT((sizeof(GuiEventNetworkCreateGameWire) == 492), "create-game record is 492 bytes");
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiOverlayRequest>) == 304), "overlay request record is 304 bytes");
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiOverlayWaitFinishRequest>) == 24), "wait-finish record is 24 bytes");
-        CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiEvent533Wire>) == 16), "id-533 record is 16 bytes");
+        CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiEvent533Wire_OnlineCreateFreeburn>) == 16), "id-533 record is 16 bytes");
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiEventActivateCrashNav>) == 20), "activate-crashnav record is 20 bytes");
     }
 
@@ -151,7 +141,7 @@ namespace BrnGui
 
         // The console inlines StateInterface::PlayAptMovie here: the empty name at level 3
         // clears the level ({ 8, 18, 12, name, level } on channel 41).
-        mpStateInterface->PlayAptMovie(KPC_EMPTY_STRING, KI_APT_MOVIE_LEVEL);
+        mpStateInterface->PlayAptMovie(KAC_EMPTY, KI_APT_MOVIE_LEVEL);
     }
 
     // ================================================================================
@@ -169,7 +159,7 @@ namespace BrnGui
         {
             switch (liEventId)
             {
-            case KI_EVENT_CONTROLLER_INPUT:
+            case KI_EVENT_CONTROLLER_INPUT_PRESSED:
                 HandleControllerInput(lpEvent);
                 break;
 
@@ -245,7 +235,7 @@ namespace BrnGui
 
                 mpStateInterface->OutputGuiEvent(lCreateGame);
 
-                GuiOverlayRequestWire lEnterGameOverlay;
+                GuiOverlayRequestWire_OnlineCreateFreeburn lEnterGameOverlay;
                 lEnterGameOverlay.mRequest.Construct("CNOnlEntGame");
                 mpStateInterface->OutputGuiEvent(lEnterGameOverlay.mRequest);
 
@@ -253,7 +243,7 @@ namespace BrnGui
 
                 // Clear apt level 3, hide the main map on both the view and the internal
                 // channels, raise the CrashNav flow again and hand the front end back.
-                mpStateInterface->PlayAptMovie(KPC_EMPTY_STRING, KI_APT_MOVIE_LEVEL);
+                mpStateInterface->PlayAptMovie(KAC_EMPTY, KI_APT_MOVIE_LEVEL);
 
                 GuiEventShowHideSatNav lHideSatNav;
                 lHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_MAIN, false, 0.0f);
@@ -265,7 +255,7 @@ namespace BrnGui
                 lActivateCrashNav.muParam = 0;
                 mpStateInterface->OutputGuiEvent(lActivateCrashNav);
 
-                GuiEvent533Wire lHandBack;
+                GuiEvent533Wire_OnlineCreateFreeburn lHandBack;
                 mpStateInterface->OutputGuiEvent(lHandBack);
             }
         }
@@ -313,7 +303,7 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT(lpInGameEvent != 0, "Invalid event sent to OnlineCreateFreeburn::HandleInGameEvent", CGS_ARTIST_FILE, 337);
         CGS_ASSERT_AT(lpInGameEvent != 0, "lpInGameEvent", CGS_ARTIST_FILE, 339);
 
-        GuiOverlayWaitFinishWire lWaitEnterGame("CNOnlEntGame");
+        GuiOverlayWaitFinishWire_OnlineCreateFreeburn lWaitEnterGame("CNOnlEntGame");
         mpStateInterface->OutputGuiEvent(lWaitEnterGame.mRequest);
 
         SendStateEvent("ADVANCE");

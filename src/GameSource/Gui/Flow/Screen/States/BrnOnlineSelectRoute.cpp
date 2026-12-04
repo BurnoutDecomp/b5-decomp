@@ -39,6 +39,7 @@
 #include "SharedClasses/Gui/SatNav/BrnMapUtils.h"                        // map-space transforms
 #include "GameSource/Gui/SatNav/BrnGuiTracker.h"                         // GuiTracker::GetRouteDistance
 #include "GameSource/Input/GameInputActions.h"                           // GUI input ids
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 
 namespace BrnGui
 {
@@ -72,29 +73,22 @@ namespace
     // BrnSelectRoutes.h:51; ARTIST reads its symbol 0x8204CA50 here and in the main-option handler).
 
     // The GUI-out channel the overlay request rides.
-    const s32 KI_CHANNEL_GUI_OUT = 40;
 
-    const u64 KU64_NO_APT_ID = 0xFFFFFFFFull; // X360 constructs MenuItem with 32-bit -1.
+    const u64 KU64_NO_APT_ID_OnlineSelectRoute = 0xFFFFFFFFull; // X360 constructs MenuItem with 32-bit -1.
 
-    const s32 KI_EVENT_CONTROLLER_PRESSED = 6;
-    const s32 KI_EVENT_CONTROLLER_AXIS    = 8;
     const s32 KI_EVENT_NETWORK_DISCONNECT = 44;
     const s32 KI_EVENT_NETWORK_IN_GAME    = 50;
     const s32 KI_EVENT_NETWORK_IN_GAME_FAILED = 51;
-    const s32 KI_EVENT_GUI_CACHE          = 64;
 
-    const f32 KF_EVENT_ICON_FADE_TIME = 0.5f;
     const f32 KF_MAP_BASE_ASPECT_RATIO = 1.7777778f;   // flt_82F2693C, the 16:9 map base
     // ARTIST K_MAP_LONG_DISPLAY_RECT, initialized at 0x82C53A10 and consumed at
     // OnlineSelectRoute::CalculateZoomFactor @0x8248F4AC.
     const Vector2 K_MAP_LONG_DISPLAY_RECT(591.0f, 411.0f);
     const f32 KF_ROUTE_METRES_TO_SECONDS = 0.03f;      // 1 / average route speed
-    const f32 KF_SECONDS_ROUND_VALUE = 5.0f;
 
     // ARTIST dword_8205F30C, read from the original IDB (10 big-endian words). The first
     // six are observed and forwarded to MainMapComponent; 213 is the wrapped SatNav view
     // state consumed by this state on teardown.
-    const s32 maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44, 8, 64, 213 };
 
     struct MenuOption
     {
@@ -130,7 +124,7 @@ namespace
         { OnlineSelectRoute::E_MAIN_MENU_OPTION_FINISHED, "$CAPS_BUTTON_FINISHED" },
     };
 
-    const char* KAPC_ANIMATION_STATES[3] =
+    const char* KAPC_ANIMATION_STATES_OnlineSelectRoute[3] =
     {
         "active", "inactive", "active_eventOnly"
     };
@@ -139,7 +133,7 @@ namespace
 
     // StateInputQueue returns the payload after its wire header. The controller producer
     // posts exactly {padId, buttonId}; the 12-byte CgsGui::GuiEvent header is not present.
-    struct ControllerButtonPayload : public CgsModule::Event
+    struct ControllerButtonPayload_OnlineSelectRoute : public CgsModule::Event
     {
         s32 miPadId;
         s32 miButtonId;
@@ -167,22 +161,26 @@ namespace
     }
     // The overlay request as the out-queue carries it: the GuiEvent<184> header sized to the
     // request, a pad word, then the request itself (304 bytes on the console).
-    struct GuiOverlayRequestWire
+    struct GuiOverlayRequestWire_OnlineSelectRoute
     {
         GuiOverlayRequest mRequest;   // the OutputGuiEvent payload
-        GuiOverlayRequestWire() {}
+        GuiOverlayRequestWire_OnlineSelectRoute() {}
     };
 
-    struct GuiOverlayWaitFinishWire
+    struct GuiOverlayWaitFinishWire_OnlineSelectRoute
     {
         GuiOverlayWaitFinishRequest mRequest;
 
-        explicit GuiOverlayWaitFinishWire(const char* lpacOverlayName)
+        explicit GuiOverlayWaitFinishWire_OnlineSelectRoute(const char* lpacOverlayName)
         {
             mRequest.Construct(lpacOverlayName);
         }
     };
 }
+const f32 OnlineSelectRoute::KF_EVENT_ICON_FADE_TIME = 0.5f;
+const f32 OnlineSelectRoute::KF_SECONDS_ROUND_VALUE = 5.0f;
+const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44, 8, 64, 213 };
+
 
     // the route screen and the shared online frame.
     const CgsGui::sResourceTuple OnlineSelectRoute::maResourceTuplesToLoad[] =
@@ -211,7 +209,7 @@ namespace
         mCursor.SetAlwaysSnap(true);
 
         mSelectRoutes.Construct("SelectRoutes", mpStateInterface, 0);
-        mMenuOptions.Construct("MenuItem", mpStateInterface, 4, 0, KU64_NO_APT_ID);
+        mMenuOptions.Construct("MenuItem", mpStateInterface, 4, 0, KU64_NO_APT_ID_OnlineSelectRoute);
         mCurrentRoundDisplay.Construct("CurrentRoundTxt", mpStateInterface, 0);
         mEventNameValue.Construct("EventValue", mpStateInterface, 0);
         mEventNameValue.SetAutoSize(true);
@@ -278,7 +276,7 @@ namespace
         {
             switch (liEventId)
             {
-            case KI_EVENT_CONTROLLER_PRESSED:
+            case KI_EVENT_CONTROLLER_INPUT_PRESSED:
                 HandleControllerInput(lpEvent);
                 break;
             case KI_EVENT_CONTROLLER_AXIS:
@@ -468,7 +466,7 @@ namespace
     "Invalid event sent to OnlineSelectRoute::HandleInGameEvent", CGS_ARTIST_FILE, 1360);
         CGS_ASSERT_AT(lpEvent != 0, "lpInGameEvent", CGS_ARTIST_FILE, 1362);
 
-        GuiOverlayWaitFinishWire lRequest("CNOnlEntGame");
+        GuiOverlayWaitFinishWire_OnlineSelectRoute lRequest("CNOnlEntGame");
         mpStateInterface->OutputGuiEvent(lRequest.mRequest);
         SendStateEvent("ADVANCE");
     }
@@ -539,7 +537,7 @@ namespace
     {
         CGS_ASSERT_STREAM_AT(lpEvent != 0,
     "Invalid event sent to OnlineSelectRoute::HandleControllerInputSelectMainOption", CGS_ARTIST_FILE, 627);
-        const ControllerButtonPayload* lpInput = static_cast<const ControllerButtonPayload*>(lpEvent);
+        const ControllerButtonPayload_OnlineSelectRoute* lpInput = static_cast<const ControllerButtonPayload_OnlineSelectRoute*>(lpEvent);
 
         switch (lpInput->miButtonId)
         {
@@ -613,7 +611,7 @@ namespace
     {
         CGS_ASSERT_STREAM_AT(lpEvent != 0,
     "Invalid event sent to OnlineSelectRoute::HandleControllerInputSelectCheckpoint", CGS_ARTIST_FILE, 764);
-        const ControllerButtonPayload* lpInput = static_cast<const ControllerButtonPayload*>(lpEvent);
+        const ControllerButtonPayload_OnlineSelectRoute* lpInput = static_cast<const ControllerButtonPayload_OnlineSelectRoute*>(lpEvent);
         if (lpInput->miButtonId == E_GAMEINPUTACTIONS_GUI_CANCEL)
         {
             ShowMainMenu();
@@ -628,7 +626,7 @@ namespace
     {
         CGS_ASSERT_STREAM_AT(lpEvent != 0,
     "Invalid event sent to OnlineSelectRoute::HandleControllerInputSelectPoint", CGS_ARTIST_FILE, 795);
-        const ControllerButtonPayload* lpInput = static_cast<const ControllerButtonPayload*>(lpEvent);
+        const ControllerButtonPayload_OnlineSelectRoute* lpInput = static_cast<const ControllerButtonPayload_OnlineSelectRoute*>(lpEvent);
         if (lpInput->miButtonId == E_GAMEINPUTACTIONS_GUI_DPAD_UP && !mMainMapComponent.IsZooming())
         {
             mCursor.SetDelta(0.0f, 1.0f, mpGuiCache->GetTime());
@@ -703,7 +701,7 @@ namespace
     {
         CGS_ASSERT_STREAM_AT(lpEvent != 0,
     "Invalid event sent to OnlineSelectRoute::HandleControllerInputSelectPresetEvent", CGS_ARTIST_FILE, 945);
-        const ControllerButtonPayload* lpInput = static_cast<const ControllerButtonPayload*>(lpEvent);
+        const ControllerButtonPayload_OnlineSelectRoute* lpInput = static_cast<const ControllerButtonPayload_OnlineSelectRoute*>(lpEvent);
         if (lpInput->miButtonId == E_GAMEINPUTACTIONS_GUI_DPAD_UP && !mMainMapComponent.IsZooming())
         {
             mCursor.SetDelta(0.0f, 1.0f, mpGuiCache->GetTime());
@@ -791,14 +789,14 @@ namespace
         mSelectRoutes.Hide();
         mCursor.SetInactive();
         mCheckpointMenuAnimator.AddOutputAptViewState(
-            "apt_Transition", KAPC_ANIMATION_STATES[0], false);
+            "apt_Transition", KAPC_ANIMATION_STATES_OnlineSelectRoute[0], false);
         mCursorAnimator.AddOutputAptViewState(
-            "apt_Transition", KAPC_ANIMATION_STATES[1], false);
+            "apt_Transition", KAPC_ANIMATION_STATES_OnlineSelectRoute[1], false);
         mEventNameAnimator.AddOutputAptViewState(
-            "apt_Transition", KAPC_ANIMATION_STATES[1], false);
+            "apt_Transition", KAPC_ANIMATION_STATES_OnlineSelectRoute[1], false);
 
-        const char* lpacInfoState = lbSpecialMode ? KAPC_ANIMATION_STATES[1]
-                                                  : KAPC_ANIMATION_STATES[0];
+        const char* lpacInfoState = lbSpecialMode ? KAPC_ANIMATION_STATES_OnlineSelectRoute[1]
+                                                  : KAPC_ANIMATION_STATES_OnlineSelectRoute[0];
         mInfoBackgroundAnimator.AddOutputAptViewState("apt_Transition", lpacInfoState, false);
         mDistanceAnimator.AddOutputAptViewState("apt_Transition", lpacInfoState, false);
         mTimeAnimator.AddOutputAptViewState("apt_Transition", lpacInfoState, false);
@@ -837,11 +835,11 @@ namespace
         mbEditingNewCheckpoint = false;
 
         mCheckpointMenuAnimator.AddOutputAptViewState(
-            "apt_Transition", KAPC_ANIMATION_STATES[0], false);
+            "apt_Transition", KAPC_ANIMATION_STATES_OnlineSelectRoute[0], false);
         mCursorAnimator.AddOutputAptViewState(
-            "apt_Transition", KAPC_ANIMATION_STATES[1], false);
+            "apt_Transition", KAPC_ANIMATION_STATES_OnlineSelectRoute[1], false);
         mEventNameAnimator.AddOutputAptViewState(
-            "apt_Transition", KAPC_ANIMATION_STATES[1], false);
+            "apt_Transition", KAPC_ANIMATION_STATES_OnlineSelectRoute[1], false);
 
         mMainMapComponent.SetActive(false);
         mTitleText.SetText("$CN_TITLE_EDIT_ROUTE");
@@ -883,21 +881,21 @@ namespace
         mCursor.SetActive();
         mbEditingNewCheckpoint = false;
         mCheckpointMenuAnimator.AddOutputAptViewState(
-            "apt_Transition", KAPC_ANIMATION_STATES[1], false);
+            "apt_Transition", KAPC_ANIMATION_STATES_OnlineSelectRoute[1], false);
         mCursorAnimator.AddOutputAptViewState(
-            "apt_Transition", KAPC_ANIMATION_STATES[0], false);
+            "apt_Transition", KAPC_ANIMATION_STATES_OnlineSelectRoute[0], false);
         mEventNameAnimator.AddOutputAptViewState(
-            "apt_Transition", KAPC_ANIMATION_STATES[0], false);
+            "apt_Transition", KAPC_ANIMATION_STATES_OnlineSelectRoute[0], false);
 
         // GsmIO::IsOnlineStuntRun, inlined as its materialised bool (14, 12, 17; 0x82493420..40).
         if (BrnGameState::GameStateModuleIO::IsOnlineStuntRun(
                 static_cast<BrnGameState::GameStateModuleIO::EGameModeType>(mpGuiCache->GetOnlineGameMode())))
         {
-            mInfoBackgroundAnimator.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[2], false);
+            mInfoBackgroundAnimator.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES_OnlineSelectRoute[2], false);
         }
         else
         {
-            mInfoBackgroundAnimator.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[0], false);
+            mInfoBackgroundAnimator.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES_OnlineSelectRoute[0], false);
         }
         mMainMapComponent.SetActive(true);
         if (mpIconManager != 0)
@@ -1690,7 +1688,7 @@ namespace
         mpStateInterface->GetLanguageManager()->FormatAndAddText(
             "ONLINE_ROUTE_MINIMUM_DISTANCE", lacDistance, CgsLanguage::LanguageManager::E_FORMAT_SMALL_DISTANCE);
 
-        GuiOverlayRequestWire lWire;
+        GuiOverlayRequestWire_OnlineSelectRoute lWire;
         lWire.mRequest.Construct("OnRouteShort");
         lWire.mRequest.AddMessageParam(CgsGui::E_POPUPPARAMTYPES_STRING_ID, "ONLINE_ROUTE_DISTANCE");
         lWire.mRequest.AddMessageParam(CgsGui::E_POPUPPARAMTYPES_STRING_ID, "ONLINE_ROUTE_MINIMUM_DISTANCE");

@@ -1,6 +1,8 @@
 // BrnGui::OnlineGameOptions -- static-member definitions (X360 rodata values, dumped in
 // wave I: scratchpad/waveI/ogo_rodata.txt / ogo_rodata2.txt).
 #include "GameSource/Gui/Flow/Screen/States/BrnOnlineGameOptions.h"
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
+#include "GameSource/Input/GameInputActions.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnOnlineGameOptions.cpp"
 namespace BrnGui
 {
@@ -278,7 +280,6 @@ namespace BrnGui
     namespace
     {
         // ---- AddEvent channels (the out-queue selector word) --------------------------
-        const s32 KI_CHANNEL_GUI_OUT = 40;   // X360 `li r5, 0x28`
 
         // ---- controller action ids (the in-queue payload's second word) ----------------
         // These are BrnGui's EGameInputActions values. The enum IS fully recovered
@@ -292,21 +293,10 @@ namespace BrnGui
         // EGameInputActions block 37..50; the four ids 0x2D..0x30 (45 GUI_START,
         // 46 GUI_BACK, 47 GUI_LTHUMB, 48 GUI_RTHUMB) fall into the silent default arm.
         // The two label families are the up/down pair against the left/right pair.
-        const s32 KI_ACTION_GUI_DPAD_UP    = 0x25;   // 37 E_GAMEINPUTACTIONS_GUI_DPAD_UP
-        const s32 KI_ACTION_GUI_DPAD_DOWN  = 0x26;   // 38 E_GAMEINPUTACTIONS_GUI_DPAD_DOWN
-        const s32 KI_ACTION_GUI_DPAD_LEFT  = 0x27;   // 39 E_GAMEINPUTACTIONS_GUI_DPAD_LEFT
-        const s32 KI_ACTION_GUI_DPAD_RIGHT = 0x28;   // 40 E_GAMEINPUTACTIONS_GUI_DPAD_RIGHT
-        const s32 KI_ACTION_GUI_UP         = 0x29;   // 41 GUI_UP    -> SelectableGroup::HighlightPrevious
-        const s32 KI_ACTION_GUI_DOWN       = 0x2A;   // 42 GUI_DOWN  -> SelectableGroup::HighlightNext
-        const s32 KI_ACTION_GUI_LEFT       = 0x2B;   // 43 GUI_LEFT  -> HighlightPreviousItem
-        const s32 KI_ACTION_GUI_RIGHT      = 0x2C;   // 44 GUI_RIGHT -> HighlightNextItem
-        const s32 KI_ACTION_GUI_SELECT     = 0x31;   // 49 GUI_SELECT  accept the page
-        const s32 KI_ACTION_GUI_CANCEL     = 0x32;   // 50 GUI_CANCEL  back out of the page
 
         // The GuiAudioTriggerEvent::meAction value every menu cue in the GUI flow uses
         // (X360 `li r4, 7`). FLAG: the action enum's name is not in the recovered DWARF
         // slice.
-        const s32 KI_AUDIO_ACTION_MENU_CUE = 7;
 
         // The four audio labels the X360 selects between (rodata literals).
 
@@ -318,7 +308,6 @@ namespace BrnGui
         // seeds the payload-size word 0 and the id 201, while the X360 wire words are the
         // payload size and the id 457. This view restores them without forking the payload
         // type (BrnOnlineGameRoomPlayerInfo_wH_08.cpp carries the identical view).
-        const u32 KU_WIRE_ID_AUDIO_TRIGGER = 457;   // X360 `li r11, 0x1C9`
 
         typedef CgsGui::GuiEventOut<GuiAudioTriggerEvent> GuiAudioTriggerWire;
 
@@ -416,26 +405,26 @@ namespace BrnGui
         switch (leGameInputAction)
         {
             // The four UP/DOWN ids -- moving between option ROWS.
-            case KI_ACTION_GUI_DPAD_UP:
-            case KI_ACTION_GUI_DPAD_DOWN:
-            case KI_ACTION_GUI_UP:
-            case KI_ACTION_GUI_DOWN:
+            case E_GAMEINPUTACTIONS_GUI_DPAD_UP:
+            case E_GAMEINPUTACTIONS_GUI_DPAD_DOWN:
+            case E_GAMEINPUTACTIONS_GUI_UP:
+            case E_GAMEINPUTACTIONS_GUI_DOWN:
                 lpcLabel = "MenuToggleDefault";
                 break;
 
             // The four LEFT/RIGHT ids -- moving the highlighted row's VALUE.
-            case KI_ACTION_GUI_DPAD_LEFT:
-            case KI_ACTION_GUI_DPAD_RIGHT:
-            case KI_ACTION_GUI_LEFT:
-            case KI_ACTION_GUI_RIGHT:
+            case E_GAMEINPUTACTIONS_GUI_DPAD_LEFT:
+            case E_GAMEINPUTACTIONS_GUI_DPAD_RIGHT:
+            case E_GAMEINPUTACTIONS_GUI_LEFT:
+            case E_GAMEINPUTACTIONS_GUI_RIGHT:
                 lpcLabel = "MenuItemToggleDefault";
                 break;
 
-            case KI_ACTION_GUI_SELECT:
+            case E_GAMEINPUTACTIONS_GUI_SELECT:
                 lpcLabel = "Accept";
                 break;
 
-            case KI_ACTION_GUI_CANCEL:
+            case E_GAMEINPUTACTIONS_GUI_CANCEL:
                 lpcLabel = "GO_BACK";
                 break;
 
@@ -944,7 +933,6 @@ namespace BrnGui
         // ---- the create-match apt movie ------------------------------------------------
         // PlayAptMovie(off_82F27BA0[0], 3) @0x824A77E4. (Shared with the OnEnter partfile --
         // keep only one copy on merge.)
-        const s32  KI_APT_MOVIE_LEVEL   = 3;
     }
 
     // ================================================================================
@@ -1031,7 +1019,6 @@ namespace BrnGui
         // The apt id the two group Constructs pass. The X360 builds it with
         // `li r8, -1` + `clrldi r8, r8, 32`, i.e. the 32-bit all-ones id zero-extended
         // into the u64 parameter -- NOT a 64-bit -1.
-        const u64 KU_INVALID_APT_ID = 0xFFFFFFFFull;
 
         // ---- out-queue wire records -----------------------------------------------------
         // Each is a CgsGui::GuiEvent<N> header { payload bytes, event id, payload offset }
@@ -1191,8 +1178,6 @@ namespace BrnGui
     namespace
     {
         // ---- AddEvent channels (the out-queue selector word) ---------------------------
-        const s32 KI_CHANNEL_VIEW_STATE   = 41;   // OutputViewState
-        const s32 KI_CHANNEL_GUI_INTERNAL = 42;   // OutputInternalState
 
         // The apt view-state key every animation component on this screen is driven with.
 
@@ -2005,7 +1990,6 @@ namespace BrnGui
 
 
 
-        const s32 KI_ACTION_GUI_OPTION0 = 0x33;   // 51 GUI_OPTION0 open the saved-options page
 
         // ---- KPC_ARROW_ANIMATION_STATES indices (measured) -----------------------------
         const s32 KI_ARROW_STATE_INVISIBLE = 0;   // "invisible"
@@ -2019,7 +2003,7 @@ namespace BrnGui
         // The state in-queue hands handlers the HEADER-STRIPPED payload; this handler reads
         // only the payload's second word. Same view the sibling
         // screens carry for CgsGui::GuiEventControllerInput*.
-        struct ControllerButtonPayload : public CgsModule::Event
+        struct ControllerButtonPayload_OnlineGameOptions : public CgsModule::Event
         {
             s32 miPadId;      // +0x00
             s32 miButtonId;   // +0x04 (the input action id)
@@ -2033,15 +2017,15 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT(lpEvent != 0,
     "Invalid event sent to OnlineGameOptions::HandleControllerInputCreateGame", CGS_ARTIST_FILE, 494);
 
-        const ControllerButtonPayload* lpInput =
-            reinterpret_cast<const ControllerButtonPayload*>(lpEvent);
+        const ControllerButtonPayload_OnlineGameOptions* lpInput =
+            reinterpret_cast<const ControllerButtonPayload_OnlineGameOptions*>(lpEvent);
         const s32 leAction = lpInput->miButtonId;
 
         switch (leAction)
         {
 
         // ---- accept the page ----------------------------------------------------------
-        case KI_ACTION_GUI_SELECT:
+        case E_GAMEINPUTACTIONS_GUI_SELECT:
             StoreCreateGameOptions();
 
             // Publish the edited options back into the cache's mirror and move on.
@@ -2054,7 +2038,7 @@ namespace BrnGui
             break;
 
         // ---- back out of the page ------------------------------------------------------
-        case KI_ACTION_GUI_CANCEL:
+        case E_GAMEINPUTACTIONS_GUI_CANCEL:
             {
                 if (mpGuiCache->mbOnlineStartPending)   // GuiCache +0x4B53
                 {
@@ -2077,7 +2061,7 @@ namespace BrnGui
             break;
 
         // ---- open the saved / recent options page --------------------------------------
-        case KI_ACTION_GUI_OPTION0:
+        case E_GAMEINPUTACTIONS_GUI_OPTION0:
             {
                 // Only worth opening when the profile actually holds a saved or a received
                 // set of options.
@@ -2091,7 +2075,7 @@ namespace BrnGui
             break;
 
         // ---- previous value on the highlighted row ------------------------------------
-        case KI_ACTION_GUI_LEFT:
+        case E_GAMEINPUTACTIONS_GUI_LEFT:
             if (mCreateGameToggles.HighlightPreviousItem())
             {
                 // Changing the GAME MODE row rebuilds the whole option set below it.
@@ -2114,7 +2098,7 @@ namespace BrnGui
             break;
 
         // ---- next value on the highlighted row ----------------------------------------
-        case KI_ACTION_GUI_RIGHT:
+        case E_GAMEINPUTACTIONS_GUI_RIGHT:
             if (mCreateGameToggles.HighlightNextItem())
             {
                 const s32 liHighlightedRow = mCreateGameToggles.miHighlightedIndex;
@@ -2133,7 +2117,7 @@ namespace BrnGui
             }
             break;
         // ---- scroll the five-row option window UP -------------------------------------
-        case KI_ACTION_GUI_UP:
+        case E_GAMEINPUTACTIONS_GUI_UP:
             {
                 bool lbHandled = false;
 
@@ -2201,7 +2185,7 @@ namespace BrnGui
             break;
 
         // ---- scroll the five-row option window DOWN -----------------------------------
-        case KI_ACTION_GUI_DOWN:
+        case E_GAMEINPUTACTIONS_GUI_DOWN:
             {
                 bool lbHandled = false;
 
@@ -2325,7 +2309,6 @@ namespace BrnGui
 
         // The ticker string's format/kind selector (the console passes the constant 2) -- the
         // same word BrnGui::CarSelectVehicle::SetTicker passes to AddString.
-        const s32 KI_TICKER_STRING_TYPE = 2;
 
         // ---- the three ticker lines (rodata literals) ----------------------------------
 
@@ -2343,10 +2326,8 @@ namespace BrnGui
         // an opaque twin in BrnGuiDemangledEventTypes.h (GuiEvent<537> + a 2060-byte blob) and
         // the two headers are mutually exclusive by construction, so a second definition would
         // be a live ODR fork. Identical to the view BrnCarSelectVehicle_Input.cpp carries.
-        struct GuiTickerCustomMessagePayload
+        struct GuiTickerCustomMessagePayload_OnlineGameOptions
         {
-            static const s32 KI_MAX_NUM_STRINGS   = 4;     // AddString's bound
-            static const s32 KI_MAX_STRING_LENGTH = 512;   // AddString's strncpy count
 
             s32  maiStringTypes[KI_MAX_NUM_STRINGS];                       // +0x000
             char maacStrings[KI_MAX_NUM_STRINGS][KI_MAX_STRING_LENGTH];    // +0x010
@@ -2375,11 +2356,11 @@ namespace BrnGui
 
         // { 0x818, 537, 12, <the message> }, channel 40, 0x824 bytes -- all three written as
         // host expressions.
-        struct GuiTickerCustomMessageWire : public CgsGui::GuiEvent<537>
+        struct GuiTickerCustomMessageWire_OnlineGameOptions : public CgsGui::GuiEvent<537>
         {
-            GuiTickerCustomMessagePayload mMessage;   // +0x0C
+            GuiTickerCustomMessagePayload_OnlineGameOptions mMessage;   // +0x0C
 
-            GuiTickerCustomMessageWire()
+            GuiTickerCustomMessageWire_OnlineGameOptions()
             {
                 std::memset(&mMessage, 0, sizeof(mMessage));
                 mMessage.maFlags[0] = 1;   // +0x811 (this producer's distinguishing seed)
@@ -2415,9 +2396,9 @@ namespace BrnGui
         // Layout pins for the two records above: the console posts 0x824 and 0x10 bytes with
         // payload-size words 0x818 and 2 and payload-offset words 12 and 12.
         typedef char KAC_ASSERT_TICKER_PAYLOAD_SIZE[
-            sizeof(GuiTickerCustomMessagePayload) == 0x818 ? 1 : -1];
+            sizeof(GuiTickerCustomMessagePayload_OnlineGameOptions) == 0x818 ? 1 : -1];
         typedef char KAC_ASSERT_TICKER_WIRE_SIZE[
-            sizeof(CgsGui::GuiEventOut<GuiTickerCustomMessageWire>) == 0x824 ? 1 : -1];
+            sizeof(CgsGui::GuiEventOut<GuiTickerCustomMessageWire_OnlineGameOptions>) == 0x824 ? 1 : -1];
         typedef char KAC_ASSERT_REFRESH_PAYLOAD_SIZE[
             sizeof(GuiEventOnlineGameOptionsRefresh) == 2 ? 1 : -1];
         typedef char KAC_ASSERT_REFRESH_WIRE_SIZE[
@@ -2461,7 +2442,7 @@ namespace BrnGui
                 lpacTickerText = "ONLINE_UNRANKED_TICKER_TEXT";
             }
 
-            GuiTickerCustomMessageWire lTicker;
+            GuiTickerCustomMessageWire_OnlineGameOptions lTicker;
             lTicker.mMessage.AddString(lpacTickerText, KI_TICKER_STRING_TYPE);
 
             mpStateInterface->OutputGuiEvent(lTicker);   // record size 0x824
@@ -2569,16 +2550,9 @@ namespace BrnGui
         // Out-queue channels: GUI events, view state, internal state.
         // KI_CHANNEL_GUI_OUT is declared above in this translation unit.
 
-        const s32 KI_CHANNEL_INTERNAL_STATE = 42;
 
         // The in-queue event ids Update routes.
-        const s32 KI_EVENT_CONTROLLER        = 6;
         const s32 KI_EVENT_DISCONNECTED      = 44;
-        const s32 KI_EVENT_IN_GAME           = 50;
-        const s32 KI_EVENT_IN_GAME_FAILED    = 51;
-        const s32 KI_EVENT_GUI_CACHE         = 64;
-        const s32 KI_EVENT_OVERLAY_COMPLETE  = 189;
-        const s32 KI_EVENT_LOBBY_PLAYER_LIST = 244;
         const s32 KI_EVENT_CAR_INFO_RESPONSE = 412;
 
         // The apt movie the screen mounts, and the level it is cleared on.
@@ -2588,9 +2562,6 @@ namespace BrnGui
         const s32 KI_DLC_FEATURE_ONLINE_STUNT_MODES = 19;   // FLAG name
 
         // The load list's arrow states (KPC_ARROW_ANIMATION_STATES indices).
-        const s32 KI_ARROW_INVISIBLE = 0;
-        const s32 KI_ARROW_VISIBLE   = 1;
-        const s32 KI_ARROW_ANIMATE   = 2;
 
 
 
@@ -2602,7 +2573,7 @@ namespace BrnGui
         };
 
         // Event 244 payload view: the lobby roster rows, then the live player count.
-        struct GuiEventNetworkLobbyPlayerListPayload : public CgsModule::Event
+        struct GuiEventNetworkLobbyPlayerListPayload_OnlineGameOptions : public CgsModule::Event
         {
             u8  maRows[0x1C0];   // +0x000 (eight lobby rows, not read here)
             s32 miNumPlayers;    // +0x1C0
@@ -3114,7 +3085,7 @@ namespace BrnGui
         {
             switch (liEventId)
             {
-                case KI_EVENT_CONTROLLER:
+                case KI_EVENT_CONTROLLER_INPUT_PRESSED:
                     HandleControllerInput(lpEvent);
                     break;
 
@@ -3149,7 +3120,7 @@ namespace BrnGui
                     // An empty lobby means this player is creating the match.
                     CGS_ASSERT_AT(lpEvent != 0, "lpLobbyList", CGS_ARTIST_FILE, 290);
                     mbIsCreating =
-                        static_cast<const GuiEventNetworkLobbyPlayerListPayload*>(lpEvent)->miNumPlayers == 0;
+                        static_cast<const GuiEventNetworkLobbyPlayerListPayload_OnlineGameOptions*>(lpEvent)->miNumPlayers == 0;
                     break;
 
                 case KI_EVENT_CAR_INFO_RESPONSE:

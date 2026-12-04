@@ -43,75 +43,12 @@ namespace BrnGui
 {
     namespace
     {
-        // [H3b] the 12-byte id-213 show/hide PAYLOAD (the record body PostShowHide24
-        // posts and SatNavComponent::RecvEvent(213) reads: word 1, f32 delay, show byte).
-        struct SatNavShowHidePayload
-        {
-            s32 miOne;
-            f32 mfDelay;
-            u8  mu8Show;
-            u8  mau8Pad[3];
-        };
-    }
-
-    namespace
-    {
-        const s32 KI_CHANNEL_GUI_OUT        = 40;  // GuiEventOut
-        const s32 KI_CHANNEL_VIEW_STATE     = 41;  // GuiOutViewState
-        const s32 KI_CHANNEL_INTERNAL_STATE = 42;  // the internal-state mirror channel
-
         typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
-
-        // ARTIST event-64 payload (the per-frame cache event).
-
-        // 20-byte GuiEvent<25> "set option" record { 8, 25, 12, reserved, 1.0f } (the
-        // view-option record every boot/HUD state posts on entry; X360 OnEnter posts
-        // reserved=1).
-        struct GuiOptionEvent20 : public CgsGui::GuiEvent<25>
-        {
-            s32 miReserved;   // +0x0C
-            f32 mfValue;      // +0x10 (1.0f)
-            explicit GuiOptionEvent20(s32 liReserved)
-                : miReserved(liReserved), mfValue(1.0f) {}
-            GuiOptionEvent20() {}
-        };
 
         // (The apt movie mount/unmount goes through StateInterface::PlayAptMovie, not a
         // hand-rolled record: its GuiEventPlayAptMovie carries an 8-byte name pointer on
         // x64, so it must be posted at its true sizeof -- a hardcoded 20-byte post
         // truncates the trailing level field and the ViewModule reads a garbage level.)
-
-        // 24-byte GuiEvent<213> show/hide record { 12, 213, 12, show, f32, flag } (the
-        // X360 UpdateWFInit/UpdateRunning "ShowHideSatNav/BoostBar" family posts; the
-        // typed OutputViewState<T> instantiations reduce to these records).
-        struct GuiShowHideEvent24 : public CgsGui::GuiEvent<213>
-        {
-            s32 miShow;      // payload +0x00
-            f32 mfValue;     // payload +0x04
-            u8  mu8Flag;     // payload +0x08 (sizeof 12: the {12, 213, 12} record)
-        };
-
-        // The view-state post (OutputViewState, channel 41) and its internal-state mirror
-        // (OutputInternalState, channel 42).
-        void PostShowHide24(CgsGui::StateInterface* lpInterface,
-                            s32 liShow, f32 lfValue, u8 lu8Flag)
-        {
-            GuiShowHideEvent24 lEvent;
-            lEvent.miShow  = liShow;
-            lEvent.mfValue = lfValue;
-            lEvent.mu8Flag = lu8Flag;
-            lpInterface->OutputViewState(lEvent);
-        }
-
-        void PostShowHideInternal24(CgsGui::StateInterface* lpInterface,
-                                    s32 liShow, f32 lfValue, u8 lu8Flag)
-        {
-            GuiShowHideEvent24 lEvent;
-            lEvent.miShow  = liShow;
-            lEvent.mfValue = lfValue;
-            lEvent.mu8Flag = lu8Flag;
-            lpInterface->OutputInternalState(lEvent);
-        }
 
         // [hud reveal gate 2026-08-25] THE FIX. This leaf used to `return 1;` -- hardcoding
         // E_ENGINE_ON -- on the premise that "with no live vehicle telemetry on the PC boot
@@ -420,17 +357,17 @@ namespace BrnGui
         mGeneralTransitionComponentFlapt.Run("transout");
         mOdometerComponent.TransOutActiveText();
 
-        PostShowHide24(mpStateInterface, 1, 0.0f, 0);   // {12,213,flag0}
+        // DWARF lShowHideSatNav (cpp:1167): hide the GPS map with no fade; the same record is posted on the
+        // view channel and handed to the component, which is then destructed.
+        GuiEventShowHideSatNav lShowHideSatNav;
+        lShowHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_GPS, false, 0.0f);
+        mpStateInterface->OutputViewState(lShowHideSatNav);
 
         if (mbSatNav)
         {
-            // [H3b] X360 OnLeave: the hide mirror ({1, 0.0f, 0} payload) then Destruct.
-            SatNavShowHidePayload lHide;
-            lHide.miOne   = 1;
-            lHide.mfDelay = 0.0f;
-            lHide.mu8Show = 0;
+            // [H3b] X360 OnLeave: the hide mirror then Destruct.
             mSatNavComponent.RecvEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lHide), 213);
+                reinterpret_cast<const CgsModule::Event*>(&lShowHideSatNav), 213);
             mSatNavComponent.Destruct();
         }
         if (mbRoadRuleComponent)
@@ -709,10 +646,12 @@ namespace BrnGui
         CGS_ASSERT_AT(liEngineState < 2,
                    "( GuiPlayerEngineEvent::E_ENGINE_OFF == mpCache->GetPlayerEngineState( )) || ( GuiPlayerEngineEvent::E_ENGINE_ON == mpCache->GetPlayerEngineState( ))", CGS_ARTIST_FILE, 1536);   // cpp:1536
 
+        GuiEventShowHideSatNav lShowHideSatNav;   // DWARF cpp:1531
         if (liEngineState == 1)
         {
-            PostShowHide24(mpStateInterface, 1, 0.0f, 1);      // {12,213,flag1}
-            PostShowHideInternal24(mpStateInterface, 1, 0.0f, 1);  // ch42 mirror
+            lShowHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_GPS, true, 0.0f);
+            mpStateInterface->OutputViewState(lShowHideSatNav);
+            mpStateInterface->OutputInternalState(lShowHideSatNav);   // ch42 mirror
             // X360 @0x8247C710: BOTH halves of the "EventHud_Animator" pair -- the
             // apt-view-state write the movie's AS polls (field_A40) AND the FLAPT
             // goto-and-play (field_ACC). The apt write is what makes the HUD's master
@@ -734,8 +673,9 @@ namespace BrnGui
                 lShowHideBoostBar.mbShow = false;
                 mpStateInterface->OutputViewState(lShowHideBoostBar);
             }
-            PostShowHide24(mpStateInterface, 1, 0.0f, 0);      // {12,213,flag0}
-            PostShowHideInternal24(mpStateInterface, 1, 0.0f, 0);
+            lShowHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_GPS, false, 0.0f);
+            mpStateInterface->OutputViewState(lShowHideSatNav);
+            mpStateInterface->OutputInternalState(lShowHideSatNav);
         }
 
         // [H3b] X360 UpdateWFInit: mirror the show record into the component.
@@ -752,12 +692,8 @@ namespace BrnGui
         // {12,213,flag} pair each arm posts on channels 0x29/0x2A just above.
         if (mbSatNav)
         {
-            SatNavShowHidePayload lShow;
-            lShow.miOne   = 1;
-            lShow.mfDelay = 0.0f;
-            lShow.mu8Show = static_cast<u8>(liEngineState == 1 ? 1 : 0);
             mSatNavComponent.RecvEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lShow), 213);
+                reinterpret_cast<const CgsModule::Event*>(&lShowHideSatNav), 213);
         }
 
         GuiCache_SetHudReady(mpCache);   // X360 stb 1 @cache+0x407C (mbGameplayHudActive; @0x8247CA58)
@@ -877,15 +813,13 @@ namespace BrnGui
                 // Show/hide satnav passthrough: view record + the satnav mirror. The record
                 // is the one-byte GuiEventMiniMapSwitch; its byte is copied as-is.
                 const u8 lu8Show = *reinterpret_cast<const u8*>(lpEvent);
-                PostShowHide24(mpStateInterface, 1, 0.0f, lu8Show);
+                GuiEventShowHideSatNav lShowHideSatNav;   // DWARF cpp:554
+                lShowHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_GPS, lu8Show != 0, 0.0f);
+                mpStateInterface->OutputViewState(lShowHideSatNav);
                 if (mbSatNav)   // [H3b] the X360 mirror of the same payload
                 {
-                    SatNavShowHidePayload lMirror;
-                    lMirror.miOne   = 1;
-                    lMirror.mfDelay = 0.0f;
-                    lMirror.mu8Show = lu8Show;
                     mSatNavComponent.RecvEvent(
-                        reinterpret_cast<const CgsModule::Event*>(&lMirror), 213);
+                        reinterpret_cast<const CgsModule::Event*>(&lShowHideSatNav), 213);
                 }
                 break;
             }
@@ -906,16 +840,14 @@ namespace BrnGui
                             lShowHideBoostBar.mbShow = false;
                             mpStateInterface->OutputViewState(lShowHideBoostBar);
                         }
-                        PostShowHide24(mpStateInterface, 1, 0.0f, 0);
-                        PostShowHideInternal24(mpStateInterface, 1, 0.0f, 0);
+                        GuiEventShowHideSatNav lShowHideSatNav;   // DWARF cpp:851
+                        lShowHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_GPS, false, 0.0f);
+                        mpStateInterface->OutputViewState(lShowHideSatNav);
+                        mpStateInterface->OutputInternalState(lShowHideSatNav);
                         if (mbSatNav)   // [H3b] the X360 LABEL_46 mirror
                         {
-                            SatNavShowHidePayload lMirror;
-                            lMirror.miOne   = 1;
-                            lMirror.mfDelay = 0.0f;
-                            lMirror.mu8Show = 0;
                             mSatNavComponent.RecvEvent(
-                                reinterpret_cast<const CgsModule::Event*>(&lMirror), 213);
+                                reinterpret_cast<const CgsModule::Event*>(&lShowHideSatNav), 213);
                         }
                     }
                     else if (GuiCache_GetBoostBarConfig(mpCache) == 1)
@@ -927,16 +859,14 @@ namespace BrnGui
                             lShowHideBoostBar.mbShow = true;
                             mpStateInterface->OutputViewState(lShowHideBoostBar);
                         }
-                        PostShowHide24(mpStateInterface, 1, 0.0f, 1);
-                        PostShowHideInternal24(mpStateInterface, 1, 0.0f, 1);
+                        GuiEventShowHideSatNav lShowHideSatNav;   // DWARF cpp:851
+                        lShowHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_GPS, true, 0.0f);
+                        mpStateInterface->OutputViewState(lShowHideSatNav);
+                        mpStateInterface->OutputInternalState(lShowHideSatNav);
                         if (mbSatNav)   // [H3b] the X360 LABEL_46 mirror
                         {
-                            SatNavShowHidePayload lMirror;
-                            lMirror.miOne   = 1;
-                            lMirror.mfDelay = 0.0f;
-                            lMirror.mu8Show = 1;
                             mSatNavComponent.RecvEvent(
-                                reinterpret_cast<const CgsModule::Event*>(&lMirror), 213);
+                                reinterpret_cast<const CgsModule::Event*>(&lShowHideSatNav), 213);
                         }
                     }
                     mfBlackBarsCurrentValue = lfBoost;
@@ -1125,6 +1055,7 @@ namespace BrnGui
                 }
                 break;
             case 379:   // engine state changed
+            {
                 CGS_ASSERT_AT(lpiPayload[0] < 2,
                            "( GuiPlayerEngineEvent::E_ENGINE_OFF == lpEngineChange->meNewEngineState ) || ( GuiPlayerEngineEvent::E_ENGINE_ON == lpEngineChange->meNewEngineState )", CGS_ARTIST_FILE, 772);   // cpp:772
                 if (lpiPayload[0] == 1)
@@ -1147,20 +1078,17 @@ namespace BrnGui
                         mpStateInterface->OutputViewState(lShowHideBoostBar);
                     }
                 }
-                PostShowHide24(mpStateInterface, 1, 0.0f,
-                               static_cast<u8>(lpiPayload[0] == 1));
-                PostShowHideInternal24(mpStateInterface, 1, 0.0f,
-                               static_cast<u8>(lpiPayload[0] == 1));
+                GuiEventShowHideSatNav lShowHideSatNav;   // DWARF cpp:767
+                lShowHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_GPS, lpiPayload[0] == 1, 0.0f);
+                mpStateInterface->OutputViewState(lShowHideSatNav);
+                mpStateInterface->OutputInternalState(lShowHideSatNav);
                 if (mbSatNav)   // [H3b] the X360 mirror
                 {
-                    SatNavShowHidePayload lMirror;
-                    lMirror.miOne   = 1;
-                    lMirror.mfDelay = 0.0f;
-                    lMirror.mu8Show = static_cast<u8>(lpiPayload[0] == 1);
                     mSatNavComponent.RecvEvent(
-                        reinterpret_cast<const CgsModule::Event*>(&lMirror), 213);
+                        reinterpret_cast<const CgsModule::Event*>(&lShowHideSatNav), 213);
                 }
                 break;
+            }
             default:
                 break;
             }

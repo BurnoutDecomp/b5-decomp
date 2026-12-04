@@ -21,6 +21,7 @@
 #include "GameSource/Gui/Events/BrnGuiEventNetworkGameParams.h"   // GuiEventNetworkGameParams (the free-burn lobby panel)
 #include "GameSource/Gui/BrnGuiFreeburnChallengeManager.h"          // FreeburnChallengeManager (the free-burn lobby panel)
 #include "SharedClasses/DataLists/ChallengeListEntry.h"             // ChallengeListEntry::GetChallengeID
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 
 // ============================================================================
 // BrnGui::EventInfoComponent -- reconstructed from BURNOUT_X360_ARTIST.XEX.
@@ -380,7 +381,7 @@ namespace
 
     // unk_820046A7 -- the image holds a bare NUL there, i.e. the empty string. Every
     // "blank this field" store in PrepareComponentsForGameMode passes it.
-    const char* const KAC_EMPTY_STRING = "";
+    const char* const KAC_EMPTY_STRING_EventInfo = "";
 
     // The child clip MoveAnimation re-binds out of the mode frame every time.
     const char* const KAC_EVENT_MOVIECLIP_NAME = "Event_mc";
@@ -548,7 +549,7 @@ void EventInfoComponent::PrepareComponentsForGameMode()
         // written -- a missing field is skipped without an assert here.
         if (maTextField[liTextField].IsValid())
         {
-            maTextField[liTextField].SetText(KAC_EMPTY_STRING, false);
+            maTextField[liTextField].SetText(KAC_EMPTY_STRING_EventInfo, false);
         }
     }
 
@@ -611,7 +612,7 @@ void EventInfoComponent::PrepareComponentsForGameMode()
                        380);  // ARTIST 0x824293D0
 
 
-        mAddScoreTextField.SetText(KAC_EMPTY_STRING, false);
+        mAddScoreTextField.SetText(KAC_EMPTY_STRING_EventInfo, false);
 
         // The bank field lives in its own text box ("BankTextField_txt"), not the
         // generic "TextField_txt" -- the one asymmetry in this arm.
@@ -627,7 +628,7 @@ void EventInfoComponent::PrepareComponentsForGameMode()
                        383);  // ARTIST 0x82429428
 
 
-        mBankScoreTextField.SetText(KAC_EMPTY_STRING, false);
+        mBankScoreTextField.SetText(KAC_EMPTY_STRING_EventInfo, false);
 
         mAddScoreAnimator.Prepare("AddScore_anim", mHUDFileRef, mpEventInfoComponentName);
         mScoreBackgroundAnimator.Prepare("ScoreBacking_anim", mHUDFileRef, mpEventInfoComponentName);
@@ -866,7 +867,6 @@ namespace
     // passes and this component's SetLocalisedText call sites take (the same convention
     // BrnFlaptTextFieldRef.h documents).
     const s32 KI_FORMAT_TEXT_DATABASE_LOOKUP = 9;    // E_FORMAT_TEXT_DATABASE_LOOKUP (FindString)
-    const s32 KI_FORMAT_INTEGER              = 11;   // E_FORMAT_INTEGER (FormatIntegerString @0x828610B0)
     // [showtime score wave 2026-08-29] The third format this TU now uses: UpdateCrash's
     // distance field. `li r5, 0x11` @0x82412ECC == 17 == E_FORMAT_SMALL_DISTANCE, which
     // LanguageManager::FormatText(f32) routes to FormatSmallDistanceString @0x82861988 --
@@ -874,7 +874,6 @@ namespace
     // mpDistanceFormatShort. (That leaf was a __debugbreak() trap stub until the pause-stats
     // wave bodied it earlier today; a stub there would have killed the process on the first
     // metre driven in showtime, not merely blanked the field.)
-    const s32 KI_FORMAT_SMALL_DISTANCE       = 17;   // E_FORMAT_SMALL_DISTANCE (FormatSmallDistanceString @0x82861988)
     const s32 KI_FORMAT_LARGE_DISTANCE       = 19;   // E_FORMAT_LARGE_DISTANCE
 
     // The event-state indices the mode-frame latch picks (KAPC_EVENT_STATE_NAMES rows).
@@ -914,7 +913,6 @@ namespace
     const s32 KI_LAST_TIMEOUT_WEDGE_FRAME = 4;
 
     // X360 &unk_820046A7 -- the empty string every "blank this field" store passes.
-    const char* const KPC_EMPTY_STRING = "";
 
     // The localisation ids this readout looks up. None of them appear as literals in
     // build/game/LANGUAGE/000*.bundle -- FindString hashes them (CgsHash ->
@@ -1294,7 +1292,7 @@ void EventInfoComponent::UpdateStuntAttack(GuiCache* lpCache, bool lbOnline)
 
         if (liTotupMultiplier <= 1)
         {
-            maTextField[4].SetText(KPC_EMPTY_STRING, false);
+            maTextField[4].SetText(KAC_EMPTY, false);
             mMultiplierAnimator.Run("default");
         }
         else
@@ -1346,8 +1344,8 @@ void EventInfoComponent::UpdateStuntAttack(GuiCache* lpCache, bool lbOnline)
 
         if (liCurrentCombo <= 0)
         {
-            maTextField[3].SetText(KPC_EMPTY_STRING, false);
-            maTextField[4].SetText(KPC_EMPTY_STRING, false);
+            maTextField[3].SetText(KAC_EMPTY, false);
+            maTextField[4].SetText(KAC_EMPTY, false);
         }
         else
         {
@@ -1360,7 +1358,7 @@ void EventInfoComponent::UpdateStuntAttack(GuiCache* lpCache, bool lbOnline)
 
             if (miMultiplierInEvent <= 1)
             {
-                maTextField[4].SetText(KPC_EMPTY_STRING, false);
+                maTextField[4].SetText(KAC_EMPTY, false);
             }
             else
             {
@@ -1504,7 +1502,7 @@ void EventInfoComponent::UpdateStuntAttack(GuiCache* lpCache, bool lbOnline)
             }
         }
 
-        maTextField[5].SetText(KPC_EMPTY_STRING, false);
+        maTextField[5].SetText(KAC_EMPTY, false);
     }
 }
 

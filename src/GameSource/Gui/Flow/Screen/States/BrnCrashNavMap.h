@@ -338,5 +338,27 @@ namespace BrnGui
             CGS_STATIC_ASSERT((offsetof(CrashNavMap, meNavigationButtonsState) - offsetof(CrashNavMap, mbLocalPlayerSelected) == 12), "run C order");
         }
 
+
+    protected:
+        static const char KAC_TITLE_BUTTONS_ANIMATION_COMPONENT[22];   // DWARF BrnCrashNavMap.cpp:90
+        static const char KAC_BUTTON_PROMPTS_ANIMATION_COMPONENT[17];   // DWARF BrnCrashNavMap.cpp:91
+        static const f32 KF_MAP_FADE_IN_TIME;   // DWARF BrnCrashNavMap.cpp:81
+        static const f32 KF_PAN_INPUT_FILTER_FACTOR;   // DWARF BrnCrashNavMap.cpp:83
+        static const f32 KF_PAN_Y_BORDER;   // DWARF BrnCrashNavMap.cpp:84
+        static const f32 FK_PAN_CURSOR_MOVEMENT_RADIUS;   // DWARF BrnCrashNavMap.cpp:85
+        static const s32 KAI_ROAD_RULE_DISPLAY_POS[2];   // DWARF BrnCrashNavMap.cpp:47
+        static const char macSatNavIconBaseName[11];   // DWARF BrnCrashNavMap.cpp:35
+        static const char macCrashNavPanelName[17];   // DWARF BrnCrashNavMap.cpp:36
+        static const char macCrashNavLegendName[18];   // DWARF BrnCrashNavMap.cpp:37
+        static const char mCursorName[10];   // DWARF BrnCrashNavMap.cpp:34
+        static const f32 KF_MAP_SCROLL_TOLERANCE;   // DWARF BrnCrashNavMap.cpp:77
+        static const f32 KF_MAP_SCROLL_ACCEL;   // DWARF BrnCrashNavMap.cpp:78
+        static const f32 KF_MAX_SCROLL_SPEED;   // DWARF BrnCrashNavMap.cpp:79
+        static const char* KPC_SOUND_MAP_MOVE_START;   // DWARF BrnCrashNavMap.cpp:40
+        static const char* KPC_SOUND_MAP_SCROLL_START;   // DWARF BrnCrashNavMap.cpp:41
+        static const char* KPC_SOUND_MAP_SCROLL_END;   // DWARF BrnCrashNavMap.cpp:42
+        static const char* KPC_SOUND_MAP_VIEW_EVENT;   // DWARF BrnCrashNavMap.cpp:43
+        static const f32 KF_PANNING_STOP_RESETTIME;   // DWARF BrnCrashNavMap.cpp:87
+        static const f32 KF_MAX_SNAP_SCREEN_DISTANCE;   // DWARF BrnCrashNavMap.cpp:88
     };
 }

@@ -4,6 +4,7 @@
 #include "GameShared/GameClasses/Development/CgsStrStream.h"              // CgsDev::StrStreamBase (unexpected-event log)
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"                // CgsDev::Log::gpDebugPrint / Message::gxMessageFilterFlags
 #include "GameSource/Input/GameInputActions.h"                            // EGameInputActions
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX. BrnDebug (the debug GUI screen state)
 // registers for the two GUI events it watches when entered, and unregisters on leave --
@@ -29,7 +30,6 @@ namespace BrnGui
         // InputBuffer::GuiEventQueue; the console walks the concrete instantiation.
         typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
 
-        const s32 KI_EVENT_CONTROLLER_INPUT_PRESSED = 6;
         const s32 KI_EVENT_UNNAMED_14               = 14;   // the second observed id; producer not yet named
 
         // The event-6 payload as the queue delivers it (header-stripped): the action id is

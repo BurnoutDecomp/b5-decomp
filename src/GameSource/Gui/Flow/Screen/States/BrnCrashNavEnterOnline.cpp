@@ -8,6 +8,8 @@
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"         // the state in-queue / AddEvent
 #include "GameSource/Gui/BrnGuiCache.h"                                  // BrnGui::GuiCache
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                          // overlay requests, GuiEventActivateCrashNav, GuiFlow
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
+#include "GameSource/Input/GameInputActions.h"
 
 namespace BrnGui
 {
@@ -138,28 +140,18 @@ namespace BrnGui
     {
         typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;   // mpInGuiEventQueue's real type
 
-        const s32 KI_CHANNEL_GUI_OUT = 40;
 
         // The events Update dispatches on (the maiEventToObserve set).
-        const s32 KI_EVENT_CONTROLLER_INPUT      = 6;
-        const s32 KI_EVENT_CONTROLLER_AXIS       = 8;
-        const s32 KI_EVENT_APT_ONLOAD            = 21;    // observed, no arm
-        const s32 KI_EVENT_FRAME_TICK            = 26;
         const s32 KI_EVENT_NETWORK_CONNECTED     = 43;
-        const s32 KI_EVENT_NETWORK_DISCONNECTED  = 44;
         const s32 KI_EVENT_SHOW_LOGIN_QUESTION   = 47;
-        const s32 KI_EVENT_GUI_CACHE             = 64;
         const s32 KI_EVENT_JUNKYARD_ENTERED      = 81;
         const s32 KI_EVENT_REQUEST_134           = 134;   // answered with GUI record 135
-        const s32 KI_EVENT_OVERLAY_COMPLETE      = 189;
         const s32 KI_EVENT_COLLISION_WORLD       = 493;
 
         // Event 81's payload word that means "the junkyard has been entered".
         const s32 KI_JUNKYARD_ENTERED = 1;
 
         // OnLeave clears apt level 3 with the empty movie name (the inlined PlayAptMovie).
-        const char* const KPC_EMPTY_STRING   = "";
-        const s32         KI_APT_MOVIE_LEVEL = 3;
 
 
         // ShowConnectingMessage parks mfTimeInState below zero: the frame tick only
@@ -172,8 +164,6 @@ namespace BrnGui
 
         // The apt view every transition here is posted on, and the view-state indices
         // into KAPC_ANIMATION_STATES.
-        const s32  KI_ANIMATION_STATE_VISIBLE           = 0;
-        const s32  KI_ANIMATION_STATE_INVISIBLE         = 1;
         const s32  KI_ANIMATION_STATE_VISIBLE_NO_BACK   = 3;
 
         // ---- in-queue payload views (the queue hands out the header-stripped payload) ----
@@ -189,22 +179,22 @@ namespace BrnGui
 
         // ---- out-queue wire records ------------------------------------------------------
         // { 8, 188, 16, <pad>, the compressed overlay id }, channel 40, 24 bytes.
-        struct GuiOverlayWaitFinishWire
+        struct GuiOverlayWaitFinishWire_CrashNavEnterOnline
         {
             GuiOverlayWaitFinishRequest mRequest;   // the OutputGuiEvent payload
 
-            explicit GuiOverlayWaitFinishWire(const char* lpcOverlayName)
+            explicit GuiOverlayWaitFinishWire_CrashNavEnterOnline(const char* lpcOverlayName)
             {
                 mRequest.Construct(lpcOverlayName);
             }
         };
 
         // { 288, 184, 16, <pad>, the 288-byte request }, channel 40, 304 bytes.
-        struct GuiOverlayRequestWire
+        struct GuiOverlayRequestWire_CrashNavEnterOnline
         {
             GuiOverlayRequest mRequest;   // the OutputGuiEvent payload
 
-            GuiOverlayRequestWire()
+            GuiOverlayRequestWire_CrashNavEnterOnline()
             {
             }
         };
@@ -225,7 +215,7 @@ namespace BrnGui
 
         // The console inlines StateInterface::PlayAptMovie here: { 8, 18, 12, name, level }
         // on channel 41.
-        mpStateInterface->PlayAptMovie(KPC_EMPTY_STRING, KI_APT_MOVIE_LEVEL);
+        mpStateInterface->PlayAptMovie(KAC_EMPTY, KI_APT_MOVIE_LEVEL);
 
         mpStateInterface->UnRegisterForEvents(maiEventToObserve, miNumEventsObserved);
 
@@ -251,7 +241,7 @@ namespace BrnGui
         {
             switch (liEventId)
             {
-            case KI_EVENT_CONTROLLER_INPUT:
+            case KI_EVENT_CONTROLLER_INPUT_PRESSED:
                 HandleControllerInput(lpEvent);
                 break;
 
@@ -394,7 +384,7 @@ namespace BrnGui
     {
 
         mTOSDisplayAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_INVISIBLE], false);
-        mTOSText.SetText(KPC_EMPTY_STRING);
+        mTOSText.SetText(KAC_EMPTY);
         mMessageButtonsAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_INVISIBLE], false);
         mShareInfoTogglesAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_INVISIBLE], false);
         mMessageAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_INVISIBLE], false);
@@ -413,7 +403,7 @@ namespace BrnGui
 
 
         mTOSDisplayAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_INVISIBLE], false);
-        mTOSText.SetText(KPC_EMPTY_STRING);
+        mTOSText.SetText(KAC_EMPTY);
         mShareInfoTogglesAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_INVISIBLE], false);
         mSignInBackgroundAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_INVISIBLE], false);
         mMessageAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_VISIBLE], false);
@@ -429,7 +419,7 @@ namespace BrnGui
     {
 
         mTOSDisplayAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_INVISIBLE], false);
-        mTOSText.SetText(KPC_EMPTY_STRING);
+        mTOSText.SetText(KAC_EMPTY);
         mMessageButtonsAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_INVISIBLE], false);
         mShareInfoTogglesAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_INVISIBLE], false);
         mButtonPromptAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_INVISIBLE], false);
@@ -625,12 +615,6 @@ namespace BrnGui
         // FLAG: the producer-side enum for these is not in the recovered DWARF slice; they
         // are named for the role this handler gives them (49 is the GUI_SELECT action the
         // sibling screens also spell 49, 50 the matching back action).
-        const s32 KI_ACTION_TOGGLE_PREV = 41;   // 0x29 -- previous toggle ROW
-        const s32 KI_ACTION_TOGGLE_NEXT = 42;   // 0x2A -- next toggle ROW
-        const s32 KI_ACTION_OPTION_PREV = 43;   // 0x2B -- previous OPTION within the row
-        const s32 KI_ACTION_OPTION_NEXT = 44;   // 0x2C -- next OPTION within the row
-        const s32 KI_ACTION_ACCEPT      = 49;   // 0x31
-        const s32 KI_ACTION_BACK        = 50;   // 0x32
 
         // ---- in-queue payload view ----------------------------------------------------
         // ARTIST controller event payload: pad id at +0x00, the button/action id at +0x04.
@@ -767,7 +751,7 @@ namespace BrnGui
 
         switch (lpPayload->miButtonId)
         {
-            case KI_ACTION_ACCEPT:
+            case E_GAMEINPUTACTIONS_GUI_SELECT:
             {
                 // Answer the question with one flag per row: option 0 of the YES/NO pair is
                 // YES, so a row still sitting on index 0 is an accept. The X360 samples row
@@ -792,7 +776,7 @@ namespace BrnGui
                 break;
             }
 
-            case KI_ACTION_BACK:
+            case E_GAMEINPUTACTIONS_GUI_CANCEL:
             {
                 // Backing out of the share-info question cancels the sign-in attempt. The
                 // console never writes the record's payload byte -- it builds only the three
@@ -803,19 +787,19 @@ namespace BrnGui
                 break;
             }
 
-            case KI_ACTION_TOGGLE_PREV:
+            case E_GAMEINPUTACTIONS_GUI_UP:
                 mShareInfoToggles.HighlightPrevious(false);
                 break;
 
-            case KI_ACTION_TOGGLE_NEXT:
+            case E_GAMEINPUTACTIONS_GUI_DOWN:
                 mShareInfoToggles.HighlightNext(false);
                 break;
 
-            case KI_ACTION_OPTION_PREV:
+            case E_GAMEINPUTACTIONS_GUI_LEFT:
                 mShareInfoToggles.HighlightPreviousItem();
                 break;
 
-            case KI_ACTION_OPTION_NEXT:
+            case E_GAMEINPUTACTIONS_GUI_RIGHT:
                 mShareInfoToggles.HighlightNextItem();
                 break;
 
@@ -964,13 +948,13 @@ namespace BrnGui
 
         switch (liAction)
         {
-            case KI_ACTION_ACCEPT:
+            case E_GAMEINPUTACTIONS_GUI_SELECT:
                 // Row 0 is the affirmative option on every page that lands here; the
                 // second answer belongs to the share-info page and is always false.
                 AnswerLoginQuestion(mMessageButtons.miHighlightedIndex == 0, false);
                 break;
 
-            case KI_ACTION_BACK:
+            case E_GAMEINPUTACTIONS_GUI_CANCEL:
                 // The chat-restriction page has no way out but forward -- it is a notice,
                 // not a question, so backing out of it is ignored entirely.
                 if (meCurrentLoginQuestion != CgsGui::E_LOGIN_QUESTION_CHAT_RESTRICTION)
@@ -985,11 +969,11 @@ namespace BrnGui
                 }
                 break;
 
-            case KI_ACTION_TOGGLE_PREV:
+            case E_GAMEINPUTACTIONS_GUI_UP:
                 mMessageButtons.HighlightPrevious();   // vtable slot 14 (lwz 0x38)
                 break;
 
-            case KI_ACTION_TOGGLE_NEXT:
+            case E_GAMEINPUTACTIONS_GUI_DOWN:
                 mMessageButtons.HighlightNext();       // vtable slot 13 (lwz 0x34)
                 break;
 
@@ -1023,7 +1007,7 @@ namespace BrnGui
 
         switch (liAction)
         {
-            case KI_ACTION_ACCEPT:
+            case E_GAMEINPUTACTIONS_GUI_SELECT:
                 if (mMessageButtons.miHighlightedIndex == 0)
                 {
                     // YES: clear the page and hand over to the platform sign-in UI (the
@@ -1039,16 +1023,16 @@ namespace BrnGui
                 }
                 break;
 
-            case KI_ACTION_BACK:
+            case E_GAMEINPUTACTIONS_GUI_CANCEL:
                 AnswerLoginQuestion(false, false);
                 mbIgnoreDisconnectedPopup = true;
                 break;
 
-            case KI_ACTION_TOGGLE_PREV:
+            case E_GAMEINPUTACTIONS_GUI_UP:
                 mMessageButtons.HighlightPrevious();   // vtable slot 14 (lwz 0x38)
                 break;
 
-            case KI_ACTION_TOGGLE_NEXT:
+            case E_GAMEINPUTACTIONS_GUI_DOWN:
                 mMessageButtons.HighlightNext();       // vtable slot 13 (lwz 0x34)
                 break;
 
@@ -1083,7 +1067,7 @@ namespace BrnGui
 
         // CgsGui::GuiEventControllerAxis, minus the 12-byte GuiEvent header
         // (BrnCarSelectVehicle_Input.cpp carries the identical view for the same event).
-        struct ControllerAxisPayload : public CgsModule::Event
+        struct ControllerAxisPayload_CrashNavEnterOnline : public CgsModule::Event
         {
             s32 miAxis;       // +0x00
             f32 mfXAxis;      // +0x04 (not read by this screen)
@@ -1113,8 +1097,8 @@ namespace BrnGui
         if (meSubState == E_SUBSTATE_LOGIN_QUESTION &&
             meCurrentLoginQuestion == CgsGui::E_LOGIN_QUESTION_TOS)
         {
-            const ControllerAxisPayload* lpAxis =
-                reinterpret_cast<const ControllerAxisPayload*>(lpEvent);
+            const ControllerAxisPayload_CrashNavEnterOnline* lpAxis =
+                reinterpret_cast<const ControllerAxisPayload_CrashNavEnterOnline*>(lpEvent);
 
             // Any other axis leaves the latch ALONE -- the X360 branches past the store
             // entirely (@0x824B653C -> loc_824B6570), it does not zero it.
@@ -1199,7 +1183,7 @@ namespace BrnGui
             const s32 liButtonId =
                 reinterpret_cast<const ControllerInputPayload*>(lpEvent)->miButtonId;
 
-            if (liButtonId == KI_ACTION_ACCEPT || liButtonId == KI_ACTION_BACK)
+            if (liButtonId == E_GAMEINPUTACTIONS_GUI_SELECT || liButtonId == E_GAMEINPUTACTIONS_GUI_CANCEL)
             {
                 // Acknowledging the error takes the same route out as a real disconnect,
                 // minus the popup -- the flag is raised first so the shared handler takes
@@ -1226,7 +1210,6 @@ namespace BrnGui
         // 42 == OutputInternalState. HandleEnteringJunkyard is the only site in this TU
         // that hides the HUD on the INTERNAL channel (the login-question site posts the
         // same record on 40) -- the X360 loads `li r5, 0x2A` @0x824CB038.
-        const s32 KI_CHANNEL_GUI_INTERNAL = 42;
 
     }
 
@@ -1513,7 +1496,7 @@ namespace BrnGui
         // shape the out-of-line OutputGuiEvent<GuiOverlayRequest> instantiation
         // @0x82436BE0 builds (memcpy 0x120 into record+0x10, then the three header
         // words, then AddEvent(queue, record, 0x28, 0x130)).
-        // GuiOverlayRequestWire is declared above in this translation unit.
+        // GuiOverlayRequestWire_CrashNavEnterOnline is declared above in this translation unit.
 
 
 

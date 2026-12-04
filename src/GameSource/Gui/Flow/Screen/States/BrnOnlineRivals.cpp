@@ -18,6 +18,7 @@
 #include "GameSource/Gui/BrnGuiCache.h"                                   // BrnGui::GuiCache
 #include "GameSource/Gui/BrnGuiShared.h"                                  // gGuiResourceIdentifier
 #include "GameSource/Input/GameInputActions.h"                            // EGameInputActions
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 
 namespace BrnGui
 {
@@ -42,20 +43,13 @@ namespace BrnGui
         typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;   // mpInGuiEventQueue's real type
 
         // The observed events Update dispatches on.
-        const s32 KI_EVENT_CONTROLLER_INPUT     = 6;
-        const s32 KI_EVENT_OBSERVED_NO_ARM_14   = 14;
-        const s32 KI_EVENT_APT_ONLOAD           = 21;   // observed, no arm
-        const s32 KI_EVENT_NETWORK_DISCONNECTED = 44;
-        const s32 KI_EVENT_GUI_CACHE            = 64;
 
         // The movie CheckForCompletedLoads plays: the screen's own package.
         const u32 KU_RIVALS_MOVIE_RESOURCE = 180;
-        const s32 KI_APT_MOVIE_LEVEL       = 3;
-        const char* const KPC_EMPTY_STRING = "";
 
 
         // ---- in-queue payload views (the queue hands out the header-stripped payload) ----
-        struct ControllerButtonPayload : public CgsModule::Event
+        struct ControllerButtonPayload_OnlineRivals : public CgsModule::Event
         {
             s32 miPadId;      // +0x00
             s32 miButtonId;   // +0x04 (the input action id)
@@ -83,7 +77,7 @@ namespace BrnGui
 
         // The console inlines StateInterface::PlayAptMovie here: the empty name at level 3
         // clears the level.
-        mpStateInterface->PlayAptMovie(KPC_EMPTY_STRING, KI_APT_MOVIE_LEVEL);
+        mpStateInterface->PlayAptMovie(KAC_EMPTY, KI_APT_MOVIE_LEVEL);
     }
 
     // ================================================================================
@@ -101,7 +95,7 @@ namespace BrnGui
         {
             switch (liEventId)
             {
-            case KI_EVENT_CONTROLLER_INPUT:
+            case KI_EVENT_CONTROLLER_INPUT_PRESSED:
                 HandleControllerInput(lpEvent);
                 break;
 
@@ -186,8 +180,8 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid event sent to OnlineRivals::HandleControllerInputSelectParams", CGS_ARTIST_FILE, 247);
 
 
-        const ControllerButtonPayload* lpInput =
-            static_cast<const ControllerButtonPayload*>(lpEvent);
+        const ControllerButtonPayload_OnlineRivals* lpInput =
+            static_cast<const ControllerButtonPayload_OnlineRivals*>(lpEvent);
         if (lpInput->miButtonId == E_GAMEINPUTACTIONS_GUI_CANCEL)
         {
             SendStateEvent("GO_BACK");

@@ -24,6 +24,7 @@
 #include "GameSource/Gui/Flapt/BrnFlaptMovieClipInstance.h"  // MovieClipInstance::ResetTimeline
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"      // CgsCore::SPrintf
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 
 namespace BrnGui
 {
@@ -80,7 +81,6 @@ namespace BrnGui
     // (0x684561A1 << 32 | 0x68000000) and compares the incoming road id against it;
     // it is CgsIDCompress("EXIT"). Special-cased because the EXIT sign uses the fixed
     // "RD_EXIT" label rather than a numeric road code.
-    static const CgsID KID_ROAD_EXIT = 0x684561A168000000ULL;
 
     // Scratch buffer length the X360 passes to SPrintf for the formatted road id
     // (32 for the "RD_<name>" path, 31 + explicit NUL for the "%llu" path).

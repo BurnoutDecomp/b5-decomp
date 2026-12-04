@@ -5,7 +5,7 @@
 // ⭐⭐ A finished showtime session hands over to this state. The load-bearing body is Update's
 // E_RESULTS_STATE_LOADING_RESOURCES arm:
 //
-//     mpStateInterface->PlayAptMovie(gGuiResourceIdentifier[KU_RESULTS_MOVIE_RESOURCE], 3);
+//     mpStateInterface->PlayAptMovie(gGuiResourceIdentifier[KU_RESULTS_MOVIE_RESOURCE_ShowtimeInstantResults], 3);
 //
 // That single call is what puts the screen on the display. Everything else here fills it in.
 //
@@ -52,6 +52,7 @@
 #include "GameSource/GameState/BrnGameStateSharedIO.h"  // EGameModeType (the mode asserts)
 
 #include <cstring>   // strcmp (HandleAptTriggers' component-name matching)
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 
 // Asserts pass __FILE__; ARTIST's reads "..\\..\\..\\GameSource\\Gui/Flow/PostEvent/States/Showtime/BrnShowtimeInstantResults.cpp".
 
@@ -80,7 +81,7 @@ namespace BrnGui
         typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
 
         // ---- observed event ids -----------------------------------------------------------
-        // maiEventToObserve[7] @0x82065B74, READ OUT OF THE IMAGE with tools/re/x360rd.py (the
+        // maiEventToObserve_ShowtimeInstantResults[7] @0x82065B74, READ OUT OF THE IMAGE with tools/re/x360rd.py (the
         // IDA export set is function-only, so no data symbol carries it):
         //     {21, 6, 44, 64, 322, 269, 81}
         // TWO INDEPENDENT CHECKS ON THE EXTENT: (a) the DWARF declares
@@ -92,8 +93,8 @@ namespace BrnGui
         // ⚠️ EVENT 109 IS HANDLED BUT NOT REGISTERED. HandleIncomingEvents has a real arm for
         // id 109 (the "everyone has finished" -> ADVANCE path) that is not in this list. That
         // is the console's own shape, not a transcription slip -- do not "fix" the table.
-        const s32 KI_NUM_EVENTS_OBSERVED = 7;
-        const s32 maiEventToObserve[KI_NUM_EVENTS_OBSERVED] =
+        const s32 KI_NUM_EVENTS_OBSERVED_ShowtimeInstantResults = 7;
+        const s32 maiEventToObserve_ShowtimeInstantResults[KI_NUM_EVENTS_OBSERVED_ShowtimeInstantResults] =
         {
              21,    // CgsGui::GuiEventAptTrigger              -> HandleAptTriggers
               6,    // CgsGui::GuiEventControllerInputPressed  (observed; no arm in this build)
@@ -105,10 +106,7 @@ namespace BrnGui
         };
 
         // ---- GUI event ids used by name below ---------------------------------------------
-        const s32 KI_EVENT_APT_TRIGGER          = 21;
         const s32 KI_EVENT_NETWORK_DISCONNECT   = 44;
-        const s32 KI_EVENT_GUI_CACHE            = 64;
-        const s32 KI_EVENT_CAR_SELECT_START     = 81;
         const s32 KI_EVENT_ALL_PLAYERS_FINISHED = 109;
         const s32 KI_EVENT_SHOWTIME_SWITCH      = 269;
         const s32 KI_EVENT_STOP_MODE            = 322;
@@ -116,7 +114,6 @@ namespace BrnGui
         // GuiEventLeavePostEvent (292, 0x124) is the post-event TEARDOWN, the same event the
         // offline results screen posts on its way out.
         // The state-output channel every OutputGuiEvent<T> body passes (`li r5, 0x28`).
-        const s32 KI_CHANNEL_GUI_OUT            = 40;
 
         // The FSM this screen hands the HUD flow back to when the session was OFFLINE
         // showtime. Spelled exactly as the image's literal at the CgsIDCompress call site
@@ -127,7 +124,7 @@ namespace BrnGui
         // results screen plays, and also maResourcesToLoad[0]. Update's asm reads it as
         // off_82F27C44, which is gGuiResourceIdentifier (off_82F278E0) + 0x364 bytes ==
         // + 217 entries; the resource table itself says 217 a second time.
-        const u32 KU_RESULTS_MOVIE_RESOURCE = 217;
+        const u32 KU_RESULTS_MOVIE_RESOURCE_ShowtimeInstantResults = 217;
 
         // ---- component names (X360 string literals at the Construct call sites) -----------
         // ⚠️ Only the names an OnEnter Construct actually passes are defined here. The DWARF
@@ -138,19 +135,10 @@ namespace BrnGui
         // char[6] == "Medal", KAC_FINISHED_TEXT_NAME char[9] == "Finished",
         // KAC_MULTIPLIER_SYMBOL_NAME char[11] == "ShowtimeEx"; the two char[13] slots are
         // told apart by WHICH member each Construct targets, not by length).
-        const char KAC_RESULTS_ICON_NAME[]      = "Medal";
-        const char KAC_FINISHED_TEXT_NAME[]     = "Finished";
-        const char KAC_TOTAL_SCORE_TEXT_NAME[]  = "TargetResult";
-        const char KAC_MULTIPLIER_TEXT_NAME[]   = "ShowtimeMult";
-        const char KAC_MULTIPLIER_SYMBOL_NAME[] = "ShowtimeEx";
 
         // off_82F26BD4 .. unk_82F26BE0 -- three const char* read out of the image
         // (0x82065268 / 0x8206525C / 0x82065250). The loop bound IS the end address, so the
         // extent is the data's own, not a guess: (0x82F26BE0 - 0x82F26BD4) / 4 == 3.
-        const char* KAC_HELPITEM_NAMES[ShowtimeInstantResultsState::KI_HELPITEMS] =
-        {
-            "HelpItem1", "HelpItem2", "HelpItem3",
-        };
 
         // ---- localisation ids (BrnShowtimeInstantResults.cpp:88..93) ----------------------
         // ⭐ Every one of these constants holds its OWN identifier as its value, and the DWARF
@@ -158,11 +146,6 @@ namespace BrnGui
         // "KAC_SHOWTIME_OVER" is 18 bytes with its NUL; char[19] / "KAC_SHOWTIME_SCORE";
         // char[32] / "KAC_SHOWTIME_DISTANCE_IN_METRES"; char[39] /
         // "KAC_SHOWTIME_DAMAGE_WITHOUT_MULTIPLIER". Six for six.
-        const char KAC_SHOWTIME_OVER[]                     = "KAC_SHOWTIME_OVER";
-        const char KAC_SHOWTIME_SCORE[]                    = "KAC_SHOWTIME_SCORE";
-        const char KAC_SHOWTIME_DAMAGE_WITHOUT_MULTIPLIER[] =
-            "KAC_SHOWTIME_DAMAGE_WITHOUT_MULTIPLIER";
-        const char KAC_SHOWTIME_DISTANCE_IN_METRES[]       = "KAC_SHOWTIME_DISTANCE_IN_METRES";
 
         // ---- apt icon states the count-up drives (X360 string literals) --------------------
 
@@ -181,6 +164,19 @@ namespace BrnGui
         // bytes, with index 63 explicitly cleared).
         const u32 KU_SCORE_TEXT_LEN = 64;
     }
+    const char ShowtimeInstantResultsState::KAC_RESULTS_ICON_NAME[6] = "Medal";
+    const char ShowtimeInstantResultsState::KAC_FINISHED_TEXT_NAME[9] = "Finished";
+    const char ShowtimeInstantResultsState::KAC_TOTAL_SCORE_TEXT_NAME[13] = "TargetResult";
+    const char ShowtimeInstantResultsState::KAC_MULTIPLIER_TEXT_NAME[13] = "ShowtimeMult";
+    const char ShowtimeInstantResultsState::KAC_MULTIPLIER_SYMBOL_NAME[11] = "ShowtimeEx";
+    const char* ShowtimeInstantResultsState::KAC_HELPITEM_NAMES[3] = {
+            "HelpItem1", "HelpItem2", "HelpItem3",
+        };
+    const char ShowtimeInstantResultsState::KAC_SHOWTIME_OVER[18] = "KAC_SHOWTIME_OVER";
+    const char ShowtimeInstantResultsState::KAC_SHOWTIME_SCORE[19] = "KAC_SHOWTIME_SCORE";
+    const char ShowtimeInstantResultsState::KAC_SHOWTIME_DAMAGE_WITHOUT_MULTIPLIER[39] = "KAC_SHOWTIME_DAMAGE_WITHOUT_MULTIPLIER";
+    const char ShowtimeInstantResultsState::KAC_SHOWTIME_DISTANCE_IN_METRES[32] = "KAC_SHOWTIME_DISTANCE_IN_METRES";
+
 
     // ---- static resource list ---------------------------------------------------------------
     // The three apt packages the results screen loads (read from the image).
@@ -208,7 +204,7 @@ namespace BrnGui
     // ---------------------------------------------------------------------------------------
     void ShowtimeInstantResultsState::OnEnter()
     {
-        mpStateInterface->RegisterForEvents(maiEventToObserve, KI_NUM_EVENTS_OBSERVED);
+        mpStateInterface->RegisterForEvents(maiEventToObserve_ShowtimeInstantResults, KI_NUM_EVENTS_OBSERVED_ShowtimeInstantResults);
 
         mpGuiCache       = 0;
         meCurrentState   = E_RESULTS_STATE_UNLOADED;
@@ -303,7 +299,7 @@ namespace BrnGui
         // no second movie to clear: this screen only ever plays one.
         mpStateInterface->PlayAptMovie("", 3);
 
-        mpStateInterface->UnRegisterForEvents(maiEventToObserve, KI_NUM_EVENTS_OBSERVED);
+        mpStateInterface->UnRegisterForEvents(maiEventToObserve_ShowtimeInstantResults, KI_NUM_EVENTS_OBSERVED_ShowtimeInstantResults);
         meCurrentState = E_RESULTS_STATE_INVALID;
     }
 
@@ -334,7 +330,7 @@ namespace BrnGui
             {
                 // ⭐⭐ THIS IS THE LINE THAT PUTS THE SHOWTIME RESULTS SCREEN ON THE DISPLAY.
                 mpStateInterface->PlayAptMovie(
-                    gGuiResourceIdentifier[KU_RESULTS_MOVIE_RESOURCE], 3);
+                    gGuiResourceIdentifier[KU_RESULTS_MOVIE_RESOURCE_ShowtimeInstantResults], 3);
 
                 mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
                 AppendExpectedComponents();

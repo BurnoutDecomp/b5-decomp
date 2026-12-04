@@ -85,6 +85,9 @@ namespace BrnGui
         TextField maTextfields[E_TEXTFIELD_COUNT];   // panel+0x94 (NAME, LOCATION; by value)
         CgsID     mDriveThruID;                      // panel+0x2E8
         bool      mbActive;                          // panel+0x2F0
+
+    private:
+        static const char* KAPC_TEXTFIELD_NAMES[2];   // DWARF BrnDriveThruMapPanel.cpp:31
     };
 
     // BrnDriveThruMapPanel.h:116

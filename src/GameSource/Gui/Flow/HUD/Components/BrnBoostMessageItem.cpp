@@ -3,6 +3,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                                   // CGS_ASSERT
 #include "GameSource/Gui/Flapt/BrnFlaptFileRef.h"                                    // BrnFlapt::FileRef
 #include "GameSource/Gui/Flow/Shared/FlaptComponents/BrnGuiFlaptComponentUtils.h"    // BrnGui::AttachToTextFieldComponent
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 #define CGS_ARTIST_BRNBOOSTMESSAGEITEM_FILE "..\\..\\..\\GameSource\\Gui/Flow/HUD/Components/BrnBoostMessageItem.cpp"
 // BrnGui::BoostMessageItem -- reconstructed from BURNOUT_X360_ARTIST.XEX (DWARF
 // primary file GameSource/Gui/Flow/HUD/Components/BrnBoostMessageItem.cpp).
@@ -11,7 +12,7 @@
 //   Construct @0x82411A18   Prepare @0x82420050   SetText @0x82411B00
 //   SetTransition @0x82420158                     UpdateBoostType @0x82411BD0
 
-static const char KAC_ARTIST_ASSERT_FILE[] =
+static const char KAC_ARTIST_ASSERT_FILE_BoostMessageItem[] =
     "..\\..\\..\\GameSource\\Gui/Flow/HUD/Components/BrnBoostMessageItem.cpp";
 
 namespace BrnGui
@@ -20,7 +21,6 @@ namespace BrnGui
 namespace
 {
     const s32 KI_STRING_ID_LOOKUP  = 9;    // the id-lookup StringIdType both SetText paths pass
-    const s32 KI_FORMAT_INTEGER    = 11;   // E_FORMAT_INTEGER (the boost-amount parameter format)
 }
 
 const char* const BoostMessageItem::KAPC_TRANSITION_FRAMES[3] =
@@ -264,10 +264,10 @@ void BoostMessageItem::SetTransition(u32 luTransition, s32 leBoostType)
 void BoostMessageItem::UpdateBoostType(s32 leBoostType)
 {
     CGS_ASSERT_AT(leBoostType >= -1,
-        "leBoostType >= BrnWorld::E_BOOST_TYPE_NONE", KAC_ARTIST_ASSERT_FILE, 268 /* ARTIST 0x82411BFC */);   // :268 (non-gating)
+        "leBoostType >= BrnWorld::E_BOOST_TYPE_NONE", KAC_ARTIST_ASSERT_FILE_BoostMessageItem, 268 /* ARTIST 0x82411BFC */);   // :268 (non-gating)
 
     CGS_ASSERT_AT(leBoostType < 3,
-        "leBoostType < BrnWorld::E_BOOST_TYPE_COUNT", KAC_ARTIST_ASSERT_FILE, 269 /* ARTIST 0x82411C20 */);   // :269 (non-gating)
+        "leBoostType < BrnWorld::E_BOOST_TYPE_COUNT", KAC_ARTIST_ASSERT_FILE_BoostMessageItem, 269 /* ARTIST 0x82411C20 */);   // :269 (non-gating)
 
 
     if (leBoostType != -1 && leBoostType != meCurrentBoostType)

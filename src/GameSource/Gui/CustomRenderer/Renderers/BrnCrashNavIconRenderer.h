@@ -445,6 +445,17 @@ namespace BrnGui
             // on the console but the road-name pointer widens here, so only the FIELD SET
             // is pinned (by name, at compile time, through the assignments in the .cpp).
         }
+
+    private:
+        static const f32 KAF_TEXTURE_WIDTH[2];   // DWARF BrnCrashNavIconRenderer.cpp:29
+        static const f32 KAF_TEXTURE_HEIGHT[2];   // DWARF BrnCrashNavIconRenderer.cpp:35
+        static const f32 KAF_ICON_WIDTH[2];   // DWARF BrnCrashNavIconRenderer.cpp:41
+        static const f32 KAF_ICON_HEIGHT[2];   // DWARF BrnCrashNavIconRenderer.cpp:47
+        static const f32 KAF_MINI_ICON_WIDTH[2];   // DWARF BrnCrashNavIconRenderer.cpp:85
+        static const f32 KAF_MINI_ICON_HEIGHT[2];   // DWARF BrnCrashNavIconRenderer.cpp:91
+        static const f32 KF_MINI_ICON_TEXTURE_OFFSET;   // DWARF BrnCrashNavIconRenderer.cpp:134
+        static const f32 KF_SELECTED_GROW_TIME;   // DWARF BrnCrashNavIconRenderer.cpp:136
+        static const f32 KF_SELECTED_SHRINK_TIME;   // DWARF BrnCrashNavIconRenderer.cpp:137
     };
 }
 

@@ -167,5 +167,10 @@ namespace BrnGui
         s32 miStuntAttackRankWins;     // +0x08D0  (h:185)
         s32 miMarkedManRankWins;       // +0x08D4  (h:186)
         bool mbActive;                 // +0x08D8  (h:189)
+
+    private:
+        static const char* KAPC_TEXTFIELD_NAMES[6];   // DWARF BrnEventPanel.cpp:46
+        static const char KAC_MODE_LOGO_NAME[13];   // DWARF BrnEventPanel.cpp:56
+        static const char KAC_CAR_ICON_NAME[12];   // DWARF BrnEventPanel.cpp:58
     };
 }
