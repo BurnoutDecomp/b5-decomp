@@ -21,6 +21,7 @@
                                                                        // forward decl cannot supply -- self-containment fix
                                                                        // surfaced by the world-module mount into BrnGameModule)
 #include "GameSource/BurnoutConstants.h"                               // EActiveRaceCarIndex
+#include "GameSource/World/BrnWorldSharedConstants.h"                  // BrnWorld::CarControl (maeCarControls)
 #include "GameSource/Game/BrnGlobalCpuMonitors.h"                      // BrnCpuMonitors
 #include "GameSource/World/EntityModules/RaceCarEntityModule/BrnRaceCarEntityModule.h"
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficEntityModule.h"
@@ -51,6 +52,7 @@
 #include "GameSource/World/EntityModules/TriggerEntityModule/BrnTriggerEntityModuleIO.h"      // TriggerEntityModuleIO::InputBuffer_PreScene
 
 namespace BrnWorldIO { struct DispatchInputBuffer; }
+namespace BrnWorld { namespace WorldEntityIO { class InputBuffer_PostScene; class OutputBuffer_PostScene; } }   // DWARF BrnWorldEntityModuleIO.h:156 / :170
 namespace CgsMemory { class LinearMalloc; }
 struct BrnShaderConstantsFrame;
 namespace BrnTraffic { namespace BrnTrafficIO { struct TrafficToRaceCarInterface_PreScene; class InputBuffer_PostPhysics; class InputBuffer_PostScene; class OutputBuffer_PostScene; class InputBuffer_PreScene; class OutputBuffer_PreScene; class OutputBuffer_PostPhysics; } }
@@ -335,14 +337,16 @@ public:
         BrnTraffic::BrnTrafficIO::InputBuffer_PostScene* lpTrafficInputBuffer_PostScene,
         const BrnTraffic::BrnTrafficIO::TrafficToRaceCarInterface_PreScene* lpTrafficToRaceCarInterface_PreScene,
         BrnTraffic::BrnTrafficIO::OutputBuffer_PostScene* lpTrafficOutputBuffer_PostScene,
+        BrnTraffic::BrnTrafficIO::InputBuffer_PrePhysics* lpTrafficInputBuffer_PrePhysics,     // DWARF BrnWorldModule.cpp:3675's order: pre- before post-physics
         BrnTraffic::BrnTrafficIO::InputBuffer_PostPhysics* lpTrafficInputBuffer_PostPhysics,
-        BrnTraffic::BrnTrafficIO::InputBuffer_PrePhysics* lpTrafficInputBuffer_PrePhysics,
         BrnWorld::RaceCarEntityModuleIO::InputBuffer_PostScene* lpRaceCarInputBuffer_PostScene,
         BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PostScene* lpRaceCarOutputBuffer_PostScene,
         BrnWorld::RaceCarEntityModuleIO::InputBuffer_PrePhysics* lpRaceCarInputBuffer_PrePhysics,
         const BrnWorld::CrashIO::OutputBuffer_PreScene* lpCrashOutputBuffer_PostScene,   // [crash exit] was the phantom PostScene type
         BrnWorld::PropEntityIO::InputBuffer_PostScene* lpPropInputBuffer_PostScene,
         BrnWorld::PropEntityIO::OutputBuffer_PostScene* lpPropOutputBuffer_PostScene,
+        BrnWorld::WorldEntityIO::InputBuffer_PostScene* lpWorldInputBuffer_PostScene,    // DWARF's last two buffers: unused by the body,
+        BrnWorld::WorldEntityIO::OutputBuffer_PostScene* lpWorldOutputBuffer_PostScene,  // but the stack slots shift lUpdateSet (0x1b6)
         BrnUpdateSet lUpdateSet );
 
     // @0x827BD5B8 -- the per-frame PRE-PHYSICS entity-module spine: bridge
@@ -379,9 +383,10 @@ public:
     // the physics + traffic modules.
     void HandleGameActions(
         BrnPhysics::PhysicsModuleIO::InputBuffer* lpPhysicsModuleInputBuffer,
-        BrnTraffic::BrnTrafficIO::InputBuffer_PostPhysics* lpTrafficModuleInputBuffer,
-        void* lpUnusedA, void* lpUnusedB,
-        const BrnWorldIO::UpdateInputBuffer* lpWorldInput );
+        BrnTraffic::BrnTrafficIO::InputBuffer_PostPhysics* lpTrafficInputBuffer_PostPhysics,
+        BrnWorld::RaceCarEntityModuleIO::InputBuffer_PreScene* lpRaceCarInputBuffer_PreScene,
+        BrnWorld::WorldEntityIO::InputBuffer_PostPhysics* lpWorldEntityInputBuffer_PostPhysics,
+        const BrnWorldIO::UpdateInputBuffer* lpWorldModuleInputBuffer );
 
     // RETYPED 2026-07-27 (world-drive wave) against the X360 body @0x827B06E0
     // and its Update call site: the two middle arguments are the physics
@@ -1112,9 +1117,9 @@ private:
     EResourceAcquireState meResourceState;                   // :305 (+6167268)
     EActiveRaceCarIndex   meLocalPlayerActiveRaceCarIndex;   // :307 (+6167272)
     f32                   mfLocalPlayerActiveRaceCarSpeed;   // :308 (+6167276)
-    // BrnWorld::CarControl[8] (DWARF :309); the control-mode selector per active
-    // car (Construct primes every slot to 1).
-    s32                   maeCarControls[8];                 // :309 (+6167280)
+    // The control-mode selector per active car (Construct primes every slot to
+    // E_CAR_CONTROL_ENTITY_MODULE).
+    BrnWorld::CarControl  maeCarControls[8];                 // :309 (+6167280)
     bool                  mbDEBUGPlayerCarAlwaysUnderAIControl; // :310
     s32                   mnDEBUGKBToStoreEachFrame;         // :313 (+6167312)
     bool                  mbStoreKBEachFrame;                // :314

@@ -170,13 +170,12 @@ namespace BrnTrafficIO
         // &mTrafficNetworkInputInterface (+0x32A0). Caller: TrafficEntityModule::HandleIncomingNetworkData.
         const TrafficNetworkInputInterface* GetTrafficNetworkInputInterface() const;                                  // DWARF :159
 
-        // WorldModule::EntityModulePreSceneUpdate @0x827BD1F0 stores time of day into +13072
-        // under the write lock (source: EnvironmentManager::mfCurrTimeOfDay).
-        void SetTimeOfDaySeconds(f32 lfSeconds)
-        {
-            CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
-            mfTimeOfDay_Seconds = lfSeconds;
-        }
+        // DWARF BrnTrafficEntityModuleIO.h:162 / :163 (adjacent lines: one-line header inlines).
+        // WorldModule::EntityModulePreSceneUpdate @0x827BD1F0 stores the time of day into +13072
+        // (source: EnvironmentManager::mfCurrTimeOfDay) as a plain float store: ARTIST's inlined
+        // setter (0x827BD3A4) has no lock assert, so the caller's LockBuffersForIO is the guard.
+        f32  GetTimeOfDay_Seconds() const { return mfTimeOfDay_Seconds; }
+        void SetTimeOfDay_Seconds(f32 lfTimeOfDay_Seconds) { mfTimeOfDay_Seconds = lfTimeOfDay_Seconds; }
 
         static void _AssertLayout();
 

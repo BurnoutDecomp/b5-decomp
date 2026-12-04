@@ -31,6 +31,7 @@
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"        // VariableEventQueue<4096,16>::AddEvent
 #include "GameShared/GameClasses/System/Resource/CgsResourceID.h"       // CgsResource::ID::HashString
 #include "GameSource/Resource/SharedIO/BrnGameDataRequestQueue.h"       // BrnResource::GameDataIO::RequestInterface<4096>
+#include "GameSource/Resource/SharedIO/BrnGameDataRequestQueueImpl.h"   // RequestInterface<N>::AcquireResource (header-inline; ARTIST inlines it into LoadAttribSysVault / LoadDistrictMap)
 
 #include "GameShared/GameClasses/Graphics/Dispatch/CgsDispatcher.h"     // DispatchFrame / DispatchList
 #include "rw/math/vpu/vector3_operation.h"   // rw::math::vpu::operator- / Magnitude (CalculateVehicleLODs)
@@ -160,13 +161,10 @@ static void ScaleIrradiance( Matrix44& lrIrradiance, f32 lfScale )
                 // Clear the response receiver queue, then push a LoadBundle("Districts.dat",
                 // pool 5) request onto the output buffer's request interface.
                 mReceiverQueue.Clear();
-                BrnResource::GameDataIO::RequestInterface<4096>* lpRequest =
-                    lpOutput->GetResourceRequestResourceInterface();
-                lpRequest->LoadBundle(&mReceiverQueue, /*liEventId*/ 1, /*liPoolId*/ 5,
-                                      "Districts.dat", /*lbUseHDCache*/ false);
+                lpOutput->GetResourceRequestResourceInterface()->LoadBundle(
+                    &mReceiverQueue, /*liEventId*/ 1, /*liPoolId*/ 5, "Districts.dat", false);
                 meDistrictMapLoadStage = E_DISTRICT_MAP_LOAD_RESPONSE;
-                lpOutput->UnlockForWrite();
-                return false;
+                break;
             }
 
             case E_DISTRICT_MAP_LOAD_RESPONSE:
@@ -174,68 +172,25 @@ static void ScaleIrradiance( Matrix44& lrIrradiance, f32 lfScale )
                 // Wait for the load to report at least one response event, then advance.
                 if (mReceiverQueue.GetCount() <= 0)
                 {
-                    lpOutput->UnlockForWrite();
-                    return false;
+                    break;
                 }
                 meDistrictMapLoadStage = E_DISTRICT_MAP_ACQUIRE_REQUEST;
-                lpOutput->UnlockForWrite();
-                return false;
+                break;
             }
 
             case E_DISTRICT_MAP_ACQUIRE_REQUEST:
             {
-                // Clear the queue and push an AcquireResourceRequest (event type 4) acquiring the
-                // loaded "Districts" resource from pool 5. The X360 builds the record on the
-                // stack as { &mReceiverQueue, 1, 5 (pool), HashString("Districts") } and pushes
-                // it via VariableEventQueue<4096,16>::AddEvent(record, type=4, size=24).
+                // Clear the queue and queue an AcquireResourceRequest (event type 4) for the loaded
+                // "Districts" resource from pool 5: DWARF's BrnWorldModule.cpp:2237 block calls
+                // RequestInterface<4096>::AcquireResource (BrnGameDataRequestQueue.h:289), which
+                // ARTIST inlines (asm 0x827D12DC..0x827D1334: the record at sp+0x50 = { queue, 1,
+                // 5, the raw zero-extended HashString("Districts") }, AddEvent type 4, size 0x18).
                 mReceiverQueue.Clear();
-                BrnResource::GameDataIO::RequestInterface<4096>* lpRequest =
-                    lpOutput->GetResourceRequestResourceInterface();
-
-                // ⭐ BY-MEMBER REQUEST BIND (2026-08-11, district-map wave). This block used to
-                // build a LOCAL struct laid out at the CONSOLE's 32-bit offsets
-                // ({queue@+0, id@+4, pool@+8, pad@+12, u64 resourceId@+16}) and post it with the
-                // console's literal 24-byte size. On the x64 host that record is a DIFFERENT
-                // shape (the leading pointer is 8 bytes, so miEventId slides to +8, miPoolId to
-                // +12 and the u64 to +24) while the pool that consumes it --
-                // PoolModule::DoAcquireResourceRequest -- reads a real
-                // CgsResource::Events::AcquireResourceRequest BY NAME (mResourceId at +16 on
-                // x64). Net effect on PC: the pool read the padding word as the resource id and
-                // the 24-byte post truncated the id away entirely, so FindResource could never
-                // match "Districts" and the acquire always resolved to a NULL handle.
-                //
-                // CONSOLE attestation (asm 0x827D12DC..0x827D1334, the case-2 block):
-                //   stw r30, var_40 (+0)   = &mReceiverQueue
-                //   stw r10(1), var_3C (+4)  = miEventId
-                //   stw r10(5), var_38 (+8)  = miPoolId
-                //   std r11,  var_30 (+16)   = the RAW HashString("Districts") return
-                //   li r5,4 / li r6,0x18 -> AddEvent(type 4, size 24 == the 32-bit sizeof)
-                // The id is UNTAGGED: HashString @0x828D84A8 ends `clrldi r3,32`, so the high
-                // dword is zero -- the `| 0x500000000` Hex-Rays shows is a fusion artifact of the
-                // separate `li r10,5 / stw @+8` miPoolId store (same artifact as the
-                // `| 0x700000000` already corrected in LoadAttribSysVault below).
-                CgsResource::Events::AcquireResourceRequest lRequest;
-                lRequest.mpUser    = &mReceiverQueue;
-                lRequest.miEventId = 1;
-                lRequest.miPoolId  = 5;
-                lRequest.mResourceId.SetHash(
-                    static_cast<u64>(static_cast<u32>(CgsResource::ID::HashString(
-                        reinterpret_cast<const u8*>("Districts")))));   // untagged (high dword 0)
-
-                // The request interface's queue IS a VariableEventQueue<4096,16> (RequestQueue
-                // <4096> -> ResourceRequestQueue<4096> -> VariableEventQueue<4096,16>); the X360
-                // pushes the acquire event straight onto it via the 3-arg AddEvent. The X360
-                // literal size 24 is its 32-bit sizeof(AcquireResourceRequest); the host record
-                // is wider and the consumer reads it back by NAME, so post sizeof() (same
-                // convention as RaceCarEntityModule::LoadGlobalResources and every committed
-                // GameDataModule request).
-                lpRequest->mRequestQueue.AddEvent(
-                    reinterpret_cast<const CgsModule::Event*>(&lRequest), /*liType*/ 4,
-                    static_cast<s32>(sizeof(lRequest)));
+                lpOutput->GetResourceRequestResourceInterface()->AcquireResource(
+                    &mReceiverQueue, /*liEventId*/ 1, /*liPoolId*/ 5, "Districts");
 
                 meDistrictMapLoadStage = E_DISTRICT_MAP_ACQUIRE_RESPONSE;
-                lpOutput->UnlockForWrite();
-                return false;
+                break;
             }
 
             case E_DISTRICT_MAP_ACQUIRE_RESPONSE:
@@ -244,8 +199,7 @@ static void ScaleIrradiance( Matrix44& lrIrradiance, f32 lfScale )
                 // the first response event.
                 if (mReceiverQueue.GetCount() <= 0)
                 {
-                    lpOutput->UnlockForWrite();
-                    return false;
+                    break;
                 }
                 meDistrictMapLoadStage = E_DISTRICT_MAP_DONE;
 
@@ -267,24 +221,21 @@ static void ScaleIrradiance( Matrix44& lrIrradiance, f32 lfScale )
                 // +0x18/+0x1C, because the host handle pair starts past a wider PoolEvent base.
                 // Same idiom as LoadAttribSysVault below, StreetManager::LoadDistrictMap and
                 // RaceCarEntityModule::LoadGlobalResources.
-                const CgsModule::Event* lpEventData = 0;
-                s32 liSize = 0;
-                mReceiverQueue.GetFirstEvent(&lpEventData, &liSize);
+                const CgsModule::Event* lpEvent = 0;
+                s32 liEventSize = 0;
+                mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
 
-                if (lpEventData != 0)
-                {
-                    // reinterpret_cast, not static_cast: CgsResource::Events::Event and
-                    // CgsModule::Event are unrelated roots and the receiver queue hands out the
-                    // module one.
-                    const CgsResource::Events::AcquireResourceResponse* lpResponse =
-                        reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEventData);
+                // reinterpret_cast, not static_cast: CgsResource::Events::Event and
+                // CgsModule::Event are unrelated roots and the receiver queue hands out the
+                // module one. DWARF BrnWorldModule.cpp:2238 (lpAcquireResourceEvent); ARTIST
+                // reads the handle pair at +0x18 with no null test (0x827D1394..0x827D13B8).
+                const CgsResource::Events::AcquireResourceResponse* lpAcquireResourceEvent =
+                    reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent);
 
-                    mDistrictMapResourceHandle = lpResponse->GetHandle();
-                    // DWARF CgsResourceIOEvents.h:816 GetHandle()
-                }
+                mDistrictMapResourceHandle = lpAcquireResourceEvent->GetHandle();
+                // DWARF CgsResourceIOEvents.h:816 GetHandle()
 
-                lpOutput->UnlockForWrite();
-                return false;
+                break;
             }
 
             case E_DISTRICT_MAP_DONE:
@@ -296,10 +247,13 @@ static void ScaleIrradiance( Matrix44& lrIrradiance, f32 lfScale )
             default:
             {
                 CGS_FAIL_AT("Unknown meDistrictMapLoadStage", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 2274);
-                lpOutput->UnlockForWrite();
-                return false;
+                break;
             }
         }
+
+        // DWARF lists two UnlockForWrite calls: the DONE arm's and this common exit.
+        lpOutput->UnlockForWrite();
+        return false;
     }
 
 // ============================================================================
@@ -456,10 +410,12 @@ WorldModule::Construct( const BrnGame::BrnCpuMonitors& lrCpuMonitors )
     mfLocalPlayerActiveRaceCarSpeed = 0.0f;
     meLocalPlayerActiveRaceCarIndex = static_cast<EActiveRaceCarIndex>( -1 );
 
-    for ( s32 liI = 0; liI < 8; liI++ )
+    // The X360 walks the slots with the BurnoutConstants.h:39 enum-bound assert (operator++).
+    for ( EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+          leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+          leActiveRaceCarIndex++ )
     {
-        // (the X360 walks the slots with the BurnoutConstants.h:39 enum-bound assert)
-        maeCarControls[ liI ] = 1;
+        maeCarControls[ leActiveRaceCarIndex ] = BrnWorld::E_CAR_CONTROL_ENTITY_MODULE;
     }
 
     mbDEBUGPlayerCarAlwaysUnderAIControl = false;   // X360 +6167312 (int store 0)
@@ -592,21 +548,12 @@ WorldModule::LoadAttribSysVault( BrnWorldIO::UpdateOutputBuffer* lpOutput )
                 break;
             }
 
-            CgsResource::Events::AcquireResourceRequest lRequest;
-            lRequest.mpUser     = &mReceiverQueue;
-            lRequest.miEventId  = 1;
-            lRequest.miPoolId   = 7;
-            // X360 id = the RAW zero-extended HashString return (asm @0x827D3DEC:
-            // `bl HashString; mr r11,r3; std r11` -- HashString @0x828D84A8 ends
-            // `clrldi r3,32`, so the high dword is ZERO). The earlier `| 0x700000000`
-            // was a Hex-Rays fusion artifact of the separate `li r10,7 / stw @+8`
-            // miPoolId store; the pool rides the miPoolId field, never the id.
-            lRequest.mResourceId.SetHash(
-                static_cast<u64>( static_cast<u32>( CgsResource::ID::HashString(
-                    reinterpret_cast<const u8*>( "WorldVault" ) ) ) ) );
-
-            lpOutput->GetResourceRequestResourceInterface()->mRequestQueue.AddEvent(
-                lRequest, 4 );
+            // DWARF BrnWorldModule.cpp:2134 calls RequestInterface<4096>::AcquireResource
+            // (BrnGameDataRequestQueue.h:289), which ARTIST inlines (asm 0x827D3DD4..0x827D3E1C:
+            // GetResourceRequestInterface first, then the record at sp+0x50 = { queue, 1, 7, the
+            // raw zero-extended HashString("WorldVault") } and AddEvent type 4, size 0x18).
+            lpOutput->GetResourceRequestResourceInterface()->AcquireResource(
+                &mReceiverQueue, /*liEventId*/ 1, /*liPoolId*/ 7, "WorldVault" );
 
             mReceiverQueue.Clear();
             meVaultResourceStage = E_RESOURCESTAGE_ACQUIRING_VAULT;
@@ -654,11 +601,6 @@ WorldModule::LoadAttribSysVault( BrnWorldIO::UpdateOutputBuffer* lpOutput )
                 break;
             }
 
-            if ( CgsDev::Message::gxMessageFilterFlags & 1 )
-                *CgsDev::Log::gpDebugPrint
-                    << "WorldModule::LoadAttribSysVault: vault registered (AttribSys "
-                       "reply received)\n";
-
             mReceiverQueue.Clear();
             meVaultResourceStage = E_RESOURCESTAGE_DONE;
             break;
@@ -697,7 +639,14 @@ WorldModule::Prepare( CgsModule::IOBufferStack* lpInputBufferStack,
 {
     switch ( mePrepareStage )
     {
+        // ARTIST's jump table has a separate entry for the START stage: 0x827D5474 stores the
+        // stage word 0, then falls into the MODULE body (0x827D5478).
         case eWorldPrepareStart:
+        {
+            mePrepareStage = eWorldPrepareStart;
+        }
+        // fall through
+
         case eWorldPrepareModule:
         {
             mePrepareStage = eWorldPrepareModule;
@@ -734,7 +683,7 @@ WorldModule::Prepare( CgsModule::IOBufferStack* lpInputBufferStack,
             CgsSceneManager::SpatialPartitionConstructParams lParams;
             lParams.meType     = static_cast<CgsSceneManager::ESpatialPartitionType>( 1 );
             lParams.muDepth    = 3;
-            lParams.mCentrePos.SetZero();
+            lParams.mCentrePos = Vector3( 0.0f, 0.0f, 0.0f );   // DWARF :396 calls Vector3::Vector3
             lParams.mfBaseSize = 11000.0f;
             lParams.mfLooseness = 0.30000001f;
             lParams.muAdaptiveNodeSplitThreshold = 32;
@@ -766,23 +715,19 @@ WorldModule::Prepare( CgsModule::IOBufferStack* lpInputBufferStack,
             // (CreateIOBuffer<T> runs each buffer's own Construct after the stack alloc,
             //  exactly as the X360 instantiations do -- no hand Construct needed here.)
 
+            // DWARF :429 lists no interface local: every call re-fetches the interface.
             lpSceneInput->LockForWrite();
-            {
-                CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpScene =
-                    lpSceneInput->GetInSceneUpdateInterface();
-
-                lpScene->ClearCullingTable( 1 );
-                lpScene->SetCullingGroupPair( 7, 1, 0 );
-                lpScene->SetCullingGroupPair( 7, 6, 0 );
-                lpScene->SetCullingGroupPair( 7, 5, 0 );
-                lpScene->SetCullingGroupPair( 7, 3, 0 );
-                lpScene->SetCullingGroupPair( 8, 1, 0 );
-                lpScene->SetCullingGroupPair( 8, 6, 0 );
-                lpScene->SetCullingGroupPair( 8, 5, 0 );
-                lpScene->SetCullingGroupPair( 8, 3, 0 );
-                lpScene->SetCullingGroupPair( 7, 9, 0 );
-                lpScene->SetCullingGroupPair( 8, 9, 0 );
-            }
+            lpSceneInput->GetInSceneUpdateInterface()->ClearCullingTable( 1 );
+            lpSceneInput->GetInSceneUpdateInterface()->SetCullingGroupPair( 7, 1, 0 );
+            lpSceneInput->GetInSceneUpdateInterface()->SetCullingGroupPair( 7, 6, 0 );
+            lpSceneInput->GetInSceneUpdateInterface()->SetCullingGroupPair( 7, 5, 0 );
+            lpSceneInput->GetInSceneUpdateInterface()->SetCullingGroupPair( 7, 3, 0 );
+            lpSceneInput->GetInSceneUpdateInterface()->SetCullingGroupPair( 8, 1, 0 );
+            lpSceneInput->GetInSceneUpdateInterface()->SetCullingGroupPair( 8, 6, 0 );
+            lpSceneInput->GetInSceneUpdateInterface()->SetCullingGroupPair( 8, 5, 0 );
+            lpSceneInput->GetInSceneUpdateInterface()->SetCullingGroupPair( 8, 3, 0 );
+            lpSceneInput->GetInSceneUpdateInterface()->SetCullingGroupPair( 7, 9, 0 );
+            lpSceneInput->GetInSceneUpdateInterface()->SetCullingGroupPair( 8, 9, 0 );
             lpSceneInput->UnlockForWrite();
 
             mSceneModule.UpdateScene( lpInputBufferStack, lpOutputBufferStack,
@@ -903,37 +848,36 @@ WorldModule::Prepare( CgsModule::IOBufferStack* lpInputBufferStack,
         {
             mePrepareStage = eWorldPrepareWorldEntityModule;
 
-            WorldEntityIO::OutputBuffer_Prepare* lpWorldEntityOutput = 0;
-            CgsSceneManager::SceneManagerIO::InputBuffer_Update* lpSceneInput = 0;
-            CgsSceneManager::SceneManagerIO::OutputBuffer* lpSceneOutput = 0;
-            lpOutputBufferStack->CreateIOBuffer( &lpWorldEntityOutput, "WorldEntityPrepare" );
-            lpInputBufferStack->CreateIOBuffer( &lpSceneInput, "Scene" );
-            lpOutputBufferStack->CreateIOBuffer( &lpSceneOutput, "Scene" );
+            // DWARF BrnWorldModule.cpp:660..:662: three IOHelper locals (ctor / dtor carry
+            // CgsModuleIOHelper.h:52 / :57's asserts); the helpers' destructors run on both exits.
+            CgsModule::IOHelper<WorldEntityIO::OutputBuffer_Prepare> lpWorldModuleOutputBuffer(
+                lpOutputBufferStack, "WorldEntityPrepare" );
+            CgsModule::IOHelper<CgsSceneManager::SceneManagerIO::InputBuffer_Update> lpSceneInputBuffer_Update(
+                lpInputBufferStack, "Scene" );
+            CgsModule::IOHelper<CgsSceneManager::SceneManagerIO::OutputBuffer> lpSceneOutputBuffer(
+                lpOutputBufferStack, "Scene" );
 
-            if ( !mWorldEntityModule.Prepare( lpWorldEntityOutput ) )
+            if ( !mWorldEntityModule.Prepare( lpWorldModuleOutputBuffer ) )
             {
-                CgsModule::LockBuffersForIO( lpUpdateOutputBuffer, lpWorldEntityOutput );
+                CgsModule::LockBuffersForIO( lpUpdateOutputBuffer, lpWorldModuleOutputBuffer );
                 BridgeWorldResourceRequestsToOutput_Prepare(
-                    lpUpdateOutputBuffer, lpWorldEntityOutput );
-                CgsModule::UnlockBuffersForIO( lpUpdateOutputBuffer, lpWorldEntityOutput );
+                    lpUpdateOutputBuffer, lpWorldModuleOutputBuffer );
+                CgsModule::UnlockBuffersForIO( lpUpdateOutputBuffer, lpWorldModuleOutputBuffer );
 
-                CgsModule::LockBuffersForIO( lpSceneInput, lpWorldEntityOutput );
+                CgsModule::LockBuffersForIO( lpSceneInputBuffer_Update, lpWorldModuleOutputBuffer );
                 // The world-entity output is the SOURCE of this bracket, i.e. READ-locked,
                 // so the read has to go through the CONST twin (0x827BBBA8, bit 4) --
                 // the non-const one (0x827BBC50, bit 3) asserts the WRITE lock.
                 {
-                    const WorldEntityIO::OutputBuffer_Prepare* lpWorldEntityRead = lpWorldEntityOutput;
-                    lpSceneInput->GetInSceneUpdateInterface()->Append(
+                    const WorldEntityIO::OutputBuffer_Prepare* lpWorldEntityRead = lpWorldModuleOutputBuffer;
+                    lpSceneInputBuffer_Update->GetInSceneUpdateInterface()->Append(
                         *lpWorldEntityRead->GetSceneInputInterface() );
                 }
-                CgsModule::UnlockBuffersForIO( lpSceneInput, lpWorldEntityOutput );
+                CgsModule::UnlockBuffersForIO( lpSceneInputBuffer_Update, lpWorldModuleOutputBuffer );
 
                 mSceneModule.UpdateScene( lpInputBufferStack, lpOutputBufferStack,
-                                     lpSceneInput, lpSceneOutput, true );
+                                     lpSceneInputBuffer_Update, lpSceneOutputBuffer, true );
 
-                lpOutputBufferStack->DestroyIOBuffer( &lpSceneOutput );
-                lpInputBufferStack->DestroyIOBuffer( &lpSceneInput );
-                lpOutputBufferStack->DestroyIOBuffer( &lpWorldEntityOutput );
                 return false;
             }
 
@@ -941,10 +885,6 @@ WorldModule::Prepare( CgsModule::IOBufferStack* lpInputBufferStack,
             // r4 = qword_8300E9B8 (StringToKey("340654")). The old PC call targeted an
             // invented no-argument stub, leaving gbReadSurfaceProperties false.
             mPhysicsModule.mVehicleManager.ReadSurfaceProperties(gs_uSurfaceListKey);
-
-            lpOutputBufferStack->DestroyIOBuffer( &lpSceneOutput );
-            lpInputBufferStack->DestroyIOBuffer( &lpSceneInput );
-            lpOutputBufferStack->DestroyIOBuffer( &lpWorldEntityOutput );
         }
         // fall through
 
@@ -964,12 +904,9 @@ WorldModule::Prepare( CgsModule::IOBufferStack* lpInputBufferStack,
             //  IOBuffer::Construct belongs here either.)
 
             CgsModule::LockBuffersForIO( lpPropOutput );
-            const bool lbPropPrepared =
-                mPropEntityModule.Prepare( lpPropOutput, lpPhysicsAllocator );
-            CgsModule::UnlockBuffersForIO( lpPropOutput );
-
-            if ( !lbPropPrepared )
+            if ( !mPropEntityModule.Prepare( lpPropOutput, lpPhysicsAllocator ) )
             {
+                CgsModule::UnlockBuffersForIO( lpPropOutput );
                 CgsModule::LockBuffersForIO( lpUpdateOutputBuffer, lpPropOutput );
                 BridgePropResourceRequestsToOutput_Prepare(
                     lpUpdateOutputBuffer, lpPropOutput );
@@ -977,23 +914,22 @@ WorldModule::Prepare( CgsModule::IOBufferStack* lpInputBufferStack,
                 lpOutputBufferStack->DestroyIOBuffer( &lpPropOutput );
                 return false;
             }
+            CgsModule::UnlockBuffersForIO( lpPropOutput );
 
             {
-                CgsSceneManager::SceneManagerIO::InputBuffer_Update* lpSceneInput = 0;
-                CgsSceneManager::SceneManagerIO::OutputBuffer* lpSceneOutput = 0;
-                lpInputBufferStack->CreateIOBuffer( &lpSceneInput, "Scene" );
-                lpOutputBufferStack->CreateIOBuffer( &lpSceneOutput, "Scene" );
+                // DWARF :733 / :734: IOHelper locals.
+                CgsModule::IOHelper<CgsSceneManager::SceneManagerIO::InputBuffer_Update> lpSceneInputBuffer(
+                    lpInputBufferStack, "Scene" );
+                CgsModule::IOHelper<CgsSceneManager::SceneManagerIO::OutputBuffer> lpSceneOutputBuffer(
+                    lpOutputBufferStack, "Scene" );
 
-                CgsModule::LockBuffersForIO( lpSceneInput, lpPropOutput );
+                CgsModule::LockBuffersForIO( lpSceneInputBuffer, lpPropOutput );
                 BridgePropModuleToSceneModule_Prepare(
-                    lpSceneInput, lpPropOutput );
-                CgsModule::UnlockBuffersForIO( lpSceneInput, lpPropOutput );
+                    lpSceneInputBuffer, lpPropOutput );
+                CgsModule::UnlockBuffersForIO( lpSceneInputBuffer, lpPropOutput );
 
                 mSceneModule.UpdateScene( lpInputBufferStack, lpOutputBufferStack,
-                                     lpSceneInput, lpSceneOutput, true );
-
-                lpOutputBufferStack->DestroyIOBuffer( &lpSceneOutput );
-                lpInputBufferStack->DestroyIOBuffer( &lpSceneInput );
+                                     lpSceneInputBuffer, lpSceneOutputBuffer, true );
             }
 
             {
@@ -1029,7 +965,7 @@ WorldModule::Prepare( CgsModule::IOBufferStack* lpInputBufferStack,
         {
             mePrepareStage = eWorldPrepareAI;
 
-            BrnAI::AIModuleIO::OutputBuffer* lpAIOutput = 0;
+            BrnAI::AIModuleIO::OutputBuffer* lpAIOutput;   // DWARF :790 lpAIOutputBuffer: no initialiser (ARTIST stores no zero)
             lpOutputBufferStack->CreateIOBuffer( &lpAIOutput, "AI" );
             CGS_ASSERT_AT( lpAIOutput, "lpAIOutputBuffer", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 801);
 
@@ -1089,10 +1025,12 @@ WorldModule::Prepare( CgsModule::IOBufferStack* lpInputBufferStack,
             meLocalPlayerActiveRaceCarIndex = static_cast<EActiveRaceCarIndex>( -1 );
             mfLocalPlayerActiveRaceCarSpeed = 0.0f;
 
-            for ( s32 liI = 0; liI < 8; liI++ )
+            // DWARF :851 (EActiveRaceCarIndex leActiveRaceCarIndex, advanced by operator++).
+            for ( EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+                  leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+                  leActiveRaceCarIndex++ )
             {
-                // (the X360 walks the slots with the BurnoutConstants.h:39 enum-bound assert)
-                maeCarControls[ liI ] = 1;
+                maeCarControls[ leActiveRaceCarIndex ] = BrnWorld::E_CAR_CONTROL_ENTITY_MODULE;
             }
 
             meReleaseStage = eWorldReleaseStart;
@@ -1139,61 +1077,47 @@ WorldModule::PrepareWorldCollision( CgsModule::IOBufferStack* lpInputBufferStack
                                     CgsModule::IOBufferStack* lpOutputBufferStack,
                                     BrnWorldIO::UpdateOutputBuffer* lpOutput )
 {
-    WorldEntityIO::OutputBuffer_Prepare*                  lpWorldEntityOutput = 0;
-    CgsSceneManager::SceneManagerIO::InputBuffer_Update*  lpSceneInput        = 0;
-    CgsSceneManager::SceneManagerIO::OutputBuffer*        lpSceneOutput       = 0;
+    // DWARF BrnWorldModule.cpp:893..:895: three IOHelper locals; the helper's constructor asserts
+    // the CreateIOBuffer result (CgsModuleIOHelper.h:52) and its destructor the DestroyIOBuffer
+    // result (:57), which is where ARTIST's `li r5, 0x34` / `0x39` asserts come from.
+    CgsModule::IOHelper<WorldEntityIO::OutputBuffer_Prepare> lpWorldModuleOutputBuffer(
+        lpOutputBufferStack, "WorldEntityPrepare" );
+    CgsModule::IOHelper<CgsSceneManager::SceneManagerIO::InputBuffer_Update> lpSceneInputBuffer_Update(
+        lpInputBufferStack, "Scene" );
+    CgsModule::IOHelper<CgsSceneManager::SceneManagerIO::OutputBuffer> lpSceneOutputBuffer(
+        lpOutputBufferStack, "Scene" );
 
-    // The X360 asserts each CreateIOBuffer through the CgsModuleIOHelper.h:52 wrapper
-    // ("mpStack->CreateIOBuffer( &mpBuffer, lpcName )"); the PC stack template returns the
-    // same bool, so the guard is kept verbatim.
-    CGS_ASSERT( lpOutputBufferStack->CreateIOBuffer( &lpWorldEntityOutput, "WorldEntityPrepare" ),
-                "mpStack->CreateIOBuffer( &mpBuffer, lpcName )" );
-    CGS_ASSERT( lpInputBufferStack->CreateIOBuffer( &lpSceneInput, "Scene" ),
-                "mpStack->CreateIOBuffer( &mpBuffer, lpcName )" );
-    CGS_ASSERT( lpOutputBufferStack->CreateIOBuffer( &lpSceneOutput, "Scene" ),
-                "mpStack->CreateIOBuffer( &mpBuffer, lpcName )" );
+    lpWorldModuleOutputBuffer->LockForWrite();
+    // Both accessors are reached through the NON-CONST overloads: this buffer is WRITE-locked
+    // here. DWARF lists no locals for them (only :893..:897), so they are call arguments.
+    bool lbResult =
+        mWorldEntityModule.PrepareWorldCollision( lpWorldModuleOutputBuffer->GetResourceRequestInterface(),
+                                                  lpWorldModuleOutputBuffer->GetSceneInputInterface(), true );
+    lpWorldModuleOutputBuffer->UnlockForWrite();
 
-    // (CreateIOBuffer<T> ran each buffer's own Construct; the hand restoration this trio
-    //  used to carry is gone -- see CgsIOBufferStack.h.)
-
-    lpWorldEntityOutput->LockForWrite();
-    // Both reached through the NON-CONST overloads: this buffer is WRITE-locked here.
-    WorldEntityIO::SceneInputInterface*    lpSceneInterface   = lpWorldEntityOutput->GetSceneInputInterface();
-    WorldEntityIO::ResourceRequestInterface* lpRequestInterface = lpWorldEntityOutput->GetResourceRequestInterface();
-    const bool lbPrepared =
-        mWorldEntityModule.PrepareWorldCollision( lpRequestInterface, lpSceneInterface, true );
-    lpWorldEntityOutput->UnlockForWrite();
-
-    if ( !lbPrepared )
+    if ( !lbResult )
     {
-        CgsModule::LockBuffersForIO( lpOutput, lpWorldEntityOutput );
+        CgsModule::LockBuffersForIO( lpOutput, lpWorldModuleOutputBuffer );
         BridgeWorldResourceRequestsToOutput_Prepare(
-            lpOutput, lpWorldEntityOutput );
-        CgsModule::UnlockBuffersForIO( lpOutput, lpWorldEntityOutput );
+            lpOutput, lpWorldModuleOutputBuffer );
+        CgsModule::UnlockBuffersForIO( lpOutput, lpWorldModuleOutputBuffer );
 
-        CgsModule::LockBuffersForIO( lpSceneInput, lpWorldEntityOutput );
+        CgsModule::LockBuffersForIO( lpSceneInputBuffer_Update, lpWorldModuleOutputBuffer );
         {
             // READ-locked here -> the CONST twin (0x827BBBA8).
-            const WorldEntityIO::OutputBuffer_Prepare* lpWorldEntityRead = lpWorldEntityOutput;
-            lpSceneInput->GetInSceneUpdateInterface()->Append(
+            const WorldEntityIO::OutputBuffer_Prepare* lpWorldEntityRead = lpWorldModuleOutputBuffer;
+            lpSceneInputBuffer_Update->GetInSceneUpdateInterface()->Append(
                 *lpWorldEntityRead->GetSceneInputInterface() );
         }
-        CgsModule::UnlockBuffersForIO( lpSceneInput, lpWorldEntityOutput );
+        CgsModule::UnlockBuffersForIO( lpSceneInputBuffer_Update, lpWorldModuleOutputBuffer );
 
         // The X360 reaches this through the module's vtable +0x40 on this + 2002304
         // (== &mSceneModule); named here, same as Prepare's WORLDENTITY stage.
         mSceneModule.UpdateScene( lpInputBufferStack, lpOutputBufferStack,
-                                  lpSceneInput, lpSceneOutput, true );
+                                  lpSceneInputBuffer_Update, lpSceneOutputBuffer, true );
     }
 
-    CGS_ASSERT( lpOutputBufferStack->DestroyIOBuffer( &lpSceneOutput ),
-                "mpStack->DestroyIOBuffer( &mpBuffer )" );       // CgsModuleIOHelper.h:57
-    CGS_ASSERT( lpInputBufferStack->DestroyIOBuffer( &lpSceneInput ),
-                "mpStack->DestroyIOBuffer( &mpBuffer )" );
-    CGS_ASSERT( lpOutputBufferStack->DestroyIOBuffer( &lpWorldEntityOutput ),
-                "mpStack->DestroyIOBuffer( &mpBuffer )" );
-
-    return lbPrepared;
+    return lbResult;
 }
 
 // ============================================================================
@@ -1209,7 +1133,14 @@ WorldModule::Release( CgsModule::IOBufferStack*, BrnWorldIO::UpdateOutputBuffer*
 {
     switch ( meReleaseStage )
     {
+        // Same as Prepare: the START stage is its own jump-table entry (0x827BCECC stores 0 and
+        // falls into the CRASH MODULE body at 0x827BCED0).
         case eWorldReleaseStart:
+        {
+            meReleaseStage = eWorldReleaseStart;
+        }
+        // fall through
+
         case eWorldReleaseCrashModule:
         {
             meReleaseStage = eWorldReleaseCrashModule;
@@ -1283,8 +1214,12 @@ WorldModule::Release( CgsModule::IOBufferStack*, BrnWorldIO::UpdateOutputBuffer*
         case eWorldReleaseEnvironmentManager:
         {
             meReleaseStage = eWorldReleaseEnvironmentManager;
-            // X360 inline: stamp the manager's leading stage pair to {0, 1}.
-            mEnvironmentManager.BeginRelease();
+            // DWARF BrnEnvironmentManager.h:94; PS3 0xA4C844 tests it like the other modules'
+            // Release. ARTIST's unity inlines the body (stamping {0, 1}) and folds the test.
+            if ( !mEnvironmentManager.Release() )
+            {
+                return false;
+            }
         }
         // fall through
 
@@ -1335,7 +1270,7 @@ WorldModule::Release( CgsModule::IOBufferStack*, BrnWorldIO::UpdateOutputBuffer*
 
         default:
         {
-            CGS_ASSERT( false, "0" );
+            CGS_FAIL_AT( "0", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 1101 );   // X360 cpp:1101 (0x827BD0C0)
         }
         break;
     }
@@ -1353,115 +1288,107 @@ WorldModule::Release( CgsModule::IOBufferStack*, BrnWorldIO::UpdateOutputBuffer*
 void
 WorldModule::HandleGameActions(
     BrnPhysics::PhysicsModuleIO::InputBuffer* lpPhysicsModuleInputBuffer,
-    BrnTraffic::BrnTrafficIO::InputBuffer_PostPhysics* lpTrafficModuleInputBuffer,
-    void* lpUnusedA, void* lpUnusedB,
-    const BrnWorldIO::UpdateInputBuffer* lpWorldInput )
+    BrnTraffic::BrnTrafficIO::InputBuffer_PostPhysics* lpTrafficInputBuffer_PostPhysics,
+    RaceCarEntityModuleIO::InputBuffer_PreScene* lpRaceCarInputBuffer_PreScene,
+    WorldEntityIO::InputBuffer_PostPhysics* lpWorldEntityInputBuffer_PostPhysics,
+    const BrnWorldIO::UpdateInputBuffer* lpWorldModuleInputBuffer )
 {
-    (void)lpUnusedA;
-    (void)lpUnusedB;
+    (void)lpRaceCarInputBuffer_PreScene;
+    (void)lpWorldEntityInputBuffer_PostPhysics;
 
-    const BrnWorldIO::GameActionQueue* lpInQueue = lpWorldInput->GetGameActionQueue();
-    CGS_ASSERT_AT( lpInQueue, "lpInQueue", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 4087);
-
-    const CgsModule::Event* lpEventData = 0;
-    s32 liEventSize = 0;
-    s32 liAction = lpInQueue->GetFirstEvent( &lpEventData, &liEventSize );
-
-    while ( lpEventData )
     {
-        // The payload is the raw GameAction record (its own event structs are not
-        // yet homed; dword-indexed reads mirror the X360 exactly -- POSTMORTEM).
-        const s32* lpiPayload = reinterpret_cast<const s32*>( lpEventData );
+        // DWARF BrnWorldModule.cpp:4072 .. :4078
+        const BrnWorldIO::GameActionQueue* lpInQueue = lpWorldModuleInputBuffer->GetGameActionQueue();
+        CGS_ASSERT_AT( lpInQueue, "lpInQueue", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 4087);
 
-        switch ( liAction )
+        const CgsModule::Event* lpAction;
+        s32 liActionSize;
+        s32 liActionType = lpInQueue->GetFirstEvent( &lpAction, &liActionSize );
+
+        while ( lpAction )
         {
-            case 7:   // set the player car's control mode
+            switch ( liActionType )
             {
-                CGS_ASSERT_AT( meLocalPlayerActiveRaceCarIndex != -1,
-                    "Unable to set the player car under AI control, as we don't know who they are yet", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 4104);
-                // ARTIST827C4640..4650 continues after the original non-gating assert.
-                maeCarControls[ meLocalPlayerActiveRaceCarIndex ] = lpiPayload[ 0 ];
-                break;
-            }
-
-            case 8:   // toggle the always-under-AI debug policy
-            {
-                mbDEBUGPlayerCarAlwaysUnderAIControl = !mbDEBUGPlayerCarAlwaysUnderAIControl;
-                break;
-            }
-
-            case 23:  // game-mode change: derive every car's control policy
-            {
-                // ⛔⛔ FIXED 2026-08-27 (showtime S3 wave) -- THIS ARM WAS READING OFF THE END OF
-                // THE RECORD, AND HAD BEEN SINCE IT WAS WRITTEN.
-                // It used to be:
-                //     if ( lpiPayload[0] == 0 || lpiPayload[0] == 1 ) {
-                //         liControl = ( lpiPayload[549] & 0x10000 ) ? 2
-                //                   : ( lpiPayload[94] == 15 ) ? 1 : 0;
-                // -- word indices transcribed straight off the X360 (549*4 == 2196 == the flag
-                // word, 94*4 == 376 == the mode-type word). Those displacements are correct FOR THE
-                // CONSOLE RECORD, which is 0x8E0 == 2272 bytes. The host `PrepareForModeAction` is a
-                // fully typed struct and measures **1792** bytes on this build (printed by the
-                // [s3-action] witness in BrnPhysicsModuleGameActions.cpp, which is how this was
-                // found): +2196 is 404 bytes PAST THE END of the object -- an out-of-bounds read
-                // whose result was reliably 0, i.e. "no AI control", the most plausible-looking
-                // wrong answer available. +376 landed mid-member and could never equal 15 except by
-                // accident. So EVERY car's control policy was being derived from garbage, silently,
-                // on every mode prepare. No gate could see it: the read is in-bounds as far as the
-                // compiler is concerned and the answer is a legal enum value.
-                // [[serialized-slots-stay-32-bit]] -- host layout is NOT console layout.
-                //
-                // Both fields now come through the same accessors
-                // RaceCarEntityModule::HandlePrepareForModeAction uses, and the two magic numbers
-                // are named: 0x10000 is KU_FLAG_SET_ALL_CARS_TO_STARTING_AI_CONTROL
-                // (BrnGameModeParams.h:154) and 15 is E_MODE_ONLINE_FREEBURN_LOBBY. The `lpiPayload[0]`
-                // guard was the one read that WAS right (mePrepareForModeStage is the first member);
-                // it is spelled as IsFirstPrepareForMode(), whose own banner derives it from the
-                // same `cmpwi 0 / cmpwi 1` pair.
-                const BrnGameState::GameStateModuleIO::PrepareForModeAction* const lpPFMAction =
-                    reinterpret_cast<
-                        const BrnGameState::GameStateModuleIO::PrepareForModeAction*>( lpEventData );
-
-                if ( lpPFMAction->IsFirstPrepareForMode() )
+                case 7:   // E_ACTION_SET_PLAYER_CAR_DRIVER: set the player car's control mode
                 {
-                    const BrnGameState::GameModeParams* const lpModeParams =
-                        lpPFMAction->GetGameModeParams();
+                    // DWARF :4088
+                    const BrnGameState::GameStateModuleIO::SetPlayerCarDriverAction* lpSPCDAction =
+                        reinterpret_cast<
+                            const BrnGameState::GameStateModuleIO::SetPlayerCarDriverAction*>( lpAction );
 
-                    s32 liControl;
-                    if ( lpModeParams->GetFlag(
-                             BrnGameState::GameModeParams::KU_FLAG_SET_ALL_CARS_TO_STARTING_AI_CONTROL ) )
-                    {
-                        liControl = 2;
-                    }
-                    else
-                    {
-                        liControl =
-                            ( static_cast<s32>( lpModeParams->GetGameModeType() ) == 15 ) ? 1 : 0;
-                    }
-
-                    for ( s32 liI = 0; liI < 8; liI++ )
-                    {
-                        maeCarControls[ liI ] = liControl;
-                    }
-
+                    CGS_ASSERT_AT( meLocalPlayerActiveRaceCarIndex != -1,
+                        "Unable to set the player car under AI control, as we don't know who they are yet", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 4104);
+                    // ARTIST827C4640..4650 continues after the original non-gating assert.
+                    maeCarControls[ meLocalPlayerActiveRaceCarIndex ] = lpSPCDAction->meCarControl;
+                    break;
                 }
-                break;
-            }
 
-            case 34:  // reset every car to player control
-            {
-                for ( s32 liI = 0; liI < 8; liI++ )
+                case 8:   // toggle the always-under-AI debug policy
                 {
-                    maeCarControls[ liI ] = 1;
+                    mbDEBUGPlayerCarAlwaysUnderAIControl = !mbDEBUGPlayerCarAlwaysUnderAIControl;
+                    break;
                 }
-                break;
+
+                case 23:  // E_ACTION_PREPARE_FOR_MODE: game-mode change, derive every car's control policy
+                {
+                    // DWARF :4103 .. :4108. The record is read through the same accessors
+                    // RaceCarEntityModule::HandlePrepareForModeAction uses: 0x10000 is
+                    // KU_FLAG_SET_ALL_CARS_TO_STARTING_AI_CONTROL (BrnGameModeParams.h:154) and
+                    // 15 is E_MODE_ONLINE_FREEBURN_LOBBY; IsFirstPrepareForMode() is ARTIST's
+                    // `cmpwi 0 / cmpwi 1` pair on the first member (mePrepareForModeStage).
+                    // (The earlier word-indexed reads (+2196 / +376) were the console record's
+                    // offsets applied to a host struct of another size: serialized layouts are not
+                    // host layouts.)
+                    const BrnGameState::GameStateModuleIO::PrepareForModeAction* lpPFMAction =
+                        reinterpret_cast<
+                            const BrnGameState::GameStateModuleIO::PrepareForModeAction*>( lpAction );
+
+                    if ( lpPFMAction->IsFirstPrepareForMode() )
+                    {
+                        EActiveRaceCarIndex leActiveRaceCarIndex;
+                        BrnWorld::CarControl leCarControl;
+
+                        if ( lpPFMAction->GetGameModeParams()->GetFlag(
+                                 BrnGameState::GameModeParams::KU_FLAG_SET_ALL_CARS_TO_STARTING_AI_CONTROL ) )
+                        {
+                            leCarControl = BrnWorld::E_CAR_CONTROL_AI_MODULE;
+                        }
+                        else
+                        {
+                            leCarControl =
+                                ( static_cast<s32>( lpPFMAction->GetGameModeParams()->GetGameModeType() ) == 15 )
+                                    ? BrnWorld::E_CAR_CONTROL_ENTITY_MODULE
+                                    : BrnWorld::E_CAR_CONTROL_NONE;
+                        }
+
+                        for ( leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+                              leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+                              leActiveRaceCarIndex++ )
+                        {
+                            maeCarControls[ leActiveRaceCarIndex ] = leCarControl;
+                        }
+                    }
+                    break;
+                }
+
+                case 34:  // E_ACTION_START_PLAYING_MODE: reset every car to player control
+                {
+                    EActiveRaceCarIndex leActiveRaceCarIndex;   // DWARF :4135
+                    for ( leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+                          leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+                          leActiveRaceCarIndex++ )
+                    {
+                        maeCarControls[ leActiveRaceCarIndex ] = BrnWorld::E_CAR_CONTROL_ENTITY_MODULE;
+                    }
+                    break;
+                }
+
+                default:
+                    break;
             }
 
-            default:
-                break;
+            liActionType = lpInQueue->GetNextEvent( lpAction, &lpAction, &liActionSize );
         }
-
-        liAction = lpInQueue->GetNextEvent( lpEventData, &lpEventData, &liEventSize );
     }
 
     {
@@ -1471,21 +1398,21 @@ WorldModule::HandleGameActions(
         PerfMonCpu::StartMonitor( miPhysicsSummaryPM );
         PerfMonCpu::StartMonitor( miPhysicsBridgesPM );
 
-        CGS_ASSERT( lpPhysicsModuleInputBuffer, "lpInputBuffer" );
-        lpPhysicsModuleInputBuffer->LockForWrite();
+        // CgsModuleUtils.h:238 / :248: the single-buffer helpers' lpInputBuffer asserts, inlined.
+        CgsModule::LockBuffersForIO( lpPhysicsModuleInputBuffer );
         BridgeActionsToPhysicsModule(
-            lpPhysicsModuleInputBuffer, lpWorldInput );
-        lpPhysicsModuleInputBuffer->UnlockForWrite();
+            lpPhysicsModuleInputBuffer, lpWorldModuleInputBuffer );
+        CgsModule::UnlockBuffersForIO( lpPhysicsModuleInputBuffer );
 
         PerfMonCpu::StopMonitor( miPhysicsBridgesPM );
         PerfMonCpu::StopMonitor( mGlobalCpuMonitors.miUT_Physics );
         PerfMonCpu::StopMonitor( miPhysicsSummaryPM );
 
         PerfMonCpu::StartMonitor( mGlobalCpuMonitors.miUT_Traffic_Bridge );
-        lpTrafficModuleInputBuffer->LockForWrite();
+        lpTrafficInputBuffer_PostPhysics->LockForWrite();
         BridgeActionsToTrafficModule(
-            lpTrafficModuleInputBuffer, lpWorldInput );
-        lpTrafficModuleInputBuffer->UnlockForWrite();
+            lpTrafficInputBuffer_PostPhysics, lpWorldModuleInputBuffer );
+        lpTrafficInputBuffer_PostPhysics->UnlockForWrite();
         PerfMonCpu::StopMonitor( mGlobalCpuMonitors.miUT_Traffic_Bridge );
     }
 }
@@ -1631,8 +1558,8 @@ WorldModule::EntityModulePostSceneUpdate(
     BrnTraffic::BrnTrafficIO::InputBuffer_PostScene* lpTrafficInputBuffer_PostScene,
     const BrnTraffic::BrnTrafficIO::TrafficToRaceCarInterface_PreScene* lpTrafficToRaceCarInterface_PreScene,
     BrnTraffic::BrnTrafficIO::OutputBuffer_PostScene* lpTrafficOutputBuffer_PostScene,
-    BrnTraffic::BrnTrafficIO::InputBuffer_PostPhysics* lpTrafficInputBuffer_PostPhysics,
     BrnTraffic::BrnTrafficIO::InputBuffer_PrePhysics* lpTrafficInputBuffer_PrePhysics,
+    BrnTraffic::BrnTrafficIO::InputBuffer_PostPhysics* lpTrafficInputBuffer_PostPhysics,
     RaceCarEntityModuleIO::InputBuffer_PostScene* lpRaceCarInputBuffer_PostScene,
     RaceCarEntityModuleIO::OutputBuffer_PostScene* lpRaceCarOutputBuffer_PostScene,
     RaceCarEntityModuleIO::InputBuffer_PrePhysics* lpRaceCarInputBuffer_PrePhysics,
@@ -1642,8 +1569,13 @@ WorldModule::EntityModulePostSceneUpdate(
     const CrashIO::OutputBuffer_PreScene* lpCrashOutputBuffer_PostScene,
     PropEntityIO::InputBuffer_PostScene* lpPropInputBuffer_PostScene,
     PropEntityIO::OutputBuffer_PostScene* lpPropOutputBuffer_PostScene,
+    WorldEntityIO::InputBuffer_PostScene* lpWorldInputBuffer_PostScene,
+    WorldEntityIO::OutputBuffer_PostScene* lpWorldOutputBuffer_PostScene,
     BrnUpdateSet lUpdateSet )
 {
+    (void)lpWorldInputBuffer_PostScene;
+    (void)lpWorldOutputBuffer_PostScene;
+
     CGS_ASSERT_AT( lpInputBufferStack != 0, "lpInputBufferStack != NULL", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3678);
     CGS_ASSERT_AT( lpOutputBufferStack != 0, "lpOutputBufferStack != NULL", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3679);
 
@@ -1669,32 +1601,31 @@ WorldModule::EntityModulePostSceneUpdate(
     // race-car scene queries
     PerfMonCpu::StartMonitor( mGlobalCpuMonitors.miUT_RaceCar_SQ );
     {
-        CgsSceneManager::SceneManagerIO::InputBuffer_Query* lpQueryInput = 0;
-        CgsSceneManager::SceneManagerIO::OutputBuffer* lpQueryOutput = 0;
-        lpInputBufferStack->CreateIOBuffer( &lpQueryInput, "Scene" );
-        lpOutputBufferStack->CreateIOBuffer( &lpQueryOutput, "Scene" );
+        // DWARF BrnWorldModule.cpp:3682 / :3683 (IOHelper locals; the helper's ctor / dtor carry
+        // CgsModuleIOHelper.h:52 / :57's asserts).
+        CgsModule::IOHelper<CgsSceneManager::SceneManagerIO::InputBuffer_Query> lpSceneInputBuffer_Query(
+            lpInputBufferStack, "Scene" );
+        CgsModule::IOHelper<CgsSceneManager::SceneManagerIO::OutputBuffer> lpSceneModuleOutputBuffer(
+            lpOutputBufferStack, "Scene" );
 
         PerfMonCpu::StartMonitor( mGlobalCpuMonitors.miUT_RaceCar_Bridge );
-        CgsModule::LockBuffersForIO( lpQueryInput, lpRaceCarOutputBuffer_PostScene );
+        CgsModule::LockBuffersForIO( lpSceneInputBuffer_Query, lpRaceCarOutputBuffer_PostScene );
         BridgeRaceCarModuleToSceneModule_PostScene(
-            lpQueryInput, lpRaceCarOutputBuffer_PostScene );
-        CgsModule::UnlockBuffersForIO( lpQueryInput, lpRaceCarOutputBuffer_PostScene );
+            lpSceneInputBuffer_Query, lpRaceCarOutputBuffer_PostScene );
+        CgsModule::UnlockBuffersForIO( lpSceneInputBuffer_Query, lpRaceCarOutputBuffer_PostScene );
         PerfMonCpu::StopMonitor( mGlobalCpuMonitors.miUT_RaceCar_Bridge );
 
         PerfMonCpu::StartMonitor( miSceneManagerQueryPM );
         mSceneModule.ProcessSceneQueries( lpInputBufferStack, lpOutputBufferStack,
-                                    lpQueryInput, lpQueryOutput );
+                                    lpSceneInputBuffer_Query, lpSceneModuleOutputBuffer );
         PerfMonCpu::StopMonitor( miSceneManagerQueryPM );
 
         PerfMonCpu::StartMonitor( mGlobalCpuMonitors.miUT_RaceCar_Bridge );
-        CgsModule::LockBuffersForIO( lpRaceCarInputBuffer_PrePhysics, lpQueryOutput );
+        CgsModule::LockBuffersForIO( lpRaceCarInputBuffer_PrePhysics, lpSceneModuleOutputBuffer );
         BridgeSceneQueryResultsToRaceCarModule_PrePhysics(
-            lpRaceCarInputBuffer_PrePhysics, lpQueryOutput );
-        CgsModule::UnlockBuffersForIO( lpRaceCarInputBuffer_PrePhysics, lpQueryOutput );
+            lpRaceCarInputBuffer_PrePhysics, lpSceneModuleOutputBuffer );
+        CgsModule::UnlockBuffersForIO( lpRaceCarInputBuffer_PrePhysics, lpSceneModuleOutputBuffer );
         PerfMonCpu::StopMonitor( mGlobalCpuMonitors.miUT_RaceCar_Bridge );
-
-        lpOutputBufferStack->DestroyIOBuffer( &lpQueryOutput );
-        lpInputBufferStack->DestroyIOBuffer( &lpQueryInput );
     }
     PerfMonCpu::StopMonitor( mGlobalCpuMonitors.miUT_RaceCar_SQ );
     PerfMonCpu::StopMonitor( mGlobalCpuMonitors.miUT_RaceCar );
@@ -1722,36 +1653,35 @@ WorldModule::EntityModulePostSceneUpdate(
     // traffic scene queries
     PerfMonCpu::StartMonitor( mGlobalCpuMonitors.miUT_Traffic_SQ );
     {
-        CgsSceneManager::SceneManagerIO::InputBuffer_Query* lpQueryInput = 0;
-        CgsSceneManager::SceneManagerIO::OutputBuffer* lpQueryOutput = 0;
-        lpInputBufferStack->CreateIOBuffer( &lpQueryInput, "Scene" );
-        lpOutputBufferStack->CreateIOBuffer( &lpQueryOutput, "Scene" );
+        // DWARF :3731 / :3732
+        CgsModule::IOHelper<CgsSceneManager::SceneManagerIO::InputBuffer_Query> lpSceneInputBuffer_Query(
+            lpInputBufferStack, "Scene" );
+        CgsModule::IOHelper<CgsSceneManager::SceneManagerIO::OutputBuffer> lpSceneModuleOutputBuffer(
+            lpOutputBufferStack, "Scene" );
 
         PerfMonCpu::StartMonitor( mGlobalCpuMonitors.miUT_Traffic_Bridge );
-        CgsModule::LockBuffersForIO( lpQueryInput, lpTrafficOutputBuffer_PostScene );
+        CgsModule::LockBuffersForIO( lpSceneInputBuffer_Query, lpTrafficOutputBuffer_PostScene );
         BridgeTrafficModuleToSceneModule_PostScene(
-            lpQueryInput, lpTrafficOutputBuffer_PostScene );
-        CgsModule::UnlockBuffersForIO( lpQueryInput, lpTrafficOutputBuffer_PostScene );
+            lpSceneInputBuffer_Query, lpTrafficOutputBuffer_PostScene );
+        CgsModule::UnlockBuffersForIO( lpSceneInputBuffer_Query, lpTrafficOutputBuffer_PostScene );
         PerfMonCpu::StopMonitor( mGlobalCpuMonitors.miUT_Traffic_Bridge );
 
         PerfMonCpu::StartMonitor( miSceneManagerQueryPM );
         mSceneModule.ProcessSceneQueries( lpInputBufferStack, lpOutputBufferStack,
-                                    lpQueryInput, lpQueryOutput );
+                                    lpSceneInputBuffer_Query, lpSceneModuleOutputBuffer );
         PerfMonCpu::StopMonitor( miSceneManagerQueryPM );
 
         PerfMonCpu::StartMonitor( mGlobalCpuMonitors.miUT_Traffic_Bridge );
-        CgsModule::LockBuffersForIO( lpTrafficInputBuffer_PrePhysics, lpQueryOutput );
-        // (the traffic variant also writes the post-physics input buffer)
-        CGS_ASSERT( lpTrafficInputBuffer_PostPhysics, "lpInputBuffer" );
-        lpTrafficInputBuffer_PostPhysics->LockForWrite();
+        // (the traffic variant writes both the post-physics and the pre-physics input buffers: ARTIST
+        // locks the post-physics one against the query output (0x827C40D4), the pre-physics one alone
+        // with the inlined CgsModuleUtils.h:238 assert (0x827C40E8))
+        CgsModule::LockBuffersForIO( lpTrafficInputBuffer_PostPhysics, lpSceneModuleOutputBuffer );
+        CgsModule::LockBuffersForIO( lpTrafficInputBuffer_PrePhysics );
         BridgeSceneQueryResultsToTrafficModule_PrePhysics(
-            lpTrafficInputBuffer_PrePhysics, lpTrafficInputBuffer_PostPhysics, lpQueryOutput );
-        lpTrafficInputBuffer_PostPhysics->UnlockForWrite();
-        CgsModule::UnlockBuffersForIO( lpTrafficInputBuffer_PrePhysics, lpQueryOutput );
+            lpTrafficInputBuffer_PrePhysics, lpTrafficInputBuffer_PostPhysics, lpSceneModuleOutputBuffer );
+        CgsModule::UnlockBuffersForIO( lpTrafficInputBuffer_PrePhysics );
+        CgsModule::UnlockBuffersForIO( lpTrafficInputBuffer_PostPhysics, lpSceneModuleOutputBuffer );
         PerfMonCpu::StopMonitor( mGlobalCpuMonitors.miUT_Traffic_Bridge );
-
-        lpOutputBufferStack->DestroyIOBuffer( &lpQueryOutput );
-        lpInputBufferStack->DestroyIOBuffer( &lpQueryInput );
     }
     PerfMonCpu::StopMonitor( mGlobalCpuMonitors.miUT_Traffic_SQ );
     PerfMonCpu::StopMonitor( mGlobalCpuMonitors.miUT_Traffic );
@@ -1779,41 +1709,39 @@ WorldModule::EntityModulePostSceneUpdate(
     // ---- trigger -----------------------------------------------------------
     PerfMonCpu::StartMonitor( mGlobalCpuMonitors.miUT_Triggers );
     {
-        TriggerEntityModuleIO::OutputBuffer_PostScene* lpTriggerOutput = 0;
-        lpOutputBufferStack->CreateIOBuffer( &lpTriggerOutput, "TriggerPostScene" );
+        // DWARF :3799
+        CgsModule::IOHelper<TriggerEntityModuleIO::OutputBuffer_PostScene> lpTriggerOutputBuffer_PostScene(
+            lpOutputBufferStack, "TriggerPostScene" );
 
         mTriggerEntityModule.PostSceneUpdate( lpInputBufferStack, lpOutputBufferStack,
                                               lpTriggerInputBuffer_PostScene,
-                                              lpTriggerOutput, lUpdateSet );
+                                              lpTriggerOutputBuffer_PostScene, lUpdateSet );
 
         PerfMonCpu::StartMonitor( mGlobalCpuMonitors.miUT_Triggers_SQ );
-        {
-            CgsSceneManager::SceneManagerIO::InputBuffer_Query* lpQueryInput = 0;
-            CgsSceneManager::SceneManagerIO::OutputBuffer* lpQueryOutput = 0;
-            lpInputBufferStack->CreateIOBuffer( &lpQueryInput, "Scene" );
-            lpOutputBufferStack->CreateIOBuffer( &lpQueryOutput, "Scene" );
 
-            CgsModule::LockBuffersForIO( lpQueryInput, lpTriggerOutput );
-            BridgeTriggerModuleToSceneModule_PostScene(
-                lpQueryInput, lpTriggerOutput );
-            CgsModule::UnlockBuffersForIO( lpQueryInput, lpTriggerOutput );
+        // DWARF :3810 / :3811: the scene helpers share the trigger helper's scope (one block
+        // lists all three IOHelper locals), so they are destroyed after the Triggers_SQ stop.
+        CgsModule::IOHelper<CgsSceneManager::SceneManagerIO::InputBuffer_Query> lpSceneInputBuffer_Query(
+            lpInputBufferStack, "Scene" );
+        CgsModule::IOHelper<CgsSceneManager::SceneManagerIO::OutputBuffer> lpSceneModuleOutputBuffer(
+            lpOutputBufferStack, "Scene" );
 
-            PerfMonCpu::StartMonitor( miSceneManagerQueryPM );
-            mSceneModule.ProcessSceneQueries( lpInputBufferStack, lpOutputBufferStack,
-                                        lpQueryInput, lpQueryOutput );
-            PerfMonCpu::StopMonitor( miSceneManagerQueryPM );
+        CgsModule::LockBuffersForIO( lpSceneInputBuffer_Query, lpTriggerOutputBuffer_PostScene );
+        BridgeTriggerModuleToSceneModule_PostScene(
+            lpSceneInputBuffer_Query, lpTriggerOutputBuffer_PostScene );
+        CgsModule::UnlockBuffersForIO( lpSceneInputBuffer_Query, lpTriggerOutputBuffer_PostScene );
 
-            CgsModule::LockBuffersForIO( lpTriggerInputBuffer_PrePhysics, lpQueryOutput );
-            BridgeSceneQueryResultsToTriggerModule_PrePhysics(
-                lpTriggerInputBuffer_PrePhysics, lpQueryOutput );
-            CgsModule::UnlockBuffersForIO( lpTriggerInputBuffer_PrePhysics, lpQueryOutput );
+        PerfMonCpu::StartMonitor( miSceneManagerQueryPM );
+        mSceneModule.ProcessSceneQueries( lpInputBufferStack, lpOutputBufferStack,
+                                    lpSceneInputBuffer_Query, lpSceneModuleOutputBuffer );
+        PerfMonCpu::StopMonitor( miSceneManagerQueryPM );
 
-            lpOutputBufferStack->DestroyIOBuffer( &lpQueryOutput );
-            lpInputBufferStack->DestroyIOBuffer( &lpQueryInput );
-        }
+        CgsModule::LockBuffersForIO( lpTriggerInputBuffer_PrePhysics, lpSceneModuleOutputBuffer );
+        BridgeSceneQueryResultsToTriggerModule_PrePhysics(
+            lpTriggerInputBuffer_PrePhysics, lpSceneModuleOutputBuffer );
+        CgsModule::UnlockBuffersForIO( lpTriggerInputBuffer_PrePhysics, lpSceneModuleOutputBuffer );
+
         PerfMonCpu::StopMonitor( mGlobalCpuMonitors.miUT_Triggers_SQ );
-
-        lpOutputBufferStack->DestroyIOBuffer( &lpTriggerOutput );
     }
     PerfMonCpu::StopMonitor( mGlobalCpuMonitors.miUT_Triggers );
 }
@@ -1869,21 +1797,24 @@ WorldModule::EntityModulePreSceneUpdate(
     PerfMonCpu::StartMonitor( mGlobalCpuMonitors.miUT_Traffic );
     PerfMonCpu::StartMonitor( mGlobalCpuMonitors.miUT_Traffic_Bridge );
 
+    // DWARF lists three LockBuffersForIO / UnlockBuffersForIO calls here: the two-buffer form
+    // plus the single-buffer form on each of the two other traffic inputs (CgsModuleUtils.h:238 /
+    // :248, ARTIST's inlined `li r5, 0xee` / `0xf8` asserts at 0x827BD2B0 .. 0x827BD350).
     CgsModule::LockBuffersForIO( lpTrafficInputBuffer_PreScene, lpRaceCarOutputBuffer_PreScene );
-    lpTrafficInputBuffer_PostScene->LockForWrite();
-    lpTrafficInputBuffer_PostPhysics->LockForWrite();
+    CgsModule::LockBuffersForIO( lpTrafficInputBuffer_PostScene );
+    CgsModule::LockBuffersForIO( lpTrafficInputBuffer_PostPhysics );
     BridgeRaceCarModuleToTrafficModule_PreScene(
         lpTrafficInputBuffer_PreScene, lpTrafficInputBuffer_PostScene,
         lpTrafficInputBuffer_PostPhysics, lpRaceCarOutputBuffer_PreScene );
-    lpTrafficInputBuffer_PostPhysics->UnlockForWrite();
-    lpTrafficInputBuffer_PostScene->UnlockForWrite();
+    CgsModule::UnlockBuffersForIO( lpTrafficInputBuffer_PostPhysics );
+    CgsModule::UnlockBuffersForIO( lpTrafficInputBuffer_PostScene );
     CgsModule::UnlockBuffersForIO( lpTrafficInputBuffer_PreScene, lpRaceCarOutputBuffer_PreScene );
 
     // The environment manager's current time-of-day seconds into the traffic
     // input (X360 raw f32 store: trafficPreIn+13072 <- this+1995876).
-    lpTrafficInputBuffer_PreScene->LockForWrite();
-    lpTrafficInputBuffer_PreScene->SetTimeOfDaySeconds( mEnvironmentManager.GetCurrTimeOfDay() );
-    lpTrafficInputBuffer_PreScene->UnlockForWrite();
+    CgsModule::LockBuffersForIO( lpTrafficInputBuffer_PreScene );
+    lpTrafficInputBuffer_PreScene->SetTimeOfDay_Seconds( mEnvironmentManager.GetCurrTimeOfDay() );
+    CgsModule::UnlockBuffersForIO( lpTrafficInputBuffer_PreScene );
 
     PerfMonCpu::StopMonitor( mGlobalCpuMonitors.miUT_Traffic_Bridge );
 
@@ -1906,7 +1837,7 @@ WorldModule::EntityModulePreSceneUpdate(
     // v1 = the last director camera's position row (X360 lvx128 this+6167792).
     mWorldEntityModule.PreSceneUpdate( lpWorldInputBuffer_PreScene,
                                        lpWorldOutputBuffer_PreScene,
-                                       mLastCameraInput.GetPosition(), lUpdateSet );
+                                       mLastCameraInput.GetTransform().wAxis, lUpdateSet );
 
     PerfMonCpu::StopMonitor( mGlobalCpuMonitors.miUT_World );
 
@@ -2513,7 +2444,7 @@ WorldModule::Update( BrnUpdateSet lUpdateSet,
         lpTrafficInput_PostScene,
         reinterpret_cast<const BrnTraffic::BrnTrafficIO::TrafficToRaceCarInterface_PreScene*>(
             &lTrafficToRaceCar_PreScene ),
-        lpTrafficOutput_PostScene, lpTrafficInput_PostPhysics, lpTrafficInput_PrePhysics,
+        lpTrafficOutput_PostScene, lpTrafficInput_PrePhysics, lpTrafficInput_PostPhysics,
         lpRaceCarInput_PostScene, lpRaceCarOutput_PostScene, lpRaceCarInput_PrePhysics,
         // ⭐ [crash exit 2026-08-25] THE CAST IS GONE. It used to launder the real
         // CrashIO::OutputBuffer_PreScene into the phantom CrashModuleIO::OutputBuffer_PostScene
@@ -2523,6 +2454,7 @@ WorldModule::Update( BrnUpdateSet lUpdateSet,
         // buffer's RaceCarCrashCompleteEvent ring "unreachable by name".
         lpCrashOutput_PreScene,
         lpPropInput_PostScene, lpPropOutput_PostScene,
+        0, 0,
         lUpdateSet );
     lpInputBufferStack->DestroyIOBuffer( &lpPropInput_PostScene );
     lpInputBufferStack->DestroyIOBuffer( &lpRaceCarInput_PostScene );

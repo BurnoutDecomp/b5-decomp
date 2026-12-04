@@ -108,13 +108,14 @@ public:
         // Update / Enable / DisableJunkyardLightingSetup all go through it.
         void SetTimeOfDay_Seconds( f32 lfSeconds ) { mfTimeOfDay = lfSeconds; }
 
-        // ADDITIVE (WorldModule::Release @0x827BCE58 stage 8 pokes the manager's
-        // leading prepare/release stage pair to {START, RELEASING} -- the inlined
-        // release request: `a1[498648] = 0; a1[498649] = 1;` on the embedded manager
-        // at WorldModule+1994592). BODIED in BrnEnvironmentManager.cpp (destub wave
-        // 2026-07-26); the member pair is IDA-struct-named in the Prepare body
-        // (mePrepareStage / meReleaseStage).
-        void BeginRelease();
+        // DWARF BrnEnvironmentManager.h:94 `bool Release()` (body at BrnEnvironmentManager.cpp:28).
+        // WorldModule::Release stage 8 tests it like every other module's Release (PS3 0xA4C844
+        // stores the leading word pair and returns true); ARTIST has no out-of-line copy: its
+        // unity TU (BrnWorldUnity, where this .cpp is a member) inlines it into WorldModule::Release
+        // at 0x827BCFFC..0x827BD010 (`stw r29(0), 0(r11); stw r30(1), 4(r11)` on
+        // WorldModule+0x1E6F60) and folds the constant-true test away. The member pair is
+        // IDA-struct-named in the Prepare body (mePrepareStage / meReleaseStage).
+        bool Release();
 
         // ADDITIVE (WorldModule::GenerateFrustumQueries @0x827DADF8 feeds this to
         // ShadowMap::CalculateShadowMapCameras). Declaration-only.

@@ -32,15 +32,6 @@
 // struct, as DWARF declares it), and this is one of the bridges that reads its own state.
 // ============================================================================
 
-namespace
-{
-    // The per-car control mode the X360 stores for a rival: literal 2, into the same
-    // maeCarControls[8] (DWARF BrnWorldModule.h:309) that HandleGameActions cases 7/23/34
-    // drive -- case 23 writes exactly this 2 on its own rival arm. (DWARF names the gate
-    // IsRaceCarRival().)
-    const s32 KI_WORLD_MODULE_CAR_CONTROL_RIVAL = 2;
-}
-
 // @ 0x827A52B0 -- WorldBridgeEntityModulesToEntityModules.cpp:88. Latch the race-car
 // module's pre-scene active-race-car output interface into the world-entity module's
 // pre-scene input buffer, then publish the player index + per-car "is rival" markers
@@ -95,7 +86,7 @@ void WorldModule::BridgeRaceCarModuleToWorldModule_PreScene(
         if (lpRaceCarEntityOutputInterface->IsRaceCarActive(leActiveRaceCarIndex))
         {
             if (lpRaceCarEntityOutputInterface->IsRaceCarRival(leActiveRaceCarIndex))
-                maeCarControls[leActiveRaceCarIndex] = KI_WORLD_MODULE_CAR_CONTROL_RIVAL;
+                maeCarControls[leActiveRaceCarIndex] = BrnWorld::E_CAR_CONTROL_AI_MODULE;
         }
     }
 }

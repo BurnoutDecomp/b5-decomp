@@ -112,18 +112,22 @@ public:
         bool Release() ;
 
         // X360 0x82798070 -- the 6-stage prepare machine. NOT the base's virtual Prepare()
-        // (different signature): the console calls this one directly from WorldModule::Prepare
-        // stage 11 and it calls the base's inside its own stage 1.
-        bool Prepare( BrnResource::GameDataIO::AllocatorList* lpAllocatorList,
-                      AIModuleIO::OutputBuffer* lpOutputBuffer );
+        // (different signature): it is DWARF's own `virtual bool Prepare(const AllocatorList *,
+        // OutputBuffer *)` (BrnAIModule.cpp:245), the module's first new slot (16, +0x40), and
+        // WorldModule::Prepare dispatches it through the member's vtable (ARTIST 0x827D5DCC); it
+        // calls the base's inside its own stage 1.
+        virtual bool Prepare( BrnResource::GameDataIO::AllocatorList* lpAllocatorList,
+                              AIModuleIO::OutputBuffer* lpOutputBuffer );
 
         // ---- ADDITIVE (called from WorldModule::Update). Update is bodied in
         //      BrnAIModule_ResetPump.cpp, PostPhysicsUpdate in WorldBridgeAIModule.cpp. ----
-        void Update( CgsModule::IOBufferStack* lpInputBufferStack,
-                     CgsModule::IOBufferStack* lpOutputBufferStack,
-                     const AIModuleIO::InputBuffer* lpInputBuffer,
-                     AIModuleIO::OutputBuffer* lpOutputBuffer,
-                     BrnUpdateSet lUpdateSet );
+        // DWARF BrnAIModule.cpp:591 `virtual void Update(...)`: slot 17 (+0x44); WorldModule::Update
+        // dispatches it through the member's vtable (ARTIST 0x827D7588).
+        virtual void Update( CgsModule::IOBufferStack* lpInputBufferStack,
+                             CgsModule::IOBufferStack* lpOutputBufferStack,
+                             const AIModuleIO::InputBuffer* lpInputBuffer,
+                             AIModuleIO::OutputBuffer* lpOutputBuffer,
+                             BrnUpdateSet lUpdateSet );
         void PostPhysicsUpdate( const AIModuleIO::InputBuffer_PostPhysics* lpInputBuffer );
 
         // ---- THE RESET-ON-TRACK PUMP, AI half (resetpump wave 2026-08-26). Bodies in

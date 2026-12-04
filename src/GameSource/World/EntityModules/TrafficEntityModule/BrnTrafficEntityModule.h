@@ -561,10 +561,11 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
 
         // @0x8274A578. PARTIAL body in BrnTrafficEntityModule_wQ7_02.cpp: the six-stage ladder
         // is real, stages 1/3/4 are named one-shot gates.
-        // FLAG (module vtable wave): DWARF :1079 declares it `virtual`; it is non-virtual here
-        // because the base's `virtual bool Prepare()` takes no argument, so this overload hides
-        // rather than overrides it and a virtual would add a slot the console lacks.
-        bool Prepare( BrnTrafficIO::OutputBuffer_Prepare* lpOutputBuffer );
+        // DWARF :1079 declares it `virtual`. The base's `virtual bool Prepare()` takes no
+        // argument, so this overload hides rather than overrides it and adds the module's first
+        // own slot, 16 (+0x40): WorldModule::Prepare dispatches it through the member's vtable
+        // (ARTIST 0x827D5954: lwz vptr / lwz 0x40 / mtctr / bctrl on WorldModule+0x18A80).
+        virtual bool Prepare( BrnTrafficIO::OutputBuffer_Prepare* lpOutputBuffer );
 
         // @0x82746A88 (465 insns), DWARF :1266 `bool LoadData(OutputBuffer_Prepare*)`.
         // The module's resource-acquire ladder, driven by Prepare stage 2. PARTIAL body in

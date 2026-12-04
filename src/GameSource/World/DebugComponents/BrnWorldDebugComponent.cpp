@@ -146,7 +146,7 @@ void WorldDebugComponent::Update(const BrnWorldIO::DebugController* lpDebugContr
         if (lePlayerARCIndex >= E_ACTIVE_RACE_CAR_INDEX_0 &&
             lePlayerARCIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)
         {
-            mpWorldModule->maeCarControls[lePlayerARCIndex] = 2;
+            mpWorldModule->maeCarControls[lePlayerARCIndex] = BrnWorld::E_CAR_CONTROL_AI_MODULE;
         }
     }
 
@@ -333,12 +333,12 @@ void WorldDebugComponent::AIDrivesPlayerChanged(void*, void* lpThis)
 
     if (lpComponent->mbAIDrivesPlayer)
     {
-        lpWorldModule->maeCarControls[lePlayerARCIndex] = 2;
+        lpWorldModule->maeCarControls[lePlayerARCIndex] = BrnWorld::E_CAR_CONTROL_AI_MODULE;
         lpWorldModule->mAIModule.mbAIPlayerInvulnerable = false;
     }
     else
     {
-        lpWorldModule->maeCarControls[lePlayerARCIndex] = 1;
+        lpWorldModule->maeCarControls[lePlayerARCIndex] = BrnWorld::E_CAR_CONTROL_ENTITY_MODULE;
         lpWorldModule->mAIModule.mbAIPlayerInvulnerable = true;
     }
 }

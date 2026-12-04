@@ -194,13 +194,9 @@ void WorldModule::BridgeEntityModulesToPhysicsModule_PrePhysics(
             // Both members reached BY NAME (the console's `4*(id + 1541820)` == &maeCarControls[id]
             // and its `lbzx` at +6167312 == mbDEBUGPlayerCarAlwaysUnderAIControl; those console
             // byte offsets are documentation here, not addressing).
-            // FLAG: the DWARF types maeCarControls as `BrnWorld::CarControl[8]` and that enum's
-            // home is not reconstructed, so the shipped literal is reproduced through a named
-            // local. 1 is what WorldModule::Construct primes every slot to; the sibling bridge
-            // WorldBridgeRaceCarToWorldModule.cpp already names the OTHER observed value
-            // (2 == "rival"/under-AI, which HandleGameActions case 7 also writes).
-            const s32 KI_CAR_CONTROL_PLAYER = 1;
-            if (maeCarControls[lpControls->miVehicleID] == KI_CAR_CONTROL_PLAYER &&
+            // maeCarControls is DWARF's `BrnWorld::CarControl[8]`: 1 (E_CAR_CONTROL_ENTITY_MODULE)
+            // is what WorldModule::Construct primes every slot to.
+            if (maeCarControls[lpControls->miVehicleID] == BrnWorld::E_CAR_CONTROL_ENTITY_MODULE &&
                 !mbDEBUGPlayerCarAlwaysUnderAIControl)
             {
                 lpDestDriver->GetUpdateDriverQueue()->AddEvent(lpEvent, liType, liSize);
