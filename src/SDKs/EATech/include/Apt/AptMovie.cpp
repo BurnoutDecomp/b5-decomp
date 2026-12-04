@@ -110,6 +110,7 @@ static AptCIH* AptDispatchPlaceCommand(AptDisplayList* pDisplayList, const void*
 
 // sub_82AFD150 @0x82AFD150 -- the remove-command dispatcher (doFrameControls' tag-4 twin of
 // AptDispatchPlaceCommand).
+// PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x82AFD150.
 // X360 body (two calls, both already homed):
 //   AptDisplayListState::findInst(*a1, a2, 0, &prev, &match);   // r3=*list (the state), r4=depth
 //   AptDisplayList::removeObject(a1, match);

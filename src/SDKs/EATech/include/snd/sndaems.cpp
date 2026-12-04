@@ -287,6 +287,72 @@ struct RAMPSTATE
     s32 miTarget;         // +0x18
 };
 
+struct RANGETRIGSTATE
+{
+    s32 miEnterMinimum; // +0x00
+    s32 miEnterMaximum; // +0x04
+    s32 miResetMinimum; // +0x08
+    s32 miResetMaximum; // +0x0C
+    u8 mbLatched;       // +0x10
+    u8 mbOutput;        // +0x11
+    u8 maPadding[2];    // +0x12
+    s32 miInput;        // +0x14
+};
+
+// ARTIST 0x82B70730..778: trigger offset halfword +0, count byte +2, current state word +4.
+struct STATEGENSTATE
+{
+    u16 muTriggerOffset; // +0x00
+    u8 muCount;          // +0x02
+    u8 muPadding;        // +0x03
+    s32 miCurrent;       // +0x04
+    s32 maStates[1];     // +0x08
+};
+
+struct DEMUXSTATE
+{
+    u8 muOutputCount;        // +0x00
+    u8 muPadding;            // +0x01
+    s16 miPreviousSelection; // +0x02
+    s32 miSelection;         // +0x04
+    s32 maValues[2];         // +0x08: the input value, then the one-based outputs
+};
+
+// Mux, Min and Max share one layout: an input count byte, then the inputs from +0x04.
+struct MUXSTATE
+{
+    u8 muInputCount; // +0x00
+    u8 maPadding[3]; // +0x01
+    s32 maInputs[1]; // +0x04
+};
+
+struct MINSTATE
+{
+    u8 muInputCount; // +0x00
+    u8 maPadding[3]; // +0x01
+    s32 maInputs[1]; // +0x04
+};
+
+struct MAXSTATE
+{
+    u8 muInputCount; // +0x00
+    u8 maPadding[3]; // +0x01
+    s32 maInputs[1]; // +0x04
+};
+
+// The two-operand arithmetic callbacks read their operands from +0x00 and +0x04.
+struct MIN2STATE { s32 miFirst; s32 miSecond; };
+struct MAX2STATE { s32 miFirst; s32 miSecond; };
+struct ADD2STATE { s32 miFirst; s32 miSecond; };
+struct SUBTRACTSTATE { s32 miMinuend; s32 miSubtrahend; };
+struct MULTIPLYSTATE { s32 miFirst; s32 miSecond; };
+struct DIVIDESTATE { s32 miDividend; s32 miDivisor; };
+struct MODULOSTATE { s32 miDividend; s32 miDivisor; };
+
+// The bounded forms read their bound from +0x00 and the operands from +0x04 and +0x08.
+struct SUBTRACTMINSTATE { s32 miMinimum; s32 miMinuend; s32 miSubtrahend; };
+struct MULTIPLYMAXSTATE { s32 miMaximum; s32 miFirst; s32 miSecond; };
+
 CGS_STATIC_ASSERT(offsetof(CallFunctionState, maRanges) == 0x0C, "ARTIST call-function ranges");
 CGS_STATIC_ASSERT(offsetof(ControlClassState, maRanges) == 0x10, "ARTIST control-class ranges");
 CGS_STATIC_ASSERT(offsetof(SetGlobalVariableState, miInput) == 0x14, "ARTIST set-global input");
@@ -342,6 +408,24 @@ int SNDAEMSI_updateoscillator(AemsDef::OSCILLATORSTATE* apState);
 int SNDAEMSI_updateramp(AemsDef::RAMPSTATE* apState);
 int SNDAEMSI_updateaddmax(AemsDef::ADDMAXSTATE* apState);
 int UpdateControlClass(AemsDef::ControlClassState* apState);
+int SNDAEMSI_UpdateClassDestructor(AemsDef::ClassDestructorState* apState);
+int SNDAEMSI_UpdateClassData(AemsDef::ClassDataState* apState);
+int SNDAEMSI_updaterangetrig(AemsDef::RANGETRIGSTATE* apState);
+int SNDAEMSI_updatestategen(AemsDef::STATEGENSTATE* apState);
+int SNDAEMSI_updatemux(AemsDef::MUXSTATE* apState);
+int SNDAEMSI_updatedemux(AemsDef::DEMUXSTATE* apState);
+int SNDAEMSI_updatemin(AemsDef::MINSTATE* apState);
+int SNDAEMSI_updatemax(AemsDef::MAXSTATE* apState);
+int SNDAEMSI_updatesubtract(AemsDef::SUBTRACTSTATE* apState);
+int SNDAEMSI_updatemultiply(AemsDef::MULTIPLYSTATE* apState);
+int SNDAEMSI_updatedivide(AemsDef::DIVIDESTATE* apState);
+int SNDAEMSI_updatemodulo(AemsDef::MODULOSTATE* apState);
+int SNDAEMSI_updatesubtractmin(AemsDef::SUBTRACTMINSTATE* apState);
+int SNDAEMSI_updatemultiplymax(AemsDef::MULTIPLYMAXSTATE* apState);
+int SNDAEMSI_updatemin2(AemsDef::MIN2STATE* apState);
+int SNDAEMSI_updatemax2(AemsDef::MAX2STATE* apState);
+int SNDAEMSI_updateadd2(AemsDef::ADD2STATE* apState);
+int UpdateFunction(AemsDef::FunctionState* apState);
 int UpdateSetGlobalVariable(AemsDef::SetGlobalVariableState* apState);
 
 // The audio MAP lists the four Csis client callbacks below as global functions of the AEMS object
@@ -523,209 +607,6 @@ bool ApplyCsisRelocations(ModuleBank* apBank, const ModuleBank* apSource)
     }
     return true;
 }
-
-struct RangeTriggerBlock
-{
-    s32 miEnterMinimum;
-    s32 miEnterMaximum;
-    s32 miResetMinimum;
-    s32 miResetMaximum;
-    u8  mbLatched;
-    u8  mbOutput;
-    u8  maPadding[2];
-    s32 miInput;
-};
-
-// ARTIST82B70730..778: trigger offset halfword+0, count byte+2,
-// current state word+4. No pointers: the native ABI keeps these offsets.
-struct StateGeneratorBlock
-{
-    u16 muTriggerOffset;
-    u8 muCount;
-    u8 muPadding;
-    s32 miCurrent;
-    s32 maStates[1];
-};
-
-struct DemuxBlock
-{
-    u8 muOutputCount;
-    u8 muPadding;
-    s16 miPreviousSelection;
-    s32 miSelection;
-    s32 maValues[2];  // Input value at zero, then one-based outputs.
-};
-
-struct CountedInputs
-{
-    u8 muInputCount;
-    u8 maPadding[3];
-    s32 maInputs[1];
-};
-
-s32 UpdateClassDestructor(void* apData)
-{
-    AemsDef::ClassDestructorState* lpBlock = static_cast<AemsDef::ClassDestructorState*>(apData);
-    const s32 liResult = static_cast<s32>(lpBlock->muTriggered);
-    lpBlock->muTriggered = 0;
-    return liResult;
-}
-
-s32 UpdateClassData(void* apData)
-{
-    return static_cast<AemsDef::ClassDataState*>(apData)->maParameters[0];
-}
-
-s32 UpdateRangeTrigger(void* apData)
-{
-    RangeTriggerBlock* lpBlock = static_cast<RangeTriggerBlock*>(apData);
-    if (lpBlock->miInput >= lpBlock->miEnterMinimum &&
-        lpBlock->miInput <= lpBlock->miEnterMaximum)
-    {
-        if (!lpBlock->mbLatched)
-        {
-            lpBlock->mbLatched = 1;
-            lpBlock->mbOutput = 1;
-            return 1;
-        }
-    }
-    else if (lpBlock->miInput >= lpBlock->miResetMinimum &&
-             lpBlock->miInput <= lpBlock->miResetMaximum)
-    {
-        lpBlock->mbLatched = 0;
-    }
-    lpBlock->mbOutput = 0;
-    return 0;
-}
-
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
-#endif
-s32 UpdateStateGenerator(void* apData)
-{
-    StateGeneratorBlock* lpBlock = static_cast<StateGeneratorBlock*>(apData);
-    const s32* lpTrigger = reinterpret_cast<const s32*>(
-        reinterpret_cast<const u8*>(lpBlock) + lpBlock->muTriggerOffset);
-    for (s32 liIndex = 0; liIndex < lpBlock->muCount; ++liIndex, ++lpTrigger)
-    {
-        if (*lpTrigger)
-        {
-            lpBlock->miCurrent = lpBlock->maStates[liIndex];
-            break;
-        }
-    }
-    return lpBlock->miCurrent;
-}
-
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
-#endif
-
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
-#endif
-s32 UpdateMux(void* apData)
-{
-    const CountedInputs& lrBlock = *static_cast<const CountedInputs*>(apData);
-    const s32 liSelection = lrBlock.maInputs[0];
-    if (liSelection > 0 && liSelection <= lrBlock.muInputCount)
-        return lrBlock.maInputs[liSelection];
-    return 0;
-}
-
-s32 UpdateDemux(void* apData)
-{
-    DemuxBlock& lrBlock = *static_cast<DemuxBlock*>(apData);
-    lrBlock.maValues[lrBlock.miPreviousSelection] = 0;
-    const s32 liSelection = lrBlock.miSelection;
-    if (liSelection > 0 && liSelection <= lrBlock.muOutputCount)
-    {
-        lrBlock.maValues[liSelection] = lrBlock.maValues[0];
-        lrBlock.miPreviousSelection = static_cast<s16>(lrBlock.miSelection);
-    }
-    return lrBlock.maValues[1];
-}
-
-s32 UpdateMinimum(void* apData)
-{
-    const CountedInputs& lrBlock = *static_cast<const CountedInputs*>(apData);
-    s32 liCount = lrBlock.muInputCount;
-    s32 liValue = lrBlock.maInputs[0];
-    if (liCount > 1)
-    {
-        const s32* lpInput = lrBlock.maInputs + 1;
-        --liCount;
-        do
-        {
-            const s32 liInput = *lpInput;
-            if (liInput < liValue)
-                liValue = liInput;
-            ++lpInput;
-        } while (--liCount);
-    }
-    return liValue;
-}
-
-s32 UpdateMaximum(void* apData)
-{
-    const CountedInputs& lrBlock = *static_cast<const CountedInputs*>(apData);
-    s32 liCount = lrBlock.muInputCount;
-    s32 liValue = lrBlock.maInputs[0];
-    if (liCount > 1)
-    {
-        const s32* lpInput = lrBlock.maInputs + 1;
-        --liCount;
-        do
-        {
-            const s32 liInput = *lpInput;
-            if (liInput > liValue)
-                liValue = liInput;
-            ++lpInput;
-        } while (--liCount);
-    }
-    return liValue;
-}
-
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
-#endif
-
-s32 UpdateSubtract(void* apData)
-{
-    const s32* lpValues = static_cast<const s32*>(apData);
-    return lpValues[0] - lpValues[1];
-}
-
-s32 UpdateMultiply(void* apData)
-{
-    const s32* lpValues = static_cast<const s32*>(apData);
-    return lpValues[0] * lpValues[1];
-}
-
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
-#endif
-s32 UpdateDivide(void* apData)
-{
-    const s32* lpValues = static_cast<const s32*>(apData);
-    const s32 liDivisor = lpValues[1];
-    if (liDivisor)
-        return lpValues[0] / liDivisor;
-    return 0;
-}
-
-s32 UpdateModulo(void* apData)
-{
-    const s32* lpValues = static_cast<const s32*>(apData);
-    const s32 liDivisor = lpValues[1];
-    if (liDivisor)
-        return lpValues[0] % liDivisor;
-    return 0;
-}
-
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
-#endif
 
 struct AemsPlayerInput
 {
@@ -943,60 +824,6 @@ s32 UpdatePlayer(void* apData)
     return lpBlock->mpPlayer ? liControl : 0;
 }
 
-s32 UpdateSubtractMinimum(void* apData)
-{
-    const s32* lpValues = static_cast<const s32*>(apData);
-    const s32 liValue = lpValues[1] - lpValues[2];
-    const s32 liMinimum = lpValues[0];
-    if (liValue >= liMinimum)
-        return liValue;
-    return liMinimum;
-}
-
-s32 UpdateMultiplyMaximum(void* apData)
-{
-    const s32* lpValues = static_cast<const s32*>(apData);
-    const s32 liValue = lpValues[1] * lpValues[2];
-    const s32 liMaximum = lpValues[0];
-    if (liValue <= liMaximum)
-        return liValue;
-    return liMaximum;
-}
-
-s32 UpdateMinimum2(void* apData)
-{
-    const s32* lpValues = static_cast<const s32*>(apData);
-    const s32 liFirst = lpValues[0];
-    const s32 liSecond = lpValues[1];
-    if (liFirst >= liSecond)
-        return liSecond;
-    return liFirst;
-}
-
-s32 UpdateMaximum2(void* apData)
-{
-    const s32* lpValues = static_cast<const s32*>(apData);
-    const s32 liFirst = lpValues[0];
-    const s32 liSecond = lpValues[1];
-    if (liFirst <= liSecond)
-        return liSecond;
-    return liFirst;
-}
-
-s32 UpdateAdd2(void* apData)
-{
-    const s32* lpValues = static_cast<const s32*>(apData);
-    return lpValues[0] + lpValues[1];
-}
-
-s32 UpdateFunction(void* apData)
-{
-    u8* lpBytes = static_cast<u8*>(apData);
-    const s32 liResult = lpBytes[25];
-    lpBytes[25] = 0;
-    return liResult;
-}
-
 typedef s32 (*AemsUpdateFunction)(void*);
 
 // The audio MAP lists the table as `unsigned int sndaemsfuncs[]` (?sndaemsfuncs@@3PAIA); ARTIST 0x82F87DC0 holds
@@ -1004,8 +831,8 @@ typedef s32 (*AemsUpdateFunction)(void*);
 // state types, hence the casts.
 AemsUpdateFunction gapAemsUpdateFunctions[40] =
 {
-    &UpdateClassDestructor,
-    &UpdateClassData,
+    reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_UpdateClassDestructor),
+    reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_UpdateClassData),
     reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_UpdateGlobalVariable),
     reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updatecreate),
     &::SNDAEMSI_updatedestroy,
@@ -1014,34 +841,34 @@ AemsUpdateFunction gapAemsUpdateFunctions[40] =
     reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updaterandom),
     reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updaterandomshuffle),
     reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updaterandomweighted),
-    &UpdateRangeTrigger,
+    reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updaterangetrig),
     reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updatedelaytrig),
-    &UpdateStateGenerator,
+    reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updatestategen),
     reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updatemerge),
     reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updateenvelope),
     reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updatetable),
     reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updatedelayline),
-    &UpdateMux,
-    &UpdateDemux,
-    &UpdateMinimum,
-    &UpdateMaximum,
+    reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updatemux),
+    reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updatedemux),
+    reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updatemin),
+    reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updatemax),
     reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updatescale),
     reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updateadd),
-    &UpdateSubtract,
-    &UpdateMultiply,
-    &UpdateDivide,
-    &UpdateModulo,
+    reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updatesubtract),
+    reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updatemultiply),
+    reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updatedivide),
+    reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updatemodulo),
     &UpdatePlayer,
     reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updateoscillator),
     reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updateramp),
     reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updateaddmax),
-    &UpdateSubtractMinimum,
-    &UpdateMultiplyMaximum,
-    &UpdateMinimum2,
-    &UpdateMaximum2,
+    reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updatesubtractmin),
+    reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updatemultiplymax),
+    reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updatemin2),
+    reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updatemax2),
     reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updatescale2),
-    &UpdateAdd2,
-    &UpdateFunction,
+    reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updateadd2),
+    reinterpret_cast<AemsUpdateFunction>(&::UpdateFunction),
     reinterpret_cast<AemsUpdateFunction>(&::UpdateControlClass),
     reinterpret_cast<AemsUpdateFunction>(&::UpdateSetGlobalVariable)
 };
@@ -1323,6 +1150,209 @@ int RemoveModuleBankHandler(rw::audio::core::Command * apCommand)
 // data of one module component (AemsDef::*STATE) and returns the component's output value.
 // ----------------------------------------------------------------------------
 using Snd9::Aems::gfAemsStepMilliseconds;
+
+// The audio MAP names every one of these (SNDAEMSI_UpdateClassDestructor, SNDAEMSI_updaterangetrig, SNDAEMSI_updatestategen,
+// SNDAEMSI_updatemux, ...). They keep the optimisation regions the tree already fits around them (D10, pending).
+int SNDAEMSI_UpdateClassDestructor(AemsDef::ClassDestructorState* apState)
+{
+    const s32 liResult = static_cast<s32>(apState->muTriggered);
+    apState->muTriggered = 0;
+    return liResult;
+}
+
+int SNDAEMSI_UpdateClassData(AemsDef::ClassDataState* apState)
+{
+    return apState->maParameters[0];
+}
+
+int SNDAEMSI_updaterangetrig(AemsDef::RANGETRIGSTATE* apState)
+{
+    if (apState->miInput >= apState->miEnterMinimum &&
+        apState->miInput <= apState->miEnterMaximum)
+    {
+        if (!apState->mbLatched)
+        {
+            apState->mbLatched = 1;
+            apState->mbOutput = 1;
+            return 1;
+        }
+    }
+    else if (apState->miInput >= apState->miResetMinimum &&
+             apState->miInput <= apState->miResetMaximum)
+    {
+        apState->mbLatched = 0;
+    }
+    apState->mbOutput = 0;
+    return 0;
+}
+
+#if defined(_XBOX) && defined(_MSC_VER)
+#pragma optimize("s", on)
+#endif
+int SNDAEMSI_updatestategen(AemsDef::STATEGENSTATE* apState)
+{
+    const s32* lpTrigger = reinterpret_cast<const s32*>(
+        reinterpret_cast<const u8*>(apState) + apState->muTriggerOffset);
+    for (s32 liIndex = 0; liIndex < apState->muCount; ++liIndex, ++lpTrigger)
+    {
+        if (*lpTrigger)
+        {
+            apState->miCurrent = apState->maStates[liIndex];
+            break;
+        }
+    }
+    return apState->miCurrent;
+}
+
+#if defined(_XBOX) && defined(_MSC_VER)
+#pragma optimize("", on)
+#endif
+
+#if defined(_XBOX) && defined(_MSC_VER)
+#pragma optimize("s", on)
+#endif
+int SNDAEMSI_updatemux(AemsDef::MUXSTATE* apState)
+{
+    const s32 liSelection = apState->maInputs[0];
+    if (liSelection > 0 && liSelection <= apState->muInputCount)
+        return apState->maInputs[liSelection];
+    return 0;
+}
+
+int SNDAEMSI_updatedemux(AemsDef::DEMUXSTATE* apState)
+{
+    apState->maValues[apState->miPreviousSelection] = 0;
+    const s32 liSelection = apState->miSelection;
+    if (liSelection > 0 && liSelection <= apState->muOutputCount)
+    {
+        apState->maValues[liSelection] = apState->maValues[0];
+        apState->miPreviousSelection = static_cast<s16>(apState->miSelection);
+    }
+    return apState->maValues[1];
+}
+
+int SNDAEMSI_updatemin(AemsDef::MINSTATE* apState)
+{
+    s32 liCount = apState->muInputCount;
+    s32 liValue = apState->maInputs[0];
+    if (liCount > 1)
+    {
+        const s32* lpInput = apState->maInputs + 1;
+        --liCount;
+        do
+        {
+            const s32 liInput = *lpInput;
+            if (liInput < liValue)
+                liValue = liInput;
+            ++lpInput;
+        } while (--liCount);
+    }
+    return liValue;
+}
+
+int SNDAEMSI_updatemax(AemsDef::MAXSTATE* apState)
+{
+    s32 liCount = apState->muInputCount;
+    s32 liValue = apState->maInputs[0];
+    if (liCount > 1)
+    {
+        const s32* lpInput = apState->maInputs + 1;
+        --liCount;
+        do
+        {
+            const s32 liInput = *lpInput;
+            if (liInput > liValue)
+                liValue = liInput;
+            ++lpInput;
+        } while (--liCount);
+    }
+    return liValue;
+}
+
+#if defined(_XBOX) && defined(_MSC_VER)
+#pragma optimize("", on)
+#endif
+
+int SNDAEMSI_updatesubtract(AemsDef::SUBTRACTSTATE* apState)
+{
+    return apState->miMinuend - apState->miSubtrahend;
+}
+
+int SNDAEMSI_updatemultiply(AemsDef::MULTIPLYSTATE* apState)
+{
+    return apState->miFirst * apState->miSecond;
+}
+
+#if defined(_XBOX) && defined(_MSC_VER)
+#pragma optimize("s", on)
+#endif
+int SNDAEMSI_updatedivide(AemsDef::DIVIDESTATE* apState)
+{
+    const s32 liDivisor = apState->miDivisor;
+    if (liDivisor)
+        return apState->miDividend / liDivisor;
+    return 0;
+}
+
+int SNDAEMSI_updatemodulo(AemsDef::MODULOSTATE* apState)
+{
+    const s32 liDivisor = apState->miDivisor;
+    if (liDivisor)
+        return apState->miDividend % liDivisor;
+    return 0;
+}
+
+#if defined(_XBOX) && defined(_MSC_VER)
+#pragma optimize("", on)
+#endif
+
+int SNDAEMSI_updatesubtractmin(AemsDef::SUBTRACTMINSTATE* apState)
+{
+    const s32 liValue = apState->miMinuend - apState->miSubtrahend;
+    const s32 liMinimum = apState->miMinimum;
+    if (liValue >= liMinimum)
+        return liValue;
+    return liMinimum;
+}
+
+int SNDAEMSI_updatemultiplymax(AemsDef::MULTIPLYMAXSTATE* apState)
+{
+    const s32 liValue = apState->miFirst * apState->miSecond;
+    const s32 liMaximum = apState->miMaximum;
+    if (liValue <= liMaximum)
+        return liValue;
+    return liMaximum;
+}
+
+int SNDAEMSI_updatemin2(AemsDef::MIN2STATE* apState)
+{
+    const s32 liFirst = apState->miFirst;
+    const s32 liSecond = apState->miSecond;
+    if (liFirst >= liSecond)
+        return liSecond;
+    return liFirst;
+}
+
+int SNDAEMSI_updatemax2(AemsDef::MAX2STATE* apState)
+{
+    const s32 liFirst = apState->miFirst;
+    const s32 liSecond = apState->miSecond;
+    if (liFirst <= liSecond)
+        return liSecond;
+    return liFirst;
+}
+
+int SNDAEMSI_updateadd2(AemsDef::ADD2STATE* apState)
+{
+    return apState->miFirst + apState->miSecond;
+}
+
+int UpdateFunction(AemsDef::FunctionState* apState)
+{
+    const s32 liResult = apState->mbTriggered;
+    apState->mbTriggered = 0;
+    return liResult;
+}
 
 // ARTIST 0x82AD5770 (folded with AptTarget::GetAnimationTarget: the table slot 2 at 0x82F87DC8 points here).
 int SNDAEMSI_UpdateGlobalVariable(AemsDef::GlobalVariableState* apState)
