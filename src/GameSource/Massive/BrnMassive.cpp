@@ -76,6 +76,15 @@ void BrnMassive::Destruct()
 }
 
 // ---------------------------------------------------------------------------
+// Release: the module's release hook, a no-op returning true (PROVISIONAL NAME, see the header).
+// ARTIST's call sites reach the ICF-folded `return true` body 0x82C296C8.
+// ---------------------------------------------------------------------------
+bool BrnMassive::Release()
+{
+    return true;
+}
+
+// ---------------------------------------------------------------------------
 // Prepare: cache the lookup table, construct + register the debug overlay, and clear
 // the per-IE debug states.
 // ---------------------------------------------------------------------------

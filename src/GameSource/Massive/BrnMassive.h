@@ -78,6 +78,11 @@ namespace BrnMassive
         // per-IE debug state array.
         bool Prepare(MassiveLookupTable* lpLookupTable);
 
+        // PROVISIONAL NAME: no DWARF/PS3/SDK name found (the Massive client is X360-only); ARTIST 0x822A853C
+        // (WorldEntityModule::Release's MASSIVE stage) calls the ICF-folded `return true` body 0x82C296C8 on
+        // the member at +0x6790 and ignores its result: the module's release hook, a bool no-op.
+        bool Release();
+
         // Per frame: age subscribers, tick the MassiveAd client, and (when the debug
         // overlay is on) recompute the per-IE debug states.
         void Update();

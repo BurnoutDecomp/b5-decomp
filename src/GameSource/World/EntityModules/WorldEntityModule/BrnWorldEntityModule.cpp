@@ -408,9 +408,9 @@ WorldEntityModule::Release( void )
         {
             meReleaseStage = E_RELEASESTAGE_MASSIVE;
 
-            // The X360 massive-release hook ICF-folded with the trivial `return true`
-            // body (CgsSound::Playback::Content::DoOnPostLoad alias @ the call site):
-            // there is nothing to tear down here in the shipped build.
+            // ARTIST 0x822A853C: `addi r3, r31, 0x6790 ; bl 0x82C296C8`, the result ignored. 0x82C296C8 is
+            // the ICF-folded `return true` body (IDA names it CgsSound::Playback::Content::DoOnPostLoad).
+            mMassive.Release();
         }
         // fall through
 
