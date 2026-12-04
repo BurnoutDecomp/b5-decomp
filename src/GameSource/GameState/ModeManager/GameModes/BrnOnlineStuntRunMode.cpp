@@ -130,57 +130,42 @@ bool OnlineStuntRunMode::ShouldFinish(ScoringSystem* lpScoringSystem)
     {
         // The leading team's id. Players on it are not what keeps the run alive (unless the mode is
         // in its end phase). Reached through the embedded online stunt-run scorer (ScoringSystem
-        // +0x4D44 == GetOnlineStuntRunScorer()).
-        const s32 liWinnerTeam = lpScoringSystem->GetOnlineStuntRunScorer()->GetWinnerTeam(lpScoringSystem);
+        // +0x4D44 == GetOnlineStuntRunScorer()). ARTIST passes the active-car count as the scorer's
+        // second argument (lwz r5,0x4EE8(ss) at 0x8233A444; GetWinnerTeam never reads it).
+        const s32 liWinnerTeam = lpScoringSystem->GetOnlineStuntRunScorer()->GetWinnerTeam(lpScoringSystem, lpScoringSystem->GetNumberOfActiveCars());
 
-        bool lbLivePlayerRemains = false;
-
-        for (s32 liTeam = 0; liTeam < KI_MAX_PLAYER_TEAMS; ++liTeam)
+        for (GameStateModuleIO::EPlayerTeam leEnumIndex = GameStateModuleIO::E_PLAYER_TEAM_NONE;
+             leEnumIndex < GameStateModuleIO::E_PLAYER_TEAM_COUNT; leEnumIndex++)
         {
-            // The X360 build asserts the team index stays within the per-player team bound at the
-            // loop tail.
-            CGS_ASSERT(liTeam <= KI_MAX_PLAYER_TEAMS, "leEnumIndex <= E_PLAYER_TEAM_COUNT");
-
             // Skip the winning team unless the mode is ending (E_MODE_ONLINE_MODE_END == 17). The
             // X360 reads the current mode type off the ModeManager (+0xD94).
-            if (liTeam == liWinnerTeam
+            if (leEnumIndex == liWinnerTeam
                 && GetModeManager()->GetCurrentGameModeType() != GameStateModuleIO::E_MODE_ONLINE_MODE_END)
             {
                 continue;
             }
 
-            s32 liMember = static_cast<s32>(lpScoringSystem->GetNextTeamMember(
-                E_ACTIVE_RACE_CAR_INDEX_INVALID,
-                static_cast<GameStateModuleIO::EPlayerTeam>(liTeam)));
-
-            while (liMember != -1)
+            EActiveRaceCarIndex leActiveRaceCarIndex = lpScoringSystem->GetNextTeamMember(E_ACTIVE_RACE_CAR_INDEX_INVALID, leEnumIndex);
+            while (leActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
             {
-                const CarData* lpCarData =
-                    lpScoringSystem->GetCarData(static_cast<EActiveRaceCarIndex>(liMember));
+                const CarData* lpCarData = lpScoringSystem->GetCarData(leActiveRaceCarIndex);
                 CGS_ASSERT_AT(lpCarData, "lpCarData", CGS_ARTIST_FILE, 288);
 
                 // X360 reads the per-car eliminated flag (CarScoreData +0xD9) and the disconnected
-                // flag (CarScoreData +0x69), both through the embedded score record.
+                // flag (CarScoreData +0x69), both through the embedded score record. A player who
+                // is still in keeps the run going (ARTIST leaves for the return at once).
                 if (!lpCarData->GetScoreData()->GetEliminated()
                     && !lpCarData->GetScoreData()->GetDisconnected())
                 {
-                    lbLivePlayerRemains = true;
-                    break;
+                    return false;
                 }
 
-                liMember = static_cast<s32>(lpScoringSystem->GetNextTeamMember(
-                    static_cast<EActiveRaceCarIndex>(liMember),
-                    static_cast<GameStateModuleIO::EPlayerTeam>(liTeam)));
-            }
-
-            if (lbLivePlayerRemains)
-            {
-                break;
+                leActiveRaceCarIndex = lpScoringSystem->GetNextTeamMember(leActiveRaceCarIndex, leEnumIndex);
             }
         }
 
         // No non-winning team still has a live player -> hurry the run to a close.
-        if (!lbLivePlayerRemains && mfTimeRemaining > KF_END_RUSH_CLAMP_SECONDS)   // flt_82020F98 == 5.0
+        if (mfTimeRemaining > KF_END_RUSH_CLAMP_SECONDS)   // flt_82020F98 == 5.0
         {
             mfTimeRemaining = KF_END_RUSH_CLAMP_SECONDS;
         }

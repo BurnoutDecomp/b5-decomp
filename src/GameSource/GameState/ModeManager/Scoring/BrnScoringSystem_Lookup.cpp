@@ -1,4 +1,6 @@
 #include <float.h>
+#include <string.h> // memcpy
+#include "GameShared/GameClasses/Development/Log/CgsLog.h" // CgsDev::Log::gpDebugPrint / Message::gxMessageFilterFlags
 #include "GameShared/GameClasses/Network/CgsNetworkConstants.h"
 #include "GameSource/GameState/ModeManager/Scoring/BrnScoringSystem.h"
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\modemanager\\Scoring/BrnScoringSystem.h"
@@ -101,7 +103,10 @@ const CarData* ScoringSystem::GetCarData(BrnNetwork::NetworkPlayerID lID) const
 // X360 0x82310E30 (non-const). Direct index by player scoring slot -- no match search.
 CarData* ScoringSystem::GetCarDataFromPlayerScoringIndex(GameStateModuleIO::EPlayerScoringIndex leIndex)
 {
-    CGS_ASSERT(leIndex < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT, "lePlayerScoringIndex < E_PLAYER_SCORING_INDEX_COUNT");
+    // ARTIST 0x82310E44: the range test fails into a streamed message ("lePlayerScoringIndex=" then the index,
+    // BrnScoringSystem.h line 2869), not the condition text.
+    CGS_ASSERT_STREAM_AT((leIndex >= GameStateModuleIO::E_PLAYER_SCORING_INDEX_0) && (leIndex < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT),
+                         "lePlayerScoringIndex=" << leIndex, CGS_ARTIST_FILE, 2869);
     return &maCarData[leIndex];
 }
 
@@ -117,11 +122,12 @@ const CarData* ScoringSystem::GetCarDataFromPlayerScoringIndex(GameStateModuleIO
 // race-car index matches leRaceCarIndex; returns slot 0 if absent.
 GameStateModuleIO::EPlayerScoringIndex ScoringSystem::GetPlayerScoringIndex(EActiveRaceCarIndex leRaceCarIndex) const
 {
-    for (s32 liSlot = 0; liSlot < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; ++liSlot)
+    for (GameStateModuleIO::EPlayerScoringIndex leScoreIndex = GameStateModuleIO::E_PLAYER_SCORING_INDEX_0;
+         leScoreIndex < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; leScoreIndex++)
     {
-        if (maCarData[liSlot].GetActiveRaceCarIndex() == leRaceCarIndex)
+        if (maCarData[leScoreIndex].GetActiveRaceCarIndex() == leRaceCarIndex)
         {
-            return static_cast<GameStateModuleIO::EPlayerScoringIndex>(liSlot);
+            return leScoreIndex;
         }
     }
 
@@ -164,9 +170,10 @@ bool ScoringSystem::IsPlayerInScoringSystem(GameStateModuleIO::EPlayerScoringInd
 // X360 0x8231E050. True if any scoring slot's stored network player id matches lID.
 bool ScoringSystem::IsNetworkPlayerInScoringSystem(BrnNetwork::NetworkPlayerID lID) const
 {
-    for (s32 liSlot = 0; liSlot < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; ++liSlot)
+    for (GameStateModuleIO::EPlayerScoringIndex leScoreIndex = GameStateModuleIO::E_PLAYER_SCORING_INDEX_0;
+         leScoreIndex < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; leScoreIndex++)
     {
-        if (maCarData[liSlot].GetNetworkPlayerID() == lID)
+        if (maCarData[leScoreIndex].GetNetworkPlayerID() == lID)
         {
             return true;
         }
@@ -182,9 +189,10 @@ bool ScoringSystem::IsNetworkPlayerInScoringSystem(BrnNetwork::NetworkPlayerID l
 s32 ScoringSystem::GetNumberOfNetworkPlayers() const
 {
     s32 liCount = 0;
-    for (s32 liSlot = 0; liSlot < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; ++liSlot)
+    for (GameStateModuleIO::EPlayerScoringIndex leScoreIndex = GameStateModuleIO::E_PLAYER_SCORING_INDEX_0;
+         leScoreIndex < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; leScoreIndex++)
     {
-        if (maCarData[liSlot].GetActiveRaceCarIndex() != E_ACTIVE_RACE_CAR_INDEX_COUNT)
+        if (maCarData[leScoreIndex].GetActiveRaceCarIndex() != E_ACTIVE_RACE_CAR_INDEX_COUNT)
         {
             ++liCount;
         }
@@ -196,9 +204,10 @@ s32 ScoringSystem::GetNumberOfNetworkPlayers() const
 s32 ScoringSystem::GetNumberOfNetworkPlayersStillConnected() const
 {
     s32 liCount = 0;
-    for (s32 liSlot = 0; liSlot < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; ++liSlot)
+    for (GameStateModuleIO::EPlayerScoringIndex leScoreIndex = GameStateModuleIO::E_PLAYER_SCORING_INDEX_0;
+         leScoreIndex < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; leScoreIndex++)
     {
-        const CarData& lCar = maCarData[liSlot];
+        const CarData& lCar = maCarData[leScoreIndex];
         if (lCar.GetActiveRaceCarIndex() != E_ACTIVE_RACE_CAR_INDEX_COUNT && !lCar.GetScoreData()->GetDisconnected())
         {
             ++liCount;
@@ -211,9 +220,10 @@ s32 ScoringSystem::GetNumberOfNetworkPlayersStillConnected() const
 // race-car index; returns false on the first unassigned slot.
 bool ScoringSystem::AreAllRaceCarsSetup() const
 {
-    for (s32 liSlot = 0; liSlot < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; ++liSlot)
+    for (GameStateModuleIO::EPlayerScoringIndex leScoreIndex = GameStateModuleIO::E_PLAYER_SCORING_INDEX_0;
+         leScoreIndex < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; leScoreIndex++)
     {
-        if (maCarData[liSlot].GetActiveRaceCarIndex() == E_ACTIVE_RACE_CAR_INDEX_INVALID)
+        if (maCarData[leScoreIndex].GetActiveRaceCarIndex() == E_ACTIVE_RACE_CAR_INDEX_INVALID)
         {
             return false;
         }
@@ -236,14 +246,25 @@ EActiveRaceCarIndex ScoringSystem::GetNextTeamMember(EActiveRaceCarIndex leRaceC
     CGS_ASSERT_AT(leTeam >= GameStateModuleIO::E_PLAYER_TEAM_NONE, "leTeam >= GsmIO::E_PLAYER_TEAM_START", CGS_ARTIST_FILE_BRNSCORINGSYSTEM, 2457);
     CGS_ASSERT_AT(leTeam < GameStateModuleIO::E_PLAYER_TEAM_COUNT, "leTeam < GsmIO::E_PLAYER_TEAM_COUNT", CGS_ARTIST_FILE_BRNSCORINGSYSTEM, 2458);
 
-    s32 liStart = (leRaceCarIndex == E_ACTIVE_RACE_CAR_INDEX_INVALID) ? 0 : (leRaceCarIndex + 1);
-
-    for (s32 liNext = liStart; liNext < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liNext)
+    // DWARF's leActiveRaceCarIndex (BrnScoringSystem.cpp:2345): the walk starts at slot 0, or one past the
+    // last member through the range-asserting operator++ (ARTIST 0x82320354), then runs on through it.
+    EActiveRaceCarIndex leActiveRaceCarIndex;
+    if (leRaceCarIndex == E_ACTIVE_RACE_CAR_INDEX_INVALID)
     {
-        const CarData* lpCarData = GetCarData(static_cast<EActiveRaceCarIndex>(liNext));
+        leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+    }
+    else
+    {
+        leActiveRaceCarIndex = leRaceCarIndex;
+        leActiveRaceCarIndex++;
+    }
+
+    for (; leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leActiveRaceCarIndex++)
+    {
+        const CarData* lpCarData = GetCarData(leActiveRaceCarIndex);
         if (lpCarData != NULL && lpCarData->GetTeam() == leTeam)
         {
-            return static_cast<EActiveRaceCarIndex>(liNext);
+            return leActiveRaceCarIndex;
         }
     }
     return E_ACTIVE_RACE_CAR_INDEX_INVALID;
@@ -261,15 +282,12 @@ EActiveRaceCarIndex ScoringSystem::GetNextTeamMember(EActiveRaceCarIndex leRaceC
 // matching skillz record. No car record for the index => NULL, without ever touching the twin.
 BurnoutSkillzData* ScoringSystem::GetBurnoutSkillzData(EActiveRaceCarIndex leRaceCarIndex)
 {
-    for (s32 liSlot = 0; liSlot < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; ++liSlot)
+    for (GameStateModuleIO::EPlayerScoringIndex leScoreIndex = GameStateModuleIO::E_PLAYER_SCORING_INDEX_0;
+         leScoreIndex < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; leScoreIndex++)
     {
-        // The scoring-index iteration guard the console inlines into every one of these scans.
-        CGS_ASSERT(liSlot <= GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT,
-                   "leEnumIndex <= E_PLAYER_SCORING_INDEX_COUNT");
-
-        if (maCarData[liSlot].GetActiveRaceCarIndex() == leRaceCarIndex)
+        if (maCarData[leScoreIndex].GetActiveRaceCarIndex() == leRaceCarIndex)
         {
-            return GetBurnoutSkillzData(maCarData[liSlot].GetNetworkPlayerID());
+            return GetBurnoutSkillzData(maCarData[leScoreIndex].GetNetworkPlayerID());
         }
     }
     return NULL;
@@ -279,11 +297,12 @@ BurnoutSkillzData* ScoringSystem::GetBurnoutSkillzData(EActiveRaceCarIndex leRac
 // matches lID; NULL when no slot matches.
 BurnoutSkillzData* ScoringSystem::GetBurnoutSkillzData(BrnNetwork::NetworkPlayerID lID)
 {
-    for (s32 liSlot = 0; liSlot < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; ++liSlot)
+    for (GameStateModuleIO::EPlayerScoringIndex leScoreIndex = GameStateModuleIO::E_PLAYER_SCORING_INDEX_0;
+         leScoreIndex < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; leScoreIndex++)
     {
-        if (maBurnoutSkillzPlayerIDs[liSlot] == lID)
+        if (maBurnoutSkillzPlayerIDs[leScoreIndex] == lID)
         {
-            return &maBurnoutSkillzData[liSlot];
+            return &maBurnoutSkillzData[leScoreIndex];
         }
     }
     return NULL;
@@ -294,45 +313,56 @@ BurnoutSkillzData* ScoringSystem::GetBurnoutSkillzData(BrnNetwork::NetworkPlayer
 void ScoringSystem::AddPlayerBurnoutSkillz(BrnNetwork::NetworkPlayerID lID, BrnNetwork::NetworkPlayerID lOtherID)
 {
     BurnoutSkillzData* lpData = GetBurnoutSkillzData(lID);
-    if (lpData != NULL)
+    if (lpData == NULL)
     {
-        CGS_ASSERT(lID == lOtherID, "WARNING: Player already in burnout skillz");
-        lpData->Clear();
-        return;
-    }
-
-    for (s32 liSlot = 0; liSlot < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; ++liSlot)
-    {
-        if (maBurnoutSkillzPlayerIDs[liSlot] == CgsNetwork::K_INVALID_PLAYER_ID)
+        for (GameStateModuleIO::EPlayerScoringIndex leScoreIndex = GameStateModuleIO::E_PLAYER_SCORING_INDEX_0;
+             leScoreIndex < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; leScoreIndex++)
         {
-            maBurnoutSkillzPlayerIDs[liSlot] = lID;
-            maBurnoutSkillzData[liSlot].Clear();
-            return;
-        }
-    }
+            if (maBurnoutSkillzPlayerIDs[leScoreIndex] == CgsNetwork::K_INVALID_PLAYER_ID)
+            {
+                maBurnoutSkillzPlayerIDs[leScoreIndex] = lID;
+                maBurnoutSkillzData[leScoreIndex].Clear();
 
-    CGS_FAIL("Could not find room in burnout skillz");
+                // The message-filter-gated log line the console prints once the slot is claimed (0x82356304).
+                if (CgsDev::Message::gxMessageFilterFlags & 1)
+                {
+                    *CgsDev::Log::gpDebugPrint << "TOBY: Player added to burnout skillz. Player id:" << lID;
+                }
+                return;
+            }
+        }
+
+        CGS_FAIL_STREAM_AT("Could not find room in burnout skillz for player id:" << lID, CGS_ARTIST_FILE, 3511);
+    }
+    else
+    {
+        // ARTIST 0x82356384: both failures stream their id (BrnScoringSystem.h lines 3516 / 3511).
+        CGS_ASSERT_STREAM_AT(lID == lOtherID, "WARNING: Player already in burnout skillz for player id:" << lID, CGS_ARTIST_FILE, 3516);
+        lpData->Clear();
+    }
 }
 
 // X360 0x82311198. Clear every skillz record and free every parallel id slot (-1).
 void ScoringSystem::ClearAllBurnoutSkillzData()
 {
-    for (s32 liSlot = 0; liSlot < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; ++liSlot)
+    for (GameStateModuleIO::EPlayerScoringIndex leScoreIndex = GameStateModuleIO::E_PLAYER_SCORING_INDEX_0;
+         leScoreIndex < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; leScoreIndex++)
     {
-        maBurnoutSkillzData[liSlot].Clear();
-        maBurnoutSkillzPlayerIDs[liSlot] = CgsNetwork::K_INVALID_PLAYER_ID;
+        maBurnoutSkillzData[leScoreIndex].Clear();
+        maBurnoutSkillzPlayerIDs[leScoreIndex] = CgsNetwork::K_INVALID_PLAYER_ID;
     }
 }
 
 // X360 0x82311210. Clear and release the skillz slot matching lID (no-op if not present).
 void ScoringSystem::ClearPlayersBurnoutSkillzData(BrnNetwork::NetworkPlayerID lID)
 {
-    for (s32 liSlot = 0; liSlot < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; ++liSlot)
+    for (GameStateModuleIO::EPlayerScoringIndex leScoreIndex = GameStateModuleIO::E_PLAYER_SCORING_INDEX_0;
+         leScoreIndex < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; leScoreIndex++)
     {
-        if (maBurnoutSkillzPlayerIDs[liSlot] == lID)
+        if (maBurnoutSkillzPlayerIDs[leScoreIndex] == lID)
         {
-            maBurnoutSkillzData[liSlot].Clear();
-            maBurnoutSkillzPlayerIDs[liSlot] = CgsNetwork::K_INVALID_PLAYER_ID;
+            maBurnoutSkillzData[leScoreIndex].Clear();
+            maBurnoutSkillzPlayerIDs[leScoreIndex] = CgsNetwork::K_INVALID_PLAYER_ID;
             return;
         }
     }
@@ -342,11 +372,12 @@ void ScoringSystem::ClearPlayersBurnoutSkillzData(BrnNetwork::NetworkPlayerID lI
 // X360 build does a raw 56-byte memcpy; the clean form is a value copy of the record.
 void ScoringSystem::SetBurnoutSkillzData(BrnNetwork::NetworkPlayerID lID, const BurnoutSkillzData* lpData)
 {
-    for (s32 liSlot = 0; liSlot < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; ++liSlot)
+    for (GameStateModuleIO::EPlayerScoringIndex leScoreIndex = GameStateModuleIO::E_PLAYER_SCORING_INDEX_0;
+         leScoreIndex < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; leScoreIndex++)
     {
-        if (maBurnoutSkillzPlayerIDs[liSlot] == lID)
+        if (maBurnoutSkillzPlayerIDs[leScoreIndex] == lID)
         {
-            maBurnoutSkillzData[liSlot] = *lpData;
+            std::memcpy(&maBurnoutSkillzData[leScoreIndex], lpData, sizeof(BurnoutSkillzData));
             return;
         }
     }

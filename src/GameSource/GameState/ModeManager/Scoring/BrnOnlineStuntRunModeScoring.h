@@ -88,7 +88,9 @@ public:
     // X360 @ 0x8232F950 (Hex-Rays truncated the name to "GetWinnerTea"). Returns the team with the
     // highest team stunt-score (the first team reaching the running maximum; 0 if no team scores).
     // Reconstructed (self-contained): scans GetTeamScore across the team range and keeps the leader.
-    s32 GetWinnerTeam(const ScoringSystem* lpScoringSystem) const;
+    // ARTIST's three callers (UpdatePlayerPoints, OnlineStuntRunMode::ShouldFinish, ModeManager::FinishCurrentMode)
+    // pass the active-car count in the second argument register; the body never reads it.
+    s32 GetWinnerTeam(const ScoringSystem* lpScoringSystem, s32 liNumberOfCars) const;
 
 private:
     // ---- file-local qsort element records (recovered from the X360 strides + comparator offsets) ----

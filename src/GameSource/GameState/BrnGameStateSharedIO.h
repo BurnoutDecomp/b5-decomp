@@ -277,6 +277,20 @@ namespace BrnGameState
             E_PLAYER_TEAM_COUNT     = 9
         };
 
+        // The team postfix iterator carries the original inclusive end check (ARTIST asserts
+        // "leEnumIndex <= E_PLAYER_TEAM_COUNT" at BrnGameStateSharedEnums.h line 112, `li r5,0x70`, in
+        // every team loop it is inlined into: GetWinnerTeam 0x8232F950, GetLeadingStuntTeam 0x823206E0,
+        // UpdatePlayerPoints 0x82338B90, OnlineStuntRunMode::ShouldFinish).
+        inline EPlayerTeam operator++(EPlayerTeam& leEnumIndex, int)
+        {
+            const EPlayerTeam leOldIndex = leEnumIndex;
+            leEnumIndex = static_cast<EPlayerTeam>(static_cast<s32>(leEnumIndex) + 1);
+            CGS_ASSERT_AT(leEnumIndex <= E_PLAYER_TEAM_COUNT,
+                          "leEnumIndex <= E_PLAYER_TEAM_COUNT",
+                          "..\\..\\..\\GameSource\\GameState/BrnGameStateSharedEnums.h", 112);
+            return leOldIndex;
+        }
+
         // How the blue team finished an online team round. DWARF: BrnGameStateSharedIO.h:478.
         // Stored per-slot in OnlineScoringOutputInterface::maeBlueTeamFinishTypes[].
         enum EBlueTeamFinishType : s32

@@ -38,20 +38,23 @@ namespace BrnGameState
     // ------------------------------------------------------------------------
     BrnNetwork::NetworkPlayerID ScoringSystem::GetPointsLeader() const
     {
-        s32 liBestPoints = 0;
-        BrnNetwork::NetworkPlayerID lLeaderID = -1;
+        s32 liHighestPoints = 0;
+        BrnNetwork::NetworkPlayerID lPlayerIDWithMostPoints = -1;
 #define CGS_ARTIST_FILE_BRNSCORINGSYSTEM "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/ModeManager/Scoring/BrnScoringSystem.cpp"
-        for (s32 liSlot = 0; liSlot < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liSlot)
+        // DWARF's leScoreIndex (BrnScoringSystem.cpp:1471) walks the eight scoring slots through the
+        // range-asserting EPlayerScoringIndex operator++ (ARTIST 0x82312698: li r5,0x9b).
+        for (GameStateModuleIO::EPlayerScoringIndex leScoreIndex = GameStateModuleIO::E_PLAYER_SCORING_INDEX_0;
+             leScoreIndex < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; leScoreIndex++)
         {
-            const CarData& lrCar = maCarData[liSlot];
-            if (lrCar.GetCumulativePoints() > liBestPoints)
+            const s32 liPoints = maCarData[leScoreIndex].GetCumulativePoints();
+            if (liPoints > liHighestPoints)
             {
-                lLeaderID    = lrCar.GetNetworkPlayerID();
-                liBestPoints = lrCar.GetCumulativePoints();
+                lPlayerIDWithMostPoints = maCarData[leScoreIndex].GetNetworkPlayerID();
+                liHighestPoints         = liPoints;
             }
         }
 
-        return lLeaderID;
+        return lPlayerIDWithMostPoints;
     }
 
     // ------------------------------------------------------------------------
@@ -66,24 +69,24 @@ namespace BrnGameState
                    (leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
                    "(leActiveRaceCarIndex>E_ACTIVE_RACE_CAR_INDEX_INVALID) && (leActiveRaceCarIndex<E_ACTIVE_RACE_CAR_INDEX_COUNT)", CGS_ARTIST_FILE_BRNSCORINGSYSTEM, 2321);
 
-        const CarData* lpCar = GetCarData(leRaceCarIndex);
-        if (!lpCar)
+        const CarData* lpCarData = GetCarData(leRaceCarIndex);
+        if (!lpCarData)
         {
             return E_ACTIVE_RACE_CAR_INDEX_COUNT;
         }
 
-        const s32 liMyPoints = lpCar->GetCumulativePoints();
-        s32 liPosition = 1;
-        for (s32 liSlot = 0; liSlot < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liSlot)
+        const s32 liRaceCarPoints = lpCarData->GetCumulativePoints();
+        s32 liRaceCarPosition = 1;
+        for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0; leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leActiveRaceCarIndex++)
         {
-            const CarData* lpOther = GetCarData(static_cast<EActiveRaceCarIndex>(liSlot));
-            if (lpOther && lpOther->GetCumulativePoints() > liMyPoints)
+            lpCarData = GetCarData(leActiveRaceCarIndex);
+            if (lpCarData && lpCarData->GetCumulativePoints() > liRaceCarPoints)
             {
-                ++liPosition;
+                ++liRaceCarPosition;
             }
         }
 
-        return liPosition;
+        return liRaceCarPosition;
     }
 
     // ------------------------------------------------------------------------
@@ -114,11 +117,12 @@ namespace BrnGameState
     {
         CGS_ASSERT_AT(lID != -1, "lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 1872);
 
-        for (s32 liSlot = 0; liSlot < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liSlot)
+        for (GameStateModuleIO::EPlayerScoringIndex leScoreIndex = GameStateModuleIO::E_PLAYER_SCORING_INDEX_0;
+             leScoreIndex < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; leScoreIndex++)
         {
-            if (maCarData[liSlot].GetNetworkPlayerID() == lID)
+            if (maCarData[leScoreIndex].GetNetworkPlayerID() == lID)
             {
-                maCarData[liSlot].GetScoreData()->SetDisconnected(true);
+                maCarData[leScoreIndex].GetScoreData()->SetDisconnected(true);
                 break;
             }
         }
@@ -132,17 +136,18 @@ namespace BrnGameState
     // ------------------------------------------------------------------------
     bool ScoringSystem::GetPlayerDisconnected(BrnNetwork::NetworkPlayerID lID) const
     {
-        CGS_ASSERT(lID != -1, "lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID");
+        CGS_ASSERT_AT(lID != -1, "lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 1927);
 
-        for (s32 liSlot = 0; liSlot < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liSlot)
+        for (GameStateModuleIO::EPlayerScoringIndex leScoreIndex = GameStateModuleIO::E_PLAYER_SCORING_INDEX_0;
+             leScoreIndex < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; leScoreIndex++)
         {
-            if (maCarData[liSlot].GetNetworkPlayerID() == lID)
+            if (maCarData[leScoreIndex].GetNetworkPlayerID() == lID)
             {
-                return maCarData[liSlot].GetScoreData()->GetDisconnected();
+                return maCarData[leScoreIndex].GetScoreData()->GetDisconnected();
             }
         }
 
-        CGS_FAIL("BrnGameState::ScoringSystem::GetPlayerDisconnected could not find network id");
+        CGS_FAIL_STREAM_AT("In " << __FUNCTION__ << " could not find network id " << lID, CGS_ARTIST_FILE, 1936);
         return true;
     }
 
@@ -198,9 +203,12 @@ namespace BrnGameState
     // ------------------------------------------------------------------------
     void ScoringSystem::ClearDisconnectedPlayers()
     {
-        for (s32 liSlot = 0; liSlot < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liSlot)
+        // The eight scoring slots advance through the range-asserting EPlayerScoringIndex operator++
+        // (ARTIST 0x8231DBEC: li r5,0x9b).
+        for (GameStateModuleIO::EPlayerScoringIndex leScoreIndex = GameStateModuleIO::E_PLAYER_SCORING_INDEX_0;
+             leScoreIndex < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; leScoreIndex++)
         {
-            maCarData[liSlot].GetScoreData()->SetDisconnected(false);
+            maCarData[leScoreIndex].GetScoreData()->SetDisconnected(false);
         }
     }
 
@@ -210,16 +218,16 @@ namespace BrnGameState
     // ------------------------------------------------------------------------
     s32 ScoringSystem::GetNumberOfNonDisconnectedPlayers()
     {
-        s32 liCount = 0;
-        for (s32 liSlot = 0; liSlot < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liSlot)
+        s32 liNumPlayers = 0;
+        for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0; leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leActiveRaceCarIndex++)
         {
-            const CarData* lpCar = GetCarData(static_cast<EActiveRaceCarIndex>(liSlot));
-            if (lpCar && !lpCar->GetScoreData()->GetDisconnected())
+            CarData* lpCarData = GetCarData(leActiveRaceCarIndex);
+            if (lpCarData && !lpCarData->GetScoreData()->GetDisconnected())
             {
-                ++liCount;
+                ++liNumPlayers;
             }
         }
-        return liCount;
+        return liNumPlayers;
     }
 
     // ------------------------------------------------------------------------
@@ -266,12 +274,12 @@ namespace BrnGameState
     // ------------------------------------------------------------------------
     bool ScoringSystem::IsBlueTeamEliminated() const
     {
-        for (s32 liSlot = 0; liSlot < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liSlot)
+        for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0; leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leActiveRaceCarIndex++)
         {
-            const CarData* lpCar = GetCarData(static_cast<EActiveRaceCarIndex>(liSlot));
-            if (lpCar &&
-                lpCar->GetTeam() == GameStateModuleIO::E_PLAYER_TEAM_BLUE_TEAM &&
-                !lpCar->GetScoreData()->GetEliminated())
+            const CarData* lpCarData = GetCarData(leActiveRaceCarIndex);
+            if (lpCarData &&
+                lpCarData->GetTeam() == GameStateModuleIO::E_PLAYER_TEAM_BLUE_TEAM &&
+                !lpCarData->GetScoreData()->GetEliminated())
             {
                 return false;
             }
@@ -367,37 +375,37 @@ namespace BrnGameState
     // output interface. Two passes, mirroring the X360 body:
     //   1) Clear every slot's car id to 0 (CarData +0x128 == CarData::mCarId,
     //      written as a full 64-bit zero by the `std r29`/r29==0 store).
-    //   2) For each car currently in the race (maCarsInTheRace[0 .. GetCount()-1]),
+    //   2) For each car currently in the race (maCarsInTheRace[0 .. GetLength()-1]),
     //      take that entry's active-race-car index, look up its CarData, and -- when
     //      the slot exists -- stamp lpOutput->GetCarModelId(activeIndex) into mCarId.
-    // The X360 "Array used before Construct/Clear" guard is reproduced implicitly by
-    // going through the Array<> accessors (GetCount()/operator[]).
+    // The X360 "Array used before Construct/Clear" guard is the one inside Array::GetLength
+    // (CgsArray.h line 336), inlined at the head of pass 2.
     // ------------------------------------------------------------------------
     void ScoringSystem::StoreCarIds(const ActiveRaceCarOutputInterface* lpOutput)
     {
-        CGS_ASSERT(lpOutput != 0, "lpOutput");
+        // DWARF's locals (BrnScoringSystem.cpp:1976-1991): the slot walk clears every record's car id
+        // through the range-asserting operator++, then luNumCars (a uint8_t) bounds the pass that
+        // stamps the model id of each car in the race.
+        CarData* lpCarData;
+        EActiveRaceCarIndex leActiveRaceCarIndex;
 
-        // Pass 1: clear the car id on every per-car record that exists.
-        for (s32 liSlot = 0; liSlot < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liSlot)
+        for (leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0; leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leActiveRaceCarIndex++)
         {
-            CarData* lpCar = GetCarData(static_cast<EActiveRaceCarIndex>(liSlot));
-            if (lpCar)
+            lpCarData = GetCarData(leActiveRaceCarIndex);
+            if (lpCarData)
             {
-                lpCar->SetCarID(0);
+                lpCarData->SetCarID(0);
             }
         }
 
-        // Pass 2: stamp the live car-model id onto each car currently in the race.
-        const s32 liNumCarsInRace = lpOutput->maCarsInTheRace.GetCount();
-        for (s32 liEntry = 0; liEntry < liNumCarsInRace; ++liEntry)
+        const u8 luNumCars = static_cast<u8>(lpOutput->maCarsInTheRace.GetLength());
+        for (u8 luCarIndex = 0; luCarIndex < luNumCars; ++luCarIndex)
         {
-            const EActiveRaceCarIndex leActiveRaceCarIndex =
-                lpOutput->maCarsInTheRace[liEntry].meActiveRaceCarIndex;
-
-            CarData* lpCar = GetCarData(leActiveRaceCarIndex);
-            if (lpCar)
+            leActiveRaceCarIndex = lpOutput->maCarsInTheRace[luCarIndex].meActiveRaceCarIndex;
+            lpCarData = GetCarData(leActiveRaceCarIndex);
+            if (lpCarData)
             {
-                lpCar->SetCarID(lpOutput->GetCarModelId(leActiveRaceCarIndex));
+                lpCarData->SetCarID(lpOutput->GetCarModelId(leActiveRaceCarIndex));
             }
         }
     }
@@ -444,22 +452,18 @@ namespace BrnGameState
         s32 liBestScore   = 0;
         s32 liLeadingTeam = GameStateModuleIO::E_PLAYER_TEAM_BLUE_TEAM;
 
-        for (s32 liTeam = 0; liTeam < KI_MAX_PLAYER_TEAMS; ++liTeam)
+        for (GameStateModuleIO::EPlayerTeam leEnumIndex = GameStateModuleIO::E_PLAYER_TEAM_NONE;
+             leEnumIndex < GameStateModuleIO::E_PLAYER_TEAM_COUNT; leEnumIndex++)
         {
-            if (liTeam != liTeamToExclude)
+            if (leEnumIndex != liTeamToExclude)
             {
-                const s32 liTeamScore = GetTeamStuntScore(liTeam);
+                const s32 liTeamScore = GetTeamStuntScore(leEnumIndex);
                 if (liTeamScore > liBestScore)
                 {
                     liBestScore   = liTeamScore;
-                    liLeadingTeam = liTeam;
+                    liLeadingTeam = leEnumIndex;
                 }
             }
-
-            CGS_ASSERT_AT(liTeam + 1 <= KI_MAX_PLAYER_TEAMS,
-                "leEnumIndex <= E_PLAYER_TEAM_COUNT",
-                    "..\\..\\..\\GameSource\\GameState/BrnGameStateSharedEnums.h", 112 /* ARTIST 0x82320744 */);
-
         }
 
         return liLeadingTeam;
@@ -502,19 +506,16 @@ namespace BrnGameState
     // ------------------------------------------------------------------------
     BrnNetwork::NetworkPlayerID ScoringSystem::GetFirstTeamPlayer(s32 liTeam) const
     {
-        for (s32 liSlot = 0; liSlot < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liSlot)
+        for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0; leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leActiveRaceCarIndex++)
         {
-            const CarData* lpCar = GetCarData(static_cast<EActiveRaceCarIndex>(liSlot));
-            if (lpCar && static_cast<s32>(lpCar->GetTeam()) == liTeam)
+            const CarData* lpCarData = GetCarData(leActiveRaceCarIndex);
+            if (lpCarData && lpCarData->GetTeam() == liTeam)
             {
-                return lpCar->GetNetworkPlayerID();
+                return lpCarData->GetNetworkPlayerID();
             }
-
-            CGS_ASSERT_AT(liSlot + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                       "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE_BURNOUTCONSTANTS, 39);
         }
 
-        CGS_FAIL("No players in team");
+        CGS_FAIL_STREAM_AT("No players in team: " << liTeam, CGS_ARTIST_FILE_BRNSCORINGSYSTEM, 2660);
         return -1;
     }
 

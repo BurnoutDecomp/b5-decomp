@@ -2338,19 +2338,13 @@ void ModeManager::FinishCurrentMode(GameStateModuleIO::OutputBuffer* lpOutputBuf
         {
             // Console: `addi r3, ss, 0x4D44` (the embedded OnlineStuntRunModeScoring),
             //          `mr r4, ss`, `lwz r5, 0x4EE8(ss)` @0x8234BD20..0x8234BD28.
-            // [x] WITHDRAWN 2026-08-26 (fix round) -- the "THIRD ARGUMENT DROPPED" claim that used
-            // to stand here was WRONG, and the header_request it filed would have corrupted a
-            // correct signature. Re-derived from the CALLEE:
-            // OnlineStuntRunModeScoring::GetWinnerTeam @0x8232F950 saves only r3->r29 (this) and
-            // r4->r28 (0x8232F960/0x8232F96C), seeds r27/r30/r31 = 0, then loops
-            // `mr r5, r28 / mr r4, r31 / mr r3, r29 / bl GetTeamScore` over teams 0..9 with the
-            // assert "leEnumIndex <= E_PLAYER_TEAM_COUNT" (line 0x70) on the iterator. r5 ON ENTRY
-            // IS NEVER READ -- the value it forwards to GetTeamScore is r28, i.e. its own r4. IDA's
-            // own prototype for it is `(int a1, int a2)`. So `lwz r5, 0x4EE8(r30)` at the call site
-            // is a DEAD LOAD, and the committed 2-arg
-            // `s32 GetWinnerTeam(const ScoringSystem*) const` is correct and complete.
+            // The scorer's second argument is the active-car count (ss+0x4EE8, muCarsInCurrentMode):
+            // GetWinnerTeam @0x8232F950 never reads r5 (it forwards its own r4 to GetTeamScore), but each
+            // of its three callers (this one, UpdatePlayerPoints 0x82338BA8 through its own count
+            // argument, OnlineStuntRunMode::ShouldFinish 0x8233A44C) passes it, so the source
+            // signature carries the unused second parameter.
             const s32 liWinnerTeam =
-                mScoringSystem.GetOnlineStuntRunScorer()->GetWinnerTeam(&mScoringSystem);
+                mScoringSystem.GetOnlineStuntRunScorer()->GetWinnerTeam(&mScoringSystem, mScoringSystem.GetNumberOfActiveCars());
 
             lbAttemptSucceeded =
                 (static_cast<s32>(mScoringSystem.GetPlayerTeam(lePlayerRaceCarIndex)) == liWinnerTeam);

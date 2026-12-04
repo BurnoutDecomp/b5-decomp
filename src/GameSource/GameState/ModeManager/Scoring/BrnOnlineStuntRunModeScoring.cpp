@@ -5,6 +5,7 @@
 #include "GameSource/GameState/BrnGameStateSharedIO.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Core/X360/CgsCoreX360.h" // CgsCore::MemSet (ARTIST calls XMemSet)
 
 #include <stdlib.h> // qsort
 
@@ -74,12 +75,13 @@ s32 OnlineStuntRunModeScoring::GetNumPlayersOnTeam(s32 liTeam, const ScoringSyst
 // returns the leading team -- the first team that reaches the running maximum score. With no scoring
 // team the default leader is team 0. Called by UpdatePlayerPoints (to flag the winning team on each
 // car row) and by the mode's finish logic (ShouldFinish / ModeManager::FinishCurrentMode).
-s32 OnlineStuntRunModeScoring::GetWinnerTeam(const ScoringSystem* lpScoringSystem) const
+s32 OnlineStuntRunModeScoring::GetWinnerTeam(const ScoringSystem* lpScoringSystem, s32 liNumberOfCars) const
 {
     s32 liWinningTeam = 0;
     s32 liBestScore   = 0;
 
-    for (s32 leEnumIndex = 0; leEnumIndex < KI_MAX_PLAYER_TEAMS; ++leEnumIndex)
+    for (GameStateModuleIO::EPlayerTeam leEnumIndex = GameStateModuleIO::E_PLAYER_TEAM_NONE;
+         leEnumIndex < GameStateModuleIO::E_PLAYER_TEAM_COUNT; leEnumIndex++)
     {
         const s32 liTeamScore = GetTeamScore(leEnumIndex, lpScoringSystem);
         if (liTeamScore > liBestScore)
@@ -87,9 +89,6 @@ s32 OnlineStuntRunModeScoring::GetWinnerTeam(const ScoringSystem* lpScoringSyste
             liWinningTeam = leEnumIndex;
             liBestScore   = liTeamScore;
         }
-
-        CGS_ASSERT(leEnumIndex + 1 <= KI_MAX_PLAYER_TEAMS,
-                   "leEnumIndex <= E_PLAYER_TEAM_COUNT");
     }
 
     return liWinningTeam;
@@ -131,32 +130,28 @@ s32 OnlineStuntRunModeScoring::GetTeamScore(s32 liTeam, const ScoringSystem* lpS
 // (E_ACTIVE_RACE_CAR_INDEX_COUNT == 8) fire as the X360 build had them (never early-return).
 void OnlineStuntRunModeScoring::UpdatePlayerPoints(ScoringSystem* lpScoringSystem, s32 liNumberOfCars)
 {
-    const s32 liWinningTeam = GetWinnerTeam(lpScoringSystem);
+    const s32 liWinningTeam = GetWinnerTeam(lpScoringSystem, liNumberOfCars);
 
     // ---- (1) gather one sortable row per active race car ----
     PlayerSortData laPlayerData[E_ACTIVE_RACE_CAR_INDEX_COUNT];
 
-    for (s32 liIndex = 0; liIndex < liNumberOfCars; ++liIndex)
+    for (EActiveRaceCarIndex leEnumIndex = E_ACTIVE_RACE_CAR_INDEX_0; static_cast<s32>(leEnumIndex) < liNumberOfCars; leEnumIndex++)
     {
-        const EActiveRaceCarIndex leSlot = static_cast<EActiveRaceCarIndex>(liIndex);
-        CarData* lpCarData = lpScoringSystem->GetCarData(leSlot);
+        CarData* lpCarData = lpScoringSystem->GetCarData(leEnumIndex);
         const GameStateModuleIO::CarScoreData* lpScore = lpCarData->GetScoreData();
 
-        PlayerSortData& lRow = laPlayerData[liIndex];
-        lRow.miRaceCarIndex  = liIndex;
-        lRow.mbOnWinningTeam = (static_cast<s32>(lpCarData->GetTeam()) == liWinningTeam);
-        lRow.miScore         = lpScore->GetOnlineStuntScore();
-        lRow.mbDisconnected  = lpScore->GetDisconnected();
-
-        CGS_ASSERT(liIndex + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                   "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT");
+        laPlayerData[leEnumIndex].miRaceCarIndex  = leEnumIndex;
+        laPlayerData[leEnumIndex].mbOnWinningTeam = (static_cast<s32>(lpCarData->GetTeam()) == liWinningTeam);
+        laPlayerData[leEnumIndex].miScore         = lpScore->GetOnlineStuntScore();
+        laPlayerData[leEnumIndex].mbDisconnected  = lpScore->GetDisconnected();
     }
 
     // ---- (2) team tally: one row per contesting team ----
     TeamSortData laTeamData[KI_MAX_PLAYER_TEAMS];
     s32 liNumContestingTeams = 0;
 
-    for (s32 leTeam = 0; leTeam < KI_MAX_PLAYER_TEAMS; ++leTeam)
+    for (GameStateModuleIO::EPlayerTeam leTeam = GameStateModuleIO::E_PLAYER_TEAM_NONE;
+         leTeam < GameStateModuleIO::E_PLAYER_TEAM_COUNT; leTeam++)
     {
         if (GetNumPlayersOnTeam(leTeam, lpScoringSystem) > 0)
         {
@@ -164,8 +159,6 @@ void OnlineStuntRunModeScoring::UpdatePlayerPoints(ScoringSystem* lpScoringSyste
             laTeamData[liNumContestingTeams].miTeam      = leTeam;
             ++liNumContestingTeams;
         }
-
-        CGS_ASSERT_AT(leTeam + 1 <= KI_MAX_PLAYER_TEAMS, "leEnumIndex <= E_PLAYER_TEAM_COUNT", "..\\..\\..\\GameSource\\GameState/BrnGameStateSharedEnums.h", 112);
     }
 
     qsort(laPlayerData, liNumberOfCars, sizeof(PlayerSortData), Compare);
@@ -173,47 +166,38 @@ void OnlineStuntRunModeScoring::UpdatePlayerPoints(ScoringSystem* lpScoringSyste
 
     // ---- derive a standings rank per team (highest-scoring team ranks highest) ----
     s32 laTeamStandings[KI_MAX_PLAYER_TEAMS];
-    for (s32 li = 0; li < KI_MAX_PLAYER_TEAMS; ++li)
-    {
-        laTeamStandings[li] = 0;
-    }
+    CgsCore::MemSet(laTeamStandings, 0, sizeof(laTeamStandings));
 
-    s32 liRankValue = liNumContestingTeams;
     for (s32 liTeamRank = 0; liTeamRank < liNumContestingTeams; ++liTeamRank)
     {
         const s32 liTeam = laTeamData[liTeamRank].miTeam;
         CGS_ASSERT_AT(liTeam >= 0, "lePlayerTeam >= GsmIO::E_PLAYER_TEAM_START", CGS_ARTIST_FILE, 189);
         CGS_ASSERT_AT(liTeam < KI_MAX_PLAYER_TEAMS, "lePlayerTeam < GsmIO::E_PLAYER_TEAM_COUNT", CGS_ARTIST_FILE, 190);
-        laTeamStandings[liTeam] = liRankValue;
-        --liRankValue;
+        laTeamStandings[liTeam] = liNumContestingTeams - liTeamRank;
     }
 
     // ---- (3) writeback: online points (team standings rank) + finishing position ----
-    for (s32 liPosition = 0; liPosition < liNumberOfCars; ++liPosition)
+    for (EActiveRaceCarIndex leEnumIndex = E_ACTIVE_RACE_CAR_INDEX_0; static_cast<s32>(leEnumIndex) < liNumberOfCars; leEnumIndex++)
     {
-        const PlayerSortData& lRow = laPlayerData[liPosition];
+        const PlayerSortData& lRow = laPlayerData[leEnumIndex];
         CarData* lpCarData = lpScoringSystem->GetCarData(static_cast<EActiveRaceCarIndex>(lRow.miRaceCarIndex));
         CGS_ASSERT_AT(lpCarData, "lpCarData", CGS_ARTIST_FILE, 202);
         GameStateModuleIO::CarScoreData* lpScore = lpCarData->GetScoreData();
         CGS_ASSERT_AT(lpScore, "lpCarScoreData", CGS_ARTIST_FILE, 203);
 
-        if (lRow.mbDisconnected)
+        if (!lRow.mbDisconnected)
         {
-            lpScore->SetOnlineRacePoints(0);
+            CGS_ASSERT_AT(lpCarData->GetTeam() >= 0, "lpCarData->GetTeam() >= GsmIO::E_PLAYER_TEAM_START", CGS_ARTIST_FILE, 208);
+            CGS_ASSERT_AT(lpCarData->GetTeam() < KI_MAX_PLAYER_TEAMS, "lpCarData->GetTeam() < GsmIO::E_PLAYER_TEAM_COUNT", CGS_ARTIST_FILE, 209);
+            lpScore->SetOnlineRacePoints(laTeamStandings[lpCarData->GetTeam()]);
         }
         else
         {
-            const s32 liTeam = static_cast<s32>(lpCarData->GetTeam());
-            CGS_ASSERT_AT(liTeam >= 0, "lpCarData->GetTeam() >= GsmIO::E_PLAYER_TEAM_START", CGS_ARTIST_FILE, 208);
-            CGS_ASSERT_AT(liTeam < KI_MAX_PLAYER_TEAMS, "lpCarData->GetTeam() < GsmIO::E_PLAYER_TEAM_COUNT", CGS_ARTIST_FILE, 209);
-            lpScore->SetOnlineRacePoints(laTeamStandings[liTeam]);
+            lpScore->SetOnlineRacePoints(0);
         }
 
-        SetPlayerPosition(lRow.miRaceCarIndex, liPosition);
-        lpScore->SetOnlineFinishPosition(liPosition);
-
-        CGS_ASSERT(liPosition + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                   "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT");
+        SetPlayerPosition(lRow.miRaceCarIndex, leEnumIndex);
+        lpScore->SetOnlineFinishPosition(leEnumIndex);
     }
 }
 
