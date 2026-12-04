@@ -213,7 +213,7 @@ namespace BrnGui
     }
 
     // ------------------------------------------------------------ Construct
-    void GuiNetworkRouteInfo::Construct(const char* lpacName, s32 leMapType,
+    void GuiNetworkRouteInfo::Construct(const char* lpacName, GuiEventRenderMainMap::EMapType leMapType,
                                         CgsGui::StateInterface* lpStateInterface,
                                         const char* lpacParentName)
     {

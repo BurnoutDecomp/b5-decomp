@@ -146,7 +146,7 @@ void Video::Update()
 // Unbind the apt movie (PlayAptMovie with the empty name, level 3) and stop listening.
 void Video::OnLeave()
 {
-    mpStateInterface->PlayAptMovie(KPC_NO_MOVIE_NAME, KI_MOVIE_LEVEL);
+    mpStateInterface->PlayAptMovie("", KI_MOVIE_LEVEL);
     mpStateInterface->UnRegisterForEvents(maiEventToObserve, miNumEventsObserved);
 }
 }

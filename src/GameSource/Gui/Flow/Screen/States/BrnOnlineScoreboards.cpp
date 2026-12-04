@@ -1217,16 +1217,6 @@ namespace BrnGui
 
     namespace
     {
-        // ---- in-queue payload view: GuiEventControllerInputPressed (in-queue id 6) -----
-        // The GUI in-queue hands each handler a HEADER-STRIPPED payload, so the record starts
-        // at the pad id and the pressed-button id is the second word (X360 `lwz r11, 4(r27)`).
-        // DWARF names the parameter of this handler `const GuiEventControllerInputPressed*`;
-        // that type has no committed home yet, so the two words it carries are viewed locally.
-        struct ControllerInputPayload_OnlineScoreboards : public CgsModule::Event
-        {
-            s32 miPadId;     // +0x00
-            s32 miButtonId;  // +0x04
-        };
 
         // ---- the EGameInputActions this screen answers to in table mode ----------------
         // The X360 body is a 12-entry jump table biased by 0x29, of which only these four
@@ -1257,8 +1247,8 @@ namespace BrnGui
         // that is lowered to the static text. Non-fatal: the body reads the event either way.
         CGS_ASSERT_STREAM_AT(lpEvent, "Invalid event sent to OnlineScoreboards::HandleControllerInput", CGS_ARTIST_FILE, 761);
 
-        const ControllerInputPayload_OnlineScoreboards* lpControllerEvent =
-            reinterpret_cast<const ControllerInputPayload_OnlineScoreboards*>(lpEvent);
+        const CgsGui::GuiEventControllerInputPressed* lpControllerEvent =
+            reinterpret_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
 
         switch (lpControllerEvent->miButtonId)
         {
@@ -1414,12 +1404,6 @@ namespace BrnGui
         // One leaderboard name in the response lists (31 chars including the terminator).
         const s32 KI_LIST_NAME_LENGTH = 31;
 
-        // Controller event payload: the action id rides in the second word.
-        struct ControllerButtonPayload_OnlineScoreboards : public CgsModule::Event
-        {
-            s32 miDevice;     // +0x00
-            s32 miButtonId;   // +0x04
-        };
 
         // Event payload views (the queue hands out header-stripped payloads).
         struct GuiEventScoreboardResponseCategoryPayload : public CgsModule::Event
@@ -1627,7 +1611,7 @@ namespace BrnGui
     {
         CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid event sent to OnlineScoreboards::HandleControllerInput", CGS_ARTIST_FILE, 872);
 
-        const s32 leAction = static_cast<const ControllerButtonPayload_OnlineScoreboards*>(lpEvent)->miButtonId;
+        const s32 leAction = static_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent)->miButtonId;
 
         switch (leAction)
         {

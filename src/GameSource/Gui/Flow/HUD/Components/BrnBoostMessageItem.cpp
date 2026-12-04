@@ -1,4 +1,5 @@
 #include "GameSource/Gui/Flow/HUD/Components/BrnBoostMessageItem.h"
+#include "GameShared/GameClasses/Language/CgsLanguageManager.h"   // CgsLanguage::LanguageManager::E_FORMAT_INTEGER
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                                   // CGS_ASSERT
 #include "GameSource/Gui/Flapt/BrnFlaptFileRef.h"                                    // BrnFlapt::FileRef
@@ -12,8 +13,8 @@
 //   Construct @0x82411A18   Prepare @0x82420050   SetText @0x82411B00
 //   SetTransition @0x82420158                     UpdateBoostType @0x82411BD0
 
-static const char KAC_ARTIST_ASSERT_FILE_BoostMessageItem[] =
-    "..\\..\\..\\GameSource\\Gui/Flow/HUD/Components/BrnBoostMessageItem.cpp";
+
+#define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/HUD/Components/BrnBoostMessageItem.cpp"
 
 namespace BrnGui
 {
@@ -176,11 +177,11 @@ void BoostMessageItem::SetText(const char* lpcText, s32 liBoostAmount)
 {
     CGS_ASSERT_STREAM_AT(lpcText != 0, "Invalid text pointer", CGS_ARTIST_BRNBOOSTMESSAGEITEM_FILE, 179);   // :179 (streamed; folded)
 
-    if (liBoostAmount >= 0)
-        mMessageText.SetLocalisedText(lpcText, KI_STRING_ID_LOOKUP,
-                                           liBoostAmount, KI_FORMAT_INTEGER);   // @0x8246D2B0
-    else
+    if (liBoostAmount < 0)
         mMessageText.SetLocalisedText(lpcText, KI_STRING_ID_LOOKUP);
+    else
+        mMessageText.SetLocalisedText(lpcText, KI_STRING_ID_LOOKUP,
+                                           liBoostAmount, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);   // @0x8246D2B0
 }
 
 
@@ -264,10 +265,10 @@ void BoostMessageItem::SetTransition(u32 luTransition, s32 leBoostType)
 void BoostMessageItem::UpdateBoostType(s32 leBoostType)
 {
     CGS_ASSERT_AT(leBoostType >= -1,
-        "leBoostType >= BrnWorld::E_BOOST_TYPE_NONE", KAC_ARTIST_ASSERT_FILE_BoostMessageItem, 268 /* ARTIST 0x82411BFC */);   // :268 (non-gating)
+        "leBoostType >= BrnWorld::E_BOOST_TYPE_NONE", CGS_ARTIST_FILE, 268 /* ARTIST 0x82411BFC */);   // :268 (non-gating)
 
     CGS_ASSERT_AT(leBoostType < 3,
-        "leBoostType < BrnWorld::E_BOOST_TYPE_COUNT", KAC_ARTIST_ASSERT_FILE_BoostMessageItem, 269 /* ARTIST 0x82411C20 */);   // :269 (non-gating)
+        "leBoostType < BrnWorld::E_BOOST_TYPE_COUNT", CGS_ARTIST_FILE, 269 /* ARTIST 0x82411C20 */);   // :269 (non-gating)
 
 
     if (leBoostType != -1 && leBoostType != meCurrentBoostType)
@@ -278,3 +279,5 @@ void BoostMessageItem::UpdateBoostType(s32 leBoostType)
 }
 
 }
+
+#undef CGS_ARTIST_FILE

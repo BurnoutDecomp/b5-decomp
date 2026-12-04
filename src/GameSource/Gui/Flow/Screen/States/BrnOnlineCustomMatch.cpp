@@ -34,6 +34,7 @@
 
 // the union of the BrnOnlineCustomMatch_w*.cpp partfiles' #include lines, first occurrence wins, mount order (2026-09-15)
 #include "GameSource/Gui/Flow/Screen/States/BrnOnlineCustomMatch.h"
+#include "GameShared/GameClasses/Gui/CgsGuiEventTypeDefs.h"   // CgsGui::GuiEventControllerInputPressed
 #include "GameShared/GameClasses/Gui/CgsGuiEvent.h"                       // CgsGui::GuiEvent<N>
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiComponent.h"       // AddOutputAptViewState
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiStateInterface.h"  // StateInterface / the out-queue
@@ -364,15 +365,6 @@ namespace BrnGui
         const s32 KI_SEARCH_ROW_GAME_MODE = 0;
         const s32 KI_SEARCH_ROW_OPPONENTS = 1;
 
-        // ---- in-queue payload view -----------------------------------------------------
-        // The state in-queue hands handlers the HEADER-STRIPPED payload; this handler reads
-        // only the second word (`lwz r11, 4(r25)` at 0x82497368). Same view the wave-I
-        // siblings carry for CgsGui::GuiEventControllerInput*.
-        struct ControllerButtonPayload_OnlineCustomMatch : public CgsModule::Event
-        {
-            s32 miPadId;      // +0x00
-            s32 miButtonId;   // +0x04 (the input action id)
-        };
     }
 
     // ================================================================================
@@ -387,8 +379,8 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT(lpEvent != 0,
     "Invalid event sent to OnlineCustomMatch::HandleControllerInputSelectParams", CGS_ARTIST_FILE, 551);   // cpp:551
 
-        const ControllerButtonPayload_OnlineCustomMatch* lpInput =
-            reinterpret_cast<const ControllerButtonPayload_OnlineCustomMatch*>(lpEvent);
+        const CgsGui::GuiEventControllerInputPressed* lpInput =
+            reinterpret_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
 
         switch (lpInput->miButtonId)
         {
@@ -1090,7 +1082,7 @@ namespace BrnGui
         // names the row E_OK_BUTTON_OK. FLAG: the enum itself is not in the recovered DWARF
         // slice, so the value is carried as a named constant rather than an invented enum.
 
-// (fold: an identical definition of ControllerButtonPayload_OnlineCustomMatch was dropped here -- this TU defines it once, above)
+// (fold: an identical definition of CgsGui::GuiEventControllerInputPressed was dropped here -- this TU defines it once, above)
     }
 
     // ================================================================================
@@ -1106,8 +1098,8 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT(lpEvent != 0,
     "Invalid event sent to OnlineCustomMatch::HandleControllerInputNoGames", CGS_ARTIST_FILE, 738);   // cpp:738
 
-        const ControllerButtonPayload_OnlineCustomMatch* lpInput =
-            reinterpret_cast<const ControllerButtonPayload_OnlineCustomMatch*>(lpEvent);
+        const CgsGui::GuiEventControllerInputPressed* lpInput =
+            reinterpret_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
 
         switch (lpInput->miButtonId)
         {
@@ -1217,8 +1209,8 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT(lpEvent != 0,
     "Invalid event sent to OnlineCustomMatch::HandleControllerInputNoGamesInGame", CGS_ARTIST_FILE, 830);   // cpp:830
 
-        const ControllerButtonPayload_OnlineCustomMatch* lpInput =
-            reinterpret_cast<const ControllerButtonPayload_OnlineCustomMatch*>(lpEvent);
+        const CgsGui::GuiEventControllerInputPressed* lpInput =
+            reinterpret_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
 
         switch (lpInput->miButtonId)
         {
@@ -1328,17 +1320,6 @@ namespace BrnGui
         // (The join record is BrnGui::GuiEventNetworkCustomMatchJoin, OutputGuiEvent
         // instantiation @0x82493C48: { 4, 255, 12 } + the game index, channel 40, 16 bytes.)
 
-        // OutputGuiEvent<BrnGui::GuiOverlayRequest> (instantiation @0x82436BE0): the record is
-        // { 288, 184, 16, <pad>, the 288-byte request }, channel 40, 304 bytes -- the same
-        // wire BrnCarSelectMain_wG_02.cpp builds for its overlay posts.
-        struct GuiOverlayRequestWire_OnlineCustomMatch
-        {
-            GuiOverlayRequest mRequest;   // the OutputGuiEvent payload
-
-            GuiOverlayRequestWire_OnlineCustomMatch()
-            {
-            }
-        };
 
         // The overlay the join path raises while the network match is being entered.
     }
@@ -1361,8 +1342,8 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT(lpEvent != 0,
     "Invalid event sent to OnlineCustomMatch::HandleControllerInputSelectGame", CGS_ARTIST_FILE, 634);   // cpp:634
 
-        const ControllerButtonPayload_OnlineCustomMatch* lpInput =
-            reinterpret_cast<const ControllerButtonPayload_OnlineCustomMatch*>(lpEvent);
+        const CgsGui::GuiEventControllerInputPressed* lpInput =
+            reinterpret_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
 
         switch (lpInput->miButtonId)
         {
@@ -1379,9 +1360,9 @@ namespace BrnGui
                 mpStateInterface->OutputGuiEvent(lJoin);                      // X360 record size 16
 
                 // Raise the "entering game" overlay over the top of the list.
-                GuiOverlayRequestWire_OnlineCustomMatch lRequest;
-                lRequest.mRequest.Construct("CNOnlEntGame");
-                mpStateInterface->OutputGuiEvent(lRequest.mRequest);                   // X360 record size 304
+                GuiOverlayRequest lRequest;
+                lRequest.Construct("CNOnlEntGame");
+                mpStateInterface->OutputGuiEvent(lRequest);                   // X360 record size 304
 
                 // The X360 stores the sub-state BEFORE the ShowMessage call
                 // (`stw r10, 0x38(r31)` at 0x824976BC, `bl` at 0x824976C0) -- keep the order.
@@ -1567,7 +1548,7 @@ namespace BrnGui
         // Take down the "entering game" wait overlay.
         GuiOverlayWaitFinishRequestWire lRequest("CNOnlEntGame");
 
-        mpStateInterface->OutputGuiEvent(lRequest.mRequest);   // X360 record size 24
+        mpStateInterface->OutputGuiEvent(lRequest);   // X360 record size 24
 
         // ...and put the screen back to where it started.
         ShowInitialScreen();
@@ -1855,7 +1836,7 @@ namespace BrnGui
             }
 
             GuiTickerCustomMessageWire lTicker;
-            lTicker.mMessage.AddString(lpacTickerText, KI_TICKER_STRING_TYPE);
+            lTicker.mMessage.AddString(lpacTickerText, GuiEventTickerCustomMessage::E_STRINGTYPE_STRINGID);
 
             mpStateInterface->OutputGuiEvent(lTicker);   // X360 record size 0x824
         }
@@ -2104,8 +2085,8 @@ namespace BrnGui
 
         // The search-parameter toggles (3 rows == the group's TI_SIZE) and the two-button
         // message prompt. Both take (no parent name, invalid apt id).
-        mSearchParms.Construct(KAC_SEARCH_PARAMS_COMPONENT, mpStateInterface, 3, 0, KU_INVALID_APT_ID);
-        mMessageButtons.Construct(KAC_MESSAGE_BUTTONS_COMPONENT, mpStateInterface, 2, 0, KU_INVALID_APT_ID);
+        mSearchParms.Construct(KAC_SEARCH_PARAMS_COMPONENT, mpStateInterface, 3, 0, SelectableGroup::KU64_NO_ID);
+        mMessageButtons.Construct(KAC_MESSAGE_BUTTONS_COMPONENT, mpStateInterface, 2, 0, SelectableGroup::KU64_NO_ID);
 
         mMessageText.Construct(KAC_MESSAGE_TEXT_COMPONENT, mpStateInterface, 0);
 
@@ -2203,7 +2184,7 @@ namespace BrnGui
         // be built over them. The trailing pair is (no parent name, invalid apt id).
         mTable.Construct(macTableName, mpStateInterface, "Cell",
                          maapTableCellComponentPtrs, maTableRowComponentTypes,
-                         miTableNumRows, miTableNumColumns, 0, KU_INVALID_APT_ID);
+                         miTableNumRows, miTableNumColumns, 0, SelectableGroup::KU64_NO_ID);
 
         // ---- the search state the screen re-enters with ---------------------------------
         // ShowInitialScreen / HandleControllerInputSelectParams overwrite all four before
@@ -2334,7 +2315,7 @@ namespace BrnGui
 
         // The X360 inlines StateInterface::PlayAptMovie here (record { 8, 18, 12, name,
         // level } on channel 41, 20 bytes). An empty name at level 3 is "clear level 3".
-        mpStateInterface->PlayAptMovie(KAC_EMPTY, KI_APT_MOVIE_LEVEL);
+        mpStateInterface->PlayAptMovie("", KI_APT_MOVIE_LEVEL);
 
         // Stop any custom-match search still in flight.
         GuiEventNetworkCancelSearch lCancelSearch;
@@ -2391,7 +2372,7 @@ namespace BrnGui
 
                 // Take down the "entering game" wait overlay, then advance the flow.
                 GuiOverlayWaitFinishRequestWire lRequest("CNOnlEntGame");
-                mpStateInterface->OutputGuiEvent(lRequest.mRequest);   // X360 record size 24
+                mpStateInterface->OutputGuiEvent(lRequest);   // X360 record size 24
 
                 SendStateEvent("ADVANCE");
                 break;

@@ -22,6 +22,8 @@
 // for the layout proof and the vtable slot map.
 // ===================================================================================
 #include "GameSource/Gui/Flow/Screen/States/BrnCarSelectVehicle.h"
+#include "GameSource/Gui/BrnGuiDemangledEventTypes.h"   // GuiEventTickerClearMessages / GuiEventTickerCustomMessage
+#include "GameShared/GameClasses/Gui/CgsGuiEventTypeDefs.h"   // CgsGui::GuiEventControllerInputPressed
 
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"                        // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsID.h"                            // CgsIDCompress
@@ -564,15 +566,6 @@ namespace BrnGui
             "$CARTYPE_STUNTS",      // E_CARTYPE_STUNTS
         };
 
-        // The two-flag ticker command SetupComponents posts as id 536:
-        // { 2, 536, 12, u8 1, u8 0 } on channel 40, 16 bytes.
-        struct GuiTickerFlagsWire536_CarSelectVehicle : public CgsGui::GuiEvent<536>
-        {
-            u8 mbFlagA;   // +0x0C
-            u8 mbFlagB;   // +0x0D
-            GuiTickerFlagsWire536_CarSelectVehicle()
-                : mbFlagA(1), mbFlagB(0) {}
-        };
     }
 
     // ================================================================================
@@ -653,7 +646,9 @@ namespace BrnGui
         // artefact; the base is the cache.
         if (mpGuiCache->GetCarSelectTransitionAlreadyShown())
         {
-            GuiTickerFlagsWire536_CarSelectVehicle lTickerFlags;
+            GuiEventTickerClearMessages lTickerFlags;
+            lTickerFlags.mbForceFadeOut = true;
+            lTickerFlags.mbDeleteChallengeMessages = false;
             mpStateInterface->OutputGuiEvent(lTickerFlags);
         }
         else
@@ -1139,20 +1134,7 @@ namespace BrnGui
 
         // ---- in-queue payload views (the queue delivers the HEADER-STRIPPED payload) ----
 
-        // CgsGui::GuiEventControllerInputDown / ...Pressed / ...Released, minus the header.
-        struct ControllerButtonPayload_CarSelectVehicle : public CgsModule::Event
-        {
-            s32 miPadId;      // +0x00
-            s32 miButtonId;   // +0x04 (EGameInputActions)
-        };
 
-        // CgsGui::GuiEventControllerAxis, minus the header.
-        struct ControllerAxisPayload : public CgsModule::Event
-        {
-            s32 miAxis;       // +0x00 (this screen only reacts to axis 0)
-            f32 mfXAxis;      // +0x04
-            f32 mfYAxis;      // +0x08
-        };
 
         // Event 412 (GuiCarSelectionEvent). The transport is a
         // CgsContainers::Array<s64,128> (elements @+0x000, count @+0x400 -- see
@@ -1170,20 +1152,6 @@ namespace BrnGui
             s32   miNumCarsUnlocked;    // +0x428
         };
 
-        // Event 244 (GuiEventNetworkLobbyPlayerList). The queue delivers the RAW record --
-        // AddGuiEvent<GuiEventNetworkLobbyPlayerList> @0x823CF4C8 hands VariableEventQueue::
-        // AddEvent the record with its id 244 and length 456 passed out-of-band, so there is
-        // no CgsGui::GuiEvent header on this path. The 456 bytes are the eight lobby rows then
-        // the live count (X360 `lwz r11, 0x1C0(record)` == 8 * 56). Row fields come from the
-        // record's real home, BrnNetworkModuleOnlineLobbyPlayerStatusInterface.h -- no forked
-        // layout here. Identical view to the sibling consumers, BrnCarSelectLivery_wJ_01.cpp:31
-        // and BrnOnlineGameRoomPlayerInfo_wH_15.cpp:60.
-        struct GuiEventNetworkLobbyPlayerListPayload_CarSelectVehicle
-        {
-            BrnNetwork::BrnNetworkModuleIO::LobbyPlayerStatusData
-                maPlayers[CarSelectOnlinePlayerList::KI_MAX_PLAYERS];   // +0x000
-            s32 miNumPlayers;                                           // X360 +0x1C0 (448)
-        };
 
         // The lobby vehicle-choice mode HandleLobbyPlayerList's host arm runs on
         // (X360 `lwzx r11, mpGuiCache, 0xA9C8 ; cmplwi cr6, r11, 1`): the host picks one car
@@ -1194,24 +1162,8 @@ namespace BrnGui
 
         // ---- out-queue wire records -------------------------------------------------
 
-        // The "activate car select" record HandleLobbyPlayerList's non-host arm posts:
-        // { 8, 192, 12, 2, 2 }, channel 40, 20 bytes. Same wire shape (and the same reason for
-        // building it by hand rather than through StateInterface::OutputGuiEvent) as
-        // BrnCarSelectMain_wG_01.cpp's GuiEventActivateCarSelect20_CarSelectVehicle -- see the call site.
-        // The two payload words are (ACTION, TYPE), recovered from the consumer
-        // GameStateModule::ProcessGameEvents @0x823A0A18 case 94.
-        struct GuiEventActivateCarSelect20_CarSelectVehicle : public CgsGui::GuiEvent<192>
-        {
-            u32 muWord0;   // +0x0C -- the ACTION
-            u32 muWord1;   // +0x10 -- the TYPE (2 == E_CAR_SELECT_TYPE_ONLINE_EVENT_START)
-
-            GuiEventActivateCarSelect20_CarSelectVehicle(u32 luWord0, u32 luWord1)
-                : muWord0(luWord0), muWord1(luWord1) {}
-            GuiEventActivateCarSelect20_CarSelectVehicle() {}
-        };
 
         // The "clear the ticker" command: { 2, 536, 12, u8 1, u8 0 }, channel 40, 16 bytes.
-        // GuiTickerFlagsWire536_CarSelectVehicle is declared above in this translation unit.
 
 
 
@@ -1219,54 +1171,7 @@ namespace BrnGui
 
 
 
-        // The custom ticker message payload (0x818 bytes). Layout recovered store-for-store
-        // from BrnGui::GuiEventTickerCustomMessage::AddString @0x823A6940, whose asserts bake
-        // "GameSource/Gui/BrnGuiEventTypeDefs.h" lines 390/391/392:
-        //   +0x000  s32  maiStringTypes[4]            (`stwx r28, mi8NumStrings*4, this`)
-        //   +0x010  char maacStrings[4][512]          (`strncpy(this + (n << 9) + 0x10, s, 512)`)
-        //   +0x810  s8   mi8NumStrings                (`lbz/extsb`, bounded < 4)
-        //   +0x811..+0x814  four flag bytes SetTicker seeds { 0, 0, 1, 0 }
-        // Kept TU-LOCAL rather than promoted into BrnGuiEventTypeDefs.h: the type already
-        // has an opaque twin in BrnGuiDemangledEventTypes.h (`GuiEvent<537>` + a 2060-byte
-        // blob) and the two headers are mutually exclusive by construction, so a second
-        // definition would be a live ODR fork.
-        struct GuiTickerCustomMessagePayload_CarSelectVehicle
-        {
 
-            s32  maiStringTypes[KI_MAX_NUM_STRINGS];                       // +0x000
-            char maacStrings[KI_MAX_NUM_STRINGS][KI_MAX_STRING_LENGTH];    // +0x010
-            s8   mi8NumStrings;                                            // +0x810
-            // FLAG: four flag bytes at +0x811..+0x814 whose roles are not recovered; the only
-            // observed producer (SetTicker) seeds them { 0, 0, 1, 0 } before AddString.
-            u8   maFlags[4];                                               // +0x811
-            u8   maPad815[3];                                              // +0x815 (sizeof == 0x818)
-
-            // @0x823A6940 -- copy lpString into the next free 512-byte slot and record its
-            // format type. The count is read as a SIGNED byte (X360 `lbz` + `extsb`).
-            void AddString(const char* lpString, s32 liType)
-            {
-                CGS_ASSERT(mi8NumStrings >= 0, "mi8NumStrings >= 0");                   // h:390
-                CGS_ASSERT(mi8NumStrings < KI_MAX_NUM_STRINGS,
-                           "mi8NumStrings < KI_MAX_NUM_STRINGS");                       // h:391
-                CGS_ASSERT(lpString != 0, "lpString");                                  // h:392
-
-                std::strncpy(maacStrings[mi8NumStrings], lpString,
-                             static_cast<size_t>(KI_MAX_STRING_LENGTH));
-                maiStringTypes[mi8NumStrings] = liType;
-                ++mi8NumStrings;
-            }
-        };
-
-        // { 0x818, 537, 12, <the message> }, channel 40, 0x824 bytes.
-        struct GuiTickerCustomMessageWire_CarSelectVehicle : public CgsGui::GuiEvent<537>
-        {
-            GuiTickerCustomMessagePayload_CarSelectVehicle mMessage;   // +0x0C
-            GuiTickerCustomMessageWire_CarSelectVehicle()
-            {
-                std::memset(&mMessage, 0, sizeof(mMessage));
-                mMessage.maFlags[2] = 1;   // the one non-zero seed (+0x813)
-            }
-        };
     }
 
     // ================================================================================
@@ -1290,8 +1195,8 @@ namespace BrnGui
             // A held direction nudges the strip by KC_X_FRAME_CAROUSEL_ADJUST per sample,
             // but only after the press has been seen at least twice (the ref count the
             // PRESSED arm raises), so a single tap does not double-step.
-            const ControllerButtonPayload_CarSelectVehicle* lpInput =
-                reinterpret_cast<const ControllerButtonPayload_CarSelectVehicle*>(lpEvent);
+            const CgsGui::GuiEventControllerInputPressed* lpInput =
+                reinterpret_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
 
             if (lpInput->miButtonId == E_GAMEINPUTACTIONS_GUI_DPAD_LEFT)
             {
@@ -1316,8 +1221,8 @@ namespace BrnGui
 
         case KI_EVENT_CONTROLLER_INPUT_PRESSED:
         {
-            const ControllerButtonPayload_CarSelectVehicle* lpInput =
-                reinterpret_cast<const ControllerButtonPayload_CarSelectVehicle*>(lpEvent);
+            const CgsGui::GuiEventControllerInputPressed* lpInput =
+                reinterpret_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
 
             if (lpInput->miButtonId == E_GAMEINPUTACTIONS_GUI_LEFT)
             {
@@ -1381,8 +1286,8 @@ namespace BrnGui
         {
             // A release stops the strip: either it starts a final decay step (when there is
             // travel left to unwind and the highlight can still move) or it snaps to rest.
-            const ControllerButtonPayload_CarSelectVehicle* lpInput =
-                reinterpret_cast<const ControllerButtonPayload_CarSelectVehicle*>(lpEvent);
+            const CgsGui::GuiEventControllerInputPressed* lpInput =
+                reinterpret_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
 
             switch (lpInput->miButtonId)
             {
@@ -1433,8 +1338,8 @@ namespace BrnGui
 
         case KI_EVENT_CONTROLLER_AXIS:
         {
-            const ControllerAxisPayload* lpAxis =
-                reinterpret_cast<const ControllerAxisPayload*>(lpEvent);
+            const CgsGui::GuiEventControllerAxis* lpAxis =
+                reinterpret_cast<const CgsGui::GuiEventControllerAxis*>(lpEvent);
 
             // Only axis 0 (the left stick's X) drives the carousel.
             if (lpAxis->miAxis != 0)
@@ -1513,7 +1418,9 @@ namespace BrnGui
         // comes from a stand-in producer (shape (b) in BrnCarSelectVehicle.h).
 
         {
-            GuiTickerFlagsWire536_CarSelectVehicle lTickerClear;
+            GuiEventTickerClearMessages lTickerClear;
+            lTickerClear.mbForceFadeOut = true;
+            lTickerClear.mbDeleteChallengeMessages = false;
             mpStateInterface->OutputGuiEvent(lTickerClear);
         }
 
@@ -1522,7 +1429,8 @@ namespace BrnGui
         if (lpVehicleData == 0)
             return;
 
-        GuiTickerCustomMessageWire_CarSelectVehicle lTicker;
+        GuiEventTickerCustomMessage lTicker;
+        lTicker.Construct(false, false, true, false);
 
         // A livery variant advertises its PARENT car's blurb.
         CgsID lBlurbCarId = lCarId;
@@ -1542,7 +1450,7 @@ namespace BrnGui
         // Format type 2 == CgsLanguage::LanguageManager::E_FORMAT_MINUTES_SECONDS_HUNDREDTHS
         // in the parameter-format enum, but the ticker consumer uses the same word as its own
         // string-kind selector; the X360 literal is 2 and it is passed straight through.
-        lTicker.mMessage.AddString(lacBlurbKey, 2);
+        lTicker.AddString(lacBlurbKey, 2);
 
         mpStateInterface->OutputGuiEvent(lTicker);
     }
@@ -1640,8 +1548,8 @@ namespace BrnGui
             return;
         }
 
-        const GuiEventNetworkLobbyPlayerListPayload_CarSelectVehicle* lpPlayerList =
-            reinterpret_cast<const GuiEventNetworkLobbyPlayerListPayload_CarSelectVehicle*>(lpEvent);
+        const GuiEventNetworkLobbyPlayerList* lpPlayerList =
+            reinterpret_cast<const GuiEventNetworkLobbyPlayerList*>(lpEvent);
 
         if (mpGuiCache->GetOnlineHostGameState() == KI_VEHICLE_CHOICE_HOST_PICKS)
         {
@@ -1649,17 +1557,17 @@ namespace BrnGui
             // mpHostStatusData is already set (`lwz 0x4124 ; bne -> the row refresh`).
             if (mpHostStatusData == 0)
             {
-                for (s32 liPlayer = 0; liPlayer < lpPlayerList->miNumPlayers; ++liPlayer)
+                for (s32 liPlayer = 0; liPlayer < lpPlayerList->miNumberOfPlayers; ++liPlayer)
                 {
                     // X360 `lbz r8, 0(r10)` walking row+0x31 with a 56-byte stride.
-                    if (lpPlayerList->maPlayers[liPlayer].mbIsHost)
+                    if (lpPlayerList->maPlayerLobbyInfo[liPlayer].mbIsHost)
                     {
                         // ⚠️ The console stores a pointer INTO THE EVENT RECORD
                         // (`mulli r11, r11, 0x38 ; add r11, r11, <event> ; stw r11, 0x4124`),
                         // not a copy of the row -- so mpHostStatusData is only good for as
                         // long as the queued record is. Reproduced, not "fixed": the member's
                         // only reader is the byte test two statements down, in this same call.
-                        mpHostStatusData = &lpPlayerList->maPlayers[liPlayer];
+                        mpHostStatusData = &lpPlayerList->maPlayerLobbyInfo[liPlayer];
                         break;
                     }
                 }
@@ -1688,10 +1596,10 @@ namespace BrnGui
         // why it is declared here and the sweep has no initialiser. The count is a signed
         // compare and bounds the fill loop on its own, exactly as the console does it.
         s32 liPlayer = 0;
-        for (; liPlayer < lpPlayerList->miNumPlayers; ++liPlayer)
+        for (; liPlayer < lpPlayerList->miNumberOfPlayers; ++liPlayer)
         {
             const BrnNetwork::BrnNetworkModuleIO::LobbyPlayerStatusData& lrPlayer =
-                lpPlayerList->maPlayers[liPlayer];
+                lpPlayerList->maPlayerLobbyInfo[liPlayer];
 
             // A row that is not up yet is shown and named once; the name is only ever
             // fetched on that transition.

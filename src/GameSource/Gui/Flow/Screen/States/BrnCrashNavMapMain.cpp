@@ -127,8 +127,6 @@ namespace BrnGui
         const f32 KF_ACTIVE_LANDMARKS_T = 1.0f;
 
         // The X360 assert-site file string, verbatim (aGamesourceGuiF_xx).
-        const char KAC_ASSERT_FILE_CrashNavMapMain[] =
-            "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnCrashNavMapMain.cpp";
 
         // ---- in-queue payload view --------------------------------------------------
         // Wire id 516. The queue hands the state the HEADER-STRIPPED payload and the

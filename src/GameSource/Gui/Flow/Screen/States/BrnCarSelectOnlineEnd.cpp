@@ -141,7 +141,7 @@ namespace BrnGui
 
         // The console inlines StateInterface::PlayAptMovie here: the empty name at level 3
         // clears the level.
-        mpStateInterface->PlayAptMovie(KAC_EMPTY, KI_APT_MOVIE_LEVEL);
+        mpStateInterface->PlayAptMovie("", KI_APT_MOVIE_LEVEL);
 
         // DWARF local GuiEventActivateCarSelect lActivateEvent (cpp:175).
         GuiEventActivateCarSelect lActivateEvent;

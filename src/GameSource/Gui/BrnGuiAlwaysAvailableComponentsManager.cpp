@@ -70,12 +70,13 @@ namespace BrnGui
 
     namespace
     {
-        const s32 KI_NUM_EVENTS_OBSERVED = 19;   // asm @0x824F37FC: li r5, 0x13
 
         // The movie-clip / component names the X360 binds each always-available component to.
         const char* const KAC_EATRAX_COMPONENT_MOVIE_CLIP        = "EATrax_mc";
         const char* const KAC_ONLINE_NOTIFICATION_COMPONENT_NAME = "OnlineInvite_mc";
     }
+    const s32 AlwaysAvailableComponentsManager::miNumEventsObserved = 19;   // asm @0x824F37FC: li r5, 0x13
+
     const char AlwaysAvailableComponentsManager::KAC_ACHIEVEMENT_POPUP_COMPONENT_NAME[20] = "AchievementPopup_mc";
     const char AlwaysAvailableComponentsManager::KAC_SAVE_ICON_COMPONENT_NAME[12] = "SaveIcon_mc";
     const char AlwaysAvailableComponentsManager::KAC_SHOWTIME_MESSAGE_CPT_NAME[16] = "ShowtimeMsg_cpt";
@@ -132,7 +133,7 @@ namespace BrnGui
 
         case E_PREPARE_REGISTERFOREVENTS:
             mePrepareStage = E_PREPARE_REGISTERFOREVENTS;
-            mStateInterface.RegisterForEvents(maiEventToObserve, KI_NUM_EVENTS_OBSERVED);
+            mStateInterface.RegisterForEvents(maiEventToObserve, miNumEventsObserved);
             // fall through
 
         case E_PREPARE_LOADRESOURCES:

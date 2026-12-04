@@ -30,6 +30,7 @@
 // ============================================================================
 
 #include "GameShared/GameClasses/Graphics/ImmediateMode/CgsImRenderer.h"
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 #include "GameSource/Gui/CustomRenderer/Renderers/BrnCrashNavIconRenderer.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/texturestate.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/CustomRenderer/Renderers/BrnCrashNavIconRenderer.cpp"
@@ -80,16 +81,6 @@ namespace
     // set is); nothing reads them by index, so the order is inert.
     const u32 KU_RESOURCETYPE_TEXTURE = 11u;   // E_GUI_RESOURCETYPE_TEXTURE
 
-    const CgsGui::sResourceTuple KA_RESOURCES_TO_LOAD_CrashNavIconRenderer[6] =
-    {
-        { 204u, static_cast<CgsGui::ResourceRequestTypes>(KU_RESOURCETYPE_TEXTURE) },
-        { 205u, static_cast<CgsGui::ResourceRequestTypes>(KU_RESOURCETYPE_TEXTURE) },
-        { 206u, static_cast<CgsGui::ResourceRequestTypes>(KU_RESOURCETYPE_TEXTURE) },
-        { 203u, static_cast<CgsGui::ResourceRequestTypes>(KU_RESOURCETYPE_TEXTURE) },
-        { 202u, static_cast<CgsGui::ResourceRequestTypes>(KU_RESOURCETYPE_TEXTURE) },
-        { 235u, static_cast<CgsGui::ResourceRequestTypes>(KU_RESOURCETYPE_TEXTURE) },
-    };
-    const u32 KU_NUM_RESOURCES_TO_LOAD_CrashNavIconRenderer = 6u;   // dword_82F25898
 
     // The five texture ids InitResources fetches by literal.
     const u32 KU_TEXTURE_ID_CRASHNAV_ICONS   = 206u;
@@ -125,9 +116,6 @@ namespace
     // -----------------------------------------------------------------------
     enum
     {
-        KI_EVENT_LOAD_NOTIFICATION_CrashNavIconRenderer      = 14,   // 0x00E  adopt the road-sign font
-        KI_EVENT_SET_CACHE_CrashNavIconRenderer              = 64,   // 0x040  latch the GuiCache pointer
-        KI_EVENT_RENDER_MAIN_MAP_CrashNavIconRenderer        = 223,  // 0x0DF  the per-frame map view record
         KI_EVENT_DRAW_EVENT_ICONS       = 554,  // 0x22A  display type + fade + ignore list
         KI_EVENT_FILTER_EVENT_ICONS     = 557,  // 0x22D  game-mode filter
         KI_EVENT_SET_INSPECTED_ICON     = 558,  // 0x22E  the inspected event id
@@ -160,6 +148,16 @@ namespace
         return renderengine::TextureState::Initialize(*lpBacking, lParams);
     }
 }
+CgsGui::sResourceTuple CrashNavIconRenderer::maResourcesToLoad[6] = {
+        { 204u, static_cast<CgsGui::ResourceRequestTypes>(KU_RESOURCETYPE_TEXTURE) },
+        { 205u, static_cast<CgsGui::ResourceRequestTypes>(KU_RESOURCETYPE_TEXTURE) },
+        { 206u, static_cast<CgsGui::ResourceRequestTypes>(KU_RESOURCETYPE_TEXTURE) },
+        { 203u, static_cast<CgsGui::ResourceRequestTypes>(KU_RESOURCETYPE_TEXTURE) },
+        { 202u, static_cast<CgsGui::ResourceRequestTypes>(KU_RESOURCETYPE_TEXTURE) },
+        { 235u, static_cast<CgsGui::ResourceRequestTypes>(KU_RESOURCETYPE_TEXTURE) },
+    };
+u32 CrashNavIconRenderer::muNumResourcesToLoad = 6u;   // dword_82F25898
+
 const f32 CrashNavIconRenderer::KAF_TEXTURE_WIDTH[2] = { 256.0f, 256.0f };   // flt_8205502C
 const f32 CrashNavIconRenderer::KAF_TEXTURE_HEIGHT[2] = { 256.0f, 256.0f };   // flt_82055034
 const f32 CrashNavIconRenderer::KAF_ICON_WIDTH[2] = {  64.0f,  64.0f };   // flt_8205503C
@@ -342,7 +340,7 @@ bool CrashNavIconRenderer::Prepare(CgsGui::GuiEventQueueSmall* lpOutputEventQueu
         // The console tests the cache pointer first and falls through to "not ready" when
         // it is still null -- an assert here would fire every frame before the cache bind.
         if (mpGuiCache != 0 &&
-            mpGuiCache->EnsureResourcesAreLoaded(KA_RESOURCES_TO_LOAD_CrashNavIconRenderer, KU_NUM_RESOURCES_TO_LOAD_CrashNavIconRenderer))
+            mpGuiCache->EnsureResourcesAreLoaded(maResourcesToLoad, muNumResourcesToLoad))
         {
             mePrepareStage = E_PREPARESTAGE_INIT;
         }
@@ -463,7 +461,7 @@ void CrashNavIconRenderer::SetRenderEnabled(bool lbRenderEnabled)
 // ---------------------------------------------------------------------------
 void CrashNavIconRenderer::InitResources()
 {
-    CGS_ASSERT(KU_NUM_RESOURCES_TO_LOAD_CrashNavIconRenderer >= static_cast<u32>(E_CRASHNAVICON_NUM),
+    CGS_ASSERT(muNumResourcesToLoad >= static_cast<u32>(E_CRASHNAVICON_NUM),
                "muNumResourcesToLoad >= E_CRASHNAVICON_NUM");   // console line 621
 
     // The loop's console bound is the constant-folded end pointer &maResourcesToLoad[2],
@@ -471,7 +469,7 @@ void CrashNavIconRenderer::InitResources()
     for (s32 liTextureIndex = 0; liTextureIndex < E_CRASHNAVICON_NUM; ++liTextureIndex)
     {
         const void* const lpTexture =
-            mpGuiCache->GetLoadedResource(KA_RESOURCES_TO_LOAD_CrashNavIconRenderer[liTextureIndex].muId);
+            mpGuiCache->GetLoadedResource(maResourcesToLoad[liTextureIndex].muId);
         CGS_ASSERT_AT(lpTexture != 0, "lpTexture!=NULL", CGS_ARTIST_FILE, 631);   // console line 631
 
         mapIconTextureStates[liTextureIndex] =
@@ -611,19 +609,19 @@ void CrashNavIconRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEven
         s32 liSlot = -1;
         switch (liEventType)
         {
-        case KI_EVENT_RENDER_MAIN_MAP_CrashNavIconRenderer:       liSlot = 0; break;
+        case KI_EVENT_RENDER_MAIN_MAP:       liSlot = 0; break;
         case KI_EVENT_DRAW_EVENT_ICONS:      liSlot = 1; break;
         case KI_EVENT_FILTER_EVENT_ICONS:    liSlot = 2; break;
         case KI_EVENT_MAP_CURSOR_STATUS:     liSlot = 3; break;
         case KI_EVENT_MAP_ICON_STATUS:       liSlot = 4; break;
         case KI_EVENT_ROAD_SIGN_ICON_STATUS: liSlot = 5; break;
-        case KI_EVENT_SET_CACHE_CrashNavIconRenderer:             liSlot = 6; break;
+        case KI_EVENT_GUI_CACHE:             liSlot = 6; break;
         default: break;
         }
     }
     switch (liEventType)
     {
-    case KI_EVENT_SET_CACHE_CrashNavIconRenderer:
+    case KI_EVENT_GUI_CACHE:
     {
         // The payload carries a NATIVE-WIDTH cache pointer on this host; a word-0 read
         // would truncate it to 32 bits (the SatNavRenderer H3b boot-AV lesson). Typed read.
@@ -633,7 +631,7 @@ void CrashNavIconRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEven
         break;
     }
 
-    case KI_EVENT_LOAD_NOTIFICATION_CrashNavIconRenderer:
+    case KI_EVENT_LOAD_NOTIFICATION:
     {
         // Adopt the road-sign font. The console's assert text names the ticker
         // ("InGameMessageRenderer::RecvEvent") -- a copy-paste in the shipped source that
@@ -696,7 +694,7 @@ void CrashNavIconRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEven
         break;
     }
 
-    case KI_EVENT_RENDER_MAIN_MAP_CrashNavIconRenderer:
+    case KI_EVENT_RENDER_MAIN_MAP:
         // The console memcpy's 48 bytes into +0x60. On this host the record is
         // native-width (it carries a pointer), so a literal 48-byte copy would truncate it
         // -- typed assignment instead (the PlayAptMovie / SatNav-212 width precedent).

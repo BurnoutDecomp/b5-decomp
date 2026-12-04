@@ -1,4 +1,5 @@
 #include "GameSource/Gui/Flow/HUD/Components/BrnEventInfo.h"
+#include "GameShared/GameClasses/Language/CgsLanguageManager.h"   // CgsLanguage::LanguageManager::E_FORMAT_INTEGER
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/HUD/Components/BrnEventInfo.cpp"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                        // CGS_ASSERT
@@ -381,6 +382,11 @@ namespace
 
     // unk_820046A7 -- the image holds a bare NUL there, i.e. the empty string. Every
     // "blank this field" store in PrepareComponentsForGameMode passes it.
+
+    // unk_820046A7 -- the image holds a bare NUL there, i.e. the empty string. Every
+    // "blank this field" store in PrepareComponentsForGameMode passes it. No DWARF name: kept as this file-local
+    // constant because spelling the three uses as the plain literal moves PrepareComponentsForGameMode
+    // 0x82429150 off exact (the two string anchors load in the other register order).
     const char* const KAC_EMPTY_STRING_EventInfo = "";
 
     // The child clip MoveAnimation re-binds out of the mode frame every time.
@@ -1086,7 +1092,7 @@ void EventInfoComponent::UpdateStuntAttack(GuiCache* lpCache, bool lbOnline)
 
         CgsCore::SPrintf(lacNewText, KI_TEXT_BUFFER_SIZE, "%d", miTargetScoreInEvent);
         maTextField[0].SetLocalisedText(KPC_STUNTRUN_SCORE_FORMAT, KI_FORMAT_TEXT_DATABASE_LOOKUP,
-                                        1, lacNewText, KI_FORMAT_INTEGER);
+                                        1, lacNewText, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
     }
 
     // ---- 3. the current score -> maTextField[1] @0x82429D84-0x82429E1C -----
@@ -1099,7 +1105,7 @@ void EventInfoComponent::UpdateStuntAttack(GuiCache* lpCache, bool lbOnline)
 
         CgsCore::SPrintf(lacNewText, KI_TEXT_BUFFER_SIZE, "%d", miCurrentScoreInEvent);
         maTextField[1].SetLocalisedText(KPC_STUNTRUN_SCORE_FORMAT, KI_FORMAT_TEXT_DATABASE_LOOKUP,
-                                        1, lacNewText, KI_FORMAT_INTEGER);
+                                        1, lacNewText, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
     }
 
     // ---- 4. the add-score delta -> maTextField[6] @0x82429E1C-0x82429E70 ---
@@ -1114,7 +1120,7 @@ void EventInfoComponent::UpdateStuntAttack(GuiCache* lpCache, bool lbOnline)
         {
             CgsCore::SPrintf(lacNewText, KI_TEXT_BUFFER_SIZE, "%d", liAddScore);
             maTextField[6].SetLocalisedText(KPC_STUNTRUN_SCORE_FORMAT, KI_FORMAT_TEXT_DATABASE_LOOKUP,
-                                            1, lacNewText, KI_FORMAT_INTEGER);
+                                            1, lacNewText, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
             miAddScoreDisplayed = liAddScore;
         }
     }
@@ -1288,18 +1294,18 @@ void EventInfoComponent::UpdateStuntAttack(GuiCache* lpCache, bool lbOnline)
 
         // The banked running total goes to its OWN field (mBankScoreTextField, X360
         // +0x7C), not to the combo field.
-        mBankScoreTextField.SetLocalisedText(liTotupScore, KI_FORMAT_INTEGER);
+        mBankScoreTextField.SetLocalisedText(liTotupScore, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
 
         if (liTotupMultiplier <= 1)
         {
-            maTextField[4].SetText(KAC_EMPTY, false);
+            maTextField[4].SetText("", false);
             mMultiplierAnimator.Run("default");
         }
         else
         {
             CgsCore::SPrintf(lacNewText, KI_TEXT_BUFFER_SIZE, "%d", liTotupMultiplier);
             maTextField[4].SetLocalisedText(KPC_STUNTRUN_MULT_FORMAT, KI_FORMAT_TEXT_DATABASE_LOOKUP,
-                                            1, lacNewText, KI_FORMAT_INTEGER);
+                                            1, lacNewText, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
         }
     }
     else if (liCurrentCombo != miCurrentComboInEvent || liCurrentMultiplier != miMultiplierInEvent)
@@ -1344,8 +1350,8 @@ void EventInfoComponent::UpdateStuntAttack(GuiCache* lpCache, bool lbOnline)
 
         if (liCurrentCombo <= 0)
         {
-            maTextField[3].SetText(KAC_EMPTY, false);
-            maTextField[4].SetText(KAC_EMPTY, false);
+            maTextField[3].SetText("", false);
+            maTextField[4].SetText("", false);
         }
         else
         {
@@ -1354,17 +1360,17 @@ void EventInfoComponent::UpdateStuntAttack(GuiCache* lpCache, bool lbOnline)
             // The combo score goes through the INTEGER SetLocalisedText overload
             // (sub_8246CF18 @0x8246CF18) -- no string id, just the thousands-separated
             // number. The multiplier goes through the id-lookup varargs form.
-            maTextField[3].SetLocalisedText(miCurrentComboInEvent, KI_FORMAT_INTEGER);
+            maTextField[3].SetLocalisedText(miCurrentComboInEvent, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
 
             if (miMultiplierInEvent <= 1)
             {
-                maTextField[4].SetText(KAC_EMPTY, false);
+                maTextField[4].SetText("", false);
             }
             else
             {
                 CgsCore::SPrintf(lacNewText, KI_TEXT_BUFFER_SIZE, "%d", miMultiplierInEvent);
                 maTextField[4].SetLocalisedText(KPC_STUNTRUN_MULT_FORMAT, KI_FORMAT_TEXT_DATABASE_LOOKUP,
-                                                1, lacNewText, KI_FORMAT_INTEGER);
+                                                1, lacNewText, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
             }
         }
     }
@@ -1439,7 +1445,7 @@ void EventInfoComponent::UpdateStuntAttack(GuiCache* lpCache, bool lbOnline)
                 KPC_STUNTRUN_BOOSTTRICK_FORMAT, KI_FORMAT_TEXT_DATABASE_LOOKUP, 3,
                 KAC_STUNT_TYPE_STRING_IDS[BrnGameState::E_STUNT_TYPE_BOOST], KI_FORMAT_TEXT_DATABASE_LOOKUP,
                 KAC_STUNT_TYPE_STRING_IDS[leStuntType],                      KI_FORMAT_TEXT_DATABASE_LOOKUP,
-                lacStuntScore,                                               KI_FORMAT_INTEGER);
+                lacStuntScore,                                               CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
         }
         else if ((lpCache->muAllStunts & KU_STUNT_MASK_REVERSE_TAKEOFF) != 0
                  && (leStuntType == BrnGameState::E_STUNT_TYPE_AIR
@@ -1454,14 +1460,14 @@ void EventInfoComponent::UpdateStuntAttack(GuiCache* lpCache, bool lbOnline)
                 KPC_STUNTRUN_BOOSTTRICK_FORMAT, KI_FORMAT_TEXT_DATABASE_LOOKUP, 3,
                 KAC_STUNT_TYPE_STRING_IDS[BrnGameState::E_STUNT_TYPE_REVERSE_TAKEOFF], KI_FORMAT_TEXT_DATABASE_LOOKUP,
                 KAC_STUNT_TYPE_STRING_IDS[leStuntType],                                KI_FORMAT_TEXT_DATABASE_LOOKUP,
-                lacStuntScore,                                                         KI_FORMAT_INTEGER);
+                lacStuntScore,                                                         CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
         }
         else
         {
             maTextField[5].SetLocalisedText(
                 KPC_STUNTRUN_TRICK_FORMAT, KI_FORMAT_TEXT_DATABASE_LOOKUP, 2,
                 KAC_STUNT_TYPE_STRING_IDS[leStuntType], KI_FORMAT_TEXT_DATABASE_LOOKUP,
-                lacStuntScore,                          KI_FORMAT_INTEGER);
+                lacStuntScore,                          CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
         }
 
         mStuntAnimator.Run("displaythenfade");
@@ -1502,7 +1508,7 @@ void EventInfoComponent::UpdateStuntAttack(GuiCache* lpCache, bool lbOnline)
             }
         }
 
-        maTextField[5].SetText(KAC_EMPTY, false);
+        maTextField[5].SetText("", false);
     }
 }
 
@@ -1553,14 +1559,14 @@ void EventInfoComponent::UpdateCrash(GuiCache* lpCache)
     if (lfDistanceTravelled != mfShowTimeDistanceTravelled)
     {
         mfShowTimeDistanceTravelled = lfDistanceTravelled;
-        maTextField[0].SetLocalisedText(lfDistanceTravelled, KI_FORMAT_SMALL_DISTANCE);
+        maTextField[0].SetLocalisedText(lfDistanceTravelled, CgsLanguage::LanguageManager::E_FORMAT_SMALL_DISTANCE);
     }
 
     const s32 liCarsCrashed = lpCache->GetShowTimeCarsCrashed();
     if (liCarsCrashed != miShowTimeCarsCrashed)
     {
         miShowTimeCarsCrashed = liCarsCrashed;
-        maTextField[1].SetLocalisedText(liCarsCrashed, KI_FORMAT_INTEGER);
+        maTextField[1].SetLocalisedText(liCarsCrashed, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
     }
 }
 
@@ -1611,7 +1617,7 @@ namespace
     };
 
     // CgsLanguage::LanguageManager::ParameterFormatType values (raw, per the TextFieldRef
-    // house style): 0 plain string, 9 string id (11 integer is the file's KI_FORMAT_INTEGER).
+    // house style): 0 plain string, 9 string id (11 integer is the file's CgsLanguage::LanguageManager::E_FORMAT_INTEGER).
     const s32 KI_FORMAT_STRING    = 0;
     const s32 KI_FORMAT_STRING_ID = 9;
 }
@@ -1712,7 +1718,7 @@ void EventInfoComponent::UpdateFreeBurnLobbyEvent(GuiCache* lpCache, const GuiEv
     if (lpParams->miNumRounds != miNumRounds)
     {
         miNumRounds = lpParams->miNumRounds;
-        maTextField[3].SetLocalisedText(miNumRounds, KI_FORMAT_INTEGER);
+        maTextField[3].SetLocalisedText(miNumRounds, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
     }
 }
 
@@ -1807,13 +1813,13 @@ void EventInfoComponent::SetPositionData(GuiCache* lpCache, TextFieldComponentTy
     {
         mfCurrentTimeSinceLastPositionChange = 0.0f;
         miCurrentPosition = lpCache->GetPlayerRacePosition();
-        lpPosition->SetLocalisedText(miCurrentPosition, KI_FORMAT_INTEGER);
+        lpPosition->SetLocalisedText(miCurrentPosition, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
         SetPositionTextState(miCurrentPosition);
     }
     if (lpCache->GetOpponentsInEvent() + 1 != miTotalRacers)
     {
         miTotalRacers = lpCache->GetOpponentsInEvent() + 1;
-        lpTotalRacers->SetLocalisedText(miTotalRacers, KI_FORMAT_INTEGER);
+        lpTotalRacers->SetLocalisedText(miTotalRacers, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
     }
 }
 
@@ -1864,12 +1870,12 @@ void EventInfoComponent::UpdateSurvivor(GuiCache* lpCache)
     if (lpCache->GetTargetTimeInEvent() != mfTargetTimeInEvent)
     {
         mfTargetTimeInEvent = lpCache->GetTargetTimeInEvent();
-        maTextField[3].SetLocalisedText(static_cast<s32>(mfTargetTimeInEvent), KI_FORMAT_INTEGER);
+        maTextField[3].SetLocalisedText(static_cast<s32>(mfTargetTimeInEvent), CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
     }
     if (lpCache->GetCurrentTimeInEvent() != mfCurrentTimeInEvent)
     {
         mfCurrentTimeInEvent = lpCache->GetCurrentTimeInEvent();
-        maTextField[4].SetLocalisedText(static_cast<s32>(mfCurrentTimeInEvent), KI_FORMAT_INTEGER);
+        maTextField[4].SetLocalisedText(static_cast<s32>(mfCurrentTimeInEvent), CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
     }
 }
 
@@ -2003,7 +2009,7 @@ namespace
 
 // (fold: an identical definition of KI_TEXT_BUFFER_SIZE was dropped here -- this TU defines it once, above)
 
-// (fold: an identical definition of KI_FORMAT_INTEGER was dropped here -- this TU defines it once, above)
+// (fold: an identical definition of CgsLanguage::LanguageManager::E_FORMAT_INTEGER was dropped here -- this TU defines it once, above)
 
     // The takedown-counter text state SetTakedownsTextState drives on
     // mTextStateAnimatorRRage.
@@ -2064,7 +2070,7 @@ void EventInfoComponent::UpdateRoadRage(GuiCache* lpCache)
     if (lpCache->GetCurrentTakedownsInEvent() != miCurrentTakedowns)
     {
         miCurrentTakedowns = lpCache->GetCurrentTakedownsInEvent();
-        maTextField[2].SetLocalisedText(miCurrentTakedowns, KI_FORMAT_INTEGER);
+        maTextField[2].SetLocalisedText(miCurrentTakedowns, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
         lbTakedownTextWritten = true;
     }
 
@@ -2072,7 +2078,7 @@ void EventInfoComponent::UpdateRoadRage(GuiCache* lpCache)
     if (lpCache->GetTargetTakedownsInEvent() != miTargetTakedowns)
     {
         miTargetTakedowns = lpCache->GetTargetTakedownsInEvent();
-        maTextField[3].SetLocalisedText(miTargetTakedowns, KI_FORMAT_INTEGER);
+        maTextField[3].SetLocalisedText(miTargetTakedowns, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
         lbTakedownTextWritten = true;
     }
 

@@ -238,6 +238,17 @@ namespace BrnGui
         bool mbProfileAutosavePending;
         bool mbHasSeenNeedUpdatePopup;
         CgsGui::GuiAccessPointers::GuiEventReceiverQueue mGDMReceiverQueue;
+
+        // DWARF BrnGuiModule.cpp:62 / :73 / :75 / :82 / :85 / :91: the loader's resource lists and their counts
+        // are class statics (non-const: .data). ARTIST Prepare 0x82518D68 reads the tables at 0x82F276C0
+        // (basic), 0x82F276D4 (European fonts) and 0x82F276F0 (Japanese fonts) and each count from memory
+        // (0x82F276D0, 0x82F276EC, 0x82F27700).
+        static CgsGui::sResourceTuple maBasicResourcesToLoad[2];
+        static u32 muBasicNumResourcesToLoad;
+        static CgsGui::sResourceTuple maEuropeanFontResourcesToLoad[3];
+        static u32 muEuropeanFontNumResourcesToLoad;
+        static CgsGui::sResourceTuple maJapaneseFontResourcesToLoad[2];
+        static u32 muJapaneseFontNumResourcesToLoad;
         void* mhSysListenerHandle;
         BrnReplays::GuiModuleSerialiser mGuiModuleSerialiser;
     };

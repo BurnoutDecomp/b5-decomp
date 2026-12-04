@@ -332,6 +332,10 @@ namespace BrnGui
         HelpItem                   mHelpItem;          // X360 this+15608
         bool                       mbSettingsChanged;  // X360 this+16036
         bool                       mbInputHandled;     // X360 this+16037
+
+    private:
+        static const s32 maiEventToObserve[4];   // DWARF BrnCrashNavOptions.cpp:32
+        static const s32 miNumEventsObserved;   // DWARF BrnCrashNavOptions.cpp:40
     };
 
     // ------------------------------------------------------------------------

@@ -120,5 +120,9 @@ namespace BrnGui
         bool                                    mbShareInfo1;         // X360 this+0x2F7C
         bool                                    mbShareInfo2;         // X360 this+0x2F7D
         bool                                    mbTelemetry;          // X360 this+0x2F7E
+
+    private:
+        static const s32 maiEventToObserve[9];   // DWARF BrnCrashNavAccountManagement.cpp:30
+        static const s32 miNumEventsObserved;   // DWARF BrnCrashNavAccountManagement.cpp:43
     };
 }

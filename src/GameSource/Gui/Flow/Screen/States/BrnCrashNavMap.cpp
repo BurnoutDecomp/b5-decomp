@@ -1702,29 +1702,9 @@ namespace BrnGui
     {
         // @0x82F26EC0 -- the apt view-state name per EVisibleAnimationStates, dumped
         // big-endian (scratchpad/waveJ/crashnav_consts.txt). DWARF BrnCrashNavMap.cpp:93.
-        const char* KAPC_VISIBLE_ANIMATION_STATES[CrashNavMap::E_VISIBLE_ANIMATION_STATES_COUNT] =
-        {
-            "visible",     // E_VISIBLE_ANIMATION_STATES_VISIBLE
-            "invisible",   // E_VISIBLE_ANIMATION_STATES_INVISIBLE
-        };
 
         // @0x82F26EC8 -- the apt view-state name per EButtonPromptAnimationStates, dumped
         // big-endian (same dump). DWARF BrnCrashNavMap.cpp:99.
-        const char* KAPC_BUTTON_PROMPT_ANIMATION_STATES[CrashNavMap::E_BUTTON_PROMPT_ANIMATION_STATES_COUNT] =
-        {
-            "OfflineNone",                 //  0 OFFLINE_NONE_SELECTED
-            "OfflineEvent",                //  1 OFFLINE_EVENT
-            "RoadScoresOffline",           //  2 ROADS_OFFLINE_SCORES
-            "RoadScoresOnline",            //  3 ROADS_ONLINE_SCORES
-            "FreeburnLobby",               //  4 ONLINE
-            "FreeburnLobbyPause",          //  5 ONLINE_PAUSE
-            "FreeburnLobbyRival",          //  6 ONLINE_RIVAL
-            "FreeburnLobbyPauseRival",     //  7 ONLINE_PAUSE_RIVAL
-            "RoadScoresOfflineX360",       //  8 ROADS_OFFLINE_SCORES_X360
-            "RoadScoresOfflineBack",       //  9 ROADS_OFFLINE_SCORES_BACK
-            "RoadScoresOnlineBack",        // 10 ROADS_ONLINE_SCORES_BACK
-            "RoadScoresOfflineX360Back",   // 11 ROADS_OFFLINE_SCORES_X360_BACK
-        };
 
         // The two GuiEventSetRoadRuleScoreMode::ERoadPanelModes values this body branches
         // on (X360 `cmpwi r3, 1` @0x824B6B30 / `cmpwi r3, 0` @0x824B6B74). That enum is
@@ -1744,6 +1724,25 @@ namespace BrnGui
         const char* const KPC_ASSERT_FILE =
             "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnCrashNavMap.cpp";
     }
+    const char* CrashNavMap::KAPC_VISIBLE_ANIMATION_STATES[2] = {
+            "visible",     // E_VISIBLE_ANIMATION_STATES_VISIBLE
+            "invisible",   // E_VISIBLE_ANIMATION_STATES_INVISIBLE
+        };
+    const char* CrashNavMap::KAPC_BUTTON_PROMPT_ANIMATION_STATES[12] = {
+            "OfflineNone",                 //  0 OFFLINE_NONE_SELECTED
+            "OfflineEvent",                //  1 OFFLINE_EVENT
+            "RoadScoresOffline",           //  2 ROADS_OFFLINE_SCORES
+            "RoadScoresOnline",            //  3 ROADS_ONLINE_SCORES
+            "FreeburnLobby",               //  4 ONLINE
+            "FreeburnLobbyPause",          //  5 ONLINE_PAUSE
+            "FreeburnLobbyRival",          //  6 ONLINE_RIVAL
+            "FreeburnLobbyPauseRival",     //  7 ONLINE_PAUSE_RIVAL
+            "RoadScoresOfflineX360",       //  8 ROADS_OFFLINE_SCORES_X360
+            "RoadScoresOfflineBack",       //  9 ROADS_OFFLINE_SCORES_BACK
+            "RoadScoresOnlineBack",        // 10 ROADS_ONLINE_SCORES_BACK
+            "RoadScoresOfflineX360Back",   // 11 ROADS_OFFLINE_SCORES_X360_BACK
+        };
+
 
     // ------------------------------------------------- UpdateButtonPrompts @0x824B68B8
     //
@@ -2456,15 +2455,6 @@ namespace BrnGui
         // to the cursor. Corroborated by the X360 frame (see the banner).
         const s32 KI_SNAP_LIST_SIZE = 289;
 
-        // CgsGui::GuiEventControllerAxis, minus the 12-byte GuiEvent header -- the in-queue
-        // hands the state the stripped payload. Identical view to the one the committed
-        // sibling BrnCrashNavEnterOnline_wI_05.cpp carries for the same event.
-        struct ControllerAxisPayload_CrashNavMap : public CgsModule::Event
-        {
-            s32 miAxis;    // +0x00
-            f32 mfXAxis;   // +0x04
-            f32 mfYAxis;   // +0x08
-        };
     }
     const f32 CrashNavMap::KF_PAN_INPUT_FILTER_FACTOR = 0.40000001f;   // flt_820662EC
     const f32 CrashNavMap::KF_PAN_Y_BORDER = 200.0f;   // flt_820662F0
@@ -2501,8 +2491,8 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid event in CrashNavMapMain::MoveCursor", CGS_ARTIST_FILE, 1470);
 
         // cpp:1432.
-        const ControllerAxisPayload_CrashNavMap* lpAxisData =
-            reinterpret_cast<const ControllerAxisPayload_CrashNavMap*>(lpEvent);
+        const CgsGui::GuiEventControllerAxis* lpAxisData =
+            reinterpret_cast<const CgsGui::GuiEventControllerAxis*>(lpEvent);
 
         if (lpAxisData->miAxis == KI_AXIS_LEFT_STICK ||
             lpAxisData->miAxis == KI_AXIS_ALTERNATE_STICK)

@@ -266,6 +266,9 @@ namespace BrnGui
         static const char KAC_COMPLETIONMONTHFIELD_NAME[14];   // DWARF BrnLicenseComponent.cpp:65
         static const char KAC_COMPLETIONDATEFIELD_NAME[13];   // DWARF BrnLicenseComponent.cpp:66
         static const char KAC_COMPLETIONYEARFIELD_NAME[13];   // DWARF BrnLicenseComponent.cpp:67
+
+    private:
+        static CgsGui::sResourceTuple KA_LICENSE_RESOURCES_AVAILABLE[6];   // DWARF BrnLicenseComponent.cpp:32
     };
 }
 

@@ -67,16 +67,6 @@ namespace BrnGui
             f32 mfDisplayTime;   // +0x00
         };
 
-        // ---- out-queue wire records ------------------------------------------------------
-        // { 288, 184, 16, <pad>, the 288-byte request }, channel 40, 304 bytes.
-        struct GuiOverlayRequestWire_OnlinePreEvent
-        {
-            GuiOverlayRequest mRequest;   // the OutputGuiEvent payload
-
-            GuiOverlayRequestWire_OnlinePreEvent()
-            {
-            }
-        };
 
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiOverlayRequest>) == 304), "overlay request record is 304 bytes");
     }
@@ -105,7 +95,7 @@ namespace BrnGui
 
         // The console inlines StateInterface::PlayAptMovie here: the empty name at level 3
         // clears the level.
-        mpStateInterface->PlayAptMovie(KAC_EMPTY, KI_APT_MOVIE_LEVEL);
+        mpStateInterface->PlayAptMovie("", KI_APT_MOVIE_LEVEL);
 
         meInternalState = E_INTERNALSTATE_LEFT;
     }
@@ -246,9 +236,9 @@ namespace BrnGui
                 CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 303);
                 if (mpGuiCache->IsOnline())
                 {
-                    GuiOverlayRequestWire_OnlinePreEvent lLostConnectionOverlay;
-                    lLostConnectionOverlay.mRequest.Construct("OnLostConn");
-                    mpStateInterface->OutputGuiEvent(lLostConnectionOverlay.mRequest);
+                    GuiOverlayRequest lLostConnectionOverlay;
+                    lLostConnectionOverlay.Construct("OnLostConn");
+                    mpStateInterface->OutputGuiEvent(lLostConnectionOverlay);
                 }
                 break;
 

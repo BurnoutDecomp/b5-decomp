@@ -16,6 +16,7 @@
 // GetOutputEventQueue()->AddEvent with host sizeof sizes.
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnOnlineStats.cpp"
 #include "GameSource/Gui/Flow/Screen/States/BrnOnlineStats.h"
+#include "GameShared/GameClasses/Gui/CgsGuiEventTypeDefs.h"   // CgsGui::GuiEventControllerInputPressed
 
 #include <cstddef>                                                        // offsetof (wire records)
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"                        // CGS_ASSERT
@@ -77,12 +78,6 @@ namespace BrnGui
         // HandleStatsData's number buffer.
         const u32 KU_STAT_TEXT_LENGTH = 32;
 
-        // ---- in-queue payload views (the queue hands out the header-stripped payload) ----
-        struct ControllerButtonPayload_OnlineStats : public CgsModule::Event
-        {
-            s32 miPadId;      // +0x00
-            s32 miButtonId;   // +0x04 (the input action id)
-        };
 
 
         // ---- out-queue wire records ------------------------------------------------------
@@ -127,7 +122,7 @@ namespace BrnGui
 
         // The console inlines StateInterface::PlayAptMovie here: the empty name at level 3
         // clears the level.
-        mpStateInterface->PlayAptMovie(KAC_EMPTY, KI_APT_MOVIE_LEVEL);
+        mpStateInterface->PlayAptMovie("", KI_APT_MOVIE_LEVEL);
 
         ClearExpectedComponent();
     }
@@ -326,8 +321,8 @@ namespace BrnGui
     {
         CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid event sent to OnlineStats::HandleControllerInput", CGS_ARTIST_FILE, 442);
 
-        const ControllerButtonPayload_OnlineStats* lpInput =
-            static_cast<const ControllerButtonPayload_OnlineStats*>(lpEvent);
+        const CgsGui::GuiEventControllerInputPressed* lpInput =
+            static_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
         if (lpInput->miButtonId == E_GAMEINPUTACTIONS_GUI_CANCEL)
         {
             SendStateEvent("GO_BACK");

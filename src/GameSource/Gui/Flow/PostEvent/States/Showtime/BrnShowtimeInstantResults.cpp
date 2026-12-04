@@ -5,7 +5,7 @@
 // ⭐⭐ A finished showtime session hands over to this state. The load-bearing body is Update's
 // E_RESULTS_STATE_LOADING_RESOURCES arm:
 //
-//     mpStateInterface->PlayAptMovie(gGuiResourceIdentifier[KU_RESULTS_MOVIE_RESOURCE_ShowtimeInstantResults], 3);
+//     mpStateInterface->PlayAptMovie(gGuiResourceIdentifier[217], 3);
 //
 // That single call is what puts the screen on the display. Everything else here fills it in.
 //
@@ -81,7 +81,7 @@ namespace BrnGui
         typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
 
         // ---- observed event ids -----------------------------------------------------------
-        // maiEventToObserve_ShowtimeInstantResults[7] @0x82065B74, READ OUT OF THE IMAGE with tools/re/x360rd.py (the
+        // maiEventToObserve[7] @0x82065B74, READ OUT OF THE IMAGE with tools/re/x360rd.py (the
         // IDA export set is function-only, so no data symbol carries it):
         //     {21, 6, 44, 64, 322, 269, 81}
         // TWO INDEPENDENT CHECKS ON THE EXTENT: (a) the DWARF declares
@@ -93,17 +93,6 @@ namespace BrnGui
         // ⚠️ EVENT 109 IS HANDLED BUT NOT REGISTERED. HandleIncomingEvents has a real arm for
         // id 109 (the "everyone has finished" -> ADVANCE path) that is not in this list. That
         // is the console's own shape, not a transcription slip -- do not "fix" the table.
-        const s32 KI_NUM_EVENTS_OBSERVED_ShowtimeInstantResults = 7;
-        const s32 maiEventToObserve_ShowtimeInstantResults[KI_NUM_EVENTS_OBSERVED_ShowtimeInstantResults] =
-        {
-             21,    // CgsGui::GuiEventAptTrigger              -> HandleAptTriggers
-              6,    // CgsGui::GuiEventControllerInputPressed  (observed; no arm in this build)
-             44,    // network disconnect                      -> SetDoDisconnectPopup + DISCONNECT
-             64,    // the GuiCache-is-ready event             -> latch mpGuiCache + copy results
-            322,    // stop mode                               -> DISCONNECT or TriggerExitResults
-            269,    // online-showtime switch                  -> re-post on the out queue
-             81,    // car-select start (online)               -> TO_ON_CARSEL
-        };
 
         // ---- GUI event ids used by name below ---------------------------------------------
         const s32 KI_EVENT_NETWORK_DISCONNECT   = 44;
@@ -124,7 +113,6 @@ namespace BrnGui
         // results screen plays, and also maResourcesToLoad[0]. Update's asm reads it as
         // off_82F27C44, which is gGuiResourceIdentifier (off_82F278E0) + 0x364 bytes ==
         // + 217 entries; the resource table itself says 217 a second time.
-        const u32 KU_RESULTS_MOVIE_RESOURCE_ShowtimeInstantResults = 217;
 
         // ---- component names (X360 string literals at the Construct call sites) -----------
         // ⚠️ Only the names an OnEnter Construct actually passes are defined here. The DWARF
@@ -164,6 +152,18 @@ namespace BrnGui
         // bytes, with index 63 explicitly cleared).
         const u32 KU_SCORE_TEXT_LEN = 64;
     }
+    const s32 ShowtimeInstantResultsState::miNumEventsObserved = 7;
+
+    const s32 ShowtimeInstantResultsState::maiEventToObserve[7] = {
+             21,    // CgsGui::GuiEventAptTrigger              -> HandleAptTriggers
+              6,    // CgsGui::GuiEventControllerInputPressed  (observed; no arm in this build)
+             44,    // network disconnect                      -> SetDoDisconnectPopup + DISCONNECT
+             64,    // the GuiCache-is-ready event             -> latch mpGuiCache + copy results
+            322,    // stop mode                               -> DISCONNECT or TriggerExitResults
+            269,    // online-showtime switch                  -> re-post on the out queue
+             81,    // car-select start (online)               -> TO_ON_CARSEL
+        };
+
     const char ShowtimeInstantResultsState::KAC_RESULTS_ICON_NAME[6] = "Medal";
     const char ShowtimeInstantResultsState::KAC_FINISHED_TEXT_NAME[9] = "Finished";
     const char ShowtimeInstantResultsState::KAC_TOTAL_SCORE_TEXT_NAME[13] = "TargetResult";
@@ -204,7 +204,7 @@ namespace BrnGui
     // ---------------------------------------------------------------------------------------
     void ShowtimeInstantResultsState::OnEnter()
     {
-        mpStateInterface->RegisterForEvents(maiEventToObserve_ShowtimeInstantResults, KI_NUM_EVENTS_OBSERVED_ShowtimeInstantResults);
+        mpStateInterface->RegisterForEvents(maiEventToObserve, miNumEventsObserved);
 
         mpGuiCache       = 0;
         meCurrentState   = E_RESULTS_STATE_UNLOADED;
@@ -299,7 +299,7 @@ namespace BrnGui
         // no second movie to clear: this screen only ever plays one.
         mpStateInterface->PlayAptMovie("", 3);
 
-        mpStateInterface->UnRegisterForEvents(maiEventToObserve_ShowtimeInstantResults, KI_NUM_EVENTS_OBSERVED_ShowtimeInstantResults);
+        mpStateInterface->UnRegisterForEvents(maiEventToObserve, miNumEventsObserved);
         meCurrentState = E_RESULTS_STATE_INVALID;
     }
 
@@ -330,7 +330,7 @@ namespace BrnGui
             {
                 // ⭐⭐ THIS IS THE LINE THAT PUTS THE SHOWTIME RESULTS SCREEN ON THE DISPLAY.
                 mpStateInterface->PlayAptMovie(
-                    gGuiResourceIdentifier[KU_RESULTS_MOVIE_RESOURCE_ShowtimeInstantResults], 3);
+                    gGuiResourceIdentifier[217], 3);
 
                 mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
                 AppendExpectedComponents();

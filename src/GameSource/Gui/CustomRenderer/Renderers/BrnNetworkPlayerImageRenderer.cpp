@@ -50,10 +50,6 @@ namespace BrnGui
         // bundle named 'Headtif.BUNDLE' and registering an empty-named FLApt file (measured:
         // three-assert cascade @BrnFlaptManager.cpp:176). The ARTIST literal-with-cast is the
         // same idiom the working font tuples use (BrnGuiModule.cpp kaFontResources, type 16).
-        const CgsGui::sResourceTuple maResourcesToLoad[1] =
-        {
-            { 236u, static_cast<CgsGui::ResourceRequestTypes>(11) },   // ARTIST type 11 == texture
-        };
 
         renderengine::Texture2D* AllocateTexture(rw::IResourceAllocator* allocator,
             const renderengine::Texture2D::ResourceDescriptor& descriptor,
@@ -72,6 +68,10 @@ namespace BrnGui
         // The renderer's component CgsID (GetID @0x82445CA8 returns this 64-bit constant).
         const CgsID KID_NETWORK_PLAYER_IMAGE = 0xA6864CCE2CE23B68ULL;
     }
+    CgsGui::sResourceTuple NetworkPlayerImageRenderer::maResourcesToLoad[1] = {
+            { 236u, static_cast<CgsGui::ResourceRequestTypes>(11) },   // ARTIST type 11 == texture
+        };
+
     u32 NetworkPlayerImageRenderer::muNumResourcesToLoad = 1u;
 
 

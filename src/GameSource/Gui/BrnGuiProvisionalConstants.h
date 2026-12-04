@@ -47,6 +47,7 @@ namespace BrnGui
     const s32 KI_GUI_EVENT_SHOW_HIDE_HUD        = 148;   // GuiEventShowHideHud
     const s32 KI_EVENT_OVERLAY_COMPLETE         = 189;   // GuiOverlayCompleteEvent (BrnGuiEventTypeDefs.h:1088): an overlay request finished
     const s32 KI_EVENT_SHOW_HIDE_SATNAV         = 213;   // GuiEventShowHideSatNav; observed, no arm
+    const s32 KI_EVENT_RENDER_MAIN_MAP          = 223;   // GuiEventRenderMainMap (BrnMainMap.h): the per-frame map view record
     const s32 KI_EVENT_LOBBY_PLAYER_LIST        = 244;   // GuiEventNetworkLobbyPlayerList
     const s32 KI_EVENT_PLAYER_STATS             = 248;
     const s32 KI_EVENT_CUSTOM_MATCH_RESULTS     = 254;   // == GuiEventNetworkCustomMatchResults::GetEventType()
@@ -62,11 +63,7 @@ namespace BrnGui
     const s32 KI_APT_DISPLAY_LEVEL = 3;   // X360 `li r5, 3`
     const s32 KI_APT_MOVIE_LEVEL   = 3;
     const s32 KI_MOVIE_LEVEL       = 3;   // `li r5, 3` (and OnLeave's empty movie)
-    const u64 KU_INVALID_APT_ID    = 0xFFFFFFFFull;
-    const u64 KU_NO_APT_ID         = 0xFFFFFFFFull;
     const u64 KX_MESSAGE_FILTER_BIT = 1;
-    const char* const KAC_EMPTY = "";   // @0x820046A7: the build's shared empty string literal
-    const char* const KPC_NO_MOVIE_NAME = "";
     const char* const KAC_CANCEL_CONFIRM_OVERLAY = "CNCnclCnfrm";
 
     // ---- component / animation constants -------------------------------------------------------------------
@@ -78,7 +75,6 @@ namespace BrnGui
     const s32 KI_AUDIO_ACTION_MENU_CUE = 7;
     const s32 KI_GAME_SECURITY_ALLCOMERS = 0;
     const s32 KI_MESSAGE_BUTTON_AFFIRMATIVE = 0;
-    const s32 KI_TICKER_STRING_TYPE = 2;
     const u32 KU_SIGNIN_UI_PANES = 1;
     const CgsID KID_ROAD_EXIT = 0x684561A168000000ULL;
 
@@ -90,8 +86,4 @@ namespace BrnGui
     // KI_MAX_STRING_LENGTH); they stay until the states' hand-built ticker payloads give way to that event type.
     const s32 KI_MAX_NUM_STRINGS   = 4;     // AddString's bound (h:391)
     const s32 KI_MAX_STRING_LENGTH = 512;   // AddString's strncpy count
-
-    // ---- LanguageManager parameter formats (CgsLanguageManager.h) as the Gui files pass them as plain ints ----
-    const s32 KI_FORMAT_INTEGER        = 11;   // E_FORMAT_INTEGER (the boost-amount parameter format)
-    const s32 KI_FORMAT_SMALL_DISTANCE = 17;   // E_FORMAT_SMALL_DISTANCE (FormatSmallDistanceString @0x82861988)
 }

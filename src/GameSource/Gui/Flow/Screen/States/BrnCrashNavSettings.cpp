@@ -46,6 +46,7 @@
 // ===================================================================================
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnCrashNavSettings.cpp"
 #include "GameSource/Gui/Flow/Screen/States/BrnCrashNavSettings.h"
+#include "GameShared/GameClasses/Gui/CgsGuiEventTypeDefs.h"   // CgsGui::GuiEventControllerInputPressed
 
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"                         // CGS_ASSERT
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"                 // CgsDev::Log::WriteToLog
@@ -121,11 +122,6 @@ namespace BrnGui
 
         // off_82F26EFC .. off_82F26F18 (.rdata, exactly seven pointers): the localisation
         // keys ShowMenu pushes into the seven rows.
-        const char* KAPC_MENU_TEXT[CrashNavSettings::KI_NUM_MENU_ITEMS] =
-        {
-            "$SettingMenu_1", "$SettingMenu_2", "$SettingMenu_3", "$SettingMenu_4",
-            "$SettingMenu_5", "$SettingMenu_6", "$SettingMenu_7"
-        };
 
         // The apt movie this screen plays, taken from the shared id->name table rather than
         // re-spelled: the X360 loads `off_82F27B0C`, which is `off_82F278E0 + 139*4` ==
@@ -145,13 +141,6 @@ namespace BrnGui
         // member name is the X360 assert's). Same local view BrnCrashNavColourCalibrate.cpp
         // carries -- the type has no committed home yet.
 
-        // The event-6 payload view: the action sub-id rides in the payload's +4 word
-        // (`lwz r9, 4(r4)`).
-        struct ControllerButtonPayload_CrashNavSettings : public CgsModule::Event
-        {
-            s32 miPadId;      // +0x00
-            s32 miButtonId;   // +0x04 (EGameInputActions)
-        };
 
         // The event-142 payload view: the keyboard pointer is the payload's first word
         // (`lwz r11, 0(r27)`), and the X360 asserts it non-NULL at cpp:237.
@@ -188,6 +177,11 @@ namespace BrnGui
                       "ARTIST overlay request output record size");
 
     }
+    const char* CrashNavSettings::KAPC_MENU_TEXT[7] = {
+            "$SettingMenu_1", "$SettingMenu_2", "$SettingMenu_3", "$SettingMenu_4",
+            "$SettingMenu_5", "$SettingMenu_6", "$SettingMenu_7"
+        };
+
     const char CrashNavSettings::KAC_MENU_COMPONENT[9] = "MenuItem";
 
 
@@ -230,7 +224,7 @@ namespace BrnGui
         mpStateInterface->RegisterForEvents(maiEventToObserve, miNumEventsObserved);
 
         mMenuComponent.Construct(KAC_MENU_COMPONENT, mpStateInterface, KI_NUM_MENU_ITEMS,
-                                 0, KU_INVALID_APT_ID);
+                                 0, SelectableGroup::KU64_NO_ID);
 
         meState                      = E_STATE_LOADING_SCREEN;   // `stw r11, 0x38`
         mpGuiCache                   = 0;                        // `stw r11, 0x1100`
@@ -396,8 +390,8 @@ namespace BrnGui
     // screen cannot be left.
     void CrashNavSettings::HandleControllerInput(const CgsModule::Event* lpEvent)
     {
-        const ControllerButtonPayload_CrashNavSettings* lpInput =
-            reinterpret_cast<const ControllerButtonPayload_CrashNavSettings*>(lpEvent);
+        const CgsGui::GuiEventControllerInputPressed* lpInput =
+            reinterpret_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
         const s32 liAction = lpInput->miButtonId;
 
         // The credits cheat: only the four d-pad actions advance (or reset) the stage, and

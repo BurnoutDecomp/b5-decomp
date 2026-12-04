@@ -32,6 +32,7 @@
 // ===================================================================================
 
 #include "GameSource/Gui/Flow/Screen/States/BrnCrashNavColourCalibrate.h"
+#include "GameShared/GameClasses/Gui/CgsGuiEventTypeDefs.h"   // CgsGui::GuiEventControllerInputPressed
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnCrashNavColourCalibrate.cpp"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Gui/CgsGuiEvent.h"                       // CgsGui::GuiEvent<N>
@@ -124,13 +125,6 @@ namespace BrnGui
         // The event-64 payload view (the queue delivers the header-stripped payload; the
         // member name is the X360 assert's).
 
-        // The event-6 payload view: the action sub-id rides in the payload's +4 word
-        // (`lwz r11, 4(r27)`) -- the same idiom BrnPauseScreen.cpp / BrnBootLegal.cpp use.
-        struct ControllerButtonPayload_CrashNavColourCalibrate : public CgsModule::Event
-        {
-            s32 miPadId;      // +0x00
-            s32 miButtonId;   // +0x04 (EGameInputActions)
-        };
 
         // ---- out-queue wire records ------------------------------------------------
         // { 8, 545, 12, brightness, contrast } -- 20 bytes on channel 40. The payload is
@@ -544,8 +538,8 @@ namespace BrnGui
         // X360 cpp:516 -- the streamed form.
         CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid event in CrashNavColourCalibrate::HandleControllerInput", CGS_ARTIST_FILE, 516);
 
-        const ControllerButtonPayload_CrashNavColourCalibrate* lpInput =
-            reinterpret_cast<const ControllerButtonPayload_CrashNavColourCalibrate*>(lpEvent);
+        const CgsGui::GuiEventControllerInputPressed* lpInput =
+            reinterpret_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
 
         switch (lpInput->miButtonId)
         {

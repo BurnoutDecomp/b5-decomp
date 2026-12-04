@@ -92,17 +92,10 @@ namespace BrnGui
         const s32 KI_NUM_MESSAGE_BUTTONS = 2;
         // The "no apt id" value the button menu is constructed with (the 32-bit -1,
         // zero-extended).
-        const u64 KU64_NO_APT_ID_OnlineQuickMatch = 0xFFFFFFFFull;
 
 
 
 
-        // ---- in-queue payload views (the queue hands out the header-stripped payload) ----
-        struct ControllerButtonPayload_OnlineQuickMatch : public CgsModule::Event
-        {
-            s32 miPadId;      // +0x00
-            s32 miButtonId;   // +0x04 (the input action id)
-        };
 
 
         // { 1, 533, 12, <one byte> }, channel 40, 16 bytes -- the record the screens post
@@ -137,7 +130,7 @@ namespace BrnGui
         mMessageAnimation.Construct(KAC_MESSAGE_ANIMATION_COMPONENT, mpStateInterface, 0);
         mMessageButtonsAnimation.Construct(KAC_MESSAGE_BUTTONS_ANIMATION_COMPONENT, mpStateInterface, 0);
         mMessageButtons.Construct(KAC_MESSAGE_BUTTONS_COMPONENT, mpStateInterface,
-                                  KI_NUM_MESSAGE_BUTTONS, 0, KU64_NO_APT_ID_OnlineQuickMatch);
+                                  KI_NUM_MESSAGE_BUTTONS, 0, SelectableGroup::KU64_NO_ID);
         mMessageText.Construct(KAC_MESSAGE_TEXT_COMPONENT, mpStateInterface, 0);
 
         meSubState = E_SUBSTATE_LOADING_SCREEN;
@@ -164,7 +157,7 @@ namespace BrnGui
 
         // The console inlines StateInterface::PlayAptMovie here: the empty name at level 3
         // clears the level ({ 8, 18, 12, name, level } on channel 41).
-        mpStateInterface->PlayAptMovie(KAC_EMPTY, KI_APT_MOVIE_LEVEL);
+        mpStateInterface->PlayAptMovie("", KI_APT_MOVIE_LEVEL);
 
         // Stop any search still in flight.
         GuiEventNetworkCancelSearch lCancelSearch;

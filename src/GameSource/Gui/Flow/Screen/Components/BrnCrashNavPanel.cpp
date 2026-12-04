@@ -154,7 +154,6 @@ namespace BrnGui
     static const s32  KI_AUDIO_TRIGGER_ACTION              = 7;
 
     // The build's shared empty string literal (X360 `&unk_820046A7`).
-    static const char KAC_EMPTY_STRING_CrashNavPanel[] = "";
 
     // The "not in an event" GsmIO::EGameModeType values SetupComponent and
     // RefreshSecondLevelFilter both branch on (`cmpwi -1` / `cmpwi 15`).
@@ -959,7 +958,7 @@ namespace BrnGui
         // X360 wire id is 457; that DWARF-vs-X360 id delta is the tree-wide convention (see
         // the "GuiEvent<450>; X360 id 455" note in BrnGuiEventTypeDefs.h), not a defect here.
         GuiAudioTriggerEvent lAudioEvent;
-        lAudioEvent.Construct(KI_AUDIO_TRIGGER_ACTION, KAC_EMPTY_STRING_CrashNavPanel, lpacLabel);
+        lAudioEvent.Construct(KI_AUDIO_TRIGGER_ACTION, "", lpacLabel);
         mpStateInterface->OutputGuiEvent(lAudioEvent);
     }
 

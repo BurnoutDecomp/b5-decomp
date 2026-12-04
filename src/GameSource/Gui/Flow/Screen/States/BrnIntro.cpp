@@ -198,10 +198,6 @@ namespace BrnGui
         // ---- in-queue payload views (the queue delivers the header-stripped payload;
         //      the committed consumer idiom -- see BrnInGame.cpp) ---------------------
 
-        struct GuiEventProfilePointer_Intro : public CgsModule::Event
-        {
-            BrnProgression::Profile* mpProfile;
-        };
 
         // The controller action event: the action sub-id is the payload word @+4.
         struct GuiEventControllerAction : public CgsModule::Event
@@ -613,7 +609,7 @@ namespace BrnGui
             case KI_EVENT_PROFILE:
                 if (mpProfile == 0)
                 {
-                    mpProfile = reinterpret_cast<const GuiEventProfilePointer_Intro*>(lpEvent)->mpProfile;
+                    mpProfile = reinterpret_cast<const GuiEventProgressionProfileData*>(lpEvent)->mpProfile;
                     mpProfile->SetLicenceIssuedDateAsNow();
                     mLicenseComponent.SetProfilePointer(mpProfile);
                     mPhotoBoothComponent.SetProfilePointer(mpProfile);

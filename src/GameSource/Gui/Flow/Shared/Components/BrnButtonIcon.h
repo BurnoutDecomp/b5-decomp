@@ -71,6 +71,12 @@ namespace BrnGui
     private:
         // Guest +0x8C: the selected pad-button id (stored as a 32-bit word).
         EPadButton meButton;
+
+        // DWARF BrnButtonIcon.cpp:28 / :48: `extern const const char *[16]` both, i.e. const pointers (.rdata)
+        // and the state table is declared with the BUTTON count's 16 slots. ARTIST: maButtonIdentifiers
+        // 0x8206B790 (16 pointers) and maStateIdentifiers 0x8206B7D0 (4 strings, then 12 zero words).
+        static const char* const maButtonIdentifiers[16];
+        static const char* const maStateIdentifiers[16];
     };
 }
 

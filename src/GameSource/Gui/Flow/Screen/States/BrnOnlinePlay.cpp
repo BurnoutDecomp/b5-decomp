@@ -47,15 +47,6 @@ namespace
     const s32 KI_DISCONNECT_REASON_DEDICATED_POPUP = 19;
 
 
-    // { 8, 188, 16, <pad>, the compressed overlay id }, channel 40, 24 bytes.
-    struct GuiOverlayWaitFinishWire_OnlinePlay
-    {
-        GuiOverlayWaitFinishRequest mRequest;   // the OutputGuiEvent payload
-
-        GuiOverlayWaitFinishWire_OnlinePlay()
-        {
-        }
-    };
 
     // { 4, 266, 12, <request> }, channel 40, 16 bytes: the news / terms-of-service request.
     struct GuiEventNetworkNewsAndTOSWire : public CgsGui::GuiEvent<266>
@@ -83,20 +74,6 @@ namespace
     const char* const KPC_NEWS_VISIBLE   = "Visible";
     const char* const KPC_NEWS_INVISIBLE = "Invisible";
 
-    // OutputGuiEvent<BrnGui::GuiOverlayRequest>: both of this TU's call sites (@0x824A7698 /
-    // @0x824A76D0) `bl` the SAME folded instantiation whose body is exported @0x82436BE0:
-    //   memcpy(record+0x10, &request, 0x120); header {0x120=288, 0xB8=184, 0x10=16};
-    //   AddEvent(iface+0xC, record, 40, 0x130=304)
-    // (headless-IDA disasm, 2026-08-04). This wire mirrors the committed sibling
-    // GuiOverlayRequestWire_OnlinePlay in BrnOnlineCustomMatch_wJ_04.cpp / BrnCarSelectMain_wG_02.cpp.
-    struct GuiOverlayRequestWire_OnlinePlay
-    {
-        GuiOverlayRequest mRequest;   // the OutputGuiEvent payload
-
-        GuiOverlayRequestWire_OnlinePlay()
-        {
-        }
-    };
 }   // anonymous namespace
 
 // ---- statics ------------------------------------------------------------------------
@@ -288,9 +265,9 @@ void OnlinePlay::HandleControllerInputMainMenu(const GuiEventControllerInputPres
             {
                 // OutputGuiEvent<GuiOverlayRequest> @0x824A76D0: wire {288, 184, 16, request},
                 // channel 40, 304 bytes.
-                GuiOverlayRequestWire_OnlinePlay lRequest;
-                lRequest.mRequest.Construct("CNOnlPrivErr");
-                mpStateInterface->OutputGuiEvent(lRequest.mRequest);
+                GuiOverlayRequest lRequest;
+                lRequest.Construct("CNOnlPrivErr");
+                mpStateInterface->OutputGuiEvent(lRequest);
                 break;
             }
 
@@ -309,9 +286,9 @@ void OnlinePlay::HandleControllerInputMainMenu(const GuiEventControllerInputPres
                 {
                     // OutputGuiEvent<GuiOverlayRequest> @0x824A7698: wire {288, 184, 16, request},
                     // channel 40, 304 bytes.
-                    GuiOverlayRequestWire_OnlinePlay lRequest;
-                    lRequest.mRequest.Construct("CNOnlStrtQn");
-                    mpStateInterface->OutputGuiEvent(lRequest.mRequest);
+                    GuiOverlayRequest lRequest;
+                    lRequest.Construct("CNOnlStrtQn");
+                    mpStateInterface->OutputGuiEvent(lRequest);
                 }
                 else
                 {
@@ -345,12 +322,11 @@ void OnlinePlay::HandleControllerInputMainMenu(const GuiEventControllerInputPres
 // ------------------------------------------------ HandleGuiCacheEvent @ 0x824858A0
 void OnlinePlay::HandleGuiCacheEvent(const GuiEventCache* lpEvent)
 {
-    // The event's carried cache rides in its leading word (the X360 asserts on *a2).
-    GuiCache* lpCache = *reinterpret_cast<GuiCache* const*>(lpEvent);
-    CGS_ASSERT_STREAM_AT(lpCache != NULL, "Invalid cache in OnlinePlay::HandleGuiCacheEvent", CGS_ARTIST_FILE, 745);
+    // GuiEventCache::mpCachePointer (DWARF BrnGuiEventTypeDefs.h:826), read at each use: ARTIST holds no local.
+    CGS_ASSERT_STREAM_AT(lpEvent->mpCachePointer != NULL, "Invalid cache in OnlinePlay::HandleGuiCacheEvent", CGS_ARTIST_FILE, 745);
 
     if (mpGuiCache == NULL)
-        mpGuiCache = lpCache;
+        mpGuiCache = lpEvent->mpCachePointer;
 
     mbInviteInProgress = mpGuiCache->IsInviteInProgress();     // cache +0x4B4D
     mbPerformingInvite = mpGuiCache->IsPerformingInvite();     // cache +0x4B4F
@@ -585,9 +561,9 @@ void OnlinePlay::CheckForCompletedLoads()
              luOverlay < sizeof(KAPC_OVERLAYS_TO_FINISH) / sizeof(KAPC_OVERLAYS_TO_FINISH[0]);
              ++luOverlay)
         {
-            GuiOverlayWaitFinishWire_OnlinePlay lWaitFinish;
-            lWaitFinish.mRequest.Construct(KAPC_OVERLAYS_TO_FINISH[luOverlay]);
-            mpStateInterface->OutputGuiEvent(lWaitFinish.mRequest);
+            GuiOverlayWaitFinishRequest lWaitFinish;
+            lWaitFinish.Construct(KAPC_OVERLAYS_TO_FINISH[luOverlay]);
+            mpStateInterface->OutputGuiEvent(lWaitFinish);
         }
 
         mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
@@ -604,19 +580,19 @@ void OnlinePlay::CheckForCompletedLoads()
         const s32 liDisconnectReason = mpGuiCache->GetDoDisconnectPopupError();
         if (liDisconnectReason != 0)
         {
-            GuiOverlayRequestWire_OnlinePlay lRequest;
-            lRequest.mRequest.Construct(liDisconnectReason == KI_DISCONNECT_REASON_DEDICATED_POPUP
+            GuiOverlayRequest lRequest;
+            lRequest.Construct(liDisconnectReason == KI_DISCONNECT_REASON_DEDICATED_POPUP
                                             ? "CNLobbyDiscD"
                                             : "CNLobbyDisc");
-            mpStateInterface->OutputGuiEvent(lRequest.mRequest);
+            mpStateInterface->OutputGuiEvent(lRequest);
             mpGuiCache->SetDoDisconnectPopup(NULL);
         }
 
         if (!CgsSystem::HardwareInit::IsHardDiskAvailable())
         {
-            GuiOverlayRequestWire_OnlinePlay lRequest;
-            lRequest.mRequest.Construct("OnReqHDD");
-            mpStateInterface->OutputGuiEvent(lRequest.mRequest);
+            GuiOverlayRequest lRequest;
+            lRequest.Construct("OnReqHDD");
+            mpStateInterface->OutputGuiEvent(lRequest);
         }
 
         ShowMainMenuOptions();

@@ -344,5 +344,11 @@ namespace BrnGui
         static const char* KAC_NEW_RIVALS_TEXT_FRAMES[6];   // DWARF BrnOfflineInstantResults.cpp:165
         static const char* KAC_FINISH_POS_STRINGIDS[8];   // DWARF BrnOfflineInstantResults.cpp:177
         static const s32 KI_NUM_FINISH_POS_STRINGS;   // DWARF BrnOfflineInstantResults.cpp:189
+
+    private:
+        static const s32 maiEventToObserve[15];   // DWARF BrnOfflineInstantResults.cpp:64
+
+    private:
+        static const s32 miNumEventsObserved;   // DWARF BrnOfflineInstantResults.cpp:83
     };
 }

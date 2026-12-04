@@ -81,7 +81,7 @@ void OnlineYouWin::OnEnter()
 void OnlineYouWin::OnLeave()
 {
     mpStateInterface->UnRegisterForEvents(maiEventToObserve, miNumEventsObserved);
-    mpStateInterface->PlayAptMovie(KPC_NO_MOVIE_NAME, KI_MOVIE_LEVEL);
+    mpStateInterface->PlayAptMovie("", KI_MOVIE_LEVEL);
     meInternalState = E_INTERNALSTATE_LEFT;
     mbUseCamera     = false;
 }

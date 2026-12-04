@@ -526,6 +526,15 @@ namespace BrnGui
     class GuiEventTickerCustomMessage
     {
     public:
+        // DWARF BrnGuiEventTypeDefs.h:313.
+        enum EStringType
+        {
+            E_STRINGTYPE_NONE     = 0,
+            E_STRINGTYPE_TEXT     = 1,
+            E_STRINGTYPE_STRINGID = 2,
+            E_STRINGTYPE_NUM      = 3,
+        };
+
         s32 maeStringTypes[4];
         char macMessageStrings[4][512];
         s8 mi8NumStrings;

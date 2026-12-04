@@ -177,27 +177,7 @@ namespace BrnGui
             s32 miState;       // +0x00
         };
 
-        // ---- out-queue wire records ------------------------------------------------------
-        // { 8, 188, 16, <pad>, the compressed overlay id }, channel 40, 24 bytes.
-        struct GuiOverlayWaitFinishWire_CrashNavEnterOnline
-        {
-            GuiOverlayWaitFinishRequest mRequest;   // the OutputGuiEvent payload
 
-            explicit GuiOverlayWaitFinishWire_CrashNavEnterOnline(const char* lpcOverlayName)
-            {
-                mRequest.Construct(lpcOverlayName);
-            }
-        };
-
-        // { 288, 184, 16, <pad>, the 288-byte request }, channel 40, 304 bytes.
-        struct GuiOverlayRequestWire_CrashNavEnterOnline
-        {
-            GuiOverlayRequest mRequest;   // the OutputGuiEvent payload
-
-            GuiOverlayRequestWire_CrashNavEnterOnline()
-            {
-            }
-        };
 
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiOverlayWaitFinishRequest>) == 24), "wait-finish record is 24 bytes");
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiOverlayRequest>) == 304), "overlay request record is 304 bytes");
@@ -215,7 +195,7 @@ namespace BrnGui
 
         // The console inlines StateInterface::PlayAptMovie here: { 8, 18, 12, name, level }
         // on channel 41.
-        mpStateInterface->PlayAptMovie(KAC_EMPTY, KI_APT_MOVIE_LEVEL);
+        mpStateInterface->PlayAptMovie("", KI_APT_MOVIE_LEVEL);
 
         mpStateInterface->UnRegisterForEvents(maiEventToObserve, miNumEventsObserved);
 
@@ -384,7 +364,7 @@ namespace BrnGui
     {
 
         mTOSDisplayAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_INVISIBLE], false);
-        mTOSText.SetText(KAC_EMPTY);
+        mTOSText.SetText("");
         mMessageButtonsAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_INVISIBLE], false);
         mShareInfoTogglesAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_INVISIBLE], false);
         mMessageAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_INVISIBLE], false);
@@ -403,7 +383,7 @@ namespace BrnGui
 
 
         mTOSDisplayAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_INVISIBLE], false);
-        mTOSText.SetText(KAC_EMPTY);
+        mTOSText.SetText("");
         mShareInfoTogglesAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_INVISIBLE], false);
         mSignInBackgroundAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_INVISIBLE], false);
         mMessageAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_VISIBLE], false);
@@ -419,7 +399,7 @@ namespace BrnGui
     {
 
         mTOSDisplayAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_INVISIBLE], false);
-        mTOSText.SetText(KAC_EMPTY);
+        mTOSText.SetText("");
         mMessageButtonsAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_INVISIBLE], false);
         mShareInfoTogglesAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_INVISIBLE], false);
         mButtonPromptAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_INVISIBLE], false);
@@ -1065,14 +1045,6 @@ namespace BrnGui
         const s32 KI_AXIS_RIGHT_STICK_A = 1;
         const s32 KI_AXIS_RIGHT_STICK_B = 2;
 
-        // CgsGui::GuiEventControllerAxis, minus the 12-byte GuiEvent header
-        // (BrnCarSelectVehicle_Input.cpp carries the identical view for the same event).
-        struct ControllerAxisPayload_CrashNavEnterOnline : public CgsModule::Event
-        {
-            s32 miAxis;       // +0x00
-            f32 mfXAxis;      // +0x04 (not read by this screen)
-            f32 mfYAxis;      // +0x08
-        };
     }
 
     // ---- HandleControllerAxis @ 0x824B6480 (cpp:1032) ------------------------------
@@ -1097,8 +1069,8 @@ namespace BrnGui
         if (meSubState == E_SUBSTATE_LOGIN_QUESTION &&
             meCurrentLoginQuestion == CgsGui::E_LOGIN_QUESTION_TOS)
         {
-            const ControllerAxisPayload_CrashNavEnterOnline* lpAxis =
-                reinterpret_cast<const ControllerAxisPayload_CrashNavEnterOnline*>(lpEvent);
+            const CgsGui::GuiEventControllerAxis* lpAxis =
+                reinterpret_cast<const CgsGui::GuiEventControllerAxis*>(lpEvent);
 
             // Any other axis leaves the latch ALONE -- the X360 branches past the store
             // entirely (@0x824B653C -> loc_824B6570), it does not zero it.
@@ -1496,7 +1468,6 @@ namespace BrnGui
         // shape the out-of-line OutputGuiEvent<GuiOverlayRequest> instantiation
         // @0x82436BE0 builds (memcpy 0x120 into record+0x10, then the three header
         // words, then AddEvent(queue, record, 0x28, 0x130)).
-        // GuiOverlayRequestWire_CrashNavEnterOnline is declared above in this translation unit.
 
 
 

@@ -81,12 +81,8 @@ namespace BrnGui
     {
         // Exact ARTIST XEX tables: evidence/original_data_receipt.json.
         const u32 KAU_TEAM_COLOURS[9] = { 0x00000000u, 0x00FF1000u, 0x000094FFu, 0x00FFFC00u, 0x00FD75FFu, 0x0060E924u, 0x00F47F18u, 0x00973AE1u, 0x001BF9E2u };
-        const char* KAPC_ANIMATION_STATES[6] =
-        { "instant", "current", "final", "StuntRun_Instant", "StuntRun_Current", "StuntRun_Current" };
         const char* const KAPC_TEAM_NAMES[9] =
         { "", "$TEAM_RED", "$TEAM_BLUE", "$TEAM_YELLOW", "$TEAM_PINK", "$TEAM_GREEN", "$TEAM_ORANGE", "$TEAM_PURPLE", "$TEAM_CYAN" };
-        const char* KAPC_BUTTON_ANIMATION_STATES[4] =
-        { "visible_no_continue", "visible_continue", "visible_all", "invisible" };
         const f32 KF_TABLE_DATA_MIN_DURATION = 0.5f;         // 82001DA0
 
         bool IsStuntRunResultsMode(s32 liMode)
@@ -170,6 +166,9 @@ namespace BrnGui
         // so GuiEventOut seats it at offset 16 in the 304-byte record.
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiOverlayRequest>) == 304), "ARTIST184 wrapper");
     }
+    const char* OnlineInstantResultsState::KAPC_ANIMATION_STATES[6] = { "instant", "current", "final", "StuntRun_Instant", "StuntRun_Current", "StuntRun_Current" };
+    const char* OnlineInstantResultsState::KAPC_BUTTON_ANIMATION_STATES[4] = { "visible_no_continue", "visible_continue", "visible_all", "invisible" };
+
     const s32 OnlineInstantResultsState::maiEventToObserve[12] = { 21, 64, 318, 26, 321, 133, 322, 189, 6, 269, 44, 274 };
     const BrnGui::TableCell::TableCellComponentTypes OnlineInstantResultsState::maTableRowComponentTypes[6] = {
             TableCell::E_TABLECELLCOMPONENTTYPES_TEXTFIELD,

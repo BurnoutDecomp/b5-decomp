@@ -81,7 +81,6 @@ namespace BrnGui
         const u32 KU_LOADING_MOVIE_RESOURCE = 168;
 
         // The route info shows the big map.
-        const s32 KI_ROUTE_INFO_MAP_TYPE = 2;
 
         // The player-name buffer OnEnter formats into (SPrintf is handed one byte less and the
         // last byte is cleared up front).
@@ -126,7 +125,7 @@ namespace BrnGui
         mpStateInterface->RegisterForEvents(maiEventToObserve, miNumEventsObserved);
 
         miNumFilesToLoad = 0;
-        mRouteInfoDisplay.Construct(KAC_ROUTE_INFO_NAME, KI_ROUTE_INFO_MAP_TYPE, mpStateInterface, 0);
+        mRouteInfoDisplay.Construct(KAC_ROUTE_INFO_NAME, GuiEventRenderMainMap::E_MAPTYPE_LOADING_MAP, mpStateInterface, 0);
         mPlayerListHeadingComponent.Construct(KAC_ANIMATION_COMPONENT_NAME, mpStateInterface, 0);
         mTitleText.Construct("Title_mc", mpStateInterface, 0);
         mChevronsColourComponent.Construct("ChevronsColour", mpStateInterface, 0);
@@ -150,7 +149,7 @@ namespace BrnGui
 
         // Start the online bed music.
         GuiAudioTriggerEvent lBedMusic;
-        lBedMusic.Construct(0, KAC_EMPTY, "OnlineBedLoop", KAC_EMPTY);
+        lBedMusic.Construct(0, "", "OnlineBedLoop", "");
         mpStateInterface->OutputGuiEvent(lBedMusic);   // {100, 457, 12} + 100 on channel 40
     }
 
@@ -161,7 +160,7 @@ namespace BrnGui
     {
         // The console inlines StateInterface::PlayAptMovie here: the empty name at level 3
         // clears the level.
-        mpStateInterface->PlayAptMovie(KAC_EMPTY, KI_APT_MOVIE_LEVEL);
+        mpStateInterface->PlayAptMovie("", KI_APT_MOVIE_LEVEL);
 
         mpStateInterface->UnRegisterForEvents(maiEventToObserve, miNumEventsObserved);
 
@@ -433,7 +432,7 @@ namespace BrnGui
             lrPlayer.Hide();
             lrPlayer.SetCameraConnected(false);
             lrPlayer.SetCrown(false);
-            lrPlayer.SetGamertag(KAC_EMPTY);
+            lrPlayer.SetGamertag("");
             lrPlayer.SetLiveRevenge(0);
             lrPlayer.SetTeam(BrnGameState::GameStateModuleIO::E_PLAYER_TEAM_NONE);
             lrPlayer.SetVOIPActive(false);

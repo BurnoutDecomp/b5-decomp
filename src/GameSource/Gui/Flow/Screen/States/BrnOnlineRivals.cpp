@@ -9,6 +9,7 @@
 //   HandleControllerInput(+SelectParams)       the back button leaves the screen
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnOnlineRivals.cpp"
 #include "GameSource/Gui/Flow/Screen/States/BrnOnlineRivals.h"
+#include "GameShared/GameClasses/Gui/CgsGuiEventTypeDefs.h"   // CgsGui::GuiEventControllerInputPressed
 
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"                        // CGS_ASSERT
 #include "GameShared/GameClasses/Development/CgsStrStream.h"              // CgsDev::StrStreamBase (unexpected-event log)
@@ -48,12 +49,6 @@ namespace BrnGui
         const u32 KU_RIVALS_MOVIE_RESOURCE = 180;
 
 
-        // ---- in-queue payload views (the queue hands out the header-stripped payload) ----
-        struct ControllerButtonPayload_OnlineRivals : public CgsModule::Event
-        {
-            s32 miPadId;      // +0x00
-            s32 miButtonId;   // +0x04 (the input action id)
-        };
 
     }
 
@@ -77,7 +72,7 @@ namespace BrnGui
 
         // The console inlines StateInterface::PlayAptMovie here: the empty name at level 3
         // clears the level.
-        mpStateInterface->PlayAptMovie(KAC_EMPTY, KI_APT_MOVIE_LEVEL);
+        mpStateInterface->PlayAptMovie("", KI_APT_MOVIE_LEVEL);
     }
 
     // ================================================================================
@@ -180,8 +175,8 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid event sent to OnlineRivals::HandleControllerInputSelectParams", CGS_ARTIST_FILE, 247);
 
 
-        const ControllerButtonPayload_OnlineRivals* lpInput =
-            static_cast<const ControllerButtonPayload_OnlineRivals*>(lpEvent);
+        const CgsGui::GuiEventControllerInputPressed* lpInput =
+            static_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
         if (lpInput->miButtonId == E_GAMEINPUTACTIONS_GUI_CANCEL)
         {
             SendStateEvent("GO_BACK");

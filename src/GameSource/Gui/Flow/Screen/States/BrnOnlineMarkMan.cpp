@@ -69,13 +69,6 @@ namespace
     {
     };
 
-    // The overlay request as the out-queue carries it: the GuiEvent<184> header sized to the
-    // request, a pad word, then the request itself.
-    struct GuiOverlayRequestWire_OnlineMarkMan
-    {
-        GuiOverlayRequest mRequest;   // the OutputGuiEvent payload
-        GuiOverlayRequestWire_OnlineMarkMan() {}
-    };
 
     void PostOnlineScreenAdvance(CgsGui::StateInterface* lpStateInterface)
     {
@@ -167,7 +160,7 @@ const s32 OnlineMarkMan::miNumEventsObserved = 5;
     {
         mpStateInterface->UnRegisterForEvents(maiEventToObserve, miNumEventsObserved);
         CgsGui::GuiEventPlayAptMovie lMovie;
-        lMovie.mpacMovieName = KPC_NO_MOVIE_NAME;
+        lMovie.mpacMovieName = "";
         lMovie.miLevelNum = KI_MOVIE_LEVEL;
         mpStateInterface->OutputViewState(lMovie);
         meInternalState = E_INTERNALSTATE_LEFT;
@@ -335,9 +328,9 @@ const s32 OnlineMarkMan::miNumEventsObserved = 5;
             {
                 if (mpGuiCache != 0 && mpGuiCache->IsOnline())
                 {
-                    GuiOverlayRequestWire_OnlineMarkMan lWire;
-                    lWire.mRequest.Construct("OnLostConn");
-                    mpStateInterface->OutputGuiEvent(lWire.mRequest);
+                    GuiOverlayRequest lWire;
+                    lWire.Construct("OnLostConn");
+                    mpStateInterface->OutputGuiEvent(lWire);
 
                     PostOnlineScreenAdvance(mpStateInterface);
                     SendStateEvent("ADVANCE");

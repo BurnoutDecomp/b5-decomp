@@ -128,6 +128,9 @@ namespace BrnGui
         // pointer itself is not const): ARTIST loads it from .data 0x82F253F0 (`lwz r6`) in
         // DisplayRoadFromCgsID @0x8242DC24 and DisplayRoad(ERoadIcon) @0x8242DBAC.
         static const char*      mpRoadPrefix;
+
+    private:
+        static const char* KAPC_SIGN_COLOURS[4];   // DWARF BrnGuiFlaptRoadSignIconComponent.cpp:31
     };
 }
 

@@ -258,39 +258,44 @@ namespace BrnGui
         mGuiConfig.mpFlaptAllocator->SetAlignment(16);
     }
 
+    // DWARF BrnGuiModule.cpp:62..:91, read out of the image (0x82F276C0 .. 0x82F27700, see the header).
+    CgsGui::sResourceTuple GuiModule::maBasicResourcesToLoad[2] =
+    {
+        { 125u, static_cast<CgsGui::ResourceRequestTypes>(7) },
+        { 196u, static_cast<CgsGui::ResourceRequestTypes>(10) },
+    };
+    u32 GuiModule::muBasicNumResourcesToLoad = 2;
+    CgsGui::sResourceTuple GuiModule::maEuropeanFontResourcesToLoad[3] =
+    {
+        { 17u, static_cast<CgsGui::ResourceRequestTypes>(16) },
+        { 18u, static_cast<CgsGui::ResourceRequestTypes>(16) },
+        { 19u, static_cast<CgsGui::ResourceRequestTypes>(16) },
+    };
+    u32 GuiModule::muEuropeanFontNumResourcesToLoad = 3;
+    CgsGui::sResourceTuple GuiModule::maJapaneseFontResourcesToLoad[2] =
+    {
+        { 20u, static_cast<CgsGui::ResourceRequestTypes>(16) },
+        { 21u, static_cast<CgsGui::ResourceRequestTypes>(16) },
+    };
+    u32 GuiModule::muJapaneseFontNumResourcesToLoad = 2;
+
     bool GuiModule::EnsureNativeGuiResources()
     {
-        static const CgsGui::sResourceTuple maEuropeanFontResourcesToLoad[3] =
-        {
-            { 17u, static_cast<CgsGui::ResourceRequestTypes>(16) },
-            { 18u, static_cast<CgsGui::ResourceRequestTypes>(16) },
-            { 19u, static_cast<CgsGui::ResourceRequestTypes>(16) },
-        };
-        static const CgsGui::sResourceTuple maJapaneseFontResourcesToLoad[2] =
-        {
-            { 20u, static_cast<CgsGui::ResourceRequestTypes>(16) },
-            { 21u, static_cast<CgsGui::ResourceRequestTypes>(16) },
-        };
-        static const CgsGui::sResourceTuple maBasicResourcesToLoad[2] =
-        {
-            { 125u, static_cast<CgsGui::ResourceRequestTypes>(7) },
-            { 196u, static_cast<CgsGui::ResourceRequestTypes>(10) },
-        };
         const CgsGui::sResourceTuple* lpFonts;
         u32 luFontCount;
         if (mGuiCache.GetLanguage() == CgsLanguage::E_LANGUAGE_JAPANESE)
         {
             lpFonts = maJapaneseFontResourcesToLoad;
-            luFontCount = 2;
+            luFontCount = muJapaneseFontNumResourcesToLoad;
         }
         else
         {
             lpFonts = maEuropeanFontResourcesToLoad;
-            luFontCount = 3;
+            luFontCount = muEuropeanFontNumResourcesToLoad;
         }
         if (!mGuiCache.EnsureResourcesAreLoaded(lpFonts, luFontCount))
             return false;
-        return mGuiCache.EnsureResourcesAreLoaded(maBasicResourcesToLoad, 2);
+        return mGuiCache.EnsureResourcesAreLoaded(maBasicResourcesToLoad, muBasicNumResourcesToLoad);
     }
 
     void GuiModule::GameTalkMsgHandler(EA::GameTalk::GameTalkMessage* lpMessage)

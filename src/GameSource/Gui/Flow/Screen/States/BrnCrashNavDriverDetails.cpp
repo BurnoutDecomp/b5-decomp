@@ -339,7 +339,7 @@ void CrashNavDriverDetails::OnLeave()
     // UpdateLoadResources posts, with the EMPTY name and level 3 -- exactly what
     // StateInterface::PlayAptMovie("", 3) builds (CrashNavStats::OnLeave posts the
     // identical pair through the named helper).
-    mpStateInterface->PlayAptMovie(KAC_EMPTY, KI_APT_MOVIE_LEVEL);
+    mpStateInterface->PlayAptMovie("", KI_APT_MOVIE_LEVEL);
 
     meInternalState = E_INTERNALSTATE_LEAVING;
 }
@@ -648,7 +648,7 @@ bool CrashNavDriverDetails::UpdateWFInit()
     // Unconditional, outside the gate (the X360 runs it on the fall-through too): blank
     // the achievements prompt.
     // `li r5,15; li r6,15` -- E_PADBUTTON_INVISIBLE on both slots, i.e. text only.
-    mAchievementsPrompt.SetItem(KAC_EMPTY,
+    mAchievementsPrompt.SetItem("",
                                 ButtonIconComponent::E_PADBUTTON_INVISIBLE,
                                 ButtonIconComponent::E_PADBUTTON_INVISIBLE);
     return lbReturnValue;
@@ -669,7 +669,7 @@ bool CrashNavDriverDetails::UpdateRunning()
         // `li r5,7` / `li r5,15` -- E_PADBUTTON_OPTION1 offers the glyph, and
         // E_PADBUTTON_INVISIBLE blanks it.
         mTakePhotoPrompt.SetItem(
-            lbOfferTakePhoto ? KPC_TAKE_PHOTO_STRINGID : KAC_EMPTY,
+            lbOfferTakePhoto ? KPC_TAKE_PHOTO_STRINGID : "",
             lbOfferTakePhoto ? ButtonIconComponent::E_PADBUTTON_OPTION1
                              : ButtonIconComponent::E_PADBUTTON_INVISIBLE,
             ButtonIconComponent::E_PADBUTTON_INVISIBLE);

@@ -36,11 +36,9 @@
 
 namespace BrnGui
 {
-    typedef CgsLanguage::LanguageManager LM_RoadPanel;
 
 
     // The build's shared empty string literal (X360 `&unk_820046A7`).
-    static const char KAC_EMPTY_STRING_RoadPanel[] = "";
 
     // Scratch capacity Construct hard-codes for the per-row clip names (`li r4, 0x1F`).
     static const s32 KI_ROW_NAME_CAPACITY = 31;
@@ -131,8 +129,8 @@ namespace BrnGui
     {
         for (s32 liBox = 0; liBox < KI_ROADRULE_COUNT; ++liBox)   // li r30, 2 @0x824256F4
         {
-            mPanels[liBox].Construct(KAC_EMPTY_STRING_RoadPanel, KAC_EMPTY_STRING_RoadPanel, KAC_EMPTY_STRING_RoadPanel,
-                                     KAC_EMPTY_STRING_RoadPanel, KAC_EMPTY_STRING_RoadPanel, false, false);
+            mPanels[liBox].Construct("", "", "",
+                                     "", "", false, false);
         }
     }
 
@@ -392,7 +390,7 @@ namespace BrnGui
 
             if (lpacCaptionKey != 0)
             {
-                mTargetCaption.SetLocalisedText(lpacCaptionKey, LM_RoadPanel::E_FORMAT_ID_LOOKUP);
+                mTargetCaption.SetLocalisedText(lpacCaptionKey, CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
                 mBestScoreBackingAnimation.AddOutputAptViewState(KAC_APT_TRANSITION,
                                                                  KAC_VIEW_VISIBLE, false);
             }
@@ -400,7 +398,7 @@ namespace BrnGui
             {
                 mBestScoreBackingAnimation.AddOutputAptViewState(KAC_APT_TRANSITION,
                                                                  KAC_VIEW_INVISIBLE, false);
-                mTargetCaption.SetText(KAC_EMPTY_STRING_RoadPanel);
+                mTargetCaption.SetText("");
             }
         }
 
@@ -410,16 +408,16 @@ namespace BrnGui
 
         mNames[E_ROW_BOX0_PLAYER].SetLocalisedText(
             mpStateInterface->GetAccessPointers()->GetGuiCache()->GetPlayerName(),
-            LM_RoadPanel::E_FORMAT_ID_LOOKUP);
+            CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
         mNames[E_ROW_BOX1_PLAYER].SetLocalisedText(
             mpStateInterface->GetAccessPointers()->GetGuiCache()->GetPlayerName(),
-            LM_RoadPanel::E_FORMAT_ID_LOOKUP);
+            CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
 
         // Box 0 is the TIME board (mm:ss.hh), box 1 the CRASH board (a money-formatted score).
         mScores[E_ROW_BOX0_PLAYER].SetLocalisedText(mRoadPanelData.mPanels[0].mPlayerScores,
-                                                    LM_RoadPanel::E_FORMAT_MINUTES_SECONDS_HUNDREDTHS);
+                                                    CgsLanguage::LanguageManager::E_FORMAT_MINUTES_SECONDS_HUNDREDTHS);
         mScores[E_ROW_BOX1_PLAYER].SetLocalisedText(mRoadPanelData.mPanels[1].mPlayerScores,
-                                                    LM_RoadPanel::E_FORMAT_MONEY);
+                                                    CgsLanguage::LanguageManager::E_FORMAT_MONEY);
 
         // ---- the two OPPOSING rows -----------------------------------------------------
         if (meCurrentScoreMode != KI_ROAD_PANEL_MODE_OFFLINE)
@@ -434,9 +432,9 @@ namespace BrnGui
             mNames[E_ROW_BOX1_OPPONENT].SetText(mRoadPanelData.mPanels[1].mNames[KI_FRIEND_ROW]);
             mScores[E_ROW_BOX0_OPPONENT].SetLocalisedText(
                 mRoadPanelData.mPanels[0].mScores[KI_FRIEND_ROW],
-                LM_RoadPanel::E_FORMAT_MINUTES_SECONDS_HUNDREDTHS);
+                CgsLanguage::LanguageManager::E_FORMAT_MINUTES_SECONDS_HUNDREDTHS);
             mScores[E_ROW_BOX1_OPPONENT].SetLocalisedText(
-                mRoadPanelData.mPanels[1].mScores[KI_FRIEND_ROW], LM_RoadPanel::E_FORMAT_MONEY);
+                mRoadPanelData.mPanels[1].mScores[KI_FRIEND_ROW], CgsLanguage::LanguageManager::E_FORMAT_MONEY);
         }
         else if (liSignColour == KI_SIGN_COLOUR_NONE)
         {
@@ -445,17 +443,17 @@ namespace BrnGui
             mNames[E_ROW_BOX1_OPPONENT].SetText(mRoadPanelData.mPanels[1].mNames[KI_RULER_ROW]);
             mScores[E_ROW_BOX0_OPPONENT].SetLocalisedText(
                 mRoadPanelData.mPanels[0].mScores[KI_RULER_ROW],
-                LM_RoadPanel::E_FORMAT_MINUTES_SECONDS_HUNDREDTHS);
+                CgsLanguage::LanguageManager::E_FORMAT_MINUTES_SECONDS_HUNDREDTHS);
             mScores[E_ROW_BOX1_OPPONENT].SetLocalisedText(
-                mRoadPanelData.mPanels[1].mScores[KI_RULER_ROW], LM_RoadPanel::E_FORMAT_MONEY);
+                mRoadPanelData.mPanels[1].mScores[KI_RULER_ROW], CgsLanguage::LanguageManager::E_FORMAT_MONEY);
         }
         else
         {
             // Offline and already beaten: there is no one to chase, so the rows are blanked.
-            mNames[E_ROW_BOX0_OPPONENT].SetText(KAC_EMPTY_STRING_RoadPanel);
-            mNames[E_ROW_BOX1_OPPONENT].SetText(KAC_EMPTY_STRING_RoadPanel);
-            mScores[E_ROW_BOX0_OPPONENT].SetText(KAC_EMPTY_STRING_RoadPanel);
-            mScores[E_ROW_BOX1_OPPONENT].SetText(KAC_EMPTY_STRING_RoadPanel);
+            mNames[E_ROW_BOX0_OPPONENT].SetText("");
+            mNames[E_ROW_BOX1_OPPONENT].SetText("");
+            mScores[E_ROW_BOX0_OPPONENT].SetText("");
+            mScores[E_ROW_BOX1_OPPONENT].SetText("");
         }
 
         // The colour is re-read (a second GetSignColour call in the asm, not the cached one).

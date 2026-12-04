@@ -67,7 +67,7 @@ namespace BrnGui
         // The map type rides as its underlying integer (the composing screens pass the
         // literal); it is handed to the embedded map component as its GuiEventRenderMainMap
         // map type.
-        void Construct(const char* lpacName, s32 leMapType,
+        void Construct(const char* lpacName, GuiEventRenderMainMap::EMapType leMapType,
                        CgsGui::StateInterface* lpStateInterface, const char* lpacParentName);
         void Destruct();
         void SetState(EState leState);

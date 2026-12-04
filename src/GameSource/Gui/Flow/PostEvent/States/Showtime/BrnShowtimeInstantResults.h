@@ -192,5 +192,11 @@ namespace BrnGui
         static const char KAC_SHOWTIME_SCORE[19];   // DWARF BrnShowtimeInstantResults.cpp:89
         static const char KAC_SHOWTIME_DAMAGE_WITHOUT_MULTIPLIER[39];   // DWARF BrnShowtimeInstantResults.cpp:91
         static const char KAC_SHOWTIME_DISTANCE_IN_METRES[32];   // DWARF BrnShowtimeInstantResults.cpp:92
+
+    private:
+        static const s32 maiEventToObserve[7];   // DWARF BrnShowtimeInstantResults.cpp:45
+
+    private:
+        static const s32 miNumEventsObserved;   // DWARF BrnShowtimeInstantResults.cpp:56
     };
 }

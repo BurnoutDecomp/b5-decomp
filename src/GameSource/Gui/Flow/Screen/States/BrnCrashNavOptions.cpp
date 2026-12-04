@@ -8,6 +8,7 @@
 // Reconstructed store-for-store from the X360 asm.
 // ===================================================================================
 #include "GameSource/Gui/Flow/Screen/States/BrnCrashNavOptions.h"
+#include "GameShared/GameClasses/Gui/CgsGuiEventTypeDefs.h"   // CgsGui::GuiEventControllerInputPressed
 #include "GameSource/Gui/BrnGuiOptionsDataProfile.h"
 #include "GameSource/Gui/BrnGuiShared.h"                                   // gGuiResourceIdentifier (the apt movie name)
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                            // GuiOverlayRequest
@@ -160,8 +161,6 @@ namespace BrnGui
         // The four ids this state observes (X360 .rdata @0x82066440, `li r5, 4`).
         // 64 == the GuiCache publish, 6 == controller input, 21 == apt trigger,
         // 189 == overlay complete -- the four UpdateInitSetup/UpdatePermanent switch on.
-        const s32 KAI_EVENTS_TO_OBSERVE[] = { 64, 6, 21, 189 };
-        const s32 KI_NUM_EVENTS_OBSERVED_CrashNavOptions = 4;
 
 
         // EGameInputActions, exactly the six arms the X360 switch has.
@@ -193,14 +192,11 @@ namespace BrnGui
         // The event-64 payload view (same local view the sibling CrashNav TUs carry; the
         // type has no committed home yet).
 
-        // The event-6 payload view: the action sub-id rides in the payload's +4 word.
-        struct ControllerButtonPayload_CrashNavOptions : public CgsModule::Event
-        {
-            s32 miPadId;      // +0x00
-            s32 miButtonId;   // +0x04 (EGameInputActions)
-        };
 
     }
+    const s32 CrashNavOptions::maiEventToObserve[4] = { 64, 6, 21, 189 };
+    const s32 CrashNavOptions::miNumEventsObserved = 4;
+
 
     // The options screen's apt package (read from the image).
     CgsGui::sResourceTuple       CrashNavOptions::maResourcesToLoad[1] =
@@ -215,7 +211,7 @@ namespace BrnGui
     {
         // ⭐ REGISTER FIRST. Without this the state observes nothing, receives nothing, and
         // every arm below is dead code -- which is precisely the state this tab was in.
-        mpStateInterface->RegisterForEvents(KAI_EVENTS_TO_OBSERVE, KI_NUM_EVENTS_OBSERVED_CrashNavOptions);
+        mpStateInterface->RegisterForEvents(maiEventToObserve, miNumEventsObserved);
 
         meState    = E_STATE_INIT_SETUP;   // `stw r11, 0x38`
         mpGuiCache = 0;                    // `stw r11, 0x3C`
@@ -231,7 +227,7 @@ namespace BrnGui
                                false, false, true, false, true);
 
         mMenuToggleGroup.Construct(KAC_OPTION_TOGGLE_NAME, mpStateInterface,
-                                   E_OPTIONROW_COUNT, 0, KU_INVALID_APT_ID);
+                                   E_OPTIONROW_COUNT, 0, SelectableGroup::KU64_NO_ID);
         mMenuToggleGroup.SetupGroup(E_OPTIONROW_COUNT, 0);
 
         mHelpItem.Construct(KAC_HELP_ITEM_NAME, mpStateInterface, 0);
@@ -248,10 +244,10 @@ namespace BrnGui
 
         // Symmetric with OnEnter: the observer table is only KI_MAX_OBSERVERS wide, so a
         // state that registers on every entry without releasing runs it out.
-        mpStateInterface->UnRegisterForEvents(KAI_EVENTS_TO_OBSERVE, KI_NUM_EVENTS_OBSERVED_CrashNavOptions);
+        mpStateInterface->UnRegisterForEvents(maiEventToObserve, miNumEventsObserved);
 
         // The apt UNLOAD sentinel: the EMPTY movie name at the display level.
-        mpStateInterface->PlayAptMovie(KAC_EMPTY, KI_APT_DISPLAY_LEVEL);
+        mpStateInterface->PlayAptMovie("", KI_APT_DISPLAY_LEVEL);
 
         // [FLAG] The X360 tail also posts a type-460 GuiEventAudioTraxPreview (20-byte
         // record, 8-byte payload) to stop any preview this tab started. Its two payload
@@ -439,7 +435,7 @@ namespace BrnGui
         }
         else
         {
-            mHelpItem.SetItem(KAC_EMPTY,
+            mHelpItem.SetItem("",
                               ButtonIconComponent::E_PADBUTTON_INVISIBLE,   // X360 `li r5, 15`
                               ButtonIconComponent::E_PADBUTTON_INVISIBLE);
         }
@@ -454,8 +450,8 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT(lpEvent != 0,
     "Invalid event in CrashNavOptions::HandleControllerInput", CGS_ARTIST_FILE, 509);   // cpp:509
 
-        const ControllerButtonPayload_CrashNavOptions* lpInput =
-            reinterpret_cast<const ControllerButtonPayload_CrashNavOptions*>(lpEvent);
+        const CgsGui::GuiEventControllerInputPressed* lpInput =
+            reinterpret_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
 
         switch (lpInput->miButtonId)
         {
@@ -697,7 +693,7 @@ namespace BrnGui
     void CrashNavOptions::PostAudioTrigger(s32 liAction, const char* lpacMovie)
     {
         GuiAudioTriggerEvent lEvent;
-        lEvent.Construct(liAction, KAC_EMPTY, lpacMovie);
+        lEvent.Construct(liAction, "", lpacMovie);
 
         struct Record
         {

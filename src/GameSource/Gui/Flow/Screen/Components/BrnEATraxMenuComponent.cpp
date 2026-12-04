@@ -82,7 +82,7 @@ namespace BrnGui
                               s32 liAction, const char* lpacLabel)
         {
             GuiAudioTriggerEvent lEvent;
-            lEvent.Construct(liAction, KAC_EMPTY, lpacLabel);
+            lEvent.Construct(liAction, "", lpacLabel);
 
             struct Record
             {

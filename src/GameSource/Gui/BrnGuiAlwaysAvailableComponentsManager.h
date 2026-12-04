@@ -118,6 +118,9 @@ namespace BrnGui
         static const char KAC_ACHIEVEMENT_POPUP_COMPONENT_NAME[20];   // DWARF BrnGuiAlwaysAvailableComponentsManager.cpp:32
         static const char KAC_SAVE_ICON_COMPONENT_NAME[12];   // DWARF BrnGuiAlwaysAvailableComponentsManager.cpp:35
         static const char KAC_SHOWTIME_MESSAGE_CPT_NAME[16];   // DWARF BrnGuiAlwaysAvailableComponentsManager.cpp:37
+
+    private:
+        static const s32 miNumEventsObserved;   // DWARF BrnGuiAlwaysAvailableComponentsManager.cpp:65
     };
 }
 

@@ -105,7 +105,7 @@ namespace BrnGui
     // give car control back.
     void OnlinePause::OnLeave()
     {
-        mpStateInterface->PlayAptMovie(KPC_NO_MOVIE_NAME, KI_APT_MOVIE_LEVEL);
+        mpStateInterface->PlayAptMovie("", KI_APT_MOVIE_LEVEL);
         mpStateInterface->UnRegisterForEvents(maiEventToObserve, miNumEventsObserved);
 
         // DWARF locals cpp:237 / :242; the X360-only 533 record between them has no DWARF
@@ -219,7 +219,7 @@ namespace BrnGui
                 if (mpGuiCache != 0 && mpGuiCache->AreAllAptComponentsInitialised(E_GUIFLOW_SCREEN))
                 {
                     mPauseOptions.Construct(KAC_PAUSE_OPTIONS_COMPONENT, mpStateInterface,
-                                            KI_NUM_COMPONENTS_TO_LOAD, 0, KU_NO_APT_ID);
+                                            KI_NUM_COMPONENTS_TO_LOAD, 0, SelectableGroup::KU64_NO_ID);
                     mPauseOptions.SetupMenu(KI_NUM_COMPONENTS_TO_LOAD, true);
                     for (s32 liOption = 0; liOption < KI_NUM_COMPONENTS_TO_LOAD; ++liOption)
                     {

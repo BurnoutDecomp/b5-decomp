@@ -87,28 +87,14 @@ namespace BrnGui
         const s32 KI_TELEMETRY_TYPE_NEWS = 42;
 
 
-        // ---- in-queue payload views (the queue hands out the header-stripped payload) ----
-        struct ControllerButtonPayload_OnlineNews : public CgsModule::Event
-        {
-            s32 miPadId;      // +0x00
-            s32 miButtonId;   // +0x04 (the input action id)
-        };
 
-        struct ControllerAxisPayload_OnlineNews : public CgsModule::Event
-        {
-            s32 miAxis;    // +0x00
-            f32 mfXAxis;   // +0x04
-            f32 mfYAxis;   // +0x08
-        };
 
 
         // ---- out-queue wire records ------------------------------------------------------
-        // { 4, 266, 12, the request }, channel 40, 16 bytes.
-        typedef CgsGui::GuiEventOut<GuiEventNetworkNewsAndTOS> GuiEventNetworkNewsAndTOSWire_OnlineNews;
         // { 1, 356, 12, <the byte> }, channel 40, 16 bytes.
         typedef CgsGui::GuiEventOut<GuiAutosaveRequestEvent> GuiAutosaveRequestEventWire;
 
-        CGS_STATIC_ASSERT((sizeof(GuiEventNetworkNewsAndTOSWire_OnlineNews) == 16), "news/TOS record is 16 bytes");
+        CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiEventNetworkNewsAndTOS>) == 16), "news/TOS record is 16 bytes");   // { 4, 266, 12, the request }, channel 40
         CGS_STATIC_ASSERT((sizeof(GuiAutosaveRequestEventWire) == 16), "autosave record is 16 bytes");
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiTelemetryEvent>) == 32), "telemetry record is 32 bytes");
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<CgsGui::GuiEventNetworkSuspension>) == 16), "suspension record is 16 bytes");
@@ -153,7 +139,7 @@ namespace BrnGui
 
         // The console inlines StateInterface::PlayAptMovie here: the empty name at level 3
         // clears the level.
-        mpStateInterface->PlayAptMovie(KAC_EMPTY, KI_APT_MOVIE_LEVEL);
+        mpStateInterface->PlayAptMovie("", KI_APT_MOVIE_LEVEL);
     }
 
     // ================================================================================
@@ -311,8 +297,8 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT(lpEvent != 0,
     "Invalid event sent to OnlineNews::HandleControllerInputSelectParams", CGS_ARTIST_FILE, 358);
 
-        const ControllerButtonPayload_OnlineNews* lpInput =
-            static_cast<const ControllerButtonPayload_OnlineNews*>(lpEvent);
+        const CgsGui::GuiEventControllerInputPressed* lpInput =
+            static_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
         if (lpInput->miButtonId != E_GAMEINPUTACTIONS_GUI_CANCEL)
         {
             return;
@@ -400,7 +386,7 @@ namespace BrnGui
             return;
         }
 
-        const ControllerAxisPayload_OnlineNews* lpAxis = static_cast<const ControllerAxisPayload_OnlineNews*>(lpEvent);
+        const CgsGui::GuiEventControllerAxis* lpAxis = static_cast<const CgsGui::GuiEventControllerAxis*>(lpEvent);
         if (lpAxis->miAxis != KI_SCROLL_AXIS_A && lpAxis->miAxis != KI_SCROLL_AXIS_B)
         {
             return;

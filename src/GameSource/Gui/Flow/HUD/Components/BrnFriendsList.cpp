@@ -7,6 +7,7 @@
 // regardless). The X360-baked assert file/line are discarded per project convention;
 // the stringized condition matches the X360 assert text.
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/HUD/Components/BrnFriendsList.cpp"
+#define CGS_ARTIST_FILE_BRNFRIENDSLIST_H "..\\..\\..\\GameSource\\Gui/Flow/HUD/Components/BrnFriendsList.h"
 #include "GameSource/Input/GameInputActions.h"
 #include "GameSource/Gui/Flow/HUD/Components/BrnFriendsList.h"
 #include "GameSource/Gui/Flapt/BrnFlaptMovieClipInstance.h"
@@ -31,7 +32,6 @@
 
 // EasyDrive lifecycle, navigation and row population restored from ARTIST.
 
-static const char KAC_ARTIST_ASSERT_FILE_FriendsList[] = "..\\..\\..\\GameSource\\Gui/Flow/HUD/Components/BrnFriendsList.h";
 
 namespace BrnGui
 {
@@ -81,7 +81,7 @@ operator++(FriendsListComponent::EFriendListBranchState& lreEnumIndex, int)
     lreEnumIndex = static_cast<FriendsListComponent::EFriendListBranchState>(lreEnumIndex + 1);
     CGS_ASSERT_AT(lreEnumIndex <= FriendsListComponent::E_FRIENDLISTBRANCH_THIRD_OF_THREE,
         "leEnumIndex <= FriendsListComponent::E_FRIENDLISTBRANCH_THIRD_OF_THREE",
-            KAC_ARTIST_ASSERT_FILE_FriendsList, 603 /* ARTIST 0x82410984 */);
+            CGS_ARTIST_FILE_BRNFRIENDSLIST_H, 603 /* ARTIST 0x82410984 */);
 
     return leOld;
 }
@@ -96,7 +96,7 @@ operator--(FriendsListComponent::EFriendListBranchState& lreEnumIndex, int)
     lreEnumIndex = static_cast<FriendsListComponent::EFriendListBranchState>(lreEnumIndex - 1);
     CGS_ASSERT_AT(lreEnumIndex >= FriendsListComponent::E_FRIENDLISTBRANCH_FIRST_OF_ONE,
         "leEnumIndex >= FriendsListComponent::E_FRIENDLISTBRANCH_FIRST_OF_ONE",
-            KAC_ARTIST_ASSERT_FILE_FriendsList, 603 /* ARTIST 0x824109E4 */);
+            CGS_ARTIST_FILE_BRNFRIENDSLIST_H, 603 /* ARTIST 0x824109E4 */);
 
     return leOld;
 }
@@ -2291,3 +2291,4 @@ void FriendsListComponent::HandleDPadRightChallenges()
 } // namespace BrnGui
 
 #undef CGS_ARTIST_FILE
+#undef CGS_ARTIST_FILE_BRNFRIENDSLIST_H

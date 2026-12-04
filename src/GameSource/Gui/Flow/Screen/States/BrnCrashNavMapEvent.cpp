@@ -108,8 +108,6 @@ namespace BrnGui
         const s32 KI_EVENT_CRASHNAV_DONE = 533;     // 0x215
 
         // The X360 assert-site file string, verbatim.
-        const char KAC_ASSERT_FILE_CrashNavMapEvent[] =
-            "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnCrashNavMapEvent.cpp";
 
         // ---- the state input queue --------------------------------------------------
         // CgsGui::State::mpInGuiEventQueue is an opaque InputBuffer::GuiEventQueue*; the
@@ -324,7 +322,7 @@ namespace BrnGui
 
         if (mpGuiCache->GetGuiTracker() == 0)
         {
-            CGS_FAIL_STREAM_AT("Invalid tracker pointer", KAC_ASSERT_FILE_CrashNavMapEvent, 616);
+            CGS_FAIL_STREAM_AT("Invalid tracker pointer", CGS_ARTIST_FILE, 616);
         }
 
         // The console re-loads mpGuiCache and derefs the tracker AFTER the assert -- an
@@ -348,7 +346,7 @@ namespace BrnGui
     {
         if (mpGuiCache == 0)
         {
-            CGS_FAIL_STREAM_AT("Invalid cache in CrashNavMapEvent::HandleControllerInput", KAC_ASSERT_FILE_CrashNavMapEvent, 635);
+            CGS_FAIL_STREAM_AT("Invalid cache in CrashNavMapEvent::HandleControllerInput", CGS_ARTIST_FILE, 635);
         }
 
         CGS_ASSERT_AT(mpGuiCache->GetNumPresetRaces() > 0,
@@ -415,7 +413,7 @@ namespace BrnGui
     {
         if (mpGuiCache == 0)
         {
-            CGS_FAIL_STREAM_AT("Invalid cache in CrashNavMapEvent::SetTracker", KAC_ASSERT_FILE_CrashNavMapEvent, 532);
+            CGS_FAIL_STREAM_AT("Invalid cache in CrashNavMapEvent::SetTracker", CGS_ARTIST_FILE, 532);
         }
 
         u8 luNumLandmarks = 0;
@@ -474,7 +472,7 @@ namespace BrnGui
 
         if (mpGuiCache->GetGuiTracker() == 0)
         {
-            CGS_FAIL_STREAM_AT("Invalid tracker pointer", KAC_ASSERT_FILE_CrashNavMapEvent, 573);
+            CGS_FAIL_STREAM_AT("Invalid tracker pointer", CGS_ARTIST_FILE, 573);
         }
 
         mpGuiCache->GetGuiTracker()->RecEvent(
@@ -519,7 +517,7 @@ namespace BrnGui
             GuiEventUpdateSatNav::SatNavIconInfo lLandmarkInfo;             // cpp:466
             mpGuiCache->GetLandmarkInfoFromIndex(mpGuiCache->GetCurrentLandmarkIndex(),
                                                  &lLandmarkInfo);           // cpp:465
-            CGS_FAIL_AT("I was really hoping we weren't using this - IWL", KAC_ASSERT_FILE_CrashNavMapEvent, 474);
+            CGS_FAIL_AT("I was really hoping we weren't using this - IWL", CGS_ARTIST_FILE, 474);
             break;
         }
 

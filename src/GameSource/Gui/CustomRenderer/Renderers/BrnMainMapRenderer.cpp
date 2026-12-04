@@ -35,6 +35,7 @@
 // ============================================================================
 
 #include "GameShared/GameClasses/Graphics/ImmediateMode/CgsImRenderer.h"
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 #include "GameSource/Gui/CustomRenderer/Renderers/BrnMainMapRenderer.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/texturestate.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/CustomRenderer/Renderers/BrnMainMapRenderer.cpp"
@@ -153,13 +154,8 @@ namespace
         return lpAptBuffer;
     }
 
-    // Event-type ids RecvEvent @0x82449E98 drains (its three switch arms).
-    enum
-    {
-        KI_EVENT_LOAD_NOTIFICATION = 14,   // 0x00E  a loaded TEXTURE -> one of the two masks
-        KI_EVENT_SET_CACHE         = 64,   // 0x040  latch the GuiCache pointer
-        KI_EVENT_RENDER_MAIN_MAP   = 223   // 0x0DF  the per-frame map view record
-    };
+    // Event-type ids RecvEvent @0x82449E98 drains (its three switch arms): KI_EVENT_LOAD_NOTIFICATION (14),
+    // KI_EVENT_GUI_CACHE (64, latch the GuiCache pointer) and KI_EVENT_RENDER_MAIN_MAP (223), from BrnGuiProvisionalConstants.h.
 
     // The request type the case-14 arm accepts (`lwz r11,8(r22); cmpwi 0xB`) and the two
     // load-request ids it dispatches on (`lwz r11,0xC(r22)`; 0xCA / 0xCB). The same two ids
@@ -502,7 +498,7 @@ void MainMapRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEventType
 
     switch (liEventType)
     {
-    case KI_EVENT_SET_CACHE:
+    case KI_EVENT_GUI_CACHE:
     {
         // The payload carries a NATIVE-WIDTH cache pointer on this host; a word-0 read
         // would truncate it to 32 bits (the SatNavRenderer H3b boot-AV lesson). Typed read.

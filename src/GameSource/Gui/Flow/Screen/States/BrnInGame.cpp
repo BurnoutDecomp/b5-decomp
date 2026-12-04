@@ -80,10 +80,6 @@ namespace BrnGui
         // ---- in-queue payload views (the queue delivers the header-stripped payload;
         //      same idiom as BrnGuiOverlaysDirector.cpp's notification views) -----------
 
-        struct GuiEventProfilePointer_InGame : public CgsModule::Event   // event 350 payload
-        {
-            BrnProgression::Profile* mpProfile;
-        };
 
 
         // The GuiEventPerformOnlineMainMenuOption payload (the option word leads).
@@ -140,19 +136,12 @@ namespace BrnGui
             GuiEventNetworkPlayerImageWire() {}
         };
 
-        // The OutputGuiEvent<BrnGui::GuiOverlayRequest> wire record (@0x82436BE0):
-        // { 288, 184, 16, <pad>, the 288-byte request }, channel 40, 304 bytes.
-        struct GuiOverlayRequestWire_InGame
-        {
-            GuiOverlayRequest mRequest;   // the OutputGuiEvent payload
-            GuiOverlayRequestWire_InGame() {}
-        };
 
         void PostOverlayRequest(CgsGui::StateInterface* lpInterface, const char* lpcOverlayId)
         {
-            GuiOverlayRequestWire_InGame lWire;
-            lWire.mRequest.Construct(lpcOverlayId);
-            lpInterface->OutputGuiEvent(lWire.mRequest);
+            GuiOverlayRequest lWire;
+            lWire.Construct(lpcOverlayId);
+            lpInterface->OutputGuiEvent(lWire);
         }
 
         // The OutputGuiEvent<BrnGui::GuiEventNetworkSplashEvent> wire record
@@ -935,7 +924,7 @@ namespace BrnGui
                 break;
 
             case 350:  // the profile object arrives by pointer
-                mpProfile = reinterpret_cast<const GuiEventProfilePointer_InGame*>(lpEvent)->mpProfile;
+                mpProfile = reinterpret_cast<const GuiEventProgressionProfileData*>(lpEvent)->mpProfile;
                 break;
 
             case 373:  // rival event finished

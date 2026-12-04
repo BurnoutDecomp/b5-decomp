@@ -1,6 +1,8 @@
 // BrnGui::OnlineGameOptions -- static-member definitions (X360 rodata values, dumped in
 // wave I: scratchpad/waveI/ogo_rodata.txt / ogo_rodata2.txt).
 #include "GameSource/Gui/Flow/Screen/States/BrnOnlineGameOptions.h"
+#include "GameSource/Gui/BrnGuiDemangledEventTypes.h"   // GuiEventTickerClearMessages / GuiEventTickerCustomMessage
+#include "GameShared/GameClasses/Gui/CgsGuiEventTypeDefs.h"   // CgsGui::GuiEventControllerInputPressed
 #include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 #include "GameSource/Input/GameInputActions.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnOnlineGameOptions.cpp"
@@ -1069,12 +1071,12 @@ namespace BrnGui
         // ---- components, in the X360's construction order ------------------------------
         // The six load slots and the five create-game toggle rows.
         mMenuOptions.Construct(KAC_MENU_OPTIONS_COMPONENT, mpStateInterface,
-                               KI_MAX_LOAD_OPTIONS, 0, KU_INVALID_APT_ID);
+                               KI_MAX_LOAD_OPTIONS, 0, SelectableGroup::KU64_NO_ID);
         mCreateGameToggles.Construct(KAC_CREATE_GAME_TOGGLE_COMPONENT, mpStateInterface,
-                                     KI_MAX_CREATE_GAME_OPTIONS, 0, KU_INVALID_APT_ID);
+                                     KI_MAX_CREATE_GAME_OPTIONS, 0, SelectableGroup::KU64_NO_ID);
 
         // The route panel: (name, map type 0, state interface, no sat-nav icon base name).
-        mRouteInfoDisplay.Construct(KAC_ROUTE_INFO_NAME, 0, mpStateInterface, 0);
+        mRouteInfoDisplay.Construct(KAC_ROUTE_INFO_NAME, GuiEventRenderMainMap::E_MAPTYPE_MAINMAP, mpStateInterface, 0);
 
         // The plain components go through the GuiComponent Construct virtual (vtable slot 0).
         mUpArrowAnimator.Construct(KAC_UP_ARROW_COMPONENT, mpStateInterface, 0);
@@ -1999,15 +2001,6 @@ namespace BrnGui
         // The apt view whose state the two arrow animators are driven through.
 
 
-        // ---- in-queue payload view -----------------------------------------------------
-        // The state in-queue hands handlers the HEADER-STRIPPED payload; this handler reads
-        // only the payload's second word. Same view the sibling
-        // screens carry for CgsGui::GuiEventControllerInput*.
-        struct ControllerButtonPayload_OnlineGameOptions : public CgsModule::Event
-        {
-            s32 miPadId;      // +0x00
-            s32 miButtonId;   // +0x04 (the input action id)
-        };
     }
 
     // ----------------------------------------------------- HandleControllerInputCreateGame
@@ -2017,8 +2010,8 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT(lpEvent != 0,
     "Invalid event sent to OnlineGameOptions::HandleControllerInputCreateGame", CGS_ARTIST_FILE, 494);
 
-        const ControllerButtonPayload_OnlineGameOptions* lpInput =
-            reinterpret_cast<const ControllerButtonPayload_OnlineGameOptions*>(lpEvent);
+        const CgsGui::GuiEventControllerInputPressed* lpInput =
+            reinterpret_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
         const s32 leAction = lpInput->miButtonId;
 
         switch (leAction)
@@ -2315,58 +2308,7 @@ namespace BrnGui
 
         // ---- out-queue wire records ----------------------------------------------------
 
-        // The custom ticker message payload (0x818 bytes). Layout recovered store-for-store
-        // from BrnGui::GuiEventTickerCustomMessage::AddString, whose asserts name
-        // "GameSource/Gui/BrnGuiEventTypeDefs.h" as the type's home:
-        //   +0x000  s32  maiStringTypes[4]
-        //   +0x010  char maacStrings[4][512]
-        //   +0x810  s8   mi8NumStrings          (read as a SIGNED byte, bounded < 4)
-        //   +0x811..+0x814  four flag bytes
-        // Kept TU-LOCAL rather than promoted into BrnGuiEventTypeDefs.h: the type already has
-        // an opaque twin in BrnGuiDemangledEventTypes.h (GuiEvent<537> + a 2060-byte blob) and
-        // the two headers are mutually exclusive by construction, so a second definition would
-        // be a live ODR fork. Identical to the view BrnCarSelectVehicle_Input.cpp carries.
-        struct GuiTickerCustomMessagePayload_OnlineGameOptions
-        {
 
-            s32  maiStringTypes[KI_MAX_NUM_STRINGS];                       // +0x000
-            char maacStrings[KI_MAX_NUM_STRINGS][KI_MAX_STRING_LENGTH];    // +0x010
-            s8   mi8NumStrings;                                            // +0x810
-            // FLAG: four flag bytes at +0x811..+0x814 whose roles are not recovered. This
-            // producer seeds them { 1, 0, 1, 0 }; CarSelectVehicle::SetTicker seeds
-            // { 0, 0, 1, 0 }, so flag 0 is what distinguishes the two ticker kinds.
-            u8   maFlags[4];                                               // +0x811
-            u8   maPad815[3];                                              // +0x815 (sizeof == 0x818)
-
-            // Copy lpString into the next free 512-byte slot and record its format type.
-            // The count is read as a SIGNED byte.
-            void AddString(const char* lpString, s32 liType)
-            {
-                CGS_ASSERT(mi8NumStrings >= 0, "mi8NumStrings >= 0");
-                CGS_ASSERT(mi8NumStrings < KI_MAX_NUM_STRINGS,
-                           "mi8NumStrings < KI_MAX_NUM_STRINGS");
-                CGS_ASSERT(lpString != 0, "lpString");                                  // h:392
-
-                std::strncpy(maacStrings[mi8NumStrings], lpString,
-                             static_cast<size_t>(KI_MAX_STRING_LENGTH));
-                maiStringTypes[mi8NumStrings] = liType;
-                ++mi8NumStrings;
-            }
-        };
-
-        // { 0x818, 537, 12, <the message> }, channel 40, 0x824 bytes -- all three written as
-        // host expressions.
-        struct GuiTickerCustomMessageWire_OnlineGameOptions : public CgsGui::GuiEvent<537>
-        {
-            GuiTickerCustomMessagePayload_OnlineGameOptions mMessage;   // +0x0C
-
-            GuiTickerCustomMessageWire_OnlineGameOptions()
-            {
-                std::memset(&mMessage, 0, sizeof(mMessage));
-                mMessage.maFlags[0] = 1;   // +0x811 (this producer's distinguishing seed)
-                mMessage.maFlags[2] = 1;   // +0x813
-            }
-        };
 
         // Id 409 -- the "the online game options changed, re-publish them" refresh record.
         // FLAG: id 409 carries no declared event struct anywhere in the recovered
@@ -2396,9 +2338,9 @@ namespace BrnGui
         // Layout pins for the two records above: the console posts 0x824 and 0x10 bytes with
         // payload-size words 0x818 and 2 and payload-offset words 12 and 12.
         typedef char KAC_ASSERT_TICKER_PAYLOAD_SIZE[
-            sizeof(GuiTickerCustomMessagePayload_OnlineGameOptions) == 0x818 ? 1 : -1];
+            sizeof(GuiEventTickerCustomMessage) == 0x818 ? 1 : -1];
         typedef char KAC_ASSERT_TICKER_WIRE_SIZE[
-            sizeof(CgsGui::GuiEventOut<GuiTickerCustomMessageWire_OnlineGameOptions>) == 0x824 ? 1 : -1];
+            sizeof(CgsGui::GuiEventOut<GuiEventTickerCustomMessage>) == 0x824 ? 1 : -1];
         typedef char KAC_ASSERT_REFRESH_PAYLOAD_SIZE[
             sizeof(GuiEventOnlineGameOptionsRefresh) == 2 ? 1 : -1];
         typedef char KAC_ASSERT_REFRESH_WIRE_SIZE[
@@ -2442,8 +2384,9 @@ namespace BrnGui
                 lpacTickerText = "ONLINE_UNRANKED_TICKER_TEXT";
             }
 
-            GuiTickerCustomMessageWire_OnlineGameOptions lTicker;
-            lTicker.mMessage.AddString(lpacTickerText, KI_TICKER_STRING_TYPE);
+            GuiEventTickerCustomMessage lTicker;
+            lTicker.Construct(true, false, true, false);
+            lTicker.AddString(lpacTickerText, GuiEventTickerCustomMessage::E_STRINGTYPE_STRINGID);
 
             mpStateInterface->OutputGuiEvent(lTicker);   // record size 0x824
         }
@@ -2572,12 +2515,6 @@ namespace BrnGui
             s32 miButtonId;   // +0x04
         };
 
-        // Event 244 payload view: the lobby roster rows, then the live player count.
-        struct GuiEventNetworkLobbyPlayerListPayload_OnlineGameOptions : public CgsModule::Event
-        {
-            u8  maRows[0x1C0];   // +0x000 (eight lobby rows, not read here)
-            s32 miNumPlayers;    // +0x1C0
-        };
 
         // Event 412 payload view: the car ids of the lobby's players.
         struct GuiEventCarInfoResponsePayload : public CgsModule::Event
@@ -3120,7 +3057,7 @@ namespace BrnGui
                     // An empty lobby means this player is creating the match.
                     CGS_ASSERT_AT(lpEvent != 0, "lpLobbyList", CGS_ARTIST_FILE, 290);
                     mbIsCreating =
-                        static_cast<const GuiEventNetworkLobbyPlayerListPayload_OnlineGameOptions*>(lpEvent)->miNumPlayers == 0;
+                        static_cast<const GuiEventNetworkLobbyPlayerList*>(lpEvent)->miNumberOfPlayers == 0;
                     break;
 
                 case KI_EVENT_CAR_INFO_RESPONSE:

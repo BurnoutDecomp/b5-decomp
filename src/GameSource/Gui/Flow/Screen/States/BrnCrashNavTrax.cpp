@@ -141,7 +141,7 @@ namespace BrnGui
     {
         meCurrentState = E_INTERNALSCREENSTATE_LEAVING;
         mpStateInterface->UnRegisterForEvents(maiEventToObserve, miNumEventsObserved);
-        mpStateInterface->PlayAptMovie(KAC_EMPTY, KI_APT_DISPLAY_LEVEL);
+        mpStateInterface->PlayAptMovie("", KI_APT_DISPLAY_LEVEL);
     }
 
     // ---- Update @0x824E0D50 ---------------------------------------------------------

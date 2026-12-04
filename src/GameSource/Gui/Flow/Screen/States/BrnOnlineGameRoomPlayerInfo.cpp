@@ -1,4 +1,5 @@
 #include "GameSource/Gui/Events/BrnGuiEventNetworkPlayerStats.h"
+#include "GameShared/GameClasses/Gui/CgsGuiEventTypeDefs.h"   // CgsGui::GuiEventNetworkDisconnected
 #include "GameSource/Gui/Flow/Screen/States/BrnOnlineGameRoomPlayerInfo.h"
 #include "GameSource/Gui/BrnGuiDemangledEventTypes.h"
 #include "GameSource/Gui/BrnGuiProvisionalConstants.h"
@@ -258,11 +259,6 @@ namespace BrnGui
         // The in-queue hands the state the HEADER-STRIPPED payload, so each view starts at
         // the producer's first payload field (BrnInGame.cpp / wave-H 05 precedent).
 
-        // Id 44: the server-interface error the disconnect popup shows (`lwz 0(r27)`).
-        struct NetworkDisconnectedPayload_OnlineGameRoomPlayerInfo : public CgsModule::Event
-        {
-            s32 meError;   // +0x00
-        };
 
         // Id 50: read as a BYTE (`lbz 0(r27)`) -- the "entering a game" flag.
         struct InGameEventPayload : public CgsModule::Event
@@ -396,7 +392,7 @@ namespace BrnGui
                         if (lpEvent != 0)
                         {
                             lpGuiCache->meLastDisconnectedError =
-                                reinterpret_cast<const NetworkDisconnectedPayload_OnlineGameRoomPlayerInfo*>(lpEvent)->meError;
+                                reinterpret_cast<const CgsGui::GuiEventNetworkDisconnected*>(lpEvent)->meLastError;
                         }
                         else
                         {
@@ -772,7 +768,7 @@ namespace BrnGui
 
         mMessageText.Construct(KAC_TEXTFIELD_COMPONENT, mpStateInterface, 0);
         mPlayerStatsDisplay.Construct(KAC_PLAYER_STATS_COMPONENT, mpStateInterface, 0);
-        mRouteInfoDisplay.Construct(KAC_ROUTE_INFO_COMPONENT, 0, mpStateInterface, 0);
+        mRouteInfoDisplay.Construct(KAC_ROUTE_INFO_COMPONENT, GuiEventRenderMainMap::E_MAPTYPE_MAINMAP, mpStateInterface, 0);
 
         // One status-icon set per player row; each icon binds the state-id table that
         // ShowPlayerList later indexes. NOTE: the X360 passes the SAME table
@@ -2523,18 +2519,6 @@ namespace BrnGui
             GuiEventVoipSettingsWire() {}
         };
 
-        // The OutputGuiEvent<BrnGui::GuiOverlayRequest> wire record: { 288, 184, 16,
-        // <pad>, the 288-byte request }, channel 40, 304 bytes (identical shape to
-        // BrnInGame.cpp's / BrnCarSelectMain_wG_02.cpp's; the payload is 8-aligned, so the
-        // payload-offset word is 16, not 12).
-        struct GuiOverlayRequestWire_OnlineGameRoomPlayerInfo
-        {
-            GuiOverlayRequest mRequest;   // the OutputGuiEvent payload
-
-            GuiOverlayRequestWire_OnlineGameRoomPlayerInfo()
-            {
-            }
-        };
 
 
 
@@ -2691,10 +2675,10 @@ namespace BrnGui
             case E_GAMEINPUTACTIONS_GUI_CANCEL:
                 if (mbSettingsChanged)
                 {
-                    GuiOverlayRequestWire_OnlineGameRoomPlayerInfo lWire;
-                    lWire.mRequest.Construct("CNCnclCnfrm");
+                    GuiOverlayRequest lWire;
+                    lWire.Construct("CNCnclCnfrm");
 
-                    mpStateInterface->OutputGuiEvent(lWire.mRequest);
+                    mpStateInterface->OutputGuiEvent(lWire);
                 }
                 else
                 {
@@ -3468,7 +3452,6 @@ namespace BrnGui
         // { 288, 184, 16, <pad>, the 288-byte request }, channel 40, 304 bytes -- the same
         // record BrnInGame.cpp's PostOverlayRequest builds. The two header words are HOST
         // expressions (sizeof / the 16-aligned payload offset), not the console immediates.
-        // GuiOverlayRequestWire_OnlineGameRoomPlayerInfo is declared above in this translation unit.
 
 
 
@@ -3635,10 +3618,10 @@ namespace BrnGui
         // The X360 constructs the request into a scratch stack slot and memcpy's the 288
         // bytes into the wire record (the inlined OutputGuiEvent<GuiOverlayRequest> copy);
         // constructed in place here, the same way BrnInGame.cpp posts its overlays.
-        GuiOverlayRequestWire_OnlineGameRoomPlayerInfo lWire;
-        lWire.mRequest.Construct(lpacOverlayId);
+        GuiOverlayRequest lWire;
+        lWire.Construct(lpacOverlayId);
 
-        mpStateInterface->OutputGuiEvent(lWire.mRequest);   // X360 record size 304
+        mpStateInterface->OutputGuiEvent(lWire);   // X360 record size 304
 
     }
 
@@ -3989,7 +3972,6 @@ namespace BrnGui
         // The record OutputGuiEvent<BrnGui::GuiOverlayRequest> @0x82436BE0 builds:
         // { 288, 184, 16, <pad>, the 288-byte request }, channel 40, 304 bytes. The
         // payload is 8-aligned on the console, so its offset word is 16 rather than 12.
-        // GuiOverlayRequestWire_OnlineGameRoomPlayerInfo is declared above in this translation unit.
 
 
 
@@ -4081,10 +4063,10 @@ namespace BrnGui
         // The X360 constructs the request in a scratch stack slot and memcpy's it into the
         // record (the inlined OutputGuiEvent<GuiOverlayRequest> copy); constructed in
         // place here.
-        GuiOverlayRequestWire_OnlineGameRoomPlayerInfo lWire;
-        lWire.mRequest.Construct("CNLobbyLchQn");
+        GuiOverlayRequest lWire;
+        lWire.Construct("CNLobbyLchQn");
 
-        mpStateInterface->OutputGuiEvent(lWire.mRequest);
+        mpStateInterface->OutputGuiEvent(lWire);
     }
 
     // ---- HandleInviteFailed @ 0x82498BA0 -------------------------------------------
@@ -4120,10 +4102,10 @@ namespace BrnGui
             return;
         }
 
-        GuiOverlayRequestWire_OnlineGameRoomPlayerInfo lWire;
-        lWire.mRequest.Construct(lpcOverlayId);
+        GuiOverlayRequest lWire;
+        lWire.Construct(lpcOverlayId);
 
-        mpStateInterface->OutputGuiEvent(lWire.mRequest);
+        mpStateInterface->OutputGuiEvent(lWire);
     }
 
     // ---- HandleOverlayComplete @ 0x824A56A0 ----------------------------------------
@@ -4191,9 +4173,9 @@ namespace BrnGui
         {
             if (lpOverlayCompleteEvent->miLeaveMethod == KI_LEAVE_METHOD_CONFIRMED)
             {
-                GuiOverlayRequestWire_OnlineGameRoomPlayerInfo lWire;
-                lWire.mRequest.Construct("CNOnlLvgGame");
-                mpStateInterface->OutputGuiEvent(lWire.mRequest);
+                GuiOverlayRequest lWire;
+                lWire.Construct("CNOnlLvgGame");
+                mpStateInterface->OutputGuiEvent(lWire);
 
                 GuiEventLeaveOnlineGameWire lLeaveGame;
                 mpStateInterface->OutputGuiEvent(lLeaveGame);
@@ -4312,7 +4294,6 @@ namespace BrnGui
 
         // The OutputGuiEvent<BrnGui::GuiOverlayRequest> record: { 288, 184, 16, <pad>,
         // the 288-byte request }, channel 40, 304 bytes.
-        // GuiOverlayRequestWire_OnlineGameRoomPlayerInfo is declared above in this translation unit.
 
 
 
@@ -4375,10 +4356,10 @@ namespace BrnGui
         // not an if/else chain.
         if (lpPayload->miReason == KI_LEFT_GAME_REASON_LOBBY_DELETED && !mbKicked)
         {
-            GuiOverlayRequestWire_OnlineGameRoomPlayerInfo lWire;
-            lWire.mRequest.Construct("CNLobbyDlted");
+            GuiOverlayRequest lWire;
+            lWire.Construct("CNLobbyDlted");
 
-            mpStateInterface->OutputGuiEvent(lWire.mRequest);
+            mpStateInterface->OutputGuiEvent(lWire);
         }
 
         if (lpPayload->miReason == KI_LEFT_GAME_REASON_KICKED)
@@ -4404,10 +4385,10 @@ namespace BrnGui
             CGS_ASSERT(lpPayload->miKickReason >= 0 && lpPayload->miKickReason < KI_KICK_REASON_COUNT,
                        "Invalid kick reason of ");
 
-            GuiOverlayRequestWire_OnlineGameRoomPlayerInfo lWire;
-            lWire.mRequest.Construct(KAPC_KICKED_POPUP[lpPayload->miKickReason]);
+            GuiOverlayRequest lWire;
+            lWire.Construct(KAPC_KICKED_POPUP[lpPayload->miKickReason]);
 
-            mpStateInterface->OutputGuiEvent(lWire.mRequest);
+            mpStateInterface->OutputGuiEvent(lWire);
 
             mbKicked = true;
         }
@@ -4442,12 +4423,12 @@ namespace BrnGui
             // The X360 builds the request in a scratch stack slot and memcpy's the 288
             // bytes into the record (the inlined OutputGuiEvent<GuiOverlayRequest> copy);
             // constructed in place here.
-            GuiOverlayRequestWire_OnlineGameRoomPlayerInfo lWire;
-            lWire.mRequest.Construct("CNOnlLchFail");
-            lWire.mRequest.AddMessageParam(KU_LAUNCH_FAILED_MESSAGE_PARAM,
+            GuiOverlayRequest lWire;
+            lWire.Construct("CNOnlLchFail");
+            lWire.AddMessageParam(KU_LAUNCH_FAILED_MESSAGE_PARAM,
                                            KPC_LAUNCH_FAILED_STRINGIDS[lpPayload->miResult]);
 
-            mpStateInterface->OutputGuiEvent(lWire.mRequest);
+            mpStateInterface->OutputGuiEvent(lWire);
 
             // Tab title. The X360 tests the two panels' visibility state words directly
             // (mPlayerStatsDisplay.meState @+0x11E4 and mRouteInfoDisplay.meState
@@ -5862,7 +5843,6 @@ namespace BrnGui
 
         // ---- out-queue wire records -------------------------------------------------
         // { 288, 184, 16, <pad>, the 288-byte request }, 304 bytes.
-        // GuiOverlayRequestWire_OnlineGameRoomPlayerInfo is declared above in this translation unit.
 
 
 
@@ -5897,9 +5877,9 @@ namespace BrnGui
         CGS_STATIC_ASSERT((sizeof(GuiAudioTriggerPayload457) == 100), "audio trigger payload is 100 bytes");
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiEventScoreboardRequestGamercardEvent>) == 28), "gamercard record is 28 bytes");
 
-        void PostOverlayRequest(CgsGui::StateInterface* lpStateInterface, GuiOverlayRequestWire_OnlineGameRoomPlayerInfo& lrWire)
+        void PostOverlayRequest(CgsGui::StateInterface* lpStateInterface, GuiOverlayRequest& lrWire)
         {
-            lpStateInterface->OutputGuiEvent(lrWire.mRequest);   // {288, 184, 16} + 288 on channel 40
+            lpStateInterface->OutputGuiEvent(lrWire);   // {288, 184, 16} + 288 on channel 40
         }
 
 
@@ -5958,10 +5938,10 @@ namespace BrnGui
 
         CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 2578);
 
-        GuiOverlayRequestWire_OnlineGameRoomPlayerInfo lWire;
+        GuiOverlayRequest lWire;
         if (mpGuiCache != 0 && mpGuiCache->IsLocalPlayerHost())
         {
-            lWire.mRequest.Construct("CNOnlLchGmH");
+            lWire.Construct("CNOnlLchGmH");
         }
         else
         {
@@ -5969,12 +5949,12 @@ namespace BrnGui
                 mpGuiCache->GetOnlinePlayerInfo(lpLaunchingEvent->mPlayerID);
             CGS_ASSERT_AT(lpPlayerStatusData != 0, "lpPlayerStatusData", CGS_ARTIST_FILE, 2591);
 
-            lWire.mRequest.Construct("CNOnlLchGame");
-            lWire.mRequest.AddMessageParam(KU_LAUNCH_PARAM_PLAYER_NAME,
+            lWire.Construct("CNOnlLchGame");
+            lWire.AddMessageParam(KU_LAUNCH_PARAM_PLAYER_NAME,
                                            lpPlayerStatusData->mPlayerName.GetPlayerName());
         }
 
-        lWire.mRequest.AddMessageParam(KU_LAUNCH_PARAM_GAME_MODE,
+        lWire.AddMessageParam(KU_LAUNCH_PARAM_GAME_MODE,
                                        KPAC_MODE_STRINGS[lpLaunchingEvent->meGameMode]);
 
         PostOverlayRequest(mpStateInterface, lWire);
@@ -6003,8 +5983,8 @@ namespace BrnGui
         CGS_ASSERT_AT(lpcSplashScreenID != 0, "lpcSplashScreenID != NULL",
                       KAC_BRN_ONLINE_GAME_ROOM_PLAYER_INFO_ASSERT_FILE, 3888);
 
-        GuiOverlayRequestWire_OnlineGameRoomPlayerInfo lWire;
-        lWire.mRequest.Construct(lpcSplashScreenID);
+        GuiOverlayRequest lWire;
+        lWire.Construct(lpcSplashScreenID);
         PostOverlayRequest(mpStateInterface, lWire);
 
         mbShowSplashScreen = false;

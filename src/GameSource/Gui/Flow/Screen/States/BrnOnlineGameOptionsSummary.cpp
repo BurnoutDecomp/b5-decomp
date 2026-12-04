@@ -18,6 +18,7 @@
 // GetOutputEventQueue()->AddEvent with host sizeof sizes.
 
 #include "GameSource/Gui/Flow/Screen/States/BrnOnlineGameOptionsSummary.h"
+#include "GameShared/GameClasses/Gui/CgsGuiEventTypeDefs.h"   // CgsGui::GuiEventControllerInputPressed
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnOnlineGameOptionsSummary.cpp"
 #include <cstring>                                                        // std::memcpy
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"                        // CGS_ASSERT
@@ -93,8 +94,6 @@ namespace BrnGui
         // The movie CheckForCompletedLoads plays: the screen's own package.
         const u32 KU_SUMMARY_MOVIE_RESOURCE = 177;
 
-        // The route info here shows the round's map.
-        const s32 KI_ROUTE_INFO_MAP_TYPE_OnlineGameOptionsSummary = 0;
 
         const u64 KU64_NO_APT_ID = 0xFFFFFFFFull;   // the menu's "no apt id" (32-bit -1, zero-extended)
 
@@ -114,30 +113,9 @@ namespace BrnGui
         const s32 KI_CHALLENGE_SELECTOR_ACTION_CREATE = 1;
 
 
-        // ---- in-queue payload views (the queue hands out the header-stripped payload) ----
-        struct ControllerButtonPayload_OnlineGameOptionsSummary : public CgsModule::Event
-        {
-            s32 miPadId;      // +0x00
-            s32 miButtonId;   // +0x04 (the input action id)
-        };
 
 
-        struct OverlayCompletePayload_OnlineGameOptionsSummary : public CgsModule::Event
-        {
-            CgsID mOverlayId;                                   // +0x00
-            GuiOverlayCompleteEvent::LeaveMethod meLeaveMethod; // +0x08
-        };
 
-        // ---- out-queue wire records ------------------------------------------------------
-        // { 288, 184, 16, <pad>, the 288-byte request }, channel 40, 304 bytes.
-        struct GuiOverlayRequestWire_OnlineGameOptionsSummary
-        {
-            GuiOverlayRequest mRequest;   // the OutputGuiEvent payload
-
-            GuiOverlayRequestWire_OnlineGameOptionsSummary()
-            {
-            }
-        };
 
         // The channel-40 records OutputGuiEvent's GuiEventOut<T> builds around these payloads.
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiCustomEventHostEasyDriveStartEvent>) == 16), "command record is 16 bytes");
@@ -154,7 +132,7 @@ namespace BrnGui
         void PostMenuAudio(CgsGui::StateInterface* lpStateInterface, const char* lpacLabel)
         {
             GuiAudioTriggerEvent lAudio;
-            lAudio.Construct(KI_AUDIO_ACTION_MENU_CUE, KAC_EMPTY, lpacLabel, KAC_EMPTY);
+            lAudio.Construct(KI_AUDIO_ACTION_MENU_CUE, "", lpacLabel, "");
             lpStateInterface->OutputGuiEvent(lAudio);   // {100, 457, 12} + 100 on channel 40
         }
 
@@ -177,7 +155,7 @@ namespace BrnGui
 
         mMenuOptions.Construct(KAC_MENU_OPTIONS_COMPONENT, mpStateInterface, KI_MAX_CREATE_GAME_OPTIONS,
                                0, KU64_NO_APT_ID);
-        mRouteInfoDisplay.Construct(KAC_ROUTE_INFO_NAME, KI_ROUTE_INFO_MAP_TYPE_OnlineGameOptionsSummary, mpStateInterface, 0);
+        mRouteInfoDisplay.Construct(KAC_ROUTE_INFO_NAME, GuiEventRenderMainMap::E_MAPTYPE_MAINMAP, mpStateInterface, 0);
         mUpArrowAnimator.Construct(KAC_UP_ARROW_COMPONENT, mpStateInterface, 0);
         mDownArrowAnimator.Construct(KAC_DOWN_ARROW_COMPONENT, mpStateInterface, 0);
         mTitleText.Construct(KAC_TITLE_TEXT_COMPONENT, mpStateInterface, 0);
@@ -209,7 +187,7 @@ namespace BrnGui
 
         // The console inlines StateInterface::PlayAptMovie here: the empty name at level 3
         // clears the level.
-        mpStateInterface->PlayAptMovie(KAC_EMPTY, KI_APT_MOVIE_LEVEL);
+        mpStateInterface->PlayAptMovie("", KI_APT_MOVIE_LEVEL);
 
         mMenuOptions.Clear();
         mRouteInfoDisplay.Destruct();
@@ -519,9 +497,9 @@ namespace BrnGui
             lCreateGame.SetFromGameParams(lpParams);
             mpStateInterface->OutputGuiEvent(lCreateGame);
 
-            GuiOverlayRequestWire_OnlineGameOptionsSummary lEnterGameOverlay;
-            lEnterGameOverlay.mRequest.Construct("CNOnlEntGame");
-            mpStateInterface->OutputGuiEvent(lEnterGameOverlay.mRequest);
+            GuiOverlayRequest lEnterGameOverlay;
+            lEnterGameOverlay.Construct("CNOnlEntGame");
+            mpStateInterface->OutputGuiEvent(lEnterGameOverlay);
         }
         else
         {
@@ -533,7 +511,7 @@ namespace BrnGui
 
         // Clear apt level 3, hide the main map, raise the CrashNav flow again and hand the
         // front end back.
-        mpStateInterface->PlayAptMovie(KAC_EMPTY, KI_APT_MOVIE_LEVEL);
+        mpStateInterface->PlayAptMovie("", KI_APT_MOVIE_LEVEL);
         ShowHideMainMap(mpStateInterface, false);
         {
             GuiEventActivateCrashNav lActivate;
@@ -594,7 +572,7 @@ namespace BrnGui
 
         mMenuOptions.Construct(KAC_MENU_OPTIONS_COMPONENT, mpStateInterface, KI_MAX_CREATE_GAME_OPTIONS,
                                0, KU64_NO_APT_ID);
-        mRouteInfoDisplay.Construct(KAC_ROUTE_INFO_NAME, KI_ROUTE_INFO_MAP_TYPE_OnlineGameOptionsSummary, mpStateInterface, 0);
+        mRouteInfoDisplay.Construct(KAC_ROUTE_INFO_NAME, GuiEventRenderMainMap::E_MAPTYPE_MAINMAP, mpStateInterface, 0);
         mUpArrowAnimator.Construct(KAC_UP_ARROW_COMPONENT, mpStateInterface, 0);
         mDownArrowAnimator.Construct(KAC_DOWN_ARROW_COMPONENT, mpStateInterface, 0);
         mTitleText.Construct(KAC_TITLE_TEXT_COMPONENT, mpStateInterface, 0);
@@ -627,8 +605,8 @@ namespace BrnGui
     {
         CGS_ASSERT_AT(lpOverlayCompleteEvent != 0, "lpOverlayCompleteEvent", KAC_ARTIST_ASSERT_FILE, 1104 /* ARTIST 0x8249DBA4 */);
 
-        const OverlayCompletePayload_OnlineGameOptionsSummary* lpOverlayComplete =
-            static_cast<const OverlayCompletePayload_OnlineGameOptionsSummary*>(lpOverlayCompleteEvent);
+        const GuiOverlayCompleteEvent* lpOverlayComplete =
+            static_cast<const GuiOverlayCompleteEvent*>(lpOverlayCompleteEvent);
         if (lpOverlayComplete->mOverlayId == CgsIDCompress("CNOnlOvGOQn")
             && lpOverlayComplete->meLeaveMethod == GuiOverlayCompleteEvent::E_LEAVEMETHOD_OK
             && meSubState == E_SUBSTATE_SAVE_OPTIONS)
@@ -669,7 +647,7 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT(lpEvent != 0,
     "Invalid event sent to OnlineGameOptionsSummary::HandleControllerInputCreateGame", CGS_ARTIST_FILE, 365);
 
-        const ControllerButtonPayload_OnlineGameOptionsSummary* lpInput = static_cast<const ControllerButtonPayload_OnlineGameOptionsSummary*>(lpEvent);
+        const CgsGui::GuiEventControllerInputPressed* lpInput = static_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
         switch (lpInput->miButtonId)
         {
 
@@ -684,7 +662,7 @@ namespace BrnGui
             }
             {
                 GuiAudioTriggerEvent lAudioTrigger;   // DWARF local (one per site)
-                lAudioTrigger.Construct(KI_AUDIO_ACTION_MENU_CUE, KAC_EMPTY, "Accept", KAC_EMPTY);
+                lAudioTrigger.Construct(KI_AUDIO_ACTION_MENU_CUE, "", "Accept", "");
                 mpStateInterface->OutputGuiEvent(lAudioTrigger);   // {100, 457, 12} + 100 on channel 40
             }
             break;
@@ -693,7 +671,7 @@ namespace BrnGui
             SendStateEvent("GO_BACK");
             {
                 GuiAudioTriggerEvent lAudioTrigger;   // DWARF local (one per site)
-                lAudioTrigger.Construct(KI_AUDIO_ACTION_MENU_CUE, KAC_EMPTY, "GO_BACK", KAC_EMPTY);
+                lAudioTrigger.Construct(KI_AUDIO_ACTION_MENU_CUE, "", "GO_BACK", "");
                 mpStateInterface->OutputGuiEvent(lAudioTrigger);   // {100, 457, 12} + 100 on channel 40
             }
             break;
@@ -736,7 +714,7 @@ namespace BrnGui
             {
                 {
                     GuiAudioTriggerEvent lAudioTrigger;   // DWARF local (one per site)
-                    lAudioTrigger.Construct(KI_AUDIO_ACTION_MENU_CUE, KAC_EMPTY, "MenuToggleDefault", KAC_EMPTY);
+                    lAudioTrigger.Construct(KI_AUDIO_ACTION_MENU_CUE, "", "MenuToggleDefault", "");
                     mpStateInterface->OutputGuiEvent(lAudioTrigger);   // {100, 457, 12} + 100 on channel 40
                 }
             }
@@ -747,7 +725,7 @@ namespace BrnGui
             {
                 {
                     GuiAudioTriggerEvent lAudioTrigger;   // DWARF local (one per site)
-                    lAudioTrigger.Construct(KI_AUDIO_ACTION_MENU_CUE, KAC_EMPTY, "MenuToggleDefault", KAC_EMPTY);
+                    lAudioTrigger.Construct(KI_AUDIO_ACTION_MENU_CUE, "", "MenuToggleDefault", "");
                     mpStateInterface->OutputGuiEvent(lAudioTrigger);   // {100, 457, 12} + 100 on channel 40
                 }
             }
@@ -771,15 +749,15 @@ namespace BrnGui
         OptionsDataProfile* lpProfile = mpGuiCache->GetMenuOptionsData();
         const s32 liHighlightedSlot = mMenuOptions.GetHighlightedIndex() + miStartSaveItem;
 
-        const ControllerButtonPayload_OnlineGameOptionsSummary* lpInput = static_cast<const ControllerButtonPayload_OnlineGameOptionsSummary*>(lpEvent);
+        const CgsGui::GuiEventControllerInputPressed* lpInput = static_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
         switch (lpInput->miButtonId)
         {
         case E_GAMEINPUTACTIONS_GUI_SELECT:
             if (liHighlightedSlot < lpProfile->GetNumCreatedOnlineGameOptions())
             {
-                GuiOverlayRequestWire_OnlineGameOptionsSummary lOverwriteQuestion;
-                lOverwriteQuestion.mRequest.Construct("CNOnlOvGOQn");
-                mpStateInterface->OutputGuiEvent(lOverwriteQuestion.mRequest);
+                GuiOverlayRequest lOverwriteQuestion;
+                lOverwriteQuestion.Construct("CNOnlOvGOQn");
+                mpStateInterface->OutputGuiEvent(lOverwriteQuestion);
             }
             else
             {
@@ -793,7 +771,7 @@ namespace BrnGui
             }
             {
                 GuiAudioTriggerEvent lAudioTrigger;   // DWARF local (one per site)
-                lAudioTrigger.Construct(KI_AUDIO_ACTION_MENU_CUE, KAC_EMPTY, "Accept", KAC_EMPTY);
+                lAudioTrigger.Construct(KI_AUDIO_ACTION_MENU_CUE, "", "Accept", "");
                 mpStateInterface->OutputGuiEvent(lAudioTrigger);   // {100, 457, 12} + 100 on channel 40
             }
             break;
@@ -802,7 +780,7 @@ namespace BrnGui
             ShowGameOptionsScreen();
             {
                 GuiAudioTriggerEvent lAudioTrigger;   // DWARF local (one per site)
-                lAudioTrigger.Construct(KI_AUDIO_ACTION_MENU_CUE, KAC_EMPTY, "GO_BACK", KAC_EMPTY);
+                lAudioTrigger.Construct(KI_AUDIO_ACTION_MENU_CUE, "", "GO_BACK", "");
                 mpStateInterface->OutputGuiEvent(lAudioTrigger);   // {100, 457, 12} + 100 on channel 40
             }
             break;
@@ -826,7 +804,7 @@ namespace BrnGui
 
                 {
                     GuiAudioTriggerEvent lAudioTrigger;   // DWARF local (one per site)
-                    lAudioTrigger.Construct(KI_AUDIO_ACTION_MENU_CUE, KAC_EMPTY, "MenuToggleDefault", KAC_EMPTY);
+                    lAudioTrigger.Construct(KI_AUDIO_ACTION_MENU_CUE, "", "MenuToggleDefault", "");
                     mpStateInterface->OutputGuiEvent(lAudioTrigger);   // {100, 457, 12} + 100 on channel 40
                 }
             }
@@ -896,7 +874,7 @@ namespace BrnGui
 
                 {
                     GuiAudioTriggerEvent lAudioTrigger;   // DWARF local (one per site)
-                    lAudioTrigger.Construct(KI_AUDIO_ACTION_MENU_CUE, KAC_EMPTY, "MenuToggleDefault", KAC_EMPTY);
+                    lAudioTrigger.Construct(KI_AUDIO_ACTION_MENU_CUE, "", "MenuToggleDefault", "");
                     mpStateInterface->OutputGuiEvent(lAudioTrigger);   // {100, 457, 12} + 100 on channel 40
                 }
             }

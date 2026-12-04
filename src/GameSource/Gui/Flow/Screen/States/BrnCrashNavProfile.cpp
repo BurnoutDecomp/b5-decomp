@@ -29,6 +29,7 @@
 // ===================================================================================
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnCrashNavProfile.cpp"
 #include "GameSource/Gui/Flow/Screen/States/BrnCrashNavProfile.h"
+#include "GameShared/GameClasses/Gui/CgsGuiEventTypeDefs.h"   // CgsGui::GuiEventControllerInputPressed
 
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"                        // CGS_ASSERT
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiStateInterface.h"  // CgsGui::StateInterface
@@ -67,12 +68,6 @@ namespace BrnGui
 
         // The event-64 payload view (the queue delivers the header-stripped payload).
 
-        // The event-6 payload view: the action sub-id rides in the payload's +0x04 word.
-        struct ControllerButtonPayload_CrashNavProfile : public CgsModule::Event
-        {
-            s32 miPadId;      // +0x00
-            s32 miButtonId;   // +0x04
-        };
     }
     const char* CrashNavProfile::KAPC_PROFILE_MENU_TEXT[2] = {
             "$PROFILE_MENU_SAVE", "$PROFILE_MENU_LOAD"
@@ -127,7 +122,7 @@ namespace BrnGui
         mpStateInterface->RegisterForEvents(maiEventToObserve, miNumEventsObserved);
 
         mProfileMenuComponent.Construct(KAC_PROFILE_MENU_COMPONENT, mpStateInterface,
-                                        KI_NUM_MENU_ITEMS, 0, KU_INVALID_APT_ID);
+                                        KI_NUM_MENU_ITEMS, 0, SelectableGroup::KU64_NO_ID);
         mSaveLoadMessageAnimation.Construct(KAC_MESSAGE_ANIMATION_COMPONENT,
                                             mpStateInterface, 0);
         mProfileMessage.Construct(mpStateInterface);
@@ -195,7 +190,7 @@ namespace BrnGui
     void CrashNavProfile::HandleControllerInput(const CgsModule::Event* lpEvent)
     {
         const s32 liAction =
-            reinterpret_cast<const ControllerButtonPayload_CrashNavProfile*>(lpEvent)->miButtonId;
+            reinterpret_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent)->miButtonId;
 
         switch (liAction)
         {

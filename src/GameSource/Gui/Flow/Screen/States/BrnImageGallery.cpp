@@ -1,4 +1,5 @@
 #include "GameSource/Gui/Flow/Screen/States/BrnImageGallery.h"
+#include "GameShared/GameClasses/Gui/CgsGuiEventTypeDefs.h"   // CgsGui::GuiEventControllerInputPressed
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnImageGallery.cpp"
 #include "GameShared/GameClasses/Containers/CgsFastBitArray.h"            // CgsContainers::FastBitArray (collected-data bits)
 #include "GameShared/GameClasses/Containers/CgsHash.h"                    // CgsContainers::CgsHash::CalculateHash
@@ -108,18 +109,7 @@ namespace BrnGui
             "NHD_LP",  "NHD_SV", "NHD_DT", "NHD_RC", "NHD_MC", "NHD_WF",
         };
 
-        // ---- in-queue payload views (the queue hands out the header-stripped payload) ----
-        struct ControllerButtonPayload_ImageGallery : public CgsModule::Event
-        {
-            s32 miPadId;      // +0x00
-            s32 miButtonId;   // +0x04
-        };
 
-        struct OverlayCompletePayload_ImageGallery : public CgsModule::Event
-        {
-            CgsID                                mOverlayId;     // +0x00
-            GuiOverlayCompleteEvent::LeaveMethod meLeaveMethod;  // +0x08
-        };
 
         // The three response views share the canonical flat wire types with the
         // GameState-to-GUI translator; the queue's type/size header is separate from payload bytes.
@@ -258,27 +248,27 @@ namespace BrnGui
         // The console formats into 31 characters and terminates the 32nd byte.
         char lacName[32];
 
-        mCategorySelectableGroup.Construct(KPC_EMPTY, mpStateInterface, 0, KU_NO_APT_ID);
+        mCategorySelectableGroup.Construct(KPC_EMPTY, mpStateInterface, 0, SelectableGroup::KU64_NO_ID);
         for (s32 liCategory = 0; liCategory < E_GUI_IMAGE_CATEGORIES_COUNT; ++liCategory)
         {
             CgsCore::SPrintf(lacName, sizeof(lacName) - 1, "categoryMenu%i_mc", liCategory);
             lacName[sizeof(lacName) - 1] = 0;
 
             ImageGallerySelectable& lrTab = maCategorySelectable[liCategory];
-            lrTab.Construct(lacName, mpStateInterface, 0, KU_NO_APT_ID);
+            lrTab.Construct(lacName, mpStateInterface, 0, SelectableGroup::KU64_NO_ID);
             mCategorySelectableGroup.Add(&lrTab);
             lrTab.SetCategory(KAPC_MENU_TITLES[liCategory]);
             lrTab.SetCollected(0);
         }
 
-        mCarouselOverviewSelectableGroup.Construct(KPC_EMPTY, mpStateInterface, 0, KU_NO_APT_ID);
+        mCarouselOverviewSelectableGroup.Construct(KPC_EMPTY, mpStateInterface, 0, SelectableGroup::KU64_NO_ID);
         for (s32 liSlot = 0; liSlot < KI_MAX_IMAGES; ++liSlot)
         {
             CgsCore::SPrintf(lacName, sizeof(lacName) - 1, "Overview_%i_mc", liSlot);
             lacName[sizeof(lacName) - 1] = 0;
 
             ImageGalleryCarouselSelectable& lrSlot = maCarouselOverviewSelectable[liSlot];
-            lrSlot.Construct(lacName, mpStateInterface, 0, KU_NO_APT_ID);
+            lrSlot.Construct(lacName, mpStateInterface, 0, SelectableGroup::KU64_NO_ID);
             mCarouselOverviewSelectableGroup.Add(&lrSlot);
         }
 
@@ -595,7 +585,7 @@ namespace BrnGui
         }
 
         const EGameInputActions leAction =
-            static_cast<EGameInputActions>(reinterpret_cast<const ControllerButtonPayload_ImageGallery*>(lpEvent)->miButtonId);
+            static_cast<EGameInputActions>(reinterpret_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent)->miButtonId);
         switch (leAction)
         {
             case E_GAMEINPUTACTIONS_GUI_UP:
@@ -755,8 +745,8 @@ namespace BrnGui
     {
         CGS_ASSERT_AT(lpOverlayCompleteEvent != 0, "lpOverlayCompleteEvent", CGS_ARTIST_FILE, 996);
 
-        const OverlayCompletePayload_ImageGallery* lpPayload =
-            reinterpret_cast<const OverlayCompletePayload_ImageGallery*>(lpOverlayCompleteEvent);
+        const GuiOverlayCompleteEvent* lpPayload =
+            reinterpret_cast<const GuiOverlayCompleteEvent*>(lpOverlayCompleteEvent);
 
         if (lpPayload->mOverlayId == CgsIDCompress("LineUpDelete"))
         {
@@ -860,7 +850,7 @@ namespace BrnGui
                 // The last image went: step the carousel left as if the player had pressed
                 // left (the pad id word is left unset by the console).
                 miRequestsLeftPending = 0;
-                ControllerButtonPayload_ImageGallery lPress;
+                CgsGui::GuiEventControllerInputPressed lPress;
                 lPress.miPadId    = 0;
                 lPress.miButtonId = E_GAMEINPUTACTIONS_GUI_LEFT;
                 HandleControllerInputPressed(&lPress);

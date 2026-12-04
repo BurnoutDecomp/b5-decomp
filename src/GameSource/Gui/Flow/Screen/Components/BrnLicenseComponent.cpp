@@ -62,8 +62,7 @@ namespace BrnGui
     // cpp:32/:42/:43 @0x82F25360 / 0x82F25390 / 0x82F25398 -- the licence artwork bundles.
     // The ids index gGuiResourceIdentifier: 97..102 = "B5LicenseRank0".."B5LicenseRank5",
     // 103 = "B5LicenseElite", 104 = "B5LicenseEliteFinal"; the type word is 4 (APT).
-    static const CgsGui::sResourceTuple KA_LICENSE_RESOURCES_AVAILABLE[LicenseComponent::KI_MAX_RANK + 1] =
-    {
+    CgsGui::sResourceTuple LicenseComponent::KA_LICENSE_RESOURCES_AVAILABLE[6] = {
         {  97u, CgsGui::E_GUI_RESOURCETYPE_APT },   // B5LicenseRank0
         {  98u, CgsGui::E_GUI_RESOURCETYPE_APT },   // B5LicenseRank1
         {  99u, CgsGui::E_GUI_RESOURCETYPE_APT },   // B5LicenseRank2

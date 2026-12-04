@@ -80,25 +80,6 @@ namespace BrnGui
         // reads 15 -- i.e. the count constant sits immediately after its array, exactly as a
         // `const int32_t[15]` followed by `const int32_t = 15` would. And every one of the
         // fifteen ids appears as a case in HandleIncomingEvents' switch, which is a third.
-        const s32 KI_NUM_EVENTS_OBSERVED = 15;
-        const s32 maiEventToObserve[KI_NUM_EVENTS_OBSERVED] =
-        {
-             21,    // CgsGui::GuiEventAptTrigger        -> HandleAptTriggers
-              6,    // CgsGui::GuiEventControllerInputPressed -> HandleControllerInput
-             14,    // load notification                 -> LargeCarComponent::HandleLoadNotification
-             16,    // unload notification               -> LargeCarComponent::HandleUnloadNotification
-             64,    // the GuiCache-is-ready event       -> latch mpGuiCache + copy the results
-            322,    // (observed; handled by an arm this wave does not land)
-            296,    // (observed; handled by an arm this wave does not land)
-            297,    // (observed; handled by an arm this wave does not land)
-            299,    // "told to start looking at new rivals"
-            300,    // "told to look at new rival"
-            301,    // "told to end rival unlocking sequence"
-            307,    // -> SetupComponents  (the medal-counter refresh the finish also posts)
-            350,    // progression-profile pointer       -> LicenseComponent::SetProfilePointer
-            569,    // compressed still image            -> PhotoBoothComponent
-            436,    // percentage complete               -> LicenseComponent::SetPercentageComplete
-        };
 
         // ---- Apt FRAME-NAME tables (.rdata) ----------------------------------------------
         // ⭐⭐ THESE SIX TABLES WERE THE STANDING BLOCKER ON THIS SCREEN. A previous wave
@@ -178,6 +159,26 @@ namespace BrnGui
         const BrnGuiResourceId KU_RESULTS_MOVIE_RESOURCE = E_GUI_RESOURCEID_APT_PE_INSTANTRESULTS;   // "Results"
         const BrnGuiResourceId KU_PHOTO_MOVIE_RESOURCE   = E_GUI_RESOURCEID_APT_PE_UPGRADERANK;
     }
+    const s32 InstantResultsState::miNumEventsObserved = 15;
+
+    const s32 InstantResultsState::maiEventToObserve[15] = {
+             21,    // CgsGui::GuiEventAptTrigger        -> HandleAptTriggers
+              6,    // CgsGui::GuiEventControllerInputPressed -> HandleControllerInput
+             14,    // load notification                 -> LargeCarComponent::HandleLoadNotification
+             16,    // unload notification               -> LargeCarComponent::HandleUnloadNotification
+             64,    // the GuiCache-is-ready event       -> latch mpGuiCache + copy the results
+            322,    // (observed; handled by an arm this wave does not land)
+            296,    // (observed; handled by an arm this wave does not land)
+            297,    // (observed; handled by an arm this wave does not land)
+            299,    // "told to start looking at new rivals"
+            300,    // "told to look at new rival"
+            301,    // "told to end rival unlocking sequence"
+            307,    // -> SetupComponents  (the medal-counter refresh the finish also posts)
+            350,    // progression-profile pointer       -> LicenseComponent::SetProfilePointer
+            569,    // compressed still image            -> PhotoBoothComponent
+            436,    // percentage complete               -> LicenseComponent::SetPercentageComplete
+        };
+
     const char* InstantResultsState::KAC_HELPITEM_NAMES[3] = // @0x82F26B10, DWARF cpp:117
         {
             "HelpItem1", "HelpItem2", "HelpItem3"
@@ -382,7 +383,7 @@ namespace BrnGui
     // -----------------------------------------------------------------------------------
     void InstantResultsState::OnEnter()
     {
-        mpStateInterface->RegisterForEvents(maiEventToObserve, KI_NUM_EVENTS_OBSERVED);
+        mpStateInterface->RegisterForEvents(maiEventToObserve, miNumEventsObserved);
 
         mpGuiCache       = 0;
         meCurrentState   = E_RESULTS_STATE_UNLOADED;
@@ -689,7 +690,7 @@ namespace BrnGui
             mpStateInterface->OutputGuiEvent(lMessage);
         }
 
-        mpStateInterface->UnRegisterForEvents(maiEventToObserve, KI_NUM_EVENTS_OBSERVED);
+        mpStateInterface->UnRegisterForEvents(maiEventToObserve, miNumEventsObserved);
         meCurrentState = E_RESULTS_STATE_INVALID;
 
         if ((CgsDev::Message::gxMessageFilterFlags & CgsDev::Message::KX_FILTER_GLOBAL) != 0)

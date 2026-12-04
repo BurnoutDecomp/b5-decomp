@@ -23,6 +23,8 @@
 // ===================================================================================
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnCarSelectUnlock.cpp"
 #include "GameSource/Gui/Flow/Screen/States/BrnCarSelectUnlock.h"
+#include "GameSource/Gui/BrnGuiDemangledEventTypes.h"   // GuiEventTickerClearMessages / GuiEventTickerCustomMessage
+#include "GameShared/GameClasses/Gui/CgsGuiEventTypeDefs.h"   // CgsGui::GuiEventControllerInputPressed
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Core/CgsID.h"                            // CgsIDConvertToString
@@ -98,72 +100,14 @@ namespace BrnGui
         // (GameSource/Input/GameInputActions.h) -- START and SELECT, two different controls
         // that this one screen deliberately treats alike.
 
-        // ---- in-queue payload view (the queue delivers the HEADER-STRIPPED payload) ----
-        // CgsGui::GuiEventControllerInputPressed, minus the header (the sibling screens'
-        // ControllerButtonPayload_CarSelectUnlock idiom).
-        struct ControllerButtonPayload_CarSelectUnlock : public CgsModule::Event
-        {
-            s32 miPadId;      // +0x00
-            s32 miButtonId;   // +0x04 (EGameInputActions)
-        };
 
         // ---- out-queue wire records (TU-local per the family rule: the canonical opaque
         //      twins live in BrnGuiDemangledEventTypes.h, which is mutually exclusive with
         //      the BrnGuiEventTypeDefs.h this TU includes -- a second definition would be a
         //      live ODR fork; see BrnCarSelectVehicle_Input.cpp:141) ----------------------
 
-        // The "clear the ticker" command: { 2, 536, 12, u8 1, u8 0 }, channel 40, 16 bytes.
-        struct GuiTickerFlagsWire536_CarSelectUnlock : public CgsGui::GuiEvent<536>
-        {
-            u8 mbFlagA;   // +0x0C
-            u8 mbFlagB;   // +0x0D
-            GuiTickerFlagsWire536_CarSelectUnlock()
-                : mbFlagA(1), mbFlagB(0) {}
-        };
 
-        // The custom ticker message payload (0x818 bytes) -- layout recovered from
-        // BrnGui::GuiEventTickerCustomMessage::AddString @0x823A6940 (asserts bake
-        // BrnGuiEventTypeDefs.h:390-392); the SAME TU-local mirror the three sibling
-        // screens carry (BrnCarSelectVehicle_Input.cpp / BrnOnlineCustomMatch_wJ_05.cpp /
-        // BrnOnlineGameOptions_wI_09.cpp).
-        struct GuiTickerCustomMessagePayload_CarSelectUnlock
-        {
 
-            s32  maiStringTypes[KI_MAX_NUM_STRINGS];                       // +0x000
-            char maacStrings[KI_MAX_NUM_STRINGS][KI_MAX_STRING_LENGTH];    // +0x010
-            s8   mi8NumStrings;                                            // +0x810
-            // FLAG: four flag bytes at +0x811..+0x814 whose roles are not recovered; every
-            // observed producer seeds them { 0, 0, 1, 0 } (this TU's UpdateRunning included:
-            // stb 0/0/1/0 at var_8E0+1..+4 @0x824CA843..50).
-            u8   maFlags[4];                                               // +0x811
-            u8   maPad815[3];                                              // +0x815 (sizeof == 0x818)
-
-            // @0x823A6940 -- copy lpString into the next free 512-byte slot and record its
-            // format type. The count is read as a SIGNED byte (X360 `lbz` + `extsb`).
-            void AddString(const char* lpString, s32 liType)
-            {
-                CGS_ASSERT(mi8NumStrings >= 0, "mi8NumStrings >= 0");                   // h:390
-                CGS_ASSERT(mi8NumStrings < KI_MAX_NUM_STRINGS,
-                           "mi8NumStrings < KI_MAX_NUM_STRINGS");                       // h:391
-                CGS_ASSERT(lpString != 0, "lpString");                                  // h:392
-
-                std::strncpy(maacStrings[mi8NumStrings], lpString,
-                             static_cast<size_t>(KI_MAX_STRING_LENGTH));
-                maiStringTypes[mi8NumStrings] = liType;
-                ++mi8NumStrings;
-            }
-        };
-
-        // { 0x818, 537, 12, <the message> }, channel 40, 0x824 bytes.
-        struct GuiTickerCustomMessageWire_CarSelectUnlock : public CgsGui::GuiEvent<537>
-        {
-            GuiTickerCustomMessagePayload_CarSelectUnlock mMessage;   // +0x0C
-            GuiTickerCustomMessageWire_CarSelectUnlock()
-            {
-                std::memset(&mMessage, 0, sizeof(mMessage));
-                mMessage.maFlags[2] = 1;   // the one non-zero seed (+0x813)
-            }
-        };
 
         // The "car-select ticker closed" signal: { 1, 77, 12 }, channel 40, 16 bytes.
         // Consumer-named: BrnGameModule.cpp case 77 ("the car-select ticker closed" ->
@@ -458,12 +402,14 @@ namespace BrnGui
                     // Same ordered strictly-greater compare as the prompt raise above.
                     if (mrTimeScreenVisible > KF_SCREENSKIPTIMEOUT)
                     {
-                        const ControllerButtonPayload_CarSelectUnlock* lpButton =
-                            static_cast<const ControllerButtonPayload_CarSelectUnlock*>(lpEvent);
+                        const CgsGui::GuiEventControllerInputPressed* lpButton =
+                            static_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
                         if (lpButton->miButtonId == E_GAMEINPUTACTIONS_GUI_START ||
                             lpButton->miButtonId == E_GAMEINPUTACTIONS_GUI_SELECT)
                         {
-                            GuiTickerFlagsWire536_CarSelectUnlock lTickerClear;
+                            GuiEventTickerClearMessages lTickerClear;
+                            lTickerClear.mbForceFadeOut = true;
+                            lTickerClear.mbDeleteChallengeMessages = false;
                             mpStateInterface->OutputGuiEvent(lTickerClear);
                         }
                     }
@@ -475,7 +421,9 @@ namespace BrnGui
                     CGS_ASSERT_AT(lpEvent != NULL, "lpCarUnlockEvent", CGS_ARTIST_FILE, 367);   // cpp:367
 
                     {
-                        GuiTickerFlagsWire536_CarSelectUnlock lTickerClear;
+                        GuiEventTickerClearMessages lTickerClear;
+                        lTickerClear.mbForceFadeOut = true;
+                        lTickerClear.mbDeleteChallengeMessages = false;
                         mpStateInterface->OutputGuiEvent(lTickerClear);
                     }
 
@@ -489,8 +437,9 @@ namespace BrnGui
                     lacBlurbKey[31] = 0;
 
                     // Format type 2 -- the same pass-through word the SetTicker sibling posts.
-                    GuiTickerCustomMessageWire_CarSelectUnlock lTicker;
-                    lTicker.mMessage.AddString(lacBlurbKey, 2);
+                    GuiEventTickerCustomMessage lTicker;
+                    lTicker.Construct(false, false, true, false);
+                    lTicker.AddString(lacBlurbKey, 2);
                     mpStateInterface->OutputGuiEvent(lTicker);
 
                     mbTickerVisible = true;

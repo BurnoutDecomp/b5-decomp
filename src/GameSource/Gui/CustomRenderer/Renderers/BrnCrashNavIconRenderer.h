@@ -59,6 +59,7 @@
 // ============================================================================
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Gui/Model/Resources/CgsGuiResourceModuleIO.h"   // CgsGui::sResourceTuple
 #include "BrnCommonTypes.h"                                                    // Vector3 / Vector4 / CgsID
 #include "GameShared/GameClasses/Core/CgsAssert.h"                             // CGS_ASSERT_AT (SetLanguageManager)
 #include "GameShared/GameClasses/Gui/View/CustomRenderer/CgsCustomRenderer.h"  // CustomRenderComponentInterface base + ImRendererSet
@@ -456,6 +457,10 @@ namespace BrnGui
         static const f32 KF_MINI_ICON_TEXTURE_OFFSET;   // DWARF BrnCrashNavIconRenderer.cpp:134
         static const f32 KF_SELECTED_GROW_TIME;   // DWARF BrnCrashNavIconRenderer.cpp:136
         static const f32 KF_SELECTED_SHRINK_TIME;   // DWARF BrnCrashNavIconRenderer.cpp:137
+
+    private:
+        static CgsGui::sResourceTuple maResourcesToLoad[6];   // DWARF BrnCrashNavIconRenderer.cpp:151
+        static u32 muNumResourcesToLoad;   // DWARF BrnCrashNavIconRenderer.cpp:164
     };
 }
 

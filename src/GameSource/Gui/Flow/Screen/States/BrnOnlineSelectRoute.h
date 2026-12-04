@@ -61,6 +61,13 @@ namespace BrnGui
             E_MAIN_MENU_OPTION_COUNT   = 4,
         };
 
+        // DecFIGS BrnOnlineSelectRoute.h:153 (the row of the main menu: its option id and text key).
+        struct MenuOptions
+        {
+            EMainMenuOptions meMenuOption;
+            const char*      mpcText;
+        };
+
         // compiler-emitted: constructs the members below and nothing else.
         // Implicit constructor (DWARF: on the class line BrnOnlineSelectRoute.h:48). ARTIST emits it @0x8251AE30, with
         // the vtable and GetResourcesToLoad @0x8251AEF8, where the flow creates the state.
@@ -149,5 +156,8 @@ namespace BrnGui
         static const s32 maiEventToObserve[10];   // DWARF BrnOnlineSelectRoute.cpp:34
         static const f32 KF_EVENT_ICON_FADE_TIME;   // DWARF BrnOnlineSelectRoute.cpp:83
         static const f32 KF_SECONDS_ROUND_VALUE;   // DWARF BrnOnlineSelectRoute.cpp:84
+        static const MenuOptions KA_MENU_OPTIONS[4];   // DWARF BrnOnlineSelectRoute.cpp:117
+        static const MenuOptions KA_FINAL_MENU_OPTIONS[3];   // DWARF BrnOnlineSelectRoute.cpp:125
+        static const char* KPC_ANIMATION_STATES[3];   // DWARF BrnOnlineSelectRoute.cpp:132 (DWARF dimension 2; ARTIST 0x82F26870 holds 3 entries)
     };
 }

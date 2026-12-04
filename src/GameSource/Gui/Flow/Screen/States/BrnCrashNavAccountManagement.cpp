@@ -17,6 +17,7 @@
 // "$ONLINE_NEWS_FAILED_DOWNLOAD_TOS" as the news/TOS download reports in.
 // ===================================================================================
 #include "GameSource/Gui/Flow/Screen/States/BrnCrashNavAccountManagement.h"
+#include "GameShared/GameClasses/Gui/CgsGuiEventTypeDefs.h"   // CgsGui::GuiEventControllerInputPressed
 #include "GameSource/Gui/BrnGuiCache.h"
 #include "GameSource/Gui/BrnGuiShared.h"          // gGuiResourceIdentifier (the apt movie names)
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"   // GuiOverlayRequest / GuiOverlayWaitFinishRequest / GuiAudioTriggerEvent
@@ -41,8 +42,6 @@ namespace BrnGui
         // (44 is "connection lost" -- BrnOnlinePreEvent.cpp:150, BrnInGame.cpp:869 and the
         //  CrashNavEnterOnline siblings' HandleDisconnectedEvent all read it that way, and
         //  the arm below agrees: it raises the lobby-DISCONNECT overlay.)
-        const s32 KAI_EVENTS_TO_OBSERVE_CrashNavAccountManagement[] = { 6, 21, 64, 266, 44, 8, 26, 127, 125 };
-        const s32 KI_NUM_EVENTS_OBSERVED_CrashNavAccountManagement = 9;
 
         const s32 KI_EVENT_ACCOUNT_SETTINGS   = 125;
         const s32 KI_EVENT_ACCOUNT_UPDATE_END = 127;
@@ -104,27 +103,7 @@ namespace BrnGui
         // ---- payload views (the same file-local idiom the sibling CrashNav TUs use) ---
         // The event-64 payload view.
 
-        // The event-6 payload view: the action sub-id rides in the payload's +4 word.
-        struct ControllerButtonPayload_CrashNavAccountManagement : public CgsModule::Event
-        {
-            s32 miPadId;      // +0x00
-            s32 miButtonId;   // +0x04 (EGameInputActions)
-        };
 
-        // The event-8 payload view. HandleControllerAxis reads the axis id at +0x00 and
-        // the axis value at +0x08 (`lwz r11, 0(a2)` / `lfs f0, 8(a2)`).
-        struct ControllerAxisPayload_CrashNavAccountManagement : public CgsModule::Event
-        {
-            s32 miAxisId;     // +0x00
-            s32 miPad04;      // +0x04
-            f32 mfValue;      // +0x08
-        };
-
-        // The event-26 payload view: the frame delta is the payload's first float.
-        struct FrameTickPayload_CrashNavAccountManagement : public CgsModule::Event
-        {
-            f32 mfDeltaTime;  // +0x00
-        };
 
         // The event-266 payload view. HandleNewsAndTOSEvent switches on the first word;
         // only 3 and 5 carry an arm (`cmpwi 3` / `cmpwi 5`).
@@ -160,26 +139,16 @@ namespace BrnGui
                 : mbShareInfo1(0), mbShareInfo2(0), mbTelemetry(0) {}
         };
 
-        // The OutputGuiEvent<GuiOverlayRequest> wire record: { 288, 184, 16, <pad>, request },
-        // channel 40, 304 bytes -- the shape BrnRaceMainHudState.cpp already posts.
-        struct GuiOverlayRequestWire_CrashNavAccountManagement
-        {
-            GuiOverlayRequest mRequest;   // the OutputGuiEvent payload
-            GuiOverlayRequestWire_CrashNavAccountManagement() {}
-        };
 
-        // The wait-finish wire record: { 8, 188, 16, <pad>, id }, channel 40, 24 bytes.
-        struct GuiOverlayWaitFinishWire_CrashNavAccountManagement
-        {
-            GuiOverlayWaitFinishRequest mRequest;  // the OutputGuiEvent payload
-            GuiOverlayWaitFinishWire_CrashNavAccountManagement() {}
-        };
 
         // The state's in-event queue (CgsGui::State +0x18).
         typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
 
         // [DIAG] NOT IN THE X360 BINARY -- BRN_ACCTMAN_DIAG=1.
     }
+    const s32 CrashNavAccountManagement::maiEventToObserve[9] = { 6, 21, 64, 266, 44, 8, 26, 127, 125 };
+    const s32 CrashNavAccountManagement::miNumEventsObserved = 9;
+
 
     // ---- the static load table (X360 .rdata @0x82F26FDC / @0x82F26FE4) --------------
     CgsGui::sResourceTuple       CrashNavAccountManagement::maResourcesToLoad[1] =
@@ -198,7 +167,7 @@ namespace BrnGui
     // dead code -- which is precisely the state this tab was in.
     void CrashNavAccountManagement::OnEnter()
     {
-        mpStateInterface->RegisterForEvents(KAI_EVENTS_TO_OBSERVE_CrashNavAccountManagement, KI_NUM_EVENTS_OBSERVED_CrashNavAccountManagement);
+        mpStateInterface->RegisterForEvents(maiEventToObserve, miNumEventsObserved);
 
         // The entry seeding, in the X360's own store order (`stw r11, 0x38` / `0x3C`,
         // `stfs f0(0.0), 0x2F78` / `0x2F74`, `stw r11(0), 0x2F70`, then the three `stb 1`).
@@ -216,7 +185,7 @@ namespace BrnGui
         mTOSText.Construct(KAC_TOS_TEXT_NAME, mpStateInterface, 0);
 
         mMenuToggleGroup.Construct(KAC_TOGGLE_NAME, mpStateInterface,
-                                   E_TOGGLEROW_COUNT, 0, KU_INVALID_APT_ID);
+                                   E_TOGGLEROW_COUNT, 0, SelectableGroup::KU64_NO_ID);
         mMenuToggleGroup.SetupGroup(E_TOGGLEROW_COUNT, 0);
 
         // Ask for the terms-of-service text and for the account's stored answers. The
@@ -241,10 +210,10 @@ namespace BrnGui
         meState = E_STATE_LEAVING;
 
         // Symmetric with OnEnter: the observer table is only KI_MAX_OBSERVERS wide.
-        mpStateInterface->UnRegisterForEvents(KAI_EVENTS_TO_OBSERVE_CrashNavAccountManagement, KI_NUM_EVENTS_OBSERVED_CrashNavAccountManagement);
+        mpStateInterface->UnRegisterForEvents(maiEventToObserve, miNumEventsObserved);
 
         // The apt UNLOAD sentinel: the EMPTY movie name at the display level.
-        mpStateInterface->PlayAptMovie(KAC_EMPTY, KI_APT_DISPLAY_LEVEL);
+        mpStateInterface->PlayAptMovie("", KI_APT_DISPLAY_LEVEL);
     }
 
     // ---- Update @0x824E00A0 --------------------------------------------------------
@@ -423,13 +392,13 @@ namespace BrnGui
                 // The online session dropped out from under the tab: stop waiting on the
                 // account-management overlay and raise the lobby-disconnect one instead.
                 {
-                    GuiOverlayWaitFinishWire_CrashNavAccountManagement lWait;
-                    lWait.mRequest.Construct(KAC_OVERLAY_ACCT);
-                    mpStateInterface->OutputGuiEvent(lWait.mRequest);
+                    GuiOverlayWaitFinishRequest lWait;
+                    lWait.Construct(KAC_OVERLAY_ACCT);
+                    mpStateInterface->OutputGuiEvent(lWait);
 
-                    GuiOverlayRequestWire_CrashNavAccountManagement lRequest;
-                    lRequest.mRequest.Construct(KAC_OVERLAY_DISC);
-                    mpStateInterface->OutputGuiEvent(lRequest.mRequest);
+                    GuiOverlayRequest lRequest;
+                    lRequest.Construct(KAC_OVERLAY_DISC);
+                    mpStateInterface->OutputGuiEvent(lRequest);
                 }
                 break;
 
@@ -450,8 +419,8 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT(lpEvent != 0,
     "Invalid event in CrashNavAccountManagement::HandleControllerInput", CGS_ARTIST_FILE, 565);   // cpp:565
 
-        const ControllerButtonPayload_CrashNavAccountManagement* lpInput =
-            reinterpret_cast<const ControllerButtonPayload_CrashNavAccountManagement*>(lpEvent);
+        const CgsGui::GuiEventControllerInputPressed* lpInput =
+            reinterpret_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
 
         switch (lpInput->miButtonId)
         {
@@ -515,8 +484,8 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT(lpEvent != 0,
     "Invalid event in SelectRoutes::HandleControllerAxis", CGS_ARTIST_FILE, 688);   // cpp:688
 
-        const ControllerAxisPayload_CrashNavAccountManagement* lpAxis =
-            reinterpret_cast<const ControllerAxisPayload_CrashNavAccountManagement*>(lpEvent);
+        const CgsGui::GuiEventControllerAxis* lpAxis =
+            reinterpret_cast<const CgsGui::GuiEventControllerAxis*>(lpEvent);
 
         if (meState < E_STATE_MAIN)
         {
@@ -524,14 +493,14 @@ namespace BrnGui
             return;
         }
 
-        if (lpAxis->miAxisId != KI_AXIS_ID_A && lpAxis->miAxisId != KI_AXIS_ID_B)
+        if (lpAxis->miAxis != KI_AXIS_ID_A && lpAxis->miAxis != KI_AXIS_ID_B)
         {
             // The X360 `bne` jumps PAST the store: an unrelated axis leaves the last
             // latched value alone rather than clearing it.
             return;
         }
 
-        const f32 lfValue = lpAxis->mfValue;
+        const f32 lfValue = lpAxis->mfYAxis;
         mfScrollAxis = (lfValue < KF_AXIS_DEAD_ZONE_LOW || lfValue > KF_AXIS_DEAD_ZONE_HIGH)
                            ? lfValue
                            : 0.0f;
@@ -548,10 +517,11 @@ namespace BrnGui
             return;
         }
 
-        const FrameTickPayload_CrashNavAccountManagement* lpTick = reinterpret_cast<const FrameTickPayload_CrashNavAccountManagement*>(lpEvent);
+        // Event 26 is DWARF CgsGui::GuiEventTimeInfo (CgsGuiEventTypeDefs.h:206): the frame delta is GetTimeStep().
+        const CgsGui::GuiEventTimeInfo* lpTick = reinterpret_cast<const CgsGui::GuiEventTimeInfo*>(lpEvent);
 
         // X360 `fmadds f0, dt, axis, accumulator`.
-        mfScrollAccumulator = lpTick->mfDeltaTime * mfScrollAxis + mfScrollAccumulator;
+        mfScrollAccumulator = lpTick->GetTimeStep() * mfScrollAxis + mfScrollAccumulator;
 
         // The two arms store +1 and -1 into the field's scroll delta; see the [FLAG] on
         // TextField::ScrollDown/ScrollUp for why those two names carry those two signs.
@@ -627,9 +597,9 @@ namespace BrnGui
     "Invalid event in CrashNavAccountManagement::HandleAccountUpdateComplete", CGS_ARTIST_FILE, 773);   // cpp:773
         (void)lpEvent;
 
-        GuiOverlayWaitFinishWire_CrashNavAccountManagement lWait;
-        lWait.mRequest.Construct(KAC_OVERLAY_ACCT);
-        mpStateInterface->OutputGuiEvent(lWait.mRequest);
+        GuiOverlayWaitFinishRequest lWait;
+        lWait.Construct(KAC_OVERLAY_ACCT);
+        mpStateInterface->OutputGuiEvent(lWait);
 
         mMenuToggleGroup.Unloaded();
         SendStateEvent("GO_BACK");
@@ -665,9 +635,9 @@ namespace BrnGui
         }
 
         {
-            GuiOverlayRequestWire_CrashNavAccountManagement lRequest;
-            lRequest.mRequest.Construct(KAC_OVERLAY_ACCT);
-            mpStateInterface->OutputGuiEvent(lRequest.mRequest);
+            GuiOverlayRequest lRequest;
+            lRequest.Construct(KAC_OVERLAY_ACCT);
+            mpStateInterface->OutputGuiEvent(lRequest);
         }
 
         meState = E_STATE_SAVING;
@@ -718,7 +688,7 @@ namespace BrnGui
     void CrashNavAccountManagement::PostAudioTrigger(s32 liAction, const char* lpacLabel)
     {
         GuiAudioTriggerEvent lEvent;
-        lEvent.Construct(liAction, KAC_EMPTY, lpacLabel);
+        lEvent.Construct(liAction, "", lpacLabel);
 
         struct Record
         {

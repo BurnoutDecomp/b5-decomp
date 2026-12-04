@@ -174,28 +174,28 @@ void PlayerPositionSingleComponent::RenderValue()
                     mValue.SetLocalisedText("BURNOUT_SKILLS_CRASH", KI_STRINGID_TYPE);
                 else
                     mValue.SetLocalisedText("BURNOUT_SKILLS_CRASH_X", KI_STRINGID_TYPE,
-                                            mfValue, KI_FORMAT_INTEGER);
+                                            mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
                 break;
             case 1:   // near misses
                 if (mfValue == 1.0f)
                     mValue.SetLocalisedText("BURNOUT_SKILLS_MISS", KI_STRINGID_TYPE);
                 else
                     mValue.SetLocalisedText("BURNOUT_SKILLS_MISS_X", KI_STRINGID_TYPE,
-                                            mfValue, KI_FORMAT_INTEGER);
+                                            mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
                 break;
             case 6:   // barrel rolls
                 if (mfValue == 1.0f)
                     mValue.SetLocalisedText("BURNOUT_SKILLS_ROLL", KI_STRINGID_TYPE);
                 else
                     mValue.SetLocalisedText("BURNOUT_SKILLS_ROLL_X", KI_STRINGID_TYPE,
-                                            mfValue, KI_FORMAT_INTEGER);
+                                            mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
                 break;
             case 8:   // cars taken down
                 if (mfValue == 1.0f)
                     mValue.SetLocalisedText("BURNOUT_SKILLS_CAR", KI_STRINGID_TYPE);
                 else
                     mValue.SetLocalisedText("BURNOUT_SKILLS_CARS_X", KI_STRINGID_TYPE,
-                                            mfValue, KI_FORMAT_INTEGER);
+                                            mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
                 break;
             case 9:
                 mValue.SetLocalisedText(mfValue, KI_FORMAT_MINS_SECS_HUNDREDTHS);
@@ -204,24 +204,24 @@ void PlayerPositionSingleComponent::RenderValue()
                 mValue.SetLocalisedText(mfValue, KI_FORMAT_MONEY);
                 break;
             case 11: case 16: case 18: case 20: case 21: case 22: case 23:
-                mValue.SetLocalisedText(mfValue, KI_FORMAT_INTEGER);
+                mValue.SetLocalisedText(mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
                 break;
             case 12:  // burnouts
                 if (mfValue == 1.0f)
                     mValue.SetLocalisedText("BURNOUT_SKILLS_BURNOUT", KI_STRINGID_TYPE);
                 else
                     mValue.SetLocalisedText("STAT_BURNOUTS", KI_STRINGID_TYPE,
-                                            mfValue, KI_FORMAT_INTEGER);
+                                            mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
                 break;
             case 13:
                 mValue.SetLocalisedText("BURNOUT_SKILLS_RATING", KI_STRINGID_TYPE,
-                                        mfValue, KI_FORMAT_INTEGER);
+                                        mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
                 break;
             case 14:
                 mValue.SetLocalisedText(mfValue, KI_FORMAT_PERCENTAGE);
                 break;
             case 2: case 3: case 5: case 19:
-                mValue.SetLocalisedText(mfValue, KI_FORMAT_SMALL_DISTANCE);
+                mValue.SetLocalisedText(mfValue, CgsLanguage::LanguageManager::E_FORMAT_SMALL_DISTANCE);
                 break;
             case 4: case 17:
             {
@@ -232,7 +232,7 @@ void PlayerPositionSingleComponent::RenderValue()
             }
             case 7:
                 mValue.SetLocalisedText("STAT_DEGREES", KI_STRINGID_TYPE,
-                                        mfValue, KI_FORMAT_INTEGER);
+                                        mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
                 break;
             default:  // case 15 + out-of-range
                 mValue.ClearText();
@@ -263,35 +263,35 @@ void PlayerPositionSingleComponent::RenderValue()
                 mValue.SetLocalisedText("BURNOUT_SKILLS_ROLL", KI_STRINGID_TYPE);
             else
                 mValue.SetLocalisedText("BURNOUT_SKILLS_ROLL_X", KI_STRINGID_TYPE,
-                                        mfValue, KI_FORMAT_INTEGER);
+                                        mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
             break;
         case 2:   // burnouts
             if (mfValue == 1.0f)
                 mValue.SetLocalisedText("BURNOUT_SKILLS_BURNOUT", KI_STRINGID_TYPE);
             else
                 mValue.SetLocalisedText("STAT_BURNOUTS", KI_STRINGID_TYPE,
-                                        mfValue, KI_FORMAT_INTEGER);
+                                        mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
             break;
         case 3: case 5: case 7:
-            mValue.SetLocalisedText(mfValue, KI_FORMAT_SMALL_DISTANCE);
+            mValue.SetLocalisedText(mfValue, CgsLanguage::LanguageManager::E_FORMAT_SMALL_DISTANCE);
             break;
         case 4:
             mValue.SetLocalisedText("STAT_DEGREES", KI_STRINGID_TYPE,
-                                    mfValue, KI_FORMAT_INTEGER);
+                                    mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
             break;
         case 6:   // near misses
             if (mfValue == 1.0f)
                 mValue.SetLocalisedText("BURNOUT_SKILLS_MISS", KI_STRINGID_TYPE);
             else
                 mValue.SetLocalisedText("BURNOUT_SKILLS_MISS_X", KI_STRINGID_TYPE,
-                                        mfValue, KI_FORMAT_INTEGER);
+                                        mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
             break;
         case 8:
             mValue.SetLocalisedText("BURNOUT_SKILLS_RATING", KI_STRINGID_TYPE,
-                                    mfValue, KI_FORMAT_INTEGER);
+                                    mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
             break;
         case 9: case 10:
-            mValue.SetLocalisedText(mfValue, KI_FORMAT_INTEGER);
+            mValue.SetLocalisedText(mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
             break;
         case 11:
         {
@@ -304,7 +304,7 @@ void PlayerPositionSingleComponent::RenderValue()
             CgsCore::SPrintf(lacCount, 127, "%.f", static_cast<f64>(mfValue));
             lacCount[127] = 0;
             mValue.SetLocalisedText("AHEAD_IN_X", KI_STRINGID_TYPE, 1,
-                                    lacCount, KI_FORMAT_INTEGER);
+                                    lacCount, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
             break;
         }
         case 12:
@@ -324,7 +324,7 @@ void PlayerPositionSingleComponent::RenderValue()
                 mValue.SetLocalisedText("BURNOUT_SKILLS_RULE", KI_STRINGID_TYPE);
             else
                 mValue.SetLocalisedText("BURNOUT_SKILLS_RULE_X", KI_STRINGID_TYPE,
-                                        mfValue, KI_FORMAT_INTEGER);
+                                        mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
             break;
         }
         return;
@@ -334,7 +334,7 @@ void PlayerPositionSingleComponent::RenderValue()
     switch (liGameMode)
     {
     case 12: case 14: case 17:
-        mValue.SetLocalisedText(mfValue, KI_FORMAT_INTEGER);
+        mValue.SetLocalisedText(mfValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
         break;
 
     case 13:  // hunter/chased: chasers show the label, others "laps done/total"

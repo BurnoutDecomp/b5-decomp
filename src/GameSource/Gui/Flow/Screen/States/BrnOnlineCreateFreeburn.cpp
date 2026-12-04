@@ -70,26 +70,7 @@ namespace BrnGui
         // { 480, 256, 12, the 480-byte request }, channel 40, 492 bytes.
         typedef CgsGui::GuiEventOut<GuiEventNetworkCreateGame> GuiEventNetworkCreateGameWire;
 
-        // { 288, 184, 16, <pad>, the 288-byte request }, channel 40, 304 bytes.
-        struct GuiOverlayRequestWire_OnlineCreateFreeburn
-        {
-            GuiOverlayRequest mRequest;   // the OutputGuiEvent payload
 
-            GuiOverlayRequestWire_OnlineCreateFreeburn()
-            {
-            }
-        };
-
-        // { 8, 188, 16, <pad>, the compressed overlay id }, channel 40, 24 bytes.
-        struct GuiOverlayWaitFinishWire_OnlineCreateFreeburn
-        {
-            GuiOverlayWaitFinishRequest mRequest;   // the OutputGuiEvent payload
-
-            explicit GuiOverlayWaitFinishWire_OnlineCreateFreeburn(const char* lpcOverlayName)
-            {
-                mRequest.Construct(lpcOverlayName);
-            }
-        };
 
         // { 1, 533, 12, <one byte> }, channel 40, 16 bytes -- the record the screens post
         // when they hand the front end back. The console never writes the payload byte.
@@ -141,7 +122,7 @@ namespace BrnGui
 
         // The console inlines StateInterface::PlayAptMovie here: the empty name at level 3
         // clears the level ({ 8, 18, 12, name, level } on channel 41).
-        mpStateInterface->PlayAptMovie(KAC_EMPTY, KI_APT_MOVIE_LEVEL);
+        mpStateInterface->PlayAptMovie("", KI_APT_MOVIE_LEVEL);
     }
 
     // ================================================================================
@@ -235,15 +216,15 @@ namespace BrnGui
 
                 mpStateInterface->OutputGuiEvent(lCreateGame);
 
-                GuiOverlayRequestWire_OnlineCreateFreeburn lEnterGameOverlay;
-                lEnterGameOverlay.mRequest.Construct("CNOnlEntGame");
-                mpStateInterface->OutputGuiEvent(lEnterGameOverlay.mRequest);
+                GuiOverlayRequest lEnterGameOverlay;
+                lEnterGameOverlay.Construct("CNOnlEntGame");
+                mpStateInterface->OutputGuiEvent(lEnterGameOverlay);
 
                 meSubState = E_SUBSTATE_WAIT_IN_GAME;
 
                 // Clear apt level 3, hide the main map on both the view and the internal
                 // channels, raise the CrashNav flow again and hand the front end back.
-                mpStateInterface->PlayAptMovie(KAC_EMPTY, KI_APT_MOVIE_LEVEL);
+                mpStateInterface->PlayAptMovie("", KI_APT_MOVIE_LEVEL);
 
                 GuiEventShowHideSatNav lHideSatNav;
                 lHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_MAIN, false, 0.0f);
@@ -303,8 +284,9 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT(lpInGameEvent != 0, "Invalid event sent to OnlineCreateFreeburn::HandleInGameEvent", CGS_ARTIST_FILE, 337);
         CGS_ASSERT_AT(lpInGameEvent != 0, "lpInGameEvent", CGS_ARTIST_FILE, 339);
 
-        GuiOverlayWaitFinishWire_OnlineCreateFreeburn lWaitEnterGame("CNOnlEntGame");
-        mpStateInterface->OutputGuiEvent(lWaitEnterGame.mRequest);
+        GuiOverlayWaitFinishRequest lWaitEnterGame;
+        lWaitEnterGame.Construct("CNOnlEntGame");
+        mpStateInterface->OutputGuiEvent(lWaitEnterGame);
 
         SendStateEvent("ADVANCE");
     }

@@ -7,6 +7,7 @@
 #include "GameShared/GameClasses/Gui/View/CustomRenderer/CgsCustomRenderer.h"    // CgsGui::CustomRenderComponentInterface base
 #include "GameShared/GameClasses/Gui/CgsGuiEvent.h"                              // CgsGui::GuiEventQueueSmall (a queue typedef)
 #include "GameSource/Gui/BrnGuiDemangledEventTypes.h"                            // BrnGui::GuiEventNetworkPlayerImage (id 258) -- the canonical home
+#include "GameShared/GameClasses/Gui/Model/Resources/CgsGuiResourceModuleIO.h"   // CgsGui::sResourceTuple (maResourcesToLoad)
 
 // ============================================================================
 // GameSource/Gui/CustomRenderer/Renderers/BrnNetworkPlayerImageRenderer.h
@@ -228,6 +229,9 @@ namespace BrnGui
 
     private:
         static u32 muNumResourcesToLoad;   // DWARF BrnNetworkPlayerImageRenderer.cpp:45
+
+    private:
+        static CgsGui::sResourceTuple maResourcesToLoad[1];   // DWARF BrnNetworkPlayerImageRenderer.cpp:39
     };
     CGS_STATIC_ASSERT((sizeof(NetworkPlayerImageRenderer) == 0x2F0), "ARTIST network player image renderer");
 }

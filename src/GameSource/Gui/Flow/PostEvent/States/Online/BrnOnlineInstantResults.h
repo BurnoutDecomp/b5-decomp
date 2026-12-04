@@ -157,5 +157,9 @@ namespace BrnGui
         static const char* KAC_POSITION_NAMES[9];   // DWARF BrnOnlineInstantResults.cpp:88
         static const f32 KF_STANDINGS_UPDATE_TIMEOUT;   // DWARF BrnOnlineInstantResults.cpp:297
         static const f32 KF_UNORDERED_RESULTS_TIMEOUT;   // DWARF BrnOnlineInstantResults.cpp:300
+
+    private:
+        static const char* KAPC_ANIMATION_STATES[6];   // DWARF BrnOnlineInstantResults.cpp:62 (DWARF dimension 3; ARTIST holds 6 entries)
+        static const char* KAPC_BUTTON_ANIMATION_STATES[4];   // DWARF BrnOnlineInstantResults.cpp:69 (DWARF dimension 3; ARTIST holds 4 entries)
     };
 }

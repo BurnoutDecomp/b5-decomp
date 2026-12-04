@@ -18,6 +18,7 @@
 // GetOutputEventQueue()->AddEvent with the native record sizes.
 
 #include "GameSource/Gui/Flow/Screen/States/BrnOnlineQuickCustomCreate.h"
+#include "GameShared/GameClasses/Gui/CgsGuiEventTypeDefs.h"   // CgsGui::GuiEventControllerInputPressed
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnOnlineQuickCustomCreate.cpp"
 #include <xtl.h>
 #include <cstddef>                                                        // offsetof (wire records)
@@ -75,7 +76,6 @@ namespace BrnGui
         // The movie UpdateLoadResources plays: the screen's own package.
         const u32 KU_MAIN_MENU_MOVIE_RESOURCE = 173;
 
-        const u64 KU64_NO_APT_ID_OnlineQuickCustomCreate = 0xFFFFFFFFull;   // the menu's "no apt id" (32-bit -1, zero-extended)
 
 
 
@@ -87,22 +87,14 @@ namespace BrnGui
         const unsigned long long KU64_NOTIFY_AREA_SYSTEM = 1;
         const u32 KU_SIGNIN_UI_ONLINE_ENABLED_ONLY       = 2;
 
-        // ---- in-queue payload views (the queue hands out the header-stripped payload) ----
-        struct ControllerButtonPayload_OnlineQuickCustomCreate : public CgsModule::Event
-        {
-            s32 miPadId;      // +0x00
-            s32 miButtonId;   // +0x04 (the input action id)
-        };
 
 
         // { 2072, 537, 12, the ticker message }, channel 40, 2084 bytes.
         typedef CgsGui::GuiEventOut<GuiEventTickerCustomMessage> GuiEventTickerCustomMessageWire;
-        // { 2, 536, 12, <two zero bytes> }, channel 40, 16 bytes.
-        typedef CgsGui::GuiEventOut<GuiEventTickerClearMessages> GuiEventTickerClearMessagesWire_OnlineQuickCustomCreate;
 
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiEventActivateCrashNav>) == 20), "activate-crashnav record is 20 bytes");
         CGS_STATIC_ASSERT((sizeof(GuiEventTickerCustomMessageWire) == 2084), "ticker record is 2084 bytes");
-        CGS_STATIC_ASSERT((sizeof(GuiEventTickerClearMessagesWire_OnlineQuickCustomCreate) == 16), "ticker-clear record is 16 bytes");
+        CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiEventTickerClearMessages>) == 16), "ticker-clear record is 16 bytes");   // { 2, 536, 12, <two bytes> }, channel 40
     }
 
     // ================================================================================
@@ -113,7 +105,7 @@ namespace BrnGui
         mpStateInterface->RegisterForEvents(maiEventToObserve, miNumEventsObserved);
 
         mMainMenuComponent.Construct(KAC_MAIN_MENU_COMPONENT, mpStateInterface,
-                                     E_MAIN_MENU_OPTIONS_COUNT, 0, KU64_NO_APT_ID_OnlineQuickCustomCreate);
+                                     E_MAIN_MENU_OPTIONS_COUNT, 0, SelectableGroup::KU64_NO_ID);
         mNewNewsAnimation.Construct(KAC_NEW_NEWS_ANIMATION_COMPONENT, mpStateInterface, 0);
 
         mpGuiCache      = 0;
@@ -141,7 +133,7 @@ namespace BrnGui
 
         // The console inlines StateInterface::PlayAptMovie here: the empty name at level 3
         // clears the level.
-        mpStateInterface->PlayAptMovie(KAC_EMPTY, KI_APT_MOVIE_LEVEL);
+        mpStateInterface->PlayAptMovie("", KI_APT_MOVIE_LEVEL);
 
         meInternalState = E_INTERNALSTATE_LEFT;
         mMainMenuComponent.Clear();
@@ -282,7 +274,7 @@ namespace BrnGui
                 {
                     lpacTickerText = "ONLINE_FREEBURN_TICKER_TEXT";
                 }
-                lTicker.AddString(lpacTickerText, KI_TICKER_STRING_TYPE);
+                lTicker.AddString(lpacTickerText, GuiEventTickerCustomMessage::E_STRINGTYPE_STRINGID);
 
                 mpStateInterface->OutputGuiEvent(lTicker);
                 break;
@@ -392,7 +384,7 @@ namespace BrnGui
             return;
         }
 
-        const ControllerButtonPayload_OnlineQuickCustomCreate* lpInput = static_cast<const ControllerButtonPayload_OnlineQuickCustomCreate*>(lpEvent);
+        const CgsGui::GuiEventControllerInputPressed* lpInput = static_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
         switch (lpInput->miButtonId)
         {
         case E_GAMEINPUTACTIONS_GUI_UP:

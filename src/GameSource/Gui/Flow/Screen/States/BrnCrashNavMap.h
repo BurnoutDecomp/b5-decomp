@@ -360,5 +360,9 @@ namespace BrnGui
         static const char* KPC_SOUND_MAP_VIEW_EVENT;   // DWARF BrnCrashNavMap.cpp:43
         static const f32 KF_PANNING_STOP_RESETTIME;   // DWARF BrnCrashNavMap.cpp:87
         static const f32 KF_MAX_SNAP_SCREEN_DISTANCE;   // DWARF BrnCrashNavMap.cpp:88
+
+    protected:
+        static const char* KAPC_VISIBLE_ANIMATION_STATES[2];   // DWARF BrnCrashNavMap.cpp:93
+        static const char* KAPC_BUTTON_PROMPT_ANIMATION_STATES[12];   // DWARF BrnCrashNavMap.cpp:99
     };
 }
