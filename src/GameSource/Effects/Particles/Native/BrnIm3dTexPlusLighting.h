@@ -38,6 +38,7 @@
 
 #include "types.hpp"
 #include "BrnCommonTypes.h"                                              // Matrix44 / Vector3
+#include "SDKs/EATech/include/rw/math/vpu/constants.h"                // GetVecFloat_One (SetEye / SetLightDirection / SetLightColour)
 #include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsWorldTexturedVertex.h"
 #include "GameShared/GameClasses/Graphics/ImmediateMode/CgsImRenderer.h"  // CgsGraphics::ImRenderer<V>
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/programbuffer.h" // renderengine::ProgramVariableHandle
@@ -63,9 +64,8 @@ namespace BrnGraphics
         // copy. Each opens the named constant's shader-state row and writes the value through the iterator
         // (FloatShaderStateIterator::Write, DWARF device.h:832 / :843); the w lane of the three Vector3 rows is the
         // literal 1.0 ARTIST folds in with vrlimi128 (0x82282008 / 0x8228202C / 0x82282044).
-        // Open difference: ARTIST builds that 1.0 with vspltisw + vcfsx (DWARF names it GetVecFloat_One) and inserts it
-        // with one vrlimi128, while the rwmath tree has no GetVecFloat_One and Vector4(Vector3, VecFloat) copies the
-        // lane through scalar stores; with both, BeginRender is 86.1 (msgs/world-r7-sdk-probe.diff, request CR-35).
+        // ARTIST builds that 1.0 with vspltisw + vcfsx (DWARF's GetVecFloat_One) and inserts it with one vrlimi128:
+        // Vector4(Vector3, VecFloat).
         void SetViewProjection(Matrix44::InParam lViewProjectionMatrix)
         {
             renderengine::FloatShaderStateIterator lShaderStateIterator;
@@ -77,21 +77,21 @@ namespace BrnGraphics
         {
             renderengine::FloatShaderStateIterator lShaderStateIterator;
             renderengine::Device::BeginShaderStates(mEyeStateHandle, lShaderStateIterator);
-            lShaderStateIterator.Write(rw::math::vpu::Vector4(lEye, 1.0f));
+            lShaderStateIterator.Write(rw::math::vpu::Vector4(lEye, rw::math::vpu::GetVecFloat_One()));
         }
 
         void SetLightDirection(Vector3 lLightVector)
         {
             renderengine::FloatShaderStateIterator lShaderStateIterator;
             renderengine::Device::BeginShaderStates(mWorldLightDirectionStateHandle, lShaderStateIterator);
-            lShaderStateIterator.Write(rw::math::vpu::Vector4(lLightVector, 1.0f));
+            lShaderStateIterator.Write(rw::math::vpu::Vector4(lLightVector, rw::math::vpu::GetVecFloat_One()));
         }
 
         void SetLightColour(Vector3 lLightColour)
         {
             renderengine::FloatShaderStateIterator lShaderStateIterator;
             renderengine::Device::BeginShaderStates(mLightColourStateHandle, lShaderStateIterator);
-            lShaderStateIterator.Write(rw::math::vpu::Vector4(lLightColour, 1.0f));
+            lShaderStateIterator.Write(rw::math::vpu::Vector4(lLightColour, rw::math::vpu::GetVecFloat_One()));
         }
 
         void SetShinyParams(f32 lfUnused, f32 lfAmbientAmount, f32 lfSpecularPower, f32 lfSpecularIntensity)
