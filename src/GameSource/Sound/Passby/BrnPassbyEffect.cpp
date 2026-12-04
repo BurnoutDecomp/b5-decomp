@@ -16,6 +16,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
+#include "GameShared/GameClasses/Sound/Playback/Splicer/CgsSplicerFactory.h"
 
 // ARTIST compiled this file through the GameSource unity file; its asserts carry this path.
 #define BRN_PASSBYEFFECT_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Passby/BrnPassbyEffect.cpp"
@@ -291,7 +292,7 @@ bool PassbyEffect::Prepare(CgsSound::Logic::State* apState)
         CgsSound::Logic::EffectBase::Prepare(apState);
         mVoice.Construct(
             GetLogicModule(), GetLogicModule()->GetUniqueId(),
-            static_cast<u32>(CgsSound::Playback::Name::MakeHash("~SplicerFactory::SK_NAME~")),
+            static_cast<u32>(CgsSound::Playback::SplicerFactory::SK_NAME.GetValue()),
             static_cast<u32>(CgsSound::Playback::Name::MakeHash("SplicerVoiceSpec")));
         // fall through
     case E_PREPARE_STATE_CONNECT_VOICE:

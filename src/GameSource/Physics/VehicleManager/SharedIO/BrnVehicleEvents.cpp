@@ -76,51 +76,5 @@ void RaceCarState::Clear()
     mEntityId = CgsSceneManager::K_INVALID_ENTITY_ID;
 }
 
-// ARTIST8220A4C0 copies through the final bool, then the driver enum. It does
-// not write the intervening alignment byte or the trailing object alignment.
-RaceCarState::RaceCarState(const RaceCarState& lrOther)
-{
-    memcpy(this, &lrOther, offsetof(RaceCarState, mfSpeedMPH));
-    mfSpeedMPH = lrOther.mfSpeedMPH;
-    mfMaxSpeedMPH = lrOther.mfMaxSpeedMPH;
-    mfMaxBoostSpeedMPH = lrOther.mfMaxBoostSpeedMPH;
-    mfRPM = lrOther.mfRPM;
-    mfUpShiftRPM = lrOther.mfUpShiftRPM;
-    mfDownShiftRPM = lrOther.mfDownShiftRPM;
-    mfAbsDriftScale = lrOther.mfAbsDriftScale;
-    mfTimeDrifting = lrOther.mfTimeDrifting;
-    mfTimeInAir = lrOther.mfTimeInAir;
-    mfGas = lrOther.mfGas;
-    mfBrake = lrOther.mfBrake;
-    mfHandBrake = lrOther.mfHandBrake;
-    mfSteering = lrOther.mfSteering;
-    mfTimeBoosting = lrOther.mfTimeBoosting;
-    mfInProgressBarrelRollAngle = lrOther.mfInProgressBarrelRollAngle;
-    mfInProgressAirSpinAngle = lrOther.mfInProgressAirSpinAngle;
-    mfInProgressHandbreakTurnAngle = lrOther.mfInProgressHandbreakTurnAngle;
-    mfInProgressDriftTime = lrOther.mfInProgressDriftTime;
-    mfInProgressDriftDistance = lrOther.mfInProgressDriftDistance;
-    mfTimeSinceLastRaceCarContact = lrOther.mfTimeSinceLastRaceCarContact;
-    mfTimeCrashing = lrOther.mfTimeCrashing;
-    memcpy(mafGearRatios, lrOther.mafGearRatios, sizeof(mafGearRatios));
-    memcpy(&muStuntActionInProgress, &lrOther.muStuntActionInProgress,
-           offsetof(RaceCarState, mbFullyDrivableFromCrash) + sizeof(mbFullyDrivableFromCrash)
-               - offsetof(RaceCarState, muStuntActionInProgress));
-    meDriverType = lrOther.meDriverType;
-}
-
-// ============================================================================
-// operator= (DWARF :214, returns void). No X360 address -- the build inlined every
-// assignment site. This existing assignment implementation is separate from the
-// X360 copy constructor above; its behavior has not been re-verified in this pass.
-// ============================================================================
-void RaceCarState::operator=(const RaceCarState& lrOther)
-{
-    if (this != &lrOther)
-    {
-        memcpy(this, &lrOther, sizeof(*this));
-    }
-}
-
 }
 }

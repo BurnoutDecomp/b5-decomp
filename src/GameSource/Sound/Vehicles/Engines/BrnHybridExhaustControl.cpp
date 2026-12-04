@@ -116,24 +116,16 @@ const char* HybridExhaustControl::GetTypeName() const
 }
 
 HybridExhaustControl::HybridExhaustControl()
-    : mpPhysicsControl(0)
-    , mpEngineControl(0)
-    , mpShiftControl(0)
-    , mpClutchControl(0)
-    , mVehicleEngineAttributes(0, 0)                 // vehicleengine(this+0x48,0,0)
-    , mMasterVehicleEngineComponentAttributes(0, 0)  // vehicleengine(this+0x58,0,0)
+    : mVehicleEngineAttributes()                 // vehicleengine(this+0x48,0,0)
+    , mMasterVehicleEngineComponentAttributes()  // vehicleengine(this+0x58,0,0)
     // mAverageDeltaRPM: Average<3,f32> default ctor zeroes maPoints/muNextPoint/mfAverage
     // mPhysicsDeltaRpm / mAudioDeltaRpm / mGinsuRpm: DataPoint<f32> default -> {0,0}
     , mDecelCrossfadeMix(maCrossFadesPoints, 6)
-    , mfPercentOfAccelThreshold(0.0f)   // X360 leaves uninitialised; safe default
-    , mfPercentOfDecelThreshold(0.0f)   // X360 leaves uninitialised; safe default
     // mFinalEngineMix / mFinalEngineVolume: EngineMix default ctor -> all 0.0f
+    // DWARF BrnHybridEngineControl.h:226 declares a bare constructor: the four controller pointers and the
+    // two mfPercentOf* thresholds are not initialised (ARTIST 0x826AF938 stores none of them, and the PS3
+    // CreateObject 0x84BF90 builds the object the same way), and Vector2's default construction emits no code.
 {
-    for (u32 luPoint = 0; luPoint < 6; ++luPoint)
-        {
-            const Vector2 lAggregateValue(0.0f, 0.0f);
-            maCrossFadesPoints[luPoint] = lAggregateValue;
-        }
 }
 
 // ---------------------------------------------------------------------------

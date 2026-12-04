@@ -29,6 +29,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <vectorintrinsics.h>
+#include "GameShared/GameClasses/Sound/Playback/Splicer/CgsSplicerFactory.h"
 #define CGS_ARTIST_CGSSTRINGUTILS_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Core/CgsStringUtils.h"
 // =============================================================================
 // BrnSound::Logic::Collision::CollisionStateManager -- out-of-line bodies.
@@ -374,7 +375,7 @@ bool CollisionStateManager::Prepare()
         if (!mCollisionSplicerBank[E_COLLISION_SPLICE_BANK_COLLISION].IsCreated())  // 0x826F8CDC
             mCollisionSplicerBank[E_COLLISION_SPLICE_BANK_COLLISION].Construct(
                 lpModule,
-                static_cast<u32>(CgsSound::Playback::Name::MakeHash("~SplicerFactory::SK_NAME~")),  // dword_83008404
+                static_cast<u32>(CgsSound::Playback::SplicerFactory::SK_NAME.GetValue()),  // dword_83008404
                 static_cast<u32>(CgsSound::Playback::Name::MakeHash("CollisionSpliceBank")));       // dword_83005F24
 
         // 0x826F8D04..0x826F8DFC: the splice bank's state is read first and kept, then the

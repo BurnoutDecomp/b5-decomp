@@ -41,6 +41,11 @@ struct SplicerFactorySpec
 
 struct SplicerFactory : public Factory
 {
+    // DWARF CgsSplicerFactory.cpp:38 `extern const Name SK_NAME` (public static, external linkage): the
+    // interned factory name ("~SplicerFactory::SK_NAME~"), written at static init (ARTIST dword_83008404,
+    // sub_82C65938) and loaded by every effect that builds a splicer voice.
+    static const Name SK_NAME;
+
     // @ 0x826DB130 (AEMS-cascade slice 3; full decode progress/scratch_dossiers/
     // aems_factory_cascade_codex.md). Carve (console 4*(entities+0x1C0)+data+
     // strings at host widths: the fixed head + the in-place Registry + the

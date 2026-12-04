@@ -46,7 +46,10 @@ namespace Deformation
         for (s32 liIndex = 0; liIndex < 28; ++liIndex)
         {
             maBaseEntityIDs[liIndex] = lkrOther.maBaseEntityIDs[liIndex];
-            maLocatorData[liIndex]   = lkrOther.maLocatorData[liIndex];
+            // The locator entry's two fields are copied one by one: ARTIST reads each word through its own
+            // induction pointer (0x823C8930..0x823C8954).
+            maLocatorData[liIndex].mEntityId = lkrOther.maLocatorData[liIndex].mEntityId;
+            maLocatorData[liIndex].mpLocatorData = lkrOther.maLocatorData[liIndex].mpLocatorData;
         }
         mpDeformationState = lkrOther.mpDeformationState;
 
@@ -98,8 +101,10 @@ namespace Deformation
 
             // maSkinData[i] / maLocatorData[i] -- one 8-byte unit each on console; member-wise
             // struct copies here (the pointers are 8 bytes on the host).
-            maSkinData[liIndex]    = lkrOther.maSkinData[liIndex];
-            maLocatorData[liIndex] = lkrOther.maLocatorData[liIndex];
+            maSkinData[liIndex].mEntityId             = lkrOther.maSkinData[liIndex].mEntityId;
+            maSkinData[liIndex].mpSkinOffsets_Scratch = lkrOther.maSkinData[liIndex].mpSkinOffsets_Scratch;
+            maLocatorData[liIndex].mEntityId     = lkrOther.maLocatorData[liIndex].mEntityId;
+            maLocatorData[liIndex].mpLocatorData = lkrOther.maLocatorData[liIndex].mpLocatorData;
         }
 
         // Queues: clear destination length (`stw 0, 8(queue)` on console == Clear()), then Append.

@@ -40,13 +40,9 @@ void SplicerFactory::SplicerAssertFunc(char* lpExpression)
 // progress/scratch_dossiers/aems_factory_cascade_codex.md, Splicer section)
 // ===========================================================================
 
-namespace
-{
-    // The interned factory name (console dword_83008404, written at static-init by
-    // sub_82C65938 = Name::MakeHash("~SplicerFactory::SK_NAME~")).
-    const Name skSplicerFactoryName("~SplicerFactory::SK_NAME~");
-
-}
+// The interned factory name (console dword_83008404, written at static-init by
+// sub_82C65938 = Name::MakeHash("~SplicerFactory::SK_NAME~")); DWARF CgsSplicerFactory.cpp:38.
+const Name SplicerFactory::SK_NAME("~SplicerFactory::SK_NAME~");
 
 // @ 0x826DB130. The ref-spec create: console carve 4*(entityCount+0x1C0)+data+
 // strings (the 0x1C0-word term == the fixed head + registry header + the
@@ -84,7 +80,7 @@ Handle<SplicerFactory> SplicerFactory::Create(Environment& arEnvironment,
 // ABI-corrected static one-argument callback).
 SplicerFactory::SplicerFactory(Environment& arEnvironment,
                                const SplicerFactorySpec& akrSpec)
-    : Factory(skSplicerFactoryName, arEnvironment)
+    : Factory(SK_NAME, arEnvironment)
 {
     // +0x14: the retained RWAC factory handle (raw pointer + explicit retain).
     mpRwacFactory = akrSpec.mpRwacFactory;

@@ -18,6 +18,7 @@
 #include "GameSource/GameState/BrnGameStateSharedIO.h" // EGameModeType values (12/14/17 gate)
 #include "rw/math/vpu/vector3_operation.h"   // rw::math::vpu::Dot + operator-(Vec,Vec) + operator*(Vec,float)
 #include <xboxmath.h>                         // native XMVectorCos/XMVectorReplicate initializer
+#include "GameShared/GameClasses/Sound/Playback/Splicer/CgsSplicerFactory.h"
 #define CGS_ARTIST_BRNHUDEFFECT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Global/BrnHUDEffect.cpp"
 // =============================================================================
 // BrnSound::Logic::HUDEffect::GameModeData -- out-of-line bodies.
@@ -1305,7 +1306,7 @@ void HUDEffect::BuildSplicerVoiceParams(CgsSound::Logic::VoiceWrapper::CreatePar
     arParams.Clear();
     arParams.mpLogicModule = GetLogicModule();
     arParams.mFactoryName  = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("~SplicerFactory::SK_NAME~"));
+        CgsSound::Playback::SplicerFactory::SK_NAME.GetValue());
     arParams.mVoiceSpecName = static_cast<u32>(
         CgsSound::Playback::Name::MakeHash("SplicerVoiceSpec"));
     arParams.mpContent       = lpGlobal ? &lpGlobal->GetPresentationSpliceBank() : 0;

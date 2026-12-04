@@ -6,6 +6,7 @@
 #include "GameShared/GameClasses/Sound/Playback/CgsVoice.h"
 #include "GameSource/Sound/Collision/BrnCollisionStateManager.h" // Notify case 8: the collision splice bank
 #include "GameSource/Sound/Module/LogicModule/BrnSoundLogicModule.h"
+#include "GameShared/GameClasses/Sound/Playback/Splicer/CgsSplicerFactory.h"
 #define CGS_ARTIST_BRNSOUNDLOGICMODULE_H_FILE "..\\..\\..\\GameSource\\Sound/Module/LogicModule/BrnSoundLogicModule.h"
 // ARTIST's assert path for this unity member (__FILE__ inside BrnSoundUnity).
 #define BRN_FXEFFECT_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Global/BrnFxEffect.cpp"
@@ -460,7 +461,7 @@ void FxEffect::Notify(const CgsSound::Io::MessageHeader* apMessageHeader)
     lParams.Clear();
     lParams.mpLogicModule  = lpModule;
     lParams.mFactoryName   = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("~SplicerFactory::SK_NAME~"));
+        CgsSound::Playback::SplicerFactory::SK_NAME.GetValue());
     lParams.mVoiceSpecName = static_cast<u32>(
         CgsSound::Playback::Name::MakeHash("SplicerVoiceSpec"));
     lParams.mpContent      = lpBank;

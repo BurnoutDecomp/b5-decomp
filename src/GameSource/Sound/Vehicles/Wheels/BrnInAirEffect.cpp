@@ -22,6 +22,7 @@
 #include "SDKs/EATech/include/Nicotine/DMixIO.hpp"
 
 #include "rw/math/fpu/scalar_operation.h"  // rw::math::fpu::Min / Max / Clamp
+#include "GameShared/GameClasses/Sound/Playback/Splicer/CgsSplicerFactory.h"
 #define CGS_ARTIST_BRNINAIREFFECT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Vehicles/Wheels/BrnInAirEffect.cpp"
 namespace BrnSound
 {
@@ -78,7 +79,7 @@ CgsSound::Logic::VoiceWrapper::CreateParams MakeSplicerParams(
     CgsSound::Logic::VoiceWrapper::CreateParams lParams;
     lParams.mpLogicModule = apModule;
     lParams.mFactoryName = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("~SplicerFactory::SK_NAME~"));
+        CgsSound::Playback::SplicerFactory::SK_NAME.GetValue());
     lParams.mVoiceSpecName = static_cast<u32>(
         CgsSound::Playback::Name::MakeHash("SplicerVoiceSpec"));
     lParams.mpContent = apContent;

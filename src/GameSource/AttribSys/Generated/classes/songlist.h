@@ -36,15 +36,25 @@ namespace Gen
         // (Instance+4), gets the array length via Attrib::Private::GetLength; if luIndex
         // (unsigned) >= length falls back to the shared zero-initialised default block
         // (one Song record, 0x18 bytes); otherwise indexes the array (stride 0x18, base +8).
-        const RefSpec& Songs(u32 luIndex) const;
+        const RefSpec& Songs(u32 luIndex) const
+        {
+            const u8* lpData = static_cast<const u8*>(GetLayoutPointer());
+            if (luIndex < reinterpret_cast<const Private*>(lpData)->GetLength())
+            {
+                return reinterpret_cast<const RefSpec*>(lpData + 8)[luIndex];
+            }
+            return *static_cast<const RefSpec*>(DefaultDataArea(sizeof(RefSpec)));
+        }
 
-        // The songlist's own element COUNT attribute, at +0x968 inside the 0x970-byte
-        // data area (the Songs array occupies +0x08 .. +0x967: 8 + 100*0x18 == 0x968).
-        // X360-attested by MusicEffect::UpdateParams @0x826FE5C8 -- 0x826FEBBC
-        // `lwz r4, 0x968(r11)` with r11 == mpAttributeData, feeding
-        // EaTraxData::SelectSong's aiNumSongs. The X360 inlines this generated
-        // accessor away, which is why it was not recovered with Songs().
-        s32 Num_Songs() const;
+        // DWARF songlist.h:75 `const Int32& NumSongs() const`: the NumSongs attribute, the Int32 that
+        // follows the Songs array at +0x968 inside the 0x970-byte data area (the Songs array occupies
+        // +0x00 .. +0x967: 8 + 100*0x18 == 0x968). ARTIST inlines it as a plain `lwz r, 0x968(data)`
+        // (EaTraxHelper::GetNumSongs 0x82697A8C, MusicEffect::UpdateParams 0x826FEBBC) and the EaTrax
+        // assert text spells the accessor ("liSongIndex < lSongList.NumSongs()").
+        const s32& NumSongs() const
+        {
+            return *reinterpret_cast<const s32*>(static_cast<const u8*>(GetLayoutPointer()) + 0x968u);
+        }
     };
 }
 }

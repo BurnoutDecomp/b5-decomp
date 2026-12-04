@@ -295,7 +295,7 @@ PhysicsControl::PhysicsData::PhysicsData()
 // controller pointers, mAttachInfo and meIntroRevingState stay unset until Attach.
 PhysicsControl::PhysicsControl()
     : mpVehiclePhysicsData(0)
-    , mVehicleEngineAttributes(0, 0)
+    , mVehicleEngineAttributes()
 {
 }
 

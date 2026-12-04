@@ -7,6 +7,7 @@
 // now reconstructed below: WheelLite + RaceCarState live here, and their embedded types
 // — Wheel::RoadContact, AboveGroundTestResult, VehiclePhysics::SlamEffect/ShuntEffect,
 // E_DRIVER_TYPE — live in the headers included just below.)
+#include "GameShared/GameClasses/Core/X360/CgsCoreX360.h"                              // CgsCore::MemCpy (XMemCpy)
 #include "BrnCommonTypes.h"                                                           // Vector3, Matrix44Affine, EntityId, CgsID, CollisionTag
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/Wheel.h"                   // BrnPhysics::Vehicle::Wheel::RoadContact
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/BrnSimpleVehiclePhysics.h" // BrnPhysics::Vehicle::AboveGroundTestResult
@@ -154,21 +155,20 @@ namespace Vehicle
         bool                        mbFullyDrivableFromCrash;        // @1110
         E_DRIVER_TYPE               meDriverType;                    // @1112
 
-        // ARTIST827E44B8 leaves the embedded race-car snapshot bytes untouched.
-        // The copy constructor suppresses an implicit default, so provide the empty form.
-        RaceCarState() {}
-
-        // Copy ctor @0x8220A4C0: the X360 body is a pure bitwise copy of the whole object
-        // (memcpy 448 + memcpy 48 + VMX 16-byte matrix copies + word loops).
-        // It leaves the byte before meDriverType and the trailing alignment bytes untouched.
-        RaceCarState(const RaceCarState&);
+        // No constructor is declared (DWARF BrnVehicleEvents.h:121 lists Clear and operator= only): the
+        // default constructor leaves the snapshot bytes untouched (ARTIST 0x827E44B8) and the copy
+        // constructor @0x8220A4C0 is the compiler's member-wise one.
 
         // Ledger func @0x8229FFC8 -- defined in the .cpp.
         void Clear();
 
-        // operator= has no X360 address (not a ledger func) -- declare only; another TU /
-        // the implicit definition owns the body. Returns void per the DWARF (:214).
-        void operator=(const RaceCarState&);
+        // DWARF BrnVehicleEvents.h:214, header-inline, returns void. ARTIST holds no out-of-line copy:
+        // VehicleOutputInterface::operator= 0x823C89C8 expands it per element as one XMemCpy of the
+        // whole 0x460-byte state (0x823C89F0..0x823C89FC), with no self-assignment test.
+        void operator=(const RaceCarState& lrOther)
+        {
+            CgsCore::MemCpy(this, &lrOther, sizeof(RaceCarState));
+        }
     };
 
     // Per-frame physics snapshot of a physical-traffic vehicle, published to consumers
@@ -193,12 +193,9 @@ namespace Vehicle
         bool           mbIsFatallyCrashing;               // @810
         f32            mfSteering;                         // @812
 
-        // Copy ctor @0x82284EE8: the X360 body is a pure bitwise copy of the whole object
-        // (memcpy 448 + VMX 16-byte block copies + scalar tail). PhysicalTrafficState is
-        // trivially copyable, so a defaulted copy ctor reproduces it exactly. Kept
-        // out-of-line in the .cpp via `= default` so this ledger func has a definition site.
-        PhysicalTrafficState() {}
-        PhysicalTrafficState( const PhysicalTrafficState& );
+        // No constructor is declared (DWARF BrnVehicleEvents.h:121..131 lists the members only): the copy
+        // constructor @0x82284EE8 (memcpy 448 + VMX 16-byte block copies + scalar tail) is the compiler's
+        // member-wise one.
     };
 
     // A vehicle-vs-vehicle impact (aggressor/victim, severity, recovery).

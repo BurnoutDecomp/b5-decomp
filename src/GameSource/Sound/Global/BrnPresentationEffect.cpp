@@ -14,6 +14,7 @@
 #include "GameSource/Sound/Streaming/BrnStreamingStateManager.h"
 #include <cstring>
 #include "GameShared/GameClasses/Sound/Playback/RWAC/CgsGenericRwacFactory.h" // GenericRwacFactory::SK_NAME (ARTIST reads the static, 0x83008650)
+#include "GameShared/GameClasses/Sound/Playback/Splicer/CgsSplicerFactory.h"
 
 // ARTIST's assert path for this unity member (__FILE__ inside BrnSoundUnity).
 #define BRN_PRESENTATIONEFFECT_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Global/BrnPresentationEffect.cpp"
@@ -266,7 +267,7 @@ void PresentationEffect::Play(const PresentationEntry& arEntry)
         GlobalStateManager* lpGlobal = static_cast<GlobalStateManager*>(
             mpState->GetStateManager());
         lParams.mFactoryName = static_cast<u32>(
-            CgsSound::Playback::Name::MakeHash("~SplicerFactory::SK_NAME~"));
+            CgsSound::Playback::SplicerFactory::SK_NAME.GetValue());
         lParams.mVoiceSpecName = static_cast<u32>(
             CgsSound::Playback::Name::MakeHash("SplicerVoiceSpec"));
         lParams.mpContent = &lpGlobal->GetPresentationSpliceBank();

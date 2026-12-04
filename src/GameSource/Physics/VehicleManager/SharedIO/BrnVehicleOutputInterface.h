@@ -171,9 +171,10 @@ namespace Vehicle
         // read-locked post-simulation buffer.
         const ImpactEventQueue* GetImpactEventQueue() const { return &mImpactEventQueue; }
 
-        // @0x823C89C8: hand-written copy assignment (ADDITIVE GROW: a real ledger func not in the
-        // DWARF member set; no field reordered/retyped).
-        VehicleOutputInterface& operator=(const VehicleOutputInterface& lOther);
+        // @0x823C89C8 operator= is IMPLICIT: DWARF BrnVehicleOutputInterface.h:283 declares no copy
+        // assignment, so ARTIST's body is the compiler's member-wise one (mUsedRaceCars word copy, the
+        // RaceCarState array through RaceCarState::operator=, each EventQueue member's own operator=,
+        // the game-event queue block copy, the flags array).
 
         // The game-event queue @0x65F0 as its
         // DWARF :386; X360 addresses this queue directly at +0x65F0.
@@ -329,16 +330,11 @@ namespace Vehicle
         // Callers: PhysicalTrafficManager::RecycleTrafficVehicle x2, ::CheckForTrafficHittingWater.
         s32 AddTrafficRemovedEvent(CgsSceneManager::EntityId lRemovedVehicleEntityId, ETrafficType leTrafficType);
 
-        // @0x827A9B20: hand-written copy assignment. Clears each event queue member (miLength = 0,
-        // the same store-8-zero the generic BaseEventQueue<T>::Clear() does) then Append()s the
-        // matching member from lOther onto it -- i.e. "become a copy of lOther's live events" rather
-        // than a raw memberwise copy (a plain-copy operator= would also duplicate mpEvents/miMaxLength,
-        // which are per-instance backing-buffer bookkeeping the X360 body deliberately leaves alone).
-        // The trailing VehicleGuiOutputMessages (@0x79C, 3 bools) and WheelFFSpring (@0x874, 2 floats)
-        // are plain block copies (no Append -- they are not queues), reconstructed as named-member
-        // assignment. Called by *::InputBuffer_PostPhysics::SetVehicleManagerOutputInterface and
+        // @0x827A9B20 operator= is IMPLICIT: DWARF BrnVehicleOutputInterface.h:130 declares no copy
+        // assignment, so ARTIST's body is the compiler's member-wise one (each EventQueue member's own
+        // operator= clears the queue and Appends the source's events, the two small PODs copy by value).
+        // Called by *::InputBuffer_PostPhysics::SetVehicleManagerOutputInterface and
         // WorldModule::BridgePhysicsToOutput.
-        VehicleManagerOutputInterface& operator=(const VehicleManagerOutputInterface& lOther);
 
         // DWARF-attested accessor
         // (BrnVehicleOutputInterface.h:256 `void SetPlayerWheelFFSpring(const CgsInput::

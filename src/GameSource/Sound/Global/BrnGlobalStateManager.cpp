@@ -5,6 +5,7 @@
 #include "GameShared/GameClasses/Sound/Playback/CgsSubmixVoice.h" // K_DefaultSendName
 #include "GameShared/GameClasses/Sound/Playback/Module/CgsSoundPlaybackModule.h"
 #include "GameShared/GameClasses/Sound/Playback/RWAC/CgsGenericRwacFactory.h" // GenericRwacFactory::SK_NAME (ARTIST reads the static, 0x83008650)
+#include "GameShared/GameClasses/Sound/Playback/Splicer/CgsSplicerFactory.h"
 
 // =============================================================================
 // BrnSound::Logic::GlobalStateManager -- out-of-line bodies.
@@ -268,7 +269,7 @@ void GlobalStateManager::ResourcesAreReady()
     mbResourcesAreLoaded = true;
     CgsSound::Logic::Module* lpModule = GetLogicModule();
     const u32 luFactoryName = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("~SplicerFactory::SK_NAME~"));
+        CgsSound::Playback::SplicerFactory::SK_NAME.GetValue());
     mPresentationSpliceBank.Construct(
         lpModule, luFactoryName,
         static_cast<u32>(CgsSound::Playback::Name::MakeHash("PresentationAsset")));

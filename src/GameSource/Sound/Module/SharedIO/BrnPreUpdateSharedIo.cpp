@@ -17,17 +17,17 @@
 // HOW THE COLLECTION IS RESOLVED. The console holds the BurnoutGlobalData collection key
 // in the file static mGlobalDataKey (.data @0x82FFB820, written by the unnamed
 // SoundLogicModule body at 0x826C9330 with `std r3, -0x47E0(r11)` @0x826C9788) and hands
-// that 64-bit key straight to the generated burnoutglobaldata constructor, whose
-// Attrib::Instance base resolves it. This code uses burnoutglobaldata's existing
-// ResolveLoadedCollection path and passes the original RefSpec to the generated
-// songlist and song constructors. An unresolved collection uses the default layout.
+// that 64-bit key straight to the generated burnoutglobaldata constructor (DWARF
+// burnoutglobaldata.h:26, the Key overload, ARTIST 0x82695938), whose Attrib::Instance
+// base resolves it. The RefSpec the global data holds goes to the generated songlist and
+// song constructors. An unresolved collection uses the default layout.
 // ===================================================================================
 
 #include "GameSource/Sound/Module/SharedIO/BrnPreUpdateSharedIo.h"
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"                      // CGS_ASSERT
 #include "GameSource/AttribSys/Generated/classes/burnoutglobaldata.h"   // SongList()
-#include "GameSource/AttribSys/Generated/classes/songlist.h"            // Songs / Num_Songs
+#include "GameSource/AttribSys/Generated/classes/songlist.h"            // Songs / NumSongs
 #include "GameSource/AttribSys/Generated/classes/song.h"                // Name/Artist/Album
 #define CGS_ARTIST_BRNPREUPDATESHAREDIO_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Module/SharedIO/BrnPreUpdateSharedIo.cpp"
 namespace BrnSound
@@ -45,12 +45,11 @@ namespace Io
     {
         CGS_ASSERT_AT(mGlobalDataKey != 0, "0 != mGlobalDataKey", CGS_ARTIST_BRNPREUPDATESHAREDIO_FILE, 135);   // cpp:135
 
-        Attrib::Gen::burnoutglobaldata lGlobalData;
-        lGlobalData.ResolveLoadedCollection();
+        Attrib::Gen::burnoutglobaldata lGlobalData(mGlobalDataKey, 0);
         Attrib::Gen::songlist lSongList(lGlobalData.SongList(), 0);
 
-        // `lwz r31, 0x968(r11)` on the songlist's attribute data == songlist::Num_Songs.
-        return lSongList.Num_Songs();
+        // `lwz r31, 0x968(r11)` on the songlist's attribute data == songlist::NumSongs.
+        return lSongList.NumSongs();
     }
 
     // ---- GetSongRefSpec @0x82697AB8 -----------------------------------------------
@@ -62,11 +61,10 @@ namespace Io
     {
         CGS_ASSERT_AT(mGlobalDataKey != 0, "0 != mGlobalDataKey", CGS_ARTIST_BRNPREUPDATESHAREDIO_FILE, 181);   // cpp:181
 
-        Attrib::Gen::burnoutglobaldata lGlobalData;
-        lGlobalData.ResolveLoadedCollection();
+        Attrib::Gen::burnoutglobaldata lGlobalData(mGlobalDataKey, 0);
         Attrib::Gen::songlist lSongList(lGlobalData.SongList(), 0);
 
-        CGS_ASSERT_AT(liSongIndex < lSongList.Num_Songs(),
+        CGS_ASSERT_AT(liSongIndex < lSongList.NumSongs(),
                    "liSongIndex < lSongList.NumSongs()", CGS_ARTIST_BRNPREUPDATESHAREDIO_FILE, 190);         // cpp:190
 
         // Never null: out of range falls back to the songlist's 0x18-byte default block.

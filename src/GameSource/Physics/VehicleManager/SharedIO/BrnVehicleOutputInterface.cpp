@@ -61,39 +61,6 @@ namespace Vehicle
         return &maRaceCarStates[liRaceCarIndex];
     }
 
-    // @0x823C89C8  VehicleOutputInterface::operator=
-    //   (dossier 'operat' is a truncated name.) The X360 body copies the fixed head byte-for-byte,
-    //   re-merges the two bounded event queues, block-copies the game-event queue, and byte-copies
-    //   the aggressive-driving flags. Returns *this. ADDITIVE GROW: a real ledger func not in the
-    //   DWARF member set, no field reordered/retyped.
-    VehicleOutputInterface& VehicleOutputInterface::operator=(const VehicleOutputInterface& lOther)
-    {
-        // @+0x00: BitArray<8> head.
-        mUsedRaceCars = lOther.mUsedRaceCars;
-
-        // @+0x10: 8 x RaceCarState (1120-byte stride) via the Xbox block-copy intrinsic (XMemCpy),
-        //         modelled as std::memcpy (RaceCarState is trivially copyable).
-        for (s32 liCar = 0; liCar < KI_NUM_RACE_CARS; ++liCar)
-        {
-            std::memcpy(&maRaceCarStates[liCar], &lOther.maRaceCarStates[liCar], sizeof(RaceCarState));
-        }
-
-        // @+0x2310 / @+0x2620: reset the live count then merge the source's live events.
-        mImpactEventQueue.Clear();
-        mImpactEventQueue.Append(lOther.mImpactEventQueue);
-
-        mTrafficStateQueue.Clear();
-        mTrafficStateQueue.Append(lOther.mTrafficStateQueue);
-
-        // @+0x65F0: GameEventQueue (0x610 bytes) -- raw block copy.
-        std::memcpy(&mGameEventQueue, &lOther.mGameEventQueue, sizeof(mGameEventQueue));
-
-        // @+0x6C00: AggressiveDrivingFlags (5 bytes, the bdnz-5 tail loop).
-        mAggressiveDrivingFlags = lOther.mAggressiveDrivingFlags;
-
-        return *this;
-    }
-
     // VehicleOutputInterface::Append, inlined into its one caller
     // PostSimulationInputBuffer::AppendVehicleOutputInterface. Unlike operator= it keeps this
     // interface's queued events (no length reset) and leaves the aggressive-driving flags alone.

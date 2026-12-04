@@ -819,47 +819,12 @@ public:
     // X360 0x82615B10: drain the create-buffer into the output request interface.
     void BridgeArticulatedJointRequestsToSim(VehicleOutputRequestInterface* lpOutputRequestInterface);
 
-    // ---------------------------------------------------------------------------------------
-    // PhysicalTrafficManager (constructor)   @ 0x827E42E8
-    // X360: walks maFullTrafficPhysics[0..19] (stride 0x1430), placing each element's three
-    // vtables and running the vector-constructor-iterators for its embedded
-    // CgsCollision::BaseCollisionGenerator sub-arrays; then sets the unused-potential-traffic
-    // queue head sentinel (*(this+104544) = -1) and the debug-component vtable (*(this+105616)).
-    //
-    // maFullTrafficPhysics is now a real
-    // `TrafficPhysics[20]`, so the compiler's own implicit default-initialisation of that array IS
-    // the per-element vtable walk the X360 constructor does -- it is no longer "left to an un-homed
-    // TU", it happens because the member is the real type. What remains genuinely un-homed is the
-    // CgsSceneManager::CgsCollision::BaseCollisionGenerator vector-constructor-iterator run over
-    // that class's embedded sub-arrays; those sub-objects are not modelled in the reconstruction, so
-    // there is nothing to iterate and nothing is faked in their place.
-    //
-    // MOVED HERE (INLINE) FROM BrnPhysicalTrafficManager.cpp, 2026-08-03 (the un-pin wave),
-    // VERBATIM -- the eight member initialisers are byte-for-byte the ones that were in the .cpp
-    // and all three FLAG notes came with them; nothing was dropped or simplified. See finding (5)
-    // in the banner for WHY it had to move and what the rejected alternative was.
-    // ---------------------------------------------------------------------------------------
-    PhysicalTrafficManager()
-        : mpaTrafficDrivers(0)
-        , mpaTrafficVehicles(0)
-        , mpaSimpleVehiclePhysics(0)
-        , mpArticulatedJointCreateBuffer(0)
-        , mfJointSwingBreakVelocity(0.0f)
-        , mfJointTwistBreakVelocity(0.0f)
-        , mfJointLinearBreakMph(0.0f)
-        , mbAllowArticulatedJointBreaking(false)
-    {
-        // X360 *(this+104544) = -1: the EventQueue head/read-index sentinel of
-        // mUnusedPotentialTrafficQueue. FLAG: the exact member is inside the un-homed
-        // CgsModule::EventQueue body layout; the observable effect is the queue starting empty.
-        // Its Construct()/reset is owned by the EventQueue TU; here the member is value-initialised.
-
-        // X360 *(this+105616) = &debug-component vtable: mDebugComponent's vtable. FLAG: the debug
-        // component is its own TU; the vtable store happens in its constructor, not reproduced here.
-
-        // FLAG: the maFullTrafficPhysics[20] per-element placement walk (TrafficPhysics ctor +
-        // BaseCollisionGenerator vector-constructor-iterators) is left to those un-homed TUs.
-    }
+    // PhysicalTrafficManager (constructor)   @ 0x827E42E8: IMPLICIT. DWARF BrnPhysicalTrafficManager.h:78
+    // declares no constructor (only Construct(), h:475, below), so the compiler runs the members' own
+    // constructors: the TrafficPhysics[20] array (per-element vtables and the BaseCollisionGenerator
+    // vector-constructor-iterators), the queue sentinel (*(this+104544) = -1) and the debug component's
+    // vtable (*(this+105616)). ARTIST's body stores nothing else: the pointer, joint-break and
+    // articulated-joint fields the tree used to zero here are set by Prepare() / Construct().
 
     // X360 0x82636CA8 (99 instructions; DWARF BrnPhysicalTrafficManager.h:475 `void Construct()`).
     // One-shot construction: build all 20 full-physics bodies and the joint pool, invalidate the

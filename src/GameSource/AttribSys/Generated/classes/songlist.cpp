@@ -24,35 +24,6 @@ songlist::songlist(const RefSpec& lrRefSpec, void* lpOwner)
     SetDefaultLayout(0x970u);
 }
 
-// Songs @ 0x82683998 -- read mpAttributeData (Instance+4 -> r30), get the array length via
-// Attrib::Private::GetLength(mpAttributeData); if luIndex (r4, unsigned) >= length (unsigned
-// compare `cmplw`), fall back to the shared zero-initialised default block sized for one Song
-// record (0x18 bytes). Otherwise index into the array: element stride 0x18 (24) bytes
-// (slwi r11,r31,1 -> idx*2; add -> idx*3; slwi r11,r11,3 -> idx*24) and the array starts at +8
-// within the attribute-data block (add r11,r11,r30 -> +mpAttributeData; addi r3,r11,8 -> +8).
-const RefSpec& songlist::Songs(u32 luIndex) const
-{
-    const u8* lpData = static_cast<const u8*>(GetLayoutPointer());
-    if (luIndex < reinterpret_cast<const Private*>(lpData)->GetLength())
-    {
-        return reinterpret_cast<const RefSpec*>(lpData + 8)[luIndex];
-    }
-    return *static_cast<const RefSpec*>(DefaultDataArea(sizeof(RefSpec)));
-}
-
-// Num_Songs -- X360 MusicEffect::UpdateParams @0x826FEBBC / @0x826FEC60:
-//     lwz r11, var_14C(r1)   ; the songlist Instance's mpAttributeData
-//     lwz r4,  0x968(r11)    ; -> EaTraxData::SelectSong's aiNumSongs
-s32 songlist::Num_Songs() const
-{
-    const u8* lpData = static_cast<const u8*>(GetLayoutPointer());
-    if (!lpData)
-        return 0;
-    s32 liCount = 0;
-    std::memcpy(&liCount, lpData + 0x968, sizeof(liCount));
-    return liCount;
-}
-
 }
 }
 

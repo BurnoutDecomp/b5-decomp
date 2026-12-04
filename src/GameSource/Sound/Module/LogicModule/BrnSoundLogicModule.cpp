@@ -131,11 +131,6 @@ namespace
 
 }
 
-// ARTIST827E3DA8: only the real bases and members construct themselves.
-SoundLogicModule::SoundLogicModule()
-{
-}
-
 // ARTIST 0x826978D0. The registrar calls this through the requester vtable.
 void SoundLogicModule::ResourcesAreReady()
 {

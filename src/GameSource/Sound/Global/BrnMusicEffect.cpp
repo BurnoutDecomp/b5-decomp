@@ -847,7 +847,7 @@ void MusicEffect::UpdateParams(f32 afDeltaTime)
             !lbStreamsPaused)
         {
             Attrib::Gen::songlist lSongList(lpModule->GetGlobalData().SongList(), 0);
-            const s32 liNumSongs = lSongList.Num_Songs();
+            const s32 liNumSongs = lSongList.NumSongs();
             s32 liTrack = mEaTraxData.SelectSong(liNumSongs, meMusicType);
             if (liTrack == -1)
             {

@@ -85,10 +85,6 @@ static const s32 KAI_AI_ENGINE_ATTRIB_IDS[AIVehicleStateManager::KI_NUMBER_OF_AU
 // compare `vmsum3fp128(car - listener)` against it.
 static const f32 KF_AI_VEHICLE_RANGE_SQUARED = 32400.0f;
 
-// vehicleengine's AttribSys class id, as PhysicsControl::Attach @0x826CB540 passes
-// it to Attrib::FindCollectionWithDefault.
-static const u64 KU64_VEHICLE_ENGINE_CLASS_ID = 0x7F161D94482CB3BFull;
-
 // The listener the AI domain measures against: the PLAYER microphone of player 1
 // (module + 0x2AF0 == Environment::mMicrophoneSystem.maMicrophones[E_MIC_PLAYER]
 // [E_PLAYER_1]; its current matrix wAxis sits at module + 0x2B20, the address
@@ -301,10 +297,8 @@ bool AIVehicleStateManager::PrepareAIEngineLoading()
         meAIEngineLoadingState = E_AI_ENGINE_LOADING_BEGIN_LOADING_ENGINE_COMPONENTS;
         for ( s32 liEngine = 0; liEngine < KI_NUMBER_OF_AUDIO_AI_ENGINES; ++liEngine )
         {
-            Attrib::Gen::vehicleengine lAttribs(
-                Attrib::FindCollectionWithDefault( KU64_VEHICLE_ENGINE_CLASS_ID,
-                                                   GetAIEngineAttribKey( liEngine ) ),
-                0 );
+            // ARTIST 0x82696FE0 (the Key constructor: FindCollection, no default fallback).
+            Attrib::Gen::vehicleengine lAttribs( GetAIEngineAttribKey( liEngine ), 0 );
             AIEngineBundleName( lacBundle, sizeof( lacBundle ), KAPC_AI_ENGINE_NAMES[liEngine] );
             const char* lpcLoopModel = lAttribs.LoopModel();
             CGS_ASSERT( lpcLoopModel != 0, "Bad Engine Data" );
@@ -326,10 +320,8 @@ bool AIVehicleStateManager::PrepareAIEngineLoading()
             CgsSound::Playback::GenericRwacFactory::SK_NAME.GetValue() );   // dword_83008650
         for ( s32 liEngine = 0; liEngine < KI_NUMBER_OF_AUDIO_AI_ENGINES; ++liEngine )
         {
-            Attrib::Gen::vehicleengine lAttribs(
-                Attrib::FindCollectionWithDefault( KU64_VEHICLE_ENGINE_CLASS_ID,
-                                                   GetAIEngineAttribKey( liEngine ) ),
-                0 );
+            // ARTIST 0x82696FE0 (the Key constructor: FindCollection, no default fallback).
+            Attrib::Gen::vehicleengine lAttribs( GetAIEngineAttribKey( liEngine ), 0 );
             AddRegistry( KAPC_AI_ENGINE_NAMES[liEngine], true );
             AIEngineBundleName( lacBundle, sizeof( lacBundle ), KAPC_AI_ENGINE_NAMES[liEngine] );
 

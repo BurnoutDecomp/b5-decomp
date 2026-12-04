@@ -52,8 +52,21 @@ namespace Playback
     template <u32 N>
     struct VoiceProfilingData
     {
-        // CgsVoiceProfilingData.h:47. Zero-initialise the window + stats.
-        VoiceProfilingData() { Reset(); }
+        // CgsVoiceProfilingData.h:47. Zero-initialise the window + stats. ARTIST's inlined copies
+        // (BrnSound::Debug::Statistics::Statistics 0x827DF720..) store the four statistics first
+        // (0x827DF76C..0x827DF778) and run the history zeroing as a counted loop after them, which is
+        // the member-initialiser / body split of this constructor.
+        VoiceProfilingData()
+            : mfMaximumTime(0.0f)
+            , mfMinimumTime(0.0f)
+            , mfAverageTime(0.0f)
+            , mfMostRecentTime(0.0f)
+        {
+            for (u32 lu = 0; lu < N; ++lu)
+            {
+                mafAveragingHistory[lu] = 0.0f;
+            }
+        }
 
         // CgsVoiceProfilingData.h:62.
         void Reset()

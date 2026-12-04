@@ -13,6 +13,7 @@
 // ARTIST compiled this file through the GameSource unity file; its asserts carry this path.
 #define BRN_SWEETENERSEFFECT_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Vehicles/Engines/BrnSweetenersEffect.cpp"
 #include <cmath>
+#include "GameShared/GameClasses/Sound/Playback/Splicer/CgsSplicerFactory.h"
 
 namespace BrnSound
 {
@@ -144,7 +145,7 @@ CgsSound::Logic::VoiceWrapper::CreateParams SweetenersEffect::MakeSplicerParams(
     CgsSound::Logic::VoiceWrapper::CreateParams lParams;
     lParams.mpLogicModule = GetLogicModule();
     lParams.mFactoryName = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("~SplicerFactory::SK_NAME~"));
+        CgsSound::Playback::SplicerFactory::SK_NAME.GetValue());
     lParams.mVoiceSpecName = static_cast<u32>(
         CgsSound::Playback::Name::MakeHash("SplicerVoiceSpec"));
     lParams.mpContent = apContent;
@@ -202,16 +203,8 @@ bool SweetenersEffect::Attach()
     if (!CgsSound::Logic::EffectBase::Attach())
         return false;
 
-    CGS_ASSERT(mpPhysicsControl != 0, "mpPhysicsControl");
-    if (!mpPhysicsControl)
-        return false;
-
-    BrnSound::Module::SoundLogicModule* lpModule =
-        static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule());
-    CGS_ASSERT(lpModule != 0, "mpLogicModule");
-    if (!lpModule)
-        return false;
-
+    // ARTIST 0x826FD7A0 asserts neither mpPhysicsControl nor mpLogicModule and tests neither; it re-reads
+    // mpLogicModule at each use (0x826FD7EC/0x826FD8C8/0x826FD8EC), so no module local is kept.
     miRaceCarIndex = static_cast<s8>(mpPhysicsControl->GetAttachInfo().muVehicleIndex);
     mfDelayToBang.Update(-1.0f);
     mfDamagePopVolume = 0.0f;
@@ -221,46 +214,44 @@ bool SweetenersEffect::Attach()
     meCarStartingState = E_CARSTARTINGSTATE_NONE;
     mFadeOutEngine.Initialize(1.0f, 1.0f, 0.0f, CgsSound::Utils::Curve::E_LINEAR);
 
-    CgsNumeric::Random& lrModuleRandom = lpModule->GetRandomGenerator();
-    const u64 luSeedHighWord = lrModuleRandom.RandomUInt();   // mulld 0x826FD8B4
-    const u64 luSeedLowWord  = lrModuleRandom.RandomUInt();   // mulld 0x826FD8D4
+    const u64 luSeedHighWord = static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())
+        ->GetRandomGenerator().RandomUInt();   // mulld 0x826FD8B4
+    const u64 luSeedLowWord = static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())
+        ->GetRandomGenerator().RandomUInt();   // mulld 0x826FD8D4 (mpLogicModule reloaded: 0x826FD8C8)
     mPopsSquareWave.Construct((luSeedHighWord << 32) | luSeedLowWord,
         CgsSound::Utils::MinMax(0.0f, 0.01f),       // up:   flt_82001CC0, flt_82002138
         CgsSound::Utils::MinMax(0.025f, 0.15f));    // down: flt_82F2CD50, flt_82F2CD4C
 
-    // [sweeteners-attach] NOT X360 -- opt-in dispatch witness on the sound family's latch
-    // (BRN_HUD_SOUND_DIAG, capped): the seed the two module-RNG draws built and the windows the
-    // square wave now holds.
-
+    // The global state manager's FX splice bank (0x826FD8EC..8F8: module state manager 0, +0xB0; the
+    // "mpFXBank" assert tests the address-of-member, never a null state manager).
     BrnSound::Logic::GlobalStateManager* lpGlobal =
         static_cast<BrnSound::Logic::GlobalStateManager*>(
-            lpModule->GetEnvironment().GetStateManager(0));
-    mpFXBank = lpGlobal ? &lpGlobal->GetFxSpliceBank() : 0;
+            static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())->GetEnvironment().GetStateManager(0));
+    mpFXBank = &lpGlobal->GetFxSpliceBank();
     CGS_ASSERT_AT(mpFXBank != 0, "mpFXBank", BRN_SWEETENERSEFFECT_CPP_FILE, 618);
 
-    const Attrib::Gen::vehicleengine& lrEngineAttributes =
-        mpPhysicsControl->GetVehicleEngineAttributes();
-    mbEnableSweetners = lrEngineAttributes.SweetenersAsset() != 0;
-    if (!mbEnableSweetners)
+    // ARTIST builds a local vehicleengine from the exhaust component's key (0x826FD930..93C: the Key
+    // constructor 0x82696FE0); the effect reads this instance, not PhysicsControl's own view.
+    const Attrib::Gen::vehicleengine lrEngineAttributes(
+        mpPhysicsControl->GetEngineComponentKey(BrnSound::Vehicles::VehicleState::E_EXHAUST), 0);
+    if (!lrEngineAttributes.SweetenersAsset())
     {
+        mbEnableSweetners = false;
         SetMixerInputValue(1, 0x7FFF);
         return true;
     }
+    mbEnableSweetners = true;
 
     switch (GetUpdateState())
     {
     case E_SWEETENER_STATE_NONE:
     {
+        SetUpdateState(E_SWEETENER_STATE_NONE);   // ARTIST 0x826FD9F4: an explicit store of 0 first
         UpdateSweetenerInfo(lrEngineAttributes);
-        const char* lpcBankName = lrEngineAttributes.SweetenersAssetName();
-        CGS_ASSERT(lpcBankName != 0, "lpcBankName");
-        if (!lpcBankName)
-            return false;
         mSweetenersBank.Construct(
-            lpModule,
-            static_cast<u32>(CgsSound::Playback::Name::MakeHash(
-                "~SplicerFactory::SK_NAME~")),
-            static_cast<u32>(CgsSound::Playback::Name::MakeHash(lpcBankName)));
+            static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule()),
+            static_cast<u32>(CgsSound::Playback::SplicerFactory::SK_NAME.GetValue()),
+            static_cast<u32>(CgsSound::Playback::Name::MakeHash(lrEngineAttributes.SweetenersAssetName())));
         mfTimeRemainingToPlaySputters = 0.0f;
         mi16SweetenerSlot = 0;
         SetCurrentBankElement(E_SWEETENER_BANK_ELEMENT_GEAR_UP);
@@ -276,7 +267,8 @@ bool SweetenersEffect::Attach()
     case E_SWEETENER_STATE_UPDATING:
         return true;
     default:
-        CGS_FAIL("Invalid state");
+        CGS_FAIL_STREAM_AT("Invalid state " << static_cast<s32>(GetUpdateState()) << "\n",
+            BRN_SWEETENERSEFFECT_CPP_FILE, 675);
         return true;
     }
 }

@@ -55,9 +55,9 @@ struct CGS_ALIGN(16) WheelPhysicalStates
     bool               mabWheelExists[KU_NUM_WHEELS];    // +0x180
     bool               mabWheelAttached[KU_NUM_WHEELS];  // +0x184
 
-    // WheelPhysicalStates::operator=  @ 0x825C0A00. Field copy of the whole block (24
-    // quadwords over maStates, then the 8 flag bytes); returns *this.
-    WheelPhysicalStates& operator=(const WheelPhysicalStates& lkrSource);
+    // operator= @ 0x825C0A00 is IMPLICIT: DWARF BrnDeformationEvents.h:213 declares no assignment, so
+    // ARTIST's body is the compiler's member-wise copy (24 quadwords over maStates, then the 8 flag
+    // bytes one by one).
 };
 } // namespace Deformation
 } // namespace BrnPhysics

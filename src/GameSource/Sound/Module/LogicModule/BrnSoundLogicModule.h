@@ -88,7 +88,8 @@ struct SoundLogicModule : public CgsSound::Logic::Module,
         E_BRN_RELEASE_DONE = 3
     };
 
-    SoundLogicModule();
+    // The constructor (X360 0x827E3DA8) is IMPLICIT: DWARF BrnSoundLogicModule.h:52 declares none, so only
+    // the real bases and members construct themselves.
 
     // Bring-up (X360 ctor 0x827E3DA8 + the registrar bring-up 0x826B0470): the engine
     // base Construct (chains ModuleSingleBuffered + the message queue + the embedded

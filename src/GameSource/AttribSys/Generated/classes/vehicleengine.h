@@ -11,6 +11,7 @@
 // Attrib::Instance.
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribinstance.h"
 #include "BrnCommonTypes.h"
+#include "GameSource/AttribSys/Generated/attrib_findcollection.h"   // Attrib::FindCollection
 
 #include <cstddef>   // offsetof
 
@@ -22,6 +23,12 @@ namespace Gen
     {
     public:
         explicit vehicleengine(Collection* lpCollection = 0, void* lpOwner = 0);
+
+        // The Key constructor (DWARF generated class `vehicleengine(Attribute::Key, owner)`): resolves the
+        // class's collection by key. ARTIST 0x82696FE0 (SweetenersEffect::Attach / ProcessUpdate,
+        // AIVehicleStateManager::PrepareAIEngineLoading build a local instance from
+        // PhysicsControl::GetEngineComponentKey).
+        vehicleengine(u64 luKey, void* lpOwner);
 
         void Change(Collection* lpCollection) { Instance::Change(lpCollection); }
         u64 CollectionKey() const { return Instance::GetCollection(); }
@@ -43,7 +50,7 @@ namespace Gen
         Vector4 const& INF_MaxRpmBeforeStart() const { return Data()->mINF_MaxRpmBeforeStart; }
         Vector4 const& INF_MaxRpmBeforeShift() const { return Data()->mINF_MaxRpmBeforeShift; }
         const char* const& SweetenersAssetName() const { return Data()->mSweetenersAssetName; }
-        u64 const& SweetenersAsset() const { return Data()->mSweetenersAsset; }
+        s64 const& SweetenersAsset() const { return Data()->mSweetenersAsset; }   // DWARF burnoutcarasset-style Int64 attribute (signed)
         const char* const& WhineAssetName() const { return Data()->mWhineAssetName; }
         const char* const& TurboAssetName() const { return Data()->mTurboAssetName; }
         const char* const& BoostBank() const { return Data()->mBoostBank; }
@@ -111,7 +118,7 @@ namespace Gen
             Vector4 mINF_MaxRpmBeforeShift;   // +0x130
             const char* mSweetenersAssetName;   // +0x140
             u8 mau8Unlisted144[0x4];
-            u64 mSweetenersAsset;   // +0x148
+            s64 mSweetenersAsset;   // +0x148 (DWARF Int64: ARTIST tests it with the signed cmpdi, 0x826FD948)
             const char* mWhineAssetName;   // +0x150
             const char* mTurboAssetName;   // +0x154
             const char* mBoostBank;   // +0x158
@@ -173,6 +180,15 @@ namespace Gen
             (void)lacSize; (void)lacAsset; (void)lacDecel;
         }
     };
+
+    // ARTIST 0x82696FE0: FindCollection(class, luKey) feeds the Instance ctor (no class assert: the class is
+    // the one just looked up), then the same default data area.
+    inline vehicleengine::vehicleengine(u64 luKey, void* lpOwner)
+        : Instance(FindCollection(0x7F161D94482CB3BFull, luKey), lpOwner)
+    {
+        if (!mpAttributeData)
+            mpAttributeData = DefaultDataArea(0x230u);
+    }
 
     // Chain the Instance ctor, assert the collection's class is
     // ClassName::vehicleengine, then give the instance a default data area

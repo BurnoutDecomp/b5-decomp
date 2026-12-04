@@ -93,12 +93,17 @@ struct DataPoint
 template <u32 tuNumPoints, typename T>
 struct Average
 {
-    Average() : muNextPoint(0), mfAverage(T())
+    // DWARF CgsSoundUtils.h:629. The PS3 body (Average<3,float>::Average, 0x8EBA64) zeroes the points through
+    // a u8 counted loop, then muNextPoint, then mfAverage; ARTIST's inlined copies do the same
+    // (HybridExhaustControl::HybridExhaustControl 0x826AF9CC..0x826AF9F8, `clrlwi 24` index).
+    Average()
     {
-        for (u32 lu = 0; lu < tuNumPoints; ++lu)
+        for (u8 lu8 = 0; lu8 < tuNumPoints; ++lu8)
         {
-            maPoints[lu] = T();
+            maPoints[lu8] = T();
         }
+        muNextPoint = 0;
+        mfAverage = T();
     }
 
     T GetAverage() const { return mfAverage; }

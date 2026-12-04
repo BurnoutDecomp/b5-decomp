@@ -28,7 +28,13 @@ namespace Gen
     class burnoutglobaldata : private Instance
     {
     public:
+        // DWARF burnoutglobaldata.h:22 (Collection, owner), ARTIST 0x827DC9C0 (SoundLogicModule's member).
         explicit burnoutglobaldata(Collection* lpCollection = 0, void* lpOwner = 0);
+
+        // DWARF burnoutglobaldata.h:26 `burnoutglobaldata(Attribute::Key, owner)`: resolves the class's
+        // collection by key (ARTIST 0x82695938, called by EaTraxHelper::GetNumSongs / GetSongRefSpec with
+        // mGlobalDataKey).
+        burnoutglobaldata(u64 luKey, void* lpOwner);
 
         // Bounds-checked accessors over generated array attributes. Each returns a
         // pointer to element luIndex (24-byte stride) within the instance's layout
@@ -84,18 +90,25 @@ namespace Gen
         bool ResolveLoadedCollection();
     };
 
-    // X360 ctor @0x82695938: chain the Instance ctor, then give the instance a default
-    // data area (0x5C0 bytes) if construction left it without one. The class key is staged
-    // as the low word of a 64-bit immediate (0x03FAC7F3_52E51383) — only the low word
-    // (0x52E51383 == 1390744451) is the class id, matching the sibling key-staging pattern.
-    // (The X360 body resolves the base collection from that key via FindCollection; the
-    // committed sibling recons surfacelist/propscrashbinlist pass the caller's Collection*
-    // through instead, which compiles and preserves the DefaultDataArea/class-id semantics.)
+    // The class key as ARTIST builds it (0x827DC9DC.. `lis 0x52e5 / ori 0x1383 / lis 0x3fa / ori 0xc7f3 /
+    // rldimi 32`, and the same words at 0x82695938's FindCollection call).
+    // Collection constructor, ARTIST 0x827DC9C0: chain the Instance ctor, assert the collection's class is
+    // burnoutglobaldata, then give the instance a default data area (0x5C0 bytes) if it has none.
     inline burnoutglobaldata::burnoutglobaldata(Collection* lpCollection, void* lpOwner)
         : Instance(lpCollection, lpOwner)
     {
-        static const int KI_BURNOUTGLOBALDATA_CLASS = static_cast<int>(1390744451u); // 0x52E51383
-        (void)KI_BURNOUTGLOBALDATA_CLASS;
+        static const u64 KU_BURNOUTGLOBALDATA_CLASS_KEY = 0x03FAC7F352E51383ull;
+        if (GetClass() != KU_BURNOUTGLOBALDATA_CLASS_KEY && GetClass() != 0)
+            AssertOnClassCheck(GetClass(), KU_BURNOUTGLOBALDATA_CLASS_KEY, GetCollection());
+        if (!mpAttributeData)
+            mpAttributeData = DefaultDataArea(0x5C0u);
+    }
+
+    // Key constructor, ARTIST 0x82695938: FindCollection(class, luKey) feeds the Instance ctor (no class
+    // assert: the class is the one just looked up), then the same default data area.
+    inline burnoutglobaldata::burnoutglobaldata(u64 luKey, void* lpOwner)
+        : Instance(FindCollection(0x03FAC7F352E51383ull, luKey), lpOwner)
+    {
         if (!mpAttributeData)
             mpAttributeData = DefaultDataArea(0x5C0u);
     }

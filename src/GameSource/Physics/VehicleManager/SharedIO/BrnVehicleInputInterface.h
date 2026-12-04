@@ -193,8 +193,10 @@ namespace Vehicle
         // BrnVehicleInputInterface.cpp.
         void Append(const VehicleInputInterface& lrOther);
 
-        // @0x82592FD0: hand-written copy assignment (Clear()+Append() per queue).
-        VehicleInputInterface& operator=(const VehicleInputInterface& lrOther);
+        // @0x82592FD0 operator= is IMPLICIT: DWARF BrnVehicleInputInterface.h declares no copy
+        // assignment, so ARTIST's body is the compiler's member-wise one (each EventQueue member's own
+        // operator= clears the queue and Appends the source's events; the manager pointer and the
+        // BitArray copy by value).
 
         // THE LAST HOP OF THE CHAIN THAT
         // FEEDS EVERY VEHICLE LINE TEST. Real out-of-line X360 symbol @0x8279B978 (25 insns),

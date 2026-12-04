@@ -361,48 +361,5 @@ namespace Vehicle
         mTriangleCacheInterface.Append(lpTriangleCacheInterface);
     }
 
-    // @0x82592FD0  VehicleInputInterface::operator=
-    //   Hand-written copy-assignment (called from BrnNetworkModule::ProcessBeforeSimulation). For
-    //   each embedded EventQueue member it Clear()s this side then Append()s the source's live
-    //   events ('replace with a copy of the source's queue'). The two non-queue members (the
-    //   TriangleCacheInterface manager pointer and the race-cars-added-for-collision BitArray) are
-    //   copied directly. The X360 walks the members in layout order (TriangleCache between the
-    //   line-test and CreateRaceCar queues, the BitArray last). Returns *this.
-    VehicleInputInterface& VehicleInputInterface::operator=(const VehicleInputInterface& lrOther)
-    {
-        mLineTestResultsQueue = lrOther.mLineTestResultsQueue;
-
-        mTriangleCacheInterface = lrOther.mTriangleCacheInterface;   // single-pointer copy
-
-        mCreateRaceCarEventQueue = lrOther.mCreateRaceCarEventQueue;
-
-        mRemoveRaceCarEventQueue = lrOther.mRemoveRaceCarEventQueue;
-
-        mResetRaceCarEventQueue = lrOther.mResetRaceCarEventQueue;
-
-        mValidateRaceCarEventQueue = lrOther.mValidateRaceCarEventQueue;
-
-        mSetRaceCarCollisionEventQueue = lrOther.mSetRaceCarCollisionEventQueue;
-
-        mSetRaceCarCullingGroupEventQueue = lrOther.mSetRaceCarCullingGroupEventQueue;
-
-        mNetworkCarsAddedRemovedForCollisionQueue = lrOther.mNetworkCarsAddedRemovedForCollisionQueue;
-
-        mCreateTrafficEventQueue = lrOther.mCreateTrafficEventQueue;
-
-        mCreateArticulatedTrafficEventQueue = lrOther.mCreateArticulatedTrafficEventQueue;
-
-        mSetTrafficCrashingEventQueue = lrOther.mSetTrafficCrashingEventQueue;
-
-        mRemoveCrashedTrafficEventQueue = lrOther.mRemoveCrashedTrafficEventQueue;
-
-        mUpdateNetworkTrafficEventQueue = lrOther.mUpdateNetworkTrafficEventQueue;
-
-        mImpactEventQueue = lrOther.mImpactEventQueue;
-
-        mRaceCarsAddedForCollision = lrOther.mRaceCarsAddedForCollision;   // BitArray<8> copy
-
-        return *this;
-    }
 }
 }

@@ -70,7 +70,9 @@ namespace physics
         // write the console's 1.0f is this constructor. ⇒ the loop is this body, inlined.
         // Same footing as DriveDynamics::Params::Params() (task #143).
         JointLimits()
-            : mVtwist(0.0f)
+            : mPprism(0.0f, 0.0f, 0.0f)
+            , mVprism(0.0f, 0.0f, 0.0f)
+            , mVtwist(0.0f)
             , mVswing(0.0f)
             , mSwinga(0.0f)
             , mTwista(0.0f)
@@ -79,8 +81,6 @@ namespace physics
             , mSwingf(SWING_LOCKED)
             , mTwistf(TWIST_LOCKED)
         {
-            mPprism.SetZero();
-            mVprism.SetZero();
         }
 
         const rw::math::vpu::Vector3& GetPositionLimit() const       { return mPprism; }

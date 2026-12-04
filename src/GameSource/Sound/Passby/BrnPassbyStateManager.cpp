@@ -14,6 +14,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
+#include "GameShared/GameClasses/Sound/Playback/Splicer/CgsSplicerFactory.h"
 
 // The unity-path spelling ARTIST's asserts in this file carry (string 0x820B43C8).
 #define KAC_PASSBY_STATE_MANAGER_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Passby/BrnPassbyStateManager.cpp"
@@ -463,7 +464,7 @@ void PassbyStateManager::ResourcesAreReady()
 
     mSplicerBank.Construct(
         GetLogicModule(),
-        static_cast<u32>(CgsSound::Playback::Name::MakeHash("~SplicerFactory::SK_NAME~")),
+        static_cast<u32>(CgsSound::Playback::SplicerFactory::SK_NAME.GetValue()),
         static_cast<u32>(CgsSound::Playback::Name::MakeHash("PassbyAsset")));
 
     // FLAG (omitted, assert-only): the X360 tail walks the 18 burnoutglobaldata
