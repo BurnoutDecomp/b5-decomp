@@ -20,7 +20,7 @@
 
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/BrnGuiFreeburnChallengeManager.cpp"
 
-static const char KAC_ARTIST_ASSERT_FILE[] = "..\\..\\..\\GameSource\\Gui/BrnGuiFreeburnChallengeManager.h";
+static const char KAC_ARTIST_BRNGUIFREEBURNCHALLENGEMANAGER_H_FILE[] = "..\\..\\..\\GameSource\\Gui/BrnGuiFreeburnChallengeManager.h";
 
 namespace BrnGui
 {
@@ -106,13 +106,13 @@ const BrnResource::ChallengeListEntryAction* FreeburnChallengeManager::GetCurren
 {
     CGS_ASSERT_AT( meInternalState != E_INTERNAL_STATE_OFF,
         "meInternalState != E_INTERNAL_STATE_OFF",
-            KAC_ARTIST_ASSERT_FILE, 251 /* ARTIST 0x8240ECBC */);
+            KAC_ARTIST_BRNGUIFREEBURNCHALLENGEMANAGER_H_FILE, 251 /* ARTIST 0x8240ECBC */);
 
     CGS_ASSERT_AT( mpCurrentChallenge,
-        "mpCurrentChallenge", KAC_ARTIST_ASSERT_FILE, 252 /* ARTIST 0x8240ECE4 */);
+        "mpCurrentChallenge", KAC_ARTIST_BRNGUIFREEBURNCHALLENGEMANAGER_H_FILE, 252 /* ARTIST 0x8240ECE4 */);
     CGS_ASSERT_AT( miCurrentAction < mpCurrentChallenge->GetNumActions(),
         "miCurrentAction < mpCurrentChallenge->GetNumActions()",
-            KAC_ARTIST_ASSERT_FILE, 253 /* ARTIST 0x8240ED14 */);
+            KAC_ARTIST_BRNGUIFREEBURNCHALLENGEMANAGER_H_FILE, 253 /* ARTIST 0x8240ED14 */);
 
     return mpCurrentChallenge->GetAction( miCurrentAction );
 }
@@ -123,15 +123,15 @@ FreeburnChallengeManager::EFreeburnChallengeSuccess
 FreeburnChallengeManager::GetCurrentSuccessForARCI( EActiveRaceCarIndex leARCI ) const
 {
     CGS_ASSERT_AT( meInternalState != E_INTERNAL_STATE_OFF,
-        "meInternalState != E_INTERNAL_STATE_OFF", KAC_ARTIST_ASSERT_FILE, 270 );
+        "meInternalState != E_INTERNAL_STATE_OFF", KAC_ARTIST_BRNGUIFREEBURNCHALLENGEMANAGER_H_FILE, 270 );
     CGS_ASSERT_AT( miCurrentTargetIndex < miTargetsCount,
-        "miCurrentTargetIndex < miTargetsCount", KAC_ARTIST_ASSERT_FILE, 271 );
+        "miCurrentTargetIndex < miTargetsCount", KAC_ARTIST_BRNGUIFREEBURNCHALLENGEMANAGER_H_FILE, 271 );
     CGS_ASSERT_AT( miCurrentTargetIndex < BrnResource::ChallengeListEntry::KI_MAX_ACTIONS_PER_CHALLENGE,
-        "miCurrentTargetIndex < BrnResource::ChallengeListEntry::KI_MAX_ACTIONS_PER_CHALLENGE", KAC_ARTIST_ASSERT_FILE, 272 );
+        "miCurrentTargetIndex < BrnResource::ChallengeListEntry::KI_MAX_ACTIONS_PER_CHALLENGE", KAC_ARTIST_BRNGUIFREEBURNCHALLENGEMANAGER_H_FILE, 272 );
     CGS_ASSERT_AT( leARCI >= E_ACTIVE_RACE_CAR_INDEX_0,
-        "leARCI >= E_ACTIVE_RACE_CAR_INDEX_0", KAC_ARTIST_ASSERT_FILE, 273 );
+        "leARCI >= E_ACTIVE_RACE_CAR_INDEX_0", KAC_ARTIST_BRNGUIFREEBURNCHALLENGEMANAGER_H_FILE, 273 );
     CGS_ASSERT_AT( leARCI < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-        "leARCI < E_ACTIVE_RACE_CAR_INDEX_COUNT", KAC_ARTIST_ASSERT_FILE, 274 );
+        "leARCI < E_ACTIVE_RACE_CAR_INDEX_COUNT", KAC_ARTIST_BRNGUIFREEBURNCHALLENGEMANAGER_H_FILE, 274 );
     return maaeComplete[ miCurrentTargetIndex ][ leARCI ];
 }
 
@@ -141,23 +141,23 @@ f32 FreeburnChallengeManager::GetCurrentContributionForARCI( EActiveRaceCarIndex
 {
     CGS_ASSERT_AT( meInternalState != E_INTERNAL_STATE_OFF,
         "meInternalState != E_INTERNAL_STATE_OFF",
-            KAC_ARTIST_ASSERT_FILE, 291 /* ARTIST 0x8240EE80 */);
+            KAC_ARTIST_BRNGUIFREEBURNCHALLENGEMANAGER_H_FILE, 291 /* ARTIST 0x8240EE80 */);
 
     CGS_ASSERT_AT( miCurrentTargetIndex < miTargetsCount,
         "miCurrentTargetIndex < miTargetsCount",
-            KAC_ARTIST_ASSERT_FILE, 292 /* ARTIST 0x8240EEAC */);
+            KAC_ARTIST_BRNGUIFREEBURNCHALLENGEMANAGER_H_FILE, 292 /* ARTIST 0x8240EEAC */);
 
     CGS_ASSERT_AT( miCurrentTargetIndex < BrnResource::ChallengeListEntry::KI_MAX_ACTIONS_PER_CHALLENGE,
         "miCurrentTargetIndex < BrnResource::ChallengeListEntry::KI_MAX_ACTIONS_PER_CHALLENGE",
-            KAC_ARTIST_ASSERT_FILE, 293 /* ARTIST 0x8240EED4 */);
+            KAC_ARTIST_BRNGUIFREEBURNCHALLENGEMANAGER_H_FILE, 293 /* ARTIST 0x8240EED4 */);
 
     CGS_ASSERT_AT( leARCI >= E_ACTIVE_RACE_CAR_INDEX_0,
         "leARCI >= E_ACTIVE_RACE_CAR_INDEX_0",
-            KAC_ARTIST_ASSERT_FILE, 294 /* ARTIST 0x8240EEF8 */);
+            KAC_ARTIST_BRNGUIFREEBURNCHALLENGEMANAGER_H_FILE, 294 /* ARTIST 0x8240EEF8 */);
 
     CGS_ASSERT_AT( leARCI < E_ACTIVE_RACE_CAR_INDEX_COUNT,
         "leARCI < E_ACTIVE_RACE_CAR_INDEX_COUNT",
-            KAC_ARTIST_ASSERT_FILE, 295 /* ARTIST 0x8240EF1C */);
+            KAC_ARTIST_BRNGUIFREEBURNCHALLENGEMANAGER_H_FILE, 295 /* ARTIST 0x8240EF1C */);
 
     return maafIndividualTargetContributions[ miCurrentTargetIndex ][ leARCI ];
 }
@@ -168,11 +168,11 @@ BrnResource::ChallengeListEntryAction::EChallengeDataType
 FreeburnChallengeManager::GetCurrentTargetType() const
 {
     CGS_ASSERT_AT( meInternalState != E_INTERNAL_STATE_OFF,
-        "meInternalState != E_INTERNAL_STATE_OFF", KAC_ARTIST_ASSERT_FILE, 341 );
+        "meInternalState != E_INTERNAL_STATE_OFF", KAC_ARTIST_BRNGUIFREEBURNCHALLENGEMANAGER_H_FILE, 341 );
     CGS_ASSERT_AT( miCurrentTargetIndex < miTargetsCount,
-        "miCurrentTargetIndex < miTargetsCount", KAC_ARTIST_ASSERT_FILE, 342 );
+        "miCurrentTargetIndex < miTargetsCount", KAC_ARTIST_BRNGUIFREEBURNCHALLENGEMANAGER_H_FILE, 342 );
     CGS_ASSERT_AT( miCurrentTargetIndex < BrnResource::ChallengeListEntry::KI_MAX_ACTIONS_PER_CHALLENGE,
-        "miCurrentTargetIndex < BrnResource::ChallengeListEntry::KI_MAX_ACTIONS_PER_CHALLENGE", KAC_ARTIST_ASSERT_FILE, 343 );
+        "miCurrentTargetIndex < BrnResource::ChallengeListEntry::KI_MAX_ACTIONS_PER_CHALLENGE", KAC_ARTIST_BRNGUIFREEBURNCHALLENGEMANAGER_H_FILE, 343 );
     return maeChallengeTargetTypes[ miCurrentTargetIndex ];
 }
 

@@ -28,7 +28,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT
 #include <cfloat>
 
-static const char KAC_ARTIST_ASSERT_FILE[] = "..\\..\\..\\GameSource\\Gui/BrnGuiBurnoutSkillsManager.h";
+static const char KAC_ARTIST_BRNGUIBURNOUTSKILLSMANAGER_H_FILE[] = "..\\..\\..\\GameSource\\Gui/BrnGuiBurnoutSkillsManager.h";
 
 namespace BrnGui
 {
@@ -323,11 +323,11 @@ f32 BurnoutSkillsManager::GetBurnoutSkillForARC(
 {
     CGS_ASSERT_AT(leActiveRaceCar >= E_ACTIVE_RACE_CAR_INDEX_0,
         "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0",
-            KAC_ARTIST_ASSERT_FILE, 174 /* ARTIST 0x8240EBE0 */);
+            KAC_ARTIST_BRNGUIBURNOUTSKILLSMANAGER_H_FILE, 174 /* ARTIST 0x8240EBE0 */);
 
     CGS_ASSERT_AT(leActiveRaceCar < E_ACTIVE_RACE_CAR_INDEX_COUNT,
         "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT",
-            KAC_ARTIST_ASSERT_FILE, 175 /* ARTIST 0x8240EC04 */);
+            KAC_ARTIST_BRNGUIBURNOUTSKILLSMANAGER_H_FILE, 175 /* ARTIST 0x8240EC04 */);
 
 
     return maSkillzData[leActiveRaceCar].GetBurnoutSkill(leSkill);
