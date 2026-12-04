@@ -130,6 +130,12 @@ public:
     // (a1, 0, 1) argument set the asm sets up. Returns the constructed object
     // (== pMemory), or null when pMemory is null.
     static Semaphore* ConstructSemaphore(void* pMemory);
+
+    // EAThread semaphore.h SemaphoreFactory::GetSemaphoreSize: "return sizeof(Semaphore)". The only
+    // ARTIST caller is VP6_StartDecoder 0x82B58078 / 0x82B580A4, which sizes its two semaphore blocks
+    // through the out-of-line `li r3,16 ; blr` at 0x82B42CC8 (ICF-folded with
+    // RealmcIface::LoadTask::GetTaskId, the name IDA keeps for it).
+    static size_t GetSemaphoreSize();
 };
 
 } // namespace Thread

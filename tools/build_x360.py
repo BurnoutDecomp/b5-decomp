@@ -72,7 +72,9 @@ FLAGS = [
 #   0x82B42824, Semaphore::~Semaphore 0x82B42974.
 #   src/SDKs/EATech/include/Common/vp6/: /Os. The On2 VP6 decoder, 0x82B57F28..0x82B60730: 26 of 80
 #   functions, e.g. VP6_StartDecoder 0x82B57F88, VP6_DecodeFrameToYUV 0x82B581DC, VP6_StopDecoder
-#   0x82B5852C, VP6_AllocateTmpBuffers 0x82B58780.
+#   0x82B5852C, VP6_AllocateTmpBuffers 0x82B58780. Also /GF- (no string pooling): VP6_StartDecoder
+#   addresses its two literals ("VP6 Decode Job", "VP6 Data Transfer Job") from one anchor, `addi r29`
+#   0x82B58000 then `addi r4,r29,-0x10` 0x82B58014 (the shape of DECISIONS D3, as for DirtySDK).
 #   vendor/PPMalloc/: /Os. PPMalloc's GeneralAllocator, 0x82B4D730..0x82B51924: 19 of 52 functions,
 #   e.g. SetNewTopChunk 0x82B4D98C, FreeCore 0x82B4DE3C, MMapAllocInternal 0x82B4DEBC, SetOption
 #   0x82B4DFD8.
@@ -123,7 +125,7 @@ PATH_FLAGS = {
     "src/GameShared/Jobs/PolygonSoupTester/": ["/Od", "/Ob0"],
     "src/SDKs/EATech/eajobs/": ["/Os"],
     "src/SDKs/EATech/eathread/": ["/Os"],
-    "src/SDKs/EATech/include/Common/vp6/": ["/Os"],
+    "src/SDKs/EATech/include/Common/vp6/": ["/Os", "/GF-"],
     "vendor/PPMalloc/": ["/Os"],
     "src/vendor/renderware/physics/": ["/Os"],
     "vendor/renderware/src/rw/physics/": ["/Os"],

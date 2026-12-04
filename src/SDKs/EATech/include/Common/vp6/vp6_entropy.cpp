@@ -271,7 +271,7 @@ int VP6_decodeModeDiff(PB_INSTANCE* pbi)
     const int liSign = 1 - 2 * VP6_DecodeBool128(&pbi->br);
 
     if (!VP6_DecodeBool(&pbi->br, 171))
-        return liSign * (1 << (3 - VP6_DecodeBool(&pbi->br, 83)));
+        return liSign << (3 - VP6_DecodeBool(&pbi->br, 83));
 
     if (!VP6_DecodeBool(&pbi->br, 199))
     {

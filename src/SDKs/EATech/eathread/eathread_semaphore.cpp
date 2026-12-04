@@ -283,5 +283,12 @@ Semaphore* SemaphoreFactory::ConstructSemaphore(void* pMemory)
     return new (pMemory) Semaphore;
 }
 
+// SemaphoreFactory::GetSemaphoreSize, ARTIST 0x82B42CC8 (`li r3,16 ; blr`, folded with
+// RealmcIface::LoadTask::GetTaskId): the size of the semaphore, for callers that allocate its storage.
+size_t SemaphoreFactory::GetSemaphoreSize()
+{
+    return sizeof(Semaphore);
+}
+
 } // namespace Thread
 } // namespace EA
