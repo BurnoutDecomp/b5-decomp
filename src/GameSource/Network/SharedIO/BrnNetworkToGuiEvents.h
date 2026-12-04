@@ -12,14 +12,14 @@
 #pragma once
 
 #include "types.hpp"
-#include "GameSource/Network/SharedIO/BrnNetworkSharedIO.h"   // BrnNetwork::Event, EActiveRaceCarIndex
+#include "GameSource/Network/SharedIO/BrnNetworkSharedIO.h"   // EActiveRaceCarIndex (and CgsModule::Event through CgsEventQueue.h)
 
 namespace BrnNetwork
 {
-    // DWARF BrnNetworkToGuiEvents.h:41 -- NetworkToGuiLiveRevengeUpdate. Derives from the
-    // empty BrnNetwork::Event spine (no data members on the base). Four int32 members ==
+    // DWARF BrnNetworkToGuiEvents.h:41 -- NetworkToGuiLiveRevengeUpdate. Derives from
+    // CgsModule::Event (no data members on the base). Four int32 members ==
     // 16 bytes, which matches the inline EventQueue<...,4> stride (buffer base at this+0xC).
-    class NetworkToGuiLiveRevengeUpdate : public Event
+    class NetworkToGuiLiveRevengeUpdate : public CgsModule::Event
     {
     public:
         // DWARF BrnNetworkToGuiEvents.h:45

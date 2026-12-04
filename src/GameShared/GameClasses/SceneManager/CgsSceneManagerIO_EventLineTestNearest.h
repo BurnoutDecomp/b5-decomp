@@ -36,20 +36,18 @@
 #include "GameShared/GameClasses/SceneManager/CgsSceneQueryId.h" // CgsSceneManager::SceneQueryId
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"     // CgsSceneManager::EntityId
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerIO_EventLineTest.h" // EExclusionMode
+#include "GameShared/GameClasses/Module/CgsBaseEventQueue.h"   // CgsModule::Event, the record base (DWARF h:46)
 
 namespace CgsSceneManager
 {
 namespace SceneManagerIO
 {
-    // Empty per-module event base (CgsModule event-queue convention; the queue stores
-    // events by byte image). Distinctly named so this leaf element home never ODR-clashes
-    // with the SceneManagerIO::Event / EventBaseLineTest defined by the other per-element
-    // queue homes.
-    struct EventBaseLineTestNearest {};
+    // Every record here derives from CgsModule::Event, the one event base the DWARF declares
+    // (CgsBaseEventQueue.h:46); the dump's `: public Event` names it.
 
     // EventQueue<InEventLineTestNearest, N> element. 16-byte aligned (carries two Vector3
     // lanes), sizeof 0x40 (64). Field set mirrors the Fine/FastDoubleSided line-test events.
-    class CGS_ALIGN(16) InEventLineTestNearest : public EventBaseLineTestNearest
+    class CGS_ALIGN(16) InEventLineTestNearest : public CgsModule::Event
     {
     public:
         Vector3              mLineStart;          // +0x00 (16B SIMD lane)

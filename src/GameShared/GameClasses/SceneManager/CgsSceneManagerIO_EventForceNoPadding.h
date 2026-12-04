@@ -13,7 +13,7 @@
 // it queues, by name.
 //
 // LAYOUT (DecFIGS DWARF CgsSceneManagerIO_SceneUpdate.h:253) -- derives from the empty
-// SceneManagerIO::Event base:
+// CgsModule::Event base:
 //     VolumeInstanceId  mVolInstanceId  (:255)  u64 packed handle, 8 bytes, 8-aligned
 // A single 8-byte VolumeInstanceId, 8-aligned, sizeof 8. Two independent asm confirmations:
 //   * Construct @ 0x822E1F40 does `addi r30, this, 0x10` -- the 12-byte BaseEventQueue
@@ -25,18 +25,17 @@
 // the size/alignment is load-bearing for these TUs.
 #include "types.hpp"
 #include "GameShared/GameClasses/SceneManager/CgsVolumeInstanceId.h" // CgsSceneManager::VolumeInstanceId
+#include "GameShared/GameClasses/Module/CgsBaseEventQueue.h"   // CgsModule::Event, the record base (DWARF h:46)
 
 namespace CgsSceneManager
 {
 namespace SceneManagerIO
 {
-    // Empty per-module event base (CgsModule event-queue convention; the queue stores
-    // events by byte image). Distinctly named so this leaf element home never ODR-clashes
-    // with the SceneManagerIO::Event defined by the other per-element queue homes.
-    struct EventBaseForceNoPadding {};
+    // Every record here derives from CgsModule::Event, the one event base the DWARF declares
+    // (CgsBaseEventQueue.h:46); the dump's `: public Event` names it.
 
     // mForceNoPaddingQueue element. 8-byte aligned (single u64 VolumeInstanceId).
-    struct InEventForceNoPadding : public EventBaseForceNoPadding
+    struct InEventForceNoPadding : public CgsModule::Event
     {
         VolumeInstanceId mVolInstanceId; // +0x00 (:255)
     };

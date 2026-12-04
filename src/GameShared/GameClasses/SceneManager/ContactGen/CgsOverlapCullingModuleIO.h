@@ -30,15 +30,15 @@ namespace OverlapCullingIO
     const u32 guMAX_NUM_BODIES                     = 16384;
     const u32 guMAX_NUM_INTERNAL_VOLUME_REQUESTS   = 256;
 
-    // Empty per-module event base (CgsModule event-queue convention; the queue stores events
-    // by byte image). Matches the namespace-local Event base the other SceneManager IO event
-    // payloads use (e.g. CgsSceneManager::SceneManagerIO::Event in CgsSceneManagerIO_EventAddForCollision.h).
-    struct Event {};
+    // Every record here derives from CgsModule::Event, the one event base the DWARF declares
+    // (CgsBaseEventQueue.h:46); the dump's `: public Event` names it.
+
+
 
     // CgsOverlapCullingModuleIO.h:46 (DWARF). Request to add an internal collision volume
     // (a volume nested inside another) to the broadphase, carrying the three volume-instance
     // indices that wire the nested/escape relationship.
-    struct AddInternalCollisionVolume : public Event
+    struct AddInternalCollisionVolume : public CgsModule::Event
     {
         u32 muVolumeInstanceIndex;          // +0x00 (after the empty Event base)
         u32 muInternalVolumeInstanceIndex;  // +0x04
@@ -47,7 +47,7 @@ namespace OverlapCullingIO
 
     // CgsOverlapCullingModuleIO.h:55 (DWARF). Request to remove a previously-added internal
     // collision volume, identified by its volume-instance index.
-    struct RemoveInternalCollisionVolume : public Event
+    struct RemoveInternalCollisionVolume : public CgsModule::Event
     {
         u32 muVolumeInstanceIndex;  // +0x00 (after the empty Event base)
     };

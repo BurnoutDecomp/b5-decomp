@@ -1,7 +1,7 @@
 #pragma once
 
 // Resource bundle-loader IO event payloads. Reconstructed from the DecFIGS DWARF.
-// Events derive from an empty per-module Event base (CgsModule event convention).
+// Events derive from CgsModule::Event (DWARF CgsBaseEventQueue.h:46).
 #include "types.hpp"
 #include "GameShared/GameClasses/System/Resource/CgsResourceID.h"        // CgsResource::ID (64-bit hash)
 #include "GameShared/GameClasses/System/Resource/CgsResourceHandle.h"    // fix-up response owns a native handle
@@ -9,6 +9,7 @@
 #include "GameShared/GameClasses/System/Resource/CgsResourceBundle2.h"   // BundleV2 (struct) + nested ResourceEntry
 #include "GameShared/GameClasses/System/FileSystem/CgsReadStream.h"      // CgsFileSystem::ReadStream (ReadStreamEvent carries it by value)
 #include "GameShared/GameClasses/System/FileSystem/CgsFileHandle.h"      // CgsFileSystem::FileHandle (FileHandleEvent carries it by value)
+#include "GameShared/GameClasses/Module/CgsBaseEventQueue.h"   // CgsModule::Event, the record base (DWARF h:46)
 
 namespace CgsModule { class BaseEventReceiverQueue; }   // referenced by pointer only
 namespace CgsResource { struct ResourceHandle; }        // AcquireResourceListRequest::mpHandles (by pointer)
@@ -23,9 +24,10 @@ struct Entry;   // AcquireResourceResponse carries the found pool Entry* (by poi
 
 namespace Events
 {
-    struct Event {};
+    // Every record here derives from CgsModule::Event, the one event base the DWARF declares
+    // (CgsBaseEventQueue.h:46); the dump's `: public Event` names it.
 
-    struct BundleLoaderEvent : public Event
+    struct BundleLoaderEvent : public CgsModule::Event
     {
         CgsModule::BaseEventReceiverQueue* mpUser;
         s32  miEventId;
@@ -86,7 +88,7 @@ namespace Events
     };
 
     // ARTIST82661200/828FD5C8: native patch request, receiver/id then path and priority.
-    struct AddPatchRequest : public Event
+    struct AddPatchRequest : public CgsModule::Event
     {
         CgsModule::BaseEventReceiverQueue* mpUser;
         s32 miEventId;
@@ -135,7 +137,7 @@ namespace Events
     // list below replace the earlier by-offset model -- the DWARF names the old miField0/miField4
     // pair mpUser/miEventId, and the sound Module::DoOpenStream @0x826FA020 call site attests
     // every tail field store.)
-    struct FileEvent : public Event
+    struct FileEvent : public CgsModule::Event
     {
         // :933 -- fill the base pair (the X360 inlines these stores at every request build site).
         void Construct(CgsModule::BaseEventReceiverQueue* lpUser, s32 liEventId)
@@ -166,7 +168,7 @@ namespace Events
         bool mbUseHDCache;
     };
 
-    struct RegisterMemFileRequest : public Event
+    struct RegisterMemFileRequest : public CgsModule::Event
     {
         const char* GetFileName() const { return macFileName; }
         void* GetData() const { return mpData; }
@@ -176,7 +178,7 @@ namespace Events
         void* mpData;
         u64 muSize;
     };
-    struct UnregisterMemFileRequest : public Event
+    struct UnregisterMemFileRequest : public CgsModule::Event
     {
         const char* GetFileName() const { return macFileName; }
     private:
@@ -285,13 +287,13 @@ namespace Events
     // ::AddCloseWriteStreamRequest @0x828D83A0) are bare de-inlined asserts that reject the
     // request ("Write streams deprecated") and return false; they never read any field, so
     // these carry no payload beyond the Event base. Declared so the adder signatures resolve.
-    struct OpenWriteStreamRequest : public Event {};   // DWARF CgsResourceModule.h:799 param
-    struct CloseWriteStreamRequest : public Event {};  // DWARF CgsResourceModule.h:877 param
+    struct OpenWriteStreamRequest : public CgsModule::Event {};   // DWARF CgsResourceModule.h:799 param
+    struct CloseWriteStreamRequest : public CgsModule::Event {};  // DWARF CgsResourceModule.h:877 param
 
     // Base of every pool-targeted event (CgsResourceIOEvents.h:221). Carries the user
     // queue to notify, the per-request event id, and the target pool id. On the X360 the
     // ID members of derived requests are 8-byte aligned, so this base occupies 12 bytes.
-    struct PoolEvent : public Event
+    struct PoolEvent : public CgsModule::Event
     {
         // DWARF CgsResourceIOEvents.h:228-247, bodies as LegacySrc CgsResourceIOEvents.h:1507-1552.
         void Construct(CgsModule::BaseEventReceiverQueue* lpUser, s32 liEventId, s32 liPoolId)

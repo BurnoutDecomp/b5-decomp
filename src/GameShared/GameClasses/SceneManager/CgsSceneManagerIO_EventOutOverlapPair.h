@@ -32,15 +32,14 @@
 
 #include "types.hpp"
 #include "GameShared/GameClasses/SceneManager/CgsVolumeInstanceId.h"   // CgsSceneManager::VolumeInstanceId (8B, u64 muId)
+#include "GameShared/GameClasses/Module/CgsBaseEventQueue.h"   // CgsModule::Event, the record base (DWARF h:46)
 
 namespace CgsSceneManager
 {
 namespace SceneManagerIO
 {
-    // Empty per-module event base (CgsModule event-queue convention; the queue stores
-    // events by byte image). Distinctly named so this leaf element home never ODR-clashes
-    // with the bases defined by the other per-element queue homes.
-    struct EventBaseOutOverlapPair {};
+    // Every record here derives from CgsModule::Event, the one event base the DWARF declares
+    // (CgsBaseEventQueue.h:46); the dump's `: public Event` names it.
 
     // ⭐ THE TAIL QWORD WAS NAMED 2026-08-19 (wave Q5 round 4, cluster F1 -- the scene
     // bridges). It is NOT opaque and it is NOT a qword: it is a single 32-bit float
@@ -75,7 +74,7 @@ namespace SceneManagerIO
     // this file is not cluster F1's grant; see scratchpad/waveQ5/f1.owner.md.
     //
     // BaseEventQueue<OutOverlapPair> element. 8-byte aligned, X360-attested stride 24 (0x18).
-    class OutOverlapPair : public EventBaseOutOverlapPair
+    class OutOverlapPair : public CgsModule::Event
     {
     public:
         VolumeInstanceId muVolumeInstanceIdA;  // +0x00  packed id of overlap volume A (DWARF :295 mVolInstA)

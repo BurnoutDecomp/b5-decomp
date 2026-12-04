@@ -5,17 +5,16 @@
 // DecFIGS CgsSceneManagerIO_SceneUpdate.h:226 declares the two groups and bool.
 
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"
+#include "GameShared/GameClasses/Module/CgsBaseEventQueue.h"   // CgsModule::Event, the record base (DWARF h:46)
 
 namespace CgsSceneManager
 {
 namespace SceneManagerIO
 {
-    // Empty per-module event base (CgsModule event-queue convention; the queue stores
-    // events by byte image). Distinctly named so this leaf element home never ODR-clashes
-    // with the SceneManagerIO::Event defined by the other per-element queue homes.
-    struct EventBaseSetCullingGroupPair {};
+    // Every record here derives from CgsModule::Event, the one event base the DWARF declares
+    // (CgsBaseEventQueue.h:46); the dump's `: public Event` names it.
 
-    class InEventSetCullingGroupPair : public EventBaseSetCullingGroupPair
+    class InEventSetCullingGroupPair : public CgsModule::Event
     {
     public:
         BrnPhysics::Vehicle::SetRaceCarCullingGroupEvent::CullingGroup mCullingGroupA;

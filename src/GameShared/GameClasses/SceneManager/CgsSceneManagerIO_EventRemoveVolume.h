@@ -25,18 +25,17 @@
 
 #include "types.hpp"
 #include "GameShared/GameClasses/SceneManager/CgsVolumeId.h"  // CgsSceneManager::VolumeId
+#include "GameShared/GameClasses/Module/CgsBaseEventQueue.h"   // CgsModule::Event, the record base (DWARF h:46)
 
 namespace CgsSceneManager
 {
 namespace SceneManagerIO
 {
-    // Empty per-module event base (CgsModule event-queue convention; the queue stores
-    // events by byte image). Distinctly named so this leaf element home never ODR-clashes
-    // with the SceneManagerIO::Event defined by the other per-element queue homes.
-    struct EventBaseRemoveVolume {};
+    // Every record here derives from CgsModule::Event, the one event base the DWARF declares
+    // (CgsBaseEventQueue.h:46); the dump's `: public Event` names it.
 
     // EventQueue<InEventRemoveVolume, N> element. 8-byte aligned (carries the u64 VolumeId).
-    class InEventRemoveVolume : public EventBaseRemoveVolume
+    class InEventRemoveVolume : public CgsModule::Event
     {
     public:
         VolumeId mVolumeId;   // +0x00

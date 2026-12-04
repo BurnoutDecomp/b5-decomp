@@ -11,7 +11,7 @@
 // its own ledger TU -- this header only adds the leaf element it queues, by name.
 //
 // LAYOUT (DecFIGS DWARF CgsSceneManagerIO_SceneUpdate.h:172) -- derives from the empty
-// SceneManagerIO::Event base:
+// CgsModule::Event base:
 //     Vector3                       mPadding        (:174)
 //     VolumeInstanceId              mVolumeInstanceId(:175)
 //     CullingGroup (u32)            mCullGroup      (:176)
@@ -23,8 +23,8 @@
 // queue-instantiation TU, so only the stored named members are reconstructed here.
 #include "BrnCommonTypes.h"                                          // Vector3, EntityId
 #include "GameShared/GameClasses/SceneManager/CgsVolumeInstanceId.h" // CgsSceneManager::VolumeInstanceId
-#include "GameShared/GameClasses/SceneManager/CgsSceneManagerIO_Event.h" // CgsSceneManager::SceneManagerIO::Event (single canonical definition)
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h" // SetRaceCarCullingGroupEvent::CullingGroup
+#include "GameShared/GameClasses/Module/CgsBaseEventQueue.h"   // CgsModule::Event, the record base (DWARF h:46)
 // The two byte-packed field accessors added 2026-08-18 name these directly. Both were
 // ALREADY in this header's transitive closure (via BrnVehicleEvents.h) -- proved by
 // scratchpad/waveQ4/probe_collision/probe_incl2.cpp, which compiles the accessors against
@@ -41,11 +41,6 @@ namespace SceneManagerIO
     static const char KAC_SCENE_UPDATE_ARTIST_FILE[] =
         "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsSceneManagerIO_SceneUpdate.h";
 
-    // Empty per-module event base (CgsModule event-queue convention; the queue stores events by
-    // byte image). SceneManagerIO::Event now lives in CgsSceneManagerIO_Event.h as a single
-    // canonical definition (was formerly redefined here -- the redefinition tripped C2011 once
-    // SceneUpdate.h began co-including this header alongside CgsSceneManagerModuleIO.h).
-
     // Cache-placement option for a queued add-for-collision request
     // (DWARF CgsSceneManagerIO_SceneUpdate.h:43). Stored as a single byte
     // (muCacheOptions) in the event; the enum supplies the named values.
@@ -58,7 +53,7 @@ namespace SceneManagerIO
     };
 
     // CgsSceneManagerIO_SceneUpdate.h:172.
-    class CGS_ALIGN(16) InEventAddForCollision : public Event
+    class CGS_ALIGN(16) InEventAddForCollision : public CgsModule::Event
     {
     public:
         // Culling-group tag -- the same u32 typedef the vehicle event family uses

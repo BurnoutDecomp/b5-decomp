@@ -49,14 +49,12 @@ namespace SceneManagerIO
     // ---- Additive element records for the three volume-instance queues -------------------
     // No committed element home exists for these three (their explicit-instantiation TUs are
     // still todo), so they are defined here from their producers' asm-attested stores. Each
-    // derives from a distinctly-named empty event base (CgsModule event-queue convention) to
-    // avoid ODR clashes with the other per-element SceneManagerIO::Event bases.
+    // derives from CgsModule::Event, the one event base the DWARF declares (CgsBaseEventQueue.h:46).
 
     // mSetVolumeInstanceTransformQueue element (producer @0x822CB7E8: `std r4` id @+0x00, then
     // four `lvx128/stvx128` matrix lanes @+0x10). 16-byte aligned (carries the affine matrix),
     // sizeof 0x50 (80). Capacity 1024 pinned by Construct (offset delta 0x8010 -> 0x1C020).
-    struct EventBaseSetVolumeInstanceTransform {};
-    class CGS_ALIGN(16) InEventSetVolumeInstanceTransform : public EventBaseSetVolumeInstanceTransform
+    class CGS_ALIGN(16) InEventSetVolumeInstanceTransform : public CgsModule::Event
     {
     public:
         VolumeInstanceId mVolumeInstanceId; // +0x00 (std r4, 8B)
@@ -66,8 +64,7 @@ namespace SceneManagerIO
 
     // mSetVolumeInstanceCullingGroupQueue element (producer @0x822B1A98: `std r4` id @+0x00,
     // `stw r5` culling-group id @+0x08). 8-byte aligned, sizeof 0x10 (16). Capacity 1280.
-    struct EventBaseSetVolumeInstanceCullingGroup {};
-    class InEventSetVolumeInstanceCullingGroup : public EventBaseSetVolumeInstanceCullingGroup
+    class InEventSetVolumeInstanceCullingGroup : public CgsModule::Event
     {
     public:
         VolumeInstanceId mVolumeInstanceId; // +0x00 (std r4, 8B)
@@ -76,8 +73,7 @@ namespace SceneManagerIO
 
     // mAddVolumeInstanceForCachingQueue element (producer @0x8270DA10: `std r30` id @+0x00,
     // `stw r31` cache-options enum word @+0x08). 8-byte aligned, sizeof 0x10 (16). Capacity 64.
-    struct EventBaseAddVolumeInstanceForCaching {};
-    class InEventAddVolumeInstanceForCaching : public EventBaseAddVolumeInstanceForCaching
+    class InEventAddVolumeInstanceForCaching : public CgsModule::Event
     {
     public:
         VolumeInstanceId mVolumeInstanceId; // +0x00 (std r30, 8B)

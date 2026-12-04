@@ -25,20 +25,19 @@
 // Construct's `addi r30,this,0xC`).
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Module/CgsBaseEventQueue.h"   // CgsModule::Event, the record base (DWARF h:46)
 
 namespace CgsSceneManager
 {
 namespace SceneManagerIO
 {
-    // Empty per-module event base (CgsModule event-queue convention; the queue stores events by
-    // byte image). Distinctly named so this leaf element home never ODR-clashes with the bases
-    // defined by the other per-element queue homes.
-    struct EventBaseTriangleCollisionSphereTest {};
+    // Every record here derives from CgsModule::Event, the one event base the DWARF declares
+    // (CgsBaseEventQueue.h:46); the dump's `: public Event` names it.
 
     // EventQueue<InEventTriangleCollisionSphereTest, 256> element. X360-attested stride 8 --
     // opaque payload, no field layout recovered in scope. Default-aligned (<=4) so the 12-byte
     // BaseEventQueue header is not padded (maEvents @ +0x0C, per Construct @ 0x828C4998).
-    struct InEventTriangleCollisionSphereTest : public EventBaseTriangleCollisionSphereTest
+    struct InEventTriangleCollisionSphereTest : public CgsModule::Event
     {
         u8 macOpaquePayload[8]; // +0x00  opaque (X360-attested 8-byte stride)
     };

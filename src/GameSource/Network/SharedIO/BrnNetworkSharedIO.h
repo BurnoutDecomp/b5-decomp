@@ -17,11 +17,6 @@ namespace CgsSystem { class Time; }   // GameShared/GameClasses/System/Timer/Cgs
 
 namespace BrnNetwork
 {
-    // Base of the CgsModule event hierarchy (no data members on the X360 spine).
-    struct Event
-    {
-    };
-
     // The network event records' race-car slot indices are the ONE global enum
     // (BurnoutConstants.h); this alias only lets them be spelled BrnNetwork::EActiveRaceCarIndex.
     // Never make it an enum of its own -- that re-mangles every unqualified use in the headers
@@ -109,7 +104,7 @@ namespace BrnNetwork
         Road::ChallengeIndex mChallengeIndex;
     };
 
-    class RoadRulesRecvData : public Event
+    class RoadRulesRecvData : public CgsModule::Event
     {
     public:
         RoadRulesMessageData maRoadRulesData[10];
@@ -121,7 +116,7 @@ namespace BrnNetwork
     // DWARF BrnNetworkSharedIO.h:376 -- RoadRulesDownloadEvent : Event. Two player names
     // (the winner + the previous holder being notified) followed by the road-rules score
     // payload. sizeof == 2*16 + 24 == 56, matching the X360 56-byte queue element stride.
-    class RoadRulesDownloadEvent : public Event
+    class RoadRulesDownloadEvent : public CgsModule::Event
     {
     public:
         PlayerName           maPlayerNames[2];   // :378
@@ -195,7 +190,8 @@ namespace BrnNetwork
     {
         // ------------------------------------------------------------------------
         // NetworkEvent<N> -- the BrnNetwork module-IO event spine.
-        //   DWARF: struct NetworkEvent<N> : public BrnNetwork::Event { int32_t GetEventType() const; }
+        //   DWARF: struct NetworkEvent<N> : public Event { int32_t GetEventType() const; }, the Event being
+        //   CgsModule::Event (CgsBaseEventQueue.h:46: the DWARF has no BrnNetwork::Event)
         //   (references/DecFIGS/dwarfdump/.../BrnNetworkEvent.h:43). It carries NO data
         //   members -- the empty Event base + a single GetEventType() that returns the
         //   compile-time event-type tag N -- so every leaf event's first member lands at
@@ -203,7 +199,7 @@ namespace BrnNetwork
         //   whose first store is mNetworkPlayerID at +0x00). Modelled generic-first so any
         //   NetworkEvent<N> leaf can reuse the base by name.
         template <s32 N>
-        struct NetworkEvent : public Event
+        struct NetworkEvent : public CgsModule::Event
         {
             static const s32 KI_EVENT_TYPE = N;
             s32 GetEventType() const { return N; }

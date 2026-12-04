@@ -16,7 +16,7 @@
 //
 // LAYOUT (DecFIGS DWARF CgsSceneManagerIO_FineQuery.h) -- both elements share an identical
 // field set (the DWARF lists them member-for-member identically) and derive from the empty
-// SceneManagerIO::Event base:
+// CgsModule::Event base:
 //     +0x00  mLineStart           Vector3  (16B SIMD lane)      (:52 / :78)
 //     +0x10  mLineEnd             Vector3  (16B SIMD lane)      (:53 / :79)
 //     +0x20  mQueryId             SceneQueryId  (u32)           (:55 / :81)
@@ -42,15 +42,14 @@
 #include "BrnCommonTypes.h"                                          // Vector3 (16-byte SIMD lane)
 #include "GameShared/GameClasses/SceneManager/CgsSceneQueryId.h"     // CgsSceneManager::SceneQueryId
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"         // CgsSceneManager::EntityId
+#include "GameShared/GameClasses/Module/CgsBaseEventQueue.h"   // CgsModule::Event, the record base (DWARF h:46)
 
 namespace CgsSceneManager
 {
 namespace SceneManagerIO
 {
-    // Empty per-module event base (CgsModule event-queue convention; the queue stores
-    // events by byte image). Distinctly named so this leaf element home never ODR-clashes
-    // with the SceneManagerIO::Event defined by the other per-element queue homes.
-    struct EventBaseLineTest {};
+    // Every record here derives from CgsModule::Event, the one event base the DWARF declares
+    // (CgsBaseEventQueue.h:46); the dump's `: public Event` names it.
 
     // Which entities a line test excludes from its hits (DWARF CgsSceneManagerIO_FineQuery.h:43).
     enum EExclusionMode
@@ -60,7 +59,7 @@ namespace SceneManagerIO
     };
 
     // EventQueue<InEventLineTestFine, N> element. 16-byte aligned (carries two Vector3 lanes).
-    class CGS_ALIGN(16) InEventLineTestFine : public EventBaseLineTest
+    class CGS_ALIGN(16) InEventLineTestFine : public CgsModule::Event
     {
     public:
         Vector3        mLineStart;          // +0x00
@@ -74,7 +73,7 @@ namespace SceneManagerIO
 
     // EventQueue<InEventLineTestFastDoubleSided, N> element. Identical field set/layout to
     // InEventLineTestFine per the DWARF; 16-byte aligned, sizeof 0x40.
-    struct CGS_ALIGN(16) InEventLineTestFastDoubleSided : public EventBaseLineTest
+    struct CGS_ALIGN(16) InEventLineTestFastDoubleSided : public CgsModule::Event
     {
         Vector3        mLineStart;          // +0x00
         Vector3        mLineEnd;            // +0x10

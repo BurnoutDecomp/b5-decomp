@@ -1,8 +1,8 @@
 #pragma once
 
 // Scene-manager IO event payloads (the subset the boot-path event queues embed).
-// Reconstructed from the DecFIGS DWARF. Events derive from an empty per-module Event
-// base (CgsModule event-queue convention).
+// Reconstructed from the DecFIGS DWARF. Events derive from CgsModule::Event
+// (DWARF CgsBaseEventQueue.h:46).
 #include <cstddef>                                                   // offsetof (OutEventLineTestNearestResult layout pin)
 #include "types.hpp"
 #include "BrnCommonTypes.h"                                          // Vector3, EntityId, Matrix44Affine
@@ -15,16 +15,12 @@
 // SetEntityPosition / SetVolumeInstanceTransform(VolumeInstanceId) / RemoveAllEntities, merged
 // here from the former local minimal slice -- now lives in CgsSceneManagerIO_SceneUpdate.h.
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerIO_SceneUpdate.h" // CgsSceneManager::SceneManagerIO::InSceneUpdateInterface
-#include "GameShared/GameClasses/SceneManager/CgsSceneManagerIO_Event.h"       // CgsSceneManager::SceneManagerIO::Event (single canonical definition)
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerIO_EventLineTest.h" // InEventLineTestFine (SceneFineLineTestQueue element)
 
 namespace CgsSceneManager
 {
 namespace SceneManagerIO
 {
-    // struct Event lives in CgsSceneManagerIO_Event.h (hoisted to a single definition to avoid the
-    // C2011 redefinition once SceneUpdate.h began co-including EventAddForCollision.h).
-
     // Output event: the nearest hit of a line test.
     //
     // LAYOUT pinned by the producer OutSceneQueryResultsQueue<32768>::
@@ -35,7 +31,7 @@ namespace SceneManagerIO
     // (muId u64): 16+16+8 = +0x28, +mQueryId(4) = +0x2C, +mEntityId(4) = +0x30. mbIntersection
     // trails the tag pair at +0x38; sizeof rounds to 0x40 under alignas(16). The _AssertLayout()
     // below pins the producer-attested offsets.
-    class CGS_ALIGN(16) OutEventLineTestNearestResult : public Event
+    class CGS_ALIGN(16) OutEventLineTestNearestResult : public CgsModule::Event
     {
     public:
         Vector3          mPosition;          // +0x00 (16B lane)
@@ -68,7 +64,7 @@ namespace SceneManagerIO
     // @ 0x828D0780 forwards to the three-arg AddEvent with liSize == sizeof(EventT) == 8
     // (asm loads r6 = 8), which pins sizeof to 8: mQueryId(4) + mbIntersection(1) padded to 8.
     // No Vector3 -> default (4-byte) alignment, unlike OutEventLineTestNearestResult.
-    class OutEventLineTestFastDoubleSidedResult : public Event
+    class OutEventLineTestFastDoubleSidedResult : public CgsModule::Event
     {
     public:
         SceneQueryId mQueryId;        // +0x00
@@ -99,20 +95,20 @@ namespace SceneManagerIO
     // The FineIntersectionTestIO records of the same names are a DIFFERENT namespace and layout
     // (the fine module's own per-pass output) and are not these.
     // ------------------------------------------------------------------------
-    struct OutEventSphereTestFastResult : public Event
+    struct OutEventSphereTestFastResult : public CgsModule::Event
     {
         SceneQueryId mQueryId;        // :260  +0x00
         bool         mbIntersection;  // :261  +0x04
     };
 
-    struct OutEventVolumeTestDeepestResult : public Event
+    struct OutEventVolumeTestDeepestResult : public CgsModule::Event
     {
         SceneQueryId mQueryId;        // :267  +0x00
         f32          mfDepth;         // :268  +0x04
         bool         mbIntersection;  // :269  +0x08
     };
 
-    struct OutEventVolumeTestFineResult : public Event
+    struct OutEventVolumeTestFineResult : public CgsModule::Event
     {
         SceneQueryId mQueryId;        // :275  +0x00
         s32          miNumEntities;   // :276  +0x04

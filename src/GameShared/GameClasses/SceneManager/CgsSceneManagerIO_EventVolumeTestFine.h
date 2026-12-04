@@ -35,18 +35,17 @@
 #include <cstddef>                                                  // offsetof (the pins)
 #include "GameShared/GameClasses/SceneManager/CgsSceneQueryId.h"   // SceneQueryId
 #include "GameShared/GameClasses/SceneManager/CgsVolumeStore.h"    // VolumeSlot (the 128-byte volume image)
+#include "GameShared/GameClasses/Module/CgsBaseEventQueue.h"   // CgsModule::Event, the record base (DWARF h:46)
 
 namespace CgsSceneManager
 {
 namespace SceneManagerIO
 {
-    // Empty per-module event base (CgsModule event-queue convention; the queue stores
-    // events by byte image). Distinctly named so this leaf element home never ODR-clashes
-    // with the bases defined by the other per-element queue homes (EventBaseLineTest, ...).
-    struct EventBaseVolumeTestFine {};
+    // Every record here derives from CgsModule::Event, the one event base the DWARF declares
+    // (CgsBaseEventQueue.h:46); the dump's `: public Event` names it.
 
     // EventQueue<InEventVolumeTestFine, N> element. 16-byte aligned, stride 224 (0xE0).
-    struct CGS_ALIGN(16) InEventVolumeTestFine : public EventBaseVolumeTestFine
+    struct CGS_ALIGN(16) InEventVolumeTestFine : public CgsModule::Event
     {
         union
         {

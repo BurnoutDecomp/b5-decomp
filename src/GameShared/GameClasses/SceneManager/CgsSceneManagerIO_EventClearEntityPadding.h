@@ -11,7 +11,7 @@
 // its own ledger TU -- this header only adds the leaf element it queues, by name.
 //
 // LAYOUT (DecFIGS DWARF CgsSceneManagerIO_SceneUpdate.h:247) -- derives from the empty
-// SceneManagerIO::Event base:
+// CgsModule::Event base:
 //     EntityId  mEntity  (:249)  u32 packed handle, 4-aligned
 // A single 4-byte EntityId, 4-aligned: 12 is already a multiple of 4, so the 12-byte
 // BaseEventQueue header needs no padding and maEvents lives at +0x0C (the Construct asm at
@@ -19,18 +19,17 @@
 // only the size/alignment is load-bearing for this TU.
 #include "types.hpp"
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h" // CgsSceneManager::EntityId
+#include "GameShared/GameClasses/Module/CgsBaseEventQueue.h"   // CgsModule::Event, the record base (DWARF h:46)
 
 namespace CgsSceneManager
 {
 namespace SceneManagerIO
 {
-    // Empty per-module event base (CgsModule event-queue convention; the queue stores
-    // events by byte image). Distinctly named so this leaf element home never ODR-clashes
-    // with the SceneManagerIO::Event defined by the other per-element queue homes.
-    struct EventBaseClearEntityPadding {};
+    // Every record here derives from CgsModule::Event, the one event base the DWARF declares
+    // (CgsBaseEventQueue.h:46); the dump's `: public Event` names it.
 
     // mClearEntityPaddingQueue element. 4-byte aligned (single u32 EntityId).
-    class InEventClearEntityPadding : public EventBaseClearEntityPadding
+    class InEventClearEntityPadding : public CgsModule::Event
     {
     public:
         EntityId mEntity; // +0x00 (:249)

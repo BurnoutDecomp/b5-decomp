@@ -97,23 +97,23 @@ namespace
     };
     CGS_STATIC_ASSERT((sizeof(WorstCaseHudScheduleEntry) == 8), "ARTIST schedule rows are 8 bytes");
 
-    // These POD records reproduce the original raw payloads. The event-144 wire record
-    // has no CgsGui header and the six-button row is only its two 32-bit payload words.
-    struct WorstCaseRunFsmPayload
-    {
-        CgsID mFsmId;
-        CgsID mInitialStateId;
-        BrnGui::EHUDFSMs meFsmToRun;
-        BrnGui::GuiFlow meFlowToUse;
-    };
-    CGS_STATIC_ASSERT((sizeof(WorstCaseRunFsmPayload) == 24), "ARTIST id-144 payload is 24 bytes");
+    // The posted records are the DWARF types (BrnGuiUnity CU: lGuiEventRunFsm :415 / :449 is a
+    // GuiEventRunFsm, lActivateList :499 a GuiEventControllerInputPressed), both derived from
+    // CgsModule::Event. The id-144 record is 24 bytes, the id-6 record 8 (ARTIST leaves its
+    // miPadId at +0 unwritten).
+    CGS_STATIC_ASSERT((sizeof(BrnGui::GuiEventRunFsm) == 24), "ARTIST id-144 payload is 24 bytes");
+    CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventControllerInputPressed) == 8),
+        "ARTIST id-6 payload is 8 bytes");
+    // (Blank lines keep this file's later __LINE__-based assert at its recorded line.)
 
-    struct WorstCaseControllerInputPayload
-    {
-        u32 muPadId;       // ARTIST leaves +0 unwritten.
-        s32 miButtonId;
-    };
-    CGS_STATIC_ASSERT((sizeof(WorstCaseControllerInputPayload) == 8), "ARTIST id-6 payload is 8 bytes");
+
+
+
+
+
+
+
+
 
     // The X360 reuses one stack region for ids 93, 333, and 239. Default-initialize this
     // union without braces so stores remain limited to the exact native fields.
@@ -275,7 +275,7 @@ void GuiDebugComponent::UpdateWorstCaseHUD(CgsGui::CgsGuiModuleIO::InputBuffer* 
             mbWorstCaseHudAlreadyActive = true;
             mfWorstCaseUpdateTime = 0.0f;
 
-            WorstCaseRunFsmPayload lRunFsm;
+            GuiEventRunFsm lRunFsm;
             lRunFsm.mFsmId = CgsIDCompress("BRNEVENTFSM");
             lRunFsm.mInitialStateId = 0;
             lRunFsm.meFsmToRun = E_GUI_HUD_EVENT;
@@ -318,7 +318,7 @@ void GuiDebugComponent::UpdateWorstCaseHUD(CgsGui::CgsGuiModuleIO::InputBuffer* 
                 {
                 case 6:
                 {
-                    WorstCaseControllerInputPayload lButton;
+                    CgsGui::GuiEventControllerInputPressed lButton;
                     lButton.miButtonId = 40;
                     lpEventQueue->AddEvent(lButton, 6);
                     lrSchedule.mfThreshold = FLT_MAX;
@@ -376,7 +376,7 @@ void GuiDebugComponent::UpdateWorstCaseHUD(CgsGui::CgsGuiModuleIO::InputBuffer* 
             CGS_ASSERT_AT(lpEventQueue,
                 "lpEventQueue != NULL", CGS_ARTIST_FILE, 411);
 
-            WorstCaseRunFsmPayload lRunFsm;
+            GuiEventRunFsm lRunFsm;
             lRunFsm.mFsmId = CgsIDCompress("BRNFBFSM");
             lRunFsm.mInitialStateId = 0;
             lRunFsm.meFsmToRun = E_GUI_HUD_EVENT;

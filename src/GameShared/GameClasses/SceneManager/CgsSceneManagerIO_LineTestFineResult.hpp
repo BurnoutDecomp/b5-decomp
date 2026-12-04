@@ -25,6 +25,7 @@
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerTypes.h"  // CgsSceneManager::LineTestIntersection
 
 #include "types.hpp"   // uintptr_t (the record area follows the header in the event's byte image)
+#include "GameShared/GameClasses/Module/CgsBaseEventQueue.h"   // CgsModule::Event, the record base (DWARF h:46)
 
 namespace CgsSceneManager
 {
@@ -33,11 +34,10 @@ namespace CgsSceneManager
 
 namespace SceneManagerIO
 {
-    // Empty per-module event base (queue stores events by byte image). Distinctly named to avoid
-    // ODR clash with the other SceneManagerIO leaf-element Event bases.
-    struct EventBaseLineTestFineResult {};
+    // Every record here derives from CgsModule::Event, the one event base the DWARF declares
+    // (CgsBaseEventQueue.h:46); the dump's `: public Event` names it.
 
-    struct OutEventLineTestFineResult : public EventBaseLineTestFineResult
+    struct OutEventLineTestFineResult : public CgsModule::Event
     {
         SceneQueryId mQueryId;             // +0x00  (:219)
         s32          miNumIntersections;   // +0x04  (:220)

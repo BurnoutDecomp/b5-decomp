@@ -10,7 +10,7 @@
 //                                   (clear-poly-soup-lists input queue)
 // This header exists so the four explicit-instantiation TUs for those queues'
 // Construct/AddEvent can see COMPLETE element types (each queue embeds T maEvents[20]
-// inline). Both payloads derive from the empty per-namespace Event base and are keyed
+// inline). Both payloads derive from CgsModule::Event (CgsBaseEventQueue.h:46) and are keyed
 // by name from the DecFIGS DWARF (CgsTriangleCollisionManagerIO.h).
 //
 // DWARF (references/DecFIGS/dwarfdump/.../TriangleCollision/CgsTriangleCollisionManagerIO.h):
@@ -38,19 +38,17 @@
 
 #include "types.hpp"
 #include "GameShared/GameClasses/System/Resource/CgsResourceHandle.h" // CgsResource::ResourceHandle
+#include "GameShared/GameClasses/Module/CgsBaseEventQueue.h"   // CgsModule::Event, the record base (DWARF h:46)
 
 namespace CgsSceneManager
 {
 namespace TriangleCollisionManagerIO
 {
-    // Empty per-namespace event base (CgsModule event-queue convention; the queue stores
-    // events by byte image). DWARF declares both payloads as `: public Event` resolved in
-    // this TriangleCollisionManagerIO scope; distinctly named so this leaf element home
-    // never ODR-clashes with the SceneManagerIO::Event of the sibling event homes.
-    struct Event {};
+    // Every record here derives from CgsModule::Event, the one event base the DWARF declares
+    // (CgsBaseEventQueue.h:46); the dump's `: public Event` names it.
 
     // Add-poly-soup-list queue element. X360 sizeof == 16 (stride 0x10, slwi ...,4).
-    class InEventAddPolySoupList : public Event
+    class InEventAddPolySoupList : public CgsModule::Event
     {
     public:
         CgsResource::ResourceHandle mPolySoupListHandle;          // +0x00 (:54)  8B on X360
@@ -59,7 +57,7 @@ namespace TriangleCollisionManagerIO
     };
 
     // Clear-poly-soup-lists queue element. X360 sizeof == 4 (stride 4, slwi ...,2).
-    class InEventClearPolySoupLists : public Event
+    class InEventClearPolySoupLists : public CgsModule::Event
     {
     public:
         u32 miDummy;                                             // +0x00 (:70)

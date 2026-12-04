@@ -6,18 +6,17 @@
 
 #include "types.hpp"
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId (u32 handle)
+#include "GameShared/GameClasses/Module/CgsBaseEventQueue.h"   // CgsModule::Event, the record base (DWARF h:46)
 
 namespace CgsSceneManager
 {
 namespace SceneManagerIO
 {
-    // Empty per-module event base (CgsModule event-queue convention; the queue stores
-    // events by byte image). Distinctly named so this leaf element home never ODR-clashes
-    // with the SceneManagerIO::Event defined by the other per-element queue homes.
-    struct EventBaseRemoveEntity {};
+    // Every record here derives from CgsModule::Event, the one event base the DWARF declares
+    // (CgsBaseEventQueue.h:46); the dump's `: public Event` names it.
 
     // Four-byte alignment gives the queue an eight-byte stride.
-    class InEventRemoveEntity : public EventBaseRemoveEntity
+    class InEventRemoveEntity : public CgsModule::Event
     {
     public:
         EntityId mEntityId; // +0x00 -- the scene-entity handle to remove

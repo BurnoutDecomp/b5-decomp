@@ -26,18 +26,17 @@
 // a complete element type.
 #include "types.hpp"
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h" // CgsSceneManager::EntityId
+#include "GameShared/GameClasses/Module/CgsBaseEventQueue.h"   // CgsModule::Event, the record base (DWARF h:46)
 
 namespace CgsSceneManager
 {
 namespace SceneManagerIO
 {
-    // Empty per-module event base (CgsModule event-queue convention; the queue stores
-    // events by byte image). Distinctly named so this leaf element home never ODR-clashes
-    // with the SceneManagerIO::Event defined by the other per-element queue homes.
-    struct EventBaseSetEntityRadius {};
+    // Every record here derives from CgsModule::Event, the one event base the DWARF declares
+    // (CgsBaseEventQueue.h:46); the dump's `: public Event` names it.
 
     // mSetEntityRadiusQueue element. 4-byte aligned (two adjacent 4-byte fields), sizeof 8.
-    class InEventSetEntityRadius : public EventBaseSetEntityRadius
+    class InEventSetEntityRadius : public CgsModule::Event
     {
     public:
         EntityId mEntityId; // +0x00 (:98)

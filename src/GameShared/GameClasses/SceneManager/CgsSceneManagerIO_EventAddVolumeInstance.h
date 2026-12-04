@@ -11,7 +11,7 @@
 // its own ledger TU -- this header only adds the leaf element it queues, by name.
 //
 // LAYOUT (DecFIGS DWARF CgsSceneManagerIO_SceneUpdate.h:137) -- derives from the empty
-// SceneManagerIO::Event base:
+// CgsModule::Event base:
 //     VolumeInstanceId  mVolumeInstanceId  (:139)  u64, 8-aligned
 //     VolumeId          mVolumeId          (:140)  u64, 8-aligned
 //     Matrix44Affine    mTransform         (:141)  rw vmx 4x4, 64 bytes, 16-aligned
@@ -25,18 +25,17 @@
 #include "GameShared/GameClasses/SceneManager/CgsVolumeInstanceId.h" // CgsSceneManager::VolumeInstanceId
 #include "GameShared/GameClasses/SceneManager/CgsVolumeId.h"         // CgsSceneManager::VolumeId
 #include "rw/math/vpu/types.h"                                       // rw::math::vpu::Matrix44Affine
+#include "GameShared/GameClasses/Module/CgsBaseEventQueue.h"   // CgsModule::Event, the record base (DWARF h:46)
 
 namespace CgsSceneManager
 {
 namespace SceneManagerIO
 {
-    // Empty per-module event base (CgsModule event-queue convention; the queue stores
-    // events by byte image). Distinctly named so this leaf element home never ODR-clashes
-    // with the SceneManagerIO::Event defined by the other per-element queue homes.
-    struct EventBaseAddVolumeInstance {};
+    // Every record here derives from CgsModule::Event, the one event base the DWARF declares
+    // (CgsBaseEventQueue.h:46); the dump's `: public Event` names it.
 
     // mAddVolumeInstanceQueue element. 16-byte aligned (carries an rw Matrix44Affine).
-    class CGS_ALIGN(16) InEventAddVolumeInstance : public EventBaseAddVolumeInstance
+    class CGS_ALIGN(16) InEventAddVolumeInstance : public CgsModule::Event
     {
     public:
         VolumeInstanceId             mVolumeInstanceId; // +0x00 (:139)

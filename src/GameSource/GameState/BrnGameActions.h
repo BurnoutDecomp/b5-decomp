@@ -2703,6 +2703,10 @@ struct ShowtimeUpdateAction : public GameAction<E_ACTION_SHOWTIME_UPDATE>
 //      The empty ones go out as one byte the producer never writes.
 typedef GameAction<E_ACTION_STOP_MODE_SPLASH> StopModeSplashAction;   // case 22, size 1
 
+// DWARF BrnGameActions.h:840: the bare tag ModeManager::SetupGameMode posts (X360 id 22, size 1,
+// the payload byte never written: 0x8234B4B4 / 0x8234B868).
+typedef GameAction<E_ACTION_CHECK_FOR_LOADING_SCREEN> CheckForLoadingScreenAction;
+
 // Ask the GUI for an autosave; the forced flag bypasses the autosave throttle.
 struct RequestAutoSaveAction : public GameAction<E_ACTION_REQUEST_AUTOSAVE>
 {

@@ -15,6 +15,10 @@ extern "C" void* __stdcall XMemCpy(void* pDest, const void* pSrc, SIZE_T count);
 
 namespace CgsModule
 {
+    // The empty base of every module event record (DWARF CgsBaseEventQueue.h:46). Every record
+    // the DWARF declares `: public Event` derives from this one type: no other Event struct exists
+    // in any CgsModule IO namespace.
+    struct Event {};
 
     // A non-owning ring of events stored in an externally supplied buffer. The
     // derived EventQueue<T, N> supplies an inline maEvents[N] buffer; other users

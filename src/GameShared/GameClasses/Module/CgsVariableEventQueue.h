@@ -34,9 +34,8 @@
 // by the miSize-byte payload, then GetEventPaddingSize() bytes of alignment padding.
 namespace CgsModule
 {
-    // Empty base for every queued event. Concrete events (e.g. CgsGui::GuiEvent<N>)
-    // derive from this; the queue stores them by their byte image.
-    struct Event {};
+    // CgsModule::Event, the base of every queued record, is defined in its DWARF home
+    // CgsBaseEventQueue.h:46 (through CgsEventQueue.h above).
 
     // CgsVariableEventQueue.h:25 (DWARF) -- histogram cap in OutputQueueContents.
     const s32 KI_MAX_EVENT_TYPES_IN_QUEUE = 100;
@@ -459,9 +458,8 @@ namespace CgsModule
 
         // DWARF derives every record from CgsModule::Event and ARTIST converts implicitly (for
         // CgsSound::Io::Message<T>, whose Event base follows MessageHeader's vptr, 0x826DDF28 adds
-        // 4 with a null check). The tree's GameEvent<N>, SceneManagerIO line-test records and
-        // Message<T> do not derive from Event yet, so the record pointer is converted explicitly.
-        return AddEvent(reinterpret_cast<const Event*>(&lEvent), liEventId, (s32)sizeof(EventT));
+        // 4 with a null check).
+        return AddEvent(&lEvent, liEventId, (s32)sizeof(EventT));
     }
 
     // -------- AddEventSafe<EventT> (typed) --------

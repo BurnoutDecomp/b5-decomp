@@ -34,18 +34,17 @@
 #include "GameShared/GameClasses/SceneManager/CgsSceneQueryId.h"      // SceneQueryId
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"          // EntityId
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerIO_EventLineTest.h"   // EExclusionMode
+#include "GameShared/GameClasses/Module/CgsBaseEventQueue.h"   // CgsModule::Event, the record base (DWARF h:46)
 
 namespace CgsSceneManager
 {
 namespace SceneManagerIO
 {
-    // Empty per-module event base (CgsModule event-queue convention; the queue stores
-    // events by byte image). Distinctly named so this leaf element home never ODR-clashes
-    // with the bases defined by the other per-element queue homes.
-    struct EventBaseSphereTestFast {};
+    // Every record here derives from CgsModule::Event, the one event base the DWARF declares
+    // (CgsBaseEventQueue.h:46); the dump's `: public Event` names it.
 
     // EventQueue<InEventSphereTestFast, N> element. 16-byte aligned, stride 48 (0x30).
-    struct CGS_ALIGN(16) InEventSphereTestFast : public EventBaseSphereTestFast
+    struct CGS_ALIGN(16) InEventSphereTestFast : public CgsModule::Event
     {
         Vector3Plus    mSpherePosPlusRadius; //  +0x00  centre xyz, radius in w
         SceneQueryId   mQueryId;             //  +0x10

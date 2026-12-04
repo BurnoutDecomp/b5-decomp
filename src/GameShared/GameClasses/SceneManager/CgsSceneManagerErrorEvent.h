@@ -1,10 +1,12 @@
 #pragma once
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Module/CgsBaseEventQueue.h"   // CgsModule::Event, the record base (DWARF h:46)
 
 namespace CgsSceneManager
 {
-    struct Event {};
+    // Every record here derives from CgsModule::Event, the one event base the DWARF declares
+    // (CgsBaseEventQueue.h:46); the dump's `: public Event` names it.
 
     // DecFIGS CgsSceneManagerTypes.h:114.
     enum EErrorOrigin
@@ -17,7 +19,7 @@ namespace CgsSceneManager
 
     // DecFIGS CgsSceneManagerTypes.h:125. ARTIST OutputBuffer::Construct
     // (0x828C7CA0) places 128 of these records between +0x30C4C and +0x3504C.
-    struct ErrorEvent : public Event
+    struct ErrorEvent : public CgsModule::Event
     {
         char macMessage[128];
         s32 miUserData;

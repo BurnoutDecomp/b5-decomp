@@ -1253,10 +1253,9 @@ typedef BrnGameState::GameStateModuleIO::UpcomingRoadChangeAction UpcomingRoadCh
 //   +0x4C maFriendLeader   GetNameOfRule 16-byte stride @+0x4C (PlayerName == char[16])
 //   +0x6C mabChallenge     GuiEventRoadRuleEnter::Construct @0x824F60E4 (stbx @+0x6C+i)
 // X360 AddGuiEvent<GuiEventRoadRuleEnter> @0x823D69F0 bakes id 333 (was PS3-DWARF 329).
-class GuiEventRoadRuleEnter
+class GuiEventRoadRuleEnter : public CgsGui::GuiEvent<333>   // DWARF: public GuiEvent<N> (X360 id)
 {
 public:
-    s32 GetEventType() const { return 333; }
     CgsID                 mRoadId;                                                         // :1083 (X360 +0x00)
     CgsID                 maAILeaderId[BrnStreetData::E_SCORE_TYPE_COUNT];                 // :1075 (X360 +0x08; FLAG slot)
     RoadRuleLeaderType    maeRoadRuleLeaderType[BrnStreetData::E_SCORE_TYPE_COUNT];        // :1076 (X360 +0x18)
@@ -1396,11 +1395,10 @@ public:
 CGS_STATIC_ASSERT((sizeof(GuiEventSetRoadRuleScoreMode) == 4), "AddGuiEvent<GuiEventSetRoadRuleScoreMode> size 4 (id 330)");
 
 // id 335, 4 bytes -- a road rule started (the rule's score type).
-class GuiEventRoadRuleBegin
+class GuiEventRoadRuleBegin : public CgsGui::GuiEvent<335>   // DWARF: public GuiEvent<N> (X360 id)
 {
 public:
     BrnStreetData::ScoreType meRuleType;   // +0x00
-    s32 GetEventType() const { return 335; }
 };
 CGS_STATIC_ASSERT((sizeof(GuiEventRoadRuleBegin) == 4), "AddGuiEvent<GuiEventRoadRuleBegin> size 4 (id 335)");
 
@@ -1427,11 +1425,10 @@ CGS_STATIC_ASSERT((sizeof(GuiEventRoadRuleUpdate) == 20), "AddGuiEvent<GuiEventR
 
 // id 343, 4 bytes -- the active road rule changed (BrnGameState::EActiveRoadRule, named
 // meScoreType in the debug information).
-class GuiEventRoadRuleChangeMode
+class GuiEventRoadRuleChangeMode : public CgsGui::GuiEvent<343>   // DWARF: public GuiEvent<N> (X360 id)
 {
 public:
     BrnGameState::EActiveRoadRule meScoreType;   // +0x00
-    s32 GetEventType() const { return 343; }
 };
 CGS_STATIC_ASSERT((sizeof(GuiEventRoadRuleChangeMode) == 4), "AddGuiEvent<GuiEventRoadRuleChangeMode> size 4 (id 343)");
 
@@ -3104,7 +3101,7 @@ CGS_STATIC_ASSERT((offsetof(GuiRoadRageScoreUpdate, miTargetTakedowns) == 0x04),
 // The trailing 6 bytes are the record's tail padding to the attested 152 (the console posts a
 // stack frame that width; nothing reads +0x92..+0x97).
 
-class GuiEventPrepareForModeStart
+class GuiEventPrepareForModeStart : public CgsGui::GuiEvent<93>   // DWARF: public GuiEvent<N> (X360 id)
 {
 public:
     CgsID mPursuedCarId;                   // +0x00  GameModeParams::mPursuedCarID
@@ -3128,7 +3125,6 @@ public:
     u8    mbOnlineLobbyTransition;         // +0x91  (name FLAGGED at the producer)
     u8    maPad92[6];                      // +0x92..+0x97 tail padding to the attested 152
 
-    s32 GetEventType() const { return 93; }
 };
 CGS_STATIC_ASSERT((sizeof(GuiEventPrepareForModeStart) == 152),
               "X360 AddGuiEvent size 152 (id 93) @0x823D27D0");

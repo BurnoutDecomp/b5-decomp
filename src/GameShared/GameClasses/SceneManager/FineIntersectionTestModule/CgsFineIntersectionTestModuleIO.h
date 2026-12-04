@@ -39,19 +39,19 @@
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerTypes.h"   // LineTestIntersection
 #include "GameShared/GameClasses/SceneManager/CgsVolumeManager.h"       // VolumeManagerVolume::VolumeTypeFlags
 #include "GameShared/GameClasses/SceneManager/CgsVolumeStore.h"         // VolumeSlot (the 128-byte volume image)
+#include "GameShared/GameClasses/Module/CgsBaseEventQueue.h"   // CgsModule::Event, the record base (DWARF h:46)
 
 namespace CgsSceneManager
 {
 namespace FineIntersectionTestIO
 {
-    // Empty per-module event base (CgsModule event-queue convention). Distinctly named so it
-    // never ODR-clashes with the SceneManagerIO::Event family.
-    struct EventBaseFineIntersectionTest {};
+    // Every record here derives from CgsModule::Event, the one event base the DWARF declares
+    // (CgsBaseEventQueue.h:46); the dump's `: public Event` names it.
 
     // ---- INPUT records (:66 / :80 / :94 / :107) --------------------------------------
     // The line-test pair carry two 16-byte lanes, so alignas(16) and sizeof 0x40 (the console
     // builds them at 16-aligned stack slots: `addi r4, r1, 0x60` in ProcessLineTestNearest).
-    struct CGS_ALIGN(16) InEventLineTestFine : public EventBaseFineIntersectionTest
+    struct CGS_ALIGN(16) InEventLineTestFine : public CgsModule::Event
     {
         Vector3                              mLineStart;              // :69  +0x00
         Vector3                              mLineEnd;                // :70  +0x10
@@ -63,7 +63,7 @@ namespace FineIntersectionTestIO
         bool                                 mbExcludeParts;          // :76  +0x2D
     };
 
-    struct CGS_ALIGN(16) InEventLineTestNearest : public EventBaseFineIntersectionTest
+    struct CGS_ALIGN(16) InEventLineTestNearest : public CgsModule::Event
     {
         Vector3                              mLineStart;              // :83  +0x00
         Vector3                              mLineEnd;                // :84  +0x10
@@ -75,7 +75,7 @@ namespace FineIntersectionTestIO
         bool                                 mbExcludeParts;          // :90  +0x2D
     };
 
-    struct CGS_ALIGN(16) InEventVolumeTestDeepest : public EventBaseFineIntersectionTest
+    struct CGS_ALIGN(16) InEventVolumeTestDeepest : public CgsModule::Event
     {
         Matrix44Affine                       mTransform;              // :96  +0x00 (4 lanes)
         VolumeSlot                           mVolumeBuffer;           // :97  +0x40 (128 bytes)
@@ -87,7 +87,7 @@ namespace FineIntersectionTestIO
         bool                                 mbExcludeParts;          // :103 +0xCD
     };
 
-    struct CGS_ALIGN(16) InEventVolumeTestFine : public EventBaseFineIntersectionTest
+    struct CGS_ALIGN(16) InEventVolumeTestFine : public CgsModule::Event
     {
         Matrix44Affine                       mTransform;              // :109 +0x00
         VolumeSlot                           mVolumeBuffer;           // :110 +0x40
@@ -100,14 +100,14 @@ namespace FineIntersectionTestIO
     };
 
     // ---- OUTPUT records (:127 / :135 / :149 / :157) ----------------------------------
-    struct OutEventLineTestFineResult : public EventBaseFineIntersectionTest
+    struct OutEventLineTestFineResult : public CgsModule::Event
     {
         SceneQueryId                mQueryId;      // :129 +0x00
         s32                         miNumResults;  // :130 +0x04
         const LineTestIntersection* mpaResults;    // :131 +0x08
     };
 
-    struct CGS_ALIGN(16) OutEventLineTestNearestResult : public EventBaseFineIntersectionTest
+    struct CGS_ALIGN(16) OutEventLineTestNearestResult : public CgsModule::Event
     {
         SceneQueryId mQueryId;                // :137 +0x00
         u32          muVolumeInstanceIndex;   // :138 +0x04
@@ -120,14 +120,14 @@ namespace FineIntersectionTestIO
         bool         mbIntersection;          // :145 +0x3A
     };
 
-    struct OutEventVolumeTestDeepestResult : public EventBaseFineIntersectionTest
+    struct OutEventVolumeTestDeepestResult : public CgsModule::Event
     {
         SceneQueryId mQueryId;        // :151 +0x00
         f32          mfDepth;         // :152 +0x04
         bool         mbIntersection;  // :153 +0x08
     };
 
-    struct OutEventVolumeTestFineResult : public EventBaseFineIntersectionTest
+    struct OutEventVolumeTestFineResult : public CgsModule::Event
     {
         SceneQueryId mQueryId;       // :159 +0x00
         s32          miNumEntities;  // :160 +0x04

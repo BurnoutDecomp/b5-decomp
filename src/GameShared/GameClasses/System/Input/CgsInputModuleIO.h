@@ -1,9 +1,8 @@
 #pragma once
 
 // Input-module IO event payloads (the subset the boot-path event queues embed).
-// Reconstructed from the DecFIGS DWARF. The input events derive from an empty
-// per-module Event base (the CgsModule event-queue convention — see e.g.
-// BrnContactSpyEvents.h).
+// Reconstructed from the DecFIGS DWARF. The input events derive from
+// CgsModule::Event (DWARF CgsBaseEventQueue.h:46).
 #include "types.hpp"
 #include "GameShared/GameClasses/System/Input/CgsInputTypes.h"   // CgsInput::EBindResult, EUnbindResult, Device::WheelFFSpring
 #include "GameShared/GameClasses/Module/CgsIOBuffer.h"           // CgsModule::IOBuffer (lock state; status byte @ +0)
@@ -18,9 +17,10 @@ namespace CgsInput
 
 namespace InputIO
 {
-    struct Event {};   // empty base of the input event hierarchy
+    // Every record here derives from CgsModule::Event, the one event base the DWARF declares
+    // (CgsBaseEventQueue.h:46); the dump's `: public Event` names it.
 
-    class BaseInputEvent : public Event
+    class BaseInputEvent : public CgsModule::Event
     {
     public:
         s32 miPlayer;

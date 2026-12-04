@@ -27,19 +27,18 @@
 #include "types.hpp"
 #include "BrnCommonTypes.h"                                    // Vector3 (16-byte SIMD lane)
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
+#include "GameShared/GameClasses/Module/CgsBaseEventQueue.h"   // CgsModule::Event, the record base (DWARF h:46)
 
 namespace CgsSceneManager
 {
 namespace SceneManagerIO
 {
-    // Empty per-module event base (CgsModule event-queue convention; the queue stores
-    // events by byte image). Distinctly named so this leaf element home never ODR-clashes
-    // with the SceneManagerIO::Event defined by the other per-element queue homes.
-    struct EventBaseSetEntityPosition {};
+    // Every record here derives from CgsModule::Event, the one event base the DWARF declares
+    // (CgsBaseEventQueue.h:46); the dump's `: public Event` names it.
 
     // EventQueue<InEventSetEntityPosition, N> element. 16-byte aligned (carries the
     // leading Vector3 lane), sizeof 0x20 (32).
-    class CGS_ALIGN(16) InEventSetEntityPosition : public EventBaseSetEntityPosition
+    class CGS_ALIGN(16) InEventSetEntityPosition : public CgsModule::Event
     {
     public:
         Vector3  mPosition;   // +0x00 (16B SIMD lane)

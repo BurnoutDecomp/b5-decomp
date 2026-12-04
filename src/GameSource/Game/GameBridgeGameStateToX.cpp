@@ -1676,7 +1676,7 @@ namespace
         // ARTIST TranslateGameActionsToGuiEvents 0x823E9CE0, road display arms.
         case 273:
         {
-            BrnGui::GuiEventRoadRuleEnter event = {};
+            BrnGui::GuiEventRoadRuleEnter event;   // filled by Construct (a GuiEvent<333>, not an aggregate)
             event.Construct(reinterpret_cast<const BrnGameState::GameStateModuleIO::RoadRulesEnterRoadAction*>(lpAction));
             PushGuiEvent(event, lpGuiInput);
             BrnGui::GuiEventRoadRuleData data;

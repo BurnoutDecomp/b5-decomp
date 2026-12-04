@@ -1,6 +1,7 @@
 #pragma once
 
 #include "types.hpp"   // u8 (the mu8Owner payload below)
+#include "GameShared/GameClasses/Module/CgsBaseEventQueue.h"   // CgsModule::Event, the record base (DWARF h:46)
 
 // Minimal owning home for the SceneManager "remove all entities" event element
 //   CgsSceneManager::SceneManagerIO::InEventRemoveAllEntities
@@ -43,14 +44,12 @@ namespace CgsSceneManager
 {
 namespace SceneManagerIO
 {
-    // Empty per-module event base (CgsModule event-queue convention; the queue stores
-    // events by byte image). Distinctly named so this leaf element home never ODR-clashes
-    // with the SceneManagerIO::Event defined by the other per-element queue homes.
-    struct EventBaseRemoveAllEntities {};
+    // Every record here derives from CgsModule::Event, the one event base the DWARF declares
+    // (CgsBaseEventQueue.h:46); the dump's `: public Event` names it.
 
     // EventQueue<InEventRemoveAllEntities, N> element (DWARF CgsSceneManagerIO_SceneUpdate.h:63).
     // sizeof 1, 1-byte stride -- exactly the asm-attested Append stride.
-    struct InEventRemoveAllEntities : public EventBaseRemoveAllEntities
+    struct InEventRemoveAllEntities : public CgsModule::Event
     {
         // DWARF :65. The entity-type owner whose entities are to be dropped; the sole
         // observed value is E_ENTITYTYPE_PROP (3), stored by the `stb r10, 0(r11)` at

@@ -4162,33 +4162,33 @@ static const u32 KU_MAX_ONLINE_ROUNDS_IN_MODE = 10;
 // header as BAND-derived, not producer-symbol-pinned; the VALUES are pinned.
 
 // ----------------------------------------------------------------------------
-// The two ad-hoc action payloads the console builds on the stack. Neither has a named record type
-// in BrnGameActions.h; both are pinned by the AddEvent size argument, so they are declared here as
-// TU-local records rather than fabricated as offsets into some other struct.
-// [FX-FLOW 2026-09-24] ONE LEFT: the action-24 record now has its DWARF home,
-// GameStateModuleIO::BroadcastModeFinishLinesAction (BrnGameActions.h, DWARF :961), shared with its
-// consumer MainDirector::ProcessInputQueue case 24. The TU-local ModeLandmarkAction it replaces had
-// the identical 48-byte layout (BoxRegion +0x00, CgsID +0x28); its two wire pins moved with it.
-//
-// [!] ANONYMOUS NAMESPACE, ADDED 2026-08-26 (stuntrace waveB CLOSURE round). These two were the
-// only records in the ModeManager partfile set declared at plain `namespace BrnGameState` scope,
-// i.e. with EXTERNAL linkage -- BrnModeManager_Start.cpp, BrnModeManager_TransmitCrash.cpp and
-// BrnModeManager_UpdateMode.cpp all open `namespace {` for theirs. A future
-// `BrnGameState::ModeLandmarkAction` in any header would then be a silent ODR mismatch rather
-// than a compile error. Internal linkage removes that whole class of failure.
+// The action-24 record has its DWARF home, GameStateModuleIO::BroadcastModeFinishLinesAction
+// (BrnGameActions.h, DWARF :961), shared with its consumer MainDirector::ProcessInputQueue case 24.
+// The id-22 post is GameStateModuleIO::CheckForLoadingScreenAction (DWARF BrnGameActions.h:840),
+// an empty GameAction<E_ACTION_CHECK_FOR_LOADING_SCREEN> derived from CgsModule::Event: the console
+// hands AddEvent a one-byte stack slot it never writes (`addi r4, r1, var_B0` with no preceding
+// store; `li r6, 1`).
 // ----------------------------------------------------------------------------
-namespace
-{
 
-// SetupGameMode's loading-screen post: the console hands AddEvent a stack slot it NEVER WRITES and
-// a size of ONE (`addi r4, r1, var_B0` with no preceding store; `li r6, 1`). It is a bare tag
-// action -- the payload byte carries no information.
-struct ModeLoadingScreenAction
-{
-    u8 muTag;
-};
 
-}  // anonymous namespace
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 // ---- WIRE-FORMAT PINS (hazards H5; header_grow_spec section 3.4 requires them) ---------------
 // [!] FIX ROUND 2026-08-26: both records are posted through the size-DEDUCING AddEvent<EventT>
@@ -4207,7 +4207,7 @@ struct ModeLoadingScreenAction
 //   @0x8234B4B8: a one-byte bare tag.
 CGS_STATIC_ASSERT((sizeof(GameStateModuleIO::BroadcastModeFinishLinesAction) == 48),
               "X360 PrepareForMode posts action 24 with size 48 (`li r6,0x30` @0x82342F5C)");
-CGS_STATIC_ASSERT((sizeof(ModeLoadingScreenAction) == 1),
+CGS_STATIC_ASSERT((sizeof(GameStateModuleIO::CheckForLoadingScreenAction) == 1),
               "X360 SetupGameMode posts action 22 with size 1 (`li r6,1` @0x8234B4B4)");
 
 // ============================================================================
@@ -4418,8 +4418,8 @@ void ModeManager::SetupGameMode(GameStateModuleIO::OutputBuffer* lpOutputBuffer,
         if (mpCurrentGameMode->HasLoadingScreen())   // vtbl+96 == slot 24
         {
             CGS_ASSERT(lpOutputBuffer->GetGameActionQueue() != NULL, "lpOutput->GetGameActionQueue()");
-            ModeLoadingScreenAction lLoadingScreenAction;
-            lLoadingScreenAction.muTag = 0;   // console leaves the slot UNWRITTEN (see struct banner)
+            GameStateModuleIO::CheckForLoadingScreenAction lLoadingScreenAction;
+            // the console leaves the one-byte slot unwritten
             lpOutputBuffer->GetGameActionQueue()->AddEvent(lLoadingScreenAction, GameStateModuleIO::E_ACTION_CHECK_FOR_LOADING_SCREEN);
         }
         else
@@ -4574,8 +4574,8 @@ void ModeManager::SetupGameMode(GameStateModuleIO::OutputBuffer* lpOutputBuffer,
     if (mpCurrentGameMode->HasLoadingScreen())   // vtbl+96 == slot 24
     {
         CGS_ASSERT(lpOutputBuffer->GetGameActionQueue() != NULL, "lpOutput->GetGameActionQueue()");
-        ModeLoadingScreenAction lLoadingScreenAction;
-        lLoadingScreenAction.muTag = 0;
+        GameStateModuleIO::CheckForLoadingScreenAction lLoadingScreenAction;
+        // the console leaves the one-byte slot unwritten
         lpOutputBuffer->GetGameActionQueue()->AddEvent(lLoadingScreenAction, GameStateModuleIO::E_ACTION_CHECK_FOR_LOADING_SCREEN);
     }
     else
