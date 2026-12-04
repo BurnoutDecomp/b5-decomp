@@ -10,11 +10,6 @@
 // Cited by X360 address only -- no reference-source provenance.
 // ============================================================================
 
-// ARTIST uses the compact XDK lowering for these PCM decoder loops.
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
-#endif
-
 #include "SDKs/EATech/include/snd/SampleDecoder.h"
 
 namespace Snd

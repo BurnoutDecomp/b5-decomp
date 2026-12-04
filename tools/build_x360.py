@@ -120,6 +120,14 @@ FLAGS = [
 #   src/SDKs/Packages/MassiveAd/: /Os. The Massive ad client, 0x82BCC858..0x82BDF050: 188 of 387
 #   functions, e.g. CMassiveClientCore::Log 0x82BCC8A0, SuspendAll 0x82BCC91C, ZoneManagerFind
 #   0x82BCCB70, ZoneManagerAdd 0x82BCCC08.
+#   src/SDKs/EATech/include/snd/: /Os. The audio middleware's snd sources (AEMS, mixer, packet player,
+#   sample decoders, filters, startup), 0x82B6FE00..0x82B85FE0: 163 of 318 functions, 367 such compares,
+#   e.g. SNDAEMSI_updatedestroy 0x82B6FECC, UpdateCallFunction 0x82B700F0, SNDAEMSI_updatemerge 0x82B70790,
+#   SNDAEMSI_updatemux 0x82B70C6C, SNDVOICEI_free 0x82B72E9C (the audio MAP puts the SNDAEMSI_* callbacks in
+#   rwaudiocore_aems and iSNDrandom / SNDSYS_* in rwaudiocore_9, objects of the same rwaudiocore build as the
+#   rw/audio entry above). The compare form follows the field type: SNDAEMSI_updaterangetrig 0x82B70668 tests its
+#   latch byte with `cmplwi cr6,r10,0` (no extsb), which this compiler writes for a signed byte (AemsDef::
+#   RANGETRIGSTATE::mbLatched is s8) and writes as a cr0 `cmplwi` for an unsigned one.
 PATH_FLAGS = {
     "vendor/dirtysdk/": ["/GF-", "/Os"],
     "src/GameShared/Jobs/PolygonSoupTester/": ["/Od", "/Ob0"],
@@ -137,6 +145,7 @@ PATH_FLAGS = {
     "src/vendor/renderware/collision/gamerange/": ["/Ot"],
     "vendor/renderware/src/": ["/Os"],
     "src/SDKs/Packages/MassiveAd/": ["/Os"],
+    "src/SDKs/EATech/include/snd/": ["/Os"],
 }
 
 

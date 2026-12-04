@@ -293,7 +293,10 @@ struct RANGETRIGSTATE
     s32 miEnterMaximum; // +0x04
     s32 miResetMinimum; // +0x08
     s32 miResetMaximum; // +0x0C
-    u8 mbLatched;       // +0x10
+    // ARTIST 0x82B70664..0x82B7066C tests the byte with `lbz ; cmplwi cr6,r10,0 ; bne cr6` and no extsb. The size-build compiler
+    // (cl 14.00.6502 /Os, as the whole snd folder is built, see build_x360.py) emits exactly that for a SIGNED byte
+    // test and a cr0 `cmplwi` for an unsigned one (toy-verified), so the flag is a signed char like COUNTERSTATE::miStep.
+    s8 mbLatched;       // +0x10
     u8 mbOutput;        // +0x11
     u8 maPadding[2];    // +0x12
     s32 miInput;        // +0x14
@@ -1152,7 +1155,7 @@ int RemoveModuleBankHandler(rw::audio::core::Command * apCommand)
 using Snd9::Aems::gfAemsStepMilliseconds;
 
 // The audio MAP names every one of these (SNDAEMSI_UpdateClassDestructor, SNDAEMSI_updaterangetrig, SNDAEMSI_updatestategen,
-// SNDAEMSI_updatemux, ...). They keep the optimisation regions the tree already fits around them (D10, pending).
+// SNDAEMSI_updatemux, ...). The whole snd folder is the size build (build_x360.py PATH_FLAGS), as ARTIST's range shows.
 int SNDAEMSI_UpdateClassDestructor(AemsDef::ClassDestructorState* apState)
 {
     const s32 liResult = static_cast<s32>(apState->muTriggered);
@@ -1186,9 +1189,6 @@ int SNDAEMSI_updaterangetrig(AemsDef::RANGETRIGSTATE* apState)
     return 0;
 }
 
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
-#endif
 int SNDAEMSI_updatestategen(AemsDef::STATEGENSTATE* apState)
 {
     const s32* lpTrigger = reinterpret_cast<const s32*>(
@@ -1204,13 +1204,6 @@ int SNDAEMSI_updatestategen(AemsDef::STATEGENSTATE* apState)
     return apState->miCurrent;
 }
 
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
-#endif
-
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
-#endif
 int SNDAEMSI_updatemux(AemsDef::MUXSTATE* apState)
 {
     const s32 liSelection = apState->maInputs[0];
@@ -1269,10 +1262,6 @@ int SNDAEMSI_updatemax(AemsDef::MAXSTATE* apState)
     return liValue;
 }
 
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
-#endif
-
 int SNDAEMSI_updatesubtract(AemsDef::SUBTRACTSTATE* apState)
 {
     return apState->miMinuend - apState->miSubtrahend;
@@ -1283,9 +1272,6 @@ int SNDAEMSI_updatemultiply(AemsDef::MULTIPLYSTATE* apState)
     return apState->miFirst * apState->miSecond;
 }
 
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
-#endif
 int SNDAEMSI_updatedivide(AemsDef::DIVIDESTATE* apState)
 {
     const s32 liDivisor = apState->miDivisor;
@@ -1301,10 +1287,6 @@ int SNDAEMSI_updatemodulo(AemsDef::MODULOSTATE* apState)
         return apState->miDividend % liDivisor;
     return 0;
 }
-
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
-#endif
 
 int SNDAEMSI_updatesubtractmin(AemsDef::SUBTRACTMINSTATE* apState)
 {

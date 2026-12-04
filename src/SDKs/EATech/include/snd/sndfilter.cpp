@@ -1,9 +1,3 @@
-// The ARTIST XA and MicroTalk filters use the same size-oriented code
-// generation as the adjacent Snd mixer.
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
-#endif
-
 #include "SDKs/EATech/include/snd/sndfilter.h"
 
 #include "SDKs/EATech/include/snd/CEAXABLKDecf.h"
