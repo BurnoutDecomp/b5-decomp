@@ -36,6 +36,8 @@
 // paired with Csis::Function::UnsubscribeFast). Its body lives in its own TU;
 // declared here so BeginRemoveModuleBank's instance walk can call it. FLAGGED extern.
 extern "C" int SNDAEMSI_updatedestroy(void* apSubscriber);
+// iSNDrandom belongs to the audio MAP's other bulk object (rwaudiocore_9), not to the AEMS object: see sndrandom.cpp.
+extern "C" u32 iSNDrandom();
 extern "C" void SNDAEMSI_CreateModuleInstance(Csis::Class* apClass,
                                                 void* apParameters,
                                                 void* apModule);
@@ -402,40 +404,6 @@ struct ScaleBlock
     s32 maInputs[1];
 };
 
-u32 AemsRandom()
-{
-    // Exact six-word iSNDrandom accumulator.  Both ARTIST (iSNDrandom @
-    // 0x82B74490) and the x64 build (sub_140929A30) use these same seed words.
-    static u32 sauState[6] =
-    {
-        0xF22D0E56u, 0x883126E9u, 0xC624DD2Fu,
-        0x0702C49Cu, 0x9E353F7Du, 0x6FDF3B64u
-    };
-
-    u64 luSum = static_cast<u64>(sauState[4]) + sauState[5];
-    sauState[4] = static_cast<u32>(luSum);
-    u32 luCarry = static_cast<u32>(luSum >> 32);
-    for (s32 liWord = 3; liWord >= 0; --liWord)
-    {
-        luSum = static_cast<u64>(sauState[liWord]) +
-                sauState[liWord + 1] + luCarry;
-        sauState[liWord] = static_cast<u32>(luSum);
-        luCarry = static_cast<u32>(luSum >> 32);
-    }
-
-    ++sauState[5];
-    if (!sauState[5])
-    {
-        for (s32 liWord = 4; liWord >= 0; --liWord)
-        {
-            ++sauState[liWord];
-            if (sauState[liWord])
-                break;
-        }
-    }
-    return sauState[0];
-}
-
 s32 UpdateClassDestructor(void* apData)
 {
     ClassDestructorBlock* lpBlock = static_cast<ClassDestructorBlock*>(apData);
@@ -509,10 +477,16 @@ s32 UpdateCounter(void* apData)
 s32 UpdateRandom(void* apData)
 {
     RandomBlock* lpBlock = static_cast<RandomBlock*>(apData);
-    if (lpBlock->miTrigger && lpBlock->miRange > 0)
-        lpBlock->miCurrent = lpBlock->miMinimum +
-            static_cast<s32>(AemsRandom() % static_cast<u32>(lpBlock->miRange));
-    return lpBlock->miCurrent;
+    // ARTIST 0x82B70408 (SNDAEMSI_updaterandom): no range guard; the unsigned modulo traps on a zero range (`twi 6,r11,0`).
+    s32 liValue;
+    if (lpBlock->miTrigger == 0)
+        liValue = lpBlock->miCurrent;
+    else
+    {
+        liValue = static_cast<s32>(iSNDrandom() % static_cast<u32>(lpBlock->miRange)) + lpBlock->miMinimum;
+        lpBlock->miCurrent = liValue;
+    }
+    return liValue;
 }
 
 s32 UpdateRandomShuffle(void* apData)
@@ -527,7 +501,7 @@ s32 UpdateRandomShuffle(void* apData)
     if (!luRemaining)
         return lpBlock->miCurrent;
     const u16 luPick = static_cast<u16>(lpBlock->muCursor +
-        AemsRandom() % luRemaining);
+        iSNDrandom() % luRemaining);
     s32 liResult;
     if (lpBlock->muValueWidth == 1)
     {
@@ -555,7 +529,7 @@ s32 UpdateRandomWeighted(void* apData)
     RandomWeightedBlock* lpBlock = static_cast<RandomWeightedBlock*>(apData);
     if (!lpBlock->miTrigger || lpBlock->miCount <= 0)
         return lpBlock->miCurrent;
-    const u32 luPick = AemsRandom() % 100u;
+    const u32 luPick = iSNDrandom() % 100u;
     u32 luTotal = 0;
     for (s32 liIndex = 0; liIndex < lpBlock->miCount; ++liIndex)
     {
