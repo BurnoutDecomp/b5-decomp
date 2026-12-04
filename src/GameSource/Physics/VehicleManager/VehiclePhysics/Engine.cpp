@@ -237,24 +237,8 @@ namespace
     //   |denom| > epsilon (stru_8208F620) compare into an int and cmpwi/bne to the assert.
     //   The assert text (ARTIST 0x820932B0, Engine.h line 0x8A):
     //   "!RwMathVPU::IsZero(mAttribs.GetGearRatio(mu8CurrentGear) * mAttribs.GetDifferential())".
-    //   STUCK: header-inline in Engine.h (DWARF h:136), needs rw::math::vpu::IsZero(VecFloat, VecFloat)
-    //   (DecFIGS vpu/detail/ps3/ppu/scalar_operation_platform_inline.h), which the tree's rwmath lacks.
+    //   Header-inline in Engine.h (DWARF h:136): the body lives there, over rw::math::vpu::IsZero(VecFloat, VecFloat).
     // ---------------------------------------------------------------------------------------
-    VecFloat Engine::GetMaxWheelAngularVelocity() const
-    {
-        const f32 lfDifferential = mAttribs.GetDifferential().mV.x;
-        const f32 lfGearRatio    = mAttribs.GetGearRatio(static_cast<s32>(mu8CurrentGear)).mV.x;
-        const f32 lfMaxRPM       = mAttribs.GetMaxRPM().mV.x;
-
-        const f32 lfAssertDenom = lfGearRatio * lfDifferential;
-        CGS_ASSERT(lfAssertDenom != 0.0f,
-                   "!RwMathVPU::IsZero(mAttribs.GetGearRatio(mu8CurrentGear) * mAttribs.GetDifferential())");
-
-        const f32 lfDenominator = lfAssertDenom * KF_RADIANS_PER_SEC_TO_RPM;
-        const f32 lfResult      = (lfDenominator != 0.0f) ? (lfMaxRPM / lfDenominator) : 0.0f;
-
-        { const VecFloat lResult(lfResult); return lResult; }
-    }
 
     // ---------------------------------------------------------------------------------------
     // Update  @0x825CB288 -- THE POWERTRAIN TORQUE CORE.  BODIED 2026-08-09 (powertrain wave).

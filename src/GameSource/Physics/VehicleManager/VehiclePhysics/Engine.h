@@ -13,9 +13,14 @@
 #include "types.hpp"
 #include "rw/math/fpu/constants.h"   // rw::math::fpu::PI
 #include "BrnCommonTypes.h"   // Vector4, VecFloat
+#include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT_AT (GetMaxWheelAngularVelocity)
+#include "SDKs/EATech/include/rw/math/vpu/scalar.h"   // rw::math::vpu::IsZero(VecFloat, VecFloat)
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/VehicleAttribs.h"   // VehicleAttribs::EngineAttribs (canonical home)
 
 #include <cstddef>
+
+// ARTIST 0x82093308: the path baked into the header-inline asserts of Engine.h.
+#define BRN_ENGINE_H_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\vehiclephysics\\Engine.h"
 
 namespace BrnPhysics
 {
@@ -96,8 +101,17 @@ namespace Vehicle
         // @0x825CF130: seed the running state from a wheel angular velocity.
         void Reset(VecFloat lfWheelAngularVelocity);                     // h:126
 
-        // @0x825BFDA0: the rev limiter mapped through the current gearing.
-        VecFloat GetMaxWheelAngularVelocity() const;                     // h:136
+        // @0x825BFDA0: the rev limiter mapped through the current gearing. Header-inline in DWARF (Engine.h:136, assert on
+        // Engine.h line 0x8A / 138); ARTIST keeps an out-of-line copy and the callers call it. The assert is IsZero's
+        // !IsZero(gearRatio * differential) (0x825BFDB0..0x825BFE30), the result MaxRPM over the same product times
+        // KR_RADS_TO_RPM (vmulfp128 x2, vrefp + two Newton steps at 0x825BFE60..0x825BFEDC).
+        VecFloat GetMaxWheelAngularVelocity() const                      // h:136
+        {
+            CGS_ASSERT_AT(!rw::math::vpu::IsZero(mAttribs.GetGearRatio(mu8CurrentGear) * mAttribs.GetDifferential()),
+                          "!RwMathVPU::IsZero(mAttribs.GetGearRatio(mu8CurrentGear) * mAttribs.GetDifferential())",
+                          BRN_ENGINE_H_ARTIST_FILE, 0x8A);
+            return mAttribs.GetMaxRPM() / (mAttribs.GetGearRatio(mu8CurrentGear) * KR_RADS_TO_RPM * mAttribs.GetDifferential());
+        }
 
         // `ForceClutch`: AIPhysicsControl::UpdateParams @0x826CE8D8 (0x826CE9B4..0x826CE9D4) forces the
         // clutch-factor lane to 1.0 before every Update: `lvx128 v13, engine+0xB0 ; vrlimi128 v13,
