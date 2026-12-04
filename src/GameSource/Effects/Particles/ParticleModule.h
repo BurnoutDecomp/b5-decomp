@@ -381,7 +381,7 @@ namespace BrnParticle
             f32                           mfWhiteLevel;          // DWARF :606 (guest +0x208)
         };
 
-        ParticleModule();
+        // ParticleModule() is implicit (DWARF h:1051 carries the struct's own line, no body).
 
         // ---- the module lifecycle (ParticleModule_Lifecycle.cpp) ----------------------------
         // X360 0x82294220 -- CgsModule::Module::Construct override (vtable slot 0 on the console).

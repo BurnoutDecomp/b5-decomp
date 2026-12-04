@@ -85,59 +85,59 @@
 
 namespace BrnParticle
 {
-    ParticleModule::ParticleModule()
-    {
-        // Base (ModuleSingleBuffered: both vtables + mInputBuffer/mOutputBuffer's
-        // RWMutexes) is constructed automatically before this body runs.
+    // ParticleModule() is implicit: DWARF ParticleModule.h:1051 declares it with the struct's own line (h:216, the line of
+    // the implicit ~ParticleModule too) and no body, and ARTIST 0x827E2218 only constructs the members (the base module
+    // mutexes, mPropCollisions with its 500 mappings, LionParticleRender, the immediate-mode renderers' vtables, the
+    // sentinel words, the Jobs and the event queue's own unconstructed flag). The invented user constructor re-stored that
+    // flag a second time (MarkUnconstructed).
 
-        // --- mPropCollisions @+0x4270 constructs itself as a member (FX-CRASHVFX 2026-09-25, item 6b):
-        //     the ResourcePtr ctor makes the asm's stores at +0x4270..+0x4288 (the three zero words, the
-        //     redundant re-store of the first, next/prev/this -> self, thread id 0) and the 500
-        //     PropToVFXMaterialMapping ctors make its pair loop over +0x4298..+0x5258. Nothing is stamped
-        //     here by hand any more.
 
-        // mLionRenderer (@+0x5270): its own constructor runs as a member (the X360 chains
-        // BrnParticle::LionParticleRender::LionParticleRender here).
 
-        // --- 4 contained-interface stamps: vtable (left null -- FLAG) + 2 zeros; the
-        //     skids renderer (@+0x9210) constructs itself as the real type -----------
-        // mImmediateModeRenderer is no longer a ContainedInterface placeholder either -- it is
-        // the real CgsGraphics::Im3d, so there are no mpVTable / mu04 / mu08 fields to poke. The
-        // console's off_820CF69C store is part of that object's genuine construction, which
-        // ParticleModule::Prepare now performs through CgsGraphics::Im3d::Construct @0x827FC748.
-        // mWorldTexRenderer is no longer a ContainedInterface placeholder either -- it is the
-        // real BrnGraphics::Im3dTexPlusLighting, so there are no mpVTable / mu04 / mu08 fields
-        // to poke. The console's off_820CEBE0 store is part of that object's genuine
-        // construction, which ParticleModule::Prepare now performs through
-        // Im3dTexPlusLighting::Construct.
-        // mSmokeRenderer is no longer a ContainedInterface placeholder either (2026-09-24,
-        // FX-CRASHVFX) -- it is the real BrnGraphics::Im3dSmokeRenderer, so there are no mpVTable /
-        // mu04 / mu08 fields to poke. The console's off_820CEBE8 store is part of that object's
-        // genuine construction, which ParticleModule::Prepare now performs through
-        // Im3dSmokeRenderer::Construct @0x82295260.
-        // mLionImmediateModeRenderer is no longer a ContainedInterface placeholder -- it is
-        // the real BrnGraphics::LionBlendRenderer (0x1E0 bytes), so there are no mpVTable /
-        // mu04 / mu08 fields to poke. The console's off_820CFA1C store is part of that
-        // object's genuine construction by Im3dBlend::Construct @0x8229B260, which now RUNS
-        // (its four Xenos programs are re-authored as D3D9 in
-        // pc/gcm/renderengine/LionBlendProgramsPC.cpp) -- ParticleModule::Prepare calls it in
-        // the console's own position, so nothing is faked here either.
 
-        // --- sentinel words ------------------------------------------------------
-        // (+0x22190 == 0x7FFFFFFF is mTrailSystem.mFreeEmitters' unconstructed Stack
-        // sentinel -- the inlined Stack<TrailEmitter*,96> ctor, now stamped by
-        // Native::TrailSystem's own constructor.)
-        // Job @+0x249D0 sub-construction DEFERRED (see FLAG).
-        // Job @+0x25700 sub-construction DEFERRED.
-        // The 5 frame-job constructions (@+0x26400, stride 0x350) fall inside the
-        // frame-job opaque placeholder (DEFERRED).
 
-        // The ctor's trailing single-byte store `*(this + 0x27784) = 0` is the inter-thread
-        // event queue's own BaseVariableEventQueue::mbIsConstructed -- the same one-byte
-        // sub-object construction CgsGui::GuiModule's ctor @0x827E54B0 performs on its embedded
-        // queue, which is why MarkUnconstructed() exists. It is NOT a loose bool.
-        mInterThreadEventQueue.MarkUnconstructed();   // +0x27784
-    }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
     // X360 0x82278380. Resolve a handle to its playing-effect slot. The handle's low
     // 7 bits are the slot index (clrlwi r30,handle,25 == handle & 0x7F); that index is

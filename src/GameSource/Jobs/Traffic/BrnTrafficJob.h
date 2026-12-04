@@ -64,7 +64,8 @@ void TrafficJobEntry(EA::Jobs::Param, EA::Jobs::Param, EA::Jobs::Param, EA::Jobs
 struct TrafficJobStub
 {
 public:
-    TrafficJobStub() : mbRunningJob(false), mJob(0) {}
+    // DWARF BrnTrafficJob.h:50 declares no constructor: it is implicit, so ARTIST's TrafficEntityModule constructor
+    // (0x827E48E0..0x827E4914) default-constructs mJob and the request list and writes neither mbRunningJob nor anything else.
     void Construct();                                       // h:55
     void Destruct();                                        // h:59
     // @0x82752CB0 -- wire the embedded job at TrafficJobEntry over a snapshot of lpParams and
