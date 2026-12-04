@@ -82,6 +82,7 @@ namespace BrnPhysics { namespace Deformation { class DeformationInputInterface; 
 // the end of the public section); BrnPhysicsModule.h includes THIS header, so it must not be
 // included back.
 namespace BrnPhysics { class PhysicsModule; }
+namespace BrnGameState { namespace GameStateModuleIO { struct SendCarStatsAction; } }   // ApplyPlayerStats (DWARF h:538)
 
 // Crash-prediction (race-car-vs-world) collaborators -- forward-declared in their real
 // namespaces (homed by their own TUs; HandleCrashPredictionForRaceCarAndWorld only takes/forwards
@@ -1426,11 +1427,9 @@ namespace Vehicle
         // bitset/countdown, the traffic global->physical map). Offsets/constants are asm-proven.
         // ==========================================================================================
 
-        // @0x8259BF00: copy the per-frame player-car stats action into the manager's stats block and
-        // the player car's record. lpSendCarStatsAction points at >=6 floats: [0..3] -> maPlayerCarStats
-        // [0..3]; [4] -> mfShowtimePlayerCarDamageLimit; [5] -> maPlayerCarStats[4] AND the player
-        // record's mfPlayerBoostStrengthStat; (s32)[1] * 0.1f -> mfShowtimePlayerCarStrength.
-        void ApplyPlayerStats(const f32* lpSendCarStatsAction);
+        // @0x8259BF00 (DWARF h:538): copy the player-car stats action into the manager's stats block and
+        // the player car's record (meCarType), with the showtime strength (miCarStrength * 0.1f) and damage limit.
+        void ApplyPlayerStats(const BrnGameState::GameStateModuleIO::SendCarStatsAction* lpSendCarStatsAction);
 
         // @0x825B4DE0: resolve a GLOBAL entity id to a PHYSICS traffic entity id via the
         // global->physical index map. Returns true and writes *lpOutPhysicsEntityId (packed

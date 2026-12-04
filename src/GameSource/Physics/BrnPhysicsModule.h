@@ -414,6 +414,10 @@ namespace Vehicle         { struct VehicleManagerOutputBuffer; } // home BrnVehi
         void HandleGameActions( const BrnGameState::GameStateModuleIO::GameActionQueue* lpGameActionQueue,
                                 PhysicsModuleIO::OutputBuffer* lpOutputBuffer );
 
+        // @0x8259C910 (DWARF BrnPhysicsModuleUpdateFunctions.cpp:1356): HandleGameActions' player-stats arm calls it
+        // (0x825A76BC); assert, then VehicleManager::ApplyPlayerStats.
+        void HandlePlayerStatsUpdate( const BrnGameState::GameStateModuleIO::SendCarStatsAction* lpSendCarStatsAction );
+
         // ---- ADDITIVE 2026-08-10 (create-path wave): the two PostSceneUpdate callees ----
         // @0x825A70C0 (63 insns). The POST-SCENE game-action dispatch -- a second, smaller
         // switch over the same queue than HandleGameActions above: ids 23/34/99 reach

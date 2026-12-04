@@ -11,7 +11,6 @@
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\VehicleManager/BrnVehicleManager.h"
 #include <cstddef>  // offsetof (layout asserts)
-#include <cstring>  // std::memcpy (asm reinterprets a stat word's bit pattern as int / float)
 #define CGS_ARTIST_BRNVEHICLEMANAGERPLAYERSTATS_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnVehicleManager.cpp"
 // BrnPhysics::Vehicle::VehicleManager -- the player-stats / showtime / network / id-lookup surface.
 // This second TU bodies nine X360 functions that are independent of the takedown classifier chain in
@@ -38,10 +37,6 @@ namespace BrnPhysics
 {
 namespace Vehicle
 {
-    // The integer-stat -> showtime-strength scale (X360 flt_82004014). The asm sign-extends
-    // lpSendCarStatsAction[1] as an integer, converts to float, and multiplies by this. The
-    // pseudocode renders the multiplier as the literal 0.1, which is the recovered rodata value.
-    static const f32 KF_STAT_STRENGTH_SCALE = 0.1f;   // X360 flt_82004014 == 0.1f
 
     // EntityId packing: the entity index occupies bits 10..23, the owner/type occupies bits 24..31.
     // Matches the owner-byte tests (HIBYTE == 1 racecar, == 2 traffic) used by GetVehiclePhysi.
@@ -51,64 +46,26 @@ namespace Vehicle
     static const u32 KU_ENTITY_OWNER_TRAFFIC_VEHICLE    = 2;           // HIBYTE == 2
 
     // -------------------------------------------------------------------------------------------
-    // ApplyPlayerStats  @0x8259BF00
-    //
-    // Copies the per-frame player-car stats action (a pointer to >= 6 floats) into the manager's
-    // player-stats block + the player car's record. The X360 layout of the source action:
-    //   [0] -> miCarSpeed                (asm v3[43082] == class +172328)
-    //   [1] -> miCarStrength             (asm v3[43083] == +172332); ALSO, treated as an INTEGER,
-    //          sign-extended and * 0.1f -> mfPlayerStatStrength (asm v3[43080] == +172320)
-    //   [2] -> miCarControl              (asm v3[43084] == +172336)
-    //   [3] -> miCarBoost                (asm v3[43085] == +172340)
-    //   [4] -> mfPlayerStatDamageLimit   (asm v3[43081] == +172324)
-    //   [5] -> meCarType                 (asm v3[43086] == +172344); ALSO into the player car's
-    //          record at in-record +5084 (asm stw r10, 0x1B1C(5216*playerIdx + this)).
-    // The five destinations named here are int32/enum in the DWARF (:997-:1001), which is why the
-    // "treated as an INTEGER" note on [1] was needed -- the whole payload is integers.
+    // ApplyPlayerStats  @0x8259BF00 (DWARF BrnVehicleManager.h:538, `ApplyPlayerStats(const SendCarStatsAction*)`;
+    // its asserts name BrnVehicleManager.h :1632 / :1634): copy the player-car stats action into the manager's
+    // stats block and the player car's record. ARTIST reads mePlayerActiveRaceCarIndex for the range assert and
+    // again for the record index (0x8259BF48 / 0x8259BF84), reads the action's meCarType twice (0x8259BFDC /
+    // 0x8259BFE4), and scales the strength by the .rdata word 0.1f (0x82004014).
     // -------------------------------------------------------------------------------------------
-    void VehicleManager::ApplyPlayerStats(const f32* lpSendCarStatsAction)
+    void VehicleManager::ApplyPlayerStats(const BrnGameState::GameStateModuleIO::SendCarStatsAction* lpSendCarStatsAction)
     {
         CGS_ASSERT_AT(lpSendCarStatsAction != 0, "lpSendCarStatsAction", CGS_ARTIST_FILE, 1632);
-
-        const s32 liPlayerIndex = static_cast<s32>(mePlayerActiveRaceCarIndex);
-        CGS_ASSERT_AT(liPlayerIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT && liPlayerIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID,
+        CGS_ASSERT_AT(( mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT ) && ( mePlayerActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID ),
                    "( mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT ) && ( mePlayerActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID )", CGS_ARTIST_FILE, 1634);
 
-        // The raw stats block (asm writes [0],[1],[2],[3],[5] as WORDS).
-        // the destination used to be modelled as `f32 maPlayerCarStats[5]`.
-        // The DWARF names these `int32_t miCarSpeed/miCarStrength/miCarControl/miCarBoost` +
-        // `BrnResource::ECarType meCarType`, and VehicleManager::Construct proves the types at the
-        // opcode level (it seeds +172320/+172324 with `stfsx` and +172328..+172344 with `stwx`).
-        // The X360 copy is a raw `lwz`/`stw` word move either way, so these stay BIT-PRESERVING
-        // memcpys rather than float->int conversions, which would change the bytes.
-        // FLAG: the `const f32*` parameter type is itself the thing to revisit -- the action's
-        // payload is integers, which is why the strength computation below already had to
-        // bit-reinterpret element [1]. Left alone here so no caller signature moves in a layout wave.
-        std::memcpy(&miCarSpeed,    &lpSendCarStatsAction[0], sizeof(miCarSpeed));
-        std::memcpy(&miCarStrength, &lpSendCarStatsAction[1], sizeof(miCarStrength));
-        std::memcpy(&miCarControl,  &lpSendCarStatsAction[2], sizeof(miCarControl));
-        std::memcpy(&miCarBoost,    &lpSendCarStatsAction[3], sizeof(miCarBoost));
-        std::memcpy(&meCarType,     &lpSendCarStatsAction[5], sizeof(meCarType));
-
-        // NAME + TYPE FIXED 2026-08-03 (VehiclePhysics own-block wave). This used to write a
-        // proposed-name `f32 mfPlayerBoostStrengthStat`. The asm stores the SAME word twice --
-        // `lwz r10,0x14(r30) ; stwx r10,r31,0x2A138` (this class's meCarType, three lines above)
-        // and `lwz r10,0x14(r30) ; stw r10,0x1B1C(r11)` (the record) -- and in-record 5084 is
-        // VehiclePhysics::meCarType, seated with zero slack by that class's own-block closure. So
-        // the record copy is the per-car CAR TYPE, an int, not a float boost stat. The manager-level
-        // sibling in this very function was already correctly named meCarType.
-        maRaceCarVehicles[liPlayerIndex].meCarType = meCarType;   // asm: the same action[5] word
-
-        // The showtime strength: stat [1] taken as a signed INTEGER, converted to float, * 0.1f
-        // (asm extsw -> fcfid -> frsp -> fmuls flt_82004014). The bit pattern of lpSendCarStatsAction[1]
-        // is reinterpreted as an s32 before the integer->float convert.
-        s32 liStatOneAsInt;
-        const f32 lfStatOne = lpSendCarStatsAction[1];
-        std::memcpy(&liStatOneAsInt, &lfStatOne, sizeof(liStatOneAsInt));
-        mfPlayerStatStrength = static_cast<f32>(liStatOneAsInt) * KF_STAT_STRENGTH_SCALE;
-
-        // The showtime damage limit: stat [4] verbatim.
-        mfPlayerStatDamageLimit = lpSendCarStatsAction[4];
+        miCarSpeed = lpSendCarStatsAction->miCarSpeed;
+        miCarStrength = lpSendCarStatsAction->miCarStrength;
+        miCarControl = lpSendCarStatsAction->miCarControl;
+        miCarBoost = lpSendCarStatsAction->miCarBoost;
+        meCarType = lpSendCarStatsAction->meCarType;
+        maRaceCarVehicles[mePlayerActiveRaceCarIndex].meCarType = lpSendCarStatsAction->meCarType;
+        mfPlayerStatStrength = static_cast<f32>(lpSendCarStatsAction->miCarStrength) * 0.1f;
+        mfPlayerStatDamageLimit = lpSendCarStatsAction->mfDamageLimit;
     }
 
     // -------------------------------------------------------------------------------------------
