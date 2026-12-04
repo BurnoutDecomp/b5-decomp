@@ -161,14 +161,25 @@ __forceinline void VecFloat::SetFloat(float v)
     { ::rw::math::vpu::VectorIntrinsic u = { v }; mV = __vspltw(u, 0); };
 }
 
+// DecFIGS vec_float_type_inline.h:158 lists the same union locals as operator float below, but ARTIST's GetFloat sites do not
+// copy the register: SuspensionSpring::SetStiffness 0x8259F318 streams `lfs f1, 0xd0(r1)` from the parameter's home slot, and
+// with the union copy twelve exact functions stop matching (the nine SuspensionSpring setters 0x8259F318..0x825BFCA8,
+// CollisionStateManager::SetCameraInfo 0x8269FFD0, TriangleCacheManager::ProcessUpdateCachedPositionEvents 0x828BE898,
+// rw::collision::GPCylinder::GetIntervals 0x82BAD938). The lane is read in place.
 __forceinline float VecFloat::GetFloat() const
 {
     return mV.v[VectorAxisX];
 }
 
+// DecFIGS vec_float_type_inline.h:176 (locals `float ret` :179 and `VectorIntrinsicUnion vecUnion` :180): the lane is read from a union
+// copy of the register (stvx128 to a slot, lfs from it). ARTIST IntervalList::AddSentinelInterval 0x828B5178 / UpdateObject 0x828B4F10
+// convert each negated Y / Z maximum that way (0x828B5268..0x828B526C), and Engine::Update 0x825CB288 re-stores the VecFloat and
+// reloads the float at every streamed operand.
 __forceinline VecFloat::operator float() const
 {
-    return mV.v[VectorAxisX];
+    float ret;
+    { detail::VectorIntrinsicUnion vecUnion; vecUnion.vector = mV; ret = vecUnion.scalarFloat[(int)(VectorAxisX)]; }
+    return ret;
 }
 
 __forceinline VecFloat &VecFloat::operator =(const float& f)

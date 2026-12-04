@@ -45,15 +45,18 @@ namespace CgsSceneManager
     class Interval
     {
     public:
-        // DecFIGS CgsInterval.h declares the endpoint bounds setter. ARTIST
-        // UpdateObject and AddSentinelInterval both inline these five writes.
-        void SetIntervals(f32 lfXMinMaxInterval, const Vector3 lMinIntervals, const Vector3 lMaxIntervals)
+        // DecFIGS CgsInterval.h:107 declares the endpoint bounds setter as SetIntervals(float32_t, Vector3, Vector3):
+        // both vectors by value and not const, and the header lists no local. ARTIST UpdateObject 0x828B4F10 and
+        // AddSentinelInterval 0x828B5178 both inline these five writes: the Y pair (YMin, then -YMax through the
+        // VecFloat -> float conversion's stack copy), then the Z pair. An earlier body kept the negated Y maximum in a
+        // `const VecFloat` local and took the vectors const; neither is in the header, and with the SDK's union-copy
+        // conversion (vec_float_type_inline.h:176) the local moved UpdateObject / AddSentinelInterval to 80.4 / 88.8.
+        void SetIntervals(f32 lfXMinMaxInterval, Vector3 lMinIntervals, Vector3 lMaxIntervals)
         {
             mfXInterval = lfXMinMaxInterval;
             mfYMinInterval = lMinIntervals.GetY();
-            const VecFloat lMinusYMaxInterval = -lMaxIntervals.GetY();
+            mfMinusYMaxInterval = -lMaxIntervals.GetY();
             mfZMinInterval = lMinIntervals.GetZ();
-            mfMinusYMaxInterval = lMinusYMaxInterval;
             mfMinusZMaxInterval = -lMaxIntervals.GetZ();
         }
 
