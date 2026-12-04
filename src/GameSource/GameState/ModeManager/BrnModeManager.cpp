@@ -45,17 +45,15 @@ namespace BrnGameState
 void ModeManager::PausedUpdate(GameStateModuleIO::OutputBuffer* lpOutputBuffer)
 {
     CGS_ASSERT_AT(lpOutputBuffer != 0, "lpOutput", CGS_ARTIST_FILE, 1019);
-    GameStateModuleIO::GameModeOutputInterface* const lpModeOutput =
+    GameStateModuleIO::GameModeOutputInterface* lpGameModeOutputInterface =   // DWARF BrnModeManager.cpp:865
         lpOutputBuffer->GetGameModeOutputInterface();
-    lpModeOutput->miCurrentGameModeType = meCurrentGameModeType;
-    lpModeOutput->miPreviousGameModeType = mePreviousGameModeType;
-    lpModeOutput->miCurrentGameModeState = mpCurrentGameMode != 0
-        ? mpCurrentGameMode->GetCurrentState() : -1;
-    lpModeOutput->miPreviousGameModeState = mePreviousGameModeState;
+    lpGameModeOutputInterface->GetCurrentState()->SetGameModeType(meCurrentGameModeType);
+    lpGameModeOutputInterface->GetPreviousState()->SetGameModeType(mePreviousGameModeType);
+    lpGameModeOutputInterface->GetCurrentState()->SetGameModeState(GetCurrentGameModeState());
+    lpGameModeOutputInterface->GetPreviousState()->SetGameModeState(mePreviousGameModeState);
 
     mePreviousGameModeType = meCurrentGameModeType;
-    mePreviousGameModeState = static_cast<GameStateModuleIO::EGameModeState>(
-        mpCurrentGameMode != 0 ? mpCurrentGameMode->GetCurrentState() : -1);
+    mePreviousGameModeState = GetCurrentGameModeState();
     if (mpCurrentGameMode != 0 && mpCurrentGameMode->HasFinished())
         ExitCurrentMode(lpOutputBuffer, mbHasAborted,
                         static_cast<GameStateModuleIO::EGameModeType>(18));
@@ -818,22 +816,6 @@ bool ModeManager::IsInPreEvent() const
         return false;
     }
     return (!IsInProgress() && !IsInPostEvent());
-}
-
-// The mode's live state word (X360 mode+0x28 == GameMode::meCurrentState, the same word all three
-// predicates above read). [!] PROVISIONAL null arm: the console has no out-of-line copy of this
-// accessor either, so which value it answers with no current mode is not recovered. E_GMS_INVALID
-// (-1) is used because it is the enum's own "no state" member and because GameMode::meCurrentState
-// itself idles at -1 (BrnGameMode.h:164) -- the same answer a freshly-constructed mode gives. It is
-// NOT a placeholder zero: E_GMS_COUNTDOWN is 0, and answering that with no mode running would be a
-// real lie.
-GameStateModuleIO::EGameModeState ModeManager::GetCurrentGameModeState() const
-{
-    if (mpCurrentGameMode == 0)
-    {
-        return GameStateModuleIO::E_GMS_INVALID;
-    }
-    return static_cast<GameStateModuleIO::EGameModeState>(mpCurrentGameMode->GetCurrentState());
 }
 
 // ============================================================================================
@@ -7924,18 +7906,13 @@ ModeManager::PreWorldUpdate(GameStateModuleIO::OutputBuffer*              lpOutp
     {
         GameStateModuleIO::GameModeOutputInterface* lpGameModeOut =
             lpOutputBuffer->GetGameModeOutputInterface();
-        lpGameModeOut->miPreviousGameModeType  = static_cast<s32>(mePreviousGameModeType);
-        lpGameModeOut->miPreviousGameModeState = static_cast<s32>(mePreviousGameModeState);
-        lpGameModeOut->miCurrentGameModeType   = static_cast<s32>(meCurrentGameModeType);
-        lpGameModeOut->miCurrentGameModeState  = (mpCurrentGameMode != NULL)
-            ? static_cast<s32>(mpCurrentGameMode->GetCurrentState())
-            : -1;
+        lpGameModeOut->GetPreviousState()->SetGameModeType(mePreviousGameModeType);
+        lpGameModeOut->GetPreviousState()->SetGameModeState(mePreviousGameModeState);
+        lpGameModeOut->GetCurrentState()->SetGameModeType(meCurrentGameModeType);
+        lpGameModeOut->GetCurrentState()->SetGameModeState(GetCurrentGameModeState());
     }
     mePreviousGameModeType  = meCurrentGameModeType;
-    mePreviousGameModeState = (mpCurrentGameMode != NULL)
-                                  ? static_cast<GameStateModuleIO::EGameModeState>(
-                                        mpCurrentGameMode->GetCurrentState())
-                                  : GameStateModuleIO::E_GMS_INVALID;
+    mePreviousGameModeState = GetCurrentGameModeState();
 
     // ==============================================================================================
     // [DIAG] NOT IN THE X360 BINARY -- the GameAction-queue PEAK WATERMARK rung.

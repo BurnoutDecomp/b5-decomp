@@ -394,7 +394,17 @@ public:
     bool IsInProgress() const;                                     // DWARF :188
     bool IsInPreEvent() const;                                     // DWARF :192
     bool IsInPostEvent() const;                                    // DWARF :196 / X360 0x823113D0  (BODIED, BrnModeManager.cpp)
-    GameStateModuleIO::EGameModeState GetCurrentGameModeState() const;                                      // DWARF :227
+    // DWARF :227, header-inline: ARTIST holds no symbol for it and PausedUpdate 0x82350DE0 inlines it twice.
+    // [!] PROVISIONAL null arm: which value it answers with no current mode is not recovered; E_GMS_INVALID (-1) is the
+    // enum's own "no state" member (both inlined sites load -1 for it).
+    GameStateModuleIO::EGameModeState GetCurrentGameModeState() const
+    {
+        if (mpCurrentGameMode == 0)
+        {
+            return GameStateModuleIO::E_GMS_INVALID;
+        }
+        return static_cast<GameStateModuleIO::EGameModeState>(mpCurrentGameMode->GetCurrentState());
+    }
     u32  GetRoadRageTakedownTarget();                              // DWARF :587 / X360 0x82327518
     s32  GetNumberOfCarsInFlyby();                                 // DWARF :444 / X360 0x82311E38
     // DWARF :847 / :429, header-inline (ARTIST holds no standalone copy of either; IntroState::Update

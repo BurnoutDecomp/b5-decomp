@@ -112,10 +112,10 @@ namespace BrnReplays
         // handle/state, and construct the embedded relocator.
         void Construct();
 
-        // Append a frunk's worth of 64 KiB blocks (a4 bytes, multiple of 64 KiB)
-        // from buffer la3 at on-disk offset la2. Returns true on success, false if the pool is
+        // Append a frunk's worth of 64 KiB blocks (liDataSize bytes, multiple of 64 KiB)
+        // from lpData at on-disk offset liFilePosition. Returns true on success, false if the pool is
         // full. Called by BrnReplays::WriteStream::AddFrunk.
-        bool AddBlock(s32 la2Offset, const u8* lpData, s32 la4Size);
+        bool AddBlock(s32 liFilePosition, const u8* lpData, s32 liDataSize);
 
         // Pop a free global-block index off the free-list (asserts free>0).
         s32 AllocateGlobalBlock();

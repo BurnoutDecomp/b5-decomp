@@ -23,44 +23,14 @@
 //   ReadKeyFrame      @0x82653608   WriteKeyFrame@0x826594E8   ReadUpdateFrame @0x826536C0
 //   WriteUpdateFrame  @0x826595D0
 //
-// The static-layout record TYPES are not recovered; sub-records are reached by attested byte
-// offsets (KU_* on SoundSerialiserStaticLayout). Only the count words + the 80-byte traffic
-// record get named surface. GROW into named fields if a DWARF layout is recovered.
+// There is no DWARF for this class (the PS3 build has no sound serialiser): the static layout's
+// collision and scrape arrays are the sound module's OutputCollision / ScrapeInfo, and its two frames
+// are SoundSerialiserFrame (BrnReplaySoundSerialiserFrame.h), whose entities are DWARF's
+// TrafficSoundEntity. The names that are not DWARF's are marked PROVISIONAL where they are declared.
 // ============================================================================
 
 namespace BrnReplays
 {
-    // Opaque 16-byte position vector, passed by value into AddScrape (X360 receives it in a
-    // vector register). Held as a raw byte block; no lane layout is asserted.
-    struct CGS_ALIGN(16) SoundVec128
-    {
-        u8 mau8[16];
-    };
-
-    // The 80-byte (0x50) traffic-entity record (AddTrafficEntity @0x82695B88 stride). Only the
-    // fields the delta path (WriteUpdateFrame) reads by name are decoded; the rest is a byte tail.
-    struct SoundSerialiserTrafficEntityRecord
-    {
-        u8  maHead[0x40];   // +0x00 (quat+pos transform + leading state; opaque here)
-        u32 muId;           // +0x40 identity word (match key / Write ,4)
-        f32 mfField44;      // +0x44 float (Read/Write(f32&))
-        u16 muField48;      // +0x48 half (Write ,2)
-        u8  maTail[6];      // +0x4A .. +0x4F : flags + trailing byte
-    };                      // sizeof == 0x50 (80)
-
-    // The 12-byte per-traffic-entity state record that follows the six 80-byte records in a frame
-    // (frame +0x1E0, so +0xC10 in the static layout). Read decodes one packed byte into the five
-    // flags and then the float (ARTIST SoundSerialiser::Read 0x82659438..0x8265947C); Write packs
-    // them back (0x8265C118..0x8265C1A0); AddTrafficEntity 0x82695B88 zeroes the float (+8).
-    // PROVISIONAL NAME: no DWARF/PS3/SDK name found for the type or its members; ARTIST 0x82659438.
-    struct SoundSerialiserTrafficEntityState
-    {
-        bool mabFlags[4];   // +0x00 .. +0x03 (bits 0..3 of the packed byte)
-        bool mbFlag4;       // +0x04 (bit 4)
-        u8   mu8Pad[3];     // +0x05 .. +0x07
-        f32  mfValue;       // +0x08
-    };                      // sizeof == 0xC (12)
-
     class SoundSerialiser : public BaseSerialiser
     {
     public:
@@ -76,7 +46,7 @@ namespace BrnReplays
         // The count guards test `> N` (unsigned), i.e. valid range [0, N]. The rodata assert
         // strings name SoundSerialiserStaticLayout::KI_MAX_COLLISIONS/KI_MAX_SCRAPES and
         // SoundSerialiserFrame::KI_MAX_TRAFFIC_ENTITIES; the comparison values are 8 / 4 / 6.
-        static const u32 KU_MAX_TRAFFIC_ENTITIES = 6;
+
 
         // @0x82682340 -- returns the static-layout buffer, asserting it is big enough.
         SoundSerialiserStaticLayout* GetStaticLayout();
@@ -87,11 +57,11 @@ namespace BrnReplays
 
         // @0x82695AC8 / @0x826959B8 / @0x82695B88 -- record one event into the static layout.
         SoundSerialiserStaticLayout* AddCollision(const void* lpCollision);
-        SoundSerialiserStaticLayout* AddScrape(const void* lpScrape, SoundVec128 lvPosition);
-        SoundSerialiserStaticLayout* AddTrafficEntity(const void* lpEntity);
+        SoundSerialiserStaticLayout* AddScrape(const BrnSound::Logic::Collision::ScrapeInfo& lrScrape, ::Vector3 lvPosition);
+        SoundSerialiserStaticLayout* AddTrafficEntity(const BrnTraffic::BrnTrafficIO::TrafficSoundEntity& lrEntity);
 
-        // @0x82682488 -- find the 12-byte per-entity record for a recorded traffic id.
-        void* GetTrafficEnt(u32 luEntityId);
+        // @0x82682488 -- find the per-entity state record for a recorded traffic id.
+        SoundSerialiserTrafficEntityState* GetTrafficEnt(u32 luEntityId);
 
         // The frame-level Read/Write below overload the base's byte-transfer Read(void*,s32) /
         // Write(const void*,s32); re-expose those so the frame bodies can call both by name.
@@ -107,13 +77,13 @@ namespace BrnReplays
         void ReadAsQuatPos(void* lpTransform);
         void WriteAsQuatPos(const void* lpTransform);
 
-        // @0x82653608 / @0x826594E8 -- playback / record one 80-byte key-frame record.
-        void ReadKeyFrame(u8* lpKeyFrame);
-        void WriteKeyFrame(u8* lpKeyFrame);
+        // @0x82653608 / @0x826594E8 -- playback / record one traffic entity key-frame record.
+        void ReadKeyFrame(BrnTraffic::BrnTrafficIO::TrafficSoundEntity* lpEntity);
+        void WriteKeyFrame(BrnTraffic::BrnTrafficIO::TrafficSoundEntity* lpEntity);
 
         // @0x826536C0 / @0x826595D0 -- playback / record one delta update frame.
-        void ReadUpdateFrame(s32 liIndex, u8* lpCurrent, u8* lpPrevious);
-        s32  WriteUpdateFrame(s32 liIndex, u8* lpCurrent, u8* lpPrevious);
+        void ReadUpdateFrame(s32 liIndex, SoundSerialiserFrame* lpCurrent, SoundSerialiserFrame* lpPrevious);
+        s32  WriteUpdateFrame(s32 liIndex, SoundSerialiserFrame* lpCurrentFrame, SoundSerialiserFrame* lpKeyFrame);
 
     private:
         // this+0x5C (the FIRST derived member -- BaseSerialiser's tail bools end at +0x5B).

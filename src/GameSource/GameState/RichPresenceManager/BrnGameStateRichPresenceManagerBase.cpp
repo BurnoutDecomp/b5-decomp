@@ -25,9 +25,10 @@ namespace BrnGameState
 {
 namespace
 {
-    // Construct's two perfmon registrations: page 5, 1.0 ms budget, scaled.
+    // Construct's two perfmon registrations: page 5, a 1.0 ms budget. The budget is a plain literal
+    // (ARTIST holds the pooled 1.0f, 0x82001C98, in f31 across both AddMonitor calls: 0x8235A488), not a named
+    // const the XDK would reload from its own .rdata symbol before each call.
     const CgsDev::PerfMonCpuPage KE_RICH_PRESENCE_PM_PAGE = CgsDev::E_PMP_5;
-    const f32    KF_RICH_PRESENCE_PM_BUDGET_MS  = 1.0f;
 
     // X360 sentinel stored into meSetLobbyType / meLobbyType to mark "no lobby type set yet". It sits
     // one past the last EGameModeType enumerator (E_MODE_COUNT == 17), i.e. an out-of-band invalid mode.
@@ -75,7 +76,7 @@ void RichPresenceManagerBase::Construct(GameStateModule* lpGameStateModule,
     mpModeManager        = lpModeManager;
     // The ScoringSystem is embedded by value inside the ModeManager (X360 pModeManager + 0xDB0);
     // GetScoringSystem() is the named accessor for that embedded sub-object.
-    mpScoringSystem      = lpModeManager ? lpModeManager->GetScoringSystem() : 0;
+    mpScoringSystem      = lpModeManager->GetScoringSystem();   // no null test: ARTIST adds +0xDB0 unconditionally (0x8235A370)
 
     CGS_ASSERT_AT(mpGameStateModule, "mpGameStateModule", CGS_ARTIST_FILE, 89);
     CGS_ASSERT_AT(mpNetworkRoundManager, "mpNetworkRoundManager", CGS_ARTIST_FILE, 90);
@@ -92,10 +93,10 @@ void RichPresenceManagerBase::Construct(GameStateModule* lpGameStateModule,
 
     miUpdatePM = CgsDev::PerfMonCpu::AddMonitor("Rich presence update",
                                                 KE_RICH_PRESENCE_PM_PAGE, false,
-                                                KF_RICH_PRESENCE_PM_BUDGET_MS, true);
+                                                1.0f, true);
     miDistrictChangePM = CgsDev::PerfMonCpu::AddMonitor("District change",
                                                         KE_RICH_PRESENCE_PM_PAGE, false,
-                                                        KF_RICH_PRESENCE_PM_BUDGET_MS, true);
+                                                        1.0f, true);
 }
 
 // X360 0x8235A4C8. Re-seed all the cached / sentinel fields for a fresh round, then assert the four

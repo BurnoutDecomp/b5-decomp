@@ -687,7 +687,9 @@ public:
     // BrnProfile.cpp. These were named by already-committed callers and are preserved here
     // verbatim. The full member layout above now backs every offset they reach.
     // ------------------------------------------------------------------------
-    void ClearTrainingFlags();
+    // DWARF BrnProfile.h:971 (the next member is :975): header-inline, ARTIST holds no symbol and
+    // TrainingManager::DEBUG_ClearTrainingFlags 0x82366050 stores the four zero doublewords itself.
+    void ClearTrainingFlags() { maHasPlayerSeenTraining.UnSetAll(); }
     bool HasPlayerSeenTrainingType(ETrainingType leTrainingType) const;
     void SetTrainingAlreadySeen(ETrainingType leTrainingType);   // 0x82361B20 (body in BrnProfile.cpp)
 

@@ -184,12 +184,13 @@ namespace BrnGameState
         return true;
     }
 
-    // X360 0x823594E0. Clear() every slot (the console's u16 loop counter is an artifact).
+    // X360 0x823594E0. Clear() every slot, counted by the u16 DWARF local luContact (BrnTakedownManager.cpp:113);
+    // the 16-bit counter keeps the XDK from strength-reducing the slot address (ARTIST 0x823594FC..0x82359518).
     void TakedownManager::ClearRaceCarData()
     {
-        for (s32 li = 0; li < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++li)
+        for (u16 luContact = 0; luContact < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++luContact)
         {
-            maRaceCarData[li].Clear();
+            maRaceCarData[luContact].Clear();
         }
     }
 

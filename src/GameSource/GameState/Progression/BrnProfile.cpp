@@ -528,16 +528,9 @@ f32 Profile::GetInCarTimePlayed() const
     return mfInCarTimePlayed;
 }
 
-// ====================================================================================
-// [tut-ticker] Profile::ClearTrainingFlags
-// DEBUG-only reset of the whole 256-bit training bit array. The X360 inlines it into
+// [tut-ticker] Profile::ClearTrainingFlags is header-inline (BrnProfile.h): the X360 inlines it into
 // TrainingManager::DEBUG_ClearTrainingFlags @0x82366050 as four zero `std`s over
 // profile+117952..117983 (v8[14744..14747] = 0); no out-of-line symbol exists.
-// ====================================================================================
-void Profile::ClearTrainingFlags()
-{
-    maHasPlayerSeenTraining = CgsContainers::BitArray<256u>();
-}
 
 // ====================================================================================
 // ⭐ [tut-ticker] Profile::HasPlayerSeenTrainingType  @ 0x8231C878

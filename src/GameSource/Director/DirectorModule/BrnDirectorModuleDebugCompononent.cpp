@@ -307,12 +307,13 @@ void DebugComponent::LoadPlaylists(void* lpUserData)
 // Create a new ICE take named "New Take" and open the in-game ICE editor on it.
 void DebugComponent::StartEditor(void* lpUserData)
 {
-    DebugComponent* lpThis      = static_cast<DebugComponent*>(lpUserData);
-    ICEWrapper&     lrICEWrapper = lpThis->mpDirectorModule->GetMainDirector().GetICEWrapper();
+    DebugComponent* lpThis = static_cast<DebugComponent*>(lpUserData);
 
-    ICE::ICETakeData* lpTakeData = lrICEWrapper.GetAuthor().CreateNewTake("New Take", -1);
+    // No ICEWrapper reference is held: ARTIST reloads the director module's wrapper for the EditorOn call
+    // (lwz 0xC(r31) at 0x821F70A4 and again at 0x821F70E0).
+    ICE::ICETakeData* lpTakeData = lpThis->mpDirectorModule->GetMainDirector().GetICEWrapper().GetAuthor().CreateNewTake("New Take", -1);
     CGS_ASSERT_AT(lpTakeData, "lpTakeData", CGS_ARTIST_FILE, 503);
-    lrICEWrapper.EditorOn(lpTakeData);
+    lpThis->mpDirectorModule->GetMainDirector().GetICEWrapper().EditorOn(lpTakeData);
 }
 
 } // namespace BrnDirector

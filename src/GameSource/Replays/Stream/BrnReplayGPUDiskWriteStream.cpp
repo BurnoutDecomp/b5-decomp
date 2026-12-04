@@ -84,31 +84,41 @@ namespace BrnReplays
     }
 
     // =====================================================================================
-    // AddBlock -- queue la4Size bytes (a multiple of 64 KiB) of frunk data from
-    // lpData at on-disk offset la2Offset into the primary ring. Returns false if the pool is
-    // full. Called by BrnReplays::WriteStream::AddFrunk.
+    // AddBlock -- queue liDataSize bytes (a multiple of 64 KiB) of frunk data from
+    // lpData at on-disk offset liFilePosition into the primary ring. Returns false if the pool is
+    // full. Called by BrnReplays::WriteStream::AddFrunk. The parameter and the two block-count locals
+    // carry the names DWARF gives the sibling DiskWriteStream::AddBlock (BrnReplayDiskWriteStream.h:123,
+    // .cpp:325 / :326).
     // =====================================================================================
-    bool GPUDiskWriteStream::AddBlock(s32 la2Offset, const u8* lpData, s32 la4Size)
+    bool GPUDiskWriteStream::AddBlock(s32 liFilePosition, const u8* lpData, s32 liDataSize)
     {
         RTL_CRITICAL_SECTION* lpLock = &mLock.mCriticalSection;
         RtlEnterCriticalSection(lpLock);
 
-        CGS_ASSERT_STREAM_AT((la4Size % KI_BLOCK_SIZE) == 0, "Data size must be a multiple of " << KI_BLOCK_SIZE << "\n",
+        CGS_ASSERT_STREAM_AT((liDataSize % KI_BLOCK_SIZE) == 0, "Data size must be a multiple of " << KI_BLOCK_SIZE << "\n",
                              CGS_ARTIST_FILE, 207);
 
         // The frunk must start with the "frk" magic (ARTIST 0x8265C440: the inlined byte compare of memcmp over 3 bytes).
         CGS_ASSERT_STREAM_AT(std::memcmp(lpData, "frk", 3) == 0, "Attempting to add invalid frunk\n", CGS_ARTIST_FILE, 208);
 
-        s32 liNumBlocks = la4Size / KI_BLOCK_SIZE;
+        s32 liBlocksNeeded = liDataSize / KI_BLOCK_SIZE;
+        s32 liBlocksAvailable = miNumGlobalBlocks - miBlocksInPrimary;
 
-        // Reject if it would overflow the pool or the free budget.
-        if (liNumBlocks > (miNumGlobalBlocks - miBlocksInPrimary) || liNumBlocks > miGlobalBlocksFree)
+        // Reject if it would overflow the pool or the free budget. ARTIST lays the two rejections out as
+        // separate statements: the first one's unlock-and-return sits right after its test and the
+        // second jumps back to it (0x8265C4FC / 0x8265C500 / 0x8265C51C), as with two `if (...) return`s.
+        if (liBlocksNeeded > liBlocksAvailable)
+        {
+            RtlLeaveCriticalSection(lpLock);
+            return false;
+        }
+        if (liBlocksNeeded > miGlobalBlocksFree)
         {
             RtlLeaveCriticalSection(lpLock);
             return false;
         }
 
-        for (s32 li = 0; li < liNumBlocks; ++li)
+        for (s32 li = 0; li < liBlocksNeeded; ++li)
         {
             s32          liGlobalBlock = AllocateGlobalBlock();
             GlobalBlock& lGlobal       = maGlobalBlocks[liGlobalBlock];
@@ -117,14 +127,14 @@ namespace BrnReplays
             CGS_ASSERT_AT(lLocalBlock.miGlobalBlockIndex == KI_INVALID_BLOCK,
                        "lLocalBlock.miGlobalBlockIndex == -1", CGS_ARTIST_FILE, 235);
 
-            lGlobal.miOffset            = la2Offset;
+            lGlobal.miOffset            = liFilePosition;
             lGlobal.miStatus            = KI_STATUS_PRIMARY;
             lGlobal.miPrimaryLocalIndex = miPrimaryWriteIndex;
             lLocalBlock.miGlobalBlockIndex = liGlobalBlock;
 
             std::memcpy(mpPrimaryData + lLocalBlock.miOffset, lpData, KI_BLOCK_SIZE);
 
-            la2Offset += KI_BLOCK_SIZE;
+            liFilePosition += KI_BLOCK_SIZE;
             lGlobal.maFrunk[0] = lpData[0];
             lGlobal.maFrunk[1] = lpData[1];
             lGlobal.maFrunk[2] = lpData[2];

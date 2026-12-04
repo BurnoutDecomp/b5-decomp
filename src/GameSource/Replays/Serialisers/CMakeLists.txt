@@ -12,7 +12,6 @@ target_sources(${PROJECT_NAME}
         BrnReplayPropSerialiserFrame_serialise.cpp
         BrnReplayRaceCarEntitySerialiser.cpp
         BrnReplaySoundSerialiser.cpp
-        BrnReplaySoundSerialiserFrame.cpp
         BrnReplaySoundSerialiserStaticLayout.cpp
         BrnReplayTrafficEntitySerialiser.cpp
         BrnReplayTrafficSerialiserFrame.cpp

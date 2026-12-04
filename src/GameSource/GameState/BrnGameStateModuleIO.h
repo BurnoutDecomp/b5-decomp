@@ -266,12 +266,35 @@ namespace GameStateModuleIO
     // RootInputBuffer::mGameModeInterface (its own same-layout record). Four 4-byte enum words:
     // EGameModeType / EGameModeState values stored as s32 so the record is 16 bytes by
     // construction on the host.
+    //
+    // DWARF BrnGameStateSharedIO.h:596: two State records (previous first, then current), each a mode type and a
+    // mode state, reached through GetPreviousState() / GetCurrentState(); the accessors and the State setters
+    // are header-inline (h:603..:637, ARTIST holds no symbol for any of them: PausedUpdate 0x82350DE0 stores
+    // +8 / +0 / +0xC / +4 in place).
     struct GameModeOutputInterface
     {
-        s32 miPreviousGameModeType;    // +0   EGameModeType
-        s32 miPreviousGameModeState;   // +4   EGameModeState
-        s32 miCurrentGameModeType;     // +8   EGameModeType
-        s32 miCurrentGameModeState;    // +12  EGameModeState, or -1 with no current mode
+        struct State
+        {
+            // BrnGameStateSharedIO.h:606 .. :617 (Construct, :603, is declared in DWARF and called by nothing
+            // recovered: not written here)
+            EGameModeType         GetGameModeType() const { return meGameModeType; }
+            EGameModeState        GetGameModeState() const { return meGameModeState; }
+            void                  SetGameModeType(EGameModeType leGameModeType) { meGameModeType = leGameModeType; }
+            void                  SetGameModeState(EGameModeState leGameModeState) { meGameModeState = leGameModeState; }
+
+        private:
+            EGameModeType         meGameModeType;     // :620
+            EGameModeState        meGameModeState;    // :621
+        };
+
+        const State*              GetPreviousState() const { return &mPreviousState; }
+        State*                    GetPreviousState() { return &mPreviousState; }
+        const State*              GetCurrentState() const { return &mCurrentState; }
+        State*                    GetCurrentState() { return &mCurrentState; }
+
+    private:
+        State                     mPreviousState;     // +0  (:640)
+        State                     mCurrentState;      // +8  (:641)
     };
 
     // OutputBuffer +169068. The console's OutputBuffer::Construct runs

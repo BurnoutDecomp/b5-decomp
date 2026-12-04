@@ -329,15 +329,15 @@ namespace BrnGameState
     // ------------------------------------------------------------------------
     void CrashModeScoring::DealWithHitOverheadSign()
     {
-        if (mfTimeSinceLastHitOverheadSign < 1.0f)
-        {
-            mfTimeSinceLastEvent = 0.0f;
-        }
-        else
+        if (mfTimeSinceLastHitOverheadSign >= 1.0f)
         {
             miBaseScore += KI_SCORE_BONUS_PER_OVERHEAD_SIGN;
             mfTimeSinceLastHitOverheadSign = 0.0f;
             mfTimeSinceLastEvent           = 0.0f;
+        }
+        else
+        {
+            mfTimeSinceLastEvent = 0.0f;
         }
     }
 
