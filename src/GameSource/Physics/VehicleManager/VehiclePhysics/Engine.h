@@ -26,15 +26,21 @@ namespace Vehicle
     typedef VehicleAttribs::EngineAttribs EngineAttribs;
 
     // DWARF Engine.h:33..:38 (header constants). ARTIST holds the three scalars in memory (.data
-    // 0x82F2A3E0 = 9.5493 = 60 / (2 pi); the reciprocal and the idle RPM are loaded by the splat
-    // initialisers 0x82C5B0C8 / 0x82C5C0xx) and the three splats as VecFloat objects the code reloads
-    // with lvx128 (KVR_RADS_TO_RPM = unk_82FB9110, read by Engine::ComputeGear / Reset).
+    // 0x82F2A3E0 = 4118C9EB = 9.5493 = 60 / (2 pi); the reciprocal is divided at start-up by 0x82C5B0A8
+    // into 0x82FB9148, 3DD67750) and the three splats as VecFloat objects the code reloads with lvx128
+    // (KVR_RADS_TO_RPM = unk_82FB9110, read by Engine::ComputeGear / Reset).
+    //
+    // The values are written as the image's own numbers, not as `1.0f / KR_RADS_TO_RPM` /
+    // `VecFloat(KR_RADS_TO_RPM)`: every translation unit that includes this header (1,000+) gets these
+    // objects, and an initializer that names another const object changes the XDK's code for unrelated
+    // functions of those units (CgsSceneManager's InSceneUpdateInterface::AddVolumeInstance 0x822CB650
+    // moves from exact to 92.1 with the named form; with literals it stays exact).
     const f32      KR_RADS_TO_RPM = 9.54929638f;                 // h:33
-    const f32      KR_RPM_TO_RADS = 1.0f / KR_RADS_TO_RPM;       // h:34
+    const f32      KR_RPM_TO_RADS = 0.104719758f;                // h:34, 1.0f / KR_RADS_TO_RPM
     const f32      KF_IDLE_RPM    = 1000.0f;                     // h:35, flt_82009E10
-    const VecFloat KVR_RADS_TO_RPM(KR_RADS_TO_RPM);              // h:36
-    const VecFloat KVR_RPM_TO_RADS(KR_RPM_TO_RADS);              // h:37
-    const VecFloat KVF_IDLE_RPM(KF_IDLE_RPM);                    // h:38
+    const VecFloat KVR_RADS_TO_RPM(9.54929638f);                 // h:36
+    const VecFloat KVR_RPM_TO_RADS(0.104719758f);                // h:37
+    const VecFloat KVF_IDLE_RPM(1000.0f);                        // h:38
 
     class Engine
     {
