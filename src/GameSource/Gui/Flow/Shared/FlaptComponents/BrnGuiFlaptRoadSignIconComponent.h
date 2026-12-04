@@ -131,6 +131,7 @@ namespace BrnGui
 
     private:
         static const char* KAPC_SIGN_COLOURS[4];   // DWARF BrnGuiFlaptRoadSignIconComponent.cpp:31
+        static Vector4 KAV4_SIGN_TEXT_COLOURS[4];  // DWARF cpp:39, declared at h:163 (ARTIST 0x82FB29A0, filled by the thunk 0x82C50BC8)
     };
 }
 

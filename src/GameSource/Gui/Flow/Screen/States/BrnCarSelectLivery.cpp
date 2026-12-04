@@ -21,6 +21,8 @@
 // chain this screen closes.
 // ===================================================================================
 #include "GameSource/Gui/Flow/Screen/States/BrnCarSelectLivery.h"
+#include "GameSource/Gui/BrnGuiDemangledEventTypes.h"   // GuiEventTickerClearMessages / GuiEventTickerCustomMessage
+#include "GameShared/GameClasses/Gui/CgsGuiEventTypeDefs.h"   // CgsGui::GuiEventControllerInputPressed
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnCarSelectLivery.cpp"
 // Two asserts below carry the base screen's file (ARTIST FireAssert 0x824C8174 / HandleCarInfoResponseEvent).
 #define CGS_ARTIST_CARSELECTMAIN_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnCarSelectMain.cpp"
@@ -91,11 +93,6 @@ namespace BrnGui
 
         // ---- in-queue payload views (the queue delivers the header-stripped payload) ----
 
-        // Event 82 (online countdown time): one float at +0x00.
-        struct GuiCountdownTimePayload : public CgsModule::Event
-        {
-            f32 mfTimeLeft;   // +0x00
-        };
     }
 
     // ================================================================================
@@ -275,7 +272,7 @@ namespace BrnGui
 
             case KI_EVENT_COUNTDOWN_TIME:
                 mOnlineCountdown.SetTimeLeft(
-                    reinterpret_cast<const GuiCountdownTimePayload*>(lpEvent)->mfTimeLeft);
+                    reinterpret_cast<const GuiCarSelectOnlineTimeLeftEvent*>(lpEvent)->mfTimeLeft);
                 break;
 
             case KI_EVENT_LOBBY_PLAYER_LIST:
@@ -632,60 +629,8 @@ namespace BrnGui
                 : muPaintFinishIndex(0), muColourIndex(0) {}
         };
 
-        // The "clear the ticker" command: { 2, 536, 12, u8 1, u8 0 }, channel 40, 16 bytes.
-        // Same record BrnCarSelectVehicle_Input.cpp builds; kept TU-local for the same reason
-        // (the type's canonical home is mutually exclusive with BrnGuiEventTypeDefs.h).
-        struct GuiTickerFlagsWire536 : public CgsGui::GuiEvent<536>
-        {
-            u8 mbFlagA;   // +0x0C
-            u8 mbFlagB;   // +0x0D
-            GuiTickerFlagsWire536()
-                : mbFlagA(1), mbFlagB(0) {}
-        };
 
-        // The 0x818-byte custom ticker message, layout recovered from
-        // BrnGui::GuiEventTickerCustomMessage::AddString @0x823A6940 (its asserts bake
-        // BrnGuiEventTypeDefs.h:390/391/392). Same TU-local model as the sibling screen's.
-        struct GuiTickerCustomMessagePayload
-        {
 
-            s32  maiStringTypes[KI_MAX_NUM_STRINGS];                       // +0x000
-            char maacStrings[KI_MAX_NUM_STRINGS][KI_MAX_STRING_LENGTH];    // +0x010
-            s8   mi8NumStrings;                                            // +0x810
-            u8   maFlags[4];                                               // +0x811
-            u8   maPad815[3];                                              // +0x815
-
-            void AddString(const char* lpString, s32 liType)
-            {
-                CGS_ASSERT(mi8NumStrings >= 0, "mi8NumStrings >= 0");                   // h:390
-                CGS_ASSERT(mi8NumStrings < KI_MAX_NUM_STRINGS,
-                           "mi8NumStrings < KI_MAX_NUM_STRINGS");                       // h:391
-                CGS_ASSERT(lpString != 0, "lpString");                                  // h:392
-
-                std::strncpy(maacStrings[mi8NumStrings], lpString,
-                             static_cast<size_t>(KI_MAX_STRING_LENGTH));
-                maiStringTypes[mi8NumStrings] = liType;
-                ++mi8NumStrings;
-            }
-        };
-
-        // { 0x818, 537, 12, <the message> }, channel 40, 0x824 bytes.
-        struct GuiTickerCustomMessageWire : public CgsGui::GuiEvent<537>
-        {
-            GuiTickerCustomMessagePayload mMessage;   // +0x0C
-            GuiTickerCustomMessageWire()
-            {
-                std::memset(&mMessage, 0, sizeof(mMessage));
-                // Two non-zero seeds, both measured at 0x824C7D7C..0x824C7D90:
-                //   stb 1 -> +0x811 maFlags[0], stb 1 -> +0x813 maFlags[2].
-                // maFlags[0] is what distinguishes the ticker KINDS -- SetTicker seeds
-                // {0,0,1,0} where this producer seeds {1,0,1,0} (measured independently
-                // in BrnOnlineGameOptions_wI_09.cpp). Dropping it sends the line out as
-                // the wrong ticker kind.
-                mMessage.maFlags[0] = 1;   // +0x811
-                mMessage.maFlags[2] = 1;   // +0x813
-            }
-        };
     }
 
     // ================================================================================
@@ -850,7 +795,9 @@ namespace BrnGui
 
             // Clear the ticker, then post the "car needs repair" line.
             {
-                GuiTickerFlagsWire536 lTickerClear;
+                GuiEventTickerClearMessages lTickerClear;
+                lTickerClear.mbForceFadeOut = true;
+                lTickerClear.mbDeleteChallengeMessages = false;
                 mpStateInterface->OutputGuiEvent(lTickerClear);
             }
             {
@@ -858,8 +805,9 @@ namespace BrnGui
                 CgsCore::SPrintf(lacKey, 31, "%s", "CAR_REPAIR_REQUIRED");
                 lacKey[31] = 0;
 
-                GuiTickerCustomMessageWire lTicker;
-                lTicker.mMessage.AddString(lacKey, 2);
+                GuiEventTickerCustomMessage lTicker;
+                lTicker.Construct(true, false, true, false);
+                lTicker.AddString(lacKey, 2);
                 mpStateInterface->OutputGuiEvent(lTicker);
             }
         }
@@ -1158,12 +1106,6 @@ namespace BrnGui
 
         // ---- in-queue payload views (the queue delivers the header-stripped payload) ----
 
-        // CgsGui::GuiEventControllerInputPressed, minus the header.
-        struct ControllerButtonPayload : public CgsModule::Event
-        {
-            s32 miPadId;      // +0x00
-            s32 miButtonId;   // +0x04 (EGameInputActions)
-        };
 
         // Event 406 (GuiPlayerInfoResponse). This screen reads the "car needs repair" BYTE at
         // +0x38 (X360 `lwz r11, 0x38(r4)`); the base's dispatcher has already taken the car id
@@ -1224,8 +1166,8 @@ namespace BrnGui
             return;
         }
 
-        const ControllerButtonPayload* lpInput =
-            reinterpret_cast<const ControllerButtonPayload*>(lpEvent);
+        const CgsGui::GuiEventControllerInputPressed* lpInput =
+            reinterpret_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
 
         switch (lpInput->miButtonId)
         {

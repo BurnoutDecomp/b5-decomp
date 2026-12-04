@@ -1,4 +1,5 @@
 #include "GameSource/Gui/Flow/HUD/Components/BrnJunctionInfoComponent.h"
+#include "GameSource/Gui/BrnGuiDemangledEventTypes.h"   // GuiEventTickerClearMessages / GuiEventTickerCustomMessage
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/HUD/Components/BrnJunctionInfoComponent.cpp"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                                 // CGS_ASSERT + CgsDev::Assert::{Begin,Fire,End}Assert
 #include "GameShared/GameClasses/Core/CgsID.h"                                     // CgsIDConvertToString
@@ -28,49 +29,7 @@ namespace BrnGui
     namespace
     {
 
-        // The 0x818-byte custom ticker message + its GuiEvent<537> wire header -- the
-        // TU-local model of BrnGui::GuiEventTickerCustomMessage's on-queue record (the
-        // canonical BrnGuiDemangledEventTypes.h entry is an opaque 12B-header shape that
-        // does NOT match the wire; posting the exact record through the out queue is the
-        // standing accommodation -- BrnCarSelectLivery_Components.cpp is the precedent,
-        // and carries the layout attestation: AddString @0x823A6940, count @+0x810,
-        // types stride 4 @+0, strings stride 512 @+0x10).
-        // SetupAptVariables @0x824398A0 zero-seeds the whole payload (memset + the five
-        // tail-byte stores), so ALL flags stay 0 here -- unlike the livery producer's
-        // {1,0,1,0} seed.
-        struct GuiTickerCustomMessagePayload537
-        {
 
-            s32  maiStringTypes[KI_MAX_NUM_STRINGS];                       // +0x000
-            char maacStrings[KI_MAX_NUM_STRINGS][KI_MAX_STRING_LENGTH];    // +0x010
-            s8   mi8NumStrings;                                            // +0x810
-            u8   maFlags[4];                                               // +0x811
-            u8   maPad815[3];                                              // +0x815
-
-            // X360 0x823A6940, transcribed (the console's own bounds asserts, then the
-            // 512-byte strncpy + type store + count bump).
-            void AddString(const char* lpString, s32 liType)
-            {
-                CGS_ASSERT(mi8NumStrings >= 0, "mi8NumStrings >= 0");                   // h:390
-                CGS_ASSERT(mi8NumStrings < KI_MAX_NUM_STRINGS,
-                           "mi8NumStrings < KI_MAX_NUM_STRINGS");                       // h:391
-                CGS_ASSERT(lpString != 0, "lpString");                                  // h:392
-                std::strncpy(maacStrings[mi8NumStrings], lpString,
-                             static_cast<size_t>(KI_MAX_STRING_LENGTH));
-                maiStringTypes[mi8NumStrings] = liType;
-                ++mi8NumStrings;
-            }
-        };
-
-        // { 0x818, 537, 12, <the message> }, channel 40.
-        struct GuiTickerCustomMessageWire537 : public CgsGui::GuiEvent<537>
-        {
-            GuiTickerCustomMessagePayload537 mMessage;   // +0x00 (OutputGuiEvent adds {0x818, 537, 12})
-            GuiTickerCustomMessageWire537()
-            {
-                std::memset(&mMessage, 0, sizeof(mMessage));
-            }
-        };
     }
 
     // @0x82F27840 -- per-gamemode event-name localisation string-id table, indexed by
@@ -237,8 +196,9 @@ namespace BrnGui
                         // The 2072-byte GUI-event-537 wire record ({ types[4], strings[4][512],
                         // count, flags[4] } behind the 12-byte GuiEvent header), zero-seeded as
                         // the X360 stack build is, with the one string added.
-                        GuiTickerCustomMessageWire537 lTicker;
-                        lTicker.mMessage.AddString("WINNING_WONT_CONTRIBUTE", 2);
+                        GuiEventTickerCustomMessage lTicker;
+                        lTicker.Construct(false, false, false, false);
+                        lTicker.AddString("WINNING_WONT_CONTRIBUTE", 2);
                         mpStateInterface->OutputGuiEvent(lTicker);
                     }
                 }

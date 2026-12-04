@@ -17,6 +17,7 @@
 // "$ONLINE_NEWS_FAILED_DOWNLOAD_TOS" as the news/TOS download reports in.
 // ===================================================================================
 #include "GameSource/Gui/Flow/Screen/States/BrnCrashNavAccountManagement.h"
+#include "GameSource/Gui/BrnGuiDemangledEventTypes.h"   // GuiEventOnlineAccountSettings / GuiEventNetworkNewsAndTOS
 #include "GameShared/GameClasses/Gui/CgsGuiEventTypeDefs.h"   // CgsGui::GuiEventControllerInputPressed
 #include "GameSource/Gui/BrnGuiCache.h"
 #include "GameSource/Gui/BrnGuiShared.h"          // gGuiResourceIdentifier (the apt movie names)
@@ -99,47 +100,6 @@ namespace BrnGui
         // (the X360 `bne` jumps PAST the store, it does not zero it).
         const s32 KI_AXIS_ID_A = 1;
         const s32 KI_AXIS_ID_B = 2;
-
-        // ---- payload views (the same file-local idiom the sibling CrashNav TUs use) ---
-        // The event-64 payload view.
-
-
-
-        // The event-266 payload view. HandleNewsAndTOSEvent switches on the first word;
-        // only 3 and 5 carry an arm (`cmpwi 3` / `cmpwi 5`).
-        struct NewsAndTOSPayload : public CgsModule::Event
-        {
-            s32 miStatus;     // +0x00 (3 == the text arrived, 5 == the download failed)
-        };
-
-        // The event-125 payload view: the three answers the account service last stored,
-        // copied byte-for-byte into the three row bools.
-        struct AccountSettingsPayload : public CgsModule::Event
-        {
-            u8 mbShareInfo1;  // +0x00
-            u8 mbShareInfo2;  // +0x01
-            u8 mbTelemetry;   // +0x02
-        };
-
-        // ---- the records this TU posts -----------------------------------------------
-        // ⚠️ THE RECORD SHAPES ARE X360-ATTESTED; THE NAMES ARE OURS. Each one is exactly
-        // the { size, type, offset } header the console stores on the stack plus the bytes
-        // it leaves after it; the ids have no committed type home in this tree yet, so
-        // they are named here from the event each one is PAIRED with in the observe list
-        // (266 is answered by HandleNewsAndTOSEvent, 124 by HandleAccountSettings/125).
-
-
-        // ApplyAndSaveSettings's post: { 3, 126, 12 } + the three answer bytes.
-        struct GuiEventAccountSettingsUpdate : public CgsGui::GuiEvent<126>
-        {
-            u8 mbShareInfo1;   // +0x0C
-            u8 mbShareInfo2;   // +0x0D
-            u8 mbTelemetry;    // +0x0E
-            GuiEventAccountSettingsUpdate()
-                : mbShareInfo1(0), mbShareInfo2(0), mbTelemetry(0) {}
-        };
-
-
 
         // The state's in-event queue (CgsGui::State +0x18).
         typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
@@ -419,36 +379,39 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT(lpEvent != 0,
     "Invalid event in CrashNavAccountManagement::HandleControllerInput", CGS_ARTIST_FILE, 565);   // cpp:565
 
-        const CgsGui::GuiEventControllerInputPressed* lpInput =
+        // DWARF locals lpControllerEvent (cpp:567) and `const EGameInputActions leButtonId` (cpp:569): the button id is
+        // read once (ARTIST `lwz r31, 4(r27)`) and passed to TriggerSound from the register.
+        const CgsGui::GuiEventControllerInputPressed* lpControllerEvent =
             reinterpret_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
+        const EGameInputActions leButtonId = static_cast<EGameInputActions>(lpControllerEvent->miButtonId);
 
-        switch (lpInput->miButtonId)
+        switch (leButtonId)
         {
         case E_GAMEINPUTACTIONS_GUI_UP:
             if (meState == E_STATE_MAIN && mMenuToggleGroup.HighlightPrevious(false))
             {
-                TriggerSound(lpInput->miButtonId);
+                TriggerSound(leButtonId);
             }
             break;
 
         case E_GAMEINPUTACTIONS_GUI_DOWN:
             if (meState == E_STATE_MAIN && mMenuToggleGroup.HighlightNext(false))
             {
-                TriggerSound(lpInput->miButtonId);
+                TriggerSound(leButtonId);
             }
             break;
 
         case E_GAMEINPUTACTIONS_GUI_LEFT:
             if (meState == E_STATE_MAIN && mMenuToggleGroup.HighlightPreviousItem())
             {
-                TriggerSound(lpInput->miButtonId);
+                TriggerSound(leButtonId);
             }
             break;
 
         case E_GAMEINPUTACTIONS_GUI_RIGHT:
             if (meState == E_STATE_MAIN && mMenuToggleGroup.HighlightNextItem())
             {
-                TriggerSound(lpInput->miButtonId);
+                TriggerSound(leButtonId);
             }
             break;
 
@@ -557,12 +520,12 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT(lpEvent != 0,
     "Invalid event in CrashNavAccountManagement::HandleAccountSettings", CGS_ARTIST_FILE, 796);   // cpp:796
 
-        const AccountSettingsPayload* lpSettings =
-            reinterpret_cast<const AccountSettingsPayload*>(lpEvent);
+        const GuiEventOnlineAccountSettings* lpSettings =
+            reinterpret_cast<const GuiEventOnlineAccountSettings*>(lpEvent);
 
-        mbShareInfo1 = lpSettings->mbShareInfo1 != 0;
-        mbShareInfo2 = lpSettings->mbShareInfo2 != 0;
-        mbTelemetry  = lpSettings->mbTelemetry != 0;
+        mbShareInfo1 = lpSettings->mbAgreeToShareInfoEA;
+        mbShareInfo2 = lpSettings->mbAgreeToShareInfoPartners;
+        mbTelemetry  = lpSettings->mbTelemetryEnable;
 
     }
 
@@ -574,13 +537,13 @@ namespace BrnGui
         CGS_ASSERT(lpEvent != 0,
                    "Invalid event in CrashNavAccountManagement::HandleNewsAndTOSEvent");   // cpp:722
 
-        const NewsAndTOSPayload* lpNews = reinterpret_cast<const NewsAndTOSPayload*>(lpEvent);
+        const GuiEventNetworkNewsAndTOS* lpNews = reinterpret_cast<const GuiEventNetworkNewsAndTOS*>(lpEvent);
 
-        if (lpNews->miStatus == 3)
+        if (lpNews->meEventType == GuiEventNetworkNewsAndTOS::E_EVENT_TYPE_RETRIEVED_TOS)   // `cmpwi 3`
         {
             meTOSTextState = E_TOSTEXT_LOADED;
         }
-        else if (lpNews->miStatus == 5)
+        else if (lpNews->meEventType == GuiEventNetworkNewsAndTOS::E_EVENT_TYPE_FAILED_TOS)   // `cmpwi 5`
         {
             meTOSTextState = E_TOSTEXT_FAILED;
         }
@@ -627,11 +590,11 @@ namespace BrnGui
         }
 
         {
-            GuiEventAccountSettingsUpdate lUpdate;
-            lUpdate.mbShareInfo1 = labAnswers[E_TOGGLEROW_SHARE_INFO_1] ? 1 : 0;
-            lUpdate.mbShareInfo2 = labAnswers[E_TOGGLEROW_SHARE_INFO_2] ? 1 : 0;
-            lUpdate.mbTelemetry  = labAnswers[E_TOGGLEROW_TELEMETRY]    ? 1 : 0;
-            mpStateInterface->OutputGuiEvent(lUpdate);
+            GuiEventOnlineAccountUpdate lUpdateEvent;   // DWARF cpp:867
+            lUpdateEvent.mbAgreeToShareInfoEA       = labAnswers[E_TOGGLEROW_SHARE_INFO_1];
+            lUpdateEvent.mbAgreeToShareInfoPartners = labAnswers[E_TOGGLEROW_SHARE_INFO_2];
+            lUpdateEvent.mbTelemetryEnable          = labAnswers[E_TOGGLEROW_TELEMETRY];
+            mpStateInterface->OutputGuiEvent(lUpdateEvent);
         }
 
         {

@@ -57,19 +57,19 @@ namespace BrnGui
         "Gold",    // E_SIGN_COLOUR_GOLD
     };
 
-    // unk_82FB29A0 (X360) -- the per-colour road-text tint, indexed by ESignColour;
-    // SetColour pushes KAV4_SIGN_TEXT_COLOURS[meSignColour] into the "RoadText" clip's
-    // MovieClipRef::SetColour. H2 (2026-08-25): VALUES RECOVERED -- the in-image data
-    // is zero because the X360 fills the table at static-init time; the initializer
-    // thunk @0x82C50BC8 (h2_dump6.txt) writes the four RGBA rows below. The old
-    // "cannot dump here" extern is retired. Green/red signs carry near-white text;
-    // silver/gold carry dark text.
-    static const f32 KAF_SIGN_TEXT_COLOURS[FlaptRoadSignIconComponent::E_SIGN_COLOUR_COUNT][4] =
+    // DWARF cpp:39 `Vector4 KAV4_SIGN_TEXT_COLOURS[4]` (a private class static, header :163), indexed by
+    // ESignColour; SetColour passes KAV4_SIGN_TEXT_COLOURS[meSignColour] to the "RoadText" clip's
+    // MovieClipRef::SetColour. The image slot (0x82FB29A0) reads zero because the X360 fills the table at
+    // start-up: the dynamic initializer 0x82C50BC8 stores each row's four f32 from the .rdata words
+    // 0x820543E0 (0.8984375) / 0x820543DC / 0x820543D8 / 0x820543D4 / 0x820543D0 / 0x820543CC / 0x82046E00
+    // and 0x82001C98 (1.0), then copies the rows with lvx128 / stvx128. Green / red signs carry near-white
+    // text; silver / gold carry dark text.
+    Vector4 FlaptRoadSignIconComponent::KAV4_SIGN_TEXT_COLOURS[4] =
     {
-        { 0.8984375f,  0.8984375f, 0.8984375f,  1.0f },   // E_SIGN_COLOUR_GREEN  (0x3F660000 x3)
-        { 0.8984375f,  0.8984375f, 0.8984375f,  1.0f },   // E_SIGN_COLOUR_RED
-        { 0.0859375f,  0.09375f,   0.10546875f, 1.0f },   // E_SIGN_COLOUR_SILVER (0x3DB0/3DC0/3DD8)
-        { 0.11328125f, 0.1015625f, 0.0625f,     1.0f },   // E_SIGN_COLOUR_GOLD   (0x3DE8/3DD0/3D80)
+        Vector4(0.8984375f,  0.8984375f, 0.8984375f,  1.0f),   // E_SIGN_COLOUR_GREEN  (0x3F660000 x3)
+        Vector4(0.8984375f,  0.8984375f, 0.8984375f,  1.0f),   // E_SIGN_COLOUR_RED
+        Vector4(0.0859375f,  0.09375f,   0.10546875f, 1.0f),   // E_SIGN_COLOUR_SILVER (0x3DB0 / 3DC0 / 3DD8)
+        Vector4(0.11328125f, 0.1015625f, 0.0625f,     1.0f),   // E_SIGN_COLOUR_GOLD   (0x3DE8 / 3DD0 / 3D80)
     };
 
     // off_82F253F0[0] (X360) == "RD_" -- the road-sign label prefix DisplayRoadFromCgsID
@@ -171,22 +171,21 @@ namespace BrnGui
     // "bg" clip's label and tint the "RoadText" clip from the colour tables.
     void FlaptRoadSignIconComponent::SetColour(ESignColour leSignColour)
     {
-        CGS_ASSERT(static_cast<s32>(leSignColour) >= 0
-                       && static_cast<s32>(leSignColour) < E_SIGN_COLOUR_COUNT,
-                   "Invalid colour ( ) \n");
+        // ARTIST 0x82427F44..0x82427FEC: `cmpwi 0 ; blt`, `cmpwi 4 ; blt`, then the streamed message
+        // "Invalid colour (" << value << ") \n" (0x82052354, operator<<(s32) 0x821F0E50, 0x82008DBC), the
+        // .cpp path and `li r5, 0x11F` (287).
+        CGS_ASSERT_STREAM_AT(leSignColour >= 0 && leSignColour < E_SIGN_COLOUR_COUNT,
+                             "Invalid colour (" << leSignColour << ") \n", CGS_ARTIST_FILE, 287);
 
         meSignColour = leSignColour;
 
         if (mAptRef.mpMovieClipInst != 0)
         {
-            BrnFlapt::MovieClipRef lBackgroundClip;
-            lBackgroundClip = mAptRef.FindChildMovieClipOnFrame("bg");
+            BrnFlapt::MovieClipRef lBackgroundClip = mAptRef.FindChildMovieClipOnFrame("bg");
             lBackgroundClip.GotoAndPlayLabel(KAPC_SIGN_COLOURS[meSignColour]);
 
-            BrnFlapt::MovieClipRef lRoadTextClip;
-            lRoadTextClip = mAptRef.FindChildMovieClipOnFrame("RoadText");
-            const Vector4 lv4TextColour(KAF_SIGN_TEXT_COLOURS[meSignColour]);
-            lRoadTextClip.SetColour(lv4TextColour);
+            BrnFlapt::MovieClipRef lRoadTextClip = mAptRef.FindChildMovieClipOnFrame("RoadText");
+            lRoadTextClip.SetColour(KAV4_SIGN_TEXT_COLOURS[meSignColour]);   // `lvx128 v1, r10, r11`
         }
     }
 

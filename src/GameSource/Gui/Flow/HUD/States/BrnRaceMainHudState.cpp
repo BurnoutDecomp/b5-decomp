@@ -64,27 +64,7 @@ namespace BrnGui
         // `stw r30(=1)` at payload+0, `stfs flt_82001CC0(=0.0f)` at payload+4, `stb r29(=0)` at payload+8,
         // @0x8247A108..0x8247A114 and @0x8247A148..0x8247A15C.)
 
-        // The OutputGuiEvent<BrnGui::GuiOverlayWaitFinishRequest> wire record OnLeave
-        // stack-builds inline (@0x82479894..0x824798B8): { 8, 188, 16, <pad>, CgsID },
-        // channel 40, 24 bytes.
-        struct GuiOverlayWaitFinishWire
-        {
-            GuiOverlayWaitFinishRequest mRequest;   // the OutputGuiEvent payload
 
-            explicit GuiOverlayWaitFinishWire(const char* lpcOverlayName)
-            {
-                mRequest.Construct(lpcOverlayName);
-            }
-        };
-
-        // The OutputGuiEvent<BrnGui::GuiOverlayRequest> wire record (@0x82436BE0):
-        // { 288, 184, 16, <pad>, the 288-byte request }, channel 40, 304 bytes. Same shape
-        // the BrnInGame.cpp precedent posts.
-        struct GuiOverlayRequestWire
-        {
-            GuiOverlayRequest mRequest;   // the OutputGuiEvent payload
-            GuiOverlayRequestWire() {}
-        };
 
         // The pre-event overlay's district message-parameter ids (@0x82F27718, image-read;
         // 18 entries, then a second "_LC" table follows at index 18). Kept file-local: the
@@ -624,8 +604,9 @@ namespace BrnGui
 
             // The record is { 8, 188, 16, <pad>, id } posted on the gui-out channel at
             // 24 bytes; Construct compresses the name into the id word.
-            GuiOverlayWaitFinishWire lWire(KAPC_PRE_EVENT_OVERLAYS[meModeOverlayDisplayed]);
-            mpStateInterface->OutputGuiEvent(lWire.mRequest);
+            GuiOverlayWaitFinishRequest lWire;
+            lWire.Construct(KAPC_PRE_EVENT_OVERLAYS[meModeOverlayDisplayed]);
+            mpStateInterface->OutputGuiEvent(lWire);
         }
 
         mpStateInterface->UnRegisterForEvents(maiEventToObserve, miNumEventsObserved);
@@ -1087,15 +1068,15 @@ namespace BrnGui
             CGS_ASSERT_AT(KAPC_PRE_EVENT_OVERLAYS[leGameModeType] != 0,
                        "KAPC_PRE_EVENT_OVERLAYS[leGameModeType]", CGS_ARTIST_FILE, 2615);   // cpp:2615 (non-gating)
 
-            GuiOverlayRequestWire lWire;
-            lWire.mRequest.Construct(KAPC_PRE_EVENT_OVERLAYS[leGameModeType]);
+            GuiOverlayRequest lWire;
+            lWire.Construct(KAPC_PRE_EVENT_OVERLAYS[leGameModeType]);
             // The X360 adds the SAME district parameter twice (@0x8247A2CC / @0x8247A2DC),
             // both with id 2 -- faithful, not a transcription slip.
-            lWire.mRequest.AddMessageParam(
+            lWire.AddMessageParam(
                 CgsGui::E_POPUPPARAMTYPES_STRING_ID, KAPC_DISTRICT_OVERLAY_MESSAGE_IDS[liDestinationDistrict]);
-            lWire.mRequest.AddMessageParam(
+            lWire.AddMessageParam(
                 CgsGui::E_POPUPPARAMTYPES_STRING_ID, KAPC_DISTRICT_OVERLAY_MESSAGE_IDS[liDestinationDistrict]);
-            mpStateInterface->OutputGuiEvent(lWire.mRequest);
+            mpStateInterface->OutputGuiEvent(lWire);
 
             mbOverlayInProgress    = true;
             meModeOverlayDisplayed = leGameModeType;
@@ -1738,8 +1719,9 @@ namespace BrnGui
             CGS_ASSERT_AT(KAPC_PRE_EVENT_OVERLAYS[meModeOverlayDisplayed] != 0,
                        "KAPC_PRE_EVENT_OVERLAYS[meModeOverlayDisplayed]", CGS_ARTIST_FILE, 3737);   // cpp:3737 (li r5, 0xE99)
 
-            GuiOverlayWaitFinishWire lWire(KAPC_PRE_EVENT_OVERLAYS[meModeOverlayDisplayed]);
-            mpStateInterface->OutputGuiEvent(lWire.mRequest);
+            GuiOverlayWaitFinishRequest lWire;
+            lWire.Construct(KAPC_PRE_EVENT_OVERLAYS[meModeOverlayDisplayed]);
+            mpStateInterface->OutputGuiEvent(lWire);
         }
 
         if (mbFriendsList)
@@ -2698,96 +2680,15 @@ namespace BrnGui
     namespace
     {
 
-        // ---- the id-537 custom ticker message ---------------------------------------
-        // The 0x818-byte payload + its GuiEvent<537> wire header. TU-local model of
-        // BrnGui::GuiEventTickerCustomMessage's on-queue record; the canonical
-        // BrnGuiDemangledEventTypes.h:256 entry is an opaque 12B-header shape that does NOT
-        // match the wire. Layout attested by BrnJunctionInfoComponent.cpp:41 (from AddString
-        // @0x823A6940) and corroborated here by BOTH ticker bodies: the console's Construct
-        // is inlined as `std 0 ; std 0` over +0x000..+0x00F (the four string types),
-        // `memset(base + 0x10, 0, 0x800)` (the four 512-byte strings) and five tail `stb`s at
-        // +0x810..+0x814 (the count then the four flags), total 0x818.
-        //
-        // ⚠ FLAG DWARF-vs-RETAIL (capacities): the DecFIGS DWARF (BrnGuiEventTypeDefs.h:310/
-        // :311) says KI_MAX_NUM_STRINGS 4 / KI_MAX_CUSTOMMESSAGE_LENGTH 256 and declares the
-        // strings BEFORE the types. Retail X360 is 4 x 512 with the TYPES FIRST -- 4*512 +
-        // 4*4 == 0x810, which is exactly where the console's count byte lands. The retail
-        // shape is used. DELETE-WHEN: never (this IS the shipped record).
-        // The four tail flags carry the DWARF names (BrnGuiEventTypeDefs.h:358..:362) in
-        // DWARF declaration order; only their VALUES are X360-attested here.
-        struct GuiTickerCustomMessagePayload537
-        {
-
-            // -- BrnGuiEventTypeDefs.h:313 (DWARF) --
-            enum EStringType
-            {
-                E_STRINGTYPE_NONE     = 0,
-                E_STRINGTYPE_TEXT     = 1,
-                E_STRINGTYPE_STRINGID = 2,
-                E_STRINGTYPE_NUM      = 3,
-            };
-
-            s32  maeStringTypes[KI_MAX_NUM_STRINGS];                     // +0x000
-            char maacMessageStrings[KI_MAX_NUM_STRINGS][KI_MAX_STRING_LENGTH]; // +0x010
-            s8   mi8NumStrings;                                          // +0x810
-            u8   mbLoopMessage;                                          // +0x811
-            u8   mbTrainingMessage;                                      // +0x812
-            u8   mbAllowDuplicates;                                      // +0x813
-            u8   mbIsChallengeMessage;                                   // +0x814
-            u8   mau8Pad815[3];                                          // +0x815
-
-            // BrnGuiEventTypeDefs.h:327 (DWARF Construct(bool,bool,bool,bool)) -- inlined at
-            // both ticker call sites as the zero-seed plus the five tail stores.
-            void Construct(bool lbLoop, bool lbTraining, bool lbAllowDuplicates,
-                           bool lbIsChallengeMessage)
-            {
-                std::memset(maeStringTypes, 0, sizeof(maeStringTypes));
-                std::memset(maacMessageStrings, 0, sizeof(maacMessageStrings));
-                mi8NumStrings        = 0;
-                mbLoopMessage        = static_cast<u8>(lbLoop ? 1 : 0);
-                mbTrainingMessage    = static_cast<u8>(lbTraining ? 1 : 0);
-                mbAllowDuplicates    = static_cast<u8>(lbAllowDuplicates ? 1 : 0);
-                mbIsChallengeMessage = static_cast<u8>(lbIsChallengeMessage ? 1 : 0);
-                mau8Pad815[0] = mau8Pad815[1] = mau8Pad815[2] = 0;
-            }
-
-            // X360 0x823A6940, transcribed (the console's own bounds asserts, then the
-            // 512-byte strncpy + type store + count bump). Same body as the committed
-            // BrnJunctionInfoComponent.cpp:54 model.
-            void AddString(const char* lpString, EStringType leType)
-            {
-                CGS_ASSERT(mi8NumStrings >= 0, "mi8NumStrings >= 0");                   // h:390
-                CGS_ASSERT(mi8NumStrings < KI_MAX_NUM_STRINGS,
-                           "mi8NumStrings < KI_MAX_NUM_STRINGS");                       // h:391
-                CGS_ASSERT(lpString != 0, "lpString");                                  // h:392
-                std::strncpy(maacMessageStrings[mi8NumStrings], lpString,
-                             static_cast<size_t>(KI_MAX_STRING_LENGTH));
-                maeStringTypes[mi8NumStrings] = static_cast<s32>(leType);
-                ++mi8NumStrings;
-            }
-        };
-
-        // { 0x818, 537, 12, <the message> }, channel 40, 0x824 bytes on the wire.
-        struct GuiTickerCustomMessageWire537 : public CgsGui::GuiEvent<537>
-        {
-            GuiTickerCustomMessagePayload537 mMessage;   // +0x0C
-            GuiTickerCustomMessageWire537()
-            {
-                std::memset(&mMessage, 0, sizeof(mMessage));
-            }
-        };
-
         // Both tickers queue the SAME finished record FOUR times (four byte-identical
         // memcpy+AddEvent groups; the console unrolled the loop). Not a Hex-Rays artefact --
         // the asm carries all four, 0x8247AE58..0x8247AF2C and 0x8247B004..0x8247B0D8.
         void PostTickerCustomMessage537(CgsGui::StateInterface* lpInterface,
-                                        const GuiTickerCustomMessagePayload537& lMessage)
+                                        GuiEventTickerCustomMessage& lMessage)
         {
             for (s32 li = 0; li < 4; ++li)
             {
-                GuiTickerCustomMessageWire537 lWire;
-                lWire.mMessage = lMessage;   // the console's `memcpy(dst, src, 0x818)`
-                lpInterface->OutputGuiEvent(lWire);
+                lpInterface->OutputGuiEvent(lMessage);   // the console's `memcpy(dst, src, 0x818)` + AddEvent
             }
         }
 
@@ -2996,7 +2897,7 @@ namespace BrnGui
         const s32   liChallengeIndex =
             mpCache->GetFreeburnChallengeList()->GetChallengeIndex(lChallengeID);
 
-        GuiTickerCustomMessagePayload537 lMessage;
+        GuiEventTickerCustomMessage lMessage;
         // @0x8247AC14..0x8247AC48: {loop, training, allowDuplicates, isChallengeMessage} ==
         // {1, 0, 1, 1} -- this one IS a challenge message (contrast the not-active twin).
         lMessage.Construct(true, false, true, true);
@@ -3025,11 +2926,11 @@ namespace BrnGui
             lpacSeparatorFormat = lbFrenchSpacing ? "%1 : %2" : "%1: %2";
 
         lMessage.AddString(lpacSeparatorFormat,
-                           GuiTickerCustomMessagePayload537::E_STRINGTYPE_TEXT);      // li r5, 1
+                           GuiEventTickerCustomMessage::E_STRINGTYPE_TEXT);      // li r5, 1
         lMessage.AddString(lpChallenge->GetTitleStringID(),                           // entry + 0xB0
-                           GuiTickerCustomMessagePayload537::E_STRINGTYPE_STRINGID);  // li r5, 2
+                           GuiEventTickerCustomMessage::E_STRINGTYPE_STRINGID);  // li r5, 2
         lMessage.AddString("CHALLENGE_TICKER_STRING_DESCRIPTION",
-                           GuiTickerCustomMessagePayload537::E_STRINGTYPE_STRINGID);
+                           GuiEventTickerCustomMessage::E_STRINGTYPE_STRINGID);
 
         PostTickerCustomMessage537(mpStateInterface, lMessage);
     }
@@ -3055,14 +2956,14 @@ namespace BrnGui
             mpStateInterface->OutputGuiEvent(lClearTicker);
         }
 
-        GuiTickerCustomMessagePayload537 lMessage;
+        GuiEventTickerCustomMessage lMessage;
         // @0x8247AFC4..0x8247AFDC: {loop, training, allowDuplicates, isChallengeMessage} ==
         // {1, 0, 1, 0}. The ONLY difference from the active ticker's seed is the last flag --
         // this generic line is not tied to a challenge, so a ticker clear that deletes
         // challenge messages must not delete it.
         lMessage.Construct(true, false, true, false);
         lMessage.AddString("CHALLENGE_IN_PROGRESS",
-                           GuiTickerCustomMessagePayload537::E_STRINGTYPE_STRINGID);  // li r5, 2
+                           GuiEventTickerCustomMessage::E_STRINGTYPE_STRINGID);  // li r5, 2
 
         PostTickerCustomMessage537(mpStateInterface, lMessage);
     }

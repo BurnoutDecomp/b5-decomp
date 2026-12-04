@@ -2,6 +2,7 @@
 // reconstructed from the console build.
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnOnlineTeamSelection.cpp"
 #include "GameSource/Gui/Flow/Screen/States/BrnOnlineTeamSelection.h"
+#include "GameShared/GameClasses/Gui/CgsGuiEventTypeDefs.h"   // CgsGui::GuiEventControllerInputPressed
 
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"                          // CGS_ASSERT
 #include "GameShared/GameClasses/Gui/CgsGuiShared.h"                        // CgsGui::GuiAccessPointers
@@ -42,12 +43,6 @@ namespace
     const s32 KI_AUDIO_ACTION_MENU_TOGGLE = 7;
     const u32 KU_AUDIO_TRIGGER_EVENT_ID   = 457;   // the console's queued id for the audio record
 
-    // The in-queue delivers the payloads without their GuiEvent header.
-    struct ControllerButtonPayload : public CgsModule::Event
-    {
-        s32 miPadId;      // +0x00
-        s32 miButtonId;   // +0x04 (EGameInputActions)
-    };
 
 
     // Event 244: the eight lobby rows, then the live count (+0x1C0).
@@ -284,7 +279,7 @@ void OnlineTeamSelection::HandleControllerInputPressed(const CgsModule::Event* l
 
 void OnlineTeamSelection::HandleControllerInputMainSubState(const CgsModule::Event* lpEvent)
 {
-    const ControllerButtonPayload* lpPress = static_cast<const ControllerButtonPayload*>(lpEvent);
+    const CgsGui::GuiEventControllerInputPressed* lpPress = static_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
 
     // A switch on the action: the UP case is tested first and placed last (ARTIST
     // 0x824A1C08 beq to 0x824A1C34), any other action returns.

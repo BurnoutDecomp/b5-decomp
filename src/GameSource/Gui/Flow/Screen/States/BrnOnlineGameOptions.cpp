@@ -1714,35 +1714,7 @@ namespace BrnGui
         // Both SPrintf targets are 128-byte stack buffers on the X360 (`li r4, 0x80`).
         const u32 KU_SLOT_TEXT_BUFFER_SIZE = 128;
 
-        // Id 213 == BrnGui::GuiEventShowHideSatNav (BrnGuiDemangledEventTypes.h:371), which
-        // hard-collides with BrnGuiEventTypeDefs.h, so it is carried here as a file-local
-        // wire view -- the same 24-byte { 12, 213, 12, s32, f32, u8 } record
-        // BrnFBurnMainHudState.cpp's GuiShowHideEvent24 and BrnOnlineGameRoomPlayerInfo_wH_01
-        // post. ShowLoadScreen publishes it with the trailing flag SET (X360 `stb r25(1)`),
-        // where the create page publishes the same record with the flag clear.
-        typedef CgsGui::GuiEvent<213> ShowHideHeader;
-        struct GuiEventShowHideWire : public ShowHideHeader
-        {
-            s32 miShow;      // +0x0C
-            f32 mfValue;     // +0x10
-            u8  mu8Flag;     // +0x14
-            u8  maPad[3];    // +0x15 (the record is 24 bytes on the wire)
 
-            GuiEventShowHideWire(s32 liShow, f32 lfValue, u8 lu8Flag)
-                : miShow(liShow)
-                , mfValue(lfValue)
-                , mu8Flag(lu8Flag)
-            {
-                maPad[0] = 0;
-                maPad[1] = 0;
-                maPad[2] = 0;
-            }
-            GuiEventShowHideWire() {}
-        };
-
-        // Record-size pin. The payload is pointer-free, so the X360's AddEvent size
-        // immediate must survive unchanged on the x64 host.
-        CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiEventShowHideWire>) == 24), "show/hide record is 24 bytes");
     }
 
     // ---- ShowLoadScreen @ 0x8249C760 -----------------------------------------------
@@ -1814,7 +1786,8 @@ namespace BrnGui
 
         // The view-state pair: the same record on the view-state channel and then on the
         // internal one, with the trailing flag set (the load page's form of the record).
-        GuiEventShowHideWire lShowHide(0, 0.0f, 1);
+        GuiEventShowHideSatNav lShowHide;
+        lShowHide.Construct(GuiEventShowHideSatNav::E_MAPTYPE_MAIN, true, 0.0f);
 
         mpStateInterface->OutputViewState(lShowHide);
         mpStateInterface->OutputInternalState(lShowHide);
@@ -2310,41 +2283,12 @@ namespace BrnGui
 
 
 
-        // Id 409 -- the "the online game options changed, re-publish them" refresh record.
-        // FLAG: id 409 carries no declared event struct anywhere in the recovered
-        // declarations, so the payload shape and the role-name both come from this single
-        // call site: the console stack-builds { 2, 409, 12 } + the two payload bytes { 1, 0 }
-        // and publishes 16 bytes on channel 40. The two flag names are
-        // deliberately role-free -- nothing in the binary names them.
-        struct GuiEventOnlineGameOptionsRefresh
-        {
-            u8 mu8FlagA;   // +0x00 (set)
-            u8 mu8FlagB;   // +0x01 (clear)
-        };
-
-        typedef CgsGui::GuiEvent<409> OnlineGameOptionsRefreshHeader;
-
-        struct GuiEventOnlineGameOptionsRefreshWire : public OnlineGameOptionsRefreshHeader
-        {
-            GuiEventOnlineGameOptionsRefresh mRefresh;   // +0x0C
-
-            GuiEventOnlineGameOptionsRefreshWire()
-            {
-                mRefresh.mu8FlagA = 1;
-                mRefresh.mu8FlagB = 0;
-            }
-        };
-
-        // Layout pins for the two records above: the console posts 0x824 and 0x10 bytes with
-        // payload-size words 0x818 and 2 and payload-offset words 12 and 12.
-        typedef char KAC_ASSERT_TICKER_PAYLOAD_SIZE[
-            sizeof(GuiEventTickerCustomMessage) == 0x818 ? 1 : -1];
+        // Layout pins: the console posts 0x824 and 0x10 bytes with payload-size words 0x818 and 2 and
+        // payload-offset words 12 and 12.
         typedef char KAC_ASSERT_TICKER_WIRE_SIZE[
             sizeof(CgsGui::GuiEventOut<GuiEventTickerCustomMessage>) == 0x824 ? 1 : -1];
-        typedef char KAC_ASSERT_REFRESH_PAYLOAD_SIZE[
-            sizeof(GuiEventOnlineGameOptionsRefresh) == 2 ? 1 : -1];
-        typedef char KAC_ASSERT_REFRESH_WIRE_SIZE[
-            sizeof(CgsGui::GuiEventOut<GuiEventOnlineGameOptionsRefreshWire>) == 16 ? 1 : -1];
+        typedef char KAC_ASSERT_SELECTION_REQUEST_WIRE_SIZE[
+            sizeof(CgsGui::GuiEventOut<GuiCarSelectionRequest>) == 16 ? 1 : -1];
     }
 
     // ------------------------------------------------------------------ HandleGuiCacheEvent
@@ -2438,8 +2382,10 @@ namespace BrnGui
             mGameOptions.meGameMode ==
                 BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY)
         {
-            GuiEventOnlineGameOptionsRefreshWire lRefresh;
-            mpStateInterface->OutputGuiEvent(lRefresh);   // record size 16
+            GuiCarSelectionRequest lSelectionEvent;   // DWARF cpp:1184
+            lSelectionEvent.mbUnlocked = true;
+            lSelectionEvent.mbDummy = false;
+            mpStateInterface->OutputGuiEvent(lSelectionEvent);   // record size 16
 
             mpGuiCache->mbOnlineGameOptionsChanged = false;
         }
@@ -2522,48 +2468,8 @@ namespace BrnGui
             CgsContainers::Array<CgsID, 128> maCarIds;   // +0x000 (count at +0x400)
         };
 
-        // { 4, 193, 12, <list> }, channel 40, 16 bytes: ask for a preset-race list.
-        struct GuiEventRequestSpecificPreSetRacesWire : public CgsGui::GuiEvent<193>
-        {
-            s32 miPresetRaceType;   // +0x0C
 
-            explicit GuiEventRequestSpecificPreSetRacesWire(s32 liPresetRaceType)
-                : miPresetRaceType(liPresetRaceType)
-            {
-            }
-            GuiEventRequestSpecificPreSetRacesWire() {}
-        };
 
-        // { 2, 536, 12, <two zero bytes> }, channel 40, 16 bytes: clear the news ticker.
-        struct GuiEventTickerClearMessagesWire : public CgsGui::GuiEvent<536>
-        {
-            u8 maPayload[2];   // +0x0C
-
-            GuiEventTickerClearMessagesWire()
-            {
-                maPayload[0] = 0;
-                maPayload[1] = 0;
-            }
-        };
-
-        // { 12, 213, 12, map type, fade time, show }, 24 bytes, posted on the view-state and
-        // the internal-state channels: show or hide the sat-nav.
-        struct GuiEventShowHideSatNavWire : public CgsGui::GuiEvent<213>
-        {
-            s32 meMapType;    // +0x0C (0 == the main map)
-            f32 mfFadeTime;   // +0x10
-            u8  mbShow;       // +0x14
-            u8  maPad[3];
-
-            GuiEventShowHideSatNavWire(s32 leMapType, f32 lfFadeTime, bool lbShow)
-                : meMapType(leMapType)
-                , mfFadeTime(lfFadeTime)
-                , mbShow(lbShow ? 1 : 0)
-            {
-                maPad[0] = maPad[1] = maPad[2] = 0;
-            }
-            GuiEventShowHideSatNavWire() {}
-        };
     }
 
     // ================================================================================
@@ -2758,11 +2664,14 @@ namespace BrnGui
         mCreateGameToggles.Clear();
         mRouteInfoDisplay.Destruct();
 
-        GuiEventTickerClearMessagesWire lClearTicker;
+        GuiEventTickerClearMessages lClearTicker;
+        lClearTicker.mbForceFadeOut = false;
+        lClearTicker.mbDeleteChallengeMessages = false;
         mpStateInterface->OutputGuiEvent(lClearTicker);
 
         // Hide the sat-nav: one record on the view-state and the internal-state channels.
-        GuiEventShowHideSatNavWire lHideSatNav(0, 0.0f, false);
+        GuiEventShowHideSatNav lHideSatNav;
+        lHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_MAIN, false, 0.0f);
         mpStateInterface->OutputViewState(lHideSatNav);
         mpStateInterface->OutputInternalState(lHideSatNav);
 
@@ -2796,7 +2705,8 @@ namespace BrnGui
                 break;
         }
 
-        GuiEventRequestSpecificPreSetRacesWire lRequest(liPresetRaceType);
+        GuiEventRequestSpecificPreSetRaces lRequest;
+        lRequest.meRequiredGameMode = static_cast<GSM::EGameModeType>(liPresetRaceType);
         mpStateInterface->OutputGuiEvent(lRequest);
     }
 

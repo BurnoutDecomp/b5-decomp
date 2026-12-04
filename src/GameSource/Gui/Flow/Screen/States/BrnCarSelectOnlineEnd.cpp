@@ -16,6 +16,7 @@
 // GetOutputEventQueue()->AddEvent with host sizeof sizes.
 
 #include "GameSource/Gui/Flow/Screen/States/BrnCarSelectOnlineEnd.h"
+#include "GameSource/Gui/BrnGuiDemangledEventTypes.h"   // GuiCarSelectOnlineTimeLeftEvent
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnCarSelectOnlineEnd.cpp"
 #include <cstddef>                                                        // offsetof (wire records)
 #include <cstring>                                                        // std::strstr
@@ -70,11 +71,6 @@ namespace BrnGui
         // picks the car for everyone.
         const s32 KI_ONLINE_HOST_GAME_HOST_CHOOSES = 1;
 
-        // ---- in-queue payload views (the queue hands out the header-stripped payload) ----
-        struct CountdownTimePayload : public CgsModule::Event
-        {
-            f32 mfTimeLeft;   // +0x00
-        };
 
         // Event 244: the eight lobby rows then the player count (+0x1C0).
         struct GuiEventNetworkLobbyPlayerListPayload
@@ -253,7 +249,7 @@ namespace BrnGui
             if (liEventId == KI_EVENT_COUNTDOWN_TIME)
             {
                 mOnlineCountdown.SetTimeLeft(
-                    static_cast<const CountdownTimePayload*>(lpEvent)->mfTimeLeft);
+                    reinterpret_cast<const GuiCarSelectOnlineTimeLeftEvent*>(lpEvent)->mfTimeLeft);
             }
             else if (liEventId == KI_EVENT_LOBBY_PLAYER_LIST)
             {

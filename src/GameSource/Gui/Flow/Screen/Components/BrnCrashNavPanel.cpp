@@ -905,6 +905,12 @@ namespace BrnGui
 
         switch (mePanelType)
         {
+        // The arms sit in ARTIST's layout order (jump table 0x8242D458: ROADSIGN at 0x8242D468, EVENT at 0x8242D478,
+        // the default's streamed fail at 0x8242D488; DRIVETHRU and RIVALS both reach the exit 0x8242D524).
+        case E_PANEL_ROADSIGN:
+            mRoadPanel.SetCurrentRule(liSelectedOption);
+            break;
+
         case E_PANEL_EVENT:
             mEventPanel.SetCurrentGameMode(static_cast<EventPanel::EEventType>(liSelectedOption));
             break;
@@ -912,10 +918,6 @@ namespace BrnGui
         case E_PANEL_DRIVETHRU:
         case E_PANEL_RIVALS:
             // No second-level data on either panel.
-            break;
-
-        case E_PANEL_ROADSIGN:
-            mRoadPanel.SetCurrentRule(liSelectedOption);
             break;
 
         default:

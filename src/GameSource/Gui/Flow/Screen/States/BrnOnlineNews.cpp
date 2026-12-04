@@ -348,16 +348,18 @@ namespace BrnGui
             reinterpret_cast<const GuiEventNetworkNewsAndTOS*>(lpEvent);
         switch (lpNewsAndTOS->meEventType)
         {
+        // The arms sit in ARTIST's order (jump table 0x824AA68C: events 2, 4, 3, 5 at 0x824AA69C, 0x824AA6B4,
+        // 0x824AA6CC, 0x824AA6E4): news retrieved / failed, then TOS retrieved / failed.
         case GuiEventNetworkNewsAndTOS::E_EVENT_TYPE_RETRIEVED_NEWS:
             maeDownloadState[E_TOGGLE_ITEM_NEWS] = E_DOWNLOAD_STATE_DONE;
             break;
 
-        case GuiEventNetworkNewsAndTOS::E_EVENT_TYPE_RETRIEVED_TOS:
-            maeDownloadState[E_TOGGLE_ITEM_TOS] = E_DOWNLOAD_STATE_DONE;
-            break;
-
         case GuiEventNetworkNewsAndTOS::E_EVENT_TYPE_FAILED_NEWS:
             maeDownloadState[E_TOGGLE_ITEM_NEWS] = E_DOWNLOAD_STATE_FAILED;
+            break;
+
+        case GuiEventNetworkNewsAndTOS::E_EVENT_TYPE_RETRIEVED_TOS:
+            maeDownloadState[E_TOGGLE_ITEM_TOS] = E_DOWNLOAD_STATE_DONE;
             break;
 
         case GuiEventNetworkNewsAndTOS::E_EVENT_TYPE_FAILED_TOS:

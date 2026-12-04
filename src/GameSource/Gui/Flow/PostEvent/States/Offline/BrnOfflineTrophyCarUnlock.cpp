@@ -404,18 +404,18 @@ void OfflineTrophyCarUnlock::HandleAptTriggers(const CgsGui::GuiEventAptTriggerP
     {
         if (std::strcmp(lpEvent->mpacComponentName, KAC_STATE_CPT_NAME) == 0)
         {
-            if (meOfflineTrophyCarUnlockState == E_OFFLINETROPHYCARUNLOCKSTATE_WAITING_FOR_FADEOUT_TEXT)
+            switch (meOfflineTrophyCarUnlockState)
             {
+            case E_OFFLINETROPHYCARUNLOCKSTATE_WAITING_FOR_FADEOUT_TEXT:
                 meOfflineTrophyCarUnlockState = E_OFFLINETROPHYCARUNLOCKSTATE_SET_NEW_TEXT;
-            }
-            else if (meOfflineTrophyCarUnlockState == E_OFFLINETROPHYCARUNLOCKSTATE_WAITING_FOR_TRANSOUT)
-            {
+                break;
+            case E_OFFLINETROPHYCARUNLOCKSTATE_WAITING_FOR_TRANSOUT:
                 meOfflineTrophyCarUnlockState = E_OFFLINETROPHYCARUNLOCKSTATE_TRANSOUT_COMPLETE;
-            }
-            else
-            {
+                break;
+            default:
                 CGS_FAIL_STREAM_AT("Unhandled offline trophy car unlock state " << static_cast<s32>(meOfflineTrophyCarUnlockState) << " in OfflineTrophyCarUnlock::HandleAptTriggers().\n",
                     CGS_ARTIST_FILE, 502);
+                break;
             }
         }
     }

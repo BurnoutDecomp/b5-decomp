@@ -146,7 +146,9 @@ void BaseOverlayState::OnLeave()
 // (@0x824B2C3C / @0x824B2CC8): consume the transition-complete flag.
 bool BaseOverlayState::UpdateWFTransComplete()
 {
-    if (mOverlayComponent.GetTransitionComplete())
+    // DWARF OverlayComponent::mbTransitionComplete is a bool; ARTIST 0x824B2C3C..0x824B2C48 and 0x824B2CC8..0x824B2CD4
+    // compare the byte with 1 (`cmplwi 1 ; bne`), i.e. the source tests `== true`.
+    if (mOverlayComponent.GetTransitionComplete() == true)
     {
         mOverlayComponent.SetTransitionComplete(false);
         return true;

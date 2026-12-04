@@ -700,44 +700,50 @@ namespace BrnGui
     {
         if (liCheckpointItem == 0)
         {
-            const BrnTraffic::LightTriggerId lStart = GenerateRandomStartPoint(miCurrentRound, leCounty);
-            if (!lStart.IsValid())
+            // ARTIST 0x82435F44..0x82435F4C: the result is copied out through the pointer the callee returns
+            // (`lwz r4, 0(r3)`), the shape of an assignment into the DWARF local lStartPoint (cpp:606).
+            BrnTraffic::LightTriggerId lStartPoint;
+            lStartPoint = GenerateRandomStartPoint(miCurrentRound, leCounty);
+            if (!lStartPoint.IsValid())
             {
                 CGS_FAIL_AT("Couldn't find startpoint for county", CGS_ARTIST_FILE, 611);
                 return false;
             }
-            const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpStart = mpGuiCache->GetEventStartInfoFromLightTriggerID(lStart);
-            CGS_ASSERT_AT(lpStart, "lpEventStart", CGS_ARTIST_FILE, 616);
-            maCheckpointData[0].maStartLightTriggerID[miCurrentRound] = lpStart->GetLightTriggerID();
-            maCheckpointData[0].maeSelectedCounty[miCurrentRound] = static_cast<BrnWorld::ECounty>(lpStart->GetCounty());
+            const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart = mpGuiCache->GetEventStartInfoFromLightTriggerID(lStartPoint);
+            CGS_ASSERT_AT(lpEventStart, "lpEventStart", CGS_ARTIST_FILE, 616);
+            maCheckpointData[0].maStartLightTriggerID[miCurrentRound] = lpEventStart->GetLightTriggerID();
+            maCheckpointData[0].maeSelectedCounty[miCurrentRound] = static_cast<BrnWorld::ECounty>(lpEventStart->GetCounty());
             if (mpGuiCache->GetOnlineGameMode() == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE)
             {
-                maCheckpointData[0].maStartLightTriggerID[miCurrentRound + 1] = lpStart->GetLightTriggerID();
-                maCheckpointData[0].maeSelectedCounty[miCurrentRound + 1] = static_cast<BrnWorld::ECounty>(lpStart->GetCounty());
+                maCheckpointData[0].maStartLightTriggerID[miCurrentRound + 1] = lpEventStart->GetLightTriggerID();
+                maCheckpointData[0].maeSelectedCounty[miCurrentRound + 1] = static_cast<BrnWorld::ECounty>(lpEventStart->GetCounty());
             }
         }
         else
         {
-            const BrnGameState::LandmarkIndex lLandmark =
-                liCheckpointItem == maiNumCheckpoints[miCurrentRound] - 1 &&
-                mpGuiCache->GetOnlineGameMode() != BrnGameState::GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN
-                    ? GenerateRandomFinishPoint(miCurrentRound, liCheckpointItem, leCounty)
-                    : GenerateRandomLandmark(miCurrentRound, liCheckpointItem, leCounty);
-            if (static_cast<s32>(lLandmark) == -1)
+            // ARTIST 0x824360A4..0x824360B4: `lhz r4, 0(r3) ; extsh ; cmpwi -1` -- the DWARF local lCheckpoint
+            // (cpp:631) assigned from whichever generator ran, then tested through LandmarkIndex::operator s32.
+            GuiEventUpdateSatNav::SatNavIconInfo lIconInfo;   // DWARF cpp:630, declared before lCheckpoint (cpp:631)
+            BrnGameState::LandmarkIndex lCheckpoint;
+            if (liCheckpointItem == maiNumCheckpoints[miCurrentRound] - 1 &&
+                mpGuiCache->GetOnlineGameMode() != BrnGameState::GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN)
+                lCheckpoint = GenerateRandomFinishPoint(miCurrentRound, liCheckpointItem, leCounty);
+            else
+                lCheckpoint = GenerateRandomLandmark(miCurrentRound, liCheckpointItem, leCounty);
+            if (static_cast<s32>(lCheckpoint) == -1)
             {
                 CGS_FAIL_AT("Couldn't find landmark for county", CGS_ARTIST_FILE, 645);
                 return false;
             }
-            GuiEventUpdateSatNav::SatNavIconInfo lInfo;
-            mpGuiCache->GetLandmarkInfoFromIndex(lLandmark, &lInfo);
+            mpGuiCache->GetLandmarkInfoFromIndex(lCheckpoint, &lIconInfo);
             maCheckpointData[liCheckpointItem].maLandmarkIndex[miCurrentRound] =
-                BrnGameState::LandmarkIndex(lInfo.GetLandmarkIndexHalf());
-            maCheckpointData[liCheckpointItem].maeSelectedCounty[miCurrentRound] = lInfo.GetCounty();
+                BrnGameState::LandmarkIndex(lIconInfo.GetLandmarkIndexHalf());
+            maCheckpointData[liCheckpointItem].maeSelectedCounty[miCurrentRound] = lIconInfo.GetCounty();
             if (mpGuiCache->GetOnlineGameMode() == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE)
             {
                 maCheckpointData[liCheckpointItem].maLandmarkIndex[miCurrentRound + 1] =
-                    BrnGameState::LandmarkIndex(lInfo.GetLandmarkIndexHalf());
-                maCheckpointData[liCheckpointItem].maeSelectedCounty[miCurrentRound + 1] = lInfo.GetCounty();
+                    BrnGameState::LandmarkIndex(lIconInfo.GetLandmarkIndexHalf());
+                maCheckpointData[liCheckpointItem].maeSelectedCounty[miCurrentRound + 1] = lIconInfo.GetCounty();
             }
         }
         return true;

@@ -16,6 +16,7 @@
 // ===================================================================================
 
 #include "GameSource/Gui/Flow/Screen/States/BrnCarSelectMain.h"
+#include "GameSource/Gui/BrnGuiDemangledEventTypes.h"   // GuiEventActivateCarSelect / GuiEventTickerClearMessages
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnCarSelectMain.cpp"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"          // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsID.h"              // CgsID / CgsIDConvertToString
@@ -322,73 +323,7 @@ namespace BrnGui
         //      type, payload offset } then the payload; same idiom as BrnInGame.cpp's
         //      anon namespace) --------------------------------------------------------
 
-        // 16-byte command record { 1, N, 12, flag }. The payload is a single byte, so the
-        // X360 size word is 1 and the record pads out to 16.
-        template <s32 N>
-        struct GuiCommandEvent16 : public CgsGui::GuiEvent<N>
-        {
-            u8 mu8Flag;    // payload +0x00 (sizeof 1: the {1, N, 12} record)
 
-            explicit GuiCommandEvent16(u8 lu8Flag = 0)
-                : mu8Flag(lu8Flag) {}
-        };
-
-        template <s32 N>
-        void PostCommand16(CgsGui::StateInterface* lpStateInterface, u8 lu8Flag = 0)
-        {
-            GuiCommandEvent16<N> lEvent(lu8Flag);
-            lpStateInterface->OutputGuiEvent(lEvent);   // X360 record size 16
-        }
-
-        template <s32 N>
-        void PostInternalState16(CgsGui::StateInterface* lpStateInterface, u8 lu8Flag = 0)
-        {
-            GuiCommandEvent16<N> lEvent(lu8Flag);
-            lpStateInterface->OutputInternalState(lEvent);   // X360 record size 16
-        }
-
-        // The junkyard "activate car select" record (@0x824C8D38): { 8, 192, 12, 4, 1 },
-        // channel 40, 20 bytes. BrnGuiDemangledEventTypes.h attests the id-192 payload as
-        // 8 bytes.
-        //
-        // ⭐ THE TWO PAYLOAD WORDS ARE (ACTION, TYPE) -- RECOVERED 2026-08-02 from the consumer,
-        // GameStateModule::ProcessGameEvents @0x823A0A18 case 94:
-        //     word1 (`_R25[1]`) is the car-select TYPE   -- 1 junkyard, 2 online event;
-        //     word0 (`*_R25`)   is the car-select ACTION -- 0 StartCarSelectState,
-        //                                                   1 EnterModification,
-        //                                                   4 ExitJunkyard.
-        // So this record's { 4, 1 } is "exit the junkyard, junkyard flow". Its two siblings are
-        // CarSelectVehicle::Update @0x824DCBF0 ({ 0, type }) and CarSelectLivery::Update
-        // @0x824DFCD0 ({ 1, type }) -- both of which build the pair with ONE big-endian `std`,
-        // so the word that lands in word0 is the __int64's HIGH dword. ⚠️ Modelling either as a
-        // single u64 member SWAPS THE WORDS on a little-endian host (that bug was live in
-        // CarSelectVehicle until this wave).
-        struct GuiEventActivateCarSelect20 : public CgsGui::GuiEvent<192>
-        {
-            u32 muWord0;   // +0x0C -- the ACTION  (X360 stores 4 == ExitJunkyard)
-            u32 muWord1;   // +0x10 -- the TYPE    (X360 stores 1 == E_CAR_SELECT_TYPE_JUNKYARD)
-
-            GuiEventActivateCarSelect20(u32 luWord0, u32 luWord1)
-                : muWord0(luWord0), muWord1(luWord1) {}
-            GuiEventActivateCarSelect20() {}
-        };
-
-        // The always-posted accept record (@0x824C8D78): { 2, 536, 12, u8 1, u8 0 },
-        // channel 40, 16 bytes. The X360 builds the two payload bytes separately and
-        // pushes them out as one halfword -- modelled as the two bytes they are, NOT as a
-        // 16-bit word (that value only reads back as 256 because the console is
-        // big-endian). The trailing two bytes are never written by the X360.
-        struct GuiEventCarSelectAccept16 : public CgsGui::GuiEvent<536>
-        {
-            u8 mu8Byte0;   // +0x0C (X360 stores 1)
-            u8 mu8Byte1;   // +0x0D (X360 stores 0)
-
-            GuiEventCarSelectAccept16(u8 lu8Byte0, u8 lu8Byte1)
-                : mu8Byte0(lu8Byte0), mu8Byte1(lu8Byte1)
-            {
-            }
-            GuiEventCarSelectAccept16() {}
-        };
     }
 
     // ================================================================================
@@ -532,11 +467,20 @@ namespace BrnGui
         if (mpGuiCache->GetCurrentCarSelectType() ==
             BrnGameState::GameStateModuleIO::E_CAR_SELECT_TYPE_JUNKYARD)
         {
-            GuiEventActivateCarSelect20 lActivateEvent(4, 1);
+            // ARTIST 0x824C8D38..0x824C8D74: the DWARF GuiEventActivateCarSelect (id 192, two words), type
+            // word (1, E_CAR_SELECT_TYPE_JUNKYARD) stored first, then the state word (4, E_CAR_SELECT_STATE_EXIT),
+            // copied into the record with one doubleword `ld` / `std`.
+            GuiEventActivateCarSelect lActivateEvent;
+            lActivateEvent.meCarSelectType = BrnGameState::GameStateModuleIO::E_CAR_SELECT_TYPE_JUNKYARD;
+            lActivateEvent.meState         = BrnGameState::GameStateModuleIO::E_CAR_SELECT_STATE_EXIT;
             mpStateInterface->OutputGuiEvent(lActivateEvent);   // X360 record size 20
         }
 
-        GuiEventCarSelectAccept16 lAcceptEvent(1, 0);
+        // ARTIST 0x824C8D78..0x824C8DB4: id 536 is DWARF's GuiEventTickerClearMessages (the record CarSelectUnlock and
+        // CarSelectLivery post): { mbForceFadeOut = 1, mbDeleteChallengeMessages = 0 }, two `stb`, one `lhz` / `sth`.
+        GuiEventTickerClearMessages lAcceptEvent;
+        lAcceptEvent.mbForceFadeOut = true;
+        lAcceptEvent.mbDeleteChallengeMessages = false;
         mpStateInterface->OutputGuiEvent(lAcceptEvent);   // X360 record size 16
 
         if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
@@ -602,22 +546,7 @@ namespace BrnGui
 
         // ---- out-queue wire records (same shape as BrnInGame.cpp's / BrnPauseScreen's) --
 
-        // The OutputGuiEvent<BrnGui::GuiOverlayRequest> record: { 288, 184, 16, <pad>, the
-        // 288-byte request }, channel 40, 304 bytes. The header words are host expressions
-        // (sizeof / alignment), NOT the console's baked 0x120 / 0x130 immediates.
-        struct GuiOverlayRequestWire
-        {
-            GuiOverlayRequest mRequest;   // the OutputGuiEvent payload
-            GuiOverlayRequestWire() {}
-        };
 
-        // The OutputGuiEvent<BrnGui::GuiOverlayWaitFinishRequest> record:
-        // { 8, 188, 16, <pad>, the compressed overlay id }, channel 40, 24 bytes.
-        struct GuiOverlayWaitFinishWire
-        {
-            GuiOverlayWaitFinishRequest mRequest;   // the OutputGuiEvent payload
-            GuiOverlayWaitFinishWire() {}
-        };
 
         // ---- the left-game reason / kick-reason vocabularies ------------------------
 
@@ -661,11 +590,11 @@ namespace BrnGui
             // The X360 builds the request in a scratch stack slot and memcpy's the 288
             // bytes into the record (the inlined OutputGuiEvent<GuiOverlayRequest> copy);
             // constructed in place here.
-            GuiOverlayRequestWire lWire;
-            lWire.mRequest.Construct("CNOnlLchFail");
-            lWire.mRequest.AddMessageParam(CgsGui::E_POPUPPARAMTYPES_STRING_ID, KPC_LAUNCH_FAILED_STRINGIDS[lpPayload->miResult]);
+            GuiOverlayRequest lWire;
+            lWire.Construct("CNOnlLchFail");
+            lWire.AddMessageParam(CgsGui::E_POPUPPARAMTYPES_STRING_ID, KPC_LAUNCH_FAILED_STRINGIDS[lpPayload->miResult]);
 
-            mpStateInterface->OutputGuiEvent(lWire.mRequest);
+            mpStateInterface->OutputGuiEvent(lWire);
         }
     }
 
@@ -687,24 +616,24 @@ namespace BrnGui
 
         if (lpPayload->miReason == KI_LEFT_GAME_REASON_LOBBY_DELETED)
         {
-            GuiOverlayRequestWire lWire;
-            lWire.mRequest.Construct("CNLobbyDlted");
+            GuiOverlayRequest lWire;
+            lWire.Construct("CNLobbyDlted");
 
-            mpStateInterface->OutputGuiEvent(lWire.mRequest);
+            mpStateInterface->OutputGuiEvent(lWire);
         }
         else if (lpPayload->miReason == KI_LEFT_GAME_REASON_KICKED)
         {
             // Tear down the two outstanding "are you sure you want to leave" questions
             // before the kick overlay goes up.
             {
-                GuiOverlayWaitFinishWire lWaitGame;
-                lWaitGame.mRequest.Construct("CNOnlLvGmQn");
-                mpStateInterface->OutputGuiEvent(lWaitGame.mRequest);
+                GuiOverlayWaitFinishRequest lWaitGame;
+                lWaitGame.Construct("CNOnlLvGmQn");
+                mpStateInterface->OutputGuiEvent(lWaitGame);
             }
             {
-                GuiOverlayWaitFinishWire lWaitChat;
-                lWaitChat.mRequest.Construct("CNOnlLvChaQn");
-                mpStateInterface->OutputGuiEvent(lWaitChat.mRequest);
+                GuiOverlayWaitFinishRequest lWaitChat;
+                lWaitChat.Construct("CNOnlLvChaQn");
+                mpStateInterface->OutputGuiEvent(lWaitChat);
             }
 
             // cpp:780 -- SIGNED bound check (asm: blt on 0 then blt on 5). The X360 streams
@@ -714,12 +643,12 @@ namespace BrnGui
             CGS_ASSERT(lpPayload->miKickReason >= 0 && lpPayload->miKickReason < KI_KICK_REASON_COUNT,
                        "Invalid kick reason of ");
 
-            GuiOverlayRequestWire lWire;
-            lWire.mRequest.Construct(KAPC_KICK_REASON_OVERLAYS[lpPayload->miKickReason]);
+            GuiOverlayRequest lWire;
+            lWire.Construct(KAPC_KICK_REASON_OVERLAYS[lpPayload->miKickReason]);
 
             // The X360 calls the out-of-line OutputGuiEvent<GuiOverlayRequest>
             // instantiation here; it queues exactly this record on channel 40.
-            mpStateInterface->OutputGuiEvent(lWire.mRequest);
+            mpStateInterface->OutputGuiEvent(lWire);
         }
 
         if (CgsDev::Message::gxMessageFilterFlags & 1)
@@ -1111,10 +1040,10 @@ namespace BrnGui
         const GuiEventNetworkLaunchingPayload* lpLaunchingEvent =
             reinterpret_cast<const GuiEventNetworkLaunchingPayload*>(lpEvent);
 
-        GuiOverlayRequestWire lWire;
+        GuiOverlayRequest lWire;
         if (mpGuiCache->IsLocalPlayerHost())
         {
-            lWire.mRequest.Construct("CNOnlLchGmH");
+            lWire.Construct("CNOnlLchGmH");
         }
         else
         {
@@ -1122,14 +1051,14 @@ namespace BrnGui
                 mpGuiCache->GetOnlinePlayerInfo(lpLaunchingEvent->mPlayerID);
             CGS_ASSERT_AT(lpPlayerStatusData != 0, "lpPlayerStatusData", CGS_ARTIST_FILE, 731);
 
-            lWire.mRequest.Construct("CNOnlLchGame");
-            lWire.mRequest.AddMessageParam(KU_LAUNCH_PARAM_PLAYER_NAME,
+            lWire.Construct("CNOnlLchGame");
+            lWire.AddMessageParam(KU_LAUNCH_PARAM_PLAYER_NAME,
                                            lpPlayerStatusData->mPlayerName.GetPlayerName());
         }
 
-        lWire.mRequest.AddMessageParam(KU_LAUNCH_PARAM_GAME_MODE,
+        lWire.AddMessageParam(KU_LAUNCH_PARAM_GAME_MODE,
                                        KPAC_MODE_STRINGS[lpLaunchingEvent->meGameMode]);
 
-        mpStateInterface->OutputGuiEvent(lWire.mRequest);
+        mpStateInterface->OutputGuiEvent(lWire);
     }
 }

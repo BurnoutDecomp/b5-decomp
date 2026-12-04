@@ -3132,11 +3132,12 @@ namespace
             case 81:
                 lpGuiInput->GetGuiEvents()->AddEvent(lpAction, 414, 8);
                 break;
-            // ARTIST 0x823EA730..0x823EA748: copy the time word as GUI 82 (four bytes).
+            // ARTIST 0x823EA730..0x823EA748: `lfs f0,0(r31) ; stfs f0,0x148(r1)` -- the action's first word is the f32
+            // time left (DWARF GuiCarSelectOnlineTimeLeftEvent::mfTimeLeft, BrnGuiEventTypeDefs.h:548).
             case 82:
             {
-                BrnGui::GuiCarSelectOnlineTimeLeftEvent lEvent = BrnGui::GuiCarSelectOnlineTimeLeftEvent();
-                std::memcpy(lEvent.maData, lpAction, sizeof(lEvent.maData));
+                BrnGui::GuiCarSelectOnlineTimeLeftEvent lEvent;
+                lEvent.mfTimeLeft = *reinterpret_cast<const f32*>(lpAction);
                 PushGuiEvent(lEvent, lpGuiInput);
                 break;
             }

@@ -4,6 +4,7 @@
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"         // CgsModule::VariableEventQueue<18432,16> / Event (GetFirstEvent/GetNextEvent)
 #include "GameShared/GameClasses/Core/CgsAssert.h"                        // CGS_ASSERT
 #include "GameSource/Gui/BrnGuiCache.h"                                   // BrnGui::GuiCache (EnsureResourcesAreLoaded)
+#include "GameSource/Gui/BrnGuiShared.h"                                  // gGuiResourceIdentifier / E_GUI_RESOURCEID_APT_OVERLAY
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX.
 //
@@ -107,7 +108,8 @@ void PreloadOverlayState::Update()
         {
             break;
         }
-        mpStateInterface->PlayAptMovie("Overlays", 6);
+        // ARTIST 0x824B2A58..0x824B2A5C: the movie name is read from gGuiResourceIdentifier[197] (0x82F278E0 + 0x314).
+        mpStateInterface->PlayAptMovie(gGuiResourceIdentifier[E_GUI_RESOURCEID_APT_OVERLAY], 6);
         SendStateEvent("DONE");
         // fall through
     case E_OVERLAYINTERNALSTATE_DONE:

@@ -301,14 +301,6 @@ namespace BrnGui
         // compressed overlay id sits at the 8-aligned payload slot, X360 record size 24,
         // channel 40 (the BrnPauseScreen.cpp / BrnInGame.cpp wire twin).
         typedef CgsGui::GuiEvent<188> OverlayWaitFinishHeader;
-        struct GuiOverlayWaitFinishWire
-        {
-            GuiOverlayWaitFinishRequest mRequest;   // the OutputGuiEvent payload
-
-            GuiOverlayWaitFinishWire()
-            {
-            }
-        };
 
         // Id 463 -- the sound-volume settings record { 8, 463, 12, music, sfx }, X360
         // record size 20, channel 40. FLAG: the producer-side type name is not in the
@@ -334,9 +326,9 @@ namespace BrnGui
         void PostOverlayWaitFinish(CgsGui::StateInterface* lpStateInterface,
                                    const char* lpacOverlayName)
         {
-            GuiOverlayWaitFinishWire lWaitFinish;
-            lWaitFinish.mRequest.Construct(lpacOverlayName);
-            lpStateInterface->OutputGuiEvent(lWaitFinish.mRequest);   // X360 record size 24
+            GuiOverlayWaitFinishRequest lWaitFinish;
+            lWaitFinish.Construct(lpacOverlayName);
+            lpStateInterface->OutputGuiEvent(lWaitFinish);   // X360 record size 24
         }
     }
 
@@ -4304,7 +4296,6 @@ namespace BrnGui
 
         // The OutputGuiEvent<BrnGui::GuiOverlayWaitFinishRequest> record:
         // { 8, 188, 16, <pad>, the compressed overlay id }, channel 40, 24 bytes.
-        // GuiOverlayWaitFinishWire is declared above in this translation unit.
 
 
 
@@ -4367,16 +4358,16 @@ namespace BrnGui
             // Tear down both outstanding "are you sure you want to leave" questions
             // before the kick overlay goes up.
             {
-                GuiOverlayWaitFinishWire lWaitGame;
-                lWaitGame.mRequest.Construct("CNOnlLvGmQn");
+                GuiOverlayWaitFinishRequest lWaitGame;
+                lWaitGame.Construct("CNOnlLvGmQn");
 
-                mpStateInterface->OutputGuiEvent(lWaitGame.mRequest);
+                mpStateInterface->OutputGuiEvent(lWaitGame);
             }
             {
-                GuiOverlayWaitFinishWire lWaitChallenge;
-                lWaitChallenge.mRequest.Construct("CNOnlLvChaQn");
+                GuiOverlayWaitFinishRequest lWaitChallenge;
+                lWaitChallenge.Construct("CNOnlLvChaQn");
 
-                mpStateInterface->OutputGuiEvent(lWaitChallenge.mRequest);
+                mpStateInterface->OutputGuiEvent(lWaitChallenge);
             }
 
             // cpp:2433 -- SIGNED bound check (asm: blt on 0, then blt on 5). The X360
@@ -5852,7 +5843,6 @@ namespace BrnGui
 
 
         // { 8, 188, 16, <pad>, the compressed overlay id }, 24 bytes.
-        // GuiOverlayWaitFinishWire is declared above in this translation unit.
 
 
 

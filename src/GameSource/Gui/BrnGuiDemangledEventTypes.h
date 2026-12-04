@@ -112,7 +112,13 @@ namespace BrnGui
     class GuiBlueTeamIsBehindYouEvent { public: u8 maData[1]; s32 GetEventType() const { return 447; } };  // id 447 size 1 (raw; size not GuiEvent-shaped)
     class GuiBlueTeamIsEscapingEvent { public: u8 maData[1]; s32 GetEventType() const { return 446; } };  // id 446 size 1 (raw; size not GuiEvent-shaped)
     class GuiCarSelectAbortEvent { public: u8 maData[1]; s32 GetEventType() const { return 84; } };  // id 84 size 1 (raw; size not GuiEvent-shaped)
-    class GuiCarSelectOnlineTimeLeftEvent { public: u8 maData[4]; s32 GetEventType() const { return 82; } };  // id 82 size 4 (raw; size not GuiEvent-shaped)
+    // DWARF BrnGuiEventTypeDefs.h:545: GuiEvent<82>, one f32 (h:548). The producer copies the action's first word
+    // (GameBridgeGameStateToX case 82: `lfs f0,0(r31) ; stfs f0,0x148(r1)`, ARTIST 0x823EA734..0x823EA73C).
+    struct GuiCarSelectOnlineTimeLeftEvent : public CgsGui::GuiEvent<82>
+    {
+        f32 mfTimeLeft;   // +0x00
+    };  // id 82 size 4
+    CGS_STATIC_ASSERT((sizeof(GuiCarSelectOnlineTimeLeftEvent) == 4), "GuiCarSelectOnlineTimeLeftEvent is one f32");
     class GuiCarSelectReadyToExitEvent { public: u8 maData[1]; s32 GetEventType() const { return 564; } };  // id 564 size 1 (raw; size not GuiEvent-shaped)
     class GuiCarSelectStartEvent { public: u8 maData[4]; s32 GetEventType() const { return 81; } };  // id 81 size 4 (raw; size not GuiEvent-shaped)
     class GuiCarSelectionChangedDropIn { public: u8 maData[8]; s32 GetEventType() const { return 565; } };  // id 565 size 8 (raw; size not GuiEvent-shaped)
@@ -366,7 +372,15 @@ namespace BrnGui
     // 192 bytes into its mResults member, and that member ends exactly where the next
     // one (mpcAnimatingComponentName @+0x2338) begins, 192 bytes after its own +0x2278.
     // Deleted rather than left to shadow the real home.
-    class GuiEventOnlineAccountSettings { public: u8 maData[3]; s32 GetEventType() const { return 125; } };  // id 125 size 3 (raw; size not GuiEvent-shaped)
+    // DWARF BrnGuiEventTypeDefs.h:6462 (GuiEvent<123> on the PS3; +2 here): the three answers the account service stored
+    // (h:6464..:6466). CrashNavAccountManagement::HandleAccountSettings (ARTIST 0x824CE340) copies them to the row bools.
+    struct GuiEventOnlineAccountSettings : public CgsGui::GuiEvent<125>
+    {
+        bool mbAgreeToShareInfoEA;          // +0x00
+        bool mbAgreeToShareInfoPartners;    // +0x01
+        bool mbTelemetryEnable;             // +0x02
+    };  // id 125 size 3
+    CGS_STATIC_ASSERT((sizeof(GuiEventOnlineAccountSettings) == 3), "GuiEventOnlineAccountSettings is three bytes");
     class GuiEventOnlineNumFriendsCount { public: u8 maData[4]; s32 GetEventType() const { return 101; } };  // id 101 size 4 (raw; size not GuiEvent-shaped)
     class GuiEventOnlinePostEventScalps : public CgsGui::GuiEvent<319> { public: u8 maPayload[68]; };  // id 319 size 68 (opaque payload)
     // ARTIST 0x823CF9D0: raw 672-byte payload. DecFIGS supplies member names.
@@ -508,6 +522,7 @@ namespace BrnGui
         s32  miNumConsecutiveLosses;   // +0x04
         bool mbHasAborted;             // +0x08
         bool mbIsLastRound;            // +0x09
+        bool mbAbortDueToDisconnects;  // +0x0A (DWARF BrnGuiEventTypeDefs.h:1027)
     };
     // [gateui] GuiEventStuntAllComplete (id 220) and GuiEventStuntInfo (id 217) have been
     // RECOVERED and now live in BrnGuiEventTypeDefs.h with their real DWARF fields
@@ -535,6 +550,11 @@ namespace BrnGui
             E_STRINGTYPE_NUM      = 3,
         };
 
+        // DWARF BrnGuiEventTypeDefs.h:310 (the string count); :311 KI_MAX_CUSTOMMESSAGE_LENGTH is 256
+        // in the PS3 dump and 512 in ARTIST (0x823A6990 cmpwi 4; slwi 9 at 0x823A69E8).
+        static const s32 KI_MAX_NUM_STRINGS = 4;
+        static const s32 KI_MAX_CUSTOMMESSAGE_LENGTH = 512;
+
         s32 maeStringTypes[4];
         char macMessageStrings[4][512];
         s8 mi8NumStrings;
@@ -550,8 +570,12 @@ namespace BrnGui
         }
         void AddString(const char* text, s32 type)
         {
-            CGS_ASSERT(mi8NumStrings >= 0 && mi8NumStrings < 4, "mi8NumStrings in range");
-            CGS_ASSERT(text != 0, "lpString");
+            // ARTIST 0x823A6940: three separate asserts at the header's lines 390 / 391 / 392
+            // (li r5, 0x186 / 0x187 / 0x188; path 0x82035748), the count tested as a signed byte.
+            CGS_ASSERT_AT(mi8NumStrings >= 0, "mi8NumStrings >= 0", CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 390);
+            CGS_ASSERT_AT(mi8NumStrings < KI_MAX_NUM_STRINGS, "mi8NumStrings < KI_MAX_NUM_STRINGS",
+                          CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 391);
+            CGS_ASSERT_AT(text != 0, "lpString", CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 392);
             std::strncpy(macMessageStrings[mi8NumStrings], text, 512);
             maeStringTypes[mi8NumStrings++] = type;
         }
@@ -1294,7 +1318,12 @@ namespace BrnGui
         renderengine::PixelFormat   meCompressedFormat;          // payload +0x04
         CgsNetwork::NetworkTexture* mpTextureToCompressedInto;   // payload +0x08
     };  // id 568
-    struct GuiEventRequestSpecificPreSetRaces { u8 maData[4]; s32 GetEventType() const { return 193; } };  // id 193 size 4
+    // DWARF BrnGuiEventTypeDefs.h:1448: GuiEvent<191> on the PS3 (+2 on the X360, the same shift as the
+    // rest of this cluster); the payload is the required game mode (h:1450).
+    struct GuiEventRequestSpecificPreSetRaces : public CgsGui::GuiEvent<193>
+    {
+        BrnGameState::GameStateModuleIO::EGameModeType meRequiredGameMode;   // +0x00
+    };  // id 193 size 4
     // id 572 size 4 -- UPGRADED from the opaque u8[4] 2026-08-25 (HUD H2): DWARF home
     // BrnGuiEventTypeDefs.h:6556 `GuiEventRequestTraining : GuiEvent<557>` with the one
     // member meTrainingType (BrnProgression::ETrainingType; PS3 id 557 -> X360 572, the

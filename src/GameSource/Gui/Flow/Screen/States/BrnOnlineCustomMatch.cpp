@@ -34,6 +34,7 @@
 
 // the union of the BrnOnlineCustomMatch_w*.cpp partfiles' #include lines, first occurrence wins, mount order (2026-09-15)
 #include "GameSource/Gui/Flow/Screen/States/BrnOnlineCustomMatch.h"
+#include "GameSource/Gui/BrnGuiDemangledEventTypes.h"   // GuiEventTickerClearMessages / GuiEventTickerCustomMessage
 #include "GameShared/GameClasses/Gui/CgsGuiEventTypeDefs.h"   // CgsGui::GuiEventControllerInputPressed
 #include "GameShared/GameClasses/Gui/CgsGuiEvent.h"                       // CgsGui::GuiEvent<N>
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiComponent.h"       // AddOutputAptViewState
@@ -1736,65 +1737,12 @@ namespace BrnGui
         // ---- the two state-machine events this handler can send -------------------------
 
 
-        // ---- out-queue wire record -----------------------------------------------------
-        // The custom ticker message payload (0x818 bytes). Layout recovered store-for-store
-        // from BrnGui::GuiEventTickerCustomMessage::AddString @0x823A6940, whose asserts bake
-        // "GameSource/Gui/BrnGuiEventTypeDefs.h" lines 390/391/392:
-        //   +0x000  s32  maiStringTypes[4]
-        //   +0x010  char maacStrings[4][512]
-        //   +0x810  s8   mi8NumStrings          (`lbz`/`extsb`, bounded < 4)
-        //   +0x811..+0x814  four flag bytes
-        // Kept TU-LOCAL rather than promoted: the homed twin in BrnGuiDemangledEventTypes.h:182
-        // is an opaque `GuiEvent<537> + u8 maPayload[2060]` whose 2072-byte total treats the
-        // payload size as the whole record, so it cannot carry these fields; a second
-        // definition of the real name would be a live ODR fork. Identical to the view
-        // BrnCarSelectVehicle_Input.cpp and BrnOnlineGameOptions_wI_09.cpp carry.
-        struct GuiTickerCustomMessagePayload
-        {
 
-            s32  maiStringTypes[KI_MAX_NUM_STRINGS];                       // +0x000
-            char maacStrings[KI_MAX_NUM_STRINGS][KI_MAX_STRING_LENGTH];    // +0x010
-            s8   mi8NumStrings;                                            // +0x810
-            // FLAG: four flag bytes at +0x811..+0x814 whose roles are not recovered.
-            u8   maFlags[4];                                               // +0x811
-            u8   maPad815[3];                                              // +0x815 (sizeof == 0x818)
 
-            // @0x823A6940 -- copy lpString into the next free 512-byte slot and record its
-            // format type. The count is read as a SIGNED byte (X360 `lbz` + `extsb`).
-            void AddString(const char* lpString, s32 liType)
-            {
-                CGS_ASSERT(mi8NumStrings >= 0, "mi8NumStrings >= 0");                   // h:390
-                CGS_ASSERT(mi8NumStrings < KI_MAX_NUM_STRINGS,
-                           "mi8NumStrings < KI_MAX_NUM_STRINGS");                       // h:391
-                CGS_ASSERT(lpString != 0, "lpString");                                  // h:392
-
-                std::strncpy(maacStrings[mi8NumStrings], lpString,
-                             static_cast<size_t>(KI_MAX_STRING_LENGTH));
-                maiStringTypes[mi8NumStrings] = liType;
-                ++mi8NumStrings;
-            }
-        };
-
-        // { 0x818, 537, 12, <the message> }, channel 40, 0x824 bytes -- all three written as
-        // host expressions.
-        struct GuiTickerCustomMessageWire : public CgsGui::GuiEvent<537>
-        {
-            GuiTickerCustomMessagePayload mMessage;   // +0x0C
-
-            GuiTickerCustomMessageWire()
-            {
-                std::memset(&mMessage, 0, sizeof(mMessage));
-                mMessage.maFlags[0] = 1;   // +0x811 (this producer's distinguishing seed)
-                mMessage.maFlags[2] = 1;   // +0x813
-            }
-        };
-
-        // Layout pins: the console posts 0x824 bytes with payload-size word 0x818 and
-        // payload-offset word 12.
-        typedef char KAC_ASSERT_TICKER_PAYLOAD_SIZE[
-            sizeof(GuiTickerCustomMessagePayload) == 0x818 ? 1 : -1];
+        // Layout pin: the console posts 0x824 bytes with payload-size word 0x818 and
+        // payload-offset word 12 (the payload size itself is pinned in BrnGuiDemangledEventTypes.h).
         typedef char KAC_ASSERT_TICKER_WIRE_SIZE[
-            sizeof(CgsGui::GuiEventOut<GuiTickerCustomMessageWire>) == 0x824 ? 1 : -1];
+            sizeof(CgsGui::GuiEventOut<GuiEventTickerCustomMessage>) == 0x824 ? 1 : -1];
     }
 
     // ---------------------------------------------------- HandleGuiCacheEvent @0x82497C50
@@ -1835,8 +1783,9 @@ namespace BrnGui
                 lpacTickerText = "ONLINE_UNRANKED_TICKER_TEXT";
             }
 
-            GuiTickerCustomMessageWire lTicker;
-            lTicker.mMessage.AddString(lpacTickerText, GuiEventTickerCustomMessage::E_STRINGTYPE_STRINGID);
+            GuiEventTickerCustomMessage lTicker;
+            lTicker.Construct(true, false, true, false);
+            lTicker.AddString(lpacTickerText, GuiEventTickerCustomMessage::E_STRINGTYPE_STRINGID);
 
             mpStateInterface->OutputGuiEvent(lTicker);   // X360 record size 0x824
         }

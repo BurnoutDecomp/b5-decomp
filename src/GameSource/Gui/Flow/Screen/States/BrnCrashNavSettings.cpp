@@ -161,17 +161,6 @@ namespace BrnGui
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiNetworkNewsAndTosWire266>) == 16),
                       "event 266 record is the three wrapper words plus the 4-byte payload");
 
-        // { 288, 184, 16, <GuiOverlayRequest> } -- 304 bytes on channel 40. ARTIST
-        // copies the 0x120-byte request to the explicitly measured +0x10 payload offset
-        // (`li r11, 0x10 ; stw r11, +8`): GuiOverlayRequest is 8-aligned (its CgsID), so
-        // GuiEventOut places it at +0x10. Verified at 0x824CD59C / 0x824CD638.
-        struct GuiOverlayRequestWire184
-        {
-            GuiOverlayRequest mRequest;   // the OutputGuiEvent payload
-            GuiOverlayRequestWire184()
-            {
-            }
-        };
         CGS_STATIC_ASSERT((sizeof(GuiOverlayRequest) == 288), "ARTIST overlay request payload size");
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiOverlayRequest>) == 304),
                       "ARTIST overlay request output record size");
@@ -377,9 +366,9 @@ namespace BrnGui
 
         // The console's LABEL_65 "no code matched" arm, verbatim (0x824CD6D8 onward):
         // GuiOverlayRequest::Construct("CNSpnsrUnlkF") -> { 288, 184, 16, request }, ch 40.
-        GuiOverlayRequestWire184 lWire;
-        lWire.mRequest.Construct("CNSpnsrUnlkF");
-        mpStateInterface->OutputGuiEvent(lWire.mRequest);
+        GuiOverlayRequest lWire;
+        lWire.Construct("CNSpnsrUnlkF");
+        mpStateInterface->OutputGuiEvent(lWire);
     }
 
     // ---- HandleControllerInput @0x824D90E8 -----------------------------------------
@@ -471,9 +460,9 @@ namespace BrnGui
                     }
                     else
                     {
-                        GuiOverlayRequestWire184 lWire;
-                        lWire.mRequest.Construct("PRONoSaveLd");
-                        mpStateInterface->OutputGuiEvent(lWire.mRequest);
+                        GuiOverlayRequest lWire;
+                        lWire.Construct("PRONoSaveLd");
+                        mpStateInterface->OutputGuiEvent(lWire);
                     }
                     break;
 

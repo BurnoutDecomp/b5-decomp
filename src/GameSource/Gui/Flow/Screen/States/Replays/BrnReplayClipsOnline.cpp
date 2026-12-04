@@ -1,6 +1,7 @@
 // BrnGui::ReplayClipsOnline -- the "RE_CLIPS_ON" screen state, reconstructed from the console build.
 
 #include "GameSource/Gui/Flow/Screen/States/Replays/BrnReplayClipsOnline.h"
+#include "GameShared/GameClasses/Gui/CgsGuiEventTypeDefs.h"   // CgsGui::GuiEventControllerInputPressed
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                          // CGS_ASSERT
 #include "GameShared/GameClasses/Gui/CgsGuiEvent.h"                         // CgsGui::GuiEvent<N>
@@ -34,12 +35,6 @@ namespace
 
     const s32 KI_NUM_MENU_ROWS = 6;   // one row per replay reel
 
-    // The in-queue delivers the controller press without its GuiEvent header.
-    struct ControllerButtonPayload : public CgsModule::Event
-    {
-        s32 miPadId;      // +0x00
-        s32 miButtonId;   // +0x04 (EGameInputActions)
-    };
 }
 
 const s32 ReplayClipsOnline::maiEventToObserve[1] = { KI_EVENT_CONTROLLER_PRESSED };
@@ -198,7 +193,7 @@ bool ReplayClipsOnline::HandleControllerInputPressed(const CgsModule::Event* lpE
     if (meInternalState != E_INTERNALSTATE_RUNNING)
         return false;
 
-    const ControllerButtonPayload* lpPress = static_cast<const ControllerButtonPayload*>(lpEvent);
+    const CgsGui::GuiEventControllerInputPressed* lpPress = static_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
     switch (lpPress->miButtonId)
     {
     case E_GAMEINPUTACTIONS_GUI_UP:

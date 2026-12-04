@@ -64,32 +64,8 @@ namespace BrnGui
         // ---- out-queue wire records (the { size, id, offset, payload } shape every
         //      OutputGuiEvent<T> instantiation builds; see BrnCarSelectMain_wG_02.cpp) ----
 
-        // The two-flag ticker command OnEnter posts as id 409 and SetupComponents /
-        // SetTicker post as id 536: { 2, <id>, 12, u8, u8 } on channel 40, 16 bytes.
-        struct GuiTickerFlagsPayload
-        {
-            u8 mbFlagA;   // +0x00 (both call sites store 1)
-            u8 mbFlagB;   // +0x01 (both call sites store 0)
-        };
-
-        // id 409 -- posted by OnEnter right after mTitleText is Constructed.
-        struct GuiTickerFlagsWire409 : public CgsGui::GuiEvent<409>
-        {
-            GuiTickerFlagsPayload mPayload;   // +0x0C
-            GuiTickerFlagsWire409()
-            {
-                mPayload.mbFlagA = 1;
-                mPayload.mbFlagB = 0;
-            }
-        };
-
         // ---- in-queue payload views (the queue delivers the header-stripped payload) ----
 
-        // Event 82 (online countdown time): one float at +0x00.
-        struct GuiCountdownTimePayload_CarSelectVehicle : public CgsModule::Event
-        {
-            f32 mfTimeLeft;   // +0x00
-        };
     }
 
     // ================================================================================
@@ -210,8 +186,10 @@ namespace BrnGui
         mTitleText.Construct(mpacTitleTextFieldName, mpStateInterface, 0);
 
         {
-            GuiTickerFlagsWire409 lTickerOn;
-            mpStateInterface->OutputGuiEvent(lTickerOn);
+            GuiCarSelectionRequest lSelectionEvent;   // DWARF cpp:146
+            lSelectionEvent.mbUnlocked = true;
+            lSelectionEvent.mbDummy = false;
+            mpStateInterface->OutputGuiEvent(lSelectionEvent);
         }
 
         mpStateInterface->RegisterForEvents(maiEventToObserve, miNumEventsObserved);
@@ -313,7 +291,7 @@ namespace BrnGui
 
             case KI_EVENT_COUNTDOWN_TIME:
                 mOnlineCountdown.SetTimeLeft(
-                    reinterpret_cast<const GuiCountdownTimePayload_CarSelectVehicle*>(lpEvent)->mfTimeLeft);
+                    reinterpret_cast<const GuiCarSelectOnlineTimeLeftEvent*>(lpEvent)->mfTimeLeft);
                 break;
 
             case KI_EVENT_LOBBY_PLAYER_LIST:

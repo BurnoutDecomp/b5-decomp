@@ -1,6 +1,7 @@
 // ARTIST POST_ON_IR: original typed lifecycle, table, input and leave owner.
 
 #include "GameSource/Gui/Flow/PostEvent/States/Online/BrnOnlineInstantResults.h"
+#include "GameShared/GameClasses/Gui/CgsGuiEventTypeDefs.h"   // CgsGui::GuiEventControllerInputPressed
 #include <cstring>
 #include "GameSource/Gui/BrnGuiShared.h"
 #include "GameSource/Input/GameInputActions.h"
@@ -92,24 +93,8 @@ namespace BrnGui
         }
 
         typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
-        struct ControllerButtonPayload : CgsModule::Event { s32 miPadId; s32 miButtonId; };
-        struct TimeInfoPayload : CgsModule::Event { f32 mfTimeStep; f32 mfTime; };
-        struct OverlayCompletePayload : CgsModule::Event
-        {
-            CgsID mOverlayId;
-            GuiOverlayCompleteEvent::LeaveMethod meLeaveMethod;
-        };
-        struct StopModePayload : CgsModule::Event
-        {
-            s32 meGameMode;
-            s32 miNumUnsuccessfulAttempts;
-            u8 mbTimedOut;
-            u8 mbNoRoundsRemaining;
-            u8 mbModeStartedFromRegion;
-            u8 muPad0B;
-        };
-        CGS_STATIC_ASSERT((sizeof(StopModePayload) == 12), "ARTIST GUI322 payload");
-        CGS_STATIC_ASSERT((sizeof(ControllerButtonPayload) == 8), "ARTIST GUI6 stripped payload");
+        CGS_STATIC_ASSERT((sizeof(GuiEventStopMode) == 12), "ARTIST GUI322 payload");
+        CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventControllerInputPressed) == 8), "ARTIST GUI6 stripped payload");
 
         // ARTIST writes type/size/offset and leaves the one-byte tag payload untouched.
         struct PostEventTag290 : CgsModule::Event { s32 GetEventType() const { return 290; } };
@@ -624,9 +609,17 @@ namespace BrnGui
     void OnlineInstantResultsState::HandleControllerInputPressed(const CgsGui::GuiEventControllerInputPressed* lpEvent)
     {
         CGS_ASSERT_STREAM_AT(lpEvent, "Invalid event sent to OnlineInstantResultsState::HandleControllerInputPressed", CGS_ARTIST_FILE, 2216);
-        if (meCurrentState == E_ONLINE_INSTANT_RESULTS_FINAL_STANDINGSUPDATE ||
-            meCurrentState == E_ONLINE_INSTANT_RESULTS_FINAL_STANDINGS)
+        // ARTIST 0x824A2A58..0x824A2A60: `addi r11, r11, -6 ; cmplwi r11, 1 ; bgt` -- a switch whose two adjacent
+        // cases (FINAL_STANDINGSUPDATE 6, FINAL_STANDINGS 7) share one arm.
+        switch (meCurrentState)
+        {
+        case E_ONLINE_INSTANT_RESULTS_FINAL_STANDINGSUPDATE:
+        case E_ONLINE_INSTANT_RESULTS_FINAL_STANDINGS:
             HandleControllerInputFinalStandingsSubState(lpEvent);
+            break;
+        default:
+            break;
+        }
     }
     void OnlineInstantResultsState::HandleControllerInputFinalStandingsSubState(
         const CgsGui::GuiEventControllerInputPressed* lpEvent)
@@ -750,13 +743,9 @@ namespace BrnGui
             {
             case 6:
             {
-                // The queue strips its header. Adapt the two actual payload words to the
-                // committed typed input event before calling the original typed listener.
-                const ControllerButtonPayload* lpInput = static_cast<const ControllerButtonPayload*>(lpEvent);
-                CgsGui::GuiEventControllerInputPressed lInput;
-                lInput.miPadId = lpInput->miPadId;
-                lInput.miButtonId = lpInput->miButtonId;
-                HandleControllerInputPressed(&lInput);
+                // The queue delivers the header-free GuiEventControllerInputPressed record
+                // (DWARF h:522: HandleControllerInputPressed takes the event by pointer).
+                HandleControllerInputPressed(static_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent));
                 break;
             }
             case 21: break;
@@ -764,7 +753,7 @@ namespace BrnGui
                 if (meCurrentState == E_ONLINE_INSTANT_RESULTS_STANDINGSUPDATE ||
                     meCurrentState == E_ONLINE_INSTANT_RESULTS_CURRENT_STANDINGSUPDATE ||
                     meCurrentState == E_ONLINE_INSTANT_RESULTS_FINAL_STANDINGSUPDATE)
-                    mfUpdateTimer += static_cast<const TimeInfoPayload*>(lpEvent)->mfTimeStep;
+                    mfUpdateTimer += reinterpret_cast<const CgsGui::GuiEventTimeInfo*>(lpEvent)->GetTimeStep();
                 break;
             case 44:
                 HandleDisconnectedEvent(reinterpret_cast<const CgsGui::GuiEventNetworkDisconnected*>(lpEvent));
@@ -805,7 +794,7 @@ namespace BrnGui
             case 189:
             {
                 CGS_ASSERT_AT(lpEvent, "lpCompleteEvent", CGS_ARTIST_FILE, 695);
-                const OverlayCompletePayload* lpComplete = static_cast<const OverlayCompletePayload*>(lpEvent);
+                const GuiOverlayCompleteEvent* lpComplete = static_cast<const GuiOverlayCompleteEvent*>(lpEvent);
                 if ((lpComplete->mOverlayId == CgsIDCompress("GMModeDisc") ||
                      lpComplete->mOverlayId == CgsIDCompress("GMModeNoPlys") ||
                      lpComplete->mOverlayId == CgsIDCompress("CNLobbyDiscD") ||
@@ -848,8 +837,8 @@ namespace BrnGui
                 break;
             case 322:
             {
-                const StopModePayload* lpStopped = static_cast<const StopModePayload*>(lpEvent);
-                if (lpStopped->meGameMode < 10 || lpStopped->meGameMode == 15 || lpStopped->meGameMode == 16)
+                const GuiEventStopMode* lpStopped = static_cast<const GuiEventStopMode*>(lpEvent);
+                if (lpStopped->meStoppedGameModeType < 10 || lpStopped->meStoppedGameModeType == 15 || lpStopped->meStoppedGameModeType == 16)
                 {
                     mbPlayerCanLeave = true;
                     mbAbortDueToDisconnects = true;
@@ -858,10 +847,10 @@ namespace BrnGui
                     lChangeEvent.mbPlayerShouldHaveControl = false;
                     mpStateInterface->OutputGuiEvent(lChangeEvent);
                 }
-                else if (lpStopped->mbModeStartedFromRegion || lpStopped->mbNoRoundsRemaining)
+                else if (lpStopped->mbAbortDueToDisconnects || lpStopped->mbIsLastRound)
                 {
                     mbPlayerCanLeave = false;
-                    mbAbortDueToDisconnects = lpStopped->mbModeStartedFromRegion != 0;
+                    mbAbortDueToDisconnects = lpStopped->mbAbortDueToDisconnects;
                     GuiRequestCarControlChangeEvent lChangeEvent;
                     lChangeEvent.mbPlayerShouldHaveControl = false;
                     mpStateInterface->OutputGuiEvent(lChangeEvent);

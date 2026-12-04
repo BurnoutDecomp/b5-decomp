@@ -105,6 +105,7 @@ namespace BrnGui
         E_GUI_RESOURCEID_APT_HUD_RACE = 192,           // "B5RaceHud" (PS3 183)
         E_GUI_RESOURCEID_APT_HUD_CRASHED = 193,        // "B5CrashedHud" (PS3 184)
         E_GUI_RESOURCEID_APT_HUD_CRASHED_STUNT = 194,  // "B5CrashedStuntHud" (PS3 185)
+        E_GUI_RESOURCEID_APT_OVERLAY = 197,            // "Overlays" (PS3 188; 0x82F278E0 + 0x314 -> 0x8206DAD8)
 
         // The two apt movies the instant-results screen swaps between (PS3 208 / 209): their
         // names are read back from gGuiResourceIdentifier[217] "Results" / [218] "BrnUpgrade".

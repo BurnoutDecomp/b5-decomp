@@ -37,6 +37,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"                        // CGS_ASSERT
 #include "GameShared/GameClasses/Development/CgsStrStream.h"              // CgsDev::StrStream
 #include "GameShared/GameClasses/Gui/CgsGuiEvent.h"                       // CgsGui::GuiEvent<N>
+#include "GameShared/GameClasses/Gui/CgsGuiEventTypeDefs.h"               // CgsGui::GuiEventControllerInputPressed
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiStateInterface.h"  // StateInterface
 #include "GameShared/GameClasses/Gui/View/AptInterface/CgsAptCommunicator.h" // GuiEventAptTriggerPayload
 #include "GameShared/GameClasses/Language/CgsLanguageManager.h"           // E_FORMAT_ID_LOOKUP
@@ -978,26 +979,31 @@ void CompletedGame::HandleControllerInput(const CgsModule::Event* lpEvent, s32 l
 
     case E_COMPLETEDGAMESTATE_RUNNING:
     {
+        // The queue record is the header-free GuiEventControllerInputPressed (miButtonId at +4, `lwz r11, 4(r31)`).
         const s32 liAction =
-            *reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(lpEvent) + 4);
+            reinterpret_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent)->miButtonId;
 
+        // ARTIST 0x824B9474..0x824B94AC: `cmpwi 0x31 ; beq`, `cmpwi 0x32 ; bne` -- a two-case switch, the second
+        // case's body laid out first.
         bool lbHandled = false;
-        if (liAction == E_GAMEINPUTACTIONS_GUI_SELECT)
+        switch (liAction)
         {
+        case E_GAMEINPUTACTIONS_GUI_SELECT:
             if (meFirstFinishedSubstate != E_FINISHED_FIRST_TAKING_PHOTO)
             {
                 return;
             }
             lbHandled = mPhotoBoothComponent.Select();
-        }
-        else
-        {
-            if (liAction != E_GAMEINPUTACTIONS_GUI_CANCEL
-                || meFirstFinishedSubstate != E_FINISHED_FIRST_TAKING_PHOTO)
+            break;
+        case E_GAMEINPUTACTIONS_GUI_CANCEL:
+            if (meFirstFinishedSubstate != E_FINISHED_FIRST_TAKING_PHOTO)
             {
                 return;
             }
             lbHandled = mPhotoBoothComponent.Cancel();
+            break;
+        default:
+            return;
         }
 
         if (lbHandled)

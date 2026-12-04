@@ -449,18 +449,18 @@ void OfflineRivalShutdown::HandleAptTriggers(const CgsGui::GuiEventAptTriggerPay
     {
         if (std::strcmp(lpEvent->mpacComponentName, KAC_STATE_CPT_NAME) == 0)
         {
-            if (meOfflineRivalShutdownState == E_OFFLINERIVALSHUTDOWNSTATE_WAITING_FOR_FADEOUT_TEXT)
+            switch (meOfflineRivalShutdownState)
             {
+            case E_OFFLINERIVALSHUTDOWNSTATE_WAITING_FOR_FADEOUT_TEXT:
                 meOfflineRivalShutdownState = E_OFFLINERIVALSHUTDOWNSTATE_SET_NEW_TEXT;
-            }
-            else if (meOfflineRivalShutdownState == E_OFFLINERIVALSHUTDOWNSTATE_WAITING_FOR_TRANSOUT)
-            {
+                break;
+            case E_OFFLINERIVALSHUTDOWNSTATE_WAITING_FOR_TRANSOUT:
                 meOfflineRivalShutdownState = E_OFFLINERIVALSHUTDOWNSTATE_TRANSOUT_COMPLETE;
-            }
-            else
-            {
+                break;
+            default:
                 CGS_FAIL_STREAM_AT("Unhandled offline rival shutdown state " << static_cast<s32>(meOfflineRivalShutdownState) << " in OfflineRivalShutdown::HandleAptTriggers().\n",
                     CGS_ARTIST_FILE, 506);
+                break;
             }
         }
     }

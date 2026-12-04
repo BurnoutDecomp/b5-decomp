@@ -166,15 +166,6 @@ namespace BrnGui
             GuiShowHideHudWire() {}
         };
 
-        // { 288, 184, 16, <pad>, the 288-byte request }: 304 bytes.
-        struct GuiOverlayRequestWire
-        {
-            GuiOverlayRequest mRequest;   // the OutputGuiEvent payload
-
-            GuiOverlayRequestWire()
-            {
-            }
-        };
 
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiShowHideHudWire>) == 16), "show/hide hud record is 16 bytes");
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiOverlayRequest>) == 304), "overlay request record is 304 bytes");
@@ -220,9 +211,9 @@ namespace BrnGui
 
         void PostOverlayRequest(CgsGui::StateInterface* lpStateInterface, const char* lpcOverlayId)
         {
-            GuiOverlayRequestWire lWire;
-            lWire.mRequest.Construct(lpcOverlayId);
-            PostRecord(lpStateInterface, lWire.mRequest);
+            GuiOverlayRequest lWire;
+            lWire.Construct(lpcOverlayId);
+            PostRecord(lpStateInterface, lWire);
         }
 
         // "%d" of liValue through the integer formatter into lrField.

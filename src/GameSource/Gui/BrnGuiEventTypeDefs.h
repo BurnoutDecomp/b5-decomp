@@ -3474,6 +3474,28 @@ CGS_STATIC_ASSERT((offsetof(GuiCarSelectionEvent, mHasBeenDrivenBitArray) == 0x4
               offsetof(GuiCarSelectionEvent, miMaxAvailableCars) == 0x428 &&
               sizeof(GuiCarSelectionEvent) == 1072), "X360 GUI 412 raw payload layout");
 
+// DWARF BrnGuiEventTypeDefs.h:4611: GuiEvent<404> on the PS3. The PS3 -> X360 shift here is +5 (the sibling
+// GuiCarSelectionEvent is 407 there and 412 here), so the X360 id is 409: the two-flag record
+// CarSelectVehicle::OnEnter (DWARF cpp:146, local lSelectionEvent) and OnlineGameOptions::HandleGuiCacheEvent
+// (DWARF cpp:1184) post as { 2, 409, 12, u8 1, u8 0 }.
+struct GuiCarSelectionRequest : public CgsGui::GuiEvent<409>
+{
+    bool mbUnlocked;   // +0x00 (DWARF h:4613)
+    bool mbDummy;      // +0x01 (DWARF h:4614)
+};
+CGS_STATIC_ASSERT((sizeof(GuiCarSelectionRequest) == 2), "X360 GUI 409 payload is two bytes");
+
+// DWARF BrnGuiEventTypeDefs.h:6477: GuiEvent<124> on the PS3, 126 on the X360 (+2, as GuiEventOnlineAccountSettings
+// 123 -> 125). CrashNavAccountManagement::ApplyAndSaveSettings (DWARF cpp:867, local lUpdateEvent) posts it as
+// { 3, 126, 12, EA, partners, telemetry } on channel 40.
+struct GuiEventOnlineAccountUpdate : public CgsGui::GuiEvent<126>
+{
+    bool mbAgreeToShareInfoEA;          // +0x00 (DWARF h:6479)
+    bool mbAgreeToShareInfoPartners;    // +0x01 (DWARF h:6480)
+    bool mbTelemetryEnable;             // +0x02 (DWARF h:6481)
+};
+CGS_STATIC_ASSERT((sizeof(GuiEventOnlineAccountUpdate) == 3), "X360 GUI 126 payload is three bytes");
+
 //  -- the car-select screen's wheel-list request (wheel list only). id 417
 // (GuiEvent<412> on the other platform). Consumer: BrnGameModule::BridgeGuiToResource (payload +0x00).
 struct GuiCarSelectWheelRequest

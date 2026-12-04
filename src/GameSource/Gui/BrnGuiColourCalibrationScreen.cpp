@@ -89,16 +89,17 @@ void ColourCalibrationScreen::RecvEvent(const CgsModule::Event* lpEvent, s32 liI
     // cpp:252 -- the X360 streams the offending id into the message; folded static.
     CGS_ASSERT_STREAM_AT(lpEvent != NULL, "invalid event passed through ", CGS_ARTIST_FILE, 252);
 
-    if (liId == 514)
+    // ARTIST 0x82447268..0x82447284: `cmpwi 514 ; beq`, `cmpwi 515 ; bne` -- a two-case switch on the event id.
+    switch (liId)
     {
+    case 514:
         CGS_ASSERT_AT(E_COLOURCALIBRATIONSCREENSTATE_CONSTRUCTED == meState,
                    "E_COLOURCALIBRATIONSCREENSTATE_CONSTRUCTED == meState", CGS_ARTIST_FILE, 258);
         meState = E_COLOURCALIBRATIONSCREENSTATE_PREPARE_TO_SHOW;
-    }
-    else if (liId == 515)
-    {
+        break;
+    case 515:
         meState = E_COLOURCALIBRATIONSCREENSTATE_PREPARE_TO_HIDE;
-
+        break;
     }
 }
 

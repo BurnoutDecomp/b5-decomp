@@ -1,6 +1,7 @@
 // BrnGui::ReplayOptions -- the "RE_OPTIONS" screen state, reconstructed from the console build.
 
 #include "GameSource/Gui/Flow/Screen/States/Replays/BrnReplayOptions.h"
+#include "GameShared/GameClasses/Gui/CgsGuiEventTypeDefs.h"   // CgsGui::GuiEventControllerInputPressed
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/Replays/BrnReplayOptions.cpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"                          // CGS_ASSERT
 #include "GameShared/GameClasses/Gui/CgsGuiEvent.h"                         // CgsGui::GuiEvent<N>
@@ -38,12 +39,6 @@ namespace
     const char* KAPC_QUALITY_OPTIONS[KI_NUM_TOGGLE_OPTIONS] = { "$MAXIMUM_QUALITY", "$PSP_QUALITY" };
     const char* KAPC_ON_OFF_OPTIONS[KI_NUM_TOGGLE_OPTIONS]  = { "$BUTTON_ON", "$BUTTON_OFF" };
 
-    // The in-queue delivers the controller press without its GuiEvent header.
-    struct ControllerButtonPayload : public CgsModule::Event
-    {
-        s32 miPadId;      // +0x00
-        s32 miButtonId;   // +0x04 (EGameInputActions)
-    };
 
     // GuiReplayPlayReelEvent (console id 526): { 8, 526, 12 } + the reel index and three flag
     // bytes, 20 bytes. The console never writes the fourth byte. No constructor: the DWARF
@@ -64,12 +59,6 @@ namespace
         s32 miCameraType;   // payload +0x00 (0 chase, 1 bumper)
     };
 
-    // OutputGuiEvent<GuiOverlayRequest>: { 288, 184, 16, <pad>, request }, 304 bytes.
-    struct GuiOverlayRequestWire
-    {
-        GuiOverlayRequest mRequest;   // the OutputGuiEvent payload
-        GuiOverlayRequestWire() {}
-    };
 
     // The clear-screen record {8, 25, 12} on channel 40 (OutputGuiEvent) or 41 (OutputViewState).
     void PostClearScreen(CgsGui::StateInterface* lpStateInterface,
@@ -134,9 +123,9 @@ void ReplayOptions::OnEnter()
     // Back from an export: confirm it.
     if (mpGuiCache->mbReplayExporting)
     {
-        GuiOverlayRequestWire lOverlay;
-        lOverlay.mRequest.Construct("ReplayExOK");
-        PostOut(mpStateInterface, lOverlay.mRequest);
+        GuiOverlayRequest lOverlay;
+        lOverlay.Construct("ReplayExOK");
+        PostOut(mpStateInterface, lOverlay);
         mpGuiCache->mbReplayExporting = false;
     }
 }
@@ -254,7 +243,7 @@ void ReplayOptions::HandleControllerInputPressed(const CgsModule::Event* lpEvent
     if (meInternalState != E_INTERNALSTATE_RUNNING)
         return;
 
-    const ControllerButtonPayload* lpPress = static_cast<const ControllerButtonPayload*>(lpEvent);
+    const CgsGui::GuiEventControllerInputPressed* lpPress = static_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
     switch (lpPress->miButtonId)
     {
     case E_GAMEINPUTACTIONS_GUI_UP:
