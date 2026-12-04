@@ -73,9 +73,11 @@ namespace rw { namespace core { namespace filesys {
 
     namespace
     {
-        // ARTIST inlines this conversion in FindNext 0x82BBDD7C..0x82BBDDE8 and FindBegin
-        // 0x82BBE944..0x82BBE9AC; the size-optimised filesys TU calls it (D19 remaining difference).
-        void CopyFindData(DeviceDriver::FindData* lpOut, const WIN32_FIND_DATAA& lrData)
+        // Inlining directive, verified baseline (D19 amendment 2026-12-04). ARTIST inlines this
+        // conversion in FindNext 0x82BBDD7C..0x82BBDDE8 and FindBegin 0x82BBE944..0x82BBE9AC and
+        // holds no out-of-line copy; the size-optimised filesys TU (PATH_FLAGS /Os) calls the
+        // plain-inline helper. Satisfies FindNext 0x82BBDD40 and FindBegin 0x82BBE870.
+        __forceinline void CopyFindData(DeviceDriver::FindData* lpOut, const WIN32_FIND_DATAA& lrData)
         {
             // Preserve the native FILETIME bit patterns and combine the two size words.
             const u64 luSize = (static_cast<u64>(lrData.nFileSizeHigh) << 32) | lrData.nFileSizeLow;

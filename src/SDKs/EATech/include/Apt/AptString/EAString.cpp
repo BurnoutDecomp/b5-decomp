@@ -56,10 +56,15 @@ void EAStringC::IncreaseInternalRefCount()
             reinterpret_cast<volatile long*>(&m_pData->m_uRefCount), 0x10000);
 }
 
-// Remaining difference (D19): ARTIST keeps this release out of line and inlines ~EAStringC's
-// call to it; the bulk TU at /O2 inlines it into ~EAStringC instead, which then stays out of
-// line in its callers. A whole-TU /Os build keeps every such caller exact (D10).
-void EAStringC::DecreaseInternalRefCount(StringDataC* const pData)
+// Inlining directive, verified baseline (D19 amendment 2026-12-04). ARTIST keeps this release
+// out of line (0x82AE3358, 92 B) and calls it from 267 sites, including the tail branch of
+// ~EAStringC (0x8284691C) and the call in AptString's scalar deleting destructor (0x82AE5C6C);
+// ~EAStringC itself is inlined into its callers. The XDK at /O2 would inline this body into
+// ~EAStringC, leaving that destructor out of line in every caller. Satisfies 58 functions of
+// BB_runtime.Apt.cpp that call it (EAStringC::Left 0x82AE8928, Mid 0x82AE8A20, StringPool::GetFromPool
+// 0x82AF2F68, ...; AptCommonShutdown 0x82B0AC08 together with AptValueShutdownRemaining's directive).
+// Replace by a faithful form once one passes both checks.
+__declspec(noinline) void EAStringC::DecreaseInternalRefCount(StringDataC* const pData)
 {
     if (pData == reinterpret_cast<StringDataC*>(&s_EmptyInternalData))
         return;

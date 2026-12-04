@@ -49,7 +49,11 @@ void ClusteredMeshCluster::GetGroupAndSurfaceId(u32 offset, const ClusterParams&
 
 // DecFIGS clusteredmeshcluster_methods.h:605 and LegacySrc rwccore.h:4900: an inline method
 // of the SDK's cluster header.
-inline u32 ClusteredMeshCluster::GetUnitSize(u32 offset, const ClusterParams& clusterParams)
+// Inlining directive, verified baseline (D19 amendment 2026-12-04). ARTIST holds no out-of-line
+// copy of this member and inlines its record-size walk into ClusteredMesh::GetUnitSize
+// (0x828A9D90, 160 B); the XDK calls it under plain inline. Satisfies that function. Replace by
+// a faithful form once one passes both checks.
+__forceinline u32 ClusteredMeshCluster::GetUnitSize(u32 offset, const ClusterParams& clusterParams)
 {
     const u8* data = UnitData() + offset;
     const u8 flags = data[0];

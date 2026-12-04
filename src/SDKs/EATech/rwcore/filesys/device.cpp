@@ -25,9 +25,12 @@
 
 namespace
 {
-    // ARTIST inlines this signed-byte case fold at 0x82BBEC5C; the size-optimised filesys TU
-    // keeps it out of line here (D19: no source declares it forced inline).
-    s32 StringNoCaseCompare(const char* lpcA, const char* lpcB)
+    // Inlining directive, verified baseline (D19 amendment 2026-12-04). ARTIST inlines this
+    // signed-byte case fold at 0x82BBEC5C in Device::GetInstance and holds no out-of-line copy inside
+    // the filesys object (0x82BBD3E0..0x82BC0A50); stdc's StringNoCaseCompare (0x82BC72F0, called by
+    // the game's device and bundle code) lies outside it. The size-optimised filesys TU (PATH_FLAGS
+    // /Os) keeps the plain-inline helper out of line. Satisfies Device::GetInstance 0x82BBEAC0.
+    __forceinline s32 StringNoCaseCompare(const char* lpcA, const char* lpcB)
     {
 #include "rw/core/stdc/detail/string_compare.inl"
     }

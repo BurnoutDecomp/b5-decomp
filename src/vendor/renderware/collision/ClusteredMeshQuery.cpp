@@ -195,7 +195,10 @@ int AddQueryResult(VolumeLineQuery* lpQuery,
 
 // LegacySrc rwccore.h:4194 supplies the SIMD decode inlined at ARTIST 0x82BB16D0; the SDK
 // declares it `inline`.
-inline math::vpu::Vector3 ClusteredMeshCluster::GetVertex(u8 vertid, const f32& vertexGranularity)
+// Inlining directive, verified baseline (D19 amendment 2026-12-04). ARTIST holds no out-of-line
+// copy of ClusteredMeshCluster::GetVertex and inlines it into ClusteredMesh::GetVertex (0x82BB16D0,
+// 184 B); the XDK calls it under plain inline. Satisfies ClusteredMesh::GetVertex.
+__forceinline math::vpu::Vector3 ClusteredMeshCluster::GetVertex(u8 vertid, const f32& vertexGranularity)
 {
     using namespace math::vpu;
     // The variable-length vertices follow the 16-byte cluster header.
@@ -251,7 +254,11 @@ u32 ClusteredMesh::NumVolumesInUnit(u32 index, u32 offset) const
 
 // Bulk decode follows LegacySrc rwccore.h:4267 and :4392, with ARTIST's
 // signed saturating bias addition and the native VMX multiply.
-inline void ClusteredMeshCluster::Get3Vertices(math::vpu::Vector3* out, u8 v0, u8 v1, u8 v2, const f32& g)
+// Inlining directives on Get3Vertices and Get4Vertices, verified baseline (D19 amendment
+// 2026-12-04): ARTIST holds no out-of-line copy of either and inlines both into
+// ClusteredMesh::GetUnitBBox (0x82BB17E0, 872 B); the XDK calls them under plain inline.
+// Both are needed together to satisfy ClusteredMesh::GetUnitBBox.
+__forceinline void ClusteredMeshCluster::Get3Vertices(math::vpu::Vector3* out, u8 v0, u8 v1, u8 v2, const f32& g)
 {
     using namespace math::vpu;
     if (muCompressionMode == VERTICES_16BIT_COMPRESSED)
@@ -311,7 +318,7 @@ inline void ClusteredMeshCluster::Get3Vertices(math::vpu::Vector3* out, u8 v0, u
     }
 }
 
-inline void ClusteredMeshCluster::Get4Vertices(math::vpu::Vector3* out, u8 v0, u8 v1, u8 v2, u8 v3, const f32& g)
+__forceinline void ClusteredMeshCluster::Get4Vertices(math::vpu::Vector3* out, u8 v0, u8 v1, u8 v2, u8 v3, const f32& g)
 {
     using namespace math::vpu;
     if (muCompressionMode == VERTICES_16BIT_COMPRESSED)

@@ -102,7 +102,10 @@ namespace Attrib
     // from the instance's layout block (instance.mpAttributeData, +4) -- and, for an
     // inherited node, from the COLLECTION the value was found in, which is why the X360
     // leaves that collection in r5 across the call (`stw r5,4(r31)` does not clobber it).
-    Attribute::Attribute(const Instance& lrInstance, const Collection* lpCollection, Node* lpNode)
+    // Inlining directive, verified baseline (D19 amendment 2026-12-04). ARTIST keeps this constructor
+    // out of line (0x82805AF0, 108 B), and its one caller Collection::Get calls it (0x82807E74).
+    // The XDK would inline it into Collection::Get. Satisfies Attrib::Collection::Get 0x82807E30.
+    __declspec(noinline) Attribute::Attribute(const Instance& lrInstance, const Collection* lpCollection, Node* lpNode)
         : mpInstance(&lrInstance), mpCollection(lpCollection), mpNode(lpNode), mpData(0)
     {
         if (lpNode && (lpNode->muFlags & 0x2u) == 0)

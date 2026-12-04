@@ -442,8 +442,11 @@ extern AptValue* gpUndefinedValue;
 extern AptValue* gpAptExternObject;
 
 // ARTIST 0x82AE3170. Release the value singletons and their static pools.
-// AptCommonShutdown calls it out of line in ARTIST (0x82B0AC80); see D19 / D10.
-void AptValueShutdownRemaining()
+// Inlining directive, verified baseline (D19 amendment 2026-12-04). ARTIST keeps this body out of
+// line (0x82AE3170, 92 B) and AptCommonShutdown calls it (0x82B0AC80); no inlined copy of the
+// body exists in ARTIST. Satisfies AptCommonShutdown 0x82B0AC08 (with EAStringC::DecreaseInternalRefCount's
+// directive).
+__declspec(noinline) void AptValueShutdownRemaining()
 {
     gpUndefinedValue->ForceDelete();
     AptBoolean::Shutdown();

@@ -400,9 +400,13 @@ namespace CgsDev
             return true;
         }
 
-        // DWARF CgsScriptInterface.h:144 declares a plain member. ARTIST 0x828334BC calls it out of
-        // line from ExecuteScriptCommand; the faithful unity inlines it there (D17's accepted loss).
-        bool ScriptInterface::ExecuteScriptComponent(const char* lpcCommand, const char** lppcParameters, s32 liParameterCount)
+        // DWARF CgsScriptInterface.h:144 declares a plain member.
+        // Inlining directive, verified baseline (D19 amendment 2026-12-04). ARTIST keeps this member
+        // out of line (0x82833028, 108 B) and its only caller, ExecuteScriptCommand, calls it
+        // (0x828334BC, after the ExecuteScriptAlias call at 0x8283349C); no inlined copy exists. The
+        // XDK inlines the single-site body into ExecuteScriptCommand. Satisfies ExecuteScriptCommand
+        // 0x82833420. Replace by a faithful form once one passes both checks.
+        __declspec(noinline) bool ScriptInterface::ExecuteScriptComponent(const char* lpcCommand, const char** lppcParameters, s32 liParameterCount)
         {
             (void)lppcParameters;
             (void)liParameterCount;
