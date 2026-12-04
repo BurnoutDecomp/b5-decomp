@@ -6,6 +6,15 @@
 
 namespace CgsDev
 {
+    // ARTIST 0x82832200 (exported unnamed); DWARF CgsDebugManager.cpp:963 declares ActivateComponent(const char*)
+    // with the one local lpComponent (:965): look the component up by name, activate it when found.
+    void DebugManager::ActivateComponent(const char* lpcName)
+    {
+        DebugComponent* lpComponent = FindComponentByName(lpcName);
+        if (lpComponent)
+            ActivateComponent(lpComponent);
+    }
+
     // ARTIST 82828E28; DecFIGS B24990 declares void(const char*).
     void DebugManager::DeactivateComponent(const char* lpcName)
     {

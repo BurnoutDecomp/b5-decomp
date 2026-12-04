@@ -667,11 +667,22 @@ namespace GameStateModuleIO
         TriggerQueryInputInterface*            GetTriggerQueryInputInterface(); // ARTIST82362CD0
         // X360 0x823BA038 (read-lock; BrnGameStateModuleIO.h line 310) -- returns this+173196.
         const RaceCarRaceDistanceInterface*    GetRaceCarRaceDistanceInterface() const;
-        // INLINED on X360 (bridge computes this+173240).
-        const ScoringOutputInterface*          GetScoringOutputInterface() const;
+        // Header-inline, with no lock assert: ARTIST has no symbol for any of the six scoring / online-scoring /
+        // game-mode accessors, and none of their inlined sites carries assert code. BridgeGameStateToWorld computes
+        // `outputBuffer + 173240` / `+ 175976` itself (0x823E1938 `addis r4,r30,3` / 0x823E1940 `addi r4,r4,-0x5B48`,
+        // 0x823E1948 / 0x823E1950), BridgeGameStateToSound 0x823CDE84..0x823CDEAC computes +173240 / +175976 / +176344,
+        // and the producer GameStateModule::CopyScoringDataToOutput 0x8236CDC0 (0x8236CDD4..0x8236CDE8) and
+        // ModeManager::PreWorldUpdate 0x823537B8 compute the same addresses. The console spans are the storage widths
+        // below (2736, 164 and 16 bytes); the typed views are checked in _AssertLayout.
+        const ScoringOutputInterface*          GetScoringOutputInterface() const
+        {
+            return reinterpret_cast<const ScoringOutputInterface*>(&mScoringOutputInterfaceStorage);
+        }
         const u8* GetUnboundPlayerScoreBytes() const;
-        // INLINED on X360 (bridge computes this+175976).
-        const OnlineScoringOutputInterface*    GetOnlineScoringOutputInterface() const;
+        const OnlineScoringOutputInterface*    GetOnlineScoringOutputInterface() const
+        {
+            return reinterpret_cast<const OnlineScoringOutputInterface*>(&mOnlineScoringOutputInterfaceStorage);
+        }
         // ---- write-side twins (A9 scoring-feed wave 2026-08-27) --------------------------
         // ALSO INLINED on X360, on the PRODUCER side this time: GameStateModule::
         // CopyScoringDataToOutput @0x8236CDC0 opens by materialising both addresses off its
@@ -683,12 +694,23 @@ namespace GameStateModuleIO
         // across that whole span (GameStateModule::PreWorldUpdate @0x823A5328 does
         // `IOBuffer::LockForWrite(lpOutput)` at the top), so these carry the write-lock assert
         // the other write-side accessors on this class carry.
-        ScoringOutputInterface*                GetScoringOutputInterface();
-        OnlineScoringOutputInterface*          GetOnlineScoringOutputInterface();
-        // INLINED on X360 (BridgeGameStateToSound @0x823CDE50 computes this+176344; phase C3b).
-        const GameModeOutputInterface*         GetGameModeOutputInterface() const;
-        // The write-lock twin (the ModeManager publish; same idiom as the scoring accessors).
-        GameModeOutputInterface*               GetGameModeOutputInterface();
+        ScoringOutputInterface*                GetScoringOutputInterface()
+        {
+            return reinterpret_cast<ScoringOutputInterface*>(&mScoringOutputInterfaceStorage);
+        }
+        OnlineScoringOutputInterface*          GetOnlineScoringOutputInterface()
+        {
+            return reinterpret_cast<OnlineScoringOutputInterface*>(&mOnlineScoringOutputInterfaceStorage);
+        }
+        const GameModeOutputInterface*         GetGameModeOutputInterface() const
+        {
+            return reinterpret_cast<const GameModeOutputInterface*>(&mGameModeOutputInterfaceStorage);
+        }
+        // The write-side twin (the ModeManager publish; same idiom as the scoring accessors).
+        GameModeOutputInterface*               GetGameModeOutputInterface()
+        {
+            return reinterpret_cast<GameModeOutputInterface*>(&mGameModeOutputInterfaceStorage);
+        }
 
         // ---- OutputBuffer TU accessors ----
         // X360 0x8231D560 (write-lock; line 269) -- non-const twin of GetResourceRequestInterface()
@@ -878,6 +900,10 @@ namespace GameStateModuleIO
         // this has to be a member-fn context. NEVER CALLED.
         static void _AssertLayout()
         {
+            CGS_STATIC_ASSERT((sizeof(ScoringOutputInterface) == (175976 - 173240)),
+                          "ScoringOutputInterface matches the console's 2736-byte span");
+            CGS_STATIC_ASSERT((sizeof(OnlineScoringOutputInterface) <= (176140 - 175976)),
+                          "OnlineScoringOutputInterface must fit the console's +175976 span (164 bytes)");
             CGS_STATIC_ASSERT((sizeof(CgsSystem::TimerRequestInterface) == 16), "timer request native size");
             CGS_STATIC_ASSERT((offsetof(OutputBuffer, mTimerRequestInterface) == 0x4024), "timer request offset");
             CGS_STATIC_ASSERT((sizeof(CgsSystem::FrameRateTypeRequestInterface) == 8), "frame-rate request native size");

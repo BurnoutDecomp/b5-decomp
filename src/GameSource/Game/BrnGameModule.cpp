@@ -2028,13 +2028,6 @@ namespace BrnGame
         lpGameStateOutput->UnlockForRead();
         if (mFrameRateTypeRequestInterface.IsFrameRateTypeChangeRequested())
         {
-            if (!mFrameRateTypeRequestInterface.IsFrameRateTypeChangeRequested())
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert("mbIsFrameRateTypeChangeRequested",
-                    CGS_ASSERT_LOCATION("..\\..\\..\\GameShared\\GameClasses\\System\\Timer/CgsFrameRateTypeRequestInterface.h", 113));
-                CgsDev::Assert::EndAssert();
-            }
             meFrameRateManagerType = mFrameRateTypeRequestInterface.GetRequestedFrameRateTypeChange();
         }
         mFrameRateTypeRequestInterface.Clear();
@@ -3308,21 +3301,22 @@ namespace BrnGame
         s32 liEventTypeToFind,
         const CgsGui::ModelIO::OutputBuffer::GuiEventQueue* lpEventQueue)
     {
-        CGS_ASSERT(lpEventQueue != 0, "lpEventQueue != NULL");
+        CGS_ASSERT_AT(lpEventQueue != 0, "lpEventQueue != NULL", CGS_ARTIST_FILE, 3600);
 
-        const CgsModule::Event* lpEvent = 0;
-        s32 liEventSize = 0;
+        bool lbFound = false;
+        const CgsModule::Event* lpEvent;
+        s32 liEventSize;
         s32 liEventType = lpEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
-        if (lpEvent == 0)
-            return false;
-
-        while (liEventType != liEventTypeToFind)
+        while (lpEvent != 0)
         {
+            if (liEventTypeToFind == liEventType)
+            {
+                lbFound = true;
+                break;
+            }
             liEventType = lpEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
-            if (lpEvent == 0)
-                return false;
         }
-        return true;
+        return lbFound;
     }
 
     // ARTIST 0x823CBC48 is unnamed; DecFIGS declares this GuiEventQueueSmall overload.
@@ -3330,21 +3324,22 @@ namespace BrnGame
         s32 liEventTypeToFind,
         const CgsGui::GuiEventQueueSmall* lpEventQueue)
     {
-        CGS_ASSERT(lpEventQueue != 0, "lpEventQueue != NULL");
+        CGS_ASSERT_AT(lpEventQueue != 0, "lpEventQueue != NULL", CGS_ARTIST_FILE, 3634);
 
-        const CgsModule::Event* lpEvent = 0;
-        s32 liEventSize = 0;
+        bool lbFound = false;
+        const CgsModule::Event* lpEvent;
+        s32 liEventSize;
         s32 liEventType = lpEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
-        if (lpEvent == 0)
-            return false;
-
-        while (liEventType != liEventTypeToFind)
+        while (lpEvent != 0)
         {
+            if (liEventTypeToFind == liEventType)
+            {
+                lbFound = true;
+                break;
+            }
             liEventType = lpEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
-            if (lpEvent == 0)
-                return false;
         }
-        return true;
+        return lbFound;
     }
 
     // ARTIST 0x823DCB40. Keep this late, output-derived update set distinct from

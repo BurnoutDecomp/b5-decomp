@@ -55,7 +55,8 @@ namespace BrnGame
     {
         LUACallbackHelper lHelper(lpLua);
         CGS_ASSERT_AT(lHelper.GetNumParams() == 1, "lHelper.GetNumParams() == 1", CGS_ARTIST_FILE, 581);
-        gpBurnoutGame->GetDebugManager().CallFunction(lHelper.GetStringParam(0));
+        const char* lpcName = lHelper.GetStringParam(0);
+        gpBurnoutGame->GetDebugManager().CallFunction(lpcName);
         lua_settop(lpLua, 0);
         return 0;
     }
@@ -94,10 +95,8 @@ namespace BrnGame
     {
         LUACallbackHelper lHelper(lpLua);
         CGS_ASSERT_AT(lHelper.GetNumParams() == 1, "lHelper.GetNumParams() == 1", CGS_ARTIST_FILE, 719);
-        CgsDev::DebugManager& lrManager = gpBurnoutGame->GetDebugManager();
-        CgsDev::DebugComponent* lpComponent = lrManager.FindComponentByName(lHelper.GetStringParam(0));
-        if (lpComponent)
-            lrManager.ActivateComponent(lpComponent);
+        const char* lpcName = lHelper.GetStringParam(0);
+        gpBurnoutGame->GetDebugManager().ActivateComponent(lpcName);
         lua_settop(lpLua, 0);
         return 0;
     }
@@ -106,7 +105,8 @@ namespace BrnGame
     {
         LUACallbackHelper lHelper(lpLua);
         CGS_ASSERT_AT(lHelper.GetNumParams() == 1, "lHelper.GetNumParams() == 1", CGS_ARTIST_FILE, 747);
-        gpBurnoutGame->GetDebugManager().DeactivateComponent(lHelper.GetStringParam(0));
+        const char* lpcName = lHelper.GetStringParam(0);
+        gpBurnoutGame->GetDebugManager().DeactivateComponent(lpcName);
         lua_settop(lpLua, 0);
         return 0;
     }

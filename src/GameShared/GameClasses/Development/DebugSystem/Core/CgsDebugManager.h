@@ -102,6 +102,7 @@ namespace CgsDev
 
         bool IsComponentRegistered(DebugComponent* lpComponent);
         void ActivateComponent(DebugComponent* lpComponent);
+        void ActivateComponent(const char* lpcName);   // DWARF h:143; ARTIST 0x82832200
         void DeactivateComponent(const char* lpcName);
         void CallFunction(const char* lpcPath);
 

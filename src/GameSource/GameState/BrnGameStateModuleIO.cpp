@@ -819,23 +819,6 @@ const RaceCarRaceDistanceInterface* OutputBuffer::GetRaceCarRaceDistanceInterfac
     return reinterpret_cast<const RaceCarRaceDistanceInterface*>(&mRaceCarRaceDistanceInterfaceStorage);
 }
 
-// INLINED on the X360 -- BridgeGameStateToWorld computes `outputBuffer + 173240` itself
-// (0x823E1938 `addis r4,r30,3` / 0x823E1940 `addi r4,r4,-0x5B48`) and hands the address straight
-// to UpdateInputBuffer::SetScoringInterface, so there is no callable symbol and no lock assert of
-// its own (the bridge holds the buffer's read lock across the whole call).
-//
-// The complete ScoringOutputInterface includes the eight X360 checkpoint masks
-// and occupies the console's full 2736-byte snapshot span.
-// Existing storage retains that exact span; every reader now sees the complete
-// named type, including the checkpoint array and original game mode field.
-const ScoringOutputInterface* OutputBuffer::GetScoringOutputInterface() const
-{
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
-    CGS_STATIC_ASSERT((sizeof(ScoringOutputInterface) == (175976 - 173240)),
-                  "ScoringOutputInterface matches the console's 2736-byte span");
-    return reinterpret_cast<const ScoringOutputInterface*>(&mScoringOutputInterfaceStorage);
-}
-
 // ARTIST's unbound player index -1 selects the 296 bytes immediately before
 // scoring storage. Address them as part of the complete OutputBuffer object.
 const u8* OutputBuffer::GetUnboundPlayerScoreBytes() const
@@ -852,53 +835,6 @@ const u8* OutputBuffer::GetUnboundPlayerScoreBytes() const
                       "ARTIST unbound score span");
 #endif
     return reinterpret_cast<const u8*>(this) + offsetof(OutputBuffer, mScoringOutputInterfaceStorage) - sizeof(CarScoreData);
-}
-
-// INLINED on the X360 -- `outputBuffer + 175976` (0x823E1948 / 0x823E1950). Here the committed
-// type and the console span agree exactly (164 == 164), so there is no slack.
-const OnlineScoringOutputInterface* OutputBuffer::GetOnlineScoringOutputInterface() const
-{
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
-    CGS_STATIC_ASSERT((sizeof(OnlineScoringOutputInterface) <= (176140 - 175976)),
-                  "OnlineScoringOutputInterface must fit the console's +175976 span (164 bytes)");
-    return reinterpret_cast<const OnlineScoringOutputInterface*>(&mOnlineScoringOutputInterfaceStorage);
-}
-
-// ---- write-side twins (A9 scoring-feed wave 2026-08-27) ------------------------------------
-// ALSO INLINED on the X360 -- GameStateModule::CopyScoringDataToOutput @0x8236CDC0 computes
-// `outputBuffer + 173240` / `+ 175976` itself (0x8236CDD4..0x8236CDE8) and writes through them.
-// The lock side differs from the const twins above: the console holds the buffer's WRITE lock
-// over that whole span (PreWorldUpdate @0x823A5328's `IOBuffer::LockForWrite(lpOutput)`).
-// Same "console-width opaque storage viewed through the committed type" contract as the const
-// halves -- see the ⚠️ note there for why the storage is NOT a typed member.
-ScoringOutputInterface* OutputBuffer::GetScoringOutputInterface()
-{
-    CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing\n");
-    return reinterpret_cast<ScoringOutputInterface*>(&mScoringOutputInterfaceStorage);
-}
-
-OnlineScoringOutputInterface* OutputBuffer::GetOnlineScoringOutputInterface()
-{
-    CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing\n");
-    return reinterpret_cast<OnlineScoringOutputInterface*>(&mOnlineScoringOutputInterfaceStorage);
-}
-
-// INLINED on the X360 -- BridgeGameStateToSound @0x823CDE50 computes `outputBuffer + 176344`
-// itself and hands the address straight to RootInputBuffer::SetGameModeInterface (the same
-// idiom as the two scoring accessors above; the bridge holds the read lock). 16-byte record
-// (the root setter's 4-word copy). Phase C3b.
-const GameModeOutputInterface* OutputBuffer::GetGameModeOutputInterface() const
-{
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
-    return reinterpret_cast<const GameModeOutputInterface*>(&mGameModeOutputInterfaceStorage);
-}
-
-// The write-lock twin: ModeManager::PreWorldUpdate @0x823537B8 stores the four words at
-// `outputBuffer + 176344` under GameStateModule::PreWorldUpdate's write lock (@0x823A5328).
-GameModeOutputInterface* OutputBuffer::GetGameModeOutputInterface()
-{
-    CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing\n");
-    return reinterpret_cast<GameModeOutputInterface*>(&mGameModeOutputInterfaceStorage);
 }
 
 // =====================  OutputBuffer (OutputBuffer TU)  =====================
@@ -940,13 +876,7 @@ OutputBufferFrameRateTypeReqInterface* OutputBuffer::GetFrameRateTypeRequestInte
 // X360 0x823B9990 - read-lock accessor for the frame-rate-type request interface (this+16436).
 const OutputBufferFrameRateTypeReqInterface* OutputBuffer::GetFrameRateTypeRequestInterface() const
 {
-    if (!IsBufferLockedForReading())
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("Not locked for reading\n",
-            CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 277));
-        CgsDev::Assert::EndAssert();
-    }
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 277);
     return &mFrameRateTypeRequestInterface;
 }
 
