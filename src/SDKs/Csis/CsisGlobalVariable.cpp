@@ -14,18 +14,18 @@ namespace Csis
 // ---------------------------------------------------------------------------
 // GlobalVariable::SetFast @ 0x82B0FEB0
 // ---------------------------------------------------------------------------
-Result GlobalVariable::SetFast(GlobalVariableHandle* pHandle, const CsisDef::Parameter* pValue)
+Result GlobalVariable::SetFast(GlobalVariableHandle* pHandle, const Parameter* pValue)
 {
     Result status = ValidHandle<GlobalVariableHandle, CsisDef::GlobalVariableDesc>(pHandle, 0);
     if (static_cast<int>(status) < 0)
         return status;
 
     CsisDef::GlobalVariableDesc* pDesc = ResolveDesc(pHandle);
-    if (pValue->intVal == pDesc->curVal.intVal)
+    if (pValue->iVal == pDesc->curVal.iVal)
         return static_cast<Result>(0);
 
     GlobalVariableSubscriber* pNode = static_cast<GlobalVariableSubscriber*>(pDesc->clients);
-    pDesc->curVal.intVal = pValue->intVal;
+    pDesc->curVal.iVal = pValue->iVal;
     while (pNode != 0)
     {
         pNode->pfnCallback(&pDesc->curVal, pNode->pUserData);

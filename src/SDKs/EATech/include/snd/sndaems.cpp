@@ -38,9 +38,82 @@
 extern "C" int SNDAEMSI_updatedestroy(void* apSubscriber);
 // iSNDrandom belongs to the audio MAP's other bulk object (rwaudiocore_9), not to the AEMS object: see sndrandom.cpp.
 extern "C" u32 iSNDrandom();
-extern "C" void SNDAEMSI_CreateModuleInstance(Csis::Class* apClass,
-                                                void* apParameters,
-                                                void* apModule);
+// The audio MAP lists SNDAEMSI_CreateModuleInstance with C++ linkage and the Csis constructor-client signature
+// (?SNDAEMSI_CreateModuleInstance@@YAXPAVClass@Csis@@PATParameter@2@PAX@Z).
+void SNDAEMSI_CreateModuleInstance(Csis::Class* apClass,
+                                   Csis::Parameter* apParameters,
+                                   void* apModule);
+
+// The audio MAP names the AEMS update callbacks' state types in namespace AemsDef
+// (?SNDAEMSI_UpdateClassDestructor@@YAHPAUClassDestructorState@AemsDef@@@Z and its siblings
+// UpdateClassData / UpdateGlobalVariable / UpdateFunction). The four blocks below are the per-instance
+// Csis subscription records that the client callbacks beneath them fill, at the offsets ARTIST's asm encodes.
+namespace AemsDef
+{
+struct ClassDestructorState
+{
+    Csis::ClassClientNode mClient;
+    u32 muTriggered;
+};
+
+struct ClassDataState
+{
+    Csis::ClassClientNode mClient;
+    u8 muParameterCount;
+    s32 maParameters[1];
+};
+
+struct GlobalVariableState
+{
+    Csis::GlobalVariableHandle mHandle;
+    Csis::GlobalVariableSubscriber mClient;
+    Csis::Parameter mValue;
+};
+
+struct FunctionState
+{
+    Csis::Function mFunction;
+    Csis::Function::Subscriber mClient;
+    u8 muParameterCount;
+    u8 mbTriggered;
+    Csis::Parameter maParameters[1];
+};
+
+CGS_STATIC_ASSERT(offsetof(ClassDestructorState, muTriggered) == 0x10, "ARTIST destructor flag");
+CGS_STATIC_ASSERT(offsetof(ClassDataState, maParameters) == 0x14, "ARTIST class data");
+CGS_STATIC_ASSERT(offsetof(GlobalVariableState, mValue) == 0x18, "ARTIST global value");
+CGS_STATIC_ASSERT(offsetof(FunctionState, maParameters) == 0x1C, "ARTIST function parameters");
+}
+
+// The audio MAP lists the four Csis client callbacks below as global functions of the AEMS object
+// (?SNDAEMSI_SetGlobalVariable@@YAXPATParameter@Csis@@PAX@Z, ?SNDAEMSI_SetClassDestructor@@YAXPAVClass@Csis@@PAX@Z,
+// ?SNDAEMSI_SetClassData@@YAXPATParameter@Csis@@PAX@Z, ?CsisFunctionCallback@@YAXPATParameter@Csis@@PAX@Z).
+// ARTIST 82B71360 / 82B71370 / 82B71380 / 82B713C0.
+void SNDAEMSI_SetGlobalVariable(Csis::Parameter* apValue, void* apClientData)
+{
+    static_cast<AemsDef::GlobalVariableState*>(apClientData)->mValue.iVal = apValue->iVal;
+}
+
+void SNDAEMSI_SetClassDestructor(Csis::Class*, void* apClientData)
+{
+    static_cast<AemsDef::ClassDestructorState*>(apClientData)->muTriggered = 1;
+}
+
+void SNDAEMSI_SetClassData(Csis::Parameter* apParameters, void* apClientData)
+{
+    AemsDef::ClassDataState* lpState = static_cast<AemsDef::ClassDataState*>(apClientData);
+    const s32* lpParameters = reinterpret_cast<const s32*>(apParameters);
+    for (s32 liParameter = 0; liParameter < lpState->muParameterCount; ++liParameter)
+        lpState->maParameters[liParameter] = lpParameters[liParameter];
+}
+
+void CsisFunctionCallback(Csis::Parameter* apParameters, void* apClientData)
+{
+    AemsDef::FunctionState* lpState = static_cast<AemsDef::FunctionState*>(apClientData);
+    for (s32 liParameter = 0; liParameter < lpState->muParameterCount; ++liParameter)
+        lpState->maParameters[liParameter].iVal = apParameters[liParameter].iVal;
+    lpState->mbTriggered = 1;
+}
 
 namespace Snd9
 {
@@ -109,68 +182,6 @@ void Unlink(InstanceLink*& arpHead, InstanceLink* apNode)
         apNode->mpPrev->mpNext = apNode->mpNext;
     if (apNode->mpNext)
         apNode->mpNext->mpPrev = apNode->mpPrev;
-}
-
-struct ClassDestructorBlock
-{
-    Csis::ClassClientNode mClient;
-    u32 muTriggered;
-};
-
-struct ClassDataBlock
-{
-    Csis::ClassClientNode mClient;
-    u8 muParameterCount;
-    s32 maParameters[1];
-};
-
-struct GlobalSubscriptionBlock
-{
-    Csis::GlobalVariableHandle mHandle;
-    Csis::GlobalVariableSubscriber mClient;
-    CsisDef::Parameter mValue;
-};
-struct FunctionSubscriptionBlock
-{
-    Csis::Function mFunction;
-    Csis::Function::Subscriber mClient;
-    u8 muParameterCount;
-    u8 mbTriggered;
-    Csis::Parameter maParameters[1];
-};
-CGS_STATIC_ASSERT(offsetof(ClassDestructorBlock, muTriggered) == 0x10, "ARTIST destructor flag");
-CGS_STATIC_ASSERT(offsetof(ClassDataBlock, maParameters) == 0x14, "ARTIST class data");
-CGS_STATIC_ASSERT(offsetof(GlobalSubscriptionBlock, mValue) == 0x18, "ARTIST global value");
-CGS_STATIC_ASSERT(offsetof(FunctionSubscriptionBlock, maParameters) == 0x1C, "ARTIST function parameters");
-
-// ARTIST 82B71370 / 82B71360 / 82B71380 / 82B713C0.
-void AemsDestructorCallback(Csis::Class*, void* apClientData)
-{
-    static_cast<ClassDestructorBlock*>(apClientData)->muTriggered = 1;
-}
-void AemsGlobalCallback(CsisDef::Parameter* apValue, void* apClientData)
-{
-    static_cast<GlobalSubscriptionBlock*>(apClientData)->mValue.intVal = apValue->intVal;
-}
-void AemsMemberDataCallback(void* apParameters, void* apClientData)
-{
-    ClassDataBlock* block = static_cast<ClassDataBlock*>(apClientData);
-    const s32* parameters = static_cast<const s32*>(apParameters);
-    for (u32 i = 0; i < block->muParameterCount; ++i)
-        block->maParameters[i] = parameters[i];
-}
-void AemsFunctionCallback(Csis::Parameter* apParameters, void* apClientData)
-{
-    FunctionSubscriptionBlock* block = static_cast<FunctionSubscriptionBlock*>(apClientData);
-    for (u32 i = 0; i < block->muParameterCount; ++i)
-        block->maParameters[i].iVal = apParameters[i].iVal;
-    block->mbTriggered = 1;
-}
-
-void AemsConstructorCallback(Csis::Class* apClass, void* apParameters,
-                             void* apClientData)
-{
-    SNDAEMSI_CreateModuleInstance(apClass, apParameters, apClientData);
 }
 
 bool ValidSpan(const ModuleBank* apBank, u32 auOffset, size_t auBytes)
@@ -406,7 +417,7 @@ struct ScaleBlock
 
 s32 UpdateClassDestructor(void* apData)
 {
-    ClassDestructorBlock* lpBlock = static_cast<ClassDestructorBlock*>(apData);
+    AemsDef::ClassDestructorState* lpBlock = static_cast<AemsDef::ClassDestructorState*>(apData);
     const s32 liResult = static_cast<s32>(lpBlock->muTriggered);
     lpBlock->muTriggered = 0;
     return liResult;
@@ -414,12 +425,12 @@ s32 UpdateClassDestructor(void* apData)
 
 s32 UpdateClassData(void* apData)
 {
-    return static_cast<ClassDataBlock*>(apData)->maParameters[0];
+    return static_cast<AemsDef::ClassDataState*>(apData)->maParameters[0];
 }
 
 s32 UpdateClassDataTail(void* apData)
 {
-    ClassDataBlock* lpBlock = static_cast<ClassDataBlock*>(apData);
+    AemsDef::ClassDataState* lpBlock = static_cast<AemsDef::ClassDataState*>(apData);
     return lpBlock->muParameterCount > 2 ? lpBlock->maParameters[2] : 0;
 }
 
@@ -1304,8 +1315,8 @@ s32 UpdateSetGlobalVariable(void* apData)
     if (lpBlock->miPrevious != lpBlock->miInput)
     {
         lpBlock->miPrevious = lpBlock->miInput;
-        CsisDef::Parameter lValue = {};
-        lValue.intVal = (std::max)(lpBlock->miMinimum,
+        Csis::Parameter lValue = {};
+        lValue.iVal = (std::max)(lpBlock->miMinimum,
             (std::min)(lpBlock->miMaximum, lpBlock->miInput));
         Csis::GlobalVariable::SetFast(&lpBlock->mHandle, &lValue);
     }
@@ -1700,7 +1711,7 @@ extern "C" s32 SNDAEMS_addmodulebank(void* apBank, s32 aiStreamFileOffset,
             lpRecord->mpInstanceTemplate = reinterpret_cast<u8*>(lpBank) +
                 reinterpret_cast<uintptr_t>(lpRecord->mpInstanceTemplate);
 
-        lpRecord->mConstructorNode.mpfnConstructor = &Snd9::Aems::AemsConstructorCallback;
+        lpRecord->mConstructorNode.mpfnConstructor = &SNDAEMSI_CreateModuleInstance;
         lpRecord->mConstructorNode.mpClientData = lpRecord;
         // XB1 sub_14096C510 calls the constructor subscription and continues
         // without inspecting its result.  Keep that ordering: bank admission is
@@ -1738,9 +1749,9 @@ extern "C" s32 SNDAEMS_addmodulebank(void* apBank, s32 aiStreamFileOffset,
     return lpBank->miBankHandle;
 }
 
-extern "C" void SNDAEMSI_CreateModuleInstance(Csis::Class* apClass,
-                                                void* /*apParameters*/,
-                                                void* apModule)
+void SNDAEMSI_CreateModuleInstance(Csis::Class* apClass,
+                                   Csis::Parameter* /*apParameters*/,
+                                   void* apModule)
 {
     using namespace Snd9::Aems;
     ModuleRecord* lpModule = static_cast<ModuleRecord*>(apModule);
@@ -1794,7 +1805,7 @@ extern "C" void SNDAEMSI_CreateModuleInstance(Csis::Class* apClass,
     {
         Csis::ClassClientNode* lpNode =
             reinterpret_cast<Csis::ClassClientNode*>(lpCursor);
-        lpNode->mpfnDestructor = &AemsDestructorCallback;
+        lpNode->mpfnDestructor = &SNDAEMSI_SetClassDestructor;
         lpNode->mpClientData = lpCursor;
         apClass->SubscribeDestructorFast(lpNode);
         lpCursor += 0x14;
@@ -1806,7 +1817,7 @@ extern "C" void SNDAEMSI_CreateModuleInstance(Csis::Class* apClass,
             reinterpret_cast<Csis::GlobalVariableHandle*>(lpCursor);
         Csis::GlobalVariableSubscriber* lpNode =
             reinterpret_cast<Csis::GlobalVariableSubscriber*>(lpCursor + 8);
-        lpNode->pfnCallback = &AemsGlobalCallback;
+        lpNode->pfnCallback = &SNDAEMSI_SetGlobalVariable;
         lpNode->pUserData = lpCursor;
         Csis::GlobalVariable::SubscribeFast(lpHandle, lpNode);
         lpCursor += 0x1C;
@@ -1816,7 +1827,7 @@ extern "C" void SNDAEMSI_CreateModuleInstance(Csis::Class* apClass,
     {
         Csis::ClassClientNode* lpNode =
             reinterpret_cast<Csis::ClassClientNode*>(lpCursor);
-        lpNode->mpfnMemberData = &AemsMemberDataCallback;
+        lpNode->mpfnMemberData = &SNDAEMSI_SetClassData;
         lpNode->mpClientData = lpCursor;
         apClass->SubscribeMemberDataFast(lpNode);
         lpCursor += 0x14 + sizeof(u32) * lpCursor[0x10];
@@ -1827,7 +1838,7 @@ extern "C" void SNDAEMSI_CreateModuleInstance(Csis::Class* apClass,
         Csis::Function* lpFunction = reinterpret_cast<Csis::Function*>(lpCursor);
         Csis::Function::Subscriber* lpNode =
             reinterpret_cast<Csis::Function::Subscriber*>(lpCursor + 8);
-        lpNode->mpfnCallback = &AemsFunctionCallback;
+        lpNode->mpfnCallback = &CsisFunctionCallback;
         lpNode->mpContext = lpCursor;
         lpFunction->SubscribeFast(lpNode);
         lpCursor += 0x1C + sizeof(u32) * lpCursor[0x18];

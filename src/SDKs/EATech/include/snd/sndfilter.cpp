@@ -214,9 +214,9 @@ namespace Mix
     }
 
     template <class Filter>
-    static void RestoreMicroTalk(FilterState* apState)
+    static void RestoreMicroTalk(void* apState)
     {
-        Snd::CMTBLKDecf* lpDecoder = reinterpret_cast<Filter*>(apState)->mpDecoder;
+        Snd::CMTBLKDecf* lpDecoder = static_cast<Filter*>(apState)->mpDecoder;
         if (lpDecoder)
             Snd::gpfnSndFree(lpDecoder);
     }
@@ -274,9 +274,9 @@ namespace Mix
     }
 
     template <class Filter>
-    static void RestoreXa(FilterState* apState)
+    static void RestoreXa(void* apState)
     {
-        Snd::CEAXABLKDecf* lpDecoder = reinterpret_cast<Filter*>(apState)->mpDecoder;
+        Snd::CEAXABLKDecf* lpDecoder = static_cast<Filter*>(apState)->mpDecoder;
         if (lpDecoder)
             Snd::gpfnSndFree(lpDecoder);
     }
@@ -445,6 +445,16 @@ namespace Mix
 
 using namespace Snd9::Mix;
 
+// ARTIST 0x82B7C9D8. The audio MAP lists this restore hook as a global C++ function of its own
+// (?SFILTER_unpackmtpfrestore@@YAXPAX@Z), not a template instance: it frees the packet MicroTalk
+// filter's decoder (+0x34) through the sound allocator's free hook (0x83277834).
+void SFILTER_unpackmtpfrestore(void* apState)
+{
+    Snd::CMTBLKDecf* lpDecoder = static_cast<PacketMicroTalkFilter*>(apState)->mpDecoder;
+    if (lpDecoder)
+        Snd::gpfnSndFree(lpDecoder);
+}
+
 // ARTIST 0x82B7C8B8.
 extern "C" void SFILTER_unpackfinit(FilterState* apState, VoiceStartParams* apParams)
 {
@@ -582,7 +592,7 @@ extern "C" void SFILTER_unpackmtpfinit(FilterState* apState, VoiceStartParams* a
     lrFilter.mpSource = 0;
     lrFilter.muCursor = 0;
     lrFilter.miDecodeMode = apParams->miDecodeMode;
-    lrFilter.mHeader.mpRestore = RestoreMicroTalk<PacketMicroTalkFilter>;
+    lrFilter.mHeader.mpRestore = SFILTER_unpackmtpfrestore;
     lrFilter.miFrameCount = apParams->muSampleCount;
     lrFilter.mpDecoder = NewMicroTalkDecoder();
     lrFilter.miDecoded = 0;

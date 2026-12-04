@@ -37,7 +37,7 @@ Result Class::CreateInstanceFast(ClassHandle* phHandle, void* pParameters,
     ClassClientNode* lpClient = static_cast<ClassClientNode*>(lpDescriptor->clients);
     while (lpClient)
     {
-        lpClient->mpfnConstructor(lpClass, pParameters, lpClient->mpClientData);
+        lpClient->mpfnConstructor(lpClass, static_cast<Parameter*>(pParameters), lpClient->mpClientData);
         lpClient = lpClient->mpNext;
     }
     lpClass->SetMemberDataFast(pParameters);
@@ -92,7 +92,7 @@ Result Class::Release()
 Result Class::SetMemberDataFast(void* pMemberData)
 {
     for (ClassClientNode* lpClient = mpMemberDataClients; lpClient; lpClient = lpClient->mpNext)
-        lpClient->mpfnMemberData(pMemberData, lpClient->mpClientData);
+        lpClient->mpfnMemberData(static_cast<Parameter*>(pMemberData), lpClient->mpClientData);
     return RESULT_OK;
 }
 

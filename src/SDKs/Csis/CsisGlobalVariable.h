@@ -10,7 +10,7 @@ namespace Csis
 
 struct GlobalVariableSubscriber
 {
-    typedef void (*Callback)(CsisDef::Parameter* pValue, void* pUserData);
+    typedef void (*Callback)(Parameter* pValue, void* pUserData);
 
     GlobalVariableSubscriber* pNext;        // +0x00
     GlobalVariableSubscriber* pPrev;        // +0x04
@@ -31,7 +31,7 @@ inline CsisDef::GlobalVariableDesc* ResolveDesc(GlobalVariableHandle* pHandle)
 class GlobalVariable
 {
 public:
-    static Result SetFast(GlobalVariableHandle* pHandle, const CsisDef::Parameter* pValue);
+    static Result SetFast(GlobalVariableHandle* pHandle, const Parameter* pValue);
 
     static Result SubscribeFast(GlobalVariableHandle* pHandle, GlobalVariableSubscriber* pNode);
 

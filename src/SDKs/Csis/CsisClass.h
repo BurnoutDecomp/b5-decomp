@@ -13,10 +13,12 @@ class Class;
 
 struct ClassClientNode
 {
-    typedef void (*ConstructorFn)(Class* pClass, void* pParameters,
+    // DWARF csis.h:529 (ClassConstructorClient) and :504 (FunctionClient, the member-data client type, :510)
+    // take the parameter block as Csis::Parameter*.
+    typedef void (*ConstructorFn)(Class* pClass, Parameter* pParameters,
                                   void* pClientData);
     typedef void (*DestructorFn)(Class* pClass, void* pClientData);
-    typedef void (*MemberDataFn)(void* pParameters, void* pClientData);
+    typedef void (*MemberDataFn)(Parameter* pParameters, void* pClientData);
 
     ClassClientNode* mpNext;       // +0x00  forward link (0 == end)
     ClassClientNode* mpPrev;       // +0x04  back link    (0 == head)

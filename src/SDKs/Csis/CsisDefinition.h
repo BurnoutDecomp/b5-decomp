@@ -2,7 +2,6 @@
 #include "SDKs/Csis/CsisClassHandle.h"
 namespace CsisDef
 {
-union Parameter { s32 intVal; float floatVal; };
 struct CrcAndKey { s16 crc; s16 key; };
 union Key { CrcAndKey crcAndKey; s32 key; };
 struct FunctionDesc
@@ -15,7 +14,7 @@ typedef FunctionDesc ClassDesc;
 struct GlobalVariableDesc
 {
     void* clients;
-    Parameter curVal;
+    Csis::Parameter curVal;
     const char* pStringId;
     Key u;
 };
@@ -49,7 +48,7 @@ Result ValidHandle(THandle* pHandle, TDesc*)
     pHandle->mpDescriptor = 0;
     return RESULT_ERR_HANDLEEXPIRED;
 }
-CGS_STATIC_ASSERT(sizeof(CsisDef::Parameter) == 4, "ARTIST parameter");
+CGS_STATIC_ASSERT(sizeof(Csis::Parameter) == 4, "ARTIST parameter");
 CGS_STATIC_ASSERT(sizeof(CsisDef::FunctionDesc) == 12, "ARTIST function descriptor stride");
 CGS_STATIC_ASSERT(offsetof(CsisDef::FunctionDesc, u) == 8, "ARTIST function key");
 CGS_STATIC_ASSERT(sizeof(CsisDef::GlobalVariableDesc) == 16, "ARTIST global descriptor stride");

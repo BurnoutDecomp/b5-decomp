@@ -7,7 +7,8 @@ namespace Snd9
 namespace Mix
 {
     typedef s32 (*FilterProcess)(FilterState*, s32, f32*, f32*, s32);
-    typedef void (*FilterRestore)(FilterState*);
+    // The audio MAP gives every restore hook the signature `void (void*)` (?SFILTER_unpackmtpfrestore@@YAXPAX@Z).
+    typedef void (*FilterRestore)(void*);
     typedef u32 (*FilterPosition)(FilterState*);
 
     struct FilterState
