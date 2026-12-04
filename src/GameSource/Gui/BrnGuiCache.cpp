@@ -4600,7 +4600,7 @@ namespace BrnGui
         for (s32 liEntry = 0; liEntry < 16; ++liEntry)
         {
             ReplayPlayerActive& lEntry = maReplayPlayersActive[liEntry];
-            lEntry.mName.macName[0] = 0;   // stb  name[0]
+            lEntry.mName.Clear();   // stb  name[0]
             lEntry.mValue = 0;             // std  value slot
             lEntry.muActiveCount = 0;      // stw  count
         }

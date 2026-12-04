@@ -1464,7 +1464,7 @@ void HudMessageAnalyzer::TriggerPlayerLeftLobby()
     TriggerMessage(&lMessage);
 
     mbOnlinePlayerLeft = false;
-    mOnlinePlayerLeftName.macName[0] = 0;
+    mOnlinePlayerLeftName.Clear();
 }
 
 }

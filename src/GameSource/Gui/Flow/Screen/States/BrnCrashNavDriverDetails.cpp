@@ -278,9 +278,9 @@ void CrashNavDriverDetails::OnEnter()
             KAPC_DISTRICT_SMASHES_TEXTFIELD_NAMES[liDistrict], mpStateInterface, 0);
     }
 
-    // The menu: 3 rows, no parent, no apt id (`li r6,3; li r7,0; li r8,-1`).
+    // The menu: 3 rows, no parent, no apt id (`li r6,3; li r7,0; li r8,-1; clrldi r8,r8,32`, i.e. 0xFFFFFFFF zero-extended).
     mMenuComponent.Construct(KAC_MENU_COMPONENT, mpStateInterface, KI_NUM_MENU_ROWS, 0,
-                             static_cast<u64>(-1));
+                             SelectableGroup::KU64_NO_ID);
 
     mStatsPanelAnimator.Construct(KAC_STATSPANEL_ANIM_NAME, mpStateInterface, 0);
     mLicenseComponent.Construct(KAC_LICENSECOMP_NAME, mpStateInterface, 0);
@@ -299,8 +299,8 @@ void CrashNavDriverDetails::OnEnter()
     mbIsCameraConnected      = false;                            // stb 0, +0x56C1
     mAchievementsPrompt.Construct(KAC_ACHIEVEMENTS_PROMPT_NAME, mpStateInterface, 0);
 
-    mbStatsDataReceived       = false;                           // stb 0, +0x4908
     mpGuiCache                = 0;                               // stw 0, +0x490C
+    mbStatsDataReceived       = false;                           // stb 0, +0x4908
     meAchievementsTickerState = E_ACHIEVEMENTS_TICKER_INACTIVE;   // stw 0, +0x56C4
 
     // { 1, 539, 12 } -- the screen's own "opened" record (the same id the photo-booth

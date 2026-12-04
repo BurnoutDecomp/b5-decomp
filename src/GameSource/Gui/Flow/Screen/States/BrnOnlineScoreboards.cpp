@@ -1147,7 +1147,7 @@ namespace BrnGui
                         {
                             // No target came back -- empty the cached name (X360 `stb` of 0
                             // onto its leading character).
-                            mCurrentTargetScorePlayerName.macName[0] = 0;
+                            mCurrentTargetScorePlayerName.Clear();
                         }
                         else
                         {
@@ -1687,7 +1687,7 @@ namespace BrnGui
                 }
 
                 // A changed filter forgets the challenge target.
-                mCurrentTargetScorePlayerName.macName[0] = 0;
+                mCurrentTargetScorePlayerName.Clear();
                 mbWaitingForTargetScoreResponse = false;
                 break;
             }
@@ -1898,7 +1898,7 @@ namespace BrnGui
 
         // X360 `stb r30, 0xDF0(r31)` -- a single BYTE store on the name's first character,
         // i.e. the screen enters with no challenge target (PlayerName::IsEmpty()).
-        mCurrentTargetScorePlayerName.macName[0] = 0;
+        mCurrentTargetScorePlayerName.Clear();
 
         // { 8, 191, 12, 0, 0 } on channel 40, X360 record size 20: leave the CrashNav map.
         GuiEventActivateCrashNav lDeactivateCrashNav;

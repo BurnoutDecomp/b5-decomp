@@ -56,7 +56,7 @@ namespace BrnGui
         for (s32 liIndex = 0; liIndex < KI_MAX_BARS_NEEDED; ++liIndex)
         {
             PlayerPositionSingleData& lData = maPlayerSingleData[liIndex];
-            lData.mPlayerName.macName[0] = 0;
+            lData.mPlayerName.Clear();
             lData.meNameType           = 0;
             lData.mfTableValue         = 0.0f;
             lData.mePlayerType         = E_PLAYERTYPES_INVISIBLE;
@@ -741,7 +741,7 @@ namespace BrnGui
         for (; liBar < KI_MAX_BARS_NEEDED; ++liBar)
         {
             PlayerPositionSingleData lInvisible;
-            lInvisible.mPlayerName.macName[0] = 0;
+            lInvisible.mPlayerName.Clear();
             lInvisible.meNameType             = 0;
             lInvisible.mfTableValue           = 0.0f;
             lInvisible.mePlayerType           = E_PLAYERTYPES_INVISIBLE;

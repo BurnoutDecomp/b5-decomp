@@ -20,6 +20,11 @@
 #include <cstring>   // std::memcpy
 #include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 
+// SetTrackMode's "Invalid mode" assert bakes the HEADER's path and line: ARTIST 0x82427538..0x8242754C passes
+// d:\p4\b5_main\burnout\main\code\gamesource\gui\flow\screen\components\BrnEATraxMenuComponent.h and
+// `li r5, 0x155` (341), the line of the header-inline body DWARF puts at BrnEATraxMenuComponent.h:341.
+#define CGS_ARTIST_EATRAXMENUCOMPONENT_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gui\\flow\\screen\\components\\BrnEATraxMenuComponent.h"
+
 namespace BrnGui
 {
     // ---- class statics -------------------------------------------------------------
@@ -368,7 +373,7 @@ namespace BrnGui
             mEATraxEnabledInFreeBurnBitfield.UnSetBit(luIndex);
             break;
         default:
-            CGS_FAIL("Invalid mode");
+            CGS_FAIL_AT("Invalid mode", CGS_ARTIST_EATRAXMENUCOMPONENT_H_FILE, 341);
             break;
         }
     }

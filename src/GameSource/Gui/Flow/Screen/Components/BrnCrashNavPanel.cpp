@@ -217,7 +217,7 @@ namespace BrnGui
 
         // `li r8, -1` -- the "no apt id" sentinel the group forwards to each row.
         mFilterToggles.Construct(KAC_OPTION_NAME, lpStateInterface, KI_NUM_FILTER_TOGGLES,
-                                 GetName(), static_cast<u64>(-1));
+                                 GetName(), SelectableGroup::KU64_NO_ID);
         mFilterToggles.SetupGroup(KI_NUM_FILTER_TOGGLES, 1);
 
         // The four sub-panels are constructed through their own vtable slot 0 on the

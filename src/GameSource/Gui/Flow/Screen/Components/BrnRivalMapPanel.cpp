@@ -128,10 +128,10 @@ namespace BrnGui
         mCarImageIcon.Construct(KAC_CAR_ICON_NAME, lpStateInterface, 0, GetName());
         mCarImageIcon.SetState(KAC_STATE_INVISIBLE);
 
-        mPlayerName.macName[0] = 0;               // stb 0, 0x5C8
-        meCurrentRivalType     = E_RIVAL_TYPE_COUNT;  // stw 4, 0x5D8
         mRivalID               = 0;               // std 0, 0x5E0
+        meCurrentRivalType     = E_RIVAL_TYPE_COUNT;  // stw 4, 0x5D8
         mOnlineRivalID         = 0;               // std 0, 0x5E8
+        mPlayerName.Clear();                      // DWARF's PlayerName::Clear call (header-inline): stb 0, 0x5C8
         std::memset(maStatsResponse, 0, KI_STATS_RESPONSE_SIZE);   // memset(+0x5F0, 0, 432)
         mbHasPlayerInfo        = false;           // stb 0, 0x7A0
         mbActive               = false;           // stb 0, 0x7A1
