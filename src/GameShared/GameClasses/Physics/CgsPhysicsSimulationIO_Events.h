@@ -110,9 +110,9 @@ namespace CgsPhysics
 
 namespace PhysicsSimulationIO
 {
-    // Empty per-module event base (CgsModule event-queue convention; the queue stores
-    // events by byte image), matching the other PhysicsSimulationIO IO event payloads.
-    struct Event {};
+    // Every record derives from CgsModule::Event, the one empty event base the DWARF declares
+    // (CgsBaseEventQueue.h:46, spelled `: public Event` in the dump); the local shadow is retired.
+    using CgsModule::Event;
 
     // Add a potential narrow-phase contact pair. Stride 80 bytes (X360-attested, see above).
     //
