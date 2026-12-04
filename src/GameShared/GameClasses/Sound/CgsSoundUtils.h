@@ -65,6 +65,9 @@ struct DataPoint
     bool HasChangedFrom(const T& lValue) const
     { return mPreviousValue != mCurrentValue && mPreviousValue == lValue; }
 
+    // DWARF CgsSoundUtils.h:926 `T GetDelta() const`: the step the last Update took.
+    T GetDelta() const { return mCurrentValue - mPreviousValue; }
+
     // DecFIGS CgsSoundUtils.h:896 takes the sample by value. A caller can pass
     // GetPrevious(), so the sample must be captured before rotating the history.
     void Update(T lValue)

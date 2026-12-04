@@ -317,7 +317,7 @@ namespace Vehicle
         // :348 Unopt: below the lock speed, hard steering, braking or rolling backwards pins first gear.
         if (lfVehicleSpeedMPS < KVF_LOW_SPEED_FIRST_GEAR_LOCK_THRESHOLD && mu8CurrentGear != ku8ReverseGear)
         {
-            if (Abs(lfSteering) > 0.2f || lfBrake > 0.1f || lfVehicleSpeedMPS < 0.0f)
+            if (rw::math::fpu::Abs(lfSteering) > 0.2f || lfBrake > 0.1f || lfVehicleSpeedMPS < 0.0f)
             {
                 AllowToChangeUpGear(false);
                 mu8CurrentGear = ku8FirstGear;

@@ -107,8 +107,12 @@ namespace fpu
         return IntFloor(lValue + 0.5f);
     }
 
-    // Scalar magnitude (fabs).
-    inline float Abs(float lfValue) { return std::fabs(lfValue); }
+    // DecFIGS fpu/scalar.h:99 (the generic) and :100 (the float specialisation): Abs<T> is `a >= T(0) ? a : -a`, and DWARF
+    // also lists Abs<VecFloat> in this namespace (fpu/scalar.h:99), which Engine::Update's Unopt steering test calls
+    // (Engine.cpp DWARF; ARTIST 0x825CC7B8 compares against zero and negates through the sign mask).
+    // Scalar magnitude (fabs) for float.
+    template <typename T> inline T Abs(const T& a) { return a >= static_cast<T>(0.0f) ? a : -a; }
+    template <> inline float Abs<float>(const float& lfValue) { return std::fabs(lfValue); }
 
     // rwmath 1.02.00 fpu/constants.h:53 (SMALL_FLOAT = 1/65536, 0x37800000) and fpu/scalar.h:393:
     // IsSimilar(a, b, epsilon = SMALL_FLOAT) is |a - b| < epsilon. DWARF names it in
