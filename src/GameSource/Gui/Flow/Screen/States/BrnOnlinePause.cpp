@@ -10,6 +10,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"                        // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsID.h"                            // CgsIDCompress
 #include "GameShared/GameClasses/Gui/CgsGuiEvent.h"                       // CgsGui::GuiEvent<N>
+#include "GameShared/GameClasses/Gui/CgsGuiEventTypeDefs.h"               // GuiEventControllerInputPressed
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiStateInterface.h"  // StateInterface
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"          // the state in-queue / AddEvent
 #include "GameSource/Gui/BrnGuiCache.h"                                   // BrnGui::GuiCache
@@ -65,11 +66,10 @@ namespace BrnGui
         const s32 KI_OPTION_QUIT         = 1;
         const s32 KI_OPTION_FINISH_ROUND = 2;
 
-        // The out-queue ids: car control on/off, show/hide HUD, the debug finish-round
-        // request, the leave-game-confirmed request and the front-end-screen-closed record.
+        // The out-queue ids: car control on/off, show/hide HUD, the leave-game-confirmed
+        // request and the front-end-screen-closed record.
         const s32 KI_GUI_EVENT_CAR_CONTROL_CHANGE = 65;
         const s32 KI_GUI_EVENT_SHOW_HIDE_HUD      = 148;
-        const s32 KI_GUI_EVENT_DEBUG_FINISH_ROUND = 231;
         const s32 KI_GUI_EVENT_LEAVE_GAME         = 250;
         const s32 KI_GUI_EVENT_SCREEN_CLOSED      = 533;
 
@@ -77,11 +77,6 @@ namespace BrnGui
         struct GuiEventScreenClosed : public CgsGui::GuiEvent<KI_GUI_EVENT_SCREEN_CLOSED>
         {
         };
-
-        // The game modes that leave through the showtime post-event screens
-        // (GameStateModuleIO::E_MODE_OFFLINE_SHOWTIME / E_MODE_ONLINE_SHOWTIME).
-        const s32 KI_MODE_OFFLINE_SHOWTIME = 2;
-        const s32 KI_MODE_ONLINE_SHOWTIME  = 16;
 
         // The screen's apt movie is its own resource NAME (gGuiResourceIdentifier[169] ==
         // "ON_PAUSE", the same id as maResourceTuplesToLoad[0]); level 3. OnLeave unbinds the
@@ -92,75 +87,6 @@ namespace BrnGui
 
         // The menu component's apt id argument (no parent, unset id).
         const u64 KU_NO_APT_ID = 0xFFFFFFFFull;
-
-        // Overlay ids.
-
-        // ---- in-queue payload views (the queue hands out the header-stripped payload) ----
-
-        struct ControllerButtonPayload : public CgsModule::Event
-        {
-            s32 miPadId;      // +0x00
-            s32 miButtonId;   // +0x04
-        };
-
-        // ---- out-queue wire records ----------------------------------------------------
-        // { 1, N, 12, <one payload byte> }: 16 bytes. The console leaves the byte unwritten on
-        // the finish-round / leave-game / screen-closed records; zero here.
-        template <s32 N>
-        struct GuiByteEventWire : public CgsGui::GuiEvent<N>
-        {
-            u8 mu8Value;    // +0x0C
-
-            explicit GuiByteEventWire(u8 lu8Value)
-                : mu8Value(lu8Value)
-            {
-            }
-            GuiByteEventWire() {}
-        };
-
-        // { 288, 184, 16, <pad>, the 288-byte request }: 304 bytes.
-        struct GuiOverlayRequestWire
-        {
-            GuiOverlayRequest mRequest;   // the OutputGuiEvent payload
-
-            GuiOverlayRequestWire()
-            {
-            }
-        };
-
-        CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiByteEventWire<1> >) == 16), "byte record is 16 bytes");
-        CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiOverlayRequest>) == 304), "overlay request record is 304 bytes");
-        CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiEventActivateCrashNav>) == 20), "activate-crashnav record is 20 bytes");
-
-        // The one-byte records: OutputGuiEvent (channel 40) / OutputInternalState (channel 42).
-        template <s32 N>
-        void PostByteEvent(CgsGui::StateInterface* lpStateInterface, u8 lu8Value)
-        {
-            GuiByteEventWire<N> lRecord(lu8Value);
-            lpStateInterface->OutputGuiEvent(lRecord);
-        }
-
-        template <s32 N>
-        void PostByteInternalState(CgsGui::StateInterface* lpStateInterface, u8 lu8Value)
-        {
-            GuiByteEventWire<N> lRecord(lu8Value);
-            lpStateInterface->OutputInternalState(lRecord);
-        }
-
-        void PostActivateCrashNav(CgsGui::StateInterface* lpStateInterface, bool lbActivate)
-        {
-            GuiEventActivateCrashNav lRecord;
-            lRecord.muActivate = (lbActivate) ? 1u : 0u;
-            lRecord.muParam = 0;
-            lpStateInterface->OutputGuiEvent(lRecord);
-        }
-
-        void PostOverlayRequest(CgsGui::StateInterface* lpStateInterface, const char* lpcOverlayId)
-        {
-            GuiOverlayRequestWire lWire;
-            lWire.mRequest.Construct(lpcOverlayId);
-            lpStateInterface->OutputGuiEvent(lWire.mRequest);
-        }
     }
 
     // Subscribe, start loading the screen, hide the HUD (internal channel), stand the crash
@@ -223,6 +149,25 @@ namespace BrnGui
         {
             switch (liEventId)
             {
+                case KI_EVENT_ROUND_FINISHED:
+                {
+                    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 128);
+                    CGS_ASSERT_AT(mpGuiCache->GetGuiTracker() != 0, "mpGuiCache->GetGuiTracker()", CGS_ARTIST_FILE, 129);
+                    mpGuiCache->GetGuiTracker()->ClearTracker();
+
+                    SendStateEvent(BrnGameState::GameStateModuleIO::IsShowtimeGameMode(mpGuiCache->GetGameMode())
+                                       ? "TO_ST_POST" : "TO_ON_POST");
+                    break;
+                }
+
+                case KI_EVENT_CONTROLLER_INPUT:
+                    HandleControllerInput(lpEvent);
+                    break;
+
+                case KI_EVENT_OVERLAY_COMPLETE:
+                    HandleOverlayComplete(lpEvent);
+                    break;
+
                 case KI_EVENT_GUI_CACHE:
                 {
                     const GuiEventCache* lpCacheEvent = reinterpret_cast<const GuiEventCache*>(lpEvent);
@@ -236,40 +181,25 @@ namespace BrnGui
                     break;
                 }
 
-                case KI_EVENT_NETWORK_DISCONNECTED:
-                    PostOverlayRequest(mpStateInterface, "OnLostConn");
-                    break;
-
-                case KI_EVENT_CONTROLLER_INPUT:
-                    HandleControllerInput(lpEvent);
-                    break;
-
-                case KI_EVENT_OVERLAY_COMPLETE:
-                    HandleOverlayComplete(lpEvent);
-                    break;
-
                 case KI_EVENT_LEAVE_GAME:
-                    PostOverlayRequest(mpStateInterface, "CNOnlLvgGame");
+                {
+                    GuiOverlayRequest lLeavingOverlayRequest;   // DWARF local cpp:168
+                    lLeavingOverlayRequest.Construct("CNOnlLvgGame");
+                    mpStateInterface->OutputGuiEvent(lLeavingOverlayRequest);
                     SendStateEvent("ADVANCE");
                     break;
+                }
 
-                case KI_EVENT_ROUND_FINISHED:
+                case KI_EVENT_NETWORK_DISCONNECTED:
                 {
-                    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 128);
-                    CGS_ASSERT_AT(mpGuiCache->GetGuiTracker() != 0, "mpGuiCache->GetGuiTracker()", CGS_ARTIST_FILE, 129);
-                    mpGuiCache->GetGuiTracker()->ClearTracker();
-
-                    const s32  liGameMode = mpGuiCache->GetGameMode();
-                    const bool lbShowtime = (liGameMode == KI_MODE_OFFLINE_SHOWTIME) ||
-                                            (liGameMode == KI_MODE_ONLINE_SHOWTIME);
-                    SendStateEvent(lbShowtime ? "TO_ST_POST" : "TO_ON_POST");
+                    GuiOverlayRequest lLostConnectionOverlayReq;   // DWARF local cpp:190
+                    lLostConnectionOverlayReq.Construct("OnLostConn");
+                    mpStateInterface->OutputGuiEvent(lLostConnectionOverlayReq);
                     break;
                 }
 
                 default:
-                    // The console streams "Unexpected event received : " << id << " in "
-                    // << file << " at line " << line.
-                    CGS_FAIL("Unexpected event received : ");
+                    CGS_FAIL_STREAM_AT("Unexpected event received : " << liEventId << " in " << CGS_ARTIST_FILE << " at line " << 199 << "\n", CGS_ARTIST_FILE, 199);
                     break;
             }
         }
@@ -327,16 +257,10 @@ namespace BrnGui
             return;
         }
 
-        switch (reinterpret_cast<const ControllerButtonPayload*>(lpEvent)->miButtonId)
+        const CgsGui::GuiEventControllerInputPressed* lpControllerEvent =    // DWARF local cpp:262
+            reinterpret_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
+        switch (lpControllerEvent->miButtonId)
         {
-            case KI_ACTION_MENU_UP:
-                mPauseOptions.HighlightPrevious();
-                break;
-
-            case KI_ACTION_MENU_DOWN:
-                mPauseOptions.HighlightNext();
-                break;
-
             case KI_ACTION_BACK:
             case KI_ACTION_BACK_ALT:
                 SendStateEvent("GO_BACK");
@@ -350,18 +274,33 @@ namespace BrnGui
                         break;
 
                     case KI_OPTION_QUIT:
-                        PostOverlayRequest(mpStateInterface, "GMOnlLvGmQn");
+                    {
+                        GuiOverlayRequest lAskToLeaveOverlayRequest;   // DWARF local cpp:291
+                        lAskToLeaveOverlayRequest.Construct("GMOnlLvGmQn");
+                        mpStateInterface->OutputGuiEvent(lAskToLeaveOverlayRequest);
                         break;
+                    }
 
                     case KI_OPTION_FINISH_ROUND:
-                        PostByteEvent<KI_GUI_EVENT_DEBUG_FINISH_ROUND>(mpStateInterface, 0);
+                    {
+                        GuiEventNetworkFinishRound lFinishRoundEvent;   // DWARF local cpp:303
+                        mpStateInterface->OutputGuiEvent(lFinishRoundEvent);
                         SendStateEvent("GO_BACK");
                         break;
+                    }
 
                     default:
                         CGS_FAIL_AT("Invalid pause option selected", CGS_ARTIST_FILE, 317);
                         break;
                 }
+                break;
+
+            case KI_ACTION_MENU_UP:
+                mPauseOptions.HighlightPrevious();
+                break;
+
+            case KI_ACTION_MENU_DOWN:
+                mPauseOptions.HighlightNext();
                 break;
 
             default:

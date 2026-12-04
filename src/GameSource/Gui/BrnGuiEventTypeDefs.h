@@ -1835,6 +1835,14 @@ typedef CgsGui::GuiEvent<91>  GuiEventCheckForLoadingScreen;
 typedef CgsGui::GuiEvent<92>  GuiEventLoadingScreenLoaded;
 typedef CgsGui::GuiEvent<260> GuiEventNetworkGameOptionsRequest;
 typedef CgsGui::GuiEvent<281> GuiEventNetworkLoadingScreenShown;
+// DWARF CgsGuiEvent.h:8443 `typedef GuiEvent<247> GuiEventNetworkFinishRound` (PS3 id): the bare tag the pause
+// screen's debug row raises. ARTIST's OnlinePause::HandleControllerInput 0x8249B8C0 queues the record
+// {1, 0xE7, 0xC, <unwritten byte>}, so the X360 id is 231.
+typedef CgsGui::GuiEvent<231> GuiEventNetworkFinishRound;
+// DWARF CgsGuiEvent.h:8051 `typedef GuiEvent<456> GuiEventAudioTraxAdvanceTrack` (PS3 id): the bare tag the
+// game-room screen posts when the next EA Trax track is due. ARTIST's OnlineGameRoomPlayerInfo::Update
+// 0x824B0770 queues the record {1, 0x1CD, 0xC, <unwritten byte>}, so the X360 id is 461.
+typedef CgsGui::GuiEvent<461> GuiEventAudioTraxAdvanceTrack;
 struct GuiEventDirectorOnlineLoadingStarted  : public CgsGui::GuiEvent<479> {};
 struct GuiEventDirectorOnlineLoadingFinished : public CgsGui::GuiEvent<480> {};
 

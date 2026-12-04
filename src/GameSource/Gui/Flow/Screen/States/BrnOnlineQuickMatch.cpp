@@ -246,9 +246,9 @@ namespace BrnGui
                 break;
 
             default:
-                // The console streams the event id and its file/line (line 208) after this
-                // text; lowered to the static text.
-                CGS_FAIL("Unexpected event received : ");
+                // The console streams the event id and the source location after the text
+                // (DWARF local lStrStream, cpp:208).
+                CGS_FAIL_STREAM_AT("Unexpected event received : " << liEventId << " in " << CGS_ARTIST_FILE << " at line " << 208 << "\n", CGS_ARTIST_FILE, 208);
                 break;
             }
         }

@@ -529,7 +529,7 @@ void OnlinePlay::Update()
                 break;
 
             default:
-                CGS_FAIL("Unexpected event received");
+                CGS_FAIL_STREAM_AT("Unexpected event received : " << liEventId << " in " << CGS_ARTIST_FILE << " at line " << 235 << "\n", CGS_ARTIST_FILE, 235);
                 break;
         }
     }

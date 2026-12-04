@@ -2446,8 +2446,8 @@ namespace BrnGui
 
             default:
                 // The streamed "Unexpected event received : <id> in <file> at line 353"
-                // assert, lowered to the static text.
-                CGS_FAIL("Unexpected event received");   // cpp:353
+                // assert (DWARF local lStrStream, cpp:353).
+                CGS_FAIL_STREAM_AT("Unexpected event received : " << liEventId << " in " << CGS_ARTIST_FILE << " at line " << 353 << "\n", CGS_ARTIST_FILE, 353);
                 break;
             }
         }

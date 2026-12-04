@@ -281,6 +281,10 @@ namespace BrnGui
                 HandleControllerInput(lpEvent);
                 break;
 
+            case KI_EVENT_GUI_CACHE:
+                HandleGuiCacheEvent(lpEvent);
+                break;
+
             case KI_EVENT_OBSERVED_NO_ARM_14:
             case KI_EVENT_APT_ONLOAD:
             case KI_EVENT_SHOW_HIDE_SATNAV:
@@ -300,18 +304,14 @@ namespace BrnGui
                 HandleInGameFailedEvent(lpEvent);
                 break;
 
-            case KI_EVENT_GUI_CACHE:
-                HandleGuiCacheEvent(lpEvent);
-                break;
-
             case KI_EVENT_OVERLAY_COMPLETE:
                 HandleOverlayComplete(lpEvent);
                 break;
 
             default:
                 // The console's streamed "Unexpected event received : <id> in <file> at
-                // line 215" assert.
-                CGS_FAIL("Unexpected event received : ");
+                // line 215" assert (DWARF local lStrStream, cpp:215).
+                CGS_FAIL_STREAM_AT("Unexpected event received : " << liEventId << " in " << CGS_ARTIST_FILE << " at line " << 215 << "\n", CGS_ARTIST_FILE, 215);
                 break;
             }
         }

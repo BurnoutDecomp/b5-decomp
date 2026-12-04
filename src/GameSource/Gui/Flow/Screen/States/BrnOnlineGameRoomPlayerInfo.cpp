@@ -302,19 +302,11 @@ namespace BrnGui
         // followed by the payload, published through
         // mpStateInterface->GetOutputEventQueue()->AddEvent(record, channel, sizeof(record)).
 
-        // The bare one-byte-payload command record { 1, N, 12, <payload byte> }, X360 record
-        // size 16. The X360 stack-builds ONLY the three header words for all three ids this
-        // file posts (135, 461, 533) -- the payload byte keeps whatever the reused stack slot
-        // held -- so the constructor leaves it alone rather than inventing a stored value.
-        template <s32 TI_EVENT_ID>
-        struct GuiCommandWire16 : public CgsGui::GuiEvent<TI_EVENT_ID>
-        {
-            u8 mu8Payload;   // +0x0C (not written by the X360)
-
-            GuiCommandWire16()
-            {
-            }
-        };
+        // The one-byte command records this file posts (ids 135, 461, 533) are bare GuiEvent<N>
+        // tags: the X360 stack-builds only the three header words and the payload byte keeps
+        // whatever the reused stack slot held. 135 and 461 are the DWARF typedefs
+        // GuiEventStreamingComplete / GuiEventAudioTraxAdvanceTrack; 533 is the X360-only
+        // screen-closed tag, which has no DWARF type (CgsGui::GuiEvent<533>).
 
         // Id 188 -- the overlay wait-finish handshake the X360 publishes through
         // OutputGuiEvent<BrnGui::GuiOverlayWaitFinishRequest> @0x82476E98: the 8-byte
@@ -429,7 +421,9 @@ namespace BrnGui
                     // finished showing.
                     if (reinterpret_cast<const InGameEventPayload*>(lpEvent)->mbInGame)
                     {
-                        PostOverlayWaitFinish(mpStateInterface, "CNOnlEntGame");
+                        GuiOverlayWaitFinishRequest lEnterGameOverlayFinished;   // DWARF local cpp:608
+                        lEnterGameOverlayFinished.Construct("CNOnlEntGame");
+                        mpStateInterface->OutputGuiEvent(lEnterGameOverlayFinished);
                     }
                     break;
                 }
@@ -473,7 +467,9 @@ namespace BrnGui
                             meSubState == E_SUBSTATE_LEAVING)
                         {
                             SendStateEvent("TO_CSELECT");
-                            PostOverlayWaitFinish(mpStateInterface, "CNOnlLvgGame");
+                            GuiOverlayWaitFinishRequest lLeaveOverlayFinishRequest;   // DWARF local cpp:669
+                            lLeaveOverlayFinishRequest.Construct("CNOnlLvgGame");
+                            mpStateInterface->OutputGuiEvent(lLeaveOverlayFinishRequest);
                         }
                     }
                     else if (leCarSelectType == KI_CAR_SELECT_TYPE_ONLINE_EVENT)
@@ -486,7 +482,7 @@ namespace BrnGui
                         lActivateCrashNav.muParam = 0;
                         mpStateInterface->OutputGuiEvent(lActivateCrashNav);   // X360 record size 20
 
-                        GuiCommandWire16<533> lScreenFlowCommand;
+                        CgsGui::GuiEvent<533> lScreenFlowCommand;   // X360-only tag, no DWARF type
                         mpStateInterface->OutputGuiEvent(lScreenFlowCommand);  // X360 record size 16
                     }
                     else
@@ -511,8 +507,8 @@ namespace BrnGui
 
                 case KI_EVENT_INVITE_COMPLETE:
                 {
-                    GuiCommandWire16<135> lCommand;
-                    mpStateInterface->OutputGuiEvent(lCommand);   // X360 record size 16
+                    GuiEventStreamingComplete lEvent;   // DWARF local cpp:631
+                    mpStateInterface->OutputGuiEvent(lEvent);   // X360 record size 16
                     break;
                 }
 
@@ -578,9 +574,9 @@ namespace BrnGui
 
                 default:
                     // cpp:748 -- streamed as "Unexpected event received : " << liEventId <<
-                    // " in " << <file> << " at line " << 748 << "\n"; lowered to the static
-                    // text per project policy. Non-fatal.
-                    CGS_FAIL("Unexpected event received : ");
+                    // " in " << <file> << " at line " << 748 << "\n" (DWARF local lStrStream);
+                    // the assert is non-fatal.
+                    CGS_FAIL_STREAM_AT("Unexpected event received : " << liEventId << " in " << CGS_ARTIST_FILE << " at line " << 748 << "\n", CGS_ARTIST_FILE, 748);
                     break;
             }
         }
@@ -600,8 +596,8 @@ namespace BrnGui
             // `bgt` skips the post, so an unordered compare posts too.
             if (!(mfTimeUntilNextEATrack > KF_ZERO_TIME))
             {
-                GuiCommandWire16<461> lNextTrackCommand;
-                mpStateInterface->OutputGuiEvent(lNextTrackCommand);   // X360 record size 16
+                GuiEventAudioTraxAdvanceTrack lAdvanceTrackMessage;   // DWARF local cpp:759
+                mpStateInterface->OutputGuiEvent(lAdvanceTrackMessage);   // X360 record size 16
             }
         }
 

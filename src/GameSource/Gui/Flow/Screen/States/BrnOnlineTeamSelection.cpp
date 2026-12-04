@@ -155,7 +155,7 @@ void OnlineTeamSelection::Update()
         }
 
         default:
-            CGS_FAIL("Unexpected event received : ");
+            CGS_FAIL_STREAM_AT("Unexpected event received : " << liEventId << " in " << CGS_ARTIST_FILE << " at line " << 188 << "\n", CGS_ARTIST_FILE, 188);
             break;
         }
     }
