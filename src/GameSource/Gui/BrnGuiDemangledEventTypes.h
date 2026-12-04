@@ -1109,7 +1109,12 @@ namespace BrnGui
         // DWARF BrnGuiEventTypeDefs.h:2925 (payload +0x00; no constructor: OutputGuiEvent boxes a copy).
         BrnNetwork::LoginManagerBase::ESignInType meSignInType;
     };
-    struct GuiEventNetworkCustomMatchJoin { u8 maData[4]; s32 GetEventType() const { return 255; } };  // id 255 size 4
+    // DWARF `struct GuiEventNetworkCustomMatchJoin : public GuiEvent<253>` (PS3 id) with `int32_t miGameIndex`; id 255 on the
+    // X360 (ARTIST OutputGuiEvent<> 0x82493C48, size 4).
+    struct GuiEventNetworkCustomMatchJoin : public CgsGui::GuiEvent<255>
+    {
+        s32 miGameIndex;
+    };
     // id 254, record 604 bytes -- HEADERLESS, and deliberately so. MEASURED: the only
     // producer, BrnNetwork::BrnNetworkModule::AddOutputGuiEvent<T> @0x82565E88, calls
     // AddEvent(queue, &event, 254, 604) with the CALLER'S OBJECT POINTER -- it does not

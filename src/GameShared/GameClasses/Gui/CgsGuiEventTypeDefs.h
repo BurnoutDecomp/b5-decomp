@@ -210,7 +210,12 @@ namespace CgsGui
         s32 GetEventType() const { return 44; }
     };
 
-    struct GuiEventNetworkInGame { u8 maData[1]; s32 GetEventType() const { return 50; } };  // id 50 size 1
+    // DWARF CgsGuiEventTypeDefs.h:344 `struct GuiEventNetworkInGame : public GuiEvent<50>` with h:346 `bool mbGameModified`
+    // (the same id on the X360, size 1).
+    struct GuiEventNetworkInGame : public GuiEvent<50>
+    {
+        bool mbGameModified;
+    };
     struct GuiEventNetworkInGameFailed { u8 maData[4]; s32 GetEventType() const { return 51; } };  // id 51 size 4
     struct GuiEventNetworkLaunched { u8 maData[4]; s32 GetEventType() const { return 58; } };  // id 58 size 4
     struct GuiEventSetCircleButtonConfig { u8 maData[1]; s32 GetEventType() const { return 32; } };  // id 32 size 1

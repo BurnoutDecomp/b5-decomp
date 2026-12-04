@@ -256,10 +256,8 @@ bool StreetManager::LoadStreetData( GameStateModuleIO::OutputBuffer* lpOutput,
                 // response's {mpResourceMemory, mpSourceEntry} pair, i.e. a ResourceHandle.
                 // Read BY MEMBER: the host handle is 16 bytes where the console's is 8, so
                 // every literal offset shifts.
-                CgsResource::ResourceHandle lHandle;
-                lHandle = lpResponse->GetHandle();
-                // DWARF CgsResourceIOEvents.h:816 GetHandle()
-                mpStreetData = lHandle;   // ResourcePtr::operator=(handle) -> CreateFromHandle
+                // DWARF CgsResourceIOEvents.h:816 GetHandle(): the member handed straight to CreateFromHandle.
+                mpStreetData = lpResponse->GetHandle();   // ResourcePtr::operator=(handle) -> CreateFromHandle
 
                 // The console advances the iterator BEFORE it prints (GetNextEvent at
                 // 0x8234F6F4 sits between the CreateFromHandle and the "LOADING ROADS" banner);

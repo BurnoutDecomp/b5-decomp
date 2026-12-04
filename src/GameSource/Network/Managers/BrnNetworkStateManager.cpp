@@ -675,7 +675,7 @@ namespace BrnNetwork
                 }
 
                 CgsGui::GuiEventNetworkInGame lInGameEvent;
-                lInGameEvent.maData[0] = true;
+                lInGameEvent.mbGameModified = true;
                 mpNetworkModule->AddOutputGuiEvent(lInGameEvent);
                 meState = E_STATE_COUNT;
                 BRN_RESOURCE_MEMORY_CHECK(luAvailableMemory);
@@ -1400,7 +1400,7 @@ namespace BrnNetwork
             lpStateManager->mpNetworkManager->OnEnterGame();
 
             CgsGui::GuiEventNetworkInGame lInGameEvent;
-            lInGameEvent.maData[0] = false;
+            lInGameEvent.mbGameModified = false;
             lpStateManager->mpNetworkModule->AddOutputGuiEvent(lInGameEvent);
 
             lGameParams.Prepare();
@@ -1509,7 +1509,7 @@ namespace BrnNetwork
             lpStateManager->mpNetworkManager->OnEnterGame();
 
             CgsGui::GuiEventNetworkInGame lInGameEvent;
-            lInGameEvent.maData[0] = false;
+            lInGameEvent.mbGameModified = false;
             lpStateManager->mpNetworkModule->AddOutputGuiEvent(lInGameEvent);
 
             lpStateManager->StartFreeBurnLobbyGameMode(false, false, lpStateManager->mbForceStartFreeburnLobby, false);
@@ -1636,7 +1636,7 @@ namespace BrnNetwork
             lpStateManager->mpNetworkManager->OnEnterGame();
 
             CgsGui::GuiEventNetworkInGame lInGameEvent;
-            lInGameEvent.maData[0] = false;
+            lInGameEvent.mbGameModified = false;
             lpStateManager->mpNetworkModule->AddOutputGuiEvent(lInGameEvent);
 
             BrnNetworkManager* lpNetworkManager = lpStateManager->mpNetworkManager;
@@ -4959,7 +4959,7 @@ namespace BrnNetwork
 
                 lGameParams.Prepare();
                 mpNetworkManager->GetServerInterface()->GetGameComponent()->GetFoundGame(
-                    GetPayloadWord(lpCustomMatchJoinEvent), &lGameParams);
+                    lpCustomMatchJoinEvent->miGameIndex, &lGameParams);
                 mpNetworkManager->GetServerInterface()->GetGameComponent()->CancelSearchForGames();
 
                 mbForceStartFreeburnLobby = false;

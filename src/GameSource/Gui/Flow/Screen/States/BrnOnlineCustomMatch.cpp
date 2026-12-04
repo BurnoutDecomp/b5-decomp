@@ -1383,11 +1383,9 @@ namespace BrnGui
             {
                 const s32 liSelectedGame = miFirstRow + mTable.miHighlightedIndex;
 
-                // The DWARF payload is {GuiEvent<253>, int32_t miGameIndex}; the homed type is the
-                // four opaque bytes (BrnGuiDemangledEventTypes.h), so the index is stored into them.
+                // The DWARF payload is {GuiEvent<253>, int32_t miGameIndex}.
                 BrnGui::GuiEventNetworkCustomMatchJoin lJoin;
-                const s32 liGameIndex = mSearchResults.maiFoundGameIndex[liSelectedGame];
-                std::memcpy(lJoin.maData, &liGameIndex, sizeof(s32));
+                lJoin.miGameIndex = mSearchResults.maiFoundGameIndex[liSelectedGame];
                 mpStateInterface->OutputGuiEvent(lJoin);                      // X360 record size 16
 
                 // Raise the "entering game" overlay over the top of the list.

@@ -165,10 +165,8 @@ bool ProgressionManager::LoadProgressionData(BrnGameState::GameStateModuleIO::Ou
             // X360 `CreateFromHandle(a1 + 133348, v13 + 24)` -- payload +0x18 is the response's
             // {mpResourceMemory, mpSourceEntry} pair, i.e. a ResourceHandle. Read BY MEMBER: the
             // host handle is 16 bytes where the console's is 8, so every literal offset shifts.
-            CgsResource::ResourceHandle lHandle;
-            lHandle = lpResponse->GetHandle();
-            // DWARF CgsResourceIOEvents.h:816 GetHandle()
-            mpProgressionData = lHandle;   // ResourcePtr::operator=(handle) -> CreateFromHandle
+            // DWARF CgsResourceIOEvents.h:816 GetHandle(): the member handed straight to CreateFromHandle.
+            mpProgressionData = lpResponse->GetHandle();   // ResourcePtr::operator=(handle) -> CreateFromHandle
 
             const CgsModule::Event* lpNext = 0;
             lpReceiverQueue->GetNextEvent(lpEvent, &lpNext, &liSize);

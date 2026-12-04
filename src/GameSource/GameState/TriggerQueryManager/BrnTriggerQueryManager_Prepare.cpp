@@ -170,9 +170,7 @@ bool TriggerQueryManager::Prepare(GameStateModuleIO::OutputBuffer* lpOutput,
             // X360 `ld r11, 0x18(r29)` -- the response's {mpResourceMemory, mpSourceEntry}
             // PAIR *is* a ResourceHandle. Read BY MEMBER, never at the console's literal
             // offset: the host handle is 16 bytes where the console's is 8.
-            CgsResource::ResourceHandle lHandle;
-            lHandle = lpResponse->GetHandle();
-            mpTriggerData = lHandle;   // ResourcePtr::operator=(handle) -> CreateFromHandle
+            mpTriggerData = lpResponse->GetHandle();   // ResourcePtr::operator=(handle) -> CreateFromHandle (DWARF CgsResourceIOEvents.h:816)
 
             // X360 0x823983C0/0x823983C8: after binding the loaded TriggerData, construct the
             // manager's first-member debug component with this owner, then link it into the
