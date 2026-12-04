@@ -726,16 +726,6 @@ namespace BrnGameState
     // player when all-one-player, xHALF that when all-two-player. The GetChallengeIndex call is
     // kept for its (debug-print/assert) side effects; its result is discarded in the asm.
     // Default scale is 1.0f (flt_82001C98).
-    inline bool ChallengeManager::ChallengesAreAllOnePlayer()
-    {
-        return mbChallengesAreAllOnePlayer;
-    }
-
-    inline bool ChallengeManager::ChallengesAreAllTwoPlayer()
-    {
-        return !mbChallengesAreAllOnePlayer && mbChallengesAreAllTwoPlayer;
-    }
-
     f32 ChallengeManager::GetScaleFactor()
     {
         f32 lfScaleFactor = 1.0f;                                   // flt_82001C98

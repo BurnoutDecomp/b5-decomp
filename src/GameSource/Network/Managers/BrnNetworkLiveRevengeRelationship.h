@@ -153,7 +153,15 @@ namespace BrnNetwork
         // loaded score live across DisplayRivalTakedownMessage's GetNetworkToGuiInterface call and
         // negates it after (0x825601B0 / 0x825601B8), the negation of an inlined call's result.
         s32  GetCurrentScoreForRival() const       { return -GetCurrentScoreForLocalPlayer(); }
-        ERelationshipStatus GetRelationshipStatus() const;  // own TU
+        // DWARF h:210, header-inline: ARTIST has no out-of-line copy; ShowPlayerList (0x824A5B24) inlines it.
+        ERelationshipStatus GetRelationshipStatus() const
+        {
+            if (IsPlayerAheadInCurrentRelationship())
+            {
+                return E_RELATIONSHIP_STATUS_AHEAD;
+            }
+            return IsRivalAheadInCurrentRelationship() ? E_RELATIONSHIP_STATUS_BEHIND : E_RELATIONSHIP_STATUS_EQUAL;
+        }
         s32  GetTotalEvents() const { return static_cast<s32>(miTotalEvents); }
         const CommonRelationship* GetLastGameStats() const; // own TU
         const CommonRelationship* GetOverallStats() const { return &mOverallStats; }

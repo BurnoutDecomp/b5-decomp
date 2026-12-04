@@ -1221,8 +1221,7 @@ namespace BrnGui
 // fly-by loads, from the game mode (and, for the two landmark-destination modes, from the
 // destination landmark's CgsID).
 //
-// Both streamed asserts are lowered to CGS_ASSERT with their static text, per project
-// policy; the value the console streamed after the text is the switch scrutinee itself.
+// Both default-arm asserts are streamed (the id, and the game mode held in leGameMode).
 // Neither is fatal -- the console runs on and stores the north icon.
 // -------------------------------------------------------------------------------------
 void PreRaceFlyByState::SetEventIconResource()
@@ -1233,51 +1232,54 @@ void PreRaceFlyByState::SetEventIconResource()
     CGS_ASSERT_AT(mpGuiCache->GetGameMode() < GSM::E_MODE_OFFLINE_COUNT,         // cpp:1696
                "mpGuiCache->GetGameMode() < BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_COUNT", CGS_ARTIST_FILE, 1696);
 
-    switch (static_cast<GSM::EGameModeType>(mpGuiCache->GetGameMode()))
+    const GSM::EGameModeType leGameMode = static_cast<GSM::EGameModeType>(mpGuiCache->GetGameMode());   // DWARF cpp:1695
+
+    switch (leGameMode)
     {
         case GSM::E_MODE_OFFLINE_RACE:
         case GSM::E_MODE_MARKED_MAN:
         {
             // The two modes that fly by to a named destination: the icon is the compass
             // point baked into the destination landmark's id.
-            GuiEventUpdateSatNav::SatNavIconInfo lLandmarkInfo;
-            mpGuiCache->GetLandmarkInfoFromIndex(mpGuiCache->GetEventDestinationLandmarkIndex(),
-                                                 &lLandmarkInfo);
+            GuiEventUpdateSatNav::SatNavIconInfo lDestinationIconInfo;   // DWARF cpp:1704
+            BrnGameState::LandmarkIndex lEndIndex = mpGuiCache->GetEventDestinationLandmarkIndex();   // DWARF cpp:1703
+            mpGuiCache->GetLandmarkInfoFromIndex(lEndIndex, &lDestinationIconInfo);
 
-            switch (lLandmarkInfo.GetCgsId())
+            switch (lDestinationIconInfo.GetCgsId())
             {
-                case 0x880E4: mLargeIconResource.muId = 108; break;  // gGuiResourceIdentifier[108] == "DestSW"
-                case 0x880E5: mLargeIconResource.muId = 109; break;  // "DestS"
+                case 0x880EA: mLargeIconResource.muId = 106; break;  // gGuiResourceIdentifier[106] == "DestNW"
                 case 0x880E6: mLargeIconResource.muId = 107; break;  // "DestW"
+                case 0x880E4: mLargeIconResource.muId = 108; break;  // "DestSW"
+                case 0x880E5: mLargeIconResource.muId = 109; break;  // "DestS"
                 case 0x880E7: mLargeIconResource.muId = 110; break;  // "DestSE"
+                case 0x88109: mLargeIconResource.muId = 111; break;  // "DestE"
                 case 0x880E8: mLargeIconResource.muId = 112; break;  // "DestNE"
                 case 0x880E9: mLargeIconResource.muId = 105; break;  // "DestN"
-                case 0x880EA: mLargeIconResource.muId = 106; break;  // "DestNW"
-                case 0x88109: mLargeIconResource.muId = 111; break;  // "DestE"
                 default:
-                    // cpp:1723. Non-fatal: the console falls through to the north icon.
-                    CGS_FAIL("Invalid destination ID (skippable) - ");
+                    // cpp:1723, streamed (ARTIST 0x824BB844: StrStream, text, the id, "\n").
+                    // Non-fatal: the console falls through to the north icon.
+                    CGS_FAIL_STREAM_AT("Invalid destination ID (skippable) - " << lDestinationIconInfo.GetCgsId() << "\n", CGS_ARTIST_FILE, 1723);
                     mLargeIconResource.muId = 105;                   // "DestN"
                     break;
             }
             break;
         }
 
-        case GSM::E_MODE_ROAD_RAGE:
-            mLargeIconResource.muId = 113;                           // "LargeRoadRageIcon"
+        case GSM::E_MODE_BURNING_ROUTE:
+            mLargeIconResource.muId = 115;                           // "LargeBurningRouteIcon"
             break;
 
         case GSM::E_MODE_STUNT_ATTACK:
             mLargeIconResource.muId = 114;                           // "LargeFreestyleIcon"
             break;
 
-        case GSM::E_MODE_BURNING_ROUTE:
-            mLargeIconResource.muId = 115;                           // "LargeBurningRouteIcon"
+        case GSM::E_MODE_ROAD_RAGE:
+            mLargeIconResource.muId = 113;                           // "LargeRoadRageIcon"
             break;
 
         default:
             // cpp:1751. Non-fatal, same north-icon fallback.
-            CGS_FAIL_STREAM_AT("Invalid game mode (skippable) - " << static_cast<GSM::EGameModeType>(mpGuiCache->GetGameMode()) << "\n", CGS_ARTIST_FILE, 1751);
+            CGS_FAIL_STREAM_AT("Invalid game mode (skippable) - " << leGameMode << "\n", CGS_ARTIST_FILE, 1751);
             mLargeIconResource.muId = 105;                           // "DestN"
             break;
     }

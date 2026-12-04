@@ -91,12 +91,6 @@ namespace BrnGui
         // ---- the FSM script events this screen sends --------------------------------
         // X360 rodata aGoBack / aToggleLeft / aToggleRight.
 
-        // ---- the two custom map-zoom distances --------------------------------------
-        // X360 flt_82066264 / flt_82066268, selected by the GuiCache high-definition
-        // byte: SET -> 9000, CLEAR -> 12000 (0x824CCC74..0x824CCCA0).
-        const f32 KF_MAP_ZOOM_OUT_HD = 9000.0f;
-        const f32 KF_MAP_ZOOM_OUT_SD = 12000.0f;
-
         // X360 flt_82001CC0 == 0.0f -- the custom-zoom argument the RELEASE arms pass
         // alongside E_ZOOMFACTOR_MEDIUM (ignored by SetZoom for a non-custom factor, but
         // the console loads and passes it, so it is reproduced).
@@ -158,30 +152,6 @@ namespace BrnGui
         };
         // 100 == the console's memcpy size and the record's leading size word.
         // (The C++ struct is naturally 4-aligned, so no padding creeps in.)
-
-        // ---- the zoomed-out map centre ----------------------------------------------
-        // X360 &unk_82FB4C20 -- a 16-byte .bss quadword the LTRIGGER arm loads whole and
-        // stores into mMainMapComponent.mv2DesiredCentre. ⚠️ FLAG, and it is the exact
-        // shape of a trap this project has hit before: A .BSS ZERO DOES NOT PROVE THE
-        // CONSOLE VALUE IS ZERO (dynamic initialisers have no IDA export). What IS
-        // measured: a repo-wide grep of .ida-exports for 0x82FB4C20 returns exactly TWO
-        // functions, and both are READERS with identical expansions --
-        // CrashNavMapMain::HandleCrashNavInputPressed @0x824CCCA4 and
-        // OnlineGameRoomPlayerInfo::HandleControllerInputPressedMapSubState @0x824A5240.
-        // No writer exists in the export set, so the object is either zero-initialised or
-        // filled by an unexported dyn-init. Modelled as the all-zero Vector2 (the world
-        // origin, which is what "pull the map all the way out and centre it" wants and
-        // what a `static const Vector2 KV2_...(0,0)` compiles to in .bss), returned from
-        // a function so the constant has one definition and one FLAG.
-        Vector2 KV2_ZOOMED_OUT_MAP_CENTRE()
-        {
-            Vector2 lv2Centre;
-            lv2Centre.mV.x = 0.0f;
-            lv2Centre.mV.y = 0.0f;
-            lv2Centre.mV.z = 0.0f;
-            lv2Centre.mV.w = 0.0f;
-            return lv2Centre;
-        }
 
         // ---- the exit sequence -------------------------------------------------------
         // The console emits these four steps INLINE at BOTH sites -- the 516 arm of
@@ -511,18 +481,19 @@ namespace BrnGui
                 // `lbz r11, 0x4B49(cache)` -- the cache high-definition byte. SET picks
                 // the 9000 pull-back, CLEAR the 12000 one.
                 const f32 lfCustomZoom = mpGuiCache->IsHighDefinition()
-                                             ? KF_MAP_ZOOM_OUT_HD
-                                             : KF_MAP_ZOOM_OUT_SD;
+                                             ? KF_ZOOMEDOUT_LEVEL
+                                             : KF_SD_ZOOMEDOUT_LEVEL;
 
                 // `li r4, 3 ; li r6, 0` -- custom factor, do NOT apply immediately (the
                 // map animates to it).
                 mMainMapComponent.SetZoom(MainMapComponent::E_ZOOMFACTOR_CUSTOM,
                                           lfCustomZoom, false);
 
-                // `lvx128 v0, &unk_82FB4C20 ; stvx128 v0, r31, 0x6B0` -- 0x6B0 == 1712 ==
+                // `lvx128 v0, &KV2_ZOOMEDOUT_WORLDCENTREPOINT ; stvx128 v0, r31, 0x6B0` -- 0x6B0 == 1712 ==
                 // mMainMapComponent(+96) + mv2DesiredCentre(+1616), i.e. the inlined
-                // MainMapComponent::SetDesiredWorldCentre.
-                mMainMapComponent.SetDesiredWorldCentre(KV2_ZOOMED_OUT_MAP_CENTRE());
+                // MainMapComponent::SetDesiredWorldCentre; the global (.bss 0x82FB4C20) holds
+                // {-460, -915} from its CRT initialiser 0x82C54CE0.
+                mMainMapComponent.SetDesiredWorldCentre(KV2_ZOOMEDOUT_WORLDCENTREPOINT);
 
                 GuiAudioTriggerEvent lAudio;
                 lAudio.Construct(KI_AUDIO_ACTION_MAP_ZOOM_IN, "",

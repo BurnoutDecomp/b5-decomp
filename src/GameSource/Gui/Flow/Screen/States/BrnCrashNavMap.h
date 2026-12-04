@@ -89,6 +89,14 @@ namespace BrnGui
     class GuiCache;         // GameSource/Gui/BrnGuiCache.h (pointer member only)
     class MapIconManager;   // GameSource/Gui/SatNav/BrnMapIconManager.h (pointer member only)
 
+    // DWARF BrnCrashNavMap.h:197-199. The zoomed-out map's pull-back distance (high / standard
+    // definition) and world centre: ARTIST reads the two floats from .rdata 0x82066264 / 0x82066268
+    // and the vector from the .bss quadword 0x82FB4C20 (a CRT initialiser at 0x82C54CE0 fills it),
+    // from this screen's, CrashNavMapMain's and OnlineGameRoomPlayerInfo's input handlers.
+    extern const f32 KF_ZOOMEDOUT_LEVEL;
+    extern const f32 KF_SD_ZOOMEDOUT_LEVEL;
+    extern const Vector2 KV2_ZOOMEDOUT_WORLDCENTREPOINT;
+
     // The AnimationComponent stopgap that used to stand in here is RETIRED (intro wave
     // 2026-07-29): the real BrnGui::AnimationComponent is homed in
     // GameSource/Gui/Flow/Shared/Components/BrnAnimationComponent.h, included above. Its

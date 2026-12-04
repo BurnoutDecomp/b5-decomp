@@ -386,36 +386,25 @@ namespace BrnGui
     }
 
     // ---- CanCarBePainted @ 0x824B52E0 ----------------------------------------------
-    // ⭐ The console takes the entry's GAMEPLAY-DATA sub-record (entry + 0x90) and reads
-    // `(*(u32*)(data + 4) >> 6) & 1` == bit 6 of the flags word at entry + 0x94. That is the
-    // SAME bit BrnResource::VehicleListEntry::CanAutoRepair() already names, recovered
-    // independently from DriveThruManager::HandleDriveThru's body-shop pre-check -- the two
-    // consumers agree, which is what a body shop does in this game (repair AND repaint). The
-    // committed accessor is reused rather than forking a second reader of the same bit; this
-    // site is the reason its FLAG can now record a second attested role.
-    bool CarSelectLivery::CanCarBePainted(const BrnResource::VehicleListEntry* lpVehicleListEntry) const
+    // The console takes the entry's GAMEPLAY-DATA sub-record (entry + 0x90, the DWARF local lpVehicleListEntryGamePlayData
+    // of its callers) and tests DWARF's VehicleListEntryGamePlayData::CanBePainted (bit 6 of the flags word, `lwz
+    // 4(r3) ; extrwi 1,25`). It dereferences the pointer unconditionally behind the non-fatal assert, as the callers hand
+    // it the live drop-in car's entry.
+    bool CarSelectLivery::CanCarBePainted(const BrnResource::VehicleListEntryGamePlayData* lpVehicleListEntryGamePlayData) const
     {
-        CGS_ASSERT_AT(lpVehicleListEntry != 0, "lpVehicleListEntryGamePlayData", CGS_ARTIST_FILE, 1225 /* ARTIST 0x824B5318 */);   // cpp:1225
-        CGS_ASSERT_AT(mpGuiCache != 0, "lpGameParams", CGS_ARTIST_FILE, 1228 /* ARTIST 0x824B5348 */);                             // cpp:1228
+        CGS_ASSERT_AT(lpVehicleListEntryGamePlayData != 0, "lpVehicleListEntryGamePlayData", CGS_ARTIST_FILE, 1225 /* ARTIST 0x824B5318 */);   // cpp:1225
+        // The assert names the params mirror the mode is read from (ARTIST 0x824B5324: `addis r30,r11,1 ; addi r30,r30,-0x5800`
+        // forms the pointer, `lwz 0x1B8(r30)` reads meGameMode).
+        const GuiEventNetworkGameParams* lpGameParams = mpGuiCache->GetOnlineGameModeOptions();
+        CGS_ASSERT_AT(lpGameParams != 0, "lpGameParams", CGS_ARTIST_FILE, 1228 /* ARTIST 0x824B5348 */);                           // cpp:1228
 
-        // ⚠️ ENTRY guard, not in the X360 body. The console dereferences the entry
-        // unconditionally because the game state always publishes a live drop-in car id
-        // before this screen goes interactive; on this build that id comes from
-        // BrnGameModule::PublishCarSelectionToGui, a flagged stand-in. "Cannot be painted" is
-        // the meaning of an unresolved car, so the guard is behaviour-preserving for every
-        // case the console can actually reach. Remove it with the stand-in.
-        if (lpVehicleListEntry == 0)
-        {
-            return false;
-        }
-
-        const s32 leGameMode = mpGuiCache->GetOnlineGameMode();
+        const s32 leGameMode = lpGameParams->meGameMode;
         if (leGameMode == KI_GAMEMODE_NO_PAINT_A || leGameMode == KI_GAMEMODE_NO_PAINT_B)
         {
             return false;
         }
 
-        return lpVehicleListEntry->CanAutoRepair();
+        return lpVehicleListEntryGamePlayData->CanBePainted();
     }
 
     // ---- TriggerSound @ 0x824C8898 -------------------------------------------------
@@ -657,7 +646,7 @@ namespace BrnGui
             const s32 liIndex = mpVehicleList->GetVehicleIndex(mCurrentSetupInfo.mCarId);
             const BrnResource::VehicleListEntry* lpEntry =
                 (liIndex < 0) ? 0 : mpVehicleList->GetVehicleData(liIndex);
-            if (!CanCarBePainted(lpEntry))
+            if (!CanCarBePainted(lpEntry->GetGamePlayData()))
             {
                 mbDisableCarModifyInteraction = true;
             }
@@ -867,13 +856,13 @@ namespace BrnGui
         // surface is live, and the current finish/colour pair differs from the car's default.
         const bool lbRestoreAvailable =
             !IsLoading()
-            && CanCarBePainted(lpVehicleData)
+            && CanCarBePainted(lpVehicleData->GetGamePlayData())
             && !mbDisableCarModifyInteraction
             && lpVehicleData != 0
             && !(mOptionToggles.GetSelectable(E_OPTIONTOGGLE_PAINT_FINISH)
-                     ->mItemText.miHighlightedIndex == lpVehicleData->GetDefaultPaintFinish()
+                     ->mItemText.miHighlightedIndex == lpVehicleData->GetColourPaletteIndex()
                  && mColourMenuToggle.GetHighlightedColourIndex()
-                        == lpVehicleData->GetDefaultPaintColour());
+                        == lpVehicleData->GetColourIndex());
 
         if (!lbRestoreAvailable)
         {
@@ -927,7 +916,7 @@ namespace BrnGui
         const BrnResource::VehicleListEntry* lpVehicleData =
             (liIndex < 0) ? 0 : mpVehicleList->GetVehicleData(liIndex);
 
-        const bool lbPaintable = CanCarBePainted(lpVehicleData);
+        const bool lbPaintable = CanCarBePainted(lpVehicleData->GetGamePlayData());
 
         mColourMenuToggle.SetActive(lbPaintable);                                   // toggle slot 0
         mOptionToggles.GetSelectable(E_OPTIONTOGGLE_PAINT_FINISH)->SetActive(lbPaintable);  // row slot 0
@@ -1001,7 +990,7 @@ namespace BrnGui
         const BrnResource::VehicleListEntry* lpVehicleData =
             (liIndex < 0) ? 0 : mpVehicleList->GetVehicleData(liIndex);
 
-        mColourMenuToggle.SetActive(CanCarBePainted(lpVehicleData));   // toggle slot 0
+        mColourMenuToggle.SetActive(CanCarBePainted(lpVehicleData->GetGamePlayData()));   // toggle slot 0
     }
 
     // ================================================================================
@@ -1160,227 +1149,225 @@ namespace BrnGui
 
         CarSelectMain::HandleControllerInput(lpEvent, liEventKind);
 
-        // Only PRESSED reaches this screen's own ladder.
-        if (liEventKind != KI_EVENT_CONTROLLER_INPUT_PRESSED)
+        // Only PRESSED reaches this screen's own ladder (ARTIST `cmpwi r29, 6 ; bne` at 0x824D6D60).
+        if (liEventKind == KI_EVENT_CONTROLLER_INPUT_PRESSED)
         {
-            return;
-        }
+            const CgsGui::GuiEventControllerInputPressed* lpControllerEvent =
+                reinterpret_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);   // DWARF cpp:682
 
-        const CgsGui::GuiEventControllerInputPressed* lpInput =
-            reinterpret_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
-
-        switch (lpInput->miButtonId)
-        {
-        case E_GAMEINPUTACTIONS_GUI_UP:
-        {
-            if (mbDisableCarModifyInteraction)
-                break;
-
-            if (mColourMenuToggle.IsHighlighted())
+            switch (lpControllerEvent->miButtonId)
             {
-                // Leave the colour picker: hand the highlight back to the toggle rows, with
-                // the PAINT FINISH row selected.
-                mColourMenuToggle.SetHighlighted(false);                                       // toggle slot 3
-                mOptionToggles.SetHighlighted(true);                                           // group slot 3
-                mOptionToggles.GetSelectable(E_OPTIONTOGGLE_LIVERY)->SetHighlighted(false);    // row slot 3
-                mOptionToggles.GetSelectable(E_OPTIONTOGGLE_PAINT_FINISH)->SetHighlighted(true);
-                SendPlayerCarColourEvent();
-                TriggerSound(KI_AUDIO_ACTION_BACK);
-            }
-            else if (muNumUnlockedLiveryCars > 1u)
+            case E_GAMEINPUTACTIONS_GUI_UP:
             {
-                // Step up through the toggle rows (only meaningful when the livery row has
-                // something to offer).
-                if (mOptionToggles.HighlightPrevious(false))   // group slot 11
+                if (mbDisableCarModifyInteraction)
+                    break;
+
+                if (mColourMenuToggle.IsHighlighted())
                 {
+                    // Leave the colour picker: hand the highlight back to the toggle rows, with
+                    // the PAINT FINISH row selected.
+                    mColourMenuToggle.SetHighlighted(false);                                       // toggle slot 3
+                    mOptionToggles.SetHighlighted(true);                                           // group slot 3
+                    mOptionToggles.GetSelectable(E_OPTIONTOGGLE_LIVERY)->SetHighlighted(false);    // row slot 3
+                    mOptionToggles.GetSelectable(E_OPTIONTOGGLE_PAINT_FINISH)->SetHighlighted(true);
+                    SendPlayerCarColourEvent();
                     TriggerSound(KI_AUDIO_ACTION_BACK);
                 }
-            }
-            break;
-        }
-
-        case E_GAMEINPUTACTIONS_GUI_DOWN:
-        {
-            if (mbDisableCarModifyInteraction || IsLoading() || !mOptionToggles.IsHighlighted())
-                break;
-
-            if (mOptionToggles.GetSelectable(E_OPTIONTOGGLE_LIVERY)->IsHighlighted())
-            {
-                // On the LIVERY row: step down onto the PAINT FINISH row, but only when that
-                // row is live and this car can actually be painted.
-                MenuToggle* lpPaintRow = mOptionToggles.GetSelectable(E_OPTIONTOGGLE_PAINT_FINISH);
-                if (lpPaintRow->IsActive())
+                else if (muNumUnlockedLiveryCars > 1u)
                 {
-                    const CgsID lHighlightedId = mCarSelector.GetHighlightedId();
-                    const BrnResource::VehicleListEntry* lpVehicleData =
-                        mpVehicleList->GetVehicleData(lHighlightedId);
-                    if (CanCarBePainted(lpVehicleData))
+                    // Step up through the toggle rows (only meaningful when the livery row has
+                    // something to offer).
+                    if (mOptionToggles.HighlightPrevious(false))   // group slot 11
                     {
-                        mOptionToggles.HighlightNext(false);   // group slot 10
-                        TriggerSound(KI_AUDIO_ACTION_SELECT);
+                        TriggerSound(KI_AUDIO_ACTION_BACK);
                     }
                 }
-            }
-            else
-            {
-                // On the PAINT FINISH row: drop INTO the colour picker.
-                mOptionToggles.GetSelectable(E_OPTIONTOGGLE_PAINT_FINISH)->SetHighlighted(false);
-                mOptionToggles.SetHighlighted(false);          // group slot 3
-                mColourMenuToggle.SetHighlighted(true);        // toggle slot 3
-                SendPlayerCarColourEvent();
-                TriggerSound(KI_AUDIO_ACTION_SELECT);
-            }
-            break;
-        }
-
-        case E_GAMEINPUTACTIONS_GUI_LEFT:
-        {
-            if (mbDisableCarModifyInteraction)
                 break;
+            }
 
-            if (!mOptionToggles.IsHighlighted())
+            case E_GAMEINPUTACTIONS_GUI_DOWN:
             {
-                // The colour picker owns the cursor.
-                if (mColourMenuToggle.HighlightPrevious())
+                if (mbDisableCarModifyInteraction || IsLoading() || !mOptionToggles.IsHighlighted())
+                    break;
+
+                if (mOptionToggles.GetSelectable(E_OPTIONTOGGLE_LIVERY)->IsHighlighted())
                 {
-                    TriggerSound(KI_AUDIO_ACTION_SCROLL);
+                    // On the LIVERY row: step down onto the PAINT FINISH row, but only when that
+                    // row is live and this car can actually be painted.
+                    MenuToggle* lpPaintRow = mOptionToggles.GetSelectable(E_OPTIONTOGGLE_PAINT_FINISH);
+                    if (lpPaintRow->IsActive())
+                    {
+                        const CgsID lHighlightedId = mCarSelector.GetHighlightedId();
+                        const BrnResource::VehicleListEntry* lpVehicleData =
+                            mpVehicleList->GetVehicleData(lHighlightedId);
+                        if (CanCarBePainted(lpVehicleData->GetGamePlayData()))
+                        {
+                            mOptionToggles.HighlightNext(false);   // group slot 10
+                            TriggerSound(KI_AUDIO_ACTION_SELECT);
+                        }
+                    }
+                }
+                else
+                {
+                    // On the PAINT FINISH row: drop INTO the colour picker.
+                    mOptionToggles.GetSelectable(E_OPTIONTOGGLE_PAINT_FINISH)->SetHighlighted(false);
+                    mOptionToggles.SetHighlighted(false);          // group slot 3
+                    mColourMenuToggle.SetHighlighted(true);        // toggle slot 3
+                    SendPlayerCarColourEvent();
+                    TriggerSound(KI_AUDIO_ACTION_SELECT);
+                }
+                break;
+            }
+
+            case E_GAMEINPUTACTIONS_GUI_LEFT:
+            {
+                if (mbDisableCarModifyInteraction)
+                    break;
+
+                if (mOptionToggles.IsHighlighted())
+                {
+                    mOptionToggles.HighlightPreviousItem();   // group slot 14 (+0x38)
+
+                    if (mOptionToggles.miHighlightedIndex == E_OPTIONTOGGLE_LIVERY)
+                    {
+                        // A livery change is a CAR change: step the selector and commit it.
+                        mCarSelector.HighlightPrevious(false);   // selector slot 11
+
+                        CarSetupInfo lCarSetupInfo = mCurrentSetupInfo;   // DWARF cpp:766
+                        lCarSetupInfo.mCarId       = mCarSelector.GetHighlightedId();
+                        lCarSetupInfo.mbSelectable = true;
+                        SetupCar(&lCarSetupInfo);                // state vtable +0x58
+
+                        UpdateMenuComponents();
+                        TriggerSound(KI_AUDIO_ACTION_SCROLL);
+                    }
+                    else if (mOptionToggles.miHighlightedIndex == E_OPTIONTOGGLE_PAINT_FINISH)
+                    {
+                        // A paint-finish change only needs the colour re-published.
+                        SendPlayerCarColourEvent();
+                        TriggerSound(KI_AUDIO_ACTION_SCROLL);
+                    }
+                }
+                else
+                {
+                    // The colour picker owns the cursor; ARTIST re-publishes the colour whether or not it moved
+                    // (the not-moved path jumps to the shared SendPlayerCarColourEvent tail at 0x824D73C8).
+                    if (mColourMenuToggle.HighlightPrevious())
+                        TriggerSound(KI_AUDIO_ACTION_SCROLL);
                     SendPlayerCarColourEvent();
                 }
                 break;
             }
 
-            mOptionToggles.HighlightPreviousItem();   // group slot 14 (+0x38)
-
-            if (mOptionToggles.miHighlightedIndex == E_OPTIONTOGGLE_PAINT_FINISH)
+            case E_GAMEINPUTACTIONS_GUI_RIGHT:
             {
-                // A paint-finish change only needs the colour re-published.
-                SendPlayerCarColourEvent();
-                TriggerSound(KI_AUDIO_ACTION_SCROLL);
-            }
-            else if (mOptionToggles.miHighlightedIndex == E_OPTIONTOGGLE_LIVERY)
-            {
-                // A livery change is a CAR change: step the selector and commit it.
-                mCarSelector.HighlightPrevious(false);   // selector slot 11
+                if (mbDisableCarModifyInteraction)
+                    break;
 
-                CarSetupInfo lSetupInfo = mCurrentSetupInfo;
-                lSetupInfo.mCarId       = mCarSelector.GetHighlightedId();
-                lSetupInfo.mbSelectable = true;
-                SetupCar(&lSetupInfo);                   // state vtable +0x58
-
-                UpdateMenuComponents();
-                TriggerSound(KI_AUDIO_ACTION_SCROLL);
-            }
-            break;
-        }
-
-        case E_GAMEINPUTACTIONS_GUI_RIGHT:
-        {
-            if (mbDisableCarModifyInteraction)
-                break;
-
-            if (!mOptionToggles.IsHighlighted())
-            {
-                if (mColourMenuToggle.HighlightNext())
+                if (mOptionToggles.IsHighlighted())
                 {
-                    TriggerSound(KI_AUDIO_ACTION_SCROLL);
+                    mOptionToggles.HighlightNextItem();   // group slot 13 (+0x34)
+
+                    if (mOptionToggles.miHighlightedIndex == E_OPTIONTOGGLE_LIVERY)
+                    {
+                        mCarSelector.HighlightNext(false);       // selector slot 10
+
+                        CarSetupInfo lCarSetupInfo = mCurrentSetupInfo;   // DWARF cpp:809
+                        lCarSetupInfo.mCarId       = mCarSelector.GetHighlightedId();
+                        lCarSetupInfo.mbSelectable = true;
+                        SetupCar(&lCarSetupInfo);
+
+                        UpdateMenuComponents();
+                        TriggerSound(KI_AUDIO_ACTION_SCROLL);
+                    }
+                    else if (mOptionToggles.miHighlightedIndex == E_OPTIONTOGGLE_PAINT_FINISH)
+                    {
+                        SendPlayerCarColourEvent();
+                        TriggerSound(KI_AUDIO_ACTION_SCROLL);
+                    }
+                }
+                else
+                {
+                    // The colour picker owns the cursor (re-published whether or not it moved, as LEFT).
+                    if (mColourMenuToggle.HighlightNext())
+                        TriggerSound(KI_AUDIO_ACTION_SCROLL);
                     SendPlayerCarColourEvent();
                 }
                 break;
             }
 
-            mOptionToggles.HighlightNextItem();   // group slot 13 (+0x34)
-
-            if (mOptionToggles.miHighlightedIndex == E_OPTIONTOGGLE_PAINT_FINISH)
+            case E_GAMEINPUTACTIONS_GUI_SELECT:
             {
-                SendPlayerCarColourEvent();
-                TriggerSound(KI_AUDIO_ACTION_SCROLL);
-            }
-            else if (mOptionToggles.miHighlightedIndex == E_OPTIONTOGGLE_LIVERY)
-            {
-                mCarSelector.HighlightNext(false);       // selector slot 10
-
-                CarSetupInfo lSetupInfo = mCurrentSetupInfo;
-                lSetupInfo.mCarId       = mCarSelector.GetHighlightedId();
-                lSetupInfo.mbSelectable = true;
-                SetupCar(&lSetupInfo);
-
-                UpdateMenuComponents();
-                TriggerSound(KI_AUDIO_ACTION_SCROLL);
-            }
-            break;
-        }
-
-        case E_GAMEINPUTACTIONS_GUI_SELECT:
-        {
-            // ⭐⭐ THE VALIDATE PRESS -- the last user action of the Junkyard flow.
-            // mbExiting latches it so a second press cannot re-enter ExitCarSelection, and
-            // IsLoading() (this class's own vtable slot +0x2C) swallows it while a car change
-            // is still in flight. ExitCarSelection is CarSelectMain's, reached through vtable
-            // slot +0x5C: it posts GuiEventActivateCarSelect {4,1} (id 192) and
-            // GuiEventCarSelectAccept (id 536), then sends the "ACCEPT" state event.
-            if (!mbExiting && !IsLoading())
-            {
-                mbExiting = true;
-                ExitCarSelection();
-            }
-            break;
-        }
-
-        case E_GAMEINPUTACTIONS_GUI_CANCEL:
-        {
-            // Back is only offered when there is more than one car to go back to (the same
-            // shared carousel counter UpdateComponents gates the prompt on).
-            if (!mbExiting && CarSelectVehicle::gsiNumCarouselCars > 1 && !IsLoading())
-            {
-                mbExiting = true;
-                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                // ⭐⭐ THE VALIDATE PRESS -- the last user action of the Junkyard flow.
+                // mbExiting latches it so a second press cannot re-enter ExitCarSelection, and
+                // IsLoading() (this class's own vtable slot +0x2C) swallows it while a car change
+                // is still in flight. ExitCarSelection is CarSelectMain's, reached through vtable
+                // slot +0x5C: it posts GuiEventActivateCarSelect {4,1} (id 192) and
+                // GuiEventCarSelectAccept (id 536), then sends the "ACCEPT" state event.
+                if (!mbExiting && !IsLoading())
                 {
-                    *CgsDev::Log::gpDebugPrint << "RG :: CSL : SendStateEvent( \"GO_BACK\" )\n";
+                    mbExiting = true;
+                    ExitCarSelection();
                 }
-                SendStateEvent("GO_BACK");
-            }
-            break;
-        }
-
-        case E_GAMEINPUTACTIONS_GUI_OPTION1:
-        {
-            // Put the factory paint back: re-seat whichever of the two toggles differs from
-            // the car's default pair, then re-publish.
-            if (IsLoading() || mbDisableCarModifyInteraction)
                 break;
+            }
 
-            const CgsID lHighlightedId = mCarSelector.GetHighlightedId();
-            const BrnResource::VehicleListEntry* lpVehicleData =
-                mpVehicleList->GetVehicleData(lHighlightedId);
-            if (!CanCarBePainted(lpVehicleData))
+            case E_GAMEINPUTACTIONS_GUI_CANCEL:
+            {
+                // Back is only offered when there is more than one car to go back to (the same
+                // shared carousel counter UpdateComponents gates the prompt on).
+                if (!mbExiting && CarSelectVehicle::gsiNumCarouselCars > 1 && !IsLoading())
+                {
+                    mbExiting = true;
+                    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                    {
+                        *CgsDev::Log::gpDebugPrint << "RG :: CSL : SendStateEvent( \"GO_BACK\" )\n";
+                    }
+                    SendStateEvent("GO_BACK");
+                }
                 break;
-
-            bool lbChanged = false;
-
-            if (mOptionToggles.GetSelectable(E_OPTIONTOGGLE_PAINT_FINISH)->mItemText.miHighlightedIndex
-                != lpVehicleData->GetDefaultPaintFinish())
-            {
-                lbChanged = true;
-                mOptionToggles.HighlightItem(E_OPTIONTOGGLE_PAINT_FINISH,
-                                             lpVehicleData->GetDefaultPaintFinish());
             }
 
-            if (mColourMenuToggle.GetHighlightedColourIndex()
-                != lpVehicleData->GetDefaultPaintColour())
+            case E_GAMEINPUTACTIONS_GUI_OPTION1:
             {
-                lbChanged = true;
-                mColourMenuToggle.HighlightIndex(lpVehicleData->GetDefaultPaintColour());
+                // Put the factory paint back: re-seat whichever of the two toggles differs from
+                // the car's default pair, then re-publish.
+                if (IsLoading() || mbDisableCarModifyInteraction)
+                    break;
+
+                const CgsID lHighlightedId = mCarSelector.GetHighlightedId();
+                const BrnResource::VehicleListEntry* lpVehicleData =
+                    mpVehicleList->GetVehicleData(lHighlightedId);
+                if (!CanCarBePainted(lpVehicleData->GetGamePlayData()))
+                    break;
+
+                bool lbPaintColouredChanged = false;   // DWARF cpp:878
+
+                if (mOptionToggles.GetSelectable(E_OPTIONTOGGLE_PAINT_FINISH)->mItemText.miHighlightedIndex
+                    != lpVehicleData->GetColourPaletteIndex())
+                {
+                    lbPaintColouredChanged = true;
+                    mOptionToggles.HighlightItem(E_OPTIONTOGGLE_PAINT_FINISH,
+                                                 lpVehicleData->GetColourPaletteIndex());
+                }
+
+                if (mColourMenuToggle.GetHighlightedColourIndex()
+                    != lpVehicleData->GetColourIndex())
+                {
+                    lbPaintColouredChanged = true;
+                    mColourMenuToggle.HighlightIndex(lpVehicleData->GetColourIndex());
+                }
+
+                if (lbPaintColouredChanged)
+                {
+                    SendPlayerCarColourEvent();
+                }
+                break;
             }
 
-            if (lbChanged)
-            {
-                SendPlayerCarColourEvent();
+            default:
+                break;
             }
-            break;
-        }
-
-        default:
-            break;
         }
     }
 

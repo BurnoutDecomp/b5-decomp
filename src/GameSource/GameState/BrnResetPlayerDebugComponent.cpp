@@ -114,21 +114,9 @@ namespace BrnGameState
             E_PLAYERSTATS_STRENGTH = 3,
         };
 
-        const u32 KU_GAMEPLAY_FLAGS_OFFSET = 0x94;
-        const u32 KU_GAMEPLAY_STATS_OFFSET = 0x98;
-        const u32 KU_FLAG_RACE_VEHICLE     = 1u << 0;
-        const u32 KU_FLAG_TRAILER          = 1u << 4;
-
-        u32 GetGamePlayFlags(const BrnResource::VehicleListEntry* lpVehicle)
-        {
-            u32 luFlags = 0;
-            std::memcpy(&luFlags, &lpVehicle->maGamePlayDataHead[KU_GAMEPLAY_FLAGS_OFFSET - 0x90], sizeof(luFlags));
-            return luFlags;
-        }
-
         s32 GetGamePlayStat(const BrnResource::VehicleListEntry* lpVehicle, EPlayerStats leStat)
         {
-            return lpVehicle->maGamePlayDataHead[KU_GAMEPLAY_STATS_OFFSET - 0x90 + leStat];
+            return lpVehicle->GetGamePlayData()->GetStat(static_cast<BrnResource::VehicleListEntryGamePlayData::EPlayerStats>(leStat));
         }
     }
 
@@ -168,14 +156,14 @@ namespace BrnGameState
         lpRender->DrawText(lStream.GetBuffer(), KF_X, 250.0f, KF_TEXT_SCALE, rw::RGBA(255, 0, 0, 255));
 
         lStream.Reset();
-        lStream << "Is race vehicle: " << ((GetGamePlayFlags(lpVehicle) & KU_FLAG_RACE_VEHICLE) != 0);
+        lStream << "Is race vehicle: " << lpVehicle->GetGamePlayData()->IsRaceVehicle();
         lpRender->DrawText(lStream.GetBuffer(), KF_X, 275.0f, KF_TEXT_SCALE, rw::RGBA(255, 0, 0, 255));
 
         lStream.Reset();
-        lStream << "Is trailer: " << ((GetGamePlayFlags(lpVehicle) & KU_FLAG_TRAILER) != 0);
+        lStream << "Is trailer: " << lpVehicle->GetGamePlayData()->IsTrailer();
         lpRender->DrawText(lStream.GetBuffer(), KF_X, 300.0f, KF_TEXT_SCALE, rw::RGBA(255, 0, 0, 255));
 
-        if ((GetGamePlayFlags(lpVehicle) & KU_FLAG_RACE_VEHICLE) != 0)
+        if (lpVehicle->GetGamePlayData()->IsRaceVehicle())
         {
             lStream.Reset();
             lStream << "Boost: "       << GetGamePlayStat(lpVehicle, E_PLAYERSTATS_BOOST)

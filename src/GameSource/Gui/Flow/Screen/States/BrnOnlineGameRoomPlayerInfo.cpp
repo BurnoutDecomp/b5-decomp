@@ -323,15 +323,6 @@ namespace BrnGui
             GuiEventSoundVolumesWire() {}
         };
 
-        // Post the id-188 record for one overlay name -- the X360 does exactly this four
-        // times across the TU (Construct the request onto the wire record, then publish).
-        void PostOverlayWaitFinish(CgsGui::StateInterface* lpStateInterface,
-                                   const char* lpacOverlayName)
-        {
-            GuiOverlayWaitFinishRequest lWaitFinish;
-            lWaitFinish.Construct(lpacOverlayName);
-            lpStateInterface->OutputGuiEvent(lWaitFinish);   // X360 record size 24
-        }
     }
 
     // ================================================================================
@@ -1393,22 +1384,7 @@ namespace BrnGui
             // the committed BrnNetworkAggressiveDrivingManager.cpp:587 already makes for a
             // matching inlined +112 read. The X360 computes the <= 0 half with the
             // `cntlzw(cntlzw(x)) >> 5` sign idiom; de-optimised back to the comparison.
-            const s32 liRevengeDelta =
-                lpPlayerInfo->mLiveRevengeRelationship.GetCurrentScoreForLocalPlayer();
-            u32 luRevengeState;
-            if (liRevengeDelta > 0)
-            {
-                luRevengeState = KU_REVENGE_AHEAD;
-            }
-            else if (liRevengeDelta == 0)
-            {
-                luRevengeState = KU_REVENGE_EQUAL;
-            }
-            else
-            {
-                luRevengeState = KU_REVENGE_BEHIND;
-            }
-            lIcons.mRevengeStatusIcon.SetState(luRevengeState);
+            lIcons.mRevengeStatusIcon.SetState(lpPlayerInfo->mLiveRevengeRelationship.GetRelationshipStatus());
 
             // Ready column (lobby record +20).
             CGS_ASSERT_AT(lpLobbyPlayerInfo->meReadyStatus >= LobbyPlayerStatusData::E_READY_STATUS_HOST,
@@ -1427,9 +1403,8 @@ namespace BrnGui
             }
             else
             {
-                // X360 streams the prefix then `<< meCameraStatus` into the assert buffer;
-                // collapsed to the verbatim prefix per convention.
-                CGS_FAIL("Ended up with bad meCameraStatus: ");   // cpp:3431
+                // Streamed: the prefix then `<< meCameraStatus` (ARTIST 0x824A5C34..0x824A5CAC).
+                CGS_FAIL_STREAM_AT("Ended up with bad meCameraStatus: " << lpPlayerInfo->meCameraStatus, CGS_ARTIST_FILE, 3431);
                 lIcons.mVideoStatusIcon.SetState(KU_VIDEO_STATUS_NO_CAMERA);
             }
 
@@ -1442,7 +1417,7 @@ namespace BrnGui
             }
             else
             {
-                CGS_FAIL("Ended up with bad mVoipStatusIcon: ");   // cpp:3442
+                CGS_FAIL_STREAM_AT("Ended up with bad mVoipStatusIcon: " << lpPlayerInfo->meVOIPStatus, CGS_ARTIST_FILE, 3442);
                 lIcons.mVoipStatusIcon.SetState(KU_VOIP_STATUS_NO_HEADSET);
             }
 
@@ -1526,16 +1501,14 @@ namespace BrnGui
     // ================================================================================
     void OnlineGameRoomPlayerInfo::HighlightNewPlayer()
     {
-        typedef BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData InGamePlayerStatusData;
-        typedef BrnNetwork::BrnNetworkModuleIO::LobbyPlayerStatusData  LobbyPlayerStatusData;
+        u64 laIDs[KI_MAX_DISPLAYABLE_OPTIONS];   // DWARF cpp:3496 (uint64_t[9])
+        s32 liNumOptions;                        // DWARF cpp:3497
 
         // The id comes from the LOBBY mirror row (cache +0xB640 + 56*index, mPlayerID at
         // row+16), not from the in-game record.
-        const LobbyPlayerStatusData* lpLobbyPlayerInfo =
-            &mpGuiCache->GetLobbyPlayerList()->maPlayerLobbyInfo[mPlayerNameComponent.GetHighlightedIndex()];
-
-        GuiEventNetworkHighlightedPlayer lHighlightedPlayerEvent;
-        lHighlightedPlayerEvent.mPlayerID = lpLobbyPlayerInfo->mPlayerID;
+        GuiEventNetworkHighlightedPlayer lHighlightedPlayerEvent;   // DWARF cpp:3499
+        lHighlightedPlayerEvent.mPlayerID =
+            mpGuiCache->GetLobbyPlayerList()->maPlayerLobbyInfo[mPlayerNameComponent.GetHighlightedIndex()].mPlayerID;
         mpStateInterface->OutputGuiEvent(lHighlightedPlayerEvent);   // X360 record size 16
 
         mbHighlightedNewPlayer = true;
@@ -1543,25 +1516,27 @@ namespace BrnGui
         // Stats panel: name from the in-game record (+256), no value / no stats block,
         // the row index as the player image index, and the world-rank column gated on the
         // cached game params' "ranked" flag.
-        const InGamePlayerStatusData* lpPlayerInfo =
-            mpGuiCache->GetOnlinePlayerInfoByIndex(mPlayerNameComponent.GetHighlightedIndex());
+        const s32 liPlayerIndex = mPlayerNameComponent.GetHighlightedIndex();
+        const GuiEventNetworkGameParams* lpGameOptions = mpGuiCache->GetOnlineGameModeOptions();
+        const char* lpcPlayerName = mpGuiCache->GetOnlinePlayerInfoByIndex(liPlayerIndex)->mPlayerName.macName;
+        mPlayerStatsDisplay.SetInfo(
+            lpcPlayerName,
+            0,
+            0,
+            liPlayerIndex,
+            lpGameOptions->mbRanked,
+            mpGuiCache);
 
-        mPlayerStatsDisplay.SetInfo(lpPlayerInfo->mPlayerName.macName,
-                                    0,
-                                    0,
-                                    mPlayerNameComponent.GetHighlightedIndex(),
-                                    mpGuiCache->GetOnlineGameModeOptions()->mbRanked,
-                                    mpGuiCache);
+        GetPlayerOptions(laIDs, &liNumOptions);
 
-        u64 lau64OptionIds[KI_MAX_PLAYER_OPTIONS];
-        s32 liNumOptions;
-        GetPlayerOptions(lau64OptionIds, &liNumOptions);
-
-        mPlayersButtonPromptsAnimation.AddOutputAptViewState(
-            "apt_Transition",
-            liNumOptions != 0 ? KAPC_PLAYERS_BUTTON_PROMPT_ANIMATION_STATES[0]    // "visible"
-                              : KAPC_PLAYERS_BUTTON_PROMPT_ANIMATION_STATES[1],   // "invisible"
-            false);
+        if (liNumOptions == 0)
+        {
+            mPlayersButtonPromptsAnimation.Run(KAPC_PLAYERS_BUTTON_PROMPT_ANIMATION_STATES[1]);   // "invisible"
+        }
+        else
+        {
+            mPlayersButtonPromptsAnimation.Run(KAPC_PLAYERS_BUTTON_PROMPT_ANIMATION_STATES[0]);   // "visible"
+        }
     }
 
     // ================================================================================
@@ -1827,6 +1802,7 @@ namespace BrnGui
 #include "GameSource/Network/SharedIO/BrnNetworkModuleOnlineLobbyPlayerStatusInterface.h" // LobbyPlayerStatusData::mPlayerID
 
 #include <cstddef>                                                        // offsetof
+#include "rw/core/stdc/util.h"                                            // rw::core::stdc::Min / Max
 
 // The canonical payload homes for the two network GUI events posted below are
 // GameSource/Gui/BrnGuiDemangledEventTypes.h, but that header and BrnGuiEventTypeDefs.h
@@ -1863,26 +1839,9 @@ namespace BrnGui
         CGS_STATIC_ASSERT((sizeof(GuiEventNetworkSelectedPlayerOptionPayload) == 8),
                       "event 246 payload is 8 bytes");
 
-        // OutputGuiEvent<BrnGui::GuiEventNetworkOutputPlayerTexture> @0x82436D40 --
-        // an 8-byte payload, event id 264. FLAG: neither word has a recovered DWARF
-        // name; the producers only pin their values (this screen writes { 0, -1 };
-        // PhotoBoothComponent::Cancel / ::SendPlayerPictureEvent write { 1, -1 } and
-        // { 4, -1 }), so the fields keep offset-derived names.
-        struct GuiEventNetworkOutputPlayerTexturePayload : public CgsModule::Event
-        {
-            s32 miField_00;    // +0x00
-            s32 miField_04;    // +0x04
-
-            s32 GetEventType() const { return 264; }
-        };
-        CGS_STATIC_ASSERT((sizeof(GuiEventNetworkOutputPlayerTexturePayload) == 8),
-                      "event 264 payload is 8 bytes");
         typedef CgsGui::GuiEventOut<GuiEventNetworkSelectedPlayerOptionPayload> GuiEventNetworkSelectedPlayerOptionOutputRecord;
         CGS_STATIC_ASSERT((sizeof(GuiEventNetworkSelectedPlayerOptionOutputRecord) == 20),
                       "event 246 channel-40 record is 12-byte header plus 8-byte payload");
-        typedef CgsGui::GuiEventOut<GuiEventNetworkOutputPlayerTexturePayload> GuiEventNetworkOutputPlayerTextureOutputRecord;
-        CGS_STATIC_ASSERT((sizeof(GuiEventNetworkOutputPlayerTextureOutputRecord) == 20),
-                      "event 264 channel-40 record is 12-byte header plus 8-byte payload");
 
         // GuiAudioTriggerEvent::Construct's action argument at every site in this TU.
         const s32 KI_AUDIO_TRIGGER_ACTION = 7;
@@ -1904,6 +1863,49 @@ namespace BrnGui
 
         switch (liAction)
         {
+            case '2':   // 0x32 -- back out of the player list.
+            {
+                GuiAudioTriggerEvent lAudio;
+                lAudio.Construct(KI_AUDIO_TRIGGER_ACTION, "", "GO_BACK", "");
+                mpStateInterface->OutputGuiEvent<GuiAudioTriggerEvent>(lAudio);
+
+                mPlayerNameComponent.Clear();   // component slot 6
+
+                if (mbShownFromPause)
+                {
+                    UnloadLobbyResources();
+                    HideHUDAndEnterMenus();
+                    ShowPauseScreen();
+
+                    GuiEventNetworkOutputPlayerTexture lOutputPlayerTexture;   // DWARF cpp:1407
+                    lOutputPlayerTexture.meOutput          = GuiEventNetworkOutputPlayerTexture::E_OUTPUT_OFF;
+                    lOutputPlayerTexture.mPlayerIDToOutput = -1;
+                    mpStateInterface->OutputGuiEvent(lOutputPlayerTexture);
+                }
+                else
+                {
+                    UnloadLobbyResources();
+                    HideLobby();
+                }
+                break;
+            }
+
+            case '1':   // 0x31 -- open the highlighted player's options popup.
+                // The X360 compares the active-player count SIGNED (cmpwi/ble).
+                if (static_cast<s32>(mpGuiCache->muNumActivePlayers) > 0)
+                {
+                    const BrnNetwork::BrnNetworkModuleIO::LobbyPlayerStatusData* lpLobbyPlayer =
+                        (&mpGuiCache->GetLobbyPlayerList()->maPlayerLobbyInfo[mPlayerNameComponent.miHighlightedIndex]);
+
+                    mSelectedPlayerID = lpLobbyPlayer->mPlayerID;
+
+                    if (ShowPlayerOptions())
+                    {
+                        meSubState = E_SUBSTATE_PLAYER_OPTIONS;
+                    }
+                }
+                break;
+
             case ')':   // 0x29 -- highlight the next player row.
                 if (mPlayerNameComponent.miHighlightedIndex > -1)
                 {
@@ -1940,10 +1942,8 @@ namespace BrnGui
                 if (!mPlayerStatsDisplay.IsVisible())
                 {
                     --miCurrentRoundDisplayed;
-                    if (miCurrentRoundDisplayed <= 0)
-                    {
-                        miCurrentRoundDisplayed = 0;
-                    }
+                    // DWARF lists rw::core::stdc::Max here (and Min then Max in the next arm).
+                    miCurrentRoundDisplayed = rw::core::stdc::Max(miCurrentRoundDisplayed, 0);
 
                     mRouteInfoDisplay.SetInfo(
                         miCurrentRoundDisplayed,
@@ -1956,63 +1956,15 @@ namespace BrnGui
                 if (!mPlayerStatsDisplay.IsVisible())
                 {
                     ++miCurrentRoundDisplayed;
-                    if (miCurrentRoundDisplayed >= mpGuiCache->GetOnlineGameModeOptions()->miNumRounds - 1)
-                    {
-                        miCurrentRoundDisplayed = mpGuiCache->GetOnlineGameModeOptions()->miNumRounds - 1;
-                    }
-                    if (miCurrentRoundDisplayed <= 0)
-                    {
-                        miCurrentRoundDisplayed = 0;
-                    }
+                    miCurrentRoundDisplayed = rw::core::stdc::Min(miCurrentRoundDisplayed,
+                                                                  mpGuiCache->GetOnlineGameModeOptions()->miNumRounds - 1);
+                    miCurrentRoundDisplayed = rw::core::stdc::Max(miCurrentRoundDisplayed, 0);
 
                     mRouteInfoDisplay.SetInfo(
                         miCurrentRoundDisplayed,
                         mpGuiCache->GetOnlineGameModeOptions());
                 }
                 break;
-
-            case '1':   // 0x31 -- open the highlighted player's options popup.
-                // The X360 compares the active-player count SIGNED (cmpwi/ble).
-                if (static_cast<s32>(mpGuiCache->muNumActivePlayers) > 0)
-                {
-                    const BrnNetwork::BrnNetworkModuleIO::LobbyPlayerStatusData* lpLobbyPlayer =
-                        (&mpGuiCache->GetLobbyPlayerList()->maPlayerLobbyInfo[mPlayerNameComponent.miHighlightedIndex]);
-
-                    mSelectedPlayerID = lpLobbyPlayer->mPlayerID;
-
-                    if (ShowPlayerOptions())
-                    {
-                        meSubState = E_SUBSTATE_PLAYER_OPTIONS;
-                    }
-                }
-                break;
-
-            case '2':   // 0x32 -- back out of the player list.
-            {
-                GuiAudioTriggerEvent lAudio;
-                lAudio.Construct(KI_AUDIO_TRIGGER_ACTION, "", "GO_BACK", "");
-                mpStateInterface->OutputGuiEvent<GuiAudioTriggerEvent>(lAudio);
-
-                mPlayerNameComponent.Clear();   // component slot 6
-
-                if (mbShownFromPause)
-                {
-                    UnloadLobbyResources();
-                    HideHUDAndEnterMenus();
-                    ShowPauseScreen();
-
-                    GuiEventNetworkOutputPlayerTexturePayload lPlayerTexture;
-                    lPlayerTexture.miField_00 = 0;
-                    lPlayerTexture.miField_04 = -1;
-                    mpStateInterface->OutputGuiEvent(lPlayerTexture);
-                }
-                else
-                {
-                    UnloadLobbyResources();
-                    HideLobby();
-                }
-                break;
-            }
 
             default:
                 break;
@@ -2774,37 +2726,36 @@ namespace BrnGui
         const GuiEventControllerInputPressedPayload* lpInput =
             reinterpret_cast<const GuiEventControllerInputPressedPayload*>(lpEvent);
 
-        // The X360 falls into the hide tail from BOTH the non-host select case and the
-        // back case (case '1' branches straight to case '2''s tail); modelled as the
-        // shared flag below rather than a goto.
-        bool lbHidePage = false;
-
         switch (lpInput->miButtonId)
         {
         case E_GAMEINPUTACTIONS_GUI_LEFT:
             if (miCurrentRoundDisplayed > 0)
             {
-                const s32 liStep =
-                    (mpGuiCache->GetOnlineGameModeOptions()->meGameMode
-                         == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE) ? 2 : 1;
-                miCurrentRoundDisplayed -= liStep;
-                mRouteInfoDisplay.SetInfo(
-                    miCurrentRoundDisplayed,
-                    mpGuiCache->GetOnlineGameModeOptions());
+                const GuiEventNetworkGameParams* lpGameOptions = mpGuiCache->GetOnlineGameModeOptions();   // DWARF cpp:2138
+                if (lpGameOptions->meGameMode == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE)
+                {
+                    miCurrentRoundDisplayed -= 2;
+                }
+                else
+                {
+                    miCurrentRoundDisplayed -= 1;
+                }
+                mRouteInfoDisplay.SetInfo(miCurrentRoundDisplayed, lpGameOptions);
             }
             break;
 
         case E_GAMEINPUTACTIONS_GUI_RIGHT:
         {
-            const s32 liStep =
-                (mpGuiCache->GetOnlineGameModeOptions()->meGameMode
-                     == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE) ? 2 : 1;
-            if (miCurrentRoundDisplayed < mpGuiCache->GetOnlineGameModeOptions()->miNumRounds - liStep)
+            const GuiEventNetworkGameParams* lpGameOptions = mpGuiCache->GetOnlineGameModeOptions();   // DWARF cpp:2158
+            s32 liOffset = 1;                                                                           // DWARF cpp:2159
+            if (lpGameOptions->meGameMode == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE)
             {
-                miCurrentRoundDisplayed += liStep;
-                mRouteInfoDisplay.SetInfo(
-                    miCurrentRoundDisplayed,
-                    mpGuiCache->GetOnlineGameModeOptions());
+                liOffset = 2;
+            }
+            if (miCurrentRoundDisplayed < lpGameOptions->miNumRounds - liOffset)
+            {
+                miCurrentRoundDisplayed += liOffset;
+                mRouteInfoDisplay.SetInfo(miCurrentRoundDisplayed, lpGameOptions);
             }
             break;
         }
@@ -2815,27 +2766,25 @@ namespace BrnGui
                 UnloadViewEventResources();
                 SendStateEvent("TO_GAME_OPT");
             }
+            else if (mbShownFromPause)
+            {
+                UnloadViewEventResources();
+                HideHUDAndEnterMenus();
+                ShowPauseScreen();
+            }
             else
             {
-                lbHidePage = true;   // X360: branch into the case-'2' tail
+                UnloadViewEventResources();
+                HideViewEventPage();
             }
             break;
 
         case E_GAMEINPUTACTIONS_GUI_CANCEL:
         {
-            GuiAudioTriggerEvent lAudioEventPayload;
-            lAudioEventPayload.Construct(KI_AUDIO_ACTION_BACK, "", "GO_BACK", "");
-            mpStateInterface->OutputGuiEvent(lAudioEventPayload);
-            lbHidePage = true;
-            break;
-        }
+            GuiAudioTriggerEvent lAudioTrigger;   // DWARF cpp:2203
+            lAudioTrigger.Construct(KI_AUDIO_ACTION_BACK, "", "GO_BACK", "");
+            mpStateInterface->OutputGuiEvent<GuiAudioTriggerEvent>(lAudioTrigger);
 
-        default:
-            break;
-        }
-
-        if (lbHidePage)
-        {
             if (mbShownFromPause)
             {
                 UnloadViewEventResources();
@@ -2847,6 +2796,11 @@ namespace BrnGui
                 UnloadViewEventResources();
                 HideViewEventPage();
             }
+            break;
+        }
+
+        default:
+            break;
         }
     }
 
@@ -3230,18 +3184,19 @@ namespace BrnGui
             break;
         }
 
+        const s32 liNumOptions = liOptionIndex;   // DWARF cpp:3125
+
         mPauseComponent.SetupMenu(KI_MAX_DISPLAYABLE_PAUSE_OPTIONS, true);
 
-        s32 liRow = 0;
-        for (; liRow < liOptionIndex; ++liRow)
+        for (liOptionIndex = 0; liOptionIndex < liNumOptions; ++liOptionIndex)
         {
             mPauseComponent.SetText(
-                liRow,
-                KPAC_PAUSE_OPTIONS_STRING_ID[static_cast<s32>(lau64OptionIds[liRow])]);
+                liOptionIndex,
+                KPAC_PAUSE_OPTIONS_STRING_ID[static_cast<s32>(lau64OptionIds[liOptionIndex])]);
         }
-        for (; liRow < KI_MAX_DISPLAYABLE_PAUSE_OPTIONS; ++liRow)
+        for (; liOptionIndex < KI_MAX_DISPLAYABLE_PAUSE_OPTIONS; ++liOptionIndex)
         {
-            mPauseComponent.Disable(liRow);   // component vtable slot 9
+            mPauseComponent.Disable(liOptionIndex);   // component vtable slot 9
         }
 
         mPauseComponent.SetIds(lau64OptionIds);
@@ -3401,13 +3356,7 @@ namespace BrnGui
         // its three header words are sizeof(T) / T::GetEventType() / offsetof(mOutEvent),
         // so the console's 0x1E0 / 0x101 / 0xC immediates come out as host expressions and
         // no local record type is forked.
-        typedef CgsGui::GuiEventOut<GuiEventNetworkGameParams> GuiEventNetworkGameParamsWire;
 
-        void OutputNetworkGameParams(CgsGui::StateInterface* lpStateInterface,
-                                     GuiEventNetworkGameParams& lrParams)
-        {
-            lpStateInterface->OutputGuiEvent(lrParams);   // X360 record size 492
-        }
 
         // The OutputGuiEvent<BrnGui::GuiOverlayRequest> wire record:
         // { 288, 184, 16, <pad>, the 288-byte request }, channel 40, 304 bytes -- the same
@@ -3442,16 +3391,21 @@ namespace BrnGui
             HideMenusAndReturnToHUD();
             break;
 
-        case KI_PAUSE_OPTION_CREATE_EVENT:
-            SendStateEvent("TO_GAME_OPT");
-            break;
-
         case KI_PAUSE_OPTION_CHANGE_TEAMS:
             if (mpGuiCache->GetOnlineGameModeOptions()->meGameMode == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE)
             {
                 GuiEventNetworkChangeTeams lChangeTeamsEvent;   // DWARF: GuiEvent<263> (PS3 id)
                 mpStateInterface->OutputGuiEvent(lChangeTeamsEvent);
             }
+            break;
+
+        case KI_PAUSE_OPTION_CREATE_EVENT:
+            SendStateEvent("TO_GAME_OPT");
+            break;
+
+        case KI_PAUSE_OPTION_VIEW_EVENT:
+            ShowViewEventScreen();
+            mbShownFromPause = true;
             break;
 
         case KI_PAUSE_OPTION_VIEW_LOBBY:
@@ -3469,22 +3423,14 @@ namespace BrnGui
             mbShownFromPause = true;
             break;
 
-        case KI_PAUSE_OPTION_VIEW_EVENT:
-            ShowViewEventScreen();
-            mbShownFromPause = true;
-            break;
-
         case KI_PAUSE_OPTION_CANCEL_EVENT:
             {
                 // Re-publish the cached params with the mode dropped back to the free-burn
                 // lobby -- i.e. cancel the pending event and return the room to the lobby.
-                GuiEventNetworkGameParams lParams;
-                memcpy(&lParams,
-                       mpGuiCache->GetOnlineGameModeOptions(),
-                       sizeof(lParams));   // X360 size 0x1E0 == the whole cache mirror
+                GuiEventNetworkGameParams lGameOptions = *mpGuiCache->GetOnlineGameModeOptions();   // DWARF cpp:4018
 
-                lParams.meGameMode = BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY;
-                OutputNetworkGameParams(mpStateInterface, lParams);
+                lGameOptions.meGameMode = BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY;
+                mpStateInterface->OutputGuiEvent(lGameOptions);
 
                 HideMenusAndReturnToHUD();
             }
@@ -3501,37 +3447,28 @@ namespace BrnGui
 
         case KI_PAUSE_OPTION_SECURITY_ALLCOMERS:
             {
-                GuiEventNetworkGameParams lParams;
-                memcpy(&lParams,
-                       mpGuiCache->GetOnlineGameModeOptions(),
-                       sizeof(lParams));
+                GuiEventNetworkGameParams lGameOptions = *mpGuiCache->GetOnlineGameModeOptions();   // DWARF cpp:4042
 
-                lParams.meSecurity = KI_GAME_SECURITY_ALLCOMERS;
-                OutputNetworkGameParams(mpStateInterface, lParams);
+                lGameOptions.meSecurity = KI_GAME_SECURITY_ALLCOMERS;
+                mpStateInterface->OutputGuiEvent(lGameOptions);
             }
             break;
 
         case KI_PAUSE_OPTION_SECURITY_FRIENDS_ONLY:
             {
-                GuiEventNetworkGameParams lParams;
-                memcpy(&lParams,
-                       mpGuiCache->GetOnlineGameModeOptions(),
-                       sizeof(lParams));
+                GuiEventNetworkGameParams lGameOptions = *mpGuiCache->GetOnlineGameModeOptions();   // DWARF cpp:4051
 
-                lParams.meSecurity = KI_GAME_SECURITY_FRIENDS_ONLY;
-                OutputNetworkGameParams(mpStateInterface, lParams);
+                lGameOptions.meSecurity = KI_GAME_SECURITY_FRIENDS_ONLY;
+                mpStateInterface->OutputGuiEvent(lGameOptions);
             }
             break;
 
         case KI_PAUSE_OPTION_SECURITY_INVITE_ONLY:
             {
-                GuiEventNetworkGameParams lParams;
-                memcpy(&lParams,
-                       mpGuiCache->GetOnlineGameModeOptions(),
-                       sizeof(lParams));
+                GuiEventNetworkGameParams lGameOptions = *mpGuiCache->GetOnlineGameModeOptions();   // DWARF cpp:4060
 
-                lParams.meSecurity = KI_GAME_SECURITY_INVITE_ONLY;
-                OutputNetworkGameParams(mpStateInterface, lParams);
+                lGameOptions.meSecurity = KI_GAME_SECURITY_INVITE_ONLY;
+                mpStateInterface->OutputGuiEvent(lGameOptions);
             }
             break;
 
@@ -5448,31 +5385,6 @@ namespace BrnGui
 
 
 
-        // The audio trigger's wire payload: the 100-byte body of GuiAudioTriggerEvent
-        // under id 457 (OutputGuiEvent<GuiAudioTriggerEvent> copies the payload out and
-        // boxes it as { 100, 457, 12, payload }). The committed GuiAudioTriggerEvent keeps
-        // a 12-byte header of its own in front of the payload, so the payload is re-boxed.
-        struct GuiAudioTriggerPayload457
-        {
-            char macComponent[32];
-            s32  meAction;
-            char macLabel[32];
-            char macMovie[32];
-            s32 GetEventType() const { return 457; }
-        };
-
-        void PostAudioTrigger(CgsGui::StateInterface* lpStateInterface, s32 leAction,
-                              const char* lpcLabel)
-        {
-            GuiAudioTriggerEvent lAudioTrigger;
-            lAudioTrigger.Construct(leAction, "", lpcLabel, "");
-
-            GuiAudioTriggerPayload457 lPayload;
-            std::memcpy(&lPayload, lAudioTrigger.macComponent, sizeof(lPayload));
-            OutputGuiEventRecord(lpStateInterface, lPayload);
-        }
-
-        CGS_STATIC_ASSERT((sizeof(GuiAudioTriggerPayload457) == 100), "audio trigger payload is 100 bytes");
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventWrapper<GuiChallengeSelectedEvent, 40>) == 32),
                       "573 record is 32 bytes");
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventWrapper<GuiEventNetworkGameParams, 40>) == 492),
@@ -5484,19 +5396,10 @@ namespace BrnGui
     // the lobby's (either debug override lifts that requirement).
     bool OnlineGameRoomPlayerInfo::ShouldShowButton()
     {
-        bool lbShowButton = false;
-
-        if (mpGuiCache->IsLocalPlayerHost())
-        {
-            if (BrnGameState::ChallengeManager::mbChallengesAreAllOnePlayer ||
-                BrnGameState::ChallengeManager::mbChallengesAreAllTwoPlayer ||
-                mpGuiCache->GetOnlinePlayerCount() == static_cast<s32>(mChallengeToggle.GetHighlightedId()))
-            {
-                lbShowButton = true;
-            }
-        }
-
-        return lbShowButton;
+        return mpGuiCache->IsLocalPlayerHost() &&
+               (BrnGameState::ChallengeManager::ChallengesAreAllOnePlayer() ||
+                BrnGameState::ChallengeManager::ChallengesAreAllTwoPlayer() ||
+                mpGuiCache->GetOnlinePlayerCount() == static_cast<s32>(mChallengeToggle.GetHighlightedId()));
     }
 
     // ------------------------------------------------------------ ShowChallengesOptions
@@ -5520,12 +5423,8 @@ namespace BrnGui
         mChallengeToggle.SetHighlighted(true);
         mChallengeToggle.SetSelectable(true);
 
-        const s32 liNumPlayers = static_cast<s32>(mpGuiCache->GetOnlinePlayerCount());
-        const s32 liToggleId   = (liNumPlayers == 1) ? KI_MIN_CHALLENGE_PLAYERS : liNumPlayers;
-        if (mChallengeToggle.mItemText.HighlightId(static_cast<u64>(static_cast<s64>(liToggleId))))
-        {
-            mChallengeToggle.SetDirty();
-        }
+        const s32 liNumPlayers = mpGuiCache->GetOnlinePlayerCount();
+        mChallengeToggle.HighlightId((liNumPlayers == 1) ? 2ULL : static_cast<u64>(liNumPlayers));
 
         mChallengeListComponent.Setup(mpGuiCache,
                                       static_cast<s32>(mChallengeToggle.GetHighlightedId()),
@@ -5536,7 +5435,7 @@ namespace BrnGui
         mChallengeListDownArrowAnimation.Run(mChallengeListComponent.IsAtBottomOfList()
                                                  ? KAPC_ANIMATION_STATES[1] : KAPC_ANIMATION_STATES[0]);
 
-        if (mChallengeListComponent.GetHighlightedChallengeID() != 0 && ShouldShowButton())
+        if (mChallengeListComponent.GetHighlightedChallengeID() > 0 && ShouldShowButton())
         {
             GuiChallengeSelectedEvent lChallengeSelected;
             lChallengeSelected.meAction = KI_SELECTOR_ACTION_HIGHLIGHT;
@@ -5569,10 +5468,9 @@ namespace BrnGui
             case E_GAMEINPUTACTIONS_GUI_LEFT:
                 if (mChallengeToggle.HighlightPrevious())
                 {
-                    const bool lbShowButton = ShouldShowButton();
                     mChallengeListComponent.Setup(mpGuiCache,
                                                   static_cast<s32>(mChallengeToggle.GetHighlightedId()),
-                                                  lbShowButton);
+                                                  ShouldShowButton());
                     lbListChanged = true;
                 }
                 break;
@@ -5580,10 +5478,9 @@ namespace BrnGui
             case E_GAMEINPUTACTIONS_GUI_RIGHT:
                 if (mChallengeToggle.HighlightNext())
                 {
-                    const bool lbShowButton = ShouldShowButton();
                     mChallengeListComponent.Setup(mpGuiCache,
                                                   static_cast<s32>(mChallengeToggle.GetHighlightedId()),
-                                                  lbShowButton);
+                                                  ShouldShowButton());
                     lbListChanged = true;
                 }
                 break;
@@ -5594,11 +5491,11 @@ namespace BrnGui
                 lChallengeSelected.mChallengeID     = mChallengeListComponent.GetHighlightedChallengeID();
                 lChallengeSelected.meAction = KI_SELECTOR_ACTION_SELECT;
 
-                if (lChallengeSelected.mChallengeID != 0 && mChallengeListComponent.mbShowButton)
+                if (lChallengeSelected.mChallengeID > 0 && mChallengeListComponent.mbShowButton)
                 {
                     lChallengeSelected.meFreeburnChallengeStyle =
                         mChallengeListComponent.GetChallengeStyle(lChallengeSelected.mChallengeID);
-                    OutputGuiEventRecord(mpStateInterface, lChallengeSelected);
+                    mpStateInterface->OutputGuiEvent(lChallengeSelected);
 
                     // Starting a challenge turns the lobby into the free-burn lobby mode if
                     // it is not one already.
@@ -5609,7 +5506,7 @@ namespace BrnGui
                             *mpGuiCache->GetOnlineGameModeOptions();
                         lGameOptions.meGameMode =
                             BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY;
-                        OutputGuiEventRecord(mpStateInterface, lGameOptions);
+                        mpStateInterface->OutputGuiEvent(lGameOptions);
                     }
 
                     mChallengeToggle.Unloaded();
@@ -5621,9 +5518,11 @@ namespace BrnGui
 
             case E_GAMEINPUTACTIONS_GUI_CANCEL:
             {
-                PostAudioTrigger(mpStateInterface, KI_AUDIO_ACTION_MENU_CUE, "GO_BACK");
+                GuiAudioTriggerEvent lAudioTrigger;   // DWARF cpp:1856
+                lAudioTrigger.Construct(KI_AUDIO_ACTION_MENU_CUE, "", "GO_BACK", "");
+                mpStateInterface->OutputGuiEvent<GuiAudioTriggerEvent>(lAudioTrigger);
 
-                if (mChallengeListComponent.GetHighlightedChallengeID() != 0 &&
+                if (mChallengeListComponent.GetHighlightedChallengeID() > 0 &&
                     mChallengeListComponent.mbShowButton)
                 {
                     GuiChallengeSelectedEvent lChallengeSelected;
@@ -5631,10 +5530,10 @@ namespace BrnGui
                     lChallengeSelected.meAction = KI_SELECTOR_ACTION_UNHIGHLIGHT;
                     lChallengeSelected.meFreeburnChallengeStyle =
                         mChallengeListComponent.GetChallengeStyle(lChallengeSelected.mChallengeID);
-                    OutputGuiEventRecord(mpStateInterface, lChallengeSelected);
+                    mpStateInterface->OutputGuiEvent(lChallengeSelected);
 
                     lChallengeSelected.meAction = KI_SELECTOR_ACTION_CLEAR;
-                    OutputGuiEventRecord(mpStateInterface, lChallengeSelected);
+                    mpStateInterface->OutputGuiEvent(lChallengeSelected);
                 }
 
                 if (mbShownFromPause)
@@ -5663,7 +5562,7 @@ namespace BrnGui
             mChallengeListDownArrowAnimation.Run(mChallengeListComponent.IsAtBottomOfList()
                                                      ? KAPC_ANIMATION_STATES[1] : KAPC_ANIMATION_STATES[0]);
 
-            if (mChallengeListComponent.GetHighlightedChallengeID() != 0 && mpGuiCache->IsLocalPlayerHost())
+            if (mChallengeListComponent.GetHighlightedChallengeID() > 0 && mpGuiCache->IsLocalPlayerHost())
             {
                 GuiChallengeSelectedEvent lChallengeSelected;
                 lChallengeSelected.meAction = mChallengeListComponent.mbShowButton
@@ -5673,12 +5572,12 @@ namespace BrnGui
                 lChallengeSelected.meFreeburnChallengeStyle = static_cast<s32>(
                     mpGuiCache->GetFreeburnChallengeList()->GetChallengeData(lChallengeSelected.mChallengeID)
                         ->GetChallengeStyle());
-                OutputGuiEventRecord(mpStateInterface, lChallengeSelected);
+                mpStateInterface->OutputGuiEvent(lChallengeSelected);
 
                 if (!mChallengeListComponent.mbShowButton)
                 {
                     lChallengeSelected.meAction = KI_SELECTOR_ACTION_CLEAR;
-                    OutputGuiEventRecord(mpStateInterface, lChallengeSelected);
+                    mpStateInterface->OutputGuiEvent(lChallengeSelected);
                 }
             }
         }
@@ -5744,21 +5643,6 @@ namespace BrnGui
 
 
 
-        // The map pull-back the zoom-out press asks for (console float constant 9000.0f)
-        // and the world centre it recentres on: the 16-byte global the console loads is
-        // filled at start-up by a dynamic initialiser with { -460.0f, -915.0f, 0, 0 }.
-        const f32 KF_MAP_ZOOM_OUT = 9000.0f;
-
-        Vector2 KV2_ZOOMED_OUT_MAP_CENTRE()
-        {
-            Vector2 lv2Centre;
-            lv2Centre.mV.x = -460.0f;
-            lv2Centre.mV.y = -915.0f;
-            lv2Centre.mV.z = 0.0f;
-            lv2Centre.mV.w = 0.0f;
-            return lv2Centre;
-        }
-
         // The road-panel score mode in which a friend row can be selected (the friend
         // scores list), as CrashNavPanel::GetRoadPanelScoreMode reports it.
         const s32 KI_ROAD_PANEL_SCORE_MODE_FRIENDS = 1;
@@ -5820,9 +5704,6 @@ namespace BrnGui
 
 
 
-        // The audio trigger's wire payload (the 100-byte body under id 457; see
-        // BrnOnlineGameRoomPlayerInfo_wN3_02.cpp for why it is re-boxed).
-        // GuiAudioTriggerPayload457 is declared above in this translation unit.
 
 
 
@@ -5833,7 +5714,6 @@ namespace BrnGui
 
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiOverlayRequest>) == 304), "overlay request record is 304 bytes");
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiOverlayWaitFinishRequest>) == 24), "overlay wait-finish record is 24 bytes");
-        CGS_STATIC_ASSERT((sizeof(GuiAudioTriggerPayload457) == 100), "audio trigger payload is 100 bytes");
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiEventScoreboardRequestGamercardEvent>) == 28), "gamercard record is 28 bytes");
 
         void PostOverlayRequest(CgsGui::StateInterface* lpStateInterface, GuiOverlayRequest& lrWire)
@@ -5848,26 +5728,7 @@ namespace BrnGui
 
 
 
-        void PostLeavingGameFailureAudioTrigger(CgsGui::StateInterface* lpStateInterface, s32 leAction,
-                              const char* lpcLabel)
-        {
-            GuiAudioTriggerEvent lAudioTrigger;
-            lAudioTrigger.Construct(leAction, "", lpcLabel, "");
 
-            GuiAudioTriggerPayload457 lPayload;
-            std::memcpy(&lPayload, lAudioTrigger.macComponent, sizeof(lPayload));
-
-            lpStateInterface->OutputGuiEvent(lPayload);
-        }
-
-        // OutputGuiEvent<GuiEventScoreboardRequestGamercardEvent>: the committed type
-        // carries its { 16, 120, 12 } header, so the event object is the record.
-        void PostGamercardRequest(CgsGui::StateInterface* lpStateInterface, const char* lpcPlayerName)
-        {
-            GuiEventScoreboardRequestGamercardEvent lRequest;
-            lRequest.mPlayerName.Construct(lpcPlayerName);
-            lpStateInterface->OutputGuiEvent(lRequest);
-        }
     }
 
     // ------------------------------------------------------------ HandleLeavingGameFailedEvent
@@ -5888,35 +5749,39 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid event sent to OnlineGameRoomPlayerInfo::HandleLaunchingEvent", CGS_ARTIST_FILE, 2563);
         CGS_ASSERT_AT(lpEvent != 0, "lpLaunchingEvent", CGS_ARTIST_FILE, 2567);
 
-        const GuiEventNetworkLaunchingPayload* lpLaunchingEvent =
+        GuiOverlayWaitFinishRequest lLeaveOverlayFinishRequest;   // DWARF cpp:2549
+        GuiOverlayRequest lLaunchingOverlayRequest;               // DWARF cpp:2550
+        const GuiEventNetworkLaunchingPayload* lpLaunchingEvent = // DWARF cpp:2551
             reinterpret_cast<const GuiEventNetworkLaunchingPayload*>(lpEvent);
 
-        PostOverlayWaitFinish(mpStateInterface, "CNOnlLvGmQn");
-        PostOverlayWaitFinish(mpStateInterface, "CNOnlLvChaQn");
-        PostOverlayWaitFinish(mpStateInterface, "CNOnlLvgGame");
+        lLeaveOverlayFinishRequest.Construct("CNOnlLvGmQn");
+        mpStateInterface->OutputGuiEvent(lLeaveOverlayFinishRequest);
+        lLeaveOverlayFinishRequest.Construct("CNOnlLvChaQn");
+        mpStateInterface->OutputGuiEvent(lLeaveOverlayFinishRequest);
+        lLeaveOverlayFinishRequest.Construct("CNOnlLvgGame");
+        mpStateInterface->OutputGuiEvent(lLeaveOverlayFinishRequest);
 
         CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 2578);
 
-        GuiOverlayRequest lWire;
         if (mpGuiCache != 0 && mpGuiCache->IsLocalPlayerHost())
         {
-            lWire.Construct("CNOnlLchGmH");
+            lLaunchingOverlayRequest.Construct("CNOnlLchGmH");
         }
         else
         {
-            const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayerStatusData =
+            const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayerStatusData =   // DWARF cpp:2578
                 mpGuiCache->GetOnlinePlayerInfo(lpLaunchingEvent->mPlayerID);
             CGS_ASSERT_AT(lpPlayerStatusData != 0, "lpPlayerStatusData", CGS_ARTIST_FILE, 2591);
 
-            lWire.Construct("CNOnlLchGame");
-            lWire.AddMessageParam(KU_LAUNCH_PARAM_PLAYER_NAME,
-                                           lpPlayerStatusData->mPlayerName.GetPlayerName());
+            lLaunchingOverlayRequest.Construct("CNOnlLchGame");
+            lLaunchingOverlayRequest.AddMessageParam(KU_LAUNCH_PARAM_PLAYER_NAME,
+                                                     lpPlayerStatusData->mPlayerName.GetPlayerName());
         }
 
-        lWire.AddMessageParam(KU_LAUNCH_PARAM_GAME_MODE,
-                                       KPAC_MODE_STRINGS[lpLaunchingEvent->meGameMode]);
+        lLaunchingOverlayRequest.AddMessageParam(KU_LAUNCH_PARAM_GAME_MODE,
+                                                 KPAC_MODE_STRINGS[lpLaunchingEvent->meGameMode]);
 
-        PostOverlayRequest(mpStateInterface, lWire);
+        mpStateInterface->OutputGuiEvent(lLaunchingOverlayRequest);
     }
 
     // ------------------------------------------------------------ ShowSplashScreen
@@ -5968,19 +5833,26 @@ namespace BrnGui
                 break;
 
             case E_GAMEINPUTACTIONS_GUI_SELECT:
+            {
                 if (static_cast<s32>(mPauseComponent.GetHighlightedId()) != KI_PAUSE_OPTION_SECURITY)
                 {
                     UnloadPauseResources();
                 }
                 PerformPauseOption(static_cast<s32>(mPauseComponent.GetHighlightedId()));
-                PostLeavingGameFailureAudioTrigger(mpStateInterface, KI_AUDIO_ACTION_MENU_ITEM, "B5MenuItem");
+
+                GuiAudioTriggerEvent lAudioTrigger;
+                lAudioTrigger.Construct(KI_AUDIO_ACTION_MENU_ITEM, "", "B5MenuItem", "");
+                mpStateInterface->OutputGuiEvent<GuiAudioTriggerEvent>(lAudioTrigger);
                 break;
+            }
 
             case E_GAMEINPUTACTIONS_GUI_CANCEL:
-                PostLeavingGameFailureAudioTrigger(mpStateInterface, KI_AUDIO_ACTION_MENU_CUE, "GO_BACK");
-                UnloadPauseResources();
-                HideMenusAndReturnToHUD();
-                break;
+            {
+                GuiAudioTriggerEvent lAudioTrigger;
+                lAudioTrigger.Construct(KI_AUDIO_ACTION_MENU_CUE, "", "GO_BACK", "");
+                mpStateInterface->OutputGuiEvent<GuiAudioTriggerEvent>(lAudioTrigger);
+                // falls through: ARTIST 0x824AD0F8 is the START arm's code, reached from here without a branch
+            }
 
             case E_GAMEINPUTACTIONS_GUI_START:
                 UnloadPauseResources();
@@ -6005,7 +5877,7 @@ namespace BrnGui
             case E_GAMEINPUTACTIONS_GUI_SELECT:
                 if (mCrashNavPanel.GetPanelActiveFilterMode() == CrashNavPanel::E_PANEL_ROADSIGN)
                 {
-                    if (mCrashNavPanel.ToggleRoadPanelScores())
+                    if (mCrashNavPanel.ToggleRoadPanelScores() == true)
                     {
                         CrashNavMap::UpdateButtonPrompts();
                     }
@@ -6013,7 +5885,11 @@ namespace BrnGui
                 break;
 
             case E_GAMEINPUTACTIONS_GUI_CANCEL:
-                PostLeavingGameFailureAudioTrigger(mpStateInterface, KI_AUDIO_ACTION_MENU_CUE, "GO_BACK");
+            {
+                GuiAudioTriggerEvent lAudioTrigger;   // DWARF cpp:2256
+                lAudioTrigger.Construct(KI_AUDIO_ACTION_MENU_CUE, "", "GO_BACK", "");
+                mpStateInterface->OutputGuiEvent<GuiAudioTriggerEvent>(lAudioTrigger);
+
                 if (mbShownFromPause)
                 {
                     CrashNavMap::OnLeave();
@@ -6026,31 +5902,37 @@ namespace BrnGui
                     HideMenusAndReturnToHUD();
                 }
                 break;
-
-            case E_GAMEINPUTACTIONS_GUI_OPTION0:
-                if (mCrashNavPanel.GetPanelActiveFilterMode() == CrashNavPanel::E_PANEL_ROADSIGN)
-                {
-                    if (mpLockedIconName != 0 &&
-                        mCrashNavPanel.GetRoadPanelScoreMode() == KI_ROAD_PANEL_SCORE_MODE_FRIENDS &&
-                        mCrashNavPanel.IsRoadRuleFriendSelected())
-                    {
-                        PostGamercardRequest(mpStateInterface,
-                                             mCrashNavPanel.GetRoadRuleFriendSelectedName());
-                    }
-                }
-                else if (mCrashNavPanel.GetPanelActiveFilterMode() == CrashNavPanel::E_PANEL_RIVALS)
-                {
-                    if (mPlayerName.GetPlayerName()[0] != '\0')
-                    {
-                        PostGamercardRequest(mpStateInterface, mPlayerName.GetPlayerName());
-                    }
-                }
-                break;
+            }
 
             case E_GAMEINPUTACTIONS_GUI_LTRIGGER:
-                mMainMapComponent.SetZoom(MainMapComponent::E_ZOOMFACTOR_CUSTOM, KF_MAP_ZOOM_OUT, false);
-                mMainMapComponent.SetDesiredWorldCentre(KV2_ZOOMED_OUT_MAP_CENTRE());
+                mMainMapComponent.SetZoom(MainMapComponent::E_ZOOMFACTOR_CUSTOM, KF_ZOOMEDOUT_LEVEL, false);
+                mMainMapComponent.SetDesiredWorldCentre(KV2_ZOOMEDOUT_WORLDCENTREPOINT);
                 meCursorMode = E_CURSORMODE_ZOOMEDOUT;
+                break;
+
+            case E_GAMEINPUTACTIONS_GUI_OPTION0:
+                switch (mCrashNavPanel.GetPanelActiveFilterMode())
+                {
+                    case CrashNavPanel::E_PANEL_ROADSIGN:
+                        if (mpLockedIconName != 0 &&
+                            mCrashNavPanel.GetRoadPanelScoreMode() == KI_ROAD_PANEL_SCORE_MODE_FRIENDS &&
+                            mCrashNavPanel.IsRoadRuleFriendSelected())
+                        {
+                            GuiEventScoreboardRequestGamercardEvent lRequestGamerCard;   // DWARF cpp:2297
+                            lRequestGamerCard.mPlayerName.Construct(mCrashNavPanel.GetRoadRuleFriendSelectedName());
+                            mpStateInterface->OutputGuiEvent(lRequestGamerCard);
+                        }
+                        break;
+
+                    case CrashNavPanel::E_PANEL_RIVALS:
+                        if (mPlayerName.GetPlayerName()[0] != '\0')
+                        {
+                            GuiEventScoreboardRequestGamercardEvent lRequestGamerCard;   // DWARF cpp:2310
+                            lRequestGamerCard.mPlayerName.Construct(mPlayerName.GetPlayerName());
+                            mpStateInterface->OutputGuiEvent(lRequestGamerCard);
+                        }
+                        break;
+                }
                 break;
 
             default:

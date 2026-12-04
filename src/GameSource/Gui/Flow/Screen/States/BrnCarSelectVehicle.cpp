@@ -773,8 +773,8 @@ namespace BrnGui
 
         const u32 luBarColour = mauBoostColours[luCarType];
 
-        mSpeedStatsBar.SetCar(lpVehicleData->GetSpeedStat(), luBarColour);   // entry +0xEC
-        mBoostStatsBar.SetCar(lpVehicleData->GetBoostStat(), luBarColour);   // entry +0xED
+        mSpeedStatsBar.SetCar(lpVehicleData->GetTopSpeedNormalGUIStat(), luBarColour);   // entry +0xEC
+        mBoostStatsBar.SetCar(lpVehicleData->GetTopSpeedBoostGUIStat(), luBarColour);   // entry +0xED
         mStrengthStatsBar.SetCar(luStrengthStat, luBarColour);
 
         char lacCarType[128];
@@ -1165,33 +1165,37 @@ namespace BrnGui
 
         CarSelectMain::HandleControllerInput(lpEvent, liEventKind);
 
-
+        // The arms sit in the original's source order (ARTIST lays them out axis, pressed, released, down; DWARF's
+        // locals are lpAxisData cpp:582, then lpControllerEvent at :617 / :694 / :799).
         switch (liEventKind)
         {
-        case KI_EVENT_CONTROLLER_DOWN:
+        case KI_EVENT_CONTROLLER_AXIS:
         {
-            // A held direction nudges the strip by KC_X_FRAME_CAROUSEL_ADJUST per sample,
-            // but only after the press has been seen at least twice (the ref count the
-            // PRESSED arm raises), so a single tap does not double-step.
-            const CgsGui::GuiEventControllerInputPressed* lpInput =
-                reinterpret_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
+            const CgsGui::GuiEventControllerAxis* lpAxisData =
+                reinterpret_cast<const CgsGui::GuiEventControllerAxis*>(lpEvent);   // DWARF cpp:582
 
-            if (lpInput->miButtonId == E_GAMEINPUTACTIONS_GUI_DPAD_LEFT)
+            // Only axis 0 (the left stick's X) drives the carousel.
+            if (lpAxisData->miAxis != 0)
+                break;
+
+            if (lpAxisData->mfXAxis > KF_AXIS_DEAD_ZONE)
             {
-                if (muCarouselControllerLeftPressedRefCount > 1u)
+                mbControllerAxisActive = true;
+                if (muCarouselControllerRightPressedRefCount > 1u && mCarSelector.HighlightNext(true))
                 {
                     mfCarouselXOffsetDecay = 0.0f;
-                    if (mCarSelector.HighlightPrevious(true))
-                        mfCarouselXOffset += KC_X_FRAME_CAROUSEL_ADJUST;
+                    mfCarouselXOffset +=
+                        (KF_AXIS_DEAD_ZONE - lpAxisData->mfXAxis) * KF_AXIS_TO_CAROUSEL_SCALE;
                 }
             }
-            else if (lpInput->miButtonId == E_GAMEINPUTACTIONS_GUI_DPAD_RIGHT)
+            else if (lpAxisData->mfXAxis < -KF_AXIS_DEAD_ZONE)
             {
-                if (muCarouselControllerRightPressedRefCount > 1u)
+                mbControllerAxisActive = true;
+                if (muCarouselControllerLeftPressedRefCount > 1u && mCarSelector.HighlightPrevious(true))
                 {
                     mfCarouselXOffsetDecay = 0.0f;
-                    if (mCarSelector.HighlightNext(true))
-                        mfCarouselXOffset -= KC_X_FRAME_CAROUSEL_ADJUST;
+                    mfCarouselXOffset +=
+                        (-lpAxisData->mfXAxis - KF_AXIS_DEAD_ZONE) * KF_AXIS_TO_CAROUSEL_SCALE;
                 }
             }
             break;
@@ -1199,11 +1203,12 @@ namespace BrnGui
 
         case KI_EVENT_CONTROLLER_INPUT_PRESSED:
         {
-            const CgsGui::GuiEventControllerInputPressed* lpInput =
-                reinterpret_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
+            const CgsGui::GuiEventControllerInputPressed* lpControllerEvent =
+                reinterpret_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);   // DWARF cpp:617
 
-            if (lpInput->miButtonId == E_GAMEINPUTACTIONS_GUI_LEFT)
+            switch (lpControllerEvent->miButtonId)
             {
+            case E_GAMEINPUTACTIONS_GUI_LEFT:
                 // A fresh press while the strip is still coasting the other way is flushed
                 // out first, one step at a time.
                 if (muCarouselControllerLeftPressedRefCount == 0u && mfCarouselXOffsetDecay != 0.0f)
@@ -1225,9 +1230,9 @@ namespace BrnGui
                 }
 
                 mCarouselOverviewSelectableGroup.HighlightIndex(2);   // group slot 12
-            }
-            else if (lpInput->miButtonId == E_GAMEINPUTACTIONS_GUI_RIGHT)
-            {
+                break;
+
+            case E_GAMEINPUTACTIONS_GUI_RIGHT:
                 if (muCarouselControllerRightPressedRefCount == 0u && mfCarouselXOffsetDecay != 0.0f)
                 {
                     while (!UpdateCarouselTransition())
@@ -1247,15 +1252,22 @@ namespace BrnGui
                 }
 
                 mCarouselOverviewSelectableGroup.HighlightIndex(2);
-            }
-            else if (lpInput->miButtonId == E_GAMEINPUTACTIONS_GUI_SELECT && !IsLoading())
-            {
-                // ⭐ THE VALIDATE PRESS. IsLoading() is dispatched through this class's own
-                // vtable slot +0x2C, so a car change still in flight swallows the press.
-                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-                    *CgsDev::Log::gpDebugPrint << "RG :: CSV : SendStateEvent( \"ADVANCE\" )\n";
+                break;
 
-                SendStateEvent("ADVANCE");
+            case E_GAMEINPUTACTIONS_GUI_SELECT:
+                if (!IsLoading())
+                {
+                    // ⭐ THE VALIDATE PRESS. IsLoading() is dispatched through this class's own
+                    // vtable slot +0x2C, so a car change still in flight swallows the press.
+                    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                        *CgsDev::Log::gpDebugPrint << "RG :: CSV : SendStateEvent( \"ADVANCE\" )\n";
+
+                    SendStateEvent("ADVANCE");
+                }
+                break;
+
+            default:
+                break;
             }
             break;
         }
@@ -1264,25 +1276,20 @@ namespace BrnGui
         {
             // A release stops the strip: either it starts a final decay step (when there is
             // travel left to unwind and the highlight can still move) or it snaps to rest.
-            const CgsGui::GuiEventControllerInputPressed* lpInput =
-                reinterpret_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
+            const CgsGui::GuiEventControllerInputReleased* lpControllerEvent =
+                reinterpret_cast<const CgsGui::GuiEventControllerInputReleased*>(lpEvent);   // DWARF cpp:694
 
-            switch (lpInput->miButtonId)
+            switch (lpControllerEvent->miButtonId)
             {
-            case E_GAMEINPUTACTIONS_GUI_DPAD_LEFT:
-                if (mfCarouselXOffset != 0.0f && mCarSelector.HighlightPrevious(true))
-                    mfCarouselXOffsetDecay = KC_X_FRAME_CAROUSEL_DECAY_ADJUST;
-                else
-                    mfCarouselXOffsetDecay = 0.0f;
-                muCarouselControllerLeftPressedRefCount = 0u;
-                break;
-
-            case E_GAMEINPUTACTIONS_GUI_DPAD_RIGHT:
+            case E_GAMEINPUTACTIONS_GUI_RIGHT:
+                if (!mbControllerAxisActive)
+                    break;
                 if (mfCarouselXOffset != 0.0f && mCarSelector.HighlightNext(true))
                     mfCarouselXOffsetDecay = -KC_X_FRAME_CAROUSEL_DECAY_ADJUST;
                 else
                     mfCarouselXOffsetDecay = 0.0f;
                 muCarouselControllerRightPressedRefCount = 0u;
+                mbControllerAxisActive = false;
                 break;
 
             case E_GAMEINPUTACTIONS_GUI_LEFT:
@@ -1297,15 +1304,20 @@ namespace BrnGui
                 mbControllerAxisActive = false;
                 break;
 
-            case E_GAMEINPUTACTIONS_GUI_RIGHT:
-                if (!mbControllerAxisActive)
-                    break;
+            case E_GAMEINPUTACTIONS_GUI_DPAD_RIGHT:
                 if (mfCarouselXOffset != 0.0f && mCarSelector.HighlightNext(true))
                     mfCarouselXOffsetDecay = -KC_X_FRAME_CAROUSEL_DECAY_ADJUST;
                 else
                     mfCarouselXOffsetDecay = 0.0f;
                 muCarouselControllerRightPressedRefCount = 0u;
-                mbControllerAxisActive = false;
+                break;
+
+            case E_GAMEINPUTACTIONS_GUI_DPAD_LEFT:
+                if (mfCarouselXOffset != 0.0f && mCarSelector.HighlightPrevious(true))
+                    mfCarouselXOffsetDecay = KC_X_FRAME_CAROUSEL_DECAY_ADJUST;
+                else
+                    mfCarouselXOffsetDecay = 0.0f;
+                muCarouselControllerLeftPressedRefCount = 0u;
                 break;
 
             default:
@@ -1314,34 +1326,36 @@ namespace BrnGui
             break;
         }
 
-        case KI_EVENT_CONTROLLER_AXIS:
+        case KI_EVENT_CONTROLLER_DOWN:
         {
-            const CgsGui::GuiEventControllerAxis* lpAxis =
-                reinterpret_cast<const CgsGui::GuiEventControllerAxis*>(lpEvent);
+            // A held direction nudges the strip by KC_X_FRAME_CAROUSEL_ADJUST per sample,
+            // but only after the press has been seen at least twice (the ref count the
+            // PRESSED arm raises), so a single tap does not double-step.
+            const CgsGui::GuiEventControllerInputDown* lpControllerEvent =
+                reinterpret_cast<const CgsGui::GuiEventControllerInputDown*>(lpEvent);   // DWARF cpp:799
 
-            // Only axis 0 (the left stick's X) drives the carousel.
-            if (lpAxis->miAxis != 0)
+            switch (lpControllerEvent->miButtonId)
+            {
+            case E_GAMEINPUTACTIONS_GUI_DPAD_LEFT:
+                if (muCarouselControllerLeftPressedRefCount > 1u)
+                {
+                    mfCarouselXOffsetDecay = 0.0f;
+                    if (mCarSelector.HighlightPrevious(true))
+                        mfCarouselXOffset += KC_X_FRAME_CAROUSEL_ADJUST;
+                }
                 break;
 
-            if (lpAxis->mfXAxis > KF_AXIS_DEAD_ZONE)
-            {
-                mbControllerAxisActive = true;
-                if (muCarouselControllerRightPressedRefCount > 1u && mCarSelector.HighlightNext(true))
+            case E_GAMEINPUTACTIONS_GUI_DPAD_RIGHT:
+                if (muCarouselControllerRightPressedRefCount > 1u)
                 {
                     mfCarouselXOffsetDecay = 0.0f;
-                    mfCarouselXOffset +=
-                        (KF_AXIS_DEAD_ZONE - lpAxis->mfXAxis) * KF_AXIS_TO_CAROUSEL_SCALE;
+                    if (mCarSelector.HighlightNext(true))
+                        mfCarouselXOffset -= KC_X_FRAME_CAROUSEL_ADJUST;
                 }
-            }
-            else if (lpAxis->mfXAxis < -KF_AXIS_DEAD_ZONE)
-            {
-                mbControllerAxisActive = true;
-                if (muCarouselControllerLeftPressedRefCount > 1u && mCarSelector.HighlightPrevious(true))
-                {
-                    mfCarouselXOffsetDecay = 0.0f;
-                    mfCarouselXOffset +=
-                        (-lpAxis->mfXAxis - KF_AXIS_DEAD_ZONE) * KF_AXIS_TO_CAROUSEL_SCALE;
-                }
+                break;
+
+            default:
+                break;
             }
             break;
         }

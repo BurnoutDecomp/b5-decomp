@@ -1188,6 +1188,10 @@ namespace BrnGui
     }
     const f32 CrashNavMap::KF_MAP_FADE_IN_TIME = 0.5f;
 
+    const f32 KF_ZOOMEDOUT_LEVEL = 9000.0f;                                       // flt_82066264
+    const f32 KF_SD_ZOOMEDOUT_LEVEL = 12000.0f;                                   // flt_82066268
+    const Vector2 KV2_ZOOMEDOUT_WORLDCENTREPOINT(-460.0f, -915.0f);               // 0x82FB4C20, init 0x82C54CE0 from flt_8206B49C / flt_8206B498
+
 
     // --------------------------------------------- CheckForLoadComplete @ 0x824CB660
     // Per-frame poll while the screen is coming up: once the cache reports every one of

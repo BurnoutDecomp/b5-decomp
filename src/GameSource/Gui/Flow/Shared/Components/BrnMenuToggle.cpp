@@ -168,12 +168,6 @@ namespace BrnGui
         mItemText.Update();
     }
 
-    // ---- GetHighlightedId @ 0x82489080 ----------------------------------------------
-    u64 MenuToggle::GetHighlightedId()
-    {
-        return mItemText.GetHighlightedId();
-    }
-
     // ---- HighlightNext @ 0x82482860 -------------------------------------------------
     bool MenuToggle::HighlightNext()
     {

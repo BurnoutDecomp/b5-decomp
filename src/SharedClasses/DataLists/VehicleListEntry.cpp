@@ -75,46 +75,12 @@ const char* VehicleListEntry::GetDefaultWheelName() const
     return mDefaultWheelName;
 }
 
-// X360 `lwz r11,0x94(r3); extrwi r11,r11,1,31` -- bit 0 of the +0x94 flags word.
-bool VehicleListEntry::IsTrophyCar() const
-{
-    return (ReadU32(&maGamePlayDataHead[KU_OFFSET_FLAGS - 0x90]) & KU_FLAG_TROPHY_CAR) != 0;
-}
-
-// X360 `lwz r11,0x94(r3); extrwi r11,r11,1,25` -- bit 6 of the same flags word.
-bool VehicleListEntry::CanAutoRepair() const
-{
-    return (ReadU32(&maGamePlayDataHead[KU_OFFSET_FLAGS - 0x90]) & KU_FLAG_CAN_AUTOREPAIR) != 0;
-}
+// IsTrophyCar / CanAutoRepair (the +0x94 flag bits) are header-inline: ARTIST has no copy.
 
 // GetCarType (+0xE8) is header-inline: ARTIST has no copy, CheckCurrentCar reads the byte in line (0x82333828).
 
-// The car-select speed gauge rating (+0xEC) -- raw byte, scaled by the caller's stats bar.
-u8 VehicleListEntry::GetSpeedStat() const
-{
-    return mu8TopSpeedNormalGUIStat;
-}
-
-// The car-select boost gauge rating (+0xED) -- raw byte.
-u8 VehicleListEntry::GetBoostStat() const
-{
-    return mu8TopSpeedBoostGUIStat;
-}
-
-// The car's FACTORY paint colour index (+0xEE) -- raw byte. See the header note: read by
-// BrnGui::CarSelectLivery::UpdateComponents (as BYTE2 of the big-endian word at +0xEC) and
-// by its HandleControllerInput restore arm (as *(entry + 238)).
-u8 VehicleListEntry::GetDefaultPaintColour() const
-{
-    return mu8DefaultPaintColour;
-}
-
-// The car's FACTORY paint FINISH index (+0xEF, a BrnWorld::EPalettesTypes value) -- raw byte.
-// Read by the same two CarSelectLivery sites (LOBYTE of +0xEC / *(entry + 239)).
-u8 VehicleListEntry::GetDefaultPaintFinish() const
-{
-    return mu8DefaultPaintFinish;
-}
+// GetTopSpeedNormalGUIStat / GetTopSpeedBoostGUIStat / GetColourIndex / GetColourPaletteIndex (+0xEC..+0xEF) are
+// header-inline: ARTIST has no copy and every reader loads the byte in line.
 
 u64 VehicleListEntry::GetExhaustKey() const
 {

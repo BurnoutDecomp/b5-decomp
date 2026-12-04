@@ -43,6 +43,44 @@ enum ECarType : int
     E_CARTYPE_INVALID    = E_CARTYPE_COUNT
 };
 
+// DWARF VehicleListEntry.h:207: the 12-byte gameplay block at entry +0x90 (mfDamageLimit h:309, mxFlags h:310, muStats h:311,
+// private there; the entry's own header-inline readers below are its friend). ARTIST has no out-of-line member of it or of
+// VehicleListEntry: every reader loads the words in line. The flag bits are the ones the console's own text names:
+// ResetPlayerDebugComponent prints "Is race vehicle" for bit 0 and "Is trailer" for bit 4, and the paint test
+// (CarSelectLivery::CanCarBePainted 0x824B52E0, DWARF h:290 CanBePainted) reads bit 6 of the same word.
+struct VehicleListEntryGamePlayData
+{
+    // DWARF h:226
+    enum EPlayerStats
+    {
+        E_PLAYERSTATS_START      = 0,
+        E_PLAYERSTATS_BOOST      = 0,
+        E_PLAYERSTATS_SPEED      = 1,
+        E_PLAYERSTATS_CONTROL    = 2,
+        E_PLAYERSTATS_STRENGTH   = 3,
+        E_PLAYERSTATS_MAX        = 4,
+        E_PLAYERSTATS_FORCE_DWORD = 0xFFFFFFFFu,
+    };
+
+    u8   GetStat(EPlayerStats leStat) const { return muStats[leStat]; }        // DWARF h:275
+    bool IsRaceVehicle() const { return (mxFlags & KU_FLAG_RACE_VEHICLE) != 0; }   // DWARF h:278
+    bool CanBePainted() const { return (mxFlags & KU_FLAG_CAN_BE_PAINTED) != 0; }  // DWARF h:290
+    bool IsTrailer() const { return (mxFlags & KU_FLAG_TRAILER) != 0; }        // DWARF h:293
+
+private:
+    friend struct VehicleListEntry;
+    enum
+    {
+        KU_FLAG_RACE_VEHICLE   = 1u << 0,   // bit 0 (`extrwi r11,r11,1,31`)
+        KU_FLAG_TRAILER        = 1u << 4,
+        KU_FLAG_CAN_BE_PAINTED = 1u << 6,   // bit 6 (`extrwi r11,r11,1,25`)
+    };
+
+    f32 mfDamageLimit;   // +0x00 (DWARF h:309)
+    u32 mxFlags;         // +0x04 (DWARF h:310)
+    u8  muStats[4];      // +0x08 (DWARF h:311)
+};
+
 struct VehicleListEntry
 {
     // Livery-kind tag for a derived car's livery list (the muLiveryType byte @+0xE9,
@@ -87,7 +125,8 @@ struct VehicleListEntry
     // X360 asm: `lwz r11,0x94(r3); extrwi r11,r11,1,25` == `(word @+0x94 >> 6) & 1` (LSB-numbered
     // bit 6) within the leading opaque record (maPad0). FLAG: the field/bit name is recovered from
     // the HandleDriveThru asm, not from the exports -- named conservatively.
-    bool CanAutoRepair() const;
+    // Header-inline (ARTIST has no copy): `(*(entry + 0x94) >> 6) & 1`, DWARF GamePlayData::CanBePainted.
+    bool CanAutoRepair() const { return mGamePlayData.CanBePainted(); }
 
     // ADDITIVE GROW (declare-only; bodies in the VehicleList/VehicleListEntry TU) for the
     // CarSelectManager IsThisCarInCurrentUnlockSequence / DEBUG_UnlockCarsForTesting paths. Read inside
@@ -100,15 +139,17 @@ struct VehicleListEntry
     //                     required-progression-rank field).
     // FLAG: the +0x94 bit0 / +0x99 byte offsets are recovered from the asm, not the exports.
     CgsID GetId() const { return mId; }   // DWARF h:362, header-inline (no ARTIST copy)
-    bool  IsTrophyCar() const;
+    bool  IsTrophyCar() const { return mGamePlayData.IsRaceVehicle(); }   // `*(entry + 0x94) & 1`, header-inline
     // In-class: ARTIST has no copy of this accessor and reads the byte in line
     // (OnlineCarSelectManager::EnterOnlineCarSelect 0x8239C924 `lbz r11,0x99(r3)`).
-    u8    GetUnlockRank() const { return maGamePlayDataHead[0x09]; }
+    u8    GetUnlockRank() const { return mGamePlayData.muStats[1]; }   // entry +0x99
 
     // ADDITIVE GROW (declare-only; body in the VehicleList/VehicleListEntry TU) for the
     // BrnGameState::DeveloperChallengeManager::CheckCarID parent-chain walk. X360 CheckCarID reads
     // the entry's parent-car id and chases it until it matches the target (or runs out). Per the
     // Vehicle-List wiki the parent id sits at entry+0x08 (CgsID mParentId, 0 == no parent).
+    const VehicleListEntryGamePlayData* GetGamePlayData() const { return &mGamePlayData; }   // DWARF h:377, header-inline
+    VehicleListEntryGamePlayData* GetGamePlayData() { return &mGamePlayData; }               // DWARF h:380
     CgsID GetParentId() const { return mParentId; }   // DWARF h:365, header-inline (no ARTIST copy)
 
     // ADDITIVE GROW (declare-only; body in the VehicleList/VehicleListEntry TU) for the
@@ -172,7 +213,7 @@ struct VehicleListEntry
     // burnout.wiki Vehicle-List page independently names +0x9B "Strength Rating" -- it is the
     // last byte of the 12-byte mGamePlayData block at +0x90 (GamePlayData +0xB). NAME-ONLY
     // adoption per the wiki rule; the width (u8) is the one the asm loads.
-    u8 GetStrengthStat() const { return mu8StrengthRating; }
+    u8 GetStrengthStat() const { return mGamePlayData.GetStat(VehicleListEntryGamePlayData::E_PLAYERSTATS_STRENGTH); }
 
     // ADDITIVE GROW (car-select carousel wave 2026-08-02). The two GUI GAUGE ratings the
     // car-select stats bars display. X360-attested: BrnGui::CarSelectVehicle::
@@ -187,8 +228,11 @@ struct VehicleListEntry
     // NAME-ONLY adoption per the wiki rule; the width (u8) is the one the asm loads. Both
     // bytes live in the recovered maPad224 span, exactly like GetCarType (+0xE8) and
     // GetLiveryType (+0xE9) above.
-    u8 GetSpeedStat() const;
-    u8 GetBoostStat() const;
+    // DWARF h:422 / h:429, header-inline: the universe holds no out-of-line VehicleListEntry member and ARTIST
+    // reads the bytes in line (SetupStatsComponent 0x824C1200). The earlier provisional names GetSpeedStat /
+    // GetBoostStat are DWARF's GetTopSpeedNormalGUIStat / GetTopSpeedBoostGUIStat.
+    u8 GetTopSpeedNormalGUIStat() const { return muTopSpeedNormalGUIStat; }
+    u8 GetTopSpeedBoostGUIStat() const { return muTopSpeedBoostGUIStat; }
 
     // ADDITIVE GROW (CarSelectLivery wave 2026-08-02). The car's FACTORY paint pair -- the
     // colour index at +0xEE and the paint-finish (BrnWorld::EPalettesTypes) index at +0xEF.
@@ -203,8 +247,12 @@ struct VehicleListEntry
     // FLAG: offsets recovered from the asm; the burnout.wiki Vehicle List table does not name
     // this pair, so the names are role-derived. Both live in the recovered maPad224 span,
     // exactly like GetCarType (+0xE8) / GetLiveryType (+0xE9) / GetSpeedStat (+0xEC).
-    u8 GetDefaultPaintColour() const;
-    u8 GetDefaultPaintFinish() const;
+    // DWARF h:442 / h:445: GetColourIndex() is muColourIndex (+0xEE, the colour-picker index) and
+    // GetColourPaletteIndex() is muPaletteIndex (+0xEF, the paint finish / palette), header-inline as no
+    // out-of-line copy exists (CarSelectLivery::HandleControllerInput 0x824D737C / 0x824D73A0 load both bytes in
+    // line). They replace the role-named GetDefaultPaintColour / GetDefaultPaintFinish.
+    u8 GetColourIndex() const { return muColourIndex; }
+    u8 GetColourPaletteIndex() const { return muPaletteIndex; }
 
     // BrnResource::VehicleListEntryAudioData (DWARF h:154..164).  The player
     // vehicle path consumes the component ids/keys directly; the AI manager
@@ -225,8 +273,7 @@ struct VehicleListEntry
     char  mDefaultWheelName[32];                                          // +0x10
     char  macVehicleName[64];                                             // +0x30
     char  macManufacturerName[32];                                        // +0x70
-    u8    maGamePlayDataHead[0x0B];                                       // +0x90
-    u8 mu8StrengthRating;                                                 // +0x9B
+    VehicleListEntryGamePlayData mGamePlayData;                           // +0x90 (DWARF h:465), 12 bytes
     u8 maPad9C[0xA0 - 0x9C];                                              // +0x9C (padding)
     CgsAttribSys::AttribSysCollectionKey mAttribCollectionKey;                           // +0xA0
     // +0xA8 / +0xC0: the first and fourth members of the 0x40-byte mAudioData block
@@ -253,10 +300,10 @@ struct VehicleListEntry
     u8  mu8CarType;                                                        // +0xE8
     u8  mu8LiveryType;                                                     // +0xE9
     u8  mau8TailPad[2];                                                    // +0xEA
-    u8  mu8TopSpeedNormalGUIStat;                                          // +0xEC
-    u8  mu8TopSpeedBoostGUIStat;                                           // +0xED
-    u8  mu8DefaultPaintColour;                                             // +0xEE
-    u8  mu8DefaultPaintFinish;                                             // +0xEF
+    u8  muTopSpeedNormalGUIStat;                                           // +0xEC (DWARF h:473)
+    u8  muTopSpeedBoostGUIStat;                                            // +0xED (DWARF h:474)
+    u8  muColourIndex;                                                     // +0xEE (DWARF h:476)
+    u8  muPaletteIndex;                                                    // +0xEF (DWARF h:477)
 };
 
 } // namespace BrnResource

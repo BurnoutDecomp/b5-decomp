@@ -508,22 +508,16 @@ namespace BrnGui
 
     // Register one expected apt component by name: bounds-check the 7-slot list, hash the
     // NUL-terminated name (CgsHash over strlen bytes), append it and bump the count. The
-    // console's overflow text is streamed; collapsed to the static message.
+    // overflow text is streamed (ARTIST 0x82482C58: Append through the stream's vtable).
     void ImageGalleryState::SetExpectedComponent(const char* lpacComponentName)
     {
-        CGS_ASSERT(muNumExpectedComponents < KU_MAX_INIT_COMPONENTS_NUM,
-                   "No space for new expected component");
+        CGS_ASSERT_STREAM_AT(muNumExpectedComponents < KU_MAX_INIT_COMPONENTS_NUM,
+                             "No space for new expected component", CGS_ARTIST_FILE, 284);
 
-        // strlen the name (the console's while(*p++) walk) then hash the byte span.
-        const char* lpcEnd = lpacComponentName;
-        while (*lpcEnd++)
-        {
-        }
-        const s32 liLength = static_cast<s32>(lpcEnd - lpacComponentName - 1);
-
+        // strlen (the XDK expands it to the console's while(*p++) walk) then hash the byte span.
         // CalculateHash takes a mutable char*; the name is read-only here.
-        const u32 luHash =
-            CgsContainers::CgsHash::CalculateHash(const_cast<char*>(lpacComponentName), liLength);
+        const u32 luHash = CgsContainers::CgsHash::CalculateHash(
+            const_cast<char*>(lpacComponentName), static_cast<s32>(std::strlen(lpacComponentName)));
 
         mauExpectedComponentIds[muNumExpectedComponents] = luHash;
         ++muNumExpectedComponents;

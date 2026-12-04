@@ -118,8 +118,19 @@ namespace BrnGui
         // view state off the flag byte, push it, then update the option selection.
         virtual void Update();
 
-        // @ 0x82489080 -- return the highlighted option's id.
-        u64  GetHighlightedId();
+        // DWARF BrnMenuToggle.h:205 / :295, header-inline: ARTIST emits both as COMDAT copies in
+        // the unity that uses them (GetHighlightedId @0x82489080 in the online-screen unity) and
+        // the XDK inlines them at some call sites (ShowChallengesOptions).
+        u64  GetHighlightedId() { return mItemText.GetHighlightedId(); }
+        bool HighlightId(u64 luId)
+        {
+            if (mItemText.HighlightId(luId))
+            {
+                SetDirty();
+                return true;
+            }
+            return false;
+        }
         // @ 0x82482860 / 0x824828D8 -- step the option highlight; on success mark dirty.
         bool HighlightNext();
         bool HighlightPrevious();

@@ -247,13 +247,8 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
             case KI_EVENT_CONTROLLER_INPUT_PRESSED:
                 HandleControllerInput(lpEvent);
                 break;
-            case KI_EVENT_CONTROLLER_AXIS:
-                HandleControllerAxis(lpEvent);
-                break;
-            case KI_EVENT_NETWORK_DISCONNECT:
-                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 292);
-                mpGuiCache->SetDoDisconnectPopup(lpEvent);
-                SendStateEvent("DISCONNECT");
+            case KI_EVENT_GUI_CACHE:
+                HandleGuiCacheEvent(lpEvent);
                 break;
             case KI_EVENT_NETWORK_IN_GAME:
                 HandleInGameEvent(lpEvent);
@@ -261,8 +256,13 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
             case KI_EVENT_NETWORK_IN_GAME_FAILED:
                 HandleInGameFailedEvent(lpEvent);
                 break;
-            case KI_EVENT_GUI_CACHE:
-                HandleGuiCacheEvent(lpEvent);
+            case KI_EVENT_NETWORK_DISCONNECT:
+                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 292);
+                mpGuiCache->SetDoDisconnectPopup(lpEvent);
+                SendStateEvent("DISCONNECT");
+                break;
+            case KI_EVENT_CONTROLLER_AXIS:
+                HandleControllerAxis(lpEvent);
                 break;
             default:
                 break;
@@ -295,33 +295,27 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
             PlaceCursorOnLandmark();
         }
 
-        GuiTracker* lpTracker = mpGuiCache->GetGuiTracker();
-        if (lpTracker->IsRouteInfoAvailable() && mbWaitingForRoute)
+        if (mpGuiCache->GetGuiTracker()->IsRouteInfoAvailable() && mbWaitingForRoute)
         {
-            const double ldDistance = lpTracker->GetRouteDistance();
-            char lacFormattedValue[64];
-            CgsCore::SPrintf(lacFormattedValue, sizeof(lacFormattedValue), "%f", ldDistance);
+            char lacString[64];   // DWARF cpp:327
+            CgsCore::SPrintf(lacString, sizeof(lacString), "%f", mpGuiCache->GetGuiTracker()->GetRouteDistance());
             mpStateInterface->GetLanguageManager()->FormatAndAddText(
                 "$ONLINE_SELECT_ROUTE_DISTANCE_VALUE" + 1, "%1",
                 CgsLanguage::LanguageManager::E_FORMAT_TEXT, 1,
-                lacFormattedValue, CgsLanguage::LanguageManager::E_FORMAT_LARGE_DISTANCE);
+                lacString, CgsLanguage::LanguageManager::E_FORMAT_LARGE_DISTANCE);
 
-            // ARTIST @0x824B04EC..0x824B053C uses two single-precision fused
-            // multiply-adds, then rounds the resulting five-second unit down with the
-            // signed-magic fsel sequence, and multiplies that integer by 5.0f. The
-            // image operands are -/+2^52, 0/1, 0.03f, 0.2f, 2.5f, 0.5f and 5.0f;
-            // nearest-integer plus the residual correction is exactly floor here.
-            const f32 lfDistance = static_cast<f32>(ldDistance);
-            const f32 lfBiasedSeconds = lfDistance * KF_ROUTE_METRES_TO_SECONDS + 2.5f;
-            const f32 lfFiveSecondUnits = lfBiasedSeconds * 0.2f + 0.5f;
-            const f32 lfRoundedSeconds = static_cast<f32>(
-                std::floor(static_cast<double>(lfFiveSecondUnits))) * KF_SECONDS_ROUND_VALUE;
-            CgsCore::SPrintf(lacFormattedValue, sizeof(lacFormattedValue), "%f",
-                             static_cast<double>(lfRoundedSeconds));
+            // DWARF cpp:328 lfTimeToRace and rw::math::fpu::Round<float> with its two __fsel. ARTIST @0x824B04EC..0x824B0534
+            // reads the distance a second time (GetRouteDistance is called again at 0x824B04C0), then two single-precision
+            // fused multiply-adds (0.03f / 2.5f, then 0.2f / the 0.5f Round adds) and Floor's signed-2^52 fsel sequence,
+            // and multiplies by KF_SECONDS_ROUND_VALUE (5.0f, 0x8205FB78).
+            const f32 lfTimeToRace =
+                rw::math::fpu::Round((mpGuiCache->GetGuiTracker()->GetRouteDistance() * KF_ROUTE_METRES_TO_SECONDS + 2.5f) * 0.2f) *
+                KF_SECONDS_ROUND_VALUE;
+            CgsCore::SPrintf(lacString, sizeof(lacString), "%f", lfTimeToRace);
             mpStateInterface->GetLanguageManager()->FormatAndAddText(
                 "$ONLINE_SELECT_ROUTE_TIME_VALUE" + 1, "%1",
                 CgsLanguage::LanguageManager::E_FORMAT_TEXT, 1,
-                lacFormattedValue, CgsLanguage::LanguageManager::E_FORMAT_MINUTES_SECONDS);
+                lacString, CgsLanguage::LanguageManager::E_FORMAT_MINUTES_SECONDS);
             mTimeValue.SetText("$ONLINE_SELECT_ROUTE_TIME_VALUE");
             mDistanceValue.SetText("$ONLINE_SELECT_ROUTE_DISTANCE_VALUE");
             mbWaitingForRoute = false;

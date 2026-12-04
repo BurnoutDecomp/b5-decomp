@@ -56,7 +56,6 @@ namespace BrnResource
     struct VehicleList;        // canonical SharedClasses/DataLists/VehicleList.h
 }
 namespace BrnProgression { class ProgressionManager; }
-namespace BrnGui { struct OnlineGameRoomPlayerInfo; }   // friend: reads the two static debug toggles
 namespace CgsSystem       { class TimerStatusInterface; }
 namespace CgsModule
 {
@@ -336,9 +335,11 @@ namespace BrnGameState
         void ProcessEvent(GameStateModuleIO::EGameEventType leEventType, const CgsModule::Event* lpEvent);
         // DWARF :274 (not in this TU's X360 ledger).
         void ApplyVehicleList(const BrnResource::VehicleList* lpVehicleList);
-        // DWARF :277/:280 (not in this TU's X360 ledger).
-        bool ChallengesAreAllOnePlayer();
-        bool ChallengesAreAllTwoPlayer();
+        // DWARF BrnChallengeManager.h:277/:280, header-inline: ARTIST inlines both into the
+        // online lobby's ShouldShowButton (0x8248BF38: the one-player byte tested as is, the
+        // two-player byte read as `!one && two`), so they are callable without an instance.
+        static bool ChallengesAreAllOnePlayer() { return mbChallengesAreAllOnePlayer; }
+        static bool ChallengesAreAllTwoPlayer() { return !mbChallengesAreAllOnePlayer && mbChallengesAreAllTwoPlayer; }
 
         // ----- Named accessors the committed ChallengeManagerDebugComponent reaches. -----
         const BrnResource::ChallengeList*    GetFreeburnChallengeList() const { return mpFreeburnChallengeList; }
@@ -347,8 +348,6 @@ namespace BrnGameState
 
     private:
         friend class ChallengeManagerDebugComponent;
-        // The game-room screen's ShouldShowButton reads mbChallengesAreAllOnePlayer / TwoPlayer directly.
-        friend struct BrnGui::OnlineGameRoomPlayerInfo;
         // GameStateModule::ProcessGameEvents (case 79) calls CountCompletedChallenges directly.
         friend class GameStateModule;
         friend class ModeManager;

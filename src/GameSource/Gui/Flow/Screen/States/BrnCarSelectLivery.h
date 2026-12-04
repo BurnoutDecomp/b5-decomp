@@ -77,7 +77,7 @@
 namespace CgsModule   { struct Event; }
 namespace CgsFsm      { class  ScriptedFsm; }
 namespace CgsGui      { struct GuiEventAptTriggerPayload; }
-namespace BrnResource { struct VehicleListEntry; }
+namespace BrnResource { struct VehicleListEntry; struct VehicleListEntryGamePlayData; }
 
 namespace BrnGui
 {
@@ -162,7 +162,7 @@ namespace BrnGui
         // current paint finish selects.
         void SetupPaintColourToggle(s32 liColourIndex, bool lbHighlighted);
         // @ 0x824B52E0 (DWARF cpp:1225 asserts) -- can this car be repainted at all?
-        bool CanCarBePainted(const BrnResource::VehicleListEntry* lpVehicleListEntry) const;
+        bool CanCarBePainted(const BrnResource::VehicleListEntryGamePlayData* lpVehicleListEntryGamePlayData) const;
         // @ 0x824C87F0 (DWARF cpp:1097) -- post the player-car-colour command (id 416) and
         // re-seat the colour picker.
         void SendPlayerCarColourEvent();

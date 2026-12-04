@@ -1363,8 +1363,8 @@ namespace BrnGui
     struct GuiEventScoreboardRequestGamercardEvent : public CgsGui::GuiEvent<120>
     {
         CgsNetwork::PlayerName mPlayerName;   // +0x0C (16 bytes; the named home of the same char[16])
-        GuiEventScoreboardRequestGamercardEvent()
- { mPlayerName.macName[0] = 0; }
+        // DWARF BrnGuiEventTypeDefs.h:740 declares no constructor: every producer fills mPlayerName
+        // (PlayerName::Construct, or the table's GetHighlightedGamertag) before posting it.
     };
     // X360 instantiation @0x82493FF8: record { 4, 111, 12, <category> }, ch40, 16 bytes
     // (GameBridgeGUIToX reads the payload word).
