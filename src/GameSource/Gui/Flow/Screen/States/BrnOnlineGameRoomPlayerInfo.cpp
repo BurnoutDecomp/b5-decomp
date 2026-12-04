@@ -1535,15 +1535,14 @@ namespace BrnGui
         typedef BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData InGamePlayerStatusData;
         typedef BrnNetwork::BrnNetworkModuleIO::LobbyPlayerStatusData  LobbyPlayerStatusData;
 
-        const s32 liHighlightedIndex = mPlayerNameComponent.miHighlightedIndex;
-
         // The id comes from the LOBBY mirror row (cache +0xB640 + 56*index, mPlayerID at
         // row+16), not from the in-game record.
         const LobbyPlayerStatusData* lpLobbyPlayerInfo =
-            &mpGuiCache->GetLobbyPlayerList()->maPlayerLobbyInfo[liHighlightedIndex];
+            &mpGuiCache->GetLobbyPlayerList()->maPlayerLobbyInfo[mPlayerNameComponent.GetHighlightedIndex()];
 
-        GuiEventPlayerHighlightedWire lPlayerHighlighted(lpLobbyPlayerInfo->mPlayerID);
-        mpStateInterface->OutputGuiEvent(lPlayerHighlighted);   // X360 record size 16
+        GuiEventNetworkHighlightedPlayer lHighlightedPlayerEvent;
+        lHighlightedPlayerEvent.mPlayerID = lpLobbyPlayerInfo->mPlayerID;
+        mpStateInterface->OutputGuiEvent(lHighlightedPlayerEvent);   // X360 record size 16
 
         mbHighlightedNewPlayer = true;
 
@@ -1551,12 +1550,12 @@ namespace BrnGui
         // the row index as the player image index, and the world-rank column gated on the
         // cached game params' "ranked" flag.
         const InGamePlayerStatusData* lpPlayerInfo =
-            mpGuiCache->GetOnlinePlayerInfoByIndex(liHighlightedIndex);
+            mpGuiCache->GetOnlinePlayerInfoByIndex(mPlayerNameComponent.GetHighlightedIndex());
 
         mPlayerStatsDisplay.SetInfo(lpPlayerInfo->mPlayerName.macName,
                                     0,
                                     0,
-                                    liHighlightedIndex,
+                                    mPlayerNameComponent.GetHighlightedIndex(),
                                     mpGuiCache->GetOnlineGameModeOptions()->mbRanked,
                                     mpGuiCache);
 

@@ -2,6 +2,7 @@
 // scratchpad/waveI/scoreboards_rodata.txt) and the constructor.
 #include "GameSource/Gui/Flow/Screen/States/BrnOnlineScoreboards.h"
 #include <xtl.h>   // XMemSet
+#include "GameShared/GameClasses/Core/X360/CgsCoreX360.h"                // CgsCore::MemCpy (XMemCpy)
 #include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 #include "GameSource/Input/GameInputActions.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnOnlineScoreboards.cpp"
@@ -120,10 +121,14 @@ namespace BrnGui
 
         mbTableEmptyShowing = lbShow;
 
-        mTableEmptyAnimator.AddOutputAptViewState(
-            "apt_Transition",
-            lbShow ? "visible" : "invisible",
-            false);
+        if (lbShow)
+        {
+            mTableEmptyAnimator.AddOutputAptViewState("apt_Transition", "visible", false);
+        }
+        else
+        {
+            mTableEmptyAnimator.AddOutputAptViewState("apt_Transition", "invisible", false);
+        }
     }
 
     // ---- SetupButtons @ 0x82486A58 -------------------------------------------------
@@ -137,31 +142,35 @@ namespace BrnGui
     {
         if (!mbUsingFilters)
         {
-            mButtonAnimator.AddOutputAptViewState("apt_Transition",
-                                                  "SingleX360", false);
+            mButtonAnimator.AddOutputAptViewState("apt_Transition", "SingleX360", false);
             return;
         }
 
         // The X360 reads the two byte-wide counters straight out of the table component
         // (`lbz 0x4DAD` / `lbz 0x4DAE`) because both accessors inline; restored as the
-        // declared accessor calls.
-        const s8 liRowsBefore = mTable.GetRowsBefore();
-        const s8 liRowsAfter  = mTable.GetRowsAfter();
-
-        const char* lpcViewState;
-
-        if (liRowsBefore == 0)
+        // declared accessor calls. Each of the four prompt sets is its own tail call (ARTIST 0x82486A9C..0x82486AF0).
+        if (mTable.GetRowsBefore() != 0)
         {
-            lpcViewState = (liRowsAfter != 0) ? "GeneralDown"
-                                              : "General";
+            if (mTable.GetRowsAfter() != 0)
+            {
+                mButtonAnimator.AddOutputAptViewState("apt_Transition", "GeneralBoth", false);
+            }
+            else
+            {
+                mButtonAnimator.AddOutputAptViewState("apt_Transition", "GeneralUp", false);
+            }
         }
         else
         {
-            lpcViewState = (liRowsAfter != 0) ? "GeneralBoth"
-                                              : "GeneralUp";
+            if (mTable.GetRowsAfter() != 0)
+            {
+                mButtonAnimator.AddOutputAptViewState("apt_Transition", "GeneralDown", false);
+            }
+            else
+            {
+                mButtonAnimator.AddOutputAptViewState("apt_Transition", "General", false);
+            }
         }
-
-        mButtonAnimator.AddOutputAptViewState("apt_Transition", lpcViewState, false);
     }
 
     // ---- TriggerSound @ 0x8249F710 -------------------------------------------------
@@ -255,8 +264,7 @@ namespace BrnGui
     void OnlineScoreboards::PageUp(bool lbMoveHighlight)
     {
         // Nothing above the current page means there is nothing to page back to.
-        const s8 liRowsBefore = mTable.GetRowsBefore();
-        if (liRowsBefore == 0)
+        if (mTable.GetRowsBefore() == 0)
         {
             return;
         }
@@ -265,12 +273,12 @@ namespace BrnGui
         {
             // At most a whole page arrives, so the incoming page's last row is
             // min(rows above, page size) - 1.
-            s8 liHighlight = liRowsBefore;
-            if (liHighlight >= KI_TABLE_ROWS_PER_PAGE)
+            s8 liRowsBefore = mTable.GetRowsBefore();
+            if (liRowsBefore >= KI_TABLE_ROWS_PER_PAGE)
             {
-                liHighlight = KI_TABLE_ROWS_PER_PAGE;
+                liRowsBefore = KI_TABLE_ROWS_PER_PAGE;
             }
-            mTable.SetHighlight(static_cast<s8>(liHighlight - 1));
+            mTable.SetHighlight(static_cast<s8>(liRowsBefore - 1));
         }
 
         // The new page comes back as a table-data event, so the request machine goes back
@@ -290,8 +298,7 @@ namespace BrnGui
     void OnlineScoreboards::PageDown(bool lbMoveHighlight)
     {
         // Nothing below the current page means there is nothing to page on to.
-        const s8 liRowsAfter = mTable.GetRowsAfter();
-        if (liRowsAfter == 0)
+        if (mTable.GetRowsAfter() == 0)
         {
             return;
         }
@@ -300,12 +307,12 @@ namespace BrnGui
         {
             // A short final page is bottom-aligned in the table, so the first of its rows
             // sits page-size - min(rows below, page size) down the view.
-            s8 liRowsMoved = liRowsAfter;
-            if (liRowsMoved >= KI_TABLE_ROWS_PER_PAGE)
+            s8 liRowsAfter = mTable.GetRowsAfter();
+            if (liRowsAfter >= KI_TABLE_ROWS_PER_PAGE)
             {
-                liRowsMoved = KI_TABLE_ROWS_PER_PAGE;
+                liRowsAfter = KI_TABLE_ROWS_PER_PAGE;
             }
-            mTable.SetHighlight(static_cast<s8>(KI_TABLE_ROWS_PER_PAGE - liRowsMoved));
+            mTable.SetHighlight(static_cast<s8>(KI_TABLE_ROWS_PER_PAGE - liRowsAfter));
         }
 
         meLeaderboardRequestState = E_LEADERBOARD_REQUEST_STATE_WF_TABLE;
@@ -691,8 +698,14 @@ namespace BrnGui
         // hoists the test above the call and so emits GetSelectable(1) once per arm with a
         // different `li r4`; it is one logical call. The vtable slot dispatched is the row's
         // +4 == Selectable slot 1 == SetHighlightable(bool).
-        mFilterToggleGroup.GetSelectable(KI_FILTER_ROW_INDEX)
-            ->SetHighlightable(miMaxIndexes > 1);
+        if (miMaxIndexes <= 1)
+        {
+            mFilterToggleGroup.GetSelectable(KI_FILTER_ROW_INDEX)->SetHighlightable(false);
+        }
+        else
+        {
+            mFilterToggleGroup.GetSelectable(KI_FILTER_ROW_INDEX)->SetHighlightable(true);
+        }
     }
 
     // ================================================================================
@@ -705,26 +718,31 @@ namespace BrnGui
     // ================================================================================
     void OnlineScoreboards::SetupVariations()
     {
-        if (miMaxVariations > 1)
+        if (miMaxVariations <= 1)
+        {
+            mFilterToggleGroup.GetSelectable(KI_FILTER_ROW_VARIATION)->SetActive(false);
+        }
+        else
         {
             // Row vtable +0 == Selectable slot 0 == SetActive(bool).
             mFilterToggleGroup.GetSelectable(KI_FILTER_ROW_VARIATION)->SetActive(true);
 
-            const char* lpacTitle = mbEventLeaderboard
-                                        ? "$HUD_INFO_EVENT"
-                                        : KAPC_FILTER_TITLE_STRINGS[KI_FILTER_ROW_VARIATION];
-
-            mFilterToggleGroup.SetupToggle(KI_FILTER_ROW_VARIATION, miMaxVariations, true,
-                                           lpacTitle, mapcVariations, 0);
+            if (!mbEventLeaderboard)
+            {
+                mFilterToggleGroup.SetupToggle(KI_FILTER_ROW_VARIATION, miMaxVariations, true,
+                                               KAPC_FILTER_TITLE_STRINGS[KI_FILTER_ROW_VARIATION],
+                                               mapcVariations, 0);
+            }
+            else
+            {
+                mFilterToggleGroup.SetupToggle(KI_FILTER_ROW_VARIATION, miMaxVariations, true,
+                                               "$HUD_INFO_EVENT", mapcVariations, 0);
+            }
 
             // Unlike the two rows above, the X360 leaves this HighlightItem out of line
             // (a real `bl` to MenuToggleGroupVarSize<3>::HighlightItem) -- same call either
             // way here.
             mFilterToggleGroup.HighlightItem(KI_FILTER_ROW_VARIATION, miCurrentVariation);
-        }
-        else
-        {
-            mFilterToggleGroup.GetSelectable(KI_FILTER_ROW_VARIATION)->SetActive(false);
         }
     }
 }
@@ -1417,36 +1435,6 @@ namespace BrnGui
             bool mbEventLeaderboard;                                                      // +0x803
         };
 
-        bool IsDebugPrintOn()
-        {
-            return (CgsDev::Message::gxMessageFilterFlags & 1) != 0;
-        }
-
-        // The banner every response handler prints around its list dump.
-        void PrintListBanner(const char* lpacRule, const char* lpacTitle)
-        {
-            if (IsDebugPrintOn()) *CgsDev::Log::gpDebugPrint << "\n\n\n";
-            if (IsDebugPrintOn()) *CgsDev::Log::gpDebugPrint << lpacRule;
-            if (IsDebugPrintOn()) *CgsDev::Log::gpDebugPrint << lpacTitle;
-            if (IsDebugPrintOn()) *CgsDev::Log::gpDebugPrint << lpacRule;
-        }
-
-        void PrintNameList(const char* lpacRule, const char* lpacEntryLabel,
-                           const char (*lpaacNames)[KI_LIST_NAME_LENGTH], s32 liCount)
-        {
-            if (IsDebugPrintOn())
-                *CgsDev::Log::gpDebugPrint << "Number in list : " << liCount << "\n";
-            for (s32 liEntry = 0; liEntry < liCount; ++liEntry)
-            {
-                if (IsDebugPrintOn())
-                {
-                    *CgsDev::Log::gpDebugPrint << lpacEntryLabel << liEntry << "] : "
-                                               << lpaacNames[liEntry] << "\n";
-                }
-            }
-            if (IsDebugPrintOn()) *CgsDev::Log::gpDebugPrint << lpacRule;
-            if (IsDebugPrintOn()) *CgsDev::Log::gpDebugPrint << "\n\n\n";
-        }
     }
 
     // ================================================================================
@@ -1473,36 +1461,38 @@ namespace BrnGui
 
         SetupButtons();
 
-        const char* const lpacRule = "-------------------\n";
-        PrintListBanner(lpacRule, "TABLE DATA RECEIVED\n");
-        if (IsDebugPrintOn())
+        if (CgsDev::Message::gxMessageFilterFlags & 1) *CgsDev::Log::gpDebugPrint << "\n\n\n";
+        if (CgsDev::Message::gxMessageFilterFlags & 1) *CgsDev::Log::gpDebugPrint << "-------------------\n";
+        if (CgsDev::Message::gxMessageFilterFlags & 1) *CgsDev::Log::gpDebugPrint << "TABLE DATA RECEIVED\n";
+        if (CgsDev::Message::gxMessageFilterFlags & 1) *CgsDev::Log::gpDebugPrint << "-------------------\n";
+        if (CgsDev::Message::gxMessageFilterFlags & 1)
             *CgsDev::Log::gpDebugPrint << "Name : " << lpScoreboard->GetTitle() << "\n";
-        if (IsDebugPrintOn())
+        if (CgsDev::Message::gxMessageFilterFlags & 1)
             *CgsDev::Log::gpDebugPrint << "Titles :";
         for (s32 liColumn = 0; liColumn < lpScoreboard->GetNumberOfColumns(); ++liColumn)
         {
-            if (IsDebugPrintOn())
+            if (CgsDev::Message::gxMessageFilterFlags & 1)
                 *CgsDev::Log::gpDebugPrint << "\t\t" << lpScoreboard->GetColumn(liColumn)->GetTitle();
         }
-        if (IsDebugPrintOn())
+        if (CgsDev::Message::gxMessageFilterFlags & 1)
             *CgsDev::Log::gpDebugPrint << "\n";
 
         for (s32 liRow = 0; liRow < lpScoreboard->GetNumberOfRows(); ++liRow)
         {
-            if (IsDebugPrintOn())
+            if (CgsDev::Message::gxMessageFilterFlags & 1)
                 *CgsDev::Log::gpDebugPrint << "Row[" << liRow << "] :";
             const BrnNetwork::ScoreboardRow* lpRow = lpScoreboard->GetRow(liRow);
             for (s32 liColumn = 0; liColumn < lpScoreboard->GetNumberOfColumns(); ++liColumn)
             {
-                if (IsDebugPrintOn())
+                if (CgsDev::Message::gxMessageFilterFlags & 1)
                     *CgsDev::Log::gpDebugPrint << "\t\t" << lpRow->GetData(liColumn);
             }
-            if (IsDebugPrintOn())
+            if (CgsDev::Message::gxMessageFilterFlags & 1)
                 *CgsDev::Log::gpDebugPrint << "\n";
         }
 
-        if (IsDebugPrintOn()) *CgsDev::Log::gpDebugPrint << lpacRule;
-        if (IsDebugPrintOn()) *CgsDev::Log::gpDebugPrint << "\n\n\n";
+        if (CgsDev::Message::gxMessageFilterFlags & 1) *CgsDev::Log::gpDebugPrint << "-------------------\n";
+        if (CgsDev::Message::gxMessageFilterFlags & 1) *CgsDev::Log::gpDebugPrint << "\n\n\n";
     }
 
     // ================================================================================
@@ -1514,12 +1504,23 @@ namespace BrnGui
             static_cast<const GuiEventScoreboardResponseCategoryPayload*>(lpEvent);
 
         miMaxCategories = lpList->miNumCategories;
-        std::memcpy(maacCategories, lpList->maacCategories,
-                    static_cast<size_t>(KI_LIST_NAME_LENGTH * lpList->miNumCategories));
+        CgsCore::MemCpy(maacCategories, lpList->maacCategories,
+                        static_cast<size_t>(KI_LIST_NAME_LENGTH * miMaxCategories));
 
-        const char* const lpacRule = "----------------------\n";
-        PrintListBanner(lpacRule, "CATEGORY LIST RECEIVED\n");
-        PrintNameList(lpacRule, "Category [", maacCategories, miMaxCategories);
+        if (CgsDev::Message::gxMessageFilterFlags & 1) *CgsDev::Log::gpDebugPrint << "\n\n\n";
+        if (CgsDev::Message::gxMessageFilterFlags & 1) *CgsDev::Log::gpDebugPrint << "----------------------\n";
+        if (CgsDev::Message::gxMessageFilterFlags & 1) *CgsDev::Log::gpDebugPrint << "CATEGORY LIST RECEIVED\n";
+        if (CgsDev::Message::gxMessageFilterFlags & 1) *CgsDev::Log::gpDebugPrint << "----------------------\n";
+        if (CgsDev::Message::gxMessageFilterFlags & 1) *CgsDev::Log::gpDebugPrint << "Number in list : " << miMaxCategories << "\n";
+        for (s8 liCounter = 0; liCounter < miMaxCategories; ++liCounter)
+        {
+            if (CgsDev::Message::gxMessageFilterFlags & 1)
+            {
+                *CgsDev::Log::gpDebugPrint << "Category [" << liCounter << "] : " << maacCategories[liCounter] << "\n";
+            }
+        }
+        if (CgsDev::Message::gxMessageFilterFlags & 1) *CgsDev::Log::gpDebugPrint << "----------------------\n";
+        if (CgsDev::Message::gxMessageFilterFlags & 1) *CgsDev::Log::gpDebugPrint << "\n\n\n";
 
         SetupCategories();
     }
@@ -1533,14 +1534,25 @@ namespace BrnGui
             static_cast<const GuiEventScoreboardResponseIndexPayload*>(lpEvent);
 
         miMaxIndexes = lpList->miNumIndexes;
-        std::memcpy(maacIndexes, lpList->maacIndexes,
-                    static_cast<size_t>(KI_LIST_NAME_LENGTH * lpList->miNumIndexes));
+        CgsCore::MemCpy(maacIndexes, lpList->maacIndexes,
+                        static_cast<size_t>(KI_LIST_NAME_LENGTH * miMaxIndexes));
         if (miCurrentIndex >= miMaxIndexes)
             miCurrentIndex = 0;
 
-        const char* const lpacRule = "-------------------\n";
-        PrintListBanner(lpacRule, "INDEX LIST RECEIVED\n");
-        PrintNameList(lpacRule, "Index [", maacIndexes, miMaxIndexes);
+        if (CgsDev::Message::gxMessageFilterFlags & 1) *CgsDev::Log::gpDebugPrint << "\n\n\n";
+        if (CgsDev::Message::gxMessageFilterFlags & 1) *CgsDev::Log::gpDebugPrint << "-------------------\n";
+        if (CgsDev::Message::gxMessageFilterFlags & 1) *CgsDev::Log::gpDebugPrint << "INDEX LIST RECEIVED\n";
+        if (CgsDev::Message::gxMessageFilterFlags & 1) *CgsDev::Log::gpDebugPrint << "-------------------\n";
+        if (CgsDev::Message::gxMessageFilterFlags & 1) *CgsDev::Log::gpDebugPrint << "Number in list : " << miMaxIndexes << "\n";
+        for (s8 liCounter = 0; liCounter < miMaxIndexes; ++liCounter)
+        {
+            if (CgsDev::Message::gxMessageFilterFlags & 1)
+            {
+                *CgsDev::Log::gpDebugPrint << "Index [" << liCounter << "] : " << maacIndexes[liCounter] << "\n";
+            }
+        }
+        if (CgsDev::Message::gxMessageFilterFlags & 1) *CgsDev::Log::gpDebugPrint << "-------------------\n";
+        if (CgsDev::Message::gxMessageFilterFlags & 1) *CgsDev::Log::gpDebugPrint << "\n\n\n";
 
         SetupIndexes();
     }
@@ -1566,17 +1578,15 @@ namespace BrnGui
                 CGS_ASSERT_AT(maiAlphabeticalRoadIndex[liRoadIndex] < KI_MAX_VARIATIONS,
                            "maiAlphabeticalRoadIndex[ liRoadIndex ] < GuiEventScoreboardResponseVariationEvent::KI_MAX_VARIATIONS", CGS_ARTIST_FILE, 1270);
 
-                const char* lpacRoad = lpList->maacVariations[maiAlphabeticalRoadIndex[liRoadIndex]];
-                // The console's checked string copy: assert the name fits, then copy it.
-                CGS_ASSERT(std::strlen(lpacRoad) < static_cast<size_t>(KI_LIST_NAME_LENGTH),
-                           "String is too long");
-                std::strcpy(maacVariations[liRoadIndex], lpacRoad);
+                // The header-inline checked copy, streamed assert and all (CgsStringUtils.h:65).
+                CgsCore::StrCpy(maacVariations[liRoadIndex], KI_LIST_NAME_LENGTH,
+                                lpList->maacVariations[maiAlphabeticalRoadIndex[liRoadIndex]]);
             }
         }
         else
         {
-            std::memcpy(maacVariations, lpList->maacVariations,
-                        static_cast<size_t>(KI_LIST_NAME_LENGTH * lpList->miNumVariations));
+            CgsCore::MemCpy(maacVariations, lpList->maacVariations,
+                            static_cast<size_t>(KI_LIST_NAME_LENGTH * miMaxVariations));
         }
 
         mbPerRoadLeaderboard = lpList->mbPerRoadLeaderboard;
@@ -1584,9 +1594,20 @@ namespace BrnGui
         if (miCurrentVariation >= miMaxVariations)
             miCurrentVariation = 0;
 
-        const char* const lpacRule = "-----------------------\n";
-        PrintListBanner(lpacRule, "VARIATION LIST RECEIVED\n");
-        PrintNameList(lpacRule, "Variation [", maacVariations, miMaxVariations);
+        if (CgsDev::Message::gxMessageFilterFlags & 1) *CgsDev::Log::gpDebugPrint << "\n\n\n";
+        if (CgsDev::Message::gxMessageFilterFlags & 1) *CgsDev::Log::gpDebugPrint << "-----------------------\n";
+        if (CgsDev::Message::gxMessageFilterFlags & 1) *CgsDev::Log::gpDebugPrint << "VARIATION LIST RECEIVED\n";
+        if (CgsDev::Message::gxMessageFilterFlags & 1) *CgsDev::Log::gpDebugPrint << "-----------------------\n";
+        if (CgsDev::Message::gxMessageFilterFlags & 1) *CgsDev::Log::gpDebugPrint << "Number in list : " << miMaxVariations << "\n";
+        for (s8 liCounter = 0; liCounter < miMaxVariations; ++liCounter)
+        {
+            if (CgsDev::Message::gxMessageFilterFlags & 1)
+            {
+                *CgsDev::Log::gpDebugPrint << "Variation [" << liCounter << "] : " << maacVariations[liCounter] << "\n";
+            }
+        }
+        if (CgsDev::Message::gxMessageFilterFlags & 1) *CgsDev::Log::gpDebugPrint << "-----------------------\n";
+        if (CgsDev::Message::gxMessageFilterFlags & 1) *CgsDev::Log::gpDebugPrint << "\n\n\n";
 
         SetupVariations();
     }

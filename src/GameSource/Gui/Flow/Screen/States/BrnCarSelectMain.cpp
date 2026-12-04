@@ -614,41 +614,35 @@ namespace BrnGui
         const GuiEventLeftGamePayload* lpPayload =
             reinterpret_cast<const GuiEventLeftGamePayload*>(lpLeftGameEvent);
 
+        GuiOverlayRequest lGameDeletedOverlayRequest;   // DWARF cpp:734, function scope
+
         if (lpPayload->miReason == KI_LEFT_GAME_REASON_LOBBY_DELETED)
         {
-            GuiOverlayRequest lWire;
-            lWire.Construct("CNLobbyDlted");
+            lGameDeletedOverlayRequest.Construct("CNLobbyDlted");
 
-            mpStateInterface->OutputGuiEvent(lWire);
+            mpStateInterface->OutputGuiEvent(lGameDeletedOverlayRequest);
         }
         else if (lpPayload->miReason == KI_LEFT_GAME_REASON_KICKED)
         {
             // Tear down the two outstanding "are you sure you want to leave" questions
             // before the kick overlay goes up.
             {
-                GuiOverlayWaitFinishRequest lWaitGame;
-                lWaitGame.Construct("CNOnlLvGmQn");
-                mpStateInterface->OutputGuiEvent(lWaitGame);
-            }
-            {
-                GuiOverlayWaitFinishRequest lWaitChat;
-                lWaitChat.Construct("CNOnlLvChaQn");
-                mpStateInterface->OutputGuiEvent(lWaitChat);
+                GuiOverlayWaitFinishRequest lLeaveGameQuestionFinishEvent;   // DWARF cpp:753
+                lLeaveGameQuestionFinishEvent.Construct("CNOnlLvGmQn");
+                mpStateInterface->OutputGuiEvent(lLeaveGameQuestionFinishEvent);
+                lLeaveGameQuestionFinishEvent.Construct("CNOnlLvChaQn");
+                mpStateInterface->OutputGuiEvent(lLeaveGameQuestionFinishEvent);
             }
 
-            // cpp:780 -- SIGNED bound check (asm: blt on 0 then blt on 5). The X360 streams
-            // "Invalid kick reason of " << miKickReason << "\n" into the assert buffer;
-            // collapsed to the static text per project policy (the streamed value is the
-            // kick reason below).
-            CGS_ASSERT(lpPayload->miKickReason >= 0 && lpPayload->miKickReason < KI_KICK_REASON_COUNT,
-                       "Invalid kick reason of ");
+            // cpp:780 -- SIGNED bound check (asm: blt on 0 then blt on 5), the message streamed with the value.
+            CGS_ASSERT_STREAM_AT(lpPayload->miKickReason >= 0 && lpPayload->miKickReason < KI_KICK_REASON_COUNT,
+                                 "Invalid kick reason of " << lpPayload->miKickReason << "\n", CGS_ARTIST_FILE, 780);
 
-            GuiOverlayRequest lWire;
-            lWire.Construct(KAPC_KICK_REASON_OVERLAYS[lpPayload->miKickReason]);
+            lGameDeletedOverlayRequest.Construct(KAPC_KICK_REASON_OVERLAYS[lpPayload->miKickReason]);
 
             // The X360 calls the out-of-line OutputGuiEvent<GuiOverlayRequest>
             // instantiation here; it queues exactly this record on channel 40.
-            mpStateInterface->OutputGuiEvent(lWire);
+            mpStateInterface->OutputGuiEvent(lGameDeletedOverlayRequest);
         }
 
         if (CgsDev::Message::gxMessageFilterFlags & 1)
