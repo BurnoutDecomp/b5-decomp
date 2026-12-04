@@ -9,6 +9,7 @@
 // LegacySrc rwmath 1.02.00 ps3/ppu/scalar_operation_platform_inline.h:6: the platform scalar header
 // brings in the VecFloat operator set.
 #include "SDKs/EATech/include/rw/math/vpu/vec_float_operation.h"
+#include "rw/math/fpu/constants.h"   // rw::math::fpu::EPSILON (IsZero's default tolerance)
 #include <ppcintrinsics.h>
 
 namespace rw
@@ -38,6 +39,21 @@ namespace vpu
     inline float Abs<float>(const float& a)
     {
         return static_cast<float>(__fabs(a));
+    }
+
+    // DecFIGS vpu/detail/ps3/ppu/scalar_operation_platform_inline.h: IsZero(VecFloat, VecFloat tolerance = VecFloat(EPSILON)),
+    // true when |a| is not above the tolerance in the broadcast lane. The sign bit is cleared with Abs (vspltisw -1, vslw,
+    // vandc), the lanes are compared (vcmpgtfp) and the four compare words are packed into one word by a vperm whose
+    // control {0x0004080C x4} and result share ONE 16-byte stack slot, read back as a signed int and tested against zero
+    // (stw x4, lvx128, vperm, stvx128, lwz, cmpwi): ARTIST Engine::GetMaxWheelAngularVelocity 0x825BFDB0..0x825BFE30,
+    // whose assert tests !IsZero(gearRatio * differential) against stru_8208F620 (2^-23 == EPSILON).
+    inline bool IsZero(VecFloat::InParam a, VecFloat::InParam tolerance = VecFloat(::rw::math::fpu::EPSILON))
+    {
+        const VectorIntrinsic lCompare = __vcmpgtfp(Abs(a).mV, tolerance.mV);
+        __declspec(align(16)) int lacBuffer[4] = { 0x0004080C, 0x0004080C, 0x0004080C, 0x0004080C };
+        const VectorIntrinsic lPacked = __vperm(lCompare, lCompare, __lvx(lacBuffer, 0));
+        __stvx(lPacked, lacBuffer, 0);
+        return lacBuffer[0] == 0;
     }
 }
 }
