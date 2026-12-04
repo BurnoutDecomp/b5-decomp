@@ -34,6 +34,7 @@
 //                                                   inlined into UpdateSurfaceRumble on the X360
 // ============================================================================
 
+#include <float.h>   // FLT_EPSILON
 #include "GameSource/GameState/RumbleManager/BrnRumbleManager.h"
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/BrnSimpleVehiclePhysics.h" // BrnPhysics::Vehicle::EVehicleDrivenWheel
 #include "GameSource/World/BrnEntityTypes.h"                                           // BrnWorld::E_ENTITYTYPE_WORLD (UpdateImpacts' world-contact scale)
@@ -54,14 +55,14 @@ namespace BrnGameState
     // UpdateImpacts has NO minimum-strength or separation-time gate -- see its body).
     // ------------------------------------------------------------------------
 
-    // DWARF :48; the PS3 names the load `_ZN12BrnGameState28KF_RUMBLE_IMPACT_WORLD_SCALEE` (0x24866C).
-    // X360 .rdata 0x8202ADF8 = 0x3DCCCCCD (the `lvlx` + `vspltw` at 0x823794AC).
-    const f32 KF_RUMBLE_IMPACT_WORLD_SCALE = 0.1f;
     // DWARF :45 / :46. X360 .rdata 0x8202ADF0 = 0x37A7C5AC (2e-5, `lfs f13, 0(r27)` 0x82379518,
     // scales the LOW-frequency envelope) and 0x8202ADF4 = 0x3A83126F (0.001, `lfs f0, 4(r27)`
     // 0x82379510, scales the HIGH-frequency envelope). Declaration order and address order agree.
     const f32 KF_RUMBLE_IMPACT_SCALE_LOW  = 0.00002f;
     const f32 KF_RUMBLE_IMPACT_SCALE_HIGH = 0.001f;
+    // DWARF :48, defined after LOW and HIGH as ARTIST's .rdata orders them (0x8202ADF8 = 0x3DCCCCCD, the `lvlx` +
+    // `vspltw` at 0x823794AC); the PS3 names the load `_ZN12BrnGameState28KF_RUMBLE_IMPACT_WORLD_SCALEE` (0x24866C).
+    const f32 KF_RUMBLE_IMPACT_WORLD_SCALE = 0.1f;
     // DWARF :50..:53, the `li r4, <prio>` immediates at every PlayJolt / AddEventSafe site.
     const s32 KN_RUMBLE_IMPACT_PRIORITY         = 1000;   // 0x3E8 @0x823795A4
     const s32 KN_RUMBLE_VEHICLE_IMPACT_PRIORITY = 1001;   // 0x3E9 @0x823796DC
@@ -93,13 +94,11 @@ namespace BrnGameState
     static const u32 KU_SURFACE_ID_SHIFT = 4;
     static const u32 KU_SURFACE_ID_MASK  = 0x3F;
 
-    // unk_82029BA4 (x360rd 0x34000000 == FLT_EPSILON), the splat the surface-list sanity check's
-    // `vcmpgtfp.` compares each |lane| of surface 1's DebugRenderColor against (0x82378B98..0x82378BA8).
-    static const f32 KF_SURFACE_COLOUR_EPSILON = 1.1920929e-07f;
-
-    // flt_82001C98 (1.0f): the floor of UpdateSurfaceRumble's speed band (`fsel f11, f9, f11, f30`
-    // with f30 = 1.0, @0x82378F9C / 0x82379308) -- Max(Max - Min, 1.0).
-    static const f32 KF_MIN_SPEED_BAND = 1.0f;
+    // The splat of the surface-list sanity check (unk_82029BA4 = 0x34000000 == FLT_EPSILON, <float.h>): the
+    // `vcmpgtfp.` compares each |lane| of surface 1's DebugRenderColor against it (0x82378B98..0x82378BA8).
+    // flt_82001C98 (1.0f) is the floor of UpdateSurfaceRumble's speed band (`fsel f11, f9, f11, f30` with
+    // f30 = 1.0, @0x82378F9C / 0x82379308) -- Max(Max - Min, 1.0). Neither is a DWARF const of this CU
+    // (BrnRumbleManager.cpp:30..53) and ARTIST's unity .rdata holds no word for either: both are literals.
 
     // ------------------------------------------------------------------------
     // @ 0x82378A70 -- BrnGameState::RumbleManager::Construct()
@@ -358,10 +357,10 @@ namespace BrnGameState
             Attrib::Gen::surface lSampleSurface(
                 const_cast<Attrib::Collection*>(static_cast<Attrib::RefSpec*>(lpSampleSurfaceRef)->GetCollection()), 0);
             const f32 (&lSampleColour)[4] = lSampleSurface.DebugRenderColor();
-            const bool lbSampleColourIsZero = !(rw::math::fpu::Abs(lSampleColour[0]) > KF_SURFACE_COLOUR_EPSILON)
-                                           && !(rw::math::fpu::Abs(lSampleColour[1]) > KF_SURFACE_COLOUR_EPSILON)
-                                           && !(rw::math::fpu::Abs(lSampleColour[2]) > KF_SURFACE_COLOUR_EPSILON)
-                                           && !(rw::math::fpu::Abs(lSampleColour[3]) > KF_SURFACE_COLOUR_EPSILON);
+            const bool lbSampleColourIsZero = !(rw::math::fpu::Abs(lSampleColour[0]) > FLT_EPSILON)
+                                           && !(rw::math::fpu::Abs(lSampleColour[1]) > FLT_EPSILON)
+                                           && !(rw::math::fpu::Abs(lSampleColour[2]) > FLT_EPSILON)
+                                           && !(rw::math::fpu::Abs(lSampleColour[3]) > FLT_EPSILON);
             CGS_ASSERT(!lbSampleColourIsZero, "Surface list appears to be corrupt");   // :376
         }
 
@@ -453,7 +452,7 @@ namespace BrnGameState
 
                     const f32 lfSpeed           = rw::math::fpu::Abs(lpRaceCarState->mfSpeedMPH);
                     const f32 lfSpeedDifference = rw::math::fpu::Max(lRumbleSurface.MaxSpeedForRumble()
-                                                                     - lRumbleSurface.MinSpeedForRumble(), KF_MIN_SPEED_BAND);
+                                                                     - lRumbleSurface.MinSpeedForRumble(), 1.0f);
                     const f32 lfVolume = (rw::math::fpu::Clamp(lfSpeed, lRumbleSurface.MinSpeedForRumble(),
                                                                lRumbleSurface.MaxSpeedForRumble())
                                           - lRumbleSurface.MinSpeedForRumble()) / lfSpeedDifference;
@@ -519,7 +518,7 @@ namespace BrnGameState
 
                         const f32 lfSpeed           = rw::math::fpu::Abs(lpRaceCarState->mfSpeedMPH);
                         const f32 lfSpeedDifference = rw::math::fpu::Max(lRumbleSurface.MaxSpeedForRumble()
-                                                                         - lRumbleSurface.MinSpeedForRumble(), KF_MIN_SPEED_BAND);
+                                                                         - lRumbleSurface.MinSpeedForRumble(), 1.0f);
                         const f32 lfVolume = (rw::math::fpu::Clamp(lfSpeed, lRumbleSurface.MinSpeedForRumble(),
                                                                    lRumbleSurface.MaxSpeedForRumble())
                                               - lRumbleSurface.MinSpeedForRumble()) / lfSpeedDifference;

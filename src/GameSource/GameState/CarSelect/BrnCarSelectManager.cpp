@@ -40,32 +40,21 @@ namespace BrnGameState
 #define KAC_SPAWNLOC_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\sharedclasses\\trigger\\BrnSpawnLocation.h"
 #define KAC_BRNPROFILE_FILE "..\\..\\..\\GameSource\\GameState/Progression/BrnProfile.h"
 
-// flt_82029BB8 == 0.85: the deform DEBUG_UnlockCarsForTesting stamps onto a force-unlocked trophy car.
-static const f32 KF_DEBUG_TROPHY_CAR_DEFORM = 0.85f;
-
 // ----------------------------------------------------------------------------
-// X360-baked tuning constants (the float rodata the bodies compare against). The DWARF declares the
-// named class-scope KF_* statics at BrnCarSelectManager.cpp:30-41; only the immediates the
-// reconstructed bodies use are recovered, named by their X360 rodata address + meaning.
-//   flt_82001CC0 ==  0.0 : the timer-reset value, written as the literal 0.0f (no DWARF constant;
-//                          a named const changes the XDK's CSE, UpdateUnlockState 0x82398BF4).
-//   flt_82001D9C ==  2.0 : KF_CARSELECT_TRANSITION_IN_MIN_TIME_NO_CARS      (Update case 1, no unlock cars).
-//   flt_820095C0 ==  6.0 : KF_CARSELECT_TRANSITION_IN_MIN_TIME_WITH_CARS    (Update case 1, has unlock cars).
-//   flt_82001DA0 ==  0.5 : KF_CARSELECT_TRANSITION_IN_REQUEST_STREAMING     (Update case 1 stream-kick).
-//   flt_8202AE2C ==  7.0 : KF_CARSELECT_UNLOCK_MIN_TIME                     (unlock sequence min hold).
-//   flt_82001C98 ==  1.0 : KF_CARSELECT_DELAY_BEFORE_CHANGE_CAR             (UpdateRequestCarChange).
-//   flt_82029BB8 == 0.85 : KF_LIVERYSELECT_DELAY_BEFORE_CHANGE_CAR / start-of-game deform amount.
-//   flt_82029F18 ==  1.5 : KF_CARSELECT_CHANGE_CAR_TELEPORT_DELAY           (UpdateRequestCarChange).
-//   flt_820037C8 == -1.0 : the "no unlock target" deform sentinel (EnterJunkyardAtStartOfGame).
+// The file-scope tunables, in DWARF order (BrnCarSelectManager.cpp:30..:41; the dump prints no `extern`, so each
+// has internal linkage). ARTIST's unity .rdata holds one word per const, in this order (0x8202AE10: 6.0, 2.0, 0.5,
+// 1.5, 0.85, 1.0, 2.0, 7.0). The bodies load an equal value from the first word of that value in the TU's .rdata
+// (1.5 and 0.85 from 0x82029F18 / 0x82029BB8, 2.0 / 0.5 / 1.0 from the shared pool), so the named consts are what
+// the source names, never what the code loads. Only UNLOCK_MIN_TIME's own word is loaded (0x8202AE2C).
 // ----------------------------------------------------------------------------
-static const f32 KF_TRANSITION_IN_MIN_TIME_NO_CARS     =  2.0f;  // flt_82001D9C
-static const f32 KF_TRANSITION_IN_MIN_TIME_WITH_CARS   =  6.0f;  // flt_820095C0
-static const f32 KF_TRANSITION_IN_REQUEST_STREAMING    =  0.5f;  // flt_82001DA0
-static const f32 KF_CARSELECT_UNLOCK_MIN_TIME          =  7.0f;  // flt_8202AE2C
-static const f32 KF_CARSELECT_DELAY_BEFORE_CHANGE_CAR  =  1.0f;  // flt_82001C98
-static const f32 KF_LIVERYSELECT_DELAY_BEFORE_CHANGE   =  0.85f; // flt_82029BB8
-static const f32 KF_CARSELECT_CHANGE_CAR_TELEPORT_DELAY=  1.5f;  // flt_82029F18
-static const f32 KF_STARTOFGAME_DEFORM_SENTINEL        = -1.0f;  // flt_820037C8
+static const f32 KF_CARSELECT_TRANSITION_IN_MIN_TIME_WITH_CARS = 6.0f;    // :30
+static const f32 KF_CARSELECT_TRANSITION_IN_MIN_TIME_NO_CARS   = 2.0f;    // :31
+static const f32 KF_CARSELECT_TRANSITION_IN_REQUEST_STREAMING  = 0.5f;    // :33  (unreferenced: Update compares the literal, below)
+static const f32 KF_CARSELECT_DELAY_BEFORE_CHANGE_CAR          = 1.5f;    // :35  (UpdateRequestCarChangeState, car select)
+static const f32 KF_LIVERYSELECT_DELAY_BEFORE_CHANGE_CAR       = 0.85f;   // :36  (UpdateRequestCarChangeState, livery select)
+static const f32 KF_CARSELECT_CHANGE_CAR_TELEPORT_DELAY        = 1.0f;    // :37  (UpdateChangeCarState)
+static const f32 KF_CARSELECT_WAIT_FOR_AUDIO_MIN_TIME          = 2.0f;    // :39  (StreamingFinished's exit wait)
+static const f32 KF_CARSELECT_UNLOCK_MIN_TIME                  = 7.0f;    // :41  0x8202AE2C
 // (The file-local EGameAction id list is retired: the posts name the DWARF action types, whose mseType
 // is the X360 id; BrnGameActions.h.)
 
@@ -287,7 +276,7 @@ void CarSelectManager::Update(GameStateModuleIO::GameActionQueue* lpActionQueue,
         {
             if (mbTransitionInRequestStreaming)
             {
-                if (lfTimer >= 0.5f)   // KF_CARSELECT_TRANSITION_IN_REQUEST_STREAMING: ARTIST loads the pooled 0.5 (0x82001DA0)
+                if (lfTimer >= 0.5f)   // KF_CARSELECT_TRANSITION_IN_REQUEST_STREAMING: ARTIST loads the pooled 0.5 (0x82001DA0); naming the const here makes the standalone object load its own word (Update 90.3)
                 {
                     RequestStreamingForUnlock(lpActionQueue);
                     mbTransitionInRequestStreaming = false;
@@ -298,9 +287,9 @@ void CarSelectManager::Update(GameStateModuleIO::GameActionQueue* lpActionQueue,
                 // DWARF cpp:97.
                 bool lbMinTransitionTimeElapsed;
                 if (muUnlockCount == 0)
-                    lbMinTransitionTimeElapsed = lfTimer >= KF_TRANSITION_IN_MIN_TIME_NO_CARS;     // 2.0
+                    lbMinTransitionTimeElapsed = lfTimer >= KF_CARSELECT_TRANSITION_IN_MIN_TIME_NO_CARS;
                 else
-                    lbMinTransitionTimeElapsed = lfTimer >= KF_TRANSITION_IN_MIN_TIME_WITH_CARS;   // 6.0
+                    lbMinTransitionTimeElapsed = lfTimer >= KF_CARSELECT_TRANSITION_IN_MIN_TIME_WITH_CARS;
                 if (lbMinTransitionTimeElapsed && !mbWaitingForStreaming)
                     EndTransitionInState(lpActionQueue);
             }
@@ -825,9 +814,9 @@ void CarSelectManager::UpdateRequestCarChangeState(GameStateModuleIO::GameAction
     }
 
     // The wait gate: in livery-select (mbInCarModScreen) only the 0.85 floor applies; otherwise the
-    // 1.5 / 0.85 two-stage gate from the X360 (KF_CARSELECT_CHANGE_CAR_TELEPORT_DELAY == 1.5).
-    if ((!mbInCarModScreen && mfStateTimer >= KF_CARSELECT_CHANGE_CAR_TELEPORT_DELAY) ||
-        (mbInCarModScreen && mfStateTimer >= KF_LIVERYSELECT_DELAY_BEFORE_CHANGE))
+    // car-select delay (1.5), ARTIST 0x82387BCC / 0x82387BE4.
+    if ((!mbInCarModScreen && mfStateTimer >= KF_CARSELECT_DELAY_BEFORE_CHANGE_CAR) ||
+        (mbInCarModScreen && mfStateTimer >= KF_LIVERYSELECT_DELAY_BEFORE_CHANGE_CAR))
     {
         if (!mbInCarModScreen)
             meLastSpawnLocationType = (meLastSpawnLocationType == 1) ? 2 : 1;   // X360 (==1)+1
@@ -879,7 +868,7 @@ void CarSelectManager::UpdateChangeCarState(GameStateModuleIO::GameActionQueue* 
     // the cpp:699 drop-in local), i.e. the test is `!=`.
     if (meState == E_STATE_STARTING_CHANGING_CAR)   // 7
     {
-        if (mfStateTimer >= KF_CARSELECT_DELAY_BEFORE_CHANGE_CAR)   // >= 1.0
+        if (mfStateTimer >= KF_CARSELECT_CHANGE_CAR_TELEPORT_DELAY)   // >= 1.0
         {
             if (mpGameStateModule->GetActivePlayerCarId() != mDesiredCarId)
             {
@@ -1193,15 +1182,15 @@ void CarSelectManager::ReallyEnterJunkyardAtStartOfGame(GameStateModuleIO::GameA
 
     UpdateCarColour(mStartCarId, lpActionQueue);
 
-    // DWARF cpp:1640: a brand-new profile's start car is handed out pre-deformed (0.85 read from
-    // the same constant as the livery-select delay, 0x82029BB8).
+    // DWARF cpp:1640: a brand-new profile's start car is handed out pre-deformed (the 0.85 ARTIST loads at
+    // 0x82029BB8, the first 0.85 word of the unity .rdata).
     GameStateModuleIO::JunkYardDriveThruOnGameStartAction lGameAction;
     if (mpProgressionManager->GetProfile()->GetIsNewProfile())
     {
         BrnProgression::CarData* lpCarData = mpProgressionManager->GetProfile()->FindCar(mStartCarId);
         CGS_ASSERT_AT(lpCarData, "lpCarData", KAC_CSM_FILE, 1646);
         lGameAction.mbNewProfile = true;
-        lpCarData->SetUnlockDeformationAmount(KF_LIVERYSELECT_DELAY_BEFORE_CHANGE);
+        lpCarData->SetUnlockDeformationAmount(0.85f);
     }
     else
     {
@@ -1700,8 +1689,8 @@ void CarSelectManager::StreamingFinished(CgsID lActiveCarZeroId, GameStateModule
 
         mbWaitingForStreaming = false;   // X360 *(this + 0x58) = 0
 
-        // The exit waits for the audio: 2.0 is the pooled literal ARTIST loads (0x82001D9C).
-        if (meState == E_STATE_EXITING && mfStateTimer >= 2.0f)
+        // The exit waits for the audio (ARTIST loads the shared 2.0 word, 0x82001D9C).
+        if (meState == E_STATE_EXITING && mfStateTimer >= KF_CARSELECT_WAIT_FOR_AUDIO_MIN_TIME)
         {
             // DWARF cpp:178.
             GameStateModuleIO::CarSelectWaitingForAudioAction lWaitingForAudioAction;
@@ -2007,7 +1996,7 @@ void CarSelectManager::DEBUG_UnlockCarsForTesting()
                 const s32 leUnlockType = (lucPass != 0) ? 3 : 0;
                 BrnProgression::CarData* lpNewCar = mpProgressionManager->AddCar(lCarId, leUnlockType);
                 if (lucPass != 0)
-                    lpNewCar->SetUnlockDeformationAmount(KF_DEBUG_TROPHY_CAR_DEFORM);   // CarData +0x0C = 0.85
+                    lpNewCar->SetUnlockDeformationAmount(0.85f);   // CarData +0x0C = 0.85
                 ++luAddedThisPass;
             }
             else if (!lpOwned->WasUnlockSequenceAlreadyShown())   // X360 *(lpOwned + 0x0A) == 0 (not hidden)

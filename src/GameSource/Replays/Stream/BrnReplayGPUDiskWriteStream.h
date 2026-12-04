@@ -102,9 +102,9 @@ namespace BrnReplays
             s32                 miSecondaryLocalIndex; // [1] owning secondary local-block index
             s32                 miTertiaryLocalIndex;  // [2] owning tertiary local-block index
             s32                 miOffset;              // [3] on-disk byte offset (a2 in AddBlock)
-            s32                 miStatus;              // [4] KI_STATUS_*
+            u32                 miStatus;              // [4] KI_STATUS_* (unsigned: ARTIST tests it with cmplwi, SubmitWriteRequest 0x8264D6C4 / 0x8264D71C)
             u8                  maFrunk[4];            // [5] cached "frk\0" frunk magic
-            s32                 miSecondPass;          // [6] flag: 1 sec->ter copy, 0 prim->sec
+            s8                  miSecondPass;          // [6] flag: 1 sec->ter copy, 0 prim->sec (a signed byte: ARTIST Dispatch loads it with lbz / extsb and decrements it with stb, 0x8265C6F4 / 0x8265C704)
             GPUDiskWriteStream* mpStream;              // [7] owner (set in Construct)
         };
 
@@ -136,7 +136,7 @@ namespace BrnReplays
         void Dispatch();
 
         // Decide whether to submit the next disk write or the close request.
-        s32 Service();
+        void Service();
 
         // ---- async device-op completion callbacks (free statics; the context is the stream) ----
         // One write-complete, one close-complete. They validate and forward to
@@ -146,14 +146,14 @@ namespace BrnReplays
 
     private:
         // Write-op completion handler: free the just-written tertiary block.
-        s32 OnWrite(s32 liResult, CgsFileSystem::Handle lHandle, u64 luSize, void* lpBlock);
+        void OnWrite(s32 liResult, CgsFileSystem::Handle lHandle, u64 luSize, void* lpBlock);
         // Close-op completion handler: settle the close state.
-        s32 OnClose(s32 liResult, void* lpStream);
+        void OnClose(s32 liResult, CgsFileSystem::Handle lHandle, u64 luSize, void* lpContext);
 
         // If a tertiary block is ready, issue its async disk Write.
-        s32 SubmitWriteRequest();
+        bool SubmitWriteRequest();
         // Issue the async disk Close on mHandle.
-        s32 SubmitCloseRequest();
+        bool SubmitCloseRequest();
 
         // ---- instance layout (console field order; see the header comment) ----
         // Three rings first (primary +0x0, secondary +0x180, tertiary +0x780).
@@ -175,6 +175,9 @@ namespace BrnReplays
         // FLAG: the bounce-buffer pair is installed by the stream's open/init path, which is
         // not reconstructed; it stays as the zero-initialised storage gives it. The pipeline's
         // three backing stores never overlap, so the copy job never takes the bounce path.
+        // ARTIST's Dispatch addresses the parameter block at +0x2130 (0x8265C8C4 `addi r23,r31,0x2130`); the 24 bytes
+        // before it (+0x2118..+0x212F) hold members no recovered function reads, so they stay opaque padding.
+        u8          maUnreadBlock[0x18];   // +0x2118
         CgsMemory::RelocationParams mRelocatorParams;   // +0x2130..+0x213C
 
         // The embedded copy engine + its op buffer. Construct runs the relocator's own
@@ -196,22 +199,33 @@ namespace BrnReplays
         char        macFileName[256];      // +0x31A0  the stream file name (for asserts)
         s32         maGlobalBlockFreeList[KI_NUM_GLOBAL_BLOCKS]; // +0x32A0
 
-        s32         miBlocksInPrimary;     // +0x35A0
-        s32         miBlocksInSecondary;   // +0x35A4
-        s32         miBlocksInTertiary;    // +0x35A8
-        s32         miGlobalBlocksUsed;    // +0x35AC
-        s32         miGlobalBlocksFree;    // +0x35B0
-        s32         miPrimaryWriteIndex;   // +0x35B4
-        s32         miSecondaryReadIndex;  // +0x35B8
-        s32         miSecondaryWriteIndex; // +0x35BC
-        s32         miTertiaryReadIndex;   // +0x35C0
-        s32         miTertiaryWriteIndex;  // +0x35C4
-        s32         miWriteSubmitIndex;    // +0x35C8
-        bool        mbClosePending;        // +0x35CC (1 byte on the console too)
-        s32         miState;               // +0x35D0  KI_STATE_*
-        s32         miPrimaryInFlight;     // +0x35D4
-        s32         miSecondaryInFlight;   // +0x35D8
-        s32         miPendingOps;          // +0x35DC
+        // The whole counter / index / state block below is volatile. The sibling DiskWriteStream declares its
+        // counterparts volatile (DWARF BrnReplayDiskWriteStream.h: miInputBlock :89, miOutputBlock :92,
+        // mbWaitingToClose :95, miBlocksUsed :98, meStatus :101, miPendingOperationCount :104), and ARTIST's
+        // GPUDiskWriteStream bodies read and write each of these members with its own lwz/stw per statement
+        // (Service 0x82659748, OnWrite 0x826597E0, OnClose 0x82650848, Dispatch 0x8265C648). The member names
+        // are inferred from that role, not from DWARF.
+        volatile s32 miBlocksInPrimary;    // +0x35A0
+        volatile s32 miBlocksInSecondary;  // +0x35A4
+        volatile s32 miBlocksInTertiary;   // +0x35A8
+        // The two global-block counters are volatile: the sibling DiskWriteStream's block counter is
+        // `int32_t volatile miBlocksUsed` (DWARF BrnReplayDiskWriteStream.h:145), and ARTIST treats both counters as
+        // such: AllocateGlobalBlock 0x8264B2F8 reloads miGlobalBlocksFree after storing it (lwz 0x35B0 at
+        // 0x8264B350 before the free-list read) and FreeGlobalBlock 0x8264B378 runs each counter's
+        // lwz / addi / stw as its own statement. The member names stay inferred.
+        volatile s32 miGlobalBlocksUsed;   // +0x35AC
+        volatile s32 miGlobalBlocksFree;   // +0x35B0
+        volatile s32 miPrimaryWriteIndex;  // +0x35B4
+        volatile s32 miSecondaryReadIndex; // +0x35B8
+        volatile s32 miSecondaryWriteIndex;// +0x35BC
+        volatile s32 miTertiaryReadIndex;  // +0x35C0
+        volatile s32 miTertiaryWriteIndex; // +0x35C4
+        volatile s32 miWriteSubmitIndex;   // +0x35C8
+        volatile bool mbClosePending;      // +0x35CC (1 byte on the console too)
+        volatile s32 miState;              // +0x35D0  KI_STATE_*
+        volatile s32 miPrimaryInFlight;    // +0x35D4
+        volatile s32 miSecondaryInFlight;  // +0x35D8
+        volatile s32 miPendingOps;         // +0x35DC
         // The compound device file handle {device, device-private handle}. The console packed
         // the pair into the two words at +0x35E0; here it is the typed value itself.
         CgsFileSystem::Handle mHandle;     // +0x35E0  device file handle

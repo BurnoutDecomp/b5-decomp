@@ -282,6 +282,14 @@ private:
     s32 miCurrentTriggerIndex;
     s32 miCurrentNoOfRoundRobinPasses;
 
+    // DWARF BrnTriggerQueryManager.h:199..:202, class-scope statics with external linkage (the dump prints
+    // `extern`), defined in BrnTriggerQueryManager.cpp. KF_TRIGGER_MIN_CLIP_DISTANCE (:201) is declared only:
+    // ARTIST's unity .rdata holds no word for it.
+    static const f32 KF_MAX_LINE_TEST_LENGTH;
+    static const f32 KF_TRIGGER_CLIP_DISTANCE;
+    static const f32 KF_TRIGGER_MIN_CLIP_DISTANCE;
+    static const f32 KF_TRIGGER_REFRESH_DISTANCE;
+
     // Compile-time offset guards (private members -> assert from a member-fn context).
     static void _AssertLayout();
 };

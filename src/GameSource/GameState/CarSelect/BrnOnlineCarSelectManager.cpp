@@ -505,12 +505,6 @@ void OnlineCarSelectManager::UpdateChangeCarState(GameStateModuleIO::GameActionQ
 
 namespace BrnGameState
 {
-namespace
-{
-// The deformation sent with a car the profile does not own (the start-of-game wreck amount).
-const f32 KF_UNOWNED_CAR_DEFORMATION_AMOUNT = 0.85f;
-}
-
 void OnlineCarSelectManager::StartCarSelectState(GameStateModuleIO::GameActionQueue* lpActionQueue)
 {
     if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
@@ -590,7 +584,7 @@ void OnlineCarSelectManager::SendOnlineChangeCarAction(GameStateModuleIO::GameAc
 {
     const BrnProgression::CarData* lpCarData = GetProfileCarData(mDesiredCarId);
     const f32 lfDeformationAmount = (lpCarData != 0) ? lpCarData->GetUnlockDeformationAmount()
-                                                     : KF_UNOWNED_CAR_DEFORMATION_AMOUNT;
+                                                     : 0.85f;
 
     u32 lu32ColourIndex;
     u32 lu32PaletteIndex;
@@ -669,7 +663,7 @@ void OnlineCarSelectManager::TeleportCurrentVehicle(GameStateModuleIO::GameActio
 {
     const BrnProgression::CarData* lpCarData = GetProfileCarData(mDesiredCarId);
     const f32 lfDeformationAmount = (lpCarData != 0) ? lpCarData->GetUnlockDeformationAmount()
-                                                     : KF_UNOWNED_CAR_DEFORMATION_AMOUNT;
+                                                     : 0.85f;
 
     // DWARF cpp:601 and its inlined members: Construct, SetCarData, SetDeformationResetType,
     // SetDeformAmount, SetCarSelectType, SetKeepResetSection, SetInCarSelect,

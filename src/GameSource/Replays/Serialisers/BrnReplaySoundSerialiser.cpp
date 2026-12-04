@@ -246,7 +246,7 @@ namespace BrnReplays
         BaseSerialiser::Read(lpKeyFrame + 0x48, 2);
         BaseSerialiser::ReadByte(lpKeyFrame + 0x4A);
 
-        u8 luFlags = 0;
+        u8 luFlags;
         BaseSerialiser::ReadByte(&luFlags);
         lpKeyFrame[0x4B] = luFlags & 1;
         lpKeyFrame[0x4C] = (luFlags >> 1) & 1;
@@ -267,11 +267,11 @@ namespace BrnReplays
         BaseSerialiser::Write(lpKeyFrame + 0x48, 2);
         BaseSerialiser::WriteByte(lpKeyFrame + 0x4A);
 
-        u8 luFlags = static_cast<u8>(
-              ((lpKeyFrame[0x4B] != 0) ? 1 : 0)
-            | ((lpKeyFrame[0x4C] != 0) ? 2 : 0)
-            | ((lpKeyFrame[0x4D] != 0) ? 4 : 0)
-            | ((lpKeyFrame[0x4E] != 0) ? 8 : 0));
+        u8 luFlags = 0;
+        for (s32 liLane = 3; liLane >= 0; --liLane)
+        {
+            luFlags = static_cast<u8>((luFlags << 1) | (lpKeyFrame[0x4B + liLane] != 0 ? 1 : 0));
+        }
         BaseSerialiser::WriteByte(&luFlags);
 
         BaseSerialiser::WriteByte(lpKeyFrame + 0x4F);
@@ -350,15 +350,15 @@ namespace BrnReplays
         SoundSerialiserTrafficEntityRecord* lpKey =
             reinterpret_cast<SoundSerialiserTrafficEntityRecord*>(lpKeyBase + 80 * liEntity);
 
-        // lwz 0x228(a4) -> the key frame's recorded traffic-entity count.
-        const s32 liKeyCount = *reinterpret_cast<const s32*>(lpKeyBase + 0x228);
-        CGS_ASSERT_AT(static_cast<u32>(liKeyCount) <= 6u,
+        // lwz 0x228(a4) -> the key frame's recorded traffic-entity count, read again for the compare below
+        // (ARTIST 0x826595F0 / 0x82659630 load it twice; the assert's range test is signed, cmpwi 0 / 6).
+        CGS_ASSERT_AT(*reinterpret_cast<const s32*>(lpKeyBase + 0x228) >= 0 && *reinterpret_cast<const s32*>(lpKeyBase + 0x228) <= 6,
                    "SoundSerialiser: Invalid number of traffic entities last key frame when compressing replay data.", CGS_ARTIST_BRNREPLAYSOUNDSERIALISER_FILE, 384);
 
         // Changed vs. key frame: this record did not exist in the key frame (liEntity >= count),
         // or its identity word (+0x40) differs, or its 2-byte field (+0x48) differs.
         u8 luChanged = 0;
-        if (liEntity >= liKeyCount ||
+        if (liEntity >= *reinterpret_cast<const s32*>(lpKeyBase + 0x228) ||
             lpCurrent->muId != lpKey->muId ||
             lpCurrent->muField48 != lpKey->muField48)
         {
@@ -367,17 +367,10 @@ namespace BrnReplays
 
         // Pack the per-field change mask into a single byte:
         //   bit0=(+0x4B!=0) bit1=(+0x4C!=0) bit2=(+0x4D!=0) bit3=(+0x4E!=0) bit4=(changed!=0).
-        const u8 luByte4E = (lpCurrent->maTail[0x4E - 0x4A] != 0);
-        const u8 luByte4D = (lpCurrent->maTail[0x4D - 0x4A] != 0);
-        const u8 luByte4C = (lpCurrent->maTail[0x4C - 0x4A] != 0);
-        const u8 luByte4B = (lpCurrent->maTail[0x4B - 0x4A] != 0);
-        u8 luFlags =
-            static_cast<u8>(
-                (2 *
-                 ((2 *
-                   ((2 * (luByte4E | (2 * (luChanged != 0)))) | luByte4D)) |
-                  luByte4C)) |
-                luByte4B);
+        u8 luFlags = static_cast<u8>(((luChanged != 0 ? 1 : 0) << 1) | (lpCurrent->maTail[0x4E - 0x4A] != 0 ? 1 : 0));
+        luFlags = static_cast<u8>((luFlags << 1) | (lpCurrent->maTail[0x4D - 0x4A] != 0 ? 1 : 0));
+        luFlags = static_cast<u8>((luFlags << 1) | (lpCurrent->maTail[0x4C - 0x4A] != 0 ? 1 : 0));
+        luFlags = static_cast<u8>((luFlags << 1) | (lpCurrent->maTail[0x4B - 0x4A] != 0 ? 1 : 0));
 
         s32 liResult = BaseSerialiser::WriteByte(&luFlags);
         if (luChanged != 0)

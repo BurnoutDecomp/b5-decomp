@@ -61,13 +61,19 @@ static void RegisterTriggerQueryMonitors()
 static bool gsbRoadLimitRegionsValidated = false;
 
 // ----------------------------------------------------------------------------
-// X360-baked tuning constants (recovered from the immediates the bodies use; the DWARF
-// declares the named class-scope KF_* statics at BrnTriggerQueryManager.h:200/202).
-//   refresh gate: squared distance > 900.0  (KF_TRIGGER_REFRESH_DISTANCE == 30.0)
-//   clip radius bias: + 70.0                 (KF_TRIGGER_CLIP_DISTANCE)
+// The tunables. The class-scope statics (DWARF BrnTriggerQueryManager.h:199..:202, external linkage) come first
+// in ARTIST's unity .rdata, then the file-scope pair of this file (DWARF BrnTriggerQueryManager.cpp:39 / :42, no
+// `extern`: internal linkage): 0x8202ADFC = 10.0, 0x8202AE00 = 70.0, 0x8202AE04 = 30.0, 0x8202AE08 = 0.25,
+// 0x8202AE0C = 15.0. KF_TRIGGER_MIN_CLIP_DISTANCE has no word (declared only). The bodies load the same values
+// from the shared pool words, so the consts are what the source names, never what the code loads.
+//   refresh gate: squared distance > 900.0 (= KF_TRIGGER_REFRESH_DISTANCE^2, pool 0x8200D5F8)
+//   clip radius bias: + 70.0 (pool 0x820051BC)
 // ----------------------------------------------------------------------------
-static const f32 KF_TRIGGER_REFRESH_DISTANCE_SQ = 900.0f;  // flt_8200D5F8 -- refresh gate (30.0^2)
-static const f32 KF_TRIGGER_CLIP_DISTANCE       = 70.0f;   // flt_820051BC -- clip radius bias
+const f32 TriggerQueryManager::KF_MAX_LINE_TEST_LENGTH   = 10.0f;
+const f32 TriggerQueryManager::KF_TRIGGER_CLIP_DISTANCE  = 70.0f;
+const f32 TriggerQueryManager::KF_TRIGGER_REFRESH_DISTANCE = 30.0f;
+static const f32 KF_SOUND_TRIGGER_LOOK_AHEAD_TIME        = 0.25f;
+static const f32 KF_SOUND_TRIGGER_MAX_LOOK_AHEAD_DIST    = 15.0f;
 
 // High type-bits tag OR-ed into a region index to form a region trigger id (X360 0x38000000,
 // applied as `oris r11, r11, 0x3800`).
@@ -248,7 +254,7 @@ void TriggerQueryManager::UpdateTriggers(
         {
             const Vector3 lDelta  = rw::math::vpu::operator-(lPlayerPosition, mLastPlayerPosition);
             const f32     lfDistSq = rw::math::vpu::MagnitudeSquared(lDelta);
-            if (lfDistSq > KF_TRIGGER_REFRESH_DISTANCE_SQ)
+            if (lfDistSq > KF_TRIGGER_REFRESH_DISTANCE * KF_TRIGGER_REFRESH_DISTANCE)
             {
                 lbRebuild = true;
             }
@@ -702,7 +708,7 @@ void TriggerQueryManager::SubmitTriggerQueries(
 
         if (lrCar.mbIsPlayer)
         {
-            const __vector4 lvLook = __vmulfp(__lvx(&lrCar.mDirection, 0), XMVectorReplicate(0.25f));
+            const __vector4 lvLook = __vmulfp(__lvx(&lrCar.mDirection, 0), XMVectorReplicate(KF_SOUND_TRIGGER_LOOK_AHEAD_TIME));
             const __vector4 lvLength = __vmsum3fp(lvLook, lvLook);
             const f32 lfLengthSquared = lvLength.x;
             __vector4 lvEstimate = __vrsqrtefp(lvLength);
@@ -719,10 +725,10 @@ void TriggerQueryManager::SubmitTriggerQueries(
             __stvx(lvLook, &lLookAheadDist, 0);
             __stvx(__vmulfp(lvLook, lvEstimate), &lForward, 0);
 
-            if (lfLengthSquared > 225.0f)
+            if (lfLengthSquared > KF_SOUND_TRIGGER_MAX_LOOK_AHEAD_DIST * KF_SOUND_TRIGGER_MAX_LOOK_AHEAD_DIST)
                 {
                     const Vector3 lAggregateValue(
-                        __vmulfp(__lvx(&lForward, 0), XMVectorReplicate(15.0f)));
+                        __vmulfp(__lvx(&lForward, 0), XMVectorReplicate(KF_SOUND_TRIGGER_MAX_LOOK_AHEAD_DIST)));
                     lLookAheadDist = lAggregateValue;
                 }
             {

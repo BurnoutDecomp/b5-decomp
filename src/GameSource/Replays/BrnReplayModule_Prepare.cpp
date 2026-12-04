@@ -61,6 +61,11 @@ namespace BrnReplays
         switch (meReleaseStage)
         {
         case E_RELEASE_STAGE_START:
+            meReleaseStage = E_RELEASE_STAGE_MANAGER;
+            if (!CgsModule::ModuleSingleBuffered::Release())
+                return false;
+            break;
+
         case E_RELEASE_STAGE_MANAGER:
             meReleaseStage = E_RELEASE_STAGE_MANAGER;
             if (!CgsModule::ModuleSingleBuffered::Release())

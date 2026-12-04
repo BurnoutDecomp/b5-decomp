@@ -43,17 +43,14 @@ namespace BrnGame
         const BrnSound::Module::Io::AudioEffectsMessageQueue& lQueue =                    // :105
             lpSoundOutputBuffer->GetPreUpdateOutput().GetAudioEffectsMessageQueue();
 
-        const CgsModule::Event* lpEvent = 0;                                              // :108
-        s32 liEventSize = 0;                                                              // :109
+        const CgsModule::Event* lpEvent;                                                  // :108 (uninitialised: ARTIST stores no zero)
+        s32 liEventSize;                                                                  // :109
         const s32 liEventType = lQueue.GetFirstEvent(&lpEvent, &liEventSize);             // :110
         while (lpEvent)
         {
             if (liEventType == KI_AUDIO_EFFECTS_MESSAGE_VOICEOVER_FINISHED)
             {
-                BrnGameState::TrainingManager* lpTrainingManager =
-                    mGameStateModule.GetTrainingManager();
-                if (lpTrainingManager)
-                    lpTrainingManager->OnVoiceoverFinished();
+                mGameStateModule.GetTrainingManager()->OnVoiceoverFinished();   // ARTIST 0x823C640C: no null test
             }
             lQueue.GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }

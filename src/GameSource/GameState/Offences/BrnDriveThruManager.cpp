@@ -6,6 +6,7 @@
 #include "rw/math/vpu/vector3_operation.h"                          // rw::math::vpu::operator- (discovery delta)
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"                   // CgsDev::Assert::Begin/Fire/EndAssert
+#include "GameShared/GameClasses/Core/CgsCoreConstants.h"             // CgsCore::KF_MPH_TO_MPS (ARTIST .data 0x82F31928)
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"     // CgsModule::VariableEventQueue<13312,16> (game-action queue)
 #include "GameShared/GameClasses/System/Timer/CgsTimerRequestInterface.h" // CgsSystem::TimerRequestInterface / TimerRequests (SetPlayerCarDriver)
 
@@ -39,38 +40,28 @@ using BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface;
 typedef CgsModule::VariableEventQueue<13312, 16> GameActionQueueImpl;
 
 // ============================================================================
-// X360-baked tuning constants. The DWARF declares the named class-scope KF_* statics at
-// BrnDriveThruManager.cpp:34-51; only the immediates the reconstructed bodies use are recovered.
-//   flt_82001CC0 == -1.0 : the "drive-thru inactive" sentinel timer value.
-//   flt_8202AC20 == 3.0  : KF_DRIVE_THRU_PRESENTATION_TIME (HandleDriveThru arm value).
-//   flt_82001C98 == 1.0  : the re-arm minimum (HandleDriveThru).
-//   flt_8200426C == 5.0  : the training-tip "settle" delay (seconds since region change).
-// The thresholds below are rodata floats NOT present in the exports (see `flagged`):
-//   flt_82CDBD90 == 2.1 : the Update handback threshold. HandleDriveThru arms at 3.0,
-//                          then Update fires KI_ACTION_STOPPED_DRIVE_THRU/SetPlayerCarDriver
-//                          when the countdown crosses 2.1.
-//   flt_82CDBD94 == 5625.0 : KF_DRIVE_THRU_DISCOVERY_DISTANCE_SQ (75m squared discovery radius).
-//   flt_82FADEC8 == 2.1 - 1.0 : the "just-armed min-time" comparison bound (.bss, set by the
-//                          TU's static initialiser -- see KF_DRIVE_THRU_JUST_ARMED_BOUND below).
-//   flt_82F31928 == 0.4470399916 : exit-speed scale applied to KAF_MAX_DRIVE_THRU_EXIT_SPEEDS[i].
+// The file-scope tunables, in DWARF order (BrnDriveThruManager.cpp:34..:51). The dump prints no `extern` for
+// any of them, so each has internal linkage. ARTIST's unity .rdata holds one word per REFERENCED const, in this
+// order (0x8202AD1C: 3.0, 0.9, 1.0, 0.526316, 75.0, 5.0, a pad word, then the 46-float table at 0x8202AD38); an
+// unreferenced const emits nothing.
 // ============================================================================
-static const f32 KF_DRIVE_THRU_INACTIVE_TIME         = -1.0f;  // flt_82001CC0
-static const f32 KF_DRIVE_THRU_REARM_TIME            =  1.0f;  // flt_82001C98
-static const f32 KF_DRIVE_THRU_PRESENTATION_TIME     =  3.0f;  // flt_8202AC20
-// KF_TRAINING_TIP_SETTLE_TIME retired: ARTIST loads the shared literal-pool 5.0 (0x8200426C, read by 112 functions), a literal at the use.
-static const f32 KF_DRIVE_THRU_ACTIVATION_TIME       =  2.1f;  // flt_82CDBD90
-static const f32 KF_DRIVE_THRU_DISCOVERY_DISTANCE_SQ =  5625.0f;       // flt_82CDBD94
-static const f32 KF_DRIVE_THRU_DISCOVERY_MAX_Y       =  5.0f;  // X360 literal 5.0
-// flt_82FADEC8 is .bss, so it reads 0 in the image; its value comes from the TU's dynamic
-// initialiser @0x82C4D730..0x82C4D748 (findinit.py / ppcdis.py):
-//     lfs   f0,  flt_82CDBD90      ; 2.1f  (0x40066666, KF_DRIVE_THRU_ACTIVATION_TIME)
-//     lfs   f13, flt_82001C98      ; 1.0f  (0x3F800000, KF_DRIVE_THRU_REARM_TIME)
-//     fsubs f0,  f0, f13           ; single-precision: 1.0999999f (0x3F8CCCCC)
-//     stfs  f0,  flt_82FADEC8
-// Its one reader is HandleDriveThru @0x8239B698 (the re-arm test below). The DWARF's own name for
-// it is not recoverable (the derived constant is not among the named KF_ statics at :34-:48).
-static const f32 KF_DRIVE_THRU_JUST_ARMED_BOUND      =  KF_DRIVE_THRU_ACTIVATION_TIME - KF_DRIVE_THRU_REARM_TIME;
-static const f32 KF_DRIVE_THRU_EXIT_SPEED_SCALE      =  0.4470399916f; // flt_82F31928
+// :34 -- no ARTIST word: Construct (0x8236E314) and Prepare load the shared -1.0 pool word 0x820037C8, so no body
+// of the TU references this const; the stores below write the literal.
+static const f32 KF_DRIVE_THRU_INACTIVE_TIME             = -1.0f;
+static const f32 KF_DRIVE_THRU_PRESENTATION_TIME         =  3.0f;   // :37  0x8202AD1C (HandleDriveThru arms with it)
+static const f32 KF_DRIVE_THRU_CLOSED_DEBOUNCE_TIME      =  0.9f;   // :38  0x8202AD20
+static const f32 KF_DRIVE_THRU_SLOW_MO_DEACTIVATE_TIME   =  1.0f;   // :39  0x8202AD24
+// :40 -- ARTIST .data 0x82CDBD90 = 2.1 (the Update hand-back threshold, loaded at 0x8239F0B8): a const built from
+// two other consts is a .data object, its operands stay in .rdata.
+static const f32 KF_DRIVE_THRU_CLOSED_MESSAGE_TIME       =  KF_DRIVE_THRU_PRESENTATION_TIME - KF_DRIVE_THRU_CLOSED_DEBOUNCE_TIME;
+static const f32 KF_DRIVE_THRU_SLO_MO                    =  0.52631581f;   // :43  0x8202AD28 (10/19; SetPlayerCarDriver 0x823867E4)
+static const f32 KF_DRIVE_THRU_DISCOVERY_DISTANCE        =  75.0f;  // :46  0x8202AD2C
+// :47 -- ARTIST .data 0x82CDBD94 = 5625.0 (Update compares the squared separation with it, 0x8239F190).
+static const f32 KF_DRIVE_THRU_DISCOVERY_DISTANCE_SQ     =  KF_DRIVE_THRU_DISCOVERY_DISTANCE * KF_DRIVE_THRU_DISCOVERY_DISTANCE;
+static const f32 KF_DRIVE_THRU_DISCOVERY_MAX_Y_SEPARATION =  5.0f;  // :48  0x8202AD30
+// PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x82FADEC8 (.bss, set by the TU's dynamic initialiser at
+// 0x82C4D730: `lfs 0x82CDBD90 ; lfs 0x82001C98 (1.0) ; fsubs ; stfs`). Its one reader is HandleDriveThru 0x8239B698.
+static const f32 KF_DRIVE_THRU_JUST_ARMED_BOUND          =  KF_DRIVE_THRU_CLOSED_MESSAGE_TIME - KF_DRIVE_THRU_SLOW_MO_DEACTIVATE_TIME;
 
 // X360 rodata `unk_8202AD38`: one exit-speed entry per DriveThruTriggerData slot. Update
 // @0x8239F074 initialises r28=this+0x20 (the first mfTimeToActiveation) and r27=unk_8202AD38,
@@ -87,11 +78,6 @@ static const f32 KAF_MAX_DRIVE_THRU_EXIT_SPEEDS[KI_MAX_DRIVE_THRUS_IN_THE_WORLD]
 CGS_STATIC_ASSERT(((sizeof(KAF_MAX_DRIVE_THRU_EXIT_SPEEDS) / sizeof(KAF_MAX_DRIVE_THRU_EXIT_SPEEDS[0]))
               == KI_MAX_DRIVE_THRUS_IN_THE_WORLD),
               "drive-thru exit speed table must stay aligned to the 46 trigger slots");
-// [drive-thru wave 2026-08-27] The sim-timestep multiplier SetPlayerCarDriver applies while the
-// drive-thru presentation is playing (the console's own baked 0.52631581 == 10/19; the
-// player-driving arm restores 1.0). X360 @0x823867A0.
-static const f32 KF_DRIVE_THRU_PRESENTATION_TIMESTEP =  0.52631581f;
-
 // ----------------------------------------------------------------------------
 // X360-attested game-action event-type ids + payload sizes (the literal `li r5,<type>` /
 // `li r6,<size>` immediates each AddEvent is given). Names mirror the GameStateModuleIO action
@@ -293,7 +279,7 @@ void DriveThruManager::Construct(CarSelectManager* lpCarSelectManager,
 
     for (u32 luDriveThruIndex = 0; luDriveThruIndex < KI_MAX_DRIVE_THRUS_IN_THE_WORLD; ++luDriveThruIndex)
     {
-        maDriveThruTriggerData[luDriveThruIndex].mfTimeToActiveation = KF_DRIVE_THRU_INACTIVE_TIME;
+        maDriveThruTriggerData[luDriveThruIndex].mfTimeToActiveation = -1.0f;   // 0x8236E314 loads the pooled -1.0
         maDriveThruTriggerData[luDriveThruIndex].mpGenericRegion     = 0;
     }
 
@@ -390,7 +376,7 @@ bool DriveThruManager::Prepare(const BrnTrigger::TriggerData* lpTriggerData,
         // of GenericRegion from BoxRegion in the committed tree, so the X360 cast-to-leading-subobject
         // becomes the GetBoxRegion() accessor -- same address, identical behaviour).
         lrEntry.mPosition           = lpGenericRegion->GetBoxRegion()->GetPosition();
-        lrEntry.mfTimeToActiveation = KF_DRIVE_THRU_INACTIVE_TIME;
+        lrEntry.mfTimeToActiveation = -1.0f;
         ++miTotalDriveThrus;
 
         switch (lpGenericRegion->GetType())
@@ -593,8 +579,8 @@ void DriveThruManager::HandleDriveThru(
         // still in [0, 1.0) has it pushed back up to 1.0, so the shop stays un-armable for at least a
         // second after the re-entry. With the old 0.0 bound only a negative countdown qualified.
         const f32 lfTimer = lrEntry.mfTimeToActiveation;
-        if (lfTimer < KF_DRIVE_THRU_JUST_ARMED_BOUND && leType != 0 && lfTimer < KF_DRIVE_THRU_REARM_TIME)
-            lrEntry.mfTimeToActiveation = KF_DRIVE_THRU_REARM_TIME;   // 1.0
+        if (lfTimer < KF_DRIVE_THRU_JUST_ARMED_BOUND && leType != 0 && lfTimer < KF_DRIVE_THRU_SLOW_MO_DEACTIVATE_TIME)
+            lrEntry.mfTimeToActiveation = KF_DRIVE_THRU_SLOW_MO_DEACTIVATE_TIME;   // 1.0
     }
 
     if (leType == 2)   // body shop -> auto-repair training
@@ -871,14 +857,14 @@ void DriveThruManager::Update(GameStateModuleIO::GameActionQueue*  lpActionQueue
         {
             const f32 lfTimerAfter = lfTimerBefore - lfTimeStep;
             lrEntry.mfTimeToActiveation = lfTimerAfter;
-            if (lfTimerBefore > KF_DRIVE_THRU_ACTIVATION_TIME && lfTimerAfter <= KF_DRIVE_THRU_ACTIVATION_TIME)
+            if (lfTimerBefore > KF_DRIVE_THRU_CLOSED_MESSAGE_TIME && lfTimerAfter <= KF_DRIVE_THRU_CLOSED_MESSAGE_TIME)
             {
                 u8 lac[1] = { 0 };
                 lpQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(lac), KI_ACTION_STOPPED_DRIVE_THRU, 1);
                 if (!lbIsOnline)
                 {
                     const f32 lfExitSpeed =
-                        KAF_MAX_DRIVE_THRU_EXIT_SPEEDS[liIndex] * KF_DRIVE_THRU_EXIT_SPEED_SCALE;
+                        KAF_MAX_DRIVE_THRU_EXIT_SPEEDS[liIndex] * CgsCore::KF_MPH_TO_MPS;   // 0x82F31928 (CgsCoreConstants.h:58)
                     SetPlayerCarDriver(lpActionQueue, lpTimerRequestInterface,
                                        lrEntry.mpGenericRegion->GetBoxRegion(),   // leading BoxRegion subobject
                                        true, lfExitSpeed);
@@ -906,7 +892,7 @@ void DriveThruManager::Update(GameStateModuleIO::GameActionQueue*  lpActionQueue
                 const f32 lfSeparationY    = (lDelta.mV.y < 0.0f) ? -lDelta.mV.y : lDelta.mV.y;
 
                 if (lfSeparationSq < KF_DRIVE_THRU_DISCOVERY_DISTANCE_SQ &&
-                    lfSeparationY < KF_DRIVE_THRU_DISCOVERY_MAX_Y)
+                    lfSeparationY < KF_DRIVE_THRU_DISCOVERY_MAX_Y_SEPARATION)
                 {
                     const BrnTrigger::GenericRegion::Type leRegionType =
                         static_cast<BrnTrigger::GenericRegion::Type>(leType);
@@ -1036,7 +1022,7 @@ void DriveThruManager::SetPlayerCarDriver(GameStateModuleIO::GameActionQueue* lp
     else
     {
         liDriverSelector     = 2;
-        lfTimestepMultiplier = KF_DRIVE_THRU_PRESENTATION_TIMESTEP;
+        lfTimestepMultiplier = KF_DRIVE_THRU_SLO_MO;
     }
 
     // X360 `SetTimestepMultiplier((a4 + 8), v9)`. The `+ 8` is the inlined GetSimTimerRequests()

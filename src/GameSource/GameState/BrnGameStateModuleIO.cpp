@@ -758,16 +758,19 @@ RaceCarRaceDistanceInterface* OutputBuffer::GetRaceCarRaceDistanceInterface()
     return reinterpret_cast<RaceCarRaceDistanceInterface*>(&mRaceCarRaceDistanceInterfaceStorage);
 }
 
-// X360 0x82362D78 - write-lock accessor for the game-state-to-controller output interface (this+0x43AC).
+// X360 0x823B9CD8 (exported unnamed as sub_823B9CD8) - read-lock accessor for the game-state-to-controller output
+// interface (this+0x43AC); the assert's __FILE__/__LINE__ is BrnGameStateModuleIO.h:292 (DWARF h:418).
 const GameStateToControllerInterface* OutputBuffer::GetGameStateToControllerInterface() const
 {
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 292);
     return &mGameStateToControllerInterface;
 }
 
+// X360 0x82362D78 (exported as the truncated name BrnGameState::GameStateModuleIO) - the write-lock twin, assert
+// line 293 (DWARF h:421). ARTIST keeps it out of line: GameStateInviteManager::Update calls it twice.
 GameStateToControllerInterface* OutputBuffer::GetGameStateToControllerInterface()
 {
-    CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing\n");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 293);
     return &mGameStateToControllerInterface;
 }
 
