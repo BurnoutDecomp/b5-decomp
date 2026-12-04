@@ -71,6 +71,15 @@ namespace BrnNetwork
 {
     namespace
     {
+        // Lobby identity strings. DWARF BrnNetworkManager.cpp:115 / :122 / :128 declares them as
+        // file-scope arrays (`const char[12] KAC_VERSION`, `const char[4] KAC_SKU`, `const char[12]
+        // KAC_SLUS`), so ARTIST's Prepare reaches all three from one anchor register
+        // (0x8259AC5C / 0x8259AD44 / 0x8259AE14: the data is 'BURNOUT5/31', 'XBL2', '07604772/US'
+        // back to back at 0x82087268). KAC_SKU's data is 'XBL2' plus its terminator.
+        const char KAC_VERSION[] = "BURNOUT5/31";
+        const char KAC_SKU[]     = "XBL2";
+        const char KAC_SLUS[]    = "07604772/US";
+
         // The largest message and the largest reliable message the network heap is sized for;
         // Construct cross-checks the registered message types against them.
         const s32 KI_MAX_MESSAGE_SIZE          = 1968;
@@ -280,7 +289,7 @@ namespace BrnNetwork
             mePrepareStage = E_PREPARESTAGE_BASE_NETWORK_MANAGER;
 
             CgsNetwork::NetworkManagerPrepareParams::VersionDisplayPrepareParams lVersionDisplayParams;
-            lVersionDisplayParams.Construct("BURNOUT5/31", 2, mNetworkServers.GetServerType());
+            lVersionDisplayParams.Construct(KAC_VERSION, 2, mNetworkServers.GetServerType());
 
             CgsNetwork::NetworkAdapterPrepareParams lNetworkAdapterParams;
             lNetworkAdapterParams.Construct(mNetworkServers.GetServerType(), lpHeapMalloc, this,
@@ -313,9 +322,10 @@ namespace BrnNetwork
             CgsNetwork::ServerInterfacePrepareParams lServerInterfaceParams;
             lServerInterfaceParams.Construct();
             lServerInterfaceParams.mLobbyParams.miLanguage     = 0;
-            lServerInterfaceParams.mLobbyParams.mpcVersion     = "BURNOUT5/31";
-            lServerInterfaceParams.mLobbyParams.mpcSKU         = "XBL2";
-            lServerInterfaceParams.mLobbyParams.mpcSLUS        = "07604772/US";
+            // ARTIST 0x8259AE14..0x8259AE44 forms the SKU address first.
+            lServerInterfaceParams.mLobbyParams.mpcSKU         = KAC_SKU;
+            lServerInterfaceParams.mLobbyParams.mpcVersion     = KAC_VERSION;
+            lServerInterfaceParams.mLobbyParams.mpcSLUS        = KAC_SLUS;
             lServerInterfaceParams.mConnAPIParams.miPort       = 1000;
             lServerInterfaceParams.mConnAPIParams.miMaxPlayers = 8;
             lServerInterfaceParams.mConnAPIParams.mbPeerToPeer = true;

@@ -92,22 +92,6 @@ namespace BrnStreetData
         mDirty.UnSetBit( static_cast<u32>( leScoreType ) );
     }
 
-    // X360 BrnStreetData::ChallengePlayerScoreEntry::SetCarID @ 0x8230EC18.
-    // Stores the owning car id for one score type: maCarIDs[leScoreType] = lCarID,
-    // guarded by the score-type bounds assert. The X360 store is a full 64-bit stdx
-    // (r29 = the CgsID) at this + 24 + leScoreType*8 == maCarIDs[leScoreType] (base @+24,
-    // 8-byte CgsID stride). Assert message rodata-VERBATIM; the baked file/line is dropped
-    // per project convention (no trailing newline). The PPC r3 return is an ABI artifact of
-    // the inlined assert path and is dropped (source return is void).
-    void ChallengePlayerScoreEntry::SetCarID( ScoreType leScoreType, ::CgsID lCarID )
-    {
-        CGS_ASSERT_AT( leScoreType >= 0 && leScoreType < E_SCORE_TYPE_COUNT,
-            "leScoreType >=0 && leScoreType < E_SCORE_TYPE_COUNT",
-                KAC_ARTIST_ASSERT_HEADER, 490 /* ARTIST 0x8230EC48 */);
-
-        maCarIDs[ leScoreType ] = lCarID;
-    }
-
     // The owning car id of one score type; only a recorded score has one.
     ::CgsID ChallengePlayerScoreEntry::GetCarID( ScoreType leScoreType ) const
     {

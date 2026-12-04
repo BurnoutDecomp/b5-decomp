@@ -219,6 +219,20 @@ namespace Vehicle
             mLineTestResultsQueue.AddEvent(lResult);
         }
 
+        // DWARF BrnVehicleInputInterface.h:187 `void AddImpactEvent(ImpactEvent *)` and :248 `void
+        // ClearImpactEventQueue()`. ARTIST keeps no out-of-line copy of either (neither the universe nor
+        // the PS3 symbols list one): NetworkAggressiveDrivingManager::HandleReceivingMessages 0x825703C0
+        // inlines them as `BaseEventQueue<ImpactEvent>::AddEvent(this + 0x22840, &event)` (0x825709A8..B0)
+        // and the length reset `stwx r0, this, 0x22848` (0x8257043C).
+        void AddImpactEvent(ImpactEvent* lpImpactEvent)
+        {
+            mImpactEventQueue.AddEvent(*lpImpactEvent);
+        }
+        void ClearImpactEventQueue()
+        {
+            mImpactEventQueue.Clear();
+        }
+
         // Read access to the embedded triangle-cache interface (mTriangleCacheInterface, the second
         // member, at X360 byte +128016 == 16-byte InLineTestResultQueue header + 2000*64). The X360
         // inlines this as a raw `this + 128016` at its call sites (e.g. the crash-prediction driver

@@ -38,6 +38,13 @@ namespace BrnNetwork
         // Max scores requested per download batch.
         const s32 KI_NUM_SCORES_TO_DOWNLOAD_IN_A_BATCH = 10;
 
+        // DWARF BrnNetworkRoadRulesManager.cpp:48 / :49: the client-config keys are file-scope
+        // arrays (`const char[16] KAC_RR_SERVER_KEY_ID`, `const char[22] KAC_RR_RESET_DATE_ID`);
+        // ARTIST's OnAutoLogin addresses both from one register (0x82564400 / 0x82564408: the data is
+        // 'ROAD_RULES_SKEY' then 'ROAD_RULES_RESET_DATE', 16 bytes apart, at 0x8207C708).
+        const char KAC_RR_SERVER_KEY_ID[]  = "ROAD_RULES_SKEY";
+        const char KAC_RR_RESET_DATE_ID[]  = "ROAD_RULES_RESET_DATE";
+
         // Game-action ids ProcessGameActions reacts to.
         const s32 KI_GAME_ACTION_PREPARE_FOR_MODE = 23;
         const s32 KI_GAME_ACTION_STOP_MODE        = 39;
@@ -45,12 +52,11 @@ namespace BrnNetwork
 
     // -----------------------------------------------------------------------------
     // The C++ constructor. The seven slots' message vtables and the debug component's vtable
-    // are installed by the embedded objects' own constructors; the body proper only zeroes the
-    // two result timers (seconds word 0, fraction 0.0f).
+    // are installed by the embedded objects' own constructors, and the two result timers by
+    // CgsSystem::Time's header-inline default constructor (seconds word 0, fraction 0.0f: the
+    // four stores at ARTIST 0x827E2C7C..0x827E2C88); the body itself is empty.
     // -----------------------------------------------------------------------------
     NetworkRoadRulesManager::NetworkRoadRulesManager()
-        : mTimeUntilNextResultUpload( 0.0f )
-        , mTimeUntilNextResultDownload( 0.0f )
     {
     }
 
@@ -101,59 +107,50 @@ namespace BrnNetwork
     // -----------------------------------------------------------------------------
     void NetworkRoadRulesManager::OnAutoLogin()
     {
-        if ( meState != E_ROAD_RULES_STATE_BOOTING )
+        if ( meState == E_ROAD_RULES_STATE_BOOTING )
         {
-            CGS_ASSERT_AT( mpNetworkModule != 0, "mpNetworkModule" , CGS_ARTIST_FILE, 1497);
+            // ARTIST 0x82564358..0x82564394 asks the module for the game mode twice (no local): the
+            // offline test first, then the free-burn-lobby / showtime helper.
+            if ( mpNetworkModule->GetGameStateToNetworkInterface()->GetCurrentGameMode()
+                     < BrnGameState::GameStateModuleIO::E_MODE_ONLINE_MODE_START
+                 || BrnGameState::GameStateModuleIO::IsOnlineFreeBurnLobby(
+                        mpNetworkModule->GetGameStateToNetworkInterface()->GetCurrentGameMode()) )
+            {
+                CGS_ASSERT_AT( mpServerInterface != 0, "mpServerInterface" , CGS_ARTIST_FILE, 1489);
+                CGS_ASSERT_AT( mpServerInterface->GetServerInfoComponent() != 0,
+                            "mpServerInterface->GetServerInfoComponent()" , CGS_ARTIST_FILE, 1490);
+
+                mpServerInterface->GetServerInfoComponent()->GetStringFromClientConfig(
+                    KAC_RR_SERVER_KEY_ID, macRoadRulesServerKey, KI_SERVER_KEY_LENGTH );
+
+                BrnNetworkModuleIO::NetworkOutRoadRulesConnectedOnlineEvent lConnectedEvent;
+                lConnectedEvent.muLastRoadRulesResetTime =
+                    mpServerInterface->GetServerInfoComponent()->GetTimeStampFromClientConfig( KAC_RR_RESET_DATE_ID );
+
+                CGS_ASSERT_AT( mpNetworkModule != 0, "mpNetworkModule" , CGS_ARTIST_FILE, 1497);
+                CGS_ASSERT_AT( mpNetworkModule->GetNetworkEventQueue() != 0,
+                            "mpNetworkModule->GetNetworkEventQueue()" , CGS_ARTIST_FILE, 1498);
+                mpNetworkModule->GetNetworkEventQueue()->AddEvent(lConnectedEvent);
+
+                if ( !mbDownloadedLocalScores )
+                {
+                    AttemptToDownloadLocalRoadRulesHighScores();
+                }
+
+                AttemptToDownloadRoadRulesHighScores();
+                AttemptToUploadNewRoadRulesScores();
+
+                meState = KI_STATE_AUTO_LOGIN_PRIMED;
+            }
+        }
+        else
+        {
+            CGS_ASSERT_AT( mpNetworkModule != 0, "mpNetworkModule" , CGS_ARTIST_FILE, 1518);
             CGS_ASSERT_AT( mpNetworkModule->GetNetworkManager() != 0,
                         "mpNetworkModule->GetNetworkManager()" , CGS_ARTIST_FILE, 1519);
 
             mpNetworkModule->GetNetworkManager()->OnAutoLoginProcessComplete( 0 );
-            return;
         }
-
-        const BrnGameState::GameStateModuleIO::EGameModeType leGameMode =
-            mpNetworkModule->GetGameStateToNetworkInterface()->GetCurrentGameMode();
-
-        const bool lbUsesRoadRules =
-            ( leGameMode <  BrnGameState::GameStateModuleIO::E_MODE_ONLINE_MODE_START )
-            || ( leGameMode == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY )
-            || ( leGameMode == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_SHOWTIME );
-
-        if ( !lbUsesRoadRules )
-        {
-            return;
-        }
-
-        CGS_ASSERT_AT( mpServerInterface != 0, "mpServerInterface" , CGS_ARTIST_FILE, 1489);
-        CGS_ASSERT_AT( mpServerInterface->GetServerInfoComponent() != 0,
-                    "mpServerInterface->GetServerInfoComponent()" , CGS_ARTIST_FILE, 1490);
-
-        mpServerInterface->GetServerInfoComponent()->GetStringFromClientConfig(
-            "ROAD_RULES_SKEY", macRoadRulesServerKey, KI_SERVER_KEY_LENGTH );
-
-        bool lbHasResetDate = true;
-
-        CGS_ASSERT_AT( mpNetworkModule != 0, "mpNetworkModule" , CGS_ARTIST_FILE, 1497);
-        CGS_ASSERT_AT( mpNetworkModule->GetNetworkEventQueue() != 0,
-                    "mpNetworkModule->GetNetworkEventQueue()" , CGS_ARTIST_FILE, 1498);
-
-        if (lbHasResetDate)
-        {
-            BrnNetworkModuleIO::NetworkOutRoadRulesConnectedOnlineEvent lConnectedEvent;
-            lConnectedEvent.muLastRoadRulesResetTime =
-                mpServerInterface->GetServerInfoComponent()->GetTimeStampFromClientConfig( "ROAD_RULES_RESET_DATE" );
-            mpNetworkModule->GetNetworkEventQueue()->AddEvent(lConnectedEvent);
-        }
-
-        if ( !mbDownloadedLocalScores )
-        {
-            AttemptToDownloadLocalRoadRulesHighScores();
-        }
-
-        AttemptToDownloadRoadRulesHighScores();
-        AttemptToUploadNewRoadRulesScores();
-
-        meState = KI_STATE_AUTO_LOGIN_PRIMED;
     }
 
     // -----------------------------------------------------------------------------
@@ -539,24 +536,26 @@ namespace BrnNetwork
     void NetworkRoadRulesManager::ProcessGameActions(
         const BrnGameState::GameStateModuleIO::GameActionQueue* lpGameActionQueue )
     {
-        const CgsModule::Event* lpEvent;
-        s32 liSize;
-        s32 liActionID = lpGameActionQueue->GetFirstEvent( &lpEvent, &liSize );
+        // DWARF :600..:602 (lpAction, liActionSize, liActionType), the two per-action blocks :611 / :624.
+        const CgsModule::Event* lpAction;
+        s32 liActionSize;
+        s32 liActionType = lpGameActionQueue->GetFirstEvent( &lpAction, &liActionSize );
 
-        while ( lpEvent != 0 )
+        while ( lpAction != 0 )
         {
-            if ( liActionID == KI_GAME_ACTION_PREPARE_FOR_MODE )
+            switch ( liActionType )
             {
-                CGS_ASSERT_AT( lpEvent != 0, "lpPrepareForModeAction" , CGS_ARTIST_FILE, 542);
+            case KI_GAME_ACTION_PREPARE_FOR_MODE:
+                CGS_ASSERT_AT( lpAction != 0, "lpPrepareForModeAction" , CGS_ARTIST_FILE, 542);
                 mbBufferRoadRulesReceived = false;
-            }
-            else if ( liActionID == KI_GAME_ACTION_STOP_MODE )
-            {
-                CGS_ASSERT_AT( lpEvent != 0, "lpStopModeAction" , CGS_ARTIST_FILE, 554);
+                break;
+            case KI_GAME_ACTION_STOP_MODE:
+                CGS_ASSERT_AT( lpAction != 0, "lpStopModeAction" , CGS_ARTIST_FILE, 554);
                 mbBufferRoadRulesReceived = true;
+                break;
             }
 
-            liActionID = lpGameActionQueue->GetNextEvent( lpEvent, &lpEvent, &liSize );
+            liActionType = lpGameActionQueue->GetNextEvent( lpAction, &lpAction, &liActionSize );
         }
     }
 
@@ -1093,20 +1092,19 @@ namespace BrnNetwork
     // (scores by type, challenge index) until the message is full or the table ends. Returns the
     // number of challenge slots walked.
     // -----------------------------------------------------------------------------
-    Road::ChallengeIndex NetworkRoadRulesManager::GetRoadRulesDataToSend( RoadRulesMessageData* lpRoadRulesMessageData,
-                                                                         s32* lpiNumScores,
-                                                                         Road::ChallengeIndex lStartIndex )
+    Road::ChallengeIndex NetworkRoadRulesManager::GetRoadRulesDataToSend( RoadRulesMessageData* lpRoadRulesDataMessageArray,
+                                                                         s32* lpiNumRoadRulesScoresToSend,
+                                                                         Road::ChallengeIndex lIndexOfNextChallengeToSend )
     {
-        s32 liNumScores = 0;
-        Road::ChallengeIndex lChallengeIndex = lStartIndex;
+        // DWARF :945 / :946 (lChallengeIndex, liRoadRulesScoresWritten) and, in the record block,
+        // :961 / :962 (liScore, liScoreIndex); no record reference: the message array is indexed afresh.
+        Road::ChallengeIndex lChallengeIndex;
+        s32 liRoadRulesScoresWritten = 0;
 
-        for ( ; lChallengeIndex < KI_NUMBER_OF_LOCAL_CHALLENGE_SLOTS; ++lChallengeIndex )
+        for ( lChallengeIndex = lIndexOfNextChallengeToSend;
+              lChallengeIndex < KI_NUMBER_OF_LOCAL_CHALLENGE_SLOTS && liRoadRulesScoresWritten < KI_MAX_ROAD_RULES_MESSAGE_ENTRIES;
+              ++lChallengeIndex )
         {
-            if ( liNumScores >= KI_MAX_ROAD_RULES_MESSAGE_ENTRIES )
-            {
-                break;
-            }
-
             CGS_ASSERT_AT(lChallengeIndex >= 0,
                 "lChallengeIndex >= 0",
                 CGS_ARTIST_FILE, 883 /* ARTIST 0x82561108 */);
@@ -1114,31 +1112,28 @@ namespace BrnNetwork
                 "lChallengeIndex < BrnGameState::KI_MAX_CHALLENGES",
                 CGS_ARTIST_FILE, 884 /* ARTIST 0x82561128 */);
 
-            const BrnStreetData::ChallengeData& lLobbyScore = maLocalLobbyScores[lChallengeIndex];
-            if ( !lLobbyScore.ContainsData( BrnStreetData::E_SCORE_TYPE_COUNT ) )
+            if ( maLocalLobbyScores[lChallengeIndex].ContainsData( BrnStreetData::E_SCORE_TYPE_COUNT ) )
             {
-                continue;
-            }
+                lpRoadRulesDataMessageArray[liRoadRulesScoresWritten].Construct();
 
-            RoadRulesMessageData& lRecord = lpRoadRulesMessageData[liNumScores];
-            lRecord.Construct();
-
-            for ( s32 liScoreType = BrnStreetData::E_SCORE_TYPE_START;
-                  liScoreType < BrnStreetData::E_SCORE_TYPE_COUNT; ++liScoreType )
-            {
-                const BrnStreetData::ScoreType leScoreType = static_cast<BrnStreetData::ScoreType>( liScoreType );
-                if ( lLobbyScore.ContainsData( leScoreType ) )
+                for ( s32 liScoreIndex = BrnStreetData::E_SCORE_TYPE_START;
+                      liScoreIndex < BrnStreetData::E_SCORE_TYPE_COUNT; ++liScoreIndex )
                 {
-                    lRecord.maScores[liScoreType] = lLobbyScore.GetScore( leScoreType );
+                    if ( maLocalLobbyScores[lChallengeIndex].ContainsData( static_cast<BrnStreetData::ScoreType>( liScoreIndex ) ) )
+                    {
+                        const s32 liScore =
+                            maLocalLobbyScores[lChallengeIndex].GetScore( static_cast<BrnStreetData::ScoreType>( liScoreIndex ) );
+                        lpRoadRulesDataMessageArray[liRoadRulesScoresWritten].maScores[liScoreIndex] = liScore;
+                    }
                 }
-            }
 
-            lRecord.mChallengeIndex = lChallengeIndex;
-            ++liNumScores;
+                lpRoadRulesDataMessageArray[liRoadRulesScoresWritten].mChallengeIndex = lChallengeIndex;
+                ++liRoadRulesScoresWritten;
+            }
         }
 
-        *lpiNumScores = liNumScores;
-        return lChallengeIndex - lStartIndex;
+        *lpiNumRoadRulesScoresToSend = liRoadRulesScoresWritten;
+        return lChallengeIndex - lIndexOfNextChallengeToSend;
     }
 
     // -----------------------------------------------------------------------------
@@ -1254,9 +1249,10 @@ namespace BrnNetwork
     // -----------------------------------------------------------------------------
     void NetworkRoadRulesManager::ProcessNetworkEvents( const BrnNetworkModuleIO::NetworkEventQueue* lpNetworkEventQueue )
     {
+        // DWARF :531..:533 (lpEvent, liEventSize, liEventType).
         const CgsModule::Event* lpEvent;
-        s32 liSize;
-        s32 liEventType = lpNetworkEventQueue->GetFirstEvent( &lpEvent, &liSize );
+        s32 liEventSize;
+        s32 liEventType = lpNetworkEventQueue->GetFirstEvent( &lpEvent, &liEventSize );
 
         while ( lpEvent != 0 )
         {
@@ -1281,13 +1277,13 @@ namespace BrnNetwork
                     reinterpret_cast<const BrnNetworkModuleIO::NetworkInRoadRulesPBEvent*>( lpEvent );
                 CGS_ASSERT_AT( lpNetworkRoadRulesPBEvent != 0, "lpNetworkRoadRulesPBEvent" , CGS_ARTIST_FILE, 586);
 
-                if ( lpNetworkRoadRulesPBEvent->mbLobbyPersonalBest )
+                if ( !lpNetworkRoadRulesPBEvent->mbLobbyPersonalBest )
                 {
-                    UpdateLocalLobbyScoresWithNewPB( lpNetworkRoadRulesPBEvent );
+                    UpdateLocalRoadRulesScoresWithNewPB( lpNetworkRoadRulesPBEvent );
                 }
                 else
                 {
-                    UpdateLocalRoadRulesScoresWithNewPB( lpNetworkRoadRulesPBEvent );
+                    UpdateLocalLobbyScoresWithNewPB( lpNetworkRoadRulesPBEvent );
                 }
                 break;
             }
@@ -1300,9 +1296,7 @@ namespace BrnNetwork
                 break;
             }
 
-            const CgsModule::Event* lpNextEvent = 0;
-            liEventType = lpNetworkEventQueue->GetNextEvent( lpEvent, &lpNextEvent, &liSize );
-            lpEvent = lpNextEvent;
+            liEventType = lpNetworkEventQueue->GetNextEvent( lpEvent, &lpEvent, &liEventSize );
         }
     }
 
@@ -1342,62 +1336,86 @@ namespace BrnNetwork
     // -----------------------------------------------------------------------------
     void NetworkRoadRulesManager::GetRoadRulesDataToUpload( RoadRulesUploadData* lpUploadData )
     {
-        bool lbSpaceLeft = true;
+        // DWARF :1057..:1059 (lChallengeIndex, lpRoadScoreDataEntry, lbContinue), the score loops
+        // :1079 (dirty scores only) and :1106 (every score, while the server records are being
+        // overwritten), and :1131 / :1132 (lCarID, liScore) in the second. ARTIST (0x8255CF04) tests
+        // the overwrite flag once per challenge and runs a separate loop for each case.
+        Road::ChallengeIndex lChallengeIndex;
+        const BrnStreetData::ChallengePlayerScoreEntry* lpRoadScoreDataEntry;
+        bool lbContinue = true;
 
         lpUploadData->Construct( mu64RoadRulesID );
 
-        Road::ChallengeIndex lChallengeIndex = mIndexOfNextChallengeToUpload;
-        for ( ; lChallengeIndex < KI_NUMBER_OF_LOCAL_CHALLENGE_SLOTS && lbSpaceLeft; ++lChallengeIndex )
+        for ( lChallengeIndex = mIndexOfNextChallengeToUpload;
+              lChallengeIndex < KI_NUMBER_OF_LOCAL_CHALLENGE_SLOTS && lbContinue; ++lChallengeIndex )
         {
             CGS_ASSERT_AT( lChallengeIndex >= 0, "lChallengeIndex >= 0" , CGS_ARTIST_FILE, 995);
             CGS_ASSERT_AT( lChallengeIndex < KI_NUMBER_OF_LOCAL_CHALLENGE_SLOTS,
                         "lChallengeIndex < BrnGameState::KI_MAX_CHALLENGES" , CGS_ARTIST_FILE, 996);
 
-            const BrnStreetData::ChallengePlayerScoreEntry* lpRoadScoreDataEntry =
-                &maLocalRoadScoresToUpload[lChallengeIndex];
+            lpRoadScoreDataEntry = &maLocalRoadScoresToUpload[lChallengeIndex];
             CGS_ASSERT_AT( lpRoadScoreDataEntry != 0, "lpRoadScoreDataEntry" , CGS_ARTIST_FILE, 999);
 
-            if ( !mbForceOverwriteServerRecords && !lpRoadScoreDataEntry->IsDirty( BrnStreetData::E_SCORE_TYPE_COUNT ) )
+            if ( !mbForceOverwriteServerRecords )
             {
-                continue;
+                if ( lpRoadScoreDataEntry->IsDirty( BrnStreetData::E_SCORE_TYPE_COUNT ) )
+                {
+                    for ( BrnStreetData::ScoreType leScoreType = BrnStreetData::E_SCORE_TYPE_START;
+                          leScoreType < BrnStreetData::E_SCORE_TYPE_COUNT; leScoreType++ )
+                    {
+                        if ( lpRoadScoreDataEntry->IsDirty( leScoreType ) )
+                        {
+                            const CgsID lCarID  = lpRoadScoreDataEntry->GetCarID( leScoreType );
+                            const s32   liScore = lpRoadScoreDataEntry->GetScore( leScoreType );
+                            if ( lpUploadData->SetScoreData( lChallengeIndex * BrnStreetData::E_SCORE_TYPE_COUNT + leScoreType,
+                                                             liScore, lCarID ) )
+                            {
+                                // The batch is full. A challenge cut short before its last score type is
+                                // uploaded again, whole, by the next batch.
+                                if ( leScoreType != BrnStreetData::E_SCORE_TYPE_COUNT - 1 )
+                                {
+                                    --lChallengeIndex;
+                                }
+                                lbContinue = false;
+                                break;
+                            }
+                        }
+                    }
+                }
             }
-
-            for ( BrnStreetData::ScoreType leScoreType = BrnStreetData::E_SCORE_TYPE_START;
-                  leScoreType < BrnStreetData::E_SCORE_TYPE_COUNT; leScoreType++ )
+            else
             {
-                s32   liScore;
-                CgsID lCarID;
-                if ( lpRoadScoreDataEntry->IsDirty( leScoreType ) )
+                for ( BrnStreetData::ScoreType leScoreType = BrnStreetData::E_SCORE_TYPE_START;
+                      leScoreType < BrnStreetData::E_SCORE_TYPE_COUNT; leScoreType++ )
                 {
-                    lCarID  = lpRoadScoreDataEntry->GetCarID( leScoreType );
-                    liScore = lpRoadScoreDataEntry->GetScore( leScoreType );
-                }
-                else if ( !mbForceOverwriteServerRecords )
-                {
-                    continue;
-                }
-                else
-                {
-                    liScore = 0;
-                    lCarID  = 0;
-                    if ( lpRoadScoreDataEntry->ContainsData( leScoreType ) )
+                    CgsID lCarID;
+                    s32   liScore;
+                    if ( lpRoadScoreDataEntry->IsDirty( leScoreType ) )
                     {
-                        liScore = lpRoadScoreDataEntry->GetScore( leScoreType );
                         lCarID  = lpRoadScoreDataEntry->GetCarID( leScoreType );
+                        liScore = lpRoadScoreDataEntry->GetScore( leScoreType );
                     }
-                }
-
-                const s32 liRecordIndex = lChallengeIndex * BrnStreetData::E_SCORE_TYPE_COUNT + leScoreType;
-                if ( lpUploadData->SetScoreData( liRecordIndex, liScore, lCarID ) )
-                {
-                    // The batch is full. A challenge cut short before its last score type is
-                    // uploaded again, whole, by the next batch.
-                    if ( leScoreType != BrnStreetData::E_SCORE_TYPE_COUNT - 1 )
+                    else
                     {
-                        --lChallengeIndex;
+                        liScore = 0;
+                        lCarID  = 0;
+                        if ( lpRoadScoreDataEntry->ContainsData( leScoreType ) )
+                        {
+                            liScore = lpRoadScoreDataEntry->GetScore( leScoreType );
+                            lCarID  = lpRoadScoreDataEntry->GetCarID( leScoreType );
+                        }
                     }
-                    lbSpaceLeft = false;
-                    break;
+
+                    if ( lpUploadData->SetScoreData( lChallengeIndex * BrnStreetData::E_SCORE_TYPE_COUNT + leScoreType,
+                                                     liScore, lCarID ) )
+                    {
+                        if ( leScoreType != BrnStreetData::E_SCORE_TYPE_COUNT - 1 )
+                        {
+                            --lChallengeIndex;
+                        }
+                        lbContinue = false;
+                        break;
+                    }
                 }
             }
         }

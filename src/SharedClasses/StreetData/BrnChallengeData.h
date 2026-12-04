@@ -180,13 +180,24 @@ namespace BrnStreetData
 
         // BrnChallengeData.h:225 (DWARF). X360 0x8230EC18. Stores the owning car id for one
         // score type into maCarIDs[leScoreType], bounds-checked against E_SCORE_TYPE_COUNT.
-        // Full 64-bit CgsID store (stdx). Body in BrnChallengeData.cpp.
+        // Full 64-bit CgsID store (stdx). Header-inline (below): its assert names this header
+        // (line 490, li r5,0x1EA at 0x8230EC48), ARTIST keeps one out-of-line copy and inlines the
+        // body into NetworkRoadRulesManager::UpdateLocalRoadRulesScoresWithNewPB (0x8255CC3C..0x8255CC54).
         void SetCarID( ScoreType leScoreType, ::CgsID lCarID );
 
         // The owning car id of a recorded score type (asserts the type holds a valid score).
         // Body in BrnChallengeData.cpp.
         ::CgsID GetCarID( ScoreType leScoreType ) const;
     };
+
+    inline void ChallengePlayerScoreEntry::SetCarID( ScoreType leScoreType, ::CgsID lCarID )
+    {
+        CGS_ASSERT_AT( leScoreType >= 0 && leScoreType < E_SCORE_TYPE_COUNT,
+                       "leScoreType >=0 && leScoreType < E_SCORE_TYPE_COUNT",
+                       CGS_ARTIST_BRNCHALLENGEDATA_H_FILE, 490 /* ARTIST 0x8230EC48 */ );
+
+        maCarIDs[ leScoreType ] = lCarID;
+    }
 
     // BrnChallengeData.h:244 (DWARF). The compiled par-score record for one challenge road: a
     // ChallengeData plus the pair of per-score-type rival ids. Promoted out of the former

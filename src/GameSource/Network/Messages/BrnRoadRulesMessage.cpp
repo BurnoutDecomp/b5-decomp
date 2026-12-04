@@ -86,25 +86,21 @@ namespace BrnNetwork
     }
 
     // BrnNetwork::RoadRulesMessage::GetPackedMessageSize @ 0x8257B7C8
-    // Sizes for the worst case: the count is pinned to the array capacity (10) and every
-    // packed field of every record is zeroed (the two scores + the challenge index; the
-    // 64-bit road-rules id is left untouched, matching the asm's three stores per record),
-    // then the street-data version is zeroed, before deferring to the bare-ReliableMessage
-    // size query (identically folded with TestConnectionMessage::GetPackedMessageSize).
+    // Sizes for the worst case: the count is pinned to the array capacity (10) and every record is
+    // constructed (RoadRulesMessageData::Construct, header-inline: the scores and the challenge
+    // index are zeroed, the 64-bit road-rules id is left untouched, matching the asm's three stores
+    // per record), then the street-data version is zeroed, before deferring to the bare-
+    // ReliableMessage size query (identically folded with TestConnectionMessage::GetPackedMessageSize).
     s32 RoadRulesMessage::GetPackedMessageSize()
     {
         miNumRoadRulesScores = KI_MAX_ROAD_RULES_MESSAGE_ENTRIES;   // stw 10, +0x118
 
-        s32 liIndex = 0;
-        do
+        for (s32 liIndex = 0; liIndex < miNumRoadRulesScores; ++liIndex)
         {
-            RoadRulesMessageData& lrRecord = maRoadRulesMessageData[liIndex];
-            lrRecord.maScores[0]    = 0;   // rec+0x00
-            ++liIndex;
-            lrRecord.maScores[1]    = 0;   // rec+0x04
-            lrRecord.mChallengeIndex = 0;  // rec+0x10
+            maRoadRulesMessageData[liIndex].maScores[0]     = 0;   // rec+0x00
+            maRoadRulesMessageData[liIndex].maScores[1]     = 0;   // rec+0x04
+            maRoadRulesMessageData[liIndex].mChallengeIndex = 0;   // rec+0x10
         }
-        while (liIndex < miNumRoadRulesScores);
 
         miStreetDataVersion = 0;   // stw 0, +0x11C
 

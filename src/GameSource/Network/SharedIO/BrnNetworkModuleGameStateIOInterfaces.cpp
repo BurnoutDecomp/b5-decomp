@@ -48,16 +48,11 @@ namespace BrnNetwork
         // followed by an Append of the other queue's live events, then the frame counter.
         NetworkToGameStateInterface& NetworkToGameStateInterface::operator=(const NetworkToGameStateInterface& lOther)
         {
-            mRoadRulesReceivedQueue.Clear();
-            mRoadRulesReceivedQueue.Append(lOther.mRoadRulesReceivedQueue);
-            mRoadRulesDownloadedQueue.Clear();
-            mRoadRulesDownloadedQueue.Append(lOther.mRoadRulesDownloadedQueue);
-            mLocalRoadRulesDownloadedQueue.Clear();
-            mLocalRoadRulesDownloadedQueue.Append(lOther.mLocalRoadRulesDownloadedQueue);
-            mCompletedChallengesQueue.Clear();
-            mCompletedChallengesQueue.Append(lOther.mCompletedChallengesQueue);
-            mDirtyTrickEventQueue.Clear();
-            mDirtyTrickEventQueue.Append(lOther.mDirtyTrickEventQueue);
+            mRoadRulesReceivedQueue        = lOther.mRoadRulesReceivedQueue;
+            mRoadRulesDownloadedQueue      = lOther.mRoadRulesDownloadedQueue;
+            mLocalRoadRulesDownloadedQueue = lOther.mLocalRoadRulesDownloadedQueue;
+            mCompletedChallengesQueue      = lOther.mCompletedChallengesQueue;
+            mDirtyTrickEventQueue          = lOther.mDirtyTrickEventQueue;
             miNetworkFrameSinceStart = lOther.miNetworkFrameSinceStart;
             return *this;
         }

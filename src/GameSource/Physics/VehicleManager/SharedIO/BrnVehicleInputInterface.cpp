@@ -370,49 +370,35 @@ namespace Vehicle
     //   line-test and CreateRaceCar queues, the BitArray last). Returns *this.
     VehicleInputInterface& VehicleInputInterface::operator=(const VehicleInputInterface& lrOther)
     {
-        mLineTestResultsQueue.Clear();
-        mLineTestResultsQueue.Append(lrOther.mLineTestResultsQueue);
+        mLineTestResultsQueue = lrOther.mLineTestResultsQueue;
 
         mTriangleCacheInterface = lrOther.mTriangleCacheInterface;   // single-pointer copy
 
-        mCreateRaceCarEventQueue.Clear();
-        mCreateRaceCarEventQueue.Append(lrOther.mCreateRaceCarEventQueue);
+        mCreateRaceCarEventQueue = lrOther.mCreateRaceCarEventQueue;
 
-        mRemoveRaceCarEventQueue.Clear();
-        mRemoveRaceCarEventQueue.Append(lrOther.mRemoveRaceCarEventQueue);
+        mRemoveRaceCarEventQueue = lrOther.mRemoveRaceCarEventQueue;
 
-        mResetRaceCarEventQueue.Clear();
-        mResetRaceCarEventQueue.Append(lrOther.mResetRaceCarEventQueue);
+        mResetRaceCarEventQueue = lrOther.mResetRaceCarEventQueue;
 
-        mValidateRaceCarEventQueue.Clear();
-        mValidateRaceCarEventQueue.Append(lrOther.mValidateRaceCarEventQueue);
+        mValidateRaceCarEventQueue = lrOther.mValidateRaceCarEventQueue;
 
-        mSetRaceCarCollisionEventQueue.Clear();
-        mSetRaceCarCollisionEventQueue.Append(lrOther.mSetRaceCarCollisionEventQueue);
+        mSetRaceCarCollisionEventQueue = lrOther.mSetRaceCarCollisionEventQueue;
 
-        mSetRaceCarCullingGroupEventQueue.Clear();
-        mSetRaceCarCullingGroupEventQueue.Append(lrOther.mSetRaceCarCullingGroupEventQueue);
+        mSetRaceCarCullingGroupEventQueue = lrOther.mSetRaceCarCullingGroupEventQueue;
 
-        mNetworkCarsAddedRemovedForCollisionQueue.Clear();
-        mNetworkCarsAddedRemovedForCollisionQueue.Append(lrOther.mNetworkCarsAddedRemovedForCollisionQueue);
+        mNetworkCarsAddedRemovedForCollisionQueue = lrOther.mNetworkCarsAddedRemovedForCollisionQueue;
 
-        mCreateTrafficEventQueue.Clear();
-        mCreateTrafficEventQueue.Append(lrOther.mCreateTrafficEventQueue);
+        mCreateTrafficEventQueue = lrOther.mCreateTrafficEventQueue;
 
-        mCreateArticulatedTrafficEventQueue.Clear();
-        mCreateArticulatedTrafficEventQueue.Append(lrOther.mCreateArticulatedTrafficEventQueue);
+        mCreateArticulatedTrafficEventQueue = lrOther.mCreateArticulatedTrafficEventQueue;
 
-        mSetTrafficCrashingEventQueue.Clear();
-        mSetTrafficCrashingEventQueue.Append(lrOther.mSetTrafficCrashingEventQueue);
+        mSetTrafficCrashingEventQueue = lrOther.mSetTrafficCrashingEventQueue;
 
-        mRemoveCrashedTrafficEventQueue.Clear();
-        mRemoveCrashedTrafficEventQueue.Append(lrOther.mRemoveCrashedTrafficEventQueue);
+        mRemoveCrashedTrafficEventQueue = lrOther.mRemoveCrashedTrafficEventQueue;
 
-        mUpdateNetworkTrafficEventQueue.Clear();
-        mUpdateNetworkTrafficEventQueue.Append(lrOther.mUpdateNetworkTrafficEventQueue);
+        mUpdateNetworkTrafficEventQueue = lrOther.mUpdateNetworkTrafficEventQueue;
 
-        mImpactEventQueue.Clear();
-        mImpactEventQueue.Append(lrOther.mImpactEventQueue);
+        mImpactEventQueue = lrOther.mImpactEventQueue;
 
         mRaceCarsAddedForCollision = lrOther.mRaceCarsAddedForCollision;   // BitArray<8> copy
 

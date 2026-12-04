@@ -21,6 +21,7 @@
 #include "GameSource/Network/BrnNetworkPlayerMenuData.h"                       // PlayerMenuData (mMarkedManID)
 #include "GameShared/GameClasses/Network/Players/CgsNetworkPlayer.h"          // NetworkPlayer::RegisterMessageType / UnRegisterMessageType
 #include "GameShared/GameClasses/Network/Time/CgsTimeManager.h"              // TimeManager::GetCurrentFrameNumber
+#include "GameSource/Gui/BrnGuiEventTypeDefs.h"                                  // BrnGui::GuiNetworkPlayerBattlingEvent
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 
 #include <cstring>   // std::memmove (X360 RemoveAggressiveMove uses memmove)
@@ -423,61 +424,63 @@ namespace BrnNetwork
 
             AggressiveMoveData lNewMove;
             lNewMove.Clear();
-            lNewMove.meAggressiveMoveType      = E_AGGRESSIVE_MOVE_BATTLING;
-            lNewMove.mAggressorNetworkPlayerID = lImpactAggressorNetworkPlayerID;
-            lNewMove.mVictimNetworkPlayerID    = lImpactVictimNetworkPlayerID;
             lNewMove.muImpactScore             = lpImpactEvent->muScore;
             lNewMove.mDirection                = lpImpactEvent->mDirection;
             lNewMove.mfMagnitude               = lpImpactEvent->mfMagnitude;
             lNewMove.mfDuration                = lpImpactEvent->mfDuration;
             lNewMove.mfSteeringDirection       = lpImpactEvent->mfSteeringDirection;
             lNewMove.mfRecoveryTime            = lpImpactEvent->mfRecoveryTime;
+            lNewMove.meAggressiveMoveType      = E_AGGRESSIVE_MOVE_BATTLING;
+            lNewMove.mAggressorNetworkPlayerID = lImpactAggressorNetworkPlayerID;
+            lNewMove.mVictimNetworkPlayerID    = lImpactVictimNetworkPlayerID;
             lNewMove.miNumberOfTimesTriedToSend = 0;
+            lNewMove.meTakedownType             = BrnGameState::E_TAKEDOWN_NONE;   // ARTIST 0x82543398: stored after the retry count
 
             AddNewMove(lpEntry, &lNewMove);
         }
     }
 
     // ---------------------------------------------------------------------------------
-    // AddImpactEvent  (X360 @ 0x8254F208)
+    // AddImpactEvent  (X360 @ 0x8254F208; DWARF locals :699..:706)
     //   Classify one local impact and buffer it (against the remote car) as an aggressive move.
+    //   DWARF lists only lpEntry, leRemoteActiveRaceCarIndex, lPlayerID, lLocalPlayerID,
+    //   leLocalActiveRaceCarIndex, the two network ids and lNewMove: the event's own fields are read
+    //   afresh at every use (ARTIST reloads 0x14(r31) / 0x18(r31) before each assert).
     // ---------------------------------------------------------------------------------
     bool NetworkAggressiveDrivingManager::AddImpactEvent(
             const BrnPhysics::Vehicle::ImpactEvent* lpImpactEvent)
     {
+        AggressiveDrivingData*  lpEntry;
+        EActiveRaceCarIndex     leRemoteActiveRaceCarIndex;
+        NetworkPlayerID         lPlayerID;
+        NetworkPlayerID         lLocalPlayerID;
+        EActiveRaceCarIndex     leLocalActiveRaceCarIndex;
+        NetworkPlayerID         lAggressorNetworkPlayerID;
+        NetworkPlayerID         lVictimNetworkPlayerID;
+        AggressiveMoveData      lNewMove;
+
         if (mpPlayerManager->GetNumberNetworkPlayers(CgsNetwork::PlayerManager::E_CONSIDER_PLAYERS_WHO_HAVE_FINALISED) == 0)
         {
             return false;
         }
 
-        NetworkPlayerID lLocalPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
-        const bool lbHaveLocal =
-            mpNetworkModule->GetNetworkManager()->GetPlayerManager()->GetNextLocalPlayerID(&lLocalPlayerID);
-        CGS_ASSERT_AT(lbHaveLocal,
+        lLocalPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
+        CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager()->GetPlayerManager()->GetNextLocalPlayerID(&lLocalPlayerID),
             "mpNetworkModule->GetNetworkManager()->GetPlayerManager()->GetNextLocalPlayerID( &lLocalPlayerID )",
             CGS_ARTIST_FILE, 717 /* ARTIST 0x8254F288 */);
 
-        BrnNetworkModuleIO::GameStateToNetworkInterface* lpInterface =
-            mpNetworkModule->GetGameStateToNetworkInterface();
-        const EActiveRaceCarIndex leLocalActiveRaceCarIndex =
-            lpInterface->GetActiveRaceCarIndex(lLocalPlayerID);
-
-        const EActiveRaceCarIndex leAggressorActiveRaceCarIndex =
-            lpImpactEvent->meAggressorActiveRaceCarIndex;
-        const EActiveRaceCarIndex leVictimActiveRaceCarIndex =
-            lpImpactEvent->meVictimActiveRaceCarIndex;
+        leLocalActiveRaceCarIndex = mpNetworkModule->GetActiveRaceCarIndex(lLocalPlayerID);
 
         // Pick the *remote* participant: if we are the aggressor the takedown is "ours" so also
         // feed the battling tracker; if we are the victim only the remote (aggressor) matters.
-        EActiveRaceCarIndex leRemoteActiveRaceCarIndex;
-        if (leAggressorActiveRaceCarIndex == leLocalActiveRaceCarIndex)
+        if (lpImpactEvent->meAggressorActiveRaceCarIndex == leLocalActiveRaceCarIndex)
         {
-            leRemoteActiveRaceCarIndex = leVictimActiveRaceCarIndex;
+            leRemoteActiveRaceCarIndex = lpImpactEvent->meVictimActiveRaceCarIndex;
             UpdateOnlineBattling(lpImpactEvent);
         }
-        else if (leVictimActiveRaceCarIndex == leLocalActiveRaceCarIndex)
+        else if (lpImpactEvent->meVictimActiveRaceCarIndex == leLocalActiveRaceCarIndex)
         {
-            leRemoteActiveRaceCarIndex = leAggressorActiveRaceCarIndex;
+            leRemoteActiveRaceCarIndex = lpImpactEvent->meAggressorActiveRaceCarIndex;
         }
         else
         {
@@ -488,47 +491,41 @@ namespace BrnNetwork
             "leRemoteActiveRaceCarIndex != leLocalActiveRaceCarIndex",
             CGS_ARTIST_FILE, 736 /* ARTIST 0x8254F2F8 */);
 
-        const NetworkPlayerID lPlayerID = lpInterface->GetNetworkPlayerID(leRemoteActiveRaceCarIndex);
-        AggressiveDrivingData* lpEntry = GetAggressiveDrivingDataEntry(lPlayerID);
+        lPlayerID = mpNetworkModule->GetNetworkPlayerID(leRemoteActiveRaceCarIndex);
+        lpEntry = GetAggressiveDrivingDataEntry(lPlayerID);
         CGS_ASSERT_AT(lpEntry != 0,
             "lpEntry",
             CGS_ARTIST_FILE, 741 /* ARTIST 0x8254F33C */);
 
         // Map the physics impact type onto the aggressive-move type.
-        AggressiveMoveData lNewMove;
         lNewMove.Clear();
-        lNewMove.mAggressorNetworkPlayerID = -1;
-        lNewMove.mVictimNetworkPlayerID    = -1;
-        lNewMove.meTakedownType            = static_cast<BrnGameState::ETakedownType>(-1);
 
         switch (lpImpactEvent->meImpactType)
         {
-        case 1:  lNewMove.meAggressiveMoveType = E_AGGRESSIVE_MOVE_TRADING_PAINT; break; // slam
-        case 3:  lNewMove.meAggressiveMoveType = E_AGGRESSIVE_MOVE_SLAM;          break;
-        case 4:  lNewMove.meAggressiveMoveType = E_AGGRESSIVE_MOVE_SHUNT;         break;
+        case BrnPhysics::Vehicle::E_IMPACT_TRADING_PAINT: lNewMove.meAggressiveMoveType = E_AGGRESSIVE_MOVE_TRADING_PAINT; break;
+        case BrnPhysics::Vehicle::E_IMPACT_SLAM:          lNewMove.meAggressiveMoveType = E_AGGRESSIVE_MOVE_SLAM;          break;
+        case BrnPhysics::Vehicle::E_IMPACT_SHUNT:         lNewMove.meAggressiveMoveType = E_AGGRESSIVE_MOVE_SHUNT;         break;
         default: return false;
         }
 
-        CGS_ASSERT_AT(leAggressorActiveRaceCarIndex >= 0,
+        CGS_ASSERT_AT(lpImpactEvent->meAggressorActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
             "lpImpactEvent->meAggressorActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0",
             CGS_ARTIST_FILE, 771 /* ARTIST 0x8254F3E0 */);
-        CGS_ASSERT_AT(leAggressorActiveRaceCarIndex < KI_MAX_RACE_CARS,
+        CGS_ASSERT_AT(lpImpactEvent->meAggressorActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
             "lpImpactEvent->meAggressorActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT",
             CGS_ARTIST_FILE, 772 /* ARTIST 0x8254F408 */);
-        CGS_ASSERT_AT(leVictimActiveRaceCarIndex >= 0,
+        CGS_ASSERT_AT(lpImpactEvent->meVictimActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
             "lpImpactEvent->meVictimActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0",
             CGS_ARTIST_FILE, 773 /* ARTIST 0x8254F430 */);
-        CGS_ASSERT_AT(leVictimActiveRaceCarIndex < KI_MAX_RACE_CARS,
+        CGS_ASSERT_AT(lpImpactEvent->meVictimActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
             "lpImpactEvent->meVictimActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT",
             CGS_ARTIST_FILE, 774 /* ARTIST 0x8254F458 */);
-        CGS_ASSERT_AT(leVictimActiveRaceCarIndex != leAggressorActiveRaceCarIndex,
+        CGS_ASSERT_AT(lpImpactEvent->meVictimActiveRaceCarIndex != lpImpactEvent->meAggressorActiveRaceCarIndex,
             "lpImpactEvent->meVictimActiveRaceCarIndex != lpImpactEvent->meAggressorActiveRaceCarIndex",
             CGS_ARTIST_FILE, 775 /* ARTIST 0x8254F484 */);
 
-        const NetworkPlayerID lAggressorNetworkPlayerID =
-            lpInterface->GetNetworkPlayerID(leAggressorActiveRaceCarIndex);
-        const NetworkPlayerID lVictimNetworkPlayerID =
-            lpInterface->GetNetworkPlayerID(leVictimActiveRaceCarIndex);
+        lAggressorNetworkPlayerID = mpNetworkModule->GetNetworkPlayerID(lpImpactEvent->meAggressorActiveRaceCarIndex);
+        lVictimNetworkPlayerID    = mpNetworkModule->GetNetworkPlayerID(lpImpactEvent->meVictimActiveRaceCarIndex);
         CGS_ASSERT_AT(lAggressorNetworkPlayerID != lVictimNetworkPlayerID,
             "lAggressorNetworkPlayerID != lVictimNetworkPlayerID",
             CGS_ARTIST_FILE, 780 /* ARTIST 0x8254F4D4 */);
@@ -542,6 +539,7 @@ namespace BrnNetwork
         lNewMove.mfSteeringDirection        = lpImpactEvent->mfSteeringDirection;
         lNewMove.mfRecoveryTime             = lpImpactEvent->mfRecoveryTime;
         lNewMove.miNumberOfTimesTriedToSend = 0;
+        lNewMove.meTakedownType             = BrnGameState::E_TAKEDOWN_NONE;   // ARTIST 0x8254F528: the last store before AddNewMove
 
         AddNewMove(lpEntry, &lNewMove);
         return true;
@@ -803,153 +801,177 @@ namespace BrnNetwork
     }
 
     // ---------------------------------------------------------------------------------
-    // HandleReceivingMessages  (X360 @ 0x825703C0)
+    // HandleReceivingMessages  (X360 @ 0x825703C0; DWARF locals :237..:246, :262..:264)
     //   Pull inbound aggressive moves out of every player's recv message and turn each one back
     //   into the matching local event (takedown / impact / battling-gui), keyed by move type.
+    //   The switch only classifies; the impact event is filled and queued after it when a case
+    //   set its type (ARTIST: the SLAM / SHUNT / TRADING_PAINT arms jump into that shared block,
+    //   the others store E_IMPACT_NONE and fall to the loop end).
     // ---------------------------------------------------------------------------------
     void NetworkAggressiveDrivingManager::HandleReceivingMessages(BrnNetworkModuleIO::OutputBuffer* lpOutput)
     {
+        s32                 liIndex;
+        s32                 liMoveIndex;
+        s32                 liNumberOfAggressiveMoves;
+        AggressiveMoveData  laAggressiveMoveDataArray[KI_MAX_PLAYER_AGGRESSIVE_MOVES_BUFFER];
+
         CGS_ASSERT_AT(mpNetworkModule != 0, "mpNetworkModule", CGS_ARTIST_FILE, 242);
 
-        CgsModule::BaseEventQueue<BrnPhysics::Vehicle::ImpactEvent>* lpImpactEventQueue =
-            lpOutput->GetVehicleInputInterface()->GetImpactEventQueue();
-        CgsModule::BaseEventQueue<BrnGameState::TakedownEvent>* lpTakedownEventQueue =
+        BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInputInterface = lpOutput->GetVehicleInputInterface();
+        BrnNetworkModuleIO::OutputBuffer::TakedownEventQueue* lpTakedownOutputEventQueue =
             lpOutput->GetTakedownEventOutputQueue();
+        lpVehicleInputInterface->ClearImpactEventQueue();
 
-        BrnNetworkModuleIO::GameStateToNetworkInterface* lpInterface =
-            mpNetworkModule->GetGameStateToNetworkInterface();
-
-        for (s32 liPlayerIndex = 0; liPlayerIndex < KI_MAX_NETWORK_PLAYERS; ++liPlayerIndex)
+        for (liIndex = 0; liIndex < KI_MAX_NETWORK_PLAYERS; ++liIndex)
         {
-            AggressiveDrivingData& lData = maAggressiveDrivingData[liPlayerIndex];
-            if (lData.mPlayerID == -1)
+            if (maAggressiveDrivingData[liIndex].mPlayerID != -1 &&
+                maAggressiveDrivingData[liIndex].mAggressiveDrivingMessageRecv.Retrieve(
+                    &liNumberOfAggressiveMoves, laAggressiveMoveDataArray))
             {
-                continue;
-            }
-
-            s32 liNumberOfMoves = 0;
-            AggressiveMoveData laAggressiveMoveDataArray[KI_MAX_AGGRESSIVE_MOVES];
-            if (!lData.mAggressiveDrivingMessageRecv.Retrieve(&liNumberOfMoves, laAggressiveMoveDataArray))
-            {
-                continue;
-            }
-
-            for (s32 liMoveIndex = 0; liMoveIndex < liNumberOfMoves; ++liMoveIndex)
-            {
-                const AggressiveMoveData& lMove = laAggressiveMoveDataArray[liMoveIndex];
-
-                const EActiveRaceCarIndex leAggressorActiveRaceCarIndex =
-                    lpInterface->GetActiveRaceCarIndex(lMove.mAggressorNetworkPlayerID);
-                const EActiveRaceCarIndex leVictimActiveRaceCarIndex =
-                    lpInterface->GetActiveRaceCarIndex(lMove.mVictimNetworkPlayerID);
-
-                // Both participants must be present in this client's car mapping.
-                if (leAggressorActiveRaceCarIndex == -1 || leVictimActiveRaceCarIndex == -1)
+                for (liMoveIndex = 0; liMoveIndex < liNumberOfAggressiveMoves; ++liMoveIndex)
                 {
-                    continue;
-                }
+                    BrnPhysics::Vehicle::ImpactEvent lEvent;
+                    EActiveRaceCarIndex leAggressorActiveRaceCarIndex;
+                    EActiveRaceCarIndex leVictimActiveRaceCarIndex;
 
-                switch (lMove.meAggressiveMoveType)
-                {
-                case E_AGGRESSIVE_MOVE_TAKE_DOWN:
-                {
-                    CGS_ASSERT(lMove.mAggressorNetworkPlayerID != lMove.mVictimNetworkPlayerID,
-                               "laAggressiveMoveDataArray[liMoveIndex].mAggressorNetworkPlayerID != "
-                               "laAggressiveMoveDataArray[liMoveIndex].mVictimNetworkPlayerID");
-                    CGS_ASSERT(leAggressorActiveRaceCarIndex != leVictimActiveRaceCarIndex,
-                               "leAggressorActiveRaceCarIndex != leVictimActiveRaceCarIndex");
+                    leAggressorActiveRaceCarIndex = mpNetworkModule->GetActiveRaceCarIndex(
+                        laAggressiveMoveDataArray[liMoveIndex].mAggressorNetworkPlayerID);
+                    leVictimActiveRaceCarIndex = mpNetworkModule->GetActiveRaceCarIndex(
+                        laAggressiveMoveDataArray[liMoveIndex].mVictimNetworkPlayerID);
 
-                    BrnGameState::TakedownEvent lTakedownEvent;
-                    lTakedownEvent.meAggressorIndex        = leAggressorActiveRaceCarIndex;
-                    lTakedownEvent.meVictimIndex           = leVictimActiveRaceCarIndex;
-                    lTakedownEvent.meType                  = lMove.meTakedownType;
-                    lTakedownEvent.mbMarkedManTakeDown     = lMove.mbMarkedMan;
-                    lTakedownEvent.mbRemote                = true;
-                    lTakedownEvent.mbSettledScore          = lMove.mbSettledScore;
-
-                    if (lMove.mbMarkedMan)
+                    if (leAggressorActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID &&
+                        leVictimActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
                     {
-                        if (!UpdateMarkedPlayersOnMarkedManTakeDown(leAggressorActiveRaceCarIndex))
+                        switch (laAggressiveMoveDataArray[liMoveIndex].meAggressiveMoveType)
                         {
-                            lTakedownEvent.mbMarkedManTakeDown = false;
+                        case E_AGGRESSIVE_MOVE_TAKE_DOWN:
+                        {
+                            BrnGameState::TakedownEvent lTakedownEvent;
+
+                            CGS_ASSERT_AT(laAggressiveMoveDataArray[liMoveIndex].mAggressorNetworkPlayerID !=
+                                              laAggressiveMoveDataArray[liMoveIndex].mVictimNetworkPlayerID,
+                                "laAggressiveMoveDataArray[liMoveIndex].mAggressorNetworkPlayerID != "
+                                "laAggressiveMoveDataArray[liMoveIndex].mVictimNetworkPlayerID",
+                                CGS_ARTIST_FILE, 284);
+                            CGS_ASSERT_AT(leAggressorActiveRaceCarIndex != leVictimActiveRaceCarIndex,
+                                "leAggressorActiveRaceCarIndex != leVictimActiveRaceCarIndex",
+                                CGS_ARTIST_FILE, 296);
+
+                            // Store order is ARTIST's (0x825705D8..0x82570648): the index pair, then the settled flag, the marked flag,
+                            // the type, and the remote flag last.
+                            lTakedownEvent.meAggressorIndex    = leAggressorActiveRaceCarIndex;
+                            lTakedownEvent.meVictimIndex       = leVictimActiveRaceCarIndex;
+                            lTakedownEvent.mbSettledScore      = laAggressiveMoveDataArray[liMoveIndex].mbSettledScore;
+                            lTakedownEvent.mbMarkedManTakeDown = laAggressiveMoveDataArray[liMoveIndex].mbMarkedMan;
+                            lTakedownEvent.meType              = laAggressiveMoveDataArray[liMoveIndex].meTakedownType;
+                            lTakedownEvent.mbRemote            = true;
+                            if (laAggressiveMoveDataArray[liMoveIndex].mbMarkedMan)
+                            {
+                                if (!UpdateMarkedPlayersOnMarkedManTakeDown(leAggressorActiveRaceCarIndex))
+                                {
+                                    lTakedownEvent.mbMarkedManTakeDown = false;
+                                }
+                            }
+
+                            CGS_ASSERT_AT(lTakedownEvent.meAggressorIndex != lTakedownEvent.meVictimIndex,
+                                "lTakedownEvent.meAggressorIndex != lTakedownEvent.meVictimIndex",
+                                CGS_ARTIST_FILE, 315);
+
+                            // DWARF scopes liEventIndex :319 and a second TakedownEvent lTakedownEvent :321 (the
+                            // loop's own copy, shadowing the one above). ARTIST (0x825706A4) calls GetEvent(0)
+                            // when the queue is not empty and then takes the event as already queued without
+                            // any comparison, and the PS3 body does the same.
+                            bool lbVictimAlreadyPartOfEventQueue = false;
+                            for (s32 liEventIndex = 0; liEventIndex < lpTakedownOutputEventQueue->GetLength(); ++liEventIndex)
+                            {
+                                BrnGameState::TakedownEvent lTakedownEvent = lpTakedownOutputEventQueue->GetEvent(liEventIndex);
+                                if (lTakedownEvent.meVictimIndex == lTakedownEvent.meVictimIndex)
+                                {
+                                    lbVictimAlreadyPartOfEventQueue = true;
+                                    break;
+                                }
+                            }
+                            if (!lbVictimAlreadyPartOfEventQueue)
+                            {
+                                lpTakedownOutputEventQueue->AddEvent(lTakedownEvent);
+                            }
+                            lEvent.meImpactType = BrnPhysics::Vehicle::E_IMPACT_NONE;
+                            break;
+                        }
+                        case E_AGGRESSIVE_MOVE_BATTLING:
+                        {
+                            BrnGui::GuiNetworkPlayerBattlingEvent lNetworkPlayersBattlingEvent;
+                            NetworkPlayerID                       lLocalPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
+
+                            CGS_ASSERT_AT(mpPlayerManager->GetNextLocalPlayerID(&lLocalPlayerID),
+                                "mpPlayerManager->GetNextLocalPlayerID(&lLocalPlayerID)", CGS_ARTIST_FILE, 346);
+                            CGS_ASSERT_AT(leAggressorActiveRaceCarIndex != leVictimActiveRaceCarIndex,
+                                "leAggressorActiveRaceCarIndex != leVictimActiveRaceCarIndex",
+                                CGS_ARTIST_FILE, 347);
+                            CGS_ASSERT_AT(leAggressorActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+                                "leAggressorActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 349);
+                            CGS_ASSERT_AT(leAggressorActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                                "leAggressorActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 350);
+                            CGS_ASSERT_AT(leVictimActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+                                "leVictimActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 351);
+                            CGS_ASSERT_AT(leVictimActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                                "leVictimActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 352);
+                            CGS_ASSERT_AT(leAggressorActiveRaceCarIndex != mpNetworkModule->GetActiveRaceCarIndex(lLocalPlayerID),
+                                "leAggressorActiveRaceCarIndex != mpNetworkModule->GetActiveRaceCarIndex( lLocalPlayerID )",
+                                CGS_ARTIST_FILE, 355);
+
+                            if (leVictimActiveRaceCarIndex != mpNetworkModule->GetActiveRaceCarIndex(lLocalPlayerID))
+                            {
+                                lNetworkPlayersBattlingEvent.meAggressorActiveRaceCarIndex = leAggressorActiveRaceCarIndex;
+                                lNetworkPlayersBattlingEvent.meVictimActiveRaceCarIndex    = leVictimActiveRaceCarIndex;
+                                lpOutput->GetGuiEventQueue()->AddGuiEvent(lNetworkPlayersBattlingEvent);
+                            }
+                            lEvent.meImpactType = BrnPhysics::Vehicle::E_IMPACT_NONE;
+                            break;
+                        }
+                        case E_AGGRESSIVE_MOVE_SLAM:
+                            lEvent.meImpactType = BrnPhysics::Vehicle::E_IMPACT_SLAM;
+                            break;
+                        case E_AGGRESSIVE_MOVE_SHUNT:
+                            lEvent.meImpactType = BrnPhysics::Vehicle::E_IMPACT_SHUNT;
+                            break;
+                        case E_AGGRESSIVE_MOVE_TRADING_PAINT:
+                            lEvent.meImpactType = BrnPhysics::Vehicle::E_IMPACT_TRADING_PAINT;
+                            break;
+                        default:
+                            CGS_FAIL_STREAM_AT("Aggressive move type "
+                                               << laAggressiveMoveDataArray[liMoveIndex].meAggressiveMoveType
+                                               << " not handled yet!\n",
+                                CGS_ARTIST_FILE, 389);
+                            lEvent.meImpactType = BrnPhysics::Vehicle::E_IMPACT_NONE;
+                            break;
+                        }
+
+                        if (lEvent.meImpactType != BrnPhysics::Vehicle::E_IMPACT_NONE)
+                        {
+                            lEvent.meAggressorActiveRaceCarIndex = leAggressorActiveRaceCarIndex;
+                            lEvent.meVictimActiveRaceCarIndex    = leVictimActiveRaceCarIndex;
+                            lEvent.mDirection                    = laAggressiveMoveDataArray[liMoveIndex].mDirection;
+                            lEvent.mfMagnitude                   = laAggressiveMoveDataArray[liMoveIndex].mfMagnitude;
+                            lEvent.mfDuration                    = laAggressiveMoveDataArray[liMoveIndex].mfDuration;
+                            lEvent.mfSteeringDirection           = laAggressiveMoveDataArray[liMoveIndex].mfSteeringDirection;
+                            lEvent.mfRecoveryTime                = laAggressiveMoveDataArray[liMoveIndex].mfRecoveryTime;
+                            lEvent.muScore                       = laAggressiveMoveDataArray[liMoveIndex].muImpactScore;
+
+                            // ARTIST 0x82570858..0x825708E8: the received-move log (type, aggressor, victim).
+                            CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                                << "Received Aggressive move type " << lEvent.meImpactType
+                                << " Agg=" << leAggressorActiveRaceCarIndex
+                                << " victim=" << leVictimActiveRaceCarIndex << "\n";
+
+                            CGS_ASSERT_STREAM_AT(leAggressorActiveRaceCarIndex != leVictimActiveRaceCarIndex,
+                                " Type=" << lEvent.meImpactType << " Agg=" << leAggressorActiveRaceCarIndex
+                                         << " victim=" << leVictimActiveRaceCarIndex,
+                                CGS_ARTIST_FILE, 414);
+
+                            lpVehicleInputInterface->AddImpactEvent(&lEvent);
                         }
                     }
-
-                    CGS_ASSERT_AT(leAggressorActiveRaceCarIndex != leVictimActiveRaceCarIndex,
-                               "lTakedownEvent.meAggressorIndex != lTakedownEvent.meVictimIndex", CGS_ARTIST_FILE, 315);
-
-                    // The X360 reuses the first already-queued takedown when present rather than
-                    // appending a duplicate; otherwise it adds a fresh event.
-                    if (lpTakedownEventQueue->GetLength() <= 0)
-                    {
-                        lpTakedownEventQueue->AddEvent(lTakedownEvent);
-                    }
-                    break;
-                }
-                case E_AGGRESSIVE_MOVE_SLAM:
-                case E_AGGRESSIVE_MOVE_SHUNT:
-                case E_AGGRESSIVE_MOVE_TRADING_PAINT:
-                {
-                    CGS_ASSERT_AT(leAggressorActiveRaceCarIndex != leVictimActiveRaceCarIndex,
-                               "leAggressorActiveRaceCarIndex != leVictimActiveRaceCarIndex", CGS_ARTIST_FILE, 296);
-
-                    BrnPhysics::Vehicle::ImpactEvent lImpactEvent;
-                    // Map the aggressive-move type back onto the physics impact type.
-                    switch (lMove.meAggressiveMoveType)
-                    {
-                    case E_AGGRESSIVE_MOVE_SLAM:          lImpactEvent.meImpactType = static_cast<BrnPhysics::Vehicle::EImpactType>(3); break;
-                    case E_AGGRESSIVE_MOVE_SHUNT:         lImpactEvent.meImpactType = static_cast<BrnPhysics::Vehicle::EImpactType>(4); break;
-                    case E_AGGRESSIVE_MOVE_TRADING_PAINT: lImpactEvent.meImpactType = static_cast<BrnPhysics::Vehicle::EImpactType>(1); break;
-                    default:                              lImpactEvent.meImpactType = static_cast<BrnPhysics::Vehicle::EImpactType>(0); break;
-                    }
-                    lImpactEvent.meAggressorActiveRaceCarIndex = leAggressorActiveRaceCarIndex;
-                    lImpactEvent.meVictimActiveRaceCarIndex    = leVictimActiveRaceCarIndex;
-                    lImpactEvent.mDirection                    = lMove.mDirection;
-                    lImpactEvent.mfMagnitude                   = lMove.mfMagnitude;
-                    lImpactEvent.mfDuration                    = lMove.mfDuration;
-                    lImpactEvent.mfSteeringDirection           = lMove.mfSteeringDirection;
-                    lImpactEvent.mfRecoveryTime                = lMove.mfRecoveryTime;
-                    lImpactEvent.muScore                       = lMove.muImpactScore;
-
-                    lpImpactEventQueue->AddEvent(lImpactEvent);
-                    break;
-                }
-                case E_AGGRESSIVE_MOVE_BATTLING:
-                {
-                    NetworkPlayerID lLocalPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
-                    const bool lbHaveLocal = mpPlayerManager->GetNextLocalPlayerID(&lLocalPlayerID);
-                    CGS_ASSERT_AT(lbHaveLocal, "mpPlayerManager->GetNextLocalPlayerID(&lLocalPlayerID)", CGS_ARTIST_FILE, 346);
-
-                    CGS_ASSERT_AT(leAggressorActiveRaceCarIndex != leVictimActiveRaceCarIndex,
-                               "leAggressorActiveRaceCarIndex != leVictimActiveRaceCarIndex", CGS_ARTIST_FILE, 347);
-                    CGS_ASSERT_AT(leAggressorActiveRaceCarIndex >= 0,
-                               "leAggressorActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 349);
-                    CGS_ASSERT_AT(leAggressorActiveRaceCarIndex < KI_MAX_RACE_CARS,
-                               "leAggressorActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 350);
-                    CGS_ASSERT_AT(leVictimActiveRaceCarIndex >= 0,
-                               "leVictimActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 351);
-                    CGS_ASSERT_AT(leVictimActiveRaceCarIndex < KI_MAX_RACE_CARS,
-                               "leVictimActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 352);
-                    CGS_ASSERT(leAggressorActiveRaceCarIndex !=
-                                   lpInterface->GetActiveRaceCarIndex(lLocalPlayerID),
-                               "leAggressorActiveRaceCarIndex != mpNetworkModule->GetActiveRaceCarIndex( lLocalPlayerID )");
-
-                    // Only surface a battling gui event when the local player is the one being
-                    // battled (the victim of the inbound battling move).
-                    if (leVictimActiveRaceCarIndex != lpInterface->GetActiveRaceCarIndex(lLocalPlayerID))
-                    {
-                        // The X360 builds a BrnGui::GuiNetworkPlayerBattlingEvent {aggressor, victim}
-                        // and AddEvent()s it (type id 483) onto OutputBuffer::GetGuiEventQueue(). That
-                        // gui-event type + the variable gui-event queue are not yet reconstructed, so the
-                        // dispatch is documented here rather than fabricated; the relay's own state is
-                        // already fully updated above.
-                    }
-                    break;
-                }
-                default:
-                    // (X360 logs "Aggressive move type N not handled yet!" -- dev-only, omitted.)
-                    CGS_FAIL("Aggressive move type not handled yet");
-                    break;
                 }
             }
         }
