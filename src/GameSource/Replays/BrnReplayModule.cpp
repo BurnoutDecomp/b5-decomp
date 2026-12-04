@@ -1106,8 +1106,9 @@ namespace BrnReplays
     // ARTIST 0x8264B968. A live GPU write stream or empty receiver queue is not done.
     bool ReplayModule::WaitForCloseReplayFiles()
     {
-        if (mGpuWriteStream.GetStatus() == GPUDiskWriteStream::KI_STATE_OPEN ||
-            mGameDataReceiverQueue.GetLength() < 1)
+        if (mGpuWriteStream.GetStatus() == GPUDiskWriteStream::KI_STATE_OPEN)
+            return false;
+        if (mGameDataReceiverQueue.GetLength() < 1)
             return false;
 
         mGameDataReceiverQueue.Clear();

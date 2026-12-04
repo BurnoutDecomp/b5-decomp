@@ -29,8 +29,18 @@ namespace CgsMemory
 
         // Declared-only (not reconstructed in this TU pass).
         const void* GetFirst();
-        const void* GetNext();
         const void* GetCurrent();
+
+        // Header-inline (DWARF h:54): ARTIST has no out-of-line GetNext and inlines it at its call sites. The shape is
+        // read off one inline site, VehicleManager::ReadRaceCarTractionLineTestResults 0x82618204..0x82618210:
+        //     lwz r11, 0(r30) ; addi r11, r11, 1 ; stw r11, 0(r30)   <- ++miResultIndex
+        //     bl  SimpleDataStreamResultIterator::GetCurrent          <- and return its answer
+        // the bump happens first and GetCurrent re-validates the new cursor against the parent's command count.
+        const void* GetNext()
+        {
+            ++miResultIndex;
+            return GetCurrent();
+        }
 
     private:
         s32                        miResultIndex;  // CgsSimpleDataStreamProducer.h:60
@@ -78,14 +88,78 @@ namespace CgsMemory
                                            s32 liMaxResults, s32 liResultSize,
                                            u32* lpuOutCommandBufferSize,
                                            u32* lpuOutResultBufferSize);
-        void Begin();
-        void End();
-        s32  AddCommand(void* lpCommand);
+        // Begin / End / AddCommand / AllocateCommand / GetResultIterator / GetNumCommands are header-inline
+        // members: DWARF places them at h:115..:147 beside the two out-of-line ones (Construct h:111,
+        // GetRequiredBufferSizes h:101), and ARTIST exports no symbol for any of them: it inlines each at its call
+        // sites (the shapes below are read off those sites).
+
+        // Begin -- VehicleManager::StartVehicleContactGeneration 0x8262AEE8 inlines it three times (asm 0x8262BE10..,
+        // one per stream producer): publish the private stream geometry into the shared snapshot (the six lwz/stw pairs
+        // +0x20..+0x34 -> +0x00..+0x14), bind the shared poster pointer to the embedded poster (+0x18 <- this+0x80),
+        // raise mbIsStreaming (+0x100 <- 1), then DataStreamCommandPoster::Begin 0x82867AE8.
+        void Begin()
+        {
+            mShared.miMaxCommands       = miMaxCommands;
+            mShared.miCommandSize       = miCommandSize;
+            mShared.miMaxResults        = miMaxResults;
+            mShared.miResultSize        = miResultSize;
+            mShared.miAlignedResultSize = miAlignedResultSize;
+            mShared.mpResultBuffer      = mpResultBuffer;
+            mShared.mpPoster            = &mCommandPoster;
+
+            mbIsStreaming = true;
+
+            mCommandPoster.Begin();
+        }
+
+        // End -- TriangleCacheManager::EndUpdateTriangleCaches 0x828BF1AC..0x828BF1B8:
+        //     lwz r31, 0x30(this) ; addi r3, r31, 0x80 ; bl DataStreamCommandPoster::End
+        //     li  r20, 0          ; stb r20, 0x100(r31)
+        // the mirror of Begin: close the embedded poster, then drop the streaming flag. It publishes nothing, so the
+        // shared snapshot stays as the streaming side last saw it (the result iterator can still size itself).
+        void End()
+        {
+            mCommandPoster.End();
+            mbIsStreaming = false;
+        }
+
+        // AddCommand -- AddSphereListWithTriangleListToStream 0x828113A8..0x828113B4: `addi r3, producer, 0x80 ;
+        // bl DataStreamCommandPoster::AddCommand ; stw r3, 0x104(producer)`; the swept twin 0x82811700 is
+        // byte-identical. The producer-level return is modelled as the freshly stored count.
+        s32 AddCommand(void* lpCommand)
+        {
+            miNumAddedCommands = mCommandPoster.AddCommand(lpCommand);
+            return miNumAddedCommands;
+        }
+
         s32  AddCommands(void* lpCommands, s32 liCommandCount);
-        s32  AllocateCommand(void** lppOutBuffer);
+
+        // AllocateCommand -- TriangleCacheManager::StartUpdateTriangleCaches 0x828BEE84..0x828BEE8C:
+        //     addi r3, producer, 0x80 ; bl DataStreamCommandPoster::AllocateCommand ; stw r3, 0x104(producer)
+        // FLAG: the producer-level return is not observed at that site (the console drops r3 after the store);
+        // it is modelled as the freshly stored count, like AddCommand.
+        s32 AllocateCommand(void** lppOutBuffer)
+        {
+            miNumAddedCommands = mCommandPoster.AllocateCommand(lppOutBuffer);
+            return miNumAddedCommands;
+        }
+
         s32  AllocateCommands(s32 liCommandCount, void** lppOutBuffer);
-        SimpleDataStreamResultIterator GetResultIterator() const;
-        s32  GetNumCommands() const;
+
+        // GetResultIterator -- TriangleCacheManager::EndUpdateTriangleCaches 0x828BF1F0: `ld r11, 0x38(producer) ;
+        // std r11, <local>`, an 8-byte by-value copy of mResultIterator; the caller walks the copy, so the producer's own
+        // cursor is left untouched.
+        SimpleDataStreamResultIterator GetResultIterator() const
+        {
+            return mResultIterator;
+        }
+
+        // GetNumCommands -- the console reads the member inline (`lwz r11, 0x104(producer)` at 0x82810D54, the same
+        // +0x104 the result iterator reads); the name comes from the DWARF declaration.
+        s32 GetNumCommands() const
+        {
+            return miNumAddedCommands;
+        }
 
     private:
         // --- members (CgsSimpleDataStreamProducer.h:152-163) -----------------

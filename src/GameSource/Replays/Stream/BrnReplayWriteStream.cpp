@@ -56,14 +56,11 @@ namespace BrnReplays
         mpStreamHeader = lpHeader;
 
         // Stamp the 8-byte magic ("REPLAY " + NUL). The X360 body is a byte copy that
-        // runs through and including the terminating NUL of the rodata literal.
-        static const char KacReplayMagic[8] = { 'R', 'E', 'P', 'L', 'A', 'Y', ' ', '\0' };
-        for (s32 liByte = 0; ; ++liByte)
-        {
-            lpHeader->macMagicNumber[liByte] = KacReplayMagic[liByte];
-            if (KacReplayMagic[liByte] == '\0')
-                break;
-        }
+        // runs through and including the terminating NUL of the rodata literal (ARTIST 0x8264D12C..0x8264D144:
+        // one source pointer, destination as a fixed offset from it, `stbx`). A strcpy of a visible literal is
+        // folded into one 8-byte move by the XDK, so the literal is held in a const pointer as ARTIST's loop needs.
+        const char* const lpcMagic = "REPLAY ";
+        std::strcpy(lpHeader->macMagicNumber, lpcMagic);
 
         lpHeader->miVersion      = 0;
         lpHeader->miNumFrunks    = 0;
@@ -72,10 +69,10 @@ namespace BrnReplays
 
         miCurrentWriteIndex  = 0; // @0x40
         miStallCount         = 0; // @0x44
+        miFilePosition       = 0; // @0x54  (mpStream @0x50 deliberately untouched); ARTIST stores it third, 0x8264D164
         mbEnded              = false; // @0x48
         mbPaused             = false; // @0x49
         miNumFrunksAllocated = 0; // @0x4C
-        miFilePosition       = 0; // @0x54  (mpStream @0x50 deliberately untouched)
         miBufferPosition     = 0; // @0x58
 
         return lpHeader;

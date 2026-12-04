@@ -64,117 +64,6 @@ namespace CgsMemory
         *lpuOutResultBufferSize =
             (luAlignedResultSize * static_cast<u32>(liMaxResults) + 0x7Fu) & ~0x7Fu;
     }
-
-    // ⭐ ADDED 2026-08-10 (cache-fill wave). Both are INLINED by the X360 at every call
-    // site, so neither carries a symbol; the shapes are read off the sites the triangle-cache
-    // fill uses.
-    //
-    // AllocateCommand -- TriangleCacheManager::StartUpdateTriangleCaches @0x828BEE84..0x828BEE8C:
-    //     addi r3, producer, 0x80          <- &mCommandPoster
-    //     bl   DataStreamCommandPoster::AllocateCommand
-    //     stw  r3, 0x104(producer)         <- miNumAddedCommands = <the poster's new count>
-    // ⚠️ FLAG: the producer-level RETURN value is not observed at that site (the console drops
-    // r3 after the store). Modelled as the freshly stored count, mirroring the sibling
-    // AddCommand shape; nothing in this tree reads it yet.
-    s32 SimpleDataStreamProducer::AllocateCommand(void** lppOutBuffer)
-    {
-        miNumAddedCommands = mCommandPoster.AllocateCommand(lppOutBuffer);
-        return miNumAddedCommands;
-    }
-
-    // ⭐ ADDED 2026-08-14 (walls leg 1). AddCommand -- declared since the class landed, never
-    // bodied; nothing called it until the two collide-stream posters did. Same inlined shape as
-    // AllocateCommand above, read off the poster sites (AddSphereListWithTriangleListToStream
-    // @0x828113A8..0x828113B4: `addi r3, producer, 0x80 ; bl DataStreamCommandPoster::AddCommand ;
-    // stw r3, 0x104(producer)`; the swept twin @0x82811700 is byte-identical). The producer-level
-    // return is modelled as the freshly stored count, mirroring AllocateCommand's own FLAG note.
-    s32 SimpleDataStreamProducer::AddCommand(void* lpCommand)
-    {
-        miNumAddedCommands = mCommandPoster.AddCommand(lpCommand);
-        return miNumAddedCommands;
-    }
-
-    // End -- TriangleCacheManager::EndUpdateTriangleCaches @0x828BF1AC..0x828BF1B8:
-    //     lwz r31, 0x30(this) ; addi r3, r31, 0x80 ; bl DataStreamCommandPoster::End
-    //     li  r20, 0          ; stb r20, 0x100(r31)
-    // i.e. the exact mirror of Begin() (which is CgsSimpleDataStreamProducer_Begin.cpp): close the
-    // embedded poster, then drop the streaming flag. Unlike Begin it publishes nothing -- the
-    // shared snapshot is left as the streaming side last saw it, which is what lets the result
-    // iterator still size itself afterwards.
-    void SimpleDataStreamProducer::End()
-    {
-        mCommandPoster.End();
-        mbIsStreaming = false;
-    }
-
-    // GetResultIterator -- TriangleCacheManager::EndUpdateTriangleCaches @0x828BF1F0:
-    //     ld  r11, 0x38(producer) ; std r11, <local>
-    // i.e. an 8-byte BY-VALUE copy of mResultIterator (s32 miResultIndex + the 4-byte console
-    // parent pointer) into the caller's frame. The caller then walks the COPY, so the
-    // producer's own cursor is left untouched.
-    SimpleDataStreamResultIterator SimpleDataStreamProducer::GetResultIterator() const
-    {
-        return mResultIterator;
-    }
-
-    // ⭐ MOVED OUT 2026-08-10 (ground wave): SimpleDataStreamResultIterator::GetCurrent
-    // (X360 0x825B29A0) now lives in the mountable slice
-    // CgsSimpleDataStreamProducer_ResultIterator.cpp, alongside GetNext, because the traction-line
-    // harvest needs it and THIS home TU is still unmountable (its Construct calls the
-    // declared-only DataStreamCommandPoster::Construct). Same reason CgsSimpleDataStream-
-    // Producer_Begin.cpp exists. It was MOVED, not copied -- one definition, no LNK2005 --
-    // and folds back here when this TU mounts.
-
-    // ⭐ GetNumCommands -- ADDED 2026-08-10 (fill-worker wave 2). Declared since the class
-    // landed, never bodied; nothing called it until RunFillTriangleCacheStream did.
-    // The console does not call an accessor at all -- it reads the member inline
-    // (`lwz r11, 0x104(producer)` @0x82810D54, and the same +0x104 the result iterator
-    // reads) -- so the name comes from the DWARF declaration and the body is that load.
-    s32 SimpleDataStreamProducer::GetNumCommands() const
-    {
-        return miNumAddedCommands;
-    }
-}
-
-// FOLDED FROM CgsSimpleDataStreamProducer_Begin.cpp
-// ============================================================================
-// GameShared/GameClasses/Memory/DataStream/CgsSimpleDataStreamProducer_Begin.cpp
-//
-// ⭐ SLICE TU (big-five #2 wave, 2026-08-06): SimpleDataStreamProducer::Begin.
-// The home TU (CgsSimpleDataStreamProducer.cpp) stays UNMOUNTED -- its Construct calls the
-// still-declared-only DataStreamCommandPoster::Construct -- so the one method the mounted
-// contact-generation chain needs lives here. Fold back when the home mounts.
-//
-// The X360 has no out-of-line emission: VehicleManager::StartVehicleContactGeneration
-// @0x8262AEE8 INLINES this body three times (asm 0x8262BE10.., one per stream producer):
-//   * publish the private stream geometry into the shared snapshot
-//     (mShared.{miMaxCommands,miCommandSize,miMaxResults,miResultSize,miAlignedResultSize,
-//     mpResultBuffer} <- the same-named private members -- the six lwz/stw pairs
-//     +32..+52 -> +0..+20),
-//   * bind the shared poster pointer to the embedded poster (+24 <- this+128),
-//   * raise mbIsStreaming (+256 <- 1),
-//   * then DataStreamCommandPoster::Begin @0x82867AE8.
-// The PS3 DecFIGS keeps it out-of-line behind its thunks (sub_4BFEC8 family), same shape.
-// ============================================================================
-
-#include "GameShared/GameClasses/Memory/DataStream/CgsSimpleDataStreamProducer.h"
-
-namespace CgsMemory
-{
-    void SimpleDataStreamProducer::Begin()
-    {
-        mShared.miMaxCommands       = miMaxCommands;
-        mShared.miCommandSize       = miCommandSize;
-        mShared.miMaxResults        = miMaxResults;
-        mShared.miResultSize        = miResultSize;
-        mShared.miAlignedResultSize = miAlignedResultSize;
-        mShared.mpResultBuffer      = mpResultBuffer;
-        mShared.mpPoster            = &mCommandPoster;
-
-        mbIsStreaming = true;
-
-        mCommandPoster.Begin();
-    }
 }
 
 // FOLDED FROM CgsSimpleDataStreamProducer_ResultIterator.cpp
@@ -182,14 +71,11 @@ namespace CgsMemory
 // GameShared/GameClasses/Memory/DataStream/CgsSimpleDataStreamProducer_ResultIterator.cpp
 //
 // ⭐ SLICE TU (ground wave, 2026-08-10): the SimpleDataStreamResultIterator read cursor.
-// Same reason CgsSimpleDataStreamProducer_Begin.cpp exists -- the home TU
-// (CgsSimpleDataStreamProducer.cpp) is still unmountable because its Construct calls the
-// declared-only DataStreamCommandPoster::Construct, and the traction-line harvest
-// (VehicleManager::ReadRaceCarTractionLineTestResults @0x82618058) needs the cursor.
-// GetCurrent was MOVED here from the home TU, not copied; fold both back when the home mounts.
+// The traction-line harvest (VehicleManager::ReadRaceCarTractionLineTestResults @0x82618058)
+// needs the cursor.
 //
 //   SimpleDataStreamResultIterator::GetCurrent  @ X360 0x825B29A0 (out-of-line, exported)
-//   SimpleDataStreamResultIterator::GetNext     -- inlined by the console at its call sites
+//   SimpleDataStreamResultIterator::GetNext     -- header-inline (CgsSimpleDataStreamProducer.h)
 // ============================================================================
 
 #include "GameShared/GameClasses/Memory/DataStream/CgsSimpleDataStreamProducer.h"
@@ -224,18 +110,6 @@ namespace CgsMemory
 
         miResultIndex = liNumAddedCommands;
         return 0;
-    }
-
-    // No out-of-line X360 emission -- the console inlines this. The shape is read off one of the
-    // inline sites, VehicleManager::ReadRaceCarTractionLineTestResults @0x82618204..0x82618210:
-    //     lwz r11, 0(r30) ; addi r11, r11, 1 ; stw r11, 0(r30)   <- ++miResultIndex
-    //     bl  SimpleDataStreamResultIterator::GetCurrent          <- and return its answer
-    // i.e. the bump happens FIRST and GetCurrent then re-validates the new cursor against the
-    // parent's command count (so a walk past the end yields null rather than an out-of-range read).
-    const void* SimpleDataStreamResultIterator::GetNext()
-    {
-        ++miResultIndex;
-        return GetCurrent();
     }
 }
 

@@ -104,10 +104,12 @@ namespace BrnGame
 
     void* AutoTestManager::LuaAllocator(void*, void* lpPtr, size_t, size_t luNewSize)
     {
-        if (luNewSize != 0)
-            return realloc(lpPtr, luNewSize);
-        free(lpPtr);
-        return 0;
+        if (luNewSize == 0)
+        {
+            free(lpPtr);
+            return 0;
+        }
+        return realloc(lpPtr, luNewSize);
     }
 
     void AutoTestManager::LoadScripts()
