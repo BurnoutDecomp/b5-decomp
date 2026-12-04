@@ -102,12 +102,14 @@ struct BaseResourceDescriptors {
 };
 
 struct Resource : public BaseResources<KU_RESOURCE_LANE_COUNT> {
-    Resource() {}
-
-    // DecFIGS resourcetarget.h:298 constructs the base resources then
-    // installs the memory lane. ARTIST 0x8227D06C..0x8227D080 shows the
-    // same five zero stores followed by the lane-zero pointer.
-    explicit Resource(void* const& lrMemoryResource)
+    // DecFIGS resourcetarget.h:298 declares `Resource(const MemoryResource &)` and the
+    // argument-less form; LegacySrc rw/core/resource/resourcetarget.h:296 reads them as one
+    // constructor with a defaulted main-memory argument that installs the memory lane after
+    // the base resources are constructed. A default Resource therefore stores lane 0 as well
+    // as the five zero lanes: ARTIST 0x8227D06C..0x8227D080 shows the five zero stores
+    // followed by the lane-zero pointer, and WorldModule::WorldModule (0x827E5AF8..0x827E5B10)
+    // stores ShadowMap::mTextureStateResource's first lane twice.
+    Resource(void* const& lrMemoryResource = static_cast<void*>(0))
         : BaseResources<KU_RESOURCE_LANE_COUNT>()
     {
         m_baseResources[0] = lrMemoryResource;
