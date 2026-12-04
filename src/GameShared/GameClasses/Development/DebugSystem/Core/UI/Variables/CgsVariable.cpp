@@ -38,11 +38,11 @@ namespace CgsDev
         Variant&    Variable::GetValue()       { return mVariant; }
         const char* Variable::GetName() const  { return mpcName; }
 
+        // DWARF CgsVariable.cpp:127: only Variant::Clear (ARTIST's inlined copy in UnregisterVariable
+        // stores the two Variant words and nothing else, 0x8283066C / 0x82830674).
         void Variable::Release()
         {
             mVariant.Clear();
-            mpcName = 0;
-            mpMetadata = 0;
         }
 
         bool Variable::Prepare(f32 lfValue, const char* lpcName)   { return Prepare(Variant(lfValue), lpcName); }

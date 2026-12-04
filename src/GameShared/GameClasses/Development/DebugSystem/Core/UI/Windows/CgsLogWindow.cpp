@@ -164,10 +164,11 @@ namespace CgsDev
 
         f32 LogWindow::ComputeConsoleHeight()
         {
-            const Metrics& lrMetrics = GetMetrics();
-            f32 lfHeight = static_cast<f32>(miLineCount - 1) * lrMetrics.mfTextSize + mfVerticalIndent;
-            if (lfHeight > lrMetrics.mfScreenHeight)
-                lfHeight = lrMetrics.mfScreenHeight;
+            // DWARF CgsLogWindow.cpp:237 lists lfHeight only: the metrics are read through GetMetrics()
+            // at each use (ARTIST 0x8282F130 reloads the screen height for the clamp).
+            f32 lfHeight = static_cast<f32>(miLineCount - 1) * GetMetrics().mfTextSize + mfVerticalIndent;
+            if (lfHeight > GetMetrics().mfScreenHeight)
+                lfHeight = GetMetrics().mfScreenHeight;
             return lfHeight;
         }
 

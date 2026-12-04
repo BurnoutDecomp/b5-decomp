@@ -27,9 +27,9 @@ namespace CgsDev
 
         void CommandWindow::Construct()
         {
-            mfBlinkTime = 0.0f;
-            mbCursorBlink = false;
             macInput[0] = '\0';
+            mbCursorBlink = false;
+            mfBlinkTime = 0.0f;
         }
 
         void CommandWindow::Render(Debug2DImmediateRender* lpRender)

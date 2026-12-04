@@ -8,6 +8,7 @@
 
 #include "GameShared/GameClasses/Development/DebugSystem/Core/UI/Menu/CgsMenu.h"
 #include <string.h>
+#include "GameShared/GameClasses/Core/CgsStringUtils.h"   // CgsCore::StrCat
 #define CGS_ARTIST_CGSFUNCTIONMANAGER_FILE "..\\..\\..\\GameShared\\GameClasses\\Development/DebugSystem/Core/UI/Functions/CgsFunctionManager.cpp"
 // CgsDev::DebugUI::FunctionManager::RegisterFunction - X360 0x8282E7E0: resolve the menu path, pull a
 // Function + a MenuItemFunction from their pools, hang the row on the menu, fill the function with
@@ -22,12 +23,12 @@ namespace CgsDev
         // X360 CgsFunctionManager.cpp:61. Size the function + menu-item pools from the construct
         // parameters (1:1 - each registered function gets one menu row), then Clear each to fill the
         // free lists.
-        void FunctionManager::Construct(const DebugManagerConstructParameters* lpParameters)
+        // Inlined in DebugUI::Construct (ARTIST 0x8282FAE0..0x8282FB30): both pools take GetAllocator()
+        // (DebugManager +0x8170, read per pool), as MenuManager::Construct.
+        void FunctionManager::Construct(const DebugManagerConstructParameters* lpConstructParameters)
         {
-            rw::IResourceAllocator* lpAllocator = lpParameters->mpRwAllocator;
-
-            mFunctionPool.Construct(lpParameters->miFunctionPoolSize, lpAllocator);
-            mMenuItemPool.Construct(lpParameters->miFunctionPoolSize, lpAllocator);
+            mFunctionPool.Construct(lpConstructParameters->miFunctionPoolSize, GetAllocator());
+            mMenuItemPool.Construct(lpConstructParameters->miFunctionPoolSize, GetAllocator());
 
             mFunctionPool.Clear();
             mMenuItemPool.Clear();
@@ -76,22 +77,27 @@ namespace CgsDev
             return 0;
         }
 
-        Function* FunctionManager::FindFunctionFromPath(const char* lpcPath)
+        // X360 0x82822BC8; DWARF CgsFunctionManager.cpp locals lacOtherPathAndName :297, liIndex :298,
+        // lpMenuItem :302, lpcCompare :311, CgsCore::StrCat inlined twice. Each row's full path is its
+        // menu path (MenuManager::GetMenuItemPath, inlined) + "/" + the function name.
+        Function* FunctionManager::FindFunctionFromPath(const char* lpcPathAndName)
         {
-            if (!lpcPath) return 0;
-            if (*lpcPath == '/') ++lpcPath;
-            char path[512];
-            for (s32 i = 0; i < mMenuItemPool.GetActiveCount(); ++i)
+            if (*lpcPathAndName == '/')
+                ++lpcPathAndName;
+
+            char lacOtherPathAndName[512];
+            for (s32 liIndex = 0; liIndex < mMenuItemPool.GetActiveCount(); ++liIndex)
             {
-                MenuItemFunction* item = mMenuItemPool.GetActiveAt(i);
-                Menu* menu = GetUI().GetMenuManager().FindMenu(item);
-                if (!menu) continue;
-                menu->GetPath(path, sizeof(path));
-                DebugUI::SafeStringCat(path, "/", sizeof(path));
-                DebugUI::SafeStringCat(path, item->GetFunction()->GetName(), sizeof(path));
-                const char* compare = path[0] == '/' ? path + 1 : path;
-                if (_stricmp(compare, lpcPath) == 0)
-                    return item->GetFunction();
+                MenuItemFunction* lpMenuItem = mMenuItemPool.GetActiveAt(liIndex);
+                GetUI().GetMenuManager().GetMenuItemPath(lpMenuItem, lacOtherPathAndName, sizeof(lacOtherPathAndName));
+                CgsCore::StrCat(lacOtherPathAndName, sizeof(lacOtherPathAndName), "/");
+                CgsCore::StrCat(lacOtherPathAndName, sizeof(lacOtherPathAndName), lpMenuItem->GetFunction()->GetName());
+
+                char* lpcCompare = lacOtherPathAndName;
+                if (*lpcCompare == '/')
+                    ++lpcCompare;
+                if (_stricmp(lpcCompare, lpcPathAndName) == 0)
+                    return lpMenuItem->GetFunction();
             }
             return 0;
         }

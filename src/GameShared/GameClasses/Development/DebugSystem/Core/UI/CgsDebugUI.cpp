@@ -44,8 +44,15 @@ namespace CgsDev
         // controller and managers, initialize the console/script/command members, then register the
         // built-in Text Size variable. ScriptInterface::Construct and CommandWindow::Construct retain
         // the typed effects of the X360's inlined alias/binding loops and tail stores.
-        void DebugUI::Construct(const DebugManagerConstructParameters* lpParameters)
+        void DebugUI::Construct(const DebugManagerConstructParameters* lpConstructParameters)
         {
+            // ARTIST 0x8282FA78..0x8282FA88 clears the window state first (the list's Clear is the
+            // fourth store, 0x8282FA88); mp2dRender is not stored here.
+            mpActiveWindow = 0;
+            mbVisible      = false;
+            mbRunAutoExec  = true;
+            mWindowList.Clear();
+
             mPalette = Palette::DEFAULT;
             mMetrics = Metrics::DEFAULT;   // X360 memcpy's the default metrics into the UI here
 
@@ -57,18 +64,12 @@ namespace CgsDev
 
             mController.Construct(&mMetrics);
 
-            mMenuManager.Construct(lpParameters);
-            mVariableManager.Construct(lpParameters);
-            mFunctionManager.Construct(lpParameters);
-            mConsole.Construct(lpParameters);
+            mMenuManager.Construct(lpConstructParameters);
+            mVariableManager.Construct(lpConstructParameters);
+            mFunctionManager.Construct(lpConstructParameters);
+            mConsole.Construct(lpConstructParameters);
             mScriptInterface.Construct();
             mCommandWindow.Construct();
-
-            mWindowList.Clear();
-            mpActiveWindow = 0;
-            mbVisible      = false;
-            mbRunAutoExec  = true;   // X360 stores 1 into mbRunAutoExec (stb r10=1,0x11(r31))
-            mp2dRender     = 0;
 
             mVariableManager.RegisterVariable(&mMetrics.mfTextSize,
                                               "Core/Debug/Settings", "Text Size");

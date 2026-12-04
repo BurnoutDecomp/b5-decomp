@@ -3,7 +3,7 @@
 #include "GameShared/GameClasses/Development/DebugSystem/Core/UI/CgsDebugUI.h"           // GetUI().GetPalette()/GetMetrics()/RemoveWindow
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebug2DImmediateRender.h" // Debug2DImmediateRender
 
-#include <math.h>   // fabsf
+#include "rw/math/fpu/scalar_operation.h"   // rw::math::fpu::Abs / Clamp (DWARF: Render inlines them)
 
 // CgsDev::DebugUI::ErrorWindow - X360 Render (0x8282EF10) / Update (0x828306F0).
 //
@@ -48,67 +48,35 @@ namespace CgsDev
             GetUI().AddWindow(this);
         }
 
-        namespace
+        // X360 0x8282EF10; DWARF (CgsDevelopmentUnity CU) locals lPalette :128, lMetrics :129, lfPulse :132,
+        // lColourBorder :135, lfR / lfG / lfB :136..:138, and the inlined rw::math Abs / Clamp (Max) and
+        // RGBA::SetRed / SetGreen / SetBlue. The border pulses with |mfPulse| clamped to [0, 255]
+        // (0x82001CC0 = 0.0f, 0x82010C20 = 255.0f) scaled by 1/255 (0x82010C1C); the box takes the
+        // four-float DrawBox, the text is centred (0x82001DA0 = 0.5f).
+        void ErrorWindow::Render(Debug2DImmediateRender* lp2dRender)
         {
-            // The X360 Window::ScaleColour repack (0x8282EF88..0x8282F044): keep the top (alpha) byte
-            // of the packed colour and scale each of the three low channel bytes by lfScale.
-            RGBA ScalePulseColour(RGBA lColour, f32 lfScale)
-            {
-                const u32 luB0 = (u32)((f32)(lColour.GetRed()) * lfScale);
-                const u32 luB1 = (u32)((f32)(lColour.GetGreen()) * lfScale);
-                const u32 luB2 = (u32)((f32)(lColour.GetBlue()) * lfScale);
-                lColour.SetRed(static_cast<u8>(luB0));     // the alpha byte is kept
-                lColour.SetGreen(static_cast<u8>(luB1));
-                lColour.SetBlue(static_cast<u8>(luB2));
-                return lColour;
-            }
-        }
+            Window::Render(lp2dRender);
 
-        void ErrorWindow::Render(Debug2DImmediateRender* lpRender)
-        {
-            Window::Render(lpRender);
+            const Palette& lPalette = GetUI().GetPalette();
+            const Metrics& lMetrics = GetUI().GetMetrics();
 
-            const Palette& lrPalette = GetUI().GetPalette();
-            const Metrics& lrMetrics = GetUI().GetMetrics();
+            f32 lfPulse = rw::math::fpu::Clamp(rw::math::fpu::Abs(mfPulse), 0.0f, 255.0f) * (1.0f / 255.0f);
 
-            // Pulse intensity = clamp(|mfPulse|, 0, 255) -> scale = intensity / 255.
-            // (asm: fabs, then fsel selects |pulse| when 255-|pulse| >= 0, else 255.0.)
-            const f32 lfMagnitude = fabsf(mfPulse);
-            const f32 lfIntensity = (255.0f - lfMagnitude) >= 0.0f ? lfMagnitude : 255.0f;
-            const f32 lfScale     = lfIntensity * (1.0f / 255.0f);
+            RGBA lColourBorder = lPalette.mColourErrorText;
+            f32 lfR = lColourBorder.GetRed() * lfPulse;
+            f32 lfG = lColourBorder.GetGreen() * lfPulse;
+            f32 lfB = lColourBorder.GetBlue() * lfPulse;
+            lColourBorder.SetRed(static_cast<u8>(lfR));
+            lColourBorder.SetGreen(static_cast<u8>(lfG));
+            lColourBorder.SetBlue(static_cast<u8>(lfB));
 
-            // ARTIST 0x8282EF88 reads UI+0x50 (error text) for the pulsing frame.
-            const RGBA lPulseColour = ScalePulseColour(lrPalette.mColourErrorText, lfScale);
-
-            // Window geometry (mfX/mfY/mfWidth/mfHeight are private on the base -> public getters).
-            const f32 lfX      = GetX();
-            const f32 lfY      = GetY();
-            const f32 lfWidth  = GetWidth();
-            const f32 lfHeight = GetHeight();
-
-            // DrawBox receives UI+0x54 in r4 @0x8282EF8C, independently of the pulse.
-            const Vector2 lv2Position(lfX, lfY);
-            const Vector2 lv2Size(lfWidth, lfHeight);
-            lpRender->DrawBox(lv2Position, lv2Size, lrPalette.mColourErrorWindow);
-
-            // Frame (X360 sub_8281C960 == DrawFrame 6-arg): rect + pulse colour + the metric border.
-            lpRender->DrawFrame(lfX,
-                                lfY,
-                                lfX + lfWidth,
-                                lfY + lfHeight,
-                                lPulseColour,
-                                lrMetrics.mfErrorWindowBorder);
-
-            // Wrapped error text, inset from the top by the error-window border, drawn at the palette
-            // error-text colour (UI+0x50 @0x8282F094, unscaled), centred (lfAlign = 0.5).
-            lpRender->DrawTextInBox(mpcErrorMessage,
-                                    lfX,
-                                    lfY + lrMetrics.mfErrorWindowBorder,
-                                    lfX + lfWidth,
-                                    lfY + lfHeight,
-                                    lrMetrics.mfTextSize,
-                                    lrPalette.mColourErrorText,
-                                    0.5f);
+            lp2dRender->DrawBox(GetX(), GetY(), GetX() + GetWidth(), GetY() + GetHeight(),
+                                lPalette.mColourErrorWindow);
+            lp2dRender->DrawFrame(GetX(), GetY(), GetX() + GetWidth(), GetY() + GetHeight(),
+                                  lColourBorder, lMetrics.mfErrorWindowBorder);
+            lp2dRender->DrawTextInBox(mpcErrorMessage, GetX(), GetY() + lMetrics.mfErrorWindowBorder,
+                                      GetX() + GetWidth(), GetY() + GetHeight(), lMetrics.mfTextSize,
+                                      lPalette.mColourErrorText, 0.5f);
         }
 
         // X360 0x828306F0. Advance the colour pulse each frame; close on the next confirm/back/close.

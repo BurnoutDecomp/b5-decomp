@@ -12,6 +12,7 @@
 #define CGS_ARTIST_FILE "..\\..\\..\\GameShared\\GameClasses\\Development/DebugSystem/Core/UI/Variables/CgsVariableManager.cpp"                                         // CGS_ASSERT
 
 #include <string.h>
+#include "GameShared/GameClasses/Core/CgsStringUtils.h"   // CgsCore::StrCat
 // CgsDev::DebugUI::VariableManager::RegisterVariable - the shared core every typed RegisterVariable
 // overload (and DebugComponent, as a friend) funnels into. X360 0x82829A80: resolve the menu path,
 // pull a Variable + a MenuItemVariable from their pools, hang the row on the menu, fill the variable
@@ -29,13 +30,13 @@ namespace CgsDev
         // Clear each (Construct allocates + element-constructs the backing block; Clear fills the free
         // list). The MenuItemVariable pool is sized 1:1 with the variable pool (each registered
         // variable gets one menu row); the metadata pool has its own size field.
-        void VariableManager::Construct(const DebugManagerConstructParameters* lpParameters)
+        // X360 0x82829958: each pool is backed by the debug allocator (GetAllocator(), DebugManager
+        // +0x8170, read per pool as in MenuManager::Construct). DWARF parameter lpConstructParameters.
+        void VariableManager::Construct(const DebugManagerConstructParameters* lpConstructParameters)
         {
-            rw::IResourceAllocator* lpAllocator = lpParameters->mpRwAllocator;
-
-            mVariablePool.Construct(lpParameters->miVariablePoolSize, lpAllocator);
-            mMenuItemPool.Construct(lpParameters->miVariablePoolSize, lpAllocator);
-            mMetadataPool.Construct(lpParameters->miVariableMetadataPoolSize, lpAllocator);
+            mVariablePool.Construct(lpConstructParameters->miVariablePoolSize, GetAllocator());
+            mMenuItemPool.Construct(lpConstructParameters->miVariablePoolSize, GetAllocator());
+            mMetadataPool.Construct(lpConstructParameters->miVariableMetadataPoolSize, GetAllocator());
 
             mVariablePool.Clear();
             mMenuItemPool.Clear();
@@ -95,25 +96,26 @@ namespace CgsDev
             return 0;
         }
 
-        Variable* VariableManager::FindVariableFromPath(const char* lpcPath)
+        // X360 0x82823380; DWARF CgsVariableManager.cpp locals lacOtherPathAndName :744, liIndex :745,
+        // lpMenuItem :749, lpcCompare :758, CgsCore::StrCat inlined twice (as FunctionManager::
+        // FindFunctionFromPath).
+        Variable* VariableManager::FindVariableFromPath(const char* lpcPathAndName)
         {
-            if (!lpcPath)
-                return 0;
-            if (*lpcPath == '/')
-                ++lpcPath;
+            if (*lpcPathAndName == '/')
+                ++lpcPathAndName;
 
-            char lacPath[512];
+            char lacOtherPathAndName[512];
             for (s32 liIndex = 0; liIndex < mMenuItemPool.GetActiveCount(); ++liIndex)
             {
                 MenuItemVariable* lpMenuItem = mMenuItemPool.GetActiveAt(liIndex);
-                Menu* lpMenu = GetUI().GetMenuManager().FindMenu(lpMenuItem);
-                if (!lpMenu)
-                    continue;
-                lpMenu->GetPath(lacPath, sizeof(lacPath));
-                DebugUI::SafeStringCat(lacPath, "/", sizeof(lacPath));
-                DebugUI::SafeStringCat(lacPath, lpMenuItem->GetVariable()->GetName(), sizeof(lacPath));
-                const char* lpcCompare = lacPath[0] == '/' ? lacPath + 1 : lacPath;
-                if (_stricmp(lpcCompare, lpcPath) == 0)
+                GetUI().GetMenuManager().GetMenuItemPath(lpMenuItem, lacOtherPathAndName, sizeof(lacOtherPathAndName));
+                CgsCore::StrCat(lacOtherPathAndName, sizeof(lacOtherPathAndName), "/");
+                CgsCore::StrCat(lacOtherPathAndName, sizeof(lacOtherPathAndName), lpMenuItem->GetVariable()->GetName());
+
+                char* lpcCompare = lacOtherPathAndName;
+                if (*lpcCompare == '/')
+                    ++lpcCompare;
+                if (_stricmp(lpcCompare, lpcPathAndName) == 0)
                     return lpMenuItem->GetVariable();
             }
             return 0;
@@ -212,34 +214,74 @@ namespace CgsDev
             else RemoveMetadata(v, VariableMetadata::E_TYPE_STRINGLIST);
         }
 
+        // X360 0x82830368; DWARF CgsVariableManager.cpp locals lpVariable :305, lCallbackVariant :320 /
+        // lUserDataVariant :321 / lpMetadataCallback :325, lpMetadataParam :335. The user data is stored only
+        // with a callback and a non-null pointer; when it cannot be stored the callback entry is undone.
         void VariableManager::SetChangeCallback(void* lpValue,
-            Variant::UValue::VariableCallbackFunction lpfCallback, void* lpUserData)
+            Variant::UValue::VariableCallbackFunction lpChangeCallbackFunction, void* lpUserData)
         {
-            Variable* v = FindVariable(lpValue); if (!v) return;
-            if (!lpfCallback)
+            Variable* lpVariable = FindVariable(lpValue);
+            if (lpVariable)
             {
-                RemoveMetadata(v, VariableMetadata::E_TYPE_CHANGE_CALLBACK);
-                RemoveMetadata(v, VariableMetadata::E_TYPE_CHANGE_CALLBACK_PARAM);
-                return;
+                if (!lpChangeCallbackFunction)
+                {
+                    RemoveMetadata(lpVariable, VariableMetadata::E_TYPE_CHANGE_CALLBACK);
+                    RemoveMetadata(lpVariable, VariableMetadata::E_TYPE_CHANGE_CALLBACK_PARAM);
+                }
+                else
+                {
+                    Variant lCallbackVariant(lpChangeCallbackFunction);
+                    Variant lUserDataVariant;
+                    lUserDataVariant.SetVoidPointerType(lpUserData);
+
+                    VariableMetadata* lpMetadataCallback =
+                        SetMetadata(lpVariable, lCallbackVariant, VariableMetadata::E_TYPE_CHANGE_CALLBACK);
+                    if (lpMetadataCallback && lpUserData)
+                    {
+                        VariableMetadata* lpMetadataParam =
+                            SetMetadata(lpVariable, lUserDataVariant, VariableMetadata::E_TYPE_CHANGE_CALLBACK_PARAM);
+                        if (!lpMetadataParam)
+                        {
+                            lpVariable->RemoveMetadata(lpMetadataCallback);
+                            mMetadataPool.Free(lpMetadataCallback);
+                        }
+                    }
+                }
             }
-            SetMetadata(v, Variant(lpfCallback), VariableMetadata::E_TYPE_CHANGE_CALLBACK);
-            Variant lParam; lParam.SetVoidPointerType(lpUserData);
-            SetMetadata(v, lParam, VariableMetadata::E_TYPE_CHANGE_CALLBACK_PARAM);
         }
 
+        // X360 0x82830478: the select-callback twin of SetChangeCallback (same DWARF shape).
         void VariableManager::SetSelectCallback(void* lpValue,
-            Variant::UValue::VariableCallbackFunction lpfCallback, void* lpUserData)
+            Variant::UValue::VariableCallbackFunction lpSelectCallbackFunction, void* lpUserData)
         {
-            Variable* v = FindVariable(lpValue); if (!v) return;
-            if (!lpfCallback)
+            Variable* lpVariable = FindVariable(lpValue);
+            if (lpVariable)
             {
-                RemoveMetadata(v, VariableMetadata::E_TYPE_SELECT_CALLBACK);
-                RemoveMetadata(v, VariableMetadata::E_TYPE_SELECT_CALLBACK_PARAM);
-                return;
+                if (!lpSelectCallbackFunction)
+                {
+                    RemoveMetadata(lpVariable, VariableMetadata::E_TYPE_SELECT_CALLBACK);
+                    RemoveMetadata(lpVariable, VariableMetadata::E_TYPE_SELECT_CALLBACK_PARAM);
+                }
+                else
+                {
+                    Variant lCallbackVariant(lpSelectCallbackFunction);
+                    Variant lUserDataVariant;
+                    lUserDataVariant.SetVoidPointerType(lpUserData);
+
+                    VariableMetadata* lpMetadataCallback =
+                        SetMetadata(lpVariable, lCallbackVariant, VariableMetadata::E_TYPE_SELECT_CALLBACK);
+                    if (lpMetadataCallback && lpUserData)
+                    {
+                        VariableMetadata* lpMetadataParam =
+                            SetMetadata(lpVariable, lUserDataVariant, VariableMetadata::E_TYPE_SELECT_CALLBACK_PARAM);
+                        if (!lpMetadataParam)
+                        {
+                            lpVariable->RemoveMetadata(lpMetadataCallback);
+                            mMetadataPool.Free(lpMetadataCallback);
+                        }
+                    }
+                }
             }
-            SetMetadata(v, Variant(lpfCallback), VariableMetadata::E_TYPE_SELECT_CALLBACK);
-            Variant lParam; lParam.SetVoidPointerType(lpUserData);
-            SetMetadata(v, lParam, VariableMetadata::E_TYPE_SELECT_CALLBACK_PARAM);
         }
 
         void VariableManager::SetVariableName(void* lpValue, const char* lpcName)
@@ -259,24 +301,32 @@ namespace CgsDev
             mMenuItemPool.Free(lpOriginal);
         }
 
+        // X360 0x82830588; DWARF CgsVariableManager.cpp locals lpVariable :631, lpMetadata :640,
+        // lpMenuItem :646. The metadata list is unlinked head first (no RemoveMetadata call: ARTIST
+        // stores mpNextMetadata straight into the head, 0x82830600..0x8283061C); the menu item is
+        // asserted (:647), removed from its menu, and freed only when it came from this pool.
         void VariableManager::UnregisterVariable(void* lpValue)
         {
-            Variable* v = FindVariable(lpValue);
-            if (!v) return;
-            MenuItemVariable* item = FindMenuItem(v);
-            if (item)
+            Variable* lpVariable = FindVariable(lpValue);
+            if (lpVariable)
             {
-                GetUI().GetMenuManager().RemoveMenuItem(item);
-                mMenuItemPool.Free(item);
+                while (lpVariable->mpMetadata)
+                {
+                    VariableMetadata* lpMetadata = lpVariable->mpMetadata;
+                    lpVariable->mpMetadata = lpMetadata->mpNextMetadata;
+                    mMetadataPool.Free(lpMetadata);
+                }
+
+                MenuItemVariable* lpMenuItem = FindMenuItem(lpVariable);
+                CGS_ASSERT_AT(lpMenuItem, "lpMenuItem", CGS_ARTIST_FILE, 647);
+
+                lpVariable->Release();
+                mVariablePool.Free(lpVariable);
+
+                GetUI().GetMenuManager().RemoveMenuItem(lpMenuItem);
+                if (mMenuItemPool.IsFromPool(lpMenuItem))
+                    mMenuItemPool.Free(lpMenuItem);
             }
-            while (v->mpMetadata)
-            {
-                VariableMetadata* metadata = v->mpMetadata;
-                v->RemoveMetadata(metadata);
-                mMetadataPool.Free(metadata);
-            }
-            v->Release();
-            mVariablePool.Free(v);
         }
     }
 }

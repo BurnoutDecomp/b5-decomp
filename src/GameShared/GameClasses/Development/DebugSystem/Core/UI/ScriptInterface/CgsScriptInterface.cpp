@@ -68,9 +68,9 @@ namespace CgsDev
         {
             for (s32 liIndex = 0; liIndex < KI_MAX_ALIASES; ++liIndex)
             {
-                maAliasTable[liIndex].macAlias[0] = '\0';
                 maAliasTable[liIndex].mpVariable = 0;
                 maAliasTable[liIndex].mpFunction = 0;
+                maAliasTable[liIndex].macAlias[0] = '\0';
             }
             for (s32 liIndex = 0; liIndex < KI_MAX_BINDINGS; ++liIndex)
                 maBindingTable[liIndex].macBinding[0] = '\0';

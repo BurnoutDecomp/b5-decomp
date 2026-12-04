@@ -62,16 +62,16 @@ namespace CgsDev
             mfHeight       = lfHeight;
             mfTransparency = 0.0f;
 
-            mpDebugLinkedListNext = 0;
-
             if ((mxFlags & KX_FLAGNOCAPTION) == 0)
             {
                 CGS_ASSERT_AT(mpcCaption, "mpcCaption", CGS_ARTIST_CGSWINDOW_FILE, 87);
 
-                const f32 lfCaptionWidth = CalcCaptionWidth();
-                if (mfWidth < lfCaptionWidth)
-                    mfWidth = lfCaptionWidth;
+                f32 lfMinWidth = CalcCaptionWidth();
+                if (mfWidth < lfMinWidth)
+                    mfWidth = lfMinWidth;
             }
+
+            mpDebugLinkedListNext = 0;
         }
 
         // The window is the UI's active one. X360 Window::Render @0x82828F90-0x82828FA4 inlines this:

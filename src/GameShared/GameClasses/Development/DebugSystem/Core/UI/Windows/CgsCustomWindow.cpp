@@ -91,15 +91,16 @@ namespace CgsDev
             }
         }
 
-        void CustomWindow::Register(const char* lpcMenuPath)
+        // X360 0x82829E48 (DWARF parameter lpcPath, no locals): a window not yet in a menu is added
+        // under the menu its path names (Menu::AddMenuItem inlined).
+        void CustomWindow::Register(const char* lpcPath)
         {
-            MenuManager& lrManager = GetUI().GetMenuManager();
-            if (lrManager.FindMenu(&mMenuItem))
-                return;
-
-            Menu* lpMenu = lrManager.CreateMenuPath(lpcMenuPath, 0);
-            if (lpMenu)
-                lpMenu->AddMenuItem(&mMenuItem);
+            if (!GetUI().GetMenuManager().FindMenu(&mMenuItem))
+            {
+                Menu* lpMenu = GetUI().GetMenuManager().CreateMenuPath(lpcPath, 0);
+                if (lpMenu)
+                    lpMenu->AddMenuItem(&mMenuItem);
+            }
         }
 
         void CustomWindow::Unregister()
@@ -107,18 +108,20 @@ namespace CgsDev
             GetUI().GetMenuManager().RemoveMenuItem(&mMenuItem);
         }
 
-        void CustomWindow::GetMenuPath(char* lpcBuffer, s32 liBufferLen)
+        // X360 0x8281A0F8 (DWARF parameters lpcPathOut / liSize): the buffer is cleared without a size
+        // test; the caption is read through its inline accessor (signed cmpwi 0x8281A148) at each use.
+        void CustomWindow::GetMenuPath(char* lpcPathOut, s32 liSize)
         {
             Menu* lpMenu = GetUI().GetMenuManager().FindMenu(&mMenuItem);
             if (lpMenu)
-                lpMenu->GetPath(lpcBuffer, liBufferLen);
-            else if (liBufferLen > 0)
-                lpcBuffer[0] = '\0';
+                lpMenu->GetPath(lpcPathOut, liSize);
+            else
+                lpcPathOut[0] = '\0';
 
-            if (mpcCaption && mpcCaption[0])
+            if (GetCaption() && GetCaption()[0])
             {
-                DebugUI::SafeStringCat(lpcBuffer, "/", liBufferLen);
-                DebugUI::SafeStringCat(lpcBuffer, mpcCaption, liBufferLen);
+                DebugUI::SafeStringCat(lpcPathOut, "/", liSize);
+                DebugUI::SafeStringCat(lpcPathOut, GetCaption(), liSize);
             }
         }
     }
