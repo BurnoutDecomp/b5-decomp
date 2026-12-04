@@ -53,7 +53,7 @@ class PlugInRegistry;
 extern void* const gpBasePlugInVTableSentinel;
 class System;
 class Voice;              // rwaudio PDB: PlugIn::mpVoice (+0x08)
-struct VoiceListLink;     // intrusive expelled-voice list node (defined in Voice.h)
+
 struct VoiceActiveNode;   // one entry of System::mppVoiceListNodes (defined in Voice.h)
 class DecoderRegistry;    // System::mpDecoderRegistry (+0x2C); defined in DecoderRegistry.h
 class EncoderRegistry;    // System::mpEncoderRegistry (+0x30); audio PDB [sizeof=16]:
@@ -482,7 +482,7 @@ public:
     f64 mfSystemTime;                             // +0x08  (PDB: mSystemTime; CreateInstance seeds 0.0
                                                   //   (dbl_82001CA8); the Profiler samples it -- via its
                                                   //   mpTimeSource=System -- as its wall clock)
-    VoiceListLink *mpExpelledVoiceList;          // +0x10  (PDB: ListDStack mExpelledVoiceList) expelled Voice list
+    ListDStack mExpelledVoiceList;               // +0x10  (PDB: ListDStack mExpelledVoiceList) expelled Voice list
     EA::Allocator::ICoreAllocator *mpAllocator;  // +0x14  (PDB: mpAllocator) the sub-system allocator
     PhysicalAllocHook mpfnPhysicalAlloc;         // +0x18  (PDB: mpPhysicalAlloc) lazy-seeded physical alloc hook
     PhysicalFreeHook mpfnPhysicalFree;           // +0x1C  (PDB: mpPhysicalFree) lazy-seeded physical free hook

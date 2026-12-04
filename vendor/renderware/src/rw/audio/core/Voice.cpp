@@ -187,13 +187,7 @@ int Voice::CreateInstanceHandler(Command *cmd)
             // Allocation failed: mark the voice expelled and park it on the expelled list.
             voice->mucState = 2;
             voice->mucExpelImmediate = 1;
-            VoiceListLink *node = &voice->mExpelLink;
-            VoiceListLink *head = system->mpExpelledVoiceList;
-            node->mpPrev = 0;
-            node->mpNext = head;
-            if (head)
-                head->mpPrev = node;
-            system->mpExpelledVoiceList = node;
+            system->mExpelledVoiceList.Push(&voice->mExpelLink);
             // Same record size as the success path (the asm branches back to the shared
             // `li r3,8` @0x82B6C158): console sizeof(Command), host 16.
             return static_cast<int>(sizeof(Command));
@@ -266,12 +260,7 @@ Voice *Voice::ExpelImmediate(Voice *self, u8 immediate)
 
     // Re-link the voice at the head of the System's expelled list.
     System *system = self->mpSystem;
-    VoiceListLink *head = system->mpExpelledVoiceList;
-    self->mExpelLink.mpPrev = 0;
-    self->mExpelLink.mpNext = head;
-    if (head)
-        head->mpPrev = &self->mExpelLink;
-    system->mpExpelledVoiceList = &self->mExpelLink;
+    system->mExpelledVoiceList.Push(&self->mExpelLink);
     return self;
 }
 
@@ -324,13 +313,7 @@ void Voice::ReleaseImmediate(Voice *self, u8 keepInList)
     if (!keepInList && !Voice::RemoveActiveVoice(self))
     {
         System *system = self->mpSystem;
-        VoiceListLink *node = &self->mExpelLink;
-        if (node == system->mpExpelledVoiceList)
-            system->mpExpelledVoiceList = node->mpNext;
-        if (node->mpPrev)
-            node->mpPrev->mpNext = node->mpNext;
-        if (node->mpNext)
-            node->mpNext->mpPrev = node->mpPrev;
+        system->mExpelledVoiceList.Remove(&self->mExpelLink);
     }
 
     // Free the voice block back through the System allocator (the X360 r3 return is the

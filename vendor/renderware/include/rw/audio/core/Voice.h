@@ -30,7 +30,7 @@
 //   +0x10  mpSystem              (owning System)
 //   +0x14  mpName                ("Unknown" by default)
 //   +0x18  mpStageData           (points at the inline per-stage record array in this block)
-//   +0x1C  mExpelLink            (intrusive node in System::mpExpelledVoiceList)
+//   +0x1C  mExpelLink            (intrusive node in System::mExpelledVoiceList)
 //   +0x24  mfVolume              (f32, init 1.0)
 //   +0x28  mfFadeStart           (f32, init 0.0)
 //   +0x2C  mfParam2C             (f32, init 0.0)
@@ -59,17 +59,6 @@ namespace audio
 namespace core
 {
 
-// -------------------------------------------------------------------------------------
-// VoiceListLink -- the intrusive doubly-linked node embedded at Voice+0x1C, threading the
-// System's "expelled / pending removal" voice list (head at System::mpExpelledVoiceList).
-// New nodes insert at the head: node->mpPrev = 0; node->mpNext = oldHead; oldHead->mpPrev
-// = node; head = node. (Grounded in ExpelImmediate / ReleaseImmediate / CreateInstanceHandler.)
-// -------------------------------------------------------------------------------------
-struct VoiceListLink
-{
-    VoiceListLink *mpNext; // +0x00 (== Voice +0x1C)
-    VoiceListLink *mpPrev; // +0x04 (== Voice +0x20)
-};
 
 // -------------------------------------------------------------------------------------
 // VoiceActiveNode -- one 8-byte entry (on X360) of System::mppVoiceListNodes, the priority-
@@ -184,7 +173,7 @@ public:
     System *mpSystem;      // +0x10
     const char *mpName;    // +0x14
     VoiceStageData *mpStageData; // +0x18
-    VoiceListLink mExpelLink;    // +0x1C
+    ListDNode mExpelLink;        // +0x1C (the audio PDB's linklist node; head: System::mExpelledVoiceList)
     f32 mfVolume;          // +0x24
     f32 mfFadeStart;       // +0x28
     f32 mfParam2C;         // +0x2C

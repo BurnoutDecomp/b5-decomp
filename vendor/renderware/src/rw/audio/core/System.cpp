@@ -98,7 +98,7 @@ static u8 *AlignUp8(u8 *pAddress)
 // -------------------------------------------------------------------------------------
 System *System::System_ctor(System *self)
 {
-    self->mpExpelledVoiceList = 0;   // +0x10
+    self->mExpelledVoiceList.Reset();   // +0x10
     self->mpTimerListHead = 0;       // +0x5C
     new (&self->mTimerManager) TimerManager;
     skSystemStackAllocator.mpSystem = 0;
@@ -505,14 +505,14 @@ int System::ReleaseHandler(Command *cmd)
     while (self->muActiveVoiceCount)
         Voice::ReleaseImmediate(self->mppVoiceListNodes->mpVoice, 0);
 
-    VoiceListLink *link = self->mpExpelledVoiceList;
+    ListDNode *link = self->mExpelledVoiceList.GetHead();
     while (link)
     {
         // ARTIST 0x82B6EA90..0x82B6EAA4 converts the embedded link with a
         // null result and reads the next link before releasing the voice.
         Voice *voice = link ? reinterpret_cast<Voice *>(
             reinterpret_cast<char *>(link) - offsetof(Voice, mExpelLink)) : 0;
-        link = link->mpNext;
+        link = link->pnext;
         Voice::ReleaseImmediate(voice, 0);
     }
     return static_cast<int>(sizeof(Command));
