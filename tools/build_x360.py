@@ -103,15 +103,15 @@ FLAGS = [
 #   CpuLoadBalancer::CullVoices 0x82B6E450.
 #   src/vendor/renderware/collision/: /Os. RenderWare rwcollision, 0x82BA7F38..0x82BBC118: 31 of 143
 #   functions, e.g. BitTable::Initialize 0x82BA7F3C, SphereVolume::Initialize 0x82BA84EC,
-#   BoxVolume::Initialize 0x82BAA18C, GPInstanceBatchIntersectNx1 0x82BAAE7C. Three files host
-#   inline functions whose copy ARTIST keeps from a GAME object (the game range, /Ot like the game):
+#   BoxVolume::Initialize 0x82BAA18C, GPInstanceBatchIntersectNx1 0x82BAAE7C. The three files
+#   in gamerange/ host inline functions whose copy ARTIST keeps from a GAME object (the game range, /Ot like the game):
 #   KdTreeBBoxQuery::KdTreeBBoxQuery 0x828A9C08 (100 B), ClusteredMesh::GetUnitSize 0x828A9D90 (160 B)
 #   and KdTreeLineQuery::KdTreeLineQuery 0x828AEE80 (416 B, called by ComputeLineTestFine 0x828C7D70).
 #   They stay /Ot until a game object of this tree constructs the queries (no function of ours builds a
 #   KdTreeBBoxQuery, and the XDK inlines the line-query constructor into our shorter
 #   ComputeLineTestFine); a later /Ot after /Os is what restores /O2's speed setting.
-#   vendor/renderware/src/rw/ (rwcore's common sources; audio/ and physics/ are listed above) and
-#   vendor/renderware/src/rwcore_alloc.cpp: /Os. RenderWare rwcore, 0x82BBC118..0x82BC8FA0: 16 of 80
+#   vendor/renderware/src/ (rwcore's common sources and rwcore_alloc.cpp; rw/audio/ and rw/physics/ are
+#   listed above): /Os. RenderWare rwcore, 0x82BBC118..0x82BC8FA0: 16 of 80
 #   functions, e.g. Formatter::Format 0x82BBC154, RwHash32String 0x82BBC478, Xbox2NativeSystemAllocator::
 #   DoFree 0x82BBCB10, Manager::CreateInstance 0x82BBD3A0, GeneralResourceAllocator::DoAllocate
 #   0x82BC0CA4, stdc::StringCat 0x82BC7268. IResourceAllocator's Alloc / Free / DoFreeDisposable
@@ -134,11 +134,8 @@ PATH_FLAGS = {
     "vendor/lua/": ["/Od", "/Oi-"],
     "vendor/renderware/src/rw/audio/": ["/Os"],
     "src/vendor/renderware/collision/": ["/Os"],
-    "src/vendor/renderware/collision/KdTreeBBoxQuery.cpp": ["/Ot"],
-    "src/vendor/renderware/collision/KdTreeLineQuery.cpp": ["/Ot"],
-    "src/vendor/renderware/collision/ClusteredMeshCluster.cpp": ["/Ot"],
-    "vendor/renderware/src/rw/": ["/Os"],
-    "vendor/renderware/src/rwcore_alloc.cpp": ["/Os"],
+    "src/vendor/renderware/collision/gamerange/": ["/Ot"],
+    "vendor/renderware/src/": ["/Os"],
     "src/SDKs/Packages/MassiveAd/": ["/Os"],
 }
 
