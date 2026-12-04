@@ -1,12 +1,12 @@
 #include "GameSource/Gui/Flow/Screen/BrnScreenFlow.h"
 
-#include <new>   // placement new (the pool states are carved from the linear allocator)
-
 #include "GameShared/GameClasses/Core/CgsID.h"                          // CgsIDCompress
-#include "GameShared/GameClasses/Core/CgsAssert.h"                      // CGS_ASSERT
+#define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/BrnScreenFlow.cpp"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                  // CGS_ASSERT_STREAM_AT
 #include "GameShared/GameClasses/Memory/CgsLinearMalloc.h"             // CgsMemory::LinearMalloc
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiStateMachine.h" // CgsGui::StateMachine
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiState.h"        // CgsGui::State
+#include "GameShared/GameClasses/Development/Log/CgsLog.h"             // gpDebugPrint / gxMessageFilterFlags (PrintStateSizes)
 
 // The committed screen states (REAL classes; constructed exactly as the X360 Prepare does).
 #include "GameSource/Gui/Flow/Screen/States/BrnIntro.h"
@@ -89,20 +89,6 @@
 
 namespace BrnGui
 {
-namespace
-{
-    // Carve one state object out of the flow's linear allocator and default-construct it in
-    // place. The X360 placement-new'd a fixed sizeof into each LinearMalloc block (and stored
-    // 0 on overflow -- the state-list assert below is the tripwire); the PC-faithful
-    // translation uses sizeof(T) (x64 layouts differ) + the C++ ctor.
-    template <typename T>
-    T* NewPoolState(CgsMemory::LinearMalloc* lpLinearMalloc)
-    {
-        void* lpMem = lpLinearMalloc->Malloc(sizeof(T));
-        return lpMem ? new (lpMem) T() : 0;
-    }
-}
-
 // BrnScreenFlow.cpp:42 (DWARF) -- tail-chains BrnBaseFlow::Construct (the GUI cache passes
 // straight through; the X360 emitted no TU-local copy -- ICF with BrnHudFlow @0x824F1E78).
 void BrnScreenFlow::Construct(GuiCache* lpGuiCache)
@@ -131,8 +117,90 @@ bool BrnScreenFlow::IsInEnterOnlineState()
         || lpCurrentState == static_cast<CgsGui::State*>(mpStateCrashNavEnterOnlineNoTitle);
 }
 
+// ARTIST BrnScreenFlow: a rule, the flow name, a rule, one PrintSingleSize line per pool state in build order,
+// a rule, the "TOTAL : " line, a rule; each rule / title / total line is gated on message filter bit 0.
 void BrnScreenFlow::PrintStateSizes()
 {
+    const char* const KAC_RULE = "-------------------------------\n";
+    s32 liTotal = 0;
+
+    if (CgsDev::Message::gxMessageFilterFlags & 1)
+        *CgsDev::Log::gpDebugPrint << KAC_RULE;
+    if (CgsDev::Message::gxMessageFilterFlags & 1)
+        *CgsDev::Log::gpDebugPrint << "BrnScreenFlow\n";
+    if (CgsDev::Message::gxMessageFilterFlags & 1)
+        *CgsDev::Log::gpDebugPrint << KAC_RULE;
+
+    PrintSingleSize("NullState",                    sizeof(NullState), &liTotal);
+    PrintSingleSize("Intro",                        sizeof(Intro), &liTotal);
+    PrintSingleSize("CarSelectVehicle",             sizeof(CarSelectVehicle), &liTotal);
+    PrintSingleSize("CarSelectLivery",              sizeof(CarSelectLivery), &liTotal);
+    PrintSingleSize("CarSelectUnlock",              sizeof(CarSelectUnlock), &liTotal);
+    PrintSingleSize("CarSelectOnlineEnd",           sizeof(CarSelectOnlineEnd), &liTotal);
+    PrintSingleSize("ScreenLoading",                sizeof(ScreenLoading), &liTotal);
+    PrintSingleSize("InGame",                       sizeof(InGame), &liTotal);
+    PrintSingleSize("CrashNavMapEvent",             sizeof(CrashNavMapEvent), &liTotal);
+    PrintSingleSize("CrashNavMapMain",              sizeof(CrashNavMapMain), &liTotal);
+    PrintSingleSize("CrashNavStats",                sizeof(CrashNavStats), &liTotal);
+    PrintSingleSize("CrashNavSettings",             sizeof(CrashNavSettings), &liTotal);
+    PrintSingleSize("CrashNavProfile",              sizeof(CrashNavProfile), &liTotal);
+    PrintSingleSize("CrashNavOptions",              sizeof(CrashNavOptions), &liTotal);
+    PrintSingleSize("CrashNavAccountManagement",    sizeof(CrashNavAccountManagement), &liTotal);
+    PrintSingleSize("CrashNavTrax",                 sizeof(CrashNavTrax), &liTotal);
+    PrintSingleSize("Credits",                      sizeof(Credits), &liTotal);
+    PrintSingleSize("CrashNavColourCalibrate",      sizeof(CrashNavColourCalibrate), &liTotal);
+    PrintSingleSize("CrashNavDriverDetails",        sizeof(CrashNavDriverDetails), &liTotal);
+    PrintSingleSize("CrashNavEnterOnlineFull",      sizeof(CrashNavEnterOnlineFull), &liTotal);
+    PrintSingleSize("CrashNavEnterOnlineNoTitle",   sizeof(CrashNavEnterOnlineNoTitle), &liTotal);
+    PrintSingleSize("PauseScreen",                  sizeof(PauseScreen), &liTotal);
+    PrintSingleSize("Video",                        sizeof(Video), &liTotal);
+    PrintSingleSize("ImageGalleryState",            sizeof(ImageGalleryState), &liTotal);
+    PrintSingleSize("OnlinePlay",                   sizeof(OnlinePlay), &liTotal);
+    PrintSingleSize("OnlineGameRoomPlayerInfo",     sizeof(OnlineGameRoomPlayerInfo), &liTotal);
+    PrintSingleSize("OnlineCustomMatch",            sizeof(OnlineCustomMatch), &liTotal);
+    PrintSingleSize("OnlineCreateFreeburn",         sizeof(OnlineCreateFreeburn), &liTotal);
+    PrintSingleSize("OnlineSelectRoute",            sizeof(OnlineSelectRoute), &liTotal);
+    PrintSingleSize("OnlineGameOptions",            sizeof(OnlineGameOptions), &liTotal);
+    PrintSingleSize("OnlineGameOptionsSummary",     sizeof(OnlineGameOptionsSummary), &liTotal);
+    PrintSingleSize("OnlineScoreboards",            sizeof(OnlineScoreboards), &liTotal);
+    PrintSingleSize("OnlineStats",                  sizeof(OnlineStats), &liTotal);
+    PrintSingleSize("OnlineQuickMatch",             sizeof(OnlineQuickMatch), &liTotal);
+    PrintSingleSize("OnlineNews",                   sizeof(OnlineNews), &liTotal);
+    PrintSingleSize("OnlineRivals",                 sizeof(OnlineRivals), &liTotal);
+    PrintSingleSize("OnlineQuickCustomCreate",      sizeof(OnlineQuickCustomCreate), &liTotal);
+    PrintSingleSize("OnlineFBurnQuickCustomCreate", sizeof(OnlineFBurnQuickCustomCreate), &liTotal);
+    PrintSingleSize("OnlineViewChallenges",         sizeof(OnlineViewChallenges), &liTotal);
+    PrintSingleSize("OnlineLoading",                sizeof(OnlineLoading), &liTotal);
+    PrintSingleSize("OnlinePause",                  sizeof(OnlinePause), &liTotal);
+    PrintSingleSize("OnlineMarkMan",                sizeof(OnlineMarkMan), &liTotal);
+    PrintSingleSize("OnlinePreEvent",               sizeof(OnlinePreEvent), &liTotal);
+    PrintSingleSize("InstantResultsState",          sizeof(InstantResultsState), &liTotal);
+    PrintSingleSize("CompletedGameState",           sizeof(CompletedGame), &liTotal);
+    PrintSingleSize("OfflineRivalShutdown",         sizeof(OfflineRivalShutdown), &liTotal);
+    PrintSingleSize("OfflineTrophyCarUnlock",       sizeof(OfflineTrophyCarUnlock), &liTotal);
+    PrintSingleSize("OnlineInstantResultsState",    sizeof(OnlineInstantResultsState), &liTotal);
+    PrintSingleSize("OnlineYouWin",                 sizeof(OnlineYouWin), &liTotal);
+    PrintSingleSize("OnlineTeamSelection",          sizeof(OnlineTeamSelection), &liTotal);
+    PrintSingleSize("ShowtimeInstantResultsState",  sizeof(ShowtimeInstantResultsState), &liTotal);
+    PrintSingleSize("GenericForwardState",          sizeof(GenericForwardState), &liTotal);
+    PrintSingleSize("ReplayClips",                  sizeof(ReplayClips), &liTotal);
+    PrintSingleSize("ReplayClipsOnline",            sizeof(ReplayClipsOnline), &liTotal);
+    PrintSingleSize("ReplayOptions",                sizeof(ReplayOptions), &liTotal);
+    PrintSingleSize("ReplayLoading",                sizeof(ReplayLoading), &liTotal);
+    // ARTIST 0x824F2150 prints sizeof(ReplayMain) (1096) for ReplayIntro as well: Prepare allocates
+    // ReplayIntro as a 72-byte block (0x82523E50), which is what its layout gives.
+    PrintSingleSize("ReplayIntro",                  sizeof(ReplayMain), &liTotal);
+    PrintSingleSize("ReplayMain",                   sizeof(ReplayMain), &liTotal);
+    PrintSingleSize("ReplayOutro",                  sizeof(ReplayOutro), &liTotal);
+    PrintSingleSize("ReplayCredits",                sizeof(ReplayCredits), &liTotal);
+    PrintSingleSize("BrnDebug",                     sizeof(BrnDebug), &liTotal);
+
+    if (CgsDev::Message::gxMessageFilterFlags & 1)
+        *CgsDev::Log::gpDebugPrint << KAC_RULE;
+    if (CgsDev::Message::gxMessageFilterFlags & 1)
+        *CgsDev::Log::gpDebugPrint << "TOTAL : " << liTotal << "\n";
+    if (CgsDev::Message::gxMessageFilterFlags & 1)
+        *CgsDev::Log::gpDebugPrint << KAC_RULE;
 }
 
 // @ 0x82523E50 -- base prepare, the PrintStateSizes dispatch, then build + install the
@@ -151,67 +219,67 @@ bool BrnScreenFlow::Prepare(CgsGui::GuiAccessPointers* lpAccessPointers,
 
     // Allocate the 61 states (X360 build order -- note CS_VEHICLE before CS_UNLOCK and
     // ON_PRE_EVENT before ON_MARK_MAN, exactly as the X360 Prepare interleaves them).
-    mpStateNull                       = NewPoolState<NullState>(lpLinearMalloc);
-    mpStateIntro                      = NewPoolState<Intro>(lpLinearMalloc);
-    mpStateCarSelectVehicle           = NewPoolState<CarSelectVehicle>(lpLinearMalloc);
-    mpStateCarSelectUnlock            = NewPoolState<CarSelectUnlock>(lpLinearMalloc);
-    mpStateCarSelectLivery            = NewPoolState<CarSelectLivery>(lpLinearMalloc);
-    mpStateCarSelectOnlineEnd         = NewPoolState<CarSelectOnlineEnd>(lpLinearMalloc);
-    mpStateLoading                    = NewPoolState<ScreenLoading>(lpLinearMalloc);
-    mpStateInGame                     = NewPoolState<InGame>(lpLinearMalloc);
-    mpStateCrashNavMapEvent           = NewPoolState<CrashNavMapEvent>(lpLinearMalloc);
-    mpStateCrashNavMapMain            = NewPoolState<CrashNavMapMain>(lpLinearMalloc);
-    mpStateCrashNavStats              = NewPoolState<CrashNavStats>(lpLinearMalloc);
-    mpStateCrashNavSettings           = NewPoolState<CrashNavSettings>(lpLinearMalloc);
-    mpStateCrashNavProfile            = NewPoolState<CrashNavProfile>(lpLinearMalloc);
-    mpStateCrashNavOptions            = NewPoolState<CrashNavOptions>(lpLinearMalloc);
-    mpStateCrashNavAccountManagement  = NewPoolState<CrashNavAccountManagement>(lpLinearMalloc);
-    mpStateCrashNavTrax               = NewPoolState<CrashNavTrax>(lpLinearMalloc);
-    mpStateCredits                    = NewPoolState<Credits>(lpLinearMalloc);
-    mpStateColourCalibration          = NewPoolState<CrashNavColourCalibrate>(lpLinearMalloc);
-    mpStateDriverDetails              = NewPoolState<CrashNavDriverDetails>(lpLinearMalloc);
-    mpStateCrashNavEnterOnlineFull    = NewPoolState<CrashNavEnterOnlineFull>(lpLinearMalloc);
-    mpStateCrashNavEnterOnlineNoTitle = NewPoolState<CrashNavEnterOnlineNoTitle>(lpLinearMalloc);
-    mpStatePause                      = NewPoolState<PauseScreen>(lpLinearMalloc);
-    mpStateVideo                      = NewPoolState<Video>(lpLinearMalloc);
-    mpStateImageGallery               = NewPoolState<ImageGalleryState>(lpLinearMalloc);
-    mpStateOnlinePlay                 = NewPoolState<OnlinePlay>(lpLinearMalloc);
-    mpStateOnlineGameRoom             = NewPoolState<OnlineGameRoomPlayerInfo>(lpLinearMalloc);
-    mpStateOnlineCustomMatch          = NewPoolState<OnlineCustomMatch>(lpLinearMalloc);
-    mpStateOnlineCreateFreeburn       = NewPoolState<OnlineCreateFreeburn>(lpLinearMalloc);
-    mpStateOnlineSelectRoute          = NewPoolState<OnlineSelectRoute>(lpLinearMalloc);
-    mpStateOnlineGameOptions          = NewPoolState<OnlineGameOptions>(lpLinearMalloc);
-    mpStateOnlineGameOptionsSummary   = NewPoolState<OnlineGameOptionsSummary>(lpLinearMalloc);
-    mpStateOnlineScoreboards          = NewPoolState<OnlineScoreboards>(lpLinearMalloc);
-    mpStateOnlineStats                = NewPoolState<OnlineStats>(lpLinearMalloc);
-    mpStateOnlineQuickMatch           = NewPoolState<OnlineQuickMatch>(lpLinearMalloc);
-    mpStateOnlineNews                 = NewPoolState<OnlineNews>(lpLinearMalloc);
-    mpStateOnlineRivals               = NewPoolState<OnlineRivals>(lpLinearMalloc);
-    mpStateOnlineTeamSelection        = NewPoolState<OnlineTeamSelection>(lpLinearMalloc);
-    mpStateOnlineQuickCustomCreate    = NewPoolState<OnlineQuickCustomCreate>(lpLinearMalloc);
-    mpStateOnlineFBurnQuickCustCreate = NewPoolState<OnlineFBurnQuickCustomCreate>(lpLinearMalloc);
-    mpStateOnlineViewChallenges       = NewPoolState<OnlineViewChallenges>(lpLinearMalloc);
-    mpStateOnlineLoading              = NewPoolState<OnlineLoading>(lpLinearMalloc);
-    mpStateOnlinePause                = NewPoolState<OnlinePause>(lpLinearMalloc);
-    mpStateOnlinePreEvent             = NewPoolState<OnlinePreEvent>(lpLinearMalloc);
-    mpStateOnlineMarkMan              = NewPoolState<OnlineMarkMan>(lpLinearMalloc);
-    mpStateOfflineInstantResults      = NewPoolState<InstantResultsState>(lpLinearMalloc);
-    mpStateOfflineCompletedGame       = NewPoolState<CompletedGame>(lpLinearMalloc);
-    mpStateOfflineRivalShutdown       = NewPoolState<OfflineRivalShutdown>(lpLinearMalloc);
-    mpStateOfflineTrophyCarUnlock     = NewPoolState<OfflineTrophyCarUnlock>(lpLinearMalloc);
-    mpStateOnlineInstantResults       = NewPoolState<OnlineInstantResultsState>(lpLinearMalloc);
-    mpStateOnlineYouWin               = NewPoolState<OnlineYouWin>(lpLinearMalloc);
-    mpStateShowtimeInstantResults     = NewPoolState<ShowtimeInstantResultsState>(lpLinearMalloc);
-    mpStateGenericForward             = NewPoolState<GenericForwardState>(lpLinearMalloc);
-    mpStateReplayClips                = NewPoolState<ReplayClips>(lpLinearMalloc);
-    mpStateReplayClipsOnline          = NewPoolState<ReplayClipsOnline>(lpLinearMalloc);
-    mpStateReplayOptions              = NewPoolState<ReplayOptions>(lpLinearMalloc);
-    mpStateReplayLoading              = NewPoolState<ReplayLoading>(lpLinearMalloc);
-    mpStateReplayIntro                = NewPoolState<ReplayIntro>(lpLinearMalloc);
-    mpStateReplayMain                 = NewPoolState<ReplayMain>(lpLinearMalloc);
-    mpStateReplayOutro                = NewPoolState<ReplayOutro>(lpLinearMalloc);
-    mpStateReplayCredits              = NewPoolState<ReplayCredits>(lpLinearMalloc);
-    mpStateDebug                      = NewPoolState<BrnDebug>(lpLinearMalloc);
+    mpStateNull                       = new (*lpLinearMalloc) NullState;
+    mpStateIntro                      = new (*lpLinearMalloc) Intro;
+    mpStateCarSelectVehicle           = new (*lpLinearMalloc) CarSelectVehicle;
+    mpStateCarSelectUnlock            = new (*lpLinearMalloc) CarSelectUnlock;
+    mpStateCarSelectLivery            = new (*lpLinearMalloc) CarSelectLivery;
+    mpStateCarSelectOnlineEnd         = new (*lpLinearMalloc) CarSelectOnlineEnd;
+    mpStateLoading                    = new (*lpLinearMalloc) ScreenLoading;
+    mpStateInGame                     = new (*lpLinearMalloc) InGame;
+    mpStateCrashNavMapEvent           = new (*lpLinearMalloc) CrashNavMapEvent;
+    mpStateCrashNavMapMain            = new (*lpLinearMalloc) CrashNavMapMain;
+    mpStateCrashNavStats              = new (*lpLinearMalloc) CrashNavStats;
+    mpStateCrashNavSettings           = new (*lpLinearMalloc) CrashNavSettings;
+    mpStateCrashNavProfile            = new (*lpLinearMalloc) CrashNavProfile;
+    mpStateCrashNavOptions            = new (*lpLinearMalloc) CrashNavOptions;
+    mpStateCrashNavAccountManagement  = new (*lpLinearMalloc) CrashNavAccountManagement;
+    mpStateCrashNavTrax               = new (*lpLinearMalloc) CrashNavTrax;
+    mpStateCredits                    = new (*lpLinearMalloc) Credits;
+    mpStateColourCalibration          = new (*lpLinearMalloc) CrashNavColourCalibrate;
+    mpStateDriverDetails              = new (*lpLinearMalloc) CrashNavDriverDetails;
+    mpStateCrashNavEnterOnlineFull    = new (*lpLinearMalloc) CrashNavEnterOnlineFull;
+    mpStateCrashNavEnterOnlineNoTitle = new (*lpLinearMalloc) CrashNavEnterOnlineNoTitle;
+    mpStatePause                      = new (*lpLinearMalloc) PauseScreen;
+    mpStateVideo                      = new (*lpLinearMalloc) Video;
+    mpStateImageGallery               = new (*lpLinearMalloc) ImageGalleryState;
+    mpStateOnlinePlay                 = new (*lpLinearMalloc) OnlinePlay;
+    mpStateOnlineGameRoom             = new (*lpLinearMalloc) OnlineGameRoomPlayerInfo;
+    mpStateOnlineCustomMatch          = new (*lpLinearMalloc) OnlineCustomMatch;
+    mpStateOnlineCreateFreeburn       = new (*lpLinearMalloc) OnlineCreateFreeburn;
+    mpStateOnlineSelectRoute          = new (*lpLinearMalloc) OnlineSelectRoute;
+    mpStateOnlineGameOptions          = new (*lpLinearMalloc) OnlineGameOptions;
+    mpStateOnlineGameOptionsSummary   = new (*lpLinearMalloc) OnlineGameOptionsSummary;
+    mpStateOnlineScoreboards          = new (*lpLinearMalloc) OnlineScoreboards;
+    mpStateOnlineStats                = new (*lpLinearMalloc) OnlineStats;
+    mpStateOnlineQuickMatch           = new (*lpLinearMalloc) OnlineQuickMatch;
+    mpStateOnlineNews                 = new (*lpLinearMalloc) OnlineNews;
+    mpStateOnlineRivals               = new (*lpLinearMalloc) OnlineRivals;
+    mpStateOnlineTeamSelection        = new (*lpLinearMalloc) OnlineTeamSelection;
+    mpStateOnlineQuickCustomCreate    = new (*lpLinearMalloc) OnlineQuickCustomCreate;
+    mpStateOnlineFBurnQuickCustCreate = new (*lpLinearMalloc) OnlineFBurnQuickCustomCreate;
+    mpStateOnlineViewChallenges       = new (*lpLinearMalloc) OnlineViewChallenges;
+    mpStateOnlineLoading              = new (*lpLinearMalloc) OnlineLoading;
+    mpStateOnlinePause                = new (*lpLinearMalloc) OnlinePause;
+    mpStateOnlinePreEvent             = new (*lpLinearMalloc) OnlinePreEvent;
+    mpStateOnlineMarkMan              = new (*lpLinearMalloc) OnlineMarkMan;
+    mpStateOfflineInstantResults      = new (*lpLinearMalloc) InstantResultsState;
+    mpStateOfflineCompletedGame       = new (*lpLinearMalloc) CompletedGame;
+    mpStateOfflineRivalShutdown       = new (*lpLinearMalloc) OfflineRivalShutdown;
+    mpStateOfflineTrophyCarUnlock     = new (*lpLinearMalloc) OfflineTrophyCarUnlock;
+    mpStateOnlineInstantResults       = new (*lpLinearMalloc) OnlineInstantResultsState;
+    mpStateOnlineYouWin               = new (*lpLinearMalloc) OnlineYouWin;
+    mpStateShowtimeInstantResults     = new (*lpLinearMalloc) ShowtimeInstantResultsState;
+    mpStateGenericForward             = new (*lpLinearMalloc) GenericForwardState;
+    mpStateReplayClips                = new (*lpLinearMalloc) ReplayClips;
+    mpStateReplayClipsOnline          = new (*lpLinearMalloc) ReplayClipsOnline;
+    mpStateReplayOptions              = new (*lpLinearMalloc) ReplayOptions;
+    mpStateReplayLoading              = new (*lpLinearMalloc) ReplayLoading;
+    mpStateReplayIntro                = new (*lpLinearMalloc) ReplayIntro;
+    mpStateReplayMain                 = new (*lpLinearMalloc) ReplayMain;
+    mpStateReplayOutro                = new (*lpLinearMalloc) ReplayOutro;
+    mpStateReplayCredits              = new (*lpLinearMalloc) ReplayCredits;
+    mpStateDebug                      = new (*lpLinearMalloc) BrnDebug;
 
     // Gather into the table the state machine installs (the X360 v332 stack table -- its
     // order differs from both the member and the construction order: CS_VEHICLE before
@@ -282,7 +350,7 @@ bool BrnScreenFlow::Prepare(CgsGui::GuiAccessPointers* lpAccessPointers,
     // BrnScreenFlow.cpp:227 -- the X360 walks the gathered table before registering and
     // asserts on every null slot ("Invalid state pointer in state list: " << index).
     for (s32 li = 0; li < KI_NUM_SCREEN_STATES; ++li)
-        CGS_ASSERT(lapStates[li] != 0, "Invalid state pointer in state list");
+        CGS_ASSERT_STREAM_AT(lapStates[li] != 0, "Invalid state pointer in state list: " << li << "\n", CGS_ARTIST_FILE, 227);
 
     // Construct each state with its script-id name + the owning state machine (the X360
     // dispatches ScriptedState::Construct virtually, vtbl +0x18 -- in the X360 registration

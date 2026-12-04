@@ -42,15 +42,15 @@ namespace BrnGui
         // 15-popup-state pool. The wider overload (adds the linear allocator the states
         // are carved from); distinct vtable slot from BrnBaseFlow::Prepare(access,
         // allocator).
-        bool Prepare(CgsGui::GuiAccessPointers* lpAccessPointers,
-                     rw::IResourceAllocator* lpAllocator,
-                     CgsMemory::LinearMalloc* lpLinearMalloc);
+        virtual bool Prepare(CgsGui::GuiAccessPointers* lpAccessPointers,
+                             rw::IResourceAllocator* lpAllocator,
+                             CgsMemory::LinearMalloc* lpLinearMalloc);
 
     private:
         // DWARF (declared with an inline body that is only stripped debug prints in the
         // retail X360 build); Prepare virtually dispatches it right after the base
         // prepare (@0x82515464, vtbl +0x18).
-        virtual void PrintStateSizes() {}
+        virtual void PrintStateSizes();
 
         // The 15-state pool, in the Prepare build order (X360 flow+0x1024C..+0x10284).
         PreloadOverlayState*                    mpPreloadOverlayState;                    // PRELOAD

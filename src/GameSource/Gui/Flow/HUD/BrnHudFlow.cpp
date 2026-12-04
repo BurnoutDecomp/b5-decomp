@@ -1,9 +1,8 @@
 #include "GameSource/Gui/Flow/HUD/BrnHudFlow.h"
 
-#include <new>   // placement new (carve states out of the linear allocator)
-
 #include "GameShared/GameClasses/Core/CgsID.h"                         // CgsIDCompress
-#include "GameShared/GameClasses/Core/CgsAssert.h"                     // CGS_ASSERT
+#define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/HUD/BrnHudFlow.cpp"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                 // CGS_ASSERT_STREAM_AT
 #include "GameShared/GameClasses/Memory/CgsLinearMalloc.h"            // CgsMemory::LinearMalloc
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiStateMachine.h"// CgsGui::StateMachine
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiState.h"       // CgsGui::State
@@ -39,19 +38,6 @@
 
 namespace BrnGui
 {
-namespace
-{
-    // Carve one state object out of the flow's linear allocator and default-construct it in place.
-    // The X360 placement-new'd a fixed sizeof into each LinearMalloc block (and stored 0 on
-    // overflow); the PC-faithful translation uses sizeof(T) (x64 layouts differ) + the C++ ctor.
-    template <typename T>
-    T* NewPoolState(CgsMemory::LinearMalloc* lpLinearMalloc)
-    {
-        void* lpMem = lpLinearMalloc->Malloc(sizeof(T));
-        return lpMem ? new (lpMem) T() : 0;
-    }
-}
-
 // @ 0x824F1E78 -- tail-chains BrnBaseFlow::Construct (the X360 passes the GUI cache straight through).
 void BrnHudFlow::Construct(GuiCache* lpGuiCache)
 {
@@ -105,11 +91,13 @@ void BrnHudFlow::PrintStateSizes()
         *CgsDev::Log::gpDebugPrint << KAC_RULE;
 }
 
-// @ 0x8251A620 -- base prepare, then build + install the 14-state HUD pool.
+// @ 0x8251A620 -- base prepare, then build + install the 14-state HUD pool (DWARF BrnHudFlow.cpp:61).
+// The pool is carved with the DWARF operator new(size_t, const LinearMalloc&) (CgsLinearMalloc.h:233),
+// which tests each block for null before its constructor runs; ARTIST's Prepare inlines the constructors.
 bool BrnHudFlow::Prepare(CgsGui::GuiAccessPointers* lpAccessPointers,
                          rw::IResourceAllocator* lpAllocator,
                          CgsMemory::LinearMalloc* lpLinearMalloc,
-                         ProfileManager* lpProfileManager)
+                         ProfileManager& lrProfileManager)
 {
     // Base flow prepare: stash access pointers/allocator + wire the state machine's StateInterface.
     BrnBaseFlow::Prepare(lpAccessPointers, lpAllocator);
@@ -121,66 +109,60 @@ bool BrnHudFlow::Prepare(CgsGui::GuiAccessPointers* lpAccessPointers,
     CgsGui::StateMachine& lStateMachine = GetStateMachine();
 
     // Allocate the 14 states (X360 build order = the SetStates table order).
-    mpPreload             = NewPoolState<BootPreload>(lpLinearMalloc);
-    mpVideos              = NewPoolState<BootVideos>(lpLinearMalloc);
-    mpLegal               = NewPoolState<BootLegal>(lpLinearMalloc);
-    mpAttract             = NewPoolState<BootAttract>(lpLinearMalloc);
-    mpPostTitleScreenLoad = NewPoolState<PostTitleScreenLoad>(lpLinearMalloc);
-    mpProfile             = NewPoolState<BootProfile>(lpLinearMalloc);
-    mpLoading      = NewPoolState<BootLoading>(lpLinearMalloc);
-    mpRaceMain     = NewPoolState<RaceMainHudState>(lpLinearMalloc);
-    mpFBurnMain    = NewPoolState<FBurnMainHudState>(lpLinearMalloc);
-    mpPaused       = NewPoolState<PausedHudState>(lpLinearMalloc);
-    mpCrashed      = NewPoolState<CrashedHudState>(lpLinearMalloc);
-    mpCrashedStunt = NewPoolState<CrashedStuntHudState>(lpLinearMalloc);
-    mpIdle         = NewPoolState<IdleHudState>(lpLinearMalloc);
-    mpPreRaceFlyBy = NewPoolState<PreRaceFlyByState>(lpLinearMalloc);
+    mpStateBootPreload        = new (*lpLinearMalloc) BootPreload;
+    mpStateBootVideos         = new (*lpLinearMalloc) BootVideos;
+    mpStateBootLegal          = new (*lpLinearMalloc) BootLegal;
+    mpStateBootAttract        = new (*lpLinearMalloc) BootAttract;
+    mpStatePostTitleScreenLoad = new (*lpLinearMalloc) PostTitleScreenLoad;
+    mpStateBootProfile        = new (*lpLinearMalloc) BootProfile;
+    mpStateBootLoading        = new (*lpLinearMalloc) BootLoading;
+    mpRaceMainHudState        = new (*lpLinearMalloc) RaceMainHudState;
+    mpFBurnMainHudState       = new (*lpLinearMalloc) FBurnMainHudState;
+    mpPausedHudState          = new (*lpLinearMalloc) PausedHudState;
+    mpCrashedHudState         = new (*lpLinearMalloc) CrashedHudState;
+    mpCrashedStuntHudState    = new (*lpLinearMalloc) CrashedStuntHudState;
+    mpIdleHudState            = new (*lpLinearMalloc) IdleHudState;
+    mpStatePreRaceFlyBy       = new (*lpLinearMalloc) PreRaceFlyByState;
 
     // Construct each state with its script-id name + the owning state machine.
-    mpPreload->Construct(CgsIDCompress("BF_PRELOAD"), &lStateMachine);
-    mpVideos->Construct(CgsIDCompress("BF_VIDEOS"), &lStateMachine);
-    mpLegal->Construct(CgsIDCompress("BF_LEGAL"), &lStateMachine);
-    mpAttract->Construct(CgsIDCompress("BF_ATTR"), &lStateMachine);
-    mpPostTitleScreenLoad->Construct(CgsIDCompress("BF_COMPLOAD"), &lStateMachine);
+    mpStateBootPreload->Construct(CgsIDCompress("BF_PRELOAD"), &lStateMachine);
+    mpStateBootVideos->Construct(CgsIDCompress("BF_VIDEOS"), &lStateMachine);
+    mpStateBootLegal->Construct(CgsIDCompress("BF_LEGAL"), &lStateMachine);
+    mpStateBootAttract->Construct(CgsIDCompress("BF_ATTR"), &lStateMachine);
+    mpStatePostTitleScreenLoad->Construct(CgsIDCompress("BF_COMPLOAD"), &lStateMachine);
     // The X360 BF_PROFILE slot alone dispatches the wider Construct(id, fsm, manager)
     // virtual (Prepare @0x8251A620: `(*(v62 + 36))(*v26, v63, v8, a5)` -- vtable slot 9
     // vs the 2-arg slot 6 every other state gets), threading the module's ProfileManager
     // into the state. DWARF signature: Construct(CgsID, CgsFsm::ScriptedFsm*, ProfileManager&).
-    if (lpProfileManager != 0)
-    {
-        mpProfile->Construct(CgsIDCompress("BF_PROFILE"), &lStateMachine, *lpProfileManager);
-    }
-    else
-    {
-    }
-    mpLoading->Construct(CgsIDCompress("BF_LOADING"), &lStateMachine);
-    mpRaceMain->Construct(CgsIDCompress("RACE_MAIN"), &lStateMachine);
-    mpFBurnMain->Construct(CgsIDCompress("FBURN_MAIN"), &lStateMachine);
-    mpPaused->Construct(CgsIDCompress("PAUSED"), &lStateMachine);
-    mpCrashed->Construct(CgsIDCompress("CRASHED"), &lStateMachine);
-    mpCrashedStunt->Construct(CgsIDCompress("CRASHEDSTNT"), &lStateMachine);
-    mpIdle->Construct(CgsIDCompress("IDLE"), &lStateMachine);
-    mpPreRaceFlyBy->Construct(CgsIDCompress("PRE_FLY_BY"), &lStateMachine);
+    mpStateBootProfile->Construct(CgsIDCompress("BF_PROFILE"), &lStateMachine, lrProfileManager);
+    mpStateBootLoading->Construct(CgsIDCompress("BF_LOADING"), &lStateMachine);
+    mpRaceMainHudState->Construct(CgsIDCompress("RACE_MAIN"), &lStateMachine);
+    mpFBurnMainHudState->Construct(CgsIDCompress("FBURN_MAIN"), &lStateMachine);
+    mpPausedHudState->Construct(CgsIDCompress("PAUSED"), &lStateMachine);
+    mpCrashedHudState->Construct(CgsIDCompress("CRASHED"), &lStateMachine);
+    mpCrashedStuntHudState->Construct(CgsIDCompress("CRASHEDSTNT"), &lStateMachine);
+    mpIdleHudState->Construct(CgsIDCompress("IDLE"), &lStateMachine);
+    mpStatePreRaceFlyBy->Construct(CgsIDCompress("PRE_FLY_BY"), &lStateMachine);
 
     // Gather into the table the state machine installs (BrnHudFlow.cpp:125 validates each slot).
     CgsGui::State* lapStates[KI_NUM_HUD_STATES];
-    lapStates[0]  = mpPreload;
-    lapStates[1]  = mpVideos;
-    lapStates[2]  = mpLegal;
-    lapStates[3]  = mpAttract;
-    lapStates[4]  = mpPostTitleScreenLoad;
-    lapStates[5]  = mpProfile;
-    lapStates[6]  = mpLoading;
-    lapStates[7]  = mpRaceMain;
-    lapStates[8]  = mpFBurnMain;
-    lapStates[9]  = mpPaused;
-    lapStates[10] = mpCrashed;
-    lapStates[11] = mpCrashedStunt;
-    lapStates[12] = mpIdle;
-    lapStates[13] = mpPreRaceFlyBy;
+    lapStates[0]  = mpStateBootPreload;
+    lapStates[1]  = mpStateBootVideos;
+    lapStates[2]  = mpStateBootLegal;
+    lapStates[3]  = mpStateBootAttract;
+    lapStates[4]  = mpStatePostTitleScreenLoad;
+    lapStates[5]  = mpStateBootProfile;
+    lapStates[6]  = mpStateBootLoading;
+    lapStates[7]  = mpRaceMainHudState;
+    lapStates[8]  = mpFBurnMainHudState;
+    lapStates[9]  = mpPausedHudState;
+    lapStates[10] = mpCrashedHudState;
+    lapStates[11] = mpCrashedStuntHudState;
+    lapStates[12] = mpIdleHudState;
+    lapStates[13] = mpStatePreRaceFlyBy;
 
     for (s32 li = 0; li < KI_NUM_HUD_STATES; ++li)
-        CGS_ASSERT(lapStates[li] != 0, "Invalid state pointer in state list");
+        CGS_ASSERT_STREAM_AT(lapStates[li] != 0, "Invalid state pointer in state list: " << li << "\n", CGS_ARTIST_FILE, 125);
 
     lStateMachine.SetStates(lapStates, KI_NUM_HUD_STATES);
     return true;

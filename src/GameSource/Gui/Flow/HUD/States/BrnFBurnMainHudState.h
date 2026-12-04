@@ -14,7 +14,7 @@
 #include "GameSource/Gui/SatNav/BrnSatNavComponent.h"                        // [H3b] BrnGui::SatNavComponent (+0x160)
 #include "GameSource/Gui/Flow/HUD/Components/BrnBoostMessageManager.h"      // BrnGui::BoostMessageManager (+0x8B0) [boost-msg wave]
 #include "GameSource/Gui/Flow/Shared/FlaptComponents/BrnGuiFlaptIconComponent.h" // BrnGui::FlaptAnimatorComponent
-#include "GameShared/GameClasses/Gui/Model/State/CgsGuiComponent.h"          // CgsGui::GuiComponent (the apt-side animator half)
+#include "GameSource/Gui/Flow/Shared/Components/BrnAnimationComponent.h"     // BrnGui::AnimationComponent (the apt-side animator half)
 
 namespace BrnGui
 {
@@ -38,17 +38,19 @@ namespace BrnGui
     // members; boost-msg wave 2026-08-26: BoostMessageManager joined them.)
     struct FBurnMainHudState : public CgsGui::State
     {
-        // The internal phase word (X360 this+0x38; OnEnter stores 0, OnLeave stores 4).
-        // Phase order proven by the data flow: the cache is captured from event 64 in
-        // UpdateSetupState, UpdateLoading needs that cache for EnsureResourcesAreLoaded,
-        // and UpdateWFInit gates on the apt components the loading phase mounted.
-        enum EInternalState
+        // DWARF BrnFBurnMainHudState.h:109 -- the internal phase word (X360 this+0x38; OnEnter
+        // stores 0, OnLeave stores 4). Phase order proven by the data flow: the cache is
+        // captured from event 64 in UpdateSetupState, UpdateLoading needs that cache for
+        // EnsureResourcesAreLoaded, and UpdateWFInit gates on the apt components the loading
+        // phase mounted.
+        enum RaceInternalState
         {
-            E_INTERNALSTATE_SETUP   = 0,   // capture the GuiCache (event 64), config gates
-            E_INTERNALSTATE_LOADING = 1,   // resource list + the B5RaceHud mount
-            E_INTERNALSTATE_WFINIT  = 2,   // wait apt-init, engine-state transition-in
-            E_INTERNALSTATE_RUNNING = 3,   // the per-frame HUD event dispatch
-            E_INTERNALSTATE_LEAVING = 4,   // stored by OnLeave
+            E_RACEINTERNALSTATE_SETUPSTATE = 0,   // capture the GuiCache (event 64), config gates
+            E_RACEINTERNALSTATE_LOADING    = 1,   // resource list + the B5RaceHud mount
+            E_RACEINTERNALSTATE_WF_INIT    = 2,   // wait apt-init, engine-state transition-in
+            E_RACEINTERNALSTATE_RUNNING    = 3,   // the per-frame HUD event dispatch
+            E_RACEINTERNALSTATE_IDLE       = 4,   // stored by OnLeave
+            E_RACEINTERNALSTATE_COUNT      = 5,
         };
 
         virtual void OnEnter();
@@ -92,28 +94,31 @@ namespace BrnGui
         static const s32 miNumEventsObserved;
 
         // ---- members (X360 byte offsets in comments; access is by name) ------------
-        EInternalState meInternalState;            // +0x038
+        RaceInternalState meInternalState;         // +0x038
 
         static const u32 KU_MAX_INIT_COMPONENTS_NUM = 64;
         u32 mauExpectedComponentIds[KU_MAX_INIT_COMPONENTS_NUM]; // +0x03C
         u32 muNumExpectedComponents;                            // +0x13C
 
-        GuiCache* mpGuiCache;                      // +0x140 (captured from event 64)
-        BrnFlapt::MovieClipRef mRaceMainHudClip;   // +0x144/+0x148 (the RaceMainHUD_mc ref)
+        GuiCache* mpCache;                         // +0x140 (captured from event 64)
+        BrnFlapt::MovieClipRef mMainHUDMovieclip;  // +0x144/+0x148 (the RaceMainHUD_mc ref)
 
-        // The ten component-enable bytes (+0x14C..+0x155). UpdateSetupState sets them
-        // all; each gates its component's calls everywhere else. Named for their gated
-        // component (the X360 byte order preserved).
-        bool mbSatNavEnabled;                      // +0x14C
-        bool mbInGameMessagesEnabled;              // +0x14D
-        bool mbEnable14E;                          // +0x14E (consumer not yet attested)
-        bool mbBoostMessagesEnabled;               // +0x14F
-        bool mbRoadRulesEnabled;                   // +0x150
-        bool mbFriendsListEnabled;                 // +0x151
-        bool mbJunctionInfoEnabled;                // +0x152
-        bool mbOdometerEnabled;                    // +0x153
-        bool mbPpToggleEnabled;                    // +0x154
-        bool mbDistrictMarkerEnabled;              // +0x155
+        // The ten component-enable bytes (+0x14C..+0x155), DWARF BrnFBurnMainHudState.h:155..165
+        // in declaration order. UpdateSetupState sets them all; each gates its component's calls
+        // everywhere else. DWARF lists an eleventh, mbTemporaryReplayIndicator (h:159, between
+        // mbBoostMessages and mbRoadRuleComponent): ARTIST has no slot for it, because
+        // RoadRuleComponent's flag sits at +0x150 (the mbRoadRuleComponent reads of UpdateRunning)
+        // and the block holds exactly ten bytes (OnEnter 0x8247B0E8 stores +0x14C..+0x155).
+        bool mbSatNav;                             // +0x14C
+        bool mbHudMessages;                        // +0x14D
+        bool mbBoostBar;                           // +0x14E
+        bool mbBoostMessages;                      // +0x14F
+        bool mbRoadRuleComponent;                  // +0x150
+        bool mbFriendsList;                        // +0x151
+        bool mbJunctionInfo;                       // +0x152
+        bool mbOdometer;                           // +0x153
+        bool mbB5Ident;                            // +0x154
+        bool mbDistrictMarker;                     // +0x155
 
         // ⭐ [H3b] the SatNavComponent aggregate (X360 +0x160..+0x3D0; the old "absent
         // member" FLAG is retired -- the full class landed in H3a and the H3b slice
@@ -126,12 +131,12 @@ namespace BrnGui
         s32  meSatNavEventFilter;                  // +0x3E0 (cache+0x8034 mirror; EModeType spelled s32)
         bool mbEventFilterEnabled;                 // +0x3E4 (cache+0x8038 mirror)
 
-        InGameMessagesComponent mInGameMessages;   // +0x3E8 (setters real; ctor deferred)
+        InGameMessagesComponent mHudMessageComponent;   // +0x3E8 (setters real; ctor deferred)
         DistrictMarkerComponent mDistrictMarker;   // +0x834 (the FULL marker class since the
                                                    //         H1 wave -- Construct/Prepare/
                                                    //         SetCounty/SetDistrict/
                                                    //         SetHideCountyIcon all real)
-        bool mbDistrictRefreshArmed;               // +0x8AC (OnEnter stores 1; the +0x8AC
+        bool mbFirstFrame;               // +0x8AC (OnEnter stores 1; the +0x8AC
                                                    //         word also guards the county
                                                    //         refresh in UpdateRunning)
 
@@ -140,14 +145,14 @@ namespace BrnGui
         // demangle-mishomed to CgsStrStream.h with no committed body anywhere) and the
         // five deferred call sites in the .cpp are live. sizeof == 0x190 == the X360
         // +0x8B0..+0xA3F span this carve documented.
-        BoostMessageManager mBoostMessages;        // +0x8B0
+        BoostMessageManager mBoostMessageManager;  // +0x8B0
 
-        // The "EventHud_Animator" pair: the APT half (a plain named GuiComponent -- the
-        // X360 UpdateWFInit calls CgsGui::GuiComponent::AddOutputAptViewState on
-        // field_A40 directly, so this is the base type, NOT a Flapt component) and the
-        // FLAPT goto-and-play half.
-        CgsGui::GuiComponent   mEventHudAnimatorIcon; // +0xA40 ("EventHud_Animator" pair, 1st)
-        FlaptAnimatorComponent mEventHudAnimator;     // +0xACC (the Run(...) target)
+        // DWARF BrnFBurnMainHudState.h:203 / :207 -- the "EventHud_Animator" pair: the APT half
+        // (an AnimationComponent; UpdateWFInit calls GuiComponent::AddOutputAptViewState on it)
+        // and the FLAPT goto-and-play half. The ctor 0x82508388 stores AnimationComponent's
+        // vtable (0x82072F68) at +0xA40.
+        AnimationComponent     mGeneralTransitionComponentApt;    // +0xA40
+        FlaptAnimatorComponent mGeneralTransitionComponentFlapt;  // +0xACC (the Run(...) target)
 
         // The road-rules HUD panel (H2 wave 2026-08-25: the full lifecycle/handler TU
         // landed; the old absent-member FLAG is retired). The X360 event-338 "mirrors"
@@ -163,7 +168,7 @@ namespace BrnGui
         // The junction-info panel and the odometer readout (H1 wave 2026-08-25: both TUs
         // complete, the old absent-member FLAGs retired).
         JunctionInfoComponent mJunctionInfoComponent;  // +0x5178
-        OdometerComponent     mOdometer;               // +0x52A8
+        OdometerComponent     mOdometerComponent;               // +0x52A8
 
         FlaptAnimatorComponent mIdentAnimator;     // +0x5390 ("Ident_Animator")
 
@@ -175,5 +180,16 @@ namespace BrnGui
         s32  miNumIdentAnimations;                   // +0x53D0
         f32  mfBlackBarsCurrentValue;                    // +0x53D4
         bool mbCheckedForNewTrophyUnlocks;                // +0x53D8 (OnEnter zeroes)
+
+        // ARTIST sizeof(FBurnMainHudState) == 0x53F0 (BrnHudFlow::PrintStateSizes 0x824F1FF0
+        // `li r5, 0x53F0`, the pool allocation in BrnHudFlow::Prepare `Malloc(a4, 21488)`), while
+        // the last DWARF member ends at +0x53D9. No ARTIST function loads, stores or forms the
+        // address of anything in +0x53D9..+0x53EF (every displacement of the export set was
+        // scanned), the ctor 0x82508388 stores nothing there, and the PS3 layout ends with its
+        // last member, so these bytes belong to members newer than the DWARF whose names no
+        // source gives. PROVISIONAL: opaque padding to ARTIST's size until a source names them.
+        u8 mUnrecoveredTail[0x17];                 // +0x53D9
     };
+
+    CGS_STATIC_ASSERT((sizeof(FBurnMainHudState) == 0x53F0), "ARTIST FBurnMainHudState size (PrintStateSizes 0x824F1E80)");
 }

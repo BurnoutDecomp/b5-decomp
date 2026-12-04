@@ -33,10 +33,10 @@
 //  Reconstructed from BURNOUT_X360_ARTIST.XEX; class shape / member names / member ORDER
 //  from the DecFIGS DWARF (BrnRaceMainHudState.h, 661 lines) verbatim.
 //
-//  The native member offsets below are guarded against ARTIST. BrnHudFlow::Prepare
-//  @0x8251A854 requests 0x7940 bytes, while the currently declared native extent and
-//  last observed member end at 0x7920. That difference remains unresolved; allocation
-//  rounding alone does not establish an additional member or alignment requirement.
+//  The native member offsets below are guarded against ARTIST: the ctor 0x82508110 (exact)
+//  stores every sub-object's vtable at the offset this layout gives it. ARTIST's sizeof is
+//  0x7940 (BrnHudFlow::PrintStateSizes 0x824F1FD8, the pool allocation in BrnHudFlow::Prepare)
+//  while the last DWARF member ends at 0x7920; see mUnrecoveredTail at the end of the object.
 //  PINNED offsets cite original instructions; derived offsets remain documentation.
 // ===========================================================================
 namespace BrnGui
@@ -83,53 +83,9 @@ namespace BrnGui
         static const u32 KU_MAX_INIT_COMPONENTS_NUM  = 64;
         static const s32 KI_SHOW_TIME_BAR_TEXT_COUNT = 3;
 
-        RaceMainHudState()
-            : meInternalState(E_RACEINTERNALSTATE_SETUPSTATE)
-            , muNumExpectedComponents(0)
-            , mpCache(0)
-            , mbInRaceHud(false)
-            , mbSatNav(false)
-            , mbSatNavStatic(false)
-            , mbHudMessages(false)
-            , mbBoostBar(false)
-            , mbBoostMessages(false)
-            , mbPreRaceCountdown(false)
-            , mbPreRaceCountdownRenders(false)
-            , mbEventInfo(false)
-            , mbDistrictMarker(false)
-            , mbPlayerPositionTable(false)
-            , mbFriendsList(false)
-            , mbAboveCarIcons(false)
-            , mbRoadRuleComponent(false)
-            , mbPreEventOverlay(false)
-            , mbMugShotComponent(false)
-            , mbPaybackComponent(false)
-            , mbShowTimeBar(false)
-            , mbB5Ident(false)
-            , mbBurnoutSkillz(false)
-            , mbOnlineTimeoutTimer(false)
-            , mbCompass(false)
-            , mbFreeburnChallengeButtonStart(false)
-            , mbFreeburnChallengeSelector(false)
-            , mbFreeburnChallengeTicker(false)
-            , mbFreeburnChallengeOnComponent(false)
-            , mbFirstFrame(false)
-            , meCurrentEventCountdownState(E_EVENT_COUNTDOWN_STATE_IDLE)
-            , mfEventCountdownTimer(0.0f)
-            , mbHudVisible(false)
-            , mfOverlayRemovalTime(0.0f)
-            , mbOverlayInProgress(false)
-            , meModeOverlayDisplayed(-1)
-            , mbBounceBoostPromptVisible(false)
-            , mbBounceBoostPromptNeeded(false)
-            , mfBlackBarsCurrentValue(0.0f)
-            , mbChallengeOnShowing(false)
-        {
-            for (u32 lu = 0; lu < KU_MAX_INIT_COMPONENTS_NUM; ++lu)
-            {
-                mauExpectedComponentIds[lu] = 0;
-            }
-        }
+        // DWARF BrnRaceMainHudState.h:95 declares RaceMainHudState() with no initialisers: ARTIST
+        // 0x82508110 stores only the member and base vtables (OnEnter zeroes the flags and sets the phase).
+        RaceMainHudState() {}
 
         virtual void OnEnter();   // @ 0x82478EF8
         virtual void OnLeave();   // @ 0x82479770
@@ -456,8 +412,18 @@ namespace BrnGui
         bool mbChallengeOnShowing;   // between mChallengeSelectorComponent and +0x790C (unpinned)
 
         // PINNED +0x790C -- the ctor's LAST store, the FlaptIconComponent vtable
-        // (off_82071638). The console object runs to +0x7940 (the Prepare slot size), so
-        // 0x28 bytes of tail beyond this member's 0x14-byte span are unattributed.
+        // (off_82071638).
         FlaptIconComponent mChallengeOnComponent;
+
+        // ARTIST sizeof(RaceMainHudState) == 0x7940 (BrnHudFlow::PrintStateSizes 0x824F1FD8
+        // `li r5, 0x7940`, the pool allocation in BrnHudFlow::Prepare `Malloc(a4, 31040)`), while
+        // mChallengeOnComponent, the last DWARF member, ends at +0x7920. No ARTIST function loads,
+        // stores or forms the address of anything in +0x7920..+0x793F (every displacement of the
+        // export set was scanned), the ctor stores nothing there, and the PS3 layout ends with its
+        // last member, so these bytes belong to members newer than the DWARF whose names no
+        // source gives. PROVISIONAL: opaque padding to ARTIST's size until a source names them.
+        u8 mUnrecoveredTail[0x20];                 // +0x7920
     };
+
+    CGS_STATIC_ASSERT((sizeof(RaceMainHudState) == 0x7940), "ARTIST RaceMainHudState size (PrintStateSizes 0x824F1E80)");
 }

@@ -6,7 +6,6 @@
 #include "GameShared/GameClasses/Gui/Model/Resources/CgsGuiResourceModuleIO.h"   // CgsGui::sResourceTuple
 #include "GameSource/Gui/Flow/Shared/Components/BrnMenuComponent.h"              // BrnGui::MenuComponent (by value)
 #include "GameSource/Gui/Flow/Shared/Components/BrnHelpItem.h"                   // BrnGui::HelpItem (by value)
-#include "GameSource/Gui/Flow/Shared/Components/BrnButtonIcon.h"                 // BrnGui::ButtonIconComponent (by value)
 
 namespace CgsFsm    { struct ScriptedFsm; }
 namespace CgsModule { struct Event; }
@@ -64,9 +63,11 @@ namespace BrnGui
         // FLAG: name inferred. Cleared when the components finish loading; while clear,
         // ShowPlayerList re-seats the highlight on the previous row.
         bool                mbHighlightOnSelectedPlayer;   // +0x1104
-        // FLAG: constructed by the ctor (vtable installs) but driven by no method of this
-        // build's screen; names are the component types'.
+        // Constructed by the ctor (0x82500540 stores its vtable at +0x1108) but driven by no method
+        // of this screen. BrnGui::HelpItem is GuiComponent (0x8C) + mIconLeft + mIconRight (DWARF
+        // BrnHelpItem.h:92/:93, 0x90 each), so its own two ButtonIconComponents sit at +0x1194 and
+        // +0x1224 and the object ends at +0x12B4 (sizeof 0x12B8, BrnScreenFlow::PrintStateSizes
+        // 0x824F2150): the ctor stores no vtable beyond them.
         HelpItem            mHelpItem;              // +0x1108
-        ButtonIconComponent maButtonIcons[2];       // +0x1194 / +0x1224
     };
 }

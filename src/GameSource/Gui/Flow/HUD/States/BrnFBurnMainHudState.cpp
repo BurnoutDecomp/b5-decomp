@@ -184,7 +184,7 @@ namespace BrnGui
         // [hud reveal gate 2026-08-25] ⭐ THIS IS THE SAME WORD AS GuiCache_GetPlayerEngineState
         // ABOVE, and the old "boost-bar config word" name was a mislabel. UpdateRunning
         // @0x8247B660 contains exactly ONE +0x4B20 read in its whole ~220-case switch --
-        //     0x8247BD10  lwz  r11, 0x140(r31)      ; r31+0x140 == mpGuiCache
+        //     0x8247BD10  lwz  r11, 0x140(r31)      ; r31+0x140 == mpCache
         //     0x8247BD14  lwz  r11, 0x4B20(r11)
         //     0x8247BD18  cmpwi cr6, r11, 1
         // -- and it sits inside jumptable CASE 215 (the boost-amount event), on the
@@ -281,9 +281,9 @@ namespace BrnGui
     // records ({1,94 ch40}, {1,215 flag1 ch41}, {1,96 flag1 ch40}, {1,308 ch40}).
     void FBurnMainHudState::OnEnter()
     {
-        meInternalState        = E_INTERNALSTATE_SETUP;
-        mpGuiCache             = 0;
-        mbFriendsListEnabled   = false;
+        meInternalState        = E_RACEINTERNALSTATE_SETUPSTATE;
+        mpCache             = 0;
+        mbFriendsList   = false;
 
         mpStateInterface->RegisterForEvents(maiEventToObserve, miNumEventsObserved);
 
@@ -298,9 +298,9 @@ namespace BrnGui
         BrnFlapt::FlaptManager* lpFlaptManager = lpAccessPointers->GetFlaptManager();
 
         BrnFlapt::FileRef lFile = lpFlaptManager->GetFile(BrnFlapt::E_FLAPTFILE_HUD);
-        mRaceMainHudClip = lFile.GetRootMovieClip().FindChildMovieClip("RaceMainHUD_mc");
-        mRaceMainHudClip.SetVisible(true);
-        mRaceMainHudClip.ResetTimeline();
+        mMainHUDMovieclip = lFile.GetRootMovieClip().FindChildMovieClip("RaceMainHUD_mc");
+        mMainHUDMovieclip.SetVisible(true);
+        mMainHUDMovieclip.ResetTimeline();
 
         mpStateInterface->GetAccessPointers()->GetSerialiser()->GetStaticLayout()->EndMessage();
 
@@ -313,7 +313,7 @@ namespace BrnGui
         // [gateui r3] THE LAST RUNG OF THE gateui LADDER, landed. X360 OnEnter @0x8247B0E8:
         //     InGameMessagesComponent::Construct(&this->field_3E8, "hudMessages_mc",
         //                                        this->field_1C, 0);
-        //     ... assert mpGuiCache (CgsGuiShared.h:201) ...
+        //     ... assert mpCache (CgsGuiShared.h:201) ...
         //     InGameMessagesComponent::SetInGameMessagesQueue(&this->field_3E8,
         //                                                     guiCache + 16512);
         //     InGameMessagesComponent::Prepare(&this->field_3E8, "hudMessages_mc", lFile);
@@ -321,7 +321,7 @@ namespace BrnGui
         // wrong twice over: Prepare/AddMessage/Update/TerminateMessages were already bodied,
         // and the ONLY missing piece was this Construct call plus the component's five
         // private bodies -- all of which now exist (BrnInGameMessagesComponent.cpp).
-        mInGameMessages.Construct("hudMessages_mc", mpStateInterface, 0);
+        mHudMessageComponent.Construct("hudMessages_mc", mpStateInterface, 0);
 
         // ⭐ [gateui r4] CE-4: THE QUEUE HAND-OFF, LANDED. X360 OnEnter @0x8247B0E8 lines
         // 91-108, verbatim:
@@ -329,7 +329,7 @@ namespace BrnGui
         //     if ( !*(v11 + 4) ) assert "mpAccessPointers != NULL"
         //                        (CgsGuiStateInterface.h:344)
         //     v12 = *(v11 + 4);                                        // the access pointers
-        //     if ( !*(v12 + 16) ) assert "mpGuiCache" (CgsGuiShared.h:201)
+        //     if ( !*(v12 + 16) ) assert "mpCache" (CgsGuiShared.h:201)
         //     SetInGameMessagesQueue(&field_3E8, *(v12 + 16) + 16512);
         // 16512 == 0x4080 == the GuiCache's by-value InGameMessagesQueue, which round 4
         // homed as a named member (BrnGuiCache.h :: mInGameMessagesQueue) -- so the raw
@@ -338,27 +338,27 @@ namespace BrnGui
         {
             CgsGui::GuiAccessPointers* lpAccessPointers = mpStateInterface->GetAccessPointers();
             GuiCache* lpGuiCache = static_cast<GuiCache*>(lpAccessPointers->GetGuiCache());
-            mInGameMessages.SetInGameMessagesQueue(lpGuiCache->GetInGameMessagesQueue());
+            mHudMessageComponent.SetInGameMessagesQueue(lpGuiCache->GetInGameMessagesQueue());
         }
 
-        mInGameMessages.Prepare("hudMessages_mc", lFile);
+        mHudMessageComponent.Prepare("hudMessages_mc", lFile);
 
         // [H1] X360 OnEnter @0x8247B0E8: the full marker lifecycle (the old "only the
         // SetHideCountyIcon slice" deferral retired with the View ODR-fork).
         mDistrictMarker.Construct("marker_mc", mpStateInterface, 0);
         mDistrictMarker.Prepare("marker_mc", lFile);
 
-        mbDistrictRefreshArmed = true;   // X360 +0x8AC := 1
+        mbFirstFrame = true;   // X360 +0x8AC := 1
 
         // X360 OnEnter @0x8247B3A8..C8: Construct("BoostManager", mpStateInterface, 0)
         // then Prepare("BoostManager", lFile) on the +0x8B0 member.
-        mBoostMessages.Construct("BoostManager", mpStateInterface, 0);
-        mBoostMessages.Prepare("BoostManager", lFile);
+        mBoostMessageManager.Construct("BoostManager", mpStateInterface, 0);
+        mBoostMessageManager.Prepare("BoostManager", lFile);
 
         // The "EventHud_Animator" pair + the road-rule/friends components are real.
-        mEventHudAnimatorIcon.Construct("EventHud_Animator", mpStateInterface, 0);
-        mEventHudAnimator.Construct(0, mpStateInterface, 0);
-        mEventHudAnimator.Prepare("EventHud_Animator", lFile, 0);
+        mGeneralTransitionComponentApt.Construct("EventHud_Animator", mpStateInterface, 0);
+        mGeneralTransitionComponentFlapt.Construct(0, mpStateInterface, 0);
+        mGeneralTransitionComponentFlapt.Prepare("EventHud_Animator", lFile, 0);
 
         // [H2] X360 OnEnter @0x8247B0E8: Construct("RoadRule_mc", iface, 0, 1) --
         // apt layer index 1 (the B5RaceHud mount level; the component's sound events
@@ -383,8 +383,8 @@ namespace BrnGui
         // ignores the parent-name/layer pair) -- the same (0, -1) tail is passed.
         mJunctionInfoComponent.Construct("JunctionInfo_mc", mpStateInterface, 0, -1);
         mJunctionInfoComponent.Prepare("JunctionInfo_mc", lFile);
-        mOdometer.Construct("Odometer_mc", mpStateInterface, 0, -1);
-        mOdometer.Prepare("Odometer_mc", lFile);
+        mOdometerComponent.Construct("Odometer_mc", mpStateInterface, 0, -1);
+        mOdometerComponent.Prepare("Odometer_mc", lFile);
 
         mIdentAnimator.Construct("Ident_Animator", mpStateInterface, 0);
         mIdentAnimator.Prepare("Ident_Animator", lFile, 0);
@@ -411,9 +411,9 @@ namespace BrnGui
     // =======================================================================
     void FBurnMainHudState::OnLeave()
     {
-        meInternalState = E_INTERNALSTATE_LEAVING;   // X360 +0x38 := 4
+        meInternalState = E_RACEINTERNALSTATE_IDLE;   // X360 +0x38 := 4
 
-        if (mbFriendsListEnabled)
+        if (mbFriendsList)
         {
             // The two inline accessors carry their asserts (CgsGuiStateInterface.h:344,
             // CgsGuiShared.h:201), as in RaceMainHudState::OnLeave.
@@ -429,7 +429,7 @@ namespace BrnGui
         // ViewModule's case-18 handler treats a <=1-char name as "clear this level").
         mpStateInterface->PlayAptMovie("", 1);
 
-        mRaceMainHudClip.SetVisible(false);
+        mMainHUDMovieclip.SetVisible(false);
 
         // [H1] "transout" across the animator set, in the console's own order (OnLeave
         // @0x82480B88): the marker's two container movies (the X360 vcalls slot 3 ==
@@ -439,12 +439,12 @@ namespace BrnGui
         mDistrictMarker.mCountyContainerMovie.SetState("transout");
         mDistrictMarker.mDistrictContainerMovie.SetState("transout");
         mJunctionInfoComponent.Run("transout");
-        mEventHudAnimator.Run("transout");
-        mOdometer.TransOutActiveText();
+        mGeneralTransitionComponentFlapt.Run("transout");
+        mOdometerComponent.TransOutActiveText();
 
         PostShowHide24(mpStateInterface, 1, 0.0f, 0);   // {12,213,flag0}
 
-        if (mbSatNavEnabled)
+        if (mbSatNav)
         {
             // [H3b] X360 OnLeave: the hide mirror ({1, 0.0f, 0} payload) then Destruct.
             SatNavShowHidePayload lHide;
@@ -455,7 +455,7 @@ namespace BrnGui
                 reinterpret_cast<const CgsModule::Event*>(&lHide), 213);
             mSatNavComponent.Destruct();
         }
-        if (mbRoadRulesEnabled)
+        if (mbRoadRuleComponent)
         {
             mRoadRuleComponent.EndTimers();   // [H2] X360 OnLeave @0x82480B88
         }
@@ -499,27 +499,27 @@ namespace BrnGui
 
         switch (meInternalState)
         {
-        case E_INTERNALSTATE_SETUP:
-            meInternalState = E_INTERNALSTATE_SETUP;   // @0x82481A64/6C
+        case E_RACEINTERNALSTATE_SETUPSTATE:
+            meInternalState = E_RACEINTERNALSTATE_SETUPSTATE;   // @0x82481A64/6C
             if (!UpdateSetupState())
                 break;
             // fall through -- @0x82481A80
-        case E_INTERNALSTATE_LOADING:
-            meInternalState = E_INTERNALSTATE_LOADING; // @0x82481A80/88
+        case E_RACEINTERNALSTATE_LOADING:
+            meInternalState = E_RACEINTERNALSTATE_LOADING; // @0x82481A80/88
             if (!UpdateLoading())
                 break;
             // fall through -- @0x82481A9C
-        case E_INTERNALSTATE_WFINIT:
-            meInternalState = E_INTERNALSTATE_WFINIT;  // @0x82481A9C/A4
+        case E_RACEINTERNALSTATE_WF_INIT:
+            meInternalState = E_RACEINTERNALSTATE_WF_INIT;  // @0x82481A9C/A4
             if (!UpdateWFInit())
                 break;
             // fall through -- @0x82481AB8
-        case E_INTERNALSTATE_RUNNING:
-            meInternalState = E_INTERNALSTATE_RUNNING; // @0x82481AB8/C0
+        case E_RACEINTERNALSTATE_RUNNING:
+            meInternalState = E_RACEINTERNALSTATE_RUNNING; // @0x82481AB8/C0
             UpdateRunning();
             break;
-        case E_INTERNALSTATE_LEAVING:
-            meInternalState = E_INTERNALSTATE_LEAVING; // @0x82481ACC/D0
+        case E_RACEINTERNALSTATE_IDLE:
+            meInternalState = E_RACEINTERNALSTATE_IDLE; // @0x82481ACC/D0
             break;
         default:
             {
@@ -540,7 +540,7 @@ namespace BrnGui
             break;
         }
 
-        if (meInternalState != E_INTERNALSTATE_LEAVING)
+        if (meInternalState != E_RACEINTERNALSTATE_IDLE)
             UpdatePermenant();
 
         // ARTIST clears the state in-queue after UpdatePermenant and before StopMonitor;
@@ -560,7 +560,7 @@ namespace BrnGui
         if (lpInQueue == 0)
             return false;
 
-        mpGuiCache = 0;
+        mpCache = 0;
 
         const CgsModule::Event* lpEvent = 0;
         s32 liSize = 0;
@@ -572,37 +572,37 @@ namespace BrnGui
             {
                 GuiCache* lpCache = reinterpret_cast<const GuiEventCache*>(lpEvent)->mpCachePointer;
                 CGS_ASSERT_STREAM_AT(lpCache != 0, "Invalid cache in FBurnMainHudState::OnEnter", CGS_ARTIST_FILE, 1322);   // cpp:1322
-                mpGuiCache = lpCache;
+                mpCache = lpCache;
             }
         }
 
-        if (mpGuiCache == 0)
+        if (mpCache == 0)
             return false;
 
         // The pause gate: no live game mode and no override -> hand the FSM "PAUSE"
         // (X360 cache words +19256 / +80784).
-        if (mpGuiCache->GetGameMode() == -1 && !mpGuiCache->IsLoadingScreenVisible())
+        if (mpCache->GetGameMode() == -1 && !mpCache->IsLoadingScreenVisible())
         {
             SendStateEvent("PAUSE");
             return false;
         }
 
-        mbInGameMessagesEnabled = true;   // +333
-        mbEnable14E             = true;   // +334
-        mbBoostMessagesEnabled  = true;   // +335
-        mbRoadRulesEnabled      = true;   // +336
-        mbFriendsListEnabled    = true;   // +337
-        mbJunctionInfoEnabled   = true;   // +338
-        mbOdometerEnabled       = true;   // +339
-        mbPpToggleEnabled       = true;   // +340
-        mbDistrictMarkerEnabled = true;   // +341
-        mbSatNavEnabled         = true;   // +332
+        mbHudMessages = true;   // +333
+        mbBoostBar             = true;   // +334
+        mbBoostMessages  = true;   // +335
+        mbRoadRuleComponent      = true;   // +336
+        mbFriendsList    = true;   // +337
+        mbJunctionInfo   = true;   // +338
+        mbOdometer       = true;   // +339
+        mbB5Ident       = true;   // +340
+        mbDistrictMarker = true;   // +341
+        mbSatNav         = true;   // +332
 
         // [H3b] X360 UpdateSetupState @0x82480EA0: bind the cache into the component,
         // mirror the cache's sat-nav filter pair, and arm/disarm the events filter.
-        mSatNavComponent.SetCachePointer(mpGuiCache);
-        meSatNavEventFilter  = mpGuiCache->GetSatNavEventFilter();          // cache+0x8034
-        mbEventFilterEnabled = mpGuiCache->GetSatNavEventFilterEnabled();   // cache+0x8038
+        mSatNavComponent.SetCachePointer(mpCache);
+        meSatNavEventFilter  = mpCache->GetSatNavEventFilter();          // cache+0x8034
+        mbEventFilterEnabled = mpCache->GetSatNavEventFilterEnabled();   // cache+0x8038
         if (mbEventFilterEnabled)
             EnableSatNavEventsFilter();
         else
@@ -610,7 +610,7 @@ namespace BrnGui
 
         PostCommand16<555>(mpStateInterface, 0);
 
-        if (mbInGameMessagesEnabled)
+        if (mbHudMessages)
         {
             // [gateui r3] X360 UpdateSetupState @0x82480EA0, verbatim:
             //     SetController (GuiCache::GetHudMessageController(cache));
@@ -623,20 +623,20 @@ namespace BrnGui
             // (GameDataModule::PrepareHudMessages) landed this round; the one hand-off that
             // fills GuiCache::mpHudMessageController is a conductor edit in the gateui r3
             // report.
-            if (mpGuiCache->HasHudMessageController())
-                mInGameMessages.SetController(mpGuiCache->GetHudMessageController());
+            if (mpCache->HasHudMessageController())
+                mHudMessageComponent.SetController(mpCache->GetHudMessageController());
 
-            mInGameMessages.SetDirector(mpGuiCache->GetHudMessageDirector());
-            mInGameMessages.SetGameMode(
+            mHudMessageComponent.SetDirector(mpCache->GetHudMessageDirector());
+            mHudMessageComponent.SetGameMode(
                 static_cast<BrnGameState::GameStateModuleIO::EGameModeType>(
-                    GuiCache_GetGameModeType(mpGuiCache)));
+                    GuiCache_GetGameModeType(mpCache)));
         }
 
-        if (mbRoadRulesEnabled)
+        if (mbRoadRuleComponent)
         {
             // [H2] X360 UpdateSetupState @0x82480EA0 tail: adopt the cache, then
             // adopt its active road rule.
-            mRoadRuleComponent.SetCachePointer(mpGuiCache);
+            mRoadRuleComponent.SetCachePointer(mpCache);
             mRoadRuleComponent.InitialiseMode();
         }
 
@@ -648,12 +648,12 @@ namespace BrnGui
     // =======================================================================
     bool FBurnMainHudState::UpdateLoading()
     {
-        // ARTIST @0x8247C640 carries no null assert on mpGuiCache here.
+        // ARTIST @0x8247C640 carries no null assert on mpCache here.
         bool lbReturnValue = false;
 
-        if (mpGuiCache->EnsureResourcesAreLoaded(maResourcesToLoad, muNumResourcesToLoad))
+        if (mpCache->EnsureResourcesAreLoaded(maResourcesToLoad, muNumResourcesToLoad))
         {
-            if (mbSatNavEnabled)
+            if (mbSatNav)
             {
                 mSatNavComponent.LoadResources();   // [H3b] X360 UpdateLoading @0x8247C640
             }
@@ -675,11 +675,11 @@ namespace BrnGui
     // ARTIST clears this state's 64 component IDs before installing the empty list.
     void FBurnMainHudState::SetExpectedAptComponentList()
     {
-        mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_HUD);
+        mpCache->ClearExpectedAptComponentList(E_GUIFLOW_HUD);
         for (u32 luIndex = 0; luIndex < KU_MAX_INIT_COMPONENTS_NUM; ++luIndex)
             mauExpectedComponentIds[luIndex] = 0;
         muNumExpectedComponents = 0;
-        mpGuiCache->SetExpectedAptComponentList(E_GUIFLOW_HUD, mauExpectedComponentIds,
+        mpCache->SetExpectedAptComponentList(E_GUIFLOW_HUD, mauExpectedComponentIds,
                                              muNumExpectedComponents);
     }
 
@@ -688,10 +688,10 @@ namespace BrnGui
     // =======================================================================
     bool FBurnMainHudState::UpdateWFInit()
     {
-        if (!mpGuiCache->AreAllAptComponentsInitialised(E_GUIFLOW_HUD))
+        if (!mpCache->AreAllAptComponentsInitialised(E_GUIFLOW_HUD))
             return false;
 
-        if (mbRoadRulesEnabled)
+        if (mbRoadRuleComponent)
         {
             // { 8, 327, 16 } on the gui-out channel, then the road-rule begin sweep. The payload
             // is GuiEventRoadRuleDataRequest's one CgsID (DWARF BrnGuiEventTypeDefs.h:1291
@@ -707,7 +707,7 @@ namespace BrnGui
             // cache (the by-type flags @cache+0xAC44) into the fresh panel.
             for (s32 leEnumIndex = 0; leEnumIndex < 2; ++leEnumIndex)
             {
-                if (mpGuiCache->IsRoadRuleActive(leEnumIndex))
+                if (mpCache->IsRoadRuleActive(leEnumIndex))
                 {
                     mRoadRuleComponent.HandleRoadRuleBegin(
                         static_cast<BrnStreetData::ScoreType>(leEnumIndex));
@@ -718,7 +718,7 @@ namespace BrnGui
         // The player engine state (X360 cache word +0x4B20 == 19232; assert < 2). THE REVEAL
         // GATE: ENGINE_ON composes the HUD visible, ENGINE_OFF parks the master
         // "EventHud_Animator" on its invisible transition frame and leaves it there.
-        const s32 liEngineState = GuiCache_GetPlayerEngineState(mpGuiCache);
+        const s32 liEngineState = GuiCache_GetPlayerEngineState(mpCache);
 
         CGS_ASSERT_AT(liEngineState < 2,
                    "( GuiPlayerEngineEvent::E_ENGINE_OFF == mpCache->GetPlayerEngineState( )) || ( GuiPlayerEngineEvent::E_ENGINE_ON == mpCache->GetPlayerEngineState( ))", CGS_ARTIST_FILE, 1536);   // cpp:1536
@@ -731,14 +731,14 @@ namespace BrnGui
             // apt-view-state write the movie's AS polls (field_A40) AND the FLAPT
             // goto-and-play (field_ACC). The apt write is what makes the HUD's master
             // transition play (the movie starts on its invisible frame).
-            mEventHudAnimatorIcon.AddOutputAptViewState("apt_Transition", "visible", false);
-            mEventHudAnimator.Run("visible");
+            mGeneralTransitionComponentApt.AddOutputAptViewState("apt_Transition", "visible", false);
+            mGeneralTransitionComponentFlapt.Run("visible");
             PostViewState16<214>(mpStateInterface, 1);
         }
         else
         {
-            mEventHudAnimatorIcon.AddOutputAptViewState("apt_Transition", "invisible", false);
-            mEventHudAnimator.Run("invisible");
+            mGeneralTransitionComponentApt.AddOutputAptViewState("apt_Transition", "invisible", false);
+            mGeneralTransitionComponentFlapt.Run("invisible");
             PostViewState16<214>(mpStateInterface, 0);
             PostShowHide24(mpStateInterface, 1, 0.0f, 0);      // {12,213,flag0}
             PostShowHideInternal24(mpStateInterface, 1, 0.0f, 0);
@@ -756,7 +756,7 @@ namespace BrnGui
         // (two distinct registers for the one field is itself the tell -- a shared constant
         // would have reused one). So the mirror carries THE ARM'S OWN FLAG, exactly like the
         // {12,213,flag} pair each arm posts on channels 0x29/0x2A just above.
-        if (mbSatNavEnabled)
+        if (mbSatNav)
         {
             SatNavShowHidePayload lShow;
             lShow.miOne   = 1;
@@ -766,12 +766,12 @@ namespace BrnGui
                 reinterpret_cast<const CgsModule::Event*>(&lShow), 213);
         }
 
-        GuiCache_SetHudReady(mpGuiCache);   // X360 stb 1 @cache+0x407C (mbGameplayHudActive; @0x8247CA58)
+        GuiCache_SetHudReady(mpCache);   // X360 stb 1 @cache+0x407C (mbGameplayHudActive; @0x8247CA58)
 
-        if (mbFriendsListEnabled)
+        if (mbFriendsList)
         {
-            mFriendsList.SetGuiCachePointer(mpGuiCache);
-            if (GuiCache_FriendsListChangePending(mpGuiCache))
+            mFriendsList.SetGuiCachePointer(mpCache);
+            if (GuiCache_FriendsListChangePending(mpCache))
                 mFriendsListChangeIcon.ShowNow();
             mFriendsList.AttemptStateRestore();
         }
@@ -779,9 +779,9 @@ namespace BrnGui
         // X360 byte +0x155-gated mirror of cache byte +19264 into +0x89A rides the
         // deferred marker/messages slice.
 
-        if (mbOdometerEnabled)
+        if (mbOdometer)
         {
-            mOdometer.TransIn();   // [H1] X360 UpdateWFInit tail
+            mOdometerComponent.TransIn();   // [H1] X360 UpdateWFInit tail
         }
 
         return true;
@@ -796,7 +796,7 @@ namespace BrnGui
         if (lpInQueue == 0)
             return;
 
-        if (mbSatNavEnabled)
+        if (mbSatNav)
         {
             // [H3b] X360 UpdateRunning @0x8247B660 head: the per-frame pre-pass. The
             // "+656/+948" words are INSIDE the component -- its player-info binding
@@ -817,39 +817,39 @@ namespace BrnGui
             switch (liEventId)
             {
             case 6:      // controller input
-                if (mbFriendsListEnabled && !GuiCache_FriendsListInputBlocked(mpGuiCache))
+                if (mbFriendsList && !GuiCache_FriendsListInputBlocked(mpCache))
                     mFriendsList.HandleControllerInput(lpiPayload);
                 break;
             case 79:
-                if (mbFriendsListEnabled && GuiCache_FriendsListOverlayActive(mpGuiCache))
+                if (mbFriendsList && GuiCache_FriendsListOverlayActive(mpCache))
                     mFriendsList.Close();
                 break;
             case 94:
-                if (mbFriendsListEnabled)
+                if (mbFriendsList)
                     mFriendsListChangeIcon.Hide();
                 break;
             case 95:
-                if (mbFriendsListEnabled)
+                if (mbFriendsList)
                     mFriendsList.EndWait();
                 break;
             case 101:
-                if (mbFriendsListEnabled)
+                if (mbFriendsList)
                     mFriendsList.SetTotalFriends(lpiPayload[0]);
                 break;
             case 102:
-                if (mbFriendsListEnabled)
+                if (mbFriendsList)
                     mFriendsList.ProcessNewEntryData(reinterpret_cast<const GuiEventOnlineReceiveFriendInfo*>(lpEvent));
                 break;
             case 103:
-                if (mbFriendsListEnabled)
+                if (mbFriendsList)
                     mFriendsList.RequestRefreshedData();
                 break;
             case 104:
-                if (mbFriendsListEnabled && !GuiCache_FriendsListInputBlocked(mpGuiCache))
+                if (mbFriendsList && !GuiCache_FriendsListInputBlocked(mpCache))
                     mFriendsList.ReshowShortcuts();
                 break;
             case 106:
-                if (mbFriendsListEnabled && !GuiCache_FriendsListOverlayActive(mpGuiCache))
+                if (mbFriendsList && !GuiCache_FriendsListOverlayActive(mpCache))
                     mFriendsListChangeIcon.AnimateIn();
                 break;
             case 154:
@@ -862,16 +862,16 @@ namespace BrnGui
                 // [gateui r4] The round-3 `HasMessageQueue()` bring-up gate is GONE: OnEnter
                 // above now always runs SetInGameMessagesQueue, exactly as the console does,
                 // so the pointer is never null here.
-                if (mbInGameMessagesEnabled)
+                if (mbHudMessages)
                 {
-                    mInGameMessages.AddMessage(lpEvent);
+                    mHudMessageComponent.AddMessage(lpEvent);
                 }
                 break;
             case 156:
                 // [gateui r3] X360 case 156: TerminateMessages(a1 + 1000) under the same gate.
-                if (mbInGameMessagesEnabled)
+                if (mbHudMessages)
                 {
-                    mInGameMessages.TerminateMessages();
+                    mHudMessageComponent.TerminateMessages();
                 }
                 break;
             case 199:
@@ -884,7 +884,7 @@ namespace BrnGui
                 // is the one-byte GuiEventMiniMapSwitch; its byte is copied as-is.
                 const u8 lu8Show = *reinterpret_cast<const u8*>(lpEvent);
                 PostShowHide24(mpStateInterface, 1, 0.0f, lu8Show);
-                if (mbSatNavEnabled)   // [H3b] the X360 mirror of the same payload
+                if (mbSatNav)   // [H3b] the X360 mirror of the same payload
                 {
                     SatNavShowHidePayload lMirror;
                     lMirror.miOne   = 1;
@@ -905,12 +905,12 @@ namespace BrnGui
                 {
                     if (lfBoost >= 0.0099999998f)
                     {
-                        mEventHudAnimatorIcon.AddOutputAptViewState("apt_Transition", "invisible", false);
-                        mEventHudAnimator.Run("invisible");
+                        mGeneralTransitionComponentApt.AddOutputAptViewState("apt_Transition", "invisible", false);
+                        mGeneralTransitionComponentFlapt.Run("invisible");
                         PostViewState16<214>(mpStateInterface, 0);
                         PostShowHide24(mpStateInterface, 1, 0.0f, 0);
                         PostShowHideInternal24(mpStateInterface, 1, 0.0f, 0);
-                        if (mbSatNavEnabled)   // [H3b] the X360 LABEL_46 mirror
+                        if (mbSatNav)   // [H3b] the X360 LABEL_46 mirror
                         {
                             SatNavShowHidePayload lMirror;
                             lMirror.miOne   = 1;
@@ -920,14 +920,14 @@ namespace BrnGui
                                 reinterpret_cast<const CgsModule::Event*>(&lMirror), 213);
                         }
                     }
-                    else if (GuiCache_GetBoostBarConfig(mpGuiCache) == 1)
+                    else if (GuiCache_GetBoostBarConfig(mpCache) == 1)
                     {
-                        mEventHudAnimatorIcon.AddOutputAptViewState("apt_Transition", "visible", false);
-                        mEventHudAnimator.Run("visible");
+                        mGeneralTransitionComponentApt.AddOutputAptViewState("apt_Transition", "visible", false);
+                        mGeneralTransitionComponentFlapt.Run("visible");
                         PostViewState16<214>(mpStateInterface, 1);
                         PostShowHide24(mpStateInterface, 1, 0.0f, 1);
                         PostShowHideInternal24(mpStateInterface, 1, 0.0f, 1);
-                        if (mbSatNavEnabled)   // [H3b] the X360 LABEL_46 mirror
+                        if (mbSatNav)   // [H3b] the X360 LABEL_46 mirror
                         {
                             SatNavShowHidePayload lMirror;
                             lMirror.miOne   = 1;
@@ -942,7 +942,7 @@ namespace BrnGui
                 break;
             }
             case 222:   // the PP-toggle (X360 assert "lpPPToggle" cpp:909)
-                if (mbPpToggleEnabled)
+                if (mbB5Ident)
                 {
                     CGS_ASSERT_AT(lpEvent != 0, "lpPPToggle", CGS_ARTIST_FILE, 909);
                     if (lpiPayload[0] == 1)
@@ -950,7 +950,7 @@ namespace BrnGui
                         mIdentAnimator.Run("transIn");
                         mbIdentRunning   = true;
                         miNumIdentAnimations = 1;
-                        mfNextIdentTransInTime = mpGuiCache->GetTime() + 32.0f;
+                        mfNextIdentTransInTime = mpCache->GetTime() + 32.0f;
                     }
                     else
                     {
@@ -968,7 +968,7 @@ namespace BrnGui
                 PostViewState16<61>(mpStateInterface, 0);
                 break;
             case 311:
-                if (mbJunctionInfoEnabled)
+                if (mbJunctionInfo)
                 {
                     // [H1] X360 @0x8247C258 (asm h1_dump2.txt): r4 = the queue payload
                     // (Hex-Rays DROPS this argument -- the documented trap), r5 = the whole
@@ -976,41 +976,41 @@ namespace BrnGui
                     // twin store).
                     mJunctionInfoComponent.HandleJunctionChange(
                         reinterpret_cast<const GuiEventJunctionInfo*>(lpEvent),
-                        mpGuiCache->GetLocalPlayerOriginalCarId());
+                        mpCache->GetLocalPlayerOriginalCarId());
                     mDistrictMarker.SetHideCountyIcon(mJunctionInfoComponent.IsShowingStartHint());
                 }
-                if (mbOdometerEnabled)
+                if (mbOdometer)
                 {
-                    mOdometer.HandleJunctionChange(
+                    mOdometerComponent.HandleJunctionChange(
                         reinterpret_cast<const GuiEventJunctionInfo*>(lpEvent));
                 }
                 break;
             case 314:
-                if (mbOdometerEnabled)
+                if (mbOdometer)
                 {
-                    mOdometer.HandleDriveThruDiscovered(
+                    mOdometerComponent.HandleDriveThruDiscovered(
                         reinterpret_cast<const GuiEventDriveThruDiscovered*>(lpEvent));
                 }
                 break;
             // [H2] the road-rule event family (X360 UpdateRunning @0x8247C058..0x8247C164,
             // decomp+asm in scratch h2_dump7.txt). Every arm is gated on the enable byte.
             case 333:   // GuiEventRoadRuleEnter
-                if (mbRoadRulesEnabled)
+                if (mbRoadRuleComponent)
                     mRoadRuleComponent.HandleEnterRoadEvent(
                         reinterpret_cast<const GuiEventRoadRuleEnter*>(lpEvent));
                 break;
             case 335:   // road-rule begin { ScoreType }
-                if (mbRoadRulesEnabled)
+                if (mbRoadRuleComponent)
                     mRoadRuleComponent.HandleRoadRuleBegin(
                         static_cast<BrnStreetData::ScoreType>(lpiPayload[0]));
                 break;
             case 336:   // GuiEventRoadRuleEnd
-                if (mbRoadRulesEnabled)
+                if (mbRoadRuleComponent)
                     mRoadRuleComponent.HandleRoadRuleEnd(
                         reinterpret_cast<const GuiEventRoadRuleEnd*>(lpEvent));
                 break;
             case 338:   // rule-time update { f32 time, .., f32 crashTarget, s32 multiplier }
-                if (mbRoadRulesEnabled)
+                if (mbRoadRuleComponent)
                 {
                     const f32* lpfPayload = reinterpret_cast<const f32*>(lpEvent);
                     mRoadRuleComponent.UpdateCurrentTime(lpfPayload[0]);
@@ -1027,7 +1027,7 @@ namespace BrnGui
                 }
                 break;
             case 339:   // GuiEventRoadRuleUpdateTargetScores
-                if (mbRoadRulesEnabled)
+                if (mbRoadRuleComponent)
                 {
                     CGS_ASSERT_AT(lpEvent != 0, "lpRRTargetUpdate", CGS_ARTIST_FILE, 669);   // cpp:669 (non-gating)
                     mRoadRuleComponent.HandleRoadRuleTargetUpdate(
@@ -1035,17 +1035,17 @@ namespace BrnGui
                 }
                 break;
             case 340:   // road-rule leave { CgsID }
-                if (mbRoadRulesEnabled)
+                if (mbRoadRuleComponent)
                     mRoadRuleComponent.HandleLeaveRoadEvent(
                         *reinterpret_cast<const CgsID*>(lpEvent));
                 break;
             case 341:   // GuiEventRoadRuleUpcomingRoads
-                if (mbRoadRulesEnabled)
+                if (mbRoadRuleComponent)
                     mRoadRuleComponent.HandleUpcomingRoadEvent(
                         reinterpret_cast<const GuiEventRoadRuleUpcomingRoads*>(lpEvent));
                 break;
             case 343:   // road-rule mode change { EActiveRoadRule }
-                if (mbRoadRulesEnabled)
+                if (mbRoadRuleComponent)
                     mRoadRuleComponent.SwitchModes(
                         static_cast<BrnGameState::EActiveRoadRule>(lpiPayload[0]));
                 break;
@@ -1108,12 +1108,12 @@ namespace BrnGui
             case 382: case 383: case 384: case 385: case 386: case 387:
             case 388: case 389: case 390: case 391:
             case 394: case 400: case 401:
-                CGS_ASSERT_AT(mpGuiCache != 0, "mpCache != NULL", CGS_ARTIST_FILE, 595);   // cpp:595
-                if (mbBoostMessagesEnabled)
+                CGS_ASSERT_AT(mpCache != 0, "mpCache != NULL", CGS_ARTIST_FILE, 595);   // cpp:595
+                if (mbBoostMessages)
                 {
                     // X360 UpdateRunning @0x8247C03C: RecvEvent(+0x8B0, lpEvent, id,
-                    // mpGuiCache) for every id in this family.
-                    mBoostMessages.RecvEvent(lpEvent, liEventId, mpGuiCache);
+                    // mpCache) for every id in this family.
+                    mBoostMessageManager.RecvEvent(lpEvent, liEventId, mpCache);
                 }
                 break;
             case 379:   // engine state changed
@@ -1121,21 +1121,21 @@ namespace BrnGui
                            "( GuiPlayerEngineEvent::E_ENGINE_OFF == lpEngineChange->meNewEngineState ) || ( GuiPlayerEngineEvent::E_ENGINE_ON == lpEngineChange->meNewEngineState )", CGS_ARTIST_FILE, 772);   // cpp:772
                 if (lpiPayload[0] == 1)
                 {
-                    mEventHudAnimatorIcon.AddOutputAptViewState("apt_Transition", "transin", false);
-                    mEventHudAnimator.Run("transin");
+                    mGeneralTransitionComponentApt.AddOutputAptViewState("apt_Transition", "transin", false);
+                    mGeneralTransitionComponentFlapt.Run("transin");
                     PostViewState16<214>(mpStateInterface, 1);
                 }
                 else
                 {
-                    mEventHudAnimatorIcon.AddOutputAptViewState("apt_Transition", "transout", false);
-                    mEventHudAnimator.Run("transout");
+                    mGeneralTransitionComponentApt.AddOutputAptViewState("apt_Transition", "transout", false);
+                    mGeneralTransitionComponentFlapt.Run("transout");
                     PostViewState16<214>(mpStateInterface, 0);
                 }
                 PostShowHide24(mpStateInterface, 1, 0.0f,
                                static_cast<u8>(lpiPayload[0] == 1));
                 PostShowHideInternal24(mpStateInterface, 1, 0.0f,
                                static_cast<u8>(lpiPayload[0] == 1));
-                if (mbSatNavEnabled)   // [H3b] the X360 mirror
+                if (mbSatNav)   // [H3b] the X360 mirror
                 {
                     SatNavShowHidePayload lMirror;
                     lMirror.miOne   = 1;
@@ -1151,7 +1151,7 @@ namespace BrnGui
         }
 
         // ---- the per-frame component ticks --------------------------------------
-        if (mbDistrictMarkerEnabled)
+        if (mbDistrictMarker)
         {
             // [H1] X360 @0x8247B660 post-loop (h1_dump.txt): the marker's per-frame member
             // handler (ICF-folded EMPTY on the console -- see DistrictMarker.cpp's Update
@@ -1163,35 +1163,35 @@ namespace BrnGui
             mDistrictMarker.Update();
 
             GuiEventChangeDistrict lRecord;
-            lRecord.meCounty     = mpGuiCache->GetChangeDistrictCounty();
-            lRecord.meDistrict   = mpGuiCache->GetChangeDistrictDistrict();
-            lRecord.mu8Consumed  = mpGuiCache->IsChangeDistrictConsumed() ? 1 : 0;
+            lRecord.meCounty     = mpCache->GetChangeDistrictCounty();
+            lRecord.meDistrict   = mpCache->GetChangeDistrictDistrict();
+            lRecord.mu8Consumed  = mpCache->IsChangeDistrictConsumed() ? 1 : 0;
             lRecord.maPad[0] = lRecord.maPad[1] = lRecord.maPad[2] = 0;
             if (!lRecord.mu8Consumed ||
-                (mbDistrictRefreshArmed && lRecord.meDistrict != BrnWorld::E_DISTRICT_INVALID))
+                (mbFirstFrame && lRecord.meDistrict != BrnWorld::E_DISTRICT_INVALID))
             {
                 mDistrictMarker.SetCounty(static_cast<BrnWorld::ECounty>(lRecord.meCounty));
                 mDistrictMarker.SetDistrict(static_cast<BrnWorld::EDistrict>(lRecord.meDistrict));
                 lRecord.mu8Consumed = 1;
-                mpGuiCache->RecEvent(reinterpret_cast<const CgsModule::Event*>(&lRecord), 169,
+                mpCache->RecEvent(reinterpret_cast<const CgsModule::Event*>(&lRecord), 169,
                                      static_cast<s32>(sizeof(lRecord)));
-                mbDistrictRefreshArmed = false;
+                mbFirstFrame = false;
             }
         }
-        if (mbSatNavEnabled)
+        if (mbSatNav)
         {
             mSatNavComponent.Update();   // [H3b] X360 UpdateRunning tail
         }
-        if (mbBoostMessagesEnabled)
+        if (mbBoostMessages)
         {
             // X360 UpdateRunning @0x8247C4AC: Update(+0x8B0, cache->mfTimeStep,
             // mode == CRASH(2) || SHOWTIME(16)). In the showtime modes the manager runs
             // ONLY its showtime ticker.
-            const s32 liGameMode = mpGuiCache->GetGameMode();
-            mBoostMessages.Update(mpGuiCache->GetTimeStep(),
+            const s32 liGameMode = mpCache->GetGameMode();
+            mBoostMessageManager.Update(mpCache->GetTimeStep(),
                                   (liGameMode == 2 || liGameMode == 16));
         }
-        if (mbInGameMessagesEnabled)
+        if (mbHudMessages)
         {
             // [gateui r6] X360 UpdateRunning @0x8247B660, verbatim:
             //     if (*(a1 + 333)) BrnGui::InGameMessagesComponent::Update(a1 + 1000);
@@ -1202,25 +1202,25 @@ namespace BrnGui
             // on screen for the rest of the drive. The whole component (Update /
             // EndTransition / EndMessage / SendGameMessage) landed in round 3, so the
             // round-2 "Slice B" deferral had nothing left to defer.
-            mInGameMessages.Update();
+            mHudMessageComponent.Update();
         }
-        if (mbFriendsListEnabled)
+        if (mbFriendsList)
         {
             mFriendsList.Update();
         }
-        if (mbRoadRulesEnabled)
+        if (mbRoadRuleComponent)
         {
-            const f32 lfTimeNow = mpGuiCache->GetTime();
+            const f32 lfTimeNow = mpCache->GetTime();
             CGS_ASSERT(lfTimeNow != -FLT_MAX, "mfTimeNow!=-FLT_MAX");   // CgsGuiEventTypeDefs.h:250
             mRoadRuleComponent.Update(lfTimeNow);   // [H2] the per-frame crash-score / leader tick
         }
-        if (mbOdometerEnabled)
+        if (mbOdometer)
         {
-            mOdometer.Update();   // [H1] the per-frame mileage/flash tick
+            mOdometerComponent.Update();   // [H1] the per-frame mileage/flash tick
         }
-        if (mbPpToggleEnabled && mbIdentRunning)
+        if (mbB5Ident && mbIdentRunning)
         {
-            const f32 lfTimeNow = mpGuiCache->GetTime();
+            const f32 lfTimeNow = mpCache->GetTime();
             CGS_ASSERT(lfTimeNow != -FLT_MAX, "mfTimeNow!=-FLT_MAX");
             if (lfTimeNow > mfNextIdentTransInTime)
             {
@@ -1296,7 +1296,7 @@ namespace BrnGui
             case 377:
                 if (lpiPayload[0] == 0 || lpiPayload[0] == 2)
                 {
-                    if (mbFriendsListEnabled)
+                    if (mbFriendsList)
                         mFriendsList.SaveCurrentState();
 
                     SendStateEvent("START_CRASH");
@@ -1307,18 +1307,18 @@ namespace BrnGui
             }
         }
 
-        if (mbRoadRulesEnabled && mpGuiCache != 0)
+        if (mbRoadRuleComponent && mpCache != 0)
         {
             // [H2] X360 @0x82481248: `lvx128 v1, cache, 0x4AE0` -- the world-camera
             // vector (the operand Hex-Rays drops; taken from the asm) into
             // UpdateRoadSignDistances.
-            const Vector3& lv4Camera = mpGuiCache->GetPlayerInfo()->mv3PlayerCarPosition;
+            const Vector3& lv4Camera = mpCache->GetPlayerInfo()->mv3PlayerCarPosition;
             Vector3 lv3Camera(lv4Camera.GetVector());
             mRoadRuleComponent.UpdateRoadSignDistances(lv3Camera);
         }
-        if (mbFriendsListEnabled && mpGuiCache != 0)
+        if (mbFriendsList && mpCache != 0)
         {
-            mFriendsList.mbCanSendInvites = GuiCache_GetGameModeType(mpGuiCache) == -1;
+            mFriendsList.mbCanSendInvites = GuiCache_GetGameModeType(mpCache) == -1;
             mFriendsList.UpdateAptVariables();
         }
     }
@@ -1332,17 +1332,17 @@ namespace BrnGui
 
         if (lpEvent[0] == 1)
         {
-            if (mbSatNavEnabled)
+            if (mbSatNav)
             {
                 // [H3b] X360: forward the apt trigger record itself (id 21).
                 mSatNavComponent.RecvEvent(
                     reinterpret_cast<const CgsModule::Event*>(lpEvent), 21);
             }
-            if (mbDistrictMarkerEnabled)
+            if (mbDistrictMarker)
             {
                 mDistrictMarker.Update();   // [H1] ICF-folded empty on X360 (see the TU)
             }
-            if (mbJunctionInfoEnabled)
+            if (mbJunctionInfo)
             {
                 // [H1] X360 type-1 arm: Refresh(the payload's component-name pointer).
                 mJunctionInfoComponent.Refresh(
@@ -1363,21 +1363,21 @@ namespace BrnGui
                 reinterpret_cast<const CgsGui::GuiEventAptTriggerPayload*>(lpEvent);
             const char* lpacClipName = lpTrigger->mpacComponentName;
 
-            if (mbRoadRulesEnabled && lpacClipName != 0 &&
+            if (mbRoadRuleComponent && lpacClipName != 0 &&
                 std::strcmp(lpacClipName, "RoadRule_mc") == 0)
             {
                 // [H2] X360 @0x82475048 type-4 RoadRule arm: TransitionComplete(payload
                 // word 1 == miUniqueId -- the frame-trigger label id).
                 mRoadRuleComponent.TransitionComplete(lpTrigger->miUniqueId);
             }
-            else if (mbInGameMessagesEnabled && lpacClipName != 0 &&
+            else if (mbHudMessages && lpacClipName != 0 &&
                      std::strcmp(lpacClipName, "hudMessages_mc") == 0)
             {
                 // [H1] The round-3 InGameMessages TU carries EndTransition -- the old
                 // "Slice B" deferral here was stale.
-                mInGameMessages.EndTransition();
+                mHudMessageComponent.EndTransition();
             }
-            else if (mbDistrictMarkerEnabled)
+            else if (mbDistrictMarker)
             {
                 // [H1] X360 else-arm: county first (no name), then district (name).
                 mDistrictMarker.ProcessCountyTransitionComplete(0);
@@ -1385,15 +1385,15 @@ namespace BrnGui
             }
         }
 
-        if (mbBoostMessagesEnabled)
+        if (mbBoostMessages)
         {
-            CGS_ASSERT_AT(mpGuiCache != 0, "mpCache != NULL", CGS_ARTIST_FILE, 1807);   // cpp:1807
+            CGS_ASSERT_AT(mpCache != 0, "mpCache != NULL", CGS_ARTIST_FILE, 1807);   // cpp:1807
             // X360 ProcessAptEvents @0x8247525C: RecvEvent(+0x8B0, lpEvent, 21,
-            // mpGuiCache). Id 21 is the apt-trigger record the manager's switch
+            // mpCache). Id 21 is the apt-trigger record the manager's switch
             // deliberately ignores (its jump table starts at 206) -- the call is made
             // and falls through to default, exactly as shipped.
-            mBoostMessages.RecvEvent(reinterpret_cast<const CgsModule::Event*>(lpEvent),
-                                     21, mpGuiCache);
+            mBoostMessageManager.RecvEvent(reinterpret_cast<const CgsModule::Event*>(lpEvent),
+                                     21, mpCache);
         }
     }
 
@@ -1403,13 +1403,13 @@ namespace BrnGui
     void FBurnMainHudState::ProcessBoostInfo(const void* lpEvent)
     {
         CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid event", CGS_ARTIST_FILE, 1631);   // cpp:1631
-        if (mbBoostMessagesEnabled)
+        if (mbBoostMessages)
         {
-            CGS_ASSERT_AT(mpGuiCache != 0, "mpCache != NULL", CGS_ARTIST_FILE, 1639);   // cpp:1639
+            CGS_ASSERT_AT(mpCache != 0, "mpCache != NULL", CGS_ARTIST_FILE, 1639);   // cpp:1639
             // X360 ProcessBoostInfo @0x8247502C: RecvEvent(+0x8B0, lpEvent, 206,
-            // mpGuiCache) -- the boost-type latch that tints every posted message.
-            mBoostMessages.RecvEvent(static_cast<const CgsModule::Event*>(lpEvent),
-                                     206, mpGuiCache);
+            // mpCache) -- the boost-type latch that tints every posted message.
+            mBoostMessageManager.RecvEvent(static_cast<const CgsModule::Event*>(lpEvent),
+                                     206, mpCache);
         }
     }
 
@@ -1419,7 +1419,7 @@ namespace BrnGui
     void FBurnMainHudState::UpdateSatNav(const void* lpEvent, s32 liEventId)
     {
         CGS_ASSERT_STREAM_AT(lpEvent != 0, " invalid event passed ", CGS_ARTIST_FILE, 1828);   // cpp:1828
-        if (mbSatNavEnabled)
+        if (mbSatNav)
         {
             mSatNavComponent.RecvEvent(
                 reinterpret_cast<const CgsModule::Event*>(lpEvent), liEventId);

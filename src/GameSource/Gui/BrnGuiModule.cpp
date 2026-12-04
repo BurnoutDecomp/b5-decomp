@@ -342,7 +342,7 @@ namespace BrnGui
             mePrepareStage = E_PREPARE_HUD;
             meReleaseStage = E_RELEASE_HUD;
             if (!mHudFlow.Prepare(&mGuiAccessPointers, mGuiConfig.mpRendererAllocator,
-                mGuiConfig.mpGuiStateAllocator, &mProfileHost.GetProfileManager()))
+                mGuiConfig.mpGuiStateAllocator, mProfileHost.GetProfileManager()))
                 return false;
             mHudMessageAnalyzer.SetAccessPointers(&mGuiAccessPointers);
         case E_PREPARE_SCREEN:

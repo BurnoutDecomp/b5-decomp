@@ -748,7 +748,7 @@ void GuiDebugComponent::ToggleRaceHudComponentsCallback(void* lpValue, void* lpU
 {
     (void)lpValue;
     GuiDebugComponent* lpThis = GetSingletonPtr();
-    RaceMainHudState* lpRaceMainHudState = lpThis->mpGuiModule->mHudFlow.mpRaceMain;
+    RaceMainHudState* lpRaceMainHudState = lpThis->mpGuiModule->mHudFlow.mpRaceMainHudState;
     const bool lbOverride = lpThis->mbToggleableRaceHUDEnabled;
     if (reinterpret_cast<uintptr_t>(lpUserData) != 21 && !lbOverride)
         return;

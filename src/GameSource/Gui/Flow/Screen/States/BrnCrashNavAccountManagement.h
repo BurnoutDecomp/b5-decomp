@@ -74,8 +74,6 @@ namespace BrnGui
             E_TOSTEXT_COUNT       = 3,
         };
 
-        CrashNavAccountManagement();
-
         virtual void OnEnter();     // @0x824CE110
         virtual void OnLeave();     // @0x824CE228
         virtual void Update();      // @0x824E00A0

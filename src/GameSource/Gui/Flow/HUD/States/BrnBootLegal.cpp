@@ -209,17 +209,6 @@ namespace BrnGui
     };
     u32                          BootLegal::muNumResourcesToLoad  = 1u;
 
-    BootLegal::BootLegal()
-        : mpGuiCache(0)
-        , muCurrentAttractMovieIdx(0)
-        , mbWaitForStartPressed(true)
-        , meUpdateStage(E_STAGE_WAIT_CACHE)
-        , mfStageStartTime(0.0f)
-        , mbSignOutPending(false)
-        , mfAcceptTime(0.0f)
-    {
-    }
-
     // ------------------------------------------------------------------ OnEnter @ 0x82477028
     void BootLegal::OnEnter()
     {

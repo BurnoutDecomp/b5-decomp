@@ -2,7 +2,7 @@
 
 #include "types.hpp"
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiState.h"                  // CgsGui::State (base)
-#include "GameShared/GameClasses/Gui/Model/State/CgsGuiComponent.h"              // CgsGui::GuiComponent (by value)
+#include "GameSource/Gui/Flow/Shared/Components/BrnAnimationComponent.h"         // BrnGui::AnimationComponent (by value)
 #include "GameShared/GameClasses/Gui/Model/Resources/CgsGuiResourceModuleIO.h"   // CgsGui::sResourceTuple
 #include "GameSource/Gui/Flow/Shared/Components/BrnMenuComponent.h"              // BrnGui::MenuComponent (by value)
 
@@ -14,7 +14,7 @@ namespace CgsModule { struct Event; }
 // the "ReplaysInfo" movie on level 4.
 // Layout and virtual set from the console build (vtable: OnEnter / OnLeave / Update /
 // GetResourcesToLoad overridden; the inline ctor installs the vtable, the MenuComponent and
-// the GuiComponent's vtable).
+// the AnimationComponent's vtable).
 namespace BrnGui
 {
     class GuiCache;
@@ -64,6 +64,6 @@ namespace BrnGui
         InternalState        meInternalState;         // +0x3C
         MenuComponent        mSlotMenu;               // +0x40   ("MenuItem", 6 rows)
         s32                  miNumSlotsShown;         // +0x1100 (rows the menu was last built with)
-        CgsGui::GuiComponent mButtonsAnimComponent;   // +0x1104 ("buttons_anim")
+        AnimationComponent   mButtonsAnimComponent;   // +0x1104 ("buttons_anim"; ARTIST stores AnimationComponent's vtable 0x82072F68 there)
     };
 }

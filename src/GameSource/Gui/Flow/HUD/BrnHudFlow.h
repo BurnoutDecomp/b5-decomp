@@ -56,10 +56,10 @@ namespace BrnGui
         // overload (adds the linear allocator the states are carved from + the profile manager BF_
         // PROFILE needs -- forwarded into BootProfile's 3-arg Construct, X360 vtable slot 9).
         // Distinct vtable slot from BrnBaseFlow::Prepare(access, allocator).
-        bool Prepare(CgsGui::GuiAccessPointers* lpAccessPointers,
-                     rw::IResourceAllocator* lpAllocator,
-                     CgsMemory::LinearMalloc* lpLinearMalloc,
-                     ProfileManager* lpProfileManager);
+        virtual bool Prepare(CgsGui::GuiAccessPointers* lpAccessPointers,
+                             rw::IResourceAllocator* lpAllocator,
+                             CgsMemory::LinearMalloc* lpLinearMalloc,
+                             ProfileManager& lrProfileManager);
 
         // Dev dump of every pool state's name and size plus the pool total, one line each through
         // BrnBaseFlow::PrintSingleSize (Prepare dispatches it before carving the pool).
@@ -70,19 +70,19 @@ namespace BrnGui
         friend struct GuiDebugComponent;
 
         // The 14-state pool, in BrnHudFlow::Prepare build order (X360 flow+0x1024C..+0x10280).
-        BootPreload*          mpPreload;               // BF_PRELOAD
-        BootVideos*           mpVideos;                // BF_VIDEOS
-        BootLegal*            mpLegal;                 // BF_LEGAL
-        BootAttract*          mpAttract;               // BF_ATTR
-        PostTitleScreenLoad*  mpPostTitleScreenLoad;   // BF_COMPLOAD (DWARF slot name; plays the post-title intro)
-        BootProfile*          mpProfile;               // BF_PROFILE
-        BootLoading*          mpLoading;        // BF_LOADING
-        RaceMainHudState*     mpRaceMain;       // RACE_MAIN
-        FBurnMainHudState*    mpFBurnMain;      // FBURN_MAIN
-        PausedHudState*       mpPaused;         // PAUSED
-        CrashedHudState*      mpCrashed;        // CRASHED
-        CrashedStuntHudState* mpCrashedStunt;   // CRASHEDSTNT
-        IdleHudState*         mpIdle;           // IDLE
-        PreRaceFlyByState*    mpPreRaceFlyBy;   // PRE_FLY_BY
+        BootPreload*          mpStateBootPreload;               // BF_PRELOAD
+        BootVideos*           mpStateBootVideos;                // BF_VIDEOS
+        BootLegal*            mpStateBootLegal;                 // BF_LEGAL
+        BootAttract*          mpStateBootAttract;               // BF_ATTR
+        PostTitleScreenLoad*  mpStatePostTitleScreenLoad;   // BF_COMPLOAD (DWARF slot name; plays the post-title intro)
+        BootProfile*          mpStateBootProfile;               // BF_PROFILE
+        BootLoading*          mpStateBootLoading;        // BF_LOADING
+        RaceMainHudState*     mpRaceMainHudState;       // RACE_MAIN
+        FBurnMainHudState*    mpFBurnMainHudState;      // FBURN_MAIN
+        PausedHudState*       mpPausedHudState;         // PAUSED
+        CrashedHudState*      mpCrashedHudState;        // CRASHED
+        CrashedStuntHudState* mpCrashedStuntHudState;   // CRASHEDSTNT
+        IdleHudState*         mpIdleHudState;           // IDLE
+        PreRaceFlyByState*    mpStatePreRaceFlyBy;   // PRE_FLY_BY
     };
 }

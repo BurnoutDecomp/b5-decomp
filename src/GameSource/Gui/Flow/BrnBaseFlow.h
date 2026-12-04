@@ -92,6 +92,12 @@ namespace BrnGui
         // @ 0x824FFD48 -- preload the resources the current (and next reachable) states need.
         void UpdateStreaming(s32 liStateIndex, EStreamingMode meStreamingMode);
 
+        // DWARF BrnBaseFlow.h:139: the flows' state-size dump. ARTIST has no BrnBaseFlow::PrintStateSizes
+        // function and each flow overrides it (BrnHudFlow 0x824F1E80, BrnScreenFlow 0x824F2150, BrnOverlayFlow
+        // 0x824F2870), so the base declaration is pure. It is vtable slot 6, which the flows' Prepare calls
+        // through (0x8251A65C `lwz r11, 0x18(r11)`).
+        virtual void PrintStateSizes() = 0;
+
         // BrnBaseFlow.h -- add liSize to *lpiTotal, then (message filter bit 0)
         // log "<name> : <size> : <running total>". The flows' PrintStateSizes go through it.
         void PrintSingleSize(const char* lpcName, s32 liSize, s32* lpiTotal);

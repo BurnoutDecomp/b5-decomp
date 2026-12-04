@@ -30,13 +30,9 @@ namespace BrnGui
             E_UPDATE_STAGE_DONE = 4,
         };
 
-        BootVideos()
-            : meUpdateStage(E_UPDATE_STAGE_LOADING)
-            , mfHDVideoStartTime(0.0f)
-            , mfLogoVideoStartTime(0.0f)
-            , mpGuiCache(0)
-        {
-        }
+        // No initialisers: ARTIST's pool construction in BrnHudFlow::Prepare (0x8251A620) stores only the
+        // vtable into the 72-byte block; OnEnter sets the stage and times.
+        BootVideos() {}
 
         void Construct(CgsID liId, CgsFsm::ScriptedFsm* lpFsm) ;
         void OnEnter() ;

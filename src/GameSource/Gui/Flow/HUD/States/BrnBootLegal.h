@@ -44,8 +44,6 @@ namespace BrnGui
             E_STAGE_ACCEPTED          = 10, // accepted -> hand off to the loader
         };
 
-        BootLegal();
-
         virtual void OnEnter();
         virtual void OnLeave();
         virtual void Update();

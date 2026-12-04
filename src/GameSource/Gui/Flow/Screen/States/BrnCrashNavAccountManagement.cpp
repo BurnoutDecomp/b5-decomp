@@ -202,22 +202,9 @@ namespace BrnGui
     u32       CrashNavAccountManagement::muNumResourcesToLoad = 1;
 
     // ---- ctor ----------------------------------------------------------------------
-    // The X360 constructor is vptr installs plus the embedded components' own
-    // constructors, all of which C++ emits implicitly. The scalar fields are seeded by
-    // OnEnter; they are listed here so a state that never enters is still defined.
-    CrashNavAccountManagement::CrashNavAccountManagement()
-        : meState(E_STATE_INIT_SETUP)
-        , mpGuiCache(0)
-        , mMenuToggleGroup()
-        , mTOSText()
-        , meTOSTextState(E_TOSTEXT_DOWNLOADING)
-        , mfScrollAccumulator(0.0f)
-        , mfScrollAxis(0.0f)
-        , mbShareInfo1(true)
-        , mbShareInfo2(true)
-        , mbTelemetry(true)
-    {
-    }
+    // None declared: BrnHudFlow-style pool construction in BrnScreenFlow::Prepare (0x82523E50) inlines
+    // the implicit constructor (the vptr, MenuToggleGroupVarSize<3>'s constructor at +0x40 and
+    // TextField's vptr at +0x2E48) and ARTIST has no out-of-line copy; OnEnter seeds the scalars.
 
     // ---- OnEnter @0x824CE110 -------------------------------------------------------
     // ⭐ REGISTER FIRST. Without this the state observes nothing and every arm below is

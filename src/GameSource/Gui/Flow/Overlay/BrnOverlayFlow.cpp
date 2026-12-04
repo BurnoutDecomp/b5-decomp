@@ -1,10 +1,10 @@
 #include "GameSource/Gui/Flow/Overlay/BrnOverlayFlow.h"
 
-#include <new>   // placement new (the pool states are carved from the linear allocator)
-
-#include "GameShared/GameClasses/Core/CgsAssert.h"                 // CGS_ASSERT
+#define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Overlay/BrnOverlayFlow.cpp"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"             // CGS_ASSERT_STREAM_AT
 #include "GameShared/GameClasses/Core/CgsID.h"                     // CgsIDCompress
 #include "GameShared/GameClasses/Memory/CgsLinearMalloc.h"         // CgsMemory::LinearMalloc
+#include "GameShared/GameClasses/Development/Log/CgsLog.h"          // gpDebugPrint / gxMessageFilterFlags (PrintStateSizes)
 #include "GameSource/Gui/Flow/Overlay/States/BrnPreloadOverlayState.h"
 #include "GameSource/Gui/Flow/Overlay/States/BrnInvisibleOverlayState.h"
 #include "GameSource/Gui/Flow/Overlay/States/BrnCrashNavWaitOverlayState.h"
@@ -24,32 +24,53 @@
 // BrnGui::BrnOverlayFlow::Prepare -- reconstructed from BURNOUT_X360_ARTIST.XEX
 // @0x82515430 (this TU's single ledger function; the BrnHudFlow::Prepare idiom).
 //
-// The X360 body: EventObserver::Prepare + StateMachine::SetStateInterface (the inlined
-// BrnBaseFlow::Prepare, de-inlined back to the base call here), the PrintStateSizes
-// virtual dispatch (retail-stripped prints), then fifteen LinearMalloc carve-outs --
+// The X360 body: EventObserver::Prepare + StateMachine::SetStateInterface (BrnBaseFlow::Prepare,
+// which ARTIST inlines from its unity TU), the PrintStateSizes virtual dispatch, then fifteen
+// carve-outs with the DWARF operator new(size_t, const LinearMalloc&) (CgsLinearMalloc.h:233) --
 // 64B Preload, 80B Invisible, and thirteen 328-byte popup states (0x148 == exactly the
-// X360 sizeof(BaseOverlayState), independently confirming the reconstructed layout) --
-// each placement-constructed (the X360 inlined ctors are pure vtable stores: the state's
-// own vptr plus the embedded FlaptIconComponent's @+0x50, which the C++ default ctors
-// reproduce) and asserted, then Construct(CgsIDCompress(script id), &state machine) on
-// each and one SetStates(..., 15).
+// X360 sizeof(BaseOverlayState)) -- each constructed in line (pure vtable stores: the state's
+// own vptr plus the embedded FlaptIconComponent's @+0x50) and followed by its own
+// "Linear allocator ran out of room" assert (ARTIST lines 67, 69, 72 .. 96), then
+// Construct(CgsIDCompress(script id), &state machine) on each and one SetStates(..., 15).
 
 namespace BrnGui
 {
-namespace
+// ARTIST BrnOverlayFlow: a rule, the flow name, a rule, one PrintSingleSize line per pool state in build order,
+// a rule, the "TOTAL : " line, a rule; each rule / title / total line is gated on message filter bit 0.
+void BrnOverlayFlow::PrintStateSizes()
 {
-    // Carve one state out of the flow's linear allocator and default-construct it in
-    // place. Each X360 carve is followed by the same "Linear allocator ran out of room"
-    // assert (cpp:67..96; folded static per convention) -- non-gating, the null is
-    // still stored and used.
-    template <typename T>
-    T* NewPoolState(CgsMemory::LinearMalloc* lpLinearMalloc)
-    {
-        void* lpMem = lpLinearMalloc->Malloc(sizeof(T));
-        T* lpState = lpMem ? new (lpMem) T() : 0;
-        CGS_ASSERT(lpState != 0, "Linear allocator ran out of room");
-        return lpState;
-    }
+    const char* const KAC_RULE = "------------------------------------------\n";
+    s32 liTotal = 0;
+
+    if (CgsDev::Message::gxMessageFilterFlags & 1)
+        *CgsDev::Log::gpDebugPrint << KAC_RULE;
+    if (CgsDev::Message::gxMessageFilterFlags & 1)
+        *CgsDev::Log::gpDebugPrint << "BrnOverlayFlow\n";
+    if (CgsDev::Message::gxMessageFilterFlags & 1)
+        *CgsDev::Log::gpDebugPrint << KAC_RULE;
+
+    PrintSingleSize("PreloadOverlayState",                   sizeof(PreloadOverlayState), &liTotal);
+    PrintSingleSize("InvisibleOverlayState",                 sizeof(InvisibleOverlayState), &liTotal);
+    PrintSingleSize("CrashNavWaitOverlayState",              sizeof(CrashNavWaitOverlayState), &liTotal);
+    PrintSingleSize("CrashNavOkOverlayState",                sizeof(CrashNavOkOverlayState), &liTotal);
+    PrintSingleSize("CrashNavOkCancelOverlayState",          sizeof(CrashNavOkCancelOverlayState), &liTotal);
+    PrintSingleSize("CrashNavOnlineWaitOverlayState",        sizeof(CrashNavOnlineWaitOverlayState), &liTotal);
+    PrintSingleSize("CrashNavOnlineOkOverlayState",          sizeof(CrashNavOnlineOkOverlayState), &liTotal);
+    PrintSingleSize("CrashNavOnlineOkCancelOverlayState",    sizeof(CrashNavOnlineOkCancelOverlayState), &liTotal);
+    PrintSingleSize("InGameWaitOverlayState",                sizeof(InGameWaitOverlayState), &liTotal);
+    PrintSingleSize("InGameOkOverlayState",                  sizeof(InGameOkOverlayState), &liTotal);
+    PrintSingleSize("InGameOkCancelOverlayState",            sizeof(InGameOkCancelOverlayState), &liTotal);
+    PrintSingleSize("InGameOnlineWaitOverlayState",          sizeof(InGameOnlineWaitOverlayState), &liTotal);
+    PrintSingleSize("InGameOnlineOkOverlayState",            sizeof(InGameOnlineOkOverlayState), &liTotal);
+    PrintSingleSize("InGameOnlineOkCancelOverlayState",      sizeof(InGameOnlineOkCancelOverlayState), &liTotal);
+    PrintSingleSize("InGameOnlineEnterFreeBurnOverlayState", sizeof(InGameOnlineEnterFreeBurnOverlayState), &liTotal);
+
+    if (CgsDev::Message::gxMessageFilterFlags & 1)
+        *CgsDev::Log::gpDebugPrint << KAC_RULE;
+    if (CgsDev::Message::gxMessageFilterFlags & 1)
+        *CgsDev::Log::gpDebugPrint << "TOTAL : " << liTotal << "\n";
+    if (CgsDev::Message::gxMessageFilterFlags & 1)
+        *CgsDev::Log::gpDebugPrint << KAC_RULE;
 }
 
 // @ 0x82515430
@@ -65,21 +86,36 @@ bool BrnOverlayFlow::Prepare(CgsGui::GuiAccessPointers* lpAccessPointers,
     CgsGui::StateMachine& lStateMachine = GetStateMachine();
 
     // Allocate the 15 popup states (X360 build order = the SetStates table order).
-    mpPreloadOverlayState                   = NewPoolState<PreloadOverlayState>(lpLinearMalloc);
-    mpInvisibleOverlayState                 = NewPoolState<InvisibleOverlayState>(lpLinearMalloc);
-    mpCrashNavWaitOverlayState              = NewPoolState<CrashNavWaitOverlayState>(lpLinearMalloc);
-    mpCrashNavOkOverlayState                = NewPoolState<CrashNavOkOverlayState>(lpLinearMalloc);
-    mpCrashNavOkCancelOverlayState          = NewPoolState<CrashNavOkCancelOverlayState>(lpLinearMalloc);
-    mpCrashNavOnlineWaitOverlayState        = NewPoolState<CrashNavOnlineWaitOverlayState>(lpLinearMalloc);
-    mpCrashNavOnlineOkOverlayState          = NewPoolState<CrashNavOnlineOkOverlayState>(lpLinearMalloc);
-    mpCrashNavOnlineOkCancelOverlayState    = NewPoolState<CrashNavOnlineOkCancelOverlayState>(lpLinearMalloc);
-    mpInGameWaitOverlayState                = NewPoolState<InGameWaitOverlayState>(lpLinearMalloc);
-    mpInGameOkOverlayState                  = NewPoolState<InGameOkOverlayState>(lpLinearMalloc);
-    mpInGameOkCancelOverlayState            = NewPoolState<InGameOkCancelOverlayState>(lpLinearMalloc);
-    mpInGameOnlineWaitOverlayState          = NewPoolState<InGameOnlineWaitOverlayState>(lpLinearMalloc);
-    mpInGameOnlineOkOverlayState            = NewPoolState<InGameOnlineOkOverlayState>(lpLinearMalloc);
-    mpInGameOnlineOkCancelOverlayState      = NewPoolState<InGameOnlineOkCancelOverlayState>(lpLinearMalloc);
-    mpInGameOnlineEnterFreeBurnOverlayState = NewPoolState<InGameOnlineEnterFreeBurnOverlayState>(lpLinearMalloc);
+    mpPreloadOverlayState = new (*lpLinearMalloc) PreloadOverlayState;
+    CGS_ASSERT_STREAM_AT(mpPreloadOverlayState != 0, "Linear allocator ran out of room", CGS_ARTIST_FILE, 67);
+    mpInvisibleOverlayState = new (*lpLinearMalloc) InvisibleOverlayState;
+    CGS_ASSERT_STREAM_AT(mpInvisibleOverlayState != 0, "Linear allocator ran out of room", CGS_ARTIST_FILE, 69);
+    mpCrashNavWaitOverlayState = new (*lpLinearMalloc) CrashNavWaitOverlayState;
+    CGS_ASSERT_STREAM_AT(mpCrashNavWaitOverlayState != 0, "Linear allocator ran out of room", CGS_ARTIST_FILE, 72);
+    mpCrashNavOkOverlayState = new (*lpLinearMalloc) CrashNavOkOverlayState;
+    CGS_ASSERT_STREAM_AT(mpCrashNavOkOverlayState != 0, "Linear allocator ran out of room", CGS_ARTIST_FILE, 74);
+    mpCrashNavOkCancelOverlayState = new (*lpLinearMalloc) CrashNavOkCancelOverlayState;
+    CGS_ASSERT_STREAM_AT(mpCrashNavOkCancelOverlayState != 0, "Linear allocator ran out of room", CGS_ARTIST_FILE, 76);
+    mpCrashNavOnlineWaitOverlayState = new (*lpLinearMalloc) CrashNavOnlineWaitOverlayState;
+    CGS_ASSERT_STREAM_AT(mpCrashNavOnlineWaitOverlayState != 0, "Linear allocator ran out of room", CGS_ARTIST_FILE, 78);
+    mpCrashNavOnlineOkOverlayState = new (*lpLinearMalloc) CrashNavOnlineOkOverlayState;
+    CGS_ASSERT_STREAM_AT(mpCrashNavOnlineOkOverlayState != 0, "Linear allocator ran out of room", CGS_ARTIST_FILE, 80);
+    mpCrashNavOnlineOkCancelOverlayState = new (*lpLinearMalloc) CrashNavOnlineOkCancelOverlayState;
+    CGS_ASSERT_STREAM_AT(mpCrashNavOnlineOkCancelOverlayState != 0, "Linear allocator ran out of room", CGS_ARTIST_FILE, 82);
+    mpInGameWaitOverlayState = new (*lpLinearMalloc) InGameWaitOverlayState;
+    CGS_ASSERT_STREAM_AT(mpInGameWaitOverlayState != 0, "Linear allocator ran out of room", CGS_ARTIST_FILE, 84);
+    mpInGameOkOverlayState = new (*lpLinearMalloc) InGameOkOverlayState;
+    CGS_ASSERT_STREAM_AT(mpInGameOkOverlayState != 0, "Linear allocator ran out of room", CGS_ARTIST_FILE, 86);
+    mpInGameOkCancelOverlayState = new (*lpLinearMalloc) InGameOkCancelOverlayState;
+    CGS_ASSERT_STREAM_AT(mpInGameOkCancelOverlayState != 0, "Linear allocator ran out of room", CGS_ARTIST_FILE, 88);
+    mpInGameOnlineWaitOverlayState = new (*lpLinearMalloc) InGameOnlineWaitOverlayState;
+    CGS_ASSERT_STREAM_AT(mpInGameOnlineWaitOverlayState != 0, "Linear allocator ran out of room", CGS_ARTIST_FILE, 90);
+    mpInGameOnlineOkOverlayState = new (*lpLinearMalloc) InGameOnlineOkOverlayState;
+    CGS_ASSERT_STREAM_AT(mpInGameOnlineOkOverlayState != 0, "Linear allocator ran out of room", CGS_ARTIST_FILE, 92);
+    mpInGameOnlineOkCancelOverlayState = new (*lpLinearMalloc) InGameOnlineOkCancelOverlayState;
+    CGS_ASSERT_STREAM_AT(mpInGameOnlineOkCancelOverlayState != 0, "Linear allocator ran out of room", CGS_ARTIST_FILE, 94);
+    mpInGameOnlineEnterFreeBurnOverlayState = new (*lpLinearMalloc) InGameOnlineEnterFreeBurnOverlayState;
+    CGS_ASSERT_STREAM_AT(mpInGameOnlineEnterFreeBurnOverlayState != 0, "Linear allocator ran out of room", CGS_ARTIST_FILE, 96);
 
     // Construct each state with its script-id name + the owning state machine
     // (the X360 dispatches ScriptedState::Construct virtually, vtbl +0x18).
