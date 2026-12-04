@@ -72,25 +72,25 @@ namespace Deformation
         // bytes against (the full BrnWorld::EEntityType enum is not homed in-tree; these mirror the
         // values baked into the asm assert strings).
         const u32 KU_OWNER_WORLD                   = 0;  // BrnWorld::E_ENTITYTYPE_WORLD
-        const u32 KU_OWNER_RACECAR                 = 1;  // BrnWorld::E_ENTITYTYPE_RACECAR
-        const u32 KU_OWNER_TRAFFIC_VEHICLE         = 2;  // BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE
-        const u32 KU_OWNER_RACECAR_DEFORMABLE_PART = 6;  // BrnWorld::E_ENTITYTYPE_RACECAR_DEFORMABLE_PART
-        const u32 KU_OWNER_TRAFFIC_DEFORMABLE_PART = 7;  // BrnWorld::E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART
-        const u32 KU_OWNER_DETACHED_RACECAR_WHEEL  = 9;  // BrnWorld::E_ENTITYTYPE_DETACHED_RACECAR_WHEEL
-        const u32 KU_OWNER_DETACHED_TRAFFIC_WHEEL  = 10; // BrnWorld::E_ENTITYTYPE_DETACHED_TRAFFIC_WHEEL
+        const u32 KU_OWNER_RACECAR_BRNDEFORMATIONMANAGERCONTACTS                 = 1;  // BrnWorld::E_ENTITYTYPE_RACECAR
+        const u32 KU_OWNER_TRAFFIC_VEHICLE_BRNDEFORMATIONMANAGERCONTACTS         = 2;  // BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE
+        const u32 KU_OWNER_RACECAR_DEFORMABLE_PART_BRNDEFORMATIONMANAGERCONTACTS = 6;  // BrnWorld::E_ENTITYTYPE_RACECAR_DEFORMABLE_PART
+        const u32 KU_OWNER_TRAFFIC_DEFORMABLE_PART_BRNDEFORMATIONMANAGERCONTACTS = 7;  // BrnWorld::E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART
+        const u32 KU_OWNER_DETACHED_RACECAR_WHEEL_BRNDEFORMATIONMANAGERCONTACTS  = 9;  // BrnWorld::E_ENTITYTYPE_DETACHED_RACECAR_WHEEL
+        const u32 KU_OWNER_DETACHED_TRAFFIC_WHEEL_BRNDEFORMATIONMANAGERCONTACTS  = 10; // BrnWorld::E_ENTITYTYPE_DETACHED_TRAFFIC_WHEEL
 
         // Detached-pool capacity bounds (the asm asserts muPolyTagA against these).
-        const u32 KU_MAX_DETACHED_PARTS  = 0x32; // 50
-        const u32 KU_MAX_DETACHED_WHEELS = 0x70; // 112
+        const u32 KU_MAX_DETACHED_PARTS_BRNDEFORMATIONMANAGERCONTACTS  = 0x32; // 50
+        const u32 KU_MAX_DETACHED_WHEELS_BRNDEFORMATIONMANAGERCONTACTS = 0x70; // 112
 
         // Race-car / total-traffic index bounds (FindModelIndexByGlobalEntityID asserts).
-        const u32 KU_MAX_NUM_RACE_CARS   = 8;     // Vehicle::ku8MaxNumRaceCars
-        const u32 KU_MAX_TOTAL_TRAFFIC   = 0x258; // BrnTraffic::KU_MAX_TOTAL_TRAFFIC (600)
+        const u32 KU_MAX_NUM_RACE_CARS_BRNDEFORMATIONMANAGERCONTACTS   = 8;     // Vehicle::ku8MaxNumRaceCars
+        const u32 KU_MAX_TOTAL_TRAFFIC_BRNDEFORMATIONMANAGERCONTACTS   = 0x258; // BrnTraffic::KU_MAX_TOTAL_TRAFFIC_BRNDEFORMATIONMANAGERCONTACTS (600)
 
         // The owner byte of a packed VolumeInstanceId == high byte of the embedded entity word ==
         // bits [56..63] of the 64-bit id (CgsVolumeInstanceId.h: owner at bits [24..31] of the high
         // dword). The X360 reads this as HIBYTE(*(contact + idOffset)).
-        inline u32 GetVolumeInstanceOwner(const CgsSceneManager::VolumeInstanceId& lrId)
+        inline u32 GetVolumeInstanceOwner_BRNDEFORMATIONMANAGERCONTACTS(const CgsSceneManager::VolumeInstanceId& lrId)
         {
             return static_cast<u32>(lrId.muId >> 56) & 0xFFu;
         }

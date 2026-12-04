@@ -116,13 +116,13 @@ namespace Vehicle
     // owner|entityIndex|partIndex split with owner == BrnWorld::E_ENTITYTYPE_RACECAR (1). This is
     // the same encode BrnVehicleManager.cpp's classifiers spell inline; file-local here so this
     // slice does not depend on that TU's internal helper.
-    static const u32 KU_ENTITY_INDEX_SHIFT      = 10;
+    static const u32 KU_ENTITY_INDEX_SHIFT_BRNVEHICLEMANAGERDRIVERARMS      = 10;
     static const u32 KU_ENTITYTYPE_RACECAR_BITS = 0x1000000u;   // asm `oris rX, rY, 0x100`
 
-    static inline CgsSceneManager::EntityId MakeRaceCarEntityId(u32 luActiveRaceCarIndex)
+    static inline CgsSceneManager::EntityId MakeRaceCarEntityId_BRNVEHICLEMANAGERDRIVERARMS(u32 luActiveRaceCarIndex)
     {
         CgsSceneManager::EntityId lId;
-        lId = (luActiveRaceCarIndex << KU_ENTITY_INDEX_SHIFT) | KU_ENTITYTYPE_RACECAR_BITS;
+        lId = (luActiveRaceCarIndex << KU_ENTITY_INDEX_SHIFT_BRNVEHICLEMANAGERDRIVERARMS) | KU_ENTITYTYPE_RACECAR_BITS;
         return lId;
     }
 
@@ -459,8 +459,8 @@ namespace Vehicle
 
         // 0x8263D11C..0x8263D180. Victim == the nearest car (r4), aggressor == the player (r5).
         const Vector3 lvWorldUp(0.0f, 1.0f, 0.0f);
-        InstantTakedown(MakeRaceCarEntityId(static_cast<u32>(liNearestRaceCarIndex)),
-                        MakeRaceCarEntityId(static_cast<u32>(liPlayerRaceCarIndex)),
+        InstantTakedown(MakeRaceCarEntityId_BRNVEHICLEMANAGERDRIVERARMS(static_cast<u32>(liNearestRaceCarIndex)),
+                        MakeRaceCarEntityId_BRNVEHICLEMANAGERDRIVERARMS(static_cast<u32>(liPlayerRaceCarIndex)),
                         lvWorldUp,                           // v1: world up
                         maRaceCarVehicles[liNearestRaceCarIndex].GetPosition(),       // v2
                         KF_HORN_TAKEDOWN_NORMAL_STRESS_SQ,                            // f1

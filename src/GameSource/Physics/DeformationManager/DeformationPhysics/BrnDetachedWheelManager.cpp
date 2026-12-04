@@ -97,7 +97,7 @@ namespace Deformation
         // The wheel's triangle-cache slot base: `addi r9, r9, 0x7B` @0x8260EB74, and the SAME 123
         // PhysicalWheel::AddToScene @0x8260C540 claims and RemoveFromScene @0x825E8258 drops. The
         // three must never drift; a mismatch would silently reposition somebody else's slot.
-        static const u32 KU_WHEEL_TRIANGLE_CACHE_SLOT_BASE = 0x7Bu;   // 123
+        static const u32 KU_WHEEL_TRIANGLE_CACHE_SLOT_BASE_BRNDETACHEDWHEELMANAGER = 0x7Bu;   // 123
     }
 
     // ============================================================================================
@@ -421,7 +421,7 @@ namespace Deformation
 
             // The wheel's triangle-cache slot: (packed handle & 0xFF) + 123.
             const s32 liCacheSlot = static_cast<s32>(
-                (lpWheel->GetVolumeInstanceId().muId & 0xFFull) + KU_WHEEL_TRIANGLE_CACHE_SLOT_BASE);
+                (lpWheel->GetVolumeInstanceId().muId & 0xFFull) + KU_WHEEL_TRIANGLE_CACHE_SLOT_BASE_BRNDETACHEDWHEELMANAGER);
 
             lpSceneUpdateInterface->UpdateCachedObjectPosition(liCacheSlot, lvPosition, lfSphereRadius);
         }

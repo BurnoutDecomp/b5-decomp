@@ -23,7 +23,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                                        // CGS_ASSERT
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnDeformableObject.h" // DeformableObject
 
-static const char KAC_ARTIST_ASSERT_FILE[] =
+static const char KAC_ARTIST_BRNDEFORMATIONMANAGERCONTACTQUERIES_FILE[] =
     "..\\..\\..\\GameSource\\Physics/DeformationManager/BrnDeformationManager.h";
 
 namespace BrnPhysics
@@ -63,7 +63,7 @@ namespace Deformation
     {
         const s32 liIndex = FindModelIndexByEntityID(lEntityId);
         CGS_ASSERT_AT(liIndex != -1,
-            "liIndex != -1", KAC_ARTIST_ASSERT_FILE, 530 /* ARTIST 0x825C22FC */);
+            "liIndex != -1", KAC_ARTIST_BRNDEFORMATIONMANAGERCONTACTQUERIES_FILE, 530 /* ARTIST 0x825C22FC */);
         return mpaModels[liIndex].GetSweptSpheres(lppSpheresOut);
     }
 
@@ -76,7 +76,7 @@ namespace Deformation
     {
         const s32 liIndex = FindModelIndexByEntityID(lEntityId);
         CGS_ASSERT_AT(liIndex != -1,
-            "liIndex != -1", KAC_ARTIST_ASSERT_FILE, 540 /* ARTIST 0x825C2368 */);
+            "liIndex != -1", KAC_ARTIST_BRNDEFORMATIONMANAGERCONTACTQUERIES_FILE, 540 /* ARTIST 0x825C2368 */);
         return mpaModels[liIndex].IsUsingSweptSpheres();
     }
 }

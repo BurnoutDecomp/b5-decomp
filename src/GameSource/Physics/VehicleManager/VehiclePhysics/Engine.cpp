@@ -323,7 +323,7 @@ namespace
 
         // -- Timer: advance and saturate (vaddfp + vminfp vs unk_82FB8420=10.0; the console
         //    stores this to the member immediately, then overwrites it with 0 on a shift).
-        f32 lfTimer = std::min(mvClutchFactor_RPM_CurrentGearChangeTime.mV.z + lfTimeStep,
+        f32 lfTimer = (std::min)(mvClutchFactor_RPM_CurrentGearChangeTime.mV.z + lfTimeStep,
                                KVF_MAX_CURRENT_GEAR_CHANGE_TIME);
 
         // -- Torque: quadratic torque curve sampled at RPM / (2 * TorqueFallOffRPM), scaled by
@@ -412,12 +412,12 @@ namespace
             lfFlyWheel += lfTorque * lfEngineInvInertia * lfTimeStep;
 
             const f32 lfSgn = BpSgn(lfFlyWheel);   // sign AFTER integration (see FLAG above)
-            lfFlyWheel -= std::min(lfFlyWheel * lfSgn,
+            lfFlyWheel -= (std::min)(lfFlyWheel * lfSgn,
                                    mAttribs.GetFlyWheelFriction().mV.x * lfSgn * lfTimeStep);
         }
         const f32 lfMaxFlyWheel = mAttribs.GetMaxRPM().mV.x * KF_RPM_TO_RADIANS_PER_SEC;
-        lfFlyWheel = std::min(lfMaxFlyWheel,
-                              std::max(KF_IDLE_FLYWHEEL_ANGULAR_VELOCITY, lfFlyWheel));
+        lfFlyWheel = (std::min)(lfMaxFlyWheel,
+                              (std::max)(KF_IDLE_FLYWHEEL_ANGULAR_VELOCITY, lfFlyWheel));
         const f32 lfRPM = lfFlyWheel * KF_RADIANS_PER_SEC_TO_RPM;
 
         // -- Gear-down RPM: project the current gear's up-shift RPM into the lower gear's rev

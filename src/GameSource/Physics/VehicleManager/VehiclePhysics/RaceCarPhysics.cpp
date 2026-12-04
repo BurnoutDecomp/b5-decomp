@@ -299,7 +299,7 @@ namespace Vehicle
     static const f32 KF_FORCESET_HEIGHT          = 2.5f;         // flt_82005548 (force-set bounce height gate)
     static const f32 KF_PITCH_NEAR_GROUND        = 2.0f;         // flt_82001D9C (pitch-up impulse height gate)
     static const f32 KF_LAUNCH_MIN_SPEED2D       = 0.0099999998f;// inline 0.01 (launch direction fallback)
-    static const f32 KF_GRAVITY                  = 9.8100004f;   // flt_8208F83C (ballistic arc)
+    static const f32 KF_GRAVITY_RACECARPHYSICS                  = 9.8100004f;   // flt_8208F83C (ballistic arc)
     // UpdateAftertouch reads the separate CRT-initialized vector at 0x82FB9050.
     // Its original initializer 0x82C5C4B0 writes the four lanes {0,1,0,0}.
     static const Vector3 KV_AFTERTOUCH_WORLD_UP(0.0f, 1.0f, 0.0f);
@@ -887,7 +887,7 @@ namespace Vehicle
             Vector3 lvIdeal = vpu::Mult(lvUnit2D, lfClampedSpeed);
 
             // vertical: (delta.y * 2.0 + 9.81 * t^2) / (2t)  == h/t + g*t/2.
-            lvIdeal.mV.y = (lvDelta.mV.y * 2.0f + KF_GRAVITY * lfT * lfT) / (lfT * 2.0f);
+            lvIdeal.mV.y = (lvDelta.mV.y * 2.0f + KF_GRAVITY_RACECARPHYSICS * lfT * lfT) / (lfT * 2.0f);
 
             *lpResult = lvIdeal;
         }

@@ -61,7 +61,7 @@
 #define CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\BrnPhysicalTrafficManager.h"
 // These bodies live in BrnPhysicalTrafficManager.cpp on the original; ARTIST asserts on its unity path.
 #define BRN_PHYSICALTRAFFICMANAGER_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnPhysicalTrafficManager.cpp"
-static const char KAC_ARTIST_ASSERT_FILE[] =
+static const char KAC_ARTIST_BRNPHYSICALTRAFFICMANAGERTRAFFICEVENTS_FILE[] =
     "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
     "../Physics/VehicleManager/BrnPhysicalTrafficManager.cpp";
 #define CGS_ARTIST_CGSENTITYID_H_FILE "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsEntityId.h"
@@ -90,17 +90,17 @@ void PhysicalTrafficManager::ProcessTrafficEvents(
     BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface)
 {
     CGS_ASSERT_AT(lpInputInterface         != 0,
-        "lpInputInterface != NULL", KAC_ARTIST_ASSERT_FILE, 413 /* ARTIST 0x82643FEC */);          // :413
+        "lpInputInterface != NULL", KAC_ARTIST_BRNPHYSICALTRAFFICMANAGERTRAFFICEVENTS_FILE, 413 /* ARTIST 0x82643FEC */);          // :413
     CGS_ASSERT_AT(lpOutputRequestInterface != 0,
-        "lpOutputInterface != NULL", KAC_ARTIST_ASSERT_FILE, 414 /* ARTIST 0x82644010 */);         // :414
+        "lpOutputInterface != NULL", KAC_ARTIST_BRNPHYSICALTRAFFICMANAGERTRAFFICEVENTS_FILE, 414 /* ARTIST 0x82644010 */);         // :414
     CGS_ASSERT_AT(lpManagerOutputInterface != 0,
-        "lpManagerOutputInterface != NULL", KAC_ARTIST_ASSERT_FILE, 415 /* ARTIST 0x82644034 */);  // :415
+        "lpManagerOutputInterface != NULL", KAC_ARTIST_BRNPHYSICALTRAFFICMANAGERTRAFFICEVENTS_FILE, 415 /* ARTIST 0x82644034 */);  // :415
 
     CGS_ASSERT_AT(lpVehicleOutputInterface != 0,
-        "lpVehicleOutputInterface != NULL", KAC_ARTIST_ASSERT_FILE, 416 /* ARTIST 0x82644058 */);  // :416
+        "lpVehicleOutputInterface != NULL", KAC_ARTIST_BRNPHYSICALTRAFFICMANAGERTRAFFICEVENTS_FILE, 416 /* ARTIST 0x82644058 */);  // :416
 
     CGS_ASSERT_AT(lpDeformationInterface   != 0,
-        "lpDeformationInterface != NULL", KAC_ARTIST_ASSERT_FILE, 417 /* ARTIST 0x8264407C */);    // :417
+        "lpDeformationInterface != NULL", KAC_ARTIST_BRNPHYSICALTRAFFICMANAGERTRAFFICEVENTS_FILE, 417 /* ARTIST 0x8264407C */);    // :417
 
 
     ProcessSetTrafficCrashingEvents(lpInputInterface, lpOutputRequestInterface,

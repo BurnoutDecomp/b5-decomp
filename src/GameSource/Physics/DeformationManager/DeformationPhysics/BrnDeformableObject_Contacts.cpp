@@ -117,7 +117,7 @@ namespace Deformation
     static const u32 KU_ENTITY_OWNER_TRAFFIC_DEFORMABLE_PART  = 7u;
 
     // THE CONTACT PADDING BAND -- byte-verified image floats, see the DoBodyPart banner.
-    static const f32 KF_HINGED_PART_CONTACT_PADDING    = 0.05f;  // flt_820047C8 (`fmr f1, f30` @0x82609504)
+    static const f32 KF_HINGED_PART_CONTACT_PADDING_BRNDEFORMABLEOBJECTCONTACTS    = 0.05f;  // flt_820047C8 (`fmr f1, f30` @0x82609504)
     static const f32 KF_FAT_BOX_HALF_EXTENT_THRESHOLD  = 0.15f;  // flt_82094574 -> unk_82FBA270 splat
     static const f32 KF_MAX_PART_CONTACT_PADDING       = 0.5f;   // flt_82001DA0 -> unk_82FBA260 splat
 
@@ -451,7 +451,7 @@ namespace Deformation
                            "lpCurrentPart->IsJoinedToVehicle()", CGS_ARTIST_BRNDEFORMABLEOBJECT_CONTACTS_FILE, 3572);                              // :3572
                 CGS_ASSERT(lpCurrentPart->GetPoolIndex() < KU8_MAX_PART_POOL_INDEX,
                            "Bad Part pool index: ");                                           // :3573
-                lHingedPartBuilder.AddPrimitive(&lPartBox, KF_HINGED_PART_CONTACT_PADDING,
+                lHingedPartBuilder.AddPrimitive(&lPartBox, KF_HINGED_PART_CONTACT_PADDING_BRNDEFORMABLEOBJECTCONTACTS,
                                                 lpCurrentPart->GetPoolIndex());
                 continue;
             }

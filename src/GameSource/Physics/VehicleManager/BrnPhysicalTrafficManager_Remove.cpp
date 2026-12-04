@@ -108,8 +108,8 @@ namespace
 
     const f32 KF_ZERO                  = 0.0f;      // flt_82001CC0
     const f32 KF_ONE                   = 1.0f;      // flt_82001C98
-    const f32 KF_TWO                   = 2.0f;      // flt_82001D9C
-    const f32 KF_BOX_INERTIA_COEFF     = 1.0f / 12.0f;  // flt_82094724 (0.0833333358f)
+    const f32 KF_TWO_BRNPHYSICALTRAFFICMANAGERREMOVE                   = 2.0f;      // flt_82001D9C
+    const f32 KF_BOX_INERTIA_COEFF_BRNPHYSICALTRAFFICMANAGERREMOVE     = 1.0f / 12.0f;  // flt_82094724 (0.0833333358f)
     const f32 KF_TRAFFIC_MAX_LINEAR_VELOCITY  = 2000.0f;  // stru_8208F640 (the race car's is 120000)
     const f32 KF_TRAFFIC_MAX_ANGULAR_VELOCITY = 5.0f;     // flt_8200426C   (the race car's is 30)
     const f32 KF_TRAFFIC_DRAG          = 0.0f;      // flt_82001CC0, linear AND angular
@@ -564,11 +564,11 @@ namespace Vehicle
 
         const Vector3 lvHalfExtent    = lpBody->GetHalfExtent();
         const f32     lfMass          = lpBody->GetMass().GetFloat();
-        const f32     lfCoeff         = lfMass * KF_BOX_INERTIA_COEFF;
+        const f32     lfCoeff         = lfMass * KF_BOX_INERTIA_COEFF_BRNPHYSICALTRAFFICMANAGERREMOVE;
 
-        const f32 lfX = lvHalfExtent.mV.v[0] * KF_TWO;
-        const f32 lfY = lvHalfExtent.mV.v[1] * KF_TWO;
-        const f32 lfZ = lvHalfExtent.mV.v[2] * KF_TWO;
+        const f32 lfX = lvHalfExtent.mV.v[0] * KF_TWO_BRNPHYSICALTRAFFICMANAGERREMOVE;
+        const f32 lfY = lvHalfExtent.mV.v[1] * KF_TWO_BRNPHYSICALTRAFFICMANAGERREMOVE;
+        const f32 lfZ = lvHalfExtent.mV.v[2] * KF_TWO_BRNPHYSICALTRAFFICMANAGERREMOVE;
 
         const f32 lfXX = lfX * lfX;
         const f32 lfYY = lfY * lfY;

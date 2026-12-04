@@ -19,7 +19,7 @@
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT
 
-static const char KAC_ARTIST_ASSERT_FILE[] =
+static const char KAC_ARTIST_BRNVEHICLEDRIVERINPUTINTERFACE_FILE[] =
     "..\\..\\..\\GameSource\\Physics/VehicleManager/SharedIO/BrnVehicleDriverInputInterface.h";
 
 namespace BrnPhysics
@@ -56,15 +56,15 @@ namespace Vehicle
             // The header's two range-checked setters, inlined (asserts h:277/278 and h:296/297,
             // ARTIST 0x822CBFC4..0x822CC028; see CopyBaseDeformationParams).
             CGS_ASSERT_AT(leRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,   "leRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0",
-                          KAC_ARTIST_ASSERT_FILE, 277);
+                          KAC_ARTIST_BRNVEHICLEDRIVERINPUTINTERFACE_FILE, 277);
             CGS_ASSERT_AT(leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT",
-                          KAC_ARTIST_ASSERT_FILE, 278);
+                          KAC_ARTIST_BRNVEHICLEDRIVERINPUTINTERFACE_FILE, 278);
             maBaseDeformationAmounts[leRaceCarIndex] = 0.0f;
 
             CGS_ASSERT_AT(leRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,   "leRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0",
-                          KAC_ARTIST_ASSERT_FILE, 296);
+                          KAC_ARTIST_BRNVEHICLEDRIVERINPUTINTERFACE_FILE, 296);
             CGS_ASSERT_AT(leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT",
-                          KAC_ARTIST_ASSERT_FILE, 297);
+                          KAC_ARTIST_BRNVEHICLEDRIVERINPUTINTERFACE_FILE, 297);
             maBaseDeformationFrames[leRaceCarIndex] = -1;
         }
     }
@@ -78,7 +78,7 @@ namespace Vehicle
     {
         CGS_ASSERT_AT(miTargetAssistCount < KI_MAX_TARGET_ASSIST_CARS,
             "miTargetAssistCount < BrnTraffic::KI_MAX_STOMPED_CARS",
-                KAC_ARTIST_ASSERT_FILE, 231 /* ARTIST 0x822A03D4 */);
+                KAC_ARTIST_BRNVEHICLEDRIVERINPUTINTERFACE_FILE, 231 /* ARTIST 0x822A03D4 */);
 
 
         mTargetAssistPositions[miTargetAssistCount] = lTargetAssistPosition;
@@ -101,7 +101,7 @@ namespace Vehicle
         {
             CGS_ASSERT_AT(miTargetAssistCount <= KI_MAX_TARGET_ASSIST_CARS,
                 "miTargetAssistCount <= BrnTraffic::KI_MAX_STOMPED_CARS",
-                    KAC_ARTIST_ASSERT_FILE, 260 /* ARTIST 0x823A7B80 */);
+                    KAC_ARTIST_BRNVEHICLEDRIVERINPUTINTERFACE_FILE, 260 /* ARTIST 0x823A7B80 */);
 
 
             memcpy(lpOutTargetAssistPositions, mTargetAssistPositions,
@@ -130,7 +130,7 @@ namespace Vehicle
 
         CGS_ASSERT_AT(miTargetAssistCount == 0 || lpInterfaceToAppend->GetTargetAssistCount() == 0,
             "miTargetAssistCount==0 || lpInterfaceToAppend->GetTargetAssistCount()==0",
-                KAC_ARTIST_ASSERT_FILE, 164 /* ARTIST 0x823DB67C */);
+                KAC_ARTIST_BRNVEHICLEDRIVERINPUTINTERFACE_FILE, 164 /* ARTIST 0x823DB67C */);
 
 
         if (miTargetAssistCount == 0)
@@ -160,17 +160,17 @@ namespace Vehicle
             const f32 lfAmount = lpInterfaceToCopy->GetBaseDeformationAmount(leRaceCarIndex);
 
             CGS_ASSERT_AT(leRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,   "leRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0",
-                          KAC_ARTIST_ASSERT_FILE, 277);
+                          KAC_ARTIST_BRNVEHICLEDRIVERINPUTINTERFACE_FILE, 277);
             CGS_ASSERT_AT(leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT",
-                          KAC_ARTIST_ASSERT_FILE, 278);
+                          KAC_ARTIST_BRNVEHICLEDRIVERINPUTINTERFACE_FILE, 278);
             maBaseDeformationAmounts[leRaceCarIndex] = lfAmount;
 
             const s32 liFrame = lpInterfaceToCopy->Ge(leRaceCarIndex);
 
             CGS_ASSERT_AT(leRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,   "leRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0",
-                          KAC_ARTIST_ASSERT_FILE, 296);
+                          KAC_ARTIST_BRNVEHICLEDRIVERINPUTINTERFACE_FILE, 296);
             CGS_ASSERT_AT(leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT",
-                          KAC_ARTIST_ASSERT_FILE, 297);
+                          KAC_ARTIST_BRNVEHICLEDRIVERINPUTINTERFACE_FILE, 297);
             maBaseDeformationFrames[leRaceCarIndex] = liFrame;
         }
     }
@@ -182,10 +182,10 @@ namespace Vehicle
     f32 VehicleDriverInputInterface::GetBaseDeformationAmount(EActiveRaceCarIndex leRaceCarIndex) const
     {
         CGS_ASSERT_AT(leRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-            "leRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", KAC_ARTIST_ASSERT_FILE, 286 /* ARTIST 0x825B35B4 */);
+            "leRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", KAC_ARTIST_BRNVEHICLEDRIVERINPUTINTERFACE_FILE, 286 /* ARTIST 0x825B35B4 */);
 
         CGS_ASSERT_AT(leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-            "leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", KAC_ARTIST_ASSERT_FILE, 287 /* ARTIST 0x825B35D8 */);
+            "leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", KAC_ARTIST_BRNVEHICLEDRIVERINPUTINTERFACE_FILE, 287 /* ARTIST 0x825B35D8 */);
 
 
         return maBaseDeformationAmounts[leRaceCarIndex];
@@ -198,10 +198,10 @@ namespace Vehicle
     s32 VehicleDriverInputInterface::Ge(EActiveRaceCarIndex leRaceCarIndex) const
     {
         CGS_ASSERT_AT(leRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-            "leRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", KAC_ARTIST_ASSERT_FILE, 305 /* ARTIST 0x825B362C */);
+            "leRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", KAC_ARTIST_BRNVEHICLEDRIVERINPUTINTERFACE_FILE, 305 /* ARTIST 0x825B362C */);
 
         CGS_ASSERT_AT(leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-            "leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", KAC_ARTIST_ASSERT_FILE, 306 /* ARTIST 0x825B3650 */);
+            "leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", KAC_ARTIST_BRNVEHICLEDRIVERINPUTINTERFACE_FILE, 306 /* ARTIST 0x825B3650 */);
 
 
         return maBaseDeformationFrames[leRaceCarIndex];

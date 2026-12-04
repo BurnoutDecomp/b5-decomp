@@ -97,12 +97,12 @@ namespace
     }
 
     // ARTIST uses vmsum3fp and full-register add/subtract for these operations.
-    inline f32 Dot3(const Vector3& lrA, const Vector3& lrB)
+    inline f32 Dot3_BRNPHYSICALTRAFFICMANAGERCRASHRESPONSE(const Vector3& lrA, const Vector3& lrB)
     {
         return __vmsum3fp(lrA.mV, lrB.mV).x;
     }
 
-    inline Vector3 Sub3(const Vector3& lrA, const Vector3& lrB)
+    inline Vector3 Sub3_BRNPHYSICALTRAFFICMANAGERCRASHRESPONSE(const Vector3& lrA, const Vector3& lrB)
     {
         return Vector3(__vsubfp(lrA.mV, lrB.mV));
     }
@@ -122,7 +122,7 @@ namespace
         const Matrix44Affine lRaceCar = lrRaceCarBody.GetTransform();
         const Matrix44Affine lTraffic = lrTrafficBody.GetTransform();
         const Vector3 lvAhead = Add3(lRaceCar.wAxis, lRaceCar.zAxis);
-        return SignumLane(Dot3(lTraffic.xAxis, Sub3(lvAhead, lTraffic.wAxis)));
+        return SignumLane(Dot3_BRNPHYSICALTRAFFICMANAGERCRASHRESPONSE(lTraffic.xAxis, Sub3_BRNPHYSICALTRAFFICMANAGERCRASHRESPONSE(lvAhead, lTraffic.wAxis)));
     }
 }
 
@@ -442,13 +442,13 @@ void PhysicalTrafficManager::TestForNearMissFreakOut(
         return;
 
     const Matrix44Affine lTraffic = lpFull->GetTransform();
-    const Vector3 lvContactFromTraffic = Sub3(lContact.mPointOnB, lTraffic.wAxis);
+    const Vector3 lvContactFromTraffic = Sub3_BRNPHYSICALTRAFFICMANAGERCRASHRESPONSE(lContact.mPointOnB, lTraffic.wAxis);
 
     // `lbz r8, 0x1352(r27)` == RaceCarPhysics::mu8DriftState. A drifting car skips the
     // in-front test entirely (a drift brushes past sideways).
     if (lpRaceCarPhysics->mu8DriftState == 0)
     {
-        if (Dot3(lvContactFromTraffic, lTraffic.zAxis) < 0.0f)
+        if (Dot3_BRNPHYSICALTRAFFICMANAGERCRASHRESPONSE(lvContactFromTraffic, lTraffic.zAxis) < 0.0f)
             return;
     }
 
@@ -458,9 +458,9 @@ void PhysicalTrafficManager::TestForNearMissFreakOut(
 
     // rw::math::fpu::Sgn on the lateral offset, then the SQUARED relative speed. Both land in
     // the same stack slot on the console (`stvx128 v1 ; lfs f1` then `vmsum3fp ; stvx128 ; lfs f2`).
-    const f32 lfSide = SignumLane(Dot3(lvContactFromTraffic, lTraffic.xAxis));
-    const Vector3 lvRelative = Sub3(lpFull->GetLinearVelocity(), lpRaceCarPhysics->GetLinearVelocity());
-    const f32 lfSeverity = Dot3(lvRelative, lvRelative);
+    const f32 lfSide = SignumLane(Dot3_BRNPHYSICALTRAFFICMANAGERCRASHRESPONSE(lvContactFromTraffic, lTraffic.xAxis));
+    const Vector3 lvRelative = Sub3_BRNPHYSICALTRAFFICMANAGERCRASHRESPONSE(lpFull->GetLinearVelocity(), lpRaceCarPhysics->GetLinearVelocity());
+    const f32 lfSeverity = Dot3_BRNPHYSICALTRAFFICMANAGERCRASHRESPONSE(lvRelative, lvRelative);
 
     lpFull->SetFreakedOut(lfSide, lfSeverity);
 

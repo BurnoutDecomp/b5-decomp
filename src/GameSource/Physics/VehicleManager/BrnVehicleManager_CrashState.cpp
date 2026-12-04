@@ -134,13 +134,13 @@ namespace Vehicle
         // takedown-scored record HandleRaceCarRaceCarContact posts (BrnVehicleManager.cpp names it
         // TakedownIoEventRecord and marks its third word "provenance untraced" -- this site proves
         // the third word is the VICTIM index: `lwz r10, 0x18(r30) ; stw r10, var_B8` @0x82636098).
-        struct ImpactIoEventRecord : public CgsModule::Event
+        struct ImpactIoEventRecord_CRASHSTATE : public CgsModule::Event
         {
             s32 miImpactType;       // +0  <- ImpactEvent::meImpactType                  (lwz 0x10(ev))
             s32 miAggressorIndex;   // +4  <- ImpactEvent::meAggressorActiveRaceCarIndex (lwz 0x14(ev))
             s32 miVictimIndex;      // +8  <- ImpactEvent::meVictimActiveRaceCarIndex    (lwz 0x18(ev))
         };
-        CGS_STATIC_ASSERT((sizeof(ImpactIoEventRecord) == 12), "AddEvent(..., 31, 12): the console posts 12 bytes");
+        CGS_STATIC_ASSERT((sizeof(ImpactIoEventRecord_CRASHSTATE) == 12), "AddEvent(..., 31, 12): the console posts 12 bytes");
         const s32 KI_GAME_EVENT_IMPACT      = 31;
         const s32 KI_GAME_EVENT_IMPACT_SIZE = 12;
 
@@ -411,7 +411,7 @@ namespace Vehicle
             }
 
             // 0x8263608C..0x826360DC: the 12-byte game event, whichever side the player was on.
-            ImpactIoEventRecord lRecord;
+            ImpactIoEventRecord_CRASHSTATE lRecord;
             lRecord.miImpactType     = static_cast<s32>(leType);                                   // stw var_C0
             lRecord.miAggressorIndex = liAggressor;                                                // stw var_BC
             lRecord.miVictimIndex    = liVictim;                                                   // stw var_B8

@@ -227,7 +227,7 @@ namespace Deformation
 		// RwMathVPU::IsValid(vec) -- the asm spells this as a per-lane self-compare (vspltw +
 		// vcmpeqfp. v,v,v over lanes x/y/z): a lane is "valid" iff it equals itself, i.e. it is
 		// not NaN. AddContactsToPenetrationSolver tripwires the three contact vectors with it.
-		inline bool IsValid3(const Vector3& lV)
+		inline bool IsValid3_BRNDEFORMATIONSENSOR(const Vector3& lV)
 		{
 			return lV.mV.v[0] == lV.mV.v[0] && lV.mV.v[1] == lV.mV.v[1] && lV.mV.v[2] == lV.mV.v[2];
 		}
@@ -842,9 +842,9 @@ namespace Deformation
 			const StoredContact& lContact = maStoredContacts[li];
 
 			// IsValid tripwires on the three contact vectors (non-gating; per-lane self-compare).
-			CGS_ASSERT_AT(IsValid3(lContact.mLocalPointOnA), "RwMathVPU::IsValid(lContact.mLocalPointOnA)", CGS_ARTIST_BRNDEFORMATIONSENSOR_FILE, 733);  // *(slot+0)  line 733
-			CGS_ASSERT_AT(IsValid3(lContact.mLocalPointOnB), "RwMathVPU::IsValid(lContact.mLocalPointOnB)", CGS_ARTIST_BRNDEFORMATIONSENSOR_FILE, 734);  // *(slot+16) line 734
-			CGS_ASSERT_AT(IsValid3(lContact.mNormal),        "RwMathVPU::IsValid(lContact.mNormal)", CGS_ARTIST_BRNDEFORMATIONSENSOR_FILE, 735);         // *(slot+32) line 735
+			CGS_ASSERT_AT(IsValid3_BRNDEFORMATIONSENSOR(lContact.mLocalPointOnA), "RwMathVPU::IsValid(lContact.mLocalPointOnA)", CGS_ARTIST_BRNDEFORMATIONSENSOR_FILE, 733);  // *(slot+0)  line 733
+			CGS_ASSERT_AT(IsValid3_BRNDEFORMATIONSENSOR(lContact.mLocalPointOnB), "RwMathVPU::IsValid(lContact.mLocalPointOnB)", CGS_ARTIST_BRNDEFORMATIONSENSOR_FILE, 734);  // *(slot+16) line 734
+			CGS_ASSERT_AT(IsValid3_BRNDEFORMATIONSENSOR(lContact.mNormal),        "RwMathVPU::IsValid(lContact.mNormal)", CGS_ARTIST_BRNDEFORMATIONSENSOR_FILE, 735);         // *(slot+32) line 735
 
 			// The asm's *_R30 discriminator is mpOtherVehicle (contact +52): non-zero -> the VEHICLE
 			// list (*v18), zero -> the WORLD list (*v17). (Inverted vs the prior reconstruction.)

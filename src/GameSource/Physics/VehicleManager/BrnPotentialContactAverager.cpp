@@ -31,7 +31,7 @@ namespace Vehicle
     {
         // flt_82002138 -- the "is this normal unit length" tolerance both this file and
         // DecideOutcomeOfRaceCarTrafficContact / PredictCarCarIntersection share.
-        const f32 KF_UNIT_NORMAL_TOLERANCE = 0.00999999978f;
+        const f32 KF_UNIT_NORMAL_TOLERANCE_BRNPOTENTIALCONTACTAVERAGER = 0.00999999978f;
 
         // stru_8208F620 / flt_82002514 -- RwMathFPU::IsZero's symmetric epsilon.
         const f32 KF_IS_ZERO_EPSILON = 1.1920928955078125e-07f;
@@ -49,14 +49,14 @@ namespace Vehicle
             return lvNormal;
         }
 
-        inline bool IsUnitLength(const Vector3& lrVector)
+        inline bool IsUnitLength_BRNPOTENTIALCONTACTAVERAGER(const Vector3& lrVector)
         {
             const f32 lfLengthSq = lrVector.mV.x * lrVector.mV.x
                                  + lrVector.mV.y * lrVector.mV.y
                                  + lrVector.mV.z * lrVector.mV.z;
             const f32 lfLength   = (lfLengthSq == 0.0f) ? 0.0f : lfLengthSq / sqrtf(lfLengthSq);
             const f32 lfError    = (lfLength < 1.0f) ? (1.0f - lfLength) : (lfLength - 1.0f);
-            return !(lfError > KF_UNIT_NORMAL_TOLERANCE);
+            return !(lfError > KF_UNIT_NORMAL_TOLERANCE_BRNPOTENTIALCONTACTAVERAGER);
         }
 
         inline Vector3 AddVectors(const Vector3& lrA, const Vector3& lrB)
@@ -201,8 +201,8 @@ namespace Vehicle
             lvNormal = ScaleVector(lvNormal, 1.0f / sqrtf(lfLengthSq));
         lrOutContact.mNormal = lvNormal;
 
-        CGS_ASSERT(IsUnitLength(lrOutContact.mNormal), "Bad normal in GetAveragedContactPoint: ");
-        if (!IsUnitLength(lrOutContact.mNormal))
+        CGS_ASSERT(IsUnitLength_BRNPOTENTIALCONTACTAVERAGER(lrOutContact.mNormal), "Bad normal in GetAveragedContactPoint: ");
+        if (!IsUnitLength_BRNPOTENTIALCONTACTAVERAGER(lrOutContact.mNormal))
             lrOutContact.mNormal = FallbackContactNormal();
 
         lrOutContact.mPointOnA = ScaleVector(lrOutContact.mPointOnA, lfRecipWeight);

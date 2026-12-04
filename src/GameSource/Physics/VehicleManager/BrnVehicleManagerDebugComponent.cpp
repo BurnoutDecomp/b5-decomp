@@ -383,7 +383,7 @@ namespace Vehicle
             "Player on AI", "AI on Player", "AI on AI", "Network",
         };
 
-        const f32 KAF_SLAM_SITUATION_SCALE[E_IMPACT_SITUATION_COUNT] = { 0.75f, 0.25f, 1.0f, 2.0f };
+        const f32 KAF_SLAM_SITUATION_SCALE_BRNVEHICLEMANAGERDEBUGCOMPONENT[E_IMPACT_SITUATION_COUNT] = { 0.75f, 0.25f, 1.0f, 2.0f };
 
         const f32 KF_RADIANS_TO_DEGREES = 57.2957763671875f;
 
@@ -434,7 +434,7 @@ namespace Vehicle
                 lStream << "Duration: " << mfLastSlamDuration << "s, ";
                 lStream << "(Base duration: " << mfLastSlamBaseDuration << ", ";
                 lStream << "Mass factor " << mfLastSlamMassFactor << ", ";
-                lStream << "Situation scale: " << KAF_SLAM_SITUATION_SCALE[meLastSlamImpactSituation] << ") ";
+                lStream << "Situation scale: " << KAF_SLAM_SITUATION_SCALE_BRNVEHICLEMANAGERDEBUGCOMPONENT[meLastSlamImpactSituation] << ") ";
             }
 
             lpRender->DrawText(lStream.GetBuffer(), KF_X, 50.0f, KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));

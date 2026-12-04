@@ -39,7 +39,7 @@
 //
 // The asserts are non-gating tripwires: execution continues past a failed assert exactly as the asm
 // does (BeginAssert/FireAssert/EndAssert with no early-out).
-static const char KAC_ARTIST_ASSERT_FILE[] =
+static const char KAC_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_FILE[] =
     "..\\..\\..\\GameSource\\Physics/DeformationManager/DeformationPhysics/BrnStreamedDeformationSpec.h";
 
 namespace BrnPhysics
@@ -64,14 +64,14 @@ namespace Deformation
         static const u32 KU_JOINT_STRIDE            = 64;    // sizeof(DeformationJointSpec)
 
         // Sibling streamed-spec strides (asm-authoritative).
-        static const u32 KU_TAG_POINT_STRIDE        = 80;    // sizeof(TagPointSpec) (padded)
+        static const u32 KU_TAG_POINT_STRIDE_BRNSTREAMEDDEFORMATIONSPEC        = 80;    // sizeof(TagPointSpec) (padded)
         static const u32 KU_TAG_POINT_POS_OFFSET    = 32;    // TagPointSpec::mInitialPositionAndDetachThreshold
-        static const u32 KU_DRIVEN_POINT_STRIDE     = 32;    // sizeof(IKDrivenPointSpec)
+        static const u32 KU_DRIVEN_POINT_STRIDE_BRNSTREAMEDDEFORMATIONSPEC     = 32;    // sizeof(IKDrivenPointSpec)
         static const u32 KU_LOCATOR_STRIDE          = 80;    // sizeof(LocatorPointSpec)
         static const u32 KU_LOCATOR_IKPART_OFFSET   = 68;    // LocatorPointSpec::miIkPartIndex
 
         // Deformation-sensor stride / fields (matches SensorSpec; the COM/AABB code uses these).
-        static const u32 KU_SENSOR_STRIDE           = 64;    // sizeof(SensorSpec)
+        static const u32 KU_SENSOR_STRIDE_BRNSTREAMEDDEFORMATIONSPEC           = 64;    // sizeof(SensorSpec)
         static const u32 KU_SENSOR_RADIUS_OFFSET    = 40;    // SensorSpec::mfRadius
 
         // The epsilon TransformToNewCOMSpace compares |oldCOM - newCOM|^2 against to skip a no-op
@@ -144,7 +144,7 @@ namespace Deformation
         CGS_ASSERT(liIndex < miNumberOfTagPoints, "liIndex < miNumberOfTagPoints");
         CGS_ASSERT(liIndex >= 0, "liIndex >= 0");
         const char* lpBase = reinterpret_cast<const char*>(maTagPointData.Get());
-        return reinterpret_cast<const TagPointSpec*>(lpBase + KU_TAG_POINT_STRIDE * liIndex);
+        return reinterpret_cast<const TagPointSpec*>(lpBase + KU_TAG_POINT_STRIDE_BRNSTREAMEDDEFORMATIONSPEC * liIndex);
     }
 
     const IKDrivenPointSpec* StreamedDeformationSpec::GetDrivenPointSpec(s32 liIndex) const
@@ -152,7 +152,7 @@ namespace Deformation
         CGS_ASSERT(liIndex < miNumberOfDrivenPoints, "liIndex < miNumberOfDrivenPoints");
         CGS_ASSERT(liIndex >= 0, "liIndex >= 0");
         const char* lpBase = reinterpret_cast<const char*>(maDrivenPointData.Get());
-        return reinterpret_cast<const IKDrivenPointSpec*>(lpBase + KU_DRIVEN_POINT_STRIDE * liIndex);
+        return reinterpret_cast<const IKDrivenPointSpec*>(lpBase + KU_DRIVEN_POINT_STRIDE_BRNSTREAMEDDEFORMATIONSPEC * liIndex);
     }
 
     // ⭐ ADDED 2026-08-14 (deformation-mount wave). Checked per-sensor spec accessor (DWARF
@@ -193,7 +193,7 @@ namespace Deformation
     ETagPointType LocatorPointSpecList::GetLocatorTy(u32 luTag) const
     {
         CGS_ASSERT_AT(luTag < muNumLocators,
-            "luTag < muNumLocators", KAC_ARTIST_ASSERT_FILE, 94 /* ARTIST 0x82704960 */);   // BrnStreamedDeformationSpec.h:94
+            "luTag < muNumLocators", KAC_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_FILE, 94 /* ARTIST 0x82704960 */);   // BrnStreamedDeformationSpec.h:94
         return mpaLocatorPoints[luTag].meTagPointType;
     }
 
@@ -203,7 +203,7 @@ namespace Deformation
     const Matrix44Affine* LocatorPointSpecList::GetLocatorXf(u32 luTag) const
     {
         CGS_ASSERT_AT(luTag < muNumLocators,
-            "luTag < muNumLocators", KAC_ARTIST_ASSERT_FILE, 98 /* ARTIST 0x825B3210 */);   // BrnStreamedDeformationSpec.h:98
+            "luTag < muNumLocators", KAC_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_FILE, 98 /* ARTIST 0x825B3210 */);   // BrnStreamedDeformationSpec.h:98
         return &mpaLocatorPoints[luTag].mLocatorMatrix;
     }
 
@@ -299,7 +299,7 @@ namespace Deformation
                 do
                 {
                     f32* lpPos = reinterpret_cast<f32*>(
-                        lpTagBase + KU_TAG_POINT_STRIDE * liIndex + KU_TAG_POINT_POS_OFFSET);
+                        lpTagBase + KU_TAG_POINT_STRIDE_BRNSTREAMEDDEFORMATIONSPEC * liIndex + KU_TAG_POINT_POS_OFFSET);
                     lpPos[0] += lDelta.mV.v[0];
                     lpPos[1] += lDelta.mV.v[1];
                     lpPos[2] += lDelta.mV.v[2];
@@ -316,7 +316,7 @@ namespace Deformation
                 char* lpDrivenBase = reinterpret_cast<char*>(maDrivenPointData.Get());
                 do
                 {
-                    f32* lpPos = reinterpret_cast<f32*>(lpDrivenBase + KU_DRIVEN_POINT_STRIDE * liIndex);
+                    f32* lpPos = reinterpret_cast<f32*>(lpDrivenBase + KU_DRIVEN_POINT_STRIDE_BRNSTREAMEDDEFORMATIONSPEC * liIndex);
                     lpPos[0] += lDelta.mV.v[0];
                     lpPos[1] += lDelta.mV.v[1];
                     lpPos[2] += lDelta.mV.v[2];

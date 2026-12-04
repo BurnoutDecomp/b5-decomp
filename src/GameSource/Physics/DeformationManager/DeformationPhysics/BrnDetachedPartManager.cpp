@@ -90,8 +90,8 @@ namespace Deformation
     // a rigid-body update event to the part pool ONLY when the updated body's EntityId owner is
     // one of these two -- i.e. the body is a deformable car/traffic part, not some other rigid
     // body that shares the sim queue.
-    static const u32 KU_OWNER_RACECAR_DEFORMABLE_PART = 6;  // BrnWorld::E_ENTITYTYPE_RACECAR_DEFORMABLE_PART
-    static const u32 KU_OWNER_TRAFFIC_DEFORMABLE_PART = 7;  // BrnWorld::E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART
+    static const u32 KU_OWNER_RACECAR_DEFORMABLE_PART_BRNDETACHEDPARTMANAGER = 6;  // BrnWorld::E_ENTITYTYPE_RACECAR_DEFORMABLE_PART
+    static const u32 KU_OWNER_TRAFFIC_DEFORMABLE_PART_BRNDETACHEDPARTMANAGER = 7;  // BrnWorld::E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART
 
     // ⛔ RETIRED 2026-08-27 (detach-2 wave): `KU_EVENT_OWNER_BYTE_OFFSET = 4` and its banner are
     // GONE, not corrected in place, because the banner asserted an X360 attestation the asm does not
@@ -303,8 +303,8 @@ namespace Deformation
             // banner carries the two attested readings of this handle).
             const u8 lu8Owner = static_cast<u8>(lUpdatedBodyEvent.mID >> 56);
 
-            if (lu8Owner == KU_OWNER_RACECAR_DEFORMABLE_PART
-                || lu8Owner == KU_OWNER_TRAFFIC_DEFORMABLE_PART)
+            if (lu8Owner == KU_OWNER_RACECAR_DEFORMABLE_PART_BRNDETACHEDPARTMANAGER
+                || lu8Owner == KU_OWNER_TRAFFIC_DEFORMABLE_PART_BRNDETACHEDPARTMANAGER)
             {
                 // Forward to the pool (re-spelled to the deformation-side OutUpdateRigidBody the
                 // pool's UpdatePart is declared over -- the same underlying event).

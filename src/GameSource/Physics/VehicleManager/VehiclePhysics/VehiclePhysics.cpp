@@ -2661,7 +2661,7 @@ namespace Vehicle
     //   0.017453292 degrees-to-radians factor.
     void VehiclePhysics::ApplyBoostKickForce(VecFloat lvfTimeStep)
     {
-        static const f32 KF_DEG_TO_RAD         = 0.017453292f;   // flt_8208F5F4 (deg->rad, findings)
+        static const f32 KF_DEG_TO_RAD_VEHICLEPHYSICS         = 0.017453292f;   // flt_8208F5F4 (deg->rad, findings)
         static const f32 KF_KICK_TIMER_SEED    = 0.0f;           // flt_82001CC0 (image: 0x00000000)
 
         Vector4& lrBoost = mvSideForceMag_TimeBoosting_TimeSinceLastBoostKick_CurrentBoostKickTime;
@@ -2687,7 +2687,7 @@ namespace Vehicle
             // 0x825D3360 `bl XMVectorSin` @0x821F05E0 (out of line; NOT the SinCos inline: the two differ on
             // about 7% of angles). kfMaxWheelieAngle is a code static (0x41300000 = 11.0; only the dev debug
             // slider writes it), and at 11 deg XMVectorSin and std::sin give the same bits, 0x3E43636F.
-            const f32 lfWheelieSin = XboxMath::XMVectorSin(gfMaxWheelieAngle * KF_DEG_TO_RAD);
+            const f32 lfWheelieSin = XboxMath::XMVectorSin(gfMaxWheelieAngle * KF_DEG_TO_RAD_VEHICLEPHYSICS);
 
             // Pitch = dot(forward axis, the copied contact normal).
             const f32 lfPitch =
@@ -2846,7 +2846,7 @@ namespace Vehicle
     //  * unk_82FB9ED0 <- flt_82004A20 = 10.0f   (static-init splat @0x82C5C9B0)
     //    Both are still exit limits, but on DIFFERENT quantities than the committed names claimed --
     //    see UpdateDriftState below, whose guards were rebuilt from the asm this wave.
-    static const f32  KF_MPS_TO_MPH                = 2.2369363f;   // flt_830180B0 = 1/flt_82F31928
+    static const f32  KF_MPS_TO_MPH_VEHICLEPHYSICS                = 2.2369363f;   // flt_830180B0 = 1/flt_82F31928
     static const f32  KF_DRIFT_HANDBRAKE_ON_LIMIT  = 0.15f;        // unk_82FB8AC0 (splat)
     static const f32  KF_DRIFT_SPEED_EXIT_LIMIT    = 10.0f;        // unk_82FB9ED0 (splat), MPH
     // unk_82FB80F0 = 90.0. Its initialiser is NOT the splat idiom -- sub_82C5BE28 calls
@@ -2859,7 +2859,7 @@ namespace Vehicle
     static const f32  KF_HANDBRAKE_ONTIME_RELEASE  = 0.275f;         // unk_82FB8B00 <- flt_8209D720 (splat)
     static const f32  KF_HANDBRAKE_STOPPED_EPSILON = 1.1920928955078125e-07f; // stru_8208F620 lane 0 == FLT_EPSILON (UpdateHandBrake's "car has stopped" release arm, 0x825CFB0C)
     static const f32  KF_RAD_TO_DEG                = 57.29578f;     // inline literal (asm 57.29578)
-    static const f32  KF_DEG_TO_RAD                = 0.017453292f;  // inline literal (deg->rad)
+    static const f32  KF_DEG_TO_RAD_VEHICLEPHYSICS                = 0.017453292f;  // inline literal (deg->rad)
     static const f32  KF_QUARTIC_STIFFEN           = 1.25f;         // inline literal (s^4 * 1.25)
 
     // @0x825D4028  VehiclePhysics::GetSteeringAngle  (virtual)
@@ -2955,7 +2955,7 @@ namespace Vehicle
         const f32 lfSteeringMagnitude =
             std::fabs(mvSteeringAngle_Steering_PrevSteering_DriftGasLetOffAmount.mV.y);
         const f32 lfMaxAngle =
-            mpAttribs->mSteeringAttribs.mvMaxAngle_StraightReactionBias.mV.x * KF_DEG_TO_RAD;
+            mpAttribs->mSteeringAttribs.mvMaxAngle_StraightReactionBias.mV.x * KF_DEG_TO_RAD_VEHICLEPHYSICS;
         f32 lfResult = std::min(
             lfVelocityAngle * lfSteeringMagnitude * KF_DRIFT_STEERING_ANGLE_SCALE,
             lfMaxAngle);
@@ -3356,7 +3356,7 @@ namespace Vehicle
         if (!mbAllWheelsHaveTraction)          return;   // 0x825FA490 (0x135B, beq -> return)
 
         // 0x825FA49C-4C8: fast enough for THIS car to drift. mfSpeedMPH is the splatted body speed
-        // (+0x6C0); mDriftAttribs.mvMinSpeedForDrift_SteeringDriftScaleFactor_CounterSteeringDriftScaleFactor_BaseCounterSteeringDriftScaleFactor.x is the per-car minimum, in the same unit -- see the KF_MPS_TO_MPH
+        // (+0x6C0); mDriftAttribs.mvMinSpeedForDrift_SteeringDriftScaleFactor_CounterSteeringDriftScaleFactor_BaseCounterSteeringDriftScaleFactor.x is the per-car minimum, in the same unit -- see the KF_MPS_TO_MPH_VEHICLEPHYSICS
         // note above, where UpdateDriftState's exit guard compares the same lane the other way round.
         if (!(mfSpeedMPH.mV.x > mpAttribs->mDriftAttribs.mvMinSpeedForDrift_SteeringDriftScaleFactor_CounterSteeringDriftScaleFactor_BaseCounterSteeringDriftScaleFactor.mV.x)) return;
 
@@ -3397,7 +3397,7 @@ namespace Vehicle
             mvSteeringAngle_Steering_PrevSteering_DriftGasLetOffAmount.mV.x =
                 mvSteeringAngle_Steering_PrevSteering_DriftGasLetOffAmount.mV.y
                 * -mvLatDriftForceFactor_DriftPushTime_MaxSteeringAngle_CurrentDriftAngle.mV.z
-                * KF_DRIFT_ENTRY_STEER_ANGLE_SCALE * KF_DEG_TO_RAD;
+                * KF_DRIFT_ENTRY_STEER_ANGLE_SCALE * KF_DEG_TO_RAD_VEHICLEPHYSICS;
 
             // 0x825FA604-620: EnterDrift(controls, speed, mpAttribs[+0x170].w)
             EnterDrift(lpControls, lfSpeedMPS, mpAttribs->mDriftAttribs.mvDriftAngularDamping_MaxDriftAngle_CounterSteerTorqueScaleFactor_DriftPushTime.mV.w);
@@ -3456,7 +3456,7 @@ namespace Vehicle
     //     3. 0x8261F7C0  TimeInDriftWithStaticFriction (+0x1080 .y) = allAdhesive ? t + dt : 0
     //     4. 0x8261F844  TimeDrifting (+0x1010 .z) > 1.0f && (3) > 0.0625f
     //     5. 0x8261F890  mi8NumWorldCollisions > 0 ; miNumCollisions > 0
-    //     6. 0x8261F8AC  mDriftAttribs.mvMinSpeedForDrift_SteeringDriftScaleFactor_CounterSteeringDriftScaleFactor_BaseCounterSteeringDriftScaleFactor.x > lfSpeedMPS * KF_MPS_TO_MPH
+    //     6. 0x8261F8AC  mDriftAttribs.mvMinSpeedForDrift_SteeringDriftScaleFactor_CounterSteeringDriftScaleFactor_BaseCounterSteeringDriftScaleFactor.x > lfSpeedMPS * KF_MPS_TO_MPH_VEHICLEPHYSICS
     //     7. 0x8261F900  TimeWithoutTraction (+0x1060 .z) > 1.0f       (ungated)
     //     8. 0x8261F94C  !mAboveGroundTestResult.mbValid
     //     9. 0x8261F958  10.0f > mfSpeedMPH                            (unk_82FB9ED0)
@@ -3529,9 +3529,9 @@ namespace Vehicle
         if (miNumCollisions       > 0) { ExitDrift(); return; }
 
         // 6. below the per-car minimum drift speed. mDriftAttribs.mvMinSpeedForDrift_SteeringDriftScaleFactor_CounterSteeringDriftScaleFactor_BaseCounterSteeringDriftScaleFactor.x is in MPH, the parameter is in
-        //    m/s -- see the KF_MPS_TO_MPH note. This is the same lane, same threshold and same unit
+        //    m/s -- see the KF_MPS_TO_MPH_VEHICLEPHYSICS note. This is the same lane, same threshold and same unit
         //    that CheckForEnteringDrift tests the other way round to allow entry.
-        if (mpAttribs->mDriftAttribs.mvMinSpeedForDrift_SteeringDriftScaleFactor_CounterSteeringDriftScaleFactor_BaseCounterSteeringDriftScaleFactor.mV.x > lfSpeedMPS * KF_MPS_TO_MPH)
+        if (mpAttribs->mDriftAttribs.mvMinSpeedForDrift_SteeringDriftScaleFactor_CounterSteeringDriftScaleFactor_BaseCounterSteeringDriftScaleFactor.mV.x > lfSpeedMPS * KF_MPS_TO_MPH_VEHICLEPHYSICS)
         { ExitDrift(); return; }
 
         // 7. off the ground too long (lane .z, and NOT gated on the handbrake).
@@ -5913,7 +5913,7 @@ namespace Vehicle
     //     lfs f0, 0x1C98(0x8200)  == flt_82001C98 == 1.0        (image-read)
     //     lfs f13, 0x1928(0x82F3) == flt_82F31928 == 0.44703999 (image-read, the MPH->MPS constant)
     //     fdivs f0, f0, f13 ; stfs f0, 0x830180B0
-    //   i.e. 1.0 / 0.44703999 == 2.2369363 == KF_MPS_TO_MPH. The value the body uses was right;
+    //   i.e. 1.0 / 0.44703999 == 2.2369363 == KF_MPS_TO_MPH_VEHICLEPHYSICS. The value the body uses was right;
     //   it is now DERIVED instead of inferred, and the same 0x82F31928 is the third independent
     //   confirmation of the MPH<->MPS pair this campaign has banked.
     void VehiclePhysics::SetCrashing()
@@ -5937,7 +5937,7 @@ namespace Vehicle
 
     // Snapshot the current speed in MPH into the first crash-state lane.
     mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.mV.x =
-        mNormLinearVelocityMag.mV.w * KF_MPS_TO_MPH;
+        mNormLinearVelocityMag.mV.w * KF_MPS_TO_MPH_VEHICLEPHYSICS;
 
     // second +0x1040 write, AFTER the base-class chain (0x825FD158-160): mask4 -> .y = TimeBoosting = 0.
     mvSideForceMag_TimeBoosting_TimeSinceLastBoostKick_CurrentBoostKickTime.mV.y = 0.0f; // +0x1040 mask4 -> .y
@@ -7679,7 +7679,7 @@ namespace Vehicle
     //   0x826381BC  [copy.mbIsSteeringWheel] ModifyControlsForSteeringWheelInput(copy)
     //   0x826381C8  ModifyControlsForDrift(copy)
     //   0x82638204  mfSpeedMPH (+0x6C0)   = splat(dot3(mLinearVelocity, mTransform.zAxis)
-    //                                        * KF_MPS_TO_MPH @0x8208F820 == 2.2369363)
+    //                                        * KF_MPS_TO_MPH_VEHICLEPHYSICS @0x8208F820 == 2.2369363)
     //   0x82638234  mfMass (+0xE0, base)  = splat(attribs Mass lane .x)  -- refreshed per frame
     //   0x82638238  UpdateInAirStats(f1 = dt.x)
     //   0x82638248  mEngine.mbAllowToChangeUpGear = mbAllowToChangeDownGear = !mbHasAir
@@ -8279,7 +8279,7 @@ namespace Vehicle
         {
             const VecFloat lAggregateValue(lfMPH);
             mfSpeedMPH = lAggregateValue;
-        } }   // splat, KF_MPS_TO_MPH
+        } }   // splat, KF_MPS_TO_MPH_VEHICLEPHYSICS
         mbCrashedThisFrame = false;                              // stb 0 -> +0x713
 
         // ----- the start-line velocity re-seat (asm 0x826391E8..0x82639250) -----
@@ -8376,7 +8376,7 @@ namespace Vehicle
     void VehiclePhysics::UpdateSteering(f32 lfSteering, f32 lfGas, VecFloat lvfTimeStep,
                                         bool lbIsSteeringWheel)
     {
-        static const f32 KF_DEG_TO_RAD        = 0.01745329238474369f;    // flt_8208F5F4
+        static const f32 KF_DEG_TO_RAD_VEHICLEPHYSICS        = 0.01745329238474369f;    // flt_8208F5F4
         static const f32 KF_RAD_TO_DEG        = 57.295780181884766f;     // flt_8208F5F8
         static const f32 KF_HALF_DEG_RAD      = 0.5f * 0.01745329238474369f; // unk_82FB9090
         static const f32 KF_REVERSE_SPEED     = -5.0f;                   // flt_82094774
@@ -8388,7 +8388,7 @@ namespace Vehicle
 
         const VehicleAttribs::SteeringAttribs& lrSteer = mpAttribs->mSteeringAttribs;
         const f32 lfAttribMaxAngleDeg = lrSteer.mvMaxAngle_StraightReactionBias.mV.x;
-        const f32 lfAttribMaxAngleRad = lfAttribMaxAngleDeg * KF_DEG_TO_RAD;
+        const f32 lfAttribMaxAngleRad = lfAttribMaxAngleDeg * KF_DEG_TO_RAD_VEHICLEPHYSICS;
 
         Vector4& lrReg = mvSteeringAngle_Steering_PrevSteering_DriftGasLetOffAmount;   // +0xFE0
 
@@ -8415,7 +8415,7 @@ namespace Vehicle
         const f32 lfSideSpeed   = vpu::Dot(mLinearVelocity, mTransform.xAxis);
         const f32 lfCurrentRad  =
             mvLatDriftForceFactor_DriftPushTime_MaxSteeringAngle_CurrentDriftAngle.mV.z
-            * KF_DEG_TO_RAD;
+            * KF_DEG_TO_RAD_VEHICLEPHYSICS;
 
         f32 lfDriftSteerScale = 1.0f;
         if (mu8DriftState != 0)
@@ -8511,14 +8511,14 @@ namespace Vehicle
             if (lfWheel >  1.0f) lfWheel =  1.0f;
             lrReg.mV.y = lfWheel;                           // Steering, clamped [-1,1]
 
-            lrReg.mV.x = lfWheel * -(KF_ANGLE_OVERSTEER * lfMaxSteerDeg * KF_DEG_TO_RAD);
+            lrReg.mV.x = lfWheel * -(KF_ANGLE_OVERSTEER * lfMaxSteerDeg * KF_DEG_TO_RAD_VEHICLEPHYSICS);
         }
         else
         {
             // --- the WHEEL path: direct drive ---
             lrReg.mV.y = lfSteering;
 
-            const f32 lfLimitRad = KF_ANGLE_OVERSTEER * lfMaxSteerDeg * KF_DEG_TO_RAD;
+            const f32 lfLimitRad = KF_ANGLE_OVERSTEER * lfMaxSteerDeg * KF_DEG_TO_RAD_VEHICLEPHYSICS;
             f32 lfAngle = lfAttribMaxAngleDeg * lrReg.mV.y;   // +0xF0.x * Steering
             if (lfAngle < -lfLimitRad) lfAngle = -lfLimitRad;
             if (lfAngle >  lfLimitRad) lfAngle =  lfLimitRad;

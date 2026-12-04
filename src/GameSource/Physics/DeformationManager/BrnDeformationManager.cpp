@@ -1352,8 +1352,8 @@ namespace Deformation
         const u32 KU_MAX_TOTAL_TRAFFIC     = 0x258;  // BrnTraffic::KU_MAX_TOTAL_TRAFFIC (600)
 
         // The two contact-BRIDGE owner sets and pool bounds (the bodies' own assert strings).
-        const u32 KU_OWNER_RACECAR_DEFORMABLE_PART = 6;   // BrnWorld::E_ENTITYTYPE_RACECAR_DEFORMABLE_PART
-        const u32 KU_OWNER_TRAFFIC_DEFORMABLE_PART = 7;   // BrnWorld::E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART
+        const u32 KU_OWNER_RACECAR_DEFORMABLE_PART_BRNDEFORMATIONMANAGER = 6;   // BrnWorld::E_ENTITYTYPE_RACECAR_DEFORMABLE_PART
+        const u32 KU_OWNER_TRAFFIC_DEFORMABLE_PART_BRNDEFORMATIONMANAGER = 7;   // BrnWorld::E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART
         const u32 KU_OWNER_DETACHED_RACECAR_WHEEL  = 9;   // BrnWorld::E_ENTITYTYPE_DETACHED_RACECAR_WHEEL
         const u32 KU_OWNER_DETACHED_TRAFFIC_WHEEL  = 10;  // BrnWorld::E_ENTITYTYPE_DETACHED_TRAFFIC_WHEEL
 
@@ -1724,8 +1724,8 @@ namespace Deformation
             lAddContactEvent.mRestitution     = KF_PART_CAR_RESTITUTION;
 
             const u32 luOwnerA = GetVolumeInstanceOwner(lContact.muVolumeInstanceIdA);
-            CGS_ASSERT_AT(luOwnerA == KU_OWNER_RACECAR_DEFORMABLE_PART
-                           || luOwnerA == KU_OWNER_TRAFFIC_DEFORMABLE_PART,
+            CGS_ASSERT_AT(luOwnerA == KU_OWNER_RACECAR_DEFORMABLE_PART_BRNDEFORMATIONMANAGER
+                           || luOwnerA == KU_OWNER_TRAFFIC_DEFORMABLE_PART_BRNDEFORMATIONMANAGER,
                        "lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR_DEFORMABLE_PART || "
                        "lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2366);   // :2366
 

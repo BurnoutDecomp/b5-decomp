@@ -72,7 +72,7 @@
 #include <cmath>     // sqrtf / fabsf
 #include <cstddef>   // std::ptrdiff_t (the memo identity)
 #define CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnVehicleManager.cpp"
-static const char KAC_ARTIST_ASSERT_FILE[] =
+static const char KAC_ARTIST_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT_FILE[] =
     "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnVehicleManager.cpp";
 
 namespace BrnPhysics
@@ -100,7 +100,7 @@ namespace
     const f32 KF_RACECAR_IMPACT_ANGULAR_DAMPING = 0.0f;
 
     // flt_82002138 -- the shared "is this normal unit length" tolerance.
-    const f32 KF_UNIT_NORMAL_TOLERANCE = 0.00999999978f;
+    const f32 KF_UNIT_NORMAL_TOLERANCE_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT = 0.00999999978f;
 
     // flt_82001C98 -- SetTrafficVehicleChecked's own re-check window is one second.
     const f32 KF_CHECK_NOTIFY_WINDOW_SECONDS = 1.0f;
@@ -117,17 +117,17 @@ namespace
     {
         return lrV * lfS;
     }
-    inline bool IsUnitLength(const Vector3& lrV)
+    inline bool IsUnitLength_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT(const Vector3& lrV)
     {
         const f32 lfLengthSq = Dot3(lrV, lrV);
         const f32 lfLength   = (lfLengthSq == 0.0f) ? 0.0f : lfLengthSq / sqrtf(lfLengthSq);
-        return !(fabsf(lfLength - 1.0f) > KF_UNIT_NORMAL_TOLERANCE);
+        return !(fabsf(lfLength - 1.0f) > KF_UNIT_NORMAL_TOLERANCE_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT);
     }
-    inline u32 EntityWordOf(const CgsSceneManager::VolumeInstanceId& lrId)
+    inline u32 EntityWordOf_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT(const CgsSceneManager::VolumeInstanceId& lrId)
     {
         return static_cast<u32>(lrId.muId >> 32);
     }
-    inline u16 EntityIndexOfWord(u32 luEntityWord)
+    inline u16 EntityIndexOfWord_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT(u32 luEntityWord)
     {
         return static_cast<u16>((luEntityWord >> 10) & 0x3FFFu);
     }
@@ -302,14 +302,14 @@ bool VehicleManager::PredictCarCarIntersection(const SimpleVehiclePhysics* lpBod
 
     if (luBodyA == muCachedCarASlot && luBodyB == muCachedCarBSlot)
     {
-        CGS_ASSERT(IsUnitLength(mCachedCarCarPredictionNormal),
+        CGS_ASSERT(IsUnitLength_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT(mCachedCarCarPredictionNormal),
                    "Bad cached normal in PredictCarCarIntersection: ");          // :0x1835
 
         return mbCachedCarCarPredictionResult;
     }
     if (luBodyA == muCachedCarBSlot && luBodyB == muCachedCarASlot)
     {
-        CGS_ASSERT(IsUnitLength(mCachedCarCarPredictionNormal),
+        CGS_ASSERT(IsUnitLength_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT(mCachedCarCarPredictionNormal),
                    "Bad cached normal in PredictCarCarIntersection: ");          // :0x183C
 
         return mbCachedCarCarPredictionResult;
@@ -336,7 +336,7 @@ bool VehicleManager::PredictCarCarIntersection(const SimpleVehiclePhysics* lpBod
     }
 
     mCachedCarCarPredictionNormal = lResult.normal;
-    CGS_ASSERT(IsUnitLength(mCachedCarCarPredictionNormal),
+    CGS_ASSERT(IsUnitLength_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT(mCachedCarCarPredictionNormal),
                "Bad calculated normal in PredictCarCarIntersection: ");          // :0x18A8
     mbCachedCarCarPredictionResult = true;
 
@@ -378,7 +378,7 @@ void VehicleManager::DecideOutcomeOfRaceCarTrafficContact(u16 luActiveRaceCarInd
     (void)lPointOnRaceCar;    // accepted, never read by the console body
     (void)lPointOnTraffic;
 
-    CGS_ASSERT(IsUnitLength(lContactNormal),
+    CGS_ASSERT(IsUnitLength_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT(lContactNormal),
                "Bad normal in DecideOutcomeOfRaceCarTrafficContact: ");
     CGS_ASSERT_AT(lpxOutResponseFlags != 0, "lpxOutResponseFlags != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 8079);
 
@@ -392,7 +392,7 @@ void VehicleManager::DecideOutcomeOfRaceCarTrafficContact(u16 luActiveRaceCarInd
     const CgsSceneManager::EntityId lGlobalTrafficID =
         mPhysicalTrafficManager.GetGlobalTrafficEntityId(lu16TrafficCarIndex);
     const bool lbTrafficIsTrailer =
-        (BrnTraffic::GetVehicleSpecies(EntityIndexOfWord(static_cast<u32>(lGlobalTrafficID)))
+        (BrnTraffic::GetVehicleSpecies(EntityIndexOfWord_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT(static_cast<u32>(lGlobalTrafficID)))
              == BrnTraffic::Vehicle::E_SPECIES_TRAILER);
 
     RaceCarPhysics* const lpRaceCarPhysics = &maRaceCarVehicles[luActiveRaceCarIndex];
@@ -531,16 +531,16 @@ void VehicleManager::HandleRaceCarTrafficCarPotentialContact(
     // 0x8263FA98: when volume A is the TRAFFIC vehicle the whole record is mirrored so that A is
     // always the race car -- exactly PotentialContact::SwapEntityOrder (the three vector swaps,
     // the id/tag/index swaps and the sign-flipped normal, all inline in the console).
-    if ((EntityWordOf(lContact.muVolumeInstanceIdA) >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE))
+    if ((EntityWordOf_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT(lContact.muVolumeInstanceIdA) >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE))
         lContact.SwapEntityOrder();
 
     const Vector3 lPointOnRaceCar = lContact.mPointOnA;   // v125
     const Vector3 lPointOnTraffic = lContact.mPointOnB;   // v127
     const Vector3 lContactNormal  = lContact.mNormal;     // v126
 
-    const u32 luRaceCarGlobalWord = EntityWordOf(lContact.muVolumeInstanceIdA);
-    const u32 luTrafficGlobalWord = EntityWordOf(lContact.muVolumeInstanceIdB);
-    const u16 lu16TrafficGlobalIndex = EntityIndexOfWord(luTrafficGlobalWord);
+    const u32 luRaceCarGlobalWord = EntityWordOf_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT(lContact.muVolumeInstanceIdA);
+    const u32 luTrafficGlobalWord = EntityWordOf_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT(lContact.muVolumeInstanceIdB);
+    const u16 lu16TrafficGlobalIndex = EntityIndexOfWord_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT(luTrafficGlobalWord);
 
     // 0x8263FB98: the traffic car must currently HAVE a physical body. This is the inlined
     // GetTrafficPhysicsEntityIDFromGlobalEntityID_Safe (its own h:944 bound assert included);
@@ -555,7 +555,7 @@ void VehicleManager::HandleRaceCarTrafficCarPotentialContact(
         GetPhysicsEntityIDFromGlobalEntityID(CgsSceneManager::EntityId(luRaceCarGlobalWord));
 
     const u16 lu16RaceCarIndex = static_cast<u16>((static_cast<u32>(lRaceCarPhysicsID) >> 10) & 0x3FFFu);
-    const u16 lu16TrafficIndex = EntityIndexOfWord(static_cast<u32>(lTrafficPhysicsID));
+    const u16 lu16TrafficIndex = EntityIndexOfWord_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT(static_cast<u32>(lTrafficPhysicsID));
 
     RaceCarPhysics* const lpRaceCarPhysics = &maRaceCarVehicles[lu16RaceCarIndex];
     PhysicalTrafficVehicle* const lpTrafficVehicle =
@@ -706,7 +706,7 @@ void VehicleManager::HandleRaceCarTrafficCarPotentialContact(
             // f32 and therefore places the same four one register lower (r6/r7/r8/r9).
             InstantTakedown(lVictimID, lAggressorID,
                             lContactNormal, lPointOnRaceCar,
-                            KF_UNIT_NORMAL_TOLERANCE,          // flt_82002138, shared with the unit test
+                            KF_UNIT_NORMAL_TOLERANCE_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT,          // flt_82002138, shared with the unit test
                             lpRequestOutputInterface,
                             lpManagerOutputInterface,
                             lpVehicleOutputInterface,
@@ -778,7 +778,7 @@ void VehicleManager::HandleRaceCarTrafficCarPotentialContact(
     // 0x826404AC: PLAYER ONLY. Both contact points must lie OUTSIDE the other car's deformable
     // box laterally AND beyond its front, in BOTH frames -- i.e. the two cars clipped corners
     // rather than met face on. When that holds the slow-motion suppression flag is latched.
-    if (EntityIndexOfWord(luRaceCarGlobalWord) == static_cast<u32>(mePlayerActiveRaceCarIndex))
+    if (EntityIndexOfWord_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT(luRaceCarGlobalWord) == static_cast<u32>(mePlayerActiveRaceCarIndex))
     {
         if (IsFrontCornerClip(*lpRaceCarPhysics, lPointOnTraffic)
             && IsFrontCornerClip(*lpTrafficBody, lPointOnRaceCar))
@@ -828,16 +828,16 @@ void VehicleManager::HandleCrashPredictionForRaceCarAndTrafficVehicle(
     BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface)
 {
     CGS_ASSERT_AT(lpContactPairAverager != 0,
-        "lpContactPairAverager", KAC_ARTIST_ASSERT_FILE, 9523 /* ARTIST 0x82640AF4 */);
+        "lpContactPairAverager", KAC_ARTIST_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT_FILE, 9523 /* ARTIST 0x82640AF4 */);
     CGS_ASSERT_AT(lpVehicleOutputInterface != 0,
-        "lpVehicleOutputInterface", KAC_ARTIST_ASSERT_FILE, 9524 /* ARTIST 0x82640B18 */);
+        "lpVehicleOutputInterface", KAC_ARTIST_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT_FILE, 9524 /* ARTIST 0x82640B18 */);
     CGS_ASSERT_AT(lpManagerOutputInterface != 0,
-        "lpVehicleManagerOutputInterface", KAC_ARTIST_ASSERT_FILE, 9525 /* ARTIST 0x82640B3C */);
+        "lpVehicleManagerOutputInterface", KAC_ARTIST_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT_FILE, 9525 /* ARTIST 0x82640B3C */);
 
     CGS_ASSERT_AT(lpRequestOutputInterface != 0,
-        "lpRequestOutputInterface", KAC_ARTIST_ASSERT_FILE, 9526 /* ARTIST 0x82640B60 */);
+        "lpRequestOutputInterface", KAC_ARTIST_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT_FILE, 9526 /* ARTIST 0x82640B60 */);
     CGS_ASSERT_AT(lpDeformationInterface != 0,
-        "lpDeformationInterface", KAC_ARTIST_ASSERT_FILE, 9527 /* ARTIST 0x82640B84 */);
+        "lpDeformationInterface", KAC_ARTIST_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT_FILE, 9527 /* ARTIST 0x82640B84 */);
 
     for (u32 luPair = 0; luPair < lpContactPairAverager->muContactPairCount; ++luPair)
     {

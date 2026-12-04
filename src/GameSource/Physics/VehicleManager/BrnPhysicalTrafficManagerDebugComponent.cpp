@@ -25,7 +25,7 @@ namespace Vehicle
 {
     namespace
     {
-        Vector3 MakeVector3FromLanes(float lfX, float lfY, float lfZ, float lfW)
+        Vector3 MakeVector3FromLanes_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT(float lfX, float lfY, float lfZ, float lfW)
         {
             Vector3 lResult;
             rw::math::vpu::VectorIntrinsic& lvValue = lResult.GetVector();
@@ -58,7 +58,7 @@ namespace Vehicle
         Vector3 ControlsScale(Vector3 lvValue, float lfScale)
         {
             lfScale = ControlsFlush(lfScale);
-            return MakeVector3FromLanes(ControlsFlush(ControlsFlush(lvValue.GetVector().x) * lfScale),
+            return MakeVector3FromLanes_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT(ControlsFlush(ControlsFlush(lvValue.GetVector().x) * lfScale),
                            ControlsFlush(ControlsFlush(lvValue.GetVector().y) * lfScale),
                            ControlsFlush(ControlsFlush(lvValue.GetVector().z) * lfScale),
                            ControlsFlush(ControlsFlush(lvValue.GetVector().w) * lfScale));
@@ -66,7 +66,7 @@ namespace Vehicle
 
         Vector3 ControlsScaleAdd(Vector3 lvValue, float lfScale, Vector3 lvBase)
         {
-            return MakeVector3FromLanes(ControlsMultiplyAdd(lvValue.GetVector().x, lfScale, lvBase.GetVector().x),
+            return MakeVector3FromLanes_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT(ControlsMultiplyAdd(lvValue.GetVector().x, lfScale, lvBase.GetVector().x),
                            ControlsMultiplyAdd(lvValue.GetVector().y, lfScale, lvBase.GetVector().y),
                            ControlsMultiplyAdd(lvValue.GetVector().z, lfScale, lvBase.GetVector().z),
                            ControlsMultiplyAdd(lvValue.GetVector().w, lfScale, lvBase.GetVector().w));
@@ -74,7 +74,7 @@ namespace Vehicle
 
         Vector3 ControlsAdd(Vector3 lvA, Vector3 lvB)
         {
-            return MakeVector3FromLanes(ControlsFlush(ControlsFlush(lvA.GetVector().x) + ControlsFlush(lvB.GetVector().x)),
+            return MakeVector3FromLanes_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT(ControlsFlush(ControlsFlush(lvA.GetVector().x) + ControlsFlush(lvB.GetVector().x)),
                            ControlsFlush(ControlsFlush(lvA.GetVector().y) + ControlsFlush(lvB.GetVector().y)),
                            ControlsFlush(ControlsFlush(lvA.GetVector().z) + ControlsFlush(lvB.GetVector().z)),
                            ControlsFlush(ControlsFlush(lvA.GetVector().w) + ControlsFlush(lvB.GetVector().w)));
@@ -82,7 +82,7 @@ namespace Vehicle
 
         Vector3 ControlsSubtract(Vector3 lvA, Vector3 lvB)
         {
-            return MakeVector3FromLanes(ControlsFlush(ControlsFlush(lvA.GetVector().x) - ControlsFlush(lvB.GetVector().x)),
+            return MakeVector3FromLanes_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT(ControlsFlush(ControlsFlush(lvA.GetVector().x) - ControlsFlush(lvB.GetVector().x)),
                            ControlsFlush(ControlsFlush(lvA.GetVector().y) - ControlsFlush(lvB.GetVector().y)),
                            ControlsFlush(ControlsFlush(lvA.GetVector().z) - ControlsFlush(lvB.GetVector().z)),
                            ControlsFlush(ControlsFlush(lvA.GetVector().w) - ControlsFlush(lvB.GetVector().w)));
@@ -98,7 +98,7 @@ namespace Vehicle
 
         Vector3 ConeCross(Vector3 lvA, Vector3 lvB)
         {
-            return MakeVector3FromLanes(
+            return MakeVector3FromLanes_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT(
                 ControlsNegativeMultiplySubtract(lvA.GetVector().z, lvB.GetVector().y, ControlsFlush(ControlsFlush(lvA.GetVector().y) * ControlsFlush(lvB.GetVector().z))),
                 ControlsNegativeMultiplySubtract(lvA.GetVector().x, lvB.GetVector().z, ControlsFlush(ControlsFlush(lvA.GetVector().z) * ControlsFlush(lvB.GetVector().x))),
                 ControlsNegativeMultiplySubtract(lvA.GetVector().y, lvB.GetVector().x, ControlsFlush(ControlsFlush(lvA.GetVector().x) * ControlsFlush(lvB.GetVector().y))),
@@ -107,7 +107,7 @@ namespace Vehicle
 
         Vector3 NormalizeConeBasis(Vector3 lvValue)
         {
-            const Vector3 lvFlushed = MakeVector3FromLanes(
+            const Vector3 lvFlushed = MakeVector3FromLanes_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT(
                 ControlsFlush(lvValue.GetVector().x), ControlsFlush(lvValue.GetVector().y),
                 ControlsFlush(lvValue.GetVector().z), ControlsFlush(lvValue.GetVector().w));
             const float lfLengthSquared = rw::math::vpu::SLerpDetail::Dot3(lvFlushed, lvFlushed);
@@ -144,9 +144,9 @@ namespace Vehicle
         const float lfAspect = ControlsFlush(
             rw::math::vpu::SLerpDetail::RefinedReciprocal(lvScreenSize.mV.x, 2) * ControlsFlush(lvScreenSize.mV.y));
         const Vector3 lvRight = ControlsScale(
-            MakeVector3FromLanes(lInverse.xAxis.GetVector().x, lInverse.xAxis.GetVector().y,
+            MakeVector3FromLanes_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT(lInverse.xAxis.GetVector().x, lInverse.xAxis.GetVector().y,
                                  lInverse.xAxis.GetVector().z, lInverse.xAxis.GetVector().w), lfAspect);
-        const Vector3 lvUp = MakeVector3FromLanes(lInverse.yAxis.GetVector().x, lInverse.yAxis.GetVector().y,
+        const Vector3 lvUp = MakeVector3FromLanes_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT(lInverse.yAxis.GetVector().x, lInverse.yAxis.GetVector().y,
                                                   lInverse.yAxis.GetVector().z, lInverse.yAxis.GetVector().w);
 
         rw::RGBA lBackground, lSteeringColour, lBrakeColour, lGasColour;
@@ -361,7 +361,7 @@ namespace Vehicle
 
         // 0x825EDBD4..0x825EDC40: vmsum3fp128, two rsqrt refinements,
         // then |impulse| = squaredLength * inverseLength, with vsel zero.
-        const Vector3 lvFlushedImpulse = MakeVector3FromLanes(
+        const Vector3 lvFlushedImpulse = MakeVector3FromLanes_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT(
             ControlsFlush(lImpulse.GetVector().x), ControlsFlush(lImpulse.GetVector().y),
             ControlsFlush(lImpulse.GetVector().z), ControlsFlush(lImpulse.GetVector().w));
         const f32 lfLengthSquared = rw::math::vpu::SLerpDetail::Dot3(lvFlushedImpulse, lvFlushedImpulse);
@@ -375,7 +375,7 @@ namespace Vehicle
         // 0x825EDD60/80 negates the NORMALIZED impulse via sign-bit XOR.
         // The Normalize itself has no zero guard after the visibility gate.
         const Vector3 lvNormalizedImpulse = ControlsScale(lImpulse, lfInverseLength);
-        const Vector3 lDirection = MakeVector3FromLanes(
+        const Vector3 lDirection = MakeVector3FromLanes_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT(
             -lvNormalizedImpulse.GetVector().x, -lvNormalizedImpulse.GetVector().y,
             -lvNormalizedImpulse.GetVector().z, -lvNormalizedImpulse.GetVector().w);
         const Vector3 lStart = ControlsScaleAdd(lVehicleTransform.zAxis, lpAirRam->mPosition.GetVector().z,

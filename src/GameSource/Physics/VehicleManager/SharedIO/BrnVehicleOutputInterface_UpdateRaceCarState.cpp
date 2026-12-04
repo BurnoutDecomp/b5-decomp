@@ -157,7 +157,7 @@ namespace
     // The console builds the point transform with the standard `vmaddfp` chain
     //     row0 * p.x + row1 * p.y + row2 * p.z + translation
     // (0x825ECE8C..0x825ECEB0). Written out as the same affine point transform.
-    inline Vector3 TransformPoint(const Matrix44Affine& lrTransform, const Vector3& lvPoint)
+    inline Vector3 TransformPoint_UPDATERACECARSTATE(const Matrix44Affine& lrTransform, const Vector3& lvPoint)
     {
         Vector3 lvResult;
         lvResult.X() = lrTransform.xAxis.X() * lvPoint.X() + lrTransform.yAxis.X() * lvPoint.Y()
@@ -171,7 +171,7 @@ namespace
     }
 
     // `vmsum3fp128 vD, vA, vB` -- the 3-lane dot product the crash-recovery test uses twice.
-    inline f32 Dot3(const Vector3& lvA, const Vector3& lvB)
+    inline f32 Dot3_BRNVEHICLEOUTPUTINTERFACEUPDATERACECARSTATE(const Vector3& lvA, const Vector3& lvB)
     {
         return lvA.X() * lvB.X() + lvA.Y() * lvB.Y() + lvA.Z() * lvB.Z();
     }
@@ -370,7 +370,7 @@ void VehicleOutputInterface::UpdateRaceCarState(s32 liRaceCarIndex,
         lrWheelLite.mRoadContact.mbLineTestIsValid       = lrWheel.mRoadContact.mbLineTestIsValid;
         // mbIsCloseToGround is deliberately NOT copied -- the console does not copy it (there is
         // no store to WheelLite+42 anywhere in this function). Reproduced as-is.
-        lrWheelLite.mRoadContact.mPosition = TransformPoint(
+        lrWheelLite.mRoadContact.mPosition = TransformPoint_UPDATERACECARSTATE(
             lPhysicsTransform,
             lrPhysics.GetLocalTractionPoint(static_cast<u8>(liWheel)));
     }
@@ -416,8 +416,8 @@ void VehicleOutputInterface::UpdateRaceCarState(s32 liRaceCarIndex,
         }
 
         // Roll and yaw rates about the car's own axes (the console computes both before branching).
-        const f32 lfRollRate = Dot3(lrState.mAngularVelocity, lPhysicsTransform.xAxis);
-        const f32 lfYawRate  = Dot3(lrState.mAngularVelocity, lPhysicsTransform.zAxis);
+        const f32 lfRollRate = Dot3_BRNVEHICLEOUTPUTINTERFACEUPDATERACECARSTATE(lrState.mAngularVelocity, lPhysicsTransform.xAxis);
+        const f32 lfYawRate  = Dot3_BRNVEHICLEOUTPUTINTERFACEUPDATERACECARSTATE(lrState.mAngularVelocity, lPhysicsTransform.zAxis);
 
         if (lbAllWheelsHaveTraction
             && lrState.mbIsDriveable

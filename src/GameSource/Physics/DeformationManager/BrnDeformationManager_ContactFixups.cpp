@@ -39,16 +39,16 @@ namespace Deformation
     {
         // Owner-byte selectors + pool bounds (duplicated from the home TU's anonymous
         // namespace -- file-scope constants, no ODR surface).
-        const u32 KU_OWNER_RACECAR                 = 1;
-        const u32 KU_OWNER_RACECAR_DEFORMABLE_PART = 6;
-        const u32 KU_OWNER_TRAFFIC_DEFORMABLE_PART = 7;
-        const u32 KU_OWNER_DETACHED_RACECAR_WHEEL  = 9;
-        const u32 KU_OWNER_DETACHED_TRAFFIC_WHEEL  = 10;
-        const u32 KU_MAX_DETACHED_PARTS  = 0x32; // 50
-        const u32 KU_MAX_DETACHED_WHEELS = 0x70; // 112
-        const s32 KI_MAX_DEFORMATION_MODELS = 28;
+        const u32 KU_OWNER_RACECAR_BRNDEFORMATIONMANAGERCONTACTFIXUPS                 = 1;
+        const u32 KU_OWNER_RACECAR_DEFORMABLE_PART_BRNDEFORMATIONMANAGERCONTACTFIXUPS = 6;
+        const u32 KU_OWNER_TRAFFIC_DEFORMABLE_PART_BRNDEFORMATIONMANAGERCONTACTFIXUPS = 7;
+        const u32 KU_OWNER_DETACHED_RACECAR_WHEEL_BRNDEFORMATIONMANAGERCONTACTFIXUPS  = 9;
+        const u32 KU_OWNER_DETACHED_TRAFFIC_WHEEL_BRNDEFORMATIONMANAGERCONTACTFIXUPS  = 10;
+        const u32 KU_MAX_DETACHED_PARTS_BRNDEFORMATIONMANAGERCONTACTFIXUPS  = 0x32; // 50
+        const u32 KU_MAX_DETACHED_WHEELS_BRNDEFORMATIONMANAGERCONTACTFIXUPS = 0x70; // 112
+        const s32 KI_MAX_DEFORMATION_MODELS_BRNDEFORMATIONMANAGERCONTACTFIXUPS = 28;
 
-        inline u32 GetVolumeInstanceOwner(const CgsSceneManager::VolumeInstanceId& lrId)
+        inline u32 GetVolumeInstanceOwner_BRNDEFORMATIONMANAGERCONTACTFIXUPS(const CgsSceneManager::VolumeInstanceId& lrId)
         {
             return static_cast<u32>(lrId.muId >> 56) & 0xFFu;
         }
@@ -93,8 +93,8 @@ namespace Deformation
         CGS_ASSERT_AT(lpPotContact->muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR,
                       "lpPotContact->muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR",
                       BRN_DEFORMATIONMANAGER_H_FILE, 590);
-        CGS_ASSERT_AT(lpPotContact->muPolyTagA < KU_MAX_DETACHED_PARTS,
-                      "lpPotContact->muPolyTagA < KU_MAX_DETACHED_PARTS",
+        CGS_ASSERT_AT(lpPotContact->muPolyTagA < KU_MAX_DETACHED_PARTS_BRNDEFORMATIONMANAGERCONTACTFIXUPS,
+                      "lpPotContact->muPolyTagA < KU_MAX_DETACHED_PARTS_BRNDEFORMATIONMANAGERCONTACTFIXUPS",
                       BRN_DEFORMATIONMANAGER_H_FILE, 592);
 
         // Re-key the contact only when the detached-part slot (poly tag A) and its owning model
@@ -135,8 +135,8 @@ namespace Deformation
         CGS_ASSERT_AT(lpPotContact->muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR,
                       "lpPotContact->muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR",
                       BRN_DEFORMATIONMANAGER_H_FILE, 623);
-        CGS_ASSERT_AT(lpPotContact->muPolyTagA < KU_MAX_DETACHED_WHEELS,
-                      "lpPotContact->muPolyTagA < KU_MAX_DETACHED_WHEELS",
+        CGS_ASSERT_AT(lpPotContact->muPolyTagA < KU_MAX_DETACHED_WHEELS_BRNDEFORMATIONMANAGERCONTACTFIXUPS,
+                      "lpPotContact->muPolyTagA < KU_MAX_DETACHED_WHEELS_BRNDEFORMATIONMANAGERCONTACTFIXUPS",
                       BRN_DEFORMATIONMANAGER_H_FILE, 625);
 
         // As FixupBodyPartVehicleContact, for a detached wheel (idA <- `ld 0x70(wheel)`).
