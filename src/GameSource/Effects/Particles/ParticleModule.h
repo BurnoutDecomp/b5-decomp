@@ -30,6 +30,9 @@
 #include "GameSource/Effects/Particles/Native/BrnSparkRenderer.h"          // SparkRenderer / SparkArray / SparkFrameDataSet (BY VALUE)
 #include "GameSource/Effects/Particles/BrnParticleModuleIO_EventTypes.h"   // the inter-thread event records + InterThreadEventQueue<16384> (BY VALUE)
 #include "GameSource/Effects/Props/PropCollisions.h"                     // BrnEffects::PropCollisions (mPropCollisions, BY VALUE)
+#include "GameShared/GameClasses/Core/CgsAssert.h"                              // CGS_ASSERT_AT (GetLionEffect, header-inline)
+// ARTIST bakes this header's path into GetLionEffect's assert.
+#define CGS_ARTIST_PARTICLEMODULE_H_FILE "d:\p4\b5_main\burnout\main\code\gamesource\effects\Particles/ParticleModule.h"
 
 namespace CgsMemory { class HeapMalloc; }   // GameShared/GameClasses/Memory/CgsHeapMalloc.h (fwd; avoids a cross-module include cycle)
 namespace renderengine { class Texture; }   // ParticleRenderData::mpEnvironmentMap (pointer-only)
@@ -818,6 +821,24 @@ namespace BrnParticle
         void* mpSparkSpawnBuffer;                      // +0x2B7B0 (178096)
 
     };
+
+    // DWARF ParticleModule.h:379 declares GetLionEffect and no .cpp dump defines it: it is header-inline, which is why
+    // ARTIST's out-of-line copy (0x82278380) asserts with this header's path and line 382 (0x82278384+0x24: li r5, 0x17e).
+    // The callers (the effect helpers, the state machines, the debug component) expand it.
+    inline LionEffect* ParticleModule::GetLionEffect(u32 luHandle)
+    {
+        const u32 luArrayIndex = luHandle & LionEffect::KU_HANDLE_INDEX_MASK;
+        CGS_ASSERT_AT(luArrayIndex < KU_MAX_PLAYING_EFFECTS,
+            "luArrayIndex < KU_MAX_PLAYING_EFFECTS",
+                CGS_ARTIST_PARTICLEMODULE_H_FILE, 382);
+
+        LionEffect* lpEffect = &maPlayingEffects[luArrayIndex];
+        if (lpEffect->muHandle != luHandle)
+        {
+            lpEffect = 0;
+        }
+        return lpEffect;
+    }
 
 }
 

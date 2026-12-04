@@ -78,32 +78,6 @@ void BoostManager::SetBoostStrategy(BoostStrategyId leStrategy)
     mpBoostStrategy->SetBoostEarningEnabled(mbBoostEarningEnabled);
 }
 
-// These manager wrappers are inlined at their ARTIST callers. The register and
-// slot traffic remains visible: HandlePrepareForModeAction @0x8230995C calls
-// BoostStrategy::OnModeStart with (mode, strategy-id == 2), while
-// HandleCarStatsUpdate @0x822A4774 stores both levels then dispatches slot 43.
-void BoostManager::OnModeStart(
-    BrnGameState::GameStateModuleIO::EGameModeType leGameModeType)
-{
-    mpBoostStrategy->OnModeStart(
-        leGameModeType, meBoostStrategy == E_BOOSTSTRATEGY_BURNOUT2);
-}
-
-void BoostManager::ApplyCarStats(s32 liCurrentCarBoostLevel,
-                                 s32 liCurrentPlayerBoostLevel)
-{
-    miCurrentCarBoostLevel = liCurrentCarBoostLevel;
-    miCurrentPlayerBoostLevel = liCurrentPlayerBoostLevel;
-    mpBoostStrategy->SetCarStatBoostLevel(
-        liCurrentCarBoostLevel, liCurrentPlayerBoostLevel);
-}
-
-void BoostManager::ApplyPreviousCarStats()
-{
-    mpBoostStrategy->SetCarStatBoostLevel(
-        miCurrentCarBoostLevel, miCurrentPlayerBoostLevel);
-}
-
 // Breaker @0x822A33B0: the selected virtual call precedes the manager store.
 void BoostManager::SetBoostEarningEnabled(bool lbEnabled)
 {

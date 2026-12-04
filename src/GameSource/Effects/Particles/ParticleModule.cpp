@@ -165,22 +165,6 @@ namespace BrnParticle
                              LionEffect::KU_HANDLE_VALID_MASK;
     }
 
-    LionEffect* ParticleModule::GetLionEffect(u32 luHandle)
-    {
-        const u32 luArrayIndex = luHandle & LionEffect::KU_HANDLE_INDEX_MASK;
-        CGS_ASSERT_AT(luArrayIndex < KU_MAX_PLAYING_EFFECTS,
-            "luArrayIndex < KU_MAX_PLAYING_EFFECTS",
-                "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\effects\\Particles/ParticleModule.h", 382 /* ARTIST 0x822783A8 */);
-
-
-        LionEffect* lpEffect = &maPlayingEffects[luArrayIndex];
-        if (lpEffect->muHandle != luHandle)
-        {
-            lpEffect = 0;
-        }
-        return lpEffect;
-    }
-
     // X360 0x8228A238. Stop a playing LION effect given its resolved slot. Three advisory
     // asserts (slot non-NULL, IN_USE set, KILL clear); then a slot still waiting on its
     // CREATE is simply re-Constructed (it never reached the dispatch thread), otherwise it

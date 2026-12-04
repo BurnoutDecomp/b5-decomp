@@ -101,7 +101,6 @@ namespace renderengine
             lpDest[1] = lValue.yAxis;
             lpDest[2] = lValue.zAxis;
             lpDest[3] = lValue.wAxis;
-            m_dest = lpDest + 4;
         }
 
         rw::math::vpu::Vector4* m_dest;

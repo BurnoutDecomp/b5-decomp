@@ -8,6 +8,7 @@
 
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Graphics/Dispatch/shadowingdevice.h"   // ImRendererBase::SetState(SamplerState*, u32) forwards to shadow::Device
 
 // ARTIST bakes this header's path into the inline accessors' asserts (GetPixelProgram :554, GetVertexProgram :570).
 #define CGS_ARTIST_CGSIMRENDERER_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Graphics/ImmediateMode/CgsImRenderer.h"
@@ -115,6 +116,17 @@ namespace CgsGraphics
     };
 
     const s8 KI8_MAX_PROGRAMS = 8;
+
+    // DWARF CgsImRenderer.h declares SetState(const SamplerState*, uint32_t) (:108) and no .cpp dump defines it: it is
+    // header-inline, which is why ARTIST's assert bakes this header's path with line 839. BrnDebrisRenderer::BeginRender
+    // 0x82281F44 expands it (the active-renderer compare, then shadow::Device::SetState on the sampler slot); ARTIST has
+    // no out-of-line copy.
+    inline void ImRendererBase::SetState(const SamplerState* lpState, u32 luSampler)
+    {
+        CGS_ASSERT_AT(mgpActiveRenderer == this, "mgpActiveRenderer == this",
+                      CGS_ARTIST_CGSIMRENDERER_H_FILE, 839);
+        shadow::Device::SetState(lpState, luSampler);
+    }
 
     template <typename V>
     struct ImRenderer : public ImRendererBase

@@ -16,7 +16,6 @@
 // build as `module[handle & 0x7F]` with a stored-handle match), and poke the slot.
 // =============================================================================
 
-#define CGS_ARTIST_ABS_PARTICLEMODULE_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\effects\\Particles/ParticleModule.h"
 #define CGS_ARTIST_UNITY_BOOSTSTATEMACHINE_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Effects/Boost/BoostStateMachine.cpp"
 #include "GameSource/Effects/Boost/BoostStateMachine.h"
 #include "GameSource/Effects/EffectsStateMachine.h"
@@ -179,12 +178,9 @@ void BoostStateMachine::OnConstruct()
 // =============================================================================
 void BoostStateMachine::SetBlendValue(ParticleEffectHelper& lParticleEffectHelper, f32 lfBlend)
 {
-    BrnParticle::ParticleModule& lModule = lParticleEffectHelper.ParticleModule();
     for (u32 lu = 0; lu < muNumBoostTags; ++lu)
     {
-        CGS_ASSERT_AT((mEffects[lu].muHandle & 0x7Fu) < KU_MAX_PLAYING_EFFECTS,
-                   "luArrayIndex < KU_MAX_PLAYING_EFFECTS", CGS_ARTIST_ABS_PARTICLEMODULE_H_FILE, 382);
-        BrnParticle::LionEffect* lpEffect = lModule.GetLionEffect(mEffects[lu].muHandle);
+        BrnParticle::LionEffect* lpEffect = lParticleEffectHelper.ParticleModule().GetLionEffect(mEffects[lu].muHandle);
         if (lpEffect != NULL)
         {
             lpEffect->mfStateBlendFactor = lfBlend;
@@ -200,12 +196,9 @@ void BoostStateMachine::SetBlendValue(ParticleEffectHelper& lParticleEffectHelpe
 // =============================================================================
 void BoostStateMachine::SetEnabled(ParticleEffectHelper& lParticleEffectHelper, bool lbEnabled)
 {
-    BrnParticle::ParticleModule& lModule = lParticleEffectHelper.ParticleModule();
     for (u32 lu = 0; lu < muNumBoostTags; ++lu)
     {
-        CGS_ASSERT_AT((mEffects[lu].muHandle & 0x7Fu) < KU_MAX_PLAYING_EFFECTS,
-                   "luArrayIndex < KU_MAX_PLAYING_EFFECTS", CGS_ARTIST_ABS_PARTICLEMODULE_H_FILE, 382);
-        BrnParticle::LionEffect* lpEffect = lModule.GetLionEffect(mEffects[lu].muHandle);
+        BrnParticle::LionEffect* lpEffect = lParticleEffectHelper.ParticleModule().GetLionEffect(mEffects[lu].muHandle);
         if (lpEffect != NULL)
         {
             if (lbEnabled)
@@ -229,12 +222,9 @@ void BoostStateMachine::SetEnabled(ParticleEffectHelper& lParticleEffectHelper, 
 // =============================================================================
 void BoostStateMachine::SetWorldIndex(ParticleEffectHelper& lParticleEffectHelper, u32 luWorldIndex)
 {
-    BrnParticle::ParticleModule& lModule = lParticleEffectHelper.ParticleModule();
     for (u32 lu = 0; lu < muNumBoostTags; ++lu)
     {
-        CGS_ASSERT_AT((mEffects[lu].muHandle & 0x7Fu) < KU_MAX_PLAYING_EFFECTS,
-                   "luArrayIndex < KU_MAX_PLAYING_EFFECTS", CGS_ARTIST_ABS_PARTICLEMODULE_H_FILE, 382);
-        BrnParticle::LionEffect* lpEffect = lModule.GetLionEffect(mEffects[lu].muHandle);
+        BrnParticle::LionEffect* lpEffect = lParticleEffectHelper.ParticleModule().GetLionEffect(mEffects[lu].muHandle);
         if (lpEffect != NULL)
         {
             lpEffect->muWorldIndex = luWorldIndex;
@@ -250,15 +240,12 @@ void BoostStateMachine::SetWorldIndex(ParticleEffectHelper& lParticleEffectHelpe
 // =============================================================================
 void BoostStateMachine::StopEffects(ParticleEffectHelper& lParticleEffectHelper)
 {
-    BrnParticle::ParticleModule& lModule = lParticleEffectHelper.ParticleModule();
     for (u32 lu = 0; lu < muNumBoostTags; ++lu)
     {
-        CGS_ASSERT_AT((mEffects[lu].muHandle & 0x7Fu) < KU_MAX_PLAYING_EFFECTS,
-                   "luArrayIndex < KU_MAX_PLAYING_EFFECTS", CGS_ARTIST_ABS_PARTICLEMODULE_H_FILE, 382);
-        BrnParticle::LionEffect* lpEffect = lModule.GetLionEffect(mEffects[lu].muHandle);
+        BrnParticle::LionEffect* lpEffect = lParticleEffectHelper.ParticleModule().GetLionEffect(mEffects[lu].muHandle);
         if (lpEffect != NULL)
         {
-            lModule.StopLionEffect(lpEffect);
+            lParticleEffectHelper.ParticleModule().StopLionEffect(lpEffect);
         }
         mEffects[lu].muHandle = BrnParticle::LionEffect::KU_HANDLE_INVALID;
     }
@@ -271,15 +258,12 @@ void BoostStateMachine::StopEffects(ParticleEffectHelper& lParticleEffectHelper)
 // =============================================================================
 void BoostStateMachine::Reset(ParticleEffectHelper& lParticleEffectHelper)
 {
-    BrnParticle::ParticleModule& lModule = lParticleEffectHelper.ParticleModule();
     for (u32 lu = 0; lu < muNumBoostTags; ++lu)
     {
-        CGS_ASSERT_AT((mEffects[lu].muHandle & 0x7Fu) < KU_MAX_PLAYING_EFFECTS,
-                   "luArrayIndex < KU_MAX_PLAYING_EFFECTS", CGS_ARTIST_ABS_PARTICLEMODULE_H_FILE, 382);
-        BrnParticle::LionEffect* lpEffect = lModule.GetLionEffect(mEffects[lu].muHandle);
+        BrnParticle::LionEffect* lpEffect = lParticleEffectHelper.ParticleModule().GetLionEffect(mEffects[lu].muHandle);
         if (lpEffect != NULL)
         {
-            lModule.StopLionEffect(lpEffect);
+            lParticleEffectHelper.ParticleModule().StopLionEffect(lpEffect);
         }
         mEffects[lu].muHandle = BrnParticle::LionEffect::KU_HANDLE_INVALID;
     }
@@ -298,20 +282,17 @@ void BoostStateMachine::Reset(ParticleEffectHelper& lParticleEffectHelper)
 void BoostStateMachine::StartEffects(ParticleEffectHelper& lParticleEffectHelper,
                                      const char* lpcEffectName, u32 luWorldIndex)
 {
-    BrnParticle::ParticleModule& lModule = lParticleEffectHelper.ParticleModule();
     for (u32 lu = 0; lu < muNumBoostTags; ++lu)
     {
-        CGS_ASSERT_AT((mEffects[lu].muHandle & 0x7Fu) < KU_MAX_PLAYING_EFFECTS,
-                   "luArrayIndex < KU_MAX_PLAYING_EFFECTS", CGS_ARTIST_ABS_PARTICLEMODULE_H_FILE, 382);
-        BrnParticle::LionEffect* lpExisting = lModule.GetLionEffect(mEffects[lu].muHandle);
+        BrnParticle::LionEffect* lpExisting = lParticleEffectHelper.ParticleModule().GetLionEffect(mEffects[lu].muHandle);
         if (lpExisting != NULL)
         {
-            lModule.StopLionEffect(lpExisting);
+            lParticleEffectHelper.ParticleModule().StopLionEffect(lpExisting);
         }
         mEffects[lu].muHandle = BrnParticle::LionEffect::KU_HANDLE_INVALID;
 
         const u32 luNameHash = BrnParticle::ParticleDescription::HashString(lpcEffectName);
-        mEffects[lu].muHandle = lModule.StartLionEffect(luNameHash, lpcEffectName, luWorldIndex);
+        mEffects[lu].muHandle = lParticleEffectHelper.ParticleModule().StartLionEffect(luNameHash, lpcEffectName, luWorldIndex);
     }
 }
 

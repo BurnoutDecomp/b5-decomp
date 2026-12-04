@@ -41,11 +41,11 @@ namespace Native
         // position, the (negated) world light direction and the light colour. The ambient colour
         // is passed and NOT read by the console body; it is kept in the signature because the
         // call site sets it. Caller: ParticleModule::RenderFullResParticles.
-        void BeginRender(Matrix44::InParam lViewProjection,
-                         Vector3           lLightDirection,
-                         Vector3           lLightColour,
-                         Vector3           lAmbientColour,
-                         Vector3           lEye);
+        void BeginRender(Matrix44::InParam lViewProjectionMatrix,
+                         Vector3           lvSunDirection,
+                         Vector3           lvSunColour,
+                         Vector3           lvAmbientColour,
+                         Vector3           lvCameraPosition);
 
         // BrnParticle::Native::BrnDebrisRenderer::RenderDebrisArray. Draw one debris array: push
         // the array's per-ARRAY shiny constants, bind its texture and mesh, then walk its live

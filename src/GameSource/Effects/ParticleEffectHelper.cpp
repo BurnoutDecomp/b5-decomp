@@ -16,7 +16,6 @@
 // siblings in BoostStateMachine.cpp (SetBlendValue / StopEffects).
 // =============================================================================
 
-#define CGS_ARTIST_ABS_PARTICLEMODULE_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\effects\\Particles/ParticleModule.h"
 #include "GameSource/Effects/ParticleEffectHelper.h"
 #include "GameSource/Effects/Particles/ParticleModule.h"   // BrnParticle::ParticleModule, LionEffect
 #include "GameShared/GameClasses/Core/CgsAssert.h"          // CGS_ASSERT
@@ -33,8 +32,6 @@ namespace BrnEffects
 void ParticleEffectHelper::SetEffectTransform(u32& lruHandle, const Matrix44Affine& lTransform)
 {
     const u32 luHandle = lruHandle;
-    CGS_ASSERT_AT((luHandle & 0x7Fu) < BrnParticle::ParticleModule::KU_MAX_PLAYING_EFFECTS,
-               "luArrayIndex < KU_MAX_PLAYING_EFFECTS", CGS_ARTIST_ABS_PARTICLEMODULE_H_FILE, 382);
     BrnParticle::LionEffect* lpEffect = ParticleModule().GetLionEffect(luHandle);
     if (lpEffect != NULL)
     {
@@ -51,13 +48,10 @@ void ParticleEffectHelper::SetEffectTransform(u32& lruHandle, const Matrix44Affi
 // =============================================================================
 void ParticleEffectHelper::SetEffectStateBlend(const u32* lpuHandles, u32 luCount, f32 lfBlend)
 {
-    BrnParticle::ParticleModule& lModule = ParticleModule();
     for (u32 lu = 0; lu < luCount; ++lu)
     {
         const u32 luHandle = lpuHandles[lu];
-        CGS_ASSERT_AT((luHandle & 0x7Fu) < BrnParticle::ParticleModule::KU_MAX_PLAYING_EFFECTS,
-                   "luArrayIndex < KU_MAX_PLAYING_EFFECTS", CGS_ARTIST_ABS_PARTICLEMODULE_H_FILE, 382);
-        BrnParticle::LionEffect* lpEffect = lModule.GetLionEffect(luHandle);
+        BrnParticle::LionEffect* lpEffect = ParticleModule().GetLionEffect(luHandle);
         if (lpEffect != NULL)
         {
             lpEffect->mfStateBlendFactor = lfBlend;
@@ -74,13 +68,10 @@ void ParticleEffectHelper::SetEffectStateBlend(const u32* lpuHandles, u32 luCoun
 // =============================================================================
 void ParticleEffectHelper::StopEffect(u32& lruHandle)
 {
-    BrnParticle::ParticleModule& lModule = ParticleModule();
-    CGS_ASSERT_AT((lruHandle & 0x7Fu) < BrnParticle::ParticleModule::KU_MAX_PLAYING_EFFECTS,
-               "luArrayIndex < KU_MAX_PLAYING_EFFECTS", CGS_ARTIST_ABS_PARTICLEMODULE_H_FILE, 382);
-    BrnParticle::LionEffect* lpEffect = lModule.GetLionEffect(lruHandle);
+    BrnParticle::LionEffect* lpEffect = ParticleModule().GetLionEffect(lruHandle);
     if (lpEffect != NULL)
     {
-        lModule.StopLionEffect(lpEffect);
+        ParticleModule().StopLionEffect(lpEffect);
     }
     lruHandle = BrnParticle::LionEffect::KU_HANDLE_INVALID;
 }

@@ -56,11 +56,51 @@ namespace BrnGraphics
         // Write the KU_NUM_TRANSFORMS per-instance world matrices the vertex program indexes as
         // gaWorldTransforms. The per-instance RGBA rides each matrix's fourth column.
         void SetTransformArray(const Matrix44* lpTransforms);
-        void SetViewProjection(Matrix44::InParam lViewProjection);
-        void SetEye(Vector3 lEye);
-        void SetLightDirection(Vector3 lDirection);
-        void SetLightColour(Vector3 lColour);
-        void SetShinyParams(f32 lfX, f32 lfY, f32 lfZ, f32 lfW);
+
+        // DWARF BrnIm3dTexPlusLighting.h:139 / :152 / :167 / :181 / :199 declare these five and no .cpp dump defines
+        // them: header-inline. ARTIST expands each one in its callers (BrnDebrisRenderer::BeginRender 0x82281FA4..
+        // 0x8228204C for the first four, RenderDebrisArray 0x8228B128.. for SetShinyParams) and keeps no out-of-line
+        // copy. Each opens the named constant's shader-state row and writes the value through the iterator
+        // (FloatShaderStateIterator::Write, DWARF device.h:832 / :843); the w lane of the three Vector3 rows is the
+        // literal 1.0 ARTIST folds in with vrlimi128 (0x82282008 / 0x8228202C / 0x82282044).
+        // Open difference: ARTIST builds that 1.0 with vspltisw + vcfsx (DWARF names it GetVecFloat_One) and inserts it
+        // with one vrlimi128, while the rwmath tree has no GetVecFloat_One and Vector4(Vector3, VecFloat) copies the
+        // lane through scalar stores; with both, BeginRender is 86.1 (msgs/world-r7-sdk-probe.diff, request CR-35).
+        void SetViewProjection(Matrix44::InParam lViewProjectionMatrix)
+        {
+            renderengine::FloatShaderStateIterator lShaderStateIterator;
+            renderengine::Device::BeginShaderStates(mViewProjectionMatrixStateHandle, lShaderStateIterator);
+            lShaderStateIterator.Write(lViewProjectionMatrix);
+        }
+
+        void SetEye(Vector3 lEye)
+        {
+            renderengine::FloatShaderStateIterator lShaderStateIterator;
+            renderengine::Device::BeginShaderStates(mEyeStateHandle, lShaderStateIterator);
+            lShaderStateIterator.Write(rw::math::vpu::Vector4(lEye, 1.0f));
+        }
+
+        void SetLightDirection(Vector3 lLightVector)
+        {
+            renderengine::FloatShaderStateIterator lShaderStateIterator;
+            renderengine::Device::BeginShaderStates(mWorldLightDirectionStateHandle, lShaderStateIterator);
+            lShaderStateIterator.Write(rw::math::vpu::Vector4(lLightVector, 1.0f));
+        }
+
+        void SetLightColour(Vector3 lLightColour)
+        {
+            renderengine::FloatShaderStateIterator lShaderStateIterator;
+            renderengine::Device::BeginShaderStates(mLightColourStateHandle, lShaderStateIterator);
+            lShaderStateIterator.Write(rw::math::vpu::Vector4(lLightColour, 1.0f));
+        }
+
+        void SetShinyParams(f32 lfUnused, f32 lfAmbientAmount, f32 lfSpecularPower, f32 lfSpecularIntensity)
+        {
+            renderengine::FloatShaderStateIterator lShaderStateIterator;
+            renderengine::Device::BeginShaderStates(mShinyParamsStateHandle, lShaderStateIterator);
+            const rw::math::vpu::Vector4 lShinyParams(lfUnused, lfAmbientAmount, lfSpecularPower, lfSpecularIntensity);
+            lShaderStateIterator.Write(lShinyParams);
+        }
 
     protected:
         renderengine::ProgramVariableHandle mTransformArrayStateHandle;      // +0x58

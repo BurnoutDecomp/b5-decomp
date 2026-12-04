@@ -112,63 +112,32 @@ namespace Native
         CGS_ASSERT_AT( mpBlendState, "mpBlendState" , CGS_ARTIST_UNITY_BRNDEBRISRENDERER_CPP_FILE, 449);
     }
 
-    // =====================================================================================
-    // BrnParticle::Native::BrnDebrisRenderer::BeginRender
-    //
-    // Open the debris pass. Instruction for instruction the original does:
-    //   1. mpRenderer->BeginRendering()          -- bind the world-textured program pair and
-    //                                               this renderer's vertex declaration.
-    //   2. SetState(mpBlendState)                -- the alpha-tested blend Construct built.
-    //   3. the rasteriser out of the shared state library (cull BACK).
-    //   4. the depth-stencil out of the same library (Z test on, Z WRITE ON, LESSEQUAL) --
-    //      debris is solid geometry, unlike the sparks and the sky.
-    //   5. the library's linear/clamp sampler on unit 0, through the shadow cache.
-    //   6. four constant pushes, in this order: the view-projection, the eye, the NEGATED
-    //      light direction, the light colour.
-    //
-    // THE NEGATION IS A STORE, NOT A CHOICE: the original exclusive-ORs the incoming light
-    // direction with a broadcast sign mask before writing the row, so what reaches
-    // gLightDirection is -direction. The pixel program uses that vector as the "towards the
-    // light" L of its N.L, so a sign lost here lights every piece of debris from behind. It is
-    // spelled at the call site rather than inside SetLightDirection because every one of the
-    // six setters is otherwise a plain store, and nothing names which side of the inline
-    // boundary the negation sat on.
-    //
-    // THE AMBIENT COLOUR IS PASSED AND NOT READ. The caller loads renderData->mvAmbientColour
-    // into the third vector-argument register for this call and the body never touches it; the
-    // ambient term the pixel program applies comes from the per-ARRAY gShinyParams.y instead
-    // (RenderDebrisArray). Kept in the signature so the call site stays the original's.
-    // =====================================================================================
-    void BrnDebrisRenderer::BeginRender(Matrix44::InParam lViewProjection,
-                                        Vector3           lLightDirection,
-                                        Vector3           lLightColour,
-                                        Vector3           /*lAmbientColour*/,
-                                        Vector3           lEye)
+    // BrnDebrisRenderer::BeginRender (DWARF BrnDebrisRenderer.cpp:484, local lvNegSunDir :499): start the borrowed
+    // Im3d renderer, bind the blend / rasteriser / depth-stencil states and the library sampler, then push the four
+    // per-frame constants through Im3dTexPlusLighting's header-inline setters (SetViewProjection, SetEye,
+    // SetLightDirection with the negated sun direction, SetLightColour). The ambient colour is passed and not read
+    // (ARTIST never touches v3 in 0x82281EC8..0x82282058).
+    void BrnDebrisRenderer::BeginRender(Matrix44::InParam lViewProjectionMatrix,
+                                        Vector3           lvSunDirection,
+                                        Vector3           lvSunColour,
+                                        Vector3           lvAmbientColour,
+                                        Vector3           lvCameraPosition)
     {
         mpRenderer->BeginRendering();
         mpRenderer->SetState(reinterpret_cast<const CgsGraphics::BlendState*>(mpBlendState));
         mpRenderer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpRasterizerState_CullCW);       // dword_83010F44
         mpRenderer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpDepthStencilState_ZBufferOn);   // dword_83010F48
-        // ARTIST 82281F34..82281FA4 takes the sampler before asserting the active renderer.
-        const CgsGraphics::SamplerState* const sampler =
-            CgsGraphics::ImRendererBase::GetStateLibrary().mpSamplerState_Linear_MipNearest_ClampUV;
-        CgsGraphics::ImRendererBase& renderer = *mpRenderer;
-        if (CgsGraphics::ImRendererBase::mgpActiveRenderer != &renderer)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("mgpActiveRenderer == this",
-                CGS_ASSERT_LOCATION("..\\..\\..\\GameShared\\GameClasses\\Graphics/ImmediateMode/CgsImRenderer.h", 839));
-            CgsDev::Assert::EndAssert();
-        }
-        shadow::Device::SetState(sampler, 0);
+        // ImRendererBase::SetState(const SamplerState*, u32) is header-inline (CgsImRenderer.h:839); ARTIST 0x82281F34..
+        // 0x82281FA4 expands it here, taking the library sampler before the active-renderer compare.
+        mpRenderer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpSamplerState_Linear_MipNearest_ClampUV, 0);
 
-        mpRenderer->SetViewProjection(lViewProjection);
-        mpRenderer->SetEye(lEye);
+        mpRenderer->SetViewProjection(lViewProjectionMatrix);
+        mpRenderer->SetEye(lvCameraPosition);
 
-        Vector3 lNegatedLightDirection = -lLightDirection;
-        mpRenderer->SetLightDirection(lNegatedLightDirection);
+        Vector3 lvNegSunDir = -lvSunDirection;
+        mpRenderer->SetLightDirection(lvNegSunDir);
 
-        mpRenderer->SetLightColour(lLightColour);
+        mpRenderer->SetLightColour(lvSunColour);
     }
 
     namespace

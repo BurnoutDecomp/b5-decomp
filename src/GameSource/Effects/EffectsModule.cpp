@@ -1,5 +1,4 @@
 #define CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Effects/EffectsModule.cpp"
-#define CGS_ARTIST_ABS_PARTICLEMODULE_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\effects\\Particles/ParticleModule.h"
 #define CGS_ARTIST_CGSMODULEIOHELPER_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Module/CgsModuleIOHelper.h"
 #include "GameSource/Effects/EffectsModule.h"
 #include "GameSource/Game/BrnGameModule.hpp"
@@ -12,6 +11,7 @@
 #include "GameSource/Effects/Particles/ParticleModuleIO.h"                         // ParticleIO::PrepareOutputBuffer / DispatchInputBuffer
 #include "GameSource/Effects/Particles/BrnParticleDescription.h"                   // BrnParticle::ParticleDescription::HashString
 #include "GameShared/GameClasses/Module/CgsIOBufferStack.h"                        // CgsModule::IOBufferStack
+#include "GameShared/GameClasses/Module/CgsModuleIOHelper.h"                        // CgsModule::IOHelper<T>
 #include "GameShared/GameClasses/System/Resource/CgsResourceIOEvents.h"            // CgsResource::Events::AcquireResource{Request,Response}
 #include "GameSource/Resource/SharedIO/BrnGameDataAllocatorList.h"                 // BrnResource::GameDataIO::AllocatorList
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"           // BrnPhysics::Vehicle::RaceCarState / WheelLite
@@ -1894,8 +1894,6 @@ void EffectsModule::HandleConvoySlipStream(f32 lfBlend, u32 luUnused,
     }
 
     const u32 luHandle = muSlipStreamEffectHandle;
-    CGS_ASSERT_AT((luHandle & 0x7Fu) < BrnParticle::ParticleModule::KU_MAX_PLAYING_EFFECTS,
-               "luArrayIndex < KU_MAX_PLAYING_EFFECTS", CGS_ARTIST_ABS_PARTICLEMODULE_H_FILE, 382);
     BrnParticle::LionEffect* lpEffect = mParticleModule.GetLionEffect(luHandle);
     CGS_ASSERT_AT(lpEffect != 0, "Lion Effect is NULL when it shouldn't be (SlipStream Effect)", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 2845);
 
@@ -1906,46 +1904,34 @@ void EffectsModule::HandleConvoySlipStream(f32 lfBlend, u32 luUnused,
 }
 
 // =============================================================================
-// GenerateDispatchLists  @0x82296668  (DWARF :1345) -- once per frame from DoDispatch.
+// GenerateDispatchLists  @0x82296668  (DWARF :1345, local lpParticleInputBuffer :1408) -- once per frame from
+// DoDispatch.
 //   GenerateRenderRequests (the post-fx frames), then the particle dispatch input
 //   ("Particles" on the input stack) is filled from the EFFECTS dispatch input -- the
 //   dispatch frame, the key light direction / colour, the average irradiance, the
 //   environment map, the white level -- and the particle module publishes its render
 //   data into the dispatch-thread input buffer under that buffer's write lock.
+//   The "Particles" buffer is a CgsModule::IOHelper local (DWARF; the helper's constructor and destructor
+//   carry CgsModuleIOHelper.h:52 / :57).
 // =============================================================================
-void EffectsModule::GenerateDispatchLists(CgsModule::IOBufferStack* lpInputBufferStack,
-                                          const EffectsIO::DispatchInputBuffer* lpDispatchInputBuffer,
+void EffectsModule::GenerateDispatchLists(CgsModule::IOBufferStack* lpBufferStack,
+                                          const EffectsIO::DispatchInputBuffer* lpInput,
                                           BrnGame::DispatchThreadInputBuffer* lpDispatchThreadInputBuffer)
 {
-    typedef BrnParticle::ParticleIO::DispatchInputBuffer ParticleDispatchInput;
+    GenerateRenderRequests(lpInput);
 
-    GenerateRenderRequests(lpDispatchInputBuffer);
-
-    ParticleDispatchInput* lpParticleInput = 0;
-    const bool lbCreated = lpInputBufferStack->CreateIOBuffer(&lpParticleInput, "Particles");
-    CGS_ASSERT_AT(lbCreated, "mpStack->CreateIOBuffer( &mpBuffer, lpcName )", CGS_ARTIST_CGSMODULEIOHELPER_H_FILE, 52);   // CgsModuleIOHelper.h:52
-    (void)lbCreated;
-
-        lpParticleInput->SetDispatchFrame(lpDispatchInputBuffer->GetDispatchFrame());         // +0x10 -> +0x04
-        lpParticleInput->SetKeyLightDirection(lpDispatchInputBuffer->GetKeyLightDirection());   // +0x20 -> +0x10
-        lpParticleInput->SetKeyLightColour(lpDispatchInputBuffer->GetKeyLightColour());         // +0x30 -> +0x20
-        lpParticleInput->SetAverageIrradianceColour(
-            lpDispatchInputBuffer->GetAverageIrradianceColour());                              // +0x40 -> +0x30
-        lpParticleInput->SetEnvironmentMap(lpDispatchInputBuffer->GetEnvironmentMap());        // -> +0x40
-        lpParticleInput->SetWhiteLevel(lpDispatchInputBuffer->GetWhiteLevel());                // -> +0x44
-        lpParticleInput->LockForRead();
+    CgsModule::IOHelper<BrnParticle::ParticleIO::DispatchInputBuffer> lpParticleInputBuffer(lpBufferStack, "Particles");
+    lpParticleInputBuffer->SetDispatchFrame(lpInput->GetDispatchFrame());                          // +0x10 -> +0x04
+    lpParticleInputBuffer->SetKeyLightColour(lpInput->GetKeyLightColour());                        // +0x30 -> +0x20
+    lpParticleInputBuffer->SetKeyLightDirection(lpInput->GetKeyLightDirection());                  // +0x20 -> +0x10
+    lpParticleInputBuffer->SetAverageIrradianceColour(lpInput->GetAverageIrradianceColour());      // +0x40 -> +0x30
+    lpParticleInputBuffer->SetEnvironmentMap(lpInput->GetEnvironmentMap());                        // -> +0x40
+    lpParticleInputBuffer->SetWhiteLevel(lpInput->GetWhiteLevel());                                // -> +0x44
+    lpParticleInputBuffer->LockForRead();
     lpDispatchThreadInputBuffer->LockForWrite();
-    mParticleModule.GenerateRenderRequests(lpParticleInput, lpDispatchThreadInputBuffer);
+    mParticleModule.GenerateRenderRequests(lpParticleInputBuffer, lpDispatchThreadInputBuffer);
     lpDispatchThreadInputBuffer->UnlockForWrite();
-    lpParticleInput->UnlockForRead();
-
-    const bool lbDestroyed = lpInputBufferStack->DestroyIOBuffer(&lpParticleInput);
-    CGS_ASSERT_AT(lbDestroyed, "mpStack->DestroyIOBuffer( &mpBuffer )", CGS_ARTIST_CGSMODULEIOHELPER_H_FILE, 57);   // CgsModuleIOHelper.h:57
-    (void)lbDestroyed;
-
-    // Publish the particle inputs on the producer. Their consumption belongs
-    // to DispatchThreadUpdate on the render owner, after the frame-buffer swap.
-
+    lpParticleInputBuffer->UnlockForRead();
 }
 
 // ARTIST 0x8227FE10: copy the crash cache, then publish the particle inputs.

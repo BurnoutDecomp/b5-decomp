@@ -33,9 +33,24 @@ public:
 
     bool Prepare();                                      // 0x822B8D08
     void SetBoostStrategy(BoostStrategyId leStrategy);   // 0x822A3288
-    void OnModeStart(BrnGameState::GameStateModuleIO::EGameModeType leGameModeType);
-    void ApplyCarStats(s32 liCurrentCarBoostLevel, s32 liCurrentPlayerBoostLevel);
-    void ApplyPreviousCarStats();
+    // DWARF BrnBoostManager.h:94 / :256 / :259 declare these three and no .cpp dump defines them: header-inline.
+    // ARTIST expands them at their callers (HandlePrepareForModeAction 0x8230995C calls BoostStrategy::OnModeStart with
+    // the strategy-id == 2 flag; HandleCarStatsUpdate 0x822A4774 stores both levels, then dispatches slot 43) and keeps
+    // no out-of-line copy.
+    void OnModeStart(BrnGameState::GameStateModuleIO::EGameModeType leGameModeType)
+    {
+        mpBoostStrategy->OnModeStart(leGameModeType, meBoostStrategy == E_BOOSTSTRATEGY_BURNOUT2);
+    }
+    void ApplyCarStats(s32 liCurrentCarBoostLevel, s32 liCurrentPlayerBoostLevel)
+    {
+        miCurrentCarBoostLevel = liCurrentCarBoostLevel;
+        miCurrentPlayerBoostLevel = liCurrentPlayerBoostLevel;
+        mpBoostStrategy->SetCarStatBoostLevel(liCurrentCarBoostLevel, liCurrentPlayerBoostLevel);
+    }
+    void ApplyPreviousCarStats()
+    {
+        mpBoostStrategy->SetCarStatBoostLevel(miCurrentCarBoostLevel, miCurrentPlayerBoostLevel);
+    }
 
     BoostStrategyId GetBoostStrategyId() const { return meBoostStrategy; }
     BoostStrategy* GetBoostStrategy() const { return mpBoostStrategy; }

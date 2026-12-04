@@ -67,25 +67,9 @@ namespace BrnGraphics
 
     }
 
-    // =====================================================================================
-    // THE SIX CONSTANT SETTERS.
-    //
-    // Inline on the console, so each one is recovered from the stores its call sites make.
-    // Every one has the same three-step shape the console emits at each site:
-    //   BeginShaderStates(&<the named constant's handle>, &cursor); build the value; store it.
-    //
-    // WHERE EACH ONE IS ATTESTED (the store, not the name):
-    //   SetViewProjection / SetEye / SetLightDirection / SetLightColour -- the four
-    //     BeginShaderStates calls in BrnDebrisRenderer::BeginRender, in that order.
-    //   SetShinyParams   -- the first BeginShaderStates call in ::RenderDebrisArray.
-    //   SetTransformArray-- the last one, whose 2048-byte block copy is the 32-matrix batch.
-    //
-    // THE W LANE IS PART OF THE STORE, not padding: the console folds a literal 1.0f into
-    // lane 3 of the eye / light-direction / light-colour rows (a `vrlimi` of the float-1.0
-    // built by `vcsxwfp` of a splatted integer 1). The pixel program's dot products read
-    // xyz only, so the 1.0 is the homogeneous lane -- reproduced because it is what the
-    // store writes.
-    // =====================================================================================
+    // SetTransformArray is header-inline in DWARF (BrnIm3dTexPlusLighting.h:118) like its five siblings, which now live
+    // in the header; ARTIST expands it in RenderDebrisArray (0x8228B078: BeginShaderStates, then a 0x800-byte _blkmov
+    // at 0x8228BB74..0x8228BB7C). Its body stays here until RenderDebrisArray is rewritten around it.
     void Im3dTexPlusLighting::SetTransformArray(const Matrix44* lpTransforms)
     {
         renderengine::FloatShaderStateIterator lIterator;
@@ -102,47 +86,5 @@ namespace BrnGraphics
         {
             lpDst[luByte] = lpSrc[luByte];
         }
-    }
-
-    void Im3dTexPlusLighting::SetViewProjection(Matrix44::InParam lViewProjection)
-    {
-        renderengine::FloatShaderStateIterator lIterator;
-        renderengine::Device::BeginShaderStates(mViewProjectionMatrixStateHandle, lIterator);
-
-        // Four 16-byte rows, copied straight through (the console's four lvx/stvx pairs).
-        const u8* const lpSrc = reinterpret_cast<const u8*>(&lViewProjection);
-        u8* const       lpDst = reinterpret_cast<u8*>(lIterator.m_dest);
-        for (u32 luByte = 0; luByte < 64u; ++luByte)
-        {
-            lpDst[luByte] = lpSrc[luByte];
-        }
-    }
-
-    void Im3dTexPlusLighting::SetEye(Vector3 lEye)
-    {
-        renderengine::FloatShaderStateIterator lIterator;
-        renderengine::Device::BeginShaderStates(mEyeStateHandle, lIterator);
-        *lIterator.m_dest = rw::math::vpu::Vector4(lEye.GetX().GetFloat(), lEye.GetY().GetFloat(), lEye.GetZ().GetFloat(), 1.0f);
-    }
-
-    void Im3dTexPlusLighting::SetLightDirection(Vector3 lDirection)
-    {
-        renderengine::FloatShaderStateIterator lIterator;
-        renderengine::Device::BeginShaderStates(mWorldLightDirectionStateHandle, lIterator);
-        *lIterator.m_dest = rw::math::vpu::Vector4(lDirection.GetX().GetFloat(), lDirection.GetY().GetFloat(), lDirection.GetZ().GetFloat(), 1.0f);
-    }
-
-    void Im3dTexPlusLighting::SetLightColour(Vector3 lColour)
-    {
-        renderengine::FloatShaderStateIterator lIterator;
-        renderengine::Device::BeginShaderStates(mLightColourStateHandle, lIterator);
-        *lIterator.m_dest = rw::math::vpu::Vector4(lColour.GetX().GetFloat(), lColour.GetY().GetFloat(), lColour.GetZ().GetFloat(), 1.0f);
-    }
-
-    void Im3dTexPlusLighting::SetShinyParams(f32 lfX, f32 lfY, f32 lfZ, f32 lfW)
-    {
-        renderengine::FloatShaderStateIterator lIterator;
-        renderengine::Device::BeginShaderStates(mShinyParamsStateHandle, lIterator);
-        *lIterator.m_dest = rw::math::vpu::Vector4(lfX, lfY, lfZ, lfW);
     }
 }
