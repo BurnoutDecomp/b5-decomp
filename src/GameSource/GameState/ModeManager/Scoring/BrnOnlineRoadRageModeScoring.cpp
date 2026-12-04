@@ -18,19 +18,13 @@ namespace BrnGameState
 // derived members are reset by ClearData; Construct only touches maiEliminationCount[8].
 void OnlineRoadRageModeScoring::Construct()
 {
-    for (s32 li = 0; li < KI_MAX_ACTIVE_RACE_CARS; ++li)
-    {
-        maiEliminationCount[li] = 0;
-    }
+    std::memset(maiEliminationCount, 0, sizeof(maiEliminationCount));
 }
 
 // The same eight-slot zeroing as Construct (the console points both vtable slots at one body).
 void OnlineRoadRageModeScoring::Destruct()
 {
-    for (s32 li = 0; li < KI_MAX_ACTIVE_RACE_CARS; ++li)
-    {
-        maiEliminationCount[li] = 0;
-    }
+    std::memset(maiEliminationCount, 0, sizeof(maiEliminationCount));
 }
 
 // Nothing of its own: the base half resets the team table and the finishing positions.

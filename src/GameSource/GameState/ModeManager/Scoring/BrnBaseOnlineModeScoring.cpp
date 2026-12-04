@@ -1,6 +1,7 @@
 #include "GameSource/GameState/ModeManager/Scoring/BrnBaseOnlineModeScoring.h"
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/ModeManager/Scoring/BrnBaseOnlineModeScoring.cpp"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include <cstring>   // std::memcpy (WriteDataToOutput)
 // UpdatePlayerTeams (below) reads the scoring system's per-car team through
 // ScoringSystem::GetPlayerTeam. The class header only forward-declares ScoringSystem
 // (deliberately -- BrnScoringSystem.h embeds the online scorers BY VALUE, so the
@@ -99,18 +100,10 @@ void BaseOnlineModeScoring::Update(const ScoringSystem* lpScoringSystem, s32 liN
 // block at +0x00 is the road-rage scorer's to write.
 void BaseOnlineModeScoring::WriteDataToOutput(OnlineScoringOutputInterface* lpOutput)
 {
-    for (s32 liSlot = 0; liSlot < KI_MAX_ACTIVE_RACE_CARS; ++liSlot)
-    {
-        lpOutput->maOnlineAwards[liSlot] = maOnlineAwards[liSlot];
-    }
-    for (s32 liSlot = 0; liSlot < KI_MAX_ACTIVE_RACE_CARS; ++liSlot)
-    {
-        lpOutput->maiOnlineAwardVariables[liSlot] = maiOnlineAwardVariables[liSlot];
-    }
-    for (s32 liSlot = 0; liSlot < KI_MAX_ACTIVE_RACE_CARS; ++liSlot)
-    {
-        lpOutput->maePlayerTeam[liSlot] = maePlayerTeams[liSlot];
-    }
+    // ARTIST 0x82315650: three 32-byte block copies, which the XDK expands into counted word loops.
+    std::memcpy(lpOutput->maOnlineAwards, maOnlineAwards, sizeof(maOnlineAwards));
+    std::memcpy(lpOutput->maiOnlineAwardVariables, maiOnlineAwardVariables, sizeof(maiOnlineAwardVariables));
+    std::memcpy(lpOutput->maePlayerTeam, maePlayerTeams, sizeof(maePlayerTeams));
 }
 
 // ---- per-field tie-break comparators ------------------------------------------------------------
