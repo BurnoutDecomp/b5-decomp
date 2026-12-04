@@ -73,16 +73,4 @@ IndexBuffer* MeshHelper::GetIndexBuffer(u32 index)
 {
     return static_cast<IndexBuffer*>(m_buffers[index]);
 }
-
-// ARTIST's mangled QBAXPAVDevice@1@ signature is a const member, with a device
-// argument. Its body binds the native singleton, SDK stride=0 and offset=0.
-template<> void MeshHelper::Dispatch<Device>(Device*) const
-{
-    u32 index = 0;
-    for (; index < m_numIndexBuffers; ++index)
-        D3DDevice_SetIndices(::gpD3DDevice, reinterpret_cast<D3DIndexBuffer*>(m_buffers[index]));
-    for (u32 stream = 0; stream < m_numVertexBuffers; ++stream)
-        D3DDevice_SetStreamSource_Inline(::gpD3DDevice, stream,
-            static_cast<VertexBuffer*>(m_buffers[index + stream]), 0, 0);
-}
 }

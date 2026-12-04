@@ -1,6 +1,8 @@
 #pragma once
 
 #include "types.hpp"
+#include "SDKs/RenderEngineClub/MAIN/components/src/device.h"
+#include "SDKs/RenderEngineClub/MAIN/components/src/vertexbuffer.h"
 
 namespace rw { struct Resource; struct ResourceDescriptor; }
 
@@ -50,7 +52,20 @@ protected:
     void* m_buffers[1];
 };
 
-template<> void MeshHelper::Dispatch<Device>(Device*) const;
+// DWARF cmn/renderengine/meshhelper.h:172 defines Dispatch<TDevice>(TDevice* device) in this header (locals `i` and
+// `bufferIdx`; the game's shadow::RwDevice is renderengine::Device on the console, shadowingdevice.h:450), so it is a
+// header-inline COMDAT the game objects emit: ARTIST's one copy is 0x8227B530, called from BrnDebrisRenderer::RenderDebrisArray
+// 0x8228B078 and PfxHelper::RenderQuad 0x823FE530. Its body binds the native singleton with SDK stride = 0 and offset = 0.
+template<> inline void MeshHelper::Dispatch<Device>(Device*) const
+{
+    u32 i;
+    u32 bufferIdx;
+    for (i = 0; i < m_numIndexBuffers; ++i)
+        D3DDevice_SetIndices(::gpD3DDevice, reinterpret_cast<D3DIndexBuffer*>(m_buffers[i]));
+    for (bufferIdx = 0; bufferIdx < m_numVertexBuffers; ++bufferIdx)
+        D3DDevice_SetStreamSource_Inline(::gpD3DDevice, bufferIdx,
+            static_cast<VertexBuffer*>(m_buffers[i + bufferIdx]), 0, 0);
+}
 
 CGS_STATIC_ASSERT((sizeof(MeshHelper) == 12), "ARTIST mesh pointer tail");
 CGS_STATIC_ASSERT((sizeof(MeshHelper::Parameters) == 68), "ARTIST mesh parameters");
