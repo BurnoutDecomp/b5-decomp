@@ -402,7 +402,7 @@ namespace BrnGameState
                     if (leActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
                     {
                         CarData* lpCar = GetCarData(leActiveRaceCarIndex);
-                        if (lpCar)
+                        if (lpCar && lpPlayerResultsData->mbValid)   // ARTIST re-tests the record's valid byte after GetCarData (0x8231FB78)
                         {
                             GameStateModuleIO::CarScoreData* lpScore = lpCar->GetScoreData();
                             lpScore->SetFinishTime(lpPlayerResultsData->mFinishTime);

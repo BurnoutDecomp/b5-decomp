@@ -5,6 +5,8 @@
 #include "GameSource/Sound/Module/LogicModule/BrnEffectControl.h"   // committed BrnEffectControl dual base (BY NAME)
 #include "GameShared/GameClasses/Sound/CgsSoundUtils.h"
 #include "GameSource/Sound/Vehicles/Engines/BrnShiftControl.h"
+#include "GameShared/GameClasses/Core/CgsStringUtils.h"                 // CgsCore::SPrintf (GenerateEngineBundlePath)
+#include "GameShared/GameClasses/System/Resource/CgsResourceID.h"        // CgsResource::ID (GenerateEngineBundlePath)
 
 // =============================================================================
 // BrnSound::Vehicles::Engines::EngineControl
@@ -86,6 +88,16 @@ struct EngineControl : public BrnSound::Logic::BrnEffectControl,
     const CgsSound::Utils::DataPoint<f32>& GetAudioEngVolume() const { return mfAudioEngineVolume; }
     f32 GetAudioPitch() const { return mAudioPitch.GetValueFloat(); }
     bool GetClutchState() const { return mbClutchStateOn; }
+
+    // DWARF BrnEngineControl.h:263 `void GenerateEngineBundlePath(const char *, char *)` with the local
+    // `ID lResourceID` (h:265): the engine's bundle file under Engines/, named by the hash of the engine's
+    // name. ARTIST holds no function of that name: GameDataModule's vehicle requests expand it inline.
+    static void GenerateEngineBundlePath(const char* lpcEngineName, char* lacDstPath)
+    {
+        CgsResource::ID lResourceID;
+        lResourceID.Construct(lpcEngineName);
+        CgsCore::SPrintf(lacDstPath, 64, "Engines\\%08x.bundle", lResourceID.GetHash());
+    }
 
     PhysicsControl* mpPhysicsControl;
     ShiftControl* mpShiftControl;

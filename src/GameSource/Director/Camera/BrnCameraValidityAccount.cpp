@@ -34,43 +34,46 @@ namespace Camera
 // no-cut-TO band is [14, 27) -- the one band this header records as unattested. Noted here as
 // evidence; no assert is added on it, because that setter's own range check has no asm witness.
 // ----------------------------------------------------------------------------
+// DWARF BrnCameraValidityAccount.h:75 `extern const char *[32] KAAC_FLAG_NAMES`: external linkage and non-const
+// pointers, so ARTIST reloads each entry it reads from .data (SetupFailFlagMask 0x82221118 loads slot 31, +0x7C).
+const char* KAAC_FLAG_NAMES[32] =
+{
+    "Failed: Collision",                          //  0
+    "Failed: Visibility",                         //  1
+    "Failed: Started off-screen",                 //  2
+    "Failed: Couldn't find ground",               //  3
+    "Failed: Started in geometry",                //  4
+    "Failed: Collision Policy",                   //  5
+    "Failed: Couldn't find roadside",             //  6
+    "Failed: Position too far from subject",      //  7
+    "Failed: ICE movie complete",                 //  8
+    "Failed: Started too near geometry",          //  9
+    "Failed: Started too near vehicle",           // 10
+    "Failed: Invalid vehicle ref",                // 11
+    "Failed: Subject left frame",                 // 12
+    "Failed: Subject occluded",                   // 13  (last of the failed band)
+    "NoCutTo: Finding position",                  // 14
+    "NoCutTo: Subject about to leave frame",      // 15
+    "NoCutTo: Subject left frame",                // 16
+    "NoCutTo: Subject occluded",                  // 17
+    "NoCutTo: Moment conditions not met",         // 18
+    "NoCutTo: Waiting for behaviour to prepare",  // 19
+    "NoCutTo: Waiting to cut to behaviour",       // 20
+    "NoCutTo: Opportunity window passed",         // 21
+    "NoCutTo: Time limit nearly elapsed",         // 22
+    "NoCutTo: Moment inhibited",                  // 23
+    "NoCutTo: Behaviour NoCutTo",                 // 24
+    "NoCutTo: About to hit geometry",             // 25
+    "NoCutTo: About to hit vehicle",              // 26  (last of the no-cut-to band)
+    "NoCutFrom: Interpolating",                   // 27
+    "NoCutFrom: Money shot!",                     // 28
+    "NoCutFrom: ICE movie not finished",          // 29
+    "NoCutFrom: Behaviour NoCutFrom",             // 30
+    "CONSISTENCY TEST"                            // 31  SetupFailFlagMask's self-check slot
+};
+
 namespace
 {
-    const char* const KAAC_FLAG_NAMES[32] =
-    {
-        "Failed: Collision",                          //  0
-        "Failed: Visibility",                         //  1
-        "Failed: Started off-screen",                 //  2
-        "Failed: Couldn't find ground",               //  3
-        "Failed: Started in geometry",                //  4
-        "Failed: Collision Policy",                   //  5
-        "Failed: Couldn't find roadside",             //  6
-        "Failed: Position too far from subject",      //  7
-        "Failed: ICE movie complete",                 //  8
-        "Failed: Started too near geometry",          //  9
-        "Failed: Started too near vehicle",           // 10
-        "Failed: Invalid vehicle ref",                // 11
-        "Failed: Subject left frame",                 // 12
-        "Failed: Subject occluded",                   // 13  (last of the failed band)
-        "NoCutTo: Finding position",                  // 14
-        "NoCutTo: Subject about to leave frame",      // 15
-        "NoCutTo: Subject left frame",                // 16
-        "NoCutTo: Subject occluded",                  // 17
-        "NoCutTo: Moment conditions not met",         // 18
-        "NoCutTo: Waiting for behaviour to prepare",  // 19
-        "NoCutTo: Waiting to cut to behaviour",       // 20
-        "NoCutTo: Opportunity window passed",         // 21
-        "NoCutTo: Time limit nearly elapsed",         // 22
-        "NoCutTo: Moment inhibited",                  // 23
-        "NoCutTo: Behaviour NoCutTo",                 // 24
-        "NoCutTo: About to hit geometry",             // 25
-        "NoCutTo: About to hit vehicle",              // 26  (last of the no-cut-to band)
-        "NoCutFrom: Interpolating",                   // 27
-        "NoCutFrom: Money shot!",                     // 28
-        "NoCutFrom: ICE movie not finished",          // 29
-        "NoCutFrom: Behaviour NoCutFrom",             // 30
-        "CONSISTENCY TEST"                            // 31  SetupFailFlagMask's self-check slot
-    };
 
     // The colour every Print line is appended with (the console passes -1).
     // KU_PRINT_COLOUR retired (no DWARF name): its 1 use(s) spell rw::RGBA(255, 255, 255, 255), the immediate the u32 constant gave

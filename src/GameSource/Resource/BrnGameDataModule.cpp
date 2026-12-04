@@ -21,6 +21,7 @@
 #include "GameSource/Resource/BrnGameDataModuleIO.h"                            // GameDataIO In/OutputBuffer (Update pump)
 #include "GameShared/GameClasses/Core/CgsID.h"                                  // CgsIDUnCompress / CgsIDConvertToString / CgsIDCompress
 #include "SharedClasses/DataLists/VehicleListEntry.h"
+#include "GameSource/Sound/Vehicles/Engines/BrnEngineControl.h"                // EngineControl::GenerateEngineBundlePath
 #include "SharedClasses/DataLists/ChallengeListResourceType.h"                  // ChallengeListResource (complete: the stage-10 ResourcePtr)
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"                         // CgsCore::SPrintf
 #include "GameShared/GameClasses/Development/CgsStrStream.h"                    // CgsDev::StrStream (prop bundle name build)
@@ -1712,9 +1713,7 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
             muLoadedSoundBundlesCount = 0;
 
             CgsIDConvertToString(lpVehicleListEntry->mExhaustName, lacEngineName);
-            CgsCore::SPrintf(lacResourceName, 64, KPC_ENGINE_BUNDLE_FILE_FORMAT,
-                             CgsResource::ID::HashString(
-                                 reinterpret_cast<const u8*>(lacEngineName)));
+            BrnSound::Vehicles::Engines::EngineControl::GenerateEngineBundlePath(lacEngineName, lacResourceName);
         }
         else
         {
@@ -1788,15 +1787,13 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
             CGS_ASSERT_AT(muLoadedSoundBundlesCount == 2, "muLoadedSoundBundlesCount == 2", CGS_ARTIST_FILE, 5034);
 
             CgsIDConvertToString(lpVehicleListEntry->mExhaustName, lacEngineName);
-            CgsCore::SPrintf(lacResourceName, 64, KPC_ENGINE_BUNDLE_FILE_FORMAT,
-                CgsResource::ID::HashString(reinterpret_cast<const u8*>(lacEngineName)));
+            BrnSound::Vehicles::Engines::EngineControl::GenerateEngineBundlePath(lacEngineName, lacResourceName);
             lLoadBundleRequest.Construct(&mReceiverQueue, liSlotIndex, lacResourceName, lpEvent->GetPoolId(), false);
             lpResourceInput->GetResourceQueue()->AddEvent(
                 reinterpret_cast<const CgsModule::Event*>(&lLoadBundleRequest), 3, sizeof(lLoadBundleRequest));
 
             CgsIDConvertToString(lpVehicleListEntry->mEngineName, lacEngineName);
-            CgsCore::SPrintf(lacResourceName, 64, KPC_ENGINE_BUNDLE_FILE_FORMAT,
-                CgsResource::ID::HashString(reinterpret_cast<const u8*>(lacEngineName)));
+            BrnSound::Vehicles::Engines::EngineControl::GenerateEngineBundlePath(lacEngineName, lacResourceName);
             lLoadBundleRequest.Construct(&mReceiverQueue, liSlotIndex, lacResourceName, lpEvent->GetPoolId(), false);
             lpResourceInput->GetResourceQueue()->AddEvent(
                 reinterpret_cast<const CgsModule::Event*>(&lLoadBundleRequest), 3, sizeof(lLoadBundleRequest));
@@ -2039,9 +2036,7 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
                 CGS_ASSERT_AT(lpVehicleListEntry != 0, "lpVehicleListEntry", CGS_ARTIST_FILE, 4689);   // X360 line 4689
                 char lacEngineName[KI_CGSID_STRING_LEN];   // DWARF :4620
                 CgsIDConvertToString(lpVehicleListEntry->mEngineName, lacEngineName);
-                CgsCore::SPrintf(lacResourceName, 64, KPC_ENGINE_BUNDLE_FILE_FORMAT,
-                                 CgsResource::ID::HashString(
-                                     reinterpret_cast<const u8*>(lacEngineName)));
+                BrnSound::Vehicles::Engines::EngineControl::GenerateEngineBundlePath(lacEngineName, lacResourceName);
 
                 CgsResource::Events::LoadBundleRequest lLoadBundleRequest;
                 lLoadBundleRequest.Construct(&mReceiverQueue, liSlotIndex, lacResourceName, lpEvent->GetPoolId(), false,
@@ -2068,7 +2063,7 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
                 return;
             }
 
-            CGS_FAIL_AT("Tried to load too many sound bundles", CGS_ARTIST_FILE, 4689);   // X360 line 4721
+            CGS_FAIL_AT("Tried to load too many sound bundles", CGS_ARTIST_FILE, 4721);   // X360 line 4721 (li r5,0x1271)
             return;
         }
         else

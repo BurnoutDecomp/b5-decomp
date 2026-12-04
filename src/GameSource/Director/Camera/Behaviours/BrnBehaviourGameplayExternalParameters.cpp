@@ -24,6 +24,10 @@ namespace
 {
     // The current code version of the BehaviourGameplayExternal::Parameters block.
     const u32 KU_GAMEPLAY_EXTERNAL_PARAMETERS_VERSION = 3u;
+
+    // ARTIST's assert names the header that holds the Serialise body (the string at 0x82008E78).
+    const char KAC_GAMEPLAY_EXTERNAL_HEADER_FILE[] =
+        "..\\..\\..\\GameSource\\Director/Camera/Behaviours/BehaviourGameplayExternal.h";
 } // namespace
 
 template<class TSerialiser>
@@ -142,8 +146,9 @@ void BehaviourGameplayExternal::Parameters::Serialise(TSerialiser& lrSerialiser)
         break;
 
     default:
-        CGS_FAIL(
-                   "BehaviourGameplayExternal::Parameters : code/data version mismatch, have you got the latest data?");
+        CGS_FAIL_AT(
+                   "BehaviourGameplayExternal::Parameters : code/data version mismatch, have you got the latest data?",
+                   KAC_GAMEPLAY_EXTERNAL_HEADER_FILE, 449);   // ARTIST 0x8223134C: the template body is the header's, line 449
         break;
     }
 }

@@ -1297,9 +1297,9 @@ void ChallengeManager::OnProfileLoaded()
 
     for (s32 liChallenge = 0; liChallenge < mpFreeburnChallengeList->GetChallengeCount(); ++liChallenge)
     {
-        const BrnResource::ChallengeListEntry* lpChallengeListEntry =
-            mpFreeburnChallengeList->GetChallengeData(liChallenge);
-        if (mpProgression->GetProfile()->HasPlayerCompletedFreeburnChallenge(lpChallengeListEntry->GetChallengeID()))
+        // DWARF's block-local `CgsID lFreeburnChallengeID` (BrnChallengeManager.cpp:4250); the entry itself is not named.
+        const CgsID lFreeburnChallengeID = mpFreeburnChallengeList->GetChallengeData(liChallenge)->GetChallengeID();
+        if (mpProgression->GetProfile()->HasPlayerCompletedFreeburnChallenge(lFreeburnChallengeID))
         {
             mLocalChallengeCompletionData.SetBit(liChallenge);
         }
@@ -1849,58 +1849,39 @@ void ChallengeManager::UpdateRemotePlayerSuccessStatus(
     const CgsModule::BaseEventQueue<GameStateModuleIO::CompletedFburnChallengesData>* lpCompletedChallengeStatusQueue,
     TGameActionQueue* lpActionQueue)
 {
-    // X360 cmplwi r20,0; bne -> skip. Non-gating tripwire, then the queue is used regardless.
     CGS_ASSERT_AT(lpCompletedChallengeStatusQueue != 0, "lpCompletedChallengeStatusQueue", CGS_ARTIST_FILE, 4663);
 
-    if (lpCompletedChallengeStatusQueue->GetLength() > 0)   // X360 lwz r11,8(r20); cmpwi 0; ble skip
+    // DWARF `liIndex` (BrnChallengeManager.cpp:4019), `lCompletedChallengeDataEvent` and `lpStatusData` (:4025 / :4026):
+    // ARTIST copies each queued record (the 0x108 B memcpy at 0x8234E2B8), searches the seven remote slots for the
+    // sender's id (the slot's id sits at +0x100) and, with the streamed assert at line 4672, copies the record's
+    // completion bits (0x100 B) into the slot it found.
+    for (s32 liIndex = 0; liIndex < lpCompletedChallengeStatusQueue->GetLength(); ++liIndex)
     {
-        s32 liEvent = 0;
-        do
+        const GameStateModuleIO::CompletedFburnChallengesData lCompletedChallengeDataEvent =
+            lpCompletedChallengeStatusQueue->GetEvent(liIndex);
+
+        ChallengeCompletionData* lpStatusData = 0;
+        for (s32 liSlot = 0; liSlot < KI_MAX_REMOTE_PLAYERS; ++liSlot)
         {
-            // X360 bl BaseEventQueue<>::GetEvent(v6); memcpy(v30, event, 0x108) -- take a
-            // local copy of the whole 264-byte element.
-            GameStateModuleIO::CompletedFburnChallengesData lEvent =
-                lpCompletedChallengeStatusQueue->GetEvent(liEvent);
-
-            // Find the completion record owned by this player id (X360 walks
-            // maChallengeCompletionData[i].mNetworkPlayerID from slot 0, stride 0x108).
-            GameStateModuleIO::CompletedFburnChallengesData::CompletedFburnChallenges* lpDestCompletionData = 0;   // X360 r29 = 0
-            s32 liSlot = 0;
-            while (maChallengeCompletionData[liSlot].mNetworkPlayerID != lEvent.mNetworkPlayerID)
+            if (maChallengeCompletionData[liSlot].mNetworkPlayerID == lCompletedChallengeDataEvent.mNetworkPlayerID)
             {
-                ++liSlot;
-                if (liSlot >= KI_MAX_REMOTE_PLAYERS)   // X360 cmpwi r11,7; blt loop / else fall to assert
-                {
-                    break;
-                }
+                lpStatusData = &maChallengeCompletionData[liSlot];
+                break;
             }
-
-            if (liSlot < KI_MAX_REMOTE_PLAYERS)
-            {
-                // Found: X360 computes r29 = &slot.mCompletedChallenges (the r29 != 0 test is
-                // always true for this member address, so the assert below is never taken here).
-                lpDestCompletionData = &maChallengeCompletionData[liSlot].mCompletedChallenges;
-            }
-            else
-            {
-                CGS_FAIL(
-                           "Failed to find challenge status data entry for player () who sent us data\n");
-            }
-
-            // X360 LABEL_15 (reached from both the found path and the assert fall-through):
-            // memcpy(r29, &event.mCompletedFreeburnChallenges, 0x100). Bridges the slot's
-            // FastBitArray<2000> store and the event's CompletedFburnChallenges field (identical
-            // 256-byte layouts).
-            std::memcpy(lpDestCompletionData, &lEvent.mCompletedFreeburnChallenges, 256);
-
-            ++liEvent;
         }
-        while (liEvent < lpCompletedChallengeStatusQueue->GetLength());   // X360 re-reads lwz 8(r20)
+
+        CGS_ASSERT_STREAM_AT(lpStatusData != 0,
+                             "Failed to find challenge status data entry for player ("
+                                 << static_cast<s32>(lCompletedChallengeDataEvent.mNetworkPlayerID)
+                                 << ") who sent us data\n",
+                             CGS_ARTIST_FILE, 4672);
+
+        std::memcpy(lpStatusData, &lCompletedChallengeDataEvent.mCompletedFreeburnChallenges, 256);
     }
 
-    if (lpCompletedChallengeStatusQueue->GetLength() > 0)   // X360 second lwz r11,8(r20); cmpwi 0; ble skip
+    if (lpCompletedChallengeStatusQueue->GetLength() > 0)
     {
-        CGS_ASSERT_AT(lpActionQueue != 0, "lpActionQueue", CGS_ARTIST_FILE, 4681);   // X360 cmplwi r31,0; bne -> skip
+        CGS_ASSERT_AT(lpActionQueue != 0, "lpActionQueue", CGS_ARTIST_FILE, 4681);
         OutputFreeburnChallengeEveryPlayerStatusEvent(lpActionQueue);
     }
 }
