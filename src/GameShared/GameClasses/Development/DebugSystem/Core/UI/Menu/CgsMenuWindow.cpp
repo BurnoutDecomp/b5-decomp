@@ -35,9 +35,10 @@ namespace CgsDev
         // Window::Prepare(10, 10, macCaption, *macCaption ? 0 : KX_FLAGNOCAPTION) then store mpMenu).
         void MenuWindow::Prepare(Menu* lpMenu)
         {
-            const char* lpcCaption = lpMenu->GetCaption();
-            const s32   lxFlags    = (*lpcCaption != '\0') ? KX_FLAGNORMAL : KX_FLAGNOCAPTION;
-            Window::Prepare(10.0f, 10.0f, lpcCaption, lxFlags);
+            // ARTIST (0x8282EAC4 addic. r6,r30,0x10 / beq; lbz 0(r6)) tests the caption pointer itself and
+            // passes the same register on: the DWARF lists no local, so GetCaption() is read at each use.
+            Window::Prepare(10.0f, 10.0f, lpMenu->GetCaption(),
+                            (lpMenu->GetCaption() && *lpMenu->GetCaption() != '\0') ? KX_FLAGNORMAL : KX_FLAGNOCAPTION);
             mpMenu = lpMenu;
         }
 

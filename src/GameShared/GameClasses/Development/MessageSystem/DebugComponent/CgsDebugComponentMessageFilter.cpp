@@ -113,11 +113,10 @@ namespace CgsDev
         SetChangeCallback(&mbFilterEnable, &FilterTypeChangeCallback, this);
         SetSaveEnabled(&mbFilterEnable, false);
 
-        // The X360 registers &gxMessageFilterFlags first and that address + 4 second. On X360's
-        // big-endian u64, those addresses are the high then low words; map that same logical order
-        // onto the PC's little-endian u64 storage before exposing the two hidden u32 variables.
-        u32* lpuFilterValue1 = reinterpret_cast<u32*>(&Message::gxMessageFilterFlags) + 1;
-        u32* lpuFilterValue2 = reinterpret_cast<u32*>(&Message::gxMessageFilterFlags);
+        // ARTIST (0x82831C14..0x82831D88) registers &gxMessageFilterFlags first and that address + 4
+        // second: on the big-endian u64 the high then the low word.
+        u32* lpuFilterValue1 = reinterpret_cast<u32*>(&Message::gxMessageFilterFlags);
+        u32* lpuFilterValue2 = lpuFilterValue1 + 1;
 
         RegisterVariable(lpuFilterValue1, "(filter value 1)");
         RegisterVariable(lpuFilterValue2, "(filter value 2)");

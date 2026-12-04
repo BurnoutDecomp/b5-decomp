@@ -79,15 +79,18 @@ namespace CgsDev
     // Faithful port of X360 LogBufferEnable @0x82826C20: wire the CPU-trace log region. The usable
     // size is the supplied size minus the registry's max monitor count (asserted positive); the
     // write cursor starts at the buffer base.
-    void DebugComponentPerfMonCpu::LogBufferEnable( void* lpBuffer, s32 liSize )
+    // DWARF (CgsDebugComponentPerfMonCpu.h:122) names the parameters lpLogBuffer / liLogBufferSize and lists no
+    // local: the assert text "liLogBufferSize > 0" (0x82826C80) is the parameter itself, reduced by the monitor
+    // count (0x82826C54 subf r29,r11,r5) before the check.
+    void DebugComponentPerfMonCpu::LogBufferEnable( void* lpLogBuffer, s32 liLogBufferSize )
     {
-        if (!lpBuffer)
+        if (!lpLogBuffer)
         {
             mpLogBuffer = 0;
             return;
         }
 
-        const s32 liLogBufferSize = liSize - PerfMonCpu::GetMaxMonitorCount();
+        liLogBufferSize -= PerfMonCpu::GetMaxMonitorCount();
         if (liLogBufferSize <= 0)
         {
             CgsDev::Assert::BeginAssert();
@@ -98,9 +101,9 @@ namespace CgsDev
             CgsDev::Assert::EndAssert();
         }
 
-        mpLogBuffer             = lpBuffer;
-        mpLogBufferEnd          = static_cast<u8*>(lpBuffer) + liLogBufferSize;
-        mpau16LogBufferWritePtr = static_cast<u16*>(lpBuffer);
+        mpLogBuffer             = lpLogBuffer;
+        mpLogBufferEnd          = static_cast<u8*>(lpLogBuffer) + liLogBufferSize;
+        mpau16LogBufferWritePtr = static_cast<u16*>(lpLogBuffer);
         mbLogBufferOverflow     = false;
     }
 

@@ -146,10 +146,10 @@ namespace CgsDev
     void DebugRender::DrawQuad(Vector3 lA, Vector3 lB, Vector3 lC, Vector3 lD, RGBA lColour)
     {
         Internal::CInEventDrawQuad lEvent;
-        lEvent.mfX1 = lA.mV.x; lEvent.mfY1 = lA.mV.y; lEvent.mfZ1 = lA.mV.z;
-        lEvent.mfX2 = lB.mV.x; lEvent.mfY2 = lB.mV.y; lEvent.mfZ2 = lB.mV.z;
-        lEvent.mfX3 = lC.mV.x; lEvent.mfY3 = lC.mV.y; lEvent.mfZ3 = lC.mV.z;
-        lEvent.mfX4 = lD.mV.x; lEvent.mfY4 = lD.mV.y; lEvent.mfZ4 = lD.mV.z;
+        lEvent.mfX1 = lA.X(); lEvent.mfY1 = lA.Y(); lEvent.mfZ1 = lA.Z();
+        lEvent.mfX2 = lB.X(); lEvent.mfY2 = lB.Y(); lEvent.mfZ2 = lB.Z();
+        lEvent.mfX3 = lC.X(); lEvent.mfY3 = lC.Y(); lEvent.mfZ3 = lC.Z();
+        lEvent.mfX4 = lD.X(); lEvent.mfY4 = lD.Y(); lEvent.mfZ4 = lD.Z();
         lEvent.mColour = lColour;
         m3DQueue.AddEventSafe(lEvent, Internal::E_INEVENT_3D_QUAD);
     }
@@ -157,10 +157,10 @@ namespace CgsDev
     void DebugRender::DrawSolidQuad(Vector3 lA, Vector3 lB, Vector3 lC, Vector3 lD, RGBA lColour)
     {
         Internal::CInEventDrawQuad lEvent;
-        lEvent.mfX1 = lA.mV.x; lEvent.mfY1 = lA.mV.y; lEvent.mfZ1 = lA.mV.z;
-        lEvent.mfX2 = lB.mV.x; lEvent.mfY2 = lB.mV.y; lEvent.mfZ2 = lB.mV.z;
-        lEvent.mfX3 = lC.mV.x; lEvent.mfY3 = lC.mV.y; lEvent.mfZ3 = lC.mV.z;
-        lEvent.mfX4 = lD.mV.x; lEvent.mfY4 = lD.mV.y; lEvent.mfZ4 = lD.mV.z;
+        lEvent.mfX1 = lA.X(); lEvent.mfY1 = lA.Y(); lEvent.mfZ1 = lA.Z();
+        lEvent.mfX2 = lB.X(); lEvent.mfY2 = lB.Y(); lEvent.mfZ2 = lB.Z();
+        lEvent.mfX3 = lC.X(); lEvent.mfY3 = lC.Y(); lEvent.mfZ3 = lC.Z();
+        lEvent.mfX4 = lD.X(); lEvent.mfY4 = lD.Y(); lEvent.mfZ4 = lD.Z();
         lEvent.mColour = lColour;
         m3DQueue.AddEventSafe(lEvent, Internal::E_INEVENT_3D_SOLID_QUAD);
     }
@@ -242,12 +242,12 @@ namespace CgsDev
     void DebugRender::DrawCircle(Vector3 lCentre, Vector3 lNormal, f32 lfRadius, RGBA lColour)
     {
         Internal::CInEventDrawCircle lEvent;
-        lEvent.mfPosX = lCentre.mV.x;
-        lEvent.mfPosY = lCentre.mV.y;
-        lEvent.mfPosZ = lCentre.mV.z;
-        lEvent.mfDirX = lNormal.mV.x;
-        lEvent.mfDirY = lNormal.mV.y;
-        lEvent.mfDirZ = lNormal.mV.z;
+        lEvent.mfPosX = lCentre.X();
+        lEvent.mfPosY = lCentre.Y();
+        lEvent.mfPosZ = lCentre.Z();
+        lEvent.mfDirX = lNormal.X();
+        lEvent.mfDirY = lNormal.Y();
+        lEvent.mfDirZ = lNormal.Z();
         lEvent.mfRadius = lfRadius;
         lEvent.mColour = lColour;
         m3DQueue.AddEventSafe(lEvent, Internal::E_INEVENT_3D_CIRCLE);
@@ -375,9 +375,9 @@ namespace CgsDev
     void DebugRender::DrawTriangle(Vector3 lA, Vector3 lB, Vector3 lC, RGBA lColour)
     {
         Internal::CInEventDrawTriangle lEvent;
-        lEvent.mfX1 = lA.mV.x; lEvent.mfY1 = lA.mV.y; lEvent.mfZ1 = lA.mV.z;
-        lEvent.mfX2 = lB.mV.x; lEvent.mfY2 = lB.mV.y; lEvent.mfZ2 = lB.mV.z;
-        lEvent.mfX3 = lC.mV.x; lEvent.mfY3 = lC.mV.y; lEvent.mfZ3 = lC.mV.z;
+        lEvent.mfX1 = lA.X(); lEvent.mfY1 = lA.Y(); lEvent.mfZ1 = lA.Z();
+        lEvent.mfX2 = lB.X(); lEvent.mfY2 = lB.Y(); lEvent.mfZ2 = lB.Z();
+        lEvent.mfX3 = lC.X(); lEvent.mfY3 = lC.Y(); lEvent.mfZ3 = lC.Z();
         lEvent.mColour = lColour;
         m3DQueue.AddEventSafe(lEvent, Internal::E_INEVENT_3D_TRIANGLE);
     }

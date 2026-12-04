@@ -5,6 +5,7 @@
 #include "GameShared/GameClasses/Development/DebugSystem/Core/UI/CgsDebugUI.h"                // the DebugUI accessor surface
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebug2DImmediateRender.h"  // CalcTextWidth
 
+#include "rw/math/fpu/scalar_operation.h"                                                // rw::math::fpu::Min (SetSize)
 #include <cmath>
 #define CGS_ARTIST_CGSWINDOW_FILE "..\\..\\..\\GameShared\\GameClasses\\Development/DebugSystem/Core/UI/CgsWindow.cpp"
 // CgsDev::DebugUI::Window -- the debug-window base: caption/flags/transparency, the screen rect,
@@ -91,25 +92,26 @@ namespace CgsDev
         // X360 0x8282E600. Grow the requested width to the caption width, store both, clamp each to
         // the screen extent plus a fixed 100.0f slack, then re-clamp the position to the screen.
         //
-        // The two clamps are `fsel` pairs (fsel frD,frA,frB,frC picks frB when frA >= 0):
-        //   0x8282E664/0x8282E668  fsubs f11,f12,f13 ; fsel f13,f11,f13,f12  -> min(mfWidth,  limit)
-        //   0x8282E67C/0x8282E680  fsubs f12,f13,f0  ; fsel f0,f12,f0,f13    -> min(mfHeight, limit)
-        // 100.0f is flt_820049E0 (the same constant LogWindow::Construct @0x8281A1F8 loads).
+        // DWARF (CgsDevelopmentUnity, CgsWindow.cpp:336 / :339): locals lMetrics and lfMinWidth, and two
+        // inlined rw::math::*::Min<float> calls. The two clamps are the SDK's fsel Min (fsel frD,frA,frB,frC
+        // picks frB when frA >= 0):
+        //   0x8282E664/0x8282E668  fsubs f11,f12,f13 ; fsel f13,f11,f13,f12  -> Min(mfWidth,  limit)
+        //   0x8282E67C/0x8282E680  fsubs f12,f13,f0  ; fsel f0,f12,f0,f13    -> Min(mfHeight, limit)
+        // 100.0f is flt_820049E0 (the same constant LogWindow::Construct @0x8281A1F8 loads). The Min operands are
+        // the members just stored (ARTIST copies them with fmr f12/f13 before the fsubs; reading the locals gives no copy).
         void Window::SetSize(f32 lfWidth, f32 lfHeight)
         {
-            const Metrics& lrMetrics = GetMetrics();
+            const Metrics& lMetrics = GetMetrics();
 
-            const f32 lfCaptionWidth = CalcCaptionWidth();
-            if (lfWidth < lfCaptionWidth)
-                lfWidth = lfCaptionWidth;
+            const f32 lfMinWidth = CalcCaptionWidth();
+            if (lfWidth < lfMinWidth)
+                lfWidth = lfMinWidth;
 
             mfWidth  = lfWidth;
             mfHeight = lfHeight;
 
-            const f32 lfMaxWidth  = lrMetrics.mfScreenWidth + 100.0f;
-            const f32 lfMaxHeight = lrMetrics.mfScreenHeight + 100.0f;
-            mfWidth  = (mfWidth < lfMaxWidth) ? mfWidth : lfMaxWidth;
-            mfHeight = (mfHeight < lfMaxHeight) ? mfHeight : lfMaxHeight;
+            mfWidth  = rw::math::fpu::Min(mfWidth, lMetrics.mfScreenWidth + 100.0f);
+            mfHeight = rw::math::fpu::Min(mfHeight, lMetrics.mfScreenHeight + 100.0f);
 
             ClampToScreen();
         }

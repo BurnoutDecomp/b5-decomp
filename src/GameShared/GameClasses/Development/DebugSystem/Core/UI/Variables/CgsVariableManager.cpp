@@ -154,11 +154,6 @@ namespace CgsDev
                 mMetadataPool.Free(lpMetadata);
         }
 
-        void VariableManager::RegisterVariable(f32* p, const char* g, const char* n) { RegisterVariable(Variant(p), g, n); }
-        void VariableManager::RegisterVariable(s32* p, const char* g, const char* n) { RegisterVariable(Variant(p), g, n); }
-        void VariableManager::RegisterVariable(u32* p, const char* g, const char* n) { RegisterVariable(Variant(p), g, n); }
-        void VariableManager::RegisterVariable(bool* p, const char* g, const char* n){ RegisterVariable(Variant(p), g, n); }
-
         void VariableManager::SetRange(f32* p, f32 a, f32 b) { SetRange(p, Variant(a), Variant(b)); }
         void VariableManager::SetRange(s32* p, s32 a, s32 b) { SetRange(p, Variant(a), Variant(b)); }
         void VariableManager::SetRange(u32* p, u32 a, u32 b) { SetRange(p, Variant(a), Variant(b)); }

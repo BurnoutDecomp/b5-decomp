@@ -151,28 +151,34 @@ namespace CgsDev
             return lpCandidate;
         }
 
+        // DWARF CgsDebugUI.cpp:666: local lpPrevActiveWindow. ARTIST's modal test materialises the bool
+        // (0x82822840 li r11,1 / 0x82822848 li r11,0 / clrlwi / cmplwi): HasModalWindow() (DWARF cpp:811)
+        // inlined. The cleared-focus arm comes first (0x8282285C bne). Remaining difference (95.5): the
+        // arm's compare is `cmplw r4,r3` in ARTIST (the argument register, a post-assert read of
+        // mpActiveWindow) where ours compares lpPrevActiveWindow's register r28; spellings tried: the
+        // order of the operands, a named lpNextWindow local.
         void DebugUI::SetActiveWindow(Window* lpWindow)
         {
-            Window* lpPrevious = mpActiveWindow;
+            Window* lpPrevActiveWindow = mpActiveWindow;
             if (lpWindow)
                 CGS_ASSERT_AT(lpWindow->CanActivate(), "lpWindow->CanActivate()", CGS_ARTIST_CGSDEBUGUI_FILE, 672);
 
-            if (mpActiveWindow && mpActiveWindow->IsModal())
+            if (HasModalWindow())
                 return;
 
-            if (lpWindow)
-                mpActiveWindow = lpWindow;
-            else
+            if (!lpWindow)
             {
                 mpActiveWindow = GetNextActiveWindow(mpActiveWindow);
-                if (mpActiveWindow == lpPrevious)
+                if (lpPrevActiveWindow == mpActiveWindow)
                     mpActiveWindow = 0;
             }
+            else
+                mpActiveWindow = lpWindow;
 
-            if (lpPrevious != mpActiveWindow)
+            if (lpPrevActiveWindow != mpActiveWindow)
             {
-                if (lpPrevious)
-                    lpPrevious->OnLostFocus();
+                if (lpPrevActiveWindow)
+                    lpPrevActiveWindow->OnLostFocus();
                 if (mpActiveWindow)
                     mpActiveWindow->OnGetFocus();
             }

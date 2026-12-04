@@ -157,34 +157,30 @@ namespace CgsDev
 
     void DebugComponent::RegisterVariable(f32* lpfValue, const char* lpcName)
     {
-        char acPath[256];
-        GetComponentPath(acPath, 256);
-        DebugUI::Variant variant(lpfValue);
-        GetUI().GetVariableManager().RegisterVariable(variant, acPath, lpcName);
+        char lacPath[256];
+        GetComponentPath(lacPath, 256);
+        GetUI().GetVariableManager().RegisterVariable(lpfValue, lacPath, lpcName);
     }
 
     void DebugComponent::RegisterVariable(s32* lpiValue, const char* lpcName)
     {
-        char acPath[256];
-        GetComponentPath(acPath, 256);
-        DebugUI::Variant variant(lpiValue);
-        GetUI().GetVariableManager().RegisterVariable(variant, acPath, lpcName);
+        char lacPath[256];
+        GetComponentPath(lacPath, 256);
+        GetUI().GetVariableManager().RegisterVariable(lpiValue, lacPath, lpcName);
     }
 
     void DebugComponent::RegisterVariable(u32* lpuValue, const char* lpcName)
     {
-        char acPath[256];
-        GetComponentPath(acPath, 256);
-        DebugUI::Variant variant(lpuValue);
-        GetUI().GetVariableManager().RegisterVariable(variant, acPath, lpcName);
+        char lacPath[256];
+        GetComponentPath(lacPath, 256);
+        GetUI().GetVariableManager().RegisterVariable(lpuValue, lacPath, lpcName);
     }
 
     void DebugComponent::RegisterVariable(bool* lpbValue, const char* lpcName)
     {
-        char acPath[256];
-        GetComponentPath(acPath, 256);
-        DebugUI::Variant variant(lpbValue);     // X360 sub_8282D800: v6[0] = 8
-        GetUI().GetVariableManager().RegisterVariable(variant, acPath, lpcName);
+        char lacPath[256];
+        GetComponentPath(lacPath, 256);
+        GetUI().GetVariableManager().RegisterVariable(lpbValue, lacPath, lpcName);
     }
 
     // ---- range / step (immediate-valued Variants: X360 v7[0] = 2 == E_TYPE_INT32) --------------
@@ -286,9 +282,7 @@ namespace CgsDev
 
     void DebugComponent::RegisterFunction(DebugUI::Function::DebugCallbackFunction lpfCallback, void* lpUserData, const char* lpcName)
     {
-        char acPath[256];                       // X360 sub_8282F720
-        GetComponentPath(acPath, 256);
-        GetUI().GetFunctionManager().RegisterFunction(lpfCallback, lpUserData, acPath, lpcName);
+        RegisterFunction(lpfCallback, lpUserData, 0, lpcName);    // X360 sub_8282F720
     }
 
     void DebugComponent::UnregisterFunction(DebugUI::Function::DebugCallbackFunction lpfCallback, void* lpUserData)

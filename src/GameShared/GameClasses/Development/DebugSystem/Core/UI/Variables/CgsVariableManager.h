@@ -45,10 +45,13 @@ namespace CgsDev
             void Construct(const DebugManagerConstructParameters* lpParameters);
             void Destruct();
 
-            void RegisterVariable(f32* lpfValue, const char* lpcGroup, const char* lpcName);
-            void RegisterVariable(s32* lpiValue, const char* lpcGroup, const char* lpcName);
-            void RegisterVariable(u32* lpuValue, const char* lpcGroup, const char* lpcName);
-            void RegisterVariable(bool* lpbValue, const char* lpcGroup, const char* lpcName);
+            // DWARF CgsVariableManager.h:69 / :70 / :71 / :72: one line each, so in-class bodies that build
+            // the Variant and call the core (:110). ARTIST holds a single out-of-line RegisterVariable (the
+            // Variant core, 0x82829A80) and inlines these into DebugComponent / DebugInterface.
+            void RegisterVariable(f32* lpfValue, const char* lpcPath, const char* lpcName) { RegisterVariable(Variant(lpfValue), lpcPath, lpcName); }
+            void RegisterVariable(s32* lpiValue, const char* lpcPath, const char* lpcName) { RegisterVariable(Variant(lpiValue), lpcPath, lpcName); }
+            void RegisterVariable(u32* lpuValue, const char* lpcPath, const char* lpcName) { RegisterVariable(Variant(lpuValue), lpcPath, lpcName); }
+            void RegisterVariable(bool* lpbValue, const char* lpcPath, const char* lpcName) { RegisterVariable(Variant(lpbValue), lpcPath, lpcName); }
 
             void SetRange(f32* lpfValue, f32 lfMin, f32 lfMax);
             void SetRange(s32* lpiValue, s32 liMin, s32 liMax);
