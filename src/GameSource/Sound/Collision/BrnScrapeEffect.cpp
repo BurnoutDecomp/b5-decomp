@@ -197,10 +197,18 @@ f32 ScrapeEffect::GetPitch() const
         1, Nicotine::DMixIO::DMX_PITCH);
 }
 
+// ARTIST 0x826886C0 (152 B, DWARF cpp:427): the volume the mixer holds for the scraping material -- the dynamic mixer's
+// output 3 against a car (KI_MATERIAL_AI), 4 against traffic (KI_MATERIAL_TRAFFIC), 2 against the world. The
+// material is miParam_AEMS_material_b (the byte at +0x54, the member after material_a at +0x50); the three outputs are
+// the literals the calls load (li r4,3 at 0x826886E8; li r4,4 / li r4,2 at 0x82688738 / 0x82688740), and the call
+// itself is EffectBase::GetMixerOutputValue (0x82680720), inlined for the first read and called for the others.
 f32 ScrapeEffect::GetGain() const
 {
-    return const_cast<ScrapeEffect*>(this)->GetMixerOutputValue(
-        0, Nicotine::DMixIO::DMX_VOL);
+    if (miParam_AEMS_material_b == KI_MATERIAL_AI)
+        return GetMixerOutputValue(3, Nicotine::DMixIO::DMX_VOL);
+    if (miParam_AEMS_material_b == KI_MATERIAL_TRAFFIC)
+        return GetMixerOutputValue(4, Nicotine::DMixIO::DMX_VOL);
+    return GetMixerOutputValue(2, Nicotine::DMixIO::DMX_VOL);
 }
 
 // ---------------------------------------------------------------------------

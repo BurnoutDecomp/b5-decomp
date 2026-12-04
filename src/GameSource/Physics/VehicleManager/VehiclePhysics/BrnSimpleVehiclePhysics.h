@@ -122,12 +122,10 @@ namespace Vehicle
 
         // @0x825E6778 (104 insns) -- stream the simple set out of a loaded AttribSys handling
         // record (the physicsvehiclebaseattribs + physicsvehiclesuspensionattribs sub-records).
-        // Bodied in VehicleAttribs.cpp. The DWARF/PS3 signature takes the wrapper BY VALUE
-        // (the console call site runs the checked copy-ctor @0x825BDB88 then passes the copy,
-        // and the callee destroys it); spelled const-ref here with the explicit copy transcribed
-        // at each call site -- identical semantics without dragging the generated header into
-        // this one.
-        void SetupAttribs(const Attrib::Gen::physicsvehiclehandling& lrHandling);
+        // Bodied in VehicleAttribs.cpp. The wrapper is passed BY VALUE (DWARF
+        // VehicleAttribs.h:1322 `void SetupAttribs(physicsvehiclehandling)`): the console call site runs
+        // the checked copy-ctor @0x825BDB88 and passes the copy, and the callee destroys it.
+        void SetupAttribs(Attrib::Gen::physicsvehiclehandling lPhysicsHandlingAttribs);
     };
 
     // The grown type is pointer-free and width-identical host vs console, so its interior IS

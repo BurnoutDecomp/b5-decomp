@@ -10,6 +10,7 @@
 // away, so the constructor is the only physicsvehiclecollisionattribs function in the
 // ledger (minimal X360-faithful recon). Derives from Attrib::Instance.
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribinstance.h"
+#include "BrnCommonTypes.h"   // Vector3 (the layout block's RwVector3 members)
 
 namespace Attrib
 {
@@ -20,11 +21,31 @@ namespace Gen
     public:
         explicit physicsvehiclecollisionattribs(Collection* lpCollection = 0, void* lpOwner = 0);
 
+        // DWARF physicsvehiclecollisionattribs.h:75..:75 (the generated accessors, one `const T& Name() const` per attribute) over the
+        // class layout block: the RwVector3 members first, then the 4-byte members, each group in reverse-alphabetical
+        // order as the schema lays them out (0x10 bytes, the DefaultDataArea size). Offsets checked against
+        // the loads of ARTIST VehicleAttribs::SetupAttribs 0x825F4CD8.
+        struct _LayoutStruct
+        {
+            Vector3  BodyBox; // +0x00
+        };
+
+        const Vector3& BodyBox() const { return Layout().BodyBox; }   // h:75
+
         // Re-exposed from the private Instance base (attribs-data wave, 2026-08-09): the X360
         // consumer (VehicleAttribs::SetupAttribs @0x825F4CD8) reads the record through
         // `lwz +4` == mpAttributeData, which is what GetLayoutPointer returns.
         using Instance::GetLayoutPointer;
+
+    private:
+        const _LayoutStruct& Layout() const
+        {
+            return *static_cast<const _LayoutStruct*>(GetLayoutPointer());
+        }
     };
+
+    CGS_STATIC_ASSERT((sizeof(physicsvehiclecollisionattribs::_LayoutStruct) == 0x10),
+                      "physicsvehiclecollisionattribs serialised layout must remain 0x10 bytes");
 
     // Chain the Instance ctor, assert the collection's class is
     // ClassName::physicsvehiclecollisionattribs (skipping the assert when the class is

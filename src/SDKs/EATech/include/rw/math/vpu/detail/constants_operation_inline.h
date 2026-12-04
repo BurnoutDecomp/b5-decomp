@@ -23,6 +23,14 @@ namespace vpu
     {
         return VecFloat(__vcfsx(__vspltisw(1), 1));
     }
+
+    // The one: vcfsx(vspltisw(1), 0), the vOne the SDK's own Reciprocal builds (scalar_operation_inline.h). ARTIST
+    // VehicleAttribs::SetupAttribs 0x825F51E8 / 0x825F51F0 (vspltisw 1; vcfsx 0) and PropManager 0x825E35D8
+    // (DWARF GetVecFloat_One).
+    inline VecFloat GetVecFloat_One()
+    {
+        return VecFloat(__vcfsx(__vspltisw(1), 0));
+    }
 }
 }
 }

@@ -2080,8 +2080,7 @@ namespace Vehicle
                     lCarAsset.GetPhysicsVehicleHandlingRefSpec()->GetCollection()), NULL);
 
             lVehicleAttribs.Construct();
-            Attrib::Gen::physicsvehiclehandling lHandlingCopy(lHandling);
-            lVehicleAttribs.SetupAttribs(lHandlingCopy);
+            lVehicleAttribs.SetupAttribs(lHandling);    // by value: the checked copy-ctor sub_825BDB88 builds the argument
         }
         // `ld r11,0x70(r27) ; std r11,var_78` -- VehicleAttribs + 0x358.
         lVehicleAttribs.mAttribsKey = lrCreateTrafficEvent.mCarAssetAttribKey;

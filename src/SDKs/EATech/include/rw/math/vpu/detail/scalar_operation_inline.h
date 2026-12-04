@@ -38,6 +38,13 @@ inline VecFloat Lerp(VecFloat::InParam a, VecFloat::InParam b, VecFloat::InParam
 {
     return Add(a, Mult(Subtract(b, a), t));
 }
+// DecFIGS scalar_operation_inline.h:236: the VecFloat form of the clamp below, Min(max, Max(min, value)) on the
+// broadcast registers: ARTIST VehicleAttribs::SetupAttribs 0x825F51EC / 0x825F51F4 is vmaxfp(min, value) then
+// vminfp(max, result).
+inline VecFloat Clamp(VecFloat::InParam value, VecFloat::InParam min, VecFloat::InParam max)
+{
+    return Min(max, Max(min, value));
+}
 // DecFIGS scalar_operation_inline.h:242: Min(max, Max(min, value)) through the float
 // specialisations, every operand by reference.
 inline float Clamp(const float& value, const float& min, const float& max)

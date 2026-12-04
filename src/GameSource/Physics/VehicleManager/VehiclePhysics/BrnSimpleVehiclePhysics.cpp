@@ -1063,9 +1063,9 @@ namespace Vehicle
             Attrib::Gen::physicsvehiclehandling lHandling(
                 const_cast<Attrib::Collection*>(
                     lCarAsset.GetPhysicsVehicleHandlingRefSpec()->GetCollection()), NULL);
-            // The checked copy @0x825BDB88 -- the console's by-value argument.
-            Attrib::Gen::physicsvehiclehandling lHandlingCopy(lHandling);
-            mSimpleAttribs.SetupAttribs(lHandlingCopy);
+            // By value (DWARF VehicleAttribs.h:1322): the checked copy-ctor @0x825BDB88 builds the argument and
+            // the callee destroys it.
+            mSimpleAttribs.SetupAttribs(lHandling);
         }
 
         // mCOMOffset += mHandlingBodyOffset ([this+0x670] += [this+0x690]).

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "types.hpp"
+#include "SDKs/EATech/include/rw/math/vpu/vec_float.h"   // VecFloat (KVF_MPH_TO_MPS)
 
 // CgsCoreConstants.h - the engine's shared unit and vector constants (DWARF namespace CgsCore,
 // defined in CgsCoreConstants.cpp). Grown by attestation: only the constants an X360 body is
@@ -20,4 +21,9 @@ namespace CgsCore
     // (lfs 0x82001C98; lfs 0x82F31928; fdivs; stfs). Read by e.g. ResetOnTrackDebugComponent::
     // RenderHUD 0x82778928.
     extern const f32 KF_MPS_TO_MPH;
+
+    // CgsCoreConstants.h:72 (defined CgsCoreConstants.cpp:68). ARTIST storage 0x83017FE0 (.bss), filled by the dynamic
+    // initialiser 0x82C6D160: a splat of KF_MPH_TO_MPS read from memory (lvlx 0x82F31928; vspltw; stvx), which is what
+    // VecFloat(const float&) compiles to. Read by VehicleAttribs::SetupAttribs 0x825F4CD8 (0x825F5190, vmulfp128).
+    extern const rw::math::vpu::VecFloat KVF_MPH_TO_MPS;
 }

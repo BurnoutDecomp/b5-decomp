@@ -11,6 +11,9 @@
 #include "GameSource/AttribSys/Generated/classes/physicsvehicleengineattribs.h"        // the engine sub-record wrapper (SetupAttribs(handling))
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsCoreConstants.h"   // CgsCore::KVF_MPH_TO_MPS (SetupAttribs)
+#include "SDKs/EATech/include/rw/math/vpu/constants.h"       // GetVecFloat_One (SetupAttribs)
+#include "SDKs/EATech/include/rw/math/vpu/scalar.h"          // Max / Clamp (SetupAttribs)
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"   // gpDebugPrint ([engine-attribs] probe)
 
 #include <cstddef>
@@ -584,33 +587,25 @@ void VehicleAttribs::Construct()
     mBoostAttribs.SetBoostLinearDrag(0.0500000007f /* KF_BOOST_LINEAR_DRAG */);
 }
 
-// @0x825F4CD8 (770 instrs)  BrnPhysics::Vehicle::VehicleAttribs::SetupAttribs(handling)
+// @0x825F4CD8 (770 instrs)  BrnPhysics::Vehicle::VehicleAttribs::SetupAttribs(physicsvehiclehandling)
 //
-// THE STREAMED-ATTRIBUTE LOADER (attribs-data wave, 2026-08-09). Streams the whole per-car
-// tuning set out of a loaded AttribSys handling record: for each of the eight sub-record
-// RefSpecs it constructs the generated wrapper from the RefSpec's collection and lane-scatters
-// the record into the packed destination registers (the same lvlx/vspltw/vrlimi128 single-lane
-// insert idiom as EngineAttribs::InitializeFromAttribs; each insert de-SIMDs to one scalar copy).
+// THE STREAMED-ATTRIBUTE LOADER. Reads each of the handling record's eight sub-records through its generated
+// class (DWARF VehicleAttribs.cpp:456 lBaseAttribs, :524 lCollisionAttribs, :540 lBoostAttribs, :559
+// lBodyRollAttribs, :572 lSuspensionAttribs, :591 lSteeringAttribs, :604 lDriftAttribs, :649 lEngineAttribs;
+// the accessors are the classes' DWARF accessors over their `_LayoutStruct`) and stores each value through this
+// type's lane setters. The handling is passed BY VALUE (DWARF VehicleAttribs.h:1235
+// `void SetupAttribs(physicsvehiclehandling)`): the caller copy-constructs it (sub_825BDB88) and the callee
+// destroys it, which is the final `Attrib::Instance::~Instance` on r28 at 0x825F58D0.
 //
-// PROVENANCE: the whole body was symbolically emulated instruction-by-instruction from the raw
-// image bytes (per-lane provenance tags on every store to `this`), so every source byte offset
-// below is asm-EXACT, and the destination lane names are this type's own DWARF names. Source
-// field names in the comments are the schema's names at those offsets (schema.vlt); two lanes
-// where the shipped read disagrees with the schema's primary offset are flagged inline.
-// The function is STRAIGHT-LINE except one branch (the CarAngularImpulseScale clamp below).
+// Setter values are the accessors' `const f32&` converted IMPLICITLY to VecFloat (`lvlx` from the record),
+// the same form as EngineAttribs::InitializeFromAttribs. Statement order is ARTIST's `vrlimi128` order inside
+// each record (the XDK keeps the order of dependent inserts to one row); the wheel / COM Vector3 copies sit
+// where ARTIST's `lvx128 / stvx128` pairs do.
 //
-// LANES THE CONSOLE DOES NOT STREAM (left at their Construct values -- do NOT "complete"):
-//   * mvLinearDrag_AngularDrag_HighSpeedAngularDamping_FrontWheelMass.y  (AngularDrag)
-//   * mvSideForcePeakDriftAngle_SideForceMagnitude_NaturalDriftDecay_NaturalDriftDecayPower.w
-//   * mvDriftPushScaleLimit_DriftPushBaseFactor_MaxPowerSlideFactor.x / .y
-//   * the body-roll spring block (record +0x10..0x1C) and mBoostAttribs.miBoostRule
-//   * miRaceCarID / mAttribsKey
-//
-// The DWARF passes the handling BY VALUE (PS3 6D41E0 `..12SetupAttribsEN6Attrib3Gen22
-// physicsvehiclehandlingE`); spelled const-ref per the SimpleVehicleAttribs precedent -- the
-// caller owns the explicit copy, and the console's tail-destroy of the by-value parameter
-// becomes the caller's copy destroying at its own scope end.
-void VehicleAttribs::SetupAttribs(const Attrib::Gen::physicsvehiclehandling& lrHandling)
+// LANES THE CONSOLE DOES NOT STREAM (left at their Construct values):
+//   * AngularDrag, the .w lane of the side-force row, DriftPushScaleLimit / DriftPushBaseFactor,
+//     the body-roll spring block, BoostRule, miRaceCarID / mAttribsKey.
+void VehicleAttribs::SetupAttribs(Attrib::Gen::physicsvehiclehandling lPhysicsHandlingAttribs)
 {
     using Attrib::Gen::physicsvehiclebaseattribs;
     using Attrib::Gen::physicsvehiclecollisionattribs;
@@ -621,407 +616,199 @@ void VehicleAttribs::SetupAttribs(const Attrib::Gen::physicsvehiclehandling& lrH
     using Attrib::Gen::physicsvehicledriftattribs;
     using Attrib::Gen::physicsvehicleengineattribs;
 
-    #define BP_VA_SRC_F(base, byteOff) ((base)[(byteOff) >> 2])
-
     // ---- the base-attribs record (data+0xA8 RefSpec) ---------------------------------------
     {
-        physicsvehiclebaseattribs lBase(
-            const_cast<Attrib::Collection*>(
-                const_cast<Attrib::RefSpec&>(lrHandling.PhysicsVehicleBaseAttribs())
-                    .GetCollection()),
-            NULL);
-        const f32* lpData = static_cast<const f32*>(lBase.GetLayoutPointer());
+        physicsvehiclebaseattribs lBaseAttribs(
+            const_cast<Attrib::Collection*>(lPhysicsHandlingAttribs.PhysicsVehicleBaseAttribs().GetCollection()), NULL);
 
-        // 0x825F4D14/0x825F4D64: the brake curve (record +0x30 BrakeScaleToFactor x/y/z).
+        // 0x825F4D14 / 0x825F4D50: the brake curve from the BrakeScaleToFactor row.
         mBaseAttribs.mBrakeScaleToFactorCurve.Construct();
-        mBaseAttribs.mBrakeScaleToFactorCurve.Prepare(BP_VA_SRC_F(lpData, 0x30),
-                                                      BP_VA_SRC_F(lpData, 0x34),
-                                                      BP_VA_SRC_F(lpData, 0x38));
+        mBaseAttribs.mBrakeScaleToFactorCurve.Prepare(lBaseAttribs.BrakeScaleToFactor()[0], lBaseAttribs.BrakeScaleToFactor()[1], lBaseAttribs.BrakeScaleToFactor()[2]);
 
-        mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.GetVector().x
-            = BP_VA_SRC_F(lpData, 0x104);                             // DrivingMass
-        // the single fdivs (f31 == 1.0, loaded @0x825F4D98): the reciprocal is LIVE, not baked.
-        mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.GetVector().y
-            = 1.0f / BP_VA_SRC_F(lpData, 0x48);                       // 1 / TimeForFullBrake
-        mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.GetVector().z
-            = BP_VA_SRC_F(lpData, 0xA8);                              // MaxSpeed
-        mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.GetVector().w
-            = BP_VA_SRC_F(lpData, 0x11C);                             // DownForce
+        mBaseAttribs.SetDownForce(lBaseAttribs.DownForce());
+        mBaseAttribs.SetDownForceZOffset(lBaseAttribs.DownForceZOffset());
+        mBaseAttribs.SetMass(lBaseAttribs.DrivingMass());
+        mBaseAttribs.SetMaxSpeed(lBaseAttribs.MaxSpeed());
+        mBaseAttribs.mFrontRightWheelPos = lBaseAttribs.FrontRightWheelPosition();      // lvx128 rec+0x10 -> stvx128 this+0x00
+        mBaseAttribs.SetTimeForFullBrakeRecip(1.0f / lBaseAttribs.TimeForFullBrake());
+        mBaseAttribs.mRearRightWheelPos = lBaseAttribs.RearRightWheelPosition();        // rec+0x00 -> this+0x10
+        mBaseAttribs.mCOMOffset = lBaseAttribs.CoMOffset();                             // rec+0x20 -> this+0x20
+        mBaseAttribs.SetBrakeScaleToLockWheels(lBaseAttribs.LockBrakeScale());
+        mBaseAttribs.SetMagicBrakeFactorTurning(lBaseAttribs.MagicBrakeFactorTurning());
+        mBaseAttribs.SetMagicBrakeFactorStraightLine(lBaseAttribs.MagicBrakeFactorStraightLine());
+        mBaseAttribs.SetTractionLineLength(rw::math::vpu::Max<f32>(lBaseAttribs.TractionLineLength(), 0.0f));
+        mBaseAttribs.SetLowSpeedDrivingMPH(lBaseAttribs.LowSpeedDrivingSpeed());
+        mBaseAttribs.SetLowSpeedTyreFrictionTractionControl(lBaseAttribs.LowSpeedTyreFrictionTractionControl());
+        mBaseAttribs.SetLowSpeedThrottleTractionControl(lBaseAttribs.LowSpeedThrottleTractionControl());
+        mBaseAttribs.SetHighSpeedAngularDamping(lBaseAttribs.HighSpeedAngularDamping());
+        mBaseAttribs.SetFrontWheelMass(lBaseAttribs.FrontWheelMass());
+        mBaseAttribs.SetRearWheelMass(lBaseAttribs.RearWheelMass());
+        mBaseAttribs.SetPowerToFront(lBaseAttribs.PowerToFront());
+        mBaseAttribs.SetPowerToRear(lBaseAttribs.PowerToRear());
+        mBaseAttribs.SetLinearDrag(lBaseAttribs.LinearDrag());
+        mBaseAttribs.SetPitchDampingOnTakeOff(lBaseAttribs.PitchDampingOnTakeOff());
+        mBaseAttribs.SetYawDampingOnTakeOff(lBaseAttribs.YawDampingOnTakeOff());
+        mBaseAttribs.SetRollDampingOnTakeOff(lBaseAttribs.RollDampingOnTakeOff());
+        mBaseAttribs.SetRollLimitOnTakeOff(lBaseAttribs.RollLimitOnTakeOff());
+        mBaseAttribs.SetFrontSurfaceGripFactor(lBaseAttribs.SurfaceFrontGripFactor());
+        mBaseAttribs.SetRearSurfaceGripFactor(lBaseAttribs.SurfaceRearGripFactor());
+        mBaseAttribs.SetSurfaceRoughnessFactor(lBaseAttribs.SurfaceRoughnessFactor());
+        mBaseAttribs.SetSurfaceLinearDragFactor(lBaseAttribs.SurfaceDragFactor());
 
-        // the wheel positions come through SWAPPED relative to the record (same as the
-        // SimpleVehicleAttribs streamer): dest FRONT <- record+0x10, dest REAR <- record+0x00.
-        mBaseAttribs.mFrontRightWheelPos = *reinterpret_cast<const Vector3*>(lpData + (0x10 >> 2)); // FrontRightWheelPosition
-        mBaseAttribs.mRearRightWheelPos  = *reinterpret_cast<const Vector3*>(lpData + (0x00 >> 2)); // RearRightWheelPosition
+        // The crash-extra factors and the deform limits go through the scalar lane setters (each one a
+        // stack round trip, 0x825F5008..0x825F5108); the pitch lane is written twice (0x825F5010 and 0x825F5084).
+        mBaseAttribs.mCrashExtraVelocityFactors.SetX(lBaseAttribs.CrashExtraPitchVelocityFactor());
+        mBaseAttribs.mCrashExtraVelocityFactors.SetY(lBaseAttribs.CrashExtraYawVelocityFactor());
+        mBaseAttribs.mCrashExtraVelocityFactors.SetZ(lBaseAttribs.CrashExtraRollVelocityFactor());
+        mBaseAttribs.mCrashExtraVelocityFactors.SetPlus(lBaseAttribs.CrashExtraLinearVelocityFactor());
+        mBaseAttribs.mCrashExtraVelocityFactors.SetX(0.0f);
+        mBaseAttribs.mDrivetimeDeformLimits.SetX(lBaseAttribs.DriveTimeDeformLimitX());
+        mBaseAttribs.mDrivetimeDeformLimits.SetY(lBaseAttribs.DriveTimeDeformLimitNegY());
+        mBaseAttribs.mDrivetimeDeformLimits.SetZ(lBaseAttribs.DriveTimeDeformLimitPosZ());
+        mBaseAttribs.mDrivetimeDeformLimits.SetW(lBaseAttribs.DriveTimeDeformLimitNegZ());
 
-        mBaseAttribs.mCOMOffset = *reinterpret_cast<const Vector3*>(lpData + (0x20 >> 2));          // CoMOffset
-        mBaseAttribs.mCOMOffset.GetVector().x = 0.0f;   // the x lane is FORCED to 0 (stack round-trip), as in the SVA streamer
+        // ARTIST 0x825F510C: the drift block's TorqueKickFromGasLetOff takes the splat of the lane x of the
+        // BASE record's +0x20 row (CoMOffset) -- the lane the next statement zeroes in mCOMOffset.
+        mDriftAttribs.SetTorqueKickFromGasLetOff(lBaseAttribs.CoMOffset().X());
+        mBaseAttribs.mCOMOffset.SetX(0.0f);
 
-        mBaseAttribs.mvDownForceZOffset_MagicBrakeFactorTurning_MagicBrakeFactorStraightLine_BrakeScaleToLockWheels.GetVector().x
-            = BP_VA_SRC_F(lpData, 0x118);                             // DownForceZOffset
-        mBaseAttribs.mvDownForceZOffset_MagicBrakeFactorTurning_MagicBrakeFactorStraightLine_BrakeScaleToLockWheels.GetVector().y
-            = BP_VA_SRC_F(lpData, 0xAC);                              // MagicBrakeFactorTurning
-        mBaseAttribs.mvDownForceZOffset_MagicBrakeFactorTurning_MagicBrakeFactorStraightLine_BrakeScaleToLockWheels.GetVector().z
-            = BP_VA_SRC_F(lpData, 0xB0);                              // MagicBrakeFactorStraightLine
-        mBaseAttribs.mvDownForceZOffset_MagicBrakeFactorTurning_MagicBrakeFactorStraightLine_BrakeScaleToLockWheels.GetVector().w
-            = BP_VA_SRC_F(lpData, 0xC0);                              // LockBrakeScale
-
-        // fsel: negative traction-line lengths clamp to 0 (same idiom as the SVA streamer).
-        {
-            const f32 lfLen = BP_VA_SRC_F(lpData, 0x44);              // TractionLineLength
-            mBaseAttribs.mvTractionLineLength_LowSpeedDrivingMPH_LowSpeedTyreFrictionTractionControl_LowSpeedThrottleTractionControl.GetVector().x
-                = (lfLen >= 0.0f) ? lfLen : 0.0f;
-        }
-        mBaseAttribs.mvTractionLineLength_LowSpeedDrivingMPH_LowSpeedTyreFrictionTractionControl_LowSpeedThrottleTractionControl.GetVector().y
-            = BP_VA_SRC_F(lpData, 0xBC);                              // LowSpeedDrivingSpeed
-        mBaseAttribs.mvTractionLineLength_LowSpeedDrivingMPH_LowSpeedTyreFrictionTractionControl_LowSpeedThrottleTractionControl.GetVector().z
-            = BP_VA_SRC_F(lpData, 0xB4);                              // LowSpeedTyreFrictionTractionControl
-        mBaseAttribs.mvTractionLineLength_LowSpeedDrivingMPH_LowSpeedTyreFrictionTractionControl_LowSpeedThrottleTractionControl.GetVector().w
-            = BP_VA_SRC_F(lpData, 0xB8);                              // LowSpeedThrottleTractionControl
-
-        // record +0xC4 is LinearDrag's shipped seat (the schema's ALT offset 196; the primary
-        // +0x04 seat is NOT what the console reads). The .y lane (AngularDrag) is NOT streamed.
-        mBaseAttribs.mvLinearDrag_AngularDrag_HighSpeedAngularDamping_FrontWheelMass.GetVector().x
-            = BP_VA_SRC_F(lpData, 0xC4);                              // LinearDrag (ALT seat 0xC4)
-        mBaseAttribs.mvLinearDrag_AngularDrag_HighSpeedAngularDamping_FrontWheelMass.GetVector().z
-            = BP_VA_SRC_F(lpData, 0xC8);                              // HighSpeedAngularDamping
-        mBaseAttribs.mvLinearDrag_AngularDrag_HighSpeedAngularDamping_FrontWheelMass.GetVector().w
-            = BP_VA_SRC_F(lpData, 0xCC);                              // FrontWheelMass
-
-        mBaseAttribs.mvRearWheelMass_PowerToFront_PowerToRear_DownForceLiftCo.GetVector().x
-            = BP_VA_SRC_F(lpData, 0x64);                              // RearWheelMass
-        mBaseAttribs.mvRearWheelMass_PowerToFront_PowerToRear_DownForceLiftCo.GetVector().y
-            = BP_VA_SRC_F(lpData, 0xA0);                              // PowerToFront
-        mBaseAttribs.mvRearWheelMass_PowerToFront_PowerToRear_DownForceLiftCo.GetVector().z
-            = BP_VA_SRC_F(lpData, 0x9C);                              // PowerToRear
-        // (.w DownForceLiftCo is streamed from the DRIFT record below.)
-
-        mBaseAttribs.mvPitchDampingOnTakeOff_YawDampingOnTakeOff_RollDampingOnTakeOff_RollLimitOnTakeOff.GetVector().x
-            = BP_VA_SRC_F(lpData, 0xA4);                              // PitchDampingOnTakeOff
-        mBaseAttribs.mvPitchDampingOnTakeOff_YawDampingOnTakeOff_RollDampingOnTakeOff_RollLimitOnTakeOff.GetVector().y
-            = BP_VA_SRC_F(lpData, 0x40);                              // YawDampingOnTakeOff
-        mBaseAttribs.mvPitchDampingOnTakeOff_YawDampingOnTakeOff_RollDampingOnTakeOff_RollLimitOnTakeOff.GetVector().z
-            = BP_VA_SRC_F(lpData, 0x60);                              // RollDampingOnTakeOff
-        mBaseAttribs.mvPitchDampingOnTakeOff_YawDampingOnTakeOff_RollDampingOnTakeOff_RollLimitOnTakeOff.GetVector().w
-            = BP_VA_SRC_F(lpData, 0x5C);                              // RollLimitOnTakeOff
-
-        mBaseAttribs.mvFrontSurfaceGripFactor_RearSurfaceGripFactor_SurfaceRoughnessFactor_SurfaceLinearDragFactor.GetVector().x
-            = BP_VA_SRC_F(lpData, 0x54);                              // SurfaceFrontGripFactor
-        mBaseAttribs.mvFrontSurfaceGripFactor_RearSurfaceGripFactor_SurfaceRoughnessFactor_SurfaceLinearDragFactor.GetVector().y
-            = BP_VA_SRC_F(lpData, 0x50);                              // SurfaceRearGripFactor
-        mBaseAttribs.mvFrontSurfaceGripFactor_RearSurfaceGripFactor_SurfaceRoughnessFactor_SurfaceLinearDragFactor.GetVector().z
-            = BP_VA_SRC_F(lpData, 0x4C);                              // SurfaceRoughnessFactor
-        mBaseAttribs.mvFrontSurfaceGripFactor_RearSurfaceGripFactor_SurfaceRoughnessFactor_SurfaceLinearDragFactor.GetVector().w
-            = BP_VA_SRC_F(lpData, 0x58);                              // SurfaceDragFactor
-
-        // crash-extra factors: the x (pitch) lane is loaded from record +0x128, then
-        // OVERWRITTEN with 0 -- both stores are the console's own.
-        mBaseAttribs.mCrashExtraVelocityFactors.GetVector().x = BP_VA_SRC_F(lpData, 0x128);   // CrashExtraPitchVelocityFactor
-        mBaseAttribs.mCrashExtraVelocityFactors.GetVector().y = BP_VA_SRC_F(lpData, 0x120);   // CrashExtraYawVelocityFactor
-        mBaseAttribs.mCrashExtraVelocityFactors.GetVector().z = BP_VA_SRC_F(lpData, 0x124);   // CrashExtraRollVelocityFactor
-        mBaseAttribs.mCrashExtraVelocityFactors.GetVector().w = BP_VA_SRC_F(lpData, 0x12C);   // CrashExtraLinearVelocityFactor
-        mBaseAttribs.mCrashExtraVelocityFactors.GetVector().x = 0.0f;                          // the pitch lane is zeroed
-
-        mBaseAttribs.mDrivetimeDeformLimits.GetVector().x = BP_VA_SRC_F(lpData, 0x108);       // DriveTimeDeformLimitX
-        mBaseAttribs.mDrivetimeDeformLimits.GetVector().y = BP_VA_SRC_F(lpData, 0x114);       // DriveTimeDeformLimitNegY
-        mBaseAttribs.mDrivetimeDeformLimits.GetVector().z = BP_VA_SRC_F(lpData, 0x10C);       // DriveTimeDeformLimitPosZ
-        mBaseAttribs.mDrivetimeDeformLimits.GetVector().w = BP_VA_SRC_F(lpData, 0x110);       // DriveTimeDeformLimitNegZ
-
-        // AS SHIPPED: the drift block's TorqueKickFromGasLetOff lane is streamed from the
-        // BASE record's word +0x20 -- the word the schema names CoMOffset.x (whose own dest
-        // lane above is force-zeroed). Transcribed exactly; do not "fix" to a drift field.
-        mDriftAttribs.mvNaturalYawTorque_NaturalYawTorqueCutOffAngle_TorqueKickFromGasLetOff_DriftSidewaysDamping.GetVector().z
-            = BP_VA_SRC_F(lpData, 0x20);
-
-        // 0x825F5138/0x825F5144: the two per-car tire scatters (REAL -- Wheel.cpp).
-        mFrontTireAttribs.PrepareFrontTire(lBase);                    // this+0x2D0
-        mRearTireAttribs.PrepareRearTire(lBase);                      // this+0x310
+        // 0x825F5138 / 0x825F5144: the two per-car tire scatters (Wheel.cpp).
+        mFrontTireAttribs.PrepareFrontTire(lBaseAttribs);                  // this+0x2D0
+        mRearTireAttribs.PrepareRearTire(lBaseAttribs);                    // this+0x310
     }
 
     // ---- the collision record (data+0x60 RefSpec) ------------------------------------------
     {
-        physicsvehiclecollisionattribs lColl(
-            const_cast<Attrib::Collection*>(
-                const_cast<Attrib::RefSpec&>(lrHandling.PhysicsVehicleCollisionAttribs())
-                    .GetCollection()),
-            NULL);
-        const f32* lpData = static_cast<const f32*>(lColl.GetLayoutPointer());
+        physicsvehiclecollisionattribs lCollisionAttribs(
+            const_cast<Attrib::Collection*>(lPhysicsHandlingAttribs.PhysicsVehicleCollisionAttribs().GetCollection()), NULL);
 
-        // 0x825F51A0 `vmulfp128 v0, splat(record+0x00), [unk_83017FE0]`: the record's crash
-        // speed is authored in MPH and stored in m/s. unk_83017FE0 is HOMED: .bss, splatted at
-        // static-init by the writer @0x82C6D160 from flt_82F31928 == 0.44704 == KF_MPH_TO_MPS.
-        mCollisionAttribs.mvCrashSpeedMPS_CarAngularImpulseScale_Spare_Spare.GetVector().x
-            = BP_VA_SRC_F(lpData, 0x00) * KF_MPH_TO_MPS;              // CrashSpeed (MPH -> m/s)
-
-        // the ONE branch in the whole function (vcmpgtfp/beq @0x825F51E0): an authored scale
-        // above the 0.01 epsilon (flt_82002138) is clamped to [0,1]; otherwise the default 1.0
-        // (f31) stands -- i.e. "unset" records get full scale.
-        {
-            const f32 lfScale = BP_VA_SRC_F(lpData, 0x04);            // CarAngularImpulseScale
-            f32 lfLane;
-            if (lfScale > 0.01f)                                      // flt_82002138
-            {
-                lfLane = lfScale;
-                if (lfLane < 0.0f) lfLane = 0.0f;                     // vmaxfp vs vspltisw 0
-                if (lfLane > 1.0f) lfLane = 1.0f;                     // vminfp vs vcfsx(1)
-            }
-            else
-            {
-                lfLane = 1.0f;                                        // f31 == flt_82001C98
-            }
-            mCollisionAttribs.mvCrashSpeedMPS_CarAngularImpulseScale_Spare_Spare.GetVector().y = lfLane;
-        }
+        // The record is the BodyBox row: lane x is the crash speed in MPH (stored in m/s through
+        // CgsCore::KVF_MPH_TO_MPS, ARTIST 0x825F51A0 `vmulfp128` with unk_83017FE0), lane y the angular
+        // impulse scale, used only above the 0.01 epsilon and clamped to [0,1] (0x825F51D0..0x825F51F4);
+        // an unset record gets 1.0.
+        mCollisionAttribs.SetCrashSpeedMPS(lCollisionAttribs.BodyBox().X() * CgsCore::KVF_MPH_TO_MPS);
+        if (lCollisionAttribs.BodyBox().Y() > 0.01f)
+            mCollisionAttribs.SetCarAngularImpulseScale(
+                rw::math::vpu::Clamp(lCollisionAttribs.BodyBox().Y(), rw::math::vpu::GetVecFloat_Zero(),
+                                     rw::math::vpu::GetVecFloat_One()));
+        else
+            mCollisionAttribs.SetCarAngularImpulseScale(1.0f);
     }
 
     // ---- the boost record (data+0x78 RefSpec) ----------------------------------------------
     {
-        physicsvehicleboostattribs lBoost(
-            const_cast<Attrib::Collection*>(
-                const_cast<Attrib::RefSpec&>(lrHandling.PhysicsVehicleBoostAttribs())
-                    .GetCollection()),
-            NULL);
-        const f32* lpData = static_cast<const f32*>(lBoost.GetLayoutPointer());
+        physicsvehicleboostattribs lBoostAttribs(
+            const_cast<Attrib::Collection*>(lPhysicsHandlingAttribs.PhysicsVehicleBoostAttribs().GetCollection()), NULL);
 
-        mBoostAttribs.mvBoostBase_MaxBoostSpeed_BoostLinearDrag_NormalBoostHeightOffset.GetVector().x
-            = BP_VA_SRC_F(lpData, 0x28);                              // BoostBase
-        mBoostAttribs.mvBoostBase_MaxBoostSpeed_BoostLinearDrag_NormalBoostHeightOffset.GetVector().y
-            = BP_VA_SRC_F(lpData, 0x00);                              // MaxBoostSpeed
-        // (.z BoostLinearDrag is DERIVED below, after the drift block, from the streamed
-        //  LinearDrag; .w here:)
-        mBoostAttribs.mvBoostBase_MaxBoostSpeed_BoostLinearDrag_NormalBoostHeightOffset.GetVector().w
-            = BP_VA_SRC_F(lpData, 0x24);                              // BoostHeightOffset
-
-        mBoostAttribs.mvNormalBoostAcceleration_BoostKickMaxStartSpeed_BoostKickMaxTime_BoostKickMinTime.GetVector().x
-            = BP_VA_SRC_F(lpData, 0x2C);                              // BoostAcceleration
-        mBoostAttribs.mvNormalBoostAcceleration_BoostKickMaxStartSpeed_BoostKickMaxTime_BoostKickMinTime.GetVector().y
-            = BP_VA_SRC_F(lpData, 0x14);                              // BoostKickMaxStartSpeed
-        mBoostAttribs.mvNormalBoostAcceleration_BoostKickMaxStartSpeed_BoostKickMaxTime_BoostKickMinTime.GetVector().z
-            = BP_VA_SRC_F(lpData, 0x10);                              // BoostKickMaxTime
-        mBoostAttribs.mvNormalBoostAcceleration_BoostKickMaxStartSpeed_BoostKickMaxTime_BoostKickMinTime.GetVector().w
-            = BP_VA_SRC_F(lpData, 0x0C);                              // BoostKickMinTime
-
-        mBoostAttribs.mvBoostKickAcceleration_BoostKickHeightOffset.GetVector().x
-            = BP_VA_SRC_F(lpData, 0x1C);                              // BoostKickAcceleration
-        mBoostAttribs.mvBoostKickAcceleration_BoostKickHeightOffset.GetVector().y
-            = BP_VA_SRC_F(lpData, 0x18);                              // BoostKickHeightOffset
-        // (miBoostRule / BoostKickTime / BoostKick / the Blue* block are NOT streamed.)
+        mBoostAttribs.SetBoostBase(lBoostAttribs.BoostBase());
+        mBoostAttribs.SetMaxBoostSpeed(lBoostAttribs.MaxBoostSpeed());
+        mBoostAttribs.SetNormalBoostHeightOffset(lBoostAttribs.BoostHeightOffset());
+        mBoostAttribs.SetNormalBoostAcceleration(lBoostAttribs.BoostAcceleration());
+        mBoostAttribs.SetBoostKickMaxStartSpeed(lBoostAttribs.BoostKickMaxStartSpeed());
+        mBoostAttribs.SetBoostKickMaxTime(lBoostAttribs.BoostKickMaxTime());
+        mBoostAttribs.SetBoostKickMinTime(lBoostAttribs.BoostKickMinTime());
+        mBoostAttribs.SetBoostKickAcceleration(lBoostAttribs.BoostKickAcceleration());
+        mBoostAttribs.SetBoostKickHeightOffset(lBoostAttribs.BoostKickHeightOffset());
     }
 
     // ---- the body-roll record (data+0x90 RefSpec) ------------------------------------------
     {
-        physicsvehiclebodyrollattribs lRoll(
-            const_cast<Attrib::Collection*>(
-                const_cast<Attrib::RefSpec&>(lrHandling.PhysicsVehicleBodyRollAttribs())
-                    .GetCollection()),
-            NULL);
-        const f32* lpData = static_cast<const f32*>(lRoll.GetLayoutPointer());
+        physicsvehiclebodyrollattribs lBodyRollAttribs(
+            const_cast<Attrib::Collection*>(lPhysicsHandlingAttribs.PhysicsVehicleBodyRollAttribs().GetCollection()), NULL);
 
-        mBodyRollAttribs.mvWeightTransferDecayX_WeightTransferDecayZ_FactorOfWeightX_FactorOfWeightZ.GetVector().x
-            = BP_VA_SRC_F(lpData, 0x0C);                              // WeightTransferDecayX
-        mBodyRollAttribs.mvWeightTransferDecayX_WeightTransferDecayZ_FactorOfWeightX_FactorOfWeightZ.GetVector().y
-            = BP_VA_SRC_F(lpData, 0x08);                              // WeightTransferDecayZ
-        mBodyRollAttribs.mvWeightTransferDecayX_WeightTransferDecayZ_FactorOfWeightX_FactorOfWeightZ.GetVector().z
-            = BP_VA_SRC_F(lpData, 0x24);                              // FactorOfWeightX
-        mBodyRollAttribs.mvWeightTransferDecayX_WeightTransferDecayZ_FactorOfWeightX_FactorOfWeightZ.GetVector().w
-            = BP_VA_SRC_F(lpData, 0x20);                              // FactorOfWeightZ
-
-        mBodyRollAttribs.mvWheelLongForceHeightOffset_WheelLatForceHeightOffset.GetVector().x
-            = BP_VA_SRC_F(lpData, 0x00);                              // WheelLongForceHeightOffset
-        mBodyRollAttribs.mvWheelLongForceHeightOffset_WheelLatForceHeightOffset.GetVector().y
-            = BP_VA_SRC_F(lpData, 0x04);                              // WheelLatForceHeightOffset
-        // (the spring block, record +0x10..0x1C, is NOT streamed.)
+        mBodyRollAttribs.SetFactorOfWeightZ(lBodyRollAttribs.FactorOfWeightZ());
+        mBodyRollAttribs.SetFactorOfWeightX(lBodyRollAttribs.FactorOfWeightX());
+        mBodyRollAttribs.SetWeightTransferDecayZ(lBodyRollAttribs.WeightTransferDecayZ());
+        mBodyRollAttribs.SetWeightTransferDecayX(lBodyRollAttribs.WeightTransferDecayX());
+        mBodyRollAttribs.SetWheelLongForceHeightOffset(lBodyRollAttribs.WheelLongForceHeightOffset());
+        mBodyRollAttribs.SetWheelLatForceHeightOffset(lBodyRollAttribs.WheelLatForceHeightOffset());
     }
 
     // ---- the suspension record (data+0x00 RefSpec) -----------------------------------------
     {
-        physicsvehiclesuspensionattribs lSusp(
-            const_cast<Attrib::Collection*>(
-                const_cast<Attrib::RefSpec&>(lrHandling.PhysicsVehicleSuspensionAttribs())
-                    .GetCollection()),
-            NULL);
-        const f32* lpData = static_cast<const f32*>(lSusp.GetLayoutPointer());
+        physicsvehiclesuspensionattribs lSuspensionAttribs(
+            const_cast<Attrib::Collection*>(lPhysicsHandlingAttribs.PhysicsVehicleSuspensionAttribs().GetCollection()), NULL);
 
-        mSuspensionAttribs.mvRestDisplacement_Dampening_UpwardMovement_DownwardMovement.GetVector().x
-            = BP_VA_SRC_F(lpData, 0x0C);                              // SpringLength
-        mSuspensionAttribs.mvRestDisplacement_Dampening_UpwardMovement_DownwardMovement.GetVector().y
-            = BP_VA_SRC_F(lpData, 0x30);                              // Dampening
-        mSuspensionAttribs.mvRestDisplacement_Dampening_UpwardMovement_DownwardMovement.GetVector().z
-            = BP_VA_SRC_F(lpData, 0x00);                              // UpwardMovement
-        mSuspensionAttribs.mvRestDisplacement_Dampening_UpwardMovement_DownwardMovement.GetVector().w
-            = BP_VA_SRC_F(lpData, 0x2C);                              // DownwardMovement
-
-        mSuspensionAttribs.mvFrontWheelHeightOffset_RearWheelHeightOffset_InAirDamping_MaxPitchDampingOnLanding.GetVector().x
-            = BP_VA_SRC_F(lpData, 0x28);                              // FrontHeight
-        mSuspensionAttribs.mvFrontWheelHeightOffset_RearWheelHeightOffset_InAirDamping_MaxPitchDampingOnLanding.GetVector().y
-            = BP_VA_SRC_F(lpData, 0x10);                              // RearHeight
-        mSuspensionAttribs.mvFrontWheelHeightOffset_RearWheelHeightOffset_InAirDamping_MaxPitchDampingOnLanding.GetVector().z
-            = BP_VA_SRC_F(lpData, 0x24);                              // InAirDamping
-        mSuspensionAttribs.mvFrontWheelHeightOffset_RearWheelHeightOffset_InAirDamping_MaxPitchDampingOnLanding.GetVector().w
-            = BP_VA_SRC_F(lpData, 0x20);                              // MaxPitchDampingOnLanding
-
-        mSuspensionAttribs.mvMaxYawDampingOnLanding_MaxRollDampingOnLanding_MaxVertVelocityDampingOnLanding_TimeToDampAfterLanding.GetVector().x
-            = BP_VA_SRC_F(lpData, 0x14);                              // MaxYawDampingOnLanding
-        mSuspensionAttribs.mvMaxYawDampingOnLanding_MaxRollDampingOnLanding_MaxVertVelocityDampingOnLanding_TimeToDampAfterLanding.GetVector().y
-            = BP_VA_SRC_F(lpData, 0x1C);                              // MaxRollDampingOnLanding
-        mSuspensionAttribs.mvMaxYawDampingOnLanding_MaxRollDampingOnLanding_MaxVertVelocityDampingOnLanding_TimeToDampAfterLanding.GetVector().z
-            = BP_VA_SRC_F(lpData, 0x18);                              // MaxVertVelocityDampingOnLanding
-        mSuspensionAttribs.mvMaxYawDampingOnLanding_MaxRollDampingOnLanding_MaxVertVelocityDampingOnLanding_TimeToDampAfterLanding.GetVector().w
-            = BP_VA_SRC_F(lpData, 0x04);                              // TimeToDampAfterLanding
-        // (record +0x08 Strength is NOT streamed.)
+        mSuspensionAttribs.SetRestDisplacement(lSuspensionAttribs.SpringLength());
+        mSuspensionAttribs.SetDampening(lSuspensionAttribs.Dampening());
+        mSuspensionAttribs.SetUpwardMovement(lSuspensionAttribs.UpwardMovement());
+        mSuspensionAttribs.SetDownwardMovement(lSuspensionAttribs.DownwardMovement());
+        mSuspensionAttribs.SetFrontWheelHeightOffset(lSuspensionAttribs.FrontHeight());
+        mSuspensionAttribs.SetRearWheelHeightOffset(lSuspensionAttribs.RearHeight());
+        mSuspensionAttribs.SetInAirDamping(lSuspensionAttribs.InAirDamping());
+        mSuspensionAttribs.SetMaxPitchDampingOnLanding(lSuspensionAttribs.MaxPitchDampingOnLanding());
+        mSuspensionAttribs.SetMaxYawDampingOnLanding(lSuspensionAttribs.MaxYawDampingOnLanding());
+        mSuspensionAttribs.SetMaxRollDampingOnLanding(lSuspensionAttribs.MaxRollDampingOnLanding());
+        mSuspensionAttribs.SetMaxVertVelocityDampingOnLanding(lSuspensionAttribs.MaxVertVelocityDampingOnLanding());
+        mSuspensionAttribs.SetTimeToDampAfterLanding(lSuspensionAttribs.TimeToDampAfterLanding());
     }
 
     // ---- the steering record (data+0x18 RefSpec) -------------------------------------------
     {
-        physicsvehiclesteeringattribs lSteer(
-            const_cast<Attrib::Collection*>(
-                const_cast<Attrib::RefSpec&>(lrHandling.PhysicsVehicleSteeringAttribs())
-                    .GetCollection()),
-            NULL);
-        const f32* lpData = static_cast<const f32*>(lSteer.GetLayoutPointer());
+        physicsvehiclesteeringattribs lSteeringAttribs(
+            const_cast<Attrib::Collection*>(lPhysicsHandlingAttribs.PhysicsVehicleSteeringAttribs().GetCollection()), NULL);
 
-        mSteeringAttribs.mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle.GetVector().y
-            = BP_VA_SRC_F(lpData, 0x08);                              // SpeedForMinAngle
-        mSteeringAttribs.mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle.GetVector().w
-            = BP_VA_SRC_F(lpData, 0x10);                              // MinAngle
-        // the two LIVE fdivs (f31 == 1.0): the reaction rate is 1/TimeForLock, and the
-        // min-angle speed's reciprocal rides in its own lane.
-        mSteeringAttribs.mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle.GetVector().z
-            = 1.0f / BP_VA_SRC_F(lpData, 0x08);                       // 1 / SpeedForMinAngle
-        mSteeringAttribs.mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle.GetVector().x
-            = 1.0f / BP_VA_SRC_F(lpData, 0x00);                       // 1 / TimeForLock
-
-        mSteeringAttribs.mvMaxAngle_StraightReactionBias.GetVector().x
-            = BP_VA_SRC_F(lpData, 0x14);                              // MaxAngle
-        mSteeringAttribs.mvMaxAngle_StraightReactionBias.GetVector().y
-            = BP_VA_SRC_F(lpData, 0x04);                              // StraightReactionBias
+        mSteeringAttribs.SetSpeedForMinAngle(lSteeringAttribs.SpeedForMinAngle());
+        mSteeringAttribs.SetMinAngle(lSteeringAttribs.MinAngle());
+        mSteeringAttribs.SetMaxAngle(lSteeringAttribs.MaxAngle());
+        mSteeringAttribs.SetSpeedForMinAngle(lSteeringAttribs.SpeedForMinAngle());
+        mSteeringAttribs.SetSpeedForMinAngleRecip(1.0f / lSteeringAttribs.SpeedForMinAngle());
+        mSteeringAttribs.SetReactionPerSec(1.0f / lSteeringAttribs.TimeForLock());
+        mSteeringAttribs.SetStraightReactionBias(lSteeringAttribs.StraightReactionBias());
     }
 
     // ---- the drift record (data+0x48 RefSpec) ----------------------------------------------
     {
-        physicsvehicledriftattribs lDrift(
-            const_cast<Attrib::Collection*>(
-                const_cast<Attrib::RefSpec&>(lrHandling.PhysicsVehicleDriftAttribs())
-                    .GetCollection()),
-            NULL);
-        const f32* lpData = static_cast<const f32*>(lDrift.GetLayoutPointer());
+        physicsvehicledriftattribs lDriftAttribs(
+            const_cast<Attrib::Collection*>(lPhysicsHandlingAttribs.PhysicsVehicleDriftAttribs().GetCollection()), NULL);
 
-        mBaseAttribs.mvRearWheelMass_PowerToFront_PowerToRear_DownForceLiftCo.GetVector().w
-            = BP_VA_SRC_F(lpData, 0x10);   // ⚠️ AS SHIPPED: DownForceLiftCo <- the drift record's
-                                           // +0x10 (the word the schema names WheelSlip)
+        // ARTIST 0x825F55D0: the base block's DownForceLiftCo takes the drift record's WheelSlip word (+0x10).
+        mBaseAttribs.SetDownForceLiftCo(lDriftAttribs.WheelSlip());
+        mDriftAttribs.SetMinSpeedForDrift(lDriftAttribs.MinSpeedForDrift());
+        mDriftAttribs.SetSteeringDriftScaleFactor(lDriftAttribs.SteeringDriftScaleFactor());
+        mDriftAttribs.SetBaseCounterSteeringDriftScaleFactor(lDriftAttribs.BaseCounterSteeringDriftScaleFactor());
+        mDriftAttribs.SetCounterSteeringDriftScaleFactor(lDriftAttribs.CounterSteeringDriftScaleFactor());
+        mDriftAttribs.SetBrakingDriftScaleFactor(lDriftAttribs.BrakingDriftScaleFactor());
+        mDriftAttribs.SetGasDriftScaleFactor(lDriftAttribs.GasDriftScaleFactor());
+        mDriftAttribs.SetTimeToCapScale(lDriftAttribs.TimeToCapScale());
+        mDriftAttribs.SetCappedScale(lDriftAttribs.CappedScale());
+        mDriftAttribs.SetDriftPushTime(lDriftAttribs.InitialDriftPushTime());
+        mDriftAttribs.SetDriftTorqueFallOff(lDriftAttribs.DriftTorqueFallOff());
+        mDriftAttribs.SetGripFromSteering(lDriftAttribs.GripFromSteering());
+        mDriftAttribs.SetGripFromBrake(lDriftAttribs.GripFromBrake());
+        mDriftAttribs.SetTimeForNaturalDrift(lDriftAttribs.TimeForNaturalDrift());
+        mDriftAttribs.SetNeutralTimeToReduceDrift(lDriftAttribs.NeutralTimeToReduceDrift());
+        mDriftAttribs.SetNaturalDriftDecay(lDriftAttribs.NaturalDriftScaleDecay());
+        mDriftAttribs.SetNaturalYawTorque(lDriftAttribs.NaturalYawTorque());
+        mDriftAttribs.SetNaturalYawTorqueCutOffAngle(lDriftAttribs.NaturalYawTorqueCutOffAngle());
+        mDriftAttribs.SetSideForceDriftScaleCutOff(lDriftAttribs.SideForceDirftScaleCutOff());
+        mDriftAttribs.SetSideForceDriftAngleCutOff(lDriftAttribs.SideForceDriftAngleCutOff());
+        mDriftAttribs.SetSideForceDriftSpeedCutOff(lDriftAttribs.SideForceDriftSpeedCutOff());
+        mDriftAttribs.SetSideForcePeakDriftAngle(lDriftAttribs.SideForcePeakDriftAngle());
+        mDriftAttribs.SetSideForceMagnitude(lDriftAttribs.SideForceMagnitude());
+        mDriftAttribs.SetCounterSteerTorqueScaleFactor(lDriftAttribs.ForcedDriftStartSlip());
+        mDriftAttribs.SetMaxPowerSlideFactor(lDriftAttribs.InitialDriftPushDynamicInc());
 
-        mDriftAttribs.mvMinSpeedForDrift_SteeringDriftScaleFactor_CounterSteeringDriftScaleFactor_BaseCounterSteeringDriftScaleFactor.GetVector().x
-            = BP_VA_SRC_F(lpData, 0x4C);                              // MinSpeedForDrift
-        mDriftAttribs.mvMinSpeedForDrift_SteeringDriftScaleFactor_CounterSteeringDriftScaleFactor_BaseCounterSteeringDriftScaleFactor.GetVector().y
-            = BP_VA_SRC_F(lpData, 0x1C);                              // SteeringDriftScaleFactor
-        mDriftAttribs.mvMinSpeedForDrift_SteeringDriftScaleFactor_CounterSteeringDriftScaleFactor_BaseCounterSteeringDriftScaleFactor.GetVector().z
-            = BP_VA_SRC_F(lpData, 0x88);                              // CounterSteeringDriftScaleFactor
-        mDriftAttribs.mvMinSpeedForDrift_SteeringDriftScaleFactor_CounterSteeringDriftScaleFactor_BaseCounterSteeringDriftScaleFactor.GetVector().w
-            = BP_VA_SRC_F(lpData, 0x94);                              // BaseCounterSteeringDriftScaleFactor
-
-        mDriftAttribs.mvBrakingDriftScaleFactor_GasDriftScaleFactor_TimeToCapScale_CappedScale.GetVector().x
-            = BP_VA_SRC_F(lpData, 0x90);                              // BrakingDriftScaleFactor
-        mDriftAttribs.mvBrakingDriftScaleFactor_GasDriftScaleFactor_TimeToCapScale_CappedScale.GetVector().y
-            = BP_VA_SRC_F(lpData, 0x6C);                              // GasDriftScaleFactor
-        mDriftAttribs.mvBrakingDriftScaleFactor_GasDriftScaleFactor_TimeToCapScale_CappedScale.GetVector().z
-            = BP_VA_SRC_F(lpData, 0x14);                              // TimeToCapScale
-        mDriftAttribs.mvBrakingDriftScaleFactor_GasDriftScaleFactor_TimeToCapScale_CappedScale.GetVector().w
-            = BP_VA_SRC_F(lpData, 0x8C);                              // CappedScale
-
-        mDriftAttribs.mvDriftTorqueFallOff_GripFromSteering_GripFromBrake_TimeForNaturalDrift.GetVector().x
-            = BP_VA_SRC_F(lpData, 0x78);                              // DriftTorqueFallOff
-        mDriftAttribs.mvDriftTorqueFallOff_GripFromSteering_GripFromBrake_TimeForNaturalDrift.GetVector().y
-            = BP_VA_SRC_F(lpData, 0x60);                              // GripFromSteering
-        mDriftAttribs.mvDriftTorqueFallOff_GripFromSteering_GripFromBrake_TimeForNaturalDrift.GetVector().z
-            = BP_VA_SRC_F(lpData, 0x68);                              // GripFromBrake
-        mDriftAttribs.mvDriftTorqueFallOff_GripFromSteering_GripFromBrake_TimeForNaturalDrift.GetVector().w
-            = BP_VA_SRC_F(lpData, 0x18);                              // TimeForNaturalDrift
-
-        mDriftAttribs.mvNeutralTimeToReduceDrift_SideForceDriftScaleCutOff_SideForceDriftAngleCutOff_SideForceDriftSpeedCutOff.GetVector().x
-            = BP_VA_SRC_F(lpData, 0x34);                              // NeutralTimeToReduceDrift
-        mDriftAttribs.mvNeutralTimeToReduceDrift_SideForceDriftScaleCutOff_SideForceDriftAngleCutOff_SideForceDriftSpeedCutOff.GetVector().y
-            = BP_VA_SRC_F(lpData, 0x30);                              // SideForceDirftScaleCutOff [sic]
-        mDriftAttribs.mvNeutralTimeToReduceDrift_SideForceDriftScaleCutOff_SideForceDriftAngleCutOff_SideForceDriftSpeedCutOff.GetVector().z
-            = BP_VA_SRC_F(lpData, 0x2C);                              // SideForceDriftAngleCutOff
-        mDriftAttribs.mvNeutralTimeToReduceDrift_SideForceDriftScaleCutOff_SideForceDriftAngleCutOff_SideForceDriftSpeedCutOff.GetVector().w
-            = BP_VA_SRC_F(lpData, 0x28);                              // SideForceDriftSpeedCutOff
-
-        mDriftAttribs.mvSideForcePeakDriftAngle_SideForceMagnitude_NaturalDriftDecay_NaturalDriftDecayPower.GetVector().x
-            = BP_VA_SRC_F(lpData, 0x20);                              // SideForcePeakDriftAngle
-        mDriftAttribs.mvSideForcePeakDriftAngle_SideForceMagnitude_NaturalDriftDecay_NaturalDriftDecayPower.GetVector().y
-            = BP_VA_SRC_F(lpData, 0x24);                              // SideForceMagnitude
-        mDriftAttribs.mvSideForcePeakDriftAngle_SideForceMagnitude_NaturalDriftDecay_NaturalDriftDecayPower.GetVector().z
-            = BP_VA_SRC_F(lpData, 0x48);                              // NaturalDriftScaleDecay
-        // (.w NaturalDriftDecayPower is NOT streamed.)
-
-        mDriftAttribs.mvNaturalYawTorque_NaturalYawTorqueCutOffAngle_TorqueKickFromGasLetOff_DriftSidewaysDamping.GetVector().x
-            = BP_VA_SRC_F(lpData, 0x3C);                              // NaturalYawTorque
-        mDriftAttribs.mvNaturalYawTorque_NaturalYawTorqueCutOffAngle_TorqueKickFromGasLetOff_DriftSidewaysDamping.GetVector().y
-            = BP_VA_SRC_F(lpData, 0x38);                              // NaturalYawTorqueCutOffAngle
-        // (.z TorqueKickFromGasLetOff was streamed from the BASE record above.)
-        mDriftAttribs.mvNaturalYawTorque_NaturalYawTorqueCutOffAngle_TorqueKickFromGasLetOff_DriftSidewaysDamping.GetVector().w
-            = BP_VA_SRC_F(lpData, 0x7C);                              // DriftSidewaysDamping
-
-        mDriftAttribs.mvDriftAngularDamping_MaxDriftAngle_CounterSteerTorqueScaleFactor_DriftPushTime.GetVector().x
-            = BP_VA_SRC_F(lpData, 0x84);                              // DriftAngularDamping
-        mDriftAttribs.mvDriftAngularDamping_MaxDriftAngle_CounterSteerTorqueScaleFactor_DriftPushTime.GetVector().y
-            = BP_VA_SRC_F(lpData, 0x80);                              // DriftMaxAngle
-        mDriftAttribs.mvDriftAngularDamping_MaxDriftAngle_CounterSteerTorqueScaleFactor_DriftPushTime.GetVector().z
-            = BP_VA_SRC_F(lpData, 0x74);                              // ForcedDriftStartSlip
-        mDriftAttribs.mvDriftAngularDamping_MaxDriftAngle_CounterSteerTorqueScaleFactor_DriftPushTime.GetVector().w
-            = BP_VA_SRC_F(lpData, 0x50);                              // InitialDriftPushTime
-
-        mDriftAttribs.mvDriftPushScaleLimit_DriftPushBaseFactor_MaxPowerSlideFactor.GetVector().z
-            = BP_VA_SRC_F(lpData, 0x58);                              // InitialDriftPushDynamicInc
-        // (.x DriftPushScaleLimit / .y DriftPushBaseFactor are NOT streamed.)
-
-        // 0x825F5578/0x825F5580: the drift yaw-torque curve (record +0x00 DriftScaleToYawTorque x/y/z).
+        // 0x825F57CC / 0x825F5800: the drift yaw-torque curve from the DriftScaleToYawTorque row.
         mDriftAttribs.mDriftScaleToYawTorque.Construct();
-        mDriftAttribs.mDriftScaleToYawTorque.Prepare(BP_VA_SRC_F(lpData, 0x00),
-                                                     BP_VA_SRC_F(lpData, 0x04),
-                                                     BP_VA_SRC_F(lpData, 0x08));
+        mDriftAttribs.mDriftScaleToYawTorque.Prepare(lDriftAttribs.DriftScaleToYawTorque()[0],
+                                                     lDriftAttribs.DriftScaleToYawTorque()[1],
+                                                     lDriftAttribs.DriftScaleToYawTorque()[2]);
+
+        mDriftAttribs.SetDriftSidewaysDamping(lDriftAttribs.DriftSidewaysDamping());
+        mDriftAttribs.SetDriftAngularDamping(lDriftAttribs.DriftAngularDamping());
+        mDriftAttribs.SetMaxDriftAngle(lDriftAttribs.DriftMaxAngle());
     }
 
-    // 0x825F5888 `vmulfp128`: BoostLinearDrag is DERIVED, not authored -- 0.75 (flt_82004018)
-    // of the LinearDrag lane streamed above.
-    mBoostAttribs.mvBoostBase_MaxBoostSpeed_BoostLinearDrag_NormalBoostHeightOffset.GetVector().z
-        = mBaseAttribs.mvLinearDrag_AngularDrag_HighSpeedAngularDamping_FrontWheelMass.GetVector().x * 0.75f;
+    // 0x825F5888 `vmulfp128`: BoostLinearDrag is derived, not authored: 0.75 (flt_82004018) of the LinearDrag lane.
+    mBoostAttribs.SetBoostLinearDrag(mBaseAttribs.GetLinearDrag() * 0.75f);
 
     // ---- the engine record (data+0x30 RefSpec) ---------------------------------------------
     {
-        physicsvehicleengineattribs lEng(
-            const_cast<Attrib::Collection*>(
-                const_cast<Attrib::RefSpec&>(lrHandling.PhysicsVehicleEngineAttribs())
-                    .GetCollection()),
-            NULL);
-        mEngineAttribs.InitializeFromAttribs(lEng);
+        physicsvehicleengineattribs lEngineAttribs(
+            const_cast<Attrib::Collection*>(lPhysicsHandlingAttribs.PhysicsVehicleEngineAttribs().GetCollection()), NULL);
+        mEngineAttribs.InitializeFromAttribs(lEngineAttribs);
     }
-
-    #undef BP_VA_SRC_F
-
-    // ---- [engine-attribs] PC bring-up instrument -- DELETE WHEN the drivetrain is right --------
-    // OPT-IN (BRN_ENGINE_PROBE=1). The car's mass, so the measured acceleration can be scored
-    // against the drive force the powertrain reports without guessing the denominator.
-    {
-        static s32 siMassProbe = -1;
-        if( siMassProbe < 0 )
-        {
-        }
-        static s32 siMassDumps = 0;
-        if( siMassProbe == 1 && siMassDumps < 3 && CgsDev::Log::gpDebugPrint != 0 )
-        {
-            ++siMassDumps;
-            *CgsDev::Log::gpDebugPrint
-                << "[engine-attribs] mass "
-                << mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.GetVector().x
-                << " maxSpeed "
-                << mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.GetVector().z
-                << " powerToFront "
-                << mBaseAttribs.mvRearWheelMass_PowerToFront_PowerToRear_DownForceLiftCo.GetVector().y
-                << " powerToRear "
-                << mBaseAttribs.mvRearWheelMass_PowerToFront_PowerToRear_DownForceLiftCo.GetVector().z
-                << "\n";
-        }
-    }
-    // ---- end [engine-attribs] ------------------------------------------------------------------
 
     mbIsValid = true;                                                 // li 1; stb -> +0x360
 }
@@ -1368,85 +1155,48 @@ void SimpleVehicleAttribs::SetupAttribs(const VehicleAttribs* lpSource)
     mbIsValid = true;                                                                    // stb 1 -> +0xE4
 }
 
-// @0x825E6778 (104 instrs)  BrnPhysics::Vehicle::SimpleVehicleAttribs::SetupAttribs(handling)
+// @0x825E6778 (104 instrs)  BrnPhysics::Vehicle::SimpleVehicleAttribs::SetupAttribs(physicsvehiclehandling)
 //
-// Stream the simple set out of a loaded AttribSys handling record: construct the
-// physicsvehiclebaseattribs wrapper from the handling's BaseAttribs RefSpec (data+0xA8 ==
-// KU_PHYSICSVEHICLEBASEATTRIBS_OFFSET) and the suspension wrapper from data+0x00
-// (KU_PHYSICSVEHICLESUSPENSIONATTRIBS_OFFSET), then lane-scatter their records. Source byte
-// offsets are asm-exact; the records' own field names are not recovered (same convention as
-// EngineAttribs::InitializeFromAttribs above -- byte-addressed float source, offsets EXACT).
-// The destination lane names that follow are this type's own DWARF names, so every read is
-// role-named on the destination side.
-void SimpleVehicleAttribs::SetupAttribs(const Attrib::Gen::physicsvehiclehandling& lrHandling)
+// Stream the simple set out of a loaded AttribSys handling record: the physicsvehiclebaseattribs wrapper from the
+// handling's BaseAttribs RefSpec (data+0xA8) and the physicsvehiclesuspensionattribs wrapper from data+0x00, read
+// through their DWARF accessors and stored through this type's lane setters in ARTIST's insert order. The handling
+// is passed BY VALUE (DWARF VehicleAttribs.h:1322); the callee destroys it (ARTIST 0x825E690C).
+void SimpleVehicleAttribs::SetupAttribs(Attrib::Gen::physicsvehiclehandling lPhysicsHandlingAttribs)
 {
     using Attrib::Gen::physicsvehiclebaseattribs;
     using Attrib::Gen::physicsvehiclesuspensionattribs;
 
-    #define BP_SVA_SRC_F(base, byteOff) ((base)[(byteOff) >> 2])
-
     // ---- the base-attribs record (data+0xA8 RefSpec) ---------------------------------------
     {
-        // The DWARF passes the handling BY VALUE, so the console callee owns a mutable copy and
-        // the RefSpec resolve caches into it; with the const-ref spelling that mutability is
-        // restored explicitly (GetCollection resolves + AddRefs + caches -- it is non-const).
-        physicsvehiclebaseattribs lBase(
-            const_cast<Attrib::Collection*>(
-                const_cast<Attrib::RefSpec&>(lrHandling.PhysicsVehicleBaseAttribs())
-                    .GetCollection()),
-            NULL);
-        const f32* lpData = static_cast<const f32*>(lBase.GetLayoutPointer());
+        physicsvehiclebaseattribs lBaseAttribs(
+            const_cast<Attrib::Collection*>(lPhysicsHandlingAttribs.PhysicsVehicleBaseAttribs().GetCollection()), NULL);
 
-        mvUpwardMovement_DownwardMovement_Mass_TractionLineLength.GetVector().z
-            = BP_SVA_SRC_F(lpData, 0x104);                            // Mass        <- data+0x104
-        mFrontRightWheelPos = *reinterpret_cast<const Vector3*>(lpData + (0x10 >> 2));  // <- data+0x10
-        mRearRightWheelPos  = *reinterpret_cast<const Vector3*>(lpData + (0x00 >> 2));  // <- data+0x00
-        mCOMOffset          = *reinterpret_cast<const Vector3*>(lpData + (0x20 >> 2));  // <- data+0x20
+        SetMass(lBaseAttribs.DrivingMass());
+        mFrontRightWheelPos = lBaseAttribs.FrontRightWheelPosition();      // lvx128 rec+0x10 -> stvx128 this+0xB0
+        mRearRightWheelPos = lBaseAttribs.RearRightWheelPosition();        // rec+0x00 -> this+0xC0
+        mCOMOffset = lBaseAttribs.CoMOffset();                             // rec+0x20 -> this+0xD0
+        SetTractionLineLength(rw::math::vpu::Max<f32>(lBaseAttribs.TractionLineLength(), 0.0f));
+        SetFrontWheelMass(lBaseAttribs.FrontWheelMass());
+        SetRearWheelMass(lBaseAttribs.RearWheelMass());
+        mCOMOffset.SetX(0.0f);                                             // the stack round trip at 0x825E6858
 
-        // fsel f0,f0,f0,0.0 -- negative traction-line lengths clamp to 0.
-        {
-            const f32 lfLen = BP_SVA_SRC_F(lpData, 0x44);
-            mvUpwardMovement_DownwardMovement_Mass_TractionLineLength.GetVector().w
-                = (lfLen >= 0.0f) ? lfLen : 0.0f;                     // TractionLineLength
-        }
-        mvFrontWheelMass_RearWheelMass_FrontWheelHeightOffset_RearWheelHeightOffset.GetVector().x
-            = BP_SVA_SRC_F(lpData, 0xCC);                             // FrontWheelMass
-        mvFrontWheelMass_RearWheelMass_FrontWheelHeightOffset_RearWheelHeightOffset.GetVector().y
-            = BP_SVA_SRC_F(lpData, 0x64);                             // RearWheelMass
-
-        // The stack round-trip that zeroes the COM x lane (stvx -> stfs 0.0 -> lvx -> stvx).
-        mCOMOffset.GetVector().x = 0.0f;
-
-        // the two tire scatters are REAL (the permute table
-        // is homed and both bodies are image-emulated -- see the Wheel.cpp banner).
-        mFrontTireAttribs.PrepareFrontTire(lBase);                    // this+0x20
-        mRearTireAttribs.PrepareRearTire(lBase);                      // this+0x60
+        // The two per-car tire scatters (Wheel.cpp).
+        mFrontTireAttribs.PrepareFrontTire(lBaseAttribs);                  // this+0x20
+        mRearTireAttribs.PrepareRearTire(lBaseAttribs);                    // this+0x60
     }
 
     // ---- the suspension record (data+0x00 RefSpec) -----------------------------------------
     {
-        physicsvehiclesuspensionattribs lSusp(
-            const_cast<Attrib::Collection*>(
-                const_cast<Attrib::RefSpec&>(lrHandling.PhysicsVehicleSuspensionAttribs())
-                    .GetCollection()),
-            NULL);
-        const f32* lpData = static_cast<const f32*>(lSusp.GetLayoutPointer());
+        physicsvehiclesuspensionattribs lSuspensionAttribs(
+            const_cast<Attrib::Collection*>(lPhysicsHandlingAttribs.PhysicsVehicleSuspensionAttribs().GetCollection()), NULL);
 
-        mvFrontWheelMass_RearWheelMass_FrontWheelHeightOffset_RearWheelHeightOffset.GetVector().z
-            = BP_SVA_SRC_F(lpData, 0x28);                             // FrontWheelHeightOffset
-        mvFrontWheelMass_RearWheelMass_FrontWheelHeightOffset_RearWheelHeightOffset.GetVector().w
-            = BP_SVA_SRC_F(lpData, 0x10);                             // RearWheelHeightOffset
-        mvUpwardMovement_DownwardMovement_Mass_TractionLineLength.GetVector().x
-            = BP_SVA_SRC_F(lpData, 0x00);                             // UpwardMovement
-        mvUpwardMovement_DownwardMovement_Mass_TractionLineLength.GetVector().y
-            = BP_SVA_SRC_F(lpData, 0x2C);                             // DownwardMovement
+        SetFrontWheelHeightOffset(lSuspensionAttribs.FrontHeight());
+        SetRearWheelHeightOffset(lSuspensionAttribs.RearHeight());
+        SetUpwardMovement(lSuspensionAttribs.UpwardMovement());
+        SetDownwardMovement(lSuspensionAttribs.DownwardMovement());
     }
 
-    #undef BP_SVA_SRC_F
-
     mbIsValid = true;                                                 // stb 1 -> +0xE4
-    // (The console callee also destroys its BY-VALUE handling parameter here; with the
-    // const-ref spelling the caller's explicit copy is destroyed at its own scope end.)
 }
 }
 }

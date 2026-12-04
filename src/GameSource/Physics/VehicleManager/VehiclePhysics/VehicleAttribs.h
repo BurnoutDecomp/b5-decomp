@@ -476,11 +476,11 @@ namespace Vehicle
         // wrappers (base/steering/engine/drift/collision/boost/bodyroll/suspension) streamed
         // into the packed lanes + the two tire scatters + EngineAttribs::InitializeFromAttribs.
         // BODIED in VehicleAttribs.cpp (attribs-data wave, 2026-08-09; full per-lane map
-        // recovered by symbolic emulation of the raw image bytes). The signature is conformed
-        // to the committed generated wrapper (DWARF/PS3 take it BY VALUE -- 6D41E0
-        // `..12SetupAttribsEN6Attrib3Gen22physicsvehiclehandlingE`; spelled const-ref per the
-        // SimpleVehicleAttribs precedent, with the explicit checked copy at each call site).
-        void SetupAttribs(const Attrib::Gen::physicsvehiclehandling& lrHandling);
+        // recovered by symbolic emulation of the raw image bytes). The handling is passed BY VALUE:
+        // DWARF VehicleAttribs.h:1235 `void SetupAttribs(physicsvehiclehandling)` and PS3 6D41E0
+        // `..12SetupAttribsEN6Attrib3Gen22physicsvehiclehandlingE`. The caller copy-constructs it
+        // (sub_825BDB88) and the callee destroys it (ARTIST 0x825F58D0, `Instance::~Instance` on r28).
+        void SetupAttribs(Attrib::Gen::physicsvehiclehandling lPhysicsHandlingAttribs);
 
         // @0x825F58E0 (622 instrs) -- derive the plain-AI set from a source set. BODIED in
         // VehicleAttribs.cpp (attribs-setup wave, 2026-08-09).

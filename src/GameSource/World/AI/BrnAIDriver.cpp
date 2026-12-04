@@ -2328,8 +2328,8 @@ namespace BrnAI
                 const_cast<Attrib::Collection*>(const_cast<Attrib::RefSpec&>(lBaseCarAsset.PhysicsVehicleHandlingAsset()).GetCollection()), 0);
             Attrib::Gen::physicsvehiclesteeringattribs lSteeringAttribs(
                 const_cast<Attrib::Collection*>(lHandling.PhysicsVehicleSteeringAttribs().GetCollection()), 0);
-            mfTimeToLookAheadForDrift = lSteeringAttribs.GetDriverTimeToLookAheadForDrift();
-            mfMinDistanceToLookAheadForDrift = lSteeringAttribs.GetDriverMinDistanceToLookAheadForDrift();
+            mfTimeToLookAheadForDrift = lSteeringAttribs.AiLookAheadTimeForDrift();
+            mfMinDistanceToLookAheadForDrift = lSteeringAttribs.AiMinLookAheadDistanceForDrift();
 
             return;
         }

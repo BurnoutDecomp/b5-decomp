@@ -85,8 +85,7 @@ void VehicleTypeRuntime::Prepare(
     {
         // Only the by-value copy is scoped; lHandling and lBaseCarAsset stay alive to the end
         // of the function, which is the console's destruction order (0x82762074..0x82762088).
-        Attrib::Gen::physicsvehiclehandling lHandlingCopy( lHandling );   // @0x825BDB88
-        lVehicleAttribs.SetupAttribs( lHandlingCopy );
+        lVehicleAttribs.SetupAttribs( lHandling );   // by value: the checked copy-ctor @0x825BDB88 builds the argument
     }
 
     // ---- the four wheel placements (0x82761BF4..0x82761D34, `do { } while (v8 < 4)`) -----

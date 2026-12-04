@@ -4211,9 +4211,9 @@ namespace Vehicle
                         lCarAsset.GetPhysicsVehicleHandlingRefSpec()->GetCollection()), NULL);
 
                 lVehicleAttribs.Construct();
-                // The checked copy @0x825BDB88 -- the console's by-value argument.
-                Attrib::Gen::physicsvehiclehandling lHandlingCopy(lHandling);
-                lVehicleAttribs.SetupAttribs(lHandlingCopy);
+                // By value (DWARF VehicleAttribs.h:1235): the checked copy-ctor @0x825BDB88 builds the argument and
+                // the callee destroys it.
+                lVehicleAttribs.SetupAttribs(lHandling);
             }
             // `ld r10,var_860 ; std r10,var_148` == VehicleAttribs + 0x358 (mAttribsKey).
             lVehicleAttribs.mAttribsKey = lEvent.mCarAssetAttribKey;

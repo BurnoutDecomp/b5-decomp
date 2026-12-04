@@ -9,6 +9,7 @@
 // therefore a minimal, X360-faithful recon (class identity + ctor), same generated-ctor
 // pattern as physicsvehiclebaseattribs/debrisparams/surfacelist. Derives from Attrib::Instance.
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribinstance.h"
+#include "BrnCommonTypes.h"   // Vector3 (the layout block's RwVector3 members)
 
 namespace Attrib
 {
@@ -19,11 +20,55 @@ namespace Gen
     public:
         explicit physicsvehiclesuspensionattribs(Collection* lpCollection = 0, void* lpOwner = 0);
 
+        // DWARF physicsvehiclesuspensionattribs.h:75..:159 (the generated accessors, one `const T& Name() const` per attribute) over the
+        // class layout block: the RwVector3 members first, then the 4-byte members, each group in reverse-alphabetical
+        // order as the schema lays them out (0x34 bytes, the DefaultDataArea size). Offsets checked against
+        // the loads of ARTIST VehicleAttribs::SetupAttribs 0x825F4CD8.
+        struct _LayoutStruct
+        {
+            f32      UpwardMovement;                  // +0x00
+            f32      TimeToDampAfterLanding;          // +0x04
+            f32      Strength;                        // +0x08
+            f32      SpringLength;                    // +0x0C
+            f32      RearHeight;                      // +0x10
+            f32      MaxYawDampingOnLanding;          // +0x14
+            f32      MaxVertVelocityDampingOnLanding; // +0x18
+            f32      MaxRollDampingOnLanding;         // +0x1C
+            f32      MaxPitchDampingOnLanding;        // +0x20
+            f32      InAirDamping;                    // +0x24
+            f32      FrontHeight;                     // +0x28
+            f32      DownwardMovement;                // +0x2C
+            f32      Dampening;                       // +0x30
+        };
+
+        const f32&     Dampening() const                       { return Layout().Dampening; }   // h:75
+        const f32&     DownwardMovement() const                { return Layout().DownwardMovement; }   // h:82
+        const f32&     FrontHeight() const                     { return Layout().FrontHeight; }   // h:89
+        const f32&     InAirDamping() const                    { return Layout().InAirDamping; }   // h:96
+        const f32&     MaxPitchDampingOnLanding() const        { return Layout().MaxPitchDampingOnLanding; }   // h:103
+        const f32&     MaxRollDampingOnLanding() const         { return Layout().MaxRollDampingOnLanding; }   // h:110
+        const f32&     MaxVertVelocityDampingOnLanding() const { return Layout().MaxVertVelocityDampingOnLanding; }   // h:117
+        const f32&     MaxYawDampingOnLanding() const          { return Layout().MaxYawDampingOnLanding; }   // h:124
+        const f32&     RearHeight() const                      { return Layout().RearHeight; }   // h:131
+        const f32&     SpringLength() const                    { return Layout().SpringLength; }   // h:138
+        const f32&     Strength() const                        { return Layout().Strength; }   // h:145
+        const f32&     TimeToDampAfterLanding() const          { return Layout().TimeToDampAfterLanding; }   // h:152
+        const f32&     UpwardMovement() const                  { return Layout().UpwardMovement; }   // h:159
+
         // Re-exposed from the private Instance base (attribs-setup wave, 2026-08-09): the X360
         // consumer (SimpleVehicleAttribs::SetupAttribs @0x825E6778) reads the record through
         // `lwz +4` == mpAttributeData, which is what GetLayoutPointer returns.
         using Instance::GetLayoutPointer;
+
+    private:
+        const _LayoutStruct& Layout() const
+        {
+            return *static_cast<const _LayoutStruct*>(GetLayoutPointer());
+        }
     };
+
+    CGS_STATIC_ASSERT((sizeof(physicsvehiclesuspensionattribs::_LayoutStruct) == 0x34),
+                      "physicsvehiclesuspensionattribs serialised layout must remain 0x34 bytes");
 
     // Chain the Instance ctor, assert the collection's class is
     // ClassName::physicsvehiclesuspensionattribs, then give the instance a default data

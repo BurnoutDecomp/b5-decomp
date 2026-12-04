@@ -10,6 +10,7 @@
 // physicsvehiclebodyrollattribs function in the ledger (minimal X360-faithful recon).
 // Derives from Attrib::Instance.
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribinstance.h"
+#include "BrnCommonTypes.h"   // Vector3 (the layout block's RwVector3 members)
 
 namespace Attrib
 {
@@ -20,11 +21,49 @@ namespace Gen
     public:
         explicit physicsvehiclebodyrollattribs(Collection* lpCollection = 0, void* lpOwner = 0);
 
+        // DWARF physicsvehiclebodyrollattribs.h:75..:138 (the generated accessors, one `const T& Name() const` per attribute) over the
+        // class layout block: the RwVector3 members first, then the 4-byte members, each group in reverse-alphabetical
+        // order as the schema lays them out (0x28 bytes, the DefaultDataArea size). Offsets checked against
+        // the loads of ARTIST VehicleAttribs::SetupAttribs 0x825F4CD8.
+        struct _LayoutStruct
+        {
+            f32      WheelLongForceHeightOffset; // +0x00
+            f32      WheelLatForceHeightOffset;  // +0x04
+            f32      WeightTransferDecayZ;       // +0x08
+            f32      WeightTransferDecayX;       // +0x0C
+            f32      RollSpringStiffness;        // +0x10
+            f32      RollSpringDampening;        // +0x14
+            f32      PitchSpringStiffness;       // +0x18
+            f32      PitchSpringDampening;       // +0x1C
+            f32      FactorOfWeightZ;            // +0x20
+            f32      FactorOfWeightX;            // +0x24
+        };
+
+        const f32&     FactorOfWeightX() const            { return Layout().FactorOfWeightX; }   // h:75
+        const f32&     FactorOfWeightZ() const            { return Layout().FactorOfWeightZ; }   // h:82
+        const f32&     PitchSpringDampening() const       { return Layout().PitchSpringDampening; }   // h:89
+        const f32&     PitchSpringStiffness() const       { return Layout().PitchSpringStiffness; }   // h:96
+        const f32&     RollSpringDampening() const        { return Layout().RollSpringDampening; }   // h:103
+        const f32&     RollSpringStiffness() const        { return Layout().RollSpringStiffness; }   // h:110
+        const f32&     WeightTransferDecayX() const       { return Layout().WeightTransferDecayX; }   // h:117
+        const f32&     WeightTransferDecayZ() const       { return Layout().WeightTransferDecayZ; }   // h:124
+        const f32&     WheelLatForceHeightOffset() const  { return Layout().WheelLatForceHeightOffset; }   // h:131
+        const f32&     WheelLongForceHeightOffset() const { return Layout().WheelLongForceHeightOffset; }   // h:138
+
         // Re-exposed from the private Instance base (attribs-data wave, 2026-08-09): the X360
         // consumer (VehicleAttribs::SetupAttribs @0x825F4CD8) reads the record through
         // `lwz +4` == mpAttributeData, which is what GetLayoutPointer returns.
         using Instance::GetLayoutPointer;
+
+    private:
+        const _LayoutStruct& Layout() const
+        {
+            return *static_cast<const _LayoutStruct*>(GetLayoutPointer());
+        }
     };
+
+    CGS_STATIC_ASSERT((sizeof(physicsvehiclebodyrollattribs::_LayoutStruct) == 0x28),
+                      "physicsvehiclebodyrollattribs serialised layout must remain 0x28 bytes");
 
     // Chain the Instance ctor, assert the collection's class is
     // ClassName::physicsvehiclebodyrollattribs, then give the instance a default data area

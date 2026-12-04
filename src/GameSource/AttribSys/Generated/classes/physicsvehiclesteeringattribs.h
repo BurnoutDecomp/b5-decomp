@@ -9,6 +9,7 @@
 // therefore a minimal, X360-faithful recon (class identity + ctor), same generated-ctor
 // pattern as physicsvehiclebaseattribs/debrisparams/surfacelist. Derives from Attrib::Instance.
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribinstance.h"
+#include "BrnCommonTypes.h"   // Vector3 (the layout block's RwVector3 members)
 
 namespace Attrib
 {
@@ -19,19 +20,60 @@ namespace Gen
     public:
         explicit physicsvehiclesteeringattribs(Collection* lpCollection = 0, void* lpOwner = 0);
 
+        // DWARF physicsvehiclesteeringattribs.h:75..:166 (the generated accessors, one `const T& Name() const` per attribute) over the
+        // class layout block: the RwVector3 members first, then the 4-byte members, each group in reverse-alphabetical
+        // order as the schema lays them out (0x38 bytes, the DefaultDataArea size). Offsets checked against
+        // the loads of ARTIST VehicleAttribs::SetupAttribs 0x825F4CD8.
+        struct _LayoutStruct
+        {
+            f32      TimeForLock;                    // +0x00
+            f32      StraightReactionBias;           // +0x04
+            f32      SpeedForMinAngle;               // +0x08
+            f32      SpeedForMaxAngle;               // +0x0C
+            f32      MinAngle;                       // +0x10
+            f32      MaxAngle;                       // +0x14
+            f32      AiPidCoefficientP;              // +0x18
+            f32      AiPidCoefficientI;              // +0x1C
+            f32      AiPidCoefficientDriftP;         // +0x20
+            f32      AiPidCoefficientDriftI;         // +0x24
+            f32      AiPidCoefficientDriftD;         // +0x28
+            f32      AiPidCoefficientD;              // +0x2C
+            f32      AiMinLookAheadDistanceForDrift; // +0x30
+            f32      AiLookAheadTimeForDrift;        // +0x34
+        };
+
+        const f32&     AiLookAheadTimeForDrift() const        { return Layout().AiLookAheadTimeForDrift; }   // h:75
+        const f32&     AiMinLookAheadDistanceForDrift() const { return Layout().AiMinLookAheadDistanceForDrift; }   // h:82
+        const f32&     AiPidCoefficientD() const              { return Layout().AiPidCoefficientD; }   // h:89
+        const f32&     AiPidCoefficientDriftD() const         { return Layout().AiPidCoefficientDriftD; }   // h:96
+        const f32&     AiPidCoefficientDriftI() const         { return Layout().AiPidCoefficientDriftI; }   // h:103
+        const f32&     AiPidCoefficientDriftP() const         { return Layout().AiPidCoefficientDriftP; }   // h:110
+        const f32&     AiPidCoefficientI() const              { return Layout().AiPidCoefficientI; }   // h:117
+        const f32&     AiPidCoefficientP() const              { return Layout().AiPidCoefficientP; }   // h:124
+        const f32&     MaxAngle() const                       { return Layout().MaxAngle; }   // h:131
+        const f32&     MinAngle() const                       { return Layout().MinAngle; }   // h:138
+        const f32&     SpeedForMaxAngle() const               { return Layout().SpeedForMaxAngle; }   // h:145
+        const f32&     SpeedForMinAngle() const               { return Layout().SpeedForMinAngle; }   // h:152
+        const f32&     StraightReactionBias() const           { return Layout().StraightReactionBias; }   // h:159
+        const f32&     TimeForLock() const                    { return Layout().TimeForLock; }   // h:166
+
         // Re-exposed from the private Instance base (attribs-data wave, 2026-08-09): the X360
         // consumer (VehicleAttribs::SetupAttribs @0x825F4CD8) reads the record through
         // `lwz +4` == mpAttributeData, which is what GetLayoutPointer returns.
         using Instance::GetLayoutPointer;
 
-        // Consumer-derived accessor names. ARTIST AIDriver::ResetAttribSysValues
-        //8278B324/8278B32C reads these f32 fields from the 0x38-byte steering record.
-        f32 GetDriverTimeToLookAheadForDrift() const
-        { return static_cast<const f32*>(GetLayoutPointer())[0x34 / sizeof(f32)]; }
-        f32 GetDriverMinDistanceToLookAheadForDrift() const
-        { return static_cast<const f32*>(GetLayoutPointer())[0x30 / sizeof(f32)]; }
+    private:
+        const _LayoutStruct& Layout() const
+        {
+            return *static_cast<const _LayoutStruct*>(GetLayoutPointer());
+        }
 
+        // ARTIST AIDriver::ResetAttribSysValues 0x8278B324 / 0x8278B32C reads +0x34 (AiLookAheadTimeForDrift) and
+        // +0x30 (AiMinLookAheadDistanceForDrift) of this record through the accessors above.
     };
+
+    CGS_STATIC_ASSERT((sizeof(physicsvehiclesteeringattribs::_LayoutStruct) == 0x38),
+                      "physicsvehiclesteeringattribs serialised layout must remain 0x38 bytes");
 
     // Chain the Instance ctor, assert the collection's class is
     // ClassName::physicsvehiclesteeringattribs, then give the instance a default data area

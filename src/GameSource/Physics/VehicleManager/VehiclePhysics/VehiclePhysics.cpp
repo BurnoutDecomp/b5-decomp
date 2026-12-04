@@ -7245,8 +7245,7 @@ namespace Vehicle
             Attrib::Gen::physicsvehiclehandling lHandling(
                 const_cast<Attrib::Collection*>(
                     lCarAsset.GetPhysicsVehicleHandlingRefSpec()->GetCollection()), NULL);
-            Attrib::Gen::physicsvehiclehandling lHandlingCopy(lHandling);   // @0x825BDB88
-            mpAttribs->SetupAttribs(lHandlingCopy);
+            mpAttribs->SetupAttribs(lHandling);   // by value: the checked copy-ctor @0x825BDB88 builds the argument
         }
 
         // mpAttribs COM nudge ([mpAttribs+0x20] += [this+0x690]).
