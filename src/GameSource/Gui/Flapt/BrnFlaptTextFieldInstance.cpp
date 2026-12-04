@@ -104,10 +104,10 @@ void TextFieldInstance::SetUpAptStringParams(const TextField* lpTextField,
     lpOutAptStringParams->szString = reinterpret_cast<const char*>(lpInitialText);
 
     // The text-field bounding box.
-    lpOutAptStringParams->x0 = lpTextField->mTopLeft.mfX;
-    lpOutAptStringParams->y0 = lpTextField->mTopLeft.mfY;
-    lpOutAptStringParams->x1 = lpTextField->mBottomRight.mfX;
-    lpOutAptStringParams->y1 = lpTextField->mBottomRight.mfY;
+    lpOutAptStringParams->x0 = lpTextField->mTopLeft.X();
+    lpOutAptStringParams->y0 = lpTextField->mTopLeft.Y();
+    lpOutAptStringParams->x1 = lpTextField->mBottomRight.X();
+    lpOutAptStringParams->y1 = lpTextField->mBottomRight.Y();
 
     // Fixed presentation defaults the X360 bakes in.
     lpOutAptStringParams->eFlags       = 6;

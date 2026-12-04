@@ -4,6 +4,7 @@
 #include "types.hpp"
 #include "GameShared/GameClasses/Fonts/CgsUnicode.h"
 #include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsBasic2dColouredTexturedVertex.h"
+#include "GameShared/GameClasses/RenderWare/Math/RwMathVectorTemplates.h"   // rw::math::fpu::Vector2Template (DWARF SmoothStep::Vector2)
 
 namespace rw { struct Resource; }
 namespace renderengine { class Texture; }
@@ -15,12 +16,6 @@ namespace renderengine { class Texture; }
 namespace BrnFlapt
 {
     struct FlaptFile;
-
-    struct Vector2
-    {
-        f32 mfX;
-        f32 mfY;
-    };
 
     struct HashedString
     {
@@ -35,8 +30,10 @@ namespace BrnFlapt
         u8           muFontStyleIndex;
         u8           mxFlags;
         u8           muAlignment;
-        Vector2      mTopLeft;
-        Vector2      mBottomRight;
+        // DWARF BrnFlaptFile.h:195/:196 SmoothStep::Vector2, the rwmath fpu 2-vector (the tree's other SmoothStep::Vector2
+        // members use Vector2Template<f32>: BrnActiveRaceCar.h:685); read through X() / Y().
+        rw::math::fpu::Vector2Template<f32> mTopLeft;
+        rw::math::fpu::Vector2Template<f32> mBottomRight;
     };
 
     struct FontStyle
