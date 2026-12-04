@@ -434,6 +434,38 @@ namespace Logic
         }
     }
 
+    // 0x826FBE98 -- unregister the resident vault before its bundle is released.
+    bool ResourceRegistrar::QueuedResource::ReleaseAttribSys(ResourceRegistrar& lrOwner)
+    {
+        if (meTypePrepareState == 0)
+        {
+            mReceiverQueue.Clear();
+            lrOwner.mAttribSysRequestInterface.UnregisterVault(
+                &mReceiverQueue, mResourceHandle, 3);
+            meTypePrepareState = 1;
+        }
+        if (meTypePrepareState == 1)
+        {
+            if (mReceiverQueue.GetLength() <= 0)
+                return false;
+            const CgsModule::Event* lpEvent = 0;
+            s32 liEventSize = 0;
+            const s32 liType = mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
+            CGS_ASSERT_AT(liType == 5,
+                "mReceiverQueue.GetFirstEvent( &lpEvent, &liEventSize ) == CgsAttribSys::AttribSysIO::E_OUT_EVENT_VAULT_UNREGISTERED", BRN_RESOURCEREGISTRAR_CPP_FILE, 1038);
+            const VaultResponse* lpUnregistered = reinterpret_cast<const VaultResponse*>(lpEvent);
+            CGS_ASSERT_AT(lpUnregistered != 0, "lpVaultUnRegistered", BRN_RESOURCEREGISTRAR_CPP_FILE, 1045);
+            CGS_ASSERT_AT(lpUnregistered->miEventId == 3,
+                "lpVaultUnRegistered->GetEventId() == E_USER_ATTRIBSYS_REQUEST_ID", BRN_RESOURCEREGISTRAR_CPP_FILE, 1046);
+            mReceiverQueue.Clear();
+            meTypePrepareState = 2;
+        }
+        if (meTypePrepareState == 2)
+            return true;
+        CGS_FAIL_AT("Bad State.", BRN_RESOURCEREGISTRAR_CPP_FILE, 1064);
+        return false;
+    }
+
     // =========================================================================
     // ResourceRegistrar
     // =========================================================================
