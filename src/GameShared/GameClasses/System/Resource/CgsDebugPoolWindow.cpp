@@ -182,30 +182,31 @@ namespace CgsResource
         AddTextLine(lpRender, lacText, rw::RGBA(0, 0, 0, 255));
         if (mpPool->IsValid())
         {
-            Heap* lpHeap = maHeaps[miSelectedHeap].mpHeap;
-            const u32 luTotal = lpHeap->GetTotalSizeBytes();
-            const u32 luFree = lpHeap->GetAmountFreeBytes();
-            const u32 luUsed = luTotal - luFree;
-            const u32 luLargestFree = static_cast<u32>(lpHeap->GetLargestFreeBlock());
-            const f32 lfFragmentation = lpHeap->GetFragmentationLevel();
+            // DWARF (CgsSystemUnity CU) locals luHeapSize / luHeapUsed / luHeapFree / luHeapLargestFree
+            // :117, lfFragmentation :123, lrRemainingSpace :133, lfHeapY :134, lfHeapHeight :135, liIndex
+            // :136: the selected heap is re-read for each call (ARTIST 0x828F7400..0x828F7410).
+            u32 luHeapSize = maHeaps[miSelectedHeap].mpHeap->GetTotalSizeBytes();
+            u32 luHeapFree = maHeaps[miSelectedHeap].mpHeap->GetAmountFreeBytes();
+            u32 luHeapUsed = luHeapSize - luHeapFree;
+            u32 luHeapLargestFree = static_cast<u32>(maHeaps[miSelectedHeap].mpHeap->GetLargestFreeBlock());
+            f32 lfFragmentation = maHeaps[miSelectedHeap].mpHeap->GetFragmentationLevel();
             CgsCore::SPrintf(lacText, sizeof(lacText),
                             "    Size: %du (%.2fkb), Used: %ub (%.2fkb), Free: %du (%.2fkb)",
-                            static_cast<s32>(luTotal), static_cast<f32>(luTotal) * 0.0009765625f,
-                            luUsed, static_cast<f32>(luUsed) * 0.0009765625f,
-                            static_cast<s32>(luFree), static_cast<f32>(luFree) * 0.0009765625f);
+                            static_cast<s32>(luHeapSize), static_cast<f32>(luHeapSize) * 0.0009765625f,
+                            luHeapUsed, static_cast<f32>(luHeapUsed) * 0.0009765625f,
+                            static_cast<s32>(luHeapFree), static_cast<f32>(luHeapFree) * 0.0009765625f);
             AddTextLine(lpRender, lacText, rw::RGBA(0, 0, 0, 255));
             CgsCore::SPrintf(lacText, sizeof(lacText),
                             "    LargestBlock: %.2fkb, Fragmentation: %.2f",
-                            static_cast<f32>(luLargestFree) * 0.0009765625f, lfFragmentation * 100.0f);
+                            static_cast<f32>(luHeapLargestFree) * 0.0009765625f, lfFragmentation * 100.0f);
             AddTextLine(lpRender, lacText, rw::RGBA(0, 0, 0, 255));
             f32 lfHeapY = mrTextDrawPos + 4.0f;
-            const f32 lfHeapHeight = ((GetHeight() + GetY()) - lfHeapY) /
-                                      static_cast<f32>(miNumHeaps) - 2.0f;
-            const f32 lfHeapStep = lfHeapHeight + 2.0f;
-            for (s32 liHeap = 0; liHeap < miNumHeaps; ++liHeap)
+            f32 lrRemainingSpace = (GetHeight() + GetY()) - lfHeapY;
+            f32 lfHeapHeight = lrRemainingSpace / static_cast<f32>(miNumHeaps) - 2.0f;
+            for (s32 liIndex = 0; liIndex < miNumHeaps; ++liIndex)
             {
-                RenderHeap(lpRender, &maHeaps[liHeap], GetX(), lfHeapY, GetWidth(), lfHeapHeight);
-                lfHeapY = lfHeapStep + lfHeapY;
+                RenderHeap(lpRender, &maHeaps[liIndex], GetX(), lfHeapY, GetWidth(), lfHeapHeight);
+                lfHeapY += lfHeapHeight + 2.0f;
             }
         }
     }

@@ -69,23 +69,26 @@ namespace CgsResource
             miMaxResources = static_cast<s32>(mpPool->GetMaxResources());
             miNumTypes = 0;
             std::memset(maCategories, 0, sizeof(maCategories));
+            // DWARF (CgsSystemUnity CU) locals lDescriptor :131, luSize :135, luHeapAlign :139 and no
+            // entry local: the entry is re-read from the pool for each use (ARTIST 0x828EEABC..0x828EEAC8).
             for (s32 liIndex = 0; liIndex < miMaxResources; ++liIndex)
             {
                 if ((mpPool->GetEntryStatusDirect(liIndex) & 2u) != 0)
                 {
-                    const Entry* lpEntry = mpPool->GetEntryDirect(liIndex);
-                    Entry::ResourceDescriptor lSize = lpEntry->mResourceDescriptor;
+                    Entry::ResourceDescriptor lDescriptor = mpPool->GetEntryDirect(liIndex)->mResourceDescriptor;
                     for (u32 luType = 0; luType < BasePool::KI_NUM_TYPES; ++luType)
                     {
-                        u32& luSize = lSize.m_baseResourceDescriptors[luType].m_size;
+                        u32 luSize = lDescriptor.m_baseResourceDescriptors[luType].m_size;
                         if (luSize != 0)
                         {
-                            const u32 luAlignment = mpPool->GetHeapAlignment(static_cast<s32>(luType));
-                            luSize = (luSize + luAlignment - 1u) & ~(luAlignment - 1u);
+                            u32 luHeapAlign = mpPool->GetHeapAlignment(static_cast<s32>(luType));
+                            lDescriptor.m_baseResourceDescriptors[luType].m_size =
+                                (luSize + luHeapAlign - 1u) & ~(luHeapAlign - 1u);
                         }
                     }
-                    AddReferenceToType(lpEntry->mpResourceType->GetCachedId(), lSize);
-                    AddReferenceToCategory(lpEntry->mpResourceType->GetDebugResourceCategory(), lSize);
+                    AddReferenceToType(mpPool->GetEntryDirect(liIndex)->mpResourceType->GetCachedId(), lDescriptor);
+                    AddReferenceToCategory(mpPool->GetEntryDirect(liIndex)->mpResourceType->GetDebugResourceCategory(),
+                                           lDescriptor);
                 }
             }
             std::qsort(maTypes, static_cast<size_t>(miNumTypes), sizeof(TypeEntry), SortTypesByName);
@@ -139,11 +142,11 @@ namespace CgsResource
 
     // Inlined at ARTIST828EEADC..828EEAF8; DecFIGS names the category helper.
     void DebugPoolTypeList::AddReferenceToCategory(EDebugResourceCategory leCategory,
-                                                  const Entry::ResourceDescriptor& lrSize)
+                                                  const Entry::ResourceDescriptor& lSize)
     {
-        CategoryEntry& lrEntry = maCategories[leCategory];
-        lrEntry.mSize += lrSize;
-        ++lrEntry.miCount;
+        // DWARF (CgsSystemUnity CU): no local, only BaseResourceDescriptors::operator+= inlined.
+        maCategories[leCategory].mSize += lSize;
+        ++maCategories[leCategory].miCount;
     }
 
     // ARTIST828DAC38 compares unsigned bytes and returns their actual difference.

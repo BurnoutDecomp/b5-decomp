@@ -1280,15 +1280,17 @@ namespace CgsResource
 
     // ARTIST 828F6628: the relocation source owner is the original pool slot;
     // ExecuteBatchRelocation has already assigned the request's destination node.
-    bool Pool::AddResourceToScratchPool(u32 luIndex)
+    // ARTIST 0x828F6628; DWARF locals lpEntry :2360, lpTempLocation :2361, liEntryIndex :2363 (the
+    // relocation source's owner word holds the entry index).
+    bool Pool::AddResourceToScratchPool(u32 luRelocationIndex)
     {
         CGS_ASSERT_STREAM_AT(mbIsValid, "Pool is not valid\n", CGS_ARTIST_POOL_FILE, 2358);
-        const s32 liEntryId = static_cast<s32>(reinterpret_cast<uintptr_t>(mpRelocateSources[luIndex].mpOwner));
-        Entry* lpEntry = &mpResourceEntries[liEntryId];
-        void* lpDestination = maHeaps[miDefragMemType].GetBaseAddress() + mpRelocateRequests[luIndex].muDestOffset;
-        if (mpCurrentScratchPool->AddEntry(lpEntry, liEntryId, miDefragMemType, lpDestination) == 0)
+        Entry* lpEntry = &mpResourceEntries[reinterpret_cast<uintptr_t>(mpRelocateSources[luRelocationIndex].mpOwner)];
+        void* lpTempLocation = maHeaps[miDefragMemType].GetBaseAddress() + mpRelocateRequests[luRelocationIndex].muDestOffset;
+        s32 liEntryIndex = static_cast<s32>(reinterpret_cast<uintptr_t>(mpRelocateSources[luRelocationIndex].mpOwner));
+        if (mpCurrentScratchPool->AddEntry(lpEntry, liEntryIndex, miDefragMemType, lpTempLocation) == 0)
             return false;
-        lpEntry->mauHeapIndices[miDefragMemType] = mpRelocateRequests[luIndex].muNode;
+        lpEntry->mauHeapIndices[miDefragMemType] = mpRelocateRequests[luRelocationIndex].muNode;
         return true;
     }
 
