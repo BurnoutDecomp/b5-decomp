@@ -217,9 +217,13 @@ namespace BrnGameState
     // grown BaseOnlineModeScoring vtable, so the call is reinstated below.
     void ScoringSystem::UpdateCumulativeResults(u32 luRound, s32 liNumCars, bool lbFinal)
     {
-        for (s32 liSlot = 0; liSlot < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liSlot)
+        // DWARF's leRaceCarIndex advances through the range-asserting operator++ (BurnoutConstants.h:39,
+        // 0x8231FD38: li r5, 0x27), which is the 48 B ours lacked.
+        for (::EActiveRaceCarIndex leRaceCarIndex = ::E_ACTIVE_RACE_CAR_INDEX_0;
+             static_cast<s32>(leRaceCarIndex) < ::E_ACTIVE_RACE_CAR_INDEX_COUNT;
+             leRaceCarIndex++)
         {
-            CarData* lpCar = GetCarData(static_cast< ::EActiveRaceCarIndex>(liSlot));
+            CarData* lpCar = GetCarData(leRaceCarIndex);
             if (lpCar)
             {
                 // miCumulativePoints (+0x130) += miOnlineFinishPositionScore (+0x58)
@@ -385,7 +389,7 @@ namespace BrnGameState
 
         if (lbFinal)
         {
-            for (s32 liIndex = 0; liIndex < static_cast<s32>(muCarsInCurrentMode); ++liIndex)
+            for (s32 liIndex = 0; liIndex < muCarsInCurrentMode; ++liIndex)
             {
                 const BrnNetwork::BrnNetworkModuleIO::PlayerResultsData* lpPlayerResultsData =
                     lpResults->GetPlayerResultsData(liIndex);

@@ -141,12 +141,13 @@ namespace BrnDirector
             mePlayerRaceCarIndex = lePlayerIndex;
             mUsedRaceCars        = lUsedRaceCars;
 
-            CGS_ASSERT(lpTrafficVehicleArray != 0, "lpTrafficVehicleArray != NULL");              // h:66
+            CGS_ASSERT_AT(lpTrafficVehicleArray != 0, "lpTrafficVehicleArray != NULL", CGS_ARTIST_BRNDIRECTORALLVEHICLEDATA_FILE, 66);
             mpTrafficVehicleArray = lpTrafficVehicleArray;
 
-            CGS_ASSERT(mpRaceCars != 0, "mpRaceCars != NULL");                                  // h:69
-            CGS_ASSERT(static_cast<s32>(mePlayerRaceCarIndex) < 8,
-                       "mePlayerRaceCarIndex < BrnPhysics::Vehicle::KI_MAX_VEHICLES");          // h:70
+            CGS_ASSERT_AT(mpRaceCars != 0, "mpRaceCars != NULL", CGS_ARTIST_BRNDIRECTORALLVEHICLEDATA_FILE, 69);
+            CGS_ASSERT_AT(static_cast<s32>(mePlayerRaceCarIndex) < 8,
+                       "mePlayerRaceCarIndex < BrnPhysics::Vehicle::KI_MAX_VEHICLES",
+                       CGS_ARTIST_BRNDIRECTORALLVEHICLEDATA_FILE, 70);
 
             UpdatePlayerSpaces();
 
@@ -160,7 +161,7 @@ namespace BrnDirector
                     continue;
                 }
 
-                CGS_ASSERT(lpaVehicleTeams != 0, "lpaVehicleTeams");                         // h:134
+                CGS_ASSERT_AT(lpaVehicleTeams != 0, "lpaVehicleTeams", CGS_ARTIST_BRNDIRECTORALLVEHICLEDATA_FILE, 134);
 
                 const Vector3& lrCarPos =
                     GetRaceCar(static_cast<EActiveRaceCarIndex>(luCar)).mRaceCarState.mTransform.wAxis;
@@ -329,16 +330,16 @@ namespace BrnDirector
         // CgsBitArray.h:203 tripwire, an UNSIGNED `cmplwi`.
         const Camera::VehicleInfo& GetPlayer() const                             // :57
         {
-            CGS_ASSERT(mpRaceCars != 0, "mpRaceCars != NULL");                                    // h:157
-            CGS_ASSERT(static_cast<s32>(mePlayerRaceCarIndex) < 8, "mePlayerRaceCarIndex < 8");   // h:158
+            CGS_ASSERT_AT(mpRaceCars != 0, "mpRaceCars != NULL", CGS_ARTIST_BRNDIRECTORALLVEHICLEDATA_FILE, 157);
+            CGS_ASSERT_AT(static_cast<s32>(mePlayerRaceCarIndex) < 8, "mePlayerRaceCarIndex < 8", CGS_ARTIST_BRNDIRECTORALLVEHICLEDATA_FILE, 158);
             CGS_ASSERT_AT(mUsedRaceCars.IsBitSet(static_cast<u32>(mePlayerRaceCarIndex)),
                        "mUsedRaceCars.IsBitSet(mePlayerRaceCarIndex)", CGS_ARTIST_BRNDIRECTORALLVEHICLEDATA_FILE, 159);                           // h:159
             return mpRaceCars[static_cast<s32>(mePlayerRaceCarIndex)];
         }
         const Camera::VehicleInfo& GetRaceCar(EActiveRaceCarIndex leIndex) const  // :61
         {
-            CGS_ASSERT(mpRaceCars != 0, "mpRaceCars != NULL");                                    // h:170
-            CGS_ASSERT(static_cast<s32>(leIndex) < 8, "leRaceCarIndex < 8");                      // h:171
+            CGS_ASSERT_AT(mpRaceCars != 0, "mpRaceCars != NULL", CGS_ARTIST_BRNDIRECTORALLVEHICLEDATA_FILE, 170);
+            CGS_ASSERT_AT(static_cast<s32>(leIndex) < 8, "leRaceCarIndex < 8", CGS_ARTIST_BRNDIRECTORALLVEHICLEDATA_FILE, 171);
             CGS_ASSERT_AT(mUsedRaceCars.IsBitSet(static_cast<u32>(leIndex)),
                        "mUsedRaceCars.IsBitSet(leRaceCarIndex)", CGS_ARTIST_BRNDIRECTORALLVEHICLEDATA_FILE, 172);                                 // h:172
             return mpRaceCars[static_cast<s32>(leIndex)];

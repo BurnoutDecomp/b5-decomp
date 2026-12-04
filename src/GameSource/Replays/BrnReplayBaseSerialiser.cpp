@@ -219,9 +219,11 @@ namespace BrnReplays
     //   ReadVariableQueue<13312,16>  @ 0x82653A60 (DirectorBridgeSerialiser::SerialiseGameActionQueue)
     //   ReadVariableQueue<512,16>    @ 0x82656CF0 (SoundSerialiser::Read)
     //   WriteVariableQueue<13312,16> @ 0x826539B8 (DirectorBridgeSerialiser::SerialiseGameActionQueue)
+    //   WriteVariableQueue<512,16>   @ 0x82656D78 (SoundSerialiser::Write, call at 0x8265BE50)
     template void BaseSerialiser::ReadVariableQueue<13312, 16>(CgsModule::VariableEventQueue<13312, 16>*);
     template void BaseSerialiser::ReadVariableQueue<512, 16>(CgsModule::VariableEventQueue<512, 16>*);
     template void BaseSerialiser::WriteVariableQueue<13312, 16>(const CgsModule::VariableEventQueue<13312, 16>*);
+    template void BaseSerialiser::WriteVariableQueue<512, 16>(const CgsModule::VariableEventQueue<512, 16>*);
 
     // @ 0x8264C280 -- the shared leaf-serialiser initialiser: stamp the id/context
     // and buffer sizes, initialize the written state and latch the skip flag.

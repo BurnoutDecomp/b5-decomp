@@ -159,7 +159,7 @@ public:
     // DEFINED INLINE: the X360 emits no symbol -- every caller renders as the ResourcePtr's own
     // main-memory-pointer load off this+1568. (CarSelectManager::SetupSpawnLocations reaches the
     // track's spawn-location table through it.)
-    const BrnTrigger::TriggerData* GetTriggerData() const { return mpTriggerData.operator->(); }
+    const BrnTrigger::TriggerData* GetTriggerData() const { return mpTriggerData.GetMemoryResource(); }
     u32                            GetActiveTriggerCount() const;
     u16                            GetActiveTrigger(u32 liIndex) const;
 

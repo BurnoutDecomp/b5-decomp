@@ -252,12 +252,13 @@ u32 Cycle(u32 luValue, u32 luInclusiveLowerBound, u32 luExclusiveUpperBound, u32
 // tan twice (once for the guard, once for the reciprocal); one value here is identical.
 f32 GetZoomFromFOVDegs(f32 lfFOVDegs)
 {
-    const f32 lfTan = rw::math::fpu::Tan(lfFOVDegs * KF_HALF_DEGS_TO_RADS);
+    // ARTIST evaluates the tangent twice (0x821F2408 for the guard, 0x821F2468 for the reciprocal), the
+    // product held in f31 across both; the assert is CameraUtils.h:559.
+    CGS_ASSERT_AT(!rw::math::fpu::IsZero(rw::math::fpu::Tan(lfFOVDegs * KF_HALF_DEGS_TO_RADS)),
+                  "!rw::math::fpu::IsZero(rw::math::fpu::Tan(lfFOVDegs * rw::math::fpu::DEGREES_TO_RADIANS * 0.5f))",
+                  CGS_ARTIST_CAMERAUTILS_FILE, 559 /* ARTIST 0x821F244C */);
 
-    CGS_ASSERT(!rw::math::fpu::IsZero(lfTan),
-               "!rw::math::fpu::IsZero(rw::math::fpu::Tan(lfFOVDegs * rw::math::fpu::DEGREES_TO_RADIANS * 0.5f))");
-
-    return 1.0f / lfTan;
+    return 1.0f / rw::math::fpu::Tan(lfFOVDegs * KF_HALF_DEGS_TO_RADS);
 }
 
 // @ 0x821F2490 -- map a zoom scalar to a field-of-view in degrees: fov = atan(1/zoom) * (2*180/pi).

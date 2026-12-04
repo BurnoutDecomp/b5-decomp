@@ -3320,17 +3320,18 @@ void ModeManager::StartPlayingMode(GameStateModuleIO::GameActionQueue* lpGameAct
     // `lwzx r11, r31, 0x801C` (muNumLandmarks) then `cmplwi` + `ble` -- an UNSIGNED "== 0 skips".
     if (muNumLandmarks > 0)
     {
-        CGS_ASSERT(mePlayerGlobalRaceCarIndex > E_GLOBAL_RACE_CAR_INDEX_INVALID &&
-                       mePlayerGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT,
-                   "( mePlayerGlobalRaceCarIndex > E_GLOBAL_RACE_CAR_INDEX_INVALID ) && "
-                   "( mePlayerGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT )");   // :3175
+        CGS_ASSERT_AT(mePlayerGlobalRaceCarIndex > E_GLOBAL_RACE_CAR_INDEX_INVALID &&
+                          mePlayerGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT,
+                      "( mePlayerGlobalRaceCarIndex > E_GLOBAL_RACE_CAR_INDEX_INVALID ) && "
+                      "( mePlayerGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT )",
+                      CGS_ARTIST_FILE, 3175);
 
         // X360 @0x823433DC..0x823433F8: GetNextLandmarkIndex (the COMMITTED body,
         // BrnModeManager.cpp:64 -- called, never re-implemented), its result masked to a byte
         // (`clrlwi r11,r3,24`, which that body already does), then `(idx + 0xFC8) * 8` off `this`.
         // 4040 * 8 == 32320 == maLandmarkCgsIDs, so this is the CgsID array indexed by name.
-        const s32 liNextLandmark = GetNextLandmarkIndex(mePlayerGlobalRaceCarIndex);
-        lAction.mDestinationLandmarkID = maLandmarkCgsIDs[liNextLandmark];
+        const u8 luNextPlayerLandmarkIndex = GetNextLandmarkIndex(mePlayerGlobalRaceCarIndex);   // DWARF uint8_t local (:2996)
+        lAction.mDestinationLandmarkID = maLandmarkCgsIDs[luNextPlayerLandmarkIndex];
     }
 
     lpGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lAction),

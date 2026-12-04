@@ -157,7 +157,8 @@ namespace BrnNetworkModuleIO
         // Const element accessor, header-inline (the consumer indexes the array directly).
         const PlayerResultsData* GetPlayerResultsData(s32 liIndex) const
         {
-            CGS_ASSERT(liIndex >= 0, "liIndex >= 0");
+            CGS_ASSERT_AT(liIndex >= 0, "liIndex >= 0",
+                          "..\\..\\..\\GameSource\\Network/SharedIO/BrnNetworkModulePlayerResultsInterface.h", 141);
             return &maPlayerResultsData[liIndex];
         }
         // Mutable element accessor, header-inline (the writer, BrnNetworkManager::

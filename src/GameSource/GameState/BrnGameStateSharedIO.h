@@ -376,13 +376,14 @@ namespace BrnGameState
             };
 
             // X360 0x82361500. Find the event whose id == liEventID (linear scan of maEvents by
-            // Event::GetEventID); if found, return that record. Otherwise Construct a fresh Event
-            // (from the supplied trigger id + landmark array) and Append it, returning the new
-            // record. The X360 asserts the over-capacity guard
+            // Event::GetEventID); if found, do nothing. Otherwise Construct a fresh Event
+            // (from the supplied trigger id + landmark array) and Append it. DWARF declares it void
+            // (BrnGameStateSharedIO.h:1014) and ARTIST ends on the Append call with no result. The X360
+            // asserts the over-capacity guard
             // (maEvents.GetLength() < maEvents.GetCapacity(), BrnGameStateSharedIO.h:1976) before
             // the Append; the push itself is the generic Array<Event,175>::Append (0x8235BA28).
-            Event* AddEvent(s32 liEventID, BrnTraffic::LightTriggerId lTrafficLightTriggerId,
-                            LandmarkIndex* lpaLandmarkIndices, s32 liNumLandmarks);
+            void AddEvent(s32 liEventID, BrnTraffic::LightTriggerId lTrafficLightTriggerId,
+                          LandmarkIndex* lpaLandmarkIndices, s32 liNumLandmarks);
 
             // The live count of registered per-mode event records (maEvents.GetLength()). The
             // The shipped build emits no standalone symbol: the producer never reads it back

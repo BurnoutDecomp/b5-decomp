@@ -1094,15 +1094,9 @@ bool GameStateModule::Prepare(GameStateModuleIO::OutputBuffer* lpOutputBuffer,
 // ----------------------------------------------------------------------------
 bool GameStateModule::Prepare2(GameStateModuleIO::OutputBuffer* lpOutputBuffer)
 {
-    if (lpOutputBuffer == 0)
-    {
-        CGS_FAIL("lpOutputBuffer");
-        return false;
-    }
-
-    lpOutputBuffer->LockForWrite();
-
+    // ARTIST has no null guard on the buffer: LockForWrite is the first thing it does (0x8239ED28).
     bool lbDone = false;
+    lpOutputBuffer->LockForWrite();
 
     switch (mePrepare2Stage)
     {

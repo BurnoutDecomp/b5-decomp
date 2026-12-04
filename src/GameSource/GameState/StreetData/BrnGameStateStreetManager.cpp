@@ -3911,9 +3911,7 @@ void StreetManager::UpdateBufferedHighScores( f32 lfSimTimeStep,
                 lNewHighScore.miNumRoadsNowRuled = GetNumberOfRoadsRulesByLocalPlayer();
                 lNewHighScore.mbMultipleScores   = true;
 
-                lpOutput->GetGuiOutputQueue()->AddEvent(
-                    reinterpret_cast<const CgsModule::Event*>( &lNewHighScore ),
-                    GameStateModuleIO::E_ACTION_ROAD_RULES_NEW_HIGH_SCORE, sizeof( lNewHighScore ) );
+                lpOutput->GetGameActionQueue()->AddGameAction( lNewHighScore );
 
                 mfUnbufferTimer = 0.0f;
                 mNewHighScoreBuffer.Clear();
@@ -3928,19 +3926,17 @@ void StreetManager::UpdateBufferedHighScores( f32 lfSimTimeStep,
                 lNewHighScore.mRoadId                 = mNewHighScoreBuffer[0].mRoadID;
                 lNewHighScore.meScoreType             = mNewHighScoreBuffer[0].meScoreType;
                 lNewHighScore.mbIsWholeRoadOwned      = mNewHighScoreBuffer[0].mbIsRoadWhollyOwnedByOnePlayer;
+                lNewHighScore.mbWasRulePlayersBefore  = mNewHighScoreBuffer[0].mbWasRoadRuledByPlayerBefore;
                 lNewHighScore.mbIsLocalPlayer         = false;
                 lNewHighScore.mbMultipleScores        = false;
                 lNewHighScore.miNumScoresLost         = 0;
-                lNewHighScore.mbWasRulePlayersBefore  = mNewHighScoreBuffer[0].mbWasRoadRuledByPlayerBefore;
                 lNewHighScore.miNumRoadsNowRuled      = GetNumberOfRoadsRulesByLocalPlayer();
                 lNewHighScore.mbOnlineLossButOfflineWin = false;
 
                 mNewHighScoreBuffer.Erase( 0 );
 
-                CGS_ASSERT( lpOutput->GetGameActionQueue(), "lpOutput->GetGameActionQueue()" );
-                lpOutput->GetGuiOutputQueue()->AddEvent(
-                    reinterpret_cast<const CgsModule::Event*>( &lNewHighScore ),
-                    GameStateModuleIO::E_ACTION_ROAD_RULES_NEW_HIGH_SCORE, sizeof( lNewHighScore ) );
+                CGS_ASSERT_AT( lpOutput->GetGameActionQueue(), "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 2360 );
+                lpOutput->GetGameActionQueue()->AddGameAction( lNewHighScore );
             }
 
             if ( !maRoadRulesChangedBitArrays[meActiveRoadRuleType].IsZero() )
@@ -3950,10 +3946,8 @@ void StreetManager::UpdateBufferedHighScores( f32 lfSimTimeStep,
                 lNewRulers.mRoadRulesChangedBitArray.ORArrays( &lNewRulers.mRoadRulesChangedBitArray,
                                                                &maRoadRulesChangedBitArrays[meActiveRoadRuleType] );
 
-                CGS_ASSERT( lpOutput->GetGameActionQueue(), "lpOutput->GetGameActionQueue()" );
-                lpOutput->GetGuiOutputQueue()->AddEvent(
-                    reinterpret_cast<const CgsModule::Event*>( &lNewRulers ),
-                    GameStateModuleIO::E_ACTION_ROAD_RULES_NEW_RULERS, sizeof( lNewRulers ) );
+                CGS_ASSERT_AT( lpOutput->GetGameActionQueue(), "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 2375 );
+                lpOutput->GetGameActionQueue()->AddGameAction( lNewRulers );
 
                 maRoadRulesChangedBitArrays[meActiveRoadRuleType].UnSetAll();
             }

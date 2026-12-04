@@ -6,6 +6,7 @@
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
 
 #define CGS_ARTIST_VALIDITY_ACCOUNT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\director\\camera\\BrnCameraValidityAccount.h"
+#define CGS_ARTIST_VALIDITY_ACCOUNT_CPP_FILE "..\\..\\..\\GameSource\\Director/Camera/BrnCameraValidityAccount.cpp"
 
 // BrnDirector::Camera::ValidityAccount -- reconstructed from BURNOUT_X360_ARTIST.XEX.
 //
@@ -91,13 +92,14 @@ CgsContainers::BitArray<32u> sFailFlagMask;
 // is subsumed by BitArray::SetBit's own guard.
 void ValidityAccount::SetupFailFlagMask()
 {
-    CGS_ASSERT(std::strcmp(KAAC_FLAG_NAMES[KU_FLAG_CONSISTENCY_TEST], "CONSISTENCY TEST") == 0,
-               "!strcmp( KAAC_FLAG_NAMES[ CONSISTENCY_TEST ], \"CONSISTENCY TEST\" )");
+    CGS_ASSERT_AT(std::strcmp(KAAC_FLAG_NAMES[KU_FLAG_CONSISTENCY_TEST], "CONSISTENCY TEST") == 0,
+                  "!strcmp(KAAC_FLAG_NAMES[CONSISTENCY_TEST], \"CONSISTENCY TEST\")",
+                  CGS_ARTIST_VALIDITY_ACCOUNT_CPP_FILE, 141 /* ARTIST 0x8222116C */);
 
     sFailFlagMask.UnSetAll();                       // X360 qword_82FAA5D0 = 0
-    for (u32 luFlag = 0; luFlag < static_cast<u32>(E_END_FAILED_FLAG); ++luFlag)
+    for (int i = 0; i < E_END_FAILED_FLAG; ++i)   // DWARF `int i` (BrnCameraValidityAccount.cpp:144): the compare is signed
     {
-        sFailFlagMask.SetBit(luFlag);               // the 1 << flag OR loop (0..13)
+        sFailFlagMask.SetBit(i);                    // the 1 << flag OR loop (0..13)
     }
     sbFailFlagMaskSet = true;                       // X360 byte_82FAA5EC = 1
 }
@@ -177,3 +179,4 @@ void ValidityAccount::SetFlag(ENoCutToFlag leFlag)
 }
 
 #undef CGS_ARTIST_VALIDITY_ACCOUNT_FILE
+#undef CGS_ARTIST_VALIDITY_ACCOUNT_CPP_FILE

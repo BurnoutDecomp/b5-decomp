@@ -11,6 +11,7 @@
 #include <cstring>   // memset
 #include <cstdio>    // sscanf
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Resource/BrnDLCManager.h"
+#define CGS_ARTIST_DLCDEBUGCOMPONENT_FILE "..\\..\\..\\GameSource\\Resource/BrnDLCDebugComponent.cpp"
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   BrnResource::DLCBeatTheTeamGame::SetEnabledState           @ 0x82472CA8 (caller: BrnGui::BootLegal::Update)
 //   BrnResource::DLCFeatureAvailability::Construct             @ 0x82662C48
@@ -509,14 +510,14 @@ namespace BrnResource
     // base call is a no-op here.
     void DLCDebugComponent::RegisterPackDetails(const char* lpcPackName, s32 liPackIndex)
     {
-        CGS_ASSERT(lpcPackName != 0, "lacPackname!=0");
+        CGS_ASSERT_AT(lpcPackName != 0, "lacPackname!=0", CGS_ARTIST_DLCDEBUGCOMPONENT_FILE, 138);
 
         PackDetail& lPack = maPackDetails[liPackIndex];
         lPack.mpcPackName = lpcPackName;
         lPack.miPackIndex = liPackIndex;
 
-        const u32 luPackMask = g_DLCFeatureAvailability.mauPackMask[liPackIndex];
-        const bool lbAvailable = (g_DLCFeatureAvailability.muAvailabilityMask & luPackMask) == luPackMask;
+        const bool lbAvailable = (g_DLCFeatureAvailability.muAvailabilityMask & g_DLCFeatureAvailability.mauPackMask[liPackIndex])
+                                 == g_DLCFeatureAvailability.mauPackMask[liPackIndex];
         lPack.mbLastApplied = lbAvailable;
         lPack.mbAvailable   = lbAvailable;
 
@@ -622,5 +623,6 @@ namespace BrnResource
 }
 
 #undef CGS_ARTIST_FILE
+#undef CGS_ARTIST_DLCDEBUGCOMPONENT_FILE
 #undef CGS_ARTIST_BRNDLCMANAGER_FILE
 #undef CGS_ARTIST_CGSSTRINGUTILS_FILE

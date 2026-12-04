@@ -81,10 +81,10 @@ LandmarkIndex SpecificGameModeEventInterface::Event::GetLandmark(s32 liIndex) co
 
 // X360 0x82361500. Find the event with id == liEventID (linear scan of maEvents by Event::GetEventID).
 // If present, return that record. Otherwise Construct a fresh Event from the supplied trigger id +
-// landmark array and Append it, returning the newly added record. The over-capacity guard
+// landmark array and Append it (void, as DWARF declares it). The over-capacity guard
 // (maEvents.GetLength() < maEvents.GetCapacity()) is asserted (BrnGameStateSharedIO.h:1976) before
 // the push; the X360 emits the push as the generic Array<Event,175>::Append (0x8235BA28).
-SpecificGameModeEventInterface::Event* SpecificGameModeEventInterface::AddEvent(
+void SpecificGameModeEventInterface::AddEvent(
     s32            liEventID,
     BrnTraffic::LightTriggerId lTrafficLightTriggerId,
     LandmarkIndex* lpaLandmarkIndices,
@@ -94,7 +94,7 @@ SpecificGameModeEventInterface::Event* SpecificGameModeEventInterface::AddEvent(
     {
         if (maEvents[luIndex].GetEventID() == liEventID)
         {
-            return &maEvents[luIndex];
+            return;
         }
     }
 
@@ -104,9 +104,7 @@ SpecificGameModeEventInterface::Event* SpecificGameModeEventInterface::AddEvent(
     Event lNewEvent;
     lNewEvent.Construct(liEventID, lTrafficLightTriggerId, lpaLandmarkIndices, liNumLandmarks);
 
-    const u32 luNewIndex = maEvents.GetLength();
     maEvents.Append(lNewEvent);
-    return &maEvents[luNewIndex];
 }
 
 // X360 0x82326360. Initialise the freeburn "every player" completion block: zero each of the 7

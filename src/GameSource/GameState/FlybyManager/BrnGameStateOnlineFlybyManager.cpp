@@ -3,6 +3,7 @@
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/FlybyManager/BrnGameStateOnlineFlybyManager.cpp"
 #include <stdlib.h> // qsort
 #define CGS_ARTIST_FILE_BRNGAMESTATESHAREDIO "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/BrnGameStateSharedIO.cpp"
+#define CGS_ARTIST_FILE_BRNGAMESTATEFLYBYMANAGER_H "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\flybymanager\\BrnGameStateFlybyManager.h"
 #include "GameSource/GameState/FlybyManager/BrnGameStateOnlineFlybyManager.h"
 #include "GameShared/GameClasses/Containers/CgsArray.h"     // Array<E*RivalryCompare,N> (the Add* candidate lists)
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"     // CgsCore::SPrintf (the message parameter)
@@ -245,15 +246,15 @@ s32 OnlineFlybyManager::CalculateNumberOfCarsInFlyby()
 {
     CGS_ASSERT_AT(GetScoringSystem(), "GetScoringSystem()", CGS_ARTIST_FILE, 468);
 
-    s32 liNumRivals = GetScoringSystem()->GetNumberOfNetworkPlayersStillConnected() - 1;
+    const s32 liNumRivals = GetScoringSystem()->GetNumberOfNetworkPlayersStillConnected() - 1;
 
-    if (liNumRivals > 0)
+    if (liNumRivals <= 0)
     {
-        if (liNumRivals >= 3)
-            liNumRivals = 3;
-        return liNumRivals;
+        return 0;
     }
-    return 0;
+    // ARTIST clamps through a select after the <= 0 early return (0x82357FBC..0x82357FC8); the const keeps the
+    // count out of the result register until then (a plain if-assign reuses r3 and comes out 4 bytes short).
+    return (liNumRivals >= 3) ? 3 : liNumRivals;
 }
 
 // ---------------------------------------------------------------------------
@@ -321,14 +322,16 @@ void OnlineFlybyManager::CalculatePointsLeaderRating(FlybyManager::RivalRating* 
 // ---------------------------------------------------------------------------
 void OnlineFlybyManager::CalculateMarkedManRivalryRating(FlybyManager::RivalRating* lpRating)
 {
-    CGS_ASSERT(mpGameStateModule, "mpGameStateModule");
+    // The two mpGameStateModule asserts cite the FlybyManager header (h:204), the two status-data asserts
+    // this file (cpp:663 / cpp:674): ARTIST 0x82364324 / 0x823643A8 / 0x82364424 / 0x82364448.
+    CGS_ASSERT_AT(mpGameStateModule, "mpGameStateModule", CGS_ARTIST_FILE_BRNGAMESTATEFLYBYMANAGER_H, 204);
 
     const BrnNetwork::NetworkPlayerID lLocalId = mpGameStateModule->GetLocalPlayerNetworkID();
 
     // (1) the local player's record
     const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpLocalStatusData =
         mPlayerInputInterface.GetPlayerStatusDataByPlayerID(lLocalId);
-    CGS_ASSERT(lpLocalStatusData, "lpPlayerStatusData");
+    CGS_ASSERT_AT(lpLocalStatusData, "lpPlayerStatusData", CGS_ARTIST_FILE, 663);
 
     if (lpLocalStatusData->mMarkedManPlayerID == lpRating->mPlayerID)
         lpRating->miRivalWeighting += KI_WEIGHTING_MARK_TARGET;
@@ -336,9 +339,9 @@ void OnlineFlybyManager::CalculateMarkedManRivalryRating(FlybyManager::RivalRati
     // (2) the rival player's record
     const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpRivalStatusData =
         mPlayerInputInterface.GetPlayerStatusDataByPlayerID(lpRating->mPlayerID);
-    CGS_ASSERT(lpRivalStatusData, "lpPlayerStatusData");
+    CGS_ASSERT_AT(lpRivalStatusData, "lpPlayerStatusData", CGS_ARTIST_FILE, 674);
 
-    CGS_ASSERT(mpGameStateModule, "mpGameStateModule");
+    CGS_ASSERT_AT(mpGameStateModule, "mpGameStateModule", CGS_ARTIST_FILE_BRNGAMESTATEFLYBYMANAGER_H, 204);
 
     if (lpRivalStatusData->mMarkedManPlayerID == mpGameStateModule->GetLocalPlayerNetworkID())
         lpRating->miRivalWeighting += KI_WEIGHTING_MARK_MARKED_ME;
@@ -945,3 +948,4 @@ bool OnlineFlybyManager::Prepare()
 
 #undef CGS_ARTIST_FILE
 #undef CGS_ARTIST_FILE_BRNGAMESTATESHAREDIO
+#undef CGS_ARTIST_FILE_BRNGAMESTATEFLYBYMANAGER_H
