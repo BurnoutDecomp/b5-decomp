@@ -392,12 +392,6 @@ namespace BrnResource
         return lRetVal;
     }
 
-    rw::Resource HeapResourceAllocator::Allocate(
-        const rw::ResourceDescriptor& lrDescriptor, const char* lpcName)
-    {
-        return DoAllocate(lrDescriptor, lpcName);
-    }
-
     // ARTIST82664FD8 and82661E18, including the assertion-only disposable path.
     void HeapResourceAllocator::DoFree(const rw::Resource& lrResource)
     {

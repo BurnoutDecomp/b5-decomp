@@ -162,8 +162,7 @@ DebugComponent::DebugComponent()
 void DebugComponent::Construct(CgsSound::Playback::Module::Module* lpPlaybackModule,
                                BrnSound::Module::SoundLogicModule* lpLogicModule)
 {
-    // The original's call at 0x826A1248 is the shared blr body 0x8284CB38;
-    // it adds no stores (the current host base Construct resets the list link).
+    CgsDev::DebugComponent::Construct();   // ARTIST 0x826A1248 (the empty base body, folded at 0x8284CB38)
     mStatistics.Construct(lpPlaybackModule, lpLogicModule);
     mpPlaybackModule = lpPlaybackModule;
     mpLogicModule = lpLogicModule;

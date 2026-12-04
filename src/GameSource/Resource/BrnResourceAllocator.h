@@ -25,9 +25,9 @@ public:
     // DecFIGS h1010; ARTIST construction sites store these three native fields.
     void Construct(rw::core::GeneralResourceAllocator* lpAllocator,
                    const char* lpcName, s32 liPrintLevel);
-    // Allocate a resource matching lDescriptor (lpcName is a debug tag). The
-    // returned rw::Resource's m_baseResources[0] is the memory-resource pointer.
-    rw::Resource Allocate(const rw::ResourceDescriptor& lDescriptor, const char* lpcName = 0);
+    // Allocation goes through rw::IResourceAllocator::Allocate (DWARF resourceallocator.h:91, header-inline:
+    // `return DoAllocate(...)`); ARTIST has no HeapResourceAllocator::Allocate, its callers dispatch DoAllocate
+    // through the vtable slot (PropManager::Construct 0x82627474..0x826274AC).
 
     // Original virtual allocation/free entries dispatch into the backing heap.
     rw::Resource DoAllocate(const rw::ResourceDescriptor& lDescriptor, const char* lpcName);

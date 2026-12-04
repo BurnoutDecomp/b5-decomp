@@ -455,22 +455,15 @@ void PropManager::Construct()
     mfMassOverride         = 10.0f;
     mfMaxLeanAngleOverride = 0.0f;
 
-    rw::ResourceDescriptor lDescriptor;
-    lDescriptor.m_baseResourceDescriptors[0].m_size =
-        static_cast<u32>(KI_MAX_DEBUG_WORLD_CONTACTS * sizeof(DebugWorldContactInfo));
-    lDescriptor.m_baseResourceDescriptors[0].m_alignment = 16;
-    for (u32 luIndex = 1; luIndex < rw::KU_RESOURCE_LANE_COUNT; ++luIndex)
-    {
-        lDescriptor.m_baseResourceDescriptors[luIndex].m_size      = 0;
-        lDescriptor.m_baseResourceDescriptors[luIndex].m_alignment = 1;
-    }
-
-    const rw::Resource lResource = BrnResource::GetDebugAllocator()->Allocate(lDescriptor, 0);
+    // DWARF BrnPropManager.cpp unity listing: GetDebugAllocator() then rw::IResourceAllocator::AllocateMemoryResource
+    // (resourceallocator.h:178, header-inline: the {0x600, 0x10} (size, alignment) descriptor, DoAllocate through the
+    // vtable, the lane-zero pointer; ARTIST 0x82627474..0x826274B0).
+    void* lpDebugWorldContacts = BrnResource::GetDebugAllocator()->AllocateMemoryResource(
+        static_cast<u32>(KI_MAX_DEBUG_WORLD_CONTACTS * sizeof(DebugWorldContactInfo)), 16, 0);
 
     miNumDebugWorldContacts = 0;
     mbDisableFreezing       = false;
-    mpDebugWorldContacts    =
-        static_cast<DebugWorldContactInfo*>(lResource.m_baseResources[0]);
+    mpDebugWorldContacts    = static_cast<DebugWorldContactInfo*>(lpDebugWorldContacts);
 }
 
 // BrnPhysics::Props::PropManager::ConstructContactGenerationPerfMonitors @ 0x825BAC60.

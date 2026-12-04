@@ -235,7 +235,7 @@ void CollisionEffect::GetSizeSpecificSettings(const OutputCollision& arCollision
         arSettings.mfPitch = arBin.Pitch().mV.x;
         break;
     default:
-        CGS_FAIL("Bad Size");
+        CGS_FAIL_AT("Bad Size", BRN_COLLISIONEFFECT_CPP_FILE, 611);
         break;
     }
 }
@@ -259,19 +259,20 @@ void CollisionEffect::InitWork(CollisionState* apState, const OutputCollision& a
     const T lBin(arCollision.mBinKey, 0);
     CollisionStateManager* lpManager =
         static_cast<CollisionStateManager*>(apState->GetStateManager());
-    CGS_ASSERT(lpManager != 0, "lpStateManager");
+    CGS_ASSERT_AT(lpManager != 0, "lpStateManager", BRN_COLLISIONEFFECT_CPP_FILE, 541);
 
     mCrashVoice.Attach(
         static_cast<s32>(CgsSound::Playback::Name::MakeHash("~SplicerPlayerVoice::Slot~")),
         lpManager->GetSplicerBank(static_cast<ECollisionSpliceBankType>(arCollision.meBankType)));
-    const u32 luSend01 = static_cast<u32>(CgsSound::Playback::Name::MakeHash("Send01"));
+    const u32 luSend01 = static_cast<u32>(CgsSound::Playback::K_DefaultSendName.GetValue());   // ARTIST dword_8300866C, 0x826EB2E8
     mCrashVoice.SetGain(0, 0.0f, &luSend01);
     mCrashVoice.Play(arCollision.miSampleID);
 
     meNicotinePitchSlider = 1;
     meNicotineVolumeSlider = lBin.MixerSlider();
-    CGS_ASSERT(meNicotineVolumeSlider > 2,
-               "meNicotineVolumeSlider > AttribSys::Enums::eCollisionMixerSliders::CollisionCutoff");
+    CGS_ASSERT_AT(meNicotineVolumeSlider > 2,
+                  "meNicotineVolumeSlider > AttribSys::Enums::eCollisionMixerSliders::CollisionCutoff",
+                  BRN_COLLISIONEFFECT_CPP_FILE, 561);
 
     GetSizeSpecificSettings<T>(arCollision, lBin, mSizeSettings);
 }
@@ -485,8 +486,7 @@ void CollisionEffect::ProcessUpdate()
         return;
     }
 
-    const u32 luSend01 = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("Send01"));
+    const u32 luSend01 = static_cast<u32>(CgsSound::Playback::K_DefaultSendName.GetValue());   // ARTIST dword_8300866C
     const u32 luPitch = static_cast<u32>(
         CgsSound::Playback::Name::MakeHash("~SplicerPlayerVoice::Pitch~"));
     const u32 luAzimuth = static_cast<u32>(

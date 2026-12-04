@@ -78,9 +78,11 @@ namespace Props
             mPropRaceCarContactQueue.Construct();
         }
 
-        // :81.
+        // :81. ARTIST's inlined copy in DestroyIOBuffer<PropRaceCarContactBuffer> 0x825A87F8..0x825A8800: the queue's
+        // length is zeroed (`stw 0, 0x18(buffer)`) before IOBuffer::Destruct.
         void Destruct()
         {
+            mPropRaceCarContactQueue.Clear();
             CgsModule::IOBuffer::Destruct();
         }
 
