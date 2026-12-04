@@ -37,29 +37,29 @@ namespace BrnGui
     // loading-complete send the "BF_PROCEED" state event so the FSM advances out of BF_LOADING.
     void BootLoading::Update()
     {
+        const CgsModule::Event* lpEvent;   // DWARF BrnBootLoading.cpp:79
+        s32 liEventSize;                   // :80
 
-
-        const CgsModule::Event* lpEvent;
-        s32 liSize;
-        s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
-        while (lpEvent != 0)
+        for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);   // :81
+             lpEvent != 0;
+             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
         {
-            if (liEventId == KI_EVENT_CACHE_READY)
+            // ARTIST 0x82478E00..: the cache id compares first and branches to its arm, the loading-complete
+            // compare falls through (the layout of a switch, not an if / else if chain).
+            switch (liEventId)
             {
+            case KI_EVENT_CACHE_READY:
                 if (!mbScreenPlaying)
                 {
                     mpStateInterface->PlayLoadingScreen();   // X360: event 40 / GuiEventPlayAptLoadingMovie (19)
                     mbScreenPlaying = true;
                 }
-            }
-            else if (liEventId == KI_EVENT_LOADING_COMPLETE)
-            {
-                SendStateEvent("BF_PROCEED");
-            }
+                break;
 
-            const CgsModule::Event* lpNext = 0;
-            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpNext, &liSize);
-            lpEvent = lpNext;
+            case KI_EVENT_LOADING_COMPLETE:
+                SendStateEvent("BF_PROCEED");
+                break;
+            }
         }
         mpInGuiEventQueue->Clear();
     }

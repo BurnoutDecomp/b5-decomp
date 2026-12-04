@@ -126,7 +126,7 @@ namespace BrnGui
         void GetRoadSignIconPositions(Vector2* lpav2Positions, s32* lpiNumIcons) const;
 
         // The sign component's own name.
-        const char* GetIconNameAtIndex(u32 luIndex) const;
+        const char* GetIconNameAtIndex(s32 liIndex) const;   // DWARF h:84 `GetIconNameAtIndex(int32_t) const`
 
         // Read each sign's authored stage position off its apt object into the
         // world, then show its road.

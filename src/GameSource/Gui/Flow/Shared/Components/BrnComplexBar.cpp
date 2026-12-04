@@ -64,7 +64,7 @@ void ComplexBar::SetColour(u32 luColour)
 // transition if the bar is not yet at its target.
 void ComplexBar::HandleTransitionComplete(s32 liBarSize)
 {
-    CGS_ASSERT_STREAM_AT(mbTransitionInProgress, "Transition should be currently running", CGS_ARTIST_FILE, 116);   // :116 (streamed on the X360; folded static)
+    CGS_ASSERT_STREAM_AT(mbTransitionInProgress == true, "Transition should be currently running", CGS_ARTIST_FILE, 116);   // :116 (streamed on the X360; folded static)
     CGS_ASSERT_AT(liBarSize >= 0, "liBarSize >= 0", CGS_ARTIST_FILE, 117);                                    // :117
 
     const s32 liQueuedIndex = miQueuedIndex;

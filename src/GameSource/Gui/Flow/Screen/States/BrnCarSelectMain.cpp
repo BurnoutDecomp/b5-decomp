@@ -75,10 +75,8 @@ namespace BrnGui
 
         mGameDataEventReceiverQueue.Construct();  // +0x7D4 (buffer=+0x18, capacity 256, align 16, Clear)
 
-        mCurrentSetupInfo.mCarId      = static_cast<CgsID>(-1);
-        mCurrentSetupInfo.mbSelectable = true;
-        mDesiredSetupInfo.mCarId      = static_cast<CgsID>(-1);
-        mDesiredSetupInfo.mbSelectable = true;
+        mCurrentSetupInfo.Construct();   // DWARF: two CarSetupInfo::Construct calls
+        mDesiredSetupInfo.Construct();
     }
 
     // ---- GetResourcesToLoad @ 0x824B55B8 ------------------------------------------

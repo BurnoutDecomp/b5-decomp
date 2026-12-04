@@ -341,7 +341,7 @@ namespace BrnGui
             mWorldRank.mValue.SetText("");
         }
 
-        mbIsDirty          = true;
         miPlayerImageIndex = 0;
+        mbIsDirty          = true;
     }
 }

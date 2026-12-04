@@ -57,7 +57,13 @@ namespace BrnGui
         CgsID mCarId;        // +0x00
         bool  mbSelectable;  // +0x08 (X360 stores/reads the whole qword slot)
 
-        void Construct();    // DWARF BrnCarSelectMain.h:51 (id = invalid, selectable = true)
+        // DWARF BrnCarSelectMain.h:51, header-inline: CarSelectMain::Construct (ARTIST 0x824BBC20) carries both
+        // calls' stores (id = invalid, selectable = true) in line.
+        void Construct()
+        {
+            mCarId       = static_cast<CgsID>(-1);
+            mbSelectable = true;
+        }
     };
 
     struct CarSelectMain : public CgsGui::State

@@ -52,7 +52,9 @@ void GuiCustRendererDebugComponent::Construct(CustomRendererManager* lpCustRende
     CGS_ASSERT_STREAM_AT(lpCustRenderManager != 0,
     " invalid custom render manager passed to custom render debug component", CGS_ARTIST_FILE, 44);
 
-    // The X360 chains the (empty) base DebugComponent::Construct here (ICF-folded to a bare blr).
+    // The X360 chains the base DebugComponent::Construct here (ARTIST 0x824EC8E4..0x824EC8E8 calls 0x8284CB38,
+    // the folded empty body).
+    CgsDev::DebugComponent::Construct();
 
     mpCustRenderManager = lpCustRenderManager;
 
@@ -61,8 +63,8 @@ void GuiCustRendererDebugComponent::Construct(CustomRendererManager* lpCustRende
     mbMainMapRenderEnabled      = false;
     mbAllRenderEnabled          = true;   // stb r11(==1), 0x13 -- custom rendering on by default
     mbAboveCarRenderEnabled     = false;
-    mbOverride                  = false;
     mbBoostBarDebugScreenEnabled = false;
+    mbOverride                  = false;
 
     mfBoostOuterRed   = 0.0f;
     mfBoostOuterGreen = 0.0f;

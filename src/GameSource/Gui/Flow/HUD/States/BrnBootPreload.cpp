@@ -4,6 +4,7 @@
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"          // CgsModule::VariableEventQueue (the in-queue)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameSource/Gui/BrnGuiCache.h"                                   // GuiCache::EnsureResourcesAreLoaded (the stage gates)
+#include "GameSource/Gui/BrnGuiShared.h"                                  // gGuiResourceIdentifier / E_GUI_RESOURCEID_APT_MAIN
 #define CGS_ARTIST_BRNBOOTPRELOAD_FILE "..\\..\\..\\GameSource\\Gui/Flow/HUD/States/BrnBootPreload.cpp"
 // BrnGui::BootPreload -- reconstructed from BURNOUT_X360_ARTIST.XEX
 //   (OnEnter @0x82473A10, OnLeave @0x82473A60, Update @0x82477F28,
@@ -21,36 +22,6 @@ namespace BrnGui
     namespace
     {
         const s32 KI_EVENT_GUI_CACHE = 64;   // the per-frame cache event (GuiCache* payload)
-
-        const s32 KI_CHANNEL_GUI_OUT  = 40;  // GuiEventOut
-        const s32 KI_CHANNEL_INTERNAL = 42;  // internal command channel
-
-        typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
-
-        // The event-64 record: the GUI module posts the cache pointer each frame.
-
-        // 16-byte GuiEvent<N> command with header { 1, N, 12 } and one trailing flag byte
-        // (the same record + helper shape BrnBootLegal.cpp uses for its channel commands).
-        template <s32 N>
-        struct GuiCommandEvent16 : public CgsGui::GuiEvent<N>
-        {
-            u8 mu8Flag;    // payload +0x00 (sizeof 1: the {1, N, 12} record) (the X360 stores a single byte then leaves the record at 16)
-            GuiCommandEvent16(u8 lu8Flag = 0) : mu8Flag(lu8Flag) {}
-        };
-
-        template <s32 N>
-        void PostCommand16(CgsGui::StateInterface* lpInterface)
-        {
-            GuiCommandEvent16<N> lEvent(0);
-            lpInterface->OutputGuiEvent(lEvent);
-        }
-
-        template <s32 N>
-        void PostInternalState16(CgsGui::StateInterface* lpInterface)
-        {
-            GuiCommandEvent16<N> lEvent(0);
-            lpInterface->OutputInternalState(lEvent);
-        }
     }
 
     // The one event this state observes (X360 .rdata table the OnEnter registration
@@ -70,7 +41,7 @@ namespace BrnGui
     // console does not signal its phase-complete volley until every one of these is
     // resident, which is why the whole HUD exists the instant gameplay starts instead of
     // being faulted in lazily.
-    const CgsGui::sResourceTuple BootPreload::maSecondPhaseResourcesToLoad[68] =
+    CgsGui::sResourceTuple BootPreload::maSecondPhaseResourcesToLoad[68] =
     {
         { 202u, CgsGui::E_GUI_RESOURCETYPE_LOCALISED_TEXT },   // PreRaceBackgroundMask
         { 203u, CgsGui::E_GUI_RESOURCETYPE_LOCALISED_TEXT },   // MainMapBackgroundMask
@@ -141,12 +112,43 @@ namespace BrnGui
         {  80u, CgsGui::E_GUI_RESOURCETYPE_FLAPT_HD_BUNDLE },  // B5SaveIconComponent
         { 228u, CgsGui::E_GUI_RESOURCETYPE_PFX_COLOURCUBE_DICTIONARY },  // pfxhooks
     };
-    const u32 BootPreload::muSecondPhaseNumResourcesToLoad = 68;
+    u32 BootPreload::muSecondPhaseNumResourcesToLoad = 68;
+
+    // DWARF BrnBootPreload.cpp:134 / :140 -- the FLAPTHUD texture {196, 10} (ARTIST .data 0x82F25F30, count 0x82F25F38).
+    CgsGui::sResourceTuple BootPreload::maFlaptResourcesToLoad[1] =
+    {
+        { 196u, CgsGui::E_GUI_RESOURCETYPE_TEXTURE },              // FLAPTHUD
+    };
+    u32 BootPreload::muFlaptNumResourcesToLoad = 1;
+
+    // DWARF cpp:149 / :155 -- the AS framework movie "main" {125, 7} (0x82F25F3C, count 0x82F25F44).
+    CgsGui::sResourceTuple BootPreload::maFirstPhaseResourcesToLoad[1] =
+    {
+        { 125u, CgsGui::E_GUI_RESOURCETYPE_FLAPT_HD_BUNDLE },      // "main" (AS framework movie)
+    };
+    u32 BootPreload::muFirstPhaseNumResourcesToLoad = 1;
+
+    // DWARF cpp:158 / :165 -- the western font faces (0x82F25F48, count 0x82F25F60).
+    CgsGui::sResourceTuple BootPreload::maEuropeanFontResourcesToLoad[3] =
+    {
+        {  17u, CgsGui::E_GUI_RESOURCETYPE_FSM_BUNDLE },           // WesternB5Header_70
+        {  18u, CgsGui::E_GUI_RESOURCETYPE_FSM_BUNDLE },           // WesternB5Body_35
+        {  19u, CgsGui::E_GUI_RESOURCETYPE_FSM_BUNDLE },           // WesternB5DotMat_35
+    };
+    u32 BootPreload::muEuropeanFontNumResourcesToLoad = 3;
+
+    // DWARF cpp:168 / :174 -- the Japanese font faces (0x82F25F64, count 0x82F25F74).
+    CgsGui::sResourceTuple BootPreload::maJapaneseFontResourcesToLoad[2] =
+    {
+        {  20u, CgsGui::E_GUI_RESOURCETYPE_FSM_BUNDLE },           // DFHEIC
+        {  21u, CgsGui::E_GUI_RESOURCETYPE_FSM_BUNDLE },           // JAMA
+    };
+    u32 BootPreload::muJapaneseFontNumResourcesToLoad = 2;
 
     // @ 0x82473A10 -- seed the wait-cache stage, register for the cache event, clear the cache.
     void BootPreload::OnEnter()
     {
-        meUpdateStage = E_PRELOAD_WAIT_CACHE;
+        mePreloadStage = E_PRELOADSTAGE_APT_MAIN;
         mpStateInterface->RegisterForEvents(maiEventToObserve, miNumEventsObserved);   // unguarded @0x82473A3C
         mpGuiCache = 0;
     }
@@ -164,149 +166,95 @@ namespace BrnGui
         mpStateInterface->UnRegisterForEvents(maiEventToObserve, miNumEventsObserved);
     }
 
-    // ⭐ CORRECTED 2026-08-16 (boot audit F-P8b-11). Every stage gated on `cache != 0` --
-    // a null check, not a residency check -- so BF_PRELOAD signalled its phase-complete
-    // volley a couple of frames after the cache arrived with NOTHING preloaded, and the
-    // whole in-game HUD set then faulted in lazily later. The console gates each stage on
-    // GuiCache::EnsureResourcesAreLoaded(cache, <.rdata tuple table>, <count>) and parks
-    // the state until the set is resident (@0x824780D4/F0/12C/5C/88/D0).
-    //
-    // The per-stage tables, recovered from the decrypted XEX with the second-phase set:
-    //   stage WAIT_CACHE     unk_82F25F3C = {125 "main", 7}                     count 1
-    //   (font pair, language-selected: [GuiCache+0xA7F8]==16 -> {20 DFHEIC,16}
-    //    {21 JAMA,16} count 2, else {17,18,19 WesternB5*,16} count 3)
-    //   stage LOADING_SCREEN unk_82F25F30 = {196 "FLAPTHUD", 10}                count 1
-    //   stage SIGNAL_DONE    maSecondPhaseResourcesToLoad                       count 68
-    namespace
-    {
-        const CgsGui::sResourceTuple KA_PRELOAD_MAIN[1] =
-        {
-            { 125u, CgsGui::E_GUI_RESOURCETYPE_FLAPT_HD_BUNDLE },      // "main" (AS framework movie)
-        };
-        const CgsGui::sResourceTuple KA_PRELOAD_FONTS_WESTERN[3] =
-        {
-            {  17u, CgsGui::E_GUI_RESOURCETYPE_FSM_BUNDLE },           // WesternB5Header_70
-            {  18u, CgsGui::E_GUI_RESOURCETYPE_FSM_BUNDLE },           // WesternB5Body_35
-            {  19u, CgsGui::E_GUI_RESOURCETYPE_FSM_BUNDLE },           // WesternB5DotMat_35
-        };
-        const CgsGui::sResourceTuple KA_PRELOAD_FONTS_CJK[2] =
-        {
-            {  20u, CgsGui::E_GUI_RESOURCETYPE_FSM_BUNDLE },           // DFHEIC
-            {  21u, CgsGui::E_GUI_RESOURCETYPE_FSM_BUNDLE },           // JAMA
-        };
-        const CgsGui::sResourceTuple KA_PRELOAD_FLAPTHUD[1] =
-        {
-            { 196u, CgsGui::E_GUI_RESOURCETYPE_TEXTURE },              // FLAPTHUD
-        };
-    }
-
-    // The console's gate: hand the table to the cache's StateLoadingHelper and only pass
-    // when every tuple reports loaded. A null cache is "not ready" (the console cannot
-    // reach these stages without one -- OnLeave asserts it @0x82473A7C, line 0x182).
-    static bool PreloadResourcesReady(GuiCache* lpGuiCache,
-                                      const CgsGui::sResourceTuple* lpResources,
-                                      u32 luCount)
-    {
-        if (lpGuiCache == 0)
-            return false;
-        // GuiCache::EnsureResourcesAreLoaded @0x824FEB58 is itself just the forwarder
-        // (`addi r3,r3,8; b StateLoadingHelper::EnsureResourcesAreLoaded` -- the helper
-        // lives at cache+8).
-        return lpGuiCache->EnsureResourcesAreLoaded(lpResources, luCount);
-    }
-
-    // The language-selected font pair (X360 selector [GuiCache+0xA7F8] == 16 -> CJK).
-    static bool PreloadFontsReady(GuiCache* lpGuiCache)
-    {
-        if (lpGuiCache == 0)
-            return false;
-        if (static_cast<s32>(lpGuiCache->GetLanguage()) == 16)
-            return PreloadResourcesReady(lpGuiCache, KA_PRELOAD_FONTS_CJK, 2);
-        return PreloadResourcesReady(lpGuiCache, KA_PRELOAD_FONTS_WESTERN, 3);
-    }
-
-    // @ 0x82477F28 -- consume the cache event, then walk the preload stage machine.
+    // @ 0x82477F28 -- consume the cache event, then walk the preload stages (DWARF BrnBootPreload.cpp:217).
+    // The stage values ARTIST's jump table covers are 2..7; every other value (3, 8) leaves the queue to be cleared.
+    // Each stage gates on GuiCache::EnsureResourcesAreLoaded(table, count) with the DWARF tables above.
     void BootPreload::Update()
     {
+        const CgsModule::Event* lpEvent;   // DWARF :221
+        s32 liEventSize;                   // :222
+        s32 liEventId;                     // :223
 
-        if (mpInGuiEventQueue == 0)
-            return;
-
-        const CgsModule::Event* lpEvent;
-        s32 liSize;
-        for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
-             lpEvent != 0;
-             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+        liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+        while (lpEvent != 0)
         {
-            if (liEventId == KI_EVENT_GUI_CACHE)
+            // ARTIST 0x82477F88..: the compare branches to the cache arm and the failing arm falls through
+            // (a one-case switch with a default; the if / else form lays the blocks out the other way round).
+            switch (liEventId)
             {
+            case KI_EVENT_GUI_CACHE:
                 if (mpGuiCache == 0)
                 {
-                    GuiCache* lpCache = reinterpret_cast<const GuiEventCache*>(lpEvent)->mpCachePointer;
-                    CGS_ASSERT_STREAM_AT(lpCache != 0, "Invalid cache in BrnBootPreload::Update", CGS_ARTIST_BRNBOOTPRELOAD_FILE, 236);
-                    mpGuiCache = lpCache;
+                    const GuiEventCache* lpCacheEvent = static_cast<const GuiEventCache*>(lpEvent);   // :235
+                    CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer != 0, "Invalid cache in BrnBootPreload::Update", CGS_ARTIST_BRNBOOTPRELOAD_FILE, 236);
+                    mpGuiCache = lpCacheEvent->mpCachePointer;
                 }
-            }
-            else
-            {
+                break;
+
+            default:
                 CGS_FAIL_AT("Unexpected event in IntroHudState::Update", CGS_ARTIST_BRNBOOTPRELOAD_FILE, 244);
+                break;
             }
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
 
-        switch (meUpdateStage)
+        switch (mePreloadStage)
         {
-        case E_PRELOAD_WAIT_CACHE:
-            // Wait for the cache AND its preload set (@0x824780D4/F0: the "main" movie
-            // plus the language-selected font faces), then play the AS framework movie
-            // "main" at display level 0 (the level-0 root the component classes live in).
-            if (!PreloadResourcesReady(mpGuiCache, KA_PRELOAD_MAIN, 1) ||
-                !PreloadFontsReady(mpGuiCache))
-                break;
-            mpStateInterface->PlayAptMovie("main", 0);
-            PreloadResourcesReady(mpGuiCache, KA_PRELOAD_FLAPTHUD, 1);
-            meUpdateStage = E_PRELOAD_LOADING_SCREEN;
-            mpInGuiEventQueue->Clear();
-            return;
-
-        case E_PRELOAD_LOADING_SCREEN:
-            // @0x8247812C -- the Flapt HUD texture bundle is gated before the loading
-            // screen goes up.
-            if (!PreloadResourcesReady(mpGuiCache, KA_PRELOAD_FLAPTHUD, 1))
-                break;
-            mpStateInterface->PlayLoadingScreen();
-            PreloadResourcesReady(mpGuiCache, maSecondPhaseResourcesToLoad,
-                                  muSecondPhaseNumResourcesToLoad);
-            meUpdateStage = E_PRELOAD_SETTLE;
-            mpInGuiEventQueue->Clear();
-            return;
-
-        case E_PRELOAD_SETTLE:
-            meUpdateStage = E_PRELOAD_SIGNAL_DONE;
-            mpInGuiEventQueue->Clear();
-            return;
-
-        case E_PRELOAD_SIGNAL_DONE:
-            // @0x82478188-D0 -- THE preload park: the phase-complete volley below does not
-            // go out until the ENTIRE second-phase set (the whole in-game HUD component /
-            // mask / FSM / pfx list) is resident. This is the gate that makes the console's
-            // HUD exist the instant gameplay starts.
-            if (!PreloadResourcesReady(mpGuiCache, maSecondPhaseResourcesToLoad,
-                                       muSecondPhaseNumResourcesToLoad))
-                break;
-            // Phase complete: 70 on the GUI-out channel (the game main flow advances on
-            // it), then the preload-done command 72 on the internal + GUI-out channels.
-            PostCommand16<70>(mpStateInterface);
-            PostInternalState16<72>(mpStateInterface);
-            PostCommand16<72>(mpStateInterface);
-            meUpdateStage = E_PRELOAD_DRAIN;
-            mpInGuiEventQueue->Clear();
-            return;
-
-        case E_PRELOAD_DRAIN:
-            meUpdateStage = E_PRELOAD_DONE;
+        case E_PRELOADSTAGE_APT_MAIN:
+            if (mpGuiCache != 0)
+            {
+                CgsGui::sResourceTuple* lpFontResources;   // :262
+                u32 lNumFontResources;                     // :263
+                if (mpGuiCache->GetLanguage() == CgsLanguage::E_LANGUAGE_JAPANESE)
+                {
+                    lpFontResources  = maJapaneseFontResourcesToLoad;
+                    lNumFontResources = muJapaneseFontNumResourcesToLoad;
+                }
+                else
+                {
+                    lpFontResources  = maEuropeanFontResourcesToLoad;
+                    lNumFontResources = muEuropeanFontNumResourcesToLoad;
+                }
+                if (mpGuiCache->EnsureResourcesAreLoaded(maFirstPhaseResourcesToLoad, muFirstPhaseNumResourcesToLoad) &&
+                    mpGuiCache->EnsureResourcesAreLoaded(lpFontResources, lNumFontResources))
+                {
+                    // ARTIST 0x82478110: the movie's name is the resource table's entry 125 (0x82F27AD4), level 0.
+                    mpStateInterface->PlayAptMovie(gGuiResourceIdentifier[E_GUI_RESOURCEID_APT_MAIN], 0);
+                    mpGuiCache->EnsureResourcesAreLoaded(maFlaptResourcesToLoad, muFlaptNumResourcesToLoad);
+                    mePreloadStage = E_PRELOADSTAGE_FLAPT;
+                }
+            }
             break;
 
-        case E_PRELOAD_DONE:
+        case E_PRELOADSTAGE_FLAPT:
+            if (mpGuiCache->EnsureResourcesAreLoaded(maFlaptResourcesToLoad, muFlaptNumResourcesToLoad))
+            {
+                mpStateInterface->PlayLoadingScreen();
+                mpGuiCache->EnsureResourcesAreLoaded(maSecondPhaseResourcesToLoad, muSecondPhaseNumResourcesToLoad);
+                mePreloadStage = E_PRELOADSTAGE_COMPONENTS;
+            }
+            break;
+
+        case E_PRELOADSTAGE_COMPONENTS:
+            mePreloadStage = E_PRELOADSTAGE_FIRST_SCREENS;
+            break;
+
+        case E_PRELOADSTAGE_FIRST_SCREENS:
+            if (mpGuiCache->EnsureResourcesAreLoaded(maSecondPhaseResourcesToLoad, muSecondPhaseNumResourcesToLoad))
+            {
+                CgsGui::GuiEvent<70> lEvent;                                          // :334
+                GuiEventPreloadedResourcesLoaded lPreloadedEvent;             // :337
+                mpStateInterface->OutputGuiEvent(lEvent);
+                mpStateInterface->OutputInternalState(lPreloadedEvent);
+                mpStateInterface->OutputGuiEvent(lPreloadedEvent);
+                mePreloadStage = E_PRELOADSTAGE_CLEAR_LOADING_SCREEN;
+            }
+            break;
+
+        case E_PRELOADSTAGE_CLEAR_LOADING_SCREEN:
+            mePreloadStage = E_PRELOADSTAGE_DONE;
+            break;
+
         default:
             break;
         }

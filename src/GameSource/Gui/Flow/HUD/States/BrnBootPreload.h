@@ -18,15 +18,20 @@ namespace BrnGui
 
     struct BootPreload : public CgsGui::State
     {
-        // The X360 Update's internal stage values (this+60; OnEnter seeds 2).
-        enum EUpdateStage
+        // DWARF BrnBootPreload.h:70 `enum PreloadStage` (this+60; OnEnter seeds APT_MAIN == 2). The values
+        // are the ones ARTIST's jump table covers: Update 0x82477F28 dispatches 2..7 and stores 4, 5, 6, 7, 8.
+        enum PreloadStage
         {
-            E_PRELOAD_WAIT_CACHE     = 2,   // wait for the cache + play "main" @ level 0
-            E_PRELOAD_LOADING_SCREEN = 4,   // wait resources + raise the loading screen
-            E_PRELOAD_SETTLE         = 5,   // one-frame settle
-            E_PRELOAD_SIGNAL_DONE    = 6,   // wait resources + post 70 / 72
-            E_PRELOAD_DRAIN          = 7,   // one-frame drain
-            E_PRELOAD_DONE           = 8,   // idle
+            E_PRELOADSTAGE_START                = 0,
+            E_PRELOADSTAGE_WAIT                 = 1,
+            E_PRELOADSTAGE_APT_MAIN             = 2,   // wait for the cache, the "main" movie and the fonts; play "main"
+            E_PRELOADSTAGE_MISC                 = 3,
+            E_PRELOADSTAGE_FLAPT                = 4,   // wait for FLAPTHUD; raise the loading screen
+            E_PRELOADSTAGE_COMPONENTS           = 5,   // one-frame settle
+            E_PRELOADSTAGE_FIRST_SCREENS        = 6,   // wait for the second-phase set; post 70 and 72
+            E_PRELOADSTAGE_CLEAR_LOADING_SCREEN = 7,   // one-frame drain
+            E_PRELOADSTAGE_DONE                 = 8,
+            E_PRELOADSTAGE_COUNT                = 9,
         };
 
         virtual void OnEnter();
@@ -44,10 +49,20 @@ namespace BrnGui
     private:
         static const s32 maiEventToObserve[];                                // @ .rdata (== { 64 })
         static const s32 miNumEventsObserved;                                // == 1
-        static const CgsGui::sResourceTuple maSecondPhaseResourcesToLoad[];  // @ .rdata
-        static const u32                    muSecondPhaseNumResourcesToLoad; // @ .rdata
+        // DWARF BrnBootPreload.h:100 / :101 and BrnBootPreload.cpp:40..174 print every table and count
+        // `extern` and non-const; ARTIST reads each count from .data (Update 0x82477F28 `lwz r5, 0x5f44(..)`).
+        static CgsGui::sResourceTuple maSecondPhaseResourcesToLoad[];
+        static u32                    muSecondPhaseNumResourcesToLoad;
+        static CgsGui::sResourceTuple maFlaptResourcesToLoad[];
+        static u32                    muFlaptNumResourcesToLoad;
+        static CgsGui::sResourceTuple maFirstPhaseResourcesToLoad[];
+        static u32                    muFirstPhaseNumResourcesToLoad;
+        static CgsGui::sResourceTuple maEuropeanFontResourcesToLoad[];
+        static u32                    muEuropeanFontNumResourcesToLoad;
+        static CgsGui::sResourceTuple maJapaneseFontResourcesToLoad[];
+        static u32                    muJapaneseFontNumResourcesToLoad;
 
         GuiCache*    mpGuiCache;     // this+56 (filled from the per-frame cache event 64)
-        EUpdateStage meUpdateStage;  // this+60 (OnEnter seeds E_PRELOAD_WAIT_CACHE)
+        PreloadStage mePreloadStage; // this+60 (OnEnter seeds E_PRELOADSTAGE_APT_MAIN)
     };
 }

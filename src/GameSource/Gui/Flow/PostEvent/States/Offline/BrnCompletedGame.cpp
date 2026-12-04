@@ -833,7 +833,7 @@ void CompletedGame::UpdateOneHundredPercentPartTwoPresentation()
         break;
 
     case E_FINISHED_SECOND_PRESENTATION_CLEANUP:
-        if (mLicense.IsVisible())
+        if (mLicense.IsVisible() == true)   // ARTIST 0x824D2B68: cmplwi r11, 1
         {
             break;
         }

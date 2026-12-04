@@ -1849,6 +1849,11 @@ struct GuiEventCache : public CgsGui::GuiEvent<64>
     GuiCache* mpCachePointer;   // h:826
 };
 
+// BrnGuiEventTypeDefs.h:275 `struct GuiEventPreloadedResourcesLoaded : public GuiEvent<72>` (same id on the X360):
+// BootPreload::Update posts the bare {1, 72, 12} record on the internal channel (42) and the GUI-out channel (40),
+// ARTIST 0x82478210..0x82478258; it has no member.
+struct GuiEventPreloadedResourcesLoaded : public CgsGui::GuiEvent<72> {};
+
 // The two empty tags CrashNavMap posts. DWARF CgsGuiEvent.h:10174 `typedef GuiEvent<326>
 // GuiEventRoadRuleBatchDataRequest` (X360 id 328: CrashNavMap::Update's cache arm posts the bare {1, 328, 12}
 // record, cpp:344) and BrnGuiEventTypeDefs.h:2766 `struct GuiEventEventStateRequest : public GuiEvent<540>`

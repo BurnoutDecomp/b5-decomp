@@ -22,6 +22,8 @@
 // ===================================================================================
 #include "GameSource/Gui/Flow/Screen/States/BrnCarSelectLivery.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnCarSelectLivery.cpp"
+// Two asserts below carry the base screen's file (ARTIST FireAssert 0x824C8174 / HandleCarInfoResponseEvent).
+#define CGS_ARTIST_CARSELECTMAIN_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnCarSelectMain.cpp"
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"                        // CGS_ASSERT
 #include "GameShared/GameClasses/Gui/CgsGuiEvent.h"                       // CgsGui::GuiEvent<N>
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiStateInterface.h"  // StateInterface (register / play-apt / out-queue)
@@ -1070,8 +1072,9 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT(lpSetupInfo != 0, "Invalid CarSetupInfo structure", CGS_ARTIST_FILE, 404);
 
         mDesiredSetupInfo = *lpSetupInfo;
-        // cpp:600 -- the assert's baked file is BrnCarSelectMain.cpp (the base's own copy).
-        CGS_ASSERT(mDesiredSetupInfo.mbSelectable, "mDesiredSetupInfo.mbSelectable");
+        // cpp:600 -- the assert's baked file is BrnCarSelectMain.cpp (the base's own copy): ARTIST 0x824C8164
+        // loads line 0x258 and the file string 0x82067598.
+        CGS_ASSERT_AT(mDesiredSetupInfo.mbSelectable, "mDesiredSetupInfo.mbSelectable", CGS_ARTIST_CARSELECTMAIN_FILE, 600);
 
         mbCarChangeInProgress = true;
 
@@ -1466,8 +1469,7 @@ namespace BrnGui
         CGS_ASSERT_AT(lpEvent != 0, "lpEvent", CGS_ARTIST_FILE, 929);   // cpp:929
         // The second assert's baked file is BrnCarSelectMain.cpp:582 (a copy-paste in the
         // original); it tests the same pointer.
-        CGS_ASSERT_AT(lpEvent != 0, "lpEvent",
-            "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnCarSelectMain.cpp", 582);
+        CGS_ASSERT_AT(lpEvent != 0, "lpEvent", CGS_ARTIST_CARSELECTMAIN_FILE, 582);
     }
 
     // ---- HandlePlayerInfoResponse @ 0x824C8758 -------------------------------------

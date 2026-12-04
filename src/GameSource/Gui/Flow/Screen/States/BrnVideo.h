@@ -33,12 +33,15 @@ namespace BrnGui
         }
 
     private:
-        // A controller action while the movie plays: the skip action stops it.
-        void HandleControllerInput(const CgsModule::Event* lpEvent);
-
         // The two input channels this state listens on: controller actions and video finished.
         static const s32 maiEventToObserve[2];
         static const s32 miNumEventsObserved;
+
+        // DWARF BrnVideo.h:98 declares `void HandleControllerInput(const CgsModule::Event *)`, but no out-of-line
+        // definition survives: ARTIST has no function of that name and the DWARF scopes of Update hold the
+        // handler's locals (lpControllerEvent :117, lStopVideoEvent :123), so Update carries the body
+        // (BrnVideo.cpp).
+        void HandleControllerInput(const CgsModule::Event* lpEvent);
 
         ESubState meSubState;   // console +0x38
     };

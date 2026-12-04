@@ -96,7 +96,7 @@ namespace BrnFlapt
     {
         CgsGraphics::TextObject& lrTextObject = mAptString.mTextObject;
         lrTextObject.mbAutosize = lbAutoSize;
-        lrTextObject.mpfCurrentFontHeight = lbAutoSize
+        lrTextObject.mpfCurrentFontHeight = (lbAutoSize == true)   // ARTIST 0x8246D528: cmplwi r10, 1
             ? &lrTextObject.mfAutosizedFontHeight
             : &lrTextObject.mfFontHeight;
     }

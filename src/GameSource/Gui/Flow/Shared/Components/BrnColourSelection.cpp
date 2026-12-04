@@ -217,7 +217,7 @@ namespace BrnGui
     // ---- SetItemGradient @ 0x824E8758 -----------------------------------------------
     void ColourSelection::SetItemGradient(s32 liIndex, const rw::math::vpu::Vector4* lpv4Top, const rw::math::vpu::Vector4* lpv4Bottom)
     {
-        CGS_ASSERT_STREAM_AT(static_cast<u32>(liIndex) < static_cast<u32>(KI_MAX_ITEMS_PER_SELECTION), "Invalid index. Setup the ColourSelection first.", CGS_ARTIST_BRNCOLOURSELECTION_FILE, 220);   // cpp:220 (streamed; unsigned `cmplwi r4, 0x64`)
+        CGS_ASSERT_STREAM_AT(liIndex >= 0 && liIndex < KI_MAX_ITEMS_PER_SELECTION, "Invalid index. Setup the ColourSelection first.", CGS_ARTIST_BRNCOLOURSELECTION_FILE, 220);   // cpp:220 (streamed; ARTIST 0x824E8774: signed `cmpwi 0` and `cmpwi 0x64`)
 
         ColourSelectionItem& lrItem = maSelectionItems[liIndex];
         lrItem.mpcSelectionColour1 = lpv4Top;      // item +0x18

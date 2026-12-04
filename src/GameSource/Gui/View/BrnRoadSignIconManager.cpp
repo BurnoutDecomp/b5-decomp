@@ -482,11 +482,11 @@ namespace
     }
 
     // The sign component's own name buffer.
-    const char* RoadSignIconManager::GetIconNameAtIndex(u32 luIndex) const
+    const char* RoadSignIconManager::GetIconNameAtIndex(s32 liIndex) const
     {
-        CGS_ASSERT_STREAM_AT(luIndex < KU_NUM_SIGN_ICONS, "Invalid index", CGS_ARTIST_FILE, 586);   // assert line 586
+        CGS_ASSERT_STREAM_AT(liIndex >= 0 && liIndex < GetNumIcons(), "Invalid index", CGS_ARTIST_FILE, 586);   // assert line 586
 
-        return mIcons[luIndex].GetName();
+        return mIcons[liIndex].GetName();
     }
 
     // Every sign's world lane unflattened to {x, 0, z} and taken to device space; the count

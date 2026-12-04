@@ -107,12 +107,13 @@ namespace BrnGui
 
         // The console measures each string with an inline `while (*p++)` and compares the
         // resulting length INCLUDING the terminator against 32 (`cmpwi 0x20` on p - start).
-        // Reproduced with strlen() + 1 so the same strings trip the same assert.
-        CGS_ASSERT_STREAM_AT(std::strlen(lpacYourScore) + 1 <= KI_PANEL_TEXT_LENGTH, "Name too long", CGS_ARTIST_FILE, 100); // cpp:100
-        CGS_ASSERT_STREAM_AT(std::strlen(lpacName1)     + 1 <= KI_PANEL_TEXT_LENGTH, "Name too long", CGS_ARTIST_FILE, 101); // cpp:101
-        CGS_ASSERT_STREAM_AT(std::strlen(lpacName2)     + 1 <= KI_PANEL_TEXT_LENGTH, "Name too long", CGS_ARTIST_FILE, 102); // cpp:102
-        CGS_ASSERT_STREAM_AT(std::strlen(lpacScore1)    + 1 <= KI_PANEL_TEXT_LENGTH, "Name too long", CGS_ARTIST_FILE, 103); // cpp:103
-        CGS_ASSERT_STREAM_AT(std::strlen(lpacScore2)    + 1 <= KI_PANEL_TEXT_LENGTH, "Name too long", CGS_ARTIST_FILE, 104); // cpp:104
+        // Reproduced with strlen() + 1 so the same strings trip the same assert; the compare is signed
+        // (ARTIST 0x8241810C cmpwi, not cmplwi), so the length is taken as an s32.
+        CGS_ASSERT_STREAM_AT(static_cast<s32>(std::strlen(lpacYourScore)) + 1 <= KI_PANEL_TEXT_LENGTH, "Name too long", CGS_ARTIST_FILE, 100); // cpp:100
+        CGS_ASSERT_STREAM_AT(static_cast<s32>(std::strlen(lpacName1))     + 1 <= KI_PANEL_TEXT_LENGTH, "Name too long", CGS_ARTIST_FILE, 101); // cpp:101
+        CGS_ASSERT_STREAM_AT(static_cast<s32>(std::strlen(lpacName2))     + 1 <= KI_PANEL_TEXT_LENGTH, "Name too long", CGS_ARTIST_FILE, 102); // cpp:102
+        CGS_ASSERT_STREAM_AT(static_cast<s32>(std::strlen(lpacScore1))    + 1 <= KI_PANEL_TEXT_LENGTH, "Name too long", CGS_ARTIST_FILE, 103); // cpp:103
+        CGS_ASSERT_STREAM_AT(static_cast<s32>(std::strlen(lpacScore2))    + 1 <= KI_PANEL_TEXT_LENGTH, "Name too long", CGS_ARTIST_FILE, 104); // cpp:104
 
         // X360 store order (@0x82418394..0x824183E4): +2, +66, +34, +130, +98.
         CgsCore::SPrintf(mPlayerScores, KI_PANEL_TEXT_LENGTH, "%s", lpacYourScore);   // box +0x02

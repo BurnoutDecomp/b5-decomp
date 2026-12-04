@@ -262,7 +262,8 @@ namespace BrnGui
     {
         CGS_ASSERT_STREAM_AT(lpGuiModule != 0, "Invalid Gui module passed to GuiCacheDebugComponent::Construct", CGS_ARTIST_FILE, 59);
 
-        // Original base Construct resolves to empty8284CB38; no base data reset.
+        // ARTIST 0x825057D4..0x825057D8 calls the base Construct (0x8284CB38, the folded empty body).
+        CgsDev::DebugComponent::Construct();
         mpGuiModule                      = lpGuiModule;
         mbShowGuiCacheStatus             = false;
         miDisplayMode                    = 0;

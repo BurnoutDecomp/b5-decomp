@@ -8,6 +8,7 @@
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"                        // CGS_ASSERT
 #include "GameShared/GameClasses/Gui/CgsGuiEvent.h"                       // CgsGui::GuiEvent<N>
+#include "GameShared/GameClasses/Gui/CgsGuiEventTypeDefs.h"               // GuiEventControllerInputPressed
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiStateInterface.h"  // StateInterface
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"          // VariableEventQueue<18432,16> (the in-queue view)
 #include "GameShared/GameClasses/System/Resource/CgsResourceID.h"         // CgsResource::ID::HashString
@@ -15,6 +16,8 @@
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                           // GuiEventActivateCrashNav
 #include "GameSource/Gui/BrnGuiDemangledEventTypes.h"                     // GuiEventShowHideHud (id 148)
 #include "GameSource/Gui/BrnGuiVideoEvents.h"                             // GuiEventPlayVideo / GuiEventStopVideo
+
+#define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnVideo.cpp"
 
 namespace BrnGui
 {
@@ -32,9 +35,6 @@ namespace
 
     // The controller action (payload word +4 of event 6) that skips the movie.
     const s32 KI_ACTION_SKIP_VIDEO = 49;
-
-    // The movie this state plays (its resource id and its sound stream share the name).
-    const char* const KPC_VIDEO_NAME = "Criterion";
 
     // OnLeave unbinds the apt movie by re-issuing PlayAptMovie with the empty name.
     const char* const KPC_NO_MOVIE_NAME = "";
@@ -70,35 +70,27 @@ void Video::OnEnter()
     mpStateInterface->OutputGuiEvent(lActivateCrashNav);
 }
 
-// The skip action stops the movie (a StopVideo built from a freshly prepared video definition).
-void Video::HandleControllerInput(const CgsModule::Event* lpEvent)
-{
-    const s32 liAction = *reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(lpEvent) + 4);
-    if (liAction == KI_ACTION_SKIP_VIDEO)
-    {
-        GuiEventStopVideo lStopVideo;
-            lStopVideo.mVideo.Prepare();
-        mpStateInterface->OutputGuiEvent<GuiEventStopVideo>(lStopVideo);
-    }
-}
-
 // ENTERED: start the movie and move to VIDEO_PLAYING. Then, in either state, drain the
-// in-queue: controller actions may skip the movie; when it finishes, re-activate the crash nav,
+// in-queue: a controller action may skip the movie (the handler is inline in ARTIST, DWARF :117
+// lpControllerEvent / :123 lStopVideoEvent); when it finishes, re-activate the crash nav,
 // post screen-closed and go back. Any other sub-state asserts and only clears the queue.
 void Video::Update()
 {
-    VideoInQueue* lpInQueue = reinterpret_cast<VideoInQueue*>(mpInGuiEventQueue);
+    // DWARF BrnVideo.cpp:87 lpEvent, :88 liEventSize, :89 liEventId.
+    const CgsModule::Event* lpEvent;
+    s32 liEventSize;
+    s32 liEventId;
 
     switch (meSubState)
     {
         case E_SUBSTATE_ENTERED:
         {
-            GuiEventPlayVideo lPlayVideo;
-            lPlayVideo.mVideo.Prepare();
-            lPlayVideo.mVideo.mVideoResourceId.Construct(KPC_VIDEO_NAME);
-            lPlayVideo.mVideo.mSoundStreamName = CgsSound::Playback::Name(KPC_VIDEO_NAME);
-            lPlayVideo.mVideo.mbKeepMemoryWhenFinished = false;
-            mpStateInterface->OutputGuiEvent<GuiEventPlayVideo>(lPlayVideo);
+            GuiEventPlayVideo lPlayMovieEvent;   // DWARF :96
+            lPlayMovieEvent.mVideo.Prepare();
+            lPlayMovieEvent.mVideo.mVideoResourceId.Construct("Criterion");
+            lPlayMovieEvent.mVideo.mSoundStreamName = CgsSound::Playback::Name("Criterion");
+            lPlayMovieEvent.mVideo.mbKeepMemoryWhenFinished = false;
+            mpStateInterface->OutputGuiEvent<GuiEventPlayVideo>(lPlayMovieEvent);
             meSubState = E_SUBSTATE_VIDEO_PLAYING;
             break;
         }
@@ -107,25 +99,33 @@ void Video::Update()
             break;
 
         default:
-            // The console streams "Unhandled state " << meSubState << " in Video::Update".
-            CGS_FAIL("Unhandled state ");
-            lpInQueue->Clear();
+            CGS_FAIL_STREAM_AT("Unhandled state " << meSubState << " in Video::Update",
+                               CGS_ARTIST_FILE, 167);
+            mpInGuiEventQueue->Clear();
             return;
     }
 
-    const CgsModule::Event* lpEvent = 0;
-    s32 liEventSize = 0;
-    for (s32 liEventId = lpInQueue->GetFirstEvent(&lpEvent, &liEventSize);
+    for (liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
          lpEvent != 0;
-         liEventId = lpInQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
+         liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
     {
-        if (liEventId == KI_EVENT_CONTROLLER_ACTION)
+        switch (liEventId)
         {
-            HandleControllerInput(lpEvent);
+        case KI_EVENT_CONTROLLER_ACTION:
+        {
+            const CgsGui::GuiEventControllerInputPressed* lpControllerEvent =   // DWARF :117
+                reinterpret_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
+            if (lpControllerEvent->miButtonId == KI_ACTION_SKIP_VIDEO)
+            {
+                GuiEventStopVideo lStopVideoEvent;
+                lStopVideoEvent.mVideo.Prepare();
+                mpStateInterface->OutputGuiEvent<GuiEventStopVideo>(lStopVideoEvent);
+            }
+            break;
         }
-        else if (liEventId == KI_EVENT_VIDEO_FINISHED)
+        case KI_EVENT_VIDEO_FINISHED:
         {
-            GuiEventActivateCrashNav lActivateCrashNav;
+            GuiEventActivateCrashNav lActivateCrashNav;   // DWARF :138
             lActivateCrashNav.muActivate = 1u;
             lActivateCrashNav.muParam = 0;
             mpStateInterface->OutputGuiEvent(lActivateCrashNav);
@@ -134,16 +134,17 @@ void Video::Update()
             mpStateInterface->OutputGuiEvent(lScreenClosed);
 
             SendStateEvent("GO_BACK");
+            break;
         }
-        else
-        {
-            // The console streams "Unexpected event received : " << id << " in " << file
-            // << " at line " << line.
-            CGS_FAIL("Unexpected event received : ");
+        default:
+            // ARTIST streams the file and line it fails at (DWARF :150).
+            CGS_FAIL_STREAM_AT("Unexpected event received : " << liEventId << " in " << CGS_ARTIST_FILE
+                               << " at line " << 154 << "\n", CGS_ARTIST_FILE, 154);
+            break;
         }
     }
 
-    lpInQueue->Clear();
+    mpInGuiEventQueue->Clear();
 }
 
 // Unbind the apt movie (PlayAptMovie with the empty name, level 3) and stop listening.

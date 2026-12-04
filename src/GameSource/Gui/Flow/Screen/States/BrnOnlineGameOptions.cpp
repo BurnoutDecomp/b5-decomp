@@ -528,38 +528,6 @@ namespace BrnGui
 // host sizeof/offset (verified in a scratch compile probe -- host sizeof of the record is
 // 24, matching the console record size because the payload is a pointer-free CgsID).
 // No floats here, so there is no NaN-polarity decision to make.
-    namespace
-    {
-        // The AddEvent channel selector word (the queue's "type" argument): 40 is the
-        // OutputGuiEvent channel this record is published on (`li r5, 0x28`).
-
-
-        // Id 188 -- the overlay wait-finish handshake. The X360 stack-builds { 8, 188, 16 }
-        // and drops the 8-byte compressed overlay id at the 8-aligned payload slot, then
-        // publishes 24 bytes on channel 40. Same wire the wave-H game-room screen posts
-        // (BrnOnlineGameRoomPlayerInfo_wH_00.cpp), re-declared here because the two screens
-        // are separate translation units.
-        typedef CgsGui::GuiEvent<188> OverlayWaitFinishHeader;
-        struct GuiOverlayWaitFinishWire
-        {
-            GuiOverlayWaitFinishRequest mRequest;   // the OutputGuiEvent payload
-
-            GuiOverlayWaitFinishWire()
-            {
-            }
-        };
-
-        // Publish the id-188 record for one overlay name -- Construct the request straight
-        // onto the wire record, then queue it (the X360 does exactly this inline).
-        void PostOverlayWaitFinish(CgsGui::StateInterface* lpStateInterface,
-                                   const char* lpacOverlayName)
-        {
-            GuiOverlayWaitFinishWire lWaitFinish;
-            lWaitFinish.mRequest.Construct(lpacOverlayName);
-            lpStateInterface->OutputGuiEvent(lWaitFinish.mRequest);   // X360 record size 24
-        }
-    }
-
     // ================================================================================
     //  HandleInGameEvent  @ 0x8249C9D0  (cpp:2226)
     //
@@ -574,7 +542,10 @@ namespace BrnGui
     "Invalid event sent to OnlineSelectRoute::HandleInGameEvent", CGS_ARTIST_FILE, 2226);   // cpp:2226 (non-fatal)
         CGS_ASSERT_AT(lpInGameEvent != 0, "lpInGameEvent", CGS_ARTIST_FILE, 2228);                            // cpp:2228 (non-fatal)
 
-        PostOverlayWaitFinish(mpStateInterface, "CNOnlEntGame");
+        // The X360 builds the request in line and posts it (ARTIST 0x8249CA84..0x8249CAC4).
+        GuiOverlayWaitFinishRequest lWaitFinishRequest;
+        lWaitFinishRequest.Construct("CNOnlEntGame");
+        mpStateInterface->OutputGuiEvent(lWaitFinishRequest);
         SendStateEvent("ADVANCE");
     }
 

@@ -325,7 +325,7 @@ const char* MapIconManager::GetRoadSignNameAtIndex(s32 liIndex) const
             __FILE__, 2602 /* ARTIST 0x824FAB0C */);   // :2602 (non-gating)
 
 
-    return mRoadSignIconManager.GetIconNameAtIndex(static_cast<u32>(liRoadSignIndex));
+    return mRoadSignIconManager.GetIconNameAtIndex(liRoadSignIndex);
 }
 
 // @ 0x824FAB38 -- the event id of the event icon at a map selection index. The index

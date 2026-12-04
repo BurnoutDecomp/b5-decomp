@@ -371,7 +371,7 @@ void FlaptRenderer::RenderMask(const Mesh* lpMesh, const FlaptFile* lpFile,
 void FlaptRenderer::StartDrawingMask()
 {
     CGS_ASSERT_STREAM_AT((mxFlags & 1u) == 0, "Can't draw multiple masks simultaneously!", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 390);
-    CGS_ASSERT_STREAM_AT(mMaskMeshCounts.GetLength() != 2, "Run out of masks to add!", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 391);
+    CGS_ASSERT_STREAM_AT(!mMaskMeshCounts.IsFull(), "Run out of masks to add!", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 391);
     mxFlags |= 1u;
     mMaskMeshCounts.Push(static_cast<u16>(0));
 }
