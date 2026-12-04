@@ -52,13 +52,6 @@ int RemoveModuleBankHandler(rw::audio::core::Command * apCommand);
 namespace Aems
 {
 
-// One intrusive list link, embedded in every ModuleBank at +0x50. The registry
-// head and each mpNext point at the *next* bank's embedded link.
-struct ModuleBankLink
-{
-    ModuleBankLink* mpNext; // +0x00  (bank +0x50)  0 == end of list
-    ModuleBankLink* mpPrev;
-};
 
 // A registered AEMS module bank. Header fields are the ones the remove/query paths
 // touch; the packed, variable-stride module-record table lives at a self-relative
@@ -82,7 +75,7 @@ struct ModuleBank
     s32   miRemoved;
     void* mpAllocatedBlock;
     s32   miStreamFileOffset;
-    ModuleBankLink mLink;
+    rw::audio::core::ListDNode mLink; // the registry link: the registry head (a ListDStack) and each pnext point at the next bank's link
 };
 
 // ARTIST native fixed portion. Signed byte offsets follow at +3C for
@@ -129,7 +122,7 @@ inline ModuleRecord* NextModuleRecord(ModuleRecord* apRecord)
 
 // Recover the owning bank from its embedded registry link (container-of). The
 // registry head and every mpNext point at &bank.mLink, not the bank base.
-inline ModuleBank* ModuleBankFromLink(ModuleBankLink* apLink)
+inline ModuleBank* ModuleBankFromLink(rw::audio::core::ListDNode* apLink)
 {
     return reinterpret_cast<ModuleBank*>(
         reinterpret_cast<char*>(apLink) - offsetof(ModuleBank, mLink));

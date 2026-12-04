@@ -510,15 +510,11 @@ namespace Aems
 // (X360: `li r31, -0xA`).
 static const s32 KI_MODULE_BANK_NOT_FOUND = -10;
 
-// The process-global AEMS module-bank registry head (off_832775F0). Holds the
-// address of the first bank's embedded link (bank +0x50), not the bank base. Banks
-// are pushed onto it by the SNDAEMSI create path (its own TU); the remove/query
-// paths here only read it. Null until the first bank registers.
-ModuleBankLink* gpModuleBankListHead = 0;
+// The process-global AEMS module-bank registry (0x832775F0, behind gInstanceUpdateList at 0x832775EC): a ListDStack
+// whose head is the address of the first bank's embedded link (bank +0x50), not the bank base. Banks are pushed onto
+// it by SNDAEMS_addmodulebank, removed by RemoveModuleBankHandler.
+rw::audio::core::ListDStack gModuleBankList;
 
-// Whether the AEMS module system is active (byte_83277864). While false the query
-// path short-circuits (every bank reports removed). Set by AEMS init (its own TU).
-bool gbAemsActive = false;
 
 // The process-global AEMS sample-player factory (off_82F87DBC), installed by
 // SetSamplePlayerFactory.
@@ -956,7 +952,7 @@ s32 BeginRemoveModuleBank(s32 aiBankHandle)
     // Locate the registered bank whose handle matches (registry is threaded through
     // each bank's embedded +0x50 link, so recover the owning bank with container-of).
     ModuleBank* lpBank = 0;
-    for (ModuleBankLink* lpLink = gpModuleBankListHead; lpLink; lpLink = lpLink->mpNext)
+    for (rw::audio::core::ListDNode* lpLink = gModuleBankList.GetHead(); lpLink; lpLink = lpLink->pnext)
     {
         ModuleBank* lpCandidate = ModuleBankFromLink(lpLink);
         if (lpCandidate->miBankHandle == aiBankHandle)
@@ -1024,20 +1020,18 @@ s32 BeginRemoveModuleBank(s32 aiBankHandle)
 // ----------------------------------------------------------------------------
 bool IsModuleBankRemoved(s32 aiBankHandle)
 {
-    // While the AEMS system is inactive there are no live banks: report removed
-    // without touching the registry lock.
-    if (!gbAemsActive)
-    {
+    // ARTIST 0x82B71738: while Snd9's system flag (byte_83277864 == Snd9::gucInitialized, anchored with the Snd9
+    // globals at 0x83277838) is clear there are no live banks: report removed without touching the lock.
+    if (!Snd9::gucInitialized)
         return true;
-    }
 
     rw::audio::core::System* lpSystem = rw::audio::core::System::GetInstance();
     lpSystem->Lock();
 
     bool lbRemoved = true;
-    for (ModuleBankLink* lpLink = gpModuleBankListHead; lpLink; lpLink = lpLink->mpNext)
+    for (rw::audio::core::ListDNode* lpLink = gModuleBankList.GetHead(); lpLink; lpLink = lpLink->pnext)
     {
-        if (ModuleBankFromLink(lpLink)->miBankHandle == aiBankHandle)
+        if (aiBankHandle == ModuleBankFromLink(lpLink)->miBankHandle)
         {
             lbRemoved = false;
             break;
@@ -1067,25 +1061,19 @@ int RemoveModuleBankHandler(rw::audio::core::Command * apCommand)
     Aems::RemoveModuleBankCommand* lpCommand =
         static_cast<Aems::RemoveModuleBankCommand*>(apCommand);
 
-    for (Aems::ModuleBankLink* lpLink = Aems::gpModuleBankListHead;
-         lpLink; lpLink = lpLink->mpNext)
+    for (rw::audio::core::ListDNode* lpLink = Aems::gModuleBankList.GetHead();
+         lpLink; lpLink = lpLink->pnext)
     {
         Aems::ModuleBank* lpBank = Aems::ModuleBankFromLink(lpLink);
         if (lpBank->miBankHandle != lpCommand->miBankHandle)
             continue;
 
-        if (lpLink == Aems::gpModuleBankListHead)
-            Aems::gpModuleBankListHead = lpLink->mpNext;
-        if (lpLink->mpPrev)
-            lpLink->mpPrev->mpNext = lpLink->mpNext;
-        if (lpLink->mpNext)
-            lpLink->mpNext->mpPrev = lpLink->mpPrev;
+        Aems::gModuleBankList.Remove(lpLink);
         break;
     }
-    if (!Aems::gpModuleBankListHead)
+    if (!Aems::gModuleBankList.GetHead())
     {
         Aems::RemoveAemsTimer();
-        Aems::gbAemsActive = false;
     }
     return static_cast<int>(sizeof(Aems::RemoveModuleBankCommand));
 }
@@ -1957,16 +1945,11 @@ extern "C" s32 SNDAEMS_addmodulebank(void* apBank, s32 aiStreamFileOffset,
         lpRecord = Snd9::Aems::NextModuleRecord(lpRecord);
     }
 
-    lpBank->mLink.mpNext = Snd9::Aems::gpModuleBankListHead;
-    lpBank->mLink.mpPrev = 0;
-    if (lpBank->mLink.mpNext)
-        lpBank->mLink.mpNext->mpPrev = &lpBank->mLink;
-    Snd9::Aems::gpModuleBankListHead = &lpBank->mLink;
+    Snd9::Aems::gModuleBankList.Push(&lpBank->mLink);
     // Native sub_14096C510 returns the timer-manager status to its caller, but
     // SNDAEMS_addmodulebank (sub_14096C960) ignores that value and returns the
     // bank handle.  Do not turn timer registration into a bank-format failure.
     Snd9::Aems::AddAemsTimer();
-    Snd9::Aems::gbAemsActive = true;
     return lpBank->miBankHandle;
 }
 
