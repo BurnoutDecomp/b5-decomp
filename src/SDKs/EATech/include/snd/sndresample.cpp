@@ -208,14 +208,14 @@ extern "C" void SFILTER_add(FilterState** appHead, FilterState* apFilter)
     apFilter->mpNext = lpNext;
     if (lpNext)
         lpNext->mpPrevious = apFilter;
-    if (lpPrevious)
+    if (!lpPrevious)
     {
-        lpPrevious->mpNext = apFilter;
-        apFilter->mpPrevious = lpPrevious;
+        *appHead = apFilter;
     }
     else
     {
-        *appHead = apFilter;
+        lpPrevious->mpNext = apFilter;
+        apFilter->mpPrevious = lpPrevious;
     }
 }
 

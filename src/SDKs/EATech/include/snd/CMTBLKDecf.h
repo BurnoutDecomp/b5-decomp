@@ -55,7 +55,7 @@ namespace Snd
 
     // Pull aiCount (0..8) bits out of the low end of the accumulator, advancing
     // the reader exactly like discardbits, and return them right-justified.
-    s32 getbits(MtBitReader* apBits, s32 aiCount);
+    u32 getbits(MtBitReader* apBits, s32 aiCount);
 
     class CMTBLKDecf;
 

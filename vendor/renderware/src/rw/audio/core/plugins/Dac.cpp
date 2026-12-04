@@ -644,8 +644,8 @@ void CALLBACK Dac::XenonProcessCb(LPCXAUDIOVOICEPROCESSCALLBACK pData)
 
 void CALLBACK Dac::XenonPacketCompleteCb(LPCXAUDIOVOICEPACKETCALLBACK pData)
 {
-    *static_cast<u32 *>(pData->pPacketContext) = 0;
     Dac *self = static_cast<Dac *>(pData->pVoiceContext);
+    *static_cast<u32 *>(pData->pPacketContext) = 0;
     if (self->mpPacketEvent)
         XAudioSetEvent(self->mpPacketEvent);
 }

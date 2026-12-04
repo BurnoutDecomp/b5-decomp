@@ -17,7 +17,8 @@
 #include "rw/audio/core/Voice.h"  // Voice / VoiceActiveNode / VoiceStageData
 
 #include "types.hpp" // uintptr_t (the console's clrrwi alignment at host width)
-#include <cstring> // memcpy / memset (the console XMemCpy / XMemSet)
+#include <cstring> // memcpy / memset
+#include <xtl.h>   // XMemSet (the XDK block fill ARTIST calls from HandleBufferStatusUnavailable, 0x82B6A01C)
 
 namespace rw
 {
@@ -388,10 +389,10 @@ int Mixer::HandleBufferStatusUnavailable(Mixer *self, Voice *apVoice,
     // Zero the src slot's channels from sample 0 (the PLUG-IN's output channel count
     // bounds the loop; the mixer's own +0x3002C is NOT written here).
     SampleBuffer *lpSrc = self->mpSrcBuffer;
-    for (u8 lu8Ch = 0; lu8Ch < apPlugIn->mOutputChannels; ++lu8Ch)
+    for (u32 lu32Ch = 0; lu32Ch < apPlugIn->mOutputChannels; ++lu32Ch)
     {
-        std::memset(lpSrc->mpSamples + lpSrc->muStride * lu8Ch, 0,
-                    sizeof(f32) * aiNumSamples);
+        XMemSet(lpSrc->mpSamples + lpSrc->muStride * lu32Ch, 0,
+                sizeof(f32) * aiNumSamples);
     }
     self->mNumSamples = aiNumSamples;   // stwx -> +0x30020
     return 1;

@@ -247,11 +247,11 @@ namespace Snd
 
     // The low aiCount bits of the accumulator (masked through kauBitMask) are the
     // result; the reader then advances exactly as discardbits does.
-    s32 getbits(MtBitReader* apBits, s32 aiCount)
+    u32 getbits(MtBitReader* apBits, s32 aiCount)
     {
         const u32 luAccum    = apBits->muAccum;
         const s32 liBitsLeft = apBits->miBitsLeft - aiCount;
-        const s32 liResult   = static_cast<s32>(kauBitMask[aiCount] & luAccum);
+        const u32 luResult   = kauBitMask[aiCount] & luAccum;
         apBits->miBitsLeft   = liBitsLeft;
 
         const u32 luShifted  = luAccum >> aiCount;
@@ -264,7 +264,7 @@ namespace Snd
             apBits->mpSource += 1;
             apBits->muAccum = (static_cast<u32>(luByte) << liBitsLeft) | luShifted;
         }
-        return liResult;
+        return luResult;
     }
 
     // Decode one subframe of excitation, writing every aiStride-th sample of
@@ -593,11 +593,11 @@ namespace Snd
             apDec->miReadA = getbits(&apDec->mReader, 1);
             apDec->miReadB = 32 - getbits(&apDec->mReader, 4);
 
-            const s32 liScale = getbits(&apDec->mReader, 4) + 1;
-            apDec->mafScale[0] = static_cast<f32>(liScale) * 8.0f;
+            const u32 luScale = getbits(&apDec->mReader, 4) + 1;
+            apDec->mafScale[0] = static_cast<f32>(luScale) * 8.0f;
 
-            const s32 liRatioBits = getbits(&apDec->mReader, 6);
-            const f32 lfRatio = static_cast<f32>(liRatioBits) * 0.001f + 1.04f;
+            const u32 luRatioBits = getbits(&apDec->mReader, 6);
+            const f32 lfRatio = static_cast<f32>(luRatioBits) * 0.001f + 1.04f;
             for (s32 li = 1; li < 64; ++li)
                 apDec->mafScale[li] = apDec->mafScale[li - 1] * lfRatio;
 

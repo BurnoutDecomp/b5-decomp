@@ -30,11 +30,13 @@ namespace Thread
     // ARTIST82B42770.
     bool Mutex::Init(const MutexParameters* pMutexParameters)
     {
-        if (!pMutexParameters)
-            return false;
-        mMutexData.mnLockCount = 0;
-        ::InitializeCriticalSection(&mMutexData.mMutex);
-        return true;
+        if (pMutexParameters)
+        {
+            mMutexData.mnLockCount = 0;
+            ::InitializeCriticalSection(&mMutexData.mMutex);
+            return true;
+        }
+        return false;
     }
 
     // ARTIST82B427B0: unsigned deadline comparison after a failed try-enter.
