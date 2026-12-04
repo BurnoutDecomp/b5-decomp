@@ -71,16 +71,54 @@ public:
                 renderengine::Texture* lpOverrideSourceTexture);
 
     void BeginTintBlend();
-    void EndTintBlend();
 
-    void SetDepthOfField(const bool& lrbEnabled);
-    void SetBloom(const bool& lrbEnabled);
-    void SetVignette(const bool& lrbEnabled);
-    void SetTint(const bool& lrbEnabled);
-    void SetB4Blur(const bool& lrbEnabled);
-    void SetTintBlendNumber(const int& lriNumber);
-    void SetTintBlendFactor(int liIndex, f32 lfFactor);
-    void SetColourCube(int liIndex, rw::graphics::postfx::ColourCube* lpColourCube);
+    // DWARF BrnPostFx.h:123 .. :200 declare these and no .cpp dump defines them: header-inline. ARTIST expands
+    // each at its callers (BrnRendererModule::Render / Update, the PostFx passes) and keeps no out-of-line copy.
+    void EndTintBlend()
+    {
+        m_pfxTint[m_currentTintBuffer]->EndBlendJob();
+    }
+
+    void SetDepthOfField(const bool& lrbEnabled)
+    {
+        if (lrbEnabled) { m_enabledFx |=  static_cast<u32>(E_FX_DEPTH_OF_FIELD); }
+        else            { m_enabledFx &= ~static_cast<u32>(E_FX_DEPTH_OF_FIELD); }
+    }
+    void SetBloom(const bool& lrbEnabled)
+    {
+        if (lrbEnabled) { m_enabledFx |=  static_cast<u32>(E_FX_BLOOM); }
+        else            { m_enabledFx &= ~static_cast<u32>(E_FX_BLOOM); }
+    }
+    void SetVignette(const bool& lrbEnabled)
+    {
+        if (lrbEnabled) { m_enabledFx |=  static_cast<u32>(E_FX_VIGNETTE); }
+        else            { m_enabledFx &= ~static_cast<u32>(E_FX_VIGNETTE); }
+    }
+    void SetTint(const bool& lrbEnabled)
+    {
+        if (lrbEnabled) { m_enabledFx |=  static_cast<u32>(E_FX_TINT); }
+        else            { m_enabledFx &= ~static_cast<u32>(E_FX_TINT); }
+    }
+    void SetB4Blur(const bool& lrbEnabled)
+    {
+        if (lrbEnabled) { m_enabledFx |=  static_cast<u32>(E_FX_B4BLUR); }
+        else            { m_enabledFx &= ~static_cast<u32>(E_FX_B4BLUR); }
+    }
+    void SetTintBlendNumber(const int& lriNumber)
+    {
+        m_numCubesToBlend = static_cast<u32>(lriNumber);
+    }
+    void SetTintBlendFactor(int liIndex, f32 lfFactor)
+    {
+        m_tintFactors[liIndex] = lfFactor;
+    }
+    void SetColourCube(int liIndex, rw::graphics::postfx::ColourCube* lpColourCube)
+    {
+        if (lpColourCube != 0)
+        {
+            m_colourCubes[liIndex] = lpColourCube;
+        }
+    }
 
     bool IsDepthOfField() const;
     bool IsBloom() const;
@@ -88,16 +126,16 @@ public:
     int  IsTint() const;
     bool IsB4Blur() const;
 
-    rw::graphics::postfx::Vignette*     GetVignette();
-    BrnPostFxBloomData*                 GetBloom();
-    rw::graphics::postfx::DepthOfField* GetDepthOfField();
+    rw::graphics::postfx::Vignette*     GetVignette()     { return m_pfxVignette; }
+    BrnPostFxBloomData*                 GetBloom()        { return &mBloomData; }
+    rw::graphics::postfx::DepthOfField* GetDepthOfField() { return m_pfxDof; }
     rw::graphics::postfx::Tint*         GetTint();
-    rw::graphics::postfx::B4Blur*       GetB4Blur();
+    rw::graphics::postfx::B4Blur*       GetB4Blur()       { return m_pfxB4Blur; }
 
-    rw::graphics::postfx::Vignette::State*     GetVignetteState();
-    rw::graphics::postfx::DepthOfField::State* GetDofState();
-    rw::graphics::postfx::B4Blur::State*       GetB4BlurState();
-    MotionBlurState&                           GetMotionBlurState();   // BrnPostFx.h:200
+    rw::graphics::postfx::Vignette::State*     GetVignetteState() { return &m_vignetteState; }
+    rw::graphics::postfx::DepthOfField::State* GetDofState()      { return &m_dofState; }
+    rw::graphics::postfx::B4Blur::State*       GetB4BlurState()   { return &m_b4blurState; }
+    MotionBlurState&                           GetMotionBlurState() { return mMotionBlurState; }   // BrnPostFx.h:200
 
 private:
     void PrepareDownSampleBuffers(BrnRendererMemory& lAllocatedMemory,
