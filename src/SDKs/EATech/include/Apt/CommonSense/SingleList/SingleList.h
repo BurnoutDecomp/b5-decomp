@@ -60,7 +60,13 @@ public:
         mHead = node;
     }
 
-    void PopFront()
+    // Inlining directive, verified baseline (D19 amendment 2026-12-04). ARTIST keeps PopFront out of
+    // line for SingleList<AptFile*, AptSingleListPolicy> (0x82AEC418, 84 B) and calls it from
+    // AptLoader::Invalidate (0x82AEEA08) and from the inlined ~SingleList in ~AptLoader (0x82AFF9D0);
+    // no inlined copy exists. At /O2 the XDK folds it into ~SingleList. Satisfies AptLoader::~AptLoader
+    // 0x82AFF958. (PushFront and Erase are also out of line in ARTIST, 0x82AEC3A0 / 0x82AEC470, but
+    // plain inline already gives the same bytes for every function here, so they carry no directive.)
+    __declspec(noinline) void PopFront()
     {
         if (mHead)
         {
