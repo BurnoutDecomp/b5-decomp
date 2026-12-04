@@ -66,8 +66,9 @@ namespace BrnGameState
     {
         CGS_ASSERT_AT(luCheckpoint < static_cast<u32>(GameStateModuleIO::KI_MAX_LANDMARKS_IN_MODE),
                    "luCheckpointIndex < (uint32_t)KI_MAX_LANDMARKS_IN_MODE", CGS_ARTIST_FILE, 1821);
-        CGS_ASSERT(mbCheckPointDistancesToFinishReady,
-                   "Distance to finish not ready");
+        // ARTIST 0x82310D14: the second failure streams its message (line 1822) instead of the condition text.
+        CGS_ASSERT_STREAM_AT(mbCheckPointDistancesToFinishReady,
+                   "Distance to finish not ready", CGS_ARTIST_FILE, 1822);
 
         return mafCheckpointDistancesToFinish[luCheckpoint];
     }
@@ -195,18 +196,16 @@ namespace BrnGameState
                                                                GameStateModuleIO::EGameModeType leGameMode)
     {
         CarData* lpCarData = GetCarData(leRaceCarIndex);
-        CGS_ASSERT(lpCarData != 0, "No car data");
-        if (lpCarData == 0)
-        {
-            return;
-        }
+        // ARTIST 0x82326E70: the failure streams "No car data" (BrnScoringSystem.h line 2536) and the body runs
+        // on into the counter bump, with no early return.
+        CGS_ASSERT_STREAM_AT(lpCarData != 0, "No car data", CGS_ARTIST_FILE, 2536);
 
         lpCarData->IncrementCheckpointCount();
 
         if (leGameMode == GameStateModuleIO::E_MODE_ELIMINATOR)
         {
-            const s32 liRacePosition = lpCarData->GetScoreData()->GetRacePosition();
-            if (liRacePosition == static_cast<s32>(muActualNumberOfCarsInCurrentMode) - 1)
+            const u32 luRacePosition = static_cast<u32>(lpCarData->GetScoreData()->GetRacePosition());
+            if (luRacePosition == muActualNumberOfCarsInCurrentMode - 1)
             {
                 mbEliminationRequired = true;
             }

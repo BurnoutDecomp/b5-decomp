@@ -3418,17 +3418,10 @@ void GameStateModule::ProcessTakedownEvents(
                 // in a retail build. Early-out added behind the reproduced assert, as the sibling
                 // partfiles do.
                 //
-                // `lbz r11, 0x155(r31)` == CarData+341. The tree's DWARF-ordered CarData puts
-                // miCurrentCheckPoint (s8) at +341 and mbHasFever at +342; the action the console
-                // [verify V2 2026-09-02] CORRECTION to the two sentences around this line: the tree
-                // order is mbIsEliminated +339 / miCurrentCheckPoint +340 / mbHasFever +341, pinned by
-                // BrnModeManager_Prepare.cpp:673-681 (PrepareForMode @0x82342930 stores mabPlayerHasFever
-                // at car+341) and two Scoring bodies -- so +341 IS mbHasFever and there is no off-by-one.
-                // Reads here are by name; nothing behavioural depends on the old claim.
-                // posts on this byte -- E_ACTION_NETWORK_CAUGHT_FEVER -- pins its MEANING as "the
-                // victim had fever", so the X360 record is one byte off the DecFIGS order here (a
-                // merge-window delta of the CarData tail). Read BY NAME as HasFever; the layout
-                // question is the ScoringSystem TU's, named here rather than papered over.
+                // `lbz r11, 0x155(r31)` == CarData::mbHasFever (+0x155, right after the checkpoint byte at
+                // +0x154; DWARF's mbIsEliminated is not in ARTIST's CarData). The action the console
+                // posts on this byte, E_ACTION_NETWORK_CAUGHT_FEVER, pins its meaning as "the victim had
+                // fever".
                 if (lpCarData != 0 && lpCarData->HasFever())
                 {
                     // `add r31, r29, r26`, r26 == +0x2C5B0, is the embedded achievement manager,

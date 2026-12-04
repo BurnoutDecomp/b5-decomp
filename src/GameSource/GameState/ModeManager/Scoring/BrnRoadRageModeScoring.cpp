@@ -60,13 +60,6 @@ namespace BrnGameState
 
     // ---- lifecycle -----------------------------------------------------------------
 
-    // Inlined at ScoringSystem::Construct 0x8233809C..0x823380C8: the identical store block
-    // ClearData emits (miTargetNumTakedowns := -1 via r29, everything else := 0 via r30).
-    void RoadRageModeScoring::Construct()
-    {
-        ClearData();
-    }
-
     // Inlined at ModeManager::SetupGameMode 0x8234B588..0x8234B5C4 (r24 == 0, r15 == 1 from the
     // prologue `li r15, 1` @0x8234B388, r29 == GetRoadRageTakedownTarget(), r11 == rank+0x56 ==
     // ProgressionRankData::GetRoadRageExtensionTime()):
@@ -118,22 +111,6 @@ namespace BrnGameState
     // an empty body inlines to nothing, and nothing is what the image shows.
     void RoadRageModeScoring::Destruct()
     {
-    }
-
-    // Inlined at ScoringSystem::ClearData 0x8232A508..0x8232A534: every member zeroed EXCEPT
-    // miTargetNumTakedowns, which the console stores as -1 (`li r27,-1; stw r27,0x4B4C`).
-    void RoadRageModeScoring::ClearData()
-    {
-        miNumTakedownsAchieved                 = 0;
-        miNumTakedownsAchievedForNextExtention = 0;
-        muRoadRageTriggerExtension             = 0;
-        muRoadRageExtensionTime                = 0;
-        miTargetNumTakedowns                   = -1;
-        miNextTimeIncreaseIndex                = 0;
-        mbDamageCriticalMessageNeedToBeSent    = false;
-        mbPlayerDamageCritical                 = false;
-        mbPlayerCarDestroyed                   = false;
-        mbGameModeActive                       = false;
     }
 
     // ------------------------------------------------------------------------

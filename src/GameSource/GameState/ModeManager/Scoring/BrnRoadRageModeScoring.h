@@ -50,7 +50,9 @@ namespace BrnGameState
     {
     public:
         // ---- lifecycle (bodies in BrnRoadRageModeScoring.cpp) ----
-        void Construct();                                  // DWARF .h:52
+        // DWARF .h:52. ARTIST has no function of this name: ScoringSystem::Construct inlines the store block
+        // (0x8233809C..0x823380C8), the same one ClearData emits, so both are header-inline.
+        void Construct() { ClearData(); }
         bool Prepare(s32 liTargetNumTakedowns,
                      u16 luRoadRageExtensionTime);          // DWARF .h:58
         // DWARF .h:64 (.cpp:88 names the params lpActiveRaceCarInterface / lfSimTimeStep).
@@ -60,7 +62,21 @@ namespace BrnGameState
                     f32 lfSimTimeStep);                     // DWARF .h:64
         bool Release();                                    // DWARF .h:68
         void Destruct();                                   // DWARF .h:72
-        void ClearData();                                  // DWARF .h:76
+        // DWARF .h:76. No ARTIST symbol either: ScoringSystem::ClearData stores the block in line
+        // (0x8232A508..0x8232A534: miTargetNumTakedowns := -1, everything else := 0).
+        void ClearData()
+        {
+            miNumTakedownsAchieved                 = 0;
+            miNumTakedownsAchievedForNextExtention = 0;
+            muRoadRageTriggerExtension             = 0;
+            muRoadRageExtensionTime                = 0;
+            miTargetNumTakedowns                   = -1;
+            miNextTimeIncreaseIndex                = 0;
+            mbDamageCriticalMessageNeedToBeSent    = false;
+            mbPlayerDamageCritical                 = false;
+            mbPlayerCarDestroyed                   = false;
+            mbGameModeActive                       = false;
+        }
 
         // DWARF .h:83 / X360 0x823445D0 (the type's only out-of-line symbol). Bumps the takedown
         // counters and, on threshold crossings, posts PlayerReachedRoadRageTarget (103) and the

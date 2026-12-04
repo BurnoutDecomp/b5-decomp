@@ -31,6 +31,7 @@
 #include "types.hpp"
 
 #include "GameSource/BurnoutConstants.h"                  // EActiveRaceCarIndex, E_ACTIVE_RACE_CAR_INDEX_COUNT (== 8)
+#include "GameSource/World/BrnWorldSharedConstants.h"     // BrnWorld::KF_INVALID_DISTANCE (RaceCarPositioningData::Construct)
 #include "GameSource/GameState/BrnGameStateSharedIO.h"    // GameStateModuleIO::{CarScoreData, EPlayerTeam, EPlayerScoringIndex,
                                                           //   EGameModeType, ERoadRageCrashType, ScoringOutputInterface,
                                                           //   OnlineScoringOutputInterface, OutputBuffer}
@@ -201,7 +202,17 @@ namespace BrnGameState
         s32  miFinishPosition;                       // :115
         bool mbDisconnected;                         // :116
 
-        void Construct();                            // :119  (declare-only)
+        // :119. ARTIST has no function of this name: ScoringSystem::ClearData stores the six fields of
+        // each of the eight slots in line (0x8232A5A0..0x8232A5E4), so the body is header-inline.
+        void Construct()
+        {
+            miCurrentCheckpoint        = -1;                                // +0x0C
+            mfDistanceToNextCheckpoint = BrnWorld::KF_INVALID_DISTANCE;     // +0x04
+            mfDistanceToFinish         = BrnWorld::KF_INVALID_DISTANCE;     // +0x08
+            meActiveRaceCarIndex       = E_ACTIVE_RACE_CAR_INDEX_INVALID;   // +0x00  (-1)
+            miFinishPosition           = E_ACTIVE_RACE_CAR_INDEX_COUNT;     // +0x10  (8)
+            mbDisconnected             = false;                             // +0x14
+        }
     };
 
     // ------------------------------------------------------------------------
@@ -230,7 +241,14 @@ namespace BrnGameState
         bool Prepare(CgsMemory::HeapMalloc* lpNetworkHeapMalloc);         // :139
         bool Release();                                                   // :142
         void Clear();                                                     // :145
-        void ClearCumulativeData();                                       // :148
+        // :148. ARTIST has no function of this name: ScoringSystem::ClearCumulativeData 0x8231F140 stores
+        // the pair for all eight records in line (0x5030 / 0x5034 + 0x158 * slot), so the body is
+        // header-inline as DWARF's header declaration places it.
+        void ClearCumulativeData()
+        {
+            miCumulativePoints    = 0;    // +0x130
+            miRoundDisconnectedIn = -1;   // +0x134 ("not disconnected")
+        }
 
         // ---- per-car score record (embedded CarScoreData @ offset 0) ----
         // DWARF :151 / :154. Trivial address-of; inline. Signatures the online scorers call.
@@ -283,7 +301,6 @@ namespace BrnGameState
         void SetNetworkPlayerID(BrnNetwork::NetworkPlayerID lID)       { mNetworkPlayerID = lID; }         // :234
         void IncrementCumulativePoints(s32 liPoints)                  { miCumulativePoints += liPoints; } // :239
         void IncrementDriftDistance(f32 lfDistance)                   { mfCurrentDriftDistance += lfDistance; } // :243
-        void SetEliminated()                                          { mbIsEliminated = true; }          // :246
         void IncrementCheckpointCount()                               { ++miCurrentCheckPoint; }          // :249
         s8   GetCurrentCheckPoint()                                   { return miCurrentCheckPoint; }     // :252
         void SetCurrentCheckPoint(s8 liCheckPoint)                    { miCurrentCheckPoint = liCheckPoint; } // :256
@@ -307,9 +324,14 @@ namespace BrnGameState
         BrnStreetData::ChallengeHighScoreEntry* mpaOnlineGameRoadRuleHighScores; // :285
         CgsMemory::HeapMalloc*          mpNetworkHeapMalloc;  // :286
 
-        bool                            mbIsEliminated;       // :288
-        s8                              miCurrentCheckPoint;  // :289 (DWARF int8_t)
-        bool                            mbHasFever;           // :290
+        // DWARF's mbIsEliminated (:288) is a Dec-2007 member ARTIST no longer has: the byte after the
+        // heap pointer (+0x154) is the checkpoint counter that CarData::Construct clears
+        // (0x82327124), ClearData's SetCurrentCheckPoint(0) clears and IncrementCheckpointCount bumps
+        // (RaceCarHasReachedCheckPointWithinEvent 0x82326EEC), and the fever flag follows at +0x155
+        // (PrepareForMode 0x82342930, GameStateModule 0x8238FDD0). The elimination flag lives on
+        // CarScoreData (+0xD9). Same trim as the PS3 mePlayerStatus (:275), absent here already.
+        s8                              miCurrentCheckPoint;  // :289 (DWARF int8_t) +0x154
+        bool                            mbHasFever;           // :290 +0x155
     };
 
     // ------------------------------------------------------------------------
@@ -375,7 +397,9 @@ namespace BrnGameState
 
         void StopModeTimer(const CgsSystem::Time& lTime, EActiveRaceCarIndex leRaceCarIndex, bool lbForce); // :407 / 0x8231F590
         void StartOnlineGameModeScoring(GameStateModuleIO::EGameModeType leGameMode); // :412 / 0x823126C8
-        void ClearModeTimer();                                                      // :417
+        // :417. ARTIST has no function of this name: ScoringSystem::ClearData stores the -1 in line
+        // (0x8232A4C0, stw r27,0(ss)), so the body is header-inline.
+        void ClearModeTimer() { mStartTime.SetSeconds(-1); }
         void ClearHighestPositions();                                               // :422 / 0x82326690
         bool IsTimerActive() const { return mStartTime.GetSeconds() >= 0; }                                                 // :426
 
@@ -385,7 +409,8 @@ namespace BrnGameState
         const CgsSystem::Time GetTimeLimit() const;                                 // :449
         bool IsTimeLimitActive() const { return IsTimerActive() && mEndTime.GetSeconds() >= 0; }                                             // :453
         void IncreaseTimeLimit(f32 lfSeconds);                                      // :458 / 0x823109E8
-        void ClearTimeLimit();                                                      // :462
+        // :462. Inlined the same way (ClearData 0x8232A4C4, stw r27,8(ss)); no ARTIST symbol.
+        void ClearTimeLimit() { mEndTime.SetSeconds(-1); }
         const CgsSystem::Time GetElapsedTime(const CgsSystem::Time& lTime) const;   // :468
         const CgsSystem::Time GetModeTimeRemaining(const CgsSystem::Time& lTime);   // :474 / 0x82310A80
         bool HasModeTimeExpired(const CgsSystem::Time& lTime);                      // :480 / 0x82310B20

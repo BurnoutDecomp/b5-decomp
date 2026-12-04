@@ -4703,9 +4703,9 @@ void ModeManager::PrepareForMode(GameStateModuleIO::GameActionQueue* lpGameActio
             // `*(car + 341) = *(nrm + 216 + i)`. SOURCE: mStartNetworkGameEvent.mabPlayerHasFever[i]
             // (the event's mafPlayerData[8] ends at +216 and BrnGameEvents.h pins
             // mLocalNetworkPlayerID at +224, so 216..224 IS the 8-byte fever array). DESTINATION:
-            // CarData+341 == mbHasFever -- miCurrentCheckPoint is independently pinned at
-            // CarData+0x154 (340) by two committed Scoring bodies, and mbEliminated lives inside
-            // CarScoreData (CarData+0xD9), so +341 is the only seat left for the fever flag.
+            // CarData+0x155 == mbHasFever -- miCurrentCheckPoint is at +0x154 (CarData::Construct,
+            // ClearData and RaceCarHasReachedCheckPointWithinEvent touch that byte), and the elimination
+            // flag lives inside CarScoreData (CarData+0xD9).
             lpCarData->SetHasFever(
                 mpNetworkRoundManager->GetNetworkGameEvent()->mabPlayerHasFever[liGridPosition]);
 

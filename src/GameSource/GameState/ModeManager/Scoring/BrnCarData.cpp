@@ -69,7 +69,7 @@ namespace BrnGameState
     //   meRoundStartPlayerTeam = 0          (stw 0 @0x140, 0x82327128..0x8232712C)
     //   meRaceCarIndex         = COUNT      (stw 8 @0x144, the empty-slot sentinel)
     //   mNetworkPlayerID       = -1         (stw -1 @0x148, invalid network id)
-    //   mbIsEliminated         = false      (stb 0 @0x154)
+    //   miCurrentCheckPoint    = 0          (stb 0 @0x154)
     // NOTE on the Hex-Rays delta: the pseudocode renders the 64-bit `std 0 @0x128` as
     // `*(a1+296) = 0xFFFFFFFF00000000uLL`, but the asm loads r11=0 and stores a 64-bit
     // ZERO, so mCarId is cleared to 0 (the -1 words it conflates are the separate
@@ -83,7 +83,7 @@ namespace BrnGameState
         GetScoreData()->ClearData();
 
         mCarId                 = 0;
-        mbIsEliminated         = false;
+        miCurrentCheckPoint    = 0;
         mfCurrentDriftDistance = 0.0f;
         mePlayerTeam           = static_cast<GameStateModuleIO::EPlayerTeam>(0);
         meRoundStartPlayerTeam = static_cast<GameStateModuleIO::EPlayerTeam>(0);
@@ -231,58 +231,6 @@ namespace BrnGameState
         return true;
     }
 
-    // ------------------------------------------------------------------------
-    // CarData::ClearCumulativeData  (inlined by ScoringSystem::ClearCumulativeData, 0x8231F140)
-    // ------------------------------------------------------------------------
-    // Reset only the cross-round running totals; everything else on the record survives.
-    // The X360 fully unrolls the eight-slot loop into a flat store pair per slot:
-    //     stw r9(=0),  0x5030(this) ; stw r10(=-1), 0x5034(this)   ; slot 0
-    //     stw r9,      0x5188(this) ; stw r10,      0x518C(this)   ; slot 1  (+0x158)
-    //     ... eight pairs, stride 0x158 ...
-    // 0x5030 - 0x4F00 == +0x130 == miCumulativePoints and 0x5034 == +0x134 ==
-    // miRoundDisconnectedIn -- the same two offsets CarData::Construct above stores 0 / -1 to.
-    // -1 is the "never disconnected" sentinel (Construct uses the identical pair), so this is
-    // NOT a memset: the other cumulative-looking members (mfCurrentDriftDistance @+0x138,
-    // the embedded CarScoreData @+0) are deliberately left alone by the console.
-    void CarData::ClearCumulativeData()
-    {
-        miCumulativePoints    = 0;    // +0x130
-        miRoundDisconnectedIn = -1;   // +0x134 ("not disconnected")
-    }
-
-    // ------------------------------------------------------------------------
-    // RaceCarPositioningData::Construct  (inlined by ScoringSystem::ClearData, 0x8232A4A8)
-    // ------------------------------------------------------------------------
-    // Seed one slot of the transient race-position scratch to "no car, no measurement yet".
-    // The X360 per-slot block, with r28 walking maRaceCarPositioningData[i] + 4 (base
-    // ScoringSystem+0x59C0, r28 initialised to +0x59C4) and r25 = 8, r27 = -1, r30 = 0,
-    // f0 = flt_82CDB7D0:
-    //     stw  r27, -4(r28)    ; +0x00 meActiveRaceCarIndex      := -1
-    //     stfs f0,   0(r28)    ; +0x04 mfDistanceToNextCheckpoint := flt_82CDB7D0
-    //     stfs f0,   4(r28)    ; +0x08 mfDistanceToFinish         := flt_82CDB7D0
-    //     stw  r27,  8(r28)    ; +0x0C miCurrentCheckpoint        := -1
-    //     stw  r25, 0xC(r28)   ; +0x10 miFinishPosition           := 8
-    //     stb  r30, 0x10(r28)  ; +0x14 mbDisconnected             := false
-    //     addi r28, r28, 0x18  ; stride 24 == the six declared members
-    // The store order + offsets match the keystone's declared member run exactly.
-    //
-    // flt_82CDB7D0 is the tree's already-named KF_INVALID_RACE_DISTANCE sentinel: FLT_MAX.
-    // Its magnitude is settled twice over -- BrnScoringSystem_Lookup.cpp recovered it from the
-    // PS3 DecFIGS ScoringSystem::ClearData (0x1E364C), and a direct big-endian read of the
-    // decrypted ARTIST basefile at VA 0x82CDB7D0 gives 0x7F7FFFFF == 3.4028235e38. Seeding the
-    // distances with the largest finite float is what makes the first real measurement always
-    // win the nearest-car comparisons.
-    void RaceCarPositioningData::Construct()
-    {
-        // KF_INVALID_RACE_DISTANCE: BrnWorld::KF_INVALID_DISTANCE (BrnWorldSharedConstants.h:39) at its uses
-
-        meActiveRaceCarIndex       = E_ACTIVE_RACE_CAR_INDEX_INVALID;   // +0x00  (-1)
-        mfDistanceToNextCheckpoint = BrnWorld::KF_INVALID_DISTANCE;          // +0x04
-        mfDistanceToFinish         = BrnWorld::KF_INVALID_DISTANCE;          // +0x08
-        miCurrentCheckpoint        = -1;                                // +0x0C
-        miFinishPosition           = E_ACTIVE_RACE_CAR_INDEX_COUNT;     // +0x10  (8)
-        mbDisconnected             = false;                             // +0x14
-    }
 }
 
 #undef CGS_ARTIST_FILE

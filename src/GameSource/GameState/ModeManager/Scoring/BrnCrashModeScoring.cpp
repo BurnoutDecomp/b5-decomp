@@ -91,6 +91,7 @@
 #include "GameSource/GameState/BrnGameActions.h"       // GameStateModuleIO::WorldStuntAction
 #include "GameSource/GameState/BrnGameEvents.h"        // TriggerCrashBreakerEvent / VehicleLeaptEvent (the two payloads read)
 #include "rw/math/vpu/vector3_operation.h"            // rw::math::vpu::Magnitude / Dot / operator-
+#include "rw/math/fpu/scalar_operation.h"            // rw::math::fpu::IsZero (HasCrashModeEnded boost test)
 
 namespace BrnGameState
 {
@@ -477,24 +478,16 @@ namespace BrnGameState
             return true;
         }
 
-        const f32 lfEpsilon = 1.1920929e-7f;
-        const f32 lfBoost   = mfPlayerBoostPercentage;
-        const bool lbBoostSettled = !(lfBoost > lfEpsilon) && !(lfBoost < -lfEpsilon);
-        if (!lbBoostSettled)
+        // DWARF (BrnCrashModeScoring.cpp:775) lists rw::math::fpu::IsZero for the boost test.
+        if (rw::math::fpu::IsZero(mfPlayerBoostPercentage))
         {
-            return false;
+            if ((mfTimeSincePlayerCarMoved + lfPadding) > 3.0f && (mfTimeSinceLastEvent + lfPadding) > 3.0f)
+            {
+                return true;
+            }
         }
 
-        if ((mfTimeSincePlayerCarMoved + lfPadding) <= 3.0f)
-        {
-            return false;
-        }
-        if ((mfTimeSinceLastEvent + lfPadding) <= 3.0f)
-        {
-            return false;
-        }
-
-        return true;
+        return false;
     }
 
     // ------------------------------------------------------------------------

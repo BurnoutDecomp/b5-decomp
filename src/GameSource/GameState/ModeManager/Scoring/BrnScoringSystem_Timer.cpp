@@ -178,17 +178,6 @@ void ScoringSystem::StartModeTimer(const CgsSystem::Time& lTime)
     mStartTime = lTime;
 }
 
-// Drive the timer / time-limit back to the inactive (negative second count) state.
-void ScoringSystem::ClearModeTimer()
-{
-    mStartTime.SetSeconds(-1);
-}
-
-void ScoringSystem::ClearTimeLimit()
-{
-    mEndTime.SetSeconds(-1);
-}
-
 // ----------------------------------------------------------------------------
 // elapsed / remaining / expired computations.
 // ----------------------------------------------------------------------------
@@ -442,9 +431,9 @@ bool ScoringSystem::AcheivedGold()
 // pseudocode shows lives inside GetCarData's own body, not here.
 void ScoringSystem::ClearHighestPositions()
 {
-    for (s32 liIndex = 0; liIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liIndex)
+    for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0; leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leActiveRaceCarIndex++)
     {
-        CarData* lpCarData = GetCarData(static_cast<EActiveRaceCarIndex>(liIndex));
+        CarData* lpCarData = GetCarData(leActiveRaceCarIndex);
         if (lpCarData != NULL)
         {
             GameStateModuleIO::CarScoreData* lpScoreData = lpCarData->GetScoreData();

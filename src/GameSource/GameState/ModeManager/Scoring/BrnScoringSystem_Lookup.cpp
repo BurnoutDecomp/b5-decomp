@@ -534,15 +534,13 @@ void ScoringSystem::ClearData(bool lbResetCarData)
     // mRoadRageModeScoring @ss+0x4B40: the ASM inlines its ClearData (zeroes the takedown counters /
     // extension state, miTargetNumTakedowns := -1, clears the four damage/active bools).
     mRoadRageModeScoring.ClearData();
-    miCurrentPlayerCrashedNumber = 0;                       // ASM stw r30,0x4B5C
 
     mCrashModeScoring.ClearData();                          // ASM bl CrashModeScoring::ClearData (ss+0x20)
     mStuntModeScoring.ClearData();                          // ASM vtable+0x10 @ss+0x350 (offline stunt)
     mOnlineStuntModeScoring.ClearData();                   // ASM vtable+0x10 @ss+0x2620 (online stunt)
 
-    mTotalTime = CgsSystem::Time(0.0f);                    // ASM CgsSystem::Time::operator=(ss+0x10, 0.0)
-
-    muTotalLaps         = 0;                                // ASM stw r30,0x4ED8
+    muTotalLaps         = 0;                                // ASM stw r30,0x4ED8 (ahead of the Time call)
+    mTotalTime = 0.0f;                                     // ASM CgsSystem::Time::operator=(f32) (ss+0x10, 0.0)
     muNumCarsFinishedRace = 0;                             // ASM stw r30,0x4EDC
     mbACarHasFinishedTheRace = false;                      // ASM stb r30,0x4EFA
 
@@ -552,16 +550,16 @@ void ScoringSystem::ClearData(bool lbResetCarData)
         if (lbResetCarData)
         {
             CarData& lCar = maCarData[liSlot];
+            // DWARF's call order (BrnScoringSystem.cpp:224): the score record, then drift, network id, car id,
+            // checkpoint, team, round-start team and race-car index. The X360 build has no per-car status.
             lCar.GetScoreData()->ClearData();                          // ASM bl CarScoreData::ClearData(&maCarData[i])
             lCar.SetCarID(0);                                          // ASM std r30,-0x2C(r29)  mCarId := 0
-            lCar.SetDriftDistance(0.0f);                               // ASM stfs f31,-0x1C(r29) mfCurrentDriftDistance := 0
-            // NOTE: the X360 ClearData does NOT reset per-car status here (verifier-confirmed); the
-            // earlier SetStatus(E_PLAYER_STATUS_PLAYING) was a fabricated store -- removed.
+            lCar.SetCurrentCheckPoint(0);                              // ASM stb r30 (=0)
             lCar.SetTeam(GameStateModuleIO::E_PLAYER_TEAM_NONE);       // ASM stw r30 (=0)
             lCar.SetRoundStartTeam(GameStateModuleIO::E_PLAYER_TEAM_NONE);
             lCar.SetActiveRaceCarIndex(E_ACTIVE_RACE_CAR_INDEX_COUNT); // ASM stw r25 (=8)  the COUNT free-slot sentinel
             lCar.SetNetworkPlayerID(CgsNetwork::K_INVALID_PLAYER_ID);              // ASM stw r27 (=-1)
-            lCar.SetCurrentCheckPoint(0);                              // ASM stb r30 (=0)
+            lCar.SetDriftDistance(0.0f);                               // ASM stfs f31,-0x1C(r29) mfCurrentDriftDistance := 0
         }
 
         // RaceCarPositioningData::Construct() inlined per slot (ASM r28 block @ss+0x59C0+i*0x18):
@@ -574,8 +572,8 @@ void ScoringSystem::ClearData(bool lbResetCarData)
     // ---- checkpoint distance tables both cleared (ASM 0x5C60 loop: 16 floats at +0x00 and +0x40) ----
     for (s32 liCheckpoint = 0; liCheckpoint < 16; ++liCheckpoint)
     {
-        mafCheckpointSeparations[liCheckpoint]       = 0.0f;   // ASM stfs f31,0(r11)
         mafCheckpointDistancesToFinish[liCheckpoint] = 0.0f;   // ASM stfs f31,0x40(r11)
+        mafCheckpointSeparations[liCheckpoint]       = 0.0f;   // ASM stfs f31,0(r11)
     }
     SetCheckPointDistancesToFinishReady(false);                // ASM stb r30,0x5CE0
 
@@ -599,6 +597,8 @@ void ScoringSystem::ClearData(bool lbResetCarData)
     // ASM stw r30,0x5D40 -- the eliminated-race-car index list reset (DWARF SHAPE:
     // CgsContainers::Array<EActiveRaceCarIndex,7u>::Construct), i.e. drive its live count to 0.
     maEliminatedActiveRaceCarIndexs.Construct();
+
+    miCurrentPlayerCrashedNumber = 0;                       // ASM stw r30,0x4B5C (the last store)
 }
 
 // ============================================================================================
