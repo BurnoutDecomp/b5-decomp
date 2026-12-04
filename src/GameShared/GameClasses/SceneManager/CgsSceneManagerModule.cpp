@@ -591,7 +591,7 @@ void SceneManagerModule::ProcessSetVolumeInstanceCullingGroupEvent(
 // ===========================================================================
 void SceneManagerModule::UpdateContactGeneration(CgsModule::IOBufferStack* lpInputBufferStack,
                                                  CgsModule::IOBufferStack* lpOutputBufferStack,
-                                                 SceneManagerIO::InputBuffer_Update*  lpSceneInputBuffer,
+                                                 const SceneManagerIO::InputBuffer_Update*  lpSceneInputBuffer,
                                                  SceneManagerIO::OutputBuffer*  lpSceneOutputBuffer)
 {
     ScopedPerfMon lUpdate(siContactGen_UpdatePerfMon);

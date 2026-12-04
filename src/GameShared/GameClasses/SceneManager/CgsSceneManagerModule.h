@@ -270,7 +270,7 @@ namespace CgsSceneManager
         // through slot +0x48. Takes the in/out IO buffer stacks + the scene in/out buffers.
         virtual void UpdateContactGeneration(CgsModule::IOBufferStack* lpInputBufferStack,
                                              CgsModule::IOBufferStack* lpOutputBufferStack,
-                                             SceneManagerIO::InputBuffer_Update* lpSceneInputBuffer,
+                                             const SceneManagerIO::InputBuffer_Update* lpSceneInputBuffer,
                                              SceneManagerIO::OutputBuffer*  lpSceneOutputBuffer);
 
         // @ 0x828C73D8 -- begin this frame's triangle-cache update: latch the
