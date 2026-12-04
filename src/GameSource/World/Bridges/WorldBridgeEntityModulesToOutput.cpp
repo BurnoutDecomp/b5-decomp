@@ -913,3 +913,114 @@ void WorldModule::BridgePhysicsToOutput(
         &lpPhysicsOutputBuffer->GetPropManagerOutputInterface()->GetUpdatePropNotifications());
 }
 
+// ---------------------------------------------------------------------------
+// WorldModule::BridgeRaceCarEntityInfoToOutput_PrePhysics
+//
+// The race car's pre-physics game-event flush: append the race-car module's own
+// game-event queue into the world update-output buffer's game-event queue, which
+// the game-state module drains.
+// Both asserts are the console's and both are NON-gating -- it fires and falls
+// through into the transfer. The strings are verbatim ("lpOutputBuffer" carries no
+// "!= NULL" tail; not a typo).
+// The source queue DERIVES from the shared variable-event-queue instantiation while
+// the destination is a direct alias of it, so the source is bound to the base
+// reference explicitly rather than deduced through the derived type.
+// ---------------------------------------------------------------------------
+void WorldModule::BridgeRaceCarEntityInfoToOutput_PrePhysics(
+    BrnWorldIO::UpdateOutputBuffer* lpOutputBuffer,
+    const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PrePhysics* lpRaceCarOutput_PrePhysics)
+{
+    CGS_ASSERT(lpOutputBuffer != 0, "lpOutputBuffer");
+    CGS_ASSERT(lpRaceCarOutput_PrePhysics != 0, "lpRaceCarOutputBuffer_PrePhysics");
+
+    // Source getter (read-lock) first, destination getter (write-lock) second -- the
+    // console's order, and both are lock tripwires.
+    const CgsModule::VariableEventQueue<1536, 16>& lrSourceEvents =
+        *lpRaceCarOutput_PrePhysics->GetGameEventQueue();
+
+    lpOutputBuffer->GetGameEventQueue()->Append(lrSourceEvents);
+}
+
+// ---------------------------------------------------------------------------
+// WorldModule::BridgeTrafficEntityInfoToOutput_PreScene
+//
+// Copy the traffic module's score-target array out of its pre-scene output buffer
+// (a bare-displacement read on the console, no lock check) into a local, then post
+// the local as one GUI traffic-car-info event on the update output buffer's GUI event
+// queue (write-lock getter). The event carries no header: the payload IS the array,
+// and the console's byte count is the array's size (656).
+// The record id 208 is the console's immediate; the same event type in the
+// bare-array form the GUI cache reads its score targets from.
+// ---------------------------------------------------------------------------
+void WorldModule::BridgeTrafficEntityInfoToOutput_PreScene(
+    BrnWorldIO::UpdateOutputBuffer* lpOutputBuffer,
+    const BrnTraffic::BrnTrafficIO::OutputBuffer_PreScene* lpTrafficOutput_PreScene)
+{
+    BrnTraffic::BrnTrafficIO::ScoringVehicleArray lScoreTargets =
+        *lpTrafficOutput_PreScene->GetPotentialScorees();
+
+    lpOutputBuffer->GetGuiEventQueue()->AddEvent(
+        reinterpret_cast<const CgsModule::Event*>(&lScoreTargets),
+        208,
+        static_cast<s32>(sizeof(lScoreTargets)));
+}
+
+// ---------------------------------------------------------------------------
+// WorldModule::BridgeTrafficCarEntityInfoToOutput_PrePhysics
+//
+// The only bridge in this TU that BUILDS a record instead of merging a queue: it
+// walks the traffic module's remove-crashed-traffic request queue, pulls the 14-bit
+// entity index out of each request's volume-instance handle, and posts the whole
+// list to the GUI as one event on the world update-output buffer's GUI event queue.
+//
+// The whole body is gated on the pre-physics output buffer's showtime flag -- when it
+// is clear nothing is read and nothing is posted (this IS a gate, unlike the asserts).
+//
+// Both null tripwires are the console's and both are NON-gating; the strings are
+// verbatim ("lpOutputBuffer" carries no "!= NULL" tail, as on its pre-physics sibling).
+//
+// The record is an Array<short,25> by its own byte image: the console Clears the count
+// word, Appends one short per request through Array<short,25>::Append, and passes 56 --
+// sizeof(Array<short,25>) -- as the event size. The record id 209 is the console's
+// immediate, kept a literal exactly as its 208 sibling
+// (BridgeTrafficEntityInfoToOutput_PreScene) keeps its own.
+//
+// The loop re-reads the queue length each iteration, as the console does; the guard is
+// a separate ">0" test before the first pass (a do/while walk under an if).
+// ---------------------------------------------------------------------------
+void WorldModule::BridgeTrafficCarEntityInfoToOutput_PrePhysics(
+    BrnWorldIO::UpdateOutputBuffer* lpOutputBuffer,
+    const BrnTraffic::BrnTrafficIO::OutputBuffer_PrePhysics* lpTrafficOutput_PrePhysics)
+{
+    CGS_ASSERT_AT(lpOutputBuffer != 0, "lpOutputBuffer", __FILE__, 355);                              // :355
+    CGS_ASSERT_AT(lpTrafficOutput_PrePhysics != 0, "lpTrafficOutput_PrePhysics", __FILE__, 356);      // :356
+
+    if (!lpTrafficOutput_PrePhysics->GetPlayingShowtime())
+        return;
+
+    const BrnPhysics::Vehicle::VehicleInputInterface::RemoveTrafficEventQueue* lpRemoveRequests =
+        lpTrafficOutput_PrePhysics->GetVehicleInputInterface()->GetRemoveTrafficEvents();
+
+    CgsContainers::Array<short, 25> lCrashedCars;
+    CGS_STATIC_ASSERT((sizeof(lCrashedCars) == 56),
+                  "the GUI record's byte image must match the console's baked event size");
+    lCrashedCars.Clear();
+
+    if (lpRemoveRequests->GetLength() > 0)
+    {
+        s32 liIndex = 0;
+        do
+        {
+            const short lsEntityIndex = static_cast<short>(
+                lpRemoveRequests->GetEvent(liIndex).mVolumeInstanceID.GetEntityIDEntityIndex());
+            lCrashedCars.Append(lsEntityIndex);
+            ++liIndex;
+        }
+        while (liIndex < lpRemoveRequests->GetLength());
+    }
+
+    lpOutputBuffer->GetGuiEventQueue()->AddEvent(
+        reinterpret_cast<const CgsModule::Event*>(&lCrashedCars),
+        209,
+        static_cast<s32>(sizeof(lCrashedCars)));
+}

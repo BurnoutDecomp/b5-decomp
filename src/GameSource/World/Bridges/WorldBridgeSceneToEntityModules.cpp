@@ -166,3 +166,53 @@ void WorldModule::BridgeSceneContactsToTrafficModule_PrePhysics(
     lpTrafficInputBuffer_PrePhysics->SetOverlapPairsQueue(
         lpSceneContactsFromWorld->GetOverlapPairsQueue());         // @0x8279C140 -> @0x827A9E98
 }
+
+// ---------------------------------------------------------------------------
+// WorldModule::BridgeSceneQueryResultsToTriggerModule_PrePhysics
+//
+// The trigger module's half of the scene-query results fan-out: append the scene
+// manager's results ring into the trigger module's pre-physics scene-result queue.
+// Both are the same variable-event-queue instantiation, so the merge is the queue's
+// own Append. No null tripwires -- this body has no compare at all.
+// It is the inbound half of the round trip BridgeTriggerModuleToSceneModule_PostScene
+// below opens.
+// ---------------------------------------------------------------------------
+void WorldModule::BridgeSceneQueryResultsToTriggerModule_PrePhysics(
+    BrnWorld::TriggerEntityModuleIO::InputBuffer_PrePhysics* lpTriggerInputBuffer_PrePhysics,
+    const CgsSceneManager::SceneManagerIO::OutputBuffer* lpSceneQueryOutput)
+{
+    const CgsSceneManager::SceneManagerIO::OutputBuffer::SceneQueryResultsQueue* lpResults =
+        lpSceneQueryOutput->GetSceneQueryResultsQueue();
+
+    lpTriggerInputBuffer_PrePhysics->GetSceneResultQueue()->Append(*lpResults);
+}
+
+// ---------------------------------------------------------------------------
+// WorldModule::BridgeSceneQueryResultsToTrafficModule_PrePhysics
+//
+// The traffic module's half of the scene-query results fan-out, and the only one of
+// the family with TWO destinations: the SAME results ring is appended onto the
+// traffic module's pre-physics scene-result queue and onto its post-physics one.
+// Both are the same variable-event-queue instantiation as the source, so each merge
+// is the queue's own Append. The source getter runs again for the second leg -- it is
+// a read-lock tripwire, so the repeat is observable and kept.
+//
+// Only the SOURCE has a null tripwire on the console (and it is non-gating); neither
+// destination is compared.
+//
+// Parameters and statement order are DWARF's (_compile/BrnWorldBridgesUnity.cpp:9109: PrePhysics,
+// PostPhysics, lpSceneModuleOutputBuffer; the pre-physics queue first, as ARTIST 0x827ABBA0 calls it).
+// ---------------------------------------------------------------------------
+void WorldModule::BridgeSceneQueryResultsToTrafficModule_PrePhysics(
+    BrnTraffic::BrnTrafficIO::InputBuffer_PrePhysics* lpTrafficInputBuffer_PrePhysics,
+    BrnTraffic::BrnTrafficIO::InputBuffer_PostPhysics* lpTrafficInputBuffer_PostPhysics,
+    const CgsSceneManager::SceneManagerIO::OutputBuffer* lpSceneModuleOutputBuffer)
+{
+    CGS_ASSERT_AT(lpSceneModuleOutputBuffer != 0, "lpSceneModuleOutputBuffer != NULL", __FILE__, 119);   // :119
+
+    lpTrafficInputBuffer_PrePhysics->GetSceneResultQueue()->Append(
+        *lpSceneModuleOutputBuffer->GetSceneQueryResultsQueue());
+
+    lpTrafficInputBuffer_PostPhysics->GetSceneResultQueue()->Append(
+        *lpSceneModuleOutputBuffer->GetSceneQueryResultsQueue());
+}

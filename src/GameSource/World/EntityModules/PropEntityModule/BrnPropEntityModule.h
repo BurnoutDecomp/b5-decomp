@@ -268,7 +268,7 @@ namespace BrnWorld
         // zone reads as already-loaded and nothing can ever stream in.
         void Construct() ;
         // @0x82306DB8. Resumable staged prepare (see EPrepareStage).
-        bool Prepare(PropEntityIO::OutputBuffer_Prepare* lpOutputBuffer,
+        virtual bool Prepare(PropEntityIO::OutputBuffer_Prepare* lpOutputBuffer,
                      rw::IResourceAllocator* lpPhysicsAllocator);
         // @0x822A92F8.
         bool Release() ;
@@ -286,26 +286,30 @@ namespace BrnWorld
         void CachePropGraphicsLists();
 
         // ---- per-frame ticks (declaration-only here; see the per-phase TUs) ----
-        void PrePhysicsUpdate( CgsModule::IOBufferStack* lpInputBufferStack,
-                               CgsModule::IOBufferStack* lpOutputBufferStack,
-                               PropEntityIO::InputBuffer_PrePhysics* lpInput,
-                               PropEntityIO::OutputBuffer_PrePhysics* lpOutput,
-                               BrnUpdateSet lUpdateSet );
-
-        void PostSceneUpdate( CgsModule::IOBufferStack* lpInputBufferStack,
-                              CgsModule::IOBufferStack* lpOutputBufferStack,
-                              PropEntityIO::InputBuffer_PostScene* lpInput,
-                              PropEntityIO::OutputBuffer_PostScene* lpOutput,
-                              BrnUpdateSet lUpdateSet );
-
+        // Declared virtual, in DWARF's order (BrnPropEntityModule.cpp:439 / :967 / :1107 / :1701): the
+        // vtable slots follow it (Prepare 16, PreSceneUpdate 17, PostSceneUpdate 18, PrePhysicsUpdate 19,
+        // PostPhysicsUpdate 20 = ARTIST's 0x44 / 0x48 / 0x4C / 0x50 loads in WorldModule's spines), and the
+        // XDK dispatches a member subobject's virtual call through the vtable.
         // @0x82309A40 (2289 insns) -- the streaming driver. AGENT B2 OWNS THE BODY.
-        void PreSceneUpdate( CgsModule::IOBufferStack* lpInputBufferStack,
+        virtual void PreSceneUpdate( CgsModule::IOBufferStack* lpInputBufferStack,
                              CgsModule::IOBufferStack* lpOutputBufferStack,
                              PropEntityIO::InputBuffer_PreScene* lpInput,
                              PropEntityIO::OutputBuffer_PreScene* lpOutput,
                              BrnUpdateSet lUpdateSet );
 
-        void PostPhysicsUpdate( CgsModule::IOBufferStack* lpInputBufferStack,
+        virtual void PostSceneUpdate( CgsModule::IOBufferStack* lpInputBufferStack,
+                              CgsModule::IOBufferStack* lpOutputBufferStack,
+                              PropEntityIO::InputBuffer_PostScene* lpInput,
+                              PropEntityIO::OutputBuffer_PostScene* lpOutput,
+                              BrnUpdateSet lUpdateSet );
+
+        virtual void PrePhysicsUpdate( CgsModule::IOBufferStack* lpInputBufferStack,
+                               CgsModule::IOBufferStack* lpOutputBufferStack,
+                               PropEntityIO::InputBuffer_PrePhysics* lpInput,
+                               PropEntityIO::OutputBuffer_PrePhysics* lpOutput,
+                               BrnUpdateSet lUpdateSet );
+
+        virtual void PostPhysicsUpdate( CgsModule::IOBufferStack* lpInputBufferStack,
                                 CgsModule::IOBufferStack* lpOutputBufferStack,
                                 PropEntityIO::InputBuffer_PostPhysics* lpInput,
                                 PropEntityIO::OutputBuffer_PostPhysics* lpOutput,

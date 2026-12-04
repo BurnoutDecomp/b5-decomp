@@ -79,3 +79,55 @@ void WorldModule::BridgeTrafficToTrigger_PreScene(
                 lpTrafficOutputBuffer_PreScene->GetTriggerManagementInputInterface()));
 }
 
+// The unity path ARTIST bakes into WorldBridgeEntityModulesToEntityModules.cpp's asserts.
+static const char KAC_ARTIST_ASSERT_FILE[] =
+    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
+    "../World/Bridges/WorldBridgeEntityModulesToEntityModules.cpp";
+
+// ---------------------------------------------------------------------------
+// WorldModule::BridgeRaceCarModuleToTrafficModule_PrePhysics
+//
+// One latch: read the race car's pre-physics player-reset interface out of its own
+// output buffer (read-lock getter) and hand it to the traffic module's pre-physics
+// input buffer (write-lock setter, which copies it into its member seat).
+// No null tripwires: the console body has no compare and no assert, unlike its
+// three siblings.
+// ---------------------------------------------------------------------------
+void WorldModule::BridgeRaceCarModuleToTrafficModule_PrePhysics(
+    BrnTraffic::BrnTrafficIO::InputBuffer_PrePhysics* lpTrafficInputBuffer_PrePhysics,
+    const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PrePhysics* lpRaceCarOutputBuffer_PrePhysics)
+{
+    // Source getter (read-lock), then destination setter (write-lock) -- the console's order.
+    lpTrafficInputBuffer_PrePhysics->SetPlayerResetInterface(
+        lpRaceCarOutputBuffer_PrePhysics->GetPlayerResetInterface());
+}
+
+// ---------------------------------------------------------------------------
+// WorldModule::BridgeRaceCarModuleToTrafficModule_PostScene
+//
+// One publish: read the race car's post-scene race-car-to-traffic interface out of its
+// own output buffer (read-lock getter) and hand it to the traffic module's post-scene
+// input buffer (write-lock setter, which Clear+Appends the two rival queues onto its
+// member seat and copies the flag word and the showtime density scale).
+//
+// Both null tripwires are the console's and both are NON-gating; the strings are
+// verbatim (neither carries a "!= NULL" tail).
+// ---------------------------------------------------------------------------
+void WorldModule::BridgeRaceCarModuleToTrafficModule_PostScene(
+    BrnTraffic::BrnTrafficIO::InputBuffer_PostScene* lpTrafficInputBuffer_PostScene,
+    const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PostScene* lpRaceCarOutputBuffer_PostScene)
+{
+    CGS_ASSERT_AT(lpTrafficInputBuffer_PostScene != 0,
+        "lpTrafficInputBuffer_PostScene",
+            KAC_ARTIST_ASSERT_FILE, 61 /* ARTIST 0x827AD854 */);   // :61
+
+    CGS_ASSERT_AT(lpRaceCarOutputBuffer_PostScene != 0,
+        "lpRaceCarOutputBuffer_PostScene",
+            KAC_ARTIST_ASSERT_FILE, 62 /* ARTIST 0x827AD878 */); // :62
+
+
+    // Source getter (read-lock) first, destination setter (write-lock) second -- the
+    // console's order, and both are lock tripwires.
+    lpTrafficInputBuffer_PostScene->SetRaceCarToTrafficInterface(
+        lpRaceCarOutputBuffer_PostScene->GetRaceCarToTrafficInterface());
+}

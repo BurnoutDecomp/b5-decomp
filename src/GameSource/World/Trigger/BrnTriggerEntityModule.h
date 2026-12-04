@@ -81,29 +81,32 @@ namespace BrnWorld
         // -- module lifecycle (X360 0x822D8ED0 / 0x822A8E10 / 0x822A8EC0 / 0x822C42F8) ----------
         void Construct() ;   // 0x822D8ED0
 
-        // ---- ADDITIVE (WorldModule::EntityModulePrePhysicsUpdate @0x827BD5B8,
-        //      X360 vtbl+72). Declaration-only; body with this module's own TU.
-        void PrePhysicsUpdate( CgsModule::IOBufferStack* lpInputBufferStack,
-                               CgsModule::IOBufferStack* lpOutputBufferStack,
-                               TriggerEntityModuleIO::InputBuffer_PrePhysics* lpInput,
-                               TriggerEntityModuleIO::OutputBuffer_PrePhysics* lpOutput,
-                               BrnUpdateSet lUpdateSet );
+        // The three per-frame ticks are virtual, in DWARF's order (BrnTriggerEntityModule.cpp:197 / :488 /
+        // :564): PreSceneUpdate is vtable +64, PostSceneUpdate +68, PrePhysicsUpdate +72 (ARTIST's loads in
+        // WorldModule's spines); the XDK dispatches a member subobject's virtual call through the vtable.
+        // ---- ADDITIVE (WorldModule::EntityModulePreSceneUpdate, console vtbl+64).
+        //      Bodied in BrnTriggerEntityModule.cpp. ----
+        virtual void PreSceneUpdate( CgsModule::IOBufferStack* lpInputBufferStack,
+                             CgsModule::IOBufferStack* lpOutputBufferStack,
+                             TriggerEntityModuleIO::InputBuffer_PreScene* lpInput,
+                             TriggerEntityModuleIO::OutputBuffer_PreScene* lpOutput,
+                             BrnUpdateSet lUpdateSet );
 
         // ---- ADDITIVE (WorldModule::EntityModulePostSceneUpdate @0x827C3C58,
         //      X360 vtbl+68) ----
-        void PostSceneUpdate( CgsModule::IOBufferStack* lpInputBufferStack,
+        virtual void PostSceneUpdate( CgsModule::IOBufferStack* lpInputBufferStack,
                               CgsModule::IOBufferStack* lpOutputBufferStack,
                               TriggerEntityModuleIO::InputBuffer_PostScene* lpInput,
                               TriggerEntityModuleIO::OutputBuffer_PostScene* lpOutput,
                               BrnUpdateSet lUpdateSet );
 
-        // ---- ADDITIVE (WorldModule::EntityModulePreSceneUpdate, console vtbl+64).
-        //      Bodied in BrnTriggerEntityModule.cpp. ----
-        void PreSceneUpdate( CgsModule::IOBufferStack* lpInputBufferStack,
-                             CgsModule::IOBufferStack* lpOutputBufferStack,
-                             TriggerEntityModuleIO::InputBuffer_PreScene* lpInput,
-                             TriggerEntityModuleIO::OutputBuffer_PreScene* lpOutput,
-                             BrnUpdateSet lUpdateSet );
+        // ---- ADDITIVE (WorldModule::EntityModulePrePhysicsUpdate @0x827BD5B8,
+        //      X360 vtbl+72). Declaration-only; body with this module's own TU.
+        virtual void PrePhysicsUpdate( CgsModule::IOBufferStack* lpInputBufferStack,
+                               CgsModule::IOBufferStack* lpOutputBufferStack,
+                               TriggerEntityModuleIO::InputBuffer_PrePhysics* lpInput,
+                               TriggerEntityModuleIO::OutputBuffer_PrePhysics* lpOutput,
+                               BrnUpdateSet lUpdateSet );
         bool Prepare() ;     // 0x822A8E10
         bool Release() ;     // 0x822A8EC0
         void Destruct() ;    // 0x822C42F8

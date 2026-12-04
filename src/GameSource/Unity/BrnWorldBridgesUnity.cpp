@@ -12,6 +12,7 @@
 #include "../World/Bridges/WorldBridgePropModule.cpp"  // holds functions of WorldBridgeAIToEntityModules.cpp (x360 tree split)
 #include "../World/Bridges/WorldBridgeCrashToEntityModules.cpp"
 #include "../World/Bridges/WorldBridgeCrashPostScene.cpp"  // holds functions of WorldBridgeCrashToEntityModules.cpp (x360 tree split)
+#include "../World/Bridges/WorldBridgeCrashToOutput.cpp"  // DWARF home of BridgeCrashModuleToOutput (827AD620 follows the CrashPostScene bridges, 827AD5A0..827AD5E0)
 #include "../World/Bridges/WorldBridgeEntityModulesToAI.cpp"
 #include "../World/Bridges/WorldBridgeEntityModulesToCrash.cpp"
 #include "../World/Bridges/WorldBridgeEntityModulesToEntityModules.cpp"

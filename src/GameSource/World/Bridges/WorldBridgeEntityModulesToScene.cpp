@@ -308,3 +308,108 @@ void WorldModule::BridgeEntityModulesToScene_PostPhysics(
 
 
 #undef CGS_ARTIST_FILE
+
+// ---------------------------------------------------------------------------
+// WorldModule::BridgeTriggerModuleToSceneModule_PostScene
+//
+// The trigger module's post-scene query staging. The trigger module posts its
+// line queries into a VARIABLE event queue (heterogeneous, records tagged with a
+// type id); the scene manager wants them in its TYPED fine-line-test queue. So
+// this bridge cannot be a queue Append -- it walks the source record by record
+// and re-adds each one.
+//
+// The loop guard is the record POINTER, not the type id: a type id of 0 still
+// iterates, a null record ends the walk. Both asserts, and the "Invalid event type."
+// arm, are non-gating -- the walk continues either way.
+//
+// The record is reinterpreted rather than cast through a hierarchy: the variable
+// queue hands back a pointer into its own packed byte buffer and the scene-manager
+// query element is an unrelated type -- the sanctioned external-byte-stream case.
+// The literal 5 is the console's compare immediate, left a literal on purpose: it is
+// the record id the trigger producer stamps, and the scene manager's query-result
+// enumeration's 5 is a COUNT, so naming it after that would be invention.
+// ---------------------------------------------------------------------------
+void WorldModule::BridgeTriggerModuleToSceneModule_PostScene(
+    CgsSceneManager::SceneManagerIO::InputBuffer_Query* lpSceneQueryInput,
+    const BrnWorld::TriggerEntityModuleIO::OutputBuffer_PostScene* lpTriggerOutputBuffer_PostScene)
+{
+    CGS_ASSERT(lpSceneQueryInput != 0, "lpSceneModuleInputBuffer != NULL");
+    CGS_ASSERT(lpTriggerOutputBuffer_PostScene != 0, "lpTriggerOutput_PostScene != NULL");
+
+    const BrnWorld::TriggerEntityModuleIO::SceneFineQueryQueue* lpTriggerQueries =
+        lpTriggerOutputBuffer_PostScene->GetSceneFineQueryQueue();
+
+    const CgsModule::Event* lpEvent = 0;
+    s32                     liSize  = 0;
+
+    s32 liType = lpTriggerQueries->GetFirstEvent(&lpEvent, &liSize);
+    while (lpEvent != 0)
+    {
+        if (liType == 5)   // the trigger module's fine line-test record id
+        {
+            const CgsSceneManager::SceneManagerIO::InEventLineTestFine* lpQuery =
+                reinterpret_cast<const CgsSceneManager::SceneManagerIO::InEventLineTestFine*>(lpEvent);
+
+            lpSceneQueryInput->GetFineLineTestQueue()->AddEvent(*lpQuery);
+        }
+        else
+        {
+            // Non-gating on the console: it fires and then falls into the next step.
+            CGS_FAIL("Invalid event type.");
+        }
+
+        liType = lpTriggerQueries->GetNextEvent(lpEvent, &lpEvent, &liSize);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// WorldModule::BridgeRaceCarModuleToSceneModule_PostScene
+//
+// Two merges, in the console's order: the race car's coarse query queue into the
+// scene query input buffer's coarse queue, then its fine line-test queue into the
+// matching typed fine queue. Each leg is source getter (read-lock) then destination
+// getter (write-lock) then the queue's own Append -- the coarse pair are the same
+// variable-event-queue instantiation, the fine pair the same typed event queue.
+//
+// Both null tripwires are the console's and both are NON-gating: it fires and falls
+// through into the transfer.
+//
+// The coarse source DERIVES from the shared variable-event-queue instantiation
+// (InCoarseQueryQueue<16384> adds only enqueue helpers), so it is bound to the base
+// reference explicitly rather than deduced through the derived type -- the same
+// binding the landed BridgeRaceCarEntityInfoToOutput_PrePhysics needs.
+// ---------------------------------------------------------------------------
+void WorldModule::BridgeRaceCarModuleToSceneModule_PostScene(
+    CgsSceneManager::SceneManagerIO::InputBuffer_Query* lpSceneQueryInput,
+    const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PostScene* lpRaceCarOutputBuffer_PostScene)
+{
+    CGS_ASSERT_AT(lpSceneQueryInput != 0, "lpSceneModuleInputBuffer != NULL", __FILE__, 123);                    // :123
+    CGS_ASSERT_AT(lpRaceCarOutputBuffer_PostScene != 0, "lpRaceCarOutputBuffer_PostScene != NULL", __FILE__, 124); // :124
+
+    const CgsModule::VariableEventQueue<16384, 16>& lrCoarseSource =
+        *lpRaceCarOutputBuffer_PostScene->GetSceneCoarseQueryQueue();
+    lpSceneQueryInput->GetCoarseQueryQueue()->Append(lrCoarseSource);
+
+    lpSceneQueryInput->GetFineLineTestQueue()->Append(
+        *lpRaceCarOutputBuffer_PostScene->GetSceneFineLineTestQueue());
+}
+
+// ---------------------------------------------------------------------------
+// WorldModule::BridgeTrafficModuleToSceneModule_PostScene
+//
+// The traffic module's half of the same staging, coarse queue only: its post-scene
+// output buffer carries no fine line-test queue, so there is one merge and one
+// tripwire. The console asserts the DESTINATION only -- there is no compare on the
+// traffic output buffer at all, and the assert that is there is non-gating.
+// ---------------------------------------------------------------------------
+void WorldModule::BridgeTrafficModuleToSceneModule_PostScene(
+    CgsSceneManager::SceneManagerIO::InputBuffer_Query* lpSceneQueryInput,
+    const BrnTraffic::BrnTrafficIO::OutputBuffer_PostScene* lpTrafficOutputBuffer_PostScene)
+{
+    CGS_ASSERT_AT(lpSceneQueryInput != 0, "lpSceneModuleInputBuffer != NULL", __FILE__, 144);   // :144
+
+    const CgsModule::VariableEventQueue<16384, 16>& lrCoarseSource =
+        *lpTrafficOutputBuffer_PostScene->GetSceneCoarseQueryQueue();
+
+    lpSceneQueryInput->GetCoarseQueryQueue()->Append(lrCoarseSource);
+}

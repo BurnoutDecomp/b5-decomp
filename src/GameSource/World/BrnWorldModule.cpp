@@ -51,9 +51,10 @@
 
 // The global runtime shader-constant register (X360 symbol mShaderConstantTable;
 // same extern as the world-entity TU -- the defining home lands with the shader TU).
-static const char KAC_ARTIST_ASSERT_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
-    "../World/Bridges/WorldBridgeEntityModulesToEntityModules.cpp";
+
+// The unity path ARTIST bakes into this file's own asserts (0x820CAA80); the line of each is the
+// original BrnWorldModule.cpp line, read from the `li r5` before its FireAssert.
+#define CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/BrnWorldModule.cpp"
 
 namespace CgsGraphics { extern ShaderConstantTable mShaderConstantTable; }
 
@@ -148,7 +149,7 @@ static void ScaleIrradiance( Matrix44& lrIrradiance, f32 lfScale )
     // ========================================================================
     bool WorldModule::LoadDistrictMap( BrnWorldIO::UpdateOutputBuffer* lpOutput )
     {
-        CGS_ASSERT(lpOutput, "lpOutput");
+        CGS_ASSERT_AT(lpOutput, "lpOutput", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 2202);
 
         lpOutput->LockForWrite();
 
@@ -294,7 +295,7 @@ static void ScaleIrradiance( Matrix44& lrIrradiance, f32 lfScale )
 
             default:
             {
-                CGS_FAIL("Unknown meDistrictMapLoadStage");
+                CGS_FAIL_AT("Unknown meDistrictMapLoadStage", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 2274);
                 lpOutput->UnlockForWrite();
                 return false;
             }
@@ -350,21 +351,21 @@ WorldModule::Construct( const BrnGame::BrnCpuMonitors& lrCpuMonitors )
 
         miSceneManagerUpdatePM = PerfMonCpu::AddMonitor(
             "Scene manager update", static_cast<PerfMonCpuPage>( 4 ), false, 10.0f, true );
-        CGS_ASSERT( miSceneManagerUpdatePM >= 0, "miSceneManagerUpdatePM >= 0" );
+        CGS_ASSERT_AT( miSceneManagerUpdatePM >= 0, "miSceneManagerUpdatePM >= 0", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 196);
 
         miSceneManagerQueryPM = PerfMonCpu::AddMonitor(
             "Scene manager queries", static_cast<PerfMonCpuPage>( 4 ), false, 10.0f, true );
-        CGS_ASSERT( miSceneManagerQueryPM >= 0, "miSceneManagerQueryPM >= 0" );
+        CGS_ASSERT_AT( miSceneManagerQueryPM >= 0, "miSceneManagerQueryPM >= 0", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 198);
 
         miSceneManagerFrustumPM = -1;
 
         miCrashModuleUpdatePM = PerfMonCpu::AddMonitor(
             "Crash module update", static_cast<PerfMonCpuPage>( 4 ), false, 10.0f, true );
-        CGS_ASSERT( miCrashModuleUpdatePM >= 0, "miCrashModuleUpdatePM >= 0" );
+        CGS_ASSERT_AT( miCrashModuleUpdatePM >= 0, "miCrashModuleUpdatePM >= 0", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 202);
 
         miAIModuleUpdatePM = PerfMonCpu::AddMonitor(
             "AI module update", static_cast<PerfMonCpuPage>( 4 ), false, 10.0f, true );
-        CGS_ASSERT( miAIModuleUpdatePM >= 0, "miAIModuleUpdatePM >= 0" );
+        CGS_ASSERT_AT( miAIModuleUpdatePM >= 0, "miAIModuleUpdatePM >= 0", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 205);
 
         miPhysicsSummaryPM = PerfMonCpu::AddMonitor(
             "Total Physics", static_cast<PerfMonCpuPage>( 6 ), false, 20.0f, true );
@@ -398,7 +399,7 @@ WorldModule::Construct( const BrnGame::BrnCpuMonitors& lrCpuMonitors )
 
         miWorldModuleDataDumpPM = PerfMonCpu::AddMonitor(
             "File systemd dump update", static_cast<PerfMonCpuPage>( 4 ), false, 10.0f, true );
-        CGS_ASSERT( miWorldModuleDataDumpPM >= 0, "miWorldModuleDataDumpPM >= 0" );
+        CGS_ASSERT_AT( miWorldModuleDataDumpPM >= 0, "miWorldModuleDataDumpPM >= 0", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 225);
 
         miRaceCarSceneModuleQueriesTrace = 0;
         miTrafficSceneModuleQueriesTrace = 0;
@@ -546,9 +547,9 @@ WorldModule::UpdatePhysicsNetworkCatchup(
     const BrnPhysics::PhysicsModuleIO::OutputBuffer* lpPhysicsModuleOutputBuffer,
     BrnUpdateSet lUpdateSet )
 {
-    CGS_ASSERT( lpInputBufferStack != 0, "lpInputBufferStack != NULL" );   // X360 cpp:2305
-    CGS_ASSERT( lpOutputBufferStack != 0, "lpOutputBufferStack != NULL" ); // X360 cpp:2306
-    CGS_ASSERT_AT(lpPhysicsModuleOutputBuffer != 0, "lpPhysicsModuleOutputBuffer != NULL", __FILE__, 2307); // :2307
+    CGS_ASSERT_AT( lpInputBufferStack != 0, "lpInputBufferStack != NULL", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 2305 );     // :2305
+    CGS_ASSERT_AT( lpOutputBufferStack != 0, "lpOutputBufferStack != NULL", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 2306 );   // :2306
+    CGS_ASSERT_AT( lpPhysicsModuleOutputBuffer != 0, "lpPhysicsModuleOutputBuffer != NULL", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 2307 ); // :2307
 
     // X360: PhysicsModule::UpdateNetworkCatchup(this + 1561376, a4, a6) -- the
     // physics INPUT buffer and the frame update set (the output buffer is only
@@ -571,7 +572,7 @@ bool
 WorldModule::LoadAttribSysVault( BrnWorldIO::UpdateOutputBuffer* lpOutput )
 {
     lpOutput->LockForWrite();
-    CGS_ASSERT( lpOutput, "lpOutput" );
+    CGS_ASSERT_AT( lpOutput, "lpOutput", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 2110);
 
     switch ( meVaultResourceStage )
     {
@@ -740,15 +741,15 @@ WorldModule::Prepare( CgsModule::IOBufferStack* lpInputBufferStack,
 
             rw::IResourceAllocator* lpSceneAllocator =
                 lpAllocatorList->GetRWLinearResourceAllocator( 49 );
-            CGS_ASSERT( lpSceneAllocator, "lpSceneAllocator" );
+            CGS_ASSERT_AT( lpSceneAllocator, "lpSceneAllocator", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 415);
 
             rw::IResourceAllocator* lpPhysicsAllocator =
                 lpAllocatorList->GetRWLinearResourceAllocator( 23 );
-            CGS_ASSERT( lpPhysicsAllocator, "lpPhysicsAllocator" );
+            CGS_ASSERT_AT( lpPhysicsAllocator, "lpPhysicsAllocator", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 420);
 
             CgsMemory::LinearMalloc* lpTriangleCollisionAllocator =
                 lpAllocatorList->GetLinearAllocator( 61 );
-            CGS_ASSERT( lpTriangleCollisionAllocator, "lpTriangleCollisionAllocator" );
+            CGS_ASSERT_AT( lpTriangleCollisionAllocator, "lpTriangleCollisionAllocator", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 424);
 
             if ( !mSceneModule.Prepare( &lParams, lpSceneAllocator, lpPhysicsAllocator,
                                         lpTriangleCollisionAllocator ) )
@@ -952,7 +953,7 @@ WorldModule::Prepare( CgsModule::IOBufferStack* lpInputBufferStack,
 
             rw::IResourceAllocator* lpPhysicsAllocator =
                 lpAllocatorList->GetRWLinearResourceAllocator( 23 );
-            CGS_ASSERT( lpPhysicsAllocator, "lpPhysicsAllocator" );
+            CGS_ASSERT_AT( lpPhysicsAllocator, "lpPhysicsAllocator", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 705);
 
             PropEntityIO::OutputBuffer_Prepare* lpPropOutput = 0;
             lpOutputBufferStack->CreateIOBuffer( &lpPropOutput, "Prop" );
@@ -1029,7 +1030,7 @@ WorldModule::Prepare( CgsModule::IOBufferStack* lpInputBufferStack,
 
             BrnAI::AIModuleIO::OutputBuffer* lpAIOutput = 0;
             lpOutputBufferStack->CreateIOBuffer( &lpAIOutput, "AI" );
-            CGS_ASSERT( lpAIOutput, "lpAIOutputBuffer" );
+            CGS_ASSERT_AT( lpAIOutput, "lpAIOutputBuffer", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 801);
 
             if ( !mAIModule.Prepare( lpAllocatorList, lpAIOutput ) )
             {
@@ -1101,7 +1102,7 @@ WorldModule::Prepare( CgsModule::IOBufferStack* lpInputBufferStack,
 
         default:
         {
-            CGS_ASSERT( false, "0" );
+            CGS_ASSERT_AT( false, "0", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 876);
         }
         break;
     }
@@ -1359,7 +1360,7 @@ WorldModule::HandleGameActions(
     (void)lpUnusedB;
 
     const BrnWorldIO::GameActionQueue* lpInQueue = lpWorldInput->GetGameActionQueue();
-    CGS_ASSERT( lpInQueue, "lpInQueue" );
+    CGS_ASSERT_AT( lpInQueue, "lpInQueue", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 4087);
 
     const CgsModule::Event* lpEventData = 0;
     s32 liEventSize = 0;
@@ -1375,8 +1376,8 @@ WorldModule::HandleGameActions(
         {
             case 7:   // set the player car's control mode
             {
-                CGS_ASSERT( meLocalPlayerActiveRaceCarIndex != -1,
-                    "Unable to set the player car under AI control, as we don't know who they are yet" );
+                CGS_ASSERT_AT( meLocalPlayerActiveRaceCarIndex != -1,
+                    "Unable to set the player car under AI control, as we don't know who they are yet", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 4104);
                 // ARTIST827C4640..4650 continues after the original non-gating assert.
                 maeCarControls[ meLocalPlayerActiveRaceCarIndex ] = lpiPayload[ 0 ];
                 break;
@@ -1517,20 +1518,20 @@ WorldModule::EntityModulePrePhysicsUpdate(
     (void)lpWorldInputBuffer_PrePhysics;
     (void)lpWorldOutputBuffer_PrePhysics;
 
-    CGS_ASSERT( lpInputBufferStack != 0, "lpInputBufferStack != NULL" );
-    CGS_ASSERT( lpOutputBufferStack != 0, "lpOutputBufferStack != NULL" );
-    CGS_ASSERT( lpTriggerModuleInputBuffer_PrePhysics != 0, "lpTriggerModuleInputBuffer_PrePhysics" );
-    CGS_ASSERT( lpTriggerModuleOutputBuffer_PrePhysics != 0, "lpTriggerModuleOutputBuffer_PrePhysics" );
-    CGS_ASSERT( lpSceneContactsFromWorld != 0, "lpSceneContactsFromWorld" );
-    CGS_ASSERT( lpTrafficInputBuffer_PrePhysics != 0, "lpTrafficInputBuffer_PrePhysics" );
-    CGS_ASSERT( lpTrafficOutputBuffer_PrePhysics != 0, "lpTrafficOutputBuffer_PrePhysics" );
-    CGS_ASSERT( lpTrafficOutputBuffer_PostScene != 0, "lpTrafficOutputBuffer_PostScene" );
-    CGS_ASSERT( lpRaceCarInputBuffer_PrePhysics != 0, "lpRaceCarInputBuffer_PrePhysics" );
-    CGS_ASSERT( lpRaceCarOutputBuffer_PrePhysics != 0, "lpRaceCarOutputBuffer_PrePhysics" );
-    CGS_ASSERT( lpPropInputBuffer_PrePhysics != 0, "lpPropInputBuffer_PrePhysics" );
-    CGS_ASSERT( lpPropOutputBuffer_PrePhysics != 0, "lpPropOutputBuffer_PrePhysics" );
-    CGS_ASSERT( lpWorldInputBuffer_PrePhysics != 0, "lpWorldInputBuffer_PrePhysics" );
-    CGS_ASSERT( lpWorldOutputBuffer_PrePhysics != 0, "lpWorldOutputBuffer_PrePhysics" );
+    CGS_ASSERT_AT( lpInputBufferStack != 0, "lpInputBufferStack != NULL", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3883);
+    CGS_ASSERT_AT( lpOutputBufferStack != 0, "lpOutputBufferStack != NULL", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3884);
+    CGS_ASSERT_AT( lpTriggerModuleInputBuffer_PrePhysics != 0, "lpTriggerModuleInputBuffer_PrePhysics", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3885);
+    CGS_ASSERT_AT( lpTriggerModuleOutputBuffer_PrePhysics != 0, "lpTriggerModuleOutputBuffer_PrePhysics", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3886);
+    CGS_ASSERT_AT( lpSceneContactsFromWorld != 0, "lpSceneContactsFromWorld", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3887);
+    CGS_ASSERT_AT( lpTrafficInputBuffer_PrePhysics != 0, "lpTrafficInputBuffer_PrePhysics", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3888);
+    CGS_ASSERT_AT( lpTrafficOutputBuffer_PrePhysics != 0, "lpTrafficOutputBuffer_PrePhysics", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3889);
+    CGS_ASSERT_AT( lpTrafficOutputBuffer_PostScene != 0, "lpTrafficOutputBuffer_PostScene", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3890);
+    CGS_ASSERT_AT( lpRaceCarInputBuffer_PrePhysics != 0, "lpRaceCarInputBuffer_PrePhysics", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3891);
+    CGS_ASSERT_AT( lpRaceCarOutputBuffer_PrePhysics != 0, "lpRaceCarOutputBuffer_PrePhysics", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3892);
+    CGS_ASSERT_AT( lpPropInputBuffer_PrePhysics != 0, "lpPropInputBuffer_PrePhysics", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3893);
+    CGS_ASSERT_AT( lpPropOutputBuffer_PrePhysics != 0, "lpPropOutputBuffer_PrePhysics", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3894);
+    CGS_ASSERT_AT( lpWorldInputBuffer_PrePhysics != 0, "lpWorldInputBuffer_PrePhysics", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3895);
+    CGS_ASSERT_AT( lpWorldOutputBuffer_PrePhysics != 0, "lpWorldOutputBuffer_PrePhysics", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3896);
 
     using namespace CgsDev;
 
@@ -1642,8 +1643,8 @@ WorldModule::EntityModulePostSceneUpdate(
     PropEntityIO::OutputBuffer_PostScene* lpPropOutputBuffer_PostScene,
     BrnUpdateSet lUpdateSet )
 {
-    CGS_ASSERT( lpInputBufferStack != 0, "lpInputBufferStack != NULL" );
-    CGS_ASSERT( lpOutputBufferStack != 0, "lpOutputBufferStack != NULL" );
+    CGS_ASSERT_AT( lpInputBufferStack != 0, "lpInputBufferStack != NULL", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3678);
+    CGS_ASSERT_AT( lpOutputBufferStack != 0, "lpOutputBufferStack != NULL", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3679);
 
     using namespace CgsDev;
 
@@ -1978,7 +1979,7 @@ WorldModule::EntityModulePostPhysicsUpdate(
     WorldEntityIO::OutputBuffer_PostPhysics* lpWorldOutputBuffer_PostPhysics,
     BrnUpdateSet lUpdateSet )
 {
-    CGS_ASSERT( lpPhysicsModuleOutputBuffer != 0, "lpPhysicsModuleOutputBuffer != NULL" );
+    CGS_ASSERT_AT( lpPhysicsModuleOutputBuffer != 0, "lpPhysicsModuleOutputBuffer != NULL", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3992 ); // :3992
 
     using namespace CgsDev;
 
@@ -2031,7 +2032,8 @@ WorldModule::EntityModulePostPhysicsUpdate(
     PerfMonCpu::StopMonitor( miPhysicsPropBridgePM );
 
     PerfMonCpu::StartMonitor( miPhysicsPropPostPhysicsUpdatePM );
-    // X360 (*(vtbl(mPropEntityModule) + 80)) -- devirtualised.
+    // ARTIST 0x827D4108: lwz r11, 0x50(vtable) / bctrl -- PostPhysicsUpdate is virtual in DWARF
+    // (BrnPropEntityModule.cpp:1701), and the XDK dispatches a member subobject's virtual call.
     mPropEntityModule.PostPhysicsUpdate( lpInputBufferStack, lpOutputBufferStack,
                                          lpPropInputBuffer_PostPhysics,
                                          lpPropOutputBuffer_PostPhysics, lUpdateSet );
@@ -2174,8 +2176,8 @@ WorldModule::Update( BrnUpdateSet lUpdateSet,
 
     PerfMonCpu::StartMonitor( mGlobalCpuMonitors.miUT_World );
 
-    CGS_ASSERT( lpInputBufferStack != 0, "lpInputBufferStack != NULL" );   // X360 cpp:1248
-    CGS_ASSERT( lpOutputBufferStack != 0, "lpOutputBufferStack != NULL" ); // X360 cpp:1249
+    CGS_ASSERT_AT( lpInputBufferStack != 0, "lpInputBufferStack != NULL", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 1248);   // X360 cpp:1248
+    CGS_ASSERT_AT( lpOutputBufferStack != 0, "lpOutputBufferStack != NULL", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 1249); // X360 cpp:1249
 
     // ---- the frame IO buffers ---------------------------------------------
     BrnPhysics::PhysicsModuleIO::InputBuffer*  lpPhysicsInput  = 0;
@@ -3575,8 +3577,8 @@ WorldModule::GenerateDispatchLists(
 {
     using namespace CgsDev;
 
-    CGS_ASSERT( lpInputBufferStack != 0, "lpInputBufferStack != NULL" );
-    CGS_ASSERT( lpOutputBufferStack != 0, "lpOutputBufferStack != NULL" );
+    CGS_ASSERT_AT( lpInputBufferStack != 0, "lpInputBufferStack != NULL", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 2939);
+    CGS_ASSERT_AT( lpOutputBufferStack != 0, "lpOutputBufferStack != NULL", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 2940);
 
     // Refresh the shader-LOD policy block (the broadcast splat of the near
     // distance -- ShaderLodInfo::Update()).
@@ -3606,8 +3608,8 @@ WorldModule::GenerateDispatchLists(
 
     BrnGame::DispatchThreadInputBuffer* lpDispatchThreadInputBuffer =
         lpDispatchInputBuffer->GetDispatchThreadInputBuffer();
-    CGS_ASSERT( lpDispatchThreadInputBuffer->IsWriteBuffer(),
-                "lpDispatchThreadInputBuffer->IsWriteBuffer()" );
+    CGS_ASSERT_AT( lpDispatchThreadInputBuffer->IsWriteBuffer(),
+                "lpDispatchThreadInputBuffer->IsWriteBuffer()", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 2984);
     lpDispatchThreadInputBuffer->LockForWrite();
 
     mLastCameraInput = *lpCameraInput;
@@ -3726,9 +3728,9 @@ WorldModule::GenerateDispatchLists(
     PerfMonCpu::StopMonitor( mGlobalCpuMonitors.miUT_FrustumTesting );
 
     PerfMonCpu::StartMonitor( mGlobalCpuMonitors.miUT_RenderMainScreen );
-    CGS_ASSERT( reinterpret_cast<const CgsSceneManager::SceneQueryId*>( lpFrustumTestResult )->mId
+    CGS_ASSERT_AT( reinterpret_cast<const CgsSceneManager::SceneQueryId*>( lpFrustumTestResult )->mId
                     == KA_FRUSTUM_QUERY_IDS[ 0 ].mId,
-                "lpFrustumTestResult->mQueryId == KA_FRUSTUM_QUERY_IDS[ FrustumQuery_MainView ]" );
+                "lpFrustumTestResult->mQueryId == KA_FRUSTUM_QUERY_IDS[ FrustumQuery_MainView ]", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3143);
 
     // ---- filter the main-view result by owner category ---------------------
     PerfMonCpu::StartMonitor( miFrustumTestFilterPM );
@@ -4615,403 +4617,3 @@ WorldModule::SetupShaderConstantsBeforeRendering( const rw::math::vpu::Matrix44&
 //  in favour of gBrnWorldShaderConstantsFrameBringUp.
 //  The other documented delta is IrradianceQuadricB row 3: the bring-up carried (0,0,0,0),
 //  the console writes (0,0,0,1). Nothing consumes that row.)
-
-
-
-// ============================================================================
-// FOLDED FROM BrnWorldModule_wG_Bridges_01.cpp (wave G) on 2026-09-15 by tools/work/fold_partfiles.py.
-// The partfile's own header follows verbatim (its address annotations are the
-// evidence trail); its bodies come after it.
-// ============================================================================
-// ===========================================================================
-// BrnWorldModule_wG_Bridges_01.cpp -- four WorldModule per-frame bridge seams:
-// each takes one module's output-buffer queue or interface and merges or latches
-// it into the next module's input buffer.
-//
-// Source getter first, then destination getter, then the merge -- both getters are
-// lock tripwires, so the order is observable. Null tripwires appear only where the
-// console body has one; two of the four have no compare at all.
-// FLAG: the console brackets two of these in a CPU perf monitor taken out of the
-// world-module context, which arrives here as an untyped pointer; the monitors are
-// not modelled, the standing disposition of every landed sibling in Bridges/.
-// ===========================================================================
-
-// ---------------------------------------------------------------------------
-// WorldModule::BridgeRaceCarModuleToTrafficModule_PrePhysics
-//
-// One latch: read the race car's pre-physics player-reset interface out of its own
-// output buffer (read-lock getter) and hand it to the traffic module's pre-physics
-// input buffer (write-lock setter, which copies it into its member seat).
-// No null tripwires: the console body has no compare and no assert, unlike its
-// three siblings.
-// ---------------------------------------------------------------------------
-void WorldModule::BridgeRaceCarModuleToTrafficModule_PrePhysics(
-    BrnTraffic::BrnTrafficIO::InputBuffer_PrePhysics* lpTrafficInputBuffer_PrePhysics,
-    const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PrePhysics* lpRaceCarOutputBuffer_PrePhysics)
-{
-    // Source getter (read-lock), then destination setter (write-lock) -- the console's order.
-    lpTrafficInputBuffer_PrePhysics->SetPlayerResetInterface(
-        lpRaceCarOutputBuffer_PrePhysics->GetPlayerResetInterface());
-}
-
-// ---------------------------------------------------------------------------
-// WorldModule::BridgeSceneQueryResultsToTriggerModule_PrePhysics
-//
-// The trigger module's half of the scene-query results fan-out: append the scene
-// manager's results ring into the trigger module's pre-physics scene-result queue.
-// Both are the same variable-event-queue instantiation, so the merge is the queue's
-// own Append. No null tripwires -- this body has no compare at all.
-// It is the inbound half of the round trip BridgeTriggerModuleToSceneModule_PostScene
-// below opens.
-// ---------------------------------------------------------------------------
-void WorldModule::BridgeSceneQueryResultsToTriggerModule_PrePhysics(
-    BrnWorld::TriggerEntityModuleIO::InputBuffer_PrePhysics* lpTriggerInputBuffer_PrePhysics,
-    const CgsSceneManager::SceneManagerIO::OutputBuffer* lpSceneQueryOutput)
-{
-    const CgsSceneManager::SceneManagerIO::OutputBuffer::SceneQueryResultsQueue* lpResults =
-        lpSceneQueryOutput->GetSceneQueryResultsQueue();
-
-    lpTriggerInputBuffer_PrePhysics->GetSceneResultQueue()->Append(*lpResults);
-}
-
-// ---------------------------------------------------------------------------
-// WorldModule::BridgeRaceCarEntityInfoToOutput_PrePhysics
-//
-// The race car's pre-physics game-event flush: append the race-car module's own
-// game-event queue into the world update-output buffer's game-event queue, which
-// the game-state module drains.
-// Both asserts are the console's and both are NON-gating -- it fires and falls
-// through into the transfer. The strings are verbatim ("lpOutputBuffer" carries no
-// "!= NULL" tail; not a typo).
-// The source queue DERIVES from the shared variable-event-queue instantiation while
-// the destination is a direct alias of it, so the source is bound to the base
-// reference explicitly rather than deduced through the derived type.
-// ---------------------------------------------------------------------------
-void WorldModule::BridgeRaceCarEntityInfoToOutput_PrePhysics(
-    BrnWorldIO::UpdateOutputBuffer* lpOutputBuffer,
-    const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PrePhysics* lpRaceCarOutput_PrePhysics)
-{
-    CGS_ASSERT(lpOutputBuffer != 0, "lpOutputBuffer");
-    CGS_ASSERT(lpRaceCarOutput_PrePhysics != 0, "lpRaceCarOutputBuffer_PrePhysics");
-
-    // Source getter (read-lock) first, destination getter (write-lock) second -- the
-    // console's order, and both are lock tripwires.
-    const CgsModule::VariableEventQueue<1536, 16>& lrSourceEvents =
-        *lpRaceCarOutput_PrePhysics->GetGameEventQueue();
-
-    lpOutputBuffer->GetGameEventQueue()->Append(lrSourceEvents);
-}
-
-// ---------------------------------------------------------------------------
-// WorldModule::BridgeTriggerModuleToSceneModule_PostScene
-//
-// The trigger module's post-scene query staging. The trigger module posts its
-// line queries into a VARIABLE event queue (heterogeneous, records tagged with a
-// type id); the scene manager wants them in its TYPED fine-line-test queue. So
-// this bridge cannot be a queue Append -- it walks the source record by record
-// and re-adds each one.
-//
-// The loop guard is the record POINTER, not the type id: a type id of 0 still
-// iterates, a null record ends the walk. Both asserts, and the "Invalid event type."
-// arm, are non-gating -- the walk continues either way.
-//
-// The record is reinterpreted rather than cast through a hierarchy: the variable
-// queue hands back a pointer into its own packed byte buffer and the scene-manager
-// query element is an unrelated type -- the sanctioned external-byte-stream case.
-// The literal 5 is the console's compare immediate, left a literal on purpose: it is
-// the record id the trigger producer stamps, and the scene manager's query-result
-// enumeration's 5 is a COUNT, so naming it after that would be invention.
-// ---------------------------------------------------------------------------
-void WorldModule::BridgeTriggerModuleToSceneModule_PostScene(
-    CgsSceneManager::SceneManagerIO::InputBuffer_Query* lpSceneQueryInput,
-    const BrnWorld::TriggerEntityModuleIO::OutputBuffer_PostScene* lpTriggerOutputBuffer_PostScene)
-{
-    CGS_ASSERT(lpSceneQueryInput != 0, "lpSceneModuleInputBuffer != NULL");
-    CGS_ASSERT(lpTriggerOutputBuffer_PostScene != 0, "lpTriggerOutput_PostScene != NULL");
-
-    const BrnWorld::TriggerEntityModuleIO::SceneFineQueryQueue* lpTriggerQueries =
-        lpTriggerOutputBuffer_PostScene->GetSceneFineQueryQueue();
-
-    const CgsModule::Event* lpEvent = 0;
-    s32                     liSize  = 0;
-
-    s32 liType = lpTriggerQueries->GetFirstEvent(&lpEvent, &liSize);
-    while (lpEvent != 0)
-    {
-        if (liType == 5)   // the trigger module's fine line-test record id
-        {
-            const CgsSceneManager::SceneManagerIO::InEventLineTestFine* lpQuery =
-                reinterpret_cast<const CgsSceneManager::SceneManagerIO::InEventLineTestFine*>(lpEvent);
-
-            lpSceneQueryInput->GetFineLineTestQueue()->AddEvent(*lpQuery);
-        }
-        else
-        {
-            // Non-gating on the console: it fires and then falls into the next step.
-            CGS_FAIL("Invalid event type.");
-        }
-
-        liType = lpTriggerQueries->GetNextEvent(lpEvent, &lpEvent, &liSize);
-    }
-}
-
-
-// ============================================================================
-// FOLDED FROM BrnWorldModule_wG_Bridges_02.cpp (wave G) on 2026-09-15 by tools/work/fold_partfiles.py.
-// The partfile's own header follows verbatim (its address annotations are the
-// evidence trail); its bodies come after it.
-// ============================================================================
-// ===========================================================================
-// BrnWorldModule_wG_Bridges_02.cpp -- two WorldModule per-frame output bridges:
-// the traffic module's pre-scene score-target list posted as a GUI event, and the
-// crash module's post-physics network interface + game events merged into the
-// update output buffer.
-//
-// Source getter first, then destination getter, then the transfer -- the getters
-// are lock tripwires, so the order is observable. Neither console body carries a
-// null compare or an assert.
-// FLAG: the console brackets the traffic bridge in a CPU perf monitor taken out of
-// the world-module context, which arrives here as an untyped pointer; the monitor is
-// not modelled, the standing disposition of every landed sibling in Bridges/.
-// ===========================================================================
-
-// ---------------------------------------------------------------------------
-// WorldModule::BridgeTrafficEntityInfoToOutput_PreScene
-//
-// Copy the traffic module's score-target array out of its pre-scene output buffer
-// (a bare-displacement read on the console, no lock check) into a local, then post
-// the local as one GUI traffic-car-info event on the update output buffer's GUI event
-// queue (write-lock getter). The event carries no header: the payload IS the array,
-// and the console's byte count is the array's size (656).
-// The record id 208 is the console's immediate; the same event type in the
-// bare-array form the GUI cache reads its score targets from.
-// ---------------------------------------------------------------------------
-void WorldModule::BridgeTrafficEntityInfoToOutput_PreScene(
-    BrnWorldIO::UpdateOutputBuffer* lpOutputBuffer,
-    const BrnTraffic::BrnTrafficIO::OutputBuffer_PreScene* lpTrafficOutput_PreScene)
-{
-    BrnTraffic::BrnTrafficIO::ScoringVehicleArray lScoreTargets =
-        *lpTrafficOutput_PreScene->GetPotentialScorees();
-
-    lpOutputBuffer->GetGuiEventQueue()->AddEvent(
-        reinterpret_cast<const CgsModule::Event*>(&lScoreTargets),
-        208,
-        static_cast<s32>(sizeof(lScoreTargets)));
-}
-
-// ---------------------------------------------------------------------------
-// WorldModule::BridgeCrashModuleToOutput
-//
-// Two transfers from the crash module's post-physics output buffer into the update
-// output buffer: latch the crash network output interface (the setter clears the
-// destination queue and appends the source's owned crashing-traffic updates), then
-// append the crash module's game-event queue into the world's.
-// ---------------------------------------------------------------------------
-void WorldModule::BridgeCrashModuleToOutput(
-    BrnWorldIO::UpdateOutputBuffer* lpOutputBuffer,
-    const BrnWorld::CrashIO::OutputBuffer_PostPhysics* lpCrashOutput_PostPhysics)
-{
-    // Source getter (read-lock) first, destination setter (write-lock) second.
-    const BrnWorld::CrashIO::NetworkOutputInterface* lpNetworkOutput =
-        lpCrashOutput_PostPhysics->GetNetworkOutputInterface();
-    lpOutputBuffer->SetCrashNetworkOutputInterface(lpNetworkOutput);
-
-    // Same order for the queue leg: source getter, then destination getter, then Append.
-    const BrnWorld::CrashIO::OutputBuffer_PostPhysics::GameEventQueue* lpSourceEvents =
-        lpCrashOutput_PostPhysics->GetGameEventQueue();
-    lpOutputBuffer->GetGameEventQueue()->Append(*lpSourceEvents);
-}
-
-
-// ============================================================================
-// FOLDED FROM BrnWorldModule_wG_Bridges_03.cpp (wave G) on 2026-09-15 by tools/work/fold_partfiles.py.
-// The partfile's own header follows verbatim (its address annotations are the
-// evidence trail); its bodies come after it.
-// ============================================================================
-// ===========================================================================
-// BrnWorldModule_wG_Bridges_03.cpp -- four WorldModule per-frame bridge seams: two
-// that stage a module's own query queues into the scene manager's query input buffer,
-// one that fans the scene manager's results back out to the traffic module's two
-// pre-physics input buffers, and one that posts the traffic module's removed-car list
-// to the GUI as a single update-output event.
-//
-// Source getter first, then destination getter, then the merge -- both getters are
-// lock tripwires, so the order is observable. Null tripwires appear only where the
-// console body has one.
-// FLAG: the console brackets these in CPU perf monitors taken out of the world-module
-// context, which arrives here as an untyped pointer; the monitors are not modelled,
-// the standing disposition of every landed sibling in Bridges/.
-// ===========================================================================
-
-// ---------------------------------------------------------------------------
-// WorldModule::BridgeRaceCarModuleToSceneModule_PostScene
-//
-// Two merges, in the console's order: the race car's coarse query queue into the
-// scene query input buffer's coarse queue, then its fine line-test queue into the
-// matching typed fine queue. Each leg is source getter (read-lock) then destination
-// getter (write-lock) then the queue's own Append -- the coarse pair are the same
-// variable-event-queue instantiation, the fine pair the same typed event queue.
-//
-// Both null tripwires are the console's and both are NON-gating: it fires and falls
-// through into the transfer.
-//
-// The coarse source DERIVES from the shared variable-event-queue instantiation
-// (InCoarseQueryQueue<16384> adds only enqueue helpers), so it is bound to the base
-// reference explicitly rather than deduced through the derived type -- the same
-// binding the landed BridgeRaceCarEntityInfoToOutput_PrePhysics needs.
-// ---------------------------------------------------------------------------
-void WorldModule::BridgeRaceCarModuleToSceneModule_PostScene(
-    CgsSceneManager::SceneManagerIO::InputBuffer_Query* lpSceneQueryInput,
-    const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PostScene* lpRaceCarOutputBuffer_PostScene)
-{
-    CGS_ASSERT_AT(lpSceneQueryInput != 0, "lpSceneModuleInputBuffer != NULL", __FILE__, 123);                    // :123
-    CGS_ASSERT_AT(lpRaceCarOutputBuffer_PostScene != 0, "lpRaceCarOutputBuffer_PostScene != NULL", __FILE__, 124); // :124
-
-    const CgsModule::VariableEventQueue<16384, 16>& lrCoarseSource =
-        *lpRaceCarOutputBuffer_PostScene->GetSceneCoarseQueryQueue();
-    lpSceneQueryInput->GetCoarseQueryQueue()->Append(lrCoarseSource);
-
-    lpSceneQueryInput->GetFineLineTestQueue()->Append(
-        *lpRaceCarOutputBuffer_PostScene->GetSceneFineLineTestQueue());
-}
-
-// ---------------------------------------------------------------------------
-// WorldModule::BridgeTrafficModuleToSceneModule_PostScene
-//
-// The traffic module's half of the same staging, coarse queue only: its post-scene
-// output buffer carries no fine line-test queue, so there is one merge and one
-// tripwire. The console asserts the DESTINATION only -- there is no compare on the
-// traffic output buffer at all, and the assert that is there is non-gating.
-// ---------------------------------------------------------------------------
-void WorldModule::BridgeTrafficModuleToSceneModule_PostScene(
-    CgsSceneManager::SceneManagerIO::InputBuffer_Query* lpSceneQueryInput,
-    const BrnTraffic::BrnTrafficIO::OutputBuffer_PostScene* lpTrafficOutputBuffer_PostScene)
-{
-    CGS_ASSERT_AT(lpSceneQueryInput != 0, "lpSceneModuleInputBuffer != NULL", __FILE__, 144);   // :144
-
-    const CgsModule::VariableEventQueue<16384, 16>& lrCoarseSource =
-        *lpTrafficOutputBuffer_PostScene->GetSceneCoarseQueryQueue();
-
-    lpSceneQueryInput->GetCoarseQueryQueue()->Append(lrCoarseSource);
-}
-
-// ---------------------------------------------------------------------------
-// WorldModule::BridgeSceneQueryResultsToTrafficModule_PrePhysics
-//
-// The traffic module's half of the scene-query results fan-out, and the only one of
-// the family with TWO destinations: the SAME results ring is appended onto the
-// traffic module's pre-physics scene-result queue and onto its post-physics one.
-// Both are the same variable-event-queue instantiation as the source, so each merge
-// is the queue's own Append. The source getter runs again for the second leg -- it is
-// a read-lock tripwire, so the repeat is observable and kept.
-//
-// Only the SOURCE has a null tripwire on the console (and it is non-gating); neither
-// destination is compared.
-//
-// Parameters and statement order are DWARF's (_compile/BrnWorldBridgesUnity.cpp:9109: PrePhysics,
-// PostPhysics, lpSceneModuleOutputBuffer; the pre-physics queue first, as ARTIST 0x827ABBA0 calls it).
-// ---------------------------------------------------------------------------
-void WorldModule::BridgeSceneQueryResultsToTrafficModule_PrePhysics(
-    BrnTraffic::BrnTrafficIO::InputBuffer_PrePhysics* lpTrafficInputBuffer_PrePhysics,
-    BrnTraffic::BrnTrafficIO::InputBuffer_PostPhysics* lpTrafficInputBuffer_PostPhysics,
-    const CgsSceneManager::SceneManagerIO::OutputBuffer* lpSceneModuleOutputBuffer)
-{
-    CGS_ASSERT_AT(lpSceneModuleOutputBuffer != 0, "lpSceneModuleOutputBuffer != NULL", __FILE__, 119);   // :119
-
-    lpTrafficInputBuffer_PrePhysics->GetSceneResultQueue()->Append(
-        *lpSceneModuleOutputBuffer->GetSceneQueryResultsQueue());
-
-    lpTrafficInputBuffer_PostPhysics->GetSceneResultQueue()->Append(
-        *lpSceneModuleOutputBuffer->GetSceneQueryResultsQueue());
-}
-
-// ---------------------------------------------------------------------------
-// WorldModule::BridgeTrafficCarEntityInfoToOutput_PrePhysics
-//
-// The only bridge in this TU that BUILDS a record instead of merging a queue: it
-// walks the traffic module's remove-crashed-traffic request queue, pulls the 14-bit
-// entity index out of each request's volume-instance handle, and posts the whole
-// list to the GUI as one event on the world update-output buffer's GUI event queue.
-//
-// The whole body is gated on the pre-physics output buffer's showtime flag -- when it
-// is clear nothing is read and nothing is posted (this IS a gate, unlike the asserts).
-//
-// Both null tripwires are the console's and both are NON-gating; the strings are
-// verbatim ("lpOutputBuffer" carries no "!= NULL" tail, as on its pre-physics sibling).
-//
-// The record is an Array<short,25> by its own byte image: the console Clears the count
-// word, Appends one short per request through Array<short,25>::Append, and passes 56 --
-// sizeof(Array<short,25>) -- as the event size. The record id 209 is the console's
-// immediate, kept a literal exactly as its 208 sibling
-// (BridgeTrafficEntityInfoToOutput_PreScene) keeps its own.
-//
-// The loop re-reads the queue length each iteration, as the console does; the guard is
-// a separate ">0" test before the first pass (a do/while walk under an if).
-// ---------------------------------------------------------------------------
-void WorldModule::BridgeTrafficCarEntityInfoToOutput_PrePhysics(
-    BrnWorldIO::UpdateOutputBuffer* lpOutputBuffer,
-    const BrnTraffic::BrnTrafficIO::OutputBuffer_PrePhysics* lpTrafficOutput_PrePhysics)
-{
-    CGS_ASSERT_AT(lpOutputBuffer != 0, "lpOutputBuffer", __FILE__, 355);                              // :355
-    CGS_ASSERT_AT(lpTrafficOutput_PrePhysics != 0, "lpTrafficOutput_PrePhysics", __FILE__, 356);      // :356
-
-    if (!lpTrafficOutput_PrePhysics->GetPlayingShowtime())
-        return;
-
-    const BrnPhysics::Vehicle::VehicleInputInterface::RemoveTrafficEventQueue* lpRemoveRequests =
-        lpTrafficOutput_PrePhysics->GetVehicleInputInterface()->GetRemoveTrafficEvents();
-
-    CgsContainers::Array<short, 25> lCrashedCars;
-    CGS_STATIC_ASSERT((sizeof(lCrashedCars) == 56),
-                  "the GUI record's byte image must match the console's baked event size");
-    lCrashedCars.Clear();
-
-    if (lpRemoveRequests->GetLength() > 0)
-    {
-        s32 liIndex = 0;
-        do
-        {
-            const short lsEntityIndex = static_cast<short>(
-                lpRemoveRequests->GetEvent(liIndex).mVolumeInstanceID.GetEntityIDEntityIndex());
-            lCrashedCars.Append(lsEntityIndex);
-            ++liIndex;
-        }
-        while (liIndex < lpRemoveRequests->GetLength());
-    }
-
-    lpOutputBuffer->GetGuiEventQueue()->AddEvent(
-        reinterpret_cast<const CgsModule::Event*>(&lCrashedCars),
-        209,
-        static_cast<s32>(sizeof(lCrashedCars)));
-}
-
-// ---------------------------------------------------------------------------
-// WorldModule::BridgeRaceCarModuleToTrafficModule_PostScene
-//
-// One publish: read the race car's post-scene race-car-to-traffic interface out of its
-// own output buffer (read-lock getter) and hand it to the traffic module's post-scene
-// input buffer (write-lock setter, which Clear+Appends the two rival queues onto its
-// member seat and copies the flag word and the showtime density scale).
-//
-// Both null tripwires are the console's and both are NON-gating; the strings are
-// verbatim (neither carries a "!= NULL" tail).
-// ---------------------------------------------------------------------------
-void WorldModule::BridgeRaceCarModuleToTrafficModule_PostScene(
-    BrnTraffic::BrnTrafficIO::InputBuffer_PostScene* lpTrafficInputBuffer_PostScene,
-    const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PostScene* lpRaceCarOutputBuffer_PostScene)
-{
-    CGS_ASSERT_AT(lpTrafficInputBuffer_PostScene != 0,
-        "lpTrafficInputBuffer_PostScene",
-            KAC_ARTIST_ASSERT_FILE, 61 /* ARTIST 0x827AD854 */);   // :61
-
-    CGS_ASSERT_AT(lpRaceCarOutputBuffer_PostScene != 0,
-        "lpRaceCarOutputBuffer_PostScene",
-            KAC_ARTIST_ASSERT_FILE, 62 /* ARTIST 0x827AD878 */); // :62
-
-
-    // Source getter (read-lock) first, destination setter (write-lock) second -- the
-    // console's order, and both are lock tripwires.
-    lpTrafficInputBuffer_PostScene->SetRaceCarToTrafficInterface(
-        lpRaceCarOutputBuffer_PostScene->GetRaceCarToTrafficInterface());
-}
-
