@@ -240,15 +240,9 @@ public:
 
 CGS_STATIC_ASSERT((sizeof(GuiEventRunFsm) == 24), "GuiEventRunFsm controller payload is 24 bytes");
 
-// Player-team identity carried on the X360 sat-nav icon payload. Bounds match the
-// X360 GetPlayerTeam guard (start == 0, count == 9). The canonical enum lives in the
-// GameState IO layer (GsmIO::EPlayerTeam); we reference the bounds by value here to
-// avoid pulling the GameState module into this GUI payload header.
-enum EPlayerTeam : s8
-{
-    E_PLAYER_TEAM_START = 0,
-    E_PLAYER_TEAM_COUNT = 9,
-};
+// SatNavIconInfo::GetPlayerTeam's assert text names the game-state IO enum ("lePlayerTeam >= GsmIO::E_PLAYER_TEAM_START",
+// ARTIST 0x820275CC): BrnGameState::GameStateModuleIO::EPlayerTeam, an int enum (BrnGameStateSharedIO.h, included above).
+// The icon payload's own copy of its bounds (an s8 enum) was a stand-in and is gone.
 
 // DWARF BrnGuiEventTypeDefs.h:618 (:123) -- one overhead road-sign score marker
 // (world position + owning entity index). Carried in Array<OverheadSignScore,32>
@@ -323,7 +317,7 @@ public:
         BrnWorld::ECounty   GetCounty() const;              // @ 0x823A6A20  reads mu8County  @0x24
         BrnWorld::EDistrict GetDistrict() const;            // @ 0x823A6AA8  reads mu8District @0x25
         EActiveRaceCarIndex GetActiveRaceCarIndex() const;  // @ 0x824B2EF8  reads mi8ActiveRaceCarIndex @0x26
-        EPlayerTeam         GetPlayerTeam() const;          // @ 0x824EB190  reads mi8PlayerTeam @0x27
+        BrnGameState::GameStateModuleIO::EPlayerTeam GetPlayerTeam() const;   // @ 0x824EB190  reads mi8PlayerTeam @0x27
 
         // ---- setters (DWARF :1710-1731) -- bodied 2026-08-25 (hud H3b tracking slice):
         // the 199 producer fills each icon through them; the county/district range
@@ -1333,13 +1327,10 @@ public:
     void Construct(const UpcomingRoadChangeAction* lpAction);
     void FindRoadRuler(ERoadSide side, const UpcomingRoadChangeAction* action, BrnStreetData::ScoreType type);
 
-    // @ 0x824F6170 (truncated export name "ConvertG") -- map a 3-valued game-state
-    // enum (0..2) to this event's road category id (0->0, 1->2, 2->1) with two
-    // non-fatal range guards. Static because the X360 body never reads `this`.
-    // Re-homed here 2026-08-25 from Events/BrnGuiEventRoadRuleUpcomingRoads.h, whose
-    // own local `GuiEventRoadRuleUpcomingRoads : CgsModule::Event` was an ODR fork of
-    // this struct (that header is retired).
-    static s32 ConvertGameStateToCategory(u32 luGameState);
+    // DWARF BrnGuiEventTypeDefs.h:1268 (private; the X360 export truncates the name to "ConvertG", @ 0x824F6170): map a
+    // game-state sign state (0..2) to this event's road state with two non-fatal range guards. A plain member: the
+    // callers pass `this` in r3 and the value in r4 (0x824F6180 `mr r31,r4`).
+    ERoadState ConvertGamestateEnumToGuiEnum(s32 liCastGamestateEnum);
 };
 
 // DWARF :1111 (PS3 GuiEvent<335>; X360 id 339). H2 (2026-08-25): full record, X360

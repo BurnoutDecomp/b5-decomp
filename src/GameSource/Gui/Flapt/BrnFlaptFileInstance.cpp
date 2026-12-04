@@ -44,7 +44,9 @@ namespace
 void FlaptFileInstance::Construct(const RGBA* lpAlternateTextColours,
                                   s32 liNumAlternateColours)
 {
-    CGS_ASSERT(lpAlternateTextColours != 0, "lpAlternateTextColours");
+    // ARTIST inlines this into FlaptManager::Construct 0x82472530: the assert there (0x82472610) bakes this file's
+    // path and line 50 (li r5,0x32).
+    CGS_ASSERT_AT(lpAlternateTextColours != 0, "lpAlternateTextColours", CGS_ARTIST_FILE, 50 /* ARTIST 0x82472618 */);
 
     mbIsActive = false;
     mpFile = skInvalidHandle;

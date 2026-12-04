@@ -174,9 +174,11 @@ void MapIconManager::AddTeamToNetworkRivals()
                        "lePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT");
 
             const s32 li8PlayerTeam = mpGuiCache->GetCurrentOnlinePlayerTeam(leActiveRaceCarIndex);
-            // X360 GsmIO::E_PLAYER_TEAM_START == 0, GsmIO::E_PLAYER_TEAM_COUNT == 9.
-            CGS_ASSERT(li8PlayerTeam >= E_PLAYER_TEAM_START, "lePlayerTeam >= GsmIO::E_PLAYER_TEAM_START");
-            CGS_ASSERT(li8PlayerTeam < E_PLAYER_TEAM_COUNT, "lePlayerTeam < GsmIO::E_PLAYER_TEAM_COUNT");
+            // X360 GsmIO::E_PLAYER_TEAM_START == 0 (E_PLAYER_TEAM_NONE here), GsmIO::E_PLAYER_TEAM_COUNT == 9.
+            CGS_ASSERT(li8PlayerTeam >= BrnGameState::GameStateModuleIO::E_PLAYER_TEAM_NONE,
+                       "lePlayerTeam >= GsmIO::E_PLAYER_TEAM_START");
+            CGS_ASSERT(li8PlayerTeam < BrnGameState::GameStateModuleIO::E_PLAYER_TEAM_COUNT,
+                       "lePlayerTeam < GsmIO::E_PLAYER_TEAM_COUNT");
 
             lrIcon.SetPlayerTeamByte(static_cast<s8>(li8PlayerTeam));
         }
@@ -844,18 +846,27 @@ int MapIconManager::IconDisplaySort(const void* lpA, const void* lpB)
     CGS_ASSERT_STREAM_AT(lpA != 0, "Invalid element pointer passed", CGS_ARTIST_FILE, 786);   // :786 (non-gating)
     CGS_ASSERT_STREAM_AT(lpB != 0, "Invalid element pointer passed", CGS_ARTIST_FILE, 787);   // :787 (non-gating)
 
-    const GuiEventUpdateSatNav::SatNavIconInfo* lpIconA =
+    // DWARF locals lpSatNavIconA / lpSatNavIconB (cpp:789 / :790). ARTIST reads every field through the range-checked
+    // accessors (GetIconType 0x823A6B30, GetPlayerTeam 0x824EB190), five GetIconType calls in all.
+    const GuiEventUpdateSatNav::SatNavIconInfo* lpSatNavIconA =
         static_cast<const GuiEventUpdateSatNav::SatNavIconInfo*>(lpA);
-    const GuiEventUpdateSatNav::SatNavIconInfo* lpIconB =
+    const GuiEventUpdateSatNav::SatNavIconInfo* lpSatNavIconB =
         static_cast<const GuiEventUpdateSatNav::SatNavIconInfo*>(lpB);
 
-    if (lpIconA->GetIconTypeByte() != lpIconB->GetIconTypeByte())
-        return (lpIconA->GetIconTypeByte() > lpIconB->GetIconTypeByte()) ? -1 : 1;
-
-    if (lpIconA->GetIconTypeByte() != GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_NETWORKRIVAL)
+    if (lpSatNavIconA->GetIconType() == lpSatNavIconB->GetIconType())
+    {
+        if (lpSatNavIconA->GetIconType() == GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_NETWORKRIVAL)
+        {
+            // 0x824F4634 `cmpwi 2 ; beq`: the blue team (2) sorts after the others.
+            if (lpSatNavIconA->GetPlayerTeam() == BrnGameState::GameStateModuleIO::E_PLAYER_TEAM_BLUE_TEAM)
+                return 1;
+            return -1;
+        }
         return 0;
-
-    return (lpIconA->GetPlayerTeamByte() == 2) ? 1 : -1;
+    }
+    if (lpSatNavIconA->GetIconType() > lpSatNavIconB->GetIconType())
+        return -1;
+    return 1;
 }
 
 // @ 0x82502940 -- the small-mode icon alpha by x/z-plane distance from the camera lane

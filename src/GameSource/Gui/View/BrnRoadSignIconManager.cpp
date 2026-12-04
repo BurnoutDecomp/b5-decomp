@@ -100,8 +100,10 @@ namespace
     // "RD_<road id>" is the sign's frame label for that road.
     void RoadSignIcon::DisplayRoad(ERoadIcon leIcon, bool lbShowPost)
     {
-        CGS_ASSERT(static_cast<u32>(leIcon) < static_cast<u32>(E_ROADICON_COUNT),
-                   "Unable to find a valid icon name");   // assert line 203
+        // ARTIST 0x82502A88 (DWARF h:242; the export carries no name): a signed range test (`cmpwi 0 ; blt`,
+        // `cmpwi 0x40 ; blt`) over a streamed plain message at line 203 (li r5,0xCB).
+        CGS_ASSERT_STREAM_AT(leIcon >= 0 && leIcon < E_ROADICON_COUNT,
+                   "Unable to find a valid icon name", CGS_ARTIST_FILE, 203);
 
         char lacRoadName[32];
         CgsCore::SPrintf(lacRoadName, sizeof(lacRoadName), "%s%s", mpRoadPrefix,
@@ -475,9 +477,9 @@ namespace
             CGS_ASSERT_AT(mapObjectController[liIndex] != 0,
                        "mapObjectController[liIndex]", CGS_ARTIST_FILE, 545);   // assert line 545
 
-            const char* lpcName = mIcons[liIndex].GetName();
-            mpGuiCache->AppendExpectedAptComponent(E_GUIFLOW_SCREEN, lpcName);
-            mpGuiCache->AppendExpectedControlledAptComponent(lpcName, mapObjectController[liIndex]);
+            // DWARF lists only liIndex (cpp:542): the name is read through the accessor at both calls.
+            mpGuiCache->AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mIcons[liIndex].GetName());
+            mpGuiCache->AppendExpectedControlledAptComponent(mIcons[liIndex].GetName(), mapObjectController[liIndex]);
         }
     }
 

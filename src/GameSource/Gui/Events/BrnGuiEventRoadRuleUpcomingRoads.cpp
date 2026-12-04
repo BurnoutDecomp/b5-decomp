@@ -1,7 +1,7 @@
 // BrnGuiEventRoadRuleUpcomingRoads.cpp -- the road-rule GUI event family TU.
 // Reconstructed from BURNOUT_X360_ARTIST.XEX.
 //
-//   BrnGui::GuiEventRoadRuleUpcomingRoads::ConvertG (truncated) @ 0x824F6170
+//   BrnGui::GuiEventRoadRuleUpcomingRoads::ConvertGamestateEnumToGuiEnum (export truncated to ConvertG) @ 0x824F6170
 //   BrnGui::GuiEventRoadRuleEnter::Construct()                  @ 0x824F60B8
 //   BrnGui::GuiEventRoadRuleUpcomingRoads::Construct()          @ 0x824F6108
 //
@@ -33,8 +33,8 @@
 #include "GameShared/GameClasses/Development/CgsStrStream.h"  // CgsDev::StrStream
 #include "SharedClasses/StreetData/BrnStreetData.h"           // KI_INVALID_ROAD_INDEX (dword_820A766C)
 
-// ARTIST's ConvertGameStateToCategory asserts report BrnGuiEventTypeDefs.cpp:513 / :539 (r4 = 0x82072800 in
-// 0x824F6170): the function's DWARF home is that file, not this one.
+// ARTIST's ConvertGamestateEnumToGuiEnum asserts report BrnGuiEventTypeDefs.cpp:513 / :539 (r4 = 0x82072800 in
+// 0x824F6170): the function's DWARF home is that file (cpp:506), not this one.
 #define CGS_ARTIST_FILE_BRNGUIEVENTTYPEDEFS_CPP "..\\..\\..\\GameSource\\Gui/BrnGuiEventTypeDefs.cpp"
 
 namespace BrnGui
@@ -82,32 +82,41 @@ void GuiEventRoadRuleUpcomingRoads::Construct()
     miCurrentRoadIndex = BrnStreetData::KI_INVALID_ROAD_INDEX;
 }
 
-// @ 0x824F6170
-s32 GuiEventRoadRuleUpcomingRoads::ConvertGameStateToCategory( u32 luGameState )
+// @ 0x824F6170 (DWARF BrnGuiEventTypeDefs.cpp:506; the `this` in r3 is unused, the value arrives in r4)
+// Maps the game action's sign state (UpcomingRoadChangeAction::ESignState, DWARF BrnGameActions.h:4829: GREEN 0, RED 1,
+// FLASHING 2; the tree's action keeps the three states as s32) to the GUI road state: GREEN -> NORMAL (0),
+// RED -> WRONG (2), FLASHING -> SUGGESTED (1). The two locals are DWARF's leGamestateEnum (:508) and leGuiEnum (:515).
+GuiEventRoadRuleUpcomingRoads::ERoadState
+GuiEventRoadRuleUpcomingRoads::ConvertGamestateEnumToGuiEnum( s32 liCastGamestateEnum )
 {
-    // ---- guard 1: post-cast range check (X360: signed<0 || >=3) ----
-    CGS_ASSERT_STREAM_AT( luGameState <= 2u,
-        "Invalid enum after cast - original value was " << static_cast<s32>( luGameState )
-        << ", cast to " << static_cast<s32>( luGameState ) << "\n",
+    const s32 leGamestateEnum = liCastGamestateEnum;
+    // ARTIST 0x824F6198 `cmpwi 0 ; blt`, `cmpwi 3 ; blt`: a signed range test, text built at :513.
+    CGS_ASSERT_STREAM_AT( leGamestateEnum >= 0 && leGamestateEnum < 3,
+        "Invalid enum after cast - original value was " << liCastGamestateEnum
+        << ", cast to " << leGamestateEnum << "\n",
         CGS_ARTIST_FILE_BRNGUIEVENTTYPEDEFS_CPP, 513 );
 
-    // ---- the X360 branch table (0->0, 1->2, 2->1) ----
-    switch ( luGameState )
+    // ARTIST returns GREEN (0x824F625C `blt`) and the failed default through the one `mr r3,r23` of the hoisted zero:
+    // both arms assign E_ROADSTATE_NORMAL.
+    ERoadState leGuiEnum;
+    switch ( leGamestateEnum )
     {
-        case 0u:
-            return 0;
-        case 1u:
-            return 2;
-        case 2u:
-            return 1;
+        case 0:
+            leGuiEnum = E_ROADSTATE_NORMAL;
+            break;
+        case 1:
+            leGuiEnum = E_ROADSTATE_WRONG;
+            break;
+        case 2:
+            leGuiEnum = E_ROADSTATE_SUGGESTED;
+            break;
         default:
+            CGS_FAIL_STREAM_AT( "Invalid gamestate enum (" << leGamestateEnum << ")\n",
+                CGS_ARTIST_FILE_BRNGUIEVENTTYPEDEFS_CPP, 539 );
+            leGuiEnum = E_ROADSTATE_NORMAL;
             break;
     }
-
-    // ---- guard 2: unreachable for valid input; the X360 default arm ----
-    CGS_FAIL_STREAM_AT( "Invalid gamestate enum (" << static_cast<s32>( luGameState ) << ")\n",
-        CGS_ARTIST_FILE_BRNGUIEVENTTYPEDEFS_CPP, 539 );
-    return 0;
+    return leGuiEnum;
 }
 
 } // namespace BrnGui
@@ -229,7 +238,7 @@ void GuiEventRoadRuleUpcomingRoads::Construct(const UpcomingRoadChangeAction* ac
         if (interstate) meRoadStates[i] = E_ROADSTATE_NORMAL;
         else
         {
-            meRoadStates[i] = static_cast<ERoadState>(ConvertGameStateToCategory(i == 0 ? action->miLeftRoadHighlightState : action->miRightRoadHighlightState));
+            meRoadStates[i] = ConvertGamestateEnumToGuiEnum(i == 0 ? action->miLeftRoadHighlightState : action->miRightRoadHighlightState);
             if (mRoadIds[i] != 0)
             {
                 FindRoadRuler(static_cast<ERoadSide>(i), action, BrnStreetData::E_SCORE_TYPE_TIME);
@@ -237,7 +246,7 @@ void GuiEventRoadRuleUpcomingRoads::Construct(const UpcomingRoadChangeAction* ac
             }
         }
     }
-    meCurrentSignState = static_cast<ERoadState>(ConvertGameStateToCategory(action->miCurrentRoadHighlightState));
+    meCurrentSignState = ConvertGamestateEnumToGuiEnum(action->miCurrentRoadHighlightState);
     maRoadEntrancePosition[0] = action->mJunctionPosition;
     maRoadEntrancePosition[1] = action->mSecondJunctionPosition;
     miCurrentRoadIndex = action->miCurrentRoadIndex;

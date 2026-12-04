@@ -261,12 +261,12 @@ void BaseOverlayState::GetCache()
     {
         if (liEventId == KI_EVENT_GUI_CACHE)
         {
-            // The payload's leading word is the GuiCache pointer. The X360 streams
-            // the message ("Invalid gui cached", cpp:367) and stores regardless
-            // (non-gating), exactly as here.
-            GuiCache* lpCache = *reinterpret_cast<GuiCache* const*>(lpEvent);
-            CGS_ASSERT_STREAM_AT(lpCache != NULL, "Invalid gui cached", CGS_ARTIST_FILE, 367);
-            mpGuiCache = lpCache;
+            // The cache event (id 64, DWARF GuiEventCache) carries the pointer; the X360 streams the message
+            // ("Invalid gui cached", cpp:367) and stores regardless (non-gating), reading mpCachePointer at
+            // both (ARTIST 0x824B2518 / 0x824B2578), so no local pointer.
+            const GuiEventCache* lpCacheEvent = reinterpret_cast<const GuiEventCache*>(lpEvent);
+            CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer != NULL, "Invalid gui cached", CGS_ARTIST_FILE, 367);
+            mpGuiCache = lpCacheEvent->mpCachePointer;
         }
 
         liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize);
@@ -372,7 +372,7 @@ void BaseOverlayState::SetupOverlayComponents(const char* lpcTransition)
     // but NON-gating (the X360 proceeds with the -- then unwritten -- refs on a miss),
     // so the out-refs are deliberately left uninitialised, exactly as the X360 stack
     // slots are.
-    BrnFlapt::MovieClipRef lHelpItem0;
+    BrnFlapt::MovieClipRef lHelpItem0;   // DWARF cpp:602 .. :604
     BrnFlapt::MovieClipRef lHelpItem1;
     BrnFlapt::MovieClipRef lIcon;
 
@@ -393,34 +393,31 @@ void BaseOverlayState::SetupOverlayComponents(const char* lpcTransition)
     mHelpItem2Component.Prepare(&lHelpItem1);
 
     // Bind the title/message text fields: find the named "_mc" wrapper, hide it, and
-    // pull the actual text field off its parent.
-    BrnFlapt::MovieClipRef lTextMovieClip;
-    if (lpTransitionMovieClipRef->TryFindChildComponentRecursively("Title_txt_mc", &lTextMovieClip))
-    {
-        lTextMovieClip.SetVisible(false);
-        BrnFlapt::MovieClipRef lParentMovieClip;
-        lParentMovieClip = lTextMovieClip.GetParent();
-
-        BrnFlapt::TextFieldRef lTextField;
-        mTitleTextField = lParentMovieClip.FindChildTextField("Title_txt");
-    }
-    else
+    // pull the actual text field off its parent. DWARF (unity CU dump) lists the two refs once for both bindings:
+    // lTextComponent (cpp:618) and lTextFieldParent (cpp:619), and no text-field temporary.
+    BrnFlapt::MovieClipRef lTextComponent;
+    BrnFlapt::MovieClipRef lTextFieldParent;
+    // ARTIST 0x824B1A54 / 0x824B1AD8 `bne` over the invalid arm: a missed find (the SetInvalid arm) is laid out first.
+    if (!lpTransitionMovieClipRef->TryFindChildComponentRecursively("Title_txt_mc", &lTextComponent))
     {
         mTitleTextField.SetInvalid();
     }
-
-    if (lpTransitionMovieClipRef->TryFindChildComponentRecursively("Main_txt_mc", &lTextMovieClip))
+    else
     {
-        lTextMovieClip.SetVisible(false);
-        BrnFlapt::MovieClipRef lParentMovieClip;
-        lParentMovieClip = lTextMovieClip.GetParent();
+        lTextComponent.SetVisible(false);
+        lTextFieldParent = lTextComponent.GetParent();
+        mTitleTextField = lTextFieldParent.FindChildTextField("Title_txt");
+    }
 
-        BrnFlapt::TextFieldRef lTextField;
-        mMessageTextField = lParentMovieClip.FindChildTextField("Main_txt");
+    if (!lpTransitionMovieClipRef->TryFindChildComponentRecursively("Main_txt_mc", &lTextComponent))
+    {
+        mMessageTextField.SetInvalid();
     }
     else
     {
-        mMessageTextField.SetInvalid();
+        lTextComponent.SetVisible(false);
+        lTextFieldParent = lTextComponent.GetParent();
+        mMessageTextField = lTextFieldParent.FindChildTextField("Main_txt");
     }
 }
 }

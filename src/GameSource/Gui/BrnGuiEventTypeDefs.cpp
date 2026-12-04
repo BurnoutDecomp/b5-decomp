@@ -192,12 +192,17 @@ EActiveRaceCarIndex GuiEventUpdateSatNav::SatNavIconInfo::GetActiveRaceCarIndex(
 
 // @ 0x824EB190 (IDA "GetPlay") — sign-extended byte; guards lePlayerTeam >= START(0)
 // and < GsmIO::E_PLAYER_TEAM_COUNT(9).
-EPlayerTeam GuiEventUpdateSatNav::SatNavIconInfo::GetPlayerTeam() const
+BrnGameState::GameStateModuleIO::EPlayerTeam GuiEventUpdateSatNav::SatNavIconInfo::GetPlayerTeam() const
 {
-    const s8 liPlayerTeam = mi8PlayerTeam;
-    CGS_ASSERT( liPlayerTeam >= E_PLAYER_TEAM_START, "lePlayerTeam >= GsmIO::E_PLAYER_TEAM_START" );
-    CGS_ASSERT( liPlayerTeam < E_PLAYER_TEAM_COUNT, "lePlayerTeam < GsmIO::E_PLAYER_TEAM_COUNT" );
-    return static_cast<EPlayerTeam>( liPlayerTeam );
+    using namespace BrnGameState::GameStateModuleIO;
+    // `lbz ; extsb r31`: one sign-extended register serves both tests and the return. The text says E_PLAYER_TEAM_START;
+    // the tree's enum spells that value (0) E_PLAYER_TEAM_NONE (DWARF BrnGameStateSharedIO.h:112 lists both).
+    const EPlayerTeam lePlayerTeam = static_cast<EPlayerTeam>( mi8PlayerTeam );
+    CGS_ASSERT_AT( lePlayerTeam >= E_PLAYER_TEAM_NONE, "lePlayerTeam >= GsmIO::E_PLAYER_TEAM_START",
+        KAC_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 1920 /* ARTIST 0x824EB1C4 */ );
+    CGS_ASSERT_AT( lePlayerTeam < E_PLAYER_TEAM_COUNT, "lePlayerTeam < GsmIO::E_PLAYER_TEAM_COUNT",
+        KAC_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 1921 /* ARTIST 0x824EB1E8 */ );
+    return lePlayerTeam;
 }
 
 // ARTIST 0x823A6B30 uses the SatNavIconInfo receiver and its signed type byte.

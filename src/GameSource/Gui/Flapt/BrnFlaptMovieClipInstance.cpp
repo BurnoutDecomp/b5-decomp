@@ -407,7 +407,9 @@ void MovieClipInstance::SetFrameTriggerCallback(FrameTriggerCallback lpCallback,
 void MovieClipInstance::SetSoundTriggerHandler(SoundTriggerCallback lpCallback,
                                                void* lpUserData)
 {
-    CGS_ASSERT(lpCallback != 0, "lpCallback");
+    // ARTIST inlines this into FlaptManager::SetSoundTriggerHandler 0x8246D6D0: the second assert there
+    // (0x8246D718, li r5,0x2B0) bakes this file's path and line 688.
+    CGS_ASSERT_AT(lpCallback != 0, "lpCallback", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 688);
     gpSoundTriggerCallback = lpCallback;
     gpSoundTriggerUserData = lpUserData;
 }

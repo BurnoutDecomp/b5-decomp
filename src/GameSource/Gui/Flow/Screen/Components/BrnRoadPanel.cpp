@@ -219,12 +219,15 @@ namespace BrnGui
     }
 
     // Inlined into CrashNavPanel::SetRoadPanelData @0x8243A9E4..0x8243AA14 ------------
-    void RoadPanel::SetRoadPanelData(const char* lpacRoadName, RoadPanelData& lrData)
+    void RoadPanel::SetRoadPanelData(const char* lpRoadName, const RoadPanelData& lPanelData)
     {
-        // Point the sign at the named road, post hidden.
-        mRoadSign.DisplayRoad(mRoadSign.FindRoadFromName(lpacRoadName), false);
+        // DWARF (unity CU dump) BrnRoadPanel.cpp:206 `ERoadIcon leIcon` and :207 `const bool lbShowPost`: point the
+        // sign at the named road, post hidden (ARTIST 0x8243A9FC loads the `false` before the sign pointer).
+        const ERoadIcon leIcon = mRoadSign.FindRoadFromName(lpRoadName);
+        const bool lbShowPost = false;
+        mRoadSign.DisplayRoad(leIcon, lbShowPost);
 
-        mRoadPanelData = lrData;   // the `memcpy 0x144` -- a pointer-free scalar record
+        mRoadPanelData = lPanelData;   // the `memcpy 0x144` -- a pointer-free scalar record
 
         UpdateVisibleScores();
     }

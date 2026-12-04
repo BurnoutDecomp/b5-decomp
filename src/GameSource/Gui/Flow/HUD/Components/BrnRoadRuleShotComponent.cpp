@@ -48,8 +48,9 @@ void RoadRuleShotComponent::Construct(const void* lpDEBUGName,
                                       const void* lpcParentName)
 {
     FlaptIconComponent::Construct(lpDEBUGName, lpStateInterface, lpcParentName);
-    mpcComponentState = 0;
+    // ARTIST 0x82424658 / 0x8242465C: the component state (+0x18) is stored before the frame-name pointer (+0x14).
     meComponentState  = E_COMPONENT_STATE_INVALID;
+    mpcComponentState = 0;
     mGamertagTextfield.SetInvalid();
     mRoadNameTextfield.SetInvalid();
     mRuleStateTextfield.SetInvalid();

@@ -29,6 +29,9 @@
 // ===================================================================================
 #include "GameSource/Gui/Flow/Screen/Components/BrnEventPanel.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnEventPanel.cpp"
+// ConvertLocalEventDefToProgressionEventDef is header-inline in DWARF (BrnEventPanel.h:247): its default arm's
+// assert bakes the header's path (ARTIST 0x82066D20) and line 336 (`li r5,0x150` at 0x824B3718).
+#define CGS_ARTIST_FILE_BRNEVENTPANEL_H "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnEventPanel.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                        // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"                   // CgsCore::SPrintf
 #include "GameShared/GameClasses/Core/CgsID.h"                            // CgsIDConvertToString
@@ -92,17 +95,9 @@ namespace BrnGui
     const char EventPanel::KAC_MODE_LOGO_NAME[13] = "modeLogo_cpt";
     const char EventPanel::KAC_CAR_ICON_NAME[12] = "carIcon_cpt";
 
-    // Named apt states the panel pushes on ITSELF (all through IconComponent::SetState).
-    static const char KAC_STATE_NONE[]              = "none";
-    static const char KAC_STATE_SEARCHING[]         = "Searching";
-    static const char KAC_STATE_SIMPLE[]            = "simple";
-    static const char KAC_STATE_DETAILED[]          = "detailed";
-    static const char KAC_STATE_TRANS_IN_NONE[]     = "transInNone";
-    static const char KAC_STATE_TRANS_IN_SIMPLE[]   = "transInSimple";
-    static const char KAC_STATE_TRANS_IN_DETAILED[] = "transInDetailed";
-    static const char KAC_STATE_TRANS_OUT_NONE[]    = "transOutNone";
-    static const char KAC_STATE_TRANS_OUT_SIMPLE[]  = "transOutSimple";
-    static const char KAC_STATE_TRANS_OUT_DETAILED[]= "transOutDetailed";
+    // The apt states the panel pushes on ITSELF (all through IconComponent::SetState) are plain string literals: DWARF
+    // lists no variable for them (it prints external-linkage variables only) and ARTIST addresses each pooled
+    // literal directly (`addi r4,r11,-0x43c`), where a file-scope array is reached off one symbol anchor.
 
     // Localisation keys SetEventData formats / looks up.
     static const char KAC_EVENT_NAME_KEY_FORMAT[]  = "EV_%06u";
@@ -231,7 +226,7 @@ namespace BrnGui
         {
             if (mbActive)
             {
-                SetState(KAC_STATE_NONE);
+                SetState("none");
             }
             return;
         }
@@ -241,7 +236,7 @@ namespace BrnGui
             // The map has no event highlighted yet -- park on the "searching" artwork.
             if (mbActive)
             {
-                SetState(KAC_STATE_SEARCHING);
+                SetState("Searching");
             }
             return;
         }
@@ -396,7 +391,7 @@ namespace BrnGui
         if (mbActive)
         {
             SetState(lpEventData->GetMode() == RaceEventData::E_MODE_BURNING_ROUTE
-                         ? KAC_STATE_DETAILED : KAC_STATE_SIMPLE);
+                         ? "detailed" : "simple");
         }
     }
 
@@ -519,7 +514,7 @@ namespace BrnGui
 
         if (muCurrentEventID == 0)
         {
-            SetState(KAC_STATE_NONE);
+            SetState("none");
             return;
         }
 
@@ -530,16 +525,16 @@ namespace BrnGui
         case E_EVENT_TYPE_STUNT_ATTACK:
         case E_EVENT_TYPE_SURVIVOR:
         case E_EVENT_TYPE_ALL:
-            SetState(KAC_STATE_SIMPLE);
+            SetState("simple");
             break;
 
         case E_EVENT_TYPE_BURNING_ROUTE:
-            SetState(KAC_STATE_DETAILED);
+            SetState("detailed");
             break;
 
         default:
-            // X360 streamed "Unknown type of event currently selected: Type " + mode + "\n".
-            CGS_FAIL_STREAM_AT("Unknown type of event currently selected: Type " << leGameMode << "\n", CGS_ARTIST_FILE, 612);   // cpp:612
+            // ARTIST 0x82417CF0 streams the member (`lwz r30,0x8ac(r30)` after the stream is built), as TransitionIn does.
+            CGS_FAIL_STREAM_AT("Unknown type of event currently selected: Type " << meCurrentGameMode << "\n", CGS_ARTIST_FILE, 612);   // cpp:612
             break;
         }
     }
@@ -549,7 +544,7 @@ namespace BrnGui
     {
         if (muCurrentEventID == 0)
         {
-            SetState(KAC_STATE_TRANS_IN_NONE);
+            SetState("transInNone");
             mbActive = true;
             return;
         }
@@ -561,11 +556,11 @@ namespace BrnGui
         case E_EVENT_TYPE_STUNT_ATTACK:
         case E_EVENT_TYPE_SURVIVOR:
         case E_EVENT_TYPE_ALL:
-            SetState(KAC_STATE_TRANS_IN_SIMPLE);
+            SetState("transInSimple");
             break;
 
         case E_EVENT_TYPE_BURNING_ROUTE:
-            SetState(KAC_STATE_TRANS_IN_DETAILED);
+            SetState("transInDetailed");
             break;
 
         default:
@@ -582,7 +577,7 @@ namespace BrnGui
     {
         if (muCurrentEventID == 0)
         {
-            SetState(KAC_STATE_TRANS_OUT_NONE);
+            SetState("transOutNone");
         }
         else
         {
@@ -593,11 +588,11 @@ namespace BrnGui
             case E_EVENT_TYPE_STUNT_ATTACK:
             case E_EVENT_TYPE_SURVIVOR:
             case E_EVENT_TYPE_ALL:
-                SetState(KAC_STATE_TRANS_OUT_SIMPLE);
+                SetState("transOutSimple");
                 break;
 
             case E_EVENT_TYPE_BURNING_ROUTE:
-                SetState(KAC_STATE_TRANS_OUT_DETAILED);
+                SetState("transOutDetailed");
                 break;
 
             default:
@@ -655,26 +650,29 @@ namespace BrnGui
 
 // @ 0x824B3600 -----------------------------------------------------------------------
     BrnProgression::RaceEventData::EModeType
-    EventPanel::ConvertLocalEventDefToProgressionEventDef(EventPanel::EEventType eLocalType)
+    EventPanel::ConvertLocalEventDefToProgressionEventDef(EventPanel::EEventType lpOurEnum)
     {
-        // Map the panel's local event-filter type onto a progression race-event mode. The
-        // mapping is identity for the five concrete modes; E_EVENT_TYPE_ALL (5) and any
-        // unknown value collapse to E_MODE_COUNT (X360 sets r27 = 6 at entry and returns it
-        // for both the case-5 arm and the default arm).
-        switch (eLocalType)
+        // Map the panel's local event-filter type onto a progression race-event mode. DWARF names the parameter
+        // lpOurEnum and the result leReturnEventType (BrnEventPanel.h:310, from the unity CU's dump); ARTIST sets
+        // r27 = 6 at entry (0x824B3610), the initial E_MODE_COUNT the default arm returns, and gives
+        // E_EVENT_TYPE_ALL its own `li r3,6` arm. The mapping is identity for the five concrete modes.
+        BrnProgression::RaceEventData::EModeType leReturnEventType = RaceEventData::E_MODE_COUNT;
+        switch (lpOurEnum)
         {
-            case E_EVENT_TYPE_RACE:          return RaceEventData::E_MODE_RACE;          // 0 -> 0
-            case E_EVENT_TYPE_ROAD_RAGE:     return RaceEventData::E_MODE_ROAD_RAGE;     // 1 -> 1
-            case E_EVENT_TYPE_STUNT_ATTACK:  return RaceEventData::E_MODE_STUNT_ATTACK;  // 2 -> 2
-            case E_EVENT_TYPE_SURVIVOR:      return RaceEventData::E_MODE_SURVIVOR;      // 3 -> 3
-            case E_EVENT_TYPE_BURNING_ROUTE: return RaceEventData::E_MODE_BURNING_ROUTE; // 4 -> 4
-            case E_EVENT_TYPE_ALL:           return RaceEventData::E_MODE_COUNT;         // 5 -> 6
+            case E_EVENT_TYPE_RACE:          leReturnEventType = RaceEventData::E_MODE_RACE;          break;   // 0 -> 0
+            case E_EVENT_TYPE_ROAD_RAGE:     leReturnEventType = RaceEventData::E_MODE_ROAD_RAGE;     break;   // 1 -> 1
+            case E_EVENT_TYPE_STUNT_ATTACK:  leReturnEventType = RaceEventData::E_MODE_STUNT_ATTACK;  break;   // 2 -> 2
+            case E_EVENT_TYPE_SURVIVOR:      leReturnEventType = RaceEventData::E_MODE_SURVIVOR;      break;   // 3 -> 3
+            case E_EVENT_TYPE_BURNING_ROUTE: leReturnEventType = RaceEventData::E_MODE_BURNING_ROUTE; break;   // 4 -> 4
+            case E_EVENT_TYPE_ALL:           leReturnEventType = RaceEventData::E_MODE_COUNT;         break;   // 5 -> 6
             default:
-                // X360 streamed "Unknown event type " + (int)eLocalType + "\n" into the assert
-                // message buffer; collapse to one CGS_ASSERT keeping only the rodata literal.
-                CGS_FAIL("Unknown event type ");
-                return RaceEventData::E_MODE_COUNT;   // r27 = 6
+                // ARTIST 0x824B3694..0x824B372C: "Unknown event type " << (int)lpOurEnum << "\n" (DWARF h:321's
+                // StrStream; the PS3 line drifts to 336 on the X360).
+                CGS_FAIL_STREAM_AT("Unknown event type " << static_cast<s32>(lpOurEnum) << "\n",
+                                   CGS_ARTIST_FILE_BRNEVENTPANEL_H, 336 /* ARTIST 0x824B3718 */);
+                break;
         }
+        return leReturnEventType;
     }
 
 }

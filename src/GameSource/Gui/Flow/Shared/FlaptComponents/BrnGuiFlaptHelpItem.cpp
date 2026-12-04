@@ -79,17 +79,17 @@ namespace BrnGui
     {
         BrnFlaptComponent::Prepare(lpMovieClipRef);
 
+        // The finds sit inside the asserts (ARTIST 0x824281B8 / 0x824281FC `cmplwi r11,1 ; beq`: `true == call`), whose
+        // baked lines are 93 / 94 (li r5,0x5D / 0x5E); a failed find does not stop the binding.
         BrnFlapt::MovieClipRef lLeftButtonMovieClipRef;
-        const bool lbFoundLeft = lpMovieClipRef->TryFindChildComponentRecursively(
-            KAC_ICONLEFT, &lLeftButtonMovieClipRef);
-        CGS_ASSERT(lbFoundLeft,
-                   "true == lpMovieClipRef->TryFindChildComponentRecursively( KAC_ICONLEFT, &lLeftButtonMovieClipRef )");
+        CGS_ASSERT_AT(true == lpMovieClipRef->TryFindChildComponentRecursively(KAC_ICONLEFT, &lLeftButtonMovieClipRef),
+                   "true == lpMovieClipRef->TryFindChildComponentRecursively( KAC_ICONLEFT, &lLeftButtonMovieClipRef )",
+                   CGS_ARTIST_FILE, 93);
 
         BrnFlapt::MovieClipRef lRightButtonMovieClipRef;
-        const bool lbFoundRight = lpMovieClipRef->TryFindChildComponentRecursively(
-            KAC_ICONRIGHT, &lRightButtonMovieClipRef);
-        CGS_ASSERT(lbFoundRight,
-                   "true == lpMovieClipRef->TryFindChildComponentRecursively( KAC_ICONRIGHT, &lRightButtonMovieClipRef )");
+        CGS_ASSERT_AT(true == lpMovieClipRef->TryFindChildComponentRecursively(KAC_ICONRIGHT, &lRightButtonMovieClipRef),
+                   "true == lpMovieClipRef->TryFindChildComponentRecursively( KAC_ICONRIGHT, &lRightButtonMovieClipRef )",
+                   CGS_ARTIST_FILE, 94);
 
         mIconLeft.BrnFlaptComponent::Prepare(&lLeftButtonMovieClipRef);
         mIconLeft.Setup();

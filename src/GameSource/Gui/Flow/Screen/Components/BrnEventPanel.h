@@ -129,7 +129,7 @@ namespace BrnGui
         // @0x824B3600 - map a local EEventType to the progression race-event mode.
         // Identity for the five concrete modes; E_EVENT_TYPE_ALL / unknown -> E_MODE_COUNT.
         BrnProgression::RaceEventData::EModeType
-        ConvertLocalEventDefToProgressionEventDef(EEventType eLocalType);
+        ConvertLocalEventDefToProgressionEventDef(EEventType lpOurEnum);
 
         // ADDITIVE GROW (main-menu wave G1). SetEventData's two "what target does the panel
         // show?" helpers, both DWARF members of this class and both bodied in this TU. They are

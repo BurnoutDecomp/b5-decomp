@@ -51,14 +51,15 @@ s32 ChallengeListComponent::GetChallengeStyle( CgsID lID ) const
 
     const s32 liIndex = lpList->GetChallengeIndex( lID );
 
+    // ARTIST 0x8248FB7C `blt` over the data call to `li r3,0`: the found arm is laid out first.
     const BrnResource::ChallengeListEntry* lpEntry;
-    if ( liIndex < 0 )
+    if ( liIndex >= 0 )
     {
-        lpEntry = 0;
+        lpEntry = lpList->GetChallengeData( liIndex );
     }
     else
     {
-        lpEntry = lpList->GetChallengeData( liIndex );
+        lpEntry = 0;
     }
 
     return static_cast<s32>( lpEntry->GetChallengeStyle() );

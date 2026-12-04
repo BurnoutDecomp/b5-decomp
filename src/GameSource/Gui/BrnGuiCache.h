@@ -249,6 +249,14 @@ namespace BrnGui
         // GuiCache::AppendExpectedAptComponent faces declared below.
         void AppendExpectedAptComponent(GuiFlow leFlow, u32 luComponentNameHash);
 
+        // SetExpectedAptComponentList @ 0x824ED748 (DWARF BrnGuiCache.cpp:723; locals lpComponentsToWatch :726,
+        // luIndex :735) -- install the caller's hash array as the flow layer's expected components. The layer must
+        // be empty (the second assert tells the caller to use AppendExpectedAptComponentList otherwise); the count is
+        // stored and the ids copied, and the loaded flags are not touched. GuiCache's face is an `addi r3,r3,8` tail
+        // call (0x824EE530).
+        void SetExpectedAptComponentList(GuiFlow leFlow, const u32* lauExpectedComponentIds,
+                                         u32 luNumExpectedComponents);
+
         // AppendExpectedAptComponentList @ 0x824ED920 -- ADD the caller's hash array to
         // whatever the flow layer is already waiting on (as opposed to
         // SetExpectedAptComponentList @0x824ED748, which REPLACES). Three console asserts,
@@ -681,7 +689,9 @@ namespace BrnGui
         s32 GetTrophyCarUnlockType() const;         // X360 @0x824B30C0 (meTrophyCarUnlockType, != NONE)
         CgsID GetTrophyCarID() const
         {
-            CGS_ASSERT(mTrophyCarID != static_cast<CgsID>(0), "kCGSID_NULL != mTrophyCarID");
+            // The inlined assert bakes the header's line 3371 (OfflineTrophyCarUnlock::SetupComponents 0x824B9BAC, li r5,0xD2B).
+            CGS_ASSERT_AT(mTrophyCarID != static_cast<CgsID>(0), "kCGSID_NULL != mTrophyCarID",
+                          CGS_ARTIST_BRNGUICACHE_H_FILE, 3371);
             return mTrophyCarID;
         }
         GuiEventSetRoadRuleScoreMode::ERoadPanelModes GetActiveRoadRuleScoringMode() const;   // DWARF h:1261; inline below (h:4210)

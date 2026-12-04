@@ -420,7 +420,13 @@ void CompletedGame::UpdateBurnoutLicensePresentation()
     {
         const f32 lfTimeRemaining = mfTimeRemaining - mpGuiCache->GetTimeStep();
         mfTimeRemaining = lfTimeRemaining;
-        if (lfTimeRemaining > 0.0f)
+        // ARTIST 0x824D1F48 `bgt` to the update arm: the finished arm (HideLicense) is laid out first.
+        if (lfTimeRemaining <= 0.0f)
+        {
+            mLicense.HideLicense();
+            meBurnoutSubstate = E_BURNOUT_PRESENTATION_CLEANUP;
+        }
+        else
         {
             mLicense.Update();
             if (!mbStartedUpgradeTransOut && mfTimeRemaining <= KF_BACKGROUND_HEADSTART)
@@ -429,11 +435,6 @@ void CompletedGame::UpdateBurnoutLicensePresentation()
                 mUpgradeStateAnimator.AddOutputAptViewState("apt_Transition",
                                                             "upgradeBurnoutOut", false);
             }
-        }
-        else
-        {
-            mLicense.HideLicense();
-            meBurnoutSubstate = E_BURNOUT_PRESENTATION_CLEANUP;
         }
         break;
     }
@@ -567,7 +568,13 @@ void CompletedGame::UpdateEliteLicensePresentation()
     {
         const f32 lfTimeRemaining = mfTimeRemaining - mpGuiCache->GetTimeStep();
         mfTimeRemaining = lfTimeRemaining;
-        if (lfTimeRemaining > 0.0f)
+        // ARTIST 0x824D23A8 `bgt` to the update arm: the finished arm is laid out first.
+        if (lfTimeRemaining <= 0.0f)
+        {
+            mLicense.HideLicense();
+            meEliteSubstate = E_ELITE_LICENSE_PRESENTATION_CLEANUP;
+        }
+        else
         {
             mLicense.Update();
             if (!mbStartedUpgradeTransOut && mfTimeRemaining <= KF_BACKGROUND_HEADSTART)
@@ -576,11 +583,6 @@ void CompletedGame::UpdateEliteLicensePresentation()
                 mUpgradeStateAnimator.AddOutputAptViewState("apt_Transition",
                                                             "upgradeEliteOut", false);
             }
-        }
-        else
-        {
-            mLicense.HideLicense();
-            meEliteSubstate = E_ELITE_LICENSE_PRESENTATION_CLEANUP;
         }
         break;
     }
@@ -718,7 +720,16 @@ void CompletedGame::UpdateOneHundredPercentPartOnePresentation()
     {
         const f32 lfTimeRemaining = mfTimeRemaining - mpGuiCache->GetTimeStep();
         mfTimeRemaining = lfTimeRemaining;
-        if (lfTimeRemaining > 0.0f)
+        // ARTIST 0x824D2834 `bgt` to the update arm: the finished arm is laid out first.
+        if (lfTimeRemaining <= 0.0f)
+        {
+            if (mLicense.IsVisible())
+            {
+                mLicense.HideLicense();
+            }
+            meFirstFinishedSubstate = E_FINISHED_FIRST_UPGRADE_PRESENTATION_CLEANUP;
+        }
+        else
         {
             mLicense.Update();
             if (!mbStartedUpgradeTransOut && mfTimeRemaining <= KF_BACKGROUND_HEADSTART)
@@ -727,14 +738,6 @@ void CompletedGame::UpdateOneHundredPercentPartOnePresentation()
                 mUpgradeStateAnimator.AddOutputAptViewState("apt_Transition",
                                                             "CompleteOut", false);
             }
-        }
-        else
-        {
-            if (mLicense.IsVisible())
-            {
-                mLicense.HideLicense();
-            }
-            meFirstFinishedSubstate = E_FINISHED_FIRST_UPGRADE_PRESENTATION_CLEANUP;
         }
         break;
     }

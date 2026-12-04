@@ -170,7 +170,7 @@ namespace BrnGui
         // CrashNavPanel::SetRoadPanelData @0x8243A9E4..0x8243AA14 (FindRoadFromName +
         // DisplayRoad on mRoadSign, then `memcpy 0x144` into mRoadPanelData, then
         // UpdateVisibleScores). Bodied here, which is what the DWARF method set says.
-        void SetRoadPanelData(const char* lpacRoadName, RoadPanelData& lrData);
+        void SetRoadPanelData(const char* lpRoadName, const RoadPanelData& lPanelData);
 
         // @0x8242D1B8 (cpp:226) / @0x8243A3E0 (cpp:298) / @0x8243A490 (cpp:329) /
         // @0x824184D0 (cpp:360).

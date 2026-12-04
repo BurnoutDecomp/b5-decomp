@@ -137,29 +137,24 @@ bool PreloadOverlayState::GetCache()
     typedef CgsModule::VariableEventQueue<18432, 16> GuiInEventQueue;
 
 
+    // DWARF locals lpEvent / liEventSize / liEventId (cpp:181..:183) and lpCacheEvent (:191): the cache event (id 64,
+    // GuiEventCache) is read through its typed pointer at the assert and at the store (ARTIST 0x824B2100 / 0x824B2174
+    // load mpCachePointer twice), and the matching arm returns true.
     const CgsModule::Event* lpEvent;
     s32 liEventSize;
-    s32 liEventType = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
-
-    if (lpEvent == NULL)
+    for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+         lpEvent != 0;
+         liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
     {
-        return false;
-    }
-
-    while (liEventType != KI_GUI_CACHE_EVENT)
-    {
-        liEventType = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
-        if (lpEvent == NULL)
+        if (liEventId == KI_GUI_CACHE_EVENT)
         {
-            return false;
+            const GuiEventCache* lpCacheEvent = reinterpret_cast<const GuiEventCache*>(lpEvent);
+            CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer != NULL, "Invalid gui cached", CGS_ARTIST_FILE, 192);
+            mpGuiCache = lpCacheEvent->mpCachePointer;
+            return true;
         }
     }
-
-    // The cache-ready event carries the resolved GuiCache pointer in its first word.
-    GuiCache* lpGuiCache = *reinterpret_cast<GuiCache* const*>(lpEvent);
-    CGS_ASSERT_STREAM_AT(lpGuiCache != NULL, "Invalid gui cached", CGS_ARTIST_FILE, 192);
-    mpGuiCache = lpGuiCache;
-    return true;
+    return false;
 }
 
 } // namespace BrnGui

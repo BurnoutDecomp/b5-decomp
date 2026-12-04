@@ -419,14 +419,8 @@ namespace BrnGui
         u8 luNumLandmarks = 0;
         const BrnGameState::LandmarkIndex* laLandmarkIndices = 0;
 
-        if (meCreateEventStage != E_CREATE_EVENT_NONE)
-        {
-            // mCreatedRace's own count and landmark array, reached through the race
-            // rather than by offset.
-            luNumLandmarks    = mCreatedRace.GetNumLandmarks();
-            laLandmarkIndices = mCreatedRace.GetLandmarkIndexArray();
-        }
-        else
+        // ARTIST 0x824BFB28 `bne` over the preset-race arm to the created-race arm: the preset race is laid out first.
+        if (meCreateEventStage == E_CREATE_EVENT_NONE)
         {
             CGS_ASSERT_AT(mpGuiCache->GetNumPresetRaces() > 0,
                        "mpGuiCache->GetNumPresetRaces() > 0", CGS_ARTIST_FILE, 540);
@@ -436,49 +430,58 @@ namespace BrnGui
             luNumLandmarks    = lpPresetRace->GetNumLandmarks();
             laLandmarkIndices = lpPresetRace->GetLandmarkIndexArray();
         }
+        else
+        {
+            // mCreatedRace's own count and landmark array, reached through the race
+            // rather than by offset.
+            luNumLandmarks    = mCreatedRace.GetNumLandmarks();
+            laLandmarkIndices = mCreatedRace.GetLandmarkIndexArray();
+        }
 
-        // One landmark is not a route.
-        if (luNumLandmarks <= 1)
+        // One landmark is not a route (ARTIST 0x824BFB84 `ble` to the ClearTracker arm laid out after the route).
+        if (luNumLandmarks > 1)
+        {
+
+            // The record is left default-initialised on purpose: RecEvent's 232 arm copies
+            // EXACTLY miNumTrackedItems records, so the untouched tail is never read. Same
+            // reasoning (and the same fill) as GuiCache::UpdateTrackerInfo, which publishes
+            // this identical record from the cache side.
+            GuiEventSetTracker lSetTrackerEvent;
+            lSetTrackerEvent.miCurrentlyTrackedIndex = 0;
+            lSetTrackerEvent.mbIsEntireRoute         = true;
+
+            for (s32 liIndex = 0; liIndex < static_cast<s32>(luNumLandmarks); ++liIndex)
+            {
+                GuiEventUpdateSatNav::SatNavIconInfo lSatNavInfo;
+                mpGuiCache->GetLandmarkInfoFromIndex(laLandmarkIndices[liIndex], &lSatNavInfo);
+
+                GuiTracker::TrackerInformation& lrItem = lSetTrackerEvent.mTrackedDataInfo[liIndex];
+                lrItem.meIconType = GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_LANDMARK;
+                // The WHOLE 16-byte lane, w included, not a three-component narrow -- the
+                // console moves it as one quadword.
+                const Vector4& lrv4Lane = lSatNavInfo.GetPositionLane();
+                lrItem.mv3Position.SetVector(lrv4Lane.GetVector());
+                lrItem.mTargetLandmarkIndex =
+                    static_cast<u16>(lSatNavInfo.GetLandmarkIndexHalf());
+            }
+
+            // Stored AFTER the fill loop on the console.
+            lSetTrackerEvent.miNumTrackedItems = luNumLandmarks;
+
+            if (mpGuiCache->GetGuiTracker() == 0)
+            {
+                CGS_FAIL_STREAM_AT("Invalid tracker pointer", CGS_ARTIST_FILE, 573);
+            }
+
+            mpGuiCache->GetGuiTracker()->RecEvent(
+                reinterpret_cast<const CgsModule::Event*>(&lSetTrackerEvent),
+                lSetTrackerEvent.GetEventType(),                    // the console's 232
+                static_cast<s32>(sizeof(lSetTrackerEvent)));        // the console's 3088
+        }
+        else
         {
             ClearTracker();
-            return;
         }
-
-        // The record is left default-initialised on purpose: RecEvent's 232 arm copies
-        // EXACTLY miNumTrackedItems records, so the untouched tail is never read. Same
-        // reasoning (and the same fill) as GuiCache::UpdateTrackerInfo, which publishes
-        // this identical record from the cache side.
-        GuiEventSetTracker lSetTrackerEvent;
-        lSetTrackerEvent.miCurrentlyTrackedIndex = 0;
-        lSetTrackerEvent.mbIsEntireRoute         = true;
-
-        for (s32 liIndex = 0; liIndex < static_cast<s32>(luNumLandmarks); ++liIndex)
-        {
-            GuiEventUpdateSatNav::SatNavIconInfo lSatNavInfo;
-            mpGuiCache->GetLandmarkInfoFromIndex(laLandmarkIndices[liIndex], &lSatNavInfo);
-
-            GuiTracker::TrackerInformation& lrItem = lSetTrackerEvent.mTrackedDataInfo[liIndex];
-            lrItem.meIconType = GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_LANDMARK;
-            // The WHOLE 16-byte lane, w included, not a three-component narrow -- the
-            // console moves it as one quadword.
-            const Vector4& lrv4Lane = lSatNavInfo.GetPositionLane();
-            lrItem.mv3Position.SetVector(lrv4Lane.GetVector());
-            lrItem.mTargetLandmarkIndex =
-                static_cast<u16>(lSatNavInfo.GetLandmarkIndexHalf());
-        }
-
-        // Stored AFTER the fill loop on the console.
-        lSetTrackerEvent.miNumTrackedItems = luNumLandmarks;
-
-        if (mpGuiCache->GetGuiTracker() == 0)
-        {
-            CGS_FAIL_STREAM_AT("Invalid tracker pointer", CGS_ARTIST_FILE, 573);
-        }
-
-        mpGuiCache->GetGuiTracker()->RecEvent(
-            reinterpret_cast<const CgsModule::Event*>(&lSetTrackerEvent),
-            lSetTrackerEvent.GetEventType(),                    // the console's 232
-            static_cast<s32>(sizeof(lSetTrackerEvent)));        // the console's 3088
     }
 
     // =================================================================================

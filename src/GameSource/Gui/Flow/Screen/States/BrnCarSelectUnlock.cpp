@@ -254,27 +254,20 @@ namespace BrnGui
     {
         CGS_ASSERT_AT(mpGuiCache == NULL, "NULL == mpGuiCache", CGS_ARTIST_FILE, 215 /* ARTIST 0x824C15E0 */);   // cpp:215
 
-        InGuiEventQueue* lpInQueue = reinterpret_cast<InGuiEventQueue*>(mpInGuiEventQueue);
-
-        const CgsModule::Event* lpEvent = NULL;
-        s32 liSize = 0;
-        s32 liEventType = lpInQueue->GetFirstEvent(&lpEvent, &liSize);
-
-        if (lpEvent != NULL)
+        // The event walk every state's GetCache stage shares (OnlineMarkMan::UpdateGetCache is exact in it): the cache
+        // event (id 64, DWARF GuiEventCache) carries the pointer, the assert is non-fatal and the store follows it.
+        const CgsModule::Event* lpEvent;
+        s32 liEventSize;
+        for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+             lpEvent != 0;
+             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
         {
-            while (liEventType != KI_EVENT_GUI_CACHE)
+            if (liEventId == KI_EVENT_GUI_CACHE)
             {
-                liEventType = lpInQueue->GetNextEvent(lpEvent, &lpEvent, &liSize);
-                if (lpEvent == NULL)
-                    break;
-            }
-
-            if (lpEvent != NULL)
-            {
-                // The cache event carries the GuiCache pointer in its leading word.
-                GuiCache* lpCache = *reinterpret_cast<GuiCache* const*>(lpEvent);
-                CGS_ASSERT_AT(lpCache != NULL, "NULL != lpCacheEvent->mpCachePointer", CGS_ARTIST_FILE, 225 /* ARTIST 0x824C1650 */);   // cpp:225
-                mpGuiCache = lpCache;
+                const GuiEventCache* lpCacheEvent = reinterpret_cast<const GuiEventCache*>(lpEvent);
+                CGS_ASSERT_AT(lpCacheEvent->mpCachePointer != NULL, "NULL != lpCacheEvent->mpCachePointer", CGS_ARTIST_FILE, 225 /* ARTIST 0x824C1650 */);   // cpp:225
+                mpGuiCache = lpCacheEvent->mpCachePointer;
+                break;
             }
         }
 

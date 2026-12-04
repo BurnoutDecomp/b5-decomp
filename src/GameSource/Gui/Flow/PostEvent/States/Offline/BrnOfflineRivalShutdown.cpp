@@ -405,7 +405,7 @@ void OfflineRivalShutdown::SetupComponents()
 
     const s32 liVehicleIndex = lpVehicleList->GetVehicleIndex(lShutdownCarID);
     const BrnResource::VehicleListEntry* lpVehicleListEntry =
-        (liVehicleIndex < 0) ? 0 : lpVehicleList->GetVehicleData(liVehicleIndex);
+        (liVehicleIndex >= 0) ? lpVehicleList->GetVehicleData(liVehicleIndex) : 0;   // ARTIST 0x824D3300 `blt` to the null arm
     CGS_ASSERT_AT(lpVehicleListEntry, "lpVehicleListEntry", CGS_ARTIST_FILE, 439);   // cpp:439
 
     GuiEventAudioGenericSequence lAudio;

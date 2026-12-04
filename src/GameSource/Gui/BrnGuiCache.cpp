@@ -1195,16 +1195,13 @@ namespace BrnGui
 
 
 
-    // Replace the flow layer's expected-component list wholesale (the header's
-    // ADDITIVE-GROW declaration; ImageGalleryState @0x82484720 and FBurnMainHudState
-    // @0x82475328 drive it): clear the layer, then append each caller hash.
+    // ARTIST 0x824EE530: `addi r3,r3,8` and a tail call into the helper (ImageGalleryState @0x82484720 and
+    // FBurnMainHudState @0x82475328 drive it).
     void GuiCache::SetExpectedAptComponentList(GuiFlow leFlow,
                                                const u32* lpauComponentNameHashes,
                                                u32 luCount)
     {
-        mStateLoadingHelper.ClearComponentInitialised(leFlow);
-        for (u32 luIndex = 0; luIndex < luCount; ++luIndex)
-            mStateLoadingHelper.AppendExpectedAptComponent(leFlow, lpauComponentNameHashes[luIndex]);
+        mStateLoadingHelper.SetExpectedAptComponentList(leFlow, lpauComponentNameHashes, luCount);
     }
 
     namespace
@@ -3545,6 +3542,33 @@ namespace BrnGui
     //  1. The apt-component watcher pair (the two GuiCache link holes the census measured)
     // =============================================================================================
 
+    // X360 BrnGui::StateLoadingHelper::SetExpectedAptComponentList @0x824ED748 (DWARF cpp:723). Three asserts, in
+    // ARTIST's order and all non-gating: the flow bound (:725, text "Invalid GuiFlow of " << flow), the layer must
+    // be empty (:729) and the caller's count must fit (:731; the PS3 dump says :730), then the count is stored
+    // (0x824ED8E8, before the loop test) and the ids copied (a count-down loop, 0x824ED8FC).
+    void StateLoadingHelper::SetExpectedAptComponentList(GuiFlow leFlow,
+                                                         const u32* lauExpectedComponentIds,
+                                                         u32 luNumExpectedComponents)
+    {
+        CGS_ASSERT_STREAM_AT((leFlow >= E_GUIFLOW_FIRST) && (leFlow < E_GUIFLOW_COUNT),
+                             "Invalid GuiFlow of " << leFlow << "\n", CGS_ARTIST_FILE, 725);
+
+        ComponentsToWatch* lpComponentsToWatch = &maComponentsToWatch[leFlow];
+
+        CGS_ASSERT_STREAM_AT(lpComponentsToWatch->muNumberOfComponentsToWatch == 0,
+                             "Setting components to watch loading whilst they're already some loading. Use AppendExpectedAptComponentList instead",
+                             CGS_ARTIST_FILE, 729);
+        CGS_ASSERT_STREAM_AT(luNumExpectedComponents <= ComponentsToWatch::KU_MAX_COMPONENTS_TO_WATCH,
+                             "Too many components to watch in StateLoadingHelper::SetExpectedAptComponentList",
+                             CGS_ARTIST_FILE, 731);
+
+        lpComponentsToWatch->muNumberOfComponentsToWatch = luNumExpectedComponents;
+        for (u32 luIndex = 0; luIndex < luNumExpectedComponents; ++luIndex)
+        {
+            lpComponentsToWatch->mauComponentsToWatchIds[luIndex] = lauExpectedComponentIds[luIndex];
+        }
+    }
+
     // X360 BrnGui::StateLoadingHelper::AppendExpectedAptComponentList @0x824ED920.
     // Store-for-store. The console's three asserts, in its order, all non-gating:
     //   * `cmplwi flow, 2 ; bls` -> "Invalid GuiFlow of " << flow   (BrnGuiCache.cpp:755)
@@ -3612,12 +3636,14 @@ namespace BrnGui
         mStateLoadingHelper.AppendExpectedControlledObject(luNameHash, lpObjectController);
     }
 
-    // Hashes the whole name (strlen bytes) and hands it to the helper directly.
+    // ARTIST 0x824EE658 (the export carries no name; DWARF cpp:3381, locals luNameHash :3385, the two asserts at
+    // :3383 / :3384, which the X360 bakes as 3483 / 3484, li r5,0xD9B / 0xD9C). Hashes the whole name (the inline
+    // strlen walk, then CalculateHash) and hands it to the helper directly.
     void GuiCache::AppendExpectedControlledAptComponent(const char* lpComponentName,
                                                         CgsGui::ObjectController* lpObjectController)
     {
-        CGS_ASSERT(lpComponentName != 0, "Invalid name");
-        CGS_ASSERT(lpObjectController != 0, "Invalid ObjectController");
+        CGS_ASSERT_STREAM_AT(lpComponentName != 0, "Invalid name", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 3483);
+        CGS_ASSERT_STREAM_AT(lpObjectController != 0, "Invalid ObjectController", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 3484);
 
         const u32 luNameHash = CgsContainers::CgsHash::CalculateHash(
             const_cast<char*>(lpComponentName),
