@@ -74,18 +74,18 @@
 // element. Blast radius is therefore zero call sites; the change is reported in
 // scratchpad/waveQ5/e3a.owner.md for the conductor to arbitrate.
 //
-// DWARF DELTA NOT TAKEN (recorded, not applied): the DWARF spells the struct
-// `: public Event` (the empty CgsModule event base every queued payload derives from).
-// The base is empty, so it costs nothing in layout, and adding it would drag
-// CgsEventQueue.h into every includer of this header for no observable difference --
-// left off deliberately, exactly as the sibling CgsSceneManager::Contact does.
+// DWARF DELTA TAKEN (core round 16): the DWARF spells the struct `: public Event` -- the
+// empty CgsModule::Event every queued payload derives from (CgsBaseEventQueue.h:46) -- and
+// the record derives from it now. The base is empty (EBO), so every member stays at its
+// offset and sizeof stays 16; the static_asserts below hold that.
 // ===========================================================================
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Module/CgsBaseEventQueue.h"   // CgsModule::Event, the record base (DWARF h:46)
 
 namespace CgsSceneManager
 {
-    class OverlappingPair
+    class OverlappingPair : public CgsModule::Event
     {
     public:
         // The two EntityManager volume-instance POOL indices (not VolumeInstanceIds,
@@ -108,4 +108,11 @@ namespace CgsSceneManager
         // should not collide and drops the ones that should.
         bool mbCull;            // +0x0C  DWARF CgsSceneManagerTypes.h:90
     };
+
+    // The empty Event base adds no bytes: the 16-byte stride (BaseEventQueue<OverlappingPair>::
+    // GetEvent 0x828AE0D0 `slwi r11,r29,4`) and the four member offsets are unchanged.
+    CGS_STATIC_ASSERT(sizeof(OverlappingPair) == 16, "OverlappingPair stride 0x10 (ARTIST 0x828AE0D0)");
+    CGS_STATIC_ASSERT(offsetof(OverlappingPair, muVolumeInstanceA) == 0x00, "muVolumeInstanceA at +0x00");
+    CGS_STATIC_ASSERT(offsetof(OverlappingPair, mfPadding) == 0x08, "mfPadding at +0x08");
+    CGS_STATIC_ASSERT(offsetof(OverlappingPair, mbCull) == 0x0C, "mbCull at +0x0C");
 }

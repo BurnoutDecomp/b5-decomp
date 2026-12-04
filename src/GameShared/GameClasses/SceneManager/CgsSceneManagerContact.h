@@ -13,6 +13,7 @@
 
 #include "types.hpp"
 #include "BrnCommonTypes.h"   // Vector4 (16-byte / 16-aligned lane)
+#include "GameShared/GameClasses/Module/CgsBaseEventQueue.h"   // CgsModule::Event, the record base (DWARF h:46)
 
 namespace CgsSceneManager
 {
@@ -67,7 +68,9 @@ namespace CgsSceneManager
     //     DoPairQuery casts between the two spellings at its two call sites with the
     //     equivalence static_asserted in that TU.
     // -------------------------------------------------------------------------
-    struct CGS_ALIGN(16) Contact
+    // DWARF CgsSceneManagerTypes.h:95 `struct Contact : public Event`: the empty CgsModule::Event
+    // base (CgsBaseEventQueue.h:46) adds no bytes, so every offset above is unchanged.
+    struct CGS_ALIGN(16) Contact : public CgsModule::Event
     {
         Vector4 mPosition;             // +0x00
         Vector4 mImpulse;              // +0x10
@@ -105,4 +108,9 @@ namespace CgsSceneManager
         // 0x828A9E30 leaves r3 unset (DWARF CgsSceneManagerTypes.h:102 is void).
         void Construct(const SourceResult* lpResult, u32 luContactPointIndex);
     };
+
+    CGS_STATIC_ASSERT(sizeof(Contact) == 0x40, "Contact is the 64-byte record Construct fills");
+    CGS_STATIC_ASSERT(offsetof(Contact, mPosition) == 0x00, "Contact::mPosition at +0x00");
+    CGS_STATIC_ASSERT(offsetof(Contact, muVolumeInstanceA) == 0x30, "Contact::muVolumeInstanceA at +0x30");
+    CGS_STATIC_ASSERT(offsetof(Contact, muFieldB) == 0x3C, "Contact::muFieldB at +0x3C");
 }
