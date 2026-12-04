@@ -145,33 +145,12 @@ namespace CgsSceneManager
     class SceneManagerModule : public CgsModule::ModuleSingleBuffered
     {
     public:
-        // ADDITIVE (WorldModule::ExternalSceneQueriesUpdate @0x827B06C8 forwards to
-        // this virtual -- vtbl slot +68). Body in
-        // CgsSceneManagerModule_wG_ExternalQueries.cpp. The four parameters are the
-        // first four the console's caller passes; the vtbl+68 target
-        // (ProcessSceneQueries) consumes exactly those.
-        void ExternalSceneQueriesUpdate( CgsModule::IOBufferStack* lpInputBufferStack,
-                                         CgsModule::IOBufferStack* lpOutputBufferStack,
-                                         SceneManagerIO::InputBuffer_Query* lpQueryInput,
-                                         SceneManagerIO::OutputBuffer* lpQueryOutput );
-
         // ADDITIVE (WorldModule::GenerateFrustumQueries @0x827DADF8 hands the staged
         // frustum-test queries to the job system through this). Declaration-only.
         void ProcessFrustumTestJobRequests( CgsModule::IOBufferStack* lpInputBufferStack,
                                             CgsModule::IOBufferStack* lpOutputBufferStack,
                                             SceneManagerIO::InputBuffer_Query* lpQueryInput,
                                             SceneManagerIO::OutputBuffer* lpQueryOutput );
-
-        // @ 0x828D57D0 -- the X360 vtbl+68 entry: run this frame's staged scene
-        // queries (coarse pass then fine pass, each under its own CPU monitor) and
-        // publish the triangle-cache manager on the scene output. The entity-module
-        // spines round-trip one query batch per module through it.
-        // RENAMED 2026-07-27 (world-drive wave) from the placeholder name
-        // "UpdateQueries" to the X360 symbol: CgsSceneManagerModule.cpp:806..
-        void ProcessSceneQueries( CgsModule::IOBufferStack* lpInputBufferStack,
-                                  CgsModule::IOBufferStack* lpOutputBufferStack,
-                                  SceneManagerIO::InputBuffer_Query* lpQueryInput,
-                                  SceneManagerIO::OutputBuffer* lpQueryOutput );
 
         // ---- THE SCENE-QUERY PIPELINE (scene-query wave 1, 2026-09-02) -------------------
         // The two passes ProcessSceneQueries runs and the handlers under them. All bodied in
@@ -272,6 +251,28 @@ namespace CgsSceneManager
                           SceneManagerIO::OutputBuffer* lpSceneOutputBuffer,
                           bool lbPrepare );
 
+        // @ 0x828D57D0 -- the X360 vtbl+68 entry (slot 17): run this frame's staged scene
+        // queries (coarse pass then fine pass, each under its own CPU monitor) and
+        // publish the triangle-cache manager on the scene output. The entity-module
+        // spines round-trip one query batch per module through it.
+        // `virtual` in DWARF (CgsSceneManagerModule.cpp:802), declared after UpdateScene as
+        // there; ARTIST has no direct call of 0x828D57D0 (no xrefs) and reaches it only through
+        // the vtable: WorldModule::ExternalSceneQueriesUpdate 0x827B06C8 is `lwz vptr; lwz 0x44;
+        // mtctr; bctr` on mSceneModule.
+        virtual void ProcessSceneQueries( CgsModule::IOBufferStack* lpInputBufferStack,
+                                          CgsModule::IOBufferStack* lpOutputBufferStack,
+                                          SceneManagerIO::InputBuffer_Query* lpQueryInput,
+                                          SceneManagerIO::OutputBuffer* lpQueryOutput );
+
+        // @ 0x828D5CA0 -- the per-frame contact generation pass (generate -> cull ->
+        // bridge -> tri-cache), vtbl+72 (slot 18). `virtual` in DWARF (CgsSceneManagerModule.cpp:464),
+        // the entry after ProcessSceneQueries; WorldModule::Update 0x827D71A8 dispatches it
+        // through slot +0x48. Takes the in/out IO buffer stacks + the scene in/out buffers.
+        virtual void UpdateContactGeneration(CgsModule::IOBufferStack* lpInputBufferStack,
+                                             CgsModule::IOBufferStack* lpOutputBufferStack,
+                                             SceneManagerIO::InputBuffer_Update* lpSceneInputBuffer,
+                                             SceneManagerIO::OutputBuffer*  lpSceneOutputBuffer);
+
         // @ 0x828C73D8 -- begin this frame's triangle-cache update: latch the
         // frame's collision generator (carved from the world's per-frame linear
         // allocator by WorldModule::Update @0x827D63E8) and kick the cache
@@ -332,14 +333,6 @@ namespace CgsSceneManager
                      rw::IResourceAllocator*          lpSceneAllocator,
                      rw::IResourceAllocator*          lpCacheAllocator,
                      CgsMemory::LinearMalloc*         lpLinearAllocator);
-
-        // @ 0x828D5CA0 -- the per-frame contact generation pass (generate -> cull ->
-        // bridge -> tri-cache). Takes the in/out IO buffer stacks + the scene
-        // in/out buffers (by pointer).
-        void UpdateContactGeneration(CgsModule::IOBufferStack* lpInputBufferStack,
-                                     CgsModule::IOBufferStack* lpOutputBufferStack,
-                                     SceneManagerIO::InputBuffer_Update* lpSceneInputBuffer,
-                                     SceneManagerIO::OutputBuffer*  lpSceneOutputBuffer);
 
         // @ 0x828C7838 -- gather the loose-octree frustum-test job results into the
         // scene output event queue.
