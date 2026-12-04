@@ -107,13 +107,6 @@ AIPhysicsControl::AIPhysicsControl()
     , mAverageVelocity()
     , mAverageSpeedMps()
     , mPhysicsEngine()
-    , mfPassbyTriggered( 0.0f )
-    , mfNearMissPassby( 0.0f )
-    , mu8NotOccludedCount( 0 )
-    , mbIsCurrentlyOccluded( false )
-    , mbEnableOcclusion( false )
-    , mbInsideRadius( false )
-
 {
     mPhysicsEngine.Construct();
 }

@@ -166,18 +166,23 @@ namespace PhysicsModuleIO
     {
         CgsModule::IOBuffer::Construct();
 
+        // ARTIST 0x825ABA18..0x825ABB04, in this order: the create-world queue and the potential-contact
+        // queue come BEFORE the effects interface, and the camera is built after the timer.
         mVehicleInputInterface.Construct();      // +0x00170
         mVehicleDriverInterface.Construct();     // +0x22CD0
+        mCreateWorldEventQueue.Construct();      // +0x27170
+        mPotentialContactQueue.Construct();      // +0x271D0
         // now that the effects seat is the REAL type it
         // can -- and MUST -- be Constructed. It was omitted only because a 1-byte span has no
         // Construct; leaving it out now would hand the pre-physics bridge two event queues with
         // a NULL mpEvents, which is the "mpEvents != NULL" + "Reached Max length" death the
         // race-car pre-physics buffer already suffered once.
         mVehicleEffectsInputInterface.Construct(); // +0x24180
-        mPotentialContactQueue.Construct();      // +0x271D0
         mRCEntityOutputInterface.Clear();        // +0x24880 (restored 2026-08-15; see note above)
         mTimerInterface.Clear();                 // +0x4FDF0
+        mCameraInput.Construct();                // +0x00010 (0x82255E68)
         mPropManagerInputInterface.Construct();  // +0x4FE30 (the four prop queues + the flag)
+        mPropManagerInputInterface.Clear();      // the four `stw 0` + `stb 0` at 0x825ABAD4..0x825ABAE4
         mGameActionQueue.Construct();            // +0x52A40
         mOverlapPairsQueue.Construct();          // +0x4F1E0
         mSolverMaxIterations = 0;                // +0x4FE20

@@ -119,49 +119,6 @@ namespace Props
     }
 
     // ---------------------------------------------------------------------------------------
-    // PropInputInterface::Construct (DWARF :42)                 NEW 2026-08-10 (root-cause wave)
-    //
-    // X360-attested INLINE in PhysicsModuleIO::InputBuffer::Construct @0x825ABA18
-    // (0x825ABAA0..0x825ABAE4), where r30 == buffer + 327216 == this:
-    //     bl AddPhysicalPropEvent<50>::Construct      (r30 + 0)
-    //     bl RemovePhysicalPropEvent<300>::Construct  (r30 + 0x1F60)
-    //     bl RemovePhysicalPartEvent<100>::Construct  (r30 + 0x28CC)
-    //     bl AddPhysicalPartEvent<50>::Construct      (r30 + 0xFB0)
-    //     stb 0, 0x2C00(r30)                          -- mbRemoveAllPropsAndParts = false
-    //     stw 0, 8 / 0x1F68 / 0x28D4 / 0xFB8 (r30)    ) == Clear(), inlined behind it
-    //     stb 0, 0x2C00(r30)                          )
-    // The queue seats are reached BY NAME here; the console displacements are documentation.
-    // ---------------------------------------------------------------------------------------
-    void PropInputInterface::Construct()
-    {
-        mAddPropQueue.Construct();
-        mRemovePropQueue.Construct();
-        mRemovePartQueue.Construct();
-        mAddPartQueue.Construct();
-
-        mbRemoveAllPropsAndParts = false;
-
-        Clear();
-    }
-
-    // ---------------------------------------------------------------------------------------
-    // PropInputInterface::Clear (DWARF :60)                     NEW 2026-08-10 (root-cause wave)
-    //
-    // The four `stw 0, queue+8` length resets plus the flag byte, in the console's queue order
-    // (add-prop, remove-prop, remove-part, add-part). BaseEventQueue<T>::Clear IS that store
-    // (miLength = 0, backing buffer untouched).
-    // ---------------------------------------------------------------------------------------
-    void PropInputInterface::Clear()
-    {
-        mAddPropQueue.Clear();
-        mRemovePropQueue.Clear();
-        mRemovePartQueue.Clear();
-        mAddPartQueue.Clear();
-
-        mbRemoveAllPropsAndParts = false;
-    }
-
-    // ---------------------------------------------------------------------------------------
     // PropInputInterface::Append (DWARF :57)                    NEW 2026-08-10 (root-cause wave)
     //
     // Reconstructed store-for-store from X360 0x827A9CA8 (33 instructions), r3 == this,

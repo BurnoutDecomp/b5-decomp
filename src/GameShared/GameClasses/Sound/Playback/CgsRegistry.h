@@ -186,7 +186,10 @@ public:
             ? static_cast<size_t>(mpcStringTable - GetStringTableStart())
             : 0u;
     }
-    size_t GetSerialisedSize() const
+    // CgsRegistry.h:67. The whole in-place image: the 7-word header, the slot array, the data
+    // blob and the string table (ARTIST: `(capacity + 7) * 4 + muStringTableSize + muDataSize`,
+    // read inline by SplicerFactory::SplicerFactory at 0x826DB080..0x826DB09C).
+    size_t GetAllocatedSize() const
     {
         const size_t luHeaderBytes = static_cast<size_t>(
             reinterpret_cast<const u8*>(mapEntity) -
@@ -194,6 +197,7 @@ public:
         return luHeaderBytes + sizeof(mapEntity[0]) * mu32EntityCapacity
              + muDataSize + muStringTableSize;
     }
+    size_t GetSerialisedSize() const { return GetAllocatedSize(); }
     const Entity* GetEntityAtSlot(u32 au32Index) const
     {
         return au32Index < mu32EntityCapacity ? mapEntity[au32Index] : 0;

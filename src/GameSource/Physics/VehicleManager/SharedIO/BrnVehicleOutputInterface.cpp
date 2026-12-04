@@ -299,12 +299,11 @@ namespace Vehicle
         mTrafficTypeRequestQueue.Construct();       // +0x750
         mRemovedTrafficEventQueue.Construct();      // +0x7A0
 
-        mVehicleGuiOutputMessages.mbPlayerGrindingOther = false;   // +0x79C ) the `sth` covers
-        mVehicleGuiOutputMessages.mbOtherGrindingPlayer = false;   // +0x79D ) these two
-        mVehicleGuiOutputMessages.mbRubbing             = false;   // +0x79E (the `stb`)
+        // The PS3 body zeroes the three bools as stb +2, +0, +1 (0x6A53B0..0x6A53BC), a small-memset expansion;
+        // ARTIST's is the XDK's: sth +0x79C and stb +0x79E (0x822E67F0 / 0x822E67F4).
+        memset(&mVehicleGuiOutputMessages, 0, sizeof(mVehicleGuiOutputMessages));
 
-        mWheelFFSpring.mfSpringCoefficient = 0.0f;  // +0x874
-        mWheelFFSpring.mfSpringSaturation  = 0.0f;  // +0x878
+        mWheelFFSpring.Construct();                 // +0x874 / +0x878
     }
 
     // ---------------------------------------------------------------------------------------

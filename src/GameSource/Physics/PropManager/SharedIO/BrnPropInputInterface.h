@@ -97,11 +97,36 @@ namespace Props
         // both prop bridges was reached with its four queues un-Constructed.
         // ⚠️ AS SHIPPED: mpPhysicsData is NOT cleared here (the console zeroes no word at
         // +0x2BF8); left alone rather than invented.
-        void Construct();
+        // Header-inline since 2026-12-04: ARTIST has no out-of-line PropInputInterface::Construct
+        // (nor Clear); the DWARF dump has no BrnPropInputInterface.cpp, so the bodies live in the
+        // header and the XDK inlines them into the buffers' Construct (InputBuffer::Construct
+        // 0x825ABAA0..0x825ABAE4, the four PropEntityIO OutputBuffer_* constructs 0x822EFB98..
+        // 0x822EFE08). Construct is the four queue Constructs and the flag store ONLY: every
+        // ARTIST caller runs the four `stw 0` length resets (Clear) as a separate later step,
+        // with other members' Constructs in between (0x822EFD48..0x822EFD58, 0x822EFC1C..0x822EFC2C).
+        void Construct()
+        {
+            mAddPropQueue.Construct();
+            mRemovePropQueue.Construct();
+            mRemovePartQueue.Construct();
+            mAddPartQueue.Construct();
+
+            mbRemoveAllPropsAndParts = false;
+        }
 
         // DWARF :60. The console's tail of Construct: the four queue length resets
-        // (+8 / +0x1F68 / +0x28D4 / +0xFB8 -- each queue's miLength) and the flag byte.
-        void Clear();
+        // (+8 / +0x1F68 / +0x28D4 / +0xFB8 -- each queue's miLength) and the flag byte, in the
+        // console's queue order (add-prop, remove-prop, remove-part, add-part);
+        // BaseEventQueue<T>::Clear IS that store (miLength = 0, backing buffer untouched).
+        void Clear()
+        {
+            mAddPropQueue.Clear();
+            mRemovePropQueue.Clear();
+            mRemovePartQueue.Clear();
+            mAddPartQueue.Clear();
+
+            mbRemoveAllPropsAndParts = false;
+        }
 
         // DWARF :57 -- `void Append(const PropInputInterface *)`.
         // ⚠️ SIGNATURE CORRECTED 2026-08-10: this was committed taking a REFERENCE. Two

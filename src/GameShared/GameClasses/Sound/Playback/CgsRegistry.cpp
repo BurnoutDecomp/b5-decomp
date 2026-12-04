@@ -51,14 +51,7 @@ Registry::Registry(const RegistrySpec& lSpec)
 
     // mpcStringTable = mpu8Data + muDataSize when a string table exists, else null.
     // X360: `if (muStringTableSize) v9 = a1 + muDataSize + v7; else v9 = 0`.
-    if (muStringTableSize)
-    {
-        mpcStringTable = GetStringTableStart();
-    }
-    else
-    {
-        mpcStringTable = 0;
-    }
+    mpcStringTable = GetStringTableStart();   // null when there is no string table (the accessor's own test)
 
     // assert rw::IsMemAligned(mpu8Data, KU32_DEFAULT_ALIGNMENT) (CgsRegistry.h:289).
     // X360: `(v8 & 3) != 0` -> the data pointer must be 4-byte aligned. FLAG: the
@@ -70,9 +63,9 @@ Registry::Registry(const RegistrySpec& lSpec)
 
     // assert capacity > 0 and a power of two (CgsRegistry.h:293).
     // X360: fail when `!v10 || ((v10 - 1) & v10) != 0`.
-    CGS_ASSERT(mu32EntityCapacity != 0 &&
+    CGS_ASSERT_STREAM_AT(mu32EntityCapacity != 0 &&
                    ((mu32EntityCapacity - 1) & mu32EntityCapacity) == 0,
-               "Length of hash table must be more than 0 and a power of 2\n");
+               "Length of hash table must be more than 0 and a power of 2\n", CGS_ARTIST_CGSREGISTRY_H_FILE, 293);
 
     // a1[6] = capacity - 1.
     muNameHashMask = mu32EntityCapacity - 1;

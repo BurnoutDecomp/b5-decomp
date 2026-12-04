@@ -236,10 +236,10 @@ bool Module::Prepare(rw::IResourceAllocator* apAllocator,
         // stream-provider hook.
         {
             SplicerFactorySpec lSplicerSpec;
-            lSplicerSpec.mpRwacFactory       = mhRwacFactory.GetObject();
-            lSplicerSpec.mu32EntityCount     = 128;
-            lSplicerSpec.mu32DataSize        = 32384;
-            lSplicerSpec.mu32StringTableSize = 0;
+            lSplicerSpec.mhRwacFactory                       = mhRwacFactory;
+            lSplicerSpec.mRegistrySpec.mu32EntityCount       = 128;
+            lSplicerSpec.mRegistrySpec.muDataSize            = 32384;
+            lSplicerSpec.mRegistrySpec.muStringTableSize     = 0;
             mhSplicerFactory = SplicerFactory::Create(*mhEnvironment, lSplicerSpec);
             CGS_ASSERT_AT(!!mhSplicerFactory, "mhSplicerFactory", CGS_ARTIST_PLAYBACK_MODULE_CPP, 219);
 

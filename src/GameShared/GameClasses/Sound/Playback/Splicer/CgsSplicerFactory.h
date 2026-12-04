@@ -4,6 +4,7 @@
 #include "types.hpp"
 
 #include "GameShared/GameClasses/Sound/Playback/CgsFactory.h"   // Factory (base)
+#include "GameShared/GameClasses/Sound/Playback/RWAC/CgsGenericRwacFactory.h"  // GenericRwacFactory (complete: the member handle's destructor releases it)
 #include "GameShared/GameClasses/Sound/Playback/CgsRegistry.h"  // Registry
 #include "GameShared/GameClasses/Sound/Playback/CgsHandle.h"    // Handle<GenericRwacFactory>
 
@@ -28,15 +29,14 @@ namespace Playback
 class GenericRwacFactory;
 struct SplicerContent;
 
-// The sizing spec Create/ctor consume (console spec words +0 the retained RWAC
-// factory handle / +4 entityCount / +8 dataBytes / +0xC stringBytes -- the same
-// ref-spec r5 lowering as AEMS).
+// The sizing spec Create/ctor consume. DWARF CgsSplicerFactory.h:44: the retained RWAC factory
+// handle (+0x00, :45) and the registry's own RegistrySpec (+0x04, :46: entity count, data bytes,
+// string bytes); ARTIST's constructor passes `&spec.mRegistrySpec` (`addi r4, r30, 4`) straight to
+// Registry::Registry.
 struct SplicerFactorySpec
 {
-    Factory*  mpRwacFactory;        // +0x00 (Handle<GenericRwacFactory> raw pointer)
-    u32       mu32EntityCount;      // +0x04
-    u32       mu32DataSize;         // +0x08
-    u32       mu32StringTableSize;  // +0x0C
+    Handle<GenericRwacFactory> mhRwacFactory;   // CgsSplicerFactory.h:45
+    RegistrySpec               mRegistrySpec;   // CgsSplicerFactory.h:46
 };
 
 struct SplicerFactory : public Factory
@@ -82,7 +82,7 @@ protected:
 
 private:
     Registry*      mpRegistry;     // CgsSplicerFactory.h:128 (console +0x10 -> the in-place Registry @ +0x1C)
-    Factory*       mpRwacFactory;  // CgsSplicerFactory.h:129 (console +0x14, retained raw handle)
+    Handle<GenericRwacFactory> mhRwacFactory;  // CgsSplicerFactory.h:129 (console +0x14; ~Handle releases it)
     SpliceManager* mpManager;      // CgsSplicerFactory.h:130 (console +0x18 -> the trailing arena)
 };
 

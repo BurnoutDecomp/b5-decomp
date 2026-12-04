@@ -3,6 +3,7 @@
 
 #include "types.hpp"
 #include "BrnCommonTypes.h"
+#include "rw/math/vpu/vector3_operation.h"                      // rw::math::vpu::GetVector3_Zero (AverageTraitsZero<Vector3>)
 #include "GameShared/GameClasses/Numeric/CgsRandom.h"   // CgsNumeric::Random (SelectionHistory mRandom)
 
 #include <cmath>
@@ -90,20 +91,40 @@ struct DataPoint
 // (DWARF CgsSoundUtils.h:643-645): maPoints[tuNumPoints], then muNextPoint (u8),
 // then mfAverage. Header-inline (every instantiation is folded at its call site on
 // X360). Additive only.
+// DWARF CgsSoundUtils.h:607 / :616. The zero an Average window is seeded with, per element type.
+template <typename T>
+struct AverageTraitsZero;
+
+template <>
+struct AverageTraitsZero<f32>
+{
+    static f32 GetZero() { return 0.0f; }                                           // :609
+};
+
+template <>
+struct AverageTraitsZero<Vector3>
+{
+    static Vector3 GetZero() { return rw::math::vpu::GetVector3_Zero(); }           // :618
+};
+
 template <u32 tuNumPoints, typename T>
 struct Average
 {
     // DWARF CgsSoundUtils.h:629. The PS3 body (Average<3,float>::Average, 0x8EBA64) zeroes the points through
     // a u8 counted loop, then muNextPoint, then mfAverage; ARTIST's inlined copies do the same
     // (HybridExhaustControl::HybridExhaustControl 0x826AF9CC..0x826AF9F8, `clrlwi 24` index).
+    // The zero comes from the element's AverageTraitsZero (DWARF CgsSoundUtils.h:607/:616; the unity dump
+    // lists AverageTraitsZero<Vector3>::GetZero() twice in Average<9u,Vector3>::Average): a Vector3 window
+    // is zeroed with GetVector3_Zero() (`vspltisw v0, 0`, AIPhysicsControl::AIPhysicsControl 0x826CE7E4),
+    // not with a value-initialised stack temporary.
     Average()
     {
         for (u8 lu8 = 0; lu8 < tuNumPoints; ++lu8)
         {
-            maPoints[lu8] = T();
+            maPoints[lu8] = AverageTraitsZero<T>::GetZero();
         }
         muNextPoint = 0;
-        mfAverage = T();
+        mfAverage = AverageTraitsZero<T>::GetZero();
     }
 
     T GetAverage() const { return mfAverage; }

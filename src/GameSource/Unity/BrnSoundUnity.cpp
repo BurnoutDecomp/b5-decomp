@@ -123,7 +123,6 @@
 #include "../../GameShared/GameClasses/Sound/Playback/AEMS/CgsAemsContent.cpp"
 #include "../../GameShared/GameClasses/Sound/Playback/AEMS/CgsAemsInterfaceImplementation.cpp"
 #include "../../GameShared/GameClasses/Sound/Playback/Splicer/CgsSplicerFactory.cpp"
-#include "../../GameShared/GameClasses/Sound/Playback/Splicer/CgsSplicerFactoryDtor.cpp"  // holds functions of CgsSplicerFactory.cpp (x360 tree split)
 #include "../../GameShared/GameClasses/Sound/Playback/Splicer/CgsSplicerContent.cpp"
 #include "../../GameShared/GameClasses/Sound/Playback/Splicer/SpliceManager.cpp"  // ARTIST .../Splicer/internal/SpliceManager.cpp
 #include "../../GameShared/GameClasses/Sound/Playback/Splicer/internal/SpliceObjects.cpp"

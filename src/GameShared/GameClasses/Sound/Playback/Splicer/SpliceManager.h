@@ -73,6 +73,9 @@ struct SPLICE_Data
 // host allocator vtable correctly, the divergence the cascade decode flagged.)
 namespace CgsSound { namespace Playback { struct Environment; } }
 
+struct SpliceManager;
+extern SpliceManager* gpSpliceManager;   // defined in SpliceManager.cpp (the instance pointer; ~SpliceManager resets it)
+
 struct SpliceManager
 {
     // The SpliceManager's assertion sink (DWARF `void (*)(char*)`). When set on the
@@ -250,6 +253,10 @@ public:
     // SplicerFactory carve. Body in SpliceManager.cpp.
     SpliceManager( const CgsSound::Playback::Environment& arEnvironment,
                    u32 auMonoVoiceCount, u32 auStereoVoiceCount );
+
+    // DWARF SpliceManager.h:56. ARTIST has no out-of-line copy: SplicerFactory::~SplicerFactory
+    // (0x826C3040) inlines its one store, the instance pointer reset (`stw 0, off_82FFB9F0`).
+    ~SpliceManager() { gpSpliceManager = 0; }
 
     // The assert-sink installer (the SplicerFactory ctor's manager+0x610 store).
     void SetAssertCallbackFunction( AssertCallbackFunc apfnAssert )

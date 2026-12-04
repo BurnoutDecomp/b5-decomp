@@ -273,7 +273,7 @@ namespace PhysicsModuleIO
     //   VehicleDriverInputInterface mVehicleDriverInterface :312 +0x22CD0 (142544)
     //   VehicleEffectsInputInterface mVehicleEffectsInputInterface :313 +0x24180 (147840)
     //   RCEntityOutputInterface mRCEntityOutputInterface :314 +0x24880 (149632)  copy 0x28F0
-    //   CreateWorldEventQueue mCreateWorldEventQueue :316  (folded)
+    //   CreateWorldEventQueue mCreateWorldEventQueue :316  +0x27170 (160112)
     //   InPotentialContactQueue mPotentialContactQueue :317 (folded)
     //   InOverlapPairsQueue mOverlapPairsQueue       :318  (folded)
     //   TimerStatusInterface mTimerInterface         :319  +0x4FDF0 (327152)   copy 0x30
@@ -487,7 +487,7 @@ namespace PhysicsModuleIO
         // seated by their own X360 accessor returns (GetPotentialContactQueue @0x8259FB40
         // `addis 2; addi 0x71D0` -> +160208; GetOverlapPairsQueue @0x8259FBE8 `addis 5;
         // addi -0xE20` -> +324064). The spans close with zero slack on both sides:
-        //   mCreateWorldEventQueue (:316, still folded)   +160112 .. +160208  (96)
+        //   mCreateWorldEventQueue (:316)                 +160112 .. +160208  (96)
         //   mPotentialContactQueue (:317)                 +160208 .. +324064  (16 + 2048*80)
         //   mOverlapPairsQueue     (:318)                 +324064 .. +327152  (16 + 128*24)
         // (Console offsets; the host adds this buffer's uniform KU_DRIFT after the grown
@@ -495,7 +495,8 @@ namespace PhysicsModuleIO
         // BrnPhysicsModuleIO_InputBuffer.cpp pins both new seats at console+KU_DRIFT.)
         // Both element types are pointer-free and the queue header is 16 bytes on both
         // targets, so the RELATIVE spans equal the console's.
-        unsigned char                       maCreateWorldQueuePad[160208 - 160112];   // :316 (folded)
+        CgsModule::EventQueue<BrnPhysics::Vehicle::CreateWorldEvent, 1>
+                                            mCreateWorldEventQueue;          // +160112  :316
         CgsModule::EventQueue<CgsSceneManager::SceneManagerIO::PotentialContact, 2048>
                                             mPotentialContactQueue;          // +160208  :317
         CgsModule::EventQueue<CgsSceneManager::SceneManagerIO::OutOverlapPair, 128>

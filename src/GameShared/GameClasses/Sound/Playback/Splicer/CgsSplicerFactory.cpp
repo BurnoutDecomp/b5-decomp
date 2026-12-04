@@ -7,6 +7,8 @@
 #include "GameShared/GameClasses/Sound/Playback/Splicer/CgsSplicerContent.h"
 #include "GameShared/GameClasses/Sound/Playback/Splicer/CgsSplicerPlayerVoice.h"
 #include "GameShared/GameClasses/Sound/Playback/RWAC/CgsGenericRwacFactory.h"
+#include "GameShared/GameClasses/Sound/Playback/CgsEnvironment.h"                // Environment::GetCpuMonitors (DoUpdate)
+#include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"       // DoUpdate monitor
 #include "rw/rwcore_structs.h"   // rw::IResourceAllocator / BaseResourceDescriptors (the carve)
 
 #include <new>   // placement new (the in-carve constructs)
@@ -54,9 +56,9 @@ Handle<SplicerFactory> SplicerFactory::Create(Environment& arEnvironment,
 {
     const size_t luBytes = sizeof(SplicerFactory)
                          + sizeof(Registry)
-                         + sizeof(void*) * akrSpec.mu32EntityCount
-                         + akrSpec.mu32DataSize
-                         + akrSpec.mu32StringTableSize
+                         + sizeof(void*) * akrSpec.mRegistrySpec.mu32EntityCount
+                         + akrSpec.mRegistrySpec.muDataSize
+                         + akrSpec.mRegistrySpec.muStringTableSize
                          + sizeof(SpliceManager);
 
     void* lpMemory = arEnvironment.GetAllocator()->AllocateMemoryResource(luBytes,
@@ -80,41 +82,37 @@ Handle<SplicerFactory> SplicerFactory::Create(Environment& arEnvironment,
 // ABI-corrected static one-argument callback).
 SplicerFactory::SplicerFactory(Environment& arEnvironment,
                                const SplicerFactorySpec& akrSpec)
-    : Factory(SK_NAME, arEnvironment)
+    : Factory(SK_NAME, arEnvironment),
+      mhRwacFactory(akrSpec.mhRwacFactory)       // +0x14: the retained RWAC factory handle (one more reference)
 {
-    // +0x14: the retained RWAC factory handle (raw pointer + explicit retain).
-    mpRwacFactory = akrSpec.mpRwacFactory;
-    if (mpRwacFactory != 0)
-    {
-        mpRwacFactory->Acquire();
-    }
+    // +0x10 -> the in-place Registry immediately after the fixed head (console +0x1C), built
+    // straight from the caller's RegistrySpec (`addi r4, r30, 4`).
+    // ARTIST stores each pointer into its member BEFORE constructing in place (`stw r3, 0x10(r31)`
+    // ahead of the Registry call, `stw r3, 0x18(r31)` ahead of the SpliceManager call) and reloads
+    // the member afterwards.
+    mpRegistry = reinterpret_cast<Registry*>(reinterpret_cast<u8*>(this) + sizeof(SplicerFactory));
+    ::new (mpRegistry) Registry(akrSpec.mRegistrySpec);
 
-    // +0x10 -> the in-place Registry immediately after the fixed head (console +0x1C).
-    RegistrySpec lRegistrySpec;
-    lRegistrySpec.mu32EntityCount   = akrSpec.mu32EntityCount;
-    lRegistrySpec.muDataSize        = akrSpec.mu32DataSize;
-    lRegistrySpec.muStringTableSize = akrSpec.mu32StringTableSize;
-    u8* lpRegistryBase = reinterpret_cast<u8*>(this) + sizeof(SplicerFactory);
-    mpRegistry = ::new (lpRegistryBase) Registry(lRegistrySpec);
-
-    // +0x18 -> the trailing SpliceManager arena: past the registry header, its
-    // entity table, its data blob and its string table (the console's
-    // registry-member arithmetic, host sizeofs).
-    u8* lpManagerBase = lpRegistryBase
-                      + sizeof(Registry)
-                      + sizeof(void*) * akrSpec.mu32EntityCount
-                      + akrSpec.mu32DataSize
-                      + akrSpec.mu32StringTableSize;
-    mpManager = ::new (lpManagerBase)
-        SpliceManager(arEnvironment, 0x40, 0x18);   // mono 64 / stereo 24 (console literals)
+    // +0x18 -> the trailing SpliceManager arena: past the registry's whole in-place image
+    // (header, slot array, data blob, string table: Registry::GetAllocatedSize, h:67).
+    mpManager = reinterpret_cast<SpliceManager*>(reinterpret_cast<u8*>(mpRegistry) + mpRegistry->GetAllocatedSize());
+    ::new (mpManager) SpliceManager(arEnvironment, 0x40, 0x18);   // mono 64 / stereo 24 (console literals)
 
     // manager+0x610 := the assert sink (the post-construction callback store).
     mpManager->SetAssertCallbackFunction(&SplicerFactory::SplicerAssertFunc);
 }
 
+// DWARF CgsSplicerFactory.cpp:87. ARTIST 0x826C3040: the in-place SpliceManager's destructor (its
+// one store, gpSpliceManager = 0), then the member handle's destructor (the inline
+// `if (mpObject) Object::Release`), then the Factory base destructor.
+SplicerFactory::~SplicerFactory()
+{
+    mpManager->~SpliceManager();
+}
+
 GenericRwacFactory& SplicerFactory::GetRwacFactory() const
 {
-    return *static_cast<GenericRwacFactory*>(mpRwacFactory);
+    return *mhRwacFactory.GetObject();
 }
 
 // @ 0x826E9C88. A SplicerFactory owns the single SplicerContent class. The
@@ -150,11 +148,13 @@ bool SplicerFactory::DoCreateVoice(const VoiceSpec& lVoiceSpec,
     return lhVoiceOut;
 }
 
-// @ 0x8268AB60. The retail body brackets no work between the Splicer monitor
-// calls; the environment owns the monitor front, so there is no factory state to
-// advance here.
+// @ 0x8268AB60 (DWARF CgsSplicerFactory.cpp:130). The splicer's own update is only the CPU
+// monitor bracket: the environment is re-read for each call (`lwz r11, 0xC(r31); lwz r3, 0x20(r11)`
+// twice), +0x20 being CpuMonitors::miSplicerFactoryUpdate.
 void SplicerFactory::DoUpdate(f32 /*af32DeltaTime*/)
 {
+    CgsDev::PerfMonCpu::StartMonitor(GetEnvironment().GetCpuMonitors().miSplicerFactoryUpdate);
+    CgsDev::PerfMonCpu::StopMonitor(GetEnvironment().GetCpuMonitors().miSplicerFactoryUpdate);
 }
 
 } // namespace Playback
