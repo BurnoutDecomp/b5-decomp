@@ -108,6 +108,13 @@ FLAGS = [
 #   They stay /Ot until a game object of this tree constructs the queries (no function of ours builds a
 #   KdTreeBBoxQuery, and the XDK inlines the line-query constructor into our shorter
 #   ComputeLineTestFine); a later /Ot after /Os is what restores /O2's speed setting.
+#   vendor/renderware/src/rw/ (rwcore's common sources; audio/ and physics/ are listed above) and
+#   vendor/renderware/src/rwcore_alloc.cpp: /Os. RenderWare rwcore, 0x82BBC118..0x82BC8FA0: 16 of 80
+#   functions, e.g. Formatter::Format 0x82BBC154, RwHash32String 0x82BBC478, Xbox2NativeSystemAllocator::
+#   DoFree 0x82BBCB10, Manager::CreateInstance 0x82BBD3A0, GeneralResourceAllocator::DoAllocate
+#   0x82BC0CA4, stdc::StringCat 0x82BC7268. IResourceAllocator's Alloc / Free / DoFreeDisposable
+#   (0x8266AC50, 0x8266ABD8, 0x82666128, 0x8227D048, 0x826645F8) are class-inline: ARTIST keeps their
+#   copies in the game range, so the game objects whose allocators inherit them emit them (at /O2).
 PATH_FLAGS = {
     "vendor/dirtysdk/": ["/GF-", "/Os"],
     "src/GameShared/Jobs/PolygonSoupTester/": ["/Od", "/Ob0"],
@@ -125,6 +132,8 @@ PATH_FLAGS = {
     "src/vendor/renderware/collision/KdTreeBBoxQuery.cpp": ["/Ot"],
     "src/vendor/renderware/collision/KdTreeLineQuery.cpp": ["/Ot"],
     "src/vendor/renderware/collision/ClusteredMeshCluster.cpp": ["/Ot"],
+    "vendor/renderware/src/rw/": ["/Os"],
+    "vendor/renderware/src/rwcore_alloc.cpp": ["/Os"],
 }
 
 

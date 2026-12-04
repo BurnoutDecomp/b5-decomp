@@ -240,11 +240,36 @@ RW_SIZE_ASSERT(rw::FreeList, 80);
 // ARTIST 0x8266AC50, 0x8266ABD8, 0x82666128 and 0x826645F8.
 struct IResourceAllocator : EA::Allocator::ICoreAllocator {  // one host vptr
     ~IResourceAllocator()  {}
-    void* Alloc(size_t luSize, const char* lpcName, uint32_t luFlags,
-                uint32_t luAlignment, uint32_t luAlignmentOffset = 0) ;
-    void* Alloc(size_t luSize, const char* lpcName, uint32_t luFlags) ;
-    void Free(void* lpBlock, size_t luSizeOrFlags);
-    void Free(void* lpBlock);
+    // DecFIGS resourceallocator.h:122 / :116 / :129 / :151 (virtual Alloc, Alloc, Free; Free(void*) direct):
+    // defined in the class, as ARTIST's copies show: the game objects whose allocator classes inherit
+    // them emit the out-of-line copies 0x8266AC50 / 0x8266ABD8 / 0x82666128 / 0x8227D048.
+    // ARTIST @0x8266AC50. The extended helper builds a lane-zero descriptor from size/alignment,
+    // dispatches the allocator's DoAllocate slot, and returns lane zero. The flags and resource-type
+    // arguments are present in the ABI but unused by this body.
+    void* Alloc(size_t luSize, const char* lpcName, uint32_t /*luFlags*/,
+                uint32_t luAlignment, uint32_t /*luAlignmentOffset*/ = 0)
+    {
+        const ResourceDescriptor lDescriptor(static_cast<uint32_t>(luSize), luAlignment);
+        return DoAllocate(lDescriptor, lpcName).m_baseResources[0];
+    }
+    // ARTIST @0x8266ABD8. The short helper is the same lane-zero carve with the descriptor's identity
+    // alignment (one); its flags argument is unused.
+    void* Alloc(size_t luSize, const char* lpcName, uint32_t /*luFlags*/)
+    {
+        const ResourceDescriptor lDescriptor(static_cast<uint32_t>(luSize), 1u);
+        return DoAllocate(lDescriptor, lpcName).m_baseResources[0];
+    }
+    // The virtual Free(pointer, size) at 0x82666128 and the direct Free(pointer) at 0x8227D048 both
+    // pass the pointer in lane zero to the virtual DoFree.
+    void Free(void* lpBlock, size_t /*luSizeOrFlags*/)
+    {
+        Free(lpBlock);
+    }
+    void Free(void* lpBlock)
+    {
+        Resource lResource(lpBlock);
+        DoFree(lResource);
+    }
 
     // DecFIGS resourceallocator.h:91/139; ARTIST callers dispatch these
     // directly through DoAllocate (+0x10) / DoFree (+0x14).
@@ -278,7 +303,22 @@ struct IResourceAllocator : EA::Allocator::ICoreAllocator {  // one host vptr
     virtual ::rw::Resource DoAllocate(const ::rw::ResourceDescriptor& lrDescriptor,
                                       const char* lpcName);
     virtual void DoFree(const ::rw::Resource& /*lrResource*/) {}
-    virtual void DoFreeDisposable(::rw::Resource& lrResource);
+    // ARTIST @0x826645F8 (DecFIGS resourceallocator.h:310). Disposable lanes one and four are transferred
+    // into a temporary Resource, cleared in the caller's Resource, then released through DoFree.
+    virtual void DoFreeDisposable(::rw::Resource& lrResource)
+    {
+        Resource lDisposable(0);
+        for (uint32_t luLane = 0; luLane < KU_RESOURCE_LANE_COUNT; ++luLane)
+        {
+            const bool lbDisposable = luLane == 1u || luLane == 4u;
+            if (lbDisposable)
+            {
+                lDisposable.m_baseResources[luLane] = lrResource.m_baseResources[luLane];
+                lrResource.m_baseResources[luLane] = 0;
+            }
+        }
+        DoFree(lDisposable);
+    }
 };
 RW_SIZE_ASSERT(rw::IResourceAllocator, 8);
 

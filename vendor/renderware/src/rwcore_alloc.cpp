@@ -85,26 +85,6 @@ namespace rw
         };
     }
 
-    // ARTIST @0x8266AC50. The extended helper builds a lane-zero descriptor from
-    // size/alignment, dispatches the allocator's DoAllocate slot, and returns lane zero.
-    // The flags and resource-type arguments are present in the ABI but unused by this body.
-    void* IResourceAllocator::Alloc(size_t luSize, const char* lpcName,
-                                    uint32_t /*luFlags*/, uint32_t luAlignment,
-                                    uint32_t /*luAlignmentOffset*/)
-    {
-        const ResourceDescriptor lDescriptor(static_cast<uint32_t>(luSize), luAlignment);
-        return DoAllocate(lDescriptor, lpcName).m_baseResources[0];
-    }
-
-    // ARTIST @0x8266ABD8. The short helper is the same lane-zero carve with the
-    // descriptor's identity alignment (one); its flags argument is unused.
-    void* IResourceAllocator::Alloc(size_t luSize, const char* lpcName,
-                                    uint32_t /*luFlags*/)
-    {
-        const ResourceDescriptor lDescriptor(static_cast<uint32_t>(luSize), 1u);
-        return DoAllocate(lDescriptor, lpcName).m_baseResources[0];
-    }
-
     // Base default: a concrete allocator (the game's root allocator, or Linear/General) overrides this.
     Resource IResourceAllocator::DoAllocate(const ResourceDescriptor& /*lrDescriptor*/, const char* /*lpcName*/)
     {
@@ -112,37 +92,6 @@ namespace rw
         for (uint32_t lu = 0; lu < KU_RESOURCE_LANE_COUNT; ++lu)
             lEmpty.m_baseResources[lu] = 0;
         return lEmpty;
-    }
-
-    // DecFIGS resourceallocator.h:129 and :151 distinguish the virtual
-    // Free(pointer, size) at 0x82666128 and the direct Free(pointer) at
-    // 0x8227D048. Both pass the pointer in lane zero to virtual DoFree.
-    void IResourceAllocator::Free(void* lpBlock, size_t /*luSizeOrFlags*/)
-    {
-        Free(lpBlock);
-    }
-
-    void IResourceAllocator::Free(void* lpBlock)
-    {
-        Resource lResource(lpBlock);
-        DoFree(lResource);
-    }
-
-    // ARTIST @0x826645F8. Disposable lanes one and four are transferred into a
-    // temporary Resource, cleared in the caller's Resource, then released through DoFree.
-    void IResourceAllocator::DoFreeDisposable(Resource& lrResource)
-    {
-        Resource lDisposable(0);
-        for (uint32_t luLane = 0; luLane < KU_RESOURCE_LANE_COUNT; ++luLane)
-        {
-            const bool lbDisposable = luLane == 1u || luLane == 4u;
-            if (lbDisposable)
-            {
-                lDisposable.m_baseResources[luLane] = lrResource.m_baseResources[luLane];
-                lrResource.m_baseResources[luLane] = 0;
-            }
-        }
-        DoFree(lDisposable);
     }
 
     // ARTIST @0x82BBCA38 / 0x82BBCAE8. Every populated resource lane is
@@ -189,11 +138,6 @@ namespace rw
 
     // ARTIST 0x82BBCD90 reserves the 0x94-byte placement object in lane zero.
     // Alignment zero/one preserves that size; other alignments round it upward.
-    // ARTIST uses size optimization for the descriptor builders: a 40-byte
-    // memcpy and a compact loop to initialize the five lanes.
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
-#endif
     ResourceDescriptor LinearResourceAllocator::GetResourceDescriptor(const ResourceDescriptor& lrCapacity)
     {
         ResourceDescriptor lRequired(lrCapacity);
@@ -211,9 +155,6 @@ namespace rw
         return lRequired;
     }
 
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
-#endif
     // ARTIST 0x82BBCE30 adjusts only lane zero; r5 retains the original capacity.
     LinearResourceAllocator* LinearResourceAllocator::Initialize(
         const Resource& lrResource, const ResourceDescriptor& lrCapacity)
@@ -231,9 +172,6 @@ namespace rw
         return new (lpStorage) LinearResourceAllocator(lHeapResource, lrCapacity);
     }
 
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
-#endif
     // ARTIST 0x82BBCC70 receives already-adjusted heap bases.
     LinearResourceAllocator::LinearResourceAllocator(
         const Resource& lrResource, const ResourceDescriptor& lrCapacity)
@@ -241,9 +179,6 @@ namespace rw
           m_paddingUsed(MemoryResourceDescriptor(0, 1)), m_numAllocations(0)
     {
     }
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
-#endif
 
     // ARTIST 0x82BBCF50, with five-lane padding differences from 0x82B63FF8 and
     // descriptor accumulation from 0x8268D9F8. Align absolute cursors, validate the
@@ -300,9 +235,6 @@ namespace rw
     }
 
     // ARTIST copies each 40-byte descriptor with memcpy.
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
-#endif
     // The per-pool sizes the allocator was initialised over (returned by value).
     ResourceDescriptor LinearResourceAllocator::GetCapacity() const
     {
@@ -314,15 +246,9 @@ namespace rw
     {
         return m_currentUsage;
     }
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
-#endif
 
 namespace core
 {
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
-#endif
     // ARTIST 0x82BC0AA8. The two heaps are constructed before main memory is
     // adopted. The physical heap is shut down when the capacity has no lane two.
     // Size-optimised like the rest of the rwcore library: both arms join at one
@@ -353,9 +279,6 @@ namespace core
             m_hasPhysical = false;
         }
     }
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
-#endif
 
     // X360 dtor @0x82BC0A50: destroys m_physicalAllocator then m_mainAllocator (reverse declaration
     // order) and restores the IResourceAllocator vtable -- both fall out of ordinary C++ teardown.
@@ -363,10 +286,6 @@ namespace core
     {
     }
 
-    // ARTIST 0x82BC0E28 uses the same size optimization for the general reserve.
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
-#endif
     ::rw::ResourceDescriptor GeneralResourceAllocator::GetResourceDescriptor(const ::rw::ResourceDescriptor& lrCapacity)
     {
         ::rw::ResourceDescriptor lRequired(lrCapacity);
@@ -387,9 +306,6 @@ namespace core
             ? new (lpStorage) GeneralResourceAllocator(lrResource, lrCapacity) : 0;
     }
 
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
-#endif
     // The virtual carve (X360 GeneralResourceAllocator::DoAllocate @0x82BC0C08):
     // Allocate main lanes first, then lane two. Failure in either phase rolls back
     // all partial allocations through DoFree and returns an empty resource.
