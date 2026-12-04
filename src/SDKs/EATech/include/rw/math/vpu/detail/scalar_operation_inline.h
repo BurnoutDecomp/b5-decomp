@@ -16,6 +16,22 @@ inline VecFloat Abs<VecFloat>(const VecFloat& a)
     const VectorIntrinsic signBitMask = __vslw(mask, mask);
     return VecFloat(__vandc(a.mV, signBitMask));
 }
+// DecFIGS scalar_operation_inline.h:120 (rwmath 1.02.00 :78): splat the referenced lane, then the sign-bit clear above
+// (ARTIST PropManager::GetPropInertia 0x82612918..0x82612978: vspltw128 of each corner lane, vandc against the
+// vspltisw(-1) << itself mask).
+template <VectorAxis INDEX>
+inline VecFloat Abs(const VecFloatRef<INDEX>& a)
+{
+    VectorIntrinsic ret;
+    VectorIntrinsic aVI;
+    { aVI = __vspltw(a.mV, (int)(INDEX)); }
+    {
+        const VectorIntrinsic mask = __vspltisw(-1);
+        const VectorIntrinsic signBitMask = __vslw(mask, mask);
+        ret = __vandc(aVI, signBitMask);
+    }
+    return VecFloat(ret);
+}
 // rwmath 1.02.00 detail/scalar_operation_inline.h:88..:111 (DecFIGS DWARF lists both): one vminfp /
 // vmaxfp on the broadcast registers. ARTIST BrnTraffic ParamTransform::UpdateLerpedPosition 0x82712B78
 // `vmaxfp v0,v0,v12` (Max(speed, GetVecFloat_Zero())).

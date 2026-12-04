@@ -37,6 +37,16 @@ namespace math
 {
 namespace vpu
 {
+    // DecFIGS rw/math/vpu/detail/constants_operation_inline.h:248 (always_inline in the SDK; the text is
+    // Matrix44Affine(gIVector, gJVector, gKVector, vspltisw(0))): ARTIST PropManager::GetPropInertia
+    // 0x826126EC..0x8261274C builds its `lIdentity` from the three unit-axis registers 0x82181500 / 0x82181510 /
+    // 0x82181520 and a vspltisw 0 row. Declared here beside the Matrix44Affine operations; the DWARF home is the
+    // constants header, which does not see Matrix44Affine in this tree.
+    __forceinline Matrix44Affine GetMatrix44Affine_Identity()
+    {
+        return Matrix44Affine(detail::gIVector, detail::gJVector, detail::gKVector, __vspltisw(0));
+    }
+
     // -- 3x3 orthonormality tripwires ---------------------------------------------------
     // DWARF names rw::math::vpu::IsOrthogonal3x3 / IsNormal3x3 (resolved by
     // DeformableObject::UpdateWheels @0x826254C0 and DetachedWheelManager::DetachWheel
