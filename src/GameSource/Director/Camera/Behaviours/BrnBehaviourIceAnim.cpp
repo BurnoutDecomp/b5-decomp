@@ -333,63 +333,36 @@ static bool IsLookAtVehicleSpace(ICE::eICESpace leSpace)
 // ============================================================================
 void BehaviourIceAnim::Construct()
 {
-    // --- base flag/state block: the six stores ARE the inlined Behaviour::Construct
-    //     (see Behaviour.cpp); named base call now that the base has a home. ---
+    // ARTIST 0x82256100 (392 B) stores in this order: the inlined Behaviour::Construct (+4 / +8..+0xC /
+    // +0x10, 0x82256130..0x82256150), the three anchor references (0x82256154..0x82256188), the
+    // controller's playback reset (0x82256190..0x822561A0), the looker's Construct
+    // (0x822561A4..0x822561C8), THEN `bl Camera::Construct` on mLastCamera (0x822561CC), the free
+    // visibility policy's Construct (0x822561F0..0x8225625C), `bl CollisionPolicyAttachedToVehicle::
+    // Construct` (0x82256260) and the two policy flags, the four behaviour-mode flags last. Nothing
+    // stores miAnimGuid (+0xE20) or mpSourceShot (+0xE24) here: SetParameters owns them.
     Behaviour::Construct();
 
-    // --- the four behaviour-mode flags + the take guid / source block ---
-    miAnimGuid = -1;
-    mpSourceShot = 0;
-    mbUseCollisionPolicy = false;
-    mbUseAttachedToCarCollisionPolicy = false;
-    mbForceHeadingSpaceToBeLooseHeadingSpace = false;
-    mbForceMotionBlurEverything = false;
-
-    // --- the free visibility policy: its WHOLE Construct, inlined by the console ---
-    // ⭐ CORRECTED 2026-09-25 (FX-DIRECTOR2). The three "see-through" stores that stood here
-    // (policy +0x1A0/+0x1A1/+0x1A2) are only the visibility-test tail of an inlined
-    // VisibilityCollisionPolicy::Construct: 0x822561F0..0x8225625C writes the base latch (+0x04),
-    // the geometry predictor (+0x80/+0x90/+0xE4), the vehicle predictor (+0x70), the visibility
-    // test (+0xF0..+0x1A2), the volume box (+0x1B0), the ground constraint (+0x1C0/+0x210), the two
-    // timeouts (+0x234 = 1.5 / +0x238 = 0.5), mbCanFail = 1 (+0x08), the velocity (+0x220),
-    // mbFirstFrame = 1 (+0x09), mbTargetSet = 0 (+0x0A) and mbUseGroundConstraint = 0 (+0x23C) --
-    // store for store the same set BehaviourGyroCam::Construct inlines. Without it mbCanFail /
-    // mbFirstFrame / the timeouts held whatever the behaviour pool slot held.
-    mCollisionPolicy.Construct();
-
     // ------------------------------------------------------------------------
-    // ⭐⭐ THE THREE ANCHOR VEHICLE REFERENCES. RESTORED 2026-08-01 -- THEY WERE MISSING,
-    // and their absence is why every ICE-anim camera in the game produced nothing.
-    //
-    // Update opens with `IsValid(mPrimaryVehicleRef)` / `IsValid(mSecondary-
-    // VehicleRef)` and takes Behaviour::Fail on either failure; VehicleRef::IsValid tests
-    // mbSet FIRST. With these seeds absent the refs were whatever the behaviour pool slot
-    // happened to hold (zero), so Update failed out on its first line every frame and
-    // mLastCamera stayed exactly as BehaviourHelper::Prepare's Camera::Construct left it --
-    // identity basis at the world origin. That IS the "eye (0,0,0) at (0,0,1)" symptom the
-    // director trace showed to the last frame.
-    //
-    // The console's stores inside Construct are the inlined VehicleRef::Construct +
-    // VehicleRef::Set pair for each ref, in this order (byte then three words):
+    // THE THREE ANCHOR VEHICLE REFERENCES (their absence is why every ICE-anim camera produced
+    // nothing; RESTORED 2026-08-01). Update opens with `IsValid(mPrimaryVehicleRef)` /
+    // `IsValid(mSecondaryVehicleRef)` and fails out on either; VehicleRef::IsValid tests mbSet first.
+    // DWARF BrnBehaviourIceAnim.cpp lists the three calls the console inlines here:
+    // VehicleRef::SetToPlayer, VehicleRef::SetToRaceCarNearestPlayer, VehicleRef::SetToPlayer
+    // (BrnVehicleRef.h:76 / :87). Each reference is Construct (mbSet = 0) then its Set* (mbSet = 1):
     //     mPrimaryVehicleRef    0 then 1 -> +0xDFC ; 0 -> +0xDF0 ; 0 -> +0xDF8 ; -1 -> +0xDF4
     //     mSecondaryVehicleRef  0 then 1 -> +0xE0C ; 2 -> +0xE00 ; -1 -> +0xE04 ; 1 -> +0xE08
     //     mBystanderRef         0 then 1 -> +0xE1C ; 0 -> +0xE10 ; 0 -> +0xE18 ; -1 -> +0xE14
-    // i.e. the EYE anchor and the BYSTANDER anchor are the PLAYER's car, and the LOOK-AT
-    // anchor is the nearest race car at RANK 1 (E_RACE_CAR_NEAREST_PLAYER, muRef == 1).
-    // Written through the named Construct/Set pair so nothing is poked by offset; the
-    // leading Construct is the console's own clear-then-set of mbSet, not decoration.
+    // i.e. the EYE and BYSTANDER anchors are the player's car and the LOOK-AT anchor is the nearest
+    // race car at rank 1 (E_RACE_CAR_NEAREST_PLAYER, ordinal 1).
     // ------------------------------------------------------------------------
     mPrimaryVehicleRef.Construct();
-    mPrimaryVehicleRef.Set(BrnDirector::VehicleRef::E_PLAYER_CAR,
-                           E_ACTIVE_RACE_CAR_INDEX_INVALID, 0u);
+    mPrimaryVehicleRef.SetToPlayer();
 
     mSecondaryVehicleRef.Construct();
-    mSecondaryVehicleRef.Set(BrnDirector::VehicleRef::E_RACE_CAR_NEAREST_PLAYER,
-                             E_ACTIVE_RACE_CAR_INDEX_INVALID, 1u);
+    mSecondaryVehicleRef.SetToRaceCarNearestPlayer(1u);
 
     mBystanderRef.Construct();
-    mBystanderRef.Set(BrnDirector::VehicleRef::E_PLAYER_CAR,
-                      E_ACTIVE_RACE_CAR_INDEX_INVALID, 0u);
+    mBystanderRef.SetToPlayer();
 
     // --- the embedded controller's playback reset ---
     // The console re-bases onto the controller (+0x680) and stores 0.0f -> +0x760
@@ -397,15 +370,36 @@ void BehaviourIceAnim::Construct()
     // a fabricated behaviour-level "reset block" at +0xDE0; see ResetPlayback's banner.
     mKeyAnimController.ResetPlayback();
 
+    // --- the embedded camera shake (+0x650): CameraShake::Construct inlined, the four 0.0f wobble
+    // stores at 0x822561A4..0x822561B0 (DWARF member mShake, BrnBehaviourIceAnim.h:165). ---
+    mShake.Construct();
+
     // --- the embedded looker (+0x660): its whole Construct, inlined by the console (0.0 slerp,
     // 0.2 assessment time, first-frame / assessing / constructed latches set, force-zoom clear).
     mLooker.Construct();
 
-    // --- the produced camera + the attached-to-car collision policy ---
+    // --- the produced camera (a call: 0x82255E68) ---
     mLastCamera.Construct();
+
+    // --- the free visibility policy: its WHOLE Construct, inlined by the console ---
+    // 0x822561F0..0x8225625C writes the base latch (+0x04), the geometry predictor
+    // (+0x80/+0x90/+0xE4), the vehicle predictor (+0x70), the visibility test (+0xF0..+0x1A2), the
+    // volume box (+0x1B0), the ground constraint (+0x1C0/+0x210), the two timeouts (+0x234 = 1.5 /
+    // +0x238 = 0.5), mbCanFail = 1 (+0x08), the velocity (+0x220), mbFirstFrame = 1 (+0x09),
+    // mbTargetSet = 0 (+0x0A) and mbUseGroundConstraint = 0 (+0x23C): store for store the set
+    // BehaviourGyroCam::Construct inlines.
+    mCollisionPolicy.Construct();
+
+    // --- the attached-to-car collision policy (a call: 0x82224890) and its two flags ---
     mAttachedToCarCollisionPolicy.Construct(0);
     mAttachedToCarCollisionPolicy.SetTestAgainstWorldOnly(true);  // 0x82256264: this+0x4AC
     mAttachedToCarCollisionPolicy.SetUseFrustrumResolver(true);    // 0x82256268: this+0x4AD
+
+    // --- the four behaviour-mode flags (+0xE28..+0xE2B, 0x8225626C..0x82256278) ---
+    mbUseCollisionPolicy = false;
+    mbUseAttachedToCarCollisionPolicy = false;
+    mbForceHeadingSpaceToBeLooseHeadingSpace = false;
+    mbForceMotionBlurEverything = false;
 }
 
 // ============================================================================

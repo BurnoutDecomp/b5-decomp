@@ -95,10 +95,10 @@ namespace BrnProgression
         }
     }
 
-    const char* GetModeStringForEventData(u8 lu8EventDataMode)
+    const char* GetModeStringForEventData(RaceEventData::EModeType leEventDataMode)   // DWARF cpp:4, extern
     {
-        const u32 luGameMode = static_cast<u32>(ProgressionManager::GetEvent(lu8EventDataMode));
-        if (luGameMode < static_cast<u32>(KI_GAME_MODE_NAME_COUNT))
+        const u32 luGameMode = static_cast<u32>(ProgressionManager::GetEvent(leEventDataMode));
+        if (luGameMode <= static_cast<u32>(KI_GAME_MODE_NAME_COUNT - 1))   // ARTIST 0x82366E58: cmplwi 0x11 / bgt
         {
             return KAPC_GAME_MODE_NAMES[luGameMode];
         }
@@ -1015,7 +1015,7 @@ namespace BrnProgression
                 continue;
             }
 
-            const char* lpcMode = GetModeStringForEventData(lpOfflineEvent->GetMode());
+            const char* lpcMode = GetModeStringForEventData(static_cast<RaceEventData::EModeType>(lpOfflineEvent->GetMode()));
             const u32 luJunctionId = lpProgressionData->GetEventJunction(luJunction)->GetID();
             lStream << "ID:  ";
             lrStream << luJunctionId;
@@ -1093,9 +1093,9 @@ namespace BrnProgression
                                                         const RaceEventData* lpRaceEventData,
                                                         CgsDev::StrStream& lrStream)
     {
-        const u8 lu8Mode = lpRaceEventData->GetMode();
+        const RaceEventData::EModeType leMode = static_cast<RaceEventData::EModeType>(lpRaceEventData->GetMode());
         lrStream << "Offline Event: ";
-        lrStream << GetModeStringForEventData(lu8Mode);
+        lrStream << GetModeStringForEventData(leMode);
         lrStream << "\n";
 
         if (lpRaceEventData->GetMode() == RaceEventData::E_MODE_RACE)

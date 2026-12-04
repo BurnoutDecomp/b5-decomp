@@ -130,9 +130,9 @@ namespace BrnReplays
         // <BUFSIZE,ALIGN> (ReadVariableQueue<13312,16> @0x82653A60, <512,16> @0x82656CF0;
         // WriteVariableQueue<13312,16> @0x826539B8). The generic bodies are out-of-line below.
         template <s32 BUFSIZE, s32 ALIGN>
-        s32 ReadVariableQueue(CgsModule::VariableEventQueue<BUFSIZE, ALIGN>* lpQueue);
+        void ReadVariableQueue(CgsModule::VariableEventQueue<BUFSIZE, ALIGN>* lpQueue);
         template <s32 BUFSIZE, s32 ALIGN>
-        s32 WriteVariableQueue(CgsModule::VariableEventQueue<BUFSIZE, ALIGN>* lpQueue);
+        void WriteVariableQueue(const CgsModule::VariableEventQueue<BUFSIZE, ALIGN>* lpQueue);
 
         // IsKeyFrame() -- expose the protected mbIsKeyFrame flag (asm reads lbz 0x50) so the
         // delta serialisers (BrnReplayArray<T,N>, SoundSerialiser) can select the key-frame
@@ -366,20 +366,19 @@ namespace BrnReplays
     // Per-event copy loop (NOT a bulk memcpy) -- each record is streamed individually because the
     // records are variable-length.
     template <s32 BUFSIZE, s32 ALIGN>
-    s32 BaseSerialiser::ReadVariableQueue(CgsModule::VariableEventQueue<BUFSIZE, ALIGN>* lpQueue)
+    void BaseSerialiser::ReadVariableQueue(CgsModule::VariableEventQueue<BUFSIZE, ALIGN>* lpQueue)
     {
         s32 liNumEvents;
-        s32 liResult = Read(&liNumEvents, static_cast<s32>(sizeof(s32)));
-        for (s32 liEvent = liNumEvents; liEvent > 0; --liEvent)
+        Read(&liNumEvents, static_cast<s32>(sizeof(s32)));
+        for (s32 liEvent = 0; liEvent < liNumEvents; ++liEvent)
         {
             s32 liEventType;
             s32 liEventSize;
             Read(&liEventType, static_cast<s32>(sizeof(s32)));
             Read(&liEventSize, static_cast<s32>(sizeof(s32)));
             void* lpEventData = lpQueue->AllocateEvent(liEventType, liEventSize);
-            liResult = Read(lpEventData, liEventSize);
+            Read(lpEventData, liEventSize);
         }
-        return liResult;
     }
 
     // -------- WriteVariableQueue<BUFSIZE,ALIGN> @ X360 0x826539B8 (<13312,16>) --------
@@ -390,22 +389,23 @@ namespace BrnReplays
     // for every event -- the type returned by GetNextEvent is discarded (the binary never
     // re-stores it into the write slot; only its next-event pointer + size outputs are used).
     template <s32 BUFSIZE, s32 ALIGN>
-    s32 BaseSerialiser::WriteVariableQueue(CgsModule::VariableEventQueue<BUFSIZE, ALIGN>* lpQueue)
+    void BaseSerialiser::WriteVariableQueue(const CgsModule::VariableEventQueue<BUFSIZE, ALIGN>* lpQueue)
     {
+        // DWARF BrnReplayBaseSerialiser.h:593..:596 (void return, four uninitialised locals); ARTIST
+        // 0x826539B8 zeroes none of them before GetFirstEvent.
         s32 liLength = lpQueue->GetLength();
         Write(&liLength, static_cast<s32>(sizeof(s32)));
 
-        const CgsModule::Event* lpEvent = 0;
-        s32 liEventSize = 0;
-        s32 liEventType = lpQueue->GetFirstEvent(&lpEvent, &liEventSize);
-        s32 liResult = liEventType;
+        const CgsModule::Event* lpEvent;
+        s32 liEventId;
+        s32 liEventSize;
+        liEventId = lpQueue->GetFirstEvent(&lpEvent, &liEventSize);
         while (lpEvent != 0)
         {
-            Write(&liEventType, static_cast<s32>(sizeof(s32)));  // NOTE: liEventType is NOT refreshed in-loop (see banner)
+            Write(&liEventId, static_cast<s32>(sizeof(s32)));  // NOTE: liEventId is NOT refreshed in-loop (see banner)
             Write(&liEventSize, static_cast<s32>(sizeof(s32)));
             Write(lpEvent, liEventSize);
-            liResult = lpQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
+            lpQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
-        return liResult;
     }
 }

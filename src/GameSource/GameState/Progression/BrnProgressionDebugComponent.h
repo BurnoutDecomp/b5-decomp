@@ -34,7 +34,7 @@ namespace BrnProgression
 
     // The display name of an event's mode (the runtime mode the event data maps to), "<none>" for
     // no mode and "<invalid>" for anything outside the mode table.
-    const char* GetModeStringForEventData(u8 lu8EventDataMode);
+    const char* GetModeStringForEventData(RaceEventData::EModeType leEventDataMode);
 
     struct ProgressionDebugComponent : public CgsDev::DebugComponent
     {

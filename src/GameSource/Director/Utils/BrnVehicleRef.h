@@ -174,6 +174,17 @@ namespace BrnDirector
             miRaceCarIndex = -1;
         }
 
+        // DWARF h:87 -- bind to the nearest race car at ordinal luOrdinalDistance (rank 1 = the nearest).
+        // No out-of-line console symbol: inlined at its callers (BehaviourIceAnim::Construct
+        // 0x8225616C..0x82256178: +0xE0C = 1, +0xE00 = 2, +0xE04 = -1, +0xE08 = 1 in that order).
+        void SetToRaceCarNearestPlayer(u32 luOrdinalDistance)
+        {
+            mbSet          = true;
+            meType         = E_RACE_CAR_NEAREST_PLAYER;
+            miRaceCarIndex = -1;
+            muRef          = luOrdinalDistance;
+        }
+
         // DWARF h:80 -- bind to a specific race car. @0x821F29D8 (body in BrnVehicleRef.cpp; its
         // index assert cites BrnVehicleRef.h:222).
         void SetToRaceCar(EActiveRaceCarIndex leRaceCar);

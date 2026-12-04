@@ -69,8 +69,12 @@ public:
         }
 
         ++muRecursionDepth;
-        CGS_ASSERT(muRecursionDepth < KI_MAX_RECURSION_DEPTH,
-                   "muRecursionDepth < KI_MAX_RECURSION_DEPTH");
+        // ARTIST bakes Serialisation.h's path and line 663 into every instantiation (li r5,0x297,
+        // e.g. 0x82214D9C..0x82214DB4): DWARF places TextFileWriteSerialiser and this template in
+        // Serialisation.h (Construct :634, Destruct :641, the leaf writers from :689).
+        CGS_ASSERT_AT(muRecursionDepth < KI_MAX_RECURSION_DEPTH,
+                      "muRecursionDepth < KI_MAX_RECURSION_DEPTH",
+                      "..\\..\\..\\GameSource\\Director/Camera/Behaviours/Serialisation.h", 663);
 
         lrParams.Serialise(*this);
 
