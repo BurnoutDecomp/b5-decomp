@@ -246,6 +246,8 @@ namespace InputIO
         // the three result/disconnect queues, then reset the first four pad records (zero the
         // stick/axis head + the 112 {value,status} pairs from +0x18, mbDisconnected = 1).
         void Construct();                                             // 0x828F85E0
+        // X360 0x828EFAD8 (DWARF :853): the three queue lengths to 0, then IOBuffer::Destruct.
+        void Destruct();                                              // 0x828EFAD8
 
         const BindResultQueue*      GetBindResultQueue() const;      // 0x823B1038
         const UnBindResultQueue*    GetUnbindResultQueue() const;    // 0x823B10E0 (DWARF spells it "Unbind")
@@ -264,7 +266,10 @@ namespace InputIO
         BindResultQueue      mBindResultQueue;          // @ +4   .. +112
         UnBindResultQueue    mUnBindResultQueue;        // @ +112 .. +220
         PadDisconnectedQueue mPadDisconnectedQueue;     // @ +220 .. +296
-        PadOutputInformation maPadOutputInformation[7]; // @ +296 .. +6820
+        // DWARF CgsInputModuleIO.h:897 spells the dimension KU_NUMBER_OF_PADS (7 in the PS3 dump). ARTIST allocates
+        // 0xFB8 = 296 + 4 * 932 bytes for this buffer (CreateIOBuffer<InputIO::OutputBuffer> 0x823AD2B0 Alloc(0xFB8)),
+        // the X360's four pads.
+        PadOutputInformation maPadOutputInformation[KU_NUMBER_OF_PADS]; // @ +296 .. +4024
     };
 
     // ---- PreWorldInputBuffer (DWARF CgsInputModuleIO.h:638) -----------------

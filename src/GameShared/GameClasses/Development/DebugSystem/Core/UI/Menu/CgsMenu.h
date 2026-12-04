@@ -41,7 +41,9 @@ namespace CgsDev
             void      AddMenuItem(MenuItem* lpMenuItem);
             void      RemoveMenuItem(MenuItem* lpMenuItem);
             bool      IsMenuItemAdded(const MenuItem* lpMenuItem) const;
-            bool      IsEmpty() const;
+            // DWARF CgsMenu.h:168, header-inline: ARTIST counts the items (DebugLinkedList::GetCount) wherever
+            // it is inlined, e.g. MenuManager::RemoveMenuItemFromMenu 0x82822F18..0x82822F38.
+            bool      IsEmpty() const { return mMenuItems.GetCount() == 0; }
             void      ReplaceMenuItem(MenuItem* lpOld, MenuItem* lpNew);
             void      AddMenuItemAfter(MenuItem* lpExisting, MenuItem* lpMenuItem);
             MenuItem* SelectNextMenuItem();

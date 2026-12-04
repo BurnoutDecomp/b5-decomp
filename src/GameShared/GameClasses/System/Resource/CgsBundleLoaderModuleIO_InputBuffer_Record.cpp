@@ -28,7 +28,9 @@ namespace BundleLoaderIO
         mPoolReceiveQueue.Construct();
     }
 
-    void InputBuffer_Record::Destruct() { IOBuffer::Destruct(); }
+    // ARTIST DestroyIOBuffer<InputBuffer_Record> 0x828F33D0 inlines this: IOBuffer::Destruct (0x82216E60), then the
+    // receive queue's VariableEventQueue<4096,16>::Destruct at +4 (0x824FC060).
+    void InputBuffer_Record::Destruct() { IOBuffer::Destruct(); mPoolReceiveQueue.Destruct(); }
 
     const InputBuffer_Record::PoolReceiveQueue* InputBuffer_Record::GetPoolReceiveQueue() const
     {

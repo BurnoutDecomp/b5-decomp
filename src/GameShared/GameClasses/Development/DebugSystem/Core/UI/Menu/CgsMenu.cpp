@@ -5,6 +5,8 @@
 
 #include <string.h>
 
+#define CGS_ARTIST_CGSMENU_FILE "..\\..\\..\\GameShared\\GameClasses\\Development/DebugSystem/Core/UI/Menu/CgsMenu.cpp"
+
 // CgsDev::DebugUI::Menu - the menu-path bodies: Prepare initialises a node (caption + parent +
 // empty item list), AddMenuItem appends a row and makes it current if none is (matching the X360
 // MenuManager register inline: mMenuItems.Add(item) then "if no current, set current"), and the
@@ -23,13 +25,11 @@ namespace CgsDev
             mMenuItems.Clear();
         }
 
+        // ARTIST inlines it in MenuManager::CreateMenu 0x828295B8: the caption is a SafeStringCopy
+        // (strncpy of KI_MAXMENUNAME - 1 bytes and a terminator, or an empty string for a null caption).
         void Menu::Prepare(const char* lpcCaption, Menu* lpParent)
         {
-            s32 liIndex = 0;
-            if (lpcCaption)
-                for (; lpcCaption[liIndex] && liIndex < KI_MAXMENUNAME - 1; ++liIndex)
-                    macCaption[liIndex] = lpcCaption[liIndex];
-            macCaption[liIndex] = '\0';
+            DebugUI::SafeStringCopy(macCaption, lpcCaption, KI_MAXMENUNAME);
 
             mpParent          = lpParent;
             mpCurrentMenuItem = 0;
@@ -44,11 +44,16 @@ namespace CgsDev
         }
 
 
+        // X360 0x82832268: selecting a menu row opens that menu, first closing the parent's window when
+        // the parent is no longer useful.
         void Menu::Update(f32 /*lfTimeStep*/, InputEvent leEvent)
         {
-            if (leEvent != E_INPUTEVENT_SELECT)
-                return;
-
+            if (leEvent == E_INPUTEVENT_SELECT)
+            {
+                if (mpParent && !mpParent->IsMenuUseful())
+                    GetUI().GetMenuManager().Close(mpParent);
+                GetUI().GetMenuManager().Open(this);
+            }
         }
 
         void Menu::Render(Debug2DImmediateRender* lpRender, f32 lfX, f32 lfY,
@@ -65,13 +70,8 @@ namespace CgsDev
 
         void Menu::GetDisplayName(char* lpcBuffer, s32 liBufferLen) const
         {
-            if (liBufferLen <= 1)
-            {
-                lpcBuffer[0] = '\0';
-                return;
-            }
-            strncpy(lpcBuffer, macCaption, static_cast<size_t>(liBufferLen - 1));
-            lpcBuffer[liBufferLen - 1] = '\0';
+            // X360 0x82816488: the SafeStringCopy of the caption, inlined.
+            DebugUI::SafeStringCopy(lpcBuffer, macCaption, liBufferLen);
         }
 
         Window* Menu::OpenAsWindow()
@@ -104,7 +104,6 @@ namespace CgsDev
         }
 
         bool Menu::IsMenuItemAdded(const MenuItem* lpMenuItem) const { return mMenuItems.IsAdded(lpMenuItem); }
-        bool Menu::IsEmpty() const { return mMenuItems.IsEmpty(); }
 
         void Menu::ReplaceMenuItem(MenuItem* lpOld, MenuItem* lpNew)
         {
@@ -113,42 +112,36 @@ namespace CgsDev
                 mpCurrentMenuItem = lpNew;
         }
 
-        void Menu::AddMenuItemAfter(MenuItem* lpExisting, MenuItem* lpMenuItem)
+        // X360 0x82829398 (DWARF parameters lpMenuItemReference / lpMenuItem): the reference item must be
+        // in this menu (assert at line 296, message "IsMenuItemAdded(lpMenuItemReference)" 0x820DD95C).
+        void Menu::AddMenuItemAfter(MenuItem* lpMenuItemReference, MenuItem* lpMenuItem)
         {
-            mMenuItems.AddAfter(lpExisting, lpMenuItem);
+            CGS_ASSERT_AT(IsMenuItemAdded(lpMenuItemReference), "IsMenuItemAdded(lpMenuItemReference)",
+                          CGS_ARTIST_CGSMENU_FILE, 296);
+            mMenuItems.AddAfter(lpMenuItemReference, lpMenuItem);
         }
 
+        // X360 0x82819C98; DWARF CgsMenu.cpp local lpStart :456. Step (wrapping) until a visible item, or until
+        // the walk returns to the starting item; the current item is updated at every step.
         MenuItem* Menu::SelectNextMenuItem()
         {
-            if (!mpCurrentMenuItem)
-                mpCurrentMenuItem = mMenuItems.GetFirst();
-            if (!mpCurrentMenuItem)
-                return 0;
-
-            MenuItem* lpCandidate = mpCurrentMenuItem;
+            MenuItem* lpStart = mpCurrentMenuItem;
             do
             {
-                lpCandidate = mMenuItems.GetNextWrap(lpCandidate);
-                if (lpCandidate->IsVisible())
-                    return mpCurrentMenuItem = lpCandidate;
-            } while (lpCandidate != mpCurrentMenuItem);
+                mpCurrentMenuItem = mMenuItems.GetNextWrap(mpCurrentMenuItem);
+            } while (mpCurrentMenuItem != lpStart && !mpCurrentMenuItem->IsVisible());
             return mpCurrentMenuItem;
         }
 
+        // X360 0x82829430; DWARF CgsMenu.cpp local lpStart :478. Step (wrapping) until a visible item, or until
+        // the walk returns to the starting item; the current item is updated at every step.
         MenuItem* Menu::SelectPreviousMenuItem()
         {
-            if (!mpCurrentMenuItem)
-                mpCurrentMenuItem = mMenuItems.GetLast();
-            if (!mpCurrentMenuItem)
-                return 0;
-
-            MenuItem* lpCandidate = mpCurrentMenuItem;
+            MenuItem* lpStart = mpCurrentMenuItem;
             do
             {
-                lpCandidate = mMenuItems.GetPreviousWrap(lpCandidate);
-                if (lpCandidate->IsVisible())
-                    return mpCurrentMenuItem = lpCandidate;
-            } while (lpCandidate != mpCurrentMenuItem);
+                mpCurrentMenuItem = mMenuItems.GetPreviousWrap(mpCurrentMenuItem);
+            } while (mpCurrentMenuItem != lpStart && !mpCurrentMenuItem->IsVisible());
             return mpCurrentMenuItem;
         }
 

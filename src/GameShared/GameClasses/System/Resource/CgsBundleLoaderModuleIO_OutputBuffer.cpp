@@ -32,7 +32,17 @@ namespace BundleLoaderIO
         mStreamRequestQueue.Construct();
     }
 
-    void OutputBuffer::Destruct() { IOBuffer::Destruct(); }
+    // ARTIST DestroyIOBuffer<BundleLoaderIO::OutputBuffer> 0x828F3020 inlines this: IOBuffer::Destruct, the stream request
+    // queue's VariableEventQueue<256,16>::Destruct (+0x1342C), the two response queues' length stores (+0x101C, +0xA428)
+    // and the pool send queue's VariableEventQueue<4096,16>::Destruct at +4.
+    void OutputBuffer::Destruct()
+    {
+        IOBuffer::Destruct();
+        mStreamRequestQueue.Destruct();
+        mUnloadBundleResponseQueue.Destruct();
+        mLoadBundleResponseQueue.Destruct();
+        mPoolSendQueue.Destruct();
+    }
 
     const OutputBuffer::PoolSendQueue* OutputBuffer::GetPoolSendQueue() const
     {

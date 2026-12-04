@@ -42,10 +42,13 @@ namespace PoolIO
         mPoolOutputQueue.Construct();
         mPoolResourceRequestQueue.Construct();
     }
+    // ARTIST DestroyIOBuffer<PoolIO::OutputBuffer> 0x828F3208 inlines this: IOBuffer::Destruct (0x82216E60), then the
+    // request queue at +0x2014, then the output queue at +4, each VariableEventQueue<8192,16>::Destruct (0x828E9D68).
     void OutputBuffer::Destruct()
     {
-        mPoolOutputQueue.Clear();
-        mPoolResourceRequestQueue.Clear();
+        IOBuffer::Destruct();
+        mPoolResourceRequestQueue.Destruct();
+        mPoolOutputQueue.Destruct();
     }
 
     // X360 0x828E1AA8: read-lock; return this + 4.

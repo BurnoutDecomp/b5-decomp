@@ -3248,15 +3248,30 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
     {
         const InvalidatePoolResponse* lpResponse =
             reinterpret_cast<const InvalidatePoolResponse*>(lpEvent);
-        GameDataEventSlot* lpSlot = mGameDataEventSlotPool.GetObject(static_cast<s16>(lpResponse->miEventId));
-        const s32 liSlotIndex = mGameDataEventSlotPool.GetObjectIndex(lpSlot);
+        // DWARF BrnGameDataModule.cpp:3593/:3594 (BrnResourceUnity): liSlotIndex (the response's event id) and
+        // lpSlot at function scope; the success block (:3601) precedes the InvalidatePoolRequest block (:3650),
+        // each calling GetObjectIndex itself. ARTIST tests the result for success first (0x8266E70C bne).
+        const s32 liSlotIndex = lpResponse->miEventId;
+        GameDataEventSlot* lpSlot = mGameDataEventSlotPool.GetObject(static_cast<s16>(liSlotIndex));
 
         CGS_ASSERT_STREAM_AT(lpSlot->miResponseEventId == 67,
                    "Should only receive invalidate responses to swapping out of collision world\n", CGS_ARTIST_FILE, 3657);   // line 3657
         CGS_ASSERT_STREAM_AT(lpSlot->meStage == GameDataEventSlot::E_DONE,
                    "Should only ever get invalidate responses for 'done' slots\n", CGS_ARTIST_FILE, 3658);   // line 3658
 
-        if (lpResponse->GetResult() != CgsResource::Events::InvalidatePoolResponse::E_RESULT_SUCCESS)
+        if (lpResponse->GetResult() == CgsResource::Events::InvalidatePoolResponse::E_RESULT_SUCCESS)
+        {
+            if (CgsDev::Message::gxMessageFilterFlags & 1)
+                *CgsDev::Log::gpDebugPrint << "Attempt to invalidate succeeded\n";
+
+            CollisionSwapOutResponse lReply;
+            lReply.Construct(lpSlot->mEvent.miEventId, lpResponse->GetResource(), lpResponse->GetDescriptor());
+            lpSlot->mEvent.mpReceiverQueue->AddEvent(
+                reinterpret_cast<const CgsModule::Event*>(&lReply), 67,
+                static_cast<s32>(sizeof(lReply)));
+            mGameDataEventSlotPool.PushIndex(mGameDataEventSlotPool.GetObjectIndex(lpSlot));
+        }
+        else
         {
             if (CgsDev::Message::gxMessageFilterFlags & 1)
                 *CgsDev::Log::gpDebugPrint
@@ -3265,23 +3280,12 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
 
             InvalidatePoolRequest lRequest;
             lRequest.mpUser    = &mReceiverQueue;
-            lRequest.miEventId = liSlotIndex;
+            lRequest.miEventId = mGameDataEventSlotPool.GetObjectIndex(lpSlot);
             lRequest.miPoolId  = 2;
             lpResourceInput->GetResourceQueue()->AddEvent(
                 reinterpret_cast<const CgsModule::Event*>(&lRequest),
                 7 /*InvalidatePool*/, static_cast<s32>(sizeof(lRequest)));
-            return;
         }
-
-        if (CgsDev::Message::gxMessageFilterFlags & 1)
-            *CgsDev::Log::gpDebugPrint << "Attempt to invalidate succeeded\n";
-
-        CollisionSwapOutResponse lReply;
-        lReply.Construct(lpSlot->mEvent.miEventId, lpResponse->GetResource(), lpResponse->GetDescriptor());
-        lpSlot->mEvent.mpReceiverQueue->AddEvent(
-            reinterpret_cast<const CgsModule::Event*>(&lReply), 67,
-            static_cast<s32>(sizeof(lReply)));
-        mGameDataEventSlotPool.PushIndex(static_cast<s16>(liSlotIndex));
     }
 
     // @ 0x8266E858 -- a pool validate completed (the collision swap-in protocol): with the
@@ -3293,39 +3297,43 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
     {
         const ValidatePoolResponse* lpResponse =
             reinterpret_cast<const ValidatePoolResponse*>(lpEvent);
-        GameDataEventSlot* lpSlot = mGameDataEventSlotPool.GetObject(static_cast<s16>(lpResponse->miEventId));
-        const s32 liSlotIndex = mGameDataEventSlotPool.GetObjectIndex(lpSlot);
+        // DWARF BrnGameDataModule.cpp:3674/:3675 (BrnResourceUnity): the function-scope locals are liSlotIndex
+        // (the response's event id) and lpSlot; the reply block (:3685) precedes the LoadBundleRequest block
+        // (:3693), whose GetObjectIndex is called inside it. ARTIST reads the slot's index there (0x8266EA48).
+        const s32 liSlotIndex = lpResponse->miEventId;
+        GameDataEventSlot* lpSlot = mGameDataEventSlotPool.GetObject(static_cast<s16>(liSlotIndex));
 
         CGS_ASSERT_STREAM_AT(lpSlot->miResponseEventId == 68,
                    "Should only receive validate responses to swapping in of collision world\n", CGS_ARTIST_FILE, 3738);   // line 3738
         CGS_ASSERT_STREAM_AT(lpSlot->meStage == GameDataEventSlot::E_DONE,
                    "Should only ever get validate responses for 'done' slots\n", CGS_ARTIST_FILE, 3739);   // line 3739
 
-        const s32 liRefCount = miCollisionWorldRefCount;
         mbCollisionWorldInvalidated = 0;
 
-        if (liRefCount != 0)
+        if (miCollisionWorldRefCount == 0)
         {
-            CGS_ASSERT_STREAM_AT(liRefCount == 1,
+            CollisionSwapInResponse lReply;
+            lReply.miEventId = lpSlot->mEvent.miEventId;
+            lReply.mpReceiverQueue    = 0;
+            lpSlot->mEvent.mpReceiverQueue->AddEvent(
+                reinterpret_cast<const CgsModule::Event*>(&lReply), 68,
+                static_cast<s32>(sizeof(lReply)));
+            mGameDataEventSlotPool.PushIndex(mGameDataEventSlotPool.GetObjectIndex(lpSlot));
+        }
+        else
+        {
+            // DWARF :3693: the request is declared first and the assert's stream (:3692) sits inside its block.
+            CgsResource::Events::LoadBundleRequest lRequest;
+            CGS_ASSERT_STREAM_AT(miCollisionWorldRefCount == 1,
                        "Currently only support swapping out collision world when it's ref count is 1\n", CGS_ARTIST_FILE, 3754);   // line 3754
             lpSlot->meStage = GameDataEventSlot::E_LOADING;   // X360 *slot = 0
 
-            CgsResource::Events::LoadBundleRequest lRequest;
-            lRequest.Construct(&mReceiverQueue, liSlotIndex, KPC_WORLD_COLLISION_FILENAME, 2, false,
-                               true, false);
+            lRequest.Construct(&mReceiverQueue, mGameDataEventSlotPool.GetObjectIndex(lpSlot),
+                               KPC_WORLD_COLLISION_FILENAME, 2, false, true, false);
             lpResourceInput->GetResourceQueue()->AddEvent(
                 reinterpret_cast<const CgsModule::Event*>(&lRequest),
                 2 /*LoadBundle*/, static_cast<s32>(sizeof(lRequest)));
-            return;
         }
-
-        CollisionSwapInResponse lReply;
-        lReply.miEventId = lpSlot->mEvent.miEventId;
-        lReply.mpReceiverQueue    = 0;
-        lpSlot->mEvent.mpReceiverQueue->AddEvent(
-            reinterpret_cast<const CgsModule::Event*>(&lReply), 68,
-            static_cast<s32>(sizeof(lReply)));
-        mGameDataEventSlotPool.PushIndex(static_cast<s16>(liSlotIndex));
     }
 
     // @ 0x82666590 -- an AttribSys RegisterVault completed (attrib receiver type 3): the

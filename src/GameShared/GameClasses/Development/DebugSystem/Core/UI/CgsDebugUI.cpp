@@ -109,46 +109,44 @@ namespace CgsDev
 
         const Window* DebugUI::GetActiveWindow() const { return mpActiveWindow; }
 
+        // DWARF CgsDebugUI.cpp GetNextWindow / GetPreviousWindow inline only the list's wrap helpers
+        // (GetNextWrap + GetFirst; GetPreviousWrap + IsAdded + GetLast): a null window already maps to the
+        // list head through DebugLinkedList::GetNext / GetPrevious (ARTIST GetNextActiveWindow 0x8281AE78).
         Window* DebugUI::GetNextWindow(Window* lpWindow)
         {
-            if (!lpWindow)
-                return mWindowList.GetFirst();
             return mWindowList.GetNextWrap(lpWindow);
         }
 
         Window* DebugUI::GetPreviousWindow(Window* lpWindow)
         {
-            if (!lpWindow)
-                return mWindowList.GetLast();
             return mWindowList.GetPreviousWrap(lpWindow);
         }
 
+        // X360 0x8281AE78; DWARF CgsDebugUI.cpp local lpNextWindow :581. ARTIST does not test the first
+        // candidate for null.
         Window* DebugUI::GetNextActiveWindow(Window* lpWindow)
         {
-            Window* lpCandidate = GetNextWindow(lpWindow);
-            if (!lpCandidate)
-                return 0;
-            while (!lpCandidate->CanActivate())
+            Window* lpNextWindow = GetNextWindow(lpWindow);
+            while (!lpNextWindow->CanActivate())
             {
-                if (lpCandidate == lpWindow)
+                if (lpNextWindow == lpWindow)
                     break;
-                lpCandidate = GetNextWindow(lpCandidate);
+                lpNextWindow = GetNextWindow(lpNextWindow);
             }
-            return lpCandidate;
+            return lpNextWindow;
         }
 
+        // X360 0x8282E448; DWARF CgsDebugUI.cpp:604, local lpPreviousWindow :607.
         Window* DebugUI::GetPreviousActiveWindow(Window* lpWindow)
         {
-            Window* lpCandidate = GetPreviousWindow(lpWindow);
-            if (!lpCandidate)
-                return 0;
-            while (!lpCandidate->CanActivate())
+            Window* lpPreviousWindow = GetPreviousWindow(lpWindow);
+            while (!lpPreviousWindow->CanActivate())
             {
-                if (lpCandidate == lpWindow)
+                if (lpPreviousWindow == lpWindow)
                     break;
-                lpCandidate = GetPreviousWindow(lpCandidate);
+                lpPreviousWindow = GetPreviousWindow(lpPreviousWindow);
             }
-            return lpCandidate;
+            return lpPreviousWindow;
         }
 
         // DWARF CgsDebugUI.cpp:666: local lpPrevActiveWindow. ARTIST's modal test materialises the bool

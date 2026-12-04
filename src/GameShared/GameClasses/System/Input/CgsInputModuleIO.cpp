@@ -8,7 +8,7 @@
 #include <cstring>   // std::memcpy (models the X360 inlined field-by-field block copy)
 #define CGS_ARTIST_CGSINPUTMODULEIO_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\input\\CgsInputModuleIO.cpp"
 // Pin the X360-proven PadOutputInformation field offsets (the controller bridges read these by
-// name; the record must stay 932 bytes so OutputBuffer::maPadOutputInformation[7] does not move).
+// name; the record must stay 932 bytes so OutputBuffer::maPadOutputInformation[KU_NUMBER_OF_PADS] does not move).
 namespace CgsInput { namespace InputIO {
 CGS_STATIC_ASSERT((sizeof(PadOutputInformation) == 932), "PadOutputInformation must be 0x3A4 bytes");
 CGS_STATIC_ASSERT((offsetof(PadOutputInformation, mfStickLX)       == 0x00),  "stickLX @ +0x00");
@@ -155,7 +155,7 @@ void OutputBuffer::Construct()
     mBindResultQueue.Construct();
     mUnBindResultQueue.Construct();
     mPadDisconnectedQueue.Construct();
-    for (s32 liPad = 0; liPad < 4; ++liPad)
+    for (u32 liPad = 0; liPad < KU_NUMBER_OF_PADS; ++liPad)
     {
         PadOutputInformation& lrPad = maPadOutputInformation[liPad];
         lrPad.mbDisconnected = 1;
@@ -163,6 +163,16 @@ void OutputBuffer::Construct()
         // 112 ActionInfo pairs span +0x18..+0x398 on X360.
         std::memset(reinterpret_cast<char*>(&lrPad) + 0x18, 0, 112 * sizeof(ActionInfo));
     }
+}
+
+// X360 0x828EFAD8: stw 0 at +0xE4 / +0x78 / +0xC (the pad-disconnected, unbind and bind queues' lengths, in that order),
+// then a tail branch to IOBuffer::Destruct.
+void OutputBuffer::Destruct()
+{
+    mPadDisconnectedQueue.Destruct();
+    mUnBindResultQueue.Destruct();
+    mBindResultQueue.Destruct();
+    CgsModule::IOBuffer::Destruct();
 }
 
 // X360 0x823B1038 (ledger "OutputBuf") - read-lock accessor for the bind-result queue (this+4).

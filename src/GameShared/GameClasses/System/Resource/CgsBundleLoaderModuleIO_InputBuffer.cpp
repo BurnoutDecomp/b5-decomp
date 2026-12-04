@@ -29,7 +29,14 @@ namespace BundleLoaderIO
         mUnloadBundleRequestQueue.Construct();
     }
 
-    void InputBuffer_Update::Destruct() { IOBuffer::Destruct(); }
+    // ARTIST DestroyIOBuffer<InputBuffer_Update> 0x828F2D70 inlines this: IOBuffer::Destruct, then each event queue's
+    // BaseEventQueue::Destruct (the length store, 0x828F2E24 +0xC and 0x828F2E34 +0x9418).
+    void InputBuffer_Update::Destruct()
+    {
+        IOBuffer::Destruct();
+        mLoadBundleRequestQueue.Destruct();
+        mUnloadBundleRequestQueue.Destruct();
+    }
 
     const InputBuffer_Update::LoadBundleRequestQueue* InputBuffer_Update::GetLoadBundleRequestQueue() const
     {
