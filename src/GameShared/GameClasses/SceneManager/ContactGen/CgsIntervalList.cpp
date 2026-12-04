@@ -214,7 +214,12 @@ namespace CgsSceneManager
     // 0x828D59F0, 0x828D5A44), `std::_Sort<Interval*,int>` then AddSentinelInterval then
     // RepairMappings. Both sit in CgsSceneManagerUnity (members 13 and 18), so that inlining is
     // the unity build's (D1); compiled alone, SortLists calls this body.
-    void IntervalList::Sort()
+    // Inlining directive, verified baseline (D19 amendment 2026-12-04). ARTIST holds no out-of-line
+    // IntervalList::Sort and carries its body at the three SortLists sites above; in the unity TU
+    // the XDK keeps the plain-inline body out of line (a call per site). The body stays in its DWARF
+    // home file; the directive acts inside CgsSceneManagerUnity only. Satisfies SceneSweeper::SortLists
+    // 0x828D5980. Replace by a faithful form once one passes both checks.
+    __forceinline void IntervalList::Sort()
     {
         std::sort(mpaIntervals, mpaIntervals + muNumIntervals);
         AddSentinelInterval();
