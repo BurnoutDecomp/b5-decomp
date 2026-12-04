@@ -209,21 +209,9 @@ namespace BrnGui
             }
         };
 
-        // { 1, 135, 12, <one payload byte> }, channel 40, 16 bytes. The console builds only
-        // the three header words; the payload byte it sends is never written (zero here).
-        struct GuiEventReply135Wire : public CgsGui::GuiEvent<135>
-        {
-            u8 muUnwrittenPayload;   // +0x0C
-
-            GuiEventReply135Wire()
-                : muUnwrittenPayload(0)
-            {
-            }
-        };
-
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiOverlayWaitFinishRequest>) == 24), "wait-finish record is 24 bytes");
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiOverlayRequest>) == 304), "overlay request record is 304 bytes");
-        CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiEventReply135Wire>) == 16), "id-135 record is 16 bytes");
+        CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiEventStreamingComplete>) == 16), "id-135 record is 16 bytes");
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiEventActivateCrashNav>) == 20), "activate-crashnav record is 20 bytes");
     }
 
@@ -231,8 +219,9 @@ namespace BrnGui
     // stop observing the twelve events and drop the apt components the screen was waiting on.
     void CrashNavEnterOnlineBase::OnLeave()
     {
-        GuiOverlayWaitFinishWire lWaitConnecting(KAC_CONNECTING_STRING_ID);
-        mpStateInterface->OutputGuiEvent(lWaitConnecting.mRequest);
+        GuiOverlayWaitFinishRequest lConnectionOverlayFinished;   // DWARF local cpp:240
+        lConnectionOverlayFinished.Construct(KAC_CONNECTING_STRING_ID);
+        mpStateInterface->OutputGuiEvent(lConnectionOverlayFinished);
 
         // The console inlines StateInterface::PlayAptMovie here: { 8, 18, 12, name, level }
         // on channel 41.
@@ -315,8 +304,9 @@ namespace BrnGui
                 // Only once the screen is past its two loading sub-states.
                 if (meSubState > E_SUBSTATE_LOADING_COMPONENTS)
                 {
-                    GuiOverlayWaitFinishWire lWaitConnecting(KAC_CONNECTING_STRING_ID);
-                    mpStateInterface->OutputGuiEvent(lWaitConnecting.mRequest);
+                    GuiOverlayWaitFinishRequest lConnectionOverlayFinished;   // DWARF local cpp:299
+                    lConnectionOverlayFinished.Construct(KAC_CONNECTING_STRING_ID);
+                    mpStateInterface->OutputGuiEvent(lConnectionOverlayFinished);
 
                     if (mbJunkyardEntered)
                     {
@@ -350,8 +340,8 @@ namespace BrnGui
 
             case KI_EVENT_REQUEST_134:
             {
-                GuiEventReply135Wire lReply;
-                mpStateInterface->OutputGuiEvent(lReply);
+                GuiEventStreamingComplete lEvent;   // DWARF local cpp:388
+                mpStateInterface->OutputGuiEvent(lEvent);
                 break;
             }
 
@@ -402,15 +392,14 @@ namespace BrnGui
     // Every panel goes Invisible and the TOS body is blanked, in the console's call order.
     void CrashNavEnterOnlineBase::HideAllComponents()
     {
-        const char* lpcInvisible = KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_INVISIBLE];
 
-        mTOSDisplayAnimation.AddOutputAptViewState("apt_Transition", lpcInvisible, false);
+        mTOSDisplayAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_INVISIBLE], false);
         mTOSText.SetText(KPC_EMPTY_STRING);
-        mMessageButtonsAnimation.AddOutputAptViewState("apt_Transition", lpcInvisible, false);
-        mShareInfoTogglesAnimation.AddOutputAptViewState("apt_Transition", lpcInvisible, false);
-        mMessageAnimation.AddOutputAptViewState("apt_Transition", lpcInvisible, false);
-        mButtonPromptAnimation.AddOutputAptViewState("apt_Transition", lpcInvisible, false);
-        mSignInBackgroundAnimation.AddOutputAptViewState("apt_Transition", lpcInvisible, false);
+        mMessageButtonsAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_INVISIBLE], false);
+        mShareInfoTogglesAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_INVISIBLE], false);
+        mMessageAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_INVISIBLE], false);
+        mButtonPromptAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_INVISIBLE], false);
+        mSignInBackgroundAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_INVISIBLE], false);
     }
 
     // The chat-restriction notice: the message panel with a single OK button, and a button
@@ -422,15 +411,13 @@ namespace BrnGui
         mMessageButtons.SetupMenu(1, false);
         mMessageButtons.SetText(0, KAPC_OK_BUTTON_STRING_ID[0]);
 
-        const char* lpcInvisible = KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_INVISIBLE];
-        const char* lpcVisible   = KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_VISIBLE];
 
-        mTOSDisplayAnimation.AddOutputAptViewState("apt_Transition", lpcInvisible, false);
+        mTOSDisplayAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_INVISIBLE], false);
         mTOSText.SetText(KPC_EMPTY_STRING);
-        mShareInfoTogglesAnimation.AddOutputAptViewState("apt_Transition", lpcInvisible, false);
-        mSignInBackgroundAnimation.AddOutputAptViewState("apt_Transition", lpcInvisible, false);
-        mMessageAnimation.AddOutputAptViewState("apt_Transition", lpcVisible, false);
-        mMessageButtonsAnimation.AddOutputAptViewState("apt_Transition", lpcVisible, false);
+        mShareInfoTogglesAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_INVISIBLE], false);
+        mSignInBackgroundAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_INVISIBLE], false);
+        mMessageAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_VISIBLE], false);
+        mMessageButtonsAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_VISIBLE], false);
         mButtonPromptAnimation.AddOutputAptViewState("apt_Transition",
                                                      KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_VISIBLE_NO_BACK],
                                                      false);
@@ -440,19 +427,18 @@ namespace BrnGui
     // overlay and park the timer so the message is raised only once.
     void CrashNavEnterOnlineBase::ShowConnectingMessage()
     {
-        const char* lpcInvisible = KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_INVISIBLE];
 
-        mTOSDisplayAnimation.AddOutputAptViewState("apt_Transition", lpcInvisible, false);
+        mTOSDisplayAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_INVISIBLE], false);
         mTOSText.SetText(KPC_EMPTY_STRING);
-        mMessageButtonsAnimation.AddOutputAptViewState("apt_Transition", lpcInvisible, false);
-        mShareInfoTogglesAnimation.AddOutputAptViewState("apt_Transition", lpcInvisible, false);
-        mButtonPromptAnimation.AddOutputAptViewState("apt_Transition", lpcInvisible, false);
-        mSignInBackgroundAnimation.AddOutputAptViewState("apt_Transition", lpcInvisible, false);
-        mMessageAnimation.AddOutputAptViewState("apt_Transition", lpcInvisible, false);
+        mMessageButtonsAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_INVISIBLE], false);
+        mShareInfoTogglesAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_INVISIBLE], false);
+        mButtonPromptAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_INVISIBLE], false);
+        mSignInBackgroundAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_INVISIBLE], false);
+        mMessageAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_INVISIBLE], false);
 
-        GuiOverlayRequestWire lConnecting;
-        lConnecting.mRequest.Construct(KAC_CONNECTING_STRING_ID);
-        mpStateInterface->OutputGuiEvent(lConnecting.mRequest);
+        GuiOverlayRequest lConnectingPopupRequest;   // DWARF local cpp:1372
+        lConnectingPopupRequest.Construct(KAC_CONNECTING_STRING_ID);
+        mpStateInterface->OutputGuiEvent(lConnectingPopupRequest);
 
         mfTimeInState = KF_TIME_IN_STATE_MESSAGE_SHOWN;
     }
@@ -743,13 +729,15 @@ namespace BrnGui
         // the group vtable slot 12 call on the row's embedded option selection
         // (`(*(*(row + 0xA8) + 0x30))(row + 0xA8, 1)` -- +0xA8 IS MenuToggle::mItemText and
         // slot 12 IS SelectableGroup::HighlightIndex, both measured off off_820746F0).
-        for (s32 li = 0; li < 2; ++li)
+        MenuToggle* lpRow0 = static_cast<MenuToggle*>(mShareInfoToggles.SelectableGroup::GetSelectable(0));
+        if (lpRow0->mItemText.HighlightIndex(1))
         {
-            MenuToggle* lpRow = static_cast<MenuToggle*>(mShareInfoToggles.SelectableGroup::GetSelectable(li));
-            if (lpRow->mItemText.HighlightIndex(1))
-            {
-                lpRow->SetDirty();
-            }
+            lpRow0->SetDirty();
+        }
+        MenuToggle* lpRow1 = static_cast<MenuToggle*>(mShareInfoToggles.SelectableGroup::GetSelectable(1));
+        if (lpRow1->mItemText.HighlightIndex(1))
+        {
+            lpRow1->SetDirty();
         }
 
         // The seven view-state pushes, in the X360's call order (@0x824BF060 onwards): the
@@ -779,6 +767,42 @@ namespace BrnGui
 
         switch (lpPayload->miButtonId)
         {
+            case KI_ACTION_ACCEPT:
+            {
+                // Answer the question with one flag per row: option 0 of the YES/NO pair is
+                // YES, so a row still sitting on index 0 is an accept. The X360 samples row
+                // 1 FIRST (@0x824D84F8-0x824D8518) and row 0 second, then passes row 0's
+                // answer in r4 and row 1's in r5 (@0x824D852C / @0x824D853C) -- the sample
+                // order is kept here, the argument mapping with it.
+                //
+                // The index itself is the row's embedded option selection's highlight
+                // cursor, read by name: MenuToggle::mItemText is at +0xA8 and
+                // SelectableGroup::miHighlightedIndex at +0xA5 within it, which is exactly
+                // the console's `lbz +0x14D(row)`.
+                MenuToggle* lpShare2Row =
+                    static_cast<MenuToggle*>(mShareInfoToggles.SelectableGroup::GetSelectable(1));
+                const s32 liShare2Index = lpShare2Row->mItemText.miHighlightedIndex;
+
+                MenuToggle* lpShare1Row =
+                    static_cast<MenuToggle*>(mShareInfoToggles.SelectableGroup::GetSelectable(0));
+
+                // Both comparisons happen at the call: ARTIST keeps row 1's raw byte across the
+                // second GetSelectable and runs cntlzw on each only when it builds the arguments.
+                AnswerLoginQuestion(lpShare1Row->mItemText.miHighlightedIndex == 0, liShare2Index == 0);
+                break;
+            }
+
+            case KI_ACTION_BACK:
+            {
+                // Backing out of the share-info question cancels the sign-in attempt. The
+                // console never writes the record's payload byte -- it builds only the three
+                // header words on the stack and hands AddEvent 16 bytes -- so the byte it
+                // sends is whatever was left in that stack slot.
+                CgsGui::GuiEventCancelLogin lCancelLoginEvent;   // DWARF local cpp:560
+                mpStateInterface->OutputGuiEvent(lCancelLoginEvent);   // X360 record size 16
+                break;
+            }
+
             case KI_ACTION_TOGGLE_PREV:
                 mShareInfoToggles.HighlightPrevious(false);
                 break;
@@ -794,41 +818,6 @@ namespace BrnGui
             case KI_ACTION_OPTION_NEXT:
                 mShareInfoToggles.HighlightNextItem();
                 break;
-
-            case KI_ACTION_ACCEPT:
-            {
-                // Answer the question with one flag per row: option 0 of the YES/NO pair is
-                // YES, so a row still sitting on index 0 is an accept. The X360 samples row
-                // 1 FIRST (@0x824D84F8-0x824D8518) and row 0 second, then passes row 0's
-                // answer in r4 and row 1's in r5 (@0x824D852C / @0x824D853C) -- the sample
-                // order is kept here, the argument mapping with it.
-                //
-                // The index itself is the row's embedded option selection's highlight
-                // cursor, read by name: MenuToggle::mItemText is at +0xA8 and
-                // SelectableGroup::miHighlightedIndex at +0xA5 within it, which is exactly
-                // the console's `lbz +0x14D(row)`.
-                MenuToggle* lpShare2Row =
-                    static_cast<MenuToggle*>(mShareInfoToggles.SelectableGroup::GetSelectable(1));
-                const bool lbAccept2 = (lpShare2Row->mItemText.miHighlightedIndex == 0);
-
-                MenuToggle* lpShare1Row =
-                    static_cast<MenuToggle*>(mShareInfoToggles.SelectableGroup::GetSelectable(0));
-                const bool lbAccept = (lpShare1Row->mItemText.miHighlightedIndex == 0);
-
-                AnswerLoginQuestion(lbAccept, lbAccept2);
-                break;
-            }
-
-            case KI_ACTION_BACK:
-            {
-                // Backing out of the share-info question cancels the sign-in attempt. The
-                // console never writes the record's payload byte -- it builds only the three
-                // header words on the stack and hands AddEvent 16 bytes -- so the byte it
-                // sends is whatever was left in that stack slot. The host sends 0.
-                GuiEventCancelLoginWire lCancelLogin(0);
-                mpStateInterface->OutputGuiEvent(lCancelLogin);   // X360 record size 16
-                break;
-            }
 
             default:
                 break;
@@ -975,14 +964,6 @@ namespace BrnGui
 
         switch (liAction)
         {
-            case KI_ACTION_TOGGLE_PREV:
-                mMessageButtons.HighlightPrevious();   // vtable slot 14 (lwz 0x38)
-                break;
-
-            case KI_ACTION_TOGGLE_NEXT:
-                mMessageButtons.HighlightNext();       // vtable slot 13 (lwz 0x34)
-                break;
-
             case KI_ACTION_ACCEPT:
                 // Row 0 is the affirmative option on every page that lands here; the
                 // second answer belongs to the share-info page and is always false.
@@ -994,14 +975,22 @@ namespace BrnGui
                 // not a question, so backing out of it is ignored entirely.
                 if (meCurrentLoginQuestion != CgsGui::E_LOGIN_QUESTION_CHAT_RESTRICTION)
                 {
-                    CancelLoginAnswerWire lCancelLogin;
-                    mpStateInterface->OutputGuiEvent(lCancelLogin);   // X360 record size 16
+                    CgsGui::GuiEventCancelLogin lCancelLoginEvent;   // DWARF local cpp:621
+                    mpStateInterface->OutputGuiEvent(lCancelLoginEvent);   // X360 record size 16
 
                     // Backing out of the no-agreement question is the expected way to end
                     // the session, so the disconnect it causes must not raise the popup.
                     mbIgnoreDisconnectedPopup =
                         (meCurrentLoginQuestion == CgsGui::E_LOGIN_QUESTION_NO_AGREEMENT);
                 }
+                break;
+
+            case KI_ACTION_TOGGLE_PREV:
+                mMessageButtons.HighlightPrevious();   // vtable slot 14 (lwz 0x38)
+                break;
+
+            case KI_ACTION_TOGGLE_NEXT:
+                mMessageButtons.HighlightNext();       // vtable slot 13 (lwz 0x34)
                 break;
 
             default:
@@ -1034,17 +1023,8 @@ namespace BrnGui
 
         switch (liAction)
         {
-            case KI_ACTION_TOGGLE_PREV:
-                mMessageButtons.HighlightPrevious();   // vtable slot 14 (lwz 0x38)
-                break;
-
-            case KI_ACTION_TOGGLE_NEXT:
-                mMessageButtons.HighlightNext();       // vtable slot 13 (lwz 0x34)
-                break;
-
             case KI_ACTION_ACCEPT:
-            case KI_ACTION_BACK:
-                if (liAction == KI_ACTION_ACCEPT && mMessageButtons.miHighlightedIndex == 0)
+                if (mMessageButtons.miHighlightedIndex == 0)
                 {
                     // YES: clear the page and hand over to the platform sign-in UI (the
                     // base's pure virtual, X360 vtable slot 10). The X360 tail-calls it and
@@ -1057,6 +1037,19 @@ namespace BrnGui
                     AnswerLoginQuestion(false, false);
                     mbIgnoreDisconnectedPopup = true;
                 }
+                break;
+
+            case KI_ACTION_BACK:
+                AnswerLoginQuestion(false, false);
+                mbIgnoreDisconnectedPopup = true;
+                break;
+
+            case KI_ACTION_TOGGLE_PREV:
+                mMessageButtons.HighlightPrevious();   // vtable slot 14 (lwz 0x38)
+                break;
+
+            case KI_ACTION_TOGGLE_NEXT:
+                mMessageButtons.HighlightNext();       // vtable slot 13 (lwz 0x34)
                 break;
 
             default:
@@ -1548,15 +1541,17 @@ namespace BrnGui
     // Otherwise the disconnect either backs the player out without a popup (the paths
     // that set mbIgnoreDisconnectedPopup asked for the disconnect themselves) or raises
     // the failure overlay / the login-error page.
-    void CrashNavEnterOnlineBase::HandleDisconnectedEvent(const CgsModule::Event* lpDisconnectedEvent)
+    void CrashNavEnterOnlineBase::HandleDisconnectedEvent(const CgsModule::Event* lpEvent)
     {
-        CGS_ASSERT_AT(lpDisconnectedEvent != 0, "lpDisconnectedEvent", CGS_ARTIST_FILE, 878);   // cpp:878
+        GuiOverlayWaitFinishRequest lConnectionOverlayFinished;   // DWARF local cpp:875
+        GuiOverlayRequest           lDisconnectedOverlayReq;      // DWARF local cpp:876
 
         // The in-queue hands out CgsGui::GuiEventNetworkDisconnected itself: the publisher
         // @0x825660B0 posts the object raw (size 0x84), so there is no header to step over
         // and meLastError really is at payload+0.
-        const CgsGui::GuiEventNetworkDisconnected* lpPayload =
-            reinterpret_cast<const CgsGui::GuiEventNetworkDisconnected*>(lpDisconnectedEvent);
+        const CgsGui::GuiEventNetworkDisconnected* lpDisconnectedEvent =   // DWARF local cpp:877
+            reinterpret_cast<const CgsGui::GuiEventNetworkDisconnected*>(lpEvent);
+        CGS_ASSERT_AT(lpDisconnectedEvent != 0, "lpDisconnectedEvent", CGS_ARTIST_FILE, 878);   // cpp:878
 
         // Two separate equality tests in the asm (beq on 0 then beq on 1 at
         // 0x824D8874..0x824D8880), not an unsigned `< 2` range check.
@@ -1565,18 +1560,14 @@ namespace BrnGui
         {
             // Stash the record verbatim -- the X360's memcpy of 0x84 bytes; the payload
             // is pointer-free so the host sizeof is the same 132.
-            std::memcpy(&mCachedHandleDisconnectEvent, lpPayload,
+            std::memcpy(&mCachedHandleDisconnectEvent, lpDisconnectedEvent,
                         sizeof(CgsGui::GuiEventNetworkDisconnected));
             mbCachedDisconnectEventToHandle = true;
             return;
         }
 
-        {
-            DisconnectWaitFinishWire lWaitConnecting;
-            lWaitConnecting.mRequest.Construct(KAC_CONNECTING_STRING_ID);
-
-            mpStateInterface->OutputGuiEvent(lWaitConnecting.mRequest);
-        }
+        lConnectionOverlayFinished.Construct(KAC_CONNECTING_STRING_ID);
+        mpStateInterface->OutputGuiEvent(lConnectionOverlayFinished);
 
         // cpp:892 -- the second, streamed assert on the same pointer (the X360 fires
         // both, the bare one above and this one after the overlay handshake).
@@ -1618,27 +1609,26 @@ namespace BrnGui
             return;
         }
 
-        GuiOverlayRequestWire lWire;
-        if (lpPayload->macReason[0] != 0)
+        if (lpDisconnectedEvent->macReason[0] != 0)
         {
             // The server sent wording of its own: show it as the overlay's message.
-            lWire.mRequest.Construct(KAC_DISCONNECTED_WITH_REASON_STRING_ID);
-            lWire.mRequest.AddMessageParam(KU_DISCONNECT_REASON_MESSAGE_PARAM, lpPayload->macReason);
+            lDisconnectedOverlayReq.Construct(KAC_DISCONNECTED_WITH_REASON_STRING_ID);
+            lDisconnectedOverlayReq.AddMessageParam(KU_DISCONNECT_REASON_MESSAGE_PARAM, lpDisconnectedEvent->macReason);
         }
-        else if (lpPayload->meLastError != 0)
+        else if (lpDisconnectedEvent->meLastError != 0)
         {
             // A coded failure goes to the dedicated login-error page instead of an
             // overlay -- and the X360 returns straight out of here (0x824D8A04), so the
             // cached record is deliberately NOT cleared on this arm.
-            ShowLoginError(lpPayload->meLastError);
+            ShowLoginError(lpDisconnectedEvent->meLastError);
             return;
         }
         else
         {
-            lWire.mRequest.Construct(KAC_DISCONNECTED_STRING_ID);
+            lDisconnectedOverlayReq.Construct(KAC_DISCONNECTED_STRING_ID);
         }
 
-        mpStateInterface->OutputGuiEvent(lWire.mRequest);
+        mpStateInterface->OutputGuiEvent(lDisconnectedOverlayReq);
 
         // Everything the sign-in flow had on screen goes away behind the overlay, in the
         // X360's own call order (0x824D8A40 onwards). off_82F26E68 is
@@ -1686,45 +1676,39 @@ namespace BrnGui
             reinterpret_cast<const GuiOverlayCompletePayload*>(lpOverlayCompleteEvent);
 
         // Full 64-bit id compares (cmpld); the second CgsIDCompress is only evaluated
-        // when the first misses, exactly as the asm chains them.
-        const bool lbOurOverlay =
-            lpPayload->mOverlayId == CgsIDCompress(KAC_DISCONNECTED_STRING_ID) ||
-            lpPayload->mOverlayId == CgsIDCompress(KAC_DISCONNECTED_WITH_REASON_STRING_ID);
-
-        if (!lbOurOverlay || lpPayload->meLeaveMethod != GuiOverlayCompleteEvent::E_LEAVEMETHOD_OK)
+        // when the first misses, exactly as the asm chains them. The test is written in place
+        // (no bool local): ARTIST branches on each compare straight to the function exit.
+        if ((lpPayload->mOverlayId == CgsIDCompress(KAC_DISCONNECTED_STRING_ID) ||
+             lpPayload->mOverlayId == CgsIDCompress(KAC_DISCONNECTED_WITH_REASON_STRING_ID)) &&
+            lpPayload->meLeaveMethod == GuiOverlayCompleteEvent::E_LEAVEMETHOD_OK)
         {
-            return;
-        }
+            GuiOverlayWaitFinishRequest lConnectionOverlayFinished;   // DWARF local cpp:991
+            lConnectionOverlayFinished.Construct(KAC_CONNECTING_STRING_ID);
+            mpStateInterface->OutputGuiEvent(lConnectionOverlayFinished);
 
-        {
-            DisconnectWaitFinishWire lWaitConnecting;
-            lWaitConnecting.mRequest.Construct(KAC_CONNECTING_STRING_ID);
+            // The same leave tail HandleDisconnectedEvent's ignore-popup path runs -- but
+            // without its cached-record clears (the X360 has none on this path).
+            if (mbJunkyardEntered)
+            {
+                HandleEnteringJunkyard();
+            }
+            else if (mpGuiCache->IsOnlineStartPending())
+            {
+                // One CLEAR payload word (stw r30, with r30 == 0, at 0x824D8BFC) handed to
+                // the out-of-line OutputGuiEvent<GuiEventNetworkSuspension> instantiation,
+                // which posts { 4, 45, 12, 0 } on channel 40.
+                CgsGui::GuiEventNetworkSuspension lSuspensionEvent;   // DWARF local cpp:1005
+                lSuspensionEvent.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
 
-            mpStateInterface->OutputGuiEvent(lWaitConnecting.mRequest);
-        }
+                mpStateInterface->OutputGuiEvent(lSuspensionEvent);
 
-        // The same leave tail HandleDisconnectedEvent's ignore-popup path runs -- but
-        // without its cached-record clears (the X360 has none on this path).
-        if (mbJunkyardEntered)
-        {
-            HandleEnteringJunkyard();
-        }
-        else if (mpGuiCache->IsOnlineStartPending())
-        {
-            // One CLEAR payload word (stw r30, with r30 == 0, at 0x824D8BFC) handed to
-            // the out-of-line OutputGuiEvent<GuiEventNetworkSuspension> instantiation,
-            // which posts { 4, 45, 12, 0 } on channel 40.
-            CgsGui::GuiEventNetworkSuspension lSuspension;
-            lSuspension.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
-
-            mpStateInterface->OutputGuiEvent(lSuspension);
-
-            mpGuiCache->SetOnlineStartPending(false);
-            SendStateEvent("GO_BACK_EASY");
-        }
-        else
-        {
-            SendStateEvent("GO_BACK");
+                mpGuiCache->SetOnlineStartPending(false);
+                SendStateEvent("GO_BACK_EASY");
+            }
+            else
+            {
+                SendStateEvent("GO_BACK");
+            }
         }
     }
 

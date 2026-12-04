@@ -63,6 +63,14 @@ namespace BrnGui
         virtual void OnLeave();   // BrnCrashNavEnterOnline.cpp; the platform flavour chains to it
         virtual void Update();    // BrnCrashNavEnterOnline.cpp; the platform flavour chains to it
 
+    private:
+        // X360 vtable slot 9 -- EMPTY body on X360 (ICF-folded @0x8284CB38, not a ledger
+        // function; Update's event-493 arm calls it virtually). DWARF h:430, declared before
+        // ShowSignInUI (h:466), which is what puts ShowSignInUI at slot 10 (ARTIST's
+        // HandleLoginInputShowSignIn 0x824D8720 calls through +0x28).
+        virtual void HandleCollisionWorldEvent(const CgsModule::Event* lpEvent) {}
+
+    public:
         // X360 vtable slot 10 -- pure in the base table (_purecall), overridden by the
         // X360 flavour @0x82488010. u32 per the committed override (the DWARF says void;
         // the override tail-returns XShowSigninUI's result).
@@ -72,10 +80,6 @@ namespace BrnGui
         void AnswerLoginQuestion(bool lbAccept, bool lbAccept2);   // @0x824CAE00 cpp:1068
 
     private:
-        // X360 vtable slot 9 -- EMPTY body on X360 (ICF-folded @0x8284CB38, not a ledger
-        // function; Update's event-493 arm calls it virtually). DWARF cpp:967.
-        virtual void HandleCollisionWorldEvent(const CgsModule::Event* lpEvent) {}
-
         // ---- this TU's 21 ledger functions (X360 addresses; cpp:<line> = DWARF) ------
         void InitialiseFunctionArrays();                                 // @0x824C1748 cpp:201
         void CheckForCompletedLoads();                                   // @0x824DD570 cpp:746
