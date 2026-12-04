@@ -348,8 +348,8 @@ namespace Module
                     if (luRegistryId >= 1 && luRegistryId < 4)
                     {
                         CgsResource::ResourceHandle lHandle;
-                        lHandle.mpResourceMemory = lpResponse->mpResourceMemory;
-                        lHandle.mpSourceEntry = lpResponse->mpSourceEntry;
+                        lHandle = lpResponse->GetHandle();
+                        // DWARF CgsResourceIOEvents.h:816 GetHandle()
                         CgsResource::ResourcePtr<CgsSound::Playback::Registry>
                             lRegistry(lHandle);
                         mLogicModule.GetPlaybackModule().AddRegistry(

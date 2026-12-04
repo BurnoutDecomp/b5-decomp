@@ -612,10 +612,10 @@ namespace BrnResource
 
         CgsResource::ResourceHandle GetDataListHandle(const CgsResource::Events::AcquireResourceResponse& lrResponse)
         {
-            CgsResource::ResourceHandle lHandle;
-            lHandle.mpResourceMemory = lrResponse.mpResourceMemory;
-            lHandle.mpSourceEntry = lrResponse.mpSourceEntry;
-            return lHandle;
+            // The response's ResourceHandle member (DWARF CgsResourceIOEvents.h:824 mHandle),
+            // read through its accessor (h:816 GetHandle()) and returned by value.
+            // (comment keeps the file's line numbering: the plain asserts below read __LINE__)
+            return lrResponse.GetHandle();
         }
     }
 
@@ -3086,8 +3086,8 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
             if (lpSlot->mEvent.meType != E_ASSETSET_ATTRIBS)
                 break;
             CgsResource::ResourceHandle lHandle;
-            lHandle.mpResourceMemory = lpResponse->mpResourceMemory;
-            lHandle.mpSourceEntry    = static_cast<CgsResource::Entry*>(lpResponse->mpSourceEntry);
+            lHandle = lpResponse->GetHandle();
+            // DWARF CgsResourceIOEvents.h:816 GetHandle()
             lpAttribModuleInputBuffer->GetVaultRequestInterface()->UnregisterVault(
                 &mAttribSysReceiverQueue, lHandle, liSlotIndex);
             break;
@@ -3101,7 +3101,7 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
                 // graphics or physics response.
                 PostGameDataResponse(lpSlot, 50, false,
                                      static_cast<u32>(lpSlot->mEvent.meType),
-                                     lpResponse->mpResourceMemory, lpResponse->mpSourceEntry);
+                                     lpResponse->GetHandle().mpResourceMemory, lpResponse->GetHandle().mpSourceEntry);
                 mGameDataEventSlotPool.PushIndex(mGameDataEventSlotPool.GetObjectIndex(lpSlot));
             }
             else if (lpSlot->mEvent.meType == E_ASSETSET_ATTRIBS)
@@ -3111,7 +3111,7 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
                 // the vault type off the "VEH_T" id prefix (prefix match -> RESIDENT 0,
                 // else STREAMED 1), then RegisterVault(queue = the attrib receiver, handle,
                 // miEventId = the slot index, type). Slot stays staged for the type-3 reply.
-                CGS_ASSERT_AT(lpResponse->mpSourceEntry != 0,
+                CGS_ASSERT_AT(lpResponse->GetHandle().mpSourceEntry != 0,
                            "Trying to register handling attrib vault before vault resource has been loaded", CGS_ARTIST_FILE, 3542);   // line 3409
                 char lacResourceName[16];
                 CgsIDUnCompress(lpSlot->mEvent.mId, lacResourceName);
@@ -3121,8 +3121,8 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
                         ? CgsAttribSys::AttribSysIO::E_VAULT_TYPE_RESIDENT
                         : CgsAttribSys::AttribSysIO::E_VAULT_TYPE_STREAMED;
                 CgsResource::ResourceHandle lHandle;
-                lHandle.mpResourceMemory = lpResponse->mpResourceMemory;
-                lHandle.mpSourceEntry    = static_cast<CgsResource::Entry*>(lpResponse->mpSourceEntry);
+                lHandle = lpResponse->GetHandle();
+                // DWARF CgsResourceIOEvents.h:816 GetHandle()
                 lpAttribModuleInputBuffer->GetVaultRequestInterface()->RegisterVault(
                     &mAttribSysReceiverQueue, lHandle, liSlotIndex, leVaultType);
             }
@@ -3136,20 +3136,20 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
         case 63:   // prop graphics list
         case 65:   // ICE movie
             PostGameDataResponse(lpSlot, lpSlot->miResponseEventId, false, 0,
-                                 lpResponse->mpResourceMemory, lpResponse->mpSourceEntry);
+                                 lpResponse->GetHandle().mpResourceMemory, lpResponse->GetHandle().mpSourceEntry);
             mGameDataEventSlotPool.PushIndex(mGameDataEventSlotPool.GetObjectIndex(lpSlot));
             break;
 
         case 58:   // PVS zone list uses the DATA asset set.
             PostGameDataResponse(lpSlot, 58, false, E_ASSETSET_DATA,
-                                 lpResponse->mpResourceMemory, lpResponse->mpSourceEntry);
+                                 lpResponse->GetHandle().mpResourceMemory, lpResponse->GetHandle().mpSourceEntry);
             mGameDataEventSlotPool.PushIndex(mGameDataEventSlotPool.GetObjectIndex(lpSlot));
             break;
 
         case 61:   // prop physics
         case 62:   // prop instances
             PostGameDataResponse(lpSlot, lpSlot->miResponseEventId, false, E_ASSETSET_PHYSICS,
-                                 lpResponse->mpResourceMemory, lpResponse->mpSourceEntry);
+                                 lpResponse->GetHandle().mpResourceMemory, lpResponse->GetHandle().mpSourceEntry);
             mGameDataEventSlotPool.PushIndex(mGameDataEventSlotPool.GetObjectIndex(lpSlot));
             break;
 
@@ -3166,8 +3166,8 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
                    // VaultResponse (@0x82666590) once registration lands. Slot stays staged.
         {
             CgsResource::ResourceHandle lHandle;
-            lHandle.mpResourceMemory = lpResponse->mpResourceMemory;
-            lHandle.mpSourceEntry    = static_cast<CgsResource::Entry*>(lpResponse->mpSourceEntry);
+            lHandle = lpResponse->GetHandle();
+            // DWARF CgsResourceIOEvents.h:816 GetHandle()
             lpAttribModuleInputBuffer->GetVaultRequestInterface()->RegisterVault(
                 &mAttribSysReceiverQueue, lHandle, liSlotIndex,
                 CgsAttribSys::AttribSysIO::E_VAULT_TYPE_RESIDENT);

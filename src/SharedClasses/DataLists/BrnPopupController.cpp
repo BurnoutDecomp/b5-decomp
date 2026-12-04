@@ -49,8 +49,8 @@ void PopupController::AddPopupResource(const CgsResource::Events::AcquireResourc
     // CreateFromHandle on response +0x18); spelled by name through the ResourcePtr
     // assign-from-handle, which is the same CreateFromHandle.
     CgsResource::ResourceHandle lHandle;
-    lHandle.mpResourceMemory = lpResource->mpResourceMemory;
-    lHandle.mpSourceEntry    = lpResource->mpSourceEntry;
+    lHandle = lpResource->GetHandle();
+    // DWARF CgsResourceIOEvents.h:816 GetHandle()
     mPopupsPtr = lHandle;
     mbIsPopupLoaded = true;
 }

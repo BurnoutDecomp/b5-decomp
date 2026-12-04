@@ -293,9 +293,9 @@ namespace Logic
                 "lpAcquire->GetEventId() == E_USER_RESOURCE_REQUEST_ID", BRN_RESOURCEREGISTRAR_CPP_FILE, 845);
 
             CgsResource::ResourceHandle lResponseHandle;
-            lResponseHandle.mpResourceMemory = lpAcquire->mpResourceMemory;
-            lResponseHandle.mpSourceEntry = lpAcquire->mpSourceEntry;
-            CGS_ASSERT_AT(lpAcquire->mResourceId == mResourceId &&
+            lResponseHandle = lpAcquire->GetHandle();
+            // DWARF CgsResourceIOEvents.h:816 GetHandle()
+            CGS_ASSERT_AT(lpAcquire->GetResourceId() == mResourceId &&
                        lResponseHandle.GetResourceId() == mResourceId,
                 "ResourceRegistrar : The resource system gave us the wrong resource.", BRN_RESOURCEREGISTRAR_CPP_FILE, 849);
             mResourceHandle = lResponseHandle;

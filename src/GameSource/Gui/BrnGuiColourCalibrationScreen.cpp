@@ -144,8 +144,8 @@ void ColourCalibrationScreen::Update(BrnResource::GameDataIO::InputBuffer* lpGDM
                    "595017 == lpAcquire->GetEventId()");
 
         // Latch the resolved handle and drop the reply.
-        mColourCalibrationTextureHandle.mpResourceMemory = lpAcquire->mpResourceMemory;
-        mColourCalibrationTextureHandle.mpSourceEntry    = lpAcquire->mpSourceEntry;
+        mColourCalibrationTextureHandle = lpAcquire->GetHandle();
+        // DWARF CgsResourceIOEvents.h:816 GetHandle()
         CGS_ASSERT_AT(mColourCalibrationTextureHandle != CgsResource::NULLResourceHandle,
                    "mColourCalibrationTextureHandle != CgsResource::NULLResourceHandle", CGS_ARTIST_FILE, 147);
         mReceiverQueue.Clear();

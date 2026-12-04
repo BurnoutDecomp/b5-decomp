@@ -415,9 +415,9 @@ namespace CgsResource
 
         Events::AcquireResourceResponse lResponse;
         static_cast<Events::PoolEvent&>(lResponse) = static_cast<const Events::PoolEvent&>(*lpRequest);   // echo user/id/pool
-        lResponse.mResourceId      = lpRequest->mResourceId;
-        lResponse.mpResourceMemory = 0;
-        lResponse.mpSourceEntry    = 0;
+        lResponse.SetResourceId(lpRequest->mResourceId);
+        CgsResource::ResourceHandle lHandle;
+        lHandle.Clear();
 
         Pool* lpPool = GetPool(lpRequest->miPoolId);
         if (lpPool != 0)
@@ -426,11 +426,11 @@ namespace CgsResource
             Entry* lpEntry = lpPool->FindResource(lpRequest->mResourceId, false, 2, 0);
             if (lpEntry != 0)
             {
-                lResponse.mpResourceMemory = &lpEntry->GetResourceMemory().m_baseResources[E_MEMTYPE_MAINMEMORY];
-                lResponse.mpSourceEntry    = lpEntry;
+                lHandle.mpResourceMemory = &lpEntry->GetResourceMemory().m_baseResources[E_MEMTYPE_MAINMEMORY];
+                lHandle.mpSourceEntry    = lpEntry;
             }
         }
-
+        lResponse.SetHandle(lHandle);
         lpOutput->GetPoolOutputQueue()->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lResponse), 6,
                                                  static_cast<s32>(sizeof(lResponse)));
     }

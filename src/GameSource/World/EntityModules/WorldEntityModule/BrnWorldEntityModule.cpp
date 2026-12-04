@@ -2157,7 +2157,7 @@ WorldEntityModule::PrepareMassive( WorldEntityIO::OutputBuffer_Prepare* lpOutput
                 {
                     const CgsResource::Events::AcquireResourceResponse* lpResponse =
                         reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>( lpEventData );
-                    lTextureLoader.SetResource( lpResponse->miEventId, lpResponse->mpResourceMemory );
+                    lTextureLoader.SetResource( lpResponse->miEventId, lpResponse->GetHandle().mpResourceMemory );
                     CGS_ASSERT( lpResponse->miEventId < KI_NUM_MASSIVE_TEXTURES,
                                 "Unexpected Event Id in BrnWorld::WorldEntityModule::Prepare" );
                     mReceiverQueue.GetNextEvent( lpEventData, &lpEventData, &liSize );
@@ -2196,7 +2196,7 @@ WorldEntityModule::PrepareMassive( WorldEntityIO::OutputBuffer_Prepare* lpOutput
             mReceiverQueue.GetFirstEvent( &lpEventData, &liSize );
             const CgsResource::Events::AcquireResourceResponse* lpResponse =
                 reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>( lpEventData );
-            if ( !mMassive.Prepare( *static_cast<BrnMassive::MassiveLookupTable**>( lpResponse->mpResourceMemory ) ) )
+            if ( !mMassive.Prepare( *static_cast<BrnMassive::MassiveLookupTable**>( lpResponse->GetHandle().mpResourceMemory ) ) )
             {
                 return false;
             }

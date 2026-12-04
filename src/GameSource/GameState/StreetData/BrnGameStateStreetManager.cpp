@@ -257,8 +257,8 @@ bool StreetManager::LoadStreetData( GameStateModuleIO::OutputBuffer* lpOutput,
                 // Read BY MEMBER: the host handle is 16 bytes where the console's is 8, so
                 // every literal offset shifts.
                 CgsResource::ResourceHandle lHandle;
-                lHandle.mpResourceMemory = lpResponse->mpResourceMemory;
-                lHandle.mpSourceEntry    = lpResponse->mpSourceEntry;
+                lHandle = lpResponse->GetHandle();
+                // DWARF CgsResourceIOEvents.h:816 GetHandle()
                 mpStreetData = lHandle;   // ResourcePtr::operator=(handle) -> CreateFromHandle
 
                 // The console advances the iterator BEFORE it prints (GetNextEvent at
@@ -484,8 +484,8 @@ bool StreetManager::LoadDistrictMap( GameStateModuleIO::OutputBuffer* lpOutput,
                 const CgsResource::Events::AcquireResourceResponse* lpResponse =
                     reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>( lpEvent );
 
-                mDistrictMapResourceHandle.mpResourceMemory = lpResponse->mpResourceMemory;
-                mDistrictMapResourceHandle.mpSourceEntry    = lpResponse->mpSourceEntry;
+                mDistrictMapResourceHandle = lpResponse->GetHandle();
+                // DWARF CgsResourceIOEvents.h:816 GetHandle()
             }
             return false;
         }

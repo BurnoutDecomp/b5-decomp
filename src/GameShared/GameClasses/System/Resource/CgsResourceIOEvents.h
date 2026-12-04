@@ -550,12 +550,27 @@ namespace Events
 
     // Reply to an AcquireResourceRequest (pool output queue, tag 6): the resolved resource handle -- the
     // ResourceHandle pair (mpResourceMemory -> the entry's main-memory SmallResource slot; mpSourceEntry ->
-    // the entry), or both null if the resource is absent.
+    // the entry), or both null if the resource is absent. DWARF CgsResourceIOEvents.h:798..824: the
+    // handle is the member mHandle (+0x18), which callers pass by address (ARTIST's
+    // `CreateFromHandle(&ptr, response + 0x18)`, e.g. WorldDataController::Prepare 0x82516770).
     struct AcquireResourceResponse : public PoolEvent
     {
-        ID     mResourceId;       // +0x10 echoed requested identity (ARTIST 0x82700A34)
-        void*  mpResourceMemory;   // &Entry.mResource.m_baseResources[E_MEMTYPE_MAINMEMORY] (null if absent)
-        Entry* mpSourceEntry;      // the found entry (null if absent)
+        // DWARF h:807 / :810 / :813 / :816 / :819.
+        void Construct(CgsModule::BaseEventReceiverQueue* lpUser, s32 liEventId, s32 liPoolId, ID lResourceId,
+                       const ResourceHandle& lrHandle)
+        {
+            PoolEvent::Construct(lpUser, liEventId, liPoolId);
+            SetResourceId(lResourceId);
+            SetHandle(lrHandle);
+        }
+        ID GetResourceId() const { return mResourceId; }
+        void SetResourceId(ID lId) { mResourceId = lId; }
+        const ResourceHandle& GetHandle() const { return mHandle; }
+        void SetHandle(const ResourceHandle& lrHandle) { mHandle = lrHandle; }
+
+    protected:
+        ID             mResourceId;       // +0x10 echoed requested identity (ARTIST 0x82700A34)
+        ResourceHandle mHandle;           // +0x18 (null if the resource is absent)
     };
 }
 }

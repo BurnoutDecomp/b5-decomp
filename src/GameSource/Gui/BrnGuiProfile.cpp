@@ -1614,8 +1614,7 @@ s32 ProfileManager::LoadProfileUpgradeData(CgsGui::CgsGuiModuleIO::OutputBuffer*
                 // The response's {mpResourceMemory, mpSourceEntry} pair at +0x18 is a ResourceHandle
                 // (DWARF CgsResourceIOEvents.h:824 mHandle; the tree's response still spells it inline).
                 CgsResource::ResourceHandle lHandle;
-                lHandle.mpResourceMemory = lpAcquire->mpResourceMemory;
-                lHandle.mpSourceEntry    = lpAcquire->mpSourceEntry;
+                lHandle = lpAcquire->GetHandle();
                 mProfileUpgradeResourcePtr = lHandle;
             }
             lpResponseQueue->Clear();

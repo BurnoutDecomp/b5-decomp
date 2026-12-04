@@ -502,8 +502,8 @@ bool DirectorResourceManager::Prepare(DirectorIO::OutputBuffer* lpOutputBuffer,
                 CGS_ASSERT(lpResponse->miEventId == KI_EVENTID_CAMERA_VAULT,
                            "Invalid event id received\n");                              // cpp:132
                 // asm: two lwz/stw from payload+0x18/+0x1C into this+0x218 -- the 8-byte handle.
-                mAttribsysVaultResourceHandle.mpResourceMemory = lpResponse->mpResourceMemory;
-                mAttribsysVaultResourceHandle.mpSourceEntry    = lpResponse->mpSourceEntry;
+                mAttribsysVaultResourceHandle = lpResponse->GetHandle();
+                // DWARF CgsResourceIOEvents.h:816 GetHandle()
                 break;
             }
 

@@ -521,8 +521,8 @@ bool RaceCarEntityModule::LoadGlobalResources( RaceCarEntityModuleIO::OutputBuff
                 reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>( lpEvent );
 
             CgsResource::ResourceHandle lHandle;
-            lHandle.mpResourceMemory = lpAcquire->mpResourceMemory;
-            lHandle.mpSourceEntry    = lpAcquire->mpSourceEntry;
+            lHandle = lpAcquire->GetHandle();
+            // DWARF CgsResourceIOEvents.h:816 GetHandle()
 
             CgsResource::ResourcePtr<GlobalColourPalette> lPalette( lHandle );
             mCarColoursResource  = lPalette;

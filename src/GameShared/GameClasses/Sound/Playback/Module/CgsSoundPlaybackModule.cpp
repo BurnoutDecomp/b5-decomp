@@ -753,8 +753,8 @@ void Module::ProcessResourceReceiverQueue()
                     reinterpret_cast<CgsResource::BaseResourcePtr*>(
                         static_cast<uintptr_t>(static_cast<u32>(lpResponse->miEventId)));
                 CgsResource::ResourceHandle lHandle;
-                lHandle.mpResourceMemory = lpResponse->mpResourceMemory;
-                lHandle.mpSourceEntry = lpResponse->mpSourceEntry;
+                lHandle = lpResponse->GetHandle();
+                // DWARF CgsResourceIOEvents.h:816 GetHandle()
                 CGS_ASSERT(lpTarget != 0, "lpResponse->GetUserData()");
                 ResourcePtrBinder::Bind(lpTarget, &lHandle);
                 break;

@@ -538,8 +538,7 @@ namespace BrnGui
             CGS_ASSERT_AT(lpAcquire->miEventId == KI_VIDEO_DATA_RESOURCE_EVENT_ID,
                        "KI_VIDEO_DATA_RESOURCE_EVENT_ID == lpAcquire->GetEventId()", CGS_ARTIST_FILE, 400);
             CgsResource::ResourceHandle lHandle;
-            lHandle.mpResourceMemory = lpAcquire->mpResourceMemory;
-            lHandle.mpSourceEntry = lpAcquire->mpSourceEntry;
+            lHandle = lpAcquire->GetHandle();
             mpVideoDataResource = lHandle;
             mReceiverQueue.Clear();
         }

@@ -478,8 +478,8 @@ bool AIModule::LoadMapData( AIModuleIO::OutputBuffer* lpOutputBuffer )
 
                 if ( lpResponse->miEventId == 1 )
                 {
-                    mMapDataHandle.mpResourceMemory = lpResponse->mpResourceMemory;
-                    mMapDataHandle.mpSourceEntry    = lpResponse->mpSourceEntry;
+                    mMapDataHandle = lpResponse->GetHandle();
+                    // DWARF CgsResourceIOEvents.h:816 GetHandle()
                 }
                 else
                 {

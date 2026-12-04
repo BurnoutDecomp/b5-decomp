@@ -60,8 +60,8 @@ void HudMessageController::AddMessages(const CgsResource::Events::AcquireResourc
                "Trying to add a message resource when one is already loaded");   // cpp:230
 
     CgsResource::ResourceHandle lHandle;
-    lHandle.mpResourceMemory = lpResource->mpResourceMemory;
-    lHandle.mpSourceEntry    = lpResource->mpSourceEntry;
+    lHandle = lpResource->GetHandle();
+    // DWARF CgsResourceIOEvents.h:816 GetHandle()
     mMessagesPtr = lHandle;
 
     CGS_ASSERT(static_cast<u32>(mMessagesPtr->miHudMessageCount) <= KU_MAX_NUMBER_OF_MESSAGES,

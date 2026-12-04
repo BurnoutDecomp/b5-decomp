@@ -1072,8 +1072,7 @@ bool StuntManager::LoadDistrictMap(GameStateModuleIO::OutputBuffer* lpOutput)
             meDistrictMapLoadStage = E_DISTRICT_MAP_DONE;
             const CgsResource::Events::AcquireResourceResponse* lpResponse =
                 reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent);
-            mDistrictMapResourceHandle.mpResourceMemory = lpResponse->mpResourceMemory;
-            mDistrictMapResourceHandle.mpSourceEntry = lpResponse->mpSourceEntry;
+            mDistrictMapResourceHandle = lpResponse->GetHandle();
             return false;
         }
 

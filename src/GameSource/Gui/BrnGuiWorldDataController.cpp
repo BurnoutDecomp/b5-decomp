@@ -174,13 +174,9 @@ bool WorldDataController::Prepare(BrnResource::GameDataIO::InputBuffer* lpGameDa
         CGS_ASSERT_AT(lpEvent != 0, "NULL != lpEvent", CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_FILE, 110);                                      // cpp:110
         lpAcquire = reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent);
         CGS_ASSERT_AT(lpAcquire != 0, "NULL != lpAcquire", CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_FILE, 113);                                  // cpp:113
-        // X360 `CreateFromHandle(this + 0x424, payload + 0x18)`: the response's trailing
-        // {mpResourceMemory, mpSourceEntry} pair IS a ResourceHandle (DWARF CgsResourceIOEvents.h:824
-        // `ResourceHandle mHandle`; the tree's response still spells the two members).
-        CgsResource::ResourceHandle lHandle;
-        lHandle.mpResourceMemory = lpAcquire->mpResourceMemory;
-        lHandle.mpSourceEntry    = lpAcquire->mpSourceEntry;
-        mpTriggerData = lHandle;
+        // X360 `CreateFromHandle(this + 0x424, payload + 0x18)`: the response's ResourceHandle member
+        // (DWARF CgsResourceIOEvents.h:824 mHandle) is passed by address.
+        mpTriggerData = lpAcquire->GetHandle();
         mReceiverQueue.Clear();
     }
         // fall through
@@ -224,10 +220,7 @@ bool WorldDataController::Prepare(BrnResource::GameDataIO::InputBuffer* lpGameDa
         mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
         lpAcquire = reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent);
         CGS_ASSERT_AT(lpAcquire != 0, "NULL != lpAcquire", CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_FILE, 188);                                  // cpp:188
-        CgsResource::ResourceHandle lHandle;
-        lHandle.mpResourceMemory = lpAcquire->mpResourceMemory;
-        lHandle.mpSourceEntry    = lpAcquire->mpSourceEntry;
-        mpPlayerCarColours = lHandle;
+        mpPlayerCarColours = lpAcquire->GetHandle();
         mReceiverQueue.Clear();
     }
         // fall through
@@ -329,10 +322,7 @@ bool WorldDataController::Prepare2(BrnResource::GameDataIO::InputBuffer* lpGameD
         lpAcquire = reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent);
         CGS_ASSERT_AT(lpAcquire != 0, "NULL != lpAcquire", CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_FILE, 304);                                  // cpp:304
         // X360 `CreateFromHandle(this + 0x444, payload + 0x18)` (see Prepare's note).
-        CgsResource::ResourceHandle lHandle;
-        lHandle.mpResourceMemory = lpAcquire->mpResourceMemory;
-        lHandle.mpSourceEntry    = lpAcquire->mpSourceEntry;
-        mpProgressionData = lHandle;
+        mpProgressionData = lpAcquire->GetHandle();
         mReceiverQueue.Clear();
     }
         // fall through
@@ -351,10 +341,7 @@ bool WorldDataController::Prepare2(BrnResource::GameDataIO::InputBuffer* lpGameD
         CGS_ASSERT_AT(lpEvent != 0, "NULL != lpEvent", CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_FILE, 340);                                      // cpp:340
         lpAcquire = reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent);
         CGS_ASSERT_AT(lpAcquire != 0, "NULL != lpAcquire", CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_FILE, 343);                                  // cpp:343
-        CgsResource::ResourceHandle lHandle;
-        lHandle.mpResourceMemory = lpAcquire->mpResourceMemory;
-        lHandle.mpSourceEntry    = lpAcquire->mpSourceEntry;
-        mpStreetData = lHandle;
+        mpStreetData = lpAcquire->GetHandle();
         mReceiverQueue.Clear();
     }
         // fall through

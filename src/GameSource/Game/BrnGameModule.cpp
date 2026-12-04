@@ -2473,33 +2473,33 @@ namespace BrnGame
                         {
                         case 0:
                             lpBlobbyShadow = static_cast<renderengine::Texture*>(
-                                static_cast<const CgsResource::SmallResource*>(lpResponse->mpResourceMemory)
+                                static_cast<const CgsResource::SmallResource*>(lpResponse->GetHandle().mpResourceMemory)
                                     ->GetMemoryResource());
                             break;
                         case 1:
                             lpCloudDensityTexture = static_cast<renderengine::Texture*>(
-                                static_cast<const CgsResource::SmallResource*>(lpResponse->mpResourceMemory)
+                                static_cast<const CgsResource::SmallResource*>(lpResponse->GetHandle().mpResourceMemory)
                                     ->GetMemoryResource());
                             break;
                         case 2:
                             lpCloudLightingTexture = static_cast<renderengine::Texture*>(
-                                static_cast<const CgsResource::SmallResource*>(lpResponse->mpResourceMemory)
+                                static_cast<const CgsResource::SmallResource*>(lpResponse->GetHandle().mpResourceMemory)
                                     ->GetMemoryResource());
                             break;
                         case 3:
                             lpCoronaAtlas = static_cast<renderengine::Texture*>(
-                                static_cast<const CgsResource::SmallResource*>(lpResponse->mpResourceMemory)
+                                static_cast<const CgsResource::SmallResource*>(lpResponse->GetHandle().mpResourceMemory)
                                     ->GetMemoryResource());
                             break;
                         case 4:
                             lpGlassFractureTexture = static_cast<renderengine::Texture*>(
-                                static_cast<const CgsResource::SmallResource*>(lpResponse->mpResourceMemory)
+                                static_cast<const CgsResource::SmallResource*>(lpResponse->GetHandle().mpResourceMemory)
                                     ->GetMemoryResource());
                             break;
                         case 5:
                             {
-                                mDebugFont.mpSourceEntry = lpResponse->mpSourceEntry;
-                                mDebugFont.mpResourceMemory = lpResponse->mpResourceMemory;
+                                mDebugFont.mpSourceEntry = lpResponse->GetHandle().mpSourceEntry;
+                                mDebugFont.mpResourceMemory = lpResponse->GetHandle().mpResourceMemory;
                                 rw::IResourceAllocator* const lpAllocator =
                                     rw::ResourceAllocatorRegistry::GetDefaultAllocator();
                                 mDebugFont->CreateTextureState(lpAllocator);

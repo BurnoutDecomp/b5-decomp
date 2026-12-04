@@ -742,18 +742,18 @@ bool EffectsModule::PrepareResources(EffectsIO::OutputBuffer* lpOutputBuffer)
         if (mReceiverQueue.GetCount() > 1)
         {
             const AcquireResponse* lpVaultReply = GetNextAcquireResourceResponse(0);
-            mSchemaResourceHandle.mpResourceMemory = lpVaultReply->mpResourceMemory;
-            mSchemaResourceHandle.mpSourceEntry    = lpVaultReply->mpSourceEntry;
+            mSchemaResourceHandle = lpVaultReply->GetHandle();
+            // DWARF CgsResourceIOEvents.h:816 GetHandle()
 
             CgsResource::ResourceHandle lVaultHandle;
-            lVaultHandle.mpResourceMemory = lpVaultReply->mpResourceMemory;
-            lVaultHandle.mpSourceEntry = lpVaultReply->mpSourceEntry;
+            lVaultHandle = lpVaultReply->GetHandle();
+            // DWARF CgsResourceIOEvents.h:816 GetHandle()
             lpOutputBuffer->GetVaultRequestInterface()->RegisterVault(
                 &mReceiverQueue, lVaultHandle, 1, CgsAttribSys::AttribSysIO::E_VAULT_TYPE_RESIDENT);
 
             const AcquireResponse* lpCubeReply = GetNextAcquireResourceResponse(lpVaultReply);
             rw::graphics::postfx::ColourCube* lpDefaultCube =
-                *reinterpret_cast<rw::graphics::postfx::ColourCube* const*>(lpCubeReply->mpResourceMemory);
+                *reinterpret_cast<rw::graphics::postfx::ColourCube* const*>(lpCubeReply->GetHandle().mpResourceMemory);
             msPostFx.SetTintBlendNumber(KI_DEFAULT_TINT_BLEND_NUMBER);
             for (int li = 0; li < KI_DEFAULT_TINT_BLEND_NUMBER; ++li)
             {

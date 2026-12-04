@@ -569,8 +569,8 @@ bool ParticleModule::LoadFXBundle(ParticleIO::PrepareOutputBuffer* lpOutput)
                 continue;
             }
             CgsResource::ResourceHandle lHandle;
-            lHandle.mpResourceMemory = lpReply->mpResourceMemory;
-            lHandle.mpSourceEntry    = lpReply->mpSourceEntry;
+            lHandle = lpReply->GetHandle();
+            // DWARF CgsResourceIOEvents.h:816 GetHandle()
             mPropCollisions.SetPropCollection(lHandle);
         }
         // fall through
@@ -594,8 +594,8 @@ bool ParticleModule::LoadFXBundle(ParticleIO::PrepareOutputBuffer* lpOutput)
         const AcquireResponse* lpReply = NextAcquireResponse(mReceiverQueue, 0);
         if (lpReply != 0)
         {
-            mTextureNameMap.mpResourceMemory = lpReply->mpResourceMemory;
-            mTextureNameMap.mpSourceEntry    = lpReply->mpSourceEntry;
+            mTextureNameMap = lpReply->GetHandle();
+            // DWARF CgsResourceIOEvents.h:816 GetHandle()
             mLionRenderer.SetTextureNameMap(mTextureNameMap);
         }
         // fall through
@@ -617,8 +617,8 @@ bool ParticleModule::LoadFXBundle(ParticleIO::PrepareOutputBuffer* lpOutput)
         const AcquireResponse* lpReply = NextAcquireResponse(mReceiverQueue, 0);
         if (lpReply != 0)
         {
-            mDescriptionCollection.mpResourceMemory = lpReply->mpResourceMemory;
-            mDescriptionCollection.mpSourceEntry    = lpReply->mpSourceEntry;
+            mDescriptionCollection = lpReply->GetHandle();
+            // DWARF CgsResourceIOEvents.h:816 GetHandle()
         }
         // fall through (into stage 5, 0x8229CEB4)
     }
@@ -658,8 +658,8 @@ bool ParticleModule::LoadFXBundle(ParticleIO::PrepareOutputBuffer* lpOutput)
                 continue;
             const AcquireResponse* const lpReply = reinterpret_cast<const AcquireResponse*>(lpEvent);
             CgsResource::SafeResourceHandle<BrnVFXMeshCollection> lMeshCollection;
-            lMeshCollection.mpResourceMemory = lpReply->mpResourceMemory;
-            lMeshCollection.mpSourceEntry    = lpReply->mpSourceEntry;
+            lMeshCollection = lpReply->GetHandle();
+            // DWARF CgsResourceIOEvents.h:816 GetHandle()
             maDebris[lpReply->miEventId].AcquireMeshCollection(lMeshCollection);
         }
         // fall through
@@ -695,8 +695,8 @@ bool ParticleModule::LoadFXBundle(ParticleIO::PrepareOutputBuffer* lpOutput)
                 continue;
             const AcquireResponse* const lpReply = reinterpret_cast<const AcquireResponse*>(lpEvent);
             CgsResource::SafeResourceHandle<renderengine::Texture> lTexture;
-            lTexture.mpResourceMemory = lpReply->mpResourceMemory;
-            lTexture.mpSourceEntry    = lpReply->mpSourceEntry;
+            lTexture = lpReply->GetHandle();
+            // DWARF CgsResourceIOEvents.h:816 GetHandle()
             maDebris[lpReply->miEventId].AcquireTexture(lTexture);
         }
         // fall through (into stage 11, 0x8229D1A8)
@@ -741,8 +741,8 @@ bool ParticleModule::LoadFXBundle(ParticleIO::PrepareOutputBuffer* lpOutput)
             // entry} pair -- i.e. a ResourceHandle. On the host that is the same pair,
             // widened. Carried as the committed SafeResourceHandle, not as a u64.
             CgsResource::SafeResourceHandle<renderengine::Texture> lTexture;
-            lTexture.mpResourceMemory = lpReply->mpResourceMemory;
-            lTexture.mpSourceEntry    = lpReply->mpSourceEntry;
+            lTexture = lpReply->GetHandle();
+            // DWARF CgsResourceIOEvents.h:816 GetHandle()
 
             mLionRenderer.AcquireTexture(luEntryHash, lTexture);
 

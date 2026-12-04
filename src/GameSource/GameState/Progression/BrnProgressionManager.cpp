@@ -166,8 +166,8 @@ bool ProgressionManager::LoadProgressionData(BrnGameState::GameStateModuleIO::Ou
             // {mpResourceMemory, mpSourceEntry} pair, i.e. a ResourceHandle. Read BY MEMBER: the
             // host handle is 16 bytes where the console's is 8, so every literal offset shifts.
             CgsResource::ResourceHandle lHandle;
-            lHandle.mpResourceMemory = lpResponse->mpResourceMemory;
-            lHandle.mpSourceEntry    = lpResponse->mpSourceEntry;
+            lHandle = lpResponse->GetHandle();
+            // DWARF CgsResourceIOEvents.h:816 GetHandle()
             mpProgressionData = lHandle;   // ResourcePtr::operator=(handle) -> CreateFromHandle
 
             const CgsModule::Event* lpNext = 0;

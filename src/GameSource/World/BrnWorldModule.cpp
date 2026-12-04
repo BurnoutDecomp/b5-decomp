@@ -293,8 +293,8 @@ static void ScaleIrradiance( Matrix44& lrIrradiance, f32 lfScale )
                     const CgsResource::Events::AcquireResourceResponse* lpResponse =
                         reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEventData);
 
-                    mDistrictMapResourceHandle.mpResourceMemory = lpResponse->mpResourceMemory;
-                    mDistrictMapResourceHandle.mpSourceEntry    = lpResponse->mpSourceEntry;
+                    mDistrictMapResourceHandle = lpResponse->GetHandle();
+                    // DWARF CgsResourceIOEvents.h:816 GetHandle()
                 }
 
                 lpOutput->UnlockForWrite();
@@ -637,8 +637,8 @@ WorldModule::LoadAttribSysVault( BrnWorldIO::UpdateOutputBuffer* lpOutput )
             const CgsResource::Events::AcquireResourceResponse* lpResponse =
                 reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>( lpEventData );
 
-            mAttribSysVaultResourceHandle.mpResourceMemory = lpResponse->mpResourceMemory;
-            mAttribSysVaultResourceHandle.mpSourceEntry    = lpResponse->mpSourceEntry;
+            mAttribSysVaultResourceHandle = lpResponse->GetHandle();
+            // DWARF CgsResourceIOEvents.h:816 GetHandle()
 
             // X360 @0x827D3F04-ish: RegisterVault(iface, &mReceiverQueue, handle,
             // r7 = 1 (miEventId), r8 = 0 (E_VAULT_TYPE_RESIDENT)) -- the push helper

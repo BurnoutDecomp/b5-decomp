@@ -184,8 +184,8 @@ namespace BrnDirector
                     reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent);
 
                 CgsResource::ResourceHandle lHandle;
-                lHandle.mpResourceMemory = lpResponse->mpResourceMemory;
-                lHandle.mpSourceEntry    = lpResponse->mpSourceEntry;
+                lHandle = lpResponse->GetHandle();
+                // DWARF CgsResourceIOEvents.h:816 GetHandle()
                 mpTriggerData = lHandle;
                 sbTriggerResolved = (lHandle.mpResourceMemory != 0);
 

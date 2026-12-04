@@ -1789,8 +1789,8 @@ bool EnvironmentManager::StreamIn(BrnWorldIO::UpdateOutputBuffer* lpOutput)
             CGS_ASSERT(lpPayload != 0 && liEvent == KI_EVENT_ACQUIRE_RESOURCE_RESPONSE, "Invalid event id received\n");
             const CgsResource::Events::AcquireResourceResponse* lpResponse = reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpPayload);
             CgsResource::ResourceHandle lHandle;
-            lHandle.mpResourceMemory = lpResponse->mpResourceMemory;
-            lHandle.mpSourceEntry = lpResponse->mpSourceEntry;
+            lHandle = lpResponse->GetHandle();
+            // DWARF CgsResourceIOEvents.h:816 GetHandle()
             maSeasonPtrs[muStreamInTarget] = lHandle;
         }
     case E_STREAMIN_DONE:
@@ -1844,8 +1844,8 @@ bool EnvironmentManager::Prepare(BrnWorldIO::UpdateOutputBuffer* lpOutput)
             CGS_ASSERT(lpPayload != 0 && liEvent == KI_EVENT_ACQUIRE_RESOURCE_RESPONSE, "Invalid event id received\n");
             const CgsResource::Events::AcquireResourceResponse* lpResponse = reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpPayload);
             CgsResource::ResourceHandle lHandle;
-            lHandle.mpResourceMemory = lpResponse->mpResourceMemory;
-            lHandle.mpSourceEntry = lpResponse->mpSourceEntry;
+            lHandle = lpResponse->GetHandle();
+            // DWARF CgsResourceIOEvents.h:816 GetHandle()
             mDefColourCubePtr = lHandle;
             mpDefTintData = mDefColourCubePtr.GetMemoryResource();
         }
@@ -1886,8 +1886,8 @@ bool EnvironmentManager::Prepare(BrnWorldIO::UpdateOutputBuffer* lpOutput)
             CGS_ASSERT(lpPayload != 0 && liEvent == KI_EVENT_ACQUIRE_RESOURCE_RESPONSE, "Invalid event id received\n");
             const CgsResource::Events::AcquireResourceResponse* lpResponse = reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpPayload);
             CgsResource::ResourceHandle lHandle;
-            lHandle.mpResourceMemory = lpResponse->mpResourceMemory;
-            lHandle.mpSourceEntry = lpResponse->mpSourceEntry;
+            lHandle = lpResponse->GetHandle();
+            // DWARF CgsResourceIOEvents.h:816 GetHandle()
             mDictionaryPtr = lHandle;
         }
     case E_PREPARE_STREAMIN:

@@ -949,8 +949,8 @@ bool GameStateModule::Prepare(GameStateModuleIO::OutputBuffer* lpOutputBuffer,
         const CgsResource::Events::AcquireResourceResponse* lpAcquire =
             reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent);
         CgsResource::ResourceHandle lHandle;
-        lHandle.mpResourceMemory = lpAcquire->mpResourceMemory;
-        lHandle.mpSourceEntry = lpAcquire->mpSourceEntry;
+        lHandle = lpAcquire->GetHandle();
+        // DWARF CgsResourceIOEvents.h:816 GetHandle()
         mpPlayerCarColours = lHandle;
     }
         // fall through
