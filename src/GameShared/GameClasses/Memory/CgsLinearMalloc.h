@@ -56,3 +56,12 @@ namespace CgsMemory
     }
 #endif
 }
+
+// DWARF CgsLinearMalloc.h:233: operator new(size_t size, const LinearMalloc& mAllocator). As a
+// user-defined placement form, `new (allocator) T` tests the block for null before it constructs T:
+// the shape of the flows' state pools (BrnHudFlow::Prepare 0x8251A620). DWARF types the parameter
+// const while Malloc is a non-const member.
+inline void* operator new(size_t lnSize, const CgsMemory::LinearMalloc& lrAllocator)
+{
+    return const_cast<CgsMemory::LinearMalloc&>(lrAllocator).Malloc(lnSize);
+}
