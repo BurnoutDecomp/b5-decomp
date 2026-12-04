@@ -202,27 +202,6 @@ namespace BrnNetwork
         return lxResult;
     }
 
-    // BrnNetwork::UpdateMessage::GetUpdateData  @ 0x82580BA0
-    //   (BrnNetwork::BrnNetworkPlayer::CheckForNewMessages, ::Update)
-    // Asserts the message is valid (mx8Flags VALID bit @ +0x19), then returns &mUpdateData
-    // (the embedded payload at +0x20, i.e. `this + 0x20`).
-    const UpdateData* UpdateMessage::GetUpdateData()
-    {
-        CGS_ASSERT_AT((mx8Flags & CgsNetwork::KX8_FLAGS_VALID) != 0,
-            "IsMessageValid()", "..\\..\\..\\GameSource\\Network/Messages/BrnUpdateMessage.h", 131 /* ARTIST 0x82580BCC */);
-        return &mUpdateData;
-    }
-
-    // BrnNetwork::UpdateMessage::GetU16FramesSinceStart  @ 0x82580C00
-    //   (BrnNetwork::BrnNetworkPlayer::CheckForNewMessages)
-    // Asserts valid, then returns the payload's mu16FramesSinceStart (lhz +0x22 == mUpdateData+2).
-    u16 UpdateMessage::GetU16FramesSinceStart()
-    {
-        CGS_ASSERT_AT((mx8Flags & CgsNetwork::KX8_FLAGS_VALID) != 0,
-            "IsMessageValid()", "..\\..\\..\\GameSource\\Network/Messages/BrnUpdateMessage.h", 138 /* ARTIST 0x82580C2C */);
-        return mUpdateData.mu16FramesSinceStart;
-    }
-
     // BrnNetwork::UpdateMessage::operator=  @ 0x82588CE8
     //   (BrnNetwork::BrnNetworkPlayer::RemoveBufferedMessage)
     // Memberwise copy of the CgsNetwork::Message base scalar fields (NOT the vptr at +0x00),

@@ -86,9 +86,10 @@ namespace CgsNetwork
 
         // Largest message a send slot holds (the slot stride; the pool is 140 of them). A slot
         // holds a byte copy of the registered message object, so it is sized for the largest
-        // reliable message on the host: the image message, 0x248 bytes here. The console slot is
-        // 0x238, that message's console size. BrnImageMessage.cpp checks the bound.
-        static const s32 KI_MAX_RELIABLE_MESSAGE_SIZE = 0x248;
+        // reliable message: the image message, 0x238 bytes. ARTIST 0x82885244 (AddBufferedReliableMessage
+        // bound) and BrnNetworkManager::Construct (KI_MAX_RELIABLE_MESSAGE_SIZE 568) hold this value;
+        // BrnImageMessage.cpp checks the bound.
+        static const s32 KI_MAX_RELIABLE_MESSAGE_SIZE = 0x238;
 
         // ---- public interface (DWARF-attested, gated on X360 ledger) ----
         // Construct and Destruct are inlined into the player registry's own Construct /

@@ -266,47 +266,46 @@ void NetworkPlayer::RegisterMessageType(s32 leType, s32 liLength, Message* lpSen
 // compacting the (send, recv) arrays so the live entries stay contiguous.
 void NetworkPlayer::UnRegisterMessageType(s32 leType)
 {
+    // DWARF CgsNetworkPlayer.cpp:800: `i` is a function-scope local.
+    s32 i;
+
     CGS_ASSERT_AT(leType >= 0, "leType >= 0", CGS_ARTIST_FILE, 805);
 
-    s32 liIndex = 0;
-    while (liIndex < miNumberMessagesRegistered &&
-           maSendMessageData[liIndex].meType != leType)
+    for (i = 0; i < miNumberMessagesRegistered; ++i)
     {
-        ++liIndex;
+        if (maSendMessageData[i].meType == leType)
+        {
+            CGS_ASSERT_AT(maRecvMessageData[i].meType == leType,
+                       "maRecvMessageData[i].meType == leType", CGS_ARTIST_FILE, 811);
+
+            // Release the recv message object's frame state.
+            if (Message* lpRecvMsg = maRecvMessageData[i].mpMsg)
+                lpRecvMsg->Construct();
+
+            if (miNumberMessagesRegistered > 1)
+            {
+                // Move the last live entry into the freed slot (send & recv), then clear the tail.
+                const s32 liLast = miNumberMessagesRegistered - 1;
+                maSendMessageData[i] = maSendMessageData[liLast];
+                maRecvMessageData[i] = maRecvMessageData[liLast];
+                maSendMessageData[liLast].Construct();
+                maRecvMessageData[liLast].Construct();
+            }
+            else
+            {
+                CGS_ASSERT_AT(i == 0, "i == 0", CGS_ARTIST_FILE, 830);
+                maSendMessageData[i].Construct();
+                maRecvMessageData[i].Construct();
+            }
+
+            --miNumberMessagesRegistered;
+            return;
+        }
     }
 
-    if (liIndex >= miNumberMessagesRegistered)
-    {
-        *CgsDev::Log::gpDebugPrint << "Failed to find message of type "
-                                   << CgsDev::E_PRINTMODE_HEXONCE << leType << " to unregister";
-        CGS_FAIL("Failed to find message of type to unregister");
-        return;
-    }
-
-    CGS_ASSERT_AT(maRecvMessageData[liIndex].meType == leType,
-               "maRecvMessageData[i].meType == leType", CGS_ARTIST_FILE, 811);
-
-    // Release the recv message object's frame state.
-    if (Message* lpRecvMsg = maRecvMessageData[liIndex].mpMsg)
-        lpRecvMsg->Construct();
-
-    const s32 liLast = miNumberMessagesRegistered - 1;
-    if (miNumberMessagesRegistered <= 1)
-    {
-        CGS_ASSERT_AT(liIndex == 0, "i == 0", CGS_ARTIST_FILE, 830);
-        maSendMessageData[liIndex].Construct();
-        maRecvMessageData[liIndex].Construct();
-    }
-    else
-    {
-        // Move the last live entry into the freed slot (send & recv), then clear the tail.
-        maSendMessageData[liIndex] = maSendMessageData[liLast];
-        maRecvMessageData[liIndex] = maRecvMessageData[liLast];
-        maSendMessageData[liLast].Construct();
-        maRecvMessageData[liLast].Construct();
-    }
-
-    --miNumberMessagesRegistered;
+    // ARTIST 0x82872868..0x82872AE8 (DWARF :840, line 843): no slot holds the type, so the failure
+    // streams it. The found arm is laid out last, as for CurrentPlayerXUIDs::SetXUID.
+    CGS_FAIL_STREAM_AT("Failed to find message of type " << leType << " to unregister", CGS_ARTIST_FILE, 843);
 }
 
 // ---- UnregisterAllMessages @ 0x82872B90 (private) ------------------------------------

@@ -175,7 +175,7 @@ namespace CgsNetwork
         // Hand the current play record to lpOut->SerialiseFromGame.
         void GetGameParameters(ServerInterfaceGameParamsBase* lpOut);
         s32  GetHostPlayerID() const;
-        s32  GetNumberOfFoundGames();
+        s32  GetNumberOfFoundGames() const;
         // Copy found game liIndex's parameters into lpOut; false if there is no such game.
         bool GetFoundGame(s32 liIndex, ServerInterfaceGameParamsBase* lpOut) const;
         s32  GetNumberPlayersInGame();

@@ -214,9 +214,16 @@ namespace BrnNetwork
         mGameParameters        = *lpParams;
         mbCreateGameServerGame = true;
 
-        const bool lbInGame = mpNetworkManager->GetServerInterface()->GetGameComponent()->IsLocalPlayerInGame();
-        StartProcess(lbInGame ? E_PROCESS_LEAVE_AND_CREATE_GAME : E_PROCESS_CREATE_GAME,
-                     lCallback, lpCallbackUserData);
+        // DWARF lists no local: the IsLocalPlayerInGame result is tested directly, one StartProcess per
+        // arm (merged by the compiler, ARTIST 0x82572F00..0x82572F24).
+        if (mpNetworkManager->GetServerInterface()->GetGameComponent()->IsLocalPlayerInGame())
+        {
+            StartProcess(E_PROCESS_LEAVE_AND_CREATE_GAME, lCallback, lpCallbackUserData);
+        }
+        else
+        {
+            StartProcess(E_PROCESS_CREATE_GAME, lCallback, lpCallbackUserData);
+        }
     }
 
     // The invite path asks the game component whether we are in a game first; when that says no,

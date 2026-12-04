@@ -71,8 +71,21 @@ namespace CgsNetwork
         virtual void SerialiseToString(char* lpcRecord, s32 liRecLen) const;
 
         // @ X360 0x825411B0 -- set/clear the ranked flag and re-publish the
-        // 0x800A LIVE context accordingly.
-        virtual void SetRankedGame(bool lbRanked) /* override */;
+        // 0x800A LIVE context accordingly. Defined in the class: ARTIST inlines the body at the
+        // direct call in StateManager::CreateGame (0x82572E4C..0x82572E74: flag test, ori 0x400 /
+        // clear, AmendRankedContexts(+0x248, +0x298)) and keeps one out-of-line copy for the vtable.
+        virtual void SetRankedGame(bool lbRanked) /* override */
+        {
+            if (lbRanked)
+            {
+                muGameFlags |= KU_GAMEPARAMS_RANKED_FLAG;
+            }
+            else
+            {
+                muGameFlags &= ~KU_GAMEPARAMS_RANKED_FLAG;
+            }
+            AmendRankedContexts(static_cast<char>(lbRanked), &miContextCount, maRankedContexts);
+        }
 
         // Member-wise copy (asm @ 0x82558DB0): chain to the base operator= then
         // copy the leaf's context array + both counters, in that order.

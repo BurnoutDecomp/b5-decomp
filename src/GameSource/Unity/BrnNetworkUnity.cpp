@@ -8,6 +8,7 @@
 #include "../Network/BrnNetworkModuleIO.cpp"
 #include "../Network/BrnNetworkManager.cpp"
 #include "../Network/BrnNetworkPlayer.cpp"
+#include "../Network/BrnNetworkServers.cpp"
 #include "../Network/BrnServerInterfaceBase.cpp"
 #include "../Network/Components/BrnServerInterfaceDownloadableConfig.cpp"
 #include "../Network/Components/BrnServerInterfaceTelemetry.cpp"

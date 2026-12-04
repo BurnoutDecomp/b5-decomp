@@ -235,7 +235,13 @@ namespace CgsNetwork
         {
             mpMemoryBlock->PrintAllocations();
         }
-        CGS_ASSERT(lpBlock != 0, "Trying to alloc ");
+        // ARTIST 0x82875494..0x82875578 (line 236): the failed request, the largest free block and the
+        // contiguous figure after clearing the cache.
+        CGS_ASSERT_STREAM_AT(lpBlock != 0,
+            "Trying to alloc " << liSize << " when largest free block is "
+                << mpMemoryBlock->GetLargestFreeBlock(false) << ". If we cleared the cache we could alloc "
+                << mpMemoryBlock->GetLargestFreeBlock(true),
+            CGS_ARTIST_FILE, 236);
         return lpBlock;
     }
 

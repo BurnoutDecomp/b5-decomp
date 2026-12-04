@@ -60,6 +60,41 @@ namespace BrnNetwork
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"   // CgsDev::PerfMonCpu::AddMonitor
 #include "GameShared/GameClasses/Network/ServerInterface/DirtySock/Components/CgsServerInterfacePrepareParams.h"  // Prepare
+#include "GameShared/GameClasses/Network/Packeting/BitStream/CgsBitStream.h"                // sizeof logs in Construct
+#include "GameShared/GameClasses/Network/Packeting/BitStream/CgsSmartBitStream.h"
+#include "GameShared/GameClasses/Network/Packeting/Messages/CgsMessageWithPlayerIDs.h"
+#include "GameShared/GameClasses/Network/Packeting/Messages/CgsReliableMessage.h"
+#include "GameShared/GameClasses/Network/Packeting/Messages/CgsTestConnectionMessage.h"
+#include "GameShared/GameClasses/Network/Time/CgsReadyMessage.h"
+#include "GameShared/GameClasses/Network/Time/CgsSyncTimeMessage.h"
+#include "GameShared/GameClasses/Network/Time/CgsStartTimeMessage.h"
+#include "GameShared/GameClasses/Network/Players/CgsConnectionStatusMessage.h"
+#include "GameSource/Network/Messages/BrnCrashingTrafficMessage.h"
+#include "GameSource/Network/Messages/BrnDirtyTrickMessage.h"
+#include "GameSource/Network/Messages/BrnImageMessage.h"
+#include "GameSource/Network/Messages/BrnSelectedRoutesMessage.h"
+#include "GameSource/Network/Messages/BrnAggressiveDrivingMessage.h"
+#include "GameSource/Network/Messages/BrnCameraRequestMessage.h"
+#include "GameSource/Network/Messages/BrnCarSelectMessage.h"
+#include "GameSource/Network/Messages/BrnHullSyncMessage.h"
+#include "GameSource/Network/Messages/BrnPlayerFinishedRoundMessage.h"
+#include "GameSource/Network/Messages/BrnTrafficHashMessage.h"
+#include "GameSource/Network/Messages/BrnUpdateMessage.h"
+#include "GameSource/Network/Messages/BrnLiveRevengeSyncMessage.h"
+#include "GameSource/Network/Messages/BrnRestartTrafficMessage.h"
+#include "GameSource/Network/Messages/BrnBurningHomeRunSwitchRunnerMessage.h"
+#include "GameSource/Network/Messages/BrnBurnoutSkillzMessage.h"
+#include "GameSource/Network/Messages/BrnShowtimeUpdateMessage.h"
+#include "GameSource/Network/Messages/BrnShowtimeSwitchMessage.h"
+#include "GameSource/Network/Messages/BrnFburnChallengeStatusMessage.h"
+#include "GameSource/Network/Messages/BrnFburnSuccessUpdateMessage.h"
+#include "GameSource/Network/Messages/BrnFburnChallengeSuccessMessage.h"
+#include "GameSource/Network/Messages/BrnActiveFburnChallengeMessage.h"
+#include "GameSource/Network/Messages/BrnCheckpointTriggeredMessage.h"
+#include "GameSource/Network/Messages/BrnStatsUpdateMessage.h"
+#include "GameSource/Network/Messages/BrnStuntScoreUpdatedMessage.h"
+#include "GameSource/Network/Messages/BrnStuntMultiplierMessage.h"
+#include "GameSource/Network/Messages/BrnTeamSelectMessage.h"
 
 // ============================================================================================
 // BrnNetwork::BrnNetworkManager -- lifecycle (partfile of BrnNetworkManager.cpp).
@@ -114,39 +149,87 @@ namespace BrnNetwork
     // ----------------------------------------------------------------------------------------
     void BrnNetworkManager::Construct(BrnNetworkModule* lpNetworkModule, bool lbEnableJuice)
     {
-        // The console also streams the size of every message type to the network dev log
-        // here; that stream has no home in the tree.
-        const s32 liMaxMessageSize = GetMaxMessageSize(false);
-        CGS_ASSERT(liMaxMessageSize == KI_MAX_MESSAGE_SIZE, "Max message size is ");
-
-        const s32 liMaxReliableMessageSize = GetMaxMessageSize(true);
-        CGS_ASSERT(liMaxReliableMessageSize == KI_MAX_RELIABLE_MESSAGE_SIZE,
-                   "Largest reliable message size: ");
-
+        // DWARF BrnNetworkManager.cpp:173..:177 declare the locals in this order.
+        CgsNetwork::NetworkManagerConstructParams lNetworkManagerConstructParams;
+        CgsNetwork::PlayerManagerConstructParams  lPlayerManagerConstructParams;
         // Each slot's player-manager field is left for the player manager to fill.
         BrnNetworkPlayerConstructParams           laPlayerConstructParams[CgsNetwork::PlayerManager::KI_MAX_PLAYERS];
-        CgsNetwork::PlayerManagerConstructParams  lPlayerManagerConstructParams;
-        CgsNetwork::NetworkManagerConstructParams lConstructParams;
-        lConstructParams.Construct(&lPlayerManagerConstructParams, SyncTimeClientReadyCallback, this);
+        s32                                       liMaxMessageSize;
+        s32                                       liIndex;
 
-        for (s32 i = 0; i < CgsNetwork::PlayerManager::KI_MAX_PLAYERS; ++i)
+        // ARTIST 0x8258C6E4..0x8258CF6C: the size of every message type goes to the network dev log
+        // first (the PS3 build guards each line with the message filter, which ARTIST does not test).
+        liMaxMessageSize = GetMaxMessageSize(false);
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "sizeof(CgsNetwork::BitStream)               = " << sizeof(CgsNetwork::BitStream) << "\n";
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "sizeof(CgsNetwork::SmartBitStream)          = " << sizeof(CgsNetwork::SmartBitStream) << "\n";
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "sizeof(CgsNetwork::Message)                 = " << sizeof(CgsNetwork::Message) << "\n";
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "sizeof(CgsNetwork::MessageWithPlayerIDs)    = " << sizeof(CgsNetwork::MessageWithPlayerIDs) << "\n";
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "sizeof(CgsNetwork::ReliableMessage)         = " << sizeof(CgsNetwork::ReliableMessage) << "\n";
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "sizeof(CgsNetwork::ReadyMessage)            = " << sizeof(CgsNetwork::ReadyMessage) << "\n";
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "sizeof(CgsNetwork::SyncTimeMessage)         = " << sizeof(CgsNetwork::SyncTimeMessage) << "\n";
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "sizeof(CgsNetwork::StartTimeMessage)        = " << sizeof(CgsNetwork::StartTimeMessage) << "\n";
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "sizeof(CgsNetwork::TestConnectionMessage)   = " << sizeof(CgsNetwork::TestConnectionMessage) << "\n";
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "sizeof(CgsNetwork::ConnectionStatusMessage) = " << sizeof(CgsNetwork::ConnectionStatusMessage) << "\n";
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "sizeof(CrashingTrafficMessage)              = " << sizeof(CrashingTrafficMessage) << "\n";
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "sizeof(DirtyTrickMessage)                   = " << sizeof(DirtyTrickMessage) << "\n";
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "sizeof(ImageMessage)                        = " << sizeof(ImageMessage) << "\n";
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "sizeof(SelectedRoutesMessage)               = " << sizeof(SelectedRoutesMessage) << "\n";
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "sizeof(AggressiveDrivingMessage)            = " << sizeof(AggressiveDrivingMessage) << "\n";
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "sizeof(CameraRequestMessage)                = " << sizeof(CameraRequestMessage) << "\n";
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "sizeof(CarSelectMessage)                    = " << sizeof(CarSelectMessage) << "\n";
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "sizeof(HullSyncMessage)                     = " << sizeof(HullSyncMessage) << "\n";
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "sizeof(PlayerFinishedRoundMessage)          = " << sizeof(PlayerFinishedRoundMessage) << "\n";
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "sizeof(TrafficHashMessage)                  = " << sizeof(TrafficHashMessage) << "\n";
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "sizeof(UpdateMessage)                       = " << sizeof(UpdateMessage) << "\n";
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "sizeof(LiveRevengeSyncMessage)              = " << sizeof(LiveRevengeSyncMessage) << "\n";
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "sizeof(RestartTrafficMessage)               = " << sizeof(RestartTrafficMessage) << "\n";
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "sizeof(BurningHomeRunSwitchRunnerMessage)   = " << sizeof(BurningHomeRunSwitchRunnerMessage) << "\n";
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "sizeof(BurnoutSkillzMessage)                = " << sizeof(BurnoutSkillzMessage) << "\n";
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "sizeof(ShowtimeUpdateMessage)               = " << sizeof(ShowtimeUpdateMessage) << "\n";
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "sizeof(ShowtimeSwitchMessage)               = " << sizeof(ShowtimeSwitchMessage) << "\n";
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "sizeof(FburnChallengeStatusMessage)         = " << sizeof(FburnChallengeStatusMessage) << "\n";
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "sizeof(FburnSuccessUpdateMessage)           = " << sizeof(FburnSuccessUpdateMessage) << "\n";
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "sizeof(FburnChallengeSuccessMessage)        = " << sizeof(FburnChallengeSuccessMessage) << "\n";
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "sizeof(ActiveFburnChallengeMessage)         = " << sizeof(ActiveFburnChallengeMessage) << "\n";
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "sizeof(CheckpointTriggeredMessage)          = " << sizeof(CheckpointTriggeredMessage) << "\n";
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "sizeof(StatsUpdateMessage)                  = " << sizeof(StatsUpdateMessage) << "\n";
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "sizeof(StuntScoreUpdatedMessage)            = " << sizeof(StuntScoreUpdatedMessage) << "\n";
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "sizeof(StuntMultiplierMessage)              = " << sizeof(StuntMultiplierMessage) << "\n";
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "sizeof(TeamSelectMessage)                   = " << sizeof(TeamSelectMessage) << "\n";
+
+        // ARTIST 0x8258CF98 / 0x8258D050: both checks stream their numbers (the second also the heap
+        // cost of the excess, 0x8C bytes per byte over the budget: mulli r4,r11,0x8c at 0x8258D0EC).
+        CGS_ASSERT_STREAM_AT(liMaxMessageSize == KI_MAX_MESSAGE_SIZE,
+            "Max message size is " << liMaxMessageSize << " but KI_MAX_MESSAGE_SIZE is " << KI_MAX_MESSAGE_SIZE << "\n",
+            CGS_ARTIST_FILE, 224);
+
+        liMaxMessageSize = GetMaxMessageSize(true);
+        CGS_ASSERT_STREAM_AT(liMaxMessageSize == KI_MAX_RELIABLE_MESSAGE_SIZE,
+            "Largest reliable message size: " << liMaxMessageSize << " KI_MAX_RELIABLE_MESSAGE_SIZE "
+                << KI_MAX_RELIABLE_MESSAGE_SIZE << " beware you change allocates an extra "
+                << (liMaxMessageSize - KI_MAX_RELIABLE_MESSAGE_SIZE) * 140 << " bytes to the network heap\n",
+            CGS_ARTIST_FILE, 228);
+
+        lNetworkManagerConstructParams.Construct(&lPlayerManagerConstructParams, SyncTimeClientReadyCallback, this);
+
+        for (liIndex = 0; liIndex < CgsNetwork::PlayerManager::KI_MAX_PLAYERS; ++liIndex)
         {
-            laPlayerConstructParams[i].mpTimeManager   = GetTimeManager();
-            laPlayerConstructParams[i].mpNetworkModule = lpNetworkModule;
-            lPlayerManagerConstructParams.mapConstructParams[i] = &laPlayerConstructParams[i];
+            lPlayerManagerConstructParams.mapConstructParams[liIndex] = &laPlayerConstructParams[liIndex];            laPlayerConstructParams[liIndex].mpTimeManager   = GetTimeManager();
 
-            if (i < KI_MAX_NETWORK_PLAYERS)
+            laPlayerConstructParams[liIndex].mpNetworkModule = lpNetworkModule;
+
+            if (liIndex >= KI_MAX_NETWORK_PLAYERS)
             {
-                lPlayerManagerConstructParams.mapPlayerList[i] = &maNetworkPlayer[i];
-                lPlayerManagerConstructParams.mapMenuData[i]   = &maNetworkPlayerMenuData[i];
+                lPlayerManagerConstructParams.mapMenuData[liIndex] = &mLocalPlayerMenuSelections;
             }
             else
             {
-                lPlayerManagerConstructParams.mapMenuData[i] = &mLocalPlayerMenuSelections;
+                lPlayerManagerConstructParams.mapPlayerList[liIndex] = &maNetworkPlayer[liIndex];
+                lPlayerManagerConstructParams.mapMenuData[liIndex]   = &maNetworkPlayerMenuData[liIndex];
             }
         }
 
-        CgsNetwork::NetworkManager::Construct(&lConstructParams);
+        CgsNetwork::NetworkManager::Construct(&lNetworkManagerConstructParams);
 
         mePrepareStage = E_PREPARESTAGE_START;
         meReleaseStage = E_RELEASESTAGE_DONE;
@@ -208,12 +291,10 @@ namespace BrnNetwork
             mNetworkServers.SetServerType(CgsNetwork::E_SERVER_TYPE_ARTIST);
         }
 
-        mFreeBurnCarID                         = 0;
-        mfField86A90                           = 0.0f;
-        meCurrentDistrict                      = BrnWorld::E_DISTRICT_CRISTAL_SUMMIT;
-        mFreeBurnWheelID                       = 0;
-        mu16CarColourIndex                     = 0;
-        mu16PaintFinishIndex                   = 0;
+        SetFreeBurnCar(CgsID(0), CgsID(0), 0.0f);
+        SetCurrentDistrict(BrnWorld::E_DISTRICT_CRISTAL_SUMMIT);
+        SetCurrentCarColourIndex(0);
+        SetCurrentPaintFinishIndex(0);
         mbNotifyGameOfDisconnectAfterDiskError = false;
         mbDiskReadErrorThisFrame               = false;
 

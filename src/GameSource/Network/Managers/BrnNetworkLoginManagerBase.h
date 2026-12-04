@@ -146,8 +146,10 @@ namespace BrnNetwork
 
         ESignInType GetCompletedSignInType() const
         {
-            CGS_ASSERT(meCompletedSignInType != E_SIGN_IN_TYPE_COUNT,
-                       "meCompletedSignInType != E_SIGN_IN_TYPE_COUNT");
+            // ARTIST UpdateLogin 0x825754F0 inlines this at header line 290 (li r5,0x122).
+            CGS_ASSERT_AT(meCompletedSignInType != E_SIGN_IN_TYPE_COUNT,
+                          "meCompletedSignInType != E_SIGN_IN_TYPE_COUNT",
+                          "..\\..\\..\\GameSource\\Network/Managers/BrnNetworkLoginManagerBase.h", 290);
             return meCompletedSignInType;
         }
 

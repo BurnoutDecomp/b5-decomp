@@ -1022,8 +1022,9 @@ namespace BrnNetwork
             "lpStuntMultiplierMessage",
             CGS_ARTIST_FILE, 2666 /* ARTIST 0x825946A4 */);
 
-        s32 liStuntMultiplier = 0;
-        s64 li64MultiplierData = 0;
+        // ARTIST 0x825946AC..0x825946B8: the out-parameters are not seeded (no store precedes Retrieve).
+        s32 liStuntMultiplier;
+        s64 li64MultiplierData;
         if (static_cast<StuntMultiplierMessage*>(lpMessage)->Retrieve(&liStuntMultiplier,
                                                                       &li64MultiplierData))
         {
@@ -1529,6 +1530,15 @@ namespace BrnNetwork
             static_cast<ECameraStatus>(mpNetworkModule->GetNetworkManager()->GetCamera()->GetLocalCameraStatus());
         lUpdateData.meHeadsetStatus            = lpLocalPlayerMenuData->mu8HeadsetStatus;
 
+        // ARTIST 0x8258EDD4..0x8258EE4C: the update goes to the network log channel when the module
+        // asks for it (the PS3 build gates the same line on the message filter instead).
+        if (mpNetworkModule->IsSendUpdateMessageToBeShown())
+        {
+            CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "SEND MESSAGE TO #" << GetPlayerID()
+                << " POS=(" << lpRaceCarState->mTransform.wAxis << ") FRAMES SINCE START="
+                << lUpdateData.mu16FramesSinceStart << "\n";
+        }
+
         mUpdateMessageSend.PrepareForSend(&lUpdateData);
         mbHasResetCarTransformSinceLastUpdateSent = false;
         mbHasBeenSlammedSinceLastUpdateSent       = false;
@@ -1543,10 +1553,18 @@ namespace BrnNetwork
     // car-select state for the game side (network event 48).
     // The console also prints the update to its debug stream when the module asks for it
     // (IsRecvUpdateMessageToBeShown); not reproduced, as for the send side.
-    void BrnNetworkPlayer::TellNetworkCarAboutRecievedUpdateMessage(u16 lu16CurrentFrame,
+    void BrnNetworkPlayer::TellNetworkCarAboutRecievedUpdateMessage(u16 lu16OurFramesSinceStart,
                                                                     UpdateMessage* lpUpdateMessage)
     {
-        BrnPhysics::Vehicle::BrnNetworkDriverControls lNetworkDriverControls;
+        // DWARF BrnNetworkPlayer.cpp:1106..:1113: the function-scope locals, in this order.
+        BrnNetworkModuleIO::NetworkOutPlayerCarSelectStatus lNetworkCarSelectStatusEvent;
+        EActiveRaceCarIndex leCrasherRaceCarIndex;
+        EActiveRaceCarIndex lePlayerActiveRaceCarIndex;
+        BrnPhysics::Vehicle::VehicleDriverInputInterface* lpVehicleDriverInputInterface;
+        BrnPhysics::Vehicle::BrnNetworkDriverControls lDriver;
+        const UpdateData* lpUpdateData;
+        PlayerMenuData* lpMenuData;
+        CgsNetwork::VoIPManager* lpVoipManager;
 
         CGS_ASSERT_AT(GetLocalConsoleFrameRate() == CgsSystem::E_FRAMERATE_50HZ
                    || GetLocalConsoleFrameRate() == CgsSystem::E_FRAMERATE_60HZ,
@@ -1555,107 +1573,100 @@ namespace BrnNetwork
                    || GetRemoteConsoleFrameRate() == CgsSystem::E_FRAMERATE_60HZ,
                    "GetRemoteConsoleFrameRate() == CgsSystem::E_FRAMERATE_50HZ || GetRemoteConsoleFrameRate() == CgsSystem::E_FRAMERATE_60HZ", CGS_ARTIST_FILE, 1134);
 
-        const EActiveRaceCarIndex leActiveRaceCarIndex = mpNetworkModule->GetActiveRaceCarIndex(GetPlayerID());
-        if (leActiveRaceCarIndex == E_ACTIVE_RACE_CAR_INDEX_INVALID)
+        lePlayerActiveRaceCarIndex = mpNetworkModule->GetActiveRaceCarIndex(GetPlayerID());
+        if (lePlayerActiveRaceCarIndex == E_ACTIVE_RACE_CAR_INDEX_INVALID)
         {
             return;
         }
 
         mu16LastAnyUpdateAppliedFrame = lpUpdateMessage->mu16Frame;
 
-        BrnPhysics::Vehicle::VehicleDriverInputInterface* lpVehicleDriverInputInterface =
-            mpNetworkModule->GetVehicleDriverInputInterface();
+        lpVehicleDriverInputInterface = mpNetworkModule->GetVehicleDriverInputInterface();
         CGS_ASSERT_AT(lpVehicleDriverInputInterface, "lpVehicleDriverInputInterface", CGS_ARTIST_FILE, 1147);
 
-        const UpdateData* lpUpdateData = lpUpdateMessage->GetUpdateData();
-        lNetworkDriverControls.Clear();
+        lpUpdateData = lpUpdateMessage->GetUpdateData();
+        lDriver.Clear();
 
-        EActiveRaceCarIndex leCrasherRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
+        leCrasherRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
         if (lpUpdateData->mbReceivingPlayerCrashedUs)
         {
-            CGS_ASSERT_AT(GetPlayerManager(), "mpPlayerManager", CGS_ARTIST_FILE, 1163);
-            CgsNetwork::NetworkPlayerID lLocalPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
-            if (GetPlayerManager()->GetNextLocalPlayerID(&lLocalPlayerID))
+            CGS_ASSERT_AT(mpPlayerManager, "mpPlayerManager", CGS_ARTIST_FILE, 1163);
+            CgsNetwork::NetworkPlayerID lLocalPlayerID = mpPlayerManager->GetLocalPlayerID();
+            if (lLocalPlayerID != CgsNetwork::K_INVALID_PLAYER_ID)
             {
                 CGS_ASSERT_AT(mpNetworkModule, "mpNetworkModule", CGS_ARTIST_FILE, 1168);
                 leCrasherRaceCarIndex = mpNetworkModule->GetActiveRaceCarIndex(lLocalPlayerID);
             }
         }
 
-        const bool lbRemoteIs50Hz = GetRemoteConsoleFrameRate() == CgsSystem::E_FRAMERATE_50HZ;
-        const bool lbLocalIs50Hz  = GetLocalConsoleFrameRate() == CgsSystem::E_FRAMERATE_50HZ;
-
-        lNetworkDriverControls.miVehicleID            = leActiveRaceCarIndex;
-        lNetworkDriverControls.mTransform             = lpUpdateData->mMatrix;
-        lNetworkDriverControls.mfCatchupTime          =
-            CgsNetwork::GetTimeDiffWrapped16(lu16CurrentFrame, lpUpdateData->mu16FramesSinceStart,
+        lDriver.miVehicleID            = lePlayerActiveRaceCarIndex;
+        lDriver.mTransform             = lpUpdateData->mMatrix;
+        lDriver.mfCatchupTime          =
+            CgsNetwork::GetTimeDiffWrapped16(lu16OurFramesSinceStart, lpUpdateData->mu16FramesSinceStart,
                                              mpTimeManager->GetFrameWrapCountSinceStart(),
-                                             lbLocalIs50Hz, lbRemoteIs50Hz);
-        lNetworkDriverControls.meCrasherRaceCarIndex  = leCrasherRaceCarIndex;
-        lNetworkDriverControls.mbSnap                 = lpUpdateData->mbSnap || mbFirstUpdateMessage;
-        lNetworkDriverControls.mbCrash                = lpUpdateData->mbIsCrashing;
-        lNetworkDriverControls.mLinearVelocity        = lpUpdateData->mLinearVelocity;
-        lNetworkDriverControls.mAngularVelocity       = lpUpdateData->mAngularVelocity;
-        lNetworkDriverControls.mbIsOnStartLine        = mbIsOnStartLine;
+                                             GetLocalConsoleFrameRate() == CgsSystem::E_FRAMERATE_50HZ,
+                                             GetRemoteConsoleFrameRate() == CgsSystem::E_FRAMERATE_50HZ);
+        lDriver.meCrasherRaceCarIndex  = leCrasherRaceCarIndex;
+        lDriver.mbSnap                 = lpUpdateData->mbSnap || mbFirstUpdateMessage;
+        lDriver.mbCrash                = lpUpdateData->mbIsCrashing;
+        lDriver.mLinearVelocity        = lpUpdateData->mLinearVelocity;
+        lDriver.mAngularVelocity       = lpUpdateData->mAngularVelocity;
+        lDriver.mbIsOnStartLine        = mbIsOnStartLine;
 
         if (mbIsOnStartLine)
         {
-            lNetworkDriverControls.mfBrake        = 0.0f;
-            lNetworkDriverControls.mbBoost        = false;
-            lNetworkDriverControls.mfSteering     = 0.0f;
-            lNetworkDriverControls.mfGas          = 0.0f;
-            lNetworkDriverControls.mfRequestedGas = 0.0f;
+            lDriver.mfBrake        = 0.0f;
+            lDriver.mbBoost        = false;
+            lDriver.mfSteering     = 0.0f;
+            lDriver.mfGas          = 0.0f;
+            lDriver.mfRequestedGas = 0.0f;
         }
         else
         {
-            lNetworkDriverControls.mbBoost        = lpUpdateData->mbIsBoosting;
-            lNetworkDriverControls.mfGas          = lpUpdateData->mfAcceleration;
-            lNetworkDriverControls.mfRequestedGas = lpUpdateData->mfAcceleration;
-            lNetworkDriverControls.mfBrake        = lpUpdateData->mfBraking;
-            lNetworkDriverControls.mfSteering     = lpUpdateData->mfSteering;
+            lDriver.mbBoost        = lpUpdateData->mbIsBoosting;
+            lDriver.mfGas          = lpUpdateData->mfAcceleration;
+            lDriver.mfRequestedGas = lpUpdateData->mfAcceleration;
+            lDriver.mfBrake        = lpUpdateData->mfBraking;
+            lDriver.mfSteering     = lpUpdateData->mfSteering;
         }
 
-        lNetworkDriverControls.mfForwardSteering          = 0.0f;
-        lNetworkDriverControls.mfSpin                     = 0.0f;
-        lNetworkDriverControls.mfHandBrake                = 0.0f;
-        lNetworkDriverControls.mbReset                    = false;
-        lNetworkDriverControls.mbForceDrift               = false;
-        lNetworkDriverControls.mbBoostBounce              = false;
-        lNetworkDriverControls.mbIsInvulnerableToVehicles = false;
-        lNetworkDriverControls.mbIsInvulnerableToWorld    = false;
+        lDriver.mfForwardSteering          = 0.0f;
+        lDriver.mfSpin                     = 0.0f;
+        lDriver.mfHandBrake                = 0.0f;
+        lDriver.mbReset                    = false;
+        lDriver.mbForceDrift               = false;
+        lDriver.mbBoostBounce              = false;
+        lDriver.mbIsInvulnerableToVehicles = false;
+        lDriver.mbIsInvulnerableToWorld    = false;
 
-        PlayerMenuData* lpMenuData = static_cast<PlayerMenuData*>(GetPlayerManager()->GetMenuDataByID(GetPlayerID()));
+        lpMenuData = static_cast<PlayerMenuData*>(GetPlayerManager()->GetMenuDataByID(GetPlayerID()));
         CGS_ASSERT_AT(lpMenuData, "lpMenuData", CGS_ARTIST_FILE, 1216);
         lpMenuData->meCameraStatus = lpUpdateData->meCameraStatus;
 
         CGS_ASSERT_AT(mpNetworkModule, "mpNetworkModule", CGS_ARTIST_FILE, 1219);
         CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager(), "mpNetworkModule->GetNetworkManager()", CGS_ARTIST_FILE, 1220);
-        CgsNetwork::VoIPManager* lpVoipManager = mpNetworkModule->GetNetworkManager()->GetVoIPManager();
+        lpVoipManager = mpNetworkModule->GetNetworkManager()->GetVoIPManager();
         CGS_ASSERT_AT(lpVoipManager, "lpVoipManager", CGS_ARTIST_FILE, 1222);
         lpVoipManager->HandleReceivedHeadsetStatus(
             GetPlayerID(), static_cast<CgsNetwork::ENetworkHeadsetPlayerStatus>(lpUpdateData->meHeadsetStatus));
 
-        lpVehicleDriverInputInterface->GetUpdateDriverQueue()->AddEvent(lNetworkDriverControls,
-                                                                        BrnPhysics::Vehicle::E_DRIVER_TYPE_NETWORK);
-
-        // [PC HARNESS, NOT X360] bounded witness: the first update applied in each 210-frame bucket
-        // of the SENDER's round clock (the value its "update-out sent" line carries), which car it
-        // drives and where to.
+        // ARTIST 0x825971A4..0x82597214: the received update goes to the network log channel when the
+        // module asks for it, before the driver event is queued.
+        if (mpNetworkModule->IsRecvUpdateMessageToBeShown())
         {
-            static s32 siLastBucket = -1;
-            const s32 liBucket = static_cast<s32>(lpUpdateData->mu16FramesSinceStart) / 210;
-            if (liBucket != siLastBucket)
-            {
-                siLastBucket = liBucket;
-            }
+            CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "RECV UPDATE for #" << GetPlayerID()
+                << " POS=(" << lpUpdateData->mMatrix.wAxis << ") FRAMES SINCE START="
+                << lpUpdateData->mu16FramesSinceStart << "\n";
         }
+
+        lpVehicleDriverInputInterface->GetUpdateDriverQueue()->AddEvent(lDriver,
+                                                                        BrnPhysics::Vehicle::E_DRIVER_TYPE_NETWORK);
 
         CGS_ASSERT_AT(mpNetworkModule, "mpNetworkModule", CGS_ARTIST_FILE, 1236);
         CGS_ASSERT_AT(mpNetworkModule->GetNetworkEventQueue(), "mpNetworkModule->GetNetworkEventQueue()", CGS_ARTIST_FILE, 1237);
-        BrnNetworkModuleIO::NetworkOutPlayerCarSelectStatus lCarSelectStatusEvent;
-        lCarSelectStatusEvent.meActiveRaceCarIndex = leActiveRaceCarIndex;
-        lCarSelectStatusEvent.mbInCarSelect        = lpUpdateData->mbIsInCarSelect;
-        mpNetworkModule->GetNetworkEventQueue()->AddEvent(lCarSelectStatusEvent);   // console record: 8 bytes
+        lNetworkCarSelectStatusEvent.meActiveRaceCarIndex = lePlayerActiveRaceCarIndex;
+        lNetworkCarSelectStatusEvent.mbInCarSelect        = lpUpdateData->mbIsInCarSelect;
+        mpNetworkModule->GetNetworkEventQueue()->AddEvent(lNetworkCarSelectStatusEvent);   // console record: 8 bytes
 
         mbFirstUpdateMessage = false;
     }

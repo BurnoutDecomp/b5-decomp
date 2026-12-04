@@ -8,7 +8,9 @@
 #include "GameShared/GameClasses/Network/Players/CgsPlayerManager.h"
 #include "GameShared/GameClasses/Network/Players/CgsNetworkPlayer.h"
 #include "GameShared/GameClasses/Network/ServerInterface/CgsServerInterface.h"
+#include "GameShared/GameClasses/Network/ServerInterface/DirtySock/CgsServerInterfaceDirtySock.h"   // mNetStreamLogChannelOutput (0x82F335C8)
 #include "GameShared/GameClasses/Network/ServerInterface/DirtySock/X360/CgsServerInterfaceGamesX360.h"
+#include "GameSource/Resource/BrnResourceAllocator.h"   // BrnResource::GetAvailableMemory (Prepare's memory log)
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   CgsNetwork::VoIPClient::operator=        @ 0x82893618
@@ -181,8 +183,13 @@ namespace CgsNetwork
 
         if (mpVoiceRef == 0)
         {
-            // The original dev-logs the available memory before and after.
+            // ARTIST 0x8287E0AC..0x8287E144: the available memory goes to the network log channel
+            // before and after the voice ref is fetched.
+            ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "(0) Available memory = "
+                << BrnResource::GetAvailableMemory() << "\n";
             mpVoiceRef = VoipGetRef();
+            ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "(1) Available memory = "
+                << BrnResource::GetAvailableMemory() << "\n";
         }
 
         if (VoipControl(mpVoiceRef, KI_VOIP_CONTROL_PORT, mpNetworkManager->GetActiveControllerPort()) == 0)

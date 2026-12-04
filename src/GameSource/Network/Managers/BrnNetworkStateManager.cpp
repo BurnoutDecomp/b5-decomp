@@ -482,13 +482,13 @@ namespace BrnNetwork
     void StateManager::Update(const BrnNetworkModuleIO::PostSimulationInputBuffer* lpInput)
     {
         u32 luAvailableMemory = BrnResource::GetAvailableMemory();
-        BRN_RESOURCE_MEMORY_CHECK(luAvailableMemory);
+        BRN_RESOURCE_MEMORY_CHECK_AT(luAvailableMemory, CGS_ARTIST_FILE, 410);
 
         mpNetworkManager->GetConnectionManager()->UpdateNATData();
-        BRN_RESOURCE_MEMORY_CHECK(luAvailableMemory);
+        BRN_RESOURCE_MEMORY_CHECK_AT(luAvailableMemory, CGS_ARTIST_FILE, 413);
 
         OutputPlayerTexture();
-        BRN_RESOURCE_MEMORY_CHECK(luAvailableMemory);
+        BRN_RESOURCE_MEMORY_CHECK_AT(luAvailableMemory, CGS_ARTIST_FILE, 416);
 
         {
             CgsNetwork::ServerInterfaceGames* lpGamesComponent =
@@ -545,7 +545,7 @@ namespace BrnNetwork
                 }
             }
         }
-        BRN_RESOURCE_MEMORY_CHECK(luAvailableMemory);
+        BRN_RESOURCE_MEMORY_CHECK_AT(luAvailableMemory, CGS_ARTIST_FILE, 479);
 
         if (mbStartFreeburnLobbyThisFrame)
         {
@@ -567,12 +567,12 @@ namespace BrnNetwork
         {
         case E_STATE_LOGIN:
             UpdateLogin(lpInput);
-            BRN_RESOURCE_MEMORY_CHECK(luAvailableMemory);
+            BRN_RESOURCE_MEMORY_CHECK_AT(luAvailableMemory, CGS_ARTIST_FILE, 507);
             break;
 
         case E_STATE_LAUNCHING:
             UpdateLaunching();
-            BRN_RESOURCE_MEMORY_CHECK(luAvailableMemory);
+            BRN_RESOURCE_MEMORY_CHECK_AT(luAvailableMemory, CGS_ARTIST_FILE, 514);
             break;
 
         case E_STATE_WAIT_GAME_MODE_START:
@@ -599,22 +599,22 @@ namespace BrnNetwork
                     lpMenuData->mbFinalCarSelection = false;
                 }
             }
-            BRN_RESOURCE_MEMORY_CHECK(luAvailableMemory);
+            BRN_RESOURCE_MEMORY_CHECK_AT(luAvailableMemory, CGS_ARTIST_FILE, 543);
             break;
 
         case E_STATE_SYNC_TIME:
             UpdateSyncTime();
-            BRN_RESOURCE_MEMORY_CHECK(luAvailableMemory);
+            BRN_RESOURCE_MEMORY_CHECK_AT(luAvailableMemory, CGS_ARTIST_FILE, 550);
             break;
 
         case E_STATE_WAIT_MATCHMAKING:
             mpNetworkManager->GetMatchMakingManager()->Update();
-            BRN_RESOURCE_MEMORY_CHECK(luAvailableMemory);
+            BRN_RESOURCE_MEMORY_CHECK_AT(luAvailableMemory, CGS_ARTIST_FILE, 557);
             break;
 
         case E_STATE_WAIT_SUSPENSION_IDLE_TO_SUSPEND:
             mpNetworkManager->GetSuspensionManager()->Update();
-            BRN_RESOURCE_MEMORY_CHECK(luAvailableMemory);
+            BRN_RESOURCE_MEMORY_CHECK_AT(luAvailableMemory, CGS_ARTIST_FILE, 565);
             if (!mpNetworkManager->GetSuspensionManager()->IsSuspending())
             {
                 if (mpNetworkManager->GetServerInterface()->NativeServerInterface::IsSuspended())
@@ -635,7 +635,7 @@ namespace BrnNetwork
 
         case E_STATE_WAIT_SUSPENSION_IDLE_LEAVING_GAME:
             mpNetworkManager->GetSuspensionManager()->Update();
-            BRN_RESOURCE_MEMORY_CHECK(luAvailableMemory);
+            BRN_RESOURCE_MEMORY_CHECK_AT(luAvailableMemory, CGS_ARTIST_FILE, 585);
             if (!mpNetworkManager->GetSuspensionManager()->IsSuspending())
             {
                 if (mpNetworkManager->GetServerInterface()->NativeServerInterface::IsSuspended())
@@ -655,12 +655,12 @@ namespace BrnNetwork
         case E_STATE_WAIT_SUSPENSION:
         case E_STATE_WAIT_SUSPENSION_LEAVING_GAME:
             mpNetworkManager->GetSuspensionManager()->Update();
-            BRN_RESOURCE_MEMORY_CHECK(luAvailableMemory);
+            BRN_RESOURCE_MEMORY_CHECK_AT(luAvailableMemory, CGS_ARTIST_FILE, 605);
             break;
 
         case E_STATE_WAIT_POST_ROUND:
             mpNetworkManager->GetPostRoundManager()->Update();
-            BRN_RESOURCE_MEMORY_CHECK(luAvailableMemory);
+            BRN_RESOURCE_MEMORY_CHECK_AT(luAvailableMemory, CGS_ARTIST_FILE, 612);
             break;
 
         case E_STATE_WAIT_MODIFY_GAME:
@@ -678,7 +678,7 @@ namespace BrnNetwork
                 lInGameEvent.mbGameModified = true;
                 mpNetworkModule->AddOutputGuiEvent(lInGameEvent);
                 meState = E_STATE_COUNT;
-                BRN_RESOURCE_MEMORY_CHECK(luAvailableMemory);
+                BRN_RESOURCE_MEMORY_CHECK_AT(luAvailableMemory, CGS_ARTIST_FILE, 634);
             }
             break;
 
@@ -692,7 +692,7 @@ namespace BrnNetwork
                     mpNetworkManager->GetServerInterface()->NativeServerInterface::ClearLastError(CgsNetwork::E_COMPONENTS_GAMES);
                 }
                 meState = E_STATE_COUNT;
-                BRN_RESOURCE_MEMORY_CHECK(luAvailableMemory);
+                BRN_RESOURCE_MEMORY_CHECK_AT(luAvailableMemory, CGS_ARTIST_FILE, 651);
             }
             break;
 
@@ -708,7 +708,7 @@ namespace BrnNetwork
         case E_STATE_WAIT_DOWNLOAD_NEWS:
         case E_STATE_WAIT_DOWNLOAD_TOS:
             UpdateNewsAndTOSDownload();
-            BRN_RESOURCE_MEMORY_CHECK(luAvailableMemory);
+            BRN_RESOURCE_MEMORY_CHECK_AT(luAvailableMemory, CGS_ARTIST_FILE, 676);
             break;
 
         case E_STATE_WAIT_UPDATE_ACCOUNT:
@@ -861,14 +861,14 @@ namespace BrnNetwork
                     }
                 }
             }
-            BRN_RESOURCE_MEMORY_CHECK(luAvailableMemory);
+            BRN_RESOURCE_MEMORY_CHECK_AT(luAvailableMemory, CGS_ARTIST_FILE, 852);
             break;
 
         default:
             CGS_FAIL_STREAM_AT("Unknown state " << static_cast<s32>(meState) << "\n", CGS_ARTIST_FILE, 858);
             break;
         }
-        BRN_RESOURCE_MEMORY_CHECK(luAvailableMemory);
+        BRN_RESOURCE_MEMORY_CHECK_AT(luAvailableMemory, CGS_ARTIST_FILE, 862);
 
         // A client whose host started the game while we idled in the lobby (or while syncing
         // for a freeburn-lobby / showtime round) joins the launch.
@@ -903,11 +903,12 @@ namespace BrnNetwork
                     mpNetworkManager->OnGameLaunching();
                     mpNetworkManager->GetVoIPManager()->SetGameSendingHeadsetStatus(false);
                     meState = E_STATE_LAUNCHING;
-                    // FLAG: the console also writes "Setting state to launching: starting
-                    // launch\n" to a network debug stream that has no home.
+                    // ARTIST 0x82577DA8..0x82577DC8: the network log channel.
+                    CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                        << "Setting state to launching: starting launch\n";
                 }
             }
-            BRN_RESOURCE_MEMORY_CHECK(luAvailableMemory);
+            BRN_RESOURCE_MEMORY_CHECK_AT(luAvailableMemory, CGS_ARTIST_FILE, 904);
         }
     }
 } // namespace BrnNetwork
@@ -987,9 +988,6 @@ namespace BrnNetwork
 
         // The compressed camera picture is a 160 x 120 DXT1 image: 160 * 120 / 2 bytes.
         const s32 KI_COMPRESSED_CAMERA_PIC_SIZE = 9600;
-
-        // XUserGetSigninState: signed in to the online service.
-        const u32 KU_SIGNIN_STATE_SIGNED_IN_TO_LIVE = 2;
 
         // ConnApiControl selector for the downloaded connection mangle setting.
         const s32 KI_CONNAPI_CONTROL_MANGLE = 'mngl';
@@ -2001,7 +1999,41 @@ namespace BrnNetwork
 
         // The reference's inline StartNetworkGameEvent::SetLocalNetworkPlayerID (assert, then
         // store); BrnGameEvents.h does not declare it yet.
-        const NetworkPlayerID lLocalNetworkPlayerID = mpNetworkManager->GetPlayerManager()->GetLocalPlayerID();
+        NetworkPlayerID lLocalNetworkPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
+        if (!mpNetworkManager->GetPlayerManager()->GetNextLocalPlayerID(&lLocalNetworkPlayerID))
+        {
+            // ARTIST 0x8256A104..0x8256A3CC (DWARF :4400..:4421, lDEBUGPlayerID): without a local player
+            // id the game component and player manager state go to the network log channel.
+            CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                << "Trying to start a freeburn lobby when I don't have a player ID!\n";
+            CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                << "Game component Data.\nLocal player in game: "
+                << mpNetworkManager->GetServerInterface()->GetGameComponent()->IsLocalPlayerInGame()
+                << "\nNum players in game: "
+                << mpNetworkManager->GetServerInterface()->GetGameComponent()->GetNumberPlayersInGame() << "\n";
+            CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                << "Player Manager Data.\nTotal number of players: "
+                << mpNetworkManager->GetPlayerManager()->GetTotalNumberPlayers(CgsNetwork::PlayerManager::E_CONSIDER_ALL_PLAYERS)
+                << "\n";
+            CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Players in PlayerManager\n";
+
+            NetworkPlayerID lDEBUGPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
+            while (mpNetworkManager->GetPlayerManager()->GetNextPlayerID(&lDEBUGPlayerID, CgsNetwork::PlayerManager::E_CONSIDER_ALL_PLAYERS))
+            {
+                PlayerMenuData* lpDebugMenuData =
+                    static_cast<PlayerMenuData*>(mpNetworkManager->GetPlayerManager()->GetMenuDataByID(lDEBUGPlayerID));
+                if (lpDebugMenuData)
+                {
+                    CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                        << "Player: \"" << lpDebugMenuData->macName << "\" ID: " << lDEBUGPlayerID << "\n";
+                }
+                else
+                {
+                    CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                        << "No menu data for ID: " << lDEBUGPlayerID << "\n";
+                }
+            }
+        }
         CGS_ASSERT_AT(lLocalNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
                    "lLocalNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 1991);
         lEvent.mLocalNetworkPlayerID = lLocalNetworkPlayerID;
@@ -2242,23 +2274,28 @@ namespace BrnNetwork
     void StateManager::UpdateLogin(const BrnNetworkModuleIO::PostSimulationInputBuffer* lpInput)
     {
         u32 luAvailableMemory = BrnResource::GetAvailableMemory();
+        bool lbAgreeToShareInfoEA;
+        bool lbAgreeToShareInfoPartners;
+        bool lbTelemetryEnable;
+        bool lbLoggedIn;
+        LoginManagerBase::ESignInType leSignInType;
         BRN_RESOURCE_MEMORY_CHECK_AT(luAvailableMemory, CGS_ARTIST_FILE, 4705);
 
         if (mpNetworkManager->GetLoginManager()->Update(lpInput))
         {
             BRN_RESOURCE_MEMORY_CHECK_AT(luAvailableMemory, CGS_ARTIST_FILE, 4716);
 
-            const bool lbLoggedIn = mpNetworkManager->GetServerInterface()->GetConnectionComponent()->IsLoggedIn();
-            const LoginManagerBase::ESignInType leSignInType = mpNetworkManager->GetLoginManager()->GetCompletedSignInType();
+            lbLoggedIn = mpNetworkManager->GetServerInterface()->GetConnectionComponent()->IsLoggedIn();
+            leSignInType = mpNetworkManager->GetLoginManager()->GetCompletedSignInType();
 
             meState = E_STATE_COUNT;
             mpNetworkManager->GetNetworkInviteManager()->LogInComplete(lbLoggedIn);
 
             if (lbLoggedIn)
             {
-                // FLAG: the console logs "Finished Signing In. SignInType=" <type> "\n" to the
-                // network log channel here; tried between the lbLoggedIn test and the memory check,
-                // UpdateLogin falls 87.8 -> 84.9 (the position is not pinned): not reproduced yet.
+                // ARTIST 0x82575538..0x82575558: the sign-in type goes to the network log channel first.
+                CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                    << "Finished Signing In. SignInType=" << static_cast<s32>(leSignInType) << "\n";
                 BRN_RESOURCE_MEMORY_CHECK_AT(luAvailableMemory, CGS_ARTIST_FILE, 4729);
 
                 CGS_ASSERT_AT(mpNetworkManager->GetVoIPManager()->Prepare(mpNetworkManager->GetPlayerManager(), mpNetworkManager->GetTimeManager(), mpNetworkManager->GetServerInterface(), mpNetworkManager->GetBuddyManager(), true ),
@@ -2288,9 +2325,6 @@ namespace BrnNetwork
                 mpNetworkModule->GetNetworkEventQueue()->AddEvent(lLocalPlayerConnectedEvent);
                 BRN_RESOURCE_MEMORY_CHECK_AT(luAvailableMemory, CGS_ARTIST_FILE, 4756);
 
-                bool lbAgreeToShareInfoEA;
-                bool lbAgreeToShareInfoPartners;
-                bool lbTelemetryEnable;
                 mpNetworkManager->GetServerInterface()->GetPlayerInfoComponent()->GetAccountSettings(
                     &lbAgreeToShareInfoEA, &lbAgreeToShareInfoPartners, &lbTelemetryEnable);
                 mpNetworkManager->GetServerInterface()->GetTelemetryComponent()->EnableTemetry(lbTelemetryEnable);
@@ -2309,22 +2343,28 @@ namespace BrnNetwork
 
                 mpNetworkManager->OnLogIn();
 
-                if (leSignInType == LoginManagerBase::E_SIGN_IN_TYPE_SILENT)
+                switch (leSignInType)
                 {
-                    mpNetworkManager->GetStatsManager()->RequestPlayerStats(lPlayerInfo.GetName());
-                }
-                else if (leSignInType == LoginManagerBase::E_SIGN_IN_TYPE_FREE_BURN_LOBBY && mbDoInviteAfterCreate)
-                {
-                    CreateInviteGame();
-                    OnFullConnection();
-                }
-                else
-                {
+                case LoginManagerBase::E_SIGN_IN_TYPE_FREE_BURN_LOBBY:
+                    if (mbDoInviteAfterCreate)
+                    {
+                        CreateInviteGame();
+                        OnFullConnection();
+                        break;
+                    }
+                    // fall through
+
+                default:
                     if (mbInstantFreeburn)
                     {
                         DoInstantFreeburn();
                     }
                     OnFullConnection();
+                    break;
+
+                case LoginManagerBase::E_SIGN_IN_TYPE_SILENT:
+                    mpNetworkManager->GetStatsManager()->RequestPlayerStats(lPlayerInfo.GetName());
+                    break;
                 }
                 BRN_RESOURCE_MEMORY_CHECK_AT(luAvailableMemory, CGS_ARTIST_FILE, 4804);
 
@@ -2344,7 +2384,7 @@ namespace BrnNetwork
                 lDisconnectedEvent.macReason[0] = '\0';
                 lDisconnectedEvent.meLastError  = mpNetworkManager->GetServerInterface()->GetLastError(CgsNetwork::E_COMPONENTS_CONNECTION);
                 if (lDisconnectedEvent.meLastError == CgsNetwork::E_SERVER_INTERFACE_ERROR_NONE
-                    && XUserGetSigninState(static_cast<u32>(mpNetworkManager->GetActiveControllerPort())) != KU_SIGNIN_STATE_SIGNED_IN_TO_LIVE)
+                    && XUserGetSigninState(static_cast<u32>(mpNetworkManager->GetActiveControllerPort())) != eXUserSigninState_SignedInToLive)   // XDK enum: signed compare
                 {
                     lDisconnectedEvent.meLastError = CgsNetwork::E_SERVER_INTERFACE_CONNECTION_NOT_SIGNED_IN;
                 }
@@ -3307,14 +3347,17 @@ namespace BrnNetwork
                     reinterpret_cast<const GsmIO::FinishedModeAction*>(lpAction);
                 CGS_ASSERT_AT(lpFinishedModeAction != 0, "lpModeResultsAction", CGS_ARTIST_FILE, 1835);
 
-                // The console also writes two progress lines to the network debug log here;
-                // that log stream has no home in the tree, so only the behaviour is kept.
                 if (lpFinishedModeAction->mbIsOnlineGameMode &&
                     !GsmIO::IsOnlineFreeBurnLobby(lpFinishedModeAction->meFinishedGameModeType))
                 {
+                    // ARTIST 0x82574924..0x82574948: the two progress lines go to the network log channel.
+                    CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                        << "***** NetworkManager received a E_ACTION_FINISHED_MODE action: Online *****\n";
                     const NetworkPlayerID lLocalNetworkPlayerID = mpNetworkManager->GetPlayerManager()->GetLocalPlayerID();
                     if (lLocalNetworkPlayerID != -1)
                     {
+                        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                            << "***** NetworkManager received a E_ACTION_FINISHED_MODE action: Found local player *****\n";
                         mpNetworkManager->GetStandingsManager()->HandlePlayerFinishedMode(lLocalNetworkPlayerID,
                                                                                          lpFinishedModeAction);
                     }
@@ -4171,8 +4214,9 @@ namespace BrnNetwork
         mpNetworkManager->GetServerInterface()->GetPlayerInfoComponent()->GetLocalPlayerInfo(&lPlayerInfo);
 
         lGameParams.SetName(lPlayerInfo.GetName());
-        lGameParams.SetMaxPlayers(KI_CREATE_GAME_MAX_PLAYERS);
+        // ARTIST 0x82572DD8..0x82572DF0: the minimum is stored (0x224) before the maximum (0x228).
         lGameParams.SetMinPlayers(KI_CREATE_GAME_MIN_PLAYERS);
+        lGameParams.SetMaxPlayers(KI_CREATE_GAME_MAX_PLAYERS);
         lGameParams.SetTotalSlots(KI_CREATE_GAME_MAX_PLAYERS, 0);
         lGameParams.SetTimeLimit(lpGameParamsEvent->miTimeLimit);
         lGameParams.SetRagerVehicleLevelLimit(0);
@@ -4538,9 +4582,12 @@ namespace BrnNetwork
                         // The suspension manager is busy: suspend once it goes idle.
                         meState = E_STATE_WAIT_SUSPENSION_IDLE_TO_SUSPEND;
                     }
-                    // FLAG: otherwise the console logs "SUSPENDING: faied as either logging in,
-                    // signing in or already suspended\n" to a network debug stream that has no
-                    // home in this tree; the log line is not reproduced.
+                    else
+                    {
+                        // ARTIST 0x82578718..0x82578720: the network log channel.
+                        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                            << "SUSPENDING: faied as either logging in, signing in or already suspended\n";
+                    }
                     break;
 
                 case CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_RESUME:
@@ -4897,9 +4944,9 @@ namespace BrnNetwork
 
             case KI_GUI_EVENT_NETWORK_QUIT_PLAYING:
             {
-                // FLAG: the console first logs "***** NetworkManager got a
-                // E_GUI_NETWORK_QUIT_PLAYING_EVENT - SO SEND PlayerExitedModeEvent\n" to the
-                // unhomed network debug stream; the log line is not reproduced.
+                // ARTIST 0x82579100..0x82579108: the network log channel, before the event is queued.
+                CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                    << "***** NetworkManager got a E_GUI_NETWORK_QUIT_PLAYING_EVENT - SO SEND PlayerExitedModeEvent\n";
                 GsmIO::PlayerExitedModeEvent lPlayerExitedModeEvent;
                 mpNetworkModule->GetGameEventQueue()->AddGameEvent(lPlayerExitedModeEvent);
                 break;

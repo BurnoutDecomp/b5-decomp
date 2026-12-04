@@ -1014,7 +1014,7 @@ namespace CgsNetwork
         return -1;
     }
 
-    s32 ServerInterfaceGames::GetNumberOfFoundGames()
+    s32 ServerInterfaceGames::GetNumberOfFoundGames() const
     {
         CGS_ASSERT_AT(mpFoundGames != 0,
             "mpFoundGames", CGS_ARTIST_FILE, 1337 /* ARTIST 0x82878130 */);
@@ -1256,25 +1256,20 @@ namespace CgsNetwork
 
     bool ServerInterfaceGames::GetFoundGame(s32 liIndex, ServerInterfaceGameParamsBase* lpOut) const
     {
-        if (liIndex >= 0)
+        if (liIndex >= 0 && liIndex < GetNumberOfFoundGames())
         {
-            CGS_ASSERT_AT(mpFoundGames != 0, "mpFoundGames", CGS_ARTIST_SERVER_GAMES_FILE, 1337);
-            if (liIndex < DispListCount(mpFoundGames))
+            void* lpGame = DispListIndex(mpFoundGames, liIndex);
+            if (lpGame == 0)
             {
-                void* lpRecord = DispListIndex(mpFoundGames, liIndex);
-                if (lpRecord == 0)
-                {
-                    return false;
-                }
-                lpOut->SerialiseFromGame(lpRecord);
-                return true;
+                return false;
             }
+            lpOut->SerialiseFromGame(lpGame);
+            return true;
         }
 
-        // The streamed text also reports the found-game total (an inlined
-        // GetNumberOfFoundGames, with its own assert).
-        CGS_ASSERT_AT(mpFoundGames != 0, "mpFoundGames", CGS_ARTIST_SERVER_GAMES_FILE, 1337);
-        CGS_ASSERT(liIndex >= 0 && liIndex < DispListCount(mpFoundGames), "Invalid game index specified: ");
+        // ARTIST 0x82878204..0x828782EC (line 1360): the failed index and the found-game total.
+        CGS_FAIL_STREAM_AT("Invalid game index specified: " << liIndex << " Total=" << GetNumberOfFoundGames() << "\n",
+                           CGS_ARTIST_FILE, 1360);
         return false;
     }
 

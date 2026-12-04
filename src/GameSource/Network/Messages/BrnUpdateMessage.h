@@ -42,6 +42,9 @@
 #include "rw/math/vpu/types.h"                                                    // rw::math::vpu::Matrix44Affine, Vector3
 #include "GameSource/Network/SharedIO/BrnNetworkModuleInGamePlayerStatusInterface.h" // BrnNetwork::ECameraStatus (committed home)
 #include "GameShared/GameClasses/Network/Packeting/Messages/CgsMessage.h"          // CgsNetwork::Message (committed base)
+#include "GameShared/GameClasses/Core/CgsAssert.h"                                      // CGS_ASSERT_AT (the inline accessors' validity asserts)
+
+#define CGS_ARTIST_BRNUPDATEMESSAGE_H_FILE "..\\..\\..\\GameSource\\Network/Messages/BrnUpdateMessage.h"
 
 namespace BrnNetwork
 {
@@ -96,8 +99,11 @@ namespace BrnNetwork
         void          Release();
         void          Destruct();
         s32   GetPackedMessageSize() ;
-        const UpdateData* GetUpdateData();             // DWARF :129 (sibling .cpp)
-        u16           GetU16FramesSinceStart();         // DWARF :136 (sibling .cpp)
+        // DWARF :129 / :136 / :143: header-inline accessors. ARTIST keeps one out-of-line copy of each
+        // GetUpdateData / GetU16FramesSinceStart (0x82580BA0 / 0x82580C00; their asserts name this header,
+        // lines 131 / 138) and inlines the others (TellNetworkCarAboutRecievedUpdateMessage 0x82596EC4).
+        inline const UpdateData* GetUpdateData();
+        inline u16           GetU16FramesSinceStart();
         u16           GetU16SentFrame();                // DWARF :143 (sibling .cpp)
 
         // Memberwise copy assignment @ 0x82588CE8 (called by
@@ -121,6 +127,25 @@ namespace BrnNetwork
     inline const char* UpdateMessage::GetName() const
     {
         return "Update Message";
+    }
+
+    // BrnNetwork::UpdateMessage::GetUpdateData  @ 0x82580BA0 (DWARF BrnUpdateMessage.h:129)
+    // Asserts the message is valid (mx8Flags VALID bit @ +0x19), then returns &mUpdateData
+    // (the embedded payload at +0x20, i.e. `this + 0x20`).
+    inline const UpdateData* UpdateMessage::GetUpdateData()
+    {
+        CGS_ASSERT_AT(IsMessageValid(),
+            "IsMessageValid()", CGS_ARTIST_BRNUPDATEMESSAGE_H_FILE, 131 /* ARTIST 0x82580BCC */);
+        return &mUpdateData;
+    }
+
+    // BrnNetwork::UpdateMessage::GetU16FramesSinceStart  @ 0x82580C00 (DWARF BrnUpdateMessage.h:136)
+    // Asserts valid, then returns the payload's mu16FramesSinceStart (lhz +0x22 == mUpdateData+2).
+    inline u16 UpdateMessage::GetU16FramesSinceStart()
+    {
+        CGS_ASSERT_AT(IsMessageValid(),
+            "IsMessageValid()", CGS_ARTIST_BRNUPDATEMESSAGE_H_FILE, 138 /* ARTIST 0x82580C2C */);
+        return mUpdateData.mu16FramesSinceStart;
     }
 
     // Console size (the RegisterMessageType length), checked on a 32-bit build.

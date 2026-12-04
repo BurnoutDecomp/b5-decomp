@@ -58,22 +58,6 @@ void ServerInterfaceGameParamsX360::SerialiseToString(char* lpcRecord, s32 liRec
     ServerInterfaceGameParamsBase::SerialiseToString(lpcRecord, liRecLen);
 }
 
-// SetRankedGame @ 0x825411B0 -- set/clear the ranked bit in muGameFlags, then
-// re-publish the 0x800A LIVE context (value = !lbRanked) via AmendRankedContexts.
-void ServerInterfaceGameParamsX360::SetRankedGame(bool lbRanked)
-{
-    if (lbRanked)
-    {
-        muGameFlags |= KU_GAMEPARAMS_RANKED_FLAG;
-    }
-    else
-    {
-        muGameFlags &= ~KU_GAMEPARAMS_RANKED_FLAG;
-    }
-
-    AmendRankedContexts(static_cast<char>(lbRanked), &miContextCount, maRankedContexts);
-}
-
 // operator= @ 0x82558DB0 -- chain to the base member-wise copy, then copy the
 // leaf's 10-entry context array followed by both counters, in that store order.
 ServerInterfaceGameParamsX360&

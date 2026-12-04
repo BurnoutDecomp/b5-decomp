@@ -462,45 +462,46 @@ namespace BrnNetwork
             CGS_ARTIST_FILE, 2022 /* ARTIST 0x825737CC */);
 
         const NetworkPlayerID lRoundWinnerID = lpRoundResults->GetWinner();
-        if ( lRoundWinnerID == -1 )
-            return;
-
-        MugshotData* lpMugshotDataEntry = GetMugshotDataEntry(lRoundWinnerID);
-        CGS_ASSERT_AT(lpMugshotDataEntry,
-            "lpMugshotDataEntry",
-            CGS_ARTIST_FILE, 2031 /* ARTIST 0x8257380C */);
-
-        if ( lpMugshotDataEntry->mbPhotoFinishValid )
+        if ( lRoundWinnerID != -1 )
         {
-            RequestMugshotSave(lpMugshotDataEntry, lRoundWinnerID,
-                               BrnGameState::GameStateModuleIO::E_IMAGE_TYPE_VICTORY_MUGSHOT);
-            return;
+            MugshotData* lpMugshotDataEntry = GetMugshotDataEntry(lRoundWinnerID);
+            CGS_ASSERT_AT(lpMugshotDataEntry,
+                "lpMugshotDataEntry",
+                CGS_ARTIST_FILE, 2031 /* ARTIST 0x8257380C */);
+
+            if ( !lpMugshotDataEntry->mbPhotoFinishValid )
+            {
+                CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager(),
+                    "mpNetworkModule->GetNetworkManager()",
+                    CGS_ARTIST_FILE, 2041 /* ARTIST 0x82573844 */);
+                GamerPictureManagerX360* lpGamerPicManager = mpNetworkModule->GetNetworkManager()->GetGamerPictureManager();
+                CGS_ASSERT_AT(lpGamerPicManager,
+                    "lpGamerPicManager",
+                    CGS_ARTIST_FILE, 2043 /* ARTIST 0x82573878 */);
+
+                CGS_ASSERT_AT(mpPlayerManager,
+                    "mpPlayerManager",
+                    CGS_ARTIST_FILE, 2047 /* ARTIST 0x825738A0 */);
+                const NetworkPlayerID lLocalPlayerID = mpPlayerManager->GetLocalPlayerID();
+                if ( lLocalPlayerID != -1 )
+                {
+                    MugshotData* lpLocalMugshotData = GetMugshotDataEntry(lLocalPlayerID);
+                    CGS_ASSERT_AT(lpLocalMugshotData,
+                        "lpLocalMugshotData",
+                        CGS_ARTIST_FILE, 2055 /* ARTIST 0x825738E0 */);
+
+                    lpLocalMugshotData->mTakedownVictimPlayerID = lRoundWinnerID;
+                    meImageTypeOfGamerPicToSave = BrnGameState::GameStateModuleIO::E_IMAGE_TYPE_VICTORY_MUGSHOT;
+                    lpGamerPicManager->GetCompressedGamerPictureTexture(lRoundWinnerID, &lpMugshotDataEntry->mPicture,
+                                                                        &NetworkImageManager::_GetCompressedGamerPicCallback, this);
+                }
+            }
+            else
+            {
+                RequestMugshotSave(lpMugshotDataEntry, lRoundWinnerID,
+                                   BrnGameState::GameStateModuleIO::E_IMAGE_TYPE_VICTORY_MUGSHOT);
+            }
         }
-
-        CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager(),
-            "mpNetworkModule->GetNetworkManager()",
-            CGS_ARTIST_FILE, 2041 /* ARTIST 0x82573844 */);
-        GamerPictureManagerX360* lpGamerPicManager = mpNetworkModule->GetNetworkManager()->GetGamerPictureManager();
-        CGS_ASSERT_AT(lpGamerPicManager,
-            "lpGamerPicManager",
-            CGS_ARTIST_FILE, 2043 /* ARTIST 0x82573878 */);
-
-        CGS_ASSERT_AT(mpPlayerManager,
-            "mpPlayerManager",
-            CGS_ARTIST_FILE, 2047 /* ARTIST 0x825738A0 */);
-        const NetworkPlayerID lLocalPlayerID = mpPlayerManager->GetLocalPlayerID();
-        if ( lLocalPlayerID == -1 )
-            return;
-
-        MugshotData* lpLocalMugshotData = GetMugshotDataEntry(lLocalPlayerID);
-        CGS_ASSERT_AT(lpLocalMugshotData,
-            "lpLocalMugshotData",
-            CGS_ARTIST_FILE, 2055 /* ARTIST 0x825738E0 */);
-
-        lpLocalMugshotData->mTakedownVictimPlayerID = lRoundWinnerID;
-        meImageTypeOfGamerPicToSave = BrnGameState::GameStateModuleIO::E_IMAGE_TYPE_VICTORY_MUGSHOT;
-        lpGamerPicManager->GetCompressedGamerPictureTexture(lRoundWinnerID, &lpMugshotDataEntry->mPicture,
-                                                            &NetworkImageManager::_GetCompressedGamerPicCallback, this);
     }
 
     // ----------------------------------------------------------------------------------
@@ -1544,17 +1545,15 @@ namespace BrnNetwork
             "lpLocalMugshotData->mPicture.GetTexture() != NULL",
             CGS_ARTIST_FILE, 2154 /* ARTIST 0x8256FCA4 */);
 
-        switch ( leMugshotType )
-        {
-        case BrnGameState::GameStateModuleIO::E_IMAGE_TYPE_FREEBURN_MUGSHOT:
-        case BrnGameState::GameStateModuleIO::E_IMAGE_TYPE_MUGSHOT:
-        case BrnGameState::GameStateModuleIO::E_IMAGE_TYPE_PAYBACK_MUGSHOT:
-        case BrnGameState::GameStateModuleIO::E_IMAGE_TYPE_ROAD_RULE_TIME_MUGSHOT:
-        case BrnGameState::GameStateModuleIO::E_IMAGE_TYPE_ROAD_RULE_CRASH_MUGSHOT:
-        case BrnGameState::GameStateModuleIO::E_IMAGE_TYPE_VICTORY_MUGSHOT:
-        {
-            BrnNetworkModuleIO::NetworkOutMugshotToSaveEvent lMugshotToSaveEvent;
+        BrnNetworkModuleIO::NetworkOutMugshotToSaveEvent lMugshotToSaveEvent;
 
+        if ( leMugshotType == BrnGameState::GameStateModuleIO::E_IMAGE_TYPE_FREEBURN_MUGSHOT ||
+             leMugshotType == BrnGameState::GameStateModuleIO::E_IMAGE_TYPE_MUGSHOT ||
+             leMugshotType == BrnGameState::GameStateModuleIO::E_IMAGE_TYPE_PAYBACK_MUGSHOT ||
+             leMugshotType == BrnGameState::GameStateModuleIO::E_IMAGE_TYPE_ROAD_RULE_TIME_MUGSHOT ||
+             leMugshotType == BrnGameState::GameStateModuleIO::E_IMAGE_TYPE_ROAD_RULE_CRASH_MUGSHOT ||
+             leMugshotType == BrnGameState::GameStateModuleIO::E_IMAGE_TYPE_VICTORY_MUGSHOT )
+        {
             CGS_ASSERT_AT(mpNetworkModule,
                 "mpNetworkModule",
                 CGS_ARTIST_FILE, 2165 /* ARTIST 0x8256FCFC */);
@@ -1562,11 +1561,6 @@ namespace BrnNetwork
             lMugshotToSaveEvent.mpTexture          = &lpLocalMugshotData->mPicture;
             lMugshotToSaveEvent.meImageGalleryType = leMugshotType;
             mpNetworkModule->GetNetworkEventQueue()->AddEvent(lMugshotToSaveEvent);
-            break;
-        }
-
-        default:
-            break;
         }
     }
 

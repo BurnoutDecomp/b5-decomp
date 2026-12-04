@@ -5,6 +5,7 @@
 #include "GameShared/GameClasses/Network/CgsNetworkManager.h"   // NetworkManager::GetActiveControllerPort
 #include "GameShared/GameClasses/Network/ServerInterface/CgsServerInterface.h"   // GetGameComponent / GetConnAPIRef
 #include "GameShared/GameClasses/Network/Texture/CgsNetworkTexture.h"
+#include "GameShared/GameClasses/Network/ServerInterface/DirtySock/Components/CgsServerInterfaceGames.h"   // ServerInterfaceGames::GetServerInterface
 #include "GameShared/GameClasses/System/CgsXOverlapped.h"
 #include "GameSource/GameState/BrnCgsPlayerName.h"
 
@@ -314,18 +315,17 @@ namespace CgsNetwork
         CGS_ASSERT_AT(mpServerInterface->GetGameComponent(), "mpServerInterface->GetGameComponent()", CGS_ARTIST_FILE, 152);
 
         // Is an overlapped invite op still pending? (997 == pending, 996 == incomplete)
-        const u32 luInviteResult = XGetOverlappedResult(reinterpret_cast<PXOVERLAPPED>(mInviteOverlapped), 0, 0);
-        const bool lbInviteInFlight =
-            (luInviteResult == ERROR_IO_PENDING) || (luInviteResult == ERROR_IO_INCOMPLETE);
+        const bool lbInviteInFlight = reinterpret_cast<CgsSystem::CgsXOverlapped*>(mInviteOverlapped)->IsOperationInProgress();
 
-        // An invite that was in flight has now finished: validate it and clear the flag.
-        // On failure the asm (:161) builds the message "XOverlapped operation failed: "
-        // followed by mInviteOverlapped.GetResultString() via a StrStream before firing.
+        // An invite that was in flight has now finished: validate it and clear the flag. ARTIST
+        // 0x8288CA5C..0x8288CAA4 (line 161) streams "XOverlapped operation failed: " and the
+        // overlapped's result string into the assert message.
         if (mbSendingInvite && !lbInviteInFlight)
         {
-            CGS_ASSERT(XGetOverlappedResult(reinterpret_cast<PXOVERLAPPED>(mInviteOverlapped), 0, 0) == 0,
-                       "XOverlapped operation failed: %s "
-                       "(mInviteOverlapped.GetResultString())");
+            CGS_ASSERT_STREAM_AT(XGetOverlappedResult(reinterpret_cast<PXOVERLAPPED>(mInviteOverlapped), 0, 0) == 0,
+                "XOverlapped operation failed: "
+                    << CgsSystem::CgsXOverlapped::GetResultString(reinterpret_cast<PXOVERLAPPED>(mInviteOverlapped)),
+                CGS_ARTIST_FILE, 161);
             mbSendingInvite = false;
         }
 
@@ -335,7 +335,7 @@ namespace CgsNetwork
         char lacSession[KI_CONNAPI_SESSION_TEXT_SIZE];
         lacSession[0] = 0;
         const bool lbInSession =
-            (ConnApiStatus(mpServerInterface->GetConnAPIRef(), KI_CONNAPI_STATUS_SESSION, lacSession,
+            (ConnApiStatus(static_cast<ServerInterfaceGames*>(mpServerInterface->GetGameComponent())->GetServerInterface()->GetConnAPIRef(), KI_CONNAPI_STATUS_SESSION, lacSession,
                            KI_CONNAPI_SESSION_TEXT_SIZE) == 0) &&
             (lacSession[0] != 0);
         if (!lbInSession)
@@ -367,7 +367,8 @@ namespace CgsNetwork
             }
             else
             {
-                CGS_FAIL("UNKNOWN ERROR sending invite");
+                // ARTIST 0x8288CBCC..0x8288CC18 (line 199): streams the XInviteSend result.
+                CGS_FAIL_STREAM_AT("UNKNOWN ERROR: " << luResult << " sending invite\n", CGS_ARTIST_FILE, 199);
             }
         }
     }

@@ -47,6 +47,15 @@ namespace CgsDev
             return *this;
         }
 
+        // DWARF CgsStrStream.h:718: operator<<(Vector3), the vector passed by value. ARTIST keeps one
+        // out-of-line copy (0x82203F70, which spills the register and hands the three components to
+        // AppendFormat as doubles) and BrnNetworkPlayer's update-message logs call it.
+        StrStreamBase& operator<<(rw::math::vpu::Vector3::InParam lVec)
+        {
+            AppendFormat(KAC_VECTOR3, lVec.X(), lVec.Y(), lVec.Z());
+            return *this;
+        }
+
         // Formatting overloads (render then forward to the sink).
         // DWARF CgsStrStream.h:534 / :559: both are defined in the header. ARTIST holds out-of-line
         // copies (s32 0x821F0E50, u32 0x821F0EC8) that most sites call, and inlines them inside loops

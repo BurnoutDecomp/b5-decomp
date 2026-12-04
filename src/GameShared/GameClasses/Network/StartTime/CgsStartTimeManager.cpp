@@ -183,6 +183,18 @@ void StartTimeManager::Update(const CgsSystem::TimerStatus* lpTimerStatus)
             }
         }
 
+        // ARTIST 0x8289877C..0x82898824 (DWARF :338, liIndex): no slot holds the host, so the slot ids are
+        // listed on the network log channel (the print mode is set to hex-once before each id).
+        if (liPlayerIndex >= KI_MAX_MESSAGE_DATA)
+        {
+            ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "ERROR: Couldn't find Host. Player IDs are:\n";
+            for (s32 liIndex = 0; liIndex < KI_MAX_MESSAGE_DATA; ++liIndex)
+            {
+                ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "maMsgData[" << liIndex << "].mPlayerID = 0x"
+                    << CgsDev::E_PRINTMODE_HEXONCE << maMsgData[liIndex].mPlayerID << "\n";
+            }
+        }
+
         // ARTIST 0x82898828: the streamed message carries the host id and the address of maMsgData in hex
         // (E_PRINTMODE_HEXONCE then the u32 value; maMsgData is the object's first member).
         CGS_ASSERT_STREAM_AT(liPlayerIndex < KI_MAX_MESSAGE_DATA,

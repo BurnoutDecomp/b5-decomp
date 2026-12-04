@@ -30,6 +30,8 @@
 #include "GameSource/Network/SharedIO/BrnNetworkModuleGameStateIOInterfaces.h"  // GameStateToNetworkInterface::GetCurrentGameMode
 #include "GameShared/GameClasses/Network/ServerInterface/DirtySock/Components/CgsServerInterfaceConnection.h"
 #include "GameShared/GameClasses/Network/ServerInterface/DirtySock/Components/CgsServerInterfaceGames.h"
+#include "GameShared/GameClasses/Network/ServerInterface/DirtySock/CgsServerInterfaceDirtySock.h"   // mNetStreamLogChannelOutput (0x82F335C8)
+#include "GameShared/GameClasses/Development/Log/CgsLog.h"                                          // gpDebugPrint / gxMessageFilterFlags
 
 namespace BrnNetwork
 {
@@ -242,16 +244,24 @@ namespace BrnNetwork
 
         if (mfTimeConnected > KF_CONNECTED_BUDGET_SECONDS)
         {
-            // Over budget. The console first walks the four processes and, for each one whose bit
-            // is still clear, writes "Autologin process: <n> failed to complete within 120 secs"
-            // to the network dev-log stream (no home in this tree; not reproduced), then asserts.
+            // ARTIST 0x8255E35C..0x8255E544: over budget, the network log channel names every
+            // process whose bit is still clear (each IsBitSet carries its own index tripwire).
+            for (s32 liProcess = 0; liProcess < static_cast<s32>(KU_AUTO_LOGIN_PROCESS_COUNT); ++liProcess)
+            {
+                if (!mProcessesComplete.IsBitSet(liProcess))
+                {
+                    CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                        << "Autologin process: " << liProcess << " failed to complete within "
+                        << KF_CONNECTED_BUDGET_SECONDS << " secs\n";
+                }
+            }
             CGS_FAIL_STREAM_AT("Autologin remained connected for longer than expected\n", CGS_ARTIST_FILE, 301);
         }
 
         // Wait until every auto-login process has reported complete: while any process bit is
         // still clear (a clear bit remains in [0, KU_AUTO_LOGIN_PROCESS_COUNT)), leave the state
         // machine in E_AUTO_LOGIN_STATE_CONNECTED and do nothing further this tick.
-        if (mProcessesComplete.GetFirstClearBit()
+        if (mProcessesComplete.GetFirstZeroBit()
             != CgsContainers::BitArray<KU_AUTO_LOGIN_PROCESS_COUNT>::KI_INVALID_BITINDEX)
         {
             return;
@@ -274,7 +284,10 @@ namespace BrnNetwork
             if (liGameMode < KI_GAME_MODE_DISCONNECT_BOUND
                 && (luUpdateSet & KU_UPDATE_SET_STAY_CONNECTED) != KU_UPDATE_SET_STAY_CONNECTED)
             {
-                // (dev log) "Disconnecting from server having completed autologin processes"
+                // ARTIST 0x8255E6C4..0x8255E6EC: the dev log announces the disconnect.
+                if (CgsDev::Message::gxMessageFilterFlags & 1)
+                    *CgsDev::Log::gpDebugPrint
+                        << "===============\nDisconnecting from server having completed autologin processes\n=============\n";
                 CGS_ASSERT_AT(mpServerInterface->GetConnectionComponent() != 0,
                            "mpServerInterface->GetConnectionComponent()", CGS_ARTIST_FILE, 319);
                 mpServerInterface->GetConnectionComponent()->DisconnectFromServer();
