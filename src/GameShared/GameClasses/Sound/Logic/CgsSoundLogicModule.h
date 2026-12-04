@@ -98,6 +98,10 @@ public:
     void Construct() ;
     virtual bool Release();
 
+    // DWARF CgsSoundLogicModule.cpp:280 `virtual void Destruct()`, between Release (:207) and Update (:305).
+    // ARTIST 0x822A93A0 (4 B, no unwind record) is a single `b 0x8286E040` into ModuleSingleBuffered::Destruct.
+    virtual void Destruct();
+
     // @ 0x826C42A8 (DWARF :82: Prepare(rw::IResourceAllocator*, InputBuffer*,
     // OutputBuffer*, const ModuleParams&)). The stage machine (see the .cpp).
     // The pre-switch prologue runs every call: adopt the allocator (+ the

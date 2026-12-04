@@ -121,6 +121,12 @@ bool Module::Release()
     }
 }
 
+// ARTIST 0x822A93A0 (DWARF :280): the whole body is the base's Destruct, a tail call.
+void Module::Destruct()
+{
+    CgsModule::ModuleSingleBuffered::Destruct();
+}
+
 // ---------------------------------------------------------------------------
 // Module::Prepare @0x826C42A8  (DWARF :82)
 //
