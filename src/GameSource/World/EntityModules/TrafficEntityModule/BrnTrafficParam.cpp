@@ -38,6 +38,7 @@
 // CGS_ASSERT on the index bound rather than reproduced StrStream-for-StrStream.
 
 #define CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\trafficentitymodule\\BrnTrafficParam.h"  // the original's __FILE__ literal (one per member: the unity holds several)
+#define CGS_ARTIST_UNITY_BRNTRAFFICPARAM_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/TrafficEntityModule/BrnTrafficParam.cpp"
 
 namespace BrnTraffic
 {
@@ -113,19 +114,21 @@ void Param::Initialise(u32 luHullIndex,
                        u32 luParam,
                        ParamSoaData& lParamSoaData)
 {
-    CGS_ASSERT(lpVehicleTypeData != 0, "lpVehicleTypeData");
-    CGS_ASSERT(lpVehicleTypeRuntime != 0, "lpVehicleTypeRuntime");
-    CGS_ASSERT(!IsAlive(), "!IsAlive()");
-    CGS_ASSERT(!IsDying(), "!IsDying()");
-    CGS_ASSERT(luParam < 600, "luParam in range");
-    CGS_ASSERT(!lParamSoaData.mAliveParams.IsBitSet(luParam),
-               "!lParamSoaData.mAliveParams.IsBitSet( luParam )");
-    CGS_ASSERT(!lParamSoaData.mDyingParams.IsBitSet(luParam),
-               "!lParamSoaData.mDyingParams.IsBitSet( luParam )");
-    CGS_ASSERT(lpHull != 0, "lpHull");
+    // The asserts carry ARTIST's unity path and lines (0x82755F98.., read from the image: 126 / 127 / 130 / 131 /
+    // 132 / 133 / 135 / 137); the luParam range check is the inlined FastBitArray::IsBitSet assert (h:396), not a
+    // check of its own.
+    CGS_ASSERT_AT(lpVehicleTypeData != 0, "lpVehicleTypeData", CGS_ARTIST_UNITY_BRNTRAFFICPARAM_CPP_FILE, 126);
+    CGS_ASSERT_AT(lpVehicleTypeRuntime != 0, "lpVehicleTypeRuntime", CGS_ARTIST_UNITY_BRNTRAFFICPARAM_CPP_FILE, 127);
+    CGS_ASSERT_AT(!IsAlive(), "!IsAlive()", CGS_ARTIST_UNITY_BRNTRAFFICPARAM_CPP_FILE, 130);
+    CGS_ASSERT_AT(!IsDying(), "!IsDying()", CGS_ARTIST_UNITY_BRNTRAFFICPARAM_CPP_FILE, 131);
+    CGS_ASSERT_AT(!lParamSoaData.mAliveParams.IsBitSet(luParam),
+                  "!lParamSoaData.mAliveParams.IsBitSet( luParam )", CGS_ARTIST_UNITY_BRNTRAFFICPARAM_CPP_FILE, 132);
+    CGS_ASSERT_AT(!lParamSoaData.mDyingParams.IsBitSet(luParam),
+                  "!lParamSoaData.mDyingParams.IsBitSet( luParam )", CGS_ARTIST_UNITY_BRNTRAFFICPARAM_CPP_FILE, 133);
+    CGS_ASSERT_AT(lpHull != 0, "lpHull", CGS_ARTIST_UNITY_BRNTRAFFICPARAM_CPP_FILE, 135);
 
     const Section* lpSection = lpHull->GetSection(luSectionIndex);
-    CGS_ASSERT(lpSection != 0, "lpSection");
+    CGS_ASSERT_AT(lpSection != 0, "lpSection", CGS_ARTIST_UNITY_BRNTRAFFICPARAM_CPP_FILE, 137);
 
     muSectionIndex      = static_cast<u8>(luSectionIndex);
     muStartHullIndex    = KU_INVALID_HULL;
@@ -146,7 +149,7 @@ void Param::Initialise(u32 luHullIndex,
     mxEffectAndHistoryState =
         static_cast<u8>(E_HISTORY_BORN | E_HISTORY_NEEDS_NEW_PLAN);          // asm: 0x12
     mfNextStopLineParam       = FLT_MAX;
-    mSympCrashTarget  = 0xFFFFFFFFu;
+    mSympCrashTarget.SetInvalid();
     miBehaviour               = KI_BEHAVIOUR_NORMAL;
     muCurrentSectionDirection = E_DIR_STRAIGHT_ON;
     muNextStopLineIndex       = static_cast<u8>(KU_UNKNOWN_STOPLINE);
@@ -167,11 +170,11 @@ void Param::Initialise(u32 luHullIndex,
     mfTargetSpeed  = 0.0f;
     mfTimeQueueing = 0.0f;
 
-    // asm: vspltw lane 2 of the runtime's bbox offset and half-size, then vaddfp / vsubfp.
-    const f32 lfBBoxOffsetZ   = lpVehicleTypeRuntime->GetBBoxOffset().GetZ().GetFloat();
-    const f32 lfBBoxHalfSizeZ = lpVehicleTypeRuntime->GetBBoxHalfSize().GetZ().GetFloat();
-    mfFrontDist = lfBBoxOffsetZ + lfBBoxHalfSizeZ;
-    mfBackDist  = lfBBoxOffsetZ - lfBBoxHalfSizeZ;
+    // asm: vspltw lane 2 of the runtime's bbox offset and half-size, then vaddfp / vsubfp
+    // (DWARF lists rw::math::vpu::operator+ / operator- over two VecFloatRef<VectorAxisZ>, then
+    // VecFloat::operator float for each store).
+    mfFrontDist = lpVehicleTypeRuntime->GetBBoxOffset().GetZ() + lpVehicleTypeRuntime->GetBBoxHalfSize().GetZ();
+    mfBackDist  = lpVehicleTypeRuntime->GetBBoxOffset().GetZ() - lpVehicleTypeRuntime->GetBBoxHalfSize().GetZ();
     if ((lpVehicleTypeData->mxVehicleFlags & 1u) != 0)
     {
         mfBackDist -= KF_PARAM_CAB_BACK_DIST_EXTENSION;
