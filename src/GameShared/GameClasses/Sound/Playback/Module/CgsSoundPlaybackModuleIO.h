@@ -51,9 +51,9 @@ struct OutputBuffer : public CgsModule::IOBuffer
     typedef CgsResource::ResourceIO::ResourceRequestQueue<4096> ResourceRequestQueue; // h:50
 
     void Construct();   // h:104  (@0x826C5C40 carve site: base + queue Construct/Clear + array Construct/Clear)
-    bool Prepare();     // h:108
-    bool Release();     // h:112
-    void Destruct();    // h:116  (attested empty -- the DWARF cpp:158 dump shows no calls)
+    bool Prepare();     // h:108  (Clear(), true: DecFIGS 0x8536FC)
+    bool Release();     // h:112  (Clear(), true: DecFIGS 0x8536D8)
+    void Destruct();    // h:116  (Clear(): DecFIGS 0x8536D4 branches to Clear; ARTIST inlines it in DestroyIOBuffer)
     void Clear();       // h:120  (queue Clear + freed-array Clear -- the Module::Update @0x826E9700 inline)
 
     ResourceRequestQueue&       GetResourceRequestQueue()       { return mRequestQueue; }        // h:125

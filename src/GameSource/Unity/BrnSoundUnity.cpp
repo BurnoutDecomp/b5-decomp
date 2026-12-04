@@ -109,6 +109,7 @@
 #include "../../GameShared/GameClasses/Sound/Playback/CgsContentDtor.cpp"  // holds functions of CgsObject.cpp (x360 tree split)
 #include "../../GameShared/GameClasses/Sound/Playback/CgsVoice.cpp"
 #include "../../GameShared/GameClasses/Sound/Playback/Module/CgsSoundPlaybackModule.cpp"
+#include "../../GameShared/GameClasses/Sound/Playback/Module/CgsSoundPlaybackModuleIO.cpp"  // no ARTIST copy: every function is inlined (unity member, DWARF cpp:52..:173)
 #include "../../GameShared/GameClasses/Sound/Playback/RWAC/CgsGenericRwacFactory.cpp"
 #include "../../GameShared/GameClasses/Sound/Playback/RWAC/CgsGenericRwacPlayerVoice.cpp"
 #include "../../GameShared/GameClasses/Sound/Playback/RWAC/CgsGenericRwacReverbIRContent.cpp"
