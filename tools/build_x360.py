@@ -115,6 +115,9 @@ FLAGS = [
 #   0x82BC0CA4, stdc::StringCat 0x82BC7268. IResourceAllocator's Alloc / Free / DoFreeDisposable
 #   (0x8266AC50, 0x8266ABD8, 0x82666128, 0x8227D048, 0x826645F8) are class-inline: ARTIST keeps their
 #   copies in the game range, so the game objects whose allocators inherit them emit them (at /O2).
+#   src/SDKs/Packages/MassiveAd/: /Os. The Massive ad client, 0x82BCC858..0x82BDF050: 188 of 387
+#   functions, e.g. CMassiveClientCore::Log 0x82BCC8A0, SuspendAll 0x82BCC91C, ZoneManagerFind
+#   0x82BCCB70, ZoneManagerAdd 0x82BCCC08.
 PATH_FLAGS = {
     "vendor/dirtysdk/": ["/GF-", "/Os"],
     "src/GameShared/Jobs/PolygonSoupTester/": ["/Od", "/Ob0"],
@@ -134,6 +137,7 @@ PATH_FLAGS = {
     "src/vendor/renderware/collision/ClusteredMeshCluster.cpp": ["/Ot"],
     "vendor/renderware/src/rw/": ["/Os"],
     "vendor/renderware/src/rwcore_alloc.cpp": ["/Os"],
+    "src/SDKs/Packages/MassiveAd/": ["/Os"],
 }
 
 
