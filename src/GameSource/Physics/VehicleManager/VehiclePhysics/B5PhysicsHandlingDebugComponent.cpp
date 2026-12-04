@@ -477,7 +477,7 @@ namespace Vehicle
     // current row and may reset its time, without filling the downshift fields.
     void DebugComponent::UpdateAndRenderGearStats(CgsDev::Debug2DImmediateRender* lpDisplay)
     {
-        const s32 liGear = static_cast<s32>(mpRaceCarPhysics->mEngine.GetCurrentGear());
+        const s32 liGear = mpRaceCarPhysics->mEngine.GetGear();
         if (liGear != miCurrentGear)
         {
             if (liGear > miCurrentGear)

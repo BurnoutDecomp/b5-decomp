@@ -316,7 +316,7 @@ void VehicleOutputInterface::UpdateRaceCarState(s32 liRaceCarIndex,
 
     // ---- the powertrain block (0x825ECB14..0x825ECC3C) --------------------------------------------
     lrState.mfRPM  = lrPhysics.mEngine.GetRPM();
-    const s32 liGear = static_cast<s32>(lrPhysics.mEngine.GetCurrentGear());
+    const s32 liGear = lrPhysics.mEngine.GetGear();
     lrState.mi8Gear = static_cast<s8>(liGear);
     lrState.mfUpShiftRPM   = lrSpec.mEngineAttribs.GetGearUpRPM(liGear);
     lrState.mfDownShiftRPM =

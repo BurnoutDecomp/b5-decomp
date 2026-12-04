@@ -6,6 +6,9 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Sound/Playback/CgsCommon.h"
 
+// ARTIST's __FILE__ for this header (the unity include form), written as the asserts below bake it.
+#define CGS_ARTIST_CGSREGISTRY_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsRegistry.h"
+
 // CgsSound::Playback::Registry - a fixed-capacity, open-addressed hash table of
 // Entity pointers laid out over a single externally-supplied data blob (the
 // canonical DWARF home is CgsRegistry.h:55). This file models the slice the
@@ -161,7 +164,14 @@ public:
     // CgsRegistry.h:95/97/137/204/211. The runtime registry operations used by
     // Module::AddRegistry and the factory merge path.
     Registry& operator+=(Registry& arOther);
-    bool Contains(const Entity& arEntity) const;
+    // Header-inline (ARTIST has no out-of-line Registry::Contains; it is expanded into the
+    // Entity::RelocateMemberPointer copies, 0x826A6148 etc.: `data start <= entity && data end > entity`; ARTIST's
+    // compares keep the registry bound as the first operand, `cmplw start, entity ; bgt`).
+    bool Contains(const Entity& arEntity) const
+    {
+        const u8* lpu8Entity = reinterpret_cast<const u8*>(&arEntity);
+        return GetDataStart() <= lpu8Entity && mpu8Data > lpu8Entity;
+    }
     void FixUp();
     void Resolve(const Registry& arRegistry);
 
@@ -276,39 +286,37 @@ const T* Registry::GetEntity(Name& arName) const
 // entity type. During a registry merge, pointers already in the destination stay
 // put; pointers into the source are imported at the same data-blob displacement.
 // =============================================================================
+// The three Entity helpers assert on the member slot at ARTIST's CgsRegistry.h lines (Resolve 758/759,
+// Unresolve 731/732/736, Relocate 789/790/794/800: 0x826A6D90 / 0x826A6070 / 0x826A6148), then branch on the
+// slot's low bit; there is no early return.
 template <typename T>
 void Entity::ResolveMemberPointer(const T** appMember, const Registry& arRegistry)
 {
-    CGS_ASSERT(appMember != 0, "lppEntity");
-    CGS_ASSERT(appMember != 0 && *appMember != 0, "*lppEntity");
-    if (appMember == 0 || *appMember == 0)
-        return;
-
-    const uintptr_t luValue = reinterpret_cast<uintptr_t>(*appMember);
-    if ((luValue & 1u) != 0u)
+    CGS_ASSERT_AT(appMember != 0, "lppEntity", CGS_ARTIST_CGSREGISTRY_H_FILE, 758);
+    CGS_ASSERT_AT(*appMember != 0, "*lppEntity", CGS_ARTIST_CGSREGISTRY_H_FILE, 759);
+    if ((reinterpret_cast<uintptr_t>(*appMember) & 1u) != 0u)
     {
-        Name lName(luValue);
-        const T* lpResolved = arRegistry.GetEntity<T>(lName);
-        if (lpResolved != 0)
-            *appMember = lpResolved;
+        Name lName(reinterpret_cast<uintptr_t>(*appMember));                 // DWARF h:760
+        const T* lpEntity = arRegistry.GetEntity<T>(lName);                  // DWARF h:764
+        if (lpEntity != 0)
+            *appMember = lpEntity;
     }
 }
 
 template <typename T>
 void Entity::UnresolveMemberPointer(const T** appMember)
 {
-    CGS_ASSERT(appMember != 0, "lppEntity");
-    CGS_ASSERT(appMember != 0 && *appMember != 0, "*lppEntity");
-    if (appMember == 0 || *appMember == 0)
-        return;
-
-    const uintptr_t luValue = reinterpret_cast<uintptr_t>(*appMember);
-    if ((luValue & 1u) == 0u)
+    CGS_ASSERT_AT(appMember != 0, "lppEntity", CGS_ARTIST_CGSREGISTRY_H_FILE, 731);
+    CGS_ASSERT_AT(*appMember != 0, "*lppEntity", CGS_ARTIST_CGSREGISTRY_H_FILE, 732);
+    if ((reinterpret_cast<uintptr_t>(*appMember) & 1u) == 0u)
     {
-        const Entity* lpEntity = reinterpret_cast<const Entity*>(*appMember);
-        CGS_ASSERT(lpEntity->mTypeName == T::SK_TYPE_NAME,
-                   "T::SK_TYPE_NAME == (*lppEntity)->GetTypeName()");
-        *appMember = reinterpret_cast<const T*>(lpEntity->mName.GetValue());
+        CGS_ASSERT_AT(T::SK_TYPE_NAME == (*appMember)->mTypeName,
+                      "T::SK_TYPE_NAME == (*lppEntity)->GetTypeName()", CGS_ARTIST_CGSREGISTRY_H_FILE, 736);
+        if (*appMember != 0)
+        {
+            const Name lName = (*appMember)->mName;                          // DWARF h:740
+            *appMember = reinterpret_cast<const T*>(lName.GetValue());
+        }
     }
 }
 
@@ -317,23 +325,21 @@ void Entity::RelocateMemberPointer(const T** appMember, u8* apu8Base,
                                    const Registry& arTo,
                                    const Registry& arFrom)
 {
-    CGS_ASSERT(appMember != 0, "lppEntity");
-    CGS_ASSERT(appMember != 0 && *appMember != 0, "*lppEntity");
-    if (appMember == 0 || *appMember == 0)
-        return;
-
+    CGS_ASSERT_AT(appMember != 0, "lppEntity", CGS_ARTIST_CGSREGISTRY_H_FILE, 789);
+    CGS_ASSERT_AT(*appMember != 0, "*lppEntity", CGS_ARTIST_CGSREGISTRY_H_FILE, 790);
     if ((reinterpret_cast<uintptr_t>(*appMember) & 1u) == 0u)
     {
-        const Entity* lpEntity = reinterpret_cast<const Entity*>(*appMember);
-        CGS_ASSERT(lpEntity->mTypeName == T::SK_TYPE_NAME,
-                   "T::SK_TYPE_NAME == (*lppEntity)->GetTypeName()");
-
-        if (!arTo.Contains(*lpEntity))
+        CGS_ASSERT_AT(T::SK_TYPE_NAME == (*appMember)->mTypeName,
+                      "T::SK_TYPE_NAME == (*lppEntity)->GetTypeName()", CGS_ARTIST_CGSREGISTRY_H_FILE, 794);
+        if (*appMember != 0)
         {
-            CGS_ASSERT(arFrom.Contains(*lpEntity),
-                       "lRegistryFrom.Contains(**lppEntity)");
-            *appMember = reinterpret_cast<const T*>(
-                arTo.Import(apu8Base, *lpEntity, arFrom));
+            if (!arTo.Contains(**appMember))
+            {
+                CGS_ASSERT_AT(arFrom.Contains(**appMember),
+                              "lRegistryFrom.Contains(**lppEntity)", CGS_ARTIST_CGSREGISTRY_H_FILE, 800);
+                *appMember = reinterpret_cast<const T*>(
+                    arTo.Import(apu8Base, **appMember, arFrom));
+            }
         }
     }
 }

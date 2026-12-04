@@ -207,8 +207,9 @@ void AIPhysicsControl::UpdateParams( f32 afTimeStep )
     const f32 lfForwardSpeed = lrForward.X() * lrVelocity.X() + lrForward.Y() * lrVelocity.Y() + lrForward.Z() * lrVelocity.Z();
     mAverageSpeedMps.Record( std::fabs( lfForwardSpeed ) );
 
-    mPhysicsEngine.SetClutchFactor( 1.0f );
-    mPhysicsEngine.SetAllowGearChanges( true );
+    mPhysicsEngine.ForceClutch( VecFloat( 1.0f ) );
+    mPhysicsEngine.AllowToChangeUpGear( true );
+    mPhysicsEngine.AllowToChangeDownGear( true );
     mPhysicsEngine.Update( Splat( mAverageWheelVel.GetAverage() ),
                            Splat( lrData.mThrottle.GetCurrent() ),
                            Splat( 0.0f ),
@@ -223,7 +224,7 @@ void AIPhysicsControl::UpdateParams( f32 afTimeStep )
     mAverageRPM.Record( mPhysicsEngine.GetRPM() );
 
     lpRaw->mfRPM          = mAverageRPM.GetAverage();
-    lpRaw->mi8Gear        = static_cast<s8>( mPhysicsEngine.GetCurrentGear() );
+    lpRaw->mi8Gear        = static_cast<s8>( mPhysicsEngine.GetGear() );
     lpRaw->mLinearVelocity = mAverageVelocity.GetAverage();
 
     PhysicsControl::UpdateParams( afTimeStep );

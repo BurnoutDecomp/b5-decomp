@@ -6305,7 +6305,7 @@ namespace Vehicle
     //      Only the drive SCALE survives this block (the console's f31); it feeds OntoWheels.
     //
     //   2. REVERSE SWAP (0x8261FD60..0x8261FD70). When the selected gear is reverse
-    //      (mEngine.GetCurrentGear() == 0) the gas and brake handed to Engine::Update swap, so
+    //      (mEngine.GetGear() == 0) the gas and brake handed to Engine::Update swap, so
     //      "throttle" drives the car backwards.
     //
     //   3. HAND OFF (0x8261FD74..0x8261FEAC). Engine::Update (the trapped powertrain core) gets the
@@ -6336,7 +6336,7 @@ namespace Vehicle
         // --- 2. reverse gas/brake swap ------------------------------------------------------------
         f32 lfEngineGas   = lfGas;
         f32 lfEngineBrake = lfBrake;
-        if (mEngine.GetCurrentGear() == 0)                            // KU8_REVERSE_GEAR
+        if (mEngine.GetGear() == 0)                            // KU8_REVERSE_GEAR
         {
             lfEngineGas   = lfBrake;
             lfEngineBrake = lfGas;
@@ -6405,7 +6405,7 @@ namespace Vehicle
                                                      f32 lfForwardSpeed,
                                                      f32 lfBoostMaxSpeedScale)
     {
-        f32 lfDrive = mEngine.GetEngineDrive() * lfDriveScale;         // mvEngineDrive.x * f1
+        f32 lfDrive = static_cast<f32>(mEngine.GetEngineTorque()) * lfDriveScale;         // mvEngineDrive.x * f1
 
         // over-max-speed cut (boost raises the cap while a boost is running).
         const bool lbBoosting =
@@ -6699,7 +6699,7 @@ namespace Vehicle
         }
         else
         {
-            lbLockRear = mEngine.GetCurrentGear() != 0;   // forward gear -> rear; reverse -> front
+            lbLockRear = mEngine.GetGear() != 0;   // forward gear -> rear; reverse -> front
         }
 
         const EVehicleDrivenWheel leA = lbLockRear ? eRearLeftWheel  : eFrontLeftWheel;
@@ -6757,7 +6757,7 @@ namespace Vehicle
 
             lfPedal = 1.0f - std::fabs(lpControls->mfSteering);   // vsubfp(1.0, |steer|)
         }
-        else if (mEngine.GetCurrentGear() != 0)   // forward gear
+        else if (mEngine.GetGear() != 0)   // forward gear
         {
             if (0.0f > mfSpeedMPH.mV.x)              // rolling backwards in a forward gear
                 return KV_ZERO;
@@ -6948,7 +6948,7 @@ namespace Vehicle
         const Vector3& lvAt = mTransform.At();
 
         // r22 / r23: reverse and gas-released, computed once beside the sincos block.
-        const bool lbInReverse   = (0.0f > mfSpeedMPH.mV.x) || (mEngine.GetCurrentGear() == 0);
+        const bool lbInReverse   = (0.0f > mfSpeedMPH.mV.x) || (mEngine.GetGear() == 0);
         const bool lbGasReleased = lpControls->mfGas < KF_PEDAL_DEADZONE;
 
         // ---- 0x8261E7E8: body velocity at each wheel contact (order 2,3,0,1) -----------------
@@ -7774,7 +7774,8 @@ namespace Vehicle
 
         UpdateInAirStats(lvfTimeStep.mV.x);
 
-        mEngine.SetAllowGearChanges(!mbHasAir);   // stb 0xFC4 / 0xFC5
+        mEngine.AllowToChangeUpGear(!mbHasAir);    // stb 0xFC4
+        mEngine.AllowToChangeDownGear(!mbHasAir);  // stb 0xFC5
 
         UpdateSlam(&lCopy, lvfTimeStep);
         UpdateShunt(&lCopy, lvfTimeStep);   // v1 = v126 (the dt splat), restored before the bl
@@ -8168,7 +8169,8 @@ namespace Vehicle
 
         UpdateInAirStats(lfTimeStep);
 
-        mEngine.SetAllowGearChanges(!mbHasAir);    // stb 0xFC4 / 0xFC5
+        mEngine.AllowToChangeUpGear(!mbHasAir);     // stb 0xFC4
+        mEngine.AllowToChangeDownGear(!mbHasAir);   // stb 0xFC5
 
         lCopy.mfGas *= 0.5f;                       // flt_82001DA0 -- the crash gas halving
 

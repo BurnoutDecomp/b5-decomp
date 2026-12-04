@@ -197,22 +197,23 @@ namespace Vehicle
             void SetTorqueScale(s32 liGear, VecFloat lValue)  { mavGearRatios_TorqueScales_GearUpRPMs[liGear].SetY(lValue); }
             void SetGearUpRPM(s32 liGear, VecFloat lValue)    { mavGearRatios_TorqueScales_GearUpRPMs[liGear].SetZ(lValue); }
 
-            // The gearing lanes Engine::ComputeGear / Engine::GetMaxWheelAngularVelocity read.
-            f32 GetDifferential() const        { return mvDifferential_TransmissionEfficiency_EngineResistance_GearDownRPM.mV.x; }
-            f32 GetMaxRPM() const              { return mvMaxTorque_TorqueFallOffRPM_MaxRPM_LSDMSpeedToAllowGearChanges.mV.z; }
-            f32 GetGearRatio(s32 liGear) const { return mavGearRatios_TorqueScales_GearUpRPMs[liGear].mV.x; }
-            f32 GetGearUpRPM(s32 liGear) const { return mavGearRatios_TorqueScales_GearUpRPMs[liGear].mV.z; }
-
-            // The lanes Engine::Update @0x825CB288 reads (powertrain wave, 2026-08-09). Every
-            // accessor name is the DWARF's (the PS3 DecFIGS Engine.cpp dump calls each of these
-            // by name inside Update); the lane bindings are the X360 asm's splat indices.
-            f32 GetTransmissionEfficiency() const { return mvDifferential_TransmissionEfficiency_EngineResistance_GearDownRPM.mV.y; }   // +0x10.y (vspltw .. ,1)
-            f32 GetGearDownRPM() const            { return mvDifferential_TransmissionEfficiency_EngineResistance_GearDownRPM.mV.w; }   // +0x10.w (vspltw .. ,3)
-            f32 GetTorqueFallOffRPM() const       { return mvMaxTorque_TorqueFallOffRPM_MaxRPM_LSDMSpeedToAllowGearChanges.mV.y; }      // +0x20.y
-            f32 GetFlyWheelInertia() const        { return mvFlyWheelInertia_FlyWheelFriction_GearChangeTime.mV.x; }                    // +0x30.x
-            f32 GetFlyWheelFriction() const       { return mvFlyWheelInertia_FlyWheelFriction_GearChangeTime.mV.y; }                    // +0x30.y
-            f32 GetGearChangeTime() const         { return mvFlyWheelInertia_FlyWheelFriction_GearChangeTime.mV.z; }                    // +0x30.z
-            f32 GetTorqueScale(s32 liGear) const  { return mavGearRatios_TorqueScales_GearUpRPMs[liGear].mV.y; }                        // gear[g].y
+            // DecFIGS VehicleAttribs.h:778..:830 declares every getter as a by-value VecFloat
+            // (ARTIST's Engine::ComputeGear / Reset read each lane with lvx128 + vspltw, the
+            // VecFloat accessor lowering). Lane bindings from the X360 asm splat indices.
+            VecFloat GetDifferential() const                { return mvDifferential_TransmissionEfficiency_EngineResistance_GearDownRPM.X(); }   // h:778, +0x10.x
+            VecFloat GetTransmissionEfficiency() const      { return mvDifferential_TransmissionEfficiency_EngineResistance_GearDownRPM.Y(); }   // h:782, +0x10.y
+            VecFloat GetEngineResistance() const            { return mvDifferential_TransmissionEfficiency_EngineResistance_GearDownRPM.Z(); }   // h:786, +0x10.z
+            VecFloat GetGearDownRPM() const                 { return mvDifferential_TransmissionEfficiency_EngineResistance_GearDownRPM.W(); }   // h:790, +0x10.w
+            VecFloat GetMaxTorque() const                   { return mvMaxTorque_TorqueFallOffRPM_MaxRPM_LSDMSpeedToAllowGearChanges.X(); }      // h:794, +0x20.x
+            VecFloat GetTorqueFallOffRPM() const            { return mvMaxTorque_TorqueFallOffRPM_MaxRPM_LSDMSpeedToAllowGearChanges.Y(); }      // h:798, +0x20.y
+            VecFloat GetMaxRPM() const                      { return mvMaxTorque_TorqueFallOffRPM_MaxRPM_LSDMSpeedToAllowGearChanges.Z(); }      // h:802, +0x20.z
+            VecFloat GetLSDMSpeedToAllowGearChanges() const { return mvMaxTorque_TorqueFallOffRPM_MaxRPM_LSDMSpeedToAllowGearChanges.W(); }      // h:806, +0x20.w
+            VecFloat GetFlyWheelInertia() const             { return mvFlyWheelInertia_FlyWheelFriction_GearChangeTime.X(); }                    // h:810, +0x30.x
+            VecFloat GetFlyWheelFriction() const            { return mvFlyWheelInertia_FlyWheelFriction_GearChangeTime.Y(); }                    // h:814, +0x30.y
+            VecFloat GetGearChangeTime() const              { return mvFlyWheelInertia_FlyWheelFriction_GearChangeTime.Z(); }                    // h:818, +0x30.z
+            VecFloat GetGearRatio(s32 liGear) const         { return mavGearRatios_TorqueScales_GearUpRPMs[liGear].X(); }                        // h:822, gear[g].x
+            VecFloat GetTorqueScale(s32 liGear) const       { return mavGearRatios_TorqueScales_GearUpRPMs[liGear].Y(); }                        // h:826, gear[g].y
+            VecFloat GetGearUpRPM(s32 liGear) const         { return mavGearRatios_TorqueScales_GearUpRPMs[liGear].Z(); }                        // h:830, gear[g].z
 
             InterpedParam3 mTorqueCurve;                                                        // +0x00
             Vector4 mvDifferential_TransmissionEfficiency_EngineResistance_GearDownRPM;          // +0x10

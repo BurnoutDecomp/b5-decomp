@@ -24,7 +24,6 @@ namespace CgsSound
 {
 namespace Playback
 {
-#define CGS_ARTIST_CGSREGISTRY_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsRegistry.h"
 // =============================================================================
 // Registry::Registry  @ 0x82692C38
 // =============================================================================
@@ -141,12 +140,6 @@ bool Registry::AddEntity(const Entity& lEntity)
     lppSlot[luIndex] = &lEntity;
     ++mu32EntityCount;
     return true;
-}
-
-bool Registry::Contains(const Entity& arEntity) const
-{
-    const u8* lpu8Entity = reinterpret_cast<const u8*>(&arEntity);
-    return lpu8Entity >= GetDataStart() && lpu8Entity < mpu8Data;
 }
 
 void Registry::FixUp()

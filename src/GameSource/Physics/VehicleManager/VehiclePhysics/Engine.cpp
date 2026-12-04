@@ -69,12 +69,9 @@ namespace
     // unk_82FB9B10 -- the flywheel speed Reset seeds: 1000 RPM expressed in rad/s.
     const f32 KF_IDLE_FLYWHEEL_ANGULAR_VELOCITY = 104.719757f;
 
-    // flt_82004A20 (.rdata) -- the "time since the last gear change" counter Reset parks high so
-    // that a shift is immediately permitted (it is stored next to the two allow-change flags).
-    const f32 KF_RESET_CURRENT_GEAR_CHANGE_TIME = 10.0f;
-
-    // flt_8201FDB8 (.rdata, raw BC23D70A) -- exactly -0.01f.
-    const f32 KF_REVERSE_DRIVE_THRESHOLD = -0.0099999998f;
+    // DWARF Engine.cpp:50 KVF_FLY_WHEEL_IDLE_VELOCITY (unk_82FB9B10): the idle flywheel speed Reset
+    // seeds, splat(KF_IDLE_RPM / KR_RADS_TO_RPM) = 1000 RPM in rad/s (initialiser 0x82C5C050).
+    const VecFloat KVF_FLY_WHEEL_IDLE_VELOCITY(KF_IDLE_RPM / KR_RADS_TO_RPM);
 
     // ---- Engine::Update @0x825CB288 constants (powertrain wave, 2026-08-09) -------------------
     // Names are the DWARF's (DecFIGS Engine.cpp:43-161 file-scope constants). Every value below
@@ -150,146 +147,80 @@ namespace
     }
 }
     // ---------------------------------------------------------------------------------------
-    // Construct  @0x825F3EE8
-    //   asm: bl EngineAttribs::Construct(this)   -- mAttribs is the leading member (&mAttribs ==
-    //        this), so this constructs the default attribs block in place; then it splats a 0.0
-    //        constant into a register (the wheel-angular-velocity argument) and tail-calls
-    //        Reset(0.0). No running-state writes happen here -- Reset does them.
+    // Construct  @0x825F3EE8 (DWARF Engine.cpp:67): build the default attribs block, then
+    // Reset(0). ARTIST builds the zero VecFloat once (lfs 0x82001CC0; stfs; lvlx; vspltw) and
+    // calls Reset out of line.
     // ---------------------------------------------------------------------------------------
     void Engine::Construct()
     {
         mAttribs.Construct();
-        const VecFloat lvfZero(0.0f);
-        Reset(lvfZero);
+        Reset(VecFloat(0.0f));
     }
 
     // ---------------------------------------------------------------------------------------
-    // Prepare  @0x825F3F38
-    //   asm: memcpy(this, lpAttribs, 160)        -- copy the supplied attribs block into mAttribs
-    //        (sizeof EngineAttribs == 0xA0 == 160).
-    //        addi r11,this,0xB0 ; vrlimi128 v13,<0.0 splat>,8,0 ; stvx r11
-    //                                            -- write 0.0 into lane 0 (.x = clutch factor) of
-    //                                               mvClutchFactor_RPM_CurrentGearChangeTime,
-    //                                               preserving the other lanes.
-    //        stw <1>,0xC0(this)                  -- mu8CurrentGear = KU8_FIRST_GEAR (1).
-    //        bl Reset(0.0)                       -- seed the running state from a 0 wheel velocity.
-    //        li r3,1                             -- return true.
+    // Prepare  @0x825F3F38 (DWARF Engine.cpp:103): copy the supplied attribs over mAttribs
+    // (`li r5, 0xA0 ; bl memcpy`), zero the clutch factor lane (a first VecFloat(0.0f), 0x50(r1)),
+    // select first gear (`stw 1, 0xC0`), Reset(VecFloat(0.0f)) (a second splat, 0x54(r1)), true.
     // ---------------------------------------------------------------------------------------
     bool Engine::Prepare(const EngineAttribs* lpAttribs)
     {
-        std::memcpy(&mAttribs, lpAttribs, sizeof(EngineAttribs));   // 160-byte attribs copy
-
-        mvClutchFactor_RPM_CurrentGearChangeTime.mV.x = 0.0f;          // clutch factor lane -> 0
-        mu8CurrentGear = KU8_FIRST_GEAR;
-
-        const VecFloat lvfZero(0.0f);
-        Reset(lvfZero);
+        mAttribs = *lpAttribs;
+        mu8CurrentGear = ku8FirstGear;
+        SetClutchFactor(VecFloat(0.0f));
+        Reset(VecFloat(0.0f));
         return true;
     }
 
     // ---------------------------------------------------------------------------------------
-    // ComputeGear  @0x825CF010
-    //   The automatic gearbox. The X360 logic, instruction-for-instruction:
-    //     if ( !(drive >= -0.01) ) return 0;                       // reverse/neutral sentinel
-    //     result = 1;
-    //     metric(g) = | drive * gearRatio[g] * Differential * KF_RADIANS_PER_SEC_TO_RPM |
-    //     if ( metric(1) > gearUpRPM[1] )                          // first up-shift gate (g=1)
-    //        do { if (g>=5) break; ++result; g=result;
-    //             } while ( metric(g) > gearUpRPM[g] );
-    //     return result;
-    //   Lane reads: Differential @+0x10.x, gearRatio @gear[g].x (`vspltw v12,v12,0`), gearUpRPM
-    //   @gear[g].z (`vspltw v10,v10,2`). gear[g] is at `16*(g+4) + this` -- the `+4` is the 0x40
-    //   base of mAttribs.mavGearRatios.
-    //
-    // THREE CORRECTIONS 2026-08-03, all asm-derived:
-    //   * the metric is |.| -- `vandc v12,v12,vslw(vspltisw(-1),...)` clears the sign bit before
-    //     `vcmpgtfp.`. The previous body dropped it. It matters: gear ratio 0 is NEGATIVE (-2.5).
-    //   * the multiply order is `drive * ratio * differential * metric` (0x825CF090..0x825CF09C),
-    //     not `drive * differential * ratio * metric`.
-    // * KF_RPM_GEAR_METRIC was a FLAGGED 0.0f placeholder for the un-homed unk_82FB9110. With
-    //     it zero the metric is IDENTICALLY ZERO, `metric > gearUpRPM` is never true and the
-    //     gearbox is welded in gear 1 forever. The real value is 9.54929638 (see the anon
-    //     namespace at the top of this file for how it was recovered).
-    //
-    // The parameter is a VecFloat, not an f32: the asm compares and multiplies register **v1**
-    //   (`vcmpgefp. v0, v1, v0` / `vmulfp128 v12, v1, v12`), which is the first VECTOR argument.
-    //   PPC would pass an `f32` in f1. Reset @0x825CF130 -- its only in-tree caller -- forwards its
-    //   own VecFloat argument untouched, exactly as the console does.
-    //   FLAG: the per-gear lane->field mapping (ratio/torqueScale/gearUpRPM) is the findings-doc's
-    //   "unresolved" gear semantics; reproduced here exactly as the asm indexes them.
+    // ComputeGear  @0x825CF010 (DWARF Engine.cpp:729; `uint8_t lu8Gear` :732, `VecFloat lfRpm` :737).
+    //   The automatic gearbox: reverse below -0.01 (ARTIST loads the literal from 0x8201FDB8 and
+    //   tests `vcmpgefp.`), otherwise the highest gear 1..5 whose gear-up RPM is exceeded by the
+    //   wheel speed seen through that gear (ComputeRpm: |v * ratio * differential * KVR_RADS_TO_RPM|).
+    //   The parameter is a VecFloat in v1 (`vcmpgefp. v0, v1, v0`); the result is the u8 gear
+    //   (`clrlwi r3, r11, 24`).
     // ---------------------------------------------------------------------------------------
-    s32 Engine::ComputeGear(VecFloat lvfEngineDrive) const
+    u8 Engine::ComputeGear(VecFloat lfWheelVelocity)
     {
-        if (!(lvfEngineDrive.mV.x >= KF_REVERSE_DRIVE_THRESHOLD))
-            return KU8_REVERSE_GEAR;
-
-        const f32 lfDifferential = mAttribs.GetDifferential();
-
-        s32 liGear = KU8_FIRST_GEAR;   // 1
-
-        // metric for the first gate uses gear 1's ratio/threshold.
-        f32 lfMetric = std::fabs(lvfEngineDrive.mV.x * mAttribs.GetGearRatio(liGear)
-                                 * lfDifferential * KF_RADIANS_PER_SEC_TO_RPM);
-
-        if (lfMetric > mAttribs.GetGearUpRPM(liGear))
+        u8 lu8Gear = ku8FirstGear;
+        if (lfWheelVelocity >= -0.01f)
         {
-            do
+            VecFloat lfRpm = ComputeRpm(lfWheelVelocity, lu8Gear);
+            while (lfRpm > mAttribs.GetGearUpRPM(lu8Gear) && lu8Gear < ku8HighestGear)
             {
-                if (liGear >= KU8_HIGHEST_GEAR)
-                    break;
-                ++liGear;
-                lfMetric = std::fabs(lvfEngineDrive.mV.x * mAttribs.GetGearRatio(liGear)
-                                     * lfDifferential * KF_RADIANS_PER_SEC_TO_RPM);
+                ++lu8Gear;
+                lfRpm = ComputeRpm(lfWheelVelocity, lu8Gear);
             }
-            while (lfMetric > mAttribs.GetGearUpRPM(liGear));
         }
-
-        return liGear;
+        else
+        {
+            lu8Gear = ku8ReverseGear;
+        }
+        return lu8Gear;
     }
 
     // ---------------------------------------------------------------------------------------
-    // Reset  @0x825CF130 .. 0x825CF274 (82 items)
-    //
-    // EXPORT-SET HOLE -- the FOURTH confirmed one. There is no
-    // `.ida-exports/BURNOUT_X360_ARTIST.XEX/0x825CF130.json`; the hole is visible from the index
-    // alone (ComputeGear @0x825CF010 is 72 instrs, so it ends exactly at 0x825CF130, and the next
-    // indexed symbol is InitializeFromAttribs @0x825CF278). Body pulled with headless IDA 9.3.
-    //
-    // Seed the running state from a wheel angular velocity. Store order is the asm's:
-    //     [this+0xA0].x = 0                       EngineDrive
-    //     [this+0xA0].y = 0                       ReactionTorque
-    //     [this+0xA0].w = 0                       ClutchDelay
-    //     [this+0xB0].x = 0                       ClutchFactor
-    //     [this+0xA0].z = unk_82FB9B10            FlyWheelAngularVelocity (idle: 1000 RPM in rad/s)
-    //     bl ComputeGear                          (v1 forwarded unchanged)
-    //     [this+0xC0]   = gear
-    //     [this+0xB0].y = |wheelOmega * gearRatio[gear] * Differential * unk_82FB9110|   RPM
-    //     [this+0xC4] = [this+0xC5] = 1           mbAllowToChangeUpGear / DownGear
-    //     [this+0xB0].z = flt_82004A20 = 10.0     CurrentGearChangeTime
-    //
-    // The RPM expression is the same rad/s -> RPM chain ComputeGear uses, which is the role check
-    // on unk_82FB9110: engine RPM = |wheel rad/s * gearing * 60/(2*pi)|.
+    // Reset  @0x825CF130 (DWARF Engine.cpp:770; the export set has a hole here, read with ppcdis):
+    // seed the running state from a wheel angular velocity. ARTIST's store order, each a
+    // load / vrlimi128 / store of one lane through its own VecFloat(0.0f) temporary:
+    //     engine drive, reaction torque, clutch delay, clutch factor = 0
+    //     flywheel angular velocity = KVF_FLY_WHEEL_IDLE_VELOCITY (unk_82FB9B10)
+    //     current gear = ComputeGear(wheel velocity)
+    //     RPM = ComputeRpm(wheel velocity, gear)
+    //     both allow-change flags = true
+    //     current gear change time = 10.0f (flt_82004A20 through a VecFloat temporary)
     // ---------------------------------------------------------------------------------------
-    void Engine::Reset(VecFloat lvfWheelAngularVelocity)
+    void Engine::Reset(VecFloat lfWheelAngularVelocity)
     {
-        mvEngineDrive_ReactionTorque_FlyWheelAngularVelocity_ClutchDelay.mV.x = 0.0f;   // EngineDrive
-        mvEngineDrive_ReactionTorque_FlyWheelAngularVelocity_ClutchDelay.mV.y = 0.0f;   // ReactionTorque
-        mvEngineDrive_ReactionTorque_FlyWheelAngularVelocity_ClutchDelay.mV.w = 0.0f;   // ClutchDelay
-        mvClutchFactor_RPM_CurrentGearChangeTime.mV.x = 0.0f;                           // ClutchFactor
-        mvEngineDrive_ReactionTorque_FlyWheelAngularVelocity_ClutchDelay.mV.z =
-            KF_IDLE_FLYWHEEL_ANGULAR_VELOCITY;
-
-        const s32 liGear = ComputeGear(lvfWheelAngularVelocity);
-        mu8CurrentGear = static_cast<u32>(liGear);
-
-        mvClutchFactor_RPM_CurrentGearChangeTime.mV.y =
-            std::fabs(lvfWheelAngularVelocity.mV.x * mAttribs.GetGearRatio(liGear)
-                      * mAttribs.GetDifferential() * KF_RADIANS_PER_SEC_TO_RPM);
-
-        mbAllowToChangeUpGear   = true;
-        mbAllowToChangeDownGear = true;
-
-        mvClutchFactor_RPM_CurrentGearChangeTime.mV.z = KF_RESET_CURRENT_GEAR_CHANGE_TIME;
+        SetEngineDrive(VecFloat(0.0f));
+        SetReactionTorque(VecFloat(0.0f));
+        SetClutchDelay(VecFloat(0.0f));
+        SetClutchFactor(VecFloat(0.0f));
+        SetFlyWheelAngularVelocity(KVF_FLY_WHEEL_IDLE_VELOCITY);
+        mu8CurrentGear = ComputeGear(lfWheelAngularVelocity);
+        SetRPM(ComputeRpm(lfWheelAngularVelocity, mu8CurrentGear));
+        AllowToChangeUpGear(true);
+        AllowToChangeDownGear(true);
+        SetCurrentGearChangeTime(VecFloat(10.0f));
     }
 
     // ---------------------------------------------------------------------------------------
@@ -302,30 +233,20 @@ namespace
     //
     //   The X360 emits an inlined RwMathVPU::IsZero(denom) assert guard first: it splats the
     //   |denom| > epsilon (stru_8208F620) compare into an int and cmpwi/bne to the assert.
-    //
-    //   FLAG (assert message): the rodata string aRwmathvpuIszer_1 is TRUNCATED in the export
-    //   ('!RwMathVPU::IsZero(mAttribs.GetGearRati'...). Only the attested prefix is reproduced; the
-    //   tail past the truncation is NOT recoverable, so it is NOT fabricated here.
-    //
-    // RESOLVED 2026-08-03: the denominator's extra factor flt_82F2A3E0 was a FLAGGED 1.0f
-    //   placeholder. It is the SAME constant ComputeGear and Reset use -- 9.54929638 == 60/(2*pi)
-    //   -- and it is not un-homed at all: it sits in `.data` but IS initialised in the image (raw
-    //   41 18 C9 EB) and has no writer among its five xrefs. With the placeholder at 1.0 the rev
-    //   limiter returned a wheel-speed ceiling 9.55x too high. Dividing MaxRPM by it converts RPM
-    //   to rad/s before the gearing divide, which is exactly what the member's name asks for.
+    //   The assert text (ARTIST 0x820932B0, Engine.h line 0x8A):
+    //   "!RwMathVPU::IsZero(mAttribs.GetGearRatio(mu8CurrentGear) * mAttribs.GetDifferential())".
+    //   STUCK: header-inline in Engine.h (DWARF h:136), needs rw::math::vpu::IsZero(VecFloat, VecFloat)
+    //   (DecFIGS vpu/detail/ps3/ppu/scalar_operation_platform_inline.h), which the tree's rwmath lacks.
     // ---------------------------------------------------------------------------------------
     VecFloat Engine::GetMaxWheelAngularVelocity() const
     {
-        const f32 lfDifferential = mAttribs.GetDifferential();
-        const f32 lfGearRatio    = mAttribs.GetGearRatio(static_cast<s32>(mu8CurrentGear));
-        const f32 lfMaxRPM       = mAttribs.GetMaxRPM();
+        const f32 lfDifferential = mAttribs.GetDifferential().mV.x;
+        const f32 lfGearRatio    = mAttribs.GetGearRatio(static_cast<s32>(mu8CurrentGear)).mV.x;
+        const f32 lfMaxRPM       = mAttribs.GetMaxRPM().mV.x;
 
-        // asm: the stru_8208F620 vcmpgtfp select feeding the cmpwi/bne is the inlined
-        // RwMathVPU::IsZero(gearRatio * Differential) assert guard.
-        // FLAG: rodata message TRUNCATED in the export; reproduced verbatim as attested.
         const f32 lfAssertDenom = lfGearRatio * lfDifferential;
         CGS_ASSERT(lfAssertDenom != 0.0f,
-                   "!RwMathVPU::IsZero(mAttribs.GetGearRati");
+                   "!RwMathVPU::IsZero(mAttribs.GetGearRatio(mu8CurrentGear) * mAttribs.GetDifferential())");
 
         const f32 lfDenominator = lfAssertDenom * KF_RADIANS_PER_SEC_TO_RPM;
         const f32 lfResult      = (lfDenominator != 0.0f) ? (lfMaxRPM / lfDenominator) : 0.0f;
@@ -406,18 +327,18 @@ namespace
         // -- Torque: quadratic torque curve sampled at RPM / (2 * TorqueFallOffRPM), scaled by
         //    the current gear's torque scale and the gas (vrefp+NR of 2*FallOff; De Casteljau
         //    over mTorqueCurve; * gear[g].y ; * v2).
-        const f32 lfEngineInvInertia = 1.0f / mAttribs.GetFlyWheelInertia();
+        const f32 lfEngineInvInertia = 1.0f / mAttribs.GetFlyWheelInertia().mV.x;
         const f32 lfCurveT = mvClutchFactor_RPM_CurrentGearChangeTime.mV.y
-                             / (2.0f * mAttribs.GetTorqueFallOffRPM());
+                             / (2.0f * mAttribs.GetTorqueFallOffRPM().mV.x);
         const VecFloat lvfCurveT(lfCurveT);
         f32 lfTorque = mAttribs.mTorqueCurve
                            .GetInterped(lvfCurveT).mV.x
-                       * mAttribs.GetTorqueScale(liGear) * lfGas;
+                       * mAttribs.GetTorqueScale(liGear).mV.x * lfGas;
 
         // -- Wheel speed seen through the current gearing (ComputeRpm): |v * ratio * diff| in
         //    RPM (unk_82FB9110 = 9.549296) and in rad/s (unk_82FB8B20 = 0.104719755).
-        const f32 lfWheelRPM = std::fabs(lvfWheelAngularVelocity.mV.x * mAttribs.GetGearRatio(liGear)
-                                         * mAttribs.GetDifferential() * KF_RADIANS_PER_SEC_TO_RPM);
+        const f32 lfWheelRPM = std::fabs(lvfWheelAngularVelocity.mV.x * mAttribs.GetGearRatio(liGear).mV.x
+                                         * mAttribs.GetDifferential().mV.x * KF_RADIANS_PER_SEC_TO_RPM);
         const f32 lfWheelAngularVelocity = lfWheelRPM * KF_RPM_TO_RADIANS_PER_SEC;
 
         // -- Clutch cuts, in the console's order. Each state independently zeroes the clutch.
@@ -444,7 +365,7 @@ namespace
         // (clutch 0.000 -> 1.000, 144.74 m reversed vs 0.48 m on a failing control) but the
         // stated MECHANISM was wrong -- the clutch dies through the handbrake cut two lines up.
         // ⭐ A confirmed fix can carry a wrong causal story. Verify the mechanism, not the outcome.
-        if (mAttribs.GetGearChangeTime() > lfTimer)
+        if (mAttribs.GetGearChangeTime().mV.x > lfTimer)
             lfClutch = 0.0f;                                       // still changing gear
 
         // -- Snap back to first: clutch fully out, above first, wheels below twice the idle
@@ -481,18 +402,18 @@ namespace
         //    speed through the (burn-weakened) clutch, integrate the engine torque, then bleed
         //    friction without crossing zero. Always clamp to [idle, MaxRPM in rad/s].
         f32 lfFlyWheel = mvEngineDrive_ReactionTorque_FlyWheelAngularVelocity_ClutchDelay.mV.z;
-        if (lfTimer >= mAttribs.GetGearChangeTime())
+        if (lfTimer >= mAttribs.GetGearChangeTime().mV.x)
         {
-            const f32 lfLerp = (1.0f - lfBurnClutch) * mAttribs.GetTransmissionEfficiency()
+            const f32 lfLerp = (1.0f - lfBurnClutch) * mAttribs.GetTransmissionEfficiency().mV.x
                                * lfClutch;
             lfFlyWheel += (lfWheelAngularVelocity - lfFlyWheel) * lfLerp;
             lfFlyWheel += lfTorque * lfEngineInvInertia * lfTimeStep;
 
             const f32 lfSgn = BpSgn(lfFlyWheel);   // sign AFTER integration (see FLAG above)
             lfFlyWheel -= std::min(lfFlyWheel * lfSgn,
-                                   mAttribs.GetFlyWheelFriction() * lfSgn * lfTimeStep);
+                                   mAttribs.GetFlyWheelFriction().mV.x * lfSgn * lfTimeStep);
         }
-        const f32 lfMaxFlyWheel = mAttribs.GetMaxRPM() * KF_RPM_TO_RADIANS_PER_SEC;
+        const f32 lfMaxFlyWheel = mAttribs.GetMaxRPM().mV.x * KF_RPM_TO_RADIANS_PER_SEC;
         lfFlyWheel = std::min(lfMaxFlyWheel,
                               std::max(KF_IDLE_FLYWHEEL_ANGULAR_VELOCITY, lfFlyWheel));
         const f32 lfRPM = lfFlyWheel * KF_RADIANS_PER_SEC_TO_RPM;
@@ -500,12 +421,12 @@ namespace
         // -- Gear-down RPM: project the current gear's up-shift RPM into the lower gear's rev
         //    space and subtract the 50-RPM-per-ratio hysteresis margin (writes the ATTRIBS lane,
         //    exactly as shipped -- Update mutates its own tuning block).
-        f32 lfGearDownRPM = mAttribs.GetGearDownRPM();
+        f32 lfGearDownRPM = mAttribs.GetGearDownRPM().mV.x;
         if (liGear > 0)
         {
-            lfGearDownRPM = mAttribs.GetGearUpRPM(liGear) * mAttribs.GetGearRatio(liGear)
-                                / mAttribs.GetGearRatio(liGear - 1)
-                            - KF_DOWNSHIFT_FACTOR * mAttribs.GetGearRatio(liGear - 1);
+            lfGearDownRPM = mAttribs.GetGearUpRPM(liGear).mV.x * mAttribs.GetGearRatio(liGear).mV.x
+                                / mAttribs.GetGearRatio(liGear - 1).mV.x
+                            - KF_DOWNSHIFT_FACTOR * mAttribs.GetGearRatio(liGear - 1).mV.x;
         }
 
         // -- The gear state machine: ONE FLAT else-if chain of five links, not a nest.
@@ -551,11 +472,11 @@ namespace
         else if (lfClutch <= KF_UPDATE_EPSILON && lfClutch >= -KF_UPDATE_EPSILON)
         {
             // Clutch is out: bite again once the revs pass a quarter of the up-shift RPM.
-            if (lfRPM > mAttribs.GetGearUpRPM(liGear) * KF_QUARTER && !lbHandBrake)
+            if (lfRPM > mAttribs.GetGearUpRPM(liGear).mV.x * KF_QUARTER && !lbHandBrake)
                 lfClutch = 1.0f;
         }
-        else if (lfRPM > mAttribs.GetGearUpRPM(liGear)
-                 && liGear >= 1 && liGear < KU8_HIGHEST_GEAR && lbAllowUp)
+        else if (lfRPM > mAttribs.GetGearUpRPM(liGear).mV.x
+                 && liGear >= 1 && liGear < Engine::ku8HighestGear && lbAllowUp)
         {
             ++liGear;                                              // up-shift
             lfTimer = 0.0f;
@@ -567,8 +488,8 @@ namespace
         }
 
         // -- Engine drive: what ApplyEngineForcesOntoWheels distributes to the driven wheels.
-        const f32 lfEngineDrive = lfTorque * lfClutch * mAttribs.GetGearRatio(liGear)
-                                  * mAttribs.GetDifferential();
+        const f32 lfEngineDrive = lfTorque * lfClutch * mAttribs.GetGearRatio(liGear).mV.x
+                                  * mAttribs.GetDifferential().mV.x;
 
         // -- Writeback (the console epilogue's exact lane set).
         mu8CurrentGear = static_cast<u32>(liGear) & 0xFF;          // stw (clrlwi r20,24)

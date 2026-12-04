@@ -367,7 +367,7 @@ namespace Vehicle
             if (lfMass > KF_TRAFFIC_CONTROL_HALVE_MASS)          // vcmpgtfp vs 5000.0
             {
                 lCopy.mfGas *= 0.5f;                             // flt_82001DA0
-                if (mEngine.GetCurrentGear() == 0)               // lwz 0xFC0 == 0 (rev/neutral)
+                if (mEngine.GetGear() == 0)               // lwz 0xFC0 == 0 (rev/neutral)
                     lCopy.mfBrake *= 0.5f;
             }
         }

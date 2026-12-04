@@ -4,6 +4,7 @@
 #include "types.hpp"
 #include "GameSource/Sound/Module/LogicModule/BrnState.h"          // BrnSound::Logic::BrnState (the DWARF base)
 #include "GameSource/Sound/Streaming/BrnStreamingStateManager.h"   // StreamRequest (DWARF home BrnStreamingStateManager.h:49)
+#include "GameShared/GameClasses/Core/CgsAssert.h"                   // CGS_ASSERT_AT (GetFadeOut)
 
 // =============================================================================
 // BrnSound::Logic::Streaming::StreamingState
@@ -85,7 +86,15 @@ struct StreamingState : public BrnSound::Logic::BrnState
 
     StreamingStateManager* GetStreamingStateManager() const;
     void SetFadeOut(f32 afFadeOut) { mfFadeOut = afFadeOut; }
-    f32 GetFadeOut() const { return mfFadeOut; }
+    // DWARF h:184. Header-inline: ARTIST's StreamingEffect::GetFadeOut 0x826B11B0 carries this assert
+    // (line 0xBA = 186, "GetUpdateState() == E_UPDATE_DETATCHING") inside the inlined body.
+    f32 GetFadeOut() const
+    {
+        CGS_ASSERT_AT(GetUpdateState().GetCurrent() == CgsSound::Logic::State::E_UPDATE_DETATCHING,
+                      "GetUpdateState() == E_UPDATE_DETATCHING",
+                      "..\..\..\GameSource\Sound/Streaming/BrnStreamingState.h", 186);
+        return mfFadeOut;
+    }
 
 protected:
     static CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::State> sTypeInfo;

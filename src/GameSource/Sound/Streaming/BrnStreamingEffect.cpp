@@ -233,9 +233,7 @@ f32 StreamingEffect::GetFadeOut() const
 {
     const StreamingState* lpState = static_cast<const StreamingState*>(mpState);
     CGS_ASSERT_AT(lpState != 0, "lpState", CGS_ARTIST_BRNSTREAMINGEFFECT_FILE, 287);
-    CGS_ASSERT(lpState && lpState->GetUpdateState().GetCurrent() == CgsSound::Logic::State::E_UPDATE_DETATCHING,
-               "lpState->GetUpdateState() == E_UPDATE_DETATCHING");
-    return lpState ? lpState->GetFadeOut() : 0.0f;
+    return lpState->GetFadeOut();
 }
 
 // ---------------------------------------------------------------------------
