@@ -5,6 +5,7 @@
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"                        // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"                   // CgsCore::SPrintf
+#include "GameShared/GameClasses/Fonts/CgsUnicode.h"                       // CgsUnicode::CgsUtf8
 #include "GameShared/GameClasses/Core/CgsID.h"                            // CgsID / CgsIDCompress / CgsIDConvertToString
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiStateInterface.h"  // CgsGui::StateInterface / GuiAccessPointers
 #include "GameShared/GameClasses/Gui/CgsGuiShared.h"                      // GuiAccessPointers::GetGuiCache
@@ -259,28 +260,30 @@ namespace BrnGui
 
     // @ 0x82426938
     void LeaderboardTableComponent::LocaliseTextInCell(
-            s32 liRow, s32 liColumn, const char* lpcData,
-            CgsLanguage::LanguageManager::ParameterFormatType leFormat)
+            s32 liRow, s32 liColumn, const char* lpcText,
+            CgsLanguage::LanguageManager::ParameterFormatType leTextType)
     {
         CGS_ASSERT_STREAM_AT(mpStateInterface != 0,
     "Invalid state interface in TextField::SetLocalisedText", CGS_ARTIST_FILE, 341);
 
+        // DWARF BrnLeaderboardTableComponent.cpp:339..:341: lpcString (the UTF-8 view of the buffer),
+        // char lacBuffer[1024], char lacStringID[128]. ARTIST keeps the buffer's address in one register
+        // across the FormatText and AddString calls (0x82426A00 addi r31, r1, 0xe0).
         // Build a unique "$"-sigil localisation reference for this cell.
-        char lacKey[128];
-        CgsCore::SPrintf(lacKey, 128, "$LEADERBOARD_%d_%d", liRow, liColumn);
-        lacKey[127] = 0;
+        char lacStringID[128];
+        CgsCore::SPrintf(lacStringID, 128, "$LEADERBOARD_%d_%d", liRow, liColumn);
+        lacStringID[127] = 0;
 
         // Resolve the raw cell data through the requested format into a local buffer, then
         // register it in the localisation database under the key WITHOUT its '$' sigil.
-        CgsLanguage::LanguageManager* lpLanguageManager = mpStateInterface->GetLanguageManager();
-        char lacValue[1024];
-        lpLanguageManager->FormatText(lacValue, 1024, lpcData, leFormat);
+        char lacBuffer[1024];
+        CgsUnicode::CgsUtf8* lpcString = reinterpret_cast<CgsUnicode::CgsUtf8*>(lacBuffer);
+        mpStateInterface->GetLanguageManager()->FormatText(lacBuffer, 1024, lpcText, leTextType);
 
-        mpStateInterface->GetLanguageManager()->AddString(lacKey + 1,
-                                                          reinterpret_cast<const u8*>(lacValue));
+        mpStateInterface->GetLanguageManager()->AddString(lacStringID + 1, lpcString);
 
         // Point the column cell at the "$"-sigil reference so the display layer resolves it.
-        maColumns[liColumn].SetCell(lacKey);
+        maColumns[liColumn].SetCell(lacStringID);
     }
 
     // @ 0x82419368

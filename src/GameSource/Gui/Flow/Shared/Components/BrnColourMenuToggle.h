@@ -124,7 +124,7 @@ namespace BrnGui
         ColourSelection maColourSelection[KI_NUM_ITEMS];   // +0xA8 (stride 0x1338; [2] @ +0x2718)
 
         TextField mTitleText;                   // +0x60C0
-        s32       miLoadedItems;                // +0x61E6
+        s32       miLoadedItems;                // DWARF h:178, after mTitleText (+0x61E8; +0x61E6 is the title's autosize flag)
 
         // The five child colour-selection component names (off_82F27474). Defined in the .cpp.
         static const char* KAC_ITEM_COLOUR_COMPONENT[KI_NUM_ITEMS];

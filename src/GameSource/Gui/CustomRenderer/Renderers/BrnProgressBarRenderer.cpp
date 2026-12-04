@@ -120,9 +120,9 @@ void ProgressBarRenderer::RecvEvent(const void* lpEvent, s32 liEventType)
     {
         // asm: this->mRenderProgressBarEvent.mfProgressPercent = *(const float*)event
         // (the incoming GuiEventRenderProgressBar's leading mProgressPercent, at event offset 0).
-        const GuiEventRenderProgressBar* lpProgressEvent =
-            static_cast<const GuiEventRenderProgressBar*>(lpEvent);
-        mRenderProgressBarEvent.mfProgressPercent = lpProgressEvent->mfProgressPercent;
+        // DWARF lists no local for the cast: the whole event record is copied (ARTIST 0x82446E40 lwz / stw,
+        // an integer copy of the leading word, not an lfs / stfs of the float member).
+        mRenderProgressBarEvent = *static_cast<const GuiEventRenderProgressBar*>(lpEvent);
     }
 }
 

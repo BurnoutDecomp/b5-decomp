@@ -29,12 +29,8 @@
 // ===================================================================================
 #include "GameSource/Gui/BrnGuiViewModule.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/BrnGuiViewModule.cpp"
-// NOTE: BrnGuiModule.h is intentionally NOT included -- the owning GuiModule is held by
-// pointer only and the always-available components manager is reached through the free
-// BrnGui::GetAlwaysAvailableComponentsManager(GuiModule*) accessor declared in
-// BrnGuiAlwaysAvailableComponentsManager.h (it takes a forward-declared GuiModule*), so
-// this TU avoids GuiModule.h's heavy transitive includes.
-#include "GameSource/Gui/BrnGuiAlwaysAvailableComponentsManager.h" // AlwaysAvailableComponentsManager + accessor
+#include "GameSource/Gui/BrnGuiModule.h"                           // GuiModule::GetAlwaysAvailableComponentsManager (header-inline)
+#include "GameSource/Gui/BrnGuiAlwaysAvailableComponentsManager.h" // AlwaysAvailableComponentsManager
 #include "GameSource/Gui/Flapt/BrnFlaptFileRef.h"                  // BrnFlapt::FileRef (GetFile out-buffer)
 #include "GameShared/GameClasses/Gui/Model/Resources/CgsGuiResourceModuleIO.h" // CgsGui::GuiEventLoadNotification
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                 // CGS_ASSERT
@@ -197,9 +193,9 @@ void ViewModule::ProcessIncomingLoadNotification(const CgsModule::Event* lpEvent
     CGS_ASSERT_AT(mpGuiModule != 0, "mpGuiModule", CGS_ARTIST_FILE, 276);
 
     // Fetch the registered file and (re)prepare the GuiModule's always-available components.
-    BrnFlapt::FileRef lFileRef = mFlaptManager.GetFile(KE_HUD_FLAPT_FILE);
-
-    GetAlwaysAvailableComponentsManager(mpGuiModule)->PrepareFlapt(lFileRef);
+    // ARTIST 0x824F9578 inlines the accessor (`addis / addi` onto the GuiModule pointer) after GetFile.
+    const BrnFlapt::FileRef& lFileRef = mFlaptManager.GetFile(KE_HUD_FLAPT_FILE);
+    mpGuiModule->GetAlwaysAvailableComponentsManager()->PrepareFlapt(lFileRef);
 }
 
 } // namespace BrnGui

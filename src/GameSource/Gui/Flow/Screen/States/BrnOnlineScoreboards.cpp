@@ -428,9 +428,12 @@ namespace BrnGui
 
         mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
 
-        // X360 emits five unrolled word stores (this+0x40..0x50): the four id slots then the
-        // live count. Re-rolled; the span is the host sizeof of the array, never a console byte count.
-        std::memset(mauExpectedComponentIds, 0, sizeof(mauExpectedComponentIds));
+        // DWARF cpp:425 `uint32_t luIter`: the four id slots are cleared in a loop (ARTIST unrolls it into
+        // the word stores at this+0x40..0x4C), then the live count.
+        for (u32 luIter = 0; luIter < KU_MAX_INIT_COMPONENTS_NUM; ++luIter)
+        {
+            mauExpectedComponentIds[luIter] = 0;
+        }
         muNumExpectedComponents = 0;
     }
 

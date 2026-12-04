@@ -113,10 +113,6 @@ namespace BrnGui
         GuiCache*                   mpGuiCache;             // +0x101C0
         bool                        mbFlaptPrepared;        // +0x101C4
     };
-
-    // Reach the named manager sub-object owned by GuiModule. Declared next to the type it
-    // returns so callers such as BrnGui::ViewModule do not need GuiModule.h's heavy includes.
-    AlwaysAvailableComponentsManager* GetAlwaysAvailableComponentsManager(GuiModule* lpGuiModule);
 }
 
 #endif // BRN_GUI_ALWAYS_AVAILABLE_COMPONENTS_MANAGER_H

@@ -68,8 +68,10 @@ namespace BrnGui
         // Both children are parented on THIS row's own name buffer (X360 passes this + 0x1C).
         const char* lpacChildParent = GetName();
 
+        // ARTIST 0x824E8A5C: `li r7, -1; clrldi r7, r7, 0x20` = Selectable::K_INVALID_ID (DWARF
+        // BrnSelectable.h:23 `const uint64_t K_INVALID_ID = 4294967295`), not an all-ones u64.
         mItemText.Construct("ItemText", lpStateInterface, lpacChildParent,
-                            static_cast<u64>(-1));
+                            K_INVALID_ID);
         mTitleText.Construct("TitleText", lpStateInterface, lpacChildParent);
 
         mTitleText.SetAutoSize(true);   // stb 1, 0xE8E(this) == mTitleText (+0xD68) + 0x126 mbAutosize

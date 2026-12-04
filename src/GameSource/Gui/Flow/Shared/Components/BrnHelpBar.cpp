@@ -140,13 +140,15 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT(leSecondButton >= 0 && leSecondButton < ButtonIconComponent::E_PADBUTTON_COUNT,
     "Invalid button", CGS_ARTIST_BRNHELPBAR_FILE, 150);
 
-        if (miNumUsedItems >= miNumItems)
-            return -1;
-
-        const s32 liItem = miNumUsedItems;
-        maItems[liItem].SetItem(lpacText, leButton, leSecondButton);
-        ++miNumUsedItems;
-        return liItem;
+        // DWARF BrnHelpBar.cpp:152 `int32_t liIndex`: one result variable, -1 when the bar is full.
+        s32 liIndex = -1;
+        if (miNumUsedItems < miNumItems)
+        {
+            liIndex = miNumUsedItems;
+            maItems[liIndex].SetItem(lpacText, leButton, leSecondButton);
+            ++miNumUsedItems;
+        }
+        return liIndex;
     }
 
     // ------------------------------------------------------------ SnapIn

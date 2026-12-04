@@ -1784,14 +1784,5 @@ void GuiModule::Destruct()
 
 }
 
-namespace BrnGui
-{
-    AlwaysAvailableComponentsManager* GetAlwaysAvailableComponentsManager(GuiModule* lpGuiModule)
-    {
-        return lpGuiModule->GetAlwaysAvailableComponentsManager();
-    }
-
-}
-
 #undef CGS_ARTIST_FILE
 #undef CGS_ARTIST_FILE_CGSMODULEUTILS

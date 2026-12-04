@@ -83,16 +83,19 @@ namespace BrnGui
         // (X360 passes r27 == this + 0x1C, the GuiComponent's name).
         const char* lpacChildParent = GetName();
 
-        for (s32 li = 0; li < KI_NUM_ITEMS; ++li)
+        // DWARF BrnColourMenuToggle.cpp:70 `uint32_t ColourSelectionIndex`.
+        for (u32 ColourSelectionIndex = 0; ColourSelectionIndex < KI_NUM_ITEMS; ++ColourSelectionIndex)
         {
-            maColourSelection[li].Construct(KAC_ITEM_COLOUR_COMPONENT[li],
+            maColourSelection[ColourSelectionIndex].Construct(KAC_ITEM_COLOUR_COMPONENT[ColourSelectionIndex],
                                             lpStateInterface, lpacChildParent, KU64_NO_ID);
         }
 
         // Title text field: virtual Construct (slot 0) on the embedded TextField @ +0x60C0.
         mTitleText.Construct("TitleText", lpStateInterface, lpacChildParent);
 
-        miLoadedItems = 1;     // stb 1 -> +0x61E6
+        // ARTIST 0x824E8CFC `stb 1, 0x61E6` = mTitleText's autosize flag (TextField::SetAutoSize is the one
+        // call DWARF lists besides the asserts), the same tail as MenuToggle::Construct.
+        mTitleText.SetAutoSize(true);
     }
 
     // @ 0x824EA2A0 -- highlight the requested index on the CENTRE colour selection (vtable

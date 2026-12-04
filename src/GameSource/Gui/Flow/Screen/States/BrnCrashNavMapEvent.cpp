@@ -322,14 +322,9 @@ namespace BrnGui
     {
         // The record is the same GuiEventSetTracker SetTracker publishes -- the recovered
         // outline names this local `lSetTrackerEvent` too. The console builds it on the
-        // stack and initialises ONLY the count word at +0xC00; the remaining 3084 bytes
-        // are whatever the frame held. Zeroed here instead, because
-        // RecEvent's 232 arm reads miCurrentlyTrackedIndex and mbIsEntireRoute back
-        // UNCONDITIONALLY (not just the count), so a zero fill is the only reproduction
-        // that does not hand the tracker two words of uninitialised stack. An empty set
-        // has no entries either way, so nothing observable changes.
+        // stack and initialises ONLY the count word at +0xC00 (ARTIST 0x824BCD38 has no
+        // memset: the remaining 3084 bytes are whatever the frame held).
         GuiEventSetTracker lSetTrackerEvent;
-        std::memset(&lSetTrackerEvent, 0, sizeof(lSetTrackerEvent));
         lSetTrackerEvent.miNumTrackedItems = 0;
 
         if (mpGuiCache->GetGuiTracker() == 0)

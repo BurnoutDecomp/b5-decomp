@@ -368,7 +368,8 @@ namespace BrnGui
     {
         CGS_ASSERT_STREAM_AT(mpGuiCache != NULL, "Should have aquired GuiCache in the previous state", CGS_ARTIST_FILE, 317);  // cpp:317
 
-        return mpGuiCache->AreAllAptComponentsInitialised(E_GUIFLOW_SCREEN);
+        // ARTIST 0x824B5BC8..0x824B5BD4 renormalises the bool result (clrlwi / cntlzw / rlwinm / xori 1).
+        return mpGuiCache->AreAllAptComponentsInitialised(E_GUIFLOW_SCREEN) != false;
     }
 
     // ---- UpdateRunning @ 0x824CA420 -----------------------------------------------

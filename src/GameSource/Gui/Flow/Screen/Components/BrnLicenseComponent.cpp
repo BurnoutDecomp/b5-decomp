@@ -1055,11 +1055,11 @@ namespace BrnGui
 
     // ================================================================================
     // @0x8241A4B8 (BrnLicenseComponent.h:343 owns the assert line) -- the range check is
-    // UNSIGNED on the console (`cmplwi rank, 6`), so a negative rank trips it too.
+    // two signed compares on the console (0x8241A4D0 `cmpwi rank, 0; blt`, `cmpwi rank, 5; ble`).
     // ================================================================================
     void LicenseComponent::SetRank(s32 liRank)
     {
-        if (static_cast<u32>(liRank) >= static_cast<u32>(KI_MAX_RANK + 1))
+        if (liRank < 0 || liRank > KI_MAX_RANK)
         {
             // STREAMED on the console.
             CGS_FAIL_STREAM_AT("Invalid rank supplied (" << liRank << ")", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gui\\flow\\screen\\components\\BrnLicenseComponent.h", 343);
