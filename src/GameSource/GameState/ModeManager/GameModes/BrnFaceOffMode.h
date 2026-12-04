@@ -21,6 +21,17 @@ public:
     virtual const char* GetName() const;
     virtual f32         GetOutroTimeout() const;
 
+    // DWARF BrnFaceOffMode.cpp:174 / :195. PreWorldUpdate forwards to the base (ARTIST 0x82330670 is a bare
+    // tail call); FillInGameModeSpecificResults (0x82315CC0) only asserts its two arguments.
+    virtual void        PreWorldUpdate(GameStateModuleIO::OutputBuffer* lpOutput,
+                                       const GameStateModuleIO::PreWorldInputBuffer* lpInput,
+                                       const BrnWorld::RaceCarEntityModuleIO::RCEntityGlobalRaceCarOutputInterface* lpGlobalRaceCars,
+                                       const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpActiveRaceCars,
+                                       bool lbPaused,
+                                       const ScoringSystem* lpScoringSystem);
+    virtual void        FillInGameModeSpecificResults(const ScoringSystem* lpScoringSystem,
+                                                      GameStateModuleIO::FinishedModeAction* lpModeResultsAction);
+
     // Slot 8 (vtbl+32), LANDED 2026-09-25 (crash parity FX-SCENARIOS). X360 0x827EAB30 -- a body
     // shared by ICF (IDA files it as MovieVideoRenderer::GetRenderingDelay): `lis/lfs f1,
     // flt_82001CC0 ; blr` == 0.0f. DWARF BrnFaceOffMode.h:99 declares the override. With 0.0
