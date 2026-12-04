@@ -127,15 +127,15 @@ const ContentClass& ContentType::GetContentClass() const
 template <>
 void EntityFixer<ContentType>::DoFixDown(Entity& arEntity) const
 {
-    CGS_ASSERT(arEntity.mTypeName.GetValue() == ContentType::SK_TYPE_NAME.GetValue(),
-               "ContentType::SK_TYPE_NAME == lEntity.GetTypeName()");
+    CGS_ASSERT_AT(arEntity.mTypeName.GetValue() == ContentType::SK_TYPE_NAME.GetValue(), "ContentType::SK_TYPE_NAME == lEntity.GetTypeName()",
+                  CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 592);
 }
 
 template <>
 void EntityFixer<ContentType>::DoFixUp(Entity& arEntity) const
 {
-    CGS_ASSERT(arEntity.mTypeName.GetValue() == ContentType::SK_TYPE_NAME.GetValue(),
-               "ContentType::SK_TYPE_NAME == lEntity.GetTypeName()");
+    CGS_ASSERT_AT(arEntity.mTypeName.GetValue() == ContentType::SK_TYPE_NAME.GetValue(), "ContentType::SK_TYPE_NAME == lEntity.GetTypeName()",
+                  CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 583);
 }
 
 template <>
@@ -143,8 +143,8 @@ void EntityFixer<ContentType>::DoRelocate(Entity& arEntity, u8* apu8Base,
                                           const Registry& arFrom,
                                           const Registry& arTo) const
 {
-    CGS_ASSERT(arEntity.mTypeName.GetValue() == ContentType::SK_TYPE_NAME.GetValue(),
-               "ContentType::SK_TYPE_NAME == lEntity.GetTypeName()");
+    CGS_ASSERT_AT(arEntity.mTypeName.GetValue() == ContentType::SK_TYPE_NAME.GetValue(), "ContentType::SK_TYPE_NAME == lEntity.GetTypeName()",
+                  CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 567);
 
     Entity::RelocateMemberPointer<ContentClass>(
         &static_cast<ContentType&>(arEntity).mpContentClass, apu8Base, arFrom, arTo);
@@ -154,8 +154,8 @@ template <>
 void EntityFixer<ContentType>::DoResolve(Entity& arEntity,
                                          const Registry& arRegistry) const
 {
-    CGS_ASSERT(arEntity.mTypeName.GetValue() == ContentType::SK_TYPE_NAME.GetValue(),
-               "ContentType::SK_TYPE_NAME == lEntity.GetTypeName()");
+    CGS_ASSERT_AT(arEntity.mTypeName.GetValue() == ContentType::SK_TYPE_NAME.GetValue(), "ContentType::SK_TYPE_NAME == lEntity.GetTypeName()",
+                  CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 541);
 
     Entity::ResolveMemberPointer<ContentClass>(
         &static_cast<ContentType&>(arEntity).mpContentClass, arRegistry);
@@ -164,8 +164,8 @@ void EntityFixer<ContentType>::DoResolve(Entity& arEntity,
 template <>
 void EntityFixer<ContentType>::DoUnresolve(Entity& arEntity) const
 {
-    CGS_ASSERT(arEntity.mTypeName.GetValue() == ContentType::SK_TYPE_NAME.GetValue(),
-               "ContentType::SK_TYPE_NAME == lEntity.GetTypeName()");
+    CGS_ASSERT_AT(arEntity.mTypeName.GetValue() == ContentType::SK_TYPE_NAME.GetValue(), "ContentType::SK_TYPE_NAME == lEntity.GetTypeName()",
+                  CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 552);
 
     Entity::UnresolveMemberPointer<ContentClass>(
         &static_cast<ContentType&>(arEntity).mpContentClass);

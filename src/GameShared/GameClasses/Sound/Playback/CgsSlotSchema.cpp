@@ -22,15 +22,15 @@ namespace Playback
 template <>
 void EntityFixer<SlotSchema>::DoFixDown(Entity& arEntity) const
 {
-    CGS_ASSERT(arEntity.mTypeName.GetValue() == SlotSchema::SK_TYPE_NAME.GetValue(),
-               "SlotSchema::SK_TYPE_NAME == lEntity.GetTypeName()");
+    CGS_ASSERT_AT(arEntity.mTypeName.GetValue() == SlotSchema::SK_TYPE_NAME.GetValue(), "SlotSchema::SK_TYPE_NAME == lEntity.GetTypeName()",
+                  CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 873);
 }
 
 template <>
 void EntityFixer<SlotSchema>::DoFixUp(Entity& arEntity) const
 {
-    CGS_ASSERT(arEntity.mTypeName.GetValue() == SlotSchema::SK_TYPE_NAME.GetValue(),
-               "SlotSchema::SK_TYPE_NAME == lEntity.GetTypeName()");
+    CGS_ASSERT_AT(arEntity.mTypeName.GetValue() == SlotSchema::SK_TYPE_NAME.GetValue(), "SlotSchema::SK_TYPE_NAME == lEntity.GetTypeName()",
+                  CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 864);
 }
 
 template <>
@@ -38,8 +38,8 @@ void EntityFixer<SlotSchema>::DoRelocate(Entity& arEntity, u8* apu8Base,
                                          const Registry& arFrom,
                                          const Registry& arTo) const
 {
-    CGS_ASSERT(arEntity.mTypeName.GetValue() == SlotSchema::SK_TYPE_NAME.GetValue(),
-               "SlotSchema::SK_TYPE_NAME == lEntity.GetTypeName()");
+    CGS_ASSERT_AT(arEntity.mTypeName.GetValue() == SlotSchema::SK_TYPE_NAME.GetValue(), "SlotSchema::SK_TYPE_NAME == lEntity.GetTypeName()",
+                  CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 848);
 
     SlotSchema& lrEntity = static_cast<SlotSchema&>(arEntity);
     Entity::RelocateMemberPointer<ContentClass>(
@@ -50,8 +50,8 @@ template <>
 void EntityFixer<SlotSchema>::DoResolve(Entity& arEntity,
                                         const Registry& arRegistry) const
 {
-    CGS_ASSERT(arEntity.mTypeName.GetValue() == SlotSchema::SK_TYPE_NAME.GetValue(),
-               "SlotSchema::SK_TYPE_NAME == lEntity.GetTypeName()");
+    CGS_ASSERT_AT(arEntity.mTypeName.GetValue() == SlotSchema::SK_TYPE_NAME.GetValue(), "SlotSchema::SK_TYPE_NAME == lEntity.GetTypeName()",
+                  CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 822);
 
     SlotSchema& lrEntity = static_cast<SlotSchema&>(arEntity);
     Entity::ResolveMemberPointer<ContentClass>(
@@ -61,8 +61,8 @@ void EntityFixer<SlotSchema>::DoResolve(Entity& arEntity,
 template <>
 void EntityFixer<SlotSchema>::DoUnresolve(Entity& arEntity) const
 {
-    CGS_ASSERT(arEntity.mTypeName.GetValue() == SlotSchema::SK_TYPE_NAME.GetValue(),
-               "SlotSchema::SK_TYPE_NAME == lEntity.GetTypeName()");
+    CGS_ASSERT_AT(arEntity.mTypeName.GetValue() == SlotSchema::SK_TYPE_NAME.GetValue(), "SlotSchema::SK_TYPE_NAME == lEntity.GetTypeName()",
+                  CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 833);
 
     SlotSchema& lrEntity = static_cast<SlotSchema&>(arEntity);
     Entity::UnresolveMemberPointer<ContentClass>(

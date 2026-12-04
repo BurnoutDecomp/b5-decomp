@@ -35,13 +35,13 @@ void EntityFixer<VoiceSchema>::DoFixDown(Entity& arEntity) const
 {
     VoiceSchema& lrSchema = static_cast<VoiceSchema&>(arEntity);
 
-    CGS_ASSERT(lrSchema.mTypeName.GetValue() == VoiceSchema::SK_TYPE_NAME.GetValue(),
-               "VoiceSchema::SK_TYPE_NAME == lEntity.GetTypeName()");
+    CGS_ASSERT_AT(lrSchema.mTypeName.GetValue() == VoiceSchema::SK_TYPE_NAME.GetValue(), "VoiceSchema::SK_TYPE_NAME == lEntity.GetTypeName()",
+                  CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1477);
 
     for (u32 lu32I = 0; lu32I < lrSchema.GetFeatureSchemaCount(); ++lu32I)
     {
-        CGS_ASSERT(lu32I < lrSchema.GetFeatureSchemaCount(),
-                   "lu32I < mu32FeatureSchemaCount");
+        CGS_ASSERT_AT(lu32I < lrSchema.GetFeatureSchemaCount(), "lu32I < mu32FeatureSchemaCount",
+                  CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1364);
     }
 }
 
@@ -52,12 +52,12 @@ void EntityFixer<VoiceSchema>::DoFixUp(Entity& arEntity) const
 
     for (u32 lu32I = 0; lu32I < lrSchema.GetFeatureSchemaCount(); ++lu32I)
     {
-        CGS_ASSERT(lu32I < lrSchema.GetFeatureSchemaCount(),
-                   "lu32I < mu32FeatureSchemaCount");
+        CGS_ASSERT_AT(lu32I < lrSchema.GetFeatureSchemaCount(), "lu32I < mu32FeatureSchemaCount",
+                  CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1364);
     }
 
-    CGS_ASSERT(lrSchema.mTypeName.GetValue() == VoiceSchema::SK_TYPE_NAME.GetValue(),
-               "VoiceSchema::SK_TYPE_NAME == lEntity.GetTypeName()");
+    CGS_ASSERT_AT(lrSchema.mTypeName.GetValue() == VoiceSchema::SK_TYPE_NAME.GetValue(), "VoiceSchema::SK_TYPE_NAME == lEntity.GetTypeName()",
+                  CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1468);
 }
 
 template <>
@@ -67,13 +67,13 @@ void EntityFixer<VoiceSchema>::DoRelocate(Entity& arEntity, u8* apu8Base,
 {
     VoiceSchema& lrSchema = static_cast<VoiceSchema&>(arEntity);
 
-    CGS_ASSERT(lrSchema.mTypeName.GetValue() == VoiceSchema::SK_TYPE_NAME.GetValue(),
-               "VoiceSchema::SK_TYPE_NAME == lEntity.GetTypeName()");
+    CGS_ASSERT_AT(lrSchema.mTypeName.GetValue() == VoiceSchema::SK_TYPE_NAME.GetValue(), "VoiceSchema::SK_TYPE_NAME == lEntity.GetTypeName()",
+                  CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1437);
 
     for (u32 lu32I = 0; lu32I < lrSchema.GetFeatureSchemaCount(); ++lu32I)
     {
-        CGS_ASSERT(lu32I < lrSchema.GetFeatureSchemaCount(),
-                   "lu32I < mu32FeatureSchemaCount");
+        CGS_ASSERT_AT(lu32I < lrSchema.GetFeatureSchemaCount(), "lu32I < mu32FeatureSchemaCount",
+                  CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1364);
         RelocateMemberPointer<FeatureSchema>(
             lrSchema.GetFeatureSchemaAddress(lu32I), apu8Base, arFrom, arTo);
     }
@@ -85,8 +85,8 @@ void EntityFixer<VoiceSchema>::DoResolve(Entity& arEntity,
 {
     VoiceSchema& lrSchema = static_cast<VoiceSchema&>(arEntity);
 
-    CGS_ASSERT(lrSchema.mTypeName.GetValue() == VoiceSchema::SK_TYPE_NAME.GetValue(),
-               "VoiceSchema::SK_TYPE_NAME == lEntity.GetTypeName()");
+    CGS_ASSERT_AT(lrSchema.mTypeName.GetValue() == VoiceSchema::SK_TYPE_NAME.GetValue(), "VoiceSchema::SK_TYPE_NAME == lEntity.GetTypeName()",
+                  CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1386);
 
     lrSchema.mu32SlotCount        = 0;   // stw 0, 0xC(r31)
     lrSchema.mu32ParameterCount   = 0;   // stw 0, 0x10(r31)
@@ -94,19 +94,18 @@ void EntityFixer<VoiceSchema>::DoResolve(Entity& arEntity,
 
     for (u32 lu32I = 0; lu32I < lrSchema.GetFeatureSchemaCount(); ++lu32I)
     {
-        CGS_ASSERT(lu32I < lrSchema.GetFeatureSchemaCount(),
-                   "lu32I < mu32FeatureSchemaCount");
+        CGS_ASSERT_AT(lu32I < lrSchema.GetFeatureSchemaCount(), "lu32I < mu32FeatureSchemaCount",
+                  CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1364);
 
         const FeatureSchema** lppSlot = lrSchema.GetFeatureSchemaAddress(lu32I);
         ResolveMemberPointer<FeatureSchema>(lppSlot, arRegistry);
 
-        const FeatureSchema* lpSchema = *lppSlot;
-        if (lpSchema != 0 &&
-            (reinterpret_cast<uintptr_t>(lpSchema) & 1) == 0)   // resolved slot?
+        if (*lppSlot != 0 &&
+            (reinterpret_cast<uintptr_t>(*lppSlot) & 1) == 0)   // resolved slot?
         {
-            lrSchema.mu32SlotCount        += lpSchema->GetSlotSchemaCount();
-            lrSchema.mu32ParameterCount   += lpSchema->GetParameterSchemaCount();
-            lrSchema.mu32OutputParamCount += lpSchema->GetOutputParamCount();
+            lrSchema.mu32SlotCount        += (*lppSlot)->GetSlotSchemaCount();
+            lrSchema.mu32ParameterCount   += (*lppSlot)->GetParameterSchemaCount();
+            lrSchema.mu32OutputParamCount += (*lppSlot)->GetOutputParamCount();
         }
     }
 }
@@ -116,13 +115,13 @@ void EntityFixer<VoiceSchema>::DoUnresolve(Entity& arEntity) const
 {
     VoiceSchema& lrSchema = static_cast<VoiceSchema&>(arEntity);
 
-    CGS_ASSERT(lrSchema.mTypeName.GetValue() == VoiceSchema::SK_TYPE_NAME.GetValue(),
-               "VoiceSchema::SK_TYPE_NAME == lEntity.GetTypeName()");
+    CGS_ASSERT_AT(lrSchema.mTypeName.GetValue() == VoiceSchema::SK_TYPE_NAME.GetValue(), "VoiceSchema::SK_TYPE_NAME == lEntity.GetTypeName()",
+                  CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1413);
 
     for (u32 lu32I = 0; lu32I < lrSchema.GetFeatureSchemaCount(); ++lu32I)
     {
-        CGS_ASSERT(lu32I < lrSchema.GetFeatureSchemaCount(),
-                   "lu32I < mu32FeatureSchemaCount");
+        CGS_ASSERT_AT(lu32I < lrSchema.GetFeatureSchemaCount(), "lu32I < mu32FeatureSchemaCount",
+                  CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1364);
         UnresolveMemberPointer<FeatureSchema>(lrSchema.GetFeatureSchemaAddress(lu32I));
     }
 

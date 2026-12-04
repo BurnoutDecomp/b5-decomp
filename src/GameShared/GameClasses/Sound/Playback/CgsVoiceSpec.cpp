@@ -76,12 +76,13 @@ void EntityFixer<VoiceSpec>::DoFixDown(Entity& arEntity) const
 {
     const VoiceSpec& lrVoiceSpec = static_cast<const VoiceSpec&>(arEntity);
 
-    CGS_ASSERT(lrVoiceSpec.mTypeName.GetValue() == VoiceSpec::SK_TYPE_NAME.GetValue(),
-               "VoiceSpec::SK_TYPE_NAME == lEntity.GetTypeName()");
+    CGS_ASSERT_AT(lrVoiceSpec.mTypeName.GetValue() == VoiceSpec::SK_TYPE_NAME.GetValue(), "VoiceSpec::SK_TYPE_NAME == lEntity.GetTypeName()",
+                  CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1749);
 
     for (u32 lu32I = 0; lu32I < lrVoiceSpec.mu8SendCount; ++lu32I)
     {
-        CGS_ASSERT(lu32I < lrVoiceSpec.mu8SendCount, "lu32I < mu8SendCount");
+        CGS_ASSERT_AT(lu32I < lrVoiceSpec.mu8SendCount, "lu32I < mu8SendCount",
+                  CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1666);
     }
 }
 
@@ -92,11 +93,12 @@ void EntityFixer<VoiceSpec>::DoFixUp(Entity& arEntity) const
 
     for (u32 lu32I = 0; lu32I < lrVoiceSpec.mu8SendCount; ++lu32I)
     {
-        CGS_ASSERT(lu32I < lrVoiceSpec.mu8SendCount, "lu32I < mu8SendCount");
+        CGS_ASSERT_AT(lu32I < lrVoiceSpec.mu8SendCount, "lu32I < mu8SendCount",
+                  CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1666);
     }
 
-    CGS_ASSERT(lrVoiceSpec.mTypeName.GetValue() == VoiceSpec::SK_TYPE_NAME.GetValue(),
-               "VoiceSpec::SK_TYPE_NAME == lEntity.GetTypeName()");
+    CGS_ASSERT_AT(lrVoiceSpec.mTypeName.GetValue() == VoiceSpec::SK_TYPE_NAME.GetValue(), "VoiceSpec::SK_TYPE_NAME == lEntity.GetTypeName()",
+                  CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1740);
 }
 
 template <>
@@ -106,8 +108,8 @@ void EntityFixer<VoiceSpec>::DoRelocate(Entity& arEntity, u8* apu8Base,
 {
     VoiceSpec& lrVoiceSpec = static_cast<VoiceSpec&>(arEntity);
 
-    CGS_ASSERT(lrVoiceSpec.mTypeName.GetValue() == VoiceSpec::SK_TYPE_NAME.GetValue(),
-               "VoiceSpec::SK_TYPE_NAME == lEntity.GetTypeName()");
+    CGS_ASSERT_AT(lrVoiceSpec.mTypeName.GetValue() == VoiceSpec::SK_TYPE_NAME.GetValue(), "VoiceSpec::SK_TYPE_NAME == lEntity.GetTypeName()",
+                  CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1714);
 
     RelocateMemberPointer<VoiceSchema>(&lrVoiceSpec.mpVoiceSchema, apu8Base,
                                        arFrom, arTo);
@@ -119,8 +121,8 @@ void EntityFixer<VoiceSpec>::DoResolve(Entity& arEntity,
 {
     VoiceSpec& lrVoiceSpec = static_cast<VoiceSpec&>(arEntity);
 
-    CGS_ASSERT(lrVoiceSpec.mTypeName.GetValue() == VoiceSpec::SK_TYPE_NAME.GetValue(),
-               "VoiceSpec::SK_TYPE_NAME == lEntity.GetTypeName()");
+    CGS_ASSERT_AT(lrVoiceSpec.mTypeName.GetValue() == VoiceSpec::SK_TYPE_NAME.GetValue(), "VoiceSpec::SK_TYPE_NAME == lEntity.GetTypeName()",
+                  CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1688);
 
     ResolveMemberPointer<VoiceSchema>(&lrVoiceSpec.mpVoiceSchema, arRegistry);
 }
@@ -130,8 +132,8 @@ void EntityFixer<VoiceSpec>::DoUnresolve(Entity& arEntity) const
 {
     VoiceSpec& lrVoiceSpec = static_cast<VoiceSpec&>(arEntity);
 
-    CGS_ASSERT(lrVoiceSpec.mTypeName.GetValue() == VoiceSpec::SK_TYPE_NAME.GetValue(),
-               "VoiceSpec::SK_TYPE_NAME == lEntity.GetTypeName()");
+    CGS_ASSERT_AT(lrVoiceSpec.mTypeName.GetValue() == VoiceSpec::SK_TYPE_NAME.GetValue(), "VoiceSpec::SK_TYPE_NAME == lEntity.GetTypeName()",
+                  CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1699);
 
     UnresolveMemberPointer<VoiceSchema>(&lrVoiceSpec.mpVoiceSchema);
 }
