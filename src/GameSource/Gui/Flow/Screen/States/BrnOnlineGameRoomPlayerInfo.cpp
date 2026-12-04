@@ -6107,13 +6107,13 @@ namespace BrnGui
                 }
                 else
                 {
-                    // The console streams the id after the text; lowered to the static text.
-                    CGS_FAIL("Invalid ID for selected option \n");
+                    // cpp:4612 (ARTIST 0x824A6538, li r5,0x1204), the streamed form with the id.
+                    CGS_FAIL_STREAM_AT("Invalid ID for selected option " << luSelectedId << "\n", CGS_ARTIST_FILE, 4612);
                 }
                 break;
 
             default:
-                // The console streams the row after the text; lowered to the static text.
+                // cpp:4619, the streamed form with the row.
                 CGS_FAIL_STREAM_AT("Unknown option " << liRow, CGS_ARTIST_FILE, 4619);
                 break;
         }

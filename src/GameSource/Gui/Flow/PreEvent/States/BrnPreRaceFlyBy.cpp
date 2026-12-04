@@ -1043,12 +1043,9 @@ namespace BrnGui
                 break;
 
             default:
-                // cpp:1088 -- streamed as "Not expecting to receive a trans complete from
-                // the screen when we are in state " << meCurrentState << "\n"; lowered to
-                // the static text per project policy, the streamed value being the switch
-                // scrutinee itself.
-                CGS_FAIL(
-                           "Not expecting to receive a trans complete from the screen when we are in state \n");
+                // cpp:1088 (ARTIST 0x824C6E70, li r5,0x440), the streamed form.
+                CGS_FAIL_STREAM_AT("Not expecting to receive a trans complete from the screen when we are in state "
+                                   << meCurrentState << "\n", CGS_ARTIST_FILE, 1088);
                 break;
         }
     }
