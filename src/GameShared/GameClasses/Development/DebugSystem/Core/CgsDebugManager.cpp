@@ -323,21 +323,23 @@ namespace CgsDev
     // component path, treating one leading slash as optional.
     DebugComponent* DebugManager::FindComponentByName(const char* lpcName)
     {
-        if (!lpcName)
-            return 0;
+        // DWARF CgsDebugManager.cpp:1011 lpComponent, :1015 lacBuffer and :1018 lpcCompare (loop scope);
+        // ARTIST does not test lpcName for null.
         if (*lpcName == '/')
             ++lpcName;
 
-        char lacPath[256];
-        for (DebugComponent* lpComponent = mComponentList.GetFirst();
-             lpComponent;
-             lpComponent = mComponentList.GetNext(lpComponent))
+        DebugComponent* lpComponent = mComponentList.GetFirst();
+        while (lpComponent)
         {
-            lpComponent->GetComponentPath(lacPath, sizeof(lacPath));
-            const char* lpcPath = lacPath[0] == '/' ? lacPath + 1 : lacPath;
+            char lacBuffer[256];
+            lpComponent->GetComponentPath(lacBuffer, sizeof(lacBuffer));
+            char* lpcCompare = lacBuffer;
+            if (*lpcCompare == '/')
+                ++lpcCompare;
             if (_stricmp(lpComponent->GetName(), lpcName) == 0 ||
-                _stricmp(lpcPath, lpcName) == 0)
+                _stricmp(lpcCompare, lpcName) == 0)
                 return lpComponent;
+            lpComponent = mComponentList.GetNext(lpComponent);
         }
         return 0;
     }

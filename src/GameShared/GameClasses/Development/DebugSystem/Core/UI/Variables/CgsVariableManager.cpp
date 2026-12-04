@@ -75,22 +75,22 @@ namespace CgsDev
 
         Variable* VariableManager::FindVariable(void* lpValue)
         {
+            // DWARF CgsVariableManager.cpp local liIndex :677 only; the match is re-read from the pool.
             for (s32 liIndex = 0; liIndex < mVariablePool.GetActiveCount(); ++liIndex)
             {
-                Variable* lpVariable = mVariablePool.GetActiveAt(liIndex);
-                if (lpVariable->GetValue().mValue.mpValue == lpValue)
-                    return lpVariable;
+                if (mVariablePool.GetActiveAt(liIndex)->GetValue().mValue.mpValue == lpValue)
+                    return mVariablePool.GetActiveAt(liIndex);
             }
             return 0;
         }
 
         MenuItemVariable* VariableManager::FindMenuItem(Variable* lpVariable)
         {
+            // X360 0x82819C48; DWARF CgsVariableManager.cpp local liIndex :707 only.
             for (s32 liIndex = 0; liIndex < mMenuItemPool.GetActiveCount(); ++liIndex)
             {
-                MenuItemVariable* lpMenuItem = mMenuItemPool.GetActiveAt(liIndex);
-                if (lpMenuItem->GetVariable() == lpVariable)
-                    return lpMenuItem;
+                if (mMenuItemPool.GetActiveAt(liIndex)->GetVariable() == lpVariable)
+                    return mMenuItemPool.GetActiveAt(liIndex);
             }
             return 0;
         }
@@ -194,15 +194,15 @@ namespace CgsDev
         void VariableManager::SetSaveEnabled(void* lpValue, bool lbValue)
         {
             Variable* v = FindVariable(lpValue); if (!v) return;
-            if (!lbValue) SetMetadata(v, Variant(false), VariableMetadata::E_TYPE_SAVEENABLED);
-            else RemoveMetadata(v, VariableMetadata::E_TYPE_SAVEENABLED);
+            if (lbValue) RemoveMetadata(v, VariableMetadata::E_TYPE_SAVEENABLED);
+            else SetMetadata(v, Variant(false), VariableMetadata::E_TYPE_SAVEENABLED);
         }
 
         void VariableManager::SetVisible(void* lpValue, bool lbValue)
         {
             Variable* v = FindVariable(lpValue); if (!v) return;
-            if (!lbValue) SetMetadata(v, Variant(false), VariableMetadata::E_TYPE_VISIBLE);
-            else RemoveMetadata(v, VariableMetadata::E_TYPE_VISIBLE);
+            if (lbValue) RemoveMetadata(v, VariableMetadata::E_TYPE_VISIBLE);
+            else SetMetadata(v, Variant(false), VariableMetadata::E_TYPE_VISIBLE);
         }
 
         void VariableManager::SetOptions(s32* lpValue, const StringList* lpOptions)

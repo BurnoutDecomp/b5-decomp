@@ -56,11 +56,12 @@ namespace CgsDev
 
         Function* FunctionManager::FindFunction(Function::DebugCallbackFunction lpfCallback, void* lpUserData)
         {
-            for (s32 i = 0; i < mFunctionPool.GetActiveCount(); ++i)
+            // DWARF CgsFunctionManager.cpp local liIndex :208 only, GetActiveAt inlined twice.
+            for (s32 liIndex = 0; liIndex < mFunctionPool.GetActiveCount(); ++liIndex)
             {
-                Function* f = mFunctionPool.GetActiveAt(i);
-                if (f->GetFunction() == lpfCallback && f->GetParameter() == lpUserData)
-                    return f;
+                if (mFunctionPool.GetActiveAt(liIndex)->GetFunction() == lpfCallback &&
+                    mFunctionPool.GetActiveAt(liIndex)->GetParameter() == lpUserData)
+                    return mFunctionPool.GetActiveAt(liIndex);
             }
             return 0;
         }
@@ -69,9 +70,8 @@ namespace CgsDev
         {
             for (s32 liIndex = 0; liIndex < mMenuItemPool.GetActiveCount(); ++liIndex)
             {
-                MenuItemFunction* lpItem = mMenuItemPool.GetActiveAt(liIndex);
-                if (lpItem->GetFunction() == lpFunction)
-                    return lpItem;
+                if (mMenuItemPool.GetActiveAt(liIndex)->GetFunction() == lpFunction)
+                    return mMenuItemPool.GetActiveAt(liIndex);
             }
             return 0;
         }
@@ -96,29 +96,29 @@ namespace CgsDev
             return 0;
         }
 
-        void FunctionManager::CallFunction(const char* lpcPath)
+        // X360 0x82829318; DWARF CgsFunctionManager.cpp local lpFunctionToCall :270. ARTIST calls the
+        // function after the assert without testing it again.
+        void FunctionManager::CallFunction(const char* lpFunctionName)
         {
-            Function* f = FindFunctionFromPath(lpcPath);
-            CGS_ASSERT_AT(f, "lpFunctionToCall", CGS_ARTIST_CGSFUNCTIONMANAGER_FILE, 272);
-            if (f) f->Select();
+            Function* lpFunctionToCall = FindFunctionFromPath(lpFunctionName);
+            CGS_ASSERT_AT(lpFunctionToCall, "lpFunctionToCall", CGS_ARTIST_CGSFUNCTIONMANAGER_FILE, 272);
+            lpFunctionToCall->Select();
         }
 
-        void FunctionManager::UnregisterFunction(Function::DebugCallbackFunction lpfCallback, void* lpUserData)
+        // X360 0x82830AA8; DWARF CgsFunctionManager.cpp locals lpFunction :144 / lpMenuItem :151 (the
+        // registered row must exist: assert "lpMenuItem" at line 152). The function goes back to its pool
+        // before its row leaves the menu.
+        void FunctionManager::UnregisterFunction(Function::DebugCallbackFunction lpfCallback, void* lpParameter)
         {
-            Function* f = FindFunction(lpfCallback, lpUserData);
-            if (!f) return;
-            for (s32 i = 0; i < mMenuItemPool.GetActiveCount(); ++i)
+            Function* lpFunction = FindFunction(lpfCallback, lpParameter);
+            if (lpFunction)
             {
-                MenuItemFunction* item = mMenuItemPool.GetActiveAt(i);
-                if (item->GetFunction() == f)
-                {
-                    GetUI().GetMenuManager().RemoveMenuItem(item);
-                    mMenuItemPool.Free(item);
-                    break;
-                }
+                MenuItemFunction* lpMenuItem = FindMenuItem(lpFunction);
+                CGS_ASSERT_AT(lpMenuItem, "lpMenuItem", CGS_ARTIST_CGSFUNCTIONMANAGER_FILE, 152);
+                mFunctionPool.Free(lpFunction);
+                GetUI().GetMenuManager().RemoveMenuItem(lpMenuItem);
+                mMenuItemPool.Free(lpMenuItem);
             }
-            f->Release();
-            mFunctionPool.Free(f);
         }
 
         void FunctionManager::SetFunctionName(Function::DebugCallbackFunction lpfCallback,

@@ -23,13 +23,12 @@ namespace CgsDev
 {
     namespace DebugUI
     {
-        // X360 CgsMenuManager.cpp:59. Build both pools and allocate the "Development" root menu.
-        void MenuManager::Construct(const DebugManagerConstructParameters* lpParameters)
+        // X360 0x8282E9E8 (CgsMenuManager.cpp:59). Build both pools from the debug manager's latched
+        // allocator (DebugManager +0x8170, read for each pool) and allocate the "Development" root menu.
+        void MenuManager::Construct(const DebugManagerConstructParameters* lpConstructParameters)
         {
-            rw::IResourceAllocator* lpAllocator = lpParameters->mpRwAllocator;
-
-            mMenuPool.Construct(lpParameters->miMenuPoolSize, lpAllocator);
-            mWindowPool.Construct(lpParameters->miMenuWindowPoolSize, lpAllocator);
+            mMenuPool.Construct(lpConstructParameters->miMenuPoolSize, GetAllocator());
+            mWindowPool.Construct(lpConstructParameters->miMenuWindowPoolSize, GetAllocator());
             mMenuPool.Clear();
             mWindowPool.Clear();
 

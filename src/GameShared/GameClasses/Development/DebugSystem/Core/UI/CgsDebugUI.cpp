@@ -197,20 +197,25 @@ namespace CgsDev
 
         void DebugUI::UpdateCascadePosition(bool lbOpeningWindow)
         {
-            const f32 lfDirection = lbOpeningWindow ? 1.0f : -1.0f;
+            // DWARF CgsDebugUI.cpp:753, locals lfMinX :756 / lfMinY :757 / lfMaxX :758 / lfMaxY :759 /
+            // lfDirection :762 (ARTIST 0x82815F18).
+            f32 lfMinX = mMetrics.mfScreenBorderLeft;
+            f32 lfMinY = mMetrics.mfScreenBorderTop;
+            f32 lfMaxX = mMetrics.mfScreenWidth * 0.5f;
+            f32 lfMaxY = mMetrics.mfScreenHeight * 0.5f;
+
+            f32 lfDirection = lbOpeningWindow ? 1.0f : -1.0f;
             mfCascadeX += mMetrics.mfCascadeStep * lfDirection;
             mfCascadeY += mMetrics.mfCascadeStep * lfDirection;
 
-            const f32 lfHalfWidth = mMetrics.mfScreenWidth * 0.5f;
-            const f32 lfHalfHeight = mMetrics.mfScreenHeight * 0.5f;
-            if (mfCascadeX > lfHalfWidth)
-                mfCascadeX = mMetrics.mfScreenBorderLeft;
-            else if (mfCascadeX < mMetrics.mfScreenBorderLeft)
-                mfCascadeX = lfHalfWidth;
-            if (mfCascadeY > lfHalfHeight)
-                mfCascadeY = mMetrics.mfScreenBorderTop;
-            else if (mfCascadeY < mMetrics.mfScreenBorderTop)
-                mfCascadeY = lfHalfHeight;
+            if (mfCascadeX > lfMaxX)
+                mfCascadeX = lfMinX;
+            else if (mfCascadeX < lfMinX)
+                mfCascadeX = lfMaxX;
+            if (mfCascadeY > lfMaxY)
+                mfCascadeY = lfMinY;
+            else if (mfCascadeY < lfMinY)
+                mfCascadeY = lfMaxY;
         }
 
         void DebugUI::DockWindow(Window* lpWindow, DockEdge leEdge)

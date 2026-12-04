@@ -24,14 +24,11 @@ namespace CgsDev
             mpcName     = 0;
         }
 
-        Function::DebugCallbackFunction Function::GetFunction() { return mpFunction; }
-        void*                           Function::GetParameter(){ return mpParameter; }
-        const char*                     Function::GetName() const { return mpcName; }
-
+        // DWARF CgsFunction.cpp:91. ARTIST calls the callback without testing it (inlined in
+        // FunctionManager::CallFunction 0x82829318: lwz/mtctr/bctrl).
         void Function::Select()
         {
-            if (mpFunction)
-                mpFunction(mpParameter);
+            mpFunction(mpParameter);
         }
     }
 }

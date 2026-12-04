@@ -14,6 +14,7 @@
 #include "DebugSystem/Core/UI/CgsWindow.cpp"
 #include "DebugSystem/Core/UI/Console/CgsConsole.cpp"
 #include "DebugSystem/Core/UI/CgsTypes.cpp"
+#include "DebugSystem/Core/UI/Functions/CgsFunction.cpp"  // no out-of-line copy in ARTIST: Select inlined in FunctionManager::CallFunction 0x82829318
 #include "DebugSystem/Core/UI/Functions/CgsFunctionManager.cpp"
 #include "DebugSystem/Core/UI/Functions/CgsMenuItemFunction.cpp"
 #include "DebugSystem/Core/UI/Menu/CgsMenu.cpp"

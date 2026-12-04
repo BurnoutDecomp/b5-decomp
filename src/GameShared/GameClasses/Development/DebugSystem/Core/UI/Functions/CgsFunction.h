@@ -18,9 +18,11 @@ namespace CgsDev
 
             bool                  Prepare(DebugCallbackFunction lpfFunction, void* lpParameter, const char* lpcName);
             void                  Release();
-            DebugCallbackFunction GetFunction();
-            void*                 GetParameter();
-            const char*           GetName() const;
+            // DWARF CgsFunction.h:66 / :69 / :72: header-inline accessors (ARTIST inlines them, e.g.
+            // FunctionManager::FindFunction 0x82819BE8).
+            DebugCallbackFunction GetFunction()     { return mpFunction; }
+            void*                 GetParameter()    { return mpParameter; }
+            const char*           GetName() const   { return mpcName; }
             void                  Select();
 
         private:
