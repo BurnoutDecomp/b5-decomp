@@ -1,4 +1,4 @@
-#include "GameSource/World/Bridges/WorldBridgeEntityModulesToEntityModules.h"
+#include "GameSource/World/BrnWorldModule.h"   // WorldModule: the bridges are its members
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"  // gpDebugPrint / gxMessageFilterFlags (the DIAG witness only)
 #include "GameSource/World/EntityModules/TriggerEntityModule/SharedIO/BrnTriggerEntityModuleInputInterface.h" // TriggerManagementInputInterface (real aggregate)
@@ -18,9 +18,6 @@ namespace
     const s32 KI_TRIGGER_MERGE_WITNESS_BUDGET = 24;
     s32       giTriggerMergeWitnessLinesLeft  = KI_TRIGGER_MERGE_WITNESS_BUDGET;
 }
-
-namespace WorldModule
-{
 
 // ⛔ BridgeRaceCarModuleToWorldModule_PreScene lives in its own TU,
 // GameSource/World/Bridges/WorldBridgeRaceCarToWorldModule.cpp. Folding it back here is
@@ -45,13 +42,10 @@ namespace WorldModule
 // name; both model the SAME X360 payload (the setter block-copies it), so the getter result is
 // reinterpret_cast to the setter's pointer type -- the documented cross-home adapter used by the
 // sibling bridges.
-void BridgeTrafficToRaceCar_PrePhysics(
-    void* lpWorldModule,
+void WorldModule::BridgeTrafficToRaceCar_PrePhysics(
     BrnWorld::RaceCarEntityModuleIO::InputBuffer_PrePhysics* lpRaceCarInputBuffer_PrePhysics,
     const BrnTraffic::BrnTrafficIO::OutputBuffer_PostScene* lpTrafficOutputBuffer_PostScene)
 {
-    (void)lpWorldModule;
-
     CGS_ASSERT_AT(lpRaceCarInputBuffer_PrePhysics != 0, "lpRaceCarInputBuffer_PrePhysics", __FILE__, 72);   // :72
     CGS_ASSERT_AT(lpTrafficOutputBuffer_PostScene != 0, "lpTrafficOutputBuffer_PostScene", __FILE__, 73);   // :73
 
@@ -67,13 +61,10 @@ void BridgeTrafficToRaceCar_PrePhysics(
 // InRemoveTriggerEvent-queue Append at +131088 (0x20010); both are reproduced by the
 // committed TriggerManagementInputInterface::Append. The X360 tail returns the remove-queue
 // Append result in r3; the logical return type is void.
-void BridgeTrafficToTrigger_PreScene(
-    void* lpWorldModule,
+void WorldModule::BridgeTrafficToTrigger_PreScene(
     BrnWorld::TriggerEntityModuleIO::InputBuffer_PreScene* lpTriggerInputBuffer_PreScene,
     const BrnTraffic::BrnTrafficIO::OutputBuffer_PreScene* lpTrafficOutputBuffer_PreScene)
 {
-    (void)lpWorldModule;
-
     CGS_ASSERT_AT(lpTriggerInputBuffer_PreScene != 0, "lpTriggerInputBuffer_PreScene", __FILE__, 50);       // :50
     CGS_ASSERT_AT(lpTrafficOutputBuffer_PreScene != 0, "lpTrafficOutputBuffer_PreScene", __FILE__, 51);     // :51
 
@@ -88,4 +79,3 @@ void BridgeTrafficToTrigger_PreScene(
                 lpTrafficOutputBuffer_PreScene->GetTriggerManagementInputInterface()));
 }
 
-}

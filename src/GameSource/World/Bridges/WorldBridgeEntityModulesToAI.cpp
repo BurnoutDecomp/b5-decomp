@@ -1,4 +1,4 @@
-#include "GameSource/World/Bridges/WorldBridgeEntityModulesToAI.h"
+#include "GameSource/World/BrnWorldModule.h"   // WorldModule: the bridges are its members
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT
 
@@ -9,16 +9,11 @@
 // X360 tail returns the forwarded call's result as a register artifact -- the
 // logical return type is void.
 
-namespace WorldModule
-{
 // @ 0x827A4FA0
-void BridgeRaceCarModuleToAIModule_PreScene(
-    void* lpWorldModule,
+void WorldModule::BridgeRaceCarModuleToAIModule_PreScene(
     BrnAI::AIModuleIO::InputBuffer* lpAIInputBuffer,
     const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PreScene* lpRaceCarOutputBuffer_PreScene)
 {
-    (void)lpWorldModule;
-
     CGS_ASSERT_AT(lpAIInputBuffer != 0, "lpAIInputBuffer", __FILE__, 40);                                   // :40
     CGS_ASSERT_AT(lpRaceCarOutputBuffer_PreScene != 0, "lpRaceCarOutputBuffer_PreScene", __FILE__, 41);     // :41
 
@@ -45,17 +40,13 @@ void BridgeRaceCarModuleToAIModule_PreScene(
 // this file -- that is what identifies 0x827AD688 as belonging here rather than to the
 // prop/AI bridge TU that carries its PrePhysics sibling.
 // =================================================================================================
-void BridgeRaceCarModuleToAIModule_PostScene(
-    void* lpWorldModule,
+void WorldModule::BridgeRaceCarModuleToAIModule_PostScene(
     BrnAI::AIModuleIO::InputBuffer* lpAIInputBuffer,
     const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PostScene* lpRaceCarOutputBuffer_PostScene)
 {
-    (void)lpWorldModule;
-
     CGS_ASSERT_AT(lpAIInputBuffer != 0, "lpAIInputBuffer", __FILE__, 60);                                    // :60
     CGS_ASSERT_AT(lpRaceCarOutputBuffer_PostScene != 0, "lpRaceCarOutputBuffer_PostScene", __FILE__, 61);    // :61
 
     lpAIInputBuffer->AppendAIModuleRequestInterface(
         lpRaceCarOutputBuffer_PostScene->GetAIModuleRequestInterface());
-}
 }

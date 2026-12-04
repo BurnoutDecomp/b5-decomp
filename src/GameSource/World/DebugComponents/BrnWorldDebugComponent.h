@@ -4,6 +4,7 @@
 #include "GameShared/GameClasses/Development/DebugSystem/Core/CgsDebugComponent.h"
 
 namespace BrnWorldIO { struct DebugController; }
+struct WorldModule;   // global scope, DWARF BrnWorldModule.h:124
 
 namespace CgsDev
 {
@@ -13,8 +14,6 @@ namespace CgsDev
 
 namespace BrnWorld
 {
-    class WorldModule;
-
     // Paradise's world-module development panel: graphics/ShaderLOD controls,
     // collision-world requests, the AI-player switch and the vehicle cannon HUD.
     // Declaration shape and member order are from the DecFIGS DWARF; behaviour is

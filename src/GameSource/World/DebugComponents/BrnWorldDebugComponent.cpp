@@ -209,7 +209,7 @@ void WorldDebugComponent::DrawVehicleGun(CgsDev::Debug3DImmediateRender* lpDispl
 
 void WorldDebugComponent::DrawTarget(CgsDev::Debug3DImmediateRender* lpDisplay) const
 {
-    const BrnDirector::Camera::Camera* lpCamera = mpWorldModule->GetLastCameraInput();
+    const BrnDirector::Camera::Camera* lpCamera = &mpWorldModule->mLastCameraInput;
     lpDisplay->DrawHollowSphere(lpCamera->GetPosition() + lpCamera->GetDirection(),
                                 0.01f, rw::RGBA(255, 255, 255, 255));
 }
@@ -242,7 +242,7 @@ void WorldDebugComponent::DrawActiveMessage(CgsDev::Debug2DImmediateRender* lpDi
 void WorldDebugComponent::PrimeGun()
 {
     mbVehicleGunIsPrimed = true;
-    const BrnDirector::Camera::Camera* lpCamera = mpWorldModule->GetLastCameraInput();
+    const BrnDirector::Camera::Camera* lpCamera = &mpWorldModule->mLastCameraInput;
     mVehiclePosition = lpCamera->GetPosition();
     mVehicleDirection = lpCamera->GetDirection();
 }

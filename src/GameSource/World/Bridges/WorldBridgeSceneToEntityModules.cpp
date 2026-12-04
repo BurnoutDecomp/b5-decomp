@@ -1,4 +1,4 @@
-#include "GameSource/World/Bridges/WorldBridgeSceneToEntityModules.h"
+#include "GameSource/World/BrnWorldModule.h"   // WorldModule: the bridges are its members
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"   // gpDebugPrint  ([DIAG] only)
@@ -16,16 +16,11 @@
 //
 // BridgeSceneContactsToPropModule_PrePhysics, also declared in this TU's header, is bodied in
 // WorldBridgePropModule.cpp.
-namespace WorldModule
-{
 // @ 0x827ABAC8
-void BridgeSceneQueryResultsToRaceCarModule_PrePhysics(
-    void* lpWorldModule,
+void WorldModule::BridgeSceneQueryResultsToRaceCarModule_PrePhysics(
     BrnWorld::RaceCarEntityModuleIO::InputBuffer_PrePhysics* lpRaceCarInputBuffer_PrePhysics,
     const CgsSceneManager::SceneManagerIO::OutputBuffer* lpSceneModuleOutputBuffer)
 {
-    (void)lpWorldModule;
-
     CGS_ASSERT_AT(lpRaceCarInputBuffer_PrePhysics != 0, "lpRaceCarInputBuffer_PrePhysics != NULL", __FILE__, 98);   // :98
     CGS_ASSERT_AT(lpSceneModuleOutputBuffer != 0, "lpSceneModuleOutputBuffer != NULL", __FILE__, 99);               // :99
 
@@ -98,13 +93,10 @@ void BridgeSceneQueryResultsToRaceCarModule_PrePhysics(
 // and only the producer half.
 // It is OFF the smashed-prop motion path (that runs through WorldBridgePropModule.cpp).
 // =================================================================================================
-void BridgeSceneContactsToRaceCarModule_PrePhysics(
-    void* lpWorldModule,
+void WorldModule::BridgeSceneContactsToRaceCarModule_PrePhysics(
     BrnWorld::RaceCarEntityModuleIO::InputBuffer_PrePhysics* lpRaceCarInputBuffer_PrePhysics,
     const CgsSceneManager::SceneManagerIO::OutputBuffer* lpSceneModuleOutputBuffer)
 {
-    (void)lpWorldModule;   // X360 r3 -- overwritten at 0x827ABC40 and never read
-
     CGS_ASSERT_AT(lpRaceCarInputBuffer_PrePhysics != 0, "lpRaceCarInputBuffer_PrePhysics != NULL", __FILE__, 171); // :171
     CGS_ASSERT_AT(lpSceneModuleOutputBuffer != 0, "lpSceneModuleOutputBuffer != NULL", __FILE__, 172);             // :172
 
@@ -162,13 +154,10 @@ void BridgeSceneContactsToRaceCarModule_PrePhysics(
 // the same EventQueue instantiation as of this same wave, which is exactly what unparked it. The
 // two legs now behave identically.)
 // =================================================================================================
-void BridgeSceneContactsToTrafficModule_PrePhysics(
-    void* lpWorldModule,
+void WorldModule::BridgeSceneContactsToTrafficModule_PrePhysics(
     BrnTraffic::BrnTrafficIO::InputBuffer_PrePhysics* lpTrafficInputBuffer_PrePhysics,
     const CgsSceneManager::SceneManagerIO::OutputBuffer* lpSceneContactsFromWorld)
 {
-    (void)lpWorldModule;   // X360 r3 -- never read (not even copied out of the register)
-
     // Source getter, then destination setter, per leg -- the console's own order. Both getters
     // are lock tripwires, so the order is behaviour, not style.
     lpTrafficInputBuffer_PrePhysics->SetPotentialContactQueue(
@@ -176,5 +165,4 @@ void BridgeSceneContactsToTrafficModule_PrePhysics(
 
     lpTrafficInputBuffer_PrePhysics->SetOverlapPairsQueue(
         lpSceneContactsFromWorld->GetOverlapPairsQueue());         // @0x8279C140 -> @0x827A9E98
-}
 }

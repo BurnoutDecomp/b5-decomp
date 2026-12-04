@@ -1,6 +1,5 @@
-#include "GameSource/World/Bridges/WorldBridgeInputToEntityModules.h"
 
-#include "GameSource/World/BrnWorldModule.h"                                          // BrnWorld::WorldModule (GetLastCameraInput)
+#include "GameSource/World/BrnWorldModule.h"   // WorldModule (the bridges are its members)
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleDriverInputInterface.h" // Vehicle::VehicleDriverInputInterface::Append
 #include "GameShared/GameClasses/System/Timer/CgsTimerStatusInterface.h"               // CgsSystem::TimerStatusInterface
 
@@ -46,14 +45,10 @@
 // side-effect-free apart from their own lock asserts.
 // ============================================================================
 
-namespace WorldModule
-{
-
 // @ 0x827AB830 -- stage the world module's physics-facing input: merge the frame's
 // vehicle-driver and vehicle request/event interfaces into the physics input buffer, copy the
 // timer status across, and publish the module's last director camera.
-void BridgeInputToPhysicsModule(
-        void* lpWorldModule,
+void WorldModule::BridgeInputToPhysicsModule(
         BrnPhysics::PhysicsModuleIO::InputBuffer* lpPhysicsModuleInputBuffer,
         const BrnWorldIO::UpdateInputBuffer* lpWorldInput)
 {
@@ -79,10 +74,8 @@ void BridgeInputToPhysicsModule(
 
     // The console's `this + 0x5E1CC0`, by name. SetCameraInput copies the 0x160-byte camera
     // extent, which is the head of the 0x170-byte camera type -- the console does the same.
-    const BrnWorld::WorldModule* lpModule = static_cast<const BrnWorld::WorldModule*>(lpWorldModule);
     lpPhysicsModuleInputBuffer->SetCameraInput(
         reinterpret_cast<const BrnPhysics::PhysicsModuleIO::InputBuffer::CameraStorage*>(
-            lpModule->GetLastCameraInput()));
+            &mLastCameraInput));
 }
 
-}

@@ -1,4 +1,4 @@
-#include "GameSource/World/Bridges/WorldBridgeEntityModulesToCrash.h"
+#include "GameSource/World/BrnWorldModule.h"   // WorldModule: the bridges are its members
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT
 
@@ -9,20 +9,14 @@
 // X360 tail returns the forwarded call's result as a register artifact -- the
 // logical return type is void.
 
-namespace WorldModule
-{
 // @ 0x827A5060
-void BridgeEntityModulesToCrashModule_PreScene(
-    void* lpWorldModule,
+void WorldModule::BridgeEntityModulesToCrashModule_PreScene(
     BrnWorld::CrashIO::InputBuffer_PreScene* lpCrashInputBuffer_PreScene,
     const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PreScene* lpRaceCarOutputBuffer_PreScene)
 {
-    (void)lpWorldModule;
-
     CGS_ASSERT_AT(lpCrashInputBuffer_PreScene != 0, "lpCrashInputBuffer_PreScene", __FILE__, 37);           // :37
     CGS_ASSERT_AT(lpRaceCarOutputBuffer_PreScene != 0, "lpRaceCarOutputBuffer_PreScene", __FILE__, 38);     // :38
 
     lpCrashInputBuffer_PreScene->SetActiveRaceCarInterface(
         lpRaceCarOutputBuffer_PreScene->GetActiveRaceCarOutputInterface());
-}
 }

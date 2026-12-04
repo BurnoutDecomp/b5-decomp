@@ -53,11 +53,7 @@
 // its own legs (see its :278 FLAG). Marked [FLAG] in that function.
 // ============================================================================
 
-#include "GameSource/World/Bridges/WorldBridgePhysicsToEntityModules.h"        // BridgePhysicsModuleToPropModule_PostPhysics
-#include "GameSource/World/Bridges/WorldBridgeSceneToEntityModules.h"          // BridgeSceneContactsToPropModule_PrePhysics
-#include "GameSource/World/Bridges/WorldBridgeCrashToEntityModules.h"          // BridgeCrashModuleToPropModule_PostScene
-#include "GameSource/World/Bridges/WorldBridgeEntityModulesToEntityModules.h"  // BridgePropModuleToTrafficModule_PrePhysics
-#include "GameSource/World/Bridges/WorldBridgeAIToEntityModules.h"             // BridgeAIToEntityModules_PrePhysics
+#include "GameSource/World/BrnWorldModule.h"   // WorldModule: the bridges are its members
 
 #include "GameSource/Physics/PropManager/SharedIO/BrnPropOutputInterface.h"       // Props::PropOutputInterface (leg 1's source seat)
 #include "GameSource/World/EntityModules/PropEntityModule/SharedIO/BrnPropToTrafficInterface.h" // PropEntityIO::PropToTrafficInterface (the traffic bridge's payload)
@@ -65,9 +61,6 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"           // CGS_ASSERT
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"   // CgsDev::Log::gpDebugPrint
 #include <stdlib.h>                                          // getenv ([DIAG] BRN_PROP_DIAG, host only)
-
-namespace WorldModule
-{
 
 // ----------------------------------------------------------------------------
 // Never called. Pins the structural facts the LIVE legs below rely on that the
@@ -191,13 +184,10 @@ static void _AssertLayout()
 //    (BrnPhysicsModuleIO.h + BrnPhysicsModuleIO_OutputBuffer.cpp; declaration + body only, no
 //    layout and no existing signature touched).
 // =================================================================================================
-void BridgePhysicsModuleToPropModule_PostPhysics(
-    void* lpWorldModule,
+void WorldModule::BridgePhysicsModuleToPropModule_PostPhysics(
     BrnWorld::PropEntityIO::InputBuffer_PostPhysics* lpPropInputBuffer_PostPhysics,
     const BrnPhysics::PhysicsModuleIO::OutputBuffer* lpPhysicsModuleOutputBuffer)
 {
-    (void)lpWorldModule;   // X360 r3 -- overwritten at 0x827AB9FC, never read
-
     CGS_ASSERT_AT(lpPropInputBuffer_PostPhysics != 0, "lpPropInputBuffer_PostPhysics != NULL", __FILE__, 102);  // :102
     CGS_ASSERT_AT(lpPhysicsModuleOutputBuffer != 0, "lpPhysicsModuleOutputBuffer != NULL", __FILE__, 103);      // :103
 
@@ -272,13 +262,10 @@ void BridgePhysicsModuleToPropModule_PostPhysics(
 //    The assert string is ground truth for the original identifier; the declaration is not
 //    edited by this TU, so the definition below uses the console's name.
 // =================================================================================================
-void BridgeSceneContactsToPropModule_PrePhysics(
-    void* lpWorldModule,
+void WorldModule::BridgeSceneContactsToPropModule_PrePhysics(
     BrnWorld::PropEntityIO::InputBuffer_PrePhysics* lpPropInputBuffer_PrePhysics,
     const CgsSceneManager::SceneManagerIO::OutputBuffer* lpSceneModuleOutputBuffer)
 {
-    (void)lpWorldModule;   // X360 r3 -- overwritten at 0x827ABD14, never read
-
     CGS_ASSERT_AT(lpPropInputBuffer_PrePhysics != 0, "lpPropInputBuffer_PrePhysics != NULL", __FILE__, 209);  // :209
     CGS_ASSERT_AT(lpSceneModuleOutputBuffer != 0, "lpSceneModuleOutputBuffer != NULL", __FILE__, 210);        // :210
 
@@ -325,13 +312,10 @@ void BridgeSceneContactsToPropModule_PrePhysics(
 // The declaration in WorldBridgeCrashToEntityModules.h (CrashModuleIO::OutputBuffer_PostScene)
 // is the correct one and is NOT changed here. Recorded because the raw symbol is misleading.
 // =================================================================================================
-void BridgeCrashModuleToPropModule_PostScene(
-    void* lpWorldModule,
+void WorldModule::BridgeCrashModuleToPropModule_PostScene(
     BrnWorld::PropEntityIO::InputBuffer_PostScene* lpPropInputBuffer_PostScene,
     const BrnWorld::CrashIO::OutputBuffer_PreScene* lpCrashOutputBuffer)
 {
-    (void)lpWorldModule;   // X360 r3 -- overwritten at 0x827AAD88, never read
-
     // The source type is CrashIO::OutputBuffer_PreScene -- the crash module's ONE
     // output buffer -- and its +0x231D0 RaceCarOutputInterface now names the real
     // EventQueue<RaceCarCrashCompleteEvent,10>. Full derivation in
@@ -407,13 +391,10 @@ void BridgeCrashModuleToPropModule_PostScene(
 //    Clear() + Append(). The DESTINATION is write-locked by the caller
 //    (WorldModule::EntityModulePrePhysicsUpdate), so writing through it is correct.
 // =================================================================================================
-void BridgePropModuleToTrafficModule_PrePhysics(
-    void* lpWorldModule,
+void WorldModule::BridgePropModuleToTrafficModule_PrePhysics(
     BrnTraffic::BrnTrafficIO::InputBuffer_PrePhysics* lpTrafficInputBuffer_PrePhysics,
     const BrnWorld::PropEntityIO::OutputBuffer_PrePhysics* lpPropOutputBuffer_PrePhysics)
 {
-    (void)lpWorldModule;   // X360 r3 -- overwritten at 0x827AEAD4, never read
-
     CGS_ASSERT_AT(lpTrafficInputBuffer_PrePhysics != 0, "lpTrafficInputBuffer_PrePhysics != NULL", __FILE__, 123); // :123
     // Console string verbatim, typo included ("Outbut"): CGS_ASSERT messages are transcribed,
     // not corrected.
@@ -525,14 +506,11 @@ void BridgePropModuleToTrafficModule_PrePhysics(
 // [FLAG] the console's CPU monitor (worldModule + 6167720) is still NOT modelled -- see the
 // note above.
 // =================================================================================================
-void BridgeAIToEntityModules_PrePhysics(
-    void* lpWorldModule,
+void WorldModule::BridgeAIToEntityModules_PrePhysics(
     BrnWorld::RaceCarEntityModuleIO::InputBuffer_PrePhysics* lpRaceCarInputBuffer_PrePhysics,
     BrnWorld::PropEntityIO::InputBuffer_PrePhysics* lpPropInputBuffer_PrePhysics,
     const BrnAI::AIModuleIO::OutputBuffer* lpAIOutputBuffer)
 {
-    (void)lpWorldModule;   // X360 r3 -- the perf-monitor id only; see the [FLAG]
-
     if (lpAIOutputBuffer == 0)
     {
         return;
@@ -554,4 +532,3 @@ void BridgeAIToEntityModules_PrePhysics(
     }
 }
 
-}   // namespace WorldModule

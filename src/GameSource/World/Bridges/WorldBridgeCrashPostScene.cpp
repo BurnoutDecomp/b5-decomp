@@ -69,12 +69,9 @@
 // not add the guards some sibling bridges carry -- these two genuinely have none.
 // =================================================================================================
 
-#include "GameSource/World/Bridges/WorldBridgeCrashToEntityModules.h"
+#include "GameSource/World/BrnWorldModule.h"   // WorldModule: the bridges are its members
 #include "GameSource/World/EntityModules/RaceCarEntityModule/BrnRaceCarEntityModuleIO.h"
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficEntityModuleIO.h"
-
-namespace WorldModule
-{
 
 // =================================================================================================
 // WorldModule::BridgeCrashModuleToRaceCarModule_PostScene  @ 0x827AD5A0  (15 insns)
@@ -96,13 +93,10 @@ namespace WorldModule
 // The destination's `CrashInterface` typedef IS BrnWorld::CrashIO::RaceCarOutputInterface
 // (BrnRaceCarEntityModuleIO.h:474), so the two sides name the same type and no cast is involved.
 // =================================================================================================
-void BridgeCrashModuleToRaceCarModule_PostScene(
-    void* lpWorldModule,
+void WorldModule::BridgeCrashModuleToRaceCarModule_PostScene(
     BrnWorld::RaceCarEntityModuleIO::InputBuffer_PostScene* lpRaceCarInputBuffer_PostScene,
     const BrnWorld::CrashIO::OutputBuffer_PreScene* lpCrashOutputBuffer)
 {
-    (void)lpWorldModule;   // X360 r3 -- overwritten at 0x827AD5B0, never read
-
     lpRaceCarInputBuffer_PostScene->SetCrashInterface(
         lpCrashOutputBuffer->GetRaceCarOutputInterface());
 }
@@ -123,15 +117,11 @@ void BridgeCrashModuleToRaceCarModule_PostScene(
 //   0x827AD604  bl   0x827ACDE8             -- BrnTrafficIO::InputBuffer_PostScene::
 //                                              SetCrashTrafficOutputInterface(...)
 // =================================================================================================
-void BridgeCrashModuleToTrafficModule_PostScene(
-    void* lpWorldModule,
+void WorldModule::BridgeCrashModuleToTrafficModule_PostScene(
     BrnTraffic::BrnTrafficIO::InputBuffer_PostScene* lpTrafficInputBuffer_PostScene,
     const BrnWorld::CrashIO::OutputBuffer_PreScene* lpCrashOutputBuffer)
 {
-    (void)lpWorldModule;   // X360 r3 -- overwritten at 0x827AD5F0, never read
-
     lpTrafficInputBuffer_PostScene->SetCrashTrafficOutputInterface(
         lpCrashOutputBuffer->GetTrafficOutputInterface());
 }
 
-}   // namespace WorldModule

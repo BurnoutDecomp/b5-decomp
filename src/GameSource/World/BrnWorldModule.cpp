@@ -21,22 +21,7 @@
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/AttributeKey.h" // Attrib::StringToKey
 #include "GameShared/GameClasses/System/Resource/CgsResourceIOEvents.h"
 #include "GameShared/GameClasses/SceneManager/SpatialPartitionModule/CgsSpatialPartitionManager.h"
-#include "GameSource/World/Bridges/WorldBridgeEntityModulesToOutput.h"
-#include "GameSource/World/Bridges/WorldBridgeToEntityModules.h"
-#include "GameSource/World/Bridges/WorldBridgeSceneToEntityModules.h"
-#include "GameSource/World/Bridges/WorldBridgeCrashToEntityModules.h"
-#include "GameSource/World/Bridges/WorldBridgeEntityModulesToEntityModules.h"
-#include "GameSource/World/Bridges/WorldBridgeEntityModulesToScene.h"
 // ---- the world-drive (Update @0x827D63E8) bridge families -------------------
-#include "GameSource/World/Bridges/WorldBridgeInputToEntityModules.h"
-#include "GameSource/World/Bridges/WorldBridgeInputToAI.h"
-#include "GameSource/World/Bridges/WorldBridgeEntityModulesToAI.h"
-#include "GameSource/World/Bridges/WorldBridgeEntityModulesToCrash.h"
-#include "GameSource/World/Bridges/WorldBridgeEntityModulesToPhysics.h"
-#include "GameSource/World/Bridges/WorldBridgeAIToEntityModules.h"
-#include "GameSource/World/Bridges/WorldBridgePhysicsToEntityModules.h"
-#include "GameSource/World/Bridges/WorldBridgePhysicsToScene.h"
-#include "GameSource/World/Bridges/WorldBridgeSceneToPhysics.h"
 #include "GameShared/GameClasses/SceneManager/Collision/ContactGenerator/CgsCollisionGenerator.h" // the frame collision generator Update carves
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"
 #include "GameSource/World/BrnWorldModule.h"
@@ -76,8 +61,8 @@ namespace renderengine { extern s32 gDisplayWidth; extern s32 gDisplayHeight; }
 namespace renderengine { extern s32 gEnvironmentMap; }
 
 
-namespace BrnWorld
-{
+using namespace BrnWorld;
+
 
 WorldModule::WorldModule()
 {
@@ -324,6 +309,8 @@ static void ScaleIrradiance( Matrix44& lrIrradiance, f32 lfScale )
 // WorldModule::GenerateDispatchLists (@0x827D1CE8: v174 = the scalar near
 // distance, vspltw lane 0, store to +6175760).
 // ============================================================================
+namespace BrnWorld
+{
 void
 ShaderLodInfo::Construct()
 {
@@ -340,6 +327,7 @@ ShaderLodInfo::Update()
 {
     mShaderLod1NearDistance = mfShaderLod1NearDistance;
 }
+}   // namespace BrnWorld
 
 // ============================================================================
 // Construct  @ 0x827CF540  (DWARF :343 -- Construct(const BrnCpuMonitors&))
@@ -860,8 +848,8 @@ WorldModule::Prepare( CgsModule::IOBufferStack* lpInputBufferStack,
             if ( !mRaceCarEntityModule.Prepare( lpRaceCarOutput, mDistrictMapResourceHandle ) )
             {
                 CgsModule::LockBuffersForIO( lpUpdateOutputBuffer, lpRaceCarOutput );
-                ::WorldModule::BridgeRaceCarResourceRequestsToOutput_Prepare(
-                    this, lpUpdateOutputBuffer, lpRaceCarOutput );
+                BridgeRaceCarResourceRequestsToOutput_Prepare(
+                    lpUpdateOutputBuffer, lpRaceCarOutput );
                 CgsModule::UnlockBuffersForIO( lpUpdateOutputBuffer, lpRaceCarOutput );
                 lpOutputBufferStack->DestroyIOBuffer( &lpRaceCarOutput );
                 return false;
@@ -886,8 +874,8 @@ WorldModule::Prepare( CgsModule::IOBufferStack* lpInputBufferStack,
                 lpOutputBufferStack->CreateIOBuffer( &lpSceneOutput, "Scene" );
 
                 CgsModule::LockBuffersForIO( lpSceneInput, lpTrafficOutput );
-                ::WorldModule::BridgeTrafficModuleToSceneModule_Prepare(
-                    this, lpSceneInput, lpTrafficOutput );
+                BridgeTrafficModuleToSceneModule_Prepare(
+                    lpSceneInput, lpTrafficOutput );
                 CgsModule::UnlockBuffersForIO( lpSceneInput, lpTrafficOutput );
 
                 mSceneModule.UpdateScene( lpInputBufferStack, lpOutputBufferStack,
@@ -897,8 +885,8 @@ WorldModule::Prepare( CgsModule::IOBufferStack* lpInputBufferStack,
                 lpInputBufferStack->DestroyIOBuffer( &lpSceneInput );
 
                 CgsModule::LockBuffersForIO( lpUpdateOutputBuffer, lpTrafficOutput );
-                ::WorldModule::BridgeTrafficResourceRequestsToOutput(
-                    this, lpUpdateOutputBuffer, lpTrafficOutput );
+                BridgeTrafficResourceRequestsToOutput(
+                    lpUpdateOutputBuffer, lpTrafficOutput );
                 CgsModule::UnlockBuffersForIO( lpUpdateOutputBuffer, lpTrafficOutput );
 
                 lpOutputBufferStack->DestroyIOBuffer( &lpTrafficOutput );
@@ -923,8 +911,8 @@ WorldModule::Prepare( CgsModule::IOBufferStack* lpInputBufferStack,
             if ( !mWorldEntityModule.Prepare( lpWorldEntityOutput ) )
             {
                 CgsModule::LockBuffersForIO( lpUpdateOutputBuffer, lpWorldEntityOutput );
-                ::WorldModule::BridgeWorldResourceRequestsToOutput_Prepare(
-                    this, lpUpdateOutputBuffer, lpWorldEntityOutput );
+                BridgeWorldResourceRequestsToOutput_Prepare(
+                    lpUpdateOutputBuffer, lpWorldEntityOutput );
                 CgsModule::UnlockBuffersForIO( lpUpdateOutputBuffer, lpWorldEntityOutput );
 
                 CgsModule::LockBuffersForIO( lpSceneInput, lpWorldEntityOutput );
@@ -981,8 +969,8 @@ WorldModule::Prepare( CgsModule::IOBufferStack* lpInputBufferStack,
             if ( !lbPropPrepared )
             {
                 CgsModule::LockBuffersForIO( lpUpdateOutputBuffer, lpPropOutput );
-                ::WorldModule::BridgePropResourceRequestsToOutput_Prepare(
-                    this, lpUpdateOutputBuffer, lpPropOutput );
+                BridgePropResourceRequestsToOutput_Prepare(
+                    lpUpdateOutputBuffer, lpPropOutput );
                 CgsModule::UnlockBuffersForIO( lpUpdateOutputBuffer, lpPropOutput );
                 lpOutputBufferStack->DestroyIOBuffer( &lpPropOutput );
                 return false;
@@ -995,8 +983,8 @@ WorldModule::Prepare( CgsModule::IOBufferStack* lpInputBufferStack,
                 lpOutputBufferStack->CreateIOBuffer( &lpSceneOutput, "Scene" );
 
                 CgsModule::LockBuffersForIO( lpSceneInput, lpPropOutput );
-                ::WorldModule::BridgePropModuleToSceneModule_Prepare(
-                    this, lpSceneInput, lpPropOutput );
+                BridgePropModuleToSceneModule_Prepare(
+                    lpSceneInput, lpPropOutput );
                 CgsModule::UnlockBuffersForIO( lpSceneInput, lpPropOutput );
 
                 mSceneModule.UpdateScene( lpInputBufferStack, lpOutputBufferStack,
@@ -1011,8 +999,8 @@ WorldModule::Prepare( CgsModule::IOBufferStack* lpInputBufferStack,
                 lpInputBufferStack->CreateIOBuffer( &lpPhysicsInput, "Physics" );
 
                 CgsModule::LockBuffersForIO( lpPhysicsInput, lpPropOutput );
-                ::WorldModule::BridgePropModuleToPhysicsModule_Prepare(
-                    this, lpPhysicsInput, lpPropOutput );
+                BridgePropModuleToPhysicsModule_Prepare(
+                    lpPhysicsInput, lpPropOutput );
                 CgsModule::UnlockBuffersForIO( lpPhysicsInput, lpPropOutput );
 
                 mPhysicsModule.PropPrepareTypes( lpPhysicsInput );
@@ -1047,7 +1035,7 @@ WorldModule::Prepare( CgsModule::IOBufferStack* lpInputBufferStack,
             {
                 lpUpdateOutputBuffer->LockForWrite();
                 lpAIOutput->LockForRead();
-                ::WorldModule::BridgeAIModuleToOutput( this, lpUpdateOutputBuffer, lpAIOutput );
+                BridgeAIModuleToOutput( lpUpdateOutputBuffer, lpAIOutput );
                 lpAIOutput->UnlockForRead();
                 lpUpdateOutputBuffer->UnlockForWrite();
                 lpOutputBufferStack->DestroyIOBuffer( &lpAIOutput );
@@ -1177,8 +1165,8 @@ WorldModule::PrepareWorldCollision( CgsModule::IOBufferStack* lpInputBufferStack
     if ( !lbPrepared )
     {
         CgsModule::LockBuffersForIO( lpOutput, lpWorldEntityOutput );
-        ::WorldModule::BridgeWorldResourceRequestsToOutput_Prepare(
-            this, lpOutput, lpWorldEntityOutput );
+        BridgeWorldResourceRequestsToOutput_Prepare(
+            lpOutput, lpWorldEntityOutput );
         CgsModule::UnlockBuffersForIO( lpOutput, lpWorldEntityOutput );
 
         CgsModule::LockBuffersForIO( lpSceneInput, lpWorldEntityOutput );
@@ -1483,8 +1471,8 @@ WorldModule::HandleGameActions(
 
         CGS_ASSERT( lpPhysicsModuleInputBuffer, "lpInputBuffer" );
         lpPhysicsModuleInputBuffer->LockForWrite();
-        ::WorldModule::BridgeActionsToPhysicsModule(
-            this, lpPhysicsModuleInputBuffer, lpWorldInput );
+        BridgeActionsToPhysicsModule(
+            lpPhysicsModuleInputBuffer, lpWorldInput );
         lpPhysicsModuleInputBuffer->UnlockForWrite();
 
         PerfMonCpu::StopMonitor( miPhysicsBridgesPM );
@@ -1493,8 +1481,8 @@ WorldModule::HandleGameActions(
 
         PerfMonCpu::StartMonitor( mGlobalCpuMonitors.miUT_Traffic_Bridge );
         lpTrafficModuleInputBuffer->LockForWrite();
-        ::WorldModule::BridgeActionsToTrafficModule(
-            this, lpTrafficModuleInputBuffer, lpWorldInput );
+        BridgeActionsToTrafficModule(
+            lpTrafficModuleInputBuffer, lpWorldInput );
         lpTrafficModuleInputBuffer->UnlockForWrite();
         PerfMonCpu::StopMonitor( mGlobalCpuMonitors.miUT_Traffic_Bridge );
     }
@@ -1553,10 +1541,10 @@ WorldModule::EntityModulePrePhysicsUpdate(
 
     CgsModule::LockBuffersForIO( lpRaceCarInputBuffer_PrePhysics,
                                  lpSceneContactsFromWorld, lpTrafficOutputBuffer_PostScene );
-    ::WorldModule::BridgeSceneContactsToRaceCarModule_PrePhysics(
-        this, lpRaceCarInputBuffer_PrePhysics, lpSceneContactsFromWorld );
-    ::WorldModule::BridgeTrafficToRaceCar_PrePhysics(
-        this, lpRaceCarInputBuffer_PrePhysics, lpTrafficOutputBuffer_PostScene );
+    BridgeSceneContactsToRaceCarModule_PrePhysics(
+        lpRaceCarInputBuffer_PrePhysics, lpSceneContactsFromWorld );
+    BridgeTrafficToRaceCar_PrePhysics(
+        lpRaceCarInputBuffer_PrePhysics, lpTrafficOutputBuffer_PostScene );
     CgsModule::UnlockBuffersForIO( lpRaceCarInputBuffer_PrePhysics,
                                    lpSceneContactsFromWorld, lpTrafficOutputBuffer_PostScene );
 
@@ -1575,8 +1563,8 @@ WorldModule::EntityModulePrePhysicsUpdate(
     PerfMonCpu::StartMonitor( miPhysicsPropBridgePM );
 
     CgsModule::LockBuffersForIO( lpPropInputBuffer_PrePhysics, lpSceneContactsFromWorld );
-    ::WorldModule::BridgeSceneContactsToPropModule_PrePhysics(
-        this, lpPropInputBuffer_PrePhysics, lpSceneContactsFromWorld );
+    BridgeSceneContactsToPropModule_PrePhysics(
+        lpPropInputBuffer_PrePhysics, lpSceneContactsFromWorld );
     CgsModule::UnlockBuffersForIO( lpPropInputBuffer_PrePhysics, lpSceneContactsFromWorld );
 
     PerfMonCpu::StopMonitor( miPhysicsPropBridgePM );
@@ -1597,12 +1585,12 @@ WorldModule::EntityModulePrePhysicsUpdate(
 
     CgsModule::LockBuffersForIO( lpTrafficInputBuffer_PrePhysics, lpSceneContactsFromWorld,
                                  lpRaceCarOutputBuffer_PrePhysics, lpPropOutputBuffer_PrePhysics );
-    ::WorldModule::BridgeSceneContactsToTrafficModule_PrePhysics(
-        this, lpTrafficInputBuffer_PrePhysics, lpSceneContactsFromWorld );
-    ::WorldModule::BridgeRaceCarModuleToTrafficModule_PrePhysics(
-        this, lpTrafficInputBuffer_PrePhysics, lpRaceCarOutputBuffer_PrePhysics );
-    ::WorldModule::BridgePropModuleToTrafficModule_PrePhysics(
-        this, lpTrafficInputBuffer_PrePhysics, lpPropOutputBuffer_PrePhysics );
+    BridgeSceneContactsToTrafficModule_PrePhysics(
+        lpTrafficInputBuffer_PrePhysics, lpSceneContactsFromWorld );
+    BridgeRaceCarModuleToTrafficModule_PrePhysics(
+        lpTrafficInputBuffer_PrePhysics, lpRaceCarOutputBuffer_PrePhysics );
+    BridgePropModuleToTrafficModule_PrePhysics(
+        lpTrafficInputBuffer_PrePhysics, lpPropOutputBuffer_PrePhysics );
     CgsModule::UnlockBuffersForIO( lpTrafficInputBuffer_PrePhysics, lpSceneContactsFromWorld,
                                    lpRaceCarOutputBuffer_PrePhysics, lpPropOutputBuffer_PrePhysics );
 
@@ -1665,8 +1653,8 @@ WorldModule::EntityModulePostSceneUpdate(
     PerfMonCpu::StartMonitor( mGlobalCpuMonitors.miUT_RaceCar_Bridge );
 
     CgsModule::LockBuffersForIO( lpRaceCarInputBuffer_PostScene, lpCrashOutputBuffer_PostScene );
-    ::WorldModule::BridgeCrashModuleToRaceCarModule_PostScene(
-        this, lpRaceCarInputBuffer_PostScene, lpCrashOutputBuffer_PostScene );
+    BridgeCrashModuleToRaceCarModule_PostScene(
+        lpRaceCarInputBuffer_PostScene, lpCrashOutputBuffer_PostScene );
     lpRaceCarInputBuffer_PostScene->SetTrafficToRaceCarInterface_PreScene(
         lpTrafficToRaceCarInterface_PreScene );
     CgsModule::UnlockBuffersForIO( lpRaceCarInputBuffer_PostScene, lpCrashOutputBuffer_PostScene );
@@ -1686,8 +1674,8 @@ WorldModule::EntityModulePostSceneUpdate(
 
         PerfMonCpu::StartMonitor( mGlobalCpuMonitors.miUT_RaceCar_Bridge );
         CgsModule::LockBuffersForIO( lpQueryInput, lpRaceCarOutputBuffer_PostScene );
-        ::WorldModule::BridgeRaceCarModuleToSceneModule_PostScene(
-            this, lpQueryInput, lpRaceCarOutputBuffer_PostScene );
+        BridgeRaceCarModuleToSceneModule_PostScene(
+            lpQueryInput, lpRaceCarOutputBuffer_PostScene );
         CgsModule::UnlockBuffersForIO( lpQueryInput, lpRaceCarOutputBuffer_PostScene );
         PerfMonCpu::StopMonitor( mGlobalCpuMonitors.miUT_RaceCar_Bridge );
 
@@ -1698,8 +1686,8 @@ WorldModule::EntityModulePostSceneUpdate(
 
         PerfMonCpu::StartMonitor( mGlobalCpuMonitors.miUT_RaceCar_Bridge );
         CgsModule::LockBuffersForIO( lpRaceCarInputBuffer_PrePhysics, lpQueryOutput );
-        ::WorldModule::BridgeSceneQueryResultsToRaceCarModule_PrePhysics(
-            this, lpRaceCarInputBuffer_PrePhysics, lpQueryOutput );
+        BridgeSceneQueryResultsToRaceCarModule_PrePhysics(
+            lpRaceCarInputBuffer_PrePhysics, lpQueryOutput );
         CgsModule::UnlockBuffersForIO( lpRaceCarInputBuffer_PrePhysics, lpQueryOutput );
         PerfMonCpu::StopMonitor( mGlobalCpuMonitors.miUT_RaceCar_Bridge );
 
@@ -1716,10 +1704,10 @@ WorldModule::EntityModulePostSceneUpdate(
 
     CgsModule::LockBuffersForIO( lpTrafficInputBuffer_PostScene, lpCrashOutputBuffer_PostScene,
                                  lpRaceCarOutputBuffer_PostScene );
-    ::WorldModule::BridgeCrashModuleToTrafficModule_PostScene(
-        this, lpTrafficInputBuffer_PostScene, lpCrashOutputBuffer_PostScene );
-    ::WorldModule::BridgeRaceCarModuleToTrafficModule_PostScene(
-        this, lpTrafficInputBuffer_PostScene, lpRaceCarOutputBuffer_PostScene );
+    BridgeCrashModuleToTrafficModule_PostScene(
+        lpTrafficInputBuffer_PostScene, lpCrashOutputBuffer_PostScene );
+    BridgeRaceCarModuleToTrafficModule_PostScene(
+        lpTrafficInputBuffer_PostScene, lpRaceCarOutputBuffer_PostScene );
     CgsModule::UnlockBuffersForIO( lpTrafficInputBuffer_PostScene, lpCrashOutputBuffer_PostScene,
                                    lpRaceCarOutputBuffer_PostScene );
 
@@ -1739,8 +1727,8 @@ WorldModule::EntityModulePostSceneUpdate(
 
         PerfMonCpu::StartMonitor( mGlobalCpuMonitors.miUT_Traffic_Bridge );
         CgsModule::LockBuffersForIO( lpQueryInput, lpTrafficOutputBuffer_PostScene );
-        ::WorldModule::BridgeTrafficModuleToSceneModule_PostScene(
-            this, lpQueryInput, lpTrafficOutputBuffer_PostScene );
+        BridgeTrafficModuleToSceneModule_PostScene(
+            lpQueryInput, lpTrafficOutputBuffer_PostScene );
         CgsModule::UnlockBuffersForIO( lpQueryInput, lpTrafficOutputBuffer_PostScene );
         PerfMonCpu::StopMonitor( mGlobalCpuMonitors.miUT_Traffic_Bridge );
 
@@ -1754,8 +1742,8 @@ WorldModule::EntityModulePostSceneUpdate(
         // (the traffic variant also writes the post-physics input buffer)
         CGS_ASSERT( lpTrafficInputBuffer_PostPhysics, "lpInputBuffer" );
         lpTrafficInputBuffer_PostPhysics->LockForWrite();
-        ::WorldModule::BridgeSceneQueryResultsToTrafficModule_PrePhysics(
-            this, lpTrafficInputBuffer_PrePhysics, lpTrafficInputBuffer_PostPhysics, lpQueryOutput );
+        BridgeSceneQueryResultsToTrafficModule_PrePhysics(
+            lpTrafficInputBuffer_PrePhysics, lpTrafficInputBuffer_PostPhysics, lpQueryOutput );
         lpTrafficInputBuffer_PostPhysics->UnlockForWrite();
         CgsModule::UnlockBuffersForIO( lpTrafficInputBuffer_PrePhysics, lpQueryOutput );
         PerfMonCpu::StopMonitor( mGlobalCpuMonitors.miUT_Traffic_Bridge );
@@ -1773,8 +1761,8 @@ WorldModule::EntityModulePostSceneUpdate(
     PerfMonCpu::StartMonitor( miPhysicsPropPostScenePM );
 
     CgsModule::LockBuffersForIO( lpPropInputBuffer_PostScene, lpCrashOutputBuffer_PostScene );
-    ::WorldModule::BridgeCrashModuleToPropModule_PostScene(
-        this, lpPropInputBuffer_PostScene, lpCrashOutputBuffer_PostScene );
+    BridgeCrashModuleToPropModule_PostScene(
+        lpPropInputBuffer_PostScene, lpCrashOutputBuffer_PostScene );
     CgsModule::UnlockBuffersForIO( lpPropInputBuffer_PostScene, lpCrashOutputBuffer_PostScene );
 
     mPropEntityModule.PostSceneUpdate( lpInputBufferStack, lpOutputBufferStack,
@@ -1804,8 +1792,8 @@ WorldModule::EntityModulePostSceneUpdate(
             lpOutputBufferStack->CreateIOBuffer( &lpQueryOutput, "Scene" );
 
             CgsModule::LockBuffersForIO( lpQueryInput, lpTriggerOutput );
-            ::WorldModule::BridgeTriggerModuleToSceneModule_PostScene(
-                this, lpQueryInput, lpTriggerOutput );
+            BridgeTriggerModuleToSceneModule_PostScene(
+                lpQueryInput, lpTriggerOutput );
             CgsModule::UnlockBuffersForIO( lpQueryInput, lpTriggerOutput );
 
             PerfMonCpu::StartMonitor( miSceneManagerQueryPM );
@@ -1814,8 +1802,8 @@ WorldModule::EntityModulePostSceneUpdate(
             PerfMonCpu::StopMonitor( miSceneManagerQueryPM );
 
             CgsModule::LockBuffersForIO( lpTriggerInputBuffer_PrePhysics, lpQueryOutput );
-            ::WorldModule::BridgeSceneQueryResultsToTriggerModule_PrePhysics(
-                this, lpTriggerInputBuffer_PrePhysics, lpQueryOutput );
+            BridgeSceneQueryResultsToTriggerModule_PrePhysics(
+                lpTriggerInputBuffer_PrePhysics, lpQueryOutput );
             CgsModule::UnlockBuffersForIO( lpTriggerInputBuffer_PrePhysics, lpQueryOutput );
 
             lpOutputBufferStack->DestroyIOBuffer( &lpQueryOutput );
@@ -1882,8 +1870,8 @@ WorldModule::EntityModulePreSceneUpdate(
     CgsModule::LockBuffersForIO( lpTrafficInputBuffer_PreScene, lpRaceCarOutputBuffer_PreScene );
     lpTrafficInputBuffer_PostScene->LockForWrite();
     lpTrafficInputBuffer_PostPhysics->LockForWrite();
-    ::WorldModule::BridgeRaceCarModuleToTrafficModule_PreScene(
-        this, lpTrafficInputBuffer_PreScene, lpTrafficInputBuffer_PostScene,
+    BridgeRaceCarModuleToTrafficModule_PreScene(
+        lpTrafficInputBuffer_PreScene, lpTrafficInputBuffer_PostScene,
         lpTrafficInputBuffer_PostPhysics, lpRaceCarOutputBuffer_PreScene );
     lpTrafficInputBuffer_PostPhysics->UnlockForWrite();
     lpTrafficInputBuffer_PostScene->UnlockForWrite();
@@ -1927,13 +1915,13 @@ WorldModule::EntityModulePreSceneUpdate(
     PerfMonCpu::StartMonitor( miPhysicsPropBridgePM );
 
     CgsModule::LockBuffersForIO( lpPropInputBuffer_PreScene, lpRaceCarOutputBuffer_PreScene );
-    ::WorldModule::BridgeRaceCarModuleToPropModule_PreScene(
-        this, lpPropInputBuffer_PreScene, lpRaceCarOutputBuffer_PreScene, lUpdateSet );
+    BridgeRaceCarModuleToPropModule_PreScene(
+        lpPropInputBuffer_PreScene, lpRaceCarOutputBuffer_PreScene, lUpdateSet );
     CgsModule::UnlockBuffersForIO( lpPropInputBuffer_PreScene, lpRaceCarOutputBuffer_PreScene );
 
     CgsModule::LockBuffersForIO( lpPropInputBuffer_PreScene, lpWorldOutputBuffer_PreScene );
-    ::WorldModule::BridgeWorldModuleToPropModule_PreScene(
-        this, lpPropInputBuffer_PreScene, lpWorldOutputBuffer_PreScene );
+    BridgeWorldModuleToPropModule_PreScene(
+        lpPropInputBuffer_PreScene, lpWorldOutputBuffer_PreScene );
     CgsModule::UnlockBuffersForIO( lpPropInputBuffer_PreScene, lpWorldOutputBuffer_PreScene );
 
     PerfMonCpu::StopMonitor( miPhysicsPropBridgePM );
@@ -1953,8 +1941,8 @@ WorldModule::EntityModulePreSceneUpdate(
     PerfMonCpu::StartMonitor( mGlobalCpuMonitors.miUT_Triggers );
 
     CgsModule::LockBuffersForIO( lpTriggerInputBuffer_PreScene, lpTrafficOutputBuffer_PreScene );
-    ::WorldModule::BridgeTrafficToTrigger_PreScene(
-        this, lpTriggerInputBuffer_PreScene, lpTrafficOutputBuffer_PreScene );
+    BridgeTrafficToTrigger_PreScene(
+        lpTriggerInputBuffer_PreScene, lpTrafficOutputBuffer_PreScene );
     CgsModule::UnlockBuffersForIO( lpTriggerInputBuffer_PreScene, lpTrafficOutputBuffer_PreScene );
 
     // X360 (*(vtbl(mTriggerEntityModule) + 64)) -- devirtualised.
@@ -2000,8 +1988,8 @@ WorldModule::EntityModulePostPhysicsUpdate(
     PerfMonCpu::StartMonitor( mGlobalCpuMonitors.miUT_RaceCar_Bridge );
 
     CgsModule::LockBuffersForIO( lpRaceCarInputBuffer_PostPhysics, lpPhysicsModuleOutputBuffer );
-    ::WorldModule::BridgePhysicsModuleToRaceCarModule_PostPhysics(
-        this, lpRaceCarInputBuffer_PostPhysics, lpPhysicsModuleOutputBuffer );
+    BridgePhysicsModuleToRaceCarModule_PostPhysics(
+        lpRaceCarInputBuffer_PostPhysics, lpPhysicsModuleOutputBuffer );
     CgsModule::UnlockBuffersForIO( lpRaceCarInputBuffer_PostPhysics, lpPhysicsModuleOutputBuffer );
 
     PerfMonCpu::StopMonitor( mGlobalCpuMonitors.miUT_RaceCar_Bridge );
@@ -2017,8 +2005,8 @@ WorldModule::EntityModulePostPhysicsUpdate(
     PerfMonCpu::StartMonitor( mGlobalCpuMonitors.miUT_Traffic_Bridge );
 
     CgsModule::LockBuffersForIO( lpTrafficInputBuffer_PostPhysics, lpPhysicsModuleOutputBuffer );
-    ::WorldModule::BridgePhysicsModuleToTrafficModule_PostPhysics(
-        this, lpTrafficInputBuffer_PostPhysics, lpPhysicsModuleOutputBuffer );
+    BridgePhysicsModuleToTrafficModule_PostPhysics(
+        lpTrafficInputBuffer_PostPhysics, lpPhysicsModuleOutputBuffer );
     CgsModule::UnlockBuffersForIO( lpTrafficInputBuffer_PostPhysics, lpPhysicsModuleOutputBuffer );
 
     PerfMonCpu::StopMonitor( mGlobalCpuMonitors.miUT_Traffic_Bridge );
@@ -2036,8 +2024,8 @@ WorldModule::EntityModulePostPhysicsUpdate(
     PerfMonCpu::StartMonitor( miPhysicsPropBridgePM );
 
     CgsModule::LockBuffersForIO( lpPropInputBuffer_PostPhysics, lpPhysicsModuleOutputBuffer );
-    ::WorldModule::BridgePhysicsModuleToPropModule_PostPhysics(
-        this, lpPropInputBuffer_PostPhysics, lpPhysicsModuleOutputBuffer );
+    BridgePhysicsModuleToPropModule_PostPhysics(
+        lpPropInputBuffer_PostPhysics, lpPhysicsModuleOutputBuffer );
     CgsModule::UnlockBuffersForIO( lpPropInputBuffer_PostPhysics, lpPhysicsModuleOutputBuffer );
 
     PerfMonCpu::StopMonitor( miPhysicsPropBridgePM );
@@ -2064,10 +2052,10 @@ WorldModule::EntityModulePostPhysicsUpdate(
 
     CgsModule::LockBuffersForIO( lpCrashInputBuffer_PostPhysics, lpPhysicsModuleOutputBuffer,
                                  lpTrafficOutputBuffer_PostPhysics );
-    ::WorldModule::BridgePhysicsModuleToCrashModule_PostPhysics(
-        this, lpCrashInputBuffer_PostPhysics, lpPhysicsModuleOutputBuffer );
-    ::WorldModule::BridgeTrafficToCrashModule_PostPhysics(
-        this, lpCrashInputBuffer_PostPhysics, lpTrafficOutputBuffer_PostPhysics );
+    BridgePhysicsModuleToCrashModule_PostPhysics(
+        lpCrashInputBuffer_PostPhysics, lpPhysicsModuleOutputBuffer );
+    BridgeTrafficToCrashModule_PostPhysics(
+        lpCrashInputBuffer_PostPhysics, lpTrafficOutputBuffer_PostPhysics );
     CgsModule::UnlockBuffersForIO( lpCrashInputBuffer_PostPhysics, lpPhysicsModuleOutputBuffer,
                                    lpTrafficOutputBuffer_PostPhysics );
 
@@ -2303,12 +2291,12 @@ WorldModule::Update( BrnUpdateSet lUpdateSet,
     // ---- input bridges ------------------------------------------------------
     CGS_ASSERT( lpPhysicsInput != 0, "lpInputBuffer" );   // X360 CgsModuleUtils.h:238
     lpPhysicsInput->LockForWrite();
-    ::WorldModule::BridgeInputToPhysicsModule( this, lpPhysicsInput, lpUpdateInputBuffer );
+    BridgeInputToPhysicsModule( lpPhysicsInput, lpUpdateInputBuffer );
     lpPhysicsInput->UnlockForWrite();
 
     CGS_ASSERT( lpCrashInput_PreScene != 0, "lpInputBuffer" );
     lpCrashInput_PreScene->LockForWrite();
-    ::WorldModule::BridgeInputToCrashModule( this, lpCrashInput_PreScene, lpUpdateInputBuffer );
+    BridgeInputToCrashModule( lpCrashInput_PreScene, lpUpdateInputBuffer );
     lpCrashInput_PreScene->UnlockForWrite();
 
     HandleGameActions( lpPhysicsInput, lpTrafficInput_PostPhysics, 0, 0, lpUpdateInputBuffer );
@@ -2326,7 +2314,7 @@ WorldModule::Update( BrnUpdateSet lUpdateSet,
     PerfMonCpu::StartMonitor( mGlobalCpuMonitors.miUT_RaceCar_Bridge );
     CGS_ASSERT( lpRaceCarInput_PreScene != 0, "lpInputBuffer" );
     lpRaceCarInput_PreScene->LockForWrite();
-    ::WorldModule::BridgeActionsToRaceCarModule( this, lpRaceCarInput_PreScene,
+    BridgeActionsToRaceCarModule( lpRaceCarInput_PreScene,
                                                  lpUpdateInputBuffer );
     lpRaceCarInput_PreScene->UnlockForWrite();
     PerfMonCpu::StopMonitor( mGlobalCpuMonitors.miUT_RaceCar_Bridge );
@@ -2338,8 +2326,8 @@ WorldModule::Update( BrnUpdateSet lUpdateSet,
     lpTriggerInput_PostScene->LockForWrite();
     lpWorldEntityInput_PreScene->LockForWrite();
     lpPropInput_PreScene->LockForWrite();
-    ::WorldModule::BridgeInputToEntityModules(
-        this, lpTriggerInput_PreScene, lpTriggerInput_PostScene, lpTrafficInput_PreScene,
+    BridgeInputToEntityModules(
+        lpTriggerInput_PreScene, lpTriggerInput_PostScene, lpTrafficInput_PreScene,
         lpRaceCarInput_PreScene, lpRaceCarInput_PrePhysics, lpWorldEntityInput_PreScene,
         lpPropInput_PreScene, lpUpdateInputBuffer );
     lpPropInput_PreScene->UnlockForWrite();
@@ -2367,17 +2355,17 @@ WorldModule::Update( BrnUpdateSet lUpdateSet,
     PerfMonCpu::StartMonitor( mGlobalCpuMonitors.miUT_World );
 
     CgsModule::LockBuffersForIO( lpUpdateOutputBuffer, lpPropOutput_PreScene );
-    ::WorldModule::BridgePropToOutput_PreScene( this, lpUpdateOutputBuffer,
+    BridgePropToOutput_PreScene( lpUpdateOutputBuffer,
                                                 lpPropOutput_PreScene );
     CgsModule::UnlockBuffersForIO( lpUpdateOutputBuffer, lpPropOutput_PreScene );
 
     CgsModule::LockBuffersForIO( lpUpdateOutputBuffer, lpWorldEntityOutput_PreScene,
                                  lpRaceCarOutput_PreScene );
-    ::WorldModule::BridgeWorldEntityInfoToOutput( this, lpUpdateOutputBuffer,
+    BridgeWorldEntityInfoToOutput( lpUpdateOutputBuffer,
                                                   lpWorldEntityOutput_PreScene );
-    ::WorldModule::BridgeRaceCarEntityInfoToOutput_PreScene( this, lpUpdateOutputBuffer,
+    BridgeRaceCarEntityInfoToOutput_PreScene( lpUpdateOutputBuffer,
                                                              lpRaceCarOutput_PreScene );
-    ::WorldModule::BridgeTrafficEntityInfoToOutput_PreScene( this, lpUpdateOutputBuffer,
+    BridgeTrafficEntityInfoToOutput_PreScene( lpUpdateOutputBuffer,
                                                              lpTrafficOutput_PreScene );
     CgsModule::UnlockBuffersForIO( lpUpdateOutputBuffer, lpWorldEntityOutput_PreScene,
                                    lpRaceCarOutput_PreScene );
@@ -2417,8 +2405,8 @@ WorldModule::Update( BrnUpdateSet lUpdateSet,
     PerfMonCpu::StartMonitor( miCrashModuleUpdatePM );
 
     CgsModule::LockBuffersForIO( lpCrashInput_PreScene, lpRaceCarOutput_PreScene );
-    ::WorldModule::BridgeEntityModulesToCrashModule_PreScene(
-        this, lpCrashInput_PreScene, lpRaceCarOutput_PreScene );
+    BridgeEntityModulesToCrashModule_PreScene(
+        lpCrashInput_PreScene, lpRaceCarOutput_PreScene );
     CgsModule::UnlockBuffersForIO( lpCrashInput_PreScene, lpRaceCarOutput_PreScene );
 
     mCrashModule.PreSceneUpdate( lpInputBufferStack, lpOutputBufferStack,
@@ -2430,8 +2418,8 @@ WorldModule::Update( BrnUpdateSet lUpdateSet,
     CgsModule::LockBuffersForIO( lpSceneInput_Update, lpTriggerOutput_PreScene,
                                  lpTrafficOutput_PreScene, lpRaceCarOutput_PreScene,
                                  lpPropOutput_PreScene, lpWorldEntityOutput_PreScene );
-    ::WorldModule::BridgeEntityModulesToSceneModule_PreScene(
-        this, lpSceneInput_Update, lpTriggerOutput_PreScene, lpTrafficOutput_PreScene,
+    BridgeEntityModulesToSceneModule_PreScene(
+        lpSceneInput_Update, lpTriggerOutput_PreScene, lpTrafficOutput_PreScene,
         lpRaceCarOutput_PreScene, lpPropOutput_PreScene, lpWorldEntityOutput_PreScene );
     CgsModule::UnlockBuffersForIO( lpSceneInput_Update, lpTriggerOutput_PreScene,
                                    lpTrafficOutput_PreScene, lpRaceCarOutput_PreScene,
@@ -2439,8 +2427,8 @@ WorldModule::Update( BrnUpdateSet lUpdateSet,
 
     CgsModule::LockBuffersForIO( lpPhysicsInput, lpRaceCarOutput_PreScene,
                                  lpPropOutput_PreScene );
-    ::WorldModule::BridgeEntityModulesToPhysicsModule_PreScene(
-        this, lpPhysicsInput, lpRaceCarOutput_PreScene, lpPropOutput_PreScene );
+    BridgeEntityModulesToPhysicsModule_PreScene(
+        lpPhysicsInput, lpRaceCarOutput_PreScene, lpPropOutput_PreScene );
     CgsModule::UnlockBuffersForIO( lpPhysicsInput, lpRaceCarOutput_PreScene,
                                    lpPropOutput_PreScene );
 
@@ -2546,12 +2534,12 @@ WorldModule::Update( BrnUpdateSet lUpdateSet,
     CgsModule::LockBuffersForIO( lpAIInput, lpTrafficOutput_PostScene,
                                  lpRaceCarOutput_PostScene, lpSceneOutput,
                                  lpRaceCarOutput_PreScene );
-    ::WorldModule::BridgeInputToAIModule( this, lpAIInput, lpUpdateInputBuffer );
-    ::WorldModule::BridgeTrafficModuleToAIModule_Update( this, lpAIInput,
+    BridgeInputToAIModule( lpAIInput, lpUpdateInputBuffer );
+    BridgeTrafficModuleToAIModule_Update( lpAIInput,
                                                          lpTrafficOutput_PostScene );
-    ::WorldModule::BridgeRaceCarModuleToAIModule_PostScene( this, lpAIInput,
+    BridgeRaceCarModuleToAIModule_PostScene( lpAIInput,
                                                             lpRaceCarOutput_PostScene );
-    ::WorldModule::BridgeRaceCarModuleToAIModule_PreScene( this, lpAIInput,
+    BridgeRaceCarModuleToAIModule_PreScene( lpAIInput,
                                                            lpRaceCarOutput_PreScene );
     CgsModule::UnlockBuffersForIO( lpAIInput, lpTrafficOutput_PostScene,
                                    lpRaceCarOutput_PostScene, lpSceneOutput,
@@ -2561,7 +2549,7 @@ WorldModule::Update( BrnUpdateSet lUpdateSet,
     // The management event resets the route/PID once; this latch keeps subsequent
     // frames from overwriting the handoff with "human driving" again.
     mAIModule.SetAIDrivesPlayer(meLocalPlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID &&
-        GetCarControl(meLocalPlayerActiveRaceCarIndex) == E_CAR_CONTROL_AI_MODULE);
+        maeCarControls[meLocalPlayerActiveRaceCarIndex] == E_CAR_CONTROL_AI_MODULE);
 
     // ARTIST 0x827D750C..0x827D7540: AIModule::SetCamera inlined as Camera::operator=(this +
     // 0x5DFD00 == mAIModule.mCamera, this + 0x5E1CC0 == mLastCameraInput), before the AIModule
@@ -2611,8 +2599,8 @@ WorldModule::Update( BrnUpdateSet lUpdateSet,
     lpRaceCarInput_PrePhysics->LockForWrite();
     lpPropInput_PrePhysics->LockForWrite();
     lpAIOutput->LockForRead();
-    ::WorldModule::BridgeAIToEntityModules_PrePhysics(
-        this, lpRaceCarInput_PrePhysics, lpPropInput_PrePhysics, lpAIOutput );
+    BridgeAIToEntityModules_PrePhysics(
+        lpRaceCarInput_PrePhysics, lpPropInput_PrePhysics, lpAIOutput );
     lpAIOutput->UnlockForRead();
     lpPropInput_PrePhysics->UnlockForWrite();
     lpRaceCarInput_PrePhysics->UnlockForWrite();
@@ -2634,16 +2622,16 @@ WorldModule::Update( BrnUpdateSet lUpdateSet,
     PerfMonCpu::StartMonitor( mGlobalCpuMonitors.miUT_World );
     CgsModule::LockBuffersForIO( lpPhysicsInput, lpTrafficOutput_PrePhysics,
                                  lpRaceCarOutput_PrePhysics, lpPropOutput_PrePhysics );
-    ::WorldModule::BridgeEntityModulesToPhysicsModule_PrePhysics(
-        this, lpPhysicsInput, lpTrafficOutput_PrePhysics, lpRaceCarOutput_PrePhysics,
+    BridgeEntityModulesToPhysicsModule_PrePhysics(
+        lpPhysicsInput, lpTrafficOutput_PrePhysics, lpRaceCarOutput_PrePhysics,
         lpPropOutput_PrePhysics );
     CgsModule::UnlockBuffersForIO( lpPhysicsInput, lpTrafficOutput_PrePhysics,
                                    lpRaceCarOutput_PrePhysics, lpPropOutput_PrePhysics );
 
     CgsModule::LockBuffersForIO( lpUpdateOutputBuffer, lpRaceCarOutput_PrePhysics,
                                  lpTrafficOutput_PrePhysics, lpTriggerOutput_PrePhysics );
-    ::WorldModule::BridgeEntityModulesToOutput_PrePhysics(
-        this, lpUpdateOutputBuffer, lpRaceCarOutput_PrePhysics, lpTrafficOutput_PrePhysics,
+    BridgeEntityModulesToOutput_PrePhysics(
+        lpUpdateOutputBuffer, lpRaceCarOutput_PrePhysics, lpTrafficOutput_PrePhysics,
         lpTriggerOutput_PrePhysics );
     CgsModule::UnlockBuffersForIO( lpUpdateOutputBuffer, lpRaceCarOutput_PrePhysics,
                                    lpTrafficOutput_PrePhysics, lpTriggerOutput_PrePhysics );
@@ -2668,8 +2656,8 @@ WorldModule::Update( BrnUpdateSet lUpdateSet,
     PerfMonCpu::StartMonitor( miPhysicsSummaryPM );
     PerfMonCpu::StartMonitor( miPhysicsBridgesPM );
     CgsModule::LockBuffersForIO( lpPhysicsInput, lpAIOutput, lpCrashOutput_PreScene );
-    ::WorldModule::BridgeAIModuleToPhysicsModule( this, lpPhysicsInput, lpAIOutput );
-    ::WorldModule::BridgeCrashModuleToPhysicsModule( this, lpPhysicsInput,
+    BridgeAIModuleToPhysicsModule( lpPhysicsInput, lpAIOutput );
+    BridgeCrashModuleToPhysicsModule( lpPhysicsInput,
                                                      lpCrashOutput_PreScene );
     CgsModule::UnlockBuffersForIO( lpPhysicsInput, lpAIOutput, lpCrashOutput_PreScene );
     PerfMonCpu::StopMonitor( miPhysicsBridgesPM );
@@ -2688,7 +2676,7 @@ WorldModule::Update( BrnUpdateSet lUpdateSet,
 
     PerfMonCpu::StartMonitor( miPhysicsBridgesPM );
     CgsModule::LockBuffersForIO( lpSceneInput_PhysicsQueries, lpPhysicsOutput );
-    ::WorldModule::BridgePhysicsSceneQueriesToScene( this, lpSceneInput_PhysicsQueries,
+    BridgePhysicsSceneQueriesToScene( lpSceneInput_PhysicsQueries,
                                                      lpPhysicsOutput );
     CgsModule::UnlockBuffersForIO( lpSceneInput_PhysicsQueries, lpPhysicsOutput );
     PerfMonCpu::StopMonitor( miPhysicsBridgesPM );
@@ -2701,9 +2689,9 @@ WorldModule::Update( BrnUpdateSet lUpdateSet,
 
     PerfMonCpu::StartMonitor( miPhysicsBridgesPM );
     CgsModule::LockBuffersForIO( lpPhysicsInput, lpSceneOutput );
-    ::WorldModule::BridgeSceneQueryResultsToPhysics( this, lpPhysicsInput, lpSceneOutput );
-    ::WorldModule::BridgeSceneModuleToOutput( this, lpUpdateOutputBuffer, lpSceneOutput );
-    ::WorldModule::BridgeScenePotentialContactsToPhysics( this, lpPhysicsInput,
+    BridgeSceneQueryResultsToPhysics( lpPhysicsInput, lpSceneOutput );
+    BridgeSceneModuleToOutput( lpUpdateOutputBuffer, lpSceneOutput );
+    BridgeScenePotentialContactsToPhysics( lpPhysicsInput,
                                                           lpSceneOutput );
     CgsModule::UnlockBuffersForIO( lpPhysicsInput, lpSceneOutput );
     PerfMonCpu::StopMonitor( miPhysicsBridgesPM );
@@ -2718,7 +2706,7 @@ WorldModule::Update( BrnUpdateSet lUpdateSet,
     PerfMonCpu::StartMonitor( miPhysicsBridgesPM );
     lpInputBufferStack->CreateIOBuffer( &lpSceneInput_Update, "SceneInput_Update" );
     CgsModule::LockBuffersForIO( lpSceneInput_Update, lpPhysicsOutput );
-    ::WorldModule::BridgePhysicsSceneUpdateToScene( this, lpSceneInput_Update,
+    BridgePhysicsSceneUpdateToScene( lpSceneInput_Update,
                                                     lpPhysicsOutput );
     CgsModule::UnlockBuffersForIO( lpSceneInput_Update, lpPhysicsOutput );
     PerfMonCpu::StopMonitor( miPhysicsBridgesPM );
@@ -2755,8 +2743,8 @@ WorldModule::Update( BrnUpdateSet lUpdateSet,
 
     PerfMonCpu::StartMonitor( mGlobalCpuMonitors.miUT_AI_Bridge );
     CgsModule::LockBuffersForIO( lpAIInput_PostPhysics, lpPhysicsOutput );
-    ::WorldModule::BridgePhysicsModuleToAIModule_PostPhysics(
-        this, lpAIInput_PostPhysics, lpPhysicsOutput );
+    BridgePhysicsModuleToAIModule_PostPhysics(
+        lpAIInput_PostPhysics, lpPhysicsOutput );
     CgsModule::UnlockBuffersForIO( lpAIInput_PostPhysics, lpPhysicsOutput );
     PerfMonCpu::StopMonitor( mGlobalCpuMonitors.miUT_AI_Bridge );
 
@@ -2792,8 +2780,8 @@ WorldModule::Update( BrnUpdateSet lUpdateSet,
     PerfMonCpu::StartMonitor( mGlobalCpuMonitors.miUT_AI );
     PerfMonCpu::StartMonitor( mGlobalCpuMonitors.miUT_AI_Bridge );
     CgsModule::LockBuffersForIO( lpRaceCarInput_PostPhysics, lpAIOutput );
-    ::WorldModule::BridgeAIToEntityModules_PostPhysics(
-        this, lpRaceCarInput_PostPhysics, lpAIOutput );
+    BridgeAIToEntityModules_PostPhysics(
+        lpRaceCarInput_PostPhysics, lpAIOutput );
     CgsModule::UnlockBuffersForIO( lpRaceCarInput_PostPhysics, lpAIOutput );
     PerfMonCpu::StopMonitor( mGlobalCpuMonitors.miUT_AI_Bridge );
     PerfMonCpu::StopMonitor( mGlobalCpuMonitors.miUT_AI );
@@ -2803,7 +2791,7 @@ WorldModule::Update( BrnUpdateSet lUpdateSet,
     PerfMonCpu::StartMonitor( mGlobalCpuMonitors.miUT_World );
     CGS_ASSERT( lpWorldEntityInput_PostPhysics != 0, "lpInputBuffer" );
     lpWorldEntityInput_PostPhysics->LockForWrite();
-    ::WorldModule::BridgeActionsToWorldModule( this, lpWorldEntityInput_PostPhysics,
+    BridgeActionsToWorldModule( lpWorldEntityInput_PostPhysics,
                                                lpUpdateInputBuffer );
     lpWorldEntityInput_PostPhysics->UnlockForWrite();
     PerfMonCpu::StopMonitor( mGlobalCpuMonitors.miUT_World );
@@ -2824,8 +2812,8 @@ WorldModule::Update( BrnUpdateSet lUpdateSet,
     CgsModule::LockBuffersForIO( lpSceneInput_Update, lpTrafficOutput_PostPhysics,
                                  lpRaceCarOutput_PostPhysics, lpPropOutput_PostPhysics,
                                  lpWorldEntityOutput_PostPhysics );
-    ::WorldModule::BridgeEntityModulesToScene_PostPhysics(
-        this, lpSceneInput_Update, lpTrafficOutput_PostPhysics, lpRaceCarOutput_PostPhysics,
+    BridgeEntityModulesToScene_PostPhysics(
+        lpSceneInput_Update, lpTrafficOutput_PostPhysics, lpRaceCarOutput_PostPhysics,
         lpPropOutput_PostPhysics, lpWorldEntityOutput_PostPhysics );
     CgsModule::UnlockBuffersForIO( lpSceneInput_Update, lpTrafficOutput_PostPhysics,
                                    lpRaceCarOutput_PostPhysics, lpPropOutput_PostPhysics,
@@ -2834,8 +2822,8 @@ WorldModule::Update( BrnUpdateSet lUpdateSet,
     CgsModule::LockBuffersForIO( lpUpdateOutputBuffer, lpTrafficOutput_PostPhysics,
                                  lpRaceCarOutput_PostPhysics, lpPropOutput_PostPhysics,
                                  lpWorldEntityOutput_PostPhysics );
-    ::WorldModule::BridgeEntityModulesToOutput_PostPhysics(
-        this, lpUpdateOutputBuffer, lpTrafficOutput_PostPhysics, lpRaceCarOutput_PostPhysics,
+    BridgeEntityModulesToOutput_PostPhysics(
+        lpUpdateOutputBuffer, lpTrafficOutput_PostPhysics, lpRaceCarOutput_PostPhysics,
         lpPropOutput_PostPhysics, lpWorldEntityOutput_PostPhysics );
     CgsModule::UnlockBuffersForIO( lpUpdateOutputBuffer, lpTrafficOutput_PostPhysics,
                                    lpRaceCarOutput_PostPhysics, lpPropOutput_PostPhysics,
@@ -2865,7 +2853,7 @@ WorldModule::Update( BrnUpdateSet lUpdateSet,
     PerfMonCpu::StartMonitor( mGlobalCpuMonitors.miUT_AI );
     PerfMonCpu::StartMonitor( mGlobalCpuMonitors.miUT_AI_Bridge );
     CgsModule::LockBuffersForIO( lpUpdateOutputBuffer, lpAIOutput );
-    ::WorldModule::BridgeAIModuleToOutput( this, lpUpdateOutputBuffer, lpAIOutput );
+    BridgeAIModuleToOutput( lpUpdateOutputBuffer, lpAIOutput );
     CgsModule::UnlockBuffersForIO( lpUpdateOutputBuffer, lpAIOutput );
     PerfMonCpu::StopMonitor( mGlobalCpuMonitors.miUT_AI_Bridge );
     PerfMonCpu::StopMonitor( mGlobalCpuMonitors.miUT_AI );
@@ -2875,7 +2863,7 @@ WorldModule::Update( BrnUpdateSet lUpdateSet,
     PerfMonCpu::StartMonitor( miPhysicsSummaryPM );
     PerfMonCpu::StartMonitor( miPhysicsBridgesPM );
     CgsModule::LockBuffersForIO( lpUpdateOutputBuffer, lpPhysicsOutput );
-    ::WorldModule::BridgePhysicsToOutput( this, lpUpdateOutputBuffer, lpPhysicsOutput );
+    BridgePhysicsToOutput( lpUpdateOutputBuffer, lpPhysicsOutput );
     CgsModule::UnlockBuffersForIO( lpUpdateOutputBuffer, lpPhysicsOutput );
     PerfMonCpu::StopMonitor( miPhysicsBridgesPM );
     PerfMonCpu::StopMonitor( mGlobalCpuMonitors.miUT_Physics );
@@ -2883,7 +2871,7 @@ WorldModule::Update( BrnUpdateSet lUpdateSet,
 
     PerfMonCpu::StartMonitor( mGlobalCpuMonitors.miUT_World );
     CgsModule::LockBuffersForIO( lpUpdateOutputBuffer, lpCrashOutput_PostPhysics );
-    ::WorldModule::BridgeCrashModuleToOutput( this, lpUpdateOutputBuffer,
+    BridgeCrashModuleToOutput( lpUpdateOutputBuffer,
                                               lpCrashOutput_PostPhysics );
     CgsModule::UnlockBuffersForIO( lpUpdateOutputBuffer, lpCrashOutput_PostPhysics );
     PerfMonCpu::StopMonitor( mGlobalCpuMonitors.miUT_World );
@@ -3049,6 +3037,8 @@ WorldModule::FilterFrustumTestResults(
 // ============================================================================
 static const u32 KU_NUM_VEHICLE_LODS = 5;
 
+namespace BrnWorld
+{
 f32 KA_VEHICLE_QUALITY_LOD_DISTANCE[ KU_NUM_VEHICLE_LODS ] =     // X360 0x82F307B4
     { 10.0f, 22.0f, 35.0f, 50.0f, 70.0f };
 f32 KA_VEHICLE_AGGRESSIVE_LOD_DISTANCE[ KU_NUM_VEHICLE_LODS ] =  // X360 0x82F307C8
@@ -3058,6 +3048,7 @@ bool sbUseDynamicLods    = true;   // X360 byte_82F307DC  (initialised data, shi
 bool sbUseFixedLods      = false;  // X360 byte_8300E114  (zero-init segment)
 bool sbUseAggressiveLods = false;  // X360 byte_8300E115  (zero-init segment)
 s32  siFixedVehicleLod   = 0;      // X360 dword_8300E118 (zero-init segment, range [0,4])
+}   // namespace BrnWorld
 
 // The crowding-metric blend constants (X360 flt_82004744 / flt_820CC1CC, loaded by
 // the `fsubs f13,f31,f0` + `fmuls f0,f13,f0` pair @0x827C3930..0x827C3938).
@@ -4262,6 +4253,8 @@ WorldModule::GenerateShadowMapDispatchLists(
 // The unused working rows are never read. The final stores use the three live
 // rows and the explicit constant/identity rows, in original output-store order.
 // =============================================================================
+namespace BrnWorld
+{
 void
 GenerateShaderConstantsForQuadricIrradiance( const rw::math::vpu::Matrix44& lIrradianceMatrixR,
                                            const rw::math::vpu::Matrix44& lIrradianceMatrixG,
@@ -4314,6 +4307,7 @@ GenerateShaderConstantsForQuadricIrradiance( const rw::math::vpu::Matrix44& lIrr
     lOutQuadricMatrix1.yAxis = lIrradiance_xy_yz_zx_yy.yAxis;
     lOutQuadricMatrix1.zAxis = lIrradiance_xy_yz_zx_yy.zAxis;
 }
+}   // namespace BrnWorld
 
 // =============================================================================
 // WorldModule::SetupShaderConstantsBeforeRendering  @ X360 0x827D1410   [BODIED]
@@ -4622,7 +4616,7 @@ WorldModule::SetupShaderConstantsBeforeRendering( const rw::math::vpu::Matrix44&
 //  The other documented delta is IrradianceQuadricB row 3: the bring-up carried (0,0,0,0),
 //  the console writes (0,0,0,1). Nothing consumes that row.)
 
-}
+
 
 // ============================================================================
 // FOLDED FROM BrnWorldModule_wG_Bridges_01.cpp (wave G) on 2026-09-15 by tools/work/fold_partfiles.py.
@@ -4642,9 +4636,6 @@ WorldModule::SetupShaderConstantsBeforeRendering( const rw::math::vpu::Matrix44&
 // not modelled, the standing disposition of every landed sibling in Bridges/.
 // ===========================================================================
 
-namespace WorldModule
-{
-
 // ---------------------------------------------------------------------------
 // WorldModule::BridgeRaceCarModuleToTrafficModule_PrePhysics
 //
@@ -4654,13 +4645,10 @@ namespace WorldModule
 // No null tripwires: the console body has no compare and no assert, unlike its
 // three siblings.
 // ---------------------------------------------------------------------------
-void BridgeRaceCarModuleToTrafficModule_PrePhysics(
-    void* lpWorldModule,
+void WorldModule::BridgeRaceCarModuleToTrafficModule_PrePhysics(
     BrnTraffic::BrnTrafficIO::InputBuffer_PrePhysics* lpTrafficInputBuffer_PrePhysics,
     const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PrePhysics* lpRaceCarOutputBuffer_PrePhysics)
 {
-    (void)lpWorldModule;   // the world-module context: copied out of its register and never read
-
     // Source getter (read-lock), then destination setter (write-lock) -- the console's order.
     lpTrafficInputBuffer_PrePhysics->SetPlayerResetInterface(
         lpRaceCarOutputBuffer_PrePhysics->GetPlayerResetInterface());
@@ -4676,13 +4664,10 @@ void BridgeRaceCarModuleToTrafficModule_PrePhysics(
 // It is the inbound half of the round trip BridgeTriggerModuleToSceneModule_PostScene
 // below opens.
 // ---------------------------------------------------------------------------
-void BridgeSceneQueryResultsToTriggerModule_PrePhysics(
-    void* lpWorldModule,
+void WorldModule::BridgeSceneQueryResultsToTriggerModule_PrePhysics(
     BrnWorld::TriggerEntityModuleIO::InputBuffer_PrePhysics* lpTriggerInputBuffer_PrePhysics,
     const CgsSceneManager::SceneManagerIO::OutputBuffer* lpSceneQueryOutput)
 {
-    (void)lpWorldModule;
-
     const CgsSceneManager::SceneManagerIO::OutputBuffer::SceneQueryResultsQueue* lpResults =
         lpSceneQueryOutput->GetSceneQueryResultsQueue();
 
@@ -4702,13 +4687,10 @@ void BridgeSceneQueryResultsToTriggerModule_PrePhysics(
 // the destination is a direct alias of it, so the source is bound to the base
 // reference explicitly rather than deduced through the derived type.
 // ---------------------------------------------------------------------------
-void BridgeRaceCarEntityInfoToOutput_PrePhysics(
-    void* lpWorldModule,
+void WorldModule::BridgeRaceCarEntityInfoToOutput_PrePhysics(
     BrnWorldIO::UpdateOutputBuffer* lpOutputBuffer,
     const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PrePhysics* lpRaceCarOutput_PrePhysics)
 {
-    (void)lpWorldModule;   // read only for the perf-monitor handle, which is not modelled
-
     CGS_ASSERT(lpOutputBuffer != 0, "lpOutputBuffer");
     CGS_ASSERT(lpRaceCarOutput_PrePhysics != 0, "lpRaceCarOutputBuffer_PrePhysics");
 
@@ -4740,13 +4722,10 @@ void BridgeRaceCarEntityInfoToOutput_PrePhysics(
 // the record id the trigger producer stamps, and the scene manager's query-result
 // enumeration's 5 is a COUNT, so naming it after that would be invention.
 // ---------------------------------------------------------------------------
-void BridgeTriggerModuleToSceneModule_PostScene(
-    void* lpWorldModule,
+void WorldModule::BridgeTriggerModuleToSceneModule_PostScene(
     CgsSceneManager::SceneManagerIO::InputBuffer_Query* lpSceneQueryInput,
     const BrnWorld::TriggerEntityModuleIO::OutputBuffer_PostScene* lpTriggerOutputBuffer_PostScene)
 {
-    (void)lpWorldModule;
-
     CGS_ASSERT(lpSceneQueryInput != 0, "lpSceneModuleInputBuffer != NULL");
     CGS_ASSERT(lpTriggerOutputBuffer_PostScene != 0, "lpTriggerOutput_PostScene != NULL");
 
@@ -4776,7 +4755,6 @@ void BridgeTriggerModuleToSceneModule_PostScene(
     }
 }
 
-}
 
 // ============================================================================
 // FOLDED FROM BrnWorldModule_wG_Bridges_02.cpp (wave G) on 2026-09-15 by tools/work/fold_partfiles.py.
@@ -4797,9 +4775,6 @@ void BridgeTriggerModuleToSceneModule_PostScene(
 // not modelled, the standing disposition of every landed sibling in Bridges/.
 // ===========================================================================
 
-namespace WorldModule
-{
-
 // ---------------------------------------------------------------------------
 // WorldModule::BridgeTrafficEntityInfoToOutput_PreScene
 //
@@ -4811,13 +4786,10 @@ namespace WorldModule
 // The record id 208 is the console's immediate; the same event type in the
 // bare-array form the GUI cache reads its score targets from.
 // ---------------------------------------------------------------------------
-void BridgeTrafficEntityInfoToOutput_PreScene(
-    void* lpWorldModule,
+void WorldModule::BridgeTrafficEntityInfoToOutput_PreScene(
     BrnWorldIO::UpdateOutputBuffer* lpOutputBuffer,
     const BrnTraffic::BrnTrafficIO::OutputBuffer_PreScene* lpTrafficOutput_PreScene)
 {
-    (void)lpWorldModule;   // read only for the perf-monitor handle, which is not modelled
-
     BrnTraffic::BrnTrafficIO::ScoringVehicleArray lScoreTargets =
         *lpTrafficOutput_PreScene->GetPotentialScorees();
 
@@ -4835,13 +4807,10 @@ void BridgeTrafficEntityInfoToOutput_PreScene(
 // destination queue and appends the source's owned crashing-traffic updates), then
 // append the crash module's game-event queue into the world's.
 // ---------------------------------------------------------------------------
-void BridgeCrashModuleToOutput(
-    void* lpWorldModule,
+void WorldModule::BridgeCrashModuleToOutput(
     BrnWorldIO::UpdateOutputBuffer* lpOutputBuffer,
     const BrnWorld::CrashIO::OutputBuffer_PostPhysics* lpCrashOutput_PostPhysics)
 {
-    (void)lpWorldModule;   // copied out of its register and never read
-
     // Source getter (read-lock) first, destination setter (write-lock) second.
     const BrnWorld::CrashIO::NetworkOutputInterface* lpNetworkOutput =
         lpCrashOutput_PostPhysics->GetNetworkOutputInterface();
@@ -4853,7 +4822,6 @@ void BridgeCrashModuleToOutput(
     lpOutputBuffer->GetGameEventQueue()->Append(*lpSourceEvents);
 }
 
-}
 
 // ============================================================================
 // FOLDED FROM BrnWorldModule_wG_Bridges_03.cpp (wave G) on 2026-09-15 by tools/work/fold_partfiles.py.
@@ -4875,9 +4843,6 @@ void BridgeCrashModuleToOutput(
 // the standing disposition of every landed sibling in Bridges/.
 // ===========================================================================
 
-namespace WorldModule
-{
-
 // ---------------------------------------------------------------------------
 // WorldModule::BridgeRaceCarModuleToSceneModule_PostScene
 //
@@ -4895,13 +4860,10 @@ namespace WorldModule
 // reference explicitly rather than deduced through the derived type -- the same
 // binding the landed BridgeRaceCarEntityInfoToOutput_PrePhysics needs.
 // ---------------------------------------------------------------------------
-void BridgeRaceCarModuleToSceneModule_PostScene(
-    void* lpWorldModule,
+void WorldModule::BridgeRaceCarModuleToSceneModule_PostScene(
     CgsSceneManager::SceneManagerIO::InputBuffer_Query* lpSceneQueryInput,
     const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PostScene* lpRaceCarOutputBuffer_PostScene)
 {
-    (void)lpWorldModule;   // the world-module context: copied out of its register and never read
-
     CGS_ASSERT_AT(lpSceneQueryInput != 0, "lpSceneModuleInputBuffer != NULL", __FILE__, 123);                    // :123
     CGS_ASSERT_AT(lpRaceCarOutputBuffer_PostScene != 0, "lpRaceCarOutputBuffer_PostScene != NULL", __FILE__, 124); // :124
 
@@ -4921,13 +4883,10 @@ void BridgeRaceCarModuleToSceneModule_PostScene(
 // tripwire. The console asserts the DESTINATION only -- there is no compare on the
 // traffic output buffer at all, and the assert that is there is non-gating.
 // ---------------------------------------------------------------------------
-void BridgeTrafficModuleToSceneModule_PostScene(
-    void* lpWorldModule,
+void WorldModule::BridgeTrafficModuleToSceneModule_PostScene(
     CgsSceneManager::SceneManagerIO::InputBuffer_Query* lpSceneQueryInput,
     const BrnTraffic::BrnTrafficIO::OutputBuffer_PostScene* lpTrafficOutputBuffer_PostScene)
 {
-    (void)lpWorldModule;
-
     CGS_ASSERT_AT(lpSceneQueryInput != 0, "lpSceneModuleInputBuffer != NULL", __FILE__, 144);   // :144
 
     const CgsModule::VariableEventQueue<16384, 16>& lrCoarseSource =
@@ -4952,14 +4911,11 @@ void BridgeTrafficModuleToSceneModule_PostScene(
 // Parameters and statement order are DWARF's (_compile/BrnWorldBridgesUnity.cpp:9109: PrePhysics,
 // PostPhysics, lpSceneModuleOutputBuffer; the pre-physics queue first, as ARTIST 0x827ABBA0 calls it).
 // ---------------------------------------------------------------------------
-void BridgeSceneQueryResultsToTrafficModule_PrePhysics(
-    void* lpWorldModule,
+void WorldModule::BridgeSceneQueryResultsToTrafficModule_PrePhysics(
     BrnTraffic::BrnTrafficIO::InputBuffer_PrePhysics* lpTrafficInputBuffer_PrePhysics,
     BrnTraffic::BrnTrafficIO::InputBuffer_PostPhysics* lpTrafficInputBuffer_PostPhysics,
     const CgsSceneManager::SceneManagerIO::OutputBuffer* lpSceneModuleOutputBuffer)
 {
-    (void)lpWorldModule;
-
     CGS_ASSERT_AT(lpSceneModuleOutputBuffer != 0, "lpSceneModuleOutputBuffer != NULL", __FILE__, 119);   // :119
 
     lpTrafficInputBuffer_PrePhysics->GetSceneResultQueue()->Append(
@@ -4992,13 +4948,10 @@ void BridgeSceneQueryResultsToTrafficModule_PrePhysics(
 // The loop re-reads the queue length each iteration, as the console does; the guard is
 // a separate ">0" test before the first pass (a do/while walk under an if).
 // ---------------------------------------------------------------------------
-void BridgeTrafficCarEntityInfoToOutput_PrePhysics(
-    void* lpWorldModule,
+void WorldModule::BridgeTrafficCarEntityInfoToOutput_PrePhysics(
     BrnWorldIO::UpdateOutputBuffer* lpOutputBuffer,
     const BrnTraffic::BrnTrafficIO::OutputBuffer_PrePhysics* lpTrafficOutput_PrePhysics)
 {
-    (void)lpWorldModule;   // read only for the perf-monitor handle, which is not modelled
-
     CGS_ASSERT_AT(lpOutputBuffer != 0, "lpOutputBuffer", __FILE__, 355);                              // :355
     CGS_ASSERT_AT(lpTrafficOutput_PrePhysics != 0, "lpTrafficOutput_PrePhysics", __FILE__, 356);      // :356
 
@@ -5043,13 +4996,10 @@ void BridgeTrafficCarEntityInfoToOutput_PrePhysics(
 // Both null tripwires are the console's and both are NON-gating; the strings are
 // verbatim (neither carries a "!= NULL" tail).
 // ---------------------------------------------------------------------------
-void BridgeRaceCarModuleToTrafficModule_PostScene(
-    void* lpWorldModule,
+void WorldModule::BridgeRaceCarModuleToTrafficModule_PostScene(
     BrnTraffic::BrnTrafficIO::InputBuffer_PostScene* lpTrafficInputBuffer_PostScene,
     const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PostScene* lpRaceCarOutputBuffer_PostScene)
 {
-    (void)lpWorldModule;
-
     CGS_ASSERT_AT(lpTrafficInputBuffer_PostScene != 0,
         "lpTrafficInputBuffer_PostScene",
             KAC_ARTIST_ASSERT_FILE, 61 /* ARTIST 0x827AD854 */);   // :61
@@ -5065,4 +5015,3 @@ void BridgeRaceCarModuleToTrafficModule_PostScene(
         lpRaceCarOutputBuffer_PostScene->GetRaceCarToTrafficInterface());
 }
 
-}   // namespace WorldModule

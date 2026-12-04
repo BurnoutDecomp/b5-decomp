@@ -1,4 +1,4 @@
-#include "GameSource/World/Bridges/WorldBridgeEntityModulesToEntityModules.h"
+#include "GameSource/World/BrnWorldModule.h"   // WorldModule: the bridges are its members
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"                  // CGS_ASSERT
 
@@ -66,9 +66,6 @@
 // read-lock const getters and the destination side through the write-lock ones.
 // ============================================================================
 
-namespace WorldModule
-{
-
 // ----------------------------------------------------------------------------
 // Never called. Pins the ONE structural fact this bridge relies on that the
 // compiler does not already enforce: the two ends of each Append are the SAME
@@ -103,13 +100,10 @@ static void _AssertLayout()
 }
 
 // @ 0x827AACF8
-void BridgeWorldModuleToPropModule_PreScene(
-    void* lpWorldModule,
+void WorldModule::BridgeWorldModuleToPropModule_PreScene(
     BrnWorld::PropEntityIO::InputBuffer_PreScene* lpPropInputBuffer_PreScene,
     const BrnWorld::WorldEntityIO::OutputBuffer_PreScene* lpWorldOutputBuffer_PreScene)
 {
-    (void)lpWorldModule;   // X360 r3 -- overwritten at 0x827AAD0C, never read
-
     lpPropInputBuffer_PreScene->GetPropInstancesNeededForZoneQueue()->Append(
         *lpWorldOutputBuffer_PreScene->GetPropInstancesNeededForZoneQueue());
 
@@ -124,4 +118,3 @@ void BridgeWorldModuleToPropModule_PreScene(
 
 }
 
-}   // namespace WorldModule

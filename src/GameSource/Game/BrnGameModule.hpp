@@ -57,15 +57,10 @@ namespace EA { namespace GameTalk { class GameTalkMessage; } }
 // is the contract that the BrnGameModule cascade funcs depend on. The former stub RWMutex
 // clash is resolved (the renderer/game-module now share the one real base + EA::Thread::RWMutex).
 // Names/namespaces/order are the real ones (DWARF BrnGameModule.h h:356-368). WorldModule is in
-// the global namespace (DWARF BrnWorldModule.h: struct WorldModule : CgsModule::ModuleSingleBuffered).
-// WorldModule is now the REAL reconstruction (world-render campaign mount 2026-07-26; was an empty
-// stub here -- deleted per the ODR-TRAP rule below, exactly like GameDataModule). NAMESPACE
-// RECONCILE: the DWARF declares WorldModule in the GLOBAL namespace (BrnWorldModule.h:124); the
-// reconstruction homes it in BrnWorld. The using-declaration is the minimal-churn reconcile: the
-// game module addresses the ONE real type under the DWARF's global name without renaming the
-// class or moving its home file.
+// the global namespace (DWARF BrnWorldModule.h:124: struct WorldModule : CgsModule::ModuleSingleBuffered),
+// and so it is declared in GameSource/World/BrnWorldModule.h. It is the REAL reconstruction (was an
+// empty stub here -- deleted per the ODR-TRAP rule below, exactly like GameDataModule).
 #include "GameSource/World/BrnWorldModule.h"
-using BrnWorld::WorldModule;   // DWARF: global-namespace WorldModule (BrnWorldModule.h:124)
 // GameDataModule is now the REAL reconstruction (was an empty stub here, which ODR-clashed with the
 // real BrnGameDataModule.h -- different sizeof/ctor in different TUs -> the empty ctor got linked,
 // leaving mResourceModule unconstructed = null vtable crash). Include the real definition so every TU

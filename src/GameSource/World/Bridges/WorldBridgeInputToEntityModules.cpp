@@ -1,6 +1,5 @@
-#include "GameSource/World/Bridges/WorldBridgeInputToEntityModules.h"
 
-#include "GameSource/World/BrnWorldModule.h"                                                                  // BrnWorld::WorldModule (the typed r3 seat: GetLastCameraInput)
+#include "GameSource/World/BrnWorldModule.h"   // WorldModule (the bridges are its members)
 #include "GameSource/World/EntityModules/TriggerEntityModule/SharedIO/BrnTriggerEntityModuleInputInterface.h" // TriggerManagementInputInterface (real aggregate)
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleDriverInputInterface.h"                        // VehicleDriverInputInterface::UpdateDriverEventQueue
 #include "GameSource/World/EntityModules/WorldEntityModule/SharedIO/BrnWorldEntityRequestInterface.h"         // WorldEntityIO::RequestInterface (real type)
@@ -20,9 +19,6 @@
 // canonical types (both model the SAME X360 type); each hand-off below
 // reinterpret_casts slice -> canonical and is marked. Adopt the canonical types in
 // BrnWorldModuleIO.h additively when its payload TUs land.
-
-namespace WorldModule
-{
 
 namespace
 {
@@ -59,13 +55,10 @@ namespace
 // FLAG: BrnNetworkDriverControls' own home is not reconstructed; the only field
 // this reads is its leading word (the EActiveRaceCarIndex), per the PS3 asm
 // (`racecar byte[34 + word0] = 1` == SetReceivedNetworkDriverControls(word0)).
-void CheckForNetworkDriverControlsReceived(
-    void* lpWorldModule,
+void WorldModule::CheckForNetworkDriverControlsReceived(
     BrnWorld::RaceCarEntityModuleIO::InputBuffer_PreScene* lpRaceCarInputBuffer_PreScene,
     const BrnWorldIO::UpdateInputBuffer* lpWorldInput)
 {
-    (void)lpWorldModule;
-
     const BrnPhysics::Vehicle::VehicleDriverInputInterface::UpdateDriverEventQueue* lpDriverQueue =
         lpWorldInput->GetVehicleDriverInputInterface()->GetUpdateDriverQueue();
 
@@ -87,8 +80,7 @@ void CheckForNetworkDriverControlsReceived(
 
 // @ 0x827ADF88 -- WorldBridgeInputToEntityModules.cpp:46. The X360 tail returns the
 // timer-status pointer as a register artifact; the logical return type is void.
-void BridgeInputToEntityModules(
-    void* lpWorldModule,
+void WorldModule::BridgeInputToEntityModules(
     BrnWorld::TriggerEntityModuleIO::InputBuffer_PreScene*  lpTriggerInput_PreScene,
     BrnWorld::TriggerEntityModuleIO::InputBuffer_PostScene* lpTriggerInput_PostScene,
     BrnTraffic::BrnTrafficIO::InputBuffer_PreScene*         lpTrafficInputBuffer_PreScene,
@@ -164,9 +156,8 @@ void BridgeInputToEntityModules(
     // ---- race car (camera + network driver controls) -------------------------------
     // The director camera is the WorldModule's mLastCameraInput (X360 +0x5E1CC0),
     // reached by name through the typed seat (see the namespace note above).
-    const BrnWorld::WorldModule* lpModule = static_cast<const BrnWorld::WorldModule*>(lpWorldModule);
-    lpRaceCarInputBuffer_PreScene->SetCameraInput(lpModule->GetLastCameraInput());
-    CheckForNetworkDriverControlsReceived(lpWorldModule, lpRaceCarInputBuffer_PreScene, lpWorldInput);
+    lpRaceCarInputBuffer_PreScene->SetCameraInput(&mLastCameraInput);
+    CheckForNetworkDriverControlsReceived(lpRaceCarInputBuffer_PreScene, lpWorldInput);
 
     // ---- race car (pre-physics) -----------------------------------------------------
     // FLAG cross-home casts: the takedown/scoring/online-scoring payloads are local
@@ -185,7 +176,7 @@ void BridgeInputToEntityModules(
     // (X360 +0x5E1E00 == mLastCameraInput + 0x140 == Camera::mState_uFlags; see the
     // namespace note above).
     lpRaceCarInputBuffer_PrePhysics->SetInHardStopCamera(
-        (lpModule->GetLastCameraInput()->mState_uFlags & KI_CAMERA_STATE_FLAG_IN_HARD_STOP_CAMERA) != 0);
+        (mLastCameraInput.mState_uFlags & KI_CAMERA_STATE_FLAG_IN_HARD_STOP_CAMERA) != 0);
 
     // ---- trigger management (add + remove queues) -------------------------------------
     // Both sides are now the real BrnWorld::TriggerEntityModuleIO::TriggerManagementInputInterface
@@ -383,4 +374,3 @@ void BridgeInputToEntityModules(
         lpTimerStatus->GetSimTimerStatus()->GetCurrentTimeStep());
 }
 
-}

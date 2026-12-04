@@ -1,9 +1,8 @@
 #include "GameSource/World/EntityModules/WorldEntityModule/BrnWorldEntityModuleIO.h"
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficEntityModuleIO.h"
 #include "GameSource/World/AI/SharedIO/BrnAIModuleIO_OutputBuffer.h"
-#include "GameSource/World/Bridges/WorldBridgeEntityModulesToOutput.h"
 #include "GameSource/Physics/BrnPhysicsModuleIO.h"                    // PhysicsModuleIO::OutputBuffer::GetContactSpyInterface (BridgePhysicsToOutput leg 2)
-#include "GameSource/World/BrnWorldModule.h"                         // BrnWorld::WorldModule::GetGlobalCpuMonitors (BridgeRaceCarResourceRequestsToOutput)
+#include "GameSource/World/BrnWorldModule.h"   // WorldModule (the bridges are its members)
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                    // CGS_ASSERT
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h" // CgsDev::PerfMonCpu::StartMonitor / StopMonitor
@@ -32,17 +31,11 @@
 // the X360, which passes the interface pointer straight into
 // VariableEventQueue<4096,16>::Append<SRC,16>.
 
-namespace WorldModule
-{
-
 // @ 0x827AD950
-void BridgeRaceCarResourceRequestsToOutput_Prepare(
-    void* lpWorldModule,
+void WorldModule::BridgeRaceCarResourceRequestsToOutput_Prepare(
     BrnWorldIO::UpdateOutputBuffer* lpWorldOutput,
     const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_Prepare* lpRaceCarOutputBuffer_Prepare)
 {
-    (void)lpWorldModule;
-
     CGS_ASSERT_AT(lpWorldOutput != 0, "lpWorldOutput != NULL", __FILE__, 169);                                   // :169
     CGS_ASSERT_AT(lpRaceCarOutputBuffer_Prepare != 0, "lpRaceCarOutputBuffer_Prepare != NULL", __FILE__, 170);   // :170
 
@@ -57,16 +50,14 @@ void BridgeRaceCarResourceRequestsToOutput_Prepare(
 // embedded VariableEventQueue<8192,16> is appended into the world's
 // VariableEventQueue<4096,16>, bracketed by the world module's race-car bridge CPU monitor
 // (WorldModule+6167720 == mGlobalCpuMonitors.miUT_RaceCar_Bridge, +0x90 into the block).
-void BridgeRaceCarResourceRequestsToOutput(
-    void* lpWorldModule,
+void WorldModule::BridgeRaceCarResourceRequestsToOutput(
     BrnWorldIO::UpdateOutputBuffer* lpWorldOutput,
     const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PostPhysics* lpRaceCarOutputBuffer_PostPhysics)
 {
     CGS_ASSERT(lpWorldOutput != 0, "lpWorldOutput != NULL");
     CGS_ASSERT(lpRaceCarOutputBuffer_PostPhysics != 0, "lpRaceCarOutputBuffer_PostPhysics != NULL");
 
-    const BrnGame::BrnCpuMonitors& lrCpuMonitors =
-        static_cast<const BrnWorld::WorldModule*>(lpWorldModule)->GetGlobalCpuMonitors();
+    const BrnGame::BrnCpuMonitors& lrCpuMonitors = mGlobalCpuMonitors;
 
     CgsDev::PerfMonCpu::StartMonitor(lrCpuMonitors.miUT_RaceCar_Bridge);
 
@@ -77,13 +68,10 @@ void BridgeRaceCarResourceRequestsToOutput(
 }
 
 // @ 0x827AF1D0
-void BridgePropResourceRequestsToOutput_Prepare(
-    void* lpWorldModule,
+void WorldModule::BridgePropResourceRequestsToOutput_Prepare(
     BrnWorldIO::UpdateOutputBuffer* lpWorldOutput,
     const BrnWorld::PropEntityIO::OutputBuffer_Prepare* lpPropOutputBuffer_Prepare)
 {
-    (void)lpWorldModule;
-
     CGS_ASSERT_AT(lpWorldOutput != 0, "lpWorldOutput != NULL", __FILE__, 247);                                 // :247
     CGS_ASSERT_AT(lpPropOutputBuffer_Prepare != 0, "lpPropOutputBuffer_Prepare != NULL", __FILE__, 248);       // :248
 
@@ -94,8 +82,7 @@ void BridgePropResourceRequestsToOutput_Prepare(
 }
 
 // @ 0x827AEDE0
-void BridgeEntityModulesToOutput_PrePhysics(
-    void* lpWorldModule,
+void WorldModule::BridgeEntityModulesToOutput_PrePhysics(
     BrnWorldIO::UpdateOutputBuffer* lpOutputBuffer,
     const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PrePhysics* lpRaceCarOutput_PrePhysics,
     const BrnTraffic::BrnTrafficIO::OutputBuffer_PrePhysics* lpTrafficOutput_PrePhysics,
@@ -105,8 +92,8 @@ void BridgeEntityModulesToOutput_PrePhysics(
     CGS_ASSERT_AT(lpRaceCarOutput_PrePhysics != 0, "lpRaceCarOutput_PrePhysics", __FILE__, 43);  // :43
     CGS_ASSERT_AT(lpTriggerOutput_PrePhysics != 0, "lpTriggerOutput_PrePhysics", __FILE__, 44);  // :44
 
-    BridgeRaceCarEntityInfoToOutput_PrePhysics(lpWorldModule, lpOutputBuffer, lpRaceCarOutput_PrePhysics);
-    BridgeTrafficCarEntityInfoToOutput_PrePhysics(lpWorldModule, lpOutputBuffer, lpTrafficOutput_PrePhysics);
+    BridgeRaceCarEntityInfoToOutput_PrePhysics(lpOutputBuffer, lpRaceCarOutput_PrePhysics);
+    BridgeTrafficCarEntityInfoToOutput_PrePhysics(lpOutputBuffer, lpTrafficOutput_PrePhysics);
 
     lpOutputBuffer->SetTriggerEntityOutputInterface(lpTriggerOutput_PrePhysics->GetOutputInterface());
 }
@@ -146,13 +133,10 @@ void BridgeEntityModulesToOutput_PrePhysics(
 // Both output legs are required. In particular, an empty sign list still publishes
 // a constructed event so the GUI never retains its pre-Construct array sentinel.
 // ----------------------------------------------------------------------------
-void BridgePropToOutput_PreScene(
-    void* lpWorldModule,
+void WorldModule::BridgePropToOutput_PreScene(
     BrnWorldIO::UpdateOutputBuffer* lpOutputBuffer,
     const BrnWorld::PropEntityIO::OutputBuffer_PreScene* lpPropOutput_PreScene)
 {
-    (void)lpWorldModule;
-
     CGS_ASSERT_AT(lpOutputBuffer != 0, "lpWorldOutput != NULL", __FILE__, 268);                            // :268
     CGS_ASSERT_AT(lpPropOutput_PreScene != 0, "lpPropOutputBuffer_PreScene != NULL", __FILE__, 269);       // :269
 
@@ -286,16 +270,13 @@ void BridgePropToOutput_PreScene(
 //   * The console's two CPU monitors (a1+6167720 / +6167724) are not modelled on any leg here;
 //     every sibling bridge in this file takes the same disposition.
 // ----------------------------------------------------------------------------
-void BridgeEntityModulesToOutput_PostPhysics(
-    void* lpWorldModule,
+void WorldModule::BridgeEntityModulesToOutput_PostPhysics(
     BrnWorldIO::UpdateOutputBuffer* lpOutputBuffer,
     const BrnTraffic::BrnTrafficIO::OutputBuffer_PostPhysics* lpTrafficOutput_PostPhysics,
     const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PostPhysics* lpRaceCarOutput_PostPhysics,
     const BrnWorld::PropEntityIO::OutputBuffer_PostPhysics* lpPropOutput_PostPhysics,
     const BrnWorld::WorldEntityIO::OutputBuffer_PostPhysics* lpWorldEntityOutput_PostPhysics)
 {
-    (void)lpWorldModule;
-
     CGS_ASSERT(lpOutputBuffer != 0, "lpWorldOutput != NULL");                                   // :74
     CGS_ASSERT(lpTrafficOutput_PostPhysics != 0, "lpTrafficOutputBuffer_PostPhysics != NULL");  // :75
     CGS_ASSERT(lpRaceCarOutput_PostPhysics != 0, "lpRaceCarOutputBuffer_PostPhysics != NULL");  // :76
@@ -325,7 +306,7 @@ void BridgeEntityModulesToOutput_PostPhysics(
     // BridgeRaceCarResourceRequestsToOutput (bodied above).
     if (lpRaceCarOutput_PostPhysics != 0)
     {
-        BridgeRaceCarResourceRequestsToOutput(lpWorldModule, lpOutputBuffer, lpRaceCarOutput_PostPhysics);
+        BridgeRaceCarResourceRequestsToOutput(lpOutputBuffer, lpRaceCarOutput_PostPhysics);
 
         // ⭐ THE NEW-VEHICLE QUEUE TRANSFER (added 2026-08-02, camera parameter-chain wave).
         // X360-attested by the xref set: BrnWorldIO::UpdateOutputBuffer::
@@ -350,7 +331,7 @@ void BridgeEntityModulesToOutput_PostPhysics(
 
         // ⭐ THE RACE-CAR OUTPUT-INTERFACE TRANSFER. The console runs this as its own
         // named leg; see the function below.
-        BridgeRaceCarEntityInfoToOutput_PostPhysics(lpWorldModule, lpOutputBuffer,
+        BridgeRaceCarEntityInfoToOutput_PostPhysics(lpOutputBuffer,
                                                     lpRaceCarOutput_PostPhysics);
     }
 
@@ -645,13 +626,10 @@ void BridgeEntityModulesToOutput_PostPhysics(
 // position/speed latch, the scoring system, and BrnGameModule::BridgeWorldToDirector's
 // per-car VehicleInfo publish -- reads the world update-output copy this writes.
 //
-void BridgeRaceCarEntityInfoToOutput_PostPhysics(
-    void* lpWorldModule,
+void WorldModule::BridgeRaceCarEntityInfoToOutput_PostPhysics(
     BrnWorldIO::UpdateOutputBuffer* lpOutputBuffer,
     const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PostPhysics* lpRaceCarOutput_PostPhysics)
 {
-    (void)lpWorldModule;
-
     CGS_ASSERT_AT(lpOutputBuffer != 0, "lpWorldOutput != NULL", __FILE__, 402);                                  // :402
     CGS_ASSERT_AT(lpRaceCarOutput_PostPhysics != 0, "lpRaceCarOutputBuffer_PostPhysics != NULL", __FILE__, 403); // :403
 
@@ -685,13 +663,10 @@ void BridgeRaceCarEntityInfoToOutput_PostPhysics(
 // parked rather than reaching through the object by a console offset.
 // [FLAG] the console CPU monitor surrounding this bridge is not modelled.
 // ----------------------------------------------------------------------------
-void BridgeRaceCarEntityInfoToOutput_PreScene(
-    void* lpWorldModule,
+void WorldModule::BridgeRaceCarEntityInfoToOutput_PreScene(
     BrnWorldIO::UpdateOutputBuffer* lpOutputBuffer,
     const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PreScene* lpRaceCarOutput_PreScene)
 {
-    (void)lpWorldModule;
-
     CGS_ASSERT(lpOutputBuffer != 0, "lpWorldOutput != NULL");
     CGS_ASSERT(lpRaceCarOutput_PreScene != 0, "lpRaceCarOutputBuffer_PreScene != NULL");
 
@@ -725,13 +700,10 @@ void BridgeRaceCarEntityInfoToOutput_PreScene(
 //   world update-output request interface. (Ledger-'reviewed' phantom made real
 //   2026-07-24 -- no body had ever been committed.)
 // ----------------------------------------------------------------------------
-void BridgeWorldResourceRequestsToOutput_Prepare(
-    void* lpWorldModule,
+void WorldModule::BridgeWorldResourceRequestsToOutput_Prepare(
     BrnWorldIO::UpdateOutputBuffer* lpWorldOutput,
     const BrnWorld::WorldEntityIO::OutputBuffer_Prepare* lpWorldEntityOutputBuffer_Prepare)
 {
-    (void)lpWorldModule;
-
     // The source buffer is READ-locked by the caller's LockBuffersForIO bracket
     // (dest write / source read -- CgsModuleUtils.h), so the read side must go
     // through the CONST accessor (@0x827A2728, the read-lock tripwire); the old
@@ -744,13 +716,10 @@ void BridgeWorldResourceRequestsToOutput_Prepare(
 // BridgeTrafficResourceRequestsToOutput  @ 0x827AD9D8
 //   Same append for the traffic prepare output. (Phantom made real 2026-07-24.)
 // ----------------------------------------------------------------------------
-void BridgeTrafficResourceRequestsToOutput(
-    void* lpWorldModule,
+void WorldModule::BridgeTrafficResourceRequestsToOutput(
     BrnWorldIO::UpdateOutputBuffer* lpWorldOutput,
     const BrnTraffic::BrnTrafficIO::OutputBuffer_Prepare* lpTrafficOutputBuffer_Prepare)
 {
-    (void)lpWorldModule;
-
     lpWorldOutput->GetResourceRequestResourceInterface()->Append(
         *lpTrafficOutputBuffer_Prepare->GetResourceRequestInterface() );
 }
@@ -764,13 +733,10 @@ void BridgeTrafficResourceRequestsToOutput(
 static const char KAC_ARTIST_AI_TO_OUTPUT_FILE[] =
     "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/Bridges/WorldBridgeAIToOutput.cpp";
 
-void BridgeAIModuleToOutput(
-    void* lpWorldModule,
+void WorldModule::BridgeAIModuleToOutput(
     BrnWorldIO::UpdateOutputBuffer* lpWorldOutput,
     const BrnAI::AIModuleIO::OutputBuffer* lpAIOutputBuffer)
 {
-    (void)lpWorldModule;
-
     CGS_ASSERT_AT(lpWorldOutput != 0,
         "lpWorldOutput != NULL", KAC_ARTIST_AI_TO_OUTPUT_FILE, 40);
     CGS_ASSERT_AT(lpAIOutputBuffer != 0,
@@ -809,13 +775,10 @@ void BridgeAIModuleToOutput(
 //   The X360 tail returns the AppendSoundWorldLoadInterface result in r3; the
 //   logical return type is void.
 // ----------------------------------------------------------------------------
-void BridgeWorldEntityInfoToOutput(
-    void* lpWorldModule,
+void WorldModule::BridgeWorldEntityInfoToOutput(
     BrnWorldIO::UpdateOutputBuffer* lpOutputBuffer,
     const BrnWorld::WorldEntityIO::OutputBuffer_PreScene* lpWorldEntityOutput_PreScene)
 {
-    (void)lpWorldModule;   // X360 r3 -- never read by this bridge
-
     lpOutputBuffer->GetGameEventQueue()->Append(
         *lpWorldEntityOutput_PreScene->GetGameEventQueue() );
 
@@ -856,13 +819,10 @@ void BridgeWorldEntityInfoToOutput(
 // world-side PropEntityModule::ProcessContacts works -- it reads the physics buffer
 // through the prop bridge, not this one.
 // ----------------------------------------------------------------------------
-void BridgePhysicsToOutput(
-    void* lpWorldModule,
+void WorldModule::BridgePhysicsToOutput(
     BrnWorldIO::UpdateOutputBuffer* lpOutputBuffer,
     const BrnPhysics::PhysicsModuleIO::OutputBuffer* lpPhysicsOutputBuffer)
 {
-    (void)lpWorldModule;   // X360 r3 -- never read by this bridge
-
     // ARTIST 0x827AEB18 has no pointer tripwires: the body starts with the first copy.
     // ---- leg 1: the VEHICLE-OUTPUT-INTERFACE fan-in --------------------------------------
     // The console's first act, five statements over the two interfaces:
@@ -953,4 +913,3 @@ void BridgePhysicsToOutput(
         &lpPhysicsOutputBuffer->GetPropManagerOutputInterface()->GetUpdatePropNotifications());
 }
 
-}   // namespace WorldModule

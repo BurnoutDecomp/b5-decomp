@@ -1,4 +1,4 @@
-#include "GameSource/World/Bridges/WorldBridgePhysicsToScene.h"
+#include "GameSource/World/BrnWorldModule.h"   // WorldModule: the bridges are its members
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleOutputInterface.h"  // VehicleOutputRequestInterface::GetRequestFineLineQueue (the +0x28C0 seat)
@@ -33,16 +33,11 @@
 // (the member IS SceneManagerIO::InSceneUpdateInterface -- the console's own Construct
 // @0x825ABBEC names the type -- and OutputBuffer::Construct now runs its Construct), so the
 // reinterpret_cast seam that used to stand here is DELETED: both sides are one type.
-namespace WorldModule
-{
 // @ 0x827ABA40
-void BridgePhysicsSceneUpdateToScene(
-    void* lpWorldModule,
+void WorldModule::BridgePhysicsSceneUpdateToScene(
     CgsSceneManager::SceneManagerIO::InputBuffer_Update* lpSceneInputBuffer_Update,
     const BrnPhysics::PhysicsModuleIO::OutputBuffer* lpPhysicsModuleOutputBuffer)
 {
-    (void)lpWorldModule;
-
     CGS_ASSERT_AT(lpSceneInputBuffer_Update != 0, "lpSceneInputBuffer_Update != NULL", __FILE__, 103);           // :103
     CGS_ASSERT_AT(lpPhysicsModuleOutputBuffer != 0, "lpPhysicsModuleOutputBuffer != NULL", __FILE__, 104);       // :104
 
@@ -93,13 +88,10 @@ void BridgePhysicsSceneUpdateToScene(
 // brake+steer drift on the frame it is entered. The consumer is
 // SceneManagerModule::ProcessSceneQueries.
 // =============================================================================================
-void BridgePhysicsSceneQueriesToScene(
-    void* lpWorldModule,
+void WorldModule::BridgePhysicsSceneQueriesToScene(
     CgsSceneManager::SceneManagerIO::InputBuffer_Query* lpSceneInputBuffer_Query,
     const BrnPhysics::PhysicsModuleIO::OutputBuffer* lpPhysicsModuleOutputBuffer)
 {
-    (void)lpWorldModule;
-
     CGS_ASSERT_AT(lpSceneInputBuffer_Query != 0, "lpSceneInputBuffer_Query != NULL", __FILE__, 40);     // :40
     CGS_ASSERT_AT(lpPhysicsModuleOutputBuffer != 0, "lpPhysicsModuleOutputBuffer != NULL", __FILE__, 41);  // :41
 
@@ -134,4 +126,3 @@ void BridgePhysicsSceneQueriesToScene(
     }
 }
 
-}

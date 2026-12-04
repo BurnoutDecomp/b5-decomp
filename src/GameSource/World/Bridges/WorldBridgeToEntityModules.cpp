@@ -1,4 +1,3 @@
-#include "GameSource/World/Bridges/WorldBridgeToEntityModules.h"
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"
@@ -31,12 +30,9 @@
 // fires the assert and falls through). The X360 tail leaves the last GetNextEvent
 // result in r3 as a register artifact; the logical return type is void.
 void WorldModule::BridgeActionsToPhysicsModule(
-    void* lpWorldModule,
     BrnPhysics::PhysicsModuleIO::InputBuffer* lpPhysicsModuleInputBuffer,
     const BrnWorldIO::UpdateInputBuffer* lpWorldInput)
 {
-    (void)lpWorldModule;
-
     // Source: the world input buffer's game-action queue (IDA truncated the read-lock
     // GetGameActionQueue accessor's name to "UpdateInputBuffer", BrnWorldModuleIO.h:321).
     const BrnWorldIO::GameActionQueue* lpInQueue = lpWorldInput->GetGameActionQueue();
@@ -89,12 +85,9 @@ void WorldModule::BridgeActionsToPhysicsModule(
 // input buffer's GameActionQueue. Both null tripwires are NON-gating. The X360 tail
 // leaves the last GetNextEvent result in r3 as a register artifact; logical return void.
 void WorldModule::BridgeActionsToTrafficModule(
-    void* lpWorldModule,
     BrnTraffic::BrnTrafficIO::InputBuffer_PostPhysics* lpTrafficModuleInputBuffer,
     const BrnWorldIO::UpdateInputBuffer* lpWorldInput)
 {
-    (void)lpWorldModule;
-
     const BrnWorldIO::GameActionQueue* lpInQueue = lpWorldInput->GetGameActionQueue();
     // The traffic buffer models its game-action slot as opaque GameActionQueueStorage;
     // the real type is VariableEventQueue<13312,16>.
@@ -163,12 +156,9 @@ void WorldModule::BridgeActionsToTrafficModule(
 // Both null tripwires are NON-gating (the X360 fires the assert and falls through); the
 // X360 tail leaves Append's result in r3 as a register artifact, logical return void.
 void WorldModule::BridgeActionsToRaceCarModule(
-    void* lpWorldModule,
     BrnWorld::RaceCarEntityModuleIO::InputBuffer_PreScene* lpRaceCarModuleInputBuffer,
     const BrnWorldIO::UpdateInputBuffer* lpWorldInput)
 {
-    (void)lpWorldModule;   // X360 r3 -- never read by this bridge
-
     const BrnWorldIO::GameActionQueue* lpInQueue = lpWorldInput->GetGameActionQueue();
     BrnWorld::RaceCarEntityModuleIO::InputBuffer_PreScene::GameActionQueue* lpOutQueue =
         lpRaceCarModuleInputBuffer->GetGameActionQueue();
@@ -207,12 +197,9 @@ static const char KAC_ARTIST_ACTIONS_TO_WORLD_FILE[] =
     "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/Bridges/WorldBridgeToEntityModules.cpp";
 
 void WorldModule::BridgeActionsToWorldModule(
-    void* lpWorldModule,
     BrnWorld::WorldEntityIO::InputBuffer_PostPhysics* lpWorldEntityInputBuffer_PostPhysics,
     const BrnWorldIO::UpdateInputBuffer* lpWorldInput)
 {
-    (void)lpWorldModule;   // X360 r3 -- never read by this bridge
-
     const BrnWorldIO::GameActionQueue* lpInQueue = lpWorldInput->GetGameActionQueue();
     BrnWorld::WorldEntityIO::InputBuffer_PostPhysics::GameActionQueue* lpOutQueue =
         lpWorldEntityInputBuffer_PostPhysics->GetGameActionQueue();
@@ -274,11 +261,11 @@ void WorldModule::BridgeActionsToWorldModule(
 //
 // The X360 tail leaves the last setter's r3 as a register artifact; the logical return is void
 // (DWARF BrnWorldModule.h:608 declares it `void`).
-void BrnWorld::WorldModule::BridgeWorldModuleToEntityModules_Render(
-    BrnTraffic::BrnTrafficIO::InputBuffer_Dispatch*             lpTrafficInputBuffer_Dispatch,
-    RaceCarEntityModuleIO::InputBuffer_GenerateDispatchLists*   lpRaceCarInputBuffer,
-    WorldEntityIO::InputBuffer_GenerateDispatchLists*           lpWorldEntityInputBuffer,
-    PropEntityIO::InputBuffer_Dispatch*                         lpPropEntityInputBuffer,
+void WorldModule::BridgeWorldModuleToEntityModules_Render(
+    BrnTraffic::BrnTrafficIO::InputBuffer_Dispatch*                    lpTrafficInputBuffer_Dispatch,
+    BrnWorld::RaceCarEntityModuleIO::InputBuffer_GenerateDispatchLists* lpRaceCarInputBuffer,
+    BrnWorld::WorldEntityIO::InputBuffer_GenerateDispatchLists*         lpWorldEntityInputBuffer,
+    BrnWorld::PropEntityIO::InputBuffer_Dispatch*                       lpPropEntityInputBuffer,
     const BrnWorldIO::DispatchInputBuffer*                      lpWorldInputBuffer)
 {
     // @0x827ABE50 -- fetched once into r28 and handed to all four destinations.

@@ -1,9 +1,5 @@
-#include "GameSource/World/Bridges/WorldBridgeInputToAI.h"                 // BridgeInputToAIModule
-#include "GameSource/World/Bridges/WorldBridgeEntityModulesToAI.h"         // BridgeTrafficModuleToAIModule_Update
-#include "GameSource/World/Bridges/WorldBridgePhysicsToEntityModules.h"    // BridgePhysicsModuleToAIModule_PostPhysics
-#include "GameSource/World/Bridges/WorldBridgeAIToEntityModules.h"         // BridgeAIToEntityModules_PostPhysics / BridgeAIModuleToPhysicsModule
 
-#include "GameSource/World/BrnWorldModule.h"                               // BrnWorld::WorldModule (GetLocalPlayerActiveRaceCarIndex / GetCarControl)
+#include "GameSource/World/BrnWorldModule.h"   // WorldModule (the bridges are its members)
 #include "GameSource/World/BrnWorldSharedConstants.h"                      // BrnWorld::E_CAR_CONTROL_AI_MODULE
 #include "GameSource/World/AI/BrnAIModule.h"                               // BrnAI::AIModule (PostPhysicsUpdate)
 #include "GameSource/World/AI/SharedIO/BrnAIModuleIO.h"                    // AIModuleIO::InputBuffer / InputBuffer_PostPhysics
@@ -60,9 +56,6 @@
 // reached BY NAME through the WorldModule doors (GetLocalPlayerActiveRaceCarIndex, GetCarControl).
 //
 
-namespace WorldModule
-{
-
 // ---------------------------------------------------------------------------------------------
 // @ 0x827AB738 -- WorldModule::BridgeInputToAIModule   (WorldBridgeInputToAI.cpp:45/:46)
 //
@@ -83,13 +76,10 @@ namespace WorldModule
 static const char KAC_ARTIST_INPUT_TO_AI_FILE[] =
     "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/Bridges/WorldBridgeInputToAI.cpp";
 
-void BridgeInputToAIModule(
-        void* lpWorldModule,
+void WorldModule::BridgeInputToAIModule(
         BrnAI::AIModuleIO::InputBuffer* lpAIInputBuffer,
         const BrnWorldIO::UpdateInputBuffer* lpWorldInput)
 {
-    (void)lpWorldModule;
-
     const BrnWorldIO::GameActionQueue* const lpInQueue = lpWorldInput->GetGameActionQueue();
     BrnAI::AIModuleIO::InputBuffer::GameActionQueue* const lpOutQueue = lpAIInputBuffer->GetGameActionQueue();
 
@@ -140,13 +130,10 @@ void BridgeInputToAIModule(
 //   0x827A5038  lpTrafficOutputBuffer_PostScene->GetTrafficAIInterface()   @0x827A0008 (R, +16416)
 //   0x827A5044  lpAIInputBuffer->SetTrafficAIInterface(...)                @0x8279C7E0 (W, XMemCpy 0xB7A0)
 // ---------------------------------------------------------------------------------------------
-void BridgeTrafficModuleToAIModule_Update(
-        void* lpWorldModule,
+void WorldModule::BridgeTrafficModuleToAIModule_Update(
         BrnAI::AIModuleIO::InputBuffer* lpAIInputBuffer,
         const BrnTraffic::BrnTrafficIO::OutputBuffer_PostScene* lpTrafficOutputBuffer_PostScene)
 {
-    (void)lpWorldModule;
-
     lpAIInputBuffer->SetTrafficAIInterface(lpTrafficOutputBuffer_PostScene->GetTrafficAIInterface());
 }
 
@@ -163,13 +150,10 @@ void BridgeTrafficModuleToAIModule_Update(
 //               buffer's +0x04 member: InputBuffer_PostPhysics::AppendContacts (DWARF :282) inlined.
 // The pseudocode's `*(a2 + 4) = *result` is that inlined copy, not a raw word store.
 // ---------------------------------------------------------------------------------------------
-void BridgePhysicsModuleToAIModule_PostPhysics(
-        void* lpWorldModule,
+void WorldModule::BridgePhysicsModuleToAIModule_PostPhysics(
         BrnAI::AIModuleIO::InputBuffer_PostPhysics* lpAIModuleInputBuffer_PostPhysics,
         const BrnPhysics::PhysicsModuleIO::OutputBuffer* lpPhysicsModuleOutputBuffer)
 {
-    (void)lpWorldModule;
-
     CGS_ASSERT_AT(lpAIModuleInputBuffer_PostPhysics != 0, "lpAIModuleInputBuffer_PostPhysics != NULL", __FILE__, 142);   // :142
     CGS_ASSERT_AT(lpPhysicsModuleOutputBuffer != 0, "lpPhysicsModuleOutputBuffer != NULL", __FILE__, 143);               // :143
     lpAIModuleInputBuffer_PostPhysics->AppendContacts(lpPhysicsModuleOutputBuffer->GetContactSpyInterface());
@@ -186,13 +170,10 @@ void BridgePhysicsModuleToAIModule_PostPhysics(
 //   0x827A4F94  PerfMonCpu::StopMonitor(*(this + 0x5E1CA8))
 // No asserts of its own.
 // ---------------------------------------------------------------------------------------------
-void BridgeAIToEntityModules_PostPhysics(
-        void* lpWorldModule,
+void WorldModule::BridgeAIToEntityModules_PostPhysics(
         BrnWorld::RaceCarEntityModuleIO::InputBuffer_PostPhysics* lpRaceCarInputBuffer_PostPhysics,
         const BrnAI::AIModuleIO::OutputBuffer* lpAIOutputBuffer)
 {
-    (void)lpWorldModule;   // X360 r3 -- only the miUT_AI_Bridge monitor id is read through it (see banner)
-
     lpRaceCarInputBuffer_PostPhysics->SetAIRaceCarInterface(lpAIOutputBuffer->GetAIRaceCarInterface());
 }
 
@@ -224,13 +205,10 @@ void BridgeAIToEntityModules_PostPhysics(
 // This bridge is that filter's mirror: only the cars the world marks as AI-driven get their AI
 // driver events forwarded to physics, and only while the local player has an active race car.
 // ---------------------------------------------------------------------------------------------
-void BridgeAIModuleToPhysicsModule(
-        void* lpWorldModule,
+void WorldModule::BridgeAIModuleToPhysicsModule(
         BrnPhysics::PhysicsModuleIO::InputBuffer* lpPhysicsModuleInputBuffer,
         const BrnAI::AIModuleIO::OutputBuffer* lpAIOutputBuffer)
 {
-    const BrnWorld::WorldModule* const lpModule = static_cast<const BrnWorld::WorldModule*>(lpWorldModule);
-
     const char* const lpSourceFile = "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/Bridges/WorldBridgeAIToPhysics.cpp";
     if (!lpAIOutputBuffer)
     {
@@ -270,12 +248,12 @@ void BridgeAIModuleToPhysicsModule(
         CGS_ASSERT(liType == BrnPhysics::Vehicle::E_DRIVER_TYPE_AI,
                    "What the hell is the AI doing generating non-AI controls??");                 // :57
 
-        if (lpModule->GetLocalPlayerActiveRaceCarIndex() != E_ACTIVE_RACE_CAR_INDEX_INVALID)   // 0x827AAC08..0x827AAC14
+        if (meLocalPlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)   // 0x827AAC08..0x827AAC14
         {
             const BrnPhysics::Vehicle::BrnPlayerDriverControls* const lpControls =
                 static_cast<const BrnPhysics::Vehicle::BrnPlayerDriverControls*>(lpEvent);       // 0x827AAC18 lwz r11, 0(r31)
 
-            if (lpModule->GetCarControl(lpControls->miVehicleID) == BrnWorld::E_CAR_CONTROL_AI_MODULE)   // 0x827AAC1C..0x827AAC2C
+            if (maeCarControls[lpControls->miVehicleID] == BrnWorld::E_CAR_CONTROL_AI_MODULE)   // 0x827AAC1C..0x827AAC2C
             {
                 lpDestDriver->GetUpdateDriverQueue()->AddEvent(lpEvent, liType, liSize);         // 0x827AAC40
             }
@@ -283,7 +261,6 @@ void BridgeAIModuleToPhysicsModule(
     }
 }
 
-}   // namespace WorldModule
 
 // =============================================================================================
 // @ 0x8276E428 -- BrnAI::AIModule::PostPhysicsUpdate   (BrnAIModule.cpp:738)

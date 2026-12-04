@@ -1,5 +1,4 @@
-#include "GameSource/World/Bridges/WorldBridgeEntityModulesToEntityModules.h"
-#include "GameSource/World/BrnWorldModule.h"   // BrnWorld::WorldModule -- the members, BY NAME
+#include "GameSource/World/BrnWorldModule.h"   // WorldModule -- the members, BY NAME
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 
 // ============================================================================
@@ -26,17 +25,12 @@
 // don't know who they are yet", BrnWorldModule.cpp:1327, and bailed) and put the 4 + 32 bytes it
 // did write inside the embedded fleet. Both outputs are written BY NAME below.
 //
-// DWARF BrnWorldModule.h:473 declares this as a WorldModule METHOD
+// DWARF BrnWorldModule.h:616 declares this as a WorldModule METHOD
 //     void BridgeRaceCarModuleToWorldModule_PreScene(InputBuffer_PreScene*,
 //                                                    const OutputBuffer_PreScene*);
-// -- `this` == the X360 r3, so it is reconstructed as a member here. (The rest of the
-// WorldBridge* family stays namespace functions with an explicit `void* lpWorldModule`; this is
-// the only one that ever dereferences it. A global `namespace WorldModule` cannot be pulled into
-// BrnWorldModule.h either: BrnGameModule.hpp does `using BrnWorld::WorldModule`.)
+// -- `this` == the X360 r3. Every WorldModule::Bridge* is such a member (WorldModule is a global
+// struct, as DWARF declares it), and this is one of the bridges that reads its own state.
 // ============================================================================
-
-namespace BrnWorld
-{
 
 namespace
 {
@@ -62,13 +56,13 @@ namespace
 //
 // The X360 tail returns the last EndAssert artifact in r3; the logical return type is void.
 void WorldModule::BridgeRaceCarModuleToWorldModule_PreScene(
-    WorldEntityIO::InputBuffer_PreScene* lpWorldInputBuffer_PreScene,
-    const RaceCarEntityModuleIO::OutputBuffer_PreScene* lpRaceCarOutputBuffer_PreScene)
+    BrnWorld::WorldEntityIO::InputBuffer_PreScene* lpWorldInputBuffer_PreScene,
+    const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PreScene* lpRaceCarOutputBuffer_PreScene)
 {
     CGS_ASSERT_AT(lpWorldInputBuffer_PreScene != 0, "lpWorldInputBuffer_PreScene", __FILE__, 94);           // :94
     CGS_ASSERT_AT(lpRaceCarOutputBuffer_PreScene != 0, "lpRaceCarOutputBuffer_PreScene", __FILE__, 95);     // :95
 
-    const RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpRaceCarEntityOutputInterface =
+    const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpRaceCarEntityOutputInterface =
         lpRaceCarOutputBuffer_PreScene->GetActiveRaceCarOutputInterface();
     CGS_ASSERT_AT(lpRaceCarEntityOutputInterface != 0, "lpRaceCarEntityOutputInterface", __FILE__, 100);     // :100
 
@@ -105,5 +99,3 @@ void WorldModule::BridgeRaceCarModuleToWorldModule_PreScene(
         }
     }
 }
-
-}   // namespace BrnWorld

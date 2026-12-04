@@ -13,7 +13,7 @@
 // WorldBridgeCrashInputs.cpp.
 // ============================================================================
 
-#include "GameSource/World/Bridges/WorldBridgePhysicsToEntityModules.h"
+#include "GameSource/World/BrnWorldModule.h"   // WorldModule: the bridges are its members
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
 
@@ -56,55 +56,51 @@
 //   below calls it as its leg 4.
 // =================================================================================================
 
-namespace WorldModule
+void WorldModule::BridgePhysicsModuleToRaceCarModule_PostPhysics(
+    BrnWorld::RaceCarEntityModuleIO::InputBuffer_PostPhysics* lpRaceCarInputBuffer_PostPhysics,
+    const BrnPhysics::PhysicsModuleIO::OutputBuffer* lpPhysicsModuleOutputBuffer)
 {
-    void BridgePhysicsModuleToRaceCarModule_PostPhysics(
-        void* /*lpWorldModule*/,
-        BrnWorld::RaceCarEntityModuleIO::InputBuffer_PostPhysics* lpRaceCarInputBuffer_PostPhysics,
-        const BrnPhysics::PhysicsModuleIO::OutputBuffer* lpPhysicsModuleOutputBuffer)
+    // ⚠️ DIVERGENCE (named): the console has no null guards -- WorldModule::
+    // EntityModulePostPhysicsUpdate always passes live buffers. Kept as asserts + early-out
+    // because this runs every frame during bring-up.
+    CGS_ASSERT(lpRaceCarInputBuffer_PostPhysics != 0,
+               "lpRaceCarInputBuffer_PostPhysics != NULL");
+    CGS_ASSERT(lpPhysicsModuleOutputBuffer != 0, "lpPhysicsModuleOutputBuffer != NULL");
+    // Leg 1 -- the per-race-car physics snapshots (mUsedRaceCars + maRaceCarStates[8]).
+    lpRaceCarInputBuffer_PostPhysics->SetVehicleOutputInterface(
+        lpPhysicsModuleOutputBuffer->GetVehicleOutputInterface());
+
+    // Leg 2 -- the vehicle-manager event queues (crash/reset/create-result/traffic).
+    lpRaceCarInputBuffer_PostPhysics->SetVehicleManagerOutputInterface(
+        lpPhysicsModuleOutputBuffer->GetVehicleManagerOutputInterface());
+
+    // ⭐ Legs 3/4 LIVE 2026-08-24 (deform-land wave, P1(b)): the OutputBuffer deformation
+    // seats hold their real types now, so the console's two copies run --
+    // leg 3: GetDeformationOutputInterfaceForEntityModules @0x8279F790
+    //        -> SetDeformationOutputInterfaceForEntityModules @0x827A99B0
+    // leg 4: GetDeformationOutputInterface @0x8279F6E8
+    //        -> SetDeformationOutputInterface @0x827A9A68
+    lpRaceCarInputBuffer_PostPhysics->SetDeformationOutputInterfaceForEntityModules(
+        lpPhysicsModuleOutputBuffer->GetDeformationOutputInterfaceForEntityModules());
+    lpRaceCarInputBuffer_PostPhysics->SetDeformationOutputInterface(
+        lpPhysicsModuleOutputBuffer->GetDeformationOutputInterface());
+
+    // Leg 6 LIVE 2026-08-27 (detach-2 wave) -- and its blocker had ALREADY EXPIRED.
+    // The banner said "only the NON-const physics accessor exists in this tree ... DELETE-WHEN
+    // that const twin is declared and bodied". The const twin @0x8279F8E0 IS declared
+    // (BrnPhysicsModuleIO.h:178) and IS bodied (BrnPhysicsModuleIO_OutputBuffer.cpp:246), and
+    // the SIBLING bridge in this very file has been calling it as its own leg 4 since it
+    // landed. Both ends of this copy were sitting there; only the call was missing.
+    //   leg 6: GetContactSpyInterface() const @0x8279F8E0 -> SetContactSpyInterface @0x8279E3B8
+    lpRaceCarInputBuffer_PostPhysics->SetContactSpyInterface(
+        lpPhysicsModuleOutputBuffer->GetContactSpyInterface());
+
+    // Leg 5: still parked (scene-update Append @0x827A9340). See this file's banner.
     {
-        // ⚠️ DIVERGENCE (named): the console has no null guards -- WorldModule::
-        // EntityModulePostPhysicsUpdate always passes live buffers. Kept as asserts + early-out
-        // because this runs every frame during bring-up.
-        CGS_ASSERT(lpRaceCarInputBuffer_PostPhysics != 0,
-                   "lpRaceCarInputBuffer_PostPhysics != NULL");
-        CGS_ASSERT(lpPhysicsModuleOutputBuffer != 0, "lpPhysicsModuleOutputBuffer != NULL");
-        // Leg 1 -- the per-race-car physics snapshots (mUsedRaceCars + maRaceCarStates[8]).
-        lpRaceCarInputBuffer_PostPhysics->SetVehicleOutputInterface(
-            lpPhysicsModuleOutputBuffer->GetVehicleOutputInterface());
-
-        // Leg 2 -- the vehicle-manager event queues (crash/reset/create-result/traffic).
-        lpRaceCarInputBuffer_PostPhysics->SetVehicleManagerOutputInterface(
-            lpPhysicsModuleOutputBuffer->GetVehicleManagerOutputInterface());
-
-        // ⭐ Legs 3/4 LIVE 2026-08-24 (deform-land wave, P1(b)): the OutputBuffer deformation
-        // seats hold their real types now, so the console's two copies run --
-        // leg 3: GetDeformationOutputInterfaceForEntityModules @0x8279F790
-        //        -> SetDeformationOutputInterfaceForEntityModules @0x827A99B0
-        // leg 4: GetDeformationOutputInterface @0x8279F6E8
-        //        -> SetDeformationOutputInterface @0x827A9A68
-        lpRaceCarInputBuffer_PostPhysics->SetDeformationOutputInterfaceForEntityModules(
-            lpPhysicsModuleOutputBuffer->GetDeformationOutputInterfaceForEntityModules());
-        lpRaceCarInputBuffer_PostPhysics->SetDeformationOutputInterface(
-            lpPhysicsModuleOutputBuffer->GetDeformationOutputInterface());
-
-        // Leg 6 LIVE 2026-08-27 (detach-2 wave) -- and its blocker had ALREADY EXPIRED.
-        // The banner said "only the NON-const physics accessor exists in this tree ... DELETE-WHEN
-        // that const twin is declared and bodied". The const twin @0x8279F8E0 IS declared
-        // (BrnPhysicsModuleIO.h:178) and IS bodied (BrnPhysicsModuleIO_OutputBuffer.cpp:246), and
-        // the SIBLING bridge in this very file has been calling it as its own leg 4 since it
-        // landed. Both ends of this copy were sitting there; only the call was missing.
-        //   leg 6: GetContactSpyInterface() const @0x8279F8E0 -> SetContactSpyInterface @0x8279E3B8
-        lpRaceCarInputBuffer_PostPhysics->SetContactSpyInterface(
-            lpPhysicsModuleOutputBuffer->GetContactSpyInterface());
-
-        // Leg 5: still parked (scene-update Append @0x827A9340). See this file's banner.
+        static bool sbLoggedBridgeParks = false;
+        if (!sbLoggedBridgeParks)
         {
-            static bool sbLoggedBridgeParks = false;
-            if (!sbLoggedBridgeParks)
-            {
-                sbLoggedBridgeParks = true;
-            }
+            sbLoggedBridgeParks = true;
         }
     }
 }
@@ -130,45 +126,41 @@ namespace WorldModule
 // r3 (the WorldModule `this`) is never read.
 // =================================================================================================
 
-namespace WorldModule
+void WorldModule::BridgePhysicsModuleToTrafficModule_PostPhysics(
+    BrnTraffic::BrnTrafficIO::InputBuffer_PostPhysics* lpTrafficInputBuffer_PostPhysics,
+    const BrnPhysics::PhysicsModuleIO::OutputBuffer* lpPhysicsModuleOutputBuffer)
 {
-    void BridgePhysicsModuleToTrafficModule_PostPhysics(
-        void* /*lpWorldModule*/,
-        BrnTraffic::BrnTrafficIO::InputBuffer_PostPhysics* lpTrafficInputBuffer_PostPhysics,
-        const BrnPhysics::PhysicsModuleIO::OutputBuffer* lpPhysicsModuleOutputBuffer)
-    {
-        // ⚠️ DIVERGENCE (named): the console has no null guards -- EntityModulePostPhysicsUpdate
-        // always passes live buffers. Same bring-up guard the race-car sibling above carries.
-        CGS_ASSERT(lpTrafficInputBuffer_PostPhysics != 0, "lpTrafficInputBuffer_PostPhysics != NULL");
-        CGS_ASSERT(lpPhysicsModuleOutputBuffer != 0, "lpPhysicsModuleOutputBuffer != NULL");
-        // PREREQ, satisfied: both setters run operator=, which Clear()+Append()s every embedded
-        // EventQueue and memcpys through mpEvents -- seated only by EventQueue<T,N>::Construct.
-        // BrnTrafficEntityModuleIO_InputBuffer_Getters.cpp InputBuffer_PostPhysics::Construct now
-        // Constructs mVehicleOutputInterface and mVehicleManagerOutputInterface.
+    // ⚠️ DIVERGENCE (named): the console has no null guards -- EntityModulePostPhysicsUpdate
+    // always passes live buffers. Same bring-up guard the race-car sibling above carries.
+    CGS_ASSERT(lpTrafficInputBuffer_PostPhysics != 0, "lpTrafficInputBuffer_PostPhysics != NULL");
+    CGS_ASSERT(lpPhysicsModuleOutputBuffer != 0, "lpPhysicsModuleOutputBuffer != NULL");
+    // PREREQ, satisfied: both setters run operator=, which Clear()+Append()s every embedded
+    // EventQueue and memcpys through mpEvents -- seated only by EventQueue<T,N>::Construct.
+    // BrnTrafficEntityModuleIO_InputBuffer_Getters.cpp InputBuffer_PostPhysics::Construct now
+    // Constructs mVehicleOutputInterface and mVehicleManagerOutputInterface.
 
-        // Leg 1 -- mTrafficStateQueue (the per-frame physical-traffic pose snapshots).
-        lpTrafficInputBuffer_PostPhysics->SetVehicleOutputInterface(
-            lpPhysicsModuleOutputBuffer->GetVehicleOutputInterface());
+    // Leg 1 -- mTrafficStateQueue (the per-frame physical-traffic pose snapshots).
+    lpTrafficInputBuffer_PostPhysics->SetVehicleOutputInterface(
+        lpPhysicsModuleOutputBuffer->GetVehicleOutputInterface());
 
-        // Leg 2 -- the vehicle-manager event queues (crashed / slammed traffic, race-car crash).
-        lpTrafficInputBuffer_PostPhysics->SetVehicleManagerOutputInterface(
-            lpPhysicsModuleOutputBuffer->GetVehicleManagerOutputInterface());
+    // Leg 2 -- the vehicle-manager event queues (crashed / slammed traffic, race-car crash).
+    lpTrafficInputBuffer_PostPhysics->SetVehicleManagerOutputInterface(
+        lpPhysicsModuleOutputBuffer->GetVehicleManagerOutputInterface());
 
-        // Leg 3 -- the deformation output for entity modules (skin offsets / wheel states /
-        // locators / detached-part + glass events): GetDeformationOutputInterfaceForEntityModules
-        // @0x8279F790 -> SetDeformationOutputInterfaceForEntityModules @0x827AA0B8, at the console's
-        // position between legs 2 and 4 (0x827AB910 pseudocode). ⭐ LIVE 2026-09-02
-        // (traffic-deformation wave). The gate that stood here had EXPIRED: its blocker -- the
-        // OutputBuffer seat being 1-byte opaque storage -- was retired on 2026-08-24 when the
-        // race-car sibling's leg 3 went live one function up, and nobody came back for this
-        // one. MEASURED: run tdef_r1 -- traffic sensors took 519 impulses ([impulse] owner 2)
-        // while ProcessDeformationData saw ZERO traffic skin entries, because the traffic
-        // module's copy of the interface was never written.
-        lpTrafficInputBuffer_PostPhysics->SetDeformationOutputInterfaceForEntityModules(
-            lpPhysicsModuleOutputBuffer->GetDeformationOutputInterfaceForEntityModules());
+    // Leg 3 -- the deformation output for entity modules (skin offsets / wheel states /
+    // locators / detached-part + glass events): GetDeformationOutputInterfaceForEntityModules
+    // @0x8279F790 -> SetDeformationOutputInterfaceForEntityModules @0x827AA0B8, at the console's
+    // position between legs 2 and 4 (0x827AB910 pseudocode). ⭐ LIVE 2026-09-02
+    // (traffic-deformation wave). The gate that stood here had EXPIRED: its blocker -- the
+    // OutputBuffer seat being 1-byte opaque storage -- was retired on 2026-08-24 when the
+    // race-car sibling's leg 3 went live one function up, and nobody came back for this
+    // one. MEASURED: run tdef_r1 -- traffic sensors took 519 impulses ([impulse] owner 2)
+    // while ProcessDeformationData saw ZERO traffic skin entries, because the traffic
+    // module's copy of the interface was never written.
+    lpTrafficInputBuffer_PostPhysics->SetDeformationOutputInterfaceForEntityModules(
+        lpPhysicsModuleOutputBuffer->GetDeformationOutputInterfaceForEntityModules());
 
-        // Leg 4 -- the contact-spy handle (read-locked const twin @0x8279F8E0).
-        lpTrafficInputBuffer_PostPhysics->SetContactSpyInterface(
-            lpPhysicsModuleOutputBuffer->GetContactSpyInterface());
-    }
+    // Leg 4 -- the contact-spy handle (read-locked const twin @0x8279F8E0).
+    lpTrafficInputBuffer_PostPhysics->SetContactSpyInterface(
+        lpPhysicsModuleOutputBuffer->GetContactSpyInterface());
 }

@@ -25,39 +25,35 @@
 
 #define CGS_ARTIST_UNITY_WORLDBRIDGESCENETOOUTPUT_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/Bridges/WorldBridgeSceneToOutput.cpp"
 
-#include "GameSource/World/Bridges/WorldBridgeEntityModulesToOutput.h"
+#include "GameSource/World/BrnWorldModule.h"   // WorldModule: the bridges are its members
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"                    // CGS_ASSERT
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerIO.h"    // SceneManagerIO::OutputBuffer
 
-namespace WorldModule
+// ========================================================================
+// BridgeSceneModuleToOutput @ 0x827A5700   (32 insns)
+//
+// Two null tripwires (WorldBridgeSceneToOutput.cpp:42 / :43 -- the console's
+// `li r5, 0x2A` / `li r5, 0x2B`), then a straight two-call forward:
+//   0x827A5768  bl SceneManagerIO::OutputBuffer::GetTriangleCacheInterface() const
+//                  @0x8279C1E8   (bit-4 read-lock tripwire, returns this+217164)
+//   0x827A5774  bl BrnWorldIO::UpdateOutputBuffer::AppendTriangleCacheInterface
+//                  @0x8279BAF8   (null tripwire + the inlined TriangleCacheInterface::
+//                                 Append, one pointer store at this+216112)
+// and TAIL-RETURNS its result (`b __restgprlr_29` -- the console's `int` return is the
+// r3 fallthrough of the assert helpers, not a value the callers read; DWARF spells the
+// bridge `void`).
+//
+// The leading lpWorldModule arg is the console's r3; the body never dereferences it
+// (r3 is overwritten at 0x827A5770 before any use).
+// ========================================================================
+void WorldModule::BridgeSceneModuleToOutput(
+    BrnWorldIO::UpdateOutputBuffer* lpOutputBuffer,
+    const CgsSceneManager::SceneManagerIO::OutputBuffer* lpSceneOutputBuffer)
 {
-    // ========================================================================
-    // BridgeSceneModuleToOutput @ 0x827A5700   (32 insns)
-    //
-    // Two null tripwires (WorldBridgeSceneToOutput.cpp:42 / :43 -- the console's
-    // `li r5, 0x2A` / `li r5, 0x2B`), then a straight two-call forward:
-    //   0x827A5768  bl SceneManagerIO::OutputBuffer::GetTriangleCacheInterface() const
-    //                  @0x8279C1E8   (bit-4 read-lock tripwire, returns this+217164)
-    //   0x827A5774  bl BrnWorldIO::UpdateOutputBuffer::AppendTriangleCacheInterface
-    //                  @0x8279BAF8   (null tripwire + the inlined TriangleCacheInterface::
-    //                                 Append, one pointer store at this+216112)
-    // and TAIL-RETURNS its result (`b __restgprlr_29` -- the console's `int` return is the
-    // r3 fallthrough of the assert helpers, not a value the callers read; DWARF spells the
-    // bridge `void`).
-    //
-    // The leading lpWorldModule arg is the console's r3; the body never dereferences it
-    // (r3 is overwritten at 0x827A5770 before any use).
-    // ========================================================================
-    void BridgeSceneModuleToOutput(
-        void* /*lpWorldModule*/,
-        BrnWorldIO::UpdateOutputBuffer* lpOutputBuffer,
-        const CgsSceneManager::SceneManagerIO::OutputBuffer* lpSceneOutputBuffer)
-    {
-        CGS_ASSERT_AT(lpOutputBuffer != 0, "lpOutputBuffer != NULL", CGS_ARTIST_UNITY_WORLDBRIDGESCENETOOUTPUT_CPP_FILE, 42);
-        CGS_ASSERT_AT(lpSceneOutputBuffer != 0, "lpSceneModuleOutputBuffer != NULL", CGS_ARTIST_UNITY_WORLDBRIDGESCENETOOUTPUT_CPP_FILE, 43);
+    CGS_ASSERT_AT(lpOutputBuffer != 0, "lpOutputBuffer != NULL", CGS_ARTIST_UNITY_WORLDBRIDGESCENETOOUTPUT_CPP_FILE, 42);
+    CGS_ASSERT_AT(lpSceneOutputBuffer != 0, "lpSceneModuleOutputBuffer != NULL", CGS_ARTIST_UNITY_WORLDBRIDGESCENETOOUTPUT_CPP_FILE, 43);
 
-        lpOutputBuffer->AppendTriangleCacheInterface(
-            lpSceneOutputBuffer->GetTriangleCacheInterface());
-    }
+    lpOutputBuffer->AppendTriangleCacheInterface(
+        lpSceneOutputBuffer->GetTriangleCacheInterface());
 }

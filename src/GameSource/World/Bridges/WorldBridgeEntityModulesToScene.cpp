@@ -1,5 +1,5 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
-#include "GameSource/World/Bridges/WorldBridgeEntityModulesToScene.h"
+#include "GameSource/World/BrnWorldModule.h"   // WorldModule: the bridges are its members
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\""../World/Bridges/WorldBridgeEntityModulesToScene.cpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"                                // CGS_ASSERT
 #include "GameSource/Physics/PropManager/SharedIO/BrnPropInputInterface.h"        // BrnPhysics::Props::PropInputInterface (Append)
@@ -41,17 +41,11 @@
 // memory as queue headers, which is the retired PhysicsModuleIO::mPropManagerInputInterface bug
 // (below) in the opposite direction. Fix the layout in the owning header; never cast here.
 
-namespace WorldModule
-{
-
 // @ 0x827AB410
-void BridgePropModuleToPhysicsModule_Prepare(
-    void* lpWorldModule,
+void WorldModule::BridgePropModuleToPhysicsModule_Prepare(
     BrnPhysics::PhysicsModuleIO::InputBuffer* lpPhysicsModuleInputBuffer,
     const BrnWorld::PropEntityIO::OutputBuffer_Prepare* lpPropOutputBuffer_Prepare)
 {
-    (void)lpWorldModule;
-
     // The X360 checks only the prop output buffer, firing the same tripwire twice (the
     // compiler CSE'd two identical consecutive null-asserts into a single branch on a3).
     CGS_ASSERT_AT(lpPropOutputBuffer_Prepare != 0, "lpPropOutputBuffer_Prepare != NULL", __FILE__, 76);   // :76
@@ -72,13 +66,10 @@ void BridgePropModuleToPhysicsModule_Prepare(
 }
 
 // @ 0x827AB388
-void BridgePropModuleToSceneModule_Prepare(
-    void* lpWorldModule,
+void WorldModule::BridgePropModuleToSceneModule_Prepare(
     CgsSceneManager::SceneManagerIO::InputBuffer_Update* lpSceneInputBuffer,
     const BrnWorld::PropEntityIO::OutputBuffer_Prepare* lpPropOutputBuffer_Prepare)
 {
-    (void)lpWorldModule;
-
     CGS_ASSERT_AT(lpSceneInputBuffer != 0, "lpSceneInputBuffer != NULL", __FILE__, 58);                   // :58
     CGS_ASSERT_AT(lpPropOutputBuffer_Prepare != 0, "lpPropOutputBuffer_Prepare != NULL", __FILE__, 59);   // :59
 
@@ -95,13 +86,10 @@ void BridgePropModuleToSceneModule_Prepare(
 }
 
 // @ 0x827AB300
-void BridgeTrafficModuleToSceneModule_Prepare(
-    void* lpWorldModule,
+void WorldModule::BridgeTrafficModuleToSceneModule_Prepare(
     CgsSceneManager::SceneManagerIO::InputBuffer_Update* lpSceneInputBuffer,
     const BrnTraffic::BrnTrafficIO::OutputBuffer_Prepare* lpTrafficOutputBuffer_Prepare)
 {
-    (void)lpWorldModule;
-
     CGS_ASSERT_AT(lpSceneInputBuffer != 0,
         "lpSceneInputBuffer != NULL",
             "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
@@ -146,8 +134,7 @@ void BridgeTrafficModuleToSceneModule_Prepare(
 // mr r30,r3 ; mr r3,r31 ; bl InputBuffer_Update::GetInSceneUpdateInterface ; mr r4,r30 ;
 // bl InSceneUpdateInterface::Append`, running to the epilogue at 0x827AB5FC.
 // The order is reproduced, though the merges are independent per-queue appends.
-void BridgeEntityModulesToSceneModule_PreScene(
-    void* lpWorldModule,
+void WorldModule::BridgeEntityModulesToSceneModule_PreScene(
     CgsSceneManager::SceneManagerIO::InputBuffer_Update* lpSceneInputBuffer,
     const BrnWorld::TriggerEntityModuleIO::OutputBuffer_PreScene* lpTriggerOutputBuffer_PreScene,
     const BrnTraffic::BrnTrafficIO::OutputBuffer_PreScene* lpTrafficOutputBuffer_PreScene,
@@ -155,8 +142,6 @@ void BridgeEntityModulesToSceneModule_PreScene(
     const BrnWorld::PropEntityIO::OutputBuffer_PreScene* lpPropOutputBuffer_PreScene,
     const BrnWorld::WorldEntityIO::OutputBuffer_PreScene* lpWorldEntityOutputBuffer_PreScene)
 {
-    (void)lpWorldModule;
-
     CGS_ASSERT_AT(lpSceneInputBuffer != 0, "lpSceneModuleInputBuffer != NULL", __FILE__, 98);                       // :98
     CGS_ASSERT_AT(lpTriggerOutputBuffer_PreScene != 0, "lpTriggerOutputBuffer_PreScene != NULL", __FILE__, 99);     // :99
     CGS_ASSERT_AT(lpRaceCarOutputBuffer_PreScene != 0, "lpRaceCarOutputBuffer_PreScene != NULL", __FILE__, 100);     // :100
@@ -233,16 +218,13 @@ void BridgeEntityModulesToSceneModule_PreScene(
 // 0x827AB714 (world entity), each the same seven-instruction shape as the pre-scene bridge's,
 // running to the epilogue at 0x827AB730. Note the console asserts only FOUR of the five
 // pointers (:243/:244/:245/:246) -- there is no world-entity tripwire -- which is reproduced.
-void BridgeEntityModulesToScene_PostPhysics(
-    void* lpWorldModule,
+void WorldModule::BridgeEntityModulesToScene_PostPhysics(
     CgsSceneManager::SceneManagerIO::InputBuffer_Update* lpSceneInputBuffer,
     const BrnTraffic::BrnTrafficIO::OutputBuffer_PostPhysics* lpTrafficOutputBuffer_PostPhysics,
     const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PostPhysics* lpRaceCarOutputBuffer_PostPhysics,
     const BrnWorld::PropEntityIO::OutputBuffer_PostPhysics* lpPropOutputBuffer_PostPhysics,
     const BrnWorld::WorldEntityIO::OutputBuffer_PostPhysics* lpWorldEntityOutputBuffer_PostPhysics)
 {
-    (void)lpWorldModule;
-
     CGS_ASSERT_AT(lpSceneInputBuffer != 0, "lpSceneModuleInputBuffer != NULL", __FILE__, 243);                            // :243
     CGS_ASSERT_AT(lpTrafficOutputBuffer_PostPhysics != 0, "lpTrafficOutputBuffer_PostPhysics != NULL", __FILE__, 244);    // :244
     CGS_ASSERT_AT(lpRaceCarOutputBuffer_PostPhysics != 0, "lpRaceCarOutputBuffer_PostPhysics != NULL", __FILE__, 245);    // :245
@@ -324,6 +306,5 @@ void BridgeEntityModulesToScene_PostPhysics(
     lpScene->Append( *lpWorldEntityOutputBuffer_PostPhysics->GetSceneInputInterface() );
 }
 
-}   // namespace WorldModule
 
 #undef CGS_ARTIST_FILE

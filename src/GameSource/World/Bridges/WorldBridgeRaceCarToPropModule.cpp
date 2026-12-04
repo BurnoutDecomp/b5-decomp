@@ -1,4 +1,4 @@
-#include "GameSource/World/Bridges/WorldBridgeEntityModulesToEntityModules.h"
+#include "GameSource/World/BrnWorldModule.h"   // WorldModule: the bridges are its members
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"                  // CGS_ASSERT
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"  // RaceCarState::mLinearVelocity
@@ -82,9 +82,6 @@
 // is void (DWARF unity :2717).
 // ============================================================================
 
-namespace WorldModule
-{
-
 // The BrnUpdateSet bit that selects the REPLAY active-race-car interface over the live one.
 // X360: `extrwi r11,r6,8,16 ; clrlwi r11,r11,31` (bit 0x100 of the u16). Same selector as
 // WorldModule::Update's own player-position latch (BrnWorldModule.cpp:3052).
@@ -116,14 +113,11 @@ static void _AssertLayout()
 }
 
 // @ 0x827A5510
-void BridgeRaceCarModuleToPropModule_PreScene(
-    void* lpWorldModule,
+void WorldModule::BridgeRaceCarModuleToPropModule_PreScene(
     BrnWorld::PropEntityIO::InputBuffer_PreScene* lpPropInputBuffer_PreScene,
     const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PreScene* lpRaceCarOutputBuffer_PreScene,
     BrnUpdateSet lUpdateSet)
 {
-    (void)lpWorldModule;   // X360 r3 -- overwritten at 0x827A5528, never read
-
     CGS_ASSERT(lpPropInputBuffer_PreScene != 0, "lpPropInputBuffer_PreScene != NULL");
     CGS_ASSERT(lpRaceCarOutputBuffer_PreScene != 0, "lpRaceCarOutputBuffer_PreScene != NULL");
 
@@ -178,4 +172,3 @@ void BridgeRaceCarModuleToPropModule_PreScene(
 
 }
 
-}   // namespace WorldModule

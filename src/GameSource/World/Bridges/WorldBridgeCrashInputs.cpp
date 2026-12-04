@@ -23,8 +23,7 @@
 // SetRaceCarCrashing has been publishing correctly for weeks -- reaches the crash module.
 // =================================================================================================
 
-#include "GameSource/World/Bridges/WorldBridgeEntityModulesToCrash.h"
-#include "GameSource/World/Bridges/WorldBridgeCrashToEntityModules.h"
+#include "GameSource/World/BrnWorldModule.h"   // WorldModule: the bridges are its members
 #include "GameSource/World/BrnWorldModuleIO.h"
 #include "GameSource/Physics/BrnPhysicsModuleIO.h"
 #include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnPlayerVehicleControls.h"
@@ -34,9 +33,6 @@
 #include "GameShared/GameClasses/System/Timer/CgsTimerStatusInterface.h"    // CgsDev::Log::gpDebugPrint
 
 #include <cstdlib>   // getenv -- the opt-in [crash-exit] dispatch witnesses only
-
-namespace WorldModule
-{
 
 namespace
 {
@@ -79,13 +75,10 @@ namespace
 // console's whole-object copy (0x827A2254 memcpy 0x14B0). Their only readers are the online crash
 // paths (ResetCrashedNetworkRaceCars, HandleNetworkCrashingTraffic); offline both carry empty queues.
 // =================================================================================================
-void BridgeInputToCrashModule(
-    void* lpWorldModule,
+void WorldModule::BridgeInputToCrashModule(
     BrnWorld::CrashIO::InputBuffer_PreScene* lpCrashInputBuffer_PreScene,
     const BrnWorldIO::UpdateInputBuffer* lpUpdateInputBuffer)
 {
-    (void)lpWorldModule;   // X360 r3 -- overwritten at 0x827ADEFC, never read
-
     // ⚠️ TWO DOCUMENTED CASTS, and the reason they are SAFE is the reason the other three legs
     // need none (they pass their real types). BrnWorldModuleIO.h models the world input buffer's timer view and player-controls
     // view as its own console-SIZED placeholder structs (`f32 maData[12]` / `u8 maData[60]`)
@@ -137,13 +130,10 @@ void BridgeInputToCrashModule(
 // player crashed" and "the crash module knows the player crashed".
 // ⚠️ NO null asserts -- unlike its traffic sibling, this console body has none. Do not add them.
 // =================================================================================================
-void BridgePhysicsModuleToCrashModule_PostPhysics(
-    void* lpWorldModule,
+void WorldModule::BridgePhysicsModuleToCrashModule_PostPhysics(
     BrnWorld::CrashIO::InputBuffer_PostPhysics* lpCrashInputBuffer_PostPhysics,
     const BrnPhysics::PhysicsModuleIO::OutputBuffer* lpPhysicsModuleOutputBuffer)
 {
-    (void)lpWorldModule;
-
     lpCrashInputBuffer_PostPhysics->SetVehicleOutputInterface(
         lpPhysicsModuleOutputBuffer->GetVehicleOutputInterface() );
     lpCrashInputBuffer_PostPhysics->SetVehicleManagerOutputInterface(
@@ -161,13 +151,10 @@ void BridgePhysicsModuleToCrashModule_PostPhysics(
 // straight-line copy into a member this tree already models with the real type, so it lands with
 // the rest rather than staying a gate for no reason.
 // =================================================================================================
-void BridgeTrafficToCrashModule_PostPhysics(
-    void* lpWorldModule,
+void WorldModule::BridgeTrafficToCrashModule_PostPhysics(
     BrnWorld::CrashIO::InputBuffer_PostPhysics* lpCrashInputBuffer_PostPhysics,
     const BrnTraffic::BrnTrafficIO::OutputBuffer_PostPhysics* lpTrafficOutputBuffer_PostPhysics)
 {
-    (void)lpWorldModule;
-
     CGS_ASSERT_AT(lpCrashInputBuffer_PostPhysics != 0, "lpCrashInputBuffer_PostPhysics", __FILE__, 55);          // :55
     CGS_ASSERT_AT(lpTrafficOutputBuffer_PostPhysics != 0, "lpTrafficOutputBuffer_PostPhysics", __FILE__, 56);    // :56
 
@@ -175,4 +162,3 @@ void BridgeTrafficToCrashModule_PostPhysics(
         lpTrafficOutputBuffer_PostPhysics->GetCrashTrafficInputInterface() );
 }
 
-}   // namespace WorldModule

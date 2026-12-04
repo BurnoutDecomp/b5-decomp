@@ -1,10 +1,9 @@
-#include "GameSource/World/Bridges/WorldBridgeEntityModulesToPhysics.h"
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                          // CGS_ASSERT
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"            // CgsModule::Event (the drain loop's cursor)
 #include "GameSource/Physics/PropManager/SharedIO/BrnPropInputInterface.h"  // Props::PropInputInterface (Append)
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleDriverControls.h" // BrnPlayerDriverControls (miVehicleID, the filter key)
-#include "GameSource/World/BrnWorldModule.h"                                // BrnWorld::WorldModule (maeCarControls / mbDEBUGPlayerCarAlwaysUnderAIControl)
+#include "GameSource/World/BrnWorldModule.h"   // WorldModule (the bridges are its members)
 #include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h" // RCEntityActiveRaceCarOutputInterface
 
 #include <cstddef>   // offsetof / size_t (the source-extent gate below)
@@ -32,19 +31,14 @@
 // __LINE__; the console source line is noted in a trailing comment.
 // ============================================================================
 
-namespace WorldModule
-{
-
 // @ 0x827AADB8
-void BridgeEntityModulesToPhysicsModule_PreScene(
-    void* lpWorldModule,
+void WorldModule::BridgeEntityModulesToPhysicsModule_PreScene(
     BrnPhysics::PhysicsModuleIO::InputBuffer* lpPhysicsModuleInputBuffer,
     const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PreScene* lpRaceCarOutputBuffer_PreScene,
     const BrnWorld::PropEntityIO::OutputBuffer_PreScene* lpPropOutputBuffer_PreScene)
 {
     // The X360 passes the WorldModule in r3 and never reads it (the PS3 build spells the same
     // seat as the implicit `this`); kept so the call site's shape matches the console's.
-    (void)lpWorldModule;
 
     CGS_ASSERT_AT(lpPhysicsModuleInputBuffer != 0, "lpPhysicsModuleInputBuffer != NULL", __FILE__, 42);     // :42
     CGS_ASSERT_AT(lpRaceCarOutputBuffer_PreScene != 0, "lpRaceCarOutputBuffer_PreScene != NULL", __FILE__, 43); // :43
@@ -157,8 +151,7 @@ void BridgeEntityModulesToPhysicsModule_PreScene(
 // ============================================================================================
 
 // @ 0x827AAEC0
-void BridgeEntityModulesToPhysicsModule_PrePhysics(
-    void* lpWorldModule,
+void WorldModule::BridgeEntityModulesToPhysicsModule_PrePhysics(
     BrnPhysics::PhysicsModuleIO::InputBuffer* lpPhysicsModuleInputBuffer,
     const BrnTraffic::BrnTrafficIO::OutputBuffer_PrePhysics* lpTrafficOutputBuffer_PrePhysics,
     const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PrePhysics* lpRaceCarOutputBuffer_PrePhysics,
@@ -168,9 +161,6 @@ void BridgeEntityModulesToPhysicsModule_PrePhysics(
     CGS_ASSERT_AT(lpTrafficOutputBuffer_PrePhysics != 0, "lpTrafficOutputBuffer_PrePhysics != NULL", __FILE__, 77); // :77
     CGS_ASSERT_AT(lpRaceCarOutputBuffer_PrePhysics != 0, "lpRaceCarOutputBuffer_PrePhysics != NULL", __FILE__, 78); // :78
     CGS_ASSERT_AT(lpPropOutputBuffer_PrePhysics != 0, "lpPropOutputBuffer_PrePhysics != NULL", __FILE__, 79);       // :79
-
-    const BrnWorld::WorldModule* const lpModule =
-        static_cast<const BrnWorld::WorldModule*>(lpWorldModule);
 
     // ---- 1. the race car module's staged DRIVER-CONTROL events, filtered --------------------
     // asm 0x827AAF78..0x827AB03C. The console walks the source queue event by event
@@ -210,8 +200,8 @@ void BridgeEntityModulesToPhysicsModule_PrePhysics(
             // WorldBridgeRaceCarToWorldModule.cpp already names the OTHER observed value
             // (2 == "rival"/under-AI, which HandleGameActions case 7 also writes).
             const s32 KI_CAR_CONTROL_PLAYER = 1;
-            if (lpModule->GetCarControl(lpControls->miVehicleID) == KI_CAR_CONTROL_PLAYER &&
-                !lpModule->IsDEBUGPlayerCarAlwaysUnderAIControl())
+            if (maeCarControls[lpControls->miVehicleID] == KI_CAR_CONTROL_PLAYER &&
+                !mbDEBUGPlayerCarAlwaysUnderAIControl)
             {
                 lpDestDriver->GetUpdateDriverQueue()->AddEvent(lpEvent, liType, liSize);
             }
@@ -273,4 +263,3 @@ void BridgeEntityModulesToPhysicsModule_PrePhysics(
         lpRaceCarOutputBuffer_PrePhysics->GetVehicleInputInterface()->GetRaceCarsAddedForCollision());
 }
 
-}   // namespace WorldModule

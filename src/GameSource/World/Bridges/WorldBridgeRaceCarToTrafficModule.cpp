@@ -1,4 +1,4 @@
-#include "GameSource/World/Bridges/WorldBridgeEntityModulesToEntityModules.h"
+#include "GameSource/World/BrnWorldModule.h"   // WorldModule: the bridges are its members
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficEntityModuleIO.h"
 #include "GameSource/World/EntityModules/RaceCarEntityModule/BrnRaceCarEntityModuleIO.h"
@@ -15,18 +15,12 @@
 // after firing); the X360 tail returns the last setter's r3 as a register artifact, so the
 // logical return type is void.
 
-namespace WorldModule
-{
-
-void BridgeRaceCarModuleToTrafficModule_PreScene(
-    void* lpWorldModule,
+void WorldModule::BridgeRaceCarModuleToTrafficModule_PreScene(
     BrnTraffic::BrnTrafficIO::InputBuffer_PreScene* lpTrafficInputBuffer_PreScene,
     BrnTraffic::BrnTrafficIO::InputBuffer_PostScene* lpTrafficInputBuffer_PostScene,
     BrnTraffic::BrnTrafficIO::InputBuffer_PostPhysics* lpTrafficInputBuffer_PostPhysics,
     const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PreScene* lpRaceCarOutputBuffer_PreScene)
 {
-    (void)lpWorldModule;
-
     CGS_ASSERT_AT(lpTrafficInputBuffer_PreScene != 0, "lpTrafficInputBuffer_PreScene", __FILE__, 33);       // :33
     CGS_ASSERT_AT(lpTrafficInputBuffer_PostScene != 0, "lpTrafficInputBuffer_PostScene", __FILE__, 34);     // :34
     CGS_ASSERT_AT(lpTrafficInputBuffer_PostPhysics != 0, "lpTrafficInputBuffer_PostPhysics", __FILE__, 35); // :35
@@ -46,4 +40,3 @@ void BridgeRaceCarModuleToTrafficModule_PreScene(
         lpRaceCarOutputBuffer_PreScene->GetGlobalRaceCarOutputInterface());
 }
 
-}
