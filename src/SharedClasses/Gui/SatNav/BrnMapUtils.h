@@ -46,6 +46,7 @@
 #include "types.hpp"
 #include "BrnCommonTypes.h"                       // Vector2/Vector3/Vector4, Matrix33
 #include "rw/math/vpu/types.h"                    // rw::math::vpu::{Vector4,Matrix33}
+#include "SDKs/EATech/include/rw/math/vpu/vector_intrinsic_operation.h"   // _asmCreateVectorAxis
 
 namespace BrnGui
 {
@@ -89,7 +90,13 @@ struct MapTransform
     // BrnMapUtils.h:135 / :140, no out-of-line address in scratch/func_index.tsv); they land
     // in the .cpp beside the rest of MapTransform's surface. The map plane is world XZ --
     // see the .cpp banners for the two independent attestations.
-    static Vector2  Flatten(Vector3 lv3In);
+    // Header-inline (DWARF BrnMapUtils.h:135): the map plane is world XZ, and the one callee DWARF lists for it is
+    // rw::math::vpu::_asmCreateVectorAxis<VectorAxisX, VectorAxisZ> (BrnGuiUnity CU dump :1497), the vperm against
+    // 0x82CDA450 = (x, z, x, x) ARTIST emits at the caller (OnlineGameRoomPlayerInfo::Update 0x824B13E8..0x824B13EC).
+    static Vector2  Flatten(Vector3 lv3In)
+    {
+        return Vector2(rw::math::vpu::_asmCreateVectorAxis<rw::math::vpu::VectorAxisX, rw::math::vpu::VectorAxisZ>(lv3In.mV, lv3In.mV));
+    }
     static Vector3  Unflatten(Vector2 lv2In);
     static bool     IsWithinViewport(Vector3 lv3World, f32 lfMargin, f32 lfScale);
     // @0x8244F318 -- BODIED 2026-08-29 (main-menu wave D1), retiring the inert 1.0f gate that

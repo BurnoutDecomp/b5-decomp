@@ -349,15 +349,8 @@ Vector2 MapTransform::WorldToDevice( Vector3 lv3World, bool lbClamp )
 // above, BrnMath::Flatten, EventIconManager::GetEventIconPositions all do the same). The
 // console's mask duplicates .x into those two padding lanes instead; nothing in the
 // recovered set reads them, and the SDK Vector2 vocabulary (Dot / Magnitude) is x/y only.
-Vector2 MapTransform::Flatten( Vector3 lv3In )
-{
-    Vector2 lv2Out;
-    lv2Out.mV.x = lv3In.mV.x;
-    lv2Out.mV.y = lv3In.mV.z;
-    lv2Out.mV.z = 0.0f;
-    lv2Out.mV.w = 0.0f;
-    return lv2Out;
-}
+// (Flatten itself is header-inline now, BrnMapUtils.h; the old out-of-line body wrote x, z, 0, 0 where the console's
+// vperm duplicates x into the two padding lanes.)
 
 // The inverse of the pick above: the map's y goes back into the world Z lane and the world
 // height is zero. Pinned by its consumers -- CrashNavMap::UpdateMapCentre

@@ -215,6 +215,7 @@ namespace BrnGui
 #include "GameSource/Gui/BrnGuiCache.h"                                   // BrnGui::GuiCache (delta / camera / disconnect)
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                           // BrnGui::GuiEventActivateCrashNav (id 191)
 #include "GameSource/Gui/SatNav/BrnMapIconManager.h"                      // BrnGui::MapIconManager::IconSizeMode
+#include "SharedClasses/Gui/SatNav/BrnMapUtils.h"                         // BrnGui::MapTransform::Flatten
 
 namespace BrnGui
 {
@@ -370,30 +371,56 @@ namespace BrnGui
                 case 406:
                     break;
 
+                case KI_EVENT_UI_VISIBLE:
+                    if (meSubState == E_SUBSTATE_FREE_BURNING)
+                    {
+                        CGS_ASSERT_AT(lpEvent != 0, "lpUiVisibleEvent != NULL", CGS_ARTIST_FILE, 519);   // cpp:519 (non-fatal)
+                        if (reinterpret_cast<const UiVisiblePayload*>(lpEvent)->miUiVisible == 0)
+                        {
+                            HideHUDAndEnterMenus();
+                            ShowPauseScreen();
+                        }
+                    }
+                    break;
+
+                case KI_EVENT_GUI_CACHE:
+                    HandleGuiCacheEvent(lpEvent);
+                    CheckForCompletedLoads();
+                    break;
+
+                case KI_EVENT_ASK_TO_LAUNCH:
+                    HandleAskToLaunchEvent(lpEvent);
+                    break;
+
+                case KI_EVENT_ONLINE_LAUNCHING:
+                    HandleLaunchingEvent(lpEvent);
+                    break;
+
+                case KI_EVENT_ONLINE_LAUNCHED:
+                    HandleLaunchedEvent(lpEvent);
+                    break;
+
+                case KI_EVENT_LEAVING_GAME:
+                    mMessageText.SetText(KAC_LEAVING_GAME_STRING_ID);
+                    meSubState = E_SUBSTATE_LEAVING;
+                    break;
+
                 case KI_EVENT_NETWORK_DISCONNECTED:
+                {
                     // While an invite is being performed the disconnect is expected, so the
                     // error word is NOT latched -- the screen just backs out. Note the X360
                     // re-walks GetAccessPointers()->GetGuiCache() for the store rather than
-                    // reusing the pointer it just tested.
-                    if (mpStateInterface->GetAccessPointers()->GetGuiCache()->mbPerformingInvite)
+                    // reusing the pointer it just tested (DWARF lbInviteInProgress cpp:581, two
+                    // GetAccessPointers / GetGuiCache walks, GuiCache::SetDoDisconnectPopup).
+                    const bool lbInviteInProgress =
+                        mpStateInterface->GetAccessPointers()->GetGuiCache()->IsPerformInviteReceived();
+                    if (!lbInviteInProgress)
                     {
-                        SendStateEvent("GO_BACK");
+                        mpStateInterface->GetAccessPointers()->GetGuiCache()->SetDoDisconnectPopup(lpEvent);
                     }
-                    else
-                    {
-                        GuiCache* lpGuiCache = mpStateInterface->GetAccessPointers()->GetGuiCache();
-                        if (lpEvent != 0)
-                        {
-                            lpGuiCache->meLastDisconnectedError =
-                                reinterpret_cast<const CgsGui::GuiEventNetworkDisconnected*>(lpEvent)->meLastError;
-                        }
-                        else
-                        {
-                            lpGuiCache->meLastDisconnectedError = 0;
-                        }
-                        SendStateEvent("GO_BACK");
-                    }
+                    SendStateEvent("GO_BACK");
                     break;
+                }
 
                 case KI_EVENT_IN_GAME:
                 {
@@ -409,81 +436,12 @@ namespace BrnGui
                     break;
                 }
 
-                case KI_EVENT_LEAVING_GAME:
-                    mMessageText.SetText(KAC_LEAVING_GAME_STRING_ID);
-                    meSubState = E_SUBSTATE_LEAVING;
-                    break;
-
-                case KI_EVENT_ASK_TO_LAUNCH:
-                    HandleAskToLaunchEvent(lpEvent);
-                    break;
-
-                case KI_EVENT_ONLINE_LAUNCHING:
-                    HandleLaunchingEvent(lpEvent);
-                    break;
-
-                case KI_EVENT_ONLINE_LAUNCHED:
-                    HandleLaunchedEvent(lpEvent);
-                    break;
-
-                case KI_EVENT_GUI_CACHE:
-                    HandleGuiCacheEvent(lpEvent);
-                    CheckForCompletedLoads();
-                    break;
-
-                case KI_EVENT_CAR_SELECT_START:
-                {
-                    // The HUD goes down first whichever way the car select is reached.
-                    GuiEventShowHideHud lShowHideHud;
-                    lShowHideHud.mbShow = false;
-                    mpStateInterface->OutputInternalState(lShowHideHud);   // X360 record size 16
-
-                    const s32 leCarSelectType =
-                        reinterpret_cast<const CarSelectStartPayload*>(lpEvent)->meCarSelectType;
-                    if (leCarSelectType == KI_CAR_SELECT_TYPE_FROM_LOBBY)
-                    {
-                        // Only leave for the car select if the player was actually out in the
-                        // world (or already on the way out).
-                        if (meSubState == E_SUBSTATE_FREE_BURNING ||
-                            meSubState == E_SUBSTATE_LEAVING)
-                        {
-                            SendStateEvent("TO_CSELECT");
-                            GuiOverlayWaitFinishRequest lLeaveOverlayFinishRequest;   // DWARF local cpp:669
-                            lLeaveOverlayFinishRequest.Construct("CNOnlLvgGame");
-                            mpStateInterface->OutputGuiEvent(lLeaveOverlayFinishRequest);
-                        }
-                    }
-                    else if (leCarSelectType == KI_CAR_SELECT_TYPE_ONLINE_EVENT)
-                    {
-                        SendStateEvent("TO_ON_CARSEL");
-
-                        // Hand the front-end map (CrashNav) flow back the screen.
-                        GuiEventActivateCrashNav lActivateCrashNav;
-                        lActivateCrashNav.muActivate = 1u;
-                        lActivateCrashNav.muParam = 0;
-                        mpStateInterface->OutputGuiEvent(lActivateCrashNav);   // X360 record size 20
-
-                        CgsGui::GuiEvent<533> lScreenFlowCommand;   // X360-only tag, no DWARF type
-                        mpStateInterface->OutputGuiEvent(lScreenFlowCommand);  // X360 record size 16
-                    }
-                    else
-                    {
-                        // cpp:701 -- streamed as "Invalid car select type : " << type << "\n";
-                        // lowered to the static text per project policy. Non-fatal: the X360
-                        // falls straight through into the plain car-select transition.
-                        CGS_FAIL_STREAM_AT("Invalid car select type : " << liEventId << "\n", CGS_ARTIST_FILE, 701);
-                        SendStateEvent("TO_CSELECT");
-                    }
-                    break;
-                }
-
-                case KI_EVENT_RETURN_TO_HUD:
-                    UnloadPauseResources();
-                    HideMenusAndReturnToHUD();
-                    break;
-
                 case KI_EVENT_INVITE_FAILED:
                     HandleInviteFailed(lpEvent);
+                    break;
+
+                case KI_EVENT_OVERLAY_COMPLETE:
+                    HandleOverlayComplete(lpEvent);
                     break;
 
                 case KI_EVENT_INVITE_COMPLETE:
@@ -493,12 +451,71 @@ namespace BrnGui
                     break;
                 }
 
-                case KI_EVENT_OVERLAY_COMPLETE:
-                    HandleOverlayComplete(lpEvent);
+                case KI_EVENT_RETURN_TO_HUD:
+                    UnloadPauseResources();
+                    HideMenusAndReturnToHUD();
                     break;
+
+                case KI_EVENT_CAR_SELECT_START:
+                {
+                    // The HUD goes down first whichever way the car select is reached.
+                    GuiEventShowHideHud lShowHideHud;
+                    lShowHideHud.mbShow = false;
+                    mpStateInterface->OutputInternalState(lShowHideHud);   // X360 record size 16
+
+                    const CarSelectStartPayload* lpCarSelectEvent =
+                        reinterpret_cast<const CarSelectStartPayload*>(lpEvent);   // DWARF local cpp:653
+                    switch (lpCarSelectEvent->meCarSelectType)
+                    {
+                        case KI_CAR_SELECT_TYPE_FROM_LOBBY:
+                            // Only leave for the car select if the player was actually out in the
+                            // world (or already on the way out).
+                            if (meSubState == E_SUBSTATE_FREE_BURNING ||
+                                meSubState == E_SUBSTATE_LEAVING)
+                            {
+                                SendStateEvent("TO_CSELECT");
+                                GuiOverlayWaitFinishRequest lLeaveOverlayFinishRequest;   // DWARF local cpp:669
+                                lLeaveOverlayFinishRequest.Construct("CNOnlLvgGame");
+                                mpStateInterface->OutputGuiEvent(lLeaveOverlayFinishRequest);
+                            }
+                            break;
+
+                        case KI_CAR_SELECT_TYPE_ONLINE_EVENT:
+                        {
+                            SendStateEvent("TO_ON_CARSEL");
+
+                            // Hand the front-end map (CrashNav) flow back the screen.
+                            GuiEventActivateCrashNav lActivateCrashNav;
+                            lActivateCrashNav.muActivate = 1u;
+                            lActivateCrashNav.muParam = 0;
+                            mpStateInterface->OutputGuiEvent(lActivateCrashNav);   // X360 record size 20
+
+                            CgsGui::GuiEvent<533> lScreenFlowCommand;   // X360-only tag, no DWARF type
+                            mpStateInterface->OutputGuiEvent(lScreenFlowCommand);  // X360 record size 16
+                            break;
+                        }
+
+                        default:
+                            // cpp:701 -- streamed as "Invalid car select type : " << type << "\n".
+                            // Non-fatal: the X360 falls straight through into the plain car-select
+                            // transition.
+                            CGS_FAIL_STREAM_AT("Invalid car select type : " << lpCarSelectEvent->meCarSelectType << "\n", CGS_ARTIST_FILE, 701);
+                            SendStateEvent("TO_CSELECT");
+                            break;
+                    }
+                    break;
+                }
 
                 case KI_EVENT_TO_CAR_SELECT:
                     SendStateEvent("TO_CSELECT");
+                    break;
+
+                case KI_EVENT_NETWORK_LEFT_GAME:
+                    HandleLeftGameEvent(lpEvent);
+                    break;
+
+                case KI_EVENT_LEAVING_GAME_FAILED:
+                    HandleLeavingGameFailedEvent(lpEvent);
                     break;
 
                 case KI_EVENT_PLAYER_LOBBY_LIST:
@@ -517,14 +534,6 @@ namespace BrnGui
                     HandleSplashScreenRequests(lpEvent);
                     break;
 
-                case KI_EVENT_NETWORK_LEFT_GAME:
-                    HandleLeftGameEvent(lpEvent);
-                    break;
-
-                case KI_EVENT_LEAVING_GAME_FAILED:
-                    HandleLeavingGameFailedEvent(lpEvent);
-                    break;
-
                 case KI_EVENT_PERFORM_PAUSE_OPTION:
                     // Only actionable while the player is driving with the menus down.
                     if (meSubState == E_SUBSTATE_FREE_BURNING)
@@ -532,18 +541,6 @@ namespace BrnGui
                         PerformPauseOption(
                             reinterpret_cast<const PerformPauseOptionPayload*>(lpEvent)->mePauseOption);
                         mbShownFromPause = false;
-                    }
-                    break;
-
-                case KI_EVENT_UI_VISIBLE:
-                    if (meSubState == E_SUBSTATE_FREE_BURNING)
-                    {
-                        CGS_ASSERT_AT(lpEvent != 0, "lpUiVisibleEvent != NULL", CGS_ARTIST_FILE, 519);   // cpp:519 (non-fatal)
-                        if (reinterpret_cast<const UiVisiblePayload*>(lpEvent)->miUiVisible == 0)
-                        {
-                            HideHUDAndEnterMenus();
-                            ShowPauseScreen();
-                        }
                     }
                     break;
 
@@ -595,36 +592,6 @@ namespace BrnGui
 
             switch (meSubState)
             {
-                case E_SUBSTATE_MAP:
-                {
-                    CrashNavMap::Update();
-
-                    // The one-shot cursor snap: the first map update after the page comes up
-                    // centres the map on the local player and grows the icons.
-                    if (mbFirstMapUpdate && mpGuiCache != 0 && mbIsScreenLoaded)
-                    {
-                        const Vector3* lpPlayerInfo = &mpGuiCache->GetPlayerInfo()->mv3PlayerCarPosition;
-                        CGS_ASSERT_AT(lpPlayerInfo != 0, "lpPlayerInfo", CGS_ARTIST_FILE, 813);   // cpp:813 (non-fatal)
-
-                        // The X360 permutes the world position into the 2-D map point with
-                        // unk_82CDA450 == 00010203 18191A1B 00010203 00010203, i.e. the
-                        // (X,Y,Z,W) world vector becomes (X,Z,X,X).
-                        Vector2 lv2MapLocation;
-                        lv2MapLocation.mV.x = lpPlayerInfo->mV.x;
-                        lv2MapLocation.mV.y = lpPlayerInfo->mV.z;
-                        lv2MapLocation.mV.z = lpPlayerInfo->mV.x;
-                        lv2MapLocation.mV.w = lpPlayerInfo->mV.x;
-                        mMainMapComponent.SnapToLocation(lv2MapLocation);
-
-                        if (CrashNavMap::PlaceCursorOnPlayer())
-                        {
-                            mpIconManager->meIconSizeMode = MapIconManager::E_ICONSIZE_LARGE;
-                            mbFirstMapUpdate = false;
-                        }
-                    }
-                    break;
-                }
-
                 case E_SUBSTATE_CHALLENGES:
                     mChallengeToggle.Update();
                     mChallengeListComponent.Update();
@@ -639,6 +606,33 @@ namespace BrnGui
                         meSubState = E_SUBSTATE_FREE_BURNING;
                     }
                     break;
+
+                case E_SUBSTATE_MAP:
+                {
+                    CrashNavMap::Update();
+
+                    // The one-shot cursor snap: the first map update after the page comes up
+                    // centres the map on the local player and grows the icons.
+                    if (mbFirstMapUpdate && mpGuiCache != 0 && mbIsScreenLoaded)
+                    {
+                        const GuiPlayerInfo* lpPlayerInfo = mpGuiCache->GetPlayerInfo();   // DWARF cpp:802
+                        CGS_ASSERT_AT(lpPlayerInfo != 0, "lpPlayerInfo", CGS_ARTIST_FILE, 813);   // cpp:813 (non-fatal)
+
+                        // The X360 permutes the world position into the 2-D map point with
+                        // unk_82CDA450 == 00010203 18191A1B 00010203 00010203, i.e. the
+                        // (X,Y,Z,W) world vector becomes (X,Z,X,X): MapTransform::Flatten.
+                        const Vector2 lv2PlayersPosInWorldSpace =
+                            MapTransform::Flatten(lpPlayerInfo->mv3PlayerCarPosition);   // DWARF cpp:806
+                        mMainMapComponent.SnapToLocation(lv2PlayersPosInWorldSpace);
+
+                        if (CrashNavMap::PlaceCursorOnPlayer())
+                        {
+                            mpIconManager->SetIconSize(MapIconManager::E_ICONSIZE_LARGE);
+                            mbFirstMapUpdate = false;
+                        }
+                    }
+                    break;
+                }
 
                 case E_SUBSTATE_SETTINGS:
                     // The accept prompt only appears once a setting has actually moved.

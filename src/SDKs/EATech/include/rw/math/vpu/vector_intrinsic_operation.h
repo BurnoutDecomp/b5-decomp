@@ -33,6 +33,26 @@ namespace vpu
         return __vrlimi(packed, z, 2, (ZAXIS + 2) & 3);
     }
 
+    // DecFIGS vector_intrinsic_operation_inline.h:164 (`VectorIntrinsicUnion::VectorIntrinsic ret`), the two-axis
+    // create MapTransform::Flatten calls as <VectorAxisX, VectorAxisZ> (BrnGuiUnity CU dump :1497). Xenon form: the
+    // vperm control the three-axis create above starts with, {X0 + 4 * XAXIS, X1 + 4 * YAXIS, X0, X0}; for X / Z it is
+    // 0x82CDA450 = 00010203 18191A1B 00010203 00010203 (OnlineGameRoomPlayerInfo::Update 0x824B13E8..0x824B13EC loads it
+    // and permutes).
+    template<VectorAxis XAXIS, VectorAxis YAXIS>
+    inline VectorIntrinsic _asmCreateVectorAxis(VectorIntrinsicInParam x,
+                                               VectorIntrinsicInParam y)
+    {
+        const uint32_t byteStride = 0x04040404;
+        static const CGS_ALIGN(16) uint32_t xy[] =
+        {
+            0x00010203 + byteStride * XAXIS,
+            0x10111213 + byteStride * YAXIS,
+            0x00010203,
+            0x00010203,
+        };
+        return __vperm(x, y, __lvx(xy, 0));
+    }
+
     // LegacySrc vector_intrinsic_operation_inline.h:183 (DecFIGS DWARF :186), the four-lane create:
     // temp0 = vperm(x, y, {X0, X0, X, Y+4}), temp1 = vperm(z, w, {Z, W+4, X0, X0}), vsldoi(temp0, temp1, 8).
     // Xenon form: ARTIST Frustum::GetPlaneByIndex 0x8274EFE8 (controls 0x82CDA3C0 = 00010203 00010203
