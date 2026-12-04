@@ -168,13 +168,13 @@ namespace BrnReplays
         CGS_ASSERT_AT(lpBits != 0, "lpBits", CGS_ARTIST_FILE, 520);
         CGS_ASSERT_AT(lpaPhysicsInfo != 0, "lpaPhysicsInfo", CGS_ARTIST_FILE, 521);
 
-        TrafficEntitySerialiserStaticLayout* lpLayout = GetStaticLayout();
-        // asm: ld r10,0(a2) ; std r10,0xF0(layout) -- copy all 8 bytes of *lpBits as-is.
-        CGS_STATIC_ASSERT((sizeof(lpLayout->mPhysicsBits) == sizeof(*lpBits)),
+        // asm: ld r10,0(a2) ; std r10,0xF0(layout) -- copy all 8 bytes of *lpBits as-is. ARTIST fetches the static
+        // layout again for the info block (0x82707320 calls GetStaticLayout twice).
+        CGS_STATIC_ASSERT((sizeof(GetStaticLayout()->mPhysicsBits) == sizeof(*lpBits)),
                           "ARTIST traffic replay physics mask extent");
-        std::memcpy(&lpLayout->mPhysicsBits, lpBits, sizeof(*lpBits));
+        std::memcpy(&GetStaticLayout()->mPhysicsBits, lpBits, sizeof(*lpBits));
 
-        std::memcpy(lpLayout->maPhysicsInfo, lpaPhysicsInfo, KU_PHYSICS_INFO_TOTAL);
+        std::memcpy(GetStaticLayout()->maPhysicsInfo, lpaPhysicsInfo, KU_PHYSICS_INFO_TOTAL);
     }
 
     // @0x82714060
