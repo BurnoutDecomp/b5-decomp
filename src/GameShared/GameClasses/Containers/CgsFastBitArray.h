@@ -26,20 +26,20 @@
 
 namespace CgsContainers
 {
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+// __forceinline on the out-of-class definitions of IsBitSet(int) / SetBit(int) / UnSetBit(int)
+// (h:391 / 426 / 447 in DWARF, which declares all three as plain members; the Iterator overloads
+// stay plain inline, the XDK inlines those unaided). It is the documented baseline directive of
+// CgsBitArray.h's accessors (DECISIONS D9 / D19, 2026-12-04). Evidence: ARTIST holds no
+// out-of-line copy of any FastBitArray accessor (the universe has no function of that name) and
+// inlines each one, with this header's streamed assert, at every call site: 180 sites in 116
+// functions that reference the file string @0x820184D0 (assert line 396 at 92 sites, 431 at 62,
+// 452 at 26). Samples: IsBitSet WorldEntityModule::RemoveBackdropEntity 0x822C359C; SetBit
+// ChallengeManagerDebugComponent::CompleteAllChallenges 0x82335108 (`li r5,0x1AF`) and
+// BurnoutSkillzManager::SetNewSkillIfGreater 0x82322764; UnSetBit WorldEntityModule::
+// LoadBackdropForZone 0x822EDE60. Under plain `inline` the XDK keeps the streamed bodies out of
+// line (COMDAT copies in every object that uses them), the same size rule D9 measured for
+// BitArray, so the directive satisfies ARTIST's inlining and is replaced once a faithful form
+// passes both the source and the byte check.
 
 
 
@@ -390,7 +390,7 @@ FastBitArray<NUMBITS>::Destruct( void )
 }
 
 template<int NUMBITS>
-inline const bool
+__forceinline const bool
 FastBitArray<NUMBITS>::IsBitSet( const int32_t liIndex ) const
 {
     CGS_ASSERT_STREAM(liIndex < NUMBITS, "Index " << liIndex << " is out of range (max bits: " << NUMBITS << "\n");
@@ -425,7 +425,7 @@ FastBitArray<NUMBITS>::IsBitSet( const Iterator& lrIterator ) const
 }
 
 template<int NUMBITS>
-inline void
+__forceinline void
 FastBitArray<NUMBITS>::SetBit( const int32_t liIndex )
 {
     CGS_ASSERT_STREAM(liIndex < NUMBITS, "Index " << liIndex << " is out of range (max bits: " << NUMBITS << "\n");
@@ -446,7 +446,7 @@ FastBitArray<NUMBITS>::SetBit( const Iterator& lrIterator )
 
 
 template<int NUMBITS>
-inline void
+__forceinline void
 FastBitArray<NUMBITS>::UnSetBit( const int32_t liIndex )
 {
     CGS_ASSERT_STREAM(liIndex < NUMBITS, "Index " << liIndex << " is out of range (max bits: " << NUMBITS << "\n");
