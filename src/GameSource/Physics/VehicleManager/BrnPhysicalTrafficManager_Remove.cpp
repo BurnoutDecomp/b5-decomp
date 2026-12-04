@@ -64,32 +64,6 @@
 namespace
 {
 
-    // [T3-uncrash] budget: at most this many witness lines per run, so a soak that removes traffic
-    // every few frames cannot flood the log.
-    const s32 KI_UNCRASH_WITNESS_BUDGET = 24;
-    s32 giUncrashWitnessLinesLeft = KI_UNCRASH_WITNESS_BUDGET;
-
-    // DIAG. NOT IN THE X360 BINARY. The one witness for PhysicallyUncrashTrafficCar below:
-    //   active=0 -- the function was reached with a CRASHED car but mTrafficDeformationModelsActive
-    //               was clear, so the console's own arm did not fire either (the expected line in
-    //               this build -- see that function's banner).
-    //   active=1 -- the arm fired; deactQ/removeQ are the deformation input queue lengths read
-    //               back AFTER the two posts, i.e. proof the events are in the buffer the
-    //               deformation manager drains this same PostSceneUpdate.
-    // DELETE-WHEN-STABLE.
-    void UncrashWitness(u16 lu16Slot, u64 lu64BodyId, bool lbModelActive,
-                        s32 liDeactivateQueueLength, s32 liRemoveQueueLength)
-    {
-        --giUncrashWitnessLinesLeft;
-        *CgsDev::Log::gpDebugPrint
-            << "[T3-uncrash] slot=" << static_cast<s32>(lu16Slot)
-            << " active=" << (lbModelActive ? 1 : 0)
-            << " id=" << lu64BodyId
-            << " deactQ=" << liDeactivateQueueLength
-            << " removeQ=" << liRemoveQueueLength
-            << "\n";
-    }
-
     inline void TrafficRemoveLogOnce(bool& lrbLogged, const char* lpcMessage)
     {
         if (!lrbLogged)
@@ -231,10 +205,6 @@ namespace Vehicle
 
         if (!mTrafficDeformationModelsActive.IsBitSet(lu16TrafficCarIndex))
         {
-            // The arm that never fires in this build -- see the MEASURED note in the banner.
-            // This witness is what proves the function is REACHED (crashed car, at a removal);
-            // the one after the posts is what would prove the posts happened.
-            UncrashWitness(lu16TrafficCarIndex, 0, false, 0, 0);
             return;
         }
 
@@ -250,22 +220,12 @@ namespace Vehicle
         // Deactivate FIRST (the model resets its deformation in place), then remove (the model
         // slot is handed back). Both posts carry the same handling-body id.
         lpDeformationInterface->DeactivateDeformationModel(
-                CgsPhysics::RigidBodyId(lTrafficBodyID.muId),
+                lTrafficBodyID.muId,
                 KF_ZERO,
                 static_cast<Deformation::DeformationResetType>(-1));
-        lpDeformationInterface->RemoveDeformationModel(
-                CgsPhysics::RigidBodyId(lTrafficBodyID.muId));
+        lpDeformationInterface->RemoveDeformationModel(lTrafficBodyID.muId);
 
         mTrafficDeformationModelsActive.UnSetBit(lu16TrafficCarIndex);
-
-        // The two queue lengths are read back AFTER the posts, so a line with both non-zero is
-        // proof the events reached the frame's deformation input buffer -- which is what
-        // DeformationManager::ProcessEvents drains (ProcessDeactivateDeformationModelEvents
-        // @0x82641C58 / ProcessRemoveDeformationModelEvents @0x82641A00) on the same
-        // PostSceneUpdate. `id` is the handling-body id the consumer matches on.
-        UncrashWitness(lu16TrafficCarIndex, lTrafficBodyID.muId, true,
-                       lpDeformationInterface->GetDeactivateDeformationModelQueue().GetLength(),
-                       lpDeformationInterface->GetRemoveDeformationModelQueue().GetLength());
     }
 
     // =============================================================================================

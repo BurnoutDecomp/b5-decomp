@@ -53,10 +53,29 @@ namespace BrnPhysics
             // The return is the queue length after insertion minus one -- the same "slot index"
             // convention AddDeformationModel already uses (and ProcessRemoveEvents discards it,
             // exactly as the console does).
-            u32 RemoveDeformationModel(RigidBodyId lHandlingBodyID);
+            // Header-inline: ARTIST has no standalone symbol for either (the universe holds only Construct and
+            // AddDeformationModel of this class) and inlines both at each post, e.g. PhysicallyUncrashTrafficCar
+            // 0x825F02A8 / 0x825F02B8 (the stack event, `addi r3, interface, 0xD40 / 0xC90`, BaseEventQueue::AddEvent).
+            u32 RemoveDeformationModel(RigidBodyId lHandlingBodyID)
+            {
+                RemoveDeformationModelEvent lEvent;
+                lEvent.mHandlingBodyID = lHandlingBodyID;
+
+                mRemoveDeformationModelQueue.AddEvent(lEvent);
+                return mRemoveDeformationModelQueue.GetLength() - 1;
+            }
             u32 DeactivateDeformationModel(RigidBodyId lHandlingBodyID,
                                            f32 lfInitialDamageAmount,
-                                           DeformationResetType leDeformationResetType);
+                                           DeformationResetType leDeformationResetType)
+            {
+                DeactivateDeformationModelEvent lEvent;
+                lEvent.mHandlingBodyID        = lHandlingBodyID;
+                lEvent.mfInitialDamageAmount  = lfInitialDamageAmount;
+                lEvent.meDeformationResetType = leDeformationResetType;
+
+                mDeactivateDeformationModelQueue.AddEvent(lEvent);
+                return mDeactivateDeformationModelQueue.GetLength() - 1;
+            }
 
             // ADDITIVE GROW (flagged by DeformationManager mgr-core group): the manager's
             // per-frame event processors (DeformationManager::ProcessAdd/Remove/Deactivate-
@@ -80,6 +99,14 @@ namespace BrnPhysics
                 return mDeactivateDeformationModelQueue;
             }
             bool ShouldResetPlayerScratches() const { return mbResetPlayerScratches; }
+
+            // DWARF BrnDeformationInputInterface.h:121 / :131: the queue typedef and its pointer-returning const accessor, the
+            // form ProcessRemoveDeformationModelEvents' local `lpRemoveEvents` (BrnDeformationManager.cpp:341) takes.
+            typedef CgsModule::EventQueue<RemoveDeformationModelEvent, 20> RemoveDeformationModelEventQueue;
+            const RemoveDeformationModelEventQueue* GetRemoveDeformationModelEventQueue() const
+            {
+                return &mRemoveDeformationModelQueue;
+            }
 
             // ⭐ ADDED 2026-08-11 (create-drain wave) -- NON-CONST overloads of four accessors the
             // DWARF already declares const (BrnDeformationInputInterface.h:131 / :134 / :137 /

@@ -64,7 +64,6 @@
 #include "../Sound/Vehicles/Environment/BrnStaticPassbyControl.cpp"
 #include "../Sound/Vehicles/Environment/BrnCrashStreamEffect.cpp"
 #include "../Sound/Vehicles/Environment/BrnSpeedStreamEffect.cpp"
-#include "../Sound/Vehicles/Environment/BrnSpeedStreamControl.cpp"  // holds functions of BrnSpeedStreamEffect.cpp (x360 tree split)
 #include "../Sound/Vehicles/Environment/BrnReverbEffect.cpp"
 #include "../Sound/Vehicles/Environment/BrnCarStereoEffect.cpp"
 #include "../../SharedClasses/Sound/World/BrnSoundWorldScene.cpp"  // ARTIST ../Sound/World/BrnSoundWorldScene.cpp

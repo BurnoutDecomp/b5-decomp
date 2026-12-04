@@ -15,7 +15,7 @@ tree = Tree(args.rev)
 music_stream = tree.read("src/GameSource/Sound/Global/BrnMusicStream.cpp")
 music_effect = tree.read("src/GameSource/Sound/Global/BrnMusicEffect.cpp")
 music_header = tree.read("src/GameSource/Sound/Global/BrnMusicEffect.h")
-speed_control = tree.read("src/GameSource/Sound/Vehicles/Environment/BrnSpeedStreamControl.cpp")
+speed_control = tree.read("src/GameSource/Sound/Vehicles/Environment/BrnSpeedStreamEffect.cpp")
 speed_effect = tree.read("src/GameSource/Sound/Vehicles/Environment/BrnSpeedStreamEffect.cpp")
 speed_header = tree.read("src/GameSource/Sound/Vehicles/Environment/BrnSpeedStreamControl.h")
 

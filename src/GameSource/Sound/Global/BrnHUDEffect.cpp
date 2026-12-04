@@ -17,6 +17,7 @@
 #include "GameSource/Sound/Streaming/BrnStreamingStateManager.h"
 #include "GameSource/GameState/BrnGameStateSharedIO.h" // EGameModeType values (12/14/17 gate)
 #include "rw/math/vpu/vector3_operation.h"   // rw::math::vpu::Dot + operator-(Vec,Vec) + operator*(Vec,float)
+#include "rw/math/fpu/scalar_operation.h"   // rw::math::fpu::IsZero (UpdateShowtime)
 #include <xboxmath.h>                         // native XMVectorCos/XMVectorReplicate initializer
 #include "GameShared/GameClasses/Sound/Playback/Splicer/CgsSplicerFactory.h"
 #define CGS_ARTIST_BRNHUDEFFECT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Global/BrnHUDEffect.cpp"
@@ -529,11 +530,11 @@ namespace
     // threshold are plain float32_t with internal linkage (ARTIST writable .data, in
     // declaration order, each loaded from memory).
     const f32 KF_RE_TRIGGER_TIME         = 10.0f;   // cpp:30, flt_82004A20 -- the countdown window
-    f32 KF_STUNT_DELTA_FAST              = 3.5f;    // cpp:32, flt_82F2CE48
-    f32 KF_STUNT_DELTA_MEDIUM            = 1.5f;    // cpp:33, flt_82F2CE4C
-    f32 KF_STUNT_DELTA_SLOW              = 1.0f;    // cpp:34, flt_82F2CE50
-    f32 KF_STUNT_TICK_SPACING            = 0.379f;  // cpp:36, flt_82F2CE54 -- seconds between ticks
-    f32 KF_SHOWTIME_BOOST_THRESHOLD      = 0.1f;    // cpp:39, flt_82F2CE58
+    static f32 KF_STUNT_DELTA_FAST              = 3.5f;    // cpp:32, flt_82F2CE48
+    static f32 KF_STUNT_DELTA_MEDIUM            = 1.5f;    // cpp:33, flt_82F2CE4C
+    static f32 KF_STUNT_DELTA_SLOW              = 1.0f;    // cpp:34, flt_82F2CE50
+    static f32 KF_STUNT_TICK_SPACING            = 0.379f;  // cpp:36, flt_82F2CE54 -- seconds between ticks
+    static f32 KF_SHOWTIME_BOOST_THRESHOLD      = 0.1f;    // cpp:39, flt_82F2CE58
 
     // The X360 compares the previous boost delta against +/-FLT_EPSILON to mean "was zero".
     const f32 KF_EPSILON = 1.1920929e-7f;
@@ -633,39 +634,33 @@ void HUDEffect::UpdateEventTimeRemaining(f32 afTimeRemaining, f32 afWindow,
 // ---- UpdateShowtime   @ 0x82701830 ----------------------------------------------
 // Showtime's two cues: a score TICK whose urgency comes from the averaged score rate, and a
 // one-shot when the run earns a chunk of boost.
-void HUDEffect::UpdateShowtime()
+void HUDEffect::UpdateShowtime(const Module::Io::RootInputBuffer::ScoringOutputInterface* lpScoringInterface)
 {
     Module::SoundLogicModule* lpModule =
         static_cast<Module::SoundLogicModule*>(mpLogicModule);
     Module::Io::RootInputBuffer* lpInputBuffer = lpModule->GetBrnInputStructure();
     CGS_ASSERT_AT(lpInputBuffer, "lpInputBuffer", CGS_ARTIST_BRNHUDEFFECT_FILE, 718);   // cpp:718
 
-    // The player's live boost bar, or zero when there is no player car this frame.
-    f32 lfBoostAmount = 0.0f;
-    const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpVehicle =
-        lpInputBuffer->GetVehicleInterface();
-    if (lpVehicle->IsPlayerCarActive())
+    // DWARF (BrnSoundUnity CU, UpdateShowtime): no local holds the vehicle interface; GetVehicleInterface() is called for
+    // IsPlayerCarActive, GetPlayerActiveRaceCarIndex and GetBoostOutputInfoN each (ARTIST 0x827018B4 / 0x82701910 / 0x82701948),
+    // and the boost record is read without a null test (`lfs f31, 0x10(r3)` at 0x82701954).
+    f32 lfBoostAmount = 0.0f;   // :702
+    if (lpInputBuffer->GetVehicleInterface()->IsPlayerCarActive())
     {
-        const EActiveRaceCarIndex leIndex = lpVehicle->GetPlayerActiveRaceCarIndex();
-        const BrnWorld::RaceCarEntityModuleIO::BoostOutputInfo* lpBoost =
-            lpVehicle->GetBoostOutputInfoN(leIndex);
-        if (lpBoost)
-        {
-            lfBoostAmount = lpBoost->mfBoostAmount;
-        }
+        const EActiveRaceCarIndex lePlayerIndex = lpInputBuffer->GetVehicleInterface()->GetPlayerActiveRaceCarIndex();   // :705
+        const BrnWorld::RaceCarEntityModuleIO::BoostOutputInfo* lpBoostInfo =
+            lpInputBuffer->GetVehicleInterface()->GetBoostOutputInfoN(lePlayerIndex);                                    // :706
+        lfBoostAmount = lpBoostInfo->mfBoostAmount;
     }
 
-    const Module::Io::RootInputBuffer::GuiAudioEventResults* lpResults =
-        lpInputBuffer->GetGuiAudioEventResults();
+    const Module::Io::RootInputBuffer::GuiAudioEventResults& lEventResults = *lpInputBuffer->GetGuiAudioEventResults();   // :711
 
-    const f32 lfPreviousScore = mGameModeData.mShowtimeScore.mCurrentValue;
-    const f32 lfScore         = lpResults->mfShowtimeScore;
-    mGameModeData.mShowtimeScore.Update(lfScore);
-    mGameModeData.mEventScoreDelta.Record(lfScore - lfPreviousScore);
+    mGameModeData.mShowtimeScore.Update(lEventResults.mfShowtimeScore);
+    const f32 lfScoreDelta = mGameModeData.mShowtimeScore.GetDelta();   // :720
+    mGameModeData.mEventScoreDelta.Record(lfScoreDelta);
 
     mGameModeData.mEventBoostAmount.Update(lfBoostAmount);
-    mGameModeData.mShowtimeBoostDelta.Update(
-        lfBoostAmount - mGameModeData.mEventBoostAmount.mPreviousValue);
+    mGameModeData.mShowtimeBoostDelta.Update(mGameModeData.mEventBoostAmount.GetDelta());
 
     const f32 lfRate = mGameModeData.mEventScoreDelta.GetAverage();
     if (mGameModeData.mfTimeSinceScoreTick > KF_STUNT_TICK_SPACING)
@@ -683,8 +678,7 @@ void HUDEffect::UpdateShowtime()
         {
             leTag = E_SPLICE_SHOWTIME_SCORE_SLOW;
         }
-        else if ((mGameModeData.mShowtimeScore.mCurrentValue -
-                  mGameModeData.mShowtimeScore.mPreviousValue) > 0.0f)
+        else if (mGameModeData.mShowtimeScore.GetDelta() > 0.0f)
         {
             // Scoring at all, however slowly, still ticks.
             leTag = E_SPLICE_SHOWTIME_SCORE_V_SLOW;
@@ -699,9 +693,7 @@ void HUDEffect::UpdateShowtime()
     mGameModeData.mfTimeSinceScoreTick += mfDeltaTime;
 
     // The RISING EDGE of a boost chunk: the previous delta was zero and this one is not.
-    const f32 lfPreviousDelta = mGameModeData.mShowtimeBoostDelta.mPreviousValue;
-    const bool lbWasZero = (lfPreviousDelta <= KF_EPSILON) && (lfPreviousDelta >= -KF_EPSILON);
-    if (lbWasZero &&
+    if (rw::math::fpu::IsZero(mGameModeData.mShowtimeBoostDelta.GetPrevious()) &&
         mGameModeData.mShowtimeBoostDelta.mCurrentValue > KF_SHOWTIME_BOOST_THRESHOLD)
     {
         PlaySound(E_SPLICE_SHOWTIME_BOOST_EARN, KU8_MIXER_OUTPUT_SHOWTIME);
@@ -900,7 +892,7 @@ void HUDEffect::UpdateGameModeHud(Module::SoundLogicModule* apModule)
     {
     case KI_MODE_OFFLINE_SHOWTIME:
     case KI_MODE_ONLINE_SHOWTIME:
-        UpdateShowtime();
+        UpdateShowtime(lpScoring);
         break;
 
     case KI_MODE_ROAD_RAGE:

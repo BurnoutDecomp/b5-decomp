@@ -210,7 +210,8 @@ private:
     // ARTIST @0x82701BA8. The member type/extent is fixed by constructor, Attach,
     // and Record accesses; DecFIGS does not supply the original member identifier.
     void UpdateSlipStreaming(f32 afDeltaTime);
-    void UpdateShowtime();                                        // @0x82701830
+    // DWARF BrnHUDEffect.h:694 takes the scoring interface (the body never reads it; UpdateGameModeHud passes it).
+    void UpdateShowtime(const Module::Io::RootInputBuffer::ScoringOutputInterface* apScoring);   // @0x82701830
     void UpdateRoadRage(const Module::Io::RootInputBuffer::ScoringOutputInterface* apScoring);   // @0x82701AA0
     void UpdateStuntRun(const Module::Io::RootInputBuffer::ScoringOutputInterface* apScoring);   // @0x82701598
     // @0x826FE400 -- the countdown cue Road Rage, Stunt Attack and the timed events share.

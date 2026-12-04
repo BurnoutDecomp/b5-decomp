@@ -1,5 +1,7 @@
 #include "GameSource/Sound/Vehicles/Environment/BrnSpeedStreamEffect.h"
 #include "GameSource/Sound/Vehicles/Environment/BrnSpeedStreamControl.h"
+#include "GameSource/Sound/Vehicles/Engines/BrnPhysicsControl.h"
+#include "rw/math/fpu/scalar_operation.h"   // rw::math::fpu::Clamp (UpdateDuckers)
 #include "GameShared/GameClasses/Sound/Playback/CgsCommon.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "SDKs/EATech/include/Nicotine/DMixIO.hpp"
@@ -8,6 +10,9 @@
 #include "GameShared/GameClasses/Sound/Playback/CgsVoice.h"
 #include "GameShared/GameClasses/Sound/Playback/Module/CgsSoundPlaybackModule.h"
 #include "GameShared/GameClasses/Sound/Playback/RWAC/CgsGenericRwacFactory.h" // GenericRwacFactory::SK_NAME (ARTIST reads the static, 0x83008650)
+
+#include <algorithm>
+#include <cmath>
 
 // ARTIST compiled this file through the GameSource unity file; its asserts carry this path.
 #define BRN_SPEEDSTREAMEFFECT_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Vehicles/Environment/BrnSpeedStreamEffect.cpp"
@@ -27,9 +32,182 @@ namespace Vehicles
 {
 namespace Environment
 {
-// DecFIGS BrnSpeedStreamEffect.cpp:34..35 / ARTIST82F2CE14/18.
-f32 KF_SPEED_STREAM_THRESHOLD_MPH = 105.0f;
-f32 KF_SPEED_STREAM_CROSSFADE_WIDTH = 40.0f;
+// DecFIGS BrnSpeedStreamEffect.cpp:34..35 / ARTIST82F2CE14/18: plain float32_t, printed without `extern` (internal linkage),
+// so the file owns them and ARTIST reaches both from one anchor register (0x8269BA54: lfs -4(r31), 0(r31)).
+static f32 KF_SPEED_STREAM_THRESHOLD_MPH = 105.0f;
+static f32 KF_SPEED_STREAM_CROSSFADE_WIDTH = 40.0f;
+
+// SpeedStreamControl's members are defined in this file (DWARF BrnSoundUnity CU: UpdateParams at
+// BrnSpeedStreamEffect.cpp:147, UpdateDuckers at :234); the tree had split them into BrnSpeedStreamControl.cpp.
+//
+// =============================================================================
+// BrnSound::Vehicles::Environment::SpeedStreamControl — out-of-line deleting-
+// destructor body.
+// Reconstructed from BURNOUT_X360_ARTIST.XEX. See BrnSpeedStreamControl.h for the
+// inheritance rationale and the X360-32-bit-vs-host-64-bit offset note.
+//
+// ~SpeedStreamControl  @ 0x826BA0A0  (the X360 `vector deleting destructor')
+//   stw  &off_820AEA6C, 0(this)        ; primary vptr settle
+//   stw  &off_820AEA38, 4(this)        ; IResourceRequester sub-object vptr (intermediate)
+//   stw  3,            0x28(this)      ; meDetachState = E_DETACH_STATE_FINISHED
+//   stw  &off_820AA820, 4(this)        ; IResourceRequester sub-object vptr (final settle)
+//   stb  0,            0x31(this)      ; mbResourcesReady = false
+//   stw  0,            0x24(this)      ; meAttachState = E_ATTACH_STATE_NONE
+//   if (a2 & 1) { deallocate via off_82FFB954 (the global sound allocator) }
+//   return this
+//
+// The dual-vptr settle and the attach/detach/resources-ready member clears are the
+// inherited BrnEffectObject teardown the compiler emits; this leaf destructor body
+// adds nothing of its own.
+// FLAG: the (a2 & 1) tail invokes the global sound allocator (off_82FFB954) to free
+// the object; that allocator is not homed here, so operator-delete dispatch is left
+// to the host toolchain (the `delete` half of the X360 deleting destructor) rather
+// than reproducing the raw allocator vtable call.
+// =============================================================================
+
+
+// ARTIST 0x82F2F7D8: {0x100F0, "SpeedStreamControl", BrnEffectControl, CreateObject}, registered by
+// its startup thunk through ClassTypeInfo<EffectControl>::AddToClassTypeInfoArray.
+CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectControl> SpeedStreamControl::sTypeInfo(
+    0x100F0, "SpeedStreamControl", &BrnSound::Logic::BrnEffectControl::sTypeInfo, &SpeedStreamControl::CreateObject);
+
+CgsSound::Logic::EffectControl* SpeedStreamControl::CreateObject(u32 luAllocator)
+{
+    if (luAllocator == 0)
+        return new (sTypeInfo.typeName, false) SpeedStreamControl();
+    else
+        return new (sTypeInfo.typeName, true) SpeedStreamControl();
+}
+
+CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectControl>* SpeedStreamControl::GetStaticTypeInfo()
+{
+    return &sTypeInfo;
+}
+
+CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectControl>* SpeedStreamControl::GetTypeInfo() const
+{
+    return &sTypeInfo;
+}
+
+const char* SpeedStreamControl::GetTypeName() const
+{
+    return sTypeInfo.typeName;
+}
+
+SpeedStreamControl::SpeedStreamControl()
+    : BrnSound::Logic::BrnEffectControl()
+    , mpPhysicsControl(0)
+    , mfSpeedHighTime(0.0f)
+    , mfBoostHighTime(0.0f)
+    , mSpeedStreamOn(false)
+    , mBoostStreamOn(false)
+{
+}
+
+s32 SpeedStreamControl::GetController(s32 aiSlot)
+{
+    return aiSlot == 0 ? 0 : -1;
+}
+
+void SpeedStreamControl::AttachController(CgsSound::Logic::EffectBase* apController)
+{
+    // ARTIST 0x82686358: no null test; a switch whose default asserts.
+    switch (apController->GetEffectID())
+    {
+    case 0:
+        mpPhysicsControl = static_cast<BrnSound::Vehicles::Engines::PhysicsControl*>(apController);
+        break;
+    default:
+        CGS_FAIL_AT("Unexpected control.", BRN_SPEEDSTREAMEFFECT_CPP_FILE, 122);
+        break;
+    }
+}
+
+bool SpeedStreamControl::Attach()
+{
+    if (!CgsSound::Logic::EffectBase::Attach())
+        return false;
+    mfSpeedHighTime = 0.0f;
+    mfBoostHighTime = 0.0f;
+    mSpeedStreamOn.Flush(false);
+    mBoostStreamOn.Flush(false);
+    return true;
+}
+
+void SpeedStreamControl::UpdateParams(f32 afTimeStep)
+{
+    CGS_ASSERT(mpPhysicsControl != 0, "mpPhysicsControl");
+    if (!mpPhysicsControl)
+        return;
+
+    const BrnSound::Vehicles::Engines::PhysicsControl::PhysicsData& lrPhysics =
+        mpPhysicsControl->GetPhysicsData();
+    const bool lbCrashing = lrPhysics.IsCrashing.GetCurrent();
+
+    bool lbBoostStream = false;
+    if (!lrPhysics.IsBoosting.GetCurrent() || lbCrashing)
+        mfBoostHighTime = 0.0f;
+    else
+    {
+        mfBoostHighTime += afTimeStep;
+        lbBoostStream = mfBoostHighTime > 0.5f;
+    }
+
+    bool lbSpeedStream = false;
+    // ARTIST826BA310..314: fnmsubs(width,0.75,threshold), rounded once.
+    const f32 lfOnset = -(KF_SPEED_STREAM_CROSSFADE_WIDTH * 0.75f - KF_SPEED_STREAM_THRESHOLD_MPH);
+    if (!(lrPhysics.mSpeedMPH.GetCurrent() > lfOnset) || lbCrashing)
+        mfSpeedHighTime = 0.0f;
+    else
+    {
+        mfSpeedHighTime += afTimeStep;
+        lbSpeedStream = mfSpeedHighTime > 0.5f;
+    }
+
+    mSpeedStreamOn.Update(lbSpeedStream);
+    mBoostStreamOn.Update(lbBoostStream);
+    UpdateDuckers();
+}
+
+// DWARF (BrnSoundUnity CU, BrnSpeedStreamEffect.cpp:234..:259): lfCarSpeed, lbCrashing, lfSpeedStartFade, lfSpeedEndFade,
+// lfAmbienceDuck, lfSpeedDuck and lfBoostDuck; the two clamps are the scalar Clamp (ARTIST 0x8269BAA0..0x8269BAAC: fneg / fsel
+// against 0, fsubs / fsel against 1), and the assert is not followed by a null test (ARTIST 0x8269BA4C re-reads
+// mpPhysicsControl straight after it).
+void SpeedStreamControl::UpdateDuckers()
+{
+    CGS_ASSERT_AT(mpPhysicsControl != 0, "mpPhysicsControl", BRN_SPEEDSTREAMEFFECT_CPP_FILE, 233);
+
+    const BrnSound::Vehicles::Engines::PhysicsControl::PhysicsData& lrPhysics =
+        mpPhysicsControl->GetPhysicsData();
+    const f32 lfCarSpeed = lrPhysics.mSpeedMPH.GetCurrent();                // :234
+    const bool lbCrashing = lrPhysics.IsCrashing.GetCurrent();              // :235
+
+    const f32 lfSpeedStartFade = KF_SPEED_STREAM_THRESHOLD_MPH - KF_SPEED_STREAM_CROSSFADE_WIDTH * 0.5f;   // :238
+    const f32 lfSpeedEndFade = KF_SPEED_STREAM_CROSSFADE_WIDTH * 0.5f + KF_SPEED_STREAM_THRESHOLD_MPH;     // :239
+
+    f32 lfAmbienceDuck = 0.0f;                                              // :241
+    if (!lbCrashing)
+        lfAmbienceDuck = rw::math::fpu::Clamp((lfCarSpeed - lfSpeedStartFade) / KF_SPEED_STREAM_CROSSFADE_WIDTH, 0.0f, 1.0f);
+    SetMixerInputValue(0, static_cast<s32>(lfAmbienceDuck * 32767.0f));
+
+    f32 lfSpeedDuck = 1.0f;                                                 // :248
+    if (!lbCrashing)
+    {
+        lfSpeedDuck = 0.0f;
+        if (lfCarSpeed < lfSpeedEndFade)
+            lfSpeedDuck = rw::math::fpu::Clamp((lfSpeedEndFade - lfCarSpeed) / KF_SPEED_STREAM_CROSSFADE_WIDTH, 0.0f, 1.0f);
+    }
+    SetMixerInputValue(1, static_cast<s32>(lfSpeedDuck * 32767.0f));
+
+    f32 lfBoostDuck = 1.0f;                                                 // :259
+    if (!lbCrashing)
+        lfBoostDuck = 0.0f;
+    SetMixerInputValue(2, static_cast<s32>(lfBoostDuck * 32767.0f));
+    SetMixerInputValue(3, mBoostStreamOn.GetCurrent() ? 0x7FFF : 0);
+}
+
+// (~SpeedStreamControl is implicit: see the header.)
+
 
 // ---------------------------------------------------------------------------
 // ARTIST 0x82F2F7E8: {0x10070, "SpeedStreamEffect", BrnEffectObject, CreateObject}, registered by

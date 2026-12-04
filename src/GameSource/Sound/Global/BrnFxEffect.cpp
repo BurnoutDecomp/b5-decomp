@@ -515,15 +515,11 @@ void FxEffect::UpdateParams(f32 /*af32DeltaTime*/)
     const s32 KI_MAX_RETRIGGER_FRAMES = 256;   // 826BC388  li r5, 0x100
     const s32 KI_RETRIGGER_FRAMES     = 120;   // 826BC49C  li r9, 0x78
 
-    // 826BC348
-    BrnSound::Module::SoundLogicModule* lpModule =
-        static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule);
-    // 826BC34C..826BC374 -- the inlined GetBrnInputStructure() assert.
-    CGS_ASSERT_AT(lpModule->GetBrnInputStructure() != 0, "mpBrnLogicInputBuffer", CGS_ARTIST_BRNSOUNDLOGICMODULE_H_FILE, 432);
-
-    // 826BC378 / 826BC37C
-    const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpkVehicle =
-        lpModule->GetBrnInputStructure()->GetVehicleInterface();
+    // 826BC348..826BC37C. DWARF BrnFxEffect.cpp:115 `const RootInputBuffer::VehicleInterface& lVehicleInterface`: one
+    // GetBrnLogicModule(), one GetBrnInputStructure() (its own mpBrnLogicInputBuffer assert, BrnSoundLogicModule.h:432,
+    // is the only one in ARTIST) and one GetVehicleInterface().
+    const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface& lVehicleInterface =
+        *static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule)->GetBrnInputStructure()->GetVehicleInterface();
 
     // 826BC380 / 826BC38C / 826BC394 then 826BC388 / 826BC390 / 826BC398 / 826BC39C
     --miFrameCountBeforeRetrigger;
@@ -531,15 +527,15 @@ void FxEffect::UpdateParams(f32 /*af32DeltaTime*/)
         miFrameCountBeforeRetrigger, 0, KI_MAX_RETRIGGER_FRAMES);
 
     // 826BC3A0..826BC3F0
-    if (!lpkVehicle->IsPlayerCarActive())
+    if (!lVehicleInterface.IsPlayerCarActive())
         return;
 
     // 826BC3F4..826BC430 + 826BC440 / 826BC4D4. MSVC specialised DataPoint<bool>::Update
     // across the branch: `previous = current` is emitted once and `current` is then stored
     // as 1 or 0 in the two arms. The false arm falls out because HasChangedTo(true) cannot
     // hold when current is false.
-    mbHasCrashedIntoWater.Update(
-        lpkVehicle->HasCrashedIntoWater(lpkVehicle->GetPlayerActiveRaceCarIndex()));
+    mbHasCrashedIntoWater =
+        lVehicleInterface.HasCrashedIntoWater(lVehicleInterface.GetPlayerActiveRaceCarIndex());
 
     // 826BC444..826BC468 -- (previous != current) && (current == true)
     if (!mbHasCrashedIntoWater.HasChangedTo(true))

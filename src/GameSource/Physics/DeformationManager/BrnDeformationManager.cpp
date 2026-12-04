@@ -512,17 +512,17 @@ namespace Deformation
             const DeformationInputInterface* lpInputInterface,
             CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInterface)
     {
-        const CgsModule::EventQueue<RemoveDeformationModelEvent, 20>& lrQueue =
-            lpInputInterface->GetRemoveDeformationModelQueue();
-
-        const s32 liNumEvents = lrQueue.GetLength();
-        for (s32 liI = 0; liI < liNumEvents; ++liI)
+        // DWARF BrnDeformationManager.cpp:340..:342: lEvent (a copy of the queued event), lpRemoveEvents, i.
+        // ARTIST 0x82641A00 re-reads the queue length at every iteration (`lwz r10, 8(r29)` at 0x82641C3C) and keeps the
+        // handling body's EntityId in one register for the model lookup, the race-car test and both index extractions.
+        RemoveDeformationModelEvent lEvent;
+        const DeformationInputInterface::RemoveDeformationModelEventQueue* lpRemoveEvents =
+            lpInputInterface->GetRemoveDeformationModelEventQueue();
+        for (s32 i = 0; i < lpRemoveEvents->GetLength(); ++i)
         {
-            const RemoveDeformationModelEvent& lrEvent = lrQueue.GetEvent(liI);
-
-            // The handling-body id identifies the model to remove.
-            const CgsSceneManager::EntityId lHandlingId = static_cast<u32>(lrEvent.mHandlingBodyID.GetEntityId());
-            const s32 liModelIndex = FindModelIndexByEntityID(lHandlingId);
+            lEvent = lpRemoveEvents->GetEvent(i);
+            const CgsSceneManager::EntityId lHandlingBodyEntityId = lEvent.mHandlingBodyID.GetEntityId();   // :352
+            const s32 liModelIndex = FindModelIndexByEntityID(lHandlingBodyEntityId);                        // :350
             if (liModelIndex == -1)
                 continue;
 
@@ -537,31 +537,28 @@ namespace Deformation
             mModelsAdded.UnSetBit(static_cast<u32>(liModelIndex));
             --miNumUsedModels;
 
-            // Unmap the model's global-id slot (the X360 stores -1 into maGlobalEntityIDs[index]
-            // and reads the prior id's index out of it for the index-table clears below).
-            const u32 luPriorId = static_cast<u32>(maGlobalEntityIDs[liModelIndex]);
-            maGlobalEntityIDs[liModelIndex] = 0xFFFFFFFFu;
-            const u32 luPriorGlobalIndex = (luPriorId >> 10) & 0x3FFFu;
+            // :372 the model's global traffic index, read before the slot is invalidated (EntityId::SetInvalid).
+            const uint16_t lu16VehicleGlobalIndex = maGlobalEntityIDs[liModelIndex].GetEntityIndex();
+            maGlobalEntityIDs[liModelIndex].SetInvalid();
 
             // Clear the per-class index-table entry. Race cars: the race-car table by the handling
             // id index. Traffic: both the physics-index table and the global-traffic table.
-            const u32 luHandlingOwner = lrEvent.mHandlingBodyID.GetEntityIDOwner();
-            if (luHandlingOwner == KU_ENTITYTYPE_RACECAR)
+            if (lHandlingBodyEntityId.GetOwner() == KU_ENTITYTYPE_RACECAR)
             {
-                const u32 lu16RaceCarIndex = lrEvent.mHandlingBodyID.GetEntityId().GetEntityIndex();
+                const uint16_t lu16RaceCarIndex = lHandlingBodyEntityId.GetEntityIndex();                   // :379
                 CGS_ASSERT_AT(lu16RaceCarIndex < static_cast<u32>(KI_MAX_NUM_RACE_CARS),
                            "lu16RaceCarIndex < Vehicle::ku8MaxNumRaceCars", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 381);
                 ma8RaceCarToModelIndex[lu16RaceCarIndex] = -1;
             }
             else
             {
-                const u32 lu16TrafficPhysicsIndex = lrEvent.mHandlingBodyID.GetEntityId().GetEntityIndex();
+                const uint16_t lu16TrafficPhysicsIndex = lHandlingBodyEntityId.GetEntityIndex();            // :387
                 CGS_ASSERT_AT(lu16TrafficPhysicsIndex < static_cast<u32>(KI_MAX_NUM_PHYSICAL_TRAFFIC),
                            "lu16TrafficPhysicsIndex < Vehicle::ku8TotalMaxNumPhysicalTraffic", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 389);
-                CGS_ASSERT_AT(luPriorGlobalIndex < static_cast<u32>(KI_MAX_TOTAL_TRAFFIC),
+                CGS_ASSERT_AT(lu16VehicleGlobalIndex < static_cast<u32>(KI_MAX_TOTAL_TRAFFIC),
                            "lu16VehicleGlobalIndex < BrnTraffic::KU_MAX_TOTAL_TRAFFIC", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 390);
                 ma8TrafficToModelIndex[lu16TrafficPhysicsIndex] = -1;
-                ma8GlobalTrafficToModelIndex[luPriorGlobalIndex] = -1;
+                ma8GlobalTrafficToModelIndex[lu16VehicleGlobalIndex] = -1;
             }
         }
     }
