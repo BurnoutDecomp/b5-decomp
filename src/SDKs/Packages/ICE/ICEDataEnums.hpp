@@ -378,6 +378,15 @@ public:
 const s32 eICE_NUM_ELEMENTS = 48;
 extern ICEElementDescription ICEElementDescriptions[eICE_NUM_ELEMENTS];
 
+// The discrete-value token tables the element schema points at (DWARF ICEDataEnums.cpp:22 / :28 / :46 / :55 / :65 / :73,
+// each `extern char *[N]`); defined in ICEDataEnums.cpp.
+extern char* ICEBoolNames[2];
+extern char* ICESpaceNames[14];
+extern char* ICEFadeColorNames[5];
+extern char* ICEShakeTypeNames[6];
+extern char* BlendCurveNames[4];
+extern char* InterpolationMethodNames[2];
+
 // Existing native channel schedule: InitICEDescriptions fills it at stride0xCC;
 // JoyHandler 8253E910..8253E940 reads count+4 and key indices+8 for copy toggles.
 struct ICEElementChannel

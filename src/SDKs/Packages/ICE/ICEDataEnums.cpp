@@ -11,6 +11,35 @@
 namespace ICE
 {
 
+// The discrete-value token tables of the element schema, `char *[N]` objects in DWARF ICEDataEnums.cpp:22 / :28 / :46 /
+// :55 / :65 / :73 (extern, so external linkage). ARTIST keeps them in .data, and the info-list refresh indexes
+// ICEShakeTypeNames at run time (RefreshInfoList 0x8252ECDC loads from 0x82F28624). The strings are the image's.
+char* ICEBoolNames[2] = { const_cast<char*>("No"), const_cast<char*>("Yes") };
+char* ICESpaceNames[14] =
+{
+    const_cast<char*>("Car"), const_cast<char*>("World"), const_cast<char*>("Hybrid"), const_cast<char*>("Scene"),
+    const_cast<char*>("Car 2"), const_cast<char*>("TrafficLight"), const_cast<char*>("Takedown"),
+    const_cast<char*>("Impact"), const_cast<char*>("ReverseTakedown"), const_cast<char*>("Gameplay"),
+    const_cast<char*>("Heading"), const_cast<char*>("Bystander"), const_cast<char*>("Heading2"),
+    const_cast<char*>("LooseHeading")
+};
+char* ICEFadeColorNames[5] =
+{
+    const_cast<char*>("Black"), const_cast<char*>("White"), const_cast<char*>("Red"), const_cast<char*>("Green"),
+    const_cast<char*>("Blue")
+};
+char* ICEShakeTypeNames[6] =
+{
+    const_cast<char*>("None"), const_cast<char*>("Jog"), const_cast<char*>("Still"), const_cast<char*>("WalkFast"),
+    const_cast<char*>("WalkSlow"), const_cast<char*>("Procedural")
+};
+char* BlendCurveNames[4] =
+{
+    const_cast<char*>("Linear"), const_cast<char*>("Sinusoidal"), const_cast<char*>("Exponential Symmetrical"),
+    const_cast<char*>("Exponential Out X-Cubed")
+};
+char* InterpolationMethodNames[2] = { const_cast<char*>("Slerp"), const_cast<char*>("Rotate About Car") };
+
 // ICE::ICEParameter::SetValue  @ 0x8252ACE0
 //
 // Quantize a unit-interval scalar into muPacked. Faithful to the X360 asm:

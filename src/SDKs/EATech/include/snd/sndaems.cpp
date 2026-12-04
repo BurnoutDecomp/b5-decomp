@@ -36,8 +36,10 @@
 // paired with Csis::Function::UnsubscribeFast). Its body lives in its own TU;
 // declared here so BeginRemoveModuleBank's instance walk can call it. FLAGGED extern.
 extern "C" int SNDAEMSI_updatedestroy(void* apSubscriber);
-// iSNDrandom belongs to the audio MAP's other bulk object (rwaudiocore_9), not to the AEMS object: see sndrandom.cpp.
-extern "C" u32 iSNDrandom();
+// iSNDrandom and iSNDsin belong to the audio MAP's other bulk object (rwaudiocore_9), not to the AEMS object: see
+// sndrandom.cpp. The MAP lists both with C++ linkage (?iSNDrandom@@YAIXZ, ?iSNDsin@@YAHH@Z).
+u32 iSNDrandom();
+int iSNDsin(int aiAngle);
 // The audio MAP lists SNDAEMSI_CreateModuleInstance with C++ linkage and the Csis constructor-client signature
 // (?SNDAEMSI_CreateModuleInstance@@YAXPAVClass@Csis@@PATParameter@2@PAX@Z).
 void SNDAEMSI_CreateModuleInstance(Csis::Class* apClass,
@@ -84,6 +86,263 @@ CGS_STATIC_ASSERT(offsetof(ClassDataState, maParameters) == 0x14, "ARTIST class 
 CGS_STATIC_ASSERT(offsetof(GlobalVariableState, mValue) == 0x18, "ARTIST global value");
 CGS_STATIC_ASSERT(offsetof(FunctionState, maParameters) == 0x1C, "ARTIST function parameters");
 }
+
+// The state types of the table callbacks that follow, in namespace AemsDef as the audio MAP names them
+// (?SNDAEMSI_updatecounter@@YAHPAUCOUNTERSTATE@AemsDef@@@Z and the rest of the group). Every offset is the one
+// ARTIST's asm for that callback encodes; the byte-sized fields are read with lbz.
+namespace AemsDef
+{
+struct CREATESTATE
+{
+    s32 miFlag; // +0x00
+};
+
+struct CallFunctionState
+{
+    struct Range
+    {
+        s32 miMinimum;
+        s32 miMaximum;
+    };
+
+    Csis::Function mFunction; // +0x00
+    u8 mbHasRanges;           // +0x08
+    u8 muParameterCount;      // +0x09
+    Range maRanges[1];        // +0x0C: muParameterCount ranges when mbHasRanges, then the call flag and the parameters
+};
+
+struct ControlClassState
+{
+    struct Range
+    {
+        s32 miMinimum;
+        s32 miMaximum;
+    };
+
+    Csis::ClassHandle mHandle; // +0x00
+    Csis::Class* mpClass;      // +0x08
+    u8 mbHasRanges;            // +0x0C
+    u8 muParameterCount;       // +0x0D
+    Range maRanges[1];         // +0x10: ranges, then the create flag, the release flag and the parameters
+};
+
+struct SetGlobalVariableState
+{
+    Csis::GlobalVariableHandle mHandle; // +0x00
+    s32 miMinimum;                      // +0x08
+    s32 miMaximum;                      // +0x0C
+    s32 miPrevious;                     // +0x10
+    s32 miInput;                        // +0x14
+};
+
+struct COUNTERSTATE
+{
+    s32 miMinimum; // +0x00
+    s32 miMaximum; // +0x04
+    s32 miCurrent; // +0x08
+    s8 miStep;     // +0x0C (lbz ; extsb)
+    s32 miEnabled; // +0x10
+    s32 miInput;   // +0x14
+};
+
+struct RANDOMSTATE
+{
+    s32 miMinimum; // +0x00
+    s32 miRange;   // +0x04
+    s32 miCurrent; // +0x08
+    s32 miTrigger; // +0x0C
+};
+
+struct RANDOMSHUFFLESTATE
+{
+    u16 muTriggerOffset; // +0x00
+    u8 muValueWidth;     // +0x02
+    s8 miCycleComplete;  // +0x03 (lbz ; extsb)
+    s32 miBase;          // +0x04
+    u16 muCursor;        // +0x08
+    u16 muLimit;         // +0x0A
+    s32 miCurrent;       // +0x0C
+    u8 maValues[1];      // +0x10: bytes, or halfwords when muValueWidth is not 1
+};
+
+struct RANDOMWEIGHTEDSTATE
+{
+    const s8* mpWeights; // +0x00: the weights start 0x10 bytes into the table
+    s32 miBase;          // +0x04
+    s32 miCount;         // +0x08
+    s32 miCurrent;       // +0x0C
+    s32 miTrigger;       // +0x10
+};
+
+struct DELAYTRIGSTATE
+{
+    f32 mfElapsed;            // +0x00
+    u8 mbOutput;              // +0x04
+    s32 miTrigger;            // +0x08
+    s32 miDelayMilliseconds;  // +0x0C
+};
+
+struct MERGETRIGSTATE
+{
+    u8 muInputCount;  // +0x00
+    s32 maInputs[1];  // +0x04
+};
+
+struct ENVELOPESTATE
+{
+    struct Point
+    {
+        f32 mfValue; // +0x00
+        f32 mfTime;  // +0x04
+    };
+
+    u16 muControlOffset;  // +0x00
+    u8 muPreviousControl; // +0x02
+    u8 muPoint;           // +0x03
+    f32 mfTimeRemaining;  // +0x04
+    f32 mfStep;           // +0x08
+    f32 mfValue;          // +0x0C
+    u8 muPointCount;      // +0x10
+    u16 muReleasePoint;   // +0x12
+    Point maPoints[1];    // +0x14
+};
+
+struct TABLEHEADER
+{
+    u8 muElementType;   // +0x00: 1 is a signed byte, 2 a signed halfword, anything else a word
+    u16 muElementCount; // +0x02
+    s32 miMinimum;      // +0x04
+    s32 miMaximum;      // +0x08
+    f32 mfScale;        // +0x0C
+    u8 maValues[1];     // +0x10
+};
+
+struct TABLESTATE
+{
+    const TABLEHEADER* mpTable; // +0x00
+    s32 miPreviousInput;        // +0x04
+    s32 miOutput;               // +0x08
+    s32 miInput;                // +0x0C
+};
+
+struct DELAYLINESTATE
+{
+    u16 muInputOffset; // +0x00
+    u16 muLength;      // +0x02
+    u16 muWrite;       // +0x04
+    u16 muRead;        // +0x06
+    s32 miPreviousDelay; // +0x08
+    s32 maSamples[1];  // +0x0C
+};
+
+struct DELAYLINEINPUT
+{
+    s32 miValue; // +0x00
+    s32 miDelay; // +0x04
+};
+
+struct SCALESTATE
+{
+    u8 muInputCount; // +0x00
+    f32 mfScale;     // +0x04
+    s32 maInputs[1]; // +0x08
+};
+
+struct SCALE2STATE
+{
+    f32 mfScale;  // +0x00
+    s32 miInput0; // +0x04
+    s32 miInput1; // +0x08
+};
+
+struct ADDSTATE
+{
+    u8 muInputCount; // +0x00
+    s32 maInputs[1]; // +0x04
+};
+
+struct ADDMAXSTATE
+{
+    u8 muInputCount; // +0x00
+    s32 miMaximum;   // +0x04
+    s32 maInputs[1]; // +0x08
+};
+
+struct OSCILLATORSTATE
+{
+    u8 muWaveform;    // +0x00
+    f32 mfPhase;      // +0x04
+    s32 miFrequency;  // +0x08
+    s32 miAmplitude;  // +0x0C
+};
+
+struct RAMPSTATE
+{
+    f32 mfCurrent;        // +0x00
+    f32 mfDeltaPerTick;   // +0x04
+    s32 miPreviousTarget; // +0x08
+    s32 miPreviousDuration; // +0x0C
+    s32 miDuration;       // +0x10
+    s32 miTicks;          // +0x14
+    s32 miTarget;         // +0x18
+};
+
+CGS_STATIC_ASSERT(offsetof(CallFunctionState, maRanges) == 0x0C, "ARTIST call-function ranges");
+CGS_STATIC_ASSERT(offsetof(ControlClassState, maRanges) == 0x10, "ARTIST control-class ranges");
+CGS_STATIC_ASSERT(offsetof(SetGlobalVariableState, miInput) == 0x14, "ARTIST set-global input");
+CGS_STATIC_ASSERT(offsetof(COUNTERSTATE, miEnabled) == 0x10, "ARTIST counter enable");
+CGS_STATIC_ASSERT(offsetof(RANDOMSHUFFLESTATE, maValues) == 0x10, "ARTIST shuffle values");
+CGS_STATIC_ASSERT(offsetof(RANDOMWEIGHTEDSTATE, miTrigger) == 0x10, "ARTIST weighted trigger");
+CGS_STATIC_ASSERT(offsetof(DELAYTRIGSTATE, miDelayMilliseconds) == 0x0C, "ARTIST delay trigger");
+CGS_STATIC_ASSERT(offsetof(ENVELOPESTATE, maPoints) == 0x14, "ARTIST envelope points");
+CGS_STATIC_ASSERT(offsetof(TABLEHEADER, maValues) == 0x10, "ARTIST table values");
+CGS_STATIC_ASSERT(offsetof(DELAYLINESTATE, maSamples) == 0x0C, "ARTIST delay-line samples");
+CGS_STATIC_ASSERT(offsetof(SCALESTATE, maInputs) == 0x08, "ARTIST scale inputs");
+CGS_STATIC_ASSERT(offsetof(ADDMAXSTATE, maInputs) == 0x08, "ARTIST add-max inputs");
+CGS_STATIC_ASSERT(offsetof(RAMPSTATE, miTarget) == 0x18, "ARTIST ramp target");
+}
+
+// ARTIST inlines this rounding (fcmpu against 0, +-0.5, fctiwz) wherever a callback returns a float result.
+static inline s32 RoundAems(f32 afValue)
+{
+    if (afValue >= 0.0f)
+        return static_cast<s32>(afValue + 0.5f);
+    return static_cast<s32>(afValue - 0.5f);
+}
+
+// ARTIST clamps component parameters and table inputs in one shape at five sites (0x82B70130, 0x82B70198, 0x82B701E4,
+// 0x82B70338, 0x82B7099C): both bounds are loaded ahead of the first compare. The original's name for it is unknown.
+// PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x82B7099C.
+static inline s32 ClampAems(s32 aiValue, s32 aiMinimum, s32 aiMaximum)
+{
+    if (aiValue < aiMinimum)
+        return aiMinimum;
+    if (aiValue > aiMaximum)
+        return aiMaximum;
+    return aiValue;
+}
+
+// The table callbacks, declared for the update table of Snd9::Aems; their bodies follow the namespaces below.
+int SNDAEMSI_UpdateGlobalVariable(AemsDef::GlobalVariableState* apState);
+int SNDAEMSI_updatecreate(AemsDef::CREATESTATE* apState);
+int UpdateCallFunction(AemsDef::CallFunctionState* apState);
+int SNDAEMSI_updatecounter(AemsDef::COUNTERSTATE* apState);
+int SNDAEMSI_updaterandom(AemsDef::RANDOMSTATE* apState);
+int SNDAEMSI_updaterandomshuffle(AemsDef::RANDOMSHUFFLESTATE* apState);
+int SNDAEMSI_updaterandomweighted(AemsDef::RANDOMWEIGHTEDSTATE* apState);
+int SNDAEMSI_updatedelaytrig(AemsDef::DELAYTRIGSTATE* apState);
+int SNDAEMSI_updatemerge(AemsDef::MERGETRIGSTATE* apState);
+int SNDAEMSI_updateenvelope(AemsDef::ENVELOPESTATE* apState);
+int SNDAEMSI_updatetable(AemsDef::TABLESTATE* apState);
+int SNDAEMSI_updatedelayline(AemsDef::DELAYLINESTATE* apState);
+int SNDAEMSI_updatescale(AemsDef::SCALESTATE* apState);
+int SNDAEMSI_updatescale2(AemsDef::SCALE2STATE* apState);
+int SNDAEMSI_updateadd(AemsDef::ADDSTATE* apState);
+int SNDAEMSI_updateoscillator(AemsDef::OSCILLATORSTATE* apState);
+int SNDAEMSI_updateramp(AemsDef::RAMPSTATE* apState);
+int SNDAEMSI_updateaddmax(AemsDef::ADDMAXSTATE* apState);
+int UpdateControlClass(AemsDef::ControlClassState* apState);
+int UpdateSetGlobalVariable(AemsDef::SetGlobalVariableState* apState);
 
 // The audio MAP lists the four Csis client callbacks below as global functions of the AEMS object
 // (?SNDAEMSI_SetGlobalVariable@@YAXPATParameter@Csis@@PAX@Z, ?SNDAEMSI_SetClassDestructor@@YAXPAVClass@Csis@@PAX@Z,
@@ -265,58 +524,6 @@ bool ApplyCsisRelocations(ModuleBank* apBank, const ModuleBank* apSource)
     return true;
 }
 
-inline s32 RoundAems(f32 afValue)
-{
-    return static_cast<s32>(afValue < 0.0f ? afValue - 0.5f : afValue + 0.5f);
-}
-
-struct FunctionCallBlock
-{
-    Csis::Function mFunction;
-    u8 mbEnabled;
-    u8 muParameterCount;
-    s32 maRangeAndRuntime[1];
-};
-
-struct CounterBlock
-{
-    s32 miMinimum;
-    s32 miMaximum;
-    s32 miCurrent;
-    s32 miStep;
-    s32 miEnabled;
-    s32 miInput;
-};
-
-struct RandomBlock
-{
-    s32 miMinimum;
-    s32 miRange;
-    s32 miCurrent;
-    s32 miTrigger;
-};
-
-struct RandomShuffleBlock
-{
-    u16 muTriggerOffset;
-    u8  muValueWidth;
-    u8  mbCycleComplete;
-    s32 miBase;
-    u16 muCursor;
-    u16 muLimit;
-    s32 miCurrent;
-    u8  maValues[1];
-};
-
-struct RandomWeightedBlock
-{
-    const u8* mpWeights;
-    s32 miBase;
-    s32 miCount;
-    s32 miCurrent;
-    s32 miTrigger;
-};
-
 struct RangeTriggerBlock
 {
     s32 miEnterMinimum;
@@ -329,14 +536,6 @@ struct RangeTriggerBlock
     s32 miInput;
 };
 
-struct DelayTriggerBlock
-{
-    f32 mfElapsed;
-    s32 miOutput;
-    s32 miTrigger;
-    s32 miDelayMilliseconds;
-};
-
 // ARTIST82B70730..778: trigger offset halfword+0, count byte+2,
 // current state word+4. No pointers: the native ABI keeps these offsets.
 struct StateGeneratorBlock
@@ -346,49 +545,6 @@ struct StateGeneratorBlock
     u8 muPadding;
     s32 miCurrent;
     s32 maStates[1];
-};
-
-struct EnvelopeBlock
-{
-    u16 muControlOffset;
-    u8  muPreviousControl;
-    u8  muPoint;
-    f32 mfTimeRemaining;
-    f32 mfStep;
-    f32 mfValue;
-    u8  muPointCount;
-    u8  muPadding;
-    u16 muReleasePoint;
-    f32 maPoints[1];
-};
-
-struct TableData
-{
-    u8 muElementSize;
-    u8 muPadding;
-    u16 muElementCount;
-    s32 miMinimum;
-    s32 miMaximum;
-    f32 mfScale;
-    u8 maValues[1];
-};
-
-struct TableBlock
-{
-    const TableData* mpTable;
-    s32 miPreviousInput;
-    s32 miOutput;
-    s32 miInput;
-};
-
-struct DelayLineBlock
-{
-    u16 muInputOffset;
-    u16 muCapacity;
-    u16 muWriteIndex;
-    u16 muReadIndex;
-    s32 miPreviousDelay;
-    s32 maSamples[1];
 };
 
 struct DemuxBlock
@@ -407,14 +563,6 @@ struct CountedInputs
     s32 maInputs[1];
 };
 
-struct ScaleBlock
-{
-    u8 muInputCount;
-    u8 maPadding[3];
-    f32 mfScale;
-    s32 maInputs[1];
-};
-
 s32 UpdateClassDestructor(void* apData)
 {
     AemsDef::ClassDestructorState* lpBlock = static_cast<AemsDef::ClassDestructorState*>(apData);
@@ -426,132 +574,6 @@ s32 UpdateClassDestructor(void* apData)
 s32 UpdateClassData(void* apData)
 {
     return static_cast<AemsDef::ClassDataState*>(apData)->maParameters[0];
-}
-
-s32 UpdateClassDataTail(void* apData)
-{
-    AemsDef::ClassDataState* lpBlock = static_cast<AemsDef::ClassDataState*>(apData);
-    return lpBlock->muParameterCount > 2 ? lpBlock->maParameters[2] : 0;
-}
-
-s32 UpdateCreate(void* apData)
-{
-    s32* lpValue = static_cast<s32*>(apData);
-    const s32 liResult = *lpValue;
-    *lpValue = 0;
-    return liResult;
-}
-
-s32 UpdateDestroy(void* apData)
-{
-    return SNDAEMSI_updatedestroy(apData);
-}
-
-s32 UpdateCallFunction(void* apData)
-{
-    FunctionCallBlock* lpBlock = static_cast<FunctionCallBlock*>(apData);
-    s32* lpRanges = lpBlock->maRangeAndRuntime;
-    s32* lpRuntime = lpBlock->mbEnabled ? lpRanges + 2 * lpBlock->muParameterCount : lpRanges;
-    s32* lpParameters = lpRuntime + 1;
-    if (lpBlock->mbEnabled)
-    {
-        for (u8 luIndex = 0; luIndex < lpBlock->muParameterCount; ++luIndex)
-        {
-            s32 value = lpParameters[luIndex];
-            if (value < lpRanges[2 * luIndex]) value = lpRanges[2 * luIndex];
-            else if (value > lpRanges[2 * luIndex + 1]) value = lpRanges[2 * luIndex + 1];
-            lpParameters[luIndex] = value;
-        }
-    }
-    if (*lpRuntime)
-        lpBlock->mFunction.CallFast(reinterpret_cast<Csis::Parameter*>(lpParameters));
-    return 0;
-}
-
-s32 UpdateCounter(void* apData)
-{
-    CounterBlock* lpBlock = static_cast<CounterBlock*>(apData);
-    if (lpBlock->miInput >= lpBlock->miMinimum &&
-        lpBlock->miInput <= lpBlock->miMaximum)
-        return lpBlock->miInput;
-    if (lpBlock->miEnabled > 0)
-    {
-        lpBlock->miCurrent += lpBlock->miStep;
-        if (lpBlock->miCurrent > lpBlock->miMaximum)
-            lpBlock->miCurrent = lpBlock->miMinimum;
-        else if (lpBlock->miCurrent < lpBlock->miMinimum)
-            lpBlock->miCurrent = lpBlock->miMaximum;
-    }
-    return lpBlock->miCurrent;
-}
-
-s32 UpdateRandom(void* apData)
-{
-    RandomBlock* lpBlock = static_cast<RandomBlock*>(apData);
-    // ARTIST 0x82B70408 (SNDAEMSI_updaterandom): no range guard; the unsigned modulo traps on a zero range (`twi 6,r11,0`).
-    s32 liValue;
-    if (lpBlock->miTrigger == 0)
-        liValue = lpBlock->miCurrent;
-    else
-    {
-        liValue = static_cast<s32>(iSNDrandom() % static_cast<u32>(lpBlock->miRange)) + lpBlock->miMinimum;
-        lpBlock->miCurrent = liValue;
-    }
-    return liValue;
-}
-
-s32 UpdateRandomShuffle(void* apData)
-{
-    RandomShuffleBlock* lpBlock = static_cast<RandomShuffleBlock*>(apData);
-    const u8* lpBase = reinterpret_cast<const u8*>(lpBlock);
-    if (!*reinterpret_cast<const s32*>(lpBase + lpBlock->muTriggerOffset))
-        return lpBlock->miCurrent;
-
-    const u16 luRemaining = static_cast<u16>(
-        lpBlock->muLimit - lpBlock->mbCycleComplete - lpBlock->muCursor);
-    if (!luRemaining)
-        return lpBlock->miCurrent;
-    const u16 luPick = static_cast<u16>(lpBlock->muCursor +
-        iSNDrandom() % luRemaining);
-    s32 liResult;
-    if (lpBlock->muValueWidth == 1)
-    {
-        u8* lpValues = lpBlock->maValues;
-        liResult = lpValues[luPick];
-        std::swap(lpValues[luPick], lpValues[lpBlock->muCursor]);
-    }
-    else
-    {
-        u16* lpValues = reinterpret_cast<u16*>(lpBlock->maValues);
-        liResult = lpValues[luPick];
-        std::swap(lpValues[luPick], lpValues[lpBlock->muCursor]);
-    }
-    liResult += lpBlock->miBase;
-    lpBlock->miCurrent = liResult;
-    ++lpBlock->muCursor;
-    lpBlock->mbCycleComplete = lpBlock->muCursor >= lpBlock->muLimit;
-    if (lpBlock->mbCycleComplete)
-        lpBlock->muCursor = 0;
-    return liResult;
-}
-
-s32 UpdateRandomWeighted(void* apData)
-{
-    RandomWeightedBlock* lpBlock = static_cast<RandomWeightedBlock*>(apData);
-    if (!lpBlock->miTrigger || lpBlock->miCount <= 0)
-        return lpBlock->miCurrent;
-    const u32 luPick = iSNDrandom() % 100u;
-    u32 luTotal = 0;
-    for (s32 liIndex = 0; liIndex < lpBlock->miCount; ++liIndex)
-    {
-        luTotal += lpBlock->mpWeights[16 + liIndex];
-        if (luTotal > luPick)
-        {
-            lpBlock->miCurrent = lpBlock->miBase + liIndex;
-            break;
-        }
-    }
-    return lpBlock->miCurrent;
 }
 
 s32 UpdateRangeTrigger(void* apData)
@@ -573,25 +595,6 @@ s32 UpdateRangeTrigger(void* apData)
         lpBlock->mbLatched = 0;
     }
     lpBlock->mbOutput = 0;
-    return 0;
-}
-
-s32 UpdateDelayTrigger(void* apData)
-{
-    DelayTriggerBlock* lpBlock = static_cast<DelayTriggerBlock*>(apData);
-    if (lpBlock->miTrigger)
-        lpBlock->mfElapsed = 0.0f;
-    if (lpBlock->mfElapsed >= 0.0f)
-    {
-        if (lpBlock->mfElapsed >= static_cast<f32>(lpBlock->miDelayMilliseconds))
-        {
-            lpBlock->mfElapsed = -1.0f;
-            lpBlock->miOutput = 1;
-            return 1;
-        }
-        lpBlock->mfElapsed += gfAemsStepMilliseconds;
-    }
-    lpBlock->miOutput = 0;
     return 0;
 }
 
@@ -617,148 +620,6 @@ s32 UpdateStateGenerator(void* apData)
 #if defined(_XBOX) && defined(_MSC_VER)
 #pragma optimize("", on)
 #endif
-
-s32 UpdateMerge(void* apData)
-{
-    const u8* lpBlock = static_cast<const u8*>(apData);
-    const s32* lpInputs = reinterpret_cast<const s32*>(lpBlock + 4);
-    for (u8 luIndex = 0; luIndex < lpBlock[0]; ++luIndex)
-    {
-        if (lpInputs[luIndex])
-            return 1;
-    }
-    return 0;
-}
-
-s32 UpdateEnvelope(void* apData)
-{
-    EnvelopeBlock* lpBlock = static_cast<EnvelopeBlock*>(apData);
-    const s32 liControl = *reinterpret_cast<const s32*>(
-        reinterpret_cast<const u8*>(lpBlock) + lpBlock->muControlOffset);
-    f32* lpPoints = lpBlock->maPoints;
-
-    // ARTIST82B707DC..70880: only a stopped envelope starts. Start/release
-    // initialise the slope and jump to the return without consuming a tick.
-    if (liControl == 1 && lpBlock->muPreviousControl == 0)
-    {
-        lpBlock->mfValue = lpPoints[0];
-        lpBlock->muPoint = 0;
-        lpBlock->mfTimeRemaining = lpPoints[1];
-        lpBlock->mfStep = (lpPoints[2] - lpBlock->mfValue) / lpBlock->mfTimeRemaining;
-        lpBlock->mfStep *= gfAemsStepMilliseconds;
-    }
-    else if (liControl == 3 && lpBlock->muPreviousControl != 3 &&
-             lpBlock->muPoint < static_cast<s16>(lpBlock->muReleasePoint))
-    {
-        // 82B70824..834 sign-extends the release index before comparing it.
-        lpBlock->muPoint = static_cast<u8>(lpBlock->muReleasePoint);
-        lpBlock->mfTimeRemaining = lpPoints[1 + 2 * lpBlock->muPoint];
-        lpBlock->mfStep = (lpPoints[2 + 2 * lpBlock->muPoint] - lpBlock->mfValue) /
-                          lpBlock->mfTimeRemaining;
-        lpBlock->mfStep *= gfAemsStepMilliseconds;
-    }
-    else if ((liControl == 1 || liControl == 3) &&
-             lpBlock->muPoint < lpBlock->muPointCount)
-    {
-        lpBlock->mfTimeRemaining -= gfAemsStepMilliseconds;
-        // 82B708BC bgt -> increment; nonpositive/unordered -> next point.
-        if (lpBlock->mfTimeRemaining > 0.0f)
-        {
-            lpBlock->mfValue += lpBlock->mfStep;
-        }
-        else
-        {
-            lpBlock->mfValue = lpPoints[2 + 2 * lpBlock->muPoint];
-            ++lpBlock->muPoint;
-            if (lpBlock->muPoint < lpBlock->muPointCount)
-            {
-                lpBlock->mfTimeRemaining = lpPoints[1 + 2 * lpBlock->muPoint];
-                lpBlock->mfStep = (lpPoints[2 + 2 * lpBlock->muPoint] - lpBlock->mfValue) /
-                                  lpBlock->mfTimeRemaining;
-                lpBlock->mfStep *= gfAemsStepMilliseconds;
-            }
-            else
-            {
-                lpBlock->mfValue = 0.0f; // 82B708E4 ->82B70940, same tick
-            }
-        }
-    }
-    else if (liControl != 2)
-    {
-        lpBlock->mfValue = 0.0f;
-    }
-
-    lpBlock->muPreviousControl = static_cast<u8>(liControl);
-    return RoundAems(lpBlock->mfValue);
-}
-
-s32 ReadTableValue(const TableData* apTable, s32 aiIndex)
-{
-    if (apTable->muElementSize == 1)
-        return reinterpret_cast<const s8*>(apTable->maValues)[aiIndex];
-    if (apTable->muElementSize == 2)
-        return reinterpret_cast<const s16*>(apTable->maValues)[aiIndex];
-    return reinterpret_cast<const s32*>(apTable->maValues)[aiIndex];
-}
-
-s32 UpdateTable(void* apData)
-{
-    TableBlock* lpBlock = static_cast<TableBlock*>(apData);
-    if (lpBlock->miInput == lpBlock->miPreviousInput)
-        return lpBlock->miOutput;
-
-    const TableData* lpTable = lpBlock->mpTable;
-    lpBlock->miPreviousInput = lpBlock->miInput;
-    const s32 liInput = (std::max)(lpTable->miMinimum,
-        (std::min)(lpTable->miMaximum, lpBlock->miInput));
-    if (lpTable->muElementCount == 0)
-        return lpBlock->miOutput = 0;
-
-    if (lpTable->mfScale == 1.0f)
-    {
-        const s32 liIndex = (std::max)(0, (std::min)(
-            static_cast<s32>(lpTable->muElementCount) - 1,
-            liInput - lpTable->miMinimum));
-        return lpBlock->miOutput = ReadTableValue(lpTable, liIndex);
-    }
-
-    const f32 lfPosition = static_cast<f32>(liInput - lpTable->miMinimum) *
-                           lpTable->mfScale;
-    s32 liIndex = RoundAems(lfPosition - 0.5f);
-    liIndex = (std::max)(0, (std::min)(
-        static_cast<s32>(lpTable->muElementCount) - 1, liIndex));
-    const s32 liNext = (std::min)(
-        static_cast<s32>(lpTable->muElementCount) - 1, liIndex + 1);
-    const f32 lfFraction = lfPosition - static_cast<f32>(liIndex);
-    const f32 lfValue = static_cast<f32>(ReadTableValue(lpTable, liIndex)) +
-        static_cast<f32>(ReadTableValue(lpTable, liNext) -
-                         ReadTableValue(lpTable, liIndex)) * lfFraction;
-    lpBlock->miOutput = RoundAems(lfValue);
-    return lpBlock->miOutput;
-}
-
-s32 UpdateDelayLine(void* apData)
-{
-    DelayLineBlock* lpBlock = static_cast<DelayLineBlock*>(apData);
-    s32* lpInput = reinterpret_cast<s32*>(
-        reinterpret_cast<u8*>(lpBlock) + lpBlock->muInputOffset);
-    if (lpInput[1] != lpBlock->miPreviousDelay)
-    {
-        lpBlock->miPreviousDelay = (std::max)(lpInput[1], 0);
-        s32 liSamples = RoundAems(static_cast<f32>(lpBlock->miPreviousDelay) /
-                                 gfAemsStepMilliseconds);
-        liSamples = (std::min)(liSamples,
-            static_cast<s32>(lpBlock->muCapacity) - 1);
-        lpBlock->muWriteIndex = static_cast<u16>(lpBlock->muReadIndex + liSamples);
-    }
-    if (lpBlock->muWriteIndex >= lpBlock->muCapacity)
-        lpBlock->muWriteIndex = static_cast<u16>(
-            lpBlock->muWriteIndex - lpBlock->muCapacity);
-    if (lpBlock->muReadIndex >= lpBlock->muCapacity)
-        lpBlock->muReadIndex = 0;
-    lpBlock->maSamples[lpBlock->muWriteIndex++] = lpInput[0];
-    return lpBlock->maSamples[lpBlock->muReadIndex++];
-}
 
 #if defined(_XBOX) && defined(_MSC_VER)
 #pragma optimize("s", on)
@@ -828,26 +689,6 @@ s32 UpdateMaximum(void* apData)
 #if defined(_XBOX) && defined(_MSC_VER)
 #pragma optimize("", on)
 #endif
-
-s32 UpdateScale(void* apData)
-{
-    const ScaleBlock* lpBlock = static_cast<const ScaleBlock*>(apData);
-    f32 lfValue = lpBlock->muInputCount
-        ? static_cast<f32>(lpBlock->maInputs[0]) : 0.0f;
-    for (u8 luIndex = 1; luIndex < lpBlock->muInputCount; ++luIndex)
-        lfValue *= static_cast<f32>(lpBlock->maInputs[luIndex]);
-    return RoundAems(lfValue * lpBlock->mfScale);
-}
-
-s32 UpdateAdd(void* apData)
-{
-    const u8* lpBlock = static_cast<const u8*>(apData);
-    const s32* lpValues = reinterpret_cast<const s32*>(lpBlock + 4);
-    s32 liResult = 0;
-    for (u8 luIndex = 0; luIndex < lpBlock[0]; ++luIndex)
-        liResult += lpValues[luIndex];
-    return liResult;
-}
 
 s32 UpdateSubtract(void* apData)
 {
@@ -1102,88 +943,6 @@ s32 UpdatePlayer(void* apData)
     return lpBlock->mpPlayer ? liControl : 0;
 }
 
-struct OscillatorBlock
-{
-    u8 muWaveform;
-    u8 maPadding[3];
-    f32 mfPhase;
-    s32 miFrequency;
-    s32 miAmplitude;
-};
-
-s32 UpdateOscillator(void* apData)
-{
-    OscillatorBlock* lpBlock = static_cast<OscillatorBlock*>(apData);
-    if (lpBlock->miFrequency <= 0)
-        return 0;
-    while (lpBlock->mfPhase >= 1.0f)
-        lpBlock->mfPhase -= 1.0f;
-
-    const f32 lfAmplitude = static_cast<f32>(lpBlock->miAmplitude);
-    f32 lfValue;
-    if (lpBlock->muWaveform == 0)
-        lfValue = std::sin(lpBlock->mfPhase * 6.2831853071795864769f) * lfAmplitude;
-    else if (lpBlock->muWaveform == 1)
-        lfValue = lpBlock->mfPhase < 0.5f ? 0.0f : lfAmplitude;
-    else if (lpBlock->muWaveform == 2)
-        lfValue = lpBlock->mfPhase * lfAmplitude;
-    else
-        lfValue = (lpBlock->mfPhase < 0.5f ? lpBlock->mfPhase :
-                   1.0f - lpBlock->mfPhase) * 2.0f * lfAmplitude;
-    lpBlock->mfPhase += gfAemsStepMilliseconds /
-                        static_cast<f32>(lpBlock->miFrequency);
-    return RoundAems(lfValue);
-}
-
-struct RampBlock
-{
-    f32 mfCurrent;
-    f32 mfDeltaPerTick;
-    s32 miPreviousTarget;
-    s32 miPreviousDuration;
-    s32 miDuration;
-    s32 miTicks;
-    s32 miTarget;
-};
-
-s32 UpdateRamp(void* apData)
-{
-    RampBlock* lpBlock = static_cast<RampBlock*>(apData);
-    const f32 lfTarget = static_cast<f32>(lpBlock->miTarget);
-    if (lpBlock->mfCurrent == lfTarget)
-        return lpBlock->miTarget;
-    if (lpBlock->miPreviousTarget != lpBlock->miTarget ||
-        lpBlock->miPreviousDuration != lpBlock->miDuration)
-    {
-        lpBlock->miPreviousTarget = lpBlock->miTarget;
-        lpBlock->miPreviousDuration = lpBlock->miDuration;
-        if (lpBlock->miDuration <= 0)
-        {
-            lpBlock->mfCurrent = lfTarget;
-            return lpBlock->miTarget;
-        }
-        lpBlock->mfDeltaPerTick = (lfTarget - lpBlock->mfCurrent) *
-            gfAemsStepMilliseconds / static_cast<f32>(lpBlock->miDuration) /
-            4096.0f;
-    }
-    lpBlock->mfCurrent += static_cast<f32>(lpBlock->miTicks) *
-                          lpBlock->mfDeltaPerTick;
-    if ((lpBlock->mfDeltaPerTick >= 0.0f && lpBlock->mfCurrent > lfTarget) ||
-        (lpBlock->mfDeltaPerTick < 0.0f && lpBlock->mfCurrent < lfTarget))
-        lpBlock->mfCurrent = lfTarget;
-    return RoundAems(lpBlock->mfCurrent);
-}
-
-s32 UpdateAddMaximum(void* apData)
-{
-    const u8* lpBlock = static_cast<const u8*>(apData);
-    const s32* lpValues = reinterpret_cast<const s32*>(lpBlock + 4);
-    s32 liValue = 0;
-    for (u8 luIndex = 1; luIndex < lpBlock[0]; ++luIndex)
-        liValue += lpValues[luIndex];
-    return (std::min)(lpValues[0], liValue);
-}
-
 s32 UpdateSubtractMinimum(void* apData)
 {
     const s32* lpValues = static_cast<const s32*>(apData);
@@ -1224,14 +983,6 @@ s32 UpdateMaximum2(void* apData)
     return liFirst;
 }
 
-s32 UpdateScale2(void* apData)
-{
-    const f32* lpScale = static_cast<const f32*>(apData);
-    const s32* lpValues = reinterpret_cast<const s32*>(lpScale + 1);
-    return RoundAems(lpScale[0] * static_cast<f32>(lpValues[0]) *
-                     static_cast<f32>(lpValues[1]));
-}
-
 s32 UpdateAdd2(void* apData)
 {
     const s32* lpValues = static_cast<const s32*>(apData);
@@ -1246,98 +997,53 @@ s32 UpdateFunction(void* apData)
     return liResult;
 }
 
-struct ControlClassBlock
-{
-    Csis::ClassHandle mClassHandle;
-    Csis::Class* mpClass;
-    u8 mbHasParameters;
-    u8 muParameterCount;
-    s32 maRangeAndRuntime[1];
-};
-
-s32 UpdateControlClass(void* apData)
-{
-    ControlClassBlock* lpBlock = static_cast<ControlClassBlock*>(apData);
-    s32* lpRanges = lpBlock->maRangeAndRuntime;
-    s32* lpRuntime = lpBlock->mbHasParameters ? lpRanges + 2 * lpBlock->muParameterCount : lpRanges;
-    s32* lpParameters = lpRuntime + 2;
-    if (lpRuntime[1])
-    {
-        if (lpBlock->mpClass)
-        {
-            lpBlock->mpClass->Release();
-            lpBlock->mpClass = 0;
-        }
-    }
-    else if (lpRuntime[0])
-    {
-        if (!lpBlock->mpClass)
-        {
-            if (lpBlock->mbHasParameters)
-            {
-                for (u8 luIndex = 0; luIndex < lpBlock->muParameterCount; ++luIndex)
-                    lpParameters[luIndex] = (std::max)(lpRanges[2 * luIndex],
-                        (std::min)(lpRanges[2 * luIndex + 1], lpParameters[luIndex]));
-            }
-            Csis::Class::CreateInstanceFast(&lpBlock->mClassHandle,
-                                            lpParameters, &lpBlock->mpClass);
-        }
-    }
-    else if (lpBlock->mpClass)
-    {
-        if (lpBlock->mbHasParameters)
-        {
-            for (u8 luIndex = 0; luIndex < lpBlock->muParameterCount; ++luIndex)
-                lpParameters[luIndex] = (std::max)(lpRanges[2 * luIndex],
-                    (std::min)(lpRanges[2 * luIndex + 1], lpParameters[luIndex]));
-        }
-        lpBlock->mpClass->SetMemberDataFast(lpParameters);
-    }
-    s32 liRefCount = 0;
-    if (lpBlock->mpClass)
-        lpBlock->mpClass->GetRefCount(&liRefCount);
-    return liRefCount;
-}
-
-struct SetGlobalBlock
-{
-    Csis::GlobalVariableHandle mHandle;
-    s32 miMinimum;
-    s32 miMaximum;
-    s32 miPrevious;
-    s32 miPadding;
-    s32 miInput;
-};
-
-s32 UpdateSetGlobalVariable(void* apData)
-{
-    SetGlobalBlock* lpBlock = static_cast<SetGlobalBlock*>(apData);
-    if (lpBlock->miPrevious != lpBlock->miInput)
-    {
-        lpBlock->miPrevious = lpBlock->miInput;
-        Csis::Parameter lValue = {};
-        lValue.iVal = (std::max)(lpBlock->miMinimum,
-            (std::min)(lpBlock->miMaximum, lpBlock->miInput));
-        Csis::GlobalVariable::SetFast(&lpBlock->mHandle, &lValue);
-    }
-    return 0;
-}
-
 typedef s32 (*AemsUpdateFunction)(void*);
 
-AemsUpdateFunction const gapAemsUpdateFunctions[40] =
+// The audio MAP lists the table as `unsigned int sndaemsfuncs[]` (?sndaemsfuncs@@3PAIA); ARTIST 0x82F87DC0 holds
+// the update callbacks in .data in the order the bytecode's opcode selects. The callbacks take their own AemsDef
+// state types, hence the casts.
+AemsUpdateFunction gapAemsUpdateFunctions[40] =
 {
-    &UpdateClassDestructor, &UpdateClassData, &UpdateClassDataTail,
-    &UpdateCreate, &UpdateDestroy, &UpdateCallFunction, &UpdateCounter,
-    &UpdateRandom, &UpdateRandomShuffle, &UpdateRandomWeighted,
-    &UpdateRangeTrigger, &UpdateDelayTrigger, &UpdateStateGenerator,
-    &UpdateMerge, &UpdateEnvelope, &UpdateTable, &UpdateDelayLine,
-    &UpdateMux, &UpdateDemux, &UpdateMinimum, &UpdateMaximum, &UpdateScale,
-    &UpdateAdd, &UpdateSubtract, &UpdateMultiply, &UpdateDivide, &UpdateModulo,
-    &UpdatePlayer, &UpdateOscillator, &UpdateRamp, &UpdateAddMaximum,
-    &UpdateSubtractMinimum, &UpdateMultiplyMaximum, &UpdateMinimum2,
-    &UpdateMaximum2, &UpdateScale2, &UpdateAdd2, &UpdateFunction,
-    &UpdateControlClass, &UpdateSetGlobalVariable
+    &UpdateClassDestructor,
+    &UpdateClassData,
+    reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_UpdateGlobalVariable),
+    reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updatecreate),
+    &::SNDAEMSI_updatedestroy,
+    reinterpret_cast<AemsUpdateFunction>(&::UpdateCallFunction),
+    reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updatecounter),
+    reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updaterandom),
+    reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updaterandomshuffle),
+    reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updaterandomweighted),
+    &UpdateRangeTrigger,
+    reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updatedelaytrig),
+    &UpdateStateGenerator,
+    reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updatemerge),
+    reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updateenvelope),
+    reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updatetable),
+    reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updatedelayline),
+    &UpdateMux,
+    &UpdateDemux,
+    &UpdateMinimum,
+    &UpdateMaximum,
+    reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updatescale),
+    reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updateadd),
+    &UpdateSubtract,
+    &UpdateMultiply,
+    &UpdateDivide,
+    &UpdateModulo,
+    &UpdatePlayer,
+    reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updateoscillator),
+    reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updateramp),
+    reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updateaddmax),
+    &UpdateSubtractMinimum,
+    &UpdateMultiplyMaximum,
+    &UpdateMinimum2,
+    &UpdateMaximum2,
+    reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updatescale2),
+    &UpdateAdd2,
+    &UpdateFunction,
+    reinterpret_cast<AemsUpdateFunction>(&::UpdateControlClass),
+    reinterpret_cast<AemsUpdateFunction>(&::UpdateSetGlobalVariable)
 };
 
 struct ModuleInstanceHeader
@@ -1611,6 +1317,486 @@ int RemoveModuleBankHandler(rw::audio::core::Command * apCommand)
 }
 
 } // namespace Snd9
+
+// ----------------------------------------------------------------------------
+// The AEMS update callbacks, global C++ functions of the AEMS object in the audio MAP. Each takes the instance
+// data of one module component (AemsDef::*STATE) and returns the component's output value.
+// ----------------------------------------------------------------------------
+using Snd9::Aems::gfAemsStepMilliseconds;
+
+// ARTIST 0x82AD5770 (folded with AptTarget::GetAnimationTarget: the table slot 2 at 0x82F87DC8 points here).
+int SNDAEMSI_UpdateGlobalVariable(AemsDef::GlobalVariableState* apState)
+{
+    return apState->mValue.iVal;
+}
+
+// ARTIST 0x82B6FE78 (byte-identical to a function of the XDK's xuirender.lib, so the ledger counts it as `sdk`).
+int SNDAEMSI_updatecreate(AemsDef::CREATESTATE* apState)
+{
+    const s32 liResult = apState->miFlag;
+    apState->miFlag = 0;
+    return liResult;
+}
+
+// ARTIST 0x82B700E0.
+int UpdateCallFunction(AemsDef::CallFunctionState* apState)
+{
+    s32* lpRuntime;
+    if (apState->mbHasRanges)
+    {
+        AemsDef::CallFunctionState::Range* lpRange = apState->maRanges;
+        lpRuntime = reinterpret_cast<s32*>(lpRange + apState->muParameterCount);
+        s32* lpParameter = lpRuntime + 1;
+        for (s32 liParameter = 0; liParameter < apState->muParameterCount; ++liParameter, ++lpRange, ++lpParameter)
+        {
+            *lpParameter = ClampAems(*lpParameter, lpRange->miMinimum, lpRange->miMaximum);
+        }
+    }
+    else
+    {
+        lpRuntime = reinterpret_cast<s32*>(apState->maRanges);
+    }
+    if (lpRuntime[0])
+        apState->mFunction.CallFast(reinterpret_cast<Csis::Parameter*>(lpRuntime + 1));
+    return 0;
+}
+
+// ARTIST 0x82B70190.
+int UpdateControlClass(AemsDef::ControlClassState* apState)
+{
+    AemsDef::ControlClassState::Range* lpRange = 0;
+    s32* lpRuntime;
+    if (apState->mbHasRanges)
+    {
+        lpRange = apState->maRanges;
+        lpRuntime = reinterpret_cast<s32*>(lpRange + apState->muParameterCount);
+    }
+    else
+    {
+        lpRuntime = reinterpret_cast<s32*>(apState->maRanges);
+    }
+    if (lpRuntime[1])
+    {
+        if (apState->mpClass)
+        {
+            apState->mpClass->Release();
+            apState->mpClass = 0;
+        }
+    }
+    else if (lpRuntime[0])
+    {
+        if (!apState->mpClass)
+        {
+            if (apState->mbHasRanges)
+            {
+                s32* lpParameter = lpRuntime + 2;
+                for (s32 liParameter = 0; liParameter < apState->muParameterCount; ++liParameter, ++lpRange, ++lpParameter)
+                    *lpParameter = ClampAems(*lpParameter, lpRange->miMinimum, lpRange->miMaximum);
+            }
+            if (Csis::Class::CreateInstanceFast(&apState->mHandle, lpRuntime + 2, &apState->mpClass) < 0)
+                apState->mpClass = 0;
+        }
+    }
+    else if (apState->mpClass)
+    {
+        if (apState->mbHasRanges)
+        {
+            s32* lpParameter = lpRuntime + 2;
+            for (s32 liParameter = 0; liParameter < apState->muParameterCount; ++liParameter, ++lpRange, ++lpParameter)
+                *lpParameter = ClampAems(*lpParameter, lpRange->miMinimum, lpRange->miMaximum);
+        }
+        apState->mpClass->SetMemberDataFast(lpRuntime + 2);
+    }
+    if (apState->mpClass)
+    {
+        s32 liRefCount;
+        apState->mpClass->GetRefCount(&liRefCount);
+        return liRefCount;
+    }
+    return 0;
+}
+
+// ARTIST 0x82B70338 (unnamed in the export; the audio MAP lists UpdateSetGlobalVariable, table slot 39).
+int UpdateSetGlobalVariable(AemsDef::SetGlobalVariableState* apState)
+{
+    if (apState->miPrevious != apState->miInput)
+    {
+        const s32 liInput = apState->miInput;
+        apState->miPrevious = liInput;
+        Csis::Parameter lValue;
+        lValue.iVal = ClampAems(liInput, apState->miMinimum, apState->miMaximum);
+        Csis::GlobalVariable::SetFast(&apState->mHandle, &lValue);
+    }
+    return 0;
+}
+
+// ARTIST 0x82B703A0.
+int SNDAEMSI_updatecounter(AemsDef::COUNTERSTATE* apState)
+{
+    s32 liOutput;
+    if (apState->miInput >= apState->miMinimum && apState->miInput <= apState->miMaximum)
+    {
+        liOutput = apState->miInput;
+    }
+    else
+    {
+        if (apState->miEnabled > 0)
+        {
+            apState->miCurrent += apState->miStep;
+            if (apState->miCurrent > apState->miMaximum)
+                apState->miCurrent = apState->miMinimum;
+            else if (apState->miCurrent < apState->miMinimum)
+                apState->miCurrent = apState->miMaximum;
+        }
+        liOutput = apState->miCurrent;
+    }
+    return liOutput;
+}
+
+// ARTIST 0x82B70408: no range guard; the unsigned modulo traps on a zero range (`twi 6,r11,0`).
+int SNDAEMSI_updaterandom(AemsDef::RANDOMSTATE* apState)
+{
+    if (apState->miTrigger == 0)
+        return apState->miCurrent;
+    const s32 liValue = static_cast<s32>(iSNDrandom() % static_cast<u32>(apState->miRange)) + apState->miMinimum;
+    apState->miCurrent = liValue;
+    return liValue;
+}
+
+// ARTIST 0x82B70468: the pick is swapped into place through miCurrent, which is reloaded after each store.
+int SNDAEMSI_updaterandomshuffle(AemsDef::RANDOMSHUFFLESTATE* apState)
+{
+    if (*reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(apState) + apState->muTriggerOffset) == 0)
+        return apState->miCurrent;
+
+    const u16 luCursor = apState->muCursor;
+    const u32 luPick = luCursor + iSNDrandom() % static_cast<u32>(apState->muLimit - apState->miCycleComplete - luCursor);
+    if (apState->muValueWidth == 1)
+    {
+        apState->miCurrent = apState->maValues[luPick];
+        apState->maValues[luPick] = apState->maValues[luCursor];
+        apState->maValues[apState->muCursor] = static_cast<u8>(apState->miCurrent);
+    }
+    else
+    {
+        u16* lpValues = reinterpret_cast<u16*>(apState);
+        apState->miCurrent = lpValues[8 + luPick];
+        lpValues[8 + luPick] = lpValues[8 + luCursor];
+        lpValues[8 + apState->muCursor] = static_cast<u16>(apState->miCurrent);
+    }
+    const u16 luNext = static_cast<u16>(apState->muCursor + 1);
+    const s32 liResult = apState->miBase + apState->miCurrent;
+    apState->muCursor = luNext;
+    apState->miCurrent = liResult;
+    if (luNext >= apState->muLimit)
+    {
+        apState->muCursor = 0;
+        apState->miCycleComplete = 1;
+    }
+    else
+    {
+        apState->miCycleComplete = 0;
+    }
+    return liResult;
+}
+
+// ARTIST 0x82B70598.
+int SNDAEMSI_updaterandomweighted(AemsDef::RANDOMWEIGHTEDSTATE* apState)
+{
+    if (apState->miTrigger)
+    {
+        u32 luTotal = 0;
+        const u32 luPick = iSNDrandom() % 100u;
+        const s8* lpTable = apState->mpWeights;
+        for (s32 liIndex = 0; liIndex < apState->miCount; ++liIndex)
+        {
+            luTotal += lpTable[0x10 + liIndex];
+            if (luTotal > luPick)
+            {
+                apState->miCurrent = apState->miBase + liIndex;
+                break;
+            }
+        }
+    }
+    return apState->miCurrent;
+}
+
+// ARTIST 0x82B706B0.
+int SNDAEMSI_updatedelaytrig(AemsDef::DELAYTRIGSTATE* apState)
+{
+    if (apState->miTrigger)
+        apState->mfElapsed = 0.0f;
+    if (apState->mfElapsed >= 0.0f)
+    {
+        if (apState->mfElapsed >= static_cast<f32>(apState->miDelayMilliseconds))
+        {
+            apState->mfElapsed = -1.0f;
+            apState->mbOutput = 1;
+            return 1;
+        }
+        apState->mfElapsed += gfAemsStepMilliseconds;
+    }
+    apState->mbOutput = 0;
+    return 0;
+}
+
+// ARTIST 0x82B70788.
+int SNDAEMSI_updatemerge(AemsDef::MERGETRIGSTATE* apState)
+{
+    for (s32 liInput = 0; liInput < apState->muInputCount; ++liInput)
+    {
+        if (apState->maInputs[liInput])
+            return 1;
+    }
+    return 0;
+}
+
+// ARTIST 0x82B707C8.
+int SNDAEMSI_updateenvelope(AemsDef::ENVELOPESTATE* apState)
+{
+    const s32 liControl = *reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(apState) + apState->muControlOffset);
+    if (liControl == 1 && apState->muPreviousControl == 0)
+    {
+        apState->mfValue = apState->maPoints[0].mfValue;
+        apState->muPoint = 0;
+        apState->mfTimeRemaining = apState->maPoints[0].mfTime;
+        apState->mfStep = (apState->maPoints[1].mfValue - apState->mfValue) / apState->mfTimeRemaining;
+        apState->mfStep *= gfAemsStepMilliseconds;
+    }
+    else if (liControl == 3 && apState->muPreviousControl != 3 &&
+             apState->muPoint < static_cast<s16>(apState->muReleasePoint))
+    {
+        apState->muPoint = static_cast<u8>(apState->muReleasePoint);
+        apState->mfTimeRemaining = apState->maPoints[apState->muPoint].mfTime;
+        apState->mfStep = (apState->maPoints[apState->muPoint + 1].mfValue - apState->mfValue) / apState->mfTimeRemaining;
+        apState->mfStep *= gfAemsStepMilliseconds;
+    }
+    else if ((liControl == 1 || liControl == 3) && apState->muPoint < apState->muPointCount)
+    {
+        apState->mfTimeRemaining -= gfAemsStepMilliseconds;
+        if (apState->mfTimeRemaining > 0.0f)
+        {
+            apState->mfValue += apState->mfStep;
+        }
+        else
+        {
+            apState->mfValue = apState->maPoints[apState->muPoint + 1].mfValue;
+            ++apState->muPoint;
+            if (apState->muPoint < apState->muPointCount)
+            {
+                apState->mfTimeRemaining = apState->maPoints[apState->muPoint].mfTime;
+                apState->mfStep = (apState->maPoints[apState->muPoint + 1].mfValue - apState->mfValue) / apState->mfTimeRemaining;
+                apState->mfStep *= gfAemsStepMilliseconds;
+            }
+            else
+            {
+                apState->mfValue = 0.0f;
+            }
+        }
+    }
+    else if (liControl != 2)
+    {
+        apState->mfValue = 0.0f;
+    }
+    apState->muPreviousControl = static_cast<u8>(*reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(apState) + apState->muControlOffset));
+    return RoundAems(apState->mfValue);
+}
+
+namespace
+{
+// The element read the table callback inlines three times (ARTIST 0x82B709E8 / 0x82B70A00 / 0x82B70A10).
+inline s32 ReadTableElement(const AemsDef::TABLEHEADER* apTable, s32 aiIndex)
+{
+    if (apTable->muElementType == 2)
+        return reinterpret_cast<const s16*>(apTable->maValues)[aiIndex];
+    if (apTable->muElementType == 1)
+        return reinterpret_cast<const s8*>(apTable->maValues)[aiIndex];
+    return reinterpret_cast<const s32*>(apTable->maValues)[aiIndex];
+}
+}
+
+// ARTIST 0x82B70980.
+int SNDAEMSI_updatetable(AemsDef::TABLESTATE* apState)
+{
+    if (apState->miInput != apState->miPreviousInput)
+    {
+        const AemsDef::TABLEHEADER* lpTable = apState->mpTable;
+        apState->miPreviousInput = apState->miInput;
+        s32 liInput = apState->miInput;
+        const s32 liMinimum = lpTable->miMinimum;
+        const s32 liMaximum = lpTable->miMaximum;
+        if (liInput < liMinimum)
+            liInput = liMinimum;
+        else if (liInput > liMaximum)
+            liInput = liMaximum;
+        const s32 liOffset = liInput - lpTable->miMinimum;
+        if (lpTable->mfScale == 1.0f)
+        {
+            apState->miOutput = ReadTableElement(lpTable, liOffset);
+        }
+        else
+        {
+            const f32 lfPosition = static_cast<f32>(liOffset) * lpTable->mfScale;
+            const s32 liIndex = RoundAems(lfPosition - 0.5f);
+            const f32 lfFraction = lfPosition - static_cast<f32>(liIndex);
+            s32 liNext = liIndex + 1;
+            if (liNext >= lpTable->muElementCount)
+                liNext = lpTable->muElementCount - 1;
+            f32 lfFirst;
+            f32 lfSecond;
+            if (lpTable->muElementType == 2)
+            {
+                lfFirst = static_cast<f32>(reinterpret_cast<const s16*>(lpTable->maValues)[liIndex]);
+                lfSecond = static_cast<f32>(reinterpret_cast<const s16*>(lpTable->maValues)[liNext]);
+            }
+            else if (lpTable->muElementType == 1)
+            {
+                lfFirst = static_cast<f32>(reinterpret_cast<const s8*>(lpTable->maValues)[liIndex]);
+                lfSecond = static_cast<f32>(reinterpret_cast<const s8*>(lpTable->maValues)[liNext]);
+            }
+            else
+            {
+                lfFirst = static_cast<f32>(reinterpret_cast<const s32*>(lpTable->maValues)[liIndex]);
+                lfSecond = static_cast<f32>(reinterpret_cast<const s32*>(lpTable->maValues)[liNext]);
+            }
+            apState->miOutput = RoundAems((lfSecond - lfFirst) * lfFraction + lfFirst);
+        }
+    }
+    return apState->miOutput;
+}
+
+// ARTIST 0x82B70B78.
+int SNDAEMSI_updatedelayline(AemsDef::DELAYLINESTATE* apState)
+{
+    AemsDef::DELAYLINEINPUT* lpInput = reinterpret_cast<AemsDef::DELAYLINEINPUT*>(
+        reinterpret_cast<u8*>(apState) + apState->muInputOffset);
+    if (lpInput->miDelay != apState->miPreviousDelay)
+    {
+        apState->miPreviousDelay = lpInput->miDelay;
+        if (lpInput->miDelay < 0)
+            lpInput->miDelay = 0;
+        s32 liSamples = static_cast<s32>(static_cast<f32>(lpInput->miDelay) / gfAemsStepMilliseconds + 0.5f);
+        if (liSamples >= apState->muLength)
+            liSamples = apState->muLength - 1;
+        apState->muWrite = static_cast<u16>(apState->muRead + liSamples);
+    }
+    if (apState->muWrite >= apState->muLength)
+        apState->muWrite = static_cast<u16>(apState->muWrite - apState->muLength);
+    if (apState->muRead >= apState->muLength)
+        apState->muRead = 0;
+    apState->maSamples[apState->muWrite] = lpInput->miValue;
+    const s32 liOutput = apState->maSamples[apState->muRead];
+    ++apState->muWrite;
+    ++apState->muRead;
+    return liOutput;
+}
+
+// ARTIST 0x82B70DA8.
+int SNDAEMSI_updatescale(AemsDef::SCALESTATE* apState)
+{
+    f32 lfProduct = static_cast<f32>(apState->maInputs[0]);
+    for (s32 liInput = 1; liInput < apState->muInputCount; ++liInput)
+        lfProduct *= static_cast<f32>(apState->maInputs[liInput]);
+    return RoundAems(apState->mfScale * lfProduct);
+}
+
+// ARTIST 0x82B70E38.
+int SNDAEMSI_updatescale2(AemsDef::SCALE2STATE* apState)
+{
+    return RoundAems(static_cast<f32>(apState->miInput1) * static_cast<f32>(apState->miInput0) * apState->mfScale);
+}
+
+// ARTIST 0x82B70EA8.
+int SNDAEMSI_updateadd(AemsDef::ADDSTATE* apState)
+{
+    s32 liSum = apState->maInputs[0];
+    for (s32 liInput = 1; liInput < apState->muInputCount; ++liInput)
+        liSum += apState->maInputs[liInput];
+    return liSum;
+}
+
+// ARTIST 0x82B71000.
+int SNDAEMSI_updateoscillator(AemsDef::OSCILLATORSTATE* apState)
+{
+    if (apState->miFrequency <= 0)
+        return 0;
+    const f32 lfStep = gfAemsStepMilliseconds / static_cast<f32>(apState->miFrequency);
+    const f32 lfAmplitude = static_cast<f32>(apState->miAmplitude);
+    while (apState->mfPhase >= 1.0f)
+        apState->mfPhase -= 1.0f;
+    f32 lfValue;
+    if (apState->muWaveform == 0)
+    {
+        lfValue = static_cast<f32>(iSNDsin(RoundAems(apState->mfPhase * 1024.0f))) * lfAmplitude * 0.0000152587890625f;
+    }
+    else if (apState->muWaveform == 1)
+    {
+        if (apState->mfPhase >= 0.5f)
+            lfValue = lfAmplitude;
+        else
+            lfValue = 0.0f;
+    }
+    else if (apState->muWaveform == 2)
+    {
+        lfValue = apState->mfPhase * lfAmplitude;
+    }
+    else
+    {
+        if (apState->mfPhase < 0.5f)
+            lfValue = apState->mfPhase * lfAmplitude * 2.0f;
+        else
+            lfValue = (1.0f - apState->mfPhase) * lfAmplitude * 2.0f;
+    }
+    apState->mfPhase += lfStep;
+    return RoundAems(lfValue);
+}
+
+// ARTIST 0x82B711A0.
+int SNDAEMSI_updateramp(AemsDef::RAMPSTATE* apState)
+{
+    const s32 liTarget = apState->miTarget;
+    const f32 lfCurrent = apState->mfCurrent;
+    const f32 lfTarget = static_cast<f32>(liTarget);
+    if (lfTarget == lfCurrent)
+        return liTarget;
+    if (liTarget != apState->miPreviousTarget || apState->miDuration != apState->miPreviousDuration)
+    {
+        const s32 liDuration = apState->miDuration;
+        apState->miPreviousTarget = liTarget;
+        apState->miPreviousDuration = liDuration;
+        if (liDuration <= 0)
+        {
+            apState->mfCurrent = lfTarget;
+            return liTarget;
+        }
+        apState->mfDeltaPerTick = lfTarget - lfCurrent;
+        apState->mfDeltaPerTick = apState->mfDeltaPerTick / static_cast<f32>(liDuration) * gfAemsStepMilliseconds * 0.000244140625f;
+    }
+    const f32 lfDelta = apState->mfDeltaPerTick;
+    const f32 lfNew = static_cast<f32>(apState->miTicks) * lfDelta + lfCurrent;
+    apState->mfCurrent = lfNew;
+    if (lfDelta >= 0.0f)
+    {
+        if (lfNew > lfTarget)
+            apState->mfCurrent = lfTarget;
+    }
+    else if (lfNew < lfTarget)
+    {
+        apState->mfCurrent = lfTarget;
+    }
+    return RoundAems(apState->mfCurrent);
+}
+
+// ARTIST 0x82B712C0.
+int SNDAEMSI_updateaddmax(AemsDef::ADDMAXSTATE* apState)
+{
+    s32 liSum = apState->maInputs[0];
+    for (s32 liInput = 1; liInput < apState->muInputCount; ++liInput)
+        liSum += apState->maInputs[liInput];
+    if (liSum > apState->miMaximum)
+        return apState->miMaximum;
+    return liSum;
+}
 
 namespace
 {
@@ -1911,7 +2097,7 @@ extern "C" int SNDAEMSI_updatedestroy(void* apSubscriber)
     {
         u8* lpSlot = lpInstance + lpOffsets[lpModule->muSamplePlayerCount + luAlternate];
         Csis::Class*& lrpAlternate =
-            reinterpret_cast<ControlClassBlock*>(lpSlot)->mpClass;
+            reinterpret_cast<AemsDef::ControlClassState*>(lpSlot)->mpClass;
         if (lrpAlternate)
         {
             lrpAlternate->Release();

@@ -216,16 +216,48 @@ void ICEController::ConstructMenus()
 // ---------------------------------------------------------------------------
 // RefreshInfoList
 //
-// Rebuild the editor's read-out lines from the author's live state. The first line
-// is always the current state name; the remaining lines depend on the editor's
-// current channel (the value-read-out group keyed by miCurrentChannel): the camera
-// channel prints the position / look-at / FOV / roll read-outs, the blend channel
-// prints the blend/lag percentages, and so on. Each line is one AddFormattedItem
-// call (the info list formats into its next free row).
+// Rebuild the editor's read-out lines from the author's live state: the first line is the current state
+// ("MODE: <state>"); the others depend on the editor's current channel (miCurrentChannel): the camera channel
+// prints the Eye / Look / Dutch / Lens read-outs, the blend channel the blend and lag percentages, the focus
+// channel its near / far and falloff / intensity pairs, and so on. Each line is one AddFormattedItem call (the info
+// list formats into its next free row).
 //
-// The author state queries are reached through `this` as an ICEAuthor* (a controller
-// is-an author). The integer element values come from the embedded edit take.
+// The format strings are ARTIST's: it loads each from a table of `char *` in .data (0x82F27FD0..0x82F28018, one
+// load per use) except the two blend-channel lines, which are plain literals. The author state queries are reached
+// through `this` as an ICEAuthor* (a controller is-an author); the integer element values come from the embedded
+// edit take.
 // ---------------------------------------------------------------------------
+
+// The info-list read-out formats, ARTIST .data 0x82F27FD0..0x82F28018 (19 entries; no DWARF names this table, ICEController
+// has no dump). Entries 4, 5, 6 and 9 ('Near', the two 'f /' lines, 'Tag') are not read by RefreshInfoList.
+// PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x82F27FD0.
+const char* gapcICEInfoFormats[19] =
+{
+    "Look  %.1f, %.1f, %.1f",              // 0  0x8207A8C8
+    "Eye   %.2f, %.2f, %.2f",              // 1  0x8207A8B0
+    "Dutch  %.1f",                         // 2  0x8207A8A4
+    "Lens %.1fmm",                         // 3  0x8207A898
+    "Near  %.2f",                          // 4  0x8207A88C
+    "f / %.0f  %.1fm",                     // 5  0x8207A87C
+    "f / %.1f  %.1fm",                     // 6  0x8207A86C
+    "Near    %.1f   Far       %.1f",       // 7  0x8207A84C
+    "Falloff %.2f   Intensity %.2f",       // 8  0x8207A82C
+    "Tag  %s",                             // 9  0x8207A824
+    "PostFX %d",                           // 10 0x8207A818
+    "Overlay  %s",                         // 11 0x8207A80C
+    "Shake  %s",                           // 12 0x8207A800
+    "Ampl  %.2f",                          // 13 0x8207A7F4
+    "Freq  %.2f",                          // 14 0x8207A7E8
+    "lBox  %d",                            // 15 0x8207A7DC
+    "Sim  %d",                             // 16 0x8207A7D4
+    "Fade  %d",                            // 17 0x8207A7C8
+    "MODE: %s"                             // 18 0x8207A7BC
+};
+
+// The overlay names the overlay read-out prints: three 40-byte rows in .data at ARTIST 0x82F286A0 (the same row
+// size as the info list's text cells). PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x82F286A0.
+char gacICEOverlayNames[3][40] = { "None", "Red Tint", "Blue Tint" };
+
 void ICEController::RefreshInfoList()
 {
     // FLAG (ICEAuthor base): the controller is-an author; the state read-outs call
@@ -237,37 +269,30 @@ void ICEController::RefreshInfoList()
 
     // Line 0: the current editor state name.
     const char* lpcStateName = lpAuthor->GetStateName(miState);
-    mInfoList.AddFormattedItem("%s", lpcStateName);
+    mInfoList.AddFormattedItem(gapcICEInfoFormats[18], lpcStateName);
 
     // The remaining read-out lines depend on the current channel/value group.
     switch (miCurrentChannel)
     {
         case 0:
         {
-            // Camera channel: position (x,y,z), look-at (x,y,z), FOV degrees and roll.
-            const f32 lfPosX  = lpAuthor->GetValueFloat(0);
-            const f32 lfPosY  = lpAuthor->GetValueFloat(1);
-            const f32 lfPosZ  = lpAuthor->GetValueFloat(2);
-            const f32 lfLookY = lpAuthor->GetValueFloat(5);
-            const f32 lfLookX = lpAuthor->GetValueFloat(4);
-            lpAuthor->GetValueFloat(3);   // look-at z read-out (source spine reads it then formats the pair)
+            // Camera channel. ARTIST reads the eye position (elements 0..2) into locals first, then evaluates the
+            // look-at call's arguments right to left (elements 5, 4, 3).
+            const f32 lfEyeX = lpAuthor->GetValueFloat(0);
+            const f32 lfEyeY = lpAuthor->GetValueFloat(1);
+            const f32 lfEyeZ = lpAuthor->GetValueFloat(2);
+            mInfoList.AddFormattedItem(gapcICEInfoFormats[0],
+                                       lpAuthor->GetValueFloat(3), lpAuthor->GetValueFloat(4), lpAuthor->GetValueFloat(5));
+            mInfoList.AddFormattedItem(gapcICEInfoFormats[1], lfEyeX, lfEyeY, lfEyeZ);
 
-            // FLAG (read-out format strings): the per-line printf format strings are
-            // ICE data-segment content; modelled as plain "%f"-style placeholders that
-            // preserve the argument shape (the values above are the recoverable facts).
-            mInfoList.AddFormattedItem("LookAt %f %f", lfLookX, lfLookY);
-            mInfoList.AddFormattedItem("Pos %f %f %f", lfPosX, lfPosY, lfPosZ);
-
-            const f32 lfFov = lpAuthor->GetValueFloat(6);
-            mInfoList.AddFormattedItem("FOV %f", lfFov * 360.0f);
-
-            const f32 lfRoll = lpAuthor->GetValueFloat(9);
-            mInfoList.AddFormattedItem("Roll %f", lfRoll);
+            // Element 6 is the dutch angle in turns (ARTIST scales it by 360.0f from 0x8207A938), element 9 the lens.
+            mInfoList.AddFormattedItem(gapcICEInfoFormats[2], lpAuthor->GetValueFloat(6) * 360.0f);
+            mInfoList.AddFormattedItem(gapcICEInfoFormats[3], lpAuthor->GetValueFloat(9));
             break;
         }
         case 1:
         {
-            // Blend channel: the blend + lag percentages.
+            // Blend channel: the blend + lag percentages (plain literals in ARTIST, 0x8207B210 / 0x8207B1FC).
             const s32 liLag   = mEditTake.GetValueInt(11);
             const s32 liBlend = mEditTake.GetValueInt(10);
             mInfoList.AddFormattedItem("Camera Blend   %d %%", liBlend);
@@ -276,66 +301,54 @@ void ICEController::RefreshInfoList()
         }
         case 2:
         {
-            // Shake channel: the two shake-amount read-outs.
-            const f32 lfShakeA = lpAuthor->GetValueFloat(13);
-            lpAuthor->GetValueFloat(12);
-            mInfoList.AddFormattedItem("%f", lfShakeA);
-            const f32 lfShakeB = lpAuthor->GetValueFloat(15);
-            lpAuthor->GetValueFloat(14);
-            mInfoList.AddFormattedItem("%f", lfShakeB);
+            // Two pairs of focus read-outs: near / far (elements 12, 13) and falloff / intensity (14, 15).
+            mInfoList.AddFormattedItem(gapcICEInfoFormats[7], lpAuthor->GetValueFloat(12), lpAuthor->GetValueFloat(13));
+            mInfoList.AddFormattedItem(gapcICEInfoFormats[8], lpAuthor->GetValueFloat(14), lpAuthor->GetValueFloat(15));
             break;
         }
         case 3:
         {
-            // Effect channel: an enumerated effect name (one of up to six tokens) plus
-            // two scalar read-outs.
-            const f32 lfA = lpAuthor->GetValueFloat(17);
-            const f32 lfB = lpAuthor->GetValueFloat(18);
-            const u32 luEffect = static_cast<u32>(mEditTake.GetValueInt(40));
-            if (luEffect <= 5)
-            {
-                // FLAG (token table): the six effect-name tokens are data-segment
-                // content (not recoverable); the index is preserved and printed.
-                mInfoList.AddFormattedItem("Effect %u", luEffect);
-            }
-            mInfoList.AddFormattedItem("%f", lfA);
-            mInfoList.AddFormattedItem("%f", lfB);
+            // Shake channel: the shake type name (element 40, one of the six ICEShakeTypeNames; a larger value
+            // prints no line), then the amplitude (element 17) and frequency (element 18).
+            const f32 lfAmplitude = lpAuthor->GetValueFloat(17);
+            const f32 lfFrequency = lpAuthor->GetValueFloat(18);
+            const u32 luShake = static_cast<u32>(mEditTake.GetValueInt(40));
+            if (luShake <= 5)
+                mInfoList.AddFormattedItem(gapcICEInfoFormats[12], ICEShakeTypeNames[luShake]);
+            mInfoList.AddFormattedItem(gapcICEInfoFormats[13], lfAmplitude);
+            mInfoList.AddFormattedItem(gapcICEInfoFormats[14], lfFrequency);
             break;
         }
         case 4:
         {
-            // Single enumerated read-out (element 19).
-            const s32 liValue = mEditTake.GetValueInt(19);
-            mInfoList.AddFormattedItem("%d", liValue);
+            // Simulation flag (element 19).
+            mInfoList.AddFormattedItem(gapcICEInfoFormats[16], mEditTake.GetValueInt(19));
             break;
         }
         case 6:
         {
-            // A four-way enumerated read-out (element 42): one of three named tokens
-            // or "None".
-            const u32 luValue = static_cast<u32>(mEditTake.GetValueInt(42));
-            // FLAG (token table): the three tokens are data-segment content; >2 maps
-            // to "None" (the recoverable default). The index is preserved.
-            const char* lpcToken = (luValue > 2u) ? "None" : "None";
-            mInfoList.AddFormattedItem("%s", lpcToken);
+            // Overlay (element 42): one of the three named overlays; a larger value prints the first.
+            const u32 luOverlay = static_cast<u32>(mEditTake.GetValueInt(42));
+            const char* lpcOverlay = (luOverlay <= 2u) ? gacICEOverlayNames[luOverlay] : gacICEOverlayNames[0];
+            mInfoList.AddFormattedItem(gapcICEInfoFormats[11], lpcOverlay);
             break;
         }
         case 7:
         {
-            const s32 liValue = mEditTake.GetValueInt(20);
-            mInfoList.AddFormattedItem("%d", liValue);
+            // Letterbox (element 20).
+            mInfoList.AddFormattedItem(gapcICEInfoFormats[15], mEditTake.GetValueInt(20));
             break;
         }
         case 8:
         {
-            const s32 liValue = mEditTake.GetValueInt(21);
-            mInfoList.AddFormattedItem("%d", liValue);
+            // Fade (element 21).
+            mInfoList.AddFormattedItem(gapcICEInfoFormats[17], mEditTake.GetValueInt(21));
             break;
         }
         case 9:
         {
-            const s32 liValue = mEditTake.GetValueInt(44);
-            mInfoList.AddFormattedItem("%d", liValue);
+            // Post effect (element 44).
+            mInfoList.AddFormattedItem(gapcICEInfoFormats[10], mEditTake.GetValueInt(44));
             break;
         }
         default:

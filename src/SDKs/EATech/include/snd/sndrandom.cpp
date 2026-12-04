@@ -5,7 +5,7 @@
 // It is a separate translation unit from sndaems.cpp: its callers SNDAEMSI_updaterandom / updaterandomshuffle /
 // updaterandomweighted keep their state in saved registers across the call, which the XDK only does when the callee is
 // not defined in the caller's translation unit.
-extern "C" u32 iSNDrandom()
+u32 iSNDrandom()
 {
     // Six-word lagged accumulator: the state words are added right to left with a hand-written carry,
     // then incremented. ARTIST 0x82B74490 reads and writes the six words at 0x832776E8..0x832776FC, and

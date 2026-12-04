@@ -95,15 +95,10 @@ static const char* const KAPC_ICE_CHANNEL_NAMES[eICE_NUM_CHANNELS] =
 };
 
 // -----------------------------------------------------------------------------
-// Discreet-value token tables (eICE_UINT elements). Each is a .rodata char* array the
-// table entries point at; reproduced verbatim from the .data image.
+// Discreet-value token tables (eICE_UINT elements): ICEBoolNames, ICESpaceNames, BlendCurveNames,
+// InterpolationMethodNames, ICEShakeTypeNames and ICEFadeColorNames, declared in ICEDataEnums.hpp and defined in
+// ICEDataEnums.cpp (their DWARF home).
 // -----------------------------------------------------------------------------
-static const char* const kapcICETokens_NoYes[]   = { "No", "Yes" };
-static const char* const kapcICETokens_Space[]   = { "Car", "World", "Hybrid", "Scene", "Car 2", "TrafficLight", "Takedown", "Impact", "ReverseTakedown", "Gameplay", "Heading", "Bystander", "Heading2", "LooseHeading" };
-static const char* const kapcICETokens_BlendCurve[] = { "Linear", "Sinusoidal", "Exponential Symmetrical", "Exponential Out X-Cubed" };
-static const char* const kapcICETokens_Interp[]  = { "Slerp", "Rotate About Car" };
-static const char* const kapcICETokens_ShakeType[] = { "None", "Jog", "Still", "WalkFast", "WalkSlow", "Procedural" };
-static const char* const kapcICETokens_FadeColor[] = { "Black", "White", "Red", "Green", "Blue" };
 
 // -----------------------------------------------------------------------------
 // THE GLOBAL ELEMENT-DESCRIPTIONS TABLE (statically initialized).
@@ -322,28 +317,28 @@ ICEElementDescription ICEElementDescriptions[eICE_NUM_ELEMENTS] =
       0.0f, 0.0f, 0.0f, 0.0f,
       -1, -1, eICE_INPUT_BOOL, 0, 0,
       1.0f, 1.0f, 1.0f,
-      const_cast<char**>(kapcICETokens_NoYes), 2 },
+      ICEBoolNames, 2 },
     // [29] CUBIC_LOOK -- channel 0 (MAIN)
     { const_cast<char*>("CUBIC_LOOK"), const_cast<char*>("Cubic Look"), 0, eICE_UINT, 1,
       ICEValue((s32)1), ICEValue((s32)0), ICEValue((s32)1),
       0.0f, 0.0f, 0.0f, 0.0f,
       -1, -1, eICE_INPUT_BOOL, 0, 0,
       1.0f, 1.0f, 1.0f,
-      const_cast<char**>(kapcICETokens_NoYes), 2 },
+      ICEBoolNames, 2 },
     // [30] SPACE_EYE -- channel 0 (MAIN)
     { const_cast<char*>("SPACE_EYE"), const_cast<char*>("Eye Space"), 0, eICE_UINT, 4,
       ICEValue((s32)0), ICEValue((s32)0), ICEValue((s32)14),
       0.0f, 0.0f, 0.0f, 0.0f,
       -1, -1, eICE_INPUT_BOOL, 0, 0,
       1.0f, 1.0f, 1.0f,
-      const_cast<char**>(kapcICETokens_Space), 14 },
+      ICESpaceNames, 14 },
     // [31] SPACE_LOOK -- channel 0 (MAIN)
     { const_cast<char*>("SPACE_LOOK"), const_cast<char*>("Look Space"), 0, eICE_UINT, 4,
       ICEValue((s32)0), ICEValue((s32)0), ICEValue((s32)14),
       0.0f, 0.0f, 0.0f, 0.0f,
       -1, -1, eICE_INPUT_BOOL, 0, 0,
       1.0f, 1.0f, 1.0f,
-      const_cast<char**>(kapcICETokens_Space), 14 },
+      ICESpaceNames, 14 },
     // [32] AVATAR_EYE -- channel 0 (MAIN)
     { const_cast<char*>("AVATAR_EYE"), const_cast<char*>("Avatar Eye"), 0, eICE_UINT, 5,
       ICEValue((s32)0), ICEValue((s32)0), ICEValue((s32)31),
@@ -364,42 +359,42 @@ ICEElementDescription ICEElementDescriptions[eICE_NUM_ELEMENTS] =
       0.0f, 0.0f, 0.0f, 0.0f,
       -1, -1, eICE_INPUT_BOOL, 0, 0,
       1.0f, 1.0f, 1.0f,
-      const_cast<char**>(kapcICETokens_NoYes), 2 },
+      ICEBoolNames, 2 },
     // [35] CONSTRAIN_TO_WORLD -- channel 0 (MAIN)
     { const_cast<char*>("CONSTRAIN_TO_WORLD"), const_cast<char*>("Constrain to World"), 0, eICE_UINT, 1,
       ICEValue((s32)0), ICEValue((s32)0), ICEValue((s32)1),
       0.0f, 0.0f, 0.0f, 0.0f,
       -1, -1, eICE_INPUT_BOOL, 0, 0,
       1.0f, 1.0f, 1.0f,
-      const_cast<char**>(kapcICETokens_NoYes), 2 },
+      ICEBoolNames, 2 },
     // [36] BLEND_CURVE -- channel 1 (BLEND)
     { const_cast<char*>("BLEND_CURVE"), const_cast<char*>("Blend Curve"), 1, eICE_UINT, 3,
       ICEValue((s32)0), ICEValue((s32)0), ICEValue((s32)4),
       0.0f, 0.0f, 0.0f, 0.0f,
       -1, -1, eICE_INPUT_BOOL, 0, 0,
       1.0f, 1.0f, 1.0f,
-      const_cast<char**>(kapcICETokens_BlendCurve), 4 },
+      BlendCurveNames, 4 },
     // [37] INTERPOLATE_TYPE -- channel 1 (BLEND)
     { const_cast<char*>("INTERPOLATE_TYPE"), const_cast<char*>("Interpolate Type"), 1, eICE_UINT, 2,
       ICEValue((s32)0), ICEValue((s32)0), ICEValue((s32)2),
       0.0f, 0.0f, 0.0f, 0.0f,
       -1, -1, eICE_INPUT_BOOL, 0, 0,
       1.0f, 1.0f, 1.0f,
-      const_cast<char**>(kapcICETokens_Interp), 2 },
+      InterpolationMethodNames, 2 },
     // [38] CUBIC_RAWFOCUS -- channel 2 (RAWFOCUS)
     { const_cast<char*>("CUBIC_RAWFOCUS"), const_cast<char*>("Cubic Focus"), 2, eICE_UINT, 1,
       ICEValue((s32)1), ICEValue((s32)0), ICEValue((s32)1),
       0.0f, 0.0f, 0.0f, 0.0f,
       -1, -1, eICE_INPUT_BOOL, 0, 0,
       1.0f, 1.0f, 1.0f,
-      const_cast<char**>(kapcICETokens_NoYes), 2 },
+      ICEBoolNames, 2 },
     // [39] RAWFOCUS_OVERRIDE -- channel 2 (RAWFOCUS)
     { const_cast<char*>("RAWFOCUS_OVERRIDE"), const_cast<char*>("Override"), 2, eICE_UINT, 1,
       ICEValue((s32)0), ICEValue((s32)0), ICEValue((s32)1),
       0.0f, 0.0f, 0.0f, 0.0f,
       -1, -1, eICE_INPUT_BOOL, 0, 0,
       1.0f, 1.0f, 1.0f,
-      const_cast<char**>(kapcICETokens_NoYes), 2 },
+      ICEBoolNames, 2 },
     // [40] SHAKE_TYPE -- channel 3 (SHAKE).  FLAG: display name is literally "Shack Type"
     //      in the shipped .data (a source typo); preserved verbatim.
     { const_cast<char*>("SHAKE_TYPE"), const_cast<char*>("Shack Type"), 3, eICE_UINT, 5,
@@ -407,7 +402,7 @@ ICEElementDescription ICEElementDescriptions[eICE_NUM_ELEMENTS] =
       0.0f, 0.0f, 0.0f, 0.0f,
       -1, -1, eICE_INPUT_BOOL, 0, 0,
       1.0f, 1.0f, 1.0f,
-      const_cast<char**>(kapcICETokens_ShakeType), 6 },
+      ICEShakeTypeNames, 6 },
     // [41] EVENT_TAG -- channel 5 (TAG).  eICE_HASH max == 0xFFFFFFFF.
     { const_cast<char*>("EVENT_TAG"), const_cast<char*>("Event Tag"), 5, eICE_HASH, 32,
       ICEValue((s32)0), ICEValue((s32)0), ICEValue((s32)-1),
@@ -428,7 +423,7 @@ ICEElementDescription ICEElementDescriptions[eICE_NUM_ELEMENTS] =
       0.0f, 0.0f, 0.0f, 0.0f,
       -1, -1, eICE_INPUT_BOOL, 0, 0,
       1.0f, 1.0f, 1.0f,
-      const_cast<char**>(kapcICETokens_FadeColor), 5 },
+      ICEFadeColorNames, 5 },
     // [44] POSTFX_HOOK -- channel 9 (POSTFX).  eICE_UINT max == 0xFFFFFFFF.
     { const_cast<char*>("POSTFX_HOOK"), const_cast<char*>("PostFX Hook"), 9, eICE_UINT, 32,
       ICEValue((s32)0), ICEValue((s32)0), ICEValue((s32)-1),
@@ -456,7 +451,7 @@ ICEElementDescription ICEElementDescriptions[eICE_NUM_ELEMENTS] =
       0.0f, 0.0f, 0.0f, 0.0f,
       -1, -1, eICE_INPUT_BOOL, 0, 0,
       1.0f, 1.0f, 1.0f,
-      const_cast<char**>(kapcICETokens_NoYes), 2 }
+      ICEBoolNames, 2 }
 };
 
 // -----------------------------------------------------------------------------
