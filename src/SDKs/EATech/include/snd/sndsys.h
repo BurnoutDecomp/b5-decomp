@@ -33,6 +33,9 @@ namespace Snd9
     extern f32 gfTimeScale;         // ARTIST 0x83277644
 }
 
+// The audio MAP lists these two with C++ linkage (?SNDSYS_entercritical@@YAXXZ, ?SNDSYS_leavecritical@@YAXXZ).
+void SNDSYS_entercritical();
+void SNDSYS_leavecritical();
 extern "C" s32 SNDSYS_getopts(Snd9::SystemOptions* apOptions);
 extern "C" s32 SNDSYS_setopts(const Snd9::SystemOptions* apOptions);
 extern "C" s32 SNDSYSI_chanpubinit();

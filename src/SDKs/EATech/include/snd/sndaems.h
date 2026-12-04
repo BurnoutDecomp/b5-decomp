@@ -6,6 +6,7 @@
 #include "types.hpp"
 
 #include "SDKs/EATech/include/snd/sndo.h" // Snd9::IAemsSamplePlayerFactory
+#include "rw/audio/core/private/linklist.h" // rw::audio::core::ListDStack (a module's live instances)
 #include "SDKs/Csis/CsisClass.h"
 
 // ============================================================================
@@ -104,7 +105,7 @@ struct ModuleRecord
     void*                 mpInstanceTemplate;
     u32                   muInstanceSize;
     s32                   miDestroyDataOffset;
-    void*                 mpInstanceList;
+    rw::audio::core::ListDStack mInstanceList; // +0x38
 };
 
 CGS_STATIC_ASSERT((offsetof(ModuleBank, mLink) == 0x50), "native AEMS bank link");

@@ -54,7 +54,7 @@ namespace
 {
     // ARTIST dword_8327EE58 is a mutable 32-bit shared-XAudio mode word; its
     // initial image is zero. All four observed consumers are in this TU.
-    u32 sExternalDacMode = 0;
+    s32 sExternalDacMode = 0;
 
     // ARTIST 0x82108F08 / 0x82108F38, native XAudio effect table.
     const XAUDIOFXTABLEENTRY sEffects[4] = {

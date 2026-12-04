@@ -78,9 +78,6 @@ static const f32 KF_PARAM3 = 1.0f;           // flt_82001C98
 static const f32 KF_LAST_CUTOFF_INIT = 15000.0f; // flt_8217F5AC
 static const f32 KF_LATENCY = 450.0f;        // flt_8203869C
 
-// Process guard-band constants.
-static const f32 KF_HALF = 0.5f;             // flt_82001DA0 (Nyquist = sampleRate * 0.5)
-static const f32 KF_MARGIN = 0.0099999998f;  // flt_82002138 (~1% Nyquist guard band)
 
 // -------------------------------------------------------------------------------------
 // GetPlugInDescRunTime @0x82B976D0 -- return the address of the registered descriptor record
@@ -165,8 +162,10 @@ BufferStatus HighPassButterworth::Process(PlugIn *pPlugIn, Mixer *ctx, bool /*di
 
     const f32 cutoff = self->mAttribute[ATTRIBUTE_CUTOFFFREQUENCY].f32; // v6 = *(self+0x28)
 
-    const f32 nyquist = ctx->mpFormat->mfSampleRate * KF_HALF; // sampleRate * 0.5
-    const f32 lowGuard = nyquist * KF_MARGIN;                  // v8 = Nyquist * margin
+    // The guard-band factors are plain literals: ARTIST loads 0.5 and 0.01 from the exe's shared literal pool
+    // (0x82001DA0 / 0x82002138, one `lis ; lfs` pair each), where a named static const is addressed as one object.
+    const f32 nyquist = ctx->mpFormat->mfSampleRate * 0.5f;    // sampleRate * 0.5
+    const f32 lowGuard = nyquist * 0.01f;                      // v8 = Nyquist * margin
     const f32 highGuard = nyquist - lowGuard;                  // Nyquist * (1 - margin)
 
     // NaN POLARITY (phase-E fix): the console tests the IN-BAND side with fcmpu + a

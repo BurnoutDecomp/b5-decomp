@@ -37,9 +37,6 @@ static const f32 KF_PARAM3 = 1.0f;               // flt_82001C98
 static const f32 KF_LAST_CUTOFF_INIT = 15000.0f; // flt_8217F5AC
 static const f32 KF_LATENCY = 450.0f;            // flt_8203869C
 
-// Process guard-band constants (shared with the high-pass sibling).
-static const f32 KF_HALF = 0.5f;                 // flt_82001DA0 (Nyquist = sampleRate * 0.5)
-static const f32 KF_MARGIN = 0.0099999998f;      // flt_82002138 (~1% Nyquist guard band)
 
 // off_82F8D24C -- the "LowPassButterworth" runtime descriptor, REAL (its 52 bytes were
 // re-read from the XEX by the decode: 'LPB0', type 4, 0 ctor params, 3 attributes, 0 events).
@@ -150,8 +147,10 @@ BufferStatus LowPassButterworth::Process(PlugIn *pPlugIn, Mixer *ctx, bool /*dis
 
     const f32 lfCutoff = self->mAttribute[ATTRIBUTE_CUTOFFFREQUENCY].f32;                          // lfs +0x28
     const f32 lfSampleRate = ctx->mpFormat->mfSampleRate;             // lfs 0xC(+0x30018)
-    const f32 lfNyquist = lfSampleRate * KF_HALF;
-    const f32 lfLowGuard = lfNyquist * KF_MARGIN;
+    // The guard-band factors are plain literals: ARTIST loads 0.5 and 0.01 from the exe's shared literal pool
+    // (0x82001DA0 / 0x82002138, one `lis ; lfs` pair each), where a named static const is addressed as one object.
+    const f32 lfNyquist = lfSampleRate * 0.5f;
+    const f32 lfLowGuard = lfNyquist * 0.01f;
     const f32 lfHighGuard = lfNyquist - lfLowGuard;
 
     // NaN POLARITY: the console's `ble` after fcmpu does NOT branch when unordered, so a

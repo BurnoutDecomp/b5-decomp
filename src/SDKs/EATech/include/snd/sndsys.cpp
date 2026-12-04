@@ -28,6 +28,18 @@ CGS_STATIC_ASSERT((sizeof(OutputOptions) == 0x10), "ARTIST output options size")
 CGS_STATIC_ASSERT((offsetof(OutputOptions, mucVoiceCount) == 6), "ARTIST requested voice count");
 CGS_STATIC_ASSERT((offsetof(OutputOptions, mucPacketCount) == 0xA), "ARTIST packet handle limit");
 
+// ARTIST 0x82B74668 / 0x82B74678: the critical section of the audio System (Lock / Unlock through System::spInstance,
+// 0x83271928), which the AEMS instance callbacks take around their work (SNDAEMSI_CreateModuleInstance 0x82B71408).
+void SNDSYS_entercritical()
+{
+    System::GetInstance()->Lock();
+}
+
+void SNDSYS_leavecritical()
+{
+    System::GetInstance()->Unlock();
+}
+
 // ARTIST 0x82B74780.
 extern "C" s32 SNDSYS_getopts(SystemOptions* apOptions)
 {

@@ -16,6 +16,7 @@
 // ============================================================================
 
 #include "SDKs/EATech/include/snd/sndaems.h"
+#include "SDKs/EATech/include/snd/sndsys.h" // SNDSYS_entercritical / SNDSYS_leavecritical
 
 #include "SDKs/Csis/CsisClass.h"   // Csis::ClassHandle, Csis::ClassClientNode, Csis::Class::UnsubscribeConstructorFast
 #include "SDKs/Csis/CsisFunction.h"
@@ -32,10 +33,6 @@
 #include <cstring>
 #include <limits>
 
-// The C-facing AEMS instance layer's per-subscriber teardown (SNDAEMSI_updatedestroy,
-// paired with Csis::Function::UnsubscribeFast). Its body lives in its own TU;
-// declared here so BeginRemoveModuleBank's instance walk can call it. FLAGGED extern.
-extern "C" int SNDAEMSI_updatedestroy(void* apSubscriber);
 // iSNDrandom and iSNDsin belong to the audio MAP's other bulk object (rwaudiocore_9), not to the AEMS object: see
 // sndrandom.cpp. The MAP lists both with C++ linkage (?iSNDrandom@@YAIXZ, ?iSNDsin@@YAHH@Z).
 u32 iSNDrandom();
@@ -95,6 +92,46 @@ namespace AemsDef
 struct CREATESTATE
 {
     s32 miFlag; // +0x00
+};
+
+struct PLAYERINPUT
+{
+    u8 muSelector;
+    u8 maPadding[3];
+    s32 miPrevious;
+    s32 miValue;
+};
+
+// The sample-player component's state (the audio MAP names it PLAYERSTATE): the player callbacks, the destroy
+// callback and the sample-player factory's input accessor all read it.
+struct PLAYERSTATE
+{
+    Snd9::Aems::ModuleBank* mpBank;
+    const s32* mpSampleSelectorTable;
+    Snd9::IAemsSamplePlayer* mpPlayer;
+    s8 miCurrentControl; // ARTIST 0x82B72D50 sign-extends it (`lbz ; extsb`) before comparing it with the clamped control
+    u8 muPreviousControl;
+    u8 muInputCount;
+    u8 mbHasSampleOutputs;
+    u8 maPadding1C[1];
+    u8 muOutputCount;
+    u8 maPadding1E[2];
+    s32 miSampleIndex;
+    s32 miDesiredControl;
+    PLAYERINPUT maInputs[1];
+};
+
+CGS_STATIC_ASSERT((sizeof(PLAYERINPUT) == 12), "native AEMS player input");
+CGS_STATIC_ASSERT((offsetof(PLAYERSTATE, maInputs) == 0x1C), "native AEMS player block");
+
+// The destroy callback's state sits miDestroyDataOffset bytes into every module instance (CreateModuleInstance fills
+// the first three words, BeginRemoveModuleBank sets the flag).
+struct DESTROYSTATE
+{
+    Snd9::Aems::ModuleRecord* mpModule; // +0x00
+    u8* mpInstance;                     // +0x04
+    Csis::Class* mpClass;               // +0x08
+    s32 miDestroyPending;               // +0x0C
 };
 
 struct CallFunctionState
@@ -197,7 +234,7 @@ struct ENVELOPESTATE
     };
 
     u16 muControlOffset;  // +0x00
-    u8 muPreviousControl; // +0x02
+    s8 miPreviousControl; // +0x02 (ARTIST 0x82B707E4 tests it against 0 with `cmplwi cr6`: a signed byte, see RANGETRIGSTATE)
     u8 muPoint;           // +0x03
     f32 mfTimeRemaining;  // +0x04
     f32 mfStep;           // +0x08
@@ -394,6 +431,9 @@ static inline s32 ClampAems(s32 aiValue, s32 aiMinimum, s32 aiMaximum)
 // The table callbacks, declared for the update table of Snd9::Aems; their bodies follow the namespaces below.
 int SNDAEMSI_UpdateGlobalVariable(AemsDef::GlobalVariableState* apState);
 int SNDAEMSI_updatecreate(AemsDef::CREATESTATE* apState);
+int SNDAEMSI_updatedestroy(AemsDef::DESTROYSTATE* apState);
+int SNDAEMSI_playerresetoutputs(AemsDef::PLAYERSTATE* apState);
+int SNDAEMSI_updateplayer(AemsDef::PLAYERSTATE* apState);
 int UpdateCallFunction(AemsDef::CallFunctionState* apState);
 int SNDAEMSI_updatecounter(AemsDef::COUNTERSTATE* apState);
 int SNDAEMSI_updaterandom(AemsDef::RANDOMSTATE* apState);
@@ -486,19 +526,6 @@ IAemsSamplePlayerFactory* gpSamplePlayerFactory = 0;
 
 namespace
 {
-struct InstanceDestroySubscriber
-{
-    ModuleRecord* mpModule; // +0x00
-    void* mpInstance;       // +0x04
-    Csis::Class* mpClass;   // +0x08
-    s32 miDestroyPending;   // +0x0C
-};
-
-struct InstanceLink
-{
-    InstanceLink* mpNext;
-    InstanceLink* mpPrev;
-};
 
 struct CsisRelocationRecord
 {
@@ -511,7 +538,8 @@ struct CsisRelocationRecord
 CGS_STATIC_ASSERT((sizeof(CsisRelocationRecord) == 12),
               "native AEMS CSIS relocation record");
 
-InstanceLink* gpInstanceUpdateList = 0;
+// ARTIST 0x832775EC: the live instances of every module, newest first (the bank registry head follows it at +4).
+rw::audio::core::ListDStack gInstanceUpdateList;
 
 rw::audio::core::TimerHandle gAemsTimerHandle;
 bool gbAemsTimerAdded = false;
@@ -520,15 +548,6 @@ f32 gfAemsStepMilliseconds = 0.0f;
 s32 giAemsUpdateInterval = 1;
 s32 giAemsUpdateCountdown = 1;
 
-void Unlink(InstanceLink*& arpHead, InstanceLink* apNode)
-{
-    if (arpHead == apNode)
-        arpHead = apNode->mpNext;
-    if (apNode->mpPrev)
-        apNode->mpPrev->mpNext = apNode->mpNext;
-    if (apNode->mpNext)
-        apNode->mpNext->mpPrev = apNode->mpPrev;
-}
 
 bool ValidSpan(const ModuleBank* apBank, u32 auOffset, size_t auBytes)
 {
@@ -611,34 +630,6 @@ bool ApplyCsisRelocations(ModuleBank* apBank, const ModuleBank* apSource)
     return true;
 }
 
-struct AemsPlayerInput
-{
-    u8 muSelector;
-    u8 maPadding[3];
-    s32 miPrevious;
-    s32 miValue;
-};
-
-struct AemsPlayerBlock
-{
-    ModuleBank* mpBank;
-    const s32* mpSampleSelectorTable;
-    IAemsSamplePlayer* mpPlayer;
-    u8 muCurrentControl;
-    u8 muPreviousControl;
-    u8 muInputCount;
-    u8 mbHasSampleOutputs;
-    u8 maPadding1C[1];
-    u8 muOutputCount;
-    u8 maPadding1E[2];
-    s32 miSampleIndex;
-    s32 miDesiredControl;
-    AemsPlayerInput maInputs[1];
-};
-
-CGS_STATIC_ASSERT((sizeof(AemsPlayerInput) == 12), "native AEMS player input");
-CGS_STATIC_ASSERT((offsetof(AemsPlayerBlock, maInputs) == 0x1C),
-              "native AEMS player block");
 
 // The native loader expands byte_140C3D3D8 into these 36 fixed-point values
 // (sub_14096C510: each unsigned byte << 8) before the first bank is linked.
@@ -652,179 +643,132 @@ int gaLegacyAzimuths[36] =
     0xE000, 0x0000, 0x2000, 0xA000, 0x6000, 0x0000
 };
 
-void SetPlayerInput(IAemsSamplePlayer* apPlayer, u8 auSelector, s32 aiValue)
+/// ARTIST 0x82B6FCE0 (288 B): a switch over the input selector (byte jump table at 0x8214B2F8) whose arms each end in
+// their own SetInput call: the pitch input clamps to 0..0xFFFF (its own arm: the selector is the constant 0), the
+// low-pass and high-pass inputs clamp alike in a second arm, volume, wet send and dry level to 0..0x7FFF, the azimuth
+// goes through SetAzimuth with the native azimuth table (0x83277500), time multiplier, elevation and the user inputs
+// (9..136) are passed through, and any other selector is ignored.
+void SetPlayerInput(IAemsSamplePlayer* apPlayer, u32 auSelector, s32 aiValue)
 {
     if (!apPlayer)
         return;
-    if (auSelector == IAemsSamplePlayer::PLAYER_INPUT_AZIMUTH)
+    switch (auSelector)
     {
+    case IAemsSamplePlayer::PLAYER_INPUT_PITCHMULT:
+        if (aiValue < 0)
+            aiValue = 0;
+        else if (aiValue > 0xFFFF)
+            aiValue = 0xFFFF;
+        apPlayer->SetInput(IAemsSamplePlayer::PLAYER_INPUT_PITCHMULT, aiValue);
+        break;
+    case IAemsSamplePlayer::PLAYER_INPUT_VOL:
+    case IAemsSamplePlayer::PLAYER_INPUT_FXWET0:
+    case IAemsSamplePlayer::PLAYER_INPUT_DRYLEVEL:
+        if (aiValue < 0)
+            aiValue = 0;
+        else if (aiValue > 0x7FFF)
+            aiValue = 0x7FFF;
+        apPlayer->SetInput(static_cast<IAemsSamplePlayer::InputSelector>(auSelector), aiValue);
+        break;
+    case IAemsSamplePlayer::PLAYER_INPUT_AZIMUTH:
         apPlayer->SetAzimuth(aiValue, gaLegacyAzimuths);
-        return;
+        break;
+    case IAemsSamplePlayer::PLAYER_INPUT_LOWPASS:
+    case IAemsSamplePlayer::PLAYER_INPUT_HIGHPASS:
+        if (aiValue < 0)
+            aiValue = 0;
+        else if (aiValue > 0xFFFF)
+            aiValue = 0xFFFF;
+        apPlayer->SetInput(static_cast<IAemsSamplePlayer::InputSelector>(auSelector), aiValue);
+        break;
+    case IAemsSamplePlayer::PLAYER_INPUT_TIMEMULT:
+    case IAemsSamplePlayer::PLAYER_INPUT_ELEVATION:
+        apPlayer->SetInput(static_cast<IAemsSamplePlayer::InputSelector>(auSelector), aiValue);
+        break;
+    default:
+        if (auSelector - IAemsSamplePlayer::PLAYER_INPUT_USER_FIRST <=
+            IAemsSamplePlayer::PLAYER_INPUT_USER_LAST - IAemsSamplePlayer::PLAYER_INPUT_USER_FIRST)
+            apPlayer->SetInput(static_cast<IAemsSamplePlayer::InputSelector>(auSelector), aiValue);
+        break;
     }
-
-    s32 liValue = aiValue;
-    if (auSelector == IAemsSamplePlayer::PLAYER_INPUT_PITCHMULT ||
-        auSelector == IAemsSamplePlayer::PLAYER_INPUT_LOWPASS ||
-        auSelector == IAemsSamplePlayer::PLAYER_INPUT_HIGHPASS)
-        liValue = (std::max)(0, (std::min)(0xFFFF, liValue));
-    else if (auSelector == IAemsSamplePlayer::PLAYER_INPUT_VOL ||
-             auSelector == IAemsSamplePlayer::PLAYER_INPUT_FXWET0 ||
-             auSelector == IAemsSamplePlayer::PLAYER_INPUT_DRYLEVEL)
-        liValue = (std::max)(0, (std::min)(0x7FFF, liValue));
-    apPlayer->SetInput(static_cast<IAemsSamplePlayer::InputSelector>(auSelector),
-                       liValue);
 }
 
-s32* PlayerOutputData(AemsPlayerBlock* apBlock)
+s32* PlayerOutputData(AemsDef::PLAYERSTATE* apBlock)
 {
     return reinterpret_cast<s32*>(apBlock->maInputs + apBlock->muInputCount);
 }
 
-void ClearPlayer(AemsPlayerBlock* apBlock)
-{
-    if (apBlock->mpPlayer)
-    {
-        apBlock->mpPlayer->Release();
-        apBlock->mpPlayer = 0;
-    }
-    if (apBlock->mbHasSampleOutputs)
-        PlayerOutputData(apBlock)[0] = 0;
-}
 
-IAemsSamplePlayer* CreateSamplePlayer(AemsPlayerBlock* apBlock,
+/// ARTIST 0x82B72C10. The bank's data is big-endian, read as native words (the x64 build swaps them); the selection
+// record is 12 bytes: an s16 sample index, the player kind at +2, six output bytes from +3 and a stream offset word at +8.
+IAemsSamplePlayer* CreateSamplePlayer(AemsDef::PLAYERSTATE* apBlock,
                                       const u8* apSelection)
 {
-    if (!gpSamplePlayerFactory || !apBlock->mpBank ||
-        !apBlock->mpBank->mpSampleBank)
+    AemsDef::PLAYERINPUT* lpInput = apBlock->maInputs;
+    IAemsSamplePlayer* lpPlayer = 0;
+    if (gpSamplePlayerFactory)
     {
-        ClearPlayer(apBlock);
-        return 0;
+        const u8* lpSampleBank = static_cast<const u8*>(apBlock->mpBank->mpSampleBank);
+        const u8* lpSample = lpSampleBank + *reinterpret_cast<const u32*>(
+            lpSampleBank + 12 + sizeof(u32) * *reinterpret_cast<const s16*>(apSelection));
+        int laiOutputs[6];
+        for (s32 liOutput = 0; liOutput < 6; ++liOutput)
+            laiOutputs[liOutput] = static_cast<int>(apSelection[3 + liOutput]) << 8;
+
+        AemsPlayerInputAccessor lAccessor;
+        lAccessor.mpRecords = reinterpret_cast<AemsPlayerInputAccessor::Input*>(lpInput);
+        lAccessor.muCount = apBlock->muInputCount;
+
+        lpPlayer = gpSamplePlayerFactory->CreateInstance(
+            const_cast<u8*>(lpSample), apSelection[2], laiOutputs,
+            static_cast<const char*>(apBlock->mpBank->mpAllocatedBlock),
+            apBlock->mpBank->miStreamFileOffset + *reinterpret_cast<const s32*>(apSelection + 8), &lAccessor);
     }
-
-    const u8* lpSampleBank = static_cast<const u8*>(
-        apBlock->mpBank->mpSampleBank);
-    const u16 luSampleIndex = *reinterpret_cast<const u16*>(apSelection);
-    u32 luEncodedOffset;
-    std::memcpy(&luEncodedOffset,
-                lpSampleBank + 12 + sizeof(u32) * luSampleIndex,
-                sizeof(luEncodedOffset));
-    const u32 luSampleOffset = ((luEncodedOffset & 0x000000FFu) << 24) |
-                               ((luEncodedOffset & 0x0000FF00u) << 8)  |
-                               ((luEncodedOffset & 0x00FF0000u) >> 8)  |
-                               ((luEncodedOffset & 0xFF000000u) >> 24);
-
-    int laiOutputs[6];
-    for (u32 luOutput = 0; luOutput < 6; ++luOutput)
-        laiOutputs[luOutput] = static_cast<int>(apSelection[3 + luOutput]) << 8;
-
-    s32 liStreamOffset;
-    std::memcpy(&liStreamOffset, apSelection + 8, sizeof(liStreamOffset));
-    AemsPlayerInputAccessor lAccessor = {};
-    lAccessor.muCount = apBlock->muInputCount;
-    lAccessor.mpRecords = reinterpret_cast<AemsPlayerInputAccessor::Input*>(
-        apBlock->maInputs);
-
-    IAemsSamplePlayer* lpPlayer = gpSamplePlayerFactory->CreateInstance(
-        const_cast<u8*>(lpSampleBank + luSampleOffset), apSelection[2],
-        laiOutputs, static_cast<const char*>(apBlock->mpBank->mpAllocatedBlock),
-        apBlock->mpBank->miStreamFileOffset + liStreamOffset, &lAccessor);
     if (!lpPlayer)
     {
-        ClearPlayer(apBlock);
+        ::SNDAEMSI_playerresetoutputs(apBlock);
         return 0;
     }
-
-    for (u8 luInput = 0; luInput < apBlock->muInputCount; ++luInput)
+    for (s32 liInput = 0; liInput < apBlock->muInputCount; ++liInput, ++lpInput)
     {
-        SetPlayerInput(lpPlayer, apBlock->maInputs[luInput].muSelector,
-                       apBlock->maInputs[luInput].miValue);
-        apBlock->maInputs[luInput].miPrevious =
-            apBlock->maInputs[luInput].miValue;
+        SetPlayerInput(lpPlayer, lpInput->muSelector, lpInput->miValue);
+        lpInput->miPrevious = lpInput->miValue;
     }
     return lpPlayer;
 }
 
-s32 RefreshSamplePlayer(AemsPlayerBlock* apBlock)
+// ARTIST 0x82B72160. The output words sit right behind the input records, so the input pointer left by the loop is the
+// output pointer; the player's output block is read as it comes (the asm does not clear it first).
+s32 RefreshSamplePlayer(AemsDef::PLAYERSTATE* apBlock)
 {
-    for (u8 luInput = 0; luInput < apBlock->muInputCount; ++luInput)
+    AemsDef::PLAYERINPUT* lpInput = apBlock->maInputs;
+    for (s32 liInput = 0; liInput < apBlock->muInputCount; ++liInput, ++lpInput)
     {
-        AemsPlayerInput& lrInput = apBlock->maInputs[luInput];
-        if (lrInput.miPrevious != lrInput.miValue)
+        if (lpInput->miValue != lpInput->miPrevious)
         {
-            SetPlayerInput(apBlock->mpPlayer, lrInput.muSelector, lrInput.miValue);
-            lrInput.miPrevious = lrInput.miValue;
+            SetPlayerInput(apBlock->mpPlayer, lpInput->muSelector, lpInput->miValue);
+            lpInput->miPrevious = lpInput->miValue;
         }
     }
 
-    int laiOutputs[12] = {};
+    int laiOutputs[12];
     apBlock->mpPlayer->GetOutputs(11, laiOutputs);
     if (!laiOutputs[0])
-    {
-        ClearPlayer(apBlock);
-        return 0;
-    }
+        return ::SNDAEMSI_playerresetoutputs(apBlock);
 
-    s32* lpOutputs = PlayerOutputData(apBlock);
+    s32* lpOutputs = reinterpret_cast<s32*>(lpInput);
     if (apBlock->mbHasSampleOutputs)
     {
-        lpOutputs[0] = laiOutputs[1];
         lpOutputs[1] = laiOutputs[2];
+        lpOutputs[0] = laiOutputs[1];
         lpOutputs += 2;
     }
     if (apBlock->muOutputCount)
     {
-        for (u32 luOutput = 0; luOutput < 8; ++luOutput)
-            lpOutputs[luOutput] = laiOutputs[3 + luOutput];
+        for (s32 liOutput = 0; liOutput < 8; ++liOutput)
+            lpOutputs[liOutput] = laiOutputs[3 + liOutput];
     }
     return 1;
-}
-
-s32 UpdatePlayer(void* apData)
-{
-    AemsPlayerBlock* lpBlock = static_cast<AemsPlayerBlock*>(apData);
-    s32 liControl = (std::max)(0, (std::min)(2, lpBlock->miDesiredControl));
-    if (liControl != lpBlock->muCurrentControl)
-    {
-        if (liControl == 0)
-        {
-            ClearPlayer(lpBlock);
-        }
-        else if (liControl == 1)
-        {
-            if (lpBlock->mpPlayer)
-            {
-                lpBlock->mpPlayer->Unpause();
-            }
-            else if (lpBlock->muCurrentControl != 2 ||
-                     lpBlock->muPreviousControl != 1)
-            {
-                const s32* lpTable = lpBlock->mpSampleSelectorTable;
-                s32 liIndex = lpBlock->miSampleIndex;
-                const s32 liCount = lpTable ? lpTable[0] : 0;
-                if (liIndex < 0)
-                    liIndex = 0;
-                else if (liIndex >= liCount)
-                    liIndex = liCount - 1;
-                const u8* lpSelection = liCount > 0
-                    ? reinterpret_cast<const u8*>(lpTable + 1 + 3 * liIndex) : 0;
-                if (!lpSelection ||
-                    *reinterpret_cast<const u16*>(lpSelection) == 0xFFFFu)
-                    ClearPlayer(lpBlock);
-                else
-                    lpBlock->mpPlayer = CreateSamplePlayer(lpBlock, lpSelection);
-            }
-        }
-        else if (lpBlock->mpPlayer)
-        {
-            lpBlock->mpPlayer->Pause();
-        }
-        lpBlock->muPreviousControl = lpBlock->muCurrentControl;
-        lpBlock->muCurrentControl = static_cast<u8>(liControl);
-    }
-
-    if (liControl == 1 && lpBlock->mpPlayer)
-        return RefreshSamplePlayer(lpBlock);
-    return lpBlock->mpPlayer ? liControl : 0;
 }
 
 typedef s32 (*AemsUpdateFunction)(void*);
@@ -838,7 +782,7 @@ AemsUpdateFunction gapAemsUpdateFunctions[40] =
     reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_UpdateClassData),
     reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_UpdateGlobalVariable),
     reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updatecreate),
-    &::SNDAEMSI_updatedestroy,
+    reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updatedestroy),
     reinterpret_cast<AemsUpdateFunction>(&::UpdateCallFunction),
     reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updatecounter),
     reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updaterandom),
@@ -861,7 +805,7 @@ AemsUpdateFunction gapAemsUpdateFunctions[40] =
     reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updatemultiply),
     reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updatedivide),
     reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updatemodulo),
-    &UpdatePlayer,
+    reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updateplayer),
     reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updateoscillator),
     reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updateramp),
     reinterpret_cast<AemsUpdateFunction>(&::SNDAEMSI_updateaddmax),
@@ -878,8 +822,8 @@ AemsUpdateFunction gapAemsUpdateFunctions[40] =
 
 struct ModuleInstanceHeader
 {
-    InstanceLink mModuleLink;
-    InstanceLink mUpdateLink;
+    rw::audio::core::ListDNode mModuleLink;
+    rw::audio::core::ListDNode mUpdateLink;
     const u8* mpProgram;
     u8* mpData;
 };
@@ -939,10 +883,10 @@ void AemsTimerCallback(void*, f32 afPeriod)
         return;
     giAemsUpdateCountdown = giAemsUpdateInterval;
 
-    InstanceLink* lpLink = gpInstanceUpdateList;
+    rw::audio::core::ListDNode* lpLink = gInstanceUpdateList.GetHead();
     while (lpLink)
     {
-        InstanceLink* lpNext = lpLink->mpNext;
+        rw::audio::core::ListDNode* lpNext = lpLink->pnext;
         ModuleInstanceHeader* lpInstance = reinterpret_cast<ModuleInstanceHeader*>(
             reinterpret_cast<u8*>(lpLink) - offsetof(ModuleInstanceHeader, mUpdateLink));
         InterpretModule(lpInstance);
@@ -1036,12 +980,12 @@ s32 BeginRemoveModuleBank(s32 aiBankHandle)
             Csis::Class::UnsubscribeConstructorFast(
                 &lpRecord->mClassHandle, &lpRecord->mConstructorNode);
 
-            u8* lpInstance = static_cast<u8*>(lpRecord->mpInstanceList);
+            u8* lpInstance = reinterpret_cast<u8*>(lpRecord->mInstanceList.GetHead());
             while (lpInstance)
             {
                 u8* lpNext = *reinterpret_cast<u8**>(lpInstance);
-                InstanceDestroySubscriber* lpSubscriber =
-                    reinterpret_cast<InstanceDestroySubscriber*>(
+                AemsDef::DESTROYSTATE* lpSubscriber =
+                    reinterpret_cast<AemsDef::DESTROYSTATE*>(
                         lpInstance + lpRecord->miDestroyDataOffset);
                 lpSubscriber->miDestroyPending = 1;
                 SNDAEMSI_updatedestroy(lpSubscriber);
@@ -1358,10 +1302,10 @@ int UpdateCallFunction(AemsDef::CallFunctionState* apState)
     {
         AemsDef::CallFunctionState::Range* lpRange = apState->maRanges;
         lpRuntime = reinterpret_cast<s32*>(lpRange + apState->muParameterCount);
-        s32* lpParameter = lpRuntime + 1;
-        for (s32 liParameter = 0; liParameter < apState->muParameterCount; ++liParameter, ++lpRange, ++lpParameter)
+        for (s32 liParameter = 0; liParameter < apState->muParameterCount; ++liParameter)
         {
-            *lpParameter = ClampAems(*lpParameter, lpRange->miMinimum, lpRange->miMaximum);
+            lpRuntime[1 + liParameter] = ClampAems(lpRuntime[1 + liParameter], lpRange[liParameter].miMinimum,
+                                                   lpRange[liParameter].miMaximum);
         }
     }
     else
@@ -1401,9 +1345,9 @@ int UpdateControlClass(AemsDef::ControlClassState* apState)
         {
             if (apState->mbHasRanges)
             {
-                s32* lpParameter = lpRuntime + 2;
-                for (s32 liParameter = 0; liParameter < apState->muParameterCount; ++liParameter, ++lpRange, ++lpParameter)
-                    *lpParameter = ClampAems(*lpParameter, lpRange->miMinimum, lpRange->miMaximum);
+                for (s32 liParameter = 0; liParameter < apState->muParameterCount; ++liParameter)
+                    lpRuntime[2 + liParameter] = ClampAems(lpRuntime[2 + liParameter], lpRange[liParameter].miMinimum,
+                                                           lpRange[liParameter].miMaximum);
             }
             if (Csis::Class::CreateInstanceFast(&apState->mHandle, lpRuntime + 2, &apState->mpClass) < 0)
                 apState->mpClass = 0;
@@ -1413,9 +1357,9 @@ int UpdateControlClass(AemsDef::ControlClassState* apState)
     {
         if (apState->mbHasRanges)
         {
-            s32* lpParameter = lpRuntime + 2;
-            for (s32 liParameter = 0; liParameter < apState->muParameterCount; ++liParameter, ++lpRange, ++lpParameter)
-                *lpParameter = ClampAems(*lpParameter, lpRange->miMinimum, lpRange->miMaximum);
+            for (s32 liParameter = 0; liParameter < apState->muParameterCount; ++liParameter)
+                lpRuntime[2 + liParameter] = ClampAems(lpRuntime[2 + liParameter], lpRange[liParameter].miMinimum,
+                                                       lpRange[liParameter].miMaximum);
         }
         apState->mpClass->SetMemberDataFast(lpRuntime + 2);
     }
@@ -1433,10 +1377,9 @@ int UpdateSetGlobalVariable(AemsDef::SetGlobalVariableState* apState)
 {
     if (apState->miPrevious != apState->miInput)
     {
-        const s32 liInput = apState->miInput;
-        apState->miPrevious = liInput;
+        apState->miPrevious = apState->miInput;
         Csis::Parameter lValue;
-        lValue.iVal = ClampAems(liInput, apState->miMinimum, apState->miMaximum);
+        lValue.iVal = ClampAems(apState->miInput, apState->miMinimum, apState->miMaximum);
         Csis::GlobalVariable::SetFast(&apState->mHandle, &lValue);
     }
     return 0;
@@ -1573,22 +1516,31 @@ void SNDAEMSI_envelopeprogramsegment(AemsDef::ENVELOPESTATE* apState)
     apState->mfStep *= gfAemsStepMilliseconds;
 }
 
+// The control word the envelope follows sits muControlOffset bytes into its own state. ARTIST reads it again at every
+// test of the chain (0x82B707D0.. one load, but the CFG is not threaded: 0x82B707E8 branches to the `== 3` test
+// 0x82B70810 and 0x82B70884 repeats the `== 1 || == 3` test), which the XDK reproduces only when each test reads it
+// itself; kept in a local the tests are jump-threaded (88.9 -> exact).
+// PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x82B707D0.
+static inline s32 EnvelopeControl(const AemsDef::ENVELOPESTATE* apState)
+{
+    return *reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(apState) + apState->muControlOffset);
+}
+
 int SNDAEMSI_updateenvelope(AemsDef::ENVELOPESTATE* apState)
 {
-    const s32 liControl = *reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(apState) + apState->muControlOffset);
-    if (liControl == 1 && apState->muPreviousControl == 0)
+    if (EnvelopeControl(apState) == 1 && apState->miPreviousControl == 0)
     {
         apState->mfValue = apState->maPoints[0].mfValue;
         apState->muPoint = 0;
         SNDAEMSI_envelopeprogramsegment(apState);
     }
-    else if (liControl == 3 && apState->muPreviousControl != 3 &&
+    else if (EnvelopeControl(apState) == 3 && apState->miPreviousControl != 3 &&
              apState->muPoint < static_cast<s16>(apState->muReleasePoint))
     {
         apState->muPoint = static_cast<u8>(apState->muReleasePoint);
         SNDAEMSI_envelopeprogramsegment(apState);
     }
-    else if ((liControl == 1 || liControl == 3) && apState->muPoint < apState->muPointCount)
+    else if ((EnvelopeControl(apState) == 1 || EnvelopeControl(apState) == 3) && apState->muPoint < apState->muPointCount)
     {
         apState->mfTimeRemaining -= gfAemsStepMilliseconds;
         if (apState->mfTimeRemaining <= 0.0f)
@@ -1609,11 +1561,11 @@ int SNDAEMSI_updateenvelope(AemsDef::ENVELOPESTATE* apState)
             apState->mfValue += apState->mfStep;
         }
     }
-    else if (liControl != 2)
+    else if (EnvelopeControl(apState) != 2)
     {
         apState->mfValue = 0.0f;
     }
-    apState->muPreviousControl = static_cast<u8>(*reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(apState) + apState->muControlOffset));
+    apState->miPreviousControl = static_cast<s8>(EnvelopeControl(apState));
     return RoundAems(apState->mfValue);
 }
 
@@ -1730,6 +1682,80 @@ int SNDAEMSI_updateadd(AemsDef::ADDSTATE* apState)
     return liSum;
 }
 
+// ARTIST 0x82B70F88 (audio MAP: ?SNDAEMSI_playerresetoutputs@@YAHPAUPLAYERSTATE@AemsDef@@@Z): release the player and
+// clear the two sample-output words that follow the input records.
+int SNDAEMSI_playerresetoutputs(AemsDef::PLAYERSTATE* apState)
+{
+    if (apState->mpPlayer)
+    {
+        apState->mpPlayer->Release();
+        apState->mpPlayer = 0;
+    }
+    if (apState->mbHasSampleOutputs)
+    {
+        s32* lpOutputs = reinterpret_cast<s32*>(apState->maInputs + apState->muInputCount);
+        lpOutputs[1] = 0;
+        lpOutputs[0] = 0;
+    }
+    return 0;
+}
+
+// ARTIST 0x82B72D18 (audio MAP: ?SNDAEMSI_updateplayer@@YAHPAUPLAYERSTATE@AemsDef@@@Z). The create and refresh helpers
+// are the file-local CreateSamplePlayer (0x82B72C10) and RefreshSamplePlayer (0x82B72160).
+int SNDAEMSI_updateplayer(AemsDef::PLAYERSTATE* apState)
+{
+    using namespace Snd9::Aems;
+    s32 liControl = ClampAems(apState->miDesiredControl, 0, 2);
+    if (liControl != apState->miCurrentControl)
+    {
+        if (liControl == 0)
+        {
+            if (apState->mpPlayer)
+            {
+                apState->mpPlayer->Release();
+                apState->mpPlayer = 0;
+                SNDAEMSI_playerresetoutputs(apState);
+            }
+        }
+        else if (liControl == 1)
+        {
+            if (apState->mpPlayer)
+            {
+                apState->mpPlayer->Unpause();
+            }
+            else if (apState->miCurrentControl != 2 || apState->muPreviousControl != 1)
+            {
+                s32 liIndex = apState->miSampleIndex;
+                if (liIndex >= apState->mpSampleSelectorTable[0])
+                    liIndex = apState->mpSampleSelectorTable[0] - 1;
+                else if (liIndex < 0)
+                    liIndex = 0;
+                const u8* lpSelection = reinterpret_cast<const u8*>(apState->mpSampleSelectorTable + 1 + 3 * liIndex);
+                if (*reinterpret_cast<const u16*>(lpSelection) != 0xFFFFu)
+                {
+                    apState->mpPlayer = CreateSamplePlayer(apState, lpSelection);
+                }
+                else
+                {
+                    apState->mpPlayer = 0;
+                    SNDAEMSI_playerresetoutputs(apState);
+                }
+            }
+        }
+        else if (apState->mpPlayer)
+        {
+            apState->mpPlayer->Pause();
+        }
+        apState->muPreviousControl = apState->miCurrentControl;
+        apState->miCurrentControl = static_cast<s8>(liControl);
+    }
+    if (liControl == 1 && apState->mpPlayer)
+        liControl = RefreshSamplePlayer(apState);
+    if (!apState->mpPlayer)
+        liControl = 0;
+    return liControl;
+}
+
 // ARTIST 0x82B71000.
 int SNDAEMSI_updateoscillator(AemsDef::OSCILLATORSTATE* apState)
 {
@@ -1769,35 +1795,29 @@ int SNDAEMSI_updateoscillator(AemsDef::OSCILLATORSTATE* apState)
 // ARTIST 0x82B711A0.
 int SNDAEMSI_updateramp(AemsDef::RAMPSTATE* apState)
 {
-    const s32 liTarget = apState->miTarget;
-    const f32 lfCurrent = apState->mfCurrent;
-    const f32 lfTarget = static_cast<f32>(liTarget);
-    if (lfTarget == lfCurrent)
-        return liTarget;
-    if (liTarget != apState->miPreviousTarget || apState->miDuration != apState->miPreviousDuration)
+    if (static_cast<f32>(apState->miTarget) == apState->mfCurrent)
+        return apState->miTarget;
+    if (apState->miTarget != apState->miPreviousTarget || apState->miDuration != apState->miPreviousDuration)
     {
-        const s32 liDuration = apState->miDuration;
-        apState->miPreviousTarget = liTarget;
-        apState->miPreviousDuration = liDuration;
-        if (liDuration <= 0)
+        apState->miPreviousTarget = apState->miTarget;
+        apState->miPreviousDuration = apState->miDuration;
+        if (apState->miDuration <= 0)
         {
-            apState->mfCurrent = lfTarget;
-            return liTarget;
+            apState->mfCurrent = static_cast<f32>(apState->miTarget);
+            return apState->miTarget;
         }
-        apState->mfDeltaPerTick = lfTarget - lfCurrent;
-        apState->mfDeltaPerTick = apState->mfDeltaPerTick / static_cast<f32>(liDuration) * gfAemsStepMilliseconds * 0.000244140625f;
+        apState->mfDeltaPerTick = static_cast<f32>(apState->miTarget) - apState->mfCurrent;
+        apState->mfDeltaPerTick = apState->mfDeltaPerTick / static_cast<f32>(apState->miDuration) * gfAemsStepMilliseconds * 0.000244140625f;
     }
-    const f32 lfDelta = apState->mfDeltaPerTick;
-    const f32 lfNew = static_cast<f32>(apState->miTicks) * lfDelta + lfCurrent;
-    apState->mfCurrent = lfNew;
-    if (lfDelta >= 0.0f)
+    apState->mfCurrent = static_cast<f32>(apState->miTicks) * apState->mfDeltaPerTick + apState->mfCurrent;
+    if (apState->mfDeltaPerTick >= 0.0f)
     {
-        if (lfNew > lfTarget)
-            apState->mfCurrent = lfTarget;
+        if (apState->mfCurrent > static_cast<f32>(apState->miTarget))
+            apState->mfCurrent = static_cast<f32>(apState->miTarget);
     }
-    else if (lfNew < lfTarget)
+    else if (apState->mfCurrent < static_cast<f32>(apState->miTarget))
     {
-        apState->mfCurrent = lfTarget;
+        apState->mfCurrent = static_cast<f32>(apState->miTarget);
     }
     return RoundAems(apState->mfCurrent);
 }
@@ -1950,177 +1970,130 @@ extern "C" s32 SNDAEMS_addmodulebank(void* apBank, s32 aiStreamFileOffset,
     return lpBank->miBankHandle;
 }
 
+// ARTIST 0x82B71408. The audio System's lock is taken through SNDSYS_entercritical / SNDSYS_leavecritical, and the body
+// is the asm's: one `current < maximum` test, the allocation, the instance's links and then one Csis subscription per
+// component the module has (the destructor client, the globals, the class data, the functions).
 void SNDAEMSI_CreateModuleInstance(Csis::Class* apClass,
                                    Csis::Parameter* /*apParameters*/,
                                    void* apModule)
 {
     using namespace Snd9::Aems;
     ModuleRecord* lpModule = static_cast<ModuleRecord*>(apModule);
-    rw::audio::core::System* lpSystem = rw::audio::core::System::GetInstance();
-    lpSystem->Lock();
-
-    if (!lpModule || lpModule->muCurrentInstances >= lpModule->muMaxInstances ||
-        !lpModule->mpInstanceTemplate || lpModule->muInstanceSize < 0x18)
+    SNDSYS_entercritical();
+    if (lpModule->muCurrentInstances < lpModule->muMaxInstances)
     {
-        lpSystem->Unlock();
-        return;
+        u8* lpInstance = static_cast<u8*>(rw::audio::core::System::GetInstance()->Alloc(
+            lpModule->muInstanceSize, "AEMS Module Instance", 16, 0));
+        if (lpInstance)
+        {
+            std::memcpy(lpInstance, lpModule->mpInstanceTemplate, lpModule->muInstanceSize);
+
+            AemsDef::DESTROYSTATE* lpDestroy =
+                reinterpret_cast<AemsDef::DESTROYSTATE*>(lpInstance + lpModule->miDestroyDataOffset);
+            lpDestroy->mpModule = lpModule;
+            lpDestroy->mpInstance = lpInstance;
+            lpDestroy->mpClass = apClass;
+
+            ModuleInstanceHeader* lpHeader = reinterpret_cast<ModuleInstanceHeader*>(lpInstance);
+            lpModule->mInstanceList.Push(&lpHeader->mModuleLink);
+            lpHeader->mpProgram = static_cast<const u8*>(lpModule->mpProgram);
+            lpHeader->mpData = lpInstance + sizeof(ModuleInstanceHeader);
+            gInstanceUpdateList.Push(&lpHeader->mUpdateLink);
+
+            u8* lpCursor = lpHeader->mpData;
+            if (lpModule->mbHasDestructor)
+            {
+                AemsDef::ClassDestructorState* lpState = reinterpret_cast<AemsDef::ClassDestructorState*>(lpCursor);
+                lpState->mClient.mpClientData = lpCursor;
+                lpState->mClient.mpfnDestructor = &SNDAEMSI_SetClassDestructor;
+                apClass->SubscribeDestructorFast(&lpState->mClient);
+                lpCursor += 0x14;
+            }
+            for (s32 liGlobal = 0; liGlobal < lpModule->muGlobalCount; ++liGlobal)
+            {
+                AemsDef::GlobalVariableState* lpState = reinterpret_cast<AemsDef::GlobalVariableState*>(lpCursor);
+                lpState->mClient.pUserData = lpCursor;
+                lpState->mClient.pfnCallback = &SNDAEMSI_SetGlobalVariable;
+                Csis::GlobalVariable::SubscribeFast(&lpState->mHandle, &lpState->mClient);
+                lpCursor += 0x1C;
+            }
+            if (lpModule->mbHasClassData)
+            {
+                AemsDef::ClassDataState* lpState = reinterpret_cast<AemsDef::ClassDataState*>(lpCursor);
+                lpState->mClient.mpClientData = lpCursor;
+                lpState->mClient.mpfnMemberData = &SNDAEMSI_SetClassData;
+                apClass->SubscribeMemberDataFast(&lpState->mClient);
+                lpCursor += 0x14 + sizeof(u32) * lpState->muParameterCount;
+            }
+            for (s32 liFunction = 0; liFunction < lpModule->muFunctionCount; ++liFunction)
+            {
+                AemsDef::FunctionState* lpState = reinterpret_cast<AemsDef::FunctionState*>(lpCursor);
+                lpState->mClient.mpContext = lpCursor;
+                lpState->mClient.mpfnCallback = &CsisFunctionCallback;
+                lpState->mFunction.SubscribeFast(&lpState->mClient);
+                lpCursor += 0x1C + sizeof(u32) * lpState->muParameterCount;
+            }
+            ++lpModule->muCurrentInstances;
+        }
     }
-
-    u8* lpInstance = static_cast<u8*>(lpSystem->Alloc(
-        lpModule->muInstanceSize, "AEMS Module Instance", 16, 0));
-    if (!lpInstance)
-    {
-        lpSystem->Unlock();
-        return;
-    }
-    std::memcpy(lpInstance, lpModule->mpInstanceTemplate, lpModule->muInstanceSize);
-
-    InstanceDestroySubscriber* lpDestroy =
-        reinterpret_cast<InstanceDestroySubscriber*>(
-            lpInstance + lpModule->miDestroyDataOffset);
-    lpDestroy->mpModule = lpModule;
-    lpDestroy->mpInstance = lpInstance;
-    lpDestroy->mpClass = apClass;
-
-    ModuleInstanceHeader* lpHeader =
-        reinterpret_cast<ModuleInstanceHeader*>(lpInstance);
-    lpHeader->mModuleLink.mpNext =
-        static_cast<InstanceLink*>(lpModule->mpInstanceList);
-    lpHeader->mModuleLink.mpPrev = 0;
-    if (lpHeader->mModuleLink.mpNext)
-        lpHeader->mModuleLink.mpNext->mpPrev = &lpHeader->mModuleLink;
-    lpModule->mpInstanceList = &lpHeader->mModuleLink;
-
-    InstanceLink* lpDestroyLink = &lpHeader->mUpdateLink;
-    lpDestroyLink->mpNext = gpInstanceUpdateList;
-    lpDestroyLink->mpPrev = 0;
-    if (gpInstanceUpdateList)
-        gpInstanceUpdateList->mpPrev = lpDestroyLink;
-    gpInstanceUpdateList = lpDestroyLink;
-
-    lpHeader->mpProgram = static_cast<const u8*>(lpModule->mpProgram);
-    lpHeader->mpData = lpInstance + sizeof(ModuleInstanceHeader);
-
-    u8* lpCursor = lpHeader->mpData;
-    if (lpModule->mbHasDestructor)
-    {
-        Csis::ClassClientNode* lpNode =
-            reinterpret_cast<Csis::ClassClientNode*>(lpCursor);
-        lpNode->mpfnDestructor = &SNDAEMSI_SetClassDestructor;
-        lpNode->mpClientData = lpCursor;
-        apClass->SubscribeDestructorFast(lpNode);
-        lpCursor += 0x14;
-    }
-
-    for (u16 luGlobal = 0; luGlobal < lpModule->muGlobalCount; ++luGlobal)
-    {
-        Csis::GlobalVariableHandle* lpHandle =
-            reinterpret_cast<Csis::GlobalVariableHandle*>(lpCursor);
-        Csis::GlobalVariableSubscriber* lpNode =
-            reinterpret_cast<Csis::GlobalVariableSubscriber*>(lpCursor + 8);
-        lpNode->pfnCallback = &SNDAEMSI_SetGlobalVariable;
-        lpNode->pUserData = lpCursor;
-        Csis::GlobalVariable::SubscribeFast(lpHandle, lpNode);
-        lpCursor += 0x1C;
-    }
-
-    if (lpModule->mbHasClassData)
-    {
-        Csis::ClassClientNode* lpNode =
-            reinterpret_cast<Csis::ClassClientNode*>(lpCursor);
-        lpNode->mpfnMemberData = &SNDAEMSI_SetClassData;
-        lpNode->mpClientData = lpCursor;
-        apClass->SubscribeMemberDataFast(lpNode);
-        lpCursor += 0x14 + sizeof(u32) * lpCursor[0x10];
-    }
-
-    for (u16 luFunction = 0; luFunction < lpModule->muFunctionCount; ++luFunction)
-    {
-        Csis::Function* lpFunction = reinterpret_cast<Csis::Function*>(lpCursor);
-        Csis::Function::Subscriber* lpNode =
-            reinterpret_cast<Csis::Function::Subscriber*>(lpCursor + 8);
-        lpNode->mpfnCallback = &CsisFunctionCallback;
-        lpNode->mpContext = lpCursor;
-        lpFunction->SubscribeFast(lpNode);
-        lpCursor += 0x1C + sizeof(u32) * lpCursor[0x18];
-    }
-
-    ++lpModule->muCurrentInstances;
-    lpSystem->Unlock();
+    SNDSYS_leavecritical();
 }
 
-extern "C" int SNDAEMSI_updatedestroy(void* apSubscriber)
+// ARTIST 0x82B6FE90 (audio MAP: ?SNDAEMSI_updatedestroy@@YAHPAUDESTROYSTATE@AemsDef@@@Z). Everything is read through the
+// state each time, as the asm does (the module, instance and class words are reloaded around every call).
+int SNDAEMSI_updatedestroy(AemsDef::DESTROYSTATE* apState)
 {
     using namespace Snd9::Aems;
-    InstanceDestroySubscriber* lpDestroy =
-        static_cast<InstanceDestroySubscriber*>(apSubscriber);
-    if (!lpDestroy || lpDestroy->miDestroyPending == 0)
-        return 0;
+    if (apState->miDestroyPending)
+    {
+        u8* lpCursor = apState->mpInstance + 0x18;
+        apState->mpModule->mInstanceList.Remove(reinterpret_cast<rw::audio::core::ListDNode*>(apState->mpInstance));
+        gInstanceUpdateList.Remove(reinterpret_cast<rw::audio::core::ListDNode*>(apState->mpInstance + 8));
 
-    ModuleRecord* lpModule = lpDestroy->mpModule;
-    u8* lpInstance = static_cast<u8*>(lpDestroy->mpInstance);
-    Csis::Class* lpClass = lpDestroy->mpClass;
-    if (!lpModule || !lpInstance)
-        return 0;
-
-    InstanceLink* lpModuleHead = static_cast<InstanceLink*>(lpModule->mpInstanceList);
-    Unlink(lpModuleHead, reinterpret_cast<InstanceLink*>(lpInstance));
-    lpModule->mpInstanceList = lpModuleHead;
-    Unlink(gpInstanceUpdateList, reinterpret_cast<InstanceLink*>(lpInstance + 8));
-
-    u8* lpCursor = lpInstance + 0x18;
-    if (lpModule->mbHasDestructor)
-    {
-        lpClass->UnsubscribeDestructorFast(
-            reinterpret_cast<Csis::ClassClientNode*>(lpCursor));
-        lpCursor += 0x14;
-    }
-    for (u16 luGlobal = 0; luGlobal < lpModule->muGlobalCount; ++luGlobal)
-    {
-        Csis::GlobalVariable::UnsubscribeFast(
-            reinterpret_cast<Csis::GlobalVariableHandle*>(lpCursor),
-            reinterpret_cast<Csis::GlobalVariableSubscriber*>(lpCursor + 8));
-        lpCursor += 0x1C;
-    }
-    if (lpModule->mbHasClassData)
-    {
-        lpClass->UnsubscribeMemberDataFast(
-            reinterpret_cast<Csis::ClassClientNode*>(lpCursor));
-        lpCursor += 0x14 + sizeof(u32) * lpCursor[0x10];
-    }
-    for (u16 luFunction = 0; luFunction < lpModule->muFunctionCount; ++luFunction)
-    {
-        Csis::Function* lpFunction = reinterpret_cast<Csis::Function*>(lpCursor);
-        lpFunction->UnsubscribeFast(
-            reinterpret_cast<Csis::Function::Subscriber*>(lpCursor + 8));
-        lpCursor += 0x1C + sizeof(u32) * lpCursor[0x18];
-    }
-
-    s32* lpOffsets = ModuleRecordOffsets(lpModule);
-    for (u8 luPlayer = 0; luPlayer < lpModule->muSamplePlayerCount; ++luPlayer)
-    {
-        u8* lpSlot = lpInstance + lpOffsets[luPlayer];
-        Snd9::IAemsSamplePlayer*& lrpPlayer =
-            reinterpret_cast<AemsPlayerBlock*>(lpSlot)->mpPlayer;
-        if (lrpPlayer)
+        if (apState->mpModule->mbHasDestructor)
         {
-            lrpPlayer->Release();
-            lrpPlayer = 0;
+            apState->mpClass->UnsubscribeDestructorFast(reinterpret_cast<Csis::ClassClientNode*>(lpCursor));
+            lpCursor += 0x14;
         }
-    }
-    for (u8 luAlternate = 0; luAlternate < lpModule->muAlternateCount; ++luAlternate)
-    {
-        u8* lpSlot = lpInstance + lpOffsets[lpModule->muSamplePlayerCount + luAlternate];
-        Csis::Class*& lrpAlternate =
-            reinterpret_cast<AemsDef::ControlClassState*>(lpSlot)->mpClass;
-        if (lrpAlternate)
+        for (s32 liGlobal = 0; liGlobal < apState->mpModule->muGlobalCount; ++liGlobal)
         {
-            lrpAlternate->Release();
-            lrpAlternate = 0;
+            Csis::GlobalVariable::UnsubscribeFast(
+                reinterpret_cast<Csis::GlobalVariableHandle*>(lpCursor),
+                reinterpret_cast<Csis::GlobalVariableSubscriber*>(lpCursor + 8));
+            lpCursor += 0x1C;
         }
-    }
+        if (apState->mpModule->mbHasClassData)
+        {
+            apState->mpClass->UnsubscribeMemberDataFast(reinterpret_cast<Csis::ClassClientNode*>(lpCursor));
+            lpCursor += 0x14 + sizeof(u32) * lpCursor[0x10];
+        }
+        for (s32 liFunction = 0; liFunction < apState->mpModule->muFunctionCount; ++liFunction)
+        {
+            reinterpret_cast<Csis::Function*>(lpCursor)->UnsubscribeFast(
+                reinterpret_cast<Csis::Function::Subscriber*>(lpCursor + 8));
+            lpCursor += 0x1C + sizeof(u32) * lpCursor[0x18];
+        }
 
-    --lpModule->muCurrentInstances;
-    rw::audio::core::System::GetInstance()->Free(lpInstance, 0);
+        const s32* lpOffsets = ModuleRecordOffsets(apState->mpModule);
+        for (s32 liPlayer = 0; liPlayer < apState->mpModule->muSamplePlayerCount; ++liPlayer)
+        {
+            AemsDef::PLAYERSTATE* lpBlock = reinterpret_cast<AemsDef::PLAYERSTATE*>(apState->mpInstance + *lpOffsets++);
+            if (lpBlock->mpPlayer)
+            {
+                lpBlock->mpPlayer->Release();
+                lpBlock->mpPlayer = 0;
+            }
+        }
+        for (s32 liAlternate = 0; liAlternate < apState->mpModule->muAlternateCount; ++liAlternate)
+        {
+            AemsDef::ControlClassState* lpBlock =
+                reinterpret_cast<AemsDef::ControlClassState*>(apState->mpInstance + *lpOffsets++);
+            if (lpBlock->mpClass)
+                lpBlock->mpClass->Release();
+        }
+
+        --apState->mpModule->muCurrentInstances;
+        rw::audio::core::System::GetInstance()->Free(apState->mpInstance, 0);
+    }
     return 0;
 }
