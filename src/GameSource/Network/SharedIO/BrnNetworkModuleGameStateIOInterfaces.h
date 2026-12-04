@@ -40,6 +40,10 @@
 #include "GameSource/Network/SharedIO/BrnNetworkSharedIO.h"         // BrnNetwork::NetworkPlayerID, EActiveRaceCarIndex, DirtyTrickEvent
 #include "GameShared/GameClasses/Module/CgsEventQueue.h"            // CgsModule::EventQueue<T,N>
 #include "GameSource/GameState/BrnGameStateSharedIO.h"              // BrnGameState::GameStateModuleIO::EGameModeType
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"          // CGS_ASSERT_AT
+#ifndef CGS_ARTIST_BRNNETWORKMODULEGAMESTATEIOINTERFACES_H_FILE
+#define CGS_ARTIST_BRNNETWORKMODULEGAMESTATEIOINTERFACES_H_FILE "..\..\..\GameSource\Network/SharedIO/BrnNetworkModuleGameStateIOInterfaces.h"
+#endif
 
 namespace BrnNetwork
 {
@@ -109,7 +113,17 @@ namespace BrnNetwork
             // ARTIST PreWorldUpdate 823A5DE0/823A5DF0.
             void                SetIsCarSelect(bool lbIsInCarSelect) { mbIsInCarSelect = lbIsInCarSelect; }
             void                SetCurrentGameMode(BrnGameState::GameStateModuleIO::EGameModeType leGameMode) { meCurrentGameMode = leGameMode; }
-            void                SetPlayerInFreeburnChallenge(EActiveRaceCarIndex leActiveRaceCarIndex, bool lbInChallenge);
+            void                SetPlayerInFreeburnChallenge(EActiveRaceCarIndex leActiveRaceCarIndex, bool lbInChallenge)
+            {
+                CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+                    "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0",
+                        CGS_ARTIST_BRNNETWORKMODULEGAMESTATEIOINTERFACES_H_FILE, 572 /* ARTIST 0x82346D2C */);
+                CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                    "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT",
+                        CGS_ARTIST_BRNNETWORKMODULEGAMESTATEIOINTERFACES_H_FILE, 573 /* ARTIST 0x82346D4C */);
+
+                mabPlayersInFreeburnChallenge[leActiveRaceCarIndex] = lbInChallenge;
+            }
 
         private:
             DirtyTrickQueue          mDirtyTrickQueue;                               // +0    (460B)
