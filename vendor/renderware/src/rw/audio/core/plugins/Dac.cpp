@@ -17,7 +17,8 @@
 #include "rw/audio/core/CpuLoadBalancer.h" // the CPU-load governor the Dac drives
 #include "rw/audio/core/Profiler.h"        // Profiler (spProfiler)
 
-#include <cstring> // memset (the fresh-page-parity mixer clear)
+#include <cstring> // memset
+#include <xtl.h>   // XMemCpy / XMemSet, the XDK block copy and fill ARTIST calls (0x82B97028, 0x82B97034, 0x82BA26F8)
 #include <new> // placement new (the vtable install in the create thunk)
 #include <xaudfx.h>
 #include "SDKs/EATech/eathread/BrnEAThreadX360.h"
@@ -350,7 +351,7 @@ bool Dac::CreateInstance(PlugIn* instance, void* /*context*/)
             self->maPacketDesc[i].pBuffer = self->mau8PacketPcm[i];
             self->maPacketDesc[i].BufferSize = 0x1800;
         }
-        std::memset(self->mau8PacketPcm, 0, sizeof(self->mau8PacketPcm));
+        XMemSet(self->mau8PacketPcm, 0, sizeof(self->mau8PacketPcm));
         self->miSubmitPacketIndex = 0;
         self->miWritePacketIndex = 0;
         self->mpPacketEvent = XAudioCreateEvent(0, 1);
@@ -681,9 +682,9 @@ void Dac::XenonThread()
                 int status = Mix(this);
                 XAUDIOPACKET &packet = maPacketDesc[miWritePacketIndex];
                 if (status == 1)
-                    std::memcpy(packet.pBuffer, sInterleaveBuffer, 0x1800);
+                    XMemCpy(packet.pBuffer, sInterleaveBuffer, 0x1800);
                 else
-                    std::memset(packet.pBuffer, 0, 0x1800);
+                    XMemSet(packet.pBuffer, 0, 0x1800);
                 mauPacketState[miWritePacketIndex] = 1;
                 while (mauPacketState[miSubmitPacketIndex] == 1)
                 {

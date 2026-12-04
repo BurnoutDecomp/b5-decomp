@@ -177,7 +177,7 @@ System *System::CreateInstance(EA::Allocator::ICoreAllocator *allocator, u32 com
     lpSelf->mpSystemMutex->Init(&lMutexParams);
     lpSelf->mpCommandMutex->Init(&lMutexParams);
 
-    std::memset(lpSelf->maucDebugFeatures, 1, 6); // XMemSet(this + 0x10FB, 1, 6)
+    XMemSet(lpSelf->maucDebugFeatures, 1, 6); // ARTIST 0x82B6F558 -> XMemSet 0x82926FD0
 
     lpSelf->miRefCount = 0;
     lpSelf->mpMasteringSubMix = 0;

@@ -36,7 +36,8 @@
 #include "rw/audio/core/HELPER_CMpegBase.h"
 #include "rw/audio/core/PlugIn.h" // rw::audio::core::System (Alloc / Free)
 
-#include <cstring> // std::memset (the X360 XMemSet)
+#include <cstring>
+#include <xtl.h>   // XMemSet (the XDK block fill ARTIST calls from OpenSynth, 0x82B86130)
 
 namespace rw
 {
@@ -64,11 +65,6 @@ static const s16 KI_BitRateTable[6][16] = {
     { 0,  8, 16, 24,  32,  40,  48,  56,  64,  80,  96, 112, 128, 144, 160, 0 },
 };
 
-// XMemSet @ the X360 build = byte-wise memset; reproduced with std::memset.
-inline void XMemSet(void *dst, int value, u32 bytes)
-{
-    std::memset(dst, value, bytes);
-}
 } // namespace
 
 // HELPER_MPEGuse_MMX (dword_8327A300 @0x8327A300 in the X360 .data; the real name is in
@@ -218,15 +214,13 @@ s32 HELPER_CMpegBase::OpenSynth()
 {
     if (!HELPER_MPEGuse_MMX)
     {
-        const u32 uSize = static_cast<u32>(sizeof(f32[2][288])) * mucChannelCount;
-
-        void *pHistory = System::GetInstance()->Alloc(uSize, "PolySynthHistoryF", 16, 0);
+        void *pHistory = System::GetInstance()->Alloc(sizeof(f32[2][288]) * mucChannelCount, "PolySynthHistoryF", 16, 0);
         mpPolySynthHistoryF = static_cast<f32 (*)[2][288]>(pHistory);
 
         if (!pHistory)
             return -1;
 
-        XMemSet(pHistory, 0, uSize);
+        XMemSet(pHistory, 0, sizeof(f32[2][288]) * mucChannelCount);
     }
     return 0;
 }

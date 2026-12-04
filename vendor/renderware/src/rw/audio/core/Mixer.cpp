@@ -303,9 +303,9 @@ int Mixer::ProcessInputPlugIns(Mixer *self, VoiceStageData *apStageData,
                 SampleBuffer *lpAccum = self->mpAuxBuffer;
                 for (u8 lu8Ch = 0; lu8Ch < lu8Channels; ++lu8Ch)
                 {
-                    std::memcpy(lpAccum->mpSamples + lpAccum->muStride * lu8Ch + liProduced,
-                                lpSrc->mpSamples + lpSrc->muStride * lu8Ch,
-                                sizeof(f32) * liChunkSamples);
+                    XMemCpy(lpAccum->mpSamples + lpAccum->muStride * lu8Ch + liProduced,
+                            lpSrc->mpSamples + lpSrc->muStride * lu8Ch,
+                            sizeof(f32) * liChunkSamples);
                 }
                 lu8LastGoodChannels = lu8Channels;
                 lfSavedSampleRate = self->mfSampleRate;   // remember +0x30024
@@ -328,8 +328,8 @@ int Mixer::ProcessInputPlugIns(Mixer *self, VoiceStageData *apStageData,
                 {
                     for (u8 lu8Ch = 0; lu8Ch < lu8LastGoodChannels; ++lu8Ch)
                     {
-                        std::memset(lpAccum->mpSamples + lpAccum->muStride * lu8Ch + liProduced,
-                                    0, sizeof(f32) * (KU_FRAME_SIZE - liProduced));
+                        XMemSet(lpAccum->mpSamples + lpAccum->muStride * lu8Ch + liProduced,
+                                0, sizeof(f32) * (KU_FRAME_SIZE - liProduced));
                     }
                 }
                 self->mfSampleRate = lfSavedSampleRate;      // restore +0x30024
@@ -350,9 +350,9 @@ int Mixer::ProcessInputPlugIns(Mixer *self, VoiceStageData *apStageData,
         SampleBuffer *lpDst = self->mpDstBuffer;
         for (u8 lu8Ch = 0; lu8Ch < lu8Channels; ++lu8Ch)
         {
-            std::memcpy(lpDst->mpSamples + lpDst->muStride * lu8Ch,
-                        lpAccum->mpSamples + lpAccum->muStride * lu8Ch,
-                        sizeof(f32) * KU_FRAME_SIZE);   // li r5, 0x400
+            XMemCpy(lpDst->mpSamples + lpDst->muStride * lu8Ch,
+                    lpAccum->mpSamples + lpAccum->muStride * lu8Ch,
+                    sizeof(f32) * KU_FRAME_SIZE);   // li r5, 0x400
         }
         self->mNumSamples = KU_FRAME_SIZE;   // stwx 0x100 -> +0x30020
         SampleBuffer *lpOldSrc = self->mpSrcBuffer;

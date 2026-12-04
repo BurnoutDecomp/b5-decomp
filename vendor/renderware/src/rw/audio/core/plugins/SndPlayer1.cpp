@@ -30,7 +30,8 @@
 
 #include <cassert>
 #include <cstddef> // offsetof (the SampleBuffer/DecoderBuffer aliasing pins)
-#include <cstring> // std::memset
+#include <cstring> // std::memcpy
+#include <xtl.h>   // XMemCpy / XMemSet, the XDK block copy and fill ARTIST calls (0x82BA43A4, 0x82BA0788)
 #include <limits>
 #include <new>
 #include <ppcintrinsics.h>
@@ -697,7 +698,7 @@ void SndPlayer1::EventEvent(int aiEventId, void *apParam)
     if (nameBytes == 1)
         command->path[0] = '\0';
     else
-        std::memcpy(command->path, play->pStreamFilePath, nameBytes);
+        XMemCpy(command->path, play->pStreamFilePath, nameBytes);
 }
 
 int SndPlayer1::PlayHandler(Command *rawCommand)
@@ -1372,8 +1373,8 @@ int SndPlayer1::Process(SndPlayer1 *self, AudioProcessContext *ctx, bool /*abUnu
                 SampleBuffer *lpDst = ctx->mpDstBuffer;
                 for (u32 luChannel = 0; luChannel < lpRequest->numChannels; ++luChannel)
                 {
-                    std::memset(lpDst->mpSamples + lpDst->muStride * luChannel, 0,
-                                luFrames * sizeof(f32));
+                    XMemSet(lpDst->mpSamples + lpDst->muStride * luChannel, 0,
+                            luFrames * sizeof(f32));
                 }
                 ctx->mNumSamples = luFrames;
                 SampleBuffer *lpOldSrc = ctx->mpSrcBuffer;   // the console's buffer SWAP
