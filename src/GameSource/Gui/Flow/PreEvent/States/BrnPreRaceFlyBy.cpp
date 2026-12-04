@@ -994,8 +994,7 @@ namespace BrnGui
     // -------------------------------------------------------------------------------
     void PreRaceFlyByState::HandleAptEvents(const CgsGui::GuiEventAptTriggerPayload* lpTrigger)
     {
-        // cpp:1001 -- the X360 streams this through a CgsDev::StrStream; per project policy
-        // that is lowered to the static text. Non-fatal: the body reads it either way.
+        // cpp:1001, streamed through a CgsDev::StrStream. Non-fatal: the body reads it either way.
         CGS_ASSERT_STREAM_AT(lpTrigger != 0, "Invalid event passed to PreRaceFlyByState::HandleAptEvents", CGS_ARTIST_FILE, 1001);
 
         if (lpTrigger->meEventType != CgsGui::GuiEventAptTrigger::E_APT_EVENT_TRANSITION_COMPLETE)
@@ -1117,8 +1116,7 @@ namespace BrnGui
                 break;
 
             default:
-                // cpp:689 -- streamed as "Unknown game mode (" << mode << ")\n"; lowered
-                // to the static text per project policy. Non-fatal, and the console then
+                // cpp:689 -- streamed as "Unknown game mode (" << mode << ")\n". Non-fatal, and the console then
                 // executes `mr r29, r26` with r26 == 0 (0x824D6364), i.e. it CLAMPS the
                 // mode to E_MODE_OFFLINE_RACE for the rest of the body. The switch bound
                 // is the UNSIGNED `cmplwi cr6, r29, 8` / `bgt` at 0x824D624C, and the

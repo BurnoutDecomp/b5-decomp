@@ -1,6 +1,7 @@
 // BrnGui::OnlineScoreboards -- static-member definitions (X360 rodata values, dumped:
 // scratchpad/waveI/scoreboards_rodata.txt) and the constructor.
 #include "GameSource/Gui/Flow/Screen/States/BrnOnlineScoreboards.h"
+#include "GameSource/Resource/BrnDLCManager.h"                           // g_DLCFeatureAvailability
 #include <xtl.h>   // XMemSet
 #include "GameShared/GameClasses/Core/X360/CgsCoreX360.h"                // CgsCore::MemCpy (XMemCpy)
 #include "GameSource/Gui/BrnGuiProvisionalConstants.h"
@@ -1252,8 +1253,7 @@ namespace BrnGui
     // -------------------------------------------------------------------------------------
     void OnlineScoreboards::HandleControllerInputPressedUsingTable(const CgsModule::Event* lpEvent)
     {
-        // cpp:761. The X360 streams the message through a CgsDev::StrStream; per project policy
-        // that is lowered to the static text. Non-fatal: the body reads the event either way.
+        // cpp:761, streamed through a CgsDev::StrStream. Non-fatal: the body reads the event either way.
         CGS_ASSERT_STREAM_AT(lpEvent, "Invalid event sent to OnlineScoreboards::HandleControllerInput", CGS_ARTIST_FILE, 761);
 
         const CgsGui::GuiEventControllerInputPressed* lpControllerEvent =
@@ -1261,44 +1261,6 @@ namespace BrnGui
 
         switch (lpControllerEvent->miButtonId)
         {
-            case KI_GAMEINPUT_MOVE_UP:
-            {
-                // cpp:727. Step the highlight one row up; page up when it is already on the
-                // first row (or cleared). The X360 tail-duplicates the redraw into both arms.
-                const s8 liCurrentHighlight = mTable.GetHighlight();
-                if (liCurrentHighlight <= 0)
-                {
-                    PageUp(true);
-                }
-                else
-                {
-                    mTable.SetHighlight(static_cast<s8>(liCurrentHighlight - 1));
-                }
-                mTable.DrawScoreboard();
-                break;
-            }
-
-            case KI_GAMEINPUT_MOVE_DOWN:
-            {
-                // cpp:743. Step the highlight one row down while there is a row below it;
-                // otherwise page down, but only from the last visible row (a short final page
-                // leaves the highlight where it is and just redraws).
-                const s8 liCurrentHighlight = mTable.GetHighlight();
-                if (liCurrentHighlight >= mTable.GetRowsUsed() - 1)
-                {
-                    if (liCurrentHighlight == KI_LAST_VISIBLE_ROW)
-                    {
-                        PageDown(true);
-                    }
-                }
-                else
-                {
-                    mTable.SetHighlight(static_cast<s8>(liCurrentHighlight + 1));
-                }
-                mTable.DrawScoreboard();
-                break;
-            }
-
             case KI_GAMEINPUT_BACK_TO_FILTER:
                 // Focus goes back to the category/index/variation toggles: drop the table
                 // highlight, redraw the (now unhighlighted) table, restore the filter row that
@@ -1313,14 +1275,11 @@ namespace BrnGui
             case KI_GAMEINPUT_SET_EV_TARGET:
                 if (mbEventLeaderboard)
                 {
-                    // FLAGGED: gated on the same two DLC/entitlement capability bits the sibling
-                    // ScoreboardManager / EventScoresManager flag un-recovered ((dword_82FFA7F4 &
-                    // dword_82FFA7F8[dword_82FFA864]) == the mask && byte_82FFA886, and the
-                    // 868/887 twin). Runtime .data (dumped all-zero) -- reconstruct the real test
-                    // when the DLC manager lands.
-                    const bool lbEvScoreTargetEnabled = false;   // FLAGGED placeholder (un-recovered runtime state)
-
-                    if (lbEvScoreTargetEnabled)
+                    // Gated on the two event-leaderboard DLC features (ARTIST 0x824A9CB0..0x824A9D34:
+                    // the burning-route and stunt-run feature slots 22 / 23 of the DLC availability table at
+                    // 0x82FFA7F0, each tested as available && enabled).
+                    if (BrnResource::g_DLCFeatureAvailability.IsFeatureEnabled(BrnResource::E_DLC_FEATURE_LEADERBOARDS_BURNING_ROUTE) &&
+                        BrnResource::g_DLCFeatureAvailability.IsFeatureEnabled(BrnResource::E_DLC_FEATURE_LEADERBOARDS_STUNT_RUN))
                     {
                         // The 36-byte challenge record: the highlighted row's score plus the
                         // leaderboard slot it was read from. miVariation is the RAW selection --
@@ -1359,6 +1318,41 @@ namespace BrnGui
                 mTable.GetHighlightedGamertag(&lRequestGamerCard.mPlayerName);
                 // The {16,120,12}+name[16] record on channel 40.
                 mpStateInterface->OutputGuiEvent(lRequestGamerCard);
+                break;
+            }
+
+            case KI_GAMEINPUT_MOVE_UP:
+            {
+                // cpp:727. Step the highlight one row up; page up when it is already on the
+                // first row (or cleared). The X360 tail-duplicates the redraw into both arms.
+                const s8 liCurrentHighlight = mTable.GetHighlight();
+                if (liCurrentHighlight > 0)
+                {
+                    mTable.SetHighlight(static_cast<s8>(liCurrentHighlight - 1));
+                }
+                else
+                {
+                    PageUp(true);
+                }
+                mTable.DrawScoreboard();
+                break;
+            }
+
+            case KI_GAMEINPUT_MOVE_DOWN:
+            {
+                // cpp:743. Step the highlight one row down while there is a row below it;
+                // otherwise page down, but only from the last visible row (a short final page
+                // leaves the highlight where it is and just redraws).
+                const s8 liCurrentHighlight = mTable.GetHighlight();
+                if (liCurrentHighlight < mTable.GetRowsUsed() - 1)
+                {
+                    mTable.SetHighlight(static_cast<s8>(liCurrentHighlight + 1));
+                }
+                else if (liCurrentHighlight == KI_LAST_VISIBLE_ROW)
+                {
+                    PageDown(true);
+                }
+                mTable.DrawScoreboard();
                 break;
             }
 
@@ -1627,67 +1621,6 @@ namespace BrnGui
 
         switch (leAction)
         {
-            case E_GAMEINPUTACTIONS_GUI_UP:
-                if (mFilterToggleGroup.HighlightPrevious(false))
-                    TriggerSound(leAction);
-                miCurrentFilterHighlighted = mFilterToggleGroup.GetHighlightedIndex();
-                break;
-
-            case E_GAMEINPUTACTIONS_GUI_DOWN:
-                if (mFilterToggleGroup.HighlightNext(false))
-                    TriggerSound(leAction);
-                miCurrentFilterHighlighted = mFilterToggleGroup.GetHighlightedIndex();
-                break;
-
-            case E_GAMEINPUTACTIONS_GUI_LEFT:
-            case E_GAMEINPUTACTIONS_GUI_RIGHT:
-            {
-                const bool lbChanged = (leAction == E_GAMEINPUTACTIONS_GUI_LEFT)
-                                           ? mFilterToggleGroup.HighlightPreviousItem()
-                                           : mFilterToggleGroup.HighlightNextItem();
-                if (!lbChanged)
-                    break;
-
-                TriggerSound(leAction);
-                const s32 liFilter = mFilterToggleGroup.GetHighlightedIndex();
-                if (liFilter == KI_FILTER_CATEGORY)
-                {
-                    meLeaderboardRequestState = E_LEADERBOARD_REQUEST_STATE_GET_INDEX;
-                    miCurrentCategory =
-                        mFilterToggleGroup.GetSelectable(KI_FILTER_CATEGORY)->mItemText.GetHighlightedIndex();
-                }
-                else if (liFilter == KI_FILTER_INDEX)
-                {
-                    meLeaderboardRequestState = E_LEADERBOARD_REQUEST_STATE_GET_VARIATIONS;
-                    miCurrentIndex =
-                        mFilterToggleGroup.GetSelectable(KI_FILTER_INDEX)->mItemText.GetHighlightedIndex();
-                }
-                else if (static_cast<u32>(liFilter) < static_cast<u32>(KI_NUM_FILTERS))
-                {
-                    // A new road: wait a moment before asking for its table.
-                    mfCurrentTableWaitTime = KF_DELAY_TO_REQUEST_TABLE;
-                    mTable.SetupScoreboard(0);
-                    if (!mbCurrentlyLoading)
-                    {
-                        mbCurrentlyLoading = true;
-                        mLoadingIcon.SetState("loading");
-                    }
-                    ShowTableEmpty(false);
-                    miCurrentVariation =
-                        mFilterToggleGroup.GetSelectable(liFilter)->mItemText.GetHighlightedIndex();
-                }
-                else
-                {
-                    // The console streams the filter index after this text.
-                    CGS_FAIL("Invalid filter selected : ");
-                }
-
-                // A changed filter forgets the challenge target.
-                mCurrentTargetScorePlayerName.Clear();
-                mbWaitingForTargetScoreResponse = false;
-                break;
-            }
-
             case E_GAMEINPUTACTIONS_GUI_SELECT:
                 // Into the table, when it has rows.
                 if (mTable.GetRowsUsed() > 0)
@@ -1722,6 +1655,104 @@ namespace BrnGui
 
             case E_GAMEINPUTACTIONS_GUI_OPTION1:
                 PageUp(false);
+                break;
+
+            case E_GAMEINPUTACTIONS_GUI_UP:
+                if (mFilterToggleGroup.HighlightPrevious(false))
+                    TriggerSound(leAction);
+                miCurrentFilterHighlighted = mFilterToggleGroup.GetHighlightedIndex();
+                break;
+
+            case E_GAMEINPUTACTIONS_GUI_DOWN:
+                if (mFilterToggleGroup.HighlightNext(false))
+                    TriggerSound(leAction);
+                miCurrentFilterHighlighted = mFilterToggleGroup.GetHighlightedIndex();
+                break;
+
+            case E_GAMEINPUTACTIONS_GUI_LEFT:
+                if (mFilterToggleGroup.HighlightPreviousItem())
+                {
+                    TriggerSound(leAction);
+                    switch (mFilterToggleGroup.GetHighlightedIndex())
+                    {
+                        case KI_FILTER_CATEGORY:
+                            meLeaderboardRequestState = E_LEADERBOARD_REQUEST_STATE_GET_INDEX;
+                            miCurrentCategory =
+                                mFilterToggleGroup.GetSelectable(mFilterToggleGroup.GetHighlightedIndex())->mItemText.GetHighlightedIndex();
+                            break;
+
+                        case KI_FILTER_INDEX:
+                            meLeaderboardRequestState = E_LEADERBOARD_REQUEST_STATE_GET_VARIATIONS;
+                            miCurrentIndex =
+                                mFilterToggleGroup.GetSelectable(mFilterToggleGroup.GetHighlightedIndex())->mItemText.GetHighlightedIndex();
+                            break;
+
+                        case KI_FILTER_VARIATION:
+                            // A new road: wait a moment before asking for its table.
+                            mfCurrentTableWaitTime = KF_DELAY_TO_REQUEST_TABLE;
+                            mTable.SetupScoreboard(0);
+                            if (mbCurrentlyLoading != true)
+                            {
+                                mbCurrentlyLoading = true;
+                                mLoadingIcon.SetState("loading");
+                            }
+                            ShowTableEmpty(false);
+                            miCurrentVariation =
+                                mFilterToggleGroup.GetSelectable(mFilterToggleGroup.GetHighlightedIndex())->mItemText.GetHighlightedIndex();
+                            break;
+
+                        default:
+                            CGS_FAIL_STREAM_AT("Invalid filter selected : " << mFilterToggleGroup.GetHighlightedIndex() << "\n", CGS_ARTIST_FILE, 980);
+                            break;
+                    }
+
+                    // A changed filter forgets the challenge target.
+                    mbWaitingForTargetScoreResponse = false;
+                    mCurrentTargetScorePlayerName.Clear();
+                }
+                break;
+
+            case E_GAMEINPUTACTIONS_GUI_RIGHT:
+                if (mFilterToggleGroup.HighlightNextItem())
+                {
+                    TriggerSound(leAction);
+                    switch (mFilterToggleGroup.GetHighlightedIndex())
+                    {
+                        case KI_FILTER_CATEGORY:
+                            meLeaderboardRequestState = E_LEADERBOARD_REQUEST_STATE_GET_INDEX;
+                            miCurrentCategory =
+                                mFilterToggleGroup.GetSelectable(mFilterToggleGroup.GetHighlightedIndex())->mItemText.GetHighlightedIndex();
+                            break;
+
+                        case KI_FILTER_INDEX:
+                            meLeaderboardRequestState = E_LEADERBOARD_REQUEST_STATE_GET_VARIATIONS;
+                            miCurrentIndex =
+                                mFilterToggleGroup.GetSelectable(mFilterToggleGroup.GetHighlightedIndex())->mItemText.GetHighlightedIndex();
+                            break;
+
+                        case KI_FILTER_VARIATION:
+                            // A new road: wait a moment before asking for its table.
+                            mfCurrentTableWaitTime = KF_DELAY_TO_REQUEST_TABLE;
+                            mTable.SetupScoreboard(0);
+                            if (mbCurrentlyLoading != true)
+                            {
+                                mbCurrentlyLoading = true;
+                                mLoadingIcon.SetState("loading");
+                            }
+                            ShowTableEmpty(false);
+                            miCurrentVariation =
+                                mFilterToggleGroup.GetSelectable(mFilterToggleGroup.GetHighlightedIndex())->mItemText.GetHighlightedIndex();
+                            break;
+
+                        default:
+                            CGS_FAIL_STREAM_AT("Invalid filter selected : " << mFilterToggleGroup.GetHighlightedIndex() << "\n", CGS_ARTIST_FILE, 1028);
+                            break;
+                    }
+
+                    // A changed filter forgets the challenge target.
+                    mbWaitingForTargetScoreResponse = false;
+                    mCurrentTargetScorePlayerName.Clear();
+                }
                 break;
 
             default:

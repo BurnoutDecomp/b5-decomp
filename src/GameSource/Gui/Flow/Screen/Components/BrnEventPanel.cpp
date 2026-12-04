@@ -242,7 +242,6 @@ namespace BrnGui
         }
 
         char lacScratch[KI_SCRATCH_LEN];
-        char lacCarId[KI_SCRATCH_LEN];
 
         CgsCore::SPrintf(lacScratch, KI_SCRATCH_LEN, KAC_EVENT_NAME_KEY_FORMAT, luEventId);
         lacScratch[KI_SCRATCH_LEN - 1] = 0;
@@ -266,14 +265,35 @@ namespace BrnGui
         switch (static_cast<RaceEventData::EModeType>(lpEventData->GetMode()))
         {
         case RaceEventData::E_MODE_RACE:
-        case RaceEventData::E_MODE_SURVIVOR:
         {
-            // Both "get from A to B" modes show the END LANDMARK's lower-case name as the goal.
+            // The "get from A to B" mode shows the END LANDMARK's lower-case name as the goal.
             maTextfields[E_TEXTFIELD_GOAL_TITLE].SetLocalisedText(KAC_GOAL_END, CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
 
             const BrnProgression::CheckpointData* const lpEndCheckpoint =
                 lpEventData->GetCheckpointData(lpEventData->GetCheckpointCount() - 1);
-            CGS_ASSERT_AT(lpEndCheckpoint != 0, "lpEndCheckpoint", CGS_ARTIST_FILE, 229);   // cpp:229 (race) / cpp:251 (survivor)
+            CGS_ASSERT_AT(lpEndCheckpoint != 0, "lpEndCheckpoint", CGS_ARTIST_FILE, 229);   // cpp:229
+
+            GuiEventUpdateSatNav::SatNavIconInfo lLandmarkInfo;
+            lpGuiCache->GetLandmarkInfoFromID(lpEndCheckpoint->GetLandmarkId(), &lLandmarkInfo);
+
+            CgsCore::SPrintf(lacScratch, KI_SCRATCH_LEN, KAC_LANDMARK_KEY_FORMAT,
+                             lLandmarkInfo.GetCgsId());
+            lacScratch[KI_SCRATCH_LEN - 1] = 0;
+            maTextfields[E_TEXTFIELD_GOAL_TEXT].SetLocalisedText(lacScratch, CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
+
+            maTextfields[E_TEXTFIELD_ADDITIONAL_TITLE].ClearText();
+            maTextfields[E_TEXTFIELD_ADDITIONAL_BODY].ClearText();
+            break;
+        }
+
+        case RaceEventData::E_MODE_SURVIVOR:
+        {
+            // The "get from A to B" mode shows the END LANDMARK's lower-case name as the goal.
+            maTextfields[E_TEXTFIELD_GOAL_TITLE].SetLocalisedText(KAC_GOAL_END, CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
+
+            const BrnProgression::CheckpointData* const lpEndCheckpoint =
+                lpEventData->GetCheckpointData(lpEventData->GetCheckpointCount() - 1);
+            CGS_ASSERT_AT(lpEndCheckpoint != 0, "lpEndCheckpoint", CGS_ARTIST_FILE, 251);   // cpp:251
 
             GuiEventUpdateSatNav::SatNavIconInfo lLandmarkInfo;
             lpGuiCache->GetLandmarkInfoFromID(lpEndCheckpoint->GetLandmarkId(), &lLandmarkInfo);
@@ -370,19 +390,19 @@ namespace BrnGui
                 lacScratch, CgsLanguage::LanguageManager::E_FORMAT_MINUTES_SECONDS);
 
             // The car the burning route must be driven in (`ld r3, 0x10(event)`).
-            CgsIDConvertToString(lpEventData->GetSpecialEventCarId(), lacCarId);
-            lacCarId[KI_SCRATCH_LEN - 1] = 0;
-            CgsCore::SPrintf(lacScratch, KI_SCRATCH_LEN, "CAR_%s", lacCarId);
+            char lacCarName[13];   // DWARF cpp:335
+            CgsIDConvertToString(lpEventData->GetSpecialEventCarId(), lacCarName);
+            lacCarName[12] = 0;
+            CgsCore::SPrintf(lacScratch, KI_SCRATCH_LEN, "CAR_%s", lacCarName);
             lacScratch[KI_SCRATCH_LEN - 1] = 0;
             mCarIcon.SetState(lacScratch);
             break;
         }
 
         default:
-            // X360 streamed "Invalid mode type in panel (" + mode + ") for event with id " + id
-            // + "\n" into the assert message buffer; collapsed to one CGS_ASSERT keeping the
-            // leading rodata literal (the tree-wide convention for the streamed asserts).
-            CGS_FAIL("Invalid mode type in panel (");   // cpp:373
+            // Streamed (ARTIST 0x82431344): the mode, ") for event with id ", the event id, "\n".
+            CGS_FAIL_STREAM_AT("Invalid mode type in panel (" << static_cast<RaceEventData::EModeType>(lpEventData->GetMode())
+                               << ") for event with id " << luEventId << "\n", CGS_ARTIST_FILE, 373);
             break;
         }
 

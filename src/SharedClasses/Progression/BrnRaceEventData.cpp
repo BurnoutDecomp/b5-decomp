@@ -74,16 +74,6 @@ f32 RaceEventData::GetRankTime(u32 luRank) const
 // name-correction banner in BrnRaceEventData.h (DWARF mu8Mode/mu8OnlineMode + GetMode/GetOnlineMode,
 // corroborated by tools/assets/bundles/progression_transcode.py's EVENT_MODE = 0xEC and its
 // "EModeType tops out at 5" bundle check). The renderer only indexes an icon table with the mode.
-u8 RaceEventData::GetMode() const
-{
-    return mu8Mode;
-}
-
-u8 RaceEventData::GetOnlineMode() const
-{
-    return mu8OnlineMode;
-}
-
 // Legacy-name aliases so the mounted sat-nav renderer keeps linking; new code calls GetMode /
 // GetOnlineMode.
 u8 RaceEventData::GetEventTypeByte() const

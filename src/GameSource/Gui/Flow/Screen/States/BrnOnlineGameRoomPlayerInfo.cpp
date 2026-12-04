@@ -2095,8 +2095,7 @@ namespace BrnGui
 // shape the sibling BrnOnlineGameRoomPlayerInfo_wH_05.cpp and BrnCarSelectMain_wG_02.cpp
 // use. HideMenusAndReturnToHUD's default-case assert is the streamed form (a stack
 // CgsDev::StrStream over CgsDev::Assert::gpcMessageBuffer, "Substate " << meSubState <<
-// " should not be leaving the menus.\n"); per project policy it is lowered to CGS_ASSERT
-// with the static text and the streamed value is the switch scrutinee itself.
+// " should not be leaving the menus.\n"), written as CGS_FAIL_STREAM_AT.
 //
 // The five out-queue posts at the tail of HideMenusAndReturnToHUD are written as typed
 // records, NOT as the console's baked immediates: every payload-size / payload-offset
@@ -3176,10 +3175,8 @@ namespace BrnGui
             break;
 
         default:
-            // cpp:3167. The X360 streams "Unknown security value of " << meSecurity
-            // << "\n" into CgsDev::Assert::gpcMessageBuffer before FireAssert; modelled
-            // through CGS_ASSERT per this tree's assert-machinery convention (the live
-            // value is not re-streamed). No ids are written on this path.
+            // cpp:3167. Streamed: "Unknown security value of " << meSecurity << "\n" into
+            // CgsDev::Assert::gpcMessageBuffer before FireAssert. No ids are written on this path.
             CGS_FAIL_STREAM_AT("Unknown security value of " << mpGuiCache->GetOnlineGameModeOptions()->meSecurity << "\n", CGS_ARTIST_FILE, 3167);
             break;
         }

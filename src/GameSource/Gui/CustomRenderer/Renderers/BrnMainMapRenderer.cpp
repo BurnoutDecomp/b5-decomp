@@ -281,7 +281,7 @@ bool MainMapRenderer::Prepare(CgsGui::GuiEventQueueSmall* lpEventQueue,
 
     default:
         // The console streams " unknown prepare stage in MainMapRenderer " through
-        // StrStream/gpcMessageBuffer; lowered to the static message (console line 130).
+        // StrStream/gpcMessageBuffer (console line 130).
         CGS_FAIL_STREAM_AT(" unknown prepare stage in MainMapRenderer ", CGS_ARTIST_FILE, 130);
         return false;
     }

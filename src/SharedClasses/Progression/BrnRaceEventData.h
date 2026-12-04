@@ -383,8 +383,10 @@ struct RaceEventData
     // Returned by accessor so consumers stay off raw +0xEC/+0xED/+0x10 casts.
     // [H3b] bodies in BrnRaceEventData.cpp now (the sat-nav renderer links against the
     // mode pair); the backing bytes are carved at their proven offsets below.
-    u8    GetMode() const;
-    u8    GetOnlineMode() const;
+    // GetMode / GetOnlineMode are header-inline (DWARF h:355 / h:358; ARTIST has no out-of-line copy
+    // and inlines the byte read, e.g. EventPanel::SetEventData 0x82431364).
+    u8    GetMode() const       { return mu8Mode; }
+    u8    GetOnlineMode() const { return mu8OnlineMode; }
     u64   GetEventInstanceId() const;
 
     // THIN ALIASES, kept only so the already-mounted sat-nav renderer keeps compiling and linking

@@ -1354,9 +1354,7 @@ namespace BrnGui
         bool mbIsCurrentTarget;   // +0x2C  FLAG consumer-named (the producer compares the
                                   //         highlighted gamertag against the current target)
         u8   maPad[3];            // +0x2D..0x2F
-        GuiEventScoreboardRequestEvScoreTarget()
-            : miScore(0), miCategory(0), miIndex(0), miVariation(0), mbIsCurrentTarget(false)
-        { mPlayerName.macName[0] = 0; maPad[0] = maPad[1] = maPad[2] = 0; }
+        // No constructor (DWARF declares none): the one producer assigns every field.
     };
     // X360 instantiation @0x82493D38: record { 16, 120, 12, name[16] }, ch40, 28 bytes
     // (GameBridgeGUIToX case 120 memcpy's 16 -- the old maPayload[4] under-copied).
