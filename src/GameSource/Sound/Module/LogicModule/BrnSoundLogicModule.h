@@ -238,7 +238,7 @@ private:
     // three StreamingState instances as sound message 16.
     void ProcessStreamFreedQueue(
         const CgsSound::Playback::Module::Io::OutputBuffer::FreedBuffersArray& arFreedIds);
-    void ProcessCarDataLoadingQueue(const Io::AudioCarLoadedDataQueue& arEvents);
+    void ProcessCarDataLoadingQueue(s32 luiPlayerCarIndex, const Io::AudioCarLoadedDataQueue* lpAudioCarLoadedDataQueue);
     void ProcessGameActionQueue(
         EActiveRaceCarIndex aePlayerCarIndex,
         const Io::RootInputBuffer::GameActionQueue& arEvents);

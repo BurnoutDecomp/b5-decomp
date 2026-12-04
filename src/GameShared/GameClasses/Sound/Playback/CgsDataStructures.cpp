@@ -35,15 +35,6 @@ IEntityFixer::IEntityFixer()
     spHead = this;
 }
 
-IEntityFixer::~IEntityFixer()
-{
-    const IEntityFixer** lppFixer = &spHead;
-    while (*lppFixer != 0 && *lppFixer != this)
-        lppFixer = &const_cast<IEntityFixer*>(*lppFixer)->mpNext;
-    if (*lppFixer == this)
-        *lppFixer = mpNext;
-}
-
 // CgsDataStructures.cpp:40-48. The concrete fixer instances are deliberately
 // process-lifetime objects; their base constructors populate spHead.
 namespace
@@ -83,20 +74,15 @@ const Name ContentSpec::SK_TYPE_NAME("~ContentSpec~");
 // match is on the interned hash word (Name::GetValue).
 const IEntityFixer* IEntityFixer::GetFixer(Name aName)
 {
-    const IEntityFixer* lpFixer = spHead;                   // r31 <- dword_82FFB9DC
-    if (lpFixer == 0)                                       // cmplwi r31,0 ; beq
-        return 0;                                           // li r3,0
-
-    while (true)
+    // spHead is dword_82FFB9DC; each fixer's type Name comes through vtable slot 0 into a stack local and is matched on its
+    // interned hash word (`cmplw *a1, v4`); the next fixer is `lwz r31, 4(r31)` (mpNext).
+    for (const IEntityFixer* lpFixer = spHead; lpFixer != 0; lpFixer = lpFixer->mpNext)
     {
-        const Name lTypeName = lpFixer->DoGetTypeName();    // (**v2)(&v4, v2)
-        if (aName.GetValue() == lTypeName.GetValue())       // cmplw *a1, v4 ; beq
-            return lpFixer;                                 // mr r3, r31
-
-        lpFixer = lpFixer->mpNext;                          // lwz r31, 4(r31)
-        if (lpFixer == 0)                                   // cmplwi r31,0 ; bne loop
-            return 0;                                       // li r3,0
+        const Name lTypeName = lpFixer->DoGetTypeName();
+        if (aName.GetValue() == lTypeName.GetValue())
+            return lpFixer;
     }
+    return 0;
 }
 
 // ============================================================================

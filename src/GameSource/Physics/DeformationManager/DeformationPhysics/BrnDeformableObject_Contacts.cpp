@@ -93,7 +93,7 @@ namespace Deformation
     // are .data filled at init, not because they have no value). ⚠️ The zero threshold was NOT inert:
     // abs(normal.y) >= 0 is true for every contact, so the restitution branch was taken always --
     // and then returned 0 restitution. A 0.5 threshold is the usual "is this surface floor-like".
-    static const f32     KF_WORLD_RESTITUTION_NORMAL_Y_THRESHOLD = 0.5f;   // unk_82FB7FF0 @82C5D3E0 <- flt_82001DA0
+    static const VecFloat KVF_WORLD_RESTITUTION_NORMAL_Y_THRESHOLD(0.5f);   // unk_82FB7FF0 @82C5D3E0 <- flt_82001DA0
     static const VecFloat KVF_WORLD_RESTITUTION_VALUE(1.10000002f);  // unk_82FB8260 @82C5D3B4 <- flt_82004A1C
 
     // The global "spy world-contact mode" selector byte the two Do*WorldContactGeneration methods
@@ -226,19 +226,14 @@ namespace Deformation
         // arm fire in windows the console excludes. (BrnDeformableObject.cpp's two car-car sites
         // still spell the +0x14 name; they are NOT changed here because their own dispatch offsets
         // have not been read out of the image -- do that before touching them.)
-        const Vehicle::RaceCarPhysics* lpRaceCarPhysics = AsRaceCarPhysics();
-        const bool lbPredicate = (lpRaceCarPhysics != 0) &&
-                                 lpRaceCarPhysics->IsPlayerVehicleInShowtime();
-
-        if (!lbPredicate)
-            return VecFloat(__vspltisw(0));
-
-        // ARTIST 0x825E0CD4..0x825E0CFC: clear the sign bit, compare and select
-        // the restitution for ordered >=; unordered values select zero as well.
-        const __vector4 sign = __vslw(__vspltisw(-1), __vspltisw(-1));
-        const __vector4 absY = __vandc(__vspltw(lContact.mNormal.mV, 1), sign);
-        const __vector4 ge = __vcmpgefp(absY, VecFloat(KF_WORLD_RESTITUTION_NORMAL_Y_THRESHOLD).mV);
-        return VecFloat(__vsel(__vspltisw(0), KVF_WORLD_RESTITUTION_VALUE.mV, ge));
+        // DWARF BrnDeformableObject.cpp (GetVehicleWorldRestitution): VehicleRigidBody::GetVehiclePhysics, Abs<VectorAxisY>,
+        // GetVecFloat_Zero, CompLessThan, Select. ARTIST 0x825E0C90 dispatches the slot-+0x10 virtual straight on the body's
+        // VehiclePhysics (no downcast, no null test); 0x825E0CD4..0x825E0CFC is Select(CompLessThan(Abs(normal.Y()), threshold),
+        // value, zero): vandc against the sign mask, vcmpgefp + vnot, vsel.
+        if (!mVehicleBody.GetVehiclePhysics()->IsPlayerVehicleInShowtime())
+            return vpu::GetVecFloat_Zero();
+        return vpu::Select(vpu::CompLessThan(vpu::Abs(lContact.mNormal.Y()), KVF_WORLD_RESTITUTION_NORMAL_Y_THRESHOLD),
+                           vpu::GetVecFloat_Zero(), KVF_WORLD_RESTITUTION_VALUE);
     }
 
     // =================================================================================================
@@ -272,23 +267,14 @@ namespace Deformation
         const bool lbVehicleWheelsAllHaveTraction =
             mVehicleBody.GetVehiclePhysics()->GetAllWheelsHaveTraction();
 
-        // The bare deformation-sensor count (asm: *(mpDeformationSpec + 1618)). == GetNumSensors() - 4.
-        // FLAG: the frozen header declares GetNumSensors() non-const, so it is reached through a const_cast
-        // here (this is a pure read in the asm); drop the cast if GetNumSensors() is later made const.
-        const s32 liNumSensors = const_cast<DeformableObject*>(this)->GetNumSensors() - 4;
-        if (liNumSensors <= 0)
-            return;
-
-        const DeformationSensor* lpSensor = &maDeformationSensors[0];
-        s32 liIndex = 0;
-        do
+        // DWARF BrnDeformableObject.cpp:4115..:4117: `lbVehicleWheelsAllHaveTraction`, then a `liSensor` loop. ARTIST 0x82609FB8..0x8260A004
+        // re-reads the spec pointer and its sensor count byte (the streamed spec's GetNumDeformationSensors, h:171) after every
+        // call, so the bound is that accessor, not a cached local.
+        for (s32 liSensor = 0; liSensor < mpDeformationSpec->GetNumDeformationSensors(); ++liSensor)
         {
-            lpSensor->AddContactsToPenetrationSolver(lpSolver, lpDefObjBase, liWorldObjectIndex,
-                                                     liObjectIndex, lbVehicleWheelsAllHaveTraction);
-            ++liIndex;
-            ++lpSensor;
+            maDeformationSensors[liSensor].AddContactsToPenetrationSolver(lpSolver, lpDefObjBase, liWorldObjectIndex,
+                                                                          liObjectIndex, lbVehicleWheelsAllHaveTraction);
         }
-        while (liIndex < liNumSensors);
     }
 
     // =================================================================================================

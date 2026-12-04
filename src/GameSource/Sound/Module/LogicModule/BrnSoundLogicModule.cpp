@@ -785,27 +785,31 @@ void SoundLogicModule::ProcessStreamFreedQueue(
     }
 }
 
+// DWARF (BrnSoundUnity CU, BrnSoundLogicModule.cpp:1694): ProcessCarDataLoadingQueue(int32_t luiPlayerCarIndex, const
+// AudioCarLoadedDataQueue* lpAudioCarLoadedDataQueue), a `uint8_t liCount` loop that re-reads the queue length each pass
+// (ARTIST 0x826B0364..0x826B0374: addi, lwz 8(queue), clrlwi 24, cmpw). The player index is unused by the body; Update
+// passes it in r4 (0x82702C98).
 void SoundLogicModule::ProcessCarDataLoadingQueue(
-    const Io::AudioCarLoadedDataQueue& arEvents)
+    s32 luiPlayerCarIndex, const Io::AudioCarLoadedDataQueue* lpAudioCarLoadedDataQueue)
 {
     using BrnWorld::RaceCarEntityModuleIO::AudioCarDataLoadedEvent;
-    for (s32 liEvent = 0; liEvent < arEvents.GetLength(); ++liEvent)
+    for (u8 liCount = 0; liCount < lpAudioCarLoadedDataQueue->GetLength(); ++liCount)
     {
-        const AudioCarDataLoadedEvent& lrEvent = arEvents.GetEvent(liEvent);
-        CGS_ASSERT_AT(lrEvent.meMessageType == AudioCarDataLoadedEvent::E_REQUEST_LOAD_DATA ||
-                   lrEvent.meMessageType == AudioCarDataLoadedEvent::E_REQUEST_UNLOAD_DATA,
+        const AudioCarDataLoadedEvent& lAudioCarDataLoadedEvent = lpAudioCarLoadedDataQueue->GetEvent(liCount);
+        CGS_ASSERT_AT(lAudioCarDataLoadedEvent.meMessageType == AudioCarDataLoadedEvent::E_REQUEST_LOAD_DATA ||
+                   lAudioCarDataLoadedEvent.meMessageType == AudioCarDataLoadedEvent::E_REQUEST_UNLOAD_DATA,
                    "lAudioCarDataLoadedEvent.GetMessageType() == AudioCarDataLoadedEvent::E_REQUEST_LOAD_DATA || lAudioCarDataLoadedEvent.GetMessageType() == AudioCarDataLoadedEvent::E_REQUEST_UNLOAD_DATA", CGS_ARTIST_BRNSOUNDLOGICMODULE_FILE, 1808);
-        // [DIAG] NOT IN THE X360 BINARY -- BRN_ENGINE_DIAG car-audio request witness.
-        if (lrEvent.meMessageType == AudioCarDataLoadedEvent::E_REQUEST_LOAD_DATA)
+        switch (lAudioCarDataLoadedEvent.meMessageType)
         {
+        case AudioCarDataLoadedEvent::E_REQUEST_LOAD_DATA:
             BrnSound::Vehicles::VehicleStateManager::AddEntry(
-                lrEvent.mAssetID, lrEvent.mpVehicleListEntry,
-                lrEvent.miActiveRaceCarIndex, lrEvent.mbIsPlayer);
-        }
-        else if (lrEvent.meMessageType == AudioCarDataLoadedEvent::E_REQUEST_UNLOAD_DATA)
-        {
+                lAudioCarDataLoadedEvent.mAssetID, lAudioCarDataLoadedEvent.mpVehicleListEntry,
+                lAudioCarDataLoadedEvent.miActiveRaceCarIndex, lAudioCarDataLoadedEvent.mbIsPlayer);
+            break;
+        case AudioCarDataLoadedEvent::E_REQUEST_UNLOAD_DATA:
             BrnSound::Vehicles::VehicleStateManager::RemoveEntry(
-                lrEvent.mAssetID, lrEvent.miActiveRaceCarIndex);
+                lAudioCarDataLoadedEvent.mAssetID, lAudioCarDataLoadedEvent.miActiveRaceCarIndex);
+            break;
         }
     }
 }
@@ -1352,7 +1356,7 @@ void SoundLogicModule::Update(f32 af32GameDt, f32 af32SimDt,
     UpdateFrameInformation(af32SimDt, lpInput, aeUpdateSet, lePlayerCarIndex);
     const Io::RootInputBuffer* lpReadInput = lpInput;
     ProcessGameActionQueue(lePlayerCarIndex, lpReadInput->GetGameActionQueue());
-    ProcessCarDataLoadingQueue(*lpInput->GetAudioCarDataLoadedQueueForRead());
+    ProcessCarDataLoadingQueue(lePlayerCarIndex, lpInput->GetAudioCarDataLoadedQueueForRead());
     ProcessGameEventQueue(lePlayerCarIndex, lpReadInput->GetGameEventQueue());
     const Io::RootInputBuffer::GuiEventQueue* lpGuiQueue = lpInput->GetGuiEventQueue();
     ProcessGuiEvents(reinterpret_cast<const CgsModule::VariableEventQueue<18432, 16>*>(

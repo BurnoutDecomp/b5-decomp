@@ -65,7 +65,8 @@ public:
     // check; the real push-onto-spHead ctor is DEFERRED to the CgsDataStructures
     // TU. Declared protected-style intent but kept public for the placeholder.
     IEntityFixer();
-    virtual ~IEntityFixer();
+    // No destructor: DWARF lists none for IEntityFixer, and ARTIST's GetFixer calls DoGetTypeName through vtable slot 0
+    // (0x826809E4 `lwz r11, 0(r11)`), which a leading virtual destructor would move to slot 1.
 
     // CgsDataStructures.h:310. Walk the static spHead list and return the first
     // registered fixer whose type Name equals aName, or null. STATIC member (the
