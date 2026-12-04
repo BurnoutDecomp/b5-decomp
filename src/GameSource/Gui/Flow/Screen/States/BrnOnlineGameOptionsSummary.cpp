@@ -710,52 +710,9 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT(lpEvent != 0,
     "Invalid event sent to OnlineGameOptionsSummary::HandleControllerInputCreateGame", CGS_ARTIST_FILE, 365);
 
-        const GuiEventNetworkGameParams* lpParams =
-            mpGuiCache->GetOnlineGameModeOptions();
-
         const ControllerButtonPayload* lpInput = static_cast<const ControllerButtonPayload*>(lpEvent);
         switch (lpInput->miButtonId)
         {
-        case E_GAMEINPUTACTIONS_GUI_UP:
-            if (mMenuOptions.HighlightPrevious())
-            {
-                PostMenuAudio(mpStateInterface, "MenuToggleDefault");
-            }
-            break;
-
-        case E_GAMEINPUTACTIONS_GUI_DOWN:
-            if (mMenuOptions.HighlightNext())
-            {
-                PostMenuAudio(mpStateInterface, "MenuToggleDefault");
-            }
-            break;
-
-        case E_GAMEINPUTACTIONS_GUI_LEFT:
-            if (miCurrentRound > 0)
-            {
-                if (lpParams->meGameMode == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE)
-                {
-                    miCurrentRound = miCurrentRound - 2;
-                }
-                else
-                {
-                    miCurrentRound = miCurrentRound - 1;
-                }
-                mRouteInfoDisplay.SetInfo(miCurrentRound, lpParams);
-            }
-            break;
-
-        case E_GAMEINPUTACTIONS_GUI_RIGHT:
-        {
-            const s32 liStep =
-                (lpParams->meGameMode == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE) ? 2 : 1;
-            if (miCurrentRound < lpParams->miNumRounds - liStep)
-            {
-                miCurrentRound = miCurrentRound + liStep;
-                mRouteInfoDisplay.SetInfo(miCurrentRound, lpParams);
-            }
-            break;
-        }
 
         case E_GAMEINPUTACTIONS_GUI_SELECT:
             if (mMenuOptions.GetHighlightedIndex() == 0)
@@ -766,12 +723,75 @@ namespace BrnGui
             {
                 ShowSaveScreen();
             }
-            PostMenuAudio(mpStateInterface, "Accept");
+            {
+                GuiAudioTriggerEvent lAudioTrigger;   // DWARF local (one per site)
+                lAudioTrigger.Construct(KI_AUDIO_ACTION_MENU_CUE, KPC_EMPTY_STRING, "Accept", KPC_EMPTY_STRING);
+                mpStateInterface->OutputGuiEvent(lAudioTrigger);   // {100, 457, 12} + 100 on channel 40
+            }
             break;
 
         case E_GAMEINPUTACTIONS_GUI_CANCEL:
             SendStateEvent("GO_BACK");
-            PostMenuAudio(mpStateInterface, "GO_BACK");
+            {
+                GuiAudioTriggerEvent lAudioTrigger;   // DWARF local (one per site)
+                lAudioTrigger.Construct(KI_AUDIO_ACTION_MENU_CUE, KPC_EMPTY_STRING, "GO_BACK", KPC_EMPTY_STRING);
+                mpStateInterface->OutputGuiEvent(lAudioTrigger);   // {100, 457, 12} + 100 on channel 40
+            }
+            break;
+
+        case E_GAMEINPUTACTIONS_GUI_LEFT:
+            if (miCurrentRound > 0)
+            {
+                const GuiEventNetworkGameParams* lpGameOptions =   // DWARF local cpp:402
+                    mpGuiCache->GetOnlineGameModeOptions();
+                if (lpGameOptions->meGameMode == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE)
+                {
+                    miCurrentRound = miCurrentRound - 2;
+                }
+                else
+                {
+                    miCurrentRound = miCurrentRound - 1;
+                }
+                mRouteInfoDisplay.SetInfo(miCurrentRound, lpGameOptions);
+            }
+            break;
+
+        case E_GAMEINPUTACTIONS_GUI_RIGHT:
+        {
+            const GuiEventNetworkGameParams* lpGameOptions =   // DWARF local cpp:422
+                mpGuiCache->GetOnlineGameModeOptions();
+            s32 liOffset = 1;   // DWARF local cpp:423
+            if (lpGameOptions->meGameMode == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE)
+            {
+                liOffset = 2;
+            }
+            if (miCurrentRound < lpGameOptions->miNumRounds - liOffset)
+            {
+                miCurrentRound = miCurrentRound + liOffset;
+                mRouteInfoDisplay.SetInfo(miCurrentRound, lpGameOptions);
+            }
+            break;
+        }
+        case E_GAMEINPUTACTIONS_GUI_UP:
+            if (mMenuOptions.HighlightPrevious())
+            {
+                {
+                    GuiAudioTriggerEvent lAudioTrigger;   // DWARF local (one per site)
+                    lAudioTrigger.Construct(KI_AUDIO_ACTION_MENU_CUE, KPC_EMPTY_STRING, "MenuToggleDefault", KPC_EMPTY_STRING);
+                    mpStateInterface->OutputGuiEvent(lAudioTrigger);   // {100, 457, 12} + 100 on channel 40
+                }
+            }
+            break;
+
+        case E_GAMEINPUTACTIONS_GUI_DOWN:
+            if (mMenuOptions.HighlightNext())
+            {
+                {
+                    GuiAudioTriggerEvent lAudioTrigger;   // DWARF local (one per site)
+                    lAudioTrigger.Construct(KI_AUDIO_ACTION_MENU_CUE, KPC_EMPTY_STRING, "MenuToggleDefault", KPC_EMPTY_STRING);
+                    mpStateInterface->OutputGuiEvent(lAudioTrigger);   // {100, 457, 12} + 100 on channel 40
+                }
+            }
             break;
 
         default:
@@ -812,12 +832,20 @@ namespace BrnGui
                 mpStateInterface->OutputGuiEvent(lAutosaveRequest);
                 ShowGameOptionsScreen();
             }
-            PostMenuAudio(mpStateInterface, "Accept");
+            {
+                GuiAudioTriggerEvent lAudioTrigger;   // DWARF local (one per site)
+                lAudioTrigger.Construct(KI_AUDIO_ACTION_MENU_CUE, KPC_EMPTY_STRING, "Accept", KPC_EMPTY_STRING);
+                mpStateInterface->OutputGuiEvent(lAudioTrigger);   // {100, 457, 12} + 100 on channel 40
+            }
             break;
 
         case E_GAMEINPUTACTIONS_GUI_CANCEL:
             ShowGameOptionsScreen();
-            PostMenuAudio(mpStateInterface, "GO_BACK");
+            {
+                GuiAudioTriggerEvent lAudioTrigger;   // DWARF local (one per site)
+                lAudioTrigger.Construct(KI_AUDIO_ACTION_MENU_CUE, KPC_EMPTY_STRING, "GO_BACK", KPC_EMPTY_STRING);
+                mpStateInterface->OutputGuiEvent(lAudioTrigger);   // {100, 457, 12} + 100 on channel 40
+            }
             break;
 
         case E_GAMEINPUTACTIONS_GUI_UP:
@@ -837,7 +865,11 @@ namespace BrnGui
                 lpProfile->GetCreatedOnlineGameOptions(liSlot, mpGuiCache, &lSavedParams);
                 mRouteInfoDisplay.SetInfo(miCurrentRound, &lSavedParams);
 
-                PostMenuAudio(mpStateInterface, "MenuToggleDefault");
+                {
+                    GuiAudioTriggerEvent lAudioTrigger;   // DWARF local (one per site)
+                    lAudioTrigger.Construct(KI_AUDIO_ACTION_MENU_CUE, KPC_EMPTY_STRING, "MenuToggleDefault", KPC_EMPTY_STRING);
+                    mpStateInterface->OutputGuiEvent(lAudioTrigger);   // {100, 457, 12} + 100 on channel 40
+                }
             }
             else if (miStartSaveItem > 0)
             {
@@ -903,7 +935,11 @@ namespace BrnGui
                     mRouteInfoDisplay.SetInfo(miCurrentRound, &lSavedParams);
                 }
 
-                PostMenuAudio(mpStateInterface, "MenuToggleDefault");
+                {
+                    GuiAudioTriggerEvent lAudioTrigger;   // DWARF local (one per site)
+                    lAudioTrigger.Construct(KI_AUDIO_ACTION_MENU_CUE, KPC_EMPTY_STRING, "MenuToggleDefault", KPC_EMPTY_STRING);
+                    mpStateInterface->OutputGuiEvent(lAudioTrigger);   // {100, 457, 12} + 100 on channel 40
+                }
             }
             else
             {

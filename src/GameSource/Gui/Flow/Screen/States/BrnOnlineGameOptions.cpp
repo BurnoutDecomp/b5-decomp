@@ -2039,6 +2039,99 @@ namespace BrnGui
 
         switch (leAction)
         {
+
+        // ---- accept the page ----------------------------------------------------------
+        case KI_ACTION_GUI_SELECT:
+            StoreCreateGameOptions();
+
+            // Publish the edited options back into the cache's mirror and move on.
+            memcpy(mpGuiCache->GetOnlineGameModeOptions(),
+                   &mGameOptions,
+                   sizeof(mGameOptions));   // size 0x1E0 == the whole cache mirror
+
+            TriggerSound(leAction);
+            SendStateEvent("ADVANCE");
+            break;
+
+        // ---- back out of the page ------------------------------------------------------
+        case KI_ACTION_GUI_CANCEL:
+            {
+                if (mpGuiCache->mbOnlineStartPending)   // GuiCache +0x4B53
+                {
+                    // This screen armed the online start: lift the network suspension it
+                    // put in place, then back out on the quiet path.
+                    CgsGui::GuiEventNetworkSuspension lSuspensionEvent;
+                    lSuspensionEvent.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
+                    mpStateInterface->OutputGuiEvent(lSuspensionEvent);   // record size 16
+
+                    mpGuiCache->mbOnlineStartPending = false;
+                    SendStateEvent("GO_BACK_EASY");
+                }
+                else
+                {
+                    SendStateEvent("GO_BACK");
+                }
+
+                TriggerSound(leAction);
+            }
+            break;
+
+        // ---- open the saved / recent options page --------------------------------------
+        case KI_ACTION_GUI_OPTION0:
+            {
+                // Only worth opening when the profile actually holds a saved or a received
+                // set of options.
+                OptionsDataProfile* lpProfile = mpGuiCache->GetMenuOptionsData();
+                if (lpProfile->GetNumCreatedOnlineGameOptions() > 0 ||
+                    lpProfile->GetNumReceivedOnlineGameOptions() > 0)
+                {
+                    ShowLoadScreen();
+                }
+            }
+            break;
+
+        // ---- previous value on the highlighted row ------------------------------------
+        case KI_ACTION_GUI_LEFT:
+            if (mCreateGameToggles.HighlightPreviousItem())
+            {
+                // Changing the GAME MODE row rebuilds the whole option set below it.
+                // See the banner: the console SIGN-extends the s8 highlight, so a
+                // -1 highlight does match a -1 game-mode row.
+                const s32 liHighlightedRow = mCreateGameToggles.miHighlightedIndex;
+                const s32 liGameModeRow = mCreateGameToggles.GetIndexFromId(
+                    static_cast<u64>(static_cast<u32>(CreateMatchOptions::E_OPTION_GAME_MODE)));
+
+                if (liHighlightedRow == liGameModeRow)
+                {
+                    StoreGameMode();
+                    ResetGameOptions();
+                    HighlightCreateGameOptions();
+                    RequestPresetEvents();
+                }
+
+                TriggerSound(leAction);
+            }
+            break;
+
+        // ---- next value on the highlighted row ----------------------------------------
+        case KI_ACTION_GUI_RIGHT:
+            if (mCreateGameToggles.HighlightNextItem())
+            {
+                const s32 liHighlightedRow = mCreateGameToggles.miHighlightedIndex;
+                const s32 liGameModeRow = mCreateGameToggles.GetIndexFromId(
+                    static_cast<u64>(static_cast<u32>(CreateMatchOptions::E_OPTION_GAME_MODE)));
+
+                if (liHighlightedRow == liGameModeRow)
+                {
+                    StoreGameMode();
+                    ResetGameOptions();
+                    HighlightCreateGameOptions();
+                    RequestPresetEvents();
+                }
+
+                TriggerSound(leAction);
+            }
+            break;
         // ---- scroll the five-row option window UP -------------------------------------
         case KI_ACTION_GUI_UP:
             {
@@ -2174,102 +2267,6 @@ namespace BrnGui
                     }
 
                     TriggerSound(leAction);
-                }
-            }
-            break;
-
-        // ---- previous value on the highlighted row ------------------------------------
-        case KI_ACTION_GUI_LEFT:
-            if (mCreateGameToggles.HighlightPreviousItem())
-            {
-                // Changing the GAME MODE row rebuilds the whole option set below it.
-                // See the banner: the console SIGN-extends the s8 highlight, so a
-                // -1 highlight does match a -1 game-mode row.
-                const s32 liHighlightedRow = mCreateGameToggles.miHighlightedIndex;
-                const s32 liGameModeRow = mCreateGameToggles.GetIndexFromId(
-                    static_cast<u64>(static_cast<u32>(CreateMatchOptions::E_OPTION_GAME_MODE)));
-
-                if (liHighlightedRow == liGameModeRow)
-                {
-                    StoreGameMode();
-                    ResetGameOptions();
-                    HighlightCreateGameOptions();
-                    RequestPresetEvents();
-                }
-
-                TriggerSound(leAction);
-            }
-            break;
-
-        // ---- next value on the highlighted row ----------------------------------------
-        case KI_ACTION_GUI_RIGHT:
-            if (mCreateGameToggles.HighlightNextItem())
-            {
-                const s32 liHighlightedRow = mCreateGameToggles.miHighlightedIndex;
-                const s32 liGameModeRow = mCreateGameToggles.GetIndexFromId(
-                    static_cast<u64>(static_cast<u32>(CreateMatchOptions::E_OPTION_GAME_MODE)));
-
-                if (liHighlightedRow == liGameModeRow)
-                {
-                    StoreGameMode();
-                    ResetGameOptions();
-                    HighlightCreateGameOptions();
-                    RequestPresetEvents();
-                }
-
-                TriggerSound(leAction);
-            }
-            break;
-
-        // ---- accept the page ----------------------------------------------------------
-        case KI_ACTION_GUI_SELECT:
-            StoreCreateGameOptions();
-
-            // Publish the edited options back into the cache's mirror and move on.
-            memcpy(mpGuiCache->GetOnlineGameModeOptions(),
-                   &mGameOptions,
-                   sizeof(mGameOptions));   // size 0x1E0 == the whole cache mirror
-
-            TriggerSound(leAction);
-            SendStateEvent("ADVANCE");
-            break;
-
-        // ---- back out of the page ------------------------------------------------------
-        case KI_ACTION_GUI_CANCEL:
-            {
-                const char* lpacStateEvent;
-
-                if (mpGuiCache->mbOnlineStartPending)   // GuiCache +0x4B53
-                {
-                    // This screen armed the online start: lift the network suspension it
-                    // put in place, then back out on the quiet path.
-                    CgsGui::GuiEventNetworkSuspension lNetworkSuspension;
-                    lNetworkSuspension.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
-                    mpStateInterface->OutputGuiEvent(lNetworkSuspension);   // record size 16
-
-                    mpGuiCache->mbOnlineStartPending = false;
-                    lpacStateEvent = "GO_BACK_EASY";
-                }
-                else
-                {
-                    lpacStateEvent = "GO_BACK";
-                }
-
-                SendStateEvent(lpacStateEvent);
-                TriggerSound(leAction);
-            }
-            break;
-
-        // ---- open the saved / recent options page --------------------------------------
-        case KI_ACTION_GUI_OPTION0:
-            {
-                // Only worth opening when the profile actually holds a saved or a received
-                // set of options.
-                OptionsDataProfile* lpProfile = mpGuiCache->GetMenuOptionsData();
-                if (lpProfile->GetNumCreatedOnlineGameOptions() > 0 ||
-                    lpProfile->GetNumReceivedOnlineGameOptions() > 0)
-                {
-                    ShowLoadScreen();
                 }
             }
             break;

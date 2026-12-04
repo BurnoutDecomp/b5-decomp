@@ -14,6 +14,7 @@
 // The base derivation (CgsGui::State), the member names and order and the virtual set are
 // the original declaration's; member placement is the console's.
 namespace CgsModule { struct Event; }
+namespace CgsGui { class GuiEventControllerInputPressed; }
 
 namespace BrnGui
 {
@@ -50,9 +51,9 @@ namespace BrnGui
         // The in-queue hands the handlers the header-stripped payload, so the controller
         // and gui-cache handlers take the bare event (declared over GuiEventControllerInputPressed /
         // GuiEventCache); the search-results record is headerless, so it keeps its type.
-        void HandleControllerInput(const CgsModule::Event* lpEvent);
-        void HandleControllerInputNoGames(const CgsModule::Event* lpEvent);
-        void HandleControllerInputNoGamesInGame(const CgsModule::Event* lpEvent);
+        void HandleControllerInput(const CgsGui::GuiEventControllerInputPressed* lpControllerEvent);
+        void HandleControllerInputNoGames(const CgsGui::GuiEventControllerInputPressed* lpControllerEvent);
+        void HandleControllerInputNoGamesInGame(const CgsGui::GuiEventControllerInputPressed* lpControllerEvent);
         void HandleSearchResultsEvent(const GuiEventNetworkCustomMatchResults* lpSearchResults);
         void HandleGuiCacheEvent(const CgsModule::Event* lpEvent);
         void CheckForCompletedLoads();

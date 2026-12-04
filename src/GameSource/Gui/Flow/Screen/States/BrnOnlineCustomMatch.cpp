@@ -399,24 +399,6 @@ namespace BrnGui
 
         switch (lpInput->miButtonId)
         {
-        // ---- move between the two parameter rows --------------------------------------
-        case KI_ACTION_GUI_UP:
-            mSearchParms.HighlightPrevious(false);
-            break;
-
-        case KI_ACTION_GUI_DOWN:
-            mSearchParms.HighlightNext(false);
-            break;
-
-        // ---- change the highlighted row's value ---------------------------------------
-        case KI_ACTION_GUI_LEFT:
-            mSearchParms.HighlightPreviousItem();
-            break;
-
-        case KI_ACTION_GUI_RIGHT:
-            mSearchParms.HighlightNextItem();
-            break;
-
         // ---- fire the search ----------------------------------------------------------
         case KI_ACTION_GUI_SELECT:
             {
@@ -476,6 +458,24 @@ namespace BrnGui
             {
                 SendStateEvent("GO_BACK");
             }
+            break;
+
+        // ---- change the highlighted row's value ---------------------------------------
+        case KI_ACTION_GUI_LEFT:
+            mSearchParms.HighlightPreviousItem();
+            break;
+
+        case KI_ACTION_GUI_RIGHT:
+            mSearchParms.HighlightNextItem();
+            break;
+
+        // ---- move between the two parameter rows --------------------------------------
+        case KI_ACTION_GUI_UP:
+            mSearchParms.HighlightPrevious(false);
+            break;
+
+        case KI_ACTION_GUI_DOWN:
+            mSearchParms.HighlightNext(false);
             break;
 
         default:
@@ -1121,14 +1121,6 @@ namespace BrnGui
 
         switch (lpInput->miButtonId)
         {
-        case KI_ACTION_GUI_UP:
-            mMessageButtons.HighlightPrevious();   // virtual slot +0x38
-            break;
-
-        case KI_ACTION_GUI_DOWN:
-            mMessageButtons.HighlightNext();       // virtual slot +0x34
-            break;
-
         // ---- accept the highlighted answer ----------------------------------------------
         // MEASURED: the non-affirmative answer branches INTO the cancel arm PAST its
         // mbOnlineMatchUnranked gate -- 0x82497970 `bne loc_8249798C`, and loc_8249798C is
@@ -1185,6 +1177,14 @@ namespace BrnGui
             }
             break;
 
+        case KI_ACTION_GUI_UP:
+            mMessageButtons.HighlightPrevious();   // virtual slot +0x38
+            break;
+
+        case KI_ACTION_GUI_DOWN:
+            mMessageButtons.HighlightNext();       // virtual slot +0x34
+            break;
+
         default:
             break;
         }
@@ -1232,14 +1232,6 @@ namespace BrnGui
 
         switch (lpInput->miButtonId)
         {
-        case KI_ACTION_GUI_UP:
-            mMessageButtons.HighlightPrevious();   // virtual slot +0x38
-            break;
-
-        case KI_ACTION_GUI_DOWN:
-            mMessageButtons.HighlightNext();       // virtual slot +0x34
-            break;
-
         // ---- accept ---------------------------------------------------------------------
         // The assert is non-fatal and there is no branch around the tail: whatever the
         // highlighted index is, the handler falls into the leave path (0x82497B78 follows
@@ -1296,6 +1288,14 @@ namespace BrnGui
             }
             break;
 
+        case KI_ACTION_GUI_UP:
+            mMessageButtons.HighlightPrevious();   // virtual slot +0x38
+            break;
+
+        case KI_ACTION_GUI_DOWN:
+            mMessageButtons.HighlightNext();       // virtual slot +0x34
+            break;
+
         default:
             break;
         }
@@ -1335,20 +1335,8 @@ namespace BrnGui
         // screens carry for CgsGui::GuiEventControllerInput*.
         // ---- out-queue wire records ----------------------------------------------------
 
-        // OutputGuiEvent<BrnGui::GuiEventNetworkCustomMatchJoin> (instantiation @0x82493C48):
-        // the record is { 4, 255, 12 } + the game id, channel 40, 16 bytes. The homed payload
-        // type (BrnGuiDemangledEventTypes.h:347) carries the four bytes as an opaque
-        // `maData[4]` with no field names, so the wire names the word it actually publishes.
-        struct GuiEventNetworkCustomMatchJoinWire : public CgsGui::GuiEvent<255>
-        {
-            s32 miGameId;   // payload +0x00 == mSearchResults.maiFoundGameIndex[<row>]
-
-            explicit GuiEventNetworkCustomMatchJoinWire(s32 liGameId)
-                : miGameId(liGameId)
-            {
-            }
-            GuiEventNetworkCustomMatchJoinWire() {}
-        };
+        // (The join record is BrnGui::GuiEventNetworkCustomMatchJoin, OutputGuiEvent
+        // instantiation @0x82493C48: { 4, 255, 12 } + the game index, channel 40, 16 bytes.)
 
         // OutputGuiEvent<BrnGui::GuiOverlayRequest> (instantiation @0x82436BE0): the record is
         // { 288, 184, 16, <pad>, the 288-byte request }, channel 40, 304 bytes -- the same
@@ -1388,42 +1376,6 @@ namespace BrnGui
 
         switch (lpInput->miButtonId)
         {
-        // ---- move up / scroll the window up --------------------------------------------
-        // The highlight only moves when it is NOT already parked on the window's top row;
-        // once it is, an earlier result (if there is one) is scrolled into view instead and
-        // BOTH window edges step back together.
-        //   0x82497798  lbz r11, 0x44BD(r31)   ; mTable.miHighlightedIndex, tested == 0
-        //   0x824977AC  lbz + extsb miFirstRow ; then `cmpwi 0` + `ble` -> SIGNED > 0 test
-        case KI_ACTION_GUI_UP:
-            if (mTable.miHighlightedIndex == 0 && miFirstRow > 0)
-            {
-                --miFirstRow;
-                --miLastRow;
-                FillInTable();
-            }
-            else
-            {
-                mTable.HighlightPrevious();   // virtual slot +0x38, no arguments
-            }
-            break;
-
-        // ---- move down / scroll the window down ----------------------------------------
-        //   0x82497804  lbz r11, 0x44BD(r31)   ; tested == 4 (the bottom window slot)
-        //   0x82497824  lbz + extsb miLastRow  ; `cmpw` + `bge` vs the s32 result count
-        case KI_ACTION_GUI_DOWN:
-            if (mTable.miHighlightedIndex == KI_LAST_VISIBLE_TABLE_ROW &&
-                miLastRow < mSearchResults.miNumGames)
-            {
-                ++miLastRow;
-                ++miFirstRow;
-                FillInTable();
-            }
-            else
-            {
-                mTable.HighlightNext();   // virtual slot +0x34, no arguments
-            }
-            break;
-
         // ---- join the highlighted game --------------------------------------------------
         // The window's first row plus the in-window highlight index give the result slot;
         // both are s8 and the X360 sign-extends both (`extsb`) before adding.
@@ -1431,7 +1383,11 @@ namespace BrnGui
             {
                 const s32 liSelectedGame = miFirstRow + mTable.miHighlightedIndex;
 
-                GuiEventNetworkCustomMatchJoinWire lJoin(mSearchResults.maiFoundGameIndex[liSelectedGame]);
+                // The DWARF payload is {GuiEvent<253>, int32_t miGameIndex}; the homed type is the
+                // four opaque bytes (BrnGuiDemangledEventTypes.h), so the index is stored into them.
+                BrnGui::GuiEventNetworkCustomMatchJoin lJoin;
+                const s32 liGameIndex = mSearchResults.maiFoundGameIndex[liSelectedGame];
+                std::memcpy(lJoin.maData, &liGameIndex, sizeof(s32));
                 mpStateInterface->OutputGuiEvent(lJoin);                      // X360 record size 16
 
                 // Raise the "entering game" overlay over the top of the list.
@@ -1478,6 +1434,42 @@ namespace BrnGui
                 mpStateInterface->OutputGuiEvent(lCancelSearch);                // X360 record size 16
 
                 ShowParamSelection();
+            }
+            break;
+
+        // ---- move up / scroll the window up --------------------------------------------
+        // The highlight only moves when it is NOT already parked on the window's top row;
+        // once it is, an earlier result (if there is one) is scrolled into view instead and
+        // BOTH window edges step back together.
+        //   0x82497798  lbz r11, 0x44BD(r31)   ; mTable.miHighlightedIndex, tested == 0
+        //   0x824977AC  lbz + extsb miFirstRow ; then `cmpwi 0` + `ble` -> SIGNED > 0 test
+        case KI_ACTION_GUI_UP:
+            if (mTable.miHighlightedIndex == 0 && miFirstRow > 0)
+            {
+                --miFirstRow;
+                --miLastRow;
+                FillInTable();
+            }
+            else
+            {
+                mTable.HighlightPrevious();   // virtual slot +0x38, no arguments
+            }
+            break;
+
+        // ---- move down / scroll the window down ----------------------------------------
+        //   0x82497804  lbz r11, 0x44BD(r31)   ; tested == 4 (the bottom window slot)
+        //   0x82497824  lbz + extsb miLastRow  ; `cmpw` + `bge` vs the s32 result count
+        case KI_ACTION_GUI_DOWN:
+            if (mTable.miHighlightedIndex == KI_LAST_VISIBLE_TABLE_ROW &&
+                miLastRow < mSearchResults.miNumGames)
+            {
+                ++miLastRow;
+                ++miFirstRow;
+                FillInTable();
+            }
+            else
+            {
+                mTable.HighlightNext();   // virtual slot +0x34, no arguments
             }
             break;
 

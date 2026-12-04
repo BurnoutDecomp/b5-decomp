@@ -26,6 +26,7 @@
 #include <cstddef>                                                        // offsetof (wire records)
 #include "GameShared/GameClasses/Core/CgsAssert.h"                        // CGS_ASSERT
 #include "GameShared/GameClasses/Gui/CgsGuiEvent.h"                       // CgsGui::GuiEvent<N> / GuiEventWrapper
+#include "GameShared/GameClasses/Gui/CgsGuiEventTypeDefs.h"               // GuiEventControllerInputPressed
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiStateInterface.h"  // StateInterface / GuiEventNetworkSuspension
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"          // the state in-queue / AddEvent
 #include "GameSource/Gui/BrnGuiCache.h"
@@ -206,7 +207,7 @@ namespace BrnGui
             switch (liEventId)
             {
             case KI_EVENT_CONTROLLER_INPUT:
-                HandleControllerInput(lpEvent);
+                HandleControllerInput(reinterpret_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent));
                 break;
 
             case KI_EVENT_OBSERVED_NO_ARM_14:
@@ -385,17 +386,17 @@ namespace BrnGui
     // ================================================================================
     //  HandleControllerInput -- only the two "no games found" pages take presses.
     // ================================================================================
-    void OnlineQuickMatch::HandleControllerInput(const CgsModule::Event* lpEvent)
+    void OnlineQuickMatch::HandleControllerInput(const CgsGui::GuiEventControllerInputPressed* lpControllerEvent)
     {
-        CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid event sent to OnlineQuickMatch::HandleControllerInput", CGS_ARTIST_FILE, 316);
+        CGS_ASSERT_STREAM_AT(lpControllerEvent != 0, "Invalid event sent to OnlineQuickMatch::HandleControllerInput", CGS_ARTIST_FILE, 316);
 
         if (meSubState == E_SUBSTATE_NO_GAMES_FOUND)
         {
-            HandleControllerInputNoGames(lpEvent);
+            HandleControllerInputNoGames(lpControllerEvent);
         }
         else if (meSubState == E_SUBSTATE_NO_GAMES_FOUND_IN_GAME)
         {
-            HandleControllerInputNoGamesInGame(lpEvent);
+            HandleControllerInputNoGamesInGame(lpControllerEvent);
         }
     }
 
@@ -404,22 +405,12 @@ namespace BrnGui
     //
     //  YES goes to the game options screen; NO and cancel both back out.
     // ================================================================================
-    void OnlineQuickMatch::HandleControllerInputNoGames(const CgsModule::Event* lpEvent)
+    void OnlineQuickMatch::HandleControllerInputNoGames(const CgsGui::GuiEventControllerInputPressed* lpControllerEvent)
     {
-        CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid event sent to OnlineQuickMatch::HandleControllerInputNoGames", CGS_ARTIST_FILE, 352);
+        CGS_ASSERT_STREAM_AT(lpControllerEvent != 0, "Invalid event sent to OnlineQuickMatch::HandleControllerInputNoGames", CGS_ARTIST_FILE, 352);
 
-        const ControllerButtonPayload* lpInput = reinterpret_cast<const ControllerButtonPayload*>(lpEvent);
-
-        switch (lpInput->miButtonId)
+        switch (lpControllerEvent->miButtonId)
         {
-        case KI_ACTION_GUI_UP:
-            mMessageButtons.HighlightPrevious();   // virtual slot +0x38
-            break;
-
-        case KI_ACTION_GUI_DOWN:
-            mMessageButtons.HighlightNext();       // virtual slot +0x34
-            break;
-
         case KI_ACTION_GUI_SELECT:
             if (mMessageButtons.GetHighlightedIndex() == KI_MESSAGE_BUTTON_AFFIRMATIVE)
             {
@@ -445,6 +436,14 @@ namespace BrnGui
             }
             break;
 
+        case KI_ACTION_GUI_UP:
+            mMessageButtons.HighlightPrevious();   // virtual slot +0x38
+            break;
+
+        case KI_ACTION_GUI_DOWN:
+            mMessageButtons.HighlightNext();       // virtual slot +0x34
+            break;
+
         default:
             break;
         }
@@ -456,23 +455,13 @@ namespace BrnGui
     //  Select asserts that OK is highlighted and leaves exactly the way cancel does. The
     //  assert texts are the console's own, the first one naming the custom-match screen.
     // ================================================================================
-    void OnlineQuickMatch::HandleControllerInputNoGamesInGame(const CgsModule::Event* lpEvent)
+    void OnlineQuickMatch::HandleControllerInputNoGamesInGame(const CgsGui::GuiEventControllerInputPressed* lpControllerEvent)
     {
-        CGS_ASSERT_STREAM_AT(lpEvent != 0,
+        CGS_ASSERT_STREAM_AT(lpControllerEvent != 0,
     "Invalid event sent to OnlineCustomMatch::HandleControllerInputNoGamesInGame", CGS_ARTIST_FILE, 434);
 
-        const ControllerButtonPayload* lpInput = reinterpret_cast<const ControllerButtonPayload*>(lpEvent);
-
-        switch (lpInput->miButtonId)
+        switch (lpControllerEvent->miButtonId)
         {
-        case KI_ACTION_GUI_UP:
-            mMessageButtons.HighlightPrevious();   // virtual slot +0x38
-            break;
-
-        case KI_ACTION_GUI_DOWN:
-            mMessageButtons.HighlightNext();       // virtual slot +0x34
-            break;
-
         case KI_ACTION_GUI_SELECT:
             CGS_ASSERT_AT(mMessageButtons.GetHighlightedIndex() == KI_MESSAGE_BUTTON_AFFIRMATIVE,
                        "mMessageButtons.GetHighlightedIndex() == E_OK_BUTTON_OK", CGS_ARTIST_FILE, 440);
@@ -492,6 +481,14 @@ namespace BrnGui
             {
                 SendStateEvent("GO_BACK");
             }
+            break;
+
+        case KI_ACTION_GUI_UP:
+            mMessageButtons.HighlightPrevious();   // virtual slot +0x38
+            break;
+
+        case KI_ACTION_GUI_DOWN:
+            mMessageButtons.HighlightNext();       // virtual slot +0x34
             break;
 
         default:
