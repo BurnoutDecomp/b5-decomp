@@ -43,25 +43,26 @@ public:
     static const u32 kuBitsInBitFieldMask = kuNumberOfBitsInBitField - 1;
     static const s32 KI_INVALID_BITINDEX = -1;
 
-    // DWARF CgsBitArray.h:191 / :210 / :229. Each accessor owns its index tripwire (LegacySrc
-    // CgsBitArray.h; ARTIST lines 203 / 222 / 241). ARTIST inlines all three, with those asserts,
-    // at every one of their ~730 call sites, and the image holds no out-of-line BitArray method;
-    // the XDK declines the streamed bodies under /Ob2, so they are __forceinline.
-    __forceinline const bool IsBitSet(const u32 luIndex) const
+    // DWARF CgsBitArray.h:191 / :210 / :229. Each accessor owns its index tripwire (ARTIST
+    // asserts at lines 203 / 222 / 241). ARTIST inlines all three, with those asserts, at every one
+    // of their ~730 call sites and holds no out-of-line BitArray method. They are plain `inline`
+    // members: neither DWARF, the SDK nor any API signature declares a forcing directive (DECISIONS
+    // D9 / D19), so where the XDK keeps one out of line the difference is recorded, not forced.
+    const bool IsBitSet(const u32 luIndex) const
     {
         CGS_ASSERT_STREAM_AT(luIndex < tuNumBits, "invalid index : " << luIndex << " < " << tuNumBits,
                              CGS_ARTIST_CGSBITARRAY_FILE, 203);
         return (maxBits[luIndex / kuNumberOfBitsInBitField] & ((u64)1 << (luIndex & kuBitsInBitFieldMask))) != 0;
     }
 
-    __forceinline void SetBit(const u32 luIndex)
+    void SetBit(const u32 luIndex)
     {
         CGS_ASSERT_STREAM_AT(luIndex < tuNumBits, "Index: " << luIndex << ", Number of bits: " << tuNumBits,
                              CGS_ARTIST_CGSBITARRAY_FILE, 222);
         maxBits[luIndex / kuNumberOfBitsInBitField] |= ((u64)1) << (luIndex & kuBitsInBitFieldMask);
     }
 
-    __forceinline void UnSetBit(const u32 luIndex)
+    void UnSetBit(const u32 luIndex)
     {
         CGS_ASSERT_AT(luIndex < tuNumBits, "luIndex < NUMBITS", CGS_ARTIST_CGSBITARRAY_FILE, 241);
         maxBits[luIndex / kuNumberOfBitsInBitField] &= ~(((u64)1) << (luIndex & kuBitsInBitFieldMask));
