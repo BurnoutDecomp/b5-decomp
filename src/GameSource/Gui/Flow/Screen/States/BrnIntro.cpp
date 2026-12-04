@@ -215,23 +215,6 @@ namespace BrnGui
             s32 miAction;
         };
 
-        // ---- out-queue wire record: the 16-byte GuiEvent<N> command {1, N, 12} + flag,
-        //      byte-identical to the committed BrnInGame.cpp helper. --------------------
-        template <s32 N>
-        struct GuiCommandEvent16 : public CgsGui::GuiEvent<N>
-        {
-            u8 mu8Flag;
-            GuiCommandEvent16(u8 lu8Flag = 0) : mu8Flag(lu8Flag) {}
-        };
-
-        template <s32 N>
-        void PostCommand16(CgsGui::StateInterface* lpInterface, u8 lu8Flag = 0)
-        {
-            GuiCommandEvent16<N> lEvent(lu8Flag);
-            lpInterface->OutputGuiEvent(lEvent);
-        }
-
-
         // ---- voice-over ------------------------------------------------------------
         // The X360 posts {4, 466, 12, <name hash>} on channel 40, which is exactly
         // GuiEventWrapper<BrnGui::GuiEventAudioVoiceOver, 40> (payload size 4 / type 466 /
@@ -825,7 +808,8 @@ namespace BrnGui
             {
                 mfFlybyTimer = 0.0f;
                 meIntroState = E_INTROSTATE_WAIT_FOR_FLYBY_FINISH;
-                PostCommand16<KI_COMMAND_FLYBY_START>(mpStateInterface);
+                GuiEventDirectorFlybyStart lStartFlyby;   // DWARF lStartFlyby
+                mpStateInterface->OutputGuiEvent(lStartFlyby);
             }
             break;
 
@@ -836,7 +820,8 @@ namespace BrnGui
                 mfFlybyTimer += mpGuiCache->GetTimeStep();
                 if (mfFlybyTimer >= KF_INTRO_FLYBY_DURATION)
                 {
-                    PostCommand16<KI_COMMAND_FLYBY_END>(mpStateInterface);
+                    GuiEventDirectorFlybyFinish lFinishFlyby;   // DWARF lFinishFlyby
+                    mpStateInterface->OutputGuiEvent(lFinishFlyby);
                     PostVoiceOver(mpStateInterface, KAC_VO_INTRO_SHOW_CAR);
                     SendStateEvent(mpProfile->GetIsNewProfile() ? "ADVANCE" : "GO_BACK");
                 }

@@ -3468,36 +3468,7 @@ namespace BrnGui
 
         // ---- the leave-question overlay ids (X360 rodata literals) --------------------
 
-        // ---- out-queue wire records ---------------------------------------------------
-        // 16-byte command record { 1, N, 12 } -- the payload-less GuiEvent<N> command the
-        // GUI states share (BrnInGame.cpp / BrnCarSelectMain_wG_01.cpp carry the same
-        // template). The X360 stores only the three header words and hands AddEvent a size
-        // of 16: the payload size word is 1 because the payload type is an EMPTY struct,
-        // and the X360 never writes the byte. It is modelled zeroed here.
-        template <s32 N>
-        struct GuiCommandEvent16 : public CgsGui::GuiEvent<N>
-        {
-            u8 mu8Flag;    // +0x0C (the empty payload's byte; X360 leaves it untouched)
-
-            GuiCommandEvent16() : mu8Flag(0)
-            {
-            }
-        };
-
-        template <s32 N>
-        void PostCommand16(CgsGui::StateInterface* lpStateInterface)
-        {
-            GuiCommandEvent16<N> lEvent;
-            lpStateInterface->OutputGuiEvent(lEvent);   // X360 record {1, N, 12}, size 16
-        }
-
-        // The two payload-less command ids this file posts. FLAG: neither id carries a
-        // declared event struct in the recovered DWARF slice (both payloads are empty), so
-        // the names are role-derived from the call sites -- the ids themselves are
-        // X360-attested immediates (li r11, 0x36 / li r11, 0x38 / li r11, 0x109).
-        const s32 KI_EVENT_LAUNCH_ONLINE_GAME     = 54;    // pause menu LAUNCH
         const s32 KI_EVENT_LAUNCH_QUESTION_ACCEPT = 56;    // launch question answered OK
-        const s32 KI_EVENT_CHANGE_TEAMS           = 265;   // pause menu CHANGE TEAMS
 
         // ---- the network-game-params output path --------------------------------------
         // FLAG: stand-in for the OUT-OF-LINE instantiation
@@ -3551,7 +3522,10 @@ namespace BrnGui
                                mpGuiCache->GetOnlineGameModeOptions()->meGameMode)),
                        "!GsmIO::IsOnlineFreeBurnLobby(mpGuiCache->GetOnlineGameModeOptions()->meGameMode)", CGS_ARTIST_FILE, 3987);
 
-            PostCommand16<KI_EVENT_LAUNCH_ONLINE_GAME>(mpStateInterface);
+            {
+                GuiEventNetworkStartPressed lStartPressedEvent;   // DWARF: GuiEvent<54> (the same id on the X360)
+                mpStateInterface->OutputGuiEvent(lStartPressedEvent);
+            }
             HideMenusAndReturnToHUD();
             break;
 
@@ -3562,7 +3536,8 @@ namespace BrnGui
         case KI_PAUSE_OPTION_CHANGE_TEAMS:
             if (mpGuiCache->GetOnlineGameModeOptions()->meGameMode == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE)
             {
-                PostCommand16<KI_EVENT_CHANGE_TEAMS>(mpStateInterface);
+                GuiEventNetworkChangeTeams lChangeTeamsEvent;   // DWARF: GuiEvent<263> (PS3 id)
+                mpStateInterface->OutputGuiEvent(lChangeTeamsEvent);
             }
             break;
 

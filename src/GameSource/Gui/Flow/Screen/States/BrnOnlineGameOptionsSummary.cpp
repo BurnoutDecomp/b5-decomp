@@ -144,16 +144,6 @@ namespace BrnGui
         };
 
         // ---- out-queue wire records ------------------------------------------------------
-        // { 1, N, 12, <one byte> }, channel 40, 16 bytes: the one-byte command records. The
-        // console never writes the payload byte.
-        template <s32 TI_EVENT_ID>
-        // No data: the 1-byte record payload is the empty GuiEvent<TI_EVENT_ID> tag itself;
-        // ARTIST copies it without writing it.
-        struct GuiCommandWire16 : public CgsGui::GuiEvent<TI_EVENT_ID>
-        {
-        };
-
-
         // { 288, 184, 16, <pad>, the 288-byte request }, channel 40, 304 bytes.
         struct GuiOverlayRequestWire
         {
@@ -164,19 +154,8 @@ namespace BrnGui
             }
         };
 
-        // { 8, 188, 16, <pad>, the compressed overlay id }, channel 40, 24 bytes.
-        struct GuiOverlayWaitFinishWire
-        {
-            GuiOverlayWaitFinishRequest mRequest;   // the OutputGuiEvent payload
-
-            explicit GuiOverlayWaitFinishWire(const char* lpcOverlayName)
-            {
-                mRequest.Construct(lpcOverlayName);
-            }
-        };
-
         // The channel-40 records OutputGuiEvent's GuiEventOut<T> builds around these payloads.
-        CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiCommandWire16<175> >) == 16), "command record is 16 bytes");
+        CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiCustomEventHostEasyDriveStartEvent>) == 16), "command record is 16 bytes");
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiAutosaveRequestEvent>) == 16), "autosave record is 16 bytes");
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiAudioTriggerEvent>) == 112), "audio trigger record is 112 bytes");
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiOverlayRequest>) == 304), "overlay request record is 304 bytes");
@@ -185,15 +164,6 @@ namespace BrnGui
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiEventNetworkGameParams>) == 492), "game-params record is 492 bytes");
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiChallengeSelectedEvent>) == 32), "challenge-selected record is 32 bytes");
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiEventActivateCrashNav>) == 20), "activate-crashnav record is 20 bytes");
-
-        // Publish one payload through OutputGuiEvent (channel 40), which takes the event by
-        // non-const reference: the boxed copy is the record ARTIST builds inline.
-        template <typename TEvent>
-        void PostWire(CgsGui::StateInterface* lpStateInterface, const TEvent& lrEvent)
-        {
-            TEvent lEvent = lrEvent;
-            lpStateInterface->OutputGuiEvent(lEvent);
-        }
 
         // The menu click: the audio trigger record with the cue's label.
         void PostMenuAudio(CgsGui::StateInterface* lpStateInterface, const char* lpacLabel)
@@ -586,7 +556,8 @@ namespace BrnGui
             lActivate.muParam = 0;
             mpStateInterface->OutputGuiEvent(lActivate);
         }
-        PostWire(mpStateInterface, GuiCommandWire16<533>());
+        CgsGui::GuiEvent<533> lScreenFlowEvent;   // X360-only: no DWARF type (the console never writes the payload byte)
+        mpStateInterface->OutputGuiEvent(lScreenFlowEvent);
 
         const FreeburnChallengeManager* lpChallengeManager = mpGuiCache->GetFreeburnChallengeManager();
         if (lpChallengeManager->IsRunning())
@@ -611,9 +582,12 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT(lpInGameEvent != 0, "Invalid event sent to OnlineSelectRoute::HandleInGameEvent", CGS_ARTIST_FILE, 1028);
         CGS_ASSERT_AT(lpInGameEvent != 0, "lpInGameEvent", CGS_ARTIST_FILE, 1030);
 
-        PostWire(mpStateInterface, GuiOverlayWaitFinishWire("CNOnlEntGame").mRequest);
+        GuiOverlayWaitFinishRequest lEnterGameOverlayFinished;   // DWARF cpp:1030
+        lEnterGameOverlayFinished.Construct("CNOnlEntGame");
+        mpStateInterface->OutputGuiEvent(lEnterGameOverlayFinished);
         SendStateEvent("ADVANCE");
-        PostWire(mpStateInterface, GuiCommandWire16<175>());
+        GuiCustomEventHostEasyDriveStartEvent lStartEventNotification;   // DWARF cpp:1037 (GuiEvent<173>, the PS3 id)
+        mpStateInterface->OutputGuiEvent(lStartEventNotification);
     }
 
     // ================================================================================

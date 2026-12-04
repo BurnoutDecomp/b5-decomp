@@ -183,22 +183,6 @@ namespace BrnGui
             GuiEventNetworkPlayerImageRecord() {}
         };
 
-        // ---- the 16-byte GuiEvent<N> command record { 1, N, 12 } + one flag byte ----
-        // Byte-identical to BrnIntro.cpp's helper (SetPlayerInfo posts id 435 with it).
-        template <s32 N>
-        struct GuiCommandEvent16 : public CgsGui::GuiEvent<N>
-        {
-            u8 mu8Flag;
-            GuiCommandEvent16(u8 lu8Flag = 0) : mu8Flag(lu8Flag) {}
-        };
-
-        template <s32 N>
-        void PostCommand16(CgsGui::StateInterface* lpInterface, u8 lu8Flag = 0)
-        {
-            GuiCommandEvent16<N> lEvent(lu8Flag);
-            lpInterface->OutputGuiEvent(lEvent);
-        }
-
         void PostPlayerTextureEvent(CgsGui::StateInterface* lpStateInterface, s32 leMode)
         {
             GuiEventNetworkOutputPlayerTextureRecord lRecord(leMode, -1);
@@ -579,7 +563,8 @@ namespace BrnGui
             if (mbElite)
             {
                 // The 16-byte { 1, 435, 12 } command record on the GUI-out channel.
-                PostCommand16<435>(mpStateInterface);
+                GuiEventStatsRequest lDataRequest;
+                mpStateInterface->OutputGuiEvent(lDataRequest);
             }
             else if (liPointsToNextRank <= 1)
             {

@@ -250,30 +250,10 @@ namespace BrnGui
         // by UpdatePermanent, which the owning Update() runs alongside this pump.
         const s32 KI_EVENT_CONTROLLER_PRESSED = 6;
 
-        // The two page commands the leaderboard back end listens for. FLAG: named for what
-        // this screen does with them -- the producer-side names are not in the recovered
-        // DWARF slice.
-        const s32 KI_EVENT_SCOREBOARD_PAGE_UP   = 114;
-        const s32 KI_EVENT_SCOREBOARD_PAGE_DOWN = 115;
-
         // A leaderboard page is this many rows, so a page step lands the highlight on the
         // far end of the page that is coming in (both pagers `cmpwi cr6, r9, 8`).
         const s8 KI_TABLE_ROWS_PER_PAGE = 8;
 
-        // ---- out-queue wire records -----------------------------------------------------
-        // The bare one-byte-payload command record { 1, N, 12, <payload byte> }, X360 record
-        // size 16 (the wH_00 template). Both pagers stack-build ONLY the three header words,
-        // so the payload byte keeps whatever the reused stack slot held -- the constructor
-        // leaves it alone rather than inventing a stored value.
-        template <s32 TI_EVENT_ID>
-        struct GuiCommandWire16 : public CgsGui::GuiEvent<TI_EVENT_ID>
-        {
-            u8 mu8Payload;   // +0x0C (not written by the X360)
-
-            GuiCommandWire16()
-            {
-            }
-        };
     }
 
     // ================================================================================
@@ -308,8 +288,8 @@ namespace BrnGui
         // to waiting for one.
         meLeaderboardRequestState = E_LEADERBOARD_REQUEST_STATE_WF_TABLE;
 
-        GuiCommandWire16<KI_EVENT_SCOREBOARD_PAGE_UP> lPageUpCommand;
-        mpStateInterface->OutputGuiEvent(lPageUpCommand);   // X360 record size 16
+        GuiEventScoreboardRequestPageUpEvent lPageUpEvent;   // DWARF cpp:1486
+        mpStateInterface->OutputGuiEvent(lPageUpEvent);      // X360 record size 16
     }
 
     // ================================================================================
@@ -341,8 +321,8 @@ namespace BrnGui
 
         meLeaderboardRequestState = E_LEADERBOARD_REQUEST_STATE_WF_TABLE;
 
-        GuiCommandWire16<KI_EVENT_SCOREBOARD_PAGE_DOWN> lPageDownCommand;
-        mpStateInterface->OutputGuiEvent(lPageDownCommand);   // X360 record size 16
+        GuiEventScoreboardRequestPageDownEvent lPageDownEvent;   // DWARF cpp:1519
+        mpStateInterface->OutputGuiEvent(lPageDownEvent);        // X360 record size 16
     }
 
     // ================================================================================
@@ -864,10 +844,6 @@ namespace BrnGui
         const s32 KI_EVENT_SCOREBOARD_TARGET_SCORE_RESPONSE = 122;
         const s32 KI_EVENT_SCOREBOARD_DLD_CHALLENGEABLE     = 123;
 
-        // ---- out-queue id --------------------------------------------------------------
-        // The "send me the leaderboard category list" command (X360 `li r11, 0x6E`).
-        const s32 KI_EVENT_SCOREBOARD_REQUEST_CATEGORIES = 110;
-
         // ---- telemetry -----------------------------------------------------------------
         // The telemetry record this screen raises when it asks for a table (X360 `li r11, 0x2B`).
         // FLAG: consumer-named -- the telemetry-type enum's home is not recovered.
@@ -957,8 +933,8 @@ namespace BrnGui
         {
             case E_LEADERBOARD_REQUEST_STATE_GET_CATEGORIES:
             {
-                GuiCommandWire16<KI_EVENT_SCOREBOARD_REQUEST_CATEGORIES> lCategoriesRequest;
-                mpStateInterface->OutputGuiEvent(lCategoriesRequest);   // X360 record size 16
+                GuiEventScoreboardRequestCategoryEvent lScoreboardRequestEvent;   // DWARF cpp:965
+                mpStateInterface->OutputGuiEvent(lScoreboardRequestEvent);        // X360 record size 16
 
                 mTable.SetupScoreboard(0);
                 // SetLoading(true) inlined, DWARF cpp:1362

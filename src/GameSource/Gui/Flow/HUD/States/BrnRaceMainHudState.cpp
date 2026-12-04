@@ -65,29 +65,6 @@ namespace BrnGui
 
         // ARTIST event-64 payload (the cache hand-off event UpdateSetupState waits on).
 
-        // 16-byte GuiEvent<N> command { 1, N, 12, flag } -- the shared state-channel
-        // record (BrnFBurnMainHudState.cpp:66 is the same helper, file-local there too).
-        template <s32 N>
-        struct GuiCommandEvent16 : public CgsGui::GuiEvent<N>
-        {
-            u8 mu8Flag;
-            explicit GuiCommandEvent16(u8 lu8Flag = 0) : mu8Flag(lu8Flag) {}
-        };
-
-        template <s32 N>
-        void PostCommand16(CgsGui::StateInterface* lpInterface, u8 lu8Flag = 0)
-        {
-            GuiCommandEvent16<N> lEvent(lu8Flag);
-            lpInterface->OutputGuiEvent(lEvent);
-        }
-
-        template <s32 N>
-        void PostViewState16(CgsGui::StateInterface* lpInterface, u8 lu8Flag = 0)
-        {
-            GuiCommandEvent16<N> lEvent(lu8Flag);
-            lpInterface->OutputViewState(lEvent);
-        }
-
         // The 12-byte id-213 show/hide PAYLOAD (GuiEventShowHideSatNav's real body:
         // meMapType / mfFadeTime / mbShow -- BrnGuiDemangledEventTypes.h:744). Both
         // UpdateSetupState arms build {E_MAPTYPE_GPS(1), 0.0f, false}: `stw r30(=1)` at
@@ -123,18 +100,6 @@ namespace BrnGui
             GuiShowHideEvent24 lEvent(lPayload);
             lpInterface->OutputViewState(lEvent);
         }
-
-        // OnLeave's 16-byte type-2 id-536 record. The X360 builds the trailing pair as two
-        // bytes in a scratch half-word and stores it with one `sth` (@0x82479AC0..0x82479ADC:
-        // `stb r27(=0)` / `stb r29(=1)` / `lhz` / `sth r11, +0xC`), so the payload is a
-        // {0, 1} byte pair at +0x0C, not a 16-bit 256.
-        struct GuiEvent536 : public CgsGui::GuiEvent<536>
-        {
-            u8 mu8A;   // +0x0C == 0
-            u8 mu8B;   // +0x0D == 1
-            GuiEvent536() : mu8A(0), mu8B(1)
-            {}
-        };
 
         // The OutputGuiEvent<BrnGui::GuiOverlayWaitFinishRequest> wire record OnLeave
         // stack-builds inline (@0x82479894..0x824798B8): { 8, 188, 16, <pad>, CgsID },
@@ -743,11 +708,19 @@ namespace BrnGui
             }
         }
 
-        PostViewState16<214>(mpStateInterface, 0);
-        PostCommand16<94>(mpStateInterface, 0);
         {
-            GuiEvent536 lEvent;
-            mpStateInterface->OutputGuiEvent(lEvent);
+            GuiEventShowHideBoostBar lShowHideBoostBar;
+            lShowHideBoostBar.mbShow = false;
+            mpStateInterface->OutputViewState(lShowHideBoostBar);
+        }
+        GuiEventFriendListShowing lFriendListShowing;   // DWARF cpp:1732
+        lFriendListShowing.mbNowShowing = false;
+        mpStateInterface->OutputGuiEvent(lFriendListShowing);
+        {
+            GuiEventTickerClearMessages lClearTicker;   // DWARF cpp:1736
+            lClearTicker.mbForceFadeOut = false;
+            lClearTicker.mbDeleteChallengeMessages = true;
+            mpStateInterface->OutputGuiEvent(lClearTicker);
         }
 
         if (mbRoadRuleComponent)
@@ -1120,12 +1093,20 @@ namespace BrnGui
                 static_cast<BrnGameState::GameStateModuleIO::EGameModeType>(leGameModeType));
         }
 
-        PostViewState16<214>(mpStateInterface, 0);
+        {
+            GuiEventShowHideBoostBar lShowHideBoostBar;
+            lShowHideBoostBar.mbShow = false;
+            mpStateInterface->OutputViewState(lShowHideBoostBar);
+        }
         if (mbPlayerPositionTable)
         {
             mPlayerPositionTable.SetCache(mpCache);
         }
-        PostViewState16<215>(mpStateInterface, 0);
+        {
+            GuiEventShowHideAboveCar lShowHideAboveCar;
+            lShowHideAboveCar.mbShow = false;
+            mpStateInterface->OutputViewState(lShowHideAboveCar);
+        }
 
         if (mbRoadRuleComponent)
         {
@@ -1246,10 +1227,6 @@ namespace BrnGui
 // (fold: an identical definition of KI_CHANNEL_VIEW_STATE was dropped here -- this TU defines it once, above)
 
         typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
-
-// (fold: an identical definition of GuiCommandEvent16 was dropped here -- this TU defines it once, above)
-
-// (fold: an identical definition of PostCommand16 was dropped here -- this TU defines it once, above)
 
         // The 24-byte road-rule bring-up record { 8, 327, 16 } + a zeroed 8-byte tail.
         // X360 @0x82480460..0x82480490: `li r11,8 -> var_70`, `li r11,0x147 -> var_6C`,
@@ -1460,7 +1437,8 @@ namespace BrnGui
             // FLAG (console-uninitialised byte): the console writes only the three header
             // words of that record -- its flag byte at +12 is left holding whatever the frame
             // had. Sent as 0 here; the record's consumer reads the id, not the flag.
-            PostCommand16<236>(mpStateInterface, 0);
+            GuiEventStarted lEventStarted;   // DWARF cpp:2823
+            mpStateInterface->OutputGuiEvent(lEventStarted);
             lbRevealNow = true;
             lbImmediate = false;
         }
@@ -1515,7 +1493,10 @@ namespace BrnGui
         // post { 1, 433, 12 } on channel 0x28. Same console-uninitialised flag byte as the
         // 236 post above.
         if (mpCache->IsEventPreparedForModeStart() && mpCache->GetGameMode() == 4)
-            PostCommand16<433>(mpStateInterface, 0);
+        {
+            GuiEventStartPursuitEvent lPursuitIntroMessage;   // DWARF cpp:2863
+            mpStateInterface->OutputGuiEvent(lPursuitIntroMessage);
+        }
 
         if (mbFriendsList)
         {
@@ -1641,7 +1622,11 @@ namespace BrnGui
         // stunt attack / marked man / traffic attack). If A3 lands the other name instead,
         // this identifier is the single token that has to change.
         if (mbAboveCarIcons)
-            PostViewState16<215>(mpStateInterface, 1);
+            {
+                GuiEventShowHideAboveCar lShowHideAboveCar;
+                lShowHideAboveCar.mbShow = true;
+                mpStateInterface->OutputViewState(lShowHideAboveCar);
+            }
     }
 
     // =======================================================================
@@ -1753,25 +1738,15 @@ namespace BrnGui
                 // and share one post (@0x82480A88). Hex-Rays renders the pair as two
                 // differently-shaped writes into one __int64 local; the asm shows two
                 // identical `stb r26(==0) ; stb 1` pairs.
-                // ⭐ 2026-08-27 verify round: the console queues the FULL 16-byte
-                // {2,536,12}+{0,1} wire on CHANNEL 40 (`li r5, 0x28 ; li r6, 0x10`), NOT the
-                // raw 2-byte GuiEventTickerClearMessages through OutputGuiEvent (which
-                // direct-passes and would land 2 bytes on channel 536 -- a record the ticker
-                // consumer never sees, so clears would be lost and challenge lines
-                // would accumulate). TU-local wire struct per the partfile precedent
-                // (wS4's GuiTickerClearWire536 / BrnRaceMainHudState.cpp's GuiEvent536).
+                // The console queues the 16-byte {2,536,12}+{0,1} record on channel 40
+                // (`li r5, 0x28 ; li r6, 0x10`): OutputGuiEvent<GuiEventTickerClearMessages>
+                // boxing the typed event (DWARF BrnGuiEventTypeDefs.h:301/:302).
                 if (mbFreeburnChallengeTicker)                              // both gate on +0x167
                 {
-                    struct GuiTickerClearWire536 : public CgsGui::GuiEvent<536>
-                    {
-                        u8 mbForceFadeOut;            // +0x0C == 0
-                        u8 mbDeleteChallengeMessages; // +0x0D == 1
-                        GuiTickerClearWire536()
-                            : mbForceFadeOut(0), mbDeleteChallengeMessages(1)
-                        {}
-                    };
-                    GuiTickerClearWire536 lClear;
-                    mpStateInterface->OutputGuiEvent(lClear);
+                    GuiEventTickerClearMessages lClearTicker;
+                    lClearTicker.mbForceFadeOut = false;
+                    lClearTicker.mbDeleteChallengeMessages = true;
+                    mpStateInterface->OutputGuiEvent(lClearTicker);
                 }
                 break;
 
@@ -1883,10 +1858,6 @@ namespace BrnGui
         // (X360 flt_82002138, read out of the XEX image).
         const f32 KF_BLACK_BARS_THRESHOLD = 0.0099999998f;
 
-// (fold: an identical definition of GuiCommandEvent16 was dropped here -- this TU defines it once, above)
-
-// (fold: an identical definition of PostCommand16 was dropped here -- this TU defines it once, above)
-
         // 20-byte GuiEvent<465> road-rule crash-score record { 8, 465, 12, 0, f32 } -- the
         // per-frame post the road-rule tick makes (X360 @0x8248007C..0x824800B8: the payload
         // pair is stack-built as {0, mfCurrentCrashScore} and copied with one `std`).
@@ -1978,7 +1949,10 @@ namespace BrnGui
                 if (mbBurnoutSkillz && lpiPayload[1] == 38 &&
                     !mpCache->IsFriendsListOpen())
                 {
-                    PostCommand16<543>(mpStateInterface);
+                    // No DWARF local at this site (the PS3 unit has no such post); the type is the tag the id's
+                    // PS3 neighbour GuiEvent<528> names, at the +15 offset of ids 541..575.
+                    GuiNewBurnoutSkillzSelectNextCategory lSelectNextSkillzCategory;
+                    mpStateInterface->OutputGuiEvent(lSelectNextSkillzCategory);
                     GuiEventRoadRuleModeRequest lModeRequest;
                     lModeRequest.mbRoadRulesOn = false;
                     lModeRequest.meNewMode = BrnStreetData::E_SCORE_TYPE_TIME;
@@ -2000,7 +1974,8 @@ namespace BrnGui
                     if (lbChallengeLive && !mpCache->IsFriendsListOpen() &&
                         lpiPayload[1] == 38)
                     {
-                        PostCommand16<544>(mpStateInterface);
+                        GuiFreeburnChallengeTargetSelectNextCategory lSelectNextChallengeTarget;   // PS3 GuiEvent<529>, as above
+                        mpStateInterface->OutputGuiEvent(lSelectNextChallengeTarget);
                     }
                 }
                 if (lpiPayload[1] == 53)
@@ -2178,10 +2153,16 @@ namespace BrnGui
                 }
                 break;
             case 226:
-                PostViewState16<60>(mpStateInterface);
+                {
+                    GuiViewEventFontRotateDefault lEvent;
+                    mpStateInterface->OutputViewState(lEvent);
+                }
                 break;
             case 227:
-                PostViewState16<61>(mpStateInterface);
+                {
+                    GuiViewEventFontEffectRotateDefault lEvent;
+                    mpStateInterface->OutputViewState(lEvent);
+                }
                 break;
             case 234:
                 UpdateEventCountdown(lpEvent);
@@ -2271,7 +2252,11 @@ namespace BrnGui
                 {
                     mGeneralTransitionComponentApt.AddOutputAptViewState("apt_Transition", "transout", false);
                     mGeneralTransitionComponentFlapt.Run("transout");
-                    PostViewState16<214>(mpStateInterface, 0);
+                    {
+                        GuiEventShowHideBoostBar lShowHideBoostBar;
+                        lShowHideBoostBar.mbShow = false;
+                        mpStateInterface->OutputViewState(lShowHideBoostBar);
+                    }
                     lShowHide.Construct(GuiEventShowHideSatNav::E_MAPTYPE_GPS, false, 0.0f);
                     mpStateInterface->OutputViewState(lShowHide);
                     mpStateInterface->OutputInternalState(lShowHide);
@@ -2280,7 +2265,11 @@ namespace BrnGui
                 {
                     mGeneralTransitionComponentApt.AddOutputAptViewState("apt_Transition", "transin", false);
                     mGeneralTransitionComponentFlapt.Run("transin");
-                    PostViewState16<214>(mpStateInterface, 1);
+                    {
+                        GuiEventShowHideBoostBar lShowHideBoostBar;
+                        lShowHideBoostBar.mbShow = true;
+                        mpStateInterface->OutputViewState(lShowHideBoostBar);
+                    }
                     lShowHide.Construct(GuiEventShowHideSatNav::E_MAPTYPE_GPS, true, 0.0f);
                     mpStateInterface->OutputViewState(lShowHide);
                     mpStateInterface->OutputInternalState(lShowHide);
@@ -2395,22 +2384,13 @@ namespace BrnGui
                     StartFreeburnChallengeNotActiveTicker();
                 break;
             case 584:
-                // ⭐ 2026-08-27 verify round: the FULL 16-byte {2,536,12}+{0,1} wire on
-                // CHANNEL 40 (console `li r5, 0x28 ; li r6, 0x10`), not the raw 2-byte
-                // record through OutputGuiEvent (2 bytes on channel 536 = a clear the
-                // ticker consumer never sees). TU-local wire per the partfile precedent.
+                // The 16-byte {2,536,12}+{0,1} record on channel 40: OutputGuiEvent<GuiEventTickerClearMessages>.
                 if (mbFreeburnChallengeTicker)
                 {
-                    struct GuiTickerClearWire536 : public CgsGui::GuiEvent<536>
-                    {
-                        u8 mbForceFadeOut;            // +0x0C == 0
-                        u8 mbDeleteChallengeMessages; // +0x0D == 1
-                        GuiTickerClearWire536()
-                            : mbForceFadeOut(0), mbDeleteChallengeMessages(1)
-                        {}
-                    };
-                    GuiTickerClearWire536 lClear;
-                    mpStateInterface->OutputGuiEvent(lClear);
+                    GuiEventTickerClearMessages lClearTicker;
+                    lClearTicker.mbForceFadeOut = false;
+                    lClearTicker.mbDeleteChallengeMessages = true;
+                    mpStateInterface->OutputGuiEvent(lClearTicker);
                 }
                 break;
             default:
@@ -2650,8 +2630,10 @@ namespace BrnGui
 
                 PostCountdownAudio(mpStateInterface, 0);
                 RevealHud(false);
-                PostCommand16<236>(mpStateInterface);
-                PostCommand16<533>(mpStateInterface);
+                GuiEventStarted lEventStarted;   // DWARF cpp:3418
+                mpStateInterface->OutputGuiEvent(lEventStarted);
+                CgsGui::GuiEvent<533> lScreenFlowEvent;   // X360-only: no DWARF type (PS3 ids stop at 518 / 521 here)
+                mpStateInterface->OutputGuiEvent(lScreenFlowEvent);
             }
             break;
         case 4:
@@ -2755,30 +2737,6 @@ namespace BrnGui
     namespace
     {
 // (fold: an identical definition of KI_CHANNEL_GUI_OUT was dropped here -- this TU defines it once, above)
-
-        // ---- the id-536 ticker-clear wire record ------------------------------------
-        // { 2, 536, 12 } + the {0,1} byte pair, 16 bytes, channel 40. Identical shape to
-        // the sibling BrnRaceMainHudState.cpp:113 (OnLeave posts the same record); kept
-        // file-local per partfile, exactly as the GuiCommandEvent16 twins are.
-        // Both ticker bodies open with it: @0x8247AA18..0x8247AA44 (active) and
-        // @0x8247AF90..0x8247AFBC (not-active) build the pair as two `stb`s into a scratch
-        // half-word and store it with one `sth`, so the payload is a {0, 1} BYTE PAIR at
-        // +0x0C, not a 16-bit 256. Named after the DWARF's own two fields
-        // (BrnGuiEventTypeDefs.h:301/:302 GuiEventTickerClearMessages).
-        struct GuiTickerClearWire536 : public CgsGui::GuiEvent<536>
-        {
-            u8 mbForceFadeOut;            // +0x0C == 0
-            u8 mbDeleteChallengeMessages; // +0x0D == 1
-            GuiTickerClearWire536()
-                : mbForceFadeOut(0), mbDeleteChallengeMessages(1)
-            {}
-        };
-
-        void PostTickerClear536(CgsGui::StateInterface* lpInterface)
-        {
-            GuiTickerClearWire536 lEvent;
-            lpInterface->OutputGuiEvent(lEvent);
-        }
 
         // ---- the id-537 custom ticker message ---------------------------------------
         // The 0x818-byte payload + its GuiEvent<537> wire header. TU-local model of
@@ -3011,7 +2969,12 @@ namespace BrnGui
         CGS_ASSERT_AT(mbFreeburnChallengeTicker,
                    "mbFreeburnChallengeTicker == true", CGS_ARTIST_FILE, 4038);                    // cpp:4038 (lbz 0x167)
 
-        PostTickerClear536(mpStateInterface);
+        {
+            GuiEventTickerClearMessages lClearTicker;
+            lClearTicker.mbForceFadeOut = false;
+            lClearTicker.mbDeleteChallengeMessages = true;
+            mpStateInterface->OutputGuiEvent(lClearTicker);
+        }
 
         // Both asserts below belong to the INLINED accessors, not to this function:
         // "mpChallengeManager" is GuiCache::GetFreeburnChallengeManager's (BrnGuiCache.h:2390)
@@ -3132,7 +3095,12 @@ namespace BrnGui
         CGS_ASSERT_AT(mbFreeburnChallengeTicker,
                    "mbFreeburnChallengeTicker == true", CGS_ARTIST_FILE, 4138);                    // cpp:4138 (lbz 0x167)
 
-        PostTickerClear536(mpStateInterface);
+        {
+            GuiEventTickerClearMessages lClearTicker;
+            lClearTicker.mbForceFadeOut = false;
+            lClearTicker.mbDeleteChallengeMessages = true;
+            mpStateInterface->OutputGuiEvent(lClearTicker);
+        }
 
         GuiTickerCustomMessagePayload537 lMessage;
         // @0x8247AFC4..0x8247AFDC: {loop, training, allowDuplicates, isChallengeMessage} ==

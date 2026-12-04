@@ -220,11 +220,8 @@ namespace
 
     // { 1, 435, 12 } and { 1, 437, 12 } ch 40 / 16 bytes -- the two data requests the
     // screen fires the frame it gets the cache (the stats + rank-progress queries whose
-    // 436 / 438 responses UpdatePermanent and UpdateSetupLicense consume).
-    struct GuiEventStatsRequest : public CgsGui::GuiEvent<435>
-    {
-        GuiEventStatsRequest() {}
-    };
+    // 436 / 438 responses UpdatePermanent and UpdateSetupLicense consume). The stats request
+    // is BrnGuiEventTypeDefs.h's GuiEventStatsRequest.
     struct GuiEventRankProgressRequest : public CgsGui::GuiEvent<437>
     {
         GuiEventRankProgressRequest() {}

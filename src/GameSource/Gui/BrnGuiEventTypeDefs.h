@@ -1843,6 +1843,36 @@ typedef CgsGui::GuiEvent<231> GuiEventNetworkFinishRound;
 // game-room screen posts when the next EA Trax track is due. ARTIST's OnlineGameRoomPlayerInfo::Update
 // 0x824B0770 queues the record {1, 0x1CD, 0xC, <unwritten byte>}, so the X360 id is 461.
 typedef CgsGui::GuiEvent<461> GuiEventAudioTraxAdvanceTrack;
+
+// The tags and empty structs the HUD and screen states post as DWARF types: a bare GuiEvent<N> typedef (CgsGuiEvent.h
+// :6330..:8899, BrnGuiHudMessageAnalyzer.h:370) or an empty / one-member struct on GuiEvent<N> (BrnGuiEventTypeDefs.h).
+// The id in each line is the X360 one ARTIST's record carries where the state posts it; the PS3 id in the comment lands
+// on it through the offsets this tree already pins from ARTIST (+15 over PS3 541..575: GuiEventEventStateResponse 556,
+// GuiEventTickerClearMessages 536; +5 over 401..437: GuiPlayerInfoResponse 406, GuiEventStatsRequest 435; +3 at
+// GuiEventUpdateDirtyTrickCountdown 235; +2 over 122..174; -1 over 91..121: GuiEventCheckForLoadingScreen 91). Each is
+// the type of a DWARF local of the posting function (the _compile Gui unity dumps give the local's name).
+typedef CgsGui::GuiEvent<60>  GuiViewEventFontRotateDefault;               // CgsGuiEvent.h:6386 GuiEvent<60> (the same id on the X360)
+typedef CgsGui::GuiEvent<61>  GuiViewEventFontEffectRotateDefault;         // CgsGuiEvent.h:6414 GuiEvent<61>
+typedef CgsGui::GuiEvent<236> GuiEventStarted;                              // CgsGuiEvent.h:6562 GuiEvent<233>
+typedef CgsGui::GuiEvent<433> GuiEventStartPursuitEvent;                    // BrnGuiHudMessageAnalyzer.h:370 GuiEvent<428>
+typedef CgsGui::GuiEvent<543> GuiNewBurnoutSkillzSelectNextCategory;        // CgsGuiEvent.h:6330 GuiEvent<528>
+typedef CgsGui::GuiEvent<544> GuiFreeburnChallengeTargetSelectNextCategory; // CgsGuiEvent.h:6358 GuiEvent<529>
+typedef CgsGui::GuiEvent<54>  GuiEventNetworkStartPressed;                  // CgsGuiEvent.h:8283 GuiEvent<54>
+typedef CgsGui::GuiEvent<265> GuiEventNetworkChangeTeams;                   // CgsGuiEvent.h:8311 GuiEvent<263>
+typedef CgsGui::GuiEvent<175> GuiCustomEventHostEasyDriveStartEvent;        // CgsGuiEvent.h:8695 GuiEvent<173>
+typedef CgsGui::GuiEvent<110> GuiEventScoreboardRequestCategoryEvent;       // CgsGuiEvent.h:8747 GuiEvent<111>
+typedef CgsGui::GuiEvent<114> GuiEventScoreboardRequestPageUpEvent;         // CgsGuiEvent.h:8871 GuiEvent<115>
+typedef CgsGui::GuiEvent<115> GuiEventScoreboardRequestPageDownEvent;       // CgsGuiEvent.h:8899 GuiEvent<116>
+struct GuiEventBlackOverlayFadeIn  : public CgsGui::GuiEvent<589> {};       // h:6634 GuiEvent<574>
+struct GuiEventBlackOverlayFadeOut : public CgsGui::GuiEvent<590> {};       // h:6638 GuiEvent<575>
+struct GuiEventStatsRequest        : public CgsGui::GuiEvent<435> {};       // h:4936 GuiEvent<430>
+struct GuiEventDirectorNewProfileIntroStart : public CgsGui::GuiEvent<476> {};  // h:4262 GuiEvent<471>
+struct GuiEventDirectorFlybyStart  : public CgsGui::GuiEvent<477> {};       // h:4274 GuiEvent<472>
+struct GuiEventDirectorFlybyFinish : public CgsGui::GuiEvent<478> {};       // h:4286 GuiEvent<473>
+struct GuiEventEnableAutoSave      : public CgsGui::GuiEvent<553>           // h:2642 GuiEvent<538>
+{
+    bool mbAutoSaveEnabled;   // h:2644
+};
 struct GuiEventDirectorOnlineLoadingStarted  : public CgsGui::GuiEvent<479> {};
 struct GuiEventDirectorOnlineLoadingFinished : public CgsGui::GuiEvent<480> {};
 

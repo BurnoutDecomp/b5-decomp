@@ -64,28 +64,6 @@ namespace BrnGui
 
         // ARTIST event-64 payload (the per-frame cache event).
 
-        // 16-byte GuiEvent<N> command { 1, N, 12, flag } (the shared state-channel record).
-        template <s32 N>
-        struct GuiCommandEvent16 : public CgsGui::GuiEvent<N>
-        {
-            u8 mu8Flag;
-            GuiCommandEvent16(u8 lu8Flag = 0) : mu8Flag(lu8Flag) {}
-        };
-
-        template <s32 N>
-        void PostCommand16(CgsGui::StateInterface* lpInterface, u8 lu8Flag = 0)
-        {
-            GuiCommandEvent16<N> lEvent(lu8Flag);
-            lpInterface->OutputGuiEvent(lEvent);
-        }
-
-        template <s32 N>
-        void PostViewState16(CgsGui::StateInterface* lpInterface, u8 lu8Flag = 0)
-        {
-            GuiCommandEvent16<N> lEvent(lu8Flag);
-            lpInterface->OutputViewState(lEvent);
-        }
-
         // 20-byte GuiEvent<25> "set option" record { 8, 25, 12, reserved, 1.0f } (the
         // view-option record every boot/HUD state posts on entry; X360 OnEnter posts
         // reserved=1).
@@ -460,21 +438,28 @@ namespace BrnGui
             mRoadRuleComponent.EndTimers();   // [H2] X360 OnLeave @0x82480B88
         }
 
-        PostViewState16<214>(mpStateInterface, 0);
-        PostViewState16<215>(mpStateInterface, 0);
-        PostCommand16<94>(mpStateInterface, 0);
+        {
+            GuiEventShowHideBoostBar lShowHideBoostBar;
+            lShowHideBoostBar.mbShow = false;
+            mpStateInterface->OutputViewState(lShowHideBoostBar);
+        }
+        {
+            GuiEventShowHideAboveCar lShowHideAboveCar;
+            lShowHideAboveCar.mbShow = false;
+            mpStateInterface->OutputViewState(lShowHideAboveCar);
+        }
+        GuiEventFriendListShowing lFriendListShowing;   // DWARF cpp:1195
+        lFriendListShowing.mbNowShowing = false;
+        mpStateInterface->OutputGuiEvent(lFriendListShowing);
 
         // { 2, 536, 12 } + the GuiEventTickerClearMessages byte pair (DWARF
         // BrnGuiEventTypeDefs.h:301/302) { 0, 1 }: ARTIST OnLeave @0x82480E20..0x82480E3C
         // `stb 0` / `stb 1` into a scratch half-word, then one `sth` at wrapper +0xC.
         {
-            struct GuiEvent536 : public CgsGui::GuiEvent<536>
-            {
-                bool mbForceFadeOut;
-                bool mbDeleteChallengeMessages;
-                GuiEvent536() : mbForceFadeOut(false), mbDeleteChallengeMessages(true) {}
-            } lEvent;
-            mpStateInterface->OutputGuiEvent(lEvent);
+            GuiEventTickerClearMessages lClearTicker;   // DWARF cpp:1200
+            lClearTicker.mbForceFadeOut = false;
+            lClearTicker.mbDeleteChallengeMessages = true;
+            mpStateInterface->OutputGuiEvent(lClearTicker);
         }
 
         // { 12, 204, 12, 5, 6, ... } -- the 24-byte id-204 record with the 5/6 pair.
@@ -608,7 +593,8 @@ namespace BrnGui
         else
             DisableSatNavEventsFilter();
 
-        PostCommand16<555>(mpStateInterface, 0);
+        GuiEventEventStateRequest lRequestEventStates;   // DWARF cpp:1389
+        mpStateInterface->OutputGuiEvent(lRequestEventStates);
 
         if (mbHudMessages)
         {
@@ -733,13 +719,21 @@ namespace BrnGui
             // transition play (the movie starts on its invisible frame).
             mGeneralTransitionComponentApt.AddOutputAptViewState("apt_Transition", "visible", false);
             mGeneralTransitionComponentFlapt.Run("visible");
-            PostViewState16<214>(mpStateInterface, 1);
+            {
+                GuiEventShowHideBoostBar lShowHideBoostBar;
+                lShowHideBoostBar.mbShow = true;
+                mpStateInterface->OutputViewState(lShowHideBoostBar);
+            }
         }
         else
         {
             mGeneralTransitionComponentApt.AddOutputAptViewState("apt_Transition", "invisible", false);
             mGeneralTransitionComponentFlapt.Run("invisible");
-            PostViewState16<214>(mpStateInterface, 0);
+            {
+                GuiEventShowHideBoostBar lShowHideBoostBar;
+                lShowHideBoostBar.mbShow = false;
+                mpStateInterface->OutputViewState(lShowHideBoostBar);
+            }
             PostShowHide24(mpStateInterface, 1, 0.0f, 0);      // {12,213,flag0}
             PostShowHideInternal24(mpStateInterface, 1, 0.0f, 0);
         }
@@ -907,7 +901,11 @@ namespace BrnGui
                     {
                         mGeneralTransitionComponentApt.AddOutputAptViewState("apt_Transition", "invisible", false);
                         mGeneralTransitionComponentFlapt.Run("invisible");
-                        PostViewState16<214>(mpStateInterface, 0);
+                        {
+                            GuiEventShowHideBoostBar lShowHideBoostBar;
+                            lShowHideBoostBar.mbShow = false;
+                            mpStateInterface->OutputViewState(lShowHideBoostBar);
+                        }
                         PostShowHide24(mpStateInterface, 1, 0.0f, 0);
                         PostShowHideInternal24(mpStateInterface, 1, 0.0f, 0);
                         if (mbSatNav)   // [H3b] the X360 LABEL_46 mirror
@@ -924,7 +922,11 @@ namespace BrnGui
                     {
                         mGeneralTransitionComponentApt.AddOutputAptViewState("apt_Transition", "visible", false);
                         mGeneralTransitionComponentFlapt.Run("visible");
-                        PostViewState16<214>(mpStateInterface, 1);
+                        {
+                            GuiEventShowHideBoostBar lShowHideBoostBar;
+                            lShowHideBoostBar.mbShow = true;
+                            mpStateInterface->OutputViewState(lShowHideBoostBar);
+                        }
                         PostShowHide24(mpStateInterface, 1, 0.0f, 1);
                         PostShowHideInternal24(mpStateInterface, 1, 0.0f, 1);
                         if (mbSatNav)   // [H3b] the X360 LABEL_46 mirror
@@ -962,10 +964,16 @@ namespace BrnGui
                 }
                 break;
             case 226:
-                PostViewState16<60>(mpStateInterface, 0);
+                {
+                    GuiViewEventFontRotateDefault lEvent;
+                    mpStateInterface->OutputViewState(lEvent);
+                }
                 break;
             case 227:
-                PostViewState16<61>(mpStateInterface, 0);
+                {
+                    GuiViewEventFontEffectRotateDefault lEvent;
+                    mpStateInterface->OutputViewState(lEvent);
+                }
                 break;
             case 311:
                 if (mbJunctionInfo)
@@ -1123,13 +1131,21 @@ namespace BrnGui
                 {
                     mGeneralTransitionComponentApt.AddOutputAptViewState("apt_Transition", "transin", false);
                     mGeneralTransitionComponentFlapt.Run("transin");
-                    PostViewState16<214>(mpStateInterface, 1);
+                    {
+                        GuiEventShowHideBoostBar lShowHideBoostBar;
+                        lShowHideBoostBar.mbShow = true;
+                        mpStateInterface->OutputViewState(lShowHideBoostBar);
+                    }
                 }
                 else
                 {
                     mGeneralTransitionComponentApt.AddOutputAptViewState("apt_Transition", "transout", false);
                     mGeneralTransitionComponentFlapt.Run("transout");
-                    PostViewState16<214>(mpStateInterface, 0);
+                    {
+                        GuiEventShowHideBoostBar lShowHideBoostBar;
+                        lShowHideBoostBar.mbShow = false;
+                        mpStateInterface->OutputViewState(lShowHideBoostBar);
+                    }
                 }
                 PostShowHide24(mpStateInterface, 1, 0.0f,
                                static_cast<u8>(lpiPayload[0] == 1));

@@ -1331,7 +1331,12 @@ namespace BrnGui
     {
         s32 miIndex;   // payload +0x00
     };
-    struct GuiEventSetPlayer0ControllerPort { u8 maData[4]; s32 GetEventType() const { return 143; } };  // id 143 size 4
+    // DWARF BrnGuiEventTypeDefs.h:817 `struct GuiEventSetPlayer0ControllerPort : public GuiEvent<141>` (PS3 id) with h:819
+    // `uint32_t miPort`; id 143 on the X360 (ARTIST OutputGuiEvent<> 0x82476D88, size 4).
+    struct GuiEventSetPlayer0ControllerPort : public CgsGui::GuiEvent<143>
+    {
+        u32 miPort;
+    };
     struct GuiEventVoipSettings : public CgsGui::GuiEvent<474>
     {
         s32 miVoipVolume;

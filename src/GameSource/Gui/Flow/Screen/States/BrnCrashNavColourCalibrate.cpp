@@ -74,12 +74,6 @@ namespace BrnGui
         // BrnCrashNavOptions.h:79. CrashNavOptions posts it with payload byte 0; the X360
         // posts it here with payload byte 1 (`li r11, 1 ; stb r11, var_24`).
         const s32 KI_EVENT_COMMIT_SETTINGS = 356;
-        // 0x229 -- SaveSettings' trailing record, posted right after the two profile
-        // writes. FLAG: no recovered NAME. It is absent from BrnGuiDemangledEventTypes.h
-        // (so no AddGuiOutEvent<T> instantiation carries it) and no committed TU produces
-        // or consumes it; the role is read off this one producer -- "the profile changed,
-        // save it". Reproduced as the exact wire record, not renamed.
-        const s32 KI_EVENT_SAVE_PROFILE_REQUEST = 553;
         // The wire id the inlined OutputGuiEvent<BrnGui::GuiAudioTriggerEvent> stamps
         // (X360 `li r11, 0x1C9`), as opposed to the payload type's own GuiEvent<201>.
         // Same file-local wire view BrnOnlineGameOptions_wI_02.cpp / BrnCarSelectLivery.cpp
@@ -148,25 +142,6 @@ namespace BrnGui
         };
 
         // ---- out-queue wire records ------------------------------------------------
-        // { 1, N, 12, <one payload byte> } -- 16 bytes on channel 40. The shared
-        // channel-command record (BrnScreenLoading.cpp's GuiCommandEvent16, same shape).
-        // NOTE the console leaves the payload byte UNWRITTEN for 514/515 (payload size 1,
-        // no `stb`); zeroed here rather than shipping stack garbage on the wire -- the
-        // same call BrnCarSelectUnlock.cpp's GuiCarSelectTickerClosedWire77 makes.
-        // The 514/515 PAYLOAD TYPES are homed as BrnGui::GuiEventColourCalibrationScreenShow /
-        // ...Hide (BrnGuiEventTypeDefs.h, DWARF-named, EMPTY payloads); this is the RECORD form
-        // the console's ShowCalibrationCard @0x824CE7E8/@0x824CE7FC actually builds around them
-        // (`li r11, 0x202` / `0x203`), consumed by GuiModule's inbound dispatch -> BrnGui::
-        // ColourCalibrationScreen::RecvEvent by id. Same ids at both ends, verified twice.
-        template <s32 N>
-        struct GuiCommandWire16 : public CgsGui::GuiEvent<N>
-        {
-            u8 mu8Flag;    // +0x0C
-            explicit GuiCommandWire16(u8 lu8Flag = 0)
-                : mu8Flag(lu8Flag)
-            {}
-        };
-
         // { 8, 545, 12, brightness, contrast } -- 20 bytes on channel 40. The payload is
         // the HOMED BrnGui::GuiOptionsBrightnessContrast (BrnGuiEventTypeDefs.h:602), so
         // the two words are reached BY NAME and the 545 consumer
@@ -190,7 +165,7 @@ namespace BrnGui
         // Record-size pins. Every payload here is pointer-free, so the X360's AddEvent
         // size immediates (16 / 20 / 112) must survive unchanged on the x64 host; if a
         // host layout ever drifts this is where it is caught rather than on the wire.
-        CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiCommandWire16<514> >) == 16), "card show/hide record is 16 bytes");
+        CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiEventColourCalibrationScreenShow>) == 16), "card show/hide record is 16 bytes");
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiBrightnessContrastWire20>) == 20), "brightness/contrast record is 20 bytes");
         CGS_STATIC_ASSERT((sizeof(GuiAudioTriggerWire) == 112), "audio trigger record is 112 bytes");
 
@@ -702,7 +677,8 @@ namespace BrnGui
         mpGuiCache->GetMenuOptionsData()->SetBrightness(mBrightnessSetting);
         mpGuiCache->GetMenuOptionsData()->SetContrast(mContrastSetting);
 
-        GuiCommandWire16<KI_EVENT_SAVE_PROFILE_REQUEST> lSaveRequest(1);
-        mpStateInterface->OutputGuiEvent(lSaveRequest);
+        GuiEventEnableAutoSave lGuiEnableAutoSaveEvent;   // DWARF cpp:731 (GuiEvent<538>, the PS3 id)
+        lGuiEnableAutoSaveEvent.mbAutoSaveEnabled = true;
+        mpStateInterface->OutputGuiEvent(lGuiEnableAutoSaveEvent);
     }
 }

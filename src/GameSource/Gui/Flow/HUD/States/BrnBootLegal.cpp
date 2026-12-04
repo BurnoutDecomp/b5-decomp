@@ -117,17 +117,6 @@ namespace
     // then the trailing payload words). Modelled like BrnPausedHudState::GuiEventPausedHudEnter.
     // ----------------------------------------------------------------------------------
 
-    // 16-byte GuiEvent<N> command with header { 1, N, 12 } and one trailing flag byte. Used for
-    // the channel-40 command events (resource-ready 589, load-machine 90/71/70, etc.) and the
-    // channel-41 view-state command 214 (header { 1, 214, 12 }, flag 0).
-    template <s32 N>
-    struct GuiCommandEvent16 : public CgsGui::GuiEvent<N>
-    {
-        u8  mu8Flag;        // payload +0x00: the one byte ARTIST stores (sizeof 1, record {1, N, 12})
-
-        GuiCommandEvent16(u8 lu8Flag = 0) : mu8Flag(lu8Flag) {}
-    };
-
     // 20-byte GuiEvent<25> "set option" command: header { 8, 25, 12 } then a 1.0f payload word
     // (the X360 OnEnter posts { 8, 25, 12, 0, 1.0f } on channel 41, size 20; OnLeave's first
     // post is the same header/shape but with miReserved=1 -- 0x82477E3C li r28,1 / stw r28,var_50).
@@ -148,15 +137,6 @@ namespace
         s32         miFlag;        // payload +0x04 (1)
     };
 
-    // Post a 16-byte GuiEvent<N> { 1, N, 12 } command: OutputGuiEvent (channel 40) or
-    // OutputViewState (channel 41) box the one-byte payload in their wrapper.
-    template <s32 N>
-    void PostCommand16(CgsGui::StateInterface* lpInterface, u8 lu8Flag = 0)
-    {
-        GuiCommandEvent16<N> lEvent(lu8Flag);
-        lpInterface->OutputGuiEvent(lEvent);
-    }
-
     // ----------------------------------------------------------------------------------
     // FLAG: the higher-layer GUI event payloads the X360 emits through OutputGuiEvent<T>.
     // The full record bodies live in the movie-manager / sound / game-state headers; modelled
@@ -165,30 +145,12 @@ namespace
     // the rest. (Same modelling discipline as BrnPausedHudState's GuiEventPausedHudEnter.)
     // ----------------------------------------------------------------------------------
 
-    // BrnGui::GuiMuteDac's X360 payload is one byte, event id 88.
-    struct MuteDacPayload
-    {
-        u8 mu8Mute;
-        s32 GetEventType() const { return 88; }
-    };
-
-    CGS_STATIC_ASSERT((sizeof(MuteDacPayload) == 1 && offsetof(MuteDacPayload, mu8Mute) == 0),
-                  "ARTIST event 88 payload is one byte");
-    CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<MuteDacPayload>) == 16),
+    // The mute and port records are BrnGui::GuiMuteDac (X360 id 88, one byte) and BrnGui::GuiEventSetPlayer0ControllerPort
+    // (DWARF BrnGuiEventTypeDefs.h:817, X360 id 143, one word), the types ARTIST's OutputGuiEvent<> instances 0x82476BB0 /
+    // 0x82476D88 name; BrnGuiDemangledEventTypes.h homes them.
+    CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiMuteDac>) == 16),
                   "ARTIST event 88 channel-40 record is {1,88,12}+1");
-
-    // ARTIST event143 payload: the saved player-0 controller port word.
-    struct SetPlayer0ControllerPortPayload
-    {
-        s32 miPort;
-        s32 GetEventType() const { return 143; }
-    };
-
-
-    CGS_STATIC_ASSERT((sizeof(SetPlayer0ControllerPortPayload) == 4 &&
-                  offsetof(SetPlayer0ControllerPortPayload, miPort) == 0),
-                  "ARTIST event 143 payload is one word");
-    CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<SetPlayer0ControllerPortPayload>) == 16),
+    CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiEventSetPlayer0ControllerPort>) == 16),
                   "ARTIST event 143 channel-40 record is {4,143,12}+4");
 
 
@@ -257,7 +219,9 @@ namespace BrnGui
             GuiOverlayRequest lOverlay;
             lOverlay.Construct("SignOut");
             mpStateInterface->OutputGuiEvent(lOverlay);
-            PostCommand16<88>(mpStateInterface, 1);
+            GuiMuteDac lMuteDac;
+            lMuteDac.maData[0] = 1;
+            mpStateInterface->OutputGuiEvent(lMuteDac);
         }
     }
 
@@ -450,7 +414,10 @@ namespace BrnGui
             mpGuiCache->AppendExpectedAptComponent(E_GUIFLOW_HUD, mBackgroundAnimator.GetName());
             mpGuiCache->AppendExpectedAptComponent(E_GUIFLOW_HUD, mSelectionMenuAnimator.GetName());
 
-            PostCommand16<589>(mpStateInterface);
+            {
+                GuiEventBlackOverlayFadeIn lFadeInRequest;   // DWARF cpp:301
+                mpStateInterface->OutputGuiEvent(lFadeInRequest);
+            }
             mpStateInterface->PlayAptMovie(KAC_TITLE_MOVIE, 1);
 
             {
@@ -465,8 +432,8 @@ namespace BrnGui
             if (gpBurnoutGame->HasGameBeenSoftRebooted() &&
                 !gpBurnoutGame->HasGameBeenRebootedDueToInvite())
             {
-                MuteDacPayload lMute;
-                lMute.mu8Mute = 0;
+                GuiMuteDac lMute;
+                lMute.maData[0] = 0;
                 mpStateInterface->OutputGuiEvent(lMute);
             }
 
@@ -498,7 +465,10 @@ namespace BrnGui
             if (mbSignOutPending ||
                 mpGuiCache->GetTime() <= (mfStageStartTime + KF_WAIT_START_DWELL))
                 break;
-            PostCommand16<90>(mpStateInterface);
+            {
+                CgsGui::GuiEvent<90> lEvent;   // DWARF cpp:376 `GuiEvent<91> lEvent` (PS3 id)
+                mpStateInterface->OutputGuiEvent(lEvent);
+            }
             meUpdateStage = E_STAGE_PRESTART_OR_IDLE;
             break;
 
@@ -604,8 +574,8 @@ namespace BrnGui
             {
                 const BrnHW::System360HW* lpSoftRebootData = gpBurnoutGame->GetSoftRebootData();
                 CGS_ASSERT_AT(lpSoftRebootData != 0, "lpLaunchData", CGS_ARTIST_FILE, 527);
-                SetPlayer0ControllerPortPayload lPort;
-                lPort.miPort = static_cast<s32>(lpSoftRebootData->mLaunchData.mdwUserIndex);
+                GuiEventSetPlayer0ControllerPort lPort;
+                lPort.miPort = static_cast<u32>(lpSoftRebootData->mLaunchData.mdwUserIndex);
                 mpStateInterface->OutputGuiEvent(lPort);
                 mpInGuiEventQueue->Clear();
                 return;
@@ -618,7 +588,8 @@ namespace BrnGui
             // play the accept sound, latch the chosen DLC mode, and advance to the dwell stage.
             if (lbBackRequested)
             {
-                PostCommand16<590>(mpStateInterface);
+                GuiEventBlackOverlayFadeOut lFadeInRequest;   // DWARF cpp:467 (the local keeps the FadeIn spelling)
+                mpStateInterface->OutputGuiEvent(lFadeInRequest);
                 mfAcceptTime = mpGuiCache->GetTime();
 
                 {
@@ -631,7 +602,8 @@ namespace BrnGui
                     BrnResource::g_DLCFeatureAvailability.mBeatTheTeamGame.SetEnabledState(true);
 
                 meUpdateStage = E_STAGE_ACCEPT_DWELL;
-                PostCommand16<71>(mpStateInterface);
+                CgsGui::GuiEvent<71> lResumePreparingWorldEvent;   // DWARF cpp:193
+                mpStateInterface->OutputGuiEvent(lResumePreparingWorldEvent);
                 mpInGuiEventQueue->Clear();
                 return;
             }
@@ -642,7 +614,10 @@ namespace BrnGui
             // After the accept dwell, post the final load command and advance to ACCEPTED.
             if ((mpGuiCache->GetTime() - mfAcceptTime) <= KF_ACCEPT_DWELL)
                 break;
-            PostCommand16<70>(mpStateInterface);
+            {
+                CgsGui::GuiEvent<70> lEvent;   // DWARF cpp:511
+                mpStateInterface->OutputGuiEvent(lEvent);
+            }
             meUpdateStage = E_STAGE_ACCEPTED;
             break;
 

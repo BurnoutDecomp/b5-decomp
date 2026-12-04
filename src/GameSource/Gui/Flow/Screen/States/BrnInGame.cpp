@@ -102,23 +102,6 @@ namespace BrnGui
             EMainMenuOptions meMainMenuOption;
         };
 
-        // ---- out-queue wire records --------------------------------------------------
-        // 16-byte GuiEvent<N> command { 1, N, 12 } (the shared channel-command record;
-        // same shape as BrnBootProfile.cpp's).
-        template <s32 N>
-        struct GuiCommandEvent16 : public CgsGui::GuiEvent<N>
-        {
-            u8 mu8Flag;
-            GuiCommandEvent16(u8 lu8Flag = 0) : mu8Flag(lu8Flag) {}
-        };
-
-        template <s32 N>
-        void PostCommand16(CgsGui::StateInterface* lpInterface, u8 lu8Flag = 0)
-        {
-            GuiCommandEvent16<N> lEvent(lu8Flag);
-            lpInterface->OutputGuiEvent(lEvent);
-        }
-
         // ⛔ `GuiViewStateEvent20` DELETED 2026-09-06 (hud lane). It was the OnEnter
         // "view reset" modelled as a 20-byte { 8, 258, 12, w0, w1 } record with the payload
         // written as TWO X360 32-BIT WORDS -- `GuiViewStateEvent20 lViewReset(0u,
@@ -871,7 +854,10 @@ namespace BrnGui
                 break;
 
             case 134:  // loading-screen handshake -> command 135
-                PostCommand16<135>(mpStateInterface);
+            {
+                GuiEventStreamingComplete lEvent;   // DWARF cpp: GuiEvent<133> lEvent (PS3 id)
+                mpStateInterface->OutputGuiEvent(lEvent);
+            }
                 break;
 
             case 136:
@@ -1038,7 +1024,10 @@ namespace BrnGui
         {
             mfTimeUntilNextEATrack -= mpGuiCache->GetTimeStep();
             if (mfTimeUntilNextEATrack <= 0.0f)
-                PostCommand16<461>(mpStateInterface);
+            {
+                GuiEventAudioTraxAdvanceTrack lAdvanceTrackMessage;   // DWARF: GuiEvent<456> lAdvanceTrackMessage (PS3 id)
+                mpStateInterface->OutputGuiEvent(lAdvanceTrackMessage);
+            }
         }
 
         // ---- the first-boot intro gate (X360 Update tail: `lwz mpProfile` ->
@@ -1046,7 +1035,8 @@ namespace BrnGui
         if (mpProfile != 0 && ProfileIsNew(mpProfile))
         {
             SendStateEvent("TO_INTRO");
-            PostCommand16<476>(mpStateInterface);
+            GuiEventDirectorNewProfileIntroStart lStartFlyby;   // DWARF lStartFlyby
+            mpStateInterface->OutputGuiEvent(lStartFlyby);
         }
 
         // ---- the system guide forces the pause path ----------------------------------

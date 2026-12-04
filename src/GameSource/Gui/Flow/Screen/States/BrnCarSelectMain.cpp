@@ -516,7 +516,8 @@ namespace BrnGui
 
         // { 1, 533, 12 } on channel 40. The X360 leaves the payload byte at whatever the
         // apt-movie record left in that stack slot; it is modelled zeroed.
-        PostCommand16<533>(mpStateInterface, 0);
+        CgsGui::GuiEvent<533> lScreenFlowEvent;   // X360-only: no DWARF type
+        mpStateInterface->OutputGuiEvent(lScreenFlowEvent);
     }
 
     // ---- ExitCarSelection @ 0x824C8CB8 ---------------------------------------------
