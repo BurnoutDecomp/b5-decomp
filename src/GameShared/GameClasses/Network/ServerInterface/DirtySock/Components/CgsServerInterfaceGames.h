@@ -4,6 +4,7 @@
 #include "types.hpp"
 #include <stddef.h>   // offsetof
 #include "GameShared/GameClasses/Network/ServerInterface/DirtySock/Components/CgsServerInterfaceComponent.h"
+#include "GameShared/GameClasses/Network/ServerInterface/DirtySock/CgsServerInterfaceDirtySock.h"   // CgsNetwork::EKickReason (DWARF CgsServerInterfaceGames.h:269)
 #include "lobbyapi.h"      // LobbyApiPlayT, LobbyApiPlayerT, LobbyApiMsgT, LobbyApiCallbackT
 #include "gamemanager.h"   // GameManagerRefT, GameManagerCBDataT
 
@@ -158,7 +159,7 @@ namespace CgsNetwork
         // in this component's own TU.
         // The two flags become the request's "SET" / "FORCE" tags.
         void LeaveGame(bool lbSet, bool lbForce);
-        void KickPlayerByID(s32 liPlayerID, s32 liReason, char lbBan);
+        void KickPlayerByID(s32 liPlayerID, EKickReason leReason, bool lbBan);   // NetworkPlayerID == s32
         // Upload the local player's game result record (the tagged header fields, then
         // lpGameResults->SerialiseToString) as the lobby "send results" action.
         void SendGameResult(const ServerInterfaceGameResultsBase* lpGameResults);
@@ -199,7 +200,7 @@ namespace CgsNetwork
         // 0x82566860, UpdateNATData @ 0x8256CFF0) calls this cross-class on the games component,
         // so it belongs to the public surface. Body is homed in the X360-derived
         // ServerInterfaceGamesX360 TU / a sibling; declared here so callers can reach it.
-        void KickPlayer(const char* lpcPlayerName, s32 liReason, char lbBan);
+        void KickPlayer(const char* lpcPlayerName, EKickReason leReason, bool lbBan);
 
         // The owning server interface (also reached from outside the component).
         ServerInterfaceDirtySock* GetServerInterface() const { return mpServerInterface; }

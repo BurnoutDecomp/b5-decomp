@@ -169,32 +169,34 @@ namespace CgsNetwork
     // acting as host the slot is keyed by the client id; as a client it is keyed by the
     // host id.
     void SyncTimeMessageManager::PrepareSyncTimeMessageToSend(u16 lu16FrameNum,
-                                                              CgsSystem::Time& lClientSendTime,
-                                                              CgsSystem::Time& lHostTime,
+                                                              CgsSystem::Time lClientSendTime,
+                                                              CgsSystem::Time lHostTime,
                                                               NetworkPlayerID  lHostPlayerID,
                                                               NetworkPlayerID  lClientPlayerID)
     {
+        // DWARF lists only liMessageIndex (CgsSyncTimeBase.cpp:171): the slot is indexed afresh at each use
+        // (ARTIST 0x8288AB34 / 0x8288AB4C), and the mode test is a compare chain (0x8288AB10 / 0x8288AB20).
         NetworkPlayerID lLookupPlayerID;
-        switch (meMessageMode)
+        if (meMessageMode == E_MESSAGE_MODE_HOST)
         {
-        case E_MESSAGE_MODE_HOST:
             lLookupPlayerID = lClientPlayerID;
-            break;
-        case E_MESSAGE_MODE_CLIENT:
+        }
+        else if (meMessageMode == E_MESSAGE_MODE_CLIENT)
+        {
             lLookupPlayerID = lHostPlayerID;
-            break;
-        default:
+        }
+        else
+        {
             CGS_FAIL_STREAM_AT("Sync time Message Manager in state none", CGS_ARTIST_FILE, 183);
             return;
         }
 
-        const s32        liMessageIndex = GetPlayerMessageIndex(lLookupPlayerID);
-        SyncTimeMessage& lMessage       = mSyncMessageToSend[liMessageIndex];
+        const s32 liMessageIndex = GetPlayerMessageIndex(lLookupPlayerID);
 
-        if (!lMessage.IsMessageValid())
+        if (!mSyncMessageToSend[liMessageIndex].IsMessageValid())
         {
-            lMessage.Prepare(lClientPlayerID, lClientSendTime, lHostPlayerID, lHostTime);
-            lMessage.PrepareForSend(KI_E_MESSAGE_TYPE_SYNC_TIME, lu16FrameNum);
+            mSyncMessageToSend[liMessageIndex].Prepare(lClientPlayerID, lClientSendTime, lHostPlayerID, lHostTime);
+            mSyncMessageToSend[liMessageIndex].PrepareForSend(KI_E_MESSAGE_TYPE_SYNC_TIME, lu16FrameNum);
         }
     }
 

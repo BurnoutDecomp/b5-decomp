@@ -693,7 +693,7 @@ namespace CgsNetwork
         StartAction(E_ACTION_UNLOCK_GAME, &DefaultCallback);
     }
 
-    void ServerInterfaceGames::KickPlayerByID(s32 liPlayerID, s32 liReason, char lbBan)
+    void ServerInterfaceGames::KickPlayerByID(s32 liPlayerID, EKickReason leReason, bool lbBan)
     {
         for (s32 i = 0; ; ++i)
         {
@@ -704,7 +704,7 @@ namespace CgsNetwork
                 break;
             if (mLastGameRecord.aOpponents[i].iIdent == liPlayerID)
             {
-                KickPlayer(mLastGameRecord.aOpponents[i].strPers, liReason, lbBan);
+                KickPlayer(mLastGameRecord.aOpponents[i].strPers, leReason, lbBan);
                 return;
             }
         }
@@ -1305,14 +1305,21 @@ namespace CgsNetwork
         StartGameManagerAction(E_ACTION_LEAVE_GAME, &LeaveGameCallback);
     }
 
-    void ServerInterfaceGames::KickPlayer(const char* lpcPlayerName, s32 liReason, char lbBan)
+    void ServerInterfaceGames::KickPlayer(const char* lpcPlayerName, EKickReason leReason, bool lbBan)
     {
+        // ARTIST 0x828872BC..0x82887358: the call is logged first (DWARF declares the reason as EKickReason, the
+        // ban flag as bool; the name's null test is the usual <NULLSTRING> guard).
+        ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "DirtySock: KickPlayer ";
+        ServerInterfaceDirtySock::mNetStreamLogChannelOutput << (lpcPlayerName ? lpcPlayerName : "<NULLSTRING>");
+        ServerInterfaceDirtySock::mNetStreamLogChannelOutput << " reason ";
+        ServerInterfaceDirtySock::mNetStreamLogChannelOutput << static_cast<s32>(leReason) << "\n";
+
         char* lpcBuffer = mpServerInterface->GetMessageBuffer();
         if (IsLocalPlayerInGame() && IsLocalPlayerHost())
         {
             lpcBuffer[0] = 0;
             TagFieldSetString(lpcBuffer, KI_MESSAGE_BUFFER_SIZE, "KICK", lpcPlayerName);
-            TagFieldSetNumber(lpcBuffer, KI_MESSAGE_BUFFER_SIZE, "KICK_REASON", liReason);
+            TagFieldSetNumber(lpcBuffer, KI_MESSAGE_BUFFER_SIZE, "KICK_REASON", static_cast<s32>(leReason));
             TagFieldSetString(lpcBuffer, KI_MESSAGE_BUFFER_SIZE, "KICK_SET", lbBan ? "1" : "0");
             StartAction(E_ACTION_KICK_PLAYER, &DefaultCallback);
         }

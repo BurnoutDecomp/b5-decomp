@@ -83,8 +83,8 @@ namespace CgsNetwork
         void SwitchMode(EMessageMode leMessageMode);
 
         void PrepareSyncTimeMessageToSend(u16 lu16FrameNum,
-                                          CgsSystem::Time& lClientSendTime,
-                                          CgsSystem::Time& lHostTime,
+                                          CgsSystem::Time lClientSendTime,
+                                          CgsSystem::Time lHostTime,
                                           NetworkPlayerID  lHostPlayerID,
                                           NetworkPlayerID  lClientPlayerID);
 

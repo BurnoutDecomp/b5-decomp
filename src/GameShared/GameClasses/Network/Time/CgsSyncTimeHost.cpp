@@ -113,11 +113,9 @@ namespace CgsNetwork
 
             if (lMessageHostPlayerID == lLocalPlayerID)
             {
-                CgsSystem::Time lHostTime(lTime.GetFloatVal());
-
                 mpSyncTimeMessageManager->PrepareSyncTimeMessageToSend(lu16FrameNumber,
                                                                        lMessageClientTime,
-                                                                       lHostTime,
+                                                                       CgsSystem::Time(lTime.GetFloatVal()),
                                                                        lMessageHostPlayerID,
                                                                        lMessageClientPlayerID);
             }

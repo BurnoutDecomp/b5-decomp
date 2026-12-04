@@ -6,6 +6,7 @@
 #include "GameShared/GameClasses/Network/Players/CgsHostMigrationManager.h"
 #include "GameShared/GameClasses/System/Timer/CgsTimerStatusInterface.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Network/ServerInterface/DirtySock/CgsServerInterfaceDirtySock.h"   // mNetStreamLogChannelOutput (0x82F335C8)
 #define CGS_ARTIST_FILE "..\\..\\..\\GameShared\\GameClasses\\Network\\Time\\CgsStartTimeManager.cpp"
 // CgsNetwork::StartTimeManager -- the pre-start handshake. The host waits until every
 // connected client reports ready (or the wait times out), picks a start time a short gap
@@ -285,7 +286,12 @@ void StartTimeManager::OnHostMigration(const CgsSystem::TimerStatus* lpTimerStat
         break;
 
     default:
-        // The original dev-logs that no action is taken in this state.
+        // ARTIST 0x82898B70..0x82898BEC: the network log channel gets "" then __FUNCTION__ (MSVC spells the qualified name; DWARF lists the local
+        // __FUNCTION__ in this function), the state
+        // and a closing remark.
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+            << "" << __FUNCTION__ << ": when in state "
+            << static_cast<s32>(meStatus) << " so no action taken\n";
         break;
     }
 }
@@ -675,7 +681,10 @@ void StartTimeManager::StartTimeMessageArrivedCallback(ReliableMessage* lpMessag
 
     if (lpStartTimeManager->meStatus == E_STARTED)
     {
-        // The original dev-logs that the message is ignored and the start time in use.
+        // ARTIST 0x82891D2C..0x82891D8C: the dropped log names the start time already in use (its float value).
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+            << "Ignoring new start time message because we already used a time of "
+            << lpStartTimeManager->mStartTime.mStartTime.GetFloatVal() << "\n";
         return;
     }
 

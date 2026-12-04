@@ -15,6 +15,7 @@
 #define CGS_ARTIST_FILE "..\\..\\..\\GameShared\\GameClasses\\Network\\Time\\CgsSyncTimeClient.cpp"
 #include "GameShared/GameClasses/Network/Time/CgsSyncTimeClient.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT at ARTIST locations
+#include "GameShared/GameClasses/Network/ServerInterface/DirtySock/CgsServerInterfaceDirtySock.h"   // mNetStreamLogChannelOutput (0x82F335C8)
 
 #include "GameShared/GameClasses/Network/Time/CgsSyncTimeBase.h"      // SyncTimeMessageManager
 #include "GameShared/GameClasses/Network/Time/CgsSyncTimeMessage.h"   // SyncTimeMessage
@@ -96,6 +97,8 @@ namespace CgsNetwork
             mafTimeDifference[liIndex] = 3.4028234663852886e+38f; // FLT_MAX, asm 2139095039
         }
 
+        // ARTIST 0x8288AEE4..0x8288AF3C: the entry log, __FUNCTION__ then a newline, on the network log channel.
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << __FUNCTION__ << "\n";
         return true;
     }
 
@@ -181,8 +184,12 @@ namespace CgsNetwork
             if (lMessageClietPlayerID == lClientPlayerID && lMessageHostPlayerID == mHostPlayerID)
             {
                 // Round-trip delay = (now) - (the time we originally stamped on the request).
-                CGS_ASSERT(*lpGlobalTime >= lMessageClientTime,
-                           "Current Time is later than message send time");
+                // ARTIST 0x828924F8..0x828925C8 streams the times and ids that name the failing round trip.
+                CGS_ASSERT_STREAM_AT(*lpGlobalTime >= lMessageClientTime,
+                    "Current Time is " << lpGlobalTime->GetFloatVal()
+                    << " and message was sent at time " << lMessageClientTime.GetFloatVal()
+                    << " client is " << lMessageClietPlayerID << " host is " << mHostPlayerID,
+                    CGS_ARTIST_FILE, 169);
 
                 CgsSystem::Time lDelay = *lpGlobalTime - lMessageClientTime;
 
@@ -240,12 +247,9 @@ namespace CgsNetwork
             {
                 mu16LastSyncSentFrame = lu16FrameNum;
 
-                CgsSystem::Time lClientSendTime(lpGlobalTime->GetFloatVal());
-                CgsSystem::Time lHostTime(0.0f);
-
                 mpSyncTimeMessageManager->PrepareSyncTimeMessageToSend(lu16FrameNum,
-                                                                       lClientSendTime,
-                                                                       lHostTime,
+                                                                       CgsSystem::Time(lpGlobalTime->GetFloatVal()),
+                                                                       CgsSystem::Time(0.0f),
                                                                        mHostPlayerID,
                                                                        lClientPlayerID);
             }
