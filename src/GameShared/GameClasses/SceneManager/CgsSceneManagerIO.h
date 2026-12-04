@@ -48,10 +48,29 @@ namespace SceneManagerIO
         // @0x827B59F0): raise the IOBuffer status base, then bring up the embedded
         // scene-update aggregate (the X360 InputBuffer_Update::Construct constructs the
         // aggregate's 25 queues -- see InSceneUpdateInterface::Construct @0x822E6550).
+        //
+        // ARTIST's out-of-line copy 0x828C7B80 (DWARF CgsSceneManagerModuleIO.h:452) is
+        // `stb 1, 0(r3)` (IOBuffer::Construct inlined), InSceneUpdateInterface::Construct 0x822E6550
+        // and InSceneUpdateInterface::Clear 0x822B10C8 on this + 0x10: the Clear (DWARF :460) follows.
         void Construct()
         {
             CgsModule::IOBuffer::Construct();
             mInSceneUpdateInterface.Construct();
+            Clear();
+        }
+
+        // DWARF CgsSceneManagerModuleIO.h:456; ARTIST 0x828BAD00: InSceneUpdateInterface::Destruct
+        // 0x828BA280 on this + 0x10, then IOBuffer::Destruct 0x82216E60.
+        void Destruct()
+        {
+            mInSceneUpdateInterface.Destruct();
+            CgsModule::IOBuffer::Destruct();
+        }
+
+        // DWARF CgsSceneManagerModuleIO.h:460: the whole-interface count reset (0x822B10C8).
+        void Clear()
+        {
+            mInSceneUpdateInterface.Clear();
         }
 
         // @ 0x825BD8C0 -- write-lock tripwire, then the in-scene-update aggregate.
