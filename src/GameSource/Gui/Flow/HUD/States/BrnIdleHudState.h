@@ -33,6 +33,9 @@ namespace BrnGui
         // interface. Overrides CgsGui::State's OnEnter (CgsFsm::State vtable slot).
         virtual void OnEnter();   // BrnIdleHudState.cpp:56
 
+        // @ 0x8247E230 (DWARF cpp:165) - unregister the observed event and clear the screen's apt level.
+        virtual void OnLeave();
+
         // @ 0x82508530 - hands this state's static resource list to the loader
         // (X360: *r4 = &maResourcesToLoad; *r5 = muNumResourcesToLoad, a runtime count).
         virtual void GetResourcesToLoad(const CgsGui::sResourceTuple** lppResourceTuples,

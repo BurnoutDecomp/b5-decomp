@@ -81,12 +81,13 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT(lpLuaCodeResource != 0, "Invalid lua code resource sent to BrnBaseFlow::Prepare", CGS_ARTIST_FILE, 86);
         CGS_ASSERT_STREAM_AT(lpHeapMalloc != 0, "Invalid Heap allocator sent to BrnBaseFlow::Prepare", CGS_ARTIST_FILE, 87);
 
-        if (mStateMachine.Prepare(lpLuaCodeResource, lpHeapMalloc, lInitialStateId))
+        // ARTIST 0x824F1D98..0x824F1DB4: `bne` over the `li r3,0` return, the stage store and `li r3,1` after it.
+        if (!mStateMachine.Prepare(lpLuaCodeResource, lpHeapMalloc, lInitialStateId))
         {
-            mReleaseStage = E_RELEASESTAGE_START;
-            return true;
+            return false;
         }
-        return false;
+        mReleaseStage = E_RELEASESTAGE_START;
+        return true;
     }
 
     // @ 0x824F1DC0 -- staged teardown. The X360 falls through START->LEAVESTATE->RELEASESTATEMACHINE

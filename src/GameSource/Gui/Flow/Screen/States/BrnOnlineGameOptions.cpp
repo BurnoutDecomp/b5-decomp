@@ -1985,9 +1985,10 @@ namespace BrnGui
 
         const CgsGui::GuiEventControllerInputPressed* lpInput =
             reinterpret_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
-        const s32 leAction = lpInput->miButtonId;
+        // DWARF local `const EGameInputActions leButtonId` (cpp:571): the id is read once.
+        const EGameInputActions leButtonId = static_cast<EGameInputActions>(lpInput->miButtonId);
 
-        switch (leAction)
+        switch (leButtonId)
         {
 
         // ---- accept the page ----------------------------------------------------------
@@ -1999,7 +2000,7 @@ namespace BrnGui
                    &mGameOptions,
                    sizeof(mGameOptions));   // size 0x1E0 == the whole cache mirror
 
-            TriggerSound(leAction);
+            TriggerSound(leButtonId);
             SendStateEvent("ADVANCE");
             break;
 
@@ -2022,7 +2023,7 @@ namespace BrnGui
                     SendStateEvent("GO_BACK");
                 }
 
-                TriggerSound(leAction);
+                TriggerSound(leButtonId);
             }
             break;
 
@@ -2059,7 +2060,7 @@ namespace BrnGui
                     RequestPresetEvents();
                 }
 
-                TriggerSound(leAction);
+                TriggerSound(leButtonId);
             }
             break;
 
@@ -2079,7 +2080,7 @@ namespace BrnGui
                     RequestPresetEvents();
                 }
 
-                TriggerSound(leAction);
+                TriggerSound(leButtonId);
             }
             break;
         // ---- scroll the five-row option window UP -------------------------------------
@@ -2145,7 +2146,7 @@ namespace BrnGui
                             "apt_Transition", KPC_ARROW_ANIMATION_STATES[KI_ARROW_STATE_VISIBLE], false);
                     }
 
-                    TriggerSound(leAction);
+                    TriggerSound(leButtonId);
                 }
             }
             break;
@@ -2216,7 +2217,7 @@ namespace BrnGui
                             "apt_Transition", KPC_ARROW_ANIMATION_STATES[KI_ARROW_STATE_ANIMATE], false);
                     }
 
-                    TriggerSound(leAction);
+                    TriggerSound(leButtonId);
                 }
             }
             break;

@@ -76,4 +76,12 @@ void IdleHudState::OnEnter()
     mTextField.Construct("text_txt", mpStateInterface, 0);
 }
 
+// @ 0x8247E230 (DWARF cpp:165): UnRegisterForEvents(unk_8205B224, 1), then the inlined StateInterface::PlayAptMovie("", 1)
+// (the id-18 record { 8, 18, 12, "" (0x820046A7), 1 } at 0x8247E26C..0x8247E2A0).
+void IdleHudState::OnLeave()
+{
+    mpStateInterface->UnRegisterForEvents(maiEventToObserve, miNumEventsObserved);
+    mpStateInterface->PlayAptMovie("", 1);
+}
+
 } // namespace BrnGui

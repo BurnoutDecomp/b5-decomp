@@ -875,19 +875,24 @@ namespace BrnGui
         // only the latch is dropped (0x8248FDD0 `cmpwi 5` / `beq` straight to the store).
         if (meSubState != E_SUBSTATE_JOINING)
         {
-            if (mSearchResults.miNumGames != 0)
+            // ARTIST 0x8248FDE8..0x8248FDEC: `cmpwi 0 ; bne` to ShowFoundGames, which is laid out last: the
+            // source tests `== 0` first.
+            if (mSearchResults.miNumGames == 0)
             {
-                ShowFoundGames();
-            }
-            else if (mpGuiCache->IsOnlineStartInProgress())
-            {
-                // Searching from inside a game session -- the "no games" page keeps the
-                // in-game button set.
-                ShowNoGamesFoundInGame();
+                if (mpGuiCache->IsOnlineStartInProgress())
+                {
+                    // Searching from inside a game session -- the "no games" page keeps the
+                    // in-game button set.
+                    ShowNoGamesFoundInGame();
+                }
+                else
+                {
+                    ShowNoGamesFound();
+                }
             }
             else
             {
-                ShowNoGamesFound();
+                ShowFoundGames();
             }
         }
 

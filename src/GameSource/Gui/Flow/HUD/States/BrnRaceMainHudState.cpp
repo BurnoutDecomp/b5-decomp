@@ -1255,9 +1255,9 @@ namespace BrnGui
 
         // The pumps read without consuming; the state clears its in-queue at frame end
         // (`lwz r3, 0x18(r29)` == mpInGuiEventQueue, @0x824819F8).
+        // ARTIST 0x824819F8..0x824819FC reads the pointer and calls Clear with no null test.
         StateInputQueue* lpInQueue = reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue);
-        if (lpInQueue != 0)
-            lpInQueue->Clear();
+        lpInQueue->Clear();
 
         CgsDev::PerfMonCpu::StopMonitor(GuiPerfmons::miHudStateUpdate);
     }
