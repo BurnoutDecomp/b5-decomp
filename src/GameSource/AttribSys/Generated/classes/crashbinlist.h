@@ -28,9 +28,9 @@ namespace Gen
             return Change(FindCollectionWithDefault(KU_CLASS_KEY, luCollectionKey));
         }
 
-        u32 mNumCrashBins() const
+        s32 mNumCrashBins() const    // DWARF crashbinlist.h: the Int32 member
         {
-            return *reinterpret_cast<const u32*>(
+            return *reinterpret_cast<const s32*>(
                 static_cast<const u8*>(mpAttributeData) + 0x4D0u);
         }
 

@@ -41,10 +41,13 @@ namespace Collision
 template< typename List, typename Bin >
 void BinLookupCache::Build( const List& lrList )
 {
-    CGS_ASSERT( lrList.mNumCrashBins() < KU_CACHE_SIZE,
-                "(uint32_t)lList.mNumCrashBins() < KU_CACHE_SIZE" );
+    // The header-inline Build of BrnCollisionStateManager.h:247: `int i` (DWARF :251), the assert at
+    // header line 237 (ARTIST 0x826A873C, li r5,0xED), the count read as a signed Int32 (cmpwi / cmpw).
+    CGS_ASSERT_AT( static_cast<u32>(lrList.mNumCrashBins()) < KU_CACHE_SIZE,
+                   "(uint32_t)lList.mNumCrashBins() < KU_CACHE_SIZE",
+                   "..\\..\\..\\GameSource\\Sound/Collision/BrnCollisionStateManager.h", 237 );
 
-    for ( u32 i = 0; i < lrList.mNumCrashBins(); ++i )
+    for ( int i = 0; i < lrList.mNumCrashBins(); ++i )
     {
         // The i-th crash-bin RefSpec (out of range -> the shared null RefSpec); its collection
         // key is the qword at +8.
@@ -52,15 +55,13 @@ void BinLookupCache::Build( const List& lrList )
         const u64 luCollectionKey =
             *reinterpret_cast<const u64*>( reinterpret_cast<const u8*>( lpRef ) + 8 );
 
-        Attrib::Instance lBin( Attrib::FindCollection( Bin::ClassKey(), luCollectionKey ), 0 );
-        const void* lpBinData = lBin.GetLayoutPointer();
-        if ( !lpBinData )
-            lpBinData = Attrib::DefaultDataArea( Bin::KU_LAYOUT_SIZE );
+        // DWARF BrnCollisionStateManager.h:253/:254: a generated Bin local built through its Key
+        // constructor (the unnamed 0x826971B0 body: FindCollection, Instance::Instance, then the
+        // DefaultDataArea(0x190) store back into the layout slot, 0x826A87D8).
+        Bin lBin( luCollectionKey, 0 );
 
-        maCacheEntry[i].mx64MaterialA =
-            *reinterpret_cast<const u64*>( reinterpret_cast<const u8*>( lpBinData ) + Bin::KU_OFFSET_MATERIAL_A );
-        maCacheEntry[i].mx64MaterialB =
-            *reinterpret_cast<const u64*>( reinterpret_cast<const u8*>( lpBinData ) + Bin::KU_OFFSET_MATERIAL_B );
+        maCacheEntry[i].mx64MaterialA = lBin.mMaterialA();
+        maCacheEntry[i].mx64MaterialB = lBin.mMaterialB();
     }
 
     muEntryCount = lrList.mNumCrashBins();

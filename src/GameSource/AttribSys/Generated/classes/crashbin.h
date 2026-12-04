@@ -45,8 +45,10 @@ namespace Gen
         static const u32 KU_OFFSET_NUM_LARGE = 0x168u;
 
         explicit crashbin(Collection* lpCollection = 0, void* lpOwner = 0);
+        // The Key constructor resolves with the plain Attrib::FindCollection (ARTIST 0x826971E0, the
+        // unnamed 0x826971B0 body BinLookupCache::Build<crashbinlist, crashbin> inlines at 0x826A867C..0x826A86B4).
         crashbin(u64 luCollectionKey, void* lpOwner)
-            : Instance(FindCollectionWithDefault(KU_CLASS_KEY, luCollectionKey), lpOwner)
+            : Instance(FindCollection(KU_CLASS_KEY, luCollectionKey), lpOwner)
         {
             if (!mpAttributeData)
                 mpAttributeData = DefaultDataArea(KU_LAYOUT_SIZE);

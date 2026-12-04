@@ -56,9 +56,9 @@ namespace Gen
         // Live crash-bin count. X360: *(u32*)(mpAttributeData + 0x4D0) -- the scalar
         // count field at the tail of the list's 0x4D8-byte data area. This is the value
         // the Build assert names `lList.mNumCrashBins()`.
-        u32 mNumCrashBins() const
+        s32 mNumCrashBins() const    // DWARF propscrashbinlist.h: the Int32 member
         {
-            return *reinterpret_cast<const u32*>(
+            return *reinterpret_cast<const s32*>(
                 reinterpret_cast<const u8*>(mpAttributeData) + 0x4D0);
         }
 
