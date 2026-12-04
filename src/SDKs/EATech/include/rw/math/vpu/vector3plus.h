@@ -83,9 +83,9 @@ namespace vpu
             value.v[2] = z.mV.v[Z]; value.v[3] = plus.mV.v[W];
             mV = value;
         }
-        // The same register -> stack union -> register round trip as Vector4::SetComponent(int, float) (DecFIGS
-        // vector4_type_inline.h:59; ARTIST VehicleAttribs::SetupAttribs 0x825F5008..0x825F5084 runs it for
-        // Vector3Plus::SetX / SetY / SetZ / SetPlus(float): lvx128, stvx128 to the stack, stfs the lane, lvx128, stvx128).
+        // DecFIGS records this body's `VectorIntrinsicUnion temp` local: vector3plus_type_inline.h:62, temp at :65
+        // (dwarfdump/SDKs/EATech/include/rw/math/vpu/detail/vector3plus_type_inline.h:17-21). ARTIST runs it for SetX / SetY /
+        // SetZ / SetPlus(float), 0x825F5008..0x825F5084: lvx128, stvx128 to the stack, stfs the lane, lvx128, stvx128.
         void SetComponent(int i, float value)
         {
             detail::VectorIntrinsicUnion temp;
