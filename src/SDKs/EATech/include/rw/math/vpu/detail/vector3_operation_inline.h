@@ -207,15 +207,52 @@ inline VecFloat MagnitudeRecip(Vector3::InParam v)
     return VecFloat(1.0f / sqrtf(lfDot));
 }
 
+// DecFIGS records the locals and nested blocks of these inline bodies (_compile/BrnMathUnity.cpp:89-154 under
+// Magnitude, vector3_operation_inline.h:160-161; :326-382 under Normalize, :195-196; _compile/BrnPhysicsUnity2.cpp
+// :12692 under NormalizeFast, :188-189): a `ret` (Magnitude's `result`, `zero`, `isZeroMask`, `recipSqrt` beside it),
+// a block holding `dotproduct` (the PS3 dot product's xx_yy_zz / yy / zz block is not a Xenon construct, which
+// is the single vmsum3fp), and one block per Newton step: the outer block holds `secondEstimate, vZero, vOne, vHalf`,
+// the nested one `estimate, vZero, vOne, vHalf`. `vZero` is the PS3 expansion's zero addend, never read by the fused
+// Xenon forms. The bodies below keep that scoping. ARTIST's inlined copies run the steps straight-line
+// (DeformableObject::UpdateContacts 0x826478DC..0x82647934, GlobalIrradianceManager::ComputeFrameCoeffs
+// 0x827C5310..0x827C5370: vrsqrtefp, vmulfp est*est and est*half, vnmsubfp, vmaddfp, twice), which the counted loop
+// of detail::Vector3NativeReciprocalRoot does not reproduce (ComputeFrameCoeffs: the second step's est*half comes
+// after its vnmsubfp).
 inline VecFloat Magnitude(Vector3::InParam v)
 {
-    const VectorIntrinsic squared = __vmsum3fp(v.mV, v.mV);
-    const VectorIntrinsic reciprocal = detail::Vector3NativeReciprocalRoot(squared, 2);
-    const VectorIntrinsic zero = __vspltisw(0);
-    // rwmath 1.02.00 Magnitude builds its mask as vcmpeqfp(zero, dotproduct) (LegacySrc
-    // vector3_operation_inline.h:144), unlike Normalize's (dot, zero); ARTIST keeps that operand
-    // order, e.g. RaceCarEntityModuleDebugComponent::Update 0x822D5680 `vcmpeqfp v12, v12(zero), v0`.
-    return VecFloat(__vsel(__vmulfp(squared, reciprocal), zero, __vcmpeqfp(zero, squared)));
+    VectorIntrinsic ret;
+    {
+        VectorIntrinsic dotproduct = __vmsum3fp(v.mV, v.mV);
+        {
+            // The mask is vcmpeqfp(zero, dotproduct), unlike Normalize's (dot, zero); ARTIST keeps that operand
+            // order, e.g. RaceCarEntityModuleDebugComponent::Update 0x822D5680 `vcmpeqfp v12, v12(zero), v0`.
+            const VectorIntrinsic zero = __vspltisw(0);
+            VectorIntrinsic isZeroMask;
+            isZeroMask = __vcmpeqfp(zero, dotproduct);
+            VectorIntrinsic recipSqrt;
+            {
+                VectorIntrinsic secondEstimate;
+                VectorIntrinsic vZero, vOne, vHalf;
+                {
+                    VectorIntrinsic estimate;
+                    VectorIntrinsic vZero, vOne, vHalf;
+                    estimate = __vrsqrtefp(dotproduct);
+                    vZero = __vspltisw(0);
+                    vOne = __vcfsx(__vspltisw(1), 0);
+                    vHalf = __vcfsx(__vspltisw(1), 1);
+                    secondEstimate = __vmaddfp(__vmulfp(estimate, vHalf), __vnmsubfp(dotproduct, __vmulfp(estimate, estimate), vOne), estimate);
+                }
+                vZero = __vspltisw(0);
+                vOne = __vcfsx(__vspltisw(1), 0);
+                vHalf = __vcfsx(__vspltisw(1), 1);
+                recipSqrt = __vmaddfp(__vmulfp(secondEstimate, vHalf), __vnmsubfp(dotproduct, __vmulfp(secondEstimate, secondEstimate), vOne), secondEstimate);
+            }
+            VectorIntrinsic result;
+            result = __vmulfp(dotproduct, recipSqrt);
+            ret = __vsel(result, zero, isZeroMask);
+        }
+    }
+    return VecFloat(ret);
 }
 
 // =====================================================================================
@@ -229,27 +266,97 @@ inline Vector3 NormalizeEstimate(Vector3::InParam v)
     return Vector3(__vmulfp(v.mV, reciprocal));
 }
 
+// The estimate refined by one Newton step (DecFIGS _compile/BrnPhysicsUnity2.cpp:12692, vector3_operation_inline.h
+// :188-189; scoping as under Magnitude).
 inline Vector3 NormalizeFast(Vector3::InParam v)
 {
-    const VectorIntrinsic squared = __vmsum3fp(v.mV, v.mV);
-    const VectorIntrinsic reciprocal = detail::Vector3NativeReciprocalRoot(squared, 1);
-    return Vector3(__vmulfp(v.mV, reciprocal));
+    VectorIntrinsic ret;
+    {
+        VectorIntrinsic temp_one_over_rqrt_dot;
+        {
+            VectorIntrinsic dotproduct = __vmsum3fp(v.mV, v.mV);
+            {
+                VectorIntrinsic estimate;
+                VectorIntrinsic vZero, vOne, vHalf;
+                estimate = __vrsqrtefp(dotproduct);
+                vZero = __vspltisw(0);
+                vOne = __vcfsx(__vspltisw(1), 0);
+                vHalf = __vcfsx(__vspltisw(1), 1);
+                temp_one_over_rqrt_dot = __vmaddfp(__vmulfp(estimate, vHalf), __vnmsubfp(dotproduct, __vmulfp(estimate, estimate), vOne), estimate);
+            }
+        }
+        ret = __vmulfp(v.mV, temp_one_over_rqrt_dot);
+    }
+    return Vector3(ret);
 }
 
+// Two Newton steps (DecFIGS vector3_operation_inline.h:195-196; scoping as under Magnitude).
 inline Vector3 Normalize(Vector3::InParam v)
 {
-    const VectorIntrinsic squared = __vmsum3fp(v.mV, v.mV);
-    const VectorIntrinsic reciprocal = detail::Vector3NativeReciprocalRoot(squared, 2);
-    return Vector3(__vmulfp(v.mV, reciprocal));
+    VectorIntrinsic ret;
+    {
+        VectorIntrinsic temp_one_over_rqrt_dot;
+        {
+            VectorIntrinsic dotproduct = __vmsum3fp(v.mV, v.mV);
+            {
+                VectorIntrinsic secondEstimate;
+                VectorIntrinsic vZero, vOne, vHalf;
+                {
+                    VectorIntrinsic estimate;
+                    VectorIntrinsic vZero, vOne, vHalf;
+                    estimate = __vrsqrtefp(dotproduct);
+                    vZero = __vspltisw(0);
+                    vOne = __vcfsx(__vspltisw(1), 0);
+                    vHalf = __vcfsx(__vspltisw(1), 1);
+                    secondEstimate = __vmaddfp(__vmulfp(estimate, vHalf), __vnmsubfp(dotproduct, __vmulfp(estimate, estimate), vOne), estimate);
+                }
+                vZero = __vspltisw(0);
+                vOne = __vcfsx(__vspltisw(1), 0);
+                vHalf = __vcfsx(__vspltisw(1), 1);
+                temp_one_over_rqrt_dot = __vmaddfp(__vmulfp(secondEstimate, vHalf), __vnmsubfp(dotproduct, __vmulfp(secondEstimate, secondEstimate), vOne), secondEstimate);
+            }
+        }
+        ret = __vmulfp(v.mV, temp_one_over_rqrt_dot);
+    }
+    return Vector3(ret);
 }
 
+// The locals of NormalizeReturnMagnitude's body (DecFIGS _compile/BrnPhysicsUnity2.cpp:4490, vector3_operation_inline
+// .h:209-210: temp_dot, one_over_rqrt, result_mag, zero, input_is_zero beside the two-step block); this overload
+// is the same computation with the magnitude as a reference.
 inline Vector3 Normalize(Vector3::InParam v, VecFloat& magnitude)
 {
-    const VectorIntrinsic squared = __vmsum3fp(v.mV, v.mV);
-    const VectorIntrinsic reciprocal = detail::Vector3NativeReciprocalRoot(squared, 2);
-    const VectorIntrinsic zero = __vspltisw(0);
-    magnitude = VecFloat(__vsel(__vmulfp(squared, reciprocal), zero, __vcmpeqfp(squared, zero)));
-    return Vector3(__vmulfp(v.mV, reciprocal));
+    VectorIntrinsic ret;
+    {
+        VectorIntrinsic temp_dot = __vmsum3fp(v.mV, v.mV);
+        VectorIntrinsic one_over_rqrt;
+        VectorIntrinsic result_mag;
+        VectorIntrinsic zero;
+        VectorIntrinsic input_is_zero;
+        {
+            VectorIntrinsic secondEstimate;
+            VectorIntrinsic vZero, vOne, vHalf;
+            {
+                VectorIntrinsic estimate;
+                VectorIntrinsic vZero, vOne, vHalf;
+                estimate = __vrsqrtefp(temp_dot);
+                vZero = __vspltisw(0);
+                vOne = __vcfsx(__vspltisw(1), 0);
+                vHalf = __vcfsx(__vspltisw(1), 1);
+                secondEstimate = __vmaddfp(__vmulfp(estimate, vHalf), __vnmsubfp(temp_dot, __vmulfp(estimate, estimate), vOne), estimate);
+            }
+            vZero = __vspltisw(0);
+            vOne = __vcfsx(__vspltisw(1), 0);
+            vHalf = __vcfsx(__vspltisw(1), 1);
+            one_over_rqrt = __vmaddfp(__vmulfp(secondEstimate, vHalf), __vnmsubfp(temp_dot, __vmulfp(secondEstimate, secondEstimate), vOne), secondEstimate);
+        }
+        result_mag = __vmulfp(temp_dot, one_over_rqrt);
+        ret = __vmulfp(v.mV, one_over_rqrt);
+        zero = __vspltisw(0);
+        input_is_zero = __vcmpeqfp(temp_dot, zero);
+        magnitude = VecFloat(__vsel(result_mag, zero, input_is_zero));
+    }
+    return Vector3(ret);
 }
 
 inline VecFloat NormalizeReturnMagnitude(Vector3::InParam v, Vector3& result)

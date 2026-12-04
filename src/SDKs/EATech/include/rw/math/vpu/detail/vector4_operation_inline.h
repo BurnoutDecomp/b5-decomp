@@ -224,12 +224,47 @@ inline VecFloat MagnitudeRecip(Vector4::InParam v)
     return VecFloat(detail::Vector4NativeReciprocalRoot(__vmsum4fp(v.mV, v.mV), 2));
 }
 
+// DecFIGS records the locals and nested blocks of Magnitude (_compile/BrnWorldUnity.cpp:5550-5618,
+// vector4_operation_inline.h:243-244) and Normalize (_compile/BrnPhysicsUnity2.cpp:1640-1699, :278-279) as
+// Vector3's family has them (see vector3_operation_inline.h): the block holding `dotproduct` (the PS3 dot
+// product's four-term block is the single vmsum4fp on Xenon), and one block per Newton step, the outer block holding
+// `secondEstimate, vZero, vOne, vHalf` and the nested one `estimate, vZero, vOne, vHalf`; Magnitude's `result`,
+// `zero`, `isZeroMask` and `recipSqrt` sit in one block. ARTIST's copy is MainMapComponent::SetZoom
+// 0x82469BD0..0x82469C08: vmsum4fp128, vrsqrtefp, the zero mask vcmpeqfp(zero, dot), two straight-line steps,
+// vmulfp, vsel.
 inline VecFloat Magnitude(Vector4::InParam v)
 {
-    const VectorIntrinsic squared = __vmsum4fp(v.mV, v.mV);
-    const VectorIntrinsic reciprocal = detail::Vector4NativeReciprocalRoot(squared, 2);
-    const VectorIntrinsic zero = __vspltisw(0);
-    return VecFloat(__vsel(__vmulfp(squared, reciprocal), zero, __vcmpeqfp(squared, zero)));
+    VectorIntrinsic ret;
+    {
+        VectorIntrinsic dotproduct = __vmsum4fp(v.mV, v.mV);
+        {
+            const VectorIntrinsic zero = __vspltisw(0);
+            VectorIntrinsic isZeroMask;
+            isZeroMask = __vcmpeqfp(zero, dotproduct);
+            VectorIntrinsic recipSqrt;
+            {
+                VectorIntrinsic secondEstimate;
+                VectorIntrinsic vZero, vOne, vHalf;
+                {
+                    VectorIntrinsic estimate;
+                    VectorIntrinsic vZero, vOne, vHalf;
+                    estimate = __vrsqrtefp(dotproduct);
+                    vZero = __vspltisw(0);
+                    vOne = __vcfsx(__vspltisw(1), 0);
+                    vHalf = __vcfsx(__vspltisw(1), 1);
+                    secondEstimate = __vmaddfp(__vmulfp(estimate, vHalf), __vnmsubfp(dotproduct, __vmulfp(estimate, estimate), vOne), estimate);
+                }
+                vZero = __vspltisw(0);
+                vOne = __vcfsx(__vspltisw(1), 0);
+                vHalf = __vcfsx(__vspltisw(1), 1);
+                recipSqrt = __vmaddfp(__vmulfp(secondEstimate, vHalf), __vnmsubfp(dotproduct, __vmulfp(secondEstimate, secondEstimate), vOne), secondEstimate);
+            }
+            VectorIntrinsic result;
+            result = __vmulfp(dotproduct, recipSqrt);
+            ret = __vsel(result, zero, isZeroMask);
+        }
+    }
+    return VecFloat(ret);
 }
 
 // =====================================================================================
@@ -248,10 +283,35 @@ inline Vector4 NormalizeFast(Vector4::InParam v)
     return Vector4(__vmulfp(v.mV, detail::Vector4NativeReciprocalRoot(squared, 1)));
 }
 
+// Two Newton steps (DecFIGS vector4_operation_inline.h:278-279; scoping as under Magnitude above).
 inline Vector4 Normalize(Vector4::InParam v)
 {
-    const VectorIntrinsic squared = __vmsum4fp(v.mV, v.mV);
-    return Vector4(__vmulfp(v.mV, detail::Vector4NativeReciprocalRoot(squared, 2)));
+    VectorIntrinsic ret;
+    {
+        VectorIntrinsic temp_one_over_rqrt_dot;
+        {
+            VectorIntrinsic dotproduct = __vmsum4fp(v.mV, v.mV);
+            {
+                VectorIntrinsic secondEstimate;
+                VectorIntrinsic vZero, vOne, vHalf;
+                {
+                    VectorIntrinsic estimate;
+                    VectorIntrinsic vZero, vOne, vHalf;
+                    estimate = __vrsqrtefp(dotproduct);
+                    vZero = __vspltisw(0);
+                    vOne = __vcfsx(__vspltisw(1), 0);
+                    vHalf = __vcfsx(__vspltisw(1), 1);
+                    secondEstimate = __vmaddfp(__vmulfp(estimate, vHalf), __vnmsubfp(dotproduct, __vmulfp(estimate, estimate), vOne), estimate);
+                }
+                vZero = __vspltisw(0);
+                vOne = __vcfsx(__vspltisw(1), 0);
+                vHalf = __vcfsx(__vspltisw(1), 1);
+                temp_one_over_rqrt_dot = __vmaddfp(__vmulfp(secondEstimate, vHalf), __vnmsubfp(dotproduct, __vmulfp(secondEstimate, secondEstimate), vOne), secondEstimate);
+            }
+        }
+        ret = __vmulfp(v.mV, temp_one_over_rqrt_dot);
+    }
+    return Vector4(ret);
 }
 
 inline Vector4 Normalize(Vector4::InParam v, VecFloat& magnitude)
