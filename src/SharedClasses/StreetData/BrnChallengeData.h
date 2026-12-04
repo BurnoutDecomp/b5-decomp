@@ -85,10 +85,21 @@ namespace BrnStreetData
         // BrnChallengeData.h:144 (DWARF) -- 0x82325F08. Reports whether mValidScores carries a
         // recorded score. Passing E_SCORE_TYPE_COUNT is the X360 "any score?" probe: it returns
         // true iff ANY valid-score bit is set. A specific ScoreType tests just that bit. The
-        // bounds assert the X360 emits (CgsBitArray.h:203) is owned by the BitArray call below.
-        // Header-inline: the X360 build folds this whole body into every caller
-        // (e.g. ScoringSystem::GetHighestLobbyRoadRuleScore 0x8232B280).
-        bool ContainsData( ScoreType leScoreType ) const
+        // bounds assert the X360 emits (CgsBitArray.h:203) is owned by the BitArray call below:
+        // ARTIST's 376 B copy 0x82325F08 holds the GetFirstNonZeroBit scan, then IsBitSet's own
+        // streamed assert (`li r5,0xCB`) and nothing else, so the body carries no assert of its own.
+        // Header-inline (DWARF h:144, a 10-line in-class body), and ARTIST never expands it: all 26
+        // of its callers (StreetManager, BurnoutSkillzManager, ScoringSystem::GetHighestLobbyRoadRuleScore
+        // 0x8232B280, NetworkRoadRulesManager, the Gui road-rule events ...) hold a `bl 0x82325F08`, and
+        // ChallengeManager::HandleRoadRuleScore 0x82334D48 calls it at both of its constant-argument sites
+        // (0x82334E74 `li r4,0`, 0x82334F38 `li r4,1`).
+        //
+        // __declspec(noinline) is a VERIFIED BASELINE, not a recovered source spelling (DECISIONS D19
+        // amendment, the CgsBitArray.h / SingleList::PopFront precedents): the XDK folds the body into those
+        // two constant-argument sites, which ARTIST's compile of the same 376 B body does not. What it
+        // satisfies: HandleRoadRuleScore's two `bl ContainsData` calls (exact together with
+        // ChallengeListEntryAction::GetCgsIDTarget's forced expansion).
+        __declspec(noinline) bool ContainsData( ScoreType leScoreType ) const
         {
             if ( leScoreType == E_SCORE_TYPE_COUNT )
             {
@@ -96,17 +107,20 @@ namespace BrnStreetData
                        != CgsContainers::BitArray<2u>::KI_INVALID_BITINDEX;
             }
 
-            CGS_ASSERT( leScoreType < E_SCORE_TYPE_COUNT, "leScoreType < E_SCORE_TYPE_COUNT" );
             return mValidScores.IsBitSet( static_cast<u32>( leScoreType ) );
         }
 
-        // BrnChallengeData.h (DWARF). X360 0x82558410. The dirty-bit twin of ContainsData:
-        // reports whether a score type is marked dirty (needs re-upload). E_SCORE_TYPE_COUNT
-        // is the "any dirty?" probe (true iff ANY mDirty bit is set); a specific ScoreType
-        // tests just that bit. Header-inline (X360 folds the whole body into its caller,
-        // NetworkRoadRulesManager::GetRoadRulesDataToUpload). The CgsBitArray.h:203 de-inlined
-        // bounds assert collapses to the same semantic condition ContainsData uses.
-        bool IsDirty( ScoreType leScoreType ) const
+        // BrnChallengeData.h:132 (DWARF). The dirty-bit twin of ContainsData: reports whether a score type is marked dirty (needs
+        // re-upload). E_SCORE_TYPE_COUNT is the "any dirty?" probe (true iff ANY mDirty bit is set);
+        // a specific ScoreType tests just that bit. Header-inline (the twin of ContainsData, whose body
+        // fills the next 10 lines, h:144). ARTIST keeps a 364 B copy, 0x82558410, and calls it from
+        // NetworkRoadRulesManager::GetRoadRulesDataToUpload (0x8255CF18, `li r4,2`): the copy is
+        // ContainsData's shape on mDirty, the GetFirstNonZeroBit scan, then IsBitSet's own streamed
+        // assert (`li r5,0xCB`) and no assert of the body's own.
+        //
+        // __declspec(noinline), the same VERIFIED BASELINE as ContainsData's: ARTIST's only caller calls
+        // the 364 B copy (0x8255CF18) where the XDK folds the body in at the constant `COUNT` argument.
+        __declspec(noinline) bool IsDirty( ScoreType leScoreType ) const
         {
             if ( leScoreType == E_SCORE_TYPE_COUNT )
             {
@@ -114,7 +128,6 @@ namespace BrnStreetData
                        != CgsContainers::BitArray<2u>::KI_INVALID_BITINDEX;
             }
 
-            CGS_ASSERT( leScoreType < E_SCORE_TYPE_COUNT, "leScoreType < E_SCORE_TYPE_COUNT" );
             return mDirty.IsBitSet( static_cast<u32>( leScoreType ) );
         }
 

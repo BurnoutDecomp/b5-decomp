@@ -146,7 +146,7 @@ struct ChallengeListEntryAction
     f32                   GetConvoyTime() const;                  // :175
     int32_t               GetTargetValue(int32_t liIndex) const;  // :179
     EChallengeDataType    GetTargetDataType(int32_t liIndex) const; // :183  RECONSTRUCTED (inline below)
-    CgsID                 GetCgsIDTarget(int32_t liIndex) const;  // :187  RECONSTRUCTED (ChallengeListEntry.cpp)
+    CgsID                 GetCgsIDTarget(int32_t liIndex) const;  // :187  RECONSTRUCTED (inline below)
     int32_t               GetNumTargets() const;                  // :190  RECONSTRUCTED (inline below)
     ECombineActionType    GetCombineAction() const;               // :193  RECONSTRUCTED (inline below)
     EChallengeCoopType    GetCoopType() const;                    // :196  RECONSTRUCTED (inline below)
@@ -627,6 +627,53 @@ inline int32_t ChallengeListEntryAction::GetTargetValue( int32_t liTargetIndex )
 
 
     return maiTargetValue[ liTargetIndex ];
+}
+
+// GetLocationType @ 0x8230EF10 (the export names it GetLoc; DWARF: ELocationType GetLocationType(u8) const,
+// ChallengeListEntry.h:206, defined in this header with its assert at h:753). ARTIST keeps this 100 B copy
+// and calls it from CompassComponent::ShowChallengeOnCompass 0x82428CC0 and
+// MapIconManager::UpdateFreeburnChallengeIcons 0x82502738, and inlines it, assert included, in
+// ChallengeManager::CheckCurrentLocation 0x82333878: the XDK's per-site choice, no directive.
+inline ChallengeListEntryAction::ELocationType
+ChallengeListEntryAction::GetLocationType( uint8_t lu8Index ) const
+{
+    CGS_ASSERT_AT( lu8Index < KU_MAX_LOCATIONS_PER_ACTION,
+        "luLocationIndex < KU_MAX_LOCATIONS_PER_ACTION",
+            CGS_ARTIST_CHALLENGELISTENTRY_FILE, 753 /* ARTIST 0x8230EF3C */);
+
+    return static_cast<ELocationType>( mauLocationType[ lu8Index ] );
+}
+
+// GetCgsIDTarget (DWARF: CgsID GetCgsIDTarget(int32_t) const, ChallengeListEntry.h:187; the body
+// is defined in this header, its assert at ARTIST's h:718). A CgsID occupies TWO consecutive 32-bit
+// target slots, composed high word first: `(hi << 32) + lo` (an ADD, as ARTIST emits it).
+//
+// __forceinline is a VERIFIED BASELINE, not a recovered source spelling (DECISIONS D19 amendment,
+// the CgsBitArray.h precedent). ARTIST holds NO out-of-line copy of this accessor (the universe has
+// no function of that name, while its neighbours GetTargetValue 0x8230EE98 and GetRoadID 0x8230F078
+// are kept) and inlines it at every site: the image's only user is
+// ChallengeManager::HandleRoadRuleScore 0x82334D48, twice, with the assert unconditional ahead of
+// the two loads because `1 + 1 < KI_MAX_TARGETS_PER_CHALLENGE_ACTION` is false for its constant
+// argument 1 (BeginAssert 0x82334E38 / 0x82334EFC, `li r5,0x2CE`, lwz 0x38 / lwz 0x3C,
+// rldicr 32, add, cmpld). Under plain `inline` the XDK keeps it a call. What the directive
+// satisfies: HandleRoadRuleScore's two compares read the pair inline as ARTIST's do.
+//
+// The slot after maiTargetValue[1] is past the array: mau8TargetDataType[0..1] and its pad. That is how
+// road-rule challenge records are authored (SetCgsIDTarget(1, roadID) writes the same two slots).
+// The `liTargetIndex >= 0` sibling guard of GetTargetValue folds away true for the constant
+// argument and is not observable in ARTIST, so it is not added.
+__forceinline CgsID ChallengeListEntryAction::GetCgsIDTarget( int32_t liTargetIndex ) const
+{
+    CGS_ASSERT_AT( liTargetIndex + 1 < KI_MAX_TARGETS_PER_CHALLENGE_ACTION,
+        "liTargetIndex + 1 < KI_MAX_TARGETS_PER_CHALLENGE_ACTION",
+            CGS_ARTIST_CHALLENGELISTENTRY_FILE, 718 /* ARTIST 0x82334E40 */);
+
+    const CgsID lHighWord =
+        static_cast<CgsID>( static_cast<uint32_t>( maiTargetValue[ liTargetIndex ] ) );
+    const CgsID lLowWord =
+        static_cast<CgsID>( static_cast<uint32_t>( maiTargetValue[ liTargetIndex + 1 ] ) );
+
+    return ( lHighWord << 32 ) + lLowWord;
 }
 
 } // namespace BrnResource
