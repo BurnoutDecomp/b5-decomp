@@ -139,7 +139,7 @@ namespace BrnFlapt
         // (the body asserts it is < 21). Bodied in this TU's cpp. Used by
         // EATraxInGameComponent::DisplayNewTrackNotification (passes type 9) when the
         // supplied track text is a localisation id rather than a literal.
-        void SetLocalisedText(const char* lpcStringId, s32 liStringIdType);
+        bool SetLocalisedText(const char* lpcStringId, s32 liStringIdType);
 
         // GetText -- ADDITIVE GROW [friends wave 2026-08-26]: read back the field's
         // current text. X360 attested by BrnGui::FriendsListComponent's branch handlers,

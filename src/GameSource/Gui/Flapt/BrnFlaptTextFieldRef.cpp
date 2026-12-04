@@ -94,15 +94,17 @@ void TextFieldRef::ClearText()
 bool TextFieldRef::SetLocalisedText(const char* lpcStringId, s32 liStringIdType,
                                     s32 liNumParams, ...)
 {
-    CGS_ASSERT(lpcStringId != 0, "Text field is invalid in TextField::SetLocalisedText");
-    CGS_ASSERT(liNumParams > 0 && liNumParams < 4, "Wrong number of Parameters int SetLocalisedText");
-
-    CgsLanguage::LanguageManager* lpLanguageManager = GetLanguageManager();
+    // ARTIST 0x8246D034..0x8246D0AC: the two streamed asserts (lines 179 / 180 = 0xB3 / 0xB4), `< 4` tested before `> 0`;
+    // the va_list is started and the buffer address formed before the GetLanguageManager call (no language-manager local).
+    CGS_ASSERT_STREAM_AT(lpcStringId != 0, "Text field is invalid in TextField::SetLocalisedText",
+                         CGS_ARTIST_BRNFLAPTTEXTFIELDREF_FILE, 179);
+    CGS_ASSERT_STREAM_AT(liNumParams < 4 && liNumParams > 0, "Wrong number of Parameters int SetLocalisedText",
+                         CGS_ARTIST_BRNFLAPTTEXTFIELDREF_FILE, 180);
 
     va_list lArguments;
     va_start(lArguments, liNumParams);
     char lacBuffer[1024];
-    lpLanguageManager->FormatTextV(
+    GetLanguageManager()->FormatTextV(
         lacBuffer, 1024, lpcStringId,
         static_cast<CgsLanguage::LanguageManager::ParameterFormatType>(liStringIdType),
         liNumParams, lArguments);
@@ -118,19 +120,20 @@ bool TextFieldRef::SetLocalisedText(const char* lpcStringId, s32 liStringIdType,
 // pointer with the "Text field is invalid..." message (cpp:91 -- original-source
 // quirk, reproduced) and range-checks the format type (cpp:92); both stream extra
 // context on the console, folded static per convention.
-void TextFieldRef::SetLocalisedText(const char* lpcStringId, s32 liStringIdType)
+bool TextFieldRef::SetLocalisedText(const char* lpcStringId, s32 liStringIdType)
 {
     CGS_ASSERT_STREAM_AT(lpcStringId != 0, "Text field is invalid in TextField::SetLocalisedText", CGS_ARTIST_BRNFLAPTTEXTFIELDREF_FILE, 91);
     CGS_ASSERT_STREAM_AT(liStringIdType < 21, "Invalid Localisation Format supplied to TextField::SetLocalisedText", CGS_ARTIST_BRNFLAPTTEXTFIELDREF_FILE, 92);
 
-    CgsLanguage::LanguageManager* lpLanguageManager = GetLanguageManager();
-
+    // DWARF (BrnFlaptTextFieldRef.h:42) `bool`, one local `char lBuffer[1024]` (cpp:94) and no language-manager local:
+    // ARTIST computes the buffer address before the GetLanguageManager call (0x8246CE00) and ends `li r3,1` (0x8246CE2C).
     char lacBuffer[1024];
-    lpLanguageManager->FormatText(
+    GetLanguageManager()->FormatText(
         lacBuffer, 1024, lpcStringId,
         static_cast<CgsLanguage::LanguageManager::ParameterFormatType>(liStringIdType));
 
     SetText(lacBuffer, true);
+    return true;
 }
 
 // ---- SetLocalisedText(id, type, s32 value, valueFormat) @ 0x8246D2B0 --------
@@ -150,12 +153,13 @@ void TextFieldRef::SetLocalisedText(const char* lpcStringId, s32 liStringIdType)
 bool TextFieldRef::SetLocalisedText(const char* lpcStringId, s32 liStringIdType,
                                     s32 liValue, s32 liValueFormatType)
 {
-    CGS_ASSERT(lpcStringId != 0, "Text field is invalid in TextField::SetLocalisedText");
-
-    CgsLanguage::LanguageManager* lpLanguageManager = GetLanguageManager();
+    // ARTIST 0x8246D2D0: the streamed assert (path and line 254 = 0xFE) and no language-manager local: the buffer
+    // address is formed before the GetLanguageManager call, as in the (id, type) overload.
+    CGS_ASSERT_STREAM_AT(lpcStringId != 0, "Text field is invalid in TextField::SetLocalisedText",
+                         CGS_ARTIST_BRNFLAPTTEXTFIELDREF_FILE, 254);
 
     char lacBuffer[1024];
-    lpLanguageManager->FormatTextFromInt(
+    GetLanguageManager()->FormatTextFromInt(
         lacBuffer, 1024, lpcStringId,
         static_cast<CgsLanguage::LanguageManager::ParameterFormatType>(liStringIdType),
         liValue,
@@ -173,12 +177,12 @@ bool TextFieldRef::SetLocalisedText(const char* lpcStringId, s32 liStringIdType,
 bool TextFieldRef::SetLocalisedText(const char* lpcStringId, s32 liStringIdType,
                                     f32 lfValue, s32 liValueFormatType)
 {
-    CGS_ASSERT(lpcStringId != 0, "Text field is invalid in TextField::SetLocalisedText");
-
-    CgsLanguage::LanguageManager* lpLanguageManager = GetLanguageManager();
+    // ARTIST 0x8246D3BC: the same, line 282 (0x11A).
+    CGS_ASSERT_STREAM_AT(lpcStringId != 0, "Text field is invalid in TextField::SetLocalisedText",
+                         CGS_ARTIST_BRNFLAPTTEXTFIELDREF_FILE, 282);
 
     char lacBuffer[1024];
-    lpLanguageManager->FormatTextFromFloat(
+    GetLanguageManager()->FormatTextFromFloat(
         lacBuffer, 1024, lpcStringId,
         static_cast<CgsLanguage::LanguageManager::ParameterFormatType>(liStringIdType),
         lfValue,
@@ -203,12 +207,12 @@ bool TextFieldRef::SetLocalisedText(const char* lpcStringId, s32 liStringIdType,
                                     const s32* lpeParamFormatTypes)
 {
     CGS_ASSERT_STREAM_AT(lpcStringId != 0, "Text field is invalid in TextField::SetLocalisedText", CGS_ARTIST_BRNFLAPTTEXTFIELDREF_FILE, 221);
-    CGS_ASSERT_STREAM_AT(liNumParams > 0 && liNumParams < 4, "Wrong number of Parameters int SetLocalisedText", CGS_ARTIST_BRNFLAPTTEXTFIELDREF_FILE, 222);
-
-    CgsLanguage::LanguageManager* lpLanguageManager = GetLanguageManager();
+    // ARTIST 0x8246D200 tests `< 4` before `> 0` (`cmpwi 4 ; bge`, then `bgt`), and forms the buffer address before the
+    // GetLanguageManager call (0x8246D26C), so there is no language-manager local.
+    CGS_ASSERT_STREAM_AT(liNumParams < 4 && liNumParams > 0, "Wrong number of Parameters int SetLocalisedText", CGS_ARTIST_BRNFLAPTTEXTFIELDREF_FILE, 222);
 
     char lacBuffer[1024];
-    lpLanguageManager->Obsolete_FormatTextByArray(
+    GetLanguageManager()->Obsolete_FormatTextByArray(
         lacBuffer, 1024, lpcStringId,
         static_cast<CgsLanguage::LanguageManager::ParameterFormatType>(liStringIdType),
         liNumParams, lppcParams,
@@ -267,14 +271,17 @@ void TextFieldRef::SetColour(Vector4 lv4Colour)
 {
     CGS_ASSERT_AT(mpTextFieldInst != 0, "mpTextFieldInst", CGS_ARTIST_BRNFLAPTTEXTFIELDREF_FILE, 423);   // cpp:423 (non-gating)
 
-    const u32 luRed   = static_cast<u32>(static_cast<s64>(lv4Colour.GetX().GetFloat() * 255.0f)) & 0xFFu;
-    const u32 luGreen = static_cast<u32>(static_cast<s64>(lv4Colour.GetY().GetFloat() * 255.0f)) & 0xFFu;
-    const u32 luBlue  = static_cast<u32>(static_cast<s64>(lv4Colour.GetZ().GetFloat() * 255.0f)) & 0xFFu;
+    // DWARF (BrnFlaptTextFieldRef.cpp:426..:428) names the three bytes luNewR / luNewG / luNewB (uint8_t) and calls the
+    // vector `operator*<VectorAxisX|Y|Z>` and VecFloat::operator float once per channel (the VMX forms, D16).
+    const u8 luNewR = static_cast<u8>(static_cast<f32>(lv4Colour.GetX() * 255.0f));
+    const u8 luNewG = static_cast<u8>(static_cast<f32>(lv4Colour.GetY() * 255.0f));
+    const u8 luNewB = static_cast<u8>(static_cast<f32>(lv4Colour.GetZ() * 255.0f));
 
-    CgsGraphics::TextObject& lrTextObject =
-        static_cast<TextFieldInstance*>(mpTextFieldInst)->GetTextObject();
-    lrTextObject.mTextColour.SetRed(static_cast<u8>(luRed));   // the alpha byte stays
-    lrTextObject.mTextColour.SetGreen(static_cast<u8>(luGreen)); lrTextObject.mTextColour.SetBlue(static_cast<u8>(luBlue));
+    // The alpha byte stays. ARTIST reloads the instance pointer for each channel (lwz r?,0(r31) at 0x8246E18C /
+    // 0x8246E250 / 0x8246E26C), so the colour is reached through the field's instance at each store.
+    static_cast<TextFieldInstance*>(mpTextFieldInst)->GetTextObject().mTextColour.SetRed(luNewR);
+    static_cast<TextFieldInstance*>(mpTextFieldInst)->GetTextObject().mTextColour.SetGreen(luNewG);
+    static_cast<TextFieldInstance*>(mpTextFieldInst)->GetTextObject().mTextColour.SetBlue(luNewB);
 }
 
 // ---- GetText @ 0x8246E0C0 ---------------------------------------------------
