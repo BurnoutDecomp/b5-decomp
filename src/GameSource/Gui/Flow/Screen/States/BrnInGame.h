@@ -41,6 +41,7 @@ namespace BrnProgression { class Profile; }   // GameSource/GameState/Progressio
 namespace BrnGui
 {
     class GuiCache;   // GameSource/Gui/BrnGuiCache.h (held by pointer only)
+    struct GuiOverlayCompleteEvent;   // GameSource/Gui/BrnGuiEventTypeDefs.h (HandleOverlayComplete's DWARF parameter)
 
     // The online main-menu option ids. DWARF home: the nested enum
     // BrnGui::GuiEventPerformOnlineMainMenuOption::EMainMenuOptions
@@ -93,7 +94,7 @@ namespace BrnGui
         void HandleSplashScreenRequests(const CgsModule::Event* lpNetworkSplashEvent);   // DWARF cpp:849 (const GuiEventNetworkSplashEvent*)
         void HandlePerformOnlineMainMenuOption(const CgsModule::Event* lpEvent);         // DWARF cpp:909 (const GuiEventPerformOnlineMainMenuOption*)
         void HandleInstantFreeburnSearchFail();                                 // DWARF cpp:962
-        void HandleOverlayComplete(const CgsModule::Event* lpOverlayCompleteEvent);      // DWARF cpp:980 (const GuiOverlayCompleteEvent*)
+        void HandleOverlayComplete(const GuiOverlayCompleteEvent* lpOverlayCompleteEvent);   // DWARF cpp:980
 
         void PauseGame(bool lbUserInstigated, bool lbOpenDriverDetails);        // DWARF cpp:1036
         bool PauseAllowed();                                                    // DWARF cpp:1087

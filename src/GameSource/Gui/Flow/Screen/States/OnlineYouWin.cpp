@@ -248,25 +248,25 @@ bool OnlineYouWin::UpdateWFInit()
 {
     CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/OnlineYouWin.cpp", 330 /* ARTIST 0x824A24A0 */);
 
-    if (!mpGuiCache->AreAllAptComponentsInitialised(E_GUIFLOW_SCREEN))
+    // Positive form: ARTIST's `return false` block sits last (0x824A2584), DWARF local lRequestPhoto (:340).
+    if (mpGuiCache->AreAllAptComponentsInitialised(E_GUIFLOW_SCREEN))
     {
-        return false;
+        mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
+        mModeAnimator.AddOutputAptViewState("apt_Transition", "OnlineRace", false);
+
+        mbUseCamera = mpGuiCache->GetCamStatus() != 0 &&
+                      !mpGuiCache->GetOnlinePlayerDisconnected(
+                          static_cast<EActiveRaceCarIndex>(mpGuiCache->GetPlayerActiveRaceCarIndex()));
+        if (mbUseCamera)
+        {
+            mPhotoComponent.SetState("Show");
+        }
+
+        GuiRequestOnlinePhotoFinishEvent lRequestPhoto;
+        mpStateInterface->OutputGuiEvent(lRequestPhoto);
+        return true;
     }
-
-    mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
-    mModeAnimator.AddOutputAptViewState("apt_Transition", "OnlineRace", false);
-
-    mbUseCamera = mpGuiCache->GetCamStatus() != 0 &&
-                  !mpGuiCache->GetOnlinePlayerDisconnected(
-                      static_cast<EActiveRaceCarIndex>(mpGuiCache->GetPlayerActiveRaceCarIndex()));
-    if (mbUseCamera)
-    {
-        mPhotoComponent.SetState("Show");
-    }
-
-    GuiRequestOnlinePhotoFinishEvent lRequest;
-    mpStateInterface->OutputGuiEvent(lRequest);
-    return true;
+    return false;
 }
 
 // ---- UpdateTaking --------------------------------------------------------------

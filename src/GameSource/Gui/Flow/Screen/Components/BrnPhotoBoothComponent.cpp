@@ -111,68 +111,6 @@ namespace BrnGui
         // The empty-string literal the X360 passes as `&unk_820046A7` (a bare "" in .rodata)
         // wherever a prompt is being blanked rather than indexed out of a table.
 
-        // ---- BrnGui::GuiEventNetworkOutputPlayerTexture (id 264) ------------------
-        // The record OutputGuiEvent<GuiEventNetworkOutputPlayerTexture> @0x82436D40 builds:
-        // { payloadBytes = 8, type = 0x108 (264), payloadOffset = 12 } + { mode, playerIndex },
-        // posted on channel 40 with size 0x14 (20). Payload is two words, no pointers, so the
-        // x64 record is the same shape; the header words are still derived, not assumed.
-        // Modes attested at the six X360 emit sites:
-        enum EPlayerTextureMode
-        {
-            E_PLAYERTEXTURE_OFF       = 0,   // ReleaseResources / HandleCompressedStillImageEvent
-            E_PLAYERTEXTURE_VIDEOFEED = 1,   // OnLoad / ShowComponent / Cancel (camera present)
-            E_PLAYERTEXTURE_GAMERPIC  = 4,   // OnLoad / ShowComponent / SendPlayerPictureEvent (no camera)
-        };
-
-        struct GuiEventNetworkOutputPlayerTextureRecord : public CgsGui::GuiEvent<264>
-        {
-            s32 meMode;          // payload +0x00
-            s32 miPlayerIndex;   // payload +0x04 (every emit site passes -1)
-
-            GuiEventNetworkOutputPlayerTextureRecord(s32 leMode, s32 liPlayerIndex)
-                : meMode(leMode), miPlayerIndex(liPlayerIndex)
-            {
-            }
-            GuiEventNetworkOutputPlayerTextureRecord() {}
-        };
-
-        // ---- BrnGui::GuiEventRequestCompressedCamPic (id 568) ---------------------
-        // OutputGuiEvent<GuiEventRequestCompressedCamPic> @0x82436D90 builds
-        // { payloadBytes = 12, type = 0x238 (568), payloadOffset = 12 } + three words, on
-        // channel 40 with size 0x18 (24). The third word is a POINTER, so on x64 the payload
-        // is wider than the console's 12 -- both header words are derived from the real
-        // layout (see the project rule on console byte-size literals for pointer records).
-        struct GuiEventRequestCompressedCamPicRecord : public CgsGui::GuiEvent<568>
-        {
-            s32                          miReserved0;      // payload +0x00 (the only call site passes 0)
-            renderengine::PixelFormat    mePixelFormat;    // payload +0x04 (0x1A200052 == PIXELFORMAT_DXT1)
-            CgsNetwork::NetworkTexture*  mpTargetTexture;  // payload +0x08 console / +0x08..0x0F x64
-
-            GuiEventRequestCompressedCamPicRecord(renderengine::PixelFormat lePixelFormat,
-                                                  CgsNetwork::NetworkTexture* lpTargetTexture)
-                : miReserved0(0), mePixelFormat(lePixelFormat), mpTargetTexture(lpTargetTexture)
-            {
-            }
-            GuiEventRequestCompressedCamPicRecord() {}
-        };
-
-        // ---- BrnGui::GuiEventNetworkPlayerImage (id 258) --------------------------
-        // OutputViewState<GuiEventNetworkPlayerImage>: { payloadBytes = 8, type = 258,
-        // payloadOffset = 12 } + { texture, index }, channel 41, size 20. First payload word
-        // is a POINTER -- header words derived, as above. PhotoBoothComponent passes
-        // (&mCachedPicture, 0); LicenseComponent passes (the profile's licence picture, 1).
-        struct GuiEventNetworkPlayerImageRecord : public CgsGui::GuiEvent<258>
-        {
-            const CgsNetwork::NetworkTexture* mpTexture;   // payload +0x00
-            s32                               miIndex;     // payload +0x08 x64 (+0x04 console)
-
-            GuiEventNetworkPlayerImageRecord(const CgsNetwork::NetworkTexture* lpTexture, s32 liIndex)
-                : mpTexture(lpTexture), miIndex(liIndex)
-            {
-            }
-            GuiEventNetworkPlayerImageRecord() {}
-        };
-
         // ---- BrnGui::GuiEventCamPicCompressed (id 569) ----------------------------
         // The IN-queue payload view. The state queue hands the consumer the header-stripped
         // record, so this is the same three-word shape HandleCompressedStillImageEvent
@@ -184,15 +122,6 @@ namespace BrnGui
             renderengine::PixelFormat mePixelFormat;           // +0x04
             const char*               mpacCompressedPixels;    // +0x08
         };
-
-        // The X360 open-codes this five-word post at all six emit sites; it is factored to a
-        // file-static free function here (rather than a member) so the class keeps exactly the
-        // DWARF's method set.
-        void PostPlayerTextureEvent(CgsGui::StateInterface* lpStateInterface, s32 leMode)
-        {
-            GuiEventNetworkOutputPlayerTextureRecord lRecord(leMode, -1);
-            lpStateInterface->OutputGuiEvent(lRecord);
-        }
     }
 
     // @ 0x824B3490 -- latch the GUI cache pointer the component drives its resource
@@ -351,7 +280,10 @@ namespace BrnGui
                                   ButtonIconComponent::E_PADBUTTON_INVISIBLE);
             mHelpItemCentral.SetItem(GetTakePhotoStringID(), meConfirmButton,
                                      ButtonIconComponent::E_PADBUTTON_INVISIBLE);
-            PostPlayerTextureEvent(mpStateInterface, E_PLAYERTEXTURE_VIDEOFEED);
+            GuiEventNetworkOutputPlayerTexture lOutputPlayerTextureEvent;
+            lOutputPlayerTextureEvent.meOutput = GuiEventNetworkOutputPlayerTexture::E_OUTPUT_PLAYER_IMAGE;
+            lOutputPlayerTextureEvent.mPlayerIDToOutput = -1;
+            mpStateInterface->OutputGuiEvent(lOutputPlayerTextureEvent);
             mePhotoState = E_PHOTOSTATE_VIDEOFEED;
         }
         else
@@ -361,7 +293,10 @@ namespace BrnGui
                                   ButtonIconComponent::E_PADBUTTON_INVISIBLE);
             mHelpItemCentral.SetItem(KAC_CONTINUE_STRINGID, meConfirmButton,
                                      ButtonIconComponent::E_PADBUTTON_INVISIBLE);
-            PostPlayerTextureEvent(mpStateInterface, E_PLAYERTEXTURE_GAMERPIC);
+            GuiEventNetworkOutputPlayerTexture lOutputPlayerTextureEvent;
+            lOutputPlayerTextureEvent.meOutput = GuiEventNetworkOutputPlayerTexture::E_OUTPUT_GAMERPIC;
+            lOutputPlayerTextureEvent.mPlayerIDToOutput = -1;
+            mpStateInterface->OutputGuiEvent(lOutputPlayerTextureEvent);
             mePhotoState = E_PHOTOSTATE_GAMERPIC;
         }
     }
@@ -377,7 +312,10 @@ namespace BrnGui
         CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 207);                              // cpp:207
 
         mpStateInterface->PlayAptMovie("", KI_PHOTOBOOTH_APT_LEVEL);
-        PostPlayerTextureEvent(mpStateInterface, E_PLAYERTEXTURE_OFF);
+        GuiEventNetworkOutputPlayerTexture lOutputPlayerTextureEvent;
+        lOutputPlayerTextureEvent.meOutput = GuiEventNetworkOutputPlayerTexture::E_OUTPUT_OFF;
+        lOutputPlayerTextureEvent.mPlayerIDToOutput = -1;
+        mpStateInterface->OutputGuiEvent(lOutputPlayerTextureEvent);
 
         mpGuiCache->EnsureResourceIsUnloaded(mPhotoResourceToLoad);
     }
@@ -405,7 +343,10 @@ namespace BrnGui
                                   ButtonIconComponent::E_PADBUTTON_INVISIBLE);
             mHelpItemCentral.SetItem(GetTakePhotoStringID(), meConfirmButton,
                                      ButtonIconComponent::E_PADBUTTON_INVISIBLE);
-            PostPlayerTextureEvent(mpStateInterface, E_PLAYERTEXTURE_VIDEOFEED);
+            GuiEventNetworkOutputPlayerTexture lOutputPlayerTextureEvent;
+            lOutputPlayerTextureEvent.meOutput = GuiEventNetworkOutputPlayerTexture::E_OUTPUT_PLAYER_IMAGE;
+            lOutputPlayerTextureEvent.mPlayerIDToOutput = -1;
+            mpStateInterface->OutputGuiEvent(lOutputPlayerTextureEvent);
             mePhotoState = E_PHOTOSTATE_VIDEOFEED;
         }
         else
@@ -415,7 +356,10 @@ namespace BrnGui
                                   ButtonIconComponent::E_PADBUTTON_INVISIBLE);
             mHelpItemCentral.SetItem(KAC_CONTINUE_STRINGID, meConfirmButton,
                                      ButtonIconComponent::E_PADBUTTON_INVISIBLE);
-            PostPlayerTextureEvent(mpStateInterface, E_PLAYERTEXTURE_GAMERPIC);
+            GuiEventNetworkOutputPlayerTexture lOutputPlayerTextureEvent;
+            lOutputPlayerTextureEvent.meOutput = GuiEventNetworkOutputPlayerTexture::E_OUTPUT_GAMERPIC;
+            lOutputPlayerTextureEvent.mPlayerIDToOutput = -1;
+            mpStateInterface->OutputGuiEvent(lOutputPlayerTextureEvent);
             mePhotoState = E_PHOTOSTATE_GAMERPIC;
         }
 
@@ -476,9 +420,12 @@ namespace BrnGui
         {
             SetState(KAPC_ANIMATION_FRAMES[E_ANIMATIONFRAME_TAKEPIC]);
 
-            GuiEventRequestCompressedCamPicRecord lRecord(renderengine::PIXELFORMAT_DXT1,
-                                                          &mCachedPicture);
-            mpStateInterface->OutputGuiEvent(lRecord);
+            // DWARF :371 lPicRequest; the stores follow ARTIST 0x8243D230..0x8243D244: format, quality, texture.
+            GuiEventRequestCompressedCamPic lPicRequest;
+            lPicRequest.meCompressedFormat        = renderengine::PIXELFORMAT_DXT1;
+            lPicRequest.miQualitySetting          = 0;
+            lPicRequest.mpTextureToCompressedInto = &mCachedPicture;
+            mpStateInterface->OutputGuiEvent(lPicRequest);
             mePhotoState = E_PHOTOSTATE_WAITINGFORSTILL;
             return false;
         }
@@ -515,7 +462,10 @@ namespace BrnGui
             return true;
 
         case E_PHOTOSTATE_CACHEDSTILLIMAGE:
-            PostPlayerTextureEvent(mpStateInterface, E_PLAYERTEXTURE_VIDEOFEED);
+            GuiEventNetworkOutputPlayerTexture lOutputPlayerTextureEvent;
+            lOutputPlayerTextureEvent.meOutput = GuiEventNetworkOutputPlayerTexture::E_OUTPUT_PLAYER_IMAGE;
+            lOutputPlayerTextureEvent.mPlayerIDToOutput = -1;
+            mpStateInterface->OutputGuiEvent(lOutputPlayerTextureEvent);
             mHelpItemLeft.SetItem(KAPC_BACK_STRINGIDS[meBackStringType], meBackButton,
                                   ButtonIconComponent::E_PADBUTTON_INVISIBLE);
             mHelpItemCentral.SetItem(GetTakePhotoStringID(), meConfirmButton,
@@ -564,7 +514,13 @@ namespace BrnGui
                                          lpCompressedPicEvent->miCompressedPixelSize,
                                          lpCompressedPicEvent->mePixelFormat);
 
-            PostPlayerTextureEvent(mpStateInterface, E_PLAYERTEXTURE_OFF);
+            GuiEventNetworkOutputPlayerTexture lOutputPlayerTextureEvent;
+
+            lOutputPlayerTextureEvent.meOutput = GuiEventNetworkOutputPlayerTexture::E_OUTPUT_OFF;
+
+            lOutputPlayerTextureEvent.mPlayerIDToOutput = -1;
+
+            mpStateInterface->OutputGuiEvent(lOutputPlayerTextureEvent);
 
             mHelpItemLeft.SetItem(KAC_RETAKEPHOTO_STRINGID, meBackButton,
                                   ButtonIconComponent::E_PADBUTTON_INVISIBLE);
@@ -600,7 +556,10 @@ namespace BrnGui
                                       ButtonIconComponent::E_PADBUTTON_INVISIBLE);
                 mHelpItemCentral.SetItem(GetTakePhotoStringID(), meConfirmButton,
                                          ButtonIconComponent::E_PADBUTTON_INVISIBLE);
-                PostPlayerTextureEvent(mpStateInterface, E_PLAYERTEXTURE_VIDEOFEED);
+                GuiEventNetworkOutputPlayerTexture lOutputPlayerTextureEvent;
+                lOutputPlayerTextureEvent.meOutput = GuiEventNetworkOutputPlayerTexture::E_OUTPUT_PLAYER_IMAGE;
+                lOutputPlayerTextureEvent.mPlayerIDToOutput = -1;
+                mpStateInterface->OutputGuiEvent(lOutputPlayerTextureEvent);
                 mePhotoState = E_PHOTOSTATE_VIDEOFEED;
             }
             break;
@@ -614,15 +573,20 @@ namespace BrnGui
                                       ButtonIconComponent::E_PADBUTTON_INVISIBLE);
                 mHelpItemCentral.SetItem(KAC_CONTINUE_STRINGID, meConfirmButton,
                                          ButtonIconComponent::E_PADBUTTON_INVISIBLE);
-                PostPlayerTextureEvent(mpStateInterface, E_PLAYERTEXTURE_GAMERPIC);
+                GuiEventNetworkOutputPlayerTexture lOutputPlayerTextureEvent;
+                lOutputPlayerTextureEvent.meOutput = GuiEventNetworkOutputPlayerTexture::E_OUTPUT_GAMERPIC;
+                lOutputPlayerTextureEvent.mPlayerIDToOutput = -1;
+                mpStateInterface->OutputGuiEvent(lOutputPlayerTextureEvent);
                 mePhotoState = E_PHOTOSTATE_GAMERPIC;
             }
             break;
 
         case E_PHOTOSTATE_CACHEDSTILLIMAGE:
         {
-            GuiEventNetworkPlayerImageRecord lRecord(&mCachedPicture, 0);
-            mpStateInterface->OutputViewState(lRecord);
+            GuiEventNetworkPlayerImage lPlayerImageEvent;   // DWARF :587
+            lPlayerImageEvent.mpTexture      = &mCachedPicture;
+            lPlayerImageEvent.miTextureIndex = 0;
+            mpStateInterface->OutputViewState(lPlayerImageEvent);
             break;
         }
 

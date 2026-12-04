@@ -94,6 +94,8 @@ namespace BrnGui
         void HandleCollectedDataEvent(const CgsModule::Event* lpEvent);
 
         EGuiImageCategories GetCurrentCategory();
+        // DWARF BrnImageGallery.h:280; ARTIST has no function of that name (every caller inlines it).
+        BrnGameState::GameStateModuleIO::EImageGalleryType GetCurrentGsmIOCategory();
         void RefreshCarousel(BrnGameState::GameStateModuleIO::EImageGalleryRequest leRequest);
         BrnGameState::GameStateModuleIO::EImageGalleryType
             GetGsmIOCategoryFromGuiEnum(EGuiImageCategories leImageCategory);

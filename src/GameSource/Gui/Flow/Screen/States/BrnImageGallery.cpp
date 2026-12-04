@@ -769,9 +769,13 @@ namespace BrnGui
         {
             if (lpPayload->meLeaveMethod == GuiOverlayCompleteEvent::E_LEAVEMETHOD_OK)
             {
-                PostImageGalleryRequest(mpStateInterface, miCurrentlySelectedCarouselItem, 1,
-                                        GameStateModuleIO::E_IMAGE_GALLERY_REQUEST_DELETE,
-                                        GetGsmIOCategoryFromGuiEnum(GetCurrentCategory()));
+                // DWARF :1004; the stores follow ARTIST 0x8249612C..0x82496160: request, type, index, slot.
+                GuiImageGalleryRequestEvent lImageRequest;
+                lImageRequest.meImageGalleryRequest   = GameStateModuleIO::E_IMAGE_GALLERY_REQUEST_DELETE;
+                lImageRequest.meImageGalleryImageType = GetCurrentGsmIOCategory();
+                lImageRequest.miImageIndex            = miCurrentlySelectedCarouselItem;
+                lImageRequest.miSlotIndex             = 1;
+                mpStateInterface->OutputGuiEvent(lImageRequest);
             }
             else
             {
@@ -909,6 +913,12 @@ namespace BrnGui
         CGS_ASSERT(liCategory < E_GUI_IMAGE_CATEGORIES_COUNT,
                    "mCategorySelectableGroup.GetHighlightedIndex() < E_GUI_IMAGE_CATEGORIES_COUNT");
         return static_cast<EGuiImageCategories>(liCategory);
+    }
+
+    // DWARF BrnImageGallery.h:280: the current category as the GameState-side gallery type.
+    GameStateModuleIO::EImageGalleryType ImageGalleryState::GetCurrentGsmIOCategory()
+    {
+        return GetGsmIOCategoryFromGuiEnum(GetCurrentCategory());
     }
 
     // Redraw the carousel around the current image: the left / right arrows and images

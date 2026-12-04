@@ -526,38 +526,36 @@ namespace BrnGui
 
     // @ 0x824DA4C8 -- DWARF param: const GuiOverlayCompleteEvent* (payload: id @+0,
     // leave method @+8).
-    void InGame::HandleOverlayComplete(const CgsModule::Event* lpOverlayCompleteEvent)
+    void InGame::HandleOverlayComplete(const GuiOverlayCompleteEvent* lpOverlayCompleteEvent)
     {
         CGS_ASSERT_AT(lpOverlayCompleteEvent != 0, "lpOverlayCompleteEvent", CGS_ARTIST_FILE, 982);   // cpp:982
         CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 984);                           // cpp:984
 
-        const GuiOverlayCompletePayload* lpComplete =
-            reinterpret_cast<const GuiOverlayCompletePayload*>(lpOverlayCompleteEvent);
-
-        if (lpComplete->mOverlayId == CgsIDCompress("CNOnlStrtQn") &&
-            lpComplete->meLeaveMethod == GuiOverlayCompleteEvent::E_LEAVEMETHOD_OK)
+        if (lpOverlayCompleteEvent->mOverlayId == CgsIDCompress("CNOnlStrtQn") &&
+            lpOverlayCompleteEvent->meLeaveMethod == GuiOverlayCompleteEvent::E_LEAVEMETHOD_OK)
         {
             // The "leave the current game?" question was accepted: run the parked option.
             SelectOnlineMenuOption(meSelectedOnlineMainMenuOption);
         }
-        else if (lpComplete->mOverlayId == CgsIDCompress("GMSrchFail") &&
-                 lpComplete->meLeaveMethod == GuiOverlayCompleteEvent::E_LEAVEMETHOD_OK)
+        else if (lpOverlayCompleteEvent->mOverlayId == CgsIDCompress("GMSrchFail") &&
+                 lpOverlayCompleteEvent->meLeaveMethod == GuiOverlayCompleteEvent::E_LEAVEMETHOD_OK)
         {
-            // Search-fail acknowledged: retry as "create your own freeburn".
-            GuiEventMainMenuOptionPayload lRetry;
-            lRetry.meMainMenuOption = E_MAIN_MENU_OPTIONS_FREEBURN_CREATE;
-            HandlePerformOnlineMainMenuOption(
-                reinterpret_cast<const CgsModule::Event*>(&lRetry));
+            // Search-fail acknowledged: retry as "create your own freeburn" (DWARF :999 lEvent).
+            GuiEventPerformOnlineMainMenuOption lEvent;
+            lEvent.meMainMenuOption = GuiEventPerformOnlineMainMenuOption::E_MAIN_MENU_OPTIONS_FREEBURN_CREATE;
+            HandlePerformOnlineMainMenuOption(reinterpret_cast<const CgsModule::Event*>(&lEvent));
         }
         else
         {
-            const s32 liGameModeType = mpGuiCache->GetGameMode();
-            if ((liGameModeType == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY ||
-                 liGameModeType == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_SHOWTIME) &&
-                lpComplete->mOverlayId == CgsIDCompress("OnSplshFreeB"))
+            // DWARF :1007 leGameModeType; IsOnlineFreeBurnLobby is the header-inline predicate (BrnGameStateSharedIO.h:1009),
+            // ARTIST materialises its result as a bool (0x824DA5C4..0x824DA5D4).
+            const BrnGameState::GameStateModuleIO::EGameModeType leGameModeType =
+                static_cast<BrnGameState::GameStateModuleIO::EGameModeType>(mpGuiCache->GetGameMode());
+            if (BrnGameState::GameStateModuleIO::IsOnlineFreeBurnLobby(leGameModeType) &&
+                lpOverlayCompleteEvent->mOverlayId == CgsIDCompress("OnSplshFreeB"))
             {
-                GuiNetworkSplashWire16 lFinished(KU_SPLASH_STATE_FINISHED);
-                mpStateInterface->OutputGuiEvent(lFinished);
+                GuiEventNetworkSplashEvent lFinishedSplashEvent = { GuiEventNetworkSplashEvent::E_SPLASH_STATE_FINISHED };   // :1010
+                mpStateInterface->OutputGuiEvent(lFinishedSplashEvent);
             }
         }
     }
@@ -881,7 +879,7 @@ namespace BrnGui
                 break;
 
             case KI_EVENT_OVERLAY_COMPLETE:
-                HandleOverlayComplete(lpEvent);
+                HandleOverlayComplete(reinterpret_cast<const GuiOverlayCompleteEvent*>(lpEvent));
                 break;
 
             case 228:  // open-main-map request (state event first on the X360, then the
