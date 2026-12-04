@@ -5,14 +5,14 @@
 // can be relocated in place (the resource Heap relies on this during defrag). KI_LIST_INVALID
 // (0xFFFF for a u16 index) is the null link.
 //
-// The class shapes, member names and the line of every declarator are the DecFIGS DWARF's
-// (CgsIndexedLinkList.h: IndexedLinkedListNode h:63, data h:101-103; IndexedLinkedList
+// The original file: the class shapes, member names and the line of every declarator are the
+// DecFIGS DWARF's (CgsIndexedLinkList.h: IndexedLinkedListNode h:63, data h:101-103; IndexedLinkedList
 // h:117, KI_LIST_* h:120/121, data h:203-206, Init h:412 .. InternalRemoveTail h:1184); the bodies
-// follow ARTIST's inlined copies (Heap::Reprepare @0x828FD6A8 inlines Init's u16 chaining loop and
-// AddTail -> InternalAddFirstNode / InternalAddTail; Heap::GetLargestFreeBlock @0x828ECAE8: GetHead
-// `miCount > 0 ? &mpBase[miFirst] : 0`; IndexedHashTable::Insert @0x828C37D0: AddBefore -> InternalAddHead).
-// Every member is plain `inline` (LegacySrc CgsIndexedLinkList.h:208-957 too). Where the XDK keeps a call
-// out of line that ARTIST inlines, the function is a recorded loss: no forcing directive (D19).
+// are the LegacySrc copy of this header (BrnEntityModuleUnity), which ARTIST's inlined copies follow
+// (Heap::Reprepare @0x828FD6A8 inlines Init's u16 chaining loop and AddTail ->
+// InternalAddFirstNode / InternalAddTail; Heap::GetLargestFreeBlock @0x828ECAE8 inlines GetHead as
+// `miCount > 0 ? &mpBase[miFirst] : 0`; IndexedHashTable::Insert @0x828C37D0 inlines AddBefore ->
+// InternalAddHead). Every template member is inline: ARTIST has no out-of-line copy.
 //
 // The asserts sit on the lines ARTIST bakes and stream their message through the assert buffer as
 // ARTIST does (file string @0x820E7738): Init 423 @0x828FD75C, InternalAddHead 1081 @0x828C3928,
@@ -404,11 +404,11 @@ IndexedLinkedListNode<DataType,IndexType>::operator*() const
 
 
 
-
-
-
+// __forceinline below (D9/D19 baseline, kept until a faithful form passes both checks): ARTIST holds no
+// out-of-line copy of any of these members and inlines them, e.g. Init in Heap::Reprepare 0x828FD6A8 and
+// EntityManager::Prepare 0x828C5FC8, AddTail in Heap::GetNewNode 0x828F4568; plain inline leaves them calls.
 template<class DataType, class IndexType>
-inline void
+__forceinline void
 IndexedLinkedList<DataType,IndexType>::Init( IndexedLinkedListNode<DataType,IndexType>* lpNodeBase, IndexType liNodeCount )
 {
     mpBase = lpNodeBase;
@@ -704,7 +704,7 @@ IndexedLinkedList<DataType,IndexType>::AddHead( IndexedLinkedListNode<DataType,I
 
 
 template<class DataType, class IndexType>
-inline void
+__forceinline void
 IndexedLinkedList<DataType,IndexType>::AddTail( IndexedLinkedListNode<DataType,IndexType>* lpNewNode )
 {
     if(miCount == 0)
@@ -826,7 +826,7 @@ IndexedLinkedList<DataType,IndexType>::AddBefore( IndexedLinkedListNode<DataType
 
 
 template<class DataType, class IndexType>
-inline IndexedLinkedListNode<DataType,IndexType>*
+__forceinline IndexedLinkedListNode<DataType,IndexType>*
 IndexedLinkedList<DataType,IndexType>::RemoveHead()
 {
     if(miCount > 1)
@@ -881,7 +881,7 @@ IndexedLinkedList<DataType,IndexType>::RemoveTail()
 
 
 template<class DataType, class IndexType>
-inline void
+__forceinline void
 IndexedLinkedList<DataType,IndexType>::RemoveNode( IndexedLinkedListNode<DataType,IndexType>* lpNode )
 {
     IndexType liIndex = GetNodeOffset( lpNode );
@@ -1047,7 +1047,7 @@ IndexedLinkedList<DataType,IndexType>::GetNodeOffset( IndexedLinkedListNode<Data
 
 
 template<class DataType, class IndexType>
-inline void
+__forceinline void
 IndexedLinkedList<DataType,IndexType>::InternalAddFirstNode( IndexedLinkedListNode<DataType,IndexType>* lpNewNode )
 {
     CGS_ASSERT_STREAM(miCount == 0, "This should only be called to add a node to list when it is zero length\n");
@@ -1103,7 +1103,7 @@ IndexedLinkedList<DataType,IndexType>::InternalAddHead( IndexedLinkedListNode<Da
 
 
 template<class DataType, class IndexType>
-inline void
+__forceinline void
 IndexedLinkedList<DataType,IndexType>::InternalAddTail( IndexedLinkedListNode<DataType,IndexType>* lpNewNode )
 {
     CGS_ASSERT_STREAM_AT(miCount > 0, "To add node to a zero length list call InternalAddFirstNode\n", CGS_ARTIST_INDEXED_LIST_FILE, 1109);
@@ -1131,7 +1131,7 @@ IndexedLinkedList<DataType,IndexType>::InternalAddTail( IndexedLinkedListNode<Da
 
 
 template<class DataType, class IndexType>
-inline IndexedLinkedListNode<DataType,IndexType>*
+__forceinline IndexedLinkedListNode<DataType,IndexType>*
 IndexedLinkedList<DataType,IndexType>::InternalRemoveLastNode( )
 {
     CGS_ASSERT_STREAM_AT(miCount == 1, "This should only be called to add a node to list when it is zero length\n", CGS_ARTIST_INDEXED_LIST_FILE, 1137);
@@ -1155,7 +1155,7 @@ IndexedLinkedList<DataType,IndexType>::InternalRemoveLastNode( )
 
 
 template<class DataType, class IndexType>
-inline IndexedLinkedListNode<DataType,IndexType>*
+__forceinline IndexedLinkedListNode<DataType,IndexType>*
 IndexedLinkedList<DataType,IndexType>::InternalRemoveHead( )
 {
     CGS_ASSERT_STREAM(miCount > 1, "This should only be called if there is more than 1 node in the list\n");
@@ -1180,7 +1180,7 @@ IndexedLinkedList<DataType,IndexType>::InternalRemoveHead( )
 
 
 template<class DataType, class IndexType>
-inline IndexedLinkedListNode<DataType,IndexType>*
+__forceinline IndexedLinkedListNode<DataType,IndexType>*
 IndexedLinkedList<DataType,IndexType>::InternalRemoveTail( )
 {
     CGS_ASSERT_STREAM(miCount > 1, "This should only be called if there is more than 1 node in the list\n");
