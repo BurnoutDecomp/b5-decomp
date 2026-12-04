@@ -89,6 +89,58 @@ namespace Vehicle
         // ---- +0x000 (0xE0) -------------------------------------------------------------------
         struct VehicleBaseAttribs
         {
+            // DWARF VehicleAttribs.h lane accessors (generated from the member names: lane i of `mv<N1>_<N2>_...` is N_i).
+            VecFloat GetMass() const { return mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.X(); }
+            VecFloat GetTimeForFullBrakeRecip() const { return mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.Y(); }
+            void SetTimeForFullBrakeRecip(VecFloat lValue) { mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.SetY(lValue); }
+            VecFloat GetMaxSpeed() const { return mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.Z(); }
+            void SetMaxSpeed(VecFloat lValue) { mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.SetZ(lValue); }
+            VecFloat GetDownForce() const { return mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.W(); }
+            void SetDownForce(VecFloat lValue) { mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.SetW(lValue); }
+            VecFloat GetDownForceZOffset() const { return mvDownForceZOffset_MagicBrakeFactorTurning_MagicBrakeFactorStraightLine_BrakeScaleToLockWheels.X(); }
+            void SetDownForceZOffset(VecFloat lValue) { mvDownForceZOffset_MagicBrakeFactorTurning_MagicBrakeFactorStraightLine_BrakeScaleToLockWheels.SetX(lValue); }
+            VecFloat GetMagicBrakeFactorTurning() const { return mvDownForceZOffset_MagicBrakeFactorTurning_MagicBrakeFactorStraightLine_BrakeScaleToLockWheels.Y(); }
+            void SetMagicBrakeFactorTurning(VecFloat lValue) { mvDownForceZOffset_MagicBrakeFactorTurning_MagicBrakeFactorStraightLine_BrakeScaleToLockWheels.SetY(lValue); }
+            VecFloat GetMagicBrakeFactorStraightLine() const { return mvDownForceZOffset_MagicBrakeFactorTurning_MagicBrakeFactorStraightLine_BrakeScaleToLockWheels.Z(); }
+            void SetMagicBrakeFactorStraightLine(VecFloat lValue) { mvDownForceZOffset_MagicBrakeFactorTurning_MagicBrakeFactorStraightLine_BrakeScaleToLockWheels.SetZ(lValue); }
+            VecFloat GetBrakeScaleToLockWheels() const { return mvDownForceZOffset_MagicBrakeFactorTurning_MagicBrakeFactorStraightLine_BrakeScaleToLockWheels.W(); }
+            void SetBrakeScaleToLockWheels(VecFloat lValue) { mvDownForceZOffset_MagicBrakeFactorTurning_MagicBrakeFactorStraightLine_BrakeScaleToLockWheels.SetW(lValue); }
+            VecFloat GetTractionLineLength() const { return mvTractionLineLength_LowSpeedDrivingMPH_LowSpeedTyreFrictionTractionControl_LowSpeedThrottleTractionControl.X(); }
+            void SetTractionLineLength(VecFloat lValue) { mvTractionLineLength_LowSpeedDrivingMPH_LowSpeedTyreFrictionTractionControl_LowSpeedThrottleTractionControl.SetX(lValue); }
+            VecFloat GetLowSpeedDrivingMPH() const { return mvTractionLineLength_LowSpeedDrivingMPH_LowSpeedTyreFrictionTractionControl_LowSpeedThrottleTractionControl.Y(); }
+            void SetLowSpeedDrivingMPH(VecFloat lValue) { mvTractionLineLength_LowSpeedDrivingMPH_LowSpeedTyreFrictionTractionControl_LowSpeedThrottleTractionControl.SetY(lValue); }
+            VecFloat GetLowSpeedTyreFrictionTractionControl() const { return mvTractionLineLength_LowSpeedDrivingMPH_LowSpeedTyreFrictionTractionControl_LowSpeedThrottleTractionControl.Z(); }
+            void SetLowSpeedTyreFrictionTractionControl(VecFloat lValue) { mvTractionLineLength_LowSpeedDrivingMPH_LowSpeedTyreFrictionTractionControl_LowSpeedThrottleTractionControl.SetZ(lValue); }
+            VecFloat GetLowSpeedThrottleTractionControl() const { return mvTractionLineLength_LowSpeedDrivingMPH_LowSpeedTyreFrictionTractionControl_LowSpeedThrottleTractionControl.W(); }
+            void SetLowSpeedThrottleTractionControl(VecFloat lValue) { mvTractionLineLength_LowSpeedDrivingMPH_LowSpeedTyreFrictionTractionControl_LowSpeedThrottleTractionControl.SetW(lValue); }
+            VecFloat GetLinearDrag() const { return mvLinearDrag_AngularDrag_HighSpeedAngularDamping_FrontWheelMass.X(); }
+            void SetLinearDrag(VecFloat lValue) { mvLinearDrag_AngularDrag_HighSpeedAngularDamping_FrontWheelMass.SetX(lValue); }
+            VecFloat GetAngularDrag() const { return mvLinearDrag_AngularDrag_HighSpeedAngularDamping_FrontWheelMass.Y(); }
+            void SetAngularDrag(VecFloat lValue) { mvLinearDrag_AngularDrag_HighSpeedAngularDamping_FrontWheelMass.SetY(lValue); }
+            VecFloat GetHighSpeedAngularDamping() const { return mvLinearDrag_AngularDrag_HighSpeedAngularDamping_FrontWheelMass.Z(); }
+            void SetHighSpeedAngularDamping(VecFloat lValue) { mvLinearDrag_AngularDrag_HighSpeedAngularDamping_FrontWheelMass.SetZ(lValue); }
+            VecFloat GetFrontWheelMass() const { return mvLinearDrag_AngularDrag_HighSpeedAngularDamping_FrontWheelMass.W(); }
+            void SetFrontWheelMass(VecFloat lValue) { mvLinearDrag_AngularDrag_HighSpeedAngularDamping_FrontWheelMass.SetW(lValue); }
+            VecFloat GetRearWheelMass() const { return mvRearWheelMass_PowerToFront_PowerToRear_DownForceLiftCo.X(); }
+            void SetRearWheelMass(VecFloat lValue) { mvRearWheelMass_PowerToFront_PowerToRear_DownForceLiftCo.SetX(lValue); }
+            VecFloat GetPowerToFront() const { return mvRearWheelMass_PowerToFront_PowerToRear_DownForceLiftCo.Y(); }
+            void SetPowerToFront(VecFloat lValue) { mvRearWheelMass_PowerToFront_PowerToRear_DownForceLiftCo.SetY(lValue); }
+            VecFloat GetPowerToRear() const { return mvRearWheelMass_PowerToFront_PowerToRear_DownForceLiftCo.Z(); }
+            void SetPowerToRear(VecFloat lValue) { mvRearWheelMass_PowerToFront_PowerToRear_DownForceLiftCo.SetZ(lValue); }
+            VecFloat GetDownForceLiftCo() const { return mvRearWheelMass_PowerToFront_PowerToRear_DownForceLiftCo.W(); }
+            void SetDownForceLiftCo(VecFloat lValue) { mvRearWheelMass_PowerToFront_PowerToRear_DownForceLiftCo.SetW(lValue); }
+            void SetPitchDampingOnTakeOff(VecFloat lValue) { mvPitchDampingOnTakeOff_YawDampingOnTakeOff_RollDampingOnTakeOff_RollLimitOnTakeOff.SetX(lValue); }
+            void SetYawDampingOnTakeOff(VecFloat lValue) { mvPitchDampingOnTakeOff_YawDampingOnTakeOff_RollDampingOnTakeOff_RollLimitOnTakeOff.SetY(lValue); }
+            void SetRollDampingOnTakeOff(VecFloat lValue) { mvPitchDampingOnTakeOff_YawDampingOnTakeOff_RollDampingOnTakeOff_RollLimitOnTakeOff.SetZ(lValue); }
+            void SetRollLimitOnTakeOff(VecFloat lValue) { mvPitchDampingOnTakeOff_YawDampingOnTakeOff_RollDampingOnTakeOff_RollLimitOnTakeOff.SetW(lValue); }
+            VecFloat GetFrontSurfaceGripFactor() const { return mvFrontSurfaceGripFactor_RearSurfaceGripFactor_SurfaceRoughnessFactor_SurfaceLinearDragFactor.X(); }
+            void SetFrontSurfaceGripFactor(VecFloat lValue) { mvFrontSurfaceGripFactor_RearSurfaceGripFactor_SurfaceRoughnessFactor_SurfaceLinearDragFactor.SetX(lValue); }
+            VecFloat GetRearSurfaceGripFactor() const { return mvFrontSurfaceGripFactor_RearSurfaceGripFactor_SurfaceRoughnessFactor_SurfaceLinearDragFactor.Y(); }
+            void SetRearSurfaceGripFactor(VecFloat lValue) { mvFrontSurfaceGripFactor_RearSurfaceGripFactor_SurfaceRoughnessFactor_SurfaceLinearDragFactor.SetY(lValue); }
+            void SetSurfaceRoughnessFactor(VecFloat lValue) { mvFrontSurfaceGripFactor_RearSurfaceGripFactor_SurfaceRoughnessFactor_SurfaceLinearDragFactor.SetZ(lValue); }
+            VecFloat GetSurfaceLinearDragFactor() const { return mvFrontSurfaceGripFactor_RearSurfaceGripFactor_SurfaceRoughnessFactor_SurfaceLinearDragFactor.W(); }
+            void SetSurfaceLinearDragFactor(VecFloat lValue) { mvFrontSurfaceGripFactor_RearSurfaceGripFactor_SurfaceRoughnessFactor_SurfaceLinearDragFactor.SetW(lValue); }
+
             Vector3        mFrontRightWheelPos;                                              // +0x00
             Vector3        mRearRightWheelPos;                                               // +0x10
             Vector3        mCOMOffset;                                                       // +0x20
@@ -143,6 +195,20 @@ namespace Vehicle
         // ---- +0x0E0 (0x20) -------------------------------------------------------------------
         struct SteeringAttribs
         {
+            // DWARF VehicleAttribs.h lane accessors (generated from the member names: lane i of `mv<N1>_<N2>_...` is N_i).
+            VecFloat GetReactionPerSec() const { return mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle.X(); }
+            void SetReactionPerSec(VecFloat lValue) { mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle.SetX(lValue); }
+            VecFloat GetSpeedForMinAngle() const { return mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle.Y(); }
+            void SetSpeedForMinAngle(VecFloat lValue) { mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle.SetY(lValue); }
+            VecFloat GetSpeedForMinAngleRecip() const { return mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle.Z(); }
+            void SetSpeedForMinAngleRecip(VecFloat lValue) { mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle.SetZ(lValue); }
+            VecFloat GetMinAngle() const { return mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle.W(); }
+            void SetMinAngle(VecFloat lValue) { mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle.SetW(lValue); }
+            VecFloat GetMaxAngle() const { return mvMaxAngle_StraightReactionBias.X(); }
+            void SetMaxAngle(VecFloat lValue) { mvMaxAngle_StraightReactionBias.SetX(lValue); }
+            VecFloat GetStraightReactionBias() const { return mvMaxAngle_StraightReactionBias.Y(); }
+            void SetStraightReactionBias(VecFloat lValue) { mvMaxAngle_StraightReactionBias.SetY(lValue); }
+
             Vector4 mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle;   // +0x00
             Vector4 mvMaxAngle_StraightReactionBias;                                    // +0x10
         };
@@ -150,6 +216,69 @@ namespace Vehicle
         // ---- +0x100 (0x90) -------------------------------------------------------------------
         struct DriftAttribs
         {
+            // DWARF VehicleAttribs.h lane accessors (generated from the member names: lane i of `mv<N1>_<N2>_...` is N_i).
+            VecFloat GetMinSpeedForDrift() const { return mvMinSpeedForDrift_SteeringDriftScaleFactor_CounterSteeringDriftScaleFactor_BaseCounterSteeringDriftScaleFactor.X(); }
+            VecFloat GetSteeringDriftScaleFactor() const { return mvMinSpeedForDrift_SteeringDriftScaleFactor_CounterSteeringDriftScaleFactor_BaseCounterSteeringDriftScaleFactor.Y(); }
+            void SetSteeringDriftScaleFactor(VecFloat lValue) { mvMinSpeedForDrift_SteeringDriftScaleFactor_CounterSteeringDriftScaleFactor_BaseCounterSteeringDriftScaleFactor.SetY(lValue); }
+            VecFloat GetCounterSteeringDriftScaleFactor() const { return mvMinSpeedForDrift_SteeringDriftScaleFactor_CounterSteeringDriftScaleFactor_BaseCounterSteeringDriftScaleFactor.Z(); }
+            void SetCounterSteeringDriftScaleFactor(VecFloat lValue) { mvMinSpeedForDrift_SteeringDriftScaleFactor_CounterSteeringDriftScaleFactor_BaseCounterSteeringDriftScaleFactor.SetZ(lValue); }
+            VecFloat GetBaseCounterSteeringDriftScaleFactor() const { return mvMinSpeedForDrift_SteeringDriftScaleFactor_CounterSteeringDriftScaleFactor_BaseCounterSteeringDriftScaleFactor.W(); }
+            void SetBaseCounterSteeringDriftScaleFactor(VecFloat lValue) { mvMinSpeedForDrift_SteeringDriftScaleFactor_CounterSteeringDriftScaleFactor_BaseCounterSteeringDriftScaleFactor.SetW(lValue); }
+            VecFloat GetBrakingDriftScaleFactor() const { return mvBrakingDriftScaleFactor_GasDriftScaleFactor_TimeToCapScale_CappedScale.X(); }
+            void SetBrakingDriftScaleFactor(VecFloat lValue) { mvBrakingDriftScaleFactor_GasDriftScaleFactor_TimeToCapScale_CappedScale.SetX(lValue); }
+            VecFloat GetGasDriftScaleFactor() const { return mvBrakingDriftScaleFactor_GasDriftScaleFactor_TimeToCapScale_CappedScale.Y(); }
+            void SetGasDriftScaleFactor(VecFloat lValue) { mvBrakingDriftScaleFactor_GasDriftScaleFactor_TimeToCapScale_CappedScale.SetY(lValue); }
+            VecFloat GetTimeToCapScale() const { return mvBrakingDriftScaleFactor_GasDriftScaleFactor_TimeToCapScale_CappedScale.Z(); }
+            void SetTimeToCapScale(VecFloat lValue) { mvBrakingDriftScaleFactor_GasDriftScaleFactor_TimeToCapScale_CappedScale.SetZ(lValue); }
+            VecFloat GetCappedScale() const { return mvBrakingDriftScaleFactor_GasDriftScaleFactor_TimeToCapScale_CappedScale.W(); }
+            void SetCappedScale(VecFloat lValue) { mvBrakingDriftScaleFactor_GasDriftScaleFactor_TimeToCapScale_CappedScale.SetW(lValue); }
+            VecFloat GetDriftTorqueFallOff() const { return mvDriftTorqueFallOff_GripFromSteering_GripFromBrake_TimeForNaturalDrift.X(); }
+            void SetDriftTorqueFallOff(VecFloat lValue) { mvDriftTorqueFallOff_GripFromSteering_GripFromBrake_TimeForNaturalDrift.SetX(lValue); }
+            VecFloat GetGripFromSteering() const { return mvDriftTorqueFallOff_GripFromSteering_GripFromBrake_TimeForNaturalDrift.Y(); }
+            void SetGripFromSteering(VecFloat lValue) { mvDriftTorqueFallOff_GripFromSteering_GripFromBrake_TimeForNaturalDrift.SetY(lValue); }
+            VecFloat GetGripFromBrake() const { return mvDriftTorqueFallOff_GripFromSteering_GripFromBrake_TimeForNaturalDrift.Z(); }
+            void SetGripFromBrake(VecFloat lValue) { mvDriftTorqueFallOff_GripFromSteering_GripFromBrake_TimeForNaturalDrift.SetZ(lValue); }
+            VecFloat GetTimeForNaturalDrift() const { return mvDriftTorqueFallOff_GripFromSteering_GripFromBrake_TimeForNaturalDrift.W(); }
+            void SetTimeForNaturalDrift(VecFloat lValue) { mvDriftTorqueFallOff_GripFromSteering_GripFromBrake_TimeForNaturalDrift.SetW(lValue); }
+            VecFloat GetNeutralTimeToReduceDrift() const { return mvNeutralTimeToReduceDrift_SideForceDriftScaleCutOff_SideForceDriftAngleCutOff_SideForceDriftSpeedCutOff.X(); }
+            void SetNeutralTimeToReduceDrift(VecFloat lValue) { mvNeutralTimeToReduceDrift_SideForceDriftScaleCutOff_SideForceDriftAngleCutOff_SideForceDriftSpeedCutOff.SetX(lValue); }
+            VecFloat GetSideForceDriftScaleCutOff() const { return mvNeutralTimeToReduceDrift_SideForceDriftScaleCutOff_SideForceDriftAngleCutOff_SideForceDriftSpeedCutOff.Y(); }
+            void SetSideForceDriftScaleCutOff(VecFloat lValue) { mvNeutralTimeToReduceDrift_SideForceDriftScaleCutOff_SideForceDriftAngleCutOff_SideForceDriftSpeedCutOff.SetY(lValue); }
+            VecFloat GetSideForceDriftAngleCutOff() const { return mvNeutralTimeToReduceDrift_SideForceDriftScaleCutOff_SideForceDriftAngleCutOff_SideForceDriftSpeedCutOff.Z(); }
+            void SetSideForceDriftAngleCutOff(VecFloat lValue) { mvNeutralTimeToReduceDrift_SideForceDriftScaleCutOff_SideForceDriftAngleCutOff_SideForceDriftSpeedCutOff.SetZ(lValue); }
+            VecFloat GetSideForceDriftSpeedCutOff() const { return mvNeutralTimeToReduceDrift_SideForceDriftScaleCutOff_SideForceDriftAngleCutOff_SideForceDriftSpeedCutOff.W(); }
+            void SetSideForceDriftSpeedCutOff(VecFloat lValue) { mvNeutralTimeToReduceDrift_SideForceDriftScaleCutOff_SideForceDriftAngleCutOff_SideForceDriftSpeedCutOff.SetW(lValue); }
+            VecFloat GetSideForcePeakDriftAngle() const { return mvSideForcePeakDriftAngle_SideForceMagnitude_NaturalDriftDecay_NaturalDriftDecayPower.X(); }
+            void SetSideForcePeakDriftAngle(VecFloat lValue) { mvSideForcePeakDriftAngle_SideForceMagnitude_NaturalDriftDecay_NaturalDriftDecayPower.SetX(lValue); }
+            VecFloat GetSideForceMagnitude() const { return mvSideForcePeakDriftAngle_SideForceMagnitude_NaturalDriftDecay_NaturalDriftDecayPower.Y(); }
+            void SetSideForceMagnitude(VecFloat lValue) { mvSideForcePeakDriftAngle_SideForceMagnitude_NaturalDriftDecay_NaturalDriftDecayPower.SetY(lValue); }
+            VecFloat GetNaturalDriftDecay() const { return mvSideForcePeakDriftAngle_SideForceMagnitude_NaturalDriftDecay_NaturalDriftDecayPower.Z(); }
+            void SetNaturalDriftDecay(VecFloat lValue) { mvSideForcePeakDriftAngle_SideForceMagnitude_NaturalDriftDecay_NaturalDriftDecayPower.SetZ(lValue); }
+            VecFloat GetNaturalDriftDecayPower() const { return mvSideForcePeakDriftAngle_SideForceMagnitude_NaturalDriftDecay_NaturalDriftDecayPower.W(); }
+            void SetNaturalDriftDecayPower(VecFloat lValue) { mvSideForcePeakDriftAngle_SideForceMagnitude_NaturalDriftDecay_NaturalDriftDecayPower.SetW(lValue); }
+            VecFloat GetNaturalYawTorque() const { return mvNaturalYawTorque_NaturalYawTorqueCutOffAngle_TorqueKickFromGasLetOff_DriftSidewaysDamping.X(); }
+            void SetNaturalYawTorque(VecFloat lValue) { mvNaturalYawTorque_NaturalYawTorqueCutOffAngle_TorqueKickFromGasLetOff_DriftSidewaysDamping.SetX(lValue); }
+            VecFloat GetNaturalYawTorqueCutOffAngle() const { return mvNaturalYawTorque_NaturalYawTorqueCutOffAngle_TorqueKickFromGasLetOff_DriftSidewaysDamping.Y(); }
+            void SetNaturalYawTorqueCutOffAngle(VecFloat lValue) { mvNaturalYawTorque_NaturalYawTorqueCutOffAngle_TorqueKickFromGasLetOff_DriftSidewaysDamping.SetY(lValue); }
+            VecFloat GetTorqueKickFromGasLetOff() const { return mvNaturalYawTorque_NaturalYawTorqueCutOffAngle_TorqueKickFromGasLetOff_DriftSidewaysDamping.Z(); }
+            void SetTorqueKickFromGasLetOff(VecFloat lValue) { mvNaturalYawTorque_NaturalYawTorqueCutOffAngle_TorqueKickFromGasLetOff_DriftSidewaysDamping.SetZ(lValue); }
+            VecFloat GetDriftSidewaysDamping() const { return mvNaturalYawTorque_NaturalYawTorqueCutOffAngle_TorqueKickFromGasLetOff_DriftSidewaysDamping.W(); }
+            void SetDriftSidewaysDamping(VecFloat lValue) { mvNaturalYawTorque_NaturalYawTorqueCutOffAngle_TorqueKickFromGasLetOff_DriftSidewaysDamping.SetW(lValue); }
+            VecFloat GetDriftAngularDamping() const { return mvDriftAngularDamping_MaxDriftAngle_CounterSteerTorqueScaleFactor_DriftPushTime.X(); }
+            void SetDriftAngularDamping(VecFloat lValue) { mvDriftAngularDamping_MaxDriftAngle_CounterSteerTorqueScaleFactor_DriftPushTime.SetX(lValue); }
+            VecFloat GetMaxDriftAngle() const { return mvDriftAngularDamping_MaxDriftAngle_CounterSteerTorqueScaleFactor_DriftPushTime.Y(); }
+            void SetMaxDriftAngle(VecFloat lValue) { mvDriftAngularDamping_MaxDriftAngle_CounterSteerTorqueScaleFactor_DriftPushTime.SetY(lValue); }
+            VecFloat GetCounterSteerTorqueScaleFactor() const { return mvDriftAngularDamping_MaxDriftAngle_CounterSteerTorqueScaleFactor_DriftPushTime.Z(); }
+            void SetCounterSteerTorqueScaleFactor(VecFloat lValue) { mvDriftAngularDamping_MaxDriftAngle_CounterSteerTorqueScaleFactor_DriftPushTime.SetZ(lValue); }
+            VecFloat GetDriftPushTime() const { return mvDriftAngularDamping_MaxDriftAngle_CounterSteerTorqueScaleFactor_DriftPushTime.W(); }
+            void SetDriftPushTime(VecFloat lValue) { mvDriftAngularDamping_MaxDriftAngle_CounterSteerTorqueScaleFactor_DriftPushTime.SetW(lValue); }
+            VecFloat GetDriftPushScaleLimit() const { return mvDriftPushScaleLimit_DriftPushBaseFactor_MaxPowerSlideFactor.X(); }
+            void SetDriftPushScaleLimit(VecFloat lValue) { mvDriftPushScaleLimit_DriftPushBaseFactor_MaxPowerSlideFactor.SetX(lValue); }
+            VecFloat GetDriftPushBaseFactor() const { return mvDriftPushScaleLimit_DriftPushBaseFactor_MaxPowerSlideFactor.Y(); }
+            void SetDriftPushBaseFactor(VecFloat lValue) { mvDriftPushScaleLimit_DriftPushBaseFactor_MaxPowerSlideFactor.SetY(lValue); }
+            VecFloat GetMaxPowerSlideFactor() const { return mvDriftPushScaleLimit_DriftPushBaseFactor_MaxPowerSlideFactor.Z(); }
+            void SetMaxPowerSlideFactor(VecFloat lValue) { mvDriftPushScaleLimit_DriftPushBaseFactor_MaxPowerSlideFactor.SetZ(lValue); }
+
             InterpedParam3 mDriftScaleToYawTorque;                                                                                  // +0x00
             Vector4 mvMinSpeedForDrift_SteeringDriftScaleFactor_CounterSteeringDriftScaleFactor_BaseCounterSteeringDriftScaleFactor; // +0x10
             Vector4 mvBrakingDriftScaleFactor_GasDriftScaleFactor_TimeToCapScale_CappedScale;                                        // +0x20
@@ -227,6 +356,32 @@ namespace Vehicle
         // ---- +0x230 (0x30) -------------------------------------------------------------------
         struct SuspensionAttribs
         {
+            // DWARF VehicleAttribs.h lane accessors (generated from the member names: lane i of `mv<N1>_<N2>_...` is N_i).
+            VecFloat GetRestDisplacement() const { return mvRestDisplacement_Dampening_UpwardMovement_DownwardMovement.X(); }
+            void SetRestDisplacement(VecFloat lValue) { mvRestDisplacement_Dampening_UpwardMovement_DownwardMovement.SetX(lValue); }
+            VecFloat GetDampening() const { return mvRestDisplacement_Dampening_UpwardMovement_DownwardMovement.Y(); }
+            void SetDampening(VecFloat lValue) { mvRestDisplacement_Dampening_UpwardMovement_DownwardMovement.SetY(lValue); }
+            VecFloat GetUpwardMovement() const { return mvRestDisplacement_Dampening_UpwardMovement_DownwardMovement.Z(); }
+            void SetUpwardMovement(VecFloat lValue) { mvRestDisplacement_Dampening_UpwardMovement_DownwardMovement.SetZ(lValue); }
+            VecFloat GetDownwardMovement() const { return mvRestDisplacement_Dampening_UpwardMovement_DownwardMovement.W(); }
+            void SetDownwardMovement(VecFloat lValue) { mvRestDisplacement_Dampening_UpwardMovement_DownwardMovement.SetW(lValue); }
+            VecFloat GetFrontWheelHeightOffset() const { return mvFrontWheelHeightOffset_RearWheelHeightOffset_InAirDamping_MaxPitchDampingOnLanding.X(); }
+            void SetFrontWheelHeightOffset(VecFloat lValue) { mvFrontWheelHeightOffset_RearWheelHeightOffset_InAirDamping_MaxPitchDampingOnLanding.SetX(lValue); }
+            VecFloat GetRearWheelHeightOffset() const { return mvFrontWheelHeightOffset_RearWheelHeightOffset_InAirDamping_MaxPitchDampingOnLanding.Y(); }
+            void SetRearWheelHeightOffset(VecFloat lValue) { mvFrontWheelHeightOffset_RearWheelHeightOffset_InAirDamping_MaxPitchDampingOnLanding.SetY(lValue); }
+            VecFloat GetInAirDamping() const { return mvFrontWheelHeightOffset_RearWheelHeightOffset_InAirDamping_MaxPitchDampingOnLanding.Z(); }
+            void SetInAirDamping(VecFloat lValue) { mvFrontWheelHeightOffset_RearWheelHeightOffset_InAirDamping_MaxPitchDampingOnLanding.SetZ(lValue); }
+            VecFloat GetMaxPitchDampingOnLanding() const { return mvFrontWheelHeightOffset_RearWheelHeightOffset_InAirDamping_MaxPitchDampingOnLanding.W(); }
+            void SetMaxPitchDampingOnLanding(VecFloat lValue) { mvFrontWheelHeightOffset_RearWheelHeightOffset_InAirDamping_MaxPitchDampingOnLanding.SetW(lValue); }
+            VecFloat GetMaxYawDampingOnLanding() const { return mvMaxYawDampingOnLanding_MaxRollDampingOnLanding_MaxVertVelocityDampingOnLanding_TimeToDampAfterLanding.X(); }
+            void SetMaxYawDampingOnLanding(VecFloat lValue) { mvMaxYawDampingOnLanding_MaxRollDampingOnLanding_MaxVertVelocityDampingOnLanding_TimeToDampAfterLanding.SetX(lValue); }
+            VecFloat GetMaxRollDampingOnLanding() const { return mvMaxYawDampingOnLanding_MaxRollDampingOnLanding_MaxVertVelocityDampingOnLanding_TimeToDampAfterLanding.Y(); }
+            void SetMaxRollDampingOnLanding(VecFloat lValue) { mvMaxYawDampingOnLanding_MaxRollDampingOnLanding_MaxVertVelocityDampingOnLanding_TimeToDampAfterLanding.SetY(lValue); }
+            VecFloat GetMaxVertVelocityDampingOnLanding() const { return mvMaxYawDampingOnLanding_MaxRollDampingOnLanding_MaxVertVelocityDampingOnLanding_TimeToDampAfterLanding.Z(); }
+            void SetMaxVertVelocityDampingOnLanding(VecFloat lValue) { mvMaxYawDampingOnLanding_MaxRollDampingOnLanding_MaxVertVelocityDampingOnLanding_TimeToDampAfterLanding.SetZ(lValue); }
+            VecFloat GetTimeToDampAfterLanding() const { return mvMaxYawDampingOnLanding_MaxRollDampingOnLanding_MaxVertVelocityDampingOnLanding_TimeToDampAfterLanding.W(); }
+            void SetTimeToDampAfterLanding(VecFloat lValue) { mvMaxYawDampingOnLanding_MaxRollDampingOnLanding_MaxVertVelocityDampingOnLanding_TimeToDampAfterLanding.SetW(lValue); }
+
             Vector4 mvRestDisplacement_Dampening_UpwardMovement_DownwardMovement;                        // +0x00
             Vector4 mvFrontWheelHeightOffset_RearWheelHeightOffset_InAirDamping_MaxPitchDampingOnLanding; // +0x10
             Vector4 mvMaxYawDampingOnLanding_MaxRollDampingOnLanding_MaxVertVelocityDampingOnLanding_TimeToDampAfterLanding; // +0x20
@@ -235,6 +390,20 @@ namespace Vehicle
         // ---- +0x260 (0x20) -------------------------------------------------------------------
         struct BodyRollAttribs
         {
+            // DWARF VehicleAttribs.h lane accessors (generated from the member names: lane i of `mv<N1>_<N2>_...` is N_i).
+            VecFloat GetWeightTransferDecayX() const { return mvWeightTransferDecayX_WeightTransferDecayZ_FactorOfWeightX_FactorOfWeightZ.X(); }
+            void SetWeightTransferDecayX(VecFloat lValue) { mvWeightTransferDecayX_WeightTransferDecayZ_FactorOfWeightX_FactorOfWeightZ.SetX(lValue); }
+            VecFloat GetWeightTransferDecayZ() const { return mvWeightTransferDecayX_WeightTransferDecayZ_FactorOfWeightX_FactorOfWeightZ.Y(); }
+            void SetWeightTransferDecayZ(VecFloat lValue) { mvWeightTransferDecayX_WeightTransferDecayZ_FactorOfWeightX_FactorOfWeightZ.SetY(lValue); }
+            VecFloat GetFactorOfWeightX() const { return mvWeightTransferDecayX_WeightTransferDecayZ_FactorOfWeightX_FactorOfWeightZ.Z(); }
+            void SetFactorOfWeightX(VecFloat lValue) { mvWeightTransferDecayX_WeightTransferDecayZ_FactorOfWeightX_FactorOfWeightZ.SetZ(lValue); }
+            VecFloat GetFactorOfWeightZ() const { return mvWeightTransferDecayX_WeightTransferDecayZ_FactorOfWeightX_FactorOfWeightZ.W(); }
+            void SetFactorOfWeightZ(VecFloat lValue) { mvWeightTransferDecayX_WeightTransferDecayZ_FactorOfWeightX_FactorOfWeightZ.SetW(lValue); }
+            VecFloat GetWheelLongForceHeightOffset() const { return mvWheelLongForceHeightOffset_WheelLatForceHeightOffset.X(); }
+            void SetWheelLongForceHeightOffset(VecFloat lValue) { mvWheelLongForceHeightOffset_WheelLatForceHeightOffset.SetX(lValue); }
+            VecFloat GetWheelLatForceHeightOffset() const { return mvWheelLongForceHeightOffset_WheelLatForceHeightOffset.Y(); }
+            void SetWheelLatForceHeightOffset(VecFloat lValue) { mvWheelLongForceHeightOffset_WheelLatForceHeightOffset.SetY(lValue); }
+
             Vector4 mvWeightTransferDecayX_WeightTransferDecayZ_FactorOfWeightX_FactorOfWeightZ;  // +0x00
             Vector4 mvWheelLongForceHeightOffset_WheelLatForceHeightOffset;                       // +0x10
         };
@@ -242,6 +411,11 @@ namespace Vehicle
         // ---- +0x280 (0x10) -------------------------------------------------------------------
         struct CollisionAttribs
         {
+            // DWARF VehicleAttribs.h lane accessors (generated from the member names: lane i of `mv<N1>_<N2>_...` is N_i).
+            void SetCrashSpeedMPS(VecFloat lValue) { mvCrashSpeedMPS_CarAngularImpulseScale_Spare_Spare.SetX(lValue); }
+            VecFloat GetCarAngularImpulseScale() const { return mvCrashSpeedMPS_CarAngularImpulseScale_Spare_Spare.Y(); }
+            void SetCarAngularImpulseScale(VecFloat lValue) { mvCrashSpeedMPS_CarAngularImpulseScale_Spare_Spare.SetY(lValue); }
+
             // DecFIGS VehicleAttribs.h:1090 gives the genuine VecFloat return. Breaker's inlined
             // Race crash test @0x825C7054..60 loads this packed Vector4 and broadcasts lane X.
             VecFloat GetCrashSpeedMPS() const
@@ -259,6 +433,28 @@ namespace Vehicle
         // to 0x40, which is what puts mFrontTireAttribs at the asm-literal +0x2D0.
         struct BoostAttribs
         {
+            // DWARF VehicleAttribs.h lane accessors (generated from the member names: lane i of `mv<N1>_<N2>_...` is N_i).
+            VecFloat GetBoostBase() const { return mvBoostBase_MaxBoostSpeed_BoostLinearDrag_NormalBoostHeightOffset.X(); }
+            void SetBoostBase(VecFloat lValue) { mvBoostBase_MaxBoostSpeed_BoostLinearDrag_NormalBoostHeightOffset.SetX(lValue); }
+            VecFloat GetMaxBoostSpeed() const { return mvBoostBase_MaxBoostSpeed_BoostLinearDrag_NormalBoostHeightOffset.Y(); }
+            void SetMaxBoostSpeed(VecFloat lValue) { mvBoostBase_MaxBoostSpeed_BoostLinearDrag_NormalBoostHeightOffset.SetY(lValue); }
+            VecFloat GetBoostLinearDrag() const { return mvBoostBase_MaxBoostSpeed_BoostLinearDrag_NormalBoostHeightOffset.Z(); }
+            void SetBoostLinearDrag(VecFloat lValue) { mvBoostBase_MaxBoostSpeed_BoostLinearDrag_NormalBoostHeightOffset.SetZ(lValue); }
+            VecFloat GetNormalBoostHeightOffset() const { return mvBoostBase_MaxBoostSpeed_BoostLinearDrag_NormalBoostHeightOffset.W(); }
+            void SetNormalBoostHeightOffset(VecFloat lValue) { mvBoostBase_MaxBoostSpeed_BoostLinearDrag_NormalBoostHeightOffset.SetW(lValue); }
+            VecFloat GetNormalBoostAcceleration() const { return mvNormalBoostAcceleration_BoostKickMaxStartSpeed_BoostKickMaxTime_BoostKickMinTime.X(); }
+            void SetNormalBoostAcceleration(VecFloat lValue) { mvNormalBoostAcceleration_BoostKickMaxStartSpeed_BoostKickMaxTime_BoostKickMinTime.SetX(lValue); }
+            VecFloat GetBoostKickMaxStartSpeed() const { return mvNormalBoostAcceleration_BoostKickMaxStartSpeed_BoostKickMaxTime_BoostKickMinTime.Y(); }
+            void SetBoostKickMaxStartSpeed(VecFloat lValue) { mvNormalBoostAcceleration_BoostKickMaxStartSpeed_BoostKickMaxTime_BoostKickMinTime.SetY(lValue); }
+            VecFloat GetBoostKickMaxTime() const { return mvNormalBoostAcceleration_BoostKickMaxStartSpeed_BoostKickMaxTime_BoostKickMinTime.Z(); }
+            void SetBoostKickMaxTime(VecFloat lValue) { mvNormalBoostAcceleration_BoostKickMaxStartSpeed_BoostKickMaxTime_BoostKickMinTime.SetZ(lValue); }
+            VecFloat GetBoostKickMinTime() const { return mvNormalBoostAcceleration_BoostKickMaxStartSpeed_BoostKickMaxTime_BoostKickMinTime.W(); }
+            void SetBoostKickMinTime(VecFloat lValue) { mvNormalBoostAcceleration_BoostKickMaxStartSpeed_BoostKickMaxTime_BoostKickMinTime.SetW(lValue); }
+            VecFloat GetBoostKickAcceleration() const { return mvBoostKickAcceleration_BoostKickHeightOffset.X(); }
+            void SetBoostKickAcceleration(VecFloat lValue) { mvBoostKickAcceleration_BoostKickHeightOffset.SetX(lValue); }
+            VecFloat GetBoostKickHeightOffset() const { return mvBoostKickAcceleration_BoostKickHeightOffset.Y(); }
+            void SetBoostKickHeightOffset(VecFloat lValue) { mvBoostKickAcceleration_BoostKickHeightOffset.SetY(lValue); }
+
             Vector4 mvBoostBase_MaxBoostSpeed_BoostLinearDrag_NormalBoostHeightOffset;                    // +0x00
             Vector4 mvNormalBoostAcceleration_BoostKickMaxStartSpeed_BoostKickMaxTime_BoostKickMinTime;   // +0x10
             Vector4 mvBoostKickAcceleration_BoostKickHeightOffset;                                        // +0x20

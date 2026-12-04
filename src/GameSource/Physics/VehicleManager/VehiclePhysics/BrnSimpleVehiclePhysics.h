@@ -91,6 +91,25 @@ namespace Vehicle
 
         bool IsValid() const { return mbIsValid; }   // :1879
 
+        // DWARF VehicleAttribs.h:1325..:1385 (lane accessors over the two packed rows; lane i of
+        // `mv<N1>_<N2>_<N3>_<N4>` is N_i):
+        VecFloat GetUpwardMovement() const          { return mvUpwardMovement_DownwardMovement_Mass_TractionLineLength.X(); }
+        VecFloat GetDownwardMovement() const        { return mvUpwardMovement_DownwardMovement_Mass_TractionLineLength.Y(); }
+        VecFloat GetMass() const                    { return mvUpwardMovement_DownwardMovement_Mass_TractionLineLength.Z(); }
+        VecFloat GetTractionLineLength() const      { return mvUpwardMovement_DownwardMovement_Mass_TractionLineLength.W(); }
+        VecFloat GetFrontWheelMass() const          { return mvFrontWheelMass_RearWheelMass_FrontWheelHeightOffset_RearWheelHeightOffset.X(); }
+        VecFloat GetRearWheelMass() const           { return mvFrontWheelMass_RearWheelMass_FrontWheelHeightOffset_RearWheelHeightOffset.Y(); }
+        VecFloat GetFrontWheelHeightOffset() const  { return mvFrontWheelMass_RearWheelMass_FrontWheelHeightOffset_RearWheelHeightOffset.Z(); }
+        VecFloat GetRearWheelHeightOffset() const   { return mvFrontWheelMass_RearWheelMass_FrontWheelHeightOffset_RearWheelHeightOffset.W(); }
+        void SetUpwardMovement(VecFloat lValue)         { mvUpwardMovement_DownwardMovement_Mass_TractionLineLength.SetX(lValue); }
+        void SetDownwardMovement(VecFloat lValue)       { mvUpwardMovement_DownwardMovement_Mass_TractionLineLength.SetY(lValue); }
+        void SetMass(VecFloat lValue)                   { mvUpwardMovement_DownwardMovement_Mass_TractionLineLength.SetZ(lValue); }
+        void SetTractionLineLength(VecFloat lValue)     { mvUpwardMovement_DownwardMovement_Mass_TractionLineLength.SetW(lValue); }
+        void SetFrontWheelMass(VecFloat lValue)         { mvFrontWheelMass_RearWheelMass_FrontWheelHeightOffset_RearWheelHeightOffset.SetX(lValue); }
+        void SetRearWheelMass(VecFloat lValue)          { mvFrontWheelMass_RearWheelMass_FrontWheelHeightOffset_RearWheelHeightOffset.SetY(lValue); }
+        void SetFrontWheelHeightOffset(VecFloat lValue) { mvFrontWheelMass_RearWheelMass_FrontWheelHeightOffset_RearWheelHeightOffset.SetZ(lValue); }
+        void SetRearWheelHeightOffset(VecFloat lValue)  { mvFrontWheelMass_RearWheelMass_FrontWheelHeightOffset_RearWheelHeightOffset.SetW(lValue); }
+
         // @0x825E6580 (125 insns) -- the default-attribs initialiser (car geometry defaults,
         // zeroed tires, mbIsValid = false). Bodied in VehicleAttribs.cpp (the DWARF home file
         // for this type).

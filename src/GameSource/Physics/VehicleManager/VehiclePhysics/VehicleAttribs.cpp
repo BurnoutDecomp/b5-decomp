@@ -402,187 +402,186 @@ void VehicleAttribs::Construct()
 {
     // ---- mBaseAttribs: the geometry, as four whole-register stores -------------------------
     {
-        const Vector3 lAggregateValue(KF_WHEEL_POS_X, KF_WHEEL_POS_Y, KF_FRONT_WHEEL_POS_Z);
+        const Vector3 lAggregateValue(0.850000024f /* KF_WHEEL_POS_X */, -0.200000003f /* KF_WHEEL_POS_Y */, 1.10000002f /* KF_FRONT_WHEEL_POS_Z */);
         mBaseAttribs.mFrontRightWheelPos = lAggregateValue;
     }
     {
-        const Vector3 lAggregateValue(KF_WHEEL_POS_X, KF_WHEEL_POS_Y, KF_REAR_WHEEL_POS_Z);
+        const Vector3 lAggregateValue(0.850000024f /* KF_WHEEL_POS_X */, -0.200000003f /* KF_WHEEL_POS_Y */, -1.5f /* KF_REAR_WHEEL_POS_Z */);
         mBaseAttribs.mRearRightWheelPos = lAggregateValue;
     }
 
-    mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.GetVector().x = KF_MASS;
-    mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.GetVector().y = KF_TIME_FOR_FULL_BRAKE_RECIP;
-    mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.GetVector().z = KF_MAX_SPEED;
-    mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.GetVector().w = KF_DOWN_FORCE;
+    mBaseAttribs.SetMass(1560.0f /* KF_MASS */);
+    mBaseAttribs.SetMaxSpeed(185.0f /* KF_MAX_SPEED */);
+    mBaseAttribs.SetTimeForFullBrakeRecip(0.666666687f /* KF_TIME_FOR_FULL_BRAKE_RECIP */);
+    mBaseAttribs.SetDownForce(40.0f /* KF_DOWN_FORCE */);
 
-    mBaseAttribs.mvDownForceZOffset_MagicBrakeFactorTurning_MagicBrakeFactorStraightLine_BrakeScaleToLockWheels.GetVector().x = KF_DOWN_FORCE_Z_OFFSET;
-    mBaseAttribs.mvDownForceZOffset_MagicBrakeFactorTurning_MagicBrakeFactorStraightLine_BrakeScaleToLockWheels.GetVector().y = KF_ONE;
-    mBaseAttribs.mvDownForceZOffset_MagicBrakeFactorTurning_MagicBrakeFactorStraightLine_BrakeScaleToLockWheels.GetVector().z = KF_ONE;
-    mBaseAttribs.mvDownForceZOffset_MagicBrakeFactorTurning_MagicBrakeFactorStraightLine_BrakeScaleToLockWheels.GetVector().w = KF_ONE;
+    mBaseAttribs.SetDownForceZOffset(0.0700000003f /* KF_DOWN_FORCE_Z_OFFSET */);
+    mBaseAttribs.SetBrakeScaleToLockWheels(1.0f /* KF_ONE */);
+    mBaseAttribs.SetMagicBrakeFactorTurning(1.0f /* KF_ONE */);
+    mBaseAttribs.SetMagicBrakeFactorStraightLine(1.0f /* KF_ONE */);
 
-    mBaseAttribs.mvTractionLineLength_LowSpeedDrivingMPH_LowSpeedTyreFrictionTractionControl_LowSpeedThrottleTractionControl.GetVector().x = KF_TRACTION_LINE_LENGTH;
-    mBaseAttribs.mvTractionLineLength_LowSpeedDrivingMPH_LowSpeedTyreFrictionTractionControl_LowSpeedThrottleTractionControl.GetVector().y = KF_LOW_SPEED_DRIVING_MPH;
-    mBaseAttribs.mvTractionLineLength_LowSpeedDrivingMPH_LowSpeedTyreFrictionTractionControl_LowSpeedThrottleTractionControl.GetVector().z = KF_LOW_SPEED_TYRE_FRICTION_TC;
-    mBaseAttribs.mvTractionLineLength_LowSpeedDrivingMPH_LowSpeedTyreFrictionTractionControl_LowSpeedThrottleTractionControl.GetVector().w = KF_LOW_SPEED_THROTTLE_TC;
+    mBaseAttribs.SetTractionLineLength(0.400000006f /* KF_TRACTION_LINE_LENGTH */);
+    mBaseAttribs.SetLowSpeedDrivingMPH(70.0f /* KF_LOW_SPEED_DRIVING_MPH */);
+    mBaseAttribs.SetLowSpeedTyreFrictionTractionControl(25.0f /* KF_LOW_SPEED_TYRE_FRICTION_TC */);
+    mBaseAttribs.SetLowSpeedThrottleTractionControl(20.0f /* KF_LOW_SPEED_THROTTLE_TC */);
 
     // 0x825F41DC / 0x825F41F8 -- both with r3 == this+0x60.
     mBaseAttribs.mBrakeScaleToFactorCurve.Construct();
-    mBaseAttribs.mBrakeScaleToFactorCurve.Prepare(KF_BRAKE_CURVE_PARAM_A,
-                                                  KF_BRAKE_CURVE_PARAM_BC,
-                                                  KF_BRAKE_CURVE_PARAM_BC);
+    mBaseAttribs.mBrakeScaleToFactorCurve.Prepare(0.00999999978f /* KF_BRAKE_CURVE_PARAM_A */,
+                                                  5.5f /* KF_BRAKE_CURVE_PARAM_BC */,
+                                                  5.5f /* KF_BRAKE_CURVE_PARAM_BC */);
 
     mBaseAttribs.miRaceCarID = 0;                                     // 0x825F4250 stw r28,0x50(r31)
 
     // .y (AngularDrag) intentionally absent -- see the banner.
-    mBaseAttribs.mvLinearDrag_AngularDrag_HighSpeedAngularDamping_FrontWheelMass.GetVector().x = KF_LINEAR_DRAG;
-    mBaseAttribs.mvLinearDrag_AngularDrag_HighSpeedAngularDamping_FrontWheelMass.GetVector().z = KF_HIGH_SPEED_ANGULAR_DAMPING;
-    mBaseAttribs.mvLinearDrag_AngularDrag_HighSpeedAngularDamping_FrontWheelMass.GetVector().w = KF_WHEEL_MASS;
+    mBaseAttribs.SetLinearDrag(0.100000001f /* KF_LINEAR_DRAG */);
+    mBaseAttribs.SetHighSpeedAngularDamping(0.0299999993f /* KF_HIGH_SPEED_ANGULAR_DAMPING */);
+    mBaseAttribs.SetFrontWheelMass(30.0f /* KF_WHEEL_MASS */);
 
-    mBaseAttribs.mvRearWheelMass_PowerToFront_PowerToRear_DownForceLiftCo.GetVector().x = KF_WHEEL_MASS;
-    mBaseAttribs.mvRearWheelMass_PowerToFront_PowerToRear_DownForceLiftCo.GetVector().y = KF_POWER_TO_FRONT;
-    mBaseAttribs.mvRearWheelMass_PowerToFront_PowerToRear_DownForceLiftCo.GetVector().z = KF_POWER_TO_REAR;
-    mBaseAttribs.mvRearWheelMass_PowerToFront_PowerToRear_DownForceLiftCo.GetVector().w = KF_DOWN_FORCE_LIFT_CO;
+    mBaseAttribs.SetRearWheelMass(30.0f /* KF_WHEEL_MASS */);
+    mBaseAttribs.SetPowerToFront(0.0f /* KF_POWER_TO_FRONT */);
+    mBaseAttribs.SetPowerToRear(1.0f /* KF_POWER_TO_REAR */);
+    mBaseAttribs.SetDownForceLiftCo(0.239999995f /* KF_DOWN_FORCE_LIFT_CO */);
 
     {
-        const Vector3 lAggregateValue(KF_ZERO, KF_COM_OFFSET_Y, KF_COM_OFFSET_Z);
+        const Vector3 lAggregateValue(0.0f /* KF_ZERO */, -0.400000006f /* KF_COM_OFFSET_Y */, 0.300000012f /* KF_COM_OFFSET_Z */);
         mBaseAttribs.mCOMOffset = lAggregateValue;
     }
 
-    mBaseAttribs.mvPitchDampingOnTakeOff_YawDampingOnTakeOff_RollDampingOnTakeOff_RollLimitOnTakeOff.GetVector().x = KF_PITCH_DAMPING_ON_TAKE_OFF;
-    mBaseAttribs.mvPitchDampingOnTakeOff_YawDampingOnTakeOff_RollDampingOnTakeOff_RollLimitOnTakeOff.GetVector().y = KF_YAW_DAMPING_ON_TAKE_OFF;
-    mBaseAttribs.mvPitchDampingOnTakeOff_YawDampingOnTakeOff_RollDampingOnTakeOff_RollLimitOnTakeOff.GetVector().z = KF_ROLL_DAMPING_ON_TAKE_OFF;
-    mBaseAttribs.mvPitchDampingOnTakeOff_YawDampingOnTakeOff_RollDampingOnTakeOff_RollLimitOnTakeOff.GetVector().w = KF_ROLL_LIMIT_ON_TAKE_OFF;
+    mBaseAttribs.SetPitchDampingOnTakeOff(0.699999988f /* KF_PITCH_DAMPING_ON_TAKE_OFF */);
+    mBaseAttribs.SetYawDampingOnTakeOff(0.100000001f /* KF_YAW_DAMPING_ON_TAKE_OFF */);
+    mBaseAttribs.SetRollDampingOnTakeOff(0.25f /* KF_ROLL_DAMPING_ON_TAKE_OFF */);
+    mBaseAttribs.SetRollLimitOnTakeOff(1.0f /* KF_ROLL_LIMIT_ON_TAKE_OFF */);
 
-    mBaseAttribs.mvFrontSurfaceGripFactor_RearSurfaceGripFactor_SurfaceRoughnessFactor_SurfaceLinearDragFactor.GetVector().x = KF_SURFACE_FACTOR;
-    mBaseAttribs.mvFrontSurfaceGripFactor_RearSurfaceGripFactor_SurfaceRoughnessFactor_SurfaceLinearDragFactor.GetVector().y = KF_SURFACE_FACTOR;
-    mBaseAttribs.mvFrontSurfaceGripFactor_RearSurfaceGripFactor_SurfaceRoughnessFactor_SurfaceLinearDragFactor.GetVector().z = KF_SURFACE_FACTOR;
-    mBaseAttribs.mvFrontSurfaceGripFactor_RearSurfaceGripFactor_SurfaceRoughnessFactor_SurfaceLinearDragFactor.GetVector().w = KF_SURFACE_FACTOR;
+    mBaseAttribs.SetFrontSurfaceGripFactor(0.0f /* KF_SURFACE_FACTOR */);
+    mBaseAttribs.SetRearSurfaceGripFactor(0.0f /* KF_SURFACE_FACTOR */);
+    mBaseAttribs.SetSurfaceRoughnessFactor(0.0f /* KF_SURFACE_FACTOR */);
+    mBaseAttribs.SetSurfaceLinearDragFactor(0.0f /* KF_SURFACE_FACTOR */);
 
     {
-        const Vector3Plus lValue(KF_ZERO,
-                                 KF_CRASH_EXTRA_VELOCITY_FACTOR,
-                                 KF_CRASH_EXTRA_VELOCITY_FACTOR,
-                                 KF_CRASH_EXTRA_VELOCITY_FACTOR);
+        const Vector3Plus lValue(0.0f /* KF_ZERO */,
+                                 0.300000012f /* KF_CRASH_EXTRA_VELOCITY_FACTOR */,
+                                 0.300000012f /* KF_CRASH_EXTRA_VELOCITY_FACTOR */,
+                                 0.300000012f /* KF_CRASH_EXTRA_VELOCITY_FACTOR */);
         mBaseAttribs.mCrashExtraVelocityFactors = lValue;
     }
     {
-        const Vector4 lAggregateValue(KF_DRIVETIME_DEFORM_LIMIT_X,
-                                      KF_DRIVETIME_DEFORM_LIMIT_Y,
-                                      KF_DRIVETIME_DEFORM_LIMIT_Z,
-                                      KF_DRIVETIME_DEFORM_LIMIT_W);
+        const Vector4 lAggregateValue(0.300000012f /* KF_DRIVETIME_DEFORM_LIMIT_X */,
+                                      0.200000003f /* KF_DRIVETIME_DEFORM_LIMIT_Y */,
+                                      0.400000006f /* KF_DRIVETIME_DEFORM_LIMIT_Z */,
+                                      0.400000006f /* KF_DRIVETIME_DEFORM_LIMIT_W */);
         mBaseAttribs.mDrivetimeDeformLimits = lAggregateValue;
     }
 
     // 0x825F444C -- r3 == this+0x190.
     mEngineAttribs.Construct();
+    mSteeringAttribs.SetSpeedForMinAngle(150.0f /* KF_STEERING_SPEED_FOR_MIN_ANGLE */);
+    mSteeringAttribs.SetSpeedForMinAngleRecip(1.0f /* KF_ONE */ / mSteeringAttribs.mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle.GetVector().y);
+    mSteeringAttribs.SetMinAngle(1.79999995f /* KF_STEERING_MIN_ANGLE */);
+
+    mSteeringAttribs.SetMaxAngle(20.0f /* KF_STEERING_MAX_ANGLE */);
 
     // ---- mSteeringAttribs ------------------------------------------------------------------
     // the asm's single `fdivs f0, f30, f0` is literally 1.0f / <the .y lane just written>,
     // and its quotient goes into the .z lane -- SpeedForMinAngle / SpeedForMinAngleRecip.
-    mSteeringAttribs.mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle.GetVector().x = KF_STEERING_REACTION_PER_SEC;
-    mSteeringAttribs.mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle.GetVector().y = KF_STEERING_SPEED_FOR_MIN_ANGLE;
-    mSteeringAttribs.mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle.GetVector().z =
-        KF_ONE / mSteeringAttribs.mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle.GetVector().y;
-    mSteeringAttribs.mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle.GetVector().w = KF_STEERING_MIN_ANGLE;
+    mSteeringAttribs.SetReactionPerSec(2.5f /* KF_STEERING_REACTION_PER_SEC */);
+    mSteeringAttribs.SetStraightReactionBias(1.5f /* KF_STEERING_STRAIGHT_REACTION_BIAS */);
+    mDriftAttribs.SetTimeForNaturalDrift(10.0f /* KF_TIME_FOR_NATURAL_DRIFT */);
 
-    mSteeringAttribs.mvMaxAngle_StraightReactionBias.GetVector().x = KF_STEERING_MAX_ANGLE;
-    mSteeringAttribs.mvMaxAngle_StraightReactionBias.GetVector().y = KF_STEERING_STRAIGHT_REACTION_BIAS;
+    mDriftAttribs.SetBrakingDriftScaleFactor(1.0f /* KF_BRAKING_DRIFT_SCALE_FACTOR */);
+    mDriftAttribs.SetGasDriftScaleFactor(1.0f /* KF_GAS_DRIFT_SCALE_FACTOR */);
+    mDriftAttribs.SetSteeringDriftScaleFactor(0.800000012f /* KF_STEERING_DRIFT_SCALE_FACTOR */);
+    mDriftAttribs.SetBaseCounterSteeringDriftScaleFactor(0.400000006f /* KF_BASE_COUNTER_STEERING_DRIFT_SCALE */);
+    mDriftAttribs.SetCounterSteeringDriftScaleFactor(2.4000001f /* KF_COUNTER_STEERING_DRIFT_SCALE */);
+    mDriftAttribs.SetDriftPushBaseFactor(0.0500000007f /* KF_DRIFT_PUSH_BASE_FACTOR */);
+
+    mDriftAttribs.SetDriftPushScaleLimit(0.300000012f /* KF_DRIFT_PUSH_SCALE_LIMIT */);
+    mDriftAttribs.SetDriftPushTime(0.300000012f /* KF_DRIFT_PUSH_TIME */);
+    mDriftAttribs.SetCappedScale(1.0f /* KF_CAPPED_SCALE */);
+    mDriftAttribs.SetTimeToCapScale(0.25f /* KF_TIME_TO_CAP_SCALE */);
+    mDriftAttribs.SetSideForceDriftScaleCutOff(0.699999988f /* KF_SIDE_FORCE_DRIFT_SCALE_CUT_OFF */);
+    mDriftAttribs.SetSideForceDriftAngleCutOff(50.0f /* KF_SIDE_FORCE_DRIFT_ANGLE_CUT_OFF */);
+    mDriftAttribs.SetSideForceDriftSpeedCutOff(100.0f /* KF_SIDE_FORCE_DRIFT_SPEED_CUT_OFF */);
+
+    mDriftAttribs.SetSideForcePeakDriftAngle(25.0f /* KF_SIDE_FORCE_PEAK_DRIFT_ANGLE */);
+    mDriftAttribs.SetSideForceMagnitude(15.0f /* KF_SIDE_FORCE_MAGNITUDE */);
+    mDriftAttribs.SetGripFromBrake(0.0f /* KF_GRIP_FROM_BRAKE */);
+    mDriftAttribs.SetGripFromSteering(0.0f /* KF_GRIP_FROM_STEERING */);
 
     // ---- mDriftAttribs ---------------------------------------------------------------------
-    mDriftAttribs.mvDriftTorqueFallOff_GripFromSteering_GripFromBrake_TimeForNaturalDrift.GetVector().x = KF_DRIFT_TORQUE_FALL_OFF;
-    mDriftAttribs.mvDriftTorqueFallOff_GripFromSteering_GripFromBrake_TimeForNaturalDrift.GetVector().y = KF_GRIP_FROM_STEERING;
-    mDriftAttribs.mvDriftTorqueFallOff_GripFromSteering_GripFromBrake_TimeForNaturalDrift.GetVector().z = KF_GRIP_FROM_BRAKE;
-    mDriftAttribs.mvDriftTorqueFallOff_GripFromSteering_GripFromBrake_TimeForNaturalDrift.GetVector().w = KF_TIME_FOR_NATURAL_DRIFT;
+    mDriftAttribs.SetDriftTorqueFallOff(0.100000001f /* KF_DRIFT_TORQUE_FALL_OFF */);
 
-    mDriftAttribs.mvBrakingDriftScaleFactor_GasDriftScaleFactor_TimeToCapScale_CappedScale.GetVector().x = KF_BRAKING_DRIFT_SCALE_FACTOR;
-    mDriftAttribs.mvBrakingDriftScaleFactor_GasDriftScaleFactor_TimeToCapScale_CappedScale.GetVector().y = KF_GAS_DRIFT_SCALE_FACTOR;
-    mDriftAttribs.mvBrakingDriftScaleFactor_GasDriftScaleFactor_TimeToCapScale_CappedScale.GetVector().z = KF_TIME_TO_CAP_SCALE;
-    mDriftAttribs.mvBrakingDriftScaleFactor_GasDriftScaleFactor_TimeToCapScale_CappedScale.GetVector().w = KF_CAPPED_SCALE;
+    mDriftAttribs.SetNeutralTimeToReduceDrift(0.5f /* KF_NEUTRAL_TIME_TO_REDUCE_DRIFT */);
+    mDriftAttribs.SetNaturalDriftDecay(0.959999979f /* KF_NATURAL_DRIFT_DECAY */);
+    mDriftAttribs.SetNaturalDriftDecayPower(7.0f /* KF_NATURAL_DRIFT_DECAY_POWER */);
 
-    mDriftAttribs.mvMinSpeedForDrift_SteeringDriftScaleFactor_CounterSteeringDriftScaleFactor_BaseCounterSteeringDriftScaleFactor.GetVector().x = KF_MIN_SPEED_FOR_DRIFT;
-    mDriftAttribs.mvMinSpeedForDrift_SteeringDriftScaleFactor_CounterSteeringDriftScaleFactor_BaseCounterSteeringDriftScaleFactor.GetVector().y = KF_STEERING_DRIFT_SCALE_FACTOR;
-    mDriftAttribs.mvMinSpeedForDrift_SteeringDriftScaleFactor_CounterSteeringDriftScaleFactor_BaseCounterSteeringDriftScaleFactor.GetVector().z = KF_COUNTER_STEERING_DRIFT_SCALE;
-    mDriftAttribs.mvMinSpeedForDrift_SteeringDriftScaleFactor_CounterSteeringDriftScaleFactor_BaseCounterSteeringDriftScaleFactor.GetVector().w = KF_BASE_COUNTER_STEERING_DRIFT_SCALE;
-
-    mDriftAttribs.mvDriftPushScaleLimit_DriftPushBaseFactor_MaxPowerSlideFactor.GetVector().x = KF_DRIFT_PUSH_SCALE_LIMIT;
-    mDriftAttribs.mvDriftPushScaleLimit_DriftPushBaseFactor_MaxPowerSlideFactor.GetVector().y = KF_DRIFT_PUSH_BASE_FACTOR;
-    mDriftAttribs.mvDriftPushScaleLimit_DriftPushBaseFactor_MaxPowerSlideFactor.GetVector().z = KF_MAX_POWER_SLIDE_FACTOR;
-
-    mDriftAttribs.mvDriftAngularDamping_MaxDriftAngle_CounterSteerTorqueScaleFactor_DriftPushTime.GetVector().x = KF_DRIFT_ANGULAR_DAMPING;
-    mDriftAttribs.mvDriftAngularDamping_MaxDriftAngle_CounterSteerTorqueScaleFactor_DriftPushTime.GetVector().y = KF_MAX_DRIFT_ANGLE;
-    mDriftAttribs.mvDriftAngularDamping_MaxDriftAngle_CounterSteerTorqueScaleFactor_DriftPushTime.GetVector().z = 0.5f /* KF_COUNTER_STEER_TORQUE_SCALE_FACTOR */;
-    mDriftAttribs.mvDriftAngularDamping_MaxDriftAngle_CounterSteerTorqueScaleFactor_DriftPushTime.GetVector().w = KF_DRIFT_PUSH_TIME;
-
-    mDriftAttribs.mvNeutralTimeToReduceDrift_SideForceDriftScaleCutOff_SideForceDriftAngleCutOff_SideForceDriftSpeedCutOff.GetVector().x = KF_NEUTRAL_TIME_TO_REDUCE_DRIFT;
-    mDriftAttribs.mvNeutralTimeToReduceDrift_SideForceDriftScaleCutOff_SideForceDriftAngleCutOff_SideForceDriftSpeedCutOff.GetVector().y = KF_SIDE_FORCE_DRIFT_SCALE_CUT_OFF;
-    mDriftAttribs.mvNeutralTimeToReduceDrift_SideForceDriftScaleCutOff_SideForceDriftAngleCutOff_SideForceDriftSpeedCutOff.GetVector().z = KF_SIDE_FORCE_DRIFT_ANGLE_CUT_OFF;
-    mDriftAttribs.mvNeutralTimeToReduceDrift_SideForceDriftScaleCutOff_SideForceDriftAngleCutOff_SideForceDriftSpeedCutOff.GetVector().w = KF_SIDE_FORCE_DRIFT_SPEED_CUT_OFF;
-
-    mDriftAttribs.mvSideForcePeakDriftAngle_SideForceMagnitude_NaturalDriftDecay_NaturalDriftDecayPower.GetVector().x = KF_SIDE_FORCE_PEAK_DRIFT_ANGLE;
-    mDriftAttribs.mvSideForcePeakDriftAngle_SideForceMagnitude_NaturalDriftDecay_NaturalDriftDecayPower.GetVector().y = KF_SIDE_FORCE_MAGNITUDE;
-    mDriftAttribs.mvSideForcePeakDriftAngle_SideForceMagnitude_NaturalDriftDecay_NaturalDriftDecayPower.GetVector().z = KF_NATURAL_DRIFT_DECAY;
-    mDriftAttribs.mvSideForcePeakDriftAngle_SideForceMagnitude_NaturalDriftDecay_NaturalDriftDecayPower.GetVector().w = KF_NATURAL_DRIFT_DECAY_POWER;
-
-    mDriftAttribs.mvNaturalYawTorque_NaturalYawTorqueCutOffAngle_TorqueKickFromGasLetOff_DriftSidewaysDamping.GetVector().x = KF_NATURAL_YAW_TORQUE;
-    mDriftAttribs.mvNaturalYawTorque_NaturalYawTorqueCutOffAngle_TorqueKickFromGasLetOff_DriftSidewaysDamping.GetVector().y = KF_NATURAL_YAW_TORQUE_CUT_OFF_ANGLE;
+    mDriftAttribs.SetNaturalYawTorque(1000.0f /* KF_NATURAL_YAW_TORQUE */);
+    mDriftAttribs.SetNaturalYawTorqueCutOffAngle(25.0f /* KF_NATURAL_YAW_TORQUE_CUT_OFF_ANGLE */);
 
     // 0x825F484C / 0x825F486C -- both with r3 == this+0x100.
     mDriftAttribs.mDriftScaleToYawTorque.Construct();
-    mDriftAttribs.mDriftScaleToYawTorque.Prepare(KF_DRIFT_YAW_CURVE_PARAM_A,
-                                                 KF_DRIFT_YAW_CURVE_PARAM_B,
-                                                 KF_DRIFT_YAW_CURVE_PARAM_C);
+    mDriftAttribs.mDriftScaleToYawTorque.Prepare(20000.0f /* KF_DRIFT_YAW_CURVE_PARAM_A */,
+                                                 29000.0f /* KF_DRIFT_YAW_CURVE_PARAM_B */,
+                                                 40000.0f /* KF_DRIFT_YAW_CURVE_PARAM_C */);
 
-    mDriftAttribs.mvNaturalYawTorque_NaturalYawTorqueCutOffAngle_TorqueKickFromGasLetOff_DriftSidewaysDamping.GetVector().z = KF_TORQUE_KICK_FROM_GAS_LET_OFF;
-    mDriftAttribs.mvNaturalYawTorque_NaturalYawTorqueCutOffAngle_TorqueKickFromGasLetOff_DriftSidewaysDamping.GetVector().w = KF_DRIFT_SIDEWAYS_DAMPING;
+    mDriftAttribs.SetMinSpeedForDrift(40.0f /* KF_MIN_SPEED_FOR_DRIFT */);
+
+    mDriftAttribs.SetTorqueKickFromGasLetOff(0.0f /* KF_TORQUE_KICK_FROM_GAS_LET_OFF */);
+    mDriftAttribs.SetDriftSidewaysDamping(0.0199999996f /* KF_DRIFT_SIDEWAYS_DAMPING */);
+
+    mDriftAttribs.SetDriftAngularDamping(0.150000006f /* KF_DRIFT_ANGULAR_DAMPING */);
+    mDriftAttribs.SetMaxDriftAngle(45.0f /* KF_MAX_DRIFT_ANGLE */);
+    mDriftAttribs.SetCounterSteerTorqueScaleFactor(0.5f /* KF_COUNTER_STEER_TORQUE_SCALE_FACTOR */);
+    mDriftAttribs.SetMaxPowerSlideFactor(0.0f /* KF_MAX_POWER_SLIDE_FACTOR */);
+    mSuspensionAttribs.SetDampening(8.0f /* KF_SUSPENSION_DAMPENING */);
+    mSuspensionAttribs.SetUpwardMovement(0.109999999f /* KF_SUSPENSION_UPWARD_MOVEMENT */);
+    mSuspensionAttribs.SetDownwardMovement(0.125f /* KF_SUSPENSION_DOWNWARD_MOVEMENT */);
 
     // ---- mSuspensionAttribs ----------------------------------------------------------------
-    mSuspensionAttribs.mvRestDisplacement_Dampening_UpwardMovement_DownwardMovement.GetVector().x = KF_SUSPENSION_REST_DISPLACEMENT;
-    mSuspensionAttribs.mvRestDisplacement_Dampening_UpwardMovement_DownwardMovement.GetVector().y = KF_SUSPENSION_DAMPENING;
-    mSuspensionAttribs.mvRestDisplacement_Dampening_UpwardMovement_DownwardMovement.GetVector().z = KF_SUSPENSION_UPWARD_MOVEMENT;
-    mSuspensionAttribs.mvRestDisplacement_Dampening_UpwardMovement_DownwardMovement.GetVector().w = KF_SUSPENSION_DOWNWARD_MOVEMENT;
+    mSuspensionAttribs.SetRestDisplacement(0.100000001f /* KF_SUSPENSION_REST_DISPLACEMENT */);
 
-    mSuspensionAttribs.mvFrontWheelHeightOffset_RearWheelHeightOffset_InAirDamping_MaxPitchDampingOnLanding.GetVector().x = KF_FRONT_WHEEL_HEIGHT_OFFSET;
-    mSuspensionAttribs.mvFrontWheelHeightOffset_RearWheelHeightOffset_InAirDamping_MaxPitchDampingOnLanding.GetVector().y = KF_REAR_WHEEL_HEIGHT_OFFSET;
-    mSuspensionAttribs.mvFrontWheelHeightOffset_RearWheelHeightOffset_InAirDamping_MaxPitchDampingOnLanding.GetVector().z = KF_IN_AIR_DAMPING;
-    mSuspensionAttribs.mvFrontWheelHeightOffset_RearWheelHeightOffset_InAirDamping_MaxPitchDampingOnLanding.GetVector().w = KF_MAX_PITCH_DAMPING_ON_LANDING;
+    mSuspensionAttribs.SetFrontWheelHeightOffset(0.0f /* KF_FRONT_WHEEL_HEIGHT_OFFSET */);
+    mSuspensionAttribs.SetRearWheelHeightOffset(0.0f /* KF_REAR_WHEEL_HEIGHT_OFFSET */);
+    mSuspensionAttribs.SetInAirDamping(30.0f /* KF_IN_AIR_DAMPING */);
+    mSuspensionAttribs.SetMaxPitchDampingOnLanding(0.600000024f /* KF_MAX_PITCH_DAMPING_ON_LANDING */);
 
-    mSuspensionAttribs.mvMaxYawDampingOnLanding_MaxRollDampingOnLanding_MaxVertVelocityDampingOnLanding_TimeToDampAfterLanding.GetVector().x = KF_MAX_YAW_DAMPING_ON_LANDING;
-    mSuspensionAttribs.mvMaxYawDampingOnLanding_MaxRollDampingOnLanding_MaxVertVelocityDampingOnLanding_TimeToDampAfterLanding.GetVector().y = KF_MAX_ROLL_DAMPING_ON_LANDING;
-    mSuspensionAttribs.mvMaxYawDampingOnLanding_MaxRollDampingOnLanding_MaxVertVelocityDampingOnLanding_TimeToDampAfterLanding.GetVector().z = KF_MAX_VERT_VELOCITY_DAMPING;
-    mSuspensionAttribs.mvMaxYawDampingOnLanding_MaxRollDampingOnLanding_MaxVertVelocityDampingOnLanding_TimeToDampAfterLanding.GetVector().w = KF_TIME_TO_DAMP_AFTER_LANDING;
+    mSuspensionAttribs.SetMaxYawDampingOnLanding(1.0f /* KF_MAX_YAW_DAMPING_ON_LANDING */);
+    mSuspensionAttribs.SetMaxRollDampingOnLanding(1.0f /* KF_MAX_ROLL_DAMPING_ON_LANDING */);
+    mSuspensionAttribs.SetMaxVertVelocityDampingOnLanding(0.100000001f /* KF_MAX_VERT_VELOCITY_DAMPING */);
+    mSuspensionAttribs.SetTimeToDampAfterLanding(0.100000001f /* KF_TIME_TO_DAMP_AFTER_LANDING */);
 
     // ---- mBodyRollAttribs ------------------------------------------------------------------
-    mBodyRollAttribs.mvWeightTransferDecayX_WeightTransferDecayZ_FactorOfWeightX_FactorOfWeightZ.GetVector().x = KF_WEIGHT_TRANSFER_DECAY_X;
-    mBodyRollAttribs.mvWeightTransferDecayX_WeightTransferDecayZ_FactorOfWeightX_FactorOfWeightZ.GetVector().y = KF_WEIGHT_TRANSFER_DECAY_Z;
-    mBodyRollAttribs.mvWeightTransferDecayX_WeightTransferDecayZ_FactorOfWeightX_FactorOfWeightZ.GetVector().z = KF_FACTOR_OF_WEIGHT_X;
-    mBodyRollAttribs.mvWeightTransferDecayX_WeightTransferDecayZ_FactorOfWeightX_FactorOfWeightZ.GetVector().w = KF_FACTOR_OF_WEIGHT_Z;
+    mBodyRollAttribs.SetWeightTransferDecayX(0.100000001f /* KF_WEIGHT_TRANSFER_DECAY_X */);
+    mBodyRollAttribs.SetWeightTransferDecayZ(0.800000012f /* KF_WEIGHT_TRANSFER_DECAY_Z */);
+    mBodyRollAttribs.SetFactorOfWeightX(0.100000001f /* KF_FACTOR_OF_WEIGHT_X */);
+    mBodyRollAttribs.SetFactorOfWeightZ(0.300000012f /* KF_FACTOR_OF_WEIGHT_Z */);
 
-    mBodyRollAttribs.mvWheelLongForceHeightOffset_WheelLatForceHeightOffset.GetVector().x = KF_WHEEL_LONG_FORCE_HEIGHT_OFFSET;
-    mBodyRollAttribs.mvWheelLongForceHeightOffset_WheelLatForceHeightOffset.GetVector().y = KF_WHEEL_LAT_FORCE_HEIGHT_OFFSET;
+    mBodyRollAttribs.SetWheelLongForceHeightOffset(0.100000001f /* KF_WHEEL_LONG_FORCE_HEIGHT_OFFSET */);
+    mBodyRollAttribs.SetWheelLatForceHeightOffset(0.100000001f /* KF_WHEEL_LAT_FORCE_HEIGHT_OFFSET */);
 
     // ---- mCollisionAttribs -----------------------------------------------------------------
-    // 0x825F4BD0 `vmulfp128 v0, [unk_83017FE0], splat(150.0f)` -- see the KF_MPH_TO_MPS note.
-    mCollisionAttribs.mvCrashSpeedMPS_CarAngularImpulseScale_Spare_Spare.GetVector().x = KF_CRASH_SPEED_MPH * KF_MPH_TO_MPS;
-    mCollisionAttribs.mvCrashSpeedMPS_CarAngularImpulseScale_Spare_Spare.GetVector().y = KF_CAR_ANGULAR_IMPULSE_SCALE;
+    // 0x825F4BD0 `vmulfp128 v0, [unk_83017FE0], splat(150.0f)` -- see the 0.447039992f /* KF_MPH_TO_MPS */ note.
+    mCollisionAttribs.SetCrashSpeedMPS(150.0f /* KF_CRASH_SPEED_MPH */ * 0.447039992f /* KF_MPH_TO_MPS */);
+    mCollisionAttribs.SetCarAngularImpulseScale(1.0f /* KF_CAR_ANGULAR_IMPULSE_SCALE */);
 
     // ---- mBoostAttribs ---------------------------------------------------------------------
-    mBoostAttribs.mvBoostBase_MaxBoostSpeed_BoostLinearDrag_NormalBoostHeightOffset.GetVector().x = KF_BOOST_BASE;
-    mBoostAttribs.mvBoostBase_MaxBoostSpeed_BoostLinearDrag_NormalBoostHeightOffset.GetVector().y = KF_MAX_BOOST_SPEED;
-    mBoostAttribs.mvBoostBase_MaxBoostSpeed_BoostLinearDrag_NormalBoostHeightOffset.GetVector().z = KF_BOOST_LINEAR_DRAG;
-    mBoostAttribs.mvBoostBase_MaxBoostSpeed_BoostLinearDrag_NormalBoostHeightOffset.GetVector().w = KF_NORMAL_BOOST_HEIGHT_OFFSET;
+    mBoostAttribs.SetBoostBase(1.0f /* KF_BOOST_BASE */);
+    mBoostAttribs.SetMaxBoostSpeed(170.0f /* KF_MAX_BOOST_SPEED */);
+    mBoostAttribs.SetNormalBoostHeightOffset(0.0f /* KF_NORMAL_BOOST_HEIGHT_OFFSET */);
 
-    mBoostAttribs.mvNormalBoostAcceleration_BoostKickMaxStartSpeed_BoostKickMaxTime_BoostKickMinTime.GetVector().x = KF_NORMAL_BOOST_ACCELERATION;
-    mBoostAttribs.mvNormalBoostAcceleration_BoostKickMaxStartSpeed_BoostKickMaxTime_BoostKickMinTime.GetVector().y = KF_BOOST_KICK_MAX_START_SPEED;
-    mBoostAttribs.mvNormalBoostAcceleration_BoostKickMaxStartSpeed_BoostKickMaxTime_BoostKickMinTime.GetVector().z = KF_BOOST_KICK_MAX_TIME;
-    mBoostAttribs.mvNormalBoostAcceleration_BoostKickMaxStartSpeed_BoostKickMaxTime_BoostKickMinTime.GetVector().w = KF_BOOST_KICK_MIN_TIME;
+    mBoostAttribs.SetNormalBoostAcceleration(6.0f /* KF_NORMAL_BOOST_ACCELERATION */);
+    mBoostAttribs.SetBoostKickMaxStartSpeed(100.0f /* KF_BOOST_KICK_MAX_START_SPEED */);
+    mBoostAttribs.SetBoostKickMaxTime(0.0f /* KF_BOOST_KICK_MAX_TIME */);
+    mBoostAttribs.SetBoostKickMinTime(0.0f /* KF_BOOST_KICK_MIN_TIME */);
 
-    mBoostAttribs.mvBoostKickAcceleration_BoostKickHeightOffset.GetVector().x = KF_BOOST_KICK_ACCELERATION;
-    mBoostAttribs.mvBoostKickAcceleration_BoostKickHeightOffset.GetVector().y = KF_BOOST_KICK_HEIGHT_OFFSET;
+    mBoostAttribs.SetBoostKickAcceleration(30.0f /* KF_BOOST_KICK_ACCELERATION */);
+    mBoostAttribs.SetBoostKickHeightOffset(-0.899999976f /* KF_BOOST_KICK_HEIGHT_OFFSET */);
 
     // ---- the two tires + the validity byte --------------------------------------------------
     mFrontTireAttribs.PrepareDefaultFrontTire();                      // 0x825F4CB4  r3 == this+0x2D0
     mRearTireAttribs.PrepareDefaultRearTire();                        // 0x825F4CBC  r3 == this+0x310
     mbIsValid = false;                                                // 0x825F4CC0  stb r28,0x360(r31)
+    mBoostAttribs.SetBoostLinearDrag(0.0500000007f /* KF_BOOST_LINEAR_DRAG */);
 }
 
 // @0x825F4CD8 (770 instrs)  BrnPhysics::Vehicle::VehicleAttribs::SetupAttribs(handling)
@@ -1165,61 +1164,55 @@ void VehicleAttribs::SetupAttribsForAI(VehicleAttribs* lpSource)
 
     // 0x825F5908..0x825F5938: the brake-scale curve (this+0x60).
     mBaseAttribs.mBrakeScaleToFactorCurve.Construct();
-    mBaseAttribs.mBrakeScaleToFactorCurve.Prepare(KF_AI_BRAKE_CURVE_A, KF_AI_BRAKE_CURVE_B,
-                                                  KF_AI_BRAKE_CURVE_C);
+    mBaseAttribs.mBrakeScaleToFactorCurve.Prepare(0.0f /* KF_AI_BRAKE_CURVE_A */, 5.0f /* KF_AI_BRAKE_CURVE_B */,
+                                                  10.0f /* KF_AI_BRAKE_CURVE_C */);
 
     // ---- mBaseAttribs (+0x70..+0xD0) -- fixed AI lanes -------------------------------------
-    mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.GetVector().w = KF_AI_DOWNFORCE;      // vrlimi(1)
-    mBaseAttribs.mvDownForceZOffset_MagicBrakeFactorTurning_MagicBrakeFactorStraightLine_BrakeScaleToLockWheels.GetVector().x = 0.0f;
-    mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.GetVector().x = KF_AI_MASS_PRESEED;   // (overwritten below)
-    mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.GetVector().z = KF_AI_MAX_SPEED_PRESEED;  // (overwritten below)
-    mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.GetVector().y = KF_AI_TIME_FOR_FULL_BRAKE_RECIP;
+    mBaseAttribs.SetDownForce(30.0f /* KF_AI_DOWNFORCE */);      // vrlimi(1)
+    mBaseAttribs.SetDownForceZOffset(0.0f);
+    mBaseAttribs.SetMass(2000.0f /* KF_AI_MASS_PRESEED */);   // (overwritten below)
+    mBaseAttribs.SetMaxSpeed(200.0f /* KF_AI_MAX_SPEED_PRESEED */);  // (overwritten below)
+    mBaseAttribs.SetTimeForFullBrakeRecip(0.666666687f /* KF_AI_TIME_FOR_FULL_BRAKE_RECIP */);
     {
         const Vector3 lAggregateValue(0.0f, 0.0f, 0.0f);
         mBaseAttribs.mCOMOffset = lAggregateValue;
     }   // 0x825F5A34 (re-copied below)
-    mBaseAttribs.mvDownForceZOffset_MagicBrakeFactorTurning_MagicBrakeFactorStraightLine_BrakeScaleToLockWheels.GetVector().w = KF_AI_BRAKE_SCALE_TO_LOCK;
-    mBaseAttribs.mvTractionLineLength_LowSpeedDrivingMPH_LowSpeedTyreFrictionTractionControl_LowSpeedThrottleTractionControl.GetVector().x = KF_AI_TRACTION_LINE_LENGTH;
-    mBaseAttribs.mvTractionLineLength_LowSpeedDrivingMPH_LowSpeedTyreFrictionTractionControl_LowSpeedThrottleTractionControl.GetVector().y = KF_AI_LOW_SPEED_DRIVING_MPH;
-    mBaseAttribs.mvTractionLineLength_LowSpeedDrivingMPH_LowSpeedTyreFrictionTractionControl_LowSpeedThrottleTractionControl.GetVector().z = KF_AI_LOW_SPEED_TYRE_FRICTION_TC;
-    mBaseAttribs.mvTractionLineLength_LowSpeedDrivingMPH_LowSpeedTyreFrictionTractionControl_LowSpeedThrottleTractionControl.GetVector().w = KF_AI_LOW_SPEED_THROTTLE_TC;
-    mBaseAttribs.mvLinearDrag_AngularDrag_HighSpeedAngularDamping_FrontWheelMass.GetVector().z = KF_AI_HIGH_SPEED_ANGULAR_DAMPING;
-    mBaseAttribs.mvLinearDrag_AngularDrag_HighSpeedAngularDamping_FrontWheelMass.GetVector().w = KF_AI_WHEEL_MASS;
-    mBaseAttribs.mvRearWheelMass_PowerToFront_PowerToRear_DownForceLiftCo.GetVector().x = KF_AI_WHEEL_MASS;
-    mBaseAttribs.mvRearWheelMass_PowerToFront_PowerToRear_DownForceLiftCo.GetVector().y = 0.0f;   // PowerToFront
-    mBaseAttribs.mvRearWheelMass_PowerToFront_PowerToRear_DownForceLiftCo.GetVector().z = 1.0f;   // PowerToRear
-    mBaseAttribs.mvLinearDrag_AngularDrag_HighSpeedAngularDamping_FrontWheelMass.GetVector().x = 0.0f;  // LinearDrag
-    mBaseAttribs.mvPitchDampingOnTakeOff_YawDampingOnTakeOff_RollDampingOnTakeOff_RollLimitOnTakeOff.GetVector().x = KF_AI_PITCH_DAMPING_ON_TAKEOFF;
-    mBaseAttribs.mvPitchDampingOnTakeOff_YawDampingOnTakeOff_RollDampingOnTakeOff_RollLimitOnTakeOff.GetVector().y = KF_AI_YAW_DAMPING_ON_TAKEOFF;
-    mBaseAttribs.mvPitchDampingOnTakeOff_YawDampingOnTakeOff_RollDampingOnTakeOff_RollLimitOnTakeOff.GetVector().z = KF_AI_ROLL_DAMPING_ON_TAKEOFF;
+    mBaseAttribs.SetBrakeScaleToLockWheels(1.0f /* KF_AI_BRAKE_SCALE_TO_LOCK */);
+    mBaseAttribs.SetTractionLineLength(0.100000001f /* KF_AI_TRACTION_LINE_LENGTH */);
+    mBaseAttribs.SetLowSpeedDrivingMPH(70.0f /* KF_AI_LOW_SPEED_DRIVING_MPH */);
+    mBaseAttribs.SetLowSpeedTyreFrictionTractionControl(25.0f /* KF_AI_LOW_SPEED_TYRE_FRICTION_TC */);
+    mBaseAttribs.SetLowSpeedThrottleTractionControl(20.0f /* KF_AI_LOW_SPEED_THROTTLE_TC */);
+    mBaseAttribs.SetHighSpeedAngularDamping(0.100000001f /* KF_AI_HIGH_SPEED_ANGULAR_DAMPING */);
+    mBaseAttribs.SetFrontWheelMass(20.0f /* KF_AI_WHEEL_MASS */);
+    mBaseAttribs.SetRearWheelMass(20.0f /* KF_AI_WHEEL_MASS */);
+    mBaseAttribs.SetPowerToFront(0.0f);   // PowerToFront
+    mBaseAttribs.SetPowerToRear(1.0f);   // PowerToRear
+    mBaseAttribs.SetLinearDrag(0.0f);  // LinearDrag
+    mBaseAttribs.SetPitchDampingOnTakeOff(0.699999988f /* KF_AI_PITCH_DAMPING_ON_TAKEOFF */);
+    mBaseAttribs.SetYawDampingOnTakeOff(0.100000001f /* KF_AI_YAW_DAMPING_ON_TAKEOFF */);
+    mBaseAttribs.SetRollDampingOnTakeOff(0.25f /* KF_AI_ROLL_DAMPING_ON_TAKEOFF */);
 
     // 0x825F5BE4..0x825F5C90: [re-copy] the four surface-factor lanes from the source, one
     // vspltw/vrlimi pair per lane (redundant after operator= -- transcribed as shipped).
-    mBaseAttribs.mvFrontSurfaceGripFactor_RearSurfaceGripFactor_SurfaceRoughnessFactor_SurfaceLinearDragFactor.GetVector().x
-        = lpSource->mBaseAttribs.mvFrontSurfaceGripFactor_RearSurfaceGripFactor_SurfaceRoughnessFactor_SurfaceLinearDragFactor.GetVector().x;
-    mBaseAttribs.mvFrontSurfaceGripFactor_RearSurfaceGripFactor_SurfaceRoughnessFactor_SurfaceLinearDragFactor.GetVector().y
-        = lpSource->mBaseAttribs.mvFrontSurfaceGripFactor_RearSurfaceGripFactor_SurfaceRoughnessFactor_SurfaceLinearDragFactor.GetVector().y;
-    mBaseAttribs.mvFrontSurfaceGripFactor_RearSurfaceGripFactor_SurfaceRoughnessFactor_SurfaceLinearDragFactor.GetVector().z
-        = lpSource->mBaseAttribs.mvFrontSurfaceGripFactor_RearSurfaceGripFactor_SurfaceRoughnessFactor_SurfaceLinearDragFactor.GetVector().z;
-    mBaseAttribs.mvFrontSurfaceGripFactor_RearSurfaceGripFactor_SurfaceRoughnessFactor_SurfaceLinearDragFactor.GetVector().w
-        = lpSource->mBaseAttribs.mvFrontSurfaceGripFactor_RearSurfaceGripFactor_SurfaceRoughnessFactor_SurfaceLinearDragFactor.GetVector().w;
+    mBaseAttribs.SetFrontSurfaceGripFactor(lpSource->mBaseAttribs.GetFrontSurfaceGripFactor());
+    mBaseAttribs.SetRearSurfaceGripFactor(lpSource->mBaseAttribs.GetRearSurfaceGripFactor());
+    mBaseAttribs.SetSurfaceRoughnessFactor(lpSource->mBaseAttribs.GetSurfaceRoughnessFactor());
+    mBaseAttribs.SetSurfaceLinearDragFactor(lpSource->mBaseAttribs.GetSurfaceLinearDragFactor());
 
     // 0x825F5C94..0x825F5CD0: the source-derived seats.
-    mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.GetVector().x
-        = lpSource->mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.GetVector().x;   // Mass [re-copy]
+    mBaseAttribs.SetMass(lpSource->mBaseAttribs.GetMass());   // Mass [re-copy]
     mBaseAttribs.mCOMOffset = lpSource->mBaseAttribs.mCOMOffset;                      // [re-copy]
-    mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.GetVector().z
-        = lpSource->mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.GetVector().z
-          * KF_AI_MAX_SPEED_SCALE;                              // MaxSpeed = 1.2 * source's
+    mBaseAttribs.SetMaxSpeed(lpSource->mBaseAttribs.GetMaxSpeed()
+          * 1.20000005f /* KF_AI_MAX_SPEED_SCALE */);                              // MaxSpeed = 1.2 * source's
     {
-        const Vector3Plus lValue(0.0f, KF_AI_CRASH_EXTRA_VEL_FACTOR,
-                                 KF_AI_CRASH_EXTRA_VEL_FACTOR,
-                                 KF_AI_CRASH_EXTRA_VEL_FACTOR);
+        const Vector3Plus lValue(0.0f, 0.300000012f /* KF_AI_CRASH_EXTRA_VEL_FACTOR */,
+                                 0.300000012f /* KF_AI_CRASH_EXTRA_VEL_FACTOR */,
+                                 0.300000012f /* KF_AI_CRASH_EXTRA_VEL_FACTOR */);
         mBaseAttribs.mCrashExtraVelocityFactors = lValue;
     }  // +0x30
     {
-        const Vector4 lAggregateValue(KF_AI_DEFORM_LIMIT_X, KF_AI_DEFORM_LIMIT_Y,
-                                      KF_AI_DEFORM_LIMIT_ZW, KF_AI_DEFORM_LIMIT_ZW);
+        const Vector4 lAggregateValue(0.300000012f /* KF_AI_DEFORM_LIMIT_X */, 0.200000003f /* KF_AI_DEFORM_LIMIT_Y */,
+                                      0.400000006f /* KF_AI_DEFORM_LIMIT_ZW */, 0.400000006f /* KF_AI_DEFORM_LIMIT_ZW */);
         mBaseAttribs.mDrivetimeDeformLimits = lAggregateValue;
     }  // +0x40
 
@@ -1231,72 +1224,75 @@ void VehicleAttribs::SetupAttribsForAI(VehicleAttribs* lpSource)
     mBoostAttribs = lpSource->mBoostAttribs;
 
     // 0x825F5D04..0x825F5DB8: MaxBoostSpeed = 1.1 * source's (the vspltw-lane-1 * splat(1.1)).
-    mBoostAttribs.mvBoostBase_MaxBoostSpeed_BoostLinearDrag_NormalBoostHeightOffset.GetVector().y
-        = lpSource->mBoostAttribs.mvBoostBase_MaxBoostSpeed_BoostLinearDrag_NormalBoostHeightOffset.GetVector().y
-          * KF_AI_MAX_BOOST_SPEED_SCALE;
-    mBoostAttribs.mvBoostKickAcceleration_BoostKickHeightOffset.GetVector().y = 0.0f;   // +0x2B0 vrlimi(4)
+    mBoostAttribs.SetMaxBoostSpeed(lpSource->mBoostAttribs.GetMaxBoostSpeed()
+          * 1.10000002f /* KF_AI_MAX_BOOST_SPEED_SCALE */);
+    mBoostAttribs.SetBoostKickHeightOffset(0.0f);   // +0x2B0 vrlimi(4)
 
     // ---- mBodyRollAttribs (+0x260/+0x270): all six live lanes zeroed ------------------------
-    mBodyRollAttribs.mvWeightTransferDecayX_WeightTransferDecayZ_FactorOfWeightX_FactorOfWeightZ.GetVector().w = 0.0f;
-    mBodyRollAttribs.mvWeightTransferDecayX_WeightTransferDecayZ_FactorOfWeightX_FactorOfWeightZ.GetVector().z = 0.0f;
-    mBodyRollAttribs.mvWeightTransferDecayX_WeightTransferDecayZ_FactorOfWeightX_FactorOfWeightZ.GetVector().y = 0.0f;
-    mBodyRollAttribs.mvWeightTransferDecayX_WeightTransferDecayZ_FactorOfWeightX_FactorOfWeightZ.GetVector().x = 0.0f;
-    mBodyRollAttribs.mvWheelLongForceHeightOffset_WheelLatForceHeightOffset.GetVector().x = 0.0f;
-    mBodyRollAttribs.mvWheelLongForceHeightOffset_WheelLatForceHeightOffset.GetVector().y = 0.0f;
+    mBodyRollAttribs.SetFactorOfWeightZ(0.0f);
+    mBodyRollAttribs.SetFactorOfWeightX(0.0f);
+    mBodyRollAttribs.SetWeightTransferDecayZ(0.0f);
+    mBodyRollAttribs.SetWeightTransferDecayX(0.0f);
+    mBodyRollAttribs.SetWheelLongForceHeightOffset(0.0f);
+    mBodyRollAttribs.SetWheelLatForceHeightOffset(0.0f);
 
     // 0x825F5E18..0x825F5F36: [re-copy] the whole SuspensionAttribs block, lane by lane
     // (twelve vspltw/vrlimi pairs -- redundant after operator=, transcribed as shipped).
-    mSuspensionAttribs.mvRestDisplacement_Dampening_UpwardMovement_DownwardMovement
-        = lpSource->mSuspensionAttribs.mvRestDisplacement_Dampening_UpwardMovement_DownwardMovement;
-    mSuspensionAttribs.mvFrontWheelHeightOffset_RearWheelHeightOffset_InAirDamping_MaxPitchDampingOnLanding
-        = lpSource->mSuspensionAttribs.mvFrontWheelHeightOffset_RearWheelHeightOffset_InAirDamping_MaxPitchDampingOnLanding;
-    mSuspensionAttribs.mvMaxYawDampingOnLanding_MaxRollDampingOnLanding_MaxVertVelocityDampingOnLanding_TimeToDampAfterLanding
-        = lpSource->mSuspensionAttribs.mvMaxYawDampingOnLanding_MaxRollDampingOnLanding_MaxVertVelocityDampingOnLanding_TimeToDampAfterLanding;
+    mSuspensionAttribs.SetRestDisplacement(lpSource->mSuspensionAttribs.GetRestDisplacement());
+    mSuspensionAttribs.SetDampening(lpSource->mSuspensionAttribs.GetDampening());
+    mSuspensionAttribs.SetUpwardMovement(lpSource->mSuspensionAttribs.GetUpwardMovement());
+    mSuspensionAttribs.SetDownwardMovement(lpSource->mSuspensionAttribs.GetDownwardMovement());
+    mSuspensionAttribs.SetFrontWheelHeightOffset(lpSource->mSuspensionAttribs.GetFrontWheelHeightOffset());
+    mSuspensionAttribs.SetRearWheelHeightOffset(lpSource->mSuspensionAttribs.GetRearWheelHeightOffset());
+    mSuspensionAttribs.SetInAirDamping(lpSource->mSuspensionAttribs.GetInAirDamping());
+    mSuspensionAttribs.SetMaxPitchDampingOnLanding(lpSource->mSuspensionAttribs.GetMaxPitchDampingOnLanding());
+    mSuspensionAttribs.SetMaxYawDampingOnLanding(lpSource->mSuspensionAttribs.GetMaxYawDampingOnLanding());
+    mSuspensionAttribs.SetMaxRollDampingOnLanding(lpSource->mSuspensionAttribs.GetMaxRollDampingOnLanding());
+    mSuspensionAttribs.SetMaxVertVelocityDampingOnLanding(lpSource->mSuspensionAttribs.GetMaxVertVelocityDampingOnLanding());
+    mSuspensionAttribs.SetTimeToDampAfterLanding(lpSource->mSuspensionAttribs.GetTimeToDampAfterLanding());
 
     // ---- mSteeringAttribs (+0xE0/+0xF0) ----------------------------------------------------
-    mSteeringAttribs.mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle.GetVector().w = KF_AI_STEERING_MIN_ANGLE;
-    mSteeringAttribs.mvMaxAngle_StraightReactionBias.GetVector().x = KF_AI_STEERING_MAX_ANGLE;
-    mSteeringAttribs.mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle.GetVector().y = KF_AI_SPEED_FOR_MIN_ANGLE;
+    mSteeringAttribs.SetMinAngle(5.0f /* KF_AI_STEERING_MIN_ANGLE */);
+    mSteeringAttribs.SetMaxAngle(30.0f /* KF_AI_STEERING_MAX_ANGLE */);
+    mSteeringAttribs.SetSpeedForMinAngle(70.0f /* KF_AI_SPEED_FOR_MIN_ANGLE */);
     // 0x825F5F64..0x825F5F7C: recip computed from the lane just written (fdivs 1.0 / 70.0).
-    mSteeringAttribs.mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle.GetVector().z
-        = 1.0f / mSteeringAttribs.mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle.GetVector().y;
-    mSteeringAttribs.mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle.GetVector().x = KF_AI_STEERING_REACTION_PER_SEC;
+    mSteeringAttribs.SetSpeedForMinAngleRecip(1.0f / mSteeringAttribs.mvReactionPerSec_SpeedForMinAngle_SpeedForMinAngleRecip_MinAngle.GetVector().y);
+    mSteeringAttribs.SetReactionPerSec(10.0f /* KF_AI_STEERING_REACTION_PER_SEC */);
 
     // ---- mBaseAttribs DownForceLiftCo + mDriftAttribs --------------------------------------
-    mBaseAttribs.mvRearWheelMass_PowerToFront_PowerToRear_DownForceLiftCo.GetVector().w = KF_AI_DOWNFORCE_LIFT_CO;
-    mDriftAttribs.mvMinSpeedForDrift_SteeringDriftScaleFactor_CounterSteeringDriftScaleFactor_BaseCounterSteeringDriftScaleFactor.GetVector().x = KF_AI_MIN_SPEED_FOR_DRIFT;
-    mDriftAttribs.mvMinSpeedForDrift_SteeringDriftScaleFactor_CounterSteeringDriftScaleFactor_BaseCounterSteeringDriftScaleFactor.GetVector().y = KF_AI_STEERING_DRIFT_SCALE;
-    mDriftAttribs.mvMinSpeedForDrift_SteeringDriftScaleFactor_CounterSteeringDriftScaleFactor_BaseCounterSteeringDriftScaleFactor.GetVector().w = KF_AI_BASE_COUNTER_STEERING_DRIFT_SCALE;
-    mDriftAttribs.mvMinSpeedForDrift_SteeringDriftScaleFactor_CounterSteeringDriftScaleFactor_BaseCounterSteeringDriftScaleFactor.GetVector().z = KF_AI_COUNTER_STEERING_DRIFT_SCALE;
-    mDriftAttribs.mvBrakingDriftScaleFactor_GasDriftScaleFactor_TimeToCapScale_CappedScale.GetVector().x = 1.0f;
-    mDriftAttribs.mvBrakingDriftScaleFactor_GasDriftScaleFactor_TimeToCapScale_CappedScale.GetVector().y = 1.0f;
-    mDriftAttribs.mvBrakingDriftScaleFactor_GasDriftScaleFactor_TimeToCapScale_CappedScale.GetVector().z = 1.0f;
-    mDriftAttribs.mvBrakingDriftScaleFactor_GasDriftScaleFactor_TimeToCapScale_CappedScale.GetVector().w = 1.0f;
-    mDriftAttribs.mvDriftTorqueFallOff_GripFromSteering_GripFromBrake_TimeForNaturalDrift.GetVector().x = KF_AI_DRIFT_TORQUE_FALL_OFF;
-    mDriftAttribs.mvNeutralTimeToReduceDrift_SideForceDriftScaleCutOff_SideForceDriftAngleCutOff_SideForceDriftSpeedCutOff.GetVector().x = KF_AI_NEUTRAL_TIME_TO_REDUCE_DRIFT;
-    mDriftAttribs.mvSideForcePeakDriftAngle_SideForceMagnitude_NaturalDriftDecay_NaturalDriftDecayPower.GetVector().z = KF_AI_NATURAL_DRIFT_DECAY;
-    mDriftAttribs.mvNeutralTimeToReduceDrift_SideForceDriftScaleCutOff_SideForceDriftAngleCutOff_SideForceDriftSpeedCutOff.GetVector().y = KF_AI_SIDE_FORCE_DRIFT_SCALE_CUTOFF;
-    mDriftAttribs.mvSideForcePeakDriftAngle_SideForceMagnitude_NaturalDriftDecay_NaturalDriftDecayPower.GetVector().y = KF_AI_SIDE_FORCE_MAGNITUDE;
+    mBaseAttribs.SetDownForceLiftCo(0.239999995f /* KF_AI_DOWNFORCE_LIFT_CO */);
+    mDriftAttribs.SetMinSpeedForDrift(20.0f /* KF_AI_MIN_SPEED_FOR_DRIFT */);
+    mDriftAttribs.SetSteeringDriftScaleFactor(0.800000012f /* KF_AI_STEERING_DRIFT_SCALE */);
+    mDriftAttribs.SetBaseCounterSteeringDriftScaleFactor(0.400000006f /* KF_AI_BASE_COUNTER_STEERING_DRIFT_SCALE */);
+    mDriftAttribs.SetCounterSteeringDriftScaleFactor(2.4000001f /* KF_AI_COUNTER_STEERING_DRIFT_SCALE */);
+    mDriftAttribs.SetBrakingDriftScaleFactor(1.0f);
+    mDriftAttribs.SetGasDriftScaleFactor(1.0f);
+    mDriftAttribs.SetTimeToCapScale(1.0f);
+    mDriftAttribs.SetCappedScale(1.0f);
+    mDriftAttribs.SetDriftTorqueFallOff(0.100000001f /* KF_AI_DRIFT_TORQUE_FALL_OFF */);
+    mDriftAttribs.SetNeutralTimeToReduceDrift(0.5f /* KF_AI_NEUTRAL_TIME_TO_REDUCE_DRIFT */);
+    mDriftAttribs.SetNaturalDriftDecay(0.939999998f /* KF_AI_NATURAL_DRIFT_DECAY */);
+    mDriftAttribs.SetSideForceDriftScaleCutOff(15.0f /* KF_AI_SIDE_FORCE_DRIFT_SCALE_CUTOFF */);
+    mDriftAttribs.SetSideForceMagnitude(0.699999988f /* KF_AI_SIDE_FORCE_MAGNITUDE */);
 
     // 0x825F6164..0x825F6184: the drift-scale-to-yaw-torque curve (this+0x100).
     mDriftAttribs.mDriftScaleToYawTorque.Construct();
-    mDriftAttribs.mDriftScaleToYawTorque.Prepare(KF_AI_DRIFT_YAW_TORQUE_CURVE_A,
-                                                 KF_AI_DRIFT_YAW_TORQUE_CURVE_B,
-                                                 KF_AI_DRIFT_YAW_TORQUE_CURVE_C);
+    mDriftAttribs.mDriftScaleToYawTorque.Prepare(20000.0f /* KF_AI_DRIFT_YAW_TORQUE_CURVE_A */,
+                                                 35000.0f /* KF_AI_DRIFT_YAW_TORQUE_CURVE_B */,
+                                                 50000.0f /* KF_AI_DRIFT_YAW_TORQUE_CURVE_C */);
 
     // 0x825F6188..0x825F6254: the remaining drift lanes.
-    mDriftAttribs.mvNaturalYawTorque_NaturalYawTorqueCutOffAngle_TorqueKickFromGasLetOff_DriftSidewaysDamping.GetVector().w = KF_AI_DRIFT_SIDEWAYS_DAMPING;
-    mDriftAttribs.mvDriftAngularDamping_MaxDriftAngle_CounterSteerTorqueScaleFactor_DriftPushTime.GetVector().x = KF_AI_DRIFT_ANGULAR_DAMPING;
-    mDriftAttribs.mvDriftAngularDamping_MaxDriftAngle_CounterSteerTorqueScaleFactor_DriftPushTime.GetVector().z = KF_AI_COUNTER_STEER_TORQUE_SCALE;
-    mDriftAttribs.mvNaturalYawTorque_NaturalYawTorqueCutOffAngle_TorqueKickFromGasLetOff_DriftSidewaysDamping.GetVector().z = 0.0f;  // TorqueKickFromGasLetOff
-    mDriftAttribs.mvDriftPushScaleLimit_DriftPushBaseFactor_MaxPowerSlideFactor.GetVector().z = 0.0f;       // MaxPowerSlideFactor
+    mDriftAttribs.SetDriftSidewaysDamping(0.0199999996f /* KF_AI_DRIFT_SIDEWAYS_DAMPING */);
+    mDriftAttribs.SetDriftAngularDamping(0.159999996f /* KF_AI_DRIFT_ANGULAR_DAMPING */);
+    mDriftAttribs.SetCounterSteerTorqueScaleFactor(0.5f /* KF_AI_COUNTER_STEER_TORQUE_SCALE */);
+    mDriftAttribs.SetTorqueKickFromGasLetOff(0.0f);  // TorqueKickFromGasLetOff
+    mDriftAttribs.SetMaxPowerSlideFactor(0.0f);       // MaxPowerSlideFactor
 
     // 0x825F6258..0x825F6274: BoostLinearDrag = 0.75 * this LinearDrag. AS SHIPPED this is
     // 0.75 * 0.0 == 0.0 -- LinearDrag was zeroed above -- but the console computes the product
     // from the live lane, so the dependence is kept.
-    mBoostAttribs.mvBoostBase_MaxBoostSpeed_BoostLinearDrag_NormalBoostHeightOffset.GetVector().z
-        = mBaseAttribs.mvLinearDrag_AngularDrag_HighSpeedAngularDamping_FrontWheelMass.GetVector().x
-          * KF_AI_BOOST_LINEAR_DRAG_SCALE;
+    mBoostAttribs.SetBoostLinearDrag(mBaseAttribs.mvLinearDrag_AngularDrag_HighSpeedAngularDamping_FrontWheelMass.GetVector().x
+          * 0.75f /* KF_AI_BOOST_LINEAR_DRAG_SCALE */);
 
     // 0x825F6278: [re-copy] the whole EngineAttribs block (memcpy 0xA0 == sizeof, verified
     // against the host layout -- NOT a carried console literal: static_assert below pins 0xA0).
@@ -1313,41 +1309,30 @@ void VehicleAttribs::SetupAttribsForAI(VehicleAttribs* lpSource)
 // as shipped.
 void SimpleVehicleAttribs::Construct()
 {
-    const f32 KF_DEFAULT_MASS                = 1560.0f;    // flt_82096C9C
-    const f32 KF_DEFAULT_TRACTION_LINE       = 0.4f;       // flt_8200473C (0.400000006)
-    const f32 KF_DEFAULT_WHEEL_MASS          = 30.0f;      // flt_82004F5C (front AND rear)
-    const f32 KF_DEFAULT_WHEEL_X             = 0.85f;      // flt_82013A78 (0.850000024)
-    const f32 KF_DEFAULT_WHEEL_Y             = -0.2f;      // flt_82020A84 (-0.200000003)
-    const f32 KF_DEFAULT_FRONT_WHEEL_Z       = 1.1f;       // flt_82004A1C (1.10000002)
-    const f32 KF_DEFAULT_REAR_WHEEL_Z        = -1.5f;      // flt_8200D538
-    const f32 KF_DEFAULT_COM_Y               = -0.4f;      // flt_82012EF8 (-0.400000006)
-    const f32 KF_DEFAULT_COM_Z               = 0.3f;       // flt_82004740 (0.300000012)
-    const f32 KF_DEFAULT_UPWARD_MOVEMENT     = 0.11f;      // flt_820047C0 (0.109999999)
-    const f32 KF_DEFAULT_DOWNWARD_MOVEMENT   = 0.125f;     // flt_82004010
-
-    mvUpwardMovement_DownwardMovement_Mass_TractionLineLength.GetVector().z = KF_DEFAULT_MASS;
-    mvUpwardMovement_DownwardMovement_Mass_TractionLineLength.GetVector().w = KF_DEFAULT_TRACTION_LINE;
+    // The default values (image-read; ARTIST's flt_ literals): mass 1560.0 (flt_82096C9C), traction line 0.4 (flt_8200473C),
+    // wheel x 0.85 / y -0.2 / front z 1.1 / rear z -1.5, wheel mass 30.0 (flt_82004F5C, front and rear), COM (0, -0.4, 0.3),
+    // upward 0.11 (flt_820047C0), downward 0.125 (flt_82004010).
+    SetMass(1560.0f);
+    SetTractionLineLength(0.4f);
     miRaceCarID = 0;                                                       // stw 0 -> +0xE0
     {
-        const Vector3 lAggregateValue(KF_DEFAULT_WHEEL_X, KF_DEFAULT_WHEEL_Y,
-                                      KF_DEFAULT_FRONT_WHEEL_Z);
+        const Vector3 lAggregateValue(0.85f, -0.2f, 1.1f);
         mFrontRightWheelPos = lAggregateValue;
     }       // +0xB0
     {
-        const Vector3 lAggregateValue(KF_DEFAULT_WHEEL_X, KF_DEFAULT_WHEEL_Y,
-                                      KF_DEFAULT_REAR_WHEEL_Z);
+        const Vector3 lAggregateValue(0.85f, -0.2f, -1.5f);
         mRearRightWheelPos = lAggregateValue;
     }        // +0xC0
-    mvFrontWheelMass_RearWheelMass_FrontWheelHeightOffset_RearWheelHeightOffset.GetVector().x = KF_DEFAULT_WHEEL_MASS;
-    mvFrontWheelMass_RearWheelMass_FrontWheelHeightOffset_RearWheelHeightOffset.GetVector().y = KF_DEFAULT_WHEEL_MASS;
+    SetFrontWheelMass(30.0f);
+    SetRearWheelMass(30.0f);
     {
-        const Vector3 lAggregateValue(0.0f, KF_DEFAULT_COM_Y, KF_DEFAULT_COM_Z);
+        const Vector3 lAggregateValue(0.0f, -0.4f, 0.3f);
         mCOMOffset = lAggregateValue;
     }  // +0xD0
-    mvFrontWheelMass_RearWheelMass_FrontWheelHeightOffset_RearWheelHeightOffset.GetVector().z = 0.0f;
-    mvFrontWheelMass_RearWheelMass_FrontWheelHeightOffset_RearWheelHeightOffset.GetVector().w = 0.0f;
-    mvUpwardMovement_DownwardMovement_Mass_TractionLineLength.GetVector().x = KF_DEFAULT_UPWARD_MOVEMENT;
-    mvUpwardMovement_DownwardMovement_Mass_TractionLineLength.GetVector().y = KF_DEFAULT_DOWNWARD_MOVEMENT;
+    SetFrontWheelHeightOffset(0.0f);
+    SetRearWheelHeightOffset(0.0f);
+    SetUpwardMovement(0.11f);
+    SetDownwardMovement(0.125f);
 
     // 0x825E6748..0x825E6764: eight stvx128 of the zero vector -- both tires cleared whole.
     std::memset(&mFrontTireAttribs, 0, sizeof(mFrontTireAttribs));         // +0x20..+0x5F
@@ -1363,26 +1348,18 @@ void SimpleVehicleAttribs::Construct()
 // miRaceCarID is NOT copied -- as shipped.
 void SimpleVehicleAttribs::SetupAttribs(const VehicleAttribs* lpSource)
 {
-    mvUpwardMovement_DownwardMovement_Mass_TractionLineLength.GetVector().z
-        = lpSource->mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.GetVector().x;      // Mass
+    SetMass(lpSource->mBaseAttribs.GetMass());
     mFrontRightWheelPos = lpSource->mBaseAttribs.mFrontRightWheelPos;                    // +0xB0 <- src+0x00
     mRearRightWheelPos  = lpSource->mBaseAttribs.mRearRightWheelPos;                     // +0xC0 <- src+0x10
     mCOMOffset          = lpSource->mBaseAttribs.mCOMOffset;                             // +0xD0 <- src+0x20
-    mvUpwardMovement_DownwardMovement_Mass_TractionLineLength.GetVector().w
-        = lpSource->mBaseAttribs.mvTractionLineLength_LowSpeedDrivingMPH_LowSpeedTyreFrictionTractionControl_LowSpeedThrottleTractionControl.GetVector().x;
-    mvFrontWheelMass_RearWheelMass_FrontWheelHeightOffset_RearWheelHeightOffset.GetVector().x
-        = lpSource->mBaseAttribs.mvLinearDrag_AngularDrag_HighSpeedAngularDamping_FrontWheelMass.GetVector().w;
-    mvFrontWheelMass_RearWheelMass_FrontWheelHeightOffset_RearWheelHeightOffset.GetVector().y
-        = lpSource->mBaseAttribs.mvRearWheelMass_PowerToFront_PowerToRear_DownForceLiftCo.GetVector().x;
+    SetTractionLineLength(lpSource->mBaseAttribs.GetTractionLineLength());
+    SetFrontWheelMass(lpSource->mBaseAttribs.GetFrontWheelMass());
+    SetRearWheelMass(lpSource->mBaseAttribs.GetRearWheelMass());
     mAttribsKey = lpSource->mAttribsKey;                                                 // ld/std +0xA0 <- src+0x358
-    mvFrontWheelMass_RearWheelMass_FrontWheelHeightOffset_RearWheelHeightOffset.GetVector().z
-        = lpSource->mSuspensionAttribs.mvFrontWheelHeightOffset_RearWheelHeightOffset_InAirDamping_MaxPitchDampingOnLanding.GetVector().x;
-    mvFrontWheelMass_RearWheelMass_FrontWheelHeightOffset_RearWheelHeightOffset.GetVector().w
-        = lpSource->mSuspensionAttribs.mvFrontWheelHeightOffset_RearWheelHeightOffset_InAirDamping_MaxPitchDampingOnLanding.GetVector().y;
-    mvUpwardMovement_DownwardMovement_Mass_TractionLineLength.GetVector().x
-        = lpSource->mSuspensionAttribs.mvRestDisplacement_Dampening_UpwardMovement_DownwardMovement.GetVector().z;
-    mvUpwardMovement_DownwardMovement_Mass_TractionLineLength.GetVector().y
-        = lpSource->mSuspensionAttribs.mvRestDisplacement_Dampening_UpwardMovement_DownwardMovement.GetVector().w;
+    SetFrontWheelHeightOffset(lpSource->mSuspensionAttribs.GetFrontWheelHeightOffset());
+    SetRearWheelHeightOffset(lpSource->mSuspensionAttribs.GetRearWheelHeightOffset());
+    SetUpwardMovement(lpSource->mSuspensionAttribs.GetUpwardMovement());
+    SetDownwardMovement(lpSource->mSuspensionAttribs.GetDownwardMovement());
 
     // The two 8 x ld/std copy loops (0x40 bytes each).
     mFrontTireAttribs = lpSource->mFrontTireAttribs;                                     // +0x20 <- src+0x2D0
