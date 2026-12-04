@@ -631,10 +631,11 @@ namespace BrnWorldIO
 
         // ---- world-wants-debug-controller-focus flag ----
         // WorldModule::Update @0x827D63E8 copies the debug component's focus byte
-        // straight into +217668 under the write lock (a raw stb on X360; expressed
-        // as this named setter on the PC).
+        // straight into +217668 under the write lock (`stbx` at 0x827D69D8). ARTIST holds no
+        // out-of-line copy of the setter (DWARF h:673 declares it), so the body is the member
+        // store and nothing else.
         bool GetWorldWantsDebugControllerFocus() const { return mbWorldWantsDebugControllerFocus; }
-        void SetWorldWantsDebugControllerFocus(bool lbWantsFocus);                          // (Update @0x827D63E8 store)
+        void SetWorldWantsDebugControllerFocus(bool lbWantsFocus) { mbWorldWantsDebugControllerFocus = lbWantsFocus; }   // (Update @0x827D63E8 store)
 
         // ---- sound world load ----
         const SoundWorldLoadInterface* GetSoundWorldLoadInterface() const;                 // :694 R (0x823B65F0, "Upd")

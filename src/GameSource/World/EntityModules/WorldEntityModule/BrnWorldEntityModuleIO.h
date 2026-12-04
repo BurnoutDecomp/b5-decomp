@@ -344,5 +344,35 @@ namespace WorldEntityIO
         // the kind of provenance rot that hides a real mismatch.
         s32                             miPlayerZoneNumber;               // :152 (X360 +820740)
     };
+
+    // ========================================================================
+    // The four buffers that carry nothing but the base IOBuffer status word: DWARF
+    // BrnWorldEntityModuleIO.h:156 / :170 / :184 / :198 list each with Construct() and
+    // Destruct() and no members. ARTIST's CreateIOBuffer<T> / DestroyIOBuffer<T> for them
+    // (0x827B6C70 / 0x827B6D40 for OutputBuffer_PostScene, and the siblings) call the
+    // ICF-folded base bodies 0x822D8BA0 / 0x822DC3D0.
+    struct InputBuffer_PostScene : public CgsModule::IOBuffer
+    {
+        void Construct();
+        void Destruct();
+    };
+
+    struct OutputBuffer_PostScene : public CgsModule::IOBuffer
+    {
+        void Construct();
+        void Destruct();
+    };
+
+    struct InputBuffer_PrePhysics : public CgsModule::IOBuffer
+    {
+        void Construct();
+        void Destruct();
+    };
+
+    struct OutputBuffer_PrePhysics : public CgsModule::IOBuffer
+    {
+        void Construct();
+        void Destruct();
+    };
 }
 }

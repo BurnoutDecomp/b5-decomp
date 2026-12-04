@@ -253,8 +253,11 @@ void BoostStateMachine::StopEffects(ParticleEffectHelper& lParticleEffectHelper)
 
 // =============================================================================
 // Reset @ 0x82298B20
-//   Stop every live boost effect, invalidate the tags, then clear the tag count,
-//   the state and the exhaust-smoke blend.
+//   Stop every live boost effect, invalidate the tags, then clear the tag count and
+//   construct the base state machine (mState = AllOff, mTime = 0.0f).
+//   DEV BUG: dev's body reset mfExhaustSmokeBlend (+0x20) instead of mTime (+0x08):
+//   ARTIST's last three stores are 0xC (count), +4 (mState) and +8 (mTime), the
+//   inlined EffectsStateMachine::Construct; +0x20 is never written here.
 // =============================================================================
 void BoostStateMachine::Reset(ParticleEffectHelper& lParticleEffectHelper)
 {
@@ -268,9 +271,8 @@ void BoostStateMachine::Reset(ParticleEffectHelper& lParticleEffectHelper)
         mEffects[lu].muHandle = BrnParticle::LionEffect::KU_HANDLE_INVALID;
     }
 
-    muNumBoostTags     = 0;       // +0x0C
-    mState             = EffectsStateAllOff;  // +0x04
-    mfExhaustSmokeBlend = 0.0f;   // +0x20  (rodata flt_82001CC0 == 0.0)
+    muNumBoostTags = 0;   // +0x0C
+    Construct();          // +0x04 mState = AllOff, +0x08 mTime = 0.0f (flt_82001CC0)
 }
 
 // =============================================================================

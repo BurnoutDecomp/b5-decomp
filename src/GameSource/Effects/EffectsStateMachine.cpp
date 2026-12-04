@@ -11,6 +11,17 @@
 
 namespace BrnEffects
 {
+    // DWARF EffectsStateMachine.cpp (BrnEffectsUnity: Construct, no locals, no calls). ARTIST has
+    // no standalone copy: the unity build inlines it (BoostStateMachine::Reset 0x82298BC8..0x82298BD4
+    // stores mState = 0 at +0x04 then mTime = flt_82001CC0 (0.0f) at +0x08, and ActiveRaceCarData's
+    // construct blocks repeat the pair). The state machine's own members are private to this base,
+    // so a derived Reset can only reach them through here.
+    void EffectsStateMachine::Construct()
+    {
+        mState = EffectsStateAllOff;   // +0x04
+        mTime  = 0.0f;                 // +0x08
+    }
+
     // X360 0x822798D0 -- seed the state timer to 0 (stfs flt_82001CC0 == 0.0f to this+0x08).
     void EffectsStateMachine::OnConstruct()
     {

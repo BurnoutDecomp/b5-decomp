@@ -52,7 +52,6 @@
 #include "GameSource/World/EntityModules/TriggerEntityModule/BrnTriggerEntityModuleIO.h"      // TriggerEntityModuleIO::InputBuffer_PreScene
 
 namespace BrnWorldIO { struct DispatchInputBuffer; }
-namespace BrnWorld { namespace WorldEntityIO { class InputBuffer_PostScene; class OutputBuffer_PostScene; } }   // DWARF BrnWorldEntityModuleIO.h:156 / :170
 namespace CgsMemory { class LinearMalloc; }
 struct BrnShaderConstantsFrame;
 namespace BrnTraffic { namespace BrnTrafficIO { struct TrafficToRaceCarInterface_PreScene; class InputBuffer_PostPhysics; class InputBuffer_PostScene; class OutputBuffer_PostScene; class InputBuffer_PreScene; class OutputBuffer_PreScene; class OutputBuffer_PostPhysics; } }
@@ -368,8 +367,8 @@ public:
         BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PrePhysics* lpRaceCarOutputBuffer_PrePhysics,
         BrnWorld::PropEntityIO::InputBuffer_PrePhysics* lpPropInputBuffer_PrePhysics,
         BrnWorld::PropEntityIO::OutputBuffer_PrePhysics* lpPropOutputBuffer_PrePhysics,
-        BrnWorld::WorldEntityIO::InputBuffer_PostPhysics* lpWorldInputBuffer_PrePhysics,
-        BrnWorld::WorldEntityIO::OutputBuffer_PostPhysics* lpWorldOutputBuffer_PrePhysics,
+        BrnWorld::WorldEntityIO::InputBuffer_PrePhysics* lpWorldInputBuffer_PrePhysics,
+        BrnWorld::WorldEntityIO::OutputBuffer_PrePhysics* lpWorldOutputBuffer_PrePhysics,
         BrnUpdateSet lUpdateSet );
 
     // @0x827BCE58 -- the virtual Release() body (declared with the base
