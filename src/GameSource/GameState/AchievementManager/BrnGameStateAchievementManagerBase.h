@@ -210,7 +210,7 @@ public:
     // Signatures pinned from the X360 call-site arg-register setup (see that .cpp's
     // per-func X360 address comment). Appended additively; existing members untouched.
     void OnCaughtFever();                                                       // X360 0x8235B590
-    void OnFreeburnChallengeBlockComplete();                                    // X360 0x8235B370
+    void OnFreeburnChallengeBlockComplete(s32 liNumPlayers);                    // X360 0x8235B370 (DWARF liNumPlayers; the body never reads r4)
     void OnFreeburnChallengeComplete(u32 luCompletedChallengeCount);            // X360 0x8235B2D8
     void OnMugshotAdded(u32 luMugshotCount);                                    // X360 0x8235B3D0
     void OnMugshotSent(s32 liMugshotCount);                                     // X360 0x8235B5F0

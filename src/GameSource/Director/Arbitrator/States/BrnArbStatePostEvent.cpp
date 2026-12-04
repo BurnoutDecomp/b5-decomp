@@ -78,7 +78,7 @@ namespace BrnDirector
         meState = E_STATE_INACTIVE;        // +0x188 = 0
 
         // The behaviour handle starts unallocated (+0x18C block zeroed).
-        mPostEventCam = Camera::BehaviourHandle<Camera::BehaviourIceAnim>();
+        mPostEventCam.Construct();
     }
 
     // ------------------------------------------------------------------------

@@ -78,7 +78,7 @@ namespace BrnDirector
         // and remember the owning state (the owner NewBehaviour<> books the behaviour to).
         void Construct(const ArbitratorState* lpArbStateParent)
         {
-            mInterpolater = Camera::BehaviourHandle<Camera::BehaviourInterpolate>();
+            mInterpolater.Construct();
             mInterpolaterParams.Construct();
             mpArbStateParent = lpArbStateParent;
         }

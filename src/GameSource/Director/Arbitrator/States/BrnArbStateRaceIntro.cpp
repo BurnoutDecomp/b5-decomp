@@ -72,7 +72,7 @@ namespace BrnDirector
 
         // The behaviour handle starts unallocated (+0x180 block zeroed: mbAllocated,
         // muAllocationKey, mpHelperPool, mpManager, mpBehaviour).
-        mRaceIntroBehaviourHandle = Camera::BehaviourHandle<Camera::BehaviourIceAnim>();
+        mRaceIntroBehaviourHandle.Construct();
     }
 
     // ------------------------------------------------------------------------

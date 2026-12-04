@@ -70,9 +70,10 @@ namespace
 // ----------------------------------------------------------------------------
 // OnFreeburnChallengeBlockComplete  (X360 0x8235B370)
 //   Fires the freeburn-challenge-block achievement (id 47) unconditionally, first
-//   time only.
+//   time only. DWARF names the parameter liNumPlayers; ARTIST's body overwrites r4
+//   with the id and never reads it, the caller still passes the player count.
 // ----------------------------------------------------------------------------
-void AchievementManagerBase::OnFreeburnChallengeBlockComplete()
+void AchievementManagerBase::OnFreeburnChallengeBlockComplete(s32 liNumPlayers)
 {
     if (!IsAchievementEarnt(E_X360_ACHIEVEMENT_FREEBURN_BLOCK_COMPLETE))
     {

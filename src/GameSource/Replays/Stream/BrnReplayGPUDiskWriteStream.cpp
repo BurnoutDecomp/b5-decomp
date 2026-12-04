@@ -135,10 +135,10 @@ namespace BrnReplays
             std::memcpy(mpPrimaryData + lLocalBlock.miOffset, lpData, KI_BLOCK_SIZE);
 
             liFilePosition += KI_BLOCK_SIZE;
-            lGlobal.maFrunk[0] = lpData[0];
-            lGlobal.maFrunk[1] = lpData[1];
-            lGlobal.maFrunk[2] = lpData[2];
-            lGlobal.maFrunk[3] = lpData[3];
+            // The 4-byte frunk tag is a memcpy: ARTIST expands it after the block copy's call from a copy of the
+            // pre-increment data pointer (`mr r11, r29` 0x8265C5B4, then four lbz/stb pairs 0x8265C5C8..0x8265C5E4).
+            // Four byte assignments read the pointer before the increment and come out 4 bytes shorter.
+            std::memcpy(lGlobal.maFrunk, lpData, sizeof(lGlobal.maFrunk));
             lpData += KI_BLOCK_SIZE;
 
             miPrimaryWriteIndex = (miPrimaryWriteIndex + 1) % miNumGlobalBlocks;

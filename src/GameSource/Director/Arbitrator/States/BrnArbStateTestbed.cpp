@@ -65,14 +65,14 @@ namespace BrnDirector
         spTestbed = this;
         meState   = E_STATE_INACTIVE;
 
-        mRigCam                = Camera::BehaviourHandle<Camera::BehaviourRig>();
-        mHeliCam               = Camera::BehaviourHandle<Camera::BehaviourHeliCam>();
-        mBystander             = Camera::BehaviourHandle<Camera::BehaviourBystanderCam>();
-        mGyroCam               = Camera::BehaviourHandle<Camera::BehaviourGyroCam>();
-        mGameplayExternal      = Camera::BehaviourHandle<Camera::BehaviourGameplayExternal>();
-        mFailsafe              = Camera::BehaviourHandle<Camera::BehaviourFailsafe>();
-        mRotateAboutVehicleCam = Camera::BehaviourHandle<Camera::BehaviourRotateAboutVehicle>();
-        mRoadRunner            = Camera::BehaviourHandle<Camera::BehaviourRoadRunner>();
+        mRigCam.Construct();
+        mHeliCam.Construct();
+        mBystander.Construct();
+        mGyroCam.Construct();
+        mGameplayExternal.Construct();
+        mFailsafe.Construct();
+        mRotateAboutVehicleCam.Construct();
+        mRoadRunner.Construct();
 
         mfRunningTime   = 0.0f;
         mpParameters    = 0;

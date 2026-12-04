@@ -293,13 +293,13 @@ namespace BrnDirector
 
         ResetBaseCameraFlags();            // X360 stb 0, +0x170 / +0x171
 
-        mTransitionCam    = Camera::BehaviourHandle<Camera::BehaviourIceAnim>();
-        mCarUnlockCam     = Camera::BehaviourHandle<Camera::BehaviourIceAnim>();
-        mIntroNoNewCars   = Camera::BehaviourHandle<Camera::BehaviourIceAnim>();
-        mIntroNewCars     = Camera::BehaviourHandle<Camera::BehaviourIceAnim>();
-        mGameIntro        = Camera::BehaviourHandle<Camera::BehaviourIceAnim>();
-        mIdleCam          = Camera::BehaviourHandle<Camera::BehaviourIceAnim>();
-        mLookAroundCarCam = Camera::BehaviourHandle<Camera::BehaviourRotateAboutVehicle>();
+        mTransitionCam.Construct();
+        mCarUnlockCam.Construct();
+        mIntroNoNewCars.Construct();
+        mIntroNewCars.Construct();
+        mGameIntro.Construct();
+        mIdleCam.Construct();
+        mLookAroundCarCam.Construct();
 
         mToCarSelectInterpolater.Construct(this);
         mToGameplayInterpolater.Construct(this);

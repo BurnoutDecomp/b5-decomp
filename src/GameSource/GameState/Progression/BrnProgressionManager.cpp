@@ -3552,7 +3552,6 @@ namespace
     // 3F 80 00 00 == 1.0f, the CPU budget in milliseconds. Page 5 is `li r4, 5`.
     #define KPC_PRE_WORLD_MONITOR_NAME "Prog: Pre-World Up"
     #define KPC_POST_WORLD_MONITOR_NAME "Prog: Post-World Up"
-    const f32         KF_PROGRESSION_CPU_BUDGET_MS = 1.0f;              // flt_82001C98
 
     // ---- the two zero-seeded float holds ----------------------------------------------------
     // IMAGE-CITED: 0x1CC0 reads 00 00 00 00 == 0.0f. Construct stfs's it into BOTH
@@ -3745,11 +3744,11 @@ void ProgressionManager::Construct(BrnGameState::CarSelectManager* lpCarSelectMa
     miPreWorldUpdate  = CgsDev::PerfMonCpu::AddMonitor(
         KPC_PRE_WORLD_MONITOR_NAME,
         CgsDev::E_PMP_5,
-        /*lbMinimum*/ false, KF_PROGRESSION_CPU_BUDGET_MS, /*lbLibPerfTagged*/ true);
+        /*lbMinimum*/ false, 1.0f, /*lbLibPerfTagged*/ true);  // pooled literal flt_82001C98, held in f31
     miPostWorldUpdate = CgsDev::PerfMonCpu::AddMonitor(
         KPC_POST_WORLD_MONITOR_NAME,
         CgsDev::E_PMP_5,
-        /*lbMinimum*/ false, KF_PROGRESSION_CPU_BUDGET_MS, /*lbLibPerfTagged*/ true);
+        /*lbMinimum*/ false, 1.0f, /*lbLibPerfTagged*/ true);  // pooled literal flt_82001C98, held in f31
 
     if (miPreWorldUpdate < 0)
     {

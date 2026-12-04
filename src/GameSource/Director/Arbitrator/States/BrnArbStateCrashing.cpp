@@ -224,8 +224,8 @@ namespace BrnDirector
         mMomentSelector.SetMaxActiveMoments(KU_MAX_ACTIVE_MOMENTS);
 
         // Both camera handles start unallocated (+0x180 / +0x194 blocks zeroed).
-        mDeathcam     = Camera::BehaviourHandle<Camera::BehaviourSpirallingDeathcam>();
-        mTakenDownCam = Camera::BehaviourHandle<Camera::BehaviourIceAnim>();
+        mDeathcam.Construct();
+        mTakenDownCam.Construct();
     }
 
     // ------------------------------------------------------------------------

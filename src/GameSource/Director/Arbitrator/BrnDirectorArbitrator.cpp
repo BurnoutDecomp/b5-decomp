@@ -75,14 +75,14 @@ namespace BrnDirector
         mArbStateRenderMetrics.Construct();
 
         // 6. clear the final-elite ICE-cam handle (all five words zeroed).
-        mFinalEliteCam = Camera::BehaviourHandle<Camera::BehaviourIceAnim>();
+        mFinalEliteCam.Construct();
 
         // 7. the test-bed state (vtable slot 0 == Construct).
         mArbStateTestbed.Construct();
 
         // 8. clear the two debug-camera handles.
-        mDebugCameraOrbitPlayer = Camera::BehaviourHandle<Camera::BehaviourDebugOrbitPlayer>();
-        mDebugCameraFlyWorld    = Camera::BehaviourHandle<Camera::BehaviourDebugFlyWorld>();
+        mDebugCameraOrbitPlayer.Construct();
+        mDebugCameraFlyWorld.Construct();
 
         // 9. scalars + flags.
         mfSlomoFactor               = 1.0f;

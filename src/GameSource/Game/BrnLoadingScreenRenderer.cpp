@@ -433,8 +433,7 @@ namespace BrnGame
     void LoadingScreenRenderer::RenderForeground(CgsGraphics::Im2d* lpIm2d)
     {
         const u64 luFirstTime = CgsSystem::GetSystemTimerBaseTime();
-        const u64 luSecondTime = CgsSystem::GetSystemTimerBaseTime();
-        const u64 luDelta = luSecondTime - muLastTime;
+        const u64 luDelta = CgsSystem::GetSystemTimerBaseTime() - muLastTime;
         muLastTime = luFirstTime;
         const u64 luFrequency = CgsSystem::GetSystemTimerFrequency();
         f32 lfStep = static_cast<f32>((luDelta * 10000) / luFrequency) * 0.0001f;

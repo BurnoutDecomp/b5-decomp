@@ -18,6 +18,7 @@
 #include <cstddef> // offsetof (uncalled _AssertLayout)
 #include "GameSource/GameState/BrnGameStateSharedIO.h" // BrnGameState::GameStateModuleIO::GameActionQueue (real typedef)
 #include "SharedClasses/BrnSharedConstants.h"           // BrnUpdateSet (PreWorldUpdate's update-set argument)
+#include "GameSource/GameState/AchievementManager/BrnGameStateAchievementManagerBase.h" // CompleteFreeburnChallengeBlock calls into it
 
 namespace BrnAI { struct AISectionsData; }   // ResourcePtr<T> tag only (never dereferenced here)
 namespace CgsModule { template <s32 BUFSIZE, s32 ALIGN> class VariableEventQueue; }   // SendGameCompletionResults param (pointer-only)
@@ -449,6 +450,23 @@ public:
     // DWARF h:647, header-inline: no ARTIST copy; DriveThruManager::HandleDriveThru loads
     // +0x20938 directly (0x8239B174).
     BrnGameState::AchievementManagerBase* GetAchievementManager() { return mpAchievementManager; }
+
+    // DWARF h:546, header-inline: ARTIST has no symbol. CheckForOnlineChallengeUnlocks 0x82333100 inlines it
+    // (0x823331FC..0x82333214): the trophy (type 10), then the achievement manager at +0x20938 told how
+    // many players the cleared block was for.
+    void CompleteFreeburnChallengeBlock(s32 liNumPlayers)
+    {
+        OnTrophyUnlock(10);
+        mpAchievementManager->OnFreeburnChallengeBlockComplete(liNumPlayers);
+    }
+
+    // DWARF h:541, header-inline: ARTIST has no symbol. EndChallenge 0x8234DE30 inlines it (the profile at
+    // +0x170 records the challenge, then the achievement manager at +0x20938 gets the new count).
+    void CompleteFreeburnChallenge(CgsID lChallengeID)
+    {
+        const u32 luCompletedChallengeCount = mProfile.CompleteFreeburnChallenge(lChallengeID);
+        mpAchievementManager->OnFreeburnChallengeComplete(luCompletedChallengeCount);
+    }
 
     // ------------------------------------------------------------------------
     // ADDITIVE GROW (declare-only) for the BrnGameState::CarSelectManager (junkyard car-select) TUs.

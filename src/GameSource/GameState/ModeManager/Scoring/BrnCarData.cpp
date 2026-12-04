@@ -65,7 +65,8 @@ namespace BrnGameState
     //   miCumulativePoints     = 0          (stw 0 @0x130)
     //   miRoundDisconnectedIn  = -1         (stw -1 @0x134, "not disconnected")
     //   mfCurrentDriftDistance = 0.0f       (stfs 0.0 @0x138)
-    //   mePlayerTeam           = 0          (stw 0 @0x13C; +0x140 is untouched)
+    //   mePlayerTeam           = 0          (stw 0 @0x13C)
+    //   meRoundStartPlayerTeam = 0          (stw 0 @0x140, 0x82327128..0x8232712C)
     //   meRaceCarIndex         = COUNT      (stw 8 @0x144, the empty-slot sentinel)
     //   mNetworkPlayerID       = -1         (stw -1 @0x148, invalid network id)
     //   mbIsEliminated         = false      (stb 0 @0x154)
@@ -73,18 +74,22 @@ namespace BrnGameState
     // `*(a1+296) = 0xFFFFFFFF00000000uLL`, but the asm loads r11=0 and stores a 64-bit
     // ZERO, so mCarId is cleared to 0 (the -1 words it conflates are the separate
     // miRoundDisconnectedIn/mNetworkPlayerID stw -1's). The asm is authoritative.
+    // Statement order follows the console's store order (0x82327120..0x8232713C): the flag
+    // byte is stored straight after the CgsID (0x82327124), and the cumulative pair comes last
+    // as the header-inline ClearCumulativeData() (DWARF :148; ARTIST has no symbol for it, the
+    // pair is stored at 0x82327138..0x8232713C).
     void CarData::Construct()
     {
         GetScoreData()->ClearData();
 
         mCarId                 = 0;
-        miCumulativePoints     = 0;
-        miRoundDisconnectedIn  = -1;
+        mbIsEliminated         = false;
         mfCurrentDriftDistance = 0.0f;
         mePlayerTeam           = static_cast<GameStateModuleIO::EPlayerTeam>(0);
+        meRoundStartPlayerTeam = static_cast<GameStateModuleIO::EPlayerTeam>(0);
         meRaceCarIndex         = E_ACTIVE_RACE_CAR_INDEX_COUNT;
         mNetworkPlayerID       = -1;
-        mbIsEliminated         = false;
+        ClearCumulativeData();
     }
 
     // ------------------------------------------------------------------------
