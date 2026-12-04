@@ -34,8 +34,80 @@
 
 namespace rw { namespace audio { namespace core { struct Command; } } }
 
+// The audio PDB's AemsDef::ModuleBank: the serialized AEMS bank header (the console reads it in place) with the runtime
+// fields SNDAEMSI_resolvemodulebank and SNDAEMS_addmodulebank fill from +0x3C on. Every offset below is encoded by ARTIST
+// 0x82B717C8 / 0x82B71B80 / 0x82B72250 (the PDB's own layout continues with `ptweakheader` at +0x58, which no ARTIST
+// function reads; sizeof stays 0x58).
+namespace AemsDef
+{
+struct ModuleBank
+{
+    u8    maId[4];                 // +0x00 id
+    u8    muVersion;               // +0x04 ver
+    u8    muVersionAimexMajor;     // +0x05 veraimexmajor
+    u8    muVersionAimexMinor;     // +0x06 veraimexminor
+    u8    muVersionAimexPatch;     // +0x07 veraimexpatch
+    u8    muPlatform;              // +0x08 platform
+    u8    muTargetType;            // +0x09 targetType
+    u16   muModuleCount;           // +0x0A nummodules
+    s32   miDebugCrc;              // +0x0C debugcrc
+    s32   miUniqueId;              // +0x10 uniqueid
+    s32   miTotalSize;             // +0x14 totalsize
+    s32   miResidentSize;          // +0x18 residentsize
+    s32   miModuleOffset;          // +0x1C moduleoffset
+    s32   miSfxBankOffset;         // +0x20 sfxbankoffset
+    s32   miSfxBankSizePadded;     // +0x24 sfxbanksizepadded
+    s32   miMidiBankOffset;        // +0x28 midibankoffset
+    s32   miMidiBankSizePadded;    // +0x2C midibanksizepadded
+    s32   miFuncFixupOffset;       // +0x30 funcfixupoffset
+    s32   miStaticDataFixupOffset; // +0x34 staticdatafixupoffset
+    s32   miInterfaceOffset;       // +0x38 interfaceOffset
+    s32   miModuleBankHandle;      // +0x3C modulebankhandle
+    void* mpSnd10SampleBankHeader; // +0x40 pSnd10SampleBankHeader
+    s32   miBankState;             // +0x44: the PDB's layout names this word midibhandle, but ARTIST stores Snd9::BankState
+                                   // values here (0x82B7187C BANKSTATE_ADDED, 0x82B72340 BANKSTATE_REMOVING)
+    char* mpStreamFilePath;        // +0x48 streamfilepath
+    s32   miStreamFileOffset;      // +0x4C streamfileoffset
+    rw::audio::core::ListDNode mLn; // +0x50 ln: the registry link, the registry head and each pnext point at the next bank's link
+};
+
+// The audio PDB's AemsDef::FUNCFIXUPHEADER (the bank's function fixup table, at funcfixupoffset).
+struct FUNCFIXUPHEADER
+{
+    s32 miNumFixups;     // +0x00 numfixups
+    u32 maFixups[1];     // +0x04 fixup
+};
+
+CGS_STATIC_ASSERT((offsetof(ModuleBank, mLn) == 0x50), "native AEMS bank link");
+CGS_STATIC_ASSERT((offsetof(ModuleBank, miModuleBankHandle) == 0x3C), "native AEMS bank handle");
+CGS_STATIC_ASSERT((sizeof(ModuleBank) == 0x58), "native AEMS bank header");
+}
+
 namespace Snd9
 {
+
+// The audio PDB's Snd9::Result (the module-bank entry points return these) and Snd9::BankState.
+enum Result
+{
+    RESULT_ERR_INVDATAFORMAT = -11,
+    RESULT_ERR_INVPARAM = -10,
+    RESULT_ERR_DRIVER = -9,
+    RESULT_ERR_UNSUPPORTEDOPT = -8,
+    RESULT_ERR_ALREADYINUSE = -7,
+    RESULT_ERR_GENERAL = -6,
+    RESULT_ERR_INVOPT = -5,
+    RESULT_ERR_NOTINIT = -4,
+    RESULT_ERR_INVPLAYERTYPE = -3,
+    RESULT_ERR_MEMERROR = -2,
+    RESULT_ERR_FILEERROR = -1,
+    RESULT_OK = 0
+};
+
+enum BankState
+{
+    BANKSTATE_ADDED = 0,
+    BANKSTATE_REMOVING = 1
+};
 
 // ----------------------------------------------------------------------------
 // Snd9::RemoveModuleBankHandler -- the deferred module-bank-remove command's
@@ -49,34 +121,18 @@ namespace Snd9
 // ----------------------------------------------------------------------------
 int RemoveModuleBankHandler(rw::audio::core::Command * apCommand);
 
+// The audio MAP's ?InterpretModule@Snd9@@YAXPAX0@Z: ARTIST 0x82B71AD8, called per live module instance by
+// AemsFactory::UpdateAEMSPatches with the instance's program and data pointers.
+void InterpretModule(void* apCode, void* apData);
+
 namespace Aems
 {
 
 
-// A registered AEMS module bank. Header fields are the ones the remove/query paths
-// touch; the packed, variable-stride module-record table lives at a self-relative
-// byte offset (miModuleTableOffset) and is walked as compiled AEMS data.
-struct ModuleBank
-{
-    u8    maFileHeader[0x0A];            // +0x00, ABKC/version/native-width marker
-    u16   muModuleCount;                 // +0x0A
-    u8    maPad0C[0x08];                 // +0x0C
-    u32   muTotalSize;                   // +0x14
-    u32   muResidentSize;                // +0x18
-    u32   muModuleTableOffset;           // +0x1C
-    u32   muSampleOffset;
-    u32   muSampleSize;                  // +0x24
-    u8    maPad28[0x08];                 // +0x28
-    u32   muFunctionRelocOffset;          // +0x30
-    u32   muPointerRelocOffset;           // +0x34
-    u32   muCsisRelocOffset;              // +0x38
-    s32   miBankHandle;                   // +0x3C
-    void* mpSampleBank;
-    s32   miRemoved;
-    void* mpAllocatedBlock;
-    s32   miStreamFileOffset;
-    rw::audio::core::ListDNode mLink; // the registry link: the registry head (a ListDStack) and each pnext point at the next bank's link
-};
+// A registered AEMS module bank is an AemsDef::ModuleBank node threaded onto the process-global registry. The packed,
+// variable-stride module-record table lives at a self-relative byte offset (miModuleOffset) and is walked as
+// compiled AEMS data.
+using AemsDef::ModuleBank;
 
 // ARTIST native fixed portion. Signed byte offsets follow at +3C for
 // muSamplePlayerCount + muAlternateCount records.
@@ -101,8 +157,6 @@ struct ModuleRecord
     rw::audio::core::ListDStack mInstanceList; // +0x38
 };
 
-CGS_STATIC_ASSERT((offsetof(ModuleBank, mLink) == 0x50), "native AEMS bank link");
-CGS_STATIC_ASSERT((sizeof(ModuleBank) == 0x58), "native AEMS bank header");
 CGS_STATIC_ASSERT((offsetof(ModuleRecord, mClassHandle) == 0x04), "native AEMS class handle");
 CGS_STATIC_ASSERT((offsetof(ModuleRecord, mConstructorNode) == 0x0C), "native AEMS constructor node");
 CGS_STATIC_ASSERT((offsetof(ModuleRecord, mpProgram) == 0x28), "native AEMS program pointer");
@@ -121,11 +175,11 @@ inline ModuleRecord* NextModuleRecord(ModuleRecord* apRecord)
 }
 
 // Recover the owning bank from its embedded registry link (container-of). The
-// registry head and every mpNext point at &bank.mLink, not the bank base.
+// registry head and every mpNext point at &bank.mLn, not the bank base.
 inline ModuleBank* ModuleBankFromLink(rw::audio::core::ListDNode* apLink)
 {
     return reinterpret_cast<ModuleBank*>(
-        reinterpret_cast<char*>(apLink) - offsetof(ModuleBank, mLink));
+        reinterpret_cast<char*>(apLink) - offsetof(ModuleBank, mLn));
 }
 
 // @ 0x82B72250. Begin removing the bank whose handle is aiBankHandle: unsubscribe
@@ -147,12 +201,10 @@ IAemsSamplePlayerFactory* SetSamplePlayerFactory(IAemsSamplePlayerFactory* apFac
 } // namespace Aems
 } // namespace Snd9
 
-// C-facing AEMS bank entry point used by AemsContent.  The callback may retain
-// the input allocation or return a separate resident allocation.
-typedef void* (*SNDAEMSModuleBankAllocator)(void* apBank, int aiResidentSize,
-                                            int aiTotalSize);
-extern "C" s32 SNDAEMS_addmodulebank(void* apBank, s32 aiStreamFileOffset,
-                                     s32 aiFlags,
-                                     SNDAEMSModuleBankAllocator apAllocator);
+// The audio MAP's ?SNDAEMS_addmodulebank@@YAHPAXPADHP6APAX0HH@Z@Z (C++ linkage): ARTIST 0x82B71B80, called by
+// AemsContent::DoOnPostLoad. The callback (the PDB's mallocCb) may retain the input allocation or return a separate
+// resident allocation; a stream file name and offset are optional.
+int SNDAEMS_addmodulebank(void* apBank, char* apStreamFileName, int aiStreamFileNameOffset,
+                          void* (*apMallocCb)(void*, int, int));
 
 #endif // SDKS_EATECH_SND_SNDAEMS_H

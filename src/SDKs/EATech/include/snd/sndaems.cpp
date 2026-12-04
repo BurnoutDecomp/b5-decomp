@@ -17,6 +17,7 @@
 
 #include "SDKs/EATech/include/snd/sndaems.h"
 #include "SDKs/EATech/include/snd/sndsys.h" // SNDSYS_entercritical / SNDSYS_leavecritical
+#include "SDKs/EATech/include/snd/snd_panning_x360.h" // Snd9::gpfnRestoreB0 (written by SNDAEMSI_resolvemodulebank)
 
 #include "SDKs/Csis/CsisClass.h"   // Csis::ClassHandle, Csis::ClassClientNode, Csis::Class::UnsubscribeConstructorFast
 #include "SDKs/Csis/CsisFunction.h"
@@ -42,6 +43,10 @@ int iSNDsin(int aiAngle);
 void SNDAEMSI_CreateModuleInstance(Csis::Class* apClass,
                                    Csis::Parameter* apParameters,
                                    void* apModule);
+// The audio MAP's ?SNDAEMSI_restore@@YAXXZ (ARTIST 0x82B715E0, 108 B): the AEMS shutdown hook SNDAEMSI_resolvemodulebank
+// installs in Snd9::gpfnRestoreB0. Not reconstructed yet (it releases the installed sample-player factory and falls back
+// to the standard factory object, which has no body here).
+void SNDAEMSI_restore();
 
 // The audio MAP names the AEMS update callbacks' state types in namespace AemsDef
 // (?SNDAEMSI_UpdateClassDestructor@@YAHPAUClassDestructorState@AemsDef@@@Z and its siblings
@@ -106,7 +111,7 @@ struct PLAYERINPUT
 // callback and the sample-player factory's input accessor all read it.
 struct PLAYERSTATE
 {
-    Snd9::Aems::ModuleBank* mpBank;
+    ModuleBank* mpBank;
     const s32* mpSampleSelectorTable;
     Snd9::IAemsSamplePlayer* mpPlayer;
     s8 miCurrentControl; // ARTIST 0x82B72D50 sign-extends it (`lbz ; extsb`) before comparing it with the clamped control
@@ -123,6 +128,50 @@ struct PLAYERSTATE
 
 CGS_STATIC_ASSERT((sizeof(PLAYERINPUT) == 12), "native AEMS player input");
 CGS_STATIC_ASSERT((offsetof(PLAYERSTATE, maInputs) == 0x1C), "native AEMS player block");
+
+// One 12-byte record of a player's sample selector table (the audio PDB's AemsDef::Snd10SampleEntry: short sampleNum,
+// unsigned char priority, unsigned char azimuth[5], int streamFileOffset). Snd9::PlayerPlay takes it by const reference.
+struct Snd10SampleEntry
+{
+    s16 miSampleNum;        // +0x00
+    u8 muPriority;          // +0x02
+    u8 maAzimuth[5];        // +0x03
+    s32 miStreamFileOffset; // +0x08
+};
+
+CGS_STATIC_ASSERT((sizeof(Snd10SampleEntry) == 12), "native AEMS sample entry");
+
+// The audio PDB's AemsDef::InterfaceType, AemsDef::InterfaceReference (12 bytes) and the two fixup tables a bank carries
+// (AemsDef::InterfaceFixupHeader, AemsDef::STATICDATAFIXUPHEADER); the offsets are relative to the bank image.
+enum InterfaceType
+{
+    INTERFACETYPE_GLOBALVARIABLE = 0,
+    INTERFACETYPE_CLASS = 1,
+    INTERFACETYPE_FUNCTION = 2
+};
+
+struct InterfaceReference
+{
+    s32 miHandleOffset; // +0x00 handleOffset
+    s32 miIDOffset;     // +0x04 IDOffset
+    u8 muType;          // +0x08 type
+    u8 maPadding[3];    // +0x09 pad
+};
+
+struct InterfaceFixupHeader
+{
+    s32 miNumFixups;                  // +0x00 numFixups
+    InterfaceReference maReferences[1]; // +0x04 reference
+};
+
+struct STATICDATAFIXUPHEADER
+{
+    s32 miNumFixups; // +0x00 numfixups
+    u32 maFixups[1]; // +0x04 fixup
+};
+
+CGS_STATIC_ASSERT((sizeof(InterfaceReference) == 12), "native AEMS interface reference");
+CGS_STATIC_ASSERT((offsetof(Snd10SampleEntry, miStreamFileOffset) == 0x08), "native AEMS sample entry stream offset");
 
 // The destroy callback's state sits miDestroyDataOffset bytes into every module instance (CreateModuleInstance fills
 // the first three words, BeginRemoveModuleBank sets the flag).
@@ -507,8 +556,8 @@ namespace Aems
 {
 
 // Result of BeginRemoveModuleBank when no registered bank matches the handle
-// (X360: `li r31, -0xA`).
-static const s32 KI_MODULE_BANK_NOT_FOUND = -10;
+// (X360: `li r31, -0xA`, the audio PDB's Snd9::RESULT_ERR_INVPARAM).
+static const s32 KI_MODULE_BANK_NOT_FOUND = RESULT_ERR_INVPARAM;
 
 // The process-global AEMS module-bank registry (0x832775F0, behind gInstanceUpdateList at 0x832775EC): a ListDStack
 // whose head is the address of the first bank's embedded link (bank +0x50), not the bank base. Banks are pushed onto
@@ -523,17 +572,6 @@ IAemsSamplePlayerFactory* gpSamplePlayerFactory = 0;
 namespace
 {
 
-struct CsisRelocationRecord
-{
-    u32 muTargetOffset;
-    u32 muInterfaceIdOffset;
-    u8 muKind;
-    u8 maPadding[3];
-};
-
-CGS_STATIC_ASSERT((sizeof(CsisRelocationRecord) == 12),
-              "native AEMS CSIS relocation record");
-
 // ARTIST 0x832775EC: the live instances of every module, newest first (the bank registry head follows it at +4).
 rw::audio::core::ListDStack gInstanceUpdateList;
 
@@ -541,231 +579,7 @@ rw::audio::core::TimerHandle gAemsTimerHandle;
 bool gbAemsTimerAdded = false;
 f32 gfAemsTimerPeriod = -1.0f;
 f32 gfAemsStepMilliseconds = 0.0f;
-s32 giAemsUpdateInterval = 1;
-s32 giAemsUpdateCountdown = 1;
 
-
-bool ValidSpan(const ModuleBank* apBank, u32 auOffset, size_t auBytes)
-{
-    return auOffset <= apBank->muTotalSize &&
-           auBytes <= static_cast<size_t>(apBank->muTotalSize - auOffset);
-}
-
-bool ValidResidentSpan(const ModuleBank* apBank, u32 auOffset, size_t auBytes)
-{
-    return auOffset <= apBank->muResidentSize &&
-           auBytes <= static_cast<size_t>(apBank->muResidentSize - auOffset);
-}
-
-bool ApplyPointerRelocations(ModuleBank* apBank, const ModuleBank* apSource)
-{
-    if (!ValidSpan(apSource, apSource->muPointerRelocOffset, sizeof(u32)))
-        return false;
-    u8* lpBase = reinterpret_cast<u8*>(apBank);
-    const u8* lpSource = reinterpret_cast<const u8*>(apSource);
-    const u32* lpTable = reinterpret_cast<const u32*>(
-        lpSource + apSource->muPointerRelocOffset);
-    const u32 luCount = lpTable[0];
-    if (!ValidSpan(apSource, apSource->muPointerRelocOffset + sizeof(u32),
-                   sizeof(u32) * luCount))
-        return false;
-    for (u32 luIndex = 0; luIndex < luCount; ++luIndex)
-    {
-        const u32 luTarget = lpTable[luIndex + 1];
-        if (!ValidResidentSpan(apBank, luTarget, sizeof(uintptr_t)))
-            return false;
-        uintptr_t& lruValue = *reinterpret_cast<uintptr_t*>(lpBase + luTarget);
-        lruValue += reinterpret_cast<uintptr_t>(lpBase);
-    }
-    return true;
-}
-
-bool ApplyCsisRelocations(ModuleBank* apBank, const ModuleBank* apSource)
-{
-    if (!ValidSpan(apSource, apSource->muCsisRelocOffset, sizeof(u32)))
-        return false;
-    u8* lpBase = reinterpret_cast<u8*>(apBank);
-    const u8* lpSource = reinterpret_cast<const u8*>(apSource);
-    const u8* lpTable = lpSource + apSource->muCsisRelocOffset;
-    const u32 luCount = *reinterpret_cast<const u32*>(lpTable);
-    if (!ValidSpan(apSource, apSource->muCsisRelocOffset + sizeof(u32),
-                   static_cast<size_t>(luCount) * 12u))
-        return false;
-
-    for (u32 luIndex = 0; luIndex < luCount; ++luIndex)
-    {
-        const CsisRelocationRecord& lrEntry =
-            reinterpret_cast<const CsisRelocationRecord*>(lpTable + sizeof(u32))[luIndex];
-        const u32 luTarget = lrEntry.muTargetOffset;
-        const u32 luId = lrEntry.muInterfaceIdOffset;
-        const u8 luKind = lrEntry.muKind;
-        if (!ValidResidentSpan(apBank, luTarget, sizeof(Csis::ClassHandle)) ||
-            !ValidSpan(apSource, luId, 5))
-            return false;
-
-        Csis::InterfaceId lId;
-        lId.muSystemId = *reinterpret_cast<const u16*>(lpSource + luId + 0x00);
-        lId.muInterfaceId = *reinterpret_cast<const u16*>(lpSource + luId + 0x02);
-        lId.mpName = reinterpret_cast<const char*>(lpSource + luId + 0x04);
-
-        // ARTIST 82B71964 and XB1 14096C69E: serialized kind 0 is a global,
-        // kind 1 a class, and the remaining kind a function. Class relocations
-        // must resolve the constructor list that the module subscribes below.
-        if (luKind == 0)
-            reinterpret_cast<Csis::GlobalVariableHandle*>(lpBase + luTarget)->SetFast(&lId);
-        else if (luKind == 1)
-            reinterpret_cast<Csis::ClassHandle*>(lpBase + luTarget)->SetFast(&lId);
-        else
-            reinterpret_cast<Csis::FunctionHandle*>(lpBase + luTarget)->SetFast(&lId);
-
-        // XB1 sub_14096C510 dispatches each relocation and deliberately ignores
-        // the resolver's return value.  CSIS content and AEMS banks are streamed
-        // independently, so an interface may not be subscribed yet when the bank
-        // first arrives; that is not a malformed-bank result at this layer.
-    }
-    return true;
-}
-
-
-// The native loader expands byte_140C3D3D8 into these 36 fixed-point values
-// (sub_14096C510: each unsigned byte << 8) before the first bank is linked.
-int gaLegacyAzimuths[36] =
-{
-    0x0000, 0x0100, 0x0100, 0x0100, 0x0100, 0x0100,
-    0xE000, 0x2000, 0x0100, 0x0100, 0x0100, 0x0100,
-    0x0100, 0x0100, 0x0100, 0x0100, 0x0100, 0x0100,
-    0xE000, 0x2000, 0xA000, 0x6000, 0x0100, 0x0100,
-    0x0100, 0x0100, 0x0100, 0x0100, 0x0100, 0x0100,
-    0xE000, 0x0000, 0x2000, 0xA000, 0x6000, 0x0000
-};
-
-/// ARTIST 0x82B6FCE0 (288 B): a switch over the input selector (byte jump table at 0x8214B2F8) whose arms each end in
-// their own SetInput call: the pitch input clamps to 0..0xFFFF (its own arm: the selector is the constant 0), the
-// low-pass and high-pass inputs clamp alike in a second arm, volume, wet send and dry level to 0..0x7FFF, the azimuth
-// goes through SetAzimuth with the native azimuth table (0x83277500), time multiplier, elevation and the user inputs
-// (9..136) are passed through, and any other selector is ignored.
-void SetPlayerInput(IAemsSamplePlayer* apPlayer, u32 auSelector, s32 aiValue)
-{
-    if (!apPlayer)
-        return;
-    switch (auSelector)
-    {
-    case IAemsSamplePlayer::PLAYER_INPUT_PITCHMULT:
-        if (aiValue < 0)
-            aiValue = 0;
-        else if (aiValue > 0xFFFF)
-            aiValue = 0xFFFF;
-        apPlayer->SetInput(IAemsSamplePlayer::PLAYER_INPUT_PITCHMULT, aiValue);
-        break;
-    case IAemsSamplePlayer::PLAYER_INPUT_VOL:
-    case IAemsSamplePlayer::PLAYER_INPUT_FXWET0:
-    case IAemsSamplePlayer::PLAYER_INPUT_DRYLEVEL:
-        if (aiValue < 0)
-            aiValue = 0;
-        else if (aiValue > 0x7FFF)
-            aiValue = 0x7FFF;
-        apPlayer->SetInput(static_cast<IAemsSamplePlayer::InputSelector>(auSelector), aiValue);
-        break;
-    case IAemsSamplePlayer::PLAYER_INPUT_AZIMUTH:
-        apPlayer->SetAzimuth(aiValue, gaLegacyAzimuths);
-        break;
-    case IAemsSamplePlayer::PLAYER_INPUT_LOWPASS:
-    case IAemsSamplePlayer::PLAYER_INPUT_HIGHPASS:
-        if (aiValue < 0)
-            aiValue = 0;
-        else if (aiValue > 0xFFFF)
-            aiValue = 0xFFFF;
-        apPlayer->SetInput(static_cast<IAemsSamplePlayer::InputSelector>(auSelector), aiValue);
-        break;
-    case IAemsSamplePlayer::PLAYER_INPUT_TIMEMULT:
-    case IAemsSamplePlayer::PLAYER_INPUT_ELEVATION:
-        apPlayer->SetInput(static_cast<IAemsSamplePlayer::InputSelector>(auSelector), aiValue);
-        break;
-    default:
-        if (auSelector - IAemsSamplePlayer::PLAYER_INPUT_USER_FIRST <=
-            IAemsSamplePlayer::PLAYER_INPUT_USER_LAST - IAemsSamplePlayer::PLAYER_INPUT_USER_FIRST)
-            apPlayer->SetInput(static_cast<IAemsSamplePlayer::InputSelector>(auSelector), aiValue);
-        break;
-    }
-}
-
-s32* PlayerOutputData(AemsDef::PLAYERSTATE* apBlock)
-{
-    return reinterpret_cast<s32*>(apBlock->maInputs + apBlock->muInputCount);
-}
-
-
-/// ARTIST 0x82B72C10. The bank's data is big-endian, read as native words (the x64 build swaps them); the selection
-// record is 12 bytes: an s16 sample index, the player kind at +2, six output bytes from +3 and a stream offset word at +8.
-IAemsSamplePlayer* CreateSamplePlayer(AemsDef::PLAYERSTATE* apBlock,
-                                      const u8* apSelection)
-{
-    AemsDef::PLAYERINPUT* lpInput = apBlock->maInputs;
-    IAemsSamplePlayer* lpPlayer = 0;
-    if (gpSamplePlayerFactory)
-    {
-        const u8* lpSampleBank = static_cast<const u8*>(apBlock->mpBank->mpSampleBank);
-        const u8* lpSample = lpSampleBank + *reinterpret_cast<const u32*>(
-            lpSampleBank + 12 + sizeof(u32) * *reinterpret_cast<const s16*>(apSelection));
-        int laiOutputs[6];
-        for (s32 liOutput = 0; liOutput < 6; ++liOutput)
-            laiOutputs[liOutput] = static_cast<int>(apSelection[3 + liOutput]) << 8;
-
-        AemsPlayerInputAccessor lAccessor;
-        lAccessor.mpRecords = reinterpret_cast<AemsPlayerInputAccessor::Input*>(lpInput);
-        lAccessor.muCount = apBlock->muInputCount;
-
-        lpPlayer = gpSamplePlayerFactory->CreateInstance(
-            const_cast<u8*>(lpSample), apSelection[2], laiOutputs,
-            static_cast<const char*>(apBlock->mpBank->mpAllocatedBlock),
-            apBlock->mpBank->miStreamFileOffset + *reinterpret_cast<const s32*>(apSelection + 8), &lAccessor);
-    }
-    if (!lpPlayer)
-    {
-        ::SNDAEMSI_playerresetoutputs(apBlock);
-        return 0;
-    }
-    for (s32 liInput = 0; liInput < apBlock->muInputCount; ++liInput, ++lpInput)
-    {
-        SetPlayerInput(lpPlayer, lpInput->muSelector, lpInput->miValue);
-        lpInput->miPrevious = lpInput->miValue;
-    }
-    return lpPlayer;
-}
-
-// ARTIST 0x82B72160. The output words sit right behind the input records, so the input pointer left by the loop is the
-// output pointer; the player's output block is read as it comes (the asm does not clear it first).
-s32 RefreshSamplePlayer(AemsDef::PLAYERSTATE* apBlock)
-{
-    AemsDef::PLAYERINPUT* lpInput = apBlock->maInputs;
-    for (s32 liInput = 0; liInput < apBlock->muInputCount; ++liInput, ++lpInput)
-    {
-        if (lpInput->miValue != lpInput->miPrevious)
-        {
-            SetPlayerInput(apBlock->mpPlayer, lpInput->muSelector, lpInput->miValue);
-            lpInput->miPrevious = lpInput->miValue;
-        }
-    }
-
-    int laiOutputs[12];
-    apBlock->mpPlayer->GetOutputs(11, laiOutputs);
-    if (!laiOutputs[0])
-        return ::SNDAEMSI_playerresetoutputs(apBlock);
-
-    s32* lpOutputs = reinterpret_cast<s32*>(lpInput);
-    if (apBlock->mbHasSampleOutputs)
-    {
-        lpOutputs[1] = laiOutputs[2];
-        lpOutputs[0] = laiOutputs[1];
-        lpOutputs += 2;
-    }
-    if (apBlock->muOutputCount)
-    {
-        for (s32 liOutput = 0; liOutput < 8; ++liOutput)
-            lpOutputs[liOutput] = laiOutputs[3 + liOutput];
-    }
-    return 1;
-}
 
 typedef s32 (*AemsUpdateFunction)(void*);
 
@@ -824,90 +638,6 @@ struct ModuleInstanceHeader
     u8* mpData;
 };
 
-struct BytecodeAssignment
-{
-    s32 miSourceOffset;
-    s32 miDestinationOffset;
-};
-
-void InterpretModule(ModuleInstanceHeader* apInstance)
-{
-    const u8* lpProgram = apInstance->mpProgram;
-    u8* lpData = apInstance->mpData;
-    while (lpProgram && lpProgram[0] != 0xFFu)
-    {
-        const u8 luOpcode = lpProgram[0];
-        const u8 luAssignmentCount = lpProgram[1];
-        if (luOpcode >= 40)
-            return;
-        const s32 liResult = gapAemsUpdateFunctions[luOpcode](lpData);
-        const BytecodeAssignment* lpAssignments =
-            reinterpret_cast<const BytecodeAssignment*>(lpProgram + 4);
-        for (u8 luAssignment = 0; luAssignment < luAssignmentCount;
-             ++luAssignment)
-        {
-            const BytecodeAssignment& lrAssignment = lpAssignments[luAssignment];
-            s32* lpDestination = reinterpret_cast<s32*>(
-                lpData + lrAssignment.miDestinationOffset);
-            *lpDestination = lrAssignment.miSourceOffset == -1
-                ? liResult
-                : *reinterpret_cast<const s32*>(
-                    lpData + lrAssignment.miSourceOffset);
-        }
-        const s32* lpDataDisplacement = reinterpret_cast<const s32*>(
-            lpAssignments + luAssignmentCount);
-        lpData += *lpDataDisplacement;
-        lpProgram = reinterpret_cast<const u8*>(lpDataDisplacement + 1);
-    }
-}
-
-void AemsTimerCallback(void*, f32 afPeriod)
-{
-    if (afPeriod <= 0.0f)
-        afPeriod = 256.0f / 48000.0f;
-    if (afPeriod != gfAemsTimerPeriod)
-    {
-        gfAemsTimerPeriod = afPeriod;
-        const f32 lfTargetPeriod = 1.0f / 41.599998474121094f;
-        giAemsUpdateInterval = (std::max)(1,
-            static_cast<s32>(std::ceil(lfTargetPeriod / afPeriod)) - 1);
-        giAemsUpdateCountdown = giAemsUpdateInterval;
-        gfAemsStepMilliseconds = static_cast<f32>(giAemsUpdateInterval) *
-                                 afPeriod * 1000.0f;
-    }
-    if (--giAemsUpdateCountdown != 0)
-        return;
-    giAemsUpdateCountdown = giAemsUpdateInterval;
-
-    rw::audio::core::ListDNode* lpLink = gInstanceUpdateList.GetHead();
-    while (lpLink)
-    {
-        rw::audio::core::ListDNode* lpNext = lpLink->pnext;
-        ModuleInstanceHeader* lpInstance = reinterpret_cast<ModuleInstanceHeader*>(
-            reinterpret_cast<u8*>(lpLink) - offsetof(ModuleInstanceHeader, mUpdateLink));
-        InterpretModule(lpInstance);
-        lpLink = lpNext;
-    }
-}
-
-bool AddAemsTimer()
-{
-    if (gbAemsTimerAdded)
-        return true;
-    // The timer record is carved from the audio System's allocator, which the add-bank
-    // path only touches inside the System critical section.
-    rw::audio::core::System::GetInstance()->Lock();
-    const bool lbFailed = rw::audio::core::System::GetInstance()->mTimerManager.AddTimer(
-            &gAemsTimerHandle,
-            &AemsTimerCallback, 0, "Aems Modules", rw::audio::core::TIMERSTAGE_BEFORECOMMANDS,
-            rw::audio::core::TIMERVISIBILITY_SHOWN);
-    rw::audio::core::System::GetInstance()->Unlock();
-    if (lbFailed)
-        return false;
-    gbAemsTimerAdded = true;
-    return true;
-}
-
 void RemoveAemsTimer()
 {
     if (!gbAemsTimerAdded)
@@ -916,17 +646,6 @@ void RemoveAemsTimer()
     gbAemsTimerAdded = false;
     gfAemsTimerPeriod = -1.0f;
 }
-}
-
-// C++03 form of the existing admission rollback; same subscribed prefix/order.
-void RollbackConstructors(ModuleBank* bank, u16 count)
-{
-    ModuleRecord* module = reinterpret_cast<ModuleRecord*>(reinterpret_cast<u8*>(bank) + bank->muModuleTableOffset);
-    for (u16 i = 0; i < count; ++i)
-    {
-        Csis::Class::UnsubscribeConstructorFast(&module->mClassHandle, &module->mConstructorNode);
-        module = NextModuleRecord(module);
-    }
 }
 
 // One record slot queued into the audio System's deferred-command ring by
@@ -955,7 +674,7 @@ s32 BeginRemoveModuleBank(s32 aiBankHandle)
     for (rw::audio::core::ListDNode* lpLink = gModuleBankList.GetHead(); lpLink; lpLink = lpLink->pnext)
     {
         ModuleBank* lpCandidate = ModuleBankFromLink(lpLink);
-        if (lpCandidate->miBankHandle == aiBankHandle)
+        if (lpCandidate->miModuleBankHandle == aiBankHandle)
         {
             lpBank = lpCandidate;
             break;
@@ -970,7 +689,7 @@ s32 BeginRemoveModuleBank(s32 aiBankHandle)
     else
     {
         ModuleRecord* lpRecord = reinterpret_cast<ModuleRecord*>(
-            reinterpret_cast<u8*>(lpBank) + lpBank->muModuleTableOffset);
+            reinterpret_cast<u8*>(lpBank) + lpBank->miModuleOffset);
         for (u32 luModule = 0; luModule < lpBank->muModuleCount; ++luModule)
         {
             Csis::Class::UnsubscribeConstructorFast(
@@ -993,11 +712,11 @@ s32 BeginRemoveModuleBank(s32 aiBankHandle)
         // Free the bank's auxiliary allocation, mark it removed, and queue a deferred
         // RemoveModuleBankHandler command onto the System's command ring (one
         // RemoveModuleBankCommand slot -- 12 bytes on the X360).
-        if (lpBank->mpAllocatedBlock)
+        if (lpBank->mpStreamFilePath)
         {
-            lpSystem->Free(lpBank->mpAllocatedBlock, 0);
+            lpSystem->Free(lpBank->mpStreamFilePath, 0);
         }
-        lpBank->miRemoved = 1;
+        lpBank->miBankState = BANKSTATE_REMOVING;
 
         const u32 luCursor = lpSystem->muDeferredRingCursor;
         RemoveModuleBankCommand* lpCmd = reinterpret_cast<RemoveModuleBankCommand*>(
@@ -1031,7 +750,7 @@ bool IsModuleBankRemoved(s32 aiBankHandle)
     bool lbRemoved = true;
     for (rw::audio::core::ListDNode* lpLink = gModuleBankList.GetHead(); lpLink; lpLink = lpLink->pnext)
     {
-        if (aiBankHandle == ModuleBankFromLink(lpLink)->miBankHandle)
+        if (aiBankHandle == ModuleBankFromLink(lpLink)->miModuleBankHandle)
         {
             lbRemoved = false;
             break;
@@ -1053,6 +772,176 @@ IAemsSamplePlayerFactory* SetSamplePlayerFactory(IAemsSamplePlayerFactory* apFac
 
 } // namespace Aems
 
+// The audio PDB's file-scope statics of the AEMS object (S_LDATA32 gLegacyAzimuths / gAreLegacyAzimuthsInitialized;
+// typedef IAemsSamplePlayer::LegacyAzimuthData = int[6][6]): ARTIST keeps both in .bss (0x83277500, 0x832775BC) and
+// fills the table on the first bank (SNDAEMSI_resolvemodulebank, 0x82B717F0..0x82B71830).
+static int gLegacyAzimuths[36];
+static bool gAreLegacyAzimuthsInitialized;
+
+// The 36 source bytes the table is filled from, each scaled by 256 (ARTIST .rdata 0x8214B360..0x8214B384: read with
+// x360rd, the old statically initialised table's values divided by 256).
+// PROVISIONAL NAME: no DWARF/PDB/SDK name found; ARTIST 0x8214B360.
+static const u8 kLegacyAzimuthBytes[36] =
+{
+    0x00, 0x01, 0x01, 0x01, 0x01, 0x01,
+    0xE0, 0x20, 0x01, 0x01, 0x01, 0x01,
+    0x01, 0x01, 0x01, 0x01, 0x01, 0x01,
+    0xE0, 0x20, 0xA0, 0x60, 0x01, 0x01,
+    0x01, 0x01, 0x01, 0x01, 0x01, 0x01,
+    0xE0, 0x00, 0x20, 0xA0, 0x60, 0x00
+};
+
+// The audio PDB's Snd9::PlayerSetInput(IAemsSamplePlayer* pSamplePlayer, InputSelector input, int value), a file-local
+// function; ARTIST 0x82B6FCE0 (288 B). A switch over the input selector (byte jump table at 0x8214B2F8) whose arms each
+// end in their own SetInput call: the pitch input clamps to 0..0xFFFF (its own arm: the selector is the constant 0), the
+// low-pass and high-pass inputs clamp alike in a second arm, volume, wet send and dry level to 0..0x7FFF, the azimuth
+// goes through SetAzimuth with the legacy azimuth table (0x83277500), time multiplier, elevation and the user inputs
+// (9..136) are passed through, and any other selector is ignored.
+static void PlayerSetInput(IAemsSamplePlayer* apSamplePlayer, u32 auInput, s32 aiValue)
+{
+    if (!apSamplePlayer)
+        return;
+    switch (auInput)
+    {
+    case IAemsSamplePlayer::PLAYER_INPUT_PITCHMULT:
+        if (aiValue < 0)
+            aiValue = 0;
+        else if (aiValue > 0xFFFF)
+            aiValue = 0xFFFF;
+        apSamplePlayer->SetInput(IAemsSamplePlayer::PLAYER_INPUT_PITCHMULT, aiValue);
+        break;
+    case IAemsSamplePlayer::PLAYER_INPUT_VOL:
+    case IAemsSamplePlayer::PLAYER_INPUT_FXWET0:
+    case IAemsSamplePlayer::PLAYER_INPUT_DRYLEVEL:
+        if (aiValue < 0)
+            aiValue = 0;
+        else if (aiValue > 0x7FFF)
+            aiValue = 0x7FFF;
+        apSamplePlayer->SetInput(static_cast<IAemsSamplePlayer::InputSelector>(auInput), aiValue);
+        break;
+    case IAemsSamplePlayer::PLAYER_INPUT_AZIMUTH:
+        apSamplePlayer->SetAzimuth(aiValue, gLegacyAzimuths);
+        break;
+    case IAemsSamplePlayer::PLAYER_INPUT_LOWPASS:
+    case IAemsSamplePlayer::PLAYER_INPUT_HIGHPASS:
+        if (aiValue < 0)
+            aiValue = 0;
+        else if (aiValue > 0xFFFF)
+            aiValue = 0xFFFF;
+        apSamplePlayer->SetInput(static_cast<IAemsSamplePlayer::InputSelector>(auInput), aiValue);
+        break;
+    case IAemsSamplePlayer::PLAYER_INPUT_TIMEMULT:
+    case IAemsSamplePlayer::PLAYER_INPUT_ELEVATION:
+        apSamplePlayer->SetInput(static_cast<IAemsSamplePlayer::InputSelector>(auInput), aiValue);
+        break;
+    default:
+        if (auInput - IAemsSamplePlayer::PLAYER_INPUT_USER_FIRST <=
+            IAemsSamplePlayer::PLAYER_INPUT_USER_LAST - IAemsSamplePlayer::PLAYER_INPUT_USER_FIRST)
+            apSamplePlayer->SetInput(static_cast<IAemsSamplePlayer::InputSelector>(auInput), aiValue);
+        break;
+    }
+}
+
+// The audio PDB's Snd9::PlayerUpdate(PLAYERSTATE* pPlayerState), a file-local function (local `int playerOutputs[11]`);
+// ARTIST 0x82B72160 (236 B). The output words sit right behind the input records, so the input pointer left by the loop
+// is the output pointer; the player's output block is read as it comes (the asm does not clear it first).
+static s32 PlayerUpdate(AemsDef::PLAYERSTATE* apPlayerState)
+{
+    AemsDef::PLAYERINPUT* lpInput = apPlayerState->maInputs;
+    for (s32 liInput = 0; liInput < apPlayerState->muInputCount; ++liInput, ++lpInput)
+    {
+        if (lpInput->miValue != lpInput->miPrevious)
+        {
+            PlayerSetInput(apPlayerState->mpPlayer, lpInput->muSelector, lpInput->miValue);
+            lpInput->miPrevious = lpInput->miValue;
+        }
+    }
+
+    int laiPlayerOutputs[11];
+    apPlayerState->mpPlayer->GetOutputs(11, laiPlayerOutputs);
+    if (!laiPlayerOutputs[0])
+        return ::SNDAEMSI_playerresetoutputs(apPlayerState);
+
+    s32* lpOutputs = reinterpret_cast<s32*>(lpInput);
+    if (apPlayerState->mbHasSampleOutputs)
+    {
+        lpOutputs[1] = laiPlayerOutputs[2];
+        lpOutputs[0] = laiPlayerOutputs[1];
+        lpOutputs += 2;
+    }
+    if (apPlayerState->muOutputCount)
+    {
+        for (s32 liOutput = 0; liOutput < 8; ++liOutput)
+            lpOutputs[liOutput] = laiPlayerOutputs[3 + liOutput];
+    }
+    return 1;
+}
+
+// The audio MAP's ?PlayerPlay@Snd9@@YAPAVIAemsSamplePlayer@1@PAUPLAYERSTATE@AemsDef@@ABUSnd10SampleEntry@4@@Z; ARTIST
+// 0x82B72C10 (260 B). The bank's sample table is read as native words (the x64 build swaps them). ARTIST's output loop
+// runs six times (`cmpwi r8,6`) over the PDB's azimuth[5]: the sixth byte read is streamFileOffset's first.
+IAemsSamplePlayer* PlayerPlay(AemsDef::PLAYERSTATE* apPlayerState, const AemsDef::Snd10SampleEntry& arSnd10SampleEntry)
+{
+    AemsDef::PLAYERINPUT* lpInput = apPlayerState->maInputs;
+    IAemsSamplePlayer* lpPlayer = 0;
+    if (Aems::gpSamplePlayerFactory)
+    {
+        const u8* lpSampleBank = static_cast<const u8*>(apPlayerState->mpBank->mpSnd10SampleBankHeader);
+        const u8* lpSample = lpSampleBank + *reinterpret_cast<const u32*>(
+            lpSampleBank + 12 + sizeof(u32) * arSnd10SampleEntry.miSampleNum);
+        int laiSampleAzimuths[6];
+        for (s32 liAzimuth = 0; liAzimuth < 6; ++liAzimuth)
+            laiSampleAzimuths[liAzimuth] = static_cast<int>(arSnd10SampleEntry.maAzimuth[liAzimuth]) << 8;
+
+        AemsPlayerInputAccessor lInputAccessor;
+        lInputAccessor.mpRecords = reinterpret_cast<AemsPlayerInputAccessor::Input*>(lpInput);
+        lInputAccessor.muCount = apPlayerState->muInputCount;
+
+        lpPlayer = Aems::gpSamplePlayerFactory->CreateInstance(
+            const_cast<u8*>(lpSample), arSnd10SampleEntry.muPriority, laiSampleAzimuths,
+            apPlayerState->mpBank->mpStreamFilePath,
+            apPlayerState->mpBank->miStreamFileOffset + arSnd10SampleEntry.miStreamFileOffset, &lInputAccessor);
+    }
+    if (!lpPlayer)
+    {
+        ::SNDAEMSI_playerresetoutputs(apPlayerState);
+        return 0;
+    }
+    for (s32 liInput = 0; liInput < apPlayerState->muInputCount; ++liInput, ++lpInput)
+    {
+        PlayerSetInput(lpPlayer, lpInput->muSelector, lpInput->miValue);
+        lpInput->miPrevious = lpInput->miValue;
+    }
+    return lpPlayer;
+}
+
+// The audio MAP's ?InterpretModule@Snd9@@YAXPAX0@Z (the PDB's two parameters, pCode and pData, are the cursors itself);
+// ARTIST 0x82B71AD8 (168 B), called per live module instance by AemsFactory::UpdateAEMSPatches (0x826A2CD8) with the
+// instance's program (+0x10) and data (+0x14). The program is a list of steps: an opcode byte (the index into the update
+// table sndaemsfuncs, 0x82F87DC0), an assignment count byte, two pad bytes, `count` {source offset, destination offset}
+// pairs (a source of -1 stores the step's result) and the displacement the data cursor advances by; 0xFF ends it.
+void InterpretModule(void* apCode, void* apData)
+{
+    u8* lpCode = static_cast<u8*>(apCode);
+    u8* lpData = static_cast<u8*>(apData);
+    while (*lpCode != 0xFF)
+    {
+        s32 liResult = Aems::gapAemsUpdateFunctions[*lpCode](lpData);
+        s32* lpAssignment = reinterpret_cast<s32*>(lpCode + 4);
+        for (s32 liAssignment = 0; liAssignment < lpCode[1]; ++liAssignment, lpAssignment += 2)
+        {
+            s32 liSource = lpAssignment[0];
+            s32 liDestination = lpAssignment[1];
+            if (liSource == -1)
+                *reinterpret_cast<s32*>(lpData + liDestination) = liResult;
+            else
+                *reinterpret_cast<s32*>(lpData + liDestination) = *reinterpret_cast<s32*>(lpData + liSource);
+        }
+        lpData += *lpAssignment;
+        lpCode = reinterpret_cast<u8*>(lpAssignment + 1);
+    }
+}
+
 // ----------------------------------------------------------------------------
 // Snd9::RemoveModuleBankHandler @0x82B71650 / XB1 native-8 sub_14096C1F0.
 // ----------------------------------------------------------------------------
@@ -1065,7 +954,7 @@ int RemoveModuleBankHandler(rw::audio::core::Command * apCommand)
          lpLink; lpLink = lpLink->pnext)
     {
         Aems::ModuleBank* lpBank = Aems::ModuleBankFromLink(lpLink);
-        if (lpBank->miBankHandle != lpCommand->miBankHandle)
+        if (lpBank->miModuleBankHandle != lpCommand->miBankHandle)
             continue;
 
         Aems::gModuleBankList.Remove(lpLink);
@@ -1689,7 +1578,7 @@ int SNDAEMSI_playerresetoutputs(AemsDef::PLAYERSTATE* apState)
 }
 
 // ARTIST 0x82B72D18 (audio MAP: ?SNDAEMSI_updateplayer@@YAHPAUPLAYERSTATE@AemsDef@@@Z). The create and refresh helpers
-// are the file-local CreateSamplePlayer (0x82B72C10) and RefreshSamplePlayer (0x82B72160).
+// are the audio PDB's Snd9::PlayerPlay (0x82B72C10) and Snd9::PlayerUpdate (0x82B72160).
 int SNDAEMSI_updateplayer(AemsDef::PLAYERSTATE* apState)
 {
     using namespace Snd9::Aems;
@@ -1718,10 +1607,11 @@ int SNDAEMSI_updateplayer(AemsDef::PLAYERSTATE* apState)
                     liIndex = apState->mpSampleSelectorTable[0] - 1;
                 else if (liIndex < 0)
                     liIndex = 0;
-                const u8* lpSelection = reinterpret_cast<const u8*>(apState->mpSampleSelectorTable + 1 + 3 * liIndex);
-                if (*reinterpret_cast<const u16*>(lpSelection) != 0xFFFFu)
+                const AemsDef::Snd10SampleEntry* lpSelection =
+                    reinterpret_cast<const AemsDef::Snd10SampleEntry*>(apState->mpSampleSelectorTable + 1 + 3 * liIndex);
+                if (static_cast<u16>(lpSelection->miSampleNum) != 0xFFFFu)
                 {
-                    apState->mpPlayer = CreateSamplePlayer(apState, lpSelection);
+                    apState->mpPlayer = Snd9::PlayerPlay(apState, *lpSelection);
                 }
                 else
                 {
@@ -1738,7 +1628,7 @@ int SNDAEMSI_updateplayer(AemsDef::PLAYERSTATE* apState)
         apState->miCurrentControl = static_cast<s8>(liControl);
     }
     if (liControl == 1 && apState->mpPlayer)
-        liControl = RefreshSamplePlayer(apState);
+        liControl = Snd9::PlayerUpdate(apState);
     if (!apState->mpPlayer)
         liControl = 0;
     return liControl;
@@ -1821,136 +1711,139 @@ int SNDAEMSI_updateaddmax(AemsDef::ADDMAXSTATE* apState)
     return liSum;
 }
 
-namespace
+// The audio MAP's ?SNDAEMSI_createmodulebankhandle@@YAHXZ: the bank handle counter, a function-local static of the audio
+// PDB (S_LDATA32 modulebankhandle; ARTIST 0x83277604). ARTIST has no out-of-line copy: SNDAEMS_addmodulebank inlines it
+// (0x82B71BA0..0x82B71BBC, `addic.` on the incremented counter, then `li 1` when it wrapped negative).
+int SNDAEMSI_createmodulebankhandle()
 {
-    s32 gNextModuleBankHandle = 0;
+    static int modulebankhandle = 0;
+    modulebankhandle++;
+    if (modulebankhandle < 0)
+        modulebankhandle = 1;
+    return modulebankhandle;
 }
 
-extern "C" s32 SNDAEMS_addmodulebank(void* apBank, s32 aiStreamFileOffset,
-                                     s32 /*aiFlags*/,
-                                     SNDAEMSModuleBankAllocator apAllocator)
+// The audio MAP's ?SNDAEMSI_resolvemodulebank@@YAXPAUModuleBank@AemsDef@@PAUFUNCFIXUPHEADER@2@PADH@Z; ARTIST 0x82B717C8
+// (780 B), called only by SNDAEMS_addmodulebank. The bank was copied to its final home by the caller; this links it:
+// the legacy azimuth table (first bank only), the function fixups (relative displacements to the callbacks of
+// sndaemsfuncs), the pointer fixups, the Csis interface handles, the per-module constructor subscriptions and the
+// stream file path. The fixup tables are read from the ORIGINAL image, which pfuncfixupheader points into
+// (`pfuncfixupheader - funcfixupoffset`, ARTIST 0x82B718D8).
+void SNDAEMSI_resolvemodulebank(AemsDef::ModuleBank* apModuleBank, AemsDef::FUNCFIXUPHEADER* apFuncFixupHeader,
+                                char* apStreamFileName, int aiStreamFileOffset)
 {
-    if (apBank == 0 || apAllocator == 0)
-        return -6;
-
-    Snd9::Aems::ModuleBank* lpSource =
-        static_cast<Snd9::Aems::ModuleBank*>(apBank);
-    if (std::memcmp(lpSource->maFileHeader, "ABKC", 4) != 0 ||
-        lpSource->maFileHeader[8] != 5 ||
-        lpSource->muTotalSize < sizeof(Snd9::Aems::ModuleBank) ||
-        lpSource->muResidentSize < sizeof(Snd9::Aems::ModuleBank) ||
-        lpSource->muResidentSize > lpSource->muTotalSize ||
-        lpSource->muModuleTableOffset < sizeof(Snd9::Aems::ModuleBank) ||
-        lpSource->muModuleTableOffset >= lpSource->muResidentSize)
-        return -6;
-
-    s32 liHandle = ++gNextModuleBankHandle;
-    if (liHandle < 0)
+    if (!Snd9::gAreLegacyAzimuthsInitialized)
     {
-        gNextModuleBankHandle = 1;
-        liHandle = 1;
+        for (int liIndex = 0; liIndex < 36; ++liIndex)
+            Snd9::gLegacyAzimuths[liIndex] = Snd9::kLegacyAzimuthBytes[liIndex] << 8;
+        Snd9::gAreLegacyAzimuthsInitialized = true;
     }
-    lpSource->miBankHandle = liHandle;
+    Snd9::gpfnRestoreB0 = &SNDAEMSI_restore;
+    SNDSYS_entercritical();
 
-    // The callback sizes and resident/sample copy are the exact add-bank contract.
-    // The native-8 layout keeps these serialized scalar offsets in their ARTIST
-    // positions; pointer-bearing runtime fields widen beginning at +0x40.
-    const s32 liTotalSize = static_cast<s32>(lpSource->muTotalSize);
-    const s32 liResidentSize = static_cast<s32>(lpSource->muResidentSize);
-    const s32 liSampleOffset = static_cast<s32>(lpSource->muSampleOffset);
-    const s32 liSampleSize = static_cast<s32>(lpSource->muSampleSize);
+    Snd9::Aems::gModuleBankList.Push(&apModuleBank->mLn);
+    apModuleBank->miBankState = Snd9::BANKSTATE_ADDED;
 
-    if (liResidentSize <= 0 || liTotalSize < liResidentSize ||
-        liSampleOffset < 0 || liSampleSize < 0)
-        return -6;
-
-    const u8* lpSourceSample = liSampleOffset != 0
-        ? static_cast<const u8*>(apBank) + liSampleOffset : 0;
-    lpSource->mpSampleBank = const_cast<u8*>(lpSourceSample);
-
-    Snd9::Aems::ModuleBank* lpBank = static_cast<Snd9::Aems::ModuleBank*>(
-        apAllocator(apBank, liResidentSize + liSampleSize, liTotalSize));
-    if (lpBank == 0)
-        return -6;
-
-    if (lpBank != lpSource)
+    u8* lpBank = reinterpret_cast<u8*>(apModuleBank);
+    for (s32 liFixup = 0; liFixup < apFuncFixupHeader->miNumFixups; ++liFixup)
     {
-        std::memcpy(lpBank, lpSource, static_cast<size_t>(liResidentSize));
-        if (liSampleOffset != 0)
-        {
-            std::memcpy(static_cast<u8*>(static_cast<void*>(lpBank)) + liResidentSize,
-                        lpSourceSample, static_cast<size_t>(liSampleSize));
-            lpBank->mpSampleBank =
-                static_cast<u8*>(static_cast<void*>(lpBank)) + liSampleOffset;
-        }
+        u32* lpWord = reinterpret_cast<u32*>(lpBank + apFuncFixupHeader->maFixups[liFixup]);
+        *lpWord = reinterpret_cast<u32>(Snd9::Aems::gapAemsUpdateFunctions[*lpWord]) - reinterpret_cast<u32>(lpWord) - 4;
     }
 
-    const u8* lpSourceBase = reinterpret_cast<const u8*>(lpSource);
-    if (!Snd9::Aems::ValidSpan(lpSource, lpSource->muFunctionRelocOffset, sizeof(u32)) ||
-        *reinterpret_cast<const u32*>(lpSourceBase + lpSource->muFunctionRelocOffset) != 0 ||
-        !Snd9::Aems::ApplyPointerRelocations(lpBank, lpSource) ||
-        !Snd9::Aems::ApplyCsisRelocations(lpBank, lpSource))
-        return -6;
-
-    lpBank->miRemoved = 0;
-    lpBank->mpAllocatedBlock = 0;
-    lpBank->miStreamFileOffset = aiStreamFileOffset;
-
-    Snd9::Aems::ModuleRecord* lpRecord =
-        reinterpret_cast<Snd9::Aems::ModuleRecord*>(
-            reinterpret_cast<u8*>(lpBank) + lpBank->muModuleTableOffset);
-    u16 luSubscribedModules = 0;
-    for (u16 luModule = 0; luModule < lpBank->muModuleCount; ++luModule)
+    const u8* lpSource = reinterpret_cast<const u8*>(apFuncFixupHeader) - apModuleBank->miFuncFixupOffset;
+    const AemsDef::STATICDATAFIXUPHEADER* lpStaticDataFixups =
+        reinterpret_cast<const AemsDef::STATICDATAFIXUPHEADER*>(lpSource + apModuleBank->miStaticDataFixupOffset);
+    for (s32 liFixup = 0; liFixup < lpStaticDataFixups->miNumFixups; ++liFixup)
     {
-        const size_t luRecordOffset = reinterpret_cast<u8*>(lpRecord) -
-                                      reinterpret_cast<u8*>(lpBank);
-        const size_t luRecordSize = sizeof(Snd9::Aems::ModuleRecord) +
-            sizeof(s32) * (lpRecord->muSamplePlayerCount + lpRecord->muAlternateCount);
-        if (luRecordOffset > lpBank->muResidentSize ||
-            luRecordSize > lpBank->muResidentSize - luRecordOffset)
-        {
-            Snd9::Aems::RollbackConstructors(lpBank, luSubscribedModules);
-            return -6;
-        }
-
-        if (lpRecord->mpProgram)
-            lpRecord->mpProgram = reinterpret_cast<u8*>(lpBank) +
-                reinterpret_cast<uintptr_t>(lpRecord->mpProgram);
-        if (lpRecord->mpInstanceTemplate)
-            lpRecord->mpInstanceTemplate = reinterpret_cast<u8*>(lpBank) +
-                reinterpret_cast<uintptr_t>(lpRecord->mpInstanceTemplate);
-
-        lpRecord->mConstructorNode.mpfnConstructor = &SNDAEMSI_CreateModuleInstance;
-        lpRecord->mConstructorNode.mpClientData = lpRecord;
-        // XB1 sub_14096C510 calls the constructor subscription and continues
-        // without inspecting its result.  Keep that ordering: bank admission is
-        // independent of whether its CSIS class has arrived in the registry yet.
-        Csis::Class::SubscribeConstructorFast(
-            &lpRecord->mClassHandle, &lpRecord->mConstructorNode);
-        ++luSubscribedModules;
-
-        s32* lpOffsets = Snd9::Aems::ModuleRecordOffsets(lpRecord);
-        for (u8 luPlayer = 0; luPlayer < lpRecord->muSamplePlayerCount; ++luPlayer)
-        {
-            const s32 liOffset = lpOffsets[luPlayer];
-            if (liOffset < 0 || static_cast<u32>(liOffset) + sizeof(void*) >
-                    lpRecord->muInstanceSize)
-            {
-                Snd9::Aems::RollbackConstructors(lpBank, luSubscribedModules);
-                return -6;
-            }
-            *reinterpret_cast<void**>(
-                reinterpret_cast<u8*>(lpRecord->mpInstanceTemplate) + liOffset) = lpBank;
-        }
-        lpRecord = Snd9::Aems::NextModuleRecord(lpRecord);
+        u32* lpWord = reinterpret_cast<u32*>(lpBank + lpStaticDataFixups->maFixups[liFixup]);
+        *lpWord += reinterpret_cast<u32>(lpBank);
     }
 
-    Snd9::Aems::gModuleBankList.Push(&lpBank->mLink);
-    // Native sub_14096C510 returns the timer-manager status to its caller, but
-    // SNDAEMS_addmodulebank (sub_14096C960) ignores that value and returns the
-    // bank handle.  Do not turn timer registration into a bank-format failure.
-    Snd9::Aems::AddAemsTimer();
-    return lpBank->miBankHandle;
+    const AemsDef::InterfaceFixupHeader* lpInterfaceFixups =
+        reinterpret_cast<const AemsDef::InterfaceFixupHeader*>(lpSource + apModuleBank->miInterfaceOffset);
+    for (s32 liFixup = 0; liFixup < lpInterfaceFixups->miNumFixups; ++liFixup)
+    {
+        const AemsDef::InterfaceReference& lrReference = lpInterfaceFixups->maReferences[liFixup];
+        const u16* lpId = reinterpret_cast<const u16*>(lpSource + lrReference.miIDOffset);
+        Csis::InterfaceId lInterfaceId;
+        lInterfaceId.muSystemId = lpId[0];
+        lInterfaceId.muInterfaceId = lpId[1];
+        lInterfaceId.mpName = reinterpret_cast<const char*>(lpId + 2);
+        if (lrReference.muType == AemsDef::INTERFACETYPE_GLOBALVARIABLE)
+            reinterpret_cast<Csis::GlobalVariableHandle*>(lpBank + lrReference.miHandleOffset)->SetFast(&lInterfaceId);
+        else if (lrReference.muType == AemsDef::INTERFACETYPE_CLASS)
+            reinterpret_cast<Csis::ClassHandle*>(lpBank + lrReference.miHandleOffset)->SetFast(&lInterfaceId);
+        else
+            reinterpret_cast<Csis::FunctionHandle*>(lpBank + lrReference.miHandleOffset)->SetFast(&lInterfaceId);
+    }
+
+    Snd9::Aems::ModuleRecord* lpModule = reinterpret_cast<Snd9::Aems::ModuleRecord*>(lpBank + apModuleBank->miModuleOffset);
+    for (s32 liModule = 0; liModule < apModuleBank->muModuleCount; ++liModule)
+    {
+        lpModule->mConstructorNode.mpClientData = lpModule;
+        lpModule->mpProgram = lpBank + reinterpret_cast<u32>(lpModule->mpProgram);
+        lpModule->mpInstanceTemplate = lpBank + reinterpret_cast<u32>(lpModule->mpInstanceTemplate);
+        lpModule->mConstructorNode.mpfnConstructor = &SNDAEMSI_CreateModuleInstance;
+        Csis::Class::SubscribeConstructorFast(&lpModule->mClassHandle, &lpModule->mConstructorNode);
+        s32* lpOffsets = Snd9::Aems::ModuleRecordOffsets(lpModule);
+        s32* lpOffset = lpOffsets;
+        for (s32 liPlayer = 0; liPlayer < lpModule->muSamplePlayerCount; ++liPlayer, ++lpOffset)
+            *reinterpret_cast<void**>(static_cast<u8*>(lpModule->mpInstanceTemplate) + *lpOffset) = apModuleBank;
+        lpModule = reinterpret_cast<Snd9::Aems::ModuleRecord*>(
+            lpOffsets + (lpModule->muAlternateCount + lpModule->muSamplePlayerCount));
+    }
+
+    if (apStreamFileName && *apStreamFileName)
+    {
+        apModuleBank->mpStreamFilePath = static_cast<char*>(
+            rw::audio::core::System::GetInstance()->Alloc(std::strlen(apStreamFileName) + 1, "AEMS Stream File Path", 16, 0));
+        std::strcpy(apModuleBank->mpStreamFilePath, apStreamFileName);
+        apModuleBank->miStreamFileOffset = aiStreamFileOffset;
+    }
+    else
+    {
+        apModuleBank->mpStreamFilePath = 0;
+    }
+    SNDSYS_leavecritical();
+}
+
+// The audio MAP's ?SNDAEMS_addmodulebank@@YAHPAXPADHP6APAX0HH@Z@Z; ARTIST 0x82B71B80 (236 B), called by
+// AemsContent::DoOnPostLoad. Gives the bank its handle, asks the caller's allocation hook for the bank's final home
+// (resident part plus the padded sample bank) and, when that is a different block, copies both over before linking.
+// Returns the handle, or RESULT_ERR_GENERAL when the hook returns nothing.
+int SNDAEMS_addmodulebank(void* apBank, char* apStreamFileName, int aiStreamFileNameOffset,
+                          void* (*apMallocCb)(void*, int, int))
+{
+    AemsDef::ModuleBank* lpBank = static_cast<AemsDef::ModuleBank*>(apBank);
+    void* lpSampleBank = 0;
+    AemsDef::ModuleBank* lpFinalBank = lpBank;
+    lpBank->miModuleBankHandle = SNDAEMSI_createmodulebankhandle();
+    if (lpBank->miSfxBankOffset != 0)
+    {
+        lpSampleBank = reinterpret_cast<u8*>(lpBank) + lpBank->miSfxBankOffset;
+        lpBank->mpSnd10SampleBankHeader = lpSampleBank;
+    }
+    AemsDef::ModuleBank* lpNewBank = static_cast<AemsDef::ModuleBank*>(
+        apMallocCb(lpBank, lpBank->miResidentSize + lpBank->miSfxBankSizePadded, lpBank->miTotalSize));
+    if (!lpNewBank)
+        return Snd9::RESULT_ERR_GENERAL;
+    if (lpNewBank != lpBank)
+    {
+        std::memcpy(lpNewBank, lpBank, lpBank->miResidentSize);
+        lpFinalBank = lpNewBank;
+        if (lpNewBank->miSfxBankOffset != 0)
+        {
+            std::memcpy(reinterpret_cast<u8*>(lpNewBank) + lpNewBank->miResidentSize, lpSampleBank,
+                        lpNewBank->miSfxBankSizePadded);
+            lpNewBank->mpSnd10SampleBankHeader = reinterpret_cast<u8*>(lpNewBank) + lpNewBank->miSfxBankOffset;
+        }
+    }
+    SNDAEMSI_resolvemodulebank(lpFinalBank,
+                               reinterpret_cast<AemsDef::FUNCFIXUPHEADER*>(
+                                   reinterpret_cast<u8*>(lpBank) + lpFinalBank->miFuncFixupOffset),
+                               apStreamFileName, aiStreamFileNameOffset);
+    return lpFinalBank->miModuleBankHandle;
 }
 
 // ARTIST 0x82B71408. The audio System's lock is taken through SNDSYS_entercritical / SNDSYS_leavecritical, and the body
